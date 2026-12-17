@@ -1,0 +1,25 @@
+# Render Blueprint：New → Blueprint 選這個儲存庫就會照下面建立 Web Service
+# 改用付費方案並保存玩家資料：把 plan 改成 starter，取消下面 disk 和 PA_DB 的註解
+services:
+  - type: web
+    name: pixel-arena
+    runtime: node
+    region: singapore
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: TRUST_PROXY
+        value: "1"
+      - key: MAX_CONN_PER_IP
+        value: "4"
+      # - key: PA_DB
+      #   value: /var/data/pixel-arena.db
+    # disk:
+    #   name: pixel-arena-data
+    #   mountPath: /var/data
+    #   sizeGB: 1
