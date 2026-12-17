@@ -1,0 +1,344 @@
+/*
+ * PIXEL ARENA - 介面：主畫面的加入表單、HUD、排行榜、擊殺訊息、連段、回合結算、設定面板
+ * 玩家暱稱一律用 textContent 寫入，不會被當成 HTML。
+ * 這裡顯示的每個數字都來自伺服器的快照或事件（由 game.js 傳進來），沒有任何假資料。
+ */
+(function () {
+  'use strict';
+  var PA = window.PA, CFG = PA.CFG, W = PA.WEAPONS;
+  function $(id) { return document.getElementById(id); }
+  var el = {}, last = {}, toastTimer = null, comboTimer = null, hurtAlpha = 0, armorHitT = 0, infoT = 0, handlers = {};
+  var JOIN_TEXT = '快速加入', JOINING_TEXT = '加入中…';
+  var SKILL_KEYS = ['Q', 'F', 'C'];
+  var REASON = { time: '時間到', score: '達到目標擊殺數', sequence: '完成全部武器輪替' };
+  var boardMode = null;                 // 排行榜目前用哪個模式的排法（武器輪替多一欄進度）
+
+  function set(id, v) { if (last[id] !== v) { last[id] = v; el[id].textContent = v; } }
+  function width(id, frac) { var v = Math.round(Math.max(0, Math.min(1, frac)) * 1000) / 10; if (last[id + 'w'] !== v) { last[id + 'w'] = v; el[id].style.width = v + '%'; } }
+  function cls(node, name, on) { if (node && node.classList.contains(name) !== on) node.classList.toggle(name, on); }
+  function weaponName(w) { return W[w] ? W[w].name : '?'; }
+  function skillDef(id) { return (id && PA.SKILLS && PA.SKILLS[id]) || null; }
+  function throwDef(code) {
+    var T = PA.THROWABLES || {}, k;
+    for (k in T) if (T[k].code === code) return T[k];
+    return null;
+  }
+  function clock(sec) { var s = Math.max(0, Math.ceil(sec)), m = Math.floor(s / 60), r = s % 60; return m + ':' + (r < 10 ? '0' : '') + r; }
+
+  // 圖示：優先用 Sprites.drawIcon（武器、技能、投擲物都有專屬圖），沒有的話退回把武器圖直接畫上去
+  function drawIcon(canvas, kind, id) {
+    var S = PA.Sprites;
+    if (S.drawIcon) { try { S.drawIcon(canvas, kind, id); return; } catch (e) { /* 退回下面的畫法 */ } }
+    var g = canvas.getContext('2d'), idx = -1;
+    g.imageSmoothingEnabled = false; g.clearRect(0, 0, canvas.width, canvas.height);
+    if (kind === 'weapon') idx = typeof id === 'number' ? id : -1;
+    else if (kind === 'skill' && skillDef(id)) idx = skillDef(id).w;
+    else if (kind === 'throw' && PA.THROWABLES && PA.THROWABLES[id]) idx = PA.THROWABLES[id].w;
+    var s = S.weapons && S.weapons[idx], img = s && s.img;
+    if (!img) return;
+    if (img.width > canvas.width - 2) {            // 太長的武器斜著放
+      g.save(); g.translate(canvas.width / 2, canvas.height / 2); g.rotate(-Math.PI / 4);
+      g.drawImage(img, -Math.round(img.width / 2), -Math.round(img.height / 2)); g.restore();
+    } else g.drawImage(img, Math.round((canvas.width - img.width) / 2), Math.round((canvas.height - img.height) / 2));
+  }
+
+  function td(tr, text, c) { var d = document.createElement('td'); d.textContent = text; if (c) d.className = c; tr.appendChild(d); return d; }
+
+  // 武器欄：只在清單變了的時候重建
+  function buildSlots(list) {
+    var box = el['hud-slots']; box.textContent = '';
+    cls(box, 'many', list.length > 9);
+    for (var i = 0; i < list.length; i++) {
+      var w = list[i], d = document.createElement('div'); d.className = 'slot'; d.title = weaponName(w);
+      var c = document.createElement('canvas'); c.width = 20; c.height = 20; drawIcon(c, 'weapon', w);
+      var n = document.createElement('span'); n.textContent = i < 9 ? String(i + 1) : '';
+      d.appendChild(c); d.appendChild(n); box.appendChild(d);
+    }
+  }
+
+  var HUD = PA.HUD = {
+    on: function (name, f) { handlers[name] = f; },
+
+    init: function () {
+      ['hud', 'menu', 'settings', 'hud-info', 'hud-kills', 'hud-deaths', 'hud-board-list', 'hud-count', 'hud-feed', 'hud-toast',
+        'hud-mode', 'hud-timer', 'hud-goal', 'hud-combo', 'hud-net', 'hud-hp', 'hud-hp-num', 'hud-hp-bar', 'hud-ar-num', 'hud-ar-bar', 'hud-st-bar',
+        'hud-skill-bar', 'hud-throw', 'hud-throw-icon', 'hud-throw-num', 'hud-throw-name',
+        'hud-weapon-name', 'hud-mag', 'hud-res', 'hud-reload-bar', 'hud-slots', 'hud-death', 'hud-death-by', 'hud-death-count',
+        'hud-big-board', 'hud-big-list', 'hud-big-extra', 'hud-end', 'hud-end-title', 'hud-end-sub', 'hud-end-list', 'hud-end-next',
+        'name', 'join', 'join-form', 'conn', 'conn-text', 'menu-msg', 'open-settings', 'close-settings',
+        'leave', 'hurt', 'flash', 'stain-val', 'hud-ammo'].forEach(function (id) { el[id] = $(id); });
+      for (var i = 0; i < 3; i++) ['hud-skill-', 'hud-skill-icon-', 'hud-skill-cd-', 'hud-skill-num-', 'hud-skill-name-'].forEach(function (p) { el[p + i] = $(p + i); });
+
+      // 主畫面：加入
+      el.name.value = PA.Settings.data.name || '';
+      el.join.textContent = JOIN_TEXT;
+      el['join-form'].addEventListener('submit', function (e) {
+        e.preventDefault();
+        PA.Audio.init();
+        if (el.join.disabled) return;
+        var name = el.name.value.trim();
+        PA.Settings.set('name', name);
+        HUD.message('');
+        el.join.disabled = true; el.join.textContent = JOINING_TEXT;
+        if (handlers.join) handlers.join(name);
+      });
+      el['open-settings'].addEventListener('click', function () { HUD.toggleSettings(true); });
+      el['close-settings'].addEventListener('click', function () { HUD.toggleSettings(false); });
+      el.leave.addEventListener('click', function () { HUD.toggleSettings(false); if (handlers.leave) handlers.leave(); });
+
+      // 設定面板（血液開關、粒子數量、血跡時間、品質、震動、傷害數字、慢動作…）
+      var inputs = el.settings.querySelectorAll('[data-key]');
+      Array.prototype.forEach.call(inputs, function (inp) {
+        var key = inp.getAttribute('data-key'), v = PA.Settings.data[key];
+        if (inp.type === 'checkbox') inp.checked = !!v; else inp.value = String(v);
+        inp.addEventListener(inp.type === 'range' ? 'input' : 'change', function () {
+          var nv = inp.type === 'checkbox' ? inp.checked : (inp.getAttribute('data-type') === 'number' ? parseFloat(inp.value) : inp.value);
+          PA.Settings.set(key, nv);
+          if (key === 'stainTime') el['stain-val'].textContent = nv + ' 秒';
+          if (key === 'volume') { PA.Audio.init(); PA.Audio.play('ui'); }
+        });
+      });
+      el['stain-val'].textContent = PA.Settings.data.stainTime + ' 秒';
+    },
+
+    // ---------------------------------------------------------------- 主畫面
+    showMenu: function (msg) {
+      cls(el.menu, 'hidden', false); cls(el.hud, 'hidden', true); cls(el['hud-death'], 'hidden', true); cls(el.leave, 'hidden', true);
+      cls(el['hud-end'], 'hidden', true); cls(el['hud-net'], 'hidden', true); cls(el['hud-big-board'], 'hidden', true);
+      el.join.textContent = JOIN_TEXT;
+      el.flash.style.opacity = '0'; el.hurt.style.opacity = '0'; hurtAlpha = 0; last.fb = 0;
+      HUD.combo(0);
+      HUD.message(msg || '');
+      HUD.connection();
+      setTimeout(function () { try { el.name.focus(); } catch (e) { /* ignore */ } }, 0);
+    },
+    showGame: function () {
+      cls(el.menu, 'hidden', true); cls(el.hud, 'hidden', false); cls(el.leave, 'hidden', false);
+      cls(el['hud-end'], 'hidden', true); cls(el['hud-net'], 'hidden', true);
+      el['hud-feed'].textContent = ''; last = {};
+      el.join.textContent = JOIN_TEXT;
+      try { el.name.blur(); } catch (e) { /* ignore */ }
+    },
+    message: function (msg) { el['menu-msg'].textContent = msg; },
+    joinFailed: function (msg) { el.join.textContent = JOIN_TEXT; HUD.message(msg); HUD.connection(); },
+    connection: function () {
+      var N = PA.Net, txt = N.statusText;
+      if (N.status === 'online' && N.ping >= 0) txt += ' · 延遲 ' + N.ping + ' ms';
+      el.conn.className = N.status;
+      el['conn-text'].textContent = txt;
+      if (!N.joined && el.join.textContent !== JOINING_TEXT) el.join.disabled = N.status !== 'online';
+    },
+    get settingsOpen() { return !el.settings.classList.contains('hidden'); },
+    get menuOpen() { return !el.menu.classList.contains('hidden'); },
+    get endOpen() { return !el['hud-end'].classList.contains('hidden'); },
+    toggleSettings: function (on) {
+      if (on === undefined) on = el.settings.classList.contains('hidden');
+      cls(el.settings, 'hidden', !on);
+      if (handlers.settings) handlers.settings(on);
+    },
+
+    /*
+     * 每幀更新的數值。s 的欄位：
+     *   hp, alive, st(體力), ex(力竭), ar(護甲), w(目前武器編號), mag, res, rl(裝填還剩的比例),
+     *   skills[3](技能 id 或 null), cds[3](各欄冷卻秒數，-1 = 空欄), ch(蓄力 0~1), sk(碎顱猛擊階段),
+     *   th([投擲物代碼, 數量] 或 null), fb(閃光致盲剩餘秒數), cb(目前連段數), gg(武器輪替進度),
+     *   slots(武器欄的武器編號陣列), mode(PA.MODES 的模式物件), mapName, mstate(0 等待 / 1 進行 / 2 結算), left(剩餘秒數，-1 = 沒有), round,
+     *   kills, deaths, room, ping, fps, players, max, dt
+     */
+    update: function (s) {
+      var i, id, def, cd;
+      // ---- 生命、護甲、體力
+      set('hud-hp-num', String(s.hp));
+      width('hud-hp-bar', s.hp / CFG.MAX_HP);
+      var hc = s.hp > 60 ? '#4cc76a' : (s.hp > 30 ? '#f2c037' : '#e5484d');
+      if (last.hc !== hc) { last.hc = hc; el['hud-hp-bar'].style.background = hc; el['hud-hp-num'].style.color = s.hp > 30 ? '' : '#e5484d'; }
+      var ar = s.ar || 0, amax = (CFG.ITEMS && CFG.ITEMS.armor && CFG.ITEMS.armor.max) || 60;
+      set('hud-ar-num', String(Math.ceil(ar)));
+      width('hud-ar-bar', ar / amax);
+      cls(el['hud-hp'], 'no-armor', ar <= 0);
+      if (armorHitT > 0) { armorHitT -= s.dt; if (armorHitT <= 0) cls(el['hud-hp'], 'armor-hit', false); }
+      width('hud-st-bar', s.st / CFG.STAMINA_MAX);
+      var sc = s.ex ? '#7a5d6a' : '#3e9be6';
+      if (last.sc !== sc) { last.sc = sc; el['hud-st-bar'].style.background = sc; }
+
+      // ---- 武器
+      var slots = s.slots || [], sig = slots.join(','), Wp = W[s.w], pos = slots.indexOf(s.w);
+      if (last.slotSig !== sig) { last.slotSig = sig; last.slot = -2; buildSlots(slots); }
+      set('hud-weapon-name', (pos >= 0 && pos < 9 ? (pos + 1) + ' · ' : '') + weaponName(s.w));
+      if (Wp && Wp.type === 'gun') {
+        set('hud-mag', String(s.mag)); set('hud-res', String(s.res));
+        cls(el['hud-mag'], 'low', s.mag <= Math.ceil(Wp.mag * 0.25));
+        if (last.ammoHidden !== false) { last.ammoHidden = false; el['hud-ammo'].style.visibility = 'visible'; }
+      } else if (last.ammoHidden !== true) { last.ammoHidden = true; el['hud-ammo'].style.visibility = 'hidden'; }
+      width('hud-reload-bar', s.rl > 0 ? 1 - s.rl : 0);
+      if (last.slot !== pos) {
+        var kids = el['hud-slots'].children;
+        for (i = 0; i < kids.length; i++) cls(kids[i], 'on', i === pos);
+        last.slot = pos;
+      }
+
+      // ---- 三個技能欄：冷卻遮罩由下往上退；碎顱猛擊蓄力時下面的條由左往右
+      var skills = s.skills || [], cds = s.cds || [], charging = s.sk === 1;
+      for (i = 0; i < 3; i++) {
+        id = skills[i] || null; def = skillDef(id); cd = def ? Math.max(0, cds[i] || 0) : 0;
+        if (last['skid' + i] !== id) {
+          last['skid' + i] = id;
+          el['hud-skill-name-' + i].textContent = def ? def.name : '—';
+          el['hud-skill-' + i].title = def ? (def.name + '（' + SKILL_KEYS[i] + '）' + (def.desc ? '：' + def.desc : '')) : '空的技能欄';
+          var cv = el['hud-skill-icon-' + i];
+          if (def) drawIcon(cv, 'skill', id); else cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
+          cls(el['hud-skill-' + i], 'empty', !def);
+        }
+        var h = def ? Math.round(Math.min(1, cd / def.cooldown) * 100) : 0;
+        if (last['cdh' + i] !== h) { last['cdh' + i] = h; el['hud-skill-cd-' + i].style.height = h + '%'; }
+        set('hud-skill-num-' + i, cd > 0.05 ? (cd >= 1 ? String(Math.ceil(cd)) : cd.toFixed(1)) : '');
+        cls(el['hud-skill-' + i], 'ready', !!def && cd <= 0.05 && s.sk === 0 && s.alive);
+        cls(el['hud-skill-' + i], 'charged', !!def && !!def.hold && charging && s.ch >= 1);
+        cls(el['hud-skill-' + i], 'held', !!def && !!def.hold && charging);
+      }
+      width('hud-skill-bar', charging ? s.ch : 0);
+
+      // ---- 投擲物
+      var code = s.th ? s.th[0] : 0, cnt = s.th ? s.th[1] : 0, tdef = code ? throwDef(code) : null;
+      if (last.thCode !== code) {
+        last.thCode = code;
+        el['hud-throw-name'].textContent = tdef ? tdef.name : '—';
+        var tc = el['hud-throw-icon'];
+        if (tdef) drawIcon(tc, 'throw', tdef.id); else tc.getContext('2d').clearRect(0, 0, tc.width, tc.height);
+      }
+      set('hud-throw-num', tdef ? '×' + cnt : '');
+      cls(el['hud-throw'], 'empty', !tdef || cnt <= 0);
+
+      // ---- 對戰資訊：模式、地圖、時間、目標
+      var mode = s.mode || null, mid = mode ? mode.id : '';
+      set('hud-mode', (mode ? mode.name : '') + (s.mapName ? ' · ' + s.mapName : ''));
+      var ttxt, lowT = false;
+      if (s.mstate === 0) ttxt = '等待玩家';
+      else if (s.mstate === 2) ttxt = '結算';
+      else if (s.left >= 0) { ttxt = clock(s.left); lowT = s.left <= 30; }
+      else ttxt = '';
+      set('hud-timer', ttxt);
+      cls(el['hud-timer'], 'low', lowT);
+      var goal = '';
+      if (mode && mode.sequence) goal = '武器 ' + Math.min(mode.sequence.length, (s.gg || 0) + 1) + '/' + mode.sequence.length;
+      else if (mode && mode.scoreLimit) goal = '目標 ' + mode.scoreLimit + ' 擊殺';
+      else if (mode && mode.timeLimit) goal = '時間到結算';
+      if (mode && mode.damageMult && mode.damageMult !== 1) goal += ' · 傷害 ×' + mode.damageMult;
+      set('hud-goal', goal);
+      if (boardMode !== mid) { boardMode = mid; el['hud-big-extra'].textContent = mode && mode.sequence ? '武器進度' : ''; if (PA.Net) HUD.board(PA.Net.roster, PA.Net.myId); }
+      if (s.mstate === 2 && s.left >= 0) set('hud-end-next', '下一回合 ' + Math.ceil(s.left) + ' 秒後開始');
+
+      // ---- 連段：伺服器說目前幾連就顯示幾連
+      if ((s.cb || 0) !== last.cb) { last.cb = s.cb || 0; if (last.cb >= 2) HUD.combo(last.cb); else if (!comboTimer) HUD.combo(0); }
+
+      set('hud-kills', String(s.kills)); set('hud-deaths', String(s.deaths));
+      infoT -= s.dt;
+      if (infoT <= 0) {
+        infoT = 0.5;
+        set('hud-info', '房間 ' + s.room + ' · ' + s.players + '/' + s.max + ' 人 · ' + (s.ping >= 0 ? s.ping + ' ms' : '-- ms') + ' · ' + s.fps + ' FPS');
+      }
+
+      // ---- 受傷紅邊、低血量
+      if (hurtAlpha > 0) { hurtAlpha = Math.max(0, hurtAlpha - s.dt * 1.8); el.hurt.style.opacity = hurtAlpha.toFixed(2); }
+      else if (s.hp <= 30 && s.alive) { el.hurt.style.opacity = (0.18 + 0.1 * Math.sin(performance.now() / 180)).toFixed(2); last.lowHp = true; }
+      else if (last.lowHp) { last.lowHp = false; el.hurt.style.opacity = '0'; }
+
+      // ---- 閃光彈：整個畫面變白再慢慢恢復。這一層不接收滑鼠事件，不會擋住操作。
+      var fb = s.fb > 0 ? Math.round(Math.min(1, s.fb / 0.9) * 96) : 0;
+      if (last.fb !== fb) { last.fb = fb; el.flash.style.opacity = (fb / 100).toFixed(2); }
+    },
+    hurt: function (amount) { hurtAlpha = Math.min(1, Math.max(hurtAlpha, 0.25 + amount / 90)); el.hurt.style.opacity = hurtAlpha.toFixed(2); },
+    // 護甲吸收了傷害：護甲列閃一下
+    armorHit: function () { armorHitT = 0.25; cls(el['hud-hp'], 'armor-hit', true); },
+
+    // ---------------------------------------------------------------- 連段「N HIT」
+    // n >= 2 顯示；n = 0 收起來；ended = true 表示這串連段結束了（顯示最後的數字一下再收）
+    combo: function (n, ended) {
+      var c = el['hud-combo'];
+      if (comboTimer) { clearTimeout(comboTimer); comboTimer = null; }
+      if (!n || n < 2) { c.className = ''; return; }
+      c.textContent = n + ' HIT';
+      c.className = 'show ' + (n >= 10 ? 't4' : (n >= 5 ? 't3' : (n >= 3 ? 't2' : 't1'))) + (ended ? ' end' : '');
+      if (!ended) { void c.offsetWidth; c.classList.add('pop'); }
+      else comboTimer = setTimeout(function () { comboTimer = null; c.className = ''; }, 1100);
+    },
+
+    // ---------------------------------------------------------------- 排行榜
+    board: function (roster, myId) {
+      var mode = PA.Net && PA.Net.mode, seq = mode && mode.sequence ? mode.sequence.length : 0;
+      var arr = Object.keys(roster || {}).map(function (k) { return roster[k]; });
+      arr.sort(function (a, b) { return (seq ? (b.gg || 0) - (a.gg || 0) : 0) || b.kills - a.kills || a.deaths - b.deaths || a.id - b.id; });
+      var list = el['hud-board-list']; list.textContent = '';
+      var shown = arr.slice(0, 8), myRank = -1, i, online = 0;
+      for (i = 0; i < arr.length; i++) { if (arr[i].id === myId) myRank = i; if (!arr[i].gone) online++; }
+      if (myRank >= 8) shown[7] = arr[myRank];
+      shown.forEach(function (p) {
+        var li = document.createElement('li'); li.className = (p.id === myId ? 'me' : '') + (p.gone ? ' gone' : '');
+        var rk = document.createElement('span'); rk.className = 'rk'; rk.textContent = String(arr.indexOf(p) + 1);
+        var sw = document.createElement('span'); sw.className = 'sw'; sw.style.background = PA.PLAYER_COLORS[(p.id - 1) % 16][0];
+        var nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = p.name + (p.gone ? '（斷線）' : '');
+        var kd = document.createElement('span'); kd.className = 'kd'; kd.textContent = seq ? (Math.min(seq, (p.gg || 0) + 1) + '/' + seq) : String(p.kills);
+        li.appendChild(rk); li.appendChild(sw); li.appendChild(nm); li.appendChild(kd); list.appendChild(li);
+      });
+      el['hud-count'].textContent = online + ' 人';
+      var tb = el['hud-big-list']; tb.textContent = '';
+      arr.forEach(function (p, idx) {
+        var tr = document.createElement('tr'); tr.className = (p.id === myId ? 'me' : '') + (p.gone ? ' gone' : '');
+        td(tr, String(idx + 1)); td(tr, p.name + (p.gone ? '（斷線）' : '')); td(tr, String(p.kills)); td(tr, String(p.deaths));
+        td(tr, seq ? (Math.min(seq, (p.gg || 0) + 1) + '/' + seq) : '');
+        tb.appendChild(tr);
+      });
+    },
+    bigBoard: function (on) { cls(el['hud-big-board'], 'hidden', !on); },
+
+    // ---------------------------------------------------------------- 回合結算
+    // d: {winner(id，0 = 沒有), reason, table[[id, name, kills, deaths, gg]], myId, sec, mode}
+    end: function (on, d) {
+      cls(el['hud-end'], 'hidden', !on);
+      if (!on || !d) return;
+      var table = d.table || [], wname = '', i, mode = d.mode || null;
+      for (i = 0; i < table.length; i++) if (table[i][0] === d.winner) wname = String(table[i][1]);
+      el['hud-end-title'].textContent = d.winner ? (d.winner === d.myId ? '你贏了這一回合' : (wname || '玩家' + d.winner) + ' 獲勝') : '回合結束，沒有贏家';
+      cls(el['hud-end-title'], 'win', !!d.winner && d.winner === d.myId);
+      el['hud-end-sub'].textContent = (mode ? mode.name + ' · ' : '') + (REASON[d.reason] || '回合結束');
+      var tb = el['hud-end-list']; tb.textContent = '';
+      for (i = 0; i < table.length; i++) {
+        var r = table[i], tr = document.createElement('tr');
+        tr.className = (r[0] === d.myId ? 'me' : '') + (r[0] === d.winner ? ' winner' : '');
+        td(tr, String(i + 1)); td(tr, String(r[1])); td(tr, String(r[2])); td(tr, String(r[3]));
+        tb.appendChild(tr);
+      }
+      last['hud-end-next'] = null;
+      set('hud-end-next', d.sec > 0 ? '下一回合 ' + Math.ceil(d.sec) + ' 秒後開始' : '');
+    },
+
+    // 斷線重連中的提示
+    net: function (on) { cls(el['hud-net'], 'hidden', !on); },
+
+    // ---------------------------------------------------------------- 訊息
+    feed: function (parts, kind) {     // parts: 字串陣列，奇數位置（1, 3…）以淡色顯示
+      var d = document.createElement('div'); d.className = 'item' + (kind ? ' ' + kind : '');
+      parts.forEach(function (t, i) { var n = document.createElement(i % 2 ? 'em' : 'span'); n.textContent = t; d.appendChild(n); });
+      var f = el['hud-feed']; f.appendChild(d);
+      while (f.children.length > 6) f.removeChild(f.firstChild);
+      setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 6000);
+    },
+    // killer 是空字串表示沒有擊殺者（例如被沒有主人的爆炸波及）
+    killFeed: function (killer, weapon, victim, kind) {
+      if (killer) HUD.feed([killer, weaponName(weapon), victim], kind); else HUD.feed([victim, '倒下了（' + weaponName(weapon) + '）'], kind);
+    },
+    // kind: 'kill'（擊倒提示，字比較大）或省略
+    toast: function (text, color, kind) {
+      var t = el['hud-toast']; t.textContent = text; t.style.color = color || '';
+      t.className = 'show' + (kind ? ' ' + kind : '');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(function () { t.classList.remove('show'); }, kind === 'kill' ? 2000 : 1600);
+    },
+    death: function (on, killer, weapon) {
+      cls(el['hud-death'], 'hidden', !on);
+      if (on) el['hud-death-by'].textContent = killer ? ('被 ' + killer + ' 用' + weaponName(weapon) + '擊倒') : ('被' + weaponName(weapon) + '擊倒');
+    },
+    deathCount: function (sec) { set('hud-death-count', sec > 0 ? (sec.toFixed(1) + ' 秒後重生') : '重生中…'); },
+    weaponName: weaponName
+  };
+})();

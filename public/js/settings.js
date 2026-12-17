@@ -1,0 +1,42 @@
+/*
+ * PIXEL ARENA - 玩家設定（存在瀏覽器 localStorage）
+ * 血液與特效的可調項目都在這裡：血液開關、粒子數量、血跡持續時間、特效品質、畫面震動、傷害數字。
+ * 儲存鍵沿用 V0.1 的 pixel-arena-settings-v1，V0.1 玩家的暱稱與設定照樣讀得到；
+ * V0.2 新增的項目（傷害數字、上次選的模式與地圖）讀不到就用預設值。
+ */
+(function () {
+  'use strict';
+  var PA = window.PA = window.PA || {};
+  var KEY = 'pixel-arena-settings-v1';
+  var DEFAULTS = {
+    name: '',
+    blood: true,          // 血液效果開關
+    bloodAmount: 1,       // 血液粒子數量倍率：0.5 少 / 1 普通 / 1.8 多
+    stainTime: 12,        // 地面血跡持續秒數
+    quality: 2,           // 特效品質：0 低 / 1 中 / 2 高
+    shake: true,          // 畫面震動
+    slowmo: true,         // 重擊（碎顱猛擊等）命中時的短暫慢動作
+    dmgNumbers: true,     // 傷害數字（V0.2）
+    volume: 0.6,          // 音量 0~1
+    pixelPerfect: false,  // 只用整數倍放大
+    showNames: true,
+    mode: 'ffa',          // 大廳上次選的遊戲模式（V0.2）
+    map: ''               // 大廳上次選的地圖；'' = 不指定（V0.2）
+  };
+  var data = {}, k, listeners = [];
+  for (k in DEFAULTS) data[k] = DEFAULTS[k];
+  try {
+    var saved = JSON.parse(window.localStorage.getItem(KEY) || '{}');
+    for (k in DEFAULTS) if (typeof saved[k] === typeof DEFAULTS[k]) data[k] = saved[k];
+  } catch (e) { /* 無痕模式之類讀不到就用預設 */ }
+  PA.Settings = {
+    data: data, defaults: DEFAULTS,
+    set: function (key, v) {
+      if (!(key in DEFAULTS)) return;
+      data[key] = v;
+      try { window.localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { /* ignore */ }
+      listeners.forEach(function (f) { f(key, v); });
+    },
+    on: function (f) { listeners.push(f); }
+  };
+})();

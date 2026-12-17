@@ -1,0 +1,177 @@
+// 檢查所有地圖（shared/maps.js 的 list）：
+//   外框是否全實心、重生點/補給箱/物品點有沒有卡在牆或物件裡、所有可走的地方是否互相走得到、
+//   重生點數量與間距、物品種類數量。每張地圖印一行摘要，有問題就逐條列出，結束代碼 1。
+// 用法：
+//   node tools/check-map.js                檢查全部
+//   node tools/check-map.js --ascii        檢查全部並印出每張地圖的 ASCII
+//   node tools/check-map.js --ascii city   只印指定地圖的 ASCII（檢查仍然跑全部）
+const MAPS = require('../shared/maps.js');
+const CFG = require('../shared/config.js');
+
+const R = CFG.PLAYER_R;          // 玩家碰撞半徑
+const T = CFG.TILE;
+const STEP = 4;                  // 洪水填充的取樣間距（px）
+const MIN_SPAWNS = 16;           // 一個房間 16 人
+const MIN_SPAWN_DIST = 48;       // 重生點之間至少隔 3 格
+const COVER_DIST = 5 * T;        // 重生點周圍這個距離內要有掩體
+const WIDE_R = 15;               // 「兩格寬通道」檢查用的半徑：直徑 30 px，2 格（32 px）的門剛好過得去，再窄就過不去
+const ITEM_KINDS = ['weapon', 'ammo', 'med', 'armor', 'throw'];
+const ITEM_MIN = { weapon: 6, ammo: 4, med: 4, armor: 2, throw: 4 };
+const SUPPLY_MIN = 4, SUPPLY_MAX = 6;
+
+const args = process.argv.slice(2);
+const asciiAt = args.indexOf('--ascii');
+const wantAscii = asciiAt >= 0;
+const asciiId = wantAscii && args[asciiAt + 1] && args[asciiAt + 1][0] !== '-' ? args[asciiAt + 1] : null;
+
+// ---------- ASCII：地磚 + 物件（大寫）+ 重生點 @ + 物品點 * ----------
+const OBJ_CHAR = { car: 'C', barrier: 'B', crate: 'K', barrel: 'O', container: 'N', sandbag: 'A', machine: 'M', pillar: 'P', supply: '$' };
+function ascii(MAP) {
+  const rows = MAP.tiles.map(r => r.slice());
+  const put = (px, py, c) => { const tx = Math.floor(px / T), ty = Math.floor(py / T); if (rows[ty] && rows[ty][tx] !== undefined) rows[ty][tx] = c; };
+  MAP.objects.forEach(o => { for (let y = o.y; y < o.y + o.h; y += 4) for (let x = o.x; x < o.x + o.w; x += 4) put(x, y, OBJ_CHAR[o.type] || '?'); });
+  MAP.items.forEach(s => put(s.x, s.y, '*'));
+  MAP.spawns.forEach(s => put(s.x, s.y, '@'));
+  const ruler = n => { let s = ''; for (let x = 0; x < MAP.W; x++) s += n === 0 ? (x % 10 === 0 ? String(Math.floor(x / 10) % 10) : ' ') : String(x % 10); return s; };
+  const out = ['    ' + ruler(0), '    ' + ruler(1)];
+  rows.forEach((r, y) => out.push(String(y).padStart(3, ' ') + ' ' + r.join('')));
+  out.push('    物件：C 車  B 路障  K 木箱  O 油桶  N 貨櫃  A 沙包  M 機具  P 柱子  $ 補給箱   @ 重生點  * 物品點');
+  return out.join('\n');
+}
+
+// ---------- 洪水填充：半徑 r 的圓從 (sx, sy) 出發走得到哪些取樣點 ----------
+function flood(MAP, r, starts) {
+  const GW = Math.floor(MAP.PW / STEP) + 1, GH = Math.floor(MAP.PH / STEP) + 1;
+  const free = new Uint8Array(GW * GH);
+  for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
+    const px = x * STEP, py = y * STEP;
+    // 地圖範圍外一律不能走（外框應該是實心的，這裡只是保險）
+    free[y * GW + x] = (px < r || py < r || px > MAP.PW - r || py > MAP.PH - r || MAP.circleBlocked(px, py, r)) ? 0 : 1;
+  }
+  const seen = new Uint8Array(GW * GH);
+  const q = [];
+  const idx = (px, py) => Math.round(py / STEP) * GW + Math.round(px / STEP);
+  for (const s of starts) { const k = idx(s.x, s.y); if (free[k] && !seen[k]) { seen[k] = 1; q.push(k); break; } }   // 從第一個沒被擋住的起點開始
+  while (q.length) {
+    const k = q.pop(), x = k % GW, y = (k - x) / GW;
+    if (x + 1 < GW && free[k + 1] && !seen[k + 1]) { seen[k + 1] = 1; q.push(k + 1); }
+    if (x > 0 && free[k - 1] && !seen[k - 1]) { seen[k - 1] = 1; q.push(k - 1); }
+    if (y + 1 < GH && free[k + GW] && !seen[k + GW]) { seen[k + GW] = 1; q.push(k + GW); }
+    if (y > 0 && free[k - GW] && !seen[k - GW]) { seen[k - GW] = 1; q.push(k - GW); }
+  }
+  return { GW, GH, free, seen, at: (px, py) => seen[idx(px, py)] === 1 };
+}
+
+// 把走不到的空格分成一塊一塊（密閉的口袋），回報每一塊的大小與位置
+function pockets(f) {
+  const { GW, GH, free, seen } = f, done = new Uint8Array(GW * GH), list = [];
+  for (let k0 = 0; k0 < free.length; k0++) {
+    if (!free[k0] || seen[k0] || done[k0]) continue;
+    const q = [k0]; done[k0] = 1;
+    let n = 0, sx = 0, sy = 0;
+    while (q.length) {
+      const k = q.pop(), x = k % GW, y = (k - x) / GW;
+      n++; sx += x; sy += y;
+      const nb = [x + 1 < GW ? k + 1 : -1, x > 0 ? k - 1 : -1, y + 1 < GH ? k + GW : -1, y > 0 ? k - GW : -1];
+      for (const j of nb) if (j >= 0 && free[j] && !seen[j] && !done[j]) { done[j] = 1; q.push(j); }
+    }
+    list.push({ cells: n, tx: +(sx / n * STEP / T).toFixed(1), ty: +(sy / n * STEP / T).toFixed(1) });
+  }
+  return list;
+}
+
+const tile = p => '(' + +(p.x / T).toFixed(2) + ', ' + +(p.y / T).toFixed(2) + ')';
+
+function checkMap(MAP) {
+  const problems = [];
+  const bad = msg => problems.push(msg);
+  const strict = MAP.id !== 'ruins';   // V0.1 的都市廢墟維持原樣，只檢查它已有的東西
+
+  // 1. 外框全實心
+  let open = 0;
+  for (let x = 0; x < MAP.W; x++) { if ('#X'.indexOf(MAP.tiles[0][x]) < 0) open++; if ('#X'.indexOf(MAP.tiles[MAP.H - 1][x]) < 0) open++; }
+  for (let y = 0; y < MAP.H; y++) { if ('#X'.indexOf(MAP.tiles[y][0]) < 0) open++; if ('#X'.indexOf(MAP.tiles[y][MAP.W - 1]) < 0) open++; }
+  if (open) bad('BORDER OPEN  外框有 ' + open + ' 格不是實心');
+
+  // 2. 可走範圍（玩家半徑）
+  const f = flood(MAP, R + 0.5, MAP.spawns);
+  let freeCnt = 0, seenCnt = 0;
+  for (let i = 0; i < f.free.length; i++) { freeCnt += f.free[i]; seenCnt += f.seen[i]; }
+  pockets(f).forEach(p => bad('SEALED POCKET  走不到的空地 ' + p.cells + ' 格，約在 (' + p.tx + ', ' + p.ty + ')'));
+
+  // 3. 重生點
+  if (MAP.spawns.length < MIN_SPAWNS) bad('SPAWN COUNT  只有 ' + MAP.spawns.length + ' 個（至少 ' + MIN_SPAWNS + '）');
+  MAP.spawns.forEach((s, i) => {
+    if (MAP.circleBlocked(s.x, s.y, R + 1)) bad('SPAWN BLOCKED  #' + i + ' ' + tile(s));
+    else if (!f.at(s.x, s.y)) bad('SPAWN UNREACHABLE  #' + i + ' ' + tile(s));
+    // 周圍 5 格內要有能擋子彈的掩體
+    let cover = false;
+    for (let a = 0; a < 24 && !cover; a++) {
+      const an = a / 24 * Math.PI * 2;
+      if (MAP.raycast(s.x, s.y, s.x + Math.cos(an) * COVER_DIST, s.y + Math.sin(an) * COVER_DIST)) cover = true;
+    }
+    if (!cover) bad('SPAWN NO COVER  #' + i + ' ' + tile(s) + ' 周圍 5 格內沒有掩體');
+  });
+  let minD = Infinity;
+  for (let i = 0; i < MAP.spawns.length; i++) for (let j = i + 1; j < MAP.spawns.length; j++) {
+    const a = MAP.spawns[i], b = MAP.spawns[j], d = Math.hypot(a.x - b.x, a.y - b.y);
+    if (d < minD) minD = d;
+    if (d < MIN_SPAWN_DIST) bad('SPAWN TOO CLOSE  #' + i + ' ' + tile(a) + ' 與 #' + j + ' ' + tile(b) + ' 只隔 ' + d.toFixed(1) + ' px');
+  }
+
+  // 4. 補給箱：旁邊要有走得到的地面
+  if (strict && (MAP.supplies.length < SUPPLY_MIN || MAP.supplies.length > SUPPLY_MAX)) bad('SUPPLY COUNT  ' + MAP.supplies.length + ' 個（應為 ' + SUPPLY_MIN + '~' + SUPPLY_MAX + '）');
+  MAP.supplies.forEach((s, i) => {
+    // 互動距離內（CFG.SUPPLY_RADIUS）要有走得到的取樣點，玩家才按得到 E
+    let ok = false;
+    const reachR = CFG.SUPPLY_RADIUS - 1;
+    for (let dy = -reachR; dy <= reachR && !ok; dy++) for (let dx = -reachR; dx <= reachR && !ok; dx++) {
+      const px = Math.round(s.x) + dx, py = Math.round(s.y) + dy;
+      if (px % STEP || py % STEP || dx * dx + dy * dy > reachR * reachR) continue;
+      if (f.at(px, py)) ok = true;
+    }
+    if (!ok) bad('SUPPLY UNREACHABLE  #' + i + ' ' + tile(s));
+  });
+
+  // 5. 物品刷新點
+  const kinds = {};
+  ITEM_KINDS.forEach(k => { kinds[k] = 0; });
+  MAP.items.forEach((it, i) => {
+    if (ITEM_KINDS.indexOf(it.kind) < 0) { bad('ITEM KIND  #' + i + ' ' + tile(it) + ' 不認得的種類 ' + it.kind); return; }
+    kinds[it.kind]++;
+    if (MAP.circleBlocked(it.x, it.y, R + 0.5)) bad('ITEM BLOCKED  #' + i + ' ' + it.kind + ' ' + tile(it));
+    else if (!f.at(it.x, it.y)) bad('ITEM UNREACHABLE  #' + i + ' ' + it.kind + ' ' + tile(it));
+  });
+  if (strict) ITEM_KINDS.forEach(k => { if (kinds[k] < ITEM_MIN[k]) bad('ITEM COUNT  ' + k + ' 只有 ' + kinds[k] + ' 個（至少 ' + ITEM_MIN[k] + '）'); });
+
+  // 6. 新地圖：重生點、補給箱、物品點之間的路線至少約兩格寬（門與通道不能只有一格）
+  if (strict) {
+    const wide = flood(MAP, WIDE_R, MAP.spawns);
+    const near = p => { for (let dy = -8; dy <= 8; dy += 4) for (let dx = -8; dx <= 8; dx += 4) if (wide.at(p.x + dx, p.y + dy)) return true; return false; };
+    const nearFar = (p, d) => { for (let a = 0; a < 16; a++) { const an = a / 16 * Math.PI * 2; if (near({ x: p.x + Math.cos(an) * d, y: p.y + Math.sin(an) * d })) return true; } return false; };
+    MAP.spawns.forEach((s, i) => { if (!near(s) && !nearFar(s, 12)) bad('NARROW ROUTE  重生點 #' + i + ' ' + tile(s) + ' 只能經過不到兩格寬的缺口'); });
+    MAP.supplies.forEach((s, i) => { if (!nearFar(s, 20) && !nearFar(s, 28)) bad('NARROW ROUTE  補給箱 #' + i + ' ' + tile(s) + ' 只能經過不到兩格寬的缺口'); });
+    MAP.items.forEach((s, i) => { if (!near(s) && !nearFar(s, 12)) bad('NARROW ROUTE  物品點 #' + i + ' ' + s.kind + ' ' + tile(s) + ' 只能經過不到兩格寬的缺口'); });
+  }
+
+  return {
+    problems, freeCnt, seenCnt, kinds, minD,
+    summary: [MAP.id, MAP.name, MAP.W + 'x' + MAP.H, 'rects', MAP.rects.length, 'objects', MAP.objects.length, 'spawns', MAP.spawns.length,
+      'supplies', MAP.supplies.length, 'items', MAP.items.length, 'free cells', freeCnt, 'reachable', seenCnt, 'problems', problems.length].join(' ')
+  };
+}
+
+let total = 0;
+MAPS.list.forEach(MAP => {
+  if (wantAscii && (!asciiId || asciiId === MAP.id)) console.log(ascii(MAP));
+  const res = checkMap(MAP);
+  console.log(res.summary);
+  res.problems.forEach(p => console.log('  ! ' + p));
+  if (wantAscii && (!asciiId || asciiId === MAP.id)) {
+    console.log('  items ' + ITEM_KINDS.map(k => k + ' ' + res.kinds[k]).join(', ') + '; min spawn distance ' + res.minD.toFixed(0) + ' px');
+  }
+  total += res.problems.length;
+});
+if (asciiId && !MAPS.byId[asciiId]) console.log('找不到地圖 id：' + asciiId + '（可用：' + MAPS.order.join(', ') + '）');
+console.log(total ? 'FAILED  共 ' + total + ' 個問題' : 'OK  ' + MAPS.list.length + ' 張地圖都沒有問題');
+process.exit(total ? 1 : 0);

@@ -1,0 +1,443 @@
+/*
+ * PIXEL ARENA - 連線層（V0.2）
+ *   - 連到 Socket.IO 伺服器、登入玩家資料（hello）、加入公開房間（模式 / 地圖 / 配置）
+ *   - 自己的角色：客戶端預測（立刻動）+ 伺服器校正（伺服器說了算）
+ *   - 其他玩家與投擲物：在兩個快照之間內插，畫面才會平滑
+ *   - 房間內斷線：自動重新連線並用金鑰接回原本的角色；回應伺服器心跳（延遲補償靠它量延遲）
+ * 這裡沒有任何傷害、命中、冷卻或拾取判定，那些全在伺服器。
+ *
+ * 目前地圖一律放在 PA.MAP（這個檔案維護），其他模組在「呼叫當下」讀它，不要在載入時存起來。
+ */
+(function () {
+  'use strict';
+  var PA = window.PA, CFG = PA.CFG, FL = CFG.FL, IN = CFG.IN;
+  var STEP_MS = 1000 / CFG.TICK_RATE;
+  var INTERP_TICKS = CFG.INTERP_TICKS || 2.5;     // 其他玩家的畫面延後幾個 tick（吸收網路抖動）
+  var ID_KEY = 'pixel-arena-id-v2';               // {pid, token, name}：這個瀏覽器的玩家身分（V0.2 新增，不動 V0.1 的設定鍵）
+  var REQ_TIMEOUT = 6000;
+  var FROZEN = FL.GRAB | FL.DOWN | FL.DASH;       // 位置完全由伺服器決定的狀態
+
+  var socket = null, listeners = {};
+  var snaps = [];                         // 最近的快照 {t, p, map: id -> 列, g: id -> [id,code,x,y] 或 null}
+  var base = null;                        // 「tick 0」對應的本機時間（毫秒），用來把本機時間換成伺服器 tick
+  var pending = [];                       // 已送出、伺服器還沒確認的輸入
+  var seq = 0;
+  var pred = { x: 0, y: 0, st: 100, ex: 0, moving: false, sprinting: false };
+  var errX = 0, errY = 0;                 // 校正時的誤差，慢慢消掉而不是瞬移
+  var localW = 5, switchAt = -1e9, wInit = false;
+  var pingTimer = null, resumeTimer = null;
+  var lastJoin = null;                    // 上次加入用的選項（重連接不回時用同樣的設定重新加入）
+  var resumeKey = null;                   // {room, rk}
+  var helloed = false;                    // 這次開啟頁面後是否 hello 過（重連時要再 hello 一次）
+  var lastHelloName = '';
+
+  PA.MAP = PA.MAPS.get('ruins');
+
+  function emit(name, a, b) { var L = listeners[name]; if (L) for (var i = 0; i < L.length; i++) L[i](a, b); }
+  function now() { return performance.now(); }
+  function lerpAngle(a, b, t) { var d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return a + d * t; }
+  function online() { return !!socket && socket.connected; }
+
+  // ------------------------------------------------------------------ 玩家身分（localStorage）
+  function loadIdent() {
+    try {
+      var o = JSON.parse(window.localStorage.getItem(ID_KEY) || 'null');
+      if (o && typeof o.pid === 'string' && typeof o.token === 'string') return { pid: o.pid, token: o.token, name: typeof o.name === 'string' ? o.name : '' };
+    } catch (e) { /* 讀不到就當作沒有 */ }
+    return null;
+  }
+  function saveIdent(o) { try { window.localStorage.setItem(ID_KEY, JSON.stringify(o)); } catch (e) { /* ignore */ } }
+
+  // 送出一個要回應的請求；伺服器太久沒回就回報失敗（只會呼叫 cb 一次）
+  function request(name, payload, hasPayload, cb) {
+    if (!online()) { if (cb) cb({ ok: false, error: '尚未連上伺服器' }); return; }
+    var done = false, timer = setTimeout(function () { if (!done) { done = true; if (cb) cb({ ok: false, error: '伺服器沒有回應' }); } }, REQ_TIMEOUT);
+    function back(res) {
+      if (done) return; done = true; clearTimeout(timer);
+      if (!res || typeof res !== 'object') res = { ok: false, error: '伺服器沒有回應' };
+      if (typeof res.db === 'boolean') Net.db = res.db;
+      if (res.profile && typeof res.profile === 'object') { Net.profile = res.profile; emit('profile', Net.profile); }
+      if (cb) cb(res);
+    }
+    if (hasPayload) socket.emit(name, payload, back); else socket.emit(name, back);
+  }
+
+  function setMap(id, always) {
+    var m = PA.MAPS.get(id), changed = m !== PA.MAP;
+    PA.MAP = m; Net.mapId = m.id;
+    if (changed || always) emit('map', m);
+  }
+
+  function resetWorld() {
+    Net.me = null; Net.mine = null; Net.supplies = 0; Net.items = []; Net.smokes = []; Net.grenades = [];
+    snaps = []; base = null; pending = []; seq = 0; errX = errY = 0; switchAt = -1e9; wInit = false;
+    pred.st = CFG.STAMINA_MAX; pred.ex = 0; pred.moving = false; pred.sprinting = false;
+  }
+
+  function applyJoin(res) {
+    Net.joined = true; Net.reconnecting = false;
+    Net.myId = res.id; Net.room = res.room; Net.myName = res.name; Net.maxPlayers = res.max;
+    Net.modeId = res.mode || 'ffa'; Net.mode = PA.MODES.get(Net.modeId) || PA.MODES.get('ffa');
+    Net.legacy = !!res.legacy; Net.free = !!res.free;
+    Net.loadout = res.loadout || null;
+    Net.skills = Array.isArray(res.skills) ? res.skills.slice(0, 3) : [null, null, null];
+    Net.slots = Array.isArray(res.slots) ? res.slots.slice() : null;
+    Net.eq = PA.Loadout.equipMods(Net.loadout);
+    var m = Array.isArray(res.match) ? res.match : [0, 0, 1];
+    Net.match = { state: m[0], left: -1, round: m[2] };
+    resumeKey = typeof res.rk === 'string' ? { room: res.room, rk: res.rk } : null;
+    Net.roster = {};
+    resetWorld();
+    if (Net.slots && Net.slots.length) localW = Net.slots[0];
+    setMap(res.map, true);
+  }
+
+  function joinPayload(o, resume) {
+    var d = { name: o.name };
+    if (typeof o.mode === 'string' && o.mode) d.mode = o.mode;
+    if (typeof o.map === 'string' && o.map) d.map = o.map;
+    if (o.loadout && typeof o.loadout === 'object') d.loadout = o.loadout;
+    if (typeof o.slot === 'number' && o.slot === Math.floor(o.slot)) d.slot = o.slot;
+    if (resume) d.resume = resume;
+    return d;
+  }
+
+  // ------------------------------------------------------------------ 斷線重連
+  function stopResumeTimer() { if (resumeTimer) { clearTimeout(resumeTimer); resumeTimer = null; } }
+  function giveUp(msg) {
+    stopResumeTimer();
+    var was = Net.joined;
+    Net.joined = false; Net.reconnecting = false; resumeKey = null;
+    if (was) { emit('resume', false); emit('leave', msg); }
+  }
+  function tryResume() {
+    if (!Net.reconnecting || !lastJoin || !resumeKey) return;
+    var key = resumeKey;
+    function go() {
+      if (!Net.reconnecting || !online()) return;
+      request('join', joinPayload(lastJoin, key), true, function (res) {
+        if (!Net.reconnecting) return;
+        if (res.ok) {
+          stopResumeTimer();
+          applyJoin(res);
+          emit('status');
+          emit('resume', !!res.resumed);       // false = 原本的角色已經過期，已用同樣的設定重新加入
+        } else if (online()) giveUp(res.error || '重新連線失敗');
+        // 還沒連上（請求逾時）：等下一次 connect 再試，或由計時器放棄
+      });
+    }
+    if (helloed) Net.hello(lastHelloName, go); else go();
+  }
+
+  var Net = PA.Net = {
+    status: 'connecting',                 // connecting | online | offline | error
+    statusText: '連線中…',
+    ping: -1,
+    joined: false,
+    reconnecting: false,
+    myId: 0, room: '', myName: '', maxPlayers: 16,
+    db: null,                             // 伺服器有沒有開資料庫：null 還不知道 / true / false
+    profile: null,                        // 伺服器的玩家資料（沒有就是 null）
+    get hasIdentity() { return !!loadIdent(); },
+    modeId: 'ffa', mode: PA.MODES.get('ffa'), mapId: PA.MAP.id, legacy: false, free: false,
+    loadout: null, skills: [null, null, null], slots: null, eq: PA.Loadout.equipMods(null),
+    match: { state: 0, left: -1, round: 0 },
+    roster: {},                           // id -> {id, name, kills, deaths, gone, gg}
+    me: null,                             // 最新快照裡只給自己的資料
+    mine: null,                           // 最新快照裡自己的那一列
+    supplies: 0,
+    items: [],                            // 地面物品 [{id, x, y, kind, sub}]
+    smokes: [],                           // 煙霧區 [{x, y, r, until}]，until 以 performance.now()/1000 為基準
+    grenades: [],                         // 最新快照的投擲物原始資料 [[id, code, x, y]]（畫面請用 grenadeList()）
+    latestTick: 0,
+    kickMsg: '',
+    stats: { snaps: 0, bytesHint: 0, corrections: 0, resumes: 0, heartbeats: 0 },
+
+    // 同一個事件可以有多個監聽者
+    on: function (name, f) { (listeners[name] || (listeners[name] = [])).push(f); },
+
+    // 動態載入 socket.io 用戶端（伺服器會在 /socket.io/socket.io.js 提供），再建立連線
+    connect: function () {
+      var url = (window.PA_SERVER_URL || '').replace(/\/+$/, '');
+      function fail(msg) { Net.status = 'error'; Net.statusText = msg; emit('status'); }
+      function start() {
+        try { socket = window.io(url || undefined, { transports: ['websocket', 'polling'], reconnectionDelay: 800, reconnectionDelayMax: 4000 }); }
+        catch (e) { fail('無法建立連線'); return; }
+        socket.on('connect', function () {
+          Net.status = 'online'; Net.statusText = '已連線'; emit('status'); doPing();
+          if (Net.reconnecting) { tryResume(); return; }
+          var id = loadIdent();
+          if (id) Net.hello(PA.Settings.data.name || id.name || '');           // 回訪玩家：自動登入，大廳馬上有資料
+          else request('profile', null, false, function () { emit('profile', Net.profile); });   // 新訪客：不建立資料，只問伺服器有沒有開資料庫
+        });
+        socket.on('disconnect', function (reason) {
+          Net.status = 'offline'; Net.ping = -1;
+          var kicked = !!Net.kickMsg, byServer = reason === 'io server disconnect';
+          if (Net.joined && !kicked && !byServer && resumeKey) {
+            // 房間內非主動斷線：保留畫面，等重新連上後接回原本的角色
+            Net.statusText = '連線中斷，正在重新連線…';
+            if (!Net.reconnecting) {
+              Net.reconnecting = true;
+              stopResumeTimer();
+              resumeTimer = setTimeout(function () { giveUp('連線中斷太久，已離開戰場'); }, (CFG.RESUME_WINDOW + 5) * 1000);
+              emit('status'); emit('reconnecting');
+            } else emit('status');
+            return;
+          }
+          var was = Net.joined;
+          Net.statusText = '連線中斷，正在重新連線…'; Net.joined = false; Net.reconnecting = false; stopResumeTimer();
+          emit('status');
+          if (was) emit('leave', '與伺服器的連線中斷了');
+          if (byServer) setTimeout(function () { if (socket && !socket.connected) socket.connect(); }, 1500);   // 被伺服器切斷不會自動重連，自己連回大廳
+        });
+        socket.on('connect_error', function () { if (Net.status !== 'online') { Net.status = 'offline'; Net.statusText = '連不上伺服器，重試中…'; emit('status'); } });
+        socket.on('kick', function (msg) { Net.kickMsg = String(msg || ''); emit('kick', Net.kickMsg); });
+        socket.on('sp', function (ack) { Net.stats.heartbeats++; if (typeof ack === 'function') ack(); });     // 伺服器心跳：一定要回，延遲補償靠它量往返時間
+        socket.on('unlock', function (ids) { emit('unlock', Array.isArray(ids) ? ids : []); Net.fetchProfile(); });
+        socket.on('s', onSnapshot);
+        if (pingTimer) clearInterval(pingTimer);
+        pingTimer = setInterval(doPing, 2000);
+      }
+      if (window.io) { start(); return; }
+      var s = document.createElement('script');
+      s.src = url + '/socket.io/socket.io.js';
+      s.onload = start;
+      s.onerror = function () { fail('找不到遊戲伺服器（這個頁面需要由 Node 伺服器提供）'); };
+      document.head.appendChild(s);
+    },
+
+    // ---------------------------------------------------------------- 玩家資料
+    // 登入：帶著這個瀏覽器存的身分；沒有身分或伺服器不認得就建立新的玩家資料
+    hello: function (name, cb) {
+      var id = loadIdent() || {};
+      name = String(name || '') || id.name || '';          // 沒給名字就沿用上次的，免得伺服器幫回訪玩家改成隨機名字
+      request('hello', { pid: id.pid, token: id.token, name: name }, true, function (res) {
+        if (res.ok) {
+          helloed = true; lastHelloName = res.name || name;
+          if (res.db) {
+            if (res.token) saveIdent({ pid: res.pid, token: res.token, name: res.name || '' });       // 新建立：金鑰只會回傳這一次
+            else if (id.pid) saveIdent({ pid: id.pid, token: id.token, name: res.name || id.name || '' });
+          } else { Net.profile = null; emit('profile', null); }
+        }
+        if (cb) cb(res);
+      });
+    },
+    fetchProfile: function (cb) { request('profile', null, false, cb); },
+    saveLoadouts: function (list, active, cb) { request('saveLoadouts', { list: list, active: active }, true, cb); },
+    setTitle: function (id, cb) { request('title', String(id), true, cb); },
+    board: function (sort, cb) { request('board', { sort: sort || 'kills' }, true, cb); },
+
+    // ---------------------------------------------------------------- 進出房間
+    // opts: {name, mode, map, loadout, slot}；也接受 V0.1 的寫法 join(name, cb)
+    join: function (opts, cb) {
+      if (typeof opts === 'string') opts = { name: opts };
+      opts = opts || {};
+      cb = cb || function () {};
+      if (!online()) { cb({ ok: false, error: '尚未連上伺服器' }); return; }
+      Net.kickMsg = '';
+      var o = { name: String(opts.name || ''), mode: opts.mode, map: opts.map, loadout: opts.loadout, slot: opts.slot };
+      request('join', joinPayload(o, null), true, function (res) {
+        if (res.ok) { lastJoin = o; applyJoin(res); }
+        else if (!res.error) res.error = '加入失敗';
+        cb(res);
+      });
+    },
+
+    // 沒加入房間時切換大廳背景的地圖；加入中不做事
+    previewMap: function (id) { if (!Net.joined) setMap(id || 'ruins', false); },
+
+    leave: function () {
+      stopResumeTimer();
+      var was = Net.joined;
+      Net.joined = false; Net.reconnecting = false; resumeKey = null;
+      if (was && online()) socket.emit('leave', function () {});      // 留著連線（身分還在），只離開房間
+    },
+
+    get weapon() { return localW; },
+    switchWeapon: function (idx) {
+      var w = PA.WEAPONS[idx];
+      if (!Net.joined || Net.reconnecting || !w || idx === localW) return false;
+      if (w.type !== 'gun' && w.type !== 'melee') return false;
+      if (Net.mode && Net.mode.guns === false && w.type === 'gun') return false;
+      if (Net.slots && Net.slots.indexOf(idx) < 0) return false;                          // 不在目前配置裡
+      if (Net.me && Net.me.sk !== 0) return false;                                        // 技能進行中伺服器不會讓你換
+      if (Net.mine && (Net.mine[6] & FROZEN)) return false;                               // 抓取、被壓制、衝刺中也不行
+      if (!online()) return false;
+      localW = idx; switchAt = now();
+      socket.emit('w', idx);
+      return true;
+    },
+    reload: function () { if (Net.joined && online()) socket.emit('r'); },
+    use: function () { if (Net.joined && online()) socket.emit('u'); },
+
+    // 每個固定步長呼叫一次：送出輸入，並立刻在本機預測移動（規則和伺服器的 modsOf / stepPlayer 一樣）
+    step: function (bits, aim) {
+      if (!Net.joined || Net.reconnecting || !online()) return;
+      seq++;
+      aim = Math.round(aim * 1000) / 1000;
+      socket.emit('i', [seq, bits, aim]);
+      var alive = !!(Net.mine && (Net.mine[6] & FL.ALIVE)) && Net.match.state !== 2;      // 結算畫面：伺服器不移動任何人
+      var m = { mult: 0, canSprint: false };
+      if (alive) {
+        var f = Net.mine[6], w = PA.WEAPONS[localW], sk = Net.me ? Net.me.sk : 0, stun = !!(f & FL.STUN), swing = !!(f & FL.SWING);
+        m = PA.moveMods(localW, {
+          blocking: !!w.shield && !!(bits & IN.ALT) && !stun && sk === 0 && !swing,
+          steady: !!(bits & IN.ALT), swinging: swing, sk: sk, stunned: stun,
+          frozen: !!(f & FROZEN),
+          flinch: (f & FL.FLINCH) ? CFG.FLINCH_MULT : 0,
+          eqMove: Net.eq.moveMult
+        });
+        PA.MAP.stepPlayer(pred, bits, m.mult, m.canSprint, Net.eq);
+      }
+      pending.push({ seq: seq, bits: bits, mult: m.mult, cs: m.canSprint, alive: alive });
+      if (pending.length > 60) pending.shift();
+    },
+
+    // 畫面用的自己位置（預測位置 + 尚未消化完的校正誤差）
+    myPos: function () { return { x: pred.x + errX, y: pred.y + errY }; },
+    myStamina: function () { return pred.st; },
+    myExhausted: function () { return !!pred.ex; },
+    decayError: function (dt) { var k = Math.exp(-14 * dt); errX *= k; errY *= k; if (Math.abs(errX) < 0.02) errX = 0; if (Math.abs(errY) < 0.02) errY = 0; },
+
+    // 目前該畫的所有玩家（自己用預測，別人用內插）。最新快照裡沒有的人（被閃光或煙霧遮住）不會出現。
+    entities: function (localAim) {
+      var out = [];
+      if (!snaps.length) return out;
+      var last = snaps[snaps.length - 1], pair = pick(), a = pair.a, b = pair.b, k = pair.k, i;
+      for (i = 0; i < last.p.length; i++) {
+        var L = last.p[i], id = L[0];
+        if (id === Net.myId) {
+          var lock = (Net.me && Net.me.sk >= 2) || !!(L[6] & FROZEN);                    // 伺服器鎖定方向的期間用伺服器的角度
+          out.push({ id: id, x: pred.x + errX, y: pred.y + errY, aim: lock ? L[3] : localAim, hp: L[4], w: localW, fl: L[6], alive: !!(L[6] & FL.ALIVE), me: true });
+          continue;
+        }
+        var A = a.map[id], B = b ? b.map[id] : null, x, y, aim, S;
+        if (A && B) {
+          var dx = B[1] - A[1], dy = B[2] - A[2];
+          if (dx * dx + dy * dy > 3600 || !(A[6] & FL.ALIVE) || !(B[6] & FL.ALIVE)) { S = k < 0.5 ? A : B; x = S[1]; y = S[2]; aim = S[3]; }   // 重生瞬移：不要內插
+          else { x = A[1] + dx * k; y = A[2] + dy * k; aim = lerpAngle(A[3], B[3], k); S = k < 0.5 ? A : B; }
+        } else { S = A || L; x = S[1]; y = S[2]; aim = S[3]; }
+        out.push({ id: id, x: x, y: y, aim: aim, hp: L[4], w: S[5], fl: S[6], alive: !!(S[6] & FL.ALIVE), me: false });
+      }
+      return out;
+    },
+
+    // 飛行中的投擲物 [{id, code, x, y}]：只列最新快照裡還在的（爆炸事件一到就消失），位置用快照內插
+    grenadeList: function () {
+      var out = [];
+      if (!snaps.length) return out;
+      var last = snaps[snaps.length - 1];
+      if (!last.g) return out;
+      var pair = pick(), a = pair.a, b = pair.b, k = pair.k;
+      for (var id in last.g) {
+        var L = last.g[id], A = a.g ? a.g[id] : null, B = b && b.g ? b.g[id] : null, x = L[2], y = L[3];
+        if (A && B) { x = A[2] + (B[2] - A[2]) * k; y = A[3] + (B[3] - A[3]) * k; }
+        else if (A) { x = A[2]; y = A[3]; }
+        out.push({ id: L[0], code: L[1], x: x, y: y });
+      }
+      return out;
+    },
+
+    // 給測試或除錯看的
+    debugState: function () {
+      return { pending: pending.length, errX: errX, errY: errY, snaps: snaps.length, seq: seq, predX: pred.x, predY: pred.y,
+        reconnecting: Net.reconnecting, heartbeats: Net.stats.heartbeats, corrections: Net.stats.corrections, map: PA.MAP.id };
+    },
+    // 測試用：模擬網路突然中斷（直接關掉底層傳輸，不是正常離線），用來驗證自動重連
+    debugDrop: function () {
+      if (!socket || !socket.io || !socket.io.engine) return false;
+      socket.io.engine.close();
+      return true;
+    }
+  };
+
+  // 找出畫面時間（延後 INTERP_TICKS）前後的兩個快照與內插比例
+  function pick() {
+    var last = snaps[snaps.length - 1];
+    var rt = base === null ? last.t : (now() - base) / STEP_MS - INTERP_TICKS;
+    var a = null, b = null, i;
+    for (i = snaps.length - 1; i >= 0; i--) { if (snaps[i].t <= rt) { a = snaps[i]; b = snaps[i + 1] || null; break; } }
+    if (!a) { a = snaps[0]; b = null; }
+    return { a: a, b: b, k: b ? Math.max(0, Math.min(1, (rt - a.t) / (b.t - a.t))) : 0 };
+  }
+
+  function doPing() {
+    if (!online()) return;
+    var t = now();
+    socket.emit('pg', t, function (t0) { if (t0 === t) { Net.ping = Math.round(now() - t); emit('status'); } });
+  }
+
+  function onSnapshot(s) {
+    if (!Net.joined || Net.reconnecting || !s || !Array.isArray(s.p) || !s.me) return;
+    var t = now(), i;
+
+    // --- 換地圖（下一回合）：這個快照的位置已經是新地圖上的，先換圖、丟掉舊的快照與預測 ---
+    if (s.e) for (i = 0; i < s.e.length; i++) if (s.e[i][0] === 'map') {
+      snaps = []; pending = []; errX = errY = 0; Net.mine = null; Net.items = []; Net.smokes = [];
+      setMap(s.e[i][1], true);
+    }
+
+    // --- 時間同步：估計 tick 0 對應的本機時間，緩慢修正 ---
+    var sample = t - s.t * STEP_MS;
+    if (base === null || Math.abs(sample - base) > 400) base = sample;
+    else base += (sample - base) * (sample < base ? 0.1 : 0.02);
+
+    // --- 存快照 ---
+    var map = {}, gm = null;
+    for (i = 0; i < s.p.length; i++) map[s.p[i][0]] = s.p[i];
+    if (s.g && s.g.length) { gm = {}; for (i = 0; i < s.g.length; i++) gm[s.g[i][0]] = s.g[i]; }
+    snaps.push({ t: s.t, p: s.p, map: map, g: gm });
+    if (snaps.length > 40) snaps.shift();
+    Net.latestTick = s.t; Net.supplies = s.sp; Net.me = s.me; Net.stats.snaps++;
+    Net.grenades = s.g || [];
+    if (Array.isArray(s.m)) { Net.match.state = s.m[0]; Net.match.left = s.m[1]; Net.match.round = s.m[2]; }
+    Net.slots = Array.isArray(s.me.sl) ? s.me.sl : null;
+    var mine = map[Net.myId];
+    var wasAlive = Net.mine ? !!(Net.mine[6] & FL.ALIVE) : false;
+    Net.mine = mine || null;
+
+    // --- 地面物品、煙霧（有變才會送） ---
+    if (s.it) {
+      var items = [];
+      for (i = 0; i < s.it.length; i++) { var it = s.it[i]; items.push({ id: it[0], x: it[1], y: it[2], kind: it[3], sub: it[4] }); }
+      Net.items = items; emit('items');
+    }
+    if (s.sm) {
+      var sm = [], ts = t / 1000;
+      for (i = 0; i < s.sm.length; i++) sm.push({ x: s.sm[i][0], y: s.sm[i][1], r: s.sm[i][2], until: ts + s.sm[i][3] });
+      Net.smokes = sm;
+    }
+
+    // --- 名單 / 排行榜 ---
+    if (s.ro) {
+      var old = Net.roster, r = {}, joinedIds = [];
+      for (i = 0; i < s.ro.length; i++) {
+        var e = s.ro[i];
+        r[e[0]] = { id: e[0], name: e[1], kills: e[2], deaths: e[3], gone: !!e[4], gg: e[5] || 0 };
+        if (!old[e[0]]) joinedIds.push(e[0]);
+      }
+      var first = !Object.keys(old).length;
+      Net.roster = r;
+      emit('roster', first ? [] : joinedIds);
+    }
+
+    // --- 自己：伺服器校正 ---
+    if (mine) {
+      var alive = !!(mine[6] & FL.ALIVE), map0 = PA.MAP, eq = Net.eq;
+      while (pending.length && pending[0].seq <= s.me.a) pending.shift();
+      var ox = pred.x, oy = pred.y;
+      pred.x = mine[1]; pred.y = mine[2]; pred.st = s.me.st; pred.ex = s.me.ex;
+      if (alive) for (i = 0; i < pending.length; i++) { var q = pending[i]; if (q.alive) map0.stepPlayer(pred, q.bits, q.mult, q.cs, eq); }
+      var ex = ox - pred.x, ey = oy - pred.y, d2 = ex * ex + ey * ey;
+      if (!alive || !wasAlive || d2 > 48 * 48 || (mine[6] & FROZEN)) { errX = 0; errY = 0; }   // 重生、差太多、或位置由伺服器帶著走：直接跟上
+      else if (d2 > 0.0001) { errX += ex; errY += ey; if (d2 > 4) Net.stats.corrections++; }
+      // 武器：剛加入時以伺服器為準；送出切換一小段時間後也以伺服器為準（撿武器、模式換武器都從這裡同步）
+      if (!wInit) { wInit = true; localW = mine[5]; }
+      else if (mine[5] !== localW && t - switchAt > 600) localW = mine[5];
+    }
+
+    // --- 事件（開槍、命中、死亡…）---
+    if (s.e) for (i = 0; i < s.e.length; i++) emit('event', s.e[i]);
+    emit('snapshot', s);
+  }
+})();

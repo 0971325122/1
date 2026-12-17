@@ -1,0 +1,88 @@
+/*
+ * PIXEL ARENA - 共用常數（伺服器與瀏覽器共用同一份）
+ * 這個檔案同時可以被 Node 的 require() 和瀏覽器的 <script> 載入。
+ *
+ * V0.2：新增技能 2/3 與投擲鍵、控制/衝刺旗標、暴擊與連擊、護甲、拾取、
+ *       延遲補償與斷線重連的參數。V0.1 的數值全部保留。
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else { root.PA = root.PA || {}; root.PA.CFG = factory(); }
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+  return {
+    VERSION: '0.2.0',
+    TICK_RATE: 30,            // 伺服器每秒模擬次數（同時也是快照頻率）
+    DT: 1 / 30,
+    TILE: 16,                 // 一格地磚的像素大小
+    PLAYER_R: 5,              // 玩家碰撞半徑（走路撞牆用）
+    HIT_R: 6,                 // 玩家受擊半徑（子彈、近戰判定用）
+    MAX_HP: 100,
+    BASE_SPEED: 80,           // 基礎移動速度 px/s
+    SPRINT_MULT: 1.55,
+    STAMINA_MAX: 100,
+    STAMINA_DRAIN: 36,        // 衝刺每秒消耗
+    STAMINA_REGEN: 24,        // 不衝刺時每秒回復
+    STAMINA_RECOVER: 25,      // 體力歸零後要回到這個值才能再衝刺
+    RESPAWN_TIME: 3,          // 死亡後幾秒重生
+    SPAWN_INVULN: 2,          // 重生後的無敵秒數（開火、揮擊或放技能會提早結束）
+    KNOCKBACK_DECAY: 9,       // 擊退速度的衰減係數
+    NAME_MAX: 14,
+    SUPPLY_RADIUS: 20,        // 補給箱互動距離
+    SUPPLY_RESPAWN: 20,       // 補給箱被用掉後幾秒重新出現
+    SUPPLY_HEAL: 40,
+    VIEW_W: 480,              // 遊戲內部解析度（放大後顯示）
+    VIEW_H: 270,
+
+    // ---- V0.2：街機化戰鬥 ----
+    CRIT_CHANCE: 0.05,        // 基礎暴擊率（武器可在 weaponConfig 另外指定 crit）
+    CRIT_MULT: 1.5,           // 暴擊傷害倍率
+    COMBO_WINDOW: 2.5,        // 幾秒內沒有新的有效命中，連擊就中斷
+    CHAIN_WINDOW: 0.55,       // 近戰連段：上一下揮完後幾秒內再揮才會接到下一段
+    FLINCH_TIME: 0.14,        // 被近戰、技能或爆炸打中後的短暫硬直（只減速、不鎖操作）
+    FLINCH_MULT: 0.55,
+    GRAB_IMMUNE: 2.0,         // 被抓取技能放開後，幾秒內不能再被抓（避免無限控制）
+    ACT_LOCK: 0.2,            // 抓取技能結束後雙方的收招時間
+
+    SKILL_BUFFER: 0.2,        // 技能與投擲鍵的按鍵緩衝（按下後這段時間內只要條件允許就會發動）
+    BLOOM_DECAY: 6,           // 連射散布每秒回復的角度
+    ARMOR_ABSORB: 0.5,        // 護甲吸收傷害的比例（裝備沒有另外指定時）
+    GRENADE_BOUNCE: 0.45,     // 投擲物撞牆反彈後保留的速度比例
+
+    // ---- V0.2：拾取 ----
+    ITEMS: {
+      weapon: { respawn: 25 },                       // 地面武器：按 E 換掉同類型的武器
+      ammo: { respawn: 15, frac: 0.5 },              // 彈藥包：每把槍補「備彈上限 × frac」
+      med: { respawn: 20, heal: 40 },                // 急救包
+      armor: { respawn: 30, amount: 30, max: 60 },   // 護甲片
+      'throw': { respawn: 20 },                      // 投擲物（輪流出三種）
+      // 武器刷新點沒有指定武器時，從這個清單輪流出
+      weaponPool: ['smg', 'shotgun', 'katana', 'rifle', 'fireaxe', 'revolver', 'hammer', 'lmg', 'polearm', 'sniper', 'machete', 'bat'],
+      // 死亡時會掉落的東西：撿來的武器（連同剩餘彈藥）與一個彈藥包；自己配置的武器、護甲、投擲物不掉
+      dropOnDeath: { weapon: true, ammo: true },
+      dropMax: 40                                    // 地上最多同時存在幾個掉落物
+    },
+    PICKUP_RADIUS: 13,        // 走過去自動撿（急救包、彈藥、投擲物、裝備）
+    WEAPON_PICK_RADIUS: 18,   // 地面武器要按 E 才會換
+    DROP_LIFETIME: 25,        // 死亡掉落物留在地上的秒數
+
+    // ---- V0.2：網路 ----
+    LAG_COMP_MAX: 0.25,       // 延遲補償最多回溯的秒數
+    INTERP_TICKS: 2.5,        // 客戶端畫其他玩家時延後的 tick 數（延遲補償也要算進去）
+    RESUME_WINDOW: 30,        // 斷線後幾秒內重新連上可以接回原本的戰績
+    EVENT_RANGE: 620,         // 位置型事件只送給這個距離內的玩家（封包節流）
+
+    // 輸入位元（客戶端每一步送一個整數）
+    IN: { UP: 1, DOWN: 2, LEFT: 4, RIGHT: 8, SPRINT: 16, FIRE: 32, ALT: 64, SKILL: 128, SKILL2: 256, SKILL3: 512, THROW: 1024 },
+    IN_MAX: 2047,
+    // 快照中的玩家狀態旗標
+    FL: {
+      ALIVE: 1, INVULN: 2, BLOCK: 4, RELOAD: 8, CHARGE: 16, CHARGED: 32, MOVING: 64, SPRINT: 128,
+      STUN: 256, SWING: 512, SKILL_WINDUP: 1024, SKILL_STRIKE: 2048,
+      GRAB: 4096,             // 正在用抓取技能壓制別人
+      DOWN: 8192,             // 被壓制在地，不能移動也不能攻擊
+      DASH: 16384,            // 超速衝刺中
+      FLINCH: 32768           // 受擊硬直（短暫減速）
+    }
+  };
+});

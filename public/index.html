@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PIXEL ARENA</title>
+  <meta name="description" content="PIXEL ARENA：16 人公開即時 PvP 像素對戰">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Crect width='8' height='8' fill='%2314121c'/%3E%3Crect x='1' y='1' width='6' height='6' fill='%23e5484d'/%3E%3Crect x='3' y='2' width='2' height='4' fill='%23f4f4ec'/%3E%3Crect x='2' y='3' width='4' height='2' fill='%23f4f4ec'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/lobby.css">
+</head>
+<body>
+  <div id="stage">
+    <canvas id="game" width="480" height="270"></canvas>
+    <canvas id="overlay"></canvas>
+    <div id="vignette"></div>
+    <div id="hurt"></div>
+
+    <div id="flash"></div>
+
+    <!-- ===================== HUD ===================== -->
+    <div id="hud" class="hidden">
+      <div id="hud-info" class="panel small"></div>
+
+      <div id="hud-score" class="panel">
+        <div id="hud-match"><span id="hud-mode"></span><b id="hud-timer"></b><span id="hud-goal"></span></div>
+        <div class="kd">
+          <span class="lbl">擊殺</span><b id="hud-kills">0</b>
+          <span class="sep">/</span>
+          <span class="lbl">死亡</span><b id="hud-deaths">0</b>
+        </div>
+      </div>
+
+      <div id="hud-board" class="panel">
+        <div class="board-title">排行榜 <span id="hud-count"></span></div>
+        <ol id="hud-board-list"></ol>
+      </div>
+
+      <div id="hud-feed"></div>
+      <div id="hud-toast"></div>
+      <div id="hud-combo"></div>
+      <div id="hud-net" class="panel hidden">連線中斷，正在重新連線…</div>
+
+      <div id="hud-hp" class="panel">
+        <div class="row"><span class="lbl">HP</span><b id="hud-hp-num">100</b><span class="lbl ar">護甲</span><b id="hud-ar-num">0</b></div>
+        <div class="bar"><i id="hud-hp-bar"></i></div>
+        <div class="bar thin"><i id="hud-ar-bar"></i></div>
+        <div class="bar thin"><i id="hud-st-bar"></i></div>
+      </div>
+
+      <div id="hud-skills" class="panel">
+        <div class="skill-row">
+          <div class="skill" id="hud-skill-0"><div class="skill-icon"><canvas id="hud-skill-icon-0" width="28" height="28"></canvas><i id="hud-skill-cd-0"></i><b id="hud-skill-num-0"></b></div><div class="skill-text"><span class="key">Q</span> <span id="hud-skill-name-0"></span></div></div>
+          <div class="skill" id="hud-skill-1"><div class="skill-icon"><canvas id="hud-skill-icon-1" width="28" height="28"></canvas><i id="hud-skill-cd-1"></i><b id="hud-skill-num-1"></b></div><div class="skill-text"><span class="key">F</span> <span id="hud-skill-name-1"></span></div></div>
+          <div class="skill" id="hud-skill-2"><div class="skill-icon"><canvas id="hud-skill-icon-2" width="28" height="28"></canvas><i id="hud-skill-cd-2"></i><b id="hud-skill-num-2"></b></div><div class="skill-text"><span class="key">C</span> <span id="hud-skill-name-2"></span></div></div>
+          <div class="skill" id="hud-throw"><div class="skill-icon"><canvas id="hud-throw-icon" width="28" height="28"></canvas><b id="hud-throw-num"></b></div><div class="skill-text"><span class="key">G</span> <span id="hud-throw-name"></span></div></div>
+        </div>
+        <div class="bar thin"><i id="hud-skill-bar"></i></div>
+      </div>
+
+      <div id="hud-weapon" class="panel">
+        <div id="hud-weapon-name">手槍</div>
+        <div id="hud-ammo"><b id="hud-mag">12</b><span class="sep">/</span><span id="hud-res">48</span></div>
+        <div class="bar thin"><i id="hud-reload-bar"></i></div>
+        <div id="hud-slots"></div>
+      </div>
+
+      <div id="hud-death" class="hidden">
+        <div class="death-title">你倒下了</div>
+        <div id="hud-death-by"></div>
+        <div id="hud-death-count"></div>
+      </div>
+
+      <div id="hud-big-board" class="panel hidden">
+        <div class="board-title">戰場排行（按住 Tab）</div>
+        <table><thead><tr><th>#</th><th>玩家</th><th>擊殺</th><th>死亡</th><th id="hud-big-extra"></th></tr></thead><tbody id="hud-big-list"></tbody></table>
+      </div>
+
+      <div id="hud-end" class="panel hidden">
+        <div id="hud-end-title"></div>
+        <div id="hud-end-sub"></div>
+        <table><thead><tr><th>#</th><th>玩家</th><th>擊殺</th><th>死亡</th></tr></thead><tbody id="hud-end-list"></tbody></table>
+        <div id="hud-end-next"></div>
+      </div>
+    </div>
+
+    <!-- ===================== 主畫面（大廳） ===================== -->
+    <div id="menu">
+      <div class="menu-box wide">
+        <h1 class="title"><span>PIXEL</span> <span class="red">ARENA</span></h1>
+        <div class="subtitle">16 人公開即時對戰 · V0.2</div>
+        <nav id="lobby-tabs">
+          <button type="button" class="tab on" data-tab="play">對戰</button>
+          <button type="button" class="tab" data-tab="loadout">Loadout 配置</button>
+          <button type="button" class="tab" data-tab="codex">武器圖鑑</button>
+          <button type="button" class="tab" data-tab="board">排行榜</button>
+          <button type="button" class="tab" data-tab="profile">玩家資料</button>
+          <button type="button" class="tab" id="open-settings">設定</button>
+        </nav>
+
+        <section id="pane-play" class="pane">
+          <form id="join-form" autocomplete="off">
+            <label for="name">暱稱</label>
+            <input id="name" type="text" maxlength="14" placeholder="輸入你的暱稱" spellcheck="false">
+            <div id="lobby-play"></div>
+            <button id="join" type="submit" disabled>快速加入</button>
+          </form>
+          <div id="conn"><i id="conn-dot"></i><span id="conn-text">連線中…</span></div>
+          <div id="menu-msg"></div>
+          <div class="help">
+            <div><span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span> 移動　<span class="key">Shift</span> 衝刺　<span class="key">滑鼠</span> 瞄準</div>
+            <div><span class="key">左鍵</span> 攻擊／射擊　<span class="key">右鍵</span> 舉盾／穩定瞄準／輕拋投擲物</div>
+            <div><span class="key">1</span><span class="key">2</span> 或滾輪 換武器　<span class="key">R</span> 裝填　<span class="key">G</span> 投擲</div>
+            <div><span class="key">Q</span><span class="key">F</span><span class="key">C</span> 三個技能欄（碎顱猛擊要按住蓄力、放開發動）</div>
+            <div><span class="key">E</span> 補給箱／撿地上的武器　<span class="key">Tab</span> 排行榜　<span class="key">Esc</span> 設定</div>
+          </div>
+        </section>
+        <section id="pane-loadout" class="pane hidden"></section>
+        <section id="pane-codex" class="pane hidden"></section>
+        <section id="pane-board" class="pane hidden"></section>
+        <section id="pane-profile" class="pane hidden"></section>
+      </div>
+    </div>
+
+    <!-- ===================== 設定 ===================== -->
+    <div id="settings" class="hidden">
+      <div class="menu-box">
+        <h2>設定</h2>
+        <div class="set-group">血液與特效</div>
+        <label class="set"><span>血液效果</span><input type="checkbox" data-key="blood"></label>
+        <label class="set"><span>血液粒子數量</span>
+          <select data-key="bloodAmount" data-type="number"><option value="0.5">少</option><option value="1">普通</option><option value="1.8">多</option></select></label>
+        <label class="set"><span>地面血跡持續時間 <em id="stain-val"></em></span><input type="range" min="2" max="30" step="1" data-key="stainTime" data-type="number"></label>
+        <label class="set"><span>特效品質</span>
+          <select data-key="quality" data-type="number"><option value="0">低</option><option value="1">中</option><option value="2">高</option></select></label>
+        <div class="set-group">打擊感</div>
+        <label class="set"><span>畫面震動</span><input type="checkbox" data-key="shake"></label>
+        <label class="set"><span>傷害數字</span><input type="checkbox" data-key="dmgNumbers"></label>
+        <label class="set"><span>重擊慢動作</span><input type="checkbox" data-key="slowmo"></label>
+        <div class="set-group">其他</div>
+        <label class="set"><span>音量</span><input type="range" min="0" max="1" step="0.05" data-key="volume" data-type="number"></label>
+        <label class="set"><span>顯示玩家暱稱</span><input type="checkbox" data-key="showNames"></label>
+        <label class="set"><span>整數倍放大（像素最銳利）</span><input type="checkbox" data-key="pixelPerfect"></label>
+        <div class="set-buttons">
+          <button id="close-settings" type="button">返回</button>
+          <button id="leave" type="button" class="ghost hidden">離開戰場</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 如果前端和伺服器不在同一個網域，在這裡填伺服器網址，例如 window.PA_SERVER_URL = 'https://your-server.example.com'; -->
+  <script>window.PA_SERVER_URL = window.PA_SERVER_URL || '';</script>
+  <script src="/shared/config.js"></script>
+  <script src="/shared/weapons.js"></script>
+  <script src="/shared/map.js"></script>
+  <script src="/shared/maps.js"></script>
+  <script src="/shared/modes.js"></script>
+  <script src="/shared/progress.js"></script>
+  <script src="js/settings.js"></script>
+  <script src="js/sprites.js"></script>
+  <script src="js/effects.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/input.js"></script>
+  <script src="js/net.js"></script>
+  <script src="js/hud.js"></script>
+  <script src="js/lobby.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>

@@ -1,0 +1,1616 @@
+'use strict';
+/*
+ * PIXEL ARENA - 房間與戰鬥模擬（伺服器權威）
+ *
+ * 客戶端只送「我按了哪些鍵、瞄準哪個角度」。位置、生命、護甲、彈藥、冷卻、
+ * 射擊與近戰命中、技能判定、控制時間、暴擊、連擊、傷害、死亡、重生、
+ * 投擲物、物品拾取、比賽結算全部在這裡算。
+ *
+ * V0.2 在 V0.1 的基礎上加了：拳頭與三個拳頭技能、暴擊／連擊／連段／受擊硬直、
+ * Loadout 與裝備、投擲物、地面物品、五種模式與比賽流程、多地圖、
+ * 延遲補償、斷線保留戰績、事件距離節流。V0.1 的規則全部保留。
+ */
+const CFG = require('../shared/config.js');
+const { WEAPONS, SKILL, SKILLS, THROWABLES, moveMods, Loadout, weaponConfig } = require('../shared/weapons.js');
+const MAPS = require('../shared/maps.js');
+const MODES = require('../shared/modes.js');
+
+const IN = CFG.IN, FL = CFG.FL, DT = CFG.DT, IT = CFG.ITEMS;
+const WIDX = weaponConfig.index, FISTS = weaponConfig.fists, THROW_IDS = weaponConfig.throwIds;
+const D2R = Math.PI / 180;
+const SKILL_W = 9;               // 事件裡代表「碎顱猛擊」的武器編號
+const INPUT_QUEUE_MAX = 8;       // 每位玩家最多暫存幾筆還沒處理的輸入
+const QUEUE_TRIM = 4;            // 處理完還剩超過這麼多筆，就把多的丟掉（只留 QUEUE_KEEP 筆）
+const QUEUE_KEEP = 2;
+const EPS = 1e-4;                // 冷卻時間比較用的容許誤差（避免浮點誤差讓射速慢一個 tick）
+const CREDIT_MAX = 4;            // 一次最多補跑幾步（吸收網路抖動，但長期速度不會超過 1 步/tick）
+const SWAP_DELAY = 0.3;          // 換武器後多久才能攻擊
+const FIRE_BUFFER = 0.15;        // 半自動武器的按鍵緩衝
+const SLOT_BITS = [IN.SKILL, IN.SKILL2, IN.SKILL3];
+const FS_CODE = { barrage: 1, pound: 2, rush: 3 };
+const KIND = { weapon: 1, ammo: 2, med: 3, armor: 4, 'throw': 5 };
+// 下一次可以出手的時間。伺服器每 1/30 秒才看一次，冷卻如果不是 tick 的整數倍（例如衝鋒槍 0.07 秒），
+// 直接用「現在 + 冷卻」會每次都被進位到下一個 tick，實際射速就比設定值慢。
+// 所以連續出手時從「上一次本來可以出手的時間」往後排，長期平均射速就等於設定值；中間停過手則從現在算起。
+function nextAttackAt(prev, now, cooldown) {
+  return ((now - prev < DT) ? prev : now - EPS) + cooldown;
+}
+const HN = 16;                   // 每位玩家保留幾個 tick 的位置紀錄（延遲補償用）
+const DASH_STEP = 4;             // 超速衝刺的碰撞檢查間距（像素）
+const STATE = { WAITING: 0, PLAYING: 1, ENDED: 2 };
+
+function normAngle(a) {
+  a = a % (Math.PI * 2);
+  if (a > Math.PI) a -= Math.PI * 2; else if (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+function angDiff(a, b) { return normAngle(a - b); }
+function r1(v) { return Math.round(v * 10) / 10; }
+function r2(v) { return Math.round(v * 100) / 100; }
+
+class Room {
+  /*
+   * opts:
+   *   maxPlayers  每房人數上限
+   *   testHooks   是否開放測試指令（只有 PA_TEST_HOOKS=1 才會是 true）
+   *   mode        模式 id（shared/modes.js）
+   *   map         指定地圖 id；不指定就從第一張開始、每場結束換下一張
+   *   legacy      測試用的 V0.1 相容房：所有武器都能切換、沒有比賽時限（只有 testHooks 開啟時才可能出現）
+   *   critMode    'normal' | 'off' | 'always'（測試用）
+   *   hooks       { onStats(delta), onMatchEnd(summary) }  由 index.js 接到資料庫
+   */
+  constructor(id, opts) {
+    opts = opts || {};
+    this.id = id;
+    this.maxPlayers = opts.maxPlayers || 16;
+    this.testHooks = !!opts.testHooks;
+    this.legacy = !!opts.legacy && this.testHooks;
+    this.mode = MODES.get(opts.mode) || MODES.get('ffa');
+    this.fixedMap = !!opts.map;
+    this.map = MAPS.get(opts.map || MAPS.order[0]);
+    this.critMode = opts.critMode || 'normal';
+    this.hooks = opts.hooks || {};
+    this.limits = !this.legacy;        // 是否啟用時限、擊殺上限與結算
+    this.resumeWindow = Number.isFinite(opts.resumeWindow) ? opts.resumeWindow : CFG.RESUME_WINDOW;
+    this.pickups = this.legacy ? false : this.mode.pickups;   // 地面物品規則（V0.1 相容房沒有地面物品）
+    this.timeLimit = this.mode.timeLimit;
+    this.scoreLimit = this.mode.scoreLimit;
+    this.intermission = this.mode.intermission;
+
+    this.players = new Map();          // socket.id -> player（斷線保留中的玩家仍用舊的 socket.id）
+    this.byId = new Map();             // 房內編號 -> player
+    this.freeIds = [];
+    for (let i = this.maxPlayers; i >= 1; i--) this.freeIds.push(i);
+    this.tick = 0;
+    this.time = 0;
+    this.bullets = [];
+    this.grenades = [];
+    this.smokes = [];
+    this.events = [];
+    this.nextBulletId = 1;
+    this.nextGid = 1;
+    this.rosterDirty = true;
+    this.createdAt = Date.now();
+    this.match = { state: STATE.WAITING, startedAt: 0, endsAt: 0, nextAt: 0, round: 1 };
+    this.endReq = null;
+    this.lastResult = null;
+    this.fxVer = 1;                    // 煙霧清單的版本（有變才重送）
+    this.itVer = 1;                    // 物品清單的版本
+    this.poolIdx = 0; this.throwIdx = 0;
+    this.setupMap();
+  }
+
+  get size() { return this.players.size; }
+  get full() { return this.players.size >= this.maxPlayers; }
+  get liveCount() { let n = 0; for (const p of this.players.values()) if (!p.gone) n++; return n; }
+
+  // ------------------------------------------------------------------ 地圖與物品
+  setupMap() {
+    const map = this.map;
+    this.supplyAt = map.supplies.map(() => 0);   // 補給箱下次可用的時間（0 = 現在可用）
+    this.items = new Map();                      // id -> 物品
+    this.points = [];                            // 固定刷新點
+    this.nextItemId = 100;                       // 掉落物的編號從 100 起跳，固定點用 1..N
+    const pk = this.pickups;
+    map.items.forEach((d, i) => {
+      if (pk === false) return;
+      if (pk === 'support' && d.kind !== 'med' && d.kind !== 'ammo') return;
+      if (pk === 'melee' && (d.kind === 'ammo' || d.kind === 'throw')) return;
+      if (d.kind === 'throw' && this.mode.throwables === false) return;
+      const pt = { id: i + 1, x: d.x, y: d.y, kind: d.kind, sub: d.sub, respawnAt: 0 };
+      this.points.push(pt);
+      this.spawnPoint(pt);
+    });
+    this.itVer++;
+  }
+
+  // 在固定刷新點放一個物品
+  spawnPoint(pt) {
+    let sub = 0, mag = 0, res = 0;
+    if (pt.kind === 'weapon') {
+      let id = pt.sub;
+      for (let n = 0; n < IT.weaponPool.length && !id; n++) {
+        const c = IT.weaponPool[this.poolIdx++ % IT.weaponPool.length];
+        if (this.mode.guns === false && WEAPONS[WIDX[c]].type === 'gun') continue;
+        if (this.pickups === 'melee' && WEAPONS[WIDX[c]].type !== 'melee') continue;
+        id = c;
+      }
+      if (!id || WIDX[id] === undefined) return;
+      sub = WIDX[id];
+      const w = WEAPONS[sub];
+      if (w.type === 'gun') { mag = w.mag; res = w.reserve; }
+    } else if (pt.kind === 'throw') {
+      const tid = pt.sub || THROW_IDS[this.throwIdx++ % THROW_IDS.length];
+      sub = THROWABLES[tid] ? THROWABLES[tid].code : 1;
+    }
+    this.items.set(pt.id, { id: pt.id, x: pt.x, y: pt.y, kind: KIND[pt.kind], sub, mag, res, pt, until: 0 });
+    this.itVer++;
+  }
+
+  // 在地上放一個掉落物（死亡掉落、換下來的武器）
+  dropItem(x, y, kind, sub, mag, res) {
+    let drops = 0, oldest = null;
+    for (const it of this.items.values()) if (!it.pt) { drops++; if (!oldest || it.until < oldest.until) oldest = it; }
+    if (drops >= IT.dropMax && oldest) this.items.delete(oldest.id);
+    const ang = Math.random() * Math.PI * 2;
+    const o = this.map.moveCircle(x, y, Math.cos(ang) * 7, Math.sin(ang) * 7, 3);
+    const id = this.nextItemId++;
+    if (this.nextItemId > 60000) this.nextItemId = 100;
+    this.items.set(id, { id, x: r1(o.x), y: r1(o.y), kind, sub, mag: mag || 0, res: res || 0, pt: null, until: this.time + CFG.DROP_LIFETIME });
+    this.itVer++;
+    return id;
+  }
+
+  removeItem(it) {
+    this.items.delete(it.id);
+    if (it.pt) it.pt.respawnAt = this.time + IT[it.pt.kind].respawn;
+    this.itVer++;
+  }
+
+  updateItems(now) {
+    for (const pt of this.points) {
+      if (pt.respawnAt && now >= pt.respawnAt && !this.items.has(pt.id)) { pt.respawnAt = 0; this.spawnPoint(pt); }
+    }
+    for (const it of this.items.values()) {
+      if (!it.pt && now >= it.until) { this.items.delete(it.id); this.itVer++; }
+    }
+  }
+
+  itemList() {
+    const out = [];
+    for (const it of this.items.values()) out.push([it.id, it.x, it.y, it.kind, it.sub]);
+    return out;
+  }
+
+  // ------------------------------------------------------------------ 玩家進出
+  /*
+   * o: { loadout: 已經整理過的配置（null = 測試相容房的自由軍火）, pid: 資料庫的玩家編號或 null, rk: 斷線重連用的金鑰 }
+   */
+  addPlayer(socket, name, o) {
+    if (this.full) return null;
+    o = o || {};
+    const id = this.freeIds.pop();
+    const free = this.legacy && !o.loadout;
+    const p = {
+      id, sid: socket.id, socket, name, pid: o.pid || null, rk: o.rk || null,
+      gone: false, goneUntil: 0,
+      x: 0, y: 0, aim: 0, bits: 0,
+      hp: CFG.MAX_HP, alive: false, respawnAt: 0, invulnUntil: 0,
+      st: CFG.STAMINA_MAX, ex: 0, moving: false, sprinting: false,
+      w: 5,                                     // 自由軍火預設拿手槍（V0.1 行為）；有配置的玩家在 equip() 會換成主武器
+      ammo: WEAPONS.map(w => (w.type === 'gun' ? { mag: w.mag, res: w.reserve } : null)),
+      nextFire: WEAPONS.map(() => 0), swapUntil: 0, reloadEnd: 0,
+      firePressT: -1, lastDry: 0,
+      swing: null, blocking: false,
+      sk: 0, skT: 0, skHeld: false, skHit: null, skAim: 0,
+      cd: { skull: 0, barrage: 0, pound: 0, rush: 0 },     // 各技能下次可用的時間（伺服器計時）
+      kPressT: [-1, -1, -1], thrPressT: -1, thrNext: 0,
+      stunUntil: 0, flinchUntil: 0, lockUntil: 0, flashUntil: 0, kvx: 0, kvy: 0,
+      fs: null,                 // 正在施放的抓取技能 { id, cfg, target, t0, n, aim }
+      grabbedBy: 0,             // 被誰壓制（房內編號）
+      grabImmuneUntil: 0,
+      dash: null,               // 超速衝刺 { ang, left }
+      free, lo: free ? null : Loadout.normalize(o.loadout), eq: Loadout.equipMods(null),
+      k: [null, null, null], slots: null, picked: {}, armor: 0, thr: { id: null, n: 0 },
+      combo: 0, comboAt: 0, comboShot: 0, shotSeq: 0, streak: 0,
+      chainStep: -1, chainAt: 0, chainW: -1,
+      bloom: 0, bloomAt: 0,
+      gg: 0,                    // 武器輪替模式：目前在序列的第幾把
+      kills: 0, deaths: 0, lastKillAt: 0,
+      acc: null,                // 還沒寫進資料庫的統計增量
+      rtt: null, lagOverride: null,
+      hx: new Float32Array(HN), hy: new Float32Array(HN), hFrom: 0,
+      queue: [], credit: 1, ack: 0, lastSeq: 0, idleTicks: 0,
+      itVer: 0, fxVer: 0,
+      joinedAt: this.time
+    };
+    this.resetAcc(p);
+    this.players.set(socket.id, p);
+    this.byId.set(id, p);
+    this.spawn(p);
+    this.rosterDirty = true;
+    return p;
+  }
+
+  resetAcc(p) { p.acc = { kills: 0, deaths: 0, best: 0, since: this.time, wk: {}, wu: {} }; }
+
+  // 把累積的統計交給外面（資料庫）。match: 這次是否算打完一場；win: 是否獲勝
+  flushStats(p, match, win) {
+    const a = p.acc;
+    const delta = {
+      pid: p.pid, name: p.name, mode: this.mode.id,
+      kills: a.kills, deaths: a.deaths, bestStreak: a.best,
+      seconds: Math.max(0, Math.round(this.time - a.since)),
+      weaponKills: a.wk, weaponUses: a.wu,
+      match: match ? 1 : 0, win: win ? 1 : 0
+    };
+    this.resetAcc(p);
+    if (p.gone) p.acc.since = Infinity;        // 斷線期間不算遊玩時間
+    if (p.pid && this.hooks.onStats) {
+      try { this.hooks.onStats(delta); } catch (e) { /* 統計寫入失敗不能影響對戰 */ }
+    }
+    return delta;
+  }
+
+  // 玩家主動離開或保留時間到：完全移除
+  removePlayer(sid) {
+    const p = this.players.get(sid);
+    if (!p) return;
+    this.releaseAll(p);
+    if (!p.gone) this.flushStats(p, false, false);
+    this.players.delete(sid);
+    this.byId.delete(p.id);
+    this.freeIds.push(p.id);
+    this.events.push(['left', p.id]);
+    this.rosterDirty = true;
+  }
+
+  // 連線中斷：角色離場，但名額與戰績保留 RESUME_WINDOW 秒，重新連上可以接回來
+  detachPlayer(sid) {
+    const p = this.players.get(sid);
+    if (!p || p.gone) return;
+    this.releaseAll(p);
+    this.flushStats(p, false, false);
+    p.gone = true; p.socket = null; p.goneUntil = this.time + this.resumeWindow;
+    p.acc.since = Infinity;
+    p.alive = false; p.respawnAt = Infinity; p.queue = []; p.bits = 0; p.moving = false; p.sprinting = false;
+    p.swing = null; p.blocking = false; p.reloadEnd = 0; p.sk = 0; p.skHit = null;
+    this.events.push(['gone', p.id]);
+    this.rosterDirty = true;
+  }
+
+  resumePlayer(rk, socket) {
+    if (typeof rk !== 'string' || !rk) return null;
+    for (const p of this.players.values()) {
+      if (!p.gone || p.rk !== rk) continue;
+      this.players.delete(p.sid);
+      p.sid = socket.id; p.socket = socket; p.gone = false; p.goneUntil = 0;
+      this.players.set(socket.id, p);
+      p.queue = []; p.lastSeq = 0; p.ack = 0; p.credit = 1; p.idleTicks = 0; p.bits = 0;
+      p.itVer = 0; p.fxVer = 0; p.rtt = null;
+      p.acc.since = this.time;
+      p.respawnAt = this.time;
+      if (this.match.state !== STATE.ENDED) this.spawn(p);
+      this.events.push(['back', p.id]);
+      this.rosterDirty = true;
+      return p;
+    }
+    return null;
+  }
+
+  // 放開這位玩家正在進行的抓取（不論他是施放者還是被壓制的人）
+  releaseAll(p) {
+    if (p.fs) this.endGrab(p, 2);
+    if (p.grabbedBy) { const a = this.byId.get(p.grabbedBy); if (a && a.fs) this.endGrab(a, 1); p.grabbedBy = 0; }
+    p.dash = null;
+  }
+
+  // ------------------------------------------------------------------ 來自客戶端的訊息（全部先驗證；回傳 false 代表封包格式不合法）
+  onInput(p, data) {
+    if (!Array.isArray(data) || data.length !== 3) return false;
+    const seq = data[0], bits = data[1], aim = data[2];
+    if (!Number.isInteger(seq) || !Number.isInteger(bits) || typeof aim !== 'number' || !Number.isFinite(aim)) return false;
+    if (bits < 0 || bits > CFG.IN_MAX) return false;
+    if (seq <= p.lastSeq || seq > p.lastSeq + 100000) return true;   // 序號必須遞增（重送或亂序的舊封包直接忽略）
+    p.lastSeq = seq;
+    p.queue.push([seq, bits, normAngle(aim)]);
+    if (p.queue.length > INPUT_QUEUE_MAX) this.skipInput(p, p.queue.shift());      // 塞太多就丟掉最舊的：加速外掛沒有用
+    return true;
+  }
+
+  busy(p) { return p.sk !== 0 || !!p.fs || !!p.dash || !!p.grabbedBy; }
+
+  canCarry(p, idx) {
+    const w = WEAPONS[idx];
+    if (!w || (w.type !== 'gun' && w.type !== 'melee')) return false;
+    if (this.mode.guns === false && w.type === 'gun') return false;
+    return p.slots ? p.slots.indexOf(idx) >= 0 : true;
+  }
+
+  onSwitch(p, idx) {
+    if (!Number.isInteger(idx) || idx < 0 || idx >= WEAPONS.length) return false;
+    if (!this.canCarry(p, idx)) return true;                    // 不在目前配置裡的武器：忽略
+    if (idx === p.w) return true;
+    if (this.busy(p)) return true;                              // 技能進行中或被壓制時不能換武器
+    this.setWeapon(p, idx);
+    return true;
+  }
+
+  setWeapon(p, idx) {
+    p.w = idx;
+    p.reloadEnd = 0; p.swing = null; p.blocking = false; p.firePressT = -1;
+    p.chainStep = -1;
+    p.swapUntil = this.time + SWAP_DELAY;
+    this.events.push(['w', p.id, idx]);
+  }
+
+  onReload(p) {
+    if (!p.alive || this.busy(p) || this.time < p.stunUntil) return;
+    this.startReload(p);
+  }
+
+  onUse(p) {
+    if (!p.alive || this.time < p.stunUntil || this.busy(p) || this.match.state === STATE.ENDED) return;
+    const map = this.map;
+    // 1) 補給箱（V0.1）優先
+    let best = -1, bestD = CFG.SUPPLY_RADIUS * CFG.SUPPLY_RADIUS;
+    for (let i = 0; i < map.supplies.length; i++) {
+      if (this.time < this.supplyAt[i]) continue;
+      const s = map.supplies[i], dx = s.x - p.x, dy = s.y - p.y, d2 = dx * dx + dy * dy;
+      if (d2 <= bestD) { bestD = d2; best = i; }
+    }
+    if (best >= 0) {
+      this.supplyAt[best] = this.time + CFG.SUPPLY_RESPAWN;
+      p.hp = Math.min(CFG.MAX_HP, p.hp + CFG.SUPPLY_HEAL);
+      for (let i = 0; i < WEAPONS.length; i++) if (p.ammo[i]) p.ammo[i].res = this.resCap(p, i);
+      this.events.push(['pick', p.id, best]);
+      return;
+    }
+    // 2) 地面武器
+    let item = null; bestD = CFG.WEAPON_PICK_RADIUS * CFG.WEAPON_PICK_RADIUS;
+    for (const it of this.items.values()) {
+      if (it.kind !== KIND.weapon) continue;
+      const dx = it.x - p.x, dy = it.y - p.y, d2 = dx * dx + dy * dy;
+      if (d2 <= bestD) { bestD = d2; item = it; }
+    }
+    if (item) this.pickWeapon(p, item);
+  }
+
+  resCap(p, i) { return Math.round(WEAPONS[i].reserve * p.eq.reserveMult); }
+
+  /*
+   * 撿地面武器：換掉同類型（槍換槍、近戰換近戰）的那一格，舊的丟在地上。
+   * 同一個物品只會被一個人拿到：這裡是單執行緒依序處理，拿走就從清單刪掉。
+   */
+  pickWeapon(p, it) {
+    const idx = it.sub, w = WEAPONS[idx];
+    if (!this.items.has(it.id) || !w) return false;
+    if (this.mode.sequence) return false;                       // 武器輪替：武器由模式決定
+    if (this.mode.guns === false && w.type === 'gun') return false;
+    if (!p.slots) {                                             // 測試相容房：直接拿在手上
+      if (p.ammo[idx]) { p.ammo[idx].mag = it.mag; p.ammo[idx].res = Math.min(this.resCap(p, idx), it.res); }
+      if (p.w !== idx) this.setWeapon(p, idx);
+    } else {
+      let si = p.slots.indexOf(idx);
+      if (si >= 0) {                                            // 已經有同一把：只拿彈藥
+        const a = p.ammo[idx];
+        if (!a) return false;
+        const cap = this.resCap(p, idx);
+        if (a.res >= cap) return false;
+        a.res = Math.min(cap, a.res + it.mag + it.res);
+      } else {
+        si = WEAPONS[p.w].type === w.type ? p.slots.indexOf(p.w) : p.slots.findIndex(i => WEAPONS[i].type === w.type);
+        if (si < 0) return false;
+        const old = p.slots[si];
+        if (old !== FISTS) {
+          const oa = p.ammo[old];
+          this.dropItem(p.x, p.y, KIND.weapon, old, oa ? oa.mag : 0, oa ? oa.res : 0);
+        }
+        delete p.picked[old];
+        p.slots[si] = idx; p.picked[idx] = true;
+        if (p.ammo[idx]) { p.ammo[idx].mag = it.mag; p.ammo[idx].res = Math.min(this.resCap(p, idx), it.res); }
+        p.nextFire[idx] = 0;
+        if (p.w === old) this.setWeapon(p, idx);
+      }
+    }
+    this.removeItem(it);
+    this.events.push(['got', p.id, KIND.weapon, idx, it.id]);
+    return true;
+  }
+
+  // 走過去自動撿：急救包、彈藥、護甲、投擲物。回傳是否真的拿了。
+  takeItem(p, it) {
+    if (!this.items.has(it.id)) return false;
+    if (it.kind === KIND.med) {
+      if (p.hp >= CFG.MAX_HP) return false;
+      p.hp = Math.min(CFG.MAX_HP, p.hp + IT.med.heal);
+    } else if (it.kind === KIND.ammo) {
+      let any = false;
+      const guns = p.slots ? p.slots : [p.w];
+      for (const i of guns) {
+        const a = p.ammo[i]; if (!a) continue;
+        const cap = this.resCap(p, i);
+        if (a.res < cap) { a.res = Math.min(cap, a.res + Math.ceil(WEAPONS[i].reserve * IT.ammo.frac)); any = true; }
+      }
+      if (!any) return false;
+    } else if (it.kind === KIND.armor) {
+      const cap = Math.max(p.eq.armor, IT.armor.max);
+      if (p.armor >= cap) return false;
+      p.armor = Math.min(cap, p.armor + IT.armor.amount);
+    } else if (it.kind === KIND['throw']) {
+      if (this.mode.throwables === false) return false;
+      const tid = THROW_IDS[it.sub - 1], T = THROWABLES[tid];
+      if (!T) return false;
+      const max = T.count + p.eq.throwBonus;
+      if (p.thr.id === tid) { if (p.thr.n >= max) return false; p.thr.n++; }
+      else if (p.thr.n === 0) p.thr = { id: tid, n: 1 };
+      else return false;
+    } else return false;
+    this.removeItem(it);
+    this.events.push(['got', p.id, it.kind, it.sub, it.id]);
+    return true;
+  }
+
+  // ------------------------------------------------------------------ 重生與配置
+  pickSpawn(p) {
+    const map = this.map;
+    let best = map.spawns[0], bestScore = -Infinity;
+    for (const s of map.spawns) {
+      let minD = 1e9, seen = false;
+      for (const q of this.players.values()) {
+        if (q === p || !q.alive) continue;
+        const d = Math.hypot(q.x - s.x, q.y - s.y);
+        if (d < minD) minD = d;
+        if (d < 420 && map.lineOfSight(s.x, s.y, q.x, q.y)) seen = true;   // 會直接暴露在別人視線內
+      }
+      let score = Math.min(minD, 520) + Math.random() * 60;
+      if (seen) score -= 420;
+      if (minD < 40) score -= 2000;
+      if (score > bestScore) { bestScore = score; best = s; }
+    }
+    return best;
+  }
+
+  /*
+   * 依照玩家的 Loadout 與目前模式的規則發裝備。伺服器是唯一的裁判：
+   * 配置在加入時已經用 Loadout.normalize() 整理過，不可能超出欄位限制。
+   */
+  equip(p) {
+    const mode = this.mode;
+    p.eq = Loadout.equipMods(p.free ? null : p.lo);
+    let slots = null;
+    if (mode.sequence) slots = [WIDX[mode.sequence[Math.min(p.gg, mode.sequence.length - 1)]]];
+    else if (!p.free) {
+      slots = [];
+      if (mode.guns !== false) slots.push(WIDX[p.lo.p]);
+      slots.push(WIDX[p.lo.s]);
+      if (mode.guns === false && p.lo.s !== 'fists') slots.push(FISTS);     // 近戰競技：副手之外再給一雙拳頭
+    }
+    p.slots = slots;
+    if (slots && slots.indexOf(p.w) < 0) p.w = slots[0];
+    if (!slots && mode.guns === false && WEAPONS[p.w].type === 'gun') p.w = FISTS;
+    p.picked = {};
+    for (let i = 0; i < WEAPONS.length; i++) {
+      if (p.ammo[i]) { p.ammo[i].mag = WEAPONS[i].mag; p.ammo[i].res = this.resCap(p, i); }
+      p.nextFire[i] = 0;
+    }
+    p.k = mode.skills === false ? [null, null, null] : (p.free ? (p.freeK || ['skull', 'barrage', 'rush']) : p.lo.k.slice());
+    p.armor = p.eq.armor;
+    const tid = p.free ? (p.freeT || 'frag') : p.lo.t;
+    p.thr = (mode.throwables !== false && tid && THROWABLES[tid]) ? { id: tid, n: THROWABLES[tid].count + p.eq.throwBonus } : { id: null, n: 0 };
+  }
+
+  spawn(p) {
+    const s = this.pickSpawn(p);
+    p.x = s.x; p.y = s.y;
+    p.hp = CFG.MAX_HP; p.alive = true;
+    p.invulnUntil = this.time + CFG.SPAWN_INVULN;
+    p.st = CFG.STAMINA_MAX; p.ex = 0;
+    p.kvx = 0; p.kvy = 0; p.stunUntil = 0; p.flinchUntil = 0; p.lockUntil = 0; p.flashUntil = 0;
+    p.swing = null; p.blocking = false; p.reloadEnd = 0; p.firePressT = -1;
+    p.sk = 0; p.skHit = null; p.fs = null; p.grabbedBy = 0; p.grabImmuneUntil = 0; p.dash = null;
+    p.kPressT = [-1, -1, -1]; p.thrPressT = -1;
+    p.chainStep = -1; p.bloom = 0;
+    p.hFrom = this.tick;                       // 位置紀錄從這一刻重新開始（不會被回溯到重生前的位置）
+    this.equip(p);
+    this.events.push(['spawn', p.id, Math.round(p.x), Math.round(p.y)]);
+  }
+
+  // ------------------------------------------------------------------ 延遲補償
+  // 這位玩家開火或揮擊時，要把別人回溯幾個 tick（= 他畫面上看到的別人落後伺服器多久）
+  rewindTicks(p) {
+    const rtt = p.lagOverride !== null ? p.lagOverride : p.rtt;
+    if (rtt === null) return 0;                // 沒有量到延遲（例如不回應 ping 的客戶端）就不回溯
+    const s = Math.min(CFG.LAG_COMP_MAX, rtt / 1000 + CFG.INTERP_TICKS * DT);
+    return Math.max(0, Math.round(s / DT));
+  }
+
+  // q 在某個 tick 的位置；超出紀錄範圍或紀錄被重置（重生、傳送）就用最接近的有效位置
+  posAt(q, tick) {
+    const t = Math.max(tick, this.tick - HN + 1, q.hFrom);
+    if (t >= this.tick) return q;
+    const i = t % HN;
+    return { x: q.hx[i], y: q.hy[i] };
+  }
+
+  // ------------------------------------------------------------------ 每個 tick
+  step() {
+    this.tick++;
+    this.time = this.tick * DT;
+    const now = this.time;
+    const frozen = this.match.state === STATE.ENDED;       // 結算畫面：所有人停止行動
+    let expired = null;
+
+    for (const p of this.players.values()) {
+      if (p.gone) { if (now >= p.goneUntil) (expired || (expired = [])).push(p.sid); continue; }
+      // 1) 消化輸入：每個 tick 得到 1 點額度，每筆輸入花 1 點並移動固定一步
+      p.credit = Math.min(p.credit + 1, CREDIT_MAX);
+      let n = 0;
+      while (p.queue.length && p.credit >= 1 && n < 3) {
+        if (frozen) this.skipInput(p, p.queue.shift()); else this.applyInput(p, p.queue.shift());
+        p.credit -= 1; n++;
+      }
+      if (n === 0) {
+        if (++p.idleTicks > 10) { p.bits = 0; p.moving = false; p.sprinting = false; }   // 斷線或卡住：放開所有按鍵
+      } else p.idleTicks = 0;
+      // 佇列積太多（客戶端時鐘偏快、網路一次送來一大包）：多的只承認、不移動。
+      // 這樣操作延遲不會越積越長，也不可能靠多送輸入走得比較快；客戶端收到 ack 後會自己對回伺服器的位置。
+      if (p.queue.length > QUEUE_TRIM) {
+        while (p.queue.length > QUEUE_KEEP) this.skipInput(p, p.queue.shift());
+      }
+      if (frozen) continue;
+
+      if (!p.alive) {
+        if (now >= p.respawnAt) this.spawn(p);
+        continue;
+      }
+      this.updatePlayer(p, now);
+    }
+    if (expired) for (const sid of expired) this.removePlayer(sid);
+
+    if (!frozen) {
+      this.updateBullets(now);
+      this.updateGrenades(now);
+      this.updateItems(now);
+    }
+    this.updateMatch(now);
+
+    // 記下這個 tick 結束時每個人的位置（延遲補償用）
+    const hi = this.tick % HN;
+    for (const p of this.players.values()) { p.hx[hi] = p.x; p.hy[hi] = p.y; }
+  }
+
+  modsOf(p, now) {
+    return moveMods(p.w, {
+      blocking: p.blocking,
+      steady: (p.bits & IN.ALT) !== 0,
+      swinging: !!p.swing,
+      sk: p.sk,
+      stunned: now < p.stunUntil,
+      frozen: !!p.fs || !!p.grabbedBy || !!p.dash,
+      flinch: now < p.flinchUntil ? CFG.FLINCH_MULT : 0,
+      eqMove: p.eq.moveMult
+    });
+  }
+
+  // 記下按鍵「按下的瞬間」（就算這筆輸入被跳過也不能漏）
+  noteEdges(p, prev, bits) {
+    const now = this.time;
+    if ((bits & IN.FIRE) && !(prev & IN.FIRE)) p.firePressT = now;
+    for (let i = 0; i < 3; i++) if ((bits & SLOT_BITS[i]) && !(prev & SLOT_BITS[i])) p.kPressT[i] = now;
+    if ((bits & IN.THROW) && !(prev & IN.THROW)) p.thrPressT = now;
+  }
+
+  skipInput(p, inp) {
+    const bits = inp[1];
+    p.ack = inp[0];
+    this.noteEdges(p, p.bits, bits);
+    p.bits = bits;
+  }
+
+  applyInput(p, inp) {
+    const now = this.time, prev = p.bits, bits = inp[1];
+    p.ack = inp[0];
+    p.bits = bits;
+    this.noteEdges(p, prev, bits);
+    if (!p.alive) return;
+    const locked = p.sk >= 2 || !!p.fs || !!p.grabbedBy || !!p.dash;
+    if (!locked) p.aim = inp[2];                 // 技能前搖到收招、抓取與衝刺期間鎖定方向
+    const m = this.modsOf(p, now);
+    this.map.stepPlayer(p, bits, m.mult, m.canSprint, p.eq);
+  }
+
+  updatePlayer(p, now) {
+    const map = this.map;
+    const stunned = now < p.stunUntil;
+    const bits = p.bits;
+
+    // --- 連擊中斷：太久沒有新的有效命中 ---
+    if (p.combo > 0 && now - p.comboAt > CFG.COMBO_WINDOW) this.breakCombo(p);
+
+    // --- 被壓制：位置由施放者決定，什麼都不能做 ---
+    if (p.grabbedBy) {
+      const a = this.byId.get(p.grabbedBy);
+      if (!a || !a.alive || !a.fs || a.fs.target !== p.id) { p.grabbedBy = 0; p.grabImmuneUntil = now + CFG.GRAB_IMMUNE; }   // 保險：施放者不見了就立刻放開
+      p.kvx = 0; p.kvy = 0;
+      return;
+    }
+
+    // --- 擊退位移（不靠輸入，每個 tick 都算）。牆壁擋得住，不會被打進牆裡 ---
+    if (p.kvx !== 0 || p.kvy !== 0) {
+      const o = map.moveCircle(p.x, p.y, p.kvx * DT, p.kvy * DT, CFG.PLAYER_R);
+      p.x = o.x; p.y = o.y;
+      const k = Math.exp(-CFG.KNOCKBACK_DECAY * DT);
+      p.kvx *= k; p.kvy *= k;
+      if (p.kvx * p.kvx + p.kvy * p.kvy < 16) { p.kvx = 0; p.kvy = 0; }
+    }
+
+    // --- 抓取技能進行中 / 超速衝刺中 ---
+    if (p.fs) { this.updateGrab(p, now, stunned); return; }
+    if (p.dash) { this.updateDash(p, now, stunned); return; }
+
+    const w = WEAPONS[p.w];
+
+    // --- 近戰揮擊判定 ---
+    if (p.swing) {
+      const s = p.swing, sw = WEAPONS[s.w];
+      if (stunned) p.swing = null;
+      else {
+        if (now >= s.hitFrom && (now < s.hitTo || !s.evaluated)) {
+          s.evaluated = true;
+          this.meleeArc(p, p.aim, sw.range, sw.arc + (s.st.arc || 0), s.hit, s.rw, (q, dir) => {
+            this.damage(q, p, sw.damage, {
+              kind: 'melee', w: s.w, dir, kb: sw.knockback * (s.st.kb || 1), stun: sw.stun + (s.st.stun || 0),
+              x: q.x, y: q.y, fin: !!s.st.fin
+            });
+          });
+        }
+        if (now >= s.end) p.swing = null;
+      }
+    }
+
+    // --- 舉盾 ---
+    p.blocking = !!w.shield && (bits & IN.ALT) !== 0 && !stunned && p.sk === 0 && !p.swing;
+
+    // --- 技能 ---
+    if (this.mode.skills !== false) {
+      this.updateSkull(p, now, stunned);
+      if (!stunned && p.sk === 0 && !p.swing && now >= p.lockUntil) this.tryFistSkills(p, now);
+      if (p.fs || p.dash) return;                // 這個 tick 剛發動
+    }
+
+    // --- 裝填完成 ---
+    if (p.reloadEnd && now >= p.reloadEnd) {
+      const a = p.ammo[p.w];
+      if (a) { const n = Math.min(w.mag - a.mag, a.res); a.mag += n; a.res -= n; }
+      p.reloadEnd = 0;
+    }
+
+    // --- 走過去自動撿東西 ---
+    if (this.items.size) {
+      const pr2 = CFG.PICKUP_RADIUS * CFG.PICKUP_RADIUS;
+      for (const it of this.items.values()) {
+        if (it.kind === KIND.weapon) continue;
+        const dx = it.x - p.x, dy = it.y - p.y;
+        if (dx * dx + dy * dy <= pr2) this.takeItem(p, it);
+      }
+    }
+
+    if (stunned || p.sk !== 0 || now < p.lockUntil) return;
+
+    // --- 投擲物 ---
+    this.tryThrow(p, now);
+
+    if (now < p.swapUntil) return;
+
+    // --- 攻擊 ---
+    if (w.type === 'gun') {
+      const pressed = p.firePressT >= 0 && now - p.firePressT <= FIRE_BUFFER;       // 按下的瞬間有記下來：只點一下也一定算數
+      const want = w.auto ? ((bits & IN.FIRE) !== 0 || pressed) : pressed;
+      if (want && now >= p.nextFire[p.w] && !p.reloadEnd) {
+        const a = p.ammo[p.w];
+        if (a.mag > 0) this.fire(p, w, a, now);
+        else {
+          if (now - p.lastDry > 0.3) { p.lastDry = now; this.events.push(['dry', p.id]); }
+          this.startReload(p);
+        }
+        p.firePressT = -1;
+      }
+    } else {
+      // 按住會連續揮；只點一下也一定算數（按下的瞬間有記下來，就算那筆輸入和下一筆擠在同一個 tick 也不會漏）
+      const want = (bits & IN.FIRE) !== 0 || (p.firePressT >= 0 && now - p.firePressT <= FIRE_BUFFER);
+      if (want && !p.swing && now >= p.nextFire[p.w]) {
+        p.firePressT = -1;
+        // 連段：上一下揮完後很快再接，就進到下一段（只改擊退、角度、踏步，傷害不變）
+        const chain = w.chain || [{}];
+        let step = 0;
+        if (p.chainW === p.w && p.chainStep >= 0 && now - p.chainAt <= CFG.CHAIN_WINDOW) step = (p.chainStep + 1) % chain.length;
+        const st = chain[step];
+        p.chainStep = step; p.chainW = p.w; p.chainAt = now + w.cooldown;
+        p.nextFire[p.w] = nextAttackAt(p.nextFire[p.w], now, w.cooldown);
+        p.swing = {
+          w: p.w, hitFrom: now + w.windup, hitTo: now + w.windup + w.active, end: now + w.windup + w.active + 0.03,
+          hit: new Set(), evaluated: false, st, rw: this.rewindTicks(p)
+        };
+        p.blocking = false;
+        // 收尾的踏步：只有站著出手時才往前踏（邊走邊揮時移動速度完全不變，沿用 V0.1 的手感）
+        if (st.lunge && !(bits & (IN.UP | IN.DOWN | IN.LEFT | IN.RIGHT))) { p.kvx += Math.cos(p.aim) * st.lunge * CFG.KNOCKBACK_DECAY; p.kvy += Math.sin(p.aim) * st.lunge * CFG.KNOCKBACK_DECAY; }
+        if (p.invulnUntil > now) p.invulnUntil = now;      // 一出手就失去重生無敵
+        p.acc.wu[w.id] = (p.acc.wu[w.id] || 0) + 1;
+        this.events.push(['sw', p.id, p.w, step, st.fin ? 1 : 0]);
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------ 碎顱猛擊（V0.1 原樣：按住蓄力、放開揮擊）
+  updateSkull(p, now, stunned) {
+    const si = p.k.indexOf('skull');
+    const held = si >= 0 && (p.bits & SLOT_BITS[si]) !== 0;
+    const pressed = held && !p.skHeld;
+    p.skHeld = held;
+    if (si < 0 && p.sk === 0) return;
+    switch (p.sk) {
+      case 0:
+        if (pressed && now >= p.cd.skull && !stunned && !p.swing && now >= p.lockUntil) {
+          p.sk = 1; p.skT = now; p.reloadEnd = 0; p.blocking = false;
+          this.events.push(['sk', p.id, 1]);
+        }
+        break;
+      case 1: {
+        const t = now - p.skT;
+        if (stunned) { p.sk = 0; p.cd.skull = now + SKILL.cancelCooldown; this.events.push(['sk', p.id, 0]); break; }
+        const charged = t >= SKILL.chargeTime;
+        if ((!held && charged) || t >= SKILL.chargeTime + SKILL.maxHold) {
+          p.sk = 2; p.skT = now; p.skAim = p.aim;
+          p.cd.skull = now + SKILL.cooldown;               // 一發動就進冷卻，命中與否都一樣（不能無限使用）
+          p.kvx += Math.cos(p.aim) * SKILL.lunge; p.kvy += Math.sin(p.aim) * SKILL.lunge;
+          if (p.invulnUntil > now) p.invulnUntil = now;
+          p.acc.wu.skull = (p.acc.wu.skull || 0) + 1;
+          this.events.push(['sk', p.id, 2]);
+        } else if (!held) {
+          p.sk = 0; p.cd.skull = now + SKILL.cancelCooldown;
+          this.events.push(['sk', p.id, 0]);
+        }
+        break;
+      }
+      case 2:
+        if (stunned) { p.sk = 0; this.events.push(['sk', p.id, 0]); break; }
+        if (now - p.skT >= SKILL.windup) { p.sk = 3; p.skT = now; p.skHit = new Set(); this.events.push(['sk', p.id, 3]); }
+        break;
+      case 3:
+        this.meleeArc(p, p.skAim, SKILL.range, SKILL.arc, p.skHit, 0, (q, dir) => {
+          this.damage(q, p, SKILL.damage, { kind: 'skill', w: SKILL_W, dir, kb: SKILL.knockback, stun: SKILL.stun, x: q.x, y: q.y, nocrit: true, fin: true });
+        });
+        if (now - p.skT >= SKILL.active) {
+          this.events.push(['sk', p.id, p.skHit.size ? 4 : 5]);    // 4 = 命中收招, 5 = 揮空
+          p.sk = 4; p.skT = now; p.skHit = null;
+        }
+        break;
+      case 4:
+        if (now - p.skT >= SKILL.recover) p.sk = 0;
+        break;
+    }
+  }
+
+  // ------------------------------------------------------------------ 拳頭技能：拳環暴揍、痛扁在地、超速
+  hasFists(p) { return p.slots ? p.slots.indexOf(FISTS) >= 0 : true; }
+
+  tryFistSkills(p, now) {
+    for (let i = 0; i < 3; i++) {
+      const id = p.k[i];
+      if (!id || id === 'skull') continue;
+      if (p.kPressT[i] < 0) continue;
+      if (now - p.kPressT[i] > CFG.SKILL_BUFFER) { p.kPressT[i] = -1; continue; }
+      if (now < p.cd[id]) continue;                      // 冷卻中：伺服器計時，客戶端送什麼都沒用
+      if (!this.hasFists(p)) { p.kPressT[i] = -1; continue; }   // 拳頭技能要帶著拳頭才能用
+      p.kPressT[i] = -1;
+      if (p.w !== FISTS) { this.setWeapon(p, FISTS); p.swapUntil = now; }
+      p.reloadEnd = 0; p.blocking = false;
+      if (p.invulnUntil > now) p.invulnUntil = now;
+      p.acc.wu[id] = (p.acc.wu[id] || 0) + 1;
+      if (id === 'rush') this.startDash(p, now);
+      else this.startGrab(p, id, now);
+      return;
+    }
+  }
+
+  // 找正面扇形內最近的合法目標
+  findGrabTarget(p, cfg, rw) {
+    const half = cfg.arc * D2R / 2, now = this.time, map = this.map;
+    let best = null, bestD = 1e9, blocked = null;
+    for (const q of this.players.values()) {
+      if (q === p || !q.alive) continue;
+      if (q.grabbedBy || now < q.invulnUntil || now < q.grabImmuneUntil) continue;   // 已經被別人抓住、無敵或剛被放開的人不能抓
+      const qp = rw ? this.posAt(q, this.tick - rw) : q;
+      const dx = qp.x - p.x, dy = qp.y - p.y, d = Math.hypot(dx, dy);
+      if (d > cfg.range + CFG.PLAYER_R) continue;
+      const dir = Math.atan2(dy, dx);
+      if (d > CFG.PLAYER_R && Math.abs(angDiff(dir, p.aim)) > half) continue;
+      if (!map.lineOfSight(p.x, p.y, q.x, q.y)) continue;
+      // 正面舉盾擋得住抓取
+      const qw = WEAPONS[q.w];
+      if (qw.shield && q.blocking && Math.abs(angDiff(dir + Math.PI, q.aim)) <= qw.braceArc * D2R / 2) { blocked = q; continue; }
+      if (d < bestD) { bestD = d; best = q; }
+    }
+    return { target: best, blocked };
+  }
+
+  startGrab(p, id, now) {
+    const cfg = SKILLS[id], code = FS_CODE[id];
+    const f = this.findGrabTarget(p, cfg, this.rewindTicks(p));
+    const q = f.target;
+    if (!q) {
+      // 沒有合法目標：揮空，進短冷卻
+      p.cd[id] = now + cfg.whiffCooldown;
+      p.lockUntil = now + CFG.ACT_LOCK;
+      this.events.push(['fs', p.id, code, 0, f.blocked ? f.blocked.id : 0]);
+      return;
+    }
+    p.cd[id] = now + cfg.cooldown;                       // 抓到就進完整冷卻
+    p.fs = { id, cfg, code, target: q.id, t0: now, n: 0, aim: p.aim };
+    p.kvx = 0; p.kvy = 0; p.swing = null;
+    // 目標：打斷所有動作，壓制在地
+    if (q.fs) this.endGrab(q, 2);                        // 他正壓著別人：那個人先被放開
+    q.grabbedBy = p.id;
+    q.swing = null; q.blocking = false; q.reloadEnd = 0; q.dash = null; q.firePressT = -1;
+    if (q.sk === 1) q.cd.skull = now + SKILL.cancelCooldown;
+    if (q.sk !== 0) { q.sk = 0; q.skHit = null; this.events.push(['sk', q.id, 0]); }
+    q.kvx = 0; q.kvy = 0; q.moving = false; q.sprinting = false;
+    this.breakCombo(q);
+    this.placeVictim(p, q);
+    this.events.push(['fs', p.id, code, 1, q.id]);
+  }
+
+  // 把被壓制的人固定在施放者正前方（隔著牆就貼在牆邊，不會穿過去）
+  placeVictim(p, q) {
+    const f = p.fs, d = f.cfg.holdDist;
+    const o = this.map.moveCircle(p.x, p.y, Math.cos(f.aim) * d, Math.sin(f.aim) * d, CFG.PLAYER_R);
+    q.x = o.x; q.y = o.y;
+  }
+
+  updateGrab(p, now, stunned) {
+    const f = p.fs, cfg = f.cfg;
+    const q = this.byId.get(f.target);
+    if (!q || !q.alive || q.grabbedBy !== p.id) { this.endGrab(p, 1); return; }
+    if (stunned) { this.endGrab(p, 2); return; }         // 施放者被第三人打暈：中斷
+    p.aim = f.aim;
+    this.placeVictim(p, q);
+    const fist = WEAPONS[FISTS].damage;
+    const t = now - f.t0;
+    // 每一下都由伺服器的計時器觸發，各只會發生一次（f.n 只增不減）
+    while (f.n < cfg.hitTimes.length && t >= cfg.hitTimes[f.n] - EPS) {
+      f.n++;
+      const last = f.n === cfg.hitTimes.length;
+      this.damage(q, p, fist * cfg.damageMult, {
+        kind: 'grab', w: cfg.w, dir: f.aim, kb: 0, stun: 0, x: q.x, y: q.y, nocrit: true, pierce: true,
+        fin: last && f.id === 'pound', n: f.n
+      });
+      if (p.fs !== f) return;                            // 目標死了（kill() 已經收尾）或施放者被反擊致死
+    }
+    if (t >= cfg.duration - EPS) this.endGrab(p, 0);
+  }
+
+  // reason: 0 = 正常結束, 1 = 目標死亡或消失, 2 = 施放者死亡、被打斷或離線
+  endGrab(p, reason) {
+    const f = p.fs;
+    if (!f) return;
+    const now = this.time;
+    p.fs = null;
+    p.lockUntil = now + CFG.ACT_LOCK;
+    const q = this.byId.get(f.target);
+    if (q && q.grabbedBy === p.id) {
+      q.grabbedBy = 0;
+      q.grabImmuneUntil = now + CFG.GRAB_IMMUNE;
+      q.lockUntil = now + CFG.ACT_LOCK;
+      q.hFrom = this.tick;
+      if (reason === 0 && q.alive && f.cfg.finisherKnockback) {
+        q.kvx = Math.cos(f.aim) * f.cfg.finisherKnockback; q.kvy = Math.sin(f.aim) * f.cfg.finisherKnockback;
+      }
+    }
+    this.events.push(['fs', p.id, f.code, 2, f.target, reason]);
+  }
+
+  startDash(p, now) {
+    const cfg = SKILLS.rush;
+    p.cd.rush = now + cfg.cooldown;                      // 命中與否都進冷卻
+    p.dash = { ang: p.aim, left: cfg.distance };
+    p.kvx = 0; p.kvy = 0; p.swing = null; p.moving = true; p.sprinting = false;
+    this.events.push(['fs', p.id, 3, 1, 0]);
+  }
+
+  /*
+   * 超速：伺服器沿著發動當下的瞄準方向一小段一小段推進。
+   * 撞牆就停、撞到第一個敵人就結算一次傷害並結束；客戶端沒有任何辦法指定結果。
+   */
+  updateDash(p, now, stunned) {
+    const d = p.dash, cfg = SKILLS.rush, map = this.map;
+    if (stunned) { this.endDash(p, 0); return; }
+    let move = Math.min(cfg.speed * DT, d.left);
+    const ux = Math.cos(d.ang), uy = Math.sin(d.ang);
+    while (move > 0.001) {
+      const s = Math.min(DASH_STEP, move);
+      const o = map.moveCircle(p.x, p.y, ux * s, uy * s, CFG.PLAYER_R);
+      const adv = (o.x - p.x) * ux + (o.y - p.y) * uy;
+      p.x = o.x; p.y = o.y;
+      move -= s; d.left -= s;
+      // 撞擊判定
+      let hit = null, hd = 1e9;
+      for (const q of this.players.values()) {
+        if (q === p || !q.alive) continue;
+        const dd = Math.hypot(q.x - p.x, q.y - p.y);
+        if (dd <= cfg.hitRadius && dd < hd && map.lineOfSight(p.x, p.y, q.x, q.y)) { hd = dd; hit = q; }
+      }
+      if (hit) {
+        const fist = WEAPONS[FISTS].damage;
+        p.dash = null;                                   // 先關掉判定：一次衝刺只會造成一次傷害
+        this.damage(hit, p, fist * cfg.damageMult, {
+          kind: 'skill', w: cfg.w, dir: d.ang, kb: cfg.knockback, stun: cfg.stun, x: hit.x, y: hit.y, nocrit: true, fin: true
+        });
+        p.lockUntil = now + cfg.recover;
+        this.events.push(['fs', p.id, 3, 2, hit.id, 0]);
+        return;
+      }
+      if (adv < s * 0.5) { this.endDash(p, 0); return; } // 被牆擋住
+    }
+    if (d.left <= 0.001) this.endDash(p, 0);
+  }
+
+  endDash(p, target) {
+    p.dash = null;
+    p.lockUntil = this.time + SKILLS.rush.recover;
+    this.events.push(['fs', p.id, 3, 2, target || 0, 0]);
+  }
+
+  // ------------------------------------------------------------------ 投擲物
+  tryThrow(p, now) {
+    if (p.thrPressT < 0) return;
+    if (now - p.thrPressT > CFG.SKILL_BUFFER) { p.thrPressT = -1; return; }
+    if (this.mode.throwables === false || !p.thr.id || p.thr.n <= 0 || now < p.thrNext) return;   // 數量與冷卻由伺服器管
+    const T = THROWABLES[p.thr.id];
+    p.thrPressT = -1;
+    p.thr.n--; p.thrNext = now + T.cooldown;
+    if (p.invulnUntil > now) p.invulnUntil = now;
+    const pow = (p.bits & IN.ALT) ? 0.55 : 1;            // 按住右鍵：輕拋
+    const ux = Math.cos(p.aim), uy = Math.sin(p.aim);
+    const o = this.map.moveCircle(p.x, p.y, ux * 8, uy * 8, 2);
+    const id = this.nextGid++;
+    if (this.nextGid > 60000) this.nextGid = 1;
+    this.grenades.push({ id, tid: T.id, code: T.code, o: p.id, osid: p.sid, x: o.x, y: o.y, vx: ux * T.speed * pow, vy: uy * T.speed * pow, at: now + T.fuse });
+    p.acc.wu[T.id] = (p.acc.wu[T.id] || 0) + 1;
+    this.events.push(['th', p.id, T.code, id]);
+  }
+
+  updateGrenades(now) {
+    const map = this.map, gs = this.grenades;
+    let keep = 0;
+    for (let i = 0; i < gs.length; i++) {
+      const g = gs[i], T = THROWABLES[g.tid];
+      const k = Math.exp(-T.drag * DT);
+      g.vx *= k; g.vy *= k;
+      let dx = g.vx * DT, dy = g.vy * DT;
+      for (let n = 0; n < 3 && (dx * dx + dy * dy) > 1e-6; n++) {
+        const hit = map.raycast(g.x, g.y, g.x + dx, g.y + dy);
+        if (!hit) { g.x += dx; g.y += dy; break; }
+        if (!hit.nx && !hit.ny) { g.vx = 0; g.vy = 0; break; }
+        // 撞到牆或掩體：反彈
+        g.x = hit.x + hit.nx * 0.6; g.y = hit.y + hit.ny * 0.6;
+        const dot = g.vx * hit.nx + g.vy * hit.ny;
+        g.vx = (g.vx - 2 * dot * hit.nx) * CFG.GRENADE_BOUNCE; g.vy = (g.vy - 2 * dot * hit.ny) * CFG.GRENADE_BOUNCE;
+        const rem = 1 - hit.t;
+        dx = g.vx * DT * rem; dy = g.vy * DT * rem;
+      }
+      if (now >= g.at - EPS) { this.explode(g, T, now); continue; }
+      gs[keep++] = g;
+    }
+    gs.length = keep;
+    // 煙霧到時間就散掉
+    const sm = this.smokes;
+    for (let i = sm.length - 1; i >= 0; i--) if (now >= sm[i].until) { sm.splice(i, 1); this.fxVer++; }
+  }
+
+  explode(g, T, now) {
+    const map = this.map;
+    this.events.push(['ex', T.code, Math.round(g.x), Math.round(g.y), g.id]);
+    const owner = this.byId.get(g.o);
+    const a = owner && owner.sid === g.osid ? owner : null;     // 丟的人已經離開就不算任何人的擊殺
+    if (T.id === 'frag') {
+      for (const q of this.players.values()) {
+        if (!q.alive) continue;
+        const d = Math.hypot(q.x - g.x, q.y - g.y);
+        if (d > T.radius) continue;
+        if (!map.lineOfSight(g.x, g.y, q.x, q.y)) continue;      // 牆與掩體擋得住爆炸
+        let dmg = T.damageMax;
+        if (d > T.fullRadius) dmg = T.damageMax + (T.damageMin - T.damageMax) * ((d - T.fullRadius) / (T.radius - T.fullRadius));
+        const dir = d > 0.5 ? Math.atan2(q.y - g.y, q.x - g.x) : 0;
+        this.damage(q, a, dmg, { kind: 'explosion', w: T.w, dir, kb: T.knockback * (1 - 0.6 * d / T.radius), stun: T.stun, x: q.x, y: q.y, nocrit: true });
+      }
+    } else if (T.id === 'flash') {
+      for (const q of this.players.values()) {
+        if (!q.alive) continue;
+        const d = Math.hypot(q.x - g.x, q.y - g.y);
+        if (d > T.radius) continue;
+        if (!map.lineOfSight(g.x, g.y, q.x, q.y)) continue;
+        let dur = T.blindMax + (T.blindMin - T.blindMax) * (d / T.radius);
+        const toFlash = Math.atan2(g.y - q.y, g.x - q.x);
+        if (d > 4 && Math.abs(angDiff(toFlash, q.aim)) > 100 * D2R) dur *= T.backFactor;   // 背對著的人影響小很多
+        dur *= q.eq.flashMult;
+        q.flashUntil = Math.max(q.flashUntil, now + dur);        // 致盲時間由伺服器計時；只影響看得到什麼，不鎖操作
+        this.events.push(['fl', q.id, r2(dur)]);
+      }
+    } else if (T.id === 'smoke') {
+      this.smokes.push({ x: Math.round(g.x), y: Math.round(g.y), r: T.radius, until: now + T.duration, reveal: T.revealDist });
+      this.fxVer++;
+    }
+  }
+
+  // ------------------------------------------------------------------ 射擊與近戰判定
+  startReload(p) {
+    const w = WEAPONS[p.w], a = p.ammo[p.w];
+    if (!a || p.reloadEnd || a.mag >= w.mag || a.res <= 0) return;
+    p.reloadEnd = this.time + w.reload;
+    this.events.push(['rl', p.id, p.w]);
+  }
+
+  // 扇形近戰判定：同一次揮擊對同一個目標只會命中一次（hitSet）。rw = 延遲補償回溯的 tick 數
+  meleeArc(p, aim, range, arcDeg, hitSet, rw, onHit) {
+    const half = arcDeg * D2R / 2, map = this.map;
+    for (const q of this.players.values()) {
+      if (q === p || !q.alive || hitSet.has(q.id)) continue;
+      const qp = rw ? this.posAt(q, this.tick - rw) : q;
+      const dx = qp.x - p.x, dy = qp.y - p.y, d = Math.hypot(dx, dy);
+      if (d > range + CFG.PLAYER_R) continue;
+      const dir = Math.atan2(dy, dx);
+      if (d > CFG.PLAYER_R && Math.abs(angDiff(dir, aim)) > half) continue;
+      if (!map.lineOfSight(p.x, p.y, qp.x, qp.y)) continue;      // 隔著牆或掩體打不到
+      hitSet.add(q.id);
+      onHit(q, d > 0.01 ? dir : aim);
+    }
+  }
+
+  fire(p, w, a, now) {
+    a.mag--;
+    p.nextFire[p.w] = nextAttackAt(p.nextFire[p.w], now, w.cooldown);
+    if (p.invulnUntil > now) p.invulnUntil = now;
+    const steady = w.sniper && (p.bits & IN.ALT) !== 0;
+    // 連射散布：每發增加一點，停火後慢慢回復
+    p.bloom = Math.max(0, p.bloom - (now - p.bloomAt) * CFG.BLOOM_DECAY);
+    const spreadDeg = w.spread + p.bloom + ((p.moving && !steady) ? w.moveSpread * (p.sprinting ? 2 : 1) : 0);
+    p.bloom = Math.min(w.bloomMax || 0, p.bloom + (w.bloom || 0)); p.bloomAt = now;
+    const shot = ++p.shotSeq;
+    const rw = this.rewindTicks(p);
+    const angles = [];
+    for (let i = 0; i < w.pellets; i++) {
+      const ang = p.aim + (Math.random() - 0.5) * spreadDeg * D2R;
+      const id = this.nextBulletId++;
+      if (this.nextBulletId > 60000) this.nextBulletId = 1;
+      this.bullets.push({
+        id, o: p.id, osid: p.sid, w: p.w, x: p.x, y: p.y,
+        vx: Math.cos(ang) * w.bulletSpeed, vy: Math.sin(ang) * w.bulletSpeed,
+        ang, dist: 0, max: w.range, shot, rw
+      });
+      angles.push(id, Math.round(ang * 1000) / 1000);
+    }
+    p.acc.wu[w.id] = (p.acc.wu[w.id] || 0) + 1;
+    // ['shot', 射手, 武器, x, y, [子彈編號, 角度, ...]]
+    this.events.push(['shot', p.id, p.w, r1(p.x), r1(p.y), angles]);
+  }
+
+  updateBullets(now) {
+    const bs = this.bullets, map = this.map;
+    let keep = 0;
+    for (let i = 0; i < bs.length; i++) {
+      const b = bs[i], w = WEAPONS[b.w];
+      let len = w.bulletSpeed * DT, done = false;
+      if (b.dist + len >= b.max) { len = b.max - b.dist; done = true; }
+      const ux = b.vx / w.bulletSpeed, uy = b.vy / w.bulletSpeed;
+      const x1 = b.x + ux * len, y1 = b.y + uy * len;
+      let tHit = 2, hitP = null;
+      const wall = map.raycast(b.x, b.y, x1, y1);
+      if (wall) tHit = wall.t;
+      // 線段 vs 每位玩家的圓（延遲補償：用射手開火時畫面上看到的位置）
+      const at = this.tick - b.rw;
+      for (const q of this.players.values()) {
+        if (!q.alive || q.id === b.o) continue;
+        const qp = b.rw ? this.posAt(q, at) : q;
+        const fx = b.x - qp.x, fy = b.y - qp.y, r = CFG.HIT_R;
+        const c = fx * fx + fy * fy - r * r;
+        let t;
+        if (c <= 0) t = 0;
+        else {
+          const bb = fx * ux + fy * uy;
+          if (bb >= 0) continue;
+          const disc = bb * bb - c;
+          if (disc < 0) continue;
+          t = (-bb - Math.sqrt(disc)) / (len || 1e-6);
+          if (t > 1) continue;
+        }
+        if (t < tHit) { tHit = t; hitP = q; }
+      }
+      if (hitP) {
+        const hx = b.x + ux * len * tHit, hy = b.y + uy * len * tHit;
+        const o = this.byId.get(b.o);
+        const owner = o && o.sid === b.osid ? o : null;
+        let dmg = w.damage;
+        if (w.falloffEnd) {
+          const d = b.dist + len * tHit;
+          if (d > w.falloffStart) {
+            const f = Math.min(1, (d - w.falloffStart) / (w.falloffEnd - w.falloffStart));
+            dmg = w.damage + (w.minDamage - w.damage) * f;
+          }
+        }
+        let res = 1;
+        if (owner) res = this.damage(hitP, owner, dmg, { kind: 'bullet', w: b.w, dir: b.ang, kb: w.knockback || 0, stun: 0, x: hx, y: hy, sniper: !!w.sniper, shot: b.shot });
+        this.events.push(['be', b.id, Math.round(hx), Math.round(hy), res]);   // res: 1 命中 2 被盾擋下 3 無敵
+        continue;
+      }
+      if (wall && tHit <= 1) {
+        this.events.push(['be', b.id, Math.round(wall.x), Math.round(wall.y), 0]);
+        continue;
+      }
+      if (done) continue;                        // 飛到最大射程，客戶端自己會讓它消失
+      b.x = x1; b.y = y1; b.dist += len;
+      bs[keep++] = b;
+    }
+    bs.length = keep;
+  }
+
+  breakCombo(p) {
+    if (p.combo >= 2) this.events.push(['combo', p.id, p.combo]);   // 連擊結束：客戶端播收尾動畫
+    p.combo = 0; p.comboShot = 0;
+  }
+
+  /*
+   * 唯一會扣血的地方。回傳 1 = 命中、2 = 被盾牌削弱、3 = 無敵沒扣血。
+   * a 可以是 null（丟手榴彈的人已經離開）。
+   * o: { kind: 'bullet'|'melee'|'skill'|'grab'|'explosion', w, dir(攻擊行進方向), kb, stun, x, y,
+   *      sniper, shot(同一次射擊的編號), nocrit, pierce(無視盾牌), fin(終結技) }
+   * 事件：['hit', 受害者, 攻擊者, 傷害, x, y, 方向, 武器, 結果, 剩餘生命, 暴擊, 攻擊者連擊數, 護甲吸收量, 終結技]
+   */
+  damage(v, a, amount, o) {
+    const now = this.time;
+    if (!v.alive || this.match.state === STATE.ENDED) return 3;
+    const aid = a ? a.id : 0;
+    if (now < v.invulnUntil) {
+      this.events.push(['hit', v.id, aid, 0, Math.round(o.x), Math.round(o.y), r2(o.dir), o.w, 3, v.hp, 0, a ? a.combo : 0, 0, 0]);
+      return 3;
+    }
+    let mult = this.mode.damageMult || 1, kb = o.kb || 0, stun = o.stun || 0, res = 1, crit = 0;
+    // 暴擊：伺服器擲骰。技能、抓取與爆炸不會暴擊。
+    if (!o.nocrit && a && a !== v && this.critMode !== 'off') {
+      const cw = WEAPONS[o.w];
+      const chance = cw && cw.crit !== undefined ? cw.crit : CFG.CRIT_CHANCE;
+      if (this.critMode === 'always' || Math.random() < chance) {
+        crit = 1;
+        mult *= 1 + (CFG.CRIT_MULT - 1) * v.eq.critTaken;       // 頭盔會減少暴擊多出來的傷害
+      }
+    }
+    const vw = WEAPONS[v.w];
+    if (vw.shield && now >= v.stunUntil && !o.pierce && !v.grabbedBy) {
+      // 攻擊來的方向（從受害者看出去）與盾牌朝向的夾角
+      const diff = Math.abs(angDiff(o.dir + Math.PI, v.aim));
+      const braced = v.blocking;
+      const half = (braced ? vw.braceArc : vw.passiveArc) * D2R / 2;
+      if (diff <= half) {
+        res = 2;
+        if (o.kind === 'bullet') mult *= braced ? (o.sniper ? vw.braceSniper : vw.braceBullet) : vw.passiveBullet;
+        else if (o.kind === 'melee') mult *= braced ? vw.braceMelee : vw.passiveMelee;
+        else mult *= braced ? vw.braceSkill : 0.85;
+        kb *= braced ? vw.braceKnockback : 0.7;
+        if (braced) stun = (o.kind === 'skill' && o.w === SKILL_W) ? vw.guardBreakStun : 0;   // 碎顱猛擊會破防
+      }
+    }
+    const dmg = Math.max(0, Math.round(amount * mult));
+    // 護甲：先吸收一部分傷害，吸完為止
+    let absorbed = 0;
+    if (v.armor > 0 && dmg > 0) {
+      absorbed = Math.min(v.armor, Math.round(dmg * (v.eq.absorb || CFG.ARMOR_ABSORB)));
+      v.armor -= absorbed;
+    }
+    v.hp = Math.max(0, v.hp - (dmg - absorbed));
+    if (!v.grabbedBy) {
+      if (kb) { v.kvx += Math.cos(o.dir) * kb; v.kvy += Math.sin(o.dir) * kb; }
+      if (stun > 0) { v.stunUntil = Math.max(v.stunUntil, now + stun); this.breakCombo(v); }
+    }
+    if (dmg > 0 && o.kind !== 'bullet') v.flinchUntil = now + CFG.FLINCH_TIME;    // 受擊硬直：短暫減速，不鎖操作
+    // 連擊：伺服器確認的有效命中才算；同一發霰彈的多顆彈丸只算一次
+    if (a && a !== v && dmg > 0) {
+      if (!(o.shot && a.comboShot === o.shot)) { a.combo++; a.comboShot = o.shot || 0; }
+      a.comboAt = now;
+    }
+    this.events.push(['hit', v.id, aid, dmg, Math.round(o.x), Math.round(o.y), r2(o.dir), o.w, res, v.hp, crit, a ? a.combo : 0, absorbed, o.fin ? 1 : 0]);
+    if (v.hp <= 0) this.kill(v, a, o);
+    return res;
+  }
+
+  kill(v, a, o) {
+    const now = this.time;
+    v.alive = false; v.hp = 0; v.deaths++; v.acc.deaths++;
+    v.respawnAt = now + CFG.RESPAWN_TIME;
+    v.swing = null; v.blocking = false; v.reloadEnd = 0; v.sk = 0; v.skHit = null;
+    v.kvx = 0; v.kvy = 0; v.stunUntil = 0; v.flinchUntil = 0; v.flashUntil = 0;
+    v.dash = null;
+    // 抓取技能：任何一方死亡就立刻結束，之後不會再有傷害
+    if (v.fs) this.endGrab(v, 2);
+    if (v.grabbedBy) {
+      const g = this.byId.get(v.grabbedBy);
+      v.grabbedBy = 0;
+      if (g && g.fs && g.fs.target === v.id) this.endGrab(g, 1);
+    }
+    this.breakCombo(v);
+    v.streak = 0;
+    let streak = 0;
+    const credit = a && a !== v;
+    if (credit) {
+      a.kills++; a.acc.kills++; a.lastKillAt = now;
+      a.streak++; streak = a.streak;
+      if (a.streak > a.acc.best) a.acc.best = a.streak;
+      const wid = this.statKey(o.w);
+      a.acc.wk[wid] = (a.acc.wk[wid] || 0) + 1;
+    }
+    // 掉落：撿來的武器（連同剩餘彈藥）與一個彈藥包
+    if (IT.dropOnDeath.weapon && this.pickups !== false && !this.mode.sequence) {
+      for (const k of Object.keys(v.picked)) {
+        const idx = +k, am = v.ammo[idx];
+        this.dropItem(v.x, v.y, KIND.weapon, idx, am ? am.mag : 0, am ? am.res : 0);
+      }
+    }
+    if (IT.dropOnDeath.ammo && this.pickups !== false && this.pickups !== 'melee' && this.mode.guns !== false) {
+      this.dropItem(v.x, v.y, KIND.ammo, 0, 0, 0);
+    }
+    v.picked = {};
+    this.rosterDirty = true;
+    this.events.push(['die', v.id, a ? a.id : 0, o.w, Math.round(v.x), Math.round(v.y), r2(o.dir), streak]);
+
+    if (credit) {
+      const mode = this.mode;
+      if (mode.sequence) {
+        // 武器輪替：每次有效擊殺換下一把，打完整個序列的人獲勝
+        a.gg++;
+        this.events.push(['gg', a.id, a.gg]);
+        if (a.gg >= mode.sequence.length) { if (this.canEnd()) this.endReq = { winner: a, reason: 'sequence' }; }
+        else if (a.alive) {
+          const idx = WIDX[mode.sequence[a.gg]];
+          a.slots = [idx];
+          if (a.ammo[idx]) { a.ammo[idx].mag = WEAPONS[idx].mag; a.ammo[idx].res = this.resCap(a, idx); }
+          a.nextFire[idx] = 0;
+          if (!this.busy(a)) this.setWeapon(a, idx); else a.w = idx;
+        }
+      } else if (this.scoreLimit && a.kills >= this.scoreLimit && this.canEnd()) {
+        this.endReq = { winner: a, reason: 'score' };
+      }
+    }
+  }
+
+  statKey(wIdx) {
+    const w = WEAPONS[wIdx];
+    if (!w) return 'unknown';
+    return w.skill || w.throwable || w.id;
+  }
+
+  // ------------------------------------------------------------------ 比賽流程：等待 → 進行 → 結算 → 下一場
+  canEnd() { return this.limits && this.match.state === STATE.PLAYING && !this.endReq; }
+
+  updateMatch(now) {
+    const m = this.match;
+    if (!this.limits) { this.endReq = null; return; }
+    if (m.state === STATE.WAITING) {
+      if (this.liveCount >= 2) this.startMatch(now, true);
+    } else if (m.state === STATE.PLAYING) {
+      if (this.endReq) this.endMatch(now, this.endReq.winner, this.endReq.reason);
+      else if (this.timeLimit && now >= m.endsAt) this.endMatch(now, null, 'time');
+    } else if (now >= m.nextAt) this.nextRound(now);
+    this.endReq = null;
+  }
+
+  startMatch(now, resetScores) {
+    const m = this.match;
+    m.state = STATE.PLAYING; m.startedAt = now; m.endsAt = this.timeLimit ? now + this.timeLimit : 0;
+    if (resetScores) {
+      for (const p of this.players.values()) { p.kills = 0; p.deaths = 0; p.streak = 0; p.lastKillAt = 0; p.gg = 0; }
+      this.rosterDirty = true;
+    }
+    this.events.push(['start', m.round]);
+  }
+
+  // 排名：擊殺多的在前；同分比死亡少；再同分比誰先拿到最後一次擊殺。武器輪替先比序列進度。
+  ranking() {
+    const list = Array.from(this.players.values());
+    const seq = !!this.mode.sequence;
+    list.sort((x, y) => {
+      if (seq && y.gg !== x.gg) return y.gg - x.gg;
+      if (y.kills !== x.kills) return y.kills - x.kills;
+      if (x.deaths !== y.deaths) return x.deaths - y.deaths;
+      if (x.lastKillAt !== y.lastKillAt) return x.lastKillAt - y.lastKillAt;
+      return x.id - y.id;
+    });
+    return list;
+  }
+
+  endMatch(now, winner, reason) {
+    const m = this.match;
+    const rank = this.ranking();
+    if (!winner) winner = rank.length && (rank[0].kills > 0 || rank[0].gg > 0) ? rank[0] : null;   // 沒有人拿到任何擊殺就沒有贏家
+    m.state = STATE.ENDED; m.nextAt = now + this.intermission;
+    this.bullets.length = 0; this.grenades.length = 0;
+    for (const p of this.players.values()) {
+      this.releaseAll(p);
+      p.swing = null; p.sk = 0; p.skHit = null; p.kvx = 0; p.kvy = 0; p.moving = false; p.sprinting = false;
+      this.breakCombo(p);
+    }
+    const table = rank.map(p => [p.id, p.name, p.kills, p.deaths, p.gg]);
+    const summary = {
+      room: this.id, mode: this.mode.id, map: this.map.id, reason, round: m.round,
+      duration: Math.round(now - m.startedAt),
+      winner: winner ? { id: winner.id, pid: winner.pid, name: winner.name, kills: winner.kills, deaths: winner.deaths } : null,
+      players: rank.map(p => ({ id: p.id, pid: p.pid, name: p.name, kills: p.kills, deaths: p.deaths }))
+    };
+    this.lastResult = summary;
+    this.events.push(['end', winner ? winner.id : 0, reason, table, this.intermission]);
+    for (const p of rank) this.flushStats(p, !p.gone, p === winner);
+    if (this.hooks.onMatchEnd) { try { this.hooks.onMatchEnd(summary); } catch (e) { /* 紀錄失敗不影響對戰 */ } }
+  }
+
+  nextRound(now) {
+    const m = this.match;
+    m.round++;
+    if (this.mode.rotateMap && !this.fixedMap) {
+      const i = MAPS.order.indexOf(this.map.id);
+      this.map = MAPS.get(MAPS.order[(i + 1) % MAPS.order.length]);
+    }
+    this.bullets.length = 0; this.grenades.length = 0; this.smokes.length = 0; this.fxVer++;
+    this.setupMap();
+    this.events.push(['map', this.map.id]);
+    for (const p of this.players.values()) {
+      p.kills = 0; p.deaths = 0; p.streak = 0; p.lastKillAt = 0; p.gg = 0; p.combo = 0;
+      p.cd = { skull: 0, barrage: 0, pound: 0, rush: 0 }; p.thrNext = 0;
+      if (!p.gone) { p.acc.since = now; this.spawn(p); }
+    }
+    this.rosterDirty = true;
+    m.state = STATE.WAITING;
+    if (this.liveCount >= 2) this.startMatch(now, false);
+  }
+
+  // ------------------------------------------------------------------ 送給客戶端的資料
+  flagsOf(p, now) {
+    let f = 0;
+    if (p.alive) f |= FL.ALIVE;
+    if (now < p.invulnUntil) f |= FL.INVULN;
+    if (p.blocking) f |= FL.BLOCK;
+    if (p.reloadEnd) f |= FL.RELOAD;
+    if (p.sk === 1) { f |= FL.CHARGE; if (now - p.skT >= SKILL.chargeTime) f |= FL.CHARGED; }
+    if (p.sk === 2) f |= FL.SKILL_WINDUP;
+    if (p.sk === 3 || p.sk === 4) f |= FL.SKILL_STRIKE;
+    if (p.moving) f |= FL.MOVING;
+    if (p.sprinting) f |= FL.SPRINT;
+    if (now < p.stunUntil) f |= FL.STUN;
+    if (p.swing) f |= FL.SWING;
+    if (p.fs) f |= FL.GRAB;
+    if (p.grabbedBy) f |= FL.DOWN;
+    if (p.dash) f |= FL.DASH;
+    if (now < p.flinchUntil) f |= FL.FLINCH;
+    return f;
+  }
+
+  // [編號, 名稱, 擊殺, 死亡, 是否斷線保留中, 武器輪替進度]
+  roster() {
+    const r = [];
+    for (const p of this.players.values()) r.push([p.id, p.name, p.kills, p.deaths, p.gone ? 1 : 0, p.gg]);
+    return r;
+  }
+
+  // 這個事件要不要送給 p：全域事件一律送；位置型事件只送給附近或有關的人（封包節流）
+  evVisible(p, e) {
+    const R = CFG.EVENT_RANGE;
+    switch (e[0]) {
+      case 'die': case 'left': case 'gone': case 'back': case 'end': case 'map': case 'start': case 'gg':
+        return true;
+      case 'fl': return e[1] === p.id;                    // 閃光只通知本人
+      case 'shot':
+        return e[1] === p.id || this.near(p, e[3], e[4], WEAPONS[e[2]].range + 300);
+      case 'be': return this.near(p, e[2], e[3], 900);
+      case 'hit':
+        return e[1] === p.id || e[2] === p.id || this.near(p, e[4], e[5], R);
+      case 'spawn': return e[1] === p.id || this.near(p, e[2], e[3], R);
+      case 'ex': return this.near(p, e[2], e[3], R + 100);
+      default: {                                          // 以某位玩家為中心的事件：sw sk rl dry w pick got fs th combo
+        if (e[1] === p.id || (e[0] === 'fs' && e[4] === p.id)) return true;
+        const q = this.byId.get(e[1]);
+        return !q || this.near(p, q.x, q.y, R);
+      }
+    }
+  }
+  near(p, x, y, r) { const dx = p.x - x, dy = p.y - y; return dx * dx + dy * dy <= r * r; }
+
+  // 視線是否被煙霧擋住：兩人連線穿過任何一團煙，而且距離超過 revealDist
+  smoked(ax, ay, bx, by) {
+    const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
+    for (const s of this.smokes) {
+      if (len2 <= s.reveal * s.reveal) continue;
+      let t = len2 > 0 ? ((s.x - ax) * dx + (s.y - ay) * dy) / len2 : 0;
+      t = Math.max(0, Math.min(1, t));
+      const cx = ax + dx * t - s.x, cy = ay + dy * t - s.y;
+      if (cx * cx + cy * cy <= s.r * s.r) return true;
+    }
+    return false;
+  }
+
+  broadcast() {
+    const now = this.time;
+    const ps = [], pl = [];
+    for (const p of this.players.values()) {
+      if (p.gone) continue;
+      ps.push([p.id, r2(p.x), r2(p.y), r2(p.aim), p.hp, p.w, this.flagsOf(p, now)]);
+      pl.push(p);
+    }
+    let sp = 0;
+    for (let i = 0; i < this.supplyAt.length; i++) if (now >= this.supplyAt[i]) sp |= (1 << i);
+    const ev = this.events;
+    this.events = [];
+    const ro = this.rosterDirty ? this.roster() : null;
+    this.rosterDirty = false;
+    const gr = this.grenades.length ? this.grenades.map(g => [g.id, g.code, r1(g.x), r1(g.y)]) : null;
+    const m = this.match;
+    const remain = m.state === STATE.PLAYING ? (m.endsAt ? Math.max(0, Math.ceil(m.endsAt - now)) : -1)
+      : (m.state === STATE.ENDED ? Math.max(0, Math.ceil(m.nextAt - now)) : -1);
+    const mm = [m.state, remain, m.round];
+    const hideDist = THROWABLES.flash.hideDist;
+    let items = null, smokes = null;
+
+    for (const p of pl) {
+      if (!p.socket) continue;
+      // 閃光與煙霧：伺服器直接不送看不到的人，客戶端想偷看也沒有資料
+      let rows = ps;
+      const blind = p.alive && now < p.flashUntil;
+      if (p.alive && (blind || this.smokes.length)) {
+        rows = [];
+        for (let i = 0; i < pl.length; i++) {
+          const q = pl[i];
+          if (q !== p && q.alive) {
+            if (blind && !this.near(p, q.x, q.y, hideDist)) continue;
+            if (this.smokes.length && this.smoked(p.x, p.y, q.x, q.y)) continue;
+          }
+          rows.push(ps[i]);
+        }
+      }
+      const a = p.ammo[p.w], w = WEAPONS[p.w];
+      const msg = {
+        t: this.tick, p: rows, sp, m: mm,
+        me: {
+          a: p.ack,
+          st: r2(p.st), ex: p.ex,
+          m: a ? a.mag : -1, r: a ? a.res : -1,
+          cd: Math.max(0, r2(p.cd.skull - now)),
+          cds: [this.cdOf(p, 0, now), this.cdOf(p, 1, now), this.cdOf(p, 2, now)],
+          ch: p.sk === 1 ? Math.min(1, (now - p.skT) / SKILL.chargeTime) : 0,
+          sk: p.sk,
+          rl: p.reloadEnd ? Math.max(0, r2((p.reloadEnd - now) / w.reload)) : 0,
+          ra: p.alive ? 0 : Math.max(0, r2(Math.min(99, p.respawnAt - now))),
+          ar: p.armor,
+          sl: p.slots,
+          th: p.thr.id ? [THROWABLES[p.thr.id].code, p.thr.n] : [0, 0],
+          fb: blind ? r2(p.flashUntil - now) : 0,
+          cb: p.combo,
+          gg: p.gg
+        }
+      };
+      // 事件：只送跟這位玩家有關或在附近的
+      if (ev.length) {
+        let out = null;
+        for (let i = 0; i < ev.length; i++) {
+          if (this.evVisible(p, ev[i])) { if (out) out.push(ev[i]); }
+          else if (!out) out = ev.slice(0, i);
+        }
+        const list = out || ev;
+        if (list.length) msg.e = list;
+      }
+      if (ro) msg.ro = ro;
+      if (gr) msg.g = gr;
+      if (p.itVer !== this.itVer) { msg.it = items || (items = this.itemList()); p.itVer = this.itVer; }
+      if (p.fxVer !== this.fxVer) {
+        msg.sm = smokes || (smokes = this.smokes.map(s => [s.x, s.y, s.r, r1(s.until - now)]));
+        p.fxVer = this.fxVer;
+      }
+      p.socket.emit('s', msg);
+    }
+  }
+
+  cdOf(p, slot, now) {
+    const id = p.k[slot];
+    return id ? Math.max(0, r2(p.cd[id] - now)) : -1;
+  }
+
+  // 加入時回給客戶端的房間資訊
+  info(p) {
+    return {
+      mode: this.mode.id, map: this.map.id, legacy: this.legacy,
+      loadout: p.lo, free: p.free, skills: p.k, slots: p.slots,
+      match: [this.match.state, 0, this.match.round]
+    };
+  }
+
+  // ------------------------------------------------------------------ 只在 PA_TEST_HOOKS=1 時可用（自動化測試用）
+  debug(p, d) {
+    if (!this.testHooks || !d || typeof d !== 'object') return null;
+    const now = this.time;
+    switch (d.cmd) {
+      case 'tp':
+        if (Number.isFinite(d.x) && Number.isFinite(d.y)) { p.x = d.x; p.y = d.y; p.kvx = 0; p.kvy = 0; p.hFrom = this.tick; }
+        if (Number.isFinite(d.aim)) p.aim = d.aim;
+        break;
+      case 'hp': if (Number.isFinite(d.hp)) p.hp = d.hp; break;
+      case 'armor': if (Number.isFinite(d.v)) p.armor = d.v; break;
+      case 'noinvuln': p.invulnUntil = 0; break;
+      case 'cd0': p.cd = { skull: 0, barrage: 0, pound: 0, rush: 0 }; p.thrNext = 0; p.grabImmuneUntil = 0; break;
+      case 'supplies': this.supplyAt = this.supplyAt.map(() => 0); break;
+      case 'ammo': {
+        const a = p.ammo[p.w];
+        if (a && Number.isInteger(d.mag) && Number.isInteger(d.res)) { a.mag = d.mag; a.res = d.res; }
+        break;
+      }
+      case 'reset':
+        this.releaseAll(p);
+        if (p.alive) p.hp = CFG.MAX_HP;
+        p.stunUntil = 0; p.swing = null; p.blocking = false; p.sk = 0; p.skHit = null;
+        p.cd = { skull: 0, barrage: 0, pound: 0, rush: 0 };
+        p.reloadEnd = 0; p.invulnUntil = 0; p.kvx = 0; p.kvy = 0; p.st = CFG.STAMINA_MAX; p.ex = 0;
+        p.firePressT = -1; p.swapUntil = 0; p.lockUntil = 0; p.flinchUntil = 0; p.flashUntil = 0; p.grabImmuneUntil = 0;
+        p.kPressT = [-1, -1, -1]; p.thrPressT = -1; p.thrNext = 0; p.chainStep = -1; p.bloom = 0;
+        p.combo = 0; p.comboShot = 0; p.armor = p.eq.armor; p.hFrom = this.tick;
+        for (let i = 0; i < WEAPONS.length; i++) {
+          if (p.ammo[i]) { p.ammo[i].mag = WEAPONS[i].mag; p.ammo[i].res = this.resCap(p, i); }
+          p.nextFire[i] = 0;
+        }
+        break;
+      case 'crit': if (d.mode === 'off' || d.mode === 'always' || d.mode === 'normal') this.critMode = d.mode; break;
+      case 'loadout':                                     // 立刻換成指定的配置（正式環境只能在大廳改）
+        p.free = false; p.lo = Loadout.normalize(d.loadout); this.equip(p); p.w = p.slots[0];
+        break;
+      case 'skills':                                      // 自由軍火玩家指定三個技能欄
+        if (Array.isArray(d.k)) { p.freeK = [0, 1, 2].map(i => (SKILLS[d.k[i]] ? d.k[i] : null)); if (p.free) p.k = p.freeK.slice(); }
+        break;
+      case 'thr':
+        if (THROWABLES[d.id]) { p.freeT = d.id; p.thr = { id: d.id, n: Number.isInteger(d.n) ? d.n : THROWABLES[d.id].count }; p.thrNext = 0; }
+        break;
+      case 'lag': p.lagOverride = Number.isFinite(d.ms) ? d.ms : null; break;
+      case 'flash': p.flashUntil = now + (Number.isFinite(d.t) ? d.t : 1); break;
+      case 'gg': if (Number.isInteger(d.n)) { p.gg = d.n; this.equip(p); p.w = p.slots[0]; } break;
+      case 'kills': if (Number.isInteger(d.n)) { p.kills = d.n; this.rosterDirty = true; } break;
+      case 'item':                                        // 在指定位置放一個掉落物
+        if (KIND[d.kind] && Number.isFinite(d.x) && Number.isFinite(d.y)) {
+          let sub = 0, mag = 0, res = 0;
+          if (d.kind === 'weapon' && WIDX[d.sub] !== undefined) { sub = WIDX[d.sub]; const w = WEAPONS[sub]; if (w.type === 'gun') { mag = w.mag; res = w.reserve; } }
+          if (d.kind === 'throw' && THROWABLES[d.sub]) sub = THROWABLES[d.sub].code;
+          const id = this.nextItemId++;
+          this.items.set(id, { id, x: d.x, y: d.y, kind: KIND[d.kind], sub, mag, res, pt: null, until: now + (Number.isFinite(d.life) ? d.life : CFG.DROP_LIFETIME) });
+          this.itVer++;
+        }
+        break;
+      case 'items':                                       // 所有固定刷新點立刻補貨
+        for (const pt of this.points) if (!this.items.has(pt.id)) { pt.respawnAt = 0; this.spawnPoint(pt); }
+        break;
+      case 'match':                                       // 調整比賽：time = 剩餘秒數, score = 擊殺上限, inter = 結算秒數, start = 一個人也開始
+        if (d.limits !== undefined) this.limits = !!d.limits;
+        if (Number.isFinite(d.score)) this.scoreLimit = d.score;
+        if (Number.isFinite(d.inter)) { this.intermission = d.inter; if (this.match.state === STATE.ENDED) this.match.nextAt = now + d.inter; }
+        if (d.start && this.match.state === STATE.WAITING) this.startMatch(now, true);
+        if (Number.isFinite(d.time)) { this.timeLimit = d.time; if (this.match.state === STATE.PLAYING) this.match.endsAt = now + d.time; }
+        break;
+    }
+    return {
+      id: p.id, x: p.x, y: p.y, aim: p.aim, hp: p.hp, alive: p.alive, w: p.w,
+      ammo: p.ammo[p.w], st: p.st, sk: p.sk, kills: p.kills, deaths: p.deaths,
+      invuln: now < p.invulnUntil, stunned: now < p.stunUntil, time: now, tick: this.tick,
+      bullets: this.bullets.length, cd: Math.max(0, p.cd.skull - now),
+      cds: { skull: Math.max(0, p.cd.skull - now), barrage: Math.max(0, p.cd.barrage - now), pound: Math.max(0, p.cd.pound - now), rush: Math.max(0, p.cd.rush - now) },
+      armor: p.armor, combo: p.combo, streak: p.streak, flags: this.flagsOf(p, now),
+      fs: p.fs ? { id: p.fs.id, target: p.fs.target, n: p.fs.n, t: now - p.fs.t0 } : null,
+      grabbedBy: p.grabbedBy, dash: !!p.dash, slots: p.slots, k: p.k, thr: { id: p.thr.id, n: p.thr.n },
+      flashed: Math.max(0, p.flashUntil - now), gg: p.gg, lo: p.lo, free: p.free,
+      items: this.items.size, grenades: this.grenades.length, smokes: this.smokes.length,
+      match: { state: this.match.state, round: this.match.round, left: this.match.endsAt ? this.match.endsAt - now : -1, map: this.map.id, mode: this.mode.id },
+      crit: this.critMode, rw: this.rewindTicks(p)
+    };
+  }
+}
+
+module.exports = { Room, SKILL_W, STATE, KIND };

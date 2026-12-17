@@ -1,0 +1,252 @@
+/*
+ * PIXEL ARENA - 音效（全部用 Web Audio 即時合成，不需要任何音檔）
+ * 距離越遠越小聲，左右聲道依相對位置偏移。
+ *
+ * V0.2：'shot' / 'swing' / 'melee' / 'reload' 的 arg 是武器索引，0–16 每把武器各有自己的聲音；
+ *       新增 punch grab slam dash dashhit throw explode flashbang smoke crit combo item armor start end unlock gg。
+ */
+(function () {
+  'use strict';
+  var PA = window.PA;
+  var ctx = null, master = null, comp = null, noiseBuf = null;
+  var ear = { x: 0, y: 0 };
+  var lastPlay = {};
+
+  function init() {
+    if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    try {
+      ctx = new AC();
+      comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -14; comp.ratio.value = 6; comp.attack.value = 0.002; comp.release.value = 0.12;
+      master = ctx.createGain(); master.gain.value = PA.Settings.data.volume;
+      master.connect(comp); comp.connect(ctx.destination);
+      noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+      var d = noiseBuf.getChannelData(0);
+      for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    } catch (e) { ctx = null; }
+  }
+  PA.Settings.on(function (k, v) { if (k === 'volume' && master) master.gain.value = v; });
+
+  // 依世界座標算音量與左右偏移；x 為 undefined 表示介面音（不衰減）
+  function out(x, y, vol) {
+    var g = ctx.createGain(), pan = 0, k = 1;
+    if (x !== undefined) {
+      var dx = x - ear.x, dy = y - ear.y, d = Math.sqrt(dx * dx + dy * dy);
+      k = Math.max(0, 1 - d / 520); k = k * k;
+      pan = Math.max(-1, Math.min(1, dx / 260));
+    }
+    g.gain.value = vol * k;
+    if (ctx.createStereoPanner) { var p = ctx.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(master); }
+    else g.connect(master);
+    return k > 0.004 ? g : null;
+  }
+
+  // 一段濾過的噪音：o = {dur, f0, f1, type, q, vol, attack}
+  function noise(dst, o, at) {
+    var t = ctx.currentTime + (at || 0);
+    var src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+    var f = ctx.createBiquadFilter(); f.type = o.type || 'lowpass'; f.Q.value = o.q || 0.7;
+    f.frequency.setValueAtTime(o.f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(30, o.f1 || o.f0), t + o.dur);
+    var g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(o.vol, t + (o.attack || 0.002)); g.gain.exponentialRampToValueAtTime(0.0001, t + o.dur);
+    src.connect(f); f.connect(g); g.connect(dst);
+    src.start(t, Math.random() * 0.5); src.stop(t + o.dur + 0.02);
+  }
+  // 一個音：o = {dur, f0, f1, wave, vol, attack}
+  function tone(dst, o, at) {
+    var t = ctx.currentTime + (at || 0);
+    var osc = ctx.createOscillator(); osc.type = o.wave || 'sine';
+    osc.frequency.setValueAtTime(o.f0, t); osc.frequency.exponentialRampToValueAtTime(Math.max(20, o.f1 || o.f0), t + o.dur);
+    var g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(o.vol, t + (o.attack || 0.003)); g.gain.exponentialRampToValueAtTime(0.0001, t + o.dur);
+    osc.connect(g); g.connect(dst);
+    osc.start(t); osc.stop(t + o.dur + 0.02);
+  }
+
+  // ---------------------------------------------------------------- 每把武器自己的聲音（索引 = 武器索引 0..16）
+  // 槍聲：5 手槍、6 步槍、7 狙擊、8 霰彈（以上同 V0.1）、14 衝鋒槍、15 輕機槍、16 左輪
+  var SHOT = {
+    5: function (d) { noise(d, { dur: 0.11, f0: 5200, f1: 900, vol: 0.8 }); tone(d, { dur: 0.09, f0: 420, f1: 110, wave: 'square', vol: 0.35 }); },                                   // 手槍：短促
+    6: function (d) { noise(d, { dur: 0.08, f0: 6500, f1: 1400, vol: 0.7 }); tone(d, { dur: 0.06, f0: 300, f1: 90, wave: 'sawtooth', vol: 0.3 }); },                                  // 步槍：乾、連續
+    7: function (d) { noise(d, { dur: 0.5, f0: 3800, f1: 180, vol: 1.0 }); tone(d, { dur: 0.3, f0: 180, f1: 38, wave: 'sine', vol: 0.9 }); noise(d, { dur: 0.7, f0: 900, f1: 200, vol: 0.25, attack: 0.08 }, 0.05); }, // 狙擊：重、有尾音
+    8: function (d) { noise(d, { dur: 0.28, f0: 2600, f1: 240, vol: 1.0 }); tone(d, { dur: 0.2, f0: 150, f1: 45, wave: 'sine', vol: 0.8 }); noise(d, { dur: 0.06, f0: 1800, f1: 1200, type: 'bandpass', q: 3, vol: 0.4 }, 0.34); }, // 霰彈：轟一聲加上膛
+    14: function (d) { noise(d, { dur: 0.05, f0: 7400, f1: 2200, vol: 0.55 }); tone(d, { dur: 0.04, f0: 560, f1: 200, wave: 'square', vol: 0.24 }); noise(d, { dur: 0.02, f0: 3000, f1: 2600, type: 'bandpass', q: 6, vol: 0.2 }, 0.03); },   // 衝鋒槍：又尖又碎，帶一點機件聲
+    15: function (d) { noise(d, { dur: 0.13, f0: 4200, f1: 520, vol: 0.85 }); tone(d, { dur: 0.11, f0: 210, f1: 58, wave: 'sawtooth', vol: 0.5 }); tone(d, { dur: 0.09, f0: 120, f1: 50, wave: 'sine', vol: 0.5 }); noise(d, { dur: 0.03, f0: 2200, f1: 1600, type: 'bandpass', q: 5, vol: 0.25 }, 0.06); }, // 輕機槍：低沉厚重，後面跟著彈鏈聲
+    16: function (d) { noise(d, { dur: 0.2, f0: 4600, f1: 420, vol: 0.95 }); tone(d, { dur: 0.16, f0: 300, f1: 62, wave: 'triangle', vol: 0.75 }); tone(d, { dur: 0.05, f0: 1500, f1: 700, wave: 'square', vol: 0.18 }); noise(d, { dur: 0.3, f0: 1200, f1: 260, vol: 0.2, attack: 0.05 }, 0.04); } // 左輪：比手槍響、有金屬的「鏘」跟回音
+  };
+
+  // 揮擊的風聲：先放 V0.1 的那一段，再依武器疊上自己的特徵
+  function whoosh(d, dur, f0, f1, vol, q, at) { noise(d, { dur: dur, f0: f0, f1: f1, type: 'bandpass', q: q || 1.2, vol: vol, attack: Math.min(0.03, dur * 0.4) }, at); }
+  var SWING = {
+    0: function (d) { whoosh(d, 0.2, 500, 1700, 0.5); },                                                        // 球棍：粗、慢
+    1: function (d) { whoosh(d, 0.13, 900, 3200, 0.35); whoosh(d, 0.09, 4200, 7000, 0.14, 3, 0.02); },          // 武士刀：俐落，尾巴有一絲高音
+    2: function (d) { whoosh(d, 0.07, 900, 3200, 0.35); },                                                      // 匕首：很短
+    3: function (d) { whoosh(d, 0.2, 500, 1700, 0.5); whoosh(d, 0.1, 2400, 4200, 0.16, 2.5, 0.04); },           // 砍刀：重，帶刀刃聲
+    4: function (d) { whoosh(d, 0.13, 900, 3200, 0.35); whoosh(d, 0.16, 220, 520, 0.3, 0.8); },                 // 盾：一大片東西推出去
+    9: function (d) { whoosh(d, 0.2, 500, 1700, 0.5); whoosh(d, 0.26, 160, 620, 0.4, 0.8); },                   // 大鎚
+    10: function (d) { whoosh(d, 0.05, 1300, 2600, 0.22, 1.6); },                                               // 拳頭：很輕很快
+    11: function (d) { whoosh(d, 0.24, 380, 1400, 0.55); whoosh(d, 0.1, 1900, 3600, 0.14, 2.5, 0.07); },        // 消防斧：最重的一揮
+    12: function (d) { whoosh(d, 0.18, 320, 1000, 0.5, 0.9); },                                                 // 鐵鎚：悶
+    13: function (d) { whoosh(d, 0.1, 1400, 5200, 0.34, 2.2); whoosh(d, 0.14, 600, 1500, 0.2, 1, 0.03); }       // 長柄武器：往前刺，音高上衝
+  };
+  function gunSwing(d) { whoosh(d, 0.12, 700, 2000, 0.3); }                                                     // 槍不會揮，保險用
+
+  // 近戰命中：0–4 同 V0.1
+  function bladeHit(d, a) { noise(d, { dur: a === 2 ? 0.06 : 0.12, f0: 5200, f1: 1100, type: 'highpass', vol: a === 2 ? 0.3 : 0.5 }); tone(d, { dur: 0.09, f0: a === 3 ? 150 : 220, f1: 60, wave: 'sine', vol: a === 3 ? 0.9 : 0.5 }); noise(d, { dur: 0.1, f0: 700, f1: 200, vol: 0.4 }, 0.015); }
+  var MELEE = {
+    0: function (d) { tone(d, { dur: 0.13, f0: 210, f1: 60, wave: 'sine', vol: 0.9 }); noise(d, { dur: 0.05, f0: 2400, f1: 500, vol: 0.5 }); tone(d, { dur: 0.05, f0: 880, f1: 600, wave: 'triangle', vol: 0.2 }); },
+    1: function (d) { bladeHit(d, 1); },
+    2: function (d) { bladeHit(d, 2); },
+    3: function (d) { bladeHit(d, 3); },
+    4: function (d) { tone(d, { dur: 0.14, f0: 160, f1: 55, wave: 'sine', vol: 0.8 }); noise(d, { dur: 0.08, f0: 900, f1: 300, vol: 0.5 }); },
+    10: function (d) { tone(d, { dur: 0.08, f0: 230, f1: 90, wave: 'sine', vol: 0.7 }); noise(d, { dur: 0.04, f0: 1600, f1: 500, vol: 0.35 }); },                                                    // 拳頭：短短的一聲悶響
+    11: function (d) { noise(d, { dur: 0.1, f0: 4200, f1: 700, type: 'highpass', vol: 0.5 }); tone(d, { dur: 0.2, f0: 120, f1: 42, wave: 'sine', vol: 1.0 }); noise(d, { dur: 0.16, f0: 600, f1: 140, vol: 0.55 }, 0.01); tone(d, { dur: 0.05, f0: 340, f1: 220, wave: 'triangle', vol: 0.25 }, 0.02); }, // 消防斧：劈進去
+    12: function (d) { tone(d, { dur: 0.16, f0: 170, f1: 50, wave: 'sine', vol: 1.0 }); tone(d, { dur: 0.07, f0: 1250, f1: 900, wave: 'triangle', vol: 0.22 }); noise(d, { dur: 0.06, f0: 1800, f1: 400, vol: 0.5 }); },   // 鐵鎚：鈍擊加一點金屬聲
+    13: function (d) { noise(d, { dur: 0.05, f0: 6200, f1: 2400, type: 'highpass', vol: 0.4 }); tone(d, { dur: 0.1, f0: 260, f1: 95, wave: 'sine', vol: 0.6 }); noise(d, { dur: 0.08, f0: 900, f1: 260, vol: 0.4 }, 0.02); }   // 長柄武器：刺穿
+  };
+
+  // 換彈：依換彈時間排三段聲音（同 V0.1），再依槍種加料
+  function clickAt(d, at, f, q, vol) { noise(d, { dur: 0.04, f0: f, f1: f * 0.7, type: 'bandpass', q: q || 5, vol: vol || 0.5 }, at); }
+  function reloadBase(d, dur) {
+    noise(d, { dur: 0.04, f0: 2600, f1: 1500, type: 'bandpass', q: 5, vol: 0.5 }, 0.05);
+    noise(d, { dur: 0.05, f0: 1800, f1: 900, type: 'bandpass', q: 4, vol: 0.5 }, dur * 0.55);
+    noise(d, { dur: 0.05, f0: 3200, f1: 2200, type: 'bandpass', q: 6, vol: 0.6 }, Math.max(0.2, dur - 0.14));
+    tone(d, { dur: 0.04, f0: 520, f1: 300, wave: 'square', vol: 0.15 }, Math.max(0.2, dur - 0.14));
+  }
+  var RELOAD = {
+    7: function (d, dur) { reloadBase(d, dur); clickAt(d, dur * 0.3, 1200, 3, 0.4); tone(d, { dur: 0.08, f0: 260, f1: 180, wave: 'triangle', vol: 0.14 }, Math.max(0.2, dur - 0.3)); },            // 狙擊：多一段拉槍機
+    8: function (d, dur) { var n = 4, i; clickAt(d, 0.05, 2200, 5, 0.4); for (i = 0; i < n; i++) { clickAt(d, dur * (0.18 + 0.15 * i), 1500, 3, 0.45); tone(d, { dur: 0.03, f0: 300, f1: 200, wave: 'square', vol: 0.08 }, dur * (0.18 + 0.15 * i)); } noise(d, { dur: 0.07, f0: 1800, f1: 1100, type: 'bandpass', q: 3, vol: 0.55 }, Math.max(0.2, dur - 0.16)); }, // 霰彈：一發一發塞
+    14: function (d, dur) { reloadBase(d, dur); clickAt(d, dur * 0.3, 3600, 7, 0.35); },                                                                                                        // 衝鋒槍：清脆
+    15: function (d, dur) { var i; clickAt(d, 0.05, 1400, 3, 0.5); for (i = 0; i < 7; i++) clickAt(d, dur * (0.2 + 0.07 * i), 2400 + (i & 1) * 500, 8, 0.22); tone(d, { dur: 0.09, f0: 190, f1: 110, wave: 'triangle', vol: 0.3 }, dur * 0.75); noise(d, { dur: 0.07, f0: 1500, f1: 700, type: 'bandpass', q: 3, vol: 0.6 }, Math.max(0.2, dur - 0.16)); }, // 輕機槍：彈鏈、蓋上機匣蓋
+    16: function (d, dur) { var i; clickAt(d, 0.05, 2000, 4, 0.45); for (i = 0; i < 6; i++) { clickAt(d, dur * (0.2 + 0.1 * i), 3000, 9, 0.28); tone(d, { dur: 0.02, f0: 1700, f1: 1500, wave: 'square', vol: 0.05 }, dur * (0.2 + 0.1 * i)); } tone(d, { dur: 0.06, f0: 900, f1: 500, wave: 'triangle', vol: 0.18 }, Math.max(0.2, dur - 0.16)); clickAt(d, Math.max(0.2, dur - 0.12), 2600, 6, 0.55); } // 左輪：六發子彈、甩回彈巢
+  };
+
+  var S = {
+    shot: function (d, a) { (SHOT[a] || SHOT[5])(d); },
+    swing: function (d, a) { (SWING[a] || gunSwing)(d); },
+    hit: function (d, a) {       // 子彈打在身上
+      noise(d, { dur: 0.07, f0: 1500, f1: 300, vol: 0.5 }); tone(d, { dur: 0.08, f0: 190, f1: 70, wave: 'sine', vol: 0.5 });
+      if (a > 50) tone(d, { dur: 0.16, f0: 120, f1: 45, wave: 'sine', vol: 0.7 });
+    },
+    melee: function (d, a) {     // a: 武器索引（0 球棍 1 武士刀 2 匕首 3 砍刀 4 盾 10 拳頭 11 消防斧 12 鐵鎚 13 長柄武器）
+      if (MELEE[a]) MELEE[a](d); else bladeHit(d, a);
+    },
+    skull: function (d) {        // 碎顱猛擊命中：低頻重擊 + 碎裂
+      tone(d, { dur: 0.6, f0: 95, f1: 26, wave: 'sine', vol: 1.3, attack: 0.004 });
+      tone(d, { dur: 0.25, f0: 180, f1: 40, wave: 'triangle', vol: 0.7 });
+      noise(d, { dur: 0.16, f0: 2600, f1: 260, vol: 0.9 });
+      noise(d, { dur: 0.05, f0: 3200, f1: 2000, type: 'bandpass', q: 4, vol: 0.5 }, 0.02);
+      noise(d, { dur: 0.5, f0: 420, f1: 60, vol: 0.5, attack: 0.03 }, 0.04);
+    },
+    whiff: function (d) { tone(d, { dur: 0.3, f0: 110, f1: 34, wave: 'sine', vol: 0.9 }); noise(d, { dur: 0.22, f0: 1200, f1: 150, vol: 0.6 }); },
+    charge: function (d) { tone(d, { dur: 0.8, f0: 70, f1: 240, wave: 'sawtooth', vol: 0.16, attack: 0.3 }); noise(d, { dur: 0.8, f0: 300, f1: 2400, type: 'bandpass', q: 2, vol: 0.12, attack: 0.5 }); },
+    charged: function (d) { tone(d, { dur: 0.12, f0: 880, f1: 1320, wave: 'square', vol: 0.18 }); },
+    release: function (d) { noise(d, { dur: 0.22, f0: 300, f1: 1500, type: 'bandpass', q: 1, vol: 0.6, attack: 0.08 }); },
+    shield: function (d) { tone(d, { dur: 0.16, f0: 1250, f1: 720, wave: 'square', vol: 0.3 }); tone(d, { dur: 0.22, f0: 1870, f1: 1500, wave: 'triangle', vol: 0.25 }); noise(d, { dur: 0.05, f0: 4000, f1: 1500, vol: 0.4 }); },
+    wall: function (d) { noise(d, { dur: 0.045, f0: 3200, f1: 900, type: 'bandpass', q: 2, vol: 0.4 }); },
+    reload: function (d, a) {
+      var w = PA.WEAPONS[a], dur = (w && w.reload) || PA.WEAPONS[5].reload;
+      if (RELOAD[a]) RELOAD[a](d, dur); else reloadBase(d, dur);
+    },
+    dry: function (d) { noise(d, { dur: 0.03, f0: 3000, f1: 2400, type: 'bandpass', q: 8, vol: 0.5 }); },
+    swap: function (d) { noise(d, { dur: 0.05, f0: 1400, f1: 2600, type: 'bandpass', q: 3, vol: 0.3 }); },
+    death: function (d) { tone(d, { dur: 0.35, f0: 240, f1: 48, wave: 'sawtooth', vol: 0.4 }); noise(d, { dur: 0.3, f0: 800, f1: 120, vol: 0.6 }); tone(d, { dur: 0.18, f0: 90, f1: 40, wave: 'sine', vol: 0.8 }, 0.12); },
+    spawn: function (d) { tone(d, { dur: 0.1, f0: 392, wave: 'triangle', vol: 0.25 }); tone(d, { dur: 0.1, f0: 523, wave: 'triangle', vol: 0.25 }, 0.08); tone(d, { dur: 0.2, f0: 784, wave: 'triangle', vol: 0.25 }, 0.16); },
+    pickup: function (d) { tone(d, { dur: 0.08, f0: 660, wave: 'square', vol: 0.16 }); tone(d, { dur: 0.16, f0: 990, wave: 'square', vol: 0.16 }, 0.07); },
+    kill: function (d) { tone(d, { dur: 0.1, f0: 880, wave: 'square', vol: 0.2 }); tone(d, { dur: 0.25, f0: 1320, wave: 'square', vol: 0.2 }, 0.09); },
+    hurt: function (d) { tone(d, { dur: 0.12, f0: 150, f1: 70, wave: 'square', vol: 0.3 }); },
+    ui: function (d) { tone(d, { dur: 0.05, f0: 700, f1: 900, wave: 'square', vol: 0.12 }); },
+    step: function (d) { noise(d, { dur: 0.04, f0: 500, f1: 200, vol: 0.12 }); },
+
+    // ---------------------------------------------------------------- V0.2 新增
+    // 拳頭命中：a = 0 左拳、1 右拳（音高略有不同，連打才聽得出左右）、2 重拳
+    punch: function (d, a) {
+      if (a === 2) { tone(d, { dur: 0.18, f0: 170, f1: 48, wave: 'sine', vol: 1.0 }); noise(d, { dur: 0.07, f0: 2200, f1: 400, vol: 0.6 }); tone(d, { dur: 0.06, f0: 420, f1: 180, wave: 'triangle', vol: 0.3 }); return; }
+      var hi = a === 1;
+      tone(d, { dur: 0.07, f0: hi ? 280 : 230, f1: hi ? 110 : 85, wave: 'sine', vol: 0.75 });
+      noise(d, { dur: 0.035, f0: hi ? 2300 : 1700, f1: 600, vol: 0.4 });
+    },
+    // 抓住對手（痛扁在地的起手）：布料摩擦加一聲悶哼似的低音
+    grab: function (d) { noise(d, { dur: 0.12, f0: 700, f1: 1900, type: 'bandpass', q: 1.5, vol: 0.45, attack: 0.03 }); tone(d, { dur: 0.1, f0: 140, f1: 90, wave: 'triangle', vol: 0.4 }, 0.06); noise(d, { dur: 0.05, f0: 1200, f1: 300, vol: 0.4 }, 0.09); },
+    // 痛扁在地的收尾重拳：比一般拳重很多，帶地面的震動
+    slam: function (d) {
+      tone(d, { dur: 0.45, f0: 110, f1: 30, wave: 'sine', vol: 1.2, attack: 0.004 });
+      noise(d, { dur: 0.12, f0: 2400, f1: 300, vol: 0.8 });
+      noise(d, { dur: 0.35, f0: 380, f1: 70, vol: 0.5, attack: 0.02 }, 0.03);
+      tone(d, { dur: 0.08, f0: 520, f1: 200, wave: 'triangle', vol: 0.3 });
+    },
+    // 衝刺突進：一道由低到高的氣流
+    dash: function (d) { noise(d, { dur: 0.26, f0: 400, f1: 3800, type: 'bandpass', q: 1.4, vol: 0.55, attack: 0.05 }); tone(d, { dur: 0.2, f0: 160, f1: 520, wave: 'sawtooth', vol: 0.12, attack: 0.05 }); },
+    // 衝刺撞到人
+    dashhit: function (d) { tone(d, { dur: 0.2, f0: 190, f1: 52, wave: 'sine', vol: 1.0 }); noise(d, { dur: 0.09, f0: 2800, f1: 500, vol: 0.65 }); tone(d, { dur: 0.07, f0: 700, f1: 380, wave: 'square', vol: 0.16 }); },
+    // 丟出投擲物：拔插銷的「叮」加一下甩手
+    throw: function (d) { tone(d, { dur: 0.04, f0: 2400, f1: 1900, wave: 'triangle', vol: 0.18 }); noise(d, { dur: 0.13, f0: 600, f1: 2200, type: 'bandpass', q: 1.3, vol: 0.32, attack: 0.04 }, 0.03); },
+    // 破片手榴彈爆炸
+    explode: function (d) {
+      tone(d, { dur: 0.7, f0: 120, f1: 24, wave: 'sine', vol: 1.4, attack: 0.003 });
+      noise(d, { dur: 0.5, f0: 3600, f1: 140, vol: 1.2 });
+      noise(d, { dur: 0.08, f0: 6000, f1: 2000, type: 'highpass', vol: 0.5 });
+      noise(d, { dur: 1.1, f0: 500, f1: 60, vol: 0.45, attack: 0.08 }, 0.08);
+      tone(d, { dur: 0.3, f0: 70, f1: 40, wave: 'triangle', vol: 0.6 }, 0.05);
+    },
+    // 閃光彈：尖銳的爆裂聲接一段耳鳴
+    flashbang: function (d) {
+      noise(d, { dur: 0.09, f0: 9000, f1: 2500, type: 'highpass', vol: 1.1 });
+      tone(d, { dur: 0.12, f0: 1800, f1: 400, wave: 'square', vol: 0.45 });
+      tone(d, { dur: 1.3, f0: 3900, f1: 3700, wave: 'sine', vol: 0.16, attack: 0.05 }, 0.05);
+      tone(d, { dur: 1.0, f0: 5200, f1: 5000, wave: 'sine', vol: 0.07, attack: 0.08 }, 0.07);
+    },
+    // 煙霧彈：「啵」一聲之後持續洩氣
+    smoke: function (d) { tone(d, { dur: 0.07, f0: 320, f1: 120, wave: 'sine', vol: 0.6 }); noise(d, { dur: 1.4, f0: 5200, f1: 1800, type: 'bandpass', q: 0.8, vol: 0.3, attack: 0.12 }, 0.04); noise(d, { dur: 0.8, f0: 900, f1: 400, vol: 0.15, attack: 0.2 }, 0.1); },
+    // 暴擊：命中聲之外多一聲清脆的高音
+    crit: function (d) { tone(d, { dur: 0.06, f0: 1760, f1: 2340, wave: 'square', vol: 0.2 }); tone(d, { dur: 0.14, f0: 2640, f1: 2640, wave: 'triangle', vol: 0.2 }, 0.04); noise(d, { dur: 0.05, f0: 7000, f1: 3000, type: 'highpass', vol: 0.3 }); },
+    // 連擊：a = 連擊數，數字越大音越高（最多升到 12 階）
+    combo: function (d, a) {
+      var n = Math.max(1, Math.min(12, (a | 0) || 1)), f = 520 * Math.pow(2, (n - 1) / 12);
+      tone(d, { dur: 0.07, f0: f, f1: f * 1.02, wave: 'square', vol: 0.15 });
+      if (n >= 3) tone(d, { dur: 0.1, f0: f * 1.5, f1: f * 1.5, wave: 'triangle', vol: 0.14 }, 0.04);
+      if (n >= 6) tone(d, { dur: 0.14, f0: f * 2, f1: f * 2, wave: 'triangle', vol: 0.12 }, 0.08);
+    },
+    // 撿到地上的物品：a = 1 武器、2 彈藥、3 急救包、4 護甲、5 投擲物
+    item: function (d, a) {
+      if (a === 1) { noise(d, { dur: 0.05, f0: 1600, f1: 2800, type: 'bandpass', q: 3, vol: 0.4 }); noise(d, { dur: 0.04, f0: 3000, f1: 2200, type: 'bandpass', q: 6, vol: 0.5 }, 0.08); tone(d, { dur: 0.05, f0: 440, f1: 330, wave: 'square', vol: 0.12 }, 0.08); }
+      else if (a === 2) { clickAt(d, 0, 2600, 7, 0.35); clickAt(d, 0.05, 3100, 7, 0.35); clickAt(d, 0.1, 2300, 7, 0.4); tone(d, { dur: 0.06, f0: 1400, f1: 1500, wave: 'triangle', vol: 0.1 }, 0.1); }
+      else if (a === 3) { tone(d, { dur: 0.09, f0: 523, wave: 'triangle', vol: 0.2 }); tone(d, { dur: 0.09, f0: 659, wave: 'triangle', vol: 0.2 }, 0.08); tone(d, { dur: 0.2, f0: 784, wave: 'triangle', vol: 0.2 }, 0.16); }
+      else if (a === 4) { noise(d, { dur: 0.1, f0: 700, f1: 1600, type: 'bandpass', q: 1.5, vol: 0.4, attack: 0.03 }); tone(d, { dur: 0.08, f0: 300, f1: 220, wave: 'triangle', vol: 0.25 }, 0.07); tone(d, { dur: 0.12, f0: 880, f1: 880, wave: 'triangle', vol: 0.12 }, 0.1); }
+      else if (a === 5) { tone(d, { dur: 0.04, f0: 2200, f1: 1800, wave: 'triangle', vol: 0.16 }); noise(d, { dur: 0.05, f0: 1200, f1: 700, type: 'bandpass', q: 3, vol: 0.4 }, 0.05); tone(d, { dur: 0.08, f0: 330, f1: 260, wave: 'square', vol: 0.1 }, 0.05); }
+      else { S.pickup(d); }
+    },
+    // 護甲吸收了傷害：悶悶的一聲加防彈板的金屬聲
+    armor: function (d) { tone(d, { dur: 0.09, f0: 260, f1: 120, wave: 'triangle', vol: 0.5 }); noise(d, { dur: 0.05, f0: 2600, f1: 900, type: 'bandpass', q: 2.5, vol: 0.45 }); tone(d, { dur: 0.07, f0: 1500, f1: 1100, wave: 'triangle', vol: 0.14 }); },
+    // 對戰開始
+    start: function (d) { tone(d, { dur: 0.12, f0: 440, wave: 'square', vol: 0.16 }); tone(d, { dur: 0.12, f0: 440, wave: 'square', vol: 0.16 }, 0.18); tone(d, { dur: 0.4, f0: 880, wave: 'square', vol: 0.2 }, 0.36); noise(d, { dur: 0.2, f0: 2000, f1: 6000, type: 'bandpass', q: 1, vol: 0.12, attack: 0.1 }, 0.36); },
+    // 對戰結束：a = 1 我贏（上行的號角）；否則是平穩收尾的下行音
+    end: function (d, a) {
+      var i, win = [523, 659, 784, 1047], lose = [523, 466, 392, 330];
+      if (a === 1) { for (i = 0; i < 4; i++) { tone(d, { dur: i === 3 ? 0.6 : 0.14, f0: win[i], wave: 'square', vol: 0.18 }, i * 0.13); tone(d, { dur: i === 3 ? 0.6 : 0.14, f0: win[i] * 1.5, wave: 'triangle', vol: 0.1 }, i * 0.13); } }
+      else { for (i = 0; i < 4; i++) tone(d, { dur: i === 3 ? 0.55 : 0.18, f0: lose[i], wave: 'triangle', vol: 0.2 }, i * 0.17); }
+    },
+    // 解鎖新東西（升級獎勵）
+    unlock: function (d) { tone(d, { dur: 0.08, f0: 784, wave: 'triangle', vol: 0.2 }); tone(d, { dur: 0.08, f0: 988, wave: 'triangle', vol: 0.2 }, 0.07); tone(d, { dur: 0.08, f0: 1175, wave: 'triangle', vol: 0.2 }, 0.14); tone(d, { dur: 0.35, f0: 1568, wave: 'triangle', vol: 0.22 }, 0.21); tone(d, { dur: 0.35, f0: 2349, f1: 2349, wave: 'sine', vol: 0.08 }, 0.21); },
+    // 武器輪替升到下一把：上膛聲加兩個上行的音
+    gg: function (d) { noise(d, { dur: 0.04, f0: 2400, f1: 1500, type: 'bandpass', q: 5, vol: 0.45 }); noise(d, { dur: 0.05, f0: 3200, f1: 2200, type: 'bandpass', q: 6, vol: 0.5 }, 0.07); tone(d, { dur: 0.08, f0: 660, wave: 'square', vol: 0.16 }, 0.1); tone(d, { dur: 0.22, f0: 1320, wave: 'square', vol: 0.16 }, 0.18); }
+  };
+
+  PA.Audio = {
+    init: init,
+    get ready() { return !!ctx; },
+    names: function () { return Object.keys(S); },
+    setEar: function (x, y) { ear.x = x; ear.y = y; },
+    // name: 音效名稱；x, y: 世界座標（省略 = 介面音）；arg: 該音效的參數；vol: 額外音量倍率
+    play: function (name, x, y, arg, vol) {
+      if (!ctx || ctx.state !== 'running' || !S[name] || PA.Settings.data.volume <= 0) return;
+      // 同一種聲音太密集時略過，避免 16 人混戰爆音
+      var key = name + (arg === undefined ? '' : arg), now = ctx.currentTime;
+      if (lastPlay[key] && now - lastPlay[key] < 0.018) return;
+      lastPlay[key] = now;
+      try { var d = out(x, y, vol === undefined ? 1 : vol); if (d) S[name](d, arg); } catch (e) { /* 聲音失敗不影響遊戲 */ }
+    }
+  };
+})();

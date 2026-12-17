@@ -1,0 +1,382 @@
+'use strict';
+/*
+ * PIXEL ARENA - 伺服器進入點
+ *   - 靜態檔案（public/ 與 shared/）
+ *   - Socket.IO 即時連線（沿用 V0.1 的架構）
+ *   - 房間管理：每房最多 16 人；依遊戲模式（與指定的地圖）分房，滿了自動開新房
+ *   - 固定 30Hz 的權威模擬迴圈
+ *   - 玩家資料（SQLite）：身分、Loadout、統計、排行榜
+ *   - 伺服器心跳（量測延遲供延遲補償使用）、斷線保留與重新連線、異常封包處理
+ */
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { Server } = require('socket.io');
+const CFG = require('../shared/config.js');
+const MODES = require('../shared/modes.js');
+const MAPS = require('../shared/maps.js');
+const { Loadout } = require('../shared/weapons.js');
+const { Room } = require('./room.js');
+const { Store } = require('./store.js');
+
+// ---------------------------------------------------------------- 環境變數
+function envInt(name, def, min, max) {
+  const v = parseInt(process.env[name], 10);
+  if (!Number.isFinite(v)) return def;
+  return Math.max(min, Math.min(max, v));
+}
+const PORT = envInt('PORT', 3000, 0, 65535);
+const HOST = process.env.HOST || '0.0.0.0';
+const MAX_PLAYERS = envInt('MAX_PLAYERS_PER_ROOM', 16, 2, 16);
+const MAX_ROOMS = envInt('MAX_ROOMS', 20, 1, 200);
+const RESUME_WINDOW = envInt('RESUME_WINDOW', CFG.RESUME_WINDOW, 0, 600);   // 斷線後保留角色幾秒
+const MAX_CONN_PER_IP = envInt('MAX_CONN_PER_IP', 0, 0, 1000);      // 0 = 不限制
+const TRUST_PROXY = process.env.TRUST_PROXY === '1';
+const CORS_ORIGIN = (process.env.CORS_ORIGIN || '').trim();          // 空字串 = 只允許同源
+const TEST_HOOKS = process.env.PA_TEST_HOOKS === '1';
+const QUIET = process.env.LOG_LEVEL === 'silent';
+const ROOT = path.join(__dirname, '..');
+const DB_FILE = process.env.PA_DB === undefined ? path.join(ROOT, 'data', 'pixel-arena.db') : process.env.PA_DB.trim();
+// 只有測試掛鉤開啟時才能改暴擊模式（讓測試能驗證固定傷害）；正式環境一律是 normal
+const CRIT_MODE = TEST_HOOKS && ['off', 'always'].indexOf(process.env.PA_TEST_CRIT) >= 0 ? process.env.PA_TEST_CRIT : 'normal';
+const HEARTBEAT_MS = 2000;       // 伺服器心跳間隔
+const BAD_PACKET_LIMIT = 20;     // 累積這麼多個格式不合法的封包就斷線
+
+function log() { if (!QUIET) console.log.apply(console, ['[' + new Date().toISOString() + ']'].concat([].slice.call(arguments))); }
+
+const store = Store.open({ file: DB_FILE, log });
+
+// ---------------------------------------------------------------- 靜態檔案
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8'
+};
+
+function sendFile(res, file) {
+  fs.stat(file, (err, st) => {
+    if (err || !st.isFile()) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('404 Not Found'); return; }
+    res.writeHead(200, {
+      'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
+      'Content-Length': st.size,
+      'Cache-Control': 'no-cache',
+      'X-Content-Type-Options': 'nosniff'
+    });
+    fs.createReadStream(file).pipe(res);
+  });
+}
+function sendJson(res, obj) {
+  res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(obj));
+}
+
+const rooms = [];
+let roomSeq = 1;
+
+function totalPlayers() { return rooms.reduce((n, r) => n + r.liveCount, 0); }
+
+const server = http.createServer((req, res) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); res.end(); return; }
+  const parts = (req.url || '/').split('?');
+  let url;
+  try { url = decodeURIComponent(parts[0]); } catch (e) { res.writeHead(400); res.end(); return; }
+  if (url === '/healthz' || url === '/api/status') {
+    sendJson(res, {
+      ok: true, version: CFG.VERSION, uptime: Math.round(process.uptime()),
+      players: totalPlayers(),
+      rooms: rooms.map(r => ({ id: r.id, players: r.liveCount, max: r.maxPlayers, mode: r.mode.id, map: r.map.id, state: r.match.state })),
+      maxPlayersPerRoom: MAX_PLAYERS, maxRooms: MAX_ROOMS,
+      db: !!store.enabled, schema: store.enabled ? store.version : 0
+    });
+    return;
+  }
+  if (url === '/api/leaderboard') {
+    let sort = 'kills';
+    try { sort = new URLSearchParams(parts[1] || '').get('sort') || 'kills'; } catch (e) { sort = 'kills'; }
+    sendJson(res, { ok: true, db: !!store.enabled, sort, rows: store.enabled ? store.leaderboard(sort, 20) : [] });
+    return;
+  }
+  if (url === '/') url = '/index.html';
+  let base, rel;
+  if (url.startsWith('/shared/')) { base = path.join(ROOT, 'shared'); rel = url.slice('/shared/'.length); }
+  else { base = path.join(ROOT, 'public'); rel = url.slice(1); }
+  const file = path.normalize(path.join(base, rel));
+  if (!file.startsWith(base + path.sep)) { res.writeHead(403); res.end(); return; }   // 擋掉 ../ 路徑
+  sendFile(res, file);
+});
+
+// ---------------------------------------------------------------- Socket.IO
+const ioOpts = {
+  maxHttpBufferSize: 8192,            // 客戶端訊息都很小（最大的是儲存 Loadout），超過就拒收
+  pingInterval: 5000, pingTimeout: 8000,      // 斷線偵測：最慢約 13 秒內發現
+  perMessageDeflate: false,
+  serveClient: true
+};
+if (CORS_ORIGIN) ioOpts.cors = { origin: CORS_ORIGIN === '*' ? '*' : CORS_ORIGIN.split(',').map(s => s.trim()) };
+const io = new Server(server, ioOpts);
+
+function clientIp(socket) {
+  if (TRUST_PROXY) {
+    const xf = socket.handshake.headers['x-forwarded-for'];
+    if (xf) return String(xf).split(',')[0].trim();
+  }
+  return socket.handshake.address || 'unknown';
+}
+const ipCount = new Map();
+const socketsByPlayer = new Map();     // 資料庫玩家編號 -> socket（用來通知解鎖）
+
+function cleanName(raw) {
+  let s = typeof raw === 'string' ? raw : '';
+  s = s.replace(/[\u0000-\u001f\u007f<>&"'`\\]/g, '').replace(/\s+/g, ' ').trim();
+  s = Array.from(s).slice(0, CFG.NAME_MAX).join('');
+  if (!s) s = '玩家' + Math.floor(100 + Math.random() * 900);
+  return s;
+}
+
+const hooks = {
+  onStats(delta) {
+    if (!store.enabled) return;
+    const fresh = store.addStats(delta);
+    const s = socketsByPlayer.get(delta.pid);
+    if (s && fresh && fresh.length) s.emit('unlock', fresh);
+  },
+  onMatchEnd(summary) { if (store.enabled) store.recordMatch(summary); }
+};
+
+/*
+ * 找一間可以加入的房間。分房的鍵 = 模式 + 指定的地圖（沒指定就是「輪流換圖」的房）+ 是否為測試相容房。
+ * 有指定地圖：只進那張圖的房。沒指定（快速加入）：同一個模式裡還有空位的房都可以，挑人最多的那間，
+ * 這樣不指定地圖的人會被排去和已經在玩的人一起，不會各自開空房。
+ * 都滿了就開新的；整台伺服器的房間數到上限就拒絕。
+ */
+function findRoom(mode, mapId, legacy) {
+  const group = legacy ? 'legacy' : mode;
+  const key = group + '|' + (mapId || '*');
+  if (mapId) { for (const r of rooms) if (r.key === key && !r.full) return r; }
+  else {
+    let best = null;
+    for (const r of rooms) if (r.group === group && !r.full && (!best || r.size > best.size)) best = r;
+    if (best) return best;
+  }
+  if (rooms.length >= MAX_ROOMS) return null;
+  const r = new Room('R' + (roomSeq++), {
+    maxPlayers: MAX_PLAYERS, testHooks: TEST_HOOKS, mode, map: mapId || null, legacy, critMode: CRIT_MODE, hooks, resumeWindow: RESUME_WINDOW
+  });
+  r.key = key; r.group = group;
+  rooms.push(r);
+  log('開新房間', r.id, key);
+  return r;
+}
+
+io.on('connection', (socket) => {
+  const ip = clientIp(socket);
+  if (MAX_CONN_PER_IP > 0) {
+    const n = (ipCount.get(ip) || 0) + 1;
+    if (n > MAX_CONN_PER_IP) { socket.emit('kick', '同一個 IP 的連線數太多'); socket.disconnect(true); return; }
+    ipCount.set(ip, n);
+  }
+
+  let room = null, player = null;
+  let ident = null;                    // { id, pid }：這條連線登入的資料庫玩家
+  let bad = 0;
+
+  // 每秒訊息數上限：輸入最多 90 筆，其他最多 40 筆；灌爆就斷線
+  let winStart = Date.now(), nIn = 0, nOther = 0;
+  function allow(isInput) {
+    const t = Date.now();
+    if (t - winStart >= 1000) { winStart = t; nIn = 0; nOther = 0; }
+    if (isInput) { if (++nIn > 90) { if (nIn > 600) socket.disconnect(true); return false; } }
+    else { if (++nOther > 40) { if (nOther > 200) socket.disconnect(true); return false; } }
+    return true;
+  }
+  // 格式不合法的封包：單筆直接忽略；累積太多代表不是正常的客戶端，斷線
+  function badPacket() {
+    if (++bad > BAD_PACKET_LIMIT) { socket.emit('kick', '收到太多不合法的封包'); socket.disconnect(true); }
+  }
+  function fn(cb) { return typeof cb === 'function' ? cb : function () {}; }
+
+  // ---- 伺服器心跳：定時 ping，客戶端回應後得到往返延遲（延遲補償用；不回應的客戶端就不做回溯）
+  const hb = setInterval(() => {
+    const t0 = performance.now();
+    socket.timeout(4000).emit('sp', (err) => {
+      if (err || !player) return;
+      const rtt = performance.now() - t0;
+      player.rtt = player.rtt === null ? rtt : player.rtt * 0.7 + rtt * 0.3;
+    });
+  }, HEARTBEAT_MS);
+
+  // ---- 玩家資料
+  socket.on('hello', (data, cb) => {
+    if (!allow(false)) return;
+    cb = fn(cb);
+    if (!data || typeof data !== 'object') { badPacket(); cb({ ok: false, error: '格式不正確' }); return; }
+    const name = cleanName(data.name);
+    if (!store.enabled) { cb({ ok: true, db: false, name, reason: store.reason }); return; }
+    try {
+      const h = store.hello(data.pid, data.token, name);
+      if (ident) socketsByPlayer.delete(ident.id);
+      ident = { id: h.id, pid: h.pid };
+      socketsByPlayer.set(h.id, socket);
+      const out = { ok: true, db: true, name, pid: h.pid, created: h.created, profile: store.profile(h.id) };
+      if (h.token) out.token = h.token;          // 只有新建立時才會回傳一次
+      cb(out);
+    } catch (e) { log('hello 失敗', e.message); cb({ ok: false, db: true, error: '讀取玩家資料失敗' }); }
+  });
+
+  socket.on('profile', (cb) => {
+    if (!allow(false)) return;
+    cb = fn(cb);
+    if (!store.enabled || !ident) { cb({ ok: false, db: !!store.enabled }); return; }
+    if (player) { try { room.flushStats(player, false, false); } catch (e) { /* 忽略 */ } }   // 先把這場到目前為止的統計寫進去
+    cb({ ok: true, profile: store.profile(ident.id) });
+  });
+
+  socket.on('saveLoadouts', (data, cb) => {
+    if (!allow(false)) return;
+    cb = fn(cb);
+    if (!data || typeof data !== 'object' || !Array.isArray(data.list)) { badPacket(); cb({ ok: false, error: '格式不正確' }); return; }
+    if (!store.enabled || !ident) { cb({ ok: false, db: !!store.enabled, error: '這台伺服器沒有開啟資料儲存' }); return; }
+    if (!data.list.length) { cb({ ok: false, error: '至少要有一組配置' }); return; }
+    try { cb({ ok: true, profile: store.saveLoadouts(ident.id, data.list, data.active) }); }
+    catch (e) { log('saveLoadouts 失敗', e.message); cb({ ok: false, error: '儲存失敗' }); }
+  });
+
+  socket.on('title', (item, cb) => {
+    if (!allow(false)) return;
+    cb = fn(cb);
+    if (typeof item !== 'string' || item.length > 24) { badPacket(); cb({ ok: false }); return; }
+    if (!store.enabled || !ident) { cb({ ok: false }); return; }
+    const pr = store.setTitle(ident.id, item);
+    cb(pr ? { ok: true, profile: pr } : { ok: false, error: '還沒解鎖這個稱號' });
+  });
+
+  socket.on('board', (data, cb) => {
+    if (!allow(false)) return;
+    cb = fn(cb);
+    const sort = data && typeof data.sort === 'string' ? data.sort : 'kills';
+    cb({ ok: true, db: !!store.enabled, sort, rows: store.enabled ? store.leaderboard(sort, 20) : [], matches: store.enabled ? store.recentMatches(8) : [] });
+  });
+
+  // ---- 進出房間
+  socket.on('join', (data, cb) => {
+    if (!allow(false)) return;
+    cb = fn(cb);
+    if (player) { cb({ ok: false, error: '已經在房間裡了' }); return; }
+    if (data !== undefined && data !== null && typeof data !== 'object') { badPacket(); cb({ ok: false, error: '格式不正確' }); return; }
+    data = data || {};
+    const name = cleanName(data.name);
+
+    // 斷線重連：用上次加入時拿到的金鑰接回原本的角色（戰績、配置都還在）
+    if (data.resume && typeof data.resume === 'object' && typeof data.resume.rk === 'string') {
+      const r0 = rooms.find(r => r.id === data.resume.room);
+      const p0 = r0 ? r0.resumePlayer(data.resume.rk, socket) : null;
+      if (p0) {
+        room = r0; player = p0;
+        if (ident && p0.pid !== ident.id) p0.pid = ident.id;
+        log('重新連線', r0.id, '#' + p0.id, p0.name);
+        cb(Object.assign({ ok: true, resumed: true, id: p0.id, room: r0.id, name: p0.name, max: r0.maxPlayers, tick: r0.tick,
+          tickRate: CFG.TICK_RATE, version: CFG.VERSION, rk: p0.rk }, r0.info(p0)));
+        return;
+      }
+    }
+
+    // 沒有指定模式：正式環境 = 自由混戰；測試掛鉤開啟時 = V0.1 相容房（讓 V0.1 的測試原封不動地跑）
+    const legacy = TEST_HOOKS && data.mode === undefined;
+    const mode = MODES.get(data.mode) ? data.mode : 'ffa';
+    const mapId = typeof data.map === 'string' && MAPS.byId[data.map] ? data.map : null;
+    const r = findRoom(mode, mapId, legacy);
+    if (!r) { cb({ ok: false, error: '伺服器滿了，請稍後再試' }); return; }
+
+    // 配置：客戶端送「要用哪一組」或直接送內容，伺服器一律重新整理成合法配置
+    let loadout = null;
+    if (!legacy || data.loadout) {
+      let src = data.loadout && typeof data.loadout === 'object' ? data.loadout : null;
+      if (store.enabled && ident && Number.isInteger(data.slot)) src = store.loadoutAt(ident.id, data.slot) || src;
+      loadout = Loadout.normalize(src);
+    }
+    const rk = crypto.randomBytes(12).toString('hex');
+    const p = r.addPlayer(socket, name, { loadout, pid: ident ? ident.id : null, rk });
+    if (!p) { cb({ ok: false, error: '房間滿了，請再試一次' }); return; }
+    room = r; player = p;
+    if (store.enabled && ident) {
+      try { store.touchName(ident.id, name); if (Number.isInteger(data.slot)) store.useLoadout(ident.id, data.slot); } catch (e) { /* 不影響加入 */ }
+    }
+    log('加入', r.id, '#' + p.id, name, '(' + r.size + '/' + r.maxPlayers + ')');
+    cb(Object.assign({ ok: true, id: p.id, room: r.id, name, max: r.maxPlayers, tick: r.tick, tickRate: CFG.TICK_RATE,
+      version: CFG.VERSION, rk }, r.info(p)));
+  });
+
+  function leaveRoom(keep) {
+    if (!player) return;
+    log(keep ? '連線中斷（保留 ' + RESUME_WINDOW + ' 秒）' : '離開', room.id, '#' + player.id, player.name);
+    if (keep) room.detachPlayer(socket.id); else room.removePlayer(socket.id);
+    if (room.size === 0) {
+      const i = rooms.indexOf(room);
+      if (i >= 0) { rooms.splice(i, 1); log('關閉空房間', room.id); }
+    }
+    room = null; player = null;
+  }
+
+  socket.on('leave', (cb) => { if (!allow(false)) return; leaveRoom(false); fn(cb)({ ok: true }); });
+
+  socket.on('i', (data) => { if (player && allow(true) && room.onInput(player, data) === false) badPacket(); });
+  socket.on('w', (idx) => { if (player && allow(false) && room.onSwitch(player, idx) === false) badPacket(); });
+  socket.on('r', () => { if (player && allow(false)) room.onReload(player); });
+  socket.on('u', () => { if (player && allow(false)) room.onUse(player); });
+  socket.on('pg', (t, cb) => { if (allow(false) && typeof cb === 'function') cb(t); });
+  if (TEST_HOOKS) socket.on('dbg', (d, cb) => { if (player && typeof cb === 'function') cb(room.debug(player, d)); });
+
+  socket.on('disconnect', (reason) => {
+    clearInterval(hb);
+    if (MAX_CONN_PER_IP > 0) {
+      const n = (ipCount.get(ip) || 1) - 1;
+      if (n <= 0) ipCount.delete(ip); else ipCount.set(ip, n);
+    }
+    if (ident && socketsByPlayer.get(ident.id) === socket) socketsByPlayer.delete(ident.id);
+    // 客戶端自己呼叫 disconnect() 是主動離開；其他原因（網路斷掉、逾時、關閉分頁）先保留角色等重連
+    leaveRoom(reason !== 'client namespace disconnect' && reason !== 'server namespace disconnect');
+  });
+});
+
+// ---------------------------------------------------------------- 模擬迴圈（固定步長，會自己補償計時誤差）
+const STEP_MS = 1000 / CFG.TICK_RATE;
+let last = performance.now(), acc = 0, sinceSweep = 0;
+const loop = setInterval(() => {
+  const t = performance.now();
+  acc += t - last; last = t;
+  if (acc > STEP_MS * 8) acc = STEP_MS * 8;      // 卡頓太久就放棄追趕
+  while (acc >= STEP_MS) {
+    acc -= STEP_MS;
+    for (const r of rooms) {
+      try { r.step(); r.broadcast(); }
+      catch (e) { console.error('[' + new Date().toISOString() + '] 房間 ' + r.id + ' 模擬出錯', e); }
+    }
+    if (++sinceSweep >= CFG.TICK_RATE) {         // 每秒清一次空房間（保留中的斷線玩家到期後才會算空）
+      sinceSweep = 0;
+      for (let i = rooms.length - 1; i >= 0; i--) {
+        if (rooms[i].size === 0) { log('關閉空房間', rooms[i].id); rooms.splice(i, 1); }
+      }
+    }
+  }
+}, 8);
+
+server.listen(PORT, HOST, () => {
+  const addr = server.address();
+  log('PIXEL ARENA v' + CFG.VERSION + ' 已啟動：http://' + (HOST === '0.0.0.0' ? 'localhost' : HOST) + ':' + addr.port +
+    '（每房 ' + MAX_PLAYERS + ' 人，最多 ' + MAX_ROOMS + ' 房' + (TEST_HOOKS ? '，測試掛鉤已開啟' : '') +
+    '，玩家資料：' + (store.enabled ? 'SQLite 第 ' + store.version + ' 版結構' : '未保存（' + store.reason + '）') + '）');
+});
+
+function shutdown() {
+  log('收到關閉訊號，正在停止…');
+  clearInterval(loop);
+  for (const r of rooms) for (const p of r.players.values()) { if (!p.gone) { try { r.flushStats(p, false, false); } catch (e) { /* 忽略 */ } } }
+  io.emit('kick', '伺服器重新啟動中，請稍後重新整理');
+  io.close(() => { store.close(); process.exit(0); });
+  setTimeout(() => { store.close(); process.exit(0); }, 2000).unref();
+}
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);
+
+module.exports = { server, io, rooms, store };

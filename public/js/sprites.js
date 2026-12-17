@@ -1,0 +1,802 @@
+/*
+ * PIXEL ARENA - 程式產生的像素美術
+ * 沒有任何外部圖片：地磚、牆、車、角色、武器全部在載入時畫到離屏畫布上。
+ * 美術方向：「黃昏廢墟」——低彩度的冷色場景，配上高彩度的角色外套與血液。
+ *
+ * V0.2：
+ *   - 地圖底圖改成 mapLayer(map)：五張地圖各有自己的主題色（ruins 與 V0.1 完全相同），
+ *     新地磚（水泥、金屬板、草地、沙地）、新物件（貨櫃、沙包、機具、柱子）、標線讀 map.marks
+ *   - 武器圖 0..22（新增拳套、消防斧、鐵鎚、長柄武器、衝鋒槍、輕機槍、左輪、三種手持投擲物）
+ *   - 飛行中的投擲物、地面物品圖、倒地姿勢、介面圖示（drawIcon）
+ */
+(function () {
+  'use strict';
+  var PA = window.PA, T = PA.CFG.TILE;
+  var MAP = null;   // 只在 buildMapLayer(map) 執行期間指向正在畫的那張地圖；平常不保存「目前地圖」
+
+  function mk(w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+  function ctxOf(c) { var x = c.getContext('2d'); x.imageSmoothingEnabled = false; return x; }
+
+  // 可重現的亂數（同一格永遠長一樣）
+  function rng(seed) {
+    var s = seed >>> 0;
+    return function () { s = (s + 0x6D2B79F5) >>> 0; var t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+  function hash2(x, y) { var h = (x * 374761393 + y * 668265263) >>> 0; h = ((h ^ (h >>> 13)) * 1274126177) >>> 0; return (h ^ (h >>> 16)) >>> 0; }
+
+  var PAL = {
+    outline: '#14121c',
+    road: ['#2b2e3a', '#282b36', '#2f3340', '#262933'],
+    roadCrack: '#1d1f29', lane: '#b9a24e', laneDim: '#8a7c48', white: '#8d909c',
+    walk: ['#4b4d5b', '#474957', '#505361'], walkLine: '#3b3d4a', walkHi: '#5a5d6c',
+    plaza: ['#5b5462', '#665e6d'], plazaLine: '#48424f',
+    floor: ['#433b3c', '#4a4142', '#3d3637'], floorLine: '#322c2d',
+    dirt: ['#4e4135', '#574839', '#463a30'], pebble: '#6d5c49', weed: '#4f6a3c',
+    roof: '#767c8c', roofHi: '#8e94a4', roofLo: '#5b6070', face: '#484c5b', faceLo: '#393c49', window: '#20283a', windowLit: '#d9a441',
+    ruin: '#5e6272', ruinHi: '#727787', ruinLo: '#474a58', ruinFace: '#3a3d4a', rubble: '#8a8d98',
+    water: ['#1f3a4a', '#24445a'], waterHi: '#3f7888', waterEdge: '#15242e',
+    blood: ['#b01828', '#8c1220', '#d42a38', '#6e0c18'],
+    // ---- V0.2 新地磚與主題用的顏色（ruins 主題就是這一組）----
+    base: '#2b2e3a' /* = road[0]，牆底下的底色 */, waterRim: '#6b6470', manhole: ['#1c1e27', '#34384a'],
+    concrete: ['#55585f', '#5a5d65', '#505359'], concreteLine: '#42454c', concreteHi: '#666972', stain: '#44464d',
+    metal: ['#3d4350', '#434a58'], metalLine: '#2a2f39', metalHi: '#5c6474', rivet: '#767f90',
+    grass: ['#3f4f3a', '#465840', '#394835'], grassHi: '#5d7448', grassLo: '#2f3d2c',
+    sand: ['#8a7a58', '#927f5c', '#80714f'], sandHi: '#a8966e', sandLo: '#6a5d42',
+    wallStyle: 'window', litChance: 0.08, shadow: 'rgba(8,8,16,0.32)'
+  };
+  PA.PAL = PAL;
+
+  // 各地圖主題：只寫跟 PAL 不一樣的顏色
+  var THEME_DIFF = {
+    ruins: {},
+    // 都市街區：比較完整的街道，冷藍的柏油、亮一點的人行道，黃昏亮起來的窗戶比較多
+    city: {
+      road: ['#262a38', '#232733', '#2b3040', '#20242f'], roadCrack: '#191c26', lane: '#c9b458', laneDim: '#93864c', white: '#a4a8b6', base: '#262a38',
+      walk: ['#565968', '#515463', '#5b5e6e'], walkLine: '#434654', walkHi: '#676a7b',
+      plaza: ['#62596a', '#6d6475'], plazaLine: '#4d4654',
+      floor: ['#4a4046', '#51474d', '#433a40'], floorLine: '#372f34',
+      roof: '#6d7791', roofHi: '#8791ab', roofLo: '#535c74', face: '#454b5f', faceLo: '#343949', window: '#1e2a40', windowLit: '#e0b04e', litChance: 0.3,
+      ruin: '#666b7c', ruinHi: '#7b8092', ruinLo: '#4e5261', ruinFace: '#3f4250',
+      grass: ['#3d5340', '#445c46', '#374b3a'], grassHi: '#5f7c52', grassLo: '#2d3f30'
+    },
+    // 工業倉庫：水泥地與金屬板，浪板鐵皮牆，偏青灰與鏽色
+    warehouse: {
+      road: ['#2e3036', '#2b2d33', '#33353c', '#282a2f'], roadCrack: '#1e2025', lane: '#c2a23c', laneDim: '#8c7a3a', white: '#9a9c9f', base: '#2e3036',
+      walk: ['#4e5154', '#4a4d50', '#535659'], walkLine: '#3c3f42', walkHi: '#5f6266',
+      floor: ['#4a4744', '#514d4a', '#44413e'], floorLine: '#383533',
+      concrete: ['#53565a', '#585b60', '#4e5155'], concreteLine: '#3f4246', concreteHi: '#64676c', stain: '#3f3d3a',
+      metal: ['#414952', '#47505a'], metalLine: '#2c3239', metalHi: '#606b76', rivet: '#7b8792',
+      roof: '#5d6b6e', roofHi: '#778789', roofLo: '#465256', face: '#3d484c', faceLo: '#2d3639', window: '#1d2a2e', windowLit: '#d9a441',
+      ruin: '#5a5e68', ruinHi: '#6e7380', ruinLo: '#43464f', ruinFace: '#363942',
+      wallStyle: 'corrugated'
+    },
+    // 軍事基地：橄欖綠的草地與沙地，掩體水泥牆
+    base: {
+      road: ['#303239', '#2d2f36', '#35373f', '#2a2c32'], roadCrack: '#202227', lane: '#c8b860', laneDim: '#8f8650', white: '#a2a595', base: '#303239',
+      walk: ['#5a5a52', '#56564e', '#5f5f57'], walkLine: '#45453f', walkHi: '#6b6b62',
+      floor: ['#45463e', '#4b4c44', '#3f4038'], floorLine: '#34352e',
+      plaza: ['#5a5d4c', '#626554'], plazaLine: '#474a3b',
+      concrete: ['#5c5e58', '#62645d', '#565852'], concreteLine: '#464842', concreteHi: '#6e7069', stain: '#484a44',
+      dirt: ['#514634', '#5a4e3a', '#493f2f'], pebble: '#70624a', weed: '#55703f',
+      roof: '#6b735c', roofHi: '#848d72', roofLo: '#535a47', face: '#454b3b', faceLo: '#33382c', window: '#1c2018', windowLit: '#d9a441',
+      ruin: '#6a6658', ruinHi: '#807b6a', ruinLo: '#514e43', ruinFace: '#403d35', rubble: '#8f8a78',
+      wallStyle: 'bunker'
+    },
+    // 地下設施：深色岩壁、鋼板走道、青色燈條、綠色冷卻液
+    underground: {
+      road: ['#262731', '#23242d', '#2a2b36', '#20212a'], roadCrack: '#191a21', lane: '#b89a3a', laneDim: '#806f38', white: '#84879a', base: '#1d1b22',
+      walk: ['#3f4250', '#3b3e4b', '#444756'], walkLine: '#30323e', walkHi: '#4f5262',
+      plaza: ['#474257', '#514b62'], plazaLine: '#383446',
+      floor: ['#39404e', '#3f4756', '#333a47'], floorLine: '#2a303b',
+      concrete: ['#454852', '#4a4d58', '#40434c'], concreteLine: '#33363e', concreteHi: '#565a66', stain: '#34363d',
+      metal: ['#363d4c', '#3c4454'], metalLine: '#252a35', metalHi: '#566076', rivet: '#6e7a92',
+      dirt: ['#3f3640', '#463c47', '#383039'], pebble: '#5a4f5c', weed: '#3d6a5e',
+      roof: '#4f5b74', roofHi: '#66748f', roofLo: '#3b455a', face: '#333c50', faceLo: '#252c3c', window: '#14303a', windowLit: '#4fd6d0', litChance: 0.5,
+      ruin: '#3d3742', ruinHi: '#4d4654', ruinLo: '#2d2832', ruinFace: '#252129', rubble: '#5c5564',
+      water: ['#1d4a44', '#22574f'], waterHi: '#58c8a8', waterEdge: '#112a28', waterRim: '#4a5566',
+      wallStyle: 'panel', shadow: 'rgba(4,4,10,0.42)'
+    }
+  };
+  var themeCache = {};
+  function themeOf(name) {
+    if (themeCache[name]) return themeCache[name];
+    var d = THEME_DIFF[name] || {}, out = {}, k;
+    for (k in PAL) out[k] = PAL[k];
+    for (k in d) out[k] = d[k];
+    return (themeCache[name] = out);
+  }
+  var P = PAL;      // 正在畫的地圖的主題色（buildMapLayer 設定）
+
+  // 16 位玩家的外套配色（亮、暗）
+  var PLAYER_COLORS = [
+    ['#e5484d', '#9d2a33'], ['#3e9be6', '#235f9c'], ['#f2c037', '#a97f1c'], ['#4cc76a', '#2a8244'],
+    ['#b668e8', '#74389f'], ['#f08a3c', '#a65620'], ['#3fd2c8', '#218a84'], ['#f06fa8', '#a83c70'],
+    ['#c8d24a', '#84902a'], ['#7f8cf5', '#4a55b0'], ['#e8e4d8', '#9a968c'], ['#9a6a44', '#5e3e26'],
+    ['#58b8f0', '#2f7aa8'], ['#d94f8c', '#8c2a58'], ['#8fd68a', '#4f9150'], ['#f0a8a0', '#b06a64']
+  ];
+  var SKINS = ['#e9b98c', '#c98d5e', '#8c5c3c', '#f1cba6'];
+  var HAIRS = ['#2a1e16', '#5c3a1e', '#c9a23a', '#1a1a22', '#b84a1e', '#8a8a92'];
+  PA.PLAYER_COLORS = PLAYER_COLORS;
+
+  // ------------------------------------------------------------------ 地圖底圖
+  // 顏色一律取自 P（目前這張地圖的主題色）。ruins 主題的 P 與 V0.1 的 PAL 完全相同，
+  // 而且 . : + _ , ~ # X 這幾種地磚取亂數的順序沒有變，所以都市廢墟畫出來跟 V0.1 一模一樣。
+  function drawGroundTile(g, c, tx, ty) {
+    var r = rng(hash2(tx, ty)), px = tx * T, py = ty * T, i;
+    function speck(col, n) { g.fillStyle = col; for (var k = 0; k < n; k++) g.fillRect(px + (r() * T | 0), py + (r() * T | 0), 1, 1); }
+    if (c === '.') {
+      g.fillStyle = P.road[r() * 2 | 0]; g.fillRect(px, py, T, T);
+      speck(P.road[2], 5); speck(P.road[3], 4);
+      if (r() < 0.10) { // 裂縫
+        g.fillStyle = P.roadCrack; var cx = r() * 10 | 0, cy = r() * 10 | 0;
+        for (i = 0; i < 6; i++) { g.fillRect(px + cx, py + cy, 1, 1); cx += (r() < 0.6 ? 1 : 0); cy += (r() < 0.5 ? 1 : 0); }
+      }
+      if (r() < 0.02) { g.fillStyle = P.manhole[0]; g.fillRect(px + 4, py + 5, 7, 6); g.fillStyle = P.manhole[1]; g.fillRect(px + 5, py + 6, 5, 4); g.fillStyle = P.manhole[0]; g.fillRect(px + 6, py + 7, 3, 1); g.fillRect(px + 6, py + 9, 3, 1); } // 人孔蓋
+    } else if (c === ':') {
+      g.fillStyle = P.walk[r() * 3 | 0]; g.fillRect(px, py, T, T);
+      g.fillStyle = P.walkLine; g.fillRect(px, py + T - 1, T, 1); g.fillRect(px + T - 1, py, 1, T);
+      g.fillStyle = P.walkHi; g.fillRect(px, py, T - 1, 1);
+      speck(P.walkLine, 3);
+      if (r() < 0.08) { g.fillStyle = P.weed; g.fillRect(px + (r() * 12 | 0), py + T - 2, 2, 1); g.fillRect(px + (r() * 12 | 0) + 1, py + T - 3, 1, 1); }
+      if (r() < 0.06) { g.fillStyle = P.rubble; g.fillRect(px + 3 + (r() * 8 | 0), py + 3 + (r() * 8 | 0), 2, 1); }
+    } else if (c === '+') {
+      g.fillStyle = P.plaza[(tx + ty) & 1]; g.fillRect(px, py, T, T);
+      g.fillStyle = P.plazaLine; g.fillRect(px, py, T, 1); g.fillRect(px, py, 1, T);
+      speck(P.plazaLine, 3);
+    } else if (c === '_') {
+      g.fillStyle = P.floor[(tx & 1) ? 0 : 1]; g.fillRect(px, py, T, T);
+      g.fillStyle = P.floorLine; g.fillRect(px, py + 7, T, 1); g.fillRect(px, py + 15, T, 1);
+      g.fillRect(px + ((ty & 1) ? 4 : 11), py, 1, 7); g.fillRect(px + ((ty & 1) ? 11 : 4), py + 8, 1, 7);
+      speck(P.floor[2], 4);
+    } else if (c === ',') {
+      g.fillStyle = P.dirt[r() * 3 | 0]; g.fillRect(px, py, T, T);
+      speck(P.dirt[1], 8); speck(P.dirt[2], 8); speck(P.pebble, 3);
+      if (r() < 0.15) { g.fillStyle = P.weed; g.fillRect(px + (r() * 13 | 0), py + (r() * 13 | 0), 2, 1); }
+    } else if (c === '~') {
+      g.fillStyle = P.water[(tx + ty) & 1]; g.fillRect(px, py, T, T);
+      g.fillStyle = P.waterHi;
+      for (i = 0; i < 3; i++) g.fillRect(px + (r() * 12 | 0), py + (r() * 15 | 0), 3, 1);
+    } else if (c === 'c') {
+      // 水泥地：2×2 格一塊的大板，板縫、污漬、偶爾一道裂痕
+      g.fillStyle = P.concrete[r() * 3 | 0]; g.fillRect(px, py, T, T);
+      speck(P.concreteHi, 3); speck(P.concreteLine, 3);
+      g.fillStyle = P.concreteLine;
+      if (!(tx & 1)) g.fillRect(px, py, 1, T);
+      if (!(ty & 1)) g.fillRect(px, py, T, 1);
+      if (r() < 0.07) { g.fillStyle = P.stain; var sx = 2 + (r() * 8 | 0), sy = 2 + (r() * 8 | 0); g.fillRect(px + sx, py + sy, 4, 3); g.fillRect(px + sx + 1, py + sy - 1, 2, 5); }
+      if (r() < 0.06) { g.fillStyle = P.concreteLine; var kx = 2 + (r() * 9 | 0), ky = 2 + (r() * 6 | 0); for (i = 0; i < 5; i++) { g.fillRect(px + kx, py + ky, 1, 1); kx += (r() < 0.5 ? 1 : 0); ky += 1; } }
+    } else if (c === '=') {
+      // 金屬板：每格一塊，四角鉚釘、防滑紋
+      g.fillStyle = P.metal[(tx + ty) & 1]; g.fillRect(px, py, T, T);
+      g.fillStyle = P.metalHi; g.fillRect(px, py, T - 1, 1); g.fillRect(px, py, 1, T - 1);
+      g.fillStyle = P.metalLine; g.fillRect(px, py + T - 1, T, 1); g.fillRect(px + T - 1, py, 1, T);
+      for (i = 0; i < 4; i++) { g.fillRect(px + 4 + (i % 2) * 5 + ((i >> 1) ? 2 : 0), py + 5 + (i >> 1) * 5, 2, 1); }
+      g.fillStyle = P.rivet; g.fillRect(px + 2, py + 2, 1, 1); g.fillRect(px + T - 4, py + 2, 1, 1); g.fillRect(px + 2, py + T - 4, 1, 1); g.fillRect(px + T - 4, py + T - 4, 1, 1);
+      if (r() < 0.10) { g.fillStyle = P.metalLine; g.fillRect(px + 3 + (r() * 8 | 0), py + 3 + (r() * 8 | 0), 3, 1); }
+    } else if (c === 'g') {
+      // 草地：深淺草色、草叢、偶爾一朵小花
+      g.fillStyle = P.grass[r() * 3 | 0]; g.fillRect(px, py, T, T);
+      speck(P.grass[1], 6); speck(P.grassLo, 6);
+      g.fillStyle = P.grassHi;
+      for (i = 0; i < 3; i++) { var gx = r() * 14 | 0, gy = 1 + (r() * 13 | 0); g.fillRect(px + gx, py + gy, 1, 2); g.fillRect(px + gx + 1, py + gy - 1, 1, 2); }
+      if (r() < 0.05) { g.fillStyle = '#cfc7a0'; g.fillRect(px + 2 + (r() * 11 | 0), py + 2 + (r() * 11 | 0), 1, 1); }
+    } else if (c === 's') {
+      // 沙地：細顆粒加幾道風紋
+      g.fillStyle = P.sand[r() * 3 | 0]; g.fillRect(px, py, T, T);
+      speck(P.sandHi, 6); speck(P.sandLo, 6);
+      g.fillStyle = P.sandLo;
+      if (r() < 0.35) { var wy = 2 + (r() * 11 | 0), wx = r() * 8 | 0; g.fillRect(px + wx, py + wy, 5, 1); g.fillRect(px + wx + 4, py + wy + 1, 3, 1); }
+      if (r() < 0.06) { g.fillStyle = P.pebble; g.fillRect(px + 3 + (r() * 9 | 0), py + 3 + (r() * 9 | 0), 2, 1); }
+    } else {
+      g.fillStyle = P.base; g.fillRect(px, py, T, T);
+    }
+  }
+
+  function solid(tx, ty) { var row = MAP.tiles[ty]; if (!row) return true; var c = row[tx]; return c === undefined || c === '#' || c === 'X'; }
+
+  function drawWallTile(g, c, tx, ty) {
+    var r = rng(hash2(tx + 99, ty + 7)), px = tx * T, py = ty * T, ruin = c === 'X', k;
+    var top = ruin ? P.ruin : P.roof, hi = ruin ? P.ruinHi : P.roofHi, lo = ruin ? P.ruinLo : P.roofLo;
+    var up = solid(tx, ty - 1), dn = solid(tx, ty + 1), lf = solid(tx - 1, ty), rt = solid(tx + 1, ty);
+    var style = ruin ? 'window' : P.wallStyle;
+    g.fillStyle = top; g.fillRect(px, py, T, T);
+    // 屋頂紋理
+    if (style === 'corrugated') {            // 浪板：直條紋
+      g.fillStyle = lo; for (k = 3; k < T; k += 4) g.fillRect(px + k, py, 1, T);
+      g.fillStyle = hi; for (k = 1; k < T; k += 4) g.fillRect(px + k, py, 1, T);
+      if (r() < 0.18) { g.fillStyle = '#6a4a38'; g.fillRect(px + (r() * 12 | 0), py + (r() * 9 | 0), 3, 2); }      // 鏽斑
+    } else if (style === 'bunker') {         // 掩體水泥：板縫與彈痕
+      g.fillStyle = lo; if (!(tx & 1)) g.fillRect(px, py, 1, T); if (!(ty & 1)) g.fillRect(px, py, T, 1);
+      for (k = 0; k < 3; k++) g.fillRect(px + (r() * 15 | 0), py + (r() * 11 | 0), 1, 1);
+      g.fillStyle = hi; for (k = 0; k < 3; k++) g.fillRect(px + (r() * 15 | 0), py + (r() * 11 | 0), 2, 1);
+    } else if (style === 'panel') {          // 鋼板：每格一塊，四角螺栓
+      g.fillStyle = lo; g.fillRect(px, py + T - 1, T, 1); g.fillRect(px + T - 1, py, 1, T);
+      g.fillStyle = hi; g.fillRect(px + 1, py + 1, T - 3, 1); g.fillRect(px + 1, py + 1, 1, T - 3);
+      g.fillStyle = lo; g.fillRect(px + 3, py + 3, 1, 1); g.fillRect(px + T - 5, py + 3, 1, 1); g.fillRect(px + 3, py + T - 5, 1, 1); g.fillRect(px + T - 5, py + T - 5, 1, 1);
+    } else {
+      g.fillStyle = lo; for (k = 0; k < (ruin ? 7 : 3); k++) g.fillRect(px + (r() * 15 | 0), py + (r() * 11 | 0), ruin ? 2 : 1, 1);
+      g.fillStyle = hi; for (k = 0; k < (ruin ? 4 : 2); k++) g.fillRect(px + (r() * 15 | 0), py + (r() * 11 | 0), 1, 1);
+      if (ruin && r() < 0.4) { g.fillStyle = P.rubble; g.fillRect(px + 2 + (r() * 10 | 0), py + 2 + (r() * 7 | 0), 2, 2); g.fillStyle = P.outline; g.fillRect(px + 3 + (r() * 10 | 0), py + 3 + (r() * 7 | 0), 2, 1); }
+    }
+    // 邊緣高光與陰影
+    if (!up) { g.fillStyle = hi; g.fillRect(px, py, T, 1); }
+    if (!lf) { g.fillStyle = hi; g.fillRect(px, py, 1, T); }
+    if (!rt) { g.fillStyle = lo; g.fillRect(px + T - 1, py, 1, T); }
+    // 朝南的牆面（假的高度感）
+    if (!dn) {
+      g.fillStyle = ruin ? P.ruinFace : P.face; g.fillRect(px, py + T - 6, T, 6);
+      g.fillStyle = P.faceLo; g.fillRect(px, py + T - 1, T, 1);
+      g.fillStyle = lo; g.fillRect(px, py + T - 7, T, 1);
+      if (ruin) {
+        g.fillStyle = P.faceLo; g.fillRect(px + (r() * 10 | 0), py + T - 5, 3, 2); g.fillRect(px + (r() * 12 | 0), py + T - 3, 2, 2);
+      } else if (style === 'corrugated') {
+        g.fillStyle = P.faceLo; for (k = 1; k < T; k += 3) g.fillRect(px + k, py + T - 6, 1, 5);
+        if (r() < 0.12) { g.fillStyle = P.windowLit; g.fillRect(px + 7, py + T - 5, 2, 2); }                          // 壁燈
+      } else if (style === 'bunker') {
+        g.fillStyle = P.window; g.fillRect(px + 3, py + T - 4, 10, 1);                                                // 射口
+        g.fillStyle = P.faceLo; g.fillRect(px + (r() * 12 | 0), py + T - 6, 2, 1);
+      } else if (style === 'panel') {
+        g.fillStyle = P.faceLo; g.fillRect(px, py + T - 6, 1, 5); g.fillRect(px + 8, py + T - 6, 1, 5);
+        g.fillStyle = r() < P.litChance ? P.windowLit : P.window; g.fillRect(px + 2, py + T - 4, 5, 1); g.fillRect(px + 10, py + T - 4, 5, 1);   // 燈條
+      } else {
+        var lit = r() < P.litChance;
+        g.fillStyle = lit ? P.windowLit : P.window;
+        g.fillRect(px + 3, py + T - 5, 4, 3); g.fillRect(px + 9, py + T - 5, 4, 3);
+      }
+    }
+    // 外框
+    g.fillStyle = P.outline;
+    if (!up) g.fillRect(px, py - 1, T, 1);
+    if (!dn) g.fillRect(px, py + T, T, 1);
+    if (!lf) g.fillRect(px - 1, py, 1, T);
+    if (!rt) g.fillRect(px + T, py, 1, T);
+  }
+
+  var CAR_COLORS = [['#8e3d30', '#6a2a22', '#b85a48'], ['#2f6f74', '#204e52', '#4a9298'], ['#a8882f', '#7a6220', '#c9a84a'], ['#565f7a', '#3c4358', '#737da0']];
+
+  function drawCar(g, o) {
+    var col = CAR_COLORS[o.v % 4], horiz = o.w > o.h;
+    var c = mk(30, 14), x = ctxOf(c), r = rng(o.x * 31 + o.y);
+    x.fillStyle = PAL.outline; x.fillRect(1, 0, 28, 14); x.fillRect(0, 1, 30, 12);
+    x.fillStyle = '#17161c'; x.fillRect(4, 0, 5, 14); x.fillRect(21, 0, 5, 14);          // 輪胎
+    x.fillStyle = col[0]; x.fillRect(1, 1, 28, 12);
+    x.fillStyle = col[2]; x.fillRect(2, 1, 26, 1); x.fillRect(1, 2, 1, 3);
+    x.fillStyle = col[1]; x.fillRect(2, 11, 26, 2); x.fillRect(27, 2, 2, 10);
+    x.fillStyle = '#1b2230'; x.fillRect(8, 2, 4, 10); x.fillRect(19, 2, 3, 10);          // 前後擋風玻璃
+    x.fillStyle = '#2c3a52'; x.fillRect(9, 3, 1, 4); x.fillRect(20, 3, 1, 3);
+    x.fillStyle = col[1]; x.fillRect(12, 2, 7, 10);                                      // 車頂
+    x.fillStyle = col[0]; x.fillRect(13, 3, 5, 8);
+    x.fillStyle = '#e8d890'; x.fillRect(1, 2, 1, 2); x.fillRect(1, 10, 1, 2);            // 頭燈
+    x.fillStyle = '#7a1c1c'; x.fillRect(28, 2, 1, 2); x.fillRect(28, 10, 1, 2);
+    x.fillStyle = '#4a2a1c'; for (var k = 0; k < 7; k++) x.fillRect(2 + (r() * 26 | 0), 1 + (r() * 12 | 0), 1 + (r() * 2 | 0), 1); // 鏽斑
+    if (o.v % 2 === 1) { x.fillStyle = '#17161c'; x.fillRect(22, 4, 5, 5); x.fillStyle = '#2b2622'; x.fillRect(23, 5, 3, 3); }          // 燒毀的引擎蓋
+    g.save();
+    if (horiz) { if (o.v >= 2) { g.translate(o.x + 30, o.y); g.scale(-1, 1); g.drawImage(c, 0, 0); } else g.drawImage(c, o.x, o.y); }
+    else { g.translate(o.x + 14, o.y); g.rotate(Math.PI / 2); g.drawImage(c, 0, 0); }
+    g.restore();
+  }
+
+  // 把一張「橫的」物件圖貼到物件位置；直的物件轉 90 度（圖的左端朝上）
+  function blitObj(g, c, o) {
+    if (o.w >= o.h) { g.drawImage(c, o.x, o.y); return; }
+    g.save(); g.translate(o.x + o.w, o.y); g.rotate(Math.PI / 2); g.drawImage(c, 0, 0); g.restore();
+  }
+
+  // 貨櫃：鏽紅、藍、綠、土黃四色；浪板條紋、兩端角柱、一端是門（門栓）
+  var CONTAINER_COLORS = [['#9c4a34', '#733425', '#bd6648'], ['#3f6494', '#2b4669', '#5b83b6'], ['#4d7c58', '#35573d', '#6b9c76'], ['#b08a3c', '#806428', '#cfa957']];
+  function drawContainer(g, o) {
+    var col = CONTAINER_COLORS[o.v % 4], c = mk(34, 14), x = ctxOf(c), r = rng(o.x * 17 + o.y * 3 + 5), k;
+    x.fillStyle = PAL.outline; x.fillRect(0, 0, 34, 14);
+    x.fillStyle = col[0]; x.fillRect(1, 1, 32, 12);
+    x.fillStyle = col[1]; for (k = 4; k < 30; k += 3) x.fillRect(k, 2, 1, 10);                    // 浪板
+    x.fillStyle = col[2]; for (k = 5; k < 30; k += 3) x.fillRect(k, 2, 1, 10);
+    x.fillStyle = col[2]; x.fillRect(1, 1, 32, 1);                                                // 上緣高光
+    x.fillStyle = col[1]; x.fillRect(1, 11, 32, 2);                                               // 下緣陰影
+    x.fillStyle = col[1]; x.fillRect(1, 1, 2, 12); x.fillRect(31, 1, 2, 12);                      // 角柱
+    x.fillStyle = '#c8ccd6'; x.fillRect(1, 1, 1, 1); x.fillRect(32, 1, 1, 1); x.fillRect(1, 12, 1, 1); x.fillRect(32, 12, 1, 1); // 角件
+    x.fillStyle = PAL.outline; x.fillRect(28, 2, 1, 10);                                          // 門縫
+    x.fillStyle = '#c8ccd6'; x.fillRect(29, 3, 1, 8); x.fillRect(30, 6, 1, 2);                    // 門栓
+    x.fillStyle = '#e8e4d8'; x.fillRect(8, 5, 5, 1); x.fillRect(8, 7, 3, 1);                      // 噴字
+    x.fillStyle = '#5a3424'; for (k = 0; k < 6; k++) x.fillRect(3 + (r() * 24 | 0), 2 + (r() * 10 | 0), 1 + (r() * 2 | 0), 1); // 鏽斑
+    blitObj(g, c, o);
+  }
+
+  // 沙包：三個一排的麻布袋（圓角、上亮下暗、中間一道摺痕）
+  function drawSandbag(g, o) {
+    var c = mk(18, 7), x = ctxOf(c), k, bx;
+    x.fillStyle = PAL.outline; x.fillRect(1, 0, 16, 7); x.fillRect(0, 1, 18, 5);
+    for (k = 0; k < 3; k++) {
+      bx = 1 + k * 6 - (k ? 1 : 0);                     // 三袋：x = 1..5、6..11、12..16
+      var bw = k ? 6 : 5; if (k === 2) bw = 5;
+      x.fillStyle = '#a8946a'; x.fillRect(bx, 1, bw, 5);
+      x.fillStyle = '#c6b288'; x.fillRect(bx + 1, 1, bw - 2, 1); x.fillRect(bx, 2, 1, 2);
+      x.fillStyle = '#7d6c4c'; x.fillRect(bx + 1, 5, bw - 1, 1); x.fillRect(bx + bw - 1, 3, 1, 3);
+      x.fillStyle = '#8f7d58'; x.fillRect(bx + 1, 3, bw - 3, 1);
+    }
+    x.fillStyle = '#4a4030'; x.fillRect(5, 1, 1, 5); x.fillRect(11, 1, 1, 5);                     // 袋與袋之間的縫
+    x.fillStyle = PAL.outline; x.fillRect(5, 1, 1, 1); x.fillRect(5, 5, 1, 1); x.fillRect(11, 1, 1, 1); x.fillRect(11, 5, 1, 1);
+    blitObj(g, c, o);
+  }
+
+  // 機具（22×14）：0 加油機／發電機（紅）、1 控制台（灰，螢幕）、2 風扇機組（綠）、3 壓縮機（藍，管線）
+  function drawMachine(g, o) {
+    var x = o.x, y = o.y, v = o.v % 4;
+    var body = ['#a4452f', '#5b6272', '#4f7256', '#3d5f8a'][v], hi = ['#c9644a', '#7c8496', '#6c9474', '#5a80ae'][v], lo = ['#74301f', '#3f4552', '#365040', '#294364'][v];
+    // 都市街區的 0、1 號機具是加油站的兩台加油機：1 號畫成同款的黃色機身，不畫成控制台
+    if (MAP && MAP.theme === 'city' && v === 1) { v = 0; body = '#b5912f'; hi = '#d6b450'; lo = '#80641c'; }
+    g.fillStyle = PAL.outline; g.fillRect(x - 1, y - 1, 24, 16);
+    g.fillStyle = body; g.fillRect(x, y, 22, 14);
+    g.fillStyle = hi; g.fillRect(x, y, 22, 1); g.fillRect(x, y, 1, 14);
+    g.fillStyle = lo; g.fillRect(x, y + 11, 22, 3); g.fillRect(x + 21, y, 1, 14);
+    if (v === 0) {
+      g.fillStyle = '#1a1c24'; g.fillRect(x + 3, y + 3, 8, 6);                                    // 儀表窗
+      g.fillStyle = '#9fd0e8'; g.fillRect(x + 4, y + 4, 3, 1); g.fillStyle = '#e8d890'; g.fillRect(x + 4, y + 6, 5, 1);
+      g.fillStyle = '#1a1c24'; g.fillRect(x + 14, y + 2, 5, 8); g.fillStyle = '#3c3f4c'; g.fillRect(x + 15, y + 3, 3, 6);   // 油槍座
+      g.fillStyle = body === '#b5912f' ? '#2a2c36' : '#d9a441'; g.fillRect(x + 1, y + 11, 3, 1); g.fillRect(x + 7, y + 11, 3, 1); g.fillRect(x + 13, y + 11, 3, 1); g.fillRect(x + 19, y + 11, 2, 1);  // 警示條
+    } else if (v === 1) {
+      g.fillStyle = '#12202a'; g.fillRect(x + 2, y + 2, 9, 6); g.fillRect(x + 13, y + 2, 7, 6);   // 兩個螢幕
+      g.fillStyle = '#4fd6a0'; g.fillRect(x + 3, y + 3, 5, 1); g.fillRect(x + 3, y + 5, 3, 1); g.fillRect(x + 7, y + 6, 2, 1);
+      g.fillStyle = '#58b8f0'; g.fillRect(x + 14, y + 3, 2, 3); g.fillRect(x + 17, y + 4, 2, 2);
+      g.fillStyle = '#e5484d'; g.fillRect(x + 3, y + 9, 1, 1); g.fillStyle = '#f2c037'; g.fillRect(x + 5, y + 9, 1, 1); g.fillStyle = '#4cc76a'; g.fillRect(x + 7, y + 9, 1, 1);
+      g.fillStyle = '#2a2c36'; g.fillRect(x + 11, y + 9, 9, 1);                                   // 鍵盤
+    } else if (v === 2) {
+      g.fillStyle = '#1a1c24'; g.fillRect(x + 2, y + 2, 9, 9); g.fillStyle = '#3c3f4c'; g.fillRect(x + 3, y + 3, 7, 7);    // 風扇
+      g.fillStyle = '#1a1c24'; g.fillRect(x + 6, y + 3, 1, 7); g.fillRect(x + 3, y + 6, 7, 1); g.fillStyle = '#aab4c4'; g.fillRect(x + 6, y + 6, 1, 1);
+      g.fillStyle = lo; g.fillRect(x + 13, y + 3, 7, 1); g.fillRect(x + 13, y + 5, 7, 1); g.fillRect(x + 13, y + 7, 7, 1); // 散熱鰭片
+      g.fillStyle = '#d9a441'; g.fillRect(x + 13, y + 9, 3, 1);
+    } else {
+      g.fillStyle = lo; g.fillRect(x + 2, y + 2, 10, 8); g.fillStyle = hi; g.fillRect(x + 3, y + 3, 8, 2);                 // 氣槽
+      g.fillStyle = body; g.fillRect(x + 3, y + 5, 8, 4);
+      g.fillStyle = '#aab4c4'; g.fillRect(x + 12, y + 4, 4, 1); g.fillRect(x + 15, y + 4, 1, 5); g.fillRect(x + 15, y + 8, 4, 1);   // 管線
+      g.fillStyle = '#1a1c24'; g.fillRect(x + 16, y + 2, 4, 4); g.fillStyle = '#e8e4d8'; g.fillRect(x + 17, y + 3, 2, 2); g.fillStyle = '#e5484d'; g.fillRect(x + 18, y + 3, 1, 1); // 壓力表
+    }
+  }
+
+  function drawObject(g, o) {
+    var x = o.x, y = o.y, w = o.w, h = o.h, i;
+    if (o.type === 'car') { drawCar(g, o); return; }
+    if (o.type === 'container') { drawContainer(g, o); return; }
+    if (o.type === 'sandbag') { drawSandbag(g, o); return; }
+    if (o.type === 'machine') { drawMachine(g, o); return; }
+    if (o.type === 'pillar') {
+      // 水泥方柱：外框、頂面、右下的暗面，底部一圈警示漆
+      g.fillStyle = PAL.outline; g.fillRect(x - 1, y - 1, w + 2, h + 2);
+      g.fillStyle = '#7d8088'; g.fillRect(x, y, w, h);
+      g.fillStyle = '#9b9ea8'; g.fillRect(x, y, w, 1); g.fillRect(x, y, 1, h);
+      g.fillStyle = '#5b5e66'; g.fillRect(x + w - 2, y + 1, 2, h - 1); g.fillRect(x + 1, y + h - 2, w - 1, 2);
+      g.fillStyle = '#8c8f98'; g.fillRect(x + 2, y + 2, w - 5, h - 5);
+      g.fillStyle = '#a9acb6'; g.fillRect(x + 2, y + 2, w - 5, 1);
+      g.fillStyle = '#d9a441'; g.fillRect(x + 1, y + h - 2, 2, 1); g.fillRect(x + 5, y + h - 2, 2, 1);
+      return;
+    }
+    if (o.type === 'barrier') {
+      g.fillStyle = PAL.outline; g.fillRect(x - 1, y - 1, w + 2, h + 2);
+      g.fillStyle = '#a2a3aa'; g.fillRect(x, y, w, h);
+      g.fillStyle = '#c4c5cc'; g.fillRect(x, y, w, 1);
+      if (w > h) { g.fillStyle = '#6f7078'; g.fillRect(x, y + h - 2, w, 2); for (i = 0; i < w; i += 4) { g.fillStyle = (i / 4) & 1 ? '#2a2a30' : '#d9a441'; g.fillRect(x + i, y + 1, 4, 2); } }
+      else { g.fillStyle = '#6f7078'; g.fillRect(x + w - 2, y, 2, h); for (i = 0; i < h; i += 4) { g.fillStyle = (i / 4) & 1 ? '#2a2a30' : '#d9a441'; g.fillRect(x + 1, y + i, 2, 4); } }
+      return;
+    }
+    if (o.type === 'crate') {
+      var metal = o.v === 1;
+      g.fillStyle = PAL.outline; g.fillRect(x - 1, y - 1, w + 2, h + 2);
+      g.fillStyle = metal ? '#5a6478' : '#8c643a'; g.fillRect(x, y, w, h);
+      g.fillStyle = metal ? '#7a869c' : '#ab7e4c'; g.fillRect(x, y, w, 1); g.fillRect(x, y, 1, h);
+      g.fillStyle = metal ? '#3e4656' : '#6a4826'; g.fillRect(x, y + h - 2, w, 2); g.fillRect(x + w - 1, y, 1, h);
+      g.fillStyle = metal ? '#3e4656' : '#6a4826';
+      if (metal) { g.fillRect(x + 2, y + 3, w - 4, 1); g.fillRect(x + 2, y + 6, w - 4, 1); g.fillStyle = '#d9a441'; g.fillRect(x + 4, y + 4, 4, 2); }
+      else { for (i = 1; i < w - 1; i++) { g.fillRect(x + i, y + i, 1, 1); g.fillRect(x + w - 1 - i, y + i, 1, 1); } }
+      return;
+    }
+    if (o.type === 'barrel') {
+      g.fillStyle = PAL.outline; g.fillRect(x + 1, y - 1, 6, 10); g.fillRect(x - 1, y + 1, 10, 6); g.fillRect(x, y, 8, 8);
+      g.fillStyle = '#b5472f'; g.fillRect(x + 1, y, 6, 8); g.fillRect(x, y + 1, 8, 6);
+      g.fillStyle = '#d96a4a'; g.fillRect(x + 2, y + 1, 3, 2);
+      g.fillStyle = '#7c2c1e'; g.fillRect(x + 1, y + 6, 6, 1); g.fillRect(x + 6, y + 2, 1, 4);
+      g.fillStyle = '#2a2a30'; g.fillRect(x + 3, y + 3, 2, 2);
+      return;
+    }
+  }
+
+  // 可以畫標線的地面：柏油、水泥、金屬板（人行道、草地、室內不畫）
+  function markable(ch) { return ch === '.' || ch === 'c' || ch === '='; }
+
+  function buildMapLayer(map) {
+    var prevMap = MAP, prevP = P;
+    MAP = map; P = themeOf(map.theme || 'ruins');
+    var c = mk(MAP.PW, MAP.PH), g = ctxOf(c), tx, ty, ch, i, o;
+    function at(x, y) { var row = MAP.tiles[y]; return row ? row[x] : undefined; }
+    // 1) 地面
+    for (ty = 0; ty < MAP.H; ty++) for (tx = 0; tx < MAP.W; tx++) {
+      ch = MAP.tiles[ty][tx];
+      if (ch === '#' || ch === 'X') { g.fillStyle = P.base; g.fillRect(tx * T, ty * T, T, T); }
+      else drawGroundTile(g, ch, tx, ty);
+    }
+    // 水坑邊緣
+    for (ty = 0; ty < MAP.H; ty++) for (tx = 0; tx < MAP.W; tx++) if (MAP.tiles[ty][tx] === '~') {
+      g.fillStyle = P.waterEdge;
+      if (at(tx, ty - 1) !== '~') g.fillRect(tx * T, ty * T, T, 2);
+      if (at(tx, ty + 1) !== '~') g.fillRect(tx * T, ty * T + T - 1, T, 1);
+      if (at(tx - 1, ty) !== '~') g.fillRect(tx * T, ty * T, 2, T);
+      if (at(tx + 1, ty) !== '~') g.fillRect(tx * T + T - 1, ty * T, 1, T);
+      g.fillStyle = P.waterRim;
+      if (at(tx, ty - 1) !== '~') g.fillRect(tx * T, ty * T - 2, T, 2);
+      if (at(tx, ty + 1) !== '~') g.fillRect(tx * T, ty * T + T, T, 2);
+      if (at(tx - 1, ty) !== '~') g.fillRect(tx * T - 2, ty * T - 2, 2, T + 4);
+      if (at(tx + 1, ty) !== '~') g.fillRect(tx * T + T, ty * T - 2, 2, T + 4);
+    }
+    // 2) 路面標線（讀 map.marks；虛線只畫在馬路／水泥／金屬板上）
+    function isRoad(x, y) { var r = MAP.tiles[y / T | 0]; return !!r && markable(r[x / T | 0]); }
+    function dashH(y, x0, x1, col) { g.fillStyle = col; for (var x = x0; x < x1; x += 14) for (var k = 0; k < 8; k++) if (isRoad(x + k, y)) g.fillRect(x + k, y, 1, 2); }
+    function dashV(x, y0, y1, col) { g.fillStyle = col; for (var y = y0; y < y1; y += 14) for (var k = 0; k < 8; k++) if (isRoad(x, y + k)) g.fillRect(x, y + k, 2, 1); }
+    function zebraV(x, y0, y1, col) { g.fillStyle = col; for (var y = y0 + 2; y < y1 - 2; y += 5) g.fillRect(x, y, 10, 2); }
+    function zebraH(y, x0, x1, col) { g.fillStyle = col; for (var x = x0 + 2; x < x1 - 2; x += 5) g.fillRect(x, y, 2, 10); }
+    var marks = MAP.marks || [];
+    for (i = 0; i < marks.length; i++) {
+      var m = marks[i], dim = m[4] === 'dim';
+      if (m[0] === 'dashH') dashH(m[1], m[2], m[3], dim ? P.laneDim : P.lane);
+      else if (m[0] === 'dashV') dashV(m[1], m[2], m[3], dim ? P.laneDim : P.lane);
+      else if (m[0] === 'zebraV') zebraV(m[1], m[2], m[3], P.white);
+      else if (m[0] === 'zebraH') zebraH(m[1], m[2], m[3], P.white);
+    }
+    // 3) 陰影
+    g.fillStyle = P.shadow;
+    for (i = 0; i < MAP.rects.length; i++) {
+      var rc = MAP.rects[i]; if (rc.type === 'pit') continue;
+      var d = rc.type === 'wall' ? 4 : 2;
+      g.fillRect(rc.x + d, rc.y + d, rc.w, rc.h);
+    }
+    // 4) 牆
+    for (ty = 0; ty < MAP.H; ty++) for (tx = 0; tx < MAP.W; tx++) {
+      ch = MAP.tiles[ty][tx];
+      if (ch === '#' || ch === 'X') drawWallTile(g, ch, tx, ty);
+    }
+    // 5) 物件（補給箱會開關，不畫進底圖）
+    for (i = 0; i < MAP.objects.length; i++) { o = MAP.objects[i]; if (o.type !== 'supply') drawObject(g, o); }
+    MAP = prevMap; P = prevP;
+    return c;
+  }
+
+  function buildSupplySprites() {
+    var on = mk(12, 12), g = ctxOf(on);
+    g.fillStyle = PAL.outline; g.fillRect(0, 0, 12, 12);
+    g.fillStyle = '#3fa66a'; g.fillRect(1, 1, 10, 10);
+    g.fillStyle = '#62cf8c'; g.fillRect(1, 1, 10, 1); g.fillRect(1, 1, 1, 10);
+    g.fillStyle = '#2a7448'; g.fillRect(1, 9, 10, 2);
+    g.fillStyle = '#f4f4ec'; g.fillRect(5, 3, 2, 6); g.fillRect(3, 5, 6, 2);
+    var off = mk(12, 12); g = ctxOf(off);
+    g.fillStyle = PAL.outline; g.fillRect(0, 0, 12, 12);
+    g.fillStyle = '#3a3c48'; g.fillRect(1, 1, 10, 10);
+    g.fillStyle = '#22232c'; g.fillRect(2, 2, 8, 8);
+    g.fillStyle = '#4c4f5e'; g.fillRect(1, 1, 10, 1);
+    return { on: on, off: off };
+  }
+
+  // ------------------------------------------------------------------ 角色
+  // 以「局部座標」描述俯視角色（lx 朝前、ly 朝右），再對 8 個方向做最近鄰取樣，
+  // 這樣斜向也是乾淨的像素，不會有旋轉後的模糊。
+  var S = 16, C = 8;
+  var POSES = 6; // 0,1 站立呼吸；2~5 走路四格
+
+  function hex(c) { return [parseInt(c.substr(1, 2), 16), parseInt(c.substr(3, 2), 16), parseInt(c.substr(5, 2), 16)]; }
+  function shade(c, k) { var a = hex(c); return [Math.max(0, Math.min(255, a[0] * k | 0)), Math.max(0, Math.min(255, a[1] * k | 0)), Math.max(0, Math.min(255, a[2] * k | 0))]; }
+
+  function genCharSheet(colorIdx) {
+    var col = PLAYER_COLORS[colorIdx % 16];
+    var jacket = hex(col[0]), jacketD = hex(col[1]);
+    var skin = hex(SKINS[colorIdx % SKINS.length]);
+    var hair = hex(HAIRS[(colorIdx * 5 + 1) % HAIRS.length]), hairD = shade(HAIRS[(colorIdx * 5 + 1) % HAIRS.length], 0.7);
+    var boots = [38, 34, 44], pack = shade(col[1], 0.62), out = hex(PAL.outline);
+    var style = colorIdx % 4; // 0 頭髮 1 鴨舌帽 2 鋼盔 3 兜帽
+    var capC = style === 1 ? shade(col[1], 0.85) : style === 2 ? [86, 96, 84] : jacketD;
+    var capH = style === 1 ? hex(col[0]) : style === 2 ? [128, 140, 122] : jacket;
+
+    var sheet = mk(S * POSES, S * 8), g = ctxOf(sheet);
+    var white = mk(S * POSES, S * 8), gw = ctxOf(white);
+
+    for (var dir = 0; dir < 8; dir++) for (var pose = 0; pose < POSES; pose++) {
+      var th = dir * Math.PI / 4, cs = Math.cos(th), sn = Math.sin(th);
+      var img = g.createImageData(S, S), d = img.data, filled = new Uint8Array(S * S);
+      var stride = pose >= 2 ? [2.3, 0, -2.3, 0][pose - 2] : 0;
+      var twist = pose >= 2 ? [0.16, 0, -0.16, 0][pose - 2] : 0;
+      var ry = pose === 1 ? 4.3 : 4.6, ct = Math.cos(twist), st = Math.sin(twist);
+      for (var py = 0; py < S; py++) for (var px = 0; px < S; px++) {
+        var wx = px + 0.5 - C, wy = py + 0.5 - C;
+        var lx = wx * cs + wy * sn, ly = -wx * sn + wy * cs;
+        var lightSide = (wx + wy) < 0.4; // 光從左上來
+        var c = null, ex, ey;
+        // 頭
+        ex = lx - 0.7; ey = ly;
+        if (ex * ex + ey * ey <= 2.3 * 2.3) {
+          if (style === 0) { c = ex > 1.1 ? skin : (lightSide ? hair : hairD); }
+          else if (style === 3) { c = ex > 1.0 && Math.abs(ey) < 1.7 ? skin : (lightSide ? capH : capC); }
+          else { c = ex > 1.5 ? skin : (lightSide ? capH : capC); if (style === 2 && Math.abs(ey) < 0.6 && ex < 1.2) c = [150, 162, 144]; }
+        }
+        // 帽簷
+        if (!c && style === 1 && lx > 2.6 && lx < 4.6 && Math.abs(ly) < 1.9) c = capC;
+        // 軀幹（肩膀）
+        if (!c) {
+          var tx2 = (lx + 0.4) * ct + ly * st, ty2 = -(lx + 0.4) * st + ly * ct;
+          if ((tx2 * tx2) / (2.8 * 2.8) + (ty2 * ty2) / (ry * ry) <= 1) {
+            c = lightSide ? jacket : jacketD;
+            if (tx2 < -1.5 && Math.abs(ty2) < 2.1) c = pack;            // 背包
+            else if (Math.abs(Math.abs(ty2) - 2.6) < 0.5 && tx2 > -1.3) c = shade(col[1], 0.8); // 背帶
+          }
+        }
+        // 腳
+        if (!c) {
+          ex = lx - (0.9 + stride); ey = ly - 2.0;
+          if ((ex * ex) / 3.0 + (ey * ey) / 1.5 <= 1) c = boots;
+          ex = lx - (0.9 - stride); ey = ly + 2.0;
+          if (!c && (ex * ex) / 3.0 + (ey * ey) / 1.5 <= 1) c = boots;
+        }
+        if (c) { var k = (py * S + px) * 4; d[k] = c[0]; d[k + 1] = c[1]; d[k + 2] = c[2]; d[k + 3] = 255; filled[py * S + px] = 1; }
+      }
+      // 外框
+      var wimg = gw.createImageData(S, S), wd = wimg.data;
+      for (py = 0; py < S; py++) for (px = 0; px < S; px++) {
+        var idx = py * S + px, kk = idx * 4;
+        if (filled[idx]) { wd[kk] = 255; wd[kk + 1] = 255; wd[kk + 2] = 255; wd[kk + 3] = 255; continue; }
+        var near = (px > 0 && filled[idx - 1]) || (px < S - 1 && filled[idx + 1]) || (py > 0 && filled[idx - S]) || (py < S - 1 && filled[idx + S]);
+        if (near) { d[kk] = out[0]; d[kk + 1] = out[1]; d[kk + 2] = out[2]; d[kk + 3] = 255; wd[kk] = 255; wd[kk + 1] = 255; wd[kk + 2] = 255; wd[kk + 3] = 255; }
+      }
+      g.putImageData(img, pose * S, dir * S);
+      gw.putImageData(wimg, pose * S, dir * S);
+    }
+    return { sheet: sheet, white: white };
+  }
+
+  // 屍體（頭朝右，繪製時再旋轉）
+  function genCorpse(colorIdx) {
+    var col = PLAYER_COLORS[colorIdx % 16], c = mk(20, 14), g = ctxOf(c);
+    var skin = SKINS[colorIdx % SKINS.length];
+    function r(x, y, w, h, f) { g.fillStyle = f; g.fillRect(x, y, w, h); }
+    r(1, 3, 18, 8, PAL.outline); r(3, 1, 12, 12, PAL.outline); r(14, 2, 6, 10, PAL.outline);
+    r(2, 4, 5, 2, '#26222c'); r(1, 8, 6, 2, '#26222c');           // 腿
+    r(7, 3, 7, 8, col[1]); r(7, 3, 7, 3, col[0]);                 // 身體
+    r(9, 1, 2, 2, skin); r(11, 11, 3, 2, skin);                   // 手
+    r(15, 4, 4, 6, HAIRS[(colorIdx * 5 + 1) % HAIRS.length]); r(17, 5, 2, 4, skin);
+    r(9, 6, 3, 3, PAL.blood[1]);
+    return c;
+  }
+
+  // 被壓制倒地（還活著）：跟屍體同一個身形，但沒有血泊，雙手抱頭
+  function genDowned(colorIdx) {
+    var col = PLAYER_COLORS[colorIdx % 16], c = mk(20, 14), g = ctxOf(c);
+    var skin = SKINS[colorIdx % SKINS.length];
+    function r(x, y, w, h, f) { g.fillStyle = f; g.fillRect(x, y, w, h); }
+    r(1, 3, 18, 8, PAL.outline); r(3, 2, 12, 10, PAL.outline); r(12, 1, 8, 12, PAL.outline);
+    r(2, 4, 5, 2, '#26222c'); r(2, 8, 5, 2, '#26222c');           // 腿（併攏）
+    r(7, 3, 7, 8, col[1]); r(7, 3, 7, 3, col[0]);                 // 身體
+    r(15, 4, 4, 6, HAIRS[(colorIdx * 5 + 1) % HAIRS.length]); r(17, 5, 2, 4, skin);   // 頭
+    r(13, 2, 4, 2, skin); r(13, 10, 4, 2, skin);                  // 兩隻手護著頭
+    r(13, 2, 1, 2, col[0]); r(13, 10, 1, 2, col[1]);
+    return c;
+  }
+
+  // ------------------------------------------------------------------ 武器（朝右，pivot 是握把）
+  function pix(rows, pal) {
+    var w = 0; rows.forEach(function (r) { if (r.length > w) w = r.length; });
+    var c = mk(w, rows.length), g = ctxOf(c);
+    rows.forEach(function (row, y) { for (var x = 0; x < row.length; x++) { var ch = row[x]; if (pal[ch]) { g.fillStyle = pal[ch]; g.fillRect(x, y, 1, 1); } } });
+    return c;
+  }
+  var WP = {
+    o: '#14121c', h: '#3a2a1e', w: '#b98a52', W: '#dcae6e', g: '#3c3f4c', G: '#5a5e70', s: '#aab4c4', S: '#eef2f8', b: '#7a5232', m: '#2a2c36', y: '#d9a441', r: '#b5472f', B: '#34507a', D: '#1e2a44', L: '#6a8ab8', V: '#9fd0e8',
+    // V0.2 新增
+    R: '#d96a4a', K: '#5c6b3c', k: '#3f4a2a', n: '#6f8a4a', c: '#58b8f0', C: '#2f7aa8', e: '#cfd6e0', E: '#8e97a6', t: '#e8e4d8', p: '#8c643a'
+  };
+  function buildWeapons() {
+    var list = [
+      { img: pix(['......oooooo.', 'ooooooWWWWWWo', 'ohhwwwwwwwwWo', 'ooooooWWWWWWo', '......oooooo.'], WP), px: 2, py: 2, hold: 3, len: 12 },                       // 0 球棍
+      { img: pix(['ooooooooooooooooo', 'ohhyoSSSSSSSSSSSo', 'oooo.ossssssssoo.', '.....ooooooooo...'], WP), px: 2, py: 1, hold: 3, len: 16 },               // 1 武士刀
+      { img: pix(['oooooooo', 'ohyoSSSo', 'oooooooo'], WP), px: 1, py: 1, hold: 4, len: 7 },                                                                  // 2 匕首
+      { img: pix(['....oooooooo.', 'oooooSSSSSSSo', 'ohhyoSSSSSSSo', 'oooo.osssssoo', '.....ooooooo.'], WP), px: 2, py: 2, hold: 3, len: 12 },                // 3 砍刀
+      { img: pix(['.ooo.', 'oDDDo', 'oBLDo', 'oBLDo', 'oBVDo', 'oBVDo', 'oBVDo', 'oBLDo', 'oBLDo', 'oBLDo', 'oBDDo', 'oDDDo', '.ooo.'], WP), px: 2, py: 6, hold: 6, len: 3 }, // 4 防暴盾
+      { img: pix(['oooooo.', 'ogGGGGo', 'oggooo.', 'ooo....'], WP), px: 1, py: 1, hold: 5, len: 6 },                                                          // 5 手槍
+      { img: pix(['...oooooooooooo', 'oooogGGGGGGGGGo', 'obbbgggmoooooo.', 'ooooooomo......', '......ooo......'], WP), px: 5, py: 1, hold: 3, len: 10 },    // 6 步槍
+      { img: pix(['......oooo..........', 'ooooooGGGGoooooooooo', 'obbbgGGGGGGGGGGGGGGo', 'obboogoooooooooooooo', 'ooo.ooo.............'], WP), px: 5, py: 2, hold: 3, len: 15 }, // 7 狙擊步槍
+      { img: pix(['oooooooooooooo', 'obbbgGGGGGGGGo', 'obbogwwwoooooo', 'ooo.ooooo.....'], WP), px: 4, py: 1, hold: 3, len: 10 },                                 // 8 霰彈槍
+      { img: pix(['.........ooooo', '.........oGGGo', 'oooooooooosGGo', 'ohhwwwwwwwsGGo', 'oooooooooosGGo', '.........ogggo', '.........ooooo'], WP), px: 2, py: 3, hold: 3, len: 13 }, // 9 碎顱猛擊的大鎚
+      // 10 拳頭：一雙紅色拳套（左右手各一，握在身體前方）
+      { img: pix(['.oooo.', 'otrRRo', 'otrrRo', 'otrrRo', '.oooo.', '......', '......', '......', '.oooo.', 'otrRRo', 'otrrRo', 'otrrRo', '.oooo.'], WP), px: 1, py: 6, hold: 5, len: 5 },
+      // 11 消防斧：紅色斧頭偏在握柄的一側，刃口是亮鋼
+      { img: pix(['..........ooooo.', '..........oSSSSo', '..........osssso', '..........orrRro', 'ooooooooooorrRro', 'oyhwwwwwwwwrrRro', 'ooooooooooorrroo', '..........ooooo.'], WP), px: 2, py: 5, hold: 3, len: 14 },
+      // 12 鐵鎚：短柄、對稱的黑鐵鎚頭
+      { img: pix(['.......ooooo', '.......oGGgo', 'oooooooosGgo', 'ohhywwwwsGgo', 'oooooooosGgo', '.......oGGgo', '.......ooooo'], WP), px: 2, py: 3, hold: 3, len: 10 },
+      // 13 長柄武器：長木桿、紅纓、槍頭
+      { img: pix(['.....................oooooo.', 'oooooooooooooooooooooorSSSoo', 'owwhwwwwwwwwwwwwwwwwwyrsSSSo', 'oooooooooooooooooooooorSSSoo', '.....................oooooo.'], WP), px: 6, py: 2, hold: 3, len: 22 },
+      // 14 衝鋒槍：短槍身、鐵絲槍托、直彈匣
+      { img: pix(['...ooooooooo', 'oooogGGGGGGo', 'ommggggmooo.', 'ooooo.omo...', '......omo...', '......ooo...'], WP), px: 4, py: 1, hold: 3, len: 8 },
+      // 15 輕機槍：長槍管、橄欖綠彈箱、槍口附近的腳架
+      { img: pix(['.....ooooo...........', 'oooooGGGGGooooooooooo', 'obbbgGGGGGGGGGGGGGGGo', 'obbognnnKooooooomoooo', 'ooo.onKKKo.....omo...', '....oooooo.....ooo...'], WP), px: 5, py: 2, hold: 3, len: 15 },
+      // 16 左輪：亮鋼槍管、鼓起的彈巢、木握把
+      { img: pix(['...ooo....', 'oooGGGoooo', 'obsGGGssSo', 'obboGooooo', 'obo.ooo...', 'ooo.......'], WP), px: 1, py: 2, hold: 5, len: 8 }
+    ];
+    list[17] = list[18] = list[19] = list[10];                    // 連打／痛扁／衝刺都是空手技能
+    // 20 / 21 / 22 手上的破片／閃光／煙霧彈
+    list[20] = { img: pix(['.oooo.', 'onnKyo', 'onKnKo', 'onnKko', '.oooo.'], WP), px: 2, py: 2, hold: 6, len: 4 };
+    list[21] = { img: pix(['.oooo.', 'oecCeo', 'oecCEo', 'oecCEo', '.oooo.'], WP), px: 2, py: 2, hold: 6, len: 4 };
+    list[22] = { img: pix(['.oooo.', 'oGnGGo', 'oGnGgo', 'oGnggo', '.oooo.'], WP), px: 2, py: 2, hold: 6, len: 4 };
+    return list;
+  }
+
+  // 飛行中的投擲物（5×5，索引 = code：1 破片、2 閃光、3 煙霧）
+  function buildGrenades() {
+    var out = [];
+    out[1] = pix(['.ooo.', 'onnyo', 'onKno', 'oKnko', '.ooo.'], WP);
+    out[2] = pix(['.ooo.', 'oecEo', 'oecEo', 'oecEo', '.ooo.'], WP);
+    out[3] = pix(['.ooo.', 'oGngo', 'oGngo', 'oGngo', '.ooo.'], WP);
+    out[0] = out[1];
+    return out;
+  }
+
+  // ------------------------------------------------------------------ 介面圖示（12×12）
+  var IP = {
+    o: '#14121c', w: '#eef2f8', b: '#d8d2c0', B: '#a39c8a', r: '#e5484d', R: '#9d2a33', y: '#f2c037', Y: '#a97f1c', c: '#3fd2c8', C: '#218a84',
+    g: '#5a5e70', G: '#aab4c4', k: '#2a2c36', n: '#6f8a4a', N: '#465a30', O: '#f08a3c', p: '#b668e8', P: '#74389f', u: '#3e9be6', U: '#235f9c',
+    s: '#e9b98c', S: '#c98d5e', t: '#9c8a62', T: '#6a5c42', e: '#4cc76a', m: '#7d8496'
+  };
+  var ICON_ROWS = {
+    // ---- 技能 ----
+    'skill:skull': ['...oooooo...', '..obbbbbbo..', '.obbbbrbbBo.', '.obbbbbrbBo.', '.obkkbrkkBo.', '.obkkbbkkBo.', '.obbbkkbbBo.', '..obbbbbBo..', '..obobobBo..', '..obobobBo..', '...oooooo...', '............'],
+    'skill:barrage': ['......ooooo.', '.OOO.osssSSo', '..OO.osssSSo', '.OOO.ooooooo', '...ooooo....', 'OO.osssSSo..', '.O.osssSSo..', 'OO.ooooooo..', '......ooooo.', '.OOO.osssSSo', '..OO.osssSSo', '......ooooo.'],
+    'skill:pound': ['....ooooo...', '...osssSSo..', '...osssSSo..', '...osssSSo..', '...orrrRRo..', '...ooooooo..', '.y...pp...y.', '..y.pppp.y..', 'y..pppppp..y', '.oooooooooo.', 'okkkkkkkkkko', 'oooooooooooo'],
+    'skill:rush': ['............', '.oo...oo....', '.oco..oco...', '.occo.occo..', '..occo.occo.', '...occo.occo', '...occo.occo', '..occo.occo.', '.occo.occo..', '.oco..oco...', '.oo...oo....', '............'],
+    // ---- 拳頭（武器欄用；武器圖本身只有兩顆小拳套，放進圖示看不清楚）----
+    'weapon:fists': ['............', '...oooooo...', '..orrrrrRo..', '.orrwrrrrRo.', '.orrrrrrrRo.', '.orrrrrrRRo.', '.oorrrrRRRo.', '.oroorrRRo..', '..oooooooo..', '..owwwwwGo..', '..owwwwwGo..', '..oooooooo..'],
+    // ---- 投擲物 ----
+    'throw:frag': ['....ooooo...', '....oGGGoyy.', '....oogoo.y.', '...onnnno.y.', '..onnNnnNo..', '.onnNnnNnNo.', '.onNnnNnnNo.', '.onnNnnNnNo.', '.onNnnNnNNo.', '..onNnNNNo..', '...oooooo...', '............'],
+    'throw:flash': ['....oooo.yy.', '....oGGo..y.', '...oogooo.y.', '...owwwGo...', '...ouuuUo...', '...owwwGo...', '...owkwGo...', '...owwwGo...', '...ouuuUo...', '...owwwGo...', '...oooooo...', '............'],
+    'throw:smoke': ['....oooo.yy.', '....oGGo..y.', '...oogooo.y.', '...ommmgo...', '...owwwGo...', '...ommmgo...', '...ommmgo...', '...oeeeNo...', '...ommmgo...', '...ommmgo...', '...oooooo...', '............'],
+    // ---- 裝備 ----
+    'equip:helmet': ['............', '....oooo....', '..oonnnnoo..', '.onnnnnnnNo.', '.onnnnnnnNo.', 'onnnnnnnnnNo', 'onnnnnnnnNNo', 'oNNNNNNNNNNo', 'oooooooooooo', '..ot....to..', '...ot..to...', '....oooo....'],
+    'equip:tac_helmet': ['....oooo....', '..ookkkkoo..', '.okkggkkkko.', '.okgkkkkkko.', 'okkkkkkkkkko', 'okooooooooko', 'okoccccCCoko', 'okoccCCCCoko', 'okooooooooko', 'okko....okko', '.oo......oo.', '............'],
+    'equip:light_vest': ['............', '..oo....oo..', '.oGGo..oGGo.', '.oGGoooGGmo.', '.oGGGGGGGmo.', '.oGGGGGGGmo.', '.oGmmmGGGmo.', '.oGmmmGGGmo.', '.oGGGGGGmmo.', '.ommmmmmmmo.', '..oooooooo..', '............'],
+    'equip:heavy_vest': ['ooo......ooo', 'ogoo....oogo', 'oggooooooggo', 'okkkkkkkkkko', 'okggggggggko', 'okgyygggggko', 'okggggggggko', 'okkkkkkkkkko', 'okgggkkgggko', 'okgggkkgggko', 'okkkkkkkkkko', '.oooooooooo.'],
+    'equip:ammo_rig': ['............', '.oyo.oyo.oyo', '.oyo.oyo.oyo', 'oooooooooooo', 'otttttttttTo', 'oooooooooooo', 'onnnonnnonno', 'onNnonNnonNo', 'onnnonnnonno', 'oNNNoNNNoNNo', 'oooooooooooo', '............'],
+    'equip:mobility': ['....ooooo...', '....omGGo...', 'cc..omGGo...', '....omGGo...', 'ccc.omGGo...', '....omGGoo..', 'cc..ommGGGo.', '...oommmGGGo', '...okkkkkkko', '...okkkkkkko', '...ooooooooo', '............'],
+    // ---- 模式 ----
+    'mode:ffa': ['ow........wo', 'oGw......wGo', '.oGw....wGo.', '..oGw..wGo..', '...oGwwGo...', '....oGGo....', '...oGwwGo...', '.yoGw..wGoy.', '.yyw....wyy.', '.tyy....yyt.', 'ott......tto', 'oo........oo'],
+    'mode:timed': ['....oyyo....', '.....oo.....', '...oooooo...', '..owwwwwwo..', '.owwwrwwwGo.', '.owwwrwwwGo.', '.owwwrrrwGo.', '.owwwwwwwGo.', '.owwwwwwGGo.', '..owwGGGGo..', '...oooooo...', '............'],
+    'mode:rotation': ['....cccc....', '..cccccccc..', '.ccc....ccc.', '.cc......ccc', 'ccccc.....c.', '.ccc........', '........yyy.', '.y.....yyyyy', 'yyy......yy.', '.yyy....yyy.', '..yyyyyyyy..', '....yyyy....'],
+    'mode:melee': ['............', '..oooooooo..', '.osososoSSo.', '.osssssssSo.', '.osssssssSoo', '.ossssssssSo', '.oooooosssSo', '.orrrrrossSo', '.orrrrroooo.', '.orrrrRo....', '.ooooooo....', '............'],
+    'mode:highdmg': ['.....r......', 'r...ryr...r.', '.r.ryyyr.r..', '..ryyyyyr...', '.ryywwwyyr..', 'ryyywywyyyr.', '.ryyyywyyr..', '.ryywwyyyr..', '.ryywwwyyr..', '..ryyyyyr...', '.r.rrrrr.r..', 'r.........r.']
+  };
+  var iconCache = {};
+  function uiIcon(key) {
+    if (iconCache[key]) return iconCache[key];
+    var rows = ICON_ROWS[key];
+    return rows ? (iconCache[key] = pix(rows, IP)) : null;
+  }
+
+  // ------------------------------------------------------------------ 地面物品圖（≤ 14×14）
+  // 把一張圖逆時針轉 45 度塞進 n×n（最近鄰取樣；太長的武器會縮小一點）
+  function diagIcon(src, n) {
+    var sw = src.width, sh = src.height, sd = ctxOf(src).getImageData(0, 0, sw, sh).data;
+    var out = mk(n, n), g = ctxOf(out), img = g.createImageData(n, n), d = img.data;
+    var k = Math.min(1, (n * 1.36) / sw), cs = Math.SQRT1_2, x, y;
+    for (y = 0; y < n; y++) for (x = 0; x < n; x++) {
+      var dx = x + 0.5 - n / 2, dy = y + 0.5 - n / 2;
+      // 目標朝右上（-45 度）：反推回來源座標
+      var u = (dx * cs - dy * cs) / k + sw / 2, v = (dx * cs + dy * cs) / k + sh / 2;
+      var ix = Math.floor(u), iy = Math.floor(v);
+      if (ix < 0 || iy < 0 || ix >= sw || iy >= sh) continue;
+      var si = (iy * sw + ix) * 4, di = (y * n + x) * 4;
+      if (sd[si + 3] < 128) continue;
+      d[di] = sd[si]; d[di + 1] = sd[si + 1]; d[di + 2] = sd[si + 2]; d[di + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    return out;
+  }
+  var ITEM_ROWS = {
+    // 彈藥箱：橄欖綠鐵箱，上面露出一排黃銅彈頭
+    2: ['..y.y.y.y...', '.oyoyoyoyo..', 'oooooooooooo', 'onnnnnnnnnNo', 'onyynnnnnnNo', 'onnnnnnnnnNo', 'oNNNNNNNNNNo', 'oooooooooooo'],
+    // 急救包：白底紅十字
+    3: ['...oooo...', '.ooo..ooo.', 'owwwwwwwwo', 'owwwrrwwGo', 'owwrrrrwGo', 'owwrrrrwGo', 'owwwrrwwGo', 'owGGGGGGGo', 'oooooooooo'],
+    // 護甲：藍灰色防彈板背心
+    4: ['.oo....oo.', 'ouuo..ouUo', 'ouuoooouUo', 'ouuuuuuuUo', 'oucccccuUo', 'oucccccuUo', 'ouuuuuuuUo', 'ouuuuuuUUo', 'oUUUUUUUUo', '.oooooooo.']
+  };
+  var itemCache = {};
+  function itemIcon(kind, sub) {
+    var key = kind + ':' + (sub | 0), c = itemCache[key];
+    if (c) return c;
+    if (kind === 1) {
+      var w = PA.Sprites.weapons && PA.Sprites.weapons[sub | 0];
+      if (!w) w = PA.Sprites.weapons[5];
+      c = (w.img.width <= 8 && w.img.height <= 13) ? w.img : diagIcon(w.img, 14);
+    } else if (kind === 5) {
+      c = uiIcon('throw:' + (['frag', 'frag', 'flash', 'smoke'][sub | 0] || 'frag'));
+    } else {
+      c = pix(ITEM_ROWS[kind] || ITEM_ROWS[2], IP);
+    }
+    return (itemCache[key] = c);
+  }
+
+  // ------------------------------------------------------------------ drawIcon：把圖示置中畫進任意大小的 canvas
+  function weaponIndex(id) {
+    if (typeof id === 'number') return id;
+    var cfg = PA.weaponConfig, i;
+    if (cfg && cfg.index && cfg.index[id] !== undefined) return cfg.index[id];
+    if (PA.WEAPONS) for (i = 0; i < PA.WEAPONS.length; i++) if (PA.WEAPONS[i] && PA.WEAPONS[i].id === id) return i;
+    return -1;
+  }
+  var THROW_BY_CODE = ['frag', 'frag', 'flash', 'smoke'], SKILL_BY_W = { 9: 'skull', 17: 'barrage', 18: 'pound', 19: 'rush' }, THROW_BY_W = { 20: 'frag', 21: 'flash', 22: 'smoke' };
+  function iconSource(kind, id) {
+    if (kind === 'weapon') {
+      var i = weaponIndex(id);
+      if (THROW_BY_W[i]) return { img: uiIcon('throw:' + THROW_BY_W[i]), diag: false };
+      if (i === 10) return { img: uiIcon('weapon:fists'), diag: false };
+      if (i >= 17 && i <= 19) return { img: uiIcon('skill:' + SKILL_BY_W[i]), diag: false };
+      var w = PA.Sprites.weapons && PA.Sprites.weapons[i];
+      return w ? { img: w.img, diag: true } : null;
+    }
+    if (kind === 'skill' && typeof id === 'number') id = SKILL_BY_W[id];
+    if (kind === 'throw' && typeof id === 'number') id = THROW_BY_CODE[id];
+    var img = uiIcon(kind + ':' + id);
+    return img ? { img: img, diag: false } : null;
+  }
+  function drawIcon(canvas, kind, id) {
+    if (!canvas || !canvas.getContext) return;
+    var g = canvas.getContext('2d'), W = canvas.width, H = canvas.height;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, W, H);
+    g.imageSmoothingEnabled = false;
+    var src = iconSource(kind, id);
+    if (!src || !src.img) return;
+    var img = src.img, iw = img.width, ih = img.height;
+    function q(s) { return s >= 1 ? Math.floor(s) : s; }                    // 放大只用整數倍，像素才不會糊
+    var sH = q(Math.min((W - 2) / iw, (H - 2) / ih));
+    var sD = q(Math.min(W - 2, H - 2) / ((iw + ih) * Math.SQRT1_2));
+    if (sH <= 0) return;
+    if (src.diag && sD > sH) {
+      // 細長的武器斜放（朝右上）比較放得大
+      g.save(); g.translate(W / 2, H / 2); g.rotate(-Math.PI / 4); g.scale(sD, sD);
+      g.drawImage(img, -iw / 2, -ih / 2); g.restore();
+    } else {
+      var dw = Math.max(1, Math.round(iw * sH)), dh = Math.max(1, Math.round(ih * sH));
+      g.drawImage(img, 0, 0, iw, ih, (W - dw) >> 1, (H - dh) >> 1, dw, dh);
+    }
+  }
+
+  // 血跡印章
+  function buildSplats() {
+    var out = [], shapes = [
+      ['.x.', 'xxx', '.x.'], ['xx.', 'xxx', '.xx'], ['.xx..', 'xxxx.', '.xxxx', '..xx.'],
+      ['..xx...', '.xxxxx.', 'xxxxxxx', '.xxxxx.', '..xxx..'], ['x.x', '.x.', 'x..'], ['xx', 'xx'],
+      ['...xxx....', '.xxxxxxx..', 'xxxxxxxxx.', 'xxxxxxxxxx', '.xxxxxxxx.', '..xxxxx...', '...xx.....']
+    ];
+    for (var v = 0; v < PAL.blood.length; v++) {
+      var row = [];
+      for (var i = 0; i < shapes.length; i++) row.push(pix(shapes[i], { x: PAL.blood[v] }));
+      out.push(row);
+    }
+    return out;
+  }
+
+  var charCache = {}, corpseCache = {}, downedCache = {}, layerCache = {};
+  PA.Sprites = {
+    mk: mk, ctxOf: ctxOf, rng: rng,
+    // 地圖底圖不在這裡建：等知道要打哪張地圖，再由 mapLayer(map) 建（每張只建一次）
+    init: function () {
+      this.supply = buildSupplySprites();
+      this.weapons = buildWeapons();
+      this.grenade = buildGrenades();
+      this.splats = buildSplats();
+    },
+    mapLayer: function (map) {
+      map = map || PA.MAP;
+      var key = map.id || 'ruins';
+      if (!layerCache[key] || layerCache[key].src !== map) layerCache[key] = { src: map, canvas: buildMapLayer(map) };
+      return layerCache[key].canvas;
+    },
+    themeOf: themeOf,
+    char: function (colorIdx) { return charCache[colorIdx] || (charCache[colorIdx] = genCharSheet(colorIdx)); },
+    corpse: function (colorIdx) { return corpseCache[colorIdx] || (corpseCache[colorIdx] = genCorpse(colorIdx)); },
+    downed: function (colorIdx) { return downedCache[colorIdx] || (downedCache[colorIdx] = genDowned(colorIdx)); },
+    weapons: null, grenade: null, supply: null, splats: null,
+    itemIcon: function (kind, sub) { if (!this.weapons) this.init(); return itemIcon(kind, sub); },
+    drawIcon: function (canvas, kind, id) { if (!this.weapons) this.init(); drawIcon(canvas, kind, id); },
+    S: S, POSES: POSES
+  };
+})();

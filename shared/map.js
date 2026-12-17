@@ -1,0 +1,394 @@
+/*
+ * PIXEL ARENA - 地圖引擎與碰撞（伺服器與瀏覽器共用）
+ *
+ * 地圖用程式建出來，每格 16 px。伺服器用它做權威碰撞與彈道判定，
+ * 瀏覽器用同一份資料畫圖與預測移動，所以兩邊永遠一致。
+ *
+ * V0.2：改成「地圖工廠」。createMap(def) 會回傳一張獨立的地圖（各自的碰撞資料、
+ * 重生點、補給箱、物品刷新點）。這個檔案本身內建 V0.1 的「都市廢墟」，
+ * 其餘四張新地圖在 shared/maps.js。
+ *
+ * 地磚字元：
+ *   '#' 建築牆（擋人、擋子彈）      'X' 實心廢墟／岩壁（擋人、擋子彈）
+ *   '~' 坑洞積水（擋人、不擋子彈）
+ *   可以走的地面（只影響外觀）：'.' 馬路  ':' 人行道  '_' 室內地板  ',' 泥土碎石  '+' 廣場地磚
+ *                              'c' 水泥地  '=' 金屬板  'g' 草地  's' 沙地
+ * 物件（車、路障、箱子、貨櫃、沙包、機具、柱子、補給箱）是獨立的矩形，全部擋人也擋子彈。
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./config.js'));
+  else { root.PA = root.PA || {}; root.PA.MAP_ENGINE = factory(root.PA.CFG); }
+})(typeof self !== 'undefined' ? self : this, function (CFG) {
+  'use strict';
+
+  var T = CFG.TILE;
+  var CELL = 32; // 空間索引的格子大小
+
+  /*
+   * def: { id, name, theme, W, H, build(h) }
+   * build(h) 裡可以用的工具（座標單位是「格」，物件座標是中心點、可帶小數）：
+   *   h.fill(x0,y0,x1,y1,c)  h.hollow(x0,y0,x1,y1,floor)  h.set(x,y,c)
+   *   h.carH/carV(cx,cy,v)  h.barH/barV(cx,cy)  h.crate(cx,cy,v)  h.barrel(cx,cy)
+   *   h.containerH/containerV(cx,cy,v)  h.sandH/sandV(cx,cy)  h.machine(cx,cy,v)  h.pillar(cx,cy)
+   *   h.supply(cx,cy)   補給箱（按 E：回血並補滿備彈）
+   *   h.spawn(cx,cy)    重生點
+   *   h.item(cx,cy,kind,sub)  物品刷新點；kind: 'weapon' | 'ammo' | 'med' | 'armor' | 'throw'
+   *                           sub: 指定武器 id（weapon）或投擲物 id（throw），不寫就由伺服器輪流出
+   *   h.mark(type,a,b,c,style) 路面標線（只影響外觀）：'dashH' y,x0,x1 | 'dashV' x,y0,y1 | 'zebraV' x,y0,y1 | 'zebraH' y,x0,x1（像素）
+   */
+  function createMap(def) {
+  var W = def.W, H = def.H;
+  function build() {
+    var g = [], x, y;
+    for (y = 0; y < H; y++) { g.push([]); for (x = 0; x < W; x++) g[y].push(def.base || ':'); }
+    var objects = [], spawns = [], supplies = [], items = [], marks = [];
+    function fill(x0, y0, x1, y1, c) {
+      for (var yy = y0; yy <= y1; yy++) for (var xx = x0; xx <= x1; xx++) g[yy][xx] = c;
+    }
+    function obj(type, cx, cy, w, h, variant) {
+      objects.push({ type: type, x: Math.round(cx * T - w / 2), y: Math.round(cy * T - h / 2), w: w, h: h, v: variant || 0 });
+    }
+    var h = {
+      W: W, H: H, T: T,
+      fill: fill,
+      hollow: function (x0, y0, x1, y1, floor) { fill(x0, y0, x1, y1, '#'); fill(x0 + 1, y0 + 1, x1 - 1, y1 - 1, floor || '_'); },
+      set: function (xx, yy, c) { g[yy][xx] = c; },
+      obj: obj,
+      carH: function (cx, cy, v) { obj('car', cx, cy, 30, 14, v); },
+      carV: function (cx, cy, v) { obj('car', cx, cy, 14, 30, v); },
+      barH: function (cx, cy) { obj('barrier', cx, cy, 16, 6); },
+      barV: function (cx, cy) { obj('barrier', cx, cy, 6, 16); },
+      crate: function (cx, cy, v) { obj('crate', cx, cy, 12, 12, v); },
+      barrel: function (cx, cy) { obj('barrel', cx, cy, 8, 8); },
+      containerH: function (cx, cy, v) { obj('container', cx, cy, 34, 14, v); },
+      containerV: function (cx, cy, v) { obj('container', cx, cy, 14, 34, v); },
+      sandH: function (cx, cy) { obj('sandbag', cx, cy, 18, 7); },
+      sandV: function (cx, cy) { obj('sandbag', cx, cy, 7, 18); },
+      machine: function (cx, cy, v) { obj('machine', cx, cy, 22, 14, v); },
+      pillar: function (cx, cy) { obj('pillar', cx, cy, 10, 10); },
+      supply: function (cx, cy) { supplies.push({ x: cx * T, y: cy * T }); obj('supply', cx, cy, 10, 10, supplies.length - 1); },
+      spawn: function (cx, cy) { spawns.push({ x: cx * T, y: cy * T }); },
+      item: function (cx, cy, kind, sub) { items.push({ x: cx * T, y: cy * T, kind: kind, sub: sub || null }); },
+      mark: function (type, a, b, c, style) { marks.push([type, a, b, c, style || 'lane']); }
+    };
+    def.build(h);
+    return { g: g, objects: objects, spawns: spawns, supplies: supplies, items: items, marks: marks };
+  }
+
+  // ---------- 把地磚合併成矩形 ----------
+  function solidClass(c) { return (c === '#' || c === 'X') ? 2 : (c === '~' ? 1 : 0); }
+
+  function mergeTiles(g) {
+    var rects = [], open = {}, y, x;
+    for (y = 0; y < H; y++) {
+      var runs = [];
+      x = 0;
+      while (x < W) {
+        var cls = solidClass(g[y][x]);
+        if (!cls) { x++; continue; }
+        var x0 = x;
+        while (x < W && solidClass(g[y][x]) === cls) x++;
+        runs.push({ x0: x0, x1: x - 1, cls: cls });
+      }
+      var next = {};
+      for (var i = 0; i < runs.length; i++) {
+        var r = runs[i], key = r.x0 + '_' + r.x1 + '_' + r.cls;
+        if (open[key]) { open[key].h += T; next[key] = open[key]; }
+        else {
+          var rect = { x: r.x0 * T, y: y * T, w: (r.x1 - r.x0 + 1) * T, h: T, bullet: r.cls === 2, type: r.cls === 2 ? 'wall' : 'pit' };
+          rects.push(rect); next[key] = rect;
+        }
+      }
+      open = next;
+    }
+    return rects;
+  }
+
+  var raw = build();
+  var rects = mergeTiles(raw.g);
+  var objStart = rects.length;
+  raw.objects.forEach(function (o, i) {
+    rects.push({ x: o.x, y: o.y, w: o.w, h: o.h, bullet: true, type: o.type, obj: i });
+  });
+
+  // ---------- 空間索引 ----------
+  var GW = Math.ceil(W * T / CELL), GH = Math.ceil(H * T / CELL);
+  var grid = [];
+  for (var gi = 0; gi < GW * GH; gi++) grid.push([]);
+  rects.forEach(function (r, idx) {
+    var cx0 = Math.max(0, Math.floor(r.x / CELL)), cx1 = Math.min(GW - 1, Math.floor((r.x + r.w - 0.001) / CELL));
+    var cy0 = Math.max(0, Math.floor(r.y / CELL)), cy1 = Math.min(GH - 1, Math.floor((r.y + r.h - 0.001) / CELL));
+    for (var cy = cy0; cy <= cy1; cy++) for (var cx = cx0; cx <= cx1; cx++) grid[cy * GW + cx].push(idx);
+  });
+  var stamp = new Int32Array(rects.length), stampId = 0;
+
+  function forRects(x0, y0, x1, y1, fn) {
+    stampId++;
+    var cx0 = Math.max(0, Math.floor(x0 / CELL)), cx1 = Math.min(GW - 1, Math.floor(x1 / CELL));
+    var cy0 = Math.max(0, Math.floor(y0 / CELL)), cy1 = Math.min(GH - 1, Math.floor(y1 / CELL));
+    for (var cy = cy0; cy <= cy1; cy++) for (var cx = cx0; cx <= cx1; cx++) {
+      var cell = grid[cy * GW + cx];
+      for (var i = 0; i < cell.length; i++) {
+        var idx = cell[i];
+        if (stamp[idx] === stampId) continue;
+        stamp[idx] = stampId;
+        fn(rects[idx], idx);
+      }
+    }
+  }
+
+  // 圓形 vs 所有擋人的矩形：把圓推出來。out = {x, y}
+  var tmp = { x: 0, y: 0 };
+  function resolveCircle(x, y, r, out) {
+    out = out || tmp;
+    for (var iter = 0; iter < 3; iter++) {
+      var moved = false;
+      forRects(x - r, y - r, x + r, y + r, function (rc) {
+        var cx = x < rc.x ? rc.x : (x > rc.x + rc.w ? rc.x + rc.w : x);
+        var cy = y < rc.y ? rc.y : (y > rc.y + rc.h ? rc.y + rc.h : y);
+        var dx = x - cx, dy = y - cy, d2 = dx * dx + dy * dy;
+        if (d2 >= r * r) return;
+        if (d2 > 1e-9) {
+          var d = Math.sqrt(d2), push = r - d;
+          x += dx / d * push; y += dy / d * push;
+        } else {
+          // 圓心在矩形裡面：往最近的邊推出去
+          var l = x - rc.x, rr = rc.x + rc.w - x, t = y - rc.y, b = rc.y + rc.h - y;
+          var m = Math.min(l, rr, t, b);
+          if (m === l) x = rc.x - r; else if (m === rr) x = rc.x + rc.w + r;
+          else if (m === t) y = rc.y - r; else y = rc.y + rc.h + r;
+        }
+        moved = true;
+      });
+      if (!moved) break;
+    }
+    out.x = x; out.y = y;
+    return out;
+  }
+
+  // 移動圓形（長距離會拆成小步，避免穿牆）
+  function moveCircle(x, y, dx, dy, r, out) {
+    out = out || tmp;
+    var dist = Math.sqrt(dx * dx + dy * dy);
+    var steps = Math.max(1, Math.ceil(dist / (r * 0.8)));
+    var sx = dx / steps, sy = dy / steps;
+    for (var i = 0; i < steps; i++) {
+      resolveCircle(x + sx, y + sy, r, out);
+      x = out.x; y = out.y;
+    }
+    out.x = x; out.y = y;
+    return out;
+  }
+
+  function circleBlocked(x, y, r) {
+    var hit = false;
+    forRects(x - r, y - r, x + r, y + r, function (rc) {
+      if (hit) return;
+      var cx = x < rc.x ? rc.x : (x > rc.x + rc.w ? rc.x + rc.w : x);
+      var cy = y < rc.y ? rc.y : (y > rc.y + rc.h ? rc.y + rc.h : y);
+      var dx = x - cx, dy = y - cy;
+      if (dx * dx + dy * dy < r * r - 1e-6) hit = true;
+    });
+    return hit;
+  }
+
+  // 線段 vs 擋子彈的矩形。回傳 null 或 {t, x, y, nx, ny, rect}，t 介於 0~1。
+  function raycast(x0, y0, x1, y1) {
+    var best = null, dx = x1 - x0, dy = y1 - y0;
+    forRects(Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1), function (rc) {
+      if (!rc.bullet) return;
+      var tmin = 0, tmax = 1, nx = 0, ny = 0, t1, t2, n;
+      if (Math.abs(dx) < 1e-9) { if (x0 < rc.x || x0 > rc.x + rc.w) return; }
+      else {
+        t1 = (rc.x - x0) / dx; t2 = (rc.x + rc.w - x0) / dx; n = -1;
+        if (t1 > t2) { var s = t1; t1 = t2; t2 = s; n = 1; }
+        if (t1 > tmin) { tmin = t1; nx = n; ny = 0; }
+        if (t2 < tmax) tmax = t2;
+        if (tmin > tmax) return;
+      }
+      if (Math.abs(dy) < 1e-9) { if (y0 < rc.y || y0 > rc.y + rc.h) return; }
+      else {
+        t1 = (rc.y - y0) / dy; t2 = (rc.y + rc.h - y0) / dy; n = -1;
+        if (t1 > t2) { var s2 = t1; t1 = t2; t2 = s2; n = 1; }
+        if (t1 > tmin) { tmin = t1; nx = 0; ny = n; }
+        if (t2 < tmax) tmax = t2;
+        if (tmin > tmax) return;
+      }
+      if (!best || tmin < best.t) best = { t: tmin, nx: nx, ny: ny, rect: rc };
+    });
+    if (best) { best.x = x0 + dx * best.t; best.y = y0 + dy * best.t; }
+    return best;
+  }
+
+  function lineOfSight(x0, y0, x1, y1) { return !raycast(x0, y0, x1, y1); }
+
+  /*
+   * 玩家移動一步（固定步長 CFG.DT）。伺服器與客戶端預測都用這個函式，
+   * 所以同樣的輸入一定得到同樣的結果。
+   *   p: { x, y, st(體力), ex(是否力竭) }  會被直接修改
+   *   bits: 輸入位元   speedMult: 速度倍率（武器、舉盾、蓄力…）   canSprint: 目前能否衝刺
+   *   eq: 裝備的體力倍率 { drainMult, regenMult }，可省略
+   */
+  function stepPlayer(p, bits, speedMult, canSprint, eq) {
+    var IN = CFG.IN, DT = CFG.DT;
+    var mx = ((bits & IN.RIGHT) ? 1 : 0) - ((bits & IN.LEFT) ? 1 : 0);
+    var my = ((bits & IN.DOWN) ? 1 : 0) - ((bits & IN.UP) ? 1 : 0);
+    var moving = (mx !== 0 || my !== 0) && speedMult > 0;
+    var sprint = moving && (bits & IN.SPRINT) !== 0 && canSprint && !p.ex && p.st > 0;
+    if (sprint) {
+      p.st -= CFG.STAMINA_DRAIN * (eq ? eq.drainMult : 1) * DT;
+      if (p.st <= 0) { p.st = 0; p.ex = 1; }
+    } else {
+      p.st = Math.min(CFG.STAMINA_MAX, p.st + CFG.STAMINA_REGEN * (eq ? eq.regenMult : 1) * DT);
+      if (p.ex && p.st >= CFG.STAMINA_RECOVER) p.ex = 0;
+    }
+    if (moving) {
+      var k = (mx !== 0 && my !== 0) ? 0.7071067811865476 : 1;
+      var sp = CFG.BASE_SPEED * speedMult * (sprint ? CFG.SPRINT_MULT : 1) * DT * k;
+      var o = moveCircle(p.x, p.y, mx * sp, my * sp, CFG.PLAYER_R);
+      p.x = o.x; p.y = o.y;
+    }
+    p.moving = moving; p.sprinting = sprint;
+    return p;
+  }
+
+  return {
+    id: def.id, name: def.name, theme: def.theme || def.id,
+    W: W, H: H, T: T, PW: W * T, PH: H * T,
+    tiles: raw.g, objects: raw.objects, spawns: raw.spawns, supplies: raw.supplies, items: raw.items, marks: raw.marks,
+    rects: rects, objStart: objStart,
+    resolveCircle: resolveCircle, moveCircle: moveCircle, circleBlocked: circleBlocked,
+    raycast: raycast, lineOfSight: lineOfSight, stepPlayer: stepPlayer,
+    ascii: function () { return raw.g.map(function (r) { return r.join(''); }).join('\n'); }
+  };
+  } // createMap
+
+  // ================================================================== V0.1 地圖：都市廢墟（內容與 V0.1 完全相同，只多了物品刷新點）
+  var RUINS = {
+    id: 'ruins', name: '都市廢墟', theme: 'ruins', W: 64, H: 44, base: ':',
+    build: function (h) {
+      var W = h.W, H = h.H, fill = h.fill, hollow = h.hollow, set = h.set, carH = h.carH, carV = h.carV, barH = h.barH, barV = h.barV,
+        crate = h.crate, barrel = h.barrel, supply = h.supply, spawn = h.spawn, item = h.item, T = h.T;
+      // ---------- 外牆 ----------
+      fill(0, 0, W - 1, 0, 'X'); fill(0, H - 1, W - 1, H - 1, 'X');
+      fill(0, 0, 0, H - 1, 'X'); fill(W - 1, 0, W - 1, H - 1, 'X');
+
+      // ---------- 馬路 ----------
+      fill(1, 6, 62, 8, '.');      // 北橫街
+      fill(1, 35, 62, 37, '.');    // 南橫街
+      fill(8, 1, 10, 42, '.');     // 西縱街
+      fill(53, 1, 55, 42, '.');    // 東縱街
+      fill(1, 19, 62, 24, '.');    // 中央大道（東西向）
+      fill(29, 1, 34, 42, '.');    // 中央大道（南北向）
+      fill(26, 16, 37, 27, '+');   // 中央廣場
+
+      // ---------- 西北街區：倉庫 ----------
+      hollow(12, 10, 21, 16);
+      set(15, 16, '_'); set(16, 16, '_');          // 南門
+      set(21, 12, '_'); set(21, 13, '_');          // 東門
+      set(12, 10, ','); set(13, 10, ','); set(12, 11, ','); // 西北角被炸開
+      fill(24, 10, 26, 12, 'X');                   // 實心廢墟
+      crate(14.5, 12.5, 0); crate(15.5, 12.5, 1); crate(14.5, 13.5, 1);
+      crate(19, 14.6, 0);
+      supply(17.5, 11.6);
+
+      // ---------- 東北街區：辦公樓（有隔間）----------
+      hollow(42, 10, 51, 16);
+      set(46, 16, '_'); set(47, 16, '_');          // 南門
+      set(42, 12, '_'); set(42, 13, '_');          // 西門
+      set(51, 14, '_');                            // 東側破口
+      fill(47, 11, 47, 13, '#');                   // 隔間牆（下方留通道）
+      fill(37, 10, 39, 12, 'X');
+      crate(44.5, 14.6, 1); crate(49.5, 11.6, 0); crate(49.5, 12.6, 1);
+      supply(44.5, 11.6);
+
+      // ---------- 西南街區：停車場 ----------
+      fill(12, 26, 21, 33, ',');
+      fill(12, 26, 21, 26, '#'); fill(12, 33, 21, 33, '#');
+      fill(12, 26, 12, 33, '#'); fill(21, 26, 21, 33, '#');
+      fill(15, 26, 18, 26, ',');                   // 北側大缺口
+      fill(21, 29, 21, 31, ',');                   // 東側出入口
+      set(12, 30, ','); set(16, 33, ','); set(17, 33, ',');
+      carV(14, 29.2, 0); carV(16, 29.2, 1); carV(19, 28.6, 2);
+      carH(15, 31.9, 3);
+      barrel(19.5, 31.6); barrel(20.1, 32.2);
+      supply(18.5, 31.2);
+      fill(24, 31, 26, 33, 'X');
+
+      // ---------- 東南街區：倒塌的大樓（中間有彈坑）----------
+      fill(42, 26, 51, 33, ',');
+      fill(42, 26, 46, 26, '#'); fill(50, 26, 51, 26, '#');
+      fill(42, 26, 42, 28, '#'); fill(42, 32, 42, 33, '#');
+      fill(42, 33, 45, 33, '#'); fill(49, 33, 51, 33, '#');
+      fill(51, 26, 51, 29, '#'); set(51, 33, '#'); set(51, 32, '#');
+      fill(45, 29, 47, 30, '~');                   // 彈坑
+      set(44, 28, 'X'); set(49, 31, 'X'); set(48, 28, 'X');
+      crate(43.6, 31.5, 0); crate(49.6, 27.6, 1);
+      supply(47.5, 31.6);
+      fill(37, 31, 39, 33, 'X');
+
+      // ---------- 北側邊帶 ----------
+      fill(13, 2, 17, 3, 'X'); fill(23, 1, 26, 2, 'X');
+      fill(37, 1, 40, 2, 'X'); fill(45, 2, 49, 3, 'X');
+      // ---------- 南側邊帶 ----------
+      fill(13, 40, 16, 41, 'X'); fill(22, 41, 26, 42, 'X');
+      fill(37, 41, 41, 42, 'X'); fill(46, 40, 50, 41, 'X');
+      // ---------- 西側邊帶 ----------
+      fill(2, 11, 5, 13, 'X'); fill(1, 28, 3, 30, 'X');
+      fill(3, 2, 5, 3, 'X'); fill(3, 40, 5, 41, 'X');
+      // ---------- 東側邊帶 ----------
+      fill(58, 11, 61, 13, 'X'); fill(60, 28, 62, 30, 'X');
+      fill(58, 2, 60, 3, 'X'); fill(58, 40, 60, 41, 'X');
+      // 邊帶上的小掩體
+      crate(6.5, 16.5, 0); crate(6.5, 17.5, 1); crate(57.5, 16.5, 1); crate(57.5, 17.5, 0);
+      crate(20.5, 4.5, 0); crate(43.5, 4.6, 1); crate(19.5, 39.5, 1); crate(44.5, 39.4, 0);
+      barrel(4.5, 33.5); barrel(59.5, 33.5); barrel(31.5, 2.5); barrel(32.2, 41.4);
+
+      // ---------- 中央廣場：乾涸噴水池與路障 ----------
+      fill(30, 21, 33, 22, '~');
+      barH(31, 19.6); barH(33, 19.6); barH(31, 24.4); barH(33, 24.4);
+      barV(28.4, 21); barV(28.4, 23); barV(35.6, 21); barV(35.6, 23);
+      supply(32, 18);
+      crate(27.5, 17.5, 0); crate(36.5, 26.5, 1); crate(36.5, 17.5, 1); crate(27.5, 26.5, 0);
+
+      // ---------- 路上的廢棄車與路障 ----------
+      carH(15, 20.6, 0); carH(20, 22.9, 2); carH(44, 22.6, 1); carH(49, 20.4, 3);
+      carV(30.4, 11, 2); carV(33.3, 13.6, 0); carV(30.6, 31, 1); carV(33.4, 33.5, 3);
+      carH(19, 7, 1); carH(41, 7.4, 2); carH(23, 36.4, 3); carH(46, 36, 0);
+      carV(9, 14, 3); carV(9.4, 30, 1); carV(54, 15, 0); carV(54.4, 29, 2);
+      barV(24, 20.5); barV(24, 22.5); barV(40, 21); barV(40, 23);
+      barH(30.5, 15); barH(33, 15.4); barH(30.5, 28.6); barH(33, 29);
+      barH(9, 19); barH(54, 25); barH(9.5, 24.6); barH(54.5, 19.4);
+      barV(26, 7); barV(38, 7.5); barV(27, 36); barV(39, 36.6);
+      crate(36.2, 20, 1); crate(27.8, 24, 0);
+      barrel(22.5, 18.5); barrel(41.5, 25.5); barrel(11.6, 21.5); barrel(52.4, 22.5);
+
+      // ---------- 重生點（盡量放在有牆遮蔽的角落）----------
+      spawn(2, 1.8); spawn(6.5, 4.5); spawn(61.5, 1.8); spawn(57, 4.5);
+      spawn(2, 42); spawn(6.5, 39.5); spawn(61.5, 42); spawn(57, 39.5);
+      spawn(20, 1.8); spawn(43, 1.8); spawn(19, 42); spawn(44, 42);
+      spawn(2, 15.5); spawn(2.5, 26.5); spawn(61.5, 15.5); spawn(61, 26.5);
+      spawn(19, 11.5); spawn(49.5, 14.5); spawn(13.6, 32); spawn(50.5, 30.5);
+      spawn(27.5, 4); spawn(36.5, 4); spawn(27.5, 39.5); spawn(36, 39.5);
+      // ---------- V0.2：路面標線改成資料（外觀與 V0.1 相同）----------
+      h.mark('dashH', 22 * T - 1, T, 63 * T, 'lane'); h.mark('dashV', 32 * T - 1, T, 43 * T, 'lane');
+      h.mark('dashH', 7 * T + 7, T, 63 * T, 'dim'); h.mark('dashH', 36 * T + 7, T, 63 * T, 'dim');
+      h.mark('dashV', 9 * T + 7, T, 43 * T, 'dim'); h.mark('dashV', 54 * T + 7, T, 43 * T, 'dim');
+      h.mark('zebraV', 23 * T + 3, 19 * T, 25 * T); h.mark('zebraV', 39 * T + 3, 19 * T, 25 * T);
+      h.mark('zebraH', 13 * T + 3, 29 * T, 35 * T); h.mark('zebraH', 29 * T + 3, 29 * T, 35 * T);
+      h.mark('zebraV', 11 * T + 3, 19 * T, 25 * T); h.mark('zebraV', 51 * T + 3, 19 * T, 25 * T);
+
+      // ---------- V0.2：物品刷新點 ----------
+      item(16.5, 14.2, 'weapon'); item(48.5, 14.5, 'weapon'); item(17, 27.8, 'weapon'); item(44.5, 30.5, 'weapon');
+      item(32, 25.6, 'weapon'); item(4.5, 21.5, 'weapon'); item(59.5, 21.5, 'weapon');
+      item(9.5, 5, 'ammo'); item(54.5, 5, 'ammo'); item(9.5, 39, 'ammo'); item(54.5, 39, 'ammo');
+      item(32, 9, 'med'); item(32, 34.5, 'med'); item(22.5, 21.5, 'med'); item(41.5, 21.5, 'med');
+      item(32, 4.5, 'armor'); item(32, 39.5, 'armor');
+      item(12.5, 21.5, 'throw'); item(51.5, 21.5, 'throw'); item(32, 13, 'throw'); item(32, 30.5, 'throw');
+    }
+  };
+
+  var ruins = createMap(RUINS);
+  ruins.create = createMap;   // 給 shared/maps.js 建立其他地圖用
+  return ruins;
+});

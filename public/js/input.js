@@ -1,0 +1,96 @@
+/*
+ * PIXEL ARENA - 鍵盤與滑鼠
+ * WASD 移動、Shift 衝刺、R 裝填、Q / F / C 三個技能欄（碎顱猛擊按住蓄力）、G 投擲、
+ * 1~9 與滾輪換武器、E 互動（補給箱、撿武器）、Tab 排行榜、Esc 設定、
+ * 滑鼠瞄準、左鍵攻擊/射擊、右鍵特殊操作（舉盾、狙擊穩定瞄準、輕拋投擲物）。
+ */
+(function () {
+  'use strict';
+  var PA = window.PA, IN = PA.CFG.IN;
+  var keys = {}, mouse = { x: 0, y: 0, left: false, right: false, inside: false };
+  // 按一下就放開也至少送出一步（不然 30Hz 取樣可能漏掉很短的按鍵）
+  var latch = { fire: false, k1: false, k2: false, k3: false, thr: false };
+  var handlers = {};
+  var enabled = false;
+
+  function emit(name, a) { if (handlers[name]) handlers[name](a); }
+  function typing(e) { var t = e.target; return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT'); }
+
+  var GAME_KEYS = {
+    KeyW: 1, ArrowUp: 1, KeyS: 1, ArrowDown: 1, KeyA: 1, ArrowLeft: 1, KeyD: 1, ArrowRight: 1, ShiftLeft: 1, ShiftRight: 1,
+    KeyQ: 1, KeyF: 1, KeyC: 1, KeyG: 1, KeyE: 1, KeyR: 1, Tab: 1, Space: 1
+  };
+
+  function onKeyDown(e) {
+    if (e.code === 'Escape') { emit('menu'); return; }
+    if (typing(e) || !enabled) return;
+    if (GAME_KEYS[e.code] || /^Digit[1-9]$/.test(e.code)) e.preventDefault();
+    if (e.repeat) return;
+    keys[e.code] = true;
+    if (e.code === 'KeyQ') latch.k1 = true;
+    else if (e.code === 'KeyF') latch.k2 = true;
+    else if (e.code === 'KeyC') latch.k3 = true;
+    else if (e.code === 'KeyG') latch.thr = true;
+    else if (e.code === 'KeyR') emit('reload');
+    else if (e.code === 'KeyE') emit('use');
+    else if (e.code === 'Tab') emit('board', true);
+    else if (/^Digit[1-9]$/.test(e.code)) emit('weapon', +e.code.charAt(5) - 1);
+    else if (/^Numpad[1-9]$/.test(e.code)) emit('weapon', +e.code.charAt(6) - 1);
+  }
+  function onKeyUp(e) {
+    keys[e.code] = false;
+    if (e.code === 'Tab') emit('board', false);
+  }
+  function clear() {
+    keys = {}; mouse.left = mouse.right = false;
+    latch.fire = latch.k1 = latch.k2 = latch.k3 = latch.thr = false;
+    emit('board', false);
+  }
+
+  PA.Input = {
+    mouse: mouse,
+    on: function (name, f) { handlers[name] = f; },
+    setEnabled: function (v) { enabled = !!v; if (!v) clear(); },
+    get enabled() { return enabled; },
+
+    attach: function (el) {
+      window.addEventListener('keydown', onKeyDown);
+      window.addEventListener('keyup', onKeyUp);
+      window.addEventListener('blur', clear);
+      document.addEventListener('visibilitychange', function () { if (document.hidden) clear(); });
+      window.addEventListener('mousemove', function (e) { mouse.x = e.clientX; mouse.y = e.clientY; mouse.inside = true; });
+      el.addEventListener('mousedown', function (e) {
+        if (!enabled) return;
+        e.preventDefault();
+        if (PA.Audio) PA.Audio.init();
+        if (e.button === 0) { mouse.left = true; latch.fire = true; }
+        else if (e.button === 2) mouse.right = true;
+      });
+      window.addEventListener('mouseup', function (e) {
+        if (e.button === 0) mouse.left = false;
+        else if (e.button === 2) mouse.right = false;
+      });
+      el.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+      el.addEventListener('wheel', function (e) { if (!enabled) return; e.preventDefault(); emit('cycle', e.deltaY > 0 ? 1 : -1); }, { passive: false });
+    },
+
+    // 每個模擬步呼叫一次，回傳這一步的輸入位元
+    sample: function () {
+      if (!enabled) return 0;
+      var b = 0;
+      if (keys.KeyW || keys.ArrowUp) b |= IN.UP;
+      if (keys.KeyS || keys.ArrowDown) b |= IN.DOWN;
+      if (keys.KeyA || keys.ArrowLeft) b |= IN.LEFT;
+      if (keys.KeyD || keys.ArrowRight) b |= IN.RIGHT;
+      if (keys.ShiftLeft || keys.ShiftRight) b |= IN.SPRINT;
+      if (mouse.left || latch.fire) b |= IN.FIRE;
+      if (mouse.right) b |= IN.ALT;
+      if (keys.KeyQ || latch.k1) b |= IN.SKILL;       // 技能欄 1
+      if (keys.KeyF || latch.k2) b |= IN.SKILL2;      // 技能欄 2
+      if (keys.KeyC || latch.k3) b |= IN.SKILL3;      // 技能欄 3
+      if (keys.KeyG || latch.thr) b |= IN.THROW;      // 投擲物（同時按住右鍵 = 輕拋）
+      latch.fire = latch.k1 = latch.k2 = latch.k3 = latch.thr = false;
+      return b;
+    }
+  };
+})();

@@ -1,0 +1,39 @@
+'use strict';
+/*
+ * PIXEL ARENA - 一次跑完所有伺服器端的自動測試（npm test）
+ *   1. tools/check-map.js   五張地圖的資料檢查
+ *   2. test/run-tests.js    V0.1 原有的 54 項（在 V0.2 伺服器上重跑，確認舊功能沒壞）
+ *   3. test/v02-combat.js   V0.2 戰鬥：拳頭、三個拳頭技能、連段、暴擊、16 把武器、投擲物
+ *   4. test/v02-systems.js  V0.2 系統：Loadout、裝備、拾取、模式、地圖、資料庫、重連、防作弊、16 人負載
+ * 每一套都會自己啟動真正的伺服器、用真實的 Socket.IO 連線當玩家。一套一套依序跑（同時跑會互搶 CPU）。
+ * 瀏覽器端的整合測試（test/browser-sim.js）要另外裝兩個套件，所以不在這裡，見 README 第 9 節。
+ */
+const { spawnSync } = require('child_process');
+const path = require('path');
+
+const ROOT = path.join(__dirname, '..');
+const SUITES = [
+  ['地圖資料檢查', 'tools/check-map.js'],
+  ['V0.1 原有測試（在 V0.2 上重跑）', 'test/run-tests.js'],
+  ['V0.2 戰鬥', 'test/v02-combat.js'],
+  ['V0.2 系統', 'test/v02-systems.js']
+];
+
+const rows = [];
+let failed = 0;
+for (const [title, file] of SUITES) {
+  console.log('\n════════ ' + title + '（' + file + '）════════');
+  const t0 = Date.now();
+  const r = spawnSync(process.execPath, [path.join(ROOT, file)], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const out = (r.stdout || '') + (r.stderr || '');
+  process.stdout.write(out);
+  const m = /結果：(\d+) 項通過，(\d+) 項失敗/.exec(out);
+  const ok = r.status === 0;
+  if (!ok) failed++;
+  rows.push([title, ok ? '通過' : '失敗', m ? m[1] + ' 項通過、' + m[2] + ' 項失敗' : (ok ? '沒有問題' : '結束代碼 ' + r.status), ((Date.now() - t0) / 1000).toFixed(0) + ' 秒']);
+}
+
+console.log('\n════════ 總結 ════════');
+for (const r of rows) console.log('  ' + (r[1] === '通過' ? '✓' : '✗') + ' ' + r[0] + '：' + r[2] + '（' + r[3] + '）');
+console.log(failed ? '\n有 ' + failed + ' 套測試沒過' : '\n全部通過');
+process.exit(failed ? 1 : 0);
