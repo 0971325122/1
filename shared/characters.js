@@ -17,12 +17,13 @@
  *     staminaDrain  衝刺時每秒消耗的體力      （預設 36）
  *
  *   look    外觀（沒寫或 null = 照玩家編號自動決定，也就是 V0.3 以前的樣子）
- *     head    頭部造型：'hair' 頭髮 | 'cap' 鴨舌帽 | 'helmet' 鋼盔 | 'hood' 兜帽 | 'mask' 防毒面具
+ *     head    頭部造型：'hair' 頭髮 | 'cap' 鴨舌帽 | 'helmet' 鋼盔 | 'hood' 兜帽 | 'mask' 防毒面具 | 'slick' 後梳短髮（露出額頭和整張臉）
  *     skin    膚色        hair   髮色        boots  鞋子顏色        pack  背包顏色
  *     accent  肩帶與帽子的強調色（外套本身永遠是玩家自己的顏色，場上才分得出誰是誰）
  *     build   體型：1 = 標準，0.85 ~ 1.2（只影響畫出來的肩寬，不影響判定大小）
  *     coat    外套顏色（寫了就不用玩家自己的顏色；場上只能靠名字和血條認人，所以只給特殊角色用）
  *     longCoat  true = 長風衣（下襬拖到腳邊）    hoses  true = 頭部和背後接著軟管    sheath  腰間刀鞘的顏色
+ *     cape    true = 高領披風（披在肩上、拖到身後，走路會擺動）    lining  披風內襯的顏色（領口內側和下襬邊緣看得到）
  *
  *   skill   專屬技能（null = 沒有）。先選一種 kind，再填那一種的數字：
  *     共通：name 名稱、en 英文名、desc 說明、cooldown 冷卻秒數、color 特效顏色、
@@ -42,6 +43,25 @@
  *           viewZoom 按住時視野放大幾倍、holdMoveMult 按住時的移動速度倍率、maxHold 最多按住幾秒（到了自動放出去）、
  *           cancelCooldown 按右鍵取消後的冷卻、recover 放出去後的硬直、
  *           pure 是否為固定傷害（true = 不受護甲、盾牌、模式傷害倍率影響）、walls 牆是否擋得住（false = 穿牆）
+ *     kind: 'bloodnight'  消耗被動的層數，一段時間內以自己為中心不斷向四周散出血河（要搭配 passive 的 'bloodfeast'）
+ *           cost 需要並消耗幾層、duration 持續秒數、radius 血河的半徑（跟著自己移動）、dps 碰到的敵人每秒失去多少生命、
+ *           tick 每隔幾秒結算一次、moveMult 施放期間的移動速度倍率（期間不能攻擊、不能放武器技能、不能丟投擲物）、
+ *           pure 是否為固定傷害（true = 不受護甲、盾牌、模式傷害倍率影響）、walls 牆是否擋得住
+ *
+ *   passive 被動（null = 沒有）。目前只有一種：
+ *     kind: 'bloodfeast'  造成傷害累積層數，層數到門檻就有增益；太久沒造成傷害會一項一項加上減益
+ *           name 名稱、en 英文名、desc 說明、stack 層數叫什麼（例如「血宴」）、color 顏色
+ *           per 每造成多少傷害得 1 層、max 層數上限
+ *           starve 幾秒沒造成傷害就多一項減益（之後每過這麼多秒再多一項）、decay 有減益時每秒流失幾層、
+ *           lethal 減益的持續扣血會不會把自己扣到死（false = 最少剩 1）
+ *           buffs   增益清單，每一項 { at: 幾層開始生效, name, desc, ...效果 }，層數夠的全部一起生效（累加）
+ *           debuffs 減益清單，照順序一項一項加上去（第 1 項在 starve 秒、第 2 項在 starve × 2 秒…），每一項 { name, desc, ...效果 }
+ *           效果欄位（增益、減益共用，沒寫 = 沒有這個效果）：
+ *             armorMult 護甲值倍率（1.3 = +30%）、noArmor true = 移除護甲（生效期間也撿不了護甲片）、
+ *             hpMult 生命上限倍率（1.15 = +15%）、hpAdd 生命上限加減多少點、moveAdd 移動速度加減多少（0.05 = +5%、-0.1 = −10%）、
+ *             damageAdd 每一次攻擊多幾點傷害、meleeRange 近戰攻擊距離加幾 px、attackSpeed 攻擊速度倍率（1.25 = +25%）、
+ *             regen 每秒自動回復多少生命、drain 每秒失去多少生命
+ *           再次造成傷害時所有減益立刻清除；死亡後層數歸零。
  *
  *   weapon  專屬武器的代號（shared/weapons.js 裡 charOnly 是這個角色的那一把）。有寫的話這個角色只能用這一把：
  *           配置裡的主武器、副武器都不會帶進場，也不能撿地上的武器。沒寫 = 照配置。
@@ -63,21 +83,27 @@
 
   // 預設數值：和 shared/config.js 的 MAX_HP、BASE_SPEED、STAMINA_* 相同（V0.3 以前每個人都是這組）
   var BASE_STATS = { hp: 100, speed: 80, stamina: 100, staminaRegen: 24, staminaDrain: 36 };
-  var BASE_LOOK = { head: null, skin: null, hair: null, boots: null, pack: null, accent: null, build: 1, coat: null, longCoat: null, hoses: null, sheath: null };
-  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask'];
+  var BASE_LOOK = { head: null, skin: null, hair: null, boots: null, pack: null, accent: null, build: 1, coat: null, longCoat: null, hoses: null, sheath: null, cape: null, lining: null };
+  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick'];
   // 每一種技能的欄位與預設值
   var KINDS = {
     dash: { speed: 440, distance: 110, damage: 0, hitRadius: 11, knockback: 260, stun: 0.2, pierce: false, recover: 0.15 },
     heal: { amount: 30, over: 0 },
     buff: { duration: 4, moveMult: 1, damageTaken: 1, damageDealt: 1 },
     blast: { radius: 44, damage: 30, knockback: 260, stun: 0.3 },
-    collapse: { radius: 56, range: 200, hpFrac: 1, delay: 0.45, pull: 260, viewZoom: 1.5, holdMoveMult: 0.6, maxHold: 8, cancelCooldown: 0.5, recover: 0.2, pure: true, walls: false }
+    collapse: { radius: 56, range: 200, hpFrac: 1, delay: 0.45, pull: 260, viewZoom: 1.5, holdMoveMult: 0.6, maxHold: 8, cancelCooldown: 0.5, recover: 0.2, pure: true, walls: false },
+    bloodnight: { cost: 80, duration: 5, radius: 90, dps: 40, tick: 0.25, moveMult: 1, pure: true, walls: true }
   };
-  var KIND_NAMES = { dash: '衝刺', heal: '回復', buff: '強化', blast: '範圍', collapse: '坍縮' };
-  var KIND_COLORS = { dash: '#9fe8ff', heal: '#8fffb0', buff: '#f2c037', blast: '#ff8a3c', collapse: '#8c1220' };
+  var KIND_NAMES = { dash: '衝刺', heal: '回復', buff: '強化', blast: '範圍', collapse: '坍縮', bloodnight: '血河' };
+  var KIND_COLORS = { dash: '#9fe8ff', heal: '#8fffb0', buff: '#f2c037', blast: '#ff8a3c', collapse: '#8c1220', bloodnight: '#c8102e' };
   var KIND_HOLD = { collapse: true };      // 這幾種是「按住瞄準、放開施放」
   var DEATHS = { fog: { radius: 52, duration: 5, dps: 40, tick: 0.25 } };
   var DEATH_COLORS = { fog: '#0c0b12' };
+  // 被動：每一種的數字欄位與預設值；增益、減益每一項可以寫的效果與「沒有這個效果」時的值
+  var PASSIVES = { bloodfeast: { per: 10, max: 100, starve: 7, decay: 2, lethal: true } };
+  var PASSIVE_COLORS = { bloodfeast: '#c8102e' };
+  var EFFECTS = { armorMult: 1, hpMult: 1, hpAdd: 0, moveAdd: 0, damageAdd: 0, meleeRange: 0, attackSpeed: 1, regen: 0, drain: 0, noArmor: false };
+  var TIER_MAX = 4;          // 增益、減益各最多幾項（狀態用位元送給瀏覽器：增益佔第 0~3 位，減益佔第 4~7 位）
 
   // ================================================================== 角色清單：新增角色就在這裡加一筆
   var CHARACTERS = [
@@ -117,6 +143,52 @@
       },
       // 死亡時在原地留下一片黑霧
       death: { kind: 'fog', radius: 52, duration: 5, dps: 40, tick: 0.25, color: '#0c0b12' }
+    },
+    /*
+     * 吸血鬼（V0.5，正式角色）：靠造成傷害累積「血宴」，層數越高越強；太久沒打到人就會越來越虛弱。
+     * 所有數字都在這一筆：被動的門檻與效果在 passive，V 鍵「永恆血夜」在 skill。
+     */
+    {
+      id: 'vampire', name: '吸血鬼', en: 'Vampire',
+      desc: '蒼白的皮膚、黑色後梳短髮，披著暗紅內襯的黑色高領披風。打到人就累積「血宴」，層數越高越強；太久沒見血會越來越虛弱。',
+      stats: { hp: 100, speed: 80 },                     // 生命 100、移速正常（和預設角色一樣）
+      look: {
+        head: 'slick', skin: '#f0ecf2', hair: '#1c1a24', coat: '#34313e', cape: true, lining: '#8e1322',
+        boots: '#0f0e14', pack: '#34313e', accent: '#8e1322', build: 0.96
+      },
+      passive: {
+        kind: 'bloodfeast', name: '血之歡喜', en: 'Sanguine Delight', stack: '血宴', color: '#c8102e',
+        desc: '每造成 10 點傷害獲得 1 層「血宴」（上限 100 層），層數到門檻就獲得增益。超過 7 秒沒造成傷害會開始虛弱，之後每 7 秒再多一項減益，血宴每秒流失 2 層；再次造成傷害時清除所有減益。死亡後血宴歸零。',
+        per: 10,                // 每造成 10 點傷害得 1 層
+        max: 100,               // 層數上限
+        starve: 7,              // 7 秒沒造成傷害 → 第 1 項減益；14 秒 → 第 2 項；21 秒 → 第 3 項
+        decay: 2,               // 有減益時每秒流失 2 層
+        lethal: true,           // 減益的持續扣血可以把自己扣到死（false = 最少剩 1）
+        buffs: [
+          { at: 15, name: '硬血術', en: 'Hardened Blood', desc: '護甲 +30%', armorMult: 1.3 },
+          { at: 35, name: '飽腹感', en: 'Satiety', desc: '最大生命 +15%，移速 +5%，所有攻擊傷害 +2', hpMult: 1.15, moveAdd: 0.05, damageAdd: 2 },
+          { at: 60, name: '優雅的晚宴', en: 'Elegant Supper', desc: '近戰攻擊範圍增加，生命自動恢復，攻擊速度 +25%', meleeRange: 6, regen: 2, attackSpeed: 1.25 }
+        ],
+        debuffs: [
+          { name: '血渴', en: 'Thirst', desc: '移速 −10%，最大生命 −10', moveAdd: -0.10, hpAdd: -10 },
+          { name: '迫切的飢餓', en: 'Urgent Hunger', desc: '每秒 −2 生命，移除護甲', drain: 2, noArmor: true },
+          { name: '劇烈的渴望', en: 'Violent Craving', desc: '最大生命 −30，移速 −20%，每秒 −5 生命', hpAdd: -30, moveAdd: -0.20, drain: 5 }
+        ]
+      },
+      skill: {
+        kind: 'bloodnight', name: '永恆血夜', en: 'Eternal Blood Night', color: '#c8102e',
+        desc: '需要 80 層血宴，施放時消耗 80 層。5 秒內以自己為中心不斷向四周散出血河（牆擋得住），碰到的敵人每秒失去 40 生命，失去的生命照樣轉換成血宴。施放期間可以移動，但不能攻擊。',
+        cooldown: 20,           // 冷卻秒數（從施放開始算）
+        cost: 80,               // 需要並消耗的血宴層數
+        duration: 5,            // 持續秒數
+        radius: 90,             // 血河的半徑（以自己為中心，跟著自己移動）
+        dps: 40,                // 碰到的敵人每秒失去的生命
+        tick: 0.25,             // 每 0.25 秒結算一次（每次 dps × tick）
+        moveMult: 1,            // 施放期間的移動速度倍率（1 = 正常）
+        pure: true,             // 固定傷害：直接扣生命，不受護甲、盾牌、模式倍率影響
+        walls: true,            // 牆與掩體擋得住
+        icon: ['....RRRR....', '..RRrrrrRR..', '.RrrrRRrrrR.', '.RrRRkkRRrR.', 'RrrRkkkkRrrR', 'RrRkkwwkkRrR', 'RrRkkwwkkRrR', 'RrrRkkkkRrrR', '.RrRRkkRRrR.', '.RrrrRRrrrR.', '..RRrrrrRR..', '....RRRR....']
+      }
     }
     /*
      * 範例（拿掉註解就會多一個角色，大廳會自動出現）：
@@ -152,12 +224,36 @@
         head: HEADS.indexOf(l.head) >= 0 ? l.head : null,
         skin: color(l.skin), hair: color(l.hair), boots: color(l.boots), pack: color(l.pack), accent: color(l.accent),
         build: num(l.build, 1, 0.85, 1.2),
-        coat: color(l.coat), longCoat: l.longCoat ? true : null, hoses: l.hoses ? true : null, sheath: color(l.sheath)
+        coat: color(l.coat), longCoat: l.longCoat ? true : null, hoses: l.hoses ? true : null, sheath: color(l.sheath),
+        cape: l.cape ? true : null, lining: color(l.lining)
       },
       test: !!raw.test,
       weapon: typeof raw.weapon === 'string' && /^[a-z0-9_]{1,24}$/.test(raw.weapon) ? raw.weapon : null,
-      skill: null, death: null
+      skill: null, death: null, passive: null
     };
+    var pv = raw.passive;
+    if (pv && typeof pv === 'object') {
+      if (!PASSIVES.hasOwnProperty(pv.kind)) throw new Error('角色「' + raw.id + '」的被動 kind 不認得：' + pv.kind + '（可用：' + Object.keys(PASSIVES).join('、') + '）');
+      var pd = PASSIVES[pv.kind], po = {
+        kind: pv.kind, name: str(pv.name, '被動'), en: str(pv.en, ''), desc: str(pv.desc, ''), stack: str(pv.stack, '層'),
+        color: color(pv.color) || PASSIVE_COLORS[pv.kind], buffs: [], debuffs: []
+      };
+      for (var pf in pd) if (pd.hasOwnProperty(pf)) po[pf] = typeof pd[pf] === 'boolean' ? (pv[pf] === undefined ? pd[pf] : !!pv[pf]) : num(pv[pf], pd[pf], 0, 100000);
+      po.per = Math.max(0.01, po.per); po.max = Math.max(1, Math.round(po.max));
+      var tier = function (t, isBuff) {
+        var o = { name: str(t && t.name, isBuff ? '增益' : '減益'), en: str(t && t.en, ''), desc: str(t && t.desc, '') };
+        if (isBuff) o.at = Math.round(num(t && t.at, 0, 0, po.max));
+        for (var ef in EFFECTS) if (EFFECTS.hasOwnProperty(ef)) {
+          if (typeof EFFECTS[ef] === 'boolean') o[ef] = !!(t && t[ef]);
+          else o[ef] = num(t && t[ef], EFFECTS[ef], ef === 'hpAdd' || ef === 'moveAdd' ? -100000 : 0, 100000);
+        }
+        return o;
+      };
+      (Array.isArray(pv.buffs) ? pv.buffs : []).slice(0, TIER_MAX).forEach(function (t) { po.buffs.push(tier(t, true)); });
+      (Array.isArray(pv.debuffs) ? pv.debuffs : []).slice(0, TIER_MAX).forEach(function (t) { po.debuffs.push(tier(t, false)); });
+      po.buffs.sort(function (a, b) { return a.at - b.at; });
+      c.passive = po;
+    }
     var dt = raw.death;
     if (dt && typeof dt === 'object') {
       if (!DEATHS.hasOwnProperty(dt.kind)) throw new Error('角色「' + raw.id + '」的死亡效果 kind 不認得：' + dt.kind + '（可用：' + Object.keys(DEATHS).join('、') + '）');
@@ -176,6 +272,10 @@
         icon: Array.isArray(k.icon) && k.icon.length ? k.icon.map(String) : null
       };
       for (var f in def) if (def.hasOwnProperty(f)) out[f] = typeof def[f] === 'boolean' ? !!k[f] : num(k[f], def[f], 0, 100000);
+      if (k.kind === 'bloodnight') {
+        if (!c.passive || c.passive.kind !== 'bloodfeast') throw new Error('角色「' + raw.id + "」的技能 'bloodnight' 要搭配 passive 的 'bloodfeast'（它消耗的是被動的層數）");
+        out.tick = Math.max(0.05, out.tick); out.cost = Math.round(Math.min(out.cost, c.passive.max));
+      }
       c.skill = out;
     }
     return c;
@@ -221,10 +321,47 @@
     };
   }
 
+  /*
+   * 被動的狀態（伺服器與瀏覽器共用，所以兩邊算出來的生命上限、移動速度一定一樣）。
+   * 狀態是一個整數：第 0~3 位 = 第幾項增益生效中，第 4~7 位 = 第幾項減益生效中。
+   *   passiveMask(P, 層數, 減益有幾項)  → 狀態
+   *   passiveMods(P, 狀態)              → 這個狀態下所有效果加總
+   *       { armorMult, noArmor, hpMult, hpAdd, moveMult, damageAdd, meleeRange, attackSpeed, regen, drain }
+   *   passiveMaxHp(P, 狀態, 原本的生命上限) → 這個狀態下的生命上限（最少 1）
+   */
+  function passiveMask(P, layers, stage) {
+    var m = 0, i;
+    if (!P) return 0;
+    for (i = 0; i < P.buffs.length; i++) if (layers >= P.buffs[i].at) m |= (1 << i);
+    for (i = 0; i < P.debuffs.length && i < stage; i++) m |= (1 << (TIER_MAX + i));
+    return m;
+  }
+  var NO_MODS = { armorMult: 1, noArmor: false, hpMult: 1, hpAdd: 0, moveMult: 1, damageAdd: 0, meleeRange: 0, attackSpeed: 1, regen: 0, drain: 0 };
+  function passiveMods(P, mask) {
+    if (!P || !mask) return NO_MODS;
+    var o = { armorMult: 1, noArmor: false, hpMult: 1, hpAdd: 0, moveMult: 1, damageAdd: 0, meleeRange: 0, attackSpeed: 1, regen: 0, drain: 0 }, i, t;
+    for (i = 0; i < TIER_MAX * 2; i++) {
+      if (!(mask & (1 << i))) continue;
+      t = i < TIER_MAX ? P.buffs[i] : P.debuffs[i - TIER_MAX];
+      if (!t) continue;
+      o.armorMult *= t.armorMult; o.hpMult *= t.hpMult; o.attackSpeed *= t.attackSpeed;
+      o.hpAdd += t.hpAdd; o.moveMult += t.moveAdd; o.damageAdd += t.damageAdd; o.meleeRange += t.meleeRange; o.regen += t.regen; o.drain += t.drain;
+      if (t.noArmor) o.noArmor = true;
+    }
+    o.moveMult = Math.max(0.1, o.moveMult); o.attackSpeed = Math.max(0.1, o.attackSpeed);
+    return o;
+  }
+  function passiveMaxHp(P, mask, baseHp) {
+    if (!P || !mask) return baseHp;
+    var m = passiveMods(P, mask);
+    return Math.max(1, Math.round(baseHp * m.hpMult) + m.hpAdd);
+  }
+
   return {
     list: list, byId: byId, defaultId: 'default', base: BASE_STATS, baseLook: BASE_LOOK,
-    kinds: KINDS, kindNames: KIND_NAMES,
+    kinds: KINDS, kindNames: KIND_NAMES, tierMax: TIER_MAX,
     has: has, get: get, at: at, mods: mods,
+    passiveMask: passiveMask, passiveMods: passiveMods, passiveMaxHp: passiveMaxHp,
     enableTest: enableTest, allowed: allowed, visible: visible, get testEnabled() { return testOn; },
     // 執行時再加一個角色（測試用；正式的角色請直接寫在上面的清單）
     define: add

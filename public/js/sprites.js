@@ -486,8 +486,10 @@
    * 外套永遠是玩家自己的顏色（場上靠它分辨誰是誰）；角色決定頭部造型、膚色、髮色、鞋子、背包、強調色和體型。
    * 例外：look.coat 有寫的角色用自己的外套顏色（測試用角色「利刃」的黑色長風衣）。
    * 「利刃」用到的額外造型：head 'mask'（防毒面具）、longCoat（長風衣下襬）、hoses（頭和背後的軟管）、sheath（腰間的刀鞘）。
+   * 「吸血鬼」用到的：head 'slick'（後梳短髮，露出額頭和整張臉，暗紅的眼睛）、cape（高領披風：豎起來的領子、披在肩上、拖到身後）、
+   *   lining（披風內襯的顏色：領子內側和下襬的邊看得到）。
    */
-  var HEAD_STYLES = ['hair', 'cap', 'helmet', 'hood', 'mask'];
+  var HEAD_STYLES = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick'];
   function css(a) { return 'rgb(' + a[0] + ',' + a[1] + ',' + a[2] + ')'; }
   function lookOf(chIdx) { var C = PA.CHARACTERS; return (C && C.at(chIdx || 0).look) || {}; }
   function lookColors(colorIdx, look) {
@@ -512,6 +514,9 @@
     var maskL = shade(lc.hair, 1.9), maskD = hex(lc.hair), lens = [229, 72, 77], metal = [92, 96, 112], metalD = [58, 60, 72];
     var hoseL = [78, 78, 92], hoseD = [40, 40, 50], tail = shade(look.coat || col[1], 0.78), tailD = shade(look.coat || col[1], 0.4);
     var sheath = look.sheath ? hex(look.sheath) : null, sheathD = look.sheath ? shade(look.sheath, 0.6) : null;
+    // 披風：外面是外套的顏色，內襯另外一個顏色；後梳短髮的眼睛
+    var lining = look.lining ? hex(look.lining) : shade(look.coat || col[1], 1.6), liningD = look.lining ? shade(look.lining, 0.62) : shade(look.coat || col[1], 1.1);
+    var capeL = look.coat ? shade(look.coat, 0.9) : shade(col[0], 0.86), capeD = look.coat ? shade(look.coat, 0.66) : shade(col[1], 0.7), eyeC = [176, 22, 42];
 
     var sheet = mk(S * POSES, S * 8), g = ctxOf(sheet);
     var white = mk(S * POSES, S * 8), gw = ctxOf(white);
@@ -532,6 +537,12 @@
         if (ex * ex + ey * ey <= 2.3 * 2.3) {
           if (style === 0) { c = ex > 1.1 ? skin : (lightSide ? hair : hairD); }
           else if (style === 3) { c = ex > 1.0 && Math.abs(ey) < 1.7 ? skin : (lightSide ? capH : capC); }
+          else if (style === 5) {                                     // 後梳短髮：髮線很高，露出蒼白的額頭和臉；前額中間一個美人尖，兩點暗紅的眼睛
+            c = ex > -0.35 ? skin : (lightSide ? hair : hairD);
+            if (ex > -0.35 && ex < 0.55 && Math.abs(ey) < 0.55) c = hairD;
+            else if (ex > 1.3 && ex < 2.0 && Math.abs(ey) > 0.6 && Math.abs(ey) < 1.35) c = eyeC;
+            else if (ex <= -0.35 && Math.abs(ey) < 0.45) c = lightSide ? hairD : hair;    // 往後梳的髮流
+          }
           else if (style === 4) {                                     // 防毒面具：整顆頭包住，前面兩片紅色鏡片，後腦接著軟管
             c = lightSide ? maskL : maskD;
             if (ex > 0.6 && ex < 1.7 && Math.abs(ey) > 0.7 && Math.abs(ey) < 1.7) c = lens;
@@ -548,6 +559,21 @@
           var hy = Math.abs(ly), hd = Math.sqrt((lx + 1.2) * (lx + 1.2) + (hy - 2.2) * (hy - 2.2));
           if (Math.abs(hd - 1.9) < 0.55 && hy > 2.2 && lx < 0.7) c = ((px + py) & 1) ? hoseL : hoseD;
           else if (lx < -1.5 && lx > -2.7 && hy < 0.55) c = hoseL;
+        }
+        // 高領披風：豎起來的領子（內側是內襯的顏色）圍著後腦，披肩蓋住肩膀和背，下襬拖在身後、走路時左右擺
+        if (!c && look.cape) {
+          ex = lx - 0.7; ey = ly;
+          var cr = Math.sqrt(ex * ex + ey * ey);
+          if (cr <= 3.55 && lx < 1.3) c = cr < 2.95 ? (lightSide ? lining : liningD) : (lightSide ? capeL : capeD);
+          if (!c) {
+            ex = lx + 2.5; ey = ly - stride * 0.4;
+            var cv2 = (ex * ex) / (3.7 * 3.7) + (ey * ey) / (5.3 * 5.3);
+            if (cv2 <= 1 && lx < 0.4) {
+              if (cv2 > 0.74 && ex < -0.6) c = lightSide ? lining : liningD;            // 下襬的邊翻出內襯
+              else if (Math.abs(ey) < 0.5 && ex < -0.8) c = capeD;                      // 中間的摺痕
+              else c = lightSide ? capeL : capeD;
+            }
+          }
         }
         // 腰間的刀鞘：掛在左側、往後斜出去
         if (!c && sheath && ly < -3.9 && ly > -4.9 && lx > -5.8 && lx < -0.2) c = lx > -1.1 ? metalD : (lx < -4.9 ? sheathD : sheath);
@@ -599,8 +625,13 @@
     r(2, 4, 5, 2, '#26222c'); r(1, 8, 6, 2, '#26222c');           // 腿
     r(7, 3, 7, 8, b1); r(7, 3, 7, 3, b0);                         // 身體
     if (look && look.longCoat) { r(3, 3, 5, 8, b1); r(3, 3, 5, 2, b0); }      // 長風衣蓋住腿
+    if (look && look.cape) {                                      // 披風攤在地上：一角翻出內襯
+      var ln = look.lining || '#7a0f1c';
+      r(2, 2, 10, 10, b1); r(2, 2, 10, 3, b0); r(2, 10, 6, 2, ln); r(2, 8, 2, 2, ln); r(13, 3, 2, 8, ln);
+    }
     r(9, 1, 2, 2, skin); r(11, 11, 3, 2, skin);                   // 手
     r(15, 4, 4, 6, lc.hair); r(17, 5, 2, 4, skin);
+    if (look && look.head === 'slick') { r(16, 5, 3, 4, skin); r(18, 5, 1, 1, '#b0162a'); r(18, 8, 1, 1, '#b0162a'); }
     if (look && look.head === 'mask') { r(18, 5, 1, 1, '#e5484d'); r(18, 8, 1, 1, '#e5484d'); }
     if (look && look.sheath) r(4, 11, 8, 1, look.sheath);
     r(9, 6, 3, 3, PAL.blood[1]);
@@ -616,7 +647,9 @@
     var b0 = (look && look.coat) || col[0], b1 = (look && look.coat) ? css(shade(look.coat, 0.55)) : col[1];
     r(2, 4, 5, 2, '#26222c'); r(2, 8, 5, 2, '#26222c');           // 腿（併攏）
     r(7, 3, 7, 8, b1); r(7, 3, 7, 3, b0);                         // 身體
+    if (look && look.cape) { var ln2 = look.lining || '#7a0f1c'; r(3, 2, 9, 10, b1); r(3, 2, 9, 3, b0); r(3, 10, 5, 2, ln2); r(13, 4, 1, 6, ln2); }
     r(15, 4, 4, 6, lc.hair); r(17, 5, 2, 4, skin);   // 頭
+    if (look && look.head === 'slick') r(16, 5, 3, 4, skin);
     r(13, 2, 4, 2, skin); r(13, 10, 4, 2, skin);                  // 兩隻手護著頭
     r(13, 2, 1, 2, b0); r(13, 10, 1, 2, b1);
     return c;
@@ -705,6 +738,9 @@
     'ckind:dash': ['............', '..cc...cc...', '...cc...cc..', '....cc...cc.', '.....cc...cc', 'cccc..cc...c', 'cccc..cc...c', '.....cc...cc', '....cc...cc.', '...cc...cc..', '..cc...cc...', '............'],
     'ckind:heal': ['............', '....oooo....', '....oeeo....', '....oeeo....', '.ooooeeoooo.', '.oeeeeeeeeo.', '.oeeeeeeeeo.', '.ooooeeoooo.', '....oeeo....', '....oeeo....', '....oooo....', '............'],
     'ckind:buff': ['.....yy.....', '....yyyy....', '...yyyyyy...', '..yyyyyyyy..', '.yyyyyyyyyy.', '....yyyy....', '....yyyy....', '....yyyy....', '....YYYY....', '............', '..yy.yy.yy..', '............'],
+    'ckind:bloodnight': ['....RRRR....', '..RRrrrrRR..', '.RrrrRRrrrR.', '.RrRRkkRRrR.', 'RrrRkkkkRrrR', 'RrRkkwwkkRrR', 'RrRkkwwkkRrR', 'RrrRkkkkRrrR', '.RrRRkkRRrR.', '.RrrrRRrrrR.', '..RRrrrrRR..', '....RRRR....'],
+    // ---- V0.5：角色被動（血之歡喜）：一滴血 ----
+    'passive:bloodfeast': ['.....rr.....', '.....rr.....', '....rrrr....', '....rwrr....', '...rrwrrr...', '...rwrrrR...', '..rrwrrrRR..', '..rrrrrrRR..', '..rrrrrRRR..', '..RrrrRRRR..', '...RRRRRR...', '....RRRR....'],
     'ckind:blast': ['.O...OO...O.', '..O.OyyO.O..', '...OyyyyO...', '.OOyywwyyOO.', 'OyyywwwwyyyO', 'OyywwwwwwyyO', 'OyyywwwwyyyO', '.OOyywwyyOO.', '...OyyyyO...', '..O.OyyO.O..', '.O...OO...O.', '............'],
     // ---- 拳頭（武器欄用；武器圖本身只有兩顆小拳套，放進圖示看不清楚）----
     'weapon:fists': ['............', '...oooooo...', '..orrrrrRo..', '.orrwrrrrRo.', '.orrrrrrrRo.', '.orrrrrrRRo.', '.oorrrrRRRo.', '.oroorrRRo..', '..oooooooo..', '..owwwwwGo..', '..owwwwwGo..', '..oooooooo..'],

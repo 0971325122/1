@@ -29,7 +29,9 @@
   // 每幀重複使用的物件，避免一直配置新的
   var names = {}, prompt = { x: 0, y: 0, text: '', color: '' }, peek = { x: 0, y: 0, r: 30 }, mouseO = { x: 0, y: 0 }, mv = { x: 0, y: 0 };
   var ovl = { og: null, w: 0, h: 0, k: 1, names: names, showNames: true, mouse: null, spread: 0, hitMark: 0, killMark: false, critMark: false, prompt: null };
-  var hudS = { skills: null, cds: null, th: null, slots: null, mode: null, ss: -1, fo: 0, maxHp: 100, stMax: 100, char: null, cc: -1, cf: 0 };
+  var hudS = { skills: null, cds: null, th: null, slots: null, mode: null, ss: -1, fo: 0, maxHp: 100, stMax: 100, char: null, cc: -1, cf: 0, bl: 0, bh: 0, ps: 0 };
+  // 吸血鬼的增益、減益各用什麼顏色（特效、飄字、HUD 都用這一組）：硬血術、飽腹感、優雅的晚宴；血渴、迫切的飢餓、劇烈的渴望
+  var BUFF_COL = ['#c8102e', '#ff6b7a', '#f2c037', '#f2c037'], DEBUFF_COL = ['#9aa3b8', '#b668e8', '#ff3b40', '#ff3b40'];
   var slotCache = { key: '', list: [] };
   var lastMatchState = -1, inputWanted = false;
 
@@ -40,7 +42,8 @@
       hurtT: -9, hurtDir: 0, hurtPow: 1, swingT: -9, swingW: 0, swingSide: 1, swingStep: 0, swingFin: false, arcDone: true,
       shotT: -9, skT: -9, chargeT: -9, chargedCue: false, spawnT: -9, dripT: 0, stepT: 0,
       grabT: -9, grabCode: 0, grabTarget: 0, punchT: -9, punchSide: 1, punchFin: false, downBy: 0, downAng: 0, ghostT: -9, dashT: -9,
-      dashCode: 0, dashPow: 1, chargeCode: 0, leap: null, airH: 0, airK: 0, landT: -9, focusT: -9, fxT: 0, rumbleT: 0
+      dashCode: 0, dashPow: 1, chargeCode: 0, leap: null, airH: 0, airK: 0, landT: -9, focusT: -9, fxT: 0, rumbleT: 0,
+      moteT: 0, moteN: 0
     });
   }
   var nameCache = {};                                  // 玩家離開後名單就沒有他了，訊息列還是要叫得出名字
@@ -165,7 +168,7 @@
     }
     if (dmg <= 0) { if (res === 2 && seen) FX.number(hx, hy, '擋下', '#9fd0e8', 0.9); return; }
 
-    var pow = dmg / 25;
+    var pow = dmg / 25, river = skill === 'charskill' && !!att && !!charOfId(att).skill && charOfId(att).skill.kind === 'bloodnight';
     if (skill === 'execute') {                          // 全員——處刑！落地砸中（落地本身的大特效在 xl 事件）
       FX.blood(hx, hy, dir, 3, true); FX.blood(hx, hy, dir + 0.6, 1.8, true); FX.blood(hx, hy, dir - 0.6, 1.8, true);
       FX.ring(hx, hy, 4, 30, 0.3, '#ffffff'); FX.impact(hx, hy, dir, 2);
@@ -205,6 +208,11 @@
     } else if (skill === 'deathfog') {                  // 死亡黑霧：每一跳只冒一點黑煙，不噴血、不震動
       FX.fogHurt(hx, hy);
       if (id === me) Audio.play('hit', hx, hy, dmg, 0.5);
+    } else if (river) {                                 // 永恆血夜：血被抽出來飛向吸血鬼，不震動、不停頓（每秒好幾跳）
+      var rp = posOf(att);
+      FX.bloodDrain(hx, hy, rp ? rp.x : hx, rp ? rp.y - 2 : hy - 12);
+      if (Math.random() < 0.5) FX.blood(hx, hy, dir + Math.PI, 0.5, true);
+      if (id === me) Audio.play('hit', hx, hy, dmg, 0.6);
     } else if (skill === 'charskill' && att && charOfId(att).skill && charOfId(att).skill.kind === 'collapse') {   // 坍縮：整個人被扯向圓心
       FX.voidHit(hx, hy, dir); FX.blood(hx, hy, dir, 2.4, true); FX.blood(hx, hy, dir + 0.5, 1.4, true); FX.blood(hx, hy, dir - 0.5, 1.4, true);
       FX.impact(hx, hy, dir, 2);
@@ -245,10 +253,11 @@
       if (skill === 'execute') FX.dmg(hx, hy - 4, dmg + '!', crit ? CRIT_COL : '#ff5a5f', dmg >= 75 ? 2.5 : 2.1);
       else if (skill === 'dragon') FX.dmg(hx, hy - 4, dmg + '!', crit ? CRIT_COL : '#ff8a3c', 1.7 + dmg / 160);
       else if (skill === 'deathfog') dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#b668e8', 1, false);
+      else if (river) dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#ff6b7a', 1, false);
       else if (fin && skill) FX.dmg(hx, hy - 4, dmg + '!', crit ? CRIT_COL : (skill === 'charskill' ? '#e5484d' : '#ff8a3c'), skill === 'charskill' ? 2.3 : 1.9);
       else dmgNumber(id, att, dmg, hx, hy, col, 1 + dmg / 60, crit);
     }
-    if (id === me) { if (skill !== 'deathfog') { FX.shake(Math.min(14, 2 + dmg / 10), 0.18); Audio.play('hurt'); } HUD.hurt(dmg); }
+    if (id === me) { if (skill !== 'deathfog' && !river) { FX.shake(Math.min(14, 2 + dmg / 10), 0.18); Audio.play('hurt'); } HUD.hurt(dmg); }
     if (att === me && id !== me) {
       hitMark = 0.22; killMark = false; critMark = crit;
       if (combo === 3 || combo === 5 || combo === 10 || (combo > 10 && combo % 5 === 0)) Audio.play('combo', undefined, undefined, combo);
@@ -390,7 +399,14 @@
           break;
         }
         if (cph === 4) { if (id === me) HUD.toast(e[3] === 1 ? ck.name + '　已取消' : ck.name + '被打斷了', '#aab4c4'); break; }
-        if (cph === 0) { if (id === me) HUD.toast(ck.kind === 'heal' ? '生命已滿，' + ck.name + '沒有發動' : ck.name + '現在不能用', '#aab4c4'); break; }
+        if (cph === 0) {
+          if (id === me) {
+            var cpv = charOfId(id).passive;
+            if (ck.kind === 'bloodnight') { HUD.toast((cpv ? cpv.stack : '層數') + '不足：' + ck.name + '還差 ' + (e[3] || 0) + ' 層', '#aab4c4'); Audio.play('dry'); }
+            else HUD.toast(ck.kind === 'heal' ? '生命已滿，' + ck.name + '沒有發動' : ck.name + '現在不能用', '#aab4c4');
+          }
+          break;
+        }
         if (cph === 1) {
           if (id === me) HUD.toast(ck.name, ccl);
           if (!p || quiet) break;
@@ -407,6 +423,11 @@
             Audio.play('charged', p.x, p.y, undefined, id === me ? 1 : 0.7);
           } else if (ck.kind === 'collapse') {               // 特效在 cx 事件（以坍縮的位置為準）
             Audio.play('release', p.x, p.y); FX.ring(p.x, p.y, 14, 3, 0.2, '#e5484d');
+          } else if (ck.kind === 'bloodnight') {             // 永恆血夜：發動的那一下；之後每一幀的血河在 updateVis 和 render.js
+            FX.bloodNight(p.x, p.y, ck.radius);
+            Audio.play('slambig', p.x, p.y, undefined, 0.8); Audio.play('chargebig', p.x, p.y, undefined, id === me ? 0.9 : 0.6);
+            if (id !== me && nearCam(p.x, p.y, ck.radius + 60)) Audio.play('warn');
+            if (id === me) { FX.shake(7, 0.4); FX.hitstop(0.06); } else if (nearCam(p.x, p.y, 160)) FX.shake(5, 0.35); else if (nearCam(p.x, p.y, 320)) FX.shake(2, 0.25);
           } else if (ck.kind === 'blast') {
             FX.ring(p.x, p.y, 4, ck.radius, 0.28, ccl); FX.ring(p.x, p.y, 3, ck.radius * 0.6, 0.2, '#ffffff'); FX.dust(p.x, p.y + 4, 10, 70);
             Audio.play('slam', p.x, p.y);
@@ -415,6 +436,38 @@
         } else if (cph === 2) {
           if (ck.kind === 'dash') { if (p && !quiet && !e[3]) FX.dust(p.x, p.y + 4, 6, 40); }
           else if (ck.kind === 'buff' && id === me) HUD.toast(ck.name + '結束', '#aab4c4');
+          else if (ck.kind === 'bloodnight') {
+            if (p && !quiet) { FX.ring(p.x, p.y, ck.radius, 6, 0.35, '#8c1220'); FX.ring(p.x, p.y, ck.radius * 0.6, 3, 0.28, '#e5484d'); }
+            if (id === me && Net.mine && (Net.mine[6] & FL.ALIVE)) HUD.toast(ck.name + '結束' + (e[3] ? '' : '　沒有碰到任何人'), '#aab4c4');
+          }
+        }
+        break;
+      }
+      case 'bf': {                                        // 角色被動的狀態變了：['bf', id, 新的狀態, 原本的狀態]（位元：低 4 位增益、高 4 位減益）
+        var bP = charOfId(id).passive, bNew = e[2] || 0, bOld = e[3] || 0, bi, bt, bcol;
+        p = posOf(id);
+        if (!bP || e[4]) break;                             // 第 5 個數字 1 = 死亡時整個清掉：不播特效
+        var bAlive = id === me ? !!(Net.mine && (Net.mine[6] & FL.ALIVE)) : !!(entOf(id) && entOf(id).alive), bSeen = !!p && !quiet && bAlive;
+        for (bi = 0; bi < 8; bi++) {
+          var bit = 1 << bi, isBuff = bi < 4;
+          bt = isBuff ? bP.buffs[bi] : bP.debuffs[bi - 4]; if (!bt) continue;
+          bcol = isBuff ? BUFF_COL[bi] : DEBUFF_COL[bi - 4];
+          if ((bNew & bit) && !(bOld & bit)) {              // 新出現的
+            if (bSeen) {
+              FX.statusBurst(p.x, p.y, bcol, isBuff);
+              if (FX.seen(p.x, p.y)) FX.number(p.x, p.y - 12 - (bi & 3) * 5, bt.name, bcol, 1);
+              if (!isBuff && bt.noArmor) FX.shards(p.x, p.y, '#7fc8ff');
+              Audio.play(isBuff ? 'charged' : 'warn', p.x, p.y, undefined, id === me ? 1 : 0.5);
+            }
+            if (id === me && bAlive) HUD.toast(bt.name + (bt.desc ? '　' + bt.desc : ''), bcol);
+          } else if (!(bNew & bit) && (bOld & bit) && isBuff && bAlive) {       // 增益消失
+            if (bSeen && bi === 0) FX.shards(p.x, p.y, '#8c1220');
+            if (id === me) HUD.toast(bt.name + '消失了', '#aab4c4');
+          }
+        }
+        if ((bOld & 0xf0) && !(bNew & 0xf0) && bAlive) {    // 見血了：所有減益一起清掉
+          if (bSeen) { FX.statusBurst(p.x, p.y, '#ffd0d6', true); FX.sparkle(p.x, p.y, '#ff6b7a'); Audio.play('item', p.x, p.y, 3, id === me ? 1 : 0.5); }
+          if (id === me) HUD.toast('見血了　減益全部清除', '#ff6b7a');
         }
         break;
       }
@@ -610,6 +663,22 @@
       }
       if (e.act === ACT.AIR && v.airH > 6 && Math.random() < 0.7) FX.aura(e.x, e.y - v.airH, 0, 1);   // 空中拖著氣流
       if (e.act === ACT.CHAR_HOLD) { FX.darkAura(e.x, e.y); if (Math.random() < 0.5) FX.darkAura(e.x, e.y); }   // 按住角色技能瞄準：黑紅碎屑往身上聚
+      if (e.act === ACT.CHAR_CAST) {                      // 永恆血夜施放中：血沿著河道往外流；自己的畫面持續微微震動
+        var bk = charOfId(e.id).skill;
+        if (bk && bk.kind === 'bloodnight') {
+          FX.bloodRiver(e.x, e.y, bk.radius);
+          if (e.me && t - v.rumbleT > 0.2) { v.rumbleT = t; FX.shake(1.1, 0.2); }
+        }
+      }
+      if (e.ps && t - v.moteT > 0.07) {                   // 角色被動的增益、減益：身上持續冒的小粒子（腳下、頭上的圖案在 render.js）
+        v.moteT = t; v.moteN++;
+        if ((e.ps & 1) && v.moteN % 9 === 0) FX.mote(e.x, e.y + 3, 'ember', '#8c1220');       // 硬血術：暗紅的碎屑
+        if ((e.ps & 2) && v.moteN % 7 === 0) FX.mote(e.x, e.y, 'wisp', '#ff6b7a');            // 飽腹感：紅色的熱氣
+        if ((e.ps & 4) && v.moteN % 3 === 0) FX.mote(e.x, e.y, 'petal', v.moteN % 2 ? '#ff6b7a' : '#ffd0d6');   // 優雅的晚宴：花瓣
+        if ((e.ps & 16) && v.moteN % 4 === 0) FX.mote(e.x, e.y, 'wisp', '#9aa3b8');           // 血渴：灰藍的虛汗
+        if ((e.ps & 32) && v.moteN % 3 === 0) FX.mote(e.x, e.y, 'drip', '#b668e8');           // 迫切的飢餓：紫色的液體往下滴
+        if (e.ps & 64) FX.mote(e.x, e.y, 'ember', v.moteN % 2 ? '#c8102e' : '#14121c');       // 劇烈的渴望：黑紅的火星不停往上竄
+      }
     }
   }
 
@@ -729,7 +798,8 @@
       var r = Net.roster[Net.myId], mm = Net.me, alive = !!(Net.mine[6] & FL.ALIVE), h = hudS;
       h.hp = Net.mine[4]; h.alive = alive; h.st = Net.myStamina(); h.ex = Net.myExhausted(); h.ar = mm.ar || 0;
       h.w = Net.weapon; h.mag = mm.m; h.res = mm.r; h.rl = mm.rl;
-      h.maxHp = Net.eq.maxHp || CFG.MAX_HP; h.stMax = Net.eq.stMax || CFG.STAMINA_MAX;      // 生命與體力上限看角色
+      h.maxHp = mm.mh || Net.eq.maxHp || CFG.MAX_HP; h.stMax = Net.eq.stMax || CFG.STAMINA_MAX;      // 生命與體力上限看角色（有被動的角色：伺服器直接給現在的上限）
+      h.bl = mm.bl || 0; h.bh = mm.bh || 0; h.ps = Net.mine[8] || 0;                        // 角色被動：層數、幾秒沒造成傷害、目前的增益與減益
       h.char = Net.char; h.cc = mm.cc === undefined ? -1 : mm.cc; h.cf = mm.cf || (Net.myAct() === ACT.CHAR_HOLD ? 1 : 0);         // 角色技能：冷卻、效果剩餘秒數
       h.skills = Net.skillsNow(); h.cds = mm.cds; h.ch = mm.ch; h.sk = mm.sk; h.ss = mm.ss === undefined ? -1 : mm.ss; h.fo = mm.fo || 0; h.th = mm.th || null; h.fb = mm.fb || 0; h.cb = mm.cb || 0; h.gg = mm.gg || 0;
       h.slots = slotList(); h.mode = Net.mode; h.mapName = PA.MAP.name; h.mstate = Net.match.state; h.left = Net.match.left; h.round = Net.match.round;

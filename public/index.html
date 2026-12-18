@@ -45,6 +45,12 @@
       <div id="hud-net" class="panel hidden">連線中斷，正在重新連線…</div>
 
       <div id="hud-hp" class="panel">
+        <div id="hud-blood" class="hidden">
+          <div class="row"><canvas id="hud-blood-icon" width="12" height="12"></canvas><span class="lbl" id="hud-blood-name">血宴</span><b id="hud-blood-num">0</b><span class="lbl" id="hud-blood-max"></span><span id="hud-blood-hunger"></span></div>
+          <div class="bar blood"><i id="hud-blood-bar"></i><span id="hud-blood-ticks"></span></div>
+          <div class="bar thin starve"><i id="hud-blood-starve"></i></div>
+          <div id="hud-blood-states"></div>
+        </div>
         <div class="row"><span class="lbl">HP</span><b id="hud-hp-num">100</b><span class="lbl ar">護甲</span><b id="hud-ar-num">0</b></div>
         <div class="bar"><i id="hud-hp-bar"></i></div>
         <div class="bar thin"><i id="hud-ar-bar"></i></div>

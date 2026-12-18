@@ -14,6 +14,7 @@
  *   27    V0.4 角色專屬技能（所有角色共用這一個代號；是哪個角色的技能看擊殺者的角色）
  *   28    利刃：測試用角色「利刃」的專屬長刀（charOnly：只有那個角色能拿，不會出現在配置和地上）
  *   29    黑霧：角色死亡效果造成的傷害與擊殺（只當作事件代號）
+ *   30    飢渴：角色被動的減益把自己扣到死（只當作事件代號；V0.5 吸血鬼）
  *
  * 時間單位：秒；距離單位：像素；角度單位：度（arc、spread）
  *
@@ -180,7 +181,9 @@
       chain: [{}, {}, { arc: 50, lunge: 12, kb: 2, fin: true }]          // 兩刀橫斬，第三刀踏前大迴旋
     },
     // ------------------------------------------------------------ 29：角色死亡效果（黑霧）造成的傷害與擊殺（效果本身定義在 shared/characters.js 的 death）
-    { id: 'death_fog', name: '黑霧', type: 'skill', skill: 'deathfog' }
+    { id: 'death_fog', name: '黑霧', type: 'skill', skill: 'deathfog' },
+    // ------------------------------------------------------------ 30：角色被動的減益（持續扣血）把自己扣到死（被動本身定義在 shared/characters.js 的 passive）
+    { id: 'starvation', name: '飢渴', type: 'skill', skill: 'starve' }
   ];
   var WIDX = {};
   WEAPONS.forEach(function (w, i) { w.idx = i; WIDX[w.id] = i; });
@@ -337,6 +340,7 @@
     NONE: 0,
     CHARGE_EXECUTE: 1, CHARGE_DRAGON: 2, CHARGE_FLAY: 3,
     CHAR_HOLD: 12,     // 按住角色專屬技能瞄準中（kind: 'collapse'）
+    CHAR_CAST: 13,     // 角色專屬技能持續施放中（kind: 'bloodnight'：可以移動，不能攻擊）
     AIR: 4,            // 全員——處刑！的滯空
     DRAGON: 5,         // 炎龍貫拳衝出去
     FOCUS: 6,          // 瞄準眉心開啟中
@@ -494,7 +498,7 @@
    * 目前狀態下的移動速度倍率與能否衝刺。伺服器與客戶端預測共用這個函式。
    *   s: { blocking, steady, swinging, act(正在做的動作代號，見 ACT), stunned,
    *        frozen(被壓制、壓制別人或衝刺中，移動由伺服器決定), flinch(受擊硬直時的速度倍率，0 = 沒有),
-   *        eqMove(裝備 × 角色 × 角色技能強化的速度倍率), holdMove(按住角色技能瞄準時的速度倍率) }
+   *        eqMove(裝備 × 角色 × 角色技能強化 × 角色被動的速度倍率), holdMove(按住角色技能瞄準、或持續施放角色技能時的速度倍率) }
    */
   function moveMods(wIdx, s) {
     var w = WEAPONS[wIdx], m = w.moveMult, sprint = true;
@@ -507,6 +511,7 @@
       if (ACT_CHARGE[s.act]) { m *= ACT_CHARGE[s.act].chargeMoveMult; sprint = false; }
       else if (s.act === ACT.FOCUS) { m *= SKILLS.headshot.moveMult; sprint = false; }
       else if (s.act === ACT.CHAR_HOLD) { m *= s.holdMove || 1; sprint = false; }      // 按住角色技能瞄準：倍率是角色技能的 holdMoveMult
+      else if (s.act === ACT.CHAR_CAST) m *= s.holdMove || 1;                           // 持續施放角色技能（永恆血夜）：倍率是角色技能的 moveMult，照樣可以衝刺
     }
     if (s.flinch) { m *= s.flinch; sprint = false; }      // s.flinch 傳 CFG.FLINCH_MULT
     if (s.eqMove) m *= s.eqMove;
@@ -516,7 +521,7 @@
   var weaponConfig = {
     weapons: WEAPONS, index: WIDX, fists: FISTS,
     skills: SKILLS, skillIds: SKILL_IDS, skillByCode: SKILL_BY_CODE, fistSkillBase: FIST_SKILL_BASE,
-    fistPool: FIST_POOL, fistDefault: FIST_DEFAULT, act: ACT, chargeAct: CHARGE_ACT, charSkillW: WIDX.char_skill, deathFogW: WIDX.death_fog,
+    fistPool: FIST_POOL, fistDefault: FIST_DEFAULT, act: ACT, chargeAct: CHARGE_ACT, charSkillW: WIDX.char_skill, deathFogW: WIDX.death_fog, starveW: WIDX.starvation,
     throwables: THROWABLES, throwIds: THROW_IDS,
     equipment: EQUIPMENT, equipSlots: EQUIP_SLOTS,
     loadout: LOADOUT

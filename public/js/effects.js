@@ -29,6 +29,7 @@
   // 目前畫面看得到多大的世界範圍（像素）。平常就是 CFG.VIEW_W × VIEW_H；
   // 全員——處刑！蓄力、瞄準眉心開啟時 game.js 會把它放大（視野擴大），畫面、特效、觸控都讀這裡。
   var View = PA.View = { w: CFG.VIEW_W, h: CFG.VIEW_H, z: 1 };
+  var CRIMSON = ['#ffd0d6', '#ff6b7a', '#e5484d', '#c8102e', '#8c1220', '#5a0c18'];      // 吸血鬼：血紅色，由亮到暗
   var FIRE = ['#ffffff', '#fff6d0', '#ffe9a0', '#ffc94a', '#ff9a2e', '#f0621e', '#c9341a', '#6b2b1f', '#3a2a2a'];
 
   function rnd(a, b) { return a + Math.random() * (b - a); }
@@ -378,6 +379,76 @@
       for (var i = 0; i < 4; i++) spawn('dust', x + rnd(-3, 3), y + rnd(-3, 3), rnd(-10, 10), -rnd(14, 34), rnd(0.3, 0.6), 2, Math.random() < 0.6 ? '#14121c' : '#5a0c18', Math.random() < 0.5);
     },
 
+    // ---------------------------------------------------------------- 吸血鬼（V0.5）：永恆血夜、血宴的增益與減益。血紅色為主。
+    // 永恆血夜發動的那一下：腳下炸開一圈血浪，血往四面八方噴，地上留一大片血
+    bloodNight: function (x, y, r) {
+      var i, a, sp, d, n;
+      if (S().blood) for (i = 0; i < 12; i++) { a = i * 0.5236 + rnd(-0.2, 0.2); d = r * rnd(0.25, 0.95); addDecal(x + Math.cos(a) * d, y + Math.sin(a) * d, Math.random() < 0.4 ? 6 : 3); }
+      if (!seen(x, y)) return;
+      blasts.push({ x: x, y: y, r: r * 0.2, age: 0, dur: 0.2, k: 1 });
+      blasts.push({ x: x, y: y, r: r * 0.34, age: 0, dur: 0.42, k: 2 });
+      FX.ring(x, y, 6, r + 10, 0.4, '#ffffff'); FX.ring(x, y, 4, r, 0.5, '#e5484d'); FX.ring(x, y, 3, r * 0.72, 0.42, '#c8102e');
+      FX.ring(x, y, 10, r * 0.5, 0.6, '#8c1220'); FX.ring(x, y, 2, r * 1.2, 0.7, '#5a0c18');
+      n = Math.round(70 * QMULT[q()]);
+      for (i = 0; i < n; i++) { a = rnd(0, 6.283); sp = rnd(90, 340); spawn('spark', x, y, Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.25, 0.65), 3.2, CRIMSON[(Math.random() * 5) | 0], Math.random() < 0.5); }
+      n = Math.round(26 * QMULT[q()]);
+      for (i = 0; i < n; i++) { a = rnd(0, 6.283); sp = rnd(50, 200); spawn('blood', x, y, Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.3, 0.7), 3, bloodCol(), Math.random() < 0.5); }
+      n = Math.round(18 * QMULT[q()]);
+      for (i = 0; i < n; i++) { a = rnd(0, 6.283); d = rnd(0, r * 0.7); spawn('spark', x + Math.cos(a) * d, y + Math.sin(a) * d, rnd(-8, 8), -rnd(50, 150), rnd(0.35, 0.8), 2, CRIMSON[1 + (Math.random() * 3 | 0)], true); }   // 往上甩的血珠
+    },
+    // 永恆血夜施放中：每一幀呼叫。血從身上沿著放射狀的河道往外流（河道本身由 render.js 畫在地上），偶爾有血珠往上飄；牆擋得住
+    bloodRiver: function (x, y, r) {
+      if (!seen(x, y)) return;
+      var MAP = PA.MAP, n = q() === 0 ? 1 : (q() === 1 ? 3 : 4), i, a, d0, life, sp, ex, ey, hit, reach;
+      for (i = 0; i < n; i++) {
+        a = ((Math.random() * 14) | 0) * 0.4488 + rnd(-0.14, 0.14) + FX.time * 0.12;
+        d0 = rnd(3, r * 0.45); reach = r;
+        ex = x + Math.cos(a) * r; ey = y + Math.sin(a) * r;
+        hit = MAP && MAP.raycast ? MAP.raycast(x, y, ex, ey) : null;
+        if (hit) reach = Math.hypot(hit.x - x, hit.y - y);
+        if (reach <= d0 + 2) continue;
+        life = rnd(0.4, 0.8) * (reach - d0) / r + 0.1; sp = (reach - d0) / life;
+        spawn(Math.random() < 0.05 ? 'blood' : 'spark', x + Math.cos(a) * d0, y + Math.sin(a) * d0, Math.cos(a) * sp, Math.sin(a) * sp, life, 0.4, CRIMSON[1 + (Math.random() * 4 | 0)], Math.random() < 0.4);
+      }
+      if (Math.random() < 0.45) { a = rnd(0, 6.283); d0 = rnd(0, r * 0.85); spawn('spark', x + Math.cos(a) * d0, y + Math.sin(a) * d0, rnd(-6, 6), -rnd(24, 60), rnd(0.35, 0.7), 1.5, CRIMSON[(Math.random() * 3) | 0], Math.random() < 0.3); }
+      if (Math.random() < 0.5) spawn('spark', x + rnd(-5, 5), y + rnd(-6, 3), rnd(-14, 14), -rnd(30, 70), rnd(0.25, 0.5), 2, CRIMSON[1 + (Math.random() * 2 | 0)], true);   // 身上往上竄的血氣
+    },
+    // 被血河碰到的人：血被抽出來，飛向吸血鬼（tx, ty）
+    bloodDrain: function (x, y, tx, ty) {
+      if (!seen(x, y) && !seen(tx, ty)) return;
+      FX.ring(x, y, 2, 9, 0.22, '#e5484d');
+      var n = q() === 0 ? 3 : 6, i, life, sx, sy;
+      for (i = 0; i < n; i++) {
+        life = rnd(0.28, 0.5); sx = x + rnd(-3, 3); sy = y + rnd(-4, 3);
+        spawn('spark', sx, sy, (tx - sx) / life + rnd(-18, 18), (ty - sy) / life + rnd(-18, 18), life, 0, CRIMSON[1 + (Math.random() * 3 | 0)], i < 2);
+      }
+    },
+    // 增益、減益出現的那一下。good：增益（光圈往外擴、粒子往上）；不是：減益（光圈往內收、粒子往下掉）
+    statusBurst: function (x, y, col, good) {
+      if (!seen(x, y)) return;
+      var i, a, d;
+      if (good) { FX.ring(x, y, 3, 17, 0.4, col); FX.ring(x, y, 2, 11, 0.28, '#ffffff'); }
+      else { FX.ring(x, y, 18, 4, 0.4, col); FX.ring(x, y, 12, 3, 0.3, '#14121c'); }
+      for (i = 0; i < 12; i++) {
+        a = rnd(0, 6.283); d = rnd(4, 10);
+        if (good) spawn('spark', x + Math.cos(a) * d, y + Math.sin(a) * d * 0.6 + 3, Math.cos(a) * 14, -rnd(30, 80), rnd(0.35, 0.7), 2, col, i & 1);
+        else spawn('spark', x + Math.cos(a) * d * 1.6, y - rnd(6, 14), -Math.cos(a) * 16, rnd(20, 60), rnd(0.3, 0.6), 1, col, i & 1);
+      }
+    },
+    // 帶著增益或減益的人身上持續冒的小東西。kind：'petal' 花瓣慢慢飄、'wisp' 一縷煙往上、'drip' 往下滴、'ember' 黑紅的火星往上竄
+    mote: function (x, y, kind, col) {
+      if (!seen(x, y)) return;
+      if (kind === 'petal') spawn('dust', x + rnd(-8, 8), y + rnd(-9, 3), rnd(-9, 9), -rnd(5, 14), rnd(0.7, 1.2), 1, col, Math.random() < 0.3);
+      else if (kind === 'wisp') spawn('dust', x + rnd(-5, 5), y + rnd(-7, 2), rnd(-5, 5), -rnd(14, 28), rnd(0.5, 0.9), 2, col, Math.random() < 0.4);
+      else if (kind === 'drip') spawn('spark', x + rnd(-4, 4), y + rnd(-5, 1), 0, rnd(16, 32), rnd(0.3, 0.5), 0, col, false);
+      else spawn('spark', x + rnd(-6, 6), y + rnd(-4, 5), rnd(-10, 10), -rnd(26, 54), rnd(0.3, 0.6), 2, col, Math.random() < 0.5);
+    },
+    // 硬血術被打掉、護甲被飢餓剝掉：暗紅的碎片四散
+    shards: function (x, y, col) {
+      if (!seen(x, y)) return;
+      for (var i = 0; i < 12; i++) { var a = rnd(0, 6.283), sp = rnd(40, 130); spawn('spark', x, y, Math.cos(a) * sp, Math.sin(a) * sp - 20, rnd(0.25, 0.5), 4, i & 1 ? col : '#14121c', true); }
+    },
+
     ring: function (x, y, r0, r1, dur, col) { if (rings.length < 64 && seen(x, y)) rings.push({ x: x, y: y, r0: r0, r1: r1, dur: dur, age: 0, c: col }); },
     flash: function (x, y, ang, size) { if (flashes.length < 64 && seen(x, y)) flashes.push({ x: x, y: y, ang: ang, s: size, age: 0, dur: 0.06 }); },
     // 揮擊弧光。follow 是函式，回傳目前中心點 {x, y}
@@ -589,6 +660,10 @@
         var bl = blasts[i], bp = bl.age / bl.dur, br = bl.r * (0.45 + 0.55 * bp);
         g.globalAlpha = 1 - bp * bp;
         if (bl.k === 1) { g.fillStyle = '#ffffff'; pdisc(g, bl.x, bl.y, br * 1.4); }
+        else if (bl.k === 2) {                            // 血色的核心（永恆血夜）
+          g.fillStyle = bp < 0.5 ? '#c8102e' : '#8c1220'; pdisc(g, bl.x, bl.y, br);
+          g.fillStyle = bp < 0.3 ? '#ffd0d6' : '#ff6b7a'; pdisc(g, bl.x, bl.y, br * 0.55);
+        }
         else {
           g.fillStyle = bp < 0.5 ? '#f08a3c' : '#e5484d'; pdisc(g, bl.x, bl.y, br);
           g.fillStyle = bp < 0.35 ? '#ffffff' : '#ffe9a0'; pdisc(g, bl.x, bl.y, br * 0.6);

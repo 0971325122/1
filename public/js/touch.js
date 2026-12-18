@@ -526,9 +526,10 @@
     if (ck) {
       var ccd = Math.max(0, h.cc || 0), cch = Math.round(Math.min(1, ccd / ck.cooldown) * 100);
       if (last.csCd !== cch) { last.csCd = cch; el.cs.cd.style.height = cch + '%'; }
-      var cnt2 = ccd > 0.05 ? (ccd >= 1 ? String(Math.ceil(ccd)) : ccd.toFixed(1)) : '';
+      var lack = ck.cost ? Math.max(0, ck.cost - (h.bl || 0)) : 0;            // 要消耗層數的技能（永恆血夜）：層數不夠就不亮，按鈕上寫還差幾層
+      var cnt2 = ccd > 0.05 ? (ccd >= 1 ? String(Math.ceil(ccd)) : ccd.toFixed(1)) : (lack > 0 && !(h.cf > 0) ? '-' + lack : '');
       if (last.csN !== cnt2) { last.csN = cnt2; el.cs.num.textContent = cnt2; }
-      cls(el.cs, 'ready', ccd <= 0.05 && h.sk === 0 && h.alive);
+      cls(el.cs, 'ready', ccd <= 0.05 && h.sk === 0 && h.alive && lack <= 0 && !(h.cf > 0));
       cls(el.cs, 'held', (h.cf || 0) > 0);
     }
 

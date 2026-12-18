@@ -57,6 +57,29 @@
     }
   }
 
+  // 角色被動（血宴）的面板：換角色時重建一次。層數條上的刻度 = 各項增益的門檻（金色那一條 = 角色技能要幾層）；
+  // 下面一排是每一項增益（沒到門檻是暗的）和目前有的減益。
+  var BUFF_COL = ['#e5484d', '#ff6b7a', '#f2c037', '#f2c037'], DEBUFF_COL = ['#6a7186', '#74389f', '#b0162a', '#b0162a'];
+  var bloodChips = [];
+  function buildBlood(P, skill) {
+    var ticks = el['hud-blood-ticks'], box = el['hud-blood-states'], i, t, s;
+    ticks.textContent = ''; box.textContent = ''; bloodChips = [];
+    el['hud-blood-name'].textContent = P.stack || P.name;
+    el['hud-blood-max'].textContent = '/' + P.max;
+    el['hud-blood'].title = P.name + (P.desc ? '：' + P.desc : '');
+    drawIcon(el['hud-blood-icon'], 'passive', P.kind);
+    for (i = 0; i < P.buffs.length; i++) { t = document.createElement('i'); t.style.left = (P.buffs[i].at / P.max * 100) + '%'; ticks.appendChild(t); }
+    if (skill && skill.cost) { t = document.createElement('i'); t.className = 'cost'; t.style.left = (skill.cost / P.max * 100) + '%'; ticks.appendChild(t); }
+    for (i = 0; i < P.buffs.length; i++) {
+      s = document.createElement('span'); s.className = 'buff'; s.textContent = P.buffs[i].at + ' ' + P.buffs[i].name; s.title = P.buffs[i].desc || '';
+      box.appendChild(s); bloodChips.push({ node: s, bit: 1 << i, col: BUFF_COL[i] });
+    }
+    for (i = 0; i < P.debuffs.length; i++) {
+      s = document.createElement('span'); s.className = 'debuff'; s.textContent = P.debuffs[i].name; s.title = P.debuffs[i].desc || '';
+      box.appendChild(s); bloodChips.push({ node: s, bit: 1 << (4 + i), col: DEBUFF_COL[i] });
+    }
+  }
+
   var HUD = PA.HUD = {
     on: function (name, f) { handlers[name] = f; },
 
@@ -68,7 +91,8 @@
         'hud-big-board', 'hud-big-list', 'hud-big-extra', 'hud-end', 'hud-end-title', 'hud-end-sub', 'hud-end-list', 'hud-end-next',
         'name', 'join', 'join-form', 'conn', 'conn-text', 'menu-msg', 'open-settings', 'close-settings',
         'leave', 'hurt', 'flash', 'stain-val', 'hud-ammo',
-        'hud-cskill', 'hud-cskill-icon', 'hud-cskill-cd', 'hud-cskill-num', 'hud-cskill-name'].forEach(function (id) { el[id] = $(id); });
+        'hud-cskill', 'hud-cskill-icon', 'hud-cskill-cd', 'hud-cskill-num', 'hud-cskill-name',
+        'hud-blood', 'hud-blood-icon', 'hud-blood-name', 'hud-blood-num', 'hud-blood-max', 'hud-blood-hunger', 'hud-blood-bar', 'hud-blood-ticks', 'hud-blood-starve', 'hud-blood-states'].forEach(function (id) { el[id] = $(id); });
       for (var i = 0; i < 3; i++) ['hud-skill-', 'hud-skill-icon-', 'hud-skill-cd-', 'hud-skill-num-', 'hud-skill-name-'].forEach(function (p) { el[p + i] = $(p + i); });
 
       // 主畫面：加入
@@ -144,6 +168,7 @@
      * 每幀更新的數值。s 的欄位：
      *   hp, maxHp(生命上限，看角色), alive, st(體力), stMax(體力上限), ex(力竭), ar(護甲), w(目前武器編號), mag, res, rl(裝填還剩的比例),
      *   char(自己的角色資料), cc(角色技能冷卻秒數，-1 = 沒有技能), cf(角色技能效果還剩幾秒),
+     *   bl(角色被動的層數), bh(已經幾秒沒造成傷害), ps(目前的增益與減益，位元),
      *   skills[3](手上這把武器的技能 id 或 null), cds[3](各欄冷卻秒數，-1 = 空欄), ch(蓄力 0~1), sk(1 = 蓄力中),
      *   ss(正在蓄力的是第幾欄，-1 = 沒有), fo(瞄準眉心還剩幾秒),
      *   th([投擲物代碼, 數量] 或 null), fb(閃光致盲剩餘秒數), cb(目前連段數), gg(武器輪替進度),
@@ -163,6 +188,28 @@
       width('hud-ar-bar', ar / amax);
       cls(el['hud-hp'], 'no-armor', ar <= 0);
       if (armorHitT > 0) { armorHitT -= s.dt; if (armorHitT <= 0) cls(el['hud-hp'], 'armor-hit', false); }
+      // ---- 角色被動（血宴）：層數、增益與減益、飢餓倒數。沒有被動的角色整塊不顯示
+      var P = (s.char && s.char.passive) || null, bpid = P ? s.char.id : '';
+      if (last.blood !== bpid) { last.blood = bpid; last.bps = -1; cls(el['hud-blood'], 'hidden', !P); if (P) buildBlood(P, s.char.skill); }
+      if (P) {
+        var bl = s.bl || 0, ps = s.ps || 0, bh = s.bh || 0, stage = 0, bi;
+        for (bi = 0; bi < P.debuffs.length; bi++) if (ps & (1 << (4 + bi))) stage = bi + 1;
+        set('hud-blood-num', String(bl)); width('hud-blood-bar', bl / P.max);
+        cls(el['hud-blood'], 'full', bl >= P.max);
+        if (last.bps !== ps) {
+          last.bps = ps;
+          for (bi = 0; bi < bloodChips.length; bi++) { var bc = bloodChips[bi], bon = !!(ps & bc.bit); cls(bc.node, 'on', bon); bc.node.style.background = bon ? bc.col : ''; }
+        }
+        var more = stage < P.debuffs.length, nextIn = more ? Math.max(0, P.starve * (stage + 1) - bh) : 0, htxt = '';
+        if (!s.alive) htxt = '';
+        else if (!more) htxt = '飢餓到極限';
+        else if (stage > 0) htxt = '再 ' + Math.ceil(nextIn) + ' 秒更餓';
+        else htxt = Math.ceil(nextIn) + ' 秒後飢餓';
+        set('hud-blood-hunger', htxt);
+        width('hud-blood-starve', !s.alive ? 0 : (more ? 1 - nextIn / P.starve : 1));
+        cls(el['hud-blood'], 'starving', stage > 0 && s.alive);
+        cls(el['hud-blood'], 'warn', stage === 0 && s.alive && nextIn <= P.starve * 0.4);
+      }
       width('hud-st-bar', s.st / (s.stMax || CFG.STAMINA_MAX));
       var sc = s.ex ? '#7a5d6a' : '#3e9be6';
       if (last.sc !== sc) { last.sc = sc; el['hud-st-bar'].style.background = sc; }
@@ -218,8 +265,10 @@
       if (ck) {
         var ccd = Math.max(0, s.cc || 0), chh = Math.round(Math.min(1, ccd / ck.cooldown) * 100);
         if (last.ccdh !== chh) { last.ccdh = chh; el['hud-cskill-cd'].style.height = chh + '%'; }
-        set('hud-cskill-num', ccd > 0.05 ? (ccd >= 1 ? String(Math.ceil(ccd)) : ccd.toFixed(1)) : '');
-        cls(el['hud-cskill'], 'ready', ccd <= 0.05 && s.sk === 0 && s.alive);
+        var lack = ck.cost ? Math.max(0, ck.cost - (s.bl || 0)) : 0;          // 要消耗層數的技能（永恆血夜）：層數不夠就不亮，圖示上寫還差幾層
+        set('hud-cskill-num', ccd > 0.05 ? (ccd >= 1 ? String(Math.ceil(ccd)) : ccd.toFixed(1)) : (lack > 0 && !(s.cf > 0) ? '-' + lack : ''));
+        cls(el['hud-cskill'], 'lack', lack > 0 && !(s.cf > 0));
+        cls(el['hud-cskill'], 'ready', ccd <= 0.05 && s.sk === 0 && s.alive && lack <= 0 && !(s.cf > 0));
         cls(el['hud-cskill'], 'held', (s.cf || 0) > 0);
       }
 

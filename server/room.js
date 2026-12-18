@@ -12,6 +12,9 @@
  *
  * V0.4：角色系統（shared/characters.js）。角色決定生命上限、移動速度、體力，以及一個按 V 施放的專屬技能；
  * 角色技能和武器技能（Q / E / C）分開計算冷卻、互相疊加。全員——處刑！可以提早放開、蓄力可以按右鍵取消。
+ *
+ * V0.5：角色被動（shared/characters.js 的 passive）。目前一種：'bloodfeast'（吸血鬼的「血之歡喜」）——
+ * 造成傷害累積層數、層數到門檻有增益、太久沒造成傷害有減益；以及消耗層數的角色技能 'bloodnight'（永恆血夜）。
  */
 const CFG = require('../shared/config.js');
 const { WEAPONS, SKILLS, THROWABLES, ACT, FIST_SKILL_BASE, moveMods, skillsFor, execAt, Loadout, weaponConfig } = require('../shared/weapons.js');
@@ -26,6 +29,7 @@ const SKILL_IDS = weaponConfig.skillIds, CHARGE_ACT = weaponConfig.chargeAct, FI
 const NO_SKILLS = [null, null, null];
 const CHAR_W = weaponConfig.charSkillW;   // 角色專屬技能造成的傷害與擊殺用這個武器代號
 const FOG_W = weaponConfig.deathFogW;     // 角色死亡效果（黑霧）造成的傷害與擊殺用這個武器代號
+const STARVE_W = weaponConfig.starveW;    // 角色被動的減益把自己扣到死用這個武器代號
 const AIM_D_MAX = 2000;          // 輸入第 4 個數字（準心離自己多遠，像素）的上限
 const INPUT_QUEUE_MAX = 8;       // 每位玩家最多暫存幾筆還沒處理的輸入
 const QUEUE_TRIM = 4;            // 處理完還剩超過這麼多筆，就把多的丟掉（只留 QUEUE_KEEP 筆）
@@ -225,6 +229,9 @@ class Room {
       buff: null,               // 角色技能的強化 { until, moveMult, taken, dealt }
       regen: null,              // 角色技能的持續回復 { left, rate, acc, until }
       chold: null,              // 按住角色技能瞄準中 { t0 }（kind: 'collapse'）
+      // 角色被動（V0.5）：bf 是「血之歡喜」的狀態（見 newFeast），pm 是目前生效的增益、減益加總（CHARS.passiveMods），沒有被動的角色兩個都是 null
+      bf: null, pm: null,
+      bn: null,                 // 永恆血夜施放中 { until, next, acc, n }
       stunUntil: 0, flinchUntil: 0, lockUntil: 0, flashUntil: 0, kvx: 0, kvy: 0,
       fs: null,                 // 正在施放的抓取技能 { id, cfg, target, t0, n, aim }
       grabbedBy: 0,             // 被誰壓制（房內編號）
@@ -294,7 +301,7 @@ class Room {
     p.gone = true; p.socket = null; p.goneUntil = this.time + this.resumeWindow;
     p.acc.since = Infinity;
     p.alive = false; p.respawnAt = Infinity; p.queue = []; p.bits = 0; p.moving = false; p.sprinting = false;
-    p.swing = null; p.blocking = false; p.reloadEnd = 0; p.sk = 0; p.focus = null; p.chold = null;
+    p.swing = null; p.blocking = false; p.reloadEnd = 0; p.sk = 0; p.focus = null; p.chold = null; p.bn = null;
     this.events.push(['gone', p.id]);
     this.rosterDirty = true;
   }
@@ -351,6 +358,7 @@ class Room {
     if (now < p.landUntil) return ACT.LAND;
     if (p.sk === 1) return CHARGE_ACT[p.skId] || 0;
     if (p.chold) return ACT.CHAR_HOLD;
+    if (p.bn) return ACT.CHAR_CAST;
     if (p.dash) return p.dash.id === 'dragon' ? ACT.DRAGON : ACT.RUSH;
     if (p.fs) return p.fs.id === 'barrage' ? ACT.BARRAGE : (p.fs.id === 'pound' ? ACT.POUND : ACT.FLAY);
     if (p.focus) return ACT.FOCUS;
@@ -476,7 +484,8 @@ class Room {
       }
       if (!any) return false;
     } else if (it.kind === KIND.armor) {
-      const cap = Math.max(p.eq.armor, IT.armor.max);
+      if (p.pm && p.pm.noArmor) return false;                    // 被動的減益「移除護甲」生效中：撿不了
+      const cap = Math.round(Math.max(p.eq.armor, IT.armor.max) * (p.pm ? p.pm.armorMult : 1));
       if (p.armor >= cap) return false;
       p.armor = Math.min(cap, p.armor + IT.armor.amount);
     } else if (it.kind === KIND['throw']) {
@@ -546,6 +555,15 @@ class Room {
     p.armor = p.eq.armor;
     const tid = p.free ? (p.freeT || 'frag') : p.lo.t;
     p.thr = (mode.throwables !== false && tid && THROWABLES[tid]) ? { id: tid, n: THROWABLES[tid].count + p.eq.throwBonus } : { id: null, n: 0 };
+    // 角色被動：換成有被動的角色就開一份新的狀態；層數留著的情況（測試指令中途換配置）照目前的層數重新套一次效果
+    const P = p.chr.passive;
+    if (P && P.kind === 'bloodfeast') {
+      if (!p.bf || p.bf.P !== P) { const old = p.bf ? p.bf.mask : 0; p.bf = this.newFeast(P); p.bf.mask = old; }
+      this.syncFeast(p, true);
+    } else {
+      if (p.bf && p.bf.mask) this.events.push(['bf', p.id, 0, p.bf.mask]);
+      p.bf = null; p.pm = null; p.bn = null;
+    }
   }
 
   spawn(p) {
@@ -558,7 +576,8 @@ class Room {
     p.swing = null; p.blocking = false; p.reloadEnd = 0; p.firePressT = -1;
     p.sk = 0; p.fs = null; p.grabbedBy = 0; p.grabImmuneUntil = 0; p.dash = null; p.air = null; p.landUntil = 0; p.focus = null;
     p.kPressT = [-1, -1, -1]; p.thrPressT = -1; p.cPressT = -1; p.altPressT = -1;
-    p.buff = null; p.regen = null; p.chold = null;
+    p.buff = null; p.regen = null; p.chold = null; p.bn = null;
+    if (p.bf) { p.bf.n = 0; p.bf.acc = 0; p.bf.stage = 0; p.bf.last = this.time; p.bf.dec = p.bf.rg = p.bf.dr = 0; }   // 被動的層數與飢餓計時從頭開始
     p.chainStep = -1; p.bloom = 0;
     p.hFrom = this.tick;                       // 位置紀錄從這一刻重新開始（不會被回溯到重生前的位置）
     this.equip(p);
@@ -641,8 +660,8 @@ class Room {
       stunned: now < p.stunUntil,
       frozen: !!p.fs || !!p.grabbedBy || !!p.dash || !!p.air,
       flinch: now < p.flinchUntil ? CFG.FLINCH_MULT : 0,
-      eqMove: p.eq.moveMult * (p.buff ? p.buff.moveMult : 1),
-      holdMove: p.chold && p.chr.skill ? p.chr.skill.holdMoveMult : 1
+      eqMove: p.eq.moveMult * (p.buff ? p.buff.moveMult : 1) * (p.pm ? p.pm.moveMult : 1),
+      holdMove: p.chr.skill ? (p.chold ? p.chr.skill.holdMoveMult : (p.bn ? p.chr.skill.moveMult : 1)) : 1
     });
   }
 
@@ -685,6 +704,9 @@ class Room {
 
     // --- 角色技能的持續效果（強化到期、持續回復）：不管正在做什麼都照算 ---
     if (p.buff || p.regen) this.tickChar(p, now);
+    // --- 角色被動（血之歡喜）與永恆血夜：一樣不管正在做什麼都照算 ---
+    if (p.bf) { this.tickFeast(p, now); if (!p.alive) return; }      // 減益的持續扣血可能把自己扣到死
+    if (p.bn) { this.tickBloodNight(p, now); if (!p.alive) return; }
 
     // --- 被壓制：位置由施放者決定，什麼都不能做 ---
     if (p.grabbedBy) {
@@ -719,7 +741,7 @@ class Room {
       else {
         if (now >= s.hitFrom && (now < s.hitTo || !s.evaluated)) {
           s.evaluated = true;
-          this.meleeArc(p, p.aim, sw.range, sw.arc + (s.st.arc || 0), s.hit, s.rw, (q, dir) => {
+          this.meleeArc(p, p.aim, sw.range + (p.pm ? p.pm.meleeRange : 0), sw.arc + (s.st.arc || 0), s.hit, s.rw, (q, dir) => {
             this.damage(q, p, sw.damage, {
               kind: 'melee', w: s.w, dir, kb: sw.knockback * (s.st.kb || 1), stun: sw.stun + (s.st.stun || 0),
               x: q.x, y: q.y, fin: !!s.st.fin
@@ -758,7 +780,7 @@ class Room {
       }
     }
 
-    if (stunned || p.sk !== 0 || p.chold || now < p.lockUntil) return;      // 按住角色技能瞄準時不能攻擊、不能丟東西
+    if (stunned || p.sk !== 0 || p.chold || p.bn || now < p.lockUntil) return;      // 按住角色技能瞄準、永恆血夜施放中都不能攻擊、不能丟東西
 
     // --- 投擲物 ---
     this.tryThrow(p, now);
@@ -788,8 +810,9 @@ class Room {
         let step = 0;
         if (p.chainW === p.w && p.chainStep >= 0 && now - p.chainAt <= CFG.CHAIN_WINDOW) step = (p.chainStep + 1) % chain.length;
         const st = chain[step];
-        p.chainStep = step; p.chainW = p.w; p.chainAt = now + w.cooldown;
-        p.nextFire[p.w] = nextAttackAt(p.nextFire[p.w], now, w.cooldown);
+        const cdw = this.attackCd(p, w);
+        p.chainStep = step; p.chainW = p.w; p.chainAt = now + cdw;
+        p.nextFire[p.w] = nextAttackAt(p.nextFire[p.w], now, cdw);
         p.swing = {
           w: p.w, hitFrom: now + w.windup, hitTo: now + w.windup + w.active, end: now + w.windup + w.active + 0.03,
           hit: new Set(), evaluated: false, st, rw: this.rewindTicks(p)
@@ -806,6 +829,8 @@ class Room {
 
   // ------------------------------------------------------------------ 技能（V0.3：跟著手上的武器走）
   hasFists(p) { return p.slots ? p.slots.indexOf(FISTS) >= 0 : true; }
+  // 兩次攻擊的間隔：武器的 cooldown 除以角色被動給的攻擊速度倍率（沒有被動就是原本的值）
+  attackCd(p, w) { return p.pm && p.pm.attackSpeed !== 1 ? w.cooldown / p.pm.attackSpeed : w.cooldown; }
 
   /*
    * 每個 tick 處理一次技能：
@@ -818,7 +843,7 @@ class Room {
     const ks = this.kOf(p);
     if (p.focus && (stunned || now >= p.focus.until || ks.indexOf('headshot') < 0)) this.endFocus(p, stunned ? 2 : 1);
     if (p.sk === 1) { this.updateCharge(p, now, stunned, ks); return; }
-    if (p.chold) return;                                 // 按住角色技能瞄準時不能再放武器技能
+    if (p.chold || p.bn) return;                         // 按住角色技能瞄準、永恆血夜施放中都不能再放武器技能
     for (let i = 0; i < 3; i++) {
       if (p.kPressT[i] < 0) continue;
       const id = ks[i];
@@ -1140,6 +1165,7 @@ class Room {
    *   階段 2 = 結束（dash 衝完，數字是撞到幾人；buff 時間到）
    *   階段 0 = 按了但沒發動（例如滿血按回復），不進冷卻
    *   階段 3 = 開始按住瞄準（collapse）、階段 4 = 取消瞄準（數字 1 = 自己按右鍵，0 = 被打斷）
+   *   bloodnight：階段 1 的數字是持續秒數、階段 2 的數字是一共扣了幾次血、階段 0 的數字是還差幾層
    * 「坍縮」另外有以位置為準的事件，離得遠但看得到那個位置的人也收得到：
    *   ['cx', 1 = 開始坍縮, x, y, 半徑, 幾秒後結算, 施放者]、['cx', 2 = 結算, x, y, 半徑, 打中幾人, 施放者]
    */
@@ -1150,6 +1176,10 @@ class Room {
     if (!k || now - p.cPressT > CFG.SKILL_BUFFER) { p.cPressT = -1; return; }
     if (stunned || p.sk !== 0 || p.swing || now < p.lockUntil || now < p.ccd) return;   // 冷卻由伺服器計時
     if (k.kind === 'heal' && p.hp >= p.maxHp) { p.cPressT = -1; this.events.push(['cs', p.id, 0, 0]); return; }
+    if (k.kind === 'bloodnight') {                       // 永恆血夜：層數不夠就不發動、不進冷卻
+      if (p.bn) { p.cPressT = -1; return; }
+      if (!p.bf || p.bf.n < k.cost) { p.cPressT = -1; this.events.push(['cs', p.id, 0, k.cost - (p.bf ? p.bf.n : 0)]); return; }
+    }
     p.cPressT = -1;
     if (k.hold) {                                        // 按住瞄準型：先進瞄準狀態，放開才施放、才進冷卻
       p.chold = { t0: now }; p.altPressT = -1; p.reloadEnd = 0; p.blocking = false;
@@ -1172,6 +1202,12 @@ class Room {
     } else if (k.kind === 'buff') {
       p.buff = { until: now + k.duration, moveMult: k.moveMult, taken: k.damageTaken, dealt: k.damageDealt };
       this.events.push(['cs', p.id, 1, 0]);
+    } else if (k.kind === 'bloodnight') {
+      p.bf.n -= k.cost; this.syncFeast(p);               // 消耗層數（門檻型的增益可能跟著消失）
+      if (p.focus) this.endFocus(p, 0);
+      p.swing = null;
+      p.bn = { until: now + k.duration, next: now + k.tick, acc: 0, n: 0 };
+      this.events.push(['cs', p.id, 1, r2(k.duration)]);
     } else if (k.kind === 'blast') {
       const ev = ['cs', p.id, 1, 0], map = this.map;
       this.events.push(ev);
@@ -1283,6 +1319,105 @@ class Room {
     }
   }
 
+  // ------------------------------------------------------------------ 角色被動「血之歡喜」與角色技能「永恆血夜」（V0.5，數字都在 shared/characters.js）
+  /*
+   * 被動的狀態（p.bf）：
+   *   P      角色資料裡的 passive
+   *   n      目前幾層            acc   還沒湊滿一層的傷害
+   *   last   上次造成傷害的時間（重生時從重生那一刻算起）
+   *   stage  目前有幾項減益      mask  目前生效的增益、減益（位元，CHARS.passiveMask）
+   *   dec / rg / dr  流失層數、自動回復、持續扣血的零頭
+   * 事件：['bf', 玩家, 新的狀態, 原本的狀態]（狀態有變才送；附近的人都收得到，畫特效用）。
+   *       死亡時整個清掉的那一次多第 5 個數字 1：瀏覽器只更新狀態，不播「增益消失、減益清除」的特效
+   */
+  newFeast(P) { return { P, n: 0, acc: 0, last: this.time, stage: 0, mask: 0, dec: 0, rg: 0, dr: 0 }; }
+
+  /*
+   * 照目前的層數和減益項數重新算一次狀態，有變才套用：生命上限（超過的生命直接扣掉）、護甲值倍率、移除護甲。
+   * fresh = true：護甲是剛發的（equip 之後），從「沒有任何效果」套起。quiet = true：死亡時的清除（見上面的事件說明）。
+   */
+  syncFeast(p, fresh, quiet) {
+    const b = p.bf, P = b.P, old = b.mask, mask = CHARS.passiveMask(P, b.n, b.stage);
+    if (!fresh && mask === old && p.pm) return;
+    const m0 = CHARS.passiveMods(P, fresh ? 0 : old), m1 = CHARS.passiveMods(P, mask);
+    b.mask = mask; p.pm = m1;
+    if (m0.armorMult !== m1.armorMult) p.armor = Math.round(p.armor / m0.armorMult * m1.armorMult);    // 護甲 +30%：手上的護甲值跟著放大，增益沒了再縮回來
+    if (m1.noArmor) p.armor = 0;
+    p.maxHp = CHARS.passiveMaxHp(P, mask, p.eq.maxHp);
+    if (p.hp > p.maxHp) p.hp = p.maxHp;
+    if (mask !== old) this.events.push(quiet ? ['bf', p.id, mask, old, 1] : ['bf', p.id, mask, old]);
+  }
+
+  // 造成了傷害：累積層數、飢餓計時歸零、清除所有減益
+  feed(a, dealt) {
+    const b = a.bf, P = b.P;
+    b.last = this.time; b.stage = 0; b.dec = 0; b.dr = 0;
+    b.acc += dealt;
+    const n = Math.floor(b.acc / P.per + EPS);
+    if (n > 0) { b.acc -= n * P.per; b.n = Math.min(P.max, b.n + n); }
+    this.syncFeast(a);
+  }
+
+  // 每個 tick：算飢餓到第幾項減益、流失層數、自動回復、持續扣血
+  tickFeast(p, now) {
+    const b = p.bf, P = b.P;
+    if (this.limits && this.match.state !== STATE.PLAYING) b.last += DT;      // 還沒開打（房間裡沒有對手可以打）：飢餓不計時
+    const stage = P.starve > 0 ? Math.min(P.debuffs.length, Math.max(0, Math.floor((now - b.last) / P.starve + EPS))) : 0;
+    let dirty = stage !== b.stage;
+    b.stage = stage;
+    if (stage > 0 && b.n > 0) {
+      b.dec += P.decay * DT;
+      const n = Math.floor(b.dec + EPS);
+      if (n > 0) { b.dec -= n; b.n = Math.max(0, b.n - n); dirty = true; }
+    } else b.dec = 0;
+    if (dirty || !p.pm) this.syncFeast(p);
+    const m = p.pm;
+    if (m.regen > 0 && p.hp < p.maxHp) {
+      b.rg += m.regen * DT;
+      const n = Math.floor(b.rg + EPS);
+      if (n > 0) { b.rg -= n; p.hp = Math.min(p.maxHp, p.hp + n); }
+    } else b.rg = 0;
+    if (m.drain > 0) {
+      b.dr += m.drain * DT;
+      const n = Math.floor(b.dr + EPS);
+      if (n > 0) {
+        b.dr -= n;
+        if (p.hp - n > 0) p.hp -= n;
+        else if (P.lethal) { p.hp = 0; this.kill(p, null, { w: STARVE_W, dir: p.aim }); }      // 餓死：不算任何人的擊殺
+        else p.hp = 1;
+      }
+    } else b.dr = 0;
+  }
+
+  /*
+   * 永恆血夜施放中：每隔 tick 秒結算一次，半徑內（以自己現在的位置為中心）、沒被牆擋住的敵人各失去 dps × tick 的生命。
+   * 傷害一樣走 damage()，所以失去的生命會照被動的規則轉換成層數。被打暈、被抓住也不會中斷；自己死了才停。
+   */
+  tickBloodNight(p, now) {
+    const s = p.bn, k = p.chr.skill;
+    if (!k || k.kind !== 'bloodnight') { p.bn = null; return; }
+    if (now >= s.next - EPS) {
+      s.next += k.tick; s.acc += k.dps * k.tick;
+      const dmg = Math.floor(s.acc + EPS);
+      s.acc -= dmg;
+      if (dmg > 0) {
+        for (const q of this.players.values()) {
+          if (q === p || !q.alive || q.air) continue;                // 滯空中的人碰不到
+          const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy);
+          if (d > k.radius + CFG.PLAYER_R) continue;
+          if (k.walls && !this.map.lineOfSight(p.x, p.y, q.x, q.y)) continue;
+          s.n++;
+          this.damage(q, p, dmg, {
+            kind: 'skill', w: CHAR_W, dir: d > 0.5 ? Math.atan2(dy, dx) : p.aim, kb: 0, stun: 0, x: q.x, y: q.y,
+            nocrit: true, noflinch: true, pierce: true, pure: !!k.pure, nobonus: true, nocombo: true
+          });
+          if (!p.alive || p.bn !== s) return;
+        }
+      }
+    }
+    if (now >= s.until - EPS) { p.bn = null; this.events.push(['cs', p.id, 2, s.n]); }
+  }
+
   // ------------------------------------------------------------------ 投擲物
   tryThrow(p, now) {
     if (p.thrPressT < 0) return;
@@ -1391,7 +1526,7 @@ class Room {
 
   fire(p, w, a, now) {
     a.mag--;
-    p.nextFire[p.w] = nextAttackAt(p.nextFire[p.w], now, w.cooldown);
+    p.nextFire[p.w] = nextAttackAt(p.nextFire[p.w], now, this.attackCd(p, w));
     if (p.invulnUntil > now) p.invulnUntil = now;
     const focus = !!p.focus && !!w.sniper;                      // 瞄準眉心開啟中：這一發命中必定暴擊，而且不受移動散布影響
     const steady = (w.sniper && (p.bits & IN.ALT) !== 0) || focus;
@@ -1488,7 +1623,8 @@ class Room {
    * a 可以是 null（丟手榴彈的人已經離開）。
    * o: { kind: 'bullet'|'melee'|'skill'|'grab'|'explosion', w, dir(攻擊行進方向), kb, stun, x, y,
    *      sniper, shot(同一次射擊的編號), nocrit, forceCrit(必定暴擊：瞄準眉心), pierce(無視盾牌), fin(終結技), guardBreak(破防),
-   *      pure(固定傷害：不受模式倍率、強化、護甲影響), noflinch(不造成受擊硬直) }
+   *      pure(固定傷害：不受模式倍率、強化、護甲影響), noflinch(不造成受擊硬直),
+   *      nobonus(不吃攻擊者被動的「每次攻擊多幾點傷害」：持續傷害用), nocombo(不算進連擊數：持續傷害用) }
    * 事件：['hit', 受害者, 攻擊者, 傷害, x, y, 方向, 武器, 結果, 剩餘生命, 暴擊, 攻擊者連擊數, 護甲吸收量, 終結技]
    */
   damage(v, a, amount, o) {
@@ -1499,6 +1635,7 @@ class Room {
       this.events.push(['hit', v.id, aid, 0, Math.round(o.x), Math.round(o.y), r2(o.dir), o.w, 3, v.hp, 0, a ? a.combo : 0, 0, 0]);
       return 3;
     }
+    if (a && a !== v && a.pm && a.pm.damageAdd && !o.nobonus) amount += a.pm.damageAdd;      // 攻擊者的被動：每一次攻擊多幾點傷害
     let mult = o.pure ? 1 : (this.mode.damageMult || 1), kb = o.kb || 0, stun = o.stun || 0, res = 1, crit = 0;
     if (v.buff && !o.pure) mult *= v.buff.taken;                          // 角色技能的強化：受到的傷害倍率
     if (a && a !== v && a.buff && !o.pure) mult *= a.buff.dealt;          //                 造成的傷害倍率
@@ -1536,14 +1673,17 @@ class Room {
       absorbed = Math.min(v.armor, Math.round(dmg * (v.eq.absorb || CFG.ARMOR_ABSORB)));
       v.armor -= absorbed;
     }
+    const hp0 = v.hp;
     v.hp = Math.max(0, v.hp - (dmg - absorbed));
+    // 攻擊者的被動（血之歡喜）：實際造成的傷害（扣掉的生命 + 被護甲吸收的）累積成層數
+    if (a && a !== v && a.bf && a.alive && hp0 - v.hp + absorbed > 0) this.feed(a, hp0 - v.hp + absorbed);
     if (!v.grabbedBy) {
       if (kb) { v.kvx += Math.cos(o.dir) * kb; v.kvy += Math.sin(o.dir) * kb; }
       if (stun > 0) { v.stunUntil = Math.max(v.stunUntil, now + stun); this.breakCombo(v); }
     }
     if (dmg > 0 && o.kind !== 'bullet' && !o.noflinch) v.flinchUntil = now + CFG.FLINCH_TIME;    // 受擊硬直：短暫減速，不鎖操作
     // 連擊：伺服器確認的有效命中才算；同一發霰彈的多顆彈丸只算一次
-    if (a && a !== v && dmg > 0) {
+    if (a && a !== v && dmg > 0 && !o.nocombo) {
       if (!(o.shot && a.comboShot === o.shot)) { a.combo++; a.comboShot = o.shot || 0; }
       a.comboAt = now;
     }
@@ -1560,6 +1700,8 @@ class Room {
     if (v.focus) this.endFocus(v, 2);
     v.kvx = 0; v.kvy = 0; v.stunUntil = 0; v.flinchUntil = 0; v.flashUntil = 0;
     v.dash = null; v.buff = null; v.regen = null; v.chold = null;
+    if (v.bn) { this.events.push(['cs', v.id, 2, v.bn.n]); v.bn = null; }
+    if (v.bf) { v.bf.n = 0; v.bf.acc = 0; v.bf.stage = 0; v.bf.last = now; this.syncFeast(v, false, true); }      // 死亡後層數歸零，增益、減益一起清掉
     // 角色的死亡效果：在倒下的地方留下一片霧
     const de = v.chr.death;
     if (de && de.kind === 'fog') {
@@ -1671,7 +1813,7 @@ class Room {
     this.bullets.length = 0; this.grenades.length = 0;
     for (const p of this.players.values()) {
       this.releaseAll(p);
-      p.swing = null; p.sk = 0; p.air = null; p.focus = null; p.kvx = 0; p.kvy = 0; p.moving = false; p.sprinting = false;
+      p.swing = null; p.sk = 0; p.air = null; p.focus = null; p.bn = null; p.kvx = 0; p.kvy = 0; p.moving = false; p.sprinting = false;
       this.breakCombo(p);
     }
     const table = rank.map(p => [p.id, p.name, p.kills, p.deaths, p.gg]);
@@ -1781,9 +1923,11 @@ class Room {
     const ps = [], pl = [];
     for (const p of this.players.values()) {
       if (p.gone) continue;
-      // [編號, x, y, 瞄準角度, 生命, 武器, 狀態旗標] 或再多一個「正在做的動作」（0 就不送）
-      const row = [p.id, r2(p.x), r2(p.y), r2(p.aim), p.hp, p.w, this.flagsOf(p, now)], act = this.actOf(p, now);
-      if (act) row.push(act);
+      // [編號, x, y, 瞄準角度, 生命, 武器, 狀態旗標] 或再多一個「正在做的動作」（0 就不送），
+      // 再多一個「角色被動的狀態」（位元，見 CHARS.passiveMask；0 就不送，有的話前面的動作一定會送）
+      const row = [p.id, r2(p.x), r2(p.y), r2(p.aim), p.hp, p.w, this.flagsOf(p, now)], act = this.actOf(p, now), pst = p.bf ? p.bf.mask : 0;
+      if (act || pst) row.push(act);
+      if (pst) row.push(pst);
       ps.push(row);
       pl.push(p);
     }
@@ -1830,7 +1974,7 @@ class Room {
           sk: p.sk, ss: p.sk === 1 ? p.skSlot : -1,        // 蓄力中：是哪一個技能欄
           fo: p.focus ? Math.max(0, r2(p.focus.until - now)) : 0,   // 瞄準眉心還剩幾秒
           cc: p.chr.skill && this.mode.skills !== false ? Math.max(0, r2(p.ccd - now)) : -1,   // 角色技能的冷卻（-1 = 沒有技能）
-          cf: p.buff ? Math.max(0, r2(p.buff.until - now)) : (p.regen ? Math.max(0, r2(p.regen.until - now)) : 0),   // 角色技能的效果還剩幾秒
+          cf: p.bn ? Math.max(0, r2(p.bn.until - now)) : (p.buff ? Math.max(0, r2(p.buff.until - now)) : (p.regen ? Math.max(0, r2(p.regen.until - now)) : 0)),   // 角色技能的效果還剩幾秒
           rl: p.reloadEnd ? Math.max(0, r2((p.reloadEnd - now) / w.reload)) : 0,
           ra: p.alive ? 0 : Math.max(0, r2(Math.min(99, p.respawnAt - now))),
           ar: p.armor,
@@ -1841,6 +1985,8 @@ class Room {
           gg: p.gg
         }
       };
+      // 角色被動（血之歡喜）：bl 層數、bh 已經幾秒沒造成傷害、mh 現在的生命上限（增益、減益會改它）
+      if (p.bf) { msg.me.bl = p.bf.n; msg.me.bh = r1(Math.max(0, now - p.bf.last)); msg.me.mh = p.maxHp; }
       // 事件：只送跟這位玩家有關或在附近的
       if (ev.length) {
         let out = null;
@@ -1897,8 +2043,17 @@ class Room {
         if (a && Number.isInteger(d.mag) && Number.isInteger(d.res)) { a.mag = d.mag; a.res = d.res; }
         break;
       }
+      case 'blood':                                       // 被動的層數（n）、已經幾秒沒造成傷害（idle）
+        if (p.bf) {
+          if (Number.isFinite(d.n)) p.bf.n = Math.max(0, Math.min(p.bf.P.max, Math.round(d.n)));
+          if (Number.isFinite(d.idle)) { p.bf.last = now - d.idle; p.bf.stage = Math.min(p.bf.P.debuffs.length, Math.max(0, Math.floor(d.idle / p.bf.P.starve + EPS))); }
+          this.syncFeast(p);
+        }
+        break;
       case 'reset':
         this.releaseAll(p);
+        p.bn = null;
+        if (p.bf) { p.bf.n = 0; p.bf.acc = 0; p.bf.stage = 0; p.bf.last = now; p.bf.dec = p.bf.rg = p.bf.dr = 0; this.syncFeast(p); }
         if (p.alive) p.hp = p.maxHp;
         p.stunUntil = 0; p.swing = null; p.blocking = false; p.sk = 0; p.focus = null; p.landUntil = 0; p.chold = null;
         p.cd = zeroCd(); p.ccd = 0; p.buff = null; p.regen = null; p.cPressT = -1; p.altPressT = -1;
@@ -1979,6 +2134,7 @@ class Room {
       match: { state: this.match.state, round: this.match.round, left: this.match.endsAt ? this.match.endsAt - now : -1, map: this.map.id, mode: this.mode.id },
       crit: this.critMode, rw: this.rewindTicks(p),
       chr: p.chr.id, maxHp: p.maxHp, ccd: Math.max(0, p.ccd - now), buff: p.buff ? p.buff.until - now : 0, regen: p.regen ? p.regen.left : 0,
+      bf: p.bf ? { n: p.bf.n, stage: p.bf.stage, mask: p.bf.mask, idle: now - p.bf.last } : null, bn: p.bn ? p.bn.until - now : 0,
       chold: !!p.chold, collapses: this.collapses.length, fogs: this.fogs.map(f => ({ x: f.x, y: f.y, r: f.r, left: f.until - now }))
     };
   }

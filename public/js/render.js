@@ -42,7 +42,7 @@
       case ACT.CHARGE_FLAY: return SK.flay;
       case ACT.RUSH: return SK.rush;
       case ACT.FOCUS: return SK.headshot;
-      case ACT.CHAR_HOLD: return charOf(e).skill;
+      case ACT.CHAR_HOLD: case ACT.CHAR_CAST: return charOf(e).skill;
     }
     if ((e.fl & FL.GRAB) && v) return skillOf(v.grabCode);
     if (e.fl & FL.DASH) return (v && skillOf(v.dashCode)) || SK.rush;
@@ -169,6 +169,16 @@
       g.fillStyle = handCol; g.fillRect(Math.round(x + Math.cos(a) * 5), Math.round(y + Math.sin(a) * 5), 1, 1);
       g.fillStyle = '#e5484d'; FX.pring(g, ox2, oy2, 3 + pulse);
       g.fillStyle = '#07060b'; FX.pdisc(g, ox2, oy2, 2 + pulse);
+      return;
+    }
+    // ---- 永恆血夜施放中：武器垂在身側，雙手往兩邊張開，掌心各一團血光 ----
+    if (act === ACT.CHAR_CAST) {
+      spr = S.weapons[e.w];
+      if (spr && W[e.w] && !W[e.w].fists) drawSprite(spr, x, y, a + side * 2.2, spr.hold - 2, flip);
+      var cb = Math.round(Math.sin(now * 9) * 1), cp = Math.floor(now * 12) & 1;
+      g.fillStyle = handCol; g.fillRect(x - 7, y - 4 + cb, 1, 1); g.fillRect(x + 7, y - 4 - cb, 1, 1);
+      g.fillStyle = cp ? '#ff6b7a' : '#c8102e'; FX.pdisc(g, x - 8, y - 6 + cb, 1); FX.pdisc(g, x + 8, y - 6 - cb, 1);
+      g.fillStyle = '#ffd0d6'; g.fillRect(x - 8, y - 6 + cb, 1, 1); g.fillRect(x + 8, y - 6 - cb, 1, 1);
       return;
     }
     // ---- 全員——處刑！：蓄力時雙拳高舉發抖，空中舉拳，落地一拳插在地上 ----
@@ -359,6 +369,8 @@
       dring(x, y + 3, 9, 2, now * 18); FX.pring(g, x, y + 3, 6 + (Math.floor(now * 8) & 1));
       g.globalAlpha = 1;
     }
+    // 角色被動的增益、減益（吸血鬼的血宴）：每一種都有自己的樣子。這一段畫腳下的，頭上的在 drawStatusTop
+    if (e.ps) { drawStatusGround(e, x, y, now); if (e.ps & 64) ox += (Math.floor(now * 22) & 1) ? 1 : -1; }      // 劇烈的渴望：整個人在發抖
     if ((fl & FL.INVULN) && (Math.floor(now * 12) & 1)) g.globalAlpha = 0.45;      // 重生無敵：閃爍
     // 影子
     if (airH > 0) {                                       // 在空中：影子留在地上，飛得越高越小
@@ -372,6 +384,7 @@
     g.drawImage(white ? ch.white : ch.sheet, pose * 16, dir * 16, 16, 16, x - 8 + ox, y - 8 + oy, 16, 16);
     if (!behind) drawWeapon(e, v, now, x + ox, y + oy);
     g.globalAlpha = 1;
+    if (e.ps) drawStatusTop(e, x + ox, y + oy, now);
 
     if (fl & FL.INVULN) { g.globalAlpha = 0.55; g.fillStyle = '#9fe8ff'; FX.pring(g, x, y, 9); g.globalAlpha = 1; }
     if (fl & FL.STUN) {                                   // 暈眩：頭上轉星星
@@ -380,12 +393,106 @@
     }
   }
 
+  /*
+   * 角色被動的狀態特效（e.ps 的位元：1 2 4 = 第 1~3 項增益，16 32 64 = 第 1~3 項減益；吸血鬼的血宴）
+   *   硬血術      腳下一圈慢慢轉的暗紅六角形（凝固的血做成的甲）
+   *   飽腹感      腳下跟著心跳一脹一縮的紅圈
+   *   優雅的晚宴  頭上一頂小小的金冠，兩片花瓣繞著身體轉
+   *   血渴        腳下一圈灰藍的虛線慢慢轉
+   *   迫切的飢餓  紫色的圈一次次往身上收緊
+   *   劇烈的渴望  身邊一圈黑紅的尖刺不停抖動（整個人也在發抖）
+   */
+  function drawStatusGround(e, x, y, now) {
+    var ps = e.ps, i, a, a2, k, fy = y + 3;
+    if (ps & 1) {
+      g.globalAlpha = 0.85;
+      for (i = 0; i < 6; i++) {
+        a = now * 0.9 + i * 1.0472; a2 = a + 1.0472;
+        g.fillStyle = '#c8102e'; FX.pline(g, x + Math.cos(a) * 12, fy + Math.sin(a) * 8, x + Math.cos(a2) * 12, fy + Math.sin(a2) * 8);
+      }
+      g.fillStyle = '#ffd0d6';
+      for (i = 0; i < 6; i++) { a = now * 0.9 + i * 1.0472; g.fillRect(Math.round(x + Math.cos(a) * 12), Math.round(fy + Math.sin(a) * 8), 1, 1); }
+    }
+    if (ps & 2) {
+      var t = (now * 1.2) % 1;
+      k = t < 0.12 ? t / 0.12 : (t < 0.24 ? 1 - (t - 0.12) / 0.12 * 0.7 : (t < 0.36 ? 0.3 + 0.7 * (t - 0.24) / 0.12 : Math.max(0, 1 - (t - 0.36) / 0.4)));
+      g.globalAlpha = 0.1 + 0.16 * k; g.fillStyle = '#e5484d'; FX.pdisc(g, x, fy, 6 + 3 * k);
+      g.globalAlpha = 0.4 + 0.5 * k; g.fillStyle = '#ff6b7a'; FX.pring(g, x, fy, 7 + 4 * k);
+    }
+    if (ps & 16) { g.globalAlpha = 0.6; g.fillStyle = '#7d8496'; dring(x, fy, 8, 2, now * 5); }
+    if (ps & 32) {
+      k = (now * 1.6) % 1;
+      g.globalAlpha = 0.25 + 0.6 * k; g.fillStyle = '#b668e8'; FX.pring(g, x, fy, 13 - 7 * k);
+      g.globalAlpha = 0.5; g.fillStyle = '#74389f'; dring(x, fy, 6, 1, -now * 9);
+    }
+    if (ps & 64) {
+      for (i = 0; i < 9; i++) {
+        a = i * 0.698 + Math.sin(now * 3 + i) * 0.2; k = 3 + ((Math.floor(now * 16 + i * 5) % 4));
+        g.globalAlpha = 0.9; g.fillStyle = i & 1 ? '#c8102e' : '#14121c';
+        FX.pline(g, x + Math.cos(a) * 8, fy - 3 + Math.sin(a) * 7, x + Math.cos(a) * (8 + k), fy - 3 + Math.sin(a) * (7 + k));
+      }
+    }
+    g.globalAlpha = 1;
+  }
+  function drawStatusTop(e, x, y, now) {
+    var ps = e.ps, i, a;
+    if (ps & 4) {
+      var by = y - 11 + Math.round(Math.sin(now * 3) * 0.6);
+      g.fillStyle = '#f2c037'; g.fillRect(x - 2, by, 5, 1); g.fillRect(x - 2, by - 1, 1, 1); g.fillRect(x, by - 2, 1, 2); g.fillRect(x + 2, by - 1, 1, 1);
+      g.fillStyle = '#e5484d'; g.fillRect(x, by, 1, 1);
+      for (i = 0; i < 2; i++) {
+        a = now * 2.4 + i * 3.1416;
+        g.fillStyle = i ? '#ff6b7a' : '#ffd0d6'; g.fillRect(Math.round(x + Math.cos(a) * 9), Math.round(y - 1 + Math.sin(a) * 4), 1, 1);
+        g.fillStyle = '#c8102e'; g.fillRect(Math.round(x + Math.cos(a - 0.25) * 9), Math.round(y - 1 + Math.sin(a - 0.25) * 4), 1, 1);
+      }
+    }
+    if (ps & 32) { if (Math.floor(now * 4) & 1) { g.fillStyle = '#b668e8'; g.fillRect(x + 5, y - 11, 1, 3); g.fillRect(x + 5, y - 7, 1, 1); } }      // 頭上一個閃爍的驚嘆號
+  }
+  /*
+   * 永恆血夜：以施放者為中心的血河。地上一片暗紅、一圈圈往外擴的血浪、十四條彎彎曲曲往外流的河道（亮帶往外跑，看得出流向），
+   * 邊界是閃爍的虛線。河道碰到牆就停（牆擋得住），所以看得出哪裡打得到。畫在人的腳下。
+   */
+  function drawBloodNight(st) {
+    var now = st.now, MAP = PA.MAP, i, j, d, e, k;
+    for (i = 0; i < st.ents.length; i++) {
+      e = st.ents[i]; if (!e.alive || e.act !== ACT.CHAR_CAST) continue;
+      k = charOf(e).skill; if (!k || k.kind !== 'bloodnight') continue;
+      var r = k.radius, x = e.x, y = e.y, arms = 14;
+      g.globalAlpha = 0.2 + 0.05 * Math.sin(now * 6); g.fillStyle = '#5a0c18'; FX.pdisc(g, x, y, r);
+      g.globalAlpha = 0.16; g.fillStyle = '#c8102e'; FX.pdisc(g, x, y, r * 0.5);
+      for (j = 0; j < 3; j++) {
+        var ph = (now * 0.9 + j / 3) % 1;
+        g.globalAlpha = 0.55 * (1 - ph); g.fillStyle = j & 1 ? '#e5484d' : '#8c1220'; FX.pring(g, x, y, 6 + (r - 6) * ph);
+      }
+      for (j = 0; j < arms; j++) {
+        var a = j * 6.2832 / arms + Math.sin(now * 0.7 + j * 1.3) * 0.1 + now * 0.12, ux = Math.cos(a), uy = Math.sin(a), end = r;
+        var hit = MAP && MAP.raycast ? MAP.raycast(x, y, x + ux * r, y + uy * r) : null;
+        if (hit) end = Math.max(0, Math.hypot(hit.x - x, hit.y - y) - 1);
+        for (d = 7; d < end; d++) {
+          var wob = Math.sin(d * 0.16 - now * 7 + j * 2.1) * (1.2 + d * 0.022);
+          var band = (((d - now * 70 + j * 9) % 22) + 22) % 22, wd = d < r * 0.45 ? 2 : 1;
+          g.globalAlpha = 0.95 - 0.45 * d / r;
+          g.fillStyle = band < 5 ? '#ff6b7a' : (band < 12 ? '#e5484d' : '#8c1220');
+          g.fillRect(Math.round(x + ux * d - uy * wob), Math.round(y + uy * d + ux * wob), wd, wd);
+        }
+        g.globalAlpha = 0.8; g.fillStyle = hit ? '#ffd0d6' : '#c8102e';
+        FX.pdisc(g, x + ux * end, y + uy * end, hit ? 1 : 1 + (Math.floor(now * 6 + j) & 1));       // 河口；撞到牆的地方濺起來
+      }
+      g.globalAlpha = 0.9; g.fillStyle = (Math.floor(now * 10) & 1) ? '#ff6b7a' : '#c8102e'; dring(x, y, r, 3, now * 12);
+      g.globalAlpha = 0.5; g.fillStyle = '#5a0c18'; dring(x, y, r + 2, 3, now * 12 + 3);
+      g.globalAlpha = 1;
+    }
+  }
+
   function drawBars(e, v, now, me) {
     var x = Math.round(e.x), y = Math.round(e.y) - (e.act === ACT.AIR ? Math.round(v.airH || 0) : 0);
     // 生命條（低血量時閃爍）
     g.fillStyle = '#14121c'; g.fillRect(x - 7, y - 14, 14, 4);
     g.fillStyle = '#3a2630'; g.fillRect(x - 6, y - 13, 12, 2);
-    var maxHp = charOf(e).stats.hp || CFG.MAX_HP, hpPct = e.hp / maxHp * 100;      // 生命上限看角色
+    var cdef = charOf(e), maxHp = cdef.stats.hp || CFG.MAX_HP;                       // 生命上限看角色
+    if (e.me && me && me.mh) maxHp = me.mh;                                         // 自己：伺服器直接給（被動的增益、減益會改它）
+    else if (cdef.passive && e.ps) maxHp = PA.CHARACTERS.passiveMaxHp(cdef.passive, e.ps, maxHp);
+    var hpPct = e.hp / maxHp * 100;
     var wpx = Math.min(12, Math.max(e.hp > 0 ? 1 : 0, Math.round(12 * e.hp / maxHp)));
     if (!(hpPct <= 30 && (Math.floor(now * 6) & 1))) { g.fillStyle = hpColor(hpPct); g.fillRect(x - 6, y - 13, wpx, 2); }
     var ht = now - v.hurtT;
@@ -572,6 +679,7 @@
 
       drawItems(st);
       drawSkillGround(st);
+      drawBloodNight(st);
       drawCharAim(st);
 
       // 屍體（被打飛一小段後停下，幾秒後淡出）

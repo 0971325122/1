@@ -79,6 +79,8 @@ body.touch #hud-board, body.touch #hud-skills { display: none; }
 body.touch #hud-info { left: 50%; top: auto; bottom: max(2px, env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); font-size: 9px; opacity: 0.6; padding: 1px 6px; white-space: nowrap; }
 body.touch #hud-hp { left: var(--touch-l, 52px); top: var(--touch-t, 6px); bottom: auto; width: calc(var(--u) * 12); padding: 0.3em 0.55em 0.4em; }
 body.touch #hud-hp-num { font-size: calc(var(--u) * 1.45); }
+body.touch #hud-blood-max { display: none; }      /* 面板比較窄：血宴只寫層數，不寫上限 */
+body.touch #hud-blood-num { font-size: calc(var(--u) * 1.25); }
 body.touch #hud-feed { left: var(--touch-l, 52px); top: calc(var(--touch-t, 6px) + var(--u) * 5.4); font-size: calc(var(--u) * 0.8); }
 body.touch #hud-score { top: var(--touch-t, 6px); padding: 0.3em 0.7em; font-size: var(--u); pointer-events: auto; touch-action: none; cursor: pointer; }
 body.touch #hud-weapon { top: var(--touch-t, 6px); right: var(--touch-r, 6px); bottom: auto; min-width: 0; padding: 0.3em 0.55em 0.4em; }

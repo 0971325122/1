@@ -28,6 +28,17 @@
   function actOf(row) { return (row && row[7]) || 0; }
   // 角色技能的強化作用中（伺服器用旗標告訴我們）：移動預測要乘上同一個倍率
   function buffMove(f) { var k = Net.char && Net.char.skill; return (f & FL.BUFF) && k && k.kind === 'buff' ? k.moveMult : 1; }
+  // 角色被動（血之歡喜）的增益、減益也會改移動速度：狀態在自己那一列的第 9 欄，換算用和伺服器同一個函式
+  function passMove() {
+    var P = Net.char && Net.char.passive, ps = Net.mine ? (Net.mine[8] || 0) : 0;
+    return P && ps ? PA.CHARACTERS.passiveMods(P, ps).moveMult : 1;
+  }
+  // 按住角色技能瞄準（坍縮）或持續施放（永恆血夜）時的移動速度倍率
+  function holdMove(act) {
+    var k = Net.char && Net.char.skill;
+    if (!k) return 1;
+    return (act === ACT.CHAR_CAST ? k.moveMult : k.holdMoveMult) || 1;
+  }
   function charIdx(id) { var r = Net.roster[id]; return r ? r.ch : 0; }
   function carried(row) { return !!row && (!!(row[6] & FROZEN) || row[7] === ACT.AIR || row[7] === ACT.LAND); }
 
@@ -337,8 +348,8 @@
           steady: !!(bits & IN.ALT), swinging: swing, act: actOf(Net.mine), stunned: stun,
           frozen: carried(Net.mine),
           flinch: (f & FL.FLINCH) ? CFG.FLINCH_MULT : 0,
-          eqMove: Net.eq.moveMult * buffMove(f),
-          holdMove: (Net.char && Net.char.skill && Net.char.skill.holdMoveMult) || 1
+          eqMove: Net.eq.moveMult * buffMove(f) * passMove(),
+          holdMove: holdMove(actOf(Net.mine))
         });
         PA.MAP.stepPlayer(pred, bits, m.mult, m.canSprint, Net.eq);
       }
@@ -361,7 +372,7 @@
         var L = last.p[i], id = L[0];
         if (id === Net.myId) {
           var lock = carried(L);                                                          // 伺服器鎖定方向的期間用伺服器的角度
-          out.push({ id: id, x: pred.x + errX, y: pred.y + errY, aim: lock ? L[3] : localAim, hp: L[4], w: localW, fl: L[6], act: actOf(L), alive: !!(L[6] & FL.ALIVE), me: true, ch: charIdx(id) });
+          out.push({ id: id, x: pred.x + errX, y: pred.y + errY, aim: lock ? L[3] : localAim, hp: L[4], w: localW, fl: L[6], act: actOf(L), alive: !!(L[6] & FL.ALIVE), me: true, ch: charIdx(id), ps: L[8] || 0 });
           continue;
         }
         var A = a.map[id], B = b ? b.map[id] : null, x, y, aim, S;
@@ -370,7 +381,7 @@
           if (dx * dx + dy * dy > 3600 || !(A[6] & FL.ALIVE) || !(B[6] & FL.ALIVE)) { S = k < 0.5 ? A : B; x = S[1]; y = S[2]; aim = S[3]; }   // 重生瞬移：不要內插
           else { x = A[1] + dx * k; y = A[2] + dy * k; aim = lerpAngle(A[3], B[3], k); S = k < 0.5 ? A : B; }
         } else { S = A || L; x = S[1]; y = S[2]; aim = S[3]; }
-        out.push({ id: id, x: x, y: y, aim: aim, hp: L[4], w: S[5], fl: S[6], act: actOf(S), alive: !!(S[6] & FL.ALIVE), me: false, ch: charIdx(id) });
+        out.push({ id: id, x: x, y: y, aim: aim, hp: L[4], w: S[5], fl: S[6], act: actOf(S), alive: !!(S[6] & FL.ALIVE), me: false, ch: charIdx(id), ps: S[8] || 0 });
       }
       return out;
     },

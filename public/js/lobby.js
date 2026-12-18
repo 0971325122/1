@@ -339,6 +339,11 @@
       out.push(['操作', '按住瞄準，放開施放']); out.push(['傷害', '對方生命上限的 ' + num(k.hpFrac * 100) + '%' + (k.pure ? '（無視護甲與盾牌）' : '')]);
       out.push(['範圍', '半徑 ' + num(k.radius) + ' px' + (k.walls ? '' : '（穿牆）')]); out.push(['最遠', num(k.range) + ' px']);
       out.push(['結算', '放開後 ' + num(k.delay, 2) + ' 秒']); out.push(['取消', '右鍵，冷卻 ' + num(k.cancelCooldown) + ' 秒']);
+    } else if (k.kind === 'bloodnight') {
+      out.push(['需要', num(k.cost) + ' 層（施放時消耗）']); out.push(['持續', num(k.duration) + ' 秒']);
+      out.push(['範圍', '半徑 ' + num(k.radius) + ' px' + (k.walls ? '（牆擋得住）' : '（穿牆）')]);
+      out.push(['傷害', '每秒 ' + num(k.dps) + ' 生命' + (k.pure ? '（無視護甲與盾牌）' : '')]);
+      out.push(['施放期間', '可以移動，不能攻擊']);
     }
     return out;
   }
@@ -362,6 +367,15 @@
       add(sk, statLine(charSkillStats(k)));
       add(info, sk);
     } else add(info, h('div', 'lb-desc dim', '這個角色沒有專屬技能（V 鍵沒有作用）。'));
+    if (c.passive) {                                           // 被動：說明、基本數字、每一項增益與減益
+      var P = c.passive, pb = h('div', 'lb-char-skill');
+      add(pb, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', P.kind, 24), h('b', null, P.name), P.en ? h('span', 'dim', P.en) : null));
+      if (P.desc) add(pb, h('div', 'lb-desc', P.desc));
+      add(pb, statLine([['每 1 層', '造成 ' + num(P.per) + ' 點傷害'], ['上限', P.max + ' 層'], ['飢餓', '每 ' + num(P.starve) + ' 秒沒造成傷害多一項減益'], ['流失', '有減益時每秒 ' + num(P.decay) + ' 層']]));
+      if (P.buffs.length) { add(pb, h('div', 'lb-desc dim', '增益（層數到了就生效，可以同時有好幾項）')); add(pb, statLine(P.buffs.map(function (b) { return [b.at + ' 層　' + b.name, b.desc]; }))); }
+      if (P.debuffs.length) { add(pb, h('div', 'lb-desc dim', '減益（太久沒造成傷害，一項一項加上去；再造成傷害就全部清除）')); add(pb, statLine(P.debuffs.map(function (b, i) { return [num(P.starve * (i + 1)) + ' 秒　' + b.name, b.desc]; }))); }
+      add(info, pb);
+    }
     var ow = ownWeapon(c);
     if (ow) {
       var wb = h('div', 'lb-char-skill');
@@ -652,7 +666,7 @@
     charList().forEach(function (c) {
       var b = btn('lb-card lb-char' + (d.c === c.id ? ' on' : ''), null, function () { edit(function (x) { x.c = c.id; }); });
       b.setAttribute('data-slot', 'c'); b.setAttribute('data-id', c.id);
-      add(b, charPreview(c.id, 48), h('span', 'lb-card-name', c.name), h('span', 'lb-card-sub', c.skill ? 'V：' + c.skill.name : '沒有專屬技能'));
+      add(b, charPreview(c.id, 48), h('span', 'lb-card-name', c.name), h('span', 'lb-card-sub', c.skill ? 'V：' + c.skill.name : '沒有專屬技能'), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : null);
       add(r0, b);
     });
     add(g0, r0);
