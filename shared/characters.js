@@ -54,6 +54,8 @@
  *           name 名稱、en 英文名、desc 說明、stack 層數叫什麼（例如「血宴」）、color 顏色
  *           per 每造成多少傷害得 1 層、max 層數上限
  *           starve 幾秒沒造成傷害就多一項減益（之後每過這麼多秒再多一項）、decay 有減益時每秒流失幾層、
+ *           stepDown 有增益時，幾秒沒造成傷害就掉回上一階段（層數降到最高那一項增益的門檻以下，然後重新計時）；
+ *                    增益掉光之後才開始照 starve 算減益。0 = 不掉階（沒造成傷害滿 starve 秒直接開始有減益，增益靠層數流失才會消失）
  *           lethal 減益的持續扣血會不會把自己扣到死（false = 最少剩 1）
  *           killHeal 每擊殺一名敵人回復多少生命（0 = 沒有；不會超過當下的生命上限）
  *           buffs   增益清單，每一項 { at: 幾層開始生效, name, desc, ...效果 }，層數夠的全部一起生效（累加）
@@ -62,8 +64,17 @@
  *             armorMult 護甲值倍率（1.3 = +30%）、noArmor true = 移除護甲（生效期間也撿不了護甲片）、
  *             hpMult 生命上限倍率（1.15 = +15%）、hpAdd 生命上限加減多少點、moveAdd 移動速度加減多少（0.05 = +5%、-0.1 = −10%）、
  *             damageAdd 每一次攻擊多幾點傷害、meleeRange 近戰攻擊距離加幾 px、attackSpeed 攻擊速度倍率（1.25 = +25%）、
- *             regen 每秒自動回復多少生命、drain 每秒失去多少生命
+ *             regen 每秒自動回復多少生命、drain 每秒失去多少生命、
+ *             leech 每造成 1 點傷害回復多少生命（0.1 = 每造成 10 點傷害回復 1 生命）
  *           再次造成傷害時所有減益立刻清除；死亡後層數歸零。
+ *
+ *   extraWeapon  多帶一把專屬武器的代號（shared/weapons.js 裡 charOnly 是這個角色的那一把）。跟 weapon 不一樣：配置裡的主武器、副武器
+ *           照帶，這一把是另外多出來的一格（撿武器不會把它換掉，也不會掉在地上）。武器輪替模式不帶。
+ *
+ *   flight  飛行（null = 沒有）：按空白鍵朝準心飛一小段，飛的時候無視牆與掩體、不會被任何攻擊打到，落在準心方向上站得下人的地方
+ *           name 名稱、en 英文名、desc 說明、color 顏色、cooldown 冷卻秒數、
+ *           need 至少要有幾層被動的層數才能飛（沒有被動的角色不看）、cost 每飛一次消耗幾層（0 = 不消耗）、
+ *           range 最遠飛多遠、minRange 最短飛多遠、speed 飛行速度 px/秒、recover 落地後的硬直
  *
  *   weapon  專屬武器的代號（shared/weapons.js 裡 charOnly 是這個角色的那一把）。有寫的話這個角色只能用這一把：
  *           配置裡的主武器、副武器都不會帶進場，也不能撿地上的武器。沒寫 = 照配置。
@@ -102,9 +113,9 @@
   var DEATHS = { fog: { radius: 52, duration: 5, dps: 40, tick: 0.25 } };
   var DEATH_COLORS = { fog: '#0c0b12' };
   // 被動：每一種的數字欄位與預設值；增益、減益每一項可以寫的效果與「沒有這個效果」時的值
-  var PASSIVES = { bloodfeast: { per: 10, max: 100, starve: 7, decay: 2, killHeal: 0, lethal: true } };
+  var PASSIVES = { bloodfeast: { per: 10, max: 100, starve: 7, stepDown: 0, decay: 2, killHeal: 0, lethal: true } };
   var PASSIVE_COLORS = { bloodfeast: '#c8102e' };
-  var EFFECTS = { armorMult: 1, hpMult: 1, hpAdd: 0, moveAdd: 0, damageAdd: 0, meleeRange: 0, attackSpeed: 1, regen: 0, drain: 0, noArmor: false };
+  var EFFECTS = { armorMult: 1, hpMult: 1, hpAdd: 0, moveAdd: 0, damageAdd: 0, meleeRange: 0, attackSpeed: 1, regen: 0, drain: 0, leech: 0, noArmor: false };
   var TIER_MAX = 4;          // 增益、減益各最多幾項（狀態用位元送給瀏覽器：增益佔第 0~3 位，減益佔第 4~7 位）
 
   // ================================================================== 角色清單：新增角色就在這裡加一筆
@@ -154,23 +165,37 @@
       id: 'vampire', name: '吸血鬼', en: 'Vampire',
       desc: '蒼白的皮膚、黑色後梳短髮，披著暗紅內襯的黑色高領披風。打到人就累積「血宴」，層數越高越強；太久沒見血會越來越虛弱。',
       stats: { hp: 100, speed: 80 },                     // 生命 100、移速正常（和預設角色一樣）
+      extraWeapon: 'claws',                              // 多帶一把專屬近戰武器「利爪」（V0.5.4；數值在 shared/weapons.js）
+      // 被動「紅翼蝠王」（V0.5.4）：有血宴時按空白鍵化成蝙蝠朝準心飛一小段，無視障礙、飛的時候不會被攻擊到
+      flight: {
+        name: '紅翼蝠王', en: 'Crimson Bat King', color: '#c8102e',
+        desc: '擁有血宴時，按空白鍵化成紅翼蝙蝠朝準心飛一小段：無視牆與掩體，飛行途中不會被任何攻擊打到。',
+        need: 1,                // 至少要有 1 層血宴才能飛
+        cost: 0,                // 每飛一次消耗幾層（0 = 不消耗，只看有沒有血宴）
+        cooldown: 5,            // 冷卻秒數（從起飛開始算）
+        range: 80,              // 最遠飛 80 px（5 格）
+        minRange: 24,           // 準心貼在身上時至少也飛這麼遠
+        speed: 320,             // 飛行速度 px/秒（飛滿 80 px 是 0.25 秒）
+        recover: 0.08           // 落地後的硬直
+      },
       look: {
         head: 'slick', skin: '#f0ecf2', hair: '#1c1a24', coat: '#34313e', cape: true, lining: '#8e1322',
         boots: '#0f0e14', pack: '#34313e', accent: '#8e1322', build: 0.96
       },
       passive: {
         kind: 'bloodfeast', name: '血之歡喜', en: 'Sanguine Delight', stack: '血宴', color: '#c8102e',
-        desc: '每造成 10 點傷害獲得 1 層「血宴」（上限 100 層），層數到門檻就獲得增益。超過 11 秒沒造成傷害會開始虛弱，之後每 11 秒再多一項減益，血宴每秒流失 2 層；再次造成傷害時清除所有減益。擊殺敵人會回復少量生命。死亡後血宴歸零。',
+        desc: '每造成 10 點傷害獲得 1 層「血宴」（上限 100 層），層數到門檻就獲得增益。有增益時，每 7 秒沒造成傷害就掉回上一階段；增益掉光之後，每 11 秒沒造成傷害多一項減益，這時血宴每秒流失 2 層。再次造成傷害時重新計時、清除所有減益。擊殺敵人會回復少量生命。死亡後血宴歸零。',
         killHeal: 15,           // 每擊殺一名敵人回復 15 生命（V0.5.2；不會超過當下的生命上限）
         per: 10,                // 每造成 10 點傷害得 1 層
         max: 100,               // 層數上限
-        starve: 11,             // 11 秒沒造成傷害 → 第 1 項減益；22 秒 → 第 2 項；33 秒 → 第 3 項（V0.5.1：原本是 7 秒）
+        stepDown: 7,            // 有增益時：7 秒沒造成傷害就掉回上一階段（層數降到最高那一項增益的門檻 − 1），然後重新計時（V0.5.3）
+        starve: 11,             // 增益掉光之後：11 秒沒造成傷害 → 第 1 項減益；22 秒 → 第 2 項；33 秒 → 第 3 項（V0.5.1：原本是 7 秒）
         decay: 2,               // 有減益時每秒流失 2 層
         lethal: true,           // 減益的持續扣血可以把自己扣到死（false = 最少剩 1）
         buffs: [
           { at: 15, name: '硬血術', en: 'Hardened Blood', desc: '護甲 +30%', armorMult: 1.3 },
           { at: 35, name: '飽腹感', en: 'Satiety', desc: '最大生命 +15%，移速 +5%，所有攻擊傷害 +2', hpMult: 1.15, moveAdd: 0.05, damageAdd: 2 },
-          { at: 60, name: '優雅的晚宴', en: 'Elegant Supper', desc: '近戰攻擊範圍增加，生命自動恢復，攻擊速度 +25%', meleeRange: 6, regen: 2, attackSpeed: 1.25 }
+          { at: 60, name: '優雅的晚宴', en: 'Elegant Supper', desc: '近戰攻擊範圍增加，生命自動恢復，攻擊速度 +25%，所有傷害再 +2，每造成 10 點傷害恢復 1 生命', meleeRange: 6, regen: 2, attackSpeed: 1.25, damageAdd: 2, leech: 0.1 }
         ],
         debuffs: [
           { name: '血渴', en: 'Thirst', desc: '移速 −10%，最大生命 −10', moveAdd: -0.10, hpAdd: -10 },
@@ -233,8 +258,17 @@
       },
       test: !!raw.test,
       weapon: typeof raw.weapon === 'string' && /^[a-z0-9_]{1,24}$/.test(raw.weapon) ? raw.weapon : null,
-      skill: null, death: null, passive: null
+      extraWeapon: typeof raw.extraWeapon === 'string' && /^[a-z0-9_]{1,24}$/.test(raw.extraWeapon) ? raw.extraWeapon : null,
+      skill: null, death: null, passive: null, flight: null
     };
+    var fl = raw.flight;
+    if (fl && typeof fl === 'object') {
+      c.flight = {
+        name: str(fl.name, '飛行'), en: str(fl.en, ''), desc: str(fl.desc, ''), color: color(fl.color) || '#c8102e',
+        cooldown: num(fl.cooldown, 5, 0, 600), need: Math.round(num(fl.need, 1, 0, 100000)), cost: Math.round(num(fl.cost, 0, 0, 100000)),
+        range: num(fl.range, 80, 8, 2000), minRange: num(fl.minRange, 24, 0, 2000), speed: num(fl.speed, 320, 20, 5000), recover: num(fl.recover, 0.08, 0, 5)
+      };
+    }
     var pv = raw.passive;
     if (pv && typeof pv === 'object') {
       if (!PASSIVES.hasOwnProperty(pv.kind)) throw new Error('角色「' + raw.id + '」的被動 kind 不認得：' + pv.kind + '（可用：' + Object.keys(PASSIVES).join('、') + '）');
@@ -340,16 +374,16 @@
     for (i = 0; i < P.debuffs.length && i < stage; i++) m |= (1 << (TIER_MAX + i));
     return m;
   }
-  var NO_MODS = { armorMult: 1, noArmor: false, hpMult: 1, hpAdd: 0, moveMult: 1, damageAdd: 0, meleeRange: 0, attackSpeed: 1, regen: 0, drain: 0 };
+  var NO_MODS = { armorMult: 1, noArmor: false, hpMult: 1, hpAdd: 0, moveMult: 1, damageAdd: 0, meleeRange: 0, attackSpeed: 1, regen: 0, drain: 0, leech: 0 };
   function passiveMods(P, mask) {
     if (!P || !mask) return NO_MODS;
-    var o = { armorMult: 1, noArmor: false, hpMult: 1, hpAdd: 0, moveMult: 1, damageAdd: 0, meleeRange: 0, attackSpeed: 1, regen: 0, drain: 0 }, i, t;
+    var o = { armorMult: 1, noArmor: false, hpMult: 1, hpAdd: 0, moveMult: 1, damageAdd: 0, meleeRange: 0, attackSpeed: 1, regen: 0, drain: 0, leech: 0 }, i, t;
     for (i = 0; i < TIER_MAX * 2; i++) {
       if (!(mask & (1 << i))) continue;
       t = i < TIER_MAX ? P.buffs[i] : P.debuffs[i - TIER_MAX];
       if (!t) continue;
       o.armorMult *= t.armorMult; o.hpMult *= t.hpMult; o.attackSpeed *= t.attackSpeed;
-      o.hpAdd += t.hpAdd; o.moveMult += t.moveAdd; o.damageAdd += t.damageAdd; o.meleeRange += t.meleeRange; o.regen += t.regen; o.drain += t.drain;
+      o.hpAdd += t.hpAdd; o.moveMult += t.moveAdd; o.damageAdd += t.damageAdd; o.meleeRange += t.meleeRange; o.regen += t.regen; o.drain += t.drain; o.leech += t.leech;
       if (t.noArmor) o.noArmor = true;
     }
     o.moveMult = Math.max(0.1, o.moveMult); o.attackSpeed = Math.max(0.1, o.attackSpeed);

@@ -28,6 +28,7 @@
   // 這把武器要不要列出來：角色專屬武器不能自己選，只有那個角色看得到時才列在圖鑑裡
   function listable(w, codex) { return !w.charOnly || (!!codex && !!CH.allowed && CH.allowed(w.charOnly)); }
   function ownWeapon(c) { return c && c.weapon ? weaponById(c.weapon) : null; }
+  function extraWeapon(c) { return c && c.extraWeapon ? weaponById(c.extraWeapon) : null; }      // 多帶的專屬武器（吸血鬼的利爪）
   var TABS = ['play', 'loadout', 'codex', 'board', 'profile'];
   var SORTS = [['kills', '擊殺'], ['kd', 'K/D'], ['streak', '最高連殺'], ['wins', '勝場'], ['xp', '等級']];
   var REASONS = { time: '時間到', score: '達到擊殺目標', sequence: '完成武器序列' };
@@ -264,6 +265,7 @@
       out.push(['傷害', String(w.damage)]);
       out.push(['攻擊速度', num(1 / w.cooldown) + ' 下/秒']);
       out.push(['攻擊距離', w.range + ' px（' + w.arc + '°）']);
+      if (w.leech) out.push(['吸血', '造成的傷害的 ' + num(w.leech * 100) + '%']);
       out.push(['彈匣容量', '不用彈藥']);
       out.push(['擊退', String(w.knockback)]);
       if (w.stun > 0) out.push(['暈眩', num(w.stun, 2) + ' 秒']);
@@ -317,6 +319,8 @@
     out.push(['衝刺消耗', num(s.staminaDrain) + '/秒' + diff(s.staminaDrain, b.staminaDrain)]);
     var ow = ownWeapon(c);
     if (ow) out.push(['武器', '只能用「' + ow.name + '」']);
+    var xw = extraWeapon(c);
+    if (xw) out.push(['專屬武器', '多帶一把「' + xw.name + '」']);
     return out;
   }
   function charSkillStats(k) {
@@ -372,10 +376,30 @@
       var P = c.passive, pb = h('div', 'lb-char-skill');
       add(pb, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', P.kind, 24), h('b', null, P.name), P.en ? h('span', 'dim', P.en) : null));
       if (P.desc) add(pb, h('div', 'lb-desc', P.desc));
-      add(pb, statLine([['每 1 層', '造成 ' + num(P.per) + ' 點傷害'], ['上限', P.max + ' 層'], ['飢餓', '每 ' + num(P.starve) + ' 秒沒造成傷害多一項減益'], ['流失', '有減益時每秒 ' + num(P.decay) + ' 層']].concat(P.killHeal ? [['擊殺', '回復 ' + num(P.killHeal) + ' 生命']] : [])));
+      var pfacts = [['每 1 層', '造成 ' + num(P.per) + ' 點傷害'], ['上限', P.max + ' 層']];
+      if (P.stepDown) pfacts.push(['掉階', '有增益時每 ' + num(P.stepDown) + ' 秒沒造成傷害掉回上一階段']);
+      pfacts.push(['飢餓', (P.stepDown ? '增益掉光後，' : '') + '每 ' + num(P.starve) + ' 秒沒造成傷害多一項減益'], ['流失', '有減益時每秒 ' + num(P.decay) + ' 層']);
+      if (P.killHeal) pfacts.push(['擊殺', '回復 ' + num(P.killHeal) + ' 生命']);
+      add(pb, statLine(pfacts));
       if (P.buffs.length) { add(pb, h('div', 'lb-desc dim', '增益（層數到了就生效，可以同時有好幾項）')); add(pb, statLine(P.buffs.map(function (b) { return [b.at + ' 層　' + b.name, b.desc]; }))); }
-      if (P.debuffs.length) { add(pb, h('div', 'lb-desc dim', '減益（太久沒造成傷害，一項一項加上去；再造成傷害就全部清除）')); add(pb, statLine(P.debuffs.map(function (b, i) { return [num(P.starve * (i + 1)) + ' 秒　' + b.name, b.desc]; }))); }
+      if (P.debuffs.length) { add(pb, h('div', 'lb-desc dim', P.stepDown ? '減益（增益掉光之後還是沒造成傷害，一項一項加上去；再造成傷害就全部清除）。秒數從最後一項增益消失算起' : '減益（太久沒造成傷害，一項一項加上去；再造成傷害就全部清除）')); add(pb, statLine(P.debuffs.map(function (b, i) { return [num(P.starve * (i + 1)) + ' 秒　' + b.name, b.desc]; }))); }
       add(info, pb);
+    }
+    if (c.flight) {                                            // 飛行（紅翼蝠王）
+      var fl = c.flight, fb = h('div', 'lb-char-skill');
+      add(fb, add(h('div', 'lb-codex-head'), h('span', 'key', '空白鍵'), icon('cfly', 'bat', 24), h('b', null, fl.name), fl.en ? h('span', 'dim', fl.en) : null));
+      if (fl.desc) add(fb, h('div', 'lb-desc', fl.desc));
+      add(fb, statLine([['需要', c.passive ? '至少 ' + fl.need + ' 層' + (c.passive.stack || '') + (fl.cost ? '，每次消耗 ' + fl.cost + ' 層' : '（不消耗）') : '沒有條件'], ['冷卻', num(fl.cooldown) + ' 秒'],
+        ['距離', '最遠 ' + num(fl.range) + ' px'], ['飛行中', '無視牆與掩體，不會被攻擊到']]));
+      add(info, fb);
+    }
+    var xw = extraWeapon(c);
+    if (xw) {
+      var xb = h('div', 'lb-char-skill');
+      add(xb, add(h('div', 'lb-codex-head'), icon('weapon', xw.id, 24), h('b', null, xw.name), h('span', 'dim', '專屬武器（多帶一把）')));
+      add(xb, h('div', 'lb-desc', '配置裡的主武器、副武器照帶，這一把是另外多出來的（按 3 或滾輪切換）。撿武器不會把它換掉；武器輪替模式不帶。'));
+      add(xb, statLine(weaponStats(xw)));
+      add(info, xb);
     }
     var ow = ownWeapon(c);
     if (ow) {
@@ -482,6 +506,7 @@
     else {
       w = weaponById(d.p); add(box, chip('weapon', d.p, w ? w.name : '（空）'));
       w = weaponById(d.s); add(box, chip('weapon', d.s, w ? w.name : '（空）'));
+      w = extraWeapon(cc); if (w) add(box, chip('weapon', w.id, w.name));          // 角色多帶的專屬武器
     }
     loadoutSkills(d).forEach(function (g) {
       g.ids.forEach(function (id, i) { if (id && SK[id]) add(box, chip('skill', id, SK[id].name, SKILL_KEYS[i])); });

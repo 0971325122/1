@@ -43,6 +43,7 @@
       case ACT.RUSH: return SK.rush;
       case ACT.FOCUS: return SK.headshot;
       case ACT.CHAR_HOLD: case ACT.CHAR_CAST: return charOf(e).skill;
+      case ACT.BAT: return charOf(e).flight;
     }
     if ((e.fl & FL.GRAB) && v) return skillOf(v.grabCode);
     if (e.fl & FL.DASH) return (v && skillOf(v.dashCode)) || SK.rush;
@@ -314,8 +315,26 @@
     for (var i = 0; i < 3; i++) { var an = now * 9 + i * 2.094; g.fillRect(Math.round(x + Math.cos(an) * 5), Math.round(y - 9 + Math.sin(an) * 2), 1, 1); }
   }
 
+  // 紅翼蝠王飛行中：人不見了，換成一隻拍著紅色翅膀的蝙蝠，後面跟著幾隻小的；地上只剩一個小影子
+  function drawBat(e, now) {
+    var x = Math.round(e.x), y = Math.round(e.y), fr = S.bats ? S.bats() : null, f = Math.floor(now * 18) & 1, j;
+    var ux = Math.cos(e.aim), uy = Math.sin(e.aim);
+    g.fillStyle = 'rgba(10,8,16,0.4)'; g.fillRect(x - 3, y + 5, 7, 2);
+    for (j = 3; j >= 1; j--) {
+      var bx = Math.round(x - ux * 6 * j + Math.sin(now * 21 + j * 2.1) * 2), by = Math.round(y - 9 - uy * 6 * j + Math.cos(now * 17 + j * 1.3) * 2);
+      var up = (Math.floor(now * 18 + j) & 1) ? -1 : 0;
+      g.globalAlpha = 0.9 - j * 0.15;
+      g.fillStyle = '#8c1220'; g.fillRect(bx - 2, by + up, 2, 1); g.fillRect(bx + 1, by + up, 2, 1);
+      g.fillStyle = '#1c1a24'; g.fillRect(bx, by, 1, 1);
+    }
+    g.globalAlpha = 1;
+    if (fr) g.drawImage(fr[f], x - 6, y - 13);
+    else { g.fillStyle = '#e5484d'; g.fillRect(x - 5, y - 10, 11, 2); g.fillStyle = '#1c1a24'; g.fillRect(x - 1, y - 11, 3, 4); }
+  }
+
   function drawPlayer(e, v, now) {
     var x = Math.round(e.x), y = Math.round(e.y), fl = e.fl;
+    if (e.act === ACT.BAT) { drawBat(e, now); return; }
     if (fl & FL.DOWN) { drawDowned(e, v, now); return; }
     var ch = S.char((e.id - 1) % 16, e.ch);                // 外套顏色看玩家編號，造型看角色
     var dir = ((Math.round(e.aim / (Math.PI / 4)) % 8) + 8) % 8;
@@ -713,7 +732,7 @@
       FX.drawTop(g);
       if (st.fogs && st.fogs.length) FX.drawFog(g, cam, st.fogs, st.fogNow);       // 死亡黑霧：蓋在人身上（半透明），血條和名字還看得到
 
-      for (i = 0; i < n; i++) { e = list[i]; v = st.vis[e.id]; if (v && !(e.fl & FL.DOWN)) drawBars(e, v, now, st.me); }
+      for (i = 0; i < n; i++) { e = list[i]; v = st.vis[e.id]; if (v && !(e.fl & FL.DOWN) && e.act !== ACT.BAT) drawBars(e, v, now, st.me); }      // 飛行中（打不到）不畫血條
 
       // 煙霧蓋在最上面，裡面的東西看不到
       if (st.smokes && st.smokes.length) FX.drawSmoke(g, cam, st.smokes, st.smokeNow, st.peek);

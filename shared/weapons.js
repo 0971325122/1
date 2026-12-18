@@ -15,6 +15,7 @@
  *   28    利刃：測試用角色「利刃」的專屬長刀（charOnly：只有那個角色能拿，不會出現在配置和地上）
  *   29    黑霧：角色死亡效果造成的傷害與擊殺（只當作事件代號）
  *   30    飢渴：角色被動的減益把自己扣到死（只當作事件代號；V0.5 吸血鬼）
+ *   31    利爪：吸血鬼多帶的專屬近戰武器（charOnly；V0.5.4）
  *
  * 時間單位：秒；距離單位：像素；角度單位：度（arc、spread）
  *
@@ -28,6 +29,7 @@
  *   bulletSpeed 子彈速度 | range 最大射程 | spread 靜止散布 | moveSpread 移動時額外散布
  *   bloom 連射時每發增加的散布 | bloomMax 上限 | kick 後座力（畫面震動與槍身後退的幅度）
  *   pellets 每次射出的彈丸數 | auto 是否全自動 | knockback 命中擊退
+ * 近戰選用：leech 吸血——每造成 1 點傷害回復多少生命（0.15 = 造成的傷害的 15%；零頭會留著湊下一點）
  * 共通：crit 暴擊率（沒寫就用 CFG.CRIT_CHANCE）| moveMult 持有時的移動速度倍率
  */
 (function (root, factory) {
@@ -183,7 +185,17 @@
     // ------------------------------------------------------------ 29：角色死亡效果（黑霧）造成的傷害與擊殺（效果本身定義在 shared/characters.js 的 death）
     { id: 'death_fog', name: '黑霧', type: 'skill', skill: 'deathfog' },
     // ------------------------------------------------------------ 30：角色被動的減益（持續扣血）把自己扣到死（被動本身定義在 shared/characters.js 的 passive）
-    { id: 'starvation', name: '飢渴', type: 'skill', skill: 'starve' }
+    { id: 'starvation', name: '飢渴', type: 'skill', skill: 'starve' },
+    // ------------------------------------------------------------ 31：利爪（V0.5.4）——吸血鬼多帶的專屬近戰武器（角色資料的 extraWeapon）。
+    // 傷害一般、出手快、打中會吸血。配置選不到、地上不會出現、別的角色拿不了。
+    {
+      id: 'claws', name: '利爪', type: 'melee', key: 0, charOnly: 'vampire', trait: '吸血鬼專屬・吸血',
+      damage: 22, range: 18, arc: 100, cooldown: 0.20, windup: 0.05, active: 0.06,
+      knockback: 40, stun: 0, moveMult: 1.0, swingMoveMult: 0.9,
+      leech: 0.15,                                                       // 吸血：造成的傷害的 15% 變成自己的生命
+      arcColor: '#e5484d',                                               // 爪痕的顏色
+      chain: [{}, {}, {}, { lunge: 8, kb: 2.5, fin: true }]              // 左右連抓三下，第四下撲上去
+    }
   ];
   var WIDX = {};
   WEAPONS.forEach(function (w, i) { w.idx = i; WIDX[w.id] = i; });
@@ -341,6 +353,7 @@
     CHARGE_EXECUTE: 1, CHARGE_DRAGON: 2, CHARGE_FLAY: 3,
     CHAR_HOLD: 12,     // 按住角色專屬技能瞄準中（kind: 'collapse'）
     CHAR_CAST: 13,     // 角色專屬技能持續施放中（kind: 'bloodnight'：可以移動，不能攻擊）
+    BAT: 14,           // 角色的飛行（紅翼蝠王）：飛行途中位置由伺服器決定，打不到也抓不到
     AIR: 4,            // 全員——處刑！的滯空
     DRAGON: 5,         // 炎龍貫拳衝出去
     FOCUS: 6,          // 瞄準眉心開啟中
@@ -507,7 +520,7 @@
     if (w.sniper && s.steady) { m = w.steadyMoveMult; sprint = false; }
     if (s.swinging && w.type === 'melee') { m *= w.swingMoveMult; if (w.swingMoveMult < 1) sprint = false; }
     if (s.act) {
-      if (s.act === ACT.AIR || s.act === ACT.LAND) return { mult: 0, canSprint: false };
+      if (s.act === ACT.AIR || s.act === ACT.LAND || s.act === ACT.BAT) return { mult: 0, canSprint: false };
       if (ACT_CHARGE[s.act]) { m *= ACT_CHARGE[s.act].chargeMoveMult; sprint = false; }
       else if (s.act === ACT.FOCUS) { m *= SKILLS.headshot.moveMult; sprint = false; }
       else if (s.act === ACT.CHAR_HOLD) { m *= s.holdMove || 1; sprint = false; }      // 按住角色技能瞄準：倍率是角色技能的 holdMoveMult

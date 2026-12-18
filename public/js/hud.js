@@ -92,6 +92,7 @@
         'name', 'join', 'join-form', 'conn', 'conn-text', 'menu-msg', 'open-settings', 'close-settings',
         'leave', 'hurt', 'flash', 'stain-val', 'hud-ammo',
         'hud-cskill', 'hud-cskill-icon', 'hud-cskill-cd', 'hud-cskill-num', 'hud-cskill-name',
+        'hud-fly', 'hud-fly-icon', 'hud-fly-cd', 'hud-fly-num', 'hud-fly-name',
         'hud-blood', 'hud-blood-icon', 'hud-blood-name', 'hud-blood-num', 'hud-blood-max', 'hud-blood-hunger', 'hud-blood-bar', 'hud-blood-ticks', 'hud-blood-starve', 'hud-blood-states'].forEach(function (id) { el[id] = $(id); });
       for (var i = 0; i < 3; i++) ['hud-skill-', 'hud-skill-icon-', 'hud-skill-cd-', 'hud-skill-num-', 'hud-skill-name-'].forEach(function (p) { el[p + i] = $(p + i); });
 
@@ -200,15 +201,18 @@
           last.bps = ps;
           for (bi = 0; bi < bloodChips.length; bi++) { var bc = bloodChips[bi], bon = !!(ps & bc.bit); cls(bc.node, 'on', bon); bc.node.style.background = bon ? bc.col : ''; }
         }
-        var more = stage < P.debuffs.length, nextIn = more ? Math.max(0, P.starve * (stage + 1) - bh) : 0, htxt = '';
+        // 倒數：有增益而且這個被動會掉階 → 幾秒後掉回上一階段；沒有增益 → 幾秒後多一項減益
+        var falling = P.stepDown > 0 && (ps & 0x0f) !== 0, span = falling ? P.stepDown : P.starve;
+        var more = falling || stage < P.debuffs.length, nextIn = !more ? 0 : Math.max(0, (falling ? P.stepDown : P.starve * (stage + 1)) - bh), htxt = '';
         if (!s.alive) htxt = '';
         else if (!more) htxt = '飢餓到極限';
+        else if (falling) htxt = Math.ceil(nextIn) + ' 秒後掉階';
         else if (stage > 0) htxt = '再 ' + Math.ceil(nextIn) + ' 秒更餓';
         else htxt = Math.ceil(nextIn) + ' 秒後飢餓';
         set('hud-blood-hunger', htxt);
-        width('hud-blood-starve', !s.alive ? 0 : (more ? 1 - nextIn / P.starve : 1));
+        width('hud-blood-starve', !s.alive ? 0 : (more ? 1 - nextIn / span : 1));
         cls(el['hud-blood'], 'starving', stage > 0 && s.alive);
-        cls(el['hud-blood'], 'warn', stage === 0 && s.alive && nextIn <= P.starve * 0.4);
+        cls(el['hud-blood'], 'warn', stage === 0 && s.alive && nextIn <= span * 0.4);
       }
       width('hud-st-bar', s.st / (s.stMax || CFG.STAMINA_MAX));
       var sc = s.ex ? '#7a5d6a' : '#3e9be6';
@@ -270,6 +274,24 @@
         cls(el['hud-cskill'], 'lack', lack > 0 && !(s.cf > 0));
         cls(el['hud-cskill'], 'ready', ccd <= 0.05 && s.sk === 0 && s.alive && lack <= 0 && !(s.cf > 0));
         cls(el['hud-cskill'], 'held', (s.cf || 0) > 0);
+      }
+
+      // ---- 角色的飛行（空白鍵）：有飛行的角色才顯示；沒有血宴時不亮
+      var fdef = (s.char && s.char.flight && s.fc >= 0) ? s.char.flight : null, fid = fdef ? s.char.id : '';
+      if (last.fly !== fid) {
+        last.fly = fid;
+        cls(el['hud-fly'], 'hidden', !fdef);
+        el['hud-fly-name'].textContent = fdef ? fdef.name : '';
+        el['hud-fly'].title = fdef ? (fdef.name + '（空白鍵）' + (fdef.desc ? '：' + fdef.desc : '')) : '';
+        if (fdef) drawIcon(el['hud-fly-icon'], 'cfly', 'bat');
+      }
+      if (fdef) {
+        var fcd = Math.max(0, s.fc || 0), fch = fdef.cooldown > 0 ? Math.round(Math.min(1, fcd / fdef.cooldown) * 100) : 0;
+        var flack = s.char.passive ? Math.max(0, Math.max(fdef.need, fdef.cost) - (s.bl || 0)) : 0;
+        if (last.fcdh !== fch) { last.fcdh = fch; el['hud-fly-cd'].style.height = fch + '%'; }
+        set('hud-fly-num', fcd > 0.05 ? (fcd >= 1 ? String(Math.ceil(fcd)) : fcd.toFixed(1)) : (flack > 0 ? '-' + flack : ''));
+        cls(el['hud-fly'], 'lack', flack > 0);
+        cls(el['hud-fly'], 'ready', fcd <= 0.05 && s.sk === 0 && s.alive && flack <= 0);
       }
 
       // ---- 投擲物

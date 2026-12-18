@@ -1,6 +1,6 @@
 {
   "name": "pixel-arena",
-  "version": "0.5.2",
+  "version": "0.5.4",
   "description": "PIXEL ARENA - 公開多人即時 PvP 像素風戰鬥遊戲 (V0.5，角色「吸血鬼」；角色系統；技能跟著武器走；含單機模式)",
   "main": "server/index.js",
   "private": true,

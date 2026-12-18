@@ -40,7 +40,7 @@
     return (act === ACT.CHAR_CAST ? k.moveMult : k.holdMoveMult) || 1;
   }
   function charIdx(id) { var r = Net.roster[id]; return r ? r.ch : 0; }
-  function carried(row) { return !!row && (!!(row[6] & FROZEN) || row[7] === ACT.AIR || row[7] === ACT.LAND); }
+  function carried(row) { return !!row && (!!(row[6] & FROZEN) || row[7] === ACT.AIR || row[7] === ACT.LAND || row[7] === ACT.BAT); }
 
   var socket = null, listeners = {};
   var snaps = [];                         // 最近的快照 {t, p, map: id -> 列, g: id -> [id,code,x,y] 或 null}
@@ -320,7 +320,8 @@
       if (w.type !== 'gun' && w.type !== 'melee') return false;
       if (Net.mode && Net.mode.guns === false && w.type === 'gun') return false;
       if (Net.slots && Net.slots.indexOf(idx) < 0) return false;                          // 不在目前配置裡
-      if (w.charOnly ? !(Net.char && Net.char.weapon === w.id) : !!(Net.char && Net.char.weapon)) return false;   // 角色專屬武器
+      var cw = Net.char ? Net.char.weapon : null, cx = Net.char ? Net.char.extraWeapon : null;
+      if (w.charOnly ? (w.id !== cw && w.id !== cx) : !!cw) return false;                 // 角色專屬武器（只能用這一把的，或多帶的那一把）
       if (Net.me && Net.me.sk !== 0) return false;                                        // 蓄力中伺服器不會讓你換
       if (carried(Net.mine)) return false;                               // 抓取、被壓制、衝刺中也不行
       if (!online()) return false;

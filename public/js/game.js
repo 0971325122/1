@@ -167,6 +167,9 @@
       if (mine && seen) FX.dmg(hx + 6, hy + 5, '甲 ' + absorbed, '#7fc8ff', 0.8);
     }
     if (dmg <= 0) { if (res === 2 && seen) FX.number(hx, hy, '擋下', '#9fd0e8', 0.9); return; }
+    if (Wd && Wd.leech && att && id !== att) {          // 會吸血的武器（利爪）：血被抽向攻擊者
+      var lp = posOf(att); if (lp) FX.bloodDrain(hx, hy, lp.x, lp.y - 2);
+    }
     var vent = entOf(id);                               // 永恆血夜施放中挨打：血幕擋掉大半，冒一圈紅色火花
     if (vent && vent.act === ACT.CHAR_CAST) { FX.ring(vent.x, vent.y, 10, 14, 0.16, '#ffd0d6'); FX.sparks(hx, hy, dir + Math.PI, 6, '#e5484d'); }
 
@@ -445,6 +448,14 @@
         }
         break;
       }
+      case 'fy': {                                        // 角色的飛行（紅翼蝠王）：['fy', id, 1 起飛, 落點 x, y, 秒數, 起飛 x, y]、[.., 2 落地, x, y]、[.., 0 飛不起來, 還差幾層]
+        var fph = e[2], fdef = charOfId(id).flight;
+        if (fph === 0) { if (id === me) { HUD.toast((fdef ? fdef.name : '飛行') + '：沒有血宴，飛不起來', '#aab4c4'); Audio.play('dry'); } break; }
+        if (quiet) break;
+        if (fph === 1) { FX.batBurst(e[6], e[7], false); Audio.play('dash', e[6], e[7], undefined, id === me ? 1 : 0.6); }
+        else { FX.batBurst(e[3], e[4], true); FX.dust(e[3], e[4] + 4, 4, 30); if (id === me) camSnap = false; }
+        break;
+      }
       case 'kh': {                                        // 角色被動的擊殺回血：['kh', id, 回復量]
         p = posOf(id);
         if (p && !quiet) {
@@ -674,6 +685,7 @@
       }
       if (e.act === ACT.AIR && v.airH > 6 && Math.random() < 0.7) FX.aura(e.x, e.y - v.airH, 0, 1);   // 空中拖著氣流
       if (e.act === ACT.CHAR_HOLD) { FX.darkAura(e.x, e.y); if (Math.random() < 0.5) FX.darkAura(e.x, e.y); }   // 按住角色技能瞄準：黑紅碎屑往身上聚
+      if (e.act === ACT.BAT) { FX.mote(e.x, e.y - 8, 'ember', Math.random() < 0.5 ? '#c8102e' : '#14121c'); if (Math.random() < 0.5) FX.mote(e.x, e.y - 6, 'wisp', '#8c1220'); }   // 飛行中：拖著黑紅的殘影
       if (e.act === ACT.CHAR_CAST) {                      // 永恆血夜施放中：血沿著河道往外流；自己的畫面持續微微震動
         var bk = charOfId(e.id).skill;
         if (bk && bk.kind === 'bloodnight') {
@@ -791,7 +803,7 @@
     var spread = 0, showCross = Net.joined && Input.enabled && me && me.alive, pr = null;
     state.nearItem = 0;
     if (me && me.alive) {
-      pr = ((me.fl & (FL.DOWN | FL.GRAB | FL.DASH)) || me.act === ACT.AIR) ? null : findPrompt(me);
+      pr = ((me.fl & (FL.DOWN | FL.GRAB | FL.DASH)) || me.act === ACT.AIR || me.act === ACT.BAT) ? null : findPrompt(me);
       var wp = W[me.w];
       if (wp && wp.type === 'gun') {
         var steady = (wp.sniper && Input.alt()) || me.act === ACT.FOCUS, vme = vis[me.id];
@@ -810,6 +822,7 @@
       h.hp = Net.mine[4]; h.alive = alive; h.st = Net.myStamina(); h.ex = Net.myExhausted(); h.ar = mm.ar || 0;
       h.w = Net.weapon; h.mag = mm.m; h.res = mm.r; h.rl = mm.rl;
       h.maxHp = mm.mh || Net.eq.maxHp || CFG.MAX_HP; h.stMax = Net.eq.stMax || CFG.STAMINA_MAX;      // 生命與體力上限看角色（有被動的角色：伺服器直接給現在的上限）
+      h.fc = mm.fc === undefined ? -1 : mm.fc;                                              // 角色的飛行：冷卻秒數（-1 = 沒有）
       h.bl = mm.bl || 0; h.bh = mm.bh || 0; h.ps = Net.mine[8] || 0;                        // 角色被動：層數、幾秒沒造成傷害、目前的增益與減益
       h.char = Net.char; h.cc = mm.cc === undefined ? -1 : mm.cc; h.cf = mm.cf || (Net.myAct() === ACT.CHAR_HOLD ? 1 : 0);         // 角色技能：冷卻、效果剩餘秒數
       h.skills = Net.skillsNow(); h.cds = mm.cds; h.ch = mm.ch; h.sk = mm.sk; h.ss = mm.ss === undefined ? -1 : mm.ss; h.fo = mm.fo || 0; h.th = mm.th || null; h.fb = mm.fb || 0; h.cb = mm.cb || 0; h.gg = mm.gg || 0;

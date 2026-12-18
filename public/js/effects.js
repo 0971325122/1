@@ -443,6 +443,16 @@
       else if (kind === 'drip') spawn('spark', x + rnd(-4, 4), y + rnd(-5, 1), 0, rnd(16, 32), rnd(0.3, 0.5), 0, col, false);
       else spawn('spark', x + rnd(-6, 6), y + rnd(-4, 5), rnd(-10, 10), -rnd(26, 54), rnd(0.3, 0.6), 2, col, Math.random() < 0.5);
     },
+    // 紅翼蝠王起飛、落地：一圈紅光，黑紅的碎影四散（像一群蝙蝠炸開）
+    batBurst: function (x, y, land) {
+      if (!seen(x, y)) return;
+      if (land) { FX.ring(x, y, 14, 3, 0.2, '#e5484d'); FX.ring(x, y, 8, 2, 0.14, '#ffd0d6'); }
+      else { FX.ring(x, y, 3, 16, 0.24, '#e5484d'); FX.ring(x, y, 2, 10, 0.16, '#14121c'); }
+      for (var i = 0; i < 14; i++) {
+        var a = rnd(0, 6.283), sp = rnd(30, 120);
+        spawn('spark', x + rnd(-3, 3), y + rnd(-6, 2), Math.cos(a) * sp, Math.sin(a) * sp - 20, rnd(0.2, 0.45), 4, i % 3 ? CRIMSON[2 + (Math.random() * 3 | 0)] : '#14121c', i & 1);
+      }
+    },
     // 硬血術被打掉、護甲被飢餓剝掉：暗紅的碎片四散
     shards: function (x, y, col) {
       if (!seen(x, y)) return;

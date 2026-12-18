@@ -36,10 +36,11 @@
   var th = { id: -1, sx: 0, sy: 0, dx: 0, dy: 0, drag: false, lob: false };   // 投擲
   var sk = [-1, -1, -1];                                                      // 三個技能欄目前按著的手指
   var cs = -1;                                                                // 角色技能鈕目前按著的手指
+  var fy = -1;                                                                // 飛行鈕目前按著的手指
   var overCancel = false, cancelShown = false;                                // 蓄力中手指是不是拖到「取消」上面
   var kd = [{ sx: 0, sy: 0, dx: 0, dy: 0, drag: false }, { sx: 0, sy: 0, dx: 0, dy: 0, drag: false }, { sx: 0, sy: 0, dx: 0, dy: 0, drag: false }];   // 技能鈕的拖曳（手動瞄準）
   var SKILL_DEAD = 0.35;      // 技能鈕：拖超過半徑的這個比例才算手動瞄準
-  var latch = { fire: false, k: [false, false, false], thr: false, cs: false, cancel: false };   // 點一下就放開也至少送出一步
+  var latch = { fire: false, k: [false, false, false], thr: false, cs: false, fly: false, cancel: false };   // 點一下就放開也至少送出一步
   var hold = { until: 0, a: 0, L: 110, lob: false, skill: false };
   var curSkills = [null, null, null];                                         // 三個技能鈕現在各是哪個技能
   var alt = false, aimA = 0, targetId = 0, thCode = 0, curW = -1;
@@ -102,15 +103,15 @@
 
   function resetPointers() {
     mv.id = -1; mv.mag = 0; fs.id = -1; fs.drag = false; th.id = -1; th.drag = false;
-    sk[0] = sk[1] = sk[2] = -1; cs = -1; overCancel = false;
-    latch.fire = latch.thr = latch.cs = latch.cancel = false; latch.k[0] = latch.k[1] = latch.k[2] = false;
+    sk[0] = sk[1] = sk[2] = -1; cs = -1; fy = -1; overCancel = false;
+    latch.fire = latch.thr = latch.cs = latch.fly = latch.cancel = false; latch.k[0] = latch.k[1] = latch.k[2] = false;
     hold.until = 0; targetId = 0;
     if (!built) return;
     showMoveAtRest();
     knob(el.fireKnob, 0, 0);
     cls(el.fire, 'down', false); cls(el.thr, 'down', false); cls(el.move, 'down', false); cls(el.move, 'sprint', false);
     for (var i = 0; i < 3; i++) cls(el.k[i], 'down', false);
-    cls(el.cs, 'down', false); showCancel(false);
+    cls(el.cs, 'down', false); cls(el.fly, 'down', false); showCancel(false);
   }
 
   // ------------------------------------------------------------------ 建立按鈕
@@ -142,6 +143,7 @@
 
     el.k = [iconButton('touch-k0', L), iconButton('touch-k1', L), iconButton('touch-k2', L)];
     el.cs = iconButton('touch-cs', L); cls(el.cs, 'hidden', true);          // 角色專屬技能（角色有技能才顯示）
+    el.fly = iconButton('touch-fly', L); cls(el.fly, 'hidden', true);        // 角色的飛行（有飛行的角色才顯示）
     el.cancel = mk('div', 'touch-cancel', 'tpill cancel hidden', L); el.cancel.textContent = '✕ 取消';   // 蓄力中拖到這裡放開 = 取消
     el.thr = iconButton('touch-throw', L);
     el.swap = iconButton('touch-swap', L);
@@ -310,6 +312,16 @@
       cs = -1; cls(el.cs, 'down', false);
     });
 
+    // ---- 角色的飛行：按一下就飛（方向跟攻擊搖桿一樣）
+    track(el.fly, function (e) {
+      if (!enabled || fy >= 0 || el.fly.classList.contains('hidden')) return false;
+      fy = e.pointerId; latch.fly = true; cls(el.fly, 'down', true);
+      return true;
+    }, null, function (e) {
+      if (e.pointerId !== fy) return;
+      fy = -1; cls(el.fly, 'down', false);
+    });
+
     tap(el.swap, function () { emit('cycle', 1); });
     tap(el.reload, function () { emit('reload'); });
     tap(el.alt, function () { if (altUsable()) alt = !alt; });
@@ -443,10 +455,11 @@
     var holding = sk[0] >= 0 || sk[1] >= 0 || sk[2] >= 0;
     for (var i = 0; i < 3; i++) if (sk[i] >= 0 || latch.k[i]) b |= SLOT_BITS[i];
     if (cs >= 0 || latch.cs) b |= IN.CSKILL;
+    if (latch.fly) b |= IN.FLY;
     if (latch.thr) b |= IN.THROW;
     if (nowS() < hold.until && !hold.skill) { b &= ~IN.ALT; if (hold.lob && !holding) b |= IN.ALT; }   // 投擲那一刻：ALT 只代表要不要輕拋（蓄力中不送，免得被當成取消）
     if (latch.cancel) b |= IN.ALT;                         // 蓄力中拖到「取消」放開：跟鍵盤的右鍵一樣
-    latch.fire = latch.thr = latch.cs = latch.cancel = false; latch.k[0] = latch.k[1] = latch.k[2] = false;
+    latch.fire = latch.thr = latch.cs = latch.fly = latch.cancel = false; latch.k[0] = latch.k[1] = latch.k[2] = false;
     return b;
   }
 
@@ -533,6 +546,23 @@
       cls(el.cs, 'held', (h.cf || 0) > 0);
     }
 
+    // 角色的飛行：有飛行的角色才顯示；沒有血宴時不亮
+    var fdef = (h.char && h.char.flight && h.fc >= 0) ? h.char.flight : null, fid = fdef ? h.char.id : '';
+    if (last.fly !== fid) {
+      last.fly = fid;
+      cls(el.fly, 'hidden', !fdef);
+      if (fdef) drawIcon(el.fly.cv, 'cfly', 'bat'); else clearIcon(el.fly.cv);
+      el.fly.title = fdef ? fdef.name : '';
+    }
+    if (fdef) {
+      var fcd = Math.max(0, h.fc || 0), fch = fdef.cooldown > 0 ? Math.round(Math.min(1, fcd / fdef.cooldown) * 100) : 0;
+      var flack = h.char.passive ? Math.max(0, Math.max(fdef.need, fdef.cost) - (h.bl || 0)) : 0;
+      if (last.flyCd !== fch) { last.flyCd = fch; el.fly.cd.style.height = fch + '%'; }
+      var fnt = fcd > 0.05 ? (fcd >= 1 ? String(Math.ceil(fcd)) : fcd.toFixed(1)) : (flack > 0 ? '-' + flack : '');
+      if (last.flyN !== fnt) { last.flyN = fnt; el.fly.num.textContent = fnt; }
+      cls(el.fly, 'ready', fcd <= 0.05 && h.sk === 0 && h.alive && flack <= 0);
+    }
+
     // 投擲物
     var code = h.th ? h.th[0] : 0, cnt = h.th ? h.th[1] : 0, tdef = code ? throwDef(code) : null;
     thCode = code;
@@ -586,6 +616,8 @@
     // 第三圈：角色技能鈕在左上（225°）；蓄力時的「取消」在正上方
     var d3 = d2 + B + gap, a3 = 225 * Math.PI / 180, cw = B * 1.7, chh = B * 0.8;
     place(el.cs, cx + Math.cos(a3) * d3, cy + Math.sin(a3) * d3, B, B);
+    var a4 = 196 * Math.PI / 180;                          // 飛行鈕：第三圈的左邊
+    place(el.fly, cx + Math.cos(a4) * d3, cy + Math.sin(a4) * d3, B, B);
     place(el.cancel, Math.min(cx, w - S.r - pad - cw / 2), Math.max(S.t + pad + chh / 2, cy - d3 - chh * 0.2), cw, chh);
     S.useX = cx - d2 - B * 0.5 - 8; S.useY = cy - d1;
     layoutUse();

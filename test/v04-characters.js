@@ -293,11 +293,11 @@ function press(room, p, bit, n) { p.in.bits |= bit; run(room, n || 2); p.in.bits
     return '武器輪替模式不能用；加入資訊與名單帶角色；新回合冷卻歸零';
   });
   await test('輸入驗證：V 鍵的位元（2048）合法，超出範圍的位元照樣拒收', () => {
-    assert(CFG.IN.CSKILL === 2048 && CFG.IN_MAX === 4095, '輸入位元設定：' + JSON.stringify([CFG.IN.CSKILL, CFG.IN_MAX]));
+    assert(CFG.IN.CSKILL === 2048 && CFG.IN.FLY === 4096 && CFG.IN_MAX === 8191, '輸入位元設定：' + JSON.stringify([CFG.IN.CSKILL, CFG.IN.FLY, CFG.IN_MAX]));
     assert(room.onInput(A, [++A.in.seq, CFG.IN_MAX, 0, 0]) === true, '全部按鍵一起按應該合法');
     assert(room.onInput(A, [++A.in.seq, CFG.IN_MAX + 1, 0, 0]) === false, '超出範圍的位元要拒收');
     run(room, 2);
-    return 'IN.CSKILL = 2048，IN_MAX = 4095';
+    return 'IN.CSKILL = 2048，IN.FLY = 4096（V0.5.4 的飛行），IN_MAX = 8191';
   });
   await test('所有地圖、所有測試角色：重生後的生命與體力都等於角色的上限', () => {
     let n = 0;

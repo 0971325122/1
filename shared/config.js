@@ -11,7 +11,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
   return {
-    VERSION: '0.5.2',
+    VERSION: '0.5.4',
     TICK_RATE: 30,            // 伺服器每秒模擬次數（同時也是快照頻率）
     DT: 1 / 30,
     TILE: 16,                 // 一格地磚的像素大小
@@ -73,9 +73,9 @@
     EVENT_RANGE: 620,         // 位置型事件只送給這個距離內的玩家（封包節流）
 
     // 輸入位元（客戶端每一步送一個整數）
-    // SKILL / SKILL2 / SKILL3 = 武器技能 Q / E / C；CSKILL = 角色專屬技能 V（V0.4）
-    IN: { UP: 1, DOWN: 2, LEFT: 4, RIGHT: 8, SPRINT: 16, FIRE: 32, ALT: 64, SKILL: 128, SKILL2: 256, SKILL3: 512, THROW: 1024, CSKILL: 2048 },
-    IN_MAX: 4095,
+    // SKILL / SKILL2 / SKILL3 = 武器技能 Q / E / C；CSKILL = 角色專屬技能 V（V0.4）；FLY = 角色的飛行，空白鍵（V0.5.4）
+    IN: { UP: 1, DOWN: 2, LEFT: 4, RIGHT: 8, SPRINT: 16, FIRE: 32, ALT: 64, SKILL: 128, SKILL2: 256, SKILL3: 512, THROW: 1024, CSKILL: 2048, FLY: 4096 },
+    IN_MAX: 8191,
     // 快照中的玩家狀態旗標
     FL: {
       ALIVE: 1, INVULN: 2, BLOCK: 4, RELOAD: 8, CHARGE: 16, CHARGED: 32, MOVING: 64, SPRINT: 128,

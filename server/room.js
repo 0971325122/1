@@ -232,6 +232,8 @@ class Room {
       // 角色被動（V0.5）：bf 是「血之歡喜」的狀態（見 newFeast），pm 是目前生效的增益、減益加總（CHARS.passiveMods），沒有被動的角色兩個都是 null
       bf: null, pm: null,
       bn: null,                 // 永恆血夜施放中 { until, next, acc, n }
+      fcd: 0, fPressT: -1,      // 角色的飛行（紅翼蝠王，V0.5.4）：下次可以飛的時間、空白鍵按下的時間
+      lz: 0,                    // 吸血的零頭（被動的 leech + 武器的 leech）
       stunUntil: 0, flinchUntil: 0, lockUntil: 0, flashUntil: 0, kvx: 0, kvy: 0,
       fs: null,                 // 正在施放的抓取技能 { id, cfg, target, t0, n, aim }
       grabbedBy: 0,             // 被誰壓制（房內編號）
@@ -354,7 +356,7 @@ class Room {
 
   // 這位玩家正在做的動作代號（見 shared/weapons.js 的 ACT）
   actOf(p, now) {
-    if (p.air) return ACT.AIR;
+    if (p.air) return p.air.fly ? ACT.BAT : ACT.AIR;
     if (now < p.landUntil) return ACT.LAND;
     if (p.sk === 1) return CHARGE_ACT[p.skId] || 0;
     if (p.chold) return ACT.CHAR_HOLD;
@@ -371,7 +373,7 @@ class Room {
     if (this.mode.guns === false && w.type === 'gun') return false;
     // 角色專屬武器只有那個角色能拿；有專屬武器的角色也只能拿那一把
     const own = p.chr.weapon || null;
-    if (w.charOnly ? own !== w.id : !!own) return false;
+    if (w.charOnly ? (w.id !== own && w.id !== p.chr.extraWeapon) : !!own) return false;      // extraWeapon：多帶的那一把也只有這個角色能拿
     return p.slots ? p.slots.indexOf(idx) >= 0 : true;
   }
 
@@ -449,7 +451,8 @@ class Room {
         if (a.res >= cap) return false;
         a.res = Math.min(cap, a.res + it.mag + it.res);
       } else {
-        si = WEAPONS[p.w].type === w.type ? p.slots.indexOf(p.w) : p.slots.findIndex(i => WEAPONS[i].type === w.type);
+        // 角色專屬的那一格（例如吸血鬼的利爪）不會被撿來的武器換掉
+        si = WEAPONS[p.w].type === w.type && !WEAPONS[p.w].charOnly ? p.slots.indexOf(p.w) : p.slots.findIndex(i => WEAPONS[i].type === w.type && !WEAPONS[i].charOnly);
         if (si < 0) return false;
         const old = p.slots[si];
         if (old !== FISTS) {
@@ -543,6 +546,9 @@ class Room {
       slots.push(WIDX[p.lo.s]);
       if (mode.guns === false && p.lo.s !== 'fists') slots.push(FISTS);     // 近戰競技：副手之外再給一雙拳頭
     }
+    // 角色多帶的專屬武器（吸血鬼的利爪）：配置的武器照帶，這一把另外多一格。武器輪替由模式決定武器，不帶。
+    const extra = p.chr.extraWeapon ? WIDX[p.chr.extraWeapon] : undefined;
+    if (extra !== undefined && slots && own === undefined && !mode.sequence && slots.indexOf(extra) < 0) slots.push(extra);
     p.slots = slots;
     if (slots && slots.indexOf(p.w) < 0) p.w = slots[0];
     if (!slots && mode.guns === false && WEAPONS[p.w].type === 'gun') p.w = FISTS;
@@ -575,7 +581,7 @@ class Room {
     p.kvx = 0; p.kvy = 0; p.stunUntil = 0; p.flinchUntil = 0; p.lockUntil = 0; p.flashUntil = 0;
     p.swing = null; p.blocking = false; p.reloadEnd = 0; p.firePressT = -1;
     p.sk = 0; p.fs = null; p.grabbedBy = 0; p.grabImmuneUntil = 0; p.dash = null; p.air = null; p.landUntil = 0; p.focus = null;
-    p.kPressT = [-1, -1, -1]; p.thrPressT = -1; p.cPressT = -1; p.altPressT = -1;
+    p.kPressT = [-1, -1, -1]; p.thrPressT = -1; p.cPressT = -1; p.altPressT = -1; p.fPressT = -1; p.lz = 0;
     p.buff = null; p.regen = null; p.chold = null; p.bn = null;
     if (p.bf) { p.bf.n = 0; p.bf.acc = 0; p.bf.stage = 0; p.bf.last = this.time; p.bf.dec = p.bf.rg = p.bf.dr = 0; }   // 被動的層數與飢餓計時從頭開始
     p.chainStep = -1; p.bloom = 0;
@@ -672,6 +678,7 @@ class Room {
     for (let i = 0; i < 3; i++) if ((bits & SLOT_BITS[i]) && !(prev & SLOT_BITS[i])) p.kPressT[i] = now;
     if ((bits & IN.THROW) && !(prev & IN.THROW)) p.thrPressT = now;
     if ((bits & IN.CSKILL) && !(prev & IN.CSKILL)) p.cPressT = now;
+    if ((bits & IN.FLY) && !(prev & IN.FLY)) p.fPressT = now;
     if ((bits & IN.ALT) && !(prev & IN.ALT)) p.altPressT = now;
   }
 
@@ -761,6 +768,8 @@ class Room {
       if (p.fs || p.dash || p.air) return;       // 這個 tick 剛發動
       this.updateCharSkill(p, now, stunned);     // 角色專屬技能（V）：和武器技能分開、另外疊加
       if (p.dash || !p.alive) return;
+      this.updateFlight(p, now, stunned);        // 角色的飛行（空白鍵）
+      if (p.air) return;                         // 這個 tick 剛起飛
     } else if (p.sk !== 0 || p.focus || p.chold) { p.sk = 0; p.focus = null; p.chold = null; }
 
     // --- 裝填完成 ---
@@ -941,6 +950,12 @@ class Room {
     p.kvx = 0; p.kvy = 0;
     p.x = a.x0 + (a.x1 - a.x0) * k; p.y = a.y0 + (a.y1 - a.y0) * k;
     if (k < 1) return;
+    if (a.fly) {                                       // 角色的飛行（紅翼蝠王）：飛到了就落地，不造成傷害
+      p.air = null; p.x = a.x1; p.y = a.y1; p.hFrom = this.tick; p.moving = false;
+      p.lockUntil = Math.max(p.lockUntil, now + (a.recover || 0));
+      this.events.push(['fy', p.id, 2, Math.round(p.x), Math.round(p.y)]);
+      return;
+    }
     // 落地：圓圈內的人都吃傷害（越靠近中心越痛），牆與掩體擋得住
     const cfg = SKILLS.execute, map = this.map, X = a.X || execAt(1);
     p.air = null; p.x = a.x1; p.y = a.y1; p.hFrom = this.tick; p.moving = false;
@@ -962,6 +977,35 @@ class Room {
     }
     // ['xl', 玩家, 2 = 落地, x, y, 打中幾個人, 傷害半徑, 蓄力 %]
     this.events.push(['xl', p.id, 2, Math.round(p.x), Math.round(p.y), n, Math.round(X.radius), Math.round(X.k * 100)]);
+  }
+
+  /*
+   * 角色的飛行（V0.5.4，吸血鬼的「紅翼蝠王」；資料在角色的 flight）：按空白鍵朝準心飛一小段。
+   * 用的是和全員——處刑！滯空同一個狀態（p.air），所以飛行途中子彈、近戰、技能、爆炸、抓取全部打不到，位置由伺服器沿直線推進、
+   * 不看牆（落點是準心方向上離目標最近、站得下人的位置）。差別只有落地不造成傷害，動作代號是 ACT.BAT。
+   * 事件：['fy', 玩家, 1 = 起飛, 落點 x, y, 飛行秒數, 起飛 x, y]、['fy', 玩家, 2 = 落地, x, y]、
+   *       ['fy', 玩家, 0 = 層數不夠飛不起來, 還差幾層]（只通知本人）
+   */
+  updateFlight(p, now, stunned) {
+    const f = p.chr.flight;
+    if (p.fPressT < 0) return;
+    if (!f || now - p.fPressT > CFG.SKILL_BUFFER) { p.fPressT = -1; return; }
+    if (stunned || p.sk !== 0 || p.chold || now < p.lockUntil || now < p.fcd) return;       // 冷卻由伺服器計時
+    if (p.chr.passive) {                                 // 「擁有血宴時」才能飛
+      const have = p.bf ? p.bf.n : 0, need = Math.max(f.need, f.cost);
+      if (have < need) { p.fPressT = -1; this.events.push(['fy', p.id, 0, need - have]); return; }
+      if (f.cost > 0) { p.bf.n -= f.cost; this.syncFeast(p); }
+    }
+    p.fPressT = -1;
+    p.fcd = now + f.cooldown;
+    const want = p.aimD > 0 ? p.aimD : f.range;
+    const spot = this.landSpot(p, p.aim, Math.max(Math.min(f.minRange, f.range), Math.min(f.range, want)));
+    const dur = Math.max(0.1, Math.hypot(spot.x - p.x, spot.y - p.y) / f.speed);
+    if (p.focus) this.endFocus(p, 0);
+    p.air = { x0: p.x, y0: p.y, x1: spot.x, y1: spot.y, t0: now, dur, fly: true, recover: f.recover };
+    p.kvx = 0; p.kvy = 0; p.swing = null; p.blocking = false; p.moving = true; p.sprinting = false;
+    p.acc.wu.flight = (p.acc.wu.flight || 0) + 1;
+    this.events.push(['fy', p.id, 1, Math.round(spot.x), Math.round(spot.y), r2(dur), Math.round(p.x), Math.round(p.y)]);
   }
 
   // ------------------------------------------------------------------ 瞄準眉心（狙擊步槍）
@@ -1324,13 +1368,27 @@ class Room {
    * 被動的狀態（p.bf）：
    *   P      角色資料裡的 passive
    *   n      目前幾層            acc   還沒湊滿一層的傷害
-   *   last   上次造成傷害的時間（重生時從重生那一刻算起）
+   *   last   飢餓計時的起點：上次造成傷害的時間（重生時從重生那一刻算起；V0.5.3 起每掉一階也重新算）
    *   stage  目前有幾項減益      mask  目前生效的增益、減益（位元，CHARS.passiveMask）
-   *   dec / rg / dr  流失層數、自動回復、持續扣血的零頭
+   *   dec / rg / dr  流失層數、自動回復、持續扣血的零頭（吸血的零頭記在玩家身上：p.lz）
    * 事件：['bf', 玩家, 新的狀態, 原本的狀態]（狀態有變才送；附近的人都收得到，畫特效用）。
    *       死亡時整個清掉的那一次多第 5 個數字 1：瀏覽器只更新狀態，不播「增益消失、減益清除」的特效
    */
   newFeast(P) { return { P, n: 0, acc: 0, last: this.time, stage: 0, mask: 0, dec: 0, rg: 0, dr: 0 }; }
+
+  // 目前生效的增益裡門檻最高的那一項（沒有就是 null）。門檻是 0 的不算（它永遠在，掉不了）
+  feastTop(b) {
+    const bs = b.P.buffs;
+    for (let i = bs.length - 1; i >= 0; i--) if (bs[i].at > 0 && b.n >= bs[i].at) return bs[i];
+    return null;
+  }
+
+  // 現在該有幾項減益。有掉階規則（stepDown）的被動：還有增益的時候不會有減益，增益掉光之後才從計時起點開始算
+  feastStage(b, now) {
+    const P = b.P;
+    if (!(P.starve > 0) || (P.stepDown > 0 && this.feastTop(b))) return 0;
+    return Math.min(P.debuffs.length, Math.max(0, Math.floor((now - b.last) / P.starve + EPS)));
+  }
 
   /*
    * 照目前的層數和減益項數重新算一次狀態，有變才套用：生命上限（超過的生命直接扣掉）、護甲值倍率、移除護甲。
@@ -1362,8 +1420,14 @@ class Room {
   tickFeast(p, now) {
     const b = p.bf, P = b.P;
     if (this.limits && this.match.state !== STATE.PLAYING) b.last += DT;      // 還沒開打（房間裡沒有對手可以打）：飢餓不計時
-    const stage = P.starve > 0 ? Math.min(P.debuffs.length, Math.max(0, Math.floor((now - b.last) / P.starve + EPS))) : 0;
-    let dirty = stage !== b.stage;
+    let dirty = false;
+    // V0.5.3：有增益時，每 stepDown 秒沒造成傷害掉回上一階段——層數降到最高那一項增益的門檻以下，計時重新開始
+    if (P.stepDown > 0 && now - b.last >= P.stepDown - EPS) {
+      const top = this.feastTop(b);
+      if (top) { b.n = top.at - 1; b.last = now; dirty = true; }
+    }
+    const stage = this.feastStage(b, now);
+    if (stage !== b.stage) dirty = true;
     b.stage = stage;
     if (stage > 0 && b.n > 0) {
       b.dec += P.decay * DT;
@@ -1678,6 +1742,16 @@ class Room {
     v.hp = Math.max(0, v.hp - (dmg - absorbed));
     // 攻擊者的被動（血之歡喜）：實際造成的傷害（扣掉的生命 + 被護甲吸收的）累積成層數
     if (a && a !== v && a.bf && a.alive && hp0 - v.hp + absorbed > 0) this.feed(a, hp0 - v.hp + absorbed);
+    // 吸血：被動的增益（優雅的晚宴）加上手上近戰武器自己的（利爪）。每造成 1 點傷害回復 leech 點生命，零頭留著湊下一點；滿血時不累積
+    if (a && a !== v && a.alive && hp0 - v.hp + absorbed > 0) {
+      const aw = o.kind === 'melee' ? WEAPONS[o.w] : null;
+      const lz = (a.pm ? a.pm.leech : 0) + (aw && aw.leech ? aw.leech : 0);
+      if (lz > 0 && a.hp < a.maxHp) {
+        a.lz += (hp0 - v.hp + absorbed) * lz;
+        const h = Math.floor(a.lz + EPS);
+        if (h > 0) { a.lz -= h; a.hp = Math.min(a.maxHp, a.hp + h); }
+      } else if (lz > 0) a.lz = 0;
+    }
     if (!v.grabbedBy) {
       if (kb) { v.kvx += Math.cos(o.dir) * kb; v.kvy += Math.sin(o.dir) * kb; }
       if (stun > 0) { v.stunUntil = Math.max(v.stunUntil, now + stun); this.breakCombo(v); }
@@ -1845,7 +1919,7 @@ class Room {
     this.events.push(['map', this.map.id]);
     for (const p of this.players.values()) {
       p.kills = 0; p.deaths = 0; p.streak = 0; p.lastKillAt = 0; p.gg = 0; p.combo = 0;
-      p.cd = zeroCd(); p.ccd = 0; p.thrNext = 0;
+      p.cd = zeroCd(); p.ccd = 0; p.fcd = 0; p.thrNext = 0;
       if (!p.gone) { p.acc.since = now; this.spawn(p); }
     }
     this.rosterDirty = true;
@@ -1887,6 +1961,12 @@ class Room {
       case 'die': case 'left': case 'gone': case 'back': case 'end': case 'map': case 'start': case 'gg':
         return true;
       case 'fl': return e[1] === p.id;                    // 閃光只通知本人
+      case 'fy': {                                        // 角色的飛行：飛不起來（階段 0）只通知本人，起飛和落地附近的人都看得到
+        if (e[1] === p.id) return true;
+        if (e[2] === 0) return false;
+        const fq = this.byId.get(e[1]);
+        return !fq || this.near(p, fq.x, fq.y, R);
+      }
       case 'cs': {                                        // 角色技能：沒發動（階段 0）只通知本人，其他階段附近的人都看得到
         if (e[1] === p.id) return true;
         if (e[2] === 0) return false;
@@ -1991,6 +2071,8 @@ class Room {
       };
       // 角色被動（血之歡喜）：bl 層數、bh 已經幾秒沒造成傷害、mh 現在的生命上限（增益、減益會改它）
       if (p.bf) { msg.me.bl = p.bf.n; msg.me.bh = r1(Math.max(0, now - p.bf.last)); msg.me.mh = p.maxHp; }
+      // 角色的飛行：fc 冷卻還剩幾秒（沒有飛行的角色、不能用技能的模式不送）
+      if (p.chr.flight && this.mode.skills !== false) msg.me.fc = Math.max(0, r2(p.fcd - now));
       // 事件：只送跟這位玩家有關或在附近的
       if (ev.length) {
         let out = null;
@@ -2040,7 +2122,7 @@ class Room {
       case 'hp': if (Number.isFinite(d.hp)) p.hp = d.hp; break;
       case 'armor': if (Number.isFinite(d.v)) p.armor = d.v; break;
       case 'noinvuln': p.invulnUntil = 0; break;
-      case 'cd0': p.cd = zeroCd(); p.ccd = 0; p.thrNext = 0; p.grabImmuneUntil = 0; break;
+      case 'cd0': p.cd = zeroCd(); p.ccd = 0; p.fcd = 0; p.thrNext = 0; p.grabImmuneUntil = 0; break;
       case 'supplies': this.supplyAt = this.supplyAt.map(() => 0); break;
       case 'ammo': {
         const a = p.ammo[p.w];
@@ -2050,7 +2132,8 @@ class Room {
       case 'blood':                                       // 被動的層數（n）、已經幾秒沒造成傷害（idle）
         if (p.bf) {
           if (Number.isFinite(d.n)) p.bf.n = Math.max(0, Math.min(p.bf.P.max, Math.round(d.n)));
-          if (Number.isFinite(d.idle)) { p.bf.last = now - d.idle; p.bf.stage = Math.min(p.bf.P.debuffs.length, Math.max(0, Math.floor(d.idle / p.bf.P.starve + EPS))); }
+          if (Number.isFinite(d.idle)) p.bf.last = now - d.idle;
+          p.bf.stage = this.feastStage(p.bf, now);
           this.syncFeast(p);
         }
         break;
@@ -2060,7 +2143,7 @@ class Room {
         if (p.bf) { p.bf.n = 0; p.bf.acc = 0; p.bf.stage = 0; p.bf.last = now; p.bf.dec = p.bf.rg = p.bf.dr = 0; this.syncFeast(p); }
         if (p.alive) p.hp = p.maxHp;
         p.stunUntil = 0; p.swing = null; p.blocking = false; p.sk = 0; p.focus = null; p.landUntil = 0; p.chold = null;
-        p.cd = zeroCd(); p.ccd = 0; p.buff = null; p.regen = null; p.cPressT = -1; p.altPressT = -1;
+        p.cd = zeroCd(); p.ccd = 0; p.fcd = 0; p.fPressT = -1; p.lz = 0; p.buff = null; p.regen = null; p.cPressT = -1; p.altPressT = -1;
         p.reloadEnd = 0; p.invulnUntil = 0; p.kvx = 0; p.kvy = 0; p.st = p.eq.stMax; p.ex = 0;
         p.firePressT = -1; p.swapUntil = 0; p.lockUntil = 0; p.flinchUntil = 0; p.flashUntil = 0; p.grabImmuneUntil = 0;
         p.kPressT = [-1, -1, -1]; p.thrPressT = -1; p.thrNext = 0; p.chainStep = -1; p.bloom = 0;
@@ -2138,6 +2221,7 @@ class Room {
       match: { state: this.match.state, round: this.match.round, left: this.match.endsAt ? this.match.endsAt - now : -1, map: this.map.id, mode: this.mode.id },
       crit: this.critMode, rw: this.rewindTicks(p),
       chr: p.chr.id, maxHp: p.maxHp, ccd: Math.max(0, p.ccd - now), buff: p.buff ? p.buff.until - now : 0, regen: p.regen ? p.regen.left : 0,
+      fcd: Math.max(0, p.fcd - now), fly: !!(p.air && p.air.fly),
       bf: p.bf ? { n: p.bf.n, stage: p.bf.stage, mask: p.bf.mask, idle: now - p.bf.last } : null, bn: p.bn ? p.bn.until - now : 0,
       chold: !!p.chold, collapses: this.collapses.length, fogs: this.fogs.map(f => ({ x: f.x, y: f.y, r: f.r, left: f.until - now }))
     };

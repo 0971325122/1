@@ -700,6 +700,9 @@
     // 28 利刃（測試用角色的長刀）：比武士刀長，暗紅色的刀柄纏帶；29 黑霧沒有自己的圖
     list[28] = { img: pix(['ooooooooooooooooooooo', 'oXXmoSSSSSSSSSSSSSSSo', 'oooo.osssssssssssoo.', '.....oooooooooooo...'], WP), px: 2, py: 1, hold: 3, len: 20 };
     list[29] = list[28];
+    // 31 利爪（吸血鬼的專屬武器）：蒼白的手，三根帶血的長爪
+    list[31] = { img: pix(['....ooooo.', '.oootSSXXo', 'otttoooo..', 'ottttSSXXo', 'otttoooo..', '.oootSSXXo', '....ooooo.'], WP), px: 1, py: 3, hold: 4, len: 8 };
+    list[30] = list[31];
     list[26] = list[7];                                           // 瞄準眉心用狙擊步槍
     // 20 / 21 / 22 手上的破片／閃光／煙霧彈
     list[20] = { img: pix(['.oooo.', 'onnKyo', 'onKnKo', 'onnKko', '.oooo.'], WP), px: 2, py: 2, hold: 6, len: 4 };
@@ -741,6 +744,8 @@
     'ckind:bloodnight': ['....RRRR....', '..RRrrrrRR..', '.RrrrRRrrrR.', '.RrRRkkRRrR.', 'RrrRkkkkRrrR', 'RrRkkwwkkRrR', 'RrRkkwwkkRrR', 'RrrRkkkkRrrR', '.RrRRkkRRrR.', '.RrrrRRrrrR.', '..RRrrrrRR..', '....RRRR....'],
     // ---- V0.5：角色被動（血之歡喜）：一滴血 ----
     'passive:bloodfeast': ['.....rr.....', '.....rr.....', '....rrrr....', '....rwrr....', '...rrwrrr...', '...rwrrrR...', '..rrwrrrRR..', '..rrrrrrRR..', '..rrrrrRRR..', '..RrrrRRRR..', '...RRRRRR...', '....RRRR....'],
+    // ---- V0.5.4：角色的飛行（紅翼蝠王）：一隻張開紅色翅膀的蝙蝠 ----
+    'cfly:bat': ['............', 'R..........R', 'Rr...kk...rR', 'RrR.kkkk.RrR', 'RrrRkwkwRrrR', 'RrrrkkkkrrrR', '.RrrRkkRrrR.', '.R.R.kk.R.R.', '.....kk.....', '....k..k....', '............', '............'],
     'ckind:blast': ['.O...OO...O.', '..O.OyyO.O..', '...OyyyyO...', '.OOyywwyyOO.', 'OyyywwwwyyyO', 'OyywwwwwwyyO', 'OyyywwwwyyyO', '.OOyywwyyOO.', '...OyyyyO...', '..O.OyyO.O..', '.O...OO...O.', '............'],
     // ---- 拳頭（武器欄用；武器圖本身只有兩顆小拳套，放進圖示看不清楚）----
     'weapon:fists': ['............', '...oooooo...', '..orrrrrRo..', '.orrwrrrrRo.', '.orrrrrrrRo.', '.orrrrrrRRo.', '.oorrrrRRRo.', '.oroorrRRo..', '..oooooooo..', '..owwwwwGo..', '..owwwwwGo..', '..oooooooo..'],
@@ -904,6 +909,16 @@
     return out;
   }
 
+  // 飛行中的蝙蝠（紅翼蝠王）：兩格拍翅膀的動畫，13×7
+  var BATP = { R: '#8c1220', r: '#e5484d', k: '#1c1a24', e: '#ffd0d6' };
+  var batFrames = null;
+  function bats() {
+    if (!batFrames) batFrames = [
+      pix(['RR.........RR', 'RrR.......RrR', 'RrrRR.k.RRrrR', '.RrrRkkkRrrR.', '..RRRekeRRR..', '....RkkkR....', '.....k.k.....'], BATP),
+      pix(['.............', '.....k.k.....', '..RRRkkkRRR..', '.RrrRekeRrrR.', 'RrrRRkkkRRrrR', 'RrR..k.k..RrR', 'RR.........RR'], BATP)
+    ];
+    return batFrames;
+  }
   var charCache = {}, corpseCache = {}, downedCache = {}, layerCache = {};
   PA.Sprites = {
     mk: mk, ctxOf: ctxOf, rng: rng,
@@ -926,6 +941,7 @@
     corpse: function (colorIdx, chIdx) { var k = colorIdx + ':' + (chIdx || 0); return corpseCache[k] || (corpseCache[k] = genCorpse(colorIdx, lookOf(chIdx))); },
     downed: function (colorIdx, chIdx) { var k = colorIdx + ':' + (chIdx || 0); return downedCache[k] || (downedCache[k] = genDowned(colorIdx, lookOf(chIdx))); },
     drawChar: drawChar,
+    bats: bats,
     weapons: null, grenade: null, supply: null, splats: null,
     itemIcon: function (kind, sub) { if (!this.weapons) this.init(); return itemIcon(kind, sub); },
     drawIcon: function (canvas, kind, id) { if (!this.weapons) this.init(); drawIcon(canvas, kind, id); },
