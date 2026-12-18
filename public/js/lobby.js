@@ -344,6 +344,7 @@
       out.push(['範圍', '半徑 ' + num(k.radius) + ' px' + (k.walls ? '（牆擋得住）' : '（穿牆）')]);
       out.push(['傷害', '每秒 ' + num(k.dps) + ' 生命' + (k.pure ? '（無視護甲與盾牌）' : '')]);
       out.push(['施放期間', '可以移動，不能攻擊']);
+      if (k.damageTaken !== 1) out.push(['施放期間受到的傷害', '×' + num(k.damageTaken, 2) + (k.damageTaken < 1 ? '（減傷 ' + num((1 - k.damageTaken) * 100) + '%）' : '')]);
     }
     return out;
   }
@@ -371,7 +372,7 @@
       var P = c.passive, pb = h('div', 'lb-char-skill');
       add(pb, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', P.kind, 24), h('b', null, P.name), P.en ? h('span', 'dim', P.en) : null));
       if (P.desc) add(pb, h('div', 'lb-desc', P.desc));
-      add(pb, statLine([['每 1 層', '造成 ' + num(P.per) + ' 點傷害'], ['上限', P.max + ' 層'], ['飢餓', '每 ' + num(P.starve) + ' 秒沒造成傷害多一項減益'], ['流失', '有減益時每秒 ' + num(P.decay) + ' 層']]));
+      add(pb, statLine([['每 1 層', '造成 ' + num(P.per) + ' 點傷害'], ['上限', P.max + ' 層'], ['飢餓', '每 ' + num(P.starve) + ' 秒沒造成傷害多一項減益'], ['流失', '有減益時每秒 ' + num(P.decay) + ' 層']].concat(P.killHeal ? [['擊殺', '回復 ' + num(P.killHeal) + ' 生命']] : [])));
       if (P.buffs.length) { add(pb, h('div', 'lb-desc dim', '增益（層數到了就生效，可以同時有好幾項）')); add(pb, statLine(P.buffs.map(function (b) { return [b.at + ' 層　' + b.name, b.desc]; }))); }
       if (P.debuffs.length) { add(pb, h('div', 'lb-desc dim', '減益（太久沒造成傷害，一項一項加上去；再造成傷害就全部清除）')); add(pb, statLine(P.debuffs.map(function (b, i) { return [num(P.starve * (i + 1)) + ' 秒　' + b.name, b.desc]; }))); }
       add(info, pb);

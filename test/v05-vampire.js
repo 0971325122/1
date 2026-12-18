@@ -392,6 +392,67 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
     return '吸血鬼倒下後乙不再失血';
   });
 
+  // ================================================================== V0.5.2：擊殺回血、永恆血夜期間減傷
+  group('V0.5.2：擊殺回復生命、永恆血夜期間減傷');
+  const strike = (v, a, dmg, extra) => room.damage(v, a, dmg, Object.assign({ kind: 'melee', w: WI.katana, dir: 0, kb: 0, stun: 0, x: v.x, y: v.y, nocrit: true }, extra || {}));
+  const revive = () => run(room, sec(CFG.RESPAWN_TIME) + 4);
+  await test('數字在設定檔：擊殺回復的量是「少量」、施放期間受到的傷害倍率小於 1', () => {
+    assert(P.killHeal > 0 && P.killHeal <= 30, '擊殺回復應該是少量：' + P.killHeal);
+    assert(K.damageTaken > 0 && K.damageTaken <= 0.5, '施放期間應該大幅減傷：' + K.damageTaken);
+    return '擊殺回復 ' + P.killHeal + ' 生命；施放期間受到的傷害 ×' + K.damageTaken;
+  });
+  await test('擊殺一名敵人回復 ' + P.killHeal + ' 生命，不會超過生命上限；滿血時不回', () => {
+    duel(60); room.debug(A, { cmd: 'hp', hp: 50 }); clearAll(room);
+    strike(B, A, 999); run(room, 2);
+    let kh = ev(B, 'kh', (e) => e[1] === A.id);
+    assert(!B.alive && A.hp === 50 + P.killHeal && kh.length === 1 && kh[0][2] === P.killHeal, '擊殺後：' + JSON.stringify([B.alive, A.hp, kh]));
+    revive(); duel(60); room.debug(A, { cmd: 'hp', hp: A.maxHp - 5 }); clearAll(room);
+    strike(B, A, 999); run(room, 2);
+    kh = ev(A, 'kh', (e) => e[1] === A.id);
+    assert(A.hp === A.maxHp && kh.length === 1 && kh[0][2] === 5, '只差 5 就滿：' + JSON.stringify([A.hp, A.maxHp, kh]));
+    revive(); duel(60); clearAll(room);
+    strike(B, A, 999); run(room, 2);
+    assert(A.hp === A.maxHp && ev(A, 'kh').length === 0, '滿血時不該有回復事件');
+    revive();
+    return '50 → ' + (50 + P.killHeal) + '；差 5 滿血時只回 5；滿血不回';
+  });
+  await test('用永恆血夜擊殺也會回復；別人的擊殺、別的角色的擊殺不會讓吸血鬼回血', () => {
+    duel(40); blood(K.cost); room.debug(A, { cmd: 'hp', hp: 40 }); run(room, 1); clearAll(room);
+    tapV(); run(room, sec(3));
+    assert(!B.alive && A.hp === 40 + P.killHeal && ev(A, 'kh', (e) => e[1] === A.id).length === 1, '血河擊殺後：' + JSON.stringify([B.alive, A.hp]));
+    run(room, sec(K.duration)); revive();
+    duel(60, { cx: LX + 80, cy: LY }); room.debug(A, { cmd: 'hp', hp: 40 }); room.debug(C, { cmd: 'hp', hp: 40 }); clearAll(room);
+    strike(B, C, 999); run(room, 2);
+    assert(!B.alive && A.hp === 40 && C.hp === 40 && ev(A, 'kh').length === 0, '丙（預設角色）擊殺乙：' + JSON.stringify([A.hp, C.hp]));
+    revive();
+    return '血河擊殺 40 → ' + (40 + P.killHeal) + '；丙擊殺時誰都沒回血';
+  });
+  await test('永恆血夜施放中受到的傷害 ×' + K.damageTaken + '；結束後恢復原樣；固定傷害不受影響', () => {
+    duel(250); blood(K.cost); run(room, 1); tapV(); run(room, 3);
+    assert(A.bn, '應該在施放中');
+    let hp0 = A.hp; strike(A, B, 50);
+    const cut = hp0 - A.hp;
+    assert(cut === Math.round(50 * K.damageTaken), '施放中吃 50 的攻擊：' + cut);
+    hp0 = A.hp; strike(A, B, 30, { pure: true });
+    assert(hp0 - A.hp === 30, '固定傷害不減：' + (hp0 - A.hp));
+    run(room, sec(K.duration)); assert(!A.bn, '應該已經結束');
+    room.debug(A, { cmd: 'hp', hp: 100 }); hp0 = A.hp; strike(A, B, 50);
+    assert(hp0 - A.hp === 50, '結束後吃 50 的攻擊：' + (hp0 - A.hp));
+    room.debug(A, { cmd: 'reset' });
+    return '施放中 50 → ' + cut + '；固定傷害 30 → 30；結束後 50 → 50';
+  });
+  await test('施放中被手槍打：傷害照比例減少', () => {
+    place(room, A, LX + 60, LY, Math.PI); place(room, B, LX, LY, 0); place(room, C, far.x, far.y, 0); run(room, 3);
+    setChar(B, 't_tank'); place(room, B, LX, LY, 0);              // 乙血厚一點，不會在測完之前被血河扣到死
+    blood(K.cost); run(room, 1); tapV(); run(room, 2); clearAll(room);
+    const hp0 = A.hp;
+    B.in.bits = IN.FIRE; run(room, 2); B.in.bits = 0; run(room, 12);
+    const got = hp0 - A.hp, want = Math.round(WEAPONS[WI.pistol].damage * K.damageTaken);
+    assert(got === want, '手槍 ' + WEAPONS[WI.pistol].damage + ' 應該變成 ' + want + '：' + got);
+    room.debug(A, { cmd: 'reset' }); setChar(B, 'default'); run(room, 2);
+    return '手槍 ' + WEAPONS[WI.pistol].damage + ' → ' + got;
+  });
+
   // ================================================================== 送給瀏覽器的資料
   group('送給瀏覽器的資料（HUD 與特效用）');
   await test('自己：血宴層數、幾秒沒造成傷害、現在的生命上限；技能冷卻與剩餘時間', () => {

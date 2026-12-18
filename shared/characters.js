@@ -46,6 +46,7 @@
  *     kind: 'bloodnight'  消耗被動的層數，一段時間內以自己為中心不斷向四周散出血河（要搭配 passive 的 'bloodfeast'）
  *           cost 需要並消耗幾層、duration 持續秒數、radius 血河的半徑（跟著自己移動）、dps 碰到的敵人每秒失去多少生命、
  *           tick 每隔幾秒結算一次、moveMult 施放期間的移動速度倍率（期間不能攻擊、不能放武器技能、不能丟投擲物）、
+ *           damageTaken 施放期間自己受到的傷害倍率（1 = 不變，0.4 = 減傷 60%；固定傷害不受影響）、
  *           pure 是否為固定傷害（true = 不受護甲、盾牌、模式傷害倍率影響）、walls 牆是否擋得住
  *
  *   passive 被動（null = 沒有）。目前只有一種：
@@ -54,6 +55,7 @@
  *           per 每造成多少傷害得 1 層、max 層數上限
  *           starve 幾秒沒造成傷害就多一項減益（之後每過這麼多秒再多一項）、decay 有減益時每秒流失幾層、
  *           lethal 減益的持續扣血會不會把自己扣到死（false = 最少剩 1）
+ *           killHeal 每擊殺一名敵人回復多少生命（0 = 沒有；不會超過當下的生命上限）
  *           buffs   增益清單，每一項 { at: 幾層開始生效, name, desc, ...效果 }，層數夠的全部一起生效（累加）
  *           debuffs 減益清單，照順序一項一項加上去（第 1 項在 starve 秒、第 2 項在 starve × 2 秒…），每一項 { name, desc, ...效果 }
  *           效果欄位（增益、減益共用，沒寫 = 沒有這個效果）：
@@ -92,7 +94,7 @@
     buff: { duration: 4, moveMult: 1, damageTaken: 1, damageDealt: 1 },
     blast: { radius: 44, damage: 30, knockback: 260, stun: 0.3 },
     collapse: { radius: 56, range: 200, hpFrac: 1, delay: 0.45, pull: 260, viewZoom: 1.5, holdMoveMult: 0.6, maxHold: 8, cancelCooldown: 0.5, recover: 0.2, pure: true, walls: false },
-    bloodnight: { cost: 80, duration: 5, radius: 90, dps: 40, tick: 0.25, moveMult: 1, pure: true, walls: true }
+    bloodnight: { cost: 80, duration: 5, radius: 90, dps: 40, tick: 0.25, moveMult: 1, damageTaken: 1, pure: true, walls: true }
   };
   var KIND_NAMES = { dash: '衝刺', heal: '回復', buff: '強化', blast: '範圍', collapse: '坍縮', bloodnight: '血河' };
   var KIND_COLORS = { dash: '#9fe8ff', heal: '#8fffb0', buff: '#f2c037', blast: '#ff8a3c', collapse: '#8c1220', bloodnight: '#c8102e' };
@@ -100,7 +102,7 @@
   var DEATHS = { fog: { radius: 52, duration: 5, dps: 40, tick: 0.25 } };
   var DEATH_COLORS = { fog: '#0c0b12' };
   // 被動：每一種的數字欄位與預設值；增益、減益每一項可以寫的效果與「沒有這個效果」時的值
-  var PASSIVES = { bloodfeast: { per: 10, max: 100, starve: 7, decay: 2, lethal: true } };
+  var PASSIVES = { bloodfeast: { per: 10, max: 100, starve: 7, decay: 2, killHeal: 0, lethal: true } };
   var PASSIVE_COLORS = { bloodfeast: '#c8102e' };
   var EFFECTS = { armorMult: 1, hpMult: 1, hpAdd: 0, moveAdd: 0, damageAdd: 0, meleeRange: 0, attackSpeed: 1, regen: 0, drain: 0, noArmor: false };
   var TIER_MAX = 4;          // 增益、減益各最多幾項（狀態用位元送給瀏覽器：增益佔第 0~3 位，減益佔第 4~7 位）
@@ -158,7 +160,8 @@
       },
       passive: {
         kind: 'bloodfeast', name: '血之歡喜', en: 'Sanguine Delight', stack: '血宴', color: '#c8102e',
-        desc: '每造成 10 點傷害獲得 1 層「血宴」（上限 100 層），層數到門檻就獲得增益。超過 11 秒沒造成傷害會開始虛弱，之後每 11 秒再多一項減益，血宴每秒流失 2 層；再次造成傷害時清除所有減益。死亡後血宴歸零。',
+        desc: '每造成 10 點傷害獲得 1 層「血宴」（上限 100 層），層數到門檻就獲得增益。超過 11 秒沒造成傷害會開始虛弱，之後每 11 秒再多一項減益，血宴每秒流失 2 層；再次造成傷害時清除所有減益。擊殺敵人會回復少量生命。死亡後血宴歸零。',
+        killHeal: 15,           // 每擊殺一名敵人回復 15 生命（V0.5.2；不會超過當下的生命上限）
         per: 10,                // 每造成 10 點傷害得 1 層
         max: 100,               // 層數上限
         starve: 11,             // 11 秒沒造成傷害 → 第 1 項減益；22 秒 → 第 2 項；33 秒 → 第 3 項（V0.5.1：原本是 7 秒）
@@ -177,7 +180,7 @@
       },
       skill: {
         kind: 'bloodnight', name: '永恆血夜', en: 'Eternal Blood Night', color: '#c8102e',
-        desc: '需要 80 層血宴，施放時消耗 80 層。5 秒內以自己為中心不斷向四周散出血河（牆擋得住），碰到的敵人每秒失去 40 生命，失去的生命照樣轉換成血宴。施放期間可以移動，但不能攻擊。',
+        desc: '需要 80 層血宴，施放時消耗 80 層。5 秒內以自己為中心不斷向四周散出血河（牆擋得住），碰到的敵人每秒失去 40 生命，失去的生命照樣轉換成血宴。施放期間可以移動，但不能攻擊，自己受到的傷害大幅減少。',
         cooldown: 20,           // 冷卻秒數（從施放開始算）
         cost: 80,               // 需要並消耗的血宴層數
         duration: 5,            // 持續秒數
@@ -185,6 +188,7 @@
         dps: 40,                // 碰到的敵人每秒失去的生命
         tick: 0.25,             // 每 0.25 秒結算一次（每次 dps × tick）
         moveMult: 1,            // 施放期間的移動速度倍率（1 = 正常）
+        damageTaken: 0.4,       // 施放期間自己受到的傷害 ×0.4（減傷 60%，V0.5.2；固定傷害不受影響）
         pure: true,             // 固定傷害：直接扣生命，不受護甲、盾牌、模式倍率影響
         walls: true,            // 牆與掩體擋得住
         icon: ['....RRRR....', '..RRrrrrRR..', '.RrrrRRrrrR.', '.RrRRkkRRrR.', 'RrrRkkkkRrrR', 'RrRkkwwkkRrR', 'RrRkkwwkkRrR', 'RrrRkkkkRrrR', '.RrRRkkRRrR.', '.RrrrRRrrrR.', '..RRrrrrRR..', '....RRRR....']

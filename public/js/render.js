@@ -478,6 +478,10 @@
         g.globalAlpha = 0.8; g.fillStyle = hit ? '#ffd0d6' : '#c8102e';
         FX.pdisc(g, x + ux * end, y + uy * end, hit ? 1 : 1 + (Math.floor(now * 6 + j) & 1));       // 河口；撞到牆的地方濺起來
       }
+      if (k.damageTaken < 1) {                               // 施放期間減傷：身邊一圈貼身的血幕
+        g.globalAlpha = 0.85; g.fillStyle = (Math.floor(now * 14) & 1) ? '#ffd0d6' : '#ff6b7a'; FX.pring(g, x, y - 1, 10);
+        g.globalAlpha = 0.6; g.fillStyle = '#c8102e'; dring(x, y - 1, 12, 2, -now * 20);
+      }
       g.globalAlpha = 0.9; g.fillStyle = (Math.floor(now * 10) & 1) ? '#ff6b7a' : '#c8102e'; dring(x, y, r, 3, now * 12);
       g.globalAlpha = 0.5; g.fillStyle = '#5a0c18'; dring(x, y, r + 2, 3, now * 12 + 3);
       g.globalAlpha = 1;

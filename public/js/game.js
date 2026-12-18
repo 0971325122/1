@@ -167,6 +167,8 @@
       if (mine && seen) FX.dmg(hx + 6, hy + 5, '甲 ' + absorbed, '#7fc8ff', 0.8);
     }
     if (dmg <= 0) { if (res === 2 && seen) FX.number(hx, hy, '擋下', '#9fd0e8', 0.9); return; }
+    var vent = entOf(id);                               // 永恆血夜施放中挨打：血幕擋掉大半，冒一圈紅色火花
+    if (vent && vent.act === ACT.CHAR_CAST) { FX.ring(vent.x, vent.y, 10, 14, 0.16, '#ffd0d6'); FX.sparks(hx, hy, dir + Math.PI, 6, '#e5484d'); }
 
     var pow = dmg / 25, river = skill === 'charskill' && !!att && !!charOfId(att).skill && charOfId(att).skill.kind === 'bloodnight';
     if (skill === 'execute') {                          // 全員——處刑！落地砸中（落地本身的大特效在 xl 事件）
@@ -440,6 +442,15 @@
             if (p && !quiet) { FX.ring(p.x, p.y, ck.radius, 6, 0.35, '#8c1220'); FX.ring(p.x, p.y, ck.radius * 0.6, 3, 0.28, '#e5484d'); }
             if (id === me && Net.mine && (Net.mine[6] & FL.ALIVE)) HUD.toast(ck.name + '結束' + (e[3] ? '' : '　沒有碰到任何人'), '#aab4c4');
           }
+        }
+        break;
+      }
+      case 'kh': {                                        // 角色被動的擊殺回血：['kh', id, 回復量]
+        p = posOf(id);
+        if (p && !quiet) {
+          FX.sparkle(p.x, p.y, '#ff6b7a'); FX.ring(p.x, p.y, 12, 3, 0.3, '#e5484d');
+          if (FX.seen(p.x, p.y)) FX.number(p.x, p.y - 10, '+' + (e[2] || 0), '#ff6b7a', 1.1);
+          Audio.play('item', p.x, p.y, 3, id === me ? 1 : 0.5);
         }
         break;
       }

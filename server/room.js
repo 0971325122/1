@@ -1638,6 +1638,7 @@ class Room {
     if (a && a !== v && a.pm && a.pm.damageAdd && !o.nobonus) amount += a.pm.damageAdd;      // 攻擊者的被動：每一次攻擊多幾點傷害
     let mult = o.pure ? 1 : (this.mode.damageMult || 1), kb = o.kb || 0, stun = o.stun || 0, res = 1, crit = 0;
     if (v.buff && !o.pure) mult *= v.buff.taken;                          // 角色技能的強化：受到的傷害倍率
+    if (v.bn && !o.pure && v.chr.skill && v.chr.skill.kind === 'bloodnight') mult *= v.chr.skill.damageTaken;   // 永恆血夜施放中：受到的傷害倍率
     if (a && a !== v && a.buff && !o.pure) mult *= a.buff.dealt;          //                 造成的傷害倍率
     // 暴擊：伺服器擲骰。技能、抓取與爆炸不會暴擊。
     if (o.forceCrit && a && a !== v) {                         // 瞄準眉心：不擲骰，一定暴擊（房間關掉暴擊也一樣，這是技能本身的效果）
@@ -1725,6 +1726,9 @@ class Room {
       if (a.streak > a.acc.best) a.acc.best = a.streak;
       const wid = this.statKey(o.w);
       a.acc.wk[wid] = (a.acc.wk[wid] || 0) + 1;
+      // 擊殺者的被動：擊殺回復生命（不超過當下的生命上限）。事件 ['kh', 擊殺者, 實際回復量]
+      const kh = a.alive && a.bf ? Math.min(a.maxHp - a.hp, Math.round(a.bf.P.killHeal || 0)) : 0;
+      if (kh > 0) { a.hp += kh; this.events.push(['kh', a.id, kh]); }
     }
     // 掉落：撿來的武器（連同剩餘彈藥）與一個彈藥包
     if (IT.dropOnDeath.weapon && this.pickups !== false && !this.mode.sequence) {
