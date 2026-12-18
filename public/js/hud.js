@@ -93,7 +93,8 @@
         'leave', 'hurt', 'flash', 'stain-val', 'hud-ammo',
         'hud-cskill', 'hud-cskill-icon', 'hud-cskill-cd', 'hud-cskill-num', 'hud-cskill-name',
         'hud-fly', 'hud-fly-icon', 'hud-fly-cd', 'hud-fly-num', 'hud-fly-name',
-        'hud-blood', 'hud-blood-icon', 'hud-blood-name', 'hud-blood-num', 'hud-blood-max', 'hud-blood-hunger', 'hud-blood-bar', 'hud-blood-ticks', 'hud-blood-starve', 'hud-blood-states'].forEach(function (id) { el[id] = $(id); });
+        'hud-blood', 'hud-blood-icon', 'hud-blood-name', 'hud-blood-num', 'hud-blood-max', 'hud-blood-hunger', 'hud-blood-bar', 'hud-blood-ticks', 'hud-blood-starve', 'hud-blood-states',
+        'hud-devour', 'hud-devour-icon', 'hud-devour-name', 'hud-devour-pips', 'hud-devour-note'].forEach(function (id) { el[id] = $(id); });
       for (var i = 0; i < 3; i++) ['hud-skill-', 'hud-skill-icon-', 'hud-skill-cd-', 'hud-skill-num-', 'hud-skill-name-'].forEach(function (p) { el[p + i] = $(p + i); });
 
       // 主畫面：加入
@@ -213,6 +214,31 @@
         width('hud-blood-starve', !s.alive ? 0 : (more ? 1 - nextIn / span : 1));
         cls(el['hud-blood'], 'starving', stage > 0 && s.alive);
         cls(el['hud-blood'], 'warn', stage === 0 && s.alive && nextIn <= span * 0.4);
+      }
+      // ---- 食人巫術（溫迪戈）：這一條命殺了幾個人，一格一個；超過門檻後生命上限提高、整排亮起來
+      var DV = (s.char && s.char.devour) || null, dvid = DV ? s.char.id : '';
+      if (last.devour !== dvid) {
+        last.devour = dvid; last.dvk = -1;
+        if (el['hud-devour']) {
+          cls(el['hud-devour'], 'hidden', !DV);
+          if (DV) {
+            el['hud-devour-name'].textContent = DV.name.length > 6 ? DV.name.slice(-4) : DV.name;
+            el['hud-devour'].title = DV.name + (DV.desc ? '：' + DV.desc : '');
+            drawIcon(el['hud-devour-icon'], 'passive', 'devour');
+            el['hud-devour-pips'].textContent = '';
+            for (i = 0; i <= DV.after && i < 12; i++) el['hud-devour-pips'].appendChild(document.createElement('i'));
+          }
+        }
+      }
+      if (DV && el['hud-devour']) {
+        var dk = s.alive ? (s.dk || 0) : 0, need = DV.after + 1, gorged = DV.hpBonus > 0 && dk >= need;
+        if (last.dvk !== dk) {
+          last.dvk = dk;
+          var pips = el['hud-devour-pips'].children;
+          for (i = 0; i < pips.length; i++) cls(pips[i], 'on', i < dk);
+          cls(el['hud-devour'], 'gorged', gorged);
+          el['hud-devour-note'].textContent = !DV.hpBonus ? '' : (gorged ? '生命上限 +' + DV.hpBonus : '再殺 ' + (need - dk) + ' 人　上限 +' + DV.hpBonus);
+        }
       }
       width('hud-st-bar', s.st / (s.stMax || CFG.STAMINA_MAX));
       var sc = s.ex ? '#7a5d6a' : '#3e9be6';

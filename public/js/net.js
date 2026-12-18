@@ -33,12 +33,14 @@
     var P = Net.char && Net.char.passive, ps = Net.mine ? (Net.mine[8] || 0) : 0;
     return P && ps ? PA.CHARACTERS.passiveMods(P, ps).moveMult : 1;
   }
-  // 按住角色技能瞄準（坍縮）或持續施放（永恆血夜）時的移動速度倍率
+  // 按住角色技能瞄準（坍縮）、持續施放（永恆血夜）或蓄力（毀滅之戟）時的移動速度倍率
   function holdMove(act) {
     var k = Net.char && Net.char.skill;
     if (!k) return 1;
-    return (act === ACT.CHAR_CAST ? k.moveMult : k.holdMoveMult) || 1;
+    return (act === ACT.CHAR_CAST ? k.moveMult : (act === ACT.CHAR_WIND ? k.chargeMoveMult : k.holdMoveMult)) || 1;
   }
+  // 站在別人的寒氣裡（伺服器用旗標告訴我們，倍率在自己那一包的 cm）：移動預測要乘上同一個倍率
+  function chillMove(f) { return (f & FL.CHILL) && Net.me && Net.me.cm > 0 ? Net.me.cm : 1; }
   function charIdx(id) { var r = Net.roster[id]; return r ? r.ch : 0; }
   function carried(row) { return !!row && (!!(row[6] & FROZEN) || row[7] === ACT.AIR || row[7] === ACT.LAND || row[7] === ACT.BAT); }
 
@@ -94,7 +96,7 @@
   }
 
   function resetWorld() {
-    Net.me = null; Net.mine = null; Net.supplies = 0; Net.items = []; Net.smokes = []; Net.fogs = []; Net.grenades = [];
+    Net.me = null; Net.mine = null; Net.supplies = 0; Net.items = []; Net.smokes = []; Net.fogs = []; Net.frosts = []; Net.grenades = [];
     snaps = []; base = null; pending = []; seq = 0; errX = errY = 0; switchAt = -1e9; wInit = false;
     pred.st = (Net.eq && Net.eq.stMax) || CFG.STAMINA_MAX; pred.ex = 0; pred.moving = false; pred.sprinting = false;
   }
@@ -200,6 +202,7 @@
     items: [],                            // 地面物品 [{id, x, y, kind, sub}]
     smokes: [],                           // 煙霧區 [{x, y, r, until}]，until 以 performance.now()/1000 為基準
     fogs: [],                             // 角色死亡留下的霧 [{x, y, r, until, ch(留下霧的角色編號)}]
+    frosts: [],                           // 寒氣 [{x, y, r, until, born, stuck(武器還插在這裡), ang(插著的角度), o(留下寒氣的人)}]
     grenades: [],                         // 最新快照的投擲物原始資料 [[id, code, x, y]]（畫面請用 grenadeList()）
     latestTick: 0,
     kickMsg: '',
@@ -349,7 +352,7 @@
           steady: !!(bits & IN.ALT), swinging: swing, act: actOf(Net.mine), stunned: stun,
           frozen: carried(Net.mine),
           flinch: (f & FL.FLINCH) ? CFG.FLINCH_MULT : 0,
-          eqMove: Net.eq.moveMult * buffMove(f) * passMove(),
+          eqMove: Net.eq.moveMult * buffMove(f) * passMove() * chillMove(f),
           holdMove: holdMove(actOf(Net.mine))
         });
         PA.MAP.stepPlayer(pred, bits, m.mult, m.canSprint, Net.eq);
@@ -438,7 +441,7 @@
 
     // --- 換地圖（下一回合）：這個快照的位置已經是新地圖上的，先換圖、丟掉舊的快照與預測 ---
     if (s.e) for (i = 0; i < s.e.length; i++) if (s.e[i][0] === 'map') {
-      snaps = []; pending = []; errX = errY = 0; Net.mine = null; Net.items = []; Net.smokes = []; Net.fogs = [];
+      snaps = []; pending = []; errX = errY = 0; Net.mine = null; Net.items = []; Net.smokes = []; Net.fogs = []; Net.frosts = [];
       setMap(s.e[i][1], true);
     }
 
@@ -476,6 +479,15 @@
       var fg = [], tf = t / 1000;
       for (i = 0; i < s.fg.length; i++) fg.push({ x: s.fg[i][0], y: s.fg[i][1], r: s.fg[i][2], until: tf + s.fg[i][3], ch: s.fg[i][4] || 0 });
       Net.fogs = fg;
+    }
+    if (s.fz) {                                             // 寒氣：清單有變才會送。原本就在的那幾片保留出現的時間（畫面的淡入不會重來）
+      var fz = [], tz = t / 1000, oldz = Net.frosts || [], zj;
+      for (i = 0; i < s.fz.length; i++) {
+        var zr = s.fz[i], zo = { x: zr[0], y: zr[1], r: zr[2], until: tz + zr[3], born: tz, stuck: !!zr[4], ang: zr[5] || 0, o: zr[6] || 0 };
+        for (zj = 0; zj < oldz.length; zj++) if (oldz[zj].x === zo.x && oldz[zj].y === zo.y && oldz[zj].o === zo.o) { zo.born = oldz[zj].born; break; }
+        fz.push(zo);
+      }
+      Net.frosts = fz;
     }
 
     // --- 名單 / 排行榜 ---

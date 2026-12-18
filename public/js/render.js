@@ -15,6 +15,7 @@
  *   smokes   煙霧區 [{x, y, r, until}]，smokeNow 是與 until 同基準的現在秒數
  *   peek     自己的位置 {x, y}（站在煙裡時身邊留一圈看得到），沒有就是 null
  *   fogs     角色死亡留下的霧 [{x, y, r, until, ch}]，fogNow 是與 until 同基準的現在秒數
+ *   frosts   寒氣 [{x, y, r, until, born, stuck, ang, o}]（時間基準和 fogs 一樣）；spears 是飛行中的長戟 [{x, y, ang, ph}]
  *
  * 地圖一律在呼叫當下讀 PA.MAP（換地圖後自動畫新的那張）。武器動作看武器資料的屬性決定，不寫死編號。
  */
@@ -26,14 +27,19 @@
   var SKIN = '#e9b98c', handCol = SKIN;                  // handCol：正在畫的這個人握武器的手是什麼顏色（角色有指定膚色就用它，例如戴手套）
   var list = [];                                         // 每幀重複使用的排序清單
   var downWhite = {};                                    // 倒地圖的全白版本（受擊閃白用）
-  var FISTS = -1, DAGGER = -1;
+  var FISTS = -1, DAGGER = -1, GUARDW = -1;              // GUARDW：戟與盾（擲出去的長戟、插在地上的長戟都畫它的圖）
   var HEAVY_WINDUP = 0.21;                               // 前搖這麼長的近戰武器用「高舉過頭往下劈」的動作
-  (function () { for (var i = 0; i < W.length; i++) { if (W[i].fists && FISTS < 0) FISTS = i; if (W[i].id === 'dagger') DAGGER = i; } })();
+  (function () { for (var i = 0; i < W.length; i++) { if (W[i].fists && FISTS < 0) FISTS = i; if (W[i].id === 'dagger') DAGGER = i; if (W[i].shield && W[i].thrust && GUARDW < 0) GUARDW = i; } })();
 
   function hpColor(hp) { return hp > 60 ? '#4cc76a' : (hp > 30 ? '#f2c037' : '#e5484d'); }
   function byY(a, b) { return a.y - b.y; }
   function skillOf(code) { return SKC[code] || null; }
   function charOf(e) { return PA.CHARACTERS.at(e.ch || 0); }
+  function clamp01(v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
+  // 體型大的角色（溫迪戈）：血條、名字、暈眩的星星要往上抬幾個像素
+  function liftOf(e) { return charOf(e).look.size > 1 ? 4 : 0; }
+  // 溫迪戈這一類角色的狀態位元（第 9 欄）：1 = 生命上限加成、2 = 武器擲出去了、4 = 進食中。有「血之歡喜」的角色那一欄是別的意思，回傳 0
+  function charBits(e) { var c = charOf(e); return c.passive ? 0 : (e.ps || 0); }
   // 這個人正在放哪個技能（名牌上顯示用）。沒有就回傳 null。
   function actSkill(e, v) {
     switch (e.act) {
@@ -42,7 +48,7 @@
       case ACT.CHARGE_FLAY: return SK.flay;
       case ACT.RUSH: return SK.rush;
       case ACT.FOCUS: return SK.headshot;
-      case ACT.CHAR_HOLD: case ACT.CHAR_CAST: return charOf(e).skill;
+      case ACT.CHAR_HOLD: case ACT.CHAR_CAST: case ACT.CHAR_WIND: return charOf(e).skill;
       case ACT.BAT: return charOf(e).flight;
     }
     if ((e.fl & FL.GRAB) && v) return skillOf(v.grabCode);
@@ -62,6 +68,7 @@
 
   // 近戰武器的動作類型
   function styleOf(Wp) {
+    if (Wp.shield && Wp.thrust) return 'guard';           // 戟與盾：一手長戟、一手大盾
     if (Wp.shield) return 'shield';
     if (Wp.fists) return 'fists';
     if (Wp.thrust) return 'thrust';
@@ -158,6 +165,63 @@
     drawFist(x, y, a, extR + 4, 3, bigR);
   }
 
+/*
+   * 戟與盾（溫迪戈）：右手長戟、左手大盾。
+   *   平常      盾掛在左前方，長戟斜斜指著前面
+   *   攻擊      刺：先往後收再整支刺出去；第三下橫掃。出手時盾往旁邊讓開
+   *   舉盾      盾擺到正前方，前面亮起一道 180° 的弧（擋得住的範圍）；長戟收到身側
+   *   蓄力      盾放低，長戟舉過肩、往後拉到底、微微發抖，戟尖一團冰光越來越亮
+   *   擲出去了  手上只剩盾；右手空著
+   *   進食      盾和長戟都垂下來，雙手把東西往嘴裡塞
+   */
+  function drawGuard(e, v, now, x, y, Wp, spr, swinging, sw, st, total) {
+    var fl = e.fl, a = e.aim, flip = Math.cos(a) < 0, shd = spr.shield, bits = charBits(e), k = 0, t;
+    var thrown = !!(bits & 2), eating = !!(bits & 4), block = !!(fl & FL.BLOCK), wind = e.act === ACT.CHAR_WIND;
+    var sRot = a - 0.95, sHold = 9, hRot = a + 0.3, hHold = spr.hold + 3, lift = 0;
+    if (wind) {
+      var ck = charOf(e).skill;
+      k = clamp01((now - v.chargeT) / ((ck && ck.charge) || 1));
+      sRot = a - 1.5; sHold = 8;
+      hRot = a + 0.08 + (Math.random() - 0.5) * 0.12 * k; hHold = spr.hold + 3 - 11 * k * (2 - k); lift = Math.round(3 * k);
+    } else if (block) { sRot = a; sHold = 11; hRot = a + 1.05; hHold = spr.hold + 1; }
+    else if (eating) { sRot = a - 1.8; sHold = 8; hRot = a + 1.5; hHold = spr.hold; }
+    else if (swinging) {
+      var step = sw.chain && sw.chain[v.swingStep], wide = !!(step && step.arc);
+      if (!wide) hHold += st < sw.windup ? -(st / sw.windup) * 5 : 13 * (1 - (st - sw.windup) / (total - sw.windup));
+      else {
+        var half = (sw.arc + step.arc) * Math.PI / 360, s = st < sw.windup ? -1 - 0.35 * (st / sw.windup) : -1.35 + 2.35 * Math.min(1, (st - sw.windup) / sw.active);
+        hRot = a + v.swingSide * half * s; hHold += 2;
+      }
+      sRot = a - 1.3;
+    }
+    function shield() {
+      if (!shd) return;
+      g.save(); g.translate(x, y); g.rotate(sRot); g.drawImage(shd.img, Math.round(sHold) - shd.px, -shd.py); g.restore();
+    }
+    if (!block) shield();
+    if (!thrown) drawSprite(spr, x, y - lift, hRot, hHold, flip);
+    else { g.fillStyle = handCol; g.fillRect(Math.round(x + Math.cos(a + 0.9) * 8), Math.round(y + Math.sin(a + 0.9) * 8), 2, 2); }
+    if (wind && !thrown) {                                 // 戟尖的冰光
+      var tx = x + Math.cos(hRot) * (hHold + spr.len), ty = y - lift + Math.sin(hRot) * (hHold + spr.len);
+      g.fillStyle = (Math.floor(now * 16) & 1) ? '#ffffff' : '#9fd8ff'; FX.pdisc(g, tx, ty, 1 + 2 * k);
+      g.fillStyle = '#dff4ff'; FX.pring(g, tx, ty, 2 + Math.round(3 * k));
+    }
+    if (eating) {                                          // 雙手輪流往嘴裡塞，手上都是血
+      var up = Math.floor(now * 9) & 1, mx = x + Math.cos(a) * 5, my = y + Math.sin(a) * 5 - 2;
+      g.fillStyle = handCol; g.fillRect(Math.round(mx - Math.sin(a) * 3), Math.round(my + Math.cos(a) * 3) - up, 2, 2); g.fillRect(Math.round(mx + Math.sin(a) * 3), Math.round(my - Math.cos(a) * 3) - (1 - up), 2, 2);
+      g.fillStyle = '#c8102e'; g.fillRect(Math.round(mx), Math.round(my) - up, 2, 2); g.fillStyle = '#ffd0d6'; g.fillRect(Math.round(mx) + up, Math.round(my), 1, 1);
+    }
+    if (block) {
+      shield();
+      var blink = Math.floor(now * 8) & 1, ba = ((Wp.braceArc || 180) * Math.PI / 360);
+      g.globalAlpha = 0.9; g.fillStyle = blink ? '#ffffff' : '#9fd8ff';
+      for (t = -ba; t <= ba + 0.001; t += 0.09) g.fillRect(Math.round(x + Math.cos(a + t) * 16), Math.round(y + Math.sin(a + t) * 16), 1, 1);
+      g.globalAlpha = 0.45; g.fillStyle = '#5fb0e8';
+      for (t = -ba; t <= ba + 0.001; t += 0.18) g.fillRect(Math.round(x + Math.cos(a + t) * 18), Math.round(y + Math.sin(a + t) * 18), 1, 1);
+      g.globalAlpha = 1;
+    }
+  }
+
   function drawWeapon(e, v, now, x, y) {
     var fl = e.fl, a = e.aim, flip = Math.cos(a) < 0, side = flip ? -1 : 1, spr, hold, rot = a, st, k;
     var act = e.act, ck;
@@ -236,6 +300,7 @@
       var sw = W[v.swingW] || Wp, total = sw.windup + sw.active + 0.07, style = styleOf(Wp);
       st = now - v.swingT;
       var swinging = st >= 0 && st < total && v.swingW === wi;
+      if (style === 'guard') { drawGuard(e, v, now, x, y, Wp, spr, swinging, sw, st, total); return; }
       if (style === 'shield') {
         hold = (fl & FL.BLOCK) ? 7 : 6;
         if (swinging) hold += st < sw.windup ? -(st / sw.windup) * 2 : 7 * (1 - (st - sw.windup) / (total - sw.windup));   // 盾擊：往前頂
@@ -337,6 +402,7 @@
     if (e.act === ACT.BAT) { drawBat(e, now); return; }
     if (fl & FL.DOWN) { drawDowned(e, v, now); return; }
     var ch = S.char((e.id - 1) % 16, e.ch);                // 外套顏色看玩家編號，造型看角色
+    var cell = ch.cell || 16, half = cell >> 1, big = cell > 16, cdef = charOf(e), cbits = charBits(e), lift = big ? 4 : 0;      // 體型大的角色（溫迪戈）：圖是 24×24
     var dir = ((Math.round(e.aim / (Math.PI / 4)) % 8) + 8) % 8;
     var pose = v.moving ? 2 + (Math.floor(v.walk) & 3) : (((now * 1.6 + v.idle) % 2) < 1 ? 0 : 1);
     var ht = now - v.hurtT, ox = 0, oy = 0, k;
@@ -349,6 +415,11 @@
     else if (act === ACT.LAND) { oy += 2; pose = 0; }
     else if (act === ACT.CHARGE_EXECUTE) { oy += 1; pose = 0; ox += Math.round((Math.random() - 0.5) * 1.4 * chargeK(SK.execute, v, now, fl)); }
     else if (act === ACT.DRAGON) { ox += Math.round(Math.cos(e.aim) * 2); oy += Math.round(Math.sin(e.aim) * 2); }
+    else if (act === ACT.CHAR_WIND) {                      // 毀滅之戟蓄力：站穩、身體往後仰，越蓄抖得越厲害
+      var wk = cdef.skill ? clamp01((now - v.chargeT) / (cdef.skill.charge || 1)) : 0;
+      pose = 0; ox += Math.round(-Math.cos(e.aim) * 2 * wk + (Math.random() - 0.5) * 1.4 * wk); oy += Math.round(-Math.sin(e.aim) * 2 * wk);
+    }
+    if (cbits & 4) { pose = 0; ox += Math.round(Math.cos(e.aim) * 1.5); oy += Math.round(Math.sin(e.aim) * 1.5) + (Math.floor(now * 9) & 1); }      // 進食：整個人往前趴下去，一口一口咬
     if (fl & FL.DASH) {
       pose = 2 + (Math.floor(now * 30) & 3);
       if (now - v.ghostT > 0.03) { v.ghostT = now; FX.ghost(ch.white, pose * 16, dir * 16, x, y); }               // 殘影
@@ -389,26 +460,45 @@
       g.globalAlpha = 1;
     }
     // 角色被動的增益、減益（吸血鬼的血宴）：每一種都有自己的樣子。這一段畫腳下的，頭上的在 drawStatusTop
-    if (e.ps) { drawStatusGround(e, x, y, now); if (e.ps & 64) ox += (Math.floor(now * 22) & 1) ? 1 : -1; }      // 劇烈的渴望：整個人在發抖
+    if (e.ps && cdef.passive) { drawStatusGround(e, x, y, now); if (e.ps & 64) ox += (Math.floor(now * 22) & 1) ? 1 : -1; }      // 劇烈的渴望：整個人在發抖
+    // 食人巫術殺夠多人（生命上限提高）：腳下一圈暗紅的符文慢慢轉，跟著心跳一脹一縮
+    if (cbits & 1) {
+      var gt = (now * 1.1) % 1, gk = gt < 0.15 ? gt / 0.15 : Math.max(0, 1 - (gt - 0.15) / 0.5);
+      g.globalAlpha = 0.5 + 0.35 * gk; g.fillStyle = '#c8102e'; dring(x, y + 4, 13 + Math.round(2 * gk), 2, now * 6);
+      g.globalAlpha = 0.35; g.fillStyle = '#8c1220'; dring(x, y + 4, 10, 1, -now * 9);
+      g.globalAlpha = 0.12 + 0.1 * gk; g.fillStyle = '#e5484d'; FX.pdisc(g, x, y + 4, 9);
+      g.globalAlpha = 1;
+    }
+    // 站在別人的寒氣裡：腳邊一圈結霜
+    if (fl & FL.CHILL) {
+      g.globalAlpha = 0.8; g.fillStyle = '#dff4ff'; dring(x, y + 4, 7 + (big ? 3 : 0), 1, now * 4);
+      g.globalAlpha = 0.25; g.fillStyle = '#9fd8ff'; FX.pdisc(g, x, y + 4, 6 + (big ? 3 : 0));
+      g.globalAlpha = 1;
+    }
     if ((fl & FL.INVULN) && (Math.floor(now * 12) & 1)) g.globalAlpha = 0.45;      // 重生無敵：閃爍
     // 影子
     if (airH > 0) {                                       // 在空中：影子留在地上，飛得越高越小
       var shw = Math.max(2, Math.round(5 - airH / 22));
       g.fillStyle = 'rgba(10,8,16,0.45)'; g.fillRect(x - shw, y + 5, shw * 2 + 1, 2);
-    } else { g.fillStyle = 'rgba(10,8,16,0.38)'; g.fillRect(x - 4, y + 4, 9, 3); g.fillRect(x - 3, y + 7, 7, 1); }
+    } else if (big) { g.fillStyle = 'rgba(10,8,16,0.42)'; g.fillRect(x - 6, y + 5, 13, 4); g.fillRect(x - 5, y + 9, 11, 1); }
+    else { g.fillStyle = 'rgba(10,8,16,0.38)'; g.fillRect(x - 4, y + 4, 9, 3); g.fillRect(x - 3, y + 7, 7, 1); }
 
     var behind = Math.sin(e.aim) < -0.35;
     if (behind) drawWeapon(e, v, now, x + ox, y + oy);
     var white = (ht >= 0 && ht < 0.08) || (now - v.spawnT < 0.18) || ((fl & FL.CHARGED) && (Math.floor(now * 14) & 1)) || (act === ACT.AIR && (Math.floor(now * 20) & 1)) || (now - v.landT >= 0 && now - v.landT < 0.1);
-    g.drawImage(white ? ch.white : ch.sheet, pose * 16, dir * 16, 16, 16, x - 8 + ox, y - 8 + oy, 16, 16);
+    g.drawImage(white ? ch.white : ch.sheet, pose * cell, dir * cell, cell, cell, x - half + ox, y - half + oy, cell, cell);
     if (!behind) drawWeapon(e, v, now, x + ox, y + oy);
     g.globalAlpha = 1;
-    if (e.ps) drawStatusTop(e, x + ox, y + oy, now);
+    if (e.ps && cdef.passive) drawStatusTop(e, x + ox, y + oy, now);
+    if (fl & FL.CHILL) {                                   // 寒氣：身上蓋一層淡淡的冰藍，肩上兩點白霜
+      g.fillStyle = '#dff4ff'; g.fillRect(x + ox - 3, y + oy - 2 - (big ? 2 : 0), 1, 1); g.fillRect(x + ox + 3, y + oy - 3 - (big ? 2 : 0), 1, 1);
+      g.fillStyle = '#9fd8ff'; g.fillRect(x + ox + 1, y + oy + 2, 1, 1);
+    }
 
-    if (fl & FL.INVULN) { g.globalAlpha = 0.55; g.fillStyle = '#9fe8ff'; FX.pring(g, x, y, 9); g.globalAlpha = 1; }
+    if (fl & FL.INVULN) { g.globalAlpha = 0.55; g.fillStyle = '#9fe8ff'; FX.pring(g, x, y, big ? 12 : 9); g.globalAlpha = 1; }
     if (fl & FL.STUN) {                                   // 暈眩：頭上轉星星
       g.fillStyle = '#f2c037';
-      for (var i = 0; i < 3; i++) { var an = now * 9 + i * 2.094; g.fillRect(Math.round(x + Math.cos(an) * 5), Math.round(y - 10 + Math.sin(an) * 2), 1, 1); }
+      for (var i = 0; i < 3; i++) { var an = now * 9 + i * 2.094; g.fillRect(Math.round(x + Math.cos(an) * 5), Math.round(y - 10 - lift + Math.sin(an) * 2), 1, 1); }
     }
   }
 
@@ -508,13 +598,14 @@
   }
 
   function drawBars(e, v, now, me) {
-    var x = Math.round(e.x), y = Math.round(e.y) - (e.act === ACT.AIR ? Math.round(v.airH || 0) : 0);
+    var lift = liftOf(e), x = Math.round(e.x), y = Math.round(e.y) - (e.act === ACT.AIR ? Math.round(v.airH || 0) : 0) - lift;
     // 生命條（低血量時閃爍）
     g.fillStyle = '#14121c'; g.fillRect(x - 7, y - 14, 14, 4);
     g.fillStyle = '#3a2630'; g.fillRect(x - 6, y - 13, 12, 2);
     var cdef = charOf(e), maxHp = cdef.stats.hp || CFG.MAX_HP;                       // 生命上限看角色
     if (e.me && me && me.mh) maxHp = me.mh;                                         // 自己：伺服器直接給（被動的增益、減益會改它）
     else if (cdef.passive && e.ps) maxHp = PA.CHARACTERS.passiveMaxHp(cdef.passive, e.ps, maxHp);
+    else if (cdef.devour && (e.ps & 1)) maxHp += cdef.devour.hpBonus;                // 食人巫術殺夠多人：生命上限提高
     var hpPct = e.hp / maxHp * 100;
     var wpx = Math.min(12, Math.max(e.hp > 0 ? 1 : 0, Math.round(12 * e.hp / maxHp)));
     if (!(hpPct <= 30 && (Math.floor(now * 6) & 1))) { g.fillStyle = hpColor(hpPct); g.fillRect(x - 6, y - 13, wpx, 2); }
@@ -529,8 +620,8 @@
       }
       // 自己的裝填進度
       if (me.rl > 0) {
-        g.fillStyle = '#14121c'; g.fillRect(x - 7, y + 9, 14, 3);
-        g.fillStyle = '#f2c037'; g.fillRect(x - 6, y + 10, Math.round(12 * (1 - me.rl)), 1);
+        g.fillStyle = '#14121c'; g.fillRect(x - 7, y + 9 + lift * 2, 14, 3);
+        g.fillStyle = '#f2c037'; g.fillRect(x - 6, y + 10 + lift * 2, Math.round(12 * (1 - me.rl)), 1);
       }
     }
   }
@@ -641,6 +732,73 @@
       g.globalAlpha = 1;
     }
   }
+// 把長戟的圖畫在 (x, y)：rot 是戟尖指的方向。cut > 0 = 戟頭那一段不畫（插在地裡）；mid = true 以長桿中間為軸（飛行、旋轉用）
+  function drawHalberd(x, y, rot, cut, mid) {
+    var spr = GUARDW >= 0 ? S.weapons[GUARDW] : null; if (!spr) return;
+    var w = spr.img.width - (cut || 0), h = spr.img.height;
+    g.save(); g.translate(Math.round(x), Math.round(y)); g.rotate(rot); if (Math.cos(rot) < 0) g.scale(1, -1);
+    g.drawImage(spr.img, 0, 0, w, h, mid ? -(spr.img.width >> 1) : -w, -spr.py, w, h);
+    g.restore();
+  }
+  // 寒氣（畫在地上）和還插在寒氣中間的長戟
+  function drawFrosts(st) {
+    var fs = st.frosts, now = st.frostNow, i, f;
+    if (!fs || !fs.length) return;
+    FX.drawFrost(g, st.cam, fs, now);
+    for (i = 0; i < fs.length; i++) {
+      f = fs[i]; if (!f.stuck || f.until - now <= 0) continue;
+      var age = now - (f.born || now), wob = age < 0.4 ? Math.sin(age * 55) * 0.16 * (1 - age / 0.4) : 0;
+      g.fillStyle = 'rgba(10,8,16,0.4)'; g.fillRect(Math.round(f.x - Math.cos(f.ang) * 12) - 6, Math.round(f.y - Math.sin(f.ang) * 12) + 3, 12, 2);
+      drawHalberd(f.x, f.y - 2, f.ang + wob, 8, false);
+      g.fillStyle = '#dff4ff'; FX.pdisc(g, f.x, f.y, 2);      // 插進去的地方一小堆碎冰
+      g.fillStyle = (Math.floor(now * 6) & 1) ? '#ffffff' : '#9fd8ff'; g.fillRect(Math.round(f.x) - 3, Math.round(f.y) + 1, 1, 1); g.fillRect(Math.round(f.x) + 2, Math.round(f.y) - 2, 1, 1); g.fillRect(Math.round(f.x) + 1, Math.round(f.y) + 2, 1, 1);
+    }
+  }
+  /*
+   * 毀滅之戟蓄力中的方向提示（每個人都看得到，才有機會躲）：一條從他身上沿著瞄準方向伸出去的通道——兩邊是長戟打得到的寬度，
+   * 中間的亮點往前流動，盡頭一個箭頭；越接近擲出去越亮，最後四分之一秒紅白閃爍。牆擋得住的地方通道就停。
+   * 自己蓄力時通道停在準心的位置（落點），多畫落地衝擊與寒氣的範圍；別人只知道方向，所以通道畫到最遠。
+   */
+  function drawHurlAim(st) {
+    var now = st.now, MAP = PA.MAP, i, e, v, K, d;
+    for (i = 0; i < st.ents.length; i++) {
+      e = st.ents[i]; if (!e.alive || e.act !== ACT.CHAR_WIND) continue;
+      K = charOf(e).skill; if (!K || K.kind !== 'hurl') continue;
+      v = st.vis[e.id];
+      var c = v ? clamp01((now - v.chargeT) / (K.charge || 1)) : 0.5, a = e.aim, ux = Math.cos(a), uy = Math.sin(a), len = K.range, mine = !!(e.me && st.aimPt);
+      if (mine) len = Math.max(K.minRange, Math.min(K.range, Math.hypot(st.aimPt.x - e.x, st.aimPt.y - e.y)));
+      var hit = MAP && MAP.raycast ? MAP.raycast(e.x, e.y, e.x + ux * len, e.y + uy * len) : null;
+      if (hit) len = Math.max(0, Math.hypot(hit.x - e.x, hit.y - e.y) - 3);
+      var hot = c > 0.75, blink = Math.floor(now * 14) & 1, col = hot ? (blink ? '#ffffff' : '#ff5a5f') : '#9fd8ff', hr = K.hitRadius, ex = e.x + ux * len, ey = e.y + uy * len;
+      g.globalAlpha = 0.07 + 0.1 * c; g.fillStyle = '#9fd8ff';
+      for (d = 12; d < len; d += 2) FX.pline(g, e.x + ux * d - uy * (hr - 1), e.y + uy * d + ux * (hr - 1), e.x + ux * d + uy * (hr - 1), e.y + uy * d - ux * (hr - 1));
+      g.globalAlpha = 0.35 + 0.55 * c; g.fillStyle = hot ? col : '#5fb0e8';
+      for (d = 12; d < len; d += hot ? 2 : 3) { g.fillRect(Math.round(e.x + ux * d - uy * hr), Math.round(e.y + uy * d + ux * hr), 1, 1); g.fillRect(Math.round(e.x + ux * d + uy * hr), Math.round(e.y + uy * d - ux * hr), 1, 1); }
+      g.globalAlpha = 0.5 + 0.5 * c; g.fillStyle = col;
+      for (d = 12; d < len; d++) if (((((d - now * 110) % 12) + 12) % 12) < 5) g.fillRect(Math.round(e.x + ux * d), Math.round(e.y + uy * d), 1, 1);
+      FX.pline(g, ex, ey, ex - ux * 7 - uy * 6, ey - uy * 7 + ux * 6); FX.pline(g, ex, ey, ex - ux * 7 + uy * 6, ey - uy * 7 - ux * 6);
+      if (mine) {
+        g.globalAlpha = 0.08 + 0.1 * c; g.fillStyle = '#9fd8ff'; FX.pdisc(g, ex, ey, K.blastRadius);
+        g.globalAlpha = 0.55 + 0.4 * c; g.fillStyle = col; dring(ex, ey, K.blastRadius, 3, now * 18); FX.pring(g, ex, ey, 3);
+        g.globalAlpha = 0.14; g.fillStyle = '#f4f4ec'; dring(e.x, e.y, K.range, 2, now * 6);
+      }
+      g.globalAlpha = 0.5 + 0.45 * c; g.fillStyle = col; FX.pring(g, e.x, e.y + 4, Math.round(20 - 9 * c)); dring(e.x, e.y + 4, 14, 2, -now * 16);
+      g.globalAlpha = 1;
+    }
+  }
+  // 飛行中的長戟：去程戟尖朝前直直飛，回程一邊轉一邊飛回主人手上；影子留在地上
+  function drawSpears(st) {
+    var sp = st.spears, cam = st.cam, i, s;
+    if (!sp || !sp.length) return;
+    for (i = 0; i < sp.length; i++) {
+      s = sp[i];
+      if (s.hide || s.x < cam.x - 30 || s.y < cam.y - 30 || s.x > cam.x + View.w + 30 || s.y > cam.y + View.h + 30) continue;
+      g.fillStyle = 'rgba(10,8,16,0.4)'; g.fillRect(Math.round(s.x) - 7, Math.round(s.y) + 4, 14, 2);
+      drawHalberd(s.x, s.y - 7, s.ph === 3 ? s.spin : s.ang, 0, true);
+      g.fillStyle = (Math.floor(st.now * 20) & 1) ? '#ffffff' : '#9fd8ff';
+      if (s.ph !== 3) FX.pdisc(g, s.x + Math.cos(s.ang) * 16, s.y - 7 + Math.sin(s.ang) * 16, 1);
+    }
+  }
   // 瞄準眉心的雷射：從槍口沿瞄準方向打到牆或第一個人為止。每個人都看得到（伺服器把開著技能的狀態送給所有人）。
   function drawLasers(st) {
     var now = st.now, MAP = PA.MAP, i, j, e, o;
@@ -700,10 +858,12 @@
         if (on) { g.globalAlpha = 0.35 + 0.3 * Math.sin(now * 4 + i); g.fillStyle = '#8fffb0'; FX.pring(g, sp.x, sp.y, 9 + (Math.floor(now * 3 + i) & 1)); g.globalAlpha = 1; }
       }
 
+      drawFrosts(st);
       drawItems(st);
       drawSkillGround(st);
       drawBloodNight(st);
       drawCharAim(st);
+      drawHurlAim(st);
 
       // 屍體（被打飛一小段後停下，幾秒後淡出）
       var cn = st.corpseN === undefined ? st.corpses.length : st.corpseN;
@@ -728,6 +888,7 @@
       for (i = 0; i < n; i++) { e = list[i]; v = st.vis[e.id]; if (v) drawPlayer(e, v, now); }
 
       drawGrenades(st);
+      drawSpears(st);
       drawLasers(st);
       FX.drawTop(g);
       if (st.fogs && st.fogs.length) FX.drawFog(g, cam, st.fogs, st.fogNow);       // 死亡黑霧：蓋在人身上（半透明），血條和名字還看得到
@@ -756,7 +917,7 @@
         og.font = '700 ' + px + 'px "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif';
         for (i = 0; i < st.ents.length; i++) {
           var e = st.ents[i]; if (!e.alive) continue;
-          var v = st.vis[e.id], sxp = (e.x - cam.x) * k, syp = (e.y - 16 - ((v && e.act === ACT.AIR) ? (v.airH || 0) : 0) - cam.y) * k;
+          var v = st.vis[e.id], sxp = (e.x - cam.x) * k, syp = (e.y - 16 - liftOf(e) - ((v && e.act === ACT.AIR) ? (v.airH || 0) : 0) - cam.y) * k;
           if (sxp < -80 || syp < -20 || sxp > o.w + 80 || syp > o.h + 40) continue;
           var name = o.names[e.id] || '', doing;
           var ask = actSkill(e, v);

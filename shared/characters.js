@@ -17,13 +17,15 @@
  *     staminaDrain  衝刺時每秒消耗的體力      （預設 36）
  *
  *   look    外觀（沒寫或 null = 照玩家編號自動決定，也就是 V0.3 以前的樣子）
- *     head    頭部造型：'hair' 頭髮 | 'cap' 鴨舌帽 | 'helmet' 鋼盔 | 'hood' 兜帽 | 'mask' 防毒面具 | 'slick' 後梳短髮（露出額頭和整張臉）
+ *     head    頭部造型：'hair' 頭髮 | 'cap' 鴨舌帽 | 'helmet' 鋼盔 | 'hood' 兜帽 | 'mask' 防毒面具 | 'slick' 後梳短髮（露出額頭和整張臉）| 'antler' 鹿角鐵盔（整顆頭包住，兩側長出一對鹿角）
  *     skin    膚色        hair   髮色        boots  鞋子顏色        pack  背包顏色
  *     accent  肩帶與帽子的強調色（外套本身永遠是玩家自己的顏色，場上才分得出誰是誰）
  *     build   體型：1 = 標準，0.85 ~ 1.2（只影響畫出來的肩寬，不影響判定大小）
  *     coat    外套顏色（寫了就不用玩家自己的顏色；場上只能靠名字和血條認人，所以只給特殊角色用）
  *     longCoat  true = 長風衣（下襬拖到腳邊）    hoses  true = 頭部和背後接著軟管    sheath  腰間刀鞘的顏色
  *     cape    true = 高領披風（披在肩上、拖到身後，走路會擺動）    lining  披風內襯的顏色（領口內側和下襬邊緣看得到）
+ *     size    整個人畫多大：1 = 標準，最大 1.5（溫迪戈是 1.25，比一般角色大一圈；只影響畫出來的樣子，不影響判定大小）
+ *     plate   true = 厚重的舊鎧甲（兩片大肩甲、胸背的鐵板、鏽斑）
  *
  *   skill   專屬技能（null = 沒有）。先選一種 kind，再填那一種的數字：
  *     共通：name 名稱、en 英文名、desc 說明、cooldown 冷卻秒數、color 特效顏色、
@@ -48,6 +50,24 @@
  *           tick 每隔幾秒結算一次、moveMult 施放期間的移動速度倍率（期間不能攻擊、不能放武器技能、不能丟投擲物）、
  *           damageTaken 施放期間自己受到的傷害倍率（1 = 不變，0.4 = 減傷 60%；固定傷害不受影響）、
  *           pure 是否為固定傷害（true = 不受護甲、盾牌、模式傷害倍率影響）、walls 牆是否擋得住
+ *     kind: 'hurl'  蓄力後把手上的專屬武器朝準心擲出去：直線飛行、穿透路上所有敵人，落地爆開一圈衝擊並留下一片寒氣，過幾秒自己飛回手上
+ *           charge 按下後蓄力幾秒才擲出去（蓄力中方向跟著準心，對手看得到方向提示）、chargeMoveMult 蓄力時的移動速度倍率、
+ *           cancelCooldown 蓄力中按右鍵取消（或被打暈、被抓住而中斷）後的冷卻、recover 擲出去後的硬直、
+ *           range 最遠飛多遠、minRange 最近飛多遠（落點 = 準心的位置，夾在這兩個數字之間；牆與掩體會提早擋下來）、speed 飛行速度 px/秒、
+ *           hitRadius 飛行路徑的寬度（離路徑這麼近就算打中）、damage 飛過去時打中每個人的傷害、knockback 擊退、
+ *           blastRadius 落地衝擊的半徑、blastDamage 衝擊的傷害、blastStun 衝擊的暈眩秒數、blastKnockback 衝擊的擊退（牆擋得住）、
+ *           frostTime 寒氣留在原地幾秒、frostRadius 寒氣的半徑、frostSlow 寒氣裡的敵人移動速度減少多少（0.4 = −40%；施放者自己不受影響）、
+ *           stay 落地後幾秒自動飛回手上、returnSpeed 飛回來的速度、returnDamage 飛回途中打中每個人的傷害（飛回來時穿牆、每人一次）、
+ *           武器不在手上的期間不能用它攻擊（盾照樣可以舉）。冷卻從擲出去開始算。
+ *
+ *   resist  被動「不屈」這一類（null = 沒有）：被打中時的控制效果打折
+ *           name 名稱、en 英文名、desc 說明、
+ *           knockback 受到的擊退倍率（0 = 完全不會被擊退）、stun 暈眩時間倍率（0.5 = 減半）、flinch 受擊硬直時間倍率
+ *
+ *   devour  被動「食人巫術」這一類（null = 沒有）：擊殺敵人時把對方吃掉回復生命，同一條命殺夠多人後生命上限提高
+ *           name 名稱、en 英文名、desc 說明、color 顏色、
+ *           heal 每次擊殺回復「生命上限 × 這個比例」（0.5 = 50%）、time 花幾秒吃完（生命在這段時間內慢慢回上來；被打死就沒了）、
+ *           after 同一條命的擊殺數「超過」這個數字就獲得加成（3 = 第 4 個擊殺時）、hpBonus 加成：生命上限加多少（死亡後歸零）
  *
  *   passive 被動（null = 沒有）。目前只有一種：
  *     kind: 'bloodfeast'  造成傷害累積層數，層數到門檻就有增益；太久沒造成傷害會一項一項加上減益
@@ -96,8 +116,8 @@
 
   // 預設數值：和 shared/config.js 的 MAX_HP、BASE_SPEED、STAMINA_* 相同（V0.3 以前每個人都是這組）
   var BASE_STATS = { hp: 100, speed: 80, stamina: 100, staminaRegen: 24, staminaDrain: 36 };
-  var BASE_LOOK = { head: null, skin: null, hair: null, boots: null, pack: null, accent: null, build: 1, coat: null, longCoat: null, hoses: null, sheath: null, cape: null, lining: null };
-  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick'];
+  var BASE_LOOK = { head: null, skin: null, hair: null, boots: null, pack: null, accent: null, build: 1, coat: null, longCoat: null, hoses: null, sheath: null, cape: null, lining: null, size: 1, plate: null };
+  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler'];
   // 每一種技能的欄位與預設值
   var KINDS = {
     dash: { speed: 440, distance: 110, damage: 0, hitRadius: 11, knockback: 260, stun: 0.2, pierce: false, recover: 0.15 },
@@ -105,10 +125,15 @@
     buff: { duration: 4, moveMult: 1, damageTaken: 1, damageDealt: 1 },
     blast: { radius: 44, damage: 30, knockback: 260, stun: 0.3 },
     collapse: { radius: 56, range: 200, hpFrac: 1, delay: 0.45, pull: 260, viewZoom: 1.5, holdMoveMult: 0.6, maxHold: 8, cancelCooldown: 0.5, recover: 0.2, pure: true, walls: false },
-    bloodnight: { cost: 80, duration: 5, radius: 90, dps: 40, tick: 0.25, moveMult: 1, damageTaken: 1, pure: true, walls: true }
+    bloodnight: { cost: 80, duration: 5, radius: 90, dps: 40, tick: 0.25, moveMult: 1, damageTaken: 1, pure: true, walls: true },
+    hurl: {
+      charge: 1, chargeMoveMult: 0.5, cancelCooldown: 2, recover: 0.25, range: 240, minRange: 60, speed: 420, hitRadius: 10, damage: 120, knockback: 160,
+      blastRadius: 46, blastDamage: 60, blastStun: 1, blastKnockback: 220, frostTime: 4, frostRadius: 46, frostSlow: 0.4,
+      stay: 3, returnSpeed: 520, returnDamage: 60
+    }
   };
-  var KIND_NAMES = { dash: '衝刺', heal: '回復', buff: '強化', blast: '範圍', collapse: '坍縮', bloodnight: '血河' };
-  var KIND_COLORS = { dash: '#9fe8ff', heal: '#8fffb0', buff: '#f2c037', blast: '#ff8a3c', collapse: '#8c1220', bloodnight: '#c8102e' };
+  var KIND_NAMES = { dash: '衝刺', heal: '回復', buff: '強化', blast: '範圍', collapse: '坍縮', bloodnight: '血河', hurl: '投擲' };
+  var KIND_COLORS = { dash: '#9fe8ff', heal: '#8fffb0', buff: '#f2c037', blast: '#ff8a3c', collapse: '#8c1220', bloodnight: '#c8102e', hurl: '#9fd8ff' };
   var KIND_HOLD = { collapse: true };      // 這幾種是「按住瞄準、放開施放」
   var DEATHS = { fog: { radius: 52, duration: 5, dps: 40, tick: 0.25 } };
   var DEATH_COLORS = { fog: '#0c0b12' };
@@ -218,6 +243,63 @@
         walls: true,            // 牆與掩體擋得住
         icon: ['....RRRR....', '..RRrrrrRR..', '.RrrrRRrrrR.', '.RrRRkkRRrR.', 'RrrRkkkkRrrR', 'RrRkkwwkkRrR', 'RrRkkwwkkRrR', 'RrrRkkkkRrrR', '.RrRRkkRRrR.', '.RrrrRRrrrR.', '..RRrrrrRR..', '....RRRR....']
       }
+    },
+    /*
+     * 溫迪戈（V0.6，正式角色，重裝定位）：披著厚重舊鎧甲的巨人，頭盔上一對鹿角，一手長戟、一手大盾。
+     * 所有數字都在這一筆和 shared/weapons.js 的「戟與盾」：兩個被動在 resist、devour，V 鍵「毀滅之戟」在 skill。
+     */
+    {
+      id: 'wendigo', name: '溫迪戈', en: 'Wendigo',
+      desc: '披著厚重舊鎧甲的巨人戰士，頭盔上長著一對鹿角，一手持長戟、一手持大盾。走得慢、血厚、打不退；殺了人就把對方吃掉回血。只能用專屬的戟與盾，不能帶槍、不能撿武器。',
+      stats: { hp: 150, speed: 72 },                     // 生命 150；移速 = 預設 80 × 0.9（−10%）
+      weapon: 'halberd',                                 // 專屬武器「戟與盾」：左鍵長戟、右鍵舉盾（數值在 shared/weapons.js）
+      look: {
+        head: 'antler', coat: '#4a4d59', plate: true, size: 1.25, build: 1.2,
+        skin: '#2b2a33', hair: '#d8d0bc', boots: '#1c1b22', pack: '#34353f', accent: '#6b4a3a'      // hair = 鹿角的顏色（骨白）；accent = 鏽斑
+      },
+      // 被動「不屈」：不會被擊退，暈眩和硬直時間減少
+      resist: {
+        name: '不屈', en: 'Unyielding',
+        desc: '不會被擊退；暈眩和受擊硬直的時間減半。',
+        knockback: 0,           // 受到的擊退 ×0（完全不會被擊退、也不會被拉走）
+        stun: 0.5,              // 暈眩時間 ×0.5
+        flinch: 0.5             // 受擊硬直時間 ×0.5
+      },
+      // 被動「溫迪戈的食人巫術」：殺死敵人時食用對方回血；同一條命殺死超過三名敵人後生命上限 +50
+      devour: {
+        name: '溫迪戈的食人巫術', en: 'Wendigo Cannibal Rite', color: '#c8102e',
+        desc: '殺死敵人時食用對方，回復生命上限 50% 的生命。同一條命殺死超過三名敵人後，生命上限 +50（死亡後歸零）。',
+        heal: 0.5,              // 每次擊殺回復生命上限的 50%
+        time: 0.8,              // 花 0.8 秒吃完（生命在這段時間內回上來）
+        after: 3,               // 同一條命的擊殺數超過 3（第 4 個擊殺）就獲得加成
+        hpBonus: 50             // 加成：生命上限 +50
+      },
+      skill: {
+        kind: 'hurl', name: '毀滅之戟', en: 'Halberd of Ruin', color: '#9fd8ff',
+        desc: '蓄力 1 秒後朝準星擲出長戟：直線飛行、穿透路上所有敵人，每人 120 傷害。落地時爆開一圈衝擊（60 傷害、暈眩 1 秒），原地留下寒氣 4 秒，裡面的敵人移速 −40%。長戟 3 秒後自動飛回手上，飛回途中再次傷害路上的敵人。長戟不在手上時不能攻擊，只能舉盾。蓄力中按右鍵取消。',
+        cooldown: 12,           // 冷卻秒數（從擲出去開始算）
+        charge: 1,              // 蓄力 1 秒後擲出
+        chargeMoveMult: 0.5,    // 蓄力時的移動速度倍率
+        cancelCooldown: 2,      // 蓄力中取消或被打斷後的冷卻
+        recover: 0.25,          // 擲出去後的硬直
+        range: 240,             // 最遠飛 240 px（15 格）
+        minRange: 60,           // 準心貼在身上時至少也飛這麼遠
+        speed: 420,             // 飛行速度 px/秒
+        hitRadius: 10,          // 飛行路徑的寬度
+        damage: 120,            // 飛過去時打中每個人的傷害
+        knockback: 160,
+        blastRadius: 46,        // 落地衝擊的半徑
+        blastDamage: 60,        // 衝擊傷害
+        blastStun: 1,           // 衝擊暈眩 1 秒
+        blastKnockback: 220,
+        frostTime: 4,           // 寒氣留 4 秒
+        frostRadius: 46,        // 寒氣的半徑（和衝擊一樣大）
+        frostSlow: 0.4,         // 寒氣裡的敵人移速 −40%
+        stay: 3,                // 落地 3 秒後自動飛回手上
+        returnSpeed: 520,       // 飛回來的速度 px/秒
+        returnDamage: 60,       // 飛回途中打中每個人的傷害
+        icon: ['.........ww.', '........wwGw', '..c....wGGw.', '.c.c..wGgw..', '..c..oGgo...', '....oGgo.c..', '...oGgo.c.c.', '..oGgo...c..', '.oGgo.......', 'oGgo...c....', 'ogo...c.c...', '.o.....c....']
+      }
     }
     /*
      * 範例（拿掉註解就會多一個角色，大廳會自動出現）：
@@ -254,13 +336,25 @@
         skin: color(l.skin), hair: color(l.hair), boots: color(l.boots), pack: color(l.pack), accent: color(l.accent),
         build: num(l.build, 1, 0.85, 1.2),
         coat: color(l.coat), longCoat: l.longCoat ? true : null, hoses: l.hoses ? true : null, sheath: color(l.sheath),
-        cape: l.cape ? true : null, lining: color(l.lining)
+        cape: l.cape ? true : null, lining: color(l.lining),
+        size: num(l.size, 1, 1, 1.5), plate: l.plate ? true : null
       },
       test: !!raw.test,
       weapon: typeof raw.weapon === 'string' && /^[a-z0-9_]{1,24}$/.test(raw.weapon) ? raw.weapon : null,
       extraWeapon: typeof raw.extraWeapon === 'string' && /^[a-z0-9_]{1,24}$/.test(raw.extraWeapon) ? raw.extraWeapon : null,
-      skill: null, death: null, passive: null, flight: null
+      skill: null, death: null, passive: null, flight: null, resist: null, devour: null
     };
+    var rs = raw.resist;
+    if (rs && typeof rs === 'object') {
+      c.resist = { name: str(rs.name, '不屈'), en: str(rs.en, ''), desc: str(rs.desc, ''), knockback: num(rs.knockback, 1, 0, 10), stun: num(rs.stun, 1, 0, 10), flinch: num(rs.flinch, 1, 0, 10) };
+    }
+    var dv = raw.devour;
+    if (dv && typeof dv === 'object') {
+      c.devour = {
+        name: str(dv.name, '進食'), en: str(dv.en, ''), desc: str(dv.desc, ''), color: color(dv.color) || '#c8102e',
+        heal: num(dv.heal, 0.5, 0, 10), time: num(dv.time, 0.8, 0, 30), after: Math.round(num(dv.after, 3, 0, 100000)), hpBonus: Math.round(num(dv.hpBonus, 0, 0, 100000))
+      };
+    }
     var fl = raw.flight;
     if (fl && typeof fl === 'object') {
       c.flight = {
@@ -313,6 +407,10 @@
       if (k.kind === 'bloodnight') {
         if (!c.passive || c.passive.kind !== 'bloodfeast') throw new Error('角色「' + raw.id + "」的技能 'bloodnight' 要搭配 passive 的 'bloodfeast'（它消耗的是被動的層數）");
         out.tick = Math.max(0.05, out.tick); out.cost = Math.round(Math.min(out.cost, c.passive.max));
+      }
+      if (k.kind === 'hurl') {
+        if (!c.weapon) throw new Error('角色「' + raw.id + "」的技能 'hurl' 要搭配專屬武器（weapon）：擲出去的就是那一把");
+        out.speed = Math.max(20, out.speed); out.returnSpeed = Math.max(20, out.returnSpeed); out.minRange = Math.min(out.minRange, out.range); out.frostSlow = Math.min(0.95, out.frostSlow);
       }
       c.skill = out;
     }

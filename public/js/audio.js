@@ -91,6 +91,7 @@
     12: function (d) { whoosh(d, 0.18, 320, 1000, 0.5, 0.9); },                                                 // 鐵鎚：悶
     13: function (d) { whoosh(d, 0.1, 1400, 5200, 0.34, 2.2); whoosh(d, 0.14, 600, 1500, 0.2, 1, 0.03); }       // 長柄武器：往前刺，音高上衝
   };
+  SWING[32] = function (d) { whoosh(d, 0.14, 900, 4200, 0.4, 1.8); whoosh(d, 0.2, 320, 1100, 0.34, 0.9, 0.02); };                                 // 戟與盾：又長又重的一刺
   function gunSwing(d) { whoosh(d, 0.12, 700, 2000, 0.3); }                                                     // 槍不會揮，保險用
 
   // 近戰命中：0–4 同 V0.1
@@ -106,6 +107,8 @@
     12: function (d) { tone(d, { dur: 0.16, f0: 170, f1: 50, wave: 'sine', vol: 1.0 }); tone(d, { dur: 0.07, f0: 1250, f1: 900, wave: 'triangle', vol: 0.22 }); noise(d, { dur: 0.06, f0: 1800, f1: 400, vol: 0.5 }); },   // 鐵鎚：鈍擊加一點金屬聲
     13: function (d) { noise(d, { dur: 0.05, f0: 6200, f1: 2400, type: 'highpass', vol: 0.4 }); tone(d, { dur: 0.1, f0: 260, f1: 95, wave: 'sine', vol: 0.6 }); noise(d, { dur: 0.08, f0: 900, f1: 260, vol: 0.4 }, 0.02); }   // 長柄武器：刺穿
   };
+
+  MELEE[32] = function (d) { MELEE[13](d); tone(d, { dur: 0.16, f0: 150, f1: 48, wave: 'sine', vol: 0.7 }); };      // 戟與盾：長柄的刺入聲再加一記悶響
 
   // 換彈：依換彈時間排三段聲音（同 V0.1），再依槍種加料
   function clickAt(d, at, f, q, vol) { noise(d, { dur: 0.04, f0: f, f1: f * 0.7, type: 'bandpass', q: q || 5, vol: vol || 0.5 }, at); }

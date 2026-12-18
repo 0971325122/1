@@ -6,6 +6,7 @@
  *      test/v04-characters.js V0.4 角色系統：角色設定檔、配置裡的角色、生命／移速／體力、V 鍵的專屬技能、和武器技能疊加
  *      test/v041-blade.js     測試用角色「利刃」：開關、專屬武器、坍縮恐懼、死亡黑霧
  *      test/v05-vampire.js    V0.5 角色「吸血鬼」：被動「血之歡喜」的層數、三段增益、三段減益，主動「永恆血夜」
+ *      test/v06-wendigo.js    V0.6 角色「溫迪戈」：戟與盾（舉盾免疫）、被動「不屈」「食人巫術」、主動「毀滅之戟」
  *   3. test/run-tests.js    V0.1 原有的項目（在 V0.3 伺服器上重跑，確認舊功能沒壞；碎顱猛擊那一組改測炎龍貫拳）
  *   4. test/v02-combat.js   V0.2 戰鬥：拳頭、三個舊的拳頭技能、連段、暴擊、16 把武器、投擲物
  *   5. test/solo-sim.js     單機模式：瀏覽器裡跑的本機伺服器、電腦對手、打包檔
@@ -25,7 +26,8 @@ const SUITES = [
   ['V0.4 角色系統', 'test/v04-characters.js'],
   ['測試用角色「利刃」', 'test/v041-blade.js'],
   ['V0.5 角色「吸血鬼」', 'test/v05-vampire.js'],
-  ['V0.1 原有測試（在 V0.5 上重跑）', 'test/run-tests.js'],
+  ['V0.6 角色「溫迪戈」', 'test/v06-wendigo.js'],
+  ['V0.1 原有測試（在 V0.6 上重跑）', 'test/run-tests.js'],
   ['V0.2 戰鬥', 'test/v02-combat.js'],
   ['單機模式（瀏覽器裡的伺服器與電腦對手）', 'test/solo-sim.js'],
   ['V0.2 系統', 'test/v02-systems.js'],

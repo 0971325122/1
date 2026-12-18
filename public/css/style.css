@@ -103,6 +103,17 @@ html, body { margin: 0; height: 100%; background: #0c0b11; overflow: hidden; col
 #hud-blood-states span.on { color: #14121c; font-weight: 700; border-color: var(--ink); }
 #hud-blood-states span.debuff { display: none; }
 #hud-blood-states span.debuff.on { display: inline; color: #fff; }
+/* 溫迪戈的食人巫術：這一條命殺了幾個人（一格一個），殺夠多人後整排亮起來 */
+#hud-devour { margin-bottom: calc(var(--u) * 0.55); padding-bottom: calc(var(--u) * 0.5); border-bottom: 2px dashed var(--line); }
+#hud-devour .row { flex-wrap: nowrap; white-space: nowrap; align-items: center; }
+#hud-devour .lbl { margin-right: 0.4em; flex: none; }
+#hud-devour-icon { width: calc(var(--u) * 1.1); height: calc(var(--u) * 1.1); image-rendering: pixelated; margin-right: 0.3em; }
+#hud-devour-pips { display: flex; gap: 0.22em; }
+#hud-devour-pips i { width: calc(var(--u) * 0.62); height: calc(var(--u) * 0.62); border: 1px solid var(--line); background: transparent; }
+#hud-devour-pips i.on { background: #c8102e; border-color: var(--ink); }
+#hud-devour.gorged #hud-devour-pips i { background: #ff6b7a; border-color: var(--ink); }
+#hud-devour-note { margin-left: auto; padding-left: 0.5em; font-size: calc(var(--u) * 0.72); color: var(--dim); }
+#hud-devour.gorged #hud-devour-note { color: #ffd0d6; font-weight: 700; }
 #hud-skills { left: 50%; bottom: var(--u); transform: translateX(-50%); }
 .skill-row { display: flex; gap: calc(var(--u) * 0.7); align-items: flex-start; }
 .skill { text-align: center; min-width: calc(var(--u) * 4.6); }

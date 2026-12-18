@@ -16,6 +16,7 @@
  *   29    黑霧：角色死亡效果造成的傷害與擊殺（只當作事件代號）
  *   30    飢渴：角色被動的減益把自己扣到死（只當作事件代號；V0.5 吸血鬼）
  *   31    利爪：吸血鬼多帶的專屬近戰武器（charOnly；V0.5.4）
+ *   32    戟與盾：溫迪戈的專屬武器（charOnly；V0.6）——左鍵長戟、右鍵舉盾
  *
  * 時間單位：秒；距離單位：像素；角度單位：度（arc、spread）
  *
@@ -29,6 +30,9 @@
  *   bulletSpeed 子彈速度 | range 最大射程 | spread 靜止散布 | moveSpread 移動時額外散布
  *   bloom 連射時每發增加的散布 | bloomMax 上限 | kick 後座力（畫面震動與槍身後退的幅度）
  *   pellets 每次射出的彈丸數 | auto 是否全自動 | knockback 命中擊退
+ * 盾牌（shield: true 的近戰武器）：passiveArc 只要拿在手上就有的減傷角度（0 = 沒有，要舉起來才擋）、braceArc 按住右鍵舉盾時擋住的角度、
+ *   brace*  舉盾時各種傷害剩下的倍率（0 = 完全免疫）、braceMoveMult 舉盾時的移動速度倍率、braceKnockback 舉盾時受到的擊退倍率、
+ *   guardBreakStun 舉盾硬吃破防技能時的暈眩秒數（0 = 不會被破防）
  * 近戰選用：leech 吸血——每造成 1 點傷害回復多少生命（0.15 = 造成的傷害的 15%；零頭會留著湊下一點）
  * 共通：crit 暴擊率（沒寫就用 CFG.CRIT_CHANCE）| moveMult 持有時的移動速度倍率
  */
@@ -195,6 +199,20 @@
       leech: 0.15,                                                       // 吸血：造成的傷害的 15% 變成自己的生命
       arcColor: '#e5484d',                                               // 爪痕的顏色
       chain: [{}, {}, {}, { lunge: 8, kb: 2.5, fin: true }]              // 左右連抓三下，第四下撲上去
+    },
+    // ------------------------------------------------------------ 32：戟與盾（V0.6）——溫迪戈的專屬武器（角色資料的 weapon：只能用這一把）。
+    // 左鍵用長戟刺（攻擊距離比長柄武器還遠），右鍵舉盾：正面 180° 內免疫攻擊（比防暴盾的 140° 寬），但走得很慢、不能衝刺。
+    // 長戟被「毀滅之戟」擲出去、還沒飛回來的期間不能攻擊，盾照樣可以舉。
+    {
+      id: 'halberd', name: '戟與盾', type: 'melee', key: 0, charOnly: 'wendigo', thrust: true, shield: true, trait: '溫迪戈專屬・長距離・舉盾',
+      damage: 38, range: 50, arc: 30, cooldown: 0.75, windup: 0.18, active: 0.08,
+      knockback: 160, stun: 0, moveMult: 1.0, swingMoveMult: 0.55,
+      chain: [{}, {}, { arc: 80, kb: 1.6, fin: true }],                  // 刺、刺、橫掃
+      // 盾：平常掛在手上沒有減傷（passiveArc 0），按住右鍵舉起來才擋。舉盾時正面 braceArc 度內的子彈、近戰、技能、爆炸全部免疫，抓取也抓不到。
+      passiveArc: 0, passiveBullet: 1, passiveMelee: 1,
+      braceArc: 180, braceBullet: 0, braceSniper: 0, braceMelee: 0, braceSkill: 0,
+      braceMoveMult: 0.5, braceKnockback: 0,
+      guardBreakStun: 0                                                  // 不會被破防
     }
   ];
   var WIDX = {};
@@ -353,6 +371,7 @@
     CHARGE_EXECUTE: 1, CHARGE_DRAGON: 2, CHARGE_FLAY: 3,
     CHAR_HOLD: 12,     // 按住角色專屬技能瞄準中（kind: 'collapse'）
     CHAR_CAST: 13,     // 角色專屬技能持續施放中（kind: 'bloodnight'：可以移動，不能攻擊）
+    CHAR_WIND: 15,     // 角色專屬技能蓄力中、時間到自動放出去（kind: 'hurl'：毀滅之戟舉起長戟的那 1 秒）
     BAT: 14,           // 角色的飛行（紅翼蝠王）：飛行途中位置由伺服器決定，打不到也抓不到
     AIR: 4,            // 全員——處刑！的滯空
     DRAGON: 5,         // 炎龍貫拳衝出去
@@ -511,7 +530,7 @@
    * 目前狀態下的移動速度倍率與能否衝刺。伺服器與客戶端預測共用這個函式。
    *   s: { blocking, steady, swinging, act(正在做的動作代號，見 ACT), stunned,
    *        frozen(被壓制、壓制別人或衝刺中，移動由伺服器決定), flinch(受擊硬直時的速度倍率，0 = 沒有),
-   *        eqMove(裝備 × 角色 × 角色技能強化 × 角色被動的速度倍率), holdMove(按住角色技能瞄準、或持續施放角色技能時的速度倍率) }
+   *        eqMove(裝備 × 角色 × 角色技能強化 × 角色被動 × 寒氣的速度倍率), holdMove(按住角色技能瞄準、持續施放、或蓄力時的速度倍率) }
    */
   function moveMods(wIdx, s) {
     var w = WEAPONS[wIdx], m = w.moveMult, sprint = true;
@@ -525,6 +544,7 @@
       else if (s.act === ACT.FOCUS) { m *= SKILLS.headshot.moveMult; sprint = false; }
       else if (s.act === ACT.CHAR_HOLD) { m *= s.holdMove || 1; sprint = false; }      // 按住角色技能瞄準：倍率是角色技能的 holdMoveMult
       else if (s.act === ACT.CHAR_CAST) m *= s.holdMove || 1;                           // 持續施放角色技能（永恆血夜）：倍率是角色技能的 moveMult，照樣可以衝刺
+      else if (s.act === ACT.CHAR_WIND) { m *= s.holdMove || 1; sprint = false; }       // 角色技能蓄力中（毀滅之戟）：倍率是角色技能的 chargeMoveMult
     }
     if (s.flinch) { m *= s.flinch; sprint = false; }      // s.flinch 傳 CFG.FLINCH_MULT
     if (s.eqMove) m *= s.eqMove;

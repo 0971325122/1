@@ -23,13 +23,15 @@
   var hitMark = 0, killMark = false, critMark = false;
   var state = {
     ents: [], vis: vis, corpses: corpses, corpseN: 0, cam: cam, now: 0, supplies: 0, me: null,
-    items: EMPTY, nearItem: 0, grenades: EMPTY, smokes: EMPTY, smokeNow: 0, fogs: EMPTY, fogNow: 0, peek: null, aimPt: null
+    items: EMPTY, nearItem: 0, grenades: EMPTY, smokes: EMPTY, smokeNow: 0, fogs: EMPTY, fogNow: 0, peek: null, aimPt: null,
+    frosts: EMPTY, frostNow: 0, spears: []               // 寒氣、飛行中的長戟（溫迪戈的毀滅之戟）
   };
+  var spearOf = {};                                    // 主人編號 → 他擲出去、還在飛的那一把（state.spears 裡的同一個物件）
   var myLast = { x: PA.MAP.PW / 2, y: PA.MAP.PH / 2 };  // 自己最後的位置（死亡時鏡頭留在這裡）
   // 每幀重複使用的物件，避免一直配置新的
   var names = {}, prompt = { x: 0, y: 0, text: '', color: '' }, peek = { x: 0, y: 0, r: 30 }, mouseO = { x: 0, y: 0 }, mv = { x: 0, y: 0 };
   var ovl = { og: null, w: 0, h: 0, k: 1, names: names, showNames: true, mouse: null, spread: 0, hitMark: 0, killMark: false, critMark: false, prompt: null };
-  var hudS = { skills: null, cds: null, th: null, slots: null, mode: null, ss: -1, fo: 0, maxHp: 100, stMax: 100, char: null, cc: -1, cf: 0, bl: 0, bh: 0, ps: 0 };
+  var hudS = { skills: null, cds: null, th: null, slots: null, mode: null, ss: -1, fo: 0, maxHp: 100, stMax: 100, char: null, cc: -1, cf: 0, bl: 0, bh: 0, ps: 0, dk: 0 };
   // 吸血鬼的增益、減益各用什麼顏色（特效、飄字、HUD 都用這一組）：硬血術、飽腹感、優雅的晚宴；血渴、迫切的飢餓、劇烈的渴望
   var BUFF_COL = ['#c8102e', '#ff6b7a', '#f2c037', '#f2c037'], DEBUFF_COL = ['#9aa3b8', '#b668e8', '#ff3b40', '#ff3b40'];
   var slotCache = { key: '', list: [] };
@@ -43,7 +45,7 @@
       shotT: -9, skT: -9, chargeT: -9, chargedCue: false, spawnT: -9, dripT: 0, stepT: 0,
       grabT: -9, grabCode: 0, grabTarget: 0, punchT: -9, punchSide: 1, punchFin: false, downBy: 0, downAng: 0, ghostT: -9, dashT: -9,
       dashCode: 0, dashPow: 1, chargeCode: 0, leap: null, airH: 0, airK: 0, landT: -9, focusT: -9, fxT: 0, rumbleT: 0,
-      moteT: 0, moteN: 0
+      moteT: 0, moteN: 0, chewT: 0
     });
   }
   var nameCache = {};                                  // 玩家離開後名單就沒有他了，訊息列還是要叫得出名字
@@ -135,6 +137,40 @@
     }
   }
 
+// ------------------------------------------------------------------ 飛行中的長戟（毀滅之戟）
+  // 伺服器在擲出去的當下就決定了落點，所以去程照事件給的起點、落點、秒數自己推；回程追著主人現在的位置飛，回到手上的事件到了就拿掉
+  function dropSpear(owner) {
+    var s = spearOf[owner]; if (!s) return;
+    delete spearOf[owner];
+    var i = state.spears.indexOf(s); if (i >= 0) state.spears.splice(i, 1);
+  }
+  function addSpear(owner, ph, x, y) {
+    dropSpear(owner);
+    var s = { o: owner, ph: ph, x: x, y: y, x0: x, y0: y, x1: x, y1: y, t0: nowS(), dur: 0.1, ang: 0, spin: 0, hide: false, speed: 520 };
+    spearOf[owner] = s; state.spears.push(s);
+    return s;
+  }
+  function updateSpears(dt, t) {
+    for (var i = state.spears.length - 1; i >= 0; i--) {
+      var s = state.spears[i];
+      if (s.ph === 1) {
+        var k = Math.min(1, (t - s.t0) / s.dur);
+        s.x = s.x0 + (s.x1 - s.x0) * k; s.y = s.y0 + (s.y1 - s.y0) * k;
+        if (k < 1 && !document.hidden) FX.spearTrail(s.x, s.y - 7, s.ang);
+        if (t - s.t0 > s.dur + 0.5) dropSpear(s.o);          // 落地的事件沒收到（離太遠）：不要一直掛在那裡
+      } else {
+        var own = entOf(s.o);
+        s.spin += dt * 26;
+        if (own && own.alive) {
+          var dx = own.x - s.x, dy = own.y - s.y, d = Math.sqrt(dx * dx + dy * dy), st = s.speed * dt;
+          if (d <= Math.max(8, st)) s.hide = true;           // 到手邊了：等「回到手上」的事件
+          else { s.x += dx / d * st; s.y += dy / d * st; s.ang = Math.atan2(dy, dx); if (!document.hidden) FX.spearTrail(s.x, s.y - 7, s.ang); }
+        }
+        if (t - s.t0 > 5) dropSpear(s.o);
+      }
+    }
+  }
+
   function addCorpse(x, y, ang, t, color, push, ch) {
     var c;
     if (state.corpseN < CORPSE_MAX) { c = corpses[state.corpseN] || (corpses[state.corpseN] = {}); state.corpseN++; }
@@ -222,6 +258,12 @@
       FX.voidHit(hx, hy, dir); FX.blood(hx, hy, dir, 2.4, true); FX.blood(hx, hy, dir + 0.5, 1.4, true); FX.blood(hx, hy, dir - 0.5, 1.4, true);
       FX.impact(hx, hy, dir, 2);
       if (mine) { FX.hitstop(0.1); FX.slowmo(0.22); }
+    } else if (skill === 'charskill' && att && charOfId(att).skill && charOfId(att).skill.kind === 'hurl') {      // 毀滅之戟：被長戟貫穿、或被落地的衝擊震到
+      FX.spearHit(hx, hy, dir); FX.blood(hx, hy, dir, Math.min(3, pow * 1.2), true);
+      if (dmg >= 100) { FX.blood(hx, hy, dir + 0.5, 1.6, true); FX.blood(hx, hy, dir - 0.5, 1.6, true); }
+      FX.impact(hx, hy, dir, Math.min(2, 0.8 + dmg / 60));
+      Audio.play('dashhit', hx, hy);
+      if (mine) { FX.shake(4 + dmg / 14, 0.3); FX.hitstop(dmg >= 100 ? 0.09 : 0.05); if (dmg >= 100 && att === me) FX.slowmo(0.12); } else if (nearCam(hx, hy, 220)) FX.shake(2.5, 0.2);
     } else if (skill === 'charskill') {                 // 角色專屬技能（衝刺撞擊、範圍衝擊）：顏色看攻擊者的角色
       var ccol = (att && charOfId(att).skill && charOfId(att).skill.color) || '#f2c037';
       FX.blood(hx, hy, dir, pow * 1.2, true);
@@ -259,7 +301,7 @@
       else if (skill === 'dragon') FX.dmg(hx, hy - 4, dmg + '!', crit ? CRIT_COL : '#ff8a3c', 1.7 + dmg / 160);
       else if (skill === 'deathfog') dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#b668e8', 1, false);
       else if (river) dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#ff6b7a', 1, false);
-      else if (fin && skill) FX.dmg(hx, hy - 4, dmg + '!', crit ? CRIT_COL : (skill === 'charskill' ? '#e5484d' : '#ff8a3c'), skill === 'charskill' ? 2.3 : 1.9);
+      else if (fin && skill) FX.dmg(hx, hy - 4, dmg + '!', crit ? CRIT_COL : (skill === 'charskill' ? ((att && charOfId(att).skill && charOfId(att).skill.kind === 'hurl') ? '#9fd8ff' : '#e5484d') : '#ff8a3c'), skill === 'charskill' ? 2.3 : 1.9);
       else dmgNumber(id, att, dmg, hx, hy, col, 1 + dmg / 60, crit);
     }
     if (id === me) { if (skill !== 'deathfog' && !river) { FX.shake(Math.min(14, 2 + dmg / 10), 0.18); Audio.play('hurt'); } HUD.hurt(dmg); }
@@ -403,6 +445,13 @@
           if (id === me) HUD.toast(ck.name + '　瞄準中（放開就施放' + (Touch && Touch.active ? '' : '，右鍵取消') + '）', '#e5484d');
           break;
         }
+        if (cph === 5) {                                  // 開始蓄力、時間到自動放出去（毀滅之戟）
+          v.chargeT = t;
+          if (p && !quiet) { Audio.play('chargebig', p.x, p.y, undefined, id === me ? 0.9 : 0.6); FX.ring(p.x, p.y + 3, 22, 6, 0.3, ccl); }
+          if (id !== me && p && !quiet && nearCam(p.x, p.y, 260)) Audio.play('warn');
+          if (id === me) HUD.toast(ck.name + '　蓄力中（' + (Touch && Touch.active ? '按舉盾' : '右鍵') + '取消）', ccl);
+          break;
+        }
         if (cph === 4) { if (id === me) HUD.toast(e[3] === 1 ? ck.name + '　已取消' : ck.name + '被打斷了', '#aab4c4'); break; }
         if (cph === 0) {
           if (id === me) {
@@ -428,6 +477,10 @@
             Audio.play('charged', p.x, p.y, undefined, id === me ? 1 : 0.7);
           } else if (ck.kind === 'collapse') {               // 特效在 cx 事件（以坍縮的位置為準）
             Audio.play('release', p.x, p.y); FX.ring(p.x, p.y, 14, 3, 0.2, '#e5484d');
+          } else if (ck.kind === 'hurl') {                   // 毀滅之戟：擲出去的那一下；飛行、落地、飛回來在 hl 事件
+            if (ent) FX.spearThrow(p.x + Math.cos(ent.aim) * 8, p.y + Math.sin(ent.aim) * 8 - 3, ent.aim);
+            Audio.play('release', p.x, p.y); Audio.play('swing', p.x, p.y, Net.weapon, 1);
+            if (id === me) FX.shake(4, 0.2);
           } else if (ck.kind === 'bloodnight') {             // 永恆血夜：發動的那一下；之後每一幀的血河在 updateVis 和 render.js
             FX.bloodNight(p.x, p.y, ck.radius);
             Audio.play('slambig', p.x, p.y, undefined, 0.8); Audio.play('chargebig', p.x, p.y, undefined, id === me ? 0.9 : 0.6);
@@ -454,6 +507,45 @@
         if (quiet) break;
         if (fph === 1) { FX.batBurst(e[6], e[7], false); Audio.play('dash', e[6], e[7], undefined, id === me ? 1 : 0.6); }
         else { FX.batBurst(e[3], e[4], true); FX.dust(e[3], e[4] + 4, 4, 30); if (id === me) camSnap = false; }
+        break;
+      }
+      case 'hl': {                                        // 擲出去的長戟：['hl', 主人, 階段(1 擲出 2 落地 3 開始飛回 4 回到手上 5 消失), x, y, ...]
+        var hph = e[2], hx2 = e[3], hy2 = e[4], hk = charOfId(id).skill, hs;
+        if (hph === 1) {
+          hs = addSpear(id, 1, hx2, hy2); hs.x1 = e[5]; hs.y1 = e[6]; hs.dur = Math.max(0.03, e[7] || 0.1); hs.t0 = t;
+          hs.ang = Math.atan2(e[6] - hy2, e[5] - hx2); hs.speed = (hk && hk.returnSpeed) || 520;
+        } else if (hph === 2) {
+          dropSpear(id);                                    // 插在地上的那一把跟著寒氣的清單畫
+          if (quiet) break;
+          FX.spearLand(hx2, hy2, e[6] || (hk && hk.blastRadius) || 46);
+          Audio.play('slambig', hx2, hy2, undefined, 0.75);
+          if (nearCam(hx2, hy2, 110)) FX.shake(9, 0.4); else if (nearCam(hx2, hy2, 260)) FX.shake(4.5, 0.3); else if (nearCam(hx2, hy2, 460)) FX.shake(2, 0.22);
+          if (id === me && !e[5]) HUD.toast('落地的衝擊沒有震到人', '#aab4c4');
+        } else if (hph === 3) {
+          hs = addSpear(id, 3, hx2, hy2); hs.t0 = t; hs.speed = (hk && hk.returnSpeed) || 520;
+          p = posOf(id); if (p) hs.ang = Math.atan2(p.y - hy2, p.x - hx2);
+          if (!quiet) { FX.spearCatch(hx2, hy2); FX.dust(hx2, hy2 + 2, 5, 30); Audio.play('dash', hx2, hy2, undefined, 0.6); }
+        } else if (hph === 4) {
+          dropSpear(id);
+          if (!quiet) { FX.spearCatch(hx2, hy2 - 3); Audio.play('swap', hx2, hy2, undefined, id === me ? 1 : 0.6); }
+          if (id === me) HUD.toast('長戟回到手上', '#9fd8ff');
+        } else { dropSpear(id); if (!quiet) FX.dust(hx2, hy2, 4, 24); }
+        break;
+      }
+      case 'eat': {                                       // 食人巫術：['eat', 擊殺者, 被吃的人, 回復量, 屍體 x, y, 有沒有拿到生命上限加成, 這一條命第幾個擊殺]
+        var dvd = charOfId(id).devour; p = posOf(id);
+        v = V(id); v.chewT = 0;
+        if (p && !quiet) {
+          FX.devour(e[4], e[5], p.x, p.y);
+          Audio.play('flayfin', p.x, p.y, undefined, id === me ? 0.9 : 0.5); Audio.play('item', p.x, p.y, 3, id === me ? 1 : 0.5);
+          if (FX.seen(p.x, p.y)) FX.number(p.x, p.y - 14, '+' + (e[3] || 0), '#ff6b7a', 1.3);
+          if (e[6]) { FX.gorge(p.x, p.y); Audio.play('charged', p.x, p.y, undefined, id === me ? 1 : 0.6); if (FX.seen(p.x, p.y)) FX.number(p.x, p.y - 24, '生命上限 +' + (dvd ? dvd.hpBonus : ''), '#ffd0d6', 1.1); }
+        }
+        if (id === me) {
+          HUD.toast('食用 ' + nameOf(e[2]) + '　生命 +' + (e[3] || 0), '#ff6b7a');
+          if (e[6] && dvd) HUD.toast(dvd.name + '　生命上限 +' + dvd.hpBonus, '#ffd0d6', 'kill');
+          FX.shake(3, 0.25);
+        }
         break;
       }
       case 'kh': {                                        // 角色被動的擊殺回血：['kh', id, 回復量]
@@ -552,6 +644,7 @@
         var heavy = !!dW && (dW.type === 'skill' || dW.type === 'throw' || dW.damage >= 45);
         addCorpse(dx, dy, ddir, t, (id - 1) % 16, heavy ? 14 : 7, Net.roster[id] ? Net.roster[id].ch : 0);
         v = vis[id]; if (v) { v.downBy = 0; v.grabTarget = 0; v.leap = null; v.airH = 0; v.chargeCode = 0; }
+        dropSpear(id);
         if (!quiet) {
           FX.bloodPool(dx, dy, heavy);
           if (heavy) { FX.ring(dx, dy, 3, 20, 0.25, '#e5484d'); FX.dust(dx, dy, 6, 50); }
@@ -612,7 +705,7 @@
         break;
       }
       case 'map': HUD.toast('地圖：' + PA.MAP.name, '#9fe8ff'); break;      // 換圖本身由 Net 的 map 通知處理
-      case 'left': HUD.feed([nameOf(id), '離開了戰場']); delete vis[id]; break;
+      case 'left': HUD.feed([nameOf(id), '離開了戰場']); delete vis[id]; dropSpear(id); break;
       case 'gone': HUD.feed([nameOf(id), '斷線了']); break;
       case 'back': HUD.feed([nameOf(id), '重新連線了']); break;
     }
@@ -625,6 +718,7 @@
     var half = (sw.arc + extra) * Math.PI / 360, a = e.aim, r = sw.range, pid = e.id, face = Math.cos(a) < 0 ? -1 : 1;
     var follow = function () { return posOf(pid); };
     var tx = e.x + Math.cos(a) * (r - 2), ty = e.y + Math.sin(a) * (r - 2);
+    if (style === 'guard') style = 'thrust';               // 戟與盾的長戟：刺擊和橫掃跟長柄武器一樣
     if (style === 'sweep' || (style === 'thrust' && extra)) {
       FX.arc(follow, a - v.swingSide * half, a + v.swingSide * half, r + 2, sw.active + 0.07, sw.arcColor || (blunt(sw) ? '#dcae6e' : '#eef2f8'), sw.damage >= 45 || v.swingFin ? 3 : 2);
     } else if (style === 'heavy') {                       // 重武器：由上往下的大弧，砸到地面揚塵
@@ -693,7 +787,16 @@
           if (e.me && t - v.rumbleT > 0.2) { v.rumbleT = t; FX.shake(1.1, 0.2); }
         }
       }
-      if (e.ps && t - v.moteT > 0.07) {                   // 角色被動的增益、減益：身上持續冒的小粒子（腳下、頭上的圖案在 render.js）
+      if (e.act === ACT.CHAR_WIND) {                      // 毀滅之戟蓄力中：冰屑往舉起來的戟尖聚；自己的畫面越來越抖
+        var wkk = charOfId(e.id).skill, wk = wkk ? Math.min(1, (t - v.chargeT) / (wkk.charge || 1)) : 0, wl = 24 - 10 * wk;
+        FX.frostGather(e.x + Math.cos(e.aim) * wl, e.y + Math.sin(e.aim) * wl - 3 * wk, wk); if (wk > 0.5) FX.frostGather(e.x + Math.cos(e.aim) * wl, e.y + Math.sin(e.aim) * wl - 3 * wk, wk);
+        if (e.me && wk > 0.6 && t - v.rumbleT > 0.1) { v.rumbleT = t; FX.shake(0.9, 0.1); }
+      }
+      if ((e.fl & FL.CHILL) && Math.random() < 0.35) FX.frostMote(e.x, e.y);          // 站在寒氣裡：身上飄冰晶
+      var cdv = charOfId(e.id).devour;
+      if (cdv && (e.ps & 4) && t - v.chewT > 0.11) { v.chewT = t; FX.chew(e.x, e.y, e.aim); }          // 進食中：嘴邊的血和碎肉
+      if (cdv && (e.ps & 1) && Math.random() < 0.12) FX.mote(e.x, e.y - 6, 'ember', Math.random() < 0.6 ? '#c8102e' : '#14121c');   // 生命上限加成：身上冒黑紅的火星
+      if (e.ps && !cdv && charOfId(e.id).passive && t - v.moteT > 0.07) {                   // 角色被動的增益、減益：身上持續冒的小粒子（腳下、頭上的圖案在 render.js）
         v.moteT = t; v.moteN++;
         if ((e.ps & 1) && v.moteN % 9 === 0) FX.mote(e.x, e.y + 3, 'ember', '#8c1220');       // 硬血術：暗紅的碎屑
         if ((e.ps & 2) && v.moteN % 7 === 0) FX.mote(e.x, e.y, 'wisp', '#ff6b7a');            // 飽腹感：紅色的熱氣
@@ -779,6 +882,7 @@
     } else { state.ents = EMPTY; lastMatchState = -1; }
 
     updateVis(dt, t);
+    if (state.spears.length) updateSpears(dt, t);
     FX.update(dt, state.ents);
     if (hitMark > 0) hitMark -= dt;
     for (var i = state.corpseN - 1; i >= 0; i--) if (t - corpses[i].t > 8) {      // 過期的屍體：跟最後一具交換後縮短
@@ -792,6 +896,7 @@
     state.items = Net.joined ? (Net.items || EMPTY) : EMPTY;
     state.smokes = Net.joined ? (Net.smokes || EMPTY) : EMPTY; state.smokeNow = t;
     state.fogs = Net.joined ? (Net.fogs || EMPTY) : EMPTY; state.fogNow = t;
+    state.frosts = Net.joined ? (Net.frosts || EMPTY) : EMPTY; state.frostNow = t;
     state.grenades = (Net.joined && Net.grenades && Net.grenades.length) ? Net.grenadeList() : EMPTY;
     if (me && me.alive) { peek.x = me.x; peek.y = me.y; state.peek = peek; } else state.peek = null;
     state.aimPt = (me && me.alive && Input.enabled) ? aimPt : null;
@@ -824,6 +929,7 @@
       h.maxHp = mm.mh || Net.eq.maxHp || CFG.MAX_HP; h.stMax = Net.eq.stMax || CFG.STAMINA_MAX;      // 生命與體力上限看角色（有被動的角色：伺服器直接給現在的上限）
       h.fc = mm.fc === undefined ? -1 : mm.fc;                                              // 角色的飛行：冷卻秒數（-1 = 沒有）
       h.bl = mm.bl || 0; h.bh = mm.bh || 0; h.ps = Net.mine[8] || 0;                        // 角色被動：層數、幾秒沒造成傷害、目前的增益與減益
+      h.dk = mm.dk || 0;                                                                    // 食人巫術：這一條命殺了幾個人
       h.char = Net.char; h.cc = mm.cc === undefined ? -1 : mm.cc; h.cf = mm.cf || (Net.myAct() === ACT.CHAR_HOLD ? 1 : 0);         // 角色技能：冷卻、效果剩餘秒數
       h.skills = Net.skillsNow(); h.cds = mm.cds; h.ch = mm.ch; h.sk = mm.sk; h.ss = mm.ss === undefined ? -1 : mm.ss; h.fo = mm.fo || 0; h.th = mm.th || null; h.fb = mm.fb || 0; h.cb = mm.cb || 0; h.gg = mm.gg || 0;
       h.slots = slotList(); h.mode = Net.mode; h.mapName = PA.MAP.name; h.mstate = Net.match.state; h.left = Net.match.left; h.round = Net.match.round;
@@ -842,7 +948,7 @@
     if (full) { for (k in vis) delete vis[k]; nameCache = {}; }
     else for (k in vis) { vis[k].has = false; vis[k].downBy = 0; vis[k].grabTarget = 0; }
     state.corpseN = 0; lastNum = {}; FX.reset(); camSnap = true; acc = 0; hitMark = 0; zoomHold = 0;
-    state.ents = EMPTY;
+    state.ents = EMPTY; state.spears.length = 0; spearOf = {};
   }
 
   function goMenu(msg) {

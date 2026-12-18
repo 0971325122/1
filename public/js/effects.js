@@ -30,6 +30,7 @@
   // 全員——處刑！蓄力、瞄準眉心開啟時 game.js 會把它放大（視野擴大），畫面、特效、觸控都讀這裡。
   var View = PA.View = { w: CFG.VIEW_W, h: CFG.VIEW_H, z: 1 };
   var CRIMSON = ['#ffd0d6', '#ff6b7a', '#e5484d', '#c8102e', '#8c1220', '#5a0c18'];      // 吸血鬼：血紅色，由亮到暗
+  var ICE = ['#ffffff', '#dff4ff', '#9fd8ff', '#5fb0e8', '#3a78b8', '#24486e'];              // 溫迪戈：冰藍色，由亮到暗
   var FIRE = ['#ffffff', '#fff6d0', '#ffe9a0', '#ffc94a', '#ff9a2e', '#f0621e', '#c9341a', '#6b2b1f', '#3a2a2a'];
 
   function rnd(a, b) { return a + Math.random() * (b - a); }
@@ -459,6 +460,84 @@
       for (var i = 0; i < 12; i++) { var a = rnd(0, 6.283), sp = rnd(40, 130); spawn('spark', x, y, Math.cos(a) * sp, Math.sin(a) * sp - 20, rnd(0.25, 0.5), 4, i & 1 ? col : '#14121c', true); }
     },
 
+    // ---------------------------------------------------------------- 溫迪戈（V0.6）：毀滅之戟、寒氣、進食。冰藍色為主，進食是血紅色。
+    // 毀滅之戟蓄力中：冰屑往舉起來的戟尖聚（tx, ty = 戟尖），k = 蓄了多少（0~1）
+    frostGather: function (tx, ty, k) {
+      if (!seen(tx, ty)) return;
+      var a = rnd(0, 6.283), d = rnd(8, 16 + 8 * k), life = rnd(0.18, 0.32);
+      spawn('spark', tx + Math.cos(a) * d, ty + Math.sin(a) * d, -Math.cos(a) * d / life, -Math.sin(a) * d / life, life, 0, ICE[1 + (Math.random() * 3 | 0)], Math.random() < 0.3 + 0.4 * k);
+    },
+    // 擲出去的那一下：手邊一圈冰環，往後噴一把冰屑
+    spearThrow: function (x, y, dir) {
+      if (!seen(x, y)) return;
+      FX.ring(x, y, 3, 20, 0.22, '#dff4ff'); FX.ring(x, y, 2, 12, 0.16, '#9fd8ff');
+      for (var i = 0; i < 14; i++) { var a = dir + Math.PI + rnd(-0.8, 0.8), sp = rnd(40, 160); spawn('spark', x, y, Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.2, 0.45), 4, ICE[1 + (Math.random() * 4 | 0)], i & 1); }
+    },
+    // 飛行中的長戟：每一幀呼叫，後面拖一條冰霧和碎冰
+    spearTrail: function (x, y, dir) {
+      if (!seen(x, y)) return;
+      var bx = -Math.cos(dir), by = -Math.sin(dir), n = q() === 0 ? 1 : 3, i;
+      for (i = 0; i < n; i++) spawn('spark', x + bx * rnd(0, 14) + rnd(-2, 2), y + by * rnd(0, 14) + rnd(-2, 2), bx * rnd(10, 60) + rnd(-12, 12), by * rnd(10, 60) + rnd(-12, 12), rnd(0.18, 0.4), 3, ICE[1 + (Math.random() * 4 | 0)], Math.random() < 0.4);
+      if (Math.random() < 0.6) spawn('dust', x + bx * 6, y + by * 6, rnd(-6, 6), -rnd(4, 14), rnd(0.3, 0.6), 2, Math.random() < 0.5 ? '#dff4ff' : '#9fd8ff', true);
+    },
+    // 被長戟穿過去的人：一道冰藍的貫穿線、碎冰從背後噴出去
+    spearHit: function (x, y, dir) {
+      if (!seen(x, y)) return;
+      trail(x - Math.cos(dir) * 12, y - Math.sin(dir) * 12, x + Math.cos(dir) * 16, y + Math.sin(dir) * 16);
+      FX.ring(x, y, 2, 16, 0.2, '#dff4ff'); FX.ring(x, y, 2, 9, 0.14, '#ffffff');
+      for (var i = 0; i < 16; i++) { var a = dir + rnd(-0.5, 0.5), sp = rnd(70, 240); spawn('spark', x, y, Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.15, 0.4), 4, ICE[(Math.random() * 5) | 0], Math.random() < 0.5); }
+    },
+    // 長戟落地：一圈衝擊往外炸開，地面裂開結霜，冰刺從地上竄起來
+    spearLand: function (x, y, r) {
+FX.crack(x, y);
+      if (!seen(x, y)) return;
+      blasts.push({ x: x, y: y, r: r * 0.3, age: 0, dur: 0.16, k: 1 });
+      FX.ring(x, y, 4, r + 6, 0.3, '#ffffff'); FX.ring(x, y, 3, r, 0.38, '#9fd8ff'); FX.ring(x, y, 2, r * 0.7, 0.3, '#5fb0e8'); FX.ring(x, y, 8, r * 1.2, 0.5, '#24486e');
+      var n = Math.round(46 * QMULT[q()]), i, a, sp, dd;
+      for (i = 0; i < n; i++) { a = rnd(0, 6.283); sp = rnd(80, 300); spawn('spark', x, y, Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.2, 0.55), 3.4, ICE[(Math.random() * 5) | 0], Math.random() < 0.5); }
+      n = Math.round(20 * QMULT[q()]);
+      for (i = 0; i < n; i++) { a = rnd(0, 6.283); dd = rnd(4, r * 0.85); spawn('spark', x + Math.cos(a) * dd, y + Math.sin(a) * dd, rnd(-6, 6), -rnd(60, 170), rnd(0.25, 0.6), 2.5, ICE[(Math.random() * 3) | 0], true); }   // 往上竄的冰刺
+      n = Math.round(14 * QMULT[q()]);
+      for (i = 0; i < n; i++) { a = rnd(0, 6.283); sp = rnd(20, 80); spawn('dust', x, y, Math.cos(a) * sp, Math.sin(a) * sp - 6, rnd(0.5, 1.0), 3, Math.random() < 0.5 ? '#dff4ff' : '#9fd8ff', true); }
+    },
+    // 長戟從地上拔起來飛回去 / 回到手上：一圈往內收的冰光
+    spearCatch: function (x, y) {
+      if (!seen(x, y)) return;
+      FX.ring(x, y, 16, 3, 0.2, '#9fd8ff'); FX.ring(x, y, 9, 2, 0.14, '#ffffff');
+      for (var i = 0; i < 8; i++) { var a = rnd(0, 6.283), sp = rnd(20, 80); spawn('spark', x, y - 2, Math.cos(a) * sp, Math.sin(a) * sp - 20, rnd(0.2, 0.4), 4, ICE[1 + (Math.random() * 3 | 0)], i & 1); }
+    },
+    // 站在寒氣裡的人：腳邊結霜、身上飄冰晶
+    frostMote: function (x, y) {
+      if (!seen(x, y)) return;
+      spawn('spark', x + rnd(-6, 6), y + rnd(-6, 5), rnd(-6, 6), rnd(4, 16), rnd(0.35, 0.7), 1, ICE[1 + (Math.random() * 2 | 0)], Math.random() < 0.3);
+      if (Math.random() < 0.4) spawn('dust', x + rnd(-5, 5), y + 4, rnd(-10, 10), -rnd(2, 8), rnd(0.4, 0.8), 2, '#dff4ff', false);
+    },
+    // 食人巫術：屍體的血肉被扯出來，一塊一塊飛進溫迪戈嘴裡（tx, ty）
+    devour: function (x, y, tx, ty) {
+      if (!seen(x, y) && !seen(tx, ty)) return;
+      FX.ring(x, y, 3, 14, 0.3, '#c8102e'); FX.ring(tx, ty, 14, 3, 0.35, '#e5484d');
+      var n = q() === 0 ? 10 : 22, i, life, sx, sy;
+      for (i = 0; i < n; i++) {
+        life = rnd(0.3, 0.75); sx = x + rnd(-5, 5); sy = y + rnd(-4, 4);
+        spawn(i % 3 === 0 ? 'blood' : 'spark', sx, sy, (tx - sx) / life + rnd(-26, 26), (ty - 4 - sy) / life + rnd(-26, 26) - 30 * life, life, 0, i % 4 === 0 ? '#ffd0d6' : CRIMSON[2 + (Math.random() * 3 | 0)], i % 2 === 0);
+      }
+      if (S().blood) for (i = 0; i < 4; i++) addDecal(x + rnd(-7, 7), y + rnd(-6, 6), Math.random() < 0.4 ? 6 : 3);
+    },
+    // 進食中：嘴邊的血往下滴、碎肉四濺（每隔一小段時間呼叫一次）
+    chew: function (x, y, dir) {
+      if (!seen(x, y)) return;
+      var mx = x + Math.cos(dir) * 4, my = y + Math.sin(dir) * 4 - 3, i;
+      for (i = 0; i < 3; i++) spawn('blood', mx + rnd(-2, 2), my + rnd(-1, 2), rnd(-26, 26), rnd(-30, 20), rnd(0.25, 0.5), 2, bloodCol(), i === 0);
+      spawn('spark', mx, my, rnd(-8, 8), rnd(18, 40), rnd(0.3, 0.5), 0, '#c8102e', false);
+      if (S().blood && Math.random() < 0.5) addDecal(mx + rnd(-3, 3), y + 5 + rnd(-2, 2), 4);
+    },
+    // 食人巫術殺夠多人、生命上限提高的那一下：血紅的光柱往上衝，一圈一圈往外擴
+    gorge: function (x, y) {
+      if (!seen(x, y)) return;
+      FX.ring(x, y, 4, 30, 0.5, '#e5484d'); FX.ring(x, y, 3, 20, 0.4, '#ffd0d6'); FX.ring(x, y, 2, 40, 0.65, '#8c1220');
+      for (var i = 0; i < 30; i++) { var a = rnd(0, 6.283), d = rnd(2, 10); spawn('spark', x + Math.cos(a) * d, y + Math.sin(a) * d * 0.6 + 3, Math.cos(a) * 12, -rnd(50, 170), rnd(0.4, 0.9), 1.5, CRIMSON[(Math.random() * 4) | 0], i & 1); }
+    },
+
     ring: function (x, y, r0, r1, dur, col) { if (rings.length < 64 && seen(x, y)) rings.push({ x: x, y: y, r0: r0, r1: r1, dur: dur, age: 0, c: col }); },
     flash: function (x, y, ang, size) { if (flashes.length < 64 && seen(x, y)) flashes.push({ x: x, y: y, ang: ang, s: size, age: 0, dur: 0.06 }); },
     // 揮擊弧光。follow 是函式，回傳目前中心點 {x, y}
@@ -795,6 +874,48 @@
           var ea = r2() * 6.283, ed = r2() * f.r * 0.8, ep = (nowS * (0.5 + r2() * 0.6) + r2()) % 1;
           g.globalAlpha = (1 - ep) * 0.8 * Math.min(1, lf / 0.9);
           g.fillRect(Math.round(f.x + Math.cos(ea) * ed), Math.round(f.y + Math.sin(ea) * ed - ep * 12), 1, 1);
+        }
+      }
+      g.globalAlpha = 1;
+    },
+
+/*
+     * 寒氣（溫迪戈的毀滅之戟落地後留下的）：畫在地上、人的腳下。一片淡藍的霜、幾塊比較白的冰面、邊界一圈慢慢轉的虛線、
+     * 一顆一顆閃爍的冰晶、貼著地面往外飄的冷霧。frosts: [{x, y, r, until, born}]，nowS 和 until 同一個時間基準。
+     */
+    drawFrost: function (g, cam, frosts, nowS) {
+      if (!frosts || !frosts.length) return;
+      var i, j, f, a, d;
+      for (i = 0; i < frosts.length; i++) {
+        f = frosts[i];
+        var left = f.until - nowS; if (left <= 0) continue;
+        if (f.x + f.r + 8 < cam.x || f.y + f.r + 8 < cam.y || f.x - f.r - 8 > cam.x + View.w || f.y - f.r - 8 > cam.y + View.h) continue;
+        var age = nowS - (f.born || nowS), grow = Math.min(1, 0.35 + age / 0.25), fade = Math.min(1, left / 0.8), R = f.r * grow;
+        var rr = PA.Sprites.rng(((f.x * 29 + f.y * 13) | 0) + 5);
+        g.globalAlpha = 0.2 * fade; g.fillStyle = '#5fb0e8'; pdisc(g, f.x, f.y, R);
+        g.globalAlpha = 0.16 * fade; g.fillStyle = '#9fd8ff'; pdisc(g, f.x, f.y, R * 0.72);
+        g.fillStyle = '#dff4ff';
+        for (j = 0; j < 6; j++) {                               // 幾塊比較白的冰面
+          a = rr() * 6.283; d = rr() * R * 0.6;
+          g.globalAlpha = (0.14 + 0.06 * Math.sin(nowS * 2 + j)) * fade; pdisc(g, f.x + Math.cos(a) * d, f.y + Math.sin(a) * d, R * (0.12 + rr() * 0.14));
+        }
+        var n = Math.max(16, Math.round(R * 6.283 / 2)), ph = (nowS * 7) | 0;
+        g.globalAlpha = 0.85 * fade; g.fillStyle = '#dff4ff';
+        for (j = 0; j < n; j++) { if (((j + ph) % 4) >= 2) continue; a = j * 6.283 / n; g.fillRect(Math.round(f.x + Math.cos(a) * R), Math.round(f.y + Math.sin(a) * R), 1, 1); }
+        g.globalAlpha = 0.5 * fade; g.fillStyle = '#5fb0e8';
+        for (j = 0; j < n; j++) { if (((j + n - ph % n) % 6) >= 2) continue; a = j * 6.283 / n; g.fillRect(Math.round(f.x + Math.cos(a) * (R - 3)), Math.round(f.y + Math.sin(a) * (R - 3)), 1, 1); }
+        for (j = 0; j < (q() === 0 ? 10 : 22); j++) {           // 冰晶：十字形，一閃一閃
+          a = rr() * 6.283; d = Math.sqrt(rr()) * R * 0.92;
+          var tw = (nowS * (0.7 + rr() * 0.9) + rr()) % 1, cx = Math.round(f.x + Math.cos(a) * d), cy = Math.round(f.y + Math.sin(a) * d);
+          if (tw > 0.55) continue;
+          g.globalAlpha = (1 - tw / 0.55) * fade; g.fillStyle = '#ffffff'; g.fillRect(cx, cy, 1, 1);
+          if (tw < 0.25) { g.fillStyle = '#9fd8ff'; g.fillRect(cx - 1, cy, 1, 1); g.fillRect(cx + 1, cy, 1, 1); g.fillRect(cx, cy - 1, 1, 1); g.fillRect(cx, cy + 1, 1, 1); }
+        }
+        for (j = 0; j < 8; j++) {                               // 冷霧：貼著地面慢慢往外飄
+          a = rr() * 6.283; var mp = (nowS * (0.25 + rr() * 0.3) + rr()) % 1;
+          d = R * (0.25 + 0.8 * mp);
+          g.globalAlpha = 0.3 * (1 - mp) * fade; g.fillStyle = '#dff4ff';
+          g.fillRect(Math.round(f.x + Math.cos(a) * d) - 1, Math.round(f.y + Math.sin(a) * d * 0.9), 3, 1);
         }
       }
       g.globalAlpha = 1;

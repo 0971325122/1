@@ -88,7 +88,7 @@ function press(room, p, bit, n) { p.in.bits |= bit; run(room, n || 2); p.in.bits
     assert(d.stats.hp === CFG.MAX_HP && d.stats.speed === CFG.BASE_SPEED && d.stats.stamina === CFG.STAMINA_MAX && d.stats.staminaRegen === CFG.STAMINA_REGEN && d.stats.staminaDrain === CFG.STAMINA_DRAIN,
       '預設角色的數值要和 shared/config.js 一樣：' + JSON.stringify(d.stats));
     assert(d.skill === null, '預設角色不該有專屬技能');
-    assert(Object.keys(d.look).every((k) => k === 'build' ? d.look[k] === 1 : d.look[k] === null), '預設角色的外觀應該全部照玩家編號自動決定：' + JSON.stringify(d.look));
+    assert(Object.keys(d.look).every((k) => k === 'build' || k === 'size' ? d.look[k] === 1 : d.look[k] === null), '預設角色的外觀應該全部照玩家編號自動決定：' + JSON.stringify(d.look));
     const m = CH.mods('default');
     assert(m.maxHp === 100 && m.stMax === 100 && m.moveMult === 1 && m.drainMult === 1 && m.regenMult === 1, '預設角色的倍率應該全是 1：' + JSON.stringify(m));
     return '生命 ' + d.stats.hp + '、移速 ' + d.stats.speed + '、體力 ' + d.stats.stamina + '；正式角色 ' + listBefore.length + ' 個';

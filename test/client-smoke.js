@@ -437,17 +437,17 @@ function runDesktop() {
   const wcards = ws ? ws.querySelectorAll('.lb-codex-card') : [];
   check('配置頁列出武器自帶的技能（匕首、狙擊步槍各一個）', wcards.length === 2 && /抽筋剝皮/.test(ws.textContent) && /瞄準眉心/.test(ws.textContent), wcards.length + ' 個');
   check('配置頁找不到碎顱猛擊', !/碎顱/.test(P.$('pane-loadout').textContent));
-  // ---- V0.4：角色選擇。正式清單是預設角色和吸血鬼（V0.5）；這裡在頁面和頁面裡的對戰程式各加同一筆測試角色，
+  // ---- V0.4：角色選擇。正式清單是預設角色、吸血鬼（V0.5）和溫迪戈（V0.6）；這裡在頁面和頁面裡的對戰程式各加同一筆測試角色，
   //      確認「加一筆資料」之後大廳、HUD、觸控按鈕都會自己長出來
   const chars0 = P.$('lo-chars') ? P.$('lo-chars').querySelectorAll('.lb-char') : [];
-  check('配置頁有角色選擇：選單是預設角色和吸血鬼（測試用角色「利刃」沒開開關看不到），預設角色已經選著', chars0.length === PA.CHARACTERS.visible().length && chars0.length === 2 && !P.$('pane-loadout').textContent.includes('利刃') && chars0[0].classList.contains('on') && chars0[0].getAttribute('data-id') === 'default' && chars0[1].getAttribute('data-id') === 'vampire' && /永恆血夜/.test(chars0[1].textContent) && /血之歡喜/.test(chars0[1].textContent),
+  check('配置頁有角色選擇：選單是預設角色、吸血鬼和溫迪戈（測試用角色「利刃」沒開開關看不到），預設角色已經選著', chars0.length === PA.CHARACTERS.visible().length && chars0.length === 3 && !P.$('pane-loadout').textContent.includes('利刃') && chars0[0].classList.contains('on') && chars0[0].getAttribute('data-id') === 'default' && chars0[1].getAttribute('data-id') === 'vampire' && /永恆血夜/.test(chars0[1].textContent) && /血之歡喜/.test(chars0[1].textContent),
     chars0.length + ' 個角色；說明「' + P.text('lo-char-detail').slice(0, 60) + '…」');
   check('預設角色的說明：數值和現在一樣、沒有專屬技能', /生命\s*100/.test(P.text('lo-char-detail')) && /沒有專屬技能/.test(P.text('lo-char-detail')), P.text('lo-char-detail'));
   PA.CHARACTERS.define(TEST_CHAR); P.win.PA_SOLO_SIM.require('/shared/characters.js').define(TEST_CHAR);
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="play"]')); P.run(2);
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="loadout"]')); P.run(2);
   const chars1 = P.$('lo-chars').querySelectorAll('.lb-char');
-  check('加一筆角色資料：配置頁多一張角色卡（有外觀預覽）', chars1.length === 3 && chars1[2].getAttribute('data-id') === 't_smoke' && !!chars1[2].querySelector('canvas') && /煙霧測試員/.test(chars1[2].textContent), chars1.length + ' 張');
+  check('加一筆角色資料：配置頁多一張角色卡（有外觀預覽）', chars1.length === 4 && chars1[3].getAttribute('data-id') === 't_smoke' && !!chars1[3].querySelector('canvas') && /煙霧測試員/.test(chars1[3].textContent), chars1.length + ' 張');
   P.click(P.doc.querySelector('#lo-chars [data-id="t_smoke"]')); P.run(2);
   const cdet = P.text('lo-char-detail');
   check('選了新角色：顯示它的數值和專屬技能（V）', P.doc.querySelector('#lo-chars [data-id="t_smoke"]').classList.contains('on') && /生命\s*130/.test(cdet) && /測試強化/.test(cdet) && /冷卻\s*6 秒/.test(cdet) && /移動速度\s*×1\.3/.test(cdet), cdet);
@@ -457,7 +457,8 @@ function runDesktop() {
   P.click(P.doc.querySelector('#lo-chars [data-id="default"]')); P.run(2);          // 換回預設角色再進場（後面先測預設角色的 HUD）
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="codex"]'));
   P.run(2);
-  check('圖鑑有角色一欄（預設角色、吸血鬼、測試角色）', /角色（3）/.test(P.$('pane-codex').textContent) && /吸血鬼/.test(P.$('pane-codex').textContent) && /血之歡喜/.test(P.$('pane-codex').textContent) && !!P.$('codex-chars'));
+  check('圖鑑有角色一欄（預設角色、吸血鬼、溫迪戈、測試角色）', /角色（4）/.test(P.$('pane-codex').textContent) && /吸血鬼/.test(P.$('pane-codex').textContent) && /血之歡喜/.test(P.$('pane-codex').textContent) && !!P.$('codex-chars'));
+  check('圖鑑的溫迪戈：專屬武器「戟與盾」、兩個被動、毀滅之戟的說明都列出來', /溫迪戈/.test(P.$('pane-codex').textContent) && /戟與盾/.test(P.$('pane-codex').textContent) && /不屈/.test(P.$('pane-codex').textContent) && /食人巫術/.test(P.$('pane-codex').textContent) && /毀滅之戟/.test(P.$('pane-codex').textContent) && /免疫攻擊/.test(P.$('pane-codex').textContent));
   const codex = P.$('pane-codex').textContent;
   check('圖鑑列出 7 個技能，沒有碎顱猛擊', /技能（7）/.test(codex) && /全員——處刑！/.test(codex) && /炎龍貫拳/.test(codex) && !/碎顱/.test(codex));
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="play"]'));

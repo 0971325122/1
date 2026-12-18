@@ -270,6 +270,11 @@
       out.push(['擊退', String(w.knockback)]);
       if (w.stun > 0) out.push(['暈眩', num(w.stun, 2) + ' 秒']);
       if (w.chain) out.push(['連段', w.chain.length + ' 段']);
+      if (w.shield && w.charOnly) {                               // 角色專屬的盾（戟與盾）：舉起來擋多寬、擋多少
+        var immune = !w.braceBullet && !w.braceSniper && !w.braceMelee && !w.braceSkill;
+        out.push(['舉盾（右鍵）', '正面 ' + w.braceArc + '° 內' + (immune ? '免疫攻擊' : '大幅減傷') + (w.passiveArc > 0 ? '' : '；沒舉起來不減傷')]);
+        out.push(['舉盾時移動', '×' + num(w.braceMoveMult, 2) + '，不能衝刺']);
+      }
     }
     out.push(['暴擊率', pct(critOf(w))]);
     if (w.moveMult !== 1) out.push(['移動速度', '×' + num(w.moveMult, 2)]);
@@ -349,6 +354,13 @@
       out.push(['傷害', '每秒 ' + num(k.dps) + ' 生命' + (k.pure ? '（無視護甲與盾牌）' : '')]);
       out.push(['施放期間', '可以移動，不能攻擊']);
       if (k.damageTaken !== 1) out.push(['施放期間受到的傷害', '×' + num(k.damageTaken, 2) + (k.damageTaken < 1 ? '（減傷 ' + num((1 - k.damageTaken) * 100) + '%）' : '')]);
+    } else if (k.kind === 'hurl') {
+      out.push(['操作', '按一下開始蓄力，' + num(k.charge) + ' 秒後自動擲向準星']); out.push(['取消', '蓄力中按右鍵，冷卻 ' + num(k.cancelCooldown) + ' 秒']);
+      out.push(['飛行', '最遠 ' + num(k.range) + ' px，穿透敵人，牆擋得住']); out.push(['貫穿傷害', '每人 ' + num(k.damage)]);
+      out.push(['落地衝擊', '半徑 ' + num(k.blastRadius) + ' px，' + num(k.blastDamage) + ' 傷害' + (k.blastStun ? '，暈眩 ' + num(k.blastStun, 2) + ' 秒' : '')]);
+      if (k.frostTime > 0) out.push(['寒氣', '半徑 ' + num(k.frostRadius) + ' px，留 ' + num(k.frostTime) + ' 秒，敵人移速 −' + num(k.frostSlow * 100) + '%']);
+      out.push(['飛回', '落地 ' + num(k.stay) + ' 秒後自動飛回，途中每人 ' + num(k.returnDamage) + ' 傷害']);
+      out.push(['長戟不在手上時', '不能攻擊，可以舉盾']);
     }
     return out;
   }
@@ -384,6 +396,21 @@
       if (P.buffs.length) { add(pb, h('div', 'lb-desc dim', '增益（層數到了就生效，可以同時有好幾項）')); add(pb, statLine(P.buffs.map(function (b) { return [b.at + ' 層　' + b.name, b.desc]; }))); }
       if (P.debuffs.length) { add(pb, h('div', 'lb-desc dim', P.stepDown ? '減益（增益掉光之後還是沒造成傷害，一項一項加上去；再造成傷害就全部清除）。秒數從最後一項增益消失算起' : '減益（太久沒造成傷害，一項一項加上去；再造成傷害就全部清除）')); add(pb, statLine(P.debuffs.map(function (b, i) { return [num(P.starve * (i + 1)) + ' 秒　' + b.name, b.desc]; }))); }
       add(info, pb);
+    }
+    if (c.resist) {                                            // 被動「不屈」：擊退、暈眩、硬直打折
+      var rs = c.resist, rb = h('div', 'lb-char-skill'), mult = function (v) { return v <= 0 ? '完全免疫' : (v === 1 ? '不變' : '×' + num(v, 2)); };
+      add(rb, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', 'resist', 24), h('b', null, rs.name), rs.en ? h('span', 'dim', rs.en) : null));
+      if (rs.desc) add(rb, h('div', 'lb-desc', rs.desc));
+      add(rb, statLine([['擊退', mult(rs.knockback)], ['暈眩時間', mult(rs.stun)], ['受擊硬直', mult(rs.flinch)]]));
+      add(info, rb);
+    }
+    if (c.devour) {                                            // 被動「食人巫術」：擊殺回血、殺夠多人生命上限提高
+      var dv = c.devour, vb = h('div', 'lb-char-skill'), vf = [['每次擊殺', '回復生命上限的 ' + num(dv.heal * 100) + '%（' + num(c.stats.hp * dv.heal) + '）' + (dv.time > 0 ? '，' + num(dv.time, 2) + ' 秒內吃完' : '')]];
+      add(vb, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', 'devour', 24), h('b', null, dv.name), dv.en ? h('span', 'dim', dv.en) : null));
+      if (dv.desc) add(vb, h('div', 'lb-desc', dv.desc));
+      if (dv.hpBonus) vf.push(['同一條命第 ' + (dv.after + 1) + ' 個擊殺起', '生命上限 +' + dv.hpBonus + '（' + c.stats.hp + ' → ' + (c.stats.hp + dv.hpBonus) + '），死亡後歸零']);
+      add(vb, statLine(vf));
+      add(info, vb);
     }
     if (c.flight) {                                            // 飛行（紅翼蝠王）
       var fl = c.flight, fb = h('div', 'lb-char-skill');

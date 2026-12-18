@@ -488,8 +488,20 @@
    * 「利刃」用到的額外造型：head 'mask'（防毒面具）、longCoat（長風衣下襬）、hoses（頭和背後的軟管）、sheath（腰間的刀鞘）。
    * 「吸血鬼」用到的：head 'slick'（後梳短髮，露出額頭和整張臉，暗紅的眼睛）、cape（高領披風：豎起來的領子、披在肩上、拖到身後）、
    *   lining（披風內襯的顏色：領子內側和下襬的邊看得到）。
+   * 「溫迪戈」用到的：head 'antler'（鹿角鐵盔：整顆頭包住，面甲的縫裡兩點冰藍的光，兩側各一支分岔的鹿角；鹿角的顏色是 look.hair）、
+   *   plate（厚重的舊鎧甲：兩片大肩甲、背上的鐵板、鏽斑；鏽的顏色是 look.accent）、
+   *   size（整個人放大：格子從 16×16 變成 24×24，回傳的 cell 就是格子邊長，畫的人要照它取圖）。
    */
-  var HEAD_STYLES = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick'];
+  var HEAD_STYLES = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler'];
+  // 點 (x, y) 到線段的距離（畫鹿角用）
+  function segDist(x, y, x0, y0, x1, y1) {
+    var dx = x1 - x0, dy = y1 - y0, t = ((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy);
+    t = t < 0 ? 0 : (t > 1 ? 1 : t);
+    var px = x0 + dx * t - x, py = y0 + dy * t - y;
+    return Math.sqrt(px * px + py * py);
+  }
+  // 鹿角（右邊那一支；左邊鏡射）：主幹從鐵盔側面往外、往後長，末端往前彎；中段一根往前的分岔，後面一根短的
+  var ANTLER = [[0.3, 1.8, -0.6, 4.4], [-0.6, 4.4, 0.4, 7.0], [-0.1, 3.0, 1.9, 3.9], [-0.6, 4.4, -2.1, 5.6], [-0.2, 5.6, 1.5, 6.1]];
   function css(a) { return 'rgb(' + a[0] + ',' + a[1] + ',' + a[2] + ')'; }
   function lookOf(chIdx) { var C = PA.CHARACTERS; return (C && C.at(chIdx || 0).look) || {}; }
   function lookColors(colorIdx, look) {
@@ -517,19 +529,23 @@
     // 披風：外面是外套的顏色，內襯另外一個顏色；後梳短髮的眼睛
     var lining = look.lining ? hex(look.lining) : shade(look.coat || col[1], 1.6), liningD = look.lining ? shade(look.lining, 0.62) : shade(look.coat || col[1], 1.1);
     var capeL = look.coat ? shade(look.coat, 0.9) : shade(col[0], 0.86), capeD = look.coat ? shade(look.coat, 0.66) : shade(col[1], 0.7), eyeC = [176, 22, 42];
+    // 溫迪戈：放大倍率與格子大小、鐵盔和鎧甲的明暗、鏽斑、鹿角、面甲縫裡的冰藍光
+    var sc = look.size > 1 ? look.size : 1, S2 = sc > 1 ? 24 : S, C2 = S2 / 2;
+    var ironL = shade(look.coat || col[0], 1.32), ironH = shade(look.coat || col[0], 1.7), ironD = shade(look.coat || col[1], 0.62), rust = look.accent ? hex(look.accent) : [107, 74, 58];
+    var bone = hair, boneD = shade(lc.hair, 0.62), frostEye = [159, 216, 255];
 
-    var sheet = mk(S * POSES, S * 8), g = ctxOf(sheet);
-    var white = mk(S * POSES, S * 8), gw = ctxOf(white);
+    var sheet = mk(S2 * POSES, S2 * 8), g = ctxOf(sheet);
+    var white = mk(S2 * POSES, S2 * 8), gw = ctxOf(white);
 
     for (var dir = 0; dir < 8; dir++) for (var pose = 0; pose < POSES; pose++) {
       var th = dir * Math.PI / 4, cs = Math.cos(th), sn = Math.sin(th);
-      var img = g.createImageData(S, S), d = img.data, filled = new Uint8Array(S * S);
+      var img = g.createImageData(S2, S2), d = img.data, filled = new Uint8Array(S2 * S2);
       var stride = pose >= 2 ? [2.3, 0, -2.3, 0][pose - 2] : 0;
       var twist = pose >= 2 ? [0.16, 0, -0.16, 0][pose - 2] : 0;
       var ry = (pose === 1 ? 4.3 : 4.6) * build, rx = 2.8 * Math.min(1.1, Math.max(0.92, build)), ct = Math.cos(twist), st = Math.sin(twist);
-      for (var py = 0; py < S; py++) for (var px = 0; px < S; px++) {
-        var wx = px + 0.5 - C, wy = py + 0.5 - C;
-        var lx = wx * cs + wy * sn, ly = -wx * sn + wy * cs;
+      for (var py = 0; py < S2; py++) for (var px = 0; px < S2; px++) {
+        var wx = px + 0.5 - C2, wy = py + 0.5 - C2;
+        var lx = (wx * cs + wy * sn) / sc, ly = (-wx * sn + wy * cs) / sc;      // 放大的角色：把座標縮回去，所有形狀就跟著變大
         var lightSide = (wx + wy) < 0.4; // 光從左上來
         var c = null, ex, ey;
         // 頭
@@ -548,7 +564,18 @@
             if (ex > 0.6 && ex < 1.7 && Math.abs(ey) > 0.7 && Math.abs(ey) < 1.7) c = lens;
             else if (ex < -0.6 && Math.abs(Math.abs(ey) - 1.0) < 0.5) c = ((px + py) & 1) ? hoseL : hoseD;
           }
+          else if (style === 6) {                                     // 鹿角鐵盔：整顆頭包在鐵盔裡，頭頂一道稜線，面甲一條橫縫、裡面兩點冰藍的光
+            c = lightSide ? ironL : ironD;
+            if (Math.abs(ey) < 0.42 && ex < 1.0) c = lightSide ? ironH : ironL;
+            if (ex > 1.05 && ex < 1.8 && Math.abs(ey) < 1.65) c = Math.abs(ey) > 0.5 && Math.abs(ey) < 1.3 ? frostEye : out;
+            else if (((px * 5 + py * 11 + dir * 3) % 13) === 0) c = rust;
+          }
           else { c = ex > 1.5 ? skin : (lightSide ? capH : capC); if (style === 2 && Math.abs(ey) < 0.6 && ex < 1.2) c = [150, 162, 144]; }
+        }
+        // 鹿角：從鐵盔兩側長出去
+        if (!c && style === 6) {
+          var ay = Math.abs(ly), an;
+          for (an = 0; an < ANTLER.length && !c; an++) if (segDist(lx, ay, ANTLER[an][0], ANTLER[an][1], ANTLER[an][2], ANTLER[an][3]) < 0.36) c = lightSide ? bone : boneD;
         }
         // 帽簷
         if (!c && style === 1 && lx > 2.6 && lx < 4.6 && Math.abs(ly) < 1.9) c = capC;
@@ -580,7 +607,17 @@
         // 軀幹（肩膀）
         if (!c) {
           var tx2 = (lx + 0.4) * ct + ly * st, ty2 = -(lx + 0.4) * st + ly * ct;
-          if ((tx2 * tx2) / (rx * rx) + (ty2 * ty2) / (ry * ry) <= 1) {
+          if (look.plate && (tx2 * tx2) / (rx * rx * 1.25) + (ty2 * ty2) / (ry * ry * 1.12) <= 1) {
+            // 厚重的舊鎧甲：兩片大肩甲（外緣一道亮邊、一顆鉚釘）、背上的鐵板、胸口的暗色甲片，到處是鏽斑
+            var sh2 = Math.abs(ty2);
+            if (sh2 > 2.3 * build) c = sh2 > ry * 1.06 - 0.8 ? (lightSide ? ironL : ironD) : (lightSide ? ironL : jacketD);
+            else if (tx2 < -1.3) c = lightSide ? jacketD : ironD;
+            else c = lightSide ? jacket : jacketD;
+            if (sh2 > 2.3 * build && Math.abs(sh2 - 3.5 * build) < 0.4 && Math.abs(tx2 - 0.9) < 0.4) c = ironH;
+            else if (Math.abs(sh2 - 2.3 * build) < 0.32) c = out;
+            else if (((px * 7 + py * 13 + dir * 5) % 11) === 0) c = rust;
+          }
+          else if ((tx2 * tx2) / (rx * rx) + (ty2 * ty2) / (ry * ry) <= 1) {
             c = lightSide ? jacket : jacketD;
             if (tx2 < -1.5 && Math.abs(ty2) < 2.1) { c = pack; if (look.hoses && tx2 < -2.2 && Math.abs(Math.abs(ty2) - 1.4) < 0.4) c = [160, 20, 38]; }   // 背包（利刃：背上的裝置，兩顆紅燈）
             else if (Math.abs(Math.abs(ty2) - 2.6 * build) < 0.5 && tx2 > -1.3) c = strap; // 背帶（角色的強調色）
@@ -599,20 +636,20 @@
           ex = lx - (0.9 - stride); ey = ly + 2.0;
           if (!c && (ex * ex) / 3.0 + (ey * ey) / 1.5 <= 1) c = boots;
         }
-        if (c) { var k = (py * S + px) * 4; d[k] = c[0]; d[k + 1] = c[1]; d[k + 2] = c[2]; d[k + 3] = 255; filled[py * S + px] = 1; }
+        if (c) { var k = (py * S2 + px) * 4; d[k] = c[0]; d[k + 1] = c[1]; d[k + 2] = c[2]; d[k + 3] = 255; filled[py * S2 + px] = 1; }
       }
       // 外框
-      var wimg = gw.createImageData(S, S), wd = wimg.data;
-      for (py = 0; py < S; py++) for (px = 0; px < S; px++) {
-        var idx = py * S + px, kk = idx * 4;
+      var wimg = gw.createImageData(S2, S2), wd = wimg.data;
+      for (py = 0; py < S2; py++) for (px = 0; px < S2; px++) {
+        var idx = py * S2 + px, kk = idx * 4;
         if (filled[idx]) { wd[kk] = 255; wd[kk + 1] = 255; wd[kk + 2] = 255; wd[kk + 3] = 255; continue; }
-        var near = (px > 0 && filled[idx - 1]) || (px < S - 1 && filled[idx + 1]) || (py > 0 && filled[idx - S]) || (py < S - 1 && filled[idx + S]);
+        var near = (px > 0 && filled[idx - 1]) || (px < S2 - 1 && filled[idx + 1]) || (py > 0 && filled[idx - S2]) || (py < S2 - 1 && filled[idx + S2]);
         if (near) { d[kk] = out[0]; d[kk + 1] = out[1]; d[kk + 2] = out[2]; d[kk + 3] = 255; wd[kk] = 255; wd[kk + 1] = 255; wd[kk + 2] = 255; wd[kk + 3] = 255; }
       }
-      g.putImageData(img, pose * S, dir * S);
-      gw.putImageData(wimg, pose * S, dir * S);
+      g.putImageData(img, pose * S2, dir * S2);
+      gw.putImageData(wimg, pose * S2, dir * S2);
     }
-    return { sheet: sheet, white: white };
+    return { sheet: sheet, white: white, cell: S2 };
   }
 
   // 屍體（頭朝右，繪製時再旋轉）
@@ -633,6 +670,12 @@
     r(15, 4, 4, 6, lc.hair); r(17, 5, 2, 4, skin);
     if (look && look.head === 'slick') { r(16, 5, 3, 4, skin); r(18, 5, 1, 1, '#b0162a'); r(18, 8, 1, 1, '#b0162a'); }
     if (look && look.head === 'mask') { r(18, 5, 1, 1, '#e5484d'); r(18, 8, 1, 1, '#e5484d'); }
+    if (look && look.head === 'antler') {                         // 溫迪戈：鐵盔、兩支鹿角、肩甲
+      var ir = css(shade(look.coat || col[0], 1.32)), bn = look.hair || '#d8d0bc';
+      r(15, 4, 4, 6, b1); r(15, 4, 4, 2, ir); r(18, 5, 1, 1, '#9fd8ff'); r(18, 8, 1, 1, '#9fd8ff');
+      r(14, 1, 1, 3, bn); r(15, 0, 3, 1, bn); r(17, 1, 1, 2, bn); r(14, 10, 1, 3, bn); r(15, 13, 3, 1, bn); r(17, 11, 1, 2, bn);
+      r(11, 2, 3, 3, ir); r(11, 9, 3, 3, ir);
+    }
     if (look && look.sheath) r(4, 11, 8, 1, look.sheath);
     r(9, 6, 3, 3, PAL.blood[1]);
     return c;
@@ -650,6 +693,7 @@
     if (look && look.cape) { var ln2 = look.lining || '#7a0f1c'; r(3, 2, 9, 10, b1); r(3, 2, 9, 3, b0); r(3, 10, 5, 2, ln2); r(13, 4, 1, 6, ln2); }
     r(15, 4, 4, 6, lc.hair); r(17, 5, 2, 4, skin);   // 頭
     if (look && look.head === 'slick') r(16, 5, 3, 4, skin);
+    if (look && look.head === 'antler') { r(15, 4, 4, 6, b1); r(15, 4, 4, 2, css(shade(look.coat || col[0], 1.32))); r(15, 0, 3, 1, look.hair || '#d8d0bc'); r(15, 13, 3, 1, look.hair || '#d8d0bc'); }
     r(13, 2, 4, 2, skin); r(13, 10, 4, 2, skin);                  // 兩隻手護著頭
     r(13, 2, 1, 2, b0); r(13, 10, 1, 2, b1);
     return c;
@@ -703,6 +747,21 @@
     // 31 利爪（吸血鬼的專屬武器）：蒼白的手，三根帶血的長爪
     list[31] = { img: pix(['....ooooo.', '.oootSSXXo', 'otttoooo..', 'ottttSSXXo', 'otttoooo..', '.oootSSXXo', '....ooooo.'], WP), px: 1, py: 3, hold: 4, len: 8 };
     list[30] = list[31];
+    // 32 戟與盾（溫迪戈的專屬武器）：黑鐵長桿、暗紅纏帶，前端一片斧刃、一根長刺，背面一個倒鉤。握在右手；
+    //    另一手的大盾是 .shield（從上面看是一長條：黑鐵盾面、亮邊、中間一道暗紅的橫紋、兩顆鉚釘），由 render.js 分開畫
+    list[32] = {
+      img: pix([
+        '.............................oooooo....',
+        '............................oSSSSSso...',
+        '............................oSssssggo..',
+        'ooooooooooooooooooooooooooooosssggooooo',
+        'omGmmGmmmmmmmmmmmmmmmmmmmXXXGgggggsSSSSo',
+        'oooooooooooooooooooooooooooooggggoooooo',
+        '............................oGggo......',
+        '.............................ooo.......'
+      ], WP), px: 10, py: 4, hold: 3, len: 29,
+      shield: { img: pix(['.oooo.', 'omGGSo', 'omGGSo', 'omGGso', 'omGyso', 'omGGso', 'omGGSo', 'oXXXXo', 'oXXXXo', 'omGGSo', 'omGGso', 'omGyso', 'omGGso', 'omGGSo', 'omGGSo', '.oooo.'], WP), px: 2, py: 8 }
+    };
     list[26] = list[7];                                           // 瞄準眉心用狙擊步槍
     // 20 / 21 / 22 手上的破片／閃光／煙霧彈
     list[20] = { img: pix(['.oooo.', 'onnKyo', 'onKnKo', 'onnKko', '.oooo.'], WP), px: 2, py: 2, hold: 6, len: 4 };
@@ -746,6 +805,10 @@
     'passive:bloodfeast': ['.....rr.....', '.....rr.....', '....rrrr....', '....rwrr....', '...rrwrrr...', '...rwrrrR...', '..rrwrrrRR..', '..rrrrrrRR..', '..rrrrrRRR..', '..RrrrRRRR..', '...RRRRRR...', '....RRRR....'],
     // ---- V0.5.4：角色的飛行（紅翼蝠王）：一隻張開紅色翅膀的蝙蝠 ----
     'cfly:bat': ['............', 'R..........R', 'Rr...kk...rR', 'RrR.kkkk.RrR', 'RrrRkwkwRrrR', 'RrrrkkkkrrrR', '.RrrRkkRrrR.', '.R.R.kk.R.R.', '.....kk.....', '....k..k....', '............', '............'],
+// ---- V0.6：溫迪戈。投擲（毀滅之戟）、被動「不屈」（一面盾）、被動「食人巫術」（一張咬下去的嘴）
+    'ckind:hurl': ['.........ww.', '........wwGw', '..c....wGGw.', '.c.c..wGgw..', '..c..oGgo...', '....oGgo.c..', '...oGgo.c.c.', '..oGgo...c..', '.oGgo.......', 'oGgo...c....', 'ogo...c.c...', '.o.....c....'],
+    'passive:resist': ['............', '.oooooooooo.', '.oGGGGGGGgo.', '.oGwGGGGggo.', '.oGGGooGggo.', '.oGGoRRoggo.', '.oGGoRRoggo.', '.oGGGooGggo.', '..oGGGGggo..', '...oGGggo...', '....oggo....', '.....oo.....'],
+    'passive:devour': ['............', '.RRRRRRRRRR.', 'RrrrrrrrrrrR', 'RwrwrwrwrwrR', 'RwrwrwrwrwrR', 'RkkkkkkkkkkR', 'RkkkRRkkkkkR', 'RkkRrrRkkkkR', 'RwkwkwkwkwkR', 'RwrwrwrwrwrR', '.RrrrrrrrrR.', '..RRRRRRRR..'],
     'ckind:blast': ['.O...OO...O.', '..O.OyyO.O..', '...OyyyyO...', '.OOyywwyyOO.', 'OyyywwwwyyyO', 'OyywwwwwwyyO', 'OyyywwwwyyyO', '.OOyywwyyOO.', '...OyyyyO...', '..O.OyyO.O..', '.O...OO...O.', '............'],
     // ---- 拳頭（武器欄用；武器圖本身只有兩顆小拳套，放進圖示看不清楚）----
     'weapon:fists': ['............', '...oooooo...', '..orrrrrRo..', '.orrwrrrrRo.', '.orrrrrrrRo.', '.orrrrrrRRo.', '.oorrrrRRRo.', '.oroorrRRo..', '..oooooooo..', '..owwwwwGo..', '..owwwwwGo..', '..oooooooo..'],
@@ -846,8 +909,8 @@
   var portraitCache = {};
   function charPortrait(charId) {
     if (portraitCache[charId]) return portraitCache[charId];
-    var C = PA.CHARACTERS, ch = C ? C.get(charId) : null, c = mk(S, S), g = ctxOf(c);
-    g.drawImage(PA.Sprites.char(0, ch ? ch.idx : 0).sheet, 0, 2 * S, S, S, 0, 0, S, S);
+    var C = PA.CHARACTERS, ch = C ? C.get(charId) : null, sh = PA.Sprites.char(0, ch ? ch.idx : 0), n = sh.cell || S, c = mk(n, n), g = ctxOf(c);
+    g.drawImage(sh.sheet, 0, 2 * n, n, n, 0, 0, n, n);
     return (portraitCache[charId] = c);
   }
   // 角色技能的圖示：id 是角色代號。角色資料有自己畫的 icon 就用它，沒有就用技能種類的預設圖示。
@@ -865,11 +928,12 @@
   function drawChar(canvas, charId, colorIdx, pose, dir) {
     if (!canvas || !canvas.getContext) return;
     var g = canvas.getContext('2d'), Wc = canvas.width, Hc = canvas.height, C = PA.CHARACTERS;
-    var ch = C ? C.get(charId) : null, sheet = PA.Sprites.char(colorIdx || 0, ch ? ch.idx : 0).sheet;
+    var ch = C ? C.get(charId) : null, sh = PA.Sprites.char(colorIdx || 0, ch ? ch.idx : 0), sheet = sh.sheet, n = sh.cell || S;
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, Wc, Hc); g.imageSmoothingEnabled = false;
-    var k = Math.max(1, Math.floor(Math.min(Wc, Hc) / S));
-    g.fillStyle = 'rgba(10,8,16,0.38)'; g.fillRect((Wc - 9 * k) >> 1, ((Hc - S * k) >> 1) + 12 * k, 9 * k, 3 * k);
-    g.drawImage(sheet, (pose || 0) * S, (dir === undefined ? 2 : dir) * S, S, S, (Wc - S * k) >> 1, (Hc - S * k) >> 1, S * k, S * k);
+    // 放大倍率照標準的 16 格算：體型大的角色（24 格）在同樣大的框裡就真的比別人大一圈，超出框的部分（鹿角尖）會被切掉一點
+    var k = Math.max(1, Math.floor(Math.min(Wc, Hc) / (n > S ? S + 4 : S)));
+    g.fillStyle = 'rgba(10,8,16,0.38)'; g.fillRect((Wc - (n > S ? 12 : 9) * k) >> 1, ((Hc - S * k) >> 1) + (n > S ? 13 : 12) * k, (n > S ? 12 : 9) * k, 3 * k);
+    g.drawImage(sheet, (pose || 0) * n, (dir === undefined ? 2 : dir) * n, n, n, (Wc - n * k) >> 1, (Hc - n * k) >> 1, n * k, n * k);
   }
   function drawIcon(canvas, kind, id) {
     if (!canvas || !canvas.getContext) return;
