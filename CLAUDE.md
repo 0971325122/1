@@ -8,7 +8,8 @@
 - 以上都是雲端做好壓縮檔後套進 repo。
 - V0.4（角色系統；處刑可以提早放開、可以取消）：第一個直接在這個資料夾開發的版本。
 - V0.4.1：測試用角色「利刃」（預設關閉）。已 commit（`2d662ce`），V0.4.1、V0.4.2 都已 push 部署。
-- V0.5：正式角色「吸血鬼」（`VERSION` 0.5.0）。已 commit 在 main，還沒 push、沒部署（使用者要先玩過）。
+- V0.5：正式角色「吸血鬼」（`VERSION` 0.5.0）。已 commit（`68e0ac7`）並 push，2026-12-19 部署到 Render（`/healthz` 回報 0.5.0，主頁、`/?solo` 都開得起來）。
+- V0.5.1：吸血鬼的減益間隔 7 → 11 秒（`VERSION` 0.5.1）。已 commit 並 push（2026-12-19）。
 
 ## 線上與部署
 
@@ -34,8 +35,9 @@
 ## 吸血鬼（V0.5）
 
 - 使用者給的是完整規格，原話在下面的「V0.5 需求（使用者原話）」。
+- V0.5.1：使用者部署後說「將獲得減益的速度改為每十一秒」→ `passive.starve` 7 → 11（減益在 11／22／33 秒；滿血不打人約 42 秒餓死）。原話那一段的 7／14／21 秒是最初的規格，以這一條為準。
 - 資料全部在 `shared/characters.js` 的 `vampire`。這一版新增的通用欄位：`passive`（kind `bloodfeast`）、技能 kind `bloodnight`、外觀 `head: 'slick'`／`cape`／`lining`。
-- 製作端自己定的（使用者沒寫，還沒確認）：護甲 +30% = 護甲值 ×1.3（沒護甲時沒效果）；近戰範圍 +6 px；自動恢復每秒 2；傷害 +2 是每次命中；減益扣血會餓死（滿血不打人約 30 秒，`lethal`）；等人時飢餓不計時；永恆血夜是固定傷害（不看護甲和盾）、每 0.25 秒一跳、不算連擊。清單在 `CHANGELOG.md` 和 README 第 5 節。
+- 製作端自己定的（使用者沒寫，還沒確認）：護甲 +30% = 護甲值 ×1.3（沒護甲時沒效果）；近戰範圍 +6 px；自動恢復每秒 2；傷害 +2 是每次命中；減益扣血會餓死（滿血不打人約 42 秒，`lethal`）；等人時飢餓不計時；永恆血夜是固定傷害（不看護甲和盾）、每 0.25 秒一跳、不算連擊。清單在 `CHANGELOG.md` 和 README 第 5 節。
 - 伺服器邏輯在 `server/room.js` 的 `newFeast`／`syncFeast`／`feed`／`tickFeast`／`tickBloodNight`；畫面在 `render.js` 的 `drawStatusGround`／`drawStatusTop`／`drawBloodNight`、`effects.js` 的 `bloodNight`／`bloodRiver`、`game.js` 的 `bf` 事件、`hud.js` 的血宴面板。
 
 ## 測試用角色「利刃」（V0.4.1）

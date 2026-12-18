@@ -82,7 +82,7 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
   });
   await test('使用者指定的數字都在設定檔（shared/characters.js 的 vampire）', () => {
     assert(VA.stats.hp === 100 && VA.stats.speed === CH.base.speed && !VA.weapon, '生命 100、移速正常、沒有專屬武器');
-    assert(P && P.kind === 'bloodfeast' && P.name === '血之歡喜' && P.stack === '血宴' && P.per === 10 && P.max === 100 && P.starve === 7 && P.decay === 2, '被動：' + JSON.stringify([P.per, P.max, P.starve, P.decay]));
+    assert(P && P.kind === 'bloodfeast' && P.name === '血之歡喜' && P.stack === '血宴' && P.per === 10 && P.max === 100 && P.starve === 11 && P.decay === 2, '被動：' + JSON.stringify([P.per, P.max, P.starve, P.decay]));
     assert(P.buffs.length === 3 && B1.at === 15 && B2.at === 35 && B3.at === 60, '增益門檻：' + P.buffs.map((b) => b.at));
     assert(B1.name === '硬血術' && B1.armorMult === 1.3, '硬血術：護甲 +30%');
     assert(B2.name === '飽腹感' && B2.hpMult === 1.15 && B2.moveAdd === 0.05 && B2.damageAdd === 2, '飽腹感：生命 +15%、移速 +5%、傷害 +2');
@@ -277,7 +277,7 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
   });
   await test('從滿血完全不打人：大約 ' + (P.starve * 3) + ' 秒三項減益到齊，之後才會餓死', () => {
     duel(250); let deadAt = -1;
-    run(room, sec(40), (i) => { if (deadAt < 0 && !A.alive) deadAt = (i + 1) / TICK; });
+    run(room, sec(P.starve * 3 + 15), (i) => { if (deadAt < 0 && !A.alive) deadAt = (i + 1) / TICK; });
     assert(deadAt > P.starve * 3 && deadAt < P.starve * 3 + 10, '倒下的時間：' + deadAt);
     run(room, sec(CFG.RESPAWN_TIME) + 3);
     return '滿血不打人，' + deadAt.toFixed(1) + ' 秒後餓死';
