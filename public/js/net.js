@@ -18,8 +18,11 @@
   var FROZEN = FL.GRAB | FL.DOWN | FL.DASH;       // 位置完全由伺服器決定的狀態
   var ACT = PA.ACT;
   // 測試用角色的通關字串：網址的 ?test=xxx（只寫 ?test 就當成 '1'）。伺服器沒開 PA_TEST_CHARS 的話帶了也沒用。
+  // 擁有者代碼（V0.4.2）：在「設定 → 擁有者模式」輸入的那一組，存在這個瀏覽器（OWNER_KEY）；網址有 ?test= 的話以網址為準。
+  var OWNER_KEY = 'pixel-arena-owner-v1';
   var TEST_KEY = (function () {
-    try { var q = new URLSearchParams(window.location.search); return q.has('test') ? (q.get('test') || '1') : ''; } catch (e) { return ''; }
+    try { var q = new URLSearchParams(window.location.search); if (q.has('test')) return q.get('test') || '1'; } catch (e) { /* 繼續看存檔 */ }
+    try { var s = window.localStorage.getItem(OWNER_KEY); return typeof s === 'string' ? s.slice(0, 64) : ''; } catch (e2) { return ''; }
   })();
   // 快照第 8 欄是「正在做的動作」。滯空與落地硬直期間位置和方向也由伺服器決定。
   function actOf(row) { return (row && row[7]) || 0; }
@@ -145,16 +148,27 @@
   }
 
   // 問伺服器這條連線能不能用測試用角色；可以的話打開角色設定檔的開關，大廳的角色選單才會出現
-  function askCaps() {
+  function askCaps(cb) {
     request('caps', { tk: TEST_KEY }, true, function (res) {
       var on = !!(res && res.ok && res.testChars);
       if (PA.CHARACTERS.enableTest) PA.CHARACTERS.enableTest(on);
+      Net.caps = (res && res.ok) ? res : null;
       if (on !== Net.testChars) { Net.testChars = on; emit('caps', on); }
+      emit('owner', on);
+      if (cb) cb(res || { ok: false });
     });
   }
 
   var Net = PA.Net = {
     testChars: false,                     // 這條連線能不能用測試用角色（伺服器說了算）
+    caps: null,                           // 伺服器上次的回答 { testChars, all, codeSet, locked, solo }
+    get ownerCode() { return TEST_KEY; },
+    // 設定（或清掉）擁有者代碼：記在這個瀏覽器，馬上問伺服器對不對。cb(伺服器的回答)
+    setOwnerCode: function (code, cb) {
+      TEST_KEY = String(code || '').trim().slice(0, 64);
+      try { if (TEST_KEY) window.localStorage.setItem(OWNER_KEY, TEST_KEY); else window.localStorage.removeItem(OWNER_KEY); } catch (e) { /* 存不了就只在這次有效 */ }
+      if (online()) askCaps(cb); else if (cb) cb({ ok: false, error: '尚未連上伺服器' });
+    },
     status: 'connecting',                 // connecting | online | offline | error
     statusText: '連線中…',
     ping: -1,

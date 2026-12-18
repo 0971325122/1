@@ -187,7 +187,7 @@ class LocalServer {
         case 'saveLoadouts': fn({ ok: false, db: false, error: '單機模式的配置只存在這個瀏覽器' }); return;
         case 'title': fn({ ok: false }); return;
         case 'board': fn({ ok: true, db: false, sort: data && typeof data.sort === 'string' ? data.sort : 'kills', rows: [], matches: [] }); return;
-        case 'caps': fn({ ok: true, testChars: !!(data && typeof data === 'object' && data.tk) }); return;      // 單機：網址有 test 就開放測試用角色（只有自己和電腦對手）
+        case 'caps': fn({ ok: true, testChars: !!(data && typeof data === 'object' && data.tk), solo: true, codeSet: true }); return;      // 單機：網址有 test 就開放測試用角色（只有自己和電腦對手）
         case 'join': this.join(c, data, fn); return;
         case 'leave': this.leaveRoom(c, false); fn({ ok: true }); return;
         case 'i': if (c.player && this.room) this.room.onInput(c.player, data); return;

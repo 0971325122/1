@@ -160,6 +160,13 @@
           <select data-key="touchSize" data-type="number"><option value="0.85">小</option><option value="1">普通</option><option value="1.2">大</option></select></label>
         <label class="set"><span>攻擊鈕自動瞄準最近的敵人</span><input type="checkbox" data-key="autoAim"></label>
         <label class="set"><span>加入時全螢幕並鎖定橫向</span><input type="checkbox" data-key="fullscreen"></label>
+        <div class="set-group">擁有者模式</div>
+        <div class="set" id="owner-row">
+          <span>擁有者代碼</span>
+          <span class="owner-in"><input type="password" id="owner-code" maxlength="64" autocomplete="off" spellcheck="false" placeholder="輸入代碼">
+            <button type="button" id="owner-apply" class="ghost">套用</button><button type="button" id="owner-clear" class="ghost">清除</button></span>
+        </div>
+        <div id="owner-msg" class="owner-msg"></div>
         <div class="set-buttons">
           <button id="close-settings" type="button">返回</button>
           <button id="leave" type="button" class="ghost hidden">離開戰場</button>

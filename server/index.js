@@ -44,15 +44,33 @@ const CRIT_MODE = TEST_HOOKS && ['off', 'always'].indexOf(process.env.PA_TEST_CR
 // 測試用角色（shared/characters.js 裡 test: true 的角色，例如「利刃」）。預設關閉：角色選單看不到，硬塞進配置也帶不進場。
 //   PA_TEST_CHARS=1              這台伺服器上每個人都選得到（在自己電腦上測試用）
 //   PA_TEST_CHARS=<通關字串>      只有網址帶 ?test=<通關字串> 的人選得到（線上只開給自己；字串至少 4 個字）
+//
+// 擁有者模式（V0.4.2）：PA_OWNER_CODE=<擁有者代碼>（至少 4 個字）。在大廳「設定 → 擁有者模式」輸入這組代碼的人就能用測試用角色，
+// 不用改網址。跟 PA_TEST_CHARS=<通關字串> 是同一件事的兩個名字（兩個都設的話以 PA_OWNER_CODE 為準）；代碼只存在主機的環境變數，不寫在程式裡。
+// 防猜：同一個 IP 在 10 分鐘內猜錯 8 次，接下來 10 分鐘一律當成錯的（猜對也不行）。
 const TEST_CHARS_RAW = (process.env.PA_TEST_CHARS || '').trim();
+const OWNER_CODE_RAW = (process.env.PA_OWNER_CODE || '').trim();
 const TEST_CHARS_ALL = TEST_CHARS_RAW === '1';
-const TEST_CHARS_KEY = !TEST_CHARS_ALL && TEST_CHARS_RAW.length >= 4 ? TEST_CHARS_RAW : '';
+const TEST_CHARS_KEY = OWNER_CODE_RAW.length >= 4 ? OWNER_CODE_RAW : (!TEST_CHARS_ALL && TEST_CHARS_RAW.length >= 4 ? TEST_CHARS_RAW : '');
 if (TEST_CHARS_ALL) CHARS.enableTest(true);
-function testAllowed(tk) {
+const OWNER_TRIES = 8, OWNER_WINDOW_MS = 10 * 60 * 1000;
+const ownerFails = new Map();          // IP -> { n, since, until }
+function ownerLocked(ip) { const f = ownerFails.get(ip); return !!f && f.until > Date.now(); }
+// ip 有給就計算猜錯次數（真的連線都會給）
+function testAllowed(tk, ip) {
   if (TEST_CHARS_ALL) return true;
-  if (!TEST_CHARS_KEY || typeof tk !== 'string') return false;
+  if (!TEST_CHARS_KEY || typeof tk !== 'string' || !tk) return false;
+  if (ip && ownerLocked(ip)) return false;
   const a = Buffer.from(tk, 'utf8'), b = Buffer.from(TEST_CHARS_KEY, 'utf8');
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
+  const ok = a.length === b.length && crypto.timingSafeEqual(a, b);
+  if (!ok && ip) {
+    const now = Date.now();
+    let f = ownerFails.get(ip);
+    if (!f || now - f.since > OWNER_WINDOW_MS) { f = { n: 0, since: now, until: 0 }; ownerFails.set(ip, f); }
+    if (++f.n >= OWNER_TRIES) { f.until = now + OWNER_WINDOW_MS; f.n = 0; f.since = now; log('擁有者代碼猜錯太多次，暫時鎖定', ip); }
+    if (ownerFails.size > 5000) ownerFails.clear();
+  } else if (ok && ip) ownerFails.delete(ip);
+  return ok;
 }
 const HEARTBEAT_MS = 2000;       // 伺服器心跳間隔
 const BAD_PACKET_LIMIT = 20;     // 累積這麼多個格式不合法的封包就斷線
@@ -284,7 +302,10 @@ io.on('connection', (socket) => {
   // ---- 這條連線能不能用測試用角色（大廳用它決定角色選單要不要顯示；真正把關在加入房間時）
   socket.on('caps', (data, cb) => {
     if (!allow(false)) return;
-    fn(cb)({ ok: true, testChars: testAllowed(data && typeof data === 'object' ? data.tk : undefined) });
+    const tk = data && typeof data === 'object' ? data.tk : undefined;
+    const on = testAllowed(tk, ip);
+    // codeSet：這台伺服器有沒有設擁有者代碼（大廳用它決定要不要顯示「這台伺服器沒有開放」）；locked：猜錯太多次，暫時鎖定
+    fn(cb)({ ok: true, testChars: on, all: TEST_CHARS_ALL, codeSet: !!TEST_CHARS_KEY, locked: !on && ownerLocked(ip) });
   });
 
   // ---- 進出房間
@@ -322,7 +343,7 @@ io.on('connection', (socket) => {
     if (!legacy || data.loadout) {
       let src = data.loadout && typeof data.loadout === 'object' ? data.loadout : null;
       if (store.enabled && ident && Number.isInteger(data.slot)) src = store.loadoutAt(ident.id, data.slot) || src;
-      loadout = Loadout.normalize(src, { testChars: testAllowed(data.tk) });      // 測試用角色：沒有權限的人會被換回預設角色
+      loadout = Loadout.normalize(src, { testChars: testAllowed(data.tk, ip) });      // 測試用角色：沒有權限的人會被換回預設角色
     }
     const rk = crypto.randomBytes(12).toString('hex');
     const p = r.addPlayer(socket, name, { loadout, pid: ident ? ident.id : null, rk });
@@ -394,7 +415,7 @@ server.listen(PORT, HOST, () => {
   const addr = server.address();
   log('PIXEL ARENA v' + CFG.VERSION + ' 已啟動：http://' + (HOST === '0.0.0.0' ? 'localhost' : HOST) + ':' + addr.port +
     '（每房 ' + MAX_PLAYERS + ' 人，最多 ' + MAX_ROOMS + ' 房' + (TEST_HOOKS ? '，測試掛鉤已開啟' : '') +
-    (TEST_CHARS_ALL ? '，測試用角色：所有人可選' : (TEST_CHARS_KEY ? '，測試用角色：網址帶通關字串的人可選' : (TEST_CHARS_RAW && TEST_CHARS_RAW !== '0' ? '，PA_TEST_CHARS 太短（至少 4 個字），測試用角色沒有開啟' : ''))) +
+    (TEST_CHARS_ALL ? '，測試用角色：所有人可選' : (TEST_CHARS_KEY ? '，擁有者模式：輸入擁有者代碼的人可用測試用角色' : ((TEST_CHARS_RAW && TEST_CHARS_RAW !== '0') || OWNER_CODE_RAW ? '，擁有者代碼太短（至少 4 個字），擁有者模式沒有開啟' : ''))) +
     '，玩家資料：' + (store.enabled ? 'SQLite 第 ' + store.version + ' 版結構' : '未保存（' + store.reason + '）') + '）');
 });
 

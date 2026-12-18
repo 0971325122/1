@@ -760,6 +760,33 @@
     if (PA.Lobby && PA.Lobby.show) PA.Lobby.show();
   }
 
+  // ------------------------------------------------------------------ 設定裡的「擁有者模式」：輸入擁有者代碼，伺服器說對了就開放測試用角色
+  function ownerUi() {
+    var inp = document.getElementById('owner-code'), ok = document.getElementById('owner-apply'), clr = document.getElementById('owner-clear'), msg = document.getElementById('owner-msg');
+    if (!inp || !ok || !clr || !msg) return;
+    function say(text, cls) { msg.textContent = text; msg.className = 'owner-msg' + (cls ? ' ' + cls : ''); }
+    function show(tried) {
+      var c = Net.caps, has = !!Net.ownerCode;
+      if (Net.testChars) say(c && c.all ? '這台伺服器對所有人開放測試用角色。' : '擁有者模式已開啟：到「配置」分頁可以選測試用角色。' + (Net.joined ? '（下一次加入戰場才會生效）' : ''), 'on');
+      else if (!c) say(has ? '已記住代碼，連上伺服器後會自動檢查。' : '', '');
+      else if (c.locked) say('猜錯太多次，請 10 分鐘後再試。', 'bad');
+      else if (!c.codeSet) say(has || tried ? '這台伺服器沒有設定擁有者代碼（主機的環境變數 PA_OWNER_CODE）。' : '', has || tried ? 'bad' : '');
+      else if (has) say('代碼不正確。', 'bad');
+      else say('', '');
+    }
+    function apply() {
+      var v = inp.value.trim();
+      if (!v) { say('請先輸入代碼。', 'bad'); return; }
+      say('檢查中…', '');
+      Net.setOwnerCode(v, function (res) { inp.value = ''; if (!res || !res.ok) say((res && res.error) || '伺服器沒有回應', 'bad'); else show(true); });
+    }
+    ok.addEventListener('click', apply);
+    inp.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); apply(); } });
+    inp.addEventListener('keyup', function (e) { e.stopPropagation(); });
+    clr.addEventListener('click', function () { inp.value = ''; Net.setOwnerCode('', function () { say('已清除這個瀏覽器記住的代碼。', ''); }); });
+    Net.on('owner', function () { show(false); });
+  }
+
   // ------------------------------------------------------------------ 啟動
   function boot() {
     canvas = document.getElementById('game'); overlay = document.getElementById('overlay');
@@ -833,6 +860,7 @@
       if (out.length) { if (Net.joined) HUD.toast('解鎖稱號：' + out.join('、'), '#f2c037', 'kill'); Audio.play('unlock'); }
     });
 
+    ownerUi();
     HUD.showMenu('');
     Net.connect();
     lastT = performance.now(); fpsT = lastT;
