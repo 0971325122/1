@@ -10,6 +10,7 @@
   var PA = window.PA, CFG = PA.CFG, FL = CFG.FL, W = PA.WEAPONS;
   var SK = PA.SKILLS || {}, SKULL = SK.skull || PA.SKILL, TH = PA.THROWABLES || {};
   var FX = PA.FX, Net = PA.Net, HUD = PA.HUD, Input = PA.Input, Audio = PA.Audio, Render = PA.Render, Settings = PA.Settings;
+  var Touch = PA.Touch;                                // 手機觸控（touch.js）：只負責把手指變成輸入位元與瞄準角度
 
   var canvas, overlay, og, vignette, hurtEl, flashEl;
   var scale = 3, rect = { x: 0, y: 0, w: 480, h: 270 }, dpr = 1;
@@ -438,7 +439,7 @@
     } else {
       if (me && me.alive) { myLast.x = me.x; myLast.y = me.y; }
       var m = mouseView(), look = 0.28;
-      if (me && me.alive && W[me.w] && W[me.w].sniper && Input.mouse.right) look = 0.8;       // 狙擊穩定瞄準：看得更遠
+      if (me && me.alive && W[me.w] && W[me.w].sniper && Input.alt()) look = 0.8;            // 狙擊穩定瞄準：看得更遠
       var lx = Math.max(-240, Math.min(240, m.x - CFG.VIEW_W / 2)), ly = Math.max(-135, Math.min(135, m.y - CFG.VIEW_H / 2));
       if (!Input.enabled || !me || !me.alive) { lx = 0; ly = 0; }
       tx = myLast.x + lx * look; ty = myLast.y + ly * look;
@@ -450,13 +451,14 @@
   }
 
   // 腳邊可以互動的東西：補給箱，或是要按 E 才會換的地面武器（其他物品走過去就會撿）
+  // 用觸控時畫面上有「補給／撿起」按鈕，提示就不寫「按 E」
   function findPrompt(me) {
-    var best = 1e9, found = false, i, d2, MAP = PA.MAP, sups = MAP.supplies || [], items = state.items;
+    var best = 1e9, found = false, i, d2, MAP = PA.MAP, sups = MAP.supplies || [], items = state.items, key = Touch && Touch.active ? '' : '按 E ';
     state.nearItem = 0;
     for (i = 0; i < sups.length; i++) {
       var sp = sups[i], ddx = sp.x - me.x, ddy = sp.y - me.y; d2 = ddx * ddx + ddy * ddy;
       if ((Net.supplies & (1 << i)) && d2 <= CFG.SUPPLY_RADIUS * CFG.SUPPLY_RADIUS && d2 < best) {
-        best = d2; found = true; prompt.x = sp.x; prompt.y = sp.y; prompt.text = '按 E 補給'; prompt.color = '#8fffb0';
+        best = d2; found = true; prompt.x = sp.x; prompt.y = sp.y; prompt.text = key + '補給'; prompt.color = '#8fffb0';
       }
     }
     var wr = CFG.WEAPON_PICK_RADIUS || 18;
@@ -465,7 +467,7 @@
       var ix = it.x - me.x, iy = it.y - me.y; d2 = ix * ix + iy * iy;
       if (d2 <= wr * wr && d2 < best) {
         best = d2; found = true; state.nearItem = it.id;
-        prompt.x = it.x; prompt.y = it.y; prompt.text = '按 E 撿起 ' + (W[it.sub] ? W[it.sub].name : '武器'); prompt.color = '#f2c037';
+        prompt.x = it.x; prompt.y = it.y; prompt.text = key + '撿起 ' + (W[it.sub] ? W[it.sub].name : '武器'); prompt.color = '#f2c037';
       }
     }
     return found ? prompt : null;
@@ -482,7 +484,9 @@
         if (lastMatchState === 2 && Net.match.state !== 2) HUD.end(false);
         lastMatchState = Net.match.state; syncInput();
       }
-      var mp = Net.myPos(), m = mouseView();
+      var mp = Net.myPos();
+      if (Touch && Touch.active) Touch.aim(mp, cam, rect, scale, state.ents, Net.weapon);   // 觸控：把瞄準方向寫進 Input.mouse，下面照舊計算
+      var m = mouseView();
       aim = Math.atan2(m.y + cam.y - mp.y, m.x + cam.x - mp.x);
       acc += dt;
       var n = 0;
@@ -519,7 +523,7 @@
       pr = (me.fl & (FL.DOWN | FL.GRAB | FL.DASH)) ? null : findPrompt(me);
       var wp = W[me.w];
       if (wp && wp.type === 'gun') {
-        var steady = wp.sniper && Input.mouse.right, vme = vis[me.id];
+        var steady = wp.sniper && Input.alt(), vme = vis[me.id];
         spread = wp.spread + ((vme && vme.moving && !steady) ? wp.moveSpread * ((me.fl & FL.SPRINT) ? 2 : 1) : 0);
       }
     }
@@ -527,6 +531,7 @@
     ovl.og = og; ovl.w = overlay.width; ovl.h = overlay.height; ovl.k = scale * dpr; ovl.showNames = Settings.data.showNames;
     ovl.mouse = showCross ? mouseO : null; ovl.spread = spread; ovl.hitMark = hitMark; ovl.killMark = killMark; ovl.critMark = critMark; ovl.prompt = pr;
     Render.drawOverlay(state, ovl);
+    if (Touch && Touch.active && Net.joined && me && me.alive) Touch.drawOverlay(og, scale * dpr, cam, Net.myPos());   // 投擲落點
 
     // HUD
     if (Net.joined && Net.mine && Net.me) {
@@ -538,6 +543,7 @@
       h.kills = r ? r.kills : 0; h.deaths = r ? r.deaths : 0; h.room = Net.room; h.ping = Net.ping; h.fps = fps;
       h.players = playerCount; h.max = Net.maxPlayers; h.dt = dt;
       HUD.update(h);
+      if (Touch && Touch.active) Touch.hud(h, pr);
       if (!alive && Net.match.state !== 2) HUD.deathCount(mm.ra);
     }
     window.requestAnimationFrame(frame);
@@ -554,6 +560,7 @@
 
   function goMenu(msg) {
     Input.setEnabled(false); inputWanted = false; lastMatchState = -1;
+    if (Touch) Touch.leaveGame();
     resetWorld(true);
     HUD.net(false); HUD.end(false);
     HUD.showMenu(msg || '');
@@ -568,6 +575,7 @@
     PA.Sprites.init();
     Render.init(canvas);
     HUD.init();
+    if (Touch) Touch.init();
     if (PA.Lobby && PA.Lobby.init) PA.Lobby.init();
     Input.attach(document.getElementById('stage'));
     resize();
@@ -586,8 +594,9 @@
     Input.on('board', function (on) { HUD.bigBoard(on && Net.joined && Net.match.state !== 2); });
     Input.on('menu', function () { HUD.toggleSettings(); });
 
-    HUD.on('settings', function () { syncInput(); });
+    HUD.on('settings', function (on) { syncInput(); if (Touch) Touch.settings(on); });
     HUD.on('join', function (name) {
+      if (Touch) Touch.enterGame();                   // 手機：全螢幕＋鎖橫向（要在按下按鈕的當下呼叫）
       // 先登入（帶著這個瀏覽器的身分；第一次會建立玩家資料），再帶著大廳選的模式、地圖、配置加入
       Net.hello(name, function (hres) {
         if (!hres || !hres.ok) { HUD.joinFailed((hres && hres.error) || '登入失敗'); return; }
@@ -596,6 +605,7 @@
           if (!res.ok) { HUD.joinFailed(res.error || '加入失敗'); return; }
           resetWorld(true); rebuildNames();
           HUD.showGame();
+          if (Touch) Touch.setInGame(true);
           HUD.board(Net.roster, Net.myId);
           lastMatchState = -1; syncInput();
           HUD.toast('歡迎，' + (res.name || Net.myName || name), '#f4f4ec');
@@ -640,7 +650,7 @@
     boot: boot, state: state,
     debug: function () {
       return { fps: fps, cam: { x: cam.x, y: cam.y }, scale: scale, ents: state.ents.length, corpses: state.corpseN, fx: FX.counts(),
-        input: Input.enabled, slots: slotList().slice(), net: Net.debugState ? Net.debugState() : null };
+        input: Input.enabled, slots: slotList().slice(), net: Net.debugState ? Net.debugState() : null, touch: Touch ? Touch.debug() : null };
     },
     // 給測試用：直接餵事件、跑一幀
     test: { event: onEvent, frame: frame, slotList: slotList }

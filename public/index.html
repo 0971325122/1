@@ -2,12 +2,15 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0c0b11">
+  <meta name="mobile-web-app-capable" content="yes">
   <title>PIXEL ARENA</title>
   <meta name="description" content="PIXEL ARENA：16 人公開即時 PvP 像素對戰">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Crect width='8' height='8' fill='%2314121c'/%3E%3Crect x='1' y='1' width='6' height='6' fill='%23e5484d'/%3E%3Crect x='3' y='2' width='2' height='4' fill='%23f4f4ec'/%3E%3Crect x='2' y='3' width='4' height='2' fill='%23f4f4ec'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/lobby.css">
+  <link rel="stylesheet" href="css/touch.css">
 </head>
 <body>
   <div id="stage">
@@ -88,7 +91,7 @@
     <div id="menu">
       <div class="menu-box wide">
         <h1 class="title"><span>PIXEL</span> <span class="red">ARENA</span></h1>
-        <div class="subtitle">16 人公開即時對戰 · V0.2</div>
+        <div class="subtitle">16 人公開即時對戰 · V0.2.2</div>
         <nav id="lobby-tabs">
           <button type="button" class="tab on" data-tab="play">對戰</button>
           <button type="button" class="tab" data-tab="loadout">Loadout 配置</button>
@@ -107,7 +110,14 @@
           </form>
           <div id="conn"><i id="conn-dot"></i><span id="conn-text">連線中…</span></div>
           <div id="menu-msg"></div>
-          <div class="help">
+          <div class="help touch-help">
+            <div><span class="key">左半邊</span> 按住拖曳移動，推到底衝刺</div>
+            <div><span class="key">右下大圓</span> 按住攻擊，拖曳瞄準（不拖會自動瞄準最近的敵人）</div>
+            <div><span class="key">技能鈕</span> 按住蓄力、放開發動　<span class="key">投擲鈕</span> 拖曳瞄準，拖短一點是輕拋</div>
+            <div>點武器欄或<span class="key">⇄</span>換武器　點上方比分看排行　左上角<span class="key">Ⅱ</span>開設定</div>
+            <div>加入後會切換全螢幕並鎖定橫向（可在設定關掉）</div>
+          </div>
+          <div class="help key-help">
             <div><span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span> 移動　<span class="key">Shift</span> 衝刺　<span class="key">滑鼠</span> 瞄準</div>
             <div><span class="key">左鍵</span> 攻擊／射擊　<span class="key">右鍵</span> 舉盾／穩定瞄準／輕拋投擲物</div>
             <div><span class="key">1</span><span class="key">2</span> 或滾輪 換武器　<span class="key">R</span> 裝填　<span class="key">G</span> 投擲</div>
@@ -141,6 +151,13 @@
         <label class="set"><span>音量</span><input type="range" min="0" max="1" step="0.05" data-key="volume" data-type="number"></label>
         <label class="set"><span>顯示玩家暱稱</span><input type="checkbox" data-key="showNames"></label>
         <label class="set"><span>整數倍放大（像素最銳利）</span><input type="checkbox" data-key="pixelPerfect"></label>
+        <div class="set-group">操作方式（手機觸控）</div>
+        <label class="set"><span>操作方式</span>
+          <select data-key="controls"><option value="auto">自動判斷</option><option value="touch">觸控按鈕</option><option value="mouse">鍵盤滑鼠</option></select></label>
+        <label class="set"><span>觸控按鈕大小</span>
+          <select data-key="touchSize" data-type="number"><option value="0.85">小</option><option value="1">普通</option><option value="1.2">大</option></select></label>
+        <label class="set"><span>攻擊鈕自動瞄準最近的敵人</span><input type="checkbox" data-key="autoAim"></label>
+        <label class="set"><span>加入時全螢幕並鎖定橫向</span><input type="checkbox" data-key="fullscreen"></label>
         <div class="set-buttons">
           <button id="close-settings" type="button">返回</button>
           <button id="leave" type="button" class="ghost hidden">離開戰場</button>
@@ -162,8 +179,10 @@
   <script src="js/effects.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/input.js"></script>
+  <script src="js/solo.js"></script>
   <script src="js/net.js"></script>
   <script src="js/hud.js"></script>
+  <script src="js/touch.js"></script>
   <script src="js/lobby.js"></script>
   <script src="js/render.js"></script>
   <script src="js/game.js"></script>

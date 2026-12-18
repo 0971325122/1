@@ -2,7 +2,7 @@
  * PIXEL ARENA - 玩家設定（存在瀏覽器 localStorage）
  * 血液與特效的可調項目都在這裡：血液開關、粒子數量、血跡持續時間、特效品質、畫面震動、傷害數字。
  * 儲存鍵沿用 V0.1 的 pixel-arena-settings-v1，V0.1 玩家的暱稱與設定照樣讀得到；
- * V0.2 新增的項目（傷害數字、上次選的模式與地圖）讀不到就用預設值。
+ * V0.2 新增的項目（傷害數字、上次選的模式與地圖）讀不到就用預設值；V0.2.1 新增手機操作的四個項目，同樣讀不到就用預設值。
  */
 (function () {
   'use strict';
@@ -21,7 +21,11 @@
     pixelPerfect: false,  // 只用整數倍放大
     showNames: true,
     mode: 'ffa',          // 大廳上次選的遊戲模式（V0.2）
-    map: ''               // 大廳上次選的地圖；'' = 不指定（V0.2）
+    map: '',              // 大廳上次選的地圖；'' = 不指定（V0.2）
+    controls: 'auto',     // 操作方式：auto 自動判斷 / touch 觸控 / mouse 鍵盤滑鼠（V0.2.1）
+    touchSize: 1,         // 觸控按鈕大小倍率：0.85 小 / 1 普通 / 1.2 大（V0.2.1）
+    autoAim: true,        // 觸控：攻擊鈕沒有拖曳時自動瞄準最近看得到的敵人（V0.2.1）
+    fullscreen: true      // 觸控：加入戰場時切換全螢幕並鎖定橫向（V0.2.1）
   };
   var data = {}, k, listeners = [];
   for (k in DEFAULTS) data[k] = DEFAULTS[k];
@@ -29,6 +33,8 @@
     var saved = JSON.parse(window.localStorage.getItem(KEY) || '{}');
     for (k in DEFAULTS) if (typeof saved[k] === typeof DEFAULTS[k]) data[k] = saved[k];
   } catch (e) { /* 無痕模式之類讀不到就用預設 */ }
+  if (['auto', 'touch', 'mouse'].indexOf(data.controls) < 0) data.controls = DEFAULTS.controls;
+  if (!(data.touchSize >= 0.7 && data.touchSize <= 1.5)) data.touchSize = DEFAULTS.touchSize;
   PA.Settings = {
     data: data, defaults: DEFAULTS,
     set: function (key, v) {

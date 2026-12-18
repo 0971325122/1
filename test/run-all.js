@@ -4,9 +4,10 @@
  *   1. tools/check-map.js   五張地圖的資料檢查
  *   2. test/run-tests.js    V0.1 原有的 54 項（在 V0.2 伺服器上重跑，確認舊功能沒壞）
  *   3. test/v02-combat.js   V0.2 戰鬥：拳頭、三個拳頭技能、連段、暴擊、16 把武器、投擲物
- *   4. test/v02-systems.js  V0.2 系統：Loadout、裝備、拾取、模式、地圖、資料庫、重連、防作弊、16 人負載
+ *   4. test/solo-sim.js     單機模式（V0.2.2）：瀏覽器裡跑的本機伺服器、電腦對手、打包檔
+ *   5. test/v02-systems.js  V0.2 系統：Loadout、裝備、拾取、模式、地圖、資料庫、重連、防作弊、16 人負載
  * 每一套都會自己啟動真正的伺服器、用真實的 Socket.IO 連線當玩家。一套一套依序跑（同時跑會互搶 CPU）。
- * 瀏覽器端的整合測試（test/browser-sim.js）要另外裝兩個套件，所以不在這裡，見 README 第 9 節。
+ * 瀏覽器端的整合測試（test/browser-sim.js、test/solo-client.js）要另外裝兩個套件，所以不在這裡，見 README 第 9 節。
  */
 const { spawnSync } = require('child_process');
 const path = require('path');
@@ -16,6 +17,7 @@ const SUITES = [
   ['地圖資料檢查', 'tools/check-map.js'],
   ['V0.1 原有測試（在 V0.2 上重跑）', 'test/run-tests.js'],
   ['V0.2 戰鬥', 'test/v02-combat.js'],
+  ['單機模式（瀏覽器裡的伺服器與電腦對手）', 'test/solo-sim.js'],
   ['V0.2 系統', 'test/v02-systems.js']
 ];
 

@@ -3,6 +3,7 @@
  * WASD 移動、Shift 衝刺、R 裝填、Q / F / C 三個技能欄（碎顱猛擊按住蓄力）、G 投擲、
  * 1~9 與滾輪換武器、E 互動（補給箱、撿武器）、Tab 排行榜、Esc 設定、
  * 滑鼠瞄準、左鍵攻擊/射擊、右鍵特殊操作（舉盾、狙擊穩定瞄準、輕拋投擲物）。
+ * 手機觸控在 touch.js：它的位元在 sample() 併進來，瀏覽器在觸控後模擬出來的滑鼠事件在這裡忽略。
  */
 (function () {
   'use strict';
@@ -14,6 +15,12 @@
   var enabled = false;
 
   function emit(name, a) { if (handlers[name]) handlers[name](a); }
+  // 這個滑鼠事件其實是手指（瀏覽器模擬的），或是點在觸控按鈕上：交給 touch.js，不當成滑鼠操作
+  function fromTouch(e) {
+    var T = PA.Touch;
+    if (e && e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents) return true;
+    return !!T && (T.recentTouch() || T.owns(e && e.target));
+  }
   function typing(e) { var t = e.target; return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT'); }
 
   var GAME_KEYS = {
@@ -50,7 +57,10 @@
   PA.Input = {
     mouse: mouse,
     on: function (name, f) { handlers[name] = f; },
-    setEnabled: function (v) { enabled = !!v; if (!v) clear(); },
+    emit: emit,                                  // 觸控按鈕（換武器、裝填、互動、設定…）走同一套處理
+    setEnabled: function (v) { enabled = !!v; if (!v) clear(); if (PA.Touch) PA.Touch.enable(enabled); },
+    // 右鍵（舉盾／狙擊穩定瞄準）或觸控的同一個切換鈕
+    alt: function () { return mouse.right || (!!PA.Touch && PA.Touch.alt); },
     get enabled() { return enabled; },
 
     attach: function (el) {
@@ -58,9 +68,9 @@
       window.addEventListener('keyup', onKeyUp);
       window.addEventListener('blur', clear);
       document.addEventListener('visibilitychange', function () { if (document.hidden) clear(); });
-      window.addEventListener('mousemove', function (e) { mouse.x = e.clientX; mouse.y = e.clientY; mouse.inside = true; });
+      window.addEventListener('mousemove', function (e) { if (fromTouch(e)) return; mouse.x = e.clientX; mouse.y = e.clientY; mouse.inside = true; });
       el.addEventListener('mousedown', function (e) {
-        if (!enabled) return;
+        if (!enabled || fromTouch(e)) return;
         e.preventDefault();
         if (PA.Audio) PA.Audio.init();
         if (e.button === 0) { mouse.left = true; latch.fire = true; }
@@ -90,6 +100,7 @@
       if (keys.KeyC || latch.k3) b |= IN.SKILL3;      // 技能欄 3
       if (keys.KeyG || latch.thr) b |= IN.THROW;      // 投擲物（同時按住右鍵 = 輕拋）
       latch.fire = latch.k1 = latch.k2 = latch.k3 = latch.thr = false;
+      if (PA.Touch) b = PA.Touch.bits(b);         // 觸控操作的位元（沒有在用觸控時原樣回傳）
       return b;
     }
   };

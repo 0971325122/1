@@ -1,0 +1,771 @@
+'use strict';
+/*
+ * PIXEL ARENA V0.2.2 - 電腦對手（單機模式用）
+ *
+ * 電腦對手跟真人玩家走同一條路：每個 tick 送一筆 [序號, 按鍵, 瞄準角度] 給 room.onInput()，
+ * 換武器、裝填、撿補給也是呼叫 room.onSwitch() / onReload() / onUse()，和真人的封包進到同樣的函式。
+ * 冷卻、彈藥、傷害、碰撞、視線全部照伺服器原本的規則，電腦對手沒有任何特權。
+ * 難度只影響：反應時間、瞄準誤差、轉身速度、視野大小、出技能和丟投擲物的頻率。
+ *
+ * 只會用原本的四個技能（碎顱猛擊、拳環暴揍、痛扁在地、超速）；之後裝進技能模組庫的新技能，
+ * 真人玩家照樣可以用，電腦對手只是不會主動放（配置裡也不會帶）。
+ *
+ * 用法：
+ *   const Bots = require('./bots.js');
+ *   const bot = new Bots.Bot(room, player, 'normal');     // player = room.addPlayer(...) 回傳的玩家
+ *   每個 tick 在 room.step() 之前呼叫 bot.tick()；被打到時呼叫 bot.hurt(攻擊者編號)。
+ */
+const CFG = require('../shared/config.js');
+const W = require('../shared/weapons.js');
+
+const { WEAPONS, SKILL, SKILLS, THROWABLES, Loadout } = W;
+const FISTS = W.weaponConfig.fists;
+const IN = CFG.IN, DT = CFG.DT, PR = CFG.PLAYER_R;
+const SLOT_BITS = [IN.SKILL, IN.SKILL2, IN.SKILL3];
+const MOVE_BITS = IN.UP | IN.DOWN | IN.LEFT | IN.RIGHT;
+const KIND = { weapon: 1, ammo: 2, med: 3, armor: 4, throw: 5 };     // 和 room.js 的 KIND 相同
+const ENDED = 2;
+const D2R = Math.PI / 180;
+const TAU = Math.PI * 2;
+const BASE_SKILLS = { skull: 1, barrage: 1, pound: 1, rush: 1 };
+
+function angDiff(a, b) { let d = (a - b) % TAU; if (d > Math.PI) d -= TAU; else if (d < -Math.PI) d += TAU; return d; }
+function normAngle(a) { a %= TAU; if (a > Math.PI) a -= TAU; else if (a < -Math.PI) a += TAU; return a; }
+function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+// ------------------------------------------------------------------ 難度
+const LEVELS = {
+  easy: {
+    id: 'easy', name: '簡單',
+    react: 0.7,        // 看到人之後多久才開火（秒）
+    aimErr: 10,        // 瞄準誤差（度，標準差）
+    turn: 0.12,        // 每個 tick 最多轉幾弧度
+    lead: 0.25,        // 預判移動的比例
+    viewPad: -50,      // 視野（以畫面範圍為準，正數看得更遠）
+    skillP: 0.3,       // 時機對時出技能的機率（每 0.6 秒判斷一次）
+    throwP: 0.12,      // 時機對時丟投擲物的機率（每秒判斷一次）
+    strafe: 0.35,      // 交戰時左右閃的機率
+    dodge: 0.3,        // 看到手榴彈會躲開的機率
+    burst: [0.45, 0.45], // 全自動武器：射多久、停多久（秒）
+    semiGap: 0.28,     // 半自動武器兩發之間至少多等幾秒
+    hunt: 0.5,         // 沒看到人時直接去找最近的人的機率（其餘時間隨便晃）
+    cover: 0           // 血少時會不會先退
+  },
+  normal: {
+    id: 'normal', name: '普通',
+    react: 0.38, aimErr: 5, turn: 0.22, lead: 0.7, viewPad: 0,
+    skillP: 0.65, throwP: 0.3, strafe: 0.7, dodge: 0.7, burst: [0.9, 0.25], semiGap: 0.1, hunt: 0.8, cover: 0.5
+  },
+  hard: {
+    id: 'hard', name: '困難',
+    react: 0.2, aimErr: 2.2, turn: 0.4, lead: 1, viewPad: 30,
+    skillP: 1, throwP: 0.5, strafe: 0.95, dodge: 1, burst: null, semiGap: 0, hunt: 1, cover: 1
+  }
+};
+const LEVEL_IDS = ['easy', 'normal', 'hard'];
+
+// 各種槍想保持的交戰距離（px）
+const BAND = {
+  shotgun: [45, 100], smg: [75, 165], pistol: [100, 210], revolver: [110, 220],
+  rifle: [130, 250], lmg: [140, 270], sniper: [190, 380]
+};
+
+// 電腦對手的配置（都會經過 Loadout.normalize，和真人一樣）。拳頭技能一定配拳頭，不然放不出來。
+const ARCHETYPES = [
+  { p: 'rifle', s: 'katana', k: ['skull', null, null], t: 'frag', e: { h: 'helmet', b: 'light_vest', x: 'ammo_rig' } },
+  { p: 'shotgun', s: 'fists', k: ['barrage', 'pound', 'rush'], t: 'smoke', e: { h: 'helmet', b: 'heavy_vest', x: 'mobility' } },
+  { p: 'sniper', s: 'dagger', k: ['skull', null, null], t: 'flash', e: { h: 'tac_helmet', b: 'light_vest', x: 'ammo_rig' } },
+  { p: 'lmg', s: 'shield', k: [null, null, null], t: 'frag', e: { h: 'helmet', b: 'heavy_vest', x: 'ammo_rig' } },
+  { p: 'smg', s: 'machete', k: ['skull', null, null], t: 'flash', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } },
+  { p: 'revolver', s: 'bat', k: ['skull', null, null], t: 'frag', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } },
+  { p: 'pistol', s: 'fists', k: ['skull', 'barrage', 'rush'], t: 'frag', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } },
+  { p: 'rifle', s: 'polearm', k: ['skull', null, null], t: 'smoke', e: { h: 'helmet', b: 'light_vest', x: 'ammo_rig' } },
+  { p: 'smg', s: 'fists', k: ['rush', 'barrage', 'skull'], t: 'frag', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } },
+  { p: 'shotgun', s: 'hammer', k: ['skull', null, null], t: 'flash', e: { h: 'helmet', b: 'heavy_vest', x: 'mobility' } },
+  { p: 'pistol', s: 'fireaxe', k: ['skull', null, null], t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'ammo_rig' } },
+  { p: 'lmg', s: 'fists', k: ['pound', 'rush', null], t: 'frag', e: { h: 'helmet', b: 'heavy_vest', x: 'ammo_rig' } }
+];
+const NAMES = ['鐵鴉', '灰狼', '赤狐', '黑熊', '夜梟', '石蜥', '鋼蠍', '野豬', '雪豹', '毒蛇', '獵鷹', '狂牛', '銀蛛', '鐵鯊', '刺蝟'];
+const NAME_PREFIX = '電腦·';
+
+// ------------------------------------------------------------------ 尋路（每張地圖算一次）
+const CELL = 8;                 // 尋路格子大小（px）：節點在 (i*8, j*8)，一格寬的走道中間一定有節點
+const NAV_R = PR + 0.6;         // 節點周圍要留多少空間才算走得過去
+const navCache = new Map();     // 地圖物件 -> Nav
+
+class Nav {
+  constructor(map) {
+    this.map = map;
+    const cols = this.cols = Math.floor(map.PW / CELL) + 1;
+    const rows = this.rows = Math.floor(map.PH / CELL) + 1;
+    const N = cols * rows;
+    const walk = this.walk = new Uint8Array(N);
+    let open = 0;
+    for (let j = 0; j < rows; j++) {
+      for (let i = 0; i < cols; i++) {
+        const x = i * CELL, y = j * CELL;
+        if (x < NAV_R || y < NAV_R || x > map.PW - NAV_R || y > map.PH - NAV_R) continue;
+        if (!map.circleBlocked(x, y, NAV_R)) { walk[j * cols + i] = 1; open++; }
+      }
+    }
+    this.open = open;
+    this.g = new Float32Array(N);
+    this.f = new Float32Array(N);
+    this.from = new Int32Array(N);
+    this.stamp = new Uint32Array(N);
+    this.done = new Uint32Array(N);
+    this.gen = 0;
+    this.heap = [];
+  }
+
+  static of(map) {
+    let n = navCache.get(map);
+    if (!n) { n = new Nav(map); navCache.set(map, n); }
+    return n;
+  }
+
+  // 離 (x, y) 最近、走得到的節點（找不到回傳 -1）
+  nearest(x, y) {
+    const ci = Math.round(x / CELL), cj = Math.round(y / CELL);
+    let best = -1, bestD = Infinity;
+    for (let r = 0; r <= 6 && best < 0; r++) {
+      for (let j = cj - r; j <= cj + r; j++) {
+        for (let i = ci - r; i <= ci + r; i++) {
+          if (Math.max(Math.abs(i - ci), Math.abs(j - cj)) !== r) continue;
+          if (i < 0 || j < 0 || i >= this.cols || j >= this.rows) continue;
+          const k = j * this.cols + i;
+          if (!this.walk[k]) continue;
+          const d = (i * CELL - x) ** 2 + (j * CELL - y) ** 2;
+          if (d < bestD) { bestD = d; best = k; }
+        }
+      }
+    }
+    return best;
+  }
+
+  /*
+   * A*（八方向；斜走時兩邊都要空，避免切牆角）。回傳路徑點 [x0, y0, x1, y1, ...]（不含起點）。
+   * 到不了就回傳離終點最近的那一段；完全沒辦法就回傳 null。
+   */
+  find(x0, y0, x1, y1, maxExpand) {
+    const s = this.nearest(x0, y0), t = this.nearest(x1, y1);
+    if (s < 0 || t < 0) return null;
+    if (s === t) { const one = [x1, y1]; one.found = true; return one; }
+    const cols = this.cols, rows = this.rows, walk = this.walk, g = this.g, f = this.f, from = this.from, stamp = this.stamp, done = this.done;
+    const gen = ++this.gen;
+    if (gen > 4e9) { this.gen = 1; stamp.fill(0); done.fill(0); }
+    const ti = t % cols, tj = (t / cols) | 0;
+    const h = (k) => { const dx = Math.abs(k % cols - ti), dy = Math.abs(((k / cols) | 0) - tj); return (dx + dy) + (Math.SQRT2 - 2) * Math.min(dx, dy); };
+    const heap = this.heap; heap.length = 0;
+    const push = (k) => {
+      heap.push(k);
+      let i = heap.length - 1;
+      while (i > 0) { const p = (i - 1) >> 1; if (f[heap[p]] <= f[k]) break; heap[i] = heap[p]; i = p; }
+      heap[i] = k;
+    };
+    const pop = () => {
+      const top = heap[0], last = heap.pop();
+      if (heap.length) {
+        let i = 0; const n = heap.length;
+        for (;;) {
+          let c = 2 * i + 1; if (c >= n) break;
+          if (c + 1 < n && f[heap[c + 1]] < f[heap[c]]) c++;
+          if (f[heap[c]] >= f[last]) break;
+          heap[i] = heap[c]; i = c;
+        }
+        heap[i] = last;
+      }
+      return top;
+    };
+    g[s] = 0; f[s] = h(s); from[s] = -1; stamp[s] = gen; push(s);
+    let best = s, bestH = f[s], n = 0, found = false;
+    const lim = maxExpand || 7000;
+    while (heap.length) {
+      const k = pop();
+      if (done[k] === gen) continue;
+      done[k] = gen;
+      if (k === t) { found = true; break; }
+      const hk = f[k] - g[k];
+      if (hk < bestH) { bestH = hk; best = k; }
+      if (++n > lim) break;
+      const ki = k % cols, kj = (k / cols) | 0;
+      for (let dj = -1; dj <= 1; dj++) {
+        for (let di = -1; di <= 1; di++) {
+          if (!di && !dj) continue;
+          const ni = ki + di, nj = kj + dj;
+          if (ni < 0 || nj < 0 || ni >= cols || nj >= rows) continue;
+          const nk = nj * cols + ni;
+          if (!walk[nk] || done[nk] === gen) continue;
+          if (di && dj && (!walk[kj * cols + ni] || !walk[nj * cols + ki])) continue;
+          const ng = g[k] + (di && dj ? Math.SQRT2 : 1);
+          if (stamp[nk] === gen && ng >= g[nk]) continue;
+          stamp[nk] = gen; g[nk] = ng; f[nk] = ng + h(nk); from[nk] = k;
+          push(nk);
+        }
+      }
+    }
+    let k = found ? t : best;
+    if (k === s) return null;
+    const pts = [];
+    while (k >= 0 && k !== s) { pts.push(k); k = from[k]; }
+    pts.reverse();
+    const out = [];
+    for (const q of pts) out.push((q % cols) * CELL, ((q / cols) | 0) * CELL);
+    if (found) { out.push(x1, y1); }
+    out.found = found;                 // false = 找不到完整的路，回傳的是離目標最近的那一段
+    return out;
+  }
+}
+
+// 從 (x0,y0) 直線走到 (x1,y1)，一路上半徑 r 的圓都不會卡到東西嗎
+function segClear(map, x0, y0, x1, y1, r) {
+  const dx = x1 - x0, dy = y1 - y0, d = Math.hypot(dx, dy);
+  const n = Math.max(1, Math.ceil(d / 3));
+  for (let k = 1; k <= n; k++) if (map.circleBlocked(x0 + dx * k / n, y0 + dy * k / n, r)) return false;
+  return true;
+}
+
+// 八個移動方向（角度 → 按鍵）
+const DIRS = [];
+for (let k = 0; k < 8; k++) {
+  const a = k * Math.PI / 4, cx = Math.round(Math.cos(a)), cy = Math.round(Math.sin(a));
+  let bits = 0;
+  if (cx > 0) bits |= IN.RIGHT; if (cx < 0) bits |= IN.LEFT;
+  if (cy > 0) bits |= IN.DOWN; if (cy < 0) bits |= IN.UP;
+  DIRS.push({ a, cx: Math.cos(a), cy: Math.sin(a), bits });
+}
+
+// ------------------------------------------------------------------ 電腦對手
+class Bot {
+  constructor(room, p, level, rnd) {
+    this.room = room; this.p = p;
+    this.L = LEVELS[level] || LEVELS.normal;
+    this.rnd = rnd || Math.random;
+    this.seq = 0; this.aim = p.aim || 0;
+    this.prevBits = 0;
+    this.reset();
+    this.phase = Math.floor(this.rnd() * 3);          // 錯開每個電腦對手做大判斷的 tick
+    this.stats = { shots: 0, skills: 0, throws: 0, uses: 0, switches: 0, reloads: 0, stuck: 0, paths: 0 };
+  }
+
+  reset() {
+    this.path = null; this.pathI = 0; this.pathTo = null; this.repathAt = 0;
+    this.target = null; this.firstSeen = 0; this.lastSeenAt = -1e9; this.lastX = 0; this.lastY = 0;
+    this.tvx = 0; this.tvy = 0; this.tpx = null; this.tpy = null;
+    this.alertX = 0; this.alertY = 0; this.alertUntil = -1e9; this.alertId = 0;
+    this.roam = null; this.roamUntil = 0;
+    this.err = 0; this.errGoal = 0; this.errAt = 0;
+    this.stuckX = this.p.x; this.stuckY = this.p.y; this.stuckAt = 0; this.unstickUntil = 0; this.unstickDir = 0;
+    this.strafeDir = this.rnd() < 0.5 ? 1 : -1; this.strafeUntil = 0; this.standUntil = 0;
+    this.nextSwitch = 0; this.preferMelee = false;
+    this.skillRoll = 0; this.skillOk = false; this.throwRoll = 0; this.throwOk = false;
+    this.burstAt = 0; this.burstOn = true; this.semiAt = 0;
+    this.skullSlot = -1;
+    this.lookAwayUntil = -1e9; this.lookAwayAng = 0;
+    this.flee = null; this.fleeUntil = 0; this.dodged = new Set();
+    this.useAt = 0; this.retreatUntil = 0;
+    this.wasAlive = false;
+    this.visible = [];
+  }
+
+  get level() { return this.L.id; }
+
+  // 被打到：轉向攻擊者（只知道「從哪裡打來」，不會一直知道對方在哪）
+  hurt(aid) {
+    const q = aid ? this.room.byId.get(aid) : null;
+    if (!q || q === this.p || !q.alive) return;
+    const now = this.room.time;
+    this.alertId = aid; this.alertUntil = now + 2.2;
+    this.alertX = q.x + (this.rnd() - 0.5) * 30; this.alertY = q.y + (this.rnd() - 0.5) * 30;
+  }
+
+  send(bits, aim) {
+    this.aim = normAngle(aim);
+    this.room.onInput(this.p, [++this.seq, bits & CFG.IN_MAX, Math.round(this.aim * 1000) / 1000]);
+    this.prevBits = bits;
+  }
+
+  // ---------------------------------------------------------------- 感知
+  canSee(q, now) {
+    const p = this.p, room = this.room;
+    if (!q.alive || q === p || q.gone) return false;
+    const dx = q.x - p.x, dy = q.y - p.y;
+    if (p.flashUntil > now) {                                         // 被閃到：只看得到很近的人
+      const hd = THROWABLES.flash.hideDist;
+      if (dx * dx + dy * dy > hd * hd) return false;
+    } else {
+      const sniper = !!WEAPONS[p.w].sniper;
+      const hw = CFG.VIEW_W / 2 + this.L.viewPad + (sniper ? 60 : 0), hh = CFG.VIEW_H / 2 + 30 + this.L.viewPad + (sniper ? 60 : 0);
+      if (Math.abs(dx) > hw || Math.abs(dy) > hh) return false;
+    }
+    if (!room.map.lineOfSight(p.x, p.y, q.x, q.y)) return false;
+    if (room.smokes.length && room.smoked(p.x, p.y, q.x, q.y)) return false;
+    return true;
+  }
+
+  perceive(now) {
+    const p = this.p;
+    const vis = [];
+    for (const q of this.room.players.values()) if (this.canSee(q, now)) vis.push(q);
+    this.visible = vis;
+    // 目標：還看得到的話繼續打同一個人；否則挑最近的（血少的人稍微優先）
+    let best = null, bestS = Infinity;
+    for (const q of vis) {
+      const d = Math.hypot(q.x - p.x, q.y - p.y);
+      let s = d + q.hp * 0.6;
+      if (q === this.target) s -= 90;
+      if (q.id === this.alertId && now < this.alertUntil) s -= 60;
+      if (now < q.invulnUntil) s += 160;                              // 剛重生還有無敵的人先不理
+      if (q.grabbedBy) s += 120;
+      if (s < bestS) { bestS = s; best = q; }
+    }
+    if (best && best !== this.target) {
+      const fresh = !this.target || now - this.lastSeenAt > 1.2;
+      this.target = best;
+      if (fresh) this.firstSeen = now + this.L.react * (0.8 + this.rnd() * 0.5);
+      this.tpx = null;
+    }
+    if (best) { this.lastSeenAt = now; this.lastX = best.x; this.lastY = best.y; }
+  }
+
+  // ---------------------------------------------------------------- 每個 tick
+  tick() {
+    const room = this.room, p = this.p, now = room.time;
+    if (!p.alive || room.match.state === ENDED) {
+      if (this.wasAlive) { this.reset(); }
+      this.send(0, this.aim);
+      return;
+    }
+    if (!this.wasAlive) { this.reset(); this.wasAlive = true; this.aim = p.aim; this.stuckX = p.x; this.stuckY = p.y; this.stuckAt = now; }
+
+    // 感知：每 3 個 tick 全面掃一次，其他 tick 只追蹤目前的目標
+    if ((room.tick + this.phase) % 3 === 0) this.perceive(now);
+    else if (this.target) {
+      if (this.canSee(this.target, now)) { this.lastSeenAt = now; this.lastX = this.target.x; this.lastY = this.target.y; }
+      else this.target = null;
+    }
+    const tgt = this.target && this.target.alive && now - this.lastSeenAt < 0.05 ? this.target : null;
+    if (this.target && !this.target.alive) this.target = null;
+
+    // 目標速度（預判用）
+    if (tgt) {
+      if (this.tpx !== null) { this.tvx = this.tvx * 0.6 + (tgt.x - this.tpx) / DT * 0.4; this.tvy = this.tvy * 0.6 + (tgt.y - this.tpy) / DT * 0.4; }
+      else { this.tvx = 0; this.tvy = 0; }
+      this.tpx = tgt.x; this.tpy = tgt.y;
+    }
+
+    // 瞄準誤差：慢慢飄動的隨機值
+    if (now >= this.errAt) {
+      const blind = p.flashUntil > now ? 3 : 1;
+      this.errGoal = gauss(this.rnd) * this.L.aimErr * D2R * blind;
+      this.errAt = now + 0.25 + this.rnd() * 0.3;
+    }
+    this.err += (this.errGoal - this.err) * 0.25;
+
+    let bits = 0, aimGoal = this.aim;
+    const w = WEAPONS[p.w];
+
+    // 會用到的判斷每隔一段時間擲一次骰
+    if (now >= this.skillRoll) { this.skillRoll = now + 0.6; this.skillOk = this.rnd() < this.L.skillP; }
+    if (now >= this.throwRoll) { this.throwRoll = now + 1; this.throwOk = this.rnd() < this.L.throwP; }
+
+    // 1) 躲手榴彈（優先）
+    const flee = this.grenadeThreat(now);
+
+    // 2) 武器選擇
+    this.chooseWeapon(tgt, now);
+
+    let move = null;          // { x, y }：要走到哪；或 { dir }：往哪個方向走
+    let sprint = false;
+
+    if (tgt) {
+      const dx = tgt.x - p.x, dy = tgt.y - p.y, dist = Math.hypot(dx, dy);
+      // 預判位置
+      let ax = tgt.x, ay = tgt.y;
+      if (w.type === 'gun') {
+        const tt = dist / (w.bulletSpeed || 500) * this.L.lead;
+        ax += this.tvx * tt; ay += this.tvy * tt;
+      }
+      aimGoal = Math.atan2(ay - p.y, ax - p.x) + this.err;
+      const r = this.fight(tgt, dist, aimGoal, now);
+      bits |= r.bits; move = r.move; sprint = r.sprint;
+    } else {
+      const goal = this.pickGoal(now);
+      move = goal;
+      sprint = !!goal && !goal.slow;
+      // 沒有目標時：面向移動方向；剛被打就看向攻擊方向
+      if (now < this.alertUntil) aimGoal = Math.atan2(this.alertY - p.y, this.alertX - p.x);
+      else if (now - this.lastSeenAt < 2) aimGoal = Math.atan2(this.lastY - p.y, this.lastX - p.x);
+      // 有空就裝填
+      const a = p.ammo[p.w];
+      if (w.type === 'gun' && a && a.mag < w.mag * 0.5 && a.res > 0 && !p.reloadEnd && now - this.lastSeenAt > 0.8) { this.room.onReload(p); this.stats.reloads++; }
+      if (!goal || goal.use) this.tryUse(now);
+    }
+
+    if (flee) { move = { dir: flee }; sprint = true; }
+
+    // 丟完閃光彈要轉頭
+    if (now < this.lookAwayUntil) aimGoal = this.lookAwayAng;
+
+    // 移動
+    let mb = 0;
+    if (now < this.unstickUntil) mb = this.steerDir(this.unstickDir);
+    else if (move) mb = move.dir !== undefined ? this.steerDir(move.dir) : this.follow(move.x, move.y, now);
+    bits |= mb;
+    if (mb && sprint && !p.ex && p.st > 20) bits |= IN.SPRINT;
+    this.checkStuck(mb, now);
+
+    // 轉身（有最大速度）
+    const turn = this.L.turn * (p.flashUntil > now ? 0.5 : 1);
+    const d = angDiff(aimGoal, this.aim);
+    const aim = this.aim + clamp(d, -turn, turn);
+
+    this.send(bits, aim);
+  }
+
+  // ---------------------------------------------------------------- 交戰
+  fight(q, dist, aimGoal, now) {
+    const p = this.p, room = this.room, L = this.L, w = WEAPONS[p.w];
+    let bits = 0, move = null, sprint = false;
+    const aimErr = Math.abs(angDiff(aimGoal, this.aim));
+    const ready = now >= this.firstSeen;
+    const invuln = now < q.invulnUntil;
+    const toQ = Math.atan2(q.y - p.y, q.x - p.x);
+    const skills = room.mode.skills !== false;
+
+    // --- 碎顱猛擊：蓄力中 ---
+    if (p.sk === 1 && this.skullSlot >= 0) {
+      const charged = now - p.skT >= SKILL.chargeTime;
+      const reach = SKILL.range + 10;
+      const release = charged && (dist <= reach || dist > 90 || now - p.skT > SKILL.chargeTime + SKILL.maxHold - 0.3);
+      if (!release) bits |= SLOT_BITS[this.skullSlot];
+      move = { x: q.x, y: q.y };
+      return { bits, move, sprint: false };
+    }
+    if (p.sk !== 0 || p.fs || p.dash) return { bits, move: null, sprint: false };   // 出招中：交給伺服器
+
+    // --- 投擲物 ---
+    if (ready && this.throwOk && room.mode.throwables !== false && p.thr.id && p.thr.n > 0 && now >= p.thrNext && !invuln && aimErr < 0.25) {
+      const tid = p.thr.id;
+      let go = false, lob = false;
+      if (tid === 'frag' && dist >= 80 && dist <= 140) go = true;
+      else if (tid === 'flash' && dist >= 85 && dist <= 150) go = true;
+      else if (tid === 'smoke' && p.hp < 45 && dist >= 70) go = true;
+      if (go) {
+        bits |= IN.THROW; if (lob) bits |= IN.ALT;
+        this.throwOk = false; this.stats.throws++;
+        if (tid === 'flash') { this.lookAwayUntil = now + 1.5; this.lookAwayAng = normAngle(toQ + Math.PI); }
+        if (tid === 'smoke') { this.retreatUntil = now + 2.5; }
+        return { bits, move: { dir: normAngle(toQ + Math.PI) }, sprint: true };
+      }
+    }
+
+    // --- 拳頭技能與碎顱猛擊 ---
+    if (skills && ready && !invuln && this.skillOk && !p.reloadEnd && now >= p.lockUntil && now >= p.stunUntil) {
+      const k = p.k || [];
+      const fists = room.hasFists(p);
+      for (let i = 0; i < 3; i++) {
+        const id = k[i];
+        if (!id || !BASE_SKILLS[id] || now < p.cd[id]) continue;
+        if (id === 'skull') {
+          if (dist <= 46 && !p.swing) { bits |= SLOT_BITS[i]; this.skullSlot = i; this.skillOk = false; this.stats.skills++; return { bits, move: { x: q.x, y: q.y }, sprint: false }; }
+        } else if (!fists) continue;
+        else if (id === 'barrage' || id === 'pound') {
+          const cfg = SKILLS[id];
+          if (dist <= cfg.range + PR - 2 && aimErr < 0.5 && !q.grabbedBy && now >= q.grabImmuneUntil && !(this.prevBits & SLOT_BITS[i])) {
+            bits |= SLOT_BITS[i]; this.skillOk = false; this.stats.skills++; return { bits, move: null, sprint: false };
+          }
+        } else if (id === 'rush') {
+          const cfg = SKILLS.rush;
+          if (dist >= 40 && dist <= cfg.distance - 8 && aimErr < 0.12 && !(this.prevBits & SLOT_BITS[i]) && segClear(room.map, p.x, p.y, q.x, q.y, PR - 1)) {
+            bits |= SLOT_BITS[i]; this.skillOk = false; this.stats.skills++; return { bits, move: null, sprint: false };
+          }
+        }
+      }
+    }
+
+    // --- 一般攻擊 ---
+    const a = p.ammo[p.w];
+    const busySwap = now < p.swapUntil;
+    if (w.type === 'gun') {
+      const band = BAND[w.id] || [110, 220];
+      const lowHp = p.hp < 35 && L.cover >= 0.5;
+      // 位置
+      if (now < this.retreatUntil || (lowHp && dist < band[1])) {
+        move = { dir: this.awayDir(toQ) }; sprint = true;
+      } else if (dist > band[1] || dist > w.range * 0.9) {
+        move = { x: q.x, y: q.y }; sprint = dist > band[1] + 80;
+      } else if (dist < band[0]) {
+        move = { dir: this.awayDir(toQ) };
+      } else if (w.sniper) {
+        move = null;
+        bits |= IN.ALT;                         // 狙擊槍：站穩瞄準
+      } else {
+        move = this.strafe(toQ, now);
+      }
+      // 開火
+      const canShoot = ready && !invuln && !busySwap && dist <= w.range * 0.95 && a;
+      const tol = Math.max(3 * D2R, Math.atan2(7, dist)) + (w.pellets > 1 ? 4 * D2R : 0);
+      if (canShoot && aimErr <= tol) {
+        if (a.mag <= 0) {
+          if (a.res > 0 && !p.reloadEnd) { room.onReload(p); this.stats.reloads++; }
+        } else if (w.auto) {
+          let on = true;
+          if (L.burst) {
+            if (now >= this.burstAt) { this.burstOn = !this.burstOn; this.burstAt = now + L.burst[this.burstOn ? 0 : 1] * (0.7 + this.rnd() * 0.6); }
+            on = this.burstOn;
+          }
+          if (on) { bits |= IN.FIRE; if (!(this.prevBits & IN.FIRE)) this.stats.shots++; }
+        } else if (!(this.prevBits & IN.FIRE) && now >= p.nextFire[p.w] && now >= this.semiAt) {
+          bits |= IN.FIRE; this.stats.shots++;
+          this.semiAt = now + L.semiGap * (0.6 + this.rnd() * 0.8);
+        }
+      }
+    } else {
+      // 近戰：衝上去打
+      const reach = w.range + PR;
+      const gunFoe = WEAPONS[q.w] && WEAPONS[q.w].type === 'gun';
+      if (dist > reach * 0.75) { move = { x: q.x, y: q.y }; sprint = dist > 50 && !w.shield; }
+      else move = this.strafe(toQ, now, 0.5);
+      if (w.shield && gunFoe && dist > reach + 6) bits |= IN.ALT;     // 盾牌：走近的路上舉盾擋子彈
+      if (ready && !invuln && !busySwap && dist <= reach + 1 && aimErr < (w.arc || 90) * D2R * 0.4) {
+        bits &= ~IN.ALT;
+        bits |= IN.FIRE; if (!(this.prevBits & IN.FIRE)) this.stats.shots++;
+      }
+    }
+    return { bits, move, sprint };
+  }
+
+  awayDir(toQ) {
+    // 往後退；後面是牆就往側邊
+    const p = this.p, map = this.room.map;
+    const back = normAngle(toQ + Math.PI);
+    for (const off of [0, 0.6, -0.6, 1.2, -1.2, 1.6, -1.6]) {
+      const a = back + off;
+      if (!map.circleBlocked(p.x + Math.cos(a) * 8, p.y + Math.sin(a) * 8, PR)) return a;
+    }
+    return back;
+  }
+
+  strafe(toQ, now, scale) {
+    const p = this.p, map = this.room.map, L = this.L;
+    if (now >= this.strafeUntil) {
+      if (this.rnd() < L.strafe) { this.strafeDir = this.rnd() < 0.5 ? 1 : -1; this.standUntil = 0; }
+      else { this.standUntil = now + 0.5 + this.rnd() * 0.6; }
+      this.strafeUntil = now + 0.5 + this.rnd() * 1.1;
+    }
+    if (now < this.standUntil) return null;
+    let a = toQ + this.strafeDir * Math.PI / 2 * (scale ? 1 : 1);
+    if (map.circleBlocked(p.x + Math.cos(a) * 7, p.y + Math.sin(a) * 7, PR)) {
+      this.strafeDir = -this.strafeDir;
+      a = toQ + this.strafeDir * Math.PI / 2;
+    }
+    return { dir: a };
+  }
+
+  // ---------------------------------------------------------------- 換武器
+  chooseWeapon(q, now) {
+    const p = this.p, room = this.room;
+    if (!p.slots || now < this.nextSwitch || room.busy(p) || p.swing) return;
+    let gun = -1, melee = -1;
+    for (const i of p.slots) {
+      const w = WEAPONS[i];
+      if (!room.canCarry(p, i)) continue;
+      if (w.type === 'gun') { const a = p.ammo[i]; if (a && a.mag + a.res > 0) gun = i; }
+      else if (w.type === 'melee' && (melee < 0 || w.range > WEAPONS[melee].range)) melee = i;
+    }
+    let want = p.w;
+    if (q) {
+      const dist = Math.hypot(q.x - p.x, q.y - p.y);
+      const cur = WEAPONS[p.w];
+      if (gun >= 0 && melee >= 0) {
+        const closeGun = WEAPONS[gun].id === 'shotgun';
+        if (!closeGun && dist < 42) this.preferMelee = true;
+        else if (dist > 80) this.preferMelee = false;
+        const a = p.ammo[gun];
+        if (a && a.mag === 0 && p.reloadEnd && dist < 60) this.preferMelee = true;
+        want = this.preferMelee ? melee : gun;
+      } else want = gun >= 0 ? gun : (melee >= 0 ? melee : p.w);
+      if (cur.type === 'melee' && want === p.w) return;
+    } else {
+      want = gun >= 0 ? gun : (melee >= 0 ? melee : p.w);
+      this.preferMelee = false;
+    }
+    if (want !== p.w && want >= 0) {
+      room.onSwitch(p, want);
+      this.nextSwitch = now + 1.0 + this.rnd() * 0.4;
+      this.stats.switches++;
+    }
+  }
+
+  // ---------------------------------------------------------------- 沒有目標時去哪裡
+  pickGoal(now) {
+    const p = this.p, room = this.room;
+    // 需要補給：血少、沒子彈
+    const gunIdx = p.slots ? p.slots.find((i) => WEAPONS[i].type === 'gun') : -1;
+    const ga = gunIdx >= 0 && gunIdx !== undefined ? p.ammo[gunIdx] : null;
+    const noAmmo = ga ? ga.mag + ga.res === 0 : false;
+    const lowAmmo = ga ? ga.res < WEAPONS[gunIdx].mag : false;
+    if (p.hp < 55 || noAmmo || lowAmmo || p.armor === 0) {
+      const g = this.findSupply(now, p.hp < 55, noAmmo || lowAmmo, p.armor === 0);
+      if (g) return g;
+    }
+    // 剛被打：往攻擊方向找
+    if (now < this.alertUntil) return { x: this.alertX, y: this.alertY };
+    // 剛剛看到的人：去最後看到的位置
+    if (now - this.lastSeenAt < 3) return { x: this.lastX, y: this.lastY };
+    // 找人：往最近的對手的大概位置走（大家知道哪裡在打）；簡單難度一半時間到處晃
+    if (now >= this.roamUntil || !this.roam) {
+      let best = null, bestD = Infinity;
+      if (this.rnd() < this.L.hunt) {
+        for (const q of room.players.values()) {
+          if (q === p || !q.alive || q.gone) continue;
+          const d = Math.hypot(q.x - p.x, q.y - p.y);
+          if (d < bestD) { bestD = d; best = q; }
+        }
+      }
+      if (best) this.roam = { x: best.x + (this.rnd() - 0.5) * 120, y: best.y + (this.rnd() - 0.5) * 120 };
+      else {
+        const s = room.map.spawns[Math.floor(this.rnd() * room.map.spawns.length)];
+        this.roam = { x: s.x, y: s.y };
+      }
+      this.roamUntil = now + 2.5 + this.rnd() * 2.5;
+    }
+    if (Math.hypot(this.roam.x - p.x, this.roam.y - p.y) < 16) { this.roamUntil = 0; return null; }
+    return this.roam;
+  }
+
+  findSupply(now, needHp, needAmmo, needArmor) {
+    const p = this.p, room = this.room, map = room.map;
+    let best = null, bestD = 520;
+    const consider = (x, y, use, extra) => {
+      const d = Math.hypot(x - p.x, y - p.y) + (extra || 0);
+      if (d < bestD) { bestD = d; best = { x, y, use, slow: false }; }
+    };
+    if (needHp || needAmmo) {
+      for (let i = 0; i < map.supplies.length; i++) {
+        if (now < room.supplyAt[i]) continue;
+        const s = map.supplies[i];
+        consider(s.x, s.y, true, needHp ? 0 : 60);
+      }
+    }
+    if (room.items.size) {
+      for (const it of room.items.values()) {
+        if (it.kind === KIND.med && needHp) consider(it.x, it.y, false, 0);
+        else if (it.kind === KIND.ammo && needAmmo) consider(it.x, it.y, false, 20);
+        else if (it.kind === KIND.armor && needArmor) consider(it.x, it.y, false, 140);
+        else if (it.kind === KIND.weapon && needAmmo && WEAPONS[it.sub] && WEAPONS[it.sub].type === 'gun' && room.canCarry(p, it.sub) === false && room.mode.guns !== false && !room.mode.sequence) consider(it.x, it.y, true, 80);
+      }
+    }
+    return best;
+  }
+
+  tryUse(now) {
+    if (now < this.useAt) return;
+    const p = this.p, room = this.room, map = room.map;
+    let near = false;
+    for (let i = 0; i < map.supplies.length; i++) {
+      if (now < room.supplyAt[i]) continue;
+      const s = map.supplies[i];
+      if (Math.hypot(s.x - p.x, s.y - p.y) <= CFG.SUPPLY_RADIUS - 1) { near = true; break; }
+    }
+    if (!near && room.items.size) {
+      const gunIdx = p.slots ? p.slots.find((i) => WEAPONS[i].type === 'gun') : undefined;
+      const ga = gunIdx !== undefined ? p.ammo[gunIdx] : null;
+      if (ga && ga.mag + ga.res === 0) {
+        for (const it of room.items.values()) {
+          if (it.kind === KIND.weapon && WEAPONS[it.sub].type === 'gun' && Math.hypot(it.x - p.x, it.y - p.y) <= CFG.WEAPON_PICK_RADIUS - 1) { near = true; break; }
+        }
+      }
+    }
+    if (near) { room.onUse(p); this.useAt = now + 0.5; this.stats.uses++; }
+  }
+
+  // ---------------------------------------------------------------- 躲手榴彈
+  grenadeThreat(now) {
+    const p = this.p, room = this.room;
+    if (!room.grenades.length) return null;
+    let worst = null, wd = Infinity;
+    for (const g of room.grenades) {
+      if (g.tid !== 'frag') continue;
+      if (!this.dodged.has(g.id)) { this.dodged.add(g.id); if (this.rnd() >= this.L.dodge) this.dodged.add(-g.id); }
+      if (this.dodged.has(-g.id)) continue;
+      const T = THROWABLES.frag;
+      const left = Math.max(0, g.at - now);
+      const k = (1 - Math.exp(-T.drag * left)) / T.drag;      // 剩下會滑多遠（不算反彈）
+      const gx = g.x + g.vx * k, gy = g.y + g.vy * k;
+      const d = Math.hypot(gx - p.x, gy - p.y);
+      if (d < T.radius + 14 && d < wd) { wd = d; worst = { x: gx, y: gy }; }
+    }
+    if (this.dodged.size > 64) this.dodged.clear();
+    if (!worst) return null;
+    return this.awayDir(Math.atan2(worst.y - p.y, worst.x - p.x));
+  }
+
+  // ---------------------------------------------------------------- 移動
+  steerDir(ang) {
+    const p = this.p, map = this.room.map;
+    let best = 0, bestS = -Infinity;
+    for (const d of DIRS) {
+      let s = Math.cos(angDiff(d.a, ang));
+      if (s < -0.1) continue;
+      if (map.circleBlocked(p.x + d.cx * 3.5, p.y + d.cy * 3.5, PR)) s -= 1.6;
+      if (s > bestS) { bestS = s; best = d.bits; }
+    }
+    return bestS > -0.5 ? best : 0;
+  }
+
+  follow(x, y, now) {
+    const p = this.p, map = this.room.map;
+    const dGoal = Math.hypot(x - p.x, y - p.y);
+    if (dGoal < 4) return 0;
+    // 直接走得到就不用尋路
+    if (dGoal < 140 && segClear(map, p.x, p.y, x, y, PR)) {
+      this.path = null;
+      return this.steerDir(Math.atan2(y - p.y, x - p.x));
+    }
+    const moved = !this.pathTo || Math.hypot(this.pathTo.x - x, this.pathTo.y - y) > 28;
+    if (!this.path || now >= this.repathAt || moved || this.pathI >= this.path.length) {
+      this.path = Nav.of(map).find(p.x, p.y, x, y);
+      this.pathI = 0; this.pathTo = { x, y };
+      this.repathAt = now + 0.6 + this.rnd() * 0.5;
+      this.stats.paths++;
+      if (!this.path) return this.steerDir(Math.atan2(y - p.y, x - p.x));
+    }
+    const path = this.path;
+    // 走到的路徑點就跳過
+    while (this.pathI < path.length - 2 && Math.hypot(path[this.pathI] - p.x, path[this.pathI + 1] - p.y) < 5) this.pathI += 2;
+    // 往前看：直線走得到的最遠路徑點
+    let ti = this.pathI;
+    for (let j = this.pathI + 2; j < Math.min(path.length, this.pathI + 14); j += 2) {
+      if (segClear(map, p.x, p.y, path[j], path[j + 1], PR)) ti = j; else break;
+    }
+    const tx = path[ti], ty = path[ti + 1];
+    if (ti === path.length - 2 && Math.hypot(tx - p.x, ty - p.y) < 4) return 0;
+    return this.steerDir(Math.atan2(ty - p.y, tx - p.x));
+  }
+
+  checkStuck(mb, now) {
+    const p = this.p;
+    if (now - this.stuckAt < 0.5) return;
+    const moved = Math.hypot(p.x - this.stuckX, p.y - this.stuckY);
+    const tried = (mb & MOVE_BITS) !== 0 && !p.fs && !p.dash && p.sk === 0 && now >= p.stunUntil;
+    if (tried && moved < 2.5 && now >= this.unstickUntil) {
+      this.unstickUntil = now + 0.3 + this.rnd() * 0.35;
+      this.unstickDir = this.rnd() * TAU;
+      this.repathAt = 0;
+      this.stats.stuck++;
+    }
+    this.stuckX = p.x; this.stuckY = p.y; this.stuckAt = now;
+  }
+}
+
+function gauss(rnd) { let u = 0, v = 0; while (u === 0) u = rnd(); while (v === 0) v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(TAU * v); }
+
+// 隨機一組電腦對手的配置（經過 normalize，保證合法）
+function pickLoadout(rnd, i) {
+  const a = ARCHETYPES[(i === undefined ? Math.floor((rnd || Math.random)() * ARCHETYPES.length) : i) % ARCHETYPES.length];
+  return Loadout.normalize(JSON.parse(JSON.stringify(a)));
+}
+
+module.exports = { Bot, Nav, LEVELS, LEVEL_IDS, ARCHETYPES, NAMES, NAME_PREFIX, BAND, pickLoadout, segClear };

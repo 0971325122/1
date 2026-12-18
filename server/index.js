@@ -66,6 +66,14 @@ function sendFile(res, file) {
     fs.createReadStream(file).pipe(res);
   });
 }
+// 單機模式（V0.2.2）：把對戰程式打包成瀏覽器能載入的一個檔案（第一次有人要的時候才產生，之後用快取）
+let soloSim = null;
+function sendSoloSim(res) {
+  try { if (soloSim === null) soloSim = Buffer.from(require('../tools/solo-bundle.js').bundle(ROOT), 'utf8'); }
+  catch (e) { log('單機模式打包失敗：' + (e && e.message)); res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('500 單機模式打包失敗'); return; }
+  res.writeHead(200, { 'Content-Type': MIME['.js'], 'Content-Length': soloSim.length, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
+  res.end(soloSim);
+}
 function sendJson(res, obj) {
   res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(obj));
@@ -97,6 +105,7 @@ const server = http.createServer((req, res) => {
     sendJson(res, { ok: true, db: !!store.enabled, sort, rows: store.enabled ? store.leaderboard(sort, 20) : [] });
     return;
   }
+  if (url === '/solo/sim.js') { sendSoloSim(res); return; }
   if (url === '/') url = '/index.html';
   let base, rel;
   if (url.startsWith('/shared/')) { base = path.join(ROOT, 'shared'); rel = url.slice('/shared/'.length); }

@@ -164,7 +164,7 @@
         try { socket = window.io(url || undefined, { transports: ['websocket', 'polling'], reconnectionDelay: 800, reconnectionDelayMax: 4000 }); }
         catch (e) { fail('無法建立連線'); return; }
         socket.on('connect', function () {
-          Net.status = 'online'; Net.statusText = '已連線'; emit('status'); doPing();
+          Net.status = 'online'; Net.statusText = PA.SOLO ? '單機模式 · 不需要網路' : '已連線'; emit('status'); doPing();
           if (Net.reconnecting) { tryResume(); return; }
           var id = loadIdent();
           if (id) Net.hello(PA.Settings.data.name || id.name || '');           // 回訪玩家：自動登入，大廳馬上有資料

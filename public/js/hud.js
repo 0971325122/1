@@ -8,7 +8,7 @@
   var PA = window.PA, CFG = PA.CFG, W = PA.WEAPONS;
   function $(id) { return document.getElementById(id); }
   var el = {}, last = {}, toastTimer = null, comboTimer = null, hurtAlpha = 0, armorHitT = 0, infoT = 0, handlers = {};
-  var JOIN_TEXT = '快速加入', JOINING_TEXT = '加入中…';
+  var JOIN_TEXT = PA.SOLO ? '開始對戰' : '快速加入', JOINING_TEXT = '加入中…';
   var SKILL_KEYS = ['Q', 'F', 'C'];
   var REASON = { time: '時間到', score: '達到目標擊殺數', sequence: '完成全部武器輪替' };
   var boardMode = null;                 // 排行榜目前用哪個模式的排法（武器輪替多一欄進度）
@@ -110,7 +110,8 @@
       HUD.combo(0);
       HUD.message(msg || '');
       HUD.connection();
-      setTimeout(function () { try { el.name.focus(); } catch (e) { /* ignore */ } }, 0);
+      // 手機上不自動把游標放進暱稱欄（不然一回到大廳就跳出鍵盤蓋住畫面）
+      if (!(PA.Touch && PA.Touch.active)) setTimeout(function () { try { el.name.focus(); } catch (e) { /* ignore */ } }, 0);
     },
     showGame: function () {
       cls(el.menu, 'hidden', true); cls(el.hud, 'hidden', false); cls(el.leave, 'hidden', false);
@@ -235,7 +236,7 @@
       infoT -= s.dt;
       if (infoT <= 0) {
         infoT = 0.5;
-        set('hud-info', '房間 ' + s.room + ' · ' + s.players + '/' + s.max + ' 人 · ' + (s.ping >= 0 ? s.ping + ' ms' : '-- ms') + ' · ' + s.fps + ' FPS');
+        set('hud-info', PA.SOLO ? PA.SOLO.hudText(s) : '房間 ' + s.room + ' · ' + s.players + '/' + s.max + ' 人 · ' + (s.ping >= 0 ? s.ping + ' ms' : '-- ms') + ' · ' + s.fps + ' FPS');
       }
 
       // ---- 受傷紅邊、低血量
@@ -339,6 +340,7 @@
       if (on) el['hud-death-by'].textContent = killer ? ('被 ' + killer + ' 用' + weaponName(weapon) + '擊倒') : ('被' + weaponName(weapon) + '擊倒');
     },
     deathCount: function (sec) { set('hud-death-count', sec > 0 ? (sec.toFixed(1) + ' 秒後重生') : '重生中…'); },
-    weaponName: weaponName
+    weaponName: weaponName,
+    drawIcon: drawIcon                     // 觸控按鈕用同一套圖示
   };
 })();

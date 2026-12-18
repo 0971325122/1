@@ -199,6 +199,7 @@
   function storageNote() {
     var N = net();
     if (S.source === 'server') return '';
+    if (PA.SOLO) return '單機模式：配置存在這個瀏覽器。';
     if (N && N.db === false) return '這台伺服器沒有開資料庫，配置只存在這個瀏覽器。';
     return '還沒建立玩家資料（加入一場對戰後就會建立），配置只存在這個瀏覽器。';
   }
@@ -396,7 +397,7 @@
     var mp = S.map && PA.MAPS && PA.MAPS.byId ? PA.MAPS.byId[S.map] : null;
     if (mp) mi.textContent = mp.name + '：' + mp.W + ' × ' + mp.H + ' 格，' + mp.spawns.length + ' 個重生點、' + mp.supplies.length + ' 個補給箱、' + mp.items.length + ' 個物品點。'
       + (m && m.rotateMap ? '每場結束後會換下一張地圖。' : '');
-    else mi.textContent = '加入這個模式裡還有空位的房間，地圖由房間決定。' + (m && m.rotateMap ? '每場結束後會換下一張地圖。' : '');
+    else mi.textContent = (PA.SOLO ? '隨機挑一張地圖。' : '加入這個模式裡還有空位的房間，地圖由房間決定。') + (m && m.rotateMap ? '每場結束後會換下一張地圖。' : '');
     add(f2, mi); add(root, f2);
 
     // 出戰配置

@@ -1,0 +1,605 @@
+/*
+ * PIXEL ARENA - 手機觸控操作（V0.2.1）
+ *
+ *   左半邊螢幕：浮動搖桿移動（手指按在哪裡，搖桿就出現在哪裡；推到底而且沒在攻擊 = 衝刺）
+ *   右下大圓：攻擊搖桿。按住 = 攻擊／射擊；拖曳 = 手動瞄準；不拖曳 = 自動瞄準畫面上最近、看得到的敵人
+ *   圍在攻擊搖桿旁邊：三個技能欄（按住蓄力、放開發動，跟鍵盤一樣）、投擲（拖曳瞄準，拖短一點 = 輕拋）、
+ *                     換武器、裝填、舉盾／穩定瞄準（切換）
+ *   走到補給箱或地上的武器旁邊會出現「補給／撿起」按鈕；左上角是設定，點上方比分看完整排行，點武器欄直接換武器
+ *
+ * 觸控和鍵盤滑鼠一樣，只把「這一步按了什麼」與瞄準角度交給 PA.Input → PA.Net，命中、傷害、技能全部仍由伺服器判定。
+ * 「自動瞄準」只是幫手指決定瞄準角度：對象只從伺服器已經送到這台裝置、畫面上看得到的玩家裡挑（被煙霧或閃光藏住的人本來就不會送來）。
+ *
+ * 什麼時候顯示：設定「操作方式」= 自動判斷時，偵測到觸控螢幕（或第一次用手指點畫面）就切到觸控；
+ * 之後只要真的移動滑鼠就切回鍵盤滑鼠，電腦上的操作完全照舊。也可以在設定裡固定成其中一種。
+ */
+(function () {
+  'use strict';
+  var PA = window.PA, CFG = PA.CFG, IN = CFG.IN, W = PA.WEAPONS, Settings = PA.Settings;
+  var OCT = [IN.RIGHT, IN.RIGHT | IN.DOWN, IN.DOWN, IN.DOWN | IN.LEFT, IN.LEFT, IN.LEFT | IN.UP, IN.UP, IN.UP | IN.RIGHT];
+  var SLOT_BITS = [IN.SKILL, IN.SKILL2, IN.SKILL3];
+  var MOVE_DEAD = 0.22;       // 移動搖桿：推不到這個比例不算移動
+  var SPRINT_AT = 0.9;        // 推到這個比例以上（而且沒在攻擊）= 衝刺
+  var AIM_DEAD = 0.3;         // 攻擊搖桿：拖超過半徑的這個比例才算手動瞄準
+  var THROW_DEAD = 0.3;       // 投擲鈕：拖超過這個比例才算手動瞄準
+  var THROW_HOLD = 0.25;      // 放開投擲鈕後，投擲方向與輕拋狀態保留幾秒（伺服器的按鍵緩衝是 0.2 秒）
+  var TOUCH_MEMORY = 1000;    // 手指碰過螢幕後多少毫秒內，忽略瀏覽器模擬出來的滑鼠事件
+
+  var el = {}, built = false;
+  var active = false, ingame = false, enabled = false, autoTouch = false;
+  var lastTouchT = -1e9, mouseTravel = 0, lastMX = -1, lastMY = -1;
+  var S = { R: 50, B: 45, MR: 54, pad: 12, l: 0, r: 0, t: 0, b: 0, restX: 70, restY: 290, fcx: 0, fcy: 0 };
+  var mv = { id: -1, cx: 0, cy: 0, mag: 0, ang: 0 };                          // 移動搖桿
+  var fs = { id: -1, sx: 0, sy: 0, dx: 0, dy: 0, drag: false, ang: 0 };       // 攻擊搖桿
+  var th = { id: -1, sx: 0, sy: 0, dx: 0, dy: 0, drag: false, lob: false };   // 投擲
+  var sk = [-1, -1, -1];                                                      // 三個技能欄目前按著的手指
+  var latch = { fire: false, k: [false, false, false], thr: false };         // 點一下就放開也至少送出一步
+  var hold = { until: 0, a: 0, L: 110, lob: false };
+  var alt = false, aimA = 0, targetId = 0, thCode = 0, curW = -1;
+  var view = { me: null, ents: null, cam: null, mp: null, w: -1 };
+  var last = {};
+
+  function nowS() { return performance.now() / 1000; }
+  function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+  function cls(node, name, on) { if (node && node.classList.contains(name) !== !!on) node.classList.toggle(name, !!on); }
+  function mk(tag, id, className, parent) {
+    var n = document.createElement(tag);
+    if (id) n.id = id;
+    if (className) n.className = className;
+    if (parent) parent.appendChild(n);
+    return n;
+  }
+  function drawIcon(c, kind, id) {
+    if (PA.HUD && PA.HUD.drawIcon) PA.HUD.drawIcon(c, kind, id);
+    else if (PA.Sprites && PA.Sprites.drawIcon) { try { PA.Sprites.drawIcon(c, kind, id); } catch (e) { /* 沒有圖示就空著 */ } }
+  }
+  function clearIcon(c) { c.getContext('2d').clearRect(0, 0, c.width, c.height); }
+  function emit(name, a) { if (PA.Input && PA.Input.emit) PA.Input.emit(name, a); }
+  function throwDef(code) { var T = PA.THROWABLES || {}, k; for (k in T) if (T[k].code === code) return T[k]; return null; }
+  // 投擲物大概會落在多遠（跟伺服器一樣：初速 × 輕拋係數，受阻力減速，到引信時間為止）
+  function throwDist(code, lob) {
+    var T = throwDef(code);
+    if (!T) return lob ? 60 : 110;
+    var v = T.speed * (lob ? 0.55 : 1);
+    return v / T.drag * (1 - Math.exp(-T.drag * T.fuse));
+  }
+  function altUsable() { var wp = W[curW]; return !!wp && (!!wp.shield || !!wp.sniper); }
+
+  // ------------------------------------------------------------------ 什麼時候用觸控介面
+  function coarsePointer() {
+    try { if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) return true; } catch (e) { /* 舊瀏覽器 */ }
+    return false;
+  }
+  function decide() {
+    var c = Settings.data.controls;
+    setActive(c === 'touch' ? true : (c === 'mouse' ? false : autoTouch));
+  }
+  function setActive(on) {
+    on = !!on;
+    if (on === active) return;
+    active = on;
+    cls(document.body, 'touch', on);
+    resetPointers();
+    if (built) {
+      var t = document.querySelector('#hud-big-board .board-title');
+      if (t) t.textContent = on ? '戰場排行（點上方比分關閉）' : '戰場排行（按住 Tab）';
+      layout();
+    }
+  }
+  function setInGame(on) {
+    ingame = !!on;
+    cls(document.body, 'ingame', ingame);
+    resetPointers();
+    if (ingame) { boardOff(); last = {}; layout(); }
+  }
+
+  function resetPointers() {
+    mv.id = -1; mv.mag = 0; fs.id = -1; fs.drag = false; th.id = -1; th.drag = false;
+    sk[0] = sk[1] = sk[2] = -1;
+    latch.fire = latch.thr = false; latch.k[0] = latch.k[1] = latch.k[2] = false;
+    hold.until = 0; targetId = 0;
+    if (!built) return;
+    showMoveAtRest();
+    knob(el.fireKnob, 0, 0);
+    cls(el.fire, 'down', false); cls(el.thr, 'down', false); cls(el.move, 'down', false); cls(el.move, 'sprint', false);
+    for (var i = 0; i < 3; i++) cls(el.k[i], 'down', false);
+  }
+
+  // ------------------------------------------------------------------ 建立按鈕
+  function button(id, cls2, parent) {
+    var b = mk('div', id, 'tbtn' + (cls2 ? ' ' + cls2 : ''), parent);
+    return b;
+  }
+  function iconButton(id, parent) {
+    var b = button(id, 'icon', parent);
+    b.cv = mk('canvas', null, null, b); b.cv.width = 28; b.cv.height = 28;
+    b.cd = mk('i', null, 'cd', b);
+    b.num = mk('b', null, null, b);
+    return b;
+  }
+
+  function build() {
+    var stage = document.getElementById('stage'), hud = document.getElementById('hud');
+    if (!stage || built) return;
+    var L = el.layer = mk('div', 'touch', null, null);
+    stage.insertBefore(L, hud || null);
+
+    el.zone = mk('div', 'touch-zone', null, L);
+    el.move = mk('div', 'touch-move', 'tstick', L);
+    el.moveKnob = mk('i', null, 'tknob', el.move);
+
+    el.fire = mk('div', 'touch-fire', 'tstick fire', L);
+    el.fireKnob = mk('i', null, 'tknob', el.fire);
+    el.fireIcon = mk('canvas', null, null, el.fireKnob); el.fireIcon.width = 28; el.fireIcon.height = 28;
+
+    el.k = [iconButton('touch-k0', L), iconButton('touch-k1', L), iconButton('touch-k2', L)];
+    el.thr = iconButton('touch-throw', L);
+    el.swap = iconButton('touch-swap', L);
+    el.reload = button('touch-reload', 'text', L); el.reload.cd = mk('i', null, 'fill', el.reload); mk('span', null, null, el.reload).textContent = '裝填';
+    el.alt = button('touch-alt', 'text', L); el.altText = mk('span', null, null, el.alt);
+    el.use = mk('div', 'touch-use', 'tpill hidden', L);
+    el.menu = button('touch-menu', 'text small', L); el.menu.textContent = 'Ⅱ'; el.menu.title = '設定';
+    el.safe = mk('div', 'touch-safe', null, L);
+
+    // 直向時的提示（戰鬥畫面只支援橫向）
+    el.rotate = mk('div', 'touch-rotate', null, stage);
+    mk('div', null, 'rot-icon', el.rotate);
+    mk('div', null, 'rot-title', el.rotate).textContent = '請把手機轉成橫向';
+    mk('div', null, 'rot-sub', el.rotate).textContent = '戰鬥畫面要橫著拿才玩得到；你的角色還在場上，轉回來就能繼續。';
+    var rb = mk('button', null, 'ghost', el.rotate); rb.type = 'button'; rb.textContent = '設定／離開戰場';
+    rb.addEventListener('click', function () { emit('menu'); });
+
+    bindControls();
+    built = true;
+    showMoveAtRest();
+  }
+
+  // ------------------------------------------------------------------ 觸控事件
+  // 每個控制項自己追蹤一根手指（pointerId），並用 pointer capture 讓手指滑出按鈕也繼續收到移動與放開
+  function track(node, down, move, up) {
+    node.addEventListener('pointerdown', function (e) {
+      if (!active || !ingame) return;
+      e.preventDefault();
+      if (e.pointerType !== 'mouse') lastTouchT = performance.now();
+      if (PA.Audio) PA.Audio.init();
+      if (!down(e)) return;
+      try { node.setPointerCapture(e.pointerId); } catch (err) { /* 舊瀏覽器 */ }
+    });
+    node.addEventListener('pointermove', function (e) { if (move) move(e); });
+    var end = function (e) { up(e); };
+    node.addEventListener('pointerup', end);
+    node.addEventListener('pointercancel', end);
+    node.addEventListener('lostpointercapture', end);
+    node.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  }
+  function tap(node, f) {
+    track(node, function (e) { if (!enabled && node !== el.menu) return false; cls(node, 'down', true); node.tapId = e.pointerId; return true; }, null, function (e) {
+      if (node.tapId !== e.pointerId) return;
+      node.tapId = -1; cls(node, 'down', false);
+      if (e.type === 'pointerup') f();
+    });
+  }
+  function knob(k, x, y) { if (k) k.style.transform = (x || y) ? 'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px)' : ''; }
+  function place(node, cx, cy, w, h) {
+    if (!node) return;
+    node.style.left = Math.round(cx - w / 2) + 'px'; node.style.top = Math.round(cy - h / 2) + 'px';
+    node.style.width = Math.round(w) + 'px'; node.style.height = Math.round(h) + 'px';
+  }
+  function showMoveAtRest() {
+    if (!built) return;
+    place(el.move, S.restX, S.restY, S.MR * 2, S.MR * 2);
+    knob(el.moveKnob, 0, 0);
+    cls(el.move, 'rest', true);
+  }
+
+  function bindControls() {
+    // ---- 移動：左半邊任何地方按下去，搖桿就以那一點為中心；手指拉太遠時搖桿跟著手指走
+    track(el.zone, function (e) {
+      if (!enabled || mv.id >= 0) return false;
+      mv.id = e.pointerId; mv.mag = 0;
+      var r = S.MR;
+      mv.cx = clamp(e.clientX, S.l + r * 0.6, window.innerWidth * 0.6);
+      mv.cy = clamp(e.clientY, S.t + r * 0.6, window.innerHeight - S.b - r * 0.6);
+      place(el.move, mv.cx, mv.cy, r * 2, r * 2);
+      cls(el.move, 'rest', false); cls(el.move, 'down', true);
+      moveTo(e);
+      return true;
+    }, function (e) { if (e.pointerId === mv.id) moveTo(e); }, function (e) {
+      if (e.pointerId !== mv.id) return;
+      mv.id = -1; mv.mag = 0;
+      cls(el.move, 'down', false); cls(el.move, 'sprint', false);
+      showMoveAtRest();
+    });
+
+    // ---- 攻擊搖桿：按下就攻擊；拖曳超過一點點就改成手動瞄準
+    track(el.fire, function (e) {
+      if (!enabled || fs.id >= 0) return false;
+      fs.id = e.pointerId; fs.sx = e.clientX; fs.sy = e.clientY; fs.dx = fs.dy = 0; fs.drag = false;
+      latch.fire = true; targetId = 0;
+      cls(el.fire, 'down', true);
+      return true;
+    }, function (e) {
+      if (e.pointerId !== fs.id) return;
+      fs.dx = e.clientX - fs.sx; fs.dy = e.clientY - fs.sy;
+      var d = Math.sqrt(fs.dx * fs.dx + fs.dy * fs.dy), R = S.R;
+      if (!fs.drag && d > R * AIM_DEAD) fs.drag = true;
+      if (fs.drag) fs.ang = Math.atan2(fs.dy, fs.dx);
+      var k = d > R * 0.62 ? R * 0.62 / d : 1;
+      knob(el.fireKnob, fs.dx * k, fs.dy * k);
+    }, function (e) {
+      if (e.pointerId !== fs.id) return;
+      if (fs.drag) aimA = fs.ang;
+      fs.id = -1; fs.drag = false;
+      knob(el.fireKnob, 0, 0); cls(el.fire, 'down', false);
+    });
+
+    // ---- 三個技能欄：按著就送出按住（碎顱猛擊蓄力），放開就放開
+    [0, 1, 2].forEach(function (i) {
+      var b = el.k[i];
+      track(b, function (e) {
+        if (!enabled || sk[i] >= 0 || b.classList.contains('empty')) return false;
+        sk[i] = e.pointerId; latch.k[i] = true; cls(b, 'down', true);
+        return true;
+      }, null, function (e) {
+        if (e.pointerId !== sk[i]) return;
+        sk[i] = -1; cls(b, 'down', false);
+      });
+    });
+
+    // ---- 投擲：拖曳瞄準（拖短 = 輕拋，拖長 = 全力丟）；點一下 = 丟向最近的敵人，太近就輕拋
+    track(el.thr, function (e) {
+      if (!enabled || th.id >= 0) return false;
+      th.id = e.pointerId; th.sx = e.clientX; th.sy = e.clientY; th.dx = th.dy = 0; th.drag = false; th.lob = false;
+      cls(el.thr, 'down', true);
+      return true;
+    }, function (e) {
+      if (e.pointerId !== th.id) return;
+      th.dx = e.clientX - th.sx; th.dy = e.clientY - th.sy;
+      var d = Math.sqrt(th.dx * th.dx + th.dy * th.dy);
+      if (!th.drag && d > S.R * THROW_DEAD) th.drag = true;
+      th.lob = d < S.R * 1.05;
+    }, function (e) {
+      if (e.pointerId !== th.id) return;
+      var a = aimA, lob = false, L = throwDist(thCode, false);
+      if (th.drag) { a = Math.atan2(th.dy, th.dx); lob = th.lob; }
+      else {
+        var tg = Settings.data.autoAim ? pickTarget(throwDist(thCode, false) + 20) : null, me = view.me;
+        if (tg && me) {
+          var dx = tg.x - me.x, dy = tg.y - me.y, d = Math.sqrt(dx * dx + dy * dy);
+          a = Math.atan2(dy, dx); lob = d < (throwDist(thCode, false) + throwDist(thCode, true)) / 2;
+        }
+      }
+      th.id = -1; th.drag = false; cls(el.thr, 'down', false);
+      if (e.type !== 'pointerup' || !enabled) return;          // 被系統取消（例如來電）就不丟
+      L = throwDist(thCode, lob);
+      hold.until = nowS() + THROW_HOLD; hold.a = a; hold.L = L; hold.lob = lob;
+      aimA = a; latch.thr = true;
+    });
+
+    tap(el.swap, function () { emit('cycle', 1); });
+    tap(el.reload, function () { emit('reload'); });
+    tap(el.alt, function () { if (altUsable()) alt = !alt; });
+    tap(el.use, function () { emit('use'); });
+    tap(el.menu, function () { emit('menu'); });
+
+    // ---- HUD 上可以點的東西：比分 = 完整排行榜（再點一次或點排行榜關閉）；武器欄 = 直接換到那一把
+    var score = document.getElementById('hud-score'), big = document.getElementById('hud-big-board'), slots = document.getElementById('hud-slots');
+    if (score) score.addEventListener('pointerdown', function (e) { if (!active || !ingame || !enabled) return; e.preventDefault(); emit('board', !boardIsOn()); });
+    if (big) big.addEventListener('pointerdown', function (e) { if (!active || !ingame) return; e.preventDefault(); emit('board', false); });
+    if (slots) slots.addEventListener('pointerdown', function (e) {
+      if (!active || !ingame || !enabled) return;
+      var s = e.target && e.target.closest ? e.target.closest('.slot') : null;
+      if (!s) return;
+      e.preventDefault();
+      var i = Array.prototype.indexOf.call(slots.children, s);
+      if (i >= 0) emit('weapon', i);
+    });
+  }
+  function boardIsOn() { var b = document.getElementById('hud-big-board'); return !!b && !b.classList.contains('hidden'); }
+  function boardOff() { if (boardIsOn()) emit('board', false); }
+
+  function moveTo(e) {
+    var r = S.MR, dx = e.clientX - mv.cx, dy = e.clientY - mv.cy, d = Math.sqrt(dx * dx + dy * dy);
+    if (d > r * 1.15) {                                    // 手指拉超過邊緣：搖桿中心跟過去，回頭時不用拉回原點
+      var over = d - r * 1.15;
+      mv.cx += dx / d * over; mv.cy += dy / d * over;
+      dx = e.clientX - mv.cx; dy = e.clientY - mv.cy; d = r * 1.15;
+      place(el.move, mv.cx, mv.cy, r * 2, r * 2);
+    }
+    mv.mag = Math.min(1, d / r); mv.ang = Math.atan2(dy, dx);
+    var k = d > r ? r / d : 1;
+    knob(el.moveKnob, dx * k, dy * k);
+    cls(el.move, 'sprint', mv.mag >= SPRINT_AT && fs.id < 0);
+  }
+
+  // ------------------------------------------------------------------ 自動瞄準：畫面上、射程內、看得到的最近敵人
+  function rangeFor(wp) {
+    if (!wp) return 120;
+    if (wp.type === 'gun') return Math.min(wp.range || 260, 260);
+    return (wp.range || 20) + 42;
+  }
+  function valid(e, me, r2, cam) {
+    if (!e || e.me || !e.alive) return false;
+    if (e.x < cam.x - 6 || e.x > cam.x + CFG.VIEW_W + 6 || e.y < cam.y - 6 || e.y > cam.y + CFG.VIEW_H + 6) return false;
+    var dx = e.x - me.x, dy = e.y - me.y;
+    if (dx * dx + dy * dy > r2) return false;
+    return !PA.MAP.lineOfSight || PA.MAP.lineOfSight(me.x, me.y, e.x, e.y);
+  }
+  function pickTarget(range) {
+    var me = view.me, ents = view.ents, cam = view.cam, i, e;
+    if (!me || !me.alive || !ents || !cam) return null;
+    if (targetId) {                                        // 已經鎖定的人還有效就繼續追他（範圍放寬一點，不會一直跳來跳去）
+      for (i = 0; i < ents.length; i++) if (ents[i].id === targetId) { if (valid(ents[i], me, range * range * 1.44, cam)) return ents[i]; break; }
+    }
+    var best = null, bd = range * range;
+    for (i = 0; i < ents.length; i++) {
+      e = ents[i];
+      if (e.me || !e.alive) continue;
+      var dx = e.x - me.x, dy = e.y - me.y, d2 = dx * dx + dy * dy;
+      if (d2 >= bd || !valid(e, me, bd, cam)) continue;
+      best = e; bd = d2;
+    }
+    return best;
+  }
+
+  // ------------------------------------------------------------------ 每幀：決定瞄準角度，寫進 PA.Input.mouse（鏡頭、準星、射擊方向都沿用原本的計算）
+  function aim(mp, cam, rect, scale, ents, w) {
+    if (!active) return;
+    var me = null, i;
+    for (i = 0; ents && i < ents.length; i++) if (ents[i].me) { me = ents[i]; break; }
+    view.me = me; view.ents = ents; view.cam = cam; view.mp = mp; view.w = w;
+    var t = nowS(), wp = W[w], steady = alt && wp && wp.sniper, a = aimA, L = steady ? 200 : 64, tg = null;
+    var wants = fs.id >= 0 || latch.fire || th.id >= 0 || sk[0] >= 0 || sk[1] >= 0 || sk[2] >= 0 || latch.k[0] || latch.k[1] || latch.k[2];
+    if (t < hold.until) { a = hold.a; L = hold.L; }
+    else if (th.id >= 0 && th.drag) { a = Math.atan2(th.dy, th.dx); L = throwDist(thCode, th.lob); }
+    else if (fs.id >= 0 && fs.drag) { a = fs.ang; L = steady ? 200 : 90; targetId = 0; }
+    else if (wants && enabled && Settings.data.autoAim && me && (tg = pickTarget(th.id >= 0 ? throwDist(thCode, false) + 20 : rangeFor(wp)))) {
+      var dx = tg.x - me.x, dy = tg.y - me.y;
+      a = Math.atan2(dy, dx); L = Math.max(20, Math.sqrt(dx * dx + dy * dy)); targetId = tg.id;
+    } else if (mv.id >= 0 && mv.mag > MOVE_DEAD) { a = mv.ang; targetId = 0; }
+    if (!wants) targetId = 0;
+    aimA = a;
+    var M = PA.Input.mouse;
+    M.x = rect.x + (mp.x + Math.cos(a) * L - cam.x) * scale;
+    M.y = rect.y + (mp.y + Math.sin(a) * L - cam.y) * scale;
+    M.inside = true;
+  }
+
+  // ------------------------------------------------------------------ 每個模擬步：把觸控狀態變成輸入位元（併進鍵盤滑鼠的位元）
+  function bits(b) {
+    if (!active) return b;
+    if (mv.id >= 0 && mv.mag > MOVE_DEAD) {
+      var o = Math.round(mv.ang / (Math.PI / 4));
+      b |= OCT[((o % 8) + 8) % 8];
+      if (mv.mag >= SPRINT_AT && fs.id < 0) b |= IN.SPRINT;
+    }
+    if (fs.id >= 0 || latch.fire) b |= IN.FIRE;
+    if (alt && altUsable()) b |= IN.ALT;
+    for (var i = 0; i < 3; i++) if (sk[i] >= 0 || latch.k[i]) b |= SLOT_BITS[i];
+    if (latch.thr) b |= IN.THROW;
+    if (nowS() < hold.until) { b &= ~IN.ALT; if (hold.lob) b |= IN.ALT; }   // 投擲那一刻：ALT 只代表要不要輕拋
+    latch.fire = latch.thr = false; latch.k[0] = latch.k[1] = latch.k[2] = false;
+    return b;
+  }
+
+  // ------------------------------------------------------------------ 投擲瞄準時在畫面上畫落點
+  function drawOverlay(og, k, cam, mp) {
+    if (!active || !mp || th.id < 0 || !th.drag) return;
+    var a = Math.atan2(th.dy, th.dx), L = throwDist(thCode, th.lob);
+    var x0 = (mp.x - cam.x) * k, y0 = (mp.y - cam.y) * k, x1 = (mp.x + Math.cos(a) * L - cam.x) * k, y1 = (mp.y + Math.sin(a) * L - cam.y) * k;
+    og.save();
+    og.lineWidth = Math.max(1, k * 0.8);
+    og.strokeStyle = th.lob ? 'rgba(143, 255, 176, 0.85)' : 'rgba(242, 192, 55, 0.9)';
+    og.setLineDash([k * 3, k * 3]);
+    og.beginPath(); og.moveTo(x0 + Math.cos(a) * 8 * k, y0 + Math.sin(a) * 8 * k); og.lineTo(x1, y1); og.stroke();
+    og.setLineDash([]);
+    og.beginPath(); og.arc(x1, y1, 9 * k, 0, Math.PI * 2); og.stroke();
+    og.fillStyle = og.strokeStyle; og.font = Math.round(6 * k) + 'px monospace'; og.textAlign = 'center';
+    og.fillText(th.lob ? '輕拋' : '全力', x1, y1 - 12 * k);
+    og.restore();
+  }
+
+  // ------------------------------------------------------------------ 每幀：按鈕的圖示、冷卻、數量（跟 HUD 用同一份伺服器資料）
+  function hud(h, pr) {
+    if (!active || !built || !ingame) return;
+    var i, id, def, cd, wp = W[h.w];
+    cls(el.layer, 'dead', !h.alive);
+    cls(el.layer, 'off', !enabled);
+
+    if (h.w !== curW) {
+      curW = h.w; alt = false;
+      if (wp) drawIcon(el.fireIcon, 'weapon', h.w); else clearIcon(el.fireIcon);
+    }
+    var altOk = altUsable();
+    if (last.altOk !== altOk) { last.altOk = altOk; cls(el.alt, 'hidden', !altOk); }
+    if (altOk) {
+      var at = wp.shield ? '舉盾' : '瞄準';
+      if (last.altText !== at) { last.altText = at; el.altText.textContent = at; }
+    }
+    cls(el.alt, 'on', alt && altOk);
+    var gun = !!wp && wp.type === 'gun';
+    if (last.gun !== gun) { last.gun = gun; cls(el.reload, 'hidden', !gun); }
+    if (gun) {
+      var rv = h.rl > 0 ? Math.round((1 - h.rl) * 100) : 0;
+      if (last.rl !== rv) { last.rl = rv; el.reload.cd.style.width = rv + '%'; }
+      cls(el.reload, 'low', h.mag <= Math.ceil(wp.mag * 0.25));
+    }
+
+    // 技能欄
+    var skills = h.skills || [], cds = h.cds || [], charging = h.sk === 1;
+    for (i = 0; i < 3; i++) {
+      id = skills[i] || null; def = id && PA.SKILLS ? PA.SKILLS[id] : null;
+      var b = el.k[i];
+      if (last['k' + i] !== id) {
+        last['k' + i] = id;
+        if (def) drawIcon(b.cv, 'skill', id); else clearIcon(b.cv);
+        cls(b, 'empty', !def);
+        b.title = def ? def.name : '';
+      }
+      cd = def ? Math.max(0, cds[i] || 0) : 0;
+      var ch = def ? Math.round(Math.min(1, cd / def.cooldown) * 100) : 0;
+      if (last['cd' + i] !== ch) { last['cd' + i] = ch; b.cd.style.height = ch + '%'; }
+      var nt = cd > 0.05 ? (cd >= 1 ? String(Math.ceil(cd)) : cd.toFixed(1)) : '';
+      if (last['n' + i] !== nt) { last['n' + i] = nt; b.num.textContent = nt; }
+      cls(b, 'ready', !!def && cd <= 0.05 && h.sk === 0 && h.alive);
+      cls(b, 'held', !!def && !!def.hold && charging);
+      cls(b, 'charged', !!def && !!def.hold && charging && h.ch >= 1);
+    }
+
+    // 投擲物
+    var code = h.th ? h.th[0] : 0, cnt = h.th ? h.th[1] : 0, tdef = code ? throwDef(code) : null;
+    thCode = code;
+    if (last.thCode !== code) {
+      last.thCode = code;
+      if (tdef) drawIcon(el.thr.cv, 'throw', tdef.id); else clearIcon(el.thr.cv);
+      el.thr.title = tdef ? tdef.name : '';
+    }
+    var tn = tdef ? '×' + cnt : '';
+    if (last.thN !== tn) { last.thN = tn; el.thr.num.textContent = tn; }
+    cls(el.thr, 'empty', !tdef || cnt <= 0);
+
+    // 換武器：圖示是下一把
+    var slots = h.slots || [], pos = slots.indexOf(h.w), next = slots.length > 1 ? slots[((pos < 0 ? 0 : pos + 1) % slots.length)] : -1;
+    if (last.next !== next) {
+      last.next = next;
+      if (next >= 0) drawIcon(el.swap.cv, 'weapon', next); else clearIcon(el.swap.cv);
+      cls(el.swap, 'hidden', next < 0);
+      el.swap.title = next >= 0 && W[next] ? '換成' + W[next].name : '';
+    }
+
+    // 情境按鈕：補給、撿武器
+    var txt = pr && h.alive ? pr.text : '';
+    if (last.use !== txt) { last.use = txt; el.use.textContent = txt; cls(el.use, 'hidden', !txt); if (txt) layoutUse(); }
+  }
+
+  // ------------------------------------------------------------------ 版面：依螢幕大小、瀏海／手勢列安全區與「按鈕大小」設定排列
+  function readSafe() {
+    var cs = null;
+    try { cs = window.getComputedStyle(el.safe); } catch (e) { cs = null; }
+    S.t = cs ? (parseFloat(cs.paddingTop) || 0) : 0; S.r = cs ? (parseFloat(cs.paddingRight) || 0) : 0;
+    S.b = cs ? (parseFloat(cs.paddingBottom) || 0) : 0; S.l = cs ? (parseFloat(cs.paddingLeft) || 0) : 0;
+  }
+  function layout() {
+    if (!built) return;
+    readSafe();
+    var w = window.innerWidth, h = window.innerHeight, vmin = Math.min(w, h), k = +Settings.data.touchSize || 1;
+    var R = clamp(vmin * 0.14, 44, 84) * k, B = clamp(vmin * 0.125, 40, 64) * k, MR = clamp(vmin * 0.15, 46, 92) * k, pad = Math.max(10, vmin * 0.03);
+    S.R = R; S.B = B; S.MR = MR; S.pad = pad;
+    var cx = w - S.r - pad - R * 1.05, cy = h - S.b - pad - R * 1.05;
+    S.fcx = cx; S.fcy = cy;
+    var st = el.layer.style;
+    st.setProperty('--tb', Math.round(B) + 'px'); st.setProperty('--tr', Math.round(R) + 'px'); st.setProperty('--tm', Math.round(MR) + 'px');
+    place(el.fire, cx, cy, R * 2.3, R * 2.3);
+    el.fire.style.setProperty('--ring', Math.round(R * 2) + 'px');
+    var gap = 8 * k, d1 = R + gap + B * 0.7072, d2 = d1 + B + gap, i, a;   // 0.7072B：斜 45° 的方鈕角落也不碰到大圓
+    var ring1 = [el.k[0], el.k[1], el.k[2]], ang1 = [180, 225, 270];
+    var ring2 = [el.thr, el.swap, el.reload, el.alt], ang2 = [188, 218, 248, 278];
+    for (i = 0; i < ring1.length; i++) { a = ang1[i] * Math.PI / 180; place(ring1[i], cx + Math.cos(a) * d1, cy + Math.sin(a) * d1, B, B); }
+    for (i = 0; i < ring2.length; i++) { a = ang2[i] * Math.PI / 180; place(ring2[i], cx + Math.cos(a) * d2, cy + Math.sin(a) * d2, B, B); }
+    S.useX = cx - d2 - B * 0.5 - 8; S.useY = cy - d1;
+    layoutUse();
+    var mb = Math.round(B * 0.8);
+    el.menu.style.left = Math.round(S.l + pad * 0.6) + 'px'; el.menu.style.top = Math.round(S.t + pad * 0.6) + 'px';
+    el.menu.style.width = mb + 'px'; el.menu.style.height = mb + 'px';
+    S.restX = S.l + pad + MR * 1.15; S.restY = cy;
+    if (mv.id < 0) showMoveAtRest();
+    // HUD 讓出左上角的設定鈕、右下角的按鈕群
+    var bs = document.body.style;
+    bs.setProperty('--touch-l', Math.round(S.l + pad * 0.6 + mb + 6) + 'px');
+    bs.setProperty('--touch-t', Math.round(S.t + pad * 0.6) + 'px');
+    bs.setProperty('--touch-r', Math.round(S.r + pad * 0.6) + 'px');
+  }
+  function layoutUse() {
+    if (!built) return;
+    var u = el.use, w = Math.max(S.B * 1.8, u.offsetWidth || 0), h = S.B * 0.9;
+    u.style.height = Math.round(h) + 'px';
+    u.style.left = Math.round(S.useX - w) + 'px'; u.style.top = Math.round(S.useY - h / 2) + 'px';
+  }
+
+  // ------------------------------------------------------------------ 全螢幕、鎖橫向、Android 返回鍵
+  function lockLandscape() {
+    try {
+      var o = window.screen && window.screen.orientation;
+      if (o && o.lock) { var p = o.lock('landscape'); if (p && p.catch) p.catch(function () { /* 不支援就算了 */ }); }
+    } catch (e) { /* 不支援就算了 */ }
+  }
+  function fullscreen() {
+    var d = document.documentElement, isFs = document.fullscreenElement || document.webkitFullscreenElement;
+    var req = d.requestFullscreen || d.webkitRequestFullscreen;
+    if (isFs || !req) { lockLandscape(); return; }
+    try {
+      var p = req.call(d, { navigationUI: 'hide' });
+      if (p && p.then) p.then(lockLandscape, function () { /* 使用者或瀏覽器拒絕 */ }); else lockLandscape();
+    } catch (e) { /* 舊瀏覽器 */ }
+  }
+  // 按下「快速加入」時呼叫（必須在點擊事件裡同步呼叫，瀏覽器才允許全螢幕）
+  function enterGame() {
+    if (!active) return;
+    if (Settings.data.fullscreen) fullscreen();
+    armBack();
+  }
+  // 戰鬥中按 Android 返回鍵（或從邊緣滑回上一頁）：先打開設定，不會直接離開網頁
+  function armBack() {
+    try { if (!window.history.state || !window.history.state.paGame) window.history.pushState({ paGame: 1 }, ''); } catch (e) { /* 不支援就算了 */ }
+  }
+  function onPopState() {
+    if (!active || !ingame) return;
+    if (!(PA.HUD && PA.HUD.settingsOpen)) emit('menu');
+  }
+
+  // ------------------------------------------------------------------ 對外
+  PA.Touch = {
+    get active() { return active; },
+    get ingame() { return ingame; },
+    init: function () {
+      build();
+      autoTouch = coarsePointer();
+      decide();
+      layout();
+      Settings.on(function (key) {
+        if (key === 'controls') decide();
+        if (key === 'touchSize') layout();
+        if (key === 'fullscreen' && Settings.data.fullscreen && active && ingame) fullscreen();
+      });
+      window.addEventListener('resize', function () { layout(); });
+      window.addEventListener('orientationchange', function () { setTimeout(layout, 120); });
+      window.addEventListener('popstate', onPopState);
+      // 自動判斷：手指碰到螢幕就切到觸控；之後真的移動滑鼠就切回鍵盤滑鼠
+      window.addEventListener('pointerdown', function (e) {
+        if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+          lastTouchT = performance.now(); mouseTravel = 0;
+          if (!autoTouch) { autoTouch = true; decide(); }
+        }
+      }, true);
+      window.addEventListener('touchstart', function () { lastTouchT = performance.now(); }, { capture: true, passive: true });
+      window.addEventListener('pointermove', function (e) {
+        if (e.pointerType !== 'mouse' || performance.now() - lastTouchT < 1500) return;
+        if (lastMX >= 0) mouseTravel += Math.abs(e.clientX - lastMX) + Math.abs(e.clientY - lastMY);
+        lastMX = e.clientX; lastMY = e.clientY;
+        if (autoTouch && mouseTravel > 40) { autoTouch = false; mouseTravel = 0; decide(); }
+      }, true);
+    },
+    layout: layout,
+    setInGame: setInGame,
+    enterGame: enterGame,
+    // 設定面板開關（從設定的「返回」按回來時，重新擋住返回鍵）
+    settings: function (on) { if (!on && active && ingame) armBack(); },
+    leaveGame: function () {
+      setInGame(false);
+      try { if (window.history.state && window.history.state.paGame) window.history.back(); } catch (e) { /* 不支援就算了 */ }
+    },
+    enable: function (v) { enabled = !!v; if (!enabled) { resetPointers(); alt = false; } },
+    // 剛碰過螢幕：瀏覽器接著模擬出來的滑鼠事件要忽略
+    recentTouch: function () { return performance.now() - lastTouchT < TOUCH_MEMORY; },
+    owns: function (node) { return built && !!node && node.nodeType === 1 && (el.layer.contains(node) || el.rotate.contains(node)); },
+    get alt() { return active && alt && altUsable(); },
+    aim: aim, bits: bits, hud: hud, drawOverlay: drawOverlay,
+    debug: function () {
+      return {
+        active: active, ingame: ingame, enabled: enabled, auto: autoTouch, alt: alt, aim: aimA, target: targetId,
+        move: { on: mv.id >= 0, mag: mv.mag, ang: mv.ang }, fire: { on: fs.id >= 0, drag: fs.drag },
+        size: { R: S.R, B: S.B, MR: S.MR, fx: S.fcx, fy: S.fcy, l: S.l, r: S.r, t: S.t, b: S.b }
+      };
+    }
+  };
+})();
