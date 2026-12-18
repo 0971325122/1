@@ -484,8 +484,11 @@
   /*
    * 角色外觀（V0.4）：shared/characters.js 每個角色的 look。沒指定的項目照玩家編號自動決定（V0.3 以前的樣子）。
    * 外套永遠是玩家自己的顏色（場上靠它分辨誰是誰）；角色決定頭部造型、膚色、髮色、鞋子、背包、強調色和體型。
+   * 例外：look.coat 有寫的角色用自己的外套顏色（測試用角色「利刃」的黑色長風衣）。
+   * 「利刃」用到的額外造型：head 'mask'（防毒面具）、longCoat（長風衣下襬）、hoses（頭和背後的軟管）、sheath（腰間的刀鞘）。
    */
-  var HEAD_STYLES = ['hair', 'cap', 'helmet', 'hood'];
+  var HEAD_STYLES = ['hair', 'cap', 'helmet', 'hood', 'mask'];
+  function css(a) { return 'rgb(' + a[0] + ',' + a[1] + ',' + a[2] + ')'; }
   function lookOf(chIdx) { var C = PA.CHARACTERS; return (C && C.at(chIdx || 0).look) || {}; }
   function lookColors(colorIdx, look) {
     var skin = look.skin || SKINS[colorIdx % SKINS.length], hair = look.hair || HAIRS[(colorIdx * 5 + 1) % HAIRS.length];
@@ -495,7 +498,7 @@
   function genCharSheet(colorIdx, look) {
     look = look || {};
     var col = PLAYER_COLORS[colorIdx % 16], lc = lookColors(colorIdx, look);
-    var jacket = hex(col[0]), jacketD = hex(col[1]);
+    var jacket = look.coat ? hex(look.coat) : hex(col[0]), jacketD = look.coat ? shade(look.coat, 0.55) : hex(col[1]);
     var skin = hex(lc.skin);
     var hair = hex(lc.hair), hairD = shade(lc.hair, 0.7);
     var boots = look.boots ? hex(look.boots) : [38, 34, 44], pack = look.pack ? hex(look.pack) : shade(col[1], 0.62), out = hex(PAL.outline);
@@ -503,8 +506,12 @@
     var style = HEAD_STYLES.indexOf(look.head); if (style < 0) style = colorIdx % 4; // 0 頭髮 1 鴨舌帽 2 鋼盔 3 兜帽
     var capC = style === 1 ? shade(col[1], 0.85) : style === 2 ? [86, 96, 84] : jacketD;
     var capH = style === 1 ? hex(col[0]) : style === 2 ? [128, 140, 122] : jacket;
-    if (look.accent && style !== 0) { capH = hex(look.accent); capC = shade(look.accent, 0.7); }
+    if (look.accent && style !== 0 && style !== 4) { capH = hex(look.accent); capC = shade(look.accent, 0.7); }
     var build = look.build || 1;
+    // 防毒面具、軟管、長風衣、刀鞘用的顏色
+    var maskL = shade(lc.hair, 1.9), maskD = hex(lc.hair), lens = [229, 72, 77], metal = [92, 96, 112], metalD = [58, 60, 72];
+    var hoseL = [78, 78, 92], hoseD = [40, 40, 50], tail = shade(look.coat || col[1], 0.78), tailD = shade(look.coat || col[1], 0.4);
+    var sheath = look.sheath ? hex(look.sheath) : null, sheathD = look.sheath ? shade(look.sheath, 0.6) : null;
 
     var sheet = mk(S * POSES, S * 8), g = ctxOf(sheet);
     var white = mk(S * POSES, S * 8), gw = ctxOf(white);
@@ -525,18 +532,39 @@
         if (ex * ex + ey * ey <= 2.3 * 2.3) {
           if (style === 0) { c = ex > 1.1 ? skin : (lightSide ? hair : hairD); }
           else if (style === 3) { c = ex > 1.0 && Math.abs(ey) < 1.7 ? skin : (lightSide ? capH : capC); }
+          else if (style === 4) {                                     // 防毒面具：整顆頭包住，前面兩片紅色鏡片，後腦接著軟管
+            c = lightSide ? maskL : maskD;
+            if (ex > 0.6 && ex < 1.7 && Math.abs(ey) > 0.7 && Math.abs(ey) < 1.7) c = lens;
+            else if (ex < -0.6 && Math.abs(Math.abs(ey) - 1.0) < 0.5) c = ((px + py) & 1) ? hoseL : hoseD;
+          }
           else { c = ex > 1.5 ? skin : (lightSide ? capH : capC); if (style === 2 && Math.abs(ey) < 0.6 && ex < 1.2) c = [150, 162, 144]; }
         }
         // 帽簷
         if (!c && style === 1 && lx > 2.6 && lx < 4.6 && Math.abs(ly) < 1.9) c = capC;
+        // 面具前面的濾毒罐
+        if (!c && style === 4 && lx > 2.8 && lx < 4.3 && Math.abs(ly) < 1.1) c = lx > 3.6 ? metalD : metal;
+        // 軟管：從面具兩側繞過肩膀接到背後的裝置，中間再一條從後腦直接下去
+        if (!c && look.hoses) {
+          var hy = Math.abs(ly), hd = Math.sqrt((lx + 1.2) * (lx + 1.2) + (hy - 2.2) * (hy - 2.2));
+          if (Math.abs(hd - 1.9) < 0.55 && hy > 2.2 && lx < 0.7) c = ((px + py) & 1) ? hoseL : hoseD;
+          else if (lx < -1.5 && lx > -2.7 && hy < 0.55) c = hoseL;
+        }
+        // 腰間的刀鞘：掛在左側、往後斜出去
+        if (!c && sheath && ly < -3.9 && ly > -4.9 && lx > -5.8 && lx < -0.2) c = lx > -1.1 ? metalD : (lx < -4.9 ? sheathD : sheath);
         // 軀幹（肩膀）
         if (!c) {
           var tx2 = (lx + 0.4) * ct + ly * st, ty2 = -(lx + 0.4) * st + ly * ct;
           if ((tx2 * tx2) / (rx * rx) + (ty2 * ty2) / (ry * ry) <= 1) {
             c = lightSide ? jacket : jacketD;
-            if (tx2 < -1.5 && Math.abs(ty2) < 2.1) c = pack;            // 背包
+            if (tx2 < -1.5 && Math.abs(ty2) < 2.1) { c = pack; if (look.hoses && tx2 < -2.2 && Math.abs(Math.abs(ty2) - 1.4) < 0.4) c = [160, 20, 38]; }   // 背包（利刃：背上的裝置，兩顆紅燈）
             else if (Math.abs(Math.abs(ty2) - 2.6 * build) < 0.5 && tx2 > -1.3) c = strap; // 背帶（角色的強調色）
           }
+        }
+        // 長風衣的下襬：往身後拖出去，走路時跟著左右擺
+        if (!c && look.longCoat) {
+          ex = lx + 3.3; ey = ly - stride * 0.45;
+          var tv = (ex * ex) / (3.1 * 3.1) + (ey * ey) / (3.7 * 3.7);
+          if (tv <= 1) c = Math.abs(ey) < 0.5 && ex < 0.4 ? tailD : (tv > 0.7 ? (lightSide ? jacket : tail) : (lightSide ? tail : tailD));
         }
         // 腳
         if (!c) {
@@ -567,10 +595,14 @@
     var skin = lc.skin;
     function r(x, y, w, h, f) { g.fillStyle = f; g.fillRect(x, y, w, h); }
     r(1, 3, 18, 8, PAL.outline); r(3, 1, 12, 12, PAL.outline); r(14, 2, 6, 10, PAL.outline);
+    var b0 = (look && look.coat) || col[0], b1 = (look && look.coat) ? css(shade(look.coat, 0.55)) : col[1];
     r(2, 4, 5, 2, '#26222c'); r(1, 8, 6, 2, '#26222c');           // 腿
-    r(7, 3, 7, 8, col[1]); r(7, 3, 7, 3, col[0]);                 // 身體
+    r(7, 3, 7, 8, b1); r(7, 3, 7, 3, b0);                         // 身體
+    if (look && look.longCoat) { r(3, 3, 5, 8, b1); r(3, 3, 5, 2, b0); }      // 長風衣蓋住腿
     r(9, 1, 2, 2, skin); r(11, 11, 3, 2, skin);                   // 手
     r(15, 4, 4, 6, lc.hair); r(17, 5, 2, 4, skin);
+    if (look && look.head === 'mask') { r(18, 5, 1, 1, '#e5484d'); r(18, 8, 1, 1, '#e5484d'); }
+    if (look && look.sheath) r(4, 11, 8, 1, look.sheath);
     r(9, 6, 3, 3, PAL.blood[1]);
     return c;
   }
@@ -581,11 +613,12 @@
     var skin = lc.skin;
     function r(x, y, w, h, f) { g.fillStyle = f; g.fillRect(x, y, w, h); }
     r(1, 3, 18, 8, PAL.outline); r(3, 2, 12, 10, PAL.outline); r(12, 1, 8, 12, PAL.outline);
+    var b0 = (look && look.coat) || col[0], b1 = (look && look.coat) ? css(shade(look.coat, 0.55)) : col[1];
     r(2, 4, 5, 2, '#26222c'); r(2, 8, 5, 2, '#26222c');           // 腿（併攏）
-    r(7, 3, 7, 8, col[1]); r(7, 3, 7, 3, col[0]);                 // 身體
+    r(7, 3, 7, 8, b1); r(7, 3, 7, 3, b0);                         // 身體
     r(15, 4, 4, 6, lc.hair); r(17, 5, 2, 4, skin);   // 頭
     r(13, 2, 4, 2, skin); r(13, 10, 4, 2, skin);                  // 兩隻手護著頭
-    r(13, 2, 1, 2, col[0]); r(13, 10, 1, 2, col[1]);
+    r(13, 2, 1, 2, b0); r(13, 10, 1, 2, b1);
     return c;
   }
 
@@ -599,7 +632,7 @@
   var WP = {
     o: '#14121c', h: '#3a2a1e', w: '#b98a52', W: '#dcae6e', g: '#3c3f4c', G: '#5a5e70', s: '#aab4c4', S: '#eef2f8', b: '#7a5232', m: '#2a2c36', y: '#d9a441', r: '#b5472f', B: '#34507a', D: '#1e2a44', L: '#6a8ab8', V: '#9fd0e8',
     // V0.2 新增
-    R: '#d96a4a', K: '#5c6b3c', k: '#3f4a2a', n: '#6f8a4a', c: '#58b8f0', C: '#2f7aa8', e: '#cfd6e0', E: '#8e97a6', t: '#e8e4d8', p: '#8c643a'
+    X: '#a01426', R: '#d96a4a', K: '#5c6b3c', k: '#3f4a2a', n: '#6f8a4a', c: '#58b8f0', C: '#2f7aa8', e: '#cfd6e0', E: '#8e97a6', t: '#e8e4d8', p: '#8c643a'
   };
   function buildWeapons() {
     var list = [
@@ -631,6 +664,9 @@
     list[17] = list[18] = list[19] = list[10];                    // 連打／痛扁／衝刺都是空手技能
     list[23] = list[24] = list[10];                               // 全員——處刑！、炎龍貫拳也是空手
     list[25] = list[2];                                           // 抽筋剝皮用匕首
+    // 28 利刃（測試用角色的長刀）：比武士刀長，暗紅色的刀柄纏帶；29 黑霧沒有自己的圖
+    list[28] = { img: pix(['ooooooooooooooooooooo', 'oXXmoSSSSSSSSSSSSSSSo', 'oooo.osssssssssssoo.', '.....oooooooooooo...'], WP), px: 2, py: 1, hold: 3, len: 20 };
+    list[29] = list[28];
     list[26] = list[7];                                           // 瞄準眉心用狙擊步槍
     // 20 / 21 / 22 手上的破片／閃光／煙霧彈
     list[20] = { img: pix(['.oooo.', 'onnKyo', 'onKnKo', 'onnKko', '.oooo.'], WP), px: 2, py: 2, hold: 6, len: 4 };

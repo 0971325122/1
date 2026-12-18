@@ -23,7 +23,9 @@
   var stopT = 0;          // 命中停頓剩餘秒數（特效時間暫停）
   var zoomT = 0;          // 鏡頭衝擊（靠 CSS 放大）
   var vx0 = -1e9, vy0 = -1e9, vx1 = 1e9, vy1 = 1e9;     // 目前鏡頭範圍（加一點邊界），範圍外的粒子不產生
-  var smokeCv = null, smokeG = null;
+  var smokeCv = null, smokeG = null, fogCv = null, fogG = null;
+  var implosions = [], voids = [];            // 坍縮：正在往內塌的圈、結算那一下的黑洞
+  var VOID = ['#07060b', '#14121c', '#2a1a26', '#5a0c18', '#8c1220', '#e5484d'];
   // 目前畫面看得到多大的世界範圍（像素）。平常就是 CFG.VIEW_W × VIEW_H；
   // 全員——處刑！蓄力、瞄準眉心開啟時 game.js 會把它放大（視野擴大），畫面、特效、觸控都讀這裡。
   var View = PA.View = { w: CFG.VIEW_W, h: CFG.VIEW_H, z: 1 };
@@ -100,6 +102,7 @@
     reset: function () {
       pN = dN = bN = 0; pOver = dOver = 0;
       trails.length = rings.length = arcs.length = numbers.length = flashes.length = blasts.length = ghosts.length = 0;
+      implosions.length = voids.length = 0;
       shakeT = shakeMag = 0; shakeX = shakeY = 0; slowT = stopT = zoomT = 0;
     },
 
@@ -327,6 +330,54 @@
       FX.ring(x, y, 20, 4, 0.22, '#ff3b40'); FX.ring(x, y, 12, 2, 0.16, '#ffffff');
     },
 
+    // ---------------------------------------------------------------- 坍縮（角色技能）與死亡黑霧：黑色為主，暗紅點綴
+    // 按住瞄準時身上的氣場：黑紅色的碎屑往身上聚
+    darkAura: function (x, y) {
+      if (!seen(x, y)) return;
+      var a = rnd(0, 6.283), d = rnd(9, 18);
+      spawn('spark', x + Math.cos(a) * d, y + Math.sin(a) * d, -Math.cos(a) * d * 3, -Math.sin(a) * d * 3, 0.3, 0, VOID[1 + (Math.random() * 4 | 0)], Math.random() < 0.35);
+    },
+    // 開始坍縮：半徑 r 的空間在 dur 秒內往圓心塌。地面變暗、一圈一圈往內收、碎屑被吸進去；結算由 collapseEnd 接手。
+    collapse: function (x, y, r, dur) {
+      if (implosions.length < 12) implosions.push({ x: x, y: y, r: r, age: 0, dur: Math.max(0.1, dur || 0.45), seed: Math.random() * 1000 | 0 });
+      if (!seen(x, y)) return;
+      var n = Math.round(44 * QMULT[q()]), i, a, d, life;
+      for (i = 0; i < n; i++) {                              // 從圈的邊緣被吸往圓心，剛好在結算那一刻抵達
+        a = rnd(0, 6.283); d = r * rnd(0.55, 1.15); life = (dur || 0.45) * rnd(0.6, 1);
+        spawn('spark', x + Math.cos(a) * d, y + Math.sin(a) * d, -Math.cos(a) * d / life, -Math.sin(a) * d / life, life, 0, VOID[(Math.random() * VOID.length) | 0], Math.random() < 0.5);
+      }
+      FX.ring(x, y, r + 10, r, 0.2, '#e5484d');
+    },
+    // 坍縮結算：黑洞一口氣縮到底，白光一閃，再往外彈一圈
+    collapseEnd: function (x, y, r) {
+      var d = decal(2, x, y, Math.max(8, Math.round(r * 0.3)), 0, Math.max(10, S().stainTime)); d.seed = Math.random() * 1000 | 0;
+      if (!seen(x, y)) return;
+      voids.push({ x: x, y: y, r: r, age: 0, dur: 0.32 });
+      FX.ring(x, y, r, 2, 0.14, '#ffffff'); FX.ring(x, y, r * 0.7, 1, 0.2, '#e5484d');
+      FX.ring(x, y, 3, r * 1.25, 0.4, '#14121c'); FX.ring(x, y, 2, r * 0.9, 0.34, '#8c1220');
+      var n = Math.round(30 * QMULT[q()]), i, a, sp;
+      for (i = 0; i < n; i++) { a = rnd(0, 6.283); sp = rnd(40, 190); spawn('spark', x, y, Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.25, 0.6), 4, VOID[(Math.random() * VOID.length) | 0], Math.random() < 0.5); }
+      n = Math.round(18 * QMULT[q()]);
+      for (i = 0; i < n; i++) { a = rnd(0, 6.283); sp = rnd(10, 60); spawn('dust', x + rnd(-r, r) * 0.5, y + rnd(-r, r) * 0.5, Math.cos(a) * sp, Math.sin(a) * sp - 8, rnd(0.5, 1.1), 3, Math.random() < 0.6 ? '#14121c' : '#2a1a26', true); }
+    },
+    // 被坍縮打中的人：整個人被往圓心扯，身上炸出黑紅碎屑
+    voidHit: function (x, y, dir) {
+      if (!seen(x, y)) return;
+      FX.ring(x, y, 16, 2, 0.18, '#e5484d'); FX.ring(x, y, 9, 1, 0.14, '#ffffff');
+      for (var i = 0; i < 14; i++) { var a = dir + rnd(-0.7, 0.7), sp = rnd(60, 220); spawn('spark', x, y, Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.15, 0.4), 4, VOID[1 + (Math.random() * 5 | 0)], Math.random() < 0.5); }
+    },
+    // 死亡黑霧冒出來的那一下
+    fogBurst: function (x, y, r) {
+      if (!seen(x, y)) return;
+      FX.ring(x, y, 4, r, 0.45, '#14121c'); FX.ring(x, y, 2, r * 0.6, 0.3, '#5a0c18');
+      for (var i = 0; i < 26; i++) { var a = rnd(0, 6.283), sp = rnd(20, 110); spawn('dust', x, y, Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.5, 1.1), 3, Math.random() < 0.7 ? '#14121c' : '#2a1a26', true); }
+    },
+    // 在黑霧裡受傷：身上冒黑煙
+    fogHurt: function (x, y) {
+      if (!seen(x, y)) return;
+      for (var i = 0; i < 4; i++) spawn('dust', x + rnd(-3, 3), y + rnd(-3, 3), rnd(-10, 10), -rnd(14, 34), rnd(0.3, 0.6), 2, Math.random() < 0.6 ? '#14121c' : '#5a0c18', Math.random() < 0.5);
+    },
+
     ring: function (x, y, r0, r1, dur, col) { if (rings.length < 64 && seen(x, y)) rings.push({ x: x, y: y, r0: r0, r1: r1, dur: dur, age: 0, c: col }); },
     flash: function (x, y, ang, size) { if (flashes.length < 64 && seen(x, y)) flashes.push({ x: x, y: y, ang: ang, s: size, age: 0, dur: 0.06 }); },
     // 揮擊弧光。follow 是函式，回傳目前中心點 {x, y}
@@ -419,6 +470,10 @@
         if (gone) { if (PA.WEAPONS[b.w].sniper) trail(b.sx, b.sy, nx, ny); bN--; bullets[i] = bullets[bN]; bullets[bN] = b; }
       }
       expire(trails, dt); expire(rings, dt); expire(arcs, dt); expire(flashes, dt); expire(blasts, dt); expire(ghosts, dt);
+      for (w = 0, i = 0; i < implosions.length; i++) {       // 塌到底之後多留一小段（等伺服器的結算事件），不會中間空一拍
+        var im = implosions[i]; im.age += dt; if (im.age < im.dur + 0.2) implosions[w++] = im;
+      }
+      implosions.length = w; expire(voids, dt);
       for (w = 0, i = 0; i < numbers.length; i++) {
         var n = numbers[i]; n.age += dt; n.y += n.vy * dt; n.vy *= Math.exp(-3 * dt);
         if (n.age < n.dur) numbers[w++] = n;
@@ -447,6 +502,13 @@
           var row = sp[d.v] || sp[0], img = row && (row[d.s] || row[0]);
           if (img) g.drawImage(img, d.x - (img.width >> 1), d.y - (img.height >> 1));
         }
+      }
+      g.globalAlpha = 1;
+      // 坍縮中的地面：整圈暗下來，越接近結算越黑
+      for (i = 0; i < implosions.length; i++) {
+        var im = implosions[i], ik = Math.min(1, im.age / im.dur);
+        g.globalAlpha = 0.32 + 0.48 * ik; g.fillStyle = '#07060b'; pdisc(g, im.x, im.y, im.r);
+        g.globalAlpha = 0.5 * ik; pdisc(g, im.x, im.y, im.r * (0.35 + 0.3 * ik));
       }
       g.globalAlpha = 1;
       // 彈殼落在地上
@@ -496,6 +558,30 @@
             g.fillRect(Math.round(c.x + Math.cos(ang) * (a.r - th)), Math.round(c.y + Math.sin(ang) * (a.r - th)), 1, 1);
           }
         }
+      }
+      g.globalAlpha = 1;
+      // 坍縮：外圈紅白閃爍，一圈圈往內收（越來越快），放射狀的裂痕被扯向圓心，中心一顆越來越大的黑核
+      for (i = 0; i < implosions.length; i++) {
+        var im = implosions[i], ik = Math.min(1, im.age / im.dur), rr = PA.Sprites.rng(im.seed), j, ph;
+        g.globalAlpha = 0.9; g.fillStyle = (Math.floor(im.age * 24) & 1) ? '#ffffff' : '#e5484d'; pring(g, im.x, im.y, im.r * (1 - 0.12 * ik * ik));
+        for (j = 0; j < 4; j++) {
+          ph = (ik * ik * 3.2 + j / 4) % 1;
+          g.globalAlpha = 0.25 + 0.6 * ph; g.fillStyle = j & 1 ? '#8c1220' : '#14121c';
+          pring(g, im.x, im.y, im.r * (1 - ph)); if (j & 1) pring(g, im.x, im.y, im.r * (1 - ph) - 1);
+        }
+        g.globalAlpha = 0.85; g.fillStyle = '#07060b';
+        for (j = 0; j < 12; j++) {
+          var ia = rr() * 6.283, i0 = im.r * (1 - ik * (0.5 + 0.5 * rr())), i1 = Math.max(2, i0 - im.r * (0.16 + 0.3 * ik));
+          pline(g, im.x + Math.cos(ia) * i0, im.y + Math.sin(ia) * i0, im.x + Math.cos(ia) * i1, im.y + Math.sin(ia) * i1);
+        }
+        g.globalAlpha = 1; g.fillStyle = '#07060b'; pdisc(g, im.x, im.y, 2 + 7 * ik);
+        g.fillStyle = '#e5484d'; pring(g, im.x, im.y, 3 + 7 * ik);
+      }
+      // 坍縮結算：黑洞從整圈縮成一點
+      for (i = 0; i < voids.length; i++) {
+        var vd = voids[i], vp = vd.age / vd.dur, vr = vd.r * Math.pow(1 - vp, 2.2);
+        g.globalAlpha = 0.94; g.fillStyle = '#07060b'; pdisc(g, vd.x, vd.y, vr);
+        g.globalAlpha = 1; g.fillStyle = vp < 0.2 ? '#ffffff' : '#e5484d'; pring(g, vd.x, vd.y, vr + 1); if (vp < 0.2) pring(g, vd.x, vd.y, vr + 2);
       }
       g.globalAlpha = 1;
       // 爆炸核心：先白、再黃、最後橘紅，越來越大越來越淡
@@ -572,6 +658,60 @@
       smokeG.globalAlpha = 1;
       g.globalAlpha = 0.95;
       g.drawImage(smokeCv, Math.round(ox), Math.round(oy));
+      g.globalAlpha = 1;
+    },
+
+    /*
+     * 角色死亡留下的黑霧。fogs: [{x, y, r, until, ch}]（伺服器給的位置、半徑、結束時間、留下霧的角色編號）。
+     * 畫在玩家上面但不是全黑：裡面的人影還看得到（它只會讓人受傷，不擋視線）。邊緣有一圈暗紅的虛線標出會受傷的範圍。
+     */
+    drawFog: function (g, cam, fogs, nowS) {
+      if (!fogs || !fogs.length) return;
+      var i, j, f, any = false;
+      if (!fogCv) { fogCv = document.createElement('canvas'); fogG = fogCv.getContext('2d'); }
+      if (fogCv.width !== View.w + 32 || fogCv.height !== View.h + 32) { fogCv.width = View.w + 32; fogCv.height = View.h + 32; }
+      var ox = cam.x - 16, oy = cam.y - 16, puffs = q() === 0 ? 7 : 12;
+      fogG.setTransform(1, 0, 0, 1, 0, 0); fogG.globalAlpha = 1;
+      fogG.clearRect(0, 0, fogCv.width, fogCv.height);
+      for (i = 0; i < fogs.length; i++) {
+        f = fogs[i];
+        var left = f.until - nowS; if (left <= 0) continue;
+        if (f.x + f.r * 1.4 < ox || f.y + f.r * 1.4 < oy || f.x - f.r * 1.4 > ox + fogCv.width || f.y - f.r * 1.4 > oy + fogCv.height) continue;
+        var chr = PA.CHARACTERS ? PA.CHARACTERS.at(f.ch) : null, total = (chr && chr.death && chr.death.duration) || 5;
+        var grow = Math.min(1, Math.max(0.3, (total - left) / 0.45)), fade = Math.min(1, left / 0.9), R = f.r * grow, rr;
+        fogG.globalAlpha = fade;
+        for (var layer = 0; layer < 3; layer++) {
+          fogG.fillStyle = layer === 0 ? '#07060b' : (layer === 1 ? '#14121c' : '#2a1a26');
+          rr = PA.Sprites.rng(((f.x * 31 + f.y * 17) | 0) + 11);
+          for (j = 0; j < puffs; j++) {
+            var pa = rr() * 6.283, pd = rr() * R * 0.66, pr = R * (0.34 + rr() * 0.24), ph = rr() * 6.283;
+            var px = f.x + Math.cos(pa) * pd + Math.sin(nowS * 0.9 + ph) * 3 - ox, py = f.y + Math.sin(pa) * pd + Math.cos(nowS * 0.7 + ph) * 2.5 - oy;
+            if (layer === 0) pdisc(fogG, px, py + 1, pr);
+            else if (layer === 1) pdisc(fogG, px - 1, py - 1, pr * 0.7);
+            else pdisc(fogG, px - pr * 0.25, py - pr * 0.3, pr * 0.28);
+          }
+        }
+        any = true;
+      }
+      if (!any) return;
+      fogG.globalAlpha = 1;
+      g.globalAlpha = 0.8;
+      g.drawImage(fogCv, Math.round(ox), Math.round(oy));
+      // 範圍線和往上飄的暗紅火星（直接畫在主畫布上）
+      for (i = 0; i < fogs.length; i++) {
+        f = fogs[i];
+        var lf = f.until - nowS; if (lf <= 0) continue;
+        var n = Math.max(12, Math.round(f.r * 6.283 / 2)), k2;
+        g.globalAlpha = 0.75 * Math.min(1, lf / 0.9); g.fillStyle = '#8c1220';
+        for (k2 = 0; k2 < n; k2++) { if (((k2 + ((nowS * 6) | 0)) % 4) >= 2) continue; var an = k2 * 6.283 / n; g.fillRect(Math.round(f.x + Math.cos(an) * f.r), Math.round(f.y + Math.sin(an) * f.r), 1, 1); }
+        var r2 = PA.Sprites.rng(((f.x * 13 + f.y * 7) | 0) + 3);
+        g.fillStyle = '#e5484d';
+        for (k2 = 0; k2 < 9; k2++) {
+          var ea = r2() * 6.283, ed = r2() * f.r * 0.8, ep = (nowS * (0.5 + r2() * 0.6) + r2()) % 1;
+          g.globalAlpha = (1 - ep) * 0.8 * Math.min(1, lf / 0.9);
+          g.fillRect(Math.round(f.x + Math.cos(ea) * ed), Math.round(f.y + Math.sin(ea) * ed - ep * 12), 1, 1);
+        }
+      }
       g.globalAlpha = 1;
     },
 

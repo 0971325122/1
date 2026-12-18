@@ -349,8 +349,10 @@
       setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 6000);
     },
     // killer 是空字串表示沒有擊殺者（例如被沒有主人的爆炸波及）
-    killFeed: function (killer, weapon, victim, kind) {
-      if (killer) HUD.feed([killer, weaponName(weapon), victim], kind); else HUD.feed([victim, '倒下了（' + weaponName(weapon) + '）'], kind);
+    // label：要顯示的招式名稱（角色技能用它顯示真正的技能名；不給就用武器名稱）
+    killFeed: function (killer, weapon, victim, kind, label) {
+      var wn = label || weaponName(weapon);
+      if (killer) HUD.feed([killer, wn, victim], kind); else HUD.feed([victim, '倒下了（' + wn + '）'], kind);
     },
     // kind: 'kill'（擊倒提示，字比較大）或省略
     toast: function (text, color, kind) {
@@ -359,9 +361,10 @@
       if (toastTimer) clearTimeout(toastTimer);
       toastTimer = setTimeout(function () { t.classList.remove('show'); }, kind === 'kill' ? 2000 : 1600);
     },
-    death: function (on, killer, weapon) {
+    death: function (on, killer, weapon, label) {
       cls(el['hud-death'], 'hidden', !on);
-      if (on) el['hud-death-by'].textContent = killer ? ('被 ' + killer + ' 用' + weaponName(weapon) + '擊倒') : ('被' + weaponName(weapon) + '擊倒');
+      var wn = label || weaponName(weapon);
+      if (on) el['hud-death-by'].textContent = killer ? ('被 ' + killer + ' 用' + wn + '擊倒') : ('被' + wn + '擊倒');
     },
     deathCount: function (sec) { set('hud-death-count', sec > 0 ? (sec.toFixed(1) + ' 秒後重生') : '重生中…'); },
     weaponName: weaponName,

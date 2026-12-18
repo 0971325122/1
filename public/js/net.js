@@ -17,6 +17,10 @@
   var REQ_TIMEOUT = 6000;
   var FROZEN = FL.GRAB | FL.DOWN | FL.DASH;       // 位置完全由伺服器決定的狀態
   var ACT = PA.ACT;
+  // 測試用角色的通關字串：網址的 ?test=xxx（只寫 ?test 就當成 '1'）。伺服器沒開 PA_TEST_CHARS 的話帶了也沒用。
+  var TEST_KEY = (function () {
+    try { var q = new URLSearchParams(window.location.search); return q.has('test') ? (q.get('test') || '1') : ''; } catch (e) { return ''; }
+  })();
   // 快照第 8 欄是「正在做的動作」。滯空與落地硬直期間位置和方向也由伺服器決定。
   function actOf(row) { return (row && row[7]) || 0; }
   // 角色技能的強化作用中（伺服器用旗標告訴我們）：移動預測要乘上同一個倍率
@@ -76,7 +80,7 @@
   }
 
   function resetWorld() {
-    Net.me = null; Net.mine = null; Net.supplies = 0; Net.items = []; Net.smokes = []; Net.grenades = [];
+    Net.me = null; Net.mine = null; Net.supplies = 0; Net.items = []; Net.smokes = []; Net.fogs = []; Net.grenades = [];
     snaps = []; base = null; pending = []; seq = 0; errX = errY = 0; switchAt = -1e9; wInit = false;
     pred.st = (Net.eq && Net.eq.stMax) || CFG.STAMINA_MAX; pred.ex = 0; pred.moving = false; pred.sprinting = false;
   }
@@ -109,6 +113,7 @@
     if (o.loadout && typeof o.loadout === 'object') d.loadout = o.loadout;
     if (typeof o.slot === 'number' && o.slot === Math.floor(o.slot)) d.slot = o.slot;
     if (resume) d.resume = resume;
+    if (TEST_KEY) d.tk = TEST_KEY;
     return d;
   }
 
@@ -139,7 +144,17 @@
     if (helloed) Net.hello(lastHelloName, go); else go();
   }
 
+  // 問伺服器這條連線能不能用測試用角色；可以的話打開角色設定檔的開關，大廳的角色選單才會出現
+  function askCaps() {
+    request('caps', { tk: TEST_KEY }, true, function (res) {
+      var on = !!(res && res.ok && res.testChars);
+      if (PA.CHARACTERS.enableTest) PA.CHARACTERS.enableTest(on);
+      if (on !== Net.testChars) { Net.testChars = on; emit('caps', on); }
+    });
+  }
+
   var Net = PA.Net = {
+    testChars: false,                     // 這條連線能不能用測試用角色（伺服器說了算）
     status: 'connecting',                 // connecting | online | offline | error
     statusText: '連線中…',
     ping: -1,
@@ -159,6 +174,7 @@
     supplies: 0,
     items: [],                            // 地面物品 [{id, x, y, kind, sub}]
     smokes: [],                           // 煙霧區 [{x, y, r, until}]，until 以 performance.now()/1000 為基準
+    fogs: [],                             // 角色死亡留下的霧 [{x, y, r, until, ch(留下霧的角色編號)}]
     grenades: [],                         // 最新快照的投擲物原始資料 [[id, code, x, y]]（畫面請用 grenadeList()）
     latestTick: 0,
     kickMsg: '',
@@ -176,6 +192,7 @@
         catch (e) { fail('無法建立連線'); return; }
         socket.on('connect', function () {
           Net.status = 'online'; Net.statusText = PA.SOLO ? '單機模式 · 不需要網路' : '已連線'; emit('status'); doPing();
+          askCaps();
           if (Net.reconnecting) { tryResume(); return; }
           var id = loadIdent();
           if (id) Net.hello(PA.Settings.data.name || id.name || '');           // 回訪玩家：自動登入，大廳馬上有資料
@@ -278,6 +295,7 @@
       if (w.type !== 'gun' && w.type !== 'melee') return false;
       if (Net.mode && Net.mode.guns === false && w.type === 'gun') return false;
       if (Net.slots && Net.slots.indexOf(idx) < 0) return false;                          // 不在目前配置裡
+      if (w.charOnly ? !(Net.char && Net.char.weapon === w.id) : !!(Net.char && Net.char.weapon)) return false;   // 角色專屬武器
       if (Net.me && Net.me.sk !== 0) return false;                                        // 蓄力中伺服器不會讓你換
       if (carried(Net.mine)) return false;                               // 抓取、被壓制、衝刺中也不行
       if (!online()) return false;
@@ -305,7 +323,8 @@
           steady: !!(bits & IN.ALT), swinging: swing, act: actOf(Net.mine), stunned: stun,
           frozen: carried(Net.mine),
           flinch: (f & FL.FLINCH) ? CFG.FLINCH_MULT : 0,
-          eqMove: Net.eq.moveMult * buffMove(f)
+          eqMove: Net.eq.moveMult * buffMove(f),
+          holdMove: (Net.char && Net.char.skill && Net.char.skill.holdMoveMult) || 1
         });
         PA.MAP.stepPlayer(pred, bits, m.mult, m.canSprint, Net.eq);
       }
@@ -393,7 +412,7 @@
 
     // --- 換地圖（下一回合）：這個快照的位置已經是新地圖上的，先換圖、丟掉舊的快照與預測 ---
     if (s.e) for (i = 0; i < s.e.length; i++) if (s.e[i][0] === 'map') {
-      snaps = []; pending = []; errX = errY = 0; Net.mine = null; Net.items = []; Net.smokes = [];
+      snaps = []; pending = []; errX = errY = 0; Net.mine = null; Net.items = []; Net.smokes = []; Net.fogs = [];
       setMap(s.e[i][1], true);
     }
 
@@ -426,6 +445,11 @@
       var sm = [], ts = t / 1000;
       for (i = 0; i < s.sm.length; i++) sm.push({ x: s.sm[i][0], y: s.sm[i][1], r: s.sm[i][2], until: ts + s.sm[i][3] });
       Net.smokes = sm;
+    }
+    if (s.fg) {
+      var fg = [], tf = t / 1000;
+      for (i = 0; i < s.fg.length; i++) fg.push({ x: s.fg[i][0], y: s.fg[i][1], r: s.fg[i][2], until: tf + s.fg[i][3], ch: s.fg[i][4] || 0 });
+      Net.fogs = fg;
     }
 
     // --- 名單 / 排行榜 ---

@@ -17,10 +17,12 @@
  *     staminaDrain  衝刺時每秒消耗的體力      （預設 36）
  *
  *   look    外觀（沒寫或 null = 照玩家編號自動決定，也就是 V0.3 以前的樣子）
- *     head    頭部造型：'hair' 頭髮 | 'cap' 鴨舌帽 | 'helmet' 鋼盔 | 'hood' 兜帽
+ *     head    頭部造型：'hair' 頭髮 | 'cap' 鴨舌帽 | 'helmet' 鋼盔 | 'hood' 兜帽 | 'mask' 防毒面具
  *     skin    膚色        hair   髮色        boots  鞋子顏色        pack  背包顏色
  *     accent  肩帶與帽子的強調色（外套本身永遠是玩家自己的顏色，場上才分得出誰是誰）
  *     build   體型：1 = 標準，0.85 ~ 1.2（只影響畫出來的肩寬，不影響判定大小）
+ *     coat    外套顏色（寫了就不用玩家自己的顏色；場上只能靠名字和血條認人，所以只給特殊角色用）
+ *     longCoat  true = 長風衣（下襬拖到腳邊）    hoses  true = 頭部和背後接著軟管    sheath  腰間刀鞘的顏色
  *
  *   skill   專屬技能（null = 沒有）。先選一種 kind，再填那一種的數字：
  *     共通：name 名稱、en 英文名、desc 說明、cooldown 冷卻秒數、color 特效顏色、
@@ -34,6 +36,22 @@
  *           duration 持續秒數、moveMult 移動速度倍率、damageTaken 受到的傷害倍率、damageDealt 造成的傷害倍率
  *     kind: 'blast'  以自己為中心的範圍衝擊
  *           radius 半徑、damage 傷害、knockback 擊退、stun 暈眩秒數（牆與掩體擋得住）
+ *     kind: 'collapse'  按住瞄準、放開施放：按住時視野擴大，準心上出現一個圓圈；放開後那個位置向內坍縮
+ *           radius 圓圈半徑、range 圓心最遠離自己多遠、hpFrac 傷害 = 對方生命上限 × 這個比例（1 = 100%）、
+ *           delay 放開後幾秒才結算（坍縮動畫的長度，對手可以趁這段時間跑出圓圈）、pull 把人往圓心拉的力道、
+ *           viewZoom 按住時視野放大幾倍、holdMoveMult 按住時的移動速度倍率、maxHold 最多按住幾秒（到了自動放出去）、
+ *           cancelCooldown 按右鍵取消後的冷卻、recover 放出去後的硬直、
+ *           pure 是否為固定傷害（true = 不受護甲、盾牌、模式傷害倍率影響）、walls 牆是否擋得住（false = 穿牆）
+ *
+ *   weapon  專屬武器的代號（shared/weapons.js 裡 charOnly 是這個角色的那一把）。有寫的話這個角色只能用這一把：
+ *           配置裡的主武器、副武器都不會帶進場，也不能撿地上的武器。沒寫 = 照配置。
+ *
+ *   death   死亡效果（null = 沒有）。目前只有一種：
+ *     kind: 'fog'  倒下的地方留下一片霧，進去的敵人持續受傷（自己重生後走進去不會受傷）
+ *           radius 半徑、duration 持續秒數、dps 每秒傷害、tick 每隔幾秒結算一次、color 顏色
+ *
+ *   test    true = 測試用角色：預設不會出現在角色選單，也不能帶進場。要開啟：
+ *           伺服器設環境變數 PA_TEST_CHARS（見 README）；單機模式在網址加 &test。
  *
  * 所有判定（冷卻、命中、傷害、回復）都在伺服器；瀏覽器只照這份資料畫外觀、圖示和特效。
  */
@@ -45,17 +63,21 @@
 
   // 預設數值：和 shared/config.js 的 MAX_HP、BASE_SPEED、STAMINA_* 相同（V0.3 以前每個人都是這組）
   var BASE_STATS = { hp: 100, speed: 80, stamina: 100, staminaRegen: 24, staminaDrain: 36 };
-  var BASE_LOOK = { head: null, skin: null, hair: null, boots: null, pack: null, accent: null, build: 1 };
-  var HEADS = ['hair', 'cap', 'helmet', 'hood'];
+  var BASE_LOOK = { head: null, skin: null, hair: null, boots: null, pack: null, accent: null, build: 1, coat: null, longCoat: null, hoses: null, sheath: null };
+  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask'];
   // 每一種技能的欄位與預設值
   var KINDS = {
     dash: { speed: 440, distance: 110, damage: 0, hitRadius: 11, knockback: 260, stun: 0.2, pierce: false, recover: 0.15 },
     heal: { amount: 30, over: 0 },
     buff: { duration: 4, moveMult: 1, damageTaken: 1, damageDealt: 1 },
-    blast: { radius: 44, damage: 30, knockback: 260, stun: 0.3 }
+    blast: { radius: 44, damage: 30, knockback: 260, stun: 0.3 },
+    collapse: { radius: 56, range: 200, hpFrac: 1, delay: 0.45, pull: 260, viewZoom: 1.5, holdMoveMult: 0.6, maxHold: 8, cancelCooldown: 0.5, recover: 0.2, pure: true, walls: false }
   };
-  var KIND_NAMES = { dash: '衝刺', heal: '回復', buff: '強化', blast: '範圍' };
-  var KIND_COLORS = { dash: '#9fe8ff', heal: '#8fffb0', buff: '#f2c037', blast: '#ff8a3c' };
+  var KIND_NAMES = { dash: '衝刺', heal: '回復', buff: '強化', blast: '範圍', collapse: '坍縮' };
+  var KIND_COLORS = { dash: '#9fe8ff', heal: '#8fffb0', buff: '#f2c037', blast: '#ff8a3c', collapse: '#8c1220' };
+  var KIND_HOLD = { collapse: true };      // 這幾種是「按住瞄準、放開施放」
+  var DEATHS = { fog: { radius: 52, duration: 5, dps: 40, tick: 0.25 } };
+  var DEATH_COLORS = { fog: '#0c0b12' };
 
   // ================================================================== 角色清單：新增角色就在這裡加一筆
   var CHARACTERS = [
@@ -65,6 +87,36 @@
       stats: { hp: 100, speed: 80, stamina: 100, staminaRegen: 24, staminaDrain: 36 },
       look: {},          // 全部照玩家編號自動決定
       skill: null
+    },
+    /*
+     * 利刃（測試用角色，test: true）：只給製作者自己測試，數值沒有考慮平衡。
+     * 預設不會出現在角色選單；怎麼開啟見上面的 test 說明。所有數字都在這一筆和 shared/weapons.js 的「利刃」長刀。
+     */
+    {
+      id: 'blade', name: '利刃', en: 'Blade', test: true,
+      desc: '測試用角色。全身黑色長風衣、防毒面具，頭上和背後接著軟管。只能用專屬長刀「利刃」，不能帶槍、不能撿武器。',
+      stats: { hp: 200, speed: 104 },                    // 生命 200；移速 = 預設 80 × 1.3
+      weapon: 'blade',                                   // 專屬武器（數值在 shared/weapons.js）
+      look: {
+        head: 'mask', coat: '#34333f', longCoat: true, hoses: true, sheath: '#a01426',
+        skin: '#1c1b23', hair: '#16151c', boots: '#0e0d13', pack: '#4a4d5a', accent: '#17161d', build: 1.08
+      },
+      skill: {
+        kind: 'collapse', name: '坍縮恐懼', en: 'Collapsing Dread', color: '#8c1220',
+        desc: '按住 V：視野擴大，準心出現一個圓圈。放開後那裡的空間向內塌陷，圈內的敵人受到等於自己生命上限 100% 的傷害。按住時按右鍵取消。',
+        cooldown: 6,            // 冷卻秒數（從放出去開始算）
+        radius: 56,             // 坍縮範圍的半徑
+        range: 200,             // 圓心最遠離自己多遠
+        hpFrac: 1,              // 傷害 = 對方生命上限 × 1（100%）
+        delay: 0.45,            // 放開後 0.45 秒才結算（空間塌陷的動畫）
+        pull: 260,              // 往圓心拉的力道
+        viewZoom: 1.5, holdMoveMult: 0.6, maxHold: 8, cancelCooldown: 0.5, recover: 0.2,
+        pure: true,             // 固定傷害：不受護甲、盾牌、模式倍率影響
+        walls: false,           // 穿牆
+        icon: ['..R..oo..R..', '.R.oooooo.R.', '..ookkkkoo..', '.ookkRRkkoo.', '.okkRooRkko.', 'ookRooooRkoo', 'ookRooooRkoo', '.okkRooRkko.', '.ookkRRkkoo.', '..ookkkkoo..', '.R.oooooo.R.', '..R..oo..R..']
+      },
+      // 死亡時在原地留下一片黑霧
+      death: { kind: 'fog', radius: 52, duration: 5, dps: 40, tick: 0.25, color: '#0c0b12' }
     }
     /*
      * 範例（拿掉註解就會多一個角色，大廳會自動出現）：
@@ -99,15 +151,25 @@
       look: {
         head: HEADS.indexOf(l.head) >= 0 ? l.head : null,
         skin: color(l.skin), hair: color(l.hair), boots: color(l.boots), pack: color(l.pack), accent: color(l.accent),
-        build: num(l.build, 1, 0.85, 1.2)
+        build: num(l.build, 1, 0.85, 1.2),
+        coat: color(l.coat), longCoat: l.longCoat ? true : null, hoses: l.hoses ? true : null, sheath: color(l.sheath)
       },
-      skill: null
+      test: !!raw.test,
+      weapon: typeof raw.weapon === 'string' && /^[a-z0-9_]{1,24}$/.test(raw.weapon) ? raw.weapon : null,
+      skill: null, death: null
     };
+    var dt = raw.death;
+    if (dt && typeof dt === 'object') {
+      if (!DEATHS.hasOwnProperty(dt.kind)) throw new Error('角色「' + raw.id + '」的死亡效果 kind 不認得：' + dt.kind + '（可用：' + Object.keys(DEATHS).join('、') + '）');
+      var dd = DEATHS[dt.kind], dout = { kind: dt.kind, color: color(dt.color) || DEATH_COLORS[dt.kind] };
+      for (var df in dd) if (dd.hasOwnProperty(df)) dout[df] = num(dt[df], dd[df], df === 'tick' ? 0.05 : 0, 100000);
+      c.death = dout;
+    }
     var k = raw.skill;
     if (k && typeof k === 'object') {
       if (!KINDS.hasOwnProperty(k.kind)) throw new Error('角色「' + raw.id + '」的技能 kind 不認得：' + k.kind + '（可用：' + Object.keys(KINDS).join('、') + '）');
       var def = KINDS[k.kind], out = {
-        kind: k.kind, kindName: KIND_NAMES[k.kind],
+        kind: k.kind, kindName: KIND_NAMES[k.kind], hold: !!KIND_HOLD[k.kind],
         name: str(k.name, KIND_NAMES[k.kind]), en: str(k.en, ''), desc: str(k.desc, ''),
         cooldown: num(k.cooldown, 10, 0.5, 600),
         color: color(k.color) || KIND_COLORS[k.kind],
@@ -131,6 +193,16 @@
   var DEFAULT = byId['default'];
 
   function has(id) { return typeof id === 'string' && byId.hasOwnProperty(id); }
+  /*
+   * 測試用角色的開關。清單（list）永遠包含所有角色，編號才會每一台都一樣；
+   * 「能不能選、能不能帶進場」另外看這裡：allowed(id) 給配置檢查用，visible() 給角色選單用。
+   * 伺服器：PA_TEST_CHARS=1 時整台開啟；設成一組通關字串時不開這個總開關，改成逐一檢查加入的人有沒有帶對字串。
+   * 瀏覽器：連上伺服器後問一次，伺服器說可以才打開。
+   */
+  var testOn = false;
+  function enableTest(on) { testOn = !!on; return testOn; }
+  function allowed(id, test) { return has(id) && (!byId[id].test || (test === undefined ? testOn : !!test)); }
+  function visible(test) { return list.filter(function (c) { return allowed(c.id, test); }); }
   // 找不到（舊配置沒有這個欄位、角色被拿掉了）一律回預設角色
   function get(id) { return has(id) ? byId[id] : DEFAULT; }
   function at(idx) { return list[idx] || DEFAULT; }
@@ -153,6 +225,7 @@
     list: list, byId: byId, defaultId: 'default', base: BASE_STATS, baseLook: BASE_LOOK,
     kinds: KINDS, kindNames: KIND_NAMES,
     has: has, get: get, at: at, mods: mods,
+    enableTest: enableTest, allowed: allowed, visible: visible, get testEnabled() { return testOn; },
     // 執行時再加一個角色（測試用；正式的角色請直接寫在上面的清單）
     define: add
   };

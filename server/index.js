@@ -17,6 +17,7 @@ const CFG = require('../shared/config.js');
 const MODES = require('../shared/modes.js');
 const MAPS = require('../shared/maps.js');
 const { Loadout } = require('../shared/weapons.js');
+const CHARS = require('../shared/characters.js');
 const { Room } = require('./room.js');
 const { Store } = require('./store.js');
 
@@ -40,6 +41,19 @@ const ROOT = path.join(__dirname, '..');
 const DB_FILE = process.env.PA_DB === undefined ? path.join(ROOT, 'data', 'pixel-arena.db') : process.env.PA_DB.trim();
 // 只有測試掛鉤開啟時才能改暴擊模式（讓測試能驗證固定傷害）；正式環境一律是 normal
 const CRIT_MODE = TEST_HOOKS && ['off', 'always'].indexOf(process.env.PA_TEST_CRIT) >= 0 ? process.env.PA_TEST_CRIT : 'normal';
+// 測試用角色（shared/characters.js 裡 test: true 的角色，例如「利刃」）。預設關閉：角色選單看不到，硬塞進配置也帶不進場。
+//   PA_TEST_CHARS=1              這台伺服器上每個人都選得到（在自己電腦上測試用）
+//   PA_TEST_CHARS=<通關字串>      只有網址帶 ?test=<通關字串> 的人選得到（線上只開給自己；字串至少 4 個字）
+const TEST_CHARS_RAW = (process.env.PA_TEST_CHARS || '').trim();
+const TEST_CHARS_ALL = TEST_CHARS_RAW === '1';
+const TEST_CHARS_KEY = !TEST_CHARS_ALL && TEST_CHARS_RAW.length >= 4 ? TEST_CHARS_RAW : '';
+if (TEST_CHARS_ALL) CHARS.enableTest(true);
+function testAllowed(tk) {
+  if (TEST_CHARS_ALL) return true;
+  if (!TEST_CHARS_KEY || typeof tk !== 'string') return false;
+  const a = Buffer.from(tk, 'utf8'), b = Buffer.from(TEST_CHARS_KEY, 'utf8');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
 const HEARTBEAT_MS = 2000;       // 伺服器心跳間隔
 const BAD_PACKET_LIMIT = 20;     // 累積這麼多個格式不合法的封包就斷線
 
@@ -267,6 +281,12 @@ io.on('connection', (socket) => {
     cb({ ok: true, db: !!store.enabled, sort, rows: store.enabled ? store.leaderboard(sort, 20) : [], matches: store.enabled ? store.recentMatches(8) : [] });
   });
 
+  // ---- 這條連線能不能用測試用角色（大廳用它決定角色選單要不要顯示；真正把關在加入房間時）
+  socket.on('caps', (data, cb) => {
+    if (!allow(false)) return;
+    fn(cb)({ ok: true, testChars: testAllowed(data && typeof data === 'object' ? data.tk : undefined) });
+  });
+
   // ---- 進出房間
   socket.on('join', (data, cb) => {
     if (!allow(false)) return;
@@ -302,7 +322,7 @@ io.on('connection', (socket) => {
     if (!legacy || data.loadout) {
       let src = data.loadout && typeof data.loadout === 'object' ? data.loadout : null;
       if (store.enabled && ident && Number.isInteger(data.slot)) src = store.loadoutAt(ident.id, data.slot) || src;
-      loadout = Loadout.normalize(src);
+      loadout = Loadout.normalize(src, { testChars: testAllowed(data.tk) });      // 測試用角色：沒有權限的人會被換回預設角色
     }
     const rk = crypto.randomBytes(12).toString('hex');
     const p = r.addPlayer(socket, name, { loadout, pid: ident ? ident.id : null, rk });
@@ -374,6 +394,7 @@ server.listen(PORT, HOST, () => {
   const addr = server.address();
   log('PIXEL ARENA v' + CFG.VERSION + ' 已啟動：http://' + (HOST === '0.0.0.0' ? 'localhost' : HOST) + ':' + addr.port +
     '（每房 ' + MAX_PLAYERS + ' 人，最多 ' + MAX_ROOMS + ' 房' + (TEST_HOOKS ? '，測試掛鉤已開啟' : '') +
+    (TEST_CHARS_ALL ? '，測試用角色：所有人可選' : (TEST_CHARS_KEY ? '，測試用角色：網址帶通關字串的人可選' : (TEST_CHARS_RAW && TEST_CHARS_RAW !== '0' ? '，PA_TEST_CHARS 太短（至少 4 個字），測試用角色沒有開啟' : ''))) +
     '，玩家資料：' + (store.enabled ? 'SQLite 第 ' + store.version + ' 版結構' : '未保存（' + store.reason + '）') + '）');
 });
 

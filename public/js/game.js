@@ -23,7 +23,7 @@
   var hitMark = 0, killMark = false, critMark = false;
   var state = {
     ents: [], vis: vis, corpses: corpses, corpseN: 0, cam: cam, now: 0, supplies: 0, me: null,
-    items: EMPTY, nearItem: 0, grenades: EMPTY, smokes: EMPTY, smokeNow: 0, peek: null, aimPt: null
+    items: EMPTY, nearItem: 0, grenades: EMPTY, smokes: EMPTY, smokeNow: 0, fogs: EMPTY, fogNow: 0, peek: null, aimPt: null
   };
   var myLast = { x: PA.MAP.PW / 2, y: PA.MAP.PH / 2 };  // 自己最後的位置（死亡時鏡頭留在這裡）
   // 每幀重複使用的物件，避免一直配置新的
@@ -69,6 +69,7 @@
       for (var i = 0; i < W.length; i++) {
         var t = W[i].type;
         if (t !== 'gun' && t !== 'melee') continue;
+        if (W[i].charOnly) continue;                     // 角色專屬武器不在自由切換的清單裡
         if (mode && mode.guns === false && t === 'gun') continue;
         if (mode && mode.melee === false && t === 'melee' && !W[i].fists) continue;
         slotCache.list.push(i);
@@ -106,6 +107,7 @@
     var act = Net.joined ? Net.myAct() : 0, want = 1;
     if (act === ACT.CHARGE_EXECUTE || act === ACT.AIR || act === ACT.LAND) { want = (SK.execute && SK.execute.viewZoom) || 1.5; zoomHold = t + 0.35; }
     else if (act === ACT.FOCUS) want = (SK.headshot && SK.headshot.viewZoom) || 1.35;
+    else if (act === ACT.CHAR_HOLD) { want = (Net.char && Net.char.skill && Net.char.skill.viewZoom) || 1.5; zoomHold = t + 0.5; }   // 按住角色技能瞄準：視野擴大，放開後等坍縮結算再拉回來
     else if (t < zoomHold) want = viewZ;                 // 落地後停一下再拉回來
     viewZ += (want - viewZ) * (1 - Math.exp(-(want > viewZ ? 5 : 7) * dt));
     if (Math.abs(want - viewZ) < 0.004) viewZ = want;
@@ -200,6 +202,13 @@
         Audio.play('punch', hx, hy, av && av.punchSide > 0 ? 1 : 0);
         if (mine) { FX.shake(3, 0.14); FX.hitstop(0.045); }
       }
+    } else if (skill === 'deathfog') {                  // 死亡黑霧：每一跳只冒一點黑煙，不噴血、不震動
+      FX.fogHurt(hx, hy);
+      if (id === me) Audio.play('hit', hx, hy, dmg, 0.5);
+    } else if (skill === 'charskill' && att && charOfId(att).skill && charOfId(att).skill.kind === 'collapse') {   // 坍縮：整個人被扯向圓心
+      FX.voidHit(hx, hy, dir); FX.blood(hx, hy, dir, 2.4, true); FX.blood(hx, hy, dir + 0.5, 1.4, true); FX.blood(hx, hy, dir - 0.5, 1.4, true);
+      FX.impact(hx, hy, dir, 2);
+      if (mine) { FX.hitstop(0.1); FX.slowmo(0.22); }
     } else if (skill === 'charskill') {                 // 角色專屬技能（衝刺撞擊、範圍衝擊）：顏色看攻擊者的角色
       var ccol = (att && charOfId(att).skill && charOfId(att).skill.color) || '#f2c037';
       FX.blood(hx, hy, dir, pow * 1.2, true);
@@ -235,10 +244,11 @@
       var col = id === me ? '#ff5a5f' : (att === me ? '#f2c037' : '#f4f4ec');
       if (skill === 'execute') FX.dmg(hx, hy - 4, dmg + '!', crit ? CRIT_COL : '#ff5a5f', dmg >= 75 ? 2.5 : 2.1);
       else if (skill === 'dragon') FX.dmg(hx, hy - 4, dmg + '!', crit ? CRIT_COL : '#ff8a3c', 1.7 + dmg / 160);
-      else if (fin && skill) FX.dmg(hx, hy - 4, dmg + '!', crit ? CRIT_COL : '#ff8a3c', 1.9);
+      else if (skill === 'deathfog') dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#b668e8', 1, false);
+      else if (fin && skill) FX.dmg(hx, hy - 4, dmg + '!', crit ? CRIT_COL : (skill === 'charskill' ? '#e5484d' : '#ff8a3c'), skill === 'charskill' ? 2.3 : 1.9);
       else dmgNumber(id, att, dmg, hx, hy, col, 1 + dmg / 60, crit);
     }
-    if (id === me) { FX.shake(2 + dmg / 10, 0.18); HUD.hurt(dmg); Audio.play('hurt'); }
+    if (id === me) { if (skill !== 'deathfog') { FX.shake(Math.min(14, 2 + dmg / 10), 0.18); Audio.play('hurt'); } HUD.hurt(dmg); }
     if (att === me && id !== me) {
       hitMark = 0.22; killMark = false; critMark = crit;
       if (combo === 3 || combo === 5 || combo === 10 || (combo > 10 && combo % 5 === 0)) Audio.play('combo', undefined, undefined, combo);
@@ -373,6 +383,13 @@
         var cph = e[2], ck = charOfId(id).skill, ccl = (ck && ck.color) || '#f2c037';
         v = V(id); p = posOf(id); ent = entOf(id);
         if (!ck) break;
+        if (cph === 3) {                                  // 開始按住瞄準
+          v.chargeT = t;
+          if (p && !quiet) Audio.play('chargebig', p.x, p.y, undefined, id === me ? 0.8 : 0.5);
+          if (id === me) HUD.toast(ck.name + '　瞄準中（放開就施放' + (Touch && Touch.active ? '' : '，右鍵取消') + '）', '#e5484d');
+          break;
+        }
+        if (cph === 4) { if (id === me) HUD.toast(e[3] === 1 ? ck.name + '　已取消' : ck.name + '被打斷了', '#aab4c4'); break; }
         if (cph === 0) { if (id === me) HUD.toast(ck.kind === 'heal' ? '生命已滿，' + ck.name + '沒有發動' : ck.name + '現在不能用', '#aab4c4'); break; }
         if (cph === 1) {
           if (id === me) HUD.toast(ck.name, ccl);
@@ -388,6 +405,8 @@
           } else if (ck.kind === 'buff') {
             FX.ring(p.x, p.y, 16, 5, 0.22, '#ffffff'); FX.ring(p.x, p.y, 4, 20, 0.3, ccl); FX.sparkle(p.x, p.y, ccl);
             Audio.play('charged', p.x, p.y, undefined, id === me ? 1 : 0.7);
+          } else if (ck.kind === 'collapse') {               // 特效在 cx 事件（以坍縮的位置為準）
+            Audio.play('release', p.x, p.y); FX.ring(p.x, p.y, 14, 3, 0.2, '#e5484d');
           } else if (ck.kind === 'blast') {
             FX.ring(p.x, p.y, 4, ck.radius, 0.28, ccl); FX.ring(p.x, p.y, 3, ck.radius * 0.6, 0.2, '#ffffff'); FX.dust(p.x, p.y + 4, 10, 70);
             Audio.play('slam', p.x, p.y);
@@ -396,6 +415,24 @@
         } else if (cph === 2) {
           if (ck.kind === 'dash') { if (p && !quiet && !e[3]) FX.dust(p.x, p.y + 4, 6, 40); }
           else if (ck.kind === 'buff' && id === me) HUD.toast(ck.name + '結束', '#aab4c4');
+        }
+        break;
+      }
+      case 'cx': {                                        // 坍縮：['cx', 1 開始, x, y, 半徑, 幾秒後結算, 施放者]、['cx', 2 結算, x, y, 半徑, 打中幾人, 施放者]
+        var qx = e[2], qy = e[3], qr = e[4] || 56, qo = e[6] || 0;
+        if (e[1] === 1) {
+          if (quiet) break;
+          FX.collapse(qx, qy, qr, e[5] || 0.45);
+          Audio.play('focus', qx, qy, undefined, 1);
+          if (qo !== me && nearCam(qx, qy, qr + 60)) Audio.play('warn');
+          if (nearCam(qx, qy, 200)) FX.shake(2.5, e[5] || 0.45);
+        } else {
+          if (!quiet) {
+            FX.collapseEnd(qx, qy, qr);
+            Audio.play('slambig', qx, qy, undefined, 0.9);
+            if (nearCam(qx, qy, 130)) FX.shake(13, 0.5); else if (nearCam(qx, qy, 300)) FX.shake(6, 0.4); else if (nearCam(qx, qy, 520)) FX.shake(2.5, 0.3);
+          }
+          if (qo === me) { zoomHold = t + 0.45; if (!e[5]) HUD.toast('圈裡沒有人', '#aab4c4'); }
         }
         break;
       }
@@ -446,8 +483,13 @@
           Audio.play('death', dx, dy);
         }
         var selfKill = killer === id;
-        HUD.killFeed(killer && !selfKill ? nameOf(killer) : '', dw, nameOf(id), killer === me && !selfKill ? 'mine' : (id === me ? 'dead' : ''));
-        if (id === me) { HUD.death(true, killer && !selfKill ? nameOf(killer) : '', dw); HUD.combo(0); FX.shake(6, 0.35); }
+        // 角色技能的擊殺：訊息顯示那個角色技能真正的名字（例如「坍縮恐懼」）
+        var dlab = (dW && dW.skill === 'charskill' && killer && charOfId(killer).skill) ? charOfId(killer).skill.name : '';
+        // 倒下的人的角色有死亡效果（黑霧）：冒出來的那一下。之後的霧照伺服器送來的資料畫。
+        var dfx = charOfId(id).death;
+        if (dfx && dfx.kind === 'fog' && !quiet) { FX.fogBurst(dx, dy, dfx.radius); Audio.play('smoke', dx, dy); }
+        HUD.killFeed(killer && !selfKill ? nameOf(killer) : '', dw, nameOf(id), killer === me && !selfKill ? 'mine' : (id === me ? 'dead' : ''), dlab);
+        if (id === me) { HUD.death(true, killer && !selfKill ? nameOf(killer) : '', dw, dlab); HUD.combo(0); FX.shake(6, 0.35); }
         if (killer === me && id !== me) {                 // 擊殺提示與連殺
           var stx = streakText(streak);
           HUD.toast('擊倒 ' + nameOf(id) + (stx ? '　' + stx : ''), streak >= 3 ? '#ff8a3c' : '#f2c037', 'kill');
@@ -509,7 +551,7 @@
     var follow = function () { return posOf(pid); };
     var tx = e.x + Math.cos(a) * (r - 2), ty = e.y + Math.sin(a) * (r - 2);
     if (style === 'sweep' || (style === 'thrust' && extra)) {
-      FX.arc(follow, a - v.swingSide * half, a + v.swingSide * half, r + 2, sw.active + 0.07, blunt(sw) ? '#dcae6e' : '#eef2f8', sw.damage >= 45 || v.swingFin ? 3 : 2);
+      FX.arc(follow, a - v.swingSide * half, a + v.swingSide * half, r + 2, sw.active + 0.07, sw.arcColor || (blunt(sw) ? '#dcae6e' : '#eef2f8'), sw.damage >= 45 || v.swingFin ? 3 : 2);
     } else if (style === 'heavy') {                       // 重武器：由上往下的大弧，砸到地面揚塵
       FX.arc(follow, a - face * 2.3, a + face * 0.5, r + 2, sw.active + 0.1, '#ffd9a0', 3);
       FX.dust(tx, ty, v.swingFin ? 6 : 3, 36);
@@ -567,6 +609,7 @@
         }
       }
       if (e.act === ACT.AIR && v.airH > 6 && Math.random() < 0.7) FX.aura(e.x, e.y - v.airH, 0, 1);   // 空中拖著氣流
+      if (e.act === ACT.CHAR_HOLD) { FX.darkAura(e.x, e.y); if (Math.random() < 0.5) FX.darkAura(e.x, e.y); }   // 按住角色技能瞄準：黑紅碎屑往身上聚
     }
   }
 
@@ -580,7 +623,7 @@
       var m = mouseView(), look = 0.28;
       if (me && me.alive && W[me.w] && W[me.w].sniper && Input.alt()) look = 0.8;            // 狙擊穩定瞄準：看得更遠
       if (me && me.alive && me.act === ACT.FOCUS) look = Math.max(look, 0.55);              // 瞄準眉心：鏡頭多往準心靠
-      if (me && me.alive && (me.act === ACT.CHARGE_EXECUTE || me.act === ACT.AIR || me.act === ACT.LAND)) look = 0.18;   // 處刑：視野已經放大，鏡頭穩一點
+      if (me && me.alive && (me.act === ACT.CHARGE_EXECUTE || me.act === ACT.AIR || me.act === ACT.LAND || me.act === ACT.CHAR_HOLD)) look = 0.18;   // 處刑：視野已經放大，鏡頭穩一點
       var hw = View.w / 2, hh = View.h / 2;
       var lx = Math.max(-hw, Math.min(hw, m.x - hw)), ly = Math.max(-hh, Math.min(hh, m.y - hh));
       if (!Input.enabled || !me || !me.alive) { lx = 0; ly = 0; }
@@ -604,6 +647,7 @@
       }
     }
     var wr = CFG.WEAPON_PICK_RADIUS || 18;
+    if (Net.char && Net.char.weapon) items = EMPTY;       // 只能用專屬武器的角色撿不了地上的武器：不顯示提示
     for (i = 0; i < items.length; i++) {
       var it = items[i]; if (it.kind !== 1) continue;
       var ix = it.x - me.x, iy = it.y - me.y; d2 = ix * ix + iy * iy;
@@ -655,6 +699,7 @@
     state.now = t; state.supplies = Net.joined ? Net.supplies : 0x7fffffff; state.me = Net.joined ? Net.me : null;
     state.items = Net.joined ? (Net.items || EMPTY) : EMPTY;
     state.smokes = Net.joined ? (Net.smokes || EMPTY) : EMPTY; state.smokeNow = t;
+    state.fogs = Net.joined ? (Net.fogs || EMPTY) : EMPTY; state.fogNow = t;
     state.grenades = (Net.joined && Net.grenades && Net.grenades.length) ? Net.grenadeList() : EMPTY;
     if (me && me.alive) { peek.x = me.x; peek.y = me.y; state.peek = peek; } else state.peek = null;
     state.aimPt = (me && me.alive && Input.enabled) ? aimPt : null;
@@ -685,7 +730,7 @@
       h.hp = Net.mine[4]; h.alive = alive; h.st = Net.myStamina(); h.ex = Net.myExhausted(); h.ar = mm.ar || 0;
       h.w = Net.weapon; h.mag = mm.m; h.res = mm.r; h.rl = mm.rl;
       h.maxHp = Net.eq.maxHp || CFG.MAX_HP; h.stMax = Net.eq.stMax || CFG.STAMINA_MAX;      // 生命與體力上限看角色
-      h.char = Net.char; h.cc = mm.cc === undefined ? -1 : mm.cc; h.cf = mm.cf || 0;         // 角色技能：冷卻、效果剩餘秒數
+      h.char = Net.char; h.cc = mm.cc === undefined ? -1 : mm.cc; h.cf = mm.cf || (Net.myAct() === ACT.CHAR_HOLD ? 1 : 0);         // 角色技能：冷卻、效果剩餘秒數
       h.skills = Net.skillsNow(); h.cds = mm.cds; h.ch = mm.ch; h.sk = mm.sk; h.ss = mm.ss === undefined ? -1 : mm.ss; h.fo = mm.fo || 0; h.th = mm.th || null; h.fb = mm.fb || 0; h.cb = mm.cb || 0; h.gg = mm.gg || 0;
       h.slots = slotList(); h.mode = Net.mode; h.mapName = PA.MAP.name; h.mstate = Net.match.state; h.left = Net.match.left; h.round = Net.match.round;
       h.kills = r ? r.kills : 0; h.deaths = r ? r.deaths : 0; h.room = Net.room; h.ping = Net.ping; h.fps = fps;

@@ -12,6 +12,8 @@
  *   20~22 投擲物：破片手榴彈、閃光彈、煙霧彈（只當作事件代號）
  *   23~26 V0.3 新技能：全員——處刑！、炎龍貫拳、抽筋剝皮、瞄準眉心（只當作事件代號）
  *   27    V0.4 角色專屬技能（所有角色共用這一個代號；是哪個角色的技能看擊殺者的角色）
+ *   28    利刃：測試用角色「利刃」的專屬長刀（charOnly：只有那個角色能拿，不會出現在配置和地上）
+ *   29    黑霧：角色死亡效果造成的傷害與擊殺（只當作事件代號）
  *
  * 時間單位：秒；距離單位：像素；角度單位：度（arc、spread）
  *
@@ -167,7 +169,18 @@
     { id: 'flay', name: '抽筋剝皮', type: 'skill', skill: 'flay' },
     { id: 'headshot', name: '瞄準眉心', type: 'skill', skill: 'headshot' },
     // ------------------------------------------------------------ 27：V0.4 角色專屬技能造成的傷害與擊殺（技能本身定義在 shared/characters.js）
-    { id: 'char_skill', name: '角色技能', type: 'skill', skill: 'charskill' }
+    { id: 'char_skill', name: '角色技能', type: 'skill', skill: 'charskill' },
+    // ------------------------------------------------------------ 28：角色專屬武器（charOnly = 哪個角色的；配置選不到、地上不會出現、別的角色拿不了）
+    // 利刃：測試用角色「利刃」的長刀。數值是給測試用的，沒有考慮平衡。
+    {
+      id: 'blade', name: '利刃', type: 'melee', key: 0, charOnly: 'blade', trait: '測試角色專屬', crit: 0.15,
+      damage: 60, range: 32, arc: 130, cooldown: 0.32, windup: 0.06, active: 0.08,
+      knockback: 90, stun: 0, moveMult: 1.0, swingMoveMult: 0.85,
+      arcColor: '#e5484d',                                               // 刀光的顏色
+      chain: [{}, {}, { arc: 50, lunge: 12, kb: 2, fin: true }]          // 兩刀橫斬，第三刀踏前大迴旋
+    },
+    // ------------------------------------------------------------ 29：角色死亡效果（黑霧）造成的傷害與擊殺（效果本身定義在 shared/characters.js 的 death）
+    { id: 'death_fog', name: '黑霧', type: 'skill', skill: 'deathfog' }
   ];
   var WIDX = {};
   WEAPONS.forEach(function (w, i) { w.idx = i; WIDX[w.id] = i; });
@@ -323,6 +336,7 @@
   var ACT = {
     NONE: 0,
     CHARGE_EXECUTE: 1, CHARGE_DRAGON: 2, CHARGE_FLAY: 3,
+    CHAR_HOLD: 12,     // 按住角色專屬技能瞄準中（kind: 'collapse'）
     AIR: 4,            // 全員——處刑！的滯空
     DRAGON: 5,         // 炎龍貫拳衝出去
     FOCUS: 6,          // 瞄準眉心開啟中
@@ -420,7 +434,7 @@
 
   // ---------------------------------------------------------------- Loadout 檢查（伺服器是唯一的裁判，瀏覽器用同一份函式預覽）
   function isGun(id) { var w = WEAPONS[WIDX[id]]; return !!w && w.type === 'gun'; }
-  function isMelee(id) { var w = WEAPONS[WIDX[id]]; return !!w && w.type === 'melee'; }
+  function isMelee(id) { var w = WEAPONS[WIDX[id]]; return !!w && w.type === 'melee' && !w.charOnly; }      // 角色專屬武器不能放進配置
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
 
   /*
@@ -428,8 +442,11 @@
    * 回傳 { p, s, k:[3], t, e:{h,b,x}, c }，全部用字串 id（或 null 代表空欄）。
    * k 在 V0.3 是「為拳頭選的三個技能」（一定剛好 3 個）；舊版存下來的配置會在這裡自動轉換。
    * c 是角色（V0.4）：舊配置沒有這一欄、或寫的角色已經不存在，就自動套用預設角色。
+   * opts.testChars：測試用角色（characters.js 的 test: true）算不算合法。不給 = 看 CHARS 的總開關；
+   *   伺服器在「加入房間」時明確傳 true / false（看這個人有沒有測試權限），存檔時傳 true（存著沒關係，進場時才把關）。
    */
-  function normalize(raw) {
+  function normalize(raw, opts) {
+    var tc = opts && opts.testChars !== undefined ? !!opts.testChars : undefined;
     var d = LOADOUT.defaults, out = { p: d.p, s: d.s, k: d.k.slice(), t: null, e: { h: null, b: null, x: null }, c: CHARS.defaultId };
     if (!raw || typeof raw !== 'object') { out = clone(d); return out; }
     if (typeof raw.p === 'string' && isGun(raw.p)) out.p = raw.p;
@@ -444,7 +461,7 @@
         if (typeof id === 'string' && EQUIPMENT.hasOwnProperty(id) && EQUIPMENT[id].slot === slot) out.e[slot] = id;
       });
     } else if (raw.e === undefined) out.e = clone(d.e);
-    if (CHARS.has(raw.c)) out.c = raw.c;
+    if (CHARS.allowed(raw.c, tc)) out.c = raw.c;
     return out;
   }
   // 嚴格檢查：完全合法才回傳 true（給測試與除錯用）
@@ -477,7 +494,7 @@
    * 目前狀態下的移動速度倍率與能否衝刺。伺服器與客戶端預測共用這個函式。
    *   s: { blocking, steady, swinging, act(正在做的動作代號，見 ACT), stunned,
    *        frozen(被壓制、壓制別人或衝刺中，移動由伺服器決定), flinch(受擊硬直時的速度倍率，0 = 沒有),
-   *        eqMove(裝備 × 角色 × 角色技能強化的速度倍率) }
+   *        eqMove(裝備 × 角色 × 角色技能強化的速度倍率), holdMove(按住角色技能瞄準時的速度倍率) }
    */
   function moveMods(wIdx, s) {
     var w = WEAPONS[wIdx], m = w.moveMult, sprint = true;
@@ -489,6 +506,7 @@
       if (s.act === ACT.AIR || s.act === ACT.LAND) return { mult: 0, canSprint: false };
       if (ACT_CHARGE[s.act]) { m *= ACT_CHARGE[s.act].chargeMoveMult; sprint = false; }
       else if (s.act === ACT.FOCUS) { m *= SKILLS.headshot.moveMult; sprint = false; }
+      else if (s.act === ACT.CHAR_HOLD) { m *= s.holdMove || 1; sprint = false; }      // 按住角色技能瞄準：倍率是角色技能的 holdMoveMult
     }
     if (s.flinch) { m *= s.flinch; sprint = false; }      // s.flinch 傳 CFG.FLINCH_MULT
     if (s.eqMove) m *= s.eqMove;
@@ -498,7 +516,7 @@
   var weaponConfig = {
     weapons: WEAPONS, index: WIDX, fists: FISTS,
     skills: SKILLS, skillIds: SKILL_IDS, skillByCode: SKILL_BY_CODE, fistSkillBase: FIST_SKILL_BASE,
-    fistPool: FIST_POOL, fistDefault: FIST_DEFAULT, act: ACT, chargeAct: CHARGE_ACT, charSkillW: WIDX.char_skill,
+    fistPool: FIST_POOL, fistDefault: FIST_DEFAULT, act: ACT, chargeAct: CHARGE_ACT, charSkillW: WIDX.char_skill, deathFogW: WIDX.death_fog,
     throwables: THROWABLES, throwIds: THROW_IDS,
     equipment: EQUIPMENT, equipSlots: EQUIP_SLOTS,
     loadout: LOADOUT

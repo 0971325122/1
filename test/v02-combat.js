@@ -505,13 +505,13 @@ const sum = (l) => l.reduce((n, e) => n + e[3], 0);
   await test('16 把武器都能切換；技能和投擲物不能當武器拿', async () => {
     const ok = [];
     for (let i = 0; i < WEAPONS.length; i++) {
-      const w = WEAPONS[i]; if (w.type !== 'gun' && w.type !== 'melee') continue;
+      const w = WEAPONS[i]; if ((w.type !== 'gun' && w.type !== 'melee') || w.charOnly) continue;      // 角色專屬武器（利刃）不在一般人能拿的 16 把裡，下面另外確認拿不到
       A.socket.emit('w', i); await sleep(70);
       assert((await A.state()).w === i, w.name + ' 切換失敗'); ok.push(i);
     }
     assert(ok.length === 16, '可用武器應該有 16 把，實際 ' + ok.length);
     for (let i = 0; i < WEAPONS.length; i++) {
-      const w = WEAPONS[i]; if (w.type === 'gun' || w.type === 'melee') continue;
+      const w = WEAPONS[i]; if ((w.type === 'gun' || w.type === 'melee') && !w.charOnly) continue;
       A.socket.emit('w', i); await sleep(50);
       assert((await A.state()).w === ok[ok.length - 1], '不該能拿 ' + w.id);
     }

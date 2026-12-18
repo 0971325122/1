@@ -14,6 +14,7 @@
  *   grenades 飛行中的投擲物 [{id, code, x, y}]
  *   smokes   煙霧區 [{x, y, r, until}]，smokeNow 是與 until 同基準的現在秒數
  *   peek     自己的位置 {x, y}（站在煙裡時身邊留一圈看得到），沒有就是 null
+ *   fogs     角色死亡留下的霧 [{x, y, r, until, ch}]，fogNow 是與 until 同基準的現在秒數
  *
  * 地圖一律在呼叫當下讀 PA.MAP（換地圖後自動畫新的那張）。武器動作看武器資料的屬性決定，不寫死編號。
  */
@@ -22,7 +23,7 @@
   var PA = window.PA, CFG = PA.CFG, FL = CFG.FL, W = PA.WEAPONS, FX = PA.FX;
   var SK = PA.SKILLS || {}, SKC = PA.SKILL_BY_CODE || {}, ACT = PA.ACT || {}, View = PA.View;
   var g = null, S = null;
-  var SKIN = '#e9b98c';
+  var SKIN = '#e9b98c', handCol = SKIN;                  // handCol：正在畫的這個人握武器的手是什麼顏色（角色有指定膚色就用它，例如戴手套）
   var list = [];                                         // 每幀重複使用的排序清單
   var downWhite = {};                                    // 倒地圖的全白版本（受擊閃白用）
   var FISTS = -1, DAGGER = -1;
@@ -41,6 +42,7 @@
       case ACT.CHARGE_FLAY: return SK.flay;
       case ACT.RUSH: return SK.rush;
       case ACT.FOCUS: return SK.headshot;
+      case ACT.CHAR_HOLD: return charOf(e).skill;
     }
     if ((e.fl & FL.GRAB) && v) return skillOf(v.grabCode);
     if (e.fl & FL.DASH) return (v && skillOf(v.dashCode)) || SK.rush;
@@ -71,7 +73,7 @@
     g.save(); g.translate(x, y); g.rotate(rot); if (flip) g.scale(1, -1);
     g.drawImage(spr.img, Math.round(hold) - spr.px, -spr.py);
     g.restore();
-    g.fillStyle = SKIN;                                   // 握著武器的手
+    g.fillStyle = handCol;                                // 握著武器的手
     g.fillRect(Math.round(x + Math.cos(rot) * hold - 0.5), Math.round(y + Math.sin(rot) * hold - 0.5), 1, 1);
   }
 
@@ -158,6 +160,17 @@
   function drawWeapon(e, v, now, x, y) {
     var fl = e.fl, a = e.aim, flip = Math.cos(a) < 0, side = flip ? -1 : 1, spr, hold, rot = a, st, k;
     var act = e.act, ck;
+    handCol = charOf(e).look.skin || SKIN;
+    // ---- 按住角色技能瞄準（坍縮）：刀垂在身側，空著的手伸向前方，掌心一顆黑核 ----
+    if (act === ACT.CHAR_HOLD) {
+      spr = S.weapons[e.w];
+      if (spr) drawSprite(spr, x, y, a + side * 2.0, spr.hold - 1, flip);
+      var ox2 = x + Math.cos(a) * 8, oy2 = y + Math.sin(a) * 8 - 1, pulse = Math.floor(now * 10) & 1;
+      g.fillStyle = handCol; g.fillRect(Math.round(x + Math.cos(a) * 5), Math.round(y + Math.sin(a) * 5), 1, 1);
+      g.fillStyle = '#e5484d'; FX.pring(g, ox2, oy2, 3 + pulse);
+      g.fillStyle = '#07060b'; FX.pdisc(g, ox2, oy2, 2 + pulse);
+      return;
+    }
     // ---- 全員——處刑！：蓄力時雙拳高舉發抖，空中舉拳，落地一拳插在地上 ----
     if (act === ACT.CHARGE_EXECUTE) {
       ck = chargeK(SK.execute, v, now, fl);
@@ -333,6 +346,12 @@
       g.globalAlpha = 1;
     }
 
+    // 按住角色技能瞄準中：腳下一圈暗紅的虛線（對手看得到他在瞄準，但看不到瞄哪裡）
+    if (act === ACT.CHAR_HOLD) {
+      g.globalAlpha = 0.7; g.fillStyle = '#8c1220'; dring(x, y + 3, 11, 2, now * 16);
+      g.fillStyle = '#14121c'; dring(x, y + 3, 8, 2, -now * 16);
+      g.globalAlpha = 1;
+    }
     // 角色技能的強化作用中：腳下一圈轉動的光（顏色是角色技能的顏色）
     if (fl & FL.BUFF) {
       var bk = charOf(e).skill;
@@ -467,6 +486,31 @@
       }
     }
   }
+  // 自己按住角色技能瞄準（坍縮）：準心上的圓圈就是會塌陷的範圍，外面一圈淡淡的虛線是圓心最遠能放到哪
+  function drawCharAim(st) {
+    var now = st.now, i, e, k;
+    if (!st.aimPt) return;
+    for (i = 0; i < st.ents.length; i++) {
+      e = st.ents[i]; if (!e.me || !e.alive || e.act !== ACT.CHAR_HOLD) continue;
+      k = charOf(e).skill; if (!k || !k.hold) continue;
+      var dx = st.aimPt.x - e.x, dy = st.aimPt.y - e.y, d = Math.sqrt(dx * dx + dy * dy), ang = Math.atan2(dy, dx), dd = Math.min(k.range, d);
+      var cx = Math.max(0, Math.min(PA.MAP.PW, e.x + Math.cos(ang) * dd)), cy = Math.max(0, Math.min(PA.MAP.PH, e.y + Math.sin(ang) * dd));
+      var blink = Math.floor(now * 10) & 1, r = k.radius, j, q;
+      g.globalAlpha = 0.16; g.fillStyle = '#f4f4ec'; dring(e.x, e.y, k.range, 2, now * 6);
+      g.globalAlpha = 0.3; g.fillStyle = '#07060b'; FX.pdisc(g, cx, cy, r);
+      g.globalAlpha = 0.95; g.fillStyle = blink ? '#ffffff' : '#e5484d'; FX.pring(g, cx, cy, r);
+      g.globalAlpha = 0.6; g.fillStyle = '#e5484d'; dring(cx, cy, r - 3, 2, -now * 22);
+      for (j = 0; j < 3; j++) {                              // 往內收的圈：預告它會向內塌
+        var ph = (now * 0.9 + j / 3) % 1;
+        g.globalAlpha = 0.15 + 0.45 * ph; g.fillStyle = j & 1 ? '#8c1220' : '#14121c'; FX.pring(g, cx, cy, r * (1 - ph));
+      }
+      g.globalAlpha = 1; g.fillStyle = '#07060b'; FX.pdisc(g, cx, cy, 2);
+      g.fillStyle = '#e5484d'; g.fillRect(Math.round(cx) - 4, Math.round(cy), 3, 1); g.fillRect(Math.round(cx) + 2, Math.round(cy), 3, 1); g.fillRect(Math.round(cx), Math.round(cy) - 4, 1, 3); g.fillRect(Math.round(cx), Math.round(cy) + 2, 1, 3);
+      g.globalAlpha = 0.45; g.fillStyle = '#e5484d';
+      for (q = 14; q < dd - 6; q += 5) g.fillRect(Math.round(e.x + Math.cos(ang) * q), Math.round(e.y + Math.sin(ang) * q), 1, 1);
+      g.globalAlpha = 1;
+    }
+  }
   // 瞄準眉心的雷射：從槍口沿瞄準方向打到牆或第一個人為止。每個人都看得到（伺服器把開著技能的狀態送給所有人）。
   function drawLasers(st) {
     var now = st.now, MAP = PA.MAP, i, j, e, o;
@@ -528,6 +572,7 @@
 
       drawItems(st);
       drawSkillGround(st);
+      drawCharAim(st);
 
       // 屍體（被打飛一小段後停下，幾秒後淡出）
       var cn = st.corpseN === undefined ? st.corpses.length : st.corpseN;
@@ -554,6 +599,7 @@
       drawGrenades(st);
       drawLasers(st);
       FX.drawTop(g);
+      if (st.fogs && st.fogs.length) FX.drawFog(g, cam, st.fogs, st.fogNow);       // 死亡黑霧：蓋在人身上（半透明），血條和名字還看得到
 
       for (i = 0; i < n; i++) { e = list[i]; v = st.vis[e.id]; if (v && !(e.fl & FL.DOWN)) drawBars(e, v, now, st.me); }
 

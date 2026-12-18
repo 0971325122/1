@@ -169,7 +169,7 @@ class Store {
       .map(r => ({ mode: r.mode, kills: r.kills, deaths: r.deaths, matches: r.matches, wins: r.wins }));
     const loadouts = this.q('SELECT slot, name, data, uses FROM loadouts WHERE player_id = ? ORDER BY slot').all(id).map(r => {
       let d = null; try { d = JSON.parse(r.data); } catch (e) { d = null; }
-      return { slot: r.slot, name: r.name, data: Loadout.normalize(d), uses: r.uses };
+      return { slot: r.slot, name: r.name, data: Loadout.normalize(d, { testChars: true }), uses: r.uses };      // 測試用角色存著沒關係，能不能帶進場在加入時才檢查
     });
     let fav = null;
     for (const l of loadouts) if (l.uses > 0 && (!fav || l.uses > fav.uses)) fav = l;
@@ -233,7 +233,7 @@ class Store {
     try {
       this.q('DELETE FROM loadouts WHERE player_id = ?').run(id);
       list.forEach((it, i) => {
-        const data = JSON.stringify(Loadout.normalize(it && it.data));
+        const data = JSON.stringify(Loadout.normalize(it && it.data, { testChars: true }));
         const uses = old[i] && old[i].data === data ? old[i].uses : 0;     // 內容改過的配置，使用次數重新算
         this.q('INSERT INTO loadouts (player_id, slot, name, data, uses, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
           .run(id, i, cleanPresetName(it && it.name, i), data, uses, t);
@@ -255,7 +255,7 @@ class Store {
   loadoutAt(id, slot) {
     const r = this.q('SELECT data FROM loadouts WHERE player_id = ? AND slot = ?').get(id, slot);
     if (!r) return null;
-    try { return Loadout.normalize(JSON.parse(r.data)); } catch (e) { return null; }
+    try { return Loadout.normalize(JSON.parse(r.data), { testChars: true }); } catch (e) { return null; }
   }
 
   setTitle(id, item) {

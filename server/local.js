@@ -187,6 +187,7 @@ class LocalServer {
         case 'saveLoadouts': fn({ ok: false, db: false, error: '單機模式的配置只存在這個瀏覽器' }); return;
         case 'title': fn({ ok: false }); return;
         case 'board': fn({ ok: true, db: false, sort: data && typeof data.sort === 'string' ? data.sort : 'kills', rows: [], matches: [] }); return;
+        case 'caps': fn({ ok: true, testChars: !!(data && typeof data === 'object' && data.tk) }); return;      // 單機：網址有 test 就開放測試用角色（只有自己和電腦對手）
         case 'join': this.join(c, data, fn); return;
         case 'leave': this.leaveRoom(c, false); fn({ ok: true }); return;
         case 'i': if (c.player && this.room) this.room.onInput(c.player, data); return;
@@ -225,7 +226,7 @@ class LocalServer {
     const room = new Room('solo' + (this.roomSeq++), { maxPlayers: MAX_PLAYERS, mode, map: mapId, hooks: {} });   // 每一場一個新編號：舊的重連金鑰不會接到新的一場
     room.solo = { bots: this.botCount, level: this.level };
     this.room = room; this.brains = [];
-    const loadout = Loadout.normalize(data.loadout && typeof data.loadout === 'object' ? data.loadout : null);
+    const loadout = Loadout.normalize(data.loadout && typeof data.loadout === 'object' ? data.loadout : null, { testChars: !!data.tk });
     const rk = randKey(this.rnd);
     const p = room.addPlayer(c.sock.peer, name, { loadout, pid: null, rk });
     if (!p) { this.closeRoom(); fn({ ok: false, error: '建立對戰失敗' }); return; }

@@ -412,6 +412,10 @@
       a = Math.atan2(tg.y - me.y, tg.x - me.x); L = Math.max(exe.rangeMin, Math.hypot(tg.x - me.x, tg.y - me.y)); targetId = tg.id;
     }
     else if (leaping) { L = 120; }
+    else if (me && me.act === ACT.CHAR_HOLD && view.cs) {      // 按住角色技能瞄準（坍縮）：圓圈自動對準最近的敵人，沒有就放在前方
+      if (enabled && Settings.data.autoAim && (tg = pickTarget(view.cs.range + view.cs.radius))) { a = Math.atan2(tg.y - me.y, tg.x - me.x); L = Math.hypot(tg.x - me.x, tg.y - me.y); targetId = tg.id; }
+      else L = Math.min(view.cs.range, 100);
+    }
     else if (th.id >= 0 && th.drag) { a = Math.atan2(th.dy, th.dx); L = throwDist(thCode, th.lob); }
     else if (fs.id >= 0 && fs.drag) { a = fs.ang; L = steady ? 200 : 90; targetId = 0; }
     else if (wants && enabled && Settings.data.autoAim && me && (tg = pickTarget(th.id >= 0 ? throwDist(thCode, false) + 20 : rangeFor(wp)))) {
@@ -512,6 +516,7 @@
 
     // 角色專屬技能：角色有技能才顯示
     var ck = (h.char && h.char.skill && h.cc >= 0) ? h.char.skill : null, ckId = ck ? h.char.id : '';
+    view.cs = ck;
     if (last.cs !== ckId) {
       last.cs = ckId;
       cls(el.cs, 'hidden', !ck);

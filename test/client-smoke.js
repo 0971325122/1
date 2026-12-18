@@ -440,7 +440,7 @@ function runDesktop() {
   // ---- V0.4：角色選擇。正式清單只有預設角色；這裡在頁面和頁面裡的對戰程式各加同一筆測試角色，
   //      確認「加一筆資料」之後大廳、HUD、觸控按鈕都會自己長出來
   const chars0 = P.$('lo-chars') ? P.$('lo-chars').querySelectorAll('.lb-char') : [];
-  check('配置頁有角色選擇：正式清單只有預設角色，而且已經選著', chars0.length === PA.CHARACTERS.list.length && chars0.length === 1 && chars0[0].classList.contains('on') && chars0[0].getAttribute('data-id') === 'default',
+  check('配置頁有角色選擇：選單只有預設角色（測試用角色「利刃」沒開開關看不到），而且已經選著', chars0.length === PA.CHARACTERS.visible().length && chars0.length === 1 && !P.$('pane-loadout').textContent.includes('利刃') && chars0[0].classList.contains('on') && chars0[0].getAttribute('data-id') === 'default',
     chars0.length + ' 個角色；說明「' + P.text('lo-char-detail').slice(0, 60) + '…」');
   check('預設角色的說明：數值和現在一樣、沒有專屬技能', /生命\s*100/.test(P.text('lo-char-detail')) && /沒有專屬技能/.test(P.text('lo-char-detail')), P.text('lo-char-detail'));
   PA.CHARACTERS.define(TEST_CHAR); P.win.PA_SOLO_SIM.require('/shared/characters.js').define(TEST_CHAR);

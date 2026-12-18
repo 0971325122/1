@@ -23,6 +23,11 @@
   var LOCAL_KEY = 'pixel-arena-loadouts-v2';
   var SKILL_KEYS = ['Q', 'E', 'C'];
   var CH = PA.CHARACTERS || { list: [], get: function () { return null; } };      // 角色設定檔（shared/characters.js）
+  // 角色選單和圖鑑要列出哪些角色：測試用角色只有伺服器說可以時才會出現
+  function charList() { return CH.visible ? CH.visible() : CH.list; }
+  // 這把武器要不要列出來：角色專屬武器不能自己選，只有那個角色看得到時才列在圖鑑裡
+  function listable(w, codex) { return !w.charOnly || (!!codex && !!CH.allowed && CH.allowed(w.charOnly)); }
+  function ownWeapon(c) { return c && c.weapon ? weaponById(c.weapon) : null; }
   var TABS = ['play', 'loadout', 'codex', 'board', 'profile'];
   var SORTS = [['kills', '擊殺'], ['kd', 'K/D'], ['streak', '最高連殺'], ['wins', '勝場'], ['xp', '等級']];
   var REASONS = { time: '時間到', score: '達到擊殺目標', sequence: '完成武器序列' };
@@ -310,6 +315,8 @@
     out.push(['體力', num(s.stamina) + diff(s.stamina, b.stamina)]);
     out.push(['體力回復', num(s.staminaRegen) + '/秒' + diff(s.staminaRegen, b.staminaRegen)]);
     out.push(['衝刺消耗', num(s.staminaDrain) + '/秒' + diff(s.staminaDrain, b.staminaDrain)]);
+    var ow = ownWeapon(c);
+    if (ow) out.push(['武器', '只能用「' + ow.name + '」']);
     return out;
   }
   function charSkillStats(k) {
@@ -328,6 +335,10 @@
     } else if (k.kind === 'blast') {
       out.push(['傷害', num(k.damage)]); out.push(['範圍', '半徑 ' + num(k.radius) + ' px']);
       if (k.stun) out.push(['暈眩', num(k.stun, 2) + ' 秒']);
+    } else if (k.kind === 'collapse') {
+      out.push(['操作', '按住瞄準，放開施放']); out.push(['傷害', '對方生命上限的 ' + num(k.hpFrac * 100) + '%' + (k.pure ? '（無視護甲與盾牌）' : '')]);
+      out.push(['範圍', '半徑 ' + num(k.radius) + ' px' + (k.walls ? '' : '（穿牆）')]); out.push(['最遠', num(k.range) + ' px']);
+      out.push(['結算', '放開後 ' + num(k.delay, 2) + ' 秒']); out.push(['取消', '右鍵，冷卻 ' + num(k.cancelCooldown) + ' 秒']);
     }
     return out;
   }
@@ -341,7 +352,7 @@
   function charDetail(c) {
     var box = h('div', 'lb-char-detail'), looks = h('div', 'lb-char-looks'), info = h('div', 'lb-char-info');
     [2, 0, 6, 4].forEach(function (dir, i) { add(looks, charPreview(c.id, i === 0 ? 64 : 32, i === 0 ? 0 : 2, dir)); });
-    add(info, add(h('div', 'lb-codex-head'), h('b', null, c.name), c.en ? h('span', 'dim', c.en) : null));
+    add(info, add(h('div', 'lb-codex-head'), h('b', null, c.name), c.en ? h('span', 'dim', c.en) : null, c.test ? h('span', 'lb-badge', '測試用') : null));
     if (c.desc) add(info, h('div', 'lb-desc', c.desc));
     add(info, statLine(charStats(c)));
     if (c.skill) {
@@ -351,6 +362,21 @@
       add(sk, statLine(charSkillStats(k)));
       add(info, sk);
     } else add(info, h('div', 'lb-desc dim', '這個角色沒有專屬技能（V 鍵沒有作用）。'));
+    var ow = ownWeapon(c);
+    if (ow) {
+      var wb = h('div', 'lb-char-skill');
+      add(wb, add(h('div', 'lb-codex-head'), icon('weapon', ow.id, 24), h('b', null, ow.name), h('span', 'dim', '專屬武器')));
+      add(wb, h('div', 'lb-desc', '只能用這一把：配置裡的主武器、副武器不會帶進場，也不能撿地上的武器。'));
+      add(wb, statLine(weaponStats(ow)));
+      add(info, wb);
+    }
+    if (c.death && c.death.kind === 'fog') {
+      var db = h('div', 'lb-char-skill');
+      add(db, add(h('div', 'lb-codex-head'), h('b', null, '死亡效果：黑霧')));
+      add(db, h('div', 'lb-desc', '倒下的地方留下一片黑霧，進去的敵人持續受傷。'));
+      add(db, statLine([['範圍', '半徑 ' + num(c.death.radius) + ' px'], ['持續', num(c.death.duration) + ' 秒'], ['傷害', num(c.death.dps) + '/秒']]));
+      add(info, db);
+    }
     add(box, looks, info);
     return box;
   }
@@ -358,6 +384,7 @@
   // 這組配置帶進場的武器各有哪些技能：[{ w: 武器, ids: [Q, E, C] }]
   function loadoutSkills(d) {
     var out = [];
+    if (d && ownWeapon(CH.get(d.c))) return out;            // 只能用專屬武器的角色：配置裡的武器不會帶進場
     [d && d.p, d && d.s].forEach(function (id) {
       var w = weaponById(id); if (!w) return;
       var ids = PA.skillsFor ? PA.skillsFor(WIDX[id], d.k) : [];
@@ -390,7 +417,7 @@
     return f;
   }
   function fistWarning(d) {
-    if (!d || d.s === 'fists') return '';
+    if (!d || d.s === 'fists' || ownWeapon(CH.get(d.c))) return '';
     return '這組配置的副武器不是拳頭：下面為拳頭選的技能要手上拿著拳頭才用得到（近戰模式、或把副武器換成拳頭）。';
   }
 
@@ -435,8 +462,12 @@
     var box = h('div', 'lb-sum'), w, cc = CH.get(d.c);
     if (cc) add(box, chip('char', cc.id, cc.name));
     if (cc && cc.skill) add(box, chip('cskill', cc.id, cc.skill.name, 'V'));
-    w = weaponById(d.p); add(box, chip('weapon', d.p, w ? w.name : '（空）'));
-    w = weaponById(d.s); add(box, chip('weapon', d.s, w ? w.name : '（空）'));
+    w = ownWeapon(cc);
+    if (w) add(box, chip('weapon', w.id, w.name));          // 只能用專屬武器的角色
+    else {
+      w = weaponById(d.p); add(box, chip('weapon', d.p, w ? w.name : '（空）'));
+      w = weaponById(d.s); add(box, chip('weapon', d.s, w ? w.name : '（空）'));
+    }
     loadoutSkills(d).forEach(function (g) {
       g.ids.forEach(function (id, i) { if (id && SK[id]) add(box, chip('skill', id, SK[id].name, SKILL_KEYS[i])); });
     });
@@ -496,11 +527,13 @@
     if (cur) {
       add(f3, summary(cur.data));
       var notes = [];
-      if (m && m.sequence) notes.push('這個模式的武器照序列輪替，不使用配置裡的武器。');
-      if (m && !m.guns) notes.push('這個模式不能用槍，主武器不會帶進場。');
+      var lockW = ownWeapon(CH.get(cur.data.c));
+      if (lockW) notes.push('這個角色只能用專屬武器「' + lockW.name + '」，配置裡的主武器、副武器不會帶進場。');
+      if (m && m.sequence && !lockW) notes.push('這個模式的武器照序列輪替，不使用配置裡的武器。');
+      if (m && !m.guns && !lockW) notes.push('這個模式不能用槍，主武器不會帶進場。');
       if (m && !m.skills) notes.push('這個模式不能用技能。');
       if (m && !m.throwables) notes.push('這個模式沒有投擲物。');
-      if (m && m.skills && !m.sequence && !loadoutSkills(cur.data).length) notes.push('這組配置的兩把武器都沒有技能：目前只有拳頭、匕首、狙擊步槍有技能。');
+      if (m && m.skills && !m.sequence && !lockW && !loadoutSkills(cur.data).length) notes.push('這組配置的兩把武器都沒有技能：目前只有拳頭、匕首、狙擊步槍有技能。');
       if (S.source === 'server' && syncedSlot() === null) notes.push('這組配置有還沒儲存的變更：這一場會照畫面上的內容出戰，但還沒存進玩家資料。');
       var sn = storageNote(); if (sn) notes.push(sn);
       if (notes.length) { var nb = h('div', 'lb-note'); nb.id = 'lobby-mode-note'; notes.forEach(function (t) { add(nb, h('div', null, t)); }); add(f3, nb); }
@@ -616,7 +649,7 @@
     // 角色（V0.4）：選一個；外觀、數值、專屬技能都跟著角色
     var g0 = group('角色', '每個角色有自己的外觀、數值和一個專屬技能（按 V 施放，和武器技能分開）'), r0 = h('div', 'lb-chars');
     g0.id = 'lo-chars';
-    CH.list.forEach(function (c) {
+    charList().forEach(function (c) {
       var b = btn('lb-card lb-char' + (d.c === c.id ? ' on' : ''), null, function () { edit(function (x) { x.c = c.id; }); });
       b.setAttribute('data-slot', 'c'); b.setAttribute('data-id', c.id);
       add(b, charPreview(c.id, 48), h('span', 'lb-card-name', c.name), h('span', 'lb-card-sub', c.skill ? 'V：' + c.skill.name : '沒有專屬技能'));
@@ -626,6 +659,10 @@
     var curC = CH.get(d.c);
     if (curC) { var cd0 = charDetail(curC); cd0.id = 'lo-char-detail'; add(g0, cd0); }
     add(main, g0);
+
+    // 只能用專屬武器的角色：武器不用選（下面三組照樣存在配置裡，換回別的角色時還在）
+    var lockW = ownWeapon(curC);
+    if (lockW) { var lk = h('div', 'lb-warn', '「' + curC.name + '」只能用專屬武器「' + lockW.name + '」：下面的主武器、副武器、拳頭技能不會帶進場，也不能撿地上的武器。投擲物和裝備照常。'); lk.id = 'lo-lock'; add(main, lk); }
 
     // 主武器（遠程）
     var g1 = group('主武器', '遠程武器一把'), r1 = h('div', 'lb-cards');
@@ -638,7 +675,7 @@
     // 副武器（近戰）
     var g2 = group('副武器', '近戰武器一把'), r2 = h('div', 'lb-cards');
     W.forEach(function (w) {
-      if (w.type !== 'melee') return;
+      if (w.type !== 'melee' || !listable(w)) return;
       add(r2, card('s', w.id, 'weapon', w.name, w.trait, d.s === w.id, function () { edit(function (x) { x.s = w.id; }); }));
     });
     add(g2, r2); if (weaponById(d.s)) add(g2, statLine(weaponStats(weaponById(d.s)))); add(main, g2);
@@ -751,6 +788,7 @@
     clear(root);
     var melee = [], guns = [];
     W.forEach(function (w) {
+      if (!listable(w, true)) return;
       if (w.type === 'melee') melee.push([nameCell('weapon', w.id, w.name), w.damage, num(1 / w.cooldown) + ' 下/秒', w.range + ' px', w.arc + '°', w.knockback,
         w.stun > 0 ? num(w.stun, 2) + ' 秒' : '無', w.chain ? w.chain.length + ' 段' : '無', pct(critOf(w)), '×' + num(w.moveMult, 2), w.trait || '']);
       else if (w.type === 'gun') guns.push([nameCell('weapon', w.id, w.name), w.pellets > 1 ? w.damage + ' × ' + w.pellets : w.damage, num(1 / w.cooldown) + ' 發/秒',
@@ -772,9 +810,9 @@
     });
     add(root, sg);
 
-    add(root, h('div', 'lb-group-title', '角色（' + CH.list.length + '）'));
+    add(root, h('div', 'lb-group-title', '角色（' + charList().length + '）'));
     var cg = h('div', 'lb-codex-cards'); cg.id = 'codex-chars';
-    CH.list.forEach(function (c) { var cc = h('div', 'lb-codex-card'); add(cc, charDetail(c)); add(cg, cc); });
+    charList().forEach(function (c) { var cc = h('div', 'lb-codex-card'); add(cc, charDetail(c)); add(cg, cc); });
     add(root, cg);
 
     add(root, h('div', 'lb-group-title', '投擲物（' + THROW_IDS.length + '）'));
@@ -967,6 +1005,14 @@
       var N = net();
       if (N && N.on) {
         N.on('profile', function (p) { onProfile(p || (net() && net().profile) || null); });
+        // 伺服器說這條連線可以（或不可以）用測試用角色：角色選單跟著變。
+        // 之前存的配置如果選了測試用角色，載入時因為開關還沒開被換成預設角色，這裡重新讀一次把它拿回來。
+        N.on('caps', function () {
+          var n = net(), loc = readLocal();
+          if (S.source === 'server' && n && n.profile) { if (!S.dirty) adoptServer(n.profile); }
+          else if (loc) { S.presets = sanitize(loc.list); clampIdx(); }
+          refreshPanes();
+        });
         N.on('status', function () {
           // Net 每次量延遲都會發 'status'：只有連線狀態或資料庫狀態真的變了才重畫
           var n = net(), key = n ? n.status + '|' + n.db : '';
