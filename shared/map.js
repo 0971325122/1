@@ -30,7 +30,7 @@
    *   h.fill(x0,y0,x1,y1,c)  h.hollow(x0,y0,x1,y1,floor)  h.set(x,y,c)
    *   h.carH/carV(cx,cy,v)  h.barH/barV(cx,cy)  h.crate(cx,cy,v)  h.barrel(cx,cy)
    *   h.containerH/containerV(cx,cy,v)  h.sandH/sandV(cx,cy)  h.machine(cx,cy,v)  h.pillar(cx,cy)
-   *   h.supply(cx,cy)   補給箱（按 E：回血並補滿備彈）
+   *   h.supply(cx,cy)   補給箱（按 F：回血並補滿備彈）
    *   h.spawn(cx,cy)    重生點
    *   h.item(cx,cy,kind,sub)  物品刷新點；kind: 'weapon' | 'ammo' | 'med' | 'armor' | 'throw'
    *                           sub: 指定武器 id（weapon）或投擲物 id（throw），不寫就由伺服器輪流出
@@ -239,7 +239,7 @@
       p.st -= CFG.STAMINA_DRAIN * (eq ? eq.drainMult : 1) * DT;
       if (p.st <= 0) { p.st = 0; p.ex = 1; }
     } else {
-      p.st = Math.min(CFG.STAMINA_MAX, p.st + CFG.STAMINA_REGEN * (eq ? eq.regenMult : 1) * DT);
+      p.st = Math.min((eq && eq.stMax) || CFG.STAMINA_MAX, p.st + CFG.STAMINA_REGEN * (eq ? eq.regenMult : 1) * DT);   // 體力上限看角色（eq.stMax）
       if (p.ex && p.st >= CFG.STAMINA_RECOVER) p.ex = 0;
     }
     if (moving) {

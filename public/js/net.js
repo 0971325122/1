@@ -19,6 +19,9 @@
   var ACT = PA.ACT;
   // 快照第 8 欄是「正在做的動作」。滯空與落地硬直期間位置和方向也由伺服器決定。
   function actOf(row) { return (row && row[7]) || 0; }
+  // 角色技能的強化作用中（伺服器用旗標告訴我們）：移動預測要乘上同一個倍率
+  function buffMove(f) { var k = Net.char && Net.char.skill; return (f & FL.BUFF) && k && k.kind === 'buff' ? k.moveMult : 1; }
+  function charIdx(id) { var r = Net.roster[id]; return r ? r.ch : 0; }
   function carried(row) { return !!row && (!!(row[6] & FROZEN) || row[7] === ACT.AIR || row[7] === ACT.LAND); }
 
   var socket = null, listeners = {};
@@ -75,7 +78,7 @@
   function resetWorld() {
     Net.me = null; Net.mine = null; Net.supplies = 0; Net.items = []; Net.smokes = []; Net.grenades = [];
     snaps = []; base = null; pending = []; seq = 0; errX = errY = 0; switchAt = -1e9; wInit = false;
-    pred.st = CFG.STAMINA_MAX; pred.ex = 0; pred.moving = false; pred.sprinting = false;
+    pred.st = (Net.eq && Net.eq.stMax) || CFG.STAMINA_MAX; pred.ex = 0; pred.moving = false; pred.sprinting = false;
   }
 
   function applyJoin(res) {
@@ -87,7 +90,9 @@
     Net.skills = Array.isArray(res.skills) ? res.skills.slice(0, 3) : [null, null, null];
     Net.fk = Array.isArray(res.fk) ? res.fk.slice(0, 3) : PA.Loadout.fistPicks(Net.loadout && Net.loadout.k);   // 為拳頭選的三個技能
     Net.slots = Array.isArray(res.slots) ? res.slots.slice() : null;
-    Net.eq = PA.Loadout.equipMods(Net.loadout);
+    // 角色：伺服器說了算（res.ch）；數值已經併在 equipMods 裡（移動速度、體力、生命上限）
+    Net.char = PA.CHARACTERS.get(typeof res.ch === 'string' ? res.ch : (Net.loadout && Net.loadout.c));
+    Net.eq = PA.Loadout.equipMods(Net.loadout ? Net.loadout : { c: Net.char.id });
     var m = Array.isArray(res.match) ? res.match : [0, 0, 1];
     Net.match = { state: m[0], left: -1, round: m[2] };
     resumeKey = typeof res.rk === 'string' ? { room: res.room, rk: res.rk } : null;
@@ -146,8 +151,9 @@
     get hasIdentity() { return !!loadIdent(); },
     modeId: 'ffa', mode: PA.MODES.get('ffa'), mapId: PA.MAP.id, legacy: false, free: false,
     loadout: null, skills: [null, null, null], fk: null, slots: null, eq: PA.Loadout.equipMods(null),
+    char: PA.CHARACTERS.get(null),         // 自己這一場用的角色（shared/characters.js）
     match: { state: 0, left: -1, round: 0 },
-    roster: {},                           // id -> {id, name, kills, deaths, gone, gg}
+    roster: {},                           // id -> {id, name, kills, deaths, gone, gg, ch(角色編號)}
     me: null,                             // 最新快照裡只給自己的資料
     mine: null,                           // 最新快照裡自己的那一列
     supplies: 0,
@@ -259,7 +265,7 @@
     },
 
     get weapon() { return localW; },
-    // 手上這把武器現在的技能列 [Q, F, C]：以伺服器送來的為準，剛換武器、伺服器還沒回應的那一瞬間先自己算
+    // 手上這把武器現在的技能列 [Q, E, C]：以伺服器送來的為準，剛換武器、伺服器還沒回應的那一瞬間先自己算
     skillsNow: function () {
       if (Net.mode && Net.mode.skills === false) return [null, null, null];
       if (Net.me && Net.me.ks && Net.mine && Net.mine[5] === localW) return Net.me.ks;
@@ -299,7 +305,7 @@
           steady: !!(bits & IN.ALT), swinging: swing, act: actOf(Net.mine), stunned: stun,
           frozen: carried(Net.mine),
           flinch: (f & FL.FLINCH) ? CFG.FLINCH_MULT : 0,
-          eqMove: Net.eq.moveMult
+          eqMove: Net.eq.moveMult * buffMove(f)
         });
         PA.MAP.stepPlayer(pred, bits, m.mult, m.canSprint, Net.eq);
       }
@@ -322,7 +328,7 @@
         var L = last.p[i], id = L[0];
         if (id === Net.myId) {
           var lock = carried(L);                                                          // 伺服器鎖定方向的期間用伺服器的角度
-          out.push({ id: id, x: pred.x + errX, y: pred.y + errY, aim: lock ? L[3] : localAim, hp: L[4], w: localW, fl: L[6], act: actOf(L), alive: !!(L[6] & FL.ALIVE), me: true });
+          out.push({ id: id, x: pred.x + errX, y: pred.y + errY, aim: lock ? L[3] : localAim, hp: L[4], w: localW, fl: L[6], act: actOf(L), alive: !!(L[6] & FL.ALIVE), me: true, ch: charIdx(id) });
           continue;
         }
         var A = a.map[id], B = b ? b.map[id] : null, x, y, aim, S;
@@ -331,7 +337,7 @@
           if (dx * dx + dy * dy > 3600 || !(A[6] & FL.ALIVE) || !(B[6] & FL.ALIVE)) { S = k < 0.5 ? A : B; x = S[1]; y = S[2]; aim = S[3]; }   // 重生瞬移：不要內插
           else { x = A[1] + dx * k; y = A[2] + dy * k; aim = lerpAngle(A[3], B[3], k); S = k < 0.5 ? A : B; }
         } else { S = A || L; x = S[1]; y = S[2]; aim = S[3]; }
-        out.push({ id: id, x: x, y: y, aim: aim, hp: L[4], w: S[5], fl: S[6], act: actOf(S), alive: !!(S[6] & FL.ALIVE), me: false });
+        out.push({ id: id, x: x, y: y, aim: aim, hp: L[4], w: S[5], fl: S[6], act: actOf(S), alive: !!(S[6] & FL.ALIVE), me: false, ch: charIdx(id) });
       }
       return out;
     },
@@ -427,11 +433,18 @@
       var old = Net.roster, r = {}, joinedIds = [];
       for (i = 0; i < s.ro.length; i++) {
         var e = s.ro[i];
-        r[e[0]] = { id: e[0], name: e[1], kills: e[2], deaths: e[3], gone: !!e[4], gg: e[5] || 0 };
+        r[e[0]] = { id: e[0], name: e[1], kills: e[2], deaths: e[3], gone: !!e[4], gg: e[5] || 0, ch: e[6] || 0 };
         if (!old[e[0]]) joinedIds.push(e[0]);
       }
       var first = !Object.keys(old).length;
       Net.roster = r;
+      // 自己的角色以伺服器的名單為準（正常情況進房間後不會變；變了就把數值倍率一起換掉，移動預測才對得上）
+      var mineR = r[Net.myId], myChar = mineR ? PA.CHARACTERS.at(mineR.ch) : null;
+      if (myChar && myChar !== Net.char) {
+        Net.char = myChar;
+        var lo2 = {}; for (var lk in (Net.loadout || {})) lo2[lk] = Net.loadout[lk];
+        lo2.c = myChar.id; Net.eq = PA.Loadout.equipMods(lo2);
+      }
       emit('roster', first ? [] : joinedIds);
     }
 

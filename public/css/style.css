@@ -164,3 +164,7 @@ button.ghost:hover:not(:disabled) { background: #2b2e3a; color: var(--text); }
 .set select, .set input[type=range] { font: inherit; width: 9em; background: #0f0e15; color: var(--text); border: 2px solid var(--line); }
 .set input[type=checkbox] { width: 1.3em; height: 1.3em; accent-color: var(--gold); }
 .set-buttons { display: flex; gap: 0.8em; justify-content: center; align-items: baseline; margin-top: 1.2em; }
+
+/* ---------- 角色專屬技能（V0.4）：和武器技能同一排，用一條線隔開 ---------- */
+.skill.cskill { padding-left: calc(var(--u) * 0.7); border-left: 2px solid rgba(232, 228, 216, 0.25); }
+.skill.cskill .skill-icon { background: #2f2a3a; }

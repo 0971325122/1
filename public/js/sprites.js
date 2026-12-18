@@ -481,15 +481,30 @@
   function hex(c) { return [parseInt(c.substr(1, 2), 16), parseInt(c.substr(3, 2), 16), parseInt(c.substr(5, 2), 16)]; }
   function shade(c, k) { var a = hex(c); return [Math.max(0, Math.min(255, a[0] * k | 0)), Math.max(0, Math.min(255, a[1] * k | 0)), Math.max(0, Math.min(255, a[2] * k | 0))]; }
 
-  function genCharSheet(colorIdx) {
-    var col = PLAYER_COLORS[colorIdx % 16];
+  /*
+   * 角色外觀（V0.4）：shared/characters.js 每個角色的 look。沒指定的項目照玩家編號自動決定（V0.3 以前的樣子）。
+   * 外套永遠是玩家自己的顏色（場上靠它分辨誰是誰）；角色決定頭部造型、膚色、髮色、鞋子、背包、強調色和體型。
+   */
+  var HEAD_STYLES = ['hair', 'cap', 'helmet', 'hood'];
+  function lookOf(chIdx) { var C = PA.CHARACTERS; return (C && C.at(chIdx || 0).look) || {}; }
+  function lookColors(colorIdx, look) {
+    var skin = look.skin || SKINS[colorIdx % SKINS.length], hair = look.hair || HAIRS[(colorIdx * 5 + 1) % HAIRS.length];
+    return { skin: skin, hair: hair };
+  }
+
+  function genCharSheet(colorIdx, look) {
+    look = look || {};
+    var col = PLAYER_COLORS[colorIdx % 16], lc = lookColors(colorIdx, look);
     var jacket = hex(col[0]), jacketD = hex(col[1]);
-    var skin = hex(SKINS[colorIdx % SKINS.length]);
-    var hair = hex(HAIRS[(colorIdx * 5 + 1) % HAIRS.length]), hairD = shade(HAIRS[(colorIdx * 5 + 1) % HAIRS.length], 0.7);
-    var boots = [38, 34, 44], pack = shade(col[1], 0.62), out = hex(PAL.outline);
-    var style = colorIdx % 4; // 0 頭髮 1 鴨舌帽 2 鋼盔 3 兜帽
+    var skin = hex(lc.skin);
+    var hair = hex(lc.hair), hairD = shade(lc.hair, 0.7);
+    var boots = look.boots ? hex(look.boots) : [38, 34, 44], pack = look.pack ? hex(look.pack) : shade(col[1], 0.62), out = hex(PAL.outline);
+    var strap = look.accent ? hex(look.accent) : shade(col[1], 0.8);
+    var style = HEAD_STYLES.indexOf(look.head); if (style < 0) style = colorIdx % 4; // 0 頭髮 1 鴨舌帽 2 鋼盔 3 兜帽
     var capC = style === 1 ? shade(col[1], 0.85) : style === 2 ? [86, 96, 84] : jacketD;
     var capH = style === 1 ? hex(col[0]) : style === 2 ? [128, 140, 122] : jacket;
+    if (look.accent && style !== 0) { capH = hex(look.accent); capC = shade(look.accent, 0.7); }
+    var build = look.build || 1;
 
     var sheet = mk(S * POSES, S * 8), g = ctxOf(sheet);
     var white = mk(S * POSES, S * 8), gw = ctxOf(white);
@@ -499,7 +514,7 @@
       var img = g.createImageData(S, S), d = img.data, filled = new Uint8Array(S * S);
       var stride = pose >= 2 ? [2.3, 0, -2.3, 0][pose - 2] : 0;
       var twist = pose >= 2 ? [0.16, 0, -0.16, 0][pose - 2] : 0;
-      var ry = pose === 1 ? 4.3 : 4.6, ct = Math.cos(twist), st = Math.sin(twist);
+      var ry = (pose === 1 ? 4.3 : 4.6) * build, rx = 2.8 * Math.min(1.1, Math.max(0.92, build)), ct = Math.cos(twist), st = Math.sin(twist);
       for (var py = 0; py < S; py++) for (var px = 0; px < S; px++) {
         var wx = px + 0.5 - C, wy = py + 0.5 - C;
         var lx = wx * cs + wy * sn, ly = -wx * sn + wy * cs;
@@ -517,10 +532,10 @@
         // 軀幹（肩膀）
         if (!c) {
           var tx2 = (lx + 0.4) * ct + ly * st, ty2 = -(lx + 0.4) * st + ly * ct;
-          if ((tx2 * tx2) / (2.8 * 2.8) + (ty2 * ty2) / (ry * ry) <= 1) {
+          if ((tx2 * tx2) / (rx * rx) + (ty2 * ty2) / (ry * ry) <= 1) {
             c = lightSide ? jacket : jacketD;
             if (tx2 < -1.5 && Math.abs(ty2) < 2.1) c = pack;            // 背包
-            else if (Math.abs(Math.abs(ty2) - 2.6) < 0.5 && tx2 > -1.3) c = shade(col[1], 0.8); // 背帶
+            else if (Math.abs(Math.abs(ty2) - 2.6 * build) < 0.5 && tx2 > -1.3) c = strap; // 背帶（角色的強調色）
           }
         }
         // 腳
@@ -547,28 +562,28 @@
   }
 
   // 屍體（頭朝右，繪製時再旋轉）
-  function genCorpse(colorIdx) {
-    var col = PLAYER_COLORS[colorIdx % 16], c = mk(20, 14), g = ctxOf(c);
-    var skin = SKINS[colorIdx % SKINS.length];
+  function genCorpse(colorIdx, look) {
+    var col = PLAYER_COLORS[colorIdx % 16], c = mk(20, 14), g = ctxOf(c), lc = lookColors(colorIdx, look || {});
+    var skin = lc.skin;
     function r(x, y, w, h, f) { g.fillStyle = f; g.fillRect(x, y, w, h); }
     r(1, 3, 18, 8, PAL.outline); r(3, 1, 12, 12, PAL.outline); r(14, 2, 6, 10, PAL.outline);
     r(2, 4, 5, 2, '#26222c'); r(1, 8, 6, 2, '#26222c');           // 腿
     r(7, 3, 7, 8, col[1]); r(7, 3, 7, 3, col[0]);                 // 身體
     r(9, 1, 2, 2, skin); r(11, 11, 3, 2, skin);                   // 手
-    r(15, 4, 4, 6, HAIRS[(colorIdx * 5 + 1) % HAIRS.length]); r(17, 5, 2, 4, skin);
+    r(15, 4, 4, 6, lc.hair); r(17, 5, 2, 4, skin);
     r(9, 6, 3, 3, PAL.blood[1]);
     return c;
   }
 
   // 被壓制倒地（還活著）：跟屍體同一個身形，但沒有血泊，雙手抱頭
-  function genDowned(colorIdx) {
-    var col = PLAYER_COLORS[colorIdx % 16], c = mk(20, 14), g = ctxOf(c);
-    var skin = SKINS[colorIdx % SKINS.length];
+  function genDowned(colorIdx, look) {
+    var col = PLAYER_COLORS[colorIdx % 16], c = mk(20, 14), g = ctxOf(c), lc = lookColors(colorIdx, look || {});
+    var skin = lc.skin;
     function r(x, y, w, h, f) { g.fillStyle = f; g.fillRect(x, y, w, h); }
     r(1, 3, 18, 8, PAL.outline); r(3, 2, 12, 10, PAL.outline); r(12, 1, 8, 12, PAL.outline);
     r(2, 4, 5, 2, '#26222c'); r(2, 8, 5, 2, '#26222c');           // 腿（併攏）
     r(7, 3, 7, 8, col[1]); r(7, 3, 7, 3, col[0]);                 // 身體
-    r(15, 4, 4, 6, HAIRS[(colorIdx * 5 + 1) % HAIRS.length]); r(17, 5, 2, 4, skin);   // 頭
+    r(15, 4, 4, 6, lc.hair); r(17, 5, 2, 4, skin);   // 頭
     r(13, 2, 4, 2, skin); r(13, 10, 4, 2, skin);                  // 兩隻手護著頭
     r(13, 2, 1, 2, col[0]); r(13, 10, 1, 2, col[1]);
     return c;
@@ -650,6 +665,11 @@
     'skill:dragon': ['..O.........', '.OyO..oooo..', '.OyyOosssSo.', 'OyywyosssSo.', 'OywwyosssSo.', 'OyywyorrrRo.', '.OyyOooooo..', '.OyO.O......', '..O.OyO.....', '....OyyO....', '.....OO.....', '............'],
     'skill:flay': ['.........oo.', '........owwo', '.......owwGo', '......owwGo.', '.....owwGo..', '..o.owwGo...', '.oyoowGo....', '..oyyoo.....', '.oTTyo..r...', 'oTTo.o.rr...', 'oTo....rr...', '.o......r...'],
     'skill:headshot': ['.....rr.....', '...rrrrrr...', '..rr.rr.rr..', '.rr..rr..rr.', '.r...oo...r.', 'rrrrowworrrr', 'rrrrowworrrr', '.r...oo...r.', '.rr..rr..rr.', '..rr.rr.rr..', '...rrrrrr...', '.....rr.....'],
+    // ---- V0.4：角色專屬技能。角色資料沒有自己畫 icon 時，照技能種類（kind）用這四個 ----
+    'ckind:dash': ['............', '..cc...cc...', '...cc...cc..', '....cc...cc.', '.....cc...cc', 'cccc..cc...c', 'cccc..cc...c', '.....cc...cc', '....cc...cc.', '...cc...cc..', '..cc...cc...', '............'],
+    'ckind:heal': ['............', '....oooo....', '....oeeo....', '....oeeo....', '.ooooeeoooo.', '.oeeeeeeeeo.', '.oeeeeeeeeo.', '.ooooeeoooo.', '....oeeo....', '....oeeo....', '....oooo....', '............'],
+    'ckind:buff': ['.....yy.....', '....yyyy....', '...yyyyyy...', '..yyyyyyyy..', '.yyyyyyyyyy.', '....yyyy....', '....yyyy....', '....yyyy....', '....YYYY....', '............', '..yy.yy.yy..', '............'],
+    'ckind:blast': ['.O...OO...O.', '..O.OyyO.O..', '...OyyyyO...', '.OOyywwyyOO.', 'OyyywwwwyyyO', 'OyywwwwwwyyO', 'OyyywwwwyyyO', '.OOyywwyyOO.', '...OyyyyO...', '..O.OyyO.O..', '.O...OO...O.', '............'],
     // ---- 拳頭（武器欄用；武器圖本身只有兩顆小拳套，放進圖示看不清楚）----
     'weapon:fists': ['............', '...oooooo...', '..orrrrrRo..', '.orrwrrrrRo.', '.orrrrrrrRo.', '.orrrrrrRRo.', '.oorrrrRRRo.', '.oroorrRRo..', '..oooooooo..', '..owwwwwGo..', '..owwwwwGo..', '..oooooooo..'],
     // ---- 投擲物 ----
@@ -740,8 +760,39 @@
     }
     if (kind === 'skill' && typeof id === 'number') id = SKILL_BY_W[id];
     if (kind === 'throw' && typeof id === 'number') id = THROW_BY_CODE[id];
+    if (kind === 'cskill') return { img: charSkillIcon(id), diag: false };
+    if (kind === 'char') return { img: charPortrait(id), diag: false };
     var img = uiIcon(kind + ':' + id);
     return img ? { img: img, diag: false } : null;
+  }
+  // 角色的小頭像（16×16，面向下方的站姿；外套用第一個玩家顏色）：配置摘要、圖鑑用
+  var portraitCache = {};
+  function charPortrait(charId) {
+    if (portraitCache[charId]) return portraitCache[charId];
+    var C = PA.CHARACTERS, ch = C ? C.get(charId) : null, c = mk(S, S), g = ctxOf(c);
+    g.drawImage(PA.Sprites.char(0, ch ? ch.idx : 0).sheet, 0, 2 * S, S, S, 0, 0, S, S);
+    return (portraitCache[charId] = c);
+  }
+  // 角色技能的圖示：id 是角色代號。角色資料有自己畫的 icon 就用它，沒有就用技能種類的預設圖示。
+  var cskillCache = {};
+  function charSkillIcon(charId) {
+    if (cskillCache[charId] !== undefined) return cskillCache[charId];
+    var C = PA.CHARACTERS, k = C && C.has(charId) ? C.get(charId).skill : null, img = null;
+    if (k) { try { img = k.icon ? pix(k.icon, IP) : uiIcon('ckind:' + k.kind); } catch (e) { img = uiIcon('ckind:' + k.kind); } }
+    return (cskillCache[charId] = img);
+  }
+  /*
+   * 角色外觀預覽：把角色面向下方的站姿放大畫進 canvas（大廳的角色選擇用）。
+   *   charId 角色代號、colorIdx 用哪個玩家顏色的外套（大廳預覽固定用同一個，進場後才知道自己的顏色）、pose 0~5
+   */
+  function drawChar(canvas, charId, colorIdx, pose, dir) {
+    if (!canvas || !canvas.getContext) return;
+    var g = canvas.getContext('2d'), Wc = canvas.width, Hc = canvas.height, C = PA.CHARACTERS;
+    var ch = C ? C.get(charId) : null, sheet = PA.Sprites.char(colorIdx || 0, ch ? ch.idx : 0).sheet;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, Wc, Hc); g.imageSmoothingEnabled = false;
+    var k = Math.max(1, Math.floor(Math.min(Wc, Hc) / S));
+    g.fillStyle = 'rgba(10,8,16,0.38)'; g.fillRect((Wc - 9 * k) >> 1, ((Hc - S * k) >> 1) + 12 * k, 9 * k, 3 * k);
+    g.drawImage(sheet, (pose || 0) * S, (dir === undefined ? 2 : dir) * S, S, S, (Wc - S * k) >> 1, (Hc - S * k) >> 1, S * k, S * k);
   }
   function drawIcon(canvas, kind, id) {
     if (!canvas || !canvas.getContext) return;
@@ -798,9 +849,11 @@
       return layerCache[key].canvas;
     },
     themeOf: themeOf,
-    char: function (colorIdx) { return charCache[colorIdx] || (charCache[colorIdx] = genCharSheet(colorIdx)); },
-    corpse: function (colorIdx) { return corpseCache[colorIdx] || (corpseCache[colorIdx] = genCorpse(colorIdx)); },
-    downed: function (colorIdx) { return downedCache[colorIdx] || (downedCache[colorIdx] = genDowned(colorIdx)); },
+    // chIdx：角色在 shared/characters.js 清單裡的編號（不給 = 預設角色）。同一個顏色 × 角色只產生一次。
+    char: function (colorIdx, chIdx) { var k = colorIdx + ':' + (chIdx || 0); return charCache[k] || (charCache[k] = genCharSheet(colorIdx, lookOf(chIdx))); },
+    corpse: function (colorIdx, chIdx) { var k = colorIdx + ':' + (chIdx || 0); return corpseCache[k] || (corpseCache[k] = genCorpse(colorIdx, lookOf(chIdx))); },
+    downed: function (colorIdx, chIdx) { var k = colorIdx + ':' + (chIdx || 0); return downedCache[k] || (downedCache[k] = genDowned(colorIdx, lookOf(chIdx))); },
+    drawChar: drawChar,
     weapons: null, grenade: null, supply: null, splats: null,
     itemIcon: function (kind, sub) { if (!this.weapons) this.init(); return itemIcon(kind, sub); },
     drawIcon: function (canvas, kind, id) { if (!this.weapons) this.init(); drawIcon(canvas, kind, id); },

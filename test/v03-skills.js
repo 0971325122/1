@@ -78,7 +78,7 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
     return '拳頭 5 選 3；匕首 1 個；狙擊步槍 1 個；其餘 ' + (WEAPONS.filter((w) => w.type === 'gun' || w.type === 'melee').length - 3) + ' 把沒有';
   });
   await test('規格數值：處刑蓄力 5 秒、抽筋剝皮蓄力 2 秒共 80 傷害、拳頭普通攻擊調弱', () => {
-    assert(SKILLS.execute.chargeTime === 5 && SKILLS.execute.minCharge === 5, '全員——處刑！蓄力應為 5 秒');
+    assert(SKILLS.execute.chargeTime === 5 && SKILLS.execute.minCharge < 5, '全員——處刑！蓄滿應為 5 秒，而且不用蓄滿就能放開（V0.4）');
     assert(SKILLS.flay.chargeTime === 2 && sum(SKILLS.flay.damages.map((d) => [0, 0, 0, d])) === 80, '抽筋剝皮：蓄力 2 秒、總傷害 80');
     assert(WEAPONS[WI.fists].damage < 20, '拳頭普通攻擊應該比 V0.2 的 20 弱');
     assert(SKILLS.execute.viewZoom > 1 && SKILLS.headshot.viewZoom > 1, '處刑與瞄準眉心都要擴大視野');
@@ -183,17 +183,49 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
     assert(hr.length === 1 && hr[0][3] === 60, '超速應該一次 60：' + JSON.stringify(hr.map((e) => e[3])));
     return '一拳 ' + h[0][3] + '；暴揍 60、痛扁 80、超速 60';
   });
-  await test('全員——處刑！：沒蓄滿 5 秒就放開會取消', () => {
-    duel(150); room.debug(A, { cmd: 'skills', k: ['execute', 'dragon', 'rush'] }); hold(A, 'fists'); run(room, 2); clearAll(room);
+  await test('全員——處刑！（V0.4）：不用蓄滿就能放開，威力照蓄力比例；太早放開或按右鍵會取消', () => {
+    const X = W.execAt(0.6), cfg = SKILLS.execute;
+    // 蓄 3 秒（60%）放開：照樣跳，但跳不到 150 px 那麼遠的話會落在這時候的最遠距離
+    duel(150, { bHp: 200 }); room.debug(A, { cmd: 'skills', k: ['execute', 'dragon', 'rush'] }); hold(A, 'fists'); run(room, 2); clearAll(room);
     A.in.d = 150; A.in.bits = Q; run(room, sec(3));
     assert(A.snap.me.sk === 1 && A.snap.me.ss === 0 && A.snap.me.ch > 0.55 && A.snap.me.ch < 0.65, '蓄力 3 秒應該約 60%：' + A.snap.me.ch);
     assert((rowOf(B, A.id) || [])[7] === ACT.CHARGE_EXECUTE, '別人看得到他在蓄處刑：' + JSON.stringify(rowOf(B, A.id)));
     assert(rowOf(B, A.id)[6] & FL.CHARGE, '蓄力旗標要亮');
-    A.in.bits = 0; run(room, sec(0.5));
-    assert(!A.air && ev(A, 'xl').length === 0, '沒蓄滿不該起跳');
-    assert(ev(A, 'sk', (e) => e[1] === A.id && e[2] === 0).length === 1, '應該收到取消事件');
-    near(A.snap.me.cds[0], SKILLS.execute.cancelCooldown - 0.5, 0.3, '取消後的短冷卻');
-    return '蓄 3 秒放開 → 取消，冷卻 ' + SKILLS.execute.cancelCooldown + ' 秒';
+    A.in.bits = 0; run(room, 2);
+    assert(A.air, '沒蓄滿放開也應該起跳');
+    const up = ev(B, 'xl', (e) => e[1] === A.id && e[2] === 1)[0];
+    assert(up && up[8] >= 58 && up[8] <= 63 && Math.abs(up[9] - Math.round(X.radius)) <= 2, '起跳事件要帶蓄力比例和這一跳的傷害半徑：' + JSON.stringify(up));
+    assert(X.range >= 150 && Math.abs(up[3] - (LX + 150)) <= 2, '60% 時最遠 ' + Math.round(X.range) + ' px，150 px 的落點應該到得了：' + JSON.stringify(up));
+    run(room, sec(1.5));
+    const hb = hitsOn(A, B.id, cfg.w);
+    assert(hb.length === 1 && Math.abs(hb[0][3] - Math.round(X.damageMax)) <= 2 && hb[0][3] < cfg.damageMax, '60% 的圓心傷害應該約 ' + Math.round(X.damageMax) + '（蓄滿是 ' + cfg.damageMax + '）：' + JSON.stringify(hb.map((e) => e[3])));
+    const cdPartial = A.cd.execute - room.time + 1.5;
+    near(cdPartial, X.cooldown, 0.4, '60% 的冷卻');
+    assert(X.cooldown < cfg.cooldown, '沒蓄滿的冷卻應該比蓄滿短');
+    // 蓄很短（1 秒）想跳 200 px：只跳得到這時候的最遠距離
+    const X1 = W.execAt(0.2);
+    duel(200, { bHp: 200 }); room.debug(A, { cmd: 'cd0' }); hold(A, 'fists'); run(room, 2); clearAll(room);
+    A.in.d = 200; A.in.bits = Q; run(room, sec(1)); A.in.bits = 0; run(room, sec(1.5));
+    const up1 = ev(A, 'xl', (e) => e[2] === 1)[0];
+    assert(up1 && Math.abs((up1[3] - LX) - X1.range) <= 6, '蓄 1 秒最遠只能跳約 ' + Math.round(X1.range) + ' px：' + JSON.stringify(up1));
+    assert(hitsOn(A, B.id, cfg.w).length === 0, '落點離乙還很遠，不該打到他');
+    // 太早放開（不到 minCharge）：取消
+    duel(150); room.debug(A, { cmd: 'cd0' }); hold(A, 'fists'); run(room, 2); clearAll(room);
+    A.in.bits = Q; run(room, sec(cfg.minCharge * 0.5)); A.in.bits = 0; run(room, sec(0.5));
+    assert(!A.air && ev(A, 'xl').length === 0 && ev(A, 'sk', (e) => e[2] === 0 && !e[4]).length === 1, '太早放開應該取消');
+    near(A.snap.me.cds[0], cfg.cancelCooldown - 0.5, 0.3, '取消後的短冷卻');
+    // 蓄力中按右鍵：取消（就算已經蓄滿）
+    duel(150); room.debug(A, { cmd: 'cd0' }); hold(A, 'fists'); run(room, 2); clearAll(room);
+    A.in.bits = Q; run(room, sec(5.2));
+    assert(rowOf(B, A.id)[6] & FL.CHARGED, '應該蓄滿了');
+    A.in.bits = Q | IN.ALT; run(room, 2); A.in.bits = 0; run(room, sec(0.5));
+    assert(!A.air && ev(A, 'xl').length === 0, '按右鍵取消後不該起跳');
+    const cancel = ev(B, 'sk', (e) => e[1] === A.id && e[2] === 0)[0];
+    assert(cancel && cancel[4] === 1, '取消事件要標明是自己按的：' + JSON.stringify(cancel));
+    near(A.snap.me.cds[0], cfg.cancelCooldown - 0.5, 0.3, '右鍵取消後的短冷卻');
+    // 蓄滿才會破防：沒蓄滿的處刑對舉盾的人不暈
+    assert(W.execAt(1).full && !W.execAt(0.99).full, '只有蓄滿算完整威力');
+    return `蓄 60% → 跳出去，圓心 ${hb[0][3]}（蓄滿 ${cfg.damageMax}）、冷卻 ${X.cooldown.toFixed(1)} 秒；蓄 1 秒最遠 ${Math.round(X1.range)} px；太早放開、按右鍵都會取消（冷卻 ${cfg.cancelCooldown} 秒）`;
   });
   await test('全員——處刑！：蓄滿 5 秒放開 → 超級跳躍到圓圈處 → 大範圍傷害', () => {
     // 乙站在落點正中間、丙在圓圈邊緣附近、準心放在乙身上

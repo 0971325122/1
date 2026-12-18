@@ -21,7 +21,8 @@
   var EQUIP_SLOTS = WC.equipSlots || { h: '頭部', b: '身體', x: '特殊' };
   var WIDX = WC.index || {};
   var LOCAL_KEY = 'pixel-arena-loadouts-v2';
-  var SKILL_KEYS = ['Q', 'F', 'C'];
+  var SKILL_KEYS = ['Q', 'E', 'C'];
+  var CH = PA.CHARACTERS || { list: [], get: function () { return null; } };      // 角色設定檔（shared/characters.js）
   var TABS = ['play', 'loadout', 'codex', 'board', 'profile'];
   var SORTS = [['kills', '擊殺'], ['kd', 'K/D'], ['streak', '最高連殺'], ['wins', '勝場'], ['xp', '等級']];
   var REASONS = { time: '時間到', score: '達到擊殺目標', sequence: '完成武器序列' };
@@ -82,6 +83,7 @@
   function weaponById(id) { return WIDX.hasOwnProperty(id) ? W[WIDX[id]] : null; }
   // 統計資料裡的代號可能是武器、技能或投擲物
   function statName(id) {
+    if (id === 'charskill') return '角色技能';
     if (SK.hasOwnProperty(id)) return SK[id].name;
     if (TH.hasOwnProperty(id)) return TH[id].name;
     var w = weaponById(id); return w ? w.name : String(id);
@@ -270,11 +272,17 @@
   function skillStats(k) {
     var out = [], owner = weaponById(k.weapon), base = FIST_BASE;
     if (owner) out.push(['武器', owner.name]);
-    out.push(['冷卻', num(k.cooldown) + ' 秒' + (k.toggle ? '（結束後開始算）' : '')]);
+    if (k.id !== 'execute') out.push(['冷卻', num(k.cooldown) + ' 秒' + (k.toggle ? '（結束後開始算）' : '')]);
     if (k.id === 'execute') {
-      out.push(['蓄力', num(k.chargeTime) + ' 秒（要蓄滿）']); out.push(['傷害', k.damageMin + '～' + k.damageMax + '（越靠中心越痛）']);
-      out.push(['落點距離', k.rangeMin + '～' + k.rangeMax + ' px']); out.push(['傷害範圍', '半徑 ' + k.radius + ' px']);
-      out.push(['暈眩', num(k.stun, 2) + ' 秒']); out.push(['沒蓄滿就放開的冷卻', num(k.cancelCooldown) + ' 秒']);
+      // V0.4：不用蓄滿就能放開，數字照蓄力比例（PA.execAt）。這裡列「剛蓄夠 → 蓄滿」的範圍。
+      var x0 = PA.execAt ? PA.execAt(k.minCharge / k.chargeTime) : null, x1 = PA.execAt ? PA.execAt(1) : null;
+      out.push(['蓄力', num(k.minCharge) + '～' + num(k.chargeTime) + ' 秒（不用蓄滿，蓄越久越強）']);
+      if (x0 && x1) {
+        out.push(['圓心傷害', Math.round(x0.damageMax) + '～' + Math.round(x1.damageMax)]); out.push(['邊緣傷害', Math.round(x0.damageMin) + '～' + Math.round(x1.damageMin)]);
+        out.push(['最遠落點', Math.round(x0.range) + '～' + Math.round(x1.range) + ' px']); out.push(['傷害範圍', '半徑 ' + Math.round(x0.radius) + '～' + Math.round(x1.radius) + ' px']);
+        out.push(['暈眩', num(x0.stun, 2) + '～' + num(x1.stun, 2) + ' 秒']); out.push(['冷卻', num(x0.cooldown) + '～' + num(x1.cooldown) + ' 秒']);
+      }
+      out.push(['取消', '蓄力中按右鍵，冷卻 ' + num(k.cancelCooldown) + ' 秒']);
     } else if (k.id === 'dragon') {
       out.push(['蓄力', num(k.minCharge, 2) + '～' + num(k.chargeTime, 2) + ' 秒']); out.push(['傷害', k.damageMin + '～' + k.damageMax + '（貫穿）']);
       out.push(['衝刺距離', k.distanceMin + '～' + k.distanceMax + ' px']); out.push(['沒蓄夠就放開的冷卻', num(k.cancelCooldown) + ' 秒']);
@@ -293,7 +301,61 @@
     }
     return out;
   }
-  // 這組配置帶進場的武器各有哪些技能：[{ w: 武器, ids: [Q, F, C] }]
+  // ---- 角色（V0.4）：數值和技能說明全部讀 shared/characters.js
+  function charStats(c) {
+    var s = c.stats, b = CH.base || {}, out = [];
+    function diff(v, base) { return base && v !== base ? '（' + (v > base ? '+' : '') + num(v - base) + '）' : ''; }
+    out.push(['生命', s.hp + diff(s.hp, b.hp)]);
+    out.push(['移動速度', num(s.speed) + ' px/秒' + diff(s.speed, b.speed)]);
+    out.push(['體力', num(s.stamina) + diff(s.stamina, b.stamina)]);
+    out.push(['體力回復', num(s.staminaRegen) + '/秒' + diff(s.staminaRegen, b.staminaRegen)]);
+    out.push(['衝刺消耗', num(s.staminaDrain) + '/秒' + diff(s.staminaDrain, b.staminaDrain)]);
+    return out;
+  }
+  function charSkillStats(k) {
+    var out = [['類型', k.kindName || k.kind], ['冷卻', num(k.cooldown) + ' 秒']];
+    if (k.kind === 'dash') {
+      out.push(['衝刺距離', num(k.distance) + ' px']); out.push(['衝刺速度', num(k.speed) + ' px/秒']);
+      out.push(['傷害', k.damage ? num(k.damage) + (k.pierce ? '（貫穿）' : '') : '不造成傷害']);
+      if (k.damage && k.stun) out.push(['暈眩', num(k.stun, 2) + ' 秒']);
+    } else if (k.kind === 'heal') {
+      out.push(['回復', num(k.amount) + ' 生命' + (k.over > 0 ? '（' + num(k.over) + ' 秒內）' : '（立刻）')]);
+    } else if (k.kind === 'buff') {
+      out.push(['持續', num(k.duration) + ' 秒']);
+      if (k.moveMult !== 1) out.push(['移動速度', '×' + num(k.moveMult, 2)]);
+      if (k.damageTaken !== 1) out.push(['受到的傷害', '×' + num(k.damageTaken, 2)]);
+      if (k.damageDealt !== 1) out.push(['造成的傷害', '×' + num(k.damageDealt, 2)]);
+    } else if (k.kind === 'blast') {
+      out.push(['傷害', num(k.damage)]); out.push(['範圍', '半徑 ' + num(k.radius) + ' px']);
+      if (k.stun) out.push(['暈眩', num(k.stun, 2) + ' 秒']);
+    }
+    return out;
+  }
+  // 角色的外觀預覽：放大的站姿（px = canvas 邊長）
+  function charPreview(id, px, pose, dir) {
+    var c = document.createElement('canvas'); c.width = c.height = px; c.className = 'lb-char-cv';
+    try { if (PA.Sprites && PA.Sprites.drawChar) PA.Sprites.drawChar(c, id, 0, pose || 0, dir); } catch (e) { /* 畫不出來就留空 */ }
+    return c;
+  }
+  // 一個角色的完整說明：外觀（四個方向）、介紹、數值、專屬技能
+  function charDetail(c) {
+    var box = h('div', 'lb-char-detail'), looks = h('div', 'lb-char-looks'), info = h('div', 'lb-char-info');
+    [2, 0, 6, 4].forEach(function (dir, i) { add(looks, charPreview(c.id, i === 0 ? 64 : 32, i === 0 ? 0 : 2, dir)); });
+    add(info, add(h('div', 'lb-codex-head'), h('b', null, c.name), c.en ? h('span', 'dim', c.en) : null));
+    if (c.desc) add(info, h('div', 'lb-desc', c.desc));
+    add(info, statLine(charStats(c)));
+    if (c.skill) {
+      var k = c.skill, sk = h('div', 'lb-char-skill');
+      add(sk, add(h('div', 'lb-codex-head'), h('span', 'key', 'V'), icon('cskill', c.id, 24), h('b', null, k.name), k.en ? h('span', 'dim', k.en) : null));
+      if (k.desc) add(sk, h('div', 'lb-desc', k.desc));
+      add(sk, statLine(charSkillStats(k)));
+      add(info, sk);
+    } else add(info, h('div', 'lb-desc dim', '這個角色沒有專屬技能（V 鍵沒有作用）。'));
+    add(box, looks, info);
+    return box;
+  }
+
+  // 這組配置帶進場的武器各有哪些技能：[{ w: 武器, ids: [Q, E, C] }]
   function loadoutSkills(d) {
     var out = [];
     [d && d.p, d && d.s].forEach(function (id) {
@@ -370,7 +432,9 @@
     return c;
   }
   function summary(d) {
-    var box = h('div', 'lb-sum'), w;
+    var box = h('div', 'lb-sum'), w, cc = CH.get(d.c);
+    if (cc) add(box, chip('char', cc.id, cc.name));
+    if (cc && cc.skill) add(box, chip('cskill', cc.id, cc.skill.name, 'V'));
     w = weaponById(d.p); add(box, chip('weapon', d.p, w ? w.name : '（空）'));
     w = weaponById(d.s); add(box, chip('weapon', d.s, w ? w.name : '（空）'));
     loadoutSkills(d).forEach(function (g) {
@@ -549,6 +613,20 @@
     var warn = fistWarning(d);
     if (warn) { var wb = h('div', 'lb-warn', warn); wb.id = 'lo-warn'; add(main, wb); }
 
+    // 角色（V0.4）：選一個；外觀、數值、專屬技能都跟著角色
+    var g0 = group('角色', '每個角色有自己的外觀、數值和一個專屬技能（按 V 施放，和武器技能分開）'), r0 = h('div', 'lb-chars');
+    g0.id = 'lo-chars';
+    CH.list.forEach(function (c) {
+      var b = btn('lb-card lb-char' + (d.c === c.id ? ' on' : ''), null, function () { edit(function (x) { x.c = c.id; }); });
+      b.setAttribute('data-slot', 'c'); b.setAttribute('data-id', c.id);
+      add(b, charPreview(c.id, 48), h('span', 'lb-card-name', c.name), h('span', 'lb-card-sub', c.skill ? 'V：' + c.skill.name : '沒有專屬技能'));
+      add(r0, b);
+    });
+    add(g0, r0);
+    var curC = CH.get(d.c);
+    if (curC) { var cd0 = charDetail(curC); cd0.id = 'lo-char-detail'; add(g0, cd0); }
+    add(main, g0);
+
     // 主武器（遠程）
     var g1 = group('主武器', '遠程武器一把'), r1 = h('div', 'lb-cards');
     W.forEach(function (w) {
@@ -565,8 +643,8 @@
     });
     add(g2, r2); if (weaponById(d.s)) add(g2, statLine(weaponStats(weaponById(d.s)))); add(main, g2);
 
-    // 為拳頭選技能：五個裡選三個，放到 Q / F / C
-    var g3 = group('為拳頭選技能', FIST_POOL.length + ' 個裡選 ' + LO.skillSlots + ' 個放到 Q / F / C；選已經在別欄的技能會兩欄對調');
+    // 為拳頭選技能：五個裡選三個，放到 Q / E / C
+    var g3 = group('為拳頭選技能', FIST_POOL.length + ' 個裡選 ' + LO.skillSlots + ' 個放到 Q / E / C；選已經在別欄的技能會兩欄對調');
     g3.id = 'lo-fist-skills';
     for (i = 0; i < LO.skillSlots; i++) (function (slot) {
       var line = h('div', 'lb-skill-line'), cards = h('div', 'lb-cards');
@@ -694,6 +772,11 @@
     });
     add(root, sg);
 
+    add(root, h('div', 'lb-group-title', '角色（' + CH.list.length + '）'));
+    var cg = h('div', 'lb-codex-cards'); cg.id = 'codex-chars';
+    CH.list.forEach(function (c) { var cc = h('div', 'lb-codex-card'); add(cc, charDetail(c)); add(cg, cc); });
+    add(root, cg);
+
     add(root, h('div', 'lb-group-title', '投擲物（' + THROW_IDS.length + '）'));
     var tg = h('div', 'lb-codex-cards');
     THROW_IDS.forEach(function (id) {
@@ -711,7 +794,7 @@
 
     add(root, h('div', 'lb-group-title', '共通規則'));
     var rules = [];
-    if (CFG.MAX_HP) rules.push(['生命值', String(CFG.MAX_HP)]);
+    if (CFG.MAX_HP) rules.push(['生命值', String(CFG.MAX_HP) + '（預設角色；其他角色看上面）']);
     if (CFG.CRIT_CHANCE !== undefined) rules.push(['基礎暴擊率', pct(CFG.CRIT_CHANCE)]);
     if (CFG.CRIT_MULT) rules.push(['暴擊傷害', '×' + num(CFG.CRIT_MULT, 2)]);
     if (CFG.COMBO_WINDOW) rules.push(['連擊中斷', num(CFG.COMBO_WINDOW) + ' 秒沒命中']);

@@ -1,8 +1,9 @@
 /*
  * PIXEL ARENA - 鍵盤與滑鼠
- * WASD 移動、Shift 衝刺、R 裝填、Q / F / C 三個技能欄（跟著手上的武器走；要蓄力的技能按住蓄力、放開發動）、G 投擲、
- * 1~9 與滾輪換武器、E 互動（補給箱、撿武器）、Tab 排行榜、Esc 設定、
- * 滑鼠瞄準、左鍵攻擊/射擊、右鍵特殊操作（舉盾、狙擊穩定瞄準、輕拋投擲物）。
+ * WASD 移動、Shift 衝刺、R 裝填、Q / E / C 三個武器技能欄（跟著手上的武器走；要蓄力的技能按住蓄力、放開發動）、
+ * V 角色專屬技能（V0.4）、G 投擲、1~9 與滾輪換武器、F 互動（補給箱、撿武器）、Tab 排行榜、Esc 設定、
+ * 滑鼠瞄準、左鍵攻擊/射擊、右鍵特殊操作（舉盾、狙擊穩定瞄準、輕拋投擲物、蓄力中取消）。
+ * V0.4 改鍵：武器技能第二欄 F → E，互動 E → F。
  * 手機觸控在 touch.js：它的位元在 sample() 併進來，瀏覽器在觸控後模擬出來的滑鼠事件在這裡忽略。
  */
 (function () {
@@ -10,7 +11,7 @@
   var PA = window.PA, IN = PA.CFG.IN;
   var keys = {}, mouse = { x: 0, y: 0, left: false, right: false, inside: false };
   // 按一下就放開也至少送出一步（不然 30Hz 取樣可能漏掉很短的按鍵）
-  var latch = { fire: false, k1: false, k2: false, k3: false, thr: false };
+  var latch = { fire: false, k1: false, k2: false, k3: false, k4: false, thr: false, alt: false };
   var handlers = {};
   var enabled = false;
 
@@ -25,7 +26,7 @@
 
   var GAME_KEYS = {
     KeyW: 1, ArrowUp: 1, KeyS: 1, ArrowDown: 1, KeyA: 1, ArrowLeft: 1, KeyD: 1, ArrowRight: 1, ShiftLeft: 1, ShiftRight: 1,
-    KeyQ: 1, KeyF: 1, KeyC: 1, KeyG: 1, KeyE: 1, KeyR: 1, Tab: 1, Space: 1
+    KeyQ: 1, KeyF: 1, KeyC: 1, KeyG: 1, KeyE: 1, KeyV: 1, KeyR: 1, Tab: 1, Space: 1
   };
 
   function onKeyDown(e) {
@@ -35,11 +36,12 @@
     if (e.repeat) return;
     keys[e.code] = true;
     if (e.code === 'KeyQ') latch.k1 = true;
-    else if (e.code === 'KeyF') latch.k2 = true;
+    else if (e.code === 'KeyE') latch.k2 = true;
     else if (e.code === 'KeyC') latch.k3 = true;
+    else if (e.code === 'KeyV') latch.k4 = true;
     else if (e.code === 'KeyG') latch.thr = true;
     else if (e.code === 'KeyR') emit('reload');
-    else if (e.code === 'KeyE') emit('use');
+    else if (e.code === 'KeyF') emit('use');
     else if (e.code === 'Tab') emit('board', true);
     else if (/^Digit[1-9]$/.test(e.code)) emit('weapon', +e.code.charAt(5) - 1);
     else if (/^Numpad[1-9]$/.test(e.code)) emit('weapon', +e.code.charAt(6) - 1);
@@ -50,7 +52,7 @@
   }
   function clear() {
     keys = {}; mouse.left = mouse.right = false;
-    latch.fire = latch.k1 = latch.k2 = latch.k3 = latch.thr = false;
+    latch.fire = latch.k1 = latch.k2 = latch.k3 = latch.k4 = latch.thr = latch.alt = false;
     emit('board', false);
   }
 
@@ -74,7 +76,7 @@
         e.preventDefault();
         if (PA.Audio) PA.Audio.init();
         if (e.button === 0) { mouse.left = true; latch.fire = true; }
-        else if (e.button === 2) mouse.right = true;
+        else if (e.button === 2) { mouse.right = true; latch.alt = true; }
       });
       window.addEventListener('mouseup', function (e) {
         if (e.button === 0) mouse.left = false;
@@ -94,12 +96,13 @@
       if (keys.KeyD || keys.ArrowRight) b |= IN.RIGHT;
       if (keys.ShiftLeft || keys.ShiftRight) b |= IN.SPRINT;
       if (mouse.left || latch.fire) b |= IN.FIRE;
-      if (mouse.right) b |= IN.ALT;
-      if (keys.KeyQ || latch.k1) b |= IN.SKILL;       // 技能欄 1
-      if (keys.KeyF || latch.k2) b |= IN.SKILL2;      // 技能欄 2
-      if (keys.KeyC || latch.k3) b |= IN.SKILL3;      // 技能欄 3
+      if (mouse.right || latch.alt) b |= IN.ALT;      // 右鍵點一下就放開也至少送出一步（蓄力中取消靠它）
+      if (keys.KeyQ || latch.k1) b |= IN.SKILL;       // 武器技能欄 1
+      if (keys.KeyE || latch.k2) b |= IN.SKILL2;      // 武器技能欄 2
+      if (keys.KeyC || latch.k3) b |= IN.SKILL3;      // 武器技能欄 3
+      if (keys.KeyV || latch.k4) b |= IN.CSKILL;      // 角色專屬技能
       if (keys.KeyG || latch.thr) b |= IN.THROW;      // 投擲物（同時按住右鍵 = 輕拋）
-      latch.fire = latch.k1 = latch.k2 = latch.k3 = latch.thr = false;
+      latch.fire = latch.k1 = latch.k2 = latch.k3 = latch.k4 = latch.thr = latch.alt = false;
       if (PA.Touch) b = PA.Touch.bits(b);         // 觸控操作的位元（沒有在用觸控時原樣回傳）
       return b;
     }

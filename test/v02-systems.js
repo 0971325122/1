@@ -39,7 +39,7 @@ const J = JSON.stringify;
 const eq = (a, b) => J(a) === J(b);
 const sum = (l, f) => l.reduce((n, e) => n + f(e), 0);
 const NOEQ = { h: null, b: null, x: null };
-const lo = (o) => Object.assign({ p: 'pistol', s: 'fists', k: ['barrage', 'rush', 'dragon'], t: 'frag', e: NOEQ }, o || {});   // 沒有裝備的基本配置（V0.3：k 是為拳頭選的三個技能，一定填滿）
+const lo = (o) => Object.assign({ p: 'pistol', s: 'fists', k: ['barrage', 'rush', 'dragon'], t: 'frag', e: NOEQ, c: 'default' }, o || {});   // 沒有裝備的基本配置（V0.3：k 是為拳頭選的三個技能，一定填滿）
 
 // ---------------------------------------------------------------- 伺服器與機器人的管理（不管成功失敗，最後一律關掉）
 const servers = [];
@@ -140,11 +140,11 @@ function trackItems(bot) {
   await section(1, '一、Loadout（規格 7）', async () => {
     const srv = await main(), port = srv.port;
     const MAP = MAPS.byId.ruins, lane = H.finder(MAP).lane(330, true), LX = lane.x + 60, LY = lane.y, park = parking(MAP, lane, 4);
-    const L1 = { p: 'rifle', s: 'katana', k: ['barrage', 'pound', 'rush'], t: 'smoke', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } };
+    const L1 = { p: 'rifle', s: 'katana', k: ['barrage', 'pound', 'rush'], t: 'smoke', e: { h: 'helmet', b: 'light_vest', x: 'mobility' }, c: 'default' };
     const BAD = { p: 'katana', s: 'rifle', k: ['rush', 'rush', 'nope', 'skull'], t: 'nuke', e: { h: 'light_vest', b: 'helmet', x: 'jetpack' }, hax: 1 };
-    const BAD_FIXED = { p: 'pistol', s: 'fists', k: ['rush', 'barrage', 'dragon'], t: null, e: NOEQ };   // V0.3：k = 為拳頭選的三個技能，一定填滿
+    const BAD_FIXED = { p: 'pistol', s: 'fists', k: ['rush', 'barrage', 'dragon'], t: null, e: NOEQ, c: 'default' };   // V0.3：k = 為拳頭選的三個技能，一定填滿
     const DUP = { p: 'sniper', s: 'pistol', k: ['skull', 'skull', 'skull'], t: 'flash', e: { h: 'tac_helmet', b: 'heavy_vest', x: 'ammo_rig' } };
-    const DUP_FIXED = { p: 'sniper', s: 'fists', k: ['barrage', 'rush', 'dragon'], t: 'flash', e: { h: 'tac_helmet', b: 'heavy_vest', x: 'ammo_rig' } };
+    const DUP_FIXED = { p: 'sniper', s: 'fists', k: ['barrage', 'rush', 'dragon'], t: 'flash', e: { h: 'tac_helmet', b: 'heavy_vest', x: 'ammo_rig' }, c: 'default' };
     const A = mk('配置甲', port), B = mk('配置乙', port), C = mk('配置丙', port);
     const room = { mode: 'ffa', map: 'ruins' };
 
@@ -175,9 +175,9 @@ function trackItems(bot) {
       const more = [
         ['整個配置是字串', 'rifle', W.LOADOUT.defaults],
         ['配置是空陣列', [], W.LOADOUT.defaults],
-        ['技能欄不是陣列、裝備是字串、投擲物是數字', { p: 'smg', k: 'rush', e: 'helmet', t: 5 }, { p: 'smg', s: 'fists', k: W.LOADOUT.defaults.k, t: null, e: NOEQ }],
+        ['技能欄不是陣列、裝備是字串、投擲物是數字', { p: 'smg', k: 'rush', e: 'helmet', t: 5 }, { p: 'smg', s: 'fists', k: W.LOADOUT.defaults.k, t: null, e: NOEQ, c: 'default' }],
         ['主副武器都是技能或投擲物的代號', { p: 'frag', s: 'overdrive_rush', k: [null, 'pound', 'pound'], t: 'smoke', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } },
-          { p: 'pistol', s: 'fists', k: ['barrage', 'pound', 'rush'], t: 'smoke', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } }]
+          { p: 'pistol', s: 'fists', k: ['barrage', 'pound', 'rush'], t: 'smoke', e: { h: 'helmet', b: 'light_vest', x: 'mobility' }, c: 'default' }]
       ];
       for (const [what, send, fixed] of more) {
         const x = mk('亂填', port), r = await x.join(Object.assign({ loadout: send }, room));
@@ -695,7 +695,7 @@ function trackItems(bot) {
     const evs = (bot, type, m) => bot.events.slice(m || 0).filter((e) => e[0] === type);
     const waitEv = async (bot, type, ms, what, m) => { await bot.waitFor(() => evs(bot, type, m).length > 0, ms, what); return evs(bot, type, m)[0]; };
     const rosterRow = (bot, id) => bot.roster.find((r) => r[0] === id);
-    const FULL = { p: 'rifle', s: 'katana', k: ['barrage', 'pound', 'rush'], t: 'frag', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } };
+    const FULL = { p: 'rifle', s: 'katana', k: ['barrage', 'pound', 'rush'], t: 'frag', e: { h: 'helmet', b: 'light_vest', x: 'mobility' }, c: 'default' };
     async function joinAll(list, opts) {
       let room = null;
       for (const b of list) { const r = await b.join(Object.assign({ loadout: lo() }, opts, b.lo ? { loadout: b.lo } : {})); assert(r.ok, b.name + ' 加入失敗：' + r.error); room = room || r.room; assert(r.room === room && r.mode === opts.mode, '沒有進到同一個 ' + opts.mode + ' 房間'); b.join0 = r; }
@@ -1014,7 +1014,7 @@ function trackItems(bot) {
     const P1 = lo();                                                           // 第 1 組：手槍＋拳頭（下面的戰績測試用這一組）
     // V0.2 存下來的舊配置（技能欄有碎顱猛擊和空欄）→ V0.3 自動轉成「為拳頭選的三個技能」
     const P2_OLD = { p: 'sniper', s: 'katana', k: ['skull', 'rush', null], t: 'smoke', e: { h: 'tac_helmet', b: 'heavy_vest', x: 'ammo_rig' } };
-    const P2 = Object.assign({}, P2_OLD, { k: ['barrage', 'rush', 'dragon'] });
+    const P2 = Object.assign({}, P2_OLD, { k: ['barrage', 'rush', 'dragon'], c: 'default' });   // V0.4：舊配置沒有角色欄，自動套用預設角色
     let X = mk('資料甲', port), creds = null, saved = null;
     const names = { X: '資料甲', W: '資料乙', Y: '資料丙', Z: '資料丁' };
     let boardRows = null, finalX = null;
@@ -1043,7 +1043,7 @@ function trackItems(bot) {
 
       await test('儲存預設配置：最多 6 組、名稱最多 12 字，內容一律由伺服器整理成合法配置', async () => {
         const list = [
-          { name: '突擊', data: { p: 'rifle', s: 'machete', k: ['barrage', 'pound', 'rush'], t: 'frag', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } } },
+          { name: '突擊', data: { p: 'rifle', s: 'machete', k: ['barrage', 'pound', 'rush'], t: 'frag', e: { h: 'helmet', b: 'light_vest', x: 'mobility' }, c: 'default' } },
           { name: '手槍拳頭', data: P1 },
           { name: '一二三四五六七八九十甲乙丙丁戊', data: P2_OLD },
           { name: '<b>壞  名字</b>', data: { p: 'katana', s: 'rifle', k: ['rush', 'rush', 'nuke', 'skull'], t: 'nuke', e: { h: 'heavy_vest', b: 'helmet', x: 'ammo_rig' } } },
@@ -1058,7 +1058,7 @@ function trackItems(bot) {
         assert(eq(L.map((l) => l.name), ['突擊', '手槍拳頭', '一二三四五六七八九十甲乙', 'b壞 名字/b', '配置 5', '配置 6']), '名稱整理不對：' + J(L.map((l) => l.name)));
         assert(L.every((l) => Array.from(l.name).length <= 12 && !/[<>&"'`\\]/.test(l.name)), '名稱超過 12 字或有危險字元');
         assert(eq(L[0].data, list[0].data) && eq(L[1].data, P1) && eq(L[2].data, P2), '合法的配置應該原樣存下來，舊配置的技能欄自動轉換：' + J(L.slice(0, 3).map((l) => l.data)));
-        assert(eq(L[3].data, { p: 'pistol', s: 'fists', k: ['rush', 'barrage', 'dragon'], t: null, e: { h: null, b: null, x: 'ammo_rig' } }), '不合法的配置應該被整理：' + J(L[3].data));
+        assert(eq(L[3].data, { p: 'pistol', s: 'fists', k: ['rush', 'barrage', 'dragon'], t: null, e: { h: null, b: null, x: 'ammo_rig' }, c: 'default' }), '不合法的配置應該被整理：' + J(L[3].data));
         assert(eq(L[4].data, DEF) && eq(L[5].data, DEF), '空的配置應該變成預設值');
         assert(L.every((l) => eq(l.data, Loadout.normalize(l.data))) && r.profile.active === 2, '存下來的每一組都應該是合法配置，選用第 3 組');
         // 格式不對或空的清單：原本存的不會被改掉
@@ -1328,7 +1328,7 @@ function trackItems(bot) {
     try {
       const MAP = MAPS.byId.ruins, lane = H.finder(MAP).lane(330, true), LX = lane.x + 60, LY = lane.y;
       const room = { mode: 'ffa', map: 'ruins' };
-      const LA = { p: 'rifle', s: 'katana', k: ['barrage', 'dragon', 'rush'], t: 'flash', e: { h: 'tac_helmet', b: 'light_vest', x: null } };
+      const LA = { p: 'rifle', s: 'katana', k: ['barrage', 'dragon', 'rush'], t: 'flash', e: { h: 'tac_helmet', b: 'light_vest', x: null }, c: 'default' };
       const evs = (bot, type, id, m) => bot.events.slice(m || 0).filter((e) => e[0] === type && e[1] === id);
       const ro = (bot, id) => bot.roster.find((r) => r[0] === id);
       // 心跳測試用的兩個人先連上（伺服器每 2 秒量一次延遲），等一下再看結果
@@ -1792,7 +1792,7 @@ function trackItems(bot) {
       ['semi', { p: 'pistol', s: 'polearm', k: ['barrage', 'rush', 'dragon'], t: 'frag', e: E(null, 'light_vest', 'ammo_rig') }],
       ['auto', { p: 'rifle', s: 'hammer', k: ['barrage', 'rush', 'dragon'], t: 'flash', e: E('tac_helmet', 'heavy_vest', 'mobility') }]
     ];
-    const crowd = ROLES.map((r, i) => { const b = mk('負載' + (i < 9 ? '0' : '') + (i + 1), port); b.role = r[0]; b.lo = r[1]; return b; });
+    const crowd = ROLES.map((r, i) => { const b = mk('負載' + (i < 9 ? '0' : '') + (i + 1), port); b.role = r[0]; b.lo = Object.assign({}, r[1], { c: 'default' }); return b; });
 
     await test(`16 個人在同一個自由混戰房用槍、近戰、技能、投擲物混戰 ${SECS} 秒：快照頻率穩定、沒有人卡進牆裡、戰績合理`, async () => {
       for (const b of crowd) { const r = await b.join({ mode: 'ffa', map: 'ruins', loadout: b.lo }); assert(r.ok && r.room === crowd[0].room && eq(r.loadout, b.lo), '加入失敗：' + J(r)); }

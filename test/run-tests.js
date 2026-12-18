@@ -656,7 +656,7 @@ function supplySpot(i) {
 
     // ------------------------------------------------------------ 補給
     group('互動：補給箱（E）');
-    await test('按 E 補血 40、補滿備彈，同一箱要等一段時間才能再用', async () => {
+    await test('按 F（互動）補血 40、補滿備彈，同一箱要等一段時間才能再用', async () => {
       const sp = supplySpot(0);
       await A.reset(); await A.dbg({ cmd: 'supplies' }); await A.weapon(5); await A.dbg({ cmd: 'ammo', mag: 12, res: 3 }); await A.dbg({ cmd: 'hp', hp: 50 });
       await A.tp(sp.x, sp.y, 0); await sleep(100); A.clear();

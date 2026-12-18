@@ -9,9 +9,13 @@
  * V0.2 在 V0.1 的基礎上加了：拳頭與三個拳頭技能、暴擊／連擊／連段／受擊硬直、
  * Loadout 與裝備、投擲物、地面物品、五種模式與比賽流程、多地圖、
  * 延遲補償、斷線保留戰績、事件距離節流。V0.1 的規則全部保留。
+ *
+ * V0.4：角色系統（shared/characters.js）。角色決定生命上限、移動速度、體力，以及一個按 V 施放的專屬技能；
+ * 角色技能和武器技能（Q / E / C）分開計算冷卻、互相疊加。全員——處刑！可以提早放開、蓄力可以按右鍵取消。
  */
 const CFG = require('../shared/config.js');
-const { WEAPONS, SKILLS, THROWABLES, ACT, FIST_SKILL_BASE, moveMods, skillsFor, Loadout, weaponConfig } = require('../shared/weapons.js');
+const { WEAPONS, SKILLS, THROWABLES, ACT, FIST_SKILL_BASE, moveMods, skillsFor, execAt, Loadout, weaponConfig } = require('../shared/weapons.js');
+const CHARS = require('../shared/characters.js');
 const MAPS = require('../shared/maps.js');
 const MODES = require('../shared/modes.js');
 
@@ -20,6 +24,7 @@ const WIDX = weaponConfig.index, FISTS = weaponConfig.fists, THROW_IDS = weaponC
 const D2R = Math.PI / 180;
 const SKILL_IDS = weaponConfig.skillIds, CHARGE_ACT = weaponConfig.chargeAct, FIST_DEFAULT = weaponConfig.fistDefault;
 const NO_SKILLS = [null, null, null];
+const CHAR_W = weaponConfig.charSkillW;   // 角色專屬技能造成的傷害與擊殺用這個武器代號
 const AIM_D_MAX = 2000;          // 輸入第 4 個數字（準心離自己多遠，像素）的上限
 const INPUT_QUEUE_MAX = 8;       // 每位玩家最多暫存幾筆還沒處理的輸入
 const QUEUE_TRIM = 4;            // 處理完還剩超過這麼多筆，就把多的丟掉（只留 QUEUE_KEEP 筆）
@@ -211,6 +216,11 @@ class Room {
       landUntil: 0,             // 落地硬直到什麼時候
       focus: null,              // 瞄準眉心開啟中 { until }
       kPressT: [-1, -1, -1], thrPressT: -1, thrNext: 0,
+      altPressT: -1,            // 右鍵按下的時間（蓄力中按右鍵 = 取消）
+      // 角色（V0.4）：chr 是 shared/characters.js 的角色資料；ccd 是角色技能下次可用的時間（跟武器技能的冷卻分開）
+      chr: CHARS.get(null), maxHp: CFG.MAX_HP, ccd: 0, cPressT: -1,
+      buff: null,               // 角色技能的強化 { until, moveMult, taken, dealt }
+      regen: null,              // 角色技能的持續回復 { left, rate, acc, until }
       stunUntil: 0, flinchUntil: 0, lockUntil: 0, flashUntil: 0, kvx: 0, kvy: 0,
       fs: null,                 // 正在施放的抓取技能 { id, cfg, target, t0, n, aim }
       grabbedBy: 0,             // 被誰壓制（房內編號）
@@ -328,7 +338,7 @@ class Room {
 
   busy(p) { return p.sk !== 0 || !!p.fs || !!p.dash || !!p.grabbedBy || !!p.air || this.time < p.landUntil; }
 
-  // 手上這把武器現在的技能列 [Q, F, C]：技能跟著武器走，撿來的武器也帶著自己的技能
+  // 手上這把武器現在的技能列 [Q, E, C]：技能跟著武器走，撿來的武器也帶著自己的技能
   kOf(p) { return this.mode.skills === false ? NO_SKILLS : skillsFor(p.w, p.fk); }
 
   // 這位玩家正在做的動作代號（見 shared/weapons.js 的 ACT）
@@ -384,7 +394,7 @@ class Room {
     }
     if (best >= 0) {
       this.supplyAt[best] = this.time + CFG.SUPPLY_RESPAWN;
-      p.hp = Math.min(CFG.MAX_HP, p.hp + CFG.SUPPLY_HEAL);
+      p.hp = Math.min(p.maxHp, p.hp + CFG.SUPPLY_HEAL);
       for (let i = 0; i < WEAPONS.length; i++) if (p.ammo[i]) p.ammo[i].res = this.resCap(p, i);
       this.events.push(['pick', p.id, best]);
       return;
@@ -445,8 +455,8 @@ class Room {
   takeItem(p, it) {
     if (!this.items.has(it.id)) return false;
     if (it.kind === KIND.med) {
-      if (p.hp >= CFG.MAX_HP) return false;
-      p.hp = Math.min(CFG.MAX_HP, p.hp + IT.med.heal);
+      if (p.hp >= p.maxHp) return false;
+      p.hp = Math.min(p.maxHp, p.hp + IT.med.heal);
     } else if (it.kind === KIND.ammo) {
       let any = false;
       const guns = p.slots ? p.slots : [p.w];
@@ -500,7 +510,11 @@ class Room {
    */
   equip(p) {
     const mode = this.mode;
-    p.eq = Loadout.equipMods(p.free ? null : p.lo);
+    // 角色：有配置的人看配置的 c；自由軍火（測試相容房）預設角色，測試指令可以指定 freeC
+    const cid = p.free ? (p.freeC || CHARS.defaultId) : p.lo.c;
+    p.chr = CHARS.get(cid);
+    p.eq = Loadout.equipMods(p.free ? { c: cid } : p.lo);      // 裝備 × 角色數值（移動、體力、生命上限）
+    p.maxHp = p.eq.maxHp;
     let slots = null;
     if (mode.sequence) slots = [WIDX[mode.sequence[Math.min(p.gg, mode.sequence.length - 1)]]];
     else if (!p.free) {
@@ -526,16 +540,18 @@ class Room {
   spawn(p) {
     const s = this.pickSpawn(p);
     p.x = s.x; p.y = s.y;
-    p.hp = CFG.MAX_HP; p.alive = true;
+    p.alive = true;
     p.invulnUntil = this.time + CFG.SPAWN_INVULN;
-    p.st = CFG.STAMINA_MAX; p.ex = 0;
+    p.ex = 0;
     p.kvx = 0; p.kvy = 0; p.stunUntil = 0; p.flinchUntil = 0; p.lockUntil = 0; p.flashUntil = 0;
     p.swing = null; p.blocking = false; p.reloadEnd = 0; p.firePressT = -1;
     p.sk = 0; p.fs = null; p.grabbedBy = 0; p.grabImmuneUntil = 0; p.dash = null; p.air = null; p.landUntil = 0; p.focus = null;
-    p.kPressT = [-1, -1, -1]; p.thrPressT = -1;
+    p.kPressT = [-1, -1, -1]; p.thrPressT = -1; p.cPressT = -1; p.altPressT = -1;
+    p.buff = null; p.regen = null;
     p.chainStep = -1; p.bloom = 0;
     p.hFrom = this.tick;                       // 位置紀錄從這一刻重新開始（不會被回溯到重生前的位置）
     this.equip(p);
+    p.hp = p.maxHp; p.st = p.eq.stMax;         // 生命與體力上限看角色（equip 之後才知道）
     this.events.push(['spawn', p.id, Math.round(p.x), Math.round(p.y)]);
   }
 
@@ -612,7 +628,7 @@ class Room {
       stunned: now < p.stunUntil,
       frozen: !!p.fs || !!p.grabbedBy || !!p.dash || !!p.air,
       flinch: now < p.flinchUntil ? CFG.FLINCH_MULT : 0,
-      eqMove: p.eq.moveMult
+      eqMove: p.eq.moveMult * (p.buff ? p.buff.moveMult : 1)
     });
   }
 
@@ -622,6 +638,8 @@ class Room {
     if ((bits & IN.FIRE) && !(prev & IN.FIRE)) p.firePressT = now;
     for (let i = 0; i < 3; i++) if ((bits & SLOT_BITS[i]) && !(prev & SLOT_BITS[i])) p.kPressT[i] = now;
     if ((bits & IN.THROW) && !(prev & IN.THROW)) p.thrPressT = now;
+    if ((bits & IN.CSKILL) && !(prev & IN.CSKILL)) p.cPressT = now;
+    if ((bits & IN.ALT) && !(prev & IN.ALT)) p.altPressT = now;
   }
 
   skipInput(p, inp) {
@@ -650,6 +668,9 @@ class Room {
 
     // --- 連擊中斷：太久沒有新的有效命中 ---
     if (p.combo > 0 && now - p.comboAt > CFG.COMBO_WINDOW) this.breakCombo(p);
+
+    // --- 角色技能的持續效果（強化到期、持續回復）：不管正在做什麼都照算 ---
+    if (p.buff || p.regen) this.tickChar(p, now);
 
     // --- 被壓制：位置由施放者決定，什麼都不能做 ---
     if (p.grabbedBy) {
@@ -702,6 +723,8 @@ class Room {
     if (this.mode.skills !== false) {
       this.updateSkills(p, now, stunned);
       if (p.fs || p.dash || p.air) return;       // 這個 tick 剛發動
+      this.updateCharSkill(p, now, stunned);     // 角色專屬技能（V）：和武器技能分開、另外疊加
+      if (p.dash || !p.alive) return;
     } else if (p.sk !== 0 || p.focus) { p.sk = 0; p.focus = null; }
 
     // --- 裝填完成 ---
@@ -774,7 +797,7 @@ class Room {
    * 每個 tick 處理一次技能：
    *   1. 瞄準眉心開啟中 → 時間到、被打暈、狙擊步槍不在手上就關掉
    *   2. 蓄力中 → 看有沒有放開、蓄滿了沒
-   *   3. 剛按下 Q / F / C → 發動手上這把武器對應位置的技能（沒有技能的位置按了沒反應）
+   *   3. 剛按下 Q / E / C → 發動手上這把武器對應位置的技能（沒有技能的位置按了沒反應）
    * 冷卻一律看 p.cd（記在玩家身上），所以換武器再換回來冷卻還在。
    */
   updateSkills(p, now, stunned) {
@@ -798,7 +821,7 @@ class Room {
       p.kPressT[i] = -1;
       p.reloadEnd = 0; p.blocking = false;
       if (cfg.charge) {                                  // 蓄力型：先進蓄力狀態，放開才出招
-        p.sk = 1; p.skId = id; p.skSlot = i; p.skT = now;
+        p.sk = 1; p.skId = id; p.skSlot = i; p.skT = now; p.altPressT = -1;
         this.events.push(['sk', p.id, 1, cfg.code]);
         return;
       }
@@ -810,16 +833,17 @@ class Room {
     }
   }
 
-  // 取消蓄力（沒蓄夠就放開、被打暈、武器被換掉）：進短冷卻
-  cancelCharge(p, now) {
+  // 取消蓄力（按右鍵取消、沒蓄夠就放開、被打暈、武器被換掉）：進短冷卻。byKey = 玩家自己按右鍵取消的
+  cancelCharge(p, now, byKey) {
     const cfg = SKILLS[p.skId];
     p.sk = 0;
-    if (cfg) { p.cd[cfg.id] = Math.max(p.cd[cfg.id], now + cfg.cancelCooldown); this.events.push(['sk', p.id, 0, cfg.code]); }
+    if (cfg) { p.cd[cfg.id] = Math.max(p.cd[cfg.id], now + cfg.cancelCooldown); this.events.push(['sk', p.id, 0, cfg.code, byKey ? 1 : 0]); }
   }
 
   updateCharge(p, now, stunned, ks) {
     const id = p.skId, cfg = SKILLS[id];
     if (!cfg || stunned || ks[p.skSlot] !== id) { this.cancelCharge(p, now); return; }
+    if (p.altPressT >= p.skT) { p.altPressT = -1; this.cancelCharge(p, now, true); return; }   // 蓄力中按右鍵：取消（V0.4）
     const t = now - p.skT;
     const held = (p.bits & SLOT_BITS[p.skSlot]) !== 0;
     const over = t >= cfg.chargeTime + cfg.maxHold;
@@ -843,7 +867,7 @@ class Room {
     if (p.invulnUntil > now) p.invulnUntil = now;
     p.acc.wu[id] = (p.acc.wu[id] || 0) + 1;
     this.events.push(['sk', p.id, 2, cfg.code]);
-    if (id === 'execute') this.startLeap(p, now);
+    if (id === 'execute') this.startLeap(p, now, Math.min(1, t / cfg.chargeTime));       // V0.4：不用蓄滿，威力照蓄力比例
     else this.startDash(p, id, now, Math.min(1, t / cfg.chargeTime));
   }
 
@@ -858,17 +882,18 @@ class Room {
     return { x: p.x, y: p.y };
   }
 
-  startLeap(p, now) {
-    const cfg = SKILLS.execute;
-    p.cd.execute = now + cfg.cooldown;
-    const want = p.aimD > 0 ? p.aimD : cfg.rangeMax * 0.6;
-    const spot = this.landSpot(p, p.aim, Math.max(cfg.rangeMin, Math.min(cfg.rangeMax, want)));
+  // k：蓄力比例 0~1。跳多遠、圈多大、多痛、冷卻多久都照 execAt(k)（shared/weapons.js），蓄滿才是完整威力。
+  startLeap(p, now, k) {
+    const cfg = SKILLS.execute, X = execAt(k === undefined ? 1 : k);
+    p.cd.execute = now + X.cooldown;
+    const want = p.aimD > 0 ? p.aimD : X.range * 0.6;
+    const spot = this.landSpot(p, p.aim, Math.max(Math.min(cfg.rangeMin, X.range), Math.min(X.range, want)));
     const dist = Math.hypot(spot.x - p.x, spot.y - p.y);
     const dur = cfg.airMin + (cfg.airMax - cfg.airMin) * Math.min(1, dist / cfg.rangeMax);
-    p.air = { x0: p.x, y0: p.y, x1: spot.x, y1: spot.y, t0: now, dur };
+    p.air = { x0: p.x, y0: p.y, x1: spot.x, y1: spot.y, t0: now, dur, X };
     p.kvx = 0; p.kvy = 0; p.swing = null; p.blocking = false; p.moving = true; p.sprinting = false;
-    // ['xl', 玩家, 1 = 起跳, 落點 x, 落點 y, 滯空秒數, 起跳 x, 起跳 y]
-    this.events.push(['xl', p.id, 1, Math.round(spot.x), Math.round(spot.y), r2(dur), Math.round(p.x), Math.round(p.y)]);
+    // ['xl', 玩家, 1 = 起跳, 落點 x, 落點 y, 滯空秒數, 起跳 x, 起跳 y, 蓄力 %, 傷害半徑]
+    this.events.push(['xl', p.id, 1, Math.round(spot.x), Math.round(spot.y), r2(dur), Math.round(p.x), Math.round(p.y), Math.round(X.k * 100), Math.round(X.radius)]);
   }
 
   updateAir(p, now) {
@@ -877,26 +902,26 @@ class Room {
     p.x = a.x0 + (a.x1 - a.x0) * k; p.y = a.y0 + (a.y1 - a.y0) * k;
     if (k < 1) return;
     // 落地：圓圈內的人都吃傷害（越靠近中心越痛），牆與掩體擋得住
-    const cfg = SKILLS.execute, map = this.map;
+    const cfg = SKILLS.execute, map = this.map, X = a.X || execAt(1);
     p.air = null; p.x = a.x1; p.y = a.y1; p.hFrom = this.tick; p.moving = false;
     p.landUntil = now + cfg.recover; p.lockUntil = Math.max(p.lockUntil, now + cfg.recover);
     let n = 0;
     for (const q of this.players.values()) {
       if (q === p || !q.alive || q.air) continue;
       const d = Math.hypot(q.x - p.x, q.y - p.y);
-      if (d > cfg.radius + CFG.PLAYER_R) continue;
+      if (d > X.radius + CFG.PLAYER_R) continue;
       if (!map.lineOfSight(p.x, p.y, q.x, q.y)) continue;
-      let dmg = cfg.damageMax;
-      if (d > cfg.fullRadius) dmg = cfg.damageMax + (cfg.damageMin - cfg.damageMax) * Math.min(1, (d - cfg.fullRadius) / (cfg.radius - cfg.fullRadius));
+      let dmg = X.damageMax;
+      if (d > X.fullRadius) dmg = X.damageMax + (X.damageMin - X.damageMax) * Math.min(1, (d - X.fullRadius) / (X.radius - X.fullRadius));
       const dir = d > 0.5 ? Math.atan2(q.y - p.y, q.x - p.x) : p.aim;
       n++;
       this.damage(q, p, dmg, {
-        kind: 'skill', w: cfg.w, dir, kb: cfg.knockback * (1 - 0.5 * Math.min(1, d / cfg.radius)), stun: cfg.stun,
-        x: q.x, y: q.y, nocrit: true, fin: true, guardBreak: true
+        kind: 'skill', w: cfg.w, dir, kb: X.knockback * (1 - 0.5 * Math.min(1, d / X.radius)), stun: X.stun,
+        x: q.x, y: q.y, nocrit: true, fin: true, guardBreak: X.full        // 蓄滿才會破防
       });
     }
-    // ['xl', 玩家, 2 = 落地, x, y, 打中幾個人]
-    this.events.push(['xl', p.id, 2, Math.round(p.x), Math.round(p.y), n]);
+    // ['xl', 玩家, 2 = 落地, x, y, 打中幾個人, 傷害半徑, 蓄力 %]
+    this.events.push(['xl', p.id, 2, Math.round(p.x), Math.round(p.y), n, Math.round(X.radius), Math.round(X.k * 100)]);
   }
 
   // ------------------------------------------------------------------ 瞄準眉心（狙擊步槍）
@@ -1046,14 +1071,16 @@ class Room {
       const adv = (o.x - p.x) * ux + (o.y - p.y) * uy;
       p.x = o.x; p.y = o.y;
       move -= s; d.left -= s;
-      if (d.hit) {
-        // 炎龍貫拳：碰到的人都打，每人一次
-        const dmg = cfg.damageMin + (cfg.damageMax - cfg.damageMin) * d.power;
+      if (d.chr && !cfg.damage) {
+        // 角色技能的純位移衝刺：不撞人
+      } else if (d.hit) {
+        // 炎龍貫拳（與會貫穿的角色衝刺）：碰到的人都打，每人一次
+        const dmg = d.chr ? cfg.damage : cfg.damageMin + (cfg.damageMax - cfg.damageMin) * d.power;
         for (const q of this.players.values()) {
           if (q === p || !q.alive || q.air || d.hit.has(q.id)) continue;
           if (Math.hypot(q.x - p.x, q.y - p.y) > cfg.hitRadius || !map.lineOfSight(p.x, p.y, q.x, q.y)) continue;
           d.hit.add(q.id); d.n++;
-          this.damage(q, p, dmg, { kind: 'skill', w: cfg.w, dir: d.ang, kb: cfg.knockback, stun: cfg.stun, x: q.x, y: q.y, nocrit: true, fin: true });
+          this.damage(q, p, dmg, { kind: 'skill', w: d.chr ? CHAR_W : cfg.w, dir: d.ang, kb: cfg.knockback, stun: cfg.stun, x: q.x, y: q.y, nocrit: true, fin: true });
           if (p.dash !== d || !p.alive) return;
         }
       } else {
@@ -1066,11 +1093,11 @@ class Room {
         }
         if (hit) {
           p.dash = null;                                 // 先關掉判定：一次衝刺只會造成一次傷害
-          this.damage(hit, p, FIST_SKILL_BASE * cfg.damageMult, {
-            kind: 'skill', w: cfg.w, dir: d.ang, kb: cfg.knockback, stun: cfg.stun, x: hit.x, y: hit.y, nocrit: true, fin: true
+          this.damage(hit, p, d.chr ? cfg.damage : FIST_SKILL_BASE * cfg.damageMult, {
+            kind: 'skill', w: d.chr ? CHAR_W : cfg.w, dir: d.ang, kb: cfg.knockback, stun: cfg.stun, x: hit.x, y: hit.y, nocrit: true, fin: true
           });
           p.lockUntil = now + cfg.recover;
-          this.events.push(['fs', p.id, cfg.code, 2, hit.id, 0]);
+          this.events.push(d.chr ? ['cs', p.id, 2, 1] : ['fs', p.id, cfg.code, 2, hit.id, 0]);
           return;
         }
       }
@@ -1085,7 +1112,71 @@ class Room {
     if (!d) return;
     p.dash = null;
     p.lockUntil = this.time + d.cfg.recover;
-    this.events.push(['fs', p.id, d.cfg.code, 2, target || 0, 0, d.n || 0]);
+    this.events.push(d.chr ? ['cs', p.id, 2, d.n || 0] : ['fs', p.id, d.cfg.code, 2, target || 0, 0, d.n || 0]);
+  }
+
+  // ------------------------------------------------------------------ 角色專屬技能（V0.4，按 V；資料在 shared/characters.js）
+  /*
+   * 角色技能和武器技能分開：自己的按鍵（IN.CSKILL）、自己的冷卻（p.ccd，換武器、換技能都不影響），可以和武器技能疊著用。
+   * 四種效果（kind）都由資料決定數字，這裡只有通用的執行方式，所以新增角色不用改這個檔案。
+   * 事件：['cs', 玩家, 階段, 數字]
+   *   階段 1 = 發動（數字：heal 是回復量、blast 是打中幾人，其他是 0）
+   *   階段 2 = 結束（dash 衝完，數字是撞到幾人；buff 時間到）
+   *   階段 0 = 按了但沒發動（例如滿血按回復），不進冷卻
+   */
+  updateCharSkill(p, now, stunned) {
+    if (p.cPressT < 0) return;
+    const k = p.chr.skill;
+    if (!k || now - p.cPressT > CFG.SKILL_BUFFER) { p.cPressT = -1; return; }
+    if (stunned || p.sk !== 0 || p.swing || now < p.lockUntil || now < p.ccd) return;   // 冷卻由伺服器計時
+    if (k.kind === 'heal' && p.hp >= p.maxHp) { p.cPressT = -1; this.events.push(['cs', p.id, 0, 0]); return; }
+    p.cPressT = -1;
+    p.ccd = now + k.cooldown;
+    if (p.invulnUntil > now) p.invulnUntil = now;        // 一出招就失去重生無敵
+    p.acc.wu.charskill = (p.acc.wu.charskill || 0) + 1;
+    if (k.kind === 'dash') {
+      p.reloadEnd = 0; p.blocking = false; p.swing = null;
+      p.dash = { id: 'char', cfg: k, ang: p.aim, left: k.distance, power: 1, hit: k.pierce ? new Set() : null, n: 0, chr: true };
+      p.kvx = 0; p.kvy = 0; p.moving = true; p.sprinting = false;
+      this.events.push(['cs', p.id, 1, 0]);
+    } else if (k.kind === 'heal') {
+      const room = p.maxHp - p.hp, amount = Math.min(room, Math.round(k.amount));
+      if (k.over > 0) p.regen = { left: Math.round(k.amount), rate: k.amount / k.over, acc: 0, until: now + k.over };
+      else p.hp += amount;
+      this.events.push(['cs', p.id, 1, k.over > 0 ? Math.round(k.amount) : amount]);
+    } else if (k.kind === 'buff') {
+      p.buff = { until: now + k.duration, moveMult: k.moveMult, taken: k.damageTaken, dealt: k.damageDealt };
+      this.events.push(['cs', p.id, 1, 0]);
+    } else if (k.kind === 'blast') {
+      const ev = ['cs', p.id, 1, 0], map = this.map;
+      this.events.push(ev);
+      p.lockUntil = Math.max(p.lockUntil, now + CFG.ACT_LOCK);
+      for (const q of this.players.values()) {
+        if (q === p || !q.alive || q.air) continue;
+        const d = Math.hypot(q.x - p.x, q.y - p.y);
+        if (d > k.radius + CFG.PLAYER_R || !map.lineOfSight(p.x, p.y, q.x, q.y)) continue;   // 牆與掩體擋得住
+        ev[3]++;
+        this.damage(q, p, k.damage, {
+          kind: 'skill', w: CHAR_W, dir: d > 0.5 ? Math.atan2(q.y - p.y, q.x - p.x) : p.aim,
+          kb: k.knockback, stun: k.stun, x: q.x, y: q.y, nocrit: true, fin: true
+        });
+        if (!p.alive) return;
+      }
+    }
+  }
+
+  // 強化到期、持續回復：每個 tick 算一次（被壓制、滯空時也照算）
+  tickChar(p, now) {
+    if (p.buff && now >= p.buff.until) { p.buff = null; this.events.push(['cs', p.id, 2, 0]); }
+    const r = p.regen;
+    if (r) {
+      r.acc += r.rate * DT;
+      let n = Math.floor(r.acc + EPS);
+      if (now >= r.until - EPS) n = r.left;            // 最後一個 tick 把零頭補齊
+      n = Math.min(n, r.left);
+      if (n > 0) { r.acc -= n; r.left -= n; p.hp = Math.min(p.maxHp, p.hp + n); }
+      if (r.left <= 0) p.regen = null;
+    }
   }
 
   // ------------------------------------------------------------------ 投擲物
@@ -1304,6 +1395,8 @@ class Room {
       return 3;
     }
     let mult = this.mode.damageMult || 1, kb = o.kb || 0, stun = o.stun || 0, res = 1, crit = 0;
+    if (v.buff) mult *= v.buff.taken;                          // 角色技能的強化：受到的傷害倍率
+    if (a && a !== v && a.buff) mult *= a.buff.dealt;          //                 造成的傷害倍率
     // 暴擊：伺服器擲骰。技能、抓取與爆炸不會暴擊。
     if (o.forceCrit && a && a !== v) {                         // 瞄準眉心：不擲骰，一定暴擊（房間關掉暴擊也一樣，這是技能本身的效果）
       crit = 1;
@@ -1361,7 +1454,7 @@ class Room {
     v.swing = null; v.blocking = false; v.reloadEnd = 0; v.sk = 0; v.air = null; v.landUntil = 0;
     if (v.focus) this.endFocus(v, 2);
     v.kvx = 0; v.kvy = 0; v.stunUntil = 0; v.flinchUntil = 0; v.flashUntil = 0;
-    v.dash = null;
+    v.dash = null; v.buff = null; v.regen = null;
     // 抓取技能：任何一方死亡就立刻結束，之後不會再有傷害
     if (v.fs) this.endGrab(v, 2);
     if (v.grabbedBy) {
@@ -1495,7 +1588,7 @@ class Room {
     this.events.push(['map', this.map.id]);
     for (const p of this.players.values()) {
       p.kills = 0; p.deaths = 0; p.streak = 0; p.lastKillAt = 0; p.gg = 0; p.combo = 0;
-      p.cd = zeroCd(); p.thrNext = 0;
+      p.cd = zeroCd(); p.ccd = 0; p.thrNext = 0;
       if (!p.gone) { p.acc.since = now; this.spawn(p); }
     }
     this.rosterDirty = true;
@@ -1519,13 +1612,14 @@ class Room {
     if (p.grabbedBy) f |= FL.DOWN;
     if (p.dash) f |= FL.DASH;
     if (now < p.flinchUntil) f |= FL.FLINCH;
+    if (p.buff) f |= FL.BUFF;
     return f;
   }
 
-  // [編號, 名稱, 擊殺, 死亡, 是否斷線保留中, 武器輪替進度]
+  // [編號, 名稱, 擊殺, 死亡, 是否斷線保留中, 武器輪替進度, 角色編號（shared/characters.js 清單裡的第幾個）]
   roster() {
     const r = [];
-    for (const p of this.players.values()) r.push([p.id, p.name, p.kills, p.deaths, p.gone ? 1 : 0, p.gg]);
+    for (const p of this.players.values()) r.push([p.id, p.name, p.kills, p.deaths, p.gone ? 1 : 0, p.gg, p.chr.idx]);
     return r;
   }
 
@@ -1536,6 +1630,12 @@ class Room {
       case 'die': case 'left': case 'gone': case 'back': case 'end': case 'map': case 'start': case 'gg':
         return true;
       case 'fl': return e[1] === p.id;                    // 閃光只通知本人
+      case 'cs': {                                        // 角色技能：沒發動（階段 0）只通知本人，其他階段附近的人都看得到
+        if (e[1] === p.id) return true;
+        if (e[2] === 0) return false;
+        const c = this.byId.get(e[1]);
+        return !c || this.near(p, c.x, c.y, R);
+      }
       case 'shot':
         return e[1] === p.id || this.near(p, e[3], e[4], WEAPONS[e[2]].range + 300);
       case 'be': return this.near(p, e[2], e[3], 900);
@@ -1543,7 +1643,7 @@ class Room {
         return e[1] === p.id || e[2] === p.id || this.near(p, e[4], e[5], R);
       case 'spawn': return e[1] === p.id || this.near(p, e[2], e[3], R);
       case 'ex': return this.near(p, e[2], e[3], R + 100);
-      default: {                                          // 以某位玩家為中心的事件：sw sk rl dry w pick got fs th combo
+      default: {                                          // 以某位玩家為中心的事件：sw sk rl dry w pick got fs th combo cs
         if (e[1] === p.id || (e[0] === 'fs' && e[4] === p.id)) return true;
         const q = this.byId.get(e[1]);
         return !q || this.near(p, q.x, q.y, R);
@@ -1613,11 +1713,13 @@ class Room {
           a: p.ack,
           st: r2(p.st), ex: p.ex,
           m: a ? a.mag : -1, r: a ? a.res : -1,
-          ks,                                              // 手上這把武器的技能列 [Q, F, C]
+          ks,                                              // 手上這把武器的技能列 [Q, E, C]
           cds: [this.cdOf(p, ks, 0, now), this.cdOf(p, ks, 1, now), this.cdOf(p, ks, 2, now)],
           ch: p.sk === 1 ? Math.min(1, (now - p.skT) / SKILLS[p.skId].chargeTime) : 0,
           sk: p.sk, ss: p.sk === 1 ? p.skSlot : -1,        // 蓄力中：是哪一個技能欄
           fo: p.focus ? Math.max(0, r2(p.focus.until - now)) : 0,   // 瞄準眉心還剩幾秒
+          cc: p.chr.skill && this.mode.skills !== false ? Math.max(0, r2(p.ccd - now)) : -1,   // 角色技能的冷卻（-1 = 沒有技能）
+          cf: p.buff ? Math.max(0, r2(p.buff.until - now)) : (p.regen ? Math.max(0, r2(p.regen.until - now)) : 0),   // 角色技能的效果還剩幾秒
           rl: p.reloadEnd ? Math.max(0, r2((p.reloadEnd - now) / w.reload)) : 0,
           ra: p.alive ? 0 : Math.max(0, r2(Math.min(99, p.respawnAt - now))),
           ar: p.armor,
@@ -1658,7 +1760,7 @@ class Room {
   info(p) {
     return {
       mode: this.mode.id, map: this.map.id, legacy: this.legacy,
-      loadout: p.lo, free: p.free, skills: this.kOf(p), fk: p.fk, slots: p.slots,
+      loadout: p.lo, free: p.free, skills: this.kOf(p), fk: p.fk, slots: p.slots, ch: p.chr.id,
       match: [this.match.state, 0, this.match.round]
     };
   }
@@ -1675,7 +1777,7 @@ class Room {
       case 'hp': if (Number.isFinite(d.hp)) p.hp = d.hp; break;
       case 'armor': if (Number.isFinite(d.v)) p.armor = d.v; break;
       case 'noinvuln': p.invulnUntil = 0; break;
-      case 'cd0': p.cd = zeroCd(); p.thrNext = 0; p.grabImmuneUntil = 0; break;
+      case 'cd0': p.cd = zeroCd(); p.ccd = 0; p.thrNext = 0; p.grabImmuneUntil = 0; break;
       case 'supplies': this.supplyAt = this.supplyAt.map(() => 0); break;
       case 'ammo': {
         const a = p.ammo[p.w];
@@ -1684,10 +1786,10 @@ class Room {
       }
       case 'reset':
         this.releaseAll(p);
-        if (p.alive) p.hp = CFG.MAX_HP;
+        if (p.alive) p.hp = p.maxHp;
         p.stunUntil = 0; p.swing = null; p.blocking = false; p.sk = 0; p.focus = null; p.landUntil = 0;
-        p.cd = zeroCd();
-        p.reloadEnd = 0; p.invulnUntil = 0; p.kvx = 0; p.kvy = 0; p.st = CFG.STAMINA_MAX; p.ex = 0;
+        p.cd = zeroCd(); p.ccd = 0; p.buff = null; p.regen = null; p.cPressT = -1; p.altPressT = -1;
+        p.reloadEnd = 0; p.invulnUntil = 0; p.kvx = 0; p.kvy = 0; p.st = p.eq.stMax; p.ex = 0;
         p.firePressT = -1; p.swapUntil = 0; p.lockUntil = 0; p.flinchUntil = 0; p.flashUntil = 0; p.grabImmuneUntil = 0;
         p.kPressT = [-1, -1, -1]; p.thrPressT = -1; p.thrNext = 0; p.chainStep = -1; p.bloom = 0;
         p.combo = 0; p.comboShot = 0; p.armor = p.eq.armor; p.hFrom = this.tick;
@@ -1699,6 +1801,15 @@ class Room {
       case 'crit': if (d.mode === 'off' || d.mode === 'always' || d.mode === 'normal') this.critMode = d.mode; break;
       case 'loadout':                                     // 立刻換成指定的配置（正式環境只能在大廳改）
         p.free = false; p.lo = Loadout.normalize(d.loadout); this.equip(p); p.w = p.slots[0];
+        p.hp = Math.min(p.hp, p.maxHp); this.rosterDirty = true;      // 配置裡的角色可能變了：名單要重送
+        break;
+      case 'char':                                        // 自由軍火玩家指定角色（正式環境只能在大廳的配置裡選）
+        if (CHARS.has(d.id)) {
+          p.freeC = d.id;
+          if (!p.free) p.lo.c = d.id;
+          const w0 = p.w; this.equip(p); if (!p.slots || p.slots.indexOf(w0) >= 0) p.w = w0;
+          p.hp = Math.min(p.hp, p.maxHp); p.ccd = 0; p.buff = null; p.regen = null; this.rosterDirty = true;
+        }
         break;
       case 'skills':                                      // 自由軍火玩家指定拳頭的三個技能
         if (Array.isArray(d.k)) { p.freeK = Loadout.fistPicks(d.k); if (p.free) p.fk = p.freeK.slice(); }
@@ -1752,7 +1863,8 @@ class Room {
       flashed: Math.max(0, p.flashUntil - now), gg: p.gg, lo: p.lo, free: p.free,
       items: this.items.size, grenades: this.grenades.length, smokes: this.smokes.length,
       match: { state: this.match.state, round: this.match.round, left: this.match.endsAt ? this.match.endsAt - now : -1, map: this.map.id, mode: this.mode.id },
-      crit: this.critMode, rw: this.rewindTicks(p)
+      crit: this.critMode, rw: this.rewindTicks(p),
+      chr: p.chr.id, maxHp: p.maxHp, ccd: Math.max(0, p.ccd - now), buff: p.buff ? p.buff.until - now : 0, regen: p.regen ? p.regen.left : 0
     };
   }
 }

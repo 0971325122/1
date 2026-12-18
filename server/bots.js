@@ -441,7 +441,7 @@ class Bot {
       const late = t > cfg.chargeTime + cfg.maxHold - 0.3;
       if (p.skId === 'execute') {
         // 蓄滿之後，目標在跳得到的範圍內就放開；蓄力期間慢慢靠近
-        const ok = t >= cfg.minCharge && dist <= cfg.rangeMax + cfg.radius * 0.4;
+        const ok = t >= cfg.chargeTime && dist <= cfg.rangeMax + cfg.radius * 0.4;   // 電腦對手一律蓄滿才跳（V0.4 起真人可以提早放開）
         if (!ok && !late) bits |= bit;
         move = dist > cfg.rangeMax * 0.8 ? { x: q.x, y: q.y } : this.strafe(toQ, now);
       } else if (p.skId === 'dragon') {

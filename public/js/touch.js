@@ -4,8 +4,9 @@
  *   左半邊螢幕：浮動搖桿移動（手指按在哪裡，搖桿就出現在哪裡；推到底而且沒在攻擊 = 衝刺）
  *   右下大圓：攻擊搖桿。按住 = 攻擊／射擊；拖曳 = 手動瞄準；不拖曳 = 自動瞄準畫面上最近、看得到的敵人
  *   圍在攻擊搖桿旁邊：三個技能欄（顯示手上這把武器的技能；按住蓄力、放開發動，跟鍵盤一樣；
- *                     按住時往外拖 = 手動瞄準，全員——處刑！拖得越遠落點越遠）、投擲（拖曳瞄準，拖短一點 = 輕拋）、
- *                     換武器、裝填、舉盾／穩定瞄準（切換）
+ *                     按住時往外拖 = 手動瞄準，全員——處刑！拖得越遠落點越遠；蓄力中把手指拖到上方的「取消」再放開 = 取消）、
+ *                     投擲（拖曳瞄準，拖短一點 = 輕拋）、換武器、裝填、舉盾／穩定瞄準（切換）、
+ *                     角色專屬技能（V0.4；角色有技能才出現，在按鈕群的左上角）
  *   走到補給箱或地上的武器旁邊會出現「補給／撿起」按鈕；左上角是設定，點上方比分看完整排行，點武器欄直接換武器
  *
  * 觸控和鍵盤滑鼠一樣，只把「這一步按了什麼」與瞄準角度交給 PA.Input → PA.Net，命中、傷害、技能全部仍由伺服器判定。
@@ -34,9 +35,11 @@
   var fs = { id: -1, sx: 0, sy: 0, dx: 0, dy: 0, drag: false, ang: 0 };       // 攻擊搖桿
   var th = { id: -1, sx: 0, sy: 0, dx: 0, dy: 0, drag: false, lob: false };   // 投擲
   var sk = [-1, -1, -1];                                                      // 三個技能欄目前按著的手指
+  var cs = -1;                                                                // 角色技能鈕目前按著的手指
+  var overCancel = false, cancelShown = false;                                // 蓄力中手指是不是拖到「取消」上面
   var kd = [{ sx: 0, sy: 0, dx: 0, dy: 0, drag: false }, { sx: 0, sy: 0, dx: 0, dy: 0, drag: false }, { sx: 0, sy: 0, dx: 0, dy: 0, drag: false }];   // 技能鈕的拖曳（手動瞄準）
   var SKILL_DEAD = 0.35;      // 技能鈕：拖超過半徑的這個比例才算手動瞄準
-  var latch = { fire: false, k: [false, false, false], thr: false };         // 點一下就放開也至少送出一步
+  var latch = { fire: false, k: [false, false, false], thr: false, cs: false, cancel: false };   // 點一下就放開也至少送出一步
   var hold = { until: 0, a: 0, L: 110, lob: false, skill: false };
   var curSkills = [null, null, null];                                         // 三個技能鈕現在各是哪個技能
   var alt = false, aimA = 0, targetId = 0, thCode = 0, curW = -1;
@@ -99,14 +102,15 @@
 
   function resetPointers() {
     mv.id = -1; mv.mag = 0; fs.id = -1; fs.drag = false; th.id = -1; th.drag = false;
-    sk[0] = sk[1] = sk[2] = -1;
-    latch.fire = latch.thr = false; latch.k[0] = latch.k[1] = latch.k[2] = false;
+    sk[0] = sk[1] = sk[2] = -1; cs = -1; overCancel = false;
+    latch.fire = latch.thr = latch.cs = latch.cancel = false; latch.k[0] = latch.k[1] = latch.k[2] = false;
     hold.until = 0; targetId = 0;
     if (!built) return;
     showMoveAtRest();
     knob(el.fireKnob, 0, 0);
     cls(el.fire, 'down', false); cls(el.thr, 'down', false); cls(el.move, 'down', false); cls(el.move, 'sprint', false);
     for (var i = 0; i < 3; i++) cls(el.k[i], 'down', false);
+    cls(el.cs, 'down', false); showCancel(false);
   }
 
   // ------------------------------------------------------------------ 建立按鈕
@@ -137,6 +141,8 @@
     el.fireIcon = mk('canvas', null, null, el.fireKnob); el.fireIcon.width = 28; el.fireIcon.height = 28;
 
     el.k = [iconButton('touch-k0', L), iconButton('touch-k1', L), iconButton('touch-k2', L)];
+    el.cs = iconButton('touch-cs', L); cls(el.cs, 'hidden', true);          // 角色專屬技能（角色有技能才顯示）
+    el.cancel = mk('div', 'touch-cancel', 'tpill cancel hidden', L); el.cancel.textContent = '✕ 取消';   // 蓄力中拖到這裡放開 = 取消
     el.thr = iconButton('touch-throw', L);
     el.swap = iconButton('touch-swap', L);
     el.reload = button('touch-reload', 'text', L); el.reload.cd = mk('i', null, 'fill', el.reload); mk('span', null, null, el.reload).textContent = '裝填';
@@ -244,13 +250,21 @@
         if (!enabled || sk[i] >= 0 || b.classList.contains('empty')) return false;
         sk[i] = e.pointerId; latch.k[i] = true; cls(b, 'down', true);
         kd[i].sx = e.clientX; kd[i].sy = e.clientY; kd[i].dx = kd[i].dy = 0; kd[i].drag = false;
+        overCancel = false; showCancel(holdSkill(i));          // 要蓄力的技能：按住的時候上方出現「取消」
         return true;
       }, function (e) {
         if (e.pointerId !== sk[i]) return;
         kd[i].dx = e.clientX - kd[i].sx; kd[i].dy = e.clientY - kd[i].sy;
         if (!kd[i].drag && Math.sqrt(kd[i].dx * kd[i].dx + kd[i].dy * kd[i].dy) > S.B * SKILL_DEAD) kd[i].drag = true;
+        if (cancelShown) { overCancel = insideCancel(e.clientX, e.clientY); cls(el.cancel, 'hot', overCancel); }
       }, function (e) {
         if (e.pointerId !== sk[i]) return;
+        if (cancelShown && (overCancel || e.type !== 'pointerup')) {
+          // 手指在「取消」上放開（或被系統打斷）：送一步「取消」，伺服器會把蓄力收掉，不會出招
+          latch.cancel = true; sk[i] = -1; kd[i].drag = false; cls(b, 'down', false); overCancel = false; showCancel(false);
+          return;
+        }
+        showCancel(false);
         if (kd[i].drag) { var kl = skillAim(i); hold.until = nowS() + THROW_HOLD; hold.a = kl.a; hold.L = kl.L; hold.lob = false; hold.skill = true; aimA = kl.a; }   // 放開那一刻的方向和距離多留一下，伺服器才讀得到
         sk[i] = -1; kd[i].drag = false; cls(b, 'down', false);
       });
@@ -286,6 +300,16 @@
       aimA = a; latch.thr = true;
     });
 
+    // ---- 角色專屬技能：按一下就發動（衝刺類的方向跟攻擊搖桿一樣：自動對準最近的敵人，或沿用最後的瞄準方向）
+    track(el.cs, function (e) {
+      if (!enabled || cs >= 0 || el.cs.classList.contains('hidden')) return false;
+      cs = e.pointerId; latch.cs = true; cls(el.cs, 'down', true);
+      return true;
+    }, null, function (e) {
+      if (e.pointerId !== cs) return;
+      cs = -1; cls(el.cs, 'down', false);
+    });
+
     tap(el.swap, function () { emit('cycle', 1); });
     tap(el.reload, function () { emit('reload'); });
     tap(el.alt, function () { if (altUsable()) alt = !alt; });
@@ -304,6 +328,17 @@
       var i = Array.prototype.indexOf.call(slots.children, s);
       if (i >= 0) emit('weapon', i);
     });
+  }
+  // 這一格現在是不是「按住蓄力」的技能
+  function holdSkill(i) { var d = curSkills[i] && PA.SKILLS ? PA.SKILLS[curSkills[i]] : null; return !!d && !!d.hold; }
+  function showCancel(on) {
+    on = !!on; cancelShown = on;
+    if (!el.cancel) return;
+    cls(el.cancel, 'hidden', !on); if (!on) cls(el.cancel, 'hot', false);
+  }
+  function insideCancel(x, y) {
+    var r = el.cancel.getBoundingClientRect(), m = S.B * 0.25;      // 判定框比看到的大一點，比較好拖進去
+    return x >= r.left - m && x <= r.right + m && y >= r.top - m && y <= r.bottom + m;
   }
   function boardIsOn() { var b = document.getElementById('hud-big-board'); return !!b && !b.classList.contains('hidden'); }
   function boardOff() { if (boardIsOn()) emit('board', false); }
@@ -368,7 +403,7 @@
     for (i = 0; ents && i < ents.length; i++) if (ents[i].me) { me = ents[i]; break; }
     view.me = me; view.ents = ents; view.cam = cam; view.mp = mp; view.w = w;
     var t = nowS(), wp = W[w], steady = alt && wp && wp.sniper, a = aimA, L = steady ? 200 : 64, tg = null;
-    var wants = fs.id >= 0 || latch.fire || th.id >= 0 || sk[0] >= 0 || sk[1] >= 0 || sk[2] >= 0 || latch.k[0] || latch.k[1] || latch.k[2];
+    var wants = fs.id >= 0 || latch.fire || th.id >= 0 || sk[0] >= 0 || sk[1] >= 0 || sk[2] >= 0 || latch.k[0] || latch.k[1] || latch.k[2] || cs >= 0 || latch.cs;
     var ds = draggedSkill(), ACT = PA.ACT || {}, exe = PA.SKILLS && PA.SKILLS.execute;
     var leaping = !!(me && exe && me.act === ACT.CHARGE_EXECUTE);
     if (t < hold.until) { a = hold.a; L = hold.L; }
@@ -401,10 +436,13 @@
     }
     if (fs.id >= 0 || latch.fire) b |= IN.FIRE;
     if (alt && altUsable()) b |= IN.ALT;
+    var holding = sk[0] >= 0 || sk[1] >= 0 || sk[2] >= 0;
     for (var i = 0; i < 3; i++) if (sk[i] >= 0 || latch.k[i]) b |= SLOT_BITS[i];
+    if (cs >= 0 || latch.cs) b |= IN.CSKILL;
     if (latch.thr) b |= IN.THROW;
-    if (nowS() < hold.until && !hold.skill) { b &= ~IN.ALT; if (hold.lob) b |= IN.ALT; }   // 投擲那一刻：ALT 只代表要不要輕拋
-    latch.fire = latch.thr = false; latch.k[0] = latch.k[1] = latch.k[2] = false;
+    if (nowS() < hold.until && !hold.skill) { b &= ~IN.ALT; if (hold.lob && !holding) b |= IN.ALT; }   // 投擲那一刻：ALT 只代表要不要輕拋（蓄力中不送，免得被當成取消）
+    if (latch.cancel) b |= IN.ALT;                         // 蓄力中拖到「取消」放開：跟鍵盤的右鍵一樣
+    latch.fire = latch.thr = latch.cs = latch.cancel = false; latch.k[0] = latch.k[1] = latch.k[2] = false;
     return b;
   }
 
@@ -472,6 +510,23 @@
       cls(b, 'charged', !!def && !!def.hold && charging && (ss < 0 || ss === i) && h.ch >= 1);
     }
 
+    // 角色專屬技能：角色有技能才顯示
+    var ck = (h.char && h.char.skill && h.cc >= 0) ? h.char.skill : null, ckId = ck ? h.char.id : '';
+    if (last.cs !== ckId) {
+      last.cs = ckId;
+      cls(el.cs, 'hidden', !ck);
+      if (ck) drawIcon(el.cs.cv, 'cskill', ckId); else clearIcon(el.cs.cv);
+      el.cs.title = ck ? ck.name : '';
+    }
+    if (ck) {
+      var ccd = Math.max(0, h.cc || 0), cch = Math.round(Math.min(1, ccd / ck.cooldown) * 100);
+      if (last.csCd !== cch) { last.csCd = cch; el.cs.cd.style.height = cch + '%'; }
+      var cnt2 = ccd > 0.05 ? (ccd >= 1 ? String(Math.ceil(ccd)) : ccd.toFixed(1)) : '';
+      if (last.csN !== cnt2) { last.csN = cnt2; el.cs.num.textContent = cnt2; }
+      cls(el.cs, 'ready', ccd <= 0.05 && h.sk === 0 && h.alive);
+      cls(el.cs, 'held', (h.cf || 0) > 0);
+    }
+
     // 投擲物
     var code = h.th ? h.th[0] : 0, cnt = h.th ? h.th[1] : 0, tdef = code ? throwDef(code) : null;
     thCode = code;
@@ -522,6 +577,10 @@
     var ring2 = [el.thr, el.swap, el.reload, el.alt], ang2 = [188, 218, 248, 278];
     for (i = 0; i < ring1.length; i++) { a = ang1[i] * Math.PI / 180; place(ring1[i], cx + Math.cos(a) * d1, cy + Math.sin(a) * d1, B, B); }
     for (i = 0; i < ring2.length; i++) { a = ang2[i] * Math.PI / 180; place(ring2[i], cx + Math.cos(a) * d2, cy + Math.sin(a) * d2, B, B); }
+    // 第三圈：角色技能鈕在左上（225°）；蓄力時的「取消」在正上方
+    var d3 = d2 + B + gap, a3 = 225 * Math.PI / 180, cw = B * 1.7, chh = B * 0.8;
+    place(el.cs, cx + Math.cos(a3) * d3, cy + Math.sin(a3) * d3, B, B);
+    place(el.cancel, Math.min(cx, w - S.r - pad - cw / 2), Math.max(S.t + pad + chh / 2, cy - d3 - chh * 0.2), cw, chh);
     S.useX = cx - d2 - B * 0.5 - 8; S.useY = cy - d1;
     layoutUse();
     var mb = Math.round(B * 0.8);
@@ -623,7 +682,7 @@
     debug: function () {
       return {
         active: active, ingame: ingame, enabled: enabled, auto: autoTouch, alt: alt, aim: aimA, target: targetId,
-        move: { on: mv.id >= 0, mag: mv.mag, ang: mv.ang }, fire: { on: fs.id >= 0, drag: fs.drag },
+        move: { on: mv.id >= 0, mag: mv.mag, ang: mv.ang }, fire: { on: fs.id >= 0, drag: fs.drag }, cancel: { shown: cancelShown, over: overCancel },
         size: { R: S.R, B: S.B, MR: S.MR, fx: S.fcx, fy: S.fcy, l: S.l, r: S.r, t: S.t, b: S.b }
       };
     }

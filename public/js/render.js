@@ -32,6 +32,7 @@
   function hpColor(hp) { return hp > 60 ? '#4cc76a' : (hp > 30 ? '#f2c037' : '#e5484d'); }
   function byY(a, b) { return a.y - b.y; }
   function skillOf(code) { return SKC[code] || null; }
+  function charOf(e) { return PA.CHARACTERS.at(e.ch || 0); }
   // 這個人正在放哪個技能（名牌上顯示用）。沒有就回傳 null。
   function actSkill(e, v) {
     switch (e.act) {
@@ -269,14 +270,14 @@
   // 被抓住壓在地上的人：畫倒地的圖，挨揍時彈一下、閃白
   function drawDowned(e, v, now) {
     var x = Math.round(e.x), y = Math.round(e.y), color = (e.id - 1) % 16, ht = now - v.hurtT;
-    var img = S.downed ? S.downed(color) : S.corpse(color), jx = 0, jy = 0;
+    var img = S.downed ? S.downed(color, e.ch) : S.corpse(color, e.ch), jx = 0, jy = 0;
     if (ht >= 0 && ht < 0.16) {
       var k = (1 - ht / 0.16) * (1.5 + (v.hurtPow || 1));
       jx = Math.round(Math.cos(v.hurtDir) * k); jy = Math.round(Math.sin(v.hurtDir) * k);
     } else if (Math.floor(now * 7 + e.id) % 5 === 0) jx = 1;                       // 掙扎
     g.fillStyle = 'rgba(10,8,16,0.38)'; g.fillRect(x - 8, y + 4, 17, 3);
     if (ht >= 0 && ht < 0.07) {
-      var wkey = img.width + ':' + color, wh = downWhite[wkey];
+      var wkey = img.width + ':' + color + ':' + (e.ch || 0), wh = downWhite[wkey];
       if (!wh) {
         wh = downWhite[wkey] = document.createElement('canvas'); wh.width = img.width; wh.height = img.height;
         var wg = wh.getContext('2d'); wg.drawImage(img, 0, 0); wg.globalCompositeOperation = 'source-in'; wg.fillStyle = '#ffffff'; wg.fillRect(0, 0, wh.width, wh.height);
@@ -293,7 +294,7 @@
   function drawPlayer(e, v, now) {
     var x = Math.round(e.x), y = Math.round(e.y), fl = e.fl;
     if (fl & FL.DOWN) { drawDowned(e, v, now); return; }
-    var ch = S.char((e.id - 1) % 16);
+    var ch = S.char((e.id - 1) % 16, e.ch);                // 外套顏色看玩家編號，造型看角色
     var dir = ((Math.round(e.aim / (Math.PI / 4)) % 8) + 8) % 8;
     var pose = v.moving ? 2 + (Math.floor(v.walk) & 3) : (((now * 1.6 + v.idle) % 2) < 1 ? 0 : 1);
     var ht = now - v.hurtT, ox = 0, oy = 0, k;
@@ -332,6 +333,13 @@
       g.globalAlpha = 1;
     }
 
+    // 角色技能的強化作用中：腳下一圈轉動的光（顏色是角色技能的顏色）
+    if (fl & FL.BUFF) {
+      var bk = charOf(e).skill;
+      g.globalAlpha = 0.55 + 0.25 * Math.sin(now * 10); g.fillStyle = (bk && bk.color) || '#f2c037';
+      dring(x, y + 3, 9, 2, now * 18); FX.pring(g, x, y + 3, 6 + (Math.floor(now * 8) & 1));
+      g.globalAlpha = 1;
+    }
     if ((fl & FL.INVULN) && (Math.floor(now * 12) & 1)) g.globalAlpha = 0.45;      // 重生無敵：閃爍
     // 影子
     if (airH > 0) {                                       // 在空中：影子留在地上，飛得越高越小
@@ -358,8 +366,9 @@
     // 生命條（低血量時閃爍）
     g.fillStyle = '#14121c'; g.fillRect(x - 7, y - 14, 14, 4);
     g.fillStyle = '#3a2630'; g.fillRect(x - 6, y - 13, 12, 2);
-    var wpx = Math.min(12, Math.max(e.hp > 0 ? 1 : 0, Math.round(12 * e.hp / CFG.MAX_HP)));
-    if (!(e.hp <= 30 && (Math.floor(now * 6) & 1))) { g.fillStyle = hpColor(e.hp); g.fillRect(x - 6, y - 13, wpx, 2); }
+    var maxHp = charOf(e).stats.hp || CFG.MAX_HP, hpPct = e.hp / maxHp * 100;      // 生命上限看角色
+    var wpx = Math.min(12, Math.max(e.hp > 0 ? 1 : 0, Math.round(12 * e.hp / maxHp)));
+    if (!(hpPct <= 30 && (Math.floor(now * 6) & 1))) { g.fillStyle = hpColor(hpPct); g.fillRect(x - 6, y - 13, wpx, 2); }
     var ht = now - v.hurtT;
     if (ht >= 0 && ht < 0.25) { g.fillStyle = '#ffffff'; g.fillRect(x - 6 + wpx, y - 13, Math.min(12 - wpx, 3), 2); }
     if (e.me && me) {
@@ -419,14 +428,16 @@
     }
     return { x: px, y: py };
   }
-  // 落點圓圈：外圈是傷害範圍、內圈是全額傷害。hot = 快砸下來了（紅白閃爍）
-  function drawLandCircle(x, y, now, k, hot) {
+  // 落點圓圈：外圈是傷害範圍、內圈是全額傷害。hot = 快砸下來了（紅白閃爍）。
+  // rad / fullRad：這一跳實際的範圍（V0.4 起沒蓄滿也能跳，圈會比較小）
+  function drawLandCircle(x, y, now, k, hot, rad, fullRad) {
     var ex = SK.execute; if (!ex) return;
+    rad = Math.round(rad || ex.radius); fullRad = Math.round(fullRad || ex.fullRadius);
     var blink = Math.floor(now * 12) & 1, col = hot ? (blink ? '#ffffff' : '#ff3b40') : '#ff9a2e';
-    g.globalAlpha = hot ? 0.16 + 0.1 * blink : 0.06 + 0.08 * k; g.fillStyle = hot ? '#ff3b40' : '#ff9a2e'; FX.pdisc(g, x, y, ex.radius);
+    g.globalAlpha = hot ? 0.16 + 0.1 * blink : 0.06 + 0.08 * k; g.fillStyle = hot ? '#ff3b40' : '#ff9a2e'; FX.pdisc(g, x, y, rad);
     g.globalAlpha = 0.55 + 0.4 * k; g.fillStyle = col;
-    if (hot) FX.pring(g, x, y, ex.radius); else dring(x, y, ex.radius, 3, now * 20);
-    FX.pring(g, x, y, ex.fullRadius);
+    if (hot) FX.pring(g, x, y, rad); else dring(x, y, rad, 3, now * 20);
+    FX.pring(g, x, y, fullRad);
     g.fillRect(Math.round(x) - 3, Math.round(y), 7, 1); g.fillRect(Math.round(x), Math.round(y) - 3, 1, 7);
     g.globalAlpha = 1;
   }
@@ -437,19 +448,21 @@
     for (i = 0; i < st.ents.length; i++) {
       e = st.ents[i]; if (!e.alive) continue; v = st.vis[e.id]; if (!v) continue;
       if (e.act === ACT.AIR && v.leap) {
-        var lk = v.airK || 0;
-        drawLandCircle(v.leap.x1, v.leap.y1, now, 1, true);
-        g.globalAlpha = 0.9; g.fillStyle = '#ffffff'; FX.pring(g, v.leap.x1, v.leap.y1, Math.round(ex.radius * (1 - lk)) + 2);   // 往內收的圈：收到底就是落地
+        var lk = v.airK || 0, lr = v.leap.rad || ex.radius;
+        drawLandCircle(v.leap.x1, v.leap.y1, now, 1, true, lr, ex.fullRadius * lr / ex.radius);
+        g.globalAlpha = 0.9; g.fillStyle = '#ffffff'; FX.pring(g, v.leap.x1, v.leap.y1, Math.round(lr * (1 - lk)) + 2);   // 往內收的圈：收到底就是落地
         g.globalAlpha = 1;
       } else if (e.me && e.act === ACT.CHARGE_EXECUTE && st.aimPt) {
         var dx = st.aimPt.x - e.x, dy = st.aimPt.y - e.y, d = Math.sqrt(dx * dx + dy * dy), ang = Math.atan2(dy, dx);
-        var spot = landSpot(e.x, e.y, ang, Math.max(ex.rangeMin, Math.min(ex.rangeMax, d)));
-        var ck = chargeK(ex, v, now, e.fl), full = !!(e.fl & FL.CHARGED);
-        g.globalAlpha = 0.22; g.fillStyle = '#f4f4ec'; dring(e.x, e.y, ex.rangeMax, 2, now * 6);       // 最遠能跳到這一圈
+        // 現在放開會跳多遠、圈多大：跟伺服器用同一個 execAt(蓄力比例)。蓄越久，能跳的範圍和落點圓圈都越大。
+        var ck = chargeK(ex, v, now, e.fl), full = !!(e.fl & FL.CHARGED), X = PA.execAt(st.me && st.me.sk === 1 ? st.me.ch : ck);
+        var spot = landSpot(e.x, e.y, ang, Math.max(Math.min(ex.rangeMin, X.range), Math.min(X.range, d)));
+        g.globalAlpha = 0.14; g.fillStyle = '#f4f4ec'; dring(e.x, e.y, ex.rangeMax, 2, now * 6);       // 蓄滿最遠能跳到這一圈
+        g.globalAlpha = 0.4; g.fillStyle = full ? '#ffffff' : '#ff9a2e'; dring(e.x, e.y, Math.round(X.range), 2, -now * 10);   // 現在放開最遠跳到這一圈
         g.globalAlpha = 1;
-        drawLandCircle(spot.x, spot.y, now, ck, full);
+        drawLandCircle(spot.x, spot.y, now, ck, full, X.radius, X.fullRadius);
         g.globalAlpha = 0.5; g.fillStyle = full ? '#ffffff' : '#ff9a2e';
-        for (var q = 14; q < Math.hypot(spot.x - e.x, spot.y - e.y) - ex.fullRadius; q += 5) g.fillRect(Math.round(e.x + Math.cos(ang) * q), Math.round(e.y + Math.sin(ang) * q), 1, 1);
+        for (var q = 14; q < Math.hypot(spot.x - e.x, spot.y - e.y) - X.fullRadius; q += 5) g.fillRect(Math.round(e.x + Math.cos(ang) * q), Math.round(e.y + Math.sin(ang) * q), 1, 1);
         g.globalAlpha = 1;
       }
     }
@@ -523,7 +536,7 @@
         if (c.x < cam.x - 30 || c.y < cam.y - 30 || c.x > cam.x + View.w + 30 || c.y > cam.y + View.h + 30) continue;
         g.globalAlpha = age > 6 ? Math.max(0, 1 - (age - 6) / 2) : 1;
         g.save(); g.translate(Math.round(c.x + Math.cos(c.ang) * slide), Math.round(c.y + Math.sin(c.ang) * slide)); g.rotate(c.ang);
-        g.drawImage(S.corpse(c.color), -10, -7); g.restore();
+        g.drawImage(S.corpse(c.color, c.ch), -10, -7); g.restore();
       }
       g.globalAlpha = 1;
 

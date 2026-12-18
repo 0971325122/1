@@ -11,7 +11,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
   return {
-    VERSION: '0.3.0',
+    VERSION: '0.4.0',
     TICK_RATE: 30,            // 伺服器每秒模擬次數（同時也是快照頻率）
     DT: 1 / 30,
     TILE: 16,                 // 一格地磚的像素大小
@@ -51,7 +51,7 @@
 
     // ---- V0.2：拾取 ----
     ITEMS: {
-      weapon: { respawn: 25 },                       // 地面武器：按 E 換掉同類型的武器
+      weapon: { respawn: 25 },                       // 地面武器：按 F 換掉同類型的武器
       ammo: { respawn: 15, frac: 0.5 },              // 彈藥包：每把槍補「備彈上限 × frac」
       med: { respawn: 20, heal: 40 },                // 急救包
       armor: { respawn: 30, amount: 30, max: 60 },   // 護甲片
@@ -63,7 +63,7 @@
       dropMax: 40                                    // 地上最多同時存在幾個掉落物
     },
     PICKUP_RADIUS: 13,        // 走過去自動撿（急救包、彈藥、投擲物、裝備）
-    WEAPON_PICK_RADIUS: 18,   // 地面武器要按 E 才會換
+    WEAPON_PICK_RADIUS: 18,   // 地面武器要按 F 才會換
     DROP_LIFETIME: 25,        // 死亡掉落物留在地上的秒數
 
     // ---- V0.2：網路 ----
@@ -73,8 +73,9 @@
     EVENT_RANGE: 620,         // 位置型事件只送給這個距離內的玩家（封包節流）
 
     // 輸入位元（客戶端每一步送一個整數）
-    IN: { UP: 1, DOWN: 2, LEFT: 4, RIGHT: 8, SPRINT: 16, FIRE: 32, ALT: 64, SKILL: 128, SKILL2: 256, SKILL3: 512, THROW: 1024 },
-    IN_MAX: 2047,
+    // SKILL / SKILL2 / SKILL3 = 武器技能 Q / E / C；CSKILL = 角色專屬技能 V（V0.4）
+    IN: { UP: 1, DOWN: 2, LEFT: 4, RIGHT: 8, SPRINT: 16, FIRE: 32, ALT: 64, SKILL: 128, SKILL2: 256, SKILL3: 512, THROW: 1024, CSKILL: 2048 },
+    IN_MAX: 4095,
     // 快照中的玩家狀態旗標
     FL: {
       ALIVE: 1, INVULN: 2, BLOCK: 4, RELOAD: 8, CHARGE: 16, CHARGED: 32, MOVING: 64, SPRINT: 128,
@@ -82,7 +83,8 @@
       GRAB: 4096,             // 正在用抓取技能壓制別人
       DOWN: 8192,             // 被壓制在地，不能移動也不能攻擊
       DASH: 16384,            // 超速衝刺中
-      FLINCH: 32768           // 受擊硬直（短暫減速）
+      FLINCH: 32768,          // 受擊硬直（短暫減速）
+      BUFF: 65536             // 角色技能的強化效果作用中（V0.4）
     }
   };
 });

@@ -306,3 +306,15 @@ canvas.lb-ic {
 #lo-weapon-skills .lb-codex-card { margin: .4em 0 0; opacity: .6; }
 #lo-weapon-skills .lb-codex-card.on { opacity: 1; border-color: #f2c94c; }
 #lo-weapon-skills .lb-codex-head .key { margin-right: .2em; }
+
+/* ---------- 角色選擇（V0.4） ---------- */
+.lb-chars { display: flex; flex-wrap: wrap; gap: .4em; }
+.pane button.lb-card.lb-char { display: flex; flex-direction: column; align-items: center; gap: .15em; padding: .35em .6em .4em; min-width: 6.2em; }
+.lb-char-cv { image-rendering: pixelated; display: block; }
+.lb-char-detail { display: flex; gap: .8em; align-items: flex-start; margin: .5em 0 0; padding: .5em .6em; background: #181924; border: 3px solid var(--ink); }
+.lb-char-looks { flex: 0 0 auto; display: grid; grid-template-columns: repeat(3, auto); gap: .15em; align-items: end; justify-items: center; }
+.lb-char-looks > canvas:first-child { grid-column: 1 / -1; background: #23242f; border: 2px solid #2e303c; }
+.lb-char-info { flex: 1 1 auto; min-width: 0; }
+.lb-char-skill { margin: .5em 0 0; padding-top: .45em; border-top: 2px solid #2e303c; }
+.lb-codex-card > .lb-char-detail { margin: 0; padding: 0; background: none; border: 0; }
+@media (max-width: 560px) { .lb-char-detail { flex-direction: column; } }

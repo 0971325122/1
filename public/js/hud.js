@@ -9,7 +9,7 @@
   function $(id) { return document.getElementById(id); }
   var el = {}, last = {}, toastTimer = null, comboTimer = null, hurtAlpha = 0, armorHitT = 0, infoT = 0, handlers = {};
   var JOIN_TEXT = PA.SOLO ? '開始對戰' : '快速加入', JOINING_TEXT = '加入中…';
-  var SKILL_KEYS = ['Q', 'F', 'C'];
+  var SKILL_KEYS = ['Q', 'E', 'C'];      // 武器技能；角色專屬技能是 V（畫在同一排的第四格）
   var REASON = { time: '時間到', score: '達到目標擊殺數', sequence: '完成全部武器輪替' };
   var boardMode = null;                 // 排行榜目前用哪個模式的排法（武器輪替多一欄進度）
 
@@ -33,6 +33,7 @@
     g.imageSmoothingEnabled = false; g.clearRect(0, 0, canvas.width, canvas.height);
     if (kind === 'weapon') idx = typeof id === 'number' ? id : -1;
     else if (kind === 'skill' && skillDef(id)) idx = skillDef(id).w;
+    else if (kind === 'cskill') return;
     else if (kind === 'throw' && PA.THROWABLES && PA.THROWABLES[id]) idx = PA.THROWABLES[id].w;
     var s = S.weapons && S.weapons[idx], img = s && s.img;
     if (!img) return;
@@ -66,7 +67,8 @@
         'hud-weapon-name', 'hud-mag', 'hud-res', 'hud-reload-bar', 'hud-slots', 'hud-death', 'hud-death-by', 'hud-death-count',
         'hud-big-board', 'hud-big-list', 'hud-big-extra', 'hud-end', 'hud-end-title', 'hud-end-sub', 'hud-end-list', 'hud-end-next',
         'name', 'join', 'join-form', 'conn', 'conn-text', 'menu-msg', 'open-settings', 'close-settings',
-        'leave', 'hurt', 'flash', 'stain-val', 'hud-ammo'].forEach(function (id) { el[id] = $(id); });
+        'leave', 'hurt', 'flash', 'stain-val', 'hud-ammo',
+        'hud-cskill', 'hud-cskill-icon', 'hud-cskill-cd', 'hud-cskill-num', 'hud-cskill-name'].forEach(function (id) { el[id] = $(id); });
       for (var i = 0; i < 3; i++) ['hud-skill-', 'hud-skill-icon-', 'hud-skill-cd-', 'hud-skill-num-', 'hud-skill-name-'].forEach(function (p) { el[p + i] = $(p + i); });
 
       // 主畫面：加入
@@ -140,7 +142,8 @@
 
     /*
      * 每幀更新的數值。s 的欄位：
-     *   hp, alive, st(體力), ex(力竭), ar(護甲), w(目前武器編號), mag, res, rl(裝填還剩的比例),
+     *   hp, maxHp(生命上限，看角色), alive, st(體力), stMax(體力上限), ex(力竭), ar(護甲), w(目前武器編號), mag, res, rl(裝填還剩的比例),
+     *   char(自己的角色資料), cc(角色技能冷卻秒數，-1 = 沒有技能), cf(角色技能效果還剩幾秒),
      *   skills[3](手上這把武器的技能 id 或 null), cds[3](各欄冷卻秒數，-1 = 空欄), ch(蓄力 0~1), sk(1 = 蓄力中),
      *   ss(正在蓄力的是第幾欄，-1 = 沒有), fo(瞄準眉心還剩幾秒),
      *   th([投擲物代碼, 數量] 或 null), fb(閃光致盲剩餘秒數), cb(目前連段數), gg(武器輪替進度),
@@ -150,16 +153,17 @@
     update: function (s) {
       var i, id, def, cd;
       // ---- 生命、護甲、體力
+      var maxHp = s.maxHp || CFG.MAX_HP, hpPct = s.hp / maxHp * 100;      // 顏色與低血量警告看比例（角色的生命上限不一定是 100）
       set('hud-hp-num', String(s.hp));
-      width('hud-hp-bar', s.hp / CFG.MAX_HP);
-      var hc = s.hp > 60 ? '#4cc76a' : (s.hp > 30 ? '#f2c037' : '#e5484d');
-      if (last.hc !== hc) { last.hc = hc; el['hud-hp-bar'].style.background = hc; el['hud-hp-num'].style.color = s.hp > 30 ? '' : '#e5484d'; }
+      width('hud-hp-bar', s.hp / maxHp);
+      var hc = hpPct > 60 ? '#4cc76a' : (hpPct > 30 ? '#f2c037' : '#e5484d');
+      if (last.hc !== hc) { last.hc = hc; el['hud-hp-bar'].style.background = hc; el['hud-hp-num'].style.color = hpPct > 30 ? '' : '#e5484d'; }
       var ar = s.ar || 0, amax = (CFG.ITEMS && CFG.ITEMS.armor && CFG.ITEMS.armor.max) || 60;
       set('hud-ar-num', String(Math.ceil(ar)));
       width('hud-ar-bar', ar / amax);
       cls(el['hud-hp'], 'no-armor', ar <= 0);
       if (armorHitT > 0) { armorHitT -= s.dt; if (armorHitT <= 0) cls(el['hud-hp'], 'armor-hit', false); }
-      width('hud-st-bar', s.st / CFG.STAMINA_MAX);
+      width('hud-st-bar', s.st / (s.stMax || CFG.STAMINA_MAX));
       var sc = s.ex ? '#7a5d6a' : '#3e9be6';
       if (last.sc !== sc) { last.sc = sc; el['hud-st-bar'].style.background = sc; }
 
@@ -201,6 +205,23 @@
         cls(el['hud-skill-' + i], 'held', held);
       }
       width('hud-skill-bar', charging ? s.ch : (foDur ? fo / foDur : 0));
+
+      // ---- 角色專屬技能（V）：沒有技能的角色整格不顯示；冷卻遮罩和武器技能一樣由下往上退
+      var ck = (s.char && s.char.skill && s.cc >= 0) ? s.char.skill : null, cid = ck ? s.char.id : '';
+      if (last.cskill !== cid) {
+        last.cskill = cid;
+        cls(el['hud-cskill'], 'hidden', !ck);
+        el['hud-cskill-name'].textContent = ck ? ck.name : '';
+        el['hud-cskill'].title = ck ? (s.char.name + '的技能：' + ck.name + '（V）' + (ck.desc ? '：' + ck.desc : '')) : '';
+        if (ck) drawIcon(el['hud-cskill-icon'], 'cskill', cid);
+      }
+      if (ck) {
+        var ccd = Math.max(0, s.cc || 0), chh = Math.round(Math.min(1, ccd / ck.cooldown) * 100);
+        if (last.ccdh !== chh) { last.ccdh = chh; el['hud-cskill-cd'].style.height = chh + '%'; }
+        set('hud-cskill-num', ccd > 0.05 ? (ccd >= 1 ? String(Math.ceil(ccd)) : ccd.toFixed(1)) : '');
+        cls(el['hud-cskill'], 'ready', ccd <= 0.05 && s.sk === 0 && s.alive);
+        cls(el['hud-cskill'], 'held', (s.cf || 0) > 0);
+      }
 
       // ---- 投擲物
       var code = s.th ? s.th[0] : 0, cnt = s.th ? s.th[1] : 0, tdef = code ? throwDef(code) : null;
@@ -244,7 +265,7 @@
 
       // ---- 受傷紅邊、低血量
       if (hurtAlpha > 0) { hurtAlpha = Math.max(0, hurtAlpha - s.dt * 1.8); el.hurt.style.opacity = hurtAlpha.toFixed(2); }
-      else if (s.hp <= 30 && s.alive) { el.hurt.style.opacity = (0.18 + 0.1 * Math.sin(performance.now() / 180)).toFixed(2); last.lowHp = true; }
+      else if (hpPct <= 30 && s.alive) { el.hurt.style.opacity = (0.18 + 0.1 * Math.sin(performance.now() / 180)).toFixed(2); last.lowHp = true; }
       else if (last.lowHp) { last.lowHp = false; el.hurt.style.opacity = '0'; }
 
       // ---- 閃光彈：整個畫面變白再慢慢恢復。這一層不接收滑鼠事件，不會擋住操作。

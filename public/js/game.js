@@ -29,7 +29,7 @@
   // 每幀重複使用的物件，避免一直配置新的
   var names = {}, prompt = { x: 0, y: 0, text: '', color: '' }, peek = { x: 0, y: 0, r: 30 }, mouseO = { x: 0, y: 0 }, mv = { x: 0, y: 0 };
   var ovl = { og: null, w: 0, h: 0, k: 1, names: names, showNames: true, mouse: null, spread: 0, hitMark: 0, killMark: false, critMark: false, prompt: null };
-  var hudS = { skills: null, cds: null, th: null, slots: null, mode: null, ss: -1, fo: 0 };
+  var hudS = { skills: null, cds: null, th: null, slots: null, mode: null, ss: -1, fo: 0, maxHp: 100, stMax: 100, char: null, cc: -1, cf: 0 };
   var slotCache = { key: '', list: [] };
   var lastMatchState = -1, inputWanted = false;
 
@@ -51,6 +51,7 @@
   function weaponById(id) { for (var i = 0; i < W.length; i++) if (W[i].id === id) return W[i]; return null; }
   function throwByCode(code) { for (var k in TH) if (TH[k].code === code) return TH[k]; return null; }
   function skillByCode(code) { return SKC[code] || null; }
+  function charOfId(id) { var r = Net.roster[id]; return PA.CHARACTERS.at(r ? r.ch : 0); }      // 這位玩家用的角色
   function blunt(Wp) { return !!Wp && Wp.type === 'melee' && Wp.knockback >= 200; }     // 鈍器：打中時多一圈白色衝擊
   var playerCount = 0;                                 // 目前在線的人數（不算斷線保留中的）
   function rebuildNames() {
@@ -129,11 +130,11 @@
     }
   }
 
-  function addCorpse(x, y, ang, t, color, push) {
+  function addCorpse(x, y, ang, t, color, push, ch) {
     var c;
     if (state.corpseN < CORPSE_MAX) { c = corpses[state.corpseN] || (corpses[state.corpseN] = {}); state.corpseN++; }
     else { c = corpses[0]; for (var i = 1; i < CORPSE_MAX; i++) corpses[i - 1] = corpses[i]; corpses[CORPSE_MAX - 1] = c; }   // 滿了：最舊的那具換成新的
-    c.x = x; c.y = y; c.ang = ang; c.t = t; c.color = color; c.push = push;
+    c.x = x; c.y = y; c.ang = ang; c.t = t; c.color = color; c.push = push; c.ch = ch || 0;
   }
 
   function streakText(n) { return n >= 5 ? n + ' 連殺！' : (n === 4 ? '四連殺！' : (n === 3 ? '三連殺！' : (n === 2 ? '雙殺！' : ''))); }
@@ -199,6 +200,13 @@
         Audio.play('punch', hx, hy, av && av.punchSide > 0 ? 1 : 0);
         if (mine) { FX.shake(3, 0.14); FX.hitstop(0.045); }
       }
+    } else if (skill === 'charskill') {                 // 角色專屬技能（衝刺撞擊、範圍衝擊）：顏色看攻擊者的角色
+      var ccol = (att && charOfId(att).skill && charOfId(att).skill.color) || '#f2c037';
+      FX.blood(hx, hy, dir, pow * 1.2, true);
+      FX.ring(hx, hy, 3, 26, 0.26, ccol); FX.ring(hx, hy, 2, 16, 0.18, '#ffffff');
+      FX.impact(hx, hy, dir, Math.min(2, 0.8 + dmg / 40));
+      Audio.play('dashhit', hx, hy);
+      if (mine) { FX.shake(3 + dmg / 12, 0.26); FX.hitstop(0.06); } else if (nearCam(hx, hy, 220)) FX.shake(2.5, 0.2);
     } else if (skill === 'rush') {                      // 超速撞擊
       FX.blood(hx, hy, dir, pow * 1.3, true);
       FX.ring(hx, hy, 3, 32, 0.28, '#9fe8ff'); FX.ring(hx, hy, 2, 20, 0.2, '#ffffff');
@@ -278,10 +286,10 @@
         if (ph === 1) {
           v.chargeT = t; v.chargeCode = e[3]; v.chargedCue = false;
           if (p && !quiet) Audio.play(e[3] === 4 ? 'chargebig' : 'charge', p.x, p.y, undefined, id === me ? 1 : 0.7);
-          if (id === me && sk) HUD.toast(sk.name + '　蓄力中', '#f2c037');
+          if (id === me && sk) HUD.toast(sk.name + '　蓄力中' + (sk.id === 'execute' ? '（放開就跳，' + (Touch && Touch.active ? '拖到「取消」放開' : '右鍵') + '取消）' : ''), '#f2c037');
         } else if (ph === 0) {
           v.chargeCode = 0;
-          if (id === me && sk) HUD.toast(sk.minCharge >= sk.chargeTime ? '還沒蓄滿，取消了' : '蓄力取消', '#aab4c4');
+          if (id === me && sk) HUD.toast(e[4] === 1 ? sk.name + '　已取消' : (sk.minCharge >= sk.chargeTime ? '還沒蓄滿，取消了' : '蓄力取消'), '#aab4c4');
         } else if (ph === 2) {
           v.skT = t; v.chargeCode = 0;
           if (p && !quiet) { Audio.play('release', p.x, p.y); FX.dust(p.x, p.y + 4, 5, 40); }
@@ -295,23 +303,24 @@
         }
         break;
       }
-      case 'xl': {                                        // 全員——處刑！：['xl', id, 1 起跳, 落點 x, y, 滯空秒數, 起跳 x, y]、['xl', id, 2 落地, x, y, 打中幾人]
+      case 'xl': {                                        // 全員——處刑！：['xl', id, 1 起跳, 落點 x, y, 滯空秒數, 起跳 x, y, 蓄力 %, 傷害半徑]、['xl', id, 2 落地, x, y, 打中幾人, 傷害半徑, 蓄力 %]
         v = V(id);
         if (e[2] === 1) {
-          v.leap = { x0: e[6], y0: e[7], x1: e[3], y1: e[4], t0: t, dur: e[5] || 0.6 };
+          v.leap = { x0: e[6], y0: e[7], x1: e[3], y1: e[4], t0: t, dur: e[5] || 0.6, rad: e[9] || 0, pow: (e[8] === undefined ? 100 : e[8]) / 100 };
           if (!quiet) { FX.launch(e[6], e[7]); Audio.play('leap', e[6], e[7], undefined, id === me ? 1 : 0.8); }
           if (id === me) FX.shake(4, 0.2); else if (nearCam(e[6], e[7], 200)) FX.shake(2, 0.15);
           if (id !== me && !quiet && nearCam(e[3], e[4], 140)) Audio.play('warn');
         } else {
-          var lx = e[3], ly = e[4], rad = (SK.execute && SK.execute.radius) || 64;
+          // 沒蓄滿就跳（V0.4）：圈比較小，震動和特效也跟著打折（lp = 0.3 ~ 1）
+          var lx = e[3], ly = e[4], rad = e[6] || (SK.execute && SK.execute.radius) || 64, lp = 0.3 + 0.7 * ((e[7] === undefined ? 100 : e[7]) / 100);
           v.leap = null; v.landT = t; v.airH = 0;
           if (quiet) break;
           FX.slam(lx, ly, rad);
-          Audio.play('slambig', lx, ly);
-          if (id === me) { FX.shake(16, 0.7); FX.hitstop(0.1); zoomHold = t + 0.5; }
-          else if (nearCam(lx, ly, 130)) FX.shake(13, 0.6);
-          else if (nearCam(lx, ly, 300)) FX.shake(7, 0.45);
-          else if (nearCam(lx, ly, 520)) FX.shake(3, 0.3);
+          Audio.play('slambig', lx, ly, undefined, 0.5 + 0.5 * lp);
+          if (id === me) { FX.shake(16 * lp, 0.3 + 0.4 * lp); FX.hitstop(0.1 * lp); zoomHold = t + 0.5; }
+          else if (nearCam(lx, ly, 130)) FX.shake(13 * lp, 0.6);
+          else if (nearCam(lx, ly, 300)) FX.shake(7 * lp, 0.45);
+          else if (nearCam(lx, ly, 520)) FX.shake(3 * lp, 0.3);
           if (id === me && !e[5]) HUD.toast('沒砸到人', '#aab4c4');
         }
         break;
@@ -360,6 +369,36 @@
         }
         break;
       }
+      case 'cs': {                                        // 角色專屬技能：['cs', id, 階段(0 沒發動 1 發動 2 結束), 數字]。是哪一種看那位玩家的角色
+        var cph = e[2], ck = charOfId(id).skill, ccl = (ck && ck.color) || '#f2c037';
+        v = V(id); p = posOf(id); ent = entOf(id);
+        if (!ck) break;
+        if (cph === 0) { if (id === me) HUD.toast(ck.kind === 'heal' ? '生命已滿，' + ck.name + '沒有發動' : ck.name + '現在不能用', '#aab4c4'); break; }
+        if (cph === 1) {
+          if (id === me) HUD.toast(ck.name, ccl);
+          if (!p || quiet) break;
+          if (ck.kind === 'dash') {
+            v.dashT = t; v.dashCode = 0; v.dashPow = 1;
+            Audio.play('dash', p.x, p.y); FX.ring(p.x, p.y, 3, 16, 0.2, ccl); FX.dust(p.x, p.y + 4, 8, 50);
+            if (id === me) FX.shake(2, 0.12);
+          } else if (ck.kind === 'heal') {
+            FX.sparkle(p.x, p.y, ccl); FX.ring(p.x, p.y, 2, 14, 0.3, ccl);
+            Audio.play('item', p.x, p.y, 3, id === me ? 1 : 0.6);
+            if (e[3] && FX.seen(p.x, p.y)) FX.number(p.x, p.y - 10, '+' + e[3], ccl, 1);
+          } else if (ck.kind === 'buff') {
+            FX.ring(p.x, p.y, 16, 5, 0.22, '#ffffff'); FX.ring(p.x, p.y, 4, 20, 0.3, ccl); FX.sparkle(p.x, p.y, ccl);
+            Audio.play('charged', p.x, p.y, undefined, id === me ? 1 : 0.7);
+          } else if (ck.kind === 'blast') {
+            FX.ring(p.x, p.y, 4, ck.radius, 0.28, ccl); FX.ring(p.x, p.y, 3, ck.radius * 0.6, 0.2, '#ffffff'); FX.dust(p.x, p.y + 4, 10, 70);
+            Audio.play('slam', p.x, p.y);
+            if (id === me) { FX.shake(5, 0.25); if (!e[3]) HUD.toast('沒打到人', '#aab4c4'); } else if (nearCam(p.x, p.y, 200)) FX.shake(2.5, 0.2);
+          }
+        } else if (cph === 2) {
+          if (ck.kind === 'dash') { if (p && !quiet && !e[3]) FX.dust(p.x, p.y + 4, 6, 40); }
+          else if (ck.kind === 'buff' && id === me) HUD.toast(ck.name + '結束', '#aab4c4');
+        }
+        break;
+      }
       case 'th': {                                        // 丟出投擲物
         p = posOf(id);
         if (p && !quiet) Audio.play('throw', p.x, p.y, e[2], id === me ? 1 : 0.7);
@@ -399,7 +438,7 @@
       case 'die': {                                       // ['die', 倒下的人, 擊殺者(0 = 沒有), 武器, x, y, 方向, 擊殺者的連殺數]
         var killer = e[2], dw = e[3], dx = e[4], dy = e[5], ddir = e[6], streak = e[7] || 0, dW = W[dw];
         var heavy = !!dW && (dW.type === 'skill' || dW.type === 'throw' || dW.damage >= 45);
-        addCorpse(dx, dy, ddir, t, (id - 1) % 16, heavy ? 14 : 7);
+        addCorpse(dx, dy, ddir, t, (id - 1) % 16, heavy ? 14 : 7, Net.roster[id] ? Net.roster[id].ch : 0);
         v = vis[id]; if (v) { v.downBy = 0; v.grabTarget = 0; v.leap = null; v.airH = 0; v.chargeCode = 0; }
         if (!quiet) {
           FX.bloodPool(dx, dy, heavy);
@@ -553,10 +592,10 @@
     cam.y = Math.round(Math.max(0, Math.min(Math.max(0, MAP.PH - View.h), camF.y - View.h / 2))) + FX.shakeY;
   }
 
-  // 腳邊可以互動的東西：補給箱，或是要按 E 才會換的地面武器（其他物品走過去就會撿）
-  // 用觸控時畫面上有「補給／撿起」按鈕，提示就不寫「按 E」
+  // 腳邊可以互動的東西：補給箱，或是要按 F 才會換的地面武器（其他物品走過去就會撿）
+  // 用觸控時畫面上有「補給／撿起」按鈕，提示就不寫「按 F」
   function findPrompt(me) {
-    var best = 1e9, found = false, i, d2, MAP = PA.MAP, sups = MAP.supplies || [], items = state.items, key = Touch && Touch.active ? '' : '按 E ';
+    var best = 1e9, found = false, i, d2, MAP = PA.MAP, sups = MAP.supplies || [], items = state.items, key = Touch && Touch.active ? '' : '按 F ';
     state.nearItem = 0;
     for (i = 0; i < sups.length; i++) {
       var sp = sups[i], ddx = sp.x - me.x, ddy = sp.y - me.y; d2 = ddx * ddx + ddy * ddy;
@@ -645,6 +684,8 @@
       var r = Net.roster[Net.myId], mm = Net.me, alive = !!(Net.mine[6] & FL.ALIVE), h = hudS;
       h.hp = Net.mine[4]; h.alive = alive; h.st = Net.myStamina(); h.ex = Net.myExhausted(); h.ar = mm.ar || 0;
       h.w = Net.weapon; h.mag = mm.m; h.res = mm.r; h.rl = mm.rl;
+      h.maxHp = Net.eq.maxHp || CFG.MAX_HP; h.stMax = Net.eq.stMax || CFG.STAMINA_MAX;      // 生命與體力上限看角色
+      h.char = Net.char; h.cc = mm.cc === undefined ? -1 : mm.cc; h.cf = mm.cf || 0;         // 角色技能：冷卻、效果剩餘秒數
       h.skills = Net.skillsNow(); h.cds = mm.cds; h.ch = mm.ch; h.sk = mm.sk; h.ss = mm.ss === undefined ? -1 : mm.ss; h.fo = mm.fo || 0; h.th = mm.th || null; h.fb = mm.fb || 0; h.cb = mm.cb || 0; h.gg = mm.gg || 0;
       h.slots = slotList(); h.mode = Net.mode; h.mapName = PA.MAP.name; h.mstate = Net.match.state; h.left = Net.match.left; h.round = Net.match.round;
       h.kills = r ? r.kills : 0; h.deaths = r ? r.deaths : 0; h.room = Net.room; h.ping = Net.ping; h.fps = fps;
