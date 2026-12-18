@@ -15,7 +15,7 @@
     stainTime: 12,        // 地面血跡持續秒數
     quality: 2,           // 特效品質：0 低 / 1 中 / 2 高
     shake: true,          // 畫面震動
-    slowmo: true,         // 重擊（碎顱猛擊等）命中時的短暫慢動作
+    slowmo: true,         // 重擊（全員——處刑！、炎龍貫拳等）命中時的短暫慢動作
     dmgNumbers: true,     // 傷害數字（V0.2）
     volume: 0.6,          // 音量 0~1
     pixelPerfect: false,  // 只用整數倍放大

@@ -141,7 +141,8 @@
     /*
      * 每幀更新的數值。s 的欄位：
      *   hp, alive, st(體力), ex(力竭), ar(護甲), w(目前武器編號), mag, res, rl(裝填還剩的比例),
-     *   skills[3](技能 id 或 null), cds[3](各欄冷卻秒數，-1 = 空欄), ch(蓄力 0~1), sk(碎顱猛擊階段),
+     *   skills[3](手上這把武器的技能 id 或 null), cds[3](各欄冷卻秒數，-1 = 空欄), ch(蓄力 0~1), sk(1 = 蓄力中),
+     *   ss(正在蓄力的是第幾欄，-1 = 沒有), fo(瞄準眉心還剩幾秒),
      *   th([投擲物代碼, 數量] 或 null), fb(閃光致盲剩餘秒數), cb(目前連段數), gg(武器輪替進度),
      *   slots(武器欄的武器編號陣列), mode(PA.MODES 的模式物件), mapName, mstate(0 等待 / 1 進行 / 2 結算), left(剩餘秒數，-1 = 沒有), round,
      *   kills, deaths, room, ping, fps, players, max, dt
@@ -178,8 +179,8 @@
         last.slot = pos;
       }
 
-      // ---- 三個技能欄：冷卻遮罩由下往上退；碎顱猛擊蓄力時下面的條由左往右
-      var skills = s.skills || [], cds = s.cds || [], charging = s.sk === 1;
+      // ---- 三個技能欄（跟著手上的武器換）：冷卻遮罩由下往上退；蓄力時下面的條由左往右；瞄準眉心開著時條由右往左退
+      var skills = s.skills || [], cds = s.cds || [], charging = s.sk === 1, ss = s.ss === undefined ? -1 : s.ss, fo = s.fo || 0, foDur = 0, held;
       for (i = 0; i < 3; i++) {
         id = skills[i] || null; def = skillDef(id); cd = def ? Math.max(0, cds[i] || 0) : 0;
         if (last['skid' + i] !== id) {
@@ -194,10 +195,12 @@
         if (last['cdh' + i] !== h) { last['cdh' + i] = h; el['hud-skill-cd-' + i].style.height = h + '%'; }
         set('hud-skill-num-' + i, cd > 0.05 ? (cd >= 1 ? String(Math.ceil(cd)) : cd.toFixed(1)) : '');
         cls(el['hud-skill-' + i], 'ready', !!def && cd <= 0.05 && s.sk === 0 && s.alive);
-        cls(el['hud-skill-' + i], 'charged', !!def && !!def.hold && charging && s.ch >= 1);
-        cls(el['hud-skill-' + i], 'held', !!def && !!def.hold && charging);
+        held = !!def && ((!!def.hold && charging && (ss < 0 || ss === i)) || (!!def.toggle && fo > 0));
+        if (def && def.toggle && fo > 0) foDur = def.duration || 1;
+        cls(el['hud-skill-' + i], 'charged', !!def && !!def.hold && charging && (ss < 0 || ss === i) && s.ch >= 1);
+        cls(el['hud-skill-' + i], 'held', held);
       }
-      width('hud-skill-bar', charging ? s.ch : 0);
+      width('hud-skill-bar', charging ? s.ch : (foDur ? fo / foDur : 0));
 
       // ---- 投擲物
       var code = s.th ? s.th[0] : 0, cnt = s.th ? s.th[1] : 0, tdef = code ? throwDef(code) : null;

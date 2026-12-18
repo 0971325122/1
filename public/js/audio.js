@@ -133,13 +133,6 @@
     melee: function (d, a) {     // a: 武器索引（0 球棍 1 武士刀 2 匕首 3 砍刀 4 盾 10 拳頭 11 消防斧 12 鐵鎚 13 長柄武器）
       if (MELEE[a]) MELEE[a](d); else bladeHit(d, a);
     },
-    skull: function (d) {        // 碎顱猛擊命中：低頻重擊 + 碎裂
-      tone(d, { dur: 0.6, f0: 95, f1: 26, wave: 'sine', vol: 1.3, attack: 0.004 });
-      tone(d, { dur: 0.25, f0: 180, f1: 40, wave: 'triangle', vol: 0.7 });
-      noise(d, { dur: 0.16, f0: 2600, f1: 260, vol: 0.9 });
-      noise(d, { dur: 0.05, f0: 3200, f1: 2000, type: 'bandpass', q: 4, vol: 0.5 }, 0.02);
-      noise(d, { dur: 0.5, f0: 420, f1: 60, vol: 0.5, attack: 0.03 }, 0.04);
-    },
     whiff: function (d) { tone(d, { dur: 0.3, f0: 110, f1: 34, wave: 'sine', vol: 0.9 }); noise(d, { dur: 0.22, f0: 1200, f1: 150, vol: 0.6 }); },
     charge: function (d) { tone(d, { dur: 0.8, f0: 70, f1: 240, wave: 'sawtooth', vol: 0.16, attack: 0.3 }); noise(d, { dur: 0.8, f0: 300, f1: 2400, type: 'bandpass', q: 2, vol: 0.12, attack: 0.5 }); },
     charged: function (d) { tone(d, { dur: 0.12, f0: 880, f1: 1320, wave: 'square', vol: 0.18 }); },
@@ -231,7 +224,77 @@
     // 解鎖新東西（升級獎勵）
     unlock: function (d) { tone(d, { dur: 0.08, f0: 784, wave: 'triangle', vol: 0.2 }); tone(d, { dur: 0.08, f0: 988, wave: 'triangle', vol: 0.2 }, 0.07); tone(d, { dur: 0.08, f0: 1175, wave: 'triangle', vol: 0.2 }, 0.14); tone(d, { dur: 0.35, f0: 1568, wave: 'triangle', vol: 0.22 }, 0.21); tone(d, { dur: 0.35, f0: 2349, f1: 2349, wave: 'sine', vol: 0.08 }, 0.21); },
     // 武器輪替升到下一把：上膛聲加兩個上行的音
-    gg: function (d) { noise(d, { dur: 0.04, f0: 2400, f1: 1500, type: 'bandpass', q: 5, vol: 0.45 }); noise(d, { dur: 0.05, f0: 3200, f1: 2200, type: 'bandpass', q: 6, vol: 0.5 }, 0.07); tone(d, { dur: 0.08, f0: 660, wave: 'square', vol: 0.16 }, 0.1); tone(d, { dur: 0.22, f0: 1320, wave: 'square', vol: 0.16 }, 0.18); }
+    gg: function (d) { noise(d, { dur: 0.04, f0: 2400, f1: 1500, type: 'bandpass', q: 5, vol: 0.45 }); noise(d, { dur: 0.05, f0: 3200, f1: 2200, type: 'bandpass', q: 6, vol: 0.5 }, 0.07); tone(d, { dur: 0.08, f0: 660, wave: 'square', vol: 0.16 }, 0.1); tone(d, { dur: 0.22, f0: 1320, wave: 'square', vol: 0.16 }, 0.18); },
+
+    // ---------------------------------------------------------------- V0.3 新增：跟著武器走的技能
+    // 全員——處刑！蓄力：很長的一段低鳴，越來越高、越來越吵
+    chargebig: function (d) {
+      tone(d, { dur: 5.0, f0: 42, f1: 150, wave: 'sawtooth', vol: 0.2, attack: 1.2 });
+      tone(d, { dur: 5.0, f0: 63, f1: 226, wave: 'triangle', vol: 0.16, attack: 2.0 });
+      noise(d, { dur: 5.0, f0: 180, f1: 3200, type: 'bandpass', q: 1.6, vol: 0.2, attack: 3.2 });
+      var i; for (i = 1; i <= 4; i++) tone(d, { dur: 0.09, f0: 300 + i * 110, f1: 340 + i * 110, wave: 'square', vol: 0.07 }, i);
+    },
+    // 超級跳躍起跳：地面一震，接一道往上衝的氣流
+    leap: function (d) {
+      tone(d, { dur: 0.22, f0: 150, f1: 46, wave: 'sine', vol: 1.1, attack: 0.004 });
+      noise(d, { dur: 0.1, f0: 2200, f1: 500, vol: 0.6 });
+      noise(d, { dur: 0.55, f0: 500, f1: 5200, type: 'bandpass', q: 1.2, vol: 0.5, attack: 0.08 }, 0.04);
+      tone(d, { dur: 0.5, f0: 180, f1: 880, wave: 'sawtooth', vol: 0.1, attack: 0.1 }, 0.04);
+    },
+    // 處刑落地：全遊戲最重的一聲，比手榴彈還沉，後面拖著碎石
+    slambig: function (d) {
+      tone(d, { dur: 1.1, f0: 105, f1: 20, wave: 'sine', vol: 1.6, attack: 0.003 });
+      tone(d, { dur: 0.5, f0: 210, f1: 36, wave: 'triangle', vol: 0.9 });
+      noise(d, { dur: 0.3, f0: 4200, f1: 160, vol: 1.3 });
+      noise(d, { dur: 0.07, f0: 7000, f1: 2400, type: 'highpass', vol: 0.5 });
+      noise(d, { dur: 1.3, f0: 520, f1: 50, vol: 0.6, attack: 0.06 }, 0.06);
+      tone(d, { dur: 0.4, f0: 62, f1: 34, wave: 'triangle', vol: 0.7 }, 0.12);
+      var i; for (i = 0; i < 5; i++) clickAt(d, 0.3 + i * 0.11, 900 + (i & 1) * 600, 4, 0.3);
+    },
+    // 有人正朝你這裡跳過來：三聲急促的警示
+    warn: function (d) { var i; for (i = 0; i < 3; i++) tone(d, { dur: 0.07, f0: 1240, f1: 1180, wave: 'square', vol: 0.16 }, i * 0.12); },
+    // 炎龍貫拳出拳：一團火衝出去
+    dragon: function (d) {
+      noise(d, { dur: 0.5, f0: 260, f1: 2600, type: 'bandpass', q: 0.9, vol: 0.85, attack: 0.04 });
+      noise(d, { dur: 0.6, f0: 900, f1: 140, vol: 0.5, attack: 0.1 }, 0.05);
+      tone(d, { dur: 0.42, f0: 120, f1: 330, wave: 'sawtooth', vol: 0.2, attack: 0.05 });
+      tone(d, { dur: 0.3, f0: 80, f1: 52, wave: 'sine', vol: 0.7 });
+    },
+    // 炎龍貫拳打到人：重拳加一下爆燃
+    dragonhit: function (d) {
+      tone(d, { dur: 0.3, f0: 180, f1: 40, wave: 'sine', vol: 1.2, attack: 0.004 });
+      noise(d, { dur: 0.12, f0: 3000, f1: 400, vol: 0.8 });
+      noise(d, { dur: 0.45, f0: 1600, f1: 200, type: 'bandpass', q: 0.8, vol: 0.6, attack: 0.03 }, 0.03);
+      tone(d, { dur: 0.08, f0: 640, f1: 260, wave: 'square', vol: 0.18 });
+    },
+    // 抽筋剝皮的前兩刀：短而尖的切割聲
+    flaycut: function (d) {
+      noise(d, { dur: 0.08, f0: 5200, f1: 1500, type: 'bandpass', q: 2.5, vol: 0.6, attack: 0.008 });
+      tone(d, { dur: 0.05, f0: 2100, f1: 900, wave: 'triangle', vol: 0.2 });
+      noise(d, { dur: 0.06, f0: 900, f1: 260, vol: 0.4 }, 0.03);
+    },
+    // 抽筋剝皮的最後一刀：拉長的一刀，收在一聲低音
+    flayfin: function (d) {
+      noise(d, { dur: 0.22, f0: 6400, f1: 900, type: 'bandpass', q: 2, vol: 0.8, attack: 0.01 });
+      tone(d, { dur: 0.12, f0: 2600, f1: 600, wave: 'triangle', vol: 0.25 });
+      tone(d, { dur: 0.35, f0: 150, f1: 38, wave: 'sine', vol: 1.0 }, 0.1);
+      noise(d, { dur: 0.25, f0: 700, f1: 120, vol: 0.5 }, 0.1);
+    },
+    // 瞄準眉心開啟：瞄具鎖定的兩聲高音
+    focus: function (d) {
+      clickAt(d, 0, 2400, 6, 0.4);
+      tone(d, { dur: 0.07, f0: 1480, f1: 1480, wave: 'square', vol: 0.12 }, 0.05);
+      tone(d, { dur: 0.16, f0: 2220, f1: 2220, wave: 'square', vol: 0.12 }, 0.13);
+      tone(d, { dur: 0.5, f0: 3300, f1: 3300, wave: 'sine', vol: 0.05, attack: 0.1 }, 0.13);
+    },
+    // 瞄準眉心結束
+    focusoff: function (d) { tone(d, { dur: 0.08, f0: 1480, f1: 980, wave: 'square', vol: 0.1 }); clickAt(d, 0.07, 1800, 5, 0.3); },
+    // 開著瞄準眉心開槍：槍聲之外多一聲又脆又尖的破空
+    headshot: function (d) {
+      tone(d, { dur: 0.1, f0: 3200, f1: 1200, wave: 'square', vol: 0.16 });
+      noise(d, { dur: 0.16, f0: 8000, f1: 2600, type: 'highpass', vol: 0.4 });
+      tone(d, { dur: 0.3, f0: 2640, f1: 2640, wave: 'triangle', vol: 0.12 }, 0.05);
+    }
   };
 
   PA.Audio = {

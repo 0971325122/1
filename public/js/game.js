@@ -8,8 +8,8 @@
 (function () {
   'use strict';
   var PA = window.PA, CFG = PA.CFG, FL = CFG.FL, W = PA.WEAPONS;
-  var SK = PA.SKILLS || {}, SKULL = SK.skull || PA.SKILL, TH = PA.THROWABLES || {};
-  var FX = PA.FX, Net = PA.Net, HUD = PA.HUD, Input = PA.Input, Audio = PA.Audio, Render = PA.Render, Settings = PA.Settings;
+  var SK = PA.SKILLS || {}, SKC = PA.SKILL_BY_CODE || {}, ACT = PA.ACT || {}, TH = PA.THROWABLES || {};
+  var FX = PA.FX, View = PA.View, Net = PA.Net, HUD = PA.HUD, Input = PA.Input, Audio = PA.Audio, Render = PA.Render, Settings = PA.Settings;
   var Touch = PA.Touch;                                // 手機觸控（touch.js）：只負責把手指變成輸入位元與瞄準角度
 
   var canvas, overlay, og, vignette, hurtEl, flashEl;
@@ -17,17 +17,19 @@
   var cam = { x: 0, y: 0 }, camF = { x: PA.MAP.PW / 2, y: PA.MAP.PH / 2 }, camSnap = true;
   var vis = {}, corpses = [], lastNum = {};
   var CORPSE_MAX = 24, EMPTY = [];
+  var viewZ = 1, zoomHold = 0;                         // 視野倍率（全員——處刑！、瞄準眉心會放大）
+  var aimPt = { x: 0, y: 0 }, aimDist = 0;             // 準心指的世界座標、離自己多遠
   var aim = 0, acc = 0, lastT = 0, frames = 0, fpsT = 0, fps = 0;
   var hitMark = 0, killMark = false, critMark = false;
   var state = {
     ents: [], vis: vis, corpses: corpses, corpseN: 0, cam: cam, now: 0, supplies: 0, me: null,
-    items: EMPTY, nearItem: 0, grenades: EMPTY, smokes: EMPTY, smokeNow: 0, peek: null
+    items: EMPTY, nearItem: 0, grenades: EMPTY, smokes: EMPTY, smokeNow: 0, peek: null, aimPt: null
   };
   var myLast = { x: PA.MAP.PW / 2, y: PA.MAP.PH / 2 };  // 自己最後的位置（死亡時鏡頭留在這裡）
   // 每幀重複使用的物件，避免一直配置新的
   var names = {}, prompt = { x: 0, y: 0, text: '', color: '' }, peek = { x: 0, y: 0, r: 30 }, mouseO = { x: 0, y: 0 }, mv = { x: 0, y: 0 };
   var ovl = { og: null, w: 0, h: 0, k: 1, names: names, showNames: true, mouse: null, spread: 0, hitMark: 0, killMark: false, critMark: false, prompt: null };
-  var hudS = { skills: null, cds: null, th: null, slots: null, mode: null };
+  var hudS = { skills: null, cds: null, th: null, slots: null, mode: null, ss: -1, fo: 0 };
   var slotCache = { key: '', list: [] };
   var lastMatchState = -1, inputWanted = false;
 
@@ -37,17 +39,18 @@
       x: 0, y: 0, has: false, walk: 0, moving: false, idle: Math.random() * 2,
       hurtT: -9, hurtDir: 0, hurtPow: 1, swingT: -9, swingW: 0, swingSide: 1, swingStep: 0, swingFin: false, arcDone: true,
       shotT: -9, skT: -9, chargeT: -9, chargedCue: false, spawnT: -9, dripT: 0, stepT: 0,
-      grabT: -9, grabCode: 0, grabTarget: 0, punchT: -9, punchSide: 1, punchFin: false, downBy: 0, downAng: 0, ghostT: -9, dashT: -9
+      grabT: -9, grabCode: 0, grabTarget: 0, punchT: -9, punchSide: 1, punchFin: false, downBy: 0, downAng: 0, ghostT: -9, dashT: -9,
+      dashCode: 0, dashPow: 1, chargeCode: 0, leap: null, airH: 0, airK: 0, landT: -9, focusT: -9, fxT: 0, rumbleT: 0
     });
   }
   var nameCache = {};                                  // 玩家離開後名單就沒有他了，訊息列還是要叫得出名字
   function nameOf(id) { var r = Net.roster[id]; if (r) nameCache[id] = r.name; return nameCache[id] || ('玩家' + id); }
   function entOf(id) { for (var i = 0; i < state.ents.length; i++) if (state.ents[i].id === id) return state.ents[i]; return null; }
   function posOf(id) { var e = entOf(id); return e ? e : null; }                        // 回傳的物件有 x, y（就是那位玩家本身）
-  function nearCam(x, y, r) { var dx = x - (cam.x + CFG.VIEW_W / 2), dy = y - (cam.y + CFG.VIEW_H / 2); return dx * dx + dy * dy < r * r; }
+  function nearCam(x, y, r) { var dx = x - (cam.x + View.w / 2), dy = y - (cam.y + View.h / 2); return dx * dx + dy * dy < r * r; }
   function weaponById(id) { for (var i = 0; i < W.length; i++) if (W[i].id === id) return W[i]; return null; }
   function throwByCode(code) { for (var k in TH) if (TH[k].code === code) return TH[k]; return null; }
-  function skillByCode(code) { return code === 1 ? SK.barrage : (code === 2 ? SK.pound : (code === 3 ? SK.rush : null)); }
+  function skillByCode(code) { return SKC[code] || null; }
   function blunt(Wp) { return !!Wp && Wp.type === 'melee' && Wp.knockback >= 200; }     // 鈍器：打中時多一圈白色衝擊
   var playerCount = 0;                                 // 目前在線的人數（不算斷線保留中的）
   function rebuildNames() {
@@ -94,7 +97,21 @@
     dpr = Math.min(2, window.devicePixelRatio || 1);
     overlay.width = Math.max(1, Math.round(w * dpr)); overlay.height = Math.max(1, Math.round(h * dpr));
   }
-  function mouseView() { mv.x = (Input.mouse.x - rect.x) / scale; mv.y = (Input.mouse.y - rect.y) / scale; return mv; }
+  // 視野放大時，一個世界像素在螢幕上變小：滑鼠、覆蓋層、觸控都用這個倍率（平常就等於 scale）
+  function vscale() { return rect.w / View.w; }
+  function mouseView() { var k = vscale(); mv.x = (Input.mouse.x - rect.x) / k; mv.y = (Input.mouse.y - rect.y) / k; return mv; }
+  // 視野倍率：看自己正在做什麼。放大就是把畫布的內部解析度調大，螢幕上的大小不變。
+  function updateZoom(dt, t) {
+    var act = Net.joined ? Net.myAct() : 0, want = 1;
+    if (act === ACT.CHARGE_EXECUTE || act === ACT.AIR || act === ACT.LAND) { want = (SK.execute && SK.execute.viewZoom) || 1.5; zoomHold = t + 0.35; }
+    else if (act === ACT.FOCUS) want = (SK.headshot && SK.headshot.viewZoom) || 1.35;
+    else if (t < zoomHold) want = viewZ;                 // 落地後停一下再拉回來
+    viewZ += (want - viewZ) * (1 - Math.exp(-(want > viewZ ? 5 : 7) * dt));
+    if (Math.abs(want - viewZ) < 0.004) viewZ = want;
+    var w = Math.round(CFG.VIEW_W * viewZ / 2) * 2, h = Math.round(w * CFG.VIEW_H / CFG.VIEW_W);
+    View.z = viewZ;
+    if (w !== View.w || h !== View.h || canvas.width !== w || canvas.height !== h) { View.w = w; View.h = h; canvas.width = w; canvas.height = h; }
+  }
 
   // ------------------------------------------------------------------ 傷害數字（霰彈同時多發命中時合併成一個數字）
   // 暴擊用不同的顏色、更大的字，後面加驚嘆號
@@ -133,7 +150,7 @@
       return;
     }
     if (dmg > 0) { v.hurtT = t; v.hurtDir = dir; v.hurtPow = Math.min(2.5, 0.5 + dmg / 30) * (fin ? 1.4 : 1); }
-    if (skill === 'barrage' || skill === 'pound') {     // 抓取技能的每一拳：攻擊者做出拳動作
+    if (skill === 'barrage' || skill === 'pound' || skill === 'flay') {   // 抓取技能的每一下：攻擊者做出拳（出刀）動作
       if (av) { av.punchT = t; av.punchSide = -av.punchSide || 1; av.punchFin = fin; }
     }
     if (quiet) return;
@@ -146,13 +163,28 @@
     if (dmg <= 0) { if (res === 2 && seen) FX.number(hx, hy, '擋下', '#9fd0e8', 0.9); return; }
 
     var pow = dmg / 25;
-    if (skill === 'skull') {                            // 碎顱猛擊
-      FX.blood(hx, hy, dir, 3, true); FX.blood(hx, hy, dir + 0.5, 1.6, true); FX.blood(hx, hy, dir - 0.5, 1.6, true);
-      FX.ring(hx, hy, 4, 34, 0.3, '#ffffff'); FX.ring(hx, hy, 2, 22, 0.22, '#e5484d');
-      FX.sparks(hx, hy, dir, 14, '#fff1c0'); FX.dust(hx, hy, 10, 70);
-      Audio.play('skull', hx, hy);
-      if (mine) { FX.shake(9, 0.42); FX.hitstop(0.08); FX.slowmo(0.2); }
-      else if (nearCam(hx, hy, 240)) FX.shake(5, 0.3);
+    if (skill === 'execute') {                          // 全員——處刑！落地砸中（落地本身的大特效在 xl 事件）
+      FX.blood(hx, hy, dir, 3, true); FX.blood(hx, hy, dir + 0.6, 1.8, true); FX.blood(hx, hy, dir - 0.6, 1.8, true);
+      FX.ring(hx, hy, 4, 30, 0.3, '#ffffff'); FX.impact(hx, hy, dir, 2);
+      if (mine) { FX.hitstop(0.12); FX.slowmo(0.25); }
+    } else if (skill === 'dragon') {                    // 炎龍貫拳：整個人被火吞掉
+      FX.fireBurst(hx, hy, dir, Math.min(1.4, dmg / 60));
+      FX.blood(hx, hy, dir, pow * 1.2, true);
+      FX.impact(hx, hy, dir, 1.8);
+      Audio.play('dragonhit', hx, hy);
+      if (mine) { FX.shake(8, 0.36); FX.hitstop(0.09); if (dmg >= 70) FX.slowmo(0.14); } else if (nearCam(hx, hy, 240)) FX.shake(3.5, 0.24);
+    } else if (skill === 'flay') {                      // 抽筋剝皮：前兩刀快、最後一刀開膛
+      FX.slash(hx, hy, dir + (fin ? 1.2 : (av && av.punchSide > 0 ? 0.9 : -0.9)), fin);
+      FX.blood(hx, hy, dir + (fin ? 0 : (av && av.punchSide > 0 ? 0.7 : -0.7)), pow * (fin ? 2.2 : 1.3), true);
+      if (fin) {
+        FX.blood(hx, hy, dir + 2.1, 1.8, true); FX.blood(hx, hy, dir - 2.1, 1.8, true); FX.blood(hx, hy, Math.random() * 6.28, 1.4, true);
+        FX.impact(hx, hy, dir, 1.6);
+        Audio.play('flayfin', hx, hy);
+        if (mine) { FX.shake(8, 0.4); FX.hitstop(0.11); FX.slowmo(0.2); } else if (nearCam(hx, hy, 220)) FX.shake(3.5, 0.25);
+      } else {
+        Audio.play('flaycut', hx, hy, av && av.punchSide > 0 ? 1 : 0);
+        if (mine) { FX.shake(3.5, 0.15); FX.hitstop(0.05); }
+      }
     } else if (skill === 'barrage' || skill === 'pound') {
       // 壓在地上打：血往四周濺。最後一拳（fin）是重擊：衝擊環、揚塵、震動、停頓
       FX.blood(hx, hy, Math.random() * 6.28, pow * (fin ? 2 : 1), true);
@@ -193,7 +225,8 @@
 
     if (seen) {
       var col = id === me ? '#ff5a5f' : (att === me ? '#f2c037' : '#f4f4ec');
-      if (skill === 'skull') FX.dmg(hx, hy - 4, dmg + '!', crit ? CRIT_COL : '#ff8a3c', 2.3);
+      if (skill === 'execute') FX.dmg(hx, hy - 4, dmg + '!', crit ? CRIT_COL : '#ff5a5f', dmg >= 75 ? 2.5 : 2.1);
+      else if (skill === 'dragon') FX.dmg(hx, hy - 4, dmg + '!', crit ? CRIT_COL : '#ff8a3c', 1.7 + dmg / 160);
       else if (fin && skill) FX.dmg(hx, hy - 4, dmg + '!', crit ? CRIT_COL : '#ff8a3c', 1.9);
       else dmgNumber(id, att, dmg, hx, hy, col, 1 + dmg / 60, crit);
     }
@@ -217,6 +250,11 @@
         FX.flash(x + Math.cos(a0) * ml, y + Math.sin(a0) * ml, a0, big);
         FX.casing(x + Math.cos(a0) * 4, y + Math.sin(a0) * 4, a0);
         Audio.play('shot', x, y, wi);
+        if (e[6]) {                                       // 瞄準眉心開著打出去的子彈：槍口多一圈紅光
+          FX.ring(x + Math.cos(a0) * ml, y + Math.sin(a0) * ml, 2, 14, 0.18, '#ff3b40');
+          FX.sparks(x + Math.cos(a0) * ml, y + Math.sin(a0) * ml, a0, 8, '#ff5a5f');
+          Audio.play('headshot', x, y, undefined, id === me ? 1 : 0.7);
+        }
         if (id === me) FX.shake(Wp.sniper ? 3.5 : (Wp.pellets > 1 ? 3 : (Wp.auto ? 0.4 + kick * 0.2 : 0.4 + kick * 0.4)), Wp.sniper ? 0.16 : 0.08);   // 後座力越大震得越多
         break;
       }
@@ -235,31 +273,69 @@
         if (p && !quiet) Audio.play('swing', p.x, p.y, e[2], v.swingFin ? 1 : 0.8);
         break;
       }
-      case 'sk': {                                        // 碎顱猛擊的階段
-        var ph = e[2]; v = V(id); p = posOf(id); ent = entOf(id);
-        if (ph === 1) { v.chargeT = t; v.chargedCue = false; if (p && !quiet) Audio.play('charge', p.x, p.y); }
-        else if (ph === 2) { v.skT = t; if (p && !quiet) { Audio.play('release', p.x, p.y); FX.dust(p.x, p.y + 4, 5, 40); } }
-        else if (ph === 3) {
-          v.skT = t;
-          if (p && ent && !quiet) {
-            var sa = ent.aim, sd = Math.cos(sa) < 0 ? -1 : 1;
-            (function (pid) { FX.arc(function () { return posOf(pid); }, sa - sd * 1.4, sa + sd * 0.5, 22, 0.16, '#ffb347', 3); })(id);
-            Audio.play('swing', p.x, p.y, SKULL.w === undefined ? 9 : SKULL.w);
-          }
-        } else if (ph === 5 && p && ent && !quiet) {       // 揮空：砸在地上
-          var gx = p.x + Math.cos(ent.aim) * 20, gy = p.y + Math.sin(ent.aim) * 20;
-          FX.crack(gx, gy); FX.dust(gx, gy, 12, 60); FX.ring(gx, gy, 3, 18, 0.25, '#8a8d98'); FX.sparks(gx, gy, ent.aim, 6);
-          Audio.play('whiff', gx, gy);
-          if (id === me) FX.shake(4, 0.25); else if (nearCam(gx, gy, 160)) FX.shake(2, 0.18);
+      case 'sk': {                                        // ['sk', id, 階段(0 取消 1 開始蓄力 2 放出去 3 瞄準眉心開 4 關), 技能代號, 原因]
+        var ph = e[2]; sk = skillByCode(e[3]); v = V(id); p = posOf(id); ent = entOf(id);
+        if (ph === 1) {
+          v.chargeT = t; v.chargeCode = e[3]; v.chargedCue = false;
+          if (p && !quiet) Audio.play(e[3] === 4 ? 'chargebig' : 'charge', p.x, p.y, undefined, id === me ? 1 : 0.7);
+          if (id === me && sk) HUD.toast(sk.name + '　蓄力中', '#f2c037');
+        } else if (ph === 0) {
+          v.chargeCode = 0;
+          if (id === me && sk) HUD.toast(sk.minCharge >= sk.chargeTime ? '還沒蓄滿，取消了' : '蓄力取消', '#aab4c4');
+        } else if (ph === 2) {
+          v.skT = t; v.chargeCode = 0;
+          if (p && !quiet) { Audio.play('release', p.x, p.y); FX.dust(p.x, p.y + 4, 5, 40); }
+        } else if (ph === 3) {
+          v.focusT = t;
+          if (p && ent && !quiet) { FX.focus(p.x + Math.cos(ent.aim) * 12, p.y + Math.sin(ent.aim) * 12); Audio.play('focus', p.x, p.y, undefined, id === me ? 1 : 0.8); }
+          if (id === me && sk) HUD.toast(sk.name + '：這段時間射中必定暴擊', '#ff5a5f');
+        } else if (ph === 4) {
+          if (p && !quiet) Audio.play('focusoff', p.x, p.y, undefined, id === me ? 0.8 : 0.4);
+          if (id === me && sk && e[4]) HUD.toast(e[4] === 2 ? sk.name + '被打斷了' : sk.name + '結束', '#aab4c4');
         }
         break;
       }
-      case 'fs': {                                        // 拳頭技能：['fs', id, 代碼(1 暴揍 2 痛扁 3 超速), 階段(0 落空 1 開始 2 結束), 對象, 原因]
+      case 'xl': {                                        // 全員——處刑！：['xl', id, 1 起跳, 落點 x, y, 滯空秒數, 起跳 x, y]、['xl', id, 2 落地, x, y, 打中幾人]
+        v = V(id);
+        if (e[2] === 1) {
+          v.leap = { x0: e[6], y0: e[7], x1: e[3], y1: e[4], t0: t, dur: e[5] || 0.6 };
+          if (!quiet) { FX.launch(e[6], e[7]); Audio.play('leap', e[6], e[7], undefined, id === me ? 1 : 0.8); }
+          if (id === me) FX.shake(4, 0.2); else if (nearCam(e[6], e[7], 200)) FX.shake(2, 0.15);
+          if (id !== me && !quiet && nearCam(e[3], e[4], 140)) Audio.play('warn');
+        } else {
+          var lx = e[3], ly = e[4], rad = (SK.execute && SK.execute.radius) || 64;
+          v.leap = null; v.landT = t; v.airH = 0;
+          if (quiet) break;
+          FX.slam(lx, ly, rad);
+          Audio.play('slambig', lx, ly);
+          if (id === me) { FX.shake(16, 0.7); FX.hitstop(0.1); zoomHold = t + 0.5; }
+          else if (nearCam(lx, ly, 130)) FX.shake(13, 0.6);
+          else if (nearCam(lx, ly, 300)) FX.shake(7, 0.45);
+          else if (nearCam(lx, ly, 520)) FX.shake(3, 0.3);
+          if (id === me && !e[5]) HUD.toast('沒砸到人', '#aab4c4');
+        }
+        break;
+      }
+      case 'fs': {                                        // 抓取與衝刺技能：['fs', id, 技能代號, 階段(0 落空 1 開始 2 結束), 對象, 原因或力道%, 打中幾人]
         var code = e[2], phase = e[3], other = e[4] || 0;
         v = V(id); p = posOf(id); ent = entOf(id); sk = skillByCode(code);
-        if (code === 3) {
+        if (sk && sk.id === 'dragon') {                    // 炎龍貫拳：蓄好的直拳帶著火衝出去
           if (phase === 1) {
-            v.dashT = t;
+            v.dashT = t; v.dashCode = code; v.dashPow = (e[5] || 100) / 100;
+            if (p && ent && !quiet) {
+              Audio.play('dragon', p.x, p.y, v.dashPow);
+              FX.fireBurst(p.x - Math.cos(ent.aim) * 4, p.y - Math.sin(ent.aim) * 4, ent.aim + Math.PI, 0.4 + 0.5 * v.dashPow);
+              FX.ring(p.x, p.y, 3, 22, 0.22, '#ffe9a0');
+            }
+            if (id === me) { FX.shake(3 + 3 * v.dashPow, 0.18); HUD.toast(sk.name + (v.dashPow >= 1 ? '　全力！' : ''), '#ff8a3c'); }
+          } else if (phase === 2 && p && ent && !quiet) {    // 衝到底：拳頭前面再噴一口火
+            FX.flame(p.x + Math.cos(ent.aim) * 8, p.y + Math.sin(ent.aim) * 8, ent.aim, 14 + 14 * v.dashPow, 0.5, 190, true);
+            FX.dust(p.x, p.y + 4, 6, 40);
+            if (id === me && !e[6]) HUD.toast('沒打到人', '#aab4c4');
+          }
+        } else if (sk && sk.dash) {                        // 超速
+          if (phase === 1) {
+            v.dashT = t; v.dashCode = code; v.dashPow = 1;
             if (p && !quiet) { Audio.play('dash', p.x, p.y); FX.ring(p.x, p.y, 3, 16, 0.2, '#9fe8ff'); FX.dust(p.x, p.y + 4, 8, 50); }
             if (id === me) FX.shake(2, 0.12);
           } else if (phase === 2 && !other && p && !quiet) FX.dust(p.x, p.y + 4, 6, 40);          // 沒撞到人：煞車揚塵
@@ -274,8 +350,8 @@
           v.grabT = t; v.grabCode = code; v.grabTarget = other; v.punchT = -9; v.punchFin = false; v.punchSide = 1;
           tv = V(other); tv.downBy = id; tp = posOf(other);
           tv.downAng = (p && tp) ? Math.atan2(tp.y - p.y, tp.x - p.x) : (ent ? ent.aim : 0);
-          if (!quiet && (tp || p)) { var gp = tp || p; Audio.play('grab', gp.x, gp.y); FX.dust(gp.x, gp.y + 3, 8, 45); FX.ring(gp.x, gp.y, 2, 12, 0.16, '#ffffff'); }
-          if (other === me) { HUD.toast('被 ' + nameOf(id) + ' 壓制了', '#ff6b70'); FX.shake(3, 0.2); }
+          if (!quiet && (tp || p)) { var gp = tp || p; Audio.play('grab', gp.x, gp.y); FX.dust(gp.x, gp.y + 3, 8, 45); FX.ring(gp.x, gp.y, 2, 12, 0.16, code === 6 ? '#ff5a5f' : '#ffffff'); }
+          if (other === me) { HUD.toast('被 ' + nameOf(id) + (code === 6 ? ' 抓住了' : ' 壓制了'), '#ff6b70'); FX.shake(3, 0.2); }
           else if (id === me && sk) HUD.toast(sk.name, '#f2c037');
         } else if (phase === 2) {                          // 結束：原因 0 打完、1 對象倒下或離開、2 攻擊者被打斷
           tv = vis[other]; if (tv && tv.downBy === id) tv.downBy = 0;
@@ -324,7 +400,7 @@
         var killer = e[2], dw = e[3], dx = e[4], dy = e[5], ddir = e[6], streak = e[7] || 0, dW = W[dw];
         var heavy = !!dW && (dW.type === 'skill' || dW.type === 'throw' || dW.damage >= 45);
         addCorpse(dx, dy, ddir, t, (id - 1) % 16, heavy ? 14 : 7);
-        v = vis[id]; if (v) { v.downBy = 0; v.grabTarget = 0; }
+        v = vis[id]; if (v) { v.downBy = 0; v.grabTarget = 0; v.leap = null; v.airH = 0; v.chargeCode = 0; }
         if (!quiet) {
           FX.bloodPool(dx, dy, heavy);
           if (heavy) { FX.ring(dx, dy, 3, 20, 0.25, '#e5484d'); FX.dust(dx, dy, 6, 50); }
@@ -342,7 +418,7 @@
         break;
       }
       case 'spawn': {
-        v = V(id); v.spawnT = t; v.has = false; v.hurtT = -9; v.swingT = -9; v.downBy = 0; v.grabTarget = 0; v.punchT = -9;
+        v = V(id); v.spawnT = t; v.has = false; v.hurtT = -9; v.swingT = -9; v.downBy = 0; v.grabTarget = 0; v.punchT = -9; v.leap = null; v.airH = 0; v.chargeCode = 0;
         if (!quiet) { FX.beam(e[2], e[3]); FX.ring(e[2], e[3], 2, 16, 0.35, '#9fe8ff'); Audio.play('spawn', e[2], e[3], undefined, id === me ? 1 : 0.5); }
         if (id === me) { HUD.death(false); camSnap = true; }
         break;
@@ -415,19 +491,43 @@
       var moving = v.has && d < 30 && (d / Math.max(dt, 0.001) > 14 || (!e.me && (e.fl & FL.MOVING)));
       if (moving) v.walk += Math.max(d, 0.3) / 4.2;
       v.moving = !!moving; v.x = e.x; v.y = e.y; v.has = true;
+      // 超級跳躍：離地多高（畫面用）。起跳事件沒收到（剛進房間）就給一個固定高度。
+      if (e.act === ACT.AIR) {
+        var lp = v.leap, ak = lp ? Math.max(0, Math.min(1, (t - lp.t0) / lp.dur)) : 0.5;
+        var top = lp ? 40 + Math.min(40, Math.hypot(lp.x1 - lp.x0, lp.y1 - lp.y0) * 0.22) : 40;
+        v.airK = ak; v.airH = Math.sin(Math.PI * Math.min(1, ak * 1.04)) * top + (ak > 0.8 ? 0 : 4);
+      } else { v.airH = 0; if (v.leap && t - v.leap.t0 > v.leap.dur + 0.5) v.leap = null; }
       if (hidden) continue;
       if (!v.arcDone && W[v.swingW] && t >= v.swingT + W[v.swingW].windup) { v.arcDone = true; if (FX.seen(e.x, e.y)) swingFx(e, v); }
       if (!FX.seen(e.x, e.y)) continue;                   // 鏡頭外的人：不產生腳步、滴血、蓄力這些小特效
       if ((e.fl & FL.DOWN) && v.downBy) {                 // 倒地的方向跟著壓制者
         var at = entOf(v.downBy); if (at) v.downAng = Math.atan2(e.y - at.y, e.x - at.x);
       }
-      if ((e.fl & FL.DASH) && t - v.stepT > 0.02) { v.stepT = t; FX.dashTrail(e.x, e.y, e.aim); }
+      if (e.act === ACT.DRAGON) {                         // 炎龍貫拳：每一幀都往後噴火
+        FX.fireTrail(e.x, e.y, e.aim, v.dashPow);
+        if (t - v.stepT > 0.05) { v.stepT = t; FX.dashTrail(e.x, e.y, e.aim); }
+      } else if ((e.fl & FL.DASH) && t - v.stepT > 0.02) { v.stepT = t; FX.dashTrail(e.x, e.y, e.aim); }
       else if ((e.fl & FL.SPRINT) && moving && t - v.stepT > 0.16) { v.stepT = t; FX.dust(e.x, e.y + 5, 1, 10); }
       if (e.hp <= 35 && t - v.dripT > 0.45) { v.dripT = t; FX.drip(e.x, e.y + 3); }          // 低血量：邊走邊滴血
-      if (e.fl & FL.CHARGE) {
-        if (Math.random() < 0.5) FX.gather(e.x, e.y);
-        if ((e.fl & FL.CHARGED) && !v.chargedCue) { v.chargedCue = true; Audio.play('charged', e.x, e.y); FX.ring(e.x, e.y, 14, 6, 0.18, '#ffffff'); }
+      if (e.fl & FL.CHARGE) {                             // 蓄力中：每個技能有自己的氣場
+        var csk = e.act === ACT.CHARGE_EXECUTE ? SK.execute : (e.act === ACT.CHARGE_DRAGON ? SK.dragon : (e.act === ACT.CHARGE_FLAY ? SK.flay : null));
+        var ck = csk ? Math.min(1, (t - v.chargeT) / csk.chargeTime) : 0, full = !!(e.fl & FL.CHARGED);
+        if (full) ck = 1;
+        if (e.act === ACT.CHARGE_EXECUTE) {
+          FX.aura(e.x, e.y, 0, ck); if (ck > 0.5) FX.aura(e.x, e.y, 0, ck);
+          if (t - v.fxT > (full ? 0.28 : 0.8 - 0.45 * ck)) { v.fxT = t; FX.ring(e.x, e.y + 4, 3, 12 + 12 * ck, 0.3, full ? '#ffffff' : '#ff5a5f'); }
+          if (full && e.me && t - v.rumbleT > 0.12) { v.rumbleT = t; FX.shake(1.2, 0.12); }
+        } else if (e.act === ACT.CHARGE_DRAGON) {
+          FX.aura(e.x, e.y, 1, ck, e.aim); if (ck > 0.4) FX.aura(e.x, e.y, 1, ck, e.aim);
+        } else if (e.act === ACT.CHARGE_FLAY) { if (Math.random() < 0.35 + 0.4 * ck) FX.aura(e.x, e.y, 2, ck, e.aim); }
+        else if (Math.random() < 0.5) FX.gather(e.x, e.y);
+        if (full && !v.chargedCue) {
+          v.chargedCue = true; Audio.play('charged', e.x, e.y, undefined, e.me ? 1 : 0.7);
+          FX.ring(e.x, e.y, 18, 6, 0.2, '#ffffff'); FX.ring(e.x, e.y, 4, 22, 0.25, e.act === ACT.CHARGE_DRAGON ? '#ff9a2e' : '#ff5a5f');
+          if (e.me && csk) HUD.toast(csk.id === 'flay' ? '蓄好了，貼上去就抓' : '蓄滿了，放開就出招', '#ffe9a0');
+        }
       }
+      if (e.act === ACT.AIR && v.airH > 6 && Math.random() < 0.7) FX.aura(e.x, e.y - v.airH, 0, 1);   // 空中拖著氣流
     }
   }
 
@@ -440,14 +540,17 @@
       if (me && me.alive) { myLast.x = me.x; myLast.y = me.y; }
       var m = mouseView(), look = 0.28;
       if (me && me.alive && W[me.w] && W[me.w].sniper && Input.alt()) look = 0.8;            // 狙擊穩定瞄準：看得更遠
-      var lx = Math.max(-240, Math.min(240, m.x - CFG.VIEW_W / 2)), ly = Math.max(-135, Math.min(135, m.y - CFG.VIEW_H / 2));
+      if (me && me.alive && me.act === ACT.FOCUS) look = Math.max(look, 0.55);              // 瞄準眉心：鏡頭多往準心靠
+      if (me && me.alive && (me.act === ACT.CHARGE_EXECUTE || me.act === ACT.AIR || me.act === ACT.LAND)) look = 0.18;   // 處刑：視野已經放大，鏡頭穩一點
+      var hw = View.w / 2, hh = View.h / 2;
+      var lx = Math.max(-hw, Math.min(hw, m.x - hw)), ly = Math.max(-hh, Math.min(hh, m.y - hh));
       if (!Input.enabled || !me || !me.alive) { lx = 0; ly = 0; }
       tx = myLast.x + lx * look; ty = myLast.y + ly * look;
     }
     if (camSnap) { camF.x = tx; camF.y = ty; camSnap = false; }
     else { var k = 1 - Math.exp(-(Net.joined ? 12 : 2) * dt); camF.x += (tx - camF.x) * k; camF.y += (ty - camF.y) * k; }
-    cam.x = Math.round(Math.max(0, Math.min(Math.max(0, MAP.PW - CFG.VIEW_W), camF.x - CFG.VIEW_W / 2))) + FX.shakeX;
-    cam.y = Math.round(Math.max(0, Math.min(Math.max(0, MAP.PH - CFG.VIEW_H), camF.y - CFG.VIEW_H / 2))) + FX.shakeY;
+    cam.x = Math.round(Math.max(0, Math.min(Math.max(0, MAP.PW - View.w), camF.x - View.w / 2))) + FX.shakeX;
+    cam.y = Math.round(Math.max(0, Math.min(Math.max(0, MAP.PH - View.h), camF.y - View.h / 2))) + FX.shakeY;
   }
 
   // 腳邊可以互動的東西：補給箱，或是要按 E 才會換的地面武器（其他物品走過去就會撿）
@@ -479,18 +582,21 @@
     var t = nowS(), me = null;
     frames++; if (ms - fpsT >= 500) { fps = Math.round(frames * 1000 / (ms - fpsT)); frames = 0; fpsT = ms; }
 
+    updateZoom(dt, t);
     if (Net.joined) {
       if (Net.match.state !== lastMatchState) {           // 回合狀態變了：結算時凍結操作，新回合開始時收起結算表
         if (lastMatchState === 2 && Net.match.state !== 2) HUD.end(false);
         lastMatchState = Net.match.state; syncInput();
       }
       var mp = Net.myPos();
-      if (Touch && Touch.active) Touch.aim(mp, cam, rect, scale, state.ents, Net.weapon);   // 觸控：把瞄準方向寫進 Input.mouse，下面照舊計算
+      if (Touch && Touch.active) Touch.aim(mp, cam, rect, vscale(), state.ents, Net.weapon);   // 觸控：把瞄準方向寫進 Input.mouse，下面照舊計算
       var m = mouseView();
-      aim = Math.atan2(m.y + cam.y - mp.y, m.x + cam.x - mp.x);
+      aimPt.x = m.x + cam.x; aimPt.y = m.y + cam.y;
+      aim = Math.atan2(aimPt.y - mp.y, aimPt.x - mp.x);
+      aimDist = Math.max(0, Math.min(2000, Math.round(Math.hypot(aimPt.x - mp.x, aimPt.y - mp.y))));   // 準心離自己多遠：全員——處刑！的落點用
       acc += dt;
       var n = 0;
-      while (acc >= CFG.DT && n < 4) { Net.step(Input.sample(), aim); acc -= CFG.DT; n++; }
+      while (acc >= CFG.DT && n < 4) { Net.step(Input.sample(), aim, aimDist); acc -= CFG.DT; n++; }
       if (acc > CFG.DT * 4) acc = 0;                      // 分頁被切到背景再回來：不補跑
       Net.decayError(dt);
       if (!FX.stopped || !state.ents.length) state.ents = Net.entities(aim);        // 命中停頓：畫面上的人物定格一瞬間（操作照常送出）
@@ -505,13 +611,14 @@
     }
     updateCamera(dt, me);
     FX.view(cam);
-    if (me) Audio.setEar(me.x, me.y); else Audio.setEar(cam.x + CFG.VIEW_W / 2, cam.y + CFG.VIEW_H / 2);
+    if (me) Audio.setEar(me.x, me.y); else Audio.setEar(cam.x + View.w / 2, cam.y + View.h / 2);
 
     state.now = t; state.supplies = Net.joined ? Net.supplies : 0x7fffffff; state.me = Net.joined ? Net.me : null;
     state.items = Net.joined ? (Net.items || EMPTY) : EMPTY;
     state.smokes = Net.joined ? (Net.smokes || EMPTY) : EMPTY; state.smokeNow = t;
     state.grenades = (Net.joined && Net.grenades && Net.grenades.length) ? Net.grenadeList() : EMPTY;
     if (me && me.alive) { peek.x = me.x; peek.y = me.y; state.peek = peek; } else state.peek = null;
+    state.aimPt = (me && me.alive && Input.enabled) ? aimPt : null;
     Render.draw(state);
     var z = FX.zoom;
     canvas.style.transform = z !== 1 ? 'scale(' + z.toFixed(3) + ')' : '';
@@ -520,25 +627,25 @@
     var spread = 0, showCross = Net.joined && Input.enabled && me && me.alive, pr = null;
     state.nearItem = 0;
     if (me && me.alive) {
-      pr = (me.fl & (FL.DOWN | FL.GRAB | FL.DASH)) ? null : findPrompt(me);
+      pr = ((me.fl & (FL.DOWN | FL.GRAB | FL.DASH)) || me.act === ACT.AIR) ? null : findPrompt(me);
       var wp = W[me.w];
       if (wp && wp.type === 'gun') {
-        var steady = wp.sniper && Input.alt(), vme = vis[me.id];
+        var steady = (wp.sniper && Input.alt()) || me.act === ACT.FOCUS, vme = vis[me.id];
         spread = wp.spread + ((vme && vme.moving && !steady) ? wp.moveSpread * ((me.fl & FL.SPRINT) ? 2 : 1) : 0);
       }
     }
     if (showCross) { mouseO.x = (Input.mouse.x - rect.x) * dpr; mouseO.y = (Input.mouse.y - rect.y) * dpr; }
-    ovl.og = og; ovl.w = overlay.width; ovl.h = overlay.height; ovl.k = scale * dpr; ovl.showNames = Settings.data.showNames;
+    ovl.og = og; ovl.w = overlay.width; ovl.h = overlay.height; ovl.k = vscale() * dpr; ovl.showNames = Settings.data.showNames;
     ovl.mouse = showCross ? mouseO : null; ovl.spread = spread; ovl.hitMark = hitMark; ovl.killMark = killMark; ovl.critMark = critMark; ovl.prompt = pr;
     Render.drawOverlay(state, ovl);
-    if (Touch && Touch.active && Net.joined && me && me.alive) Touch.drawOverlay(og, scale * dpr, cam, Net.myPos());   // 投擲落點
+    if (Touch && Touch.active && Net.joined && me && me.alive) Touch.drawOverlay(og, vscale() * dpr, cam, Net.myPos());   // 投擲落點
 
     // HUD
     if (Net.joined && Net.mine && Net.me) {
       var r = Net.roster[Net.myId], mm = Net.me, alive = !!(Net.mine[6] & FL.ALIVE), h = hudS;
       h.hp = Net.mine[4]; h.alive = alive; h.st = Net.myStamina(); h.ex = Net.myExhausted(); h.ar = mm.ar || 0;
       h.w = Net.weapon; h.mag = mm.m; h.res = mm.r; h.rl = mm.rl;
-      h.skills = Net.skills; h.cds = mm.cds; h.ch = mm.ch; h.sk = mm.sk; h.th = mm.th || null; h.fb = mm.fb || 0; h.cb = mm.cb || 0; h.gg = mm.gg || 0;
+      h.skills = Net.skillsNow(); h.cds = mm.cds; h.ch = mm.ch; h.sk = mm.sk; h.ss = mm.ss === undefined ? -1 : mm.ss; h.fo = mm.fo || 0; h.th = mm.th || null; h.fb = mm.fb || 0; h.cb = mm.cb || 0; h.gg = mm.gg || 0;
       h.slots = slotList(); h.mode = Net.mode; h.mapName = PA.MAP.name; h.mstate = Net.match.state; h.left = Net.match.left; h.round = Net.match.round;
       h.kills = r ? r.kills : 0; h.deaths = r ? r.deaths : 0; h.room = Net.room; h.ping = Net.ping; h.fps = fps;
       h.players = playerCount; h.max = Net.maxPlayers; h.dt = dt;
@@ -554,7 +661,7 @@
     var k;
     if (full) { for (k in vis) delete vis[k]; nameCache = {}; }
     else for (k in vis) { vis[k].has = false; vis[k].downBy = 0; vis[k].grabTarget = 0; }
-    state.corpseN = 0; lastNum = {}; FX.reset(); camSnap = true; acc = 0; hitMark = 0;
+    state.corpseN = 0; lastNum = {}; FX.reset(); camSnap = true; acc = 0; hitMark = 0; zoomHold = 0;
     state.ents = EMPTY;
   }
 
@@ -649,7 +756,7 @@
   PA.Game = {
     boot: boot, state: state,
     debug: function () {
-      return { fps: fps, cam: { x: cam.x, y: cam.y }, scale: scale, ents: state.ents.length, corpses: state.corpseN, fx: FX.counts(),
+      return { fps: fps, cam: { x: cam.x, y: cam.y }, scale: scale, view: { w: View.w, h: View.h, z: viewZ }, ents: state.ents.length, corpses: state.corpseN, fx: FX.counts(),
         input: Input.enabled, slots: slotList().slice(), net: Net.debugState ? Net.debugState() : null, touch: Touch ? Touch.debug() : null };
     },
     // 給測試用：直接餵事件、跑一幀

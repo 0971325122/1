@@ -12,7 +12,8 @@ const { Bot, sleep, assert, near, test, group, IN, FL, STEP } = H;
 const W = require('../shared/weapons.js');
 const CFG = H.CFG;
 const MAP = require('../shared/map.js');
-const { WEAPONS, SKILL, SKILLS, THROWABLES } = W;
+const { WEAPONS, SKILLS, THROWABLES } = W;
+const FIST = WEAPONS[10].damage, FIST_SKILL = W.FIST_SKILL_BASE;      // V0.3：拳頭普通攻擊調弱成 10，拳頭技能仍以 20 為基準
 const PORT = 4310 + Math.floor(Math.random() * 40);
 const F = H.finder(MAP);
 const R_P = CFG.PLAYER_R;
@@ -60,18 +61,18 @@ const sum = (l) => l.reduce((n, e) => n + e[3], 0);
 
   // ================================================================== 拳頭
   group('第二階段：拳頭（獨立武器）');
-  await test('拳頭一拳 20、短距離、有擊退與受擊硬直', async () => {
+  await test('拳頭一拳 10（V0.3 調弱）、短距離、有擊退與受擊硬直', async () => {
     await duel(13); await A.weapon(10); A.clear();
     await A.tap(IN.FIRE);
     await A.waitFor(() => A.flags(B.id) & FL.FLINCH, 600, '乙出現受擊硬直');
     await sleep(500);
-    const h = hitsOn(A, B.id, 10); assert(h.length === 1 && h[0][3] === 20, '應該剛好一次 20 傷害：' + JSON.stringify(h.map((e) => e[3])));
-    const sb = await B.state(); assert(sb.hp === 80, '乙應剩 80，實際 ' + sb.hp);
+    const h = hitsOn(A, B.id, 10); assert(FIST === 10 && h.length === 1 && h[0][3] === 10, '應該剛好一次 10 傷害：' + JSON.stringify(h.map((e) => e[3])));
+    const sb = await B.state(); assert(sb.hp === 90, '乙應剩 90，實際 ' + sb.hp);
     const push = sb.x - (LX + 13); assert(push > 2 && push < 10, '拳頭擊退應該很小（約 5 px），實際 ' + push.toFixed(1));
     assert(!(A.flags(B.id) & FL.FLINCH), '硬直沒有結束');
     await duel(30); A.clear(); await A.tap(IN.FIRE); await sleep(400);
     assert(hitsOn(A, B.id).length === 0, '30 px 外不應該打得到（拳頭射程 ' + WEAPONS[10].range + '）');
-    return `乙 100 → 80，被推開 ${push.toFixed(1)} px；30 px 外打不到`;
+    return `乙 100 → 90，被推開 ${push.toFixed(1)} px；30 px 外打不到`;
   });
   await test('只打得到面前的人（有方向性）', async () => {
     for (const b of [A, B, C]) await b.reset();
@@ -89,11 +90,11 @@ const sum = (l) => l.reduce((n, e) => n + e[3], 0);
     assert(sw.map((e) => e[3]).join() === '0,1,2,3,0', '連段順序不對：' + sw.map((e) => e[3]).join());
     assert(sw.map((e) => e[4]).join() === '0,0,0,1,0', '只有第 4 拳是收尾：' + sw.map((e) => e[4]).join());
     const h = hitsOn(A, B.id, 10);
-    assert(h.length === 5 && h.every((e) => e[3] === 20), '應該 5 拳各 20：' + JSON.stringify(h.map((e) => e[3])));
+    assert(h.length === 5 && h.every((e) => e[3] === 10), '應該 5 拳各 10：' + JSON.stringify(h.map((e) => e[3])));
     assert(h.map((e) => e[11]).join() === '1,2,3,4,5', '連擊數應為 1 到 5：' + h.map((e) => e[11]).join());
     assert(h[3][13] === 1 && h[0][13] === 0, '命中事件沒有標出收尾');
     assert(A.me.cb === 5, 'HUD 連擊數應為 5，實際 ' + A.me.cb);
-    return '5 拳共 100 傷害，連擊數 5';
+    return '5 拳共 50 傷害，連擊數 5';
   });
   await test('連擊中斷：2.5 秒沒有新的命中就歸零並通知收尾', async () => {
     A.clear(); await sleep(CFG.COMBO_WINDOW * 1000 + 250);
@@ -117,6 +118,10 @@ const sum = (l) => l.reduce((n, e) => n + e[3], 0);
 
   // ================================================================== 拳環暴揍
   group('第二階段：拳環暴揍（Knuckle Barrage）');
+  // V0.3：技能跟著武器走。這幾組都拿著拳頭測，拳頭的三格指定成 [炎龍貫拳, 暴揍或痛扁, 超速]
+  await A.dbg({ cmd: 'skills', k: ['dragon', 'barrage', 'rush'] });
+  for (const b of [B, C]) await b.dbg({ cmd: 'skills', k: ['dragon', 'barrage', 'rush'] });
+  await A.weapon(10);
   let barrageNote = '';
   await test('完整流程：抓住正面的人、壓制 3 秒、每秒一拳共 3 × 20 = 60', async () => {
     await duel(14); A.clear(); B.clear();
@@ -178,25 +183,27 @@ const sum = (l) => l.reduce((n, e) => n + e[3], 0);
     assert(hitsOn(C, B.id).length === 0 && (await B.state()).hp === 100, '施放者死後乙還在受傷');
   });
   await test('同一個人不會被兩個人同時抓住（兩人同時發動只成立一個）', async () => {
-    await duel(14); await C.tp(LX + 28, LY, Math.PI); await sleep(90); A.clear(); C.clear();
+    await duel(14); await C.tp(LX + 28, LY, Math.PI); await C.weapon(10); await sleep(90); A.clear(); C.clear();
     A.once |= IN.SKILL2; C.once |= IN.SKILL2;
     await sleep(3400);
     const starts = fsEv(A, A.id, 1).concat(fsEv(A, C.id, 1)), whiffs = fsEv(A, A.id, 0).concat(fsEv(A, C.id, 0));
     assert(starts.length === 1, '應該只有一個人抓到，實際 ' + starts.length); assert(whiffs.length === 1, '另一個人應該揮空');
     const h = hitsOn(A, B.id, 17); assert(h.length === 3 && sum(h) === 60, '乙應該只吃 3 拳共 60，實際 ' + h.length + ' 拳 ' + sum(h));
     assert(h.every((e) => e[2] === starts[0][1]), '傷害來自不只一個人');
+    await C.weapon(5);
     return `${starts[0][1] === A.id ? '甲' : '丙'}抓到，另一人揮空；乙只受 60`;
   });
   await test('兩人面對面同時發動：只有一方成立，沒有互抓', async () => {
-    await duel(14); A.clear(); B.clear();
+    await duel(14); await B.weapon(10); A.clear(); B.clear();
     A.once |= IN.SKILL2; B.once |= IN.SKILL2;
     await sleep(3500);
     const starts = fsEv(A, A.id, 1).concat(fsEv(A, B.id, 1)); assert(starts.length === 1, '成立的抓取應該只有一個，實際 ' + starts.length);
     const sa = await A.state(), sb = await B.state();
     assert(sa.hp + sb.hp === 140, '兩人合計應該只損失 60，實際 ' + (200 - sa.hp - sb.hp));
+    await B.weapon(5);
   });
   await test('控制時間不能靠封包延長；剛被放開的人 2 秒內不能再被抓', async () => {
-    await duel(14); await C.tp(LX + 28, LY, Math.PI); await sleep(90); A.clear(); C.clear();
+    await duel(14); await C.tp(LX + 28, LY, Math.PI); await C.weapon(10); await sleep(90); A.clear(); C.clear();
     await A.tap(IN.SKILL2); await A.waitFor(() => fsEv(A, A.id, 1).length === 1, 500, '發動');
     const t0 = fsEv(A, A.id, 1)[0].t;
     // 施放者一直重按技能、亂送自製封包，想把控制拖長
@@ -209,12 +216,13 @@ const sum = (l) => l.reduce((n, e) => n + e[3], 0);
     await sleep(2600);
     assert(fsEv(A, A.id, 1).length === 1, '冷卻中還能再發動');
     assert(hitsOn(A, B.id).length === 3, '乙受到的拳數不是 3');
+    await C.weapon(5);
     return `重按與自製封包都沒用，壓制 ${(held / 1000).toFixed(2)} 秒`;
   });
 
   // ================================================================== 痛扁在地
   group('第二階段：痛扁在地（Ground Pound Combo）');
-  await A.dbg({ cmd: 'skills', k: ['skull', 'pound', 'rush'] });
+  await A.dbg({ cmd: 'skills', k: ['dragon', 'pound', 'rush'] });
   let poundNote = '';
   await test('完整流程：自動四連擊（三拳＋重拳收尾）各 20 共 80，不用連按', async () => {
     await duel(14); A.clear();
@@ -259,7 +267,7 @@ const sum = (l) => l.reduce((n, e) => n + e[3], 0);
     const en = fsEv(C, A.id, 2); assert(en.length === 1 && en[0][5] === 2, '應該因施放者死亡而中止');
     assert(hitsOn(C, B.id, 18).length === 1 && (await B.state()).hp === 80, '乙應該只吃到第 1 下');
   });
-  await A.dbg({ cmd: 'skills', k: ['skull', 'barrage', 'rush'] });
+  await A.dbg({ cmd: 'skills', k: ['dragon', 'barrage', 'rush'] });
 
   // ================================================================== 超速
   group('第二階段：超速（Overdrive Rush）');
@@ -271,7 +279,7 @@ const sum = (l) => l.reduce((n, e) => n + e[3], 0);
     await sleep(600);
     const st = fsEv(A, A.id, 1)[0], en = fsEv(A, A.id, 2)[0]; assert(st[2] === 3 && en[4] === B.id, '事件內容不對');
     const h = hitsOn(A, B.id); assert(h.length === 1 && h[0][3] === 60 && h[0][7] === 19, '應該剛好一次 60 傷害：' + JSON.stringify(h.map((e) => [e[3], e[7]])));
-    assert(h[0][3] === WEAPONS[10].damage * SKILLS.rush.damageMult, '不是拳頭傷害的 300%');
+    assert(h[0][3] === FIST_SKILL * SKILLS.rush.damageMult, '不是拳頭技能基準傷害的 300%');
     const sa = await A.state(), sb = await B.state();
     assert(sb.hp === 40, '乙應剩 40'); assert(sa.x > LX + 55 && sa.x < LX + 80, '甲應該停在撞到人的地方，實際 ' + (sa.x - LX).toFixed(1));
     assert(sb.x > LX + 80 + 25, '乙應該被撞飛，實際只退 ' + (sb.x - LX - 80).toFixed(1));
@@ -319,33 +327,81 @@ const sum = (l) => l.reduce((n, e) => n + e[3], 0);
     const sa = await A.state(), sb = await B.state(); assert(sa.hp + sb.hp === 140, '兩人合計損失不是 60');
     return '對衝時先撞到的一方得分，另一方的衝刺被打斷';
   });
-  await test('三個技能各自獨立冷卻（暴揍 10 秒、痛扁 12 秒、超速 8 秒、碎顱 8 秒）', async () => {
-    assert(SKILLS.barrage.cooldown === 10 && SKILLS.pound.cooldown === 12 && SKILLS.rush.cooldown === 8 && SKILL.cooldown === 8, '設定值不符規格');
+  await test('三個技能各自獨立冷卻（暴揍 10 秒、痛扁 12 秒、超速 8 秒、炎龍貫拳 9 秒）', async () => {
+    assert(SKILLS.barrage.cooldown === 10 && SKILLS.pound.cooldown === 12 && SKILLS.rush.cooldown === 8 && SKILLS.dragon.cooldown === 9, '設定值不符規格');
     await duel(14); A.clear();
     await A.tap(IN.SKILL2); await sleep(3300);          // 暴揍用掉了
     await A.tap(IN.SKILL3); await sleep(500);            // 超速不受影響
     assert(fsEv(A, A.id, 1).length === 2, '暴揍冷卻中，超速應該還能用');
-    A.bits = IN.SKILL; await sleep(1000); A.bits = 0; await sleep(500);   // 碎顱猛擊也不受影響
-    assert(A.ev('sk', (e) => e[1] === A.id && e[2] === 3).length === 1, '碎顱猛擊應該還能用');
-    const c = A.me.cds; assert(c[0] > 5 && c[1] > 4 && c[2] > 5, '三個冷卻應該各自倒數：' + JSON.stringify(c));
+    A.bits = IN.SKILL; await sleep(600); A.bits = 0; await sleep(700);    // 炎龍貫拳也不受影響（按住蓄力、放開出拳）
+    assert(A.ev('sk', (e) => e[1] === A.id && e[2] === 2 && e[3] === 5).length === 1, '炎龍貫拳應該還能用：' + JSON.stringify(A.ev('sk')));
+    const c = A.me.cds; assert(c[0] > 5 && c[1] > 3.5 && c[2] > 4.5, '三個冷卻應該各自倒數：' + JSON.stringify(c));
     assert(Math.abs(c[0] - c[1]) > 0.3 && Math.abs(c[1] - c[2]) > 0.3, '冷卻沒有各自獨立：' + JSON.stringify(c));
-    return 'HUD 冷卻 [碎顱, 暴揍, 超速] = ' + JSON.stringify(c);
+    return 'HUD 冷卻 [炎龍貫拳, 暴揍, 超速] = ' + JSON.stringify(c);
   });
 
-  // ================================================================== 碎顱猛擊
-  group('保留 V0.1：碎顱猛擊（Skull Crusher）');
-  await test('蓄力後近距離命中仍然是 90 傷害，有強擊退與暈眩；揮空也進冷卻', async () => {
-    assert(SKILL.damage === 90, '設定被改了');
-    await duel(20); A.clear();
-    A.bits = IN.SKILL; await sleep(950); A.bits = 0;
-    await A.waitFor(() => hitsOn(A, B.id, 9).length === 1, 900, '碎顱猛擊命中');
-    const h = hitsOn(A, B.id, 9)[0]; assert(h[3] === 90 && h[9] === 10 && h[13] === 1, '應該 90 傷害、乙剩 10：' + JSON.stringify(h));
-    assert(A.flags(B.id) & FL.STUN, '乙沒有被打暈'); await sleep(700);
-    assert((await B.state()).x > LX + 20 + 30, '擊退不夠強'); assert(A.me.cd > 6 && A.me.cd <= 8, '冷卻應約 8 秒');
-    assert(A.ev('sk', (e) => e[1] === A.id).map((e) => e[2]).join() === '1,2,3,4', '動作順序應為 蓄力→前搖→揮擊→命中收招');
-    await duel(200); A.clear(); A.bits = IN.SKILL; await sleep(950); A.bits = 0; await sleep(900);
-    assert(A.ev('sk', (e) => e[1] === A.id).map((e) => e[2]).join() === '1,2,3,5', '揮空的動作順序不對'); assert(A.me.cd > 6, '揮空沒有進冷卻');
-    return '乙 100 → 10；揮空冷卻 ' + A.me.cd.toFixed(1) + ' 秒';
+  // ================================================================== V0.3 新技能走真連線
+  group('V0.3：全員——處刑！和抽筋剝皮（真連線，和瀏覽器同一套協定）');
+  await test('全員——處刑！：輸入帶第 4 個數字（準心距離）→ 蓄滿 5 秒放開 → 跳到圓圈處 → 範圍傷害，三個客戶端都收到', async () => {
+    await A.dbg({ cmd: 'skills', k: ['execute', 'barrage', 'rush'] });
+    await duel(150, { bHp: 200 }); A.clear(); B.clear(); C.clear();
+    A.aimD = 150; A.bits = IN.SKILL;
+    await sleep(2500);
+    const mid = B.row(A.id);
+    assert(mid && (mid[6] & FL.CHARGE), '乙應該看得到甲在蓄力：' + JSON.stringify(mid));
+    assert(!(mid[6] & FL.CHARGED), '2.5 秒不該蓄滿');
+    await sleep(2800);
+    assert(B.row(A.id)[6] & FL.CHARGED, '5 秒後蓄滿旗標要亮');
+    assert(A.me.ch === 1, '自己的蓄力條應該滿了：' + A.me.ch);
+    A.bits = 0; await sleep(1500);
+    const up = B.ev('xl', (e) => e[1] === A.id && e[2] === 1)[0], down = B.ev('xl', (e) => e[1] === A.id && e[2] === 2)[0];
+    assert(up && down, '乙應該收到起跳和落地：' + JSON.stringify(B.ev('xl')));
+    assert(Math.abs(up[3] - (LX + 150)) <= 3 && Math.abs(up[4] - LY) <= 3, '落點應該在準心距離 150 的地方：' + JSON.stringify(up));
+    assert(C.ev('xl', (e) => e[1] === A.id).length === 2, '第三人也應該收到起跳和落地');
+    const h = hitsOn(A, B.id);
+    assert(h.length === 1 && h[0][3] === SKILLS.execute.damageMax, '乙在落點正中間，應該吃滿 ' + SKILLS.execute.damageMax + '：' + JSON.stringify(h));
+    const st = await A.state();
+    assert(Math.hypot(st.x - (LX + 150), st.y - LY) < 14, '甲應該落在圓圈附近：' + st.x + ',' + st.y);
+    assert(A.me.cds[0] > 17, '應該進 20 秒冷卻：' + JSON.stringify(A.me.cds));
+    A.aimD = null;
+    return '落點 (' + Math.round(up[3] - LX) + ', ' + Math.round(up[4] - LY) + ')、滯空 ' + up[5] + ' 秒、乙受到 ' + h[0][3] + '、冷卻剩 ' + A.me.cds[0];
+  });
+  await test('抽筋剝皮：拿匕首貼身蓄力 2 秒 → 抓住處刑三刀共 80，被抓的人動不了', async () => {
+    await duel(16, { bHp: 200 }); await A.weapon(2); A.clear(); B.clear();     // 2 = 匕首
+    assert(A.me.ks[0] === 'flay' && !A.me.ks[1] && !A.me.ks[2], '拿匕首時技能列應該是 [抽筋剝皮]：' + JSON.stringify(A.me.ks));
+    A.bits = IN.SKILL; await sleep(2250);
+    const g = fsEv(B, A.id, 1);
+    assert(g.length === 1 && g[0][2] === 6 && g[0][4] === B.id, '蓄滿 2 秒應該抓住乙：' + JSON.stringify(B.ev('fs')));
+    const bx = (await B.state()).x; B.bits = IN.RIGHT; await sleep(700); B.bits = 0;
+    assert(Math.abs((await B.state()).x - bx) < 3, '被抓的人不該走得動');
+    A.bits = 0; await sleep(1100);
+    const h = hitsOn(A, B.id), sum = h.reduce((n, e) => n + e[3], 0);
+    assert(h.length === 3 && sum === 80, '應該三刀共 80：' + JSON.stringify(h.map((e) => e[3])));
+    assert((await B.state()).hp === 120, '乙應該剩 120：' + (await B.state()).hp);
+    assert(fsEv(B, A.id, 2).length === 1, '處刑結束要通知');
+    assert(A.me.cds[0] > 11, '抽筋剝皮應該進 14 秒冷卻：' + JSON.stringify(A.me.cds));
+    await A.weapon(10);
+    assert(A.me.ks.join() === 'execute,barrage,rush', '換成拳頭，技能列要跟著換：' + JSON.stringify(A.me.ks));
+    await A.weapon(2);
+    assert(A.me.ks[0] === 'flay' && A.me.cds[0] > 10, '換武器再換回匕首，抽筋剝皮的冷卻不該重置：' + JSON.stringify(A.me.cds));
+    const left = A.me.cds[0];
+    await A.weapon(10);
+    await A.dbg({ cmd: 'skills', k: ['dragon', 'barrage', 'rush'] });
+    return '三刀 ' + h.map((e) => e[3]).join(' + ') + ' = ' + sum + '；換成拳頭再換回匕首，抽筋剝皮冷卻還剩 ' + left;
+  });
+
+  // ================================================================== 碎顱猛擊（V0.3 拿掉）
+  group('V0.3：碎顱猛擊已經拿掉');
+  await test('沒有碎顱猛擊：設定裡只剩一個不能用的佔位，拿什麼武器按技能鍵都打不出它的傷害', async () => {
+    assert(W.SKILL === null && WEAPONS[9].type === 'retired', '碎顱猛擊的設定還在');
+    assert(!SKILLS.skull && Object.keys(SKILLS).join() === 'barrage,pound,rush,execute,dragon,flay,headshot', '技能表不對：' + Object.keys(SKILLS).join());
+    await duel(20); await A.weapon(5); A.clear();        // 手槍沒有技能
+    A.bits = IN.SKILL; await sleep(950); A.bits = 0; await sleep(900);
+    assert(A.ev('sk', (e) => e[1] === A.id).length === 0 && fsEv(A, A.id).length === 0, '手槍不該有技能');
+    assert(hitsOn(A, B.id).length === 0 && (await B.state()).hp === 100, '乙不該受傷');
+    assert(A.me.ks.every((k) => !k), '拿手槍時技能列應該是空的：' + JSON.stringify(A.me.ks));
+    await A.weapon(10);
+    return '手槍按 Q 沒有反應，技能列是空的';
   });
 
   // ================================================================== 街機式戰鬥
@@ -381,11 +437,11 @@ const sum = (l) => l.reduce((n, e) => n + e[3], 0);
     await A.tap(IN.FIRE); await sleep(400);
     let h = hitsOn(A, B.id, 5); assert(h.length === 1 && h[0][3] === 30 && h[0][10] === 1, '手槍暴擊應為 30：' + JSON.stringify(h.map((e) => [e[3], e[10]])));
     await duel(13, { bHp: 100000 }); await A.weapon(10); A.clear(); await A.tap(IN.FIRE); await sleep(400);
-    h = hitsOn(A, B.id, 10); assert(h.length === 1 && h[0][3] === 30 && h[0][10] === 1, '拳頭暴擊應為 30');
+    h = hitsOn(A, B.id, 10); assert(h.length === 1 && h[0][3] === 15 && h[0][10] === 1, '拳頭暴擊應為 15');
     await duel(14, { bHp: 100000 }); A.clear(); await A.tap(IN.SKILL3); await sleep(700);
     h = hitsOn(A, B.id, 19); assert(h.length === 1 && h[0][3] === 60 && h[0][10] === 0, '超速不應該暴擊');
     await A.dbg({ cmd: 'crit', mode: 'off' });
-    return '手槍 20 → 30、拳頭 20 → 30；超速維持 60';
+    return '手槍 20 → 30、拳頭 10 → 15；超速維持 60';
   });
   await test('暴擊機率約 5%（衝鋒槍連打 200 發統計）', async () => {
     await A.dbg({ cmd: 'crit', mode: 'normal' });
@@ -432,7 +488,7 @@ const sum = (l) => l.reduce((n, e) => n + e[3], 0);
   // ================================================================== 武器
   group('武器：16 把武器的實際傷害與差異');
   await test('每把武器打一下的傷害都符合規格表', async () => {
-    const spec = { fists: 20, bat: 30, katana: 35, dagger: 20, machete: 45, shield: 15, fireaxe: 45, hammer: 50, polearm: 30,
+    const spec = { fists: 10, bat: 30, katana: 35, dagger: 20, machete: 45, shield: 15, fireaxe: 45, hammer: 50, polearm: 30,
       pistol: 20, rifle: 15, sniper: 85, shotgun: 12, smg: 12, lmg: 18, revolver: 40 };
     const out = [];
     for (const id of Object.keys(spec)) {

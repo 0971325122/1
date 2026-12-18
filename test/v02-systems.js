@@ -39,7 +39,7 @@ const J = JSON.stringify;
 const eq = (a, b) => J(a) === J(b);
 const sum = (l, f) => l.reduce((n, e) => n + f(e), 0);
 const NOEQ = { h: null, b: null, x: null };
-const lo = (o) => Object.assign({ p: 'pistol', s: 'fists', k: [null, null, null], t: 'frag', e: NOEQ }, o || {});   // 沒有裝備、沒有技能的基本配置
+const lo = (o) => Object.assign({ p: 'pistol', s: 'fists', k: ['barrage', 'rush', 'dragon'], t: 'frag', e: NOEQ }, o || {});   // 沒有裝備的基本配置（V0.3：k 是為拳頭選的三個技能，一定填滿）
 
 // ---------------------------------------------------------------- 伺服器與機器人的管理（不管成功失敗，最後一律關掉）
 const servers = [];
@@ -142,9 +142,9 @@ function trackItems(bot) {
     const MAP = MAPS.byId.ruins, lane = H.finder(MAP).lane(330, true), LX = lane.x + 60, LY = lane.y, park = parking(MAP, lane, 4);
     const L1 = { p: 'rifle', s: 'katana', k: ['barrage', 'pound', 'rush'], t: 'smoke', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } };
     const BAD = { p: 'katana', s: 'rifle', k: ['rush', 'rush', 'nope', 'skull'], t: 'nuke', e: { h: 'light_vest', b: 'helmet', x: 'jetpack' }, hax: 1 };
-    const BAD_FIXED = { p: 'pistol', s: 'fists', k: ['rush', null, null], t: null, e: NOEQ };
+    const BAD_FIXED = { p: 'pistol', s: 'fists', k: ['rush', 'barrage', 'dragon'], t: null, e: NOEQ };   // V0.3：k = 為拳頭選的三個技能，一定填滿
     const DUP = { p: 'sniper', s: 'pistol', k: ['skull', 'skull', 'skull'], t: 'flash', e: { h: 'tac_helmet', b: 'heavy_vest', x: 'ammo_rig' } };
-    const DUP_FIXED = { p: 'sniper', s: 'fists', k: ['skull', null, null], t: 'flash', e: { h: 'tac_helmet', b: 'heavy_vest', x: 'ammo_rig' } };
+    const DUP_FIXED = { p: 'sniper', s: 'fists', k: ['barrage', 'rush', 'dragon'], t: 'flash', e: { h: 'tac_helmet', b: 'heavy_vest', x: 'ammo_rig' } };
     const A = mk('配置甲', port), B = mk('配置乙', port), C = mk('配置丙', port);
     const room = { mode: 'ffa', map: 'ruins' };
 
@@ -153,22 +153,23 @@ function trackItems(bot) {
       assert(r.ok && r.legacy === false && r.free === false && r.mode === 'ffa' && r.map === 'ruins', '加入正式房間失敗：' + J(r));
       assert(eq(r.loadout, L1), '伺服器回覆的配置不一樣：' + J(r.loadout));
       assert(eq(r.slots, [WI.rifle, WI.katana]), '武器欄應為 [步槍, 武士刀]：' + J(r.slots));
-      assert(eq(r.skills, L1.k), '技能欄不對：' + J(r.skills));
+      assert(eq(r.fk, L1.k), '為拳頭選的技能不對：' + J(r.fk));
+      assert(eq(r.skills, [null, null, null]), '手上是步槍，步槍沒有技能，技能列應該是空的：' + J(r.skills));
       await A.waitFor(() => A.me && A.me.sl, 1000, '第一張快照');
       await A.dbg({ cmd: 'match', limits: false });
       const st = await A.state();
       assert(eq(A.me.sl, [WI.rifle, WI.katana]) && st.w === WI.rifle, '快照裡的武器欄或手上的武器不對：' + J(A.me.sl) + ' / ' + st.w);
       assert(eq(A.me.th, [THROWABLES.smoke.code, THROWABLES.smoke.count]), '投擲物應為 2 顆煙霧彈：' + J(A.me.th));
       assert(A.me.ar === 30 && A.me.m === 30 && A.me.r === 120, '護甲或彈藥不對：' + J([A.me.ar, A.me.m, A.me.r]));
-      return `武器欄 ${J(r.slots)}（步槍、武士刀），技能 ${L1.k.join('/')}，煙霧彈 ×2，護甲 30`;
+      return `武器欄 ${J(r.slots)}（步槍、武士刀），拳頭技能 ${L1.k.join('/')}（沒帶拳頭用不到），煙霧彈 ×2，護甲 30`;
     });
 
     await test('不合法的配置由伺服器改成合法的，回覆的就是改過之後的內容', async () => {
       const rb = await B.join(Object.assign({ loadout: BAD }, room)), rc = await C.join(Object.assign({ loadout: DUP }, room));
       assert(rb.ok && rc.ok && rb.room === A.room && rc.room === A.room, '加入失敗');
-      assert(eq(rb.loadout, BAD_FIXED), '槍放副武器欄／近戰放主武器欄／4 個技能含重複與不存在的／不存在的投擲物／裝備放錯欄位，應改成 ' + J(BAD_FIXED) + '，實際 ' + J(rb.loadout));
+      assert(eq(rb.loadout, BAD_FIXED), '槍放副武器欄／近戰放主武器欄／4 個技能含重複、不存在的和已經拿掉的碎顱猛擊／不存在的投擲物／裝備放錯欄位，應改成 ' + J(BAD_FIXED) + '，實際 ' + J(rb.loadout));
       assert(eq(rb.slots, [WI.pistol, WI.fists]), '乙的武器欄應為 [手槍, 拳頭]：' + J(rb.slots));
-      assert(eq(rc.loadout, DUP_FIXED), '三個一樣的技能只留一個、副武器的槍換成拳頭，應為 ' + J(DUP_FIXED) + '，實際 ' + J(rc.loadout));
+      assert(eq(rc.loadout, DUP_FIXED), '舊配置的碎顱猛擊自動換成拳頭技能、副武器的槍換成拳頭，應為 ' + J(DUP_FIXED) + '，實際 ' + J(rc.loadout));
       assert(eq(rc.slots, [WI.sniper, WI.fists]), '丙的武器欄應為 [狙擊步槍, 拳頭]：' + J(rc.slots));
       // 再用幾個一次性的連線送更離譜的東西
       const more = [
@@ -176,7 +177,7 @@ function trackItems(bot) {
         ['配置是空陣列', [], W.LOADOUT.defaults],
         ['技能欄不是陣列、裝備是字串、投擲物是數字', { p: 'smg', k: 'rush', e: 'helmet', t: 5 }, { p: 'smg', s: 'fists', k: W.LOADOUT.defaults.k, t: null, e: NOEQ }],
         ['主副武器都是技能或投擲物的代號', { p: 'frag', s: 'overdrive_rush', k: [null, 'pound', 'pound'], t: 'smoke', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } },
-          { p: 'pistol', s: 'fists', k: [null, 'pound', null], t: 'smoke', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } }]
+          { p: 'pistol', s: 'fists', k: ['barrage', 'pound', 'rush'], t: 'smoke', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } }]
       ];
       for (const [what, send, fixed] of more) {
         const x = mk('亂填', port), r = await x.join(Object.assign({ loadout: send }, room));
@@ -186,7 +187,7 @@ function trackItems(bot) {
       }
       await sleep(150);
       const sb = await B.state(), sc = await C.state();
-      assert(eq(sb.lo, BAD_FIXED) && eq(sb.k, ['rush', null, null]) && sb.armor === 0 && eq(B.me.th, [0, 0]), '乙實際拿到的裝備和回覆不一致：' + J([sb.lo, sb.k, sb.armor, B.me.th]));
+      assert(eq(sb.lo, BAD_FIXED) && eq(sb.fk, ['rush', 'barrage', 'dragon']) && eq(sb.k, [null, null, null]) && sb.armor === 0 && eq(B.me.th, [0, 0]), '乙實際拿到的裝備和回覆不一致：' + J([sb.lo, sb.fk, sb.k, sb.armor, B.me.th]));
       assert(sc.armor === 60 && eq(C.me.th, [THROWABLES.flash.code, 3]) && C.me.r === Math.round(WEAPONS[WI.sniper].reserve * 1.5), '丙的裝備效果不對：' + J([sc.armor, C.me.th, C.me.r]));
       return `6 種亂填的配置都被改成合法的；例：${J(BAD.k)} → ${J(BAD_FIXED.k)}`;
     });
@@ -210,45 +211,57 @@ function trackItems(bot) {
       return `伺服器回覆「${r.error}」，配置不變`;
     });
 
-    await test('只能用裝備的技能：技能鍵對應各自的欄位，空欄和沒裝的技能按了沒反應；拳頭技能要帶著拳頭才能用', async () => {
+    await test('技能跟著手上的武器走：拿拳頭才有拳頭的三個技能，拿狙擊步槍只有瞄準眉心，手槍、步槍、武士刀沒有技能', async () => {
       const D = mk('配置丁', port);
       const rd = await D.join(Object.assign({ loadout: lo({ k: ['barrage', 'pound', 'rush'] }) }, room));
-      assert(rd.ok && eq(rd.slots, [WI.pistol, WI.fists]) && eq(rd.skills, ['barrage', 'pound', 'rush']), '丁加入失敗：' + J(rd));
+      assert(rd.ok && eq(rd.slots, [WI.pistol, WI.fists]) && eq(rd.fk, ['barrage', 'pound', 'rush']) && eq(rd.skills, [null, null, null]), '丁加入失敗：' + J(rd));
       const all = [A, B, C, D];
       async function solo(b) {                         // b 一個人站在走道上，其他人回停放位置
         for (const x of all) await x.ready();
         for (let i = 0; i < all.length; i++) { if (all[i] === b) await b.tp(LX, LY, 0); else await all[i].tp(park[i].x, park[i].y, 0); }
         await sleep(90); b.clear();
       }
-      // 丁：手槍 + 拳頭，[暴揍, 痛扁, 超速]，沒有碎顱猛擊
+      const three = async (b) => { await b.tap(IN.SKILL); await sleep(380); await b.tap(IN.SKILL2); await sleep(380); await b.tap(IN.SKILL3); await sleep(500); };
+      // 丁：手槍 + 拳頭 [暴揍, 痛扁, 超速]。拿手槍時三個鍵都沒反應；換成拳頭才有
       await solo(D);
-      assert(eq(D.me.cds, [0, 0, 0]), '丁的冷卻顯示應為 [0, 0, 0]：' + J(D.me.cds));
-      await D.tap(IN.SKILL); await sleep(380); await D.tap(IN.SKILL2); await sleep(380); await D.tap(IN.SKILL3); await sleep(500);
+      assert(eq(D.me.cds, [-1, -1, -1]) && D.me.ks.every((k) => !k), '丁拿手槍時技能列應該是空的：' + J([D.me.ks, D.me.cds]));
+      await three(D);
+      assert(ownEv(D, 'fs').length === 0 && ownEv(D, 'sk').length === 0, '手槍沒有技能，按了卻有反應：' + J(D.events));
+      await D.weapon(WI.fists); D.clear();
+      assert(eq(D.me.ks, ['barrage', 'pound', 'rush']) && eq(D.me.cds, [0, 0, 0]), '丁換成拳頭後的技能列不對：' + J([D.me.ks, D.me.cds]));
+      await three(D);
       const fd = ownEv(D, 'fs').filter((e) => e[3] !== 2).map((e) => e[2] + ':' + e[3]);
       assert(fd.join() === '1:0,2:0,3:1', '丁的三個技能鍵應該依序是 暴揍（揮空）、痛扁（揮空）、超速：' + fd.join());
-      D.bits = IN.SKILL; await sleep(1000); D.bits = 0; await sleep(300);
-      assert(ownEv(D, 'sk').length === 0, '丁沒有裝碎顱猛擊卻放得出來');
-      // 乙：[超速, 空, 空]
+      assert(ownEv(D, 'sk').length === 0, '丁沒有選蓄力技能卻進了蓄力');
+      // 乙：手槍 + 拳頭 [超速, 暴揍, 炎龍貫拳]（亂填的配置被補滿）。拳頭的 Q 是超速
       await solo(B);
-      assert(eq(B.me.cds, [0, -1, -1]), '乙的冷卻顯示應為 [0, -1, -1]：' + J(B.me.cds));
-      await B.tap(IN.SKILL2); await sleep(300); await B.tap(IN.SKILL3); await sleep(300);
-      assert(ownEv(B, 'fs').length === 0 && ownEv(B, 'sk').length === 0, '空的技能欄按了有反應：' + J(B.events));
+      await B.weapon(WI.fists); B.clear();
+      assert(eq(B.me.ks, ['rush', 'barrage', 'dragon']), '乙的拳頭技能列不對：' + J(B.me.ks));
       await B.tap(IN.SKILL); await sleep(500);
       const fb = ownEv(B, 'fs').map((e) => e[2] + ':' + e[3]);
       assert(fb.join() === '3:1,3:2', '乙的第一個技能鍵應該是超速：' + fb.join());
-      // 丙：[碎顱猛擊, 空, 空]
+      // 丙：狙擊步槍 + 拳頭。拿狙擊步槍時只有 Q 的瞄準眉心；換成拳頭就關掉，冷卻留著
       await solo(C);
+      assert(eq(C.me.ks, ['headshot', null, null]) && eq(C.me.cds, [0, -1, -1]), '丙拿狙擊步槍時的技能列不對：' + J([C.me.ks, C.me.cds]));
       await C.tap(IN.SKILL2); await sleep(300); await C.tap(IN.SKILL3); await sleep(300);
-      assert(ownEv(C, 'fs').length === 0 && ownEv(C, 'sk').length === 0, '丙沒有裝的技能按了有反應');
-      C.bits = IN.SKILL; await sleep(1000); C.bits = 0; await sleep(800);
-      assert(ownEv(C, 'sk').map((e) => e[2]).join() === '1,2,3,5' && ownEv(C, 'fs').length === 0, '丙的碎顱猛擊沒有正常揮出：' + ownEv(C, 'sk').map((e) => e[2]).join());
-      // 甲：步槍 + 武士刀，裝了三個拳頭技能但沒有帶拳頭 → 伺服器的規則是「拳頭技能要帶著拳頭才能用」，按了沒反應、也不進冷卻
+      assert(ownEv(C, 'fs').length === 0 && ownEv(C, 'sk').length === 0, '丙沒有的技能按了有反應');
+      await C.tap(IN.SKILL); await sleep(300);
+      assert(ownEv(C, 'sk').map((e) => e[2] + ':' + e[3]).join() === '3:7' && C.me.fo > 3, '丙的瞄準眉心沒有開起來：' + J(ownEv(C, 'sk')));
+      await C.weapon(WI.fists);
+      assert(ownEv(C, 'sk').map((e) => e[2]).join() === '3,4' && C.me.fo === 0, '換武器後瞄準眉心應該關掉：' + J(ownEv(C, 'sk')));
+      assert(eq(C.me.ks, ['barrage', 'rush', 'dragon']) && eq(C.me.cds, [0, 0, 0]), '丙換成拳頭後的技能列不對：' + J([C.me.ks, C.me.cds]));
+      await C.weapon(WI.sniper);
+      assert(C.me.cds[0] > 10 && C.me.cds[0] <= SKILLS.headshot.cooldown, '換回狙擊步槍，瞄準眉心的冷卻應該還在：' + J(C.me.cds));
+      // 甲：步槍 + 武士刀，兩把都沒有技能 → 按了沒反應、也不進冷卻
       await solo(A);
-      await A.tap(IN.SKILL); await sleep(300); await A.tap(IN.SKILL2); await sleep(300); await A.tap(IN.SKILL3); await sleep(400);
+      await three(A);
       const sa = await A.state();
-      assert(ownEv(A, 'fs').length === 0 && sa.w === WI.rifle && eq(A.me.cds, [0, 0, 0]), '甲沒有帶拳頭卻放出了拳頭技能：' + J(ownEv(A, 'fs')));
+      assert(ownEv(A, 'fs').length === 0 && ownEv(A, 'sk').length === 0 && sa.w === WI.rifle && eq(A.me.cds, [-1, -1, -1]), '甲沒有帶有技能的武器卻放出了技能：' + J(ownEv(A, 'fs')));
+      await A.weapon(WI.katana); A.clear(); await three(A);
+      assert(ownEv(A, 'fs').length === 0 && ownEv(A, 'sk').length === 0, '武士刀沒有技能，按了卻有反應');
+      await A.weapon(WI.rifle);
       D.leave(); await sleep(120);
-      return '丁（帶拳頭）3 個拳頭技能各對各的鍵；乙只有超速；丙只有碎顱猛擊；甲副武器是武士刀，拳頭技能按了沒反應';
+      return '丁、乙換成拳頭才有三個拳頭技能；丙拿狙擊步槍只有瞄準眉心，換武器就關掉、冷卻留著；甲的步槍和武士刀沒有技能';
     });
 
     await test('死亡重生後配置還在（武器欄、技能、裝備），彈藥、護甲、投擲物補滿', async () => {
@@ -271,7 +284,7 @@ function trackItems(bot) {
       near(wait, CFG.RESPAWN_TIME * 1000, 300, '重生時間（毫秒）');
       await sleep(80);
       const st = await A.state();
-      assert(eq(st.lo, L1) && eq(st.slots, [WI.rifle, WI.katana]) && eq(st.k, L1.k), '重生後配置變了：' + J([st.lo, st.slots, st.k]));
+      assert(eq(st.lo, L1) && eq(st.slots, [WI.rifle, WI.katana]) && eq(st.fk, L1.k), '重生後配置變了：' + J([st.lo, st.slots, st.fk]));
       assert(st.hp === 100 && st.armor === 30 && eq(st.thr, { id: 'smoke', n: 2 }), '重生後沒有補滿：' + J([st.hp, st.armor, st.thr]));
       A.socket.emit('w', WI.rifle); await sleep(120);
       assert(A.me.m === 30 && A.me.r === 120, '重生後彈藥沒有補滿：' + J([A.me.m, A.me.r]));
@@ -859,8 +872,11 @@ function trackItems(bot) {
         const idB = await mkItem(A, 'weapon', 'bat', P.x - 5, P.y, 6); A.socket.emit('u');
         await A.waitFor(() => A.ev('got', (e) => e[4] === idB).length === 1, 600, '撿起球棒'); await sleep(100);
         assert(eq((await A.state()).slots, [WI.bat, WI.fists]), '球棒應該換掉武士刀：' + J((await A.state()).slots));
-        // 拳頭技能（超速）可以用：300% 拳頭傷害
+        // 拳頭技能（超速）可以用，但要把拳頭拿在手上（V0.3：技能跟著武器走）：拿球棒按了沒反應
         await A.ready(); await B.ready(); await A.tp(P.x, P.y, 0); await B.tp(P.x + 60, P.y, Math.PI); await sleep(100); A.clear();
+        await A.tap(IN.SKILL3); await sleep(400);
+        assert(ownEv(A, 'fs').length === 0 && hitsOn(A, B.id).length === 0, '球棒沒有技能，按了卻有反應');
+        await A.weapon(WI.fists); A.clear();
         await A.tap(IN.SKILL3); await sleep(500);
         const hr = hitsOn(A, B.id);
         assert(hr.length === 1 && hr[0][3] === 60 && hr[0][7] === SKILLS.rush.w, '超速應該造成 60：' + J(hr));
@@ -899,7 +915,7 @@ function trackItems(bot) {
         // 近戰也是 2 倍
         await A.ready(); await B.ready(); await B.tp(P.x + 14, P.y, Math.PI); A.socket.emit('w', WI.fists); await sleep(420); A.clear();
         await A.tap(IN.FIRE); await sleep(300);
-        const hf = hitsOn(A, B.id); assert(hf.length === 1 && hf[0][3] === 40, '拳頭應該是 40：' + J(hf));
+        const hf = hitsOn(A, B.id); assert(hf.length === 1 && hf[0][3] === 20, '拳頭應該是 20（V0.3 的 10 × 2）：' + J(hf));
         // 3 槍擊倒（20 × 2 × 3 ≥ 100），時間到結算
         A.socket.emit('w', WI.pistol); await sleep(420); await B.ready(); await B.tp(P.x + 28, P.y, Math.PI); await sleep(80); A.clear();
         for (let i = 0; i < 3; i++) { await A.tap(IN.FIRE); await sleep(330); }
@@ -908,7 +924,7 @@ function trackItems(bot) {
         const end = await waitEv(B, 'end', 1500, '結算');
         assert(end[1] === A.id && end[2] === 'time' && eq(end[3].map((r) => [r[0], r[2], r[3]]), [[A.id, 1, 0], [B.id, 0, 1]]), '應該是甲獲勝：' + J(end));
         assert(X.match[0] === 1 && evs(X, 'end').length === 0, '隔壁的自由混戰房不該跟著結算');
-        return '同時開槍：高傷害房 40、40（拳頭 40，手槍 3 發擊倒），自由混戰房 20、20；時間到由 1 殺的甲獲勝';
+        return '同時開槍：高傷害房 40、40（拳頭 20，手槍 3 發擊倒），自由混戰房 20、20；時間到由 1 殺的甲獲勝';
       } finally { await leaveAll(all); }
     });
   });
@@ -996,7 +1012,9 @@ function trackItems(bot) {
     let srv = await startServer('資料庫伺服器', ENV), port = srv.port;
     const DEF = Loadout.normalize(null);
     const P1 = lo();                                                           // 第 1 組：手槍＋拳頭（下面的戰績測試用這一組）
-    const P2 = { p: 'sniper', s: 'katana', k: ['skull', 'rush', null], t: 'smoke', e: { h: 'tac_helmet', b: 'heavy_vest', x: 'ammo_rig' } };
+    // V0.2 存下來的舊配置（技能欄有碎顱猛擊和空欄）→ V0.3 自動轉成「為拳頭選的三個技能」
+    const P2_OLD = { p: 'sniper', s: 'katana', k: ['skull', 'rush', null], t: 'smoke', e: { h: 'tac_helmet', b: 'heavy_vest', x: 'ammo_rig' } };
+    const P2 = Object.assign({}, P2_OLD, { k: ['barrage', 'rush', 'dragon'] });
     let X = mk('資料甲', port), creds = null, saved = null;
     const names = { X: '資料甲', W: '資料乙', Y: '資料丙', Z: '資料丁' };
     let boardRows = null, finalX = null;
@@ -1027,7 +1045,7 @@ function trackItems(bot) {
         const list = [
           { name: '突擊', data: { p: 'rifle', s: 'machete', k: ['barrage', 'pound', 'rush'], t: 'frag', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } } },
           { name: '手槍拳頭', data: P1 },
-          { name: '一二三四五六七八九十甲乙丙丁戊', data: P2 },
+          { name: '一二三四五六七八九十甲乙丙丁戊', data: P2_OLD },
           { name: '<b>壞  名字</b>', data: { p: 'katana', s: 'rifle', k: ['rush', 'rush', 'nuke', 'skull'], t: 'nuke', e: { h: 'heavy_vest', b: 'helmet', x: 'ammo_rig' } } },
           { name: '', data: null },
           { name: 123, data: 'x' },
@@ -1039,8 +1057,8 @@ function trackItems(bot) {
         assert(L.length === 6 && eq(L.map((l) => l.slot), [0, 1, 2, 3, 4, 5]), '最多只能存 6 組：' + L.length);
         assert(eq(L.map((l) => l.name), ['突擊', '手槍拳頭', '一二三四五六七八九十甲乙', 'b壞 名字/b', '配置 5', '配置 6']), '名稱整理不對：' + J(L.map((l) => l.name)));
         assert(L.every((l) => Array.from(l.name).length <= 12 && !/[<>&"'`\\]/.test(l.name)), '名稱超過 12 字或有危險字元');
-        assert(eq(L[0].data, list[0].data) && eq(L[1].data, P1) && eq(L[2].data, P2), '合法的配置應該原樣存下來：' + J(L.slice(0, 3).map((l) => l.data)));
-        assert(eq(L[3].data, { p: 'pistol', s: 'fists', k: ['rush', null, null], t: null, e: { h: null, b: null, x: 'ammo_rig' } }), '不合法的配置應該被整理：' + J(L[3].data));
+        assert(eq(L[0].data, list[0].data) && eq(L[1].data, P1) && eq(L[2].data, P2), '合法的配置應該原樣存下來，舊配置的技能欄自動轉換：' + J(L.slice(0, 3).map((l) => l.data)));
+        assert(eq(L[3].data, { p: 'pistol', s: 'fists', k: ['rush', 'barrage', 'dragon'], t: null, e: { h: null, b: null, x: 'ammo_rig' } }), '不合法的配置應該被整理：' + J(L[3].data));
         assert(eq(L[4].data, DEF) && eq(L[5].data, DEF), '空的配置應該變成預設值');
         assert(L.every((l) => eq(l.data, Loadout.normalize(l.data))) && r.profile.active === 2, '存下來的每一組都應該是合法配置，選用第 3 組');
         // 格式不對或空的清單：原本存的不會被改掉
@@ -1310,7 +1328,7 @@ function trackItems(bot) {
     try {
       const MAP = MAPS.byId.ruins, lane = H.finder(MAP).lane(330, true), LX = lane.x + 60, LY = lane.y;
       const room = { mode: 'ffa', map: 'ruins' };
-      const LA = { p: 'rifle', s: 'katana', k: ['skull', null, 'rush'], t: 'flash', e: { h: 'tac_helmet', b: 'light_vest', x: null } };
+      const LA = { p: 'rifle', s: 'katana', k: ['barrage', 'dragon', 'rush'], t: 'flash', e: { h: 'tac_helmet', b: 'light_vest', x: null } };
       const evs = (bot, type, id, m) => bot.events.slice(m || 0).filter((e) => e[0] === type && e[1] === id);
       const ro = (bot, id) => bot.roster.find((r) => r[0] === id);
       // 心跳測試用的兩個人先連上（伺服器每 2 秒量一次延遲），等一下再看結果
@@ -1344,7 +1362,7 @@ function trackItems(bot) {
         const old = A; A = mk('斷線甲', port); B.clear();
         const r = await A.join({ resume: { room: ja.room, rk: ja.rk } });
         assert(r.ok && r.resumed === true && r.id === ja.id && r.room === ja.room && r.rk === ja.rk, '應該接回原本的角色：' + J(r));
-        assert(eq(r.loadout, LA) && eq(r.slots, [WI.rifle, WI.katana]) && eq(r.skills, LA.k) && r.mode === 'ffa' && r.map === 'ruins', '配置應該還在：' + J([r.loadout, r.slots, r.skills]));
+        assert(eq(r.loadout, LA) && eq(r.slots, [WI.rifle, WI.katana]) && eq(r.fk, LA.k) && r.mode === 'ffa' && r.map === 'ruins', '配置應該還在：' + J([r.loadout, r.slots, r.fk]));
         await B.waitFor(() => evs(B, 'back', A.id).length === 1, 800, '回來的通知');
         await A.waitFor(() => A.snap && A.row(A.id) && (A.flags() & FL.ALIVE), 1500, '重新上場'); await sleep(120);
         const st = await A.state(), rr = ro(B, A.id);
@@ -1495,6 +1513,7 @@ function trackItems(bot) {
         assert(jc.ok && jc.mode === 'ffa' && jc.legacy === false && jc.free === false && eq(jc.slots, [WI.pistol, WI.fists]), '不指定模式應該是正式的自由混戰房（不是自由軍火的測試房）：' + J(jc));
         C.leave();
         await A.waitFor(() => A.snap && A.row(A.id) && B.snap && B.row(A.id) && A.match[0] === 1, 1500, '快照');
+        await A.waitFor(() => A.roster && A.roster.length === 2, 1500, '第三個人離開後名單更新');   // 等名單穩定再比對前後
         const before = { a: A.row(A.id).slice(1, 5), b: B.row(B.id).slice(1, 5), ro: J(A.roster), m: A.match[0] };
         const cmds = [{ cmd: 'hp', hp: 1 }, { cmd: 'tp', x: 100, y: 136 }, { cmd: 'kills', n: 29 }, { cmd: 'match', score: 1, time: 0.1 }, { cmd: 'loadout', loadout: { p: 'sniper' } }, { cmd: 'item', kind: 'weapon', sub: 'lmg', x: 100, y: 136 }, { cmd: 'crit', mode: 'always' }, { cmd: 'state' }];
         const n0 = A.items.length;
@@ -1641,7 +1660,8 @@ function trackItems(bot) {
         assert(shots.length >= 7 && shots.length <= Math.floor(2 / cd) + 1, '2 秒內的開槍次數不對：' + shots.length);
         assert(Math.min(...gapsF) >= Math.floor(cd / CFG.DT), '兩槍的間隔比武器冷卻還短：' + J(gapsF));
         assert(G.me.m === WEAPONS[WI.pistol].mag - shots.length, '彈匣數量和開槍次數對不起來：' + J([G.me.m, shots.length]));
-        // 技能：超速冷卻 8 秒、暴揍揮空冷卻 2 秒。2.4 秒內交替狂按兩個技能鍵
+        // 技能：超速冷卻 8 秒、暴揍揮空冷卻 2 秒。2.4 秒內交替狂按兩個技能鍵（V0.3：拳頭技能要把拳頭拿在手上）
+        await G.weapon(WI.fists);
         const t0 = Date.now();
         const sentK = await drive(G, 90, 2400, (k) => [IN.SKILL3, 0, IN.SKILL, 0][k % 4]);
         await sleep(150);
@@ -1666,7 +1686,8 @@ function trackItems(bot) {
       for (const b of P) { const r = await b.join({ mode: 'ffa', map: 'ruins', loadout: LK }); assert(r.ok && r.room === P[0].room, '加入失敗'); }
       await P[0].dbg({ cmd: 'match', limits: false });
       const log = stamp(P[0]);
-      const FIST = WEAPONS[WI.fists].damage;
+      const FIST = W.FIST_SKILL_BASE;                                           // 拳頭技能的基準傷害 20（V0.3 起普通拳頭是 10，技能不變）
+      for (const b of P) await b.weapon(WI.fists);                               // 技能跟著武器走：四個人都把拳頭拿在手上
       // 擺好位置 → 四個人的輸入在同一瞬間送出 → 等動作結束，回傳這段期間的事件與每個人最後的狀態
       async function round(pos, bit, waitMs, prep) {
         for (let attempt = 1; attempt <= 4; attempt++) {
@@ -1752,24 +1773,24 @@ function trackItems(bot) {
     const MAP = MAPS.byId.ruins, lane = H.finder(MAP).lane(330, true), LY = lane.y;
     const SECS = 8;
     const E = (h, b, x) => ({ h: h || null, b: b || null, x: x || null });
-    // 16 個人、各種配置：連發槍、單發槍、近戰、拳頭技能、三種投擲物、各種裝備
+    // 16 個人、各種配置：連發槍、單發槍、近戰、拳頭技能（skill 角色把拳頭拿在手上放）、三種投擲物、各種裝備
     const ROLES = [
-      ['auto', { p: 'rifle', s: 'fists', k: ['skull', 'barrage', 'rush'], t: 'frag', e: E('helmet', 'light_vest', 'mobility') }],
-      ['semi', { p: 'sniper', s: 'dagger', k: ['skull', null, null], t: 'smoke', e: E('tac_helmet', 'heavy_vest', 'ammo_rig') }],
-      ['throw', { p: 'pistol', s: 'fists', k: [null, null, null], t: 'frag', e: E(null, null, 'ammo_rig') }],
-      ['auto', { p: 'lmg', s: 'bat', k: ['skull', null, null], t: 'flash', e: E('helmet', 'heavy_vest', null) }],
+      ['auto', { p: 'rifle', s: 'fists', k: ['dragon', 'barrage', 'rush'], t: 'frag', e: E('helmet', 'light_vest', 'mobility') }],
+      ['semi', { p: 'sniper', s: 'dagger', k: ['barrage', 'rush', 'dragon'], t: 'smoke', e: E('tac_helmet', 'heavy_vest', 'ammo_rig') }],
+      ['throw', { p: 'pistol', s: 'fists', k: ['execute', 'dragon', 'pound'], t: 'frag', e: E(null, null, 'ammo_rig') }],
+      ['auto', { p: 'lmg', s: 'bat', k: ['barrage', 'rush', 'dragon'], t: 'flash', e: E('helmet', 'heavy_vest', null) }],
       ['semi', { p: 'shotgun', s: 'fists', k: ['rush', 'pound', 'barrage'], t: 'frag', e: E(null, 'light_vest', 'mobility') }],
-      ['throw', { p: 'smg', s: 'fists', k: [null, null, null], t: 'smoke', e: E('tac_helmet', null, null) }],
-      ['melee', { p: 'pistol', s: 'katana', k: ['skull', null, null], t: null, e: E('helmet', 'light_vest', 'mobility') }],
+      ['throw', { p: 'smg', s: 'fists', k: ['execute', 'dragon', 'pound'], t: 'smoke', e: E('tac_helmet', null, null) }],
+      ['melee', { p: 'pistol', s: 'katana', k: ['barrage', 'rush', 'dragon'], t: null, e: E('helmet', 'light_vest', 'mobility') }],
       ['skill', { p: 'pistol', s: 'fists', k: ['barrage', 'pound', 'rush'], t: 'frag', e: E(null, 'heavy_vest', null) }],
-      ['skill', { p: 'revolver', s: 'fists', k: ['pound', 'rush', 'barrage'], t: 'flash', e: E('helmet', null, 'mobility') }],
-      ['melee', { p: 'pistol', s: 'fireaxe', k: ['skull', null, null], t: null, e: E(null, 'light_vest', null) }],
-      ['throw', { p: 'pistol', s: 'fists', k: [null, null, null], t: 'flash', e: E('tac_helmet', 'light_vest', 'ammo_rig') }],
-      ['semi', { p: 'revolver', s: 'machete', k: ['skull', null, null], t: 'frag', e: E('helmet', 'light_vest', null) }],
-      ['auto', { p: 'smg', s: 'fists', k: ['rush', null, null], t: 'smoke', e: E(null, null, 'mobility') }],
-      ['melee', { p: 'pistol', s: 'bat', k: ['skull', null, null], t: null, e: E('helmet', 'heavy_vest', null) }],
-      ['semi', { p: 'pistol', s: 'polearm', k: ['skull', null, null], t: 'frag', e: E(null, 'light_vest', 'ammo_rig') }],
-      ['auto', { p: 'rifle', s: 'hammer', k: ['skull', null, null], t: 'flash', e: E('tac_helmet', 'heavy_vest', 'mobility') }]
+      ['skill', { p: 'revolver', s: 'fists', k: ['pound', 'rush', 'dragon'], t: 'flash', e: E('helmet', null, 'mobility') }],
+      ['melee', { p: 'pistol', s: 'fireaxe', k: ['barrage', 'rush', 'dragon'], t: null, e: E(null, 'light_vest', null) }],
+      ['throw', { p: 'pistol', s: 'fists', k: ['execute', 'dragon', 'pound'], t: 'flash', e: E('tac_helmet', 'light_vest', 'ammo_rig') }],
+      ['semi', { p: 'revolver', s: 'machete', k: ['barrage', 'rush', 'dragon'], t: 'frag', e: E('helmet', 'light_vest', null) }],
+      ['auto', { p: 'smg', s: 'fists', k: ['rush', 'execute', 'dragon'], t: 'smoke', e: E(null, null, 'mobility') }],
+      ['melee', { p: 'pistol', s: 'bat', k: ['barrage', 'rush', 'dragon'], t: null, e: E('helmet', 'heavy_vest', null) }],
+      ['semi', { p: 'pistol', s: 'polearm', k: ['barrage', 'rush', 'dragon'], t: 'frag', e: E(null, 'light_vest', 'ammo_rig') }],
+      ['auto', { p: 'rifle', s: 'hammer', k: ['barrage', 'rush', 'dragon'], t: 'flash', e: E('tac_helmet', 'heavy_vest', 'mobility') }]
     ];
     const crowd = ROLES.map((r, i) => { const b = mk('負載' + (i < 9 ? '0' : '') + (i + 1), port); b.role = r[0]; b.lo = r[1]; return b; });
 
@@ -1780,7 +1801,7 @@ function trackItems(bot) {
       assert(st0.rooms.some((r) => r.id === crowd[0].room && r.players === 16 && r.mode === 'ffa'), '房間狀態不對：' + J(st0.rooms));
       // 用測試指令把大家集中到同一條走道上（只有這一步用到測試指令），左半邊朝右、右半邊朝左
       for (const b of crowd) await b.ready();
-      for (let i = 0; i < 16; i++) { const b = crowd[i]; b.side = i < 8 ? 1 : -1; await b.tp(lane.x + 22 + i * 19, LY + (i % 2 ? 6 : -4), b.side > 0 ? 0 : Math.PI); if (b.role === 'melee') b.socket.emit('w', b.info.slots[1]); }
+      for (let i = 0; i < 16; i++) { const b = crowd[i]; b.side = i < 8 ? 1 : -1; await b.tp(lane.x + 22 + i * 19, LY + (i % 2 ? 6 : -4), b.side > 0 ? 0 : Math.PI); if (b.role === 'melee' || b.role === 'skill') b.socket.emit('w', b.info.slots[1]); }
       await sleep(450);
       // 每 100 ms 決定一次每個人要按什麼鍵（就像 16 個真人各打各的）
       const bad = [], seen = {}; let dies = 0, credited = 0, step = 0;

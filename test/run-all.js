@@ -2,12 +2,15 @@
 /*
  * PIXEL ARENA - 一次跑完所有伺服器端的自動測試（npm test）
  *   1. tools/check-map.js   五張地圖的資料檢查
- *   2. test/run-tests.js    V0.1 原有的 54 項（在 V0.2 伺服器上重跑，確認舊功能沒壞）
- *   3. test/v02-combat.js   V0.2 戰鬥：拳頭、三個拳頭技能、連段、暴擊、16 把武器、投擲物
- *   4. test/solo-sim.js     單機模式（V0.2.2）：瀏覽器裡跑的本機伺服器、電腦對手、打包檔
- *   5. test/v02-systems.js  V0.2 系統：Loadout、裝備、拾取、模式、地圖、資料庫、重連、防作弊、16 人負載
- * 每一套都會自己啟動真正的伺服器、用真實的 Socket.IO 連線當玩家。一套一套依序跑（同時跑會互搶 CPU）。
- * 瀏覽器端的整合測試（test/browser-sim.js、test/solo-client.js）要另外裝兩個套件，所以不在這裡，見 README 第 9 節。
+ *   2. test/v03-skills.js   V0.3 技能跟著武器走：拳頭五選三、全員——處刑！、炎龍貫拳、抽筋剝皮、瞄準眉心、冷卻跟著玩家
+ *   3. test/run-tests.js    V0.1 原有的項目（在 V0.3 伺服器上重跑，確認舊功能沒壞；碎顱猛擊那一組改測炎龍貫拳）
+ *   4. test/v02-combat.js   V0.2 戰鬥：拳頭、三個舊的拳頭技能、連段、暴擊、16 把武器、投擲物
+ *   5. test/solo-sim.js     單機模式：瀏覽器裡跑的本機伺服器、電腦對手、打包檔
+ *   6. test/v02-systems.js  V0.2 系統：Loadout、裝備、拾取、模式、地圖、資料庫、重連、防作弊、16 人負載
+ *   7. test/client-smoke.js V0.3 前端煙霧測試：用自己寫的假瀏覽器把配置畫面、技能列、特效、觸控按鈕整套跑一遍找程式錯誤
+ * 2、7 以外的每一套都會自己啟動真正的伺服器、用真實的 Socket.IO 連線當玩家。一套一套依序跑（同時跑會互搶 CPU）。
+ * 舊的瀏覽器端整合測試（test/browser-sim.js、test/solo-client.js、test/touch-sim.js）要另外裝兩個套件，
+ * 而且還是照 V0.2.x 的規則寫的，所以不在這裡，見 README。
  */
 const { spawnSync } = require('child_process');
 const path = require('path');
@@ -15,10 +18,12 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..');
 const SUITES = [
   ['地圖資料檢查', 'tools/check-map.js'],
-  ['V0.1 原有測試（在 V0.2 上重跑）', 'test/run-tests.js'],
+  ['V0.3 技能跟著武器走', 'test/v03-skills.js'],
+  ['V0.1 原有測試（在 V0.3 上重跑）', 'test/run-tests.js'],
   ['V0.2 戰鬥', 'test/v02-combat.js'],
   ['單機模式（瀏覽器裡的伺服器與電腦對手）', 'test/solo-sim.js'],
-  ['V0.2 系統', 'test/v02-systems.js']
+  ['V0.2 系統', 'test/v02-systems.js'],
+  ['V0.3 前端煙霧測試（假瀏覽器）', 'test/client-smoke.js']
 ];
 
 const rows = [];

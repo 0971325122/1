@@ -24,6 +24,10 @@
   var zoomT = 0;          // 鏡頭衝擊（靠 CSS 放大）
   var vx0 = -1e9, vy0 = -1e9, vx1 = 1e9, vy1 = 1e9;     // 目前鏡頭範圍（加一點邊界），範圍外的粒子不產生
   var smokeCv = null, smokeG = null;
+  // 目前畫面看得到多大的世界範圍（像素）。平常就是 CFG.VIEW_W × VIEW_H；
+  // 全員——處刑！蓄力、瞄準眉心開啟時 game.js 會把它放大（視野擴大），畫面、特效、觸控都讀這裡。
+  var View = PA.View = { w: CFG.VIEW_W, h: CFG.VIEW_H, z: 1 };
+  var FIRE = ['#ffffff', '#fff6d0', '#ffe9a0', '#ffc94a', '#ff9a2e', '#f0621e', '#c9341a', '#6b2b1f', '#3a2a2a'];
 
   function rnd(a, b) { return a + Math.random() * (b - a); }
   function q() { var v = S().quality; return v === 0 || v === 1 ? v : 2; }
@@ -101,12 +105,12 @@
 
     // 每幀由 game.js 告知鏡頭位置：鏡頭外的地方不產生粒子
     view: function (cam) {
-      vx0 = cam.x - 48; vy0 = cam.y - 48; vx1 = cam.x + CFG.VIEW_W + 48; vy1 = cam.y + CFG.VIEW_H + 48;
+      vx0 = cam.x - 48; vy0 = cam.y - 48; vx1 = cam.x + View.w + 48; vy1 = cam.y + View.h + 48;
     },
     seen: seen,
 
     // ---------------------------------------------------------------- 血
-    // dir: 攻擊行進方向；power: 0.3（擦傷）~ 3（碎顱），由傷害換算，傷害越高噴得越多越遠
+    // dir: 攻擊行進方向；power: 0.3（擦傷）~ 3（重擊），由傷害換算，傷害越高噴得越多越遠
     blood: function (x, y, dir, power, melee) {
       if (!S().blood) return;
       if (!seen(x, y)) { addDecal(x + Math.cos(dir) * 3, y + Math.sin(dir) * 3, power > 1.6 ? 3 : (power > 0.8 ? 2 : 1)); return; }
@@ -169,7 +173,7 @@
       if (!seen(x, y)) return;
       for (var i = 0; i < 10; i++) { var a = rnd(0, 6.28), sp = rnd(15, 50); spawn('spark', x, y, Math.cos(a) * sp, Math.sin(a) * sp - 15, rnd(0.25, 0.5), 3, col || '#8fffb0'); }
     },
-    crack: function (x, y) {    // 碎顱猛擊揮空砸在地上的裂痕
+    crack: function (x, y) {    // 重擊砸在地上的裂痕
       var d = decal(1, x, y, 0, 0, 8); d.seed = Math.random() * 1000 | 0;
     },
 
@@ -228,6 +232,99 @@
       var a = dir + Math.PI + rnd(-0.5, 0.5), sp = rnd(30, 90);
       spawn('dust', x + rnd(-2, 2), y + 4 + rnd(-1, 1), Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.2, 0.4), 4, '#8a8d98', true);
       if (q() > 0) spawn('spark', x + rnd(-3, 3), y + rnd(-3, 3), Math.cos(a) * sp * 1.5, Math.sin(a) * sp * 1.5, 0.14, 4, Math.random() < 0.5 ? '#9fe8ff' : '#ffffff');
+    },
+
+    // ---------------------------------------------------------------- V0.3：火焰、落地重擊、蓄力氣場、處刑
+    // 一團火：往 dir 方向噴，spread 是散開的角度（弧度），speed 是速度上限。火會往上飄，顏色從白燒到暗紅再變煙。
+    flame: function (x, y, dir, n, spread, speed, big) {
+      if (!seen(x, y)) return;
+      n = Math.max(1, Math.round(n * QMULT[q()]));
+      for (var i = 0; i < n; i++) {
+        var a = dir + rnd(-1, 1) * (spread === undefined ? 0.5 : spread), sp = rnd(0.25, 1) * (speed || 90);
+        spawn('fire', x + rnd(-2, 2), y + rnd(-2, 2), Math.cos(a) * sp, Math.sin(a) * sp - 8, rnd(0.25, 0.6), 3.2, '', big || Math.random() < 0.55);
+      }
+    },
+    // 炎龍貫拳衝刺中：身後拖一條火龍
+    fireTrail: function (x, y, dir, power) {
+      if (!seen(x, y)) return;
+      var n = Math.max(1, Math.round((3 + 3 * (power || 1)) * QMULT[q()])), i, a, sp, off;
+      for (i = 0; i < n; i++) {
+        a = dir + Math.PI + rnd(-0.55, 0.55); sp = rnd(20, 110); off = rnd(-5, 5);
+        spawn('fire', x - Math.sin(dir) * off + rnd(-1, 1), y + Math.cos(dir) * off + rnd(-1, 1), Math.cos(a) * sp, Math.sin(a) * sp - 10, rnd(0.3, 0.75), 2.6, '', Math.random() < 0.7);
+      }
+      if (q() > 0 && Math.random() < 0.6) spawn('spark', x, y, Math.cos(dir + rnd(-1.4, 1.4)) * rnd(60, 160), Math.sin(dir + rnd(-1.4, 1.4)) * rnd(60, 160), 0.2, 4, Math.random() < 0.5 ? '#ffe9a0' : '#ff9a2e');
+    },
+    // 炎龍貫拳打中人、衝到底：往前炸開一大團火
+    fireBurst: function (x, y, dir, power) {
+      var d = decal(2, x, y, Math.round(5 + 4 * power), 0, Math.max(6, S().stainTime * 0.6)); d.seed = Math.random() * 1000 | 0;
+      if (!seen(x, y)) return;
+      blasts.push({ x: x, y: y, r: 9 + 7 * power, age: 0, dur: 0.2, k: 0 });
+      FX.flame(x, y, dir, 22 + 22 * power, 0.75, 170 + 60 * power, true);
+      FX.flame(x, y, dir + Math.PI, 8 + 6 * power, 1.3, 60);
+      FX.ring(x, y, 3, 22 + 14 * power, 0.26, '#ffe9a0'); FX.ring(x, y, 2, 14 + 8 * power, 0.2, '#ff9a2e');
+      FX.sparks(x, y, dir, 10 + 8 * power, '#ffe9a0');
+    },
+    // 蓄力氣場。kind: 0 全員——處刑！（紅白氣流往上衝）、1 炎龍貫拳（拳頭上的火越燒越大）、2 抽筋剝皮（刀光一閃一閃）
+    aura: function (x, y, kind, k, dir) {
+      if (!seen(x, y)) return;
+      var a, d;
+      if (kind === 0) {
+        a = rnd(0, 6.28); d = rnd(4, 9 + 8 * k);
+        spawn('spark', x + Math.cos(a) * d, y + 5 + Math.sin(a) * d * 0.45, 0, -rnd(40, 80 + 90 * k), rnd(0.2, 0.42), 0.6, Math.random() < 0.4 ? '#ffffff' : (Math.random() < 0.5 ? '#ff5a5f' : '#ffb347'), k > 0.6 && Math.random() < 0.5);
+        if (k >= 1 && Math.random() < 0.5) spawn('dust', x + rnd(-10, 10), y + 6, rnd(-14, 14), -rnd(5, 22), rnd(0.3, 0.6), 2, '#8a8d98', true);
+      } else if (kind === 1) {
+        var fx = x + Math.cos(dir) * 6, fy = y + Math.sin(dir) * 6;
+        spawn('fire', fx + rnd(-2, 2), fy + rnd(-2, 2), rnd(-12, 12), -rnd(14, 30 + 50 * k), rnd(0.2, 0.3 + 0.3 * k), 2, '', Math.random() < 0.3 + 0.5 * k);
+        if (k >= 1) spawn('fire', x + rnd(-6, 6), y + rnd(-2, 6), rnd(-10, 10), -rnd(30, 70), rnd(0.25, 0.5), 2, '', true);
+      } else {
+        a = dir + rnd(-0.9, 0.9); d = rnd(6, 14);
+        spawn('spark', x + Math.cos(a) * d, y + Math.sin(a) * d, -Math.cos(a) * d * 2, -Math.sin(a) * d * 2, 0.18, 0, Math.random() < 0.5 ? '#ff5a5f' : '#f4f4ec');
+      }
+    },
+    // 超級跳躍起跳：腳下炸開一圈塵土
+    launch: function (x, y) {
+      var d = decal(1, x, y, 0, 0, 6); d.seed = Math.random() * 1000 | 0;
+      if (!seen(x, y)) return;
+      FX.ring(x, y, 3, 26, 0.24, '#ffffff'); FX.ring(x, y, 2, 16, 0.3, '#8a8d98');
+      FX.dust(x, y + 4, 18, 90);
+      for (var i = 0; i < 10; i++) spawn('spark', x + rnd(-5, 5), y + rnd(-2, 4), rnd(-20, 20), -rnd(80, 220), rnd(0.15, 0.35), 2, Math.random() < 0.5 ? '#ffffff' : '#ff5a5f');
+    },
+    // 全員——處刑！落地：整個圓圈範圍都震起來。radius 是伺服器設定的傷害半徑，只用來決定畫多大。
+    slam: function (x, y, radius) {
+      var r = radius || 64, i, a, sp, n, d;
+      d = decal(2, x, y, Math.round(r * 0.32), 0, Math.max(10, S().stainTime)); d.seed = Math.random() * 1000 | 0;
+      n = q() === 0 ? 4 : 7;
+      for (i = 0; i < n; i++) { a = i * 6.283 / n + rnd(-0.3, 0.3); sp = r * rnd(0.3, 0.8); d = decal(1, x + Math.cos(a) * sp, y + Math.sin(a) * sp, 0, 0, 9); d.seed = Math.random() * 1000 | 0; }
+      d = decal(1, x, y, 0, 0, 10); d.seed = Math.random() * 1000 | 0;
+      if (!seen(x, y)) return;
+      blasts.push({ x: x, y: y, r: r * 0.42, age: 0, dur: 0.26, k: 1 });
+      blasts.push({ x: x, y: y, r: r * 0.3, age: 0, dur: 0.34, k: 0 });
+      FX.ring(x, y, 6, r + 6, 0.34, '#ffffff'); FX.ring(x, y, 4, r, 0.42, '#ff5a5f'); FX.ring(x, y, 3, r * 0.72, 0.3, '#ffe9a0');
+      FX.ring(x, y, 2, r * 1.35, 0.55, '#8a8d98'); FX.ring(x, y, 8, r * 0.5, 0.5, '#e5484d');
+      n = Math.round(46 * QMULT[q()]);
+      for (i = 0; i < n; i++) { a = rnd(0, 6.283); sp = rnd(120, 380); spawn('spark', x, y, Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.15, 0.45), 5, Math.random() < 0.4 ? '#ffffff' : (Math.random() < 0.5 ? '#ffe9a0' : '#ff5a5f'), Math.random() < 0.5); }
+      n = Math.round(54 * QMULT[q()]);
+      for (i = 0; i < n; i++) {                              // 一整圈往外翻的塵土和碎石
+        a = rnd(0, 6.283); d = rnd(0, r); sp = rnd(30, 150);
+        spawn('dust', x + Math.cos(a) * d, y + Math.sin(a) * d, Math.cos(a) * sp, Math.sin(a) * sp - rnd(0, 30), rnd(0.5, 1.3), 3, Math.random() < 0.5 ? '#4b4d5b' : (Math.random() < 0.5 ? '#6b6e7a' : '#8a8d98'), true);
+      }
+      n = Math.round(16 * QMULT[q()]);
+      for (i = 0; i < n; i++) { a = rnd(0, 6.283); d = rnd(r * 0.2, r); spawn('spark', x + Math.cos(a) * d, y + Math.sin(a) * d, rnd(-10, 10), -rnd(60, 190), rnd(0.25, 0.55), 2.2, '#b4b7c0', true); }   // 往上彈的碎石
+    },
+    // 抽筋剝皮的處刑：刀劃過去的血線。fin = 最後那一刀
+    slash: function (x, y, dir, fin) {
+      if (!seen(x, y)) return;
+      var n = fin ? 16 : 7, len = fin ? 16 : 9, i, k;
+      for (i = 0; i < n; i++) {
+        k = i / (n - 1) - 0.5;
+        spawn('spark', x + Math.cos(dir) * k * len * 2, y + Math.sin(dir) * k * len * 2, Math.cos(dir) * 30, Math.sin(dir) * 30, rnd(0.1, 0.22), 2, i & 1 ? '#ffffff' : '#ff5a5f', fin);
+      }
+      if (fin) { FX.ring(x, y, 2, 24, 0.26, '#e5484d'); FX.ring(x, y, 1, 14, 0.18, '#ffffff'); }
+    },
+    // 瞄準眉心開啟：槍口一圈紅光往內收
+    focus: function (x, y) {
+      if (!seen(x, y)) return;
+      FX.ring(x, y, 20, 4, 0.22, '#ff3b40'); FX.ring(x, y, 12, 2, 0.16, '#ffffff');
     },
 
     ring: function (x, y, r0, r1, dur, col) { if (rings.length < 64 && seen(x, y)) rings.push({ x: x, y: y, r0: r0, r1: r1, dur: dur, age: 0, c: col }); },
@@ -292,6 +389,7 @@
         p = parts[i]; p.age += dt;
         var f = Math.exp(-p.drag * dt);
         p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= f; p.vy *= f;
+        if (p.t === 'fire') p.vy -= 70 * dt;                  // 火往上飄
         if (p.age >= p.life) {
           if (p.t === 'blood') addDecal(p.x, p.y, p.big ? (Math.random() < 0.5 ? 1 : 2) : (Math.random() < 0.6 ? 5 : 4));
           pN--; parts[i] = parts[pN]; parts[pN] = p;      // 跟最後一顆活的交換，物件留在池子裡
@@ -333,7 +431,7 @@
       var sp = PA.Sprites.splats, i, d, k, r;
       for (i = 0; i < dN; i++) {
         d = decs[i];
-        if (d.x < cam.x - 24 || d.y < cam.y - 24 || d.x > cam.x + CFG.VIEW_W + 24 || d.y > cam.y + CFG.VIEW_H + 24) continue;
+        if (d.x < cam.x - 24 || d.y < cam.y - 24 || d.x > cam.x + View.w + 24 || d.y > cam.y + View.h + 24) continue;
         var left = 1 - (FX.time - d.born) / d.life;
         g.globalAlpha = Math.max(0, Math.min(1, left / 0.35)) * 0.9;
         if (d.k === 1) {
@@ -418,8 +516,13 @@
       for (i = 0; i < pN; i++) {
         p = parts[i]; if (p.t === 'casing') continue;
         if (p.t === 'dust') g.globalAlpha = (1 - p.age / p.life) * 0.7;
-        g.fillStyle = p.c;
         var sz = p.big ? 2 : 1;
+        if (p.t === 'fire') {                             // 火：白 → 黃 → 橘 → 紅 → 煙，越燒越小
+          var fk = p.age / p.life;
+          g.fillStyle = FIRE[Math.min(FIRE.length - 1, (fk * FIRE.length) | 0)];
+          if (fk > 0.78) g.globalAlpha = 0.55;
+          sz = p.big ? (fk < 0.35 ? 3 : (fk < 0.7 ? 2 : 1)) : (fk < 0.5 ? 2 : 1);
+        } else g.fillStyle = p.c;
         g.fillRect(Math.round(p.x), Math.round(p.y), sz, sz);
         g.globalAlpha = 1;
       }
@@ -433,10 +536,8 @@
     drawSmoke: function (g, cam, smokes, nowS, peek) {
       if (!smokes || !smokes.length) return;
       var i, j, s, any = false, total = (PA.THROWABLES && PA.THROWABLES.smoke) ? PA.THROWABLES.smoke.duration : 9;
-      if (!smokeCv) {
-        smokeCv = document.createElement('canvas'); smokeCv.width = CFG.VIEW_W + 32; smokeCv.height = CFG.VIEW_H + 32;
-        smokeG = smokeCv.getContext('2d');
-      }
+      if (!smokeCv) { smokeCv = document.createElement('canvas'); smokeG = smokeCv.getContext('2d'); }
+      if (smokeCv.width !== View.w + 32 || smokeCv.height !== View.h + 32) { smokeCv.width = View.w + 32; smokeCv.height = View.h + 32; }   // 視野放大時跟著變大
       var ox = cam.x - 16, oy = cam.y - 16, puffs = q() === 0 ? 6 : 10;
       smokeG.setTransform(1, 0, 0, 1, 0, 0);
       smokeG.globalCompositeOperation = 'source-over'; smokeG.globalAlpha = 1;

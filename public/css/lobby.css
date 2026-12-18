@@ -301,3 +301,8 @@ canvas.lb-ic {
   .menu-box.wide > .title { font-size: 1.7em; }
   #lobby-tabs { margin-top: .35em; }
 }
+
+/* V0.3：配置頁「武器自帶的技能」 */
+#lo-weapon-skills .lb-codex-card { margin: .4em 0 0; opacity: .6; }
+#lo-weapon-skills .lb-codex-card.on { opacity: 1; border-color: #f2c94c; }
+#lo-weapon-skills .lb-codex-head .key { margin-right: .2em; }

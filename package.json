@@ -1,7 +1,7 @@
 {
   "name": "pixel-arena",
-  "version": "0.2.2",
-  "description": "PIXEL ARENA - 公開多人即時 PvP 像素風戰鬥遊戲 (V0.2.2，含單機模式)",
+  "version": "0.3.0",
+  "description": "PIXEL ARENA - 公開多人即時 PvP 像素風戰鬥遊戲 (V0.3，技能跟著武器走；含單機模式)",
   "main": "server/index.js",
   "private": true,
   "license": "UNLICENSED",
@@ -13,6 +13,8 @@
     "start:env": "node --env-file=.env server/index.js",
     "dev": "node --watch server/index.js",
     "test": "node test/run-all.js",
+    "test:skills": "node test/v03-skills.js",
+    "test:smoke": "node test/client-smoke.js",
     "test:v01": "node test/run-tests.js",
     "test:combat": "node test/v02-combat.js",
     "test:systems": "node test/v02-systems.js",

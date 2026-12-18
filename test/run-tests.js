@@ -3,7 +3,7 @@
  * PIXEL ARENA - 自動化實測
  *
  * 這支程式會真的把伺服器跑起來，再用多個「真正的 Socket.IO 連線」當玩家，
- * 一項一項測多人連線、移動、碰撞、九種武器、盾牌、碎顱猛擊、死亡重生、防作弊與房間上限。
+ * 一項一項測多人連線、移動、碰撞、九種武器、盾牌、蓄力技能（V0.3 起是炎龍貫拳）、死亡重生、防作弊與房間上限。
  * 沒有任何本地模擬玩家：每個機器人都和瀏覽器走同一條網路協定。
  *
  *   執行： npm test
@@ -15,7 +15,7 @@ const http = require('http');
 const { io } = require('socket.io-client');
 const { performance } = require('perf_hooks');
 const CFG = require('../shared/config.js');
-const { WEAPONS: W, SKILL } = require('../shared/weapons.js');
+const { WEAPONS: W, SKILL, SKILLS } = require('../shared/weapons.js');
 const MAP = require('../shared/map.js');
 
 const IN = CFG.IN, FL = CFG.FL;
@@ -377,7 +377,8 @@ function supplySpot(i) {
       const die = A.ev('die')[0]; assert(die[2] === A.id && die[3] === 5, '擊殺者或武器不對');
       assert(hitsOn(A, B.id, 5).length === 5, '應該 5 發手槍（110）擊倒，實際 ' + hitsOn(A, B.id, 5).length);
       await A.waitFor(() => A.roster.find((r) => r[0] === A.id)[2] === k0 + 1, 500, '擊殺數 +1');
-      assert(C.roster.find((r) => r[0] === B.id)[3] === d0 + 1, '第三人看到的死亡數沒有更新');
+      // 第三人是另一條連線，同一份名單可能晚幾毫秒才到，所以也等一下再比（原本直接比，偶爾會搶在它收到之前）
+      await C.waitFor(() => C.roster.find((r) => r[0] === B.id)[3] === d0 + 1, 500, '第三人看到的死亡數更新');
       assert(!(A.flags(B.id) & FL.ALIVE), 'B 還活著');
       return '5 發手槍擊倒，三個客戶端的名單都更新了';
     });
@@ -552,93 +553,106 @@ function supplySpot(i) {
     });
 
     // ------------------------------------------------------------ 3b
-    group('第三階段：碎顱猛擊（Skull Crusher）');
-    await A.weapon(5);
-    await test('沒蓄滿就放開：不會發動，只有短冷卻', async () => {
-      await duel(18, { bHp: 100 }); A.clear();
-      await A.hold(IN.SKILL, 400); await sleep(300);
-      const ph = A.ev('sk', (e) => e[1] === A.id).map((e) => e[2]);
-      assert(ph.join() === '1,0', '事件順序應為 開始蓄力→取消：' + ph.join()); assert(hitsOn(A, B.id).length === 0, '沒蓄滿卻造成傷害');
-      assert(A.me.cd > 0.5 && A.me.cd <= SKILL.cancelCooldown, '取消後的冷卻不對：' + A.me.cd);
-      return `取消後冷卻 ${A.me.cd.toFixed(1)} 秒`;
+    group('第三階段：蓄力技能（V0.3 拿掉碎顱猛擊，改測拳頭的炎龍貫拳）');
+    const DR = SKILLS.dragon;
+    await A.dbg({ cmd: 'skills', k: ['dragon', 'barrage', 'rush'] });     // 拳頭的 Q = 炎龍貫拳
+    await test('碎顱猛擊已經拿掉：拿手槍按技能鍵沒有反應，技能列是空的', async () => {
+      assert(SKILL === null && W[9].type === 'retired', '碎顱猛擊的設定還在');
+      await duel(18, { bHp: 100 }); await A.weapon(5); A.clear();
+      await A.hold(IN.SKILL, 1000); await sleep(700);
+      assert(A.ev('sk', (e) => e[1] === A.id).length === 0 && hitsOn(A, B.id).length === 0, '手槍不該有技能');
+      assert(A.me.ks.every((k) => !k), '拿手槍時技能列應該是空的：' + JSON.stringify(A.me.ks));
+      await A.weapon(10);
+      assert(A.me.ks[0] === 'dragon', '換成拳頭後 Q 應該是炎龍貫拳：' + JSON.stringify(A.me.ks));
     });
-    await test('蓄滿放開：前搖 → 揮擊 → 命中，傷害 90、強擊退、暈眩', async () => {
-      await duel(18, { bHp: 100 }); A.clear();
+    await test('沒蓄夠就放開：不會發動，只有短冷卻', async () => {
+      await duel(40, { bHp: 100 }); A.clear();
+      await A.hold(IN.SKILL, 130); await sleep(300);
+      const ph = A.ev('sk', (e) => e[1] === A.id).map((e) => e[2]);
+      assert(ph.join() === '1,0', '事件順序應為 開始蓄力→取消：' + ph.join()); assert(hitsOn(A, B.id).length === 0, '沒蓄夠卻造成傷害');
+      assert(A.me.cds[0] > 0.3 && A.me.cds[0] <= DR.cancelCooldown, '取消後的冷卻不對：' + A.me.cds[0]);
+      return `取消後冷卻 ${A.me.cds[0].toFixed(1)} 秒`;
+    });
+    await test('蓄滿放開：往前直衝一拳，傷害 80、擊退', async () => {
+      await duel(40, { bHp: 100 }); A.clear();
       const b0 = await B.state();
       A.bits = IN.SKILL;
-      await A.waitFor(() => A.flags() & FL.CHARGED, 1500, '蓄力完成旗標'); assert(A.me.ch === 1, '蓄力進度不是 100%');
+      await A.waitFor(() => A.flags() & FL.CHARGED, 2000, '蓄力完成旗標'); assert(A.me.ch === 1, '蓄力進度不是 100%');
       A.bits = 0;
-      let stunned = true; await A.waitFor(() => A.flags(B.id) & FL.STUN, 700, '目標暈眩旗標').catch(() => { stunned = false; });
+      await A.waitFor(() => hitsOn(A, B.id, DR.w).length === 1, 900, '炎龍貫拳命中');
       await sleep(700);
       const ph = A.ev('sk', (e) => e[1] === A.id).map((e) => e[2]);
-      assert(ph.join() === '1,2,3,4', '事件順序應為 蓄力→前搖→揮擊→命中：' + ph.join());
-      const h = hitsOn(A, B.id, 9); assert(h.length === 1 && h[0][3] === 90, '應該剛好命中一次 90：' + JSON.stringify(h));
-      const b1 = await B.state(); assert(b1.hp === 10, 'B 的生命應為 10，實際 ' + b1.hp);
-      assert(b1.x - b0.x > 30, '擊退太短：' + (b1.x - b0.x)); assert(stunned, '命中後目標沒有暈眩');
-      return `B 100 → 10，擊退 ${(b1.x - b0.x).toFixed(0)} px`;
+      assert(ph.join() === '1,2', '事件順序應為 蓄力→出拳：' + ph.join());
+      const h = hitsOn(A, B.id, DR.w); assert(h.length === 1 && h[0][3] === DR.damageMax && DR.damageMax === 80, '應該剛好命中一次 80：' + JSON.stringify(h));
+      const b1 = await B.state(); assert(b1.hp === 20, 'B 的生命應為 20，實際 ' + b1.hp);
+      assert(b1.x - b0.x > 20, '擊退太短：' + (b1.x - b0.x));
+      return `B 100 → 20，擊退 ${(b1.x - b0.x).toFixed(0)} px`;
     });
-    await test('冷卻 8 秒內不能再用（防無限技能），冷卻結束後可以', async () => {
+    await test('冷卻 9 秒內不能再用（防無限技能），冷卻結束後可以', async () => {
       // 接續上一項：A 剛用過技能
-      assert(A.me.cd > 6.5 && A.me.cd <= 8, '冷卻應約 8 秒，實際 ' + A.me.cd);
+      assert(A.me.cds[0] > 7 && A.me.cds[0] <= DR.cooldown, '冷卻應約 9 秒，實際 ' + A.me.cds[0]);
       A.clear(); await A.hold(IN.SKILL, 1100); await sleep(300);
       assert(A.ev('sk', (e) => e[1] === A.id).length === 0, '冷卻中還能發動技能');
       const t = setInterval(() => { A.once |= IN.SKILL; }, 100);             // 一直狂按也沒用
       await sleep(1500); clearInterval(t);
       assert(A.ev('sk', (e) => e[1] === A.id).length === 0, '狂按可以繞過冷卻');
-      await A.waitFor(() => A.me.cd === 0, 8000, '冷卻結束'); await sleep(100); A.clear();
-      await A.hold(IN.SKILL, 300); await sleep(200);
+      await A.waitFor(() => A.me.cds[0] === 0, 9000, '冷卻結束'); await sleep(100); A.clear();
+      await A.hold(IN.SKILL, 200); await sleep(200);
       assert(A.ev('sk', (e) => e[1] === A.id && e[2] === 1).length === 1, '冷卻結束後不能用');
-      return '冷卻中按住或連按都沒有反應；8 秒後可再次蓄力';
+      return '冷卻中按住或連按都沒有反應；9 秒後可再次蓄力';
     });
-    await test('揮空也會進入 8 秒冷卻', async () => {
-      await duel(120, { bHp: 100 }); A.clear();
-      await A.hold(IN.SKILL, 1000); await sleep(800);
-      const ph = A.ev('sk', (e) => e[1] === A.id).map((e) => e[2]);
-      assert(ph.join() === '1,2,3,5', '事件順序應為 蓄力→前搖→揮擊→揮空：' + ph.join()); assert(hitsOn(A, B.id).length === 0, '120 px 外不應命中');
-      assert(A.me.cd > 6.5 && A.me.cd <= 8, '揮空後冷卻應約 8 秒，實際 ' + A.me.cd);
-      return `揮空後冷卻 ${A.me.cd.toFixed(1)} 秒`;
+    await test('換武器不會重置冷卻（冷卻跟著玩家走）', async () => {
+      await duel(200); A.clear();
+      await A.hold(IN.SKILL, 600); await sleep(600);
+      const c0 = A.me.cds[0]; assert(c0 > 7, '炎龍貫拳應該在冷卻：' + c0);
+      await A.weapon(5); await A.weapon(10); await sleep(100);
+      const c1 = A.me.cds[0]; assert(c1 > 5.5 && c1 < c0, '換武器再換回來，冷卻應該照常倒數：' + c0 + ' → ' + c1);
+      return `換手槍再換回拳頭：冷卻 ${c0.toFixed(1)} → ${c1.toFixed(1)} 秒`;
     });
     await test('蓄力時移動變慢、不能換武器', async () => {
+      await duel(280); const w0 = await A.state();
+      A.bits = IN.RIGHT; await sleep(1000); A.bits = 0; await sleep(120);
+      const w1 = await A.state();
       await duel(280); const s0 = await A.state();
       A.bits = IN.SKILL | IN.RIGHT; await sleep(500);
-      A.socket.emit('w', 1); await sleep(500);
+      A.socket.emit('w', 5); await sleep(500);
       const s1 = await A.state(); A.bits = 0; await sleep(900);
-      near((s1.x - s0.x), 80 * SKILL.chargeMoveMult, 8, '蓄力 1 秒位移'); assert(s1.w === 5, '蓄力中換了武器');
-      return `蓄力中 ${(s1.x - s0.x).toFixed(0)} px/秒`;
+      near((s1.x - s0.x) / (w1.x - w0.x), DR.chargeMoveMult, 0.12, '蓄力時的移動速度比例'); assert(s1.w === 10, '蓄力中換了武器');
+      return `平常 ${(w1.x - w0.x).toFixed(0)} px/秒，蓄力中 ${(s1.x - s0.x).toFixed(0)} px/秒`;
     });
     await test('蓄力中被打暈會中斷', async () => {
       await duel(16); await B.weapon(0); await A.reset(); A.clear();
-      A.bits = IN.SKILL; await sleep(300);
+      A.bits = IN.SKILL; await sleep(250);
       await B.tap(IN.FIRE); await sleep(500); A.bits = 0;
       const ph = A.ev('sk', (e) => e[1] === A.id).map((e) => e[2]);
       assert(ph.join() === '1,0', '被球棍打中後蓄力應該中斷：' + ph.join());
       await B.weapon(5);
     });
-    await test('按住不放最多蓄 3.8 秒就會自動發動', async () => {
+    await test('按住不放最多蓄 3.2 秒就會自動出拳', async () => {
       await duel(200); A.clear(); const t0 = Date.now();
       A.bits = IN.SKILL;
       await A.waitFor(() => A.ev('sk', (e) => e[1] === A.id && e[2] === 2).length === 1, 5000, '自動發動'); A.bits = 0;
-      const dt = (Date.now() - t0) / 1000; near(dt, SKILL.chargeTime + SKILL.maxHold, 0.35, '自動發動時間');
+      const dt = (Date.now() - t0) / 1000; near(dt, DR.chargeTime + DR.maxHold, 0.35, '自動發動時間');
       await sleep(700);
       return `按住 ${dt.toFixed(1)} 秒後自動發動`;
     });
-    await test('碎顱猛擊可以破防：舉盾只能擋四成，還會被打暈', async () => {
-      await duel(18, { bHp: 100 }); await B.weapon(4); await A.reset(); B.bits = IN.ALT; await sleep(120); A.clear();
-      await A.hold(IN.SKILL, 1000);
-      let stunned = true; await A.waitFor(() => A.flags(B.id) & FL.STUN, 700, '破防暈眩旗標').catch(() => { stunned = false; });
-      await sleep(500); B.bits = 0; await B.weapon(5);
-      const h = hitsOn(A, B.id, 9), exp = Math.round(90 * W[4].braceSkill);
-      assert(h.length === 1 && h[0][3] === exp, `應為 ${exp}：` + JSON.stringify(h)); assert(stunned, '舉盾者沒有被破防暈眩');
+    await test('技能打盾牌：舉盾只能擋四成', async () => {
+      await duel(40, { bHp: 100 }); await B.weapon(4); await A.reset(); B.bits = IN.ALT; await sleep(120); A.clear();
+      await A.hold(IN.SKILL, 1400);
+      await sleep(900); B.bits = 0; await B.weapon(5);
+      const h = hitsOn(A, B.id, DR.w), exp = Math.round(DR.damageMax * W[4].braceSkill);
+      assert(h.length === 1 && h[0][3] === exp, `應為 ${exp}：` + JSON.stringify(h));
       return `舉盾吃 ${exp}`;
     });
-    await test('碎顱猛擊擊倒算擊殺', async () => {
-      await duel(18, { bHp: 80 }); await A.reset(); A.clear();
+    await test('技能擊倒算擊殺', async () => {
+      await duel(40, { bHp: 60 }); await A.reset(); A.clear();
       const k0 = A.roster.find((r) => r[0] === A.id)[2];
-      await A.hold(IN.SKILL, 1000);
-      await A.waitFor(() => A.ev('die', (e) => e[1] === B.id && e[2] === A.id && e[3] === 9).length === 1, 1500, '擊倒事件');
+      await A.hold(IN.SKILL, 1400);
+      await A.waitFor(() => A.ev('die', (e) => e[1] === B.id && e[2] === A.id && e[3] === DR.w).length === 1, 1500, '擊倒事件');
       await A.waitFor(() => A.roster.find((r) => r[0] === A.id)[2] === k0 + 1, 500, '擊殺數 +1');
       await B.waitFor(() => B.flags() & FL.ALIVE, 4000, 'B 重生');
     });
+    await A.weapon(5);
 
     // ------------------------------------------------------------ 補給
     group('互動：補給箱（E）');
@@ -697,7 +711,7 @@ function supplySpot(i) {
       // V0.2：門檻從 50 改成 30。這項只是確認「混戰中看得到別人開火」，原本的 50 在 V0.1 上就很貼近實測值（約 62）；
       // V0.2 照規格調高了傷害，16 人亂戰死得比較快、能開的槍變少（實測 50～56），所以放寬門檻，檢查的內容不變。
       const shots = A.ev('shot').length; assert(shots > 30, '混戰中幾乎沒有開火事件');
-      assert(A.ev('hit').length > 30 && A.ev('die').length >= 3 && A.ev('spawn').length >= 1, '混戰中沒有足夠的命中、擊倒或重生');
+      assert(A.ev('hit').length > 30 && A.ev('die').length >= 3 && A.ev('spawn').length >= 1, '混戰中沒有足夠的命中、擊倒或重生：' + shots + ' 次開火、' + A.ev('hit').length + ' 次命中、' + A.ev('die').length + ' 次擊倒、' + A.ev('spawn').length + ' 次重生');
       const ks = A.roster.reduce((n, r) => n + r[2], 0), ds = A.roster.reduce((n, r) => n + r[3], 0);
       assert(ks <= ds, '擊殺總數比死亡總數還多');
       for (const b of all) { const s = await b.state(); assert(!s.alive || !MAP.circleBlocked(s.x, s.y, CFG.PLAYER_R - 0.2), b.name + ' 卡進障礙物'); }

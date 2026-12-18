@@ -1,14 +1,14 @@
 'use strict';
 /*
- * PIXEL ARENA V0.2.2 - 電腦對手（單機模式用）
+ * PIXEL ARENA V0.3 - 電腦對手（單機模式用）
  *
- * 電腦對手跟真人玩家走同一條路：每個 tick 送一筆 [序號, 按鍵, 瞄準角度] 給 room.onInput()，
+ * 電腦對手跟真人玩家走同一條路：每個 tick 送一筆 [序號, 按鍵, 瞄準角度, 準心距離] 給 room.onInput()，
  * 換武器、裝填、撿補給也是呼叫 room.onSwitch() / onReload() / onUse()，和真人的封包進到同樣的函式。
  * 冷卻、彈藥、傷害、碰撞、視線全部照伺服器原本的規則，電腦對手沒有任何特權。
  * 難度只影響：反應時間、瞄準誤差、轉身速度、視野大小、出技能和丟投擲物的頻率。
  *
- * 只會用原本的四個技能（碎顱猛擊、拳環暴揍、痛扁在地、超速）；之後裝進技能模組庫的新技能，
- * 真人玩家照樣可以用，電腦對手只是不會主動放（配置裡也不會帶）。
+ * 技能跟著手上的武器走（V0.3）：拿拳頭用配置裡選的三個拳頭技能，拿匕首用抽筋剝皮，
+ * 拿狙擊步槍用瞄準眉心。電腦對手看的是 room.kOf()，跟真人的技能列是同一份。
  *
  * 用法：
  *   const Bots = require('./bots.js');
@@ -18,7 +18,7 @@
 const CFG = require('../shared/config.js');
 const W = require('../shared/weapons.js');
 
-const { WEAPONS, SKILL, SKILLS, THROWABLES, Loadout } = W;
+const { WEAPONS, SKILLS, THROWABLES, Loadout } = W;
 const FISTS = W.weaponConfig.fists;
 const IN = CFG.IN, DT = CFG.DT, PR = CFG.PLAYER_R;
 const SLOT_BITS = [IN.SKILL, IN.SKILL2, IN.SKILL3];
@@ -27,7 +27,6 @@ const KIND = { weapon: 1, ammo: 2, med: 3, armor: 4, throw: 5 };     // 和 room
 const ENDED = 2;
 const D2R = Math.PI / 180;
 const TAU = Math.PI * 2;
-const BASE_SKILLS = { skull: 1, barrage: 1, pound: 1, rush: 1 };
 
 function angDiff(a, b) { let d = (a - b) % TAU; if (d > Math.PI) d -= TAU; else if (d < -Math.PI) d += TAU; return d; }
 function normAngle(a) { a %= TAU; if (a > Math.PI) a -= TAU; else if (a < -Math.PI) a += TAU; return a; }
@@ -70,20 +69,20 @@ const BAND = {
   rifle: [130, 250], lmg: [140, 270], sniper: [190, 380]
 };
 
-// 電腦對手的配置（都會經過 Loadout.normalize，和真人一樣）。拳頭技能一定配拳頭，不然放不出來。
+// 電腦對手的配置（都會經過 Loadout.normalize，和真人一樣）。k 是「為拳頭選的三個技能」，副手是拳頭才用得到。
 const ARCHETYPES = [
-  { p: 'rifle', s: 'katana', k: ['skull', null, null], t: 'frag', e: { h: 'helmet', b: 'light_vest', x: 'ammo_rig' } },
+  { p: 'rifle', s: 'katana', t: 'frag', e: { h: 'helmet', b: 'light_vest', x: 'ammo_rig' } },
   { p: 'shotgun', s: 'fists', k: ['barrage', 'pound', 'rush'], t: 'smoke', e: { h: 'helmet', b: 'heavy_vest', x: 'mobility' } },
-  { p: 'sniper', s: 'dagger', k: ['skull', null, null], t: 'flash', e: { h: 'tac_helmet', b: 'light_vest', x: 'ammo_rig' } },
-  { p: 'lmg', s: 'shield', k: [null, null, null], t: 'frag', e: { h: 'helmet', b: 'heavy_vest', x: 'ammo_rig' } },
-  { p: 'smg', s: 'machete', k: ['skull', null, null], t: 'flash', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } },
-  { p: 'revolver', s: 'bat', k: ['skull', null, null], t: 'frag', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } },
-  { p: 'pistol', s: 'fists', k: ['skull', 'barrage', 'rush'], t: 'frag', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } },
-  { p: 'rifle', s: 'polearm', k: ['skull', null, null], t: 'smoke', e: { h: 'helmet', b: 'light_vest', x: 'ammo_rig' } },
-  { p: 'smg', s: 'fists', k: ['rush', 'barrage', 'skull'], t: 'frag', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } },
-  { p: 'shotgun', s: 'hammer', k: ['skull', null, null], t: 'flash', e: { h: 'helmet', b: 'heavy_vest', x: 'mobility' } },
-  { p: 'pistol', s: 'fireaxe', k: ['skull', null, null], t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'ammo_rig' } },
-  { p: 'lmg', s: 'fists', k: ['pound', 'rush', null], t: 'frag', e: { h: 'helmet', b: 'heavy_vest', x: 'ammo_rig' } }
+  { p: 'sniper', s: 'dagger', t: 'flash', e: { h: 'tac_helmet', b: 'light_vest', x: 'ammo_rig' } },
+  { p: 'lmg', s: 'shield', t: 'frag', e: { h: 'helmet', b: 'heavy_vest', x: 'ammo_rig' } },
+  { p: 'smg', s: 'dagger', t: 'flash', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } },
+  { p: 'revolver', s: 'bat', t: 'frag', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } },
+  { p: 'pistol', s: 'fists', k: ['execute', 'dragon', 'rush'], t: 'frag', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } },
+  { p: 'rifle', s: 'polearm', t: 'smoke', e: { h: 'helmet', b: 'light_vest', x: 'ammo_rig' } },
+  { p: 'smg', s: 'fists', k: ['rush', 'barrage', 'dragon'], t: 'frag', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } },
+  { p: 'shotgun', s: 'hammer', t: 'flash', e: { h: 'helmet', b: 'heavy_vest', x: 'mobility' } },
+  { p: 'sniper', s: 'fireaxe', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'ammo_rig' } },
+  { p: 'lmg', s: 'fists', k: ['pound', 'dragon', 'execute'], t: 'frag', e: { h: 'helmet', b: 'heavy_vest', x: 'ammo_rig' } }
 ];
 const NAMES = ['鐵鴉', '灰狼', '赤狐', '黑熊', '夜梟', '石蜥', '鋼蠍', '野豬', '雪豹', '毒蛇', '獵鷹', '狂牛', '銀蛛', '鐵鯊', '刺蝟'];
 const NAME_PREFIX = '電腦·';
@@ -260,7 +259,7 @@ class Bot {
     this.nextSwitch = 0; this.preferMelee = false;
     this.skillRoll = 0; this.skillOk = false; this.throwRoll = 0; this.throwOk = false;
     this.burstAt = 0; this.burstOn = true; this.semiAt = 0;
-    this.skullSlot = -1;
+    this.aimD = 0;
     this.lookAwayUntil = -1e9; this.lookAwayAng = 0;
     this.flee = null; this.fleeUntil = 0; this.dodged = new Set();
     this.useAt = 0; this.retreatUntil = 0;
@@ -281,7 +280,7 @@ class Bot {
 
   send(bits, aim) {
     this.aim = normAngle(aim);
-    this.room.onInput(this.p, [++this.seq, bits & CFG.IN_MAX, Math.round(this.aim * 1000) / 1000]);
+    this.room.onInput(this.p, [++this.seq, bits & CFG.IN_MAX, Math.round(this.aim * 1000) / 1000, clamp(Math.round(this.aimD || 0), 0, 2000)]);
     this.prevBits = bits;
   }
 
@@ -295,7 +294,9 @@ class Bot {
       if (dx * dx + dy * dy > hd * hd) return false;
     } else {
       const sniper = !!WEAPONS[p.w].sniper;
-      const hw = CFG.VIEW_W / 2 + this.L.viewPad + (sniper ? 60 : 0), hh = CFG.VIEW_H / 2 + 30 + this.L.viewPad + (sniper ? 60 : 0);
+      // 視野擴大的技能（全員——處刑！蓄力、瞄準眉心）對電腦對手一樣有效
+      const z = p.sk === 1 && p.skId === 'execute' ? SKILLS.execute.viewZoom : (p.focus ? SKILLS.headshot.viewZoom : 1);
+      const hw = CFG.VIEW_W / 2 * z + this.L.viewPad + (sniper ? 60 : 0), hh = CFG.VIEW_H / 2 * z + 30 + this.L.viewPad + (sniper ? 60 : 0);
       if (Math.abs(dx) > hw || Math.abs(dy) > hh) return false;
     }
     if (!room.map.lineOfSight(p.x, p.y, q.x, q.y)) return false;
@@ -387,6 +388,7 @@ class Bot {
         ax += this.tvx * tt; ay += this.tvy * tt;
       }
       aimGoal = Math.atan2(ay - p.y, ax - p.x) + this.err;
+      this.aimD = dist;                                   // 準心放在目標身上（全員——處刑！的落點）
       const r = this.fight(tgt, dist, aimGoal, now);
       bits |= r.bits; move = r.move; sprint = r.sprint;
     } else {
@@ -433,16 +435,28 @@ class Bot {
     const toQ = Math.atan2(q.y - p.y, q.x - p.x);
     const skills = room.mode.skills !== false;
 
-    // --- 碎顱猛擊：蓄力中 ---
-    if (p.sk === 1 && this.skullSlot >= 0) {
-      const charged = now - p.skT >= SKILL.chargeTime;
-      const reach = SKILL.range + 10;
-      const release = charged && (dist <= reach || dist > 90 || now - p.skT > SKILL.chargeTime + SKILL.maxHold - 0.3);
-      if (!release) bits |= SLOT_BITS[this.skullSlot];
-      move = { x: q.x, y: q.y };
+    // --- 蓄力中（全員——處刑！、炎龍貫拳、抽筋剝皮）：決定要繼續按住還是放開 ---
+    if (p.sk === 1 && p.skSlot >= 0 && SKILLS[p.skId]) {
+      const cfg = SKILLS[p.skId], t = now - p.skT, bit = SLOT_BITS[p.skSlot];
+      const late = t > cfg.chargeTime + cfg.maxHold - 0.3;
+      if (p.skId === 'execute') {
+        // 蓄滿之後，目標在跳得到的範圍內就放開；蓄力期間慢慢靠近
+        const ok = t >= cfg.minCharge && dist <= cfg.rangeMax + cfg.radius * 0.4;
+        if (!ok && !late) bits |= bit;
+        move = dist > cfg.rangeMax * 0.8 ? { x: q.x, y: q.y } : this.strafe(toQ, now);
+      } else if (p.skId === 'dragon') {
+        const reach = cfg.distanceMin + (cfg.distanceMax - cfg.distanceMin) * Math.min(1, t / cfg.chargeTime);
+        const ok = t >= cfg.minCharge && aimErr < 0.14 && ((t >= cfg.chargeTime && dist <= reach + 6) || (dist <= reach - 10 && dist < 55));
+        if (!ok && !late) bits |= bit;
+        move = dist > 70 ? { x: q.x, y: q.y } : null;
+      } else {
+        // 抽筋剝皮：按住貼上去，蓄滿而且貼身伺服器就會抓
+        if (!late || dist <= cfg.range + PR) bits |= bit;
+        move = dist > cfg.range * 0.6 ? { x: q.x, y: q.y } : null;
+      }
       return { bits, move, sprint: false };
     }
-    if (p.sk !== 0 || p.fs || p.dash) return { bits, move: null, sprint: false };   // 出招中：交給伺服器
+    if (p.sk !== 0 || p.fs || p.dash || p.air) return { bits, move: null, sprint: false };   // 出招中：交給伺服器
 
     // --- 投擲物 ---
     if (ready && this.throwOk && room.mode.throwables !== false && p.thr.id && p.thr.n > 0 && now >= p.thrNext && !invuln && aimErr < 0.25) {
@@ -460,27 +474,34 @@ class Bot {
       }
     }
 
-    // --- 拳頭技能與碎顱猛擊 ---
-    if (skills && ready && !invuln && this.skillOk && !p.reloadEnd && now >= p.lockUntil && now >= p.stunUntil) {
-      const k = p.k || [];
-      const fists = room.hasFists(p);
+    // --- 技能：看手上這把武器現在有哪些（拳頭三選、匕首抽筋剝皮、狙擊步槍瞄準眉心） ---
+    if (skills && ready && !invuln && this.skillOk && !p.reloadEnd && !p.swing && now >= p.lockUntil && now >= p.stunUntil && now >= p.swapUntil) {
+      const k = room.kOf(p);
+      const clear = () => segClear(room.map, p.x, p.y, q.x, q.y, PR - 1);
+      const gunFoe = WEAPONS[q.w] && WEAPONS[q.w].type === 'gun';
       for (let i = 0; i < 3; i++) {
         const id = k[i];
-        if (!id || !BASE_SKILLS[id] || now < p.cd[id]) continue;
-        if (id === 'skull') {
-          if (dist <= 46 && !p.swing) { bits |= SLOT_BITS[i]; this.skullSlot = i; this.skillOk = false; this.stats.skills++; return { bits, move: { x: q.x, y: q.y }, sprint: false }; }
-        } else if (!fists) continue;
-        else if (id === 'barrage' || id === 'pound') {
-          const cfg = SKILLS[id];
-          if (dist <= cfg.range + PR - 2 && aimErr < 0.5 && !q.grabbedBy && now >= q.grabImmuneUntil && !(this.prevBits & SLOT_BITS[i])) {
-            bits |= SLOT_BITS[i]; this.skillOk = false; this.stats.skills++; return { bits, move: null, sprint: false };
-          }
+        if (!id || !SKILLS[id] || now < p.cd[id] || (this.prevBits & SLOT_BITS[i])) continue;
+        const cfg = SKILLS[id];
+        let go = false, mv = null;
+        if (id === 'barrage' || id === 'pound') {
+          go = dist <= cfg.range + PR - 2 && aimErr < 0.5 && !q.grabbedBy && !q.air && now >= q.grabImmuneUntil;
         } else if (id === 'rush') {
-          const cfg = SKILLS.rush;
-          if (dist >= 40 && dist <= cfg.distance - 8 && aimErr < 0.12 && !(this.prevBits & SLOT_BITS[i]) && segClear(room.map, p.x, p.y, q.x, q.y, PR - 1)) {
-            bits |= SLOT_BITS[i]; this.skillOk = false; this.stats.skills++; return { bits, move: null, sprint: false };
-          }
+          go = dist >= 40 && dist <= cfg.distance - 8 && aimErr < 0.12 && clear();
+        } else if (id === 'dragon') {
+          go = dist >= 28 && dist <= cfg.distanceMax - 10 && aimErr < 0.5 && clear();
+          mv = { x: q.x, y: q.y };
+        } else if (id === 'execute') {
+          // 蓄力要 5 秒：離得夠遠、血還夠、對方不是正拿槍貼著打的時候才用
+          go = dist >= 90 && dist <= cfg.rangeMax + 70 && p.hp >= 50 && !(gunFoe && dist < 130);
+          mv = { dir: this.awayDir(toQ) };
+        } else if (id === 'flay') {
+          go = dist <= 70 && !q.grabbedBy && !q.air && now >= q.grabImmuneUntil && clear();
+          mv = { x: q.x, y: q.y };
+        } else if (id === 'headshot') {
+          go = !p.focus && dist >= 110 && dist <= w.range * 0.9 && p.ammo[p.w] && p.ammo[p.w].mag > 0;
         }
+        if (go) { bits |= SLOT_BITS[i]; this.skillOk = false; this.stats.skills++; return { bits, move: mv, sprint: false }; }
       }
     }
 
@@ -584,6 +605,14 @@ class Bot {
         else if (dist > 80) this.preferMelee = false;
         const a = p.ammo[gun];
         if (a && a.mag === 0 && p.reloadEnd && dist < 60) this.preferMelee = true;
+        // 副手有技能（拳頭、匕首）而且技能好了：距離合適就先換過去放技能
+        if (!this.preferMelee && room.mode.skills !== false && this.skillOk && dist < 125 && dist > 25) {
+          const mk = W.skillsFor(melee, p.fk);
+          for (const id of mk) {
+            if (!id || now < p.cd[id]) continue;
+            if ((id === 'dragon' && dist < 110) || (id === 'rush' && dist > 45 && dist < 105) || (id === 'flay' && dist < 60)) { this.preferMelee = true; break; }
+          }
+        }
         want = this.preferMelee ? melee : gun;
       } else want = gun >= 0 ? gun : (melee >= 0 ? melee : p.w);
       if (cur.type === 'melee' && want === p.w) return;

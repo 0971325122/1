@@ -16,6 +16,10 @@
   var ID_KEY = 'pixel-arena-id-v2';               // {pid, token, name}：這個瀏覽器的玩家身分（V0.2 新增，不動 V0.1 的設定鍵）
   var REQ_TIMEOUT = 6000;
   var FROZEN = FL.GRAB | FL.DOWN | FL.DASH;       // 位置完全由伺服器決定的狀態
+  var ACT = PA.ACT;
+  // 快照第 8 欄是「正在做的動作」。滯空與落地硬直期間位置和方向也由伺服器決定。
+  function actOf(row) { return (row && row[7]) || 0; }
+  function carried(row) { return !!row && (!!(row[6] & FROZEN) || row[7] === ACT.AIR || row[7] === ACT.LAND); }
 
   var socket = null, listeners = {};
   var snaps = [];                         // 最近的快照 {t, p, map: id -> 列, g: id -> [id,code,x,y] 或 null}
@@ -81,6 +85,7 @@
     Net.legacy = !!res.legacy; Net.free = !!res.free;
     Net.loadout = res.loadout || null;
     Net.skills = Array.isArray(res.skills) ? res.skills.slice(0, 3) : [null, null, null];
+    Net.fk = Array.isArray(res.fk) ? res.fk.slice(0, 3) : PA.Loadout.fistPicks(Net.loadout && Net.loadout.k);   // 為拳頭選的三個技能
     Net.slots = Array.isArray(res.slots) ? res.slots.slice() : null;
     Net.eq = PA.Loadout.equipMods(Net.loadout);
     var m = Array.isArray(res.match) ? res.match : [0, 0, 1];
@@ -140,7 +145,7 @@
     profile: null,                        // 伺服器的玩家資料（沒有就是 null）
     get hasIdentity() { return !!loadIdent(); },
     modeId: 'ffa', mode: PA.MODES.get('ffa'), mapId: PA.MAP.id, legacy: false, free: false,
-    loadout: null, skills: [null, null, null], slots: null, eq: PA.Loadout.equipMods(null),
+    loadout: null, skills: [null, null, null], fk: null, slots: null, eq: PA.Loadout.equipMods(null),
     match: { state: 0, left: -1, round: 0 },
     roster: {},                           // id -> {id, name, kills, deaths, gone, gg}
     me: null,                             // 最新快照裡只給自己的資料
@@ -254,14 +259,21 @@
     },
 
     get weapon() { return localW; },
+    // 手上這把武器現在的技能列 [Q, F, C]：以伺服器送來的為準，剛換武器、伺服器還沒回應的那一瞬間先自己算
+    skillsNow: function () {
+      if (Net.mode && Net.mode.skills === false) return [null, null, null];
+      if (Net.me && Net.me.ks && Net.mine && Net.mine[5] === localW) return Net.me.ks;
+      return PA.skillsFor(localW, Net.fk);
+    },
+    myAct: function () { return actOf(Net.mine); },
     switchWeapon: function (idx) {
       var w = PA.WEAPONS[idx];
       if (!Net.joined || Net.reconnecting || !w || idx === localW) return false;
       if (w.type !== 'gun' && w.type !== 'melee') return false;
       if (Net.mode && Net.mode.guns === false && w.type === 'gun') return false;
       if (Net.slots && Net.slots.indexOf(idx) < 0) return false;                          // 不在目前配置裡
-      if (Net.me && Net.me.sk !== 0) return false;                                        // 技能進行中伺服器不會讓你換
-      if (Net.mine && (Net.mine[6] & FROZEN)) return false;                               // 抓取、被壓制、衝刺中也不行
+      if (Net.me && Net.me.sk !== 0) return false;                                        // 蓄力中伺服器不會讓你換
+      if (carried(Net.mine)) return false;                               // 抓取、被壓制、衝刺中也不行
       if (!online()) return false;
       localW = idx; switchAt = now();
       socket.emit('w', idx);
@@ -271,19 +283,21 @@
     use: function () { if (Net.joined && online()) socket.emit('u'); },
 
     // 每個固定步長呼叫一次：送出輸入，並立刻在本機預測移動（規則和伺服器的 modsOf / stepPlayer 一樣）
-    step: function (bits, aim) {
+    // dist：準心離自己多遠（像素）。全員——處刑！的落點用，其他時候伺服器不看。
+    step: function (bits, aim, dist) {
       if (!Net.joined || Net.reconnecting || !online()) return;
       seq++;
       aim = Math.round(aim * 1000) / 1000;
-      socket.emit('i', [seq, bits, aim]);
+      dist = Math.max(0, Math.min(2000, Math.round(dist || 0)));
+      socket.emit('i', [seq, bits, aim, dist]);
       var alive = !!(Net.mine && (Net.mine[6] & FL.ALIVE)) && Net.match.state !== 2;      // 結算畫面：伺服器不移動任何人
       var m = { mult: 0, canSprint: false };
       if (alive) {
         var f = Net.mine[6], w = PA.WEAPONS[localW], sk = Net.me ? Net.me.sk : 0, stun = !!(f & FL.STUN), swing = !!(f & FL.SWING);
         m = PA.moveMods(localW, {
           blocking: !!w.shield && !!(bits & IN.ALT) && !stun && sk === 0 && !swing,
-          steady: !!(bits & IN.ALT), swinging: swing, sk: sk, stunned: stun,
-          frozen: !!(f & FROZEN),
+          steady: !!(bits & IN.ALT), swinging: swing, act: actOf(Net.mine), stunned: stun,
+          frozen: carried(Net.mine),
           flinch: (f & FL.FLINCH) ? CFG.FLINCH_MULT : 0,
           eqMove: Net.eq.moveMult
         });
@@ -307,8 +321,8 @@
       for (i = 0; i < last.p.length; i++) {
         var L = last.p[i], id = L[0];
         if (id === Net.myId) {
-          var lock = (Net.me && Net.me.sk >= 2) || !!(L[6] & FROZEN);                    // 伺服器鎖定方向的期間用伺服器的角度
-          out.push({ id: id, x: pred.x + errX, y: pred.y + errY, aim: lock ? L[3] : localAim, hp: L[4], w: localW, fl: L[6], alive: !!(L[6] & FL.ALIVE), me: true });
+          var lock = carried(L);                                                          // 伺服器鎖定方向的期間用伺服器的角度
+          out.push({ id: id, x: pred.x + errX, y: pred.y + errY, aim: lock ? L[3] : localAim, hp: L[4], w: localW, fl: L[6], act: actOf(L), alive: !!(L[6] & FL.ALIVE), me: true });
           continue;
         }
         var A = a.map[id], B = b ? b.map[id] : null, x, y, aim, S;
@@ -317,7 +331,7 @@
           if (dx * dx + dy * dy > 3600 || !(A[6] & FL.ALIVE) || !(B[6] & FL.ALIVE)) { S = k < 0.5 ? A : B; x = S[1]; y = S[2]; aim = S[3]; }   // 重生瞬移：不要內插
           else { x = A[1] + dx * k; y = A[2] + dy * k; aim = lerpAngle(A[3], B[3], k); S = k < 0.5 ? A : B; }
         } else { S = A || L; x = S[1]; y = S[2]; aim = S[3]; }
-        out.push({ id: id, x: x, y: y, aim: aim, hp: L[4], w: S[5], fl: S[6], alive: !!(S[6] & FL.ALIVE), me: false });
+        out.push({ id: id, x: x, y: y, aim: aim, hp: L[4], w: S[5], fl: S[6], act: actOf(S), alive: !!(S[6] & FL.ALIVE), me: false });
       }
       return out;
     },
@@ -429,7 +443,7 @@
       pred.x = mine[1]; pred.y = mine[2]; pred.st = s.me.st; pred.ex = s.me.ex;
       if (alive) for (i = 0; i < pending.length; i++) { var q = pending[i]; if (q.alive) map0.stepPlayer(pred, q.bits, q.mult, q.cs, eq); }
       var ex = ox - pred.x, ey = oy - pred.y, d2 = ex * ex + ey * ey;
-      if (!alive || !wasAlive || d2 > 48 * 48 || (mine[6] & FROZEN)) { errX = 0; errY = 0; }   // 重生、差太多、或位置由伺服器帶著走：直接跟上
+      if (!alive || !wasAlive || d2 > 48 * 48 || carried(mine)) { errX = 0; errY = 0; }   // 重生、差太多、或位置由伺服器帶著走：直接跟上
       else if (d2 > 0.0001) { errX += ex; errY += ey; if (d2 > 4) Net.stats.corrections++; }
       // 武器：剛加入時以伺服器為準；送出切換一小段時間後也以伺服器為準（撿武器、模式換武器都從這裡同步）
       if (!wInit) { wInit = true; localW = mine[5]; }

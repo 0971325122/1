@@ -6,10 +6,11 @@
  *
  * 索引（事件與快照裡的武器代號）：
  *   0~8   V0.1 的九把武器（順序不變）
- *   9     碎顱猛擊（技能，沿用 V0.1 的代號）
+ *   9     V0.1 的碎顱猛擊（V0.3 已拿掉，這一格只是佔位）
  *   10~16 V0.2 新武器：拳頭、消防斧、鐵鎚、長柄武器、衝鋒槍、輕機槍、左輪手槍
  *   17~19 拳頭技能：拳環暴揍、痛扁在地、超速（只當作事件代號，不能拿在手上）
  *   20~22 投擲物：破片手榴彈、閃光彈、煙霧彈（只當作事件代號）
+ *   23~26 V0.3 新技能：全員——處刑！、炎龍貫拳、抽筋剝皮、瞄準眉心（只當作事件代號）
  *
  * 時間單位：秒；距離單位：像素；角度單位：度（arc、spread）
  *
@@ -34,6 +35,7 @@
     root.PA.WEAPONS = m.WEAPONS; root.PA.SKILL = m.SKILL; root.PA.SKILLS = m.SKILLS;
     root.PA.THROWABLES = m.THROWABLES; root.PA.EQUIPMENT = m.EQUIPMENT; root.PA.LOADOUT = m.LOADOUT;
     root.PA.moveMods = m.moveMods; root.PA.Loadout = m.Loadout;
+    root.PA.ACT = m.ACT; root.PA.SKILL_BY_CODE = m.SKILL_BY_CODE; root.PA.skillsFor = m.skillsFor;
   }
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
@@ -53,7 +55,7 @@
       chain: [{}, {}, { arc: 40, lunge: 9, kb: 1.6, fin: true }]
     },
     {
-      id: 'dagger', name: '匕首', type: 'melee', key: 3, trait: '高攻速', crit: 0.12,
+      id: 'dagger', name: '匕首', type: 'melee', key: 3, trait: '高攻速', crit: 0.12, skills: ['flay'],
       damage: 20, range: 15, arc: 70, cooldown: 0.14, windup: 0.04, active: 0.06,
       knockback: 25, stun: 0, moveMult: 1.0, swingMoveMult: 1.0,
       chain: [{}, {}, {}, { lunge: 10, kb: 3, fin: true }]
@@ -73,7 +75,7 @@
       // 舉盾（按住右鍵）：正面 braceArc 度內大幅減傷，但移動很慢、不能衝刺也不能攻擊
       braceArc: 140, braceBullet: 0.0, braceSniper: 0.3, braceMelee: 0.3, braceSkill: 0.6,
       braceMoveMult: 0.45, braceKnockback: 0.3,
-      guardBreakStun: 0.8     // 舉盾硬吃碎顱猛擊會被破防，暈眩較久
+      guardBreakStun: 0.8     // 舉盾硬吃重擊技能（全員——處刑！）會被破防，暈眩較久
     },
     // ------------------------------------------------------------ V0.1 槍械（5~8）
     {
@@ -89,7 +91,7 @@
       bloom: 0.35, bloomMax: 3, kick: 2, knockback: 18
     },
     {
-      id: 'sniper', name: '狙擊步槍', type: 'gun', key: 8, auto: false, sniper: true, trait: '高傷害',
+      id: 'sniper', name: '狙擊步槍', type: 'gun', key: 8, auto: false, sniper: true, trait: '高傷害', skills: ['headshot'],
       damage: 85, cooldown: 1.4, mag: 5, reserve: 15, reload: 2.4,
       bulletSpeed: 950, range: 640, spread: 0.4, moveSpread: 7, pellets: 1, moveMult: 0.85,
       steadyMoveMult: 0.5,    // 按住右鍵穩定瞄準：移動時不再有額外散布，但走得很慢
@@ -102,12 +104,15 @@
       falloffStart: 40, falloffEnd: 150, minDamage: 3,   // 距離越遠每顆彈丸越弱
       bloom: 0, bloomMax: 0, kick: 3.5, knockback: 14
     },
-    // ------------------------------------------------------------ 9：碎顱猛擊的代號（數值在 SKILLS.skull）
-    { id: 'skull_crusher', name: '碎顱猛擊', type: 'skill', skill: 'skull' },
+    // ------------------------------------------------------------ 9：V0.1 碎顱猛擊的代號。V0.3 把這個技能拿掉了，
+    // 這一格只留著佔位，後面武器的編號才不會變（舊的戰績紀錄也還查得到名字）。
+    { id: 'skull_crusher', name: '碎顱猛擊', type: 'retired' },
     // ------------------------------------------------------------ V0.2 近戰（10~13）
     {
-      id: 'fists', name: '拳頭', type: 'melee', key: 0, fists: true, trait: '快速連續攻擊',
-      damage: 20, range: 14, arc: 80, cooldown: 0.22, windup: 0.05, active: 0.06,
+      id: 'fists', name: '拳頭', type: 'melee', key: 0, fists: true, trait: '靠技能輸出',
+      // V0.3：普通攻擊調弱（20 → 10），主要輸出改靠拳頭技能。技能傷害的基準另外放在 FIST_SKILL_BASE，不跟著變。
+      skillPool: ['barrage', 'pound', 'rush', 'execute', 'dragon'], skillPick: 3,
+      damage: 10, range: 14, arc: 80, cooldown: 0.22, windup: 0.05, active: 0.06,
       knockback: 45, stun: 0, moveMult: 1.0, swingMoveMult: 0.85,
       chain: [{}, {}, {}, { kb: 3.2, lunge: 6, stun: 0.1, fin: true }]   // 左、右、左、右勾拳收尾
     },
@@ -154,60 +159,55 @@
     { id: 'overdrive_rush', name: '超速', type: 'skill', skill: 'rush' },
     { id: 'frag', name: '破片手榴彈', type: 'throw', throwable: 'frag' },
     { id: 'flash', name: '閃光彈', type: 'throw', throwable: 'flash' },
-    { id: 'smoke', name: '煙霧彈', type: 'throw', throwable: 'smoke' }
+    { id: 'smoke', name: '煙霧彈', type: 'throw', throwable: 'smoke' },
+    // ------------------------------------------------------------ 23~26：V0.3 新技能的事件代號（只能加在最後，前面的編號不能動）
+    { id: 'execution_dive', name: '全員——處刑！', type: 'skill', skill: 'execute' },
+    { id: 'dragon_fist', name: '炎龍貫拳', type: 'skill', skill: 'dragon' },
+    { id: 'flay', name: '抽筋剝皮', type: 'skill', skill: 'flay' },
+    { id: 'headshot', name: '瞄準眉心', type: 'skill', skill: 'headshot' }
   ];
   var WIDX = {};
   WEAPONS.forEach(function (w, i) { w.idx = i; WIDX[w.id] = i; });
   var FISTS = WIDX.fists;
 
   /*
-   * 技能。每個技能可以各自裝進三個技能欄之一，冷卻各自獨立。
-   * 拳頭技能（barrage、pound、rush）的傷害以「拳頭普通攻擊傷害」為基準，改拳頭傷害就會一起變。
+   * 技能（V0.3）：技能跟著武器走，手上拿哪把武器就能用哪把的技能，按 Q / F / C 施放。
+   *   - 武器資料的 skills 是這把武器固定帶的技能（照順序放進 Q、F、C）；
+   *     skillPool 是可以挑的技能清單（目前只有拳頭：5 個裡面在配置選 3 個）。
+   *   - 冷卻記在玩家身上（每個技能各自計時），換武器、撿武器、丟武器都不會重置。
+   *   - 每個技能的 code 是送給客戶端的代號（事件與快照裡的「動作」都用它），w 是擊殺訊息用的武器編號。
+   *   - 拳頭技能（barrage、pound、rush）的傷害以 FIST_SKILL_BASE 為基準，不跟著拳頭普通攻擊的傷害變。
    */
+  var FIST_SKILL_BASE = 20;   // V0.2 的拳頭傷害。拳環暴揍、痛扁在地、超速沿用 V0.2 的數值，就是以這個為基準。
   var SKILLS = {
-    // 碎顱猛擊（V0.1 原樣保留）：按住蓄力、放開揮擊
-    skull: {
-      id: 'skull', w: 9, name: '碎顱猛擊', en: 'Skull Crusher', hold: true,
-      desc: '按住蓄力、放開揮出大鎚，近距離 90 傷害並擊飛。揮空一樣進入冷卻。',
-      chargeTime: 0.8,        // 至少要蓄力這麼久才打得出去
-      maxHold: 3.0,           // 蓄滿後最多再撐這麼久，超過會自動揮出
-      windup: 0.20,           // 放開後到判定開始（這段時間方向鎖定）
-      active: 0.10,           // 判定持續時間
-      recover: 0.35,          // 揮完後的硬直
-      range: 26, arc: 90, damage: 90,
-      knockback: 380, stun: 0.6,
-      lunge: 150,             // 揮擊瞬間往前衝的初速
-      cooldown: 8,            // 完整冷卻（揮空也一樣）
-      cancelCooldown: 1.5,    // 還沒蓄滿就放開的短冷卻
-      chargeMoveMult: 0.55, windupMoveMult: 0.25
-    },
     // 拳環暴揍：抓住正面一名敵人壓制 3 秒，每秒自動打一拳
     barrage: {
-      id: 'barrage', w: 17, name: '拳環暴揍', en: 'Knuckle Barrage', fist: true, grab: true,
-      desc: '抓住正面一名敵人按倒 3 秒，每秒自動打出一次拳頭傷害（共 3 次）。',
+      id: 'barrage', code: 1, w: 17, name: '拳環暴揍', en: 'Knuckle Barrage', weapon: 'fists', grab: true,
+      desc: '抓住正面一名敵人按倒 3 秒，每秒自動打一拳，每拳 20 傷害（共 3 次）。',
       cooldown: 10, whiffCooldown: 2,
       range: 22, arc: 100,    // 抓取判定：正面扇形
       duration: 3.0,          // 控制時間（伺服器計時）
       hitTimes: [1.0, 2.0, 3.0],
-      damageMult: 1,          // 每次傷害 = 拳頭傷害 × 這個倍率
+      damageMult: 1,          // 每次傷害 = FIST_SKILL_BASE × 這個倍率
       holdDist: 12            // 被壓制的人固定在施放者前方多遠
     },
     // 痛扁在地：按倒後自動連打四拳，最後一拳是重拳收尾
     pound: {
-      id: 'pound', w: 18, name: '痛扁在地', en: 'Ground Pound Combo', fist: true, grab: true,
-      desc: '把正面一名敵人壓倒，自動連打 4 拳（3 拳加 1 記重拳收尾），每拳都是拳頭傷害。',
+      id: 'pound', code: 2, w: 18, name: '痛扁在地', en: 'Ground Pound Combo', weapon: 'fists', grab: true,
+      desc: '把正面一名敵人壓倒，自動連打 4 拳（3 拳加 1 記重拳收尾），每拳 20 傷害。',
       cooldown: 12, whiffCooldown: 2,
       range: 22, arc: 100,
       hitTimes: [0.40, 0.75, 1.10, 1.65],   // 第四下是重拳
       duration: 1.9,
       damageMult: 1,
+      finisher: true,
       finisherKnockback: 200,
       holdDist: 11
     },
-    // 超速：朝瞄準方向高速衝刺，撞到敵人造成拳頭傷害的三倍
+    // 超速：朝瞄準方向高速衝刺，撞到敵人造成 60 傷害
     rush: {
-      id: 'rush', w: 19, name: '超速', en: 'Overdrive Rush', fist: true,
-      desc: '朝瞄準方向高速衝刺，撞到第一名敵人造成 300% 拳頭傷害並擊飛。沒撞到人不造成傷害。',
+      id: 'rush', code: 3, w: 19, name: '超速', en: 'Overdrive Rush', weapon: 'fists', dash: true,
+      desc: '朝瞄準方向高速衝刺，撞到第一名敵人造成 60 傷害並擊飛。沒撞到人不造成傷害。',
       cooldown: 8,
       speed: 440,             // 衝刺速度 px/s
       distance: 120,          // 最大衝刺距離
@@ -215,10 +215,127 @@
       damageMult: 3,
       knockback: 340, stun: 0.25,
       recover: 0.15
+    },
+    // 全員——處刑！：蓄力 5 秒，放開後超級跳躍到準心的圓圈處，落地大範圍傷害
+    execute: {
+      id: 'execute', code: 4, w: 23, name: '全員——處刑！', en: 'Execution Dive', weapon: 'fists', charge: true, hold: true, leap: true,
+      desc: '按住蓄力 5 秒，蓄力時看得更遠，準心的圓圈就是落點。蓄滿放開就高高跳起砸向落點，圓圈內最多 90 傷害、擊飛並暈眩。',
+      chargeTime: 5.0,        // 要蓄滿這麼久才跳得出去
+      minCharge: 5.0,         // 沒蓄滿就放開 = 取消
+      maxHold: 3.0,           // 蓄滿後最多再撐這麼久，超過會自動跳
+      cancelCooldown: 3,      // 沒蓄滿就放開（或被打暈）的短冷卻
+      cooldown: 20,
+      chargeMoveMult: 0.45,
+      viewZoom: 1.5,          // 蓄力時畫面拉遠到幾倍（越蓄越遠）
+      rangeMin: 30, rangeMax: 210,   // 落點離自己的最近、最遠距離
+      airMin: 0.45, airMax: 0.7,     // 滯空時間（跳得越遠越久）。滯空時打不到也抓不到。
+      radius: 64, fullRadius: 22,    // 落地傷害範圍；fullRadius 以內吃滿傷害，往外遞減
+      damageMax: 90, damageMin: 40,
+      knockback: 420, stun: 0.7,
+      recover: 0.5            // 落地後的硬直
+    },
+    // 炎龍貫拳：蓄力直拳，整條直線上的敵人都會被打穿
+    dragon: {
+      id: 'dragon', code: 5, w: 24, name: '炎龍貫拳', en: 'Flame Dragon Fist', weapon: 'fists', charge: true, hold: true, dash: true, pierce: true,
+      desc: '按住蓄力（最多 1.2 秒），放開後帶著火焰往前直衝一拳，貫穿路上所有敵人。蓄越久衝越遠、越痛（40～80 傷害）。',
+      chargeTime: 1.2,        // 蓄滿需要的時間
+      minCharge: 0.3,         // 至少蓄這麼久才打得出去
+      maxHold: 2.0,
+      cancelCooldown: 1,
+      cooldown: 9,
+      chargeMoveMult: 0.5,
+      speed: 560,
+      distanceMin: 60, distanceMax: 130,
+      hitRadius: 13,
+      damageMin: 40, damageMax: 80,
+      knockback: 380, stun: 0.3,
+      recover: 0.3
+    },
+    // 抽筋剝皮（匕首）：蓄力 2 秒後抓住身邊的對手處刑
+    flay: {
+      id: 'flay', code: 6, w: 25, name: '抽筋剝皮', en: 'Flay', weapon: 'dagger', charge: true, hold: true, grab: true,
+      desc: '按住蓄力 2 秒，蓄滿時抓住正面貼身的對手做處刑動作，三刀共 80 傷害。蓄滿後沒有人在身邊可以繼續按住等人靠近。',
+      chargeTime: 2.0,
+      minCharge: 2.0,
+      maxHold: 2.5,           // 蓄滿後最多再按住這麼久
+      cancelCooldown: 1.5,
+      cooldown: 14, whiffCooldown: 4,
+      chargeMoveMult: 0.75,
+      range: 20, arc: 120,
+      hitTimes: [0.35, 0.7, 1.2],
+      damages: [15, 15, 50],  // 每一下的固定傷害（共 80）
+      duration: 1.35,
+      finisher: true,
+      finisherKnockback: 160,
+      holdDist: 11
+    },
+    // 瞄準眉心（狙擊步槍）：開啟後看得更遠、出現對手也看得到的瞄準雷射，期間命中必定暴擊
+    headshot: {
+      id: 'headshot', code: 7, w: 26, name: '瞄準眉心', en: 'Dead Center', weapon: 'sniper', toggle: true,
+      desc: '開啟 5 秒：畫面拉遠、槍口射出一道對手也看得到的雷射。這段時間用狙擊步槍射中的每一發都必定暴擊。再按一次提早關閉。',
+      duration: 5,
+      cooldown: 12,           // 從技能結束開始算
+      moveMult: 0.6,
+      viewZoom: 1.35
     }
   };
-  var SKILL = SKILLS.skull;   // V0.1 的名稱，保留給舊程式用
-  var SKILL_IDS = ['skull', 'barrage', 'pound', 'rush'];
+  var SKILL_IDS = ['barrage', 'pound', 'rush', 'execute', 'dragon', 'flay', 'headshot'];
+  var SKILL_BY_CODE = {};
+  SKILL_IDS.forEach(function (id) { SKILL_BY_CODE[SKILLS[id].code] = SKILLS[id]; });
+  var SKILL = null;           // V0.1 的碎顱猛擊已經拿掉；名稱留著，舊程式讀到的是 null
+
+  /*
+   * 玩家「正在做什麼」的代號（快照每位玩家那一列的第 8 個數字，0 = 沒事）。
+   * 畫面要靠它知道對方在蓄哪一招、是不是在空中、有沒有開瞄準雷射；移動速度的預測也用它。
+   */
+  var ACT = {
+    NONE: 0,
+    CHARGE_EXECUTE: 1, CHARGE_DRAGON: 2, CHARGE_FLAY: 3,
+    AIR: 4,            // 全員——處刑！的滯空
+    DRAGON: 5,         // 炎龍貫拳衝出去
+    FOCUS: 6,          // 瞄準眉心開啟中
+    RUSH: 7, BARRAGE: 8, POUND: 9, FLAY: 10,
+    LAND: 11           // 全員——處刑！落地硬直
+  };
+  var CHARGE_ACT = { execute: ACT.CHARGE_EXECUTE, dragon: ACT.CHARGE_DRAGON, flay: ACT.CHARGE_FLAY };
+  var ACT_CHARGE = {}; ACT_CHARGE[ACT.CHARGE_EXECUTE] = SKILLS.execute; ACT_CHARGE[ACT.CHARGE_DRAGON] = SKILLS.dragon; ACT_CHARGE[ACT.CHARGE_FLAY] = SKILLS.flay;
+
+  var FIST_POOL = WEAPONS[FISTS].skillPool;
+  var FIST_DEFAULT = ['barrage', 'rush', 'dragon'];      // 沒選過的人預設帶這三個
+
+  /*
+   * 把任何輸入整理成合法的「拳頭技能三選」：一定剛好 3 個、不重複、都在拳頭的技能清單裡。
+   * 舊配置的轉換也在這裡：已經拿掉的技能（碎顱猛擊）和空欄會換成還沒選到的拳頭技能，其餘的位置不動。
+   */
+  function fistPicks(raw) {
+    var out = [null, null, null], seen = {}, i, j;
+    if (Array.isArray(raw)) {
+      for (i = 0; i < 3; i++) {
+        var k = raw[i];
+        if (typeof k === 'string' && FIST_POOL.indexOf(k) >= 0 && !seen[k]) { out[i] = k; seen[k] = 1; }
+      }
+    }
+    var fill = FIST_DEFAULT.concat(FIST_POOL);
+    for (i = 0; i < 3; i++) {
+      if (out[i]) continue;
+      for (j = 0; j < fill.length; j++) if (!seen[fill[j]]) { out[i] = fill[j]; seen[fill[j]] = 1; break; }
+    }
+    return out;
+  }
+
+  var NO_SKILLS = [null, null, null];
+  /*
+   * 手上這把武器現在的技能列 [Q, F, C]（沒有技能的位置是 null）。伺服器與瀏覽器共用。
+   *   wIdx   武器編號
+   *   fistK  這位玩家為拳頭選的三個技能
+   */
+  function skillsFor(wIdx, fistK) {
+    var w = WEAPONS[wIdx];
+    if (!w) return NO_SKILLS;
+    if (w.skillPool) return fistK && fistK.length === 3 ? fistK : fistPicks(fistK);
+    if (w.skills) return [w.skills[0] || null, w.skills[1] || null, w.skills[2] || null];
+    return NO_SKILLS;
+  }
 
   // 投擲物：都有攜帶數量上限與投擲冷卻
   var THROWABLES = {
@@ -256,16 +373,16 @@
 
   // 整體戰鬥規則（暴擊、連擊等基礎值在 shared/config.js）
   var LOADOUT = {
-    skillSlots: 3,
+    skillSlots: 3,           // 拳頭技能要選幾個
     presetMax: 6,            // 每位玩家最多存幾組預設配置
     presetNameMax: 12,
     // 沒有任何配置的玩家（包含 V0.1 的舊玩家）自動套用這一組
-    defaults: { p: 'pistol', s: 'fists', k: ['skull', 'barrage', 'rush'], t: 'frag', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } },
+    defaults: { p: 'pistol', s: 'fists', k: FIST_DEFAULT.slice(), t: 'frag', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } },
     // 內建的三組範例（規格 7.2）
     examples: [
       { name: '鐵拳', loadout: { p: 'pistol', s: 'fists', k: ['barrage', 'pound', 'rush'], t: 'smoke', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } } },
-      { name: '獵手', loadout: { p: 'sniper', s: 'dagger', k: ['skull', null, null], t: 'flash', e: { h: 'tac_helmet', b: 'light_vest', x: 'ammo_rig' } } },
-      { name: '堡壘', loadout: { p: 'lmg', s: 'shield', k: [null, null, null], t: 'frag', e: { h: 'helmet', b: 'heavy_vest', x: 'ammo_rig' } } }
+      { name: '獵手', loadout: { p: 'sniper', s: 'dagger', k: ['execute', 'dragon', 'rush'], t: 'flash', e: { h: 'tac_helmet', b: 'light_vest', x: 'ammo_rig' } } },
+      { name: '堡壘', loadout: { p: 'lmg', s: 'shield', k: FIST_DEFAULT.slice(), t: 'frag', e: { h: 'helmet', b: 'heavy_vest', x: 'ammo_rig' } } }
     ]
   };
 
@@ -277,19 +394,14 @@
   /*
    * 把任何輸入整理成合法的配置：欄位不合法就換成預設值，絕對不會超出欄位限制。
    * 回傳 { p, s, k:[3], t, e:{h,b,x} }，全部用字串 id（或 null 代表空欄）。
+   * k 在 V0.3 是「為拳頭選的三個技能」（一定剛好 3 個）；舊版存下來的配置會在這裡自動轉換。
    */
   function normalize(raw) {
-    var d = LOADOUT.defaults, out = { p: d.p, s: d.s, k: [null, null, null], t: null, e: { h: null, b: null, x: null } };
+    var d = LOADOUT.defaults, out = { p: d.p, s: d.s, k: d.k.slice(), t: null, e: { h: null, b: null, x: null } };
     if (!raw || typeof raw !== 'object') { out = clone(d); return out; }
     if (typeof raw.p === 'string' && isGun(raw.p)) out.p = raw.p;
     if (typeof raw.s === 'string' && isMelee(raw.s)) out.s = raw.s;
-    var seen = {}, i;
-    if (Array.isArray(raw.k)) {
-      for (i = 0; i < LOADOUT.skillSlots; i++) {
-        var k = raw.k[i];
-        if (typeof k === 'string' && SKILLS.hasOwnProperty(k) && !seen[k]) { out.k[i] = k; seen[k] = 1; }
-      }
-    } else out.k = d.k.slice();
+    out.k = fistPicks(raw.k);
     if (typeof raw.t === 'string' && THROWABLES.hasOwnProperty(raw.t)) out.t = raw.t;
     else if (raw.t === undefined) out.t = d.t;
     var e = raw.e && typeof raw.e === 'object' ? raw.e : null;
@@ -324,11 +436,11 @@
     });
     return m;
   }
-  var Loadout = { normalize: normalize, valid: valid, equipMods: equipMods, isGun: isGun, isMelee: isMelee };
+  var Loadout = { normalize: normalize, valid: valid, equipMods: equipMods, isGun: isGun, isMelee: isMelee, fistPicks: fistPicks };
 
   /*
    * 目前狀態下的移動速度倍率與能否衝刺。伺服器與客戶端預測共用這個函式。
-   *   s: { blocking, steady, swinging, sk(0 無 / 1 蓄力 / 2 以上 = 揮擊中), stunned,
+   *   s: { blocking, steady, swinging, act(正在做的動作代號，見 ACT), stunned,
    *        frozen(被壓制、壓制別人或衝刺中，移動由伺服器決定), flinch(受擊硬直時的速度倍率，0 = 沒有), eqMove(裝備的速度倍率) }
    */
   function moveMods(wIdx, s) {
@@ -337,8 +449,11 @@
     if (w.shield && s.blocking) { m = w.braceMoveMult; sprint = false; }
     if (w.sniper && s.steady) { m = w.steadyMoveMult; sprint = false; }
     if (s.swinging && w.type === 'melee') { m *= w.swingMoveMult; if (w.swingMoveMult < 1) sprint = false; }
-    if (s.sk === 1) { m *= SKILL.chargeMoveMult; sprint = false; }
-    else if (s.sk >= 2) { m *= SKILL.windupMoveMult; sprint = false; }
+    if (s.act) {
+      if (s.act === ACT.AIR || s.act === ACT.LAND) return { mult: 0, canSprint: false };
+      if (ACT_CHARGE[s.act]) { m *= ACT_CHARGE[s.act].chargeMoveMult; sprint = false; }
+      else if (s.act === ACT.FOCUS) { m *= SKILLS.headshot.moveMult; sprint = false; }
+    }
     if (s.flinch) { m *= s.flinch; sprint = false; }      // s.flinch 傳 CFG.FLINCH_MULT
     if (s.eqMove) m *= s.eqMove;
     return { mult: m, canSprint: sprint };
@@ -346,7 +461,8 @@
 
   var weaponConfig = {
     weapons: WEAPONS, index: WIDX, fists: FISTS,
-    skills: SKILLS, skillIds: SKILL_IDS,
+    skills: SKILLS, skillIds: SKILL_IDS, skillByCode: SKILL_BY_CODE, fistSkillBase: FIST_SKILL_BASE,
+    fistPool: FIST_POOL, fistDefault: FIST_DEFAULT, act: ACT, chargeAct: CHARGE_ACT,
     throwables: THROWABLES, throwIds: THROW_IDS,
     equipment: EQUIPMENT, equipSlots: EQUIP_SLOTS,
     loadout: LOADOUT
@@ -355,6 +471,7 @@
   return {
     weaponConfig: weaponConfig,
     WEAPONS: WEAPONS, SKILL: SKILL, SKILLS: SKILLS, THROWABLES: THROWABLES, EQUIPMENT: EQUIPMENT, LOADOUT: LOADOUT,
-    moveMods: moveMods, Loadout: Loadout
+    ACT: ACT, SKILL_BY_CODE: SKILL_BY_CODE, FIST_SKILL_BASE: FIST_SKILL_BASE,
+    moveMods: moveMods, skillsFor: skillsFor, Loadout: Loadout
   };
 });

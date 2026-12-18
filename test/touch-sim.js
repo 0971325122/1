@@ -2,6 +2,9 @@
 /*
  * PIXEL ARENA V0.2.1 - 手機觸控操作的實測（真的 Chromium，模擬手機）
  *
+ * ※ V0.3 註記：這一套是照 V0.2.x 的規則寫的（技能欄固定、有碎顱猛擊），還沒有改成 V0.3「技能跟著武器走」，
+ *   現在直接跑會有不少項目對不上。V0.3 的前端檢查改用不需要另外裝套件的 test/client-smoke.js（npm run test:smoke）。
+ *
  * 用 Playwright 開一個真的 Chromium，把視窗設成手機（橫向 800×360、可觸控、devicePixelRatio 2），
  * 接上真正的伺服器（開測試後門），旁邊放一個真的 Socket.IO 連線當對手，然後用 Chrome DevTools 的觸控事件
  * （可以同時好幾根手指）實際按畫面上的按鈕：

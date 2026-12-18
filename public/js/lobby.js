@@ -266,21 +266,41 @@
     if (w.moveMult !== 1) out.push(['移動速度', '×' + num(w.moveMult, 2)]);
     return out;
   }
-  function fistDamage() { var f = W[WC.fists]; return f ? f.damage : 0; }
+  var FIST_POOL = WC.fistPool || [], FIST_BASE = WC.fistSkillBase || 20;
   function skillStats(k) {
-    var out = [['冷卻', num(k.cooldown) + ' 秒']], fd = fistDamage();
-    if (k.id === 'skull') {
-      out.push(['傷害', String(k.damage)]); out.push(['蓄力', num(k.chargeTime) + ' 秒']); out.push(['攻擊距離', k.range + ' px（' + k.arc + '°）']);
-      out.push(['提早放開的冷卻', num(k.cancelCooldown) + ' 秒']);
+    var out = [], owner = weaponById(k.weapon), base = FIST_BASE;
+    if (owner) out.push(['武器', owner.name]);
+    out.push(['冷卻', num(k.cooldown) + ' 秒' + (k.toggle ? '（結束後開始算）' : '')]);
+    if (k.id === 'execute') {
+      out.push(['蓄力', num(k.chargeTime) + ' 秒（要蓄滿）']); out.push(['傷害', k.damageMin + '～' + k.damageMax + '（越靠中心越痛）']);
+      out.push(['落點距離', k.rangeMin + '～' + k.rangeMax + ' px']); out.push(['傷害範圍', '半徑 ' + k.radius + ' px']);
+      out.push(['暈眩', num(k.stun, 2) + ' 秒']); out.push(['沒蓄滿就放開的冷卻', num(k.cancelCooldown) + ' 秒']);
+    } else if (k.id === 'dragon') {
+      out.push(['蓄力', num(k.minCharge, 2) + '～' + num(k.chargeTime, 2) + ' 秒']); out.push(['傷害', k.damageMin + '～' + k.damageMax + '（貫穿）']);
+      out.push(['衝刺距離', k.distanceMin + '～' + k.distanceMax + ' px']); out.push(['沒蓄夠就放開的冷卻', num(k.cancelCooldown) + ' 秒']);
+    } else if (k.id === 'headshot') {
+      out.push(['持續', num(k.duration) + ' 秒']); out.push(['效果', '射中必定暴擊']); out.push(['移動速度', '×' + num(k.moveMult, 2)]);
     } else if (k.hitTimes) {
-      out.push(['傷害', fd * k.damageMult + ' × ' + k.hitTimes.length + '（共 ' + fd * k.damageMult * k.hitTimes.length + '）']);
+      var total = 0, each = [];
+      k.hitTimes.forEach(function (t, i) { var dmg = k.damages ? k.damages[i] : base * k.damageMult; total += dmg; each.push(dmg); });
+      out.push(['傷害', (k.damages ? each.join(' + ') : each[0] + ' × ' + each.length) + '（共 ' + total + '）']);
+      if (k.chargeTime) out.push(['蓄力', num(k.chargeTime) + ' 秒（要蓄滿）']);
       out.push(['控制時間', num(k.duration) + ' 秒']); out.push(['抓取距離', k.range + ' px（' + k.arc + '°）']);
       if (k.whiffCooldown) out.push(['沒抓到人的冷卻', num(k.whiffCooldown) + ' 秒']);
     } else if (k.distance) {
-      out.push(['傷害', fd * k.damageMult + '（拳頭傷害的 ' + Math.round(k.damageMult * 100) + '%）']);
+      out.push(['傷害', String(base * k.damageMult)]);
       out.push(['衝刺距離', k.distance + ' px']); out.push(['衝刺速度', k.speed + ' px/秒']);
     }
-    if (k.fist) out.push(['條件', '要裝備拳頭']);
+    return out;
+  }
+  // 這組配置帶進場的武器各有哪些技能：[{ w: 武器, ids: [Q, F, C] }]
+  function loadoutSkills(d) {
+    var out = [];
+    [d && d.p, d && d.s].forEach(function (id) {
+      var w = weaponById(id); if (!w) return;
+      var ids = PA.skillsFor ? PA.skillsFor(WIDX[id], d.k) : [];
+      if (ids.some(function (x) { return !!x; })) out.push({ w: w, ids: ids });
+    });
     return out;
   }
   function throwStats(t, bonus) {
@@ -309,10 +329,7 @@
   }
   function fistWarning(d) {
     if (!d || d.s === 'fists') return '';
-    var names = [];
-    (d.k || []).forEach(function (id) { if (id && SK[id] && SK[id].fist) names.push(SK[id].name); });
-    if (!names.length) return '';
-    return '拳頭技能（' + names.join('、') + '）要裝備拳頭才能發動：把副武器換成拳頭，或改裝其他技能。';
+    return '這組配置的副武器不是拳頭：下面為拳頭選的技能要手上拿著拳頭才用得到（近戰模式、或把副武器換成拳頭）。';
   }
 
   // ------------------------------------------------------------------ 分頁
@@ -356,7 +373,9 @@
     var box = h('div', 'lb-sum'), w;
     w = weaponById(d.p); add(box, chip('weapon', d.p, w ? w.name : '（空）'));
     w = weaponById(d.s); add(box, chip('weapon', d.s, w ? w.name : '（空）'));
-    (d.k || []).forEach(function (id, i) { add(box, chip('skill', id, id && SK[id] ? SK[id].name : '空', SKILL_KEYS[i])); });
+    loadoutSkills(d).forEach(function (g) {
+      g.ids.forEach(function (id, i) { if (id && SK[id]) add(box, chip('skill', id, SK[id].name, SKILL_KEYS[i])); });
+    });
     add(box, chip('throw', d.t, d.t && TH[d.t] ? TH[d.t].name : '不帶投擲物'));
     ['h', 'b', 'x'].forEach(function (slot) { var id = d.e && d.e[slot]; if (id && EQ[id]) add(box, chip('equip', id, EQ[id].name)); });
     return box;
@@ -412,12 +431,12 @@
     var cur = S.presets[S.active];
     if (cur) {
       add(f3, summary(cur.data));
-      var notes = [], fw = fistWarning(cur.data);
+      var notes = [];
       if (m && m.sequence) notes.push('這個模式的武器照序列輪替，不使用配置裡的武器。');
       if (m && !m.guns) notes.push('這個模式不能用槍，主武器不會帶進場。');
       if (m && !m.skills) notes.push('這個模式不能用技能。');
       if (m && !m.throwables) notes.push('這個模式沒有投擲物。');
-      if (fw && !(m && !m.skills)) notes.push(fw);
+      if (m && m.skills && !m.sequence && !loadoutSkills(cur.data).length) notes.push('這組配置的兩把武器都沒有技能：目前只有拳頭、匕首、狙擊步槍有技能。');
       if (S.source === 'server' && syncedSlot() === null) notes.push('這組配置有還沒儲存的變更：這一場會照畫面上的內容出戰，但還沒存進玩家資料。');
       var sn = storageNote(); if (sn) notes.push(sn);
       if (notes.length) { var nb = h('div', 'lb-note'); nb.id = 'lobby-mode-note'; notes.forEach(function (t) { add(nb, h('div', null, t)); }); add(f3, nb); }
@@ -456,8 +475,9 @@
     renderLoadout(); renderPlay();
   }
   function setSkill(d, slot, id) {
-    if (id) for (var j = 0; j < d.k.length; j++) if (j !== slot && d.k[j] === id) d.k[j] = d.k[slot] || null;   // 已經裝在別欄：兩欄對調
-    d.k[slot] = id || null;
+    if (!id) return;                          // 拳頭技能一定剛好三個，沒有空欄
+    for (var j = 0; j < d.k.length; j++) if (j !== slot && d.k[j] === id) d.k[j] = d.k[slot];   // 已經在別欄：兩欄對調
+    d.k[slot] = id;
   }
 
   function renderLoadout() {
@@ -545,13 +565,13 @@
     });
     add(g2, r2); if (weaponById(d.s)) add(g2, statLine(weaponStats(weaponById(d.s)))); add(main, g2);
 
-    // 技能三欄
-    var g3 = group('技能', '三個欄位，冷卻各自獨立；同一個技能只能裝一欄');
+    // 為拳頭選技能：五個裡選三個，放到 Q / F / C
+    var g3 = group('為拳頭選技能', FIST_POOL.length + ' 個裡選 ' + LO.skillSlots + ' 個放到 Q / F / C；選已經在別欄的技能會兩欄對調');
+    g3.id = 'lo-fist-skills';
     for (i = 0; i < LO.skillSlots; i++) (function (slot) {
       var line = h('div', 'lb-skill-line'), cards = h('div', 'lb-cards');
       add(line, h('span', 'key', SKILL_KEYS[slot] || String(slot + 1)));
-      add(cards, card('k' + slot, '', 'skill', '空', null, !d.k[slot], function () { edit(function (x) { setSkill(x, slot, null); }); }));
-      SKILL_IDS.forEach(function (id) {
+      FIST_POOL.forEach(function (id) {
         var k = SK[id]; if (!k) return;
         add(cards, card('k' + slot, id, 'skill', k.name, '冷卻 ' + num(k.cooldown) + ' 秒', d.k[slot] === id, function () { edit(function (x) { setSkill(x, slot, id); }); }));
       });
@@ -560,6 +580,23 @@
       if (cur) { add(g3, h('div', 'lb-desc', cur.name + '（' + cur.en + '）：' + cur.desc)); add(g3, statLine(skillStats(cur))); }
     })(i);
     add(main, g3);
+
+    // 武器自帶的技能：不用選，拿著那把武器就能用（撿來的也一樣）
+    var g3b = group('武器自帶的技能', '不用選，手上拿著那把武器就能按 Q 施放，撿來的也一樣');
+    g3b.id = 'lo-weapon-skills';
+    W.forEach(function (w) {
+      if (!w.skills || !w.skills.length) return;
+      var has = d.p === w.id || d.s === w.id;
+      w.skills.forEach(function (id, n) {
+        var k = SK[id]; if (!k) return;
+        var c = h('div', 'lb-codex-card' + (has ? ' on' : ''));
+        var hd = add(h('div', 'lb-codex-head'), h('span', 'key', SKILL_KEYS[n] || ''), icon('skill', id, 24), h('b', null, k.name), h('span', 'dim', w.name + (has ? '（這組配置有帶）' : '（這組配置沒帶）')));
+        add(c, hd); add(c, h('div', 'lb-desc', k.desc)); add(c, statLine(skillStats(k)));
+        add(g3b, c);
+      });
+    });
+    add(g3b, h('div', 'lb-desc dim', '其他武器這一版還沒有技能。技能的冷卻跟著你走，換武器不會重置。'));
+    add(main, g3b);
 
     // 投擲物
     var mods = PA.Loadout && PA.Loadout.equipMods ? PA.Loadout.equipMods(d) : { throwBonus: 0, reserveMult: 1 };

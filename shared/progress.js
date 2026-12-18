@@ -27,8 +27,9 @@
     { id: 'kills100', name: '百人斬', desc: '累計 100 次擊殺', type: 'kills', need: 100 },
     { id: 'streak5', name: '連殺機器', desc: '單次生命連續擊殺 5 人', type: 'streak', need: 5 },
     { id: 'champion', name: '常勝軍', desc: '贏得 10 場比賽', type: 'wins', need: 10 },
-    { id: 'ironfist', name: '鐵拳', desc: '用拳頭與拳頭技能擊殺 25 人', type: 'weapon', need: 25, weapons: ['fists', 'barrage', 'pound', 'rush'] },
-    { id: 'crusher', name: '碎顱者', desc: '用碎顱猛擊擊殺 10 人', type: 'weapon', need: 10, weapons: ['skull'] }
+    { id: 'ironfist', name: '鐵拳', desc: '用拳頭與拳頭技能擊殺 25 人', type: 'weapon', need: 25, weapons: ['fists', 'barrage', 'pound', 'rush', 'execute', 'dragon'] },
+    { id: 'executioner', name: '處刑人', desc: '用全員——處刑！擊殺 10 人', type: 'weapon', need: 10, weapons: ['execute'] },
+    { id: 'skinner', name: '剝皮刀', desc: '用抽筋剝皮擊殺 10 人', type: 'weapon', need: 10, weapons: ['flay'] }
   ];
   return { XP: XP, LEVEL_BASE: LEVEL_BASE, xpForLevel: xpForLevel, levelOf: levelOf, UNLOCKS: UNLOCKS };
 });

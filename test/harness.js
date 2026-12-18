@@ -147,7 +147,8 @@ class Bot {
       while (sent < due) {
         sent++;
         if (!this.sending || !this.socket.connected) continue;
-        this.socket.emit('i', [++this.seq, this.bits | this.once, this.aim]);
+        // aimD 有設的話送四個數字（V0.3：準心離自己多遠，全員——處刑！的落點用），沒設就照舊送三個
+        this.socket.emit('i', this.aimD == null ? [++this.seq, this.bits | this.once, this.aim] : [++this.seq, this.bits | this.once, this.aim, this.aimD]);
         this.once = 0;
       }
     }, 5);

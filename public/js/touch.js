@@ -1,9 +1,10 @@
 /*
- * PIXEL ARENA - 手機觸控操作（V0.2.1）
+ * PIXEL ARENA - 手機觸控操作（V0.2.1；V0.3 技能跟著武器走）
  *
  *   左半邊螢幕：浮動搖桿移動（手指按在哪裡，搖桿就出現在哪裡；推到底而且沒在攻擊 = 衝刺）
  *   右下大圓：攻擊搖桿。按住 = 攻擊／射擊；拖曳 = 手動瞄準；不拖曳 = 自動瞄準畫面上最近、看得到的敵人
- *   圍在攻擊搖桿旁邊：三個技能欄（按住蓄力、放開發動，跟鍵盤一樣）、投擲（拖曳瞄準，拖短一點 = 輕拋）、
+ *   圍在攻擊搖桿旁邊：三個技能欄（顯示手上這把武器的技能；按住蓄力、放開發動，跟鍵盤一樣；
+ *                     按住時往外拖 = 手動瞄準，全員——處刑！拖得越遠落點越遠）、投擲（拖曳瞄準，拖短一點 = 輕拋）、
  *                     換武器、裝填、舉盾／穩定瞄準（切換）
  *   走到補給箱或地上的武器旁邊會出現「補給／撿起」按鈕；左上角是設定，點上方比分看完整排行，點武器欄直接換武器
  *
@@ -33,8 +34,11 @@
   var fs = { id: -1, sx: 0, sy: 0, dx: 0, dy: 0, drag: false, ang: 0 };       // 攻擊搖桿
   var th = { id: -1, sx: 0, sy: 0, dx: 0, dy: 0, drag: false, lob: false };   // 投擲
   var sk = [-1, -1, -1];                                                      // 三個技能欄目前按著的手指
+  var kd = [{ sx: 0, sy: 0, dx: 0, dy: 0, drag: false }, { sx: 0, sy: 0, dx: 0, dy: 0, drag: false }, { sx: 0, sy: 0, dx: 0, dy: 0, drag: false }];   // 技能鈕的拖曳（手動瞄準）
+  var SKILL_DEAD = 0.35;      // 技能鈕：拖超過半徑的這個比例才算手動瞄準
   var latch = { fire: false, k: [false, false, false], thr: false };         // 點一下就放開也至少送出一步
-  var hold = { until: 0, a: 0, L: 110, lob: false };
+  var hold = { until: 0, a: 0, L: 110, lob: false, skill: false };
+  var curSkills = [null, null, null];                                         // 三個技能鈕現在各是哪個技能
   var alt = false, aimA = 0, targetId = 0, thCode = 0, curW = -1;
   var view = { me: null, ents: null, cam: null, mp: null, w: -1 };
   var last = {};
@@ -233,16 +237,22 @@
       knob(el.fireKnob, 0, 0); cls(el.fire, 'down', false);
     });
 
-    // ---- 三個技能欄：按著就送出按住（碎顱猛擊蓄力），放開就放開
+    // ---- 三個技能欄：按著就送出按住（蓄力），放開就放開。按住時往外拖 = 手動決定方向（全員——處刑！還決定落點多遠）
     [0, 1, 2].forEach(function (i) {
       var b = el.k[i];
       track(b, function (e) {
         if (!enabled || sk[i] >= 0 || b.classList.contains('empty')) return false;
         sk[i] = e.pointerId; latch.k[i] = true; cls(b, 'down', true);
+        kd[i].sx = e.clientX; kd[i].sy = e.clientY; kd[i].dx = kd[i].dy = 0; kd[i].drag = false;
         return true;
-      }, null, function (e) {
+      }, function (e) {
         if (e.pointerId !== sk[i]) return;
-        sk[i] = -1; cls(b, 'down', false);
+        kd[i].dx = e.clientX - kd[i].sx; kd[i].dy = e.clientY - kd[i].sy;
+        if (!kd[i].drag && Math.sqrt(kd[i].dx * kd[i].dx + kd[i].dy * kd[i].dy) > S.B * SKILL_DEAD) kd[i].drag = true;
+      }, function (e) {
+        if (e.pointerId !== sk[i]) return;
+        if (kd[i].drag) { var kl = skillAim(i); hold.until = nowS() + THROW_HOLD; hold.a = kl.a; hold.L = kl.L; hold.lob = false; hold.skill = true; aimA = kl.a; }   // 放開那一刻的方向和距離多留一下，伺服器才讀得到
+        sk[i] = -1; kd[i].drag = false; cls(b, 'down', false);
       });
     });
 
@@ -272,7 +282,7 @@
       th.id = -1; th.drag = false; cls(el.thr, 'down', false);
       if (e.type !== 'pointerup' || !enabled) return;          // 被系統取消（例如來電）就不丟
       L = throwDist(thCode, lob);
-      hold.until = nowS() + THROW_HOLD; hold.a = a; hold.L = L; hold.lob = lob;
+      hold.until = nowS() + THROW_HOLD; hold.a = a; hold.L = L; hold.lob = lob; hold.skill = false;
       aimA = a; latch.thr = true;
     });
 
@@ -320,7 +330,8 @@
   }
   function valid(e, me, r2, cam) {
     if (!e || e.me || !e.alive) return false;
-    if (e.x < cam.x - 6 || e.x > cam.x + CFG.VIEW_W + 6 || e.y < cam.y - 6 || e.y > cam.y + CFG.VIEW_H + 6) return false;
+    var VW = PA.View ? PA.View.w : CFG.VIEW_W, VH = PA.View ? PA.View.h : CFG.VIEW_H;
+    if (e.x < cam.x - 6 || e.x > cam.x + VW + 6 || e.y < cam.y - 6 || e.y > cam.y + VH + 6) return false;
     var dx = e.x - me.x, dy = e.y - me.y;
     if (dx * dx + dy * dy > r2) return false;
     return !PA.MAP.lineOfSight || PA.MAP.lineOfSight(me.x, me.y, e.x, e.y);
@@ -342,6 +353,14 @@
     return best;
   }
 
+  // 技能鈕拖曳的方向與距離：全員——處刑！把拖曳長度換成落點距離（拖到底 = 最遠），其他技能只看方向
+  function skillAim(i) {
+    var d = kd[i], len = Math.sqrt(d.dx * d.dx + d.dy * d.dy), ex = PA.SKILLS && PA.SKILLS.execute, L = 90;
+    if (ex && curSkills[i] === 'execute') L = ex.rangeMin + (ex.rangeMax - ex.rangeMin) * clamp((len - S.B * SKILL_DEAD) / (S.B * 2.2), 0, 1);
+    return { a: Math.atan2(d.dy, d.dx), L: L };
+  }
+  function draggedSkill() { for (var i = 0; i < 3; i++) if (sk[i] >= 0 && kd[i].drag) return i; return -1; }
+
   // ------------------------------------------------------------------ 每幀：決定瞄準角度，寫進 PA.Input.mouse（鏡頭、準星、射擊方向都沿用原本的計算）
   function aim(mp, cam, rect, scale, ents, w) {
     if (!active) return;
@@ -350,7 +369,14 @@
     view.me = me; view.ents = ents; view.cam = cam; view.mp = mp; view.w = w;
     var t = nowS(), wp = W[w], steady = alt && wp && wp.sniper, a = aimA, L = steady ? 200 : 64, tg = null;
     var wants = fs.id >= 0 || latch.fire || th.id >= 0 || sk[0] >= 0 || sk[1] >= 0 || sk[2] >= 0 || latch.k[0] || latch.k[1] || latch.k[2];
+    var ds = draggedSkill(), ACT = PA.ACT || {}, exe = PA.SKILLS && PA.SKILLS.execute;
+    var leaping = !!(me && exe && me.act === ACT.CHARGE_EXECUTE);
     if (t < hold.until) { a = hold.a; L = hold.L; }
+    else if (ds >= 0) { var ka = skillAim(ds); a = ka.a; L = ka.L; targetId = 0; }
+    else if (leaping && enabled && Settings.data.autoAim && (tg = pickTarget(exe.rangeMax + 10))) {   // 蓄力中沒拖曳：落點自動對準最近的敵人
+      a = Math.atan2(tg.y - me.y, tg.x - me.x); L = Math.max(exe.rangeMin, Math.hypot(tg.x - me.x, tg.y - me.y)); targetId = tg.id;
+    }
+    else if (leaping) { L = 120; }
     else if (th.id >= 0 && th.drag) { a = Math.atan2(th.dy, th.dx); L = throwDist(thCode, th.lob); }
     else if (fs.id >= 0 && fs.drag) { a = fs.ang; L = steady ? 200 : 90; targetId = 0; }
     else if (wants && enabled && Settings.data.autoAim && me && (tg = pickTarget(th.id >= 0 ? throwDist(thCode, false) + 20 : rangeFor(wp)))) {
@@ -377,7 +403,7 @@
     if (alt && altUsable()) b |= IN.ALT;
     for (var i = 0; i < 3; i++) if (sk[i] >= 0 || latch.k[i]) b |= SLOT_BITS[i];
     if (latch.thr) b |= IN.THROW;
-    if (nowS() < hold.until) { b &= ~IN.ALT; if (hold.lob) b |= IN.ALT; }   // 投擲那一刻：ALT 只代表要不要輕拋
+    if (nowS() < hold.until && !hold.skill) { b &= ~IN.ALT; if (hold.lob) b |= IN.ALT; }   // 投擲那一刻：ALT 只代表要不要輕拋
     latch.fire = latch.thr = false; latch.k[0] = latch.k[1] = latch.k[2] = false;
     return b;
   }
@@ -426,9 +452,9 @@
     }
 
     // 技能欄
-    var skills = h.skills || [], cds = h.cds || [], charging = h.sk === 1;
+    var skills = h.skills || [], cds = h.cds || [], charging = h.sk === 1, ss = h.ss === undefined ? -1 : h.ss, fo = h.fo || 0;
     for (i = 0; i < 3; i++) {
-      id = skills[i] || null; def = id && PA.SKILLS ? PA.SKILLS[id] : null;
+      id = skills[i] || null; def = id && PA.SKILLS ? PA.SKILLS[id] : null; curSkills[i] = id;
       var b = el.k[i];
       if (last['k' + i] !== id) {
         last['k' + i] = id;
@@ -442,8 +468,8 @@
       var nt = cd > 0.05 ? (cd >= 1 ? String(Math.ceil(cd)) : cd.toFixed(1)) : '';
       if (last['n' + i] !== nt) { last['n' + i] = nt; b.num.textContent = nt; }
       cls(b, 'ready', !!def && cd <= 0.05 && h.sk === 0 && h.alive);
-      cls(b, 'held', !!def && !!def.hold && charging);
-      cls(b, 'charged', !!def && !!def.hold && charging && h.ch >= 1);
+      cls(b, 'held', !!def && ((!!def.hold && charging && (ss < 0 || ss === i)) || (!!def.toggle && fo > 0)));
+      cls(b, 'charged', !!def && !!def.hold && charging && (ss < 0 || ss === i) && h.ch >= 1);
     }
 
     // 投擲物

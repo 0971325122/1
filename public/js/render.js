@@ -20,18 +20,41 @@
 (function () {
   'use strict';
   var PA = window.PA, CFG = PA.CFG, FL = CFG.FL, W = PA.WEAPONS, FX = PA.FX;
-  var SK = PA.SKILLS || {}, SKULL = SK.skull || PA.SKILL;
+  var SK = PA.SKILLS || {}, SKC = PA.SKILL_BY_CODE || {}, ACT = PA.ACT || {}, View = PA.View;
   var g = null, S = null;
   var SKIN = '#e9b98c';
   var list = [];                                         // 每幀重複使用的排序清單
   var downWhite = {};                                    // 倒地圖的全白版本（受擊閃白用）
-  var FISTS = -1, SKULL_W = SKULL ? (SKULL.w === undefined ? 9 : SKULL.w) : 9;
+  var FISTS = -1, DAGGER = -1;
   var HEAVY_WINDUP = 0.21;                               // 前搖這麼長的近戰武器用「高舉過頭往下劈」的動作
-  (function () { for (var i = 0; i < W.length; i++) if (W[i].fists) { FISTS = i; break; } })();
+  (function () { for (var i = 0; i < W.length; i++) { if (W[i].fists && FISTS < 0) FISTS = i; if (W[i].id === 'dagger') DAGGER = i; } })();
 
   function hpColor(hp) { return hp > 60 ? '#4cc76a' : (hp > 30 ? '#f2c037' : '#e5484d'); }
   function byY(a, b) { return a.y - b.y; }
-  function skillOf(code) { return code === 1 ? SK.barrage : (code === 2 ? SK.pound : (code === 3 ? SK.rush : null)); }
+  function skillOf(code) { return SKC[code] || null; }
+  // 這個人正在放哪個技能（名牌上顯示用）。沒有就回傳 null。
+  function actSkill(e, v) {
+    switch (e.act) {
+      case ACT.CHARGE_EXECUTE: case ACT.AIR: case ACT.LAND: return SK.execute;
+      case ACT.CHARGE_DRAGON: case ACT.DRAGON: return SK.dragon;
+      case ACT.CHARGE_FLAY: return SK.flay;
+      case ACT.RUSH: return SK.rush;
+      case ACT.FOCUS: return SK.headshot;
+    }
+    if ((e.fl & FL.GRAB) && v) return skillOf(v.grabCode);
+    if (e.fl & FL.DASH) return (v && skillOf(v.dashCode)) || SK.rush;
+    return null;
+  }
+  function chargeK(sk, v, now, fl) { return (fl & FL.CHARGED) ? 1 : Math.max(0, Math.min(1, (now - v.chargeT) / ((sk && sk.chargeTime) || 1))); }
+  // 虛線圓（地面提示用）：每隔 gap 個點畫一個，phase 讓它慢慢轉
+  function dring(x, y, r, gap, phase) {
+    var n = Math.max(8, Math.round(r * 6.283 / 1.3)), i, a;
+    for (i = 0; i < n; i++) {
+      if (((i + (phase | 0)) % (gap * 2)) >= gap) continue;
+      a = i * 6.283 / n;
+      g.fillRect(Math.round(x + Math.cos(a) * r), Math.round(y + Math.sin(a) * r), 1, 1);
+    }
+  }
 
   // 近戰武器的動作類型
   function styleOf(Wp) {
@@ -88,7 +111,27 @@
   }
 
   // 抓取技能中的攻擊者：兩手輪流揍，快到判定時間時把拳頭舉高，判定那一下重重打下去
+  // 抽筋剝皮的處刑：一手揪住對方，另一手拿匕首。前兩刀左右劃開，最後一刀先高舉再整把捅進去往下拉。
+  function drawFlay(e, v, now, x, y) {
+    var a = e.aim, sk = SK.flay, t = now - v.grabT, pt = now - v.punchT, times = (sk && sk.hitTimes) || [], i, next = -1;
+    var spr = DAGGER >= 0 ? S.weapons[DAGGER] : null, flip = Math.cos(a) < 0, side = flip ? -1 : 1, rot, hold = spr ? spr.hold : 5;
+    for (i = 0; i < times.length; i++) if (times[i] > t) { next = times[i] - t; break; }
+    var last = next >= 0 && i === times.length - 1;
+    drawFist(x, y, a, 7 + Math.sin(t * 22) * 0.6, -3 * side, false);            // 揪著對方的那隻手
+    if (pt >= 0 && pt < 0.2) {                                                  // 剛劃下去
+      var k = pt / 0.2, sw = (v.punchSide > 0 ? 1 : -1);
+      if (v.punchFin) { rot = a + side * (0.2 + 1.3 * k); hold += 5 - 3 * k; }
+      else { rot = a + sw * (1.1 - 2.2 * k); hold += 3; }
+    } else if (last && next < 0.5) {                                            // 最後一刀：舉高、發抖
+      var r = 1 - next / 0.5;
+      rot = a - side * (1.2 + 1.2 * r) + (Math.random() - 0.5) * 0.25 * r; hold -= 1;
+    } else if (next >= 0 && next < 0.2) { rot = a + (v.punchSide > 0 ? -1 : 1) * 1.1 * (1 - next / 0.2); hold += 1; }
+    else { rot = a + Math.sin(t * 14) * 0.25; hold += 2; }
+    if (spr) drawSprite(spr, x, y, rot, hold, flip); else drawFist(x, y, a, 8, 3 * side, true);
+  }
+
   function drawGrabFists(e, v, now, x, y) {
+    if (v.grabCode === 6) { drawFlay(e, v, now, x, y); return; }
     var a = e.aim, sk = skillOf(v.grabCode) || SK.barrage, t = now - v.grabT, pt = now - v.punchT;
     var times = (sk && sk.hitTimes) || [], next = -1, i, extL = 2, extR = 2, bigL = false, bigR = false;
     for (i = 0; i < times.length; i++) if (times[i] > t) { next = times[i] - t; break; }
@@ -113,15 +156,46 @@
 
   function drawWeapon(e, v, now, x, y) {
     var fl = e.fl, a = e.aim, flip = Math.cos(a) < 0, side = flip ? -1 : 1, spr, hold, rot = a, st, k;
-    // ---- 碎顱猛擊：拿出大鎚 ----
-    if (fl & (FL.CHARGE | FL.SKILL_WINDUP | FL.SKILL_STRIKE)) {
-      spr = S.weapons[SKULL_W]; hold = spr.hold;
-      if (fl & FL.CHARGE) {
-        var ch = Math.min(1, (now - v.chargeT) / SKULL.chargeTime);
-        rot = a - side * (1.5 + 0.6 * ch) + (Math.random() - 0.5) * 0.12 * ch;      // 越蓄越往後舉，還會抖
-      } else if (fl & FL.SKILL_WINDUP) rot = a - side * 2.5;
-      else { var t = Math.min(1, (now - v.skT) / SKULL.active); rot = a - side * (2.5 - 2.75 * t * (2 - t)); }
-      drawSprite(spr, x, y, rot, hold, flip);
+    var act = e.act, ck;
+    // ---- 全員——處刑！：蓄力時雙拳高舉發抖，空中舉拳，落地一拳插在地上 ----
+    if (act === ACT.CHARGE_EXECUTE) {
+      ck = chargeK(SK.execute, v, now, fl);
+      var jx = (Math.random() - 0.5) * 1.6 * ck;
+      drawFist(x + jx, y - 3 - 3 * ck, a, -1, -4, ck >= 1); drawFist(x - jx, y - 3 - 3 * ck, a, -1, 4, ck >= 1);
+      return;
+    }
+    if (act === ACT.AIR) {
+      if ((v.airK || 0) < 0.55) { drawFist(x, y - 6, a, 0, -4, true); drawFist(x, y - 6, a, 0, 4, true); }
+      else { drawFist(x, y + 5, a, 5, -1, true); drawFist(x, y + 2, a, 2, 3, false); }      // 往下砸的那一拳
+      return;
+    }
+    if (act === ACT.LAND) { drawFist(x, y + 4, a, 6, 0, true); drawFist(x, y + 1, a, 1, 4 * side, false); return; }
+    // ---- 炎龍貫拳：蓄力時右拳往後拉、拳頭上有火；出招時整隻手臂打到底 ----
+    if (act === ACT.CHARGE_DRAGON) {
+      ck = chargeK(SK.dragon, v, now, fl);
+      var bx = -2 - 4 * ck + (Math.random() - 0.5) * ck;
+      drawFist(x, y, a, 5, -3 * side, false);
+      drawFist(x, y, a, bx, 3 * side, true);
+      var hx = x + Math.cos(a) * bx - Math.sin(a) * 3 * side, hy = y + Math.sin(a) * bx + Math.cos(a) * 3 * side;
+      g.fillStyle = (Math.floor(now * 18) & 1) ? '#ffe9a0' : '#ff9a2e'; FX.pdisc(g, hx, hy, ck >= 1 ? 3 : 1 + ck * 1.5);
+      g.fillStyle = '#ffffff'; g.fillRect(Math.round(hx), Math.round(hy), 1, 1);
+      return;
+    }
+    if (act === ACT.DRAGON) {
+      drawFist(x, y, a, -3, -3 * side, false);
+      drawFist(x, y, a, 12, 2 * side, true);
+      var dx0 = x + Math.cos(a) * 14, dy0 = y + Math.sin(a) * 14;
+      g.fillStyle = '#ff9a2e'; FX.pdisc(g, dx0, dy0, 4);
+      g.fillStyle = (Math.floor(now * 24) & 1) ? '#ffffff' : '#ffe9a0'; FX.pdisc(g, dx0 + Math.cos(a) * 1.5, dy0 + Math.sin(a) * 1.5, 2);
+      return;
+    }
+    // ---- 抽筋剝皮：蓄力時反握匕首舉在肩上，越蓄舉越高 ----
+    if (act === ACT.CHARGE_FLAY && W[e.w]) {
+      spr = S.weapons[e.w]; if (!spr) return;
+      ck = chargeK(SK.flay, v, now, fl);
+      rot = a - side * (0.9 + 0.9 * ck) + (Math.random() - 0.5) * 0.2 * ck;
+      drawSprite(spr, x, y, rot, spr.hold - 1, flip);
+      drawFist(x, y, a, 5 + ck, -3 * side, false);
       return;
     }
     // ---- 拳環暴揍、痛扁在地：空手揍 ----
@@ -227,27 +301,47 @@
     if (ht >= 0 && ht < 0.14) { k = (1 - ht / 0.14) * (1.6 + (v.hurtPow || 1) * 0.9); ox = Math.round(Math.cos(v.hurtDir) * k); oy = Math.round(Math.sin(v.hurtDir) * k); }
     else if (fl & FL.FLINCH) { ox = Math.round(Math.cos(v.hurtDir)); oy = Math.round(Math.sin(v.hurtDir)); }
     if (fl & FL.GRAB) { ox += Math.round(Math.cos(e.aim) * 2); oy += Math.round(Math.sin(e.aim) * 2) + 1; pose = 0; }     // 壓制姿勢：整個人往前壓低
+    var act = e.act, airH = act === ACT.AIR ? Math.round(v.airH || 0) : 0;
+    if (act === ACT.AIR) { dir = (v.airK || 0) < 0.6 ? (Math.floor(now * 16) & 7) : dir; pose = 2 + (Math.floor(now * 20) & 3); oy -= airH; }   // 空中翻滾，下墜時面向落點
+    else if (act === ACT.LAND) { oy += 2; pose = 0; }
+    else if (act === ACT.CHARGE_EXECUTE) { oy += 1; pose = 0; ox += Math.round((Math.random() - 0.5) * 1.4 * chargeK(SK.execute, v, now, fl)); }
+    else if (act === ACT.DRAGON) { ox += Math.round(Math.cos(e.aim) * 2); oy += Math.round(Math.sin(e.aim) * 2); }
     if (fl & FL.DASH) {
       pose = 2 + (Math.floor(now * 30) & 3);
       if (now - v.ghostT > 0.03) { v.ghostT = now; FX.ghost(ch.white, pose * 16, dir * 16, x, y); }               // 殘影
     }
 
-    // 地面提示：技能範圍
+    // 地面提示：蓄力中的技能會打到哪裡（對手也看得到，才有機會躲）
     if (fl & FL.CHARGE) {
-      var c = Math.min(1, (now - v.chargeT) / SKULL.chargeTime), full = !!(fl & FL.CHARGED);
-      drawSector(x, y, e.aim, SKULL.range + CFG.PLAYER_R, SKULL.arc, full ? ((Math.floor(now * 12) & 1) ? '#ffffff' : '#e5484d') : '#f08a3c', !full, 0.35 + 0.55 * c);
-      g.globalAlpha = 0.5 + 0.4 * c; g.fillStyle = full ? '#ffe9a0' : '#f08a3c';
-      FX.pring(g, x, y, full ? 9 + (Math.floor(now * 10) & 1) : Math.round(15 - 7 * c));
+      var full = !!(fl & FL.CHARGED), c, blink = (Math.floor(now * 12) & 1);
+      if (act === ACT.CHARGE_FLAY && SK.flay) {
+        c = chargeK(SK.flay, v, now, fl);
+        drawSector(x, y, e.aim, SK.flay.range + CFG.PLAYER_R, SK.flay.arc, full ? (blink ? '#ffffff' : '#e5484d') : '#e5484d', !full, 0.35 + 0.55 * c);
+      } else if (act === ACT.CHARGE_DRAGON && SK.dragon) {
+        c = chargeK(SK.dragon, v, now, fl);
+        var len = SK.dragon.distanceMin + (SK.dragon.distanceMax - SK.dragon.distanceMin) * c, dd;
+        g.globalAlpha = 0.4 + 0.5 * c; g.fillStyle = full ? (blink ? '#ffffff' : '#ff9a2e') : '#ff9a2e';
+        for (dd = 12; dd < len; dd += full ? 2 : 4) g.fillRect(Math.round(x + Math.cos(e.aim) * dd), Math.round(y + Math.sin(e.aim) * dd), 1, 1);
+        FX.pring(g, x + Math.cos(e.aim) * len, y + Math.sin(e.aim) * len, 3);
+      } else if (act === ACT.CHARGE_EXECUTE && SK.execute) {
+        c = chargeK(SK.execute, v, now, fl);
+        g.globalAlpha = 0.45 + 0.45 * c; g.fillStyle = full ? (blink ? '#ffffff' : '#ff5a5f') : '#ff5a5f';
+        FX.pring(g, x, y + 3, full ? 11 + blink : Math.round(20 - 9 * c));
+        dring(x, y + 3, 14 + 4 * c, 2, now * 14);
+      }
       g.globalAlpha = 1;
-    } else if (fl & FL.SKILL_WINDUP) drawSector(x, y, e.aim, SKULL.range + CFG.PLAYER_R, SKULL.arc, '#e5484d', false, 0.95);
+    }
 
     if ((fl & FL.INVULN) && (Math.floor(now * 12) & 1)) g.globalAlpha = 0.45;      // 重生無敵：閃爍
     // 影子
-    g.fillStyle = 'rgba(10,8,16,0.38)'; g.fillRect(x - 4, y + 4, 9, 3); g.fillRect(x - 3, y + 7, 7, 1);
+    if (airH > 0) {                                       // 在空中：影子留在地上，飛得越高越小
+      var shw = Math.max(2, Math.round(5 - airH / 22));
+      g.fillStyle = 'rgba(10,8,16,0.45)'; g.fillRect(x - shw, y + 5, shw * 2 + 1, 2);
+    } else { g.fillStyle = 'rgba(10,8,16,0.38)'; g.fillRect(x - 4, y + 4, 9, 3); g.fillRect(x - 3, y + 7, 7, 1); }
 
     var behind = Math.sin(e.aim) < -0.35;
     if (behind) drawWeapon(e, v, now, x + ox, y + oy);
-    var white = (ht >= 0 && ht < 0.08) || (now - v.spawnT < 0.18) || ((fl & FL.CHARGED) && (Math.floor(now * 14) & 1));
+    var white = (ht >= 0 && ht < 0.08) || (now - v.spawnT < 0.18) || ((fl & FL.CHARGED) && (Math.floor(now * 14) & 1)) || (act === ACT.AIR && (Math.floor(now * 20) & 1)) || (now - v.landT >= 0 && now - v.landT < 0.1);
     g.drawImage(white ? ch.white : ch.sheet, pose * 16, dir * 16, 16, 16, x - 8 + ox, y - 8 + oy, 16, 16);
     if (!behind) drawWeapon(e, v, now, x + ox, y + oy);
     g.globalAlpha = 1;
@@ -260,7 +354,7 @@
   }
 
   function drawBars(e, v, now, me) {
-    var x = Math.round(e.x), y = Math.round(e.y);
+    var x = Math.round(e.x), y = Math.round(e.y) - (e.act === ACT.AIR ? Math.round(v.airH || 0) : 0);
     // 生命條（低血量時閃爍）
     g.fillStyle = '#14121c'; g.fillRect(x - 7, y - 14, 14, 4);
     g.fillStyle = '#3a2630'; g.fillRect(x - 6, y - 13, 12, 2);
@@ -289,7 +383,7 @@
     if (!items) return;
     for (i = 0; i < items.length; i++) {
       it = items[i];
-      if (it.x < cam.x - 12 || it.y < cam.y - 12 || it.x > cam.x + CFG.VIEW_W + 12 || it.y > cam.y + CFG.VIEW_H + 12) continue;
+      if (it.x < cam.x - 12 || it.y < cam.y - 12 || it.x > cam.x + View.w + 12 || it.y > cam.y + View.h + 12) continue;
       var bob = Math.round(Math.sin(now * 3 + it.id) * 1.2), x = Math.round(it.x), y = Math.round(it.y);
       g.fillStyle = 'rgba(10,8,16,0.38)'; g.fillRect(x - 4, y + 5, 9, 2);
       img = S.itemIcon ? S.itemIcon(it.kind, it.sub) : null;
@@ -306,7 +400,7 @@
     if (!gs) return;
     for (i = 0; i < gs.length; i++) {
       gr = gs[i];
-      if (gr.x < cam.x - 8 || gr.y < cam.y - 8 || gr.x > cam.x + CFG.VIEW_W + 8 || gr.y > cam.y + CFG.VIEW_H + 8) continue;
+      if (gr.x < cam.x - 8 || gr.y < cam.y - 8 || gr.x > cam.x + View.w + 8 || gr.y > cam.y + View.h + 8) continue;
       var x = Math.round(gr.x), y = Math.round(gr.y);
       g.fillStyle = 'rgba(10,8,16,0.45)'; g.fillRect(x - 2, y + 2, 4, 2);
       img = S.grenade ? S.grenade[gr.code] : null;
@@ -314,6 +408,77 @@
       else { g.fillStyle = gr.code === 1 ? '#4b6b3a' : (gr.code === 2 ? '#cfe9ff' : '#8a8d98'); g.fillRect(x - 2, y - 4, 4, 4); }
       if (Math.floor(now * 10 + gr.id) & 1) { g.fillStyle = gr.code === 1 ? '#ff5a5f' : '#ffffff'; g.fillRect(x, y - 5, 1, 1); }
     }
+  }
+
+  // 全員——處刑！的落點（跟伺服器同一套算法）：沿瞄準方向離準心最近、站得下一個人的位置
+  function landSpot(px, py, ang, dist) {
+    var MAP = PA.MAP, R = CFG.PLAYER_R, ux = Math.cos(ang), uy = Math.sin(ang), d, x, y;
+    for (d = dist; d > 0; d -= 4) {
+      x = Math.max(R + 1, Math.min(MAP.PW - R - 1, px + ux * d)); y = Math.max(R + 1, Math.min(MAP.PH - R - 1, py + uy * d));
+      if (!MAP.circleBlocked || !MAP.circleBlocked(x, y, R)) return { x: x, y: y };
+    }
+    return { x: px, y: py };
+  }
+  // 落點圓圈：外圈是傷害範圍、內圈是全額傷害。hot = 快砸下來了（紅白閃爍）
+  function drawLandCircle(x, y, now, k, hot) {
+    var ex = SK.execute; if (!ex) return;
+    var blink = Math.floor(now * 12) & 1, col = hot ? (blink ? '#ffffff' : '#ff3b40') : '#ff9a2e';
+    g.globalAlpha = hot ? 0.16 + 0.1 * blink : 0.06 + 0.08 * k; g.fillStyle = hot ? '#ff3b40' : '#ff9a2e'; FX.pdisc(g, x, y, ex.radius);
+    g.globalAlpha = 0.55 + 0.4 * k; g.fillStyle = col;
+    if (hot) FX.pring(g, x, y, ex.radius); else dring(x, y, ex.radius, 3, now * 20);
+    FX.pring(g, x, y, ex.fullRadius);
+    g.fillRect(Math.round(x) - 3, Math.round(y), 7, 1); g.fillRect(Math.round(x), Math.round(y) - 3, 1, 7);
+    g.globalAlpha = 1;
+  }
+  // 地面上的技能提示：自己蓄力時準心上的落點圓圈、可以跳多遠；有人起跳後大家都看得到他會砸在哪
+  function drawSkillGround(st) {
+    var now = st.now, i, e, v, ex = SK.execute;
+    if (!ex) return;
+    for (i = 0; i < st.ents.length; i++) {
+      e = st.ents[i]; if (!e.alive) continue; v = st.vis[e.id]; if (!v) continue;
+      if (e.act === ACT.AIR && v.leap) {
+        var lk = v.airK || 0;
+        drawLandCircle(v.leap.x1, v.leap.y1, now, 1, true);
+        g.globalAlpha = 0.9; g.fillStyle = '#ffffff'; FX.pring(g, v.leap.x1, v.leap.y1, Math.round(ex.radius * (1 - lk)) + 2);   // 往內收的圈：收到底就是落地
+        g.globalAlpha = 1;
+      } else if (e.me && e.act === ACT.CHARGE_EXECUTE && st.aimPt) {
+        var dx = st.aimPt.x - e.x, dy = st.aimPt.y - e.y, d = Math.sqrt(dx * dx + dy * dy), ang = Math.atan2(dy, dx);
+        var spot = landSpot(e.x, e.y, ang, Math.max(ex.rangeMin, Math.min(ex.rangeMax, d)));
+        var ck = chargeK(ex, v, now, e.fl), full = !!(e.fl & FL.CHARGED);
+        g.globalAlpha = 0.22; g.fillStyle = '#f4f4ec'; dring(e.x, e.y, ex.rangeMax, 2, now * 6);       // 最遠能跳到這一圈
+        g.globalAlpha = 1;
+        drawLandCircle(spot.x, spot.y, now, ck, full);
+        g.globalAlpha = 0.5; g.fillStyle = full ? '#ffffff' : '#ff9a2e';
+        for (var q = 14; q < Math.hypot(spot.x - e.x, spot.y - e.y) - ex.fullRadius; q += 5) g.fillRect(Math.round(e.x + Math.cos(ang) * q), Math.round(e.y + Math.sin(ang) * q), 1, 1);
+        g.globalAlpha = 1;
+      }
+    }
+  }
+  // 瞄準眉心的雷射：從槍口沿瞄準方向打到牆或第一個人為止。每個人都看得到（伺服器把開著技能的狀態送給所有人）。
+  function drawLasers(st) {
+    var now = st.now, MAP = PA.MAP, i, j, e, o;
+    for (i = 0; i < st.ents.length; i++) {
+      e = st.ents[i]; if (!e.alive || e.act !== ACT.FOCUS) continue;
+      var Wp = W[e.w], range = (Wp && Wp.range) || 600, ux = Math.cos(e.aim), uy = Math.sin(e.aim);
+      var x0 = e.x + ux * 12, y0 = e.y + uy * 12, x1 = e.x + ux * range, y1 = e.y + uy * range, end = range;
+      var hit = MAP && MAP.raycast ? MAP.raycast(e.x, e.y, x1, y1) : null;
+      if (hit) end = Math.hypot(hit.x - e.x, hit.y - e.y);
+      var onMan = false;
+      for (j = 0; j < st.ents.length; j++) {                 // 照到人就停在他身上
+        o = st.ents[j]; if (o === e || !o.alive || o.act === ACT.AIR) continue;
+        var rx = o.x - e.x, ry = o.y - e.y, along = rx * ux + ry * uy, perp = Math.abs(rx * uy - ry * ux);
+        if (along > 12 && along < end && perp <= CFG.PLAYER_R + 1) { end = along; onMan = true; }
+      }
+      if (end <= 12) continue;
+      x1 = e.x + ux * end; y1 = e.y + uy * end;
+      var fl = Math.floor(now * 30) & 1;
+      g.globalAlpha = 0.28; g.fillStyle = '#ff3b40'; FX.pline(g, x0 + uy, y0 - ux, x1 + uy, y1 - ux); FX.pline(g, x0 - uy, y0 + ux, x1 - uy, y1 + ux);
+      g.globalAlpha = fl ? 0.95 : 0.75; g.fillStyle = '#ff3b40'; FX.pline(g, x0, y0, x1, y1);
+      g.globalAlpha = 1; g.fillStyle = '#ff3b40'; FX.pdisc(g, x1, y1, onMan ? 2 : 1);
+      g.fillStyle = '#ffffff'; g.fillRect(Math.round(x1), Math.round(y1), 1, 1);
+      if (onMan && fl) { g.fillStyle = '#ff3b40'; FX.pring(g, x1, y1, 4); }
+    }
+    g.globalAlpha = 1;
   }
 
   var Render = PA.Render = {
@@ -330,11 +495,11 @@
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.imageSmoothingEnabled = false;
       g.globalAlpha = 1;
-      g.fillStyle = '#14121c'; g.fillRect(0, 0, CFG.VIEW_W, CFG.VIEW_H);
+      g.fillStyle = '#14121c'; g.fillRect(0, 0, View.w, View.h);
       g.translate(-cam.x, -cam.y);
       // 地圖（只畫鏡頭範圍）
       var layer = S.mapLayer ? S.mapLayer(MAP) : S.map;
-      var sx = Math.max(0, cam.x), sy = Math.max(0, cam.y), sw = Math.min(MAP.PW - sx, CFG.VIEW_W + cam.x - sx), sh = Math.min(MAP.PH - sy, CFG.VIEW_H + cam.y - sy);
+      var sx = Math.max(0, cam.x), sy = Math.max(0, cam.y), sw = Math.min(MAP.PW - sx, View.w + cam.x - sx), sh = Math.min(MAP.PH - sy, View.h + cam.y - sy);
       if (layer && sw > 0 && sh > 0) g.drawImage(layer, sx, sy, sw, sh, sx, sy, sw, sh);
 
       FX.drawGround(g, cam);
@@ -343,18 +508,19 @@
       var sups = MAP.supplies || [];
       for (i = 0; i < sups.length; i++) {
         var sp = sups[i], on = !!(st.supplies & (1 << i));
-        if (sp.x < cam.x - 12 || sp.y < cam.y - 12 || sp.x > cam.x + CFG.VIEW_W + 12 || sp.y > cam.y + CFG.VIEW_H + 12) continue;
+        if (sp.x < cam.x - 12 || sp.y < cam.y - 12 || sp.x > cam.x + View.w + 12 || sp.y > cam.y + View.h + 12) continue;
         g.drawImage(on ? S.supply.on : S.supply.off, Math.round(sp.x) - 6, Math.round(sp.y) - 6);
         if (on) { g.globalAlpha = 0.35 + 0.3 * Math.sin(now * 4 + i); g.fillStyle = '#8fffb0'; FX.pring(g, sp.x, sp.y, 9 + (Math.floor(now * 3 + i) & 1)); g.globalAlpha = 1; }
       }
 
       drawItems(st);
+      drawSkillGround(st);
 
       // 屍體（被打飛一小段後停下，幾秒後淡出）
       var cn = st.corpseN === undefined ? st.corpses.length : st.corpseN;
       for (i = 0; i < cn; i++) {
         var c = st.corpses[i], age = now - c.t, k = Math.min(1, age / 0.25), slide = (c.push || 7) * k * (2 - k);
-        if (c.x < cam.x - 30 || c.y < cam.y - 30 || c.x > cam.x + CFG.VIEW_W + 30 || c.y > cam.y + CFG.VIEW_H + 30) continue;
+        if (c.x < cam.x - 30 || c.y < cam.y - 30 || c.x > cam.x + View.w + 30 || c.y > cam.y + View.h + 30) continue;
         g.globalAlpha = age > 6 ? Math.max(0, 1 - (age - 6) / 2) : 1;
         g.save(); g.translate(Math.round(c.x + Math.cos(c.ang) * slide), Math.round(c.y + Math.sin(c.ang) * slide)); g.rotate(c.ang);
         g.drawImage(S.corpse(c.color), -10, -7); g.restore();
@@ -365,7 +531,7 @@
       for (i = 0; i < st.ents.length; i++) {
         e = st.ents[i];
         if (!e.alive) continue;
-        if (e.x < cam.x - 24 || e.y < cam.y - 24 || e.x > cam.x + CFG.VIEW_W + 24 || e.y > cam.y + CFG.VIEW_H + 24) continue;
+        if (e.x < cam.x - 24 || e.y < cam.y - 24 || e.x > cam.x + View.w + 24 || e.y > cam.y + View.h + 24) continue;
         list[n++] = e;
       }
       list.length = n;
@@ -373,6 +539,7 @@
       for (i = 0; i < n; i++) { e = list[i]; v = st.vis[e.id]; if (v) drawPlayer(e, v, now); }
 
       drawGrenades(st);
+      drawLasers(st);
       FX.drawTop(g);
 
       for (i = 0; i < n; i++) { e = list[i]; v = st.vis[e.id]; if (v && !(e.fl & FL.DOWN)) drawBars(e, v, now, st.me); }
@@ -399,12 +566,11 @@
         og.font = '700 ' + px + 'px "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif';
         for (i = 0; i < st.ents.length; i++) {
           var e = st.ents[i]; if (!e.alive) continue;
-          var v = st.vis[e.id], sxp = (e.x - cam.x) * k, syp = (e.y - 16 - cam.y) * k;
+          var v = st.vis[e.id], sxp = (e.x - cam.x) * k, syp = (e.y - 16 - ((v && e.act === ACT.AIR) ? (v.airH || 0) : 0) - cam.y) * k;
           if (sxp < -80 || syp < -20 || sxp > o.w + 80 || syp > o.h + 40) continue;
           var name = o.names[e.id] || '', doing;
-          if (e.fl & (FL.CHARGE | FL.SKILL_WINDUP | FL.SKILL_STRIKE)) doing = SKULL.name;
-          else if ((e.fl & FL.GRAB) && v && skillOf(v.grabCode)) doing = skillOf(v.grabCode).name;
-          else if ((e.fl & FL.DASH) && SK.rush) doing = SK.rush.name;
+          var ask = actSkill(e, v);
+          if (ask) doing = ask.name;
           else if (e.fl & FL.DOWN) doing = '被壓制';
           else doing = W[e.w] ? W[e.w].name : '';
           var wn = ' · ' + doing;

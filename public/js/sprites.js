@@ -614,6 +614,9 @@
       { img: pix(['...ooo....', 'oooGGGoooo', 'obsGGGssSo', 'obboGooooo', 'obo.ooo...', 'ooo.......'], WP), px: 1, py: 2, hold: 5, len: 8 }
     ];
     list[17] = list[18] = list[19] = list[10];                    // 連打／痛扁／衝刺都是空手技能
+    list[23] = list[24] = list[10];                               // 全員——處刑！、炎龍貫拳也是空手
+    list[25] = list[2];                                           // 抽筋剝皮用匕首
+    list[26] = list[7];                                           // 瞄準眉心用狙擊步槍
     // 20 / 21 / 22 手上的破片／閃光／煙霧彈
     list[20] = { img: pix(['.oooo.', 'onnKyo', 'onKnKo', 'onnKko', '.oooo.'], WP), px: 2, py: 2, hold: 6, len: 4 };
     list[21] = { img: pix(['.oooo.', 'oecCeo', 'oecCEo', 'oecCEo', '.oooo.'], WP), px: 2, py: 2, hold: 6, len: 4 };
@@ -639,10 +642,14 @@
   };
   var ICON_ROWS = {
     // ---- 技能 ----
-    'skill:skull': ['...oooooo...', '..obbbbbbo..', '.obbbbrbbBo.', '.obbbbbrbBo.', '.obkkbrkkBo.', '.obkkbbkkBo.', '.obbbkkbbBo.', '..obbbbbBo..', '..obobobBo..', '..obobobBo..', '...oooooo...', '............'],
     'skill:barrage': ['......ooooo.', '.OOO.osssSSo', '..OO.osssSSo', '.OOO.ooooooo', '...ooooo....', 'OO.osssSSo..', '.O.osssSSo..', 'OO.ooooooo..', '......ooooo.', '.OOO.osssSSo', '..OO.osssSSo', '......ooooo.'],
     'skill:pound': ['....ooooo...', '...osssSSo..', '...osssSSo..', '...osssSSo..', '...orrrRRo..', '...ooooooo..', '.y...pp...y.', '..y.pppp.y..', 'y..pppppp..y', '.oooooooooo.', 'okkkkkkkkkko', 'oooooooooooo'],
     'skill:rush': ['............', '.oo...oo....', '.oco..oco...', '.occo.occo..', '..occo.occo.', '...occo.occo', '...occo.occo', '..occo.occo.', '.occo.occo..', '.oco..oco...', '.oo...oo....', '............'],
+    // ---- V0.3：跟著武器走的技能 ----
+    'skill:execute': ['.....oo.....', '....orro....', '....orro....', '.ooorrrrooo.', '..orrrrrro..', '...orrrro...', '....orro....', '.yy..oo..yy.', 'y..yyyyyy..y', 'y.yy....yy.y', '.yy.yyyy.yy.', '...yyyyyy...'],
+    'skill:dragon': ['..O.........', '.OyO..oooo..', '.OyyOosssSo.', 'OyywyosssSo.', 'OywwyosssSo.', 'OyywyorrrRo.', '.OyyOooooo..', '.OyO.O......', '..O.OyO.....', '....OyyO....', '.....OO.....', '............'],
+    'skill:flay': ['.........oo.', '........owwo', '.......owwGo', '......owwGo.', '.....owwGo..', '..o.owwGo...', '.oyoowGo....', '..oyyoo.....', '.oTTyo..r...', 'oTTo.o.rr...', 'oTo....rr...', '.o......r...'],
+    'skill:headshot': ['.....rr.....', '...rrrrrr...', '..rr.rr.rr..', '.rr..rr..rr.', '.r...oo...r.', 'rrrrowworrrr', 'rrrrowworrrr', '.r...oo...r.', '.rr..rr..rr.', '..rr.rr.rr..', '...rrrrrr...', '.....rr.....'],
     // ---- 拳頭（武器欄用；武器圖本身只有兩顆小拳套，放進圖示看不清楚）----
     'weapon:fists': ['............', '...oooooo...', '..orrrrrRo..', '.orrwrrrrRo.', '.orrrrrrrRo.', '.orrrrrrRRo.', '.oorrrrRRRo.', '.oroorrRRo..', '..oooooooo..', '..owwwwwGo..', '..owwwwwGo..', '..oooooooo..'],
     // ---- 投擲物 ----
@@ -721,13 +728,13 @@
     if (PA.WEAPONS) for (i = 0; i < PA.WEAPONS.length; i++) if (PA.WEAPONS[i] && PA.WEAPONS[i].id === id) return i;
     return -1;
   }
-  var THROW_BY_CODE = ['frag', 'frag', 'flash', 'smoke'], SKILL_BY_W = { 9: 'skull', 17: 'barrage', 18: 'pound', 19: 'rush' }, THROW_BY_W = { 20: 'frag', 21: 'flash', 22: 'smoke' };
+  var THROW_BY_CODE = ['frag', 'frag', 'flash', 'smoke'], SKILL_BY_W = { 17: 'barrage', 18: 'pound', 19: 'rush', 23: 'execute', 24: 'dragon', 25: 'flay', 26: 'headshot' }, THROW_BY_W = { 20: 'frag', 21: 'flash', 22: 'smoke' };
   function iconSource(kind, id) {
     if (kind === 'weapon') {
       var i = weaponIndex(id);
       if (THROW_BY_W[i]) return { img: uiIcon('throw:' + THROW_BY_W[i]), diag: false };
       if (i === 10) return { img: uiIcon('weapon:fists'), diag: false };
-      if (i >= 17 && i <= 19) return { img: uiIcon('skill:' + SKILL_BY_W[i]), diag: false };
+      if (SKILL_BY_W[i]) return { img: uiIcon('skill:' + SKILL_BY_W[i]), diag: false };
       var w = PA.Sprites.weapons && PA.Sprites.weapons[i];
       return w ? { img: w.img, diag: true } : null;
     }
