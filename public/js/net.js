@@ -44,6 +44,13 @@
   }
   // 站在別人的寒氣裡（伺服器用旗標告訴我們，倍率在自己那一包的 cm）：移動預測要乘上同一個倍率
   function chillMove(f) { return (f & FL.CHILL) && Net.me && Net.me.cm > 0 ? Net.me.cm : 1; }
+  // 「無止境的飢餓」（V0.7.2）的等級在自己那一列的第 9 欄：移動速度倍率照同一個函式算
+  function hungerMove() {
+    var C = PA.CHARACTERS, ch = Net.char;
+    return ch && ch.hunger ? C.hungerMods(ch.hunger, C.hungerOfBits(ch, Net.mine ? (Net.mine[8] || 0) : 0)).moveMult : 1;
+  }
+  // 超速進擊中（V0.7.2，伺服器用旗標告訴我們）：盾一直舉著、移動速度 = 基礎 × 這個倍率（0 = 沒有）
+  function rushMove(f) { var k = (f & FL.ONSLAUGHT) && Net.char ? PA.CHARACTERS.skillOfKind(Net.char, 'onslaught') : null; return k ? k.moveMult : 0; }
   function charIdx(id) { var r = Net.roster[id]; return r ? r.ch : 0; }
   function carried(row) { return !!row && (!!(row[6] & FROZEN) || row[7] === ACT.AIR || row[7] === ACT.LAND || row[7] === ACT.BAT); }
 
@@ -363,14 +370,15 @@
       var alive = !!(Net.mine && (Net.mine[6] & FL.ALIVE)) && Net.match.state !== 2;      // 結算畫面：伺服器不移動任何人
       var m = { mult: 0, canSprint: false };
       if (alive) {
-        var f = Net.mine[6], w = PA.WEAPONS[localW], sk = Net.me ? Net.me.sk : 0, stun = !!(f & FL.STUN), swing = !!(f & FL.SWING);
+        var f = Net.mine[6], w = PA.WEAPONS[localW], sk = Net.me ? Net.me.sk : 0, stun = !!(f & FL.STUN), swing = !!(f & FL.SWING), rush = rushMove(f);
         m = PA.moveMods(localW, {
-          blocking: !!w.shield && !!(bits & IN.ALT) && !stun && sk === 0 && !swing,
+          blocking: !!w.shield && (!!(bits & IN.ALT) || rush > 0) && !stun && sk === 0 && (!swing || rush > 0),
           steady: !!(bits & IN.ALT), swinging: swing, act: actOf(Net.mine), stunned: stun,
           frozen: carried(Net.mine),
           flinch: (f & FL.FLINCH) ? CFG.FLINCH_MULT : 0,
-          eqMove: Net.eq.moveMult * buffMove(f) * passMove() * chillMove(f),
-          holdMove: holdMove(actOf(Net.mine))
+          eqMove: Net.eq.moveMult * buffMove(f) * passMove() * chillMove(f) * hungerMove(),
+          holdMove: holdMove(actOf(Net.mine)),
+          rush: rush
         });
         PA.MAP.stepPlayer(pred, bits, m.mult, m.canSprint, Net.eq);
       }

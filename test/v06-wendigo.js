@@ -97,12 +97,15 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
   await test('使用者指定的數字都在設定檔（shared/characters.js 的 wendigo、shared/weapons.js 的 halberd）', () => {
     assert(WE.stats.hp === 150 && Math.abs(WE.stats.speed - CH.base.speed * 0.9) < 1e-9, '生命 150、移速 −10%：' + JSON.stringify(WE.stats));
     assert(WE.weapons.join() === 'halberd' && HB && HB.charOnly === 'wendigo' && HB.type === 'melee', '專屬武器：戟與盾，只有這一把');
-    assert(K && K.kind === 'hurl' && K.key === 'Q' && WE.skills[1] === null && WE.skills[2] === null, '毀滅之戟在 Q（V0.7 從 V 搬過來），E、C 沒有技能');
+    // V0.7.2：E 是主動的食人巫術、C 是超速進擊（這兩個的細節在 test/v072-wendigo.js）
+    assert(K && K.kind === 'hurl' && K.key === 'Q' && WE.skills[1] && WE.skills[1].kind === 'gnaw' && WE.skills[2] && WE.skills[2].kind === 'onslaught', '毀滅之戟在 Q（V0.7 從 V 搬過來），E 食人巫術、C 超速進擊（V0.7.2）');
     assert(HB.range > POLE.range, '長戟的攻擊距離要比長柄武器遠：' + HB.range + ' vs ' + POLE.range);
-    assert(HB.shield === true && HB.braceArc === 180 && HB.braceArc > RIOT.braceArc, '舉盾的角度 180°，比防暴盾（' + RIOT.braceArc + '°）寬');
+    assert(HB.shield === true && HB.braceArc === 220 && HB.braceArc > RIOT.braceArc, '舉盾的角度 220°（V0.7.2，原本 180°），比防暴盾（' + RIOT.braceArc + '°）寬');
     assert(HB.braceBullet === 0 && HB.braceSniper === 0 && HB.braceMelee === 0 && HB.braceSkill === 0 && HB.braceKnockback === 0, '舉盾：正面免疫（各種傷害倍率都是 0）');
     assert(RS && RS.name === '不屈' && RS.knockback === 0 && RS.stun < 1 && RS.flinch < 1, '不屈：' + JSON.stringify(RS));
-    assert(DV && DV.name === '溫迪戈的食人巫術' && DV.heal === 0.5 && DV.after === 3 && DV.hpBonus === 50, '食人巫術：' + JSON.stringify(DV));
+    // V0.7.2：殺夠多人生命上限 +50 搬到「無止境的飢餓」第 1 級（吃掉 3 人）
+    assert(DV && DV.name === '溫迪戈的食人巫術' && DV.heal === 0.5 && DV.after === undefined && DV.hpBonus === undefined, '食人巫術：' + JSON.stringify(DV));
+    assert(WE.hunger && WE.hunger.tiers[0].at === 3 && WE.hunger.tiers[0].hpAdd === 50, '生命上限 +50 在無止境的飢餓第 1 級：' + JSON.stringify(WE.hunger && WE.hunger.tiers[0]));
     assert(K && K.kind === 'hurl' && K.name === '毀滅之戟' && K.charge === 1 && K.damage === 120 && K.blastDamage === 60 && K.blastStun === 1, '毀滅之戟：' + JSON.stringify(K));
     assert(K.frostTime === 4 && K.frostSlow === 0.4 && K.stay === 3 && K.cooldown === 12, '寒氣 4 秒、−40%、3 秒後飛回、冷卻 12 秒');
     return '生命 ' + WE.stats.hp + '、移速 ' + WE.stats.speed + '；長戟 ' + HB.damage + ' 傷害／' + HB.range + ' px；舉盾 ' + HB.braceArc + '°';
@@ -148,7 +151,7 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
   });
 
   // ================================================================== 舉盾
-  group('右鍵舉盾：正面 180° 內免疫攻擊');
+  group('右鍵舉盾：正面 ' + HB.braceArc + '° 內免疫攻擊');
   await test('舉盾時正面來的子彈、近戰、技能、爆炸全部免疫，也不會被擊退或打暈', () => {
     duel(60);
     A.in.bits = IN.ALT; run(room, 3);
@@ -164,15 +167,16 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
     A.in.bits = 0; run(room, 2);
     return '五種攻擊都是 0 傷害';
   });
-  await test('角度：正面左右各 90° 以內擋得住（比防暴盾寬），超過就擋不住；背後完全擋不住', () => {
+  await test('角度：正面左右各 ' + HB.braceArc / 2 + '° 以內擋得住（比防暴盾寬），超過就擋不住；背後完全擋不住', () => {
     duel(60); A.in.bits = IN.ALT; run(room, 3);
     const from = (deg) => { const hp0 = A.hp; hit(A, B, 30, { dir: Math.PI + deg * D2R }); const d = hp0 - A.hp; room.debug(A, { cmd: 'hp', hp: A.maxHp }); return d; };
-    const d80 = from(80), dm80 = from(-80), d75 = from(75), d100 = from(100), dm100 = from(-100), d180 = from(180);
+    const d80 = from(80), dm80 = from(-80), d75 = from(75), d100 = from(100), dm100 = from(-100), d120 = from(120), dm120 = from(-120), d180 = from(180);
     assert(d80 === 0 && dm80 === 0, '80° 要擋得住：' + JSON.stringify([d80, dm80]));
     assert(RIOT.braceArc / 2 < 75 && d75 === 0, '75° 防暴盾擋不到（一半是 ' + RIOT.braceArc / 2 + '°），溫迪戈擋得住');
-    assert(d100 === 30 && dm100 === 30 && d180 === 30, '100° 和背後擋不住：' + JSON.stringify([d100, dm100, d180]));
+    assert(d100 === 0 && dm100 === 0, '100° 也擋得住（V0.7.2 加大到 ' + HB.braceArc + '°）：' + JSON.stringify([d100, dm100]));
+    assert(d120 === 30 && dm120 === 30 && d180 === 30, '120° 和背後擋不住：' + JSON.stringify([d120, dm120, d180]));
     A.in.bits = 0; run(room, 2);
-    return '±80° 擋下、±100° 吃 30、背後吃 30';
+    return '±80°、±100° 擋下，±120° 吃 30、背後吃 30';
   });
   await test('真的開槍打：舉盾面對槍口 0 傷害；轉身背對就會中彈', () => {
     duel(80);
@@ -251,30 +255,33 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
     assert(!A.alive && !A.eat, '進食中被打死');
     return '140 → 150；進食中死亡不會繼續回血';
   });
-  await test('同一條命殺死超過 ' + DV.after + ' 名敵人（第 ' + (DV.after + 1) + ' 個擊殺）後，生命上限 +' + DV.hpBonus + '；別人的血條也知道', () => {
+  // V0.7.2：「殺死超過三名敵人後最大生命 +50」改成「無止境的飢餓」第 1 級（吃掉 3 人），同時食人巫術的回復提高到 70%
+  const T1 = WE.hunger.tiers[0], lvOf = (viewer) => CH.hungerOfBits(WE, rowOf(viewer, A.id)[8] || 0);
+  await test('同一條命吃掉 ' + T1.at + ' 人（無止境的飢餓第 1 級）後，生命上限 +' + T1.hpAdd + '、食人巫術回復 ' + T1.heal * 100 + '%；別人的血條也知道', () => {
     revive(); place(room, A, LX, LY, 0); run(room, 2); clearAll(room);
-    assert(A.dk === 0 && A.maxHp === 150 && !A.gorged, '一開始：' + JSON.stringify([A.dk, A.maxHp]));
-    for (let i = 1; i <= DV.after + 1; i++) {
+    assert(A.dk === 0 && A.maxHp === 150 && A.hl === 0, '一開始：' + JSON.stringify([A.dk, A.maxHp, A.hl]));
+    for (let i = 1; i <= T1.at; i++) {
       revive(); room.debug(B, { cmd: 'tp', x: LX + 40, y: LY }); room.debug(B, { cmd: 'noinvuln' }); run(room, 1);
       slay(B); run(room, sec(DV.time) + 2);
-      if (i <= DV.after) assert(A.dk === i && A.maxHp === 150 && !A.gorged, '第 ' + i + ' 個擊殺還沒有加成：' + JSON.stringify([A.dk, A.maxHp]));
+      if (i < T1.at) assert(A.dk === i && A.maxHp === 150 && A.hl === 0, '吃掉第 ' + i + ' 人還沒有升級：' + JSON.stringify([A.dk, A.maxHp, A.hl]));
     }
-    assert(A.dk === DV.after + 1 && A.gorged && A.maxHp === 150 + DV.hpBonus, '第 ' + (DV.after + 1) + ' 個擊殺：' + JSON.stringify([A.dk, A.maxHp, A.gorged]));
-    const es = ev(A, 'eat', (x) => x[1] === A.id);
-    assert(es.length === DV.after + 1 && es[DV.after][6] === 1 && es[DV.after][3] === (150 + DV.hpBonus) * DV.heal, '拿到加成的那一次：' + JSON.stringify(es[DV.after]));
-    assert(A.snap.me.mh === 150 + DV.hpBonus && A.snap.me.dk === DV.after + 1 && (rowOf(C, A.id)[8] & 1), '送給瀏覽器的上限與狀態：' + JSON.stringify([A.snap.me.mh, A.snap.me.dk, rowOf(C, A.id)]));
-    // 再殺一個：不會再加第二次
+    assert(A.dk === T1.at && A.hl === 1 && A.maxHp === 150 + T1.hpAdd, '吃掉第 ' + T1.at + ' 人：' + JSON.stringify([A.dk, A.maxHp, A.hl]));
+    const es = ev(A, 'eat', (x) => x[1] === A.id), up = es[T1.at - 1];
+    assert(es.length === T1.at && es.slice(0, -1).every((x) => x[6] === 0 && x[3] === 150 * DV.heal), '升級前每次回復 ' + 150 * DV.heal + '：' + JSON.stringify(es.map((x) => x[3])));
+    assert(up[6] === 1 && up[7] === T1.at && up[3] === Math.round((150 + T1.hpAdd) * T1.heal), '升級的那一次：先套上第 1 級，回復照新的上限與比例算：' + JSON.stringify(up));
+    assert(A.snap.me.mh === 150 + T1.hpAdd && A.snap.me.dk === T1.at && lvOf(C) === 1, '送給瀏覽器的上限、吃了幾人、等級：' + JSON.stringify([A.snap.me.mh, A.snap.me.dk, rowOf(C, A.id)]));
+    // 再吃一個：上限不會再加
     revive(); room.debug(B, { cmd: 'tp', x: LX + 40, y: LY }); room.debug(B, { cmd: 'noinvuln' }); run(room, 1); slay(B); run(room, sec(DV.time) + 2);
-    assert(A.maxHp === 150 + DV.hpBonus && A.hp === A.maxHp, '只加一次，而且可以回到新的上限：' + JSON.stringify([A.maxHp, A.hp]));
-    return '第 ' + (DV.after + 1) + ' 個擊殺：上限 ' + A.maxHp + '，這一次回復 ' + es[DV.after][3];
+    assert(A.maxHp === 150 + T1.hpAdd && A.hp === A.maxHp && A.hl === 1, '上限只加一次，而且可以回到新的上限：' + JSON.stringify([A.maxHp, A.hp, A.hl]));
+    return '吃掉第 ' + T1.at + ' 人：上限 ' + A.maxHp + '，這一次回復 ' + up[3];
   });
-  await test('死亡後加成和擊殺數歸零', () => {
+  await test('死亡後等級和吃掉的人數歸零', () => {
     revive();
     hit(A, C, 9999, { dir: 0 });
     assert(!A.alive, '甲應該死了');
     revive(); run(room, 2);
-    assert(A.alive && A.maxHp === 150 && A.hp === 150 && A.dk === 0 && !A.gorged && !(rowOf(C, A.id)[8] & 1), '重生後：' + JSON.stringify([A.maxHp, A.hp, A.dk, A.gorged]));
-    return '重生：上限 ' + A.maxHp + '、擊殺數 ' + A.dk;
+    assert(A.alive && A.maxHp === 150 && A.hp === 150 && A.dk === 0 && A.hl === 0 && lvOf(C) === 0, '重生後：' + JSON.stringify([A.maxHp, A.hp, A.dk, A.hl, rowOf(C, A.id)]));
+    return '重生：上限 ' + A.maxHp + '、吃掉 ' + A.dk + ' 人';
   });
 
   // ================================================================== 毀滅之戟

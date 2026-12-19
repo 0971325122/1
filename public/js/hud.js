@@ -7,7 +7,7 @@
   'use strict';
   var PA = window.PA, CFG = PA.CFG, W = PA.WEAPONS;
   function $(id) { return document.getElementById(id); }
-  var el = {}, last = {}, toastTimer = null, comboTimer = null, hurtAlpha = 0, armorHitT = 0, infoT = 0, handlers = {};
+  var el = {}, last = {}, toastTimer = null, toastQ = [], comboTimer = null, hurtAlpha = 0, armorHitT = 0, infoT = 0, handlers = {};
   var JOIN_TEXT = PA.SOLO ? '開始對戰' : '快速加入', JOINING_TEXT = '加入中…';
   var SKILL_KEYS = ['Q', 'E', 'C'];      // 角色的主動技能（V0.7 起；數量看角色）
   var REASON = { time: '時間到', score: '達到目標擊殺數', sequence: '完成全部武器輪替' };
@@ -92,7 +92,7 @@
         'leave', 'hurt', 'flash', 'stain-val', 'hud-ammo',
         'hud-fly', 'hud-fly-icon', 'hud-fly-cd', 'hud-fly-num', 'hud-fly-name',
         'hud-blood', 'hud-blood-icon', 'hud-blood-name', 'hud-blood-num', 'hud-blood-max', 'hud-blood-hunger', 'hud-blood-bar', 'hud-blood-ticks', 'hud-blood-starve', 'hud-blood-states',
-        'hud-devour', 'hud-devour-icon', 'hud-devour-name', 'hud-devour-pips', 'hud-devour-note'].forEach(function (id) { el[id] = $(id); });
+        'hud-devour', 'hud-devour-icon', 'hud-devour-name', 'hud-devour-pips', 'hud-devour-note', 'hud-devour-bar'].forEach(function (id) { el[id] = $(id); });
       for (var i = 0; i < 3; i++) ['hud-skill-', 'hud-skill-icon-', 'hud-skill-cd-', 'hud-skill-num-', 'hud-skill-name-'].forEach(function (p) { el[p + i] = $(p + i); });
 
       // 主畫面：加入
@@ -133,7 +133,7 @@
       cls(el['hud-end'], 'hidden', true); cls(el['hud-net'], 'hidden', true); cls(el['hud-big-board'], 'hidden', true);
       el.join.textContent = JOIN_TEXT;
       el.flash.style.opacity = '0'; el.hurt.style.opacity = '0'; hurtAlpha = 0; last.fb = 0;
-      HUD.combo(0);
+      HUD.combo(0); toastQ.length = 0;               // 回大廳：排隊中的提示不要帶到下一場
       HUD.message(msg || '');
       HUD.connection();
       // 手機上不自動把游標放進暱稱欄（不然一回到大廳就跳出鍵盤蓋住畫面）
@@ -168,7 +168,8 @@
      * 每幀更新的數值。s 的欄位：
      *   hp, maxHp(生命上限，看角色), alive, st(體力), stMax(體力上限), ex(力竭), ar(護甲), w(目前武器編號), mag, res, rl(裝填還剩的比例),
      *   char(自己的角色資料), cf(角色技能效果還剩幾秒), cfs(那個效果是第幾格的技能，-1 = 沒有), cfu(那個技能的 uid),
-     *   em / emu(強化武器還剩幾秒、是哪個技能的 uid)、fz / fzu(飢餓狂暴還剩幾秒、uid)（V0.7.1）,
+     *   em / emu(強化武器還剩幾秒、是哪個技能的 uid)、fz / fzu(飢餓狂暴還剩幾秒、uid)（V0.7.1）、od / odu(超速進擊還剩幾秒、uid)（V0.7.2）,
+     *   dk(溫迪戈：這一條命吃掉幾人，「無止境的飢餓」的進度),
      *   bl(角色被動的層數), bh(已經幾秒沒造成傷害), ps(目前的增益與減益，位元),
      *   skills[3](Q / E / C 三格，PA.slotSkills 的格式), cds[3](各欄冷卻秒數，-1 = 空欄), ch(武器技能的蓄力 0~1), sk(1 = 武器技能蓄力中),
      *   ss(正在蓄力的是第幾欄，-1 = 沒有), fo(瞄準眉心還剩幾秒),
@@ -214,29 +215,30 @@
         cls(el['hud-blood'], 'starving', stage > 0 && s.alive);
         cls(el['hud-blood'], 'warn', stage === 0 && s.alive && nextIn <= span * 0.4);
       }
-      // ---- 食人巫術（溫迪戈）：這一條命殺了幾個人，一格一個；超過門檻後生命上限提高、整排亮起來
-      var DV = (s.char && s.char.devour) || null, dvid = DV ? s.char.id : '';
-      if (last.devour !== dvid) {
-        last.devour = dvid; last.dvk = -1;
+      // ---- 無止境的飢餓（溫迪戈，V0.7.2）：一格一級，右邊寫這一條命吃了幾人、下一級的門檻；下面細的那條是往下一級的進度
+      var HG = (s.char && s.char.hunger) || null, hgid = HG ? s.char.id : '';
+      if (last.devour !== hgid) {
+        last.devour = hgid; last.dvk = -1;
         if (el['hud-devour']) {
-          cls(el['hud-devour'], 'hidden', !DV);
-          if (DV) {
-            el['hud-devour-name'].textContent = DV.name.length > 6 ? DV.name.slice(-4) : DV.name;
-            el['hud-devour'].title = DV.name + (DV.desc ? '：' + DV.desc : '');
-            drawIcon(el['hud-devour-icon'], 'passive', 'devour');
+          cls(el['hud-devour'], 'hidden', !HG);
+          if (HG) {
+            el['hud-devour-name'].textContent = HG.name;
+            el['hud-devour'].title = HG.name + (HG.desc ? '：' + HG.desc : '');
+            drawIcon(el['hud-devour-icon'], 'passive', 'hunger');
             el['hud-devour-pips'].textContent = '';
-            for (i = 0; i <= DV.after && i < 12; i++) el['hud-devour-pips'].appendChild(document.createElement('i'));
+            for (i = 0; i < HG.tiers.length; i++) { var pip = document.createElement('i'); pip.title = '第 ' + (i + 1) + ' 級（吃掉 ' + HG.tiers[i].at + ' 人）：' + HG.tiers[i].desc; el['hud-devour-pips'].appendChild(pip); }
           }
         }
       }
-      if (DV && el['hud-devour']) {
-        var dk = s.alive ? (s.dk || 0) : 0, need = DV.after + 1, gorged = DV.hpBonus > 0 && dk >= need;
+      if (HG && el['hud-devour']) {
+        var dk = s.alive ? (s.dk || 0) : 0;
         if (last.dvk !== dk) {
           last.dvk = dk;
-          var pips = el['hud-devour-pips'].children;
-          for (i = 0; i < pips.length; i++) cls(pips[i], 'on', i < dk);
-          cls(el['hud-devour'], 'gorged', gorged);
-          el['hud-devour-note'].textContent = !DV.hpBonus ? '' : (gorged ? '生命上限 +' + DV.hpBonus : '再殺 ' + (need - dk) + ' 人　上限 +' + DV.hpBonus);
+          var CH = PA.CHARACTERS, lv = CH.hungerLevel(HG, dk), next = CH.hungerNext(HG, dk), from = lv ? HG.tiers[lv - 1].at : 0, pips = el['hud-devour-pips'].children;
+          for (i = 0; i < pips.length; i++) cls(pips[i], 'on', i < lv);
+          cls(el['hud-devour'], 'gorged', lv >= HG.tiers.length);
+          el['hud-devour-note'].textContent = '吃了 ' + dk + ' 人　' + (next ? '下一級 ' + next : '已滿級');
+          width('hud-devour-bar', next ? (dk - from) / Math.max(1, next - from) : 1);
         }
       }
       width('hud-st-bar', s.st / (s.stMax || CFG.STAMINA_MAX));
@@ -281,9 +283,15 @@
         if (last['cdh' + i] !== h) { last['cdh' + i] = h; el['hud-skill-cd-' + i].style.height = h + '%'; }
         var kk = def ? def.k : null, need = !kk ? 0 : (kk.kind === 'transfuse' ? kk.minCost : (kk.cost || 0));
         var lack = need ? Math.max(0, need - (s.bl || 0)) : 0;                                 // 要消耗層數的技能（永恆血夜、體液循環）：層數不夠就不亮，圖示上寫還差幾層
-        var timed = !kk ? 0 : (kk.uid === s.emu && s.em > 0 ? s.em : (kk.uid === s.fzu && s.fz > 0 ? s.fz : 0));   // 強化武器、飢餓狂暴：這個技能的效果還剩幾秒
+        if (kk && kk.kind === 'gnaw' && kk.level > 0 && s.char && s.char.hunger) {             // 主動的食人巫術（V0.7.2）：飢餓的等級不夠就不亮，圖示上寫還要再吃幾人
+          var gtier = s.char.hunger.tiers[kk.level - 1];
+          lack = gtier ? Math.max(0, gtier.at - (s.dk || 0)) : 0;
+        }
+        var timed = !kk ? 0 : (kk.uid === s.emu && s.em > 0 ? s.em : (kk.uid === s.fzu && s.fz > 0 ? s.fz : (kk.uid === s.odu && s.od > 0 ? s.od : 0)));   // 強化武器、飢餓狂暴、超速進擊：這個技能的效果還剩幾秒
         var mine = !!kk && ((cfOn && (cfu >= 0 ? kk.uid === cfu : cfs === i)) || timed > 0);    // 這一格的角色技能正在作用（蓄力、施放、強化）
-        set('hud-skill-num-' + i, cd > 0.05 ? (cd >= 1 ? String(Math.ceil(cd)) : cd.toFixed(1)) : (lack > 0 && !mine ? '-' + lack : ''));
+        // 超速進擊的冷卻要等結束才開始算（伺服器先記「持續 + 冷卻」），作用中顯示的是還剩幾秒，不然會看到 20
+        var cn = kk && kk.kind === 'onslaught' && timed > 0 ? timed : cd;
+        set('hud-skill-num-' + i, cn > 0.05 ? (cn >= 1 ? String(Math.ceil(cn)) : cn.toFixed(1)) : (lack > 0 && !mine ? '-' + lack : ''));
         cls(el['hud-skill-' + i], 'lack', lack > 0 && !mine);
         cls(el['hud-skill-' + i], 'ready', !!def && cd <= 0.05 && s.sk === 0 && s.alive && lack <= 0 && !mine);
         if (def && def.k) {
@@ -368,6 +376,12 @@
     hurt: function (amount) { hurtAlpha = Math.min(1, Math.max(hurtAlpha, 0.25 + amount / 90)); el.hurt.style.opacity = hurtAlpha.toFixed(2); },
     // 護甲吸收了傷害：護甲列閃一下
     armorHit: function () { armorHitT = 0.25; cls(el['hud-hp'], 'armor-hit', true); },
+    // 「無止境的飢餓」升級（V0.7.2）：飢餓那一塊閃幾下
+    hungerUp: function () {
+      var n = el['hud-devour']; if (!n) return;
+      n.classList.remove('up'); void n.offsetWidth; n.classList.add('up');      // 重新觸發動畫
+      setTimeout(function () { n.classList.remove('up'); }, 1300);
+    },
 
     // ---------------------------------------------------------------- 連段「N HIT」
     // n >= 2 顯示；n = 0 收起來；ended = true 表示這串連段結束了（顯示最後的數字一下再收）
@@ -450,7 +464,16 @@
       var t = el['hud-toast']; t.textContent = text; t.style.color = color || '';
       t.className = 'show' + (kind ? ' ' + kind : '');
       if (toastTimer) clearTimeout(toastTimer);
-      toastTimer = setTimeout(function () { t.classList.remove('show'); }, kind === 'kill' ? 2000 : 1600);
+      toastTimer = setTimeout(function () {
+        toastTimer = null; t.classList.remove('show');
+        var n = toastQ.shift();                          // 排隊的那一則（toastNext）：等這一則收起來再出來
+        if (n) setTimeout(function () { if (toastTimer) toastQ.unshift(n); else HUD.toast(n[0], n[1], n[2]); }, 150);   // 這 0.15 秒裡又來了一則：排回最前面，等它播完
+      }, kind === 'tier' ? 3000 : kind === 'kill' ? 2000 : 1600);
+    },
+    // 排在目前這一則後面（V0.7.2：無止境的飢餓升級。同一個瞬間的擊殺訊息會蓋掉直接顯示的提示，所以等它播完再出來）
+    toastNext: function (text, color, kind) {
+      if (!toastTimer) { HUD.toast(text, color, kind); return; }
+      toastQ.push([text, color, kind]); if (toastQ.length > 2) toastQ.shift();
     },
     death: function (on, killer, weapon, label) {
       cls(el['hud-death'], 'hidden', !on);

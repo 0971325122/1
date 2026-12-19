@@ -583,6 +583,69 @@ FX.crack(x, y);
       for (var i = 0; i < 30; i++) { var a = rnd(0, 6.283), d = rnd(2, 10); spawn('spark', x + Math.cos(a) * d, y + Math.sin(a) * d * 0.6 + 3, Math.cos(a) * 12, -rnd(50, 170), rnd(0.4, 0.9), 1.5, CRIMSON[(Math.random() * 4) | 0], i & 1); }
     },
 
+    // ---------------------------------------------------------------- 溫迪戈 V0.7.2：無止境的飢餓、主動的食人巫術（啃食）、超速進擊（盾擊）
+    // 飢餓升級的那一下（lv = 升到第幾級）：血紅的光柱往上衝、一圈一圈往外擴、地面裂開，黑紅的碎屑往外噴；等級越高越大越兇
+    hungerUp: function (x, y, lv) {
+      FX.crack(x, y);
+      if (!seen(x, y)) return;
+      var s = 1 + 0.3 * Math.max(0, lv - 1), i, a, d, sp, n;
+      blasts.push({ x: x, y: y, r: 8 + 3 * lv, age: 0, dur: 0.22, k: 1 });
+      FX.ring(x, y, 4, 30 * s, 0.5, '#e5484d'); FX.ring(x, y, 3, 20 * s, 0.4, '#ffd0d6'); FX.ring(x, y, 2, 42 * s, 0.7, '#8c1220');
+      if (lv >= 3) FX.ring(x, y, 52 * s, 6, 0.5, '#5a0c18');                 // 第 3 級起多一圈往內收的暗紅（像把周圍吸進去）
+      n = Math.round((26 + 10 * lv) * QMULT[q()]);
+      for (i = 0; i < n; i++) { a = rnd(0, 6.283); d = rnd(2, 10); spawn('spark', x + Math.cos(a) * d, y + Math.sin(a) * d * 0.6 + 3, Math.cos(a) * 14 * s, -rnd(60, 180 + 30 * lv), rnd(0.45, 1.0), 1.5, CRIMSON[(Math.random() * 4) | 0], i & 1); }
+      n = Math.round((10 + 6 * lv) * QMULT[q()]);
+      for (i = 0; i < n; i++) { a = rnd(0, 6.283); sp = rnd(60, 170) * s; spawn('spark', x, y, Math.cos(a) * sp, Math.sin(a) * sp - 20, rnd(0.25, 0.55), 4, i % 3 ? '#14121c' : '#8c1220', true); }
+    },
+    // 有飢餓等級的溫迪戈身上一直冒的東西（每隔一小段時間呼叫一次；r = 身體多大）：第 3 級起黑紅的火星往上竄，第 4 級多一縷血霧
+    hungerMote: function (x, y, lv, r) {
+      if (!seen(x, y)) return;
+      spawn('spark', x + rnd(-r, r), y + rnd(-r * 0.6, r * 0.4), rnd(-8, 8), -rnd(26, 60), rnd(0.3, 0.65), 2, Math.random() < 0.5 ? '#c8102e' : '#14121c', Math.random() < 0.5);
+      if (lv >= 4 && Math.random() < 0.5) spawn('dust', x + rnd(-r, r), y + rnd(-r * 0.5, r * 0.3), rnd(-6, 6), -rnd(10, 24), rnd(0.5, 0.9), 2, '#5a0c18', true);
+    },
+    // 啃食抓到人（x, y = 溫迪戈；tx, ty = 被撲倒的人）：一圈血紅往內收，撲倒的地方揚起塵土、噴一把血
+    gnawGrab: function (x, y, tx, ty, dir) {
+      if (!seen(x, y) && !seen(tx, ty)) return;
+      FX.ring(tx, ty, 18, 3, 0.3, '#c8102e'); FX.ring(tx, ty, 10, 2, 0.2, '#ffd0d6');
+      FX.dust(tx, ty + 3, 8, 50);
+      for (var i = 0; i < 10; i++) { var a = dir + rnd(-1.2, 1.2), sp = rnd(30, 110); spawn('blood', tx, ty, Math.cos(a) * sp, Math.sin(a) * sp - 10, rnd(0.2, 0.45), 4, bloodCol(), i < 3); }
+    },
+    // 咬一口（x, y = 被咬的人；tx, ty = 溫迪戈）：血噴出來，碎肉往溫迪戈的嘴裡飛
+    gnawBite: function (x, y, tx, ty, dir) {
+      if (!seen(x, y)) return;
+      FX.ring(x, y, 2, 12, 0.18, '#e5484d');
+      var n = q() === 0 ? 6 : 14, i, a, sp, life;
+      for (i = 0; i < n; i++) {
+        if (i & 1) { a = dir + rnd(-1.4, 1.4); sp = rnd(40, 150); spawn('blood', x, y, Math.cos(a) * sp, Math.sin(a) * sp - 20, rnd(0.2, 0.5), 4, bloodCol(), i < 4); }
+        else { life = rnd(0.2, 0.4); spawn('spark', x + rnd(-3, 3), y + rnd(-3, 3), (tx - x) / life + rnd(-20, 20), (ty - 4 - y) / life + rnd(-20, 20), life, 0, CRIMSON[1 + (Math.random() * 4 | 0)], i < 4); }
+      }
+      if (S().blood) addDecal(x + rnd(-4, 4), y + rnd(-3, 3), Math.random() < 0.5 ? 3 : 1);
+    },
+    // 超速進擊發動：盾前炸開一圈冰藍的衝擊，腳下噴一圈塵土
+    onslaught: function (x, y, dir) {
+      if (!seen(x, y)) return;
+      var sx = x + Math.cos(dir) * 10, sy = y + Math.sin(dir) * 10, i, a, sp;
+      FX.ring(sx, sy, 2, 18, 0.24, '#ffffff'); FX.ring(x, y, 4, 26, 0.34, '#9fd8ff'); FX.ring(x, y, 3, 36, 0.45, '#3a78b8');
+      FX.dust(x, y + 4, 12, 70);
+      for (i = 0; i < 18; i++) { a = dir + rnd(-1.3, 1.3); sp = rnd(50, 170); spawn('spark', sx, sy, Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.18, 0.4), 4, ICE[(Math.random() * 4) | 0], i & 1); }
+    },
+    // 超速進擊中：盾前的氣流往身後吹（每隔一小段時間呼叫一次；moving = 正在跑，跑起來氣流更快、腳下揚塵）
+    rushWind: function (x, y, dir, moving) {
+      if (!seen(x, y)) return;
+      var side = Math.random() < 0.5 ? 1 : -1, off = rnd(4, 11), d0 = rnd(8, 14), px = -Math.sin(dir) * off * side, py = Math.cos(dir) * off * side;
+      var sp = moving ? rnd(90, 160) : rnd(40, 80);
+      spawn('spark', x + Math.cos(dir) * d0 + px, y + Math.sin(dir) * d0 + py, -Math.cos(dir) * sp, -Math.sin(dir) * sp, rnd(0.12, 0.24), 1, Math.random() < 0.4 ? '#ffffff' : '#9fd8ff', false);
+      if (moving && Math.random() < 0.35) spawn('dust', x - Math.cos(dir) * 4 + rnd(-3, 3), y + 5 + rnd(-1, 1), -Math.cos(dir) * rnd(20, 50), -Math.sin(dir) * rnd(20, 50), rnd(0.25, 0.45), 4, '#8a8d98', true);
+    },
+    // 盾擊：盾前一圈冰藍的衝擊往前炸開（hit = 撞到人：更大、多揚一把塵土）
+    bash: function (x, y, dir, hit) {
+      if (!seen(x, y)) return;
+      var i, a, sp;
+      FX.ring(x, y, 2, hit ? 14 : 9, 0.16, hit ? '#ffffff' : '#9fd8ff');
+      for (i = 0; i < (hit ? 14 : 6); i++) { a = dir + rnd(-0.9, 0.9); sp = rnd(50, hit ? 200 : 110); spawn('spark', x, y, Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.12, 0.3), 4, ICE[(Math.random() * 4) | 0], i < 3); }
+      if (hit) FX.dust(x, y + 3, 6, 60);
+    },
+
     ring: function (x, y, r0, r1, dur, col) { if (rings.length < 64 && seen(x, y)) rings.push({ x: x, y: y, r0: r0, r1: r1, dur: dur, age: 0, c: col }); },
     flash: function (x, y, ang, size) { if (flashes.length < 64 && seen(x, y)) flashes.push({ x: x, y: y, ang: ang, s: size, age: 0, dur: 0.06 }); },
     // 揮擊弧光。follow 是函式，回傳目前中心點 {x, y}

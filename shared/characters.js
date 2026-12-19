@@ -31,7 +31,8 @@
  *     coat    外套顏色（寫了就不用玩家自己的顏色；場上只能靠名字和血條認人，所以只給特殊角色用）
  *     longCoat  true = 長風衣（下襬拖到腳邊）    hoses  true = 頭部和背後接著軟管    sheath  腰間刀鞘的顏色
  *     cape    true = 高領披風（披在肩上、拖到身後，走路會擺動）    lining  披風內襯的顏色（領口內側和下襬邊緣看得到）
- *     size    整個人畫多大：1 = 標準，最大 1.5（溫迪戈是 1.25，比一般角色大一圈；只影響畫出來的樣子，不影響判定大小）
+ *     size    整個人畫多大：1 = 標準，最大 1.5（溫迪戈是 1.25，比一般角色大一圈；只影響畫出來的樣子，不影響判定大小）。
+ *             有 hunger 的角色升級時會再按比例變大（見下面的 hunger），一樣只影響畫面
  *     plate   true = 厚重的舊鎧甲（兩片大肩甲、胸背的鐵板、鏽斑）
  *
  *   skills  主動技能清單（照順序放進 Q、E、C；最多 3 個，中間可以用 null 空一格）。每一個可以是：
@@ -90,15 +91,34 @@
  *           duration 持續秒數、fireRate 射速倍率（只影響槍；2 = 射擊間隔減半）、feastMult 期間獲得的層數倍率（2 = 加倍）、
  *           after 結束時立刻進入第幾項減益（1 = 第 1 項；0 = 沒有）。這個減益就算身上還有增益也會出現，
  *           照被動的規則：再造成傷害就清除，沒造成傷害就照 starve 繼續往下一項算。
+ *     kind: 'gnaw'  抓住身前近身的一名敵人啃食（V0.7.2 溫迪戈的主動食人巫術）：分幾口咬，一共造成「對方生命上限 × hpFrac」的傷害，每咬一口回復自己一部分生命
+ *           level 要成長到 hunger 的第幾級才能用（0 = 一開始就能用；沒到之前按了沒反應、不進冷卻）、
+ *           range 抓得到多遠、arc 正面多大的角度、duration 啃食多久（被抓的人這段時間倒在地上不能動）、bites 分幾口、
+ *           hpFrac 一共造成對方生命上限的多少（0.8 = 80%）、heal 一共回復自己生命上限的多少（0.3 = 30%；咬到一口回一口的份）、
+ *           pure 是否為固定傷害（true = 不受護甲、模式倍率影響）、whiffCooldown 沒抓到人（或被盾擋下）的冷卻、holdDist 被抓的人在自己前面多遠。
+ *           正面舉盾的人抓不到；不吃 hunger 的「每次攻擊傷害 +」（傷害就是對方生命上限的那個比例）。咬死了一樣算食人巫術吃掉一個人。
+ *     kind: 'onslaught'  開啟後一段時間內自動舉盾、跑得比較快，攻擊鍵改成盾擊（V0.7.2 溫迪戈的超速進擊；要拿有盾的武器才有盾可以舉）
+ *           duration 持續秒數（時間到才開始冷卻；中途不能關）、moveMult 移動速度倍率（1.15 = 在自己的基礎速度上 +15%，舉盾和盾擊的減速都不算；不能衝刺）、
+ *           bashDamage 盾擊的傷害、bashKnockback 盾擊的擊退、bashStun 盾擊的暈眩秒數、bashRange 盾擊打得到多遠、bashArc 盾擊的角度、
+ *           bashCooldown 兩次盾擊的間隔、bashWindup / bashActive 盾擊的前搖與判定時間、bashLunge 盾擊時往前衝多遠（px）。
+ *           期間盾一直舉著（右鍵放不下來；被打暈時例外），不能放其他主動技能；投擲物照樣可以丟。
  *
  *   resist  被動「不屈」這一類（null = 沒有）：被打中時的控制效果打折
  *           name 名稱、en 英文名、desc 說明、
  *           knockback 受到的擊退倍率（0 = 完全不會被擊退）、stun 暈眩時間倍率（0.5 = 減半）、flinch 受擊硬直時間倍率
  *
- *   devour  被動「食人巫術」這一類（null = 沒有）：擊殺敵人時把對方吃掉回復生命，同一條命殺夠多人後生命上限提高
+ *   devour  被動「食人巫術」這一類（null = 沒有）：擊殺敵人時把對方吃掉回復生命
  *           name 名稱、en 英文名、desc 說明、color 顏色、
- *           heal 每次擊殺回復「生命上限 × 這個比例」（0.5 = 50%）、time 花幾秒吃完（生命在這段時間內慢慢回上來；被打死就沒了）、
- *           after 同一條命的擊殺數「超過」這個數字就獲得加成（3 = 第 4 個擊殺時）、hpBonus 加成：生命上限加多少（死亡後歸零）
+ *           heal 每次擊殺回復「生命上限 × 這個比例」（0.5 = 50%；hunger 的等級可以把它提高）、time 花幾秒吃完（生命在這段時間內慢慢回上來；被打死就沒了）。
+ *           V0.6 的 after / hpBonus（殺夠多人生命上限提高）V0.7.2 起改寫在 hunger 的等級裡。
+ *
+ *   hunger  被動「無止境的飢餓」這一類（null = 沒有；要搭配 devour）：照同一條命用食人巫術吃掉幾個人，一級一級成長（效果累加，死亡後重置）
+ *           name 名稱、en 英文名、desc 說明、color 顏色、regenTick 自動恢復每隔幾秒回一次
+ *           tiers 等級清單（最多 7 級），每一級 { at: 吃掉幾個人升到這一級, desc 說明, ...效果 }，效果（沒寫 = 沒有）：
+ *             hpAdd 生命上限加多少、heal 食人巫術的恢復比例提高到多少（0.7 = 70%）、size 體型加多少（0.2 = 原本的 +20%；只影響畫面）、
+ *             range 近戰攻擊距離加多少（0.2 = +20%；盾擊也算）、damageAdd 每一次攻擊多幾點傷害、moveAdd 移動速度加多少（0.15 = +15%）、
+ *             regen 每 regenTick 秒自動恢復多少生命、hurlDamage / hurlRange 'hurl' 技能（毀滅之戟）的傷害、最遠距離加多少（0.25 = +25%）。
+ *           要等級才能用的技能寫在技能自己的 level（例如 'gnaw'）。
  *
  *   passive 被動（null = 沒有）。目前只有一種：
  *     kind: 'bloodfeast'  造成傷害累積層數，層數到門檻就有增益；太久沒造成傷害會一項一項加上減益
@@ -159,10 +179,15 @@
     },
     empower: { duration: 5, damageAdd: 8, rangeAdd: 8, arcAdd: 20, bleedDps: 8, bleedTime: 3, bleedTick: 0.5, feastBonus: 0 },
     transfuse: { costFrac: 0.3, minCost: 5, heal: 8, healPer: 1.2 },
-    frenzy: { duration: 4, fireRate: 2, feastMult: 2, after: 1 }
+    frenzy: { duration: 4, fireRate: 2, feastMult: 2, after: 1 },
+    gnaw: { level: 0, range: 22, arc: 120, duration: 1.2, bites: 3, hpFrac: 0.8, heal: 0.3, pure: true, whiffCooldown: 2, holdDist: 12 },
+    onslaught: {
+      duration: 6, moveMult: 1.15, bashDamage: 30, bashKnockback: 320, bashStun: 0, bashRange: 22, bashArc: 110,
+      bashCooldown: 0.55, bashWindup: 0.06, bashActive: 0.08, bashLunge: 10
+    }
   };
-  var KIND_NAMES = { dash: '衝刺', heal: '回復', buff: '強化', blast: '範圍', collapse: '坍縮', bloodnight: '血河', hurl: '投擲', empower: '武器強化', transfuse: '換血', frenzy: '狂暴' };
-  var KIND_COLORS = { dash: '#9fe8ff', heal: '#8fffb0', buff: '#f2c037', blast: '#ff8a3c', collapse: '#8c1220', bloodnight: '#c8102e', hurl: '#9fd8ff', empower: '#ff2a3c', transfuse: '#ff6b7a', frenzy: '#ff1f3d' };
+  var KIND_NAMES = { dash: '衝刺', heal: '回復', buff: '強化', blast: '範圍', collapse: '坍縮', bloodnight: '血河', hurl: '投擲', empower: '武器強化', transfuse: '換血', frenzy: '狂暴', gnaw: '啃食', onslaught: '進擊' };
+  var KIND_COLORS = { dash: '#9fe8ff', heal: '#8fffb0', buff: '#f2c037', blast: '#ff8a3c', collapse: '#8c1220', bloodnight: '#c8102e', hurl: '#9fd8ff', empower: '#ff2a3c', transfuse: '#ff6b7a', frenzy: '#ff1f3d', gnaw: '#c8102e', onslaught: '#9fd8ff' };
   var NEEDS_FEAST = { bloodnight: true, transfuse: true, frenzy: true };    // 這幾種技能用到被動「血之歡喜」的層數或減益，要搭配 passive 的 'bloodfeast'
   var KIND_HOLD = { collapse: true };      // 這幾種是「按住瞄準、放開施放」
   var DEATHS = { fog: { radius: 52, duration: 5, dps: 40, tick: 0.25 } };
@@ -172,6 +197,9 @@
   var PASSIVE_COLORS = { bloodfeast: '#c8102e' };
   var EFFECTS = { armorMult: 1, hpMult: 1, hpAdd: 0, moveAdd: 0, damageAdd: 0, meleeRange: 0, attackSpeed: 1, regen: 0, drain: 0, leech: 0, noArmor: false };
   var TIER_MAX = 4;          // 增益、減益各最多幾項（狀態用位元送給瀏覽器：增益佔第 0~3 位，減益佔第 4~7 位）
+  // 被動「無止境的飢餓」（hunger，V0.7.2）每一級可以寫的效果與「沒有這個效果」時的值；等級最多 7 級（快照的角色狀態第 3~5 位）
+  var HUNGER_EFFECTS = { hpAdd: 0, heal: 0, size: 0, range: 0, damageAdd: 0, moveAdd: 0, regen: 0, hurlDamage: 0, hurlRange: 0 };
+  var HUNGER_MAX = 7, HUNGER_SHIFT = 3;
 
   // ================================================================== 角色清單：新增角色就在這裡加一筆
   var CHARACTERS = [
@@ -324,11 +352,12 @@
     },
     /*
      * 溫迪戈（V0.6，正式角色，重裝定位）：披著厚重舊鎧甲的巨人，頭盔上一對鹿角，一手長戟、一手大盾。
-     * 所有數字都在這一筆和 shared/weapons.js 的「戟與盾」：兩個被動在 resist、devour，Q 鍵「毀滅之戟」在 skills（V0.7 以前是 V 鍵）。
+     * 所有數字都在這一筆和 shared/weapons.js 的「戟與盾」：被動在 resist、devour、hunger（V0.7.2），
+     * 主動技能在 skills：Q「毀滅之戟」（V0.7 以前是 V 鍵）、E「食人巫術」、C「超速進擊」（V0.7.2）。
      */
     {
       id: 'wendigo', name: '溫迪戈', en: 'Wendigo',
-      desc: '披著厚重舊鎧甲的巨人戰士，頭盔上長著一對鹿角，一手持長戟、一手持大盾。走得慢、血厚、打不退；殺了人就把對方吃掉回血。用專屬的戟與盾作戰。',
+      desc: '披著厚重舊鎧甲的巨人戰士，頭盔上長著一對鹿角，一手持長戟、一手持大盾。走得慢、血厚、打不退；殺了人就把對方吃掉回血，同一條命吃得越多就長得越大、越猙獰。用專屬的戟與盾作戰。',
       stats: { hp: 150, speed: 72 },                     // 生命 150；移速 = 基礎 80 × 0.9（−10%）
       weapons: ['halberd'],                              // 專屬武器「戟與盾」：左鍵長戟、右鍵舉盾（數值在 shared/weapons.js）
       look: {
@@ -343,18 +372,29 @@
         stun: 0.5,              // 暈眩時間 ×0.5
         flinch: 0.5             // 受擊硬直時間 ×0.5
       },
-      // 被動「溫迪戈的食人巫術」：殺死敵人時食用對方回血；同一條命殺死超過三名敵人後生命上限 +50
+      // 被動「溫迪戈的食人巫術」：殺死敵人時食用對方回血（V0.7.2：殺夠多人生命上限提高的部分，改成下面「無止境的飢餓」的第 1 級）
       devour: {
         name: '溫迪戈的食人巫術', en: 'Wendigo Cannibal Rite', color: '#c8102e',
-        desc: '殺死敵人時食用對方，回復生命上限 50% 的生命。同一條命殺死超過三名敵人後，生命上限 +50（死亡後歸零）。',
+        desc: '殺死敵人時食用對方，回復生命上限 50% 的生命（「無止境的飢餓」第 1 級起提高到 70%）。吃掉的人數算進「無止境的飢餓」。',
         heal: 0.5,              // 每次擊殺回復生命上限的 50%
-        time: 0.8,              // 花 0.8 秒吃完（生命在這段時間內回上來）
-        after: 3,               // 同一條命的擊殺數超過 3（第 4 個擊殺）就獲得加成
-        hpBonus: 50             // 加成：生命上限 +50
+        time: 0.8               // 花 0.8 秒吃完（生命在這段時間內回上來）
+      },
+      // 被動「無止境的飢餓」（V0.7.2）：同一條命用食人巫術吃掉的人數到了門檻就升一級（效果累加，死亡後重置）
+      hunger: {
+        name: '無止境的飢餓', en: 'Endless Hunger', color: '#c8102e',
+        desc: '同一條命用食人巫術吃掉越多敵人，就一級一級成長（效果累加）：體型變大、外觀更猙獰。死亡後重置。',
+        regenTick: 1,           // 自動恢復每 1 秒回一次
+        tiers: [
+          { at: 3, desc: '最大生命 +50；食人巫術的恢復量提高到 70%', hpAdd: 50, heal: 0.7 },
+          { at: 5, desc: '體型 +20%，攻擊範圍 +20%，每次攻擊傷害 +5', size: 0.2, range: 0.2, damageAdd: 5 },
+          // 「毀滅之戟的傷害與射程增強」：貫穿、落地衝擊、飛回的傷害都 +25%（120 → 150、60 → 75），最遠距離 +25%（240 → 300 px）
+          { at: 9, desc: '體型再 +10%，移速 +15%，每秒自動恢復 2 生命，毀滅之戟的傷害與射程 +25%', size: 0.1, moveAdd: 0.15, regen: 2, hurlDamage: 0.25, hurlRange: 0.25 },
+          { at: 14, desc: '體型再 +10%，攻擊範圍再 +15%，每次攻擊傷害再 +10，解鎖主動技能「食人巫術」（E）', size: 0.1, range: 0.15, damageAdd: 10 }
+        ]
       },
       skills: [{
         kind: 'hurl', name: '毀滅之戟', en: 'Halberd of Ruin', color: '#9fd8ff',
-        desc: '蓄力 1 秒後朝準星擲出長戟：直線飛行、穿透路上所有敵人，每人 120 傷害。落地時爆開一圈衝擊（60 傷害、暈眩 1 秒），原地留下寒氣 4 秒，裡面的敵人移速 −40%。長戟 3 秒後自動飛回手上，飛回途中再次傷害路上的敵人。長戟不在手上時不能攻擊，只能舉盾。蓄力中按右鍵取消。',
+        desc: '蓄力 1 秒後朝準星擲出長戟：直線飛行、穿透路上所有敵人，每人 120 傷害。落地時爆開一圈衝擊（60 傷害、暈眩 1 秒），原地留下寒氣 4 秒，裡面的敵人移速 −40%。長戟 3 秒後自動飛回手上，飛回途中再次傷害路上的敵人。長戟不在手上時不能用長戟攻擊，只能舉盾（超速進擊的盾擊照樣能用）。蓄力中按右鍵取消。',
         cooldown: 12,           // 冷卻秒數（從擲出去開始算）
         charge: 1,              // 蓄力 1 秒後擲出
         chargeMoveMult: 0.5,    // 蓄力時的移動速度倍率
@@ -377,6 +417,38 @@
         returnSpeed: 520,       // 飛回來的速度 px/秒
         returnDamage: 60,       // 飛回途中打中每個人的傷害
         icon: ['.........ww.', '........wwGw', '..c....wGGw.', '.c.c..wGgw..', '..c..oGgo...', '....oGgo.c..', '...oGgo.c.c.', '..oGgo...c..', '.oGgo.......', 'oGgo...c....', 'ogo...c.c...', '.o.....c....']
+      }, {
+        // E：主動「食人巫術」（V0.7.2）。「無止境的飢餓」第 4 級（吃掉 14 人）才能用
+        kind: 'gnaw', name: '食人巫術', en: 'Cannibal Rite', color: '#c8102e',
+        desc: '「無止境的飢餓」第 4 級（同一條命吃掉 14 人）才能用。抓住身前近身的一名敵人啃食：分 3 口咬，一共造成對方生命上限 80% 的傷害（固定傷害），並回復自己生命上限 30% 的生命。正面舉盾的人抓不到。',
+        level: 4,               // 要成長到第 4 級才能用
+        cooldown: 15,           // 冷卻秒數（抓到人才算；沒抓到是 whiffCooldown）
+        range: 22,              // 抓得到多遠（和拳頭的抓取技能差不多）
+        arc: 120,               // 正面 120° 內
+        duration: 1.2,          // 啃食 1.2 秒（被抓的人倒在地上不能動）
+        bites: 3,               // 分 3 口咬（0.3、0.7、1.1 秒）
+        hpFrac: 0.8,            // 一共造成對方生命上限 80% 的傷害
+        heal: 0.3,              // 一共回復自己生命上限 30% 的生命（咬到一口回一口的份）
+        pure: true,             // 固定傷害：不受護甲、模式倍率影響
+        whiffCooldown: 2,       // 沒抓到人（或被盾擋下）的冷卻
+        holdDist: 12,           // 被抓的人在自己前面 12 px
+        icon: ['b.b......b.b', '.bb......bb.', '..bkkkkkkb..', '.kkgggggggk.', 'kgrrggggrrgk', 'kggggggggggk', 'kowowowowowk', 'kRRRRRRRRRRk', 'kowowowowowk', '.kggggggggk.', '..kRkkkkRk..', '...R....R...']
+      }, {
+        // C：「超速進擊」（V0.7.2）
+        kind: 'onslaught', name: '超速進擊', en: 'Overdrive Onslaught', color: '#9fd8ff',
+        desc: '開啟後 6 秒內盾一直舉著（放不下來），移動速度在自己的基礎上 +15%（舉盾的減速不算）。期間按攻擊鍵改成盾擊：用盾往前撞，造成 30 傷害並把敵人撞飛。時間到自動結束，之後才開始冷卻。',
+        cooldown: 14,           // 冷卻秒數（從結束開始算）
+        duration: 6,            // 持續 6 秒
+        moveMult: 1.15,         // 移動速度 = 自己的基礎速度 × 1.15（舉盾的 ×0.5 不套用；不能衝刺）
+        bashDamage: 30,         // 盾擊的傷害
+        bashKnockback: 320,     // 盾擊的擊退（大約把人撞開 35 px）
+        bashStun: 0,            // 盾擊不暈眩
+        bashRange: 22,          // 盾擊打得到多遠（比長戟短很多）
+        bashArc: 110,           // 盾擊的角度
+        bashCooldown: 0.55,     // 兩次盾擊的間隔
+        bashWindup: 0.06, bashActive: 0.08,
+        bashLunge: 10,          // 盾擊時往前衝 10 px
+        icon: ['......ooooo.', 'cc...oGGGGgo', '.....oGwGGgo', 'ccc..oGGGGgo', '.....oGGRGgo', 'cccc.oGRRRgo', '.....oGGRGgo', 'ccc..oGGGGgo', '.....oGGGGgo', 'cc....oGGgo.', '.......ogo..', '........o...']
       }]
     }
     /*
@@ -399,7 +471,7 @@
   var list = [], byId = {};
   var SLOT_KEYS = ['Q', 'E', 'C'];         // 主動技能的三個鍵（skills 的第 0、1、2 個）
   var WEAPON_MAX = 3;                       // 一個角色最多幾把專屬武器（按 1 / 2 / 3 切換）
-  var ONE_PER_CHAR = { hurl: true, bloodnight: true };      // 這幾種技能一個角色最多一個（狀態只有一份）
+  var ONE_PER_CHAR = { hurl: true, bloodnight: true, onslaught: true };      // 這幾種技能一個角色最多一個（狀態只有一份）
   function num(v, d, lo, hi) { v = typeof v === 'number' && isFinite(v) ? v : d; return Math.max(lo, Math.min(hi, v)); }
   function str(v, d) { return typeof v === 'string' && v ? v : d; }
   function color(v) { return typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : null; }
@@ -436,7 +508,7 @@
       weapons: weapons,
       weapon: weapons[0] || null,          // 第一把（進場時拿在手上；'hurl' 擲出去的就是它）
       skills: [null, null, null],          // Q / E / C；角色自己的技能是物件（kind 見上面），沿用 weapons.js 的技能是 { kind: 'weapon', ref }
-      death: null, passive: null, flight: null, resist: null, devour: null
+      death: null, passive: null, flight: null, resist: null, devour: null, hunger: null
     };
     var rs = raw.resist;
     if (rs && typeof rs === 'object') {
@@ -444,10 +516,36 @@
     }
     var dv = raw.devour;
     if (dv && typeof dv === 'object') {
+      if (dv.after !== undefined || dv.hpBonus !== undefined) {
+        throw new Error('角色「' + raw.id + '」：V0.7.2 起 devour 不再有 after / hpBonus，殺夠多人生命上限提高請寫在 hunger 的等級（tiers 的 at、hpAdd）');
+      }
       c.devour = {
         name: str(dv.name, '進食'), en: str(dv.en, ''), desc: str(dv.desc, ''), color: color(dv.color) || '#c8102e',
-        heal: num(dv.heal, 0.5, 0, 10), time: num(dv.time, 0.8, 0, 30), after: Math.round(num(dv.after, 3, 0, 100000)), hpBonus: Math.round(num(dv.hpBonus, 0, 0, 100000))
+        heal: num(dv.heal, 0.5, 0, 10), time: num(dv.time, 0.8, 0, 30)
       };
+    }
+    var hg = raw.hunger;
+    if (hg && typeof hg === 'object') {
+      if (!c.devour) throw new Error('角色「' + raw.id + '」的 hunger 要搭配 devour（吃掉幾個人是食人巫術算的）');
+      var ho = {
+        name: str(hg.name, '飢餓'), en: str(hg.en, ''), desc: str(hg.desc, ''), color: color(hg.color) || '#c8102e',
+        regenTick: num(hg.regenTick, 1, 0.1, 60), tiers: [], mods: null
+      };
+      var rawTiers = Array.isArray(hg.tiers) ? hg.tiers : [];
+      if (rawTiers.length > HUNGER_MAX) throw new Error('角色「' + raw.id + '」的 hunger 最多 ' + HUNGER_MAX + ' 級');
+      rawTiers.forEach(function (t) {
+        var o = { at: Math.round(num(t && t.at, 1, 1, 100000)), desc: str(t && t.desc, '') };
+        for (var ef in HUNGER_EFFECTS) if (HUNGER_EFFECTS.hasOwnProperty(ef)) {
+          o[ef] = num(t && t[ef], HUNGER_EFFECTS[ef], ef === 'hpAdd' ? -100000 : 0, ef === 'heal' || ef === 'size' ? 10 : 100000);
+        }
+        ho.tiers.push(o);
+      });
+      ho.tiers.sort(function (a, b) { return a.at - b.at; });
+      for (var hi = 1; hi < ho.tiers.length; hi++) if (ho.tiers[hi].at === ho.tiers[hi - 1].at) throw new Error('角色「' + raw.id + '」的 hunger 有兩級的 at 一樣：' + ho.tiers[hi].at);
+      // 每一級累加起來的效果先算好（第 0 級 = 什麼都沒有），伺服器每一步都要用
+      ho.mods = [hungerSum(ho, 0)];
+      for (var hl = 1; hl <= ho.tiers.length; hl++) ho.mods.push(hungerSum(ho, hl));
+      c.hunger = ho;
     }
     var fl = raw.flight;
     if (fl && typeof fl === 'object') {
@@ -524,6 +622,18 @@
         }
         if (k.kind === 'transfuse') { out.costFrac = Math.min(1, out.costFrac); out.minCost = Math.max(1, Math.round(out.minCost)); }
         if (k.kind === 'frenzy') { out.fireRate = Math.max(0.1, out.fireRate); out.duration = Math.max(0.1, out.duration); out.after = Math.round(Math.min(out.after, c.passive.debuffs.length)); }
+        if (k.kind === 'gnaw') {
+          out.level = Math.round(out.level);
+          if (out.level > 0 && (!c.hunger || out.level > c.hunger.tiers.length)) {
+            throw new Error('角色「' + raw.id + "」的技能 'gnaw' 要第 " + out.level + ' 級才能用，但 hunger ' + (c.hunger ? '只有 ' + c.hunger.tiers.length + ' 級' : '沒有寫'));
+          }
+          out.bites = Math.max(1, Math.min(20, Math.round(out.bites))); out.duration = Math.max(0.1, out.duration);
+          out.range = Math.max(4, out.range); out.arc = Math.max(1, Math.min(360, out.arc)); out.hpFrac = Math.min(10, out.hpFrac); out.heal = Math.min(10, out.heal);
+        }
+        if (k.kind === 'onslaught') {
+          out.duration = Math.max(0.1, out.duration); out.moveMult = Math.max(0.1, Math.min(5, out.moveMult));
+          out.bashRange = Math.max(4, out.bashRange); out.bashArc = Math.max(1, Math.min(360, out.bashArc)); out.bashCooldown = Math.max(0.05, out.bashCooldown);
+        }
       } else throw new Error('角色「' + raw.id + '」的' + where + '格式不對');
       out.slot = slot; out.key = SLOT_KEYS[slot]; out.weapon = weapon || null;
       return out;
@@ -679,6 +789,43 @@
     return Math.max(1, Math.round(baseHp * m.hpMult) + m.hpAdd);
   }
 
+  /*
+   * 被動「無止境的飢餓」（hunger，V0.7.2；伺服器與瀏覽器共用）：
+   *   hungerLevel(H, 吃掉幾人)  → 第幾級（0 = 還沒升級）
+   *   hungerNext(H, 吃掉幾人)   → 下一級的門檻（已經滿級 = 0）
+   *   hungerMods(H, 等級)       → 到這一級為止累加的效果
+   *       { level, hpAdd, heal(0 = 照食人巫術原本的), size, range, damageAdd, moveAdd, regen, hurlDamage, hurlRange,
+   *         moveMult, rangeMult, sizeMult, hurlDamageMult, hurlRangeMult（上面幾個換算成倍率）}
+   */
+  function hungerSum(H, lv) {
+    var o = { level: lv, hpAdd: 0, heal: 0, size: 0, range: 0, damageAdd: 0, moveAdd: 0, regen: 0, hurlDamage: 0, hurlRange: 0 };
+    for (var i = 0; i < lv && i < H.tiers.length; i++) {
+      var t = H.tiers[i];
+      o.hpAdd += t.hpAdd; if (t.heal > o.heal) o.heal = t.heal;
+      o.size += t.size; o.range += t.range; o.damageAdd += t.damageAdd; o.moveAdd += t.moveAdd; o.regen += t.regen;
+      o.hurlDamage += t.hurlDamage; o.hurlRange += t.hurlRange;
+    }
+    for (var f in o) if (o.hasOwnProperty(f)) o[f] = Math.round(o[f] * 1e6) / 1e6;      // 0.1 + 0.2 這種小數加起來去掉尾巴
+    o.moveMult = Math.max(0.1, 1 + o.moveAdd); o.rangeMult = 1 + o.range; o.sizeMult = 1 + o.size;
+    o.hurlDamageMult = 1 + o.hurlDamage; o.hurlRangeMult = 1 + o.hurlRange;
+    return o;
+  }
+  var NO_HUNGER = hungerSum({ tiers: [] }, 0);
+  function hungerLevel(H, eaten) {
+    var lv = 0;
+    if (!H) return 0;
+    for (var i = 0; i < H.tiers.length; i++) if (eaten >= H.tiers[i].at) lv = i + 1;
+    return lv;
+  }
+  function hungerNext(H, eaten) {
+    if (!H) return 0;
+    for (var i = 0; i < H.tiers.length; i++) if (eaten < H.tiers[i].at) return H.tiers[i].at;
+    return 0;
+  }
+  function hungerMods(H, lv) { return H && H.mods ? H.mods[Math.max(0, Math.min(H.tiers.length, lv | 0))] : NO_HUNGER; }
+  // 快照那一列的角色狀態（第 9 欄）→ 第幾級（有「血之歡喜」的角色那一欄是增益、減益的位元，不是等級）
+  function hungerOfBits(c, bits) { return c && c.hunger && !c.passive ? (bits >> HUNGER_SHIFT) & HUNGER_MAX : 0; }
+
   return {
     list: list, byId: byId, defaultId: DEFAULT_ID, baseId: 'default', base: BASE_STATS, baseLook: BASE_LOOK,
     kinds: KINDS, kindNames: KIND_NAMES, tierMax: TIER_MAX, slotKeys: SLOT_KEYS, weaponMax: WEAPON_MAX,
@@ -686,6 +833,7 @@
     skillAt: skillAt, skillOfKind: skillOfKind, holdSkill: holdSkill, activeSkills: activeSkills,
     skillsFor: skillsFor, skillByUid: skillByUid, hasWeaponSkills: hasWeaponSkills,
     passiveMask: passiveMask, passiveMods: passiveMods, passiveMaxHp: passiveMaxHp,
+    hungerLevel: hungerLevel, hungerNext: hungerNext, hungerMods: hungerMods, hungerOfBits: hungerOfBits, hungerMax: HUNGER_MAX, hungerShift: HUNGER_SHIFT,
     enableTest: enableTest, allowed: allowed, visible: visible, get testEnabled() { return testOn; },
     // 執行時再加一個角色（測試用；正式的角色請直接寫在上面的清單）
     define: add

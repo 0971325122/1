@@ -371,7 +371,7 @@
       out.push(['落地衝擊', '半徑 ' + num(k.blastRadius) + ' px，' + num(k.blastDamage) + ' 傷害' + (k.blastStun ? '，暈眩 ' + num(k.blastStun, 2) + ' 秒' : '')]);
       if (k.frostTime > 0) out.push(['寒氣', '半徑 ' + num(k.frostRadius) + ' px，留 ' + num(k.frostTime) + ' 秒，敵人移速 −' + num(k.frostSlow * 100) + '%']);
       out.push(['飛回', '落地 ' + num(k.stay) + ' 秒後自動飛回，途中每人 ' + num(k.returnDamage) + ' 傷害']);
-      out.push(['長戟不在手上時', '不能攻擊，可以舉盾']);
+      out.push(['長戟不在手上時', '不能用長戟攻擊，可以舉盾（超速進擊的盾擊照樣能用）']);
     } else if (k.kind === 'empower') {
       var ew = weaponById(k.weapon);
       out.push(['持續', num(k.duration) + ' 秒']);
@@ -388,8 +388,28 @@
       out.push(['血宴', '獲得的層數 ×' + num(k.feastMult, 2)]);
       var fd = c && c.passive && c.passive.debuffs ? c.passive.debuffs[(k.after || 1) - 1] : null;
       out.push(['結束後', '立刻進入' + (fd ? '「' + fd.name + '」' : '第 ' + num(k.after) + ' 項減益') + '（再造成傷害就清除）']);
+    } else if (k.kind === 'gnaw') {                         // 主動的食人巫術（V0.7.2，溫迪戈）
+      var hg = c && c.hunger, gt = hg && k.level ? hg.tiers[k.level - 1] : null;
+      if (gt) out.push(['解鎖', '「' + hg.name + '」第 ' + k.level + ' 級（同一條命吃掉 ' + gt.at + ' 人）']);
+      out.push(['抓取', '身前 ' + num(k.range) + ' px（' + num(k.arc) + '°），正面舉盾擋得住']);
+      out.push(['傷害', '對方生命上限的 ' + num(k.hpFrac * 100) + '%，分 ' + k.bites + ' 口、' + num(k.duration, 2) + ' 秒咬完' + (k.pure ? '（無視護甲）' : '')]);
+      out.push(['回復', '自己生命上限的 ' + num(k.heal * 100) + '%（每咬一口回一部分）']);
+      out.push(['沒抓到人的冷卻', num(k.whiffCooldown) + ' 秒']);
+    } else if (k.kind === 'onslaught') {                    // 超速進擊（V0.7.2，溫迪戈）
+      out.push(['持續', num(k.duration) + ' 秒（結束後才開始冷卻）']);
+      out.push(['盾', '自動舉起、放不下來（正面免疫攻擊）']);
+      out.push(['移動速度', '×' + num(k.moveMult, 2) + '（舉盾的減速不算）']);
+      out.push(['盾擊', '攻擊鍵：' + num(k.bashDamage) + ' 傷害並擊退' + (k.bashStun ? '，暈眩 ' + num(k.bashStun, 2) + ' 秒' : '') + '，每 ' + num(k.bashCooldown, 2) + ' 秒一下，身前 ' + num(k.bashRange) + ' px（' + num(k.bashArc) + '°）']);
+      out.push(['期間', '不能放其他技能']);
     }
     return out;
+  }
+  // 「無止境的飢餓」每一級的樣子（V0.7.2）：同一個角色畫成那一級的體型和外觀，放大 2 倍
+  function hungerPreview(id, lv) {
+    // 64：第 2 級起圖是 32 格，放大 2 倍剛好 64，鹿角尖才不會被框切掉（每一級同樣大的框，看得出變大）
+    var wrap = h('div', 'lb-hunger-lv'), c = document.createElement('canvas'); c.width = c.height = 64; c.className = 'lb-char-cv';
+    try { if (PA.Sprites && PA.Sprites.drawChar) PA.Sprites.drawChar(c, id, 0, 0, 2, lv, 2); } catch (e) { /* 畫不出來就留空 */ }
+    return add(wrap, c, h('span', 'dim', lv ? '第 ' + lv + ' 級' : '一開始'));
   }
   // 一格主動技能的說明卡（key：按鍵字，Q / E / C）
   function charSkillCard(c, k, key) {
@@ -451,13 +471,22 @@
       add(rb, statLine([['擊退', mult(rs.knockback)], ['暈眩時間', mult(rs.stun)], ['受擊硬直', mult(rs.flinch)]]));
       add(info, rb);
     }
-    if (c.devour) {                                            // 被動「食人巫術」：擊殺回血、殺夠多人生命上限提高
+    if (c.devour) {                                            // 被動「食人巫術」：擊殺時把對方吃掉回血
       var dv = c.devour, vb = h('div', 'lb-char-skill'), vf = [['每次擊殺', '回復生命上限的 ' + num(dv.heal * 100) + '%（' + num(c.stats.hp * dv.heal) + '）' + (dv.time > 0 ? '，' + num(dv.time, 2) + ' 秒內吃完' : '')]];
       add(vb, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', 'devour', 24), h('b', null, dv.name), dv.en ? h('span', 'dim', dv.en) : null));
       if (dv.desc) add(vb, h('div', 'lb-desc', dv.desc));
-      if (dv.hpBonus) vf.push(['同一條命第 ' + (dv.after + 1) + ' 個擊殺起', '生命上限 +' + dv.hpBonus + '（' + c.stats.hp + ' → ' + (c.stats.hp + dv.hpBonus) + '），死亡後歸零']);
+      if (c.hunger) vf.push(['進食中', '被打死就沒了；吃掉的人數算進「' + c.hunger.name + '」']);
       add(vb, statLine(vf));
       add(info, vb);
+    }
+    if (c.hunger) {                                            // 被動「無止境的飢餓」（V0.7.2）：同一條命吃掉的人數逐級成長，效果累加，死亡後重置
+      var HG = c.hunger, hb = h('div', 'lb-char-skill'), lvRow = h('div', 'lb-hunger-looks');
+      add(hb, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', 'hunger', 24), h('b', null, HG.name), HG.en ? h('span', 'dim', HG.en) : null));
+      if (HG.desc) add(hb, h('div', 'lb-desc', HG.desc));
+      add(hb, statLine(HG.tiers.map(function (t, i) { return ['第 ' + (i + 1) + ' 級　吃掉 ' + t.at + ' 人', t.desc]; })));
+      for (var li = 0; li <= HG.tiers.length; li++) add(lvRow, hungerPreview(c.id, li));
+      add(hb, lvRow);
+      add(info, hb);
     }
     if (c.flight) {                                            // 飛行（紅翼蝠王）
       var fl = c.flight, fb = h('div', 'lb-char-skill');

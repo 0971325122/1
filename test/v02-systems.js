@@ -174,8 +174,9 @@ function trackItems(bot) {
       const st = await A.state();
       assert(eq(A.me.sl, [WI.halberd]) && st.w === WI.halberd && st.chr === 'wendigo' && st.maxHp === CH.get('wendigo').stats.hp, '快照裡的武器欄、手上的武器或角色不對：' + J([A.me.sl, st.w, st.chr, st.maxHp]));
       assert(eq(A.me.th, [THROWABLES.smoke.code, THROWABLES.smoke.count]), '投擲物應為 2 顆煙霧彈：' + J(A.me.th));
-      assert(A.me.ar === 30 && eq(A.me.cds, [0, -1, -1]), '護甲或技能格不對：' + J([A.me.ar, A.me.cds]));
-      return `溫迪戈：武器欄 ${J(r.slots)}（戟與盾）、生命 ${st.maxHp}、Q 毀滅之戟；煙霧彈 ×2，護甲 30`;
+      // V0.7.2 起溫迪戈三格都有技能：Q 毀滅之戟、E 食人巫術（等級不夠時照樣有格子，按了只提示）、C 超速進擊
+      assert(A.me.ar === 30 && eq(A.me.cds, [0, 0, 0]), '護甲或技能格不對：' + J([A.me.ar, A.me.cds]));
+      return `溫迪戈：武器欄 ${J(r.slots)}（戟與盾）、生命 ${st.maxHp}、Q 毀滅之戟、E 食人巫術、C 超速進擊；煙霧彈 ×2，護甲 30`;
     });
 
     await test('不合法的配置由伺服器改成合法的，回覆的就是改過之後的內容；舊配置換成一個角色', async () => {

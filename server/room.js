@@ -22,6 +22,10 @@
  * V0.7：核心系統以角色為主。角色決定專屬武器（chr.weapons）和 Q / E / C 的主動技能（chr.skills），配置只剩角色、裝備、投擲物；
  * V 鍵（IN.CSKILL）不再有作用。不能撿地上的武器、地上不出武器；武器輪替模式拿掉。V0.3 的武器技能保留，
  * 角色在 skills 裡寫它的代號（例如 'execute'）就能放在那一格。上面 V0.4 那一段講的 V 鍵、武器技能跟著武器走，是 V0.6 以前的規則。
+ *
+ * V0.7.2（溫迪戈更新）：被動 hunger（無止境的飢餓：同一條命用食人巫術吃掉的人數到門檻就升級，效果累加、死亡後重置；
+ * devour 的「殺夠多人生命上限提高」併進它的第 1 級）、角色技能 'gnaw'（主動食人巫術：抓住近身的人啃食）和
+ * 'onslaught'（超速進擊：自動舉盾、加速、攻擊鍵改成盾擊）。舉盾的角度 180° → 220° 只改武器資料。
  */
 const CFG = require('../shared/config.js');
 const { WEAPONS, SKILLS, THROWABLES, ACT, FIST_SKILL_BASE, moveMods, execAt, Loadout, weaponConfig } = require('../shared/weapons.js');
@@ -239,8 +243,11 @@ class Room {
       bf: null, pm: null,
       bn: null,                 // 永恆血夜施放中 { until, next, acc, n, slot, k }
       // V0.6（溫迪戈）：hw 角色技能蓄力中 { t0, slot, k }（kind: 'hurl'）、thrown 專屬武器擲出去了還沒回來、
-      // dk 這一條命殺了幾個人、gorged 已經拿到「殺夠多人」的生命上限加成、eat 正在進食 { left, rate, acc, until }、chill 站在別人的寒氣裡的移動速度倍率（1 = 沒有）
-      hw: null, thrown: false, dk: 0, gorged: false, eat: null, chill: 1,
+      // dk 這一條命用食人巫術吃掉幾個人、eat 正在進食 { left, rate, acc, until }、chill 站在別人的寒氣裡的移動速度倍率（1 = 沒有）
+      // V0.7.2（溫迪戈）：hl「無止境的飢餓」第幾級、hg 這一級累加的效果（CHARS.hungerMods）、hgT 自動恢復下一次的時間、
+      // od 超速進擊中 { until, k, slot, uid }、bashAt 下一次可以盾擊的時間
+      hw: null, thrown: false, dk: 0, eat: null, chill: 1,
+      hl: 0, hg: CHARS.hungerMods(null, 0), hgT: 0, od: null, bashAt: 0,
       fcd: 0, fPressT: -1,      // 角色的飛行（紅翼蝠王，V0.5.4）：下次可以飛的時間、空白鍵按下的時間
       // V0.7.1（吸血鬼）：emp 強化武器中（猩紅之爪）{ until, k, slot, uid }、frz 飢餓狂暴中 { until, k, slot, uid }、
       // bleeds 自己身上的流血（每個來源一筆，見 applyBleed）
@@ -383,7 +390,7 @@ class Room {
     if (p.hw) return ACT.CHAR_WIND;
     if (p.bn) return ACT.CHAR_CAST;
     if (p.dash) return p.dash.id === 'dragon' ? ACT.DRAGON : ACT.RUSH;
-    if (p.fs) return p.fs.id === 'barrage' ? ACT.BARRAGE : (p.fs.id === 'pound' ? ACT.POUND : ACT.FLAY);
+    if (p.fs) return p.fs.id === 'gnaw' ? ACT.GNAW : (p.fs.id === 'barrage' ? ACT.BARRAGE : (p.fs.id === 'pound' ? ACT.POUND : ACT.FLAY));
     if (p.focus) return ACT.FOCUS;
     return ACT.NONE;
   }
@@ -530,9 +537,11 @@ class Room {
     p.chr = CHARS.get(cid);
     p.eq = Loadout.equipMods(p.free ? { c: p.chr.id } : p.lo);    // 裝備 × 角色數值（移動、體力、生命上限）
     p.maxHp = p.eq.maxHp;
-    // 食人巫術的生命上限加成跟著這一條命走（中途被測試指令換成別的角色就沒了）
-    if (p.gorged && p.chr.devour) p.maxHp += p.chr.devour.hpBonus; else p.gorged = false;
+    // 「無止境的飢餓」（V0.7.2）的等級跟著這一條命吃掉的人數走（中途被測試指令換成別的角色就沒了）：生命上限加上這一級的 hpAdd
     if (!p.chr.devour) { p.dk = 0; p.eat = null; }
+    p.hl = p.chr.hunger ? CHARS.hungerLevel(p.chr.hunger, p.dk) : 0;
+    p.hg = CHARS.hungerMods(p.chr.hunger, p.hl);
+    p.maxHp += p.hg.hpAdd;
     // 武器：角色的專屬武器（近戰競技這種不能用槍的模式，槍不帶；一把都不剩就拿拳頭）。
     // 測試相容房的自由軍火（沒有配置、也沒有用測試指令指定）什麼武器都能拿，slots = null
     let list = p.testW ? p.testW.slice() : (p.free && !p.chr.weapons.length ? null : p.chr.weapons.map(id => WIDX[id]));
@@ -555,6 +564,8 @@ class Room {
     if (p.bn && cs[p.bn.slot] !== p.bn.k) p.bn = null;
     if (p.emp && !own(p.emp.k)) p.emp = null;
     if (p.frz && !own(p.frz.k)) p.frz = null;
+    if (p.od && !own(p.od.k)) { p.od = null; p.blocking = false; }
+    if (p.fs && p.fs.ck && !own(p.fs.ck)) this.endGrab(p, 3);
     p.armor = p.eq.armor;
     const tid = p.free ? (p.freeT || 'frag') : p.lo.t;
     p.thr = (mode.throwables !== false && tid && THROWABLES[tid]) ? { id: tid, n: THROWABLES[tid].count + p.eq.throwBonus } : { id: null, n: 0 };
@@ -580,7 +591,8 @@ class Room {
     p.sk = 0; p.fs = null; p.grabbedBy = 0; p.grabImmuneUntil = 0; p.dash = null; p.air = null; p.landUntil = 0; p.focus = null;
     p.kPressT = [-1, -1, -1]; p.thrPressT = -1; p.altPressT = -1; p.fPressT = -1; p.lz = 0;
     p.buff = null; p.regen = null; p.chold = null; p.bn = null;
-    p.hw = null; p.thrown = false; p.dk = 0; p.gorged = false; p.eat = null; p.chill = 1;      // 武器回到手上；食人巫術的擊殺數與加成從頭算
+    p.hw = null; p.thrown = false; p.dk = 0; p.eat = null; p.chill = 1;      // 武器回到手上；食人巫術吃掉的人數從頭算（無止境的飢餓回到第 0 級，equip 裡重算）
+    p.od = null; p.bashAt = 0; p.hgT = this.time;
     p.emp = null; p.frz = null; p.bleeds = null;
     if (p.bf) { p.bf.n = 0; p.bf.acc = 0; p.bf.stage = 0; p.bf.force = 0; p.bf.last = this.time; p.bf.dec = p.bf.rg = p.bf.dr = 0; }   // 被動的層數與飢餓計時從頭開始
     p.chainStep = -1; p.bloom = 0;
@@ -667,8 +679,9 @@ class Room {
       stunned: now < p.stunUntil,
       frozen: !!p.fs || !!p.grabbedBy || !!p.dash || !!p.air,
       flinch: now < p.flinchUntil ? CFG.FLINCH_MULT : 0,
-      eqMove: p.eq.moveMult * (p.buff ? p.buff.moveMult : 1) * (p.pm ? p.pm.moveMult : 1) * p.chill,
-      holdMove: p.chold ? p.chold.k.holdMoveMult : (p.hw ? p.hw.k.chargeMoveMult : (p.bn ? p.bn.k.moveMult : 1))
+      eqMove: p.eq.moveMult * (p.buff ? p.buff.moveMult : 1) * (p.pm ? p.pm.moveMult : 1) * p.chill * p.hg.moveMult,
+      holdMove: p.chold ? p.chold.k.holdMoveMult : (p.hw ? p.hw.k.chargeMoveMult : (p.bn ? p.bn.k.moveMult : 1)),
+      rush: p.od ? p.od.k.moveMult : 0                 // 超速進擊（V0.7.2）：舉盾、盾擊都不減速，改成基礎速度 × 這個倍率
     });
   }
 
@@ -712,6 +725,8 @@ class Room {
     // --- 角色技能的持續效果（強化到期、持續回復、強化武器、飢餓狂暴）：不管正在做什麼都照算 ---
     if (p.buff || p.regen || p.emp || p.frz) this.tickChar(p, now);
     if (p.eat) this.tickEat(p, now);                                  // 食人巫術：進食中，生命慢慢回上來
+    if (p.hg.regen > 0 && p.chr.hunger) this.tickHunger(p, now);     // 無止境的飢餓第 3 級起：自動恢復
+    if (p.od && now >= p.od.until - EPS) this.endOnslaught(p, now, 0);   // 超速進擊時間到
     // --- 角色被動（血之歡喜）與永恆血夜：一樣不管正在做什麼都照算 ---
     if (p.bf) { this.tickFeast(p, now); if (!p.alive) return; }      // 減益的持續扣血可能把自己扣到死
     if (p.bn) { this.tickBloodNight(p, now); if (!p.alive) return; }
@@ -751,7 +766,9 @@ class Room {
         if (now >= s.hitFrom && (now < s.hitTo || !s.evaluated)) {
           s.evaluated = true;
           const ek = s.emp;                                // 出手的那一刻這把武器正在被強化（猩紅之爪）：傷害、距離、角度加上去，打中再流血、多得層數
-          this.meleeArc(p, p.aim, sw.range + (p.pm ? p.pm.meleeRange : 0) + (ek ? ek.rangeAdd : 0), sw.arc + (s.st.arc || 0) + (ek ? ek.arcAdd : 0), s.hit, s.rw, (q, dir) => {
+          // 「無止境的飢餓」（V0.7.2）的攻擊範圍：近戰的距離（盾擊也是）乘上這一級的倍率
+          if (s.bash) this.bashHit(p, s);
+          else this.meleeArc(p, p.aim, sw.range * p.hg.rangeMult + (p.pm ? p.pm.meleeRange : 0) + (ek ? ek.rangeAdd : 0), sw.arc + (s.st.arc || 0) + (ek ? ek.arcAdd : 0), s.hit, s.rw, (q, dir) => {
             const before = q.hp + q.armor;
             this.damage(q, p, sw.damage + (ek ? ek.damageAdd : 0), {
               kind: 'melee', w: s.w, dir, kb: sw.knockback * (s.st.kb || 1), stun: sw.stun + (s.st.stun || 0),
@@ -764,8 +781,8 @@ class Room {
       }
     }
 
-    // --- 舉盾 ---
-    p.blocking = !!w.shield && (bits & IN.ALT) !== 0 && !stunned && p.sk === 0 && !p.swing && !p.chold && !p.hw;
+    // --- 舉盾（超速進擊中自動舉著、放不下來，盾擊時也舉著；被打暈時例外）---
+    p.blocking = !!w.shield && ((bits & IN.ALT) !== 0 || !!p.od) && !stunned && p.sk === 0 && (!p.swing || !!p.od) && !p.chold && !p.hw;
 
     // --- 技能（Q / E / C 是角色的主動技能，空白鍵是角色的飛行） ---
     if (this.mode.skills !== false) {
@@ -799,7 +816,8 @@ class Room {
     if (now < p.swapUntil) return;
 
     // --- 攻擊 ---
-    if (w.type === 'gun') {
+    if (p.od) this.tryBash(p, now);                     // 超速進擊中：攻擊鍵改成盾擊
+    else if (w.type === 'gun') {
       const pressed = p.firePressT >= 0 && now - p.firePressT <= FIRE_BUFFER;       // 按下的瞬間有記下來：只點一下也一定算數
       const want = w.auto ? ((bits & IN.FIRE) !== 0 || pressed) : pressed;
       if (want && now >= p.nextFire[p.w] && !p.reloadEnd) {
@@ -840,6 +858,33 @@ class Room {
     }
   }
 
+  /*
+   * 盾擊（超速進擊中按攻擊鍵，V0.7.2；數字在角色技能 'onslaught' 的 bash*）：用盾往前撞一下，打到身前扇形內的人造成傷害並擊退。
+   * 長戟擲出去了也能撞；兩下的間隔是 bashCooldown（不吃攻擊速度）；盾一直舉著。不暴擊。
+   * 事件 ['sw', 玩家, 武器, 0, 1, 1]（第 6 欄 1 = 盾擊）；打中的 'hit' 事件的武器是那一格角色技能的代號（C = 34）
+   */
+  tryBash(p, now) {
+    const want = (p.bits & IN.FIRE) !== 0 || (p.firePressT >= 0 && now - p.firePressT <= FIRE_BUFFER);
+    if (!want || p.swing || now < p.bashAt - EPS) return;
+    const k = p.od.k;
+    p.firePressT = -1; p.chainStep = -1;
+    p.bashAt = now + k.bashCooldown;
+    p.swing = {
+      w: p.w, bash: k, bw: charW(p.od.slot), hitFrom: now + k.bashWindup, hitTo: now + k.bashWindup + k.bashActive, end: now + k.bashWindup + k.bashActive + 0.03,
+      hit: new Set(), evaluated: false, st: {}, rw: this.rewindTicks(p), emp: null
+    };
+    if (k.bashLunge > 0) { p.kvx += Math.cos(p.aim) * k.bashLunge * CFG.KNOCKBACK_DECAY; p.kvy += Math.sin(p.aim) * k.bashLunge * CFG.KNOCKBACK_DECAY; }
+    if (p.invulnUntil > now) p.invulnUntil = now;
+    this.events.push(['sw', p.id, p.w, 0, 1, 1]);
+  }
+
+  bashHit(p, s) {
+    const k = s.bash;
+    this.meleeArc(p, p.aim, k.bashRange * p.hg.rangeMult, k.bashArc, s.hit, s.rw, (q, dir) => {
+      this.damage(q, p, k.bashDamage, { kind: 'melee', w: s.bw, dir, kb: k.bashKnockback, stun: k.bashStun, x: q.x, y: q.y, nocrit: true, fin: true });
+    });
+  }
+
   // ------------------------------------------------------------------ 技能（V0.7 起 Q / E / C 由角色決定）
   // 兩次攻擊的間隔：武器的 cooldown 除以角色被動給的攻擊速度倍率（沒有被動就是原本的值）；飢餓狂暴中的槍再除以它的射速倍率
   attackCd(p, w) {
@@ -862,6 +907,7 @@ class Room {
     if (p.chold) { this.updateCharHold(p, now, stunned); return; }
     if (p.hw) { this.updateHurlWind(p, now, stunned); return; }
     if (p.bn) return;                                    // 永恆血夜施放中不能攻擊，也不能放別的技能
+    if (p.od) { p.kPressT[0] = p.kPressT[1] = p.kPressT[2] = -1; return; }   // 超速進擊中（V0.7.2）不能放別的技能
     for (let i = 0; i < 3; i++) {
       if (p.kPressT[i] < 0) continue;
       const id = ks[i], ck = cs[i];
@@ -1080,8 +1126,13 @@ class Room {
     }
     p.cd[id] = now + cfg.cooldown;                       // 抓到就進完整冷卻
     p.fs = { id, cfg, code, target: q.id, t0: now, n: 0, aim: p.aim };
+    this.seize(p, q, now);
+    this.events.push(['fs', p.id, code, 1, q.id]);
+  }
+
+  // 抓住 q（p.fs 已經設好）：施放者停下來；目標打斷所有動作，壓制在地
+  seize(p, q, now) {
     p.kvx = 0; p.kvy = 0; p.swing = null;
-    // 目標：打斷所有動作，壓制在地
     if (q.fs) this.endGrab(q, 2);                        // 他正壓著別人：那個人先被放開
     q.grabbedBy = p.id;
     q.swing = null; q.blocking = false; q.reloadEnd = 0; q.firePressT = -1;
@@ -1089,7 +1140,35 @@ class Room {
     q.kvx = 0; q.kvy = 0; q.moving = false; q.sprinting = false;
     this.breakCombo(q);
     this.placeVictim(p, q);
-    this.events.push(['fs', p.id, code, 1, q.id]);
+  }
+
+  /*
+   * 角色技能「啃食」（V0.7.2，溫迪戈的主動食人巫術；數字在 shared/characters.js 的 kind 'gnaw'）：
+   * 抓住身前近身的一名敵人（和拳頭的抓取技能同一套：正面舉盾擋得住、無敵或剛被放開的人抓不到），分 bites 口咬，
+   * 一共造成「對方生命上限 × hpFrac」的傷害（抓到的那一刻算好）、回復自己「生命上限 × heal」的生命。
+   * 事件：['cs', 施放者, 1, 抓到誰, 格, uid]、每一口回血 ['cs', 施放者, 7, 回了多少, 格, uid]、結束見 endGrab、
+   *       沒抓到 ['cs', 施放者, 6, 被誰的盾擋下（0 = 沒人）, 格, uid]、等級不夠 ['cs', 施放者, 0, 還差幾人, 格, uid]（只送給自己）
+   */
+  startGnaw(p, slot, k, now) {
+    const u = uidOf(k, slot);
+    if (p.invulnUntil > now) p.invulnUntil = now;
+    p.reloadEnd = 0; p.blocking = false;
+    p.acc.wu.charskill = (p.acc.wu.charskill || 0) + 1;
+    const f = this.findGrabTarget(p, k, this.rewindTicks(p)), q = f.target;
+    if (!q) {
+      p.ccd[u] = now + k.whiffCooldown;
+      p.lockUntil = now + CFG.ACT_LOCK;
+      this.events.push(['cs', p.id, 6, f.blocked ? f.blocked.id : 0, slot, u]);
+      return;
+    }
+    p.ccd[u] = now + k.cooldown;
+    const n = k.bites, dmg = Math.round(q.maxHp * k.hpFrac), heal = Math.round(p.maxHp * k.heal);
+    const part = (total, i) => { const each = Math.floor(total / n); return i === n - 1 ? total - each * (n - 1) : each; };
+    const cfg = { hitTimes: [], damages: [], heals: [], duration: k.duration, holdDist: k.holdDist, w: charW(slot), pure: !!k.pure, nobonus: true };
+    for (let i = 0; i < n; i++) { cfg.hitTimes.push(k.duration * (i + 0.75) / n); cfg.damages.push(part(dmg, i)); cfg.heals.push(part(heal, i)); }
+    p.fs = { id: 'gnaw', cfg, code: 0, ck: k, slot, uid: u, target: q.id, t0: now, n: 0, aim: p.aim };
+    this.seize(p, q, now);
+    this.events.push(['cs', p.id, 1, q.id, slot, u]);
   }
 
   // 把被壓制的人固定在施放者正前方（隔著牆就貼在牆邊，不會穿過去）
@@ -1111,17 +1190,25 @@ class Room {
     while (f.n < cfg.hitTimes.length && t >= cfg.hitTimes[f.n] - EPS) {
       f.n++;
       const last = f.n === cfg.hitTimes.length;
-      // 傷害：抽筋剝皮每一下是固定值；拳頭技能是 FIST_SKILL_BASE × 倍率（不跟著拳頭普通攻擊變）
+      // 傷害：抽筋剝皮每一下是固定值；拳頭技能是 FIST_SKILL_BASE × 倍率（不跟著拳頭普通攻擊變）；啃食（V0.7.2）是抓到時照對方生命上限算好的
+      const heal = cfg.heals ? cfg.heals[f.n - 1] : 0;
       this.damage(q, p, cfg.damages ? cfg.damages[f.n - 1] : FIST_SKILL_BASE * cfg.damageMult, {
         kind: 'grab', w: cfg.w, dir: f.aim, kb: 0, stun: 0, x: q.x, y: q.y, nocrit: true, pierce: true,
-        fin: last && !!cfg.finisher, n: f.n
+        fin: last && !!cfg.finisher, n: f.n, pure: !!cfg.pure, nobonus: !!cfg.nobonus
       });
+      // 啃食：每咬一口回復自己一部分生命（最後一口咬死對方也照回；被反擊致死就沒了）
+      if (heal > 0 && p.alive) {
+        const got = Math.max(0, Math.min(p.maxHp - p.hp, heal));
+        p.hp += got;
+        this.events.push(['cs', p.id, 7, got, f.slot, f.uid]);
+      }
       if (p.fs !== f) return;                            // 目標死了（kill() 已經收尾）或施放者被反擊致死
     }
     if (t >= cfg.duration - EPS) this.endGrab(p, 0);
   }
 
-  // reason: 0 = 正常結束, 1 = 目標死亡或消失, 2 = 施放者死亡、被打斷或離線
+  // reason: 0 = 正常結束, 1 = 目標死亡或消失, 2 = 施放者死亡、被打斷或離線, 3 = 技能不見了（測試指令換角色）
+  // 角色技能的抓取（啃食，V0.7.2）送 ['cs', 施放者, 2, 咬了幾口, 第幾格, uid, 被抓的人, reason]，其他照舊送 'fs'
   endGrab(p, reason) {
     const f = p.fs;
     if (!f) return;
@@ -1139,7 +1226,7 @@ class Room {
         q.kvx = Math.cos(f.aim) * fk; q.kvy = Math.sin(f.aim) * fk;
       }
     }
-    this.events.push(['fs', p.id, f.code, 2, f.target, reason]);
+    this.events.push(f.ck ? ['cs', p.id, 2, f.n, f.slot, f.uid, f.target, reason] : ['fs', p.id, f.code, 2, f.target, reason]);
   }
 
   // power：蓄力比例 0~1（超速沒有蓄力，固定是 1）
@@ -1225,6 +1312,10 @@ class Room {
    *   empower（V0.7.1）：階段 1 的數字是持續秒數、階段 2 = 時間到
    *   transfuse（V0.7.1）：階段 1 的數字是回復量、第 7 個數字是消耗了幾層；階段 0 的數字是還差幾層
    *   frenzy（V0.7.1）：階段 1 的數字是持續秒數、階段 2 = 時間到（數字是進入第幾項減益，0 = 沒有）
+   *   gnaw（V0.7.2）：階段 1 的數字是抓到誰、階段 7 = 咬一口回血（數字是回了多少）、
+   *                   階段 2 = 結束（數字是咬了幾口，第 7、8 個是被抓的人、原因：見 endGrab）、
+   *                   階段 6 = 沒抓到（數字是被誰的盾擋下，0 = 沒人；進短冷卻）、階段 0 的數字是還要再吃幾個人
+   *   onslaught（V0.7.2）：階段 1 的數字是持續秒數、階段 2 = 結束（數字 0 = 時間到、1 = 死亡；這時才開始冷卻）
    * 「坍縮」另外有以位置為準的事件，離得遠但看得到那個位置的人也收得到：
    *   ['cx', 1 = 開始坍縮, x, y, 半徑, 幾秒後結算, 施放者]、['cx', 2 = 結算, x, y, 半徑, 打中幾人, 施放者]
    */
@@ -1241,6 +1332,11 @@ class Room {
     if (k.kind === 'bloodnight' && (!p.bf || p.bf.n < k.cost)) { ev(0, k.cost - (p.bf ? p.bf.n : 0)); return true; }   // 層數不夠就不發動、不進冷卻
     if (k.kind === 'transfuse' && (!p.bf || p.bf.n < k.minCost)) { ev(0, k.minCost - (p.bf ? p.bf.n : 0)); return true; }
     if (k.kind === 'hurl' && p.thrown) return true;      // 武器還沒飛回來
+    if (k.kind === 'gnaw') {                             // 啃食（V0.7.2）：「無止境的飢餓」等級不夠就不發動、不進冷卻（數字 = 還要再吃幾個人）
+      if (p.hl < k.level) { ev(0, this.hungerNeed(p, k.level)); return true; }
+      this.startGnaw(p, slot, k, now);
+      return true;
+    }
     if (k.kind === 'hurl') {                             // 毀滅之戟：先蓄力，時間到自動擲出去、那時候才進冷卻
       p.hw = { t0: now, slot, k }; p.altPressT = -1; p.reloadEnd = 0; p.blocking = false;
       if (p.invulnUntil > now) p.invulnUntil = now;
@@ -1281,6 +1377,12 @@ class Room {
       ev(1, heal).push(cost);
     } else if (k.kind === 'frenzy') {                    // 飢餓狂暴：一段時間內槍的射速、獲得的層數變多，結束後進入減益（endFrenzy）
       p.frz = { until: now + k.duration, k, slot, uid: u };
+      ev(1, r2(k.duration));
+    } else if (k.kind === 'onslaught') {                 // 超速進擊（V0.7.2）：自動舉盾、加速、攻擊鍵改成盾擊；時間到才開始冷卻（endOnslaught）
+      p.ccd[u] = now + k.duration + k.cooldown;
+      p.od = { until: now + k.duration, k, slot, uid: u };
+      p.reloadEnd = 0; p.swing = null; p.bashAt = now;
+      if (p.focus) this.endFocus(p, 0);
       ev(1, r2(k.duration));
     } else if (k.kind === 'bloodnight') {
       p.bf.n -= k.cost; this.syncFeast(p);               // 消耗層數（門檻型的增益可能跟著消失）
@@ -1365,17 +1467,19 @@ class Room {
    *   1 擲出（x, y = 起點，後面是落點 x、y、飛行秒數）   2 落地（後面是衝擊打中幾人、衝擊半徑）
    *   3 開始飛回（x, y = 插著的位置）                    4 回到手上        5 主人死了或離開，武器消失
    */
+  // 「無止境的飢餓」（V0.7.2）的等級可以讓最遠距離與傷害變大：擲出去的當下決定（dm = 傷害倍率，飛回來的那一下也照它）
   throwSpear(p, k, now, slot) {
     const map = this.map, ux = Math.cos(p.aim), uy = Math.sin(p.aim);
-    const want = p.aimD > 0 ? p.aimD : k.range;                     // 沒有送準心距離的客戶端（電腦對手）：飛到最遠
-    let len = Math.max(k.minRange, Math.min(k.range, want));
+    const range = k.range * p.hg.hurlRangeMult, dm = p.hg.hurlDamageMult;
+    const want = p.aimD > 0 ? p.aimD : range;                       // 沒有送準心距離的客戶端（電腦對手）：飛到最遠
+    let len = Math.max(k.minRange, Math.min(range, want));
     const hit = map.raycast(p.x, p.y, p.x + ux * len, p.y + uy * len);
     if (hit) len = Math.max(0, Math.hypot(hit.x - p.x, hit.y - p.y) - 3);
     const x1 = Math.max(1, Math.min(map.PW - 1, p.x + ux * len)), y1 = Math.max(1, Math.min(map.PH - 1, p.y + uy * len));
     const id = this.nextSpear++;
     if (this.nextSpear > 60000) this.nextSpear = 1;
     p.thrown = true; p.swing = null; p.blocking = false;
-    this.spears.push({ id, o: p.id, osid: p.sid, k, w: charW(slot), x: p.x, y: p.y, ux, uy, ang: p.aim, left: len, ph: 1, hit: new Set(), until: 0, t3: 0, fz: null });
+    this.spears.push({ id, o: p.id, osid: p.sid, k, dm, w: charW(slot), x: p.x, y: p.y, ux, uy, ang: p.aim, left: len, ph: 1, hit: new Set(), until: 0, t3: 0, fz: null });
     this.events.push(['hl', p.id, 1, r1(p.x), r1(p.y), r1(x1), r1(y1), r2(len / k.speed)]);
   }
 
@@ -1405,7 +1509,7 @@ class Room {
         while (move > 0.001) {
           const st = Math.min(DASH_STEP, move);
           s.x += s.ux * st; s.y += s.uy * st; move -= st; s.left -= st;
-          this.spearHits(s, own, k.damage, k.knockback);
+          this.spearHits(s, own, Math.round(k.damage * s.dm), k.knockback);
         }
         if (s.left <= 0.001) this.landSpear(s, own, now);
       } else if (s.ph === 2) {
@@ -1421,7 +1525,7 @@ class Room {
           if (d <= 8) { caught = true; break; }
           const st = Math.min(DASH_STEP, move, d);
           s.ang = Math.atan2(dy, dx); s.x += dx / d * st; s.y += dy / d * st; move -= st;
-          if (k.returnDamage > 0) this.spearHits(s, own, k.returnDamage, 0);
+          if (k.returnDamage > 0) this.spearHits(s, own, Math.round(k.returnDamage * s.dm), 0);
         }
         if (caught) {
           own.thrown = false;
@@ -1444,7 +1548,7 @@ class Room {
       const dx = q.x - s.x, dy = q.y - s.y, d = Math.hypot(dx, dy);
       if (d > k.blastRadius + CFG.PLAYER_R || !map.lineOfSight(s.x, s.y, q.x, q.y)) continue;
       n++;
-      this.damage(q, own, k.blastDamage, {
+      this.damage(q, own, Math.round(k.blastDamage * s.dm), {
         kind: 'skill', w: s.w, dir: d > 0.5 ? Math.atan2(dy, dx) : s.ang, kb: k.blastKnockback, stun: k.blastStun, x: q.x, y: q.y, nocrit: true, fin: true
       });
     }
@@ -1602,20 +1706,53 @@ class Room {
   // ------------------------------------------------------------------ 角色被動「食人巫術」（V0.6，溫迪戈；數字在 shared/characters.js 的 devour）
   /*
    * a 殺了 v：把對方吃掉。回復「生命上限 × heal」，花 time 秒回完（這段時間就是進食的動作；中途被打死就沒了）。
-   * 同一條命的擊殺數超過 after 之後，生命上限加 hpBonus（一條命只加一次，死亡後歸零）；加成先算，回復量照新的上限。
-   * 事件 ['eat', 擊殺者, 被吃的人, 回復量, 屍體 x, y, 這一次有沒有拿到加成, 這一條命第幾個擊殺]
+   * V0.7.2：吃掉的人數（a.dk，死亡後歸零）同時是「無止境的飢餓」的進度：到了門檻就升級，
+   * 這一級的效果先套上（生命上限、恢復比例），回復量照新的上限與比例算。
+   * 事件 ['eat', 擊殺者, 被吃的人, 回復量, 屍體 x, y, 這一次升到第幾級（0 = 沒升級）, 這一條命吃掉第幾個人]
    */
   devourKill(a, v, now) {
-    const dv = a.chr.devour;
+    const dv = a.chr.devour, H = a.chr.hunger;
     a.dk++;
-    let bonus = 0;
-    if (!a.gorged && dv.hpBonus > 0 && a.dk > dv.after) { a.gorged = true; a.maxHp += dv.hpBonus; bonus = 1; }
-    const amount = Math.round(a.maxHp * dv.heal);
+    let up = 0;
+    if (H) {
+      const lv = CHARS.hungerLevel(H, a.dk);
+      if (lv > a.hl) {
+        const old = a.hg;
+        a.hl = lv; a.hg = CHARS.hungerMods(H, lv); up = lv;
+        a.maxHp = Math.max(1, a.maxHp + a.hg.hpAdd - old.hpAdd);
+        if (a.hp > a.maxHp) a.hp = a.maxHp;
+        if (a.hg.regen > 0 && !(old.regen > 0)) a.hgT = now + H.regenTick;     // 剛拿到自動恢復：從現在開始算
+      }
+    }
+    const amount = Math.round(a.maxHp * Math.max(dv.heal, a.hg.heal));
     if (dv.time > 0) {
       const left = amount + (a.eat ? a.eat.left : 0);      // 還沒吃完又殺一個：兩份一起吃，重新算時間
       a.eat = { left, rate: left / dv.time, acc: a.eat ? a.eat.acc : 0, until: now + dv.time };
     } else a.hp = Math.min(a.maxHp, a.hp + amount);
-    this.events.push(['eat', a.id, v.id, amount, Math.round(v.x), Math.round(v.y), bonus, a.dk]);
+    this.events.push(['eat', a.id, v.id, amount, Math.round(v.x), Math.round(v.y), up, a.dk]);
+  }
+
+  // 「無止境的飢餓」還要再吃幾個人才到第 level 級（至少 1）
+  hungerNeed(p, level) {
+    const t = p.chr.hunger && p.chr.hunger.tiers[level - 1];
+    return t ? Math.max(1, t.at - p.dk) : 1;
+  }
+
+  // 「無止境的飢餓」的自動恢復（V0.7.2）：每 regenTick 秒回 regen 點（被壓制、滯空時也照回）
+  tickHunger(p, now) {
+    if (now < p.hgT - EPS) return;
+    p.hgT = now + p.chr.hunger.regenTick;
+    if (p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + p.hg.regen);
+  }
+
+  // 超速進擊結束（reason 0 = 時間到、1 = 死亡）：這一刻才開始冷卻
+  endOnslaught(p, now, reason) {
+    const o = p.od;
+    if (!o) return;
+    p.od = null;
+    p.ccd[o.uid] = now + o.k.cooldown;
+    if (!(p.bits & IN.ALT)) p.blocking = false;
+    this.events.push(['cs', p.id, 2, reason || 0, o.slot, o.uid]);
   }
 
   tickEat(p, now) {
@@ -1629,10 +1766,10 @@ class Room {
   }
 
   // 角色狀態（快照每位玩家那一列的第 9 欄）：有「血之歡喜」的角色是增益、減益的位元；其他角色是下面這幾個位元
-  //   1 = 食人巫術的生命上限加成生效中、2 = 專屬武器擲出去了還沒回來、4 = 進食中
+  //   2 = 專屬武器擲出去了還沒回來、4 = 進食中、第 3~5 位 =「無止境的飢餓」第幾級（V0.7.2；V0.6 的 1 =「殺夠多人生命上限加成」併進這裡，1 不再用）
   charBits(p) {
     if (p.bf) return p.bf.mask;
-    return (p.gorged ? 1 : 0) | (p.thrown ? 2 : 0) | (p.eat ? 4 : 0);
+    return (p.thrown ? 2 : 0) | (p.eat ? 4 : 0) | (Math.min(p.hl, CHARS.hungerMax) << CHARS.hungerShift);
   }
 
   // ------------------------------------------------------------------ 角色被動「血之歡喜」與角色技能「永恆血夜」（V0.5，數字都在 shared/characters.js）
@@ -1981,6 +2118,7 @@ class Room {
       return 3;
     }
     if (a && a !== v && a.pm && a.pm.damageAdd && !o.nobonus) amount += a.pm.damageAdd;      // 攻擊者的被動：每一次攻擊多幾點傷害
+    if (a && a !== v && a.hg && a.hg.damageAdd && !o.nobonus) amount += a.hg.damageAdd;      // 「無止境的飢餓」（V0.7.2）：一樣是每一次攻擊多幾點
     let mult = o.pure ? 1 : (this.mode.damageMult || 1), kb = o.kb || 0, stun = o.stun || 0, res = 1, crit = 0;
     if (v.buff && !o.pure) mult *= v.buff.taken;                          // 角色技能的強化：受到的傷害倍率
     if (v.bn && !o.pure) mult *= v.bn.k.damageTaken;   // 永恆血夜施放中：受到的傷害倍率
@@ -2059,6 +2197,7 @@ class Room {
     v.kvx = 0; v.kvy = 0; v.stunUntil = 0; v.flinchUntil = 0; v.flashUntil = 0;
     v.dash = null; v.buff = null; v.regen = null; v.chold = null; v.hw = null; v.eat = null;
     v.emp = null; v.frz = null; v.bleeds = null;
+    if (v.od) this.endOnslaught(v, now, 1);              // 超速進擊中死掉：結束、開始冷卻
     if (v.bn) { this.events.push(['cs', v.id, 2, v.bn.n, v.bn.slot, uidOf(v.bn.k, v.bn.slot)]); v.bn = null; }
     if (v.bf) { v.bf.n = 0; v.bf.acc = 0; v.bf.stage = 0; v.bf.force = 0; v.bf.last = now; this.syncFeast(v, false, true); }      // 死亡後層數歸零，增益、減益一起清掉
     // 角色的死亡效果：在倒下的地方留下一片霧
@@ -2209,6 +2348,7 @@ class Room {
     if (p.emp && WEAPONS[p.w].id === p.emp.k.weapon) f |= FL.EMPOWER;     // 手上那一把正在被強化（猩紅之爪）
     if (p.frz) f |= FL.FRENZY;
     if (p.bleeds) f |= FL.BLEED;
+    if (p.od) f |= FL.ONSLAUGHT;                          // 超速進擊中（V0.7.2）：別人看得到盾在發光，移動預測也要知道
     return f;
   }
 
@@ -2345,9 +2485,11 @@ class Room {
       // 強化武器、飢餓狂暴（V0.7.1）：em / fz 還剩幾秒、emu / fzu 是哪一個技能（uid）。換了武器那一格不在畫面上，計時照樣送
       if (p.emp) { msg.me.em = Math.max(0, r2(p.emp.until - now)); msg.me.emu = p.emp.uid; }
       if (p.frz) { msg.me.fz = Math.max(0, r2(p.frz.until - now)); msg.me.fzu = p.frz.uid; }
+      // 超速進擊（V0.7.2）：od 還剩幾秒、odu 是哪一個技能（uid）。這段時間那一格顯示剩餘時間，結束後才是冷卻
+      if (p.od) { msg.me.od = Math.max(0, r2(p.od.until - now)); msg.me.odu = p.od.uid; }
       // 技能跟著武器變的角色：cdu 每一個技能（照 uid）的冷卻。切武器的那一下畫面先換技能，不用等伺服器回來才知道新的那幾格冷卻多久
       if (this.mode.skills !== false && CHARS.hasWeaponSkills(p.chr)) msg.me.cdu = p.ccd.map(t => Math.max(0, r2(t - now)));
-      // 食人巫術：mh 現在的生命上限（殺夠多人會提高）、dk 這一條命殺了幾個人
+      // 食人巫術：mh 現在的生命上限（無止境的飢餓會提高）、dk 這一條命吃掉幾個人（等級在快照那一列的角色狀態裡）
       if (p.chr.devour) { msg.me.mh = p.maxHp; msg.me.dk = p.dk; }
       if (p.chill < 1) msg.me.cm = r2(p.chill);                   // 站在別人的寒氣裡：移動速度倍率（移動預測要用）
       // 角色的飛行：fc 冷卻還剩幾秒（沒有飛行的角色、不能用技能的模式不送）
@@ -2427,8 +2569,8 @@ class Room {
           this.spears = this.spears.filter(s => s.o !== p.id); this.frosts = this.frosts.filter(f => f.o !== p.id); this.fxVer++;
         }
         p.hw = null; p.thrown = false; p.dk = 0; p.eat = null; p.chill = 1;
-        p.emp = null; p.frz = null; p.bleeds = null;
-        if (p.gorged) { p.gorged = false; if (p.chr.devour) p.maxHp -= p.chr.devour.hpBonus; }
+        p.emp = null; p.frz = null; p.bleeds = null; p.od = null; p.bashAt = 0;
+        if (p.hl) { p.maxHp = Math.max(1, p.maxHp - p.hg.hpAdd); p.hl = 0; p.hg = CHARS.hungerMods(null, 0); }   // 無止境的飢餓回到第 0 級
         if (p.bf) { p.bf.n = 0; p.bf.acc = 0; p.bf.stage = 0; p.bf.force = 0; p.bf.last = now; p.bf.dec = p.bf.rg = p.bf.dr = 0; this.syncFeast(p); }
         if (p.alive) p.hp = p.maxHp;
         p.stunUntil = 0; p.swing = null; p.blocking = false; p.sk = 0; p.focus = null; p.landUntil = 0; p.chold = null;
@@ -2478,6 +2620,16 @@ class Room {
         }
         break;
       case 'aimd': if (Number.isFinite(d.d)) p.aimD = d.d; break;
+      case 'hunger':                                      // 直接設定這一條命吃掉幾個人（n）：「無止境的飢餓」的等級與生命上限跟著重算（不送升級事件）；full = 補滿血
+        if (Number.isInteger(d.n) && d.n >= 0 && p.chr.devour) {
+          const old = p.hg;
+          p.dk = d.n;
+          p.hl = p.chr.hunger ? CHARS.hungerLevel(p.chr.hunger, p.dk) : 0;
+          p.hg = CHARS.hungerMods(p.chr.hunger, p.hl);
+          p.maxHp = Math.max(1, p.maxHp + p.hg.hpAdd - old.hpAdd);
+          p.hp = d.full ? p.maxHp : Math.min(p.hp, p.maxHp);
+        }
+        break;
       case 'thr':
         if (THROWABLES[d.id]) { p.freeT = d.id; p.thr = { id: d.id, n: Number.isInteger(d.n) ? d.n : THROWABLES[d.id].count }; p.thrNext = 0; }
         break;
@@ -2524,7 +2676,8 @@ class Room {
       csn: this.cOf(p).map(k => (k ? k.name : null)),
       fcd: Math.max(0, p.fcd - now), fly: !!(p.air && p.air.fly),
       bf: p.bf ? { n: p.bf.n, stage: p.bf.stage, mask: p.bf.mask, idle: now - p.bf.last, force: p.bf.force } : null, bn: p.bn ? p.bn.until - now : 0,
-      hw: !!p.hw, thrown: p.thrown, dk: p.dk, gorged: p.gorged, eat: p.eat ? p.eat.left : 0, chill: p.chill, blocking: p.blocking,
+      hw: !!p.hw, thrown: p.thrown, dk: p.dk, eat: p.eat ? p.eat.left : 0, chill: p.chill, blocking: p.blocking,
+      hl: p.hl, hg: p.hg, od: p.od ? p.od.until - now : 0, bashAt: Math.max(0, p.bashAt - now),
       spears: this.spears.map(s => ({ o: s.o, ph: s.ph, x: s.x, y: s.y, left: s.left })), frosts: this.frosts.map(f => ({ x: f.x, y: f.y, r: f.r, left: f.until - now, stuck: f.stuck })),
       chold: !!p.chold, collapses: this.collapses.length, fogs: this.fogs.map(f => ({ x: f.x, y: f.y, r: f.r, left: f.until - now }))
     };

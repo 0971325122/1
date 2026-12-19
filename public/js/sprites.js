@@ -491,6 +491,9 @@
    * 「溫迪戈」用到的：head 'antler'（鹿角鐵盔：整顆頭包住，面甲的縫裡兩點冰藍的光，兩側各一支分岔的鹿角；鹿角的顏色是 look.hair）、
    *   plate（厚重的舊鎧甲：兩片大肩甲、背上的鐵板、鏽斑；鏽的顏色是 look.accent）、
    *   size（整個人放大：格子從 16×16 變成 24×24，回傳的 cell 就是格子邊長，畫的人要照它取圖）。
+ * 「無止境的飢餓」（V0.7.2，溫迪戈）：lv = 第幾級、grow = 這一級的體型倍率（再乘上 size；大到 1.45 倍以上格子變成 32×32）。一級比一級猙獰：
+ *   1 面甲縫裡的光從冰藍變成血紅、面甲和胸口沾血；2 鹿角變長多一根分岔、鎧甲裂開透出暗紅的光；
+ *   3 肩甲長出骨刺、眼睛的光變大；4 鹿角再分岔成一大叢、面甲下面咧開一排尖牙、裂縫的光變亮。
    */
   var HEAD_STYLES = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler'];
   // 點 (x, y) 到線段的距離（畫鹿角用）
@@ -502,6 +505,11 @@
   }
   // 鹿角（右邊那一支；左邊鏡射）：主幹從鐵盔側面往外、往後長，末端往前彎；中段一根往前的分岔，後面一根短的
   var ANTLER = [[0.3, 1.8, -0.6, 4.4], [-0.6, 4.4, 0.4, 7.0], [-0.1, 3.0, 1.9, 3.9], [-0.6, 4.4, -2.1, 5.6], [-0.2, 5.6, 1.5, 6.1]];
+  // 「無止境的飢餓」第 2 級起鹿角變長、多一根分岔；第 4 級再長成一大叢（V0.7.2）
+  var ANTLER2 = [[0.4, 7.0, 1.5, 7.9], [0.1, 6.4, -1.3, 7.6]];
+  var ANTLER4 = [[1.5, 7.9, 2.8, 8.2], [0.9, 7.5, 0.6, 8.9], [-1.3, 7.6, -2.5, 8.3], [1.9, 3.9, 3.0, 3.5], [-2.1, 5.6, -3.0, 6.6]];
+  // 第 3 級起肩甲長出的骨刺（局部座標，ly 取絕對值、左右對稱）
+  var SPIKES = [[0.1, 5.2, -0.5, 7.3], [-1.5, 4.8, -2.4, 6.7], [1.3, 4.6, 1.5, 6.4]];
   function css(a) { return 'rgb(' + a[0] + ',' + a[1] + ',' + a[2] + ')'; }
   function lookOf(chIdx) { var C = PA.CHARACTERS; return (C && C.at(chIdx || 0).look) || {}; }
   function lookColors(colorIdx, look) {
@@ -509,8 +517,8 @@
     return { skin: skin, hair: hair };
   }
 
-  function genCharSheet(colorIdx, look) {
-    look = look || {};
+  function genCharSheet(colorIdx, look, lv, grow) {
+    look = look || {}; lv = lv || 0;
     var col = PLAYER_COLORS[colorIdx % 16], lc = lookColors(colorIdx, look);
     var jacket = look.coat ? hex(look.coat) : hex(col[0]), jacketD = look.coat ? shade(look.coat, 0.55) : hex(col[1]);
     var skin = hex(lc.skin);
@@ -530,9 +538,14 @@
     var lining = look.lining ? hex(look.lining) : shade(look.coat || col[1], 1.6), liningD = look.lining ? shade(look.lining, 0.62) : shade(look.coat || col[1], 1.1);
     var capeL = look.coat ? shade(look.coat, 0.9) : shade(col[0], 0.86), capeD = look.coat ? shade(look.coat, 0.66) : shade(col[1], 0.7), eyeC = [176, 22, 42];
     // 溫迪戈：放大倍率與格子大小、鐵盔和鎧甲的明暗、鏽斑、鹿角、面甲縫裡的冰藍光
-    var sc = look.size > 1 ? look.size : 1, S2 = sc > 1 ? 24 : S, C2 = S2 / 2;
+    // （飢餓的等級：grow 讓整個人再變大，1.45 倍以上用 32 格才裝得下鹿角）
+    var sc = (look.size > 1 ? look.size : 1) * (grow > 1 ? grow : 1), S2 = sc <= 1 ? S : (sc < 1.45 ? 24 : 32), C2 = S2 / 2;
     var ironL = shade(look.coat || col[0], 1.32), ironH = shade(look.coat || col[0], 1.7), ironD = shade(look.coat || col[1], 0.62), rust = look.accent ? hex(look.accent) : [107, 74, 58];
     var bone = hair, boneD = shade(lc.hair, 0.62), frostEye = [159, 216, 255];
+    // 飢餓的等級越高越猙獰：眼睛的光、血、鎧甲裂縫的光、尖牙
+    var eyeLit = lv >= 1 ? (lv >= 3 ? [255, 92, 72] : [232, 44, 52]) : frostEye, eyeW = lv >= 3 ? 1.45 : 1.3, eyeIn = lv >= 3 ? 0.35 : 0.5;
+    var gore = [126, 12, 24], goreL = [176, 22, 38], crack = lv >= 4 ? [255, 96, 52] : [176, 34, 30], tooth = [236, 228, 208], maw = [52, 6, 12];
+    var antW = lv >= 3 ? 0.42 : 0.36, horns = ANTLER.concat(lv >= 2 ? ANTLER2 : [], lv >= 4 ? ANTLER4 : []);
 
     var sheet = mk(S2 * POSES, S2 * 8), g = ctxOf(sheet);
     var white = mk(S2 * POSES, S2 * 8), gw = ctxOf(white);
@@ -567,15 +580,30 @@
           else if (style === 6) {                                     // 鹿角鐵盔：整顆頭包在鐵盔裡，頭頂一道稜線，面甲一條橫縫、裡面兩點冰藍的光
             c = lightSide ? ironL : ironD;
             if (Math.abs(ey) < 0.42 && ex < 1.0) c = lightSide ? ironH : ironL;
-            if (ex > 1.05 && ex < 1.8 && Math.abs(ey) < 1.65) c = Math.abs(ey) > 0.5 && Math.abs(ey) < 1.3 ? frostEye : out;
+            if (ex > 1.05 && ex < 1.8 && Math.abs(ey) < eyeW + 0.35) c = Math.abs(ey) > eyeIn && Math.abs(ey) < eyeW ? eyeLit : out;
+            else if (lv >= 1 && ex > 1.5 && ((px * 3 + py * 7 + dir) % 4) === 0) c = gore;            // 飢餓第 1 級起：面甲下半沾滿血
+            else if (lv >= 2 && Math.abs(ey) > 0.6 && ((px * 7 + py * 3 + dir) % 9) === 0) c = crack;  // 第 2 級起：鐵盔裂開透出紅光
             else if (((px * 5 + py * 11 + dir * 3) % 13) === 0) c = rust;
           }
           else { c = ex > 1.5 ? skin : (lightSide ? capH : capC); if (style === 2 && Math.abs(ey) < 0.6 && ex < 1.2) c = [150, 162, 144]; }
         }
-        // 鹿角：從鐵盔兩側長出去
+        // 鹿角：從鐵盔兩側長出去（飢餓的等級越高越長、分岔越多、越粗；第 2 級起尖端染血）
         if (!c && style === 6) {
           var ay = Math.abs(ly), an;
-          for (an = 0; an < ANTLER.length && !c; an++) if (segDist(lx, ay, ANTLER[an][0], ANTLER[an][1], ANTLER[an][2], ANTLER[an][3]) < 0.36) c = lightSide ? bone : boneD;
+          for (an = 0; an < horns.length && !c; an++) {
+            if (segDist(lx, ay, horns[an][0], horns[an][1], horns[an][2], horns[an][3]) < antW) c = lv >= 2 && an >= ANTLER.length && ((px + py) & 1) ? goreL : (lightSide ? bone : boneD);
+          }
+          // 第 4 級：面甲下面咧開一張嘴，一排尖牙
+          if (!c && lv >= 4 && lx > 2.7 && lx < 3.9 && Math.abs(ly) < 1.5) c = lx > 3.25 ? (((Math.floor((ly + 2) * 2.4) + dir) & 1) ? tooth : out) : maw;
+        }
+        // 第 3 級起：肩甲長出骨刺
+        if (!c && lv >= 3 && look.plate) {
+          var sy = Math.abs(ly), sp;
+          for (sp = 0; sp < SPIKES.length && !c; sp++) {
+            var sd = segDist(lx, sy, SPIKES[sp][0], SPIKES[sp][1], SPIKES[sp][2], SPIKES[sp][3]);
+            var sl = Math.hypot(lx - SPIKES[sp][2], sy - SPIKES[sp][3]) / Math.hypot(SPIKES[sp][0] - SPIKES[sp][2], SPIKES[sp][1] - SPIKES[sp][3]);
+            if (sd < 0.25 + 0.4 * Math.min(1, sl)) c = sl < 0.3 ? (lightSide ? bone : boneD) : (lightSide ? boneD : shade(lc.hair, 0.45));   // 根部粗、尖端細
+          }
         }
         // 帽簷
         if (!c && style === 1 && lx > 2.6 && lx < 4.6 && Math.abs(ly) < 1.9) c = capC;
@@ -615,6 +643,8 @@
             else c = lightSide ? jacket : jacketD;
             if (sh2 > 2.3 * build && Math.abs(sh2 - 3.5 * build) < 0.4 && Math.abs(tx2 - 0.9) < 0.4) c = ironH;
             else if (Math.abs(sh2 - 2.3 * build) < 0.32) c = out;
+            else if (lv >= 2 && ((px * 3 + py * 5 + dir * 2) % (lv >= 4 ? 6 : 8)) === 0) c = crack;              // 飢餓第 2 級起：鎧甲的裂縫透出紅光
+            else if (lv >= 1 && sh2 <= 2.3 * build && tx2 > 0.2 && ((px * 5 + py * 3 + dir) % 5) === 0) c = gore;   // 第 1 級起：胸口沾血
             else if (((px * 7 + py * 13 + dir * 5) % 11) === 0) c = rust;
           }
           else if ((tx2 * tx2) / (rx * rx) + (ty2 * ty2) / (ry * ry) <= 1) {
@@ -821,6 +851,8 @@
     'ckind:hurl': ['.........ww.', '........wwGw', '..c....wGGw.', '.c.c..wGgw..', '..c..oGgo...', '....oGgo.c..', '...oGgo.c.c.', '..oGgo...c..', '.oGgo.......', 'oGgo...c....', 'ogo...c.c...', '.o.....c....'],
     'passive:resist': ['............', '.oooooooooo.', '.oGGGGGGGgo.', '.oGwGGGGggo.', '.oGGGooGggo.', '.oGGoRRoggo.', '.oGGoRRoggo.', '.oGGGooGggo.', '..oGGGGggo..', '...oGGggo...', '....oggo....', '.....oo.....'],
     'passive:devour': ['............', '.RRRRRRRRRR.', 'RrrrrrrrrrrR', 'RwrwrwrwrwrR', 'RwrwrwrwrwrR', 'RkkkkkkkkkkR', 'RkkkRRkkkkkR', 'RkkRrrRkkkkR', 'RwkwkwkwkwkR', 'RwrwrwrwrwrR', '.RrrrrrrrrR.', '..RRRRRRRR..'],
+    // ---- V0.7.2：被動「無止境的飢餓」：長著鹿角的頭骨，紅眼，牙上滴血 ----
+    'passive:hunger': ['G.G......G.G', '.GG......GG.', '..G.oooo.G..', '...oGGGGo...', '..oGGGGGGo..', '..oGrGGrGo..', '..oGrGGrGo..', '..oGGooGGo..', '...oGGGGo...', '...owRwRo...', '....rRrR....', '.....r..r...'],
     'ckind:blast': ['.O...OO...O.', '..O.OyyO.O..', '...OyyyyO...', '.OOyywwyyOO.', 'OyyywwwwyyyO', 'OyywwwwwwyyO', 'OyyywwwwyyyO', '.OOyywwyyOO.', '...OyyyyO...', '..O.OyyO.O..', '.O...OO...O.', '............'],
     // ---- 拳頭（武器欄用；武器圖本身只有兩顆小拳套，放進圖示看不清楚）----
     'weapon:fists': ['............', '...oooooo...', '..orrrrrRo..', '.orrwrrrrRo.', '.orrrrrrrRo.', '.orrrrrrRRo.', '.oorrrrRRRo.', '.oroorrRRo..', '..oooooooo..', '..owwwwwGo..', '..owwwwwGo..', '..oooooooo..'],
@@ -943,14 +975,16 @@
    * 角色外觀預覽：把角色面向下方的站姿放大畫進 canvas（大廳的角色選擇用）。
    *   charId 角色代號、colorIdx 用哪個玩家顏色的外套（大廳預覽固定用同一個，進場後才知道自己的顏色）、pose 0~5
    */
-  function drawChar(canvas, charId, colorIdx, pose, dir) {
+  // lv：「無止境的飢餓」第幾級（V0.7.2，圖鑑裡比較各級的樣子用）；scale：指定放大倍率（不給就照框的大小算）
+  function drawChar(canvas, charId, colorIdx, pose, dir, lv, scale) {
     if (!canvas || !canvas.getContext) return;
     var g = canvas.getContext('2d'), Wc = canvas.width, Hc = canvas.height, C = PA.CHARACTERS;
-    var ch = C ? C.get(charId) : null, sh = PA.Sprites.char(colorIdx || 0, ch ? ch.idx : 0), sheet = sh.sheet, n = sh.cell || S;
+    var ch = C ? C.get(charId) : null, sh = PA.Sprites.char(colorIdx || 0, ch ? ch.idx : 0, lv || 0), sheet = sh.sheet, n = sh.cell || S;
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, Wc, Hc); g.imageSmoothingEnabled = false;
     // 放大倍率照標準的 16 格算：體型大的角色（24 格）在同樣大的框裡就真的比別人大一圈，超出框的部分（鹿角尖）會被切掉一點
-    var k = Math.max(1, Math.floor(Math.min(Wc, Hc) / (n > S ? S + 4 : S)));
-    g.fillStyle = 'rgba(10,8,16,0.38)'; g.fillRect((Wc - (n > S ? 12 : 9) * k) >> 1, ((Hc - S * k) >> 1) + (n > S ? 13 : 12) * k, (n > S ? 12 : 9) * k, 3 * k);
+    var k = scale || Math.max(1, Math.floor(Math.min(Wc, Hc) / (n > S ? S + 4 : S)));
+    var sw = n > 24 ? 15 : (n > S ? 12 : 9), sy = n > 24 ? 7 : (n > S ? 5 : 4);     // 腳下的影子跟著體型變大
+    g.fillStyle = 'rgba(10,8,16,0.38)'; g.fillRect((Wc - sw * k) >> 1, (Hc >> 1) + sy * k, sw * k, 3 * k);
     g.drawImage(sheet, (pose || 0) * n, (dir === undefined ? 2 : dir) * n, n, n, (Wc - n * k) >> 1, (Hc - n * k) >> 1, n * k, n * k);
   }
   function drawIcon(canvas, kind, id) {
@@ -1019,8 +1053,14 @@
       return layerCache[key].canvas;
     },
     themeOf: themeOf,
-    // chIdx：角色在 shared/characters.js 清單裡的編號（不給 = 預設角色）。同一個顏色 × 角色只產生一次。
-    char: function (colorIdx, chIdx) { var k = colorIdx + ':' + (chIdx || 0); return charCache[k] || (charCache[k] = genCharSheet(colorIdx, lookOf(chIdx))); },
+    // chIdx：角色在 shared/characters.js 清單裡的編號（不給 = 預設角色）。同一個顏色 × 角色 ×（飢餓的）等級只產生一次。
+    // lv：「無止境的飢餓」第幾級（V0.7.2；沒有這個被動的角色不用給）：體型照那一級的倍率變大、外觀更猙獰
+    char: function (colorIdx, chIdx, lv) {
+      var C = PA.CHARACTERS, ch = C ? C.at(chIdx || 0) : null;
+      lv = ch && ch.hunger ? Math.max(0, Math.min(ch.hunger.tiers.length, lv || 0)) : 0;
+      var k = colorIdx + ':' + (chIdx || 0) + ':' + lv;
+      return charCache[k] || (charCache[k] = genCharSheet(colorIdx, lookOf(chIdx), lv, lv ? C.hungerMods(ch.hunger, lv).sizeMult : 1));
+    },
     corpse: function (colorIdx, chIdx) { var k = colorIdx + ':' + (chIdx || 0); return corpseCache[k] || (corpseCache[k] = genCorpse(colorIdx, lookOf(chIdx))); },
     downed: function (colorIdx, chIdx) { var k = colorIdx + ':' + (chIdx || 0); return downedCache[k] || (downedCache[k] = genDowned(colorIdx, lookOf(chIdx))); },
     drawChar: drawChar,

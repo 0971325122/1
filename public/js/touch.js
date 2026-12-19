@@ -519,9 +519,14 @@
       if (last['cd' + i] !== ch) { last['cd' + i] = ch; b.cd.style.height = ch + '%'; }
       var kk = def ? def.k : null, need = !kk ? 0 : (kk.kind === 'transfuse' ? kk.minCost : (kk.cost || 0));
       var lack = need ? Math.max(0, need - (h.bl || 0)) : 0;                                   // 要消耗層數的技能（永恆血夜、體液循環）：層數不夠就不亮，按鈕上寫還差幾層
-      var timed = !kk ? 0 : (kk.uid === h.emu && h.em > 0 ? h.em : (kk.uid === h.fzu && h.fz > 0 ? h.fz : 0));   // 猩紅之爪、飢餓狂暴作用中（V0.7.1）
+      if (kk && kk.kind === 'gnaw' && kk.level > 0 && h.char && h.char.hunger) {               // 主動的食人巫術（V0.7.2）：飢餓的等級不夠，按鈕上寫還要再吃幾人
+        var gtier = h.char.hunger.tiers[kk.level - 1];
+        lack = gtier ? Math.max(0, gtier.at - (h.dk || 0)) : 0;
+      }
+      var timed = !kk ? 0 : (kk.uid === h.emu && h.em > 0 ? h.em : (kk.uid === h.fzu && h.fz > 0 ? h.fz : (kk.uid === h.odu && h.od > 0 ? h.od : 0)));   // 猩紅之爪、飢餓狂暴（V0.7.1）、超速進擊（V0.7.2）作用中
       var mine = !!kk && ((cfOn && (cfu >= 0 ? kk.uid === cfu : cfs === i)) || timed > 0);
-      var nt = cd > 0.05 ? (cd >= 1 ? String(Math.ceil(cd)) : cd.toFixed(1)) : (lack > 0 && !mine ? '-' + lack : '');
+      var cn = kk && kk.kind === 'onslaught' && timed > 0 ? timed : cd;                            // 超速進擊作用中：顯示還剩幾秒（冷卻等結束才開始算）
+      var nt = cn > 0.05 ? (cn >= 1 ? String(Math.ceil(cn)) : cn.toFixed(1)) : (lack > 0 && !mine ? '-' + lack : '');
       if (last['n' + i] !== nt) { last['n' + i] = nt; b.num.textContent = nt; }
       cls(b, 'ready', !!def && cd <= 0.05 && h.sk === 0 && h.alive && lack <= 0 && !mine);
       if (def && def.k) { cls(b, 'held', mine); cls(b, 'charged', false); }

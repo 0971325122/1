@@ -36,9 +36,16 @@
   function skillOf(code) { return SKC[code] || null; }
   function charOf(e) { return PA.CHARACTERS.at(e.ch || 0); }
   function clamp01(v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
-  // 體型大的角色（溫迪戈）：血條、名字、暈眩的星星要往上抬幾個像素
-  function liftOf(e) { return charOf(e).look.size > 1 ? 4 : 0; }
-  // 溫迪戈這一類角色的狀態位元（第 9 欄）：1 = 生命上限加成、2 = 武器擲出去了、4 = 進食中。有「血之歡喜」的角色那一欄是別的意思，回傳 0
+  // 「無止境的飢餓」（V0.7.2，溫迪戈）第幾級：在快照的角色狀態裡（沒有這個被動的角色是 0）
+  function hungerLv(e) { return PA.CHARACTERS.hungerOfBits(charOf(e), e.ps || 0); }
+  // 畫出來的體型倍率：角色的 size × 飢餓那一級的體型倍率
+  function sizeOf(e) {
+    var c = charOf(e), lv = hungerLv(e);
+    return (c.look.size > 1 ? c.look.size : 1) * (lv ? PA.CHARACTERS.hungerMods(c.hunger, lv).sizeMult : 1);
+  }
+  // 體型大的角色（溫迪戈）：血條、名字、暈眩的星星要往上抬幾個像素（圖是 24×24 抬 4、32×32 抬 8）
+  function liftOf(e) { var sz = sizeOf(e); return sz <= 1 ? 0 : (sz < 1.45 ? 4 : 8); }
+  // 溫迪戈這一類角色的狀態位元（第 9 欄）：2 = 武器擲出去了、4 = 進食中、第 3~5 位 = 飢餓的等級。有「血之歡喜」的角色那一欄是別的意思，回傳 0
   function charBits(e) { var c = charOf(e); return c.passive ? 0 : (e.ps || 0); }
   // 角色身上某一種角色技能（V0.7 起技能放在 Q / E / C，一個角色可以有好幾個）：照正在做的動作找那一種
   function charSkillOf(e, kind) { return PA.CHARACTERS.skillOfKind(charOf(e), kind); }
@@ -55,7 +62,9 @@
       case ACT.FOCUS: return SK.headshot;
       case ACT.CHAR_HOLD: case ACT.CHAR_CAST: case ACT.CHAR_WIND: return charSkillByAct(e);
       case ACT.BAT: return charOf(e).flight;
+      case ACT.GNAW: return charSkillOf(e, 'gnaw');        // 主動的食人巫術（V0.7.2）
     }
+    if (e.fl & FL.ONSLAUGHT) return charSkillOf(e, 'onslaught');      // 超速進擊中（V0.7.2）
     if ((e.fl & FL.GRAB) && v) return skillOf(v.grabCode);
     if (e.fl & FL.DASH) return (v && skillOf(v.dashCode)) || SK.rush;
     return null;
@@ -182,14 +191,26 @@
   function drawGuard(e, v, now, x, y, Wp, spr, swinging, sw, st, total) {
     var fl = e.fl, a = e.aim, flip = Math.cos(a) < 0, shd = spr.shield, bits = charBits(e), k = 0, t;
     var thrown = !!(bits & 2), eating = !!(bits & 4), block = !!(fl & FL.BLOCK), wind = e.act === ACT.CHAR_WIND;
-    var sRot = a - 0.95, sHold = 9, hRot = a + 0.3, hHold = spr.hold + 3, lift = 0;
+    var rush = !!(fl & FL.ONSLAUGHT), gnaw = e.act === ACT.GNAW;
+    // 無止境的飢餓（V0.7.2）：體型越大，盾和長戟拿得越外面（以溫迪戈原本的 1.25 倍為準）
+    var ext = Math.max(0, Math.round((sizeOf(e) - 1.25) * 8));
+    var sRot = a - 0.95, sHold = 9 + ext, hRot = a + 0.3, hHold = spr.hold + 3 + ext, lift = 0;
     if (wind) {
       var ck = charSkillOf(e, 'hurl');
       k = clamp01((now - v.chargeT) / ((ck && ck.charge) || 1));
-      sRot = a - 1.5; sHold = 8;
-      hRot = a + 0.08 + (Math.random() - 0.5) * 0.12 * k; hHold = spr.hold + 3 - 11 * k * (2 - k); lift = Math.round(3 * k);
-    } else if (block) { sRot = a; sHold = 11; hRot = a + 1.05; hHold = spr.hold + 1; }
-    else if (eating) { sRot = a - 1.8; sHold = 8; hRot = a + 1.5; hHold = spr.hold; }
+      sRot = a - 1.5; sHold = 8 + ext;
+      hRot = a + 0.08 + (Math.random() - 0.5) * 0.12 * k; hHold = spr.hold + 3 + ext - 11 * k * (2 - k); lift = Math.round(3 * k);
+    } else if (block) {
+      sRot = a; sHold = 11 + ext; hRot = a + 1.05; hHold = spr.hold + 1 + ext;
+      // 盾擊（超速進擊中按攻擊鍵）：盾先往回收一點，再整面往前頂出去
+      var bk = rush && v.swingBash ? charSkillOf(e, 'onslaught') : null, bt = now - v.swingT;
+      if (bk && bt >= 0 && bt < bk.bashWindup + bk.bashActive + 0.14) {
+        if (bt < bk.bashWindup) sHold -= 2 * (bt / bk.bashWindup);
+        else if (bt < bk.bashWindup + bk.bashActive) sHold += -2 + 9 * ((bt - bk.bashWindup) / bk.bashActive);
+        else sHold += 7 * (1 - (bt - bk.bashWindup - bk.bashActive) / 0.14);
+      }
+    }
+    else if (eating || gnaw) { sRot = a - 1.8; sHold = 8 + ext; hRot = a + 1.5; hHold = spr.hold + ext; }
     else if (swinging) {
       var step = sw.chain && sw.chain[v.swingStep], wide = !!(step && step.arc);
       if (!wide) hHold += st < sw.windup ? -(st / sw.windup) * 5 : 13 * (1 - (st - sw.windup) / (total - sw.windup));
@@ -216,13 +237,35 @@
       g.fillStyle = handCol; g.fillRect(Math.round(mx - Math.sin(a) * 3), Math.round(my + Math.cos(a) * 3) - up, 2, 2); g.fillRect(Math.round(mx + Math.sin(a) * 3), Math.round(my - Math.cos(a) * 3) - (1 - up), 2, 2);
       g.fillStyle = '#c8102e'; g.fillRect(Math.round(mx), Math.round(my) - up, 2, 2); g.fillStyle = '#ffd0d6'; g.fillRect(Math.round(mx) + up, Math.round(my), 1, 1);
     }
+    if (gnaw) {                                            // 主動的食人巫術（V0.7.2）：兩手按住撲倒的人，咬下去的那一下嘴邊噴血
+      var gd = 8 + ext, gx = x + Math.cos(a) * gd, gy = y + Math.sin(a) * gd, bite = now - v.punchT, bj = Math.round(Math.sin(now * 20) * 0.6);
+      g.fillStyle = handCol;
+      g.fillRect(Math.round(gx - Math.sin(a) * 4) - 1, Math.round(gy + Math.cos(a) * 4) - 1 + bj, 2, 2); g.fillRect(Math.round(gx + Math.sin(a) * 4) - 1, Math.round(gy - Math.cos(a) * 4) - 1 - bj, 2, 2);
+      g.fillStyle = '#c8102e'; g.fillRect(Math.round(gx - Math.sin(a) * 4), Math.round(gy + Math.cos(a) * 4) + bj, 1, 1); g.fillRect(Math.round(gx + Math.sin(a) * 4), Math.round(gy - Math.cos(a) * 4) - bj, 1, 1);
+      if (bite >= 0 && bite < 0.14) {
+        var bx = x + Math.cos(a) * (gd - 2), by = y + Math.sin(a) * (gd - 2) - 2;
+        g.fillStyle = (Math.floor(now * 30) & 1) ? '#ffd0d6' : '#e5484d'; FX.pdisc(g, bx, by, 2 - Math.floor(bite / 0.07));
+      }
+    }
     if (block) {
       shield();
-      var blink = Math.floor(now * 8) & 1, ba = ((Wp.braceArc || 180) * Math.PI / 360);
-      g.globalAlpha = 0.9; g.fillStyle = blink ? '#ffffff' : '#9fd8ff';
-      for (t = -ba; t <= ba + 0.001; t += 0.09) g.fillRect(Math.round(x + Math.cos(a + t) * 16), Math.round(y + Math.sin(a + t) * 16), 1, 1);
+      var blink = Math.floor(now * 8) & 1, ba = ((Wp.braceArc || 180) * Math.PI / 360), br = 16 + ext;
+      if (rush) {                                          // 超速進擊（V0.7.2）：盾面整片發光，盾前的氣流往兩側、往後吹（對手看得出他在衝）
+        var sx = x + Math.cos(a) * (sHold + 2), sy = y + Math.sin(a) * (sHold + 2), pl = Math.floor(now * 14) & 1, i2, j2;
+        g.globalAlpha = 0.28 + 0.14 * pl; g.fillStyle = '#9fd8ff'; FX.pdisc(g, sx, sy, 5 + (ext >> 1));
+        g.globalAlpha = 0.95; g.fillStyle = pl ? '#ffffff' : '#dff4ff';
+        for (t = -0.95; t <= 0.95 + 0.001; t += 0.12) g.fillRect(Math.round(x + Math.cos(a + t) * (sHold + 4)), Math.round(y + Math.sin(a + t) * (sHold + 4)), 1, 1);
+        for (i2 = 0; i2 < 6; i2++) {                       // 氣流：從盾的正前方沿著兩側往後流，越往後越淡
+          var ph = (now * 2.6 + i2 / 6) % 1, sd = (i2 & 1) ? 1 : -1, ra = sHold + 6 - 2 * ph;
+          g.globalAlpha = 0.85 * (1 - ph); g.fillStyle = (i2 % 3) ? '#dff4ff' : '#ffffff';
+          for (j2 = 0; j2 < 3; j2++) { var aa = a + sd * (0.35 + 1.9 * ph - 0.13 * j2); g.fillRect(Math.round(x + Math.cos(aa) * ra), Math.round(y + Math.sin(aa) * ra), 1, 1); }
+        }
+        g.globalAlpha = 1;
+      }
+      g.globalAlpha = 0.9; g.fillStyle = blink ? '#ffffff' : (rush ? '#dff4ff' : '#9fd8ff');
+      for (t = -ba; t <= ba + 0.001; t += 0.09) g.fillRect(Math.round(x + Math.cos(a + t) * br), Math.round(y + Math.sin(a + t) * br), 1, 1);
       g.globalAlpha = 0.45; g.fillStyle = '#5fb0e8';
-      for (t = -ba; t <= ba + 0.001; t += 0.18) g.fillRect(Math.round(x + Math.cos(a + t) * 18), Math.round(y + Math.sin(a + t) * 18), 1, 1);
+      for (t = -ba; t <= ba + 0.001; t += 0.18) g.fillRect(Math.round(x + Math.cos(a + t) * (br + 2)), Math.round(y + Math.sin(a + t) * (br + 2)), 1, 1);
       g.globalAlpha = 1;
     }
   }
@@ -292,8 +335,8 @@
       drawFist(x, y, a, 5 + ck, -3 * side, false);
       return;
     }
-    // ---- 拳環暴揍、痛扁在地：空手揍 ----
-    if (fl & FL.GRAB) { drawGrabFists(e, v, now, x, y); return; }
+    // ---- 拳環暴揍、痛扁在地：空手揍（主動的食人巫術是戟與盾垂下來、兩手按住對方，畫在 drawGuard） ----
+    if ((fl & FL.GRAB) && !(act === ACT.GNAW && W[e.w] && styleOf(W[e.w]) === 'guard')) { drawGrabFists(e, v, now, x, y); return; }
     // ---- 超速：雙拳在前往前衝 ----
     if (fl & FL.DASH) { drawFist(x, y, a, 9, -2, true); drawFist(x, y, a, 7, 3, false); return; }
 
@@ -406,8 +449,8 @@
     var x = Math.round(e.x), y = Math.round(e.y), fl = e.fl;
     if (e.act === ACT.BAT) { drawBat(e, now); return; }
     if (fl & FL.DOWN) { drawDowned(e, v, now); return; }
-    var ch = S.char((e.id - 1) % 16, e.ch);                // 外套顏色看玩家編號，造型看角色
-    var cell = ch.cell || 16, half = cell >> 1, big = cell > 16, cdef = charOf(e), cbits = charBits(e), lift = big ? 4 : 0;      // 體型大的角色（溫迪戈）：圖是 24×24
+    var hlv = hungerLv(e), ch = S.char((e.id - 1) % 16, e.ch, hlv);      // 外套顏色看玩家編號，造型看角色；溫迪戈再看飢餓的等級（V0.7.2：越高越大、越猙獰）
+    var cell = ch.cell || 16, half = cell >> 1, big = cell > 16, huge = cell > 24, cdef = charOf(e), cbits = charBits(e), lift = liftOf(e);      // 體型大的角色（溫迪戈）：圖是 24×24，飢餓第 2 級起 32×32
     var dir = ((Math.round(e.aim / (Math.PI / 4)) % 8) + 8) % 8;
     var pose = v.moving ? 2 + (Math.floor(v.walk) & 3) : (((now * 1.6 + v.idle) % 2) < 1 ? 0 : 1);
     var ht = now - v.hurtT, ox = 0, oy = 0, k;
@@ -425,6 +468,10 @@
       pose = 0; ox += Math.round(-Math.cos(e.aim) * 2 * wk + (Math.random() - 0.5) * 1.4 * wk); oy += Math.round(-Math.sin(e.aim) * 2 * wk);
     }
     if (cbits & 4) { pose = 0; ox += Math.round(Math.cos(e.aim) * 1.5); oy += Math.round(Math.sin(e.aim) * 1.5) + (Math.floor(now * 9) & 1); }      // 進食：整個人往前趴下去，一口一口咬
+    if (act === ACT.GNAW) {                                // 主動的食人巫術（V0.7.2）：撲在對方身上，每咬一口頭往前一頓
+      var bt = now - v.punchT, bk2 = bt >= 0 && bt < 0.16 ? 1 - bt / 0.16 : 0;
+      pose = 0; ox += Math.round(Math.cos(e.aim) * (2 + 2 * bk2)); oy += Math.round(Math.sin(e.aim) * (2 + 2 * bk2)) + 1;
+    }
     if (fl & FL.DASH) {
       pose = 2 + (Math.floor(now * 30) & 3);
       if (now - v.ghostT > 0.03) { v.ghostT = now; FX.ghost(ch.white, pose * 16, dir * 16, x, y); }               // 殘影
@@ -475,12 +522,18 @@
     if (fl & FL.EMPOWER) { g.globalAlpha = 0.55 + 0.2 * Math.sin(now * 12); g.fillStyle = '#ff2a3c'; dring(x, y + 3, 9, 2, now * 14); g.globalAlpha = 1; }
     // 角色被動的增益、減益（吸血鬼的血宴）：每一種都有自己的樣子。這一段畫腳下的，頭上的在 drawStatusTop
     if (e.ps && cdef.passive) { drawStatusGround(e, x, y, now); if (e.ps & 64) ox += (Math.floor(now * 22) & 1) ? 1 : -1; }      // 劇烈的渴望：整個人在發抖
-    // 食人巫術殺夠多人（生命上限提高）：腳下一圈暗紅的符文慢慢轉，跟著心跳一脹一縮
-    if (cbits & 1) {
-      var gt = (now * 1.1) % 1, gk = gt < 0.15 ? gt / 0.15 : Math.max(0, 1 - (gt - 0.15) / 0.5);
-      g.globalAlpha = 0.5 + 0.35 * gk; g.fillStyle = '#c8102e'; dring(x, y + 4, 13 + Math.round(2 * gk), 2, now * 6);
-      g.globalAlpha = 0.35; g.fillStyle = '#8c1220'; dring(x, y + 4, 10, 1, -now * 9);
-      g.globalAlpha = 0.12 + 0.1 * gk; g.fillStyle = '#e5484d'; FX.pdisc(g, x, y + 4, 9);
+    // 無止境的飢餓（V0.7.2）：腳下一圈暗紅的符文跟著心跳一脹一縮，等級越高圈越大、心跳越快；第 3 級起多一圈往反方向轉，第 4 級整片血光
+    if (hlv) {
+      var gt = (now * (0.9 + 0.25 * hlv)) % 1, gk = gt < 0.15 ? gt / 0.15 : Math.max(0, 1 - (gt - 0.15) / 0.5), gr = 10 + 2 * hlv, fy2 = y + (huge ? 6 : 4);
+      g.globalAlpha = 0.35 + 0.12 * hlv + 0.25 * gk; g.fillStyle = '#c8102e'; dring(x, fy2, gr + Math.round(2 * gk), 2, now * 6);
+      if (hlv >= 3) { g.globalAlpha = 0.4; g.fillStyle = '#14121c'; dring(x, fy2, gr + 3, 1, -now * 9); }
+      g.globalAlpha = 0.3; g.fillStyle = '#8c1220'; dring(x, fy2, gr - 3, 1, -now * 9);
+      g.globalAlpha = (hlv >= 4 ? 0.2 : 0.08) + 0.1 * gk; g.fillStyle = '#e5484d'; FX.pdisc(g, x, fy2, gr - 4);
+      g.globalAlpha = 1;
+    }
+    // 超速進擊（V0.7.2）：腳下一圈冰藍的虛線往前轉
+    if (fl & FL.ONSLAUGHT) {
+      g.globalAlpha = 0.6; g.fillStyle = (Math.floor(now * 12) & 1) ? '#dff4ff' : '#9fd8ff'; dring(x, y + (huge ? 6 : 4), 11 + (huge ? 3 : 0), 2, now * 30);
       g.globalAlpha = 1;
     }
     // 站在別人的寒氣裡：腳邊一圈結霜
@@ -494,7 +547,8 @@
     if (airH > 0) {                                       // 在空中：影子留在地上，飛得越高越小
       var shw = Math.max(2, Math.round(5 - airH / 22));
       g.fillStyle = 'rgba(10,8,16,0.45)'; g.fillRect(x - shw, y + 5, shw * 2 + 1, 2);
-    } else if (big) { g.fillStyle = 'rgba(10,8,16,0.42)'; g.fillRect(x - 6, y + 5, 13, 4); g.fillRect(x - 5, y + 9, 11, 1); }
+    } else if (huge) { g.fillStyle = 'rgba(10,8,16,0.45)'; g.fillRect(x - 8, y + 6, 17, 5); g.fillRect(x - 7, y + 11, 15, 1); }
+    else if (big) { g.fillStyle = 'rgba(10,8,16,0.42)'; g.fillRect(x - 6, y + 5, 13, 4); g.fillRect(x - 5, y + 9, 11, 1); }
     else { g.fillStyle = 'rgba(10,8,16,0.38)'; g.fillRect(x - 4, y + 4, 9, 3); g.fillRect(x - 3, y + 7, 7, 1); }
 
     var behind = Math.sin(e.aim) < -0.35;
@@ -624,7 +678,7 @@
     var cdef = charOf(e), maxHp = cdef.stats.hp || CFG.MAX_HP;                       // 生命上限看角色
     if (e.me && me && me.mh) maxHp = me.mh;                                         // 自己：伺服器直接給（被動的增益、減益會改它）
     else if (cdef.passive && e.ps) maxHp = PA.CHARACTERS.passiveMaxHp(cdef.passive, e.ps, maxHp);
-    else if (cdef.devour && (e.ps & 1)) maxHp += cdef.devour.hpBonus;                // 食人巫術殺夠多人：生命上限提高
+    else if (cdef.hunger) maxHp += PA.CHARACTERS.hungerMods(cdef.hunger, hungerLv(e)).hpAdd;   // 無止境的飢餓：生命上限提高
     var hpPct = e.hp / maxHp * 100;
     var wpx = Math.min(12, Math.max(e.hp > 0 ? 1 : 0, Math.round(12 * e.hp / maxHp)));
     if (!(hpPct <= 30 && (Math.floor(now * 6) & 1))) { g.fillStyle = hpColor(hpPct); g.fillRect(x - 6, y - 13, wpx, 2); }
@@ -784,8 +838,10 @@
       e = st.ents[i]; if (!e.alive || e.act !== ACT.CHAR_WIND) continue;
       K = charSkillOf(e, 'hurl'); if (!K) continue;
       v = st.vis[e.id];
-      var c = v ? clamp01((now - v.chargeT) / (K.charge || 1)) : 0.5, a = e.aim, ux = Math.cos(a), uy = Math.sin(a), len = K.range, mine = !!(e.me && st.aimPt);
-      if (mine) len = Math.max(K.minRange, Math.min(K.range, Math.hypot(st.aimPt.x - e.x, st.aimPt.y - e.y)));
+      // 最遠距離：無止境的飢餓第 3 級起變遠（V0.7.2）
+      var range = K.range * PA.CHARACTERS.hungerMods(charOf(e).hunger, hungerLv(e)).hurlRangeMult;
+      var c = v ? clamp01((now - v.chargeT) / (K.charge || 1)) : 0.5, a = e.aim, ux = Math.cos(a), uy = Math.sin(a), len = range, mine = !!(e.me && st.aimPt);
+      if (mine) len = Math.max(K.minRange, Math.min(range, Math.hypot(st.aimPt.x - e.x, st.aimPt.y - e.y)));
       var hit = MAP && MAP.raycast ? MAP.raycast(e.x, e.y, e.x + ux * len, e.y + uy * len) : null;
       if (hit) len = Math.max(0, Math.hypot(hit.x - e.x, hit.y - e.y) - 3);
       var hot = c > 0.75, blink = Math.floor(now * 14) & 1, col = hot ? (blink ? '#ffffff' : '#ff5a5f') : '#9fd8ff', hr = K.hitRadius, ex = e.x + ux * len, ey = e.y + uy * len;
@@ -799,7 +855,7 @@
       if (mine) {
         g.globalAlpha = 0.08 + 0.1 * c; g.fillStyle = '#9fd8ff'; FX.pdisc(g, ex, ey, K.blastRadius);
         g.globalAlpha = 0.55 + 0.4 * c; g.fillStyle = col; dring(ex, ey, K.blastRadius, 3, now * 18); FX.pring(g, ex, ey, 3);
-        g.globalAlpha = 0.14; g.fillStyle = '#f4f4ec'; dring(e.x, e.y, K.range, 2, now * 6);
+        g.globalAlpha = 0.14; g.fillStyle = '#f4f4ec'; dring(e.x, e.y, range, 2, now * 6);
       }
       g.globalAlpha = 0.5 + 0.45 * c; g.fillStyle = col; FX.pring(g, e.x, e.y + 4, Math.round(20 - 9 * c)); dring(e.x, e.y + 4, 14, 2, -now * 16);
       g.globalAlpha = 1;

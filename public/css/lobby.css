@@ -313,6 +313,10 @@ canvas.lb-ic {
 .lb-char-skill { margin: .5em 0 0; padding-top: .45em; border-top: 2px solid #2e303c; }
 .lb-char-wskill { margin-left: 1.2em; border-top-style: dashed; }          /* 跟著武器的技能（V0.7.1）：縮排在那把武器底下 */
 .lb-codex-card > .lb-char-detail { margin: 0; padding: 0; background: none; border: 0; }
+/* V0.7.2：「無止境的飢餓」每一級的樣子，排成一列（越後面越大、越猙獰） */
+.lb-hunger-looks { display: flex; flex-wrap: wrap; gap: .3em; align-items: flex-end; margin-top: .4em; }
+.lb-hunger-lv { display: flex; flex-direction: column; align-items: center; gap: .1em; font-size: .85em; }
+.lb-hunger-lv canvas { background: #23242f; border: 2px solid #2e303c; }
 /* V0.7：圖鑑的角色卡要放武器和三格技能的說明，欄寬比一般卡片寬 */
 #codex-chars { grid-template-columns: repeat(auto-fill, minmax(min(30em, 100%), 1fr)); }
 @media (max-width: 560px) { .lb-char-detail { flex-direction: column; } }

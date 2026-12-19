@@ -212,8 +212,8 @@
       chain: [{}, {}, {}, { lunge: 8, kb: 2.5, fin: true }]              // 左右連抓三下，第四下撲上去
     },
     // ------------------------------------------------------------ 32：戟與盾（V0.6）——溫迪戈的專屬武器（角色資料的 weapon：只能用這一把）。
-    // 左鍵用長戟刺（攻擊距離比長柄武器還遠），右鍵舉盾：正面 180° 內免疫攻擊（比防暴盾的 140° 寬），但走得很慢、不能衝刺。
-    // 長戟被「毀滅之戟」擲出去、還沒飛回來的期間不能攻擊，盾照樣可以舉。
+    // 左鍵用長戟刺（攻擊距離比長柄武器還遠），右鍵舉盾：正面 220° 內免疫攻擊（V0.7.2，原本 180°；防暴盾是 140°），但走得很慢、不能衝刺。
+    // 長戟被「毀滅之戟」擲出去、還沒飛回來的期間不能攻擊，盾照樣可以舉。「超速進擊」期間盾一直舉著、攻擊鍵改成盾擊（數字在 shared/characters.js）。
     {
       id: 'halberd', name: '戟與盾', type: 'melee', key: 0, charOnly: 'wendigo', thrust: true, shield: true, trait: '溫迪戈專屬・長距離・舉盾',
       damage: 38, range: 50, arc: 30, cooldown: 0.75, windup: 0.18, active: 0.08,
@@ -221,7 +221,7 @@
       chain: [{}, {}, { arc: 80, kb: 1.6, fin: true }],                  // 刺、刺、橫掃
       // 盾：平常掛在手上沒有減傷（passiveArc 0），按住右鍵舉起來才擋。舉盾時正面 braceArc 度內的子彈、近戰、技能、爆炸全部免疫，抓取也抓不到。
       passiveArc: 0, passiveBullet: 1, passiveMelee: 1,
-      braceArc: 180, braceBullet: 0, braceSniper: 0, braceMelee: 0, braceSkill: 0,
+      braceArc: 220, braceBullet: 0, braceSniper: 0, braceMelee: 0, braceSkill: 0,
       braceMoveMult: 0.5, braceKnockback: 0,
       guardBreakStun: 0                                                  // 不會被破防
     },
@@ -398,6 +398,7 @@
     CHAR_HOLD: 12,     // 按住角色專屬技能瞄準中（kind: 'collapse'）
     CHAR_CAST: 13,     // 角色專屬技能持續施放中（kind: 'bloodnight'：可以移動，不能攻擊）
     CHAR_WIND: 15,     // 角色專屬技能蓄力中、時間到自動放出去（kind: 'hurl'：毀滅之戟舉起長戟的那 1 秒）
+    GNAW: 16,          // 抓住一個人啃食中（kind: 'gnaw'：溫迪戈的主動食人巫術，V0.7.2；被抓的人是 FL.DOWN）
     BAT: 14,           // 角色的飛行（紅翼蝠王）：飛行途中位置由伺服器決定，打不到也抓不到
     AIR: 4,            // 全員——處刑！的滯空
     DRAGON: 5,         // 炎龍貫拳衝出去
@@ -606,14 +607,19 @@
    * 目前狀態下的移動速度倍率與能否衝刺。伺服器與客戶端預測共用這個函式。
    *   s: { blocking, steady, swinging, act(正在做的動作代號，見 ACT), stunned,
    *        frozen(被壓制、壓制別人或衝刺中，移動由伺服器決定), flinch(受擊硬直時的速度倍率，0 = 沒有),
-   *        eqMove(裝備 × 角色 × 角色技能強化 × 角色被動 × 寒氣的速度倍率), holdMove(按住角色技能瞄準、持續施放、或蓄力時的速度倍率) }
+   *        eqMove(裝備 × 角色 × 角色技能強化 × 角色被動 × 寒氣的速度倍率), holdMove(按住角色技能瞄準、持續施放、或蓄力時的速度倍率),
+   *        rush(超速進擊中的移動速度倍率，0 = 沒有；V0.7.2) }
+   * 超速進擊（rush）：盾一直舉著，但舉盾的減速不算、盾擊也不減速，改成武器原本的速度 × rush；不能衝刺。
    */
   function moveMods(wIdx, s) {
     var w = WEAPONS[wIdx], m = w.moveMult, sprint = true;
     if (s.stunned || s.frozen) return { mult: 0, canSprint: false };
-    if (w.shield && s.blocking) { m = w.braceMoveMult; sprint = false; }
-    if (w.sniper && s.steady) { m = w.steadyMoveMult; sprint = false; }
-    if (s.swinging && w.type === 'melee') { m *= w.swingMoveMult; if (w.swingMoveMult < 1) sprint = false; }
+    if (s.rush) { m = w.moveMult * s.rush; sprint = false; }
+    else {
+      if (w.shield && s.blocking) { m = w.braceMoveMult; sprint = false; }
+      if (w.sniper && s.steady) { m = w.steadyMoveMult; sprint = false; }
+      if (s.swinging && w.type === 'melee') { m *= w.swingMoveMult; if (w.swingMoveMult < 1) sprint = false; }
+    }
     if (s.act) {
       if (s.act === ACT.AIR || s.act === ACT.LAND || s.act === ACT.BAT) return { mult: 0, canSprint: false };
       if (ACT_CHARGE[s.act]) { m *= ACT_CHARGE[s.act].chargeMoveMult; sprint = false; }

@@ -60,6 +60,9 @@ html, body { margin: 0; height: 100%; background: #0c0b11; overflow: hidden; col
 #hud-toast { left: 50%; top: 22%; transform: translateX(-50%); font-size: calc(var(--u) * 1.5); color: var(--gold); text-shadow: 2px 2px 0 var(--ink), -2px 2px 0 var(--ink), 2px -2px 0 var(--ink), -2px -2px 0 var(--ink); white-space: nowrap; opacity: 0; transition: opacity 0.25s; }
 #hud-toast.show { opacity: 1; }
 #hud-toast.kill { font-size: calc(var(--u) * 2); letter-spacing: 0.08em; }
+/* V0.7.2：無止境的飢餓升級——第一行是等級（大字），第二行是這一級的效果（太長就換行，不會超出畫面） */
+#hud-toast.tier { font-size: calc(var(--u) * 1.1); white-space: pre-line; text-align: center; width: max-content; max-width: 88vw; line-height: 1.45; }
+#hud-toast.tier::first-line { font-size: 1.7em; letter-spacing: 0.08em; }
 /* 連擊數：畫面右側中段，數字越高越大越紅 */
 #hud-combo { right: 22%; top: 40%; font-size: calc(var(--u) * 1.7); color: var(--text); white-space: nowrap; opacity: 0; transform-origin: 100% 50%; font-family: "Courier New", monospace; letter-spacing: 0.06em;
   text-shadow: 2px 2px 0 var(--ink), -2px 2px 0 var(--ink), 2px -2px 0 var(--ink), -2px -2px 0 var(--ink), 4px 4px 0 #5b1a22; }
@@ -103,17 +106,23 @@ html, body { margin: 0; height: 100%; background: #0c0b11; overflow: hidden; col
 #hud-blood-states span.on { color: #14121c; font-weight: 700; border-color: var(--ink); }
 #hud-blood-states span.debuff { display: none; }
 #hud-blood-states span.debuff.on { display: inline; color: #fff; }
-/* 溫迪戈的食人巫術：這一條命殺了幾個人（一格一個），殺夠多人後整排亮起來 */
+/* 溫迪戈的「無止境的飢餓」（V0.7.2）：一格一級（亮了 = 到了那一級），右邊寫吃了幾人、下一級的門檻；下面細的那條是往下一級的進度。
+   升級時整塊閃一下（.up），滿級整排變亮紅（.gorged） */
 #hud-devour { margin-bottom: calc(var(--u) * 0.55); padding-bottom: calc(var(--u) * 0.5); border-bottom: 2px dashed var(--line); }
 #hud-devour .row { flex-wrap: nowrap; white-space: nowrap; align-items: center; }
 #hud-devour .lbl { margin-right: 0.4em; flex: none; }
 #hud-devour-icon { width: calc(var(--u) * 1.1); height: calc(var(--u) * 1.1); image-rendering: pixelated; margin-right: 0.3em; }
 #hud-devour-pips { display: flex; gap: 0.22em; }
-#hud-devour-pips i { width: calc(var(--u) * 0.62); height: calc(var(--u) * 0.62); border: 1px solid var(--line); background: transparent; }
+#hud-devour-pips i { width: calc(var(--u) * 0.62); height: calc(var(--u) * 0.62); border: 1px solid var(--line); background: transparent; transform: rotate(45deg); margin: 0 0.12em; }
 #hud-devour-pips i.on { background: #c8102e; border-color: var(--ink); }
 #hud-devour.gorged #hud-devour-pips i { background: #ff6b7a; border-color: var(--ink); }
 #hud-devour-note { margin-left: auto; padding-left: 0.5em; font-size: calc(var(--u) * 0.72); color: var(--dim); }
 #hud-devour.gorged #hud-devour-note { color: #ffd0d6; font-weight: 700; }
+#hud-devour .bar { margin-top: calc(var(--u) * 0.3); }
+#hud-devour-bar { background: #c8102e; width: 0; }
+#hud-devour.gorged #hud-devour-bar { background: #ff6b7a; }
+#hud-devour.up { animation: hunger-up 0.3s steps(2) 4; }
+@keyframes hunger-up { 50% { background: rgba(200, 16, 46, 0.45); } }
 #hud-skills { left: 50%; bottom: var(--u); transform: translateX(-50%); }
 .skill-row { display: flex; gap: calc(var(--u) * 0.7); align-items: flex-start; }
 .skill { text-align: center; min-width: calc(var(--u) * 4.6); }

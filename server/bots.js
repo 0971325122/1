@@ -458,7 +458,7 @@ class Bot {
       if (now - p.chold.t0 < 0.3 || (aimErr > 0.2 && now - p.chold.t0 < k.maxHold - 0.3)) bits |= SLOT_BITS[p.chold.slot];
       return { bits, move: null, sprint: false };
     }
-    if (p.hw) return { bits, move: dist > p.hw.k.range ? { x: q.x, y: q.y } : null, sprint: false };   // 毀滅之戟蓄力中：準心對著目標，時間到伺服器自己擲出去
+    if (p.hw) return { bits, move: dist > p.hw.k.range * p.hg.hurlRangeMult ? { x: q.x, y: q.y } : null, sprint: false };   // 毀滅之戟蓄力中：準心對著目標，時間到伺服器自己擲出去
     if (p.bn) return { bits, move: { x: q.x, y: q.y }, sprint: dist > 40 };                           // 永恆血夜施放中：不能攻擊，貼著目標走
 
     // --- 投擲物 ---
@@ -555,9 +555,16 @@ class Bot {
           this.semiAt = now + L.semiGap * (0.6 + this.rnd() * 0.8);
         }
       }
+    } else if (p.od) {
+      // 超速進擊中（V0.7.2，溫迪戈）：盾自動舉著，衝上去盾擊（距離比長戟短）
+      const k = p.od.k, reach = k.bashRange * p.hg.rangeMult + PR;
+      move = dist > reach * 0.6 ? { x: q.x, y: q.y } : this.strafe(toQ, now, 0.3);
+      if (ready && !invuln && !busySwap && dist <= reach + 1 && aimErr < k.bashArc * D2R * 0.4) {
+        bits |= IN.FIRE; if (!(this.prevBits & IN.FIRE)) this.stats.shots++;
+      }
     } else {
-      // 近戰：衝上去打
-      const reach = w.range + PR;
+      // 近戰：衝上去打（「無止境的飢餓」會讓攻擊距離變長，V0.7.2）
+      const reach = w.range * p.hg.rangeMult + PR;
       const gunFoe = WEAPONS[q.w] && WEAPONS[q.w].type === 'gun';
       if (dist > reach * 0.75) { move = { x: q.x, y: q.y }; sprint = dist > 50 && !w.shield; }
       else move = this.strafe(toQ, now, 0.5);
@@ -579,8 +586,8 @@ class Bot {
     switch (k.kind) {
       case 'bloodnight':                                  // 層數夠、目標在血河的範圍內
         return p.bf && p.bf.n >= k.cost && dist <= k.radius * 0.75 && room.map.lineOfSight(p.x, p.y, q.x, q.y) ? { move: { x: q.x, y: q.y } } : null;
-      case 'hurl':                                        // 武器在手上、目標在擲得到的距離、中間沒有牆
-        return !p.thrown && dist >= k.minRange && dist <= k.range - 10 && aimErr < 0.12 && clear() ? { move: null } : null;
+      case 'hurl':                                        // 武器在手上、目標在擲得到的距離（飢餓的等級會讓它變遠）、中間沒有牆
+        return !p.thrown && dist >= k.minRange && dist <= k.range * p.hg.hurlRangeMult - 10 && aimErr < 0.12 && clear() ? { move: null } : null;
       case 'collapse':                                    // 按住瞄準：目標在圓圈搆得到的地方
         return dist <= k.range + k.radius * 0.5 ? { move: null } : null;
       case 'dash':                                        // 有傷害的衝刺：對準了、路上沒牆；純位移的衝刺不用
@@ -592,6 +599,11 @@ class Bot {
       case 'empower': return dist < 70 && room.map.lineOfSight(p.x, p.y, q.x, q.y) ? { move: { x: q.x, y: q.y } } : null;
       case 'transfuse': return p.bf && p.bf.n >= k.minCost && (p.hp < p.maxHp * 0.55 || p.bf.stage > 0) ? { move: null } : null;
       case 'frenzy': return WEAPONS[p.w].type === 'gun' && dist <= WEAPONS[p.w].range * 0.85 && clear() ? { move: null } : null;
+      // V0.7.2（溫迪戈）：啃食——等級夠了、目標貼身、抓得到（沒被抓、沒剛被放開、不是無敵）；
+      // 超速進擊——目標在附近、中間沒牆就開（遠一點是衝過去，貼身是直接盾擊；長戟擲出去的時候也只剩盾擊能打）
+      case 'gnaw':
+        return p.hl >= k.level && dist <= k.range + PR - 2 && aimErr < 0.5 && !q.grabbedBy && !q.air && now >= q.grabImmuneUntil && now >= q.invulnUntil ? { move: null } : null;
+      case 'onslaught': return dist < 140 && clear() ? { move: { x: q.x, y: q.y } } : null;
     }
     return null;
   }
