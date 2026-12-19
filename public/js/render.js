@@ -31,7 +31,8 @@
   var downWhite = {};                                    // 倒地圖的全白版本（受擊閃白用）
   var FISTS = -1, DAGGER = -1, GUARDW = -1;              // GUARDW：戟與盾（擲出去的長戟、插在地上的長戟都畫它的圖）
   var HEAVY_WINDUP = 0.21;                               // 前搖這麼長的近戰武器用「高舉過頭往下劈」的動作
-  (function () { for (var i = 0; i < W.length; i++) { if (W[i].fists && FISTS < 0) FISTS = i; if (W[i].id === 'dagger') DAGGER = i; if (W[i].shield && W[i].thrust && GUARDW < 0) GUARDW = i; } })();
+  var CLAWW = -1;                                         // 利爪（V0.8.1 開幕的處決：兩手都是猩紅的爪）
+  (function () { for (var i = 0; i < W.length; i++) { if (W[i].fists && FISTS < 0) FISTS = i; if (W[i].id === 'dagger') DAGGER = i; if (W[i].shield && W[i].thrust && GUARDW < 0) GUARDW = i; if (W[i].id === 'claws') CLAWW = i; } })();
 
   function hpColor(hp) { return hp > 60 ? '#4cc76a' : (hp > 30 ? '#f2c037' : '#e5484d'); }
   function byY(a, b) { return a.y - b.y; }
@@ -71,6 +72,7 @@
       case ACT.CHAR_HOLD: case ACT.CHAR_CAST: case ACT.CHAR_WIND: return charSkillByAct(e);
       case ACT.BAT: return charOf(e).flight;
       case ACT.GNAW: return charSkillOf(e, 'gnaw');        // 主動的食人巫術（V0.7.2）
+      case ACT.OPENING: return charOf(e).ult;              // 終結技「開幕」（V0.8.1）
     }
     if (e.fl & FL.ONSLAUGHT) return charSkillOf(e, 'onslaught');      // 超速進擊中（V0.7.2）
     if ((e.fl & FL.GRAB) && v) return skillOf(v.grabCode);
@@ -161,6 +163,27 @@
     } else if (next >= 0 && next < 0.2) { rot = a + (v.punchSide > 0 ? -1 : 1) * 1.1 * (1 - next / 0.2); hold += 1; }
     else { rot = a + Math.sin(t * 14) * 0.25; hold += 2; }
     if (spr) drawSprite(spr, x, y, rot, hold, flip); else drawFist(x, y, a, 8, 3 * side, true);
+  }
+
+  // 開幕的處決（V0.8.1）：v.punchT / punchSide / punchFin 由 hit 事件設定（每砍一刀換一隻手），v.grabT 是開始的時間
+  function drawOpening(e, v, now, x, y) {
+    var spr = (S.weaponsAlt && S.weaponsAlt[CLAWW]) || S.weapons[CLAWW]; if (!spr) return;
+    var a = e.aim, K = charOf(e).ult, t = now - (v.grabT || now), pt = now - v.punchT, k = pt >= 0 && pt < 0.18 ? 1 - pt / 0.18 : 0;
+    var side = v.punchSide || 1, fin = !!v.punchFin && k > 0, wind = K ? t - (K.finishAt - 0.32) : -1, rl, rr, hl = spr.hold, hr = spr.hold;
+    if (fin) { rl = a - 1.3 + 2.1 * (1 - k); rr = a + 1.3 - 2.1 * (1 - k); hl = hr = spr.hold + 4 * k; }          // 最後一擊：兩手交叉斬下
+    else if (wind >= 0 && wind < 0.32) { var wk = wind / 0.32; rl = a - 0.6 - 1.0 * wk; rr = a + 0.6 + 1.0 * wk; hl = hr = spr.hold - 2 * wk; }   // 兩手往後拉滿
+    else {
+      rl = a - 0.55; rr = a + 0.55;
+      if (k > 0) { if (side > 0) { rr = a + 1.2 - 2.0 * (1 - k); hr += 3 * k; } else { rl = a - 1.2 + 2.0 * (1 - k); hl += 3 * k; } }   // 剛砍下去的那一隻從外往內掃過去
+    }
+    drawSprite(spr, x, y, rl, hl, true);
+    drawSprite(spr, x, y, rr, hr, false);
+    if (k > 0) {                                           // 刀光
+      g.globalAlpha = 0.8 * k; g.fillStyle = fin ? '#ffffff' : '#ff2a3c';
+      var ra = fin ? a : (side > 0 ? rr : rl), cx = x + Math.cos(ra) * 12, cy = y + Math.sin(ra) * 12;
+      FX.pline(g, cx - Math.cos(ra + 1.2) * 6, cy - Math.sin(ra + 1.2) * 6, cx + Math.cos(ra + 1.2) * 6, cy + Math.sin(ra + 1.2) * 6);
+      g.globalAlpha = 1;
+    }
   }
 
   function drawGrabFists(e, v, now, x, y) {
@@ -343,6 +366,8 @@
       drawFist(x, y, a, 5 + ck, -3 * side, false);
       return;
     }
+    // ---- 開幕（V0.8.1）的處決：兩手都是猩紅的爪，左右交錯砍下去，最後一擊前兩手往後拉滿、交叉斬下 ----
+    if (act === ACT.OPENING) { drawOpening(e, v, now, x, y); return; }
     // ---- 拳環暴揍、痛扁在地：空手揍（主動的食人巫術是戟與盾垂下來、兩手按住對方，畫在 drawGuard） ----
     if ((fl & FL.GRAB) && !(act === ACT.GNAW && W[e.w] && styleOf(W[e.w]) === 'guard')) { drawGrabFists(e, v, now, x, y); return; }
     // ---- 超速：雙拳在前往前衝 ----
@@ -498,6 +523,10 @@
     oy -= flo;
     if ((fl & FL.FEAR) && (Math.floor(now * 16) % 3 === 0)) ox += (Math.floor(now * 8) & 1) ? 1 : -1;      // 混亂：整個人不時抖一下
     if (cbits & 4) { pose = 0; ox += Math.round(Math.cos(e.aim) * 1.5); oy += Math.round(Math.sin(e.aim) * 1.5) + (Math.floor(now * 9) & 1); }      // 進食：整個人往前趴下去，一口一口咬
+    if (act === ACT.OPENING) {                             // 開幕（V0.8.1）：整個人壓在對方身上，每砍一刀往前一頓
+      var ot = now - v.punchT, ok2 = ot >= 0 && ot < 0.16 ? 1 - ot / 0.16 : 0;
+      pose = 0; ox += Math.round(Math.cos(e.aim) * (1 + 2 * ok2)); oy += Math.round(Math.sin(e.aim) * (1 + 2 * ok2));
+    }
     if (act === ACT.GNAW) {                                // 主動的食人巫術（V0.7.2）：撲在對方身上，每咬一口頭往前一頓
       var bt = now - v.punchT, bk2 = bt >= 0 && bt < 0.16 ? 1 - bt / 0.16 : 0;
       pose = 0; ox += Math.round(Math.cos(e.aim) * (2 + 2 * bk2)); oy += Math.round(Math.sin(e.aim) * (2 + 2 * bk2)) + 1;
@@ -536,7 +565,7 @@
     }
     // 角色技能的強化作用中：腳下一圈轉動的光（顏色是角色技能的顏色）
     if (fl & FL.BUFF) {
-      var bk = charSkillOf(e, 'buff');
+      var bk = charSkillOf(e, 'buff') || charOf(e).ult;      // V0.8.1：開幕的強化也是這個旗標（猩紅色的光）
       g.globalAlpha = 0.55 + 0.25 * Math.sin(now * 10); g.fillStyle = (bk && bk.color) || '#f2c037';
       dring(x, y + 3, 9, 2, now * 18); FX.pring(g, x, y + 3, 6 + (Math.floor(now * 8) & 1));
       g.globalAlpha = 1;
@@ -596,6 +625,13 @@
     if (!behind) drawWeapon(e, v, now, x + ox, y + oy);
     g.globalAlpha = 1;
     if (e.ps && cdef.passive) drawStatusTop(e, x + ox, y + oy, now);
+    if (fl & FL.HBLOOD) {                                  // 硬血甲冑（V0.8.1）：三片猩紅的血晶繞著肩膀轉
+      for (var hbi = 0; hbi < 3; hbi++) {
+        var hba = now * 2.2 + hbi * 2.094, hbx = Math.round(x + ox + Math.cos(hba) * 9), hby = Math.round(y + oy - 2 + Math.sin(hba) * 4);
+        g.fillStyle = Math.sin(hba) > 0 ? '#c8102e' : '#8c1220'; g.fillRect(hbx - 1, hby, 3, 1); g.fillRect(hbx, hby - 1, 1, 3);
+        g.fillStyle = '#ffd0d6'; g.fillRect(hbx, hby - 1, 1, 1);
+      }
+    }
     if (fl & FL.BLEED) {                                   // 流血（猩紅之爪）：身上幾道血痕，一閃一閃往下流
       var bp = Math.floor(now * 6 + e.id) % 3;
       g.fillStyle = '#c8102e'; g.fillRect(x + ox - 2, y + oy - 1 + bp, 1, 2); g.fillRect(x + ox + 2, y + oy + (bp + 1) % 3, 1, 2);
@@ -696,6 +732,15 @@
       k = t < 0.12 ? t / 0.12 : (t < 0.24 ? 1 - (t - 0.12) / 0.12 * 0.7 : (t < 0.36 ? 0.3 + 0.7 * (t - 0.24) / 0.12 : Math.max(0, 1 - (t - 0.36) / 0.4)));
       g.globalAlpha = 0.1 + 0.16 * k; g.fillStyle = '#e5484d'; FX.pdisc(g, x, fy, 6 + 3 * k);
       g.globalAlpha = 0.4 + 0.5 * k; g.fillStyle = '#ff6b7a'; FX.pring(g, x, fy, 7 + 4 * k);
+    }
+    if (ps & 8) {                                          // 杯中滿溢（V0.8.1）：腳下一圈金色的杯緣慢慢轉，血從杯緣一滴一滴往外滿出來
+      g.globalAlpha = 0.85; g.fillStyle = '#f2c037'; dring(x, fy, 14, 3, now * 4);
+      g.globalAlpha = 0.6; g.fillStyle = '#c8102e'; FX.pring(g, x, fy, 12);
+      for (i = 0; i < 6; i++) {
+        a = i * 1.0472 + now * 0.4; k = (now * 0.9 + i * 0.37) % 1;
+        g.globalAlpha = 0.9 * (1 - k); g.fillStyle = i & 1 ? '#ff2a3c' : '#c8102e';
+        g.fillRect(Math.round(x + Math.cos(a) * (12 + 6 * k)), Math.round(fy + Math.sin(a) * (8 + 4 * k)), 1, 1 + (k < 0.3 ? 1 : 0));
+      }
     }
     if (ps & 16) { g.globalAlpha = 0.6; g.fillStyle = '#7d8496'; dring(x, fy, 8, 2, now * 5); }
     if (ps & 32) {
@@ -1030,6 +1075,7 @@
       }
 
       drawFrosts(st);
+      if (st.mists && st.mists.length) FX.drawMists(g, cam, st.mists, st.mistNow, false);       // 血液擴散的血霧（V0.8.1）：地上那一層
       if (st.zones && st.zones.length) FX.drawZones(g, cam, st.zones, st.zoneNow, false);      // 巫妖留在場上的法術（V0.8）：地上那一層
       if (st.links && st.links.length) FX.drawLinks(g, st.links, function (id) { for (var q = 0; q < st.ents.length; q++) if (st.ents[q].id === id) return st.ents[q].alive ? st.ents[q] : null; return null; }, st.zoneNow);
       drawItems(st);
@@ -1062,6 +1108,7 @@
       for (i = 0; i < n; i++) { e = list[i]; v = st.vis[e.id]; if (v) drawPlayer(e, v, now); }
 
       if (st.zones && st.zones.length) FX.drawZones(g, cam, st.zones, st.zoneNow, true);       // 法術蓋在人身上的那一層（黑影、漩渦的核心、火浪的前緣）
+      if (st.mists && st.mists.length) FX.drawMists(g, cam, st.mists, st.mistNow, true);        // 血霧飄在人身上的血氣（V0.8.1）
       drawGrenades(st);
       drawSpears(st);
       drawLasers(st);

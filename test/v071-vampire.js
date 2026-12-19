@@ -81,23 +81,24 @@ const names = (p) => p.cs.map((k) => (k ? k.name : null));
   // ================================================================== 設定檔
   group('設定檔');
   await test('吸血鬼帶兩把武器：1 利爪（近戰）、2 夜宴（遠程）；技能跟著武器，永恆血夜固定在 C', () => {
-    assert(VA.weapons.join() === 'claws,nightfeast', '武器：' + VA.weapons);
+    assert(VA.weapons.join() === 'claws,nightfeast,lance', '武器（V0.8.1 多第三把硬血長矛）：' + VA.weapons);
     assert(CW.type === 'melee' && NF && NF.name === '夜宴' && NF.type === 'gun' && NF.charOnly === 'vampire' && NF.noAmmo === true && NF.stream === true, '夜宴：' + JSON.stringify(NF));
     assert(VA.skills[0] === null && VA.skills[1] === null && BN && BN.kind === 'bloodnight' && BN.key === 'C' && BN.uid === 2, '固定技能只有 C 的永恆血夜：' + JSON.stringify(VA.skills.map((k) => k && k.name)));
     assert(EMP.name === '猩紅之爪' && EMP.kind === 'empower' && EMP.key === 'Q' && EMP.weapon === 'claws', '利爪 Q：' + JSON.stringify([EMP.name, EMP.key, EMP.weapon]));
     assert(TRF.name === '體液循環' && TRF.kind === 'transfuse' && TRF.key === 'E' && TRF.weapon === 'claws', '利爪 E：' + JSON.stringify([TRF.name, TRF.key]));
-    assert(FRZ.name === '飢餓狂暴' && FRZ.kind === 'frenzy' && FRZ.key === 'Q' && FRZ.weapon === 'nightfeast' && !VA.weaponSkills.nightfeast[1], '夜宴 Q：' + JSON.stringify([FRZ.name, FRZ.key]));
+    assert(FRZ.name === '飢餓狂暴' && FRZ.kind === 'frenzy' && FRZ.key === 'Q' && FRZ.weapon === 'nightfeast', '夜宴 Q：' + JSON.stringify([FRZ.name, FRZ.key]));
+    assert(VA.weaponSkills.nightfeast[1] && VA.weaponSkills.nightfeast[1].kind === 'diffuse' && VA.weaponSkills.nightfeast[1].key === 'E', '夜宴 E：血液擴散（V0.8.1）');
     const ids = VA.allSkills.filter(Boolean).map((k) => k.uid);
     assert(new Set(ids).size === ids.length && ids.every((u) => VA.allSkills[u] && VA.allSkills[u].uid === u), '每個技能有自己的編號（冷卻各自算）：' + ids);
-    assert(CH.skillsFor(VA, 'claws').map((k) => k && k.name).join() === '猩紅之爪,體液循環,永恆血夜' && CH.skillsFor(VA, 'nightfeast').map((k) => k && k.name).join() === '飢餓狂暴,,永恆血夜', '兩把武器的技能組');
-    return '利爪：Q 猩紅之爪、E 體液循環；夜宴：Q 飢餓狂暴；C 永恆血夜（技能編號 ' + ids.join('、') + '）';
+    assert(CH.skillsFor(VA, 'claws').map((k) => k && k.name).join() === '猩紅之爪,體液循環,永恆血夜' && CH.skillsFor(VA, 'nightfeast').map((k) => k && k.name).join() === '飢餓狂暴,血液擴散,永恆血夜', '兩把武器的技能組');
+    return '利爪：Q 猩紅之爪、E 體液循環；夜宴：Q 飢餓狂暴、E 血液擴散；C 永恆血夜（技能編號 ' + ids.join('、') + '）';
   });
   await test('數字都在設定檔：猩紅之爪、體液循環、飢餓狂暴、夜宴', () => {
     assert(EMP.duration > 0 && EMP.damageAdd > 0 && EMP.rangeAdd > 0 && EMP.arcAdd >= 0 && EMP.bleedDps > 0 && EMP.bleedTime > 0 && EMP.bleedTick > 0 && EMP.feastBonus > 0 && EMP.cooldown > 0, '猩紅之爪：' + JSON.stringify(EMP));
     assert(TRF.costFrac > 0 && TRF.costFrac < 1 && TRF.minCost >= 1 && TRF.heal >= 0 && TRF.healPer > 0 && TRF.cooldown > 0, '體液循環：' + JSON.stringify(TRF));
     assert(FRZ.duration > 0 && FRZ.fireRate > 1 && FRZ.feastMult === 2 && FRZ.after === 1 && P.debuffs[0].name === '血渴' && FRZ.cooldown > 0, '飢餓狂暴：' + JSON.stringify(FRZ));
     assert(NF.damage > 0 && NF.cooldown > 0 && NF.range > 0 && NF.mag === 0 && NF.reserve === 0, '夜宴：' + JSON.stringify([NF.damage, NF.cooldown, NF.range]));
-    assert(BN.cost === 80 && BN.cooldown === 20 && BN.duration === 5 && P.kind === 'bloodfeast' && P.per === 10 && P.starve === 11, '被動和永恆血夜照先前的設計不變');
+    assert(BN.cost === 80 && BN.cooldown === 20 && BN.duration === 5 && P.kind === 'bloodfeast' && P.per === 10 && P.starve === 14, '永恆血夜照先前的設計不變；減益間隔 V0.8.1 改成 14 秒：' + P.starve);
     return '猩紅之爪 +' + EMP.damageAdd + ' 傷害／+' + EMP.rangeAdd + ' px／流血每秒 ' + EMP.bleedDps + '×' + EMP.bleedTime + ' 秒；體液循環 ' + TRF.costFrac * 100 + '% 層數；飢餓狂暴 射速 ×' + FRZ.fireRate + '、血宴 ×' + FRZ.feastMult;
   });
   await test('設定檔寫錯會直接報錯：技能和固定技能撞格、強化技能放在槍上、沒有血宴卻用飢餓狂暴、別的角色帶夜宴', () => {
@@ -115,18 +116,18 @@ const names = (p) => p.cs.map((k) => (k ? k.name : null));
 
   // ================================================================== 按 1、2 切換，技能跟著武器
   group('按 1、2 切換武器：Q、E 跟著手上的武器變');
-  await test('進場拿利爪（Q 猩紅之爪、E 體液循環、C 永恆血夜）；換夜宴（Q 飢餓狂暴、E 空、C 永恆血夜）；換回來又是利爪的', () => {
+  await test('進場拿利爪（Q 猩紅之爪、E 體液循環、C 永恆血夜）；換夜宴（Q 飢餓狂暴、E 血液擴散、C 永恆血夜）；換回來又是利爪的', () => {
     const r = mkRoom({ legacy: false });
     const p = join(r, '吸', { loadout: Loadout.normalize({ c: 'vampire' }) }); run(r, 3);
-    assert(p.slots.join() === [WI.claws, WI.nightfeast].join() && p.w === WI.claws, '武器欄：' + JSON.stringify([p.slots, p.w]));
+    assert(p.slots.join() === [WI.claws, WI.nightfeast, WI.lance].join() && p.w === WI.claws, '武器欄：' + JSON.stringify([p.slots, p.w]));
     assert(names(p).join() === '猩紅之爪,體液循環,永恆血夜', '拿利爪：' + names(p));
     assert(p.snap.me.cds.join() === '0,0,0' && p.snap.me.cdu.length === VA.allSkills.length, '冷卻：' + JSON.stringify([p.snap.me.cds, p.snap.me.cdu]));
     r.onSwitch(p, WI.nightfeast); run(r, sec(0.5));
-    assert(p.w === WI.nightfeast && names(p).join() === '飢餓狂暴,,永恆血夜' && p.snap.me.cds.join() === '0,-1,0', '拿夜宴：' + JSON.stringify([names(p), p.snap.me.cds]));
+    assert(p.w === WI.nightfeast && names(p).join() === '飢餓狂暴,血液擴散,永恆血夜' && p.snap.me.cds.join() === '0,0,0', '拿夜宴：' + JSON.stringify([names(p), p.snap.me.cds]));
     assert(p.snap.me.m === -1 && p.snap.me.r === -1, '夜宴沒有彈匣：' + JSON.stringify([p.snap.me.m, p.snap.me.r]));
     r.onSwitch(p, WI.claws); run(r, sec(0.5));
     assert(p.w === WI.claws && names(p).join() === '猩紅之爪,體液循環,永恆血夜', '換回利爪：' + names(p));
-    return '利爪 ' + names(p).join('／') + '；夜宴 飢餓狂暴／（空）／永恆血夜';
+    return '利爪 ' + names(p).join('／') + '；夜宴 飢餓狂暴／血液擴散／永恆血夜';
   });
   await test('冷卻跟著技能走：猩紅之爪冷卻中換夜宴，飢餓狂暴照樣能放；換回利爪，猩紅之爪還在冷卻', () => {
     duel(200); blood(50, 0); hold(WI.claws);
@@ -185,7 +186,7 @@ const names = (p) => p.cs.map((k) => (k ? k.name : null));
   await test('近戰競技（不帶槍）：吸血鬼只有利爪；技能照樣跟著利爪', () => {
     const r = mkRoom({ legacy: false, mode: 'melee' });
     const p = join(r, '吸', { loadout: Loadout.normalize({ c: 'vampire' }) }); run(r, 3);
-    assert(MODES.get('melee').guns === false && p.slots.join() === String(WI.claws) && names(p).join() === '猩紅之爪,體液循環,永恆血夜', JSON.stringify([p.slots, names(p)]));
+    assert(MODES.get('melee').guns === false && p.slots.join() === [WI.claws, WI.lance].join() && names(p).join() === '猩紅之爪,體液循環,永恆血夜', '利爪和（鎖住的）硬血長矛：' + JSON.stringify([p.slots, names(p)]));
     r.onSwitch(p, WI.nightfeast); run(r, sec(0.5));
     assert(p.w === WI.claws, '換不到夜宴：' + p.w);
     return '武器欄 ' + p.slots.map((i) => WEAPONS[i].name).join();
@@ -393,8 +394,9 @@ const names = (p) => p.cs.map((k) => (k ? k.name : null));
     assert(farShots > 5, '遠距離要用夜宴射：' + farShots);
     assert(farUsed.has(FRZ.uid), '遠距離要開飢餓狂暴：' + nm(farUsed));
     // 2. 貼身、層數不夠放永恆血夜：用利爪，會開猩紅之爪
-    evs.length = 0; r.debug(bp, { cmd: 'cd0' }); r.debug(bp, { cmd: 'blood', n: 20, idle: 0 });
-    step(sec(6), () => { keep(null)(); if (bp.bf.n > 60) r.debug(bp, { cmd: 'blood', n: 20 }); });
+    // （遠距離那一段可能已經打到 90 層、拿到保留到死亡的「杯中滿溢」：清掉，不然會改拿硬血長矛）
+    evs.length = 0; r.debug(bp, { cmd: 'cd0' }); r.debug(bp, { cmd: 'blood', n: 20, idle: 0, keep: 0 });
+    step(sec(6), () => { keep(null)(); if (bp.bf.n > 60) r.debug(bp, { cmd: 'blood', n: 20, keep: 0 }); });
     const nearSw = evs.filter((e) => e[0] === 'sw' && e[2] === WI.claws).length, nearUsed = used();
     assert(nearSw > 5, '貼身要用利爪：' + nearSw);
     assert(nearUsed.has(EMP.uid), '貼身要開猩紅之爪：' + nm(nearUsed));
@@ -420,7 +422,7 @@ const names = (p) => p.cs.map((k) => (k ? k.name : null));
     assert(e1 && e1.length === 7 && e1[4] === 1 && e1[5] === TRF.uid && e1[6] > 0, '體液循環：' + JSON.stringify(e1));
     assert(A.snap.me.cfu === -1 && A.snap.me.cdu[TRF.uid] > 0, 'cfu／cdu：' + JSON.stringify([A.snap.me.cfu, A.snap.me.cdu]));
     hold(WI.nightfeast);
-    assert(A.snap.me.cds[1] === -1 && A.snap.me.ks.every((x) => !x), '夜宴的 E 是空的：' + JSON.stringify(A.snap.me.cds));
+    assert(A.snap.me.cds[1] === 0 && A.snap.me.ks.every((x) => !x), '夜宴的 E 是血液擴散（V0.8.1）：' + JSON.stringify(A.snap.me.cds));
     room.debug(A, { cmd: 'reset' });
     return JSON.stringify(e1);
   });

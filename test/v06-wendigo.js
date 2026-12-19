@@ -100,14 +100,16 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
     // V0.7.2：E 是主動的食人巫術、C 是超速進擊（這兩個的細節在 test/v072-wendigo.js）
     assert(K && K.kind === 'hurl' && K.key === 'Q' && WE.skills[1] && WE.skills[1].kind === 'gnaw' && WE.skills[2] && WE.skills[2].kind === 'onslaught', '毀滅之戟在 Q（V0.7 從 V 搬過來），E 食人巫術、C 超速進擊（V0.7.2）');
     assert(HB.range > POLE.range, '長戟的攻擊距離要比長柄武器遠：' + HB.range + ' vs ' + POLE.range);
-    assert(HB.shield === true && HB.braceArc === 220 && HB.braceArc > RIOT.braceArc, '舉盾的角度 220°（V0.7.2，原本 180°），比防暴盾（' + RIOT.braceArc + '°）寬');
+    assert(HB.shield === true && HB.braceArc < 220 && HB.braceArc > RIOT.braceArc, '舉盾的角度比 220° 小（V0.8.1 縮小，現在 ' + HB.braceArc + '°），比防暴盾（' + RIOT.braceArc + '°）寬');
+    assert(JSON.stringify(HB.guards) === '["bullet","melee"]', '舉盾只擋子彈和近戰普攻（V0.8.1）：' + JSON.stringify(HB.guards));
     assert(HB.braceBullet === 0 && HB.braceSniper === 0 && HB.braceMelee === 0 && HB.braceSkill === 0 && HB.braceKnockback === 0, '舉盾：正面免疫（各種傷害倍率都是 0）');
     assert(RS && RS.name === '不屈' && RS.knockback === 0 && RS.stun < 1 && RS.flinch < 1, '不屈：' + JSON.stringify(RS));
     // V0.7.2：殺夠多人生命上限 +50 搬到「無止境的飢餓」第 1 級（吃掉 3 人）
     assert(DV && DV.name === '溫迪戈的食人巫術' && DV.heal === 0.5 && DV.after === undefined && DV.hpBonus === undefined, '食人巫術：' + JSON.stringify(DV));
     assert(WE.hunger && WE.hunger.tiers[0].at === 3 && WE.hunger.tiers[0].hpAdd === 50, '生命上限 +50 在無止境的飢餓第 1 級：' + JSON.stringify(WE.hunger && WE.hunger.tiers[0]));
     assert(K && K.kind === 'hurl' && K.name === '毀滅之戟' && K.charge === 1 && K.damage === 120 && K.blastDamage === 60 && K.blastStun === 1, '毀滅之戟：' + JSON.stringify(K));
-    assert(K.frostTime === 4 && K.frostSlow === 0.4 && K.stay === 3 && K.cooldown === 12, '寒氣 4 秒、−40%、3 秒後飛回、冷卻 12 秒');
+    assert(K.frostTime === 4 && K.frostSlow === 0.4 && K.stay === 3, '寒氣 4 秒、−40%、3 秒後飛回');
+    assert(K.cooldown > 12 && K.range > 240 && K.blastRadius > 46 && K.frostRadius > 46, 'V0.8.1：冷卻變長、射程和落地範圍加大：' + JSON.stringify([K.cooldown, K.range, K.blastRadius, K.frostRadius]));
     return '生命 ' + WE.stats.hp + '、移速 ' + WE.stats.speed + '；長戟 ' + HB.damage + ' 傷害／' + HB.range + ' px；舉盾 ' + HB.braceArc + '°';
   });
   await test('單機模式：不用加任何網址參數就能選溫迪戈', async () => {
@@ -151,21 +153,27 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
   });
 
   // ================================================================== 舉盾
-  group('右鍵舉盾：正面 ' + HB.braceArc + '° 內免疫攻擊');
-  await test('舉盾時正面來的子彈、近戰、技能、爆炸全部免疫，也不會被擊退或打暈', () => {
+  group('右鍵舉盾：正面 ' + HB.braceArc + '° 內免疫普攻和子彈');
+  await test('舉盾時正面來的子彈、近戰普攻免疫，也不會被擊退或打暈；技能和爆炸擋不住（V0.8.1）', () => {
     duel(60);
     A.in.bits = IN.ALT; run(room, 3);
     assert(A.blocking && (rowOf(B, A.id)[6] & FL.BLOCK), '舉盾狀態');
-    const hp0 = A.hp, res = [];
+    let hp0 = A.hp;
+    const res = [];
     res.push(hit(A, B, 40, { kind: 'bullet', w: WI.pistol, dir: Math.PI }));
     res.push(hit(A, B, 85, { kind: 'bullet', w: WI.sniper, dir: Math.PI, sniper: true }));
     res.push(hit(A, B, 50, { kind: 'melee', w: WI.hammer, dir: Math.PI, kb: 300, stun: 0.3 }));
-    res.push(hit(A, B, 90, { kind: 'skill', w: SKILLS.execute.w, dir: Math.PI, kb: 400, stun: 0.7, guardBreak: true }));
-    res.push(hit(A, B, 80, { kind: 'explosion', w: 20, dir: Math.PI, kb: 260, stun: 0.15 }));
-    assert(A.hp === hp0 && res.every((r) => r === 2), '應該全部擋下：' + JSON.stringify([hp0 - A.hp, res]));
-    assert(A.kvx === 0 && A.kvy === 0 && room.time >= A.stunUntil, '不會被擊退、不會被破防打暈');
-    A.in.bits = 0; run(room, 2);
-    return '五種攻擊都是 0 傷害';
+    assert(A.hp === hp0 && res.every((r) => r === 2), '子彈和近戰應該擋下：' + JSON.stringify([hp0 - A.hp, res]));
+    assert(A.kvx === 0 && A.kvy === 0 && room.time >= A.stunUntil, '不會被擊退、不會被打暈');
+    hp0 = A.hp;
+    const rx = hit(A, B, 20, { kind: 'explosion', w: 20, dir: Math.PI, kb: 260, stun: 0 }), dx = hp0 - A.hp;
+    hp0 = A.hp;
+    const rk = hit(A, B, 30, { kind: 'skill', w: SKILLS.execute.w, dir: Math.PI, kb: 400, stun: 0.7, guardBreak: true }), dk = hp0 - A.hp;
+    assert(rx !== 2 && rk !== 2 && dx === 20 && dk === 30, '爆炸和技能擋不住，傷害吃滿：' + JSON.stringify([dx, dk, rx, rk]));
+    near(A.stunUntil - room.time, 0.7 * RS.stun, 0.05, '技能的暈眩照樣有（照「不屈」打折）');
+    assert(A.kvx === 0 && A.kvy === 0, '「不屈」照樣不會被擊退');
+    room.debug(A, { cmd: 'hp', hp: A.maxHp }); A.in.bits = 0; run(room, sec(0.6));
+    return '子彈、近戰 0 傷害；爆炸 −' + dx + '、技能 −' + dk;
   });
   await test('角度：正面左右各 ' + HB.braceArc / 2 + '° 以內擋得住（比防暴盾寬），超過就擋不住；背後完全擋不住', () => {
     duel(60); A.in.bits = IN.ALT; run(room, 3);
@@ -173,10 +181,10 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
     const d80 = from(80), dm80 = from(-80), d75 = from(75), d100 = from(100), dm100 = from(-100), d120 = from(120), dm120 = from(-120), d180 = from(180);
     assert(d80 === 0 && dm80 === 0, '80° 要擋得住：' + JSON.stringify([d80, dm80]));
     assert(RIOT.braceArc / 2 < 75 && d75 === 0, '75° 防暴盾擋不到（一半是 ' + RIOT.braceArc / 2 + '°），溫迪戈擋得住');
-    assert(d100 === 0 && dm100 === 0, '100° 也擋得住（V0.7.2 加大到 ' + HB.braceArc + '°）：' + JSON.stringify([d100, dm100]));
+    assert(d100 === 30 && dm100 === 30, '100° 擋不住（V0.8.1 從 220° 縮小到 ' + HB.braceArc + '°）：' + JSON.stringify([d100, dm100]));
     assert(d120 === 30 && dm120 === 30 && d180 === 30, '120° 和背後擋不住：' + JSON.stringify([d120, dm120, d180]));
     A.in.bits = 0; run(room, 2);
-    return '±80°、±100° 擋下，±120° 吃 30、背後吃 30';
+    return '±80° 擋下，±100°、±120° 吃 30、背後吃 30';
   });
   await test('真的開槍打：舉盾面對槍口 0 傷害；轉身背對就會中彈', () => {
     duel(80);
@@ -200,14 +208,14 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
     A.in.bits = 0; run(room, 2);
     return '沒舉盾吃滿 30；舉盾 1 秒走 ' + d.toFixed(1) + ' px';
   });
-  await test('正面舉盾也擋得住抓取技能', () => {
+  await test('舉盾擋不住抓取技能（V0.8.1：盾只擋子彈和近戰普攻）', () => {
     duel(16); A.in.bits = IN.ALT; run(room, 3);
     const f = room.findGrabTarget(B, SKILLS.barrage, 0);
-    assert(!f.target && f.blocked === A, '應該被盾擋下');
+    assert(f.target === A && !f.blocked, '舉盾也抓得到：' + JSON.stringify([f.target && f.target.id, f.blocked && f.blocked.id]));
     A.in.bits = 0; run(room, 2);
     const f2 = room.findGrabTarget(B, SKILLS.barrage, 0);
-    assert(f2.target === A, '放下盾就抓得到');
-    return '舉盾：抓不到；放下：抓得到';
+    assert(f2.target === A, '放下盾也抓得到');
+    return '舉盾、放下都抓得到';
   });
 
   // ================================================================== 不屈
@@ -319,7 +327,7 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
     return '取消後冷卻 ' + K.cancelCooldown + ' 秒';
   });
   await test('直線飛行並穿透路上所有敵人，每人 ' + K.damage + ' 傷害；落點是準心的位置', () => {
-    setChar(B, 't_tank'); setChar(C, 't_tank'); duel(60, { cx: LX + 130, cy: LY + 3 }); room.debug(A, { cmd: 'cd0' });
+    setChar(B, 't_tank'); setChar(C, 't_tank'); duel(60, { cx: LX + 100, cy: LY + 3 }); room.debug(A, { cmd: 'cd0' });     // 丙被貫穿的擊退推向落點，要離衝擊範圍（V0.8.1 加大）遠一點
     const b0 = B.hp, c0 = C.hp;
     hurl(200);
     const th = ev(A, 'hl', (e) => e[2] === 1)[0];

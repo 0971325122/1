@@ -29,6 +29,10 @@
  *   37    卷軸：巫妖的專屬遠程武器（charOnly；V0.8）——普攻是唸出咒言，符文字句飛向敵人，不耗彈藥
  *   38    咒印：巫妖的被動「古老巫術」引爆咒印造成的傷害與擊殺（V0.8；只當作事件代號）
  *   39~41 角色技能：第二套技能組的 Q、E、C（V0.8，有兩套技能組的角色；第一套沿用 27、33、34；只當作事件代號）
+ *   42    硬血長矛：吸血鬼的第三把專屬近戰武器（charOnly；V0.8.1）——被動「杯中滿溢」生效才能用
+ *   43    角色技能：R 的終結技（V0.8.1，吸血鬼的開幕；只當作事件代號）
+ *   44    角色技能：血液擴散的炸開與血霧（V0.8.1；只當作事件代號。它在 E 那一格，但 E 跟著武器變，所以自己一個代號）
+ * 技能代號的 ofKind（V0.8.1）：這個代號固定是哪一種角色技能（擊殺訊息、特效照它找技能，不看格子）
  *
  * 時間單位：秒；距離單位：像素；角度單位：度（arc、spread）
  *
@@ -48,7 +52,9 @@
  *   float   true = 武器不握在手上，漂浮在身邊（只影響畫面；V0.8 卷軸）
  * 盾牌（shield: true 的近戰武器）：passiveArc 只要拿在手上就有的減傷角度（0 = 沒有，要舉起來才擋）、braceArc 按住右鍵舉盾時擋住的角度、
  *   brace*  舉盾時各種傷害剩下的倍率（0 = 完全免疫）、braceMoveMult 舉盾時的移動速度倍率、braceKnockback 舉盾時受到的擊退倍率、
- *   guardBreakStun 舉盾硬吃破防技能時的暈眩秒數（0 = 不會被破防）
+ *   guardBreakStun 舉盾硬吃破防技能時的暈眩秒數（0 = 不會被破防）、
+ *   guards  盾擋得住哪幾種攻擊（V0.8.1）：'bullet' 子彈、'melee' 近戰普攻、'skill' 技能、'explosion' 爆炸、'grab' 抓取；
+ *           沒寫 = 全部都擋（防暴盾）。不在清單裡的攻擊當作沒有盾：不減傷、照樣擊退和暈眩
  * 近戰選用：leech 吸血——每造成 1 點傷害回復多少生命（0.15 = 造成的傷害的 15%；零頭會留著湊下一點）
  * 共通：crit 暴擊率（沒寫就用 CFG.CRIT_CHANCE）| moveMult 持有時的移動速度倍率
  */
@@ -210,23 +216,25 @@
     // 傷害一般、出手快、打中會吸血。配置選不到、地上不會出現、別的角色拿不了。拿著它時 Q 猩紅之爪、E 體液循環（shared/characters.js）。
     {
       id: 'claws', name: '利爪', type: 'melee', key: 0, charOnly: 'vampire', trait: '吸血鬼專屬・吸血',
-      damage: 22, range: 18, arc: 100, cooldown: 0.20, windup: 0.05, active: 0.06,
+      damage: 15, range: 18, arc: 100, cooldown: 0.20, windup: 0.05, active: 0.06,      // V0.8.1 削弱：22 → 15（每秒約 110 → 75）
       knockback: 40, stun: 0, moveMult: 1.0, swingMoveMult: 0.9,
       leech: 0.15,                                                       // 吸血：造成的傷害的 15% 變成自己的生命
       arcColor: '#e5484d',                                               // 爪痕的顏色
       chain: [{}, {}, {}, { lunge: 8, kb: 2.5, fin: true }]              // 左右連抓三下，第四下撲上去
     },
     // ------------------------------------------------------------ 32：戟與盾（V0.6）——溫迪戈的專屬武器（角色資料的 weapon：只能用這一把）。
-    // 左鍵用長戟刺（攻擊距離比長柄武器還遠），右鍵舉盾：正面 220° 內免疫攻擊（V0.7.2，原本 180°；防暴盾是 140°），但走得很慢、不能衝刺。
+    // 左鍵用長戟刺（攻擊距離比長柄武器還遠），右鍵舉盾：正面 180° 內免疫普攻和子彈（V0.8.1 從 220° 縮回 180°，而且不再擋技能、爆炸和抓取；防暴盾是 140°），但走得很慢、不能衝刺。
     // 長戟被「毀滅之戟」擲出去、還沒飛回來的期間不能攻擊，盾照樣可以舉。「超速進擊」期間盾一直舉著、攻擊鍵改成盾擊（數字在 shared/characters.js）。
     {
       id: 'halberd', name: '戟與盾', type: 'melee', key: 0, charOnly: 'wendigo', thrust: true, shield: true, trait: '溫迪戈專屬・長距離・舉盾',
       damage: 38, range: 50, arc: 30, cooldown: 0.75, windup: 0.18, active: 0.08,
       knockback: 160, stun: 0, moveMult: 1.0, swingMoveMult: 0.55,
       chain: [{}, {}, { arc: 80, kb: 1.6, fin: true }],                  // 刺、刺、橫掃
-      // 盾：平常掛在手上沒有減傷（passiveArc 0），按住右鍵舉起來才擋。舉盾時正面 braceArc 度內的子彈、近戰、技能、爆炸全部免疫，抓取也抓不到。
+      // 盾：平常掛在手上沒有減傷（passiveArc 0），按住右鍵舉起來才擋。舉盾時正面 braceArc 度內的子彈和近戰普攻免疫；
+      // 技能、爆炸、抓取不擋（guards，V0.8.1），從正面來也照吃。
       passiveArc: 0, passiveBullet: 1, passiveMelee: 1,
-      braceArc: 220, braceBullet: 0, braceSniper: 0, braceMelee: 0, braceSkill: 0,
+      braceArc: 180, braceBullet: 0, braceSniper: 0, braceMelee: 0, braceSkill: 0,
+      guards: ['bullet', 'melee'],
       braceMoveMult: 0.5, braceKnockback: 0,
       guardBreakStun: 0                                                  // 不會被破防
     },
@@ -258,7 +266,20 @@
     // ------------------------------------------------------------ 39~41：第二套技能組的 Q、E、C 造成的傷害與擊殺（V0.8；set = 第幾套）
     { id: 'char_skill_q2', name: '角色技能', type: 'skill', skill: 'charskill', slot: 0, set: 1 },
     { id: 'char_skill_e2', name: '角色技能', type: 'skill', skill: 'charskill', slot: 1, set: 1 },
-    { id: 'char_skill_c2', name: '角色技能', type: 'skill', skill: 'charskill', slot: 2, set: 1 }
+    { id: 'char_skill_c2', name: '角色技能', type: 'skill', skill: 'charskill', slot: 2, set: 1 },
+    // ------------------------------------------------------------ 42：硬血長矛（V0.8.1）——吸血鬼的第三把專屬近戰武器（按 3）。
+    // 被動到「杯中滿溢」（90 層，保留到死亡）才能用，還沒到換不過去。出手比利爪慢，但刺得遠、傷害高，命中時回復生命（吸血）。
+    {
+      id: 'lance', name: '硬血長矛', type: 'melee', key: 0, charOnly: 'vampire', thrust: true, trait: '吸血鬼專屬・長距離・命中回血',
+      damage: 36, range: 40, arc: 40, cooldown: 0.65, windup: 0.14, active: 0.08,       // 每秒約 55（利爪 75），一下 36、刺得到 40 px
+      knockback: 140, stun: 0, moveMult: 1.0, swingMoveMult: 0.7,
+      leech: 0.25,                                                       // 命中時回復造成的傷害的 25%（一下大約 9）
+      arcColor: '#c8102e',                                               // 刺擊的顏色
+      chain: [{}, {}, { arc: 90, kb: 1.8, lunge: 10, fin: true }]        // 刺、刺，第三下踏前橫掃
+    },
+    // ------------------------------------------------------------ 43：R 的終結技（V0.8.1）；44：血液擴散的炸開與血霧（V0.8.1）——只當作事件代號
+    { id: 'char_skill_r', name: '角色技能', type: 'skill', skill: 'charskill', slot: 4, ofKind: 'opening' },
+    { id: 'char_skill_diffuse', name: '角色技能', type: 'skill', skill: 'charskill', slot: 1, ofKind: 'diffuse' }
   ];
   var WIDX = {};
   WEAPONS.forEach(function (w, i) { w.idx = i; WIDX[w.id] = i; });
@@ -419,6 +440,7 @@
     CHAR_CAST: 13,     // 角色專屬技能持續施放中（kind: 'bloodnight'：可以移動，不能攻擊）
     CHAR_WIND: 15,     // 角色專屬技能蓄力中、時間到自動放出去（kind: 'hurl'：毀滅之戟舉起長戟的那 1 秒）
     GNAW: 16,          // 抓住一個人啃食中（kind: 'gnaw'：溫迪戈的主動食人巫術，V0.7.2；被抓的人是 FL.DOWN）
+    OPENING: 17,       // 終結技「開幕」處決中（ult kind: 'opening'：吸血鬼，V0.8.1；被壓制的人是 FL.DOWN）
     BAT: 14,           // 角色的飛行（紅翼蝠王）：飛行途中位置由伺服器決定，打不到也抓不到
     AIR: 4,            // 全員——處刑！的滯空
     DRAGON: 5,         // 炎龍貫拳衝出去
@@ -661,6 +683,7 @@
     skills: SKILLS, skillIds: SKILL_IDS, skillByCode: SKILL_BY_CODE, fistSkillBase: FIST_SKILL_BASE,
     fistPool: FIST_POOL, act: ACT, chargeAct: CHARGE_ACT,
     charSkillW: WIDX.char_skill, charSkillWs: CHAR_SKILL_W, charSkillWs2: CHAR_SKILL_W2, deathFogW: WIDX.death_fog, starveW: WIDX.starvation, bleedW: WIDX.bleed, curseW: WIDX.curse,
+    ultW: WIDX.char_skill_r, diffuseW: WIDX.char_skill_diffuse,
     throwables: THROWABLES, throwIds: THROW_IDS,
     equipment: EQUIPMENT, equipSlots: EQUIP_SLOTS,
     loadout: LOADOUT

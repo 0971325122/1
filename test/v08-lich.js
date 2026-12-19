@@ -192,13 +192,22 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
     assert(cuts.length === 3, '三個人都引爆：' + JSON.stringify(cuts));
     near(total, FW.cooldown * CU.cdCutMax, 0.1, '一共縮短（三個人 × 三層本來是 ' + CU.cdCut * 9 * 100 + '%）');
     near(A.ccd[FW.cdUid] - room.time, FW.cooldown * (1 - CU.cdCutMax) - (sec(0.45) + 2) * DT, 0.12, '剩下的冷卻');
-    // 溫迪戈正面舉盾：火浪被完全擋下，不引爆
+    // V0.8.1 起溫迪戈的盾只擋子彈和近戰普攻：正面舉盾照樣被火浪燒到、咒印照樣引爆
+    const HBW = WEAPONS[WI.halberd];
     setChar(B, 'wendigo'); duel(60); room.debug(B, { cmd: 'mark', n: 3 }); room.debug(A, { cmd: 'cd0' });
     B.in.bits = IN.ALT; run(room, 3); clearAll(room);
-    const h0 = B.hp; tap(IN.SKILL); run(room, sec(0.45));
-    assert(B.hp === h0 && B.mk && B.mk.n === 3 && !ev(A, 'mkx').length, '被盾擋下：沒受傷、咒印還在：' + JSON.stringify([h0 - B.hp, B.mk]));
+    let h0 = B.hp; tap(IN.SKILL); run(room, sec(0.45));
+    assert(h0 - B.hp > 0 && ev(A, 'mkx', (e) => e[1] === B.id).length === 1, '溫迪戈舉盾擋不住火浪（V0.8.1）：' + JSON.stringify([h0 - B.hp, B.mk]));
+    // 規則本身：被盾完全擋下的技能不引爆（把戟與盾暫時改回什麼都擋來測）
+    const g0 = HBW.guards; HBW.guards = null;
+    try {
+      duel(60); room.debug(B, { cmd: 'mark', n: 3 }); room.debug(A, { cmd: 'cd0' });
+      B.in.bits = IN.ALT; run(room, 3); clearAll(room);
+      h0 = B.hp; tap(IN.SKILL); run(room, sec(0.45));
+      assert(B.hp === h0 && B.mk && B.mk.n === 3 && !ev(A, 'mkx').length, '被盾完全擋下：沒受傷、咒印還在：' + JSON.stringify([h0 - B.hp, B.mk]));
+    } finally { HBW.guards = g0; }
     B.in.bits = 0; tank(B);
-    return '三個人各三層：一共 −' + total.toFixed(2) + ' 秒（上限 ' + (FW.cooldown * CU.cdCutMax).toFixed(2) + '）；舉盾擋下不引爆';
+    return '三個人各三層：一共 −' + total.toFixed(2) + ' 秒（上限 ' + (FW.cooldown * CU.cdCutMax).toFixed(2) + '）；溫迪戈的盾擋不住火浪；完全擋下的不引爆';
   });
 
   // ================================================================== 陰影

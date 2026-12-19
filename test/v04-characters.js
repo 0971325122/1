@@ -135,7 +135,7 @@ function press(room, p, bit, n) { p.in.bits |= bit; run(room, n || 2); p.in.bits
     const sl = W.slotSkills(k, null);
     assert(sl[0].k === k.skills[0] && sl[1].id === 'rush' && sl[2].id === 'execute' && sl[1].key === 'E', '畫面用的三格：' + JSON.stringify(sl.map((x) => x && x.sig)));
     const v = CH.get('vampire'), wd = CH.get('wendigo');
-    assert(v.weapons.join() === 'claws,nightfeast' && v.skills[2].kind === 'bloodnight' && v.skills[2].key === 'C' && CH.skillsFor(v, 'claws')[0].kind === 'empower' && CH.skillsFor(v, 'nightfeast')[0].kind === 'frenzy', '吸血鬼（V0.7.1）：利爪和夜宴、Q／E 跟著武器、C 永恆血夜');
+    assert(v.weapons.join() === 'claws,nightfeast,lance' && v.skills[2].kind === 'bloodnight' && v.skills[2].key === 'C' && CH.skillsFor(v, 'claws')[0].kind === 'empower' && CH.skillsFor(v, 'nightfeast')[0].kind === 'frenzy', '吸血鬼（V0.7.1）：利爪和夜宴、Q／E 跟著武器、C 永恆血夜（V0.8.1 多第三把硬血長矛）');
     assert(wd.weapons.join() === 'halberd' && wd.skills[0].kind === 'hurl' && wd.skills[0].key === 'Q', '溫迪戈：戟與盾、Q 毀滅之戟');
     return 't_kit：手槍＋拳頭，Q 腎上腺素、E ' + SKILLS.rush.name + '、C ' + SKILLS.execute.name;
   });
@@ -344,7 +344,7 @@ function press(room, p, bit, n) { p.in.bits |= bit; run(room, n || 2); p.in.bits
     const r4 = mkRoom({ legacy: false, mode: 'melee' });
     const P = join(r4, '近', { loadout: Loadout.normalize({ c: 't_kit' }) }), P2 = join(r4, '戰', { loadout: Loadout.normalize({ c: 't_dash' }) }), P3 = join(r4, '吸', { loadout: Loadout.normalize({ c: 'vampire' }) });
     run(r4, 3);
-    assert(P.slots.join() === String(WI.fists) && P2.slots.join() === String(WI.fists) && P3.slots.join() === String(WI.claws), '近戰模式的武器欄：' + JSON.stringify([P.slots, P2.slots, P3.slots]));
+    assert(P.slots.join() === String(WI.fists) && P2.slots.join() === String(WI.fists) && P3.slots.join() === [WI.claws, WI.lance].join(), '近戰模式的武器欄：' + JSON.stringify([P.slots, P2.slots, P3.slots]));
     // 一般模式：下一回合冷卻歸零
     const r3 = mkRoom({ legacy: false, mode: 'ffa' });
     const X = join(r3, '回', { loadout: Loadout.normalize({ c: 't_blast' }) }), Y = join(r3, '合', { loadout: Loadout.normalize(null) });
@@ -359,14 +359,14 @@ function press(room, p, bit, n) { p.in.bits |= bit; run(room, n || 2); p.in.bits
     return '近戰模式：手槍＋拳頭 → 拳頭、只有手槍 → 拳頭、利爪照帶；新回合冷卻歸零';
   });
   await test('輸入驗證：舊的 V 鍵位元（2048）照樣合法但沒有作用，超出範圍的位元照樣拒收', () => {
-    assert(CFG.IN.CSKILL === 2048 && CFG.IN.FLY === 4096 && CFG.IN.SWAP === 8192 && CFG.IN_MAX === 16383, '輸入位元設定：' + JSON.stringify([CFG.IN.CSKILL, CFG.IN.FLY, CFG.IN.SWAP, CFG.IN_MAX]));
+    assert(CFG.IN.CSKILL === 2048 && CFG.IN.FLY === 4096 && CFG.IN.SWAP === 8192 && CFG.IN.ULT === 16384 && CFG.IN_MAX === 32767, '輸入位元設定：' + JSON.stringify([CFG.IN.CSKILL, CFG.IN.FLY, CFG.IN.SWAP, CFG.IN.ULT, CFG.IN_MAX]));
     assert(room.onInput(A, [++A.in.seq, CFG.IN_MAX, 0, 0]) === true, '全部按鍵一起按應該合法');
     assert(room.onInput(A, [++A.in.seq, CFG.IN_MAX + 1, 0, 0]) === false, '超出範圍的位元要拒收');
     run(room, sec(1.5));                               // 全部按鍵一起按時開了一槍：等子彈飛完再測
     setChar(A, 't_blast'); duel(40, { bHp: 100 }); run(room, 2); clearAll(room);
     press(room, A, IN.CSKILL, 3); run(room, sec(0.3));
     assert(ev(A, 'cs').length === 0 && B.hp === 100, '按舊的 V 鍵不該放出任何技能：' + JSON.stringify([ev(A, 'cs'), B.hp, A.evs.slice(0, 6)]));
-    return 'IN.CSKILL = 2048（沒有附屬技能的角色按了沒有作用），IN.FLY = 4096，IN.SWAP = 8192（V0.8），IN_MAX = 16383';
+    return 'IN.CSKILL = 2048（沒有附屬技能的角色按了沒有作用），IN.FLY = 4096，IN.SWAP = 8192（V0.8），IN.ULT = 16384（V0.8.1），IN_MAX = 32767';
   });
   await test('所有地圖、所有測試角色：重生後的生命與體力都等於角色的上限', () => {
     let n = 0;

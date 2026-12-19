@@ -86,7 +86,7 @@ const mods = (lv) => CH.hungerMods(HG, lv);
   // ================================================================== 設定檔
   group('設定檔');
   await test('使用者指定的數字都在設定檔（shared/characters.js 的 wendigo、shared/weapons.js 的 halberd）', () => {
-    assert(HB.braceArc === 220 && HB.braceArc > RIOT.braceArc, '舉盾的角度 220°：' + HB.braceArc);
+    assert(HB.braceArc < 220 && HB.braceArc > RIOT.braceArc, '舉盾的角度（V0.7.2 是 220°，V0.8.1 縮小）：' + HB.braceArc);
     assert(DV.heal === 0.5, '食人巫術：恢復 50%：' + DV.heal);
     assert(HG && HG.name === '無止境的飢餓' && T.map((t) => t.at).join() === '3,5,9,14', '無止境的飢餓：3／5／9／14 人：' + JSON.stringify(T.map((t) => t.at)));
     assert(T[0].hpAdd === 50 && T[0].heal === 0.7, '3 人：最大生命 +50、恢復 70%：' + JSON.stringify(T[0]));
@@ -198,7 +198,8 @@ const mods = (lv) => CH.hungerMods(HG, lv);
       const land = ev(A, 'hl', (e) => e[2] === 2)[0];
       return { dmg: 400 - B.hp, dist: Math.hypot(land[3] - LX, land[4] - LY) };
     };
-    const want = Math.min(HU.range * mods(3).hurlRangeMult, lane.x + 320 - LX);
+    const want = HU.range * mods(3).hurlRangeMult, L = Fd.lane(LX - lane.x + want + 24);      // V0.8.1 射程變長：要一條夠長的空地
+    assert(L.x === lane.x && L.y === lane.y, '這張地圖的空地不夠長（要 ' + Math.round(want) + ' px）');
     const r2 = throwAt(2, want), r3 = throwAt(3, want);
     assert(r2.dmg === HU.damage + mods(2).damageAdd && r3.dmg === Math.round(HU.damage * mods(3).hurlDamageMult) + mods(3).damageAdd, '貫穿傷害：' + JSON.stringify([r2.dmg, r3.dmg]));
     near(r2.dist, HU.range, 2, '第 2 級的最遠距離'); near(r3.dist, want, 2, '第 3 級的最遠距離');
@@ -272,16 +273,19 @@ const mods = (lv) => CH.hungerMods(HG, lv);
     near(A.ccd[GN.uid] - room.time, GN.whiffCooldown, 0.1, '撲空的冷卻');
     return '撲空，冷卻 ' + GN.whiffCooldown + ' 秒';
   });
-  await test('正面舉盾擋得住（對手也是溫迪戈）', () => {
+  await test('對手正面舉盾也擋不住（V0.8.1：盾只擋子彈和近戰普攻）', () => {
     setChar(B, 'wendigo'); room.debug(B, { cmd: 'kit', w: null });     // 測試指令換角色時會留著原本的拳頭：照角色重新拿武器
     duel(16, { lv: 4 }); room.debug(A, { cmd: 'cd0' });
     assert(B.w === WI.halberd, '乙拿著戟與盾：' + B.w);
     B.in.bits = IN.ALT; run(room, 3);
     tap(IN.SKILL2);
-    const w = csA(6)[0];
-    assert(w && w[3] === B.id && !A.fs && B.hp === B.maxHp, '被盾擋下：' + JSON.stringify(w));
+    const g = csA(1)[0];
+    assert(g && g[3] === B.id && A.fs && !csA(6).length, '舉盾照樣被抓住：' + JSON.stringify([g, csA(6)]));
+    untilEv(A, 'cs', (e) => e[1] === A.id && e[2] === 2, sec(GN.duration) + 10);
+    const bitten = B.maxHp - B.hp;
+    assert(bitten > 0, '照樣被咬：' + B.hp);
     B.in.bits = 0; run(room, 2); setChar(B, 'default');
-    return '被乙的盾擋下';
+    return '抓住舉盾的乙，咬掉 ' + bitten;
   });
   await test('咬死對方算食人巫術的擊殺：照樣進食、算進飢餓的人數', () => {
     setChar(B, 'default'); duel(16, { lv: 4 }); room.debug(A, { cmd: 'cd0' });

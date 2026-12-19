@@ -12,7 +12,7 @@
   var PA = window.PA, IN = PA.CFG.IN;
   var keys = {}, mouse = { x: 0, y: 0, left: false, right: false, inside: false };
   // 按一下就放開也至少送出一步（不然 30Hz 取樣可能漏掉很短的按鍵）
-  var latch = { fire: false, k1: false, k2: false, k3: false, k4: false, k5: false, kx: false, thr: false, alt: false };
+  var latch = { fire: false, k1: false, k2: false, k3: false, k4: false, k5: false, kx: false, kr: false, thr: false, alt: false };
   var handlers = {};
   var enabled = false;
 
@@ -43,7 +43,7 @@
     else if (e.code === 'KeyV') latch.k4 = true;
     else if (e.code === 'KeyX') latch.kx = true;
     else if (e.code === 'KeyG') latch.thr = true;
-    else if (e.code === 'KeyR') emit('reload');
+    else if (e.code === 'KeyR') { latch.kr = true; emit('reload'); }    // R：裝填，也是終結技（V0.8.1；兩個都送，伺服器看角色有沒有）
     else if (e.code === 'KeyF') emit('use');
     else if (e.code === 'Tab') emit('board', true);
     else if (/^Digit[1-9]$/.test(e.code)) emit('weapon', +e.code.charAt(5) - 1);
@@ -55,7 +55,7 @@
   }
   function clear() {
     keys = {}; mouse.left = mouse.right = false;
-    latch.fire = latch.k1 = latch.k2 = latch.k3 = latch.k4 = latch.k5 = latch.kx = latch.thr = latch.alt = false;
+    latch.fire = latch.k1 = latch.k2 = latch.k3 = latch.k4 = latch.k5 = latch.kx = latch.kr = latch.thr = latch.alt = false;
     emit('board', false);
   }
 
@@ -106,8 +106,9 @@
       if (keys.Space || latch.k5) b |= IN.FLY;        // 角色的飛行（空白鍵）
       if (keys.KeyV || latch.k4) b |= IN.CSKILL;      // 角色的附屬技能（V；V0.8）
       if (keys.KeyX || latch.kx) b |= IN.SWAP;        // 換技能組（X；V0.8）
+      if (keys.KeyR || latch.kr) b |= IN.ULT;         // 終結技（R；V0.8.1）
       if (keys.KeyG || latch.thr) b |= IN.THROW;      // 投擲物（同時按住右鍵 = 輕拋）
-      latch.fire = latch.k1 = latch.k2 = latch.k3 = latch.k4 = latch.k5 = latch.kx = latch.thr = latch.alt = false;
+      latch.fire = latch.k1 = latch.k2 = latch.k3 = latch.k4 = latch.k5 = latch.kx = latch.kr = latch.thr = latch.alt = false;
       if (PA.Touch) b = PA.Touch.bits(b);         // 觸控操作的位元（沒有在用觸控時原樣回傳）
       return b;
     }

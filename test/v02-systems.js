@@ -163,6 +163,7 @@ function trackItems(bot) {
     const slotsOf = (c) => CH.get(c).weapons.map((id) => WI[id]);
     const VA = CH.get('vampire'), WE_Q = CH.get('wendigo').skills[0];
     const VA_Q = CH.skillsFor(VA, 'claws')[0], VA_E = CH.skillsFor(VA, 'claws')[1], VA_C = VA.skills[2];   // V0.7.1：Q、E 跟著武器（拿利爪是猩紅之爪、體液循環），C 永恆血夜
+    const VA_D = CH.skillsFor(VA, 'nightfeast')[1];   // V0.8.1：拿夜宴時的 E 血液擴散
 
     await test('加入時帶配置：角色、投擲物、護甲照配置發；武器和技能照角色', async () => {
       const r = await A.join(Object.assign({ loadout: L1 }, room));
@@ -227,10 +228,10 @@ function trackItems(bot) {
       return `伺服器回覆「${r.error}」，配置不變`;
     });
 
-    await test('技能跟著角色和武器（Q／E／C）：吸血鬼層數不夠時 E、C 按了不發動，Q 猩紅之爪直接發動，換成夜宴後空著的 E 按了沒反應；溫迪戈開始蓄力、按右鍵取消', async () => {
+    await test('技能跟著角色和武器（Q／E／C）：吸血鬼層數不夠時 E、C 按了不發動，Q 猩紅之爪直接發動，換成夜宴後 E 是血液擴散；溫迪戈開始蓄力、按右鍵取消', async () => {
       const D = mk('配置丁', port);
       const rd = await D.join(Object.assign({ loadout: lo() }, room));
-      assert(rd.ok && rd.ch === 'vampire' && eq(rd.slots, slotsOf('vampire')) && eq(rd.slots, [WI.claws, WI.nightfeast]) && eq(rd.skills, [null, null, null]), '丁加入失敗：' + J(rd));
+      assert(rd.ok && rd.ch === 'vampire' && eq(rd.slots, slotsOf('vampire')) && eq(rd.slots, [WI.claws, WI.nightfeast, WI.lance]) && eq(rd.skills, [null, null, null]), '丁加入失敗：' + J(rd));
       const all = [A, B, C, D];
       async function solo(b) {                         // b 一個人站在走道上，其他人回停放位置
         for (const x of all) await x.ready();
@@ -243,11 +244,12 @@ function trackItems(bot) {
       await D.tap(IN.SKILL2); await sleep(300); await D.tap(IN.SKILL3); await sleep(300);
       const cd = ownEv(D, 'cs');
       assert(cd.length === 2 && eq(cd[0].slice(2), [0, VA_E.minCost, 1, VA_E.uid]) && eq(cd[1].slice(2), [0, VA_C.cost, 2, VA_C.uid]) && eq(D.me.cds, [0, 0, 0]), 'E、C 應該是「層數不夠、不發動」：' + J([cd, D.me.cds]));
-      // 換成夜宴：Q 變成飢餓狂暴、E 空著，空著的 E 按了沒反應
+      // 換成夜宴：Q 變成飢餓狂暴、E 變成血液擴散（V0.8.1；V0.7.1 是空著的）。血液擴散不用層數，按了直接射出血團、進冷卻
       D.socket.emit('w', WI.nightfeast); await sleep(450); D.clear();
-      assert((await D.state()).w === WI.nightfeast && eq(D.me.cds, [0, -1, 0]), '換成夜宴後應該是 Q 飢餓狂暴、E 空著：' + J(D.me.cds));
+      assert((await D.state()).w === WI.nightfeast && eq(D.me.cds, [0, 0, 0]), '換成夜宴後應該是 Q 飢餓狂暴、E 血液擴散：' + J(D.me.cds));
       await D.tap(IN.SKILL2); await sleep(300);
-      assert(ownEv(D, 'cs').length === 0 && ownEv(D, 'fs').length === 0 && ownEv(D, 'sk').length === 0, '夜宴的 E 沒有技能，按了卻有反應：' + J(D.events));
+      const ce = ownEv(D, 'cs'), ecd = D.me.cds[1];
+      assert(ce.length === 1 && eq(ce[0].slice(2), [1, 0, 1, VA_D.uid]) && ownEv(D, 'gb').length >= 1 && ecd > VA_D.cooldown - 1 && ecd <= VA_D.cooldown, '夜宴的 E 血液擴散應該射出血團、進冷卻：' + J([ce, D.me.cds]));
       // 換回利爪：Q 猩紅之爪不用層數，直接發動、進冷卻
       D.socket.emit('w', WI.claws); await sleep(450); D.clear();
       await D.tap(IN.SKILL); await sleep(300);
@@ -721,7 +723,7 @@ function trackItems(bot) {
       const R = mk('輪替', port);
       try {
         const r = await R.join({ mode: 'rotation', loadout: lo() });
-        assert(r.ok && r.mode === 'ffa' && r.ch === 'vampire' && eq(r.slots, [WI.claws, WI.nightfeast]), '應該進自由混戰房、照自己的角色：' + J([r.mode, r.ch, r.slots]));
+        assert(r.ok && r.mode === 'ffa' && r.ch === 'vampire' && eq(r.slots, [WI.claws, WI.nightfeast, WI.lance]), '應該進自由混戰房、照自己的角色：' + J([r.mode, r.ch, r.slots]));
         return '模式：' + MODES.order.join('、') + '；送 rotation → ' + r.mode;
       } finally { await leaveAll([R]); }
     });
@@ -737,7 +739,7 @@ function trackItems(bot) {
         await A.dbg({ cmd: 'match', score: 2, inter: 1.2 });
         const P = laneOf('base');
         const sc = await C.state();
-        assert(eq(A.join0.slots, [WI.halberd]) && eq(B.join0.slots, [WI.claws]) && eq(sc.slots, [WI.fists]), '武器欄應該是 [戟與盾]、[利爪]、[拳頭]（手槍不帶進場）：' + J([A.join0.slots, B.join0.slots, sc.slots]));
+        assert(eq(A.join0.slots, [WI.halberd]) && eq(B.join0.slots, [WI.claws, WI.lance]) && eq(sc.slots, [WI.fists]), '武器欄應該是 [戟與盾]、[利爪、硬血長矛]（V0.8.1 的長矛是近戰）、[拳頭]（夜宴和手槍不帶進場）：' + J([A.join0.slots, B.join0.slots, sc.slots]));
         for (const it of A.items) assert([KIND.med, KIND.armor].indexOf(it[3]) >= 0, '近戰競技只該出現急救包和護甲：' + J(it));
         await A.ready(); await B.ready(); await A.tp(P.x, P.y, 0); await B.tp(P.x + 30, P.y, Math.PI); await sleep(100); A.clear();
         assert(eq(A.me.th, [0, 0]), '不該有投擲物');
@@ -964,7 +966,7 @@ function trackItems(bot) {
 
       await test('用存好的配置加入對戰（join 帶 slot）：伺服器用資料庫裡那一組，使用次數 +1 並記為目前選用', async () => {
         const r = await X.join({ mode: 'ffa', map: 'city', slot: 1, loadout: P2 });
-        assert(r.ok && eq(r.loadout, P1) && r.ch === 'vampire' && eq(r.slots, [WI.claws, WI.nightfeast]), '應該用資料庫裡第 2 組（吸血鬼），不是封包裡夾帶的那組：' + J(r.loadout));
+        assert(r.ok && eq(r.loadout, P1) && r.ch === 'vampire' && eq(r.slots, [WI.claws, WI.nightfeast, WI.lance]), '應該用資料庫裡第 2 組（吸血鬼），不是封包裡夾帶的那組：' + J(r.loadout));
         const p = (await X.call('profile')).profile;
         assert(p.loadouts[1].uses === 1 && p.active === 1 && eq(p.favLoadout, { slot: 1, name: '吸血鬼', uses: 1 }), '使用次數或目前選用沒有更新：' + J([p.loadouts[1], p.active, p.favLoadout]));
         assert(p.loadouts.filter((l) => l.uses > 0).length === 1, '其他組的使用次數不該變');
@@ -1374,9 +1376,9 @@ function trackItems(bot) {
       const ja = await A.join(Object.assign({ loadout: lo() }, room)), jb = await B.join(Object.assign({ loadout: lo() }, room));
 
       await test('正式伺服器沒有測試指令：dbg 完全沒有作用；不指定模式加入的也是正式的自由混戰房', async () => {
-        assert(ja.ok && jb.ok && ja.room === jb.room && ja.legacy === false && ja.ch === 'vampire' && eq(ja.slots, [WI.claws, WI.nightfeast]), '加入資訊不對：' + J(ja));
+        assert(ja.ok && jb.ok && ja.room === jb.room && ja.legacy === false && ja.ch === 'vampire' && eq(ja.slots, [WI.claws, WI.nightfeast, WI.lance]), '加入資訊不對：' + J(ja));
         const C = mk('沒指定模式', port); const jc = await C.join({});
-        assert(jc.ok && jc.mode === 'ffa' && jc.legacy === false && jc.free === false && jc.ch === CH.defaultId && eq(jc.slots, [WI.claws, WI.nightfeast]), '不指定模式應該是正式的自由混戰房（不是自由軍火的測試房）：' + J(jc));
+        assert(jc.ok && jc.mode === 'ffa' && jc.legacy === false && jc.free === false && jc.ch === CH.defaultId && eq(jc.slots, [WI.claws, WI.nightfeast, WI.lance]), '不指定模式應該是正式的自由混戰房（不是自由軍火的測試房）：' + J(jc));
         C.leave();
         await A.waitFor(() => A.snap && A.row(A.id) && B.snap && B.row(A.id) && A.match[0] === 1, 1500, '快照');
         await A.waitFor(() => A.roster && A.roster.length === 2, 1500, '第三個人離開後名單更新');   // 等名單穩定再比對前後

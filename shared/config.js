@@ -11,7 +11,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
   return {
-    VERSION: '0.8.0',
+    VERSION: '0.8.1',
     TICK_RATE: 30,            // 伺服器每秒模擬次數（同時也是快照頻率）
     DT: 1 / 30,
     TILE: 16,                 // 一格地磚的像素大小
@@ -73,8 +73,9 @@
     // CSKILL 是 V 鍵：V0.4～V0.6 是角色專屬技能，V0.7 起技能都在 Q / E / C、這一位沒有作用；
     //        V0.8 起是角色的「附屬技能」（角色資料的 aux，例如巫妖的空間巫術），沒有附屬技能的角色按了照樣沒反應
     // SWAP 是 X 鍵（V0.8）：有兩套技能組的角色（角色資料的 sets，例如巫妖）按一下換一套；其他角色按了沒反應
-    IN: { UP: 1, DOWN: 2, LEFT: 4, RIGHT: 8, SPRINT: 16, FIRE: 32, ALT: 64, SKILL: 128, SKILL2: 256, SKILL3: 512, THROW: 1024, CSKILL: 2048, FLY: 4096, SWAP: 8192 },
-    IN_MAX: 16383,
+    // ULT 是 R 鍵（V0.8.1）：角色的「終結技」（角色資料的 ult，例如吸血鬼的開幕）；R 原本的裝填照樣有（瀏覽器兩個都送）
+    IN: { UP: 1, DOWN: 2, LEFT: 4, RIGHT: 8, SPRINT: 16, FIRE: 32, ALT: 64, SKILL: 128, SKILL2: 256, SKILL3: 512, THROW: 1024, CSKILL: 2048, FLY: 4096, SWAP: 8192, ULT: 16384 },
+    IN_MAX: 32767,
     // 快照中的玩家狀態旗標
     FL: {
       ALIVE: 1, INVULN: 2, BLOCK: 4, RELOAD: 8, CHARGE: 16, CHARGED: 32, MOVING: 64, SPRINT: 128,
@@ -94,7 +95,9 @@
       CURSE2: 8388608,
       WHISPER: 16777216,      // 被「古老的窸窣」罩住：視野變暗、移動變慢
       FEAR: 33554432,         // 混亂（響徹雲霄的恐懼）：受到的傷害增加、不能施放技能
-      LINK: 67108864          // 被「融合之線」串著：受到的傷害會傳給串在一起的其他人
+      LINK: 67108864,         // 被「融合之線」串著：受到的傷害會傳給串在一起的其他人
+      // ---- V0.8.1 ----
+      HBLOOD: 134217728       // 身上的「硬血甲冑」還有剩（吸血鬼的杯中滿溢：多一條特殊護甲條）
     }
   };
 });

@@ -58,7 +58,7 @@
 
   // 角色被動（血宴）的面板：換角色時重建一次。層數條上的刻度 = 各項增益的門檻（金色那一條 = 角色技能要幾層）；
   // 下面一排是每一項增益（沒到門檻是暗的）和目前有的減益。
-  var BUFF_COL = ['#e5484d', '#ff6b7a', '#f2c037', '#f2c037'], DEBUFF_COL = ['#6a7186', '#74389f', '#b0162a', '#b0162a'];
+  var BUFF_COL = ['#e5484d', '#ff6b7a', '#f2c037', '#c8102e'], DEBUFF_COL = ['#6a7186', '#74389f', '#b0162a', '#b0162a'];
   var bloodChips = [];
   function buildBlood(P, skill) {
     var ticks = el['hud-blood-ticks'], box = el['hud-blood-states'], i, t, s;
@@ -70,7 +70,7 @@
     for (i = 0; i < P.buffs.length; i++) { t = document.createElement('i'); t.style.left = (P.buffs[i].at / P.max * 100) + '%'; ticks.appendChild(t); }
     if (skill && skill.cost) { t = document.createElement('i'); t.className = 'cost'; t.style.left = (skill.cost / P.max * 100) + '%'; ticks.appendChild(t); }
     for (i = 0; i < P.buffs.length; i++) {
-      s = document.createElement('span'); s.className = 'buff'; s.textContent = P.buffs[i].at + ' ' + P.buffs[i].name; s.title = P.buffs[i].desc || '';
+      s = document.createElement('span'); s.className = 'buff' + (P.buffs[i].keep ? ' keep' : ''); s.textContent = P.buffs[i].at + ' ' + P.buffs[i].name; s.title = (P.buffs[i].desc || '') + (P.buffs[i].keep ? '（到過一次就保留到死亡）' : '');
       box.appendChild(s); bloodChips.push({ node: s, bit: 1 << i, col: BUFF_COL[i] });
     }
     for (i = 0; i < P.debuffs.length; i++) {
@@ -94,7 +94,8 @@
         'hud-blood', 'hud-blood-icon', 'hud-blood-name', 'hud-blood-num', 'hud-blood-max', 'hud-blood-hunger', 'hud-blood-bar', 'hud-blood-ticks', 'hud-blood-starve', 'hud-blood-states',
         'hud-devour', 'hud-devour-icon', 'hud-devour-name', 'hud-devour-pips', 'hud-devour-note', 'hud-devour-bar',
         'hud-lich', 'hud-lich-icon', 'hud-lich-name', 'hud-lich-note', 'hud-lich-bar', 'hud-skills',
-        'hud-aux', 'hud-aux-icon', 'hud-aux-cd', 'hud-aux-num', 'hud-aux-name', 'hud-set', 'hud-set-icon', 'hud-set-num', 'hud-set-name'].forEach(function (id) { el[id] = $(id); });
+        'hud-aux', 'hud-aux-icon', 'hud-aux-cd', 'hud-aux-num', 'hud-aux-name', 'hud-set', 'hud-set-icon', 'hud-set-num', 'hud-set-name',
+        'hud-ult', 'hud-ult-icon', 'hud-ult-cd', 'hud-ult-num', 'hud-ult-name', 'hud-hb-num', 'hud-hb-bar'].forEach(function (id) { el[id] = $(id); });
       for (var i = 0; i < 3; i++) ['hud-skill-', 'hud-skill-icon-', 'hud-skill-cd-', 'hud-skill-num-', 'hud-skill-name-'].forEach(function (p) { el[p + i] = $(p + i); });
 
       // 主畫面：加入
@@ -192,6 +193,10 @@
       set('hud-ar-num', String(Math.ceil(ar)));
       width('hud-ar-bar', ar / amax);
       cls(el['hud-hp'], 'no-armor', ar <= 0);
+      // 硬血甲冑（V0.8.1，吸血鬼的杯中滿溢）：特殊護甲條，有的時候才顯示
+      var hbm = s.hbm || 0, hb = s.hb || 0;
+      cls(el['hud-hp'], 'has-hb', hbm > 0);
+      if (hbm > 0) { set('hud-hb-num', String(Math.ceil(hb))); width('hud-hb-bar', hb / hbm); }
       if (armorHitT > 0) { armorHitT -= s.dt; if (armorHitT <= 0) cls(el['hud-hp'], 'armor-hit', false); }
       // ---- 角色被動（血宴）：層數、增益與減益、飢餓倒數。沒有被動的角色整塊不顯示
       var P = (s.char && s.char.passive) || null, bpid = P ? s.char.id : '';
@@ -205,8 +210,11 @@
           last.bps = ps;
           for (bi = 0; bi < bloodChips.length; bi++) { var bc = bloodChips[bi], bon = !!(ps & bc.bit); cls(bc.node, 'on', bon); bc.node.style.background = bon ? bc.col : ''; }
         }
-        // 倒數：有增益而且這個被動會掉階 → 幾秒後掉回上一階段；沒有增益 → 幾秒後多一項減益
-        var falling = P.stepDown > 0 && (ps & 0x0f) !== 0, span = falling ? P.stepDown : P.starve;
+        // 倒數：層數到了某一項增益的門檻而且這個被動會掉階 → 幾秒後掉回上一階段；沒有 → 幾秒後多一項減益
+        // （V0.8.1：保留到死亡的增益「杯中滿溢」不看層數，所以照層數判斷，不看 ps）
+        var topOn = false;
+        for (bi = 0; bi < P.buffs.length; bi++) if (P.buffs[bi].at > 0 && bl >= P.buffs[bi].at) topOn = true;
+        var falling = P.stepDown > 0 && topOn, span = falling ? P.stepDown : P.starve;
         var more = falling || stage < P.debuffs.length, nextIn = !more ? 0 : Math.max(0, (falling ? P.stepDown : P.starve * (stage + 1)) - bh), htxt = '';
         if (!s.alive) htxt = '';
         else if (!more) htxt = '飢餓到極限';
@@ -283,6 +291,14 @@
         for (i = 0; i < kids.length; i++) cls(kids[i], 'on', i === pos);
         last.slot = pos;
       }
+      // 還沒解鎖的武器（V0.8.1 硬血長矛要「杯中滿溢」）：那一格變暗、打上鎖
+      var lockSig = '';
+      if (s.char && s.char.locks) for (i = 0; i < slots.length; i++) lockSig += PA.CHARACTERS.weaponUnlocked(s.char, W[slots[i]] ? W[slots[i]].id : '', s.ps || 0) ? '1' : '0';
+      if (last.lockSig !== lockSig + '|' + sig) {
+        last.lockSig = lockSig + '|' + sig;
+        var sk2 = el['hud-slots'].children;
+        for (i = 0; i < sk2.length; i++) cls(sk2[i], 'locked', lockSig.charAt(i) === '0');
+      }
 
       // ---- Q / E / C 三個技能欄（角色的主動技能）：冷卻遮罩由下往上退；蓄力時下面的條由左往右；瞄準眉心開著時條由右往左退
       var skills = s.skills || [], cds = s.cds || [], charging = s.sk === 1, ss = s.ss === undefined ? -1 : s.ss, fo = s.fo || 0, foDur = 0, held, bar = -1;
@@ -327,6 +343,26 @@
       }
       width('hud-skill-bar', charging ? s.ch : (bar >= 0 ? bar : (foDur ? fo / foDur : 0)));
       cls(el['hud-skills'], 'mute', (s.fe || 0) > 0 && s.alive);      // 混亂中（V0.8）：技能全部不能放
+
+      // ---- 終結技（R，V0.8.1）：有的角色才顯示。要被動的某一項增益才能用：還沒解鎖就不亮，圖示上寫還差幾層
+      var udef = (s.char && s.char.ult && s.uc >= 0) ? s.char.ult : null, uidk = udef ? s.char.id : '';
+      if (last.ult !== uidk) {
+        last.ult = uidk;
+        cls(el['hud-ult'], 'hidden', !udef);
+        el['hud-ult-name'].textContent = udef ? udef.name : '';
+        el['hud-ult'].title = udef ? (udef.name + '（R）' + (udef.desc ? '：' + udef.desc : '')) : '';
+        if (udef) drawIcon(el['hud-ult-icon'], 'cskill', s.char.id + ':' + udef.uid);
+      }
+      if (udef) {
+        var ucd = Math.max(0, s.uc || 0), uch = udef.cooldown > 0 ? Math.round(Math.min(1, ucd / udef.cooldown) * 100) : 0;
+        var uOpen = PA.CHARACTERS.ultUnlocked(s.char, s.ps || 0), uTier = udef.tier >= 0 && s.char.passive ? s.char.passive.buffs[udef.tier] : null;
+        var uLack = uOpen || !uTier ? 0 : Math.max(1, uTier.at - (s.bl || 0)), uOn = (s.cfu === udef.uid && (s.cf || 0) > 0);
+        if (last.ucdh !== uch) { last.ucdh = uch; el['hud-ult-cd'].style.height = uch + '%'; }
+        set('hud-ult-num', ucd > 0.05 ? (ucd >= 1 ? String(Math.ceil(ucd)) : ucd.toFixed(1)) : (uLack > 0 ? '-' + uLack : ''));
+        cls(el['hud-ult'], 'lack', uLack > 0);
+        cls(el['hud-ult'], 'held', uOn);
+        cls(el['hud-ult'], 'ready', ucd <= 0.05 && uLack <= 0 && s.sk === 0 && s.alive && !(s.fe > 0) && !uOn);
+      }
 
       // ---- 附屬技能（V，V0.8）：有的角色才顯示
       var adef = (s.char && s.char.aux && s.vc >= 0) ? s.char.aux : null, aid = adef ? s.char.id : '';

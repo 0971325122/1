@@ -27,7 +27,13 @@
   // 快照第 8 欄是「正在做的動作」。滯空與落地硬直期間位置和方向也由伺服器決定。
   function actOf(row) { return (row && row[7]) || 0; }
   // 角色技能的強化作用中（伺服器用旗標告訴我們）：移動預測要乘上同一個倍率
-  function buffMove(f) { var k = (f & FL.BUFF) && Net.char ? PA.CHARACTERS.skillOfKind(Net.char, 'buff') : null; return k ? k.moveMult : 1; }
+  // V0.8.1：終結技（開幕）的強化也是同一個旗標；是哪一招看伺服器送的 cfu，還沒送到就找角色身上的 buff 或終結技
+  function buffMove(f) {
+    if (!(f & FL.BUFF) || !Net.char) return 1;
+    var C = PA.CHARACTERS, ch = Net.char, mm = Net.me, k = mm && mm.cfu >= 0 ? C.skillByUid(ch, mm.cfu) : null;
+    if (!k || (k.kind !== 'buff' && !k.ult)) k = C.skillOfKind(ch, 'buff') || ch.ult;
+    return k && k.moveMult ? k.moveMult : 1;
+  }
   // 角色被動（血之歡喜）的增益、減益也會改移動速度：狀態在自己那一列的第 9 欄，換算用和伺服器同一個函式
   function passMove() {
     var P = Net.char && Net.char.passive, ps = Net.mine ? (Net.mine[8] || 0) : 0;
@@ -109,7 +115,7 @@
   }
 
   function resetWorld() {
-    Net.me = null; Net.mine = null; Net.supplies = 0; Net.items = []; Net.smokes = []; Net.fogs = []; Net.frosts = []; Net.grenades = [];
+    Net.me = null; Net.mine = null; Net.supplies = 0; Net.items = []; Net.smokes = []; Net.fogs = []; Net.frosts = []; Net.grenades = []; Net.mists = [];
     Net.zones = []; Net.links = [];
     snaps = []; base = null; pending = []; seq = 0; errX = errY = 0; switchAt = -1e9; wInit = false;
     pred.st = (Net.eq && Net.eq.stMax) || CFG.STAMINA_MAX; pred.ex = 0; pred.moving = false; pred.sprinting = false;
@@ -219,6 +225,7 @@
     // V0.8（巫妖）留在場上的東西 [{id, kind(1 火浪 2 漩渦 3 安息之臂 4 黑影), x, y, r, until, born, o(施放者), shade(陰影放的), ang, arc, p1}]
     zones: [],
     links: [],                            // 融合之線 [{until, o(施放者), share(傳遞比例 %), ids(串著的人)}]
+    mists: [],                            // 血液擴散的血霧（V0.8.1）[{x, y, r, until, born, o(主人)}]
     grenades: [],                         // 最新快照的投擲物原始資料 [[id, code, x, y]]（畫面請用 grenadeList()）
     latestTick: 0,
     kickMsg: '',
@@ -351,6 +358,12 @@
       return cdOut;
     },
     myAct: function () { return actOf(Net.mine); },
+    // 這把武器現在能不能用（V0.8.1）：角色資料的 locks 寫了要被動的第幾項增益，那一項在自己那一列的第 9 欄
+    weaponOpen: function (idx) {
+      var ch = Net.char, w = PA.WEAPONS[idx];
+      if (!ch || !ch.locks || !w) return true;
+      return PA.CHARACTERS.weaponUnlocked(ch, w.id, Net.mine ? (Net.mine[8] || 0) : 0);
+    },
     switchWeapon: function (idx) {
       var w = PA.WEAPONS[idx];
       if (!Net.joined || Net.reconnecting || !w || idx === localW) return false;
@@ -358,6 +371,7 @@
       if (Net.mode && Net.mode.guns === false && w.type === 'gun') return false;
       if (Net.slots && Net.slots.indexOf(idx) < 0) return false;                          // 不在目前配置裡
       if (w.charOnly && !Net.slots && (!Net.char || w.charOnly !== Net.char.id)) return false;   // 別的角色的專屬武器
+      if (!Net.weaponOpen(idx)) return false;                                             // 還沒解鎖（V0.8.1 硬血長矛要「杯中滿溢」）
       if (Net.me && Net.me.sk !== 0) return false;                                        // 蓄力中伺服器不會讓你換
       if (carried(Net.mine)) return false;                               // 抓取、被壓制、衝刺中也不行
       if (!online()) return false;
@@ -482,7 +496,7 @@
 
     // --- 換地圖（下一回合）：這個快照的位置已經是新地圖上的，先換圖、丟掉舊的快照與預測 ---
     if (s.e) for (i = 0; i < s.e.length; i++) if (s.e[i][0] === 'map') {
-      snaps = []; pending = []; errX = errY = 0; Net.mine = null; Net.items = []; Net.smokes = []; Net.fogs = []; Net.frosts = []; Net.zones = []; Net.links = [];
+      snaps = []; pending = []; errX = errY = 0; Net.mine = null; Net.items = []; Net.smokes = []; Net.fogs = []; Net.frosts = []; Net.zones = []; Net.links = []; Net.mists = [];
       setMap(s.e[i][1], true);
     }
 
@@ -542,6 +556,15 @@
       var lk = [], tl = t / 1000;
       for (i = 0; i < s.lk.length; i++) lk.push({ until: tl + s.lk[i][0], o: s.lk[i][1] || 0, share: s.lk[i][2] || 0, ids: s.lk[i].slice(3) });
       Net.links = lk;
+    }
+    if (s.ms) {                                             // V0.8.1：血液擴散留下的血霧（清單有變才會送）。原本就在的那幾片保留出現的時間
+      var ms = [], tm = t / 1000, oldm = Net.mists || [], mj;
+      for (i = 0; i < s.ms.length; i++) {
+        var mr = s.ms[i], mo = { x: mr[0], y: mr[1], r: mr[2], until: tm + mr[3], born: tm, o: mr[4] || 0 };
+        for (mj = 0; mj < oldm.length; mj++) if (oldm[mj].x === mo.x && oldm[mj].y === mo.y && oldm[mj].o === mo.o) { mo.born = oldm[mj].born; break; }
+        ms.push(mo);
+      }
+      Net.mists = ms;
     }
 
     // --- 名單 / 排行榜 ---

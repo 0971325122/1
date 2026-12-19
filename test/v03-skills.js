@@ -365,7 +365,7 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
     const P = join(r2, '配'); P.room = r2;
     r2.debug(P, { cmd: 'loadout', loadout: { p: 'rifle', s: 'fists', k: ['dragon', 'execute', 'pound'], t: 'frag' } });
     run(r2, 3);
-    assert(P.chr.id === 'vampire' && P.slots.join() === [WI.claws, WI.nightfeast].join() && P.snap.me.ks.join() === ',,' && P.snap.me.cds[2] === 0, '舊配置 → 吸血鬼（V0.7.1：利爪和夜宴、C 永恆血夜）：' + JSON.stringify([P.chr.id, P.slots, P.snap.me.ks, P.snap.me.cds]));
+    assert(P.chr.id === 'vampire' && P.slots.join() === [WI.claws, WI.nightfeast, WI.lance].join() && P.snap.me.ks.join() === ',,' && P.snap.me.cds[2] === 0, '舊配置 → 吸血鬼（V0.7.1：利爪和夜宴、C 永恆血夜；V0.8.1 多第三把硬血長矛）：' + JSON.stringify([P.chr.id, P.slots, P.snap.me.ks, P.snap.me.cds]));
     assert(r2.info(P).fk === undefined, '加入資訊不再帶拳頭技能');
     r2.debug(P, { cmd: 'kit', w: ['rifle', 'fists'], k: ['dragon', 'execute', 'pound'] }); run(r2, 3);
     assert(P.slots.join() === [WI.rifle, WI.fists].join() && P.snap.me.ks.join() === 'dragon,execute,pound', '測試指令：' + JSON.stringify([P.slots, P.snap.me.ks]));

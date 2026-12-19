@@ -475,6 +475,14 @@ class Bot {
       this.aimD = aux.range; this.skillOk = false; this.stats.skills++;
       return { bits: bits | IN.CSKILL, move: { dir: this.awayDir(toQ) }, sprint: true };
     }
+    // --- V0.8.1：終結技（吸血鬼的開幕，R）——解鎖了、冷卻好了、目標在搆得到的地方而且準心對著他、中間沒牆、他沒被別人壓制也不是無敵 ---
+    const ult = skills ? p.chr.ult : null;
+    if (ult && !p.fear && !p.bn && !p.od && now >= p.ccd[ult.cdUid] && now >= p.lockUntil && now >= p.stunUntil && this.skillOk && !(this.prevBits & IN.ULT) &&
+        W.CHARACTERS.ultUnlocked(p.chr, p.bf ? p.bf.mask : 0) && dist <= ult.range - 6 && aimErr < 0.2 && !q.grabbedBy && !q.air &&
+        now >= q.grabImmuneUntil && now >= q.invulnUntil && room.map.lineOfSight(p.x, p.y, q.x, q.y)) {
+      this.aimD = dist; this.skillOk = false; this.stats.skills++;
+      return { bits: bits | IN.ULT, move: null, sprint: false };
+    }
     if (skills && p.chr.sets && now >= this.swapAt) {
       const first = this.swapAt === 0;
       this.swapAt = now + 4 + this.rnd() * 5;
@@ -619,6 +627,8 @@ class Bot {
       case 'empower': return dist < 70 && room.map.lineOfSight(p.x, p.y, q.x, q.y) ? { move: { x: q.x, y: q.y } } : null;
       case 'transfuse': return p.bf && p.bf.n >= k.minCost && (p.hp < p.maxHp * 0.55 || p.bf.stage > 0) ? { move: null } : null;
       case 'frenzy': return WEAPONS[p.w].type === 'gun' && dist <= WEAPONS[p.w].range * 0.85 && clear() ? { move: null } : null;
+      // V0.8.1（吸血鬼）：血液擴散——血團飛得到、對準了、中間沒牆（直接砸在人身上炸開）
+      case 'diffuse': return dist >= 24 && dist <= k.range * 0.9 && aimErr < 0.15 && clear() ? { move: null } : null;
       // V0.7.2（溫迪戈）：啃食——等級夠了、目標貼身、抓得到（沒被抓、沒剛被放開、不是無敵）；
       // 超速進擊——目標在附近、中間沒牆就開（遠一點是衝過去，貼身是直接盾擊；長戟擲出去的時候也只剩盾擊能打）
       case 'gnaw':

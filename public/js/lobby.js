@@ -287,7 +287,11 @@
       if (w.chain) out.push(['連段', w.chain.length + ' 段']);
       if (w.shield && w.charOnly) {                               // 角色專屬的盾（戟與盾）：舉起來擋多寬、擋多少
         var immune = !w.braceBullet && !w.braceSniper && !w.braceMelee && !w.braceSkill;
-        out.push(['舉盾（右鍵）', '正面 ' + w.braceArc + '° 內' + (immune ? '免疫攻擊' : '大幅減傷') + (w.passiveArc > 0 ? '' : '；沒舉起來不減傷')]);
+        var GN = { bullet: '子彈', melee: '近戰普攻', skill: '技能', explosion: '爆炸', grab: '抓取' };
+        var gd = w.guards ? w.guards.map(function (g) { return GN[g] || g; }) : null;       // 盾只擋哪幾種（V0.8.1）
+        var miss = w.guards ? Object.keys(GN).filter(function (g) { return w.guards.indexOf(g) < 0; }).map(function (g) { return GN[g]; }) : [];
+        out.push(['舉盾（右鍵）', '正面 ' + w.braceArc + '° 內' + (immune ? '免疫' : '大幅減輕') + (gd ? gd.join('和') : '攻擊') + (immune ? '' : '的傷害') +
+          (miss.length ? '；' + miss.join('、') + '擋不住' : '') + (w.passiveArc > 0 ? '' : '；沒舉起來不減傷')]);
         out.push(['舉盾時移動', '×' + num(w.braceMoveMult, 2) + '，不能衝刺']);
       }
     }
@@ -389,6 +393,19 @@
       out.push(['血宴', '獲得的層數 ×' + num(k.feastMult, 2)]);
       var fd = c && c.passive && c.passive.debuffs ? c.passive.debuffs[(k.after || 1) - 1] : null;
       out.push(['結束後', '立刻進入' + (fd ? '「' + fd.name + '」' : '第 ' + num(k.after) + ' 項減益') + '（再造成傷害就清除）']);
+    } else if (k.kind === 'diffuse') {                      // 血液擴散（V0.8.1，吸血鬼的夜宴 E）
+      out.push(['血團', '朝準心方向飛，最遠 ' + num(k.range) + ' px（' + num(k.speed) + ' px/秒）；撞到敵人、牆或飛到最遠時炸開']);
+      out.push(['炸開', '半徑 ' + num(k.radius) + ' px，每人 ' + num(k.damage) + ' 傷害' + (k.walls ? '（牆擋得住）' : '')]);
+      if (k.bleedDps > 0) out.push(['流血', '每秒 ' + num(k.bleedDps) + ' 生命，' + num(k.bleedTime) + ' 秒（無視護甲；再中只重新計時，不疊加）']);
+      out.push(['血霧', '殘留 ' + num(k.mistTime) + ' 秒、半徑 ' + num(k.mistRadius) + ' px：每秒 ' + num(k.mistDps) + ' 生命，移速 −' + num(k.mistSlow * 100) + '%']);
+      out.push(['血宴', '造成的傷害照樣累積']);
+    } else if (k.kind === 'opening') {                      // 開幕（V0.8.1，吸血鬼的終結技 R）
+      var otr = c && c.passive && k.tier >= 0 ? c.passive.buffs[k.tier] : null, ototal = k.slashDamage * k.slashes + k.finishDamage;
+      if (otr) out.push(['解鎖', '「' + otr.name + '」（' + otr.at + ' 層）之後，保留到死亡']);
+      out.push(['強化', num(k.buffTime) + ' 秒：造成的傷害 ×' + num(k.dealt, 2) + '、受到的傷害 ×' + num(k.taken, 2) + '、移速 ×' + num(k.moveMult, 2)]);
+      out.push(['目標', '準心方向的一名敵人：離自己 ' + num(k.range) + ' px 內、離瞄準線 ' + num(k.pick) + ' px 內，中間不能隔著牆']);
+      out.push(['處決', '閃到面前壓制在地：' + k.slashes + ' 刀各 ' + num(k.slashDamage) + '，' + num(k.finishAt, 2) + ' 秒最後一擊 ' + num(k.finishDamage) + ' + 對方已失去生命的 ' + num(k.finishMissing * 100) + '%（基本共 ' + num(ototal) + '，都再吃強化的倍率）']);
+      out.push(['沒有目標', '不發動、不進冷卻']);
     } else if (k.kind === 'gnaw') {                         // 主動的食人巫術（V0.7.2，溫迪戈）
       var hg = c && c.hunger, gt = hg && k.level ? hg.tiers[k.level - 1] : null;
       if (gt) out.push(['解鎖', '「' + hg.name + '」第 ' + k.level + ' 級（同一條命吃掉 ' + gt.at + ' 人）']);
@@ -398,7 +415,7 @@
       out.push(['沒抓到人的冷卻', num(k.whiffCooldown) + ' 秒']);
     } else if (k.kind === 'onslaught') {                    // 超速進擊（V0.7.2，溫迪戈）
       out.push(['持續', num(k.duration) + ' 秒（結束後才開始冷卻）']);
-      out.push(['盾', '自動舉起、放不下來（正面免疫攻擊）']);
+      out.push(['盾', '自動舉起、放不下來（正面免疫普攻和子彈）']);
       out.push(['移動速度', '×' + num(k.moveMult, 2) + '（舉盾的減速不算）']);
       out.push(['盾擊', '攻擊鍵：' + num(k.bashDamage) + ' 傷害並擊退' + (k.bashStun ? '，暈眩 ' + num(k.bashStun, 2) + ' 秒' : '') + '，每 ' + num(k.bashCooldown, 2) + ' 秒一下，身前 ' + num(k.bashRange) + ' px（' + num(k.bashArc) + '°）']);
       out.push(['期間', '不能放其他技能']);
@@ -476,6 +493,8 @@
       add(wb, add(h('div', 'lb-codex-head'), h('span', 'key', String(wi + 1)), icon('weapon', w.id, 24), h('b', null, w.name),
         h('span', 'dim', (w.charOnly ? '專屬' : '') + (w.type === 'gun' ? '遠程武器' : '近戰武器') + (wi === 0 ? '（進場拿在手上）' : ''))));
       if (w.trait) add(wb, h('div', 'lb-desc', w.trait));
+      var wlk = c.locks && c.locks.hasOwnProperty(w.id) && c.passive ? c.passive.buffs[c.locks[w.id]] : null;     // 要被動的某一項增益才能用（V0.8.1 硬血長矛）
+      if (wlk) add(wb, h('div', 'lb-desc dim', '🔒「' + wlk.name + '」（' + wlk.at + ' 層）之後才能用，保留到死亡'));
       add(wb, statLine(weaponStats(w)));
       add(info, wb);
       var wsk = (c.weaponSkills && c.weaponSkills[w.id]) || [];  // 跟著這把武器的技能（V0.7.1）：拿著它的時候才在 Q / E / C
@@ -501,6 +520,7 @@
       });
     }
     if (c.aux) { anyK = true; add(info, charSkillCard(c, c.aux, CH.auxKey || 'V')); }      // 附屬技能（V0.8）
+    if (c.ult) { anyK = true; add(info, charSkillCard(c, c.ult, CH.ultKey || 'R')); }      // 終結技（V0.8.1）
     if (!anyK) add(info, h('div', 'lb-desc dim', '這個角色沒有主動技能（Q／E／C 沒有作用）。'));
     if (c.curse) {                                             // 被動「古老巫術」（V0.8）：咒印
       var cu = c.curse, cb = h('div', 'lb-char-skill');
@@ -646,6 +666,7 @@
       (cc.skills || []).forEach(function (k, i) { if (k) add(box, skillChip(cc, k, i)); });
       if (cc.sets) cc.sets.list.forEach(function (gs) { gs.own.forEach(function (k, i) { if (k) add(box, skillChip(cc, k, i)); }); });      // 兩套技能組（V0.8）
       if (cc.aux) add(box, chip('cskill', cc.id + ':' + cc.aux.uid, cc.aux.name, CH.auxKey || 'V'));
+      if (cc.ult) add(box, chip('cskill', cc.id + ':' + cc.ult.uid, cc.ult.name, CH.ultKey || 'R'));
     }
     add(box, chip('throw', d.t, d.t && TH[d.t] ? TH[d.t].name : '不帶投擲物'));
     ['h', 'b', 'x'].forEach(function (slot) { var id = d.e && d.e[slot]; if (id && EQ[id]) add(box, chip('equip', id, EQ[id].name)); });
@@ -823,6 +844,7 @@
       add(b, charPreview(c.id, 48), h('span', 'lb-card-name', c.name), h('span', 'lb-card-sub', charWeapons(c).map(function (w) { return w.name; }).join('、') || '拳頭'));
       if (c.sets) c.sets.list.forEach(function (gs) { var gk = keysOf(gs.own); if (gk.length) wl.push(gs.name + '　' + gk.join('　')); });      // 兩套技能組（V0.8）：一套一行
       if (c.aux) wl.push((CH.auxKey || 'V') + '：' + c.aux.name);
+      if (c.ult) wl.push((CH.ultKey || 'R') + '：' + c.ult.name);
       wl.forEach(function (line) { add(b, h('span', 'lb-card-sub', line)); });
       var pas = [c.passive, c.resist, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade].filter(Boolean).map(function (x) { return x.name; });
       add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : '沒有主動技能')), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (c.curse || c.shade ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));

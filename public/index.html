@@ -59,9 +59,10 @@
           <div class="row"><canvas id="hud-lich-icon" width="12" height="12"></canvas><span class="lbl" id="hud-lich-name">陰影</span><span id="hud-lich-note"></span></div>
           <div class="bar thin"><i id="hud-lich-bar"></i></div>
         </div>
-        <div class="row"><span class="lbl">HP</span><b id="hud-hp-num">100</b><span class="lbl ar">護甲</span><b id="hud-ar-num">0</b></div>
+        <div class="row"><span class="lbl">HP</span><b id="hud-hp-num">100</b><span class="lbl ar">護甲</span><b id="hud-ar-num">0</b><span class="lbl hb">血甲</span><b id="hud-hb-num" class="hb">0</b></div>
         <div class="bar"><i id="hud-hp-bar"></i></div>
         <div class="bar thin"><i id="hud-ar-bar"></i></div>
+        <div class="bar thin hb"><i id="hud-hb-bar"></i></div>
         <div class="bar thin"><i id="hud-st-bar"></i></div>
       </div>
 
@@ -72,6 +73,7 @@
           <div class="skill" id="hud-skill-2"><div class="skill-icon"><canvas id="hud-skill-icon-2" width="28" height="28"></canvas><i id="hud-skill-cd-2"></i><b id="hud-skill-num-2"></b></div><div class="skill-text"><span class="key">C</span> <span id="hud-skill-name-2"></span></div></div>
           <div class="skill cskill hidden" id="hud-fly"><div class="skill-icon"><canvas id="hud-fly-icon" width="28" height="28"></canvas><i id="hud-fly-cd"></i><b id="hud-fly-num"></b></div><div class="skill-text"><span class="key">空白</span> <span id="hud-fly-name"></span></div></div>
           <div class="skill cskill hidden" id="hud-aux"><div class="skill-icon"><canvas id="hud-aux-icon" width="28" height="28"></canvas><i id="hud-aux-cd"></i><b id="hud-aux-num"></b></div><div class="skill-text"><span class="key">V</span> <span id="hud-aux-name"></span></div></div>
+          <div class="skill cskill hidden" id="hud-ult"><div class="skill-icon"><canvas id="hud-ult-icon" width="28" height="28"></canvas><i id="hud-ult-cd"></i><b id="hud-ult-num"></b></div><div class="skill-text"><span class="key">R</span> <span id="hud-ult-name"></span></div></div>
           <div class="skill cskill hidden" id="hud-set"><div class="skill-icon"><canvas id="hud-set-icon" width="28" height="28"></canvas><b id="hud-set-num"></b></div><div class="skill-text"><span class="key">X</span> <span id="hud-set-name"></span></div></div>
           <div class="skill" id="hud-throw"><div class="skill-icon"><canvas id="hud-throw-icon" width="28" height="28"></canvas><b id="hud-throw-num"></b></div><div class="skill-text"><span class="key">G</span> <span id="hud-throw-name"></span></div></div>
         </div>
@@ -139,6 +141,7 @@
             <div><span class="key">左鍵</span> 攻擊／射擊　<span class="key">右鍵</span> 舉盾／穩定瞄準／輕拋投擲物</div>
             <div><span class="key">1</span><span class="key">2</span><span class="key">3</span> 或滾輪 換武器（角色有幾把就能換幾把）　<span class="key">R</span> 裝填　<span class="key">G</span> 投擲</div>
             <div><span class="key">Q</span><span class="key">E</span><span class="key">C</span> 角色的主動技能（數量看角色；要蓄力的按住、放開發動，蓄力中按右鍵取消）　<span class="key">空白</span> 角色的飛行</div>
+            <div><span class="key">X</span> 換技能組　<span class="key">V</span> 附屬技能　<span class="key">R</span> 終結技（有的角色才有，例如吸血鬼的開幕）</div>
             <div><span class="key">F</span> 補給箱　<span class="key">Tab</span> 排行榜　<span class="key">Esc</span> 設定</div>
           </div>
         </section>

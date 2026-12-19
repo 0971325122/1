@@ -84,6 +84,13 @@ html, body { margin: 0; height: 100%; background: #0c0b11; overflow: hidden; col
 #hud-hp.armor-hit { outline-color: #cfe2f3; }
 #hud-hp.armor-hit #hud-ar-bar { background: #fff; }
 #hud-st-bar { background: var(--blue); }
+/* 硬血甲冑（V0.8.1，吸血鬼的杯中滿溢）：護甲旁邊多一個「血甲」的數字、護甲條下面多一條暗紅的條；沒有的時候整個藏起來 */
+#hud-hp .hb { display: none; }
+#hud-hp.has-hb .hb { display: block; }
+#hud-hp.has-hb span.hb, #hud-hp.has-hb b.hb { display: inline; }
+#hud-hp .lbl.hb { margin-left: 0.5em; }
+#hud-hb-num { font-size: calc(var(--u) * 1.2); color: #ff6b7a; }
+#hud-hb-bar { background: linear-gradient(90deg, #8c1220, #ff2a3c); width: 0; }
 /* 角色被動（吸血鬼的血宴）：疊在生命面板上面。層數條上有門檻的刻度，下面細的那條是飢餓倒數 */
 #hud-blood { margin-bottom: calc(var(--u) * 0.55); padding-bottom: calc(var(--u) * 0.5); border-bottom: 2px dashed var(--line); }
 #hud-blood-icon { width: calc(var(--u) * 1.1); height: calc(var(--u) * 1.1); image-rendering: pixelated; align-self: center; margin-right: 0.3em; }
@@ -106,6 +113,8 @@ html, body { margin: 0; height: 100%; background: #0c0b11; overflow: hidden; col
 #hud-blood-states span.on { color: #14121c; font-weight: 700; border-color: var(--ink); }
 #hud-blood-states span.debuff { display: none; }
 #hud-blood-states span.debuff.on { display: inline; color: #fff; }
+#hud-blood-states span.buff.keep { border-style: double; border-width: 3px; }
+#hud-blood-states span.buff.keep.on { color: #fff; text-shadow: 1px 1px 0 #14121c; box-shadow: 0 0 0 1px #f2c037 inset; }
 /* 溫迪戈的「無止境的飢餓」（V0.7.2）：一格一級（亮了 = 到了那一級），右邊寫吃了幾人、下一級的門檻；下面細的那條是往下一級的進度。
    升級時整塊閃一下（.up），滿級整排變亮紅（.gorged） */
 #hud-devour { margin-bottom: calc(var(--u) * 0.55); padding-bottom: calc(var(--u) * 0.5); border-bottom: 2px dashed var(--line); }
@@ -173,6 +182,9 @@ html, body { margin: 0; height: 100%; background: #0c0b11; overflow: hidden; col
 #hud-slots .slot canvas { width: 100%; height: 100%; image-rendering: pixelated; display: block; }
 #hud-slots .slot span { position: absolute; left: 1px; top: -1px; font-size: calc(var(--u) * 0.65); color: var(--dim); }
 #hud-slots .slot.on { border-color: var(--gold); background: #3a3440; }
+/* 還沒解鎖的武器（V0.8.1 硬血長矛）：變暗，右下角一個鎖 */
+#hud-slots .slot.locked canvas { opacity: 0.3; filter: grayscale(1); }
+#hud-slots .slot.locked::after { content: '🔒'; position: absolute; right: 0; bottom: -2px; font-size: calc(var(--u) * 0.7); line-height: 1; }
 #hud-death { left: 50%; top: 36%; transform: translate(-50%, -50%); text-align: center; text-shadow: 3px 3px 0 var(--ink); }
 .death-title { font-size: calc(var(--u) * 3); color: var(--red); letter-spacing: 0.1em; }
 #hud-death-by { font-size: calc(var(--u) * 1.1); margin: 0.4em 0; }

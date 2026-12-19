@@ -140,7 +140,11 @@ body.touch #settings .set select { min-height: 2.2em; }
 #touch-set { background: rgba(20, 70, 62, 0.78); }
 #touch-set.two { background: rgba(58, 42, 99, 0.78); }
 #touch-set > b { align-items: flex-end; justify-content: flex-end; padding: 0 0.2em; font-size: 0.8em; }
-#touch-aux.hidden, #touch-set.hidden { display: none; }
-#touch.mute #touch-k0, #touch.mute #touch-k1, #touch.mute #touch-k2, #touch.mute #touch-aux, #touch.mute #touch-fly { filter: grayscale(1); opacity: 0.45; }
+/* 終結技（R，V0.8.1 吸血鬼的開幕）：暗紅底的圓鈕；還沒解鎖（.lack）圖示變暗、寫還差幾層 */
+#touch-ult { background: rgba(110, 12, 28, 0.8); border-radius: 50%; }
+#touch-ult.lack canvas { opacity: 0.4; }
+#touch-ult.lack > b { color: #ff6b7a; font-size: 0.8em; }
+#touch-aux.hidden, #touch-set.hidden, #touch-ult.hidden { display: none; }
+#touch.mute #touch-k0, #touch.mute #touch-k1, #touch.mute #touch-k2, #touch.mute #touch-aux, #touch.mute #touch-fly, #touch.mute #touch-ult { filter: grayscale(1); opacity: 0.45; }
 .tpill.cancel { color: #ff8a8f; outline-color: #ff8a8f; pointer-events: none !important; }
 .tpill.cancel.hot { background: rgba(229, 72, 77, 0.6); color: #fff; outline-color: #fff; transform: scale(1.08); }

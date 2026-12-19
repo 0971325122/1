@@ -447,7 +447,7 @@ function runDesktop() {
   P.run(2);
   const codex = P.$('pane-codex').textContent;
   check('圖鑑有角色一欄（吸血鬼、溫迪戈、巫妖、測試角色）', /角色（4）/.test(codex) && /吸血鬼/.test(codex) && /血之歡喜/.test(codex) && /巫妖/.test(codex) && /古老巫術/.test(codex) && /陰影/.test(codex) && /燎原烈火/.test(codex) && /融合之線/.test(codex) && /空間巫術/.test(codex) && !!P.$('codex-chars') && !/基礎體格/.test(codex));
-  check('圖鑑的溫迪戈：專屬武器「戟與盾」、兩個被動、毀滅之戟的說明都列出來', /溫迪戈/.test(codex) && /戟與盾/.test(codex) && /不屈/.test(codex) && /食人巫術/.test(codex) && /毀滅之戟/.test(codex) && /免疫攻擊/.test(codex));
+  check('圖鑑的溫迪戈：專屬武器「戟與盾」（V0.8.1 舉盾只擋子彈和近戰普攻）、兩個被動、毀滅之戟的說明都列出來', /溫迪戈/.test(codex) && /戟與盾/.test(codex) && /不屈/.test(codex) && /食人巫術/.test(codex) && /毀滅之戟/.test(codex) && /免疫子彈和近戰普攻/.test(codex) && /技能、爆炸、抓取擋不住/.test(codex));     // V0.8.1：盾只擋子彈和近戰普攻
   check('圖鑑保留武器資料和 7 個武器技能，沒有碎顱猛擊', /武器資料/.test(codex) && /武器技能（7）/.test(codex) && /全員——處刑！/.test(codex) && /炎龍貫拳/.test(codex) && !/碎顱/.test(codex) && !!P.$('codex-skills'));
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="play"]'));
   P.run(2);
@@ -473,17 +473,21 @@ function runDesktop() {
   const ids = () => Net.skillsNow().map((d) => (d ? (d.id || d.k.kind) : null));
   const widx = (id) => PA.WEAPONS.findIndex((w) => w.id === id);
   const vtrf = PA.CHARACTERS.get('vampire').weaponSkills.claws[1], bl0 = Net.me.bl || 0;
-  check('吸血鬼（V0.7.1）：拿利爪時 HUD 是 Q 猩紅之爪、E 體液循環、C 永恆血夜（層數不夠時顯示還差幾層）；生命上限 100、武器是利爪和夜宴',
+  check('吸血鬼（V0.7.1）：拿利爪時 HUD 是 Q 猩紅之爪、E 體液循環、C 永恆血夜（層數不夠時顯示還差幾層）、R 開幕（V0.8.1，還差幾層）；生命上限 100、武器是利爪、夜宴、硬血長矛（V0.8.1）',
     Net.char.id === 'vampire' && Net.eq.maxHp === 100 && J(ids()) === J(['empower', 'transfuse', 'bloodnight']) && P.text('hud-skill-name-0') === '猩紅之爪' && P.text('hud-skill-name-1') === '體液循環' && P.text('hud-skill-name-2') === '永恆血夜' &&
-    (bl0 >= vtrf.minCost || P.text('hud-skill-num-1') === '-' + (vtrf.minCost - bl0)) && /-\d+/.test(P.text('hud-skill-num-2')) && J(Net.slots) === J([widx('claws'), widx('nightfeast')]) && Net.weapon === widx('claws'),
-    J(ids()) + '；畫面上「' + [0, 1, 2].map((i) => P.text('hud-skill-name-' + i) + ' ' + P.text('hud-skill-num-' + i)).join('／') + '」');
-  // 按 2 換夜宴：Q 變成飢餓狂暴、E 空著、C 還是永恆血夜；彈匣顯示 ∞；按住左鍵射血流，不耗彈藥
+    (bl0 >= vtrf.minCost || P.text('hud-skill-num-1') === '-' + (vtrf.minCost - bl0)) && /-\d+/.test(P.text('hud-skill-num-2')) && J(Net.slots) === J([widx('claws'), widx('nightfeast'), widx('lance')]) && Net.weapon === widx('claws') &&
+    !P.$('hud-ult').classList.contains('hidden') && P.text('hud-ult-name') === '開幕' && /^-\d+$/.test(P.text('hud-ult-num')),
+    J(ids()) + '；畫面上「' + [0, 1, 2].map((i) => P.text('hud-skill-name-' + i) + ' ' + P.text('hud-skill-num-' + i)).join('／') + '」、R「' + P.text('hud-ult-name') + ' ' + P.text('hud-ult-num') + '」');
+  // 按 3：硬血長矛還鎖著（要杯中滿溢），換不過去
+  P.key('keydown', 'Digit3'); P.key('keyup', 'Digit3'); P.secs(0.6, each);
+  check('按 3：硬血長矛在「杯中滿溢」之前換不過去', Net.weapon === widx('claws') && !Net.weaponOpen(widx('lance')), '手上 ' + Net.weapon);
+  // 按 2 換夜宴：Q 變成飢餓狂暴、E 變成血液擴散（V0.8.1）、C 還是永恆血夜；彈匣顯示 ∞；按住左鍵射血流，不耗彈藥
   P.key('keydown', 'Digit2'); P.key('keyup', 'Digit2'); P.secs(0.6, each);
   const sh0 = P.evs('shot', (e) => e[1] === Net.myId).length;
   P.mouseDown(0); P.secs(0.8, each); P.mouseUp(0); P.secs(0.3, each);
   const shN = P.evs('shot', (e) => e[1] === Net.myId && e[2] === widx('nightfeast')).length - 0;
-  check('按 2 換夜宴：技能列是飢餓狂暴／（空）／永恆血夜，彈匣顯示 ∞，按住左鍵射出血流',
-    Net.weapon === widx('nightfeast') && J(ids()) === J(['frenzy', null, 'bloodnight']) && P.text('hud-skill-name-0') === '飢餓狂暴' && P.$('hud-skill-1').classList.contains('empty') && P.text('hud-mag') === '∞' && shN > sh0 && Net.me.m === -1,
+  check('按 2 換夜宴：技能列是飢餓狂暴／血液擴散／永恆血夜，彈匣顯示 ∞，按住左鍵射出血流',
+    Net.weapon === widx('nightfeast') && J(ids()) === J(['frenzy', 'diffuse', 'bloodnight']) && P.text('hud-skill-name-0') === '飢餓狂暴' && P.text('hud-skill-name-1') === '血液擴散' && !P.$('hud-skill-1').classList.contains('empty') && P.text('hud-mag') === '∞' && shN > sh0 && Net.me.m === -1,
     J(ids()) + '；彈匣「' + P.text('hud-mag') + '」，射了 ' + (shN - sh0) + ' 發');
   P.key('keydown', 'Digit1'); P.key('keyup', 'Digit1'); P.secs(0.6, each);
   check('按 1 換回利爪：技能列又是猩紅之爪／體液循環／永恆血夜', Net.weapon === widx('claws') && J(ids()) === J(['empower', 'transfuse', 'bloodnight']), J(ids()));
@@ -698,15 +702,32 @@ function runTouch() {
   k[0].__rect = [1100, 420, 60, 60]; k[1].__rect = [1030, 470, 60, 60]; k[2].__rect = [1170, 360, 60, 60];
   const hiddenNow = () => k.map((b) => b.classList.contains('hidden') || b.classList.contains('empty') ? 0 : 1).join('');
   const s0 = hiddenNow(), q0 = k.map((b) => b.title).join('／');
-  // V0.7.1：吸血鬼拿利爪時三顆都有（猩紅之爪、體液循環、永恆血夜）；點換武器鈕換成夜宴，E 那顆變空的
+  // V0.7.1：吸血鬼拿利爪時三顆都有（猩紅之爪、體液循環、永恆血夜）；點換武器鈕換成夜宴，Q 變飢餓狂暴、E 變血液擴散（V0.8.1；V0.7.1 是空的）
   swap.__rect = [1180, 240, 50, 50];
   P.pointer(swap, 'pointerdown', 6, 1200, 260); P.run(2, each); P.pointer(swap, 'pointerup', 6, 1200, 260); P.secs(0.6, each);
-  const s1 = hiddenNow(), q1 = k[0].title;
+  const s1 = hiddenNow(), q1 = k[0].title, e1 = k[1].title;
+  // V0.8.1：R 鈕（開幕）。還沒「杯中滿溢」：鈕在、不亮、寫還差幾層；到了 90 層：亮起來，點一下（自動瞄準）對準面前的敵人發動
+  const ult = P.$('touch-ult'), uNum = () => (ult && ult.num ? ult.num.textContent : '');
+  const u0 = ult && !ult.classList.contains('hidden') && ult.classList.contains('lack') && /^-\d+$/.test(uNum()) ? 'lack' : (ult ? ult.className + '「' + uNum() + '」' : '沒有 R 鈕');
+  let u1 = '', uEv = 0;
+  if (ult) {
+    P.dbg({ cmd: 'blood', n: 95, idle: 0 }); P.dbg({ cmd: 'cd0' });
+    botInFront(P, live(P, 0), 60, 0);
+    P.secs(0.6, each);
+    u1 = ult.classList.contains('ready') && !ult.classList.contains('lack') && uNum() === '' ? 'ready' : ult.className + '「' + uNum() + '」';
+    const n0 = P.evs('cs', (e) => e[1] === Net.myId && e[2] === 1 && e[4] === 4).length;
+    P.pointer(ult, 'pointerdown', 13, 1060, 320); P.run(2, each); P.pointer(ult, 'pointerup', 13, 1060, 320);
+    P.secs(1.8, each);
+    uEv = P.evs('cs', (e) => e[1] === Net.myId && e[2] === 1 && e[4] === 4).length - n0;
+    P.dbg({ cmd: 'blood', n: 0, keep: 0 });
+    P.secs(0.3, each);
+  }
+  check('觸控的 R 鈕（開幕）：「杯中滿溢」之前不亮、寫還差幾層；到了之後亮起來，點一下對準面前的敵人發動', u0 === 'lack' && u1 === 'ready' && uEv === 1, u0 + ' → ' + u1 + '，發動 ' + uEv + ' 次');
   // 下面測保留下來的拳頭技能：用測試指令換成基礎體格＋手槍、拳頭，三格放拳環暴揍、超速、炎龍貫拳
   P.dbg({ cmd: 'char', id: 'default' }); P.dbg({ cmd: 'kit', w: ['pistol', 'fists'], k: ['barrage', 'rush', 'dragon'] });
   P.dbg({ cmd: 'weapon', id: 'fists' }); P.dbg({ cmd: 'cd0' });
   P.secs(0.8, each);
-  check('吸血鬼拿利爪三顆技能按鈕都有；換夜宴後 E 那顆空著（Q 變飢餓狂暴）；放進三個拳頭技能後三顆都亮起來', s0 === '111' && q0 === '猩紅之爪／體液循環／永恆血夜' && s1 === '101' && q1 === '飢餓狂暴' && hiddenNow() === '111', s0 + '（' + q0 + '）→ ' + s1 + '（' + q1 + '）→ ' + hiddenNow());
+  check('吸血鬼拿利爪三顆技能按鈕都有；換夜宴後 Q 變飢餓狂暴、E 變血液擴散；放進三個拳頭技能後三顆都亮起來', s0 === '111' && q0 === '猩紅之爪／體液循環／永恆血夜' && s1 === '111' && q1 === '飢餓狂暴' && e1 === '血液擴散' && hiddenNow() === '111', s0 + '（' + q0 + '）→ ' + s1 + '（' + q1 + '／' + e1 + '）→ ' + hiddenNow());
   // 按住 C（炎龍貫拳）蓄力，往右上拖出方向，放開
   P.pointer(k[2], 'pointerdown', 7, 1200, 390);
   P.secs(0.5, each);

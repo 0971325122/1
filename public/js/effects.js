@@ -36,6 +36,7 @@
   var SOUL = ['#f2fff9', '#b8ffe6', '#5dffc4', '#1fd69a', '#0f9a78', '#0a5a52', '#0b2f33'];
   var ARCANE = ['#f0e6ff', '#c9a8ff', '#b48cff', '#7a4fd0', '#4a2c8a', '#2a1850', '#140b26'];
   var sigils = [], hands = [];                // 一次性的法陣（地上轉一下就淡掉）、安息之臂的手
+  var globs = [], curtains = [];              // V0.8.1（吸血鬼）：飛行中的血團（血液擴散）、開幕的布幕
   var dimCv = null, dimG = null;
   // 符文：3×3 的小筆劃（[dx, dy, dx, dy, …]），法陣的字、咒言、咒印都用這一組
   var GLYPHS = [
@@ -143,7 +144,7 @@
     reset: function () {
       pN = dN = bN = 0; pOver = dOver = 0;
       trails.length = rings.length = arcs.length = numbers.length = flashes.length = blasts.length = ghosts.length = 0;
-      implosions.length = voids.length = 0; sigils.length = hands.length = 0;
+      implosions.length = voids.length = 0; sigils.length = hands.length = 0; globs.length = curtains.length = 0;
       shakeT = shakeMag = 0; shakeX = shakeY = 0; slowT = stopT = zoomT = 0;
     },
 
@@ -536,6 +537,102 @@
       blasts.push({ x: x, y: y, r: 9, age: 0, dur: 0.2, k: 1 });
       FX.ring(x, y, 4, 30, 0.32, '#ff1f3d'); FX.ring(x, y, 3, 18, 0.26, '#14121c'); FX.ring(x, y, 2, 40, 0.45, '#8c1220');
       for (i = 0; i < 22; i++) { a = rnd(0, 6.283); sp = rnd(60, 180); spawn('spark', x, y, Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.2, 0.5), 3, i % 3 ? CRIMSON[2 + (Math.random() * 3 | 0)] : '#14121c', i & 1); }
+    },
+
+    // ---------------------------------------------------------------- 吸血鬼 V0.8.1：血液擴散、杯中滿溢、硬血甲冑、開幕
+    // 血液擴散射出去的那一下：杯口噴出一大口濃血，往後甩幾滴
+    globLaunch: function (x, y, ang) {
+      if (!seen(x, y)) return;
+      var i, a, sp;
+      FX.ring(x, y, 2, 12, 0.2, '#ff2a3c'); FX.ring(x, y, 1, 7, 0.14, '#ffd0d6');
+      for (i = 0; i < 12; i++) { a = ang + rnd(-0.7, 0.7); sp = rnd(40, 130); spawn(i < 3 ? 'blood' : 'spark', x, y, Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.12, 0.3), 4, CRIMSON[1 + (Math.random() * 4 | 0)], i < 4); }
+      for (i = 0; i < 4; i++) { a = ang + Math.PI + rnd(-0.6, 0.6); sp = rnd(20, 60); spawn('blood', x, y, Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.15, 0.3), 5, bloodCol(), false); }
+    },
+    // 飛行中的血團：收到伺服器的 gb 事件時加進來，照起點、終點、速度自己往前飛（畫在 drawTop）；炸開或消失的事件來了就拿掉
+    addGlob: function (id, o, x0, y0, x1, y1, speed) {
+      var len = Math.hypot(x1 - x0, y1 - y0);
+      if (globs.length >= 24) globs.shift();
+      globs.push({ id: id, o: o, x: x0, y: y0, x0: x0, y0: y0, ux: len > 0 ? (x1 - x0) / len : 1, uy: len > 0 ? (y1 - y0) / len : 0, len: len, sp: speed || 260, age: 0 });
+    },
+    endGlob: function (id) { for (var i = 0; i < globs.length; i++) if (globs[i].id === id) { globs.splice(i, 1); return; } },
+    // 炸開：一圈血浪往外推，血往四面八方噴（牆擋住的方向不噴），地上留一大攤
+    globBurst: function (x, y, r) {
+      var MAP = PA.MAP, i, a, d, sp, n, hit, reach;
+      if (S().blood) for (i = 0; i < 9; i++) {
+        a = i * 0.698 + rnd(-0.25, 0.25); d = r * rnd(0.15, 0.8);
+        hit = MAP && MAP.raycast ? MAP.raycast(x, y, x + Math.cos(a) * d, y + Math.sin(a) * d) : null;
+        if (hit) d = Math.max(0, Math.hypot(hit.x - x, hit.y - y) - 3);
+        addDecal(x + Math.cos(a) * d, y + Math.sin(a) * d, Math.random() < 0.45 ? 6 : 3);
+      }
+      if (!seen(x, y)) return;
+      blasts.push({ x: x, y: y, r: r * 0.22, age: 0, dur: 0.18, k: 1 });
+      FX.ring(x, y, 3, r + 6, 0.32, '#ffd0d6'); FX.ring(x, y, 4, r, 0.4, '#e5484d'); FX.ring(x, y, 2, r * 0.7, 0.34, '#c8102e'); FX.ring(x, y, r * 0.9, r * 0.4, 0.5, '#5a0c18');
+      n = Math.round(46 * QMULT[q()]);
+      for (i = 0; i < n; i++) {
+        a = rnd(0, 6.283); reach = r;
+        hit = MAP && MAP.raycast ? MAP.raycast(x, y, x + Math.cos(a) * r, y + Math.sin(a) * r) : null;
+        if (hit) reach = Math.hypot(hit.x - x, hit.y - y);
+        if (reach < 4) continue;
+        sp = rnd(0.6, 1.6) * reach / 0.3;
+        spawn(i % 4 ? 'spark' : 'blood', x, y, Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.18, 0.34), 3.4, CRIMSON[1 + (Math.random() * 4 | 0)], i & 1);
+      }
+      n = Math.round(14 * QMULT[q()]);
+      for (i = 0; i < n; i++) { a = rnd(0, 6.283); d = rnd(0, r * 0.6); spawn('spark', x + Math.cos(a) * d, y + Math.sin(a) * d, rnd(-8, 8), -rnd(40, 120), rnd(0.35, 0.7), 2, CRIMSON[(Math.random() * 3) | 0], true); }   // 往上甩的血珠
+    },
+    // 站在血霧裡被燙到的那一跳：身上冒一點血氣
+    mistHit: function (x, y) {
+      if (!seen(x, y)) return;
+      for (var i = 0; i < 3; i++) spawn('dust', x + rnd(-4, 4), y + rnd(-5, 2), rnd(-6, 6), -rnd(14, 30), rnd(0.3, 0.55), 2, CRIMSON[2 + (Math.random() * 3 | 0)], i === 0);
+    },
+    // 杯中滿溢（被動的第四項增益）到了的那一下：腳下炸開一圈金邊的血浪，血像從杯口滿出來一樣往上噴、再往四周灑下
+    overflow: function (x, y) {
+      if (!seen(x, y)) return;
+      var i, a, sp, n = Math.round(40 * QMULT[q()]);
+      blasts.push({ x: x, y: y, r: 10, age: 0, dur: 0.22, k: 1 });
+      FX.ring(x, y, 4, 34, 0.45, '#f2c037'); FX.ring(x, y, 3, 26, 0.38, '#ff2a3c'); FX.ring(x, y, 22, 4, 0.5, '#8c1220'); FX.ring(x, y, 2, 14, 0.25, '#ffffff');
+      for (i = 0; i < n; i++) {                            // 噴泉：往上衝、再往外落
+        a = -Math.PI / 2 + rnd(-0.6, 0.6); sp = rnd(80, 190);
+        spawn(i % 5 ? 'spark' : 'blood', x + rnd(-3, 3), y - 4, Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.4, 0.8), 1.6, i % 6 ? CRIMSON[1 + (Math.random() * 3 | 0)] : '#f2c037', i & 1);
+      }
+      for (i = 0; i < 16; i++) { a = i * 0.3927; spawn('spark', x + Math.cos(a) * 12, y + Math.sin(a) * 8 + 3, Math.cos(a) * 40, Math.sin(a) * 26 - 20, rnd(0.3, 0.55), 2.5, i & 1 ? '#f2c037' : '#ffd0d6', true); }   // 一圈金色的杯緣
+    },
+    // 硬血甲冑擋下傷害：猩紅的晶片從被打的地方崩出來；broke = 這一下把甲冑打光了（碎得比較多）
+    hardblood: function (x, y, dir, broke) {
+      if (!seen(x, y)) return;
+      var i, a, sp, n = broke ? 18 : 8;
+      FX.ring(x, y, 2, broke ? 16 : 10, 0.2, '#ff2a3c'); if (broke) FX.ring(x, y, 12, 3, 0.3, '#5a0c18');
+      for (i = 0; i < n; i++) { a = dir + Math.PI + rnd(-1.3, 1.3); sp = rnd(40, broke ? 160 : 110); spawn('spark', x, y, Math.cos(a) * sp, Math.sin(a) * sp - 20, rnd(0.2, 0.45), 4, i % 3 ? '#ff2a3c' : (i & 1 ? '#ffd0d6' : '#5a0c18'), true); }
+    },
+    /*
+     * 開幕（R 的終結技）：
+     *   openingStart  閃到目標面前：出發的地方到落點一道血紅的殘影；目標上方降下一對猩紅的布幕往兩邊拉開、一圈花瓣（drawTop 畫布幕，finishAt 秒後落幕）
+     *   openingSlash  每一刀：一道猩紅的斜線（左右交錯）；fin = 最後一擊：交叉的兩道大斬痕、血往四面炸開、布幕落下
+     */
+    openingStart: function (x0, y0, x1, y1, tx, ty, finishAt) {
+      var i, k, n, d = Math.hypot(x1 - x0, y1 - y0);
+      if (seen(x0, y0)) { FX.ring(x0, y0, 12, 2, 0.25, '#ff2a3c'); for (i = 0; i < 10; i++) spawn('spark', x0 + rnd(-4, 4), y0 + rnd(-6, 3), rnd(-30, 30), rnd(-30, 30), rnd(0.2, 0.4), 3, i & 1 ? '#c8102e' : '#14121c', i < 3); }
+      n = Math.min(24, Math.round(d / 5));
+      for (i = 1; i < n; i++) { k = i / n; if (seen(x0 + (x1 - x0) * k, y0 + (y1 - y0) * k)) spawn('spark', x0 + (x1 - x0) * k + rnd(-2, 2), y0 + (y1 - y0) * k - 3 + rnd(-3, 3), rnd(-8, 8), rnd(-8, 8), 0.15 + 0.25 * k, 2, i % 3 ? '#ff2a3c' : '#ffd0d6', i % 4 === 0); }
+      if (curtains.length >= 6) curtains.shift();
+      curtains.push({ x: tx, y: ty, age: 0, fin: finishAt || 1.3, dur: (finishAt || 1.3) + 0.6 });
+      if (!seen(tx, ty)) return;
+      FX.ring(tx, ty, 30, 10, 0.45, '#ff2a3c'); FX.ring(tx, ty, 3, 26, 0.4, '#ffd0d6'); FX.ring(tx, ty, 2, 16, 0.3, '#f2c037');
+      for (i = 0; i < Math.round(20 * QMULT[q()]); i++) spawn('dust', tx + rnd(-26, 26), ty - rnd(14, 34), rnd(-12, 12), rnd(6, 22), rnd(0.8, 1.5), 0.8, i % 3 ? (i & 1 ? '#c8102e' : '#ff6b7a') : '#f2c037', i % 4 === 0);   // 花瓣
+    },
+    openingSlash: function (x, y, dir, side, fin) {
+      if (!seen(x, y)) return;
+      var i, k, a = dir + side * 0.75, n = fin ? 22 : 12, len = fin ? 22 : 13;
+      for (i = 0; i < n; i++) {
+        k = i / (n - 1) - 0.5;
+        spawn('spark', x + Math.cos(a) * k * len * 2, y + Math.sin(a) * k * len * 2, Math.cos(a) * 26, Math.sin(a) * 26, rnd(0.12, 0.26), 2, i % 3 ? '#ff2a3c' : '#ffffff', fin || i % 4 === 0);
+      }
+      if (!fin) { FX.ring(x, y, 2, 12, 0.16, '#ff2a3c'); return; }
+      a = dir - 0.75;                                      // 交叉的另一道
+      for (i = 0; i < n; i++) { k = i / (n - 1) - 0.5; spawn('spark', x + Math.cos(a) * k * len * 2, y + Math.sin(a) * k * len * 2, Math.cos(a) * 26, Math.sin(a) * 26, rnd(0.12, 0.26), 2, i % 3 ? '#ff2a3c' : '#ffffff', true); }
+      blasts.push({ x: x, y: y, r: 12, age: 0, dur: 0.22, k: 1 });
+      FX.ring(x, y, 3, 40, 0.42, '#ffffff'); FX.ring(x, y, 4, 32, 0.5, '#ff2a3c'); FX.ring(x, y, 2, 22, 0.36, '#f2c037'); FX.ring(x, y, 30, 6, 0.5, '#5a0c18');
+      for (i = 0; i < Math.round(30 * QMULT[q()]); i++) { var b = rnd(0, 6.283), sp = rnd(70, 230); spawn(i % 4 ? 'spark' : 'blood', x, y, Math.cos(b) * sp, Math.sin(b) * sp, rnd(0.2, 0.5), 3, i % 5 ? CRIMSON[1 + (Math.random() * 3 | 0)] : '#f2c037', i & 1); }
+      for (i = 0; i < curtains.length; i++) if (Math.hypot(curtains[i].x - x, curtains[i].y - y) < 40 && curtains[i].age < curtains[i].fin) curtains[i].age = curtains[i].fin;   // 布幕跟著落下
     },
 
     // 硬血術被打掉、護甲被飢餓剝掉：暗紅的碎片四散
@@ -958,7 +1055,17 @@ FX.crack(x, y);
         shakeX = Math.round(rnd(-k, k)); shakeY = Math.round(rnd(-k, k));
         if (shakeT <= 0) { shakeMag = 0; shakeX = shakeY = 0; }
       }
+      // 飛行中的血團（V0.8.1）：照真實時間往前飛（命中停頓、慢動作也不停，才跟得上伺服器）；飛到底等炸開的事件，太久沒來就自己消失
+      for (w = 0, i = 0; i < globs.length; i++) {
+        var gb = globs[i], gd;
+        gb.age += realDt; gd = Math.min(gb.len, gb.sp * gb.age);
+        gb.x = gb.x0 + gb.ux * gd; gb.y = gb.y0 + gb.uy * gd;
+        if (gb.age * gb.sp < gb.len + gb.sp * 0.6) globs[w++] = gb;
+        if (realDt > 0 && seen(gb.x, gb.y) && Math.random() < 0.6) spawn(Math.random() < 0.15 ? 'blood' : 'spark', gb.x + rnd(-1.5, 1.5), gb.y + rnd(-1.5, 1.5), -gb.ux * rnd(10, 40) + rnd(-12, 12), -gb.uy * rnd(10, 40) + rnd(-12, 12) + 8, rnd(0.15, 0.3), 2, CRIMSON[1 + (Math.random() * 4 | 0)], false);
+      }
+      globs.length = w;
       if (dt <= 0) return;
+      expire(curtains, dt);
 
       cap = PART_MAX[q()]; if (pN > cap) pN = cap;        // 調低品質後立刻收斂
       for (i = pN - 1; i >= 0; i--) {
@@ -1087,6 +1194,41 @@ FX.crack(x, y);
 
     drawTop: function (g) {
       var i, p, k;
+      // 飛行中的血團（V0.8.1）：一團濃稠的暗紅，外圈一圈鮮紅、一點高光，邊緣一鼓一鼓的
+      for (i = 0; i < globs.length; i++) {
+        var gb = globs[i]; if (!seen(gb.x, gb.y)) continue;
+        var pul = Math.sin(FX.time * 30 + gb.id) > 0 ? 1 : 0, gx = Math.round(gb.x), gy = Math.round(gb.y) - 3;
+        g.fillStyle = 'rgba(10,8,16,0.35)'; g.fillRect(gx - 3, gy + 6, 6, 2);                     // 影子
+        g.fillStyle = '#5a0c18'; pdisc(g, gx, gy, 4 + pul);
+        g.fillStyle = '#c8102e'; pdisc(g, gx, gy, 3);
+        g.fillStyle = '#ff2a3c'; pdisc(g, gx + Math.round(gb.ux), gy + Math.round(gb.uy), 2);
+        g.fillStyle = '#ffd0d6'; g.fillRect(gx - 1, gy - 2, 1, 1);
+        g.fillStyle = '#8c1220'; pline(g, gx - gb.ux * 4, gy - gb.uy * 4, gx - gb.ux * 9, gy - gb.uy * 9);         // 拖在後面的一條血
+      }
+      // 開幕的布幕（V0.8.1）：目標兩側一對猩紅的布幕、上面一條金色的帷頭。先往兩邊拉開，最後一擊時落下淡出
+      for (i = 0; i < curtains.length; i++) {
+        var cu = curtains[i]; if (!seen(cu.x, cu.y)) continue;
+        var op = Math.min(1, cu.age / 0.3), down = cu.age > cu.fin ? Math.min(1, (cu.age - cu.fin) / 0.5) : 0;
+        var part = 4 + 14 * op * (2 - op), cw = 14, top = Math.round(cu.y - 30), h = 34, side, x0, col, fold, sway = Math.sin(cu.age * 5) * 0.8;
+        g.globalAlpha = 0.9 * (1 - down);
+        for (side = -1; side <= 1; side += 2) {
+          x0 = Math.round(cu.x + side * part - (side < 0 ? cw : 0));
+          for (fold = 0; fold < cw; fold++) {
+            col = (fold % 4 === 0) ? '#5a0c18' : ((fold % 4 === 1) ? '#8c1220' : '#c8102e');
+            var hh = h - Math.round(Math.abs(Math.sin((fold + cu.age * 6) * 0.9)) * 2 + down * 16 + (side < 0 ? fold : cw - 1 - fold) * 0.25 * op);
+            g.fillStyle = col; g.fillRect(x0 + fold + Math.round(sway * (fold / cw)), top + Math.round(down * 18), 1, Math.max(1, hh));
+          }
+          g.fillStyle = '#f2c037'; g.fillRect(x0, top + Math.round(down * 18) + 4, cw, 1);           // 繫布幕的金繩
+        }
+        g.fillStyle = '#8c1220'; g.fillRect(Math.round(cu.x - part - cw - 2), top - 3, Math.round((part + cw + 2) * 2), 4);     // 帷頭
+        g.fillStyle = '#f2c037'; g.fillRect(Math.round(cu.x - part - cw - 2), top + 1, Math.round((part + cw + 2) * 2), 1);
+        for (k = -2; k <= 2; k++) { g.fillStyle = k & 1 ? '#ffd0d6' : '#f2c037'; g.fillRect(Math.round(cu.x + k * 7), top + 2, 1, 2); }   // 帷頭下的流蘇
+        if (down < 1 && op > 0.5) {                        // 從上面打下來的一束光
+          g.globalAlpha = 0.1 * (1 - down) * (0.8 + 0.2 * Math.sin(cu.age * 9)); g.fillStyle = '#ffd0d6';
+          for (k = 0; k < 26; k++) g.fillRect(Math.round(cu.x - 3 - k * 0.45), top + 2 + k, Math.round(6 + k * 0.9), 1);
+        }
+      }
+      g.globalAlpha = 1;
       // 狙擊彈道殘影
       for (i = 0; i < trails.length; i++) { var t = trails[i]; g.globalAlpha = (1 - t.age / t.dur) * 0.7; g.fillStyle = '#e8f4ff'; pline(g, t.x0, t.y0, t.x1, t.y1); }
       g.globalAlpha = 1;
@@ -1371,6 +1513,49 @@ FX.crack(x, y);
           d = R * (0.25 + 0.8 * mp);
           g.globalAlpha = 0.3 * (1 - mp) * fade; g.fillStyle = '#dff4ff';
           g.fillRect(Math.round(f.x + Math.cos(a) * d) - 1, Math.round(f.y + Math.sin(a) * d * 0.9), 3, 1);
+        }
+      }
+      g.globalAlpha = 1;
+    },
+
+    /*
+     * 血液擴散留下的血霧（V0.8.1）。mists: Net.mists 的格式 [{x, y, r, until, born, o}]，nowS 和 until 同一個時間基準。
+     * top = false：畫在地上（一攤冒泡的濃血、邊緣一圈慢慢轉的虛線）；top = true：飄在人身上的血氣
+     */
+    drawMists: function (g, cam, mists, nowS, top) {
+      if (!mists || !mists.length) return;
+      var i, j, m, a, d;
+      for (i = 0; i < mists.length; i++) {
+        m = mists[i];
+        var left = m.until - nowS; if (left <= 0) continue;
+        if (m.x + m.r + 8 < cam.x || m.y + m.r + 8 < cam.y || m.x - m.r - 8 > cam.x + View.w || m.y - m.r - 8 > cam.y + View.h) continue;
+        var age = nowS - (m.born || nowS), grow = Math.min(1, 0.4 + age / 0.2), fade = Math.min(1, left / 0.6), R = m.r * grow;
+        var rr = PA.Sprites.rng(((m.x * 31 + m.y * 17) | 0) + 9);
+        if (!top) {
+          g.globalAlpha = 0.26 * fade; g.fillStyle = '#5a0c18'; pdisc(g, m.x, m.y, R);
+          g.globalAlpha = 0.18 * fade; g.fillStyle = '#8c1220'; pdisc(g, m.x, m.y, R * 0.74);
+          for (j = 0; j < 7; j++) {                            // 一團一團比較濃的血
+            a = rr() * 6.283 + nowS * 0.3 * (j & 1 ? 1 : -1); d = rr() * R * 0.62;
+            g.globalAlpha = (0.16 + 0.07 * Math.sin(nowS * 3 + j)) * fade; g.fillStyle = '#c8102e'; pdisc(g, m.x + Math.cos(a) * d, m.y + Math.sin(a) * d, R * (0.12 + rr() * 0.12));
+          }
+          var n = Math.max(16, Math.round(R * 6.283 / 2)), ph = (nowS * 6) | 0;
+          g.globalAlpha = 0.8 * fade; g.fillStyle = '#e5484d';
+          for (j = 0; j < n; j++) { if (((j + ph) % 4) >= 2) continue; a = j * 6.283 / n; g.fillRect(Math.round(m.x + Math.cos(a) * R), Math.round(m.y + Math.sin(a) * R), 1, 1); }
+          for (j = 0; j < (q() === 0 ? 6 : 14); j++) {         // 冒泡：鼓起來、破掉
+            a = rr() * 6.283; d = Math.sqrt(rr()) * R * 0.9;
+            var bt = (nowS * (0.8 + rr()) + rr()) % 1, bx = Math.round(m.x + Math.cos(a) * d), by = Math.round(m.y + Math.sin(a) * d);
+            if (bt > 0.6) continue;
+            g.globalAlpha = (bt < 0.45 ? 0.75 : 0.75 * (1 - (bt - 0.45) / 0.15)) * fade;
+            g.fillStyle = bt < 0.45 ? '#ff6b7a' : '#ffd0d6';
+            if (bt < 0.45) g.fillRect(bx, by, 1, 1); else { g.fillRect(bx - 1, by, 1, 1); g.fillRect(bx + 1, by, 1, 1); g.fillRect(bx, by - 1, 1, 1); }
+          }
+        } else {
+          for (j = 0; j < (q() === 0 ? 6 : 12); j++) {         // 往上飄的血氣
+            a = rr() * 6.283; var mp = (nowS * (0.35 + rr() * 0.4) + rr()) % 1;
+            d = Math.sqrt(rr()) * R * 0.9;
+            g.globalAlpha = 0.32 * (1 - mp) * fade; g.fillStyle = j % 3 ? '#c8102e' : '#ff6b7a';
+            g.fillRect(Math.round(m.x + Math.cos(a) * d) - 1, Math.round(m.y + Math.sin(a) * d - mp * 12), 3, 1);
+          }
         }
       }
       g.globalAlpha = 1;

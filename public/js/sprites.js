@@ -868,6 +868,18 @@
     // 37 卷軸（巫妖的專屬武器，V0.8）：一卷攤開的舊羊皮紙，兩頭是深色的木軸，紙上幾行發亮的符文。不握在手上，漂浮在身邊（render.js 另外畫）
     list[37] = { img: pix(['.oooooooooo.', 'ohhhhhhhhhho', 'oWWWWWWWWWWo', 'oWvWvvWvWWWo', 'oWWWWWWWWWWo', 'oWvvWvWvvWWo', 'oWWWWWWWWWWo', 'oWvWvvWWvWWo', 'oWWWWWWWWWWo', 'ohhhhhhhhhho', '.oooooooooo.'], WP), px: 6, py: 5, hold: 7, len: 6 };
     list[38] = list[37];                                          // 咒印（事件代號）沒有自己的圖：用卷軸
+    // 42 硬血長矛（吸血鬼的第 3 把武器，V0.8.1「杯中滿溢」才解鎖）：凝固的血結成的長矛，暗紅的矛身一節一節，前端一片發亮的猩紅矛頭
+    list[42] = { img: pix([
+      '.......................oo.....',
+      '......................oZzo....',
+      'ooooooooooooooooooooooXZzzooo.',
+      'oXqXXZXXXXZXXXXZXXXXXXZzqqzzzo',
+      'ooooooooooooooooooooooXZzzooo.',
+      '......................oZzo....',
+      '.......................oo.....'
+    ], WP), px: 6, py: 3, hold: 3, len: 24 };
+    list[43] = list[31];                                          // 開幕（R 的終結技，事件代號）沒有自己的圖：用利爪
+    list[44] = list[35];                                          // 血液擴散（事件代號）沒有自己的圖：用夜宴
     // 20 / 21 / 22 手上的破片／閃光／煙霧彈
     list[20] = { img: pix(['.oooo.', 'onnKyo', 'onKnKo', 'onnKko', '.oooo.'], WP), px: 2, py: 2, hold: 6, len: 4 };
     list[21] = { img: pix(['.oooo.', 'oecCeo', 'oecCEo', 'oecCEo', '.oooo.'], WP), px: 2, py: 2, hold: 6, len: 4 };

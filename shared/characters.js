@@ -94,12 +94,21 @@
  *           duration 持續秒數、fireRate 射速倍率（只影響槍；2 = 射擊間隔減半）、feastMult 期間獲得的層數倍率（2 = 加倍）、
  *           after 結束時立刻進入第幾項減益（1 = 第 1 項；0 = 沒有）。這個減益就算身上還有增益也會出現，
  *           照被動的規則：再造成傷害就清除，沒造成傷害就照 starve 繼續往下一項算。
+ *     kind: 'diffuse'  朝準心方向射出一團濃血，撞到敵人、牆或飛到最遠時炸開成一圈血霧（V0.8.1 吸血鬼的血液擴散）
+ *           speed 飛行速度 px/秒、range 最遠飛多遠（不看準心距離，一直飛到撞到東西或飛滿）、hitRadius 血團的大小（離敵人這麼近就炸開）、
+ *           radius 炸開的半徑、damage 炸開時範圍內每人受到的傷害、knockback 炸開的擊退、
+ *           bleedDps / bleedTime / bleedTick 炸到的人流血（和 empower 的流血同一套：固定傷害、同一個施放者只重新計時不疊加；0 = 不流血）、
+ *           mistTime 血霧留幾秒、mistRadius 血霧的半徑、mistDps 站在血霧裡每秒失去多少生命、mistTick 每隔幾秒結算一次、
+ *           mistSlow 血霧裡的敵人移動速度減少多少（0.3 = −30%；和寒氣一樣，同時站在好幾片裡只算最慢的那一片）、
+ *           walls 牆是否擋得住炸開和血霧（true = 從炸開的地方看不到的人不受影響）、recover 射出去後的硬直。
+ *           炸開、血霧造成的傷害照樣累積被動的層數（血宴）。
  *     kind: 'gnaw'  抓住身前近身的一名敵人啃食（V0.7.2 溫迪戈的主動食人巫術）：分幾口咬，一共造成「對方生命上限 × hpFrac」的傷害，每咬一口回復自己一部分生命
  *           level 要成長到 hunger 的第幾級才能用（0 = 一開始就能用；沒到之前按了沒反應、不進冷卻）、
  *           range 抓得到多遠、arc 正面多大的角度、duration 啃食多久（被抓的人這段時間倒在地上不能動）、bites 分幾口、
  *           hpFrac 一共造成對方生命上限的多少（0.8 = 80%）、heal 一共回復自己生命上限的多少（0.3 = 30%；咬到一口回一口的份）、
  *           pure 是否為固定傷害（true = 不受護甲、模式倍率影響）、whiffCooldown 沒抓到人（或被盾擋下）的冷卻、holdDist 被抓的人在自己前面多遠。
- *           正面舉盾的人抓不到；不吃 hunger 的「每次攻擊傷害 +」（傷害就是對方生命上限的那個比例）。咬死了一樣算食人巫術吃掉一個人。
+ *           正面舉著擋得住抓取的盾（盾的 guards 有 'grab'，或沒寫 guards）的人抓不到——V0.8.1 起戟與盾擋不住；
+ *           不吃 hunger 的「每次攻擊傷害 +」（傷害就是對方生命上限的那個比例）。咬死了一樣算食人巫術吃掉一個人。
  *     kind: 'onslaught'  開啟後一段時間內自動舉盾、跑得比較快，攻擊鍵改成盾擊（V0.7.2 溫迪戈的超速進擊；要拿有盾的武器才有盾可以舉）
  *           duration 持續秒數（時間到才開始冷卻；中途不能關）、moveMult 移動速度倍率（1.15 = 在自己的基礎速度上 +15%，舉盾和盾擊的減速都不算；不能衝刺）、
  *           bashDamage 盾擊的傷害、bashKnockback 盾擊的擊退、bashStun 盾擊的暈眩秒數、bashRange 盾擊打得到多遠、bashArc 盾擊的角度、
@@ -133,6 +142,17 @@
  *   aux     附屬技能（V0.8；不寫 = 沒有）：按 V 施放，不佔 Q / E / C，不跟著技能組換。目前一種：
  *     kind: 'blink'  瞬移到準心的位置（準心指在牆裡就退到最近站得下人的地方），出發點和落點各留下一個法陣
  *           name、en、desc、color、icon、cooldown 冷卻秒數、range 最遠瞬移多遠、minRange 最近多遠、recover 落地後的硬直
+ *   ult     終結技（V0.8.1；不寫 = 沒有）：按 R 施放，不佔 Q / E / C。被動的某一項增益寫了 ult: true 的話，要那一項生效才能用。目前一種：
+ *     kind: 'opening'  自己獲得強化，瞬間閃到準心方向的一名敵人面前，把他壓制住連砍幾刀、最後一擊處決（吸血鬼的開幕）
+ *           name、en、desc、color、icon、cooldown 冷卻秒數（找不到目標就不發動、不進冷卻）、
+ *           range 目標離自己最遠多遠（中間不能隔著牆）、pick 目標離「自己到準心那一段」最遠多遠（準心指著誰就是誰，沒指著人就挑那條線附近的）、
+ *           holdDist 被壓制的人在自己前面多遠、
+ *           slashes 先砍幾刀、interval 每隔幾秒一刀（第一刀在 interval 秒）、slashDamage 每一刀的傷害、
+ *           finishAt 第幾秒最後一擊（打完就放開；被壓制的人到這時都倒在地上不能動）、finishDamage 最後一擊的基本傷害、
+ *           finishMissing 最後一擊另外加上對方「已經失去的生命」的多少（0.35 = 35%）。處決的每一下吃自己的強化（dealt），不吃被動的「所有傷害 +幾」、
+ *           knockback 最後一擊把人打飛多遠（擊退）、
+ *           buffTime 強化持續幾秒、dealt 強化期間造成的傷害倍率、taken 強化期間受到的傷害倍率、moveMult 強化期間的移動速度倍率。
+ *           和啃食一樣走抓取的那一套：正面舉著擋得住抓取的盾的人抓不到（戟與盾擋不住）、無敵或剛被放開的人抓不到。
  *
  *   curse   被動「古老巫術」這一類（V0.8；null = 沒有）：帶 rune: true 的武器（卷軸）命中會在敵人身上刻下咒印；
  *           自己的技能命中帶咒印的敵人時引爆咒印，造成額外傷害，並照層數縮短那個技能的冷卻
@@ -169,13 +189,19 @@
  *           lethal 減益的持續扣血會不會把自己扣到死（false = 最少剩 1）
  *           killHeal 每擊殺一名敵人回復多少生命（0 = 沒有；不會超過當下的生命上限）
  *           buffs   增益清單，每一項 { at: 幾層開始生效, name, desc, ...效果 }，層數夠的全部一起生效（累加）
+ *                   增益另外可以寫（V0.8.1）：keep true = 到過一次就保留到死亡（層數掉下來、掉階也不會失去；減益照算）、
+ *                   weapon 這一項生效才能用的專屬武器（要在 weapons 裡、不能是第一把；還沒生效時換不過去，失去時自動換回第一把）、
+ *                   ult true = 這一項生效才能用終結技（R）
  *           debuffs 減益清單，照順序一項一項加上去（第 1 項在 starve 秒、第 2 項在 starve × 2 秒…），每一項 { name, desc, ...效果 }
  *           效果欄位（增益、減益共用，沒寫 = 沒有這個效果）：
  *             armorMult 護甲值倍率（1.3 = +30%）、noArmor true = 移除護甲（生效期間也撿不了護甲片）、
  *             hpMult 生命上限倍率（1.15 = +15%）、hpAdd 生命上限加減多少點、moveAdd 移動速度加減多少（0.05 = +5%、-0.1 = −10%）、
  *             damageAdd 每一次攻擊多幾點傷害、meleeRange 近戰攻擊距離加幾 px、attackSpeed 攻擊速度倍率（1.25 = +25%）、
  *             regen 每秒自動回復多少生命、drain 每秒失去多少生命、
- *             leech 每造成 1 點傷害回復多少生命（0.1 = 每造成 10 點傷害回復 1 生命）
+ *             leech 每造成 1 點傷害回復多少生命（0.1 = 每造成 10 點傷害回復 1 生命）、
+ *             guard 多一條特殊護甲條（V0.8.1 硬血甲冑）的上限：拿到時填滿，比一般護甲先吸收，不受 noArmor、armorMult 影響，撿護甲片也不會補、
+ *             guardGain 每造成 1 點傷害補回多少特殊護甲（0.1 = 每造成 10 點傷害補 1）、
+ *             absorbMult 護甲的效果倍率：吸收傷害的比例 × 這個數字（1.5 = +50%；一般護甲和特殊護甲都算，最多吸收 90%）
  *           再次造成傷害時所有減益立刻清除；死亡後層數歸零。
  *
  *   flight  飛行（null = 沒有）：按空白鍵朝準心飛一小段，飛的時候無視牆與掩體、不會被任何攻擊打到，落在準心方向上站得下人的地方
@@ -219,6 +245,10 @@
     empower: { duration: 5, damageAdd: 8, rangeAdd: 8, arcAdd: 20, bleedDps: 8, bleedTime: 3, bleedTick: 0.5, feastBonus: 0 },
     transfuse: { costFrac: 0.3, minCost: 5, heal: 8, healPer: 1.2 },
     frenzy: { duration: 4, fireRate: 2, feastMult: 2, after: 1 },
+    diffuse: {
+      speed: 260, range: 200, hitRadius: 6, radius: 44, damage: 22, knockback: 0, bleedDps: 6, bleedTime: 3, bleedTick: 0.5,
+      mistTime: 3, mistRadius: 44, mistDps: 8, mistTick: 0.5, mistSlow: 0.3, walls: true, recover: 0.15
+    },
     gnaw: { level: 0, range: 22, arc: 120, duration: 1.2, bites: 3, hpFrac: 0.8, heal: 0.3, pure: true, whiffCooldown: 2, holdDist: 12 },
     onslaught: {
       duration: 6, moveMult: 1.15, bashDamage: 30, bashKnockback: 320, bashStun: 0, bashRange: 22, bashArc: 110,
@@ -234,14 +264,23 @@
   };
   var KIND_NAMES = {
     dash: '衝刺', heal: '回復', buff: '強化', blast: '範圍', collapse: '坍縮', bloodnight: '血河', hurl: '投擲', empower: '武器強化', transfuse: '換血', frenzy: '狂暴', gnaw: '啃食', onslaught: '進擊',
-    firewave: '火浪', whisper: '黑影', gravearms: '召喚', vortex: '漩渦', dread: '恐懼', tether: '靈線', blink: '瞬移'
+    firewave: '火浪', whisper: '黑影', gravearms: '召喚', vortex: '漩渦', dread: '恐懼', tether: '靈線', blink: '瞬移',
+    diffuse: '血霧', opening: '處決'
   };
   var KIND_COLORS = {
     dash: '#9fe8ff', heal: '#8fffb0', buff: '#f2c037', blast: '#ff8a3c', collapse: '#8c1220', bloodnight: '#c8102e', hurl: '#9fd8ff', empower: '#ff2a3c', transfuse: '#ff6b7a', frenzy: '#ff1f3d', gnaw: '#c8102e', onslaught: '#9fd8ff',
-    firewave: '#5dffc4', whisper: '#7a4fd0', gravearms: '#5dffc4', vortex: '#5dffc4', dread: '#b48cff', tether: '#b8ffe6', blink: '#b48cff'
+    firewave: '#5dffc4', whisper: '#7a4fd0', gravearms: '#5dffc4', vortex: '#5dffc4', dread: '#b48cff', tether: '#b8ffe6', blink: '#b48cff',
+    diffuse: '#c8102e', opening: '#ff2a3c'
   };
   // 附屬技能（aux，按 V）的種類與預設值；被動「古老巫術」「陰影」的預設值
   var AUX_KINDS = { blink: { range: 260, minRange: 0, recover: 0.2 } };
+  // 終結技（ult，按 R；V0.8.1）的種類與預設值
+  var ULT_KINDS = {
+    opening: {
+      range: 150, pick: 70, holdDist: 14, slashes: 3, interval: 0.3, slashDamage: 10,
+      finishAt: 1.3, finishDamage: 20, finishMissing: 0.35, knockback: 260, buffTime: 6, dealt: 1.2, taken: 0.7, moveMult: 1.15
+    }
+  };
   var CURSE_DEF = { max: 3, time: 8, damage: 12, cdCut: 0.06, cdCutMax: 0.45 };
   var SHADE_DEF = { delay: 0.5, power: 0.4, hp: 30, reform: 15, follow: 16 };
   var SET_SHIFT = 6, SHADE_BIT = 128;       // 快照的角色狀態（第 9 欄）：第 6 位 = 現在是第幾套技能組、第 7 位 = 陰影還在（有 sets / shade 的角色才看）
@@ -252,7 +291,7 @@
   // 被動：每一種的數字欄位與預設值；增益、減益每一項可以寫的效果與「沒有這個效果」時的值
   var PASSIVES = { bloodfeast: { per: 10, max: 100, starve: 7, stepDown: 0, decay: 2, killHeal: 0, lethal: true } };
   var PASSIVE_COLORS = { bloodfeast: '#c8102e' };
-  var EFFECTS = { armorMult: 1, hpMult: 1, hpAdd: 0, moveAdd: 0, damageAdd: 0, meleeRange: 0, attackSpeed: 1, regen: 0, drain: 0, leech: 0, noArmor: false };
+  var EFFECTS = { armorMult: 1, hpMult: 1, hpAdd: 0, moveAdd: 0, damageAdd: 0, meleeRange: 0, attackSpeed: 1, regen: 0, drain: 0, leech: 0, noArmor: false, guard: 0, guardGain: 0, absorbMult: 1 };
   var TIER_MAX = 4;          // 增益、減益各最多幾項（狀態用位元送給瀏覽器：增益佔第 0~3 位，減益佔第 4~7 位）
   // 被動「無止境的飢餓」（hunger，V0.7.2）每一級可以寫的效果與「沒有這個效果」時的值；等級最多 7 級（快照的角色狀態第 3~5 位）
   var HUNGER_EFFECTS = { hpAdd: 0, heal: 0, size: 0, range: 0, damageAdd: 0, moveAdd: 0, regen: 0, hurlDamage: 0, hurlRange: 0 };
@@ -308,11 +347,13 @@
      */
     {
       id: 'vampire', name: '吸血鬼', en: 'Vampire',
-      desc: '蒼白的皮膚、黑色後梳短髮，披著暗紅內襯的黑色高領披風。帶著近戰的「利爪」和遠程的「夜宴」（按 1、2 切換），技能跟著手上的武器變。打到人就累積「血宴」，層數越高越強；太久沒見血會越來越虛弱。',
+      desc: '蒼白的皮膚、黑色後梳短髮，披著暗紅內襯的黑色高領披風。帶著近戰的「利爪」和遠程的「夜宴」（按 1、2 切換），技能跟著手上的武器變。打到人就累積「血宴」，層數越高越強；太久沒見血會越來越虛弱。血宴到 90 層「杯中滿溢」：多一條硬血甲冑、解鎖第三把武器「硬血長矛」（按 3）和 R「開幕」，保留到死亡。',
       stats: { hp: 100, speed: 80 },                     // 生命 100、移速正常
-      // 兩把專屬武器（V0.7.1）：1 利爪（近戰，V0.5.4 加入）、2 夜宴（遠程，普攻發射血流，不耗彈藥）。數值在 shared/weapons.js
-      weapons: ['claws', 'nightfeast'],
-      // 跟著手上武器變的技能（V0.7.1）：拿利爪時 Q 猩紅之爪、E 體液循環；拿夜宴時 Q 飢餓狂暴（E 空著）。C 是下面 skills 的永恆血夜
+      // 專屬武器（V0.7.1）：1 利爪（近戰，V0.5.4 加入）、2 夜宴（遠程，普攻發射血流，不耗彈藥）；
+      // 3 硬血長矛（V0.8.1，近戰）要被動的「杯中滿溢」生效才能用（見下面 passive 的 weapon）。數值在 shared/weapons.js
+      weapons: ['claws', 'nightfeast', 'lance'],
+      // 跟著手上武器變的技能（V0.7.1）：拿利爪時 Q 猩紅之爪、E 體液循環；拿夜宴時 Q 飢餓狂暴、E 血液擴散（V0.8.1）；硬血長矛沒有自己的技能。
+      // C 是下面 skills 的永恆血夜，R 是 ult 的開幕（V0.8.1）
       weaponSkills: {
         claws: [
           {
@@ -320,7 +361,7 @@
             desc: '5 秒內爪子變成猩紅色：普攻傷害 +8、攻擊距離 +8 px，每打中一下讓對手流血（3 秒共 24 傷害，再打中重新計時），並多得 2 層血宴。',
             cooldown: 14,           // 冷卻秒數（從發動開始算）
             duration: 5,            // 持續秒數
-            damageAdd: 8,           // 利爪每一下 +8（22 → 30；和血宴的「所有傷害 +2」疊加）
+            damageAdd: 8,           // 利爪每一下 +8（15 → 23；V0.8.1 以前是 22 → 30；和血宴的「所有傷害 +2」疊加）
             rangeAdd: 8,            // 攻擊距離 +8 px（18 → 26；和優雅的晚宴的 +6 疊加）
             arcAdd: 20,             // 揮擊角度 +20°（100° → 120°）
             bleedDps: 8,            // 流血：每秒 8（固定傷害，一樣會累積血宴）
@@ -350,6 +391,28 @@
             feastMult: 2,           // 期間獲得的血宴 ×2（打到人、猩紅之爪的額外層數都算）
             after: 1,               // 結束時立刻進入第 1 項減益「血渴」
             icon: ['............', '.oooooooooo.', 'oRRRRRRRRRRo', 'oRwRRRRRRwRo', 'oRwwRRRRwwRo', 'okwwkkkkwwko', 'okkwkkkkwkko', 'okkkkkkkkkko', 'oRkkwkkwkkRo', 'oRRRwRRwRRRo', '.oRRRRRRRRo.', '..oo.r..oo..']
+          },
+          {
+            kind: 'diffuse', name: '血液擴散', en: 'Blood Diffusion', color: '#c8102e',
+            desc: '朝準心射出一團濃血，撞到敵人、牆或飛到最遠時炸開成一圈血霧：範圍內的敵人受到 22 傷害並流血（3 秒共 18）。血霧殘留 3 秒，站在裡面的敵人每秒失去 8 生命、移速 −30%。造成的傷害照樣累積血宴。',
+            cooldown: 12,           // 冷卻秒數（從射出去開始算）
+            speed: 260,             // 血團飛行速度 px/秒（比血流慢，看得到）
+            range: 200,             // 最遠飛 200 px（夜宴的射程 210）；不看準心距離，一直飛到撞到東西或飛滿
+            hitRadius: 6,           // 血團的大小：離敵人這麼近就炸開
+            radius: 44,             // 炸開的半徑
+            damage: 22,             // 炸開時範圍內每人受到的傷害
+            knockback: 0,
+            bleedDps: 6,            // 炸到的人流血：每秒 6、3 秒（和猩紅之爪的流血同一套：固定傷害、再中只重新計時）
+            bleedTime: 3,
+            bleedTick: 0.5,
+            mistTime: 3,            // 血霧殘留 3 秒
+            mistRadius: 44,         // 血霧的半徑（和炸開一樣大）
+            mistDps: 8,             // 站在血霧裡每秒失去 8 生命
+            mistTick: 0.5,          // 每 0.5 秒結算一次（每次 4）
+            mistSlow: 0.3,          // 血霧裡的敵人移速 −30%（自己不受影響）
+            walls: true,            // 牆擋得住炸開和血霧
+            recover: 0.15,          // 射出去後的硬直
+            icon: ['..R.....R...', '.R..RRR...R.', '...RrrrR....', 'R.RrrwwrR..R', '..RrwwrrrR..', '.RrrrrrrrrR.', '..RrrrrrrR..', 'R..RrrrrR..R', '....RRRR....', '.R........R.', '...R....R...', '............']
           }
         ]
       },
@@ -371,18 +434,26 @@
       },
       passive: {
         kind: 'bloodfeast', name: '血之歡喜', en: 'Sanguine Delight', stack: '血宴', color: '#c8102e',
-        desc: '每造成 10 點傷害獲得 1 層「血宴」（上限 100 層），層數到門檻就獲得增益。有增益時，每 7 秒沒造成傷害就掉回上一階段；增益掉光之後，每 11 秒沒造成傷害多一項減益，這時血宴每秒流失 2 層。再次造成傷害時重新計時、清除所有減益。擊殺敵人會回復少量生命。死亡後血宴歸零。',
+        desc: '每造成 10 點傷害獲得 1 層「血宴」（上限 100 層），層數到門檻就獲得增益；90 層的「杯中滿溢」到過一次就保留到死亡。有增益時，每 10 秒沒造成傷害就掉回上一階段；增益掉光之後，每 14 秒沒造成傷害多一項減益，這時血宴每秒流失 2 層。再次造成傷害時重新計時、清除所有減益。擊殺敵人會回復少量生命。死亡後血宴歸零。',
         killHeal: 15,           // 每擊殺一名敵人回復 15 生命（V0.5.2；不會超過當下的生命上限）
         per: 10,                // 每造成 10 點傷害得 1 層
         max: 100,               // 層數上限
-        stepDown: 7,            // 有增益時：7 秒沒造成傷害就掉回上一階段（層數降到最高那一項增益的門檻 − 1），然後重新計時（V0.5.3）
-        starve: 11,             // 增益掉光之後：11 秒沒造成傷害 → 第 1 項減益；22 秒 → 第 2 項；33 秒 → 第 3 項（V0.5.1：原本是 7 秒）
+        stepDown: 10,           // 有增益時：10 秒沒造成傷害就掉回上一階段（層數降到最高那一項增益的門檻 − 1），然後重新計時（V0.5.3；V0.8.1 7 → 10）
+        starve: 14,             // 增益掉光之後：14 秒沒造成傷害 → 第 1 項減益；28 秒 → 第 2 項；42 秒 → 第 3 項（V0.5.1：原本是 7 秒；V0.8.1 11 → 14）
         decay: 2,               // 有減益時每秒流失 2 層
         lethal: true,           // 減益的持續扣血可以把自己扣到死（false = 最少剩 1）
         buffs: [
           { at: 15, name: '硬血術', en: 'Hardened Blood', desc: '護甲 +30%', armorMult: 1.3 },
           { at: 35, name: '飽腹感', en: 'Satiety', desc: '最大生命 +15%，移速 +5%，所有攻擊傷害 +2', hpMult: 1.15, moveAdd: 0.05, damageAdd: 2 },
-          { at: 60, name: '優雅的晚宴', en: 'Elegant Supper', desc: '近戰攻擊範圍增加，生命自動恢復，攻擊速度 +25%，所有傷害再 +2，每造成 10 點傷害恢復 1 生命', meleeRange: 6, regen: 2, attackSpeed: 1.25, damageAdd: 2, leech: 0.1 }
+          { at: 60, name: '優雅的晚宴', en: 'Elegant Supper', desc: '近戰攻擊範圍增加，生命自動恢復，攻擊速度 +25%，所有傷害再 +2，每造成 10 點傷害恢復 1 生命', meleeRange: 6, regen: 2, attackSpeed: 1.25, damageAdd: 2, leech: 0.1 },
+          // V0.8.1：第四階段。到過一次就保留到死亡（keep），掉階、層數流失都不會失去；三樣東西：
+          //   硬血甲冑 = 特殊護甲條 40（拿到時填滿，每造成 10 點傷害補 1）＋ 護甲的效果 +50%（吸收傷害的比例 ×1.5）
+          //   硬血長矛 = 解鎖第三把武器（weapon）；開幕 = 解鎖 R 的終結技（ult）
+          {
+            at: 90, name: '杯中滿溢', en: 'Overflowing Cup', keep: true,
+            desc: '保留到死亡：硬血甲冑（多一條 40 點的特殊護甲，護甲的效果 +50%）、解鎖硬血長矛（按 3）和開幕（R）',
+            guard: 40, guardGain: 0.1, absorbMult: 1.5, weapon: 'lance', ult: true
+          }
         ],
         debuffs: [
           { name: '血渴', en: 'Thirst', desc: '移速 −10%，最大生命 −10', moveAdd: -0.10, hpAdd: -10 },
@@ -405,7 +476,28 @@
         pure: true,             // 固定傷害：直接扣生命，不受護甲、盾牌、模式倍率影響
         walls: true,            // 牆與掩體擋得住
         icon: ['....RRRR....', '..RRrrrrRR..', '.RrrrRRrrrR.', '.RrRRkkRRrR.', 'RrrRkkkkRrrR', 'RrRkkwwkkRrR', 'RrRkkwwkkRrR', 'RrrRkkkkRrrR', '.RrRRkkRRrR.', '.RrrrRRrrrR.', '..RRrrrrRR..', '....RRRR....']
-      }]
+      }],
+      // R：開幕（V0.8.1，終結技）。被動的「杯中滿溢」生效才能用（那一項寫了 ult: true）；拿哪把武器都能用
+      ult: {
+        kind: 'opening', name: '開幕', en: 'Curtain Rise', color: '#ff2a3c',
+        desc: '「杯中滿溢」之後才能用。自己獲得強化 6 秒（造成的傷害 ×1.2、受到的傷害 ×0.7、移速 +15%），瞬間閃到準心方向（150 px 內）的一名敵人面前，把他壓制在地：先砍三刀（每刀 10），最後一擊 20 傷害再加上對方已經失去的生命的 35%，把人打飛。滿血的 100 生命大約剩 25，殘血的直接處決。準心方向沒有目標就不發動、不進冷卻。',
+        cooldown: 20,           // 冷卻秒數（從發動開始算）
+        range: 150,             // 目標離自己最遠 150 px（中間不能隔著牆）
+        pick: 70,               // 目標離「自己到準心那一段」最遠 70 px（準心指著誰就是誰，沒指著人就挑那條線附近的）
+        holdDist: 14,           // 被壓制的人在自己前面 14 px
+        slashes: 3,             // 先砍三刀：0.3、0.6、0.9 秒
+        interval: 0.3,
+        slashDamage: 10,        // 每一刀 10（吃強化的 ×1.2，不吃血宴的「所有傷害 +2」）
+        finishAt: 1.3,          // 1.3 秒最後一擊，打完就放開（被壓制的人到這時都倒在地上不能動）
+        finishDamage: 20,       // 最後一擊 20
+        finishMissing: 0.35,    // 再加上對方已經失去的生命的 35%（越殘越痛；滿血的 100 生命一套下來大約剩 25）
+        knockback: 260,         // 最後一擊把人打飛
+        buffTime: 6,            // 強化 6 秒（從發動開始算）
+        dealt: 1.2,             // 強化期間造成的傷害 ×1.2
+        taken: 0.7,             // 強化期間受到的傷害 ×0.7
+        moveMult: 1.15,         // 強化期間移速 +15%
+        icon: ['yyyyyyyyyyyy', 'RrR......RrR', 'RrRw....wRrR', 'Rr.rw..wr.rR', 'Rr..rwwr..rR', 'Rr...ww...rR', 'Rr..rwwr..rR', 'Rr.rw..wr.rR', 'RrRw....wRrR', 'RrR......RrR', 'RrrR....RrrR', 'RRRR....RRRR']
+      }
     },
     /*
      * 溫迪戈（V0.6，正式角色，重裝定位）：披著厚重舊鎧甲的巨人，頭盔上一對鹿角，一手長戟、一手大盾。
@@ -452,23 +544,23 @@
       skills: [{
         kind: 'hurl', name: '毀滅之戟', en: 'Halberd of Ruin', color: '#9fd8ff',
         desc: '蓄力 1 秒後朝準星擲出長戟：直線飛行、穿透路上所有敵人，每人 120 傷害。落地時爆開一圈衝擊（60 傷害、暈眩 1 秒），原地留下寒氣 4 秒，裡面的敵人移速 −40%。長戟 3 秒後自動飛回手上，飛回途中再次傷害路上的敵人。長戟不在手上時不能用長戟攻擊，只能舉盾（超速進擊的盾擊照樣能用）。蓄力中按右鍵取消。',
-        cooldown: 12,           // 冷卻秒數（從擲出去開始算）
+        cooldown: 16,           // 冷卻秒數（從擲出去開始算；V0.8.1 12 → 16）
         charge: 1,              // 蓄力 1 秒後擲出
         chargeMoveMult: 0.5,    // 蓄力時的移動速度倍率
         cancelCooldown: 2,      // 蓄力中取消或被打斷後的冷卻
         recover: 0.25,          // 擲出去後的硬直
-        range: 240,             // 最遠飛 240 px（15 格）
+        range: 300,             // 最遠飛 300 px（V0.8.1 240 → 300）
         minRange: 60,           // 準心貼在身上時至少也飛這麼遠
         speed: 420,             // 飛行速度 px/秒
         hitRadius: 10,          // 飛行路徑的寬度
         damage: 120,            // 飛過去時打中每個人的傷害
         knockback: 160,
-        blastRadius: 46,        // 落地衝擊的半徑
+        blastRadius: 60,        // 落地衝擊的半徑（V0.8.1 46 → 60）
         blastDamage: 60,        // 衝擊傷害
         blastStun: 1,           // 衝擊暈眩 1 秒
         blastKnockback: 220,
         frostTime: 4,           // 寒氣留 4 秒
-        frostRadius: 46,        // 寒氣的半徑（和衝擊一樣大）
+        frostRadius: 60,        // 寒氣的半徑（和衝擊一樣大；V0.8.1 46 → 60）
         frostSlow: 0.4,         // 寒氣裡的敵人移速 −40%
         stay: 3,                // 落地 3 秒後自動飛回手上
         returnSpeed: 520,       // 飛回來的速度 px/秒
@@ -477,7 +569,7 @@
       }, {
         // E：主動「食人巫術」（V0.7.2）。「無止境的飢餓」第 4 級（吃掉 14 人）才能用
         kind: 'gnaw', name: '食人巫術', en: 'Cannibal Rite', color: '#c8102e',
-        desc: '「無止境的飢餓」第 4 級（同一條命吃掉 14 人）才能用。抓住身前近身的一名敵人啃食：分 3 口咬，一共造成對方生命上限 80% 的傷害（固定傷害），並回復自己生命上限 30% 的生命。正面舉盾的人抓不到。',
+        desc: '「無止境的飢餓」第 4 級（同一條命吃掉 14 人）才能用。抓住身前近身的一名敵人啃食：分 3 口咬，一共造成對方生命上限 80% 的傷害（固定傷害），並回復自己生命上限 30% 的生命。',
         level: 4,               // 要成長到第 4 級才能用
         cooldown: 15,           // 冷卻秒數（抓到人才算；沒抓到是 whiffCooldown）
         range: 22,              // 抓得到多遠（和拳頭的抓取技能差不多）
@@ -662,6 +754,7 @@
   var list = [], byId = {};
   var SLOT_KEYS = ['Q', 'E', 'C'];         // 主動技能的三個鍵（skills 的第 0、1、2 個）
   var AUX_KEY = 'V', SET_KEY = 'X';         // 附屬技能的鍵、換技能組的鍵（V0.8）
+  var ULT_KEY = 'R';                        // 終結技的鍵（V0.8.1）
   var WEAPON_MAX = 3;                       // 一個角色最多幾把專屬武器（按 1 / 2 / 3 切換）
   var ONE_PER_CHAR = { hurl: true, bloodnight: true, onslaught: true };      // 這幾種技能一個角色最多一個（狀態只有一份）
   function num(v, d, lo, hi) { v = typeof v === 'number' && isFinite(v) ? v : d; return Math.max(lo, Math.min(hi, v)); }
@@ -702,7 +795,8 @@
       weapon: weapons[0] || null,          // 第一把（進場時拿在手上；'hurl' 擲出去的就是它）
       skills: [null, null, null],          // Q / E / C；角色自己的技能是物件（kind 見上面），沿用 weapons.js 的技能是 { kind: 'weapon', ref }
       death: null, passive: null, flight: null, resist: null, devour: null, hunger: null,
-      curse: null, shade: null, sets: null, aux: null
+      curse: null, shade: null, sets: null, aux: null,
+      ult: null, ultTier: -1, locks: null
     };
     // 被動「古老巫術」「陰影」（V0.8）
     var cu = raw.curse;
@@ -777,7 +871,11 @@
       po.per = Math.max(0.01, po.per); po.max = Math.max(1, Math.round(po.max));
       var tier = function (t, isBuff) {
         var o = { name: str(t && t.name, isBuff ? '增益' : '減益'), en: str(t && t.en, ''), desc: str(t && t.desc, '') };
-        if (isBuff) o.at = Math.round(num(t && t.at, 0, 0, po.max));
+        if (isBuff) {
+          o.at = Math.round(num(t && t.at, 0, 0, po.max));
+          o.keep = !!(t && t.keep); o.ult = !!(t && t.ult);                  // V0.8.1：到過一次就保留到死亡、解鎖終結技
+          o.weapon = t && idStr(t.weapon) ? t.weapon : null;                  //         解鎖一把專屬武器
+        }
         for (var ef in EFFECTS) if (EFFECTS.hasOwnProperty(ef)) {
           if (typeof EFFECTS[ef] === 'boolean') o[ef] = !!(t && t[ef]);
           else o[ef] = num(t && t[ef], EFFECTS[ef], ef === 'hpAdd' || ef === 'moveAdd' ? -100000 : 0, 100000);
@@ -787,6 +885,16 @@
       (Array.isArray(pv.buffs) ? pv.buffs : []).slice(0, TIER_MAX).forEach(function (t) { po.buffs.push(tier(t, true)); });
       (Array.isArray(pv.debuffs) ? pv.debuffs : []).slice(0, TIER_MAX).forEach(function (t) { po.debuffs.push(tier(t, false)); });
       po.buffs.sort(function (a, b) { return a.at - b.at; });
+      // V0.8.1：要第幾項增益生效才能用的專屬武器（c.locks = { 武器 id: 第幾項增益 }）、終結技（c.ultTier，-1 = 不用等）
+      c.locks = null; c.ultTier = -1;
+      po.buffs.forEach(function (t, i) {
+        if (t.weapon) {
+          if (weapons.indexOf(t.weapon) < 0) throw new Error('角色「' + raw.id + '」的增益「' + t.name + '」解鎖的武器「' + t.weapon + '」不在 weapons 裡');
+          if (t.weapon === weapons[0]) throw new Error('角色「' + raw.id + '」的第一把武器（' + t.weapon + '）不能要增益才能用：進場時拿在手上的就是它');
+          (c.locks || (c.locks = {}))[t.weapon] = i;
+        }
+        if (t.ult) c.ultTier = i;
+      });
       c.passive = po;
     }
     var dt = raw.death;
@@ -833,6 +941,10 @@
         }
         if (k.kind === 'transfuse') { out.costFrac = Math.min(1, out.costFrac); out.minCost = Math.max(1, Math.round(out.minCost)); }
         if (k.kind === 'frenzy') { out.fireRate = Math.max(0.1, out.fireRate); out.duration = Math.max(0.1, out.duration); out.after = Math.round(Math.min(out.after, c.passive.debuffs.length)); }
+        if (k.kind === 'diffuse') {
+          out.speed = Math.max(20, out.speed); out.range = Math.max(8, out.range); out.radius = Math.max(4, out.radius);
+          out.bleedTick = Math.max(0.05, out.bleedTick); out.mistTick = Math.max(0.05, out.mistTick); out.mistSlow = Math.min(0.95, out.mistSlow);
+        }
         if (k.kind === 'gnaw') {
           out.level = Math.round(out.level);
           if (out.level > 0 && (!c.hunger || out.level > c.hunger.tiers.length)) {
@@ -935,6 +1047,27 @@
       ao.uid = c.allSkills.length; c.allSkills.push(ao);
       c.aux = ao;
     }
+    // 終結技（V0.8.1，按 R）：uid 接在最後面，slot 是 4；tier = 要第幾項增益生效才能用（-1 = 不用等）
+    var ut = raw.ult;
+    if (ut && typeof ut === 'object') {
+      if (!ULT_KINDS.hasOwnProperty(ut.kind)) throw new Error('角色「' + raw.id + '」的 ult kind 不認得：' + ut.kind + '（可用：' + Object.keys(ULT_KINDS).join('、') + '）');
+      var ud = ULT_KINDS[ut.kind], uo = {
+        kind: ut.kind, kindName: KIND_NAMES[ut.kind], hold: false, ult: true,
+        name: str(ut.name, KIND_NAMES[ut.kind]), en: str(ut.en, ''), desc: str(ut.desc, ''),
+        cooldown: num(ut.cooldown, 20, 0.5, 600), color: color(ut.color) || KIND_COLORS[ut.kind],
+        icon: Array.isArray(ut.icon) && ut.icon.length ? ut.icon.map(String) : null,
+        slot: 4, key: ULT_KEY, weapon: null, set: -1, tier: c.ultTier
+      };
+      for (var uf in ud) if (ud.hasOwnProperty(uf)) uo[uf] = num(ut[uf], ud[uf], 0, 100000);
+      if (ut.kind === 'opening') {
+        uo.range = Math.max(8, uo.range); uo.pick = Math.max(4, uo.pick);
+        uo.slashes = Math.max(0, Math.min(12, Math.round(uo.slashes))); uo.interval = Math.max(0.05, uo.interval);
+        uo.finishAt = Math.max(uo.interval * uo.slashes, Math.min(10, uo.finishAt)); uo.finishMissing = Math.min(5, uo.finishMissing);
+        uo.dealt = Math.max(0.1, uo.dealt); uo.taken = Math.max(0, uo.taken); uo.moveMult = Math.max(0.1, Math.min(5, uo.moveMult));
+      }
+      uo.uid = c.allSkills.length; c.allSkills.push(uo);
+      c.ult = uo;
+    } else if (c.ultTier >= 0) throw new Error('角色「' + raw.id + '」的增益寫了 ult: true，但角色沒有 ult（終結技）');
     c.allSkills.forEach(function (k) { if (k && k.cdUid === undefined) k.cdUid = k.uid; });
     return c;
   }
@@ -1030,27 +1163,46 @@
    *       { armorMult, noArmor, hpMult, hpAdd, moveMult, damageAdd, meleeRange, attackSpeed, regen, drain }
    *   passiveMaxHp(P, 狀態, 原本的生命上限) → 這個狀態下的生命上限（最少 1）
    */
-  function passiveMask(P, layers, stage) {
+  // keep（V0.8.1）：到過一次就保留到死亡的那幾項增益（位元，伺服器記在 p.bf.keep），層數不夠也照樣生效
+  function passiveMask(P, layers, stage, keep) {
     var m = 0, i;
     if (!P) return 0;
-    for (i = 0; i < P.buffs.length; i++) if (layers >= P.buffs[i].at) m |= (1 << i);
+    for (i = 0; i < P.buffs.length; i++) if (layers >= P.buffs[i].at || (keep && (keep & (1 << i)))) m |= (1 << i);
     for (i = 0; i < P.debuffs.length && i < stage; i++) m |= (1 << (TIER_MAX + i));
     return m;
   }
-  var NO_MODS = { armorMult: 1, noArmor: false, hpMult: 1, hpAdd: 0, moveMult: 1, damageAdd: 0, meleeRange: 0, attackSpeed: 1, regen: 0, drain: 0, leech: 0 };
+  // 層數到了的增益裡，有幾項是 keep（保留到死亡）的（位元；伺服器用它把 p.bf.keep 記起來）
+  function passiveKeep(P, layers) {
+    var m = 0;
+    if (!P) return 0;
+    for (var i = 0; i < P.buffs.length; i++) if (P.buffs[i].keep && layers >= P.buffs[i].at) m |= (1 << i);
+    return m;
+  }
+  var NO_MODS = { armorMult: 1, noArmor: false, hpMult: 1, hpAdd: 0, moveMult: 1, damageAdd: 0, meleeRange: 0, attackSpeed: 1, regen: 0, drain: 0, leech: 0, guard: 0, guardGain: 0, absorbMult: 1 };
   function passiveMods(P, mask) {
     if (!P || !mask) return NO_MODS;
-    var o = { armorMult: 1, noArmor: false, hpMult: 1, hpAdd: 0, moveMult: 1, damageAdd: 0, meleeRange: 0, attackSpeed: 1, regen: 0, drain: 0, leech: 0 }, i, t;
+    var o = { armorMult: 1, noArmor: false, hpMult: 1, hpAdd: 0, moveMult: 1, damageAdd: 0, meleeRange: 0, attackSpeed: 1, regen: 0, drain: 0, leech: 0, guard: 0, guardGain: 0, absorbMult: 1 }, i, t;
     for (i = 0; i < TIER_MAX * 2; i++) {
       if (!(mask & (1 << i))) continue;
       t = i < TIER_MAX ? P.buffs[i] : P.debuffs[i - TIER_MAX];
       if (!t) continue;
-      o.armorMult *= t.armorMult; o.hpMult *= t.hpMult; o.attackSpeed *= t.attackSpeed;
+      o.armorMult *= t.armorMult; o.hpMult *= t.hpMult; o.attackSpeed *= t.attackSpeed; o.absorbMult *= t.absorbMult;
       o.hpAdd += t.hpAdd; o.moveMult += t.moveAdd; o.damageAdd += t.damageAdd; o.meleeRange += t.meleeRange; o.regen += t.regen; o.drain += t.drain; o.leech += t.leech;
+      o.guard += t.guard; o.guardGain += t.guardGain;
       if (t.noArmor) o.noArmor = true;
     }
     o.moveMult = Math.max(0.1, o.moveMult); o.attackSpeed = Math.max(0.1, o.attackSpeed);
     return o;
+  }
+  // 這一把武器現在能不能用（V0.8.1：要某一項增益生效才能用的武器；mask = 被動的狀態）
+  function weaponUnlocked(c, wid, mask) {
+    if (!c || !c.locks || !c.locks.hasOwnProperty(wid)) return true;
+    return !!((mask || 0) & (1 << c.locks[wid]));
+  }
+  // 終結技現在能不能用（要某一項增益生效的話看狀態；沒有終結技回 false）
+  function ultUnlocked(c, mask) {
+    if (!c || !c.ult) return false;
+    return c.ult.tier < 0 || !!((mask || 0) & (1 << c.ult.tier));
   }
   function passiveMaxHp(P, mask, baseHp) {
     if (!P || !mask) return baseHp;
@@ -1102,7 +1254,8 @@
     skillAt: skillAt, skillOfKind: skillOfKind, holdSkill: holdSkill, activeSkills: activeSkills,
     skillsFor: skillsFor, skillByUid: skillByUid, hasWeaponSkills: hasWeaponSkills,
     auxKey: AUX_KEY, setKey: SET_KEY, setShift: SET_SHIFT, shadeBit: SHADE_BIT, setOfBits: setOfBits, shadeOfBits: shadeOfBits,
-    passiveMask: passiveMask, passiveMods: passiveMods, passiveMaxHp: passiveMaxHp,
+    passiveMask: passiveMask, passiveMods: passiveMods, passiveMaxHp: passiveMaxHp, passiveKeep: passiveKeep,
+    ultKey: ULT_KEY, ultKinds: ULT_KINDS, weaponUnlocked: weaponUnlocked, ultUnlocked: ultUnlocked,
     hungerLevel: hungerLevel, hungerNext: hungerNext, hungerMods: hungerMods, hungerOfBits: hungerOfBits, hungerMax: HUNGER_MAX, hungerShift: HUNGER_SHIFT,
     enableTest: enableTest, allowed: allowed, visible: visible, get testEnabled() { return testOn; },
     // 執行時再加一個角色（測試用；正式的角色請直接寫在上面的清單）

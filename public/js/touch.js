@@ -44,7 +44,7 @@
   var overCancel = false, cancelShown = false;                                // 蓄力中手指是不是拖到「取消」上面
   var kd = [{ sx: 0, sy: 0, dx: 0, dy: 0, drag: false }, { sx: 0, sy: 0, dx: 0, dy: 0, drag: false }, { sx: 0, sy: 0, dx: 0, dy: 0, drag: false }];   // 技能鈕的拖曳（手動瞄準）
   var SKILL_DEAD = 0.35;      // 技能鈕：拖超過半徑的這個比例才算手動瞄準
-  var latch = { fire: false, k: [false, false, false], thr: false, fly: false, cancel: false, aux: false, swap: false };   // 點一下就放開也至少送出一步
+  var latch = { fire: false, k: [false, false, false], thr: false, fly: false, cancel: false, aux: false, swap: false, ult: false };   // 點一下就放開也至少送出一步
   var hold = { until: 0, a: 0, L: 110, lob: false, skill: false };
   var curSkills = [null, null, null];                                         // 三個技能鈕現在各是哪個技能（PA.slotSkills 的格式）
   var alt = false, aimA = 0, targetId = 0, thCode = 0, curW = -1;
@@ -108,7 +108,7 @@
   function resetPointers() {
     mv.id = -1; mv.mag = 0; fs.id = -1; fs.drag = false; th.id = -1; th.drag = false;
     sk[0] = sk[1] = sk[2] = -1; fy = -1; overCancel = false; ax.id = -1; ax.drag = false; defer[0] = defer[1] = defer[2] = false;
-    latch.fire = latch.thr = latch.fly = latch.cancel = latch.aux = latch.swap = false; latch.k[0] = latch.k[1] = latch.k[2] = false;
+    latch.fire = latch.thr = latch.fly = latch.cancel = latch.aux = latch.swap = latch.ult = false; latch.k[0] = latch.k[1] = latch.k[2] = false;
     hold.until = 0; targetId = 0;
     if (!built) return;
     showMoveAtRest();
@@ -116,7 +116,7 @@
     cls(el.fire, 'down', false); cls(el.thr, 'down', false); cls(el.move, 'down', false); cls(el.move, 'sprint', false);
     for (var i = 0; i < 3; i++) cls(el.k[i], 'down', false);
     cls(el.fly, 'down', false); showCancel(false);
-    cls(el.aux, 'down', false); cls(el.set, 'down', false);
+    cls(el.aux, 'down', false); cls(el.set, 'down', false); cls(el.ult, 'down', false);
   }
 
   // ------------------------------------------------------------------ 建立按鈕
@@ -150,6 +150,7 @@
     el.fly = iconButton('touch-fly', L); cls(el.fly, 'hidden', true);        // 角色的飛行（有飛行的角色才顯示）
     el.aux = iconButton('touch-aux', L); cls(el.aux, 'hidden', true);        // 附屬技能（V0.8；有附屬技能的角色才顯示）
     el.set = iconButton('touch-set', L); cls(el.set, 'hidden', true);        // 換技能組（V0.8；有兩套技能的角色才顯示）
+    el.ult = iconButton('touch-ult', L); cls(el.ult, 'hidden', true);        // 終結技（R，V0.8.1；有終結技的角色才顯示）
     el.cancel = mk('div', 'touch-cancel', 'tpill cancel hidden', L); el.cancel.textContent = '✕ 取消';   // 蓄力中拖到這裡放開 = 取消
     el.thr = iconButton('touch-throw', L);
     el.swap = iconButton('touch-swap', L);
@@ -339,6 +340,16 @@
       ax.id = -1; ax.drag = false; cls(el.aux, 'down', false);
     });
     tap(el.set, function () { latch.swap = true; });
+    // ---- 終結技（R，V0.8.1 吸血鬼的開幕）：點一下就放。開著自動瞄準就先對準範圍內最近的敵人（伺服器挑準心方向上的那一個）
+    tap(el.ult, function () {
+      if (!enabled || el.ult.classList.contains('hidden')) return;
+      var K = view.ult, me = view.me, tg = K && me && Settings.data.autoAim ? pickTarget(K.range + K.pick * 0.5) : null;
+      if (tg) {
+        var ua = Math.atan2(tg.y - me.y, tg.x - me.x);
+        hold.until = nowS() + THROW_HOLD; hold.a = ua; hold.L = Math.hypot(tg.x - me.x, tg.y - me.y); hold.lob = false; hold.skill = true; aimA = ua; targetId = tg.id;
+      }
+      latch.ult = true;
+    });
     tap(el.swap, function () { emit('cycle', 1); });
     tap(el.reload, function () { emit('reload'); });
     tap(el.alt, function () { if (altUsable()) alt = !alt; });
@@ -490,10 +501,11 @@
     if (latch.fly) b |= IN.FLY;
     if (latch.aux) b |= IN.CSKILL;                         // 附屬技能（V0.8）
     if (latch.swap) b |= IN.SWAP;                          // 換技能組（V0.8）
+    if (latch.ult) b |= IN.ULT;                            // 終結技（V0.8.1）
     if (latch.thr) b |= IN.THROW;
     if (nowS() < hold.until && !hold.skill) { b &= ~IN.ALT; if (hold.lob && !holding) b |= IN.ALT; }   // 投擲那一刻：ALT 只代表要不要輕拋（蓄力中不送，免得被當成取消）
     if (latch.cancel) b |= IN.ALT;                         // 蓄力中拖到「取消」放開：跟鍵盤的右鍵一樣
-    latch.fire = latch.thr = latch.fly = latch.cancel = latch.aux = latch.swap = false; latch.k[0] = latch.k[1] = latch.k[2] = false;
+    latch.fire = latch.thr = latch.fly = latch.cancel = latch.aux = latch.swap = latch.ult = false; latch.k[0] = latch.k[1] = latch.k[2] = false;
     return b;
   }
 
@@ -609,8 +621,29 @@
       if (last.auxN !== ant) { last.auxN = ant; el.aux.num.textContent = ant; }
       cls(el.aux, 'ready', acd <= 0.05 && h.sk === 0 && h.alive && !(h.fe > 0));
     }
+    // 終結技（R，V0.8.1）：有的角色才顯示；要被動的某一項增益才能用，還沒解鎖就不亮、寫還差幾層
+    var udef = (h.char && h.char.ult && h.uc >= 0) ? h.char.ult : null, uidk = udef ? h.char.id : '';
+    view.ult = udef;
+    if (last.ult !== uidk) {
+      last.ult = uidk;
+      cls(el.ult, 'hidden', !udef);
+      if (udef) drawIcon(el.ult.cv, 'cskill', h.char.id + ':' + udef.uid); else clearIcon(el.ult.cv);
+      el.ult.title = udef ? udef.name : '';
+      layout();                                            // 有沒有附屬技能決定 R 鈕放哪裡
+    }
+    if (udef) {
+      var ucd = Math.max(0, h.uc || 0), uch = udef.cooldown > 0 ? Math.round(Math.min(1, ucd / udef.cooldown) * 100) : 0;
+      var uTier = udef.tier >= 0 && h.char.passive ? h.char.passive.buffs[udef.tier] : null;
+      var uLack = PA.CHARACTERS.ultUnlocked(h.char, h.ps || 0) || !uTier ? 0 : Math.max(1, uTier.at - (h.bl || 0));
+      if (last.ultCd !== uch) { last.ultCd = uch; el.ult.cd.style.height = uch + '%'; }
+      var unt = ucd > 0.05 ? (ucd >= 1 ? String(Math.ceil(ucd)) : ucd.toFixed(1)) : (uLack > 0 ? '-' + uLack : '');
+      if (last.ultN !== unt) { last.ultN = unt; el.ult.num.textContent = unt; }
+      cls(el.ult, 'lack', uLack > 0);
+      cls(el.ult, 'ready', ucd <= 0.05 && uLack <= 0 && h.sk === 0 && h.alive && !(h.fe > 0));
+    }
     // 換技能組（V0.8）：圖示是現在這一套，右下角寫第幾套
     var sets = (h.char && h.char.sets) || null, gi = sets ? (h.gi ? 1 : 0) : 0, gsig = sets ? h.char.id + ':' + gi : '';
+    view.sets = sets;
     if (last.set !== gsig) {
       last.set = gsig;
       cls(el.set, 'hidden', !sets);
@@ -631,7 +664,8 @@
     cls(el.thr, 'empty', !tdef || cnt <= 0);
 
     // 換武器：圖示是下一把
-    var slots = h.slots || [], pos = slots.indexOf(h.w), next = slots.length > 1 ? slots[((pos < 0 ? 0 : pos + 1) % slots.length)] : -1;
+    var slots = (h.slots || []).filter(function (wi) { return !h.char || !h.char.locks || !W[wi] || PA.CHARACTERS.weaponUnlocked(h.char, W[wi].id, h.ps || 0); });   // 還沒解鎖的武器（V0.8.1）跳過
+    var pos = slots.indexOf(h.w), next = slots.length > 1 ? slots[((pos < 0 ? 0 : pos + 1) % slots.length)] : -1;
     if (last.next !== next) {
       last.next = next;
       if (next >= 0) drawIcon(el.swap.cv, 'weapon', next); else clearIcon(el.swap.cv);
@@ -676,6 +710,9 @@
     var a5 = 226 * Math.PI / 180, a6 = 252 * Math.PI / 180;
     place(el.aux, cx + Math.cos(a5) * d3, cy + Math.sin(a5) * d3, B, B);
     place(el.set, cx + Math.cos(a6) * d3, cy + Math.sin(a6) * d3, B * 0.86, B * 0.86);
+    // 終結技（R，V0.8.1）：沒有附屬技能的角色放在附屬技能的位置；兩個都有的話放在換技能組的位置（沒有換技能組時）或飛行鈕下面
+    var a7 = (view.aux ? (view.sets ? 166 : 252) : 226) * Math.PI / 180;
+    place(el.ult, cx + Math.cos(a7) * d3, cy + Math.sin(a7) * d3, B, B);
     place(el.cancel, Math.min(cx, w - S.r - pad - cw / 2), Math.max(S.t + pad + chh / 2, cy - d3 - chh * 0.2), cw, chh);
     S.useX = cx - d2 - B * 0.5 - 8; S.useY = cy - d1;
     layoutUse();

@@ -84,14 +84,15 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
     return '選單（預設）：' + CH.visible().map((c) => c.name).join('、');
   });
   await test('使用者指定的數字都在設定檔（shared/characters.js 的 vampire）', () => {
-    assert(VA.stats.hp === 100 && VA.stats.speed === CH.base.speed && VA.weapons.join() === 'claws,nightfeast', '生命 100、移速正常、武器是利爪和夜宴（V0.7.1）');
-    assert(P && P.kind === 'bloodfeast' && P.name === '血之歡喜' && P.stack === '血宴' && P.per === 10 && P.max === 100 && P.starve === 11 && P.decay === 2, '被動：' + JSON.stringify([P.per, P.max, P.starve, P.decay]));
-    assert(P.buffs.length === 3 && B1.at === 15 && B2.at === 35 && B3.at === 60, '增益門檻：' + P.buffs.map((b) => b.at));
+    assert(VA.stats.hp === 100 && VA.stats.speed === CH.base.speed && VA.weapons.join() === 'claws,nightfeast,lance', '生命 100、移速正常、武器是利爪和夜宴（V0.7.1），第三把硬血長矛（V0.8.1）');
+    assert(P && P.kind === 'bloodfeast' && P.name === '血之歡喜' && P.stack === '血宴' && P.per === 10 && P.max === 100 && P.starve === 14 && P.decay === 2, '被動（V0.8.1 減益 11 → 14 秒）：' + JSON.stringify([P.per, P.max, P.starve, P.decay]));
+    assert(P.buffs.length === 4 && B1.at === 15 && B2.at === 35 && B3.at === 60 && P.buffs[3].at === 90, '增益門檻（V0.8.1 多第四階段 90 層）：' + P.buffs.map((b) => b.at));
+    assert(P.buffs[3].name === '杯中滿溢' && P.buffs[3].keep === true && P.buffs[3].weapon === 'lance' && P.buffs[3].ult === true && P.buffs[3].guard > 0 && P.buffs[3].absorbMult === 1.5, '杯中滿溢：保留到死亡、硬血甲冑（護甲效果 +50%）、硬血長矛、開幕：' + JSON.stringify(P.buffs[3]));
     assert(B1.name === '硬血術' && B1.armorMult === 1.3, '硬血術：護甲 +30%');
     assert(B2.name === '飽腹感' && B2.hpMult === 1.15 && B2.moveAdd === 0.05 && B2.damageAdd === 2, '飽腹感：生命 +15%、移速 +5%、傷害 +2');
     assert(B3.name === '優雅的晚宴' && B3.meleeRange > 0 && B3.regen > 0 && B3.attackSpeed === 1.25, '優雅的晚宴：近戰範圍、自動恢復、攻速 +25%');
     assert(B3.damageAdd === 2 && B3.leech === 0.1, '優雅的晚宴（V0.5.3）：所有傷害再 +2、每造成 10 點傷害恢復 1 生命：' + JSON.stringify([B3.damageAdd, B3.leech]));
-    assert(P.stepDown === 7, '有增益時 7 秒沒造成傷害掉回上一階段（V0.5.3）：' + P.stepDown);
+    assert(P.stepDown === 10, '有增益時 10 秒沒造成傷害掉回上一階段（V0.5.3 是 7 秒，V0.8.1 改 10 秒）：' + P.stepDown);
     assert(P.debuffs.length === 3 && D1.name === '血渴' && D1.moveAdd === -0.1 && D1.hpAdd === -10, '血渴：移速 −10%、生命上限 −10');
     assert(D2.name === '迫切的飢餓' && D2.drain === 2 && D2.noArmor === true, '迫切的飢餓：每秒 −2、移除護甲');
     assert(D3.name === '劇烈的渴望' && D3.hpAdd === -30 && D3.moveAdd === -0.2 && D3.drain === 5, '劇烈的渴望：生命上限 −30、移速 −20%、每秒 −5');
@@ -271,14 +272,17 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
   });
   await test('滿層（100）也是一次只掉一階；' + SD + ' 秒內有造成傷害就不會掉', () => {
     duel(60); setChar(B, 't_tank'); place(room, B, LX + 60, LY, Math.PI);
+    const B4 = P.buffs[3];
     blood(P.max, 0); run(room, sec(SD + 0.3));
-    assert(A.bf.n === B3.at - 1 && A.bf.mask === 3, '100 層掉一階：' + JSON.stringify([A.bf.n, A.bf.mask]));
-    blood(70, 0); run(room, sec(SD - 1)); hit(10); run(room, sec(SD - 1));
+    assert(A.bf.n === B4.at - 1 && A.bf.mask === 15, '100 層掉一階（掉到 ' + (B4.at - 1) + '，「' + B4.name + '」保留）：' + JSON.stringify([A.bf.n, A.bf.mask]));
+    run(room, sec(SD));
+    assert(A.bf.n === B3.at - 1 && A.bf.mask === 11, '再掉一階：「' + B3.name + '」沒了、「' + B4.name + '」還在：' + JSON.stringify([A.bf.n, A.bf.mask]));
+    room.debug(A, { cmd: 'blood', n: 70, idle: 0, keep: 0 }); run(room, sec(SD - 1)); hit(10); run(room, sec(SD - 1));
     assert(A.bf.n === 71 && A.bf.mask === 7, '中途打到人：重新計時，沒有掉階：' + JSON.stringify([A.bf.n, A.bf.mask]));
     run(room, sec(1.3));
     assert(A.bf.n === B3.at - 1, '從那一下起滿 ' + SD + ' 秒才掉：' + A.bf.n);
     setChar(B, 'default');
-    return '100 → ' + (B3.at - 1) + '；中途打到人就重新算 ' + SD + ' 秒';
+    return '100 → ' + (B4.at - 1) + ' → ' + (B3.at - 1) + '（' + B4.name + '保留）；中途打到人就重新算 ' + SD + ' 秒';
   });
   await test('優雅的晚宴（V0.5.3）：所有傷害再 +2（60 層時手槍 20 + 2 + 2）、每造成 10 點傷害恢復 1 生命', () => {
     duel(60); setChar(B, 't_tank'); place(room, B, LX + 60, LY, Math.PI);
@@ -584,14 +588,16 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
       const p = join(r, '吸', { loadout: Loadout.normalize({ p: 'pistol', s: 'katana', c: 'vampire' }) });
       const q = join(r, '溫', { loadout: Loadout.normalize({ c: 'wendigo' }) });
       run(r, 3);
-      const want = r.mode.guns === false ? String(WI.claws) : [WI.claws, WI.nightfeast].join();
+      const want = r.mode.guns === false ? [WI.claws, WI.lance].join() : [WI.claws, WI.nightfeast, WI.lance].join();     // V0.8.1：第三格硬血長矛（杯中滿溢之前換不過去）
       assert(p.slots.join() === want && p.w === WI.claws, mode + '：' + JSON.stringify([p.slots, p.w]));
       assert(q.slots.indexOf(WI.claws) < 0, '溫迪戈不該有利爪：' + JSON.stringify(q.slots));
       r.onSwitch(q, WI.claws); r.onSwitch(p, WI.pistol); run(r, 2);
       assert(q.w !== WI.claws && p.w === WI.claws, mode + ' 換武器：' + JSON.stringify([q.w, p.w]));
+      r.onSwitch(p, WI.lance); run(r, 2);
+      assert(p.w === WI.claws, mode + ' 還沒到杯中滿溢就換不到硬血長矛：' + p.w);
       out.push(mode + (r.mode.guns === false ? '（只有利爪）' : ''));
     }
-    return out.join('、') + '：利爪、夜宴';
+    return out.join('、') + '：利爪、夜宴、（鎖住的）硬血長矛';
   });
   await test('地上沒有武器（V0.7）：放不了、撿不到；吸血鬼死掉也不會掉利爪', () => {
     const r = mkRoom({ legacy: false });
@@ -599,7 +605,7 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
     const q = join(r, '溫', { loadout: Loadout.normalize({ c: 'wendigo' }) }); run(r, 3);
     r.debug(p, { cmd: 'item', kind: 'weapon', sub: 'bat', x: p.x + 4, y: p.y }); run(r, 1);
     r.onUse(p); run(r, 2);
-    assert(p.slots.join() === [WI.claws, WI.nightfeast].join() && Array.from(r.items.values()).every((it) => it.kind !== 1), '武器欄：' + JSON.stringify(p.slots));
+    assert(p.slots.join() === [WI.claws, WI.nightfeast, WI.lance].join() && Array.from(r.items.values()).every((it) => it.kind !== 1), '武器欄：' + JSON.stringify(p.slots));
     p.invulnUntil = 0; r.damage(p, q, 999, { kind: 'melee', w: WI.halberd, dir: 0, x: p.x, y: p.y, nocrit: true }); run(r, 2);
     const dropped = Array.from(r.items.values()).filter((it) => !it.pt).map((it) => it.kind);
     assert(!p.alive && dropped.every((k) => k !== 1), '死亡掉落：' + JSON.stringify(dropped));
