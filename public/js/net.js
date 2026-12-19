@@ -43,7 +43,8 @@
     return (act === ACT.CHAR_CAST ? k.moveMult : (act === ACT.CHAR_WIND ? k.chargeMoveMult : k.holdMoveMult)) || 1;
   }
   // 站在別人的寒氣裡（伺服器用旗標告訴我們，倍率在自己那一包的 cm）：移動預測要乘上同一個倍率
-  function chillMove(f) { return (f & FL.CHILL) && Net.me && Net.me.cm > 0 ? Net.me.cm : 1; }
+  // V0.8：被「古老的窸窣」罩住也會變慢，倍率併在同一個 cm 裡
+  function chillMove(f) { return (f & (FL.CHILL | FL.WHISPER)) && Net.me && Net.me.cm > 0 ? Net.me.cm : 1; }
   // 「無止境的飢餓」（V0.7.2）的等級在自己那一列的第 9 欄：移動速度倍率照同一個函式算
   function hungerMove() {
     var C = PA.CHARACTERS, ch = Net.char;
@@ -109,6 +110,7 @@
 
   function resetWorld() {
     Net.me = null; Net.mine = null; Net.supplies = 0; Net.items = []; Net.smokes = []; Net.fogs = []; Net.frosts = []; Net.grenades = [];
+    Net.zones = []; Net.links = [];
     snaps = []; base = null; pending = []; seq = 0; errX = errY = 0; switchAt = -1e9; wInit = false;
     pred.st = (Net.eq && Net.eq.stMax) || CFG.STAMINA_MAX; pred.ex = 0; pred.moving = false; pred.sprinting = false;
   }
@@ -214,6 +216,9 @@
     smokes: [],                           // 煙霧區 [{x, y, r, until}]，until 以 performance.now()/1000 為基準
     fogs: [],                             // 角色死亡留下的霧 [{x, y, r, until, ch(留下霧的角色編號)}]
     frosts: [],                           // 寒氣 [{x, y, r, until, born, stuck(武器還插在這裡), ang(插著的角度), o(留下寒氣的人)}]
+    // V0.8（巫妖）留在場上的東西 [{id, kind(1 火浪 2 漩渦 3 安息之臂 4 黑影), x, y, r, until, born, o(施放者), shade(陰影放的), ang, arc, p1}]
+    zones: [],
+    links: [],                            // 融合之線 [{until, o(施放者), share(傳遞比例 %), ids(串著的人)}]
     grenades: [],                         // 最新快照的投擲物原始資料 [[id, code, x, y]]（畫面請用 grenadeList()）
     latestTick: 0,
     kickMsg: '',
@@ -326,9 +331,13 @@
     skillsNow: function () {
       if (Net.mode && Net.mode.skills === false) return NO_SLOTS;
       var C = PA.CHARACTERS, ch = Net.char, byW = !!ch && C.hasWeaponSkills(ch), wid = byW && PA.WEAPONS[localW] ? PA.WEAPONS[localW].id : null;
-      var ks = Net.me && Net.me.ks ? Net.me.ks : Net.skills, sig = (ch ? ch.id : '') + '|' + (ks ? ks.join(',') : '') + '|' + (wid || '');
-      if (sig !== slotSig) { slotSig = sig; slotCache = PA.slotSkills(ch, ks, wid); }
+      var gi = Net.setNow();                                  // 有兩套技能組的角色（V0.8 巫妖）：現在是第幾套
+      var ks = Net.me && Net.me.ks ? Net.me.ks : Net.skills, sig = (ch ? ch.id : '') + '|' + (ks ? ks.join(',') : '') + '|' + (wid || '') + '|' + gi;
+      if (sig !== slotSig) { slotSig = sig; slotCache = PA.slotSkills(ch, ks, wid, gi); }
       return slotCache;
+    },
+    // 現在是第幾套技能組（伺服器說了算：在自己那一列的角色狀態裡；沒有兩套的角色是 0）
+    setNow: function () { return PA.CHARACTERS.setOfBits(Net.char, Net.mine ? (Net.mine[8] || 0) : 0);
     },
     // 三格各自的冷卻（-1 = 那一格沒有技能）。伺服器有送每個技能的冷卻（cdu，技能跟著武器變的角色才有）就照 uid 對，
     // 換武器的那一瞬間不會拿到上一把的冷卻；沒有就用伺服器照它那邊的武器算好的 cds
@@ -401,7 +410,9 @@
         var L = last.p[i], id = L[0];
         if (id === Net.myId) {
           var lock = carried(L);                                                          // 伺服器鎖定方向的期間用伺服器的角度
-          out.push({ id: id, x: pred.x + errX, y: pred.y + errY, aim: lock ? L[3] : localAim, hp: L[4], w: localW, fl: L[6], act: actOf(L), alive: !!(L[6] & FL.ALIVE), me: true, ch: charIdx(id), ps: L[8] || 0 });
+          // sx / sy：陰影的位置（V0.8；陰影不在就是 null）
+          out.push({ id: id, x: pred.x + errX, y: pred.y + errY, aim: lock ? L[3] : localAim, hp: L[4], w: localW, fl: L[6], act: actOf(L), alive: !!(L[6] & FL.ALIVE), me: true, ch: charIdx(id), ps: L[8] || 0,
+            sx: L.length > 10 ? L[9] : null, sy: L.length > 10 ? L[10] : null });
           continue;
         }
         var A = a.map[id], B = b ? b.map[id] : null, x, y, aim, S;
@@ -410,7 +421,12 @@
           if (dx * dx + dy * dy > 3600 || !(A[6] & FL.ALIVE) || !(B[6] & FL.ALIVE)) { S = k < 0.5 ? A : B; x = S[1]; y = S[2]; aim = S[3]; }   // 重生瞬移：不要內插
           else { x = A[1] + dx * k; y = A[2] + dy * k; aim = lerpAngle(A[3], B[3], k); S = k < 0.5 ? A : B; }
         } else { S = A || L; x = S[1]; y = S[2]; aim = S[3]; }
-        out.push({ id: id, x: x, y: y, aim: aim, hp: L[4], w: S[5], fl: S[6], act: actOf(S), alive: !!(S[6] & FL.ALIVE), me: false, ch: charIdx(id), ps: S[8] || 0 });
+        var shx = null, shy = null;
+        if (S.length > 10) {                                 // 陰影：兩個快照都有就內插（差太多 = 跟著瞬移，不內插）
+          shx = S[9]; shy = S[10];
+          if (A && B && A.length > 10 && B.length > 10 && Math.abs(B[9] - A[9]) < 60 && Math.abs(B[10] - A[10]) < 60) { shx = A[9] + (B[9] - A[9]) * k; shy = A[10] + (B[10] - A[10]) * k; }
+        }
+        out.push({ id: id, x: x, y: y, aim: aim, hp: L[4], w: S[5], fl: S[6], act: actOf(S), alive: !!(S[6] & FL.ALIVE), me: false, ch: charIdx(id), ps: S[8] || 0, sx: shx, sy: shy });
       }
       return out;
     },
@@ -466,7 +482,7 @@
 
     // --- 換地圖（下一回合）：這個快照的位置已經是新地圖上的，先換圖、丟掉舊的快照與預測 ---
     if (s.e) for (i = 0; i < s.e.length; i++) if (s.e[i][0] === 'map') {
-      snaps = []; pending = []; errX = errY = 0; Net.mine = null; Net.items = []; Net.smokes = []; Net.fogs = []; Net.frosts = [];
+      snaps = []; pending = []; errX = errY = 0; Net.mine = null; Net.items = []; Net.smokes = []; Net.fogs = []; Net.frosts = []; Net.zones = []; Net.links = [];
       setMap(s.e[i][1], true);
     }
 
@@ -513,6 +529,19 @@
         fz.push(zo);
       }
       Net.frosts = fz;
+    }
+    if (s.zn) {                                             // V0.8：巫妖留在場上的東西（清單有變才會送）。出現的時間照伺服器說的「已經過了幾秒」往回推
+      var zn = [], tn = t / 1000;
+      for (i = 0; i < s.zn.length; i++) {
+        var q0 = s.zn[i];
+        zn.push({ kind: q0[0], x: q0[1], y: q0[2], r: q0[3], until: tn + q0[4], born: tn - q0[5], o: q0[6] || 0, shade: !!q0[7], ang: q0[8] || 0, arc: q0[9] || 0, p1: q0[10] || 0, id: q0[11] || 0 });
+      }
+      Net.zones = zn;
+    }
+    if (s.lk) {
+      var lk = [], tl = t / 1000;
+      for (i = 0; i < s.lk.length; i++) lk.push({ until: tl + s.lk[i][0], o: s.lk[i][1] || 0, share: s.lk[i][2] || 0, ids: s.lk[i].slice(3) });
+      Net.links = lk;
     }
 
     // --- 名單 / 排行榜 ---

@@ -67,7 +67,8 @@ const LEVEL_IDS = ['easy', 'normal', 'hard'];
 const BAND = {
   shotgun: [45, 100], smg: [75, 165], pistol: [100, 210], revolver: [110, 220],
   rifle: [130, 250], lmg: [140, 270], sniper: [190, 380],
-  nightfeast: [70, 170]           // 吸血鬼的夜宴（V0.7.1）：射程短，貼近一點打
+  nightfeast: [70, 170],          // 吸血鬼的夜宴（V0.7.1）：射程短，貼近一點打
+  scroll: [110, 200]              // 巫妖的卷軸（V0.8）：血薄，保持距離
 };
 
 // 電腦對手的配置（都會經過 Loadout.normalize，和真人一樣）：角色 + 投擲物 + 裝備。只用正式角色，輪流出。
@@ -77,7 +78,10 @@ const ARCHETYPES = [
   { c: 'vampire', t: 'flash', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } },
   { c: 'wendigo', t: 'smoke', e: { h: 'tac_helmet', b: 'heavy_vest', x: 'mobility' } },
   { c: 'vampire', t: 'smoke', e: { h: 'helmet', b: 'heavy_vest', x: 'mobility' } },
-  { c: 'wendigo', t: 'flash', e: { h: 'helmet', b: 'light_vest', x: 'ammo_rig' } }
+  { c: 'wendigo', t: 'flash', e: { h: 'helmet', b: 'light_vest', x: 'ammo_rig' } },
+  // V0.8：巫妖
+  { c: 'lich', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } },
+  { c: 'lich', t: 'frag', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } }
 ];
 const NAMES = ['鐵鴉', '灰狼', '赤狐', '黑熊', '夜梟', '石蜥', '鋼蠍', '野豬', '雪豹', '毒蛇', '獵鷹', '狂牛', '銀蛛', '鐵鯊', '刺蝟'];
 const NAME_PREFIX = '電腦·';
@@ -258,6 +262,7 @@ class Bot {
     this.lookAwayUntil = -1e9; this.lookAwayAng = 0;
     this.flee = null; this.fleeUntil = 0; this.dodged = new Set();
     this.useAt = 0; this.retreatUntil = 0;
+    this.swapAt = 0;                                    // 下一次換技能組的時間（V0.8，有兩套技能的角色）
     this.wasAlive = false;
     this.visible = [];
   }
@@ -287,6 +292,8 @@ class Bot {
     if (p.flashUntil > now) {                                         // 被閃到：只看得到很近的人
       const hd = THROWABLES.flash.hideDist;
       if (dx * dx + dy * dy > hd * hd) return false;
+    } else if (p.dim && dx * dx + dy * dy > p.dim.sight * p.dim.sight) {      // 被「古老的窸窣」罩住（V0.8）：只看得到身邊
+      return false;
     } else {
       const sniper = !!WEAPONS[p.w].sniper;
       // 視野擴大的技能（全員——處刑！蓄力、瞄準眉心）對電腦對手一樣有效
@@ -461,6 +468,19 @@ class Bot {
     if (p.hw) return { bits, move: dist > p.hw.k.range * p.hg.hurlRangeMult ? { x: q.x, y: q.y } : null, sprint: false };   // 毀滅之戟蓄力中：準心對著目標，時間到伺服器自己擲出去
     if (p.bn) return { bits, move: { x: q.x, y: q.y }, sprint: dist > 40 };                           // 永恆血夜施放中：不能攻擊，貼著目標走
 
+    // --- V0.8：附屬技能（巫妖的空間巫術）——血少而且被貼身的時候，朝對手的方向瞬移到最遠（從他身邊穿過去，拉開距離）；
+    //           有兩套技能組的角色每隔幾秒換一套（兩套共用冷卻，換了不會比較快，只是讓兩套都會用到）---
+    const aux = skills ? p.chr.aux : null;
+    if (aux && !p.fear && now >= p.ccd[aux.cdUid] && now >= p.lockUntil && now >= p.stunUntil && p.hp < p.maxHp * 0.5 && dist < 70 && this.skillOk && !(this.prevBits & IN.CSKILL)) {
+      this.aimD = aux.range; this.skillOk = false; this.stats.skills++;
+      return { bits: bits | IN.CSKILL, move: { dir: this.awayDir(toQ) }, sprint: true };
+    }
+    if (skills && p.chr.sets && now >= this.swapAt) {
+      const first = this.swapAt === 0;
+      this.swapAt = now + 4 + this.rnd() * 5;
+      if (!first && !(this.prevBits & IN.SWAP)) bits |= IN.SWAP;
+    }
+
     // --- 投擲物 ---
     if (ready && this.throwOk && room.mode.throwables !== false && p.thr.id && p.thr.n > 0 && now >= p.thrNext && !invuln && aimErr < 0.25) {
       const tid = p.thr.id;
@@ -487,7 +507,7 @@ class Bot {
         if (this.prevBits & SLOT_BITS[i]) continue;
         const ck = cs[i];
         if (ck) {
-          if (now < p.ccd[ck.uid !== undefined ? ck.uid : i]) continue;      // 冷卻跟著技能走（跟著武器的技能 uid 從 3 開始）
+          if (now < p.ccd[ck.cdUid !== undefined ? ck.cdUid : (ck.uid !== undefined ? ck.uid : i)]) continue;      // 冷卻跟著技能走（跟著武器的技能 uid 從 3 開始；兩套技能組共用冷卻的看同一格）
           const mv = this.charSkillMove(ck, q, dist, aimErr, clear, now);
           if (mv) { bits |= SLOT_BITS[i]; this.skillOk = false; this.stats.skills++; return { bits, move: mv.move || null, sprint: false }; }
           continue;
@@ -604,6 +624,17 @@ class Bot {
       case 'gnaw':
         return p.hl >= k.level && dist <= k.range + PR - 2 && aimErr < 0.5 && !q.grabbedBy && !q.air && now >= q.grabImmuneUntil && now >= q.invulnUntil ? { move: null } : null;
       case 'onslaught': return dist < 140 && clear() ? { move: { x: q.x, y: q.y } } : null;
+      // V0.8（巫妖）：準心已經對著目標（落點 = 目標的位置），目標在技能搆得到的地方就放；一邊放一邊照原本的距離走位
+      case 'firewave': return dist <= k.range * 0.92 && aimErr < 0.3 && (!k.walls || room.map.lineOfSight(p.x, p.y, q.x, q.y)) ? { move: null } : null;
+      case 'whisper': return dist <= k.radius * 0.9 ? { move: { dir: this.awayDir(Math.atan2(q.y - p.y, q.x - p.x)) } } : null;
+      case 'gravearms': return dist <= k.range + k.radius * 0.5 && aimErr < 0.4 ? { move: null } : null;
+      case 'vortex': return dist <= k.range + k.radius * 0.4 && aimErr < 0.4 ? { move: null } : null;
+      case 'dread': return dist <= k.radius * 0.85 ? { move: { dir: this.awayDir(Math.atan2(q.y - p.y, q.x - p.x)) } } : null;
+      case 'tether': {                                    // 要串得到兩個人以上才放
+        let n = 0;
+        for (const o of room.players.values()) if (o !== p && o.alive && !o.air && Math.hypot(o.x - q.x, o.y - q.y) <= k.radius) n++;
+        return n >= 2 && dist <= k.range + k.radius * 0.4 ? { move: null } : null;
+      }
     }
     return null;
   }

@@ -209,8 +209,10 @@ function trackItems(bot) {
 
     await test('不能切換到角色以外的武器', async () => {
       await A.ready(); A.clear();
-      for (let i = 0; i < WEAPONS.length; i++) if (i !== WI.halberd) A.socket.emit('w', i);
-      await sleep(200);
+      // 伺服器每條連線每秒最多收 40 筆非輸入的訊息（超過的直接丟掉）。V0.8 起武器代號有 42 個，一口氣送完會超過，
+      // 連後面測試的訊息都被丟掉，所以每 30 個停 1.1 秒（等流量限制的那一秒過去）
+      for (let i = 0, n = 0; i < WEAPONS.length; i++) if (i !== WI.halberd) { A.socket.emit('w', i); if (++n % 30 === 0) await sleep(1100); }
+      await sleep(1100);
       assert((await A.state()).w === WI.halberd && A.ev('w', (e) => e[1] === A.id).length === 0, '切到了角色以外的武器');
       A.socket.emit('w', WI.halberd); await sleep(120); assert((await A.state()).w === WI.halberd, '自己的戟與盾應該還在手上');
       assert(!A.kicked && A.socket.connected, '正常的切換被當成不合法封包');

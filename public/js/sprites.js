@@ -491,11 +491,17 @@
    * 「溫迪戈」用到的：head 'antler'（鹿角鐵盔：整顆頭包住，面甲的縫裡兩點冰藍的光，兩側各一支分岔的鹿角；鹿角的顏色是 look.hair）、
    *   plate（厚重的舊鎧甲：兩片大肩甲、背上的鐵板、鏽斑；鏽的顏色是 look.accent）、
    *   size（整個人放大：格子從 16×16 變成 24×24，回傳的 cell 就是格子邊長，畫的人要照它取圖）。
+   * 「巫妖」（V0.8）用到的：head 'crown'（骷髏頭：兩個黑眼窩裡各一點靈火（look.accent）、鼻孔、一排牙；頭上一圈殘缺的王冠（look.hair），
+   *   後面缺了一段、尖齒有長有短，正後方一顆靈火色的寶石）、robe（破舊的長袍：比一般外套寬的肩、兩隻寬袖和袖口的骨手、
+   *   拖在身後的破下襬——邊緣一截一截參差不齊、有破洞，走路時左右擺；袍子上零星的符文是 look.accent）、
+   *   float（離地漂浮：不畫腳；浮起來的高度和影子由 render.js 處理）。
  * 「無止境的飢餓」（V0.7.2，溫迪戈）：lv = 第幾級、grow = 這一級的體型倍率（再乘上 size；大到 1.45 倍以上格子變成 32×32）。一級比一級猙獰：
  *   1 面甲縫裡的光從冰藍變成血紅、面甲和胸口沾血；2 鹿角變長多一根分岔、鎧甲裂開透出暗紅的光；
  *   3 肩甲長出骨刺、眼睛的光變大；4 鹿角再分岔成一大叢、面甲下面咧開一排尖牙、裂縫的光變亮。
    */
-  var HEAD_STYLES = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler'];
+  var HEAD_STYLES = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown'];
+  // 王冠的尖齒（V0.8，巫妖）：[角度（頭的正後方 = π）, 長度]；殘缺的王冠——有一支斷了、後面左邊缺了一段
+  var CROWN_TINES = [[Math.PI, 1.15], [Math.PI - 0.75, 0.95], [Math.PI + 0.75, 0.45], [Math.PI - 1.5, 0.8], [Math.PI + 1.5, 0.9]];
   // 點 (x, y) 到線段的距離（畫鹿角用）
   function segDist(x, y, x0, y0, x1, y1) {
     var dx = x1 - x0, dy = y1 - y0, t = ((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy);
@@ -546,6 +552,10 @@
     var eyeLit = lv >= 1 ? (lv >= 3 ? [255, 92, 72] : [232, 44, 52]) : frostEye, eyeW = lv >= 3 ? 1.45 : 1.3, eyeIn = lv >= 3 ? 0.35 : 0.5;
     var gore = [126, 12, 24], goreL = [176, 22, 38], crack = lv >= 4 ? [255, 96, 52] : [176, 34, 30], tooth = [236, 228, 208], maw = [52, 6, 12];
     var antW = lv >= 3 ? 0.42 : 0.36, horns = ANTLER.concat(lv >= 2 ? ANTLER2 : [], lv >= 4 ? ANTLER4 : []);
+    // 巫妖（V0.8）：骨頭的明暗、眼窩、王冠的金、靈火、長袍的滾邊與破下襬
+    var boneL = skin, boneS = shade(lc.skin, 0.72), socket = [22, 14, 34], gold = hair, goldD = shade(lc.hair, 0.6), goldH = shade(lc.hair, 1.35);
+    var soul = look.accent ? hex(look.accent) : [93, 255, 196], soulD = look.accent ? shade(look.accent, 0.55) : [31, 150, 110];
+    var robeL = jacket, robeD = jacketD, robeT = shade(look.coat || col[0], 1.4), hemD = look.lining ? hex(look.lining) : shade(look.coat || col[1], 0.4), hemDD = look.lining ? shade(look.lining, 0.6) : shade(look.coat || col[1], 0.25);
 
     var sheet = mk(S2 * POSES, S2 * 8), g = ctxOf(sheet);
     var white = mk(S2 * POSES, S2 * 8), gw = ctxOf(white);
@@ -563,7 +573,7 @@
         var c = null, ex, ey;
         // 頭
         ex = lx - 0.7; ey = ly;
-        if (ex * ex + ey * ey <= 2.3 * 2.3) {
+        if (ex * ex + ey * ey <= (style === 7 ? 2.75 * 2.75 : 2.3 * 2.3)) {      // 骷髏頭（巫妖）大一點，五官才看得出來
           if (style === 0) { c = ex > 1.1 ? skin : (lightSide ? hair : hairD); }
           else if (style === 3) { c = ex > 1.0 && Math.abs(ey) < 1.7 ? skin : (lightSide ? capH : capC); }
           else if (style === 5) {                                     // 後梳短髮：髮線很高，露出蒼白的額頭和臉；前額中間一個美人尖，兩點暗紅的眼睛
@@ -585,7 +595,23 @@
             else if (lv >= 2 && Math.abs(ey) > 0.6 && ((px * 7 + py * 3 + dir) % 9) === 0) c = crack;  // 第 2 級起：鐵盔裂開透出紅光
             else if (((px * 5 + py * 11 + dir * 3) % 13) === 0) c = rust;
           }
+          else if (style === 7) {                                     // 骷髏頭：兩個黑眼窩裡各一點靈火、鼻孔、一排牙；頭頂被王冠圍住
+            var aey = Math.abs(ey), cr0 = Math.sqrt(ex * ex + ey * ey);
+            c = lightSide ? boneL : boneS;
+            if (ex > 0.75 && ex < 2.0 && aey > 0.5 && aey < 1.75) c = soul;                             // 眼窩裡的靈火
+            else if (ex > 1.7 && aey <= 0.5) c = socket;                                                // 鼻孔和嘴
+            else if (ex > -0.1 && ex <= 0.75 && aey > 0.5 && aey < 1.75) c = socket;                    // 眼窩的暗影（火的後面）
+            else if (cr0 > 1.85 && ex < 0.1 && !(ey < -0.7 && ex < -1.0)) c = lightSide ? gold : goldD; // 王冠的金圈（後面左邊缺了一段，露出頭骨）
+          }
           else { c = ex > 1.5 ? skin : (lightSide ? capH : capC); if (style === 2 && Math.abs(ey) < 0.6 && ex < 1.2) c = [150, 162, 144]; }
+        }
+        // 王冠的尖齒：從金圈往外長（有一支斷了）
+        if (!c && style === 7) {
+          var hx0 = lx - 0.7, hr0 = Math.sqrt(hx0 * hx0 + ly * ly), ha0 = Math.atan2(ly, hx0), ti;
+          if (hr0 > 2.75 && hr0 < 4.2 && !(ly < -0.7 && hx0 < -1.0)) for (ti = 0; ti < CROWN_TINES.length && !c; ti++) {
+            var td0 = Math.abs(Math.atan2(Math.sin(ha0 - CROWN_TINES[ti][0]), Math.cos(ha0 - CROWN_TINES[ti][0])));
+            if (td0 < 0.19 && hr0 < 2.75 + CROWN_TINES[ti][1]) c = hr0 > 2.5 + CROWN_TINES[ti][1] ? goldH : (lightSide ? gold : goldD);
+          }
         }
         // 鹿角：從鐵盔兩側長出去（飢餓的等級越高越長、分岔越多、越粗；第 2 級起尖端染血）
         if (!c && style === 6) {
@@ -630,10 +656,37 @@
             }
           }
         }
+        // 長袍（V0.8，巫妖）：兩隻寬袖（袖口露出骨手）、寬肩的袍身（中間一道暗縫、邊上的滾邊、零星的符文）、拖在身後的破下襬
+        if (!c && look.robe) {
+          var say = Math.abs(ly);
+          ex = lx - 2.0; ey = say - 4.0 * build;
+          if (ex * ex + ey * ey <= 0.5) c = boneL;                                             // 骨手（袖口露出一點點）
+          if (!c) { ex = lx - 0.5; ey = say - 4.1 * build; if ((ex * ex) / 3.4 + (ey * ey) / 2.0 <= 1) c = ex > 0.9 ? robeT : (lightSide ? robeL : robeD); }   // 袖子（袖口一圈滾邊）
+          if (!c) {
+            var bx2 = (lx + 0.5) * ct + ly * st, by2 = -(lx + 0.5) * st + ly * ct, bv = (bx2 * bx2) / (rx * rx * 1.5) + (by2 * by2) / (ry * ry * 0.95);
+            if (bv <= 1) {
+              c = lightSide ? robeL : robeD;
+              if (Math.abs(by2) < 0.4 && bx2 > -1.2) c = hemD;                                 // 前襟的暗縫
+              else if (bv > 0.78) c = lightSide ? robeT : robeL;                               // 肩上的滾邊
+              else if (((px * 7 + py * 5 + dir * 3) % 17) === 0) c = soul;                      // 袍子上的符文
+            }
+          }
+          if (!c) {                                                                             // 破下襬：邊緣一截一截參差不齊，還有破洞
+            ex = lx + 3.4; ey = ly - stride * 0.5;
+            var ha = Math.atan2(ey, ex), jag = [0.92, 0.7, 1.0, 0.62, 0.86, 1.0, 0.66, 0.94, 0.74, 1.0][((Math.floor((ha + Math.PI) * 2.4) % 10) + 10) % 10];
+            var hv = (ex * ex) / (4.3 * 4.3) + (ey * ey) / (4.7 * 4.7);
+            if (hv <= jag && lx < 0.6) {
+              if (hv > 0.3 && ((px * 3 + py * 7 + dir * 5) % 13) === 0) c = null;               // 破洞
+              else if (hv > jag - 0.2) c = lightSide ? hemD : hemDD;                            // 磨破的邊
+              else if (Math.abs(ey) < 0.45 && ex < 0) c = hemD;                                 // 中間的摺痕
+              else c = lightSide ? robeD : hemD;
+            }
+          }
+        }
         // 腰間的刀鞘：掛在左側、往後斜出去
         if (!c && sheath && ly < -3.9 && ly > -4.9 && lx > -5.8 && lx < -0.2) c = lx > -1.1 ? metalD : (lx < -4.9 ? sheathD : sheath);
-        // 軀幹（肩膀）
-        if (!c) {
+        // 軀幹（肩膀）；穿長袍的（巫妖）上面已經畫了
+        if (!c && !look.robe) {
           var tx2 = (lx + 0.4) * ct + ly * st, ty2 = -(lx + 0.4) * st + ly * ct;
           if (look.plate && (tx2 * tx2) / (rx * rx * 1.25) + (ty2 * ty2) / (ry * ry * 1.12) <= 1) {
             // 厚重的舊鎧甲：兩片大肩甲（外緣一道亮邊、一顆鉚釘）、背上的鐵板、胸口的暗色甲片，到處是鏽斑
@@ -659,8 +712,8 @@
           var tv = (ex * ex) / (3.1 * 3.1) + (ey * ey) / (3.7 * 3.7);
           if (tv <= 1) c = Math.abs(ey) < 0.5 && ex < 0.4 ? tailD : (tv > 0.7 ? (lightSide ? jacket : tail) : (lightSide ? tail : tailD));
         }
-        // 腳
-        if (!c) {
+        // 腳（離地漂浮的角色不畫）
+        if (!c && !look.float) {
           ex = lx - (0.9 + stride); ey = ly - 2.0;
           if ((ex * ex) / 3.0 + (ey * ey) / 1.5 <= 1) c = boots;
           ex = lx - (0.9 - stride); ey = ly + 2.0;
@@ -707,6 +760,14 @@
       r(11, 2, 3, 3, ir); r(11, 9, 3, 3, ir);
     }
     if (look && look.sheath) r(4, 11, 8, 1, look.sheath);
+    if (look && look.head === 'crown') {                          // 巫妖：一攤長袍、滾出去的頭骨、歪掉的王冠；眼窩裡的火熄了
+      var ln3 = look.lining || '#1c1236', gd = look.hair || '#b9923a';
+      r(2, 2, 12, 10, b1); r(2, 2, 12, 3, b0); r(1, 5, 2, 2, ln3); r(2, 10, 3, 2, ln3); r(5, 11, 2, 1, ln3); r(8, 10, 4, 2, ln3);
+      r(15, 4, 4, 6, lc.skin); r(17, 5, 1, 1, '#16101f'); r(17, 8, 1, 1, '#16101f'); r(18, 6, 1, 2, '#16101f');
+      r(14, 3, 1, 3, gd); r(13, 2, 1, 1, gd); r(14, 9, 1, 2, gd); r(12, 12, 2, 1, gd);
+      r(9, 1, 2, 2, lc.skin); r(11, 11, 3, 2, lc.skin);
+      return c;                                                   // 骷髏不流血
+    }
     r(9, 6, 3, 3, PAL.blood[1]);
     return c;
   }
@@ -724,6 +785,10 @@
     r(15, 4, 4, 6, lc.hair); r(17, 5, 2, 4, skin);   // 頭
     if (look && look.head === 'slick') r(16, 5, 3, 4, skin);
     if (look && look.head === 'antler') { r(15, 4, 4, 6, b1); r(15, 4, 4, 2, css(shade(look.coat || col[0], 1.32))); r(15, 0, 3, 1, look.hair || '#d8d0bc'); r(15, 13, 3, 1, look.hair || '#d8d0bc'); }
+    if (look && look.head === 'crown') {                          // 巫妖：長袍蓋住腿，骷髏頭、王冠、眼窩裡的火還亮著
+      r(2, 3, 11, 8, b1); r(2, 3, 11, 3, b0); r(2, 10, 4, 1, look.lining || '#1c1236');
+      r(15, 4, 4, 6, lc.skin); r(17, 5, 1, 1, look.accent || '#5dffc4'); r(17, 8, 1, 1, look.accent || '#5dffc4'); r(14, 4, 1, 6, look.hair || '#b9923a');
+    }
     r(13, 2, 4, 2, skin); r(13, 10, 4, 2, skin);                  // 兩隻手護著頭
     r(13, 2, 1, 2, b0); r(13, 10, 1, 2, b1);
     return c;
@@ -741,7 +806,9 @@
     // V0.2 新增
     X: '#a01426', R: '#d96a4a', K: '#5c6b3c', k: '#3f4a2a', n: '#6f8a4a', c: '#58b8f0', C: '#2f7aa8', e: '#cfd6e0', E: '#8e97a6', t: '#e8e4d8', p: '#8c643a',
     // V0.7.1（吸血鬼）：Z 鮮紅的血、z 發亮的猩紅、q 淡粉紅的反光
-    Z: '#e5484d', z: '#ff2a3c', q: '#ffd0d6'
+    Z: '#e5484d', z: '#ff2a3c', q: '#ffd0d6',
+    // V0.8（巫妖）：v 青綠的靈火（卷軸上的符文）
+    v: '#1fd69a'
   };
   function buildWeapons() {
     var list = [
@@ -798,6 +865,9 @@
     };
     list[26] = list[7];                                           // 瞄準眉心用狙擊步槍
     list[36] = list[31];                                          // 流血（猩紅之爪造成的，事件代號）沒有自己的圖：用利爪
+    // 37 卷軸（巫妖的專屬武器，V0.8）：一卷攤開的舊羊皮紙，兩頭是深色的木軸，紙上幾行發亮的符文。不握在手上，漂浮在身邊（render.js 另外畫）
+    list[37] = { img: pix(['.oooooooooo.', 'ohhhhhhhhhho', 'oWWWWWWWWWWo', 'oWvWvvWvWWWo', 'oWWWWWWWWWWo', 'oWvvWvWvvWWo', 'oWWWWWWWWWWo', 'oWvWvvWWvWWo', 'oWWWWWWWWWWo', 'ohhhhhhhhhho', '.oooooooooo.'], WP), px: 6, py: 5, hold: 7, len: 6 };
+    list[38] = list[37];                                          // 咒印（事件代號）沒有自己的圖：用卷軸
     // 20 / 21 / 22 手上的破片／閃光／煙霧彈
     list[20] = { img: pix(['.oooo.', 'onnKyo', 'onKnKo', 'onnKko', '.oooo.'], WP), px: 2, py: 2, hold: 6, len: 4 };
     list[21] = { img: pix(['.oooo.', 'oecCeo', 'oecCEo', 'oecCEo', '.oooo.'], WP), px: 2, py: 2, hold: 6, len: 4 };
@@ -853,6 +923,12 @@
     'passive:devour': ['............', '.RRRRRRRRRR.', 'RrrrrrrrrrrR', 'RwrwrwrwrwrR', 'RwrwrwrwrwrR', 'RkkkkkkkkkkR', 'RkkkRRkkkkkR', 'RkkRrrRkkkkR', 'RwkwkwkwkwkR', 'RwrwrwrwrwrR', '.RrrrrrrrrR.', '..RRRRRRRR..'],
     // ---- V0.7.2：被動「無止境的飢餓」：長著鹿角的頭骨，紅眼，牙上滴血 ----
     'passive:hunger': ['G.G......G.G', '.GG......GG.', '..G.oooo.G..', '...oGGGGo...', '..oGGGGGGo..', '..oGrGGrGo..', '..oGrGGrGo..', '..oGGooGGo..', '...oGGGGo...', '...owRwRo...', '....rRrR....', '.....r..r...'],
+    // ---- V0.8：巫妖。被動「古老巫術」（一個發亮的咒印）、被動「陰影」（一道黑影、兩點靈火的眼睛）、換技能組（兩本疊著的書）
+    'passive:curse': ['....cccc....', '..cc....cc..', '.c...cc...c.', '.c..c..c..c.', 'c..c.ww.c..c', 'c.c.wccw.c.c', 'c.c.wccw.c.c', 'c..c.ww.c..c', '.c..c..c..c.', '.c...cc...c.', '..cc....cc..', '....cccc....'],
+    'passive:shade': ['....PPPP....', '...PkkkkP...', '..PkkkkkkP..', '..PkckkckP..', '..PkkkkkkP..', '.PPkkkkkkPP.', 'PkkkkkkkkkkP', 'PkkkkkkkkkkP', 'PkkkkkkkkkkP', '.PkkPkkPkkP.', '.PkP.PP.PkP.', '..P......P..'],
+    'cset:0': ['............', '.oooooooooo.', '.occccccccCo', '.ocwwwwwwcCo', '.ocwccccwcCo', '.ocwwwwwwcCo', '.ocwccccwcCo', '.ocwwwwwwcCo', '.occccccccCo', '.oCCCCCCCCCo', '.oooooooooo.', '............'],
+    'cset:1': ['............', '.oooooooooo.', '.oppppppppPo', '.opwwwwwwpPo', '.opwppppwpPo', '.opwwwwwwpPo', '.opwppppwpPo', '.opwwwwwwpPo', '.oppppppppPo', '.oPPPPPPPPPo', '.oooooooooo.', '............'],
+    'ckind:blink': ['..pppp......', '.p....p.....', 'p..ww..p....', 'p.w..w.p....', 'p..ww..pcc..', '.p....pc..c.', '..ppppc.ww.c', '......c.ww.c', '......c....c', '.......c..c.', '........cc..', '............'],
     'ckind:blast': ['.O...OO...O.', '..O.OyyO.O..', '...OyyyyO...', '.OOyywwyyOO.', 'OyyywwwwyyyO', 'OyywwwwwwyyO', 'OyyywwwwyyyO', '.OOyywwyyOO.', '...OyyyyO...', '..O.OyyO.O..', '.O...OO...O.', '............'],
     // ---- 拳頭（武器欄用；武器圖本身只有兩顆小拳套，放進圖示看不清楚）----
     'weapon:fists': ['............', '...oooooo...', '..orrrrrRo..', '.orrwrrrrRo.', '.orrrrrrrRo.', '.orrrrrrRRo.', '.oorrrrRRRo.', '.oroorrRRo..', '..oooooooo..', '..owwwwwGo..', '..owwwwwGo..', '..oooooooo..'],
@@ -1035,6 +1111,21 @@
     ];
     return batFrames;
   }
+  // 安息之臂（V0.8）的手：枯槁的手臂。reach = 從地裡伸出來（手指朝上張開），slam = 整隻手掌捶在地上（從上面看）。畫的時候放大兩倍
+  var HANDP = { k: '#14121c', b: '#cfc9b4', B: '#8f8a78', d: '#5c5a52' }, HANDP2 = { k: '#0c0816', b: '#5a4a86', B: '#3a2c5e', d: '#241a40' };
+  var handCache = null, shadeCache = {};
+  function buildHand(pal) {
+    return {
+      reach: pix([
+        '..k.k.k.k....', '.kbkbkbkbk...', '.kbkbkbkbk...', '.kbkbkbkBk.k.', '.kbkbkbkBkkbk', '.kbkbkbkBkbBk', '.kbbbbbbBkbk.', '.kbbbbbbbbBk.', '.kbBbbbbbBk..',
+        '..kbbbbbBk...', '..kBbbbBk....', '...kbbBk.....', '...kbdBk.....', '...kbBBk.....', '...kbbBk.....', '...kbdBk.....', '..kbbbBBk....', '..kbbdbBk....', '..kbbbbBk....'
+      ], pal),
+      slam: pix([
+        '...k..k..k......', '..kbk.kbk.kbk...', '..kbk.kbk.kBk.k.', '..kbk.kbk.kBkkbk', '..kbkkbkkkbkkBk.', '.kkbbbbbbbbbbk..', 'kbkbbdbbbdbbBk..',
+        'kbbbbbbbbbbBBk..', '.kbbbbdbbbBBk...', '..kbbbbbBBBk....', '...kkbbBBkk.....', '.....kkkk.......'
+      ], pal)
+    };
+  }
   var charCache = {}, corpseCache = {}, downedCache = {}, layerCache = {};
   PA.Sprites = {
     mk: mk, ctxOf: ctxOf, rng: rng,
@@ -1065,6 +1156,19 @@
     downed: function (colorIdx, chIdx) { var k = colorIdx + ':' + (chIdx || 0); return downedCache[k] || (downedCache[k] = genDowned(colorIdx, lookOf(chIdx))); },
     drawChar: drawChar,
     bats: bats,
+    // V0.8（巫妖）：陰影分身用的剪影（整張角色圖塗成暗紫色）；安息之臂的手（reach 往上伸、slam 捶在地上；dark = 陰影放的那一種）
+    shadeSheet: function (colorIdx, chIdx) {
+      var k = colorIdx + ':' + (chIdx || 0), c = shadeCache[k];
+      if (c) return c;
+      var src = this.char(colorIdx, chIdx).white, g;
+      c = mk(src.width, src.height); g = ctxOf(c);
+      g.drawImage(src, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#1b1033'; g.fillRect(0, 0, c.width, c.height);
+      return (shadeCache[k] = c);
+    },
+    graveHand: function (dark) {
+      if (!handCache) handCache = [buildHand(HANDP), buildHand(HANDP2)];
+      return handCache[dark ? 1 : 0];
+    },
     weapons: null, weaponsAlt: null, grenade: null, supply: null, splats: null,
     itemIcon: function (kind, sub) { if (!this.weapons) this.init(); return itemIcon(kind, sub); },
     drawIcon: function (canvas, kind, id) { if (!this.weapons) this.init(); drawIcon(canvas, kind, id); },

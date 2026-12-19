@@ -26,6 +26,9 @@
  *   33~34 角色技能：E、C 那兩格的角色技能（V0.7；只當作事件代號。Q 那一格沿用 27）
  *   35    夜宴：吸血鬼的專屬遠程武器（charOnly；V0.7.1，第 2 把）——普攻發射血流，不耗彈藥
  *   36    流血：角色技能讓對手流血造成的傷害與擊殺（V0.7.1 猩紅之爪；只當作事件代號）
+ *   37    卷軸：巫妖的專屬遠程武器（charOnly；V0.8）——普攻是唸出咒言，符文字句飛向敵人，不耗彈藥
+ *   38    咒印：巫妖的被動「古老巫術」引爆咒印造成的傷害與擊殺（V0.8；只當作事件代號）
+ *   39~41 角色技能：第二套技能組的 Q、E、C（V0.8，有兩套技能組的角色；第一套沿用 27、33、34；只當作事件代號）
  *
  * 時間單位：秒；距離單位：像素；角度單位：度（arc、spread）
  *
@@ -41,6 +44,8 @@
  *   pellets 每次射出的彈丸數 | auto 是否全自動 | knockback 命中擊退
  *   noAmmo  true = 不耗彈藥：沒有彈匣和備彈、不用裝填、彈藥包和補給箱對它沒用（mag、reserve、reload 填 0）
  *   stream  true = 射出去的是一道血流（只影響畫面：沒有彈殼、槍口是血花、打到牆留下血跡）
+ *   rune    true = 射出去的是咒言（V0.8 卷軸）：畫成一串發光的符文；命中會刻下持有者被動 curse 的咒印（角色沒有 curse 就只是畫面不同）
+ *   float   true = 武器不握在手上，漂浮在身邊（只影響畫面；V0.8 卷軸）
  * 盾牌（shield: true 的近戰武器）：passiveArc 只要拿在手上就有的減傷角度（0 = 沒有，要舉起來才擋）、braceArc 按住右鍵舉盾時擋住的角度、
  *   brace*  舉盾時各種傷害剩下的倍率（0 = 完全免疫）、braceMoveMult 舉盾時的移動速度倍率、braceKnockback 舉盾時受到的擊退倍率、
  *   guardBreakStun 舉盾硬吃破防技能時的暈眩秒數（0 = 不會被破防）
@@ -238,7 +243,22 @@
       bloom: 0.3, bloomMax: 3, kick: 1, knockback: 10
     },
     // ------------------------------------------------------------ 36：流血（V0.7.1）——角色技能讓對手流血造成的傷害與擊殺（效果在 shared/characters.js 的 empower）
-    { id: 'bleed', name: '流血', type: 'skill', skill: 'bleed' }
+    { id: 'bleed', name: '流血', type: 'skill', skill: 'bleed' },
+    // ------------------------------------------------------------ 37：卷軸（V0.8）——巫妖的專屬遠程武器。
+    // 普攻是唸出咒言：發光的符文字句從卷軸飛向敵人。射速慢、傷害低、不耗彈藥；命中會刻下咒印（被動「古老巫術」，shared/characters.js 的 curse）。
+    // 算是槍：近戰競技這種不能用槍的模式不會帶進場（巫妖在那個模式只剩拳頭）。
+    {
+      id: 'scroll', name: '卷軸', type: 'gun', key: 0, charOnly: 'lich', auto: true, noAmmo: true, rune: true, float: true, trait: '巫妖專屬・咒言・不耗彈藥・刻下咒印',
+      damage: 12, cooldown: 0.5, mag: 0, reserve: 0, reload: 0,         // 每發 12、0.5 秒一發（每秒 24；陰影再補四成）；不耗彈藥
+      bulletSpeed: 300, range: 250, spread: 1.5, moveSpread: 1.5, pellets: 1, moveMult: 1.0,   // 咒言飛得比子彈慢
+      bloom: 0, bloomMax: 0, kick: 0.6, knockback: 8, crit: 0             // 不暴擊（輸出靠技能）
+    },
+    // ------------------------------------------------------------ 38：咒印（V0.8）——被動「古老巫術」引爆咒印造成的傷害與擊殺
+    { id: 'curse', name: '咒印', type: 'skill', skill: 'curse' },
+    // ------------------------------------------------------------ 39~41：第二套技能組的 Q、E、C 造成的傷害與擊殺（V0.8；set = 第幾套）
+    { id: 'char_skill_q2', name: '角色技能', type: 'skill', skill: 'charskill', slot: 0, set: 1 },
+    { id: 'char_skill_e2', name: '角色技能', type: 'skill', skill: 'charskill', slot: 1, set: 1 },
+    { id: 'char_skill_c2', name: '角色技能', type: 'skill', skill: 'charskill', slot: 2, set: 1 }
   ];
   var WIDX = {};
   WEAPONS.forEach(function (w, i) { w.idx = i; WIDX[w.id] = i; });
@@ -458,6 +478,7 @@
    * 角色技能（不是沿用武器技能的那幾格）在事件與擊殺訊息裡的武器代號：Q 是 27、E 是 33、C 是 34。
    */
   var CHAR_SKILL_W = [WIDX.char_skill, WIDX.char_skill_e, WIDX.char_skill_c];
+  var CHAR_SKILL_W2 = [WIDX.char_skill_q2, WIDX.char_skill_e2, WIDX.char_skill_c2];      // 第二套技能組的（V0.8）
 
   /*
    * 畫面用：Q / E / C 三格各放什麼（HUD、觸控按鈕、大廳共用）。c = 角色資料；ks = 伺服器送來的三格武器技能 id（可以不給）；
@@ -466,8 +487,9 @@
    *   name, desc, cooldown, hold(要按住), toggle(按一下開、再按一下關), sig(換了沒有的比對字串) }
    */
   var SLOT_KEYS = CHARS.slotKeys || ['Q', 'E', 'C'];
-  function slotSkills(c, ks, wid) {
-    var out = [null, null, null], set = CHARS.skillsFor ? CHARS.skillsFor(c, wid) : (c && c.skills) || out;
+  // gi = 現在是第幾套技能組（V0.8，有兩套的角色才看）
+  function slotSkills(c, ks, wid, gi) {
+    var out = [null, null, null], set = CHARS.skillsFor ? CHARS.skillsFor(c, wid, gi) : (c && c.skills) || out;
     for (var i = 0; i < 3; i++) {
       var k = set[i] || null, id = ks && ks[i] && SKILLS[ks[i]] ? ks[i] : (k && k.kind === 'weapon' && SKILLS[k.ref] ? k.ref : null);
       if (id) {
@@ -524,7 +546,8 @@
     examples: [
       { name: '血宴獵手', loadout: { c: 'vampire', t: 'flash', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } },
       { name: '夜行者', loadout: { c: 'vampire', t: 'smoke', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } } },
-      { name: '堡壘', loadout: { c: 'wendigo', t: 'frag', e: { h: 'helmet', b: 'heavy_vest', x: 'ammo_rig' } } }
+      { name: '堡壘', loadout: { c: 'wendigo', t: 'frag', e: { h: 'helmet', b: 'heavy_vest', x: 'ammo_rig' } } },
+      { name: '亡者之書', loadout: { c: 'lich', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } }
     ],
     /*
      * 舊配置（V0.6 以前：自己搭配主武器 p、副武器 s、拳頭技能 k，角色 c 可能是已經退役的「預設角色」）自動換成一個正式角色：
@@ -637,7 +660,7 @@
     weapons: WEAPONS, index: WIDX, fists: FISTS,
     skills: SKILLS, skillIds: SKILL_IDS, skillByCode: SKILL_BY_CODE, fistSkillBase: FIST_SKILL_BASE,
     fistPool: FIST_POOL, act: ACT, chargeAct: CHARGE_ACT,
-    charSkillW: WIDX.char_skill, charSkillWs: CHAR_SKILL_W, deathFogW: WIDX.death_fog, starveW: WIDX.starvation, bleedW: WIDX.bleed,
+    charSkillW: WIDX.char_skill, charSkillWs: CHAR_SKILL_W, charSkillWs2: CHAR_SKILL_W2, deathFogW: WIDX.death_fog, starveW: WIDX.starvation, bleedW: WIDX.bleed, curseW: WIDX.curse,
     throwables: THROWABLES, throwIds: THROW_IDS,
     equipment: EQUIPMENT, equipSlots: EQUIP_SLOTS,
     loadout: LOADOUT

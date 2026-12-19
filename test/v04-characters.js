@@ -359,14 +359,14 @@ function press(room, p, bit, n) { p.in.bits |= bit; run(room, n || 2); p.in.bits
     return '近戰模式：手槍＋拳頭 → 拳頭、只有手槍 → 拳頭、利爪照帶；新回合冷卻歸零';
   });
   await test('輸入驗證：舊的 V 鍵位元（2048）照樣合法但沒有作用，超出範圍的位元照樣拒收', () => {
-    assert(CFG.IN.CSKILL === 2048 && CFG.IN.FLY === 4096 && CFG.IN_MAX === 8191, '輸入位元設定：' + JSON.stringify([CFG.IN.CSKILL, CFG.IN.FLY, CFG.IN_MAX]));
+    assert(CFG.IN.CSKILL === 2048 && CFG.IN.FLY === 4096 && CFG.IN.SWAP === 8192 && CFG.IN_MAX === 16383, '輸入位元設定：' + JSON.stringify([CFG.IN.CSKILL, CFG.IN.FLY, CFG.IN.SWAP, CFG.IN_MAX]));
     assert(room.onInput(A, [++A.in.seq, CFG.IN_MAX, 0, 0]) === true, '全部按鍵一起按應該合法');
     assert(room.onInput(A, [++A.in.seq, CFG.IN_MAX + 1, 0, 0]) === false, '超出範圍的位元要拒收');
     run(room, sec(1.5));                               // 全部按鍵一起按時開了一槍：等子彈飛完再測
     setChar(A, 't_blast'); duel(40, { bHp: 100 }); run(room, 2); clearAll(room);
     press(room, A, IN.CSKILL, 3); run(room, sec(0.3));
     assert(ev(A, 'cs').length === 0 && B.hp === 100, '按舊的 V 鍵不該放出任何技能：' + JSON.stringify([ev(A, 'cs'), B.hp, A.evs.slice(0, 6)]));
-    return 'IN.CSKILL = 2048（V0.7 起沒有作用），IN.FLY = 4096，IN_MAX = 8191';
+    return 'IN.CSKILL = 2048（沒有附屬技能的角色按了沒有作用），IN.FLY = 4096，IN.SWAP = 8192（V0.8），IN_MAX = 16383';
   });
   await test('所有地圖、所有測試角色：重生後的生命與體力都等於角色的上限', () => {
     let n = 0;

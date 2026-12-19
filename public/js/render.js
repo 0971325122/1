@@ -16,6 +16,8 @@
  *   peek     自己的位置 {x, y}（站在煙裡時身邊留一圈看得到），沒有就是 null
  *   fogs     角色死亡留下的霧 [{x, y, r, until, ch}]，fogNow 是與 until 同基準的現在秒數
  *   frosts   寒氣 [{x, y, r, until, born, stuck, ang, o}]（時間基準和 fogs 一樣）；spears 是飛行中的長戟 [{x, y, ang, ph}]
+ *   zones    巫妖留在場上的法術（V0.8，Net.zones 的格式），zoneNow 是與 until 同基準的現在秒數；links 是融合之線（Net.links 的格式）
+ *   dim      自己被「古老的窸窣」罩住時 {x, y, sight, k}（k = 0 ~ 1 的濃度），沒有就是 null
  *
  * 地圖一律在呼叫當下讀 PA.MAP（換地圖後自動畫新的那張）。武器動作看武器資料的屬性決定，不寫死編號。
  */
@@ -44,7 +46,13 @@
     return (c.look.size > 1 ? c.look.size : 1) * (lv ? PA.CHARACTERS.hungerMods(c.hunger, lv).sizeMult : 1);
   }
   // 體型大的角色（溫迪戈）：血條、名字、暈眩的星星要往上抬幾個像素（圖是 24×24 抬 4、32×32 抬 8）
-  function liftOf(e) { var sz = sizeOf(e); return sz <= 1 ? 0 : (sz < 1.45 ? 4 : 8); }
+  // 離地漂浮的角色（V0.8 巫妖）再往上抬 3 個像素
+  function liftOf(e) { var sz = sizeOf(e); return (sz <= 1 ? 0 : (sz < 1.45 ? 4 : 8)) + (charOf(e).look.float ? 3 : 0); }
+  // 漂浮的高度（上下慢慢晃）：倒地、被抓住時落回地上
+  function floatOf(e, v, now) { return charOf(e).look.float && !(e.fl & FL.DOWN) ? 3 + Math.round(Math.sin(now * 2.3 + (v ? v.idle : 0) * 3) * 1.2) : 0; }
+  // 有兩套技能組的角色現在是第幾套（在快照的角色狀態裡）；那一套用哪一組顏色
+  function setOf(e) { return PA.CHARACTERS.setOfBits(charOf(e), e.ps || 0); }
+  function setPal(e) { return setOf(e) ? FX.ARCANE : FX.SOUL; }
   // 溫迪戈這一類角色的狀態位元（第 9 欄）：2 = 武器擲出去了、4 = 進食中、第 3~5 位 = 飢餓的等級。有「血之歡喜」的角色那一欄是別的意思，回傳 0
   function charBits(e) { var c = charOf(e); return c.passive ? 0 : (e.ps || 0); }
   // 角色身上某一種角色技能（V0.7 起技能放在 Q / E / C，一個角色可以有好幾個）：照正在做的動作找那一種
@@ -344,6 +352,25 @@
     if (!Wp) return;
     spr = (fl & FL.EMPOWER) && S.weaponsAlt && S.weaponsAlt[wi] ? S.weaponsAlt[wi] : S.weapons[wi]; if (!spr) return;   // 被角色技能強化中（猩紅之爪）：換成強化的樣子
     hold = spr.hold;
+    // ---- 漂浮的武器（V0.8，巫妖的卷軸）：不握在手上，攤開著浮在身邊上下晃；唸咒言時往前一頓、整卷發亮；施法時兩隻骨手舉起來，中間一團靈火 ----
+    if (Wp.float) {
+      var FP = setPal(e), sb = Math.round(Math.sin(now * 3.1 + v.idle * 5) * 1.4), rec0 = now - v.shotT, kk = rec0 >= 0 && rec0 < 0.2 ? 1 - rec0 / 0.2 : 0;
+      var fx = Math.round(x + Math.cos(a) * (5 + 3 * kk) - Math.sin(a) * 8 * side), fy = Math.round(y + Math.sin(a) * (5 + 3 * kk) + Math.cos(a) * 8 * side - 2 + sb);
+      g.globalAlpha = 0.22 + 0.1 * Math.sin(now * 4); g.fillStyle = FP[3]; FX.pdisc(g, fx, fy, 7);      // 卷軸周圍一圈淡淡的光
+      g.globalAlpha = 1;
+      g.drawImage(spr.img, fx - spr.px, fy - spr.py);
+      g.fillStyle = (Math.floor(now * 7) & 1) ? FP[0] : FP[1];                                            // 紙上的符文一個一個亮起來
+      var gi2 = Math.floor(now * 5) % 6; g.fillRect(fx - 4 + (gi2 % 3) * 3, fy - 2 + (gi2 > 2 ? 2 : 0) * 2, 2, 1);
+      if (kk > 0) { g.globalAlpha = kk; g.fillStyle = FP[0]; FX.pring(g, fx, fy, 7 + Math.round(3 * (1 - kk))); g.fillStyle = FP[1]; FX.glyph(g, fx + Math.cos(a) * 9 * (1 - kk), fy + Math.sin(a) * 9 * (1 - kk), Math.floor(now * 20)); g.globalAlpha = 1; }
+      var ct0 = now - (v.castT === undefined ? -9 : v.castT);
+      if (ct0 >= 0 && ct0 < 0.45) {
+        var ck2 = 1 - ct0 / 0.45, hx2 = x + Math.cos(a) * 7, hy2 = y + Math.sin(a) * 7 - 3 - Math.round(2 * ck2), CP = v.castDark ? FX.ARCANE : FX.SOUL;
+        g.fillStyle = handCol; g.fillRect(Math.round(hx2 - Math.sin(a) * 4), Math.round(hy2 + Math.cos(a) * 4), 2, 2); g.fillRect(Math.round(hx2 + Math.sin(a) * 4), Math.round(hy2 - Math.cos(a) * 4), 2, 2);
+        g.fillStyle = (Math.floor(now * 22) & 1) ? '#ffffff' : CP[1]; FX.pdisc(g, hx2, hy2, 1 + Math.round(2 * ck2));
+        g.fillStyle = CP[2]; FX.pring(g, hx2, hy2, 3 + Math.round(3 * ck2));
+      }
+      return;
+    }
     if (Wp.type === 'melee') {
       var sw = W[v.swingW] || Wp, total = sw.windup + sw.active + 0.07, style = styleOf(Wp);
       st = now - v.swingT;
@@ -467,6 +494,9 @@
       var hk = PA.CHARACTERS.skillOfKind(cdef, 'hurl'), wk = hk ? clamp01((now - v.chargeT) / (hk.charge || 1)) : 0;
       pose = 0; ox += Math.round(-Math.cos(e.aim) * 2 * wk + (Math.random() - 0.5) * 1.4 * wk); oy += Math.round(-Math.sin(e.aim) * 2 * wk);
     }
+    var flo = floatOf(e, v, now);                          // 離地漂浮（V0.8 巫妖）：整個人浮起來，影子留在地上
+    oy -= flo;
+    if ((fl & FL.FEAR) && (Math.floor(now * 16) % 3 === 0)) ox += (Math.floor(now * 8) & 1) ? 1 : -1;      // 混亂：整個人不時抖一下
     if (cbits & 4) { pose = 0; ox += Math.round(Math.cos(e.aim) * 1.5); oy += Math.round(Math.sin(e.aim) * 1.5) + (Math.floor(now * 9) & 1); }      // 進食：整個人往前趴下去，一口一口咬
     if (act === ACT.GNAW) {                                // 主動的食人巫術（V0.7.2）：撲在對方身上，每咬一口頭往前一頓
       var bt = now - v.punchT, bk2 = bt >= 0 && bt < 0.16 ? 1 - bt / 0.16 : 0;
@@ -542,12 +572,20 @@
       g.globalAlpha = 0.25; g.fillStyle = '#9fd8ff'; FX.pdisc(g, x, y + 4, 6 + (big ? 3 : 0));
       g.globalAlpha = 1;
     }
+    // V0.8（巫妖）：腳下一個一直慢慢轉的小法陣（顏色看現在是哪一套技能）；被靈線串著、身上有咒印的人腳邊多一圈
+    if (cdef.sets) {
+      var LP = setPal(e);
+      g.globalAlpha = 0.42 + 0.12 * Math.sin(now * 3); FX.sigil(g, x, y + 4, 10, now * 1.1, LP[3], LP[5], 0, true);
+      g.globalAlpha = 1;
+    }
+    if (fl & (FL.CURSE1 | FL.CURSE2)) { g.globalAlpha = 0.55; g.fillStyle = FX.SOUL[3]; dring(x, y + 4, 8 + (big ? 3 : 0), 1, -now * 10); g.globalAlpha = 1; }
     if ((fl & FL.INVULN) && (Math.floor(now * 12) & 1)) g.globalAlpha = 0.45;      // 重生無敵：閃爍
     // 影子
     if (airH > 0) {                                       // 在空中：影子留在地上，飛得越高越小
       var shw = Math.max(2, Math.round(5 - airH / 22));
       g.fillStyle = 'rgba(10,8,16,0.45)'; g.fillRect(x - shw, y + 5, shw * 2 + 1, 2);
-    } else if (huge) { g.fillStyle = 'rgba(10,8,16,0.45)'; g.fillRect(x - 8, y + 6, 17, 5); g.fillRect(x - 7, y + 11, 15, 1); }
+    } else if (flo > 0) { g.fillStyle = 'rgba(10,8,16,0.3)'; g.fillRect(x - 3, y + 5, 7, 2); g.fillRect(x - 2, y + 7, 5, 1); }      // 漂浮：影子小一點、淡一點
+    else if (huge) { g.fillStyle = 'rgba(10,8,16,0.45)'; g.fillRect(x - 8, y + 6, 17, 5); g.fillRect(x - 7, y + 11, 15, 1); }
     else if (big) { g.fillStyle = 'rgba(10,8,16,0.42)'; g.fillRect(x - 6, y + 5, 13, 4); g.fillRect(x - 5, y + 9, 11, 1); }
     else { g.fillStyle = 'rgba(10,8,16,0.38)'; g.fillRect(x - 4, y + 4, 9, 3); g.fillRect(x - 3, y + 7, 7, 1); }
 
@@ -568,6 +606,7 @@
       g.fillStyle = '#9fd8ff'; g.fillRect(x + ox + 1, y + oy + 2, 1, 1);
     }
 
+    if (fl & (FL.CURSE1 | FL.CURSE2 | FL.WHISPER | FL.FEAR)) drawLichStatus(e, x + ox, y + oy, now, lift - (flo ? 3 : 0));      // 巫妖加在別人身上的咒印、黑影、混亂
     if (fl & FL.INVULN) { g.globalAlpha = 0.55; g.fillStyle = '#9fe8ff'; FX.pring(g, x, y, big ? 12 : 9); g.globalAlpha = 1; }
     if (fl & FL.STUN) {                                   // 暈眩：頭上轉星星
       g.fillStyle = '#f2c037';
@@ -575,6 +614,63 @@
     }
   }
 
+  /*
+   * 巫妖（V0.8）加在別人身上的狀態（看快照的旗標）：
+   *   咒印    幾層就有幾個發亮的符文繞著頭轉（三層時轉得更快、更亮）
+   *   窸窣    幾團黑影貼著頭轉，裡面一雙眼睛
+   *   混亂    頭上一圈紫色的螺旋一直轉，中間一個問號似的勾
+   */
+  function drawLichStatus(e, x, y, now, lift) {
+    var fl = e.fl, n = ((fl & FL.CURSE1) ? 1 : 0) + ((fl & FL.CURSE2) ? 2 : 0), i, a, gx, gy;
+    if (n) {
+      for (i = 0; i < n; i++) {
+        a = now * (n >= 3 ? 4.2 : 2.8) + i * 6.2832 / n; gx = x + Math.cos(a) * 9; gy = y - 4 - lift + Math.sin(a) * 4;
+        g.fillStyle = FX.SOUL[4]; FX.glyph(g, gx + 1, gy + 1, i * 3 + 1);
+        g.fillStyle = n >= 3 && (Math.floor(now * 12) & 1) ? '#ffffff' : (n >= 2 ? FX.SOUL[1] : FX.SOUL[2]); FX.glyph(g, gx, gy, i * 3 + 1);
+      }
+    }
+    if (fl & FL.WHISPER) {
+      for (i = 0; i < 3; i++) {
+        a = -now * 3.1 + i * 2.094; gx = x + Math.cos(a) * 6; gy = y - 7 - lift + Math.sin(a) * 3;
+        g.globalAlpha = 0.85; g.fillStyle = '#0c0816'; FX.pdisc(g, gx, gy, 2);
+        if (i === 0) { g.globalAlpha = 1; g.fillStyle = FX.ARCANE[1]; g.fillRect(Math.round(gx) - 1, Math.round(gy), 1, 1); g.fillRect(Math.round(gx) + 1, Math.round(gy), 1, 1); }
+      }
+      g.globalAlpha = 0.35; g.fillStyle = '#07050d'; FX.pdisc(g, x, y - 5 - lift, 5);
+      g.globalAlpha = 1;
+    }
+    if (fl & FL.FEAR) {
+      for (i = 0; i < 5; i++) {
+        a = now * 7 + i * 0.75; var rr = 1 + i * 0.9;
+        g.fillStyle = i > 2 ? FX.ARCANE[1] : FX.ARCANE[2]; g.fillRect(Math.round(x + Math.cos(a) * rr), Math.round(y - 13 - lift + Math.sin(a) * rr * 0.6), 1, 1);
+      }
+      g.fillStyle = (Math.floor(now * 6) & 1) ? '#ffffff' : FX.ARCANE[0]; g.fillRect(x + 5, y - 15 - lift, 2, 1); g.fillRect(x + 6, y - 14 - lift, 1, 2); g.fillRect(x + 6, y - 11 - lift, 1, 1);
+    }
+  }
+  /*
+   * 巫妖的陰影分身（V0.8）：跟在本體身後的一道暗紫色剪影，一樣浮在半空中，頭上兩點靈火的眼睛，腳下一圈細細的紫線。
+   * 位置是伺服器送的（game.js 幫它補間，放在 vis 的 shx / shy）；挨打的那一下閃一下、抖一下。畫在所有人的腳下那一層之上、本體之前。
+   */
+  function drawShades(st) {
+    var now = st.now, cam = st.cam, i, e, v;
+    for (i = 0; i < st.ents.length; i++) {
+      e = st.ents[i]; if (!e.alive || e.sx === null || e.sx === undefined) continue;
+      v = st.vis[e.id];
+      var sx = Math.round(v && v.shOk ? v.shx : e.sx), sy = Math.round(v && v.shOk ? v.shy : e.sy);
+      if (sx < cam.x - 20 || sy < cam.y - 20 || sx > cam.x + View.w + 20 || sy > cam.y + View.h + 20) continue;
+      var ch = S.char((e.id - 1) % 16, e.ch, 0), cell = ch.cell || 16, half = cell >> 1, sheet = S.shadeSheet ? S.shadeSheet((e.id - 1) % 16, e.ch) : ch.white;
+      var dir = ((Math.round(e.aim / (Math.PI / 4)) % 8) + 8) % 8, pose = v && v.moving ? 2 + (Math.floor(v.walk) & 3) : (((now * 1.6 + 0.7) % 2) < 1 ? 0 : 1);
+      var bob = 3 + Math.round(Math.sin(now * 2.3 + 1.9 + (v ? v.idle : 0) * 3) * 1.2), ht = v ? now - (v.shHurtT === undefined ? -9 : v.shHurtT) : 9, hurt = ht >= 0 && ht < 0.18;
+      var jx = hurt ? ((Math.floor(now * 40) & 1) ? 1 : -1) : 0;
+      g.fillStyle = 'rgba(10,8,16,0.22)'; g.fillRect(sx - 3, sy + 5, 7, 2);
+      g.globalAlpha = 0.5; g.fillStyle = FX.ARCANE[3]; dring(sx, sy + 4, 6, 1, now * 9);
+      g.globalAlpha = hurt ? 0.95 : 0.6 + 0.1 * Math.sin(now * 5 + e.id);
+      g.drawImage(hurt && (Math.floor(now * 30) & 1) ? ch.white : sheet, pose * cell, dir * cell, cell, cell, sx - half + jx, sy - half - bob, cell, cell);
+      g.globalAlpha = 0.95; g.fillStyle = (Math.floor(now * 9 + e.id) & 1) ? FX.SOUL[1] : FX.SOUL[2];      // 眼睛
+      var hx = sx + Math.cos(e.aim) * 1.8, hy = sy - bob + Math.sin(e.aim) * 1.8;
+      g.fillRect(Math.round(hx - Math.sin(e.aim) * 1.1), Math.round(hy + Math.cos(e.aim) * 1.1), 1, 1); g.fillRect(Math.round(hx + Math.sin(e.aim) * 1.1), Math.round(hy - Math.cos(e.aim) * 1.1), 1, 1);
+      g.globalAlpha = 1;
+    }
+  }
   /*
    * 角色被動的狀態特效（e.ps 的位元：1 2 4 = 第 1~3 項增益，16 32 64 = 第 1~3 項減益；吸血鬼的血宴）
    *   硬血術      腳下一圈慢慢轉的暗紅六角形（凝固的血做成的甲）
@@ -934,6 +1030,8 @@
       }
 
       drawFrosts(st);
+      if (st.zones && st.zones.length) FX.drawZones(g, cam, st.zones, st.zoneNow, false);      // 巫妖留在場上的法術（V0.8）：地上那一層
+      if (st.links && st.links.length) FX.drawLinks(g, st.links, function (id) { for (var q = 0; q < st.ents.length; q++) if (st.ents[q].id === id) return st.ents[q].alive ? st.ents[q] : null; return null; }, st.zoneNow);
       drawItems(st);
       drawSkillGround(st);
       drawBloodNight(st);
@@ -960,8 +1058,10 @@
       }
       list.length = n;
       if (n > 1) list.sort(byY);
+      drawShades(st);                                      // 巫妖的陰影分身（V0.8）
       for (i = 0; i < n; i++) { e = list[i]; v = st.vis[e.id]; if (v) drawPlayer(e, v, now); }
 
+      if (st.zones && st.zones.length) FX.drawZones(g, cam, st.zones, st.zoneNow, true);       // 法術蓋在人身上的那一層（黑影、漩渦的核心、火浪的前緣）
       drawGrenades(st);
       drawSpears(st);
       drawLasers(st);
@@ -972,6 +1072,7 @@
 
       // 煙霧蓋在最上面，裡面的東西看不到
       if (st.smokes && st.smokes.length) FX.drawSmoke(g, cam, st.smokes, st.smokeNow, st.peek);
+      if (st.dim) FX.drawDim(g, cam, st.dim.x, st.dim.y, st.dim.sight, st.dim.k, now);         // 自己被「古老的窸窣」罩住（V0.8）：身邊以外全部暗下來
       g.setTransform(1, 0, 0, 1, 0, 0);
     },
 

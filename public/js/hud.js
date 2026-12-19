@@ -92,7 +92,9 @@
         'leave', 'hurt', 'flash', 'stain-val', 'hud-ammo',
         'hud-fly', 'hud-fly-icon', 'hud-fly-cd', 'hud-fly-num', 'hud-fly-name',
         'hud-blood', 'hud-blood-icon', 'hud-blood-name', 'hud-blood-num', 'hud-blood-max', 'hud-blood-hunger', 'hud-blood-bar', 'hud-blood-ticks', 'hud-blood-starve', 'hud-blood-states',
-        'hud-devour', 'hud-devour-icon', 'hud-devour-name', 'hud-devour-pips', 'hud-devour-note', 'hud-devour-bar'].forEach(function (id) { el[id] = $(id); });
+        'hud-devour', 'hud-devour-icon', 'hud-devour-name', 'hud-devour-pips', 'hud-devour-note', 'hud-devour-bar',
+        'hud-lich', 'hud-lich-icon', 'hud-lich-name', 'hud-lich-note', 'hud-lich-bar', 'hud-skills',
+        'hud-aux', 'hud-aux-icon', 'hud-aux-cd', 'hud-aux-num', 'hud-aux-name', 'hud-set', 'hud-set-icon', 'hud-set-num', 'hud-set-name'].forEach(function (id) { el[id] = $(id); });
       for (var i = 0; i < 3; i++) ['hud-skill-', 'hud-skill-icon-', 'hud-skill-cd-', 'hud-skill-num-', 'hud-skill-name-'].forEach(function (p) { el[p + i] = $(p + i); });
 
       // 主畫面：加入
@@ -170,6 +172,7 @@
      *   char(自己的角色資料), cf(角色技能效果還剩幾秒), cfs(那個效果是第幾格的技能，-1 = 沒有), cfu(那個技能的 uid),
      *   em / emu(強化武器還剩幾秒、是哪個技能的 uid)、fz / fzu(飢餓狂暴還剩幾秒、uid)（V0.7.1）、od / odu(超速進擊還剩幾秒、uid)（V0.7.2）,
      *   dk(溫迪戈：這一條命吃掉幾人，「無止境的飢餓」的進度),
+     *   vc(附屬技能 V 的冷卻，-1 = 沒有)、gi(現在是第幾套技能組)、sr(陰影幾秒後重新凝聚，0 = 在)、shp(陰影還剩多少生命)、fe(自己混亂還剩幾秒)（V0.8 巫妖）,
      *   bl(角色被動的層數), bh(已經幾秒沒造成傷害), ps(目前的增益與減益，位元),
      *   skills[3](Q / E / C 三格，PA.slotSkills 的格式), cds[3](各欄冷卻秒數，-1 = 空欄), ch(武器技能的蓄力 0~1), sk(1 = 武器技能蓄力中),
      *   ss(正在蓄力的是第幾欄，-1 = 沒有), fo(瞄準眉心還剩幾秒),
@@ -241,6 +244,22 @@
           width('hud-devour-bar', next ? (dk - from) / Math.max(1, next - from) : 1);
         }
       }
+      // ---- 陰影（巫妖，V0.8）：在的時候寫還能挨多少，被打散了寫幾秒後重新凝聚
+      var SD = (s.char && s.char.shade) || null, sdid = SD ? s.char.id : '';
+      if (last.lich !== sdid) {
+        last.lich = sdid; last.lichN = null;
+        if (el['hud-lich']) {
+          cls(el['hud-lich'], 'hidden', !SD);
+          if (SD) { el['hud-lich-name'].textContent = SD.name; el['hud-lich'].title = SD.name + (SD.desc ? '：' + SD.desc : ''); drawIcon(el['hud-lich-icon'], 'passive', 'shade'); }
+        }
+      }
+      if (SD && el['hud-lich']) {
+        var sr = s.alive ? (s.sr || 0) : 0, shp = s.alive ? (s.shp || 0) : 0, gone = sr > 0 || !shp;
+        var ln = !s.alive ? '' : (sr > 0 ? Math.ceil(sr) + ' 秒後重新凝聚' : (shp ? '跟在身後　' + shp + '/' + SD.hp : ''));
+        if (last.lichN !== ln) { last.lichN = ln; el['hud-lich-note'].textContent = ln; }
+        cls(el['hud-lich'], 'gone', gone);
+        width('hud-lich-bar', !s.alive ? 0 : (sr > 0 ? 1 - sr / SD.reform : shp / SD.hp));
+      }
       width('hud-st-bar', s.st / (s.stMax || CFG.STAMINA_MAX));
       var sc = s.ex ? '#7a5d6a' : '#3e9be6';
       if (last.sc !== sc) { last.sc = sc; el['hud-st-bar'].style.background = sc; }
@@ -307,6 +326,37 @@
         cls(el['hud-skill-' + i], 'held', held);
       }
       width('hud-skill-bar', charging ? s.ch : (bar >= 0 ? bar : (foDur ? fo / foDur : 0)));
+      cls(el['hud-skills'], 'mute', (s.fe || 0) > 0 && s.alive);      // 混亂中（V0.8）：技能全部不能放
+
+      // ---- 附屬技能（V，V0.8）：有的角色才顯示
+      var adef = (s.char && s.char.aux && s.vc >= 0) ? s.char.aux : null, aid = adef ? s.char.id : '';
+      if (last.aux !== aid) {
+        last.aux = aid;
+        cls(el['hud-aux'], 'hidden', !adef);
+        el['hud-aux-name'].textContent = adef ? adef.name : '';
+        el['hud-aux'].title = adef ? (adef.name + '（V）' + (adef.desc ? '：' + adef.desc : '')) : '';
+        if (adef) drawIcon(el['hud-aux-icon'], 'cskill', s.char.id + ':' + adef.uid);
+      }
+      if (adef) {
+        var acd = Math.max(0, s.vc || 0), ach = adef.cooldown > 0 ? Math.round(Math.min(1, acd / adef.cooldown) * 100) : 0;
+        if (last.acdh !== ach) { last.acdh = ach; el['hud-aux-cd'].style.height = ach + '%'; }
+        set('hud-aux-num', acd > 0.05 ? (acd >= 1 ? String(Math.ceil(acd)) : acd.toFixed(1)) : '');
+        cls(el['hud-aux'], 'ready', acd <= 0.05 && s.sk === 0 && s.alive && !(s.fe > 0));
+      }
+      // ---- 技能組（X，V0.8）：有兩套技能的角色才顯示；寫現在是哪一套
+      var sets = (s.char && s.char.sets) || null, gi = sets ? (s.gi ? 1 : 0) : 0, gsig = sets ? s.char.id + ':' + gi : '';
+      if (last.set !== gsig) {
+        last.set = gsig;
+        cls(el['hud-set'], 'hidden', !sets);
+        if (sets) {
+          var gset = sets.list[gi];
+          el['hud-set-name'].textContent = gset.name;
+          el['hud-set-num'].textContent = String(gi + 1);
+          el['hud-set'].title = sets.name + '（X 換另一套）：' + gset.name + '　' + gset.own.filter(Boolean).map(function (k) { return k.key + ' ' + k.name; }).join('、');
+          drawIcon(el['hud-set-icon'], 'cset', gi);
+          cls(el['hud-set'], 'one', gi === 0); cls(el['hud-set'], 'two', gi === 1);
+        }
+      }
 
       // ---- 角色的飛行（空白鍵）：有飛行的角色才顯示；沒有血宴時不亮
       var fdef = (s.char && s.char.flight && s.fc >= 0) ? s.char.flight : null, fid = fdef ? s.char.id : '';

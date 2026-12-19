@@ -135,5 +135,12 @@ body.touch #settings .set select { min-height: 2.2em; }
 /* ---------- V0.4：角色專屬技能鈕、蓄力時的「取消」 ---------- */
 #touch-fly { background: rgba(47, 42, 58, 0.72); border-radius: 50%; }
 #touch-fly.hidden, .tpill.hidden { display: none; }
+/* V0.8：附屬技能（巫妖的空間巫術）、換技能組；混亂中技能鈕全部變灰 */
+#touch-aux { background: rgba(58, 42, 99, 0.78); border-radius: 50%; }
+#touch-set { background: rgba(20, 70, 62, 0.78); }
+#touch-set.two { background: rgba(58, 42, 99, 0.78); }
+#touch-set > b { align-items: flex-end; justify-content: flex-end; padding: 0 0.2em; font-size: 0.8em; }
+#touch-aux.hidden, #touch-set.hidden { display: none; }
+#touch.mute #touch-k0, #touch.mute #touch-k1, #touch.mute #touch-k2, #touch.mute #touch-aux, #touch.mute #touch-fly { filter: grayscale(1); opacity: 0.45; }
 .tpill.cancel { color: #ff8a8f; outline-color: #ff8a8f; pointer-events: none !important; }
 .tpill.cancel.hot { background: rgba(229, 72, 77, 0.6); color: #fff; outline-color: #fff; transform: scale(1.08); }

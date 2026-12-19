@@ -26,6 +26,11 @@
  * V0.7.2（溫迪戈更新）：被動 hunger（無止境的飢餓：同一條命用食人巫術吃掉的人數到門檻就升級，效果累加、死亡後重置；
  * devour 的「殺夠多人生命上限提高」併進它的第 1 級）、角色技能 'gnaw'（主動食人巫術：抓住近身的人啃食）和
  * 'onslaught'（超速進擊：自動舉盾、加速、攻擊鍵改成盾擊）。舉盾的角度 180° → 220° 只改武器資料。
+ *
+ * V0.8（巫妖）：被動 curse（古老巫術：卷軸的咒言刻下咒印，技能命中時引爆、縮短那個技能的冷卻）、shade（陰影：身後的分身延遲重複普攻和技能，
+ * 可以被打散）；兩套技能組（角色資料的 sets，X 鍵換，同一格共用冷卻）；V 鍵的附屬技能（aux，空間巫術的瞬移）；
+ * 六種技能 'firewave'／'whisper'／'gravearms'／'vortex'／'dread'／'tether'，以及它們留在場上的東西（this.zones、this.links）和
+ * 加在別人身上的狀態（咒印 mk、變暗 dim、混亂 fear、靈線 link）。全部集中在下面「巫妖」那一段。
  */
 const CFG = require('../shared/config.js');
 const { WEAPONS, SKILLS, THROWABLES, ACT, FIST_SKILL_BASE, moveMods, execAt, Loadout, weaponConfig } = require('../shared/weapons.js');
@@ -45,6 +50,14 @@ const STARVE_W = weaponConfig.starveW;    // 角色被動的減益把自己扣�
 const BLEED_W = weaponConfig.bleedW;      // 流血（V0.7.1，吸血鬼的猩紅之爪）造成的傷害與擊殺用這個武器代號
 // 一個技能的編號（冷卻、事件用）：角色資料裡的 uid（固定的技能 = 格子編號 0 ~ 2，跟著武器的技能從 3 開始）
 function uidOf(k, slot) { return k && k.uid !== undefined ? k.uid : slot; }
+// 這個技能的冷卻記在 p.ccd 的哪一格：平常就是自己的 uid；兩套技能組共用冷卻時（V0.8），同一格的兩招記在同一格
+function cdKey(k, slot) { return k && k.cdUid !== undefined ? k.cdUid : uidOf(k, slot); }
+const CHAR_WS2 = weaponConfig.charSkillWs2;   // 第二套技能組的 Q、E、C 造成的傷害與擊殺用的武器代號（39、40、41）
+function skillW(k, slot) { return k && k.set === 1 && CHAR_WS2[slot] !== undefined ? CHAR_WS2[slot] : charW(slot); }
+const CURSE_W = weaponConfig.curseW;      // 引爆咒印（V0.8，巫妖的古老巫術）造成的傷害與擊殺用這個武器代號
+// 巫妖的六種技能（V0.8）：都走 startLich / lichCast；ZONE = 留在場上的東西的種類代號（快照的 zn 清單用）
+const LICH_KINDS = { firewave: 1, whisper: 1, gravearms: 1, vortex: 1, dread: 1, tether: 1 };
+const ZONE = { BURN: 1, VORTEX: 2, ARMS: 3, WHISPER: 4 };
 const AIM_D_MAX = 2000;          // 輸入第 4 個數字（準心離自己多遠，像素）的上限
 const INPUT_QUEUE_MAX = 8;       // 每位玩家最多暫存幾筆還沒處理的輸入
 const QUEUE_TRIM = 4;            // 處理完還剩超過這麼多筆，就把多的丟掉（只留 QUEUE_KEEP 筆）
@@ -118,6 +131,9 @@ class Room {
     this.spears = [];                  // 角色技能「投擲」：飛行中、插在地上、飛回來的武器（見 throwSpear）
     this.frosts = [];                  // 落地留下的寒氣 { x, y, r, until, slow, o, osid, stuck(武器還插在這裡) }
     this.nextSpear = 1; this.anyChill = false;
+    this.zones = [];                   // 巫妖的技能留在場上的東西（V0.8）：火浪與燃燒的地面、漩渦、安息之臂的法陣、擴散中的黑影（見 lichCast）
+    this.links = [];                   // 融合之線：一組一筆 { id, o, osid, until, share, ids, acc, w }
+    this.nextZone = 1;
     this.events = [];
     this.nextBulletId = 1;
     this.nextGid = 1;
@@ -252,6 +268,11 @@ class Room {
       // V0.7.1（吸血鬼）：emp 強化武器中（猩紅之爪）{ until, k, slot, uid }、frz 飢餓狂暴中 { until, k, slot, uid }、
       // bleeds 自己身上的流血（每個來源一筆，見 applyBleed）
       emp: null, frz: null, bleeds: null,
+      // V0.8（巫妖）：gi 現在是第幾套技能組、setAt 下次可以換的時間、xPressT / vPressT X 鍵與 V 鍵按下的時間、
+      // sh 陰影（見 newShade；沒有被動 shade 的角色是 null）
+      // 別人加在自己身上的：mk 咒印 { n, until }、dim 視野變暗 { until, slow, sight }、fear 混亂 { until, taken }、link 串著自己的那一組靈線
+      gi: 0, setAt: 0, xPressT: -1, vPressT: -1, sh: null,
+      mk: null, dim: null, fear: null, link: null,
       lz: 0,                    // 吸血的零頭（被動的 leech + 武器的 leech）
       stunUntil: 0, flinchUntil: 0, lockUntil: 0, flashUntil: 0, kvx: 0, kvy: 0,
       fs: null,                 // 正在施放的抓取技能 { id, cfg, target, t0, n, aim }
@@ -306,6 +327,7 @@ class Room {
     const p = this.players.get(sid);
     if (!p) return;
     this.releaseAll(p);
+    if (p.link) this.unlink(p);
     if (!p.gone) this.flushStats(p, false, false);
     this.players.delete(sid);
     this.byId.delete(p.id);
@@ -325,6 +347,8 @@ class Room {
     p.alive = false; p.respawnAt = Infinity; p.queue = []; p.bits = 0; p.moving = false; p.sprinting = false;
     p.swing = null; p.blocking = false; p.reloadEnd = 0; p.sk = 0; p.focus = null; p.chold = null; p.bn = null; p.hw = null; p.eat = null; p.chill = 1;
     p.emp = null; p.frz = null; p.bleeds = null;
+    if (p.link) this.unlink(p);
+    p.sh = null; p.mk = null; p.dim = null; p.fear = null;
     this.events.push(['gone', p.id]);
     this.rosterDirty = true;
   }
@@ -429,7 +453,7 @@ class Room {
    * equip() 和換武器時呼叫。冷卻記在 p.ccd[技能的 uid]，所以換武器不會重置、也不會互相影響。
    */
   syncSkills(p) {
-    const set = CHARS.skillsFor(p.chr, WEAPONS[p.w] ? WEAPONS[p.w].id : null);
+    const set = CHARS.skillsFor(p.chr, WEAPONS[p.w] ? WEAPONS[p.w].id : null, p.gi);     // 有兩套技能組的角色（V0.8 巫妖）：看現在是第幾套
     const ks = [null, null, null], cs = [null, null, null];
     for (let i = 0; i < 3; i++) {
       const k = set[i];
@@ -556,6 +580,9 @@ class Room {
       if (p.ammo[i]) { p.ammo[i].mag = WEAPONS[i].mag; p.ammo[i].res = this.resCap(p, i); }
       p.nextFire[i] = 0;
     }
+    // V0.8：沒有兩套技能組的角色永遠是第一套；有被動「陰影」的角色身後跟著一道陰影（換成別的角色就沒了）
+    if (!p.chr.sets) p.gi = 0;
+    if (!p.chr.shade) p.sh = null; else if (!p.sh) p.sh = this.newShade(p);
     // Q / E / C：角色的主動技能（固定的 + 手上武器的；武器定了才知道）。測試指令的 testK 可以把武器技能塞進指定的格子（那一格原本的角色技能就讓出來）
     this.syncSkills(p);
     const cs = p.cs, own = (k) => !!k && p.chr.allSkills.indexOf(k) >= 0 && !(p.testK && p.testK[k.slot]);   // 這個角色現在還有這個技能
@@ -594,6 +621,8 @@ class Room {
     p.hw = null; p.thrown = false; p.dk = 0; p.eat = null; p.chill = 1;      // 武器回到手上；食人巫術吃掉的人數從頭算（無止境的飢餓回到第 0 級，equip 裡重算）
     p.od = null; p.bashAt = 0; p.hgT = this.time;
     p.emp = null; p.frz = null; p.bleeds = null;
+    if (p.link) this.unlink(p);
+    p.mk = null; p.dim = null; p.fear = null; p.sh = null; p.xPressT = -1; p.vPressT = -1; p.setAt = 0;     // 身上的咒印、變暗、混亂清掉；陰影在 equip 裡重新凝聚
     if (p.bf) { p.bf.n = 0; p.bf.acc = 0; p.bf.stage = 0; p.bf.force = 0; p.bf.last = this.time; p.bf.dec = p.bf.rg = p.bf.dr = 0; }   // 被動的層數與飢餓計時從頭開始
     p.chainStep = -1; p.bloom = 0;
     p.hFrom = this.tick;                       // 位置紀錄從這一刻重新開始（不會被回溯到重生前的位置）
@@ -661,6 +690,8 @@ class Room {
       this.updateFogs(now);
       this.updateSpears(now);
       this.updateFrosts(now);
+      this.updateZones(now);
+      this.updateLinks(now);
       this.updateItems(now);
     }
     this.updateMatch(now);
@@ -679,7 +710,7 @@ class Room {
       stunned: now < p.stunUntil,
       frozen: !!p.fs || !!p.grabbedBy || !!p.dash || !!p.air,
       flinch: now < p.flinchUntil ? CFG.FLINCH_MULT : 0,
-      eqMove: p.eq.moveMult * (p.buff ? p.buff.moveMult : 1) * (p.pm ? p.pm.moveMult : 1) * p.chill * p.hg.moveMult,
+      eqMove: p.eq.moveMult * (p.buff ? p.buff.moveMult : 1) * (p.pm ? p.pm.moveMult : 1) * this.slowOf(p) * p.hg.moveMult,
       holdMove: p.chold ? p.chold.k.holdMoveMult : (p.hw ? p.hw.k.chargeMoveMult : (p.bn ? p.bn.k.moveMult : 1)),
       rush: p.od ? p.od.k.moveMult : 0                 // 超速進擊（V0.7.2）：舉盾、盾擊都不減速，改成基礎速度 × 這個倍率
     });
@@ -693,7 +724,12 @@ class Room {
     if ((bits & IN.THROW) && !(prev & IN.THROW)) p.thrPressT = now;
     if ((bits & IN.FLY) && !(prev & IN.FLY)) p.fPressT = now;
     if ((bits & IN.ALT) && !(prev & IN.ALT)) p.altPressT = now;
+    if ((bits & IN.CSKILL) && !(prev & IN.CSKILL)) p.vPressT = now;      // V：角色的附屬技能（V0.8）
+    if ((bits & IN.SWAP) && !(prev & IN.SWAP)) p.xPressT = now;          // X：換技能組（V0.8）
   }
+
+  // 寒氣、被「古老的窸窣」罩住（V0.8）這一類外來的減速，合起來的移動速度倍率（1 = 沒有）
+  slowOf(p) { return p.chill * (p.dim ? 1 - p.dim.slow : 1); }
 
   skipInput(p, inp) {
     const bits = inp[1];
@@ -731,6 +767,11 @@ class Room {
     if (p.bf) { this.tickFeast(p, now); if (!p.alive) return; }      // 減益的持續扣血可能把自己扣到死
     if (p.bn) { this.tickBloodNight(p, now); if (!p.alive) return; }
     if (p.bleeds) { this.tickBleed(p, now); if (!p.alive) return; }  // 身上的流血（猩紅之爪）
+    // --- V0.8（巫妖）：別人加在自己身上的咒印、變暗、混亂到期；自己的陰影跟著走、重複動作、重新凝聚 ---
+    if (p.mk && now >= p.mk.until - EPS) p.mk = null;
+    if (p.dim && now >= p.dim.until - EPS) p.dim = null;
+    if (p.fear && now >= p.fear.until - EPS) p.fear = null;
+    if (p.sh) { this.tickShade(p, now); if (!p.alive) return; }
 
     // --- 被壓制：位置由施放者決定，什麼都不能做 ---
     if (p.grabbedBy) {
@@ -775,7 +816,7 @@ class Room {
               x: q.x, y: q.y, fin: !!s.st.fin
             });
             if (ek && q.hp + q.armor < before) this.empowerHit(p, q, ek, now);    // 真的打到了（沒被無敵或盾完全擋掉）
-          });
+          }, sw.damage + (ek ? ek.damageAdd : 0));
         }
         if (now >= s.end) p.swing = null;
       }
@@ -882,7 +923,7 @@ class Room {
     const k = s.bash;
     this.meleeArc(p, p.aim, k.bashRange * p.hg.rangeMult, k.bashArc, s.hit, s.rw, (q, dir) => {
       this.damage(q, p, k.bashDamage, { kind: 'melee', w: s.bw, dir, kb: k.bashKnockback, stun: k.bashStun, x: q.x, y: q.y, nocrit: true, fin: true });
-    });
+    }, k.bashDamage);
   }
 
   // ------------------------------------------------------------------ 技能（V0.7 起 Q / E / C 由角色決定）
@@ -902,10 +943,13 @@ class Room {
    */
   updateSkills(p, now, stunned) {
     const ks = this.kOf(p), cs = this.cOf(p);
+    if (p.fear) { this.silence(p, now); p.kPressT[0] = p.kPressT[1] = p.kPressT[2] = -1; p.vPressT = -1; this.trySwap(p, now, stunned); return; }   // 混亂（V0.8）：不能施放技能；換技能組不算施放
     if (p.focus && (stunned || now >= p.focus.until || ks.indexOf('headshot') < 0)) this.endFocus(p, stunned ? 2 : 1);
     if (p.sk === 1) { this.updateCharge(p, now, stunned, ks); return; }
     if (p.chold) { this.updateCharHold(p, now, stunned); return; }
     if (p.hw) { this.updateHurlWind(p, now, stunned); return; }
+    this.trySwap(p, now, stunned);                       // X：換技能組（V0.8）
+    if (this.tryAux(p, now, stunned)) return;            // V：附屬技能（V0.8）
     if (p.bn) return;                                    // 永恆血夜施放中不能攻擊，也不能放別的技能
     if (p.od) { p.kPressT[0] = p.kPressT[1] = p.kPressT[2] = -1; return; }   // 超速進擊中（V0.7.2）不能放別的技能
     for (let i = 0; i < 3; i++) {
@@ -1031,6 +1075,7 @@ class Room {
         x: q.x, y: q.y, nocrit: true, fin: true, guardBreak: X.full        // 蓄滿才會破防
       });
     }
+    this.aoeShades(p, p.x, p.y, X.radius, X.damageMax, true);       // 圈裡別人的陰影（V0.8）也會被砸散
     // ['xl', 玩家, 2 = 落地, x, y, 打中幾個人, 傷害半徑, 蓄力 %]
     this.events.push(['xl', p.id, 2, Math.round(p.x), Math.round(p.y), n, Math.round(X.radius), Math.round(X.k * 100)]);
   }
@@ -1045,7 +1090,7 @@ class Room {
   updateFlight(p, now, stunned) {
     const f = p.chr.flight;
     if (p.fPressT < 0) return;
-    if (!f || now - p.fPressT > CFG.SKILL_BUFFER) { p.fPressT = -1; return; }
+    if (!f || p.fear || now - p.fPressT > CFG.SKILL_BUFFER) { p.fPressT = -1; return; }     // 混亂中（V0.8）飛不起來
     if (stunned || p.sk !== 0 || p.chold || now < p.lockUntil || now < p.fcd) return;       // 冷卻由伺服器計時
     if (p.chr.passive) {                                 // 「擁有血宴時」才能飛
       const have = p.bf ? p.bf.n : 0, need = Math.max(f.need, f.cost);
@@ -1325,9 +1370,10 @@ class Room {
    */
   startCharSkill(p, slot, k, now) {
     const u = uidOf(k, slot);
-    if (now < p.ccd[u]) return false;                    // 冷卻由伺服器計時（跟著技能走：換武器不會重置，也不會互相影響）
+    if (now < p.ccd[cdKey(k, slot)]) return false;       // 冷卻由伺服器計時（跟著技能走：換武器不會重置，也不會互相影響；共用冷卻的兩招看同一格）
     const ev = (ph, n) => { const e = ['cs', p.id, ph, n, slot, u]; this.events.push(e); return e; };
     p.kPressT[slot] = -1;
+    if (LICH_KINDS[k.kind]) return this.startLich(p, slot, k, now, ev);      // 巫妖的六種技能（V0.8）
     if (k.kind === 'heal' && p.hp >= p.maxHp) { ev(0, 0); return true; }
     if (k.kind === 'bloodnight' && (!p.bf || p.bf.n < k.cost)) { ev(0, k.cost - (p.bf ? p.bf.n : 0)); return true; }   // 層數不夠就不發動、不進冷卻
     if (k.kind === 'transfuse' && (!p.bf || p.bf.n < k.minCost)) { ev(0, k.minCost - (p.bf ? p.bf.n : 0)); return true; }
@@ -1404,6 +1450,7 @@ class Room {
         });
         if (!p.alive) return true;
       }
+      this.aoeShades(p, p.x, p.y, k.radius, k.damage, true);
     }
     return true;
   }
@@ -1491,6 +1538,13 @@ class Room {
       s.hit.add(q.id);
       this.damage(q, own, dmg, { kind: 'skill', w: s.w, dir: s.ang, kb, stun: 0, x: q.x, y: q.y, nocrit: true, fin: true });
     }
+    for (const q of this.players.values()) {              // 路上別人的陰影（V0.8）：一樣每趟一次
+      const sh = q.sh;
+      if (!sh || !sh.up || q === own || !q.alive || s.hit.has('s' + q.id)) continue;
+      if (Math.hypot(sh.x - s.x, sh.y - s.y) > s.k.hitRadius) continue;
+      s.hit.add('s' + q.id);
+      this.hitShade(q, own, dmg);
+    }
   }
 
   updateSpears(now) {
@@ -1552,6 +1606,7 @@ class Room {
         kind: 'skill', w: s.w, dir: d > 0.5 ? Math.atan2(dy, dx) : s.ang, kb: k.blastKnockback, stun: k.blastStun, x: q.x, y: q.y, nocrit: true, fin: true
       });
     }
+    this.aoeShades(own, s.x, s.y, k.blastRadius, Math.round(k.blastDamage * s.dm), true);
     if (k.frostTime > 0 && k.frostRadius > 0) {
       s.fz = { x: Math.round(s.x), y: Math.round(s.y), r: k.frostRadius, until: now + k.frostTime, slow: k.frostSlow, o: s.o, osid: s.osid, stuck: 1, ang: s.ang };
       this.frosts.push(s.fz);
@@ -1609,6 +1664,7 @@ class Room {
           x: q.x, y: q.y, nocrit: true, fin: true, pure: !!k.pure, pierce: true
         });
       }
+      this.aoeShades(a, c.x, c.y, c.r, 9999, !!k.walls);
       this.events.push(['cx', 2, Math.round(c.x), Math.round(c.y), Math.round(c.r), n, c.o]);
     }
     cs.length = keep;
@@ -1767,9 +1823,11 @@ class Room {
 
   // 角色狀態（快照每位玩家那一列的第 9 欄）：有「血之歡喜」的角色是增益、減益的位元；其他角色是下面這幾個位元
   //   2 = 專屬武器擲出去了還沒回來、4 = 進食中、第 3~5 位 =「無止境的飢餓」第幾級（V0.7.2；V0.6 的 1 =「殺夠多人生命上限加成」併進這裡，1 不再用）
+  //   V0.8（巫妖這一類）：第 6 位 = 現在是第二套技能組、第 7 位 = 陰影還在
   charBits(p) {
     if (p.bf) return p.bf.mask;
-    return (p.thrown ? 2 : 0) | (p.eat ? 4 : 0) | (Math.min(p.hl, CHARS.hungerMax) << CHARS.hungerShift);
+    return (p.thrown ? 2 : 0) | (p.eat ? 4 : 0) | (Math.min(p.hl, CHARS.hungerMax) << CHARS.hungerShift) |
+      (p.gi ? 1 << CHARS.setShift : 0) | (p.sh && p.sh.up ? CHARS.shadeBit : 0);
   }
 
   // ------------------------------------------------------------------ 角色被動「血之歡喜」與角色技能「永恆血夜」（V0.5，數字都在 shared/characters.js）
@@ -1894,9 +1952,446 @@ class Room {
           });
           if (!p.alive || p.bn !== s) return;
         }
+        this.aoeShades(p, p.x, p.y, k.radius, dmg, !!k.walls);
       }
     }
     if (now >= s.until - EPS) { p.bn = null; this.events.push(['cs', p.id, 2, s.n, s.slot, uidOf(k, s.slot)]); }
+  }
+
+  // ------------------------------------------------------------------ 巫妖（V0.8；數字都在 shared/characters.js 的 lich 和 shared/weapons.js 的 scroll）
+  /*
+   * 事件（都只給畫面用，判定全部在這裡）：
+   *   ['st', 玩家, 現在是第幾套]                                      換技能組（X）
+   *   ['bk', 玩家, 出發 x, y, 落點 x, y]                              空間巫術（V）瞬移
+   *   ['cs', 玩家, 1, 0, 格, uid, 指定地點 x, y]                      施放六種技能之一（火浪、黑影、恐懼的 x、y 是自己的位置）
+   *   ['sc', 玩家, uid, 陰影 x, y, 指定地點 x, y, 方向]               陰影重複施放
+   *   ['shot', 玩家, 武器, 陰影 x, y, [子彈…], 2]                     陰影重複普攻
+   *   ['sd', 玩家, 0 被打散 / 1 重新凝聚 / 2 挨打 / 3 跟著瞬移, x, y, 0 與 2：誰打的；3：新位置 x, y]
+   *   ['mk', 被刻的人, 刻的人, 現在幾層]、['mkx', 被引爆的人, 引爆的人, 幾層, 格, uid, 那個技能的冷卻縮短了幾秒]
+   *   ['zh', x, y, 半徑, 幾秒後捶下來, 施放者, 是不是陰影的]          安息之臂的一隻手（小法陣亮起的那一刻送）
+   *   ['dr', x, y, 半徑, 施放者, 是不是陰影的, 打中幾人]              響徹雲霄的恐懼
+   *   ['lk', x, y, 半徑, 施放者, 串了幾人, 是不是陰影的]              融合之線
+   *   ['dm', 玩家, 秒數, 誰放的]、['fr', 玩家, 秒數, 誰放的]          自己的視野變暗、陷入混亂（只送給本人）
+   * 留在場上的東西（火浪與燃燒的地面、漩渦、安息之臂的大法陣、擴散中的黑影）在快照的 zn 清單，靈線在 lk 清單（清單有變才送）。
+   */
+
+  // ---- 兩套技能組（X）與附屬技能（V）
+  trySwap(p, now, stunned) {
+    if (p.xPressT < 0) return;
+    const S = p.chr.sets;
+    if (!S || now - p.xPressT > CFG.SKILL_BUFFER) { p.xPressT = -1; return; }
+    if (stunned || now < p.setAt - EPS) return;
+    p.xPressT = -1;
+    p.gi = p.gi ? 0 : 1; p.setAt = now + S.swap;
+    this.syncSkills(p);                                  // Q / E / C 換成另一套；冷卻記在技能上（共用冷卻的兩招是同一格），不會因為換了就好
+    this.events.push(['st', p.id, p.gi]);
+  }
+
+  // 回傳 true = 這個 tick 放出去了
+  tryAux(p, now, stunned) {
+    if (p.vPressT < 0) return false;
+    const k = p.chr.aux;
+    if (!k || now - p.vPressT > CFG.SKILL_BUFFER) { p.vPressT = -1; return false; }
+    if (stunned || p.bn || p.od || now < p.lockUntil || now < p.ccd[k.cdUid]) return false;      // 冷卻由伺服器計時
+    p.vPressT = -1;
+    p.ccd[k.cdUid] = now + k.cooldown;
+    if (p.invulnUntil > now) p.invulnUntil = now;
+    p.acc.wu.charskill = (p.acc.wu.charskill || 0) + 1;
+    if (k.kind === 'blink') {                            // 空間巫術：瞬移到準心的位置（無視牆；準心指在牆裡就退到最近站得下人的地方）
+      const want = p.aimD > 0 ? p.aimD : k.range, x0 = p.x, y0 = p.y;
+      const spot = this.landSpot(p, p.aim, Math.max(k.minRange, Math.min(k.range, want)));
+      if (p.focus) this.endFocus(p, 0);
+      p.x = spot.x; p.y = spot.y; p.kvx = 0; p.kvy = 0; p.hFrom = this.tick;
+      p.swing = null; p.blocking = false; p.reloadEnd = 0;
+      p.lockUntil = Math.max(p.lockUntil, now + k.recover);
+      this.events.push(['bk', p.id, r1(x0), r1(y0), r1(p.x), r1(p.y)]);
+      const s = p.sh;                                    // 陰影留在原地，延遲之後才跟過來
+      if (s && s.up) { s.hold = now + p.chr.shade.delay + 0.1; this.shadeQueue(p, { at: now + p.chr.shade.delay, t: 'blink' }); }
+    }
+    return true;
+  }
+
+  // 混亂：正在蓄力、瞄準、開著的技能全部中斷（已經放出去、正在持續的不管）
+  silence(p, now) {
+    if (p.sk === 1) this.cancelCharge(p, now);
+    if (p.focus) this.endFocus(p, 2);
+    if (p.chold) this.cancelCharHold(p, now, false);
+    if (p.hw) this.cancelHurl(p, now, false);
+  }
+
+  // ---- 被動「古老巫術」：咒印
+  applyMark(v, a, now) {
+    const C = a.chr.curse;
+    const n = Math.min(C.max, (v.mk ? v.mk.n : 0) + 1);
+    v.mk = { n, until: now + C.time };                   // 再刻一層就重新計時
+    this.events.push(['mk', v.id, a.id, n]);
+  }
+
+  /*
+   * 技能命中帶咒印的敵人：引爆。每一層多 damage 點傷害（不受盾牌影響，護甲照樣吸收），並把那個技能的冷卻縮短 cdCut × 層數
+   * （同一次施放一共最多縮短 cdCutMax，記在 ctx.cutLeft；陰影放的那一次照 power 打折）。
+   */
+  detonate(v, a, ctx) {
+    const C = a.chr.curse, m = v.mk;
+    if (!C || !m || m.n <= 0) return;
+    const n = m.n, now = this.time, left = a.ccd[ctx.cu] - now;
+    v.mk = null;
+    let cut = Math.min(ctx.cutLeft, ctx.k.cooldown * C.cdCut * n * ctx.pw, left > 0 ? left : 0);
+    if (!(cut > 0)) cut = 0;
+    if (cut > 0) { a.ccd[ctx.cu] -= cut; ctx.cutLeft -= cut; }
+    this.events.push(['mkx', v.id, a.id, n, ctx.slot, ctx.u, r1(cut)]);
+    this.damage(v, a, Math.max(1, Math.round(C.damage * n * ctx.pw)), {
+      kind: 'skill', w: CURSE_W, dir: Math.atan2(v.y - a.y, v.x - a.x) || 0, kb: 0, stun: 0, x: v.x, y: v.y,
+      nocrit: true, nobonus: true, pierce: true, fin: true
+    });
+  }
+
+  // ---- 被動「陰影」
+  // 陰影該待的位置：本體身後 follow 像素（後面是牆就貼著牆）
+  shadeSpot(p) {
+    const f = p.chr.shade.follow;
+    return this.map.moveCircle(p.x, p.y, -Math.cos(p.aim) * f, -Math.sin(p.aim) * f, 3);
+  }
+  // 陰影的狀態：x, y 位置、hp 還能挨多少、up 在不在、reformAt 什麼時候重新凝聚、q 排隊要重複的動作、hold 這個時間以前不跟著本體移動（瞬移後留在原地）
+  newShade(p) {
+    const t = this.shadeSpot(p);
+    return { x: t.x, y: t.y, hp: p.chr.shade.hp, up: true, reformAt: 0, q: [], hold: 0 };
+  }
+  shadeQueue(p, a) { const q = p.sh.q; if (q.length < 24) q.push(a); }
+
+  tickShade(p, now) {
+    const s = p.sh, S = p.chr.shade;
+    if (!s.up) {                                         // 被打散了：時間到在本體身後重新凝聚
+      if (now < s.reformAt - EPS) return;
+      const t = this.shadeSpot(p);
+      s.up = true; s.hp = S.hp; s.q.length = 0; s.hold = 0; s.x = t.x; s.y = t.y;
+      this.events.push(['sd', p.id, 1, r1(s.x), r1(s.y)]);
+      return;
+    }
+    if (now >= s.hold) {                                 // 跟在本體身後（平滑地飄過去；離太遠就直接出現在身後）
+      const t = this.shadeSpot(p), dx = t.x - s.x, dy = t.y - s.y;
+      if (dx * dx + dy * dy > 90 * 90) { s.x = t.x; s.y = t.y; }
+      else { const k = 1 - Math.exp(-9 * DT); s.x += dx * k; s.y += dy * k; }
+    }
+    while (s.q.length && now >= s.q[0].at - EPS) {       // 延遲時間到：重複本體的動作
+      this.shadeAct(p, s, s.q.shift(), now);
+      if (!p.alive || !s.up) return;
+    }
+  }
+
+  shadeAct(p, s, a, now) {
+    const S = p.chr.shade;
+    if (a.t === 'shot') {                                // 普攻：從陰影的位置照同一個方向射一發，威力照比例
+      const w = WEAPONS[a.w];
+      if (!w || w.type !== 'gun') return;
+      const id = this.nextBulletId++;
+      if (this.nextBulletId > 60000) this.nextBulletId = 1;
+      this.bullets.push({
+        id, o: p.id, osid: p.sid, w: a.w, x: s.x, y: s.y, vx: Math.cos(a.ang) * w.bulletSpeed, vy: Math.sin(a.ang) * w.bulletSpeed,
+        ang: a.ang, dist: 0, max: w.range, shot: ++p.shotSeq, rw: 0, crit: false, pw: S.power
+      });
+      this.events.push(['shot', p.id, a.w, r1(s.x), r1(s.y), [id, Math.round(a.ang * 1000) / 1000], 2]);
+    } else if (a.t === 'blink') {                        // 本體瞬移了：陰影跟過去
+      const t = this.shadeSpot(p);
+      this.events.push(['sd', p.id, 3, r1(s.x), r1(s.y), r1(t.x), r1(t.y)]);
+      s.x = t.x; s.y = t.y; s.hold = 0;
+    } else if (a.t === 'skill') {                        // 技能：從陰影的位置再放一次（指定地點的技能放在同一個地點）
+      this.events.push(['sc', p.id, uidOf(a.k, a.slot), r1(s.x), r1(s.y), r1(a.tx), r1(a.ty), r2(a.ang)]);
+      this.lichCast(p, a.k, a.slot, now, { x: s.x, y: s.y, ang: a.ang, tx: a.tx, ty: a.ty, power: S.power, shade: true });
+    }
+  }
+
+  // 打到 own 的陰影：扣陰影的血，扣完就散掉。by = 誰打的（可以是 null）
+  hitShade(own, by, dmg) {
+    const s = own.sh;
+    if (!s || !s.up || !(dmg > 0) || this.match.state === STATE.ENDED) return false;
+    s.hp -= dmg;
+    if (s.hp > 0) this.events.push(['sd', own.id, 2, r1(s.x), r1(s.y), by ? by.id : 0]);
+    else this.breakShade(own, by ? by.id : 0);
+    return true;
+  }
+  breakShade(own, byId) {
+    const s = own.sh;
+    s.up = false; s.hp = 0; s.q.length = 0; s.hold = 0;
+    s.reformAt = this.time + own.chr.shade.reform;
+    this.events.push(['sd', own.id, 0, r1(s.x), r1(s.y), byId || 0]);
+  }
+  // 範圍攻擊掃到的陰影（a 自己的不算；walls = 牆擋不擋得住）
+  aoeShades(a, x, y, r, dmg, walls) {
+    for (const q of this.players.values()) {
+      const s = q.sh;
+      if (!s || !s.up || q === a || !q.alive) continue;
+      const dx = s.x - x, dy = s.y - y, rr = r + CFG.HIT_R;
+      if (dx * dx + dy * dy > rr * rr) continue;
+      if (walls && !this.map.lineOfSight(x, y, s.x, s.y)) continue;
+      this.hitShade(q, a, dmg);
+    }
+  }
+
+  // ---- 六種技能
+  // 這一次施放的資料：之後的每一下傷害、引爆咒印、縮短冷卻都看它。pw：本體 1、陰影照 shade.power
+  castCtx(p, k, slot, pw, shade) {
+    const C = p.chr.curse;
+    return { k, slot, u: uidOf(k, slot), cu: cdKey(k, slot), w: skillW(k, slot), o: p.id, osid: p.sid, pw, shade: !!shade, cutLeft: C ? k.cooldown * C.cdCutMax * pw : 0 };
+  }
+  // 這一次施放的人還在不在房間裡（走了就不算任何人的擊殺；死了照樣算他的）
+  ctxOwner(ctx) { const q = this.byId.get(ctx.o); return q && q.sid === ctx.osid && !q.gone ? q : null; }
+
+  /*
+   * 技能的一下傷害。回傳有沒有真的打到（沒被重生無敵擋掉、沒被盾完全擋下）——打到了才引爆咒印，控制效果也只給打到的人。
+   */
+  lichHit(v, a, dmg, ctx, o) {
+    const before = v.hp + v.armor;
+    this.damage(v, a, dmg, Object.assign({ kind: 'skill', w: ctx.w, dir: 0, kb: 0, stun: 0, x: v.x, y: v.y, nocrit: true }, o));
+    const hit = !v.alive || v.hp + v.armor < before;
+    if (hit && a && v.alive) this.detonate(v, a, ctx);
+    return hit;
+  }
+
+  startLich(p, slot, k, now, ev) {
+    p.ccd[cdKey(k, slot)] = now + k.cooldown;            // 共用冷卻：同一格的另一招一起進冷卻（照這一招的秒數）
+    if (p.invulnUntil > now) p.invulnUntil = now;
+    p.acc.wu.charskill = (p.acc.wu.charskill || 0) + 1;
+    p.reloadEnd = 0;
+    if (p.focus) this.endFocus(p, 0);
+    // 指定地點：準心的位置，最遠 range（牆不擋；法陣、漩渦、靈線都可以放在牆的另一邊）
+    const map = this.map, d = Math.max(0, Math.min(k.range || 0, p.aimD || 0));
+    const tx = Math.max(1, Math.min(map.PW - 1, p.x + Math.cos(p.aim) * d)), ty = Math.max(1, Math.min(map.PH - 1, p.y + Math.sin(p.aim) * d));
+    ev(1, 0).push(r1(tx), r1(ty));
+    if (k.recover > 0) p.lockUntil = Math.max(p.lockUntil, now + k.recover);
+    const s = p.sh;                                      // 陰影：延遲之後照比例再放一次（先排隊再施放，這一下把自己打死了也不會出錯）
+    if (s && s.up && p.chr.shade) this.shadeQueue(p, { at: now + p.chr.shade.delay, t: 'skill', k, slot, ang: p.aim, tx, ty });
+    this.lichCast(p, k, slot, now, { x: p.x, y: p.y, ang: p.aim, tx, ty, power: 1, shade: false });
+    return true;
+  }
+
+  /*
+   * 真正放出去（本體和陰影共用）。o: { x, y 從哪裡放, ang 方向, tx, ty 指定地點, power 威力比例, shade 是不是陰影放的 }
+   * 威力比例：傷害、持續傷害、吸力、控制時間都乘上它（陰影 = 四成）。
+   */
+  lichCast(p, k, slot, now, o) {
+    const ctx = this.castCtx(p, k, slot, o.power, o.shade), pw = o.power, PR = CFG.PLAYER_R, map = this.map;
+    const zone = (z) => { z.id = this.nextZone++; if (this.nextZone > 60000) this.nextZone = 1; z.born = now; z.ctx = ctx; this.zones.push(z); this.fxVer++; return z; };
+    const dmg1 = (v) => Math.max(1, Math.round(v * pw));
+    if (k.kind === 'firewave') {                          // 燎原烈火：扇形的火浪往前蔓延，燒過的地面繼續燒
+      zone({ kind: ZONE.BURN, x: o.x, y: o.y, r: k.range, ang: o.ang, arc: k.arc, p1: k.speed, until: now + k.range / k.speed + k.burnTime, next: now + k.burnTick, acc: 0, hit: new Set() });
+    } else if (k.kind === 'whisper') {                    // 古老的窸窣：黑影從這裡往四周擴散
+      zone({ kind: ZONE.WHISPER, x: o.x, y: o.y, r: k.radius, p1: k.spread, until: now + k.spread + 0.8, hit: new Set() });
+    } else if (k.kind === 'gravearms') {                  // 安息之臂：指定地點的一片法陣，手一隻一隻伸出來
+      zone({ kind: ZONE.ARMS, x: o.tx, y: o.ty, r: k.radius, p1: k.delay, until: now + k.delay + k.hands * k.interval + k.warn + 0.5, left: k.hands, next: now + k.delay, pend: [] });
+    } else if (k.kind === 'vortex') {                     // 扭曲之火：指定地點的漩渦
+      zone({ kind: ZONE.VORTEX, x: o.tx, y: o.ty, r: k.radius, p1: k.delay, from: now + k.delay, until: now + k.delay + k.duration, next: now + k.delay + k.tick, acc: 0 });
+    } else if (k.kind === 'dread') {                      // 響徹雲霄的恐懼：立刻結算
+      let n = 0;
+      for (const q of this.players.values()) {
+        if (q === p || !q.alive || q.air) continue;
+        const dx = q.x - o.x, dy = q.y - o.y, d = Math.hypot(dx, dy);
+        if (d > k.radius + PR || (k.walls && !map.lineOfSight(o.x, o.y, q.x, q.y))) continue;
+        if (!this.lichHit(q, p, dmg1(k.damage), ctx, { dir: d > 0.5 ? Math.atan2(dy, dx) : o.ang, fin: true })) continue;
+        n++;
+        if (q.alive) this.applyFear(q, p, k, pw, now);
+        if (!p.alive) break;
+      }
+      this.aoeShades(p, o.x, o.y, k.radius, dmg1(k.damage), !!k.walls);
+      this.events.push(['dr', r1(o.x), r1(o.y), k.radius, p.id, o.shade ? 1 : 0, n]);
+    } else if (k.kind === 'tether') this.castTether(p, k, ctx, o, now);
+  }
+
+  // 混亂：受到的傷害增加、不能施放技能（蓄力中的被打斷）。已經在混亂中：時間取長的、倍率取高的
+  applyFear(v, a, k, pw, now) {
+    const until = now + k.duration * pw, taken = 1 + (k.taken - 1) * (pw < 1 ? pw : 1);
+    v.fear = { until: Math.max(until, v.fear ? v.fear.until : 0), taken: Math.max(taken, v.fear ? v.fear.taken : 1) };
+    this.silence(v, now);
+    this.events.push(['fr', v.id, r2(v.fear.until - now), a.id]);
+  }
+  // 視野變暗 + 移動變慢。已經被罩住：時間取長的、減速取多的、看得到的範圍取小的
+  applyDim(v, a, k, pw, now) {
+    const until = now + k.duration * pw, old = v.dim;
+    v.dim = { until: Math.max(until, old ? old.until : 0), slow: Math.max(k.slow, old ? old.slow : 0), sight: Math.min(k.sight, old ? old.sight : 1e9) };
+    this.events.push(['dm', v.id, r2(v.dim.until - now), a.id]);
+  }
+
+  /*
+   * 融合之線：把指定地點附近、離中心最近的 max 個敵人串成一組。一組 { id, o, osid, until, share, ids, acc, w }：
+   * 其中一人受到傷害時（shareLink），另外每一個人受到那次傷害 × share 的固定傷害，不會再往下傳。一個人同時只在一組裡（新的蓋掉舊的）。
+   * 陰影放的那一次：施放者還有一組在 → 傳遞比例提高 share × power，範圍內還沒串上的人補進那一組；沒有 → 自己開一組，比例照 power 打折。
+   */
+  castTether(p, k, ctx, o, now) {
+    const PR = CFG.PLAYER_R, cand = [];
+    for (const q of this.players.values()) {
+      if (q === p || !q.alive || q.air) continue;
+      const d = Math.hypot(q.x - o.tx, q.y - o.ty);
+      if (d <= k.radius + PR) cand.push({ q, d });
+    }
+    cand.sort((a, b) => a.d - b.d);
+    let g = o.shade ? this.links.find(x => x.o === p.id && x.osid === p.sid && now < x.until) : null;
+    if (g) g.share = Math.min(1, g.share + k.share * o.power);
+    else g = { id: this.nextZone++, o: p.id, osid: p.sid, until: now + k.duration, share: k.share * o.power, ids: [], acc: {}, w: ctx.w, fresh: true };
+    let n = 0;
+    for (const c of cand) {
+      if (g.ids.length >= k.max && c.q.link !== g) break;
+      const q = c.q, dx = q.x - o.tx, dy = q.y - o.ty;
+      if (!this.lichHit(q, p, Math.max(1, Math.round(k.damage * o.power)), ctx, { dir: c.d > 0.5 ? Math.atan2(dy, dx) : o.ang, fin: true, nolink: true })) continue;
+      if (!q.alive) continue;
+      n++;
+      if (q.link === g) continue;
+      if (q.link) this.unlink(q);
+      q.link = g; g.ids.push(q.id);
+      if (!p.alive) break;
+    }
+    if (g.fresh) { delete g.fresh; if (g.ids.length) this.links.push(g); }
+    this.fxVer++;
+    this.events.push(['lk', r1(o.tx), r1(o.ty), k.radius, p.id, n, o.shade ? 1 : 0]);
+  }
+
+  // v 受到了 dealt 點傷害：傳給同一組的其他人（固定傷害、不暴擊、不硬直、不算連擊、不會再往下傳；算施放靈線的人造成的）
+  shareLink(g, v, dealt) {
+    if (this.time >= g.until) return;
+    const own = this.byId.get(g.o), a = own && own.sid === g.osid && !own.gone ? own : null, amt = dealt * g.share;
+    for (const id of g.ids.slice()) {
+      if (id === v.id) continue;
+      const m = this.byId.get(id);
+      if (!m || !m.alive || m.link !== g || m.air) continue;
+      g.acc[id] = (g.acc[id] || 0) + amt;
+      const d = Math.floor(g.acc[id] + EPS);
+      if (d <= 0) continue;
+      g.acc[id] -= d;
+      this.damage(m, a, d, {
+        kind: 'skill', w: g.w, dir: Math.atan2(m.y - v.y, m.x - v.x) || 0, kb: 0, stun: 0, x: m.x, y: m.y,
+        nocrit: true, noflinch: true, nobonus: true, nocombo: true, pure: true, pierce: true, nolink: true
+      });
+    }
+  }
+  // 把 q 從他那一組靈線上拿下來（死亡、離開、被新的一組蓋掉）
+  unlink(q) {
+    const g = q.link;
+    q.link = null;
+    if (!g) return;
+    const i = g.ids.indexOf(q.id);
+    if (i >= 0) g.ids.splice(i, 1);
+    this.fxVer++;
+  }
+  endLink(g) {
+    for (const id of g.ids) { const m = this.byId.get(id); if (m && m.link === g) m.link = null; }
+    g.ids.length = 0;
+    const i = this.links.indexOf(g);
+    if (i >= 0) this.links.splice(i, 1);
+    this.fxVer++;
+  }
+  updateLinks(now) {
+    const ls = this.links;
+    for (let i = ls.length - 1; i >= 0; i--) if (now >= ls[i].until - EPS || !ls[i].ids.length) this.endLink(ls[i]);
+  }
+
+  /*
+   * 留在場上的東西，每個 tick 結算一次。共通：{ id, kind, x, y, r, born, until, ctx(這一次施放), … }；施放者自己不受影響，滯空中的人碰不到。
+   *   火浪 BURN     ang, arc, p1 = 蔓延速度；hit = 被火浪掃過的人（每人一次）；next / acc = 燃燒的下一跳與零頭
+   *   黑影 WHISPER  p1 = 幾秒擴散到底；hit = 已經碰到的人
+   *   法陣 ARMS     left = 還有幾隻手沒出來、next = 下一隻什麼時候出來、pend = 已經亮起小法陣、還沒捶下來的 [{ x, y, at }]
+   *   漩渦 VORTEX   from = 什麼時候開始吸；next / acc 同上
+   */
+  updateZones(now) {
+    const zs = this.zones;
+    if (!zs.length) return;
+    const PR = CFG.PLAYER_R, map = this.map;
+    let keep = 0;
+    for (let i = 0; i < zs.length; i++) {
+      const z = zs[i], ctx = z.ctx, k = ctx.k, pw = ctx.pw, a = this.ctxOwner(ctx);
+      const foe = (q) => q.alive && !q.air && !(q.id === ctx.o && q.sid === ctx.osid);
+      if (z.kind === ZONE.BURN) {
+        const front = Math.min(z.r, (now - z.born) * z.p1 + 4), half = z.arc * D2R / 2;
+        // 在不在已經燒到的扇形裡（pad = 那個東西自己的半徑）
+        const inside = (x, y, pad) => {
+          const dx = x - z.x, dy = y - z.y, d = Math.hypot(dx, dy);
+          if (d > front + pad) return false;
+          if (d > pad && Math.abs(angDiff(Math.atan2(dy, dx), z.ang)) > half) return false;
+          return !k.walls || map.lineOfSight(z.x, z.y, x, y);
+        };
+        const dirOf = (q) => Math.atan2(q.y - z.y, q.x - z.x) || z.ang;
+        for (const q of this.players.values()) {           // 火浪掃過：每人一次
+          if (!foe(q)) continue;
+          if (!z.hit.has(q.id) && inside(q.x, q.y, PR)) { z.hit.add(q.id); this.lichHit(q, a, Math.max(1, Math.round(k.damage * pw)), ctx, { dir: dirOf(q), fin: true }); }
+          const s = q.sh;
+          if (s && s.up && !z.hit.has('s' + q.id) && inside(s.x, s.y, CFG.HIT_R)) { z.hit.add('s' + q.id); this.hitShade(q, a, k.damage * pw); }
+        }
+        if (now >= z.next - EPS) {                         // 燒過的地面：每隔 burnTick 秒一跳
+          z.next += k.burnTick; z.acc += k.burnDps * k.burnTick * pw;
+          const dmg = Math.floor(z.acc + EPS);
+          z.acc -= dmg;
+          if (dmg > 0) for (const q of this.players.values()) {
+            if (!foe(q)) continue;
+            if (inside(q.x, q.y, PR)) this.lichHit(q, a, dmg, ctx, { dir: dirOf(q), noflinch: true, nocombo: true, nobonus: true });
+            const s = q.sh;
+            if (s && s.up && inside(s.x, s.y, CFG.HIT_R)) this.hitShade(q, a, dmg);
+          }
+        }
+      } else if (z.kind === ZONE.WHISPER) {
+        if (!z.done) {
+          const front = z.r * Math.min(1, (now - z.born) / k.spread);
+          for (const q of this.players.values()) {
+            if (!foe(q) || z.hit.has(q.id)) continue;
+            const dx = q.x - z.x, dy = q.y - z.y, d = Math.hypot(dx, dy);
+            if (d > front + PR || (k.walls && !map.lineOfSight(z.x, z.y, q.x, q.y))) continue;
+            z.hit.add(q.id);
+            if (this.lichHit(q, a, Math.max(1, Math.round(k.damage * pw)), ctx, { dir: d > 0.5 ? Math.atan2(dy, dx) : 0 }) && q.alive && a) this.applyDim(q, a, k, pw, now);
+          }
+          if (now - z.born >= k.spread - EPS) z.done = true;       // 擴散到底了：之後只是畫面上的殘影
+        }
+      } else if (z.kind === ZONE.ARMS) {
+        while (z.left > 0 && now >= z.next - EPS) {        // 下一隻手：先亮起小法陣（warn 秒後才捶下來）
+          z.left--; z.next += k.interval;
+          const spot = this.armSpot(z, k, foe);
+          z.pend.push({ x: spot.x, y: spot.y, at: now + k.warn });
+          this.events.push(['zh', r1(spot.x), r1(spot.y), k.handRadius, r2(k.warn), ctx.o, ctx.shade ? 1 : 0]);
+        }
+        let w = 0;
+        for (let j = 0; j < z.pend.length; j++) {
+          const h = z.pend[j];
+          if (now < h.at - EPS) { z.pend[w++] = h; continue; }
+          const dmg = Math.max(1, Math.round(k.damage * pw));
+          for (const q of this.players.values()) {         // 捶下來：手掌範圍裡的人
+            if (!foe(q)) continue;
+            const dx = q.x - h.x, dy = q.y - h.y, d = Math.hypot(dx, dy);
+            if (d > k.handRadius + PR) continue;
+            this.lichHit(q, a, dmg, ctx, { dir: d > 0.5 ? Math.atan2(dy, dx) : 0, stun: k.stun * pw, fin: true });
+          }
+          this.aoeShades(a || this.byId.get(ctx.o), h.x, h.y, k.handRadius, dmg, false);
+        }
+        z.pend.length = w;
+      } else if (z.kind === ZONE.VORTEX) {
+        if (now >= z.from - EPS) {
+          let dmg = 0;
+          if (now >= z.next - EPS) { z.next += k.tick; z.acc += k.dps * k.tick * pw; dmg = Math.floor(z.acc + EPS); z.acc -= dmg; }
+          for (const q of this.players.values()) {
+            if (!foe(q)) continue;
+            const dx = q.x - z.x, dy = q.y - z.y, d = Math.hypot(dx, dy);
+            if (d > z.r + PR || (k.walls && !map.lineOfSight(z.x, z.y, q.x, q.y))) continue;
+            // 往中心吸：直接推位置（被壓制的人位置由壓制他的人決定；被動「不屈」的擊退倍率照樣打折，0 = 吸不動）
+            const step = Math.min(d - 2, k.pull * pw * DT * (q.chr.resist ? q.chr.resist.knockback : 1));
+            if (step > 0.01 && !q.grabbedBy && !q.fs) { const m = map.moveCircle(q.x, q.y, -dx / d * step, -dy / d * step, PR); q.x = m.x; q.y = m.y; }
+            if (dmg > 0) this.lichHit(q, a, dmg, ctx, { dir: d > 0.5 ? Math.atan2(-dy, -dx) : 0, noflinch: true, nocombo: true, nobonus: true });
+          }
+          if (dmg > 0) this.aoeShades(a || this.byId.get(ctx.o), z.x, z.y, z.r, dmg, !!k.walls);
+        }
+      }
+      if (now >= z.until - EPS) { this.fxVer++; continue; }
+      zs[keep++] = z;
+    }
+    zs.length = keep;
+  }
+
+  // 安息之臂的下一隻手落在哪：seek 的機率對準範圍內隨機一名敵人（稍微偏一點），其餘隨機落在法陣那一片裡
+  armSpot(z, k, foe) {
+    if (Math.random() < k.seek) {
+      const cand = [];
+      for (const q of this.players.values()) if (foe(q) && Math.hypot(q.x - z.x, q.y - z.y) <= z.r + CFG.PLAYER_R) cand.push(q);
+      if (cand.length) {
+        const q = cand[Math.floor(Math.random() * cand.length)];
+        return { x: q.x + (Math.random() - 0.5) * 8, y: q.y + (Math.random() - 0.5) * 8 };
+      }
+    }
+    const an = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * Math.max(0, z.r - k.handRadius * 0.5);
+    return { x: z.x + Math.cos(an) * d, y: z.y + Math.sin(an) * d };
   }
 
   // ------------------------------------------------------------------ 投擲物
@@ -1962,6 +2457,7 @@ class Room {
         const dir = d > 0.5 ? Math.atan2(q.y - g.y, q.x - g.x) : 0;
         this.damage(q, a, dmg, { kind: 'explosion', w: T.w, dir, kb: T.knockback * (1 - 0.6 * d / T.radius), stun: T.stun, x: q.x, y: q.y, nocrit: true });
       }
+      this.aoeShades(a, g.x, g.y, T.radius, (T.damageMax + T.damageMin) / 2, true);      // 爆炸範圍裡別人的陰影（V0.8）
     } else if (T.id === 'flash') {
       for (const q of this.players.values()) {
         if (!q.alive) continue;
@@ -1990,8 +2486,19 @@ class Room {
   }
 
   // 扇形近戰判定：同一次揮擊對同一個目標只會命中一次（hitSet）。rw = 延遲補償回溯的 tick 數
-  meleeArc(p, aim, range, arcDeg, hitSet, rw, onHit) {
+  // shadeDmg：這一下打到別人的陰影（V0.8，巫妖）時扣陰影多少（不給 = 不打陰影）
+  meleeArc(p, aim, range, arcDeg, hitSet, rw, onHit, shadeDmg) {
     const half = arcDeg * D2R / 2, map = this.map;
+    if (shadeDmg > 0) for (const q of this.players.values()) {
+      const s = q.sh;
+      if (!s || !s.up || q === p || !q.alive || hitSet.has('s' + q.id)) continue;
+      const sx = s.x - p.x, sy = s.y - p.y, sd = Math.hypot(sx, sy);
+      if (sd > range + CFG.HIT_R) continue;
+      if (sd > CFG.PLAYER_R && Math.abs(angDiff(Math.atan2(sy, sx), aim)) > half) continue;
+      if (!map.lineOfSight(p.x, p.y, s.x, s.y)) continue;
+      hitSet.add('s' + q.id);
+      this.hitShade(q, p, shadeDmg);
+    }
     for (const q of this.players.values()) {
       if (q === p || !q.alive || q.air || hitSet.has(q.id)) continue;
       const qp = rw ? this.posAt(q, this.tick - rw) : q;
@@ -2031,7 +2538,9 @@ class Room {
       angles.push(id, Math.round(ang * 1000) / 1000);
     }
     p.acc.wu[w.id] = (p.acc.wu[w.id] || 0) + 1;
-    // ['shot', 射手, 武器, x, y, [子彈編號, 角度, ...], 是否為瞄準眉心的必定暴擊彈]
+    // 陰影（V0.8，巫妖）：延遲一小段時間從陰影的位置照同一個方向再射一發
+    if (p.sh && p.sh.up && p.chr.shade) this.shadeQueue(p, { at: now + p.chr.shade.delay, t: 'shot', w: p.w, ang: p.aim });
+    // ['shot', 射手, 武器, x, y, [子彈編號, 角度, ...], 1 = 瞄準眉心的必定暴擊彈、2 = 陰影射的（V0.8，x、y 是陰影的位置）]
     if (focus) this.events.push(['shot', p.id, p.w, r1(p.x), r1(p.y), angles, 1]);
     else this.events.push(['shot', p.id, p.w, r1(p.x), r1(p.y), angles]);
   }
@@ -2045,27 +2554,38 @@ class Room {
       if (b.dist + len >= b.max) { len = b.max - b.dist; done = true; }
       const ux = b.vx / w.bulletSpeed, uy = b.vy / w.bulletSpeed;
       const x1 = b.x + ux * len, y1 = b.y + uy * len;
-      let tHit = 2, hitP = null;
+      let tHit = 2, hitP = null, hitS = null;
       const wall = map.raycast(b.x, b.y, x1, y1);
       if (wall) tHit = wall.t;
+      // 線段 vs 圓：回傳打到的位置（0 ~ 1），沒打到回 -1
+      const segT = (cx, cy) => {
+        const fx = b.x - cx, fy = b.y - cy, r = CFG.HIT_R, c = fx * fx + fy * fy - r * r;
+        if (c <= 0) return 0;
+        const bb = fx * ux + fy * uy;
+        if (bb >= 0) return -1;
+        const disc = bb * bb - c;
+        if (disc < 0) return -1;
+        const t = (-bb - Math.sqrt(disc)) / (len || 1e-6);
+        return t > 1 ? -1 : t;
+      };
       // 線段 vs 每位玩家的圓（延遲補償：用射手開火時畫面上看到的位置）
       const at = this.tick - b.rw;
       for (const q of this.players.values()) {
-        if (!q.alive || q.id === b.o || q.air) continue;
-        const qp = b.rw ? this.posAt(q, at) : q;
-        const fx = b.x - qp.x, fy = b.y - qp.y, r = CFG.HIT_R;
-        const c = fx * fx + fy * fy - r * r;
-        let t;
-        if (c <= 0) t = 0;
-        else {
-          const bb = fx * ux + fy * uy;
-          if (bb >= 0) continue;
-          const disc = bb * bb - c;
-          if (disc < 0) continue;
-          t = (-bb - Math.sqrt(disc)) / (len || 1e-6);
-          if (t > 1) continue;
+        if (!q.alive || q.id === b.o) continue;
+        if (q.sh && q.sh.up) {                               // 別人的陰影（V0.8，巫妖）也擋得到子彈
+          const ts = segT(q.sh.x, q.sh.y);
+          if (ts >= 0 && ts < tHit) { tHit = ts; hitP = null; hitS = q; }
         }
-        if (t < tHit) { tHit = t; hitP = q; }
+        if (q.air) continue;
+        const qp = b.rw ? this.posAt(q, at) : q;
+        const t = segT(qp.x, qp.y);
+        if (t >= 0 && t < tHit) { tHit = t; hitP = q; hitS = null; }
+      }
+      if (hitS) {                                            // 打在陰影上：扣陰影的血，子彈消失
+        const sx = b.x + ux * len * tHit, sy = b.y + uy * len * tHit, so = this.byId.get(b.o);
+        this.hitShade(hitS, so && so.sid === b.osid ? so : null, w.damage * (b.pw || 1));
+        this.events.push(['be', b.id, Math.round(sx), Math.round(sy), 4]);
+        continue;
       }
       if (hitP) {
         const hx = b.x + ux * len * tHit, hy = b.y + uy * len * tHit;
@@ -2080,8 +2600,9 @@ class Room {
           }
         }
         let res = 1;
-        if (owner) res = this.damage(hitP, owner, dmg, { kind: 'bullet', w: b.w, dir: b.ang, kb: w.knockback || 0, stun: 0, x: hx, y: hy, sniper: !!w.sniper, shot: b.shot, forceCrit: !!b.crit });
-        this.events.push(['be', b.id, Math.round(hx), Math.round(hy), res]);   // res: 1 命中 2 被盾擋下 3 無敵
+        if (b.pw) dmg *= b.pw;                                 // 陰影射的（V0.8）：威力照陰影的比例
+        if (owner) res = this.damage(hitP, owner, dmg, { kind: 'bullet', w: b.w, dir: b.ang, kb: (w.knockback || 0) * (b.pw || 1), stun: 0, x: hx, y: hy, sniper: !!w.sniper, shot: b.shot, forceCrit: !!b.crit, mark: !!w.rune });
+        this.events.push(['be', b.id, Math.round(hx), Math.round(hy), res]);   // res: 1 命中 2 被盾擋下 3 無敵 4 打在別人的陰影上（V0.8）
         continue;
       }
       if (wall && tHit <= 1) {
@@ -2120,6 +2641,7 @@ class Room {
     if (a && a !== v && a.pm && a.pm.damageAdd && !o.nobonus) amount += a.pm.damageAdd;      // 攻擊者的被動：每一次攻擊多幾點傷害
     if (a && a !== v && a.hg && a.hg.damageAdd && !o.nobonus) amount += a.hg.damageAdd;      // 「無止境的飢餓」（V0.7.2）：一樣是每一次攻擊多幾點
     let mult = o.pure ? 1 : (this.mode.damageMult || 1), kb = o.kb || 0, stun = o.stun || 0, res = 1, crit = 0;
+    if (v.fear && !o.pure) mult *= v.fear.taken;                          // 混亂中（V0.8，響徹雲霄的恐懼）：受到的傷害增加
     if (v.buff && !o.pure) mult *= v.buff.taken;                          // 角色技能的強化：受到的傷害倍率
     if (v.bn && !o.pure) mult *= v.bn.k.damageTaken;   // 永恆血夜施放中：受到的傷害倍率
     if (a && a !== v && a.buff && !o.pure) mult *= a.buff.dealt;          //                 造成的傷害倍率
@@ -2184,7 +2706,11 @@ class Room {
       a.comboAt = now;
     }
     this.events.push(['hit', v.id, aid, dmg, Math.round(o.x), Math.round(o.y), r2(o.dir), o.w, res, v.hp, crit, a ? a.combo : 0, absorbed, o.fin ? 1 : 0]);
+    // V0.8（巫妖）：咒言（卷軸的子彈）真的打到人就刻下一層咒印；被靈線串著的人受到的傷害照比例傳給串在一起的其他人
+    const dealt = hp0 - v.hp + absorbed, lk = !o.nolink && dealt > 0 ? v.link : null;
+    if (o.mark && dealt > 0 && a && a !== v && a.chr.curse && v.hp > 0) this.applyMark(v, a, now);
     if (v.hp <= 0) this.kill(v, a, o);
+    if (lk) this.shareLink(lk, v, dealt);
     return res;
   }
 
@@ -2197,6 +2723,10 @@ class Room {
     v.kvx = 0; v.kvy = 0; v.stunUntil = 0; v.flinchUntil = 0; v.flashUntil = 0;
     v.dash = null; v.buff = null; v.regen = null; v.chold = null; v.hw = null; v.eat = null;
     v.emp = null; v.frz = null; v.bleeds = null;
+    // V0.8（巫妖）：身上的咒印、變暗、混亂清掉，從靈線上脫開；自己的陰影跟著消失（重生時重新凝聚；已經放出去的火、漩渦、法陣照樣留在場上）
+    v.mk = null; v.dim = null; v.fear = null;
+    if (v.link) this.unlink(v);
+    if (v.sh && v.sh.up) { this.breakShade(v, 0); v.sh.reformAt = Infinity; }
     if (v.od) this.endOnslaught(v, now, 1);              // 超速進擊中死掉：結束、開始冷卻
     if (v.bn) { this.events.push(['cs', v.id, 2, v.bn.n, v.bn.slot, uidOf(v.bn.k, v.bn.slot)]); v.bn = null; }
     if (v.bf) { v.bf.n = 0; v.bf.acc = 0; v.bf.stage = 0; v.bf.force = 0; v.bf.last = now; this.syncFeast(v, false, true); }      // 死亡後層數歸零，增益、減益一起清掉
@@ -2314,7 +2844,9 @@ class Room {
       const i = MAPS.order.indexOf(this.map.id);
       this.map = MAPS.get(MAPS.order[(i + 1) % MAPS.order.length]);
     }
-    this.bullets.length = 0; this.grenades.length = 0; this.smokes.length = 0; this.collapses.length = 0; this.fogs.length = 0; this.spears.length = 0; this.frosts.length = 0; this.fxVer++;
+    this.bullets.length = 0; this.grenades.length = 0; this.smokes.length = 0; this.collapses.length = 0; this.fogs.length = 0; this.spears.length = 0; this.frosts.length = 0;
+    this.zones.length = 0; for (const g of this.links.slice()) this.endLink(g);
+    this.fxVer++;
     this.setupMap();
     this.events.push(['map', this.map.id]);
     for (const p of this.players.values()) {
@@ -2349,6 +2881,11 @@ class Room {
     if (p.frz) f |= FL.FRENZY;
     if (p.bleeds) f |= FL.BLEED;
     if (p.od) f |= FL.ONSLAUGHT;                          // 超速進擊中（V0.7.2）：別人看得到盾在發光，移動預測也要知道
+    // V0.8（巫妖）：身上的咒印（兩個位元 = 幾層）、被窸窣罩住、混亂、被靈線串著
+    if (p.mk) { if (p.mk.n & 1) f |= FL.CURSE1; if (p.mk.n & 2) f |= FL.CURSE2; }
+    if (p.dim) f |= FL.WHISPER;
+    if (p.fear) f |= FL.FEAR;
+    if (p.link) f |= FL.LINK;
     return f;
   }
 
@@ -2391,6 +2928,15 @@ class Room {
         return e[1] === p.id || e[2] === p.id || this.near(p, e[4], e[5], R);
       case 'spawn': return e[1] === p.id || this.near(p, e[2], e[3], R);
       case 'ex': case 'cx': return this.near(p, e[2], e[3], R + 100);
+      // ---- V0.8（巫妖）----
+      case 'zh': case 'dr': case 'lk': return this.near(p, e[1], e[2], R + 100);     // 巨手、恐懼、靈線：以位置為準
+      case 'bk': return e[1] === p.id || this.near(p, e[2], e[3], R) || this.near(p, e[4], e[5], R);   // 瞬移：出發點或落點附近的人都看得到
+      case 'dm': case 'fr': return e[1] === p.id;         // 視野變暗、陷入混亂：只通知本人（別人看旗標）
+      case 'mk': case 'mkx': {                            // 刻下、引爆咒印：被刻的人、刻的人、附近的人
+        if (e[1] === p.id || e[2] === p.id) return true;
+        const mq = this.byId.get(e[1]);
+        return !mq || this.near(p, mq.x, mq.y, R);
+      }
       default: {                                          // 以某位玩家為中心的事件：sw sk rl dry w pick got fs th combo cs
         if (e[1] === p.id || (e[0] === 'fs' && e[4] === p.id)) return true;
         const q = this.byId.get(e[1]);
@@ -2423,6 +2969,7 @@ class Room {
       const row = [p.id, r2(p.x), r2(p.y), r2(p.aim), p.hp, p.w, this.flagsOf(p, now)], act = this.actOf(p, now), pst = this.charBits(p);
       if (act || pst) row.push(act);
       if (pst) row.push(pst);
+      if (p.sh && p.sh.up) row.push(r1(p.sh.x), r1(p.sh.y));      // 陰影的位置（V0.8；第 10、11 欄，陰影還在才有——這時角色狀態一定不是 0）
       ps.push(row);
       pl.push(p);
     }
@@ -2438,19 +2985,21 @@ class Room {
       : (m.state === STATE.ENDED ? Math.max(0, Math.ceil(m.nextAt - now)) : -1);
     const mm = [m.state, remain, m.round];
     const hideDist = THROWABLES.flash.hideDist;
-    let items = null, smokes = null, fogs = null, frosts = null;
+    let items = null, smokes = null, fogs = null, frosts = null, zones = null, links = null;
 
     for (const p of pl) {
       if (!p.socket) continue;
       // 閃光與煙霧：伺服器直接不送看不到的人，客戶端想偷看也沒有資料
+      // V0.8：被「古老的窸窣」罩住的人視野變暗，只送身邊 sight 像素內的人
       let rows = ps;
-      const blind = p.alive && now < p.flashUntil;
-      if (p.alive && (blind || this.smokes.length)) {
+      const blind = p.alive && now < p.flashUntil, dimR = p.alive && p.dim ? p.dim.sight : 0;
+      if (p.alive && (blind || dimR || this.smokes.length)) {
         rows = [];
         for (let i = 0; i < pl.length; i++) {
           const q = pl[i];
           if (q !== p && q.alive) {
             if (blind && !this.near(p, q.x, q.y, hideDist)) continue;
+            if (dimR && !this.near(p, q.x, q.y, dimR)) continue;
             if (this.smokes.length && this.smoked(p.x, p.y, q.x, q.y)) continue;
           }
           rows.push(ps[i]);
@@ -2491,7 +3040,14 @@ class Room {
       if (this.mode.skills !== false && CHARS.hasWeaponSkills(p.chr)) msg.me.cdu = p.ccd.map(t => Math.max(0, r2(t - now)));
       // 食人巫術：mh 現在的生命上限（無止境的飢餓會提高）、dk 這一條命吃掉幾個人（等級在快照那一列的角色狀態裡）
       if (p.chr.devour) { msg.me.mh = p.maxHp; msg.me.dk = p.dk; }
-      if (p.chill < 1) msg.me.cm = r2(p.chill);                   // 站在別人的寒氣裡：移動速度倍率（移動預測要用）
+      const slow = this.slowOf(p);
+      if (slow < 1) msg.me.cm = r2(slow);                         // 站在別人的寒氣裡、被窸窣罩住（V0.8）：移動速度倍率（移動預測要用）
+      // V0.8（巫妖）：vc 附屬技能（V）的冷卻；sr 陰影還要幾秒重新凝聚（0 = 陰影在）、sh 陰影還剩多少生命；
+      //               dm 自己的視野變暗 [還剩幾秒, 看得到多遠]；fe 自己混亂還剩幾秒
+      if (p.chr.aux && this.mode.skills !== false) msg.me.vc = Math.max(0, r2(p.ccd[p.chr.aux.cdUid] - now));
+      if (p.chr.shade) { const s = p.sh; msg.me.sr = s && !s.up && p.alive ? Math.max(0, r1(s.reformAt - now)) : 0; msg.me.sh = s && s.up ? Math.ceil(s.hp) : 0; }
+      if (p.dim) msg.me.dm = [Math.max(0, r2(p.dim.until - now)), p.dim.sight];
+      if (p.fear) msg.me.fe = Math.max(0, r2(p.fear.until - now));
       // 角色的飛行：fc 冷卻還剩幾秒（沒有飛行的角色、不能用技能的模式不送）
       if (p.chr.flight && this.mode.skills !== false) msg.me.fc = Math.max(0, r2(p.fcd - now));
       // 事件：只送跟這位玩家有關或在附近的
@@ -2513,6 +3069,11 @@ class Room {
         msg.fg = fogs || (fogs = this.fogs.map(f => [f.x, f.y, f.r, r1(f.until - now), f.ch]));
         // 寒氣：[x, y, 半徑, 還剩幾秒, 武器是不是還插在這裡, 武器插著的角度, 留下寒氣的人]
         msg.fz = frosts || (frosts = this.frosts.map(f => [f.x, f.y, f.r, r1(f.until - now), f.stuck ? 1 : 0, r2(f.ang || 0), f.o]));
+        // V0.8（巫妖）留在場上的東西：[種類（見 ZONE）, x, y, 半徑, 還剩幾秒, 已經過了幾秒, 施放者, 是不是陰影放的, 方向, 扇形角度, 附加數字, 編號]
+        //   附加數字：火浪 = 蔓延速度、漩渦與安息之臂 = 施放後幾秒才開始、黑影 = 幾秒擴散到底
+        msg.zn = zones || (zones = this.zones.map(z => [z.kind, r1(z.x), r1(z.y), z.r, r2(z.until - now), r2(now - z.born), z.ctx.o, z.ctx.shade ? 1 : 0, r2(z.ang || 0), z.arc || 0, z.p1 || 0, z.id]));
+        // 融合之線：[還剩幾秒, 施放者, 傳遞比例 %, 串著的人…]
+        msg.lk = links || (links = this.links.map(g => [r2(g.until - now), g.o, Math.round(g.share * 100)].concat(g.ids)));
         p.fxVer = this.fxVer;
       }
       p.socket.emit('s', msg);
@@ -2522,7 +3083,7 @@ class Room {
   cdOf(p, ks, cs, slot, now) {
     const id = ks[slot];
     if (id) return Math.max(0, r2(p.cd[id] - now));
-    return cs[slot] ? Math.max(0, r2(p.ccd[uidOf(cs[slot], slot)] - now)) : -1;
+    return cs[slot] ? Math.max(0, r2(p.ccd[cdKey(cs[slot], slot)] - now)) : -1;
   }
 
   // 加入時回給客戶端的房間資訊
@@ -2570,6 +3131,13 @@ class Room {
         }
         p.hw = null; p.thrown = false; p.dk = 0; p.eat = null; p.chill = 1;
         p.emp = null; p.frz = null; p.bleeds = null; p.od = null; p.bashAt = 0;
+        // V0.8（巫妖）：自己放在場上的東西和靈線收掉，身上的咒印、變暗、混亂清掉，回到第一套，陰影重新凝聚
+        if (this.zones.some(z => z.ctx.o === p.id)) { this.zones = this.zones.filter(z => z.ctx.o !== p.id); this.fxVer++; }
+        for (const g of this.links.filter(x => x.o === p.id)) this.endLink(g);
+        if (p.link) this.unlink(p);
+        p.mk = null; p.dim = null; p.fear = null; p.xPressT = -1; p.vPressT = -1; p.setAt = 0;
+        if (p.gi) { p.gi = 0; this.syncSkills(p); }
+        p.sh = p.chr.shade && p.alive ? this.newShade(p) : null;
         if (p.hl) { p.maxHp = Math.max(1, p.maxHp - p.hg.hpAdd); p.hl = 0; p.hg = CHARS.hungerMods(null, 0); }   // 無止境的飢餓回到第 0 級
         if (p.bf) { p.bf.n = 0; p.bf.acc = 0; p.bf.stage = 0; p.bf.force = 0; p.bf.last = now; p.bf.dec = p.bf.rg = p.bf.dr = 0; this.syncFeast(p); }
         if (p.alive) p.hp = p.maxHp;
@@ -2630,6 +3198,20 @@ class Room {
           p.hp = d.full ? p.maxHp : Math.min(p.hp, p.maxHp);
         }
         break;
+      // ---- V0.8（巫妖）----
+      case 'mark':                                        // 直接設定身上的咒印層數（n；0 = 清掉）
+        if (Number.isInteger(d.n) && d.n >= 0) p.mk = d.n > 0 ? { n: Math.min(3, d.n), until: now + (Number.isFinite(d.t) ? d.t : 8) } : null;
+        break;
+      case 'set':                                         // 直接換到第幾套技能組（i：0 或 1）
+        if (p.chr.sets && (d.i === 0 || d.i === 1)) { p.gi = d.i; p.setAt = 0; this.syncSkills(p); }
+        break;
+      case 'shade':                                       // 陰影：hp = 設定還能挨多少；down = true 打散（t = 幾秒後重新凝聚）；up = true 立刻凝聚
+        if (p.sh) {
+          if (Number.isFinite(d.hp)) p.sh.hp = d.hp;
+          if (d.down && p.sh.up) { this.breakShade(p, 0); if (Number.isFinite(d.t)) p.sh.reformAt = now + d.t; }
+          if (d.up && !p.sh.up) p.sh.reformAt = now;
+        }
+        break;
       case 'thr':
         if (THROWABLES[d.id]) { p.freeT = d.id; p.thr = { id: d.id, n: Number.isInteger(d.n) ? d.n : THROWABLES[d.id].count }; p.thrNext = 0; }
         break;
@@ -2678,6 +3260,10 @@ class Room {
       bf: p.bf ? { n: p.bf.n, stage: p.bf.stage, mask: p.bf.mask, idle: now - p.bf.last, force: p.bf.force } : null, bn: p.bn ? p.bn.until - now : 0,
       hw: !!p.hw, thrown: p.thrown, dk: p.dk, eat: p.eat ? p.eat.left : 0, chill: p.chill, blocking: p.blocking,
       hl: p.hl, hg: p.hg, od: p.od ? p.od.until - now : 0, bashAt: Math.max(0, p.bashAt - now),
+      gi: p.gi, shade: p.sh ? { x: p.sh.x, y: p.sh.y, hp: p.sh.hp, up: p.sh.up, q: p.sh.q.length, reform: p.sh.up ? 0 : p.sh.reformAt - now } : null,
+      mk: p.mk ? p.mk.n : 0, dim: p.dim ? p.dim.until - now : 0, fear: p.fear ? p.fear.until - now : 0, link: p.link ? p.link.ids.slice() : null,
+      zones: this.zones.map(z => ({ kind: z.kind, x: z.x, y: z.y, r: z.r, left: z.until - now, o: z.ctx.o, shade: z.ctx.shade })),
+      links: this.links.map(g => ({ o: g.o, share: g.share, ids: g.ids.slice(), left: g.until - now })),
       spears: this.spears.map(s => ({ o: s.o, ph: s.ph, x: s.x, y: s.y, left: s.left })), frosts: this.frosts.map(f => ({ x: f.x, y: f.y, r: f.r, left: f.until - now, stuck: f.stuck })),
       chold: !!p.chold, collapses: this.collapses.length, fogs: this.fogs.map(f => ({ x: f.x, y: f.y, r: f.r, left: f.until - now }))
     };

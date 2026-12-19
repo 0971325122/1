@@ -34,6 +34,9 @@
  *     size    整個人畫多大：1 = 標準，最大 1.5（溫迪戈是 1.25，比一般角色大一圈；只影響畫出來的樣子，不影響判定大小）。
  *             有 hunger 的角色升級時會再按比例變大（見下面的 hunger），一樣只影響畫面
  *     plate   true = 厚重的舊鎧甲（兩片大肩甲、胸背的鐵板、鏽斑）
+ *     V0.8（巫妖）：head 'crown' = 骷髏頭戴著殘缺的王冠（眼窩裡的火是 accent 的顏色、王冠是 hair 的顏色、骨頭是 skin 的顏色）、
+ *             robe true = 破舊的長袍（寬肩、寬袖、拖在身後的破下襬，蓋住腳；袍子是 coat 的顏色、內襯與滾邊是 lining 的顏色）、
+ *             float true = 離地漂浮移動（沒有腳步，整個人浮在半空中上下晃，影子留在地上）
  *
  *   skills  主動技能清單（照順序放進 Q、E、C；最多 3 個，中間可以用 null 空一格）。每一個可以是：
  *     - 一個字串：沿用 shared/weapons.js 的技能（SKILLS 的 id，例如 'execute'、'dragon'、'flay'、'headshot'、'barrage'、'pound'、'rush'），
@@ -102,6 +105,42 @@
  *           bashDamage 盾擊的傷害、bashKnockback 盾擊的擊退、bashStun 盾擊的暈眩秒數、bashRange 盾擊打得到多遠、bashArc 盾擊的角度、
  *           bashCooldown 兩次盾擊的間隔、bashWindup / bashActive 盾擊的前搖與判定時間、bashLunge 盾擊時往前衝多遠（px）。
  *           期間盾一直舉著（右鍵放不下來；被打暈時例外），不能放其他主動技能；投擲物照樣可以丟。
+ *     ---- V0.8（巫妖）的六種：都會引爆被動 curse 的咒印；有被動 shade 的角色，陰影會在 delay 秒後照 power 的比例再放一次 ----
+ *     kind: 'firewave'  朝準心方向放出一片扇形的火浪，由近到遠往前蔓延，燒過的地面繼續燒（燎原烈火）
+ *           range 扇形的半徑、arc 扇形的角度、speed 火浪往前蔓延的速度 px/秒、damage 火浪掃過時的傷害（每人一次）、
+ *           burnTime 火浪燒到底之後地面再燒幾秒、burnDps 站在燒過的地面上每秒失去多少生命、burnTick 每隔幾秒結算一次、
+ *           walls 牆是否擋得住（true = 從起點看不到的地方燒不到）、recover 放出去後的硬直
+ *     kind: 'whisper'   以自己為中心湧出一圈黑影往四周擴散，碰到的敵人視野變暗、移動變慢（古老的窸窣）
+ *           radius 擴散到多遠、spread 花幾秒擴散到底、damage 黑影掃過時的傷害、duration 變暗與緩速持續幾秒、
+ *           slow 移動速度減少多少（0.35 = −35%）、sight 變暗的人只看得到身邊多遠（更遠的敵人伺服器不送）、walls 牆是否擋得住
+ *     kind: 'gravearms' 在準心的位置召喚一片法陣，一隻隻巨手從法陣中伸出來捶打範圍內的敵人（安息之臂）
+ *           range 法陣的中心最遠離自己多遠、radius 法陣那一片的半徑、delay 施放後幾秒第一隻手才出來、hands 一共幾隻手、interval 每隔幾秒出一隻、
+ *           handRadius 每隻手捶下去的半徑、warn 小法陣出現後幾秒手才捶下來（看到可以躲）、damage 每一下的傷害、stun 每一下的暈眩秒數、
+ *           seek 每隻手有多少機率直接對準範圍內的一名敵人（其餘隨機落在範圍內）
+ *     kind: 'vortex'    在準心的位置生成一團火焰漩渦，把周圍的敵人往中心吸並持續灼燒（扭曲之火）
+ *           range 中心最遠離自己多遠、radius 漩渦的半徑、delay 施放後幾秒才開始吸、duration 持續秒數、
+ *           pull 往中心吸的速度 px/秒（被動「不屈」的擊退倍率照樣打折）、dps 每秒灼燒多少生命、tick 每隔幾秒結算一次、walls 牆是否擋得住
+ *     kind: 'dread'     以自己為中心大範圍釋放，範圍內的敵人陷入混亂：受到的傷害增加、不能施放技能（響徹雲霄的恐懼）
+ *           radius 半徑、damage 傷害、duration 混亂持續秒數、taken 混亂期間受到的傷害倍率（1.3 = +30%；固定傷害不受影響）、walls 牆是否擋得住
+ *     kind: 'tether'    用靈線把準心附近的幾名敵人串在一起：其中一人受到傷害，一部分會傳給其他人（融合之線）
+ *           range 中心最遠離自己多遠、radius 串得到的半徑、max 最多串幾個人（離中心近的優先）、duration 持續秒數、
+ *           share 傳給其他每一個人的比例（0.5 = 受到的傷害的 50%，固定傷害、不會再往下傳）、damage 串上的那一下的傷害
+ *
+ *   sets    兩套技能組（V0.8；不寫 = 沒有）：{ name 這個機制叫什麼, shared 同一格的兩招是否共用冷卻, swap 換一套之後幾秒內不能再換,
+ *             list: [{ name 這一套的名字, en, color, skills: [Q, E, C] }, { ... }] }（一定要剛好兩套）
+ *           按 X 換另一套，Q / E / C 跟著換；每一格的寫法和 skills 一樣（不能寫 weapons.js 的技能代號字串），不能和 skills 佔同一格，也不能和 weaponSkills 一起用。
+ *           shared = true：同一格的兩招記同一個冷卻（放了哪一招就照那一招的 cooldown 算）。
+ *   aux     附屬技能（V0.8；不寫 = 沒有）：按 V 施放，不佔 Q / E / C，不跟著技能組換。目前一種：
+ *     kind: 'blink'  瞬移到準心的位置（準心指在牆裡就退到最近站得下人的地方），出發點和落點各留下一個法陣
+ *           name、en、desc、color、icon、cooldown 冷卻秒數、range 最遠瞬移多遠、minRange 最近多遠、recover 落地後的硬直
+ *
+ *   curse   被動「古老巫術」這一類（V0.8；null = 沒有）：帶 rune: true 的武器（卷軸）命中會在敵人身上刻下咒印；
+ *           自己的技能命中帶咒印的敵人時引爆咒印，造成額外傷害，並照層數縮短那個技能的冷卻
+ *           name、en、desc、color、max 最多幾層（最多 3）、time 咒印留幾秒（再刻一層就重新計時）、
+ *           damage 引爆時每一層多少傷害、cdCut 每一層縮短那個技能冷卻的多少（0.06 = 6%）、cdCutMax 同一次施放最多一共縮短多少（0.45 = 45%）
+ *   shade   被動「陰影」這一類（V0.8；null = 沒有）：身後跟著一道陰影分身，延遲一小段時間重複本體的普攻和技能，威力打折；可以被打散，過一陣子重新凝聚
+ *           name、en、desc、color、delay 延遲幾秒、power 威力是本體的多少（0.4 = 四成：傷害、持續傷害、吸力、控制時間都照這個比例）、
+ *           hp 陰影挨多少傷害會散掉、reform 散掉後幾秒重新凝聚、follow 跟在身後多遠（px）
  *
  *   resist  被動「不屈」這一類（null = 沒有）：被打中時的控制效果打折
  *           name 名稱、en 英文名、desc 說明、
@@ -162,8 +201,8 @@
 
   // 預設數值：和 shared/config.js 的 MAX_HP、BASE_SPEED、STAMINA_* 相同（V0.3 以前每個人都是這組）
   var BASE_STATS = { hp: 100, speed: 80, stamina: 100, staminaRegen: 24, staminaDrain: 36 };
-  var BASE_LOOK = { head: null, skin: null, hair: null, boots: null, pack: null, accent: null, build: 1, coat: null, longCoat: null, hoses: null, sheath: null, cape: null, lining: null, size: 1, plate: null };
-  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler'];
+  var BASE_LOOK = { head: null, skin: null, hair: null, boots: null, pack: null, accent: null, build: 1, coat: null, longCoat: null, hoses: null, sheath: null, cape: null, lining: null, size: 1, plate: null, robe: null, float: null };
+  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown'];
   // 每一種技能的欄位與預設值
   var KINDS = {
     dash: { speed: 440, distance: 110, damage: 0, hitRadius: 11, knockback: 260, stun: 0.2, pierce: false, recover: 0.15 },
@@ -184,10 +223,28 @@
     onslaught: {
       duration: 6, moveMult: 1.15, bashDamage: 30, bashKnockback: 320, bashStun: 0, bashRange: 22, bashArc: 110,
       bashCooldown: 0.55, bashWindup: 0.06, bashActive: 0.08, bashLunge: 10
-    }
+    },
+    // V0.8（巫妖）
+    firewave: { range: 150, arc: 70, speed: 280, damage: 26, burnTime: 4, burnDps: 12, burnTick: 0.5, walls: true, recover: 0.2 },
+    whisper: { radius: 120, spread: 0.5, damage: 10, duration: 4, slow: 0.35, sight: 80, walls: false },
+    gravearms: { range: 220, radius: 68, delay: 0.5, hands: 10, interval: 0.25, handRadius: 20, warn: 0.4, damage: 22, stun: 0.25, seek: 0.6 },
+    vortex: { range: 200, radius: 72, delay: 0.3, duration: 3.5, pull: 55, dps: 16, tick: 0.5, walls: true },
+    dread: { radius: 150, damage: 8, duration: 4, taken: 1.3, walls: false },
+    tether: { range: 200, radius: 90, max: 5, duration: 6, share: 0.5, damage: 10 }
   };
-  var KIND_NAMES = { dash: '衝刺', heal: '回復', buff: '強化', blast: '範圍', collapse: '坍縮', bloodnight: '血河', hurl: '投擲', empower: '武器強化', transfuse: '換血', frenzy: '狂暴', gnaw: '啃食', onslaught: '進擊' };
-  var KIND_COLORS = { dash: '#9fe8ff', heal: '#8fffb0', buff: '#f2c037', blast: '#ff8a3c', collapse: '#8c1220', bloodnight: '#c8102e', hurl: '#9fd8ff', empower: '#ff2a3c', transfuse: '#ff6b7a', frenzy: '#ff1f3d', gnaw: '#c8102e', onslaught: '#9fd8ff' };
+  var KIND_NAMES = {
+    dash: '衝刺', heal: '回復', buff: '強化', blast: '範圍', collapse: '坍縮', bloodnight: '血河', hurl: '投擲', empower: '武器強化', transfuse: '換血', frenzy: '狂暴', gnaw: '啃食', onslaught: '進擊',
+    firewave: '火浪', whisper: '黑影', gravearms: '召喚', vortex: '漩渦', dread: '恐懼', tether: '靈線', blink: '瞬移'
+  };
+  var KIND_COLORS = {
+    dash: '#9fe8ff', heal: '#8fffb0', buff: '#f2c037', blast: '#ff8a3c', collapse: '#8c1220', bloodnight: '#c8102e', hurl: '#9fd8ff', empower: '#ff2a3c', transfuse: '#ff6b7a', frenzy: '#ff1f3d', gnaw: '#c8102e', onslaught: '#9fd8ff',
+    firewave: '#5dffc4', whisper: '#7a4fd0', gravearms: '#5dffc4', vortex: '#5dffc4', dread: '#b48cff', tether: '#b8ffe6', blink: '#b48cff'
+  };
+  // 附屬技能（aux，按 V）的種類與預設值；被動「古老巫術」「陰影」的預設值
+  var AUX_KINDS = { blink: { range: 260, minRange: 0, recover: 0.2 } };
+  var CURSE_DEF = { max: 3, time: 8, damage: 12, cdCut: 0.06, cdCutMax: 0.45 };
+  var SHADE_DEF = { delay: 0.5, power: 0.4, hp: 30, reform: 15, follow: 16 };
+  var SET_SHIFT = 6, SHADE_BIT = 128;       // 快照的角色狀態（第 9 欄）：第 6 位 = 現在是第幾套技能組、第 7 位 = 陰影還在（有 sets / shade 的角色才看）
   var NEEDS_FEAST = { bloodnight: true, transfuse: true, frenzy: true };    // 這幾種技能用到被動「血之歡喜」的層數或減益，要搭配 passive 的 'bloodfeast'
   var KIND_HOLD = { collapse: true };      // 這幾種是「按住瞄準、放開施放」
   var DEATHS = { fog: { radius: 52, duration: 5, dps: 40, tick: 0.25 } };
@@ -450,6 +507,140 @@
         bashLunge: 10,          // 盾擊時往前衝 10 px
         icon: ['......ooooo.', 'cc...oGGGGgo', '.....oGwGGgo', 'ccc..oGGGGgo', '.....oGGRGgo', 'cccc.oGRRRgo', '.....oGGRGgo', 'ccc..oGGGGgo', '.....oGGGGgo', 'cc....oGGgo.', '.......ogo..', '........o...']
       }]
+    },
+    /*
+     * 巫妖（V0.8，正式角色，遠程法師定位）：枯骨身軀、破舊的深紫長袍、殘缺的王冠，眼窩裡燒著青綠色的火，身邊漂浮著展開的卷軸，離地漂浮移動。
+     * 血很薄、普攻弱，輸出靠技能：技能的冷卻偏長、範圍普遍比其他角色大。所有數字都在這一筆和 shared/weapons.js 的「卷軸」：
+     * 被動在 curse（古老巫術）、shade（陰影）；兩套技能組在 sets（按 X 換，同一格的兩招共用冷卻）；V 鍵的附屬技能在 aux（空間巫術）。
+     */
+    {
+      id: 'lich', name: '巫妖', en: 'Lich',
+      desc: '枯骨身軀披著破舊的深紫長袍，頭戴殘缺的王冠，眼窩裡燒著青綠色的火，身邊漂浮著展開的卷軸，離地漂浮移動。遠程法師：血很薄、普攻弱，輸出靠技能——冷卻偏長，但範圍比誰都大。有兩套技能（按 X 換），身後跟著一道會重複施法的陰影。',
+      stats: { hp: 70, speed: 80 },                      // 生命 70、移速正常
+      weapons: ['scroll'],                               // 專屬武器「卷軸」：遠程、射速慢、傷害低、不耗彈藥（數值在 shared/weapons.js）
+      look: {
+        head: 'crown', robe: true, float: true, build: 0.94,
+        coat: '#3b2a63', lining: '#1c1236',              // 深紫長袍；內襯與破下襬的暗部
+        skin: '#d8d2bd', hair: '#b9923a',                // 骨頭的顏色；王冠（發黑的舊金）
+        accent: '#5dffc4', boots: '#1c1236', pack: '#2a1c4a'   // accent = 眼窩裡的靈火、袍子上的符文
+      },
+      // 被動「古老巫術」：咒言（卷軸的普攻）命中刻下咒印，技能命中帶咒印的敵人時引爆
+      curse: {
+        name: '古老巫術', en: 'Ancient Sorcery', color: '#5dffc4',
+        desc: '咒言命中會在敵人身上刻下咒印，最多 3 層（8 秒內沒再刻上就消失）。技能命中帶咒印的敵人時引爆咒印：每一層多 12 傷害，並把那個技能的冷卻縮短 6%（同一次施放最多一共縮短 45%）。',
+        max: 3,                 // 最多三層
+        time: 8,                // 咒印留 8 秒（再刻一層就重新計時）
+        damage: 12,             // 引爆時每一層 12 傷害（三層 36）
+        cdCut: 0.06,            // 每一層縮短那個技能冷卻的 6%（三層 18%）
+        cdCutMax: 0.45          // 同一次施放（打到好幾個人、持續傷害的每一跳）最多一共縮短 45%
+      },
+      // 被動「陰影」：身後跟著一道陰影分身，延遲半秒重複普攻和技能，威力四成；可以被打散，15 秒後重新凝聚
+      shade: {
+        name: '陰影', en: 'Shade', color: '#7a4fd0',
+        desc: '身後跟著一道陰影分身，延遲 0.5 秒重複巫妖的普攻和技能，威力是本體的四成。陰影挨 30 傷害會被打散，15 秒後重新凝聚。',
+        delay: 0.5,             // 延遲半秒
+        power: 0.4,             // 威力四成（傷害、持續傷害、吸力、控制時間都照這個比例）
+        hp: 30,                 // 挨 30 傷害就散掉
+        reform: 15,             // 15 秒後重新凝聚
+        follow: 16              // 跟在身後 16 px
+      },
+      // 兩套技能組：按 X 換，Q / E / C 跟著換；同一格的兩招共用冷卻
+      sets: {
+        name: '技能組', shared: true,
+        swap: 0.3,              // 換一套之後 0.3 秒內不能再換（不影響技能的冷卻）
+        list: [{
+          name: '第一套', en: 'Tome I', color: '#5dffc4',
+          skills: [{
+            kind: 'firewave', name: '燎原烈火', en: 'Wildfire', color: '#5dffc4',
+            desc: '朝準星方向放出大片青綠的火浪，扇形向前蔓延（半徑 150 px、70°），掃到的敵人受到 26 傷害。燒過的地面繼續燃燒 4 秒，站在上面每秒失去 12 生命。牆擋得住。',
+            cooldown: 13,           // 冷卻秒數（和第二套的 Q 共用）
+            range: 150,             // 扇形的半徑
+            arc: 70,                // 扇形的角度
+            speed: 280,             // 火浪往前蔓延的速度（0.54 秒燒到底）
+            damage: 26,             // 火浪掃過時的傷害（每人一次）
+            burnTime: 4,            // 燒到底之後地面再燒 4 秒
+            burnDps: 12,            // 站在燒過的地面上每秒 12
+            burnTick: 0.5,          // 每 0.5 秒結算一次（每次 6）
+            walls: true,            // 牆擋得住
+            recover: 0.2,
+            icon: ['..c......c..', '.cCc..c.cCc.', '.cwc.cCccwc.', 'ccwccCwCcwcc', 'cCwwcCwCwwCc', 'cCwwCcwcCwCc', '.cCwCcwcCwc.', '.cCCwwwwCCc.', '..cCCwwCCc..', '...ccCCcc...', '....cccc....', '............']
+          }, {
+            kind: 'whisper', name: '古老的窸窣', en: 'Ancient Whispers', color: '#7a4fd0',
+            desc: '卷軸裡湧出無數低語的黑影，0.5 秒內向四周擴散到 120 px（穿牆）。碰到的敵人受到 10 傷害，4 秒內視野變暗（只看得到身邊 80 px）、移速 −35%。',
+            cooldown: 16,           // 冷卻秒數（和第二套的 E 共用）
+            radius: 120,            // 擴散到 120 px
+            spread: 0.5,            // 0.5 秒擴散到底
+            damage: 10,
+            duration: 4,            // 變暗與緩速持續 4 秒
+            slow: 0.35,             // 移速 −35%
+            sight: 80,              // 變暗的人只看得到身邊 80 px
+            walls: false,           // 低語穿牆
+            icon: ['............', '..kkk...kk..', '.kPPPk.kPPk.', 'kPcPcPkPPPPk', 'kPPPPPPPcPPk', '.kPPPPPPPPk.', '..kPPkPPPk..', '.kPPk.kPPPk.', 'kPcPk..kPPk.', 'kPPk....kk..', '.kk.........', '............']
+          }, {
+            kind: 'gravearms', name: '安息之臂', en: 'Arms of Repose', color: '#5dffc4',
+            desc: '在準星的位置（最遠 220 px）召喚一大片法陣（半徑 68 px）。0.5 秒後，10 隻枯槁的巨手每隔 0.25 秒一隻從小法陣中伸出來捶下去：每一下 22 傷害、暈眩 0.25 秒。小法陣亮起 0.4 秒後才捶，看到可以躲。',
+            cooldown: 22,           // 冷卻秒數（和第二套的 C 共用）
+            range: 220,             // 法陣的中心最遠離自己 220 px
+            radius: 68,             // 法陣那一片的半徑
+            delay: 0.5,             // 施放後 0.5 秒第一隻手才出來
+            hands: 10,              // 一共 10 隻手
+            interval: 0.25,         // 每 0.25 秒一隻
+            handRadius: 20,         // 每隻手捶下去的半徑
+            warn: 0.4,              // 小法陣出現 0.4 秒後手才捶下來
+            damage: 22,             // 每一下 22
+            stun: 0.25,             // 每一下暈眩 0.25 秒
+            seek: 0.6,              // 六成的手直接對準範圍內的一名敵人
+            icon: ['..b.b.b.....', '..b.b.b.b...', '..b.b.b.b...', '..bbbbb.b...', 'b.bbbbbbb...', 'bbbbbbbb....', '.bbbbbbb....', '..bBBBb.....', 'c.cBBBc.c...', '.ccccccccc..', 'cc.c.c.c.cc.', '.ccccccccc..']
+          }]
+        }, {
+          name: '第二套', en: 'Tome II', color: '#b48cff',
+          skills: [{
+            kind: 'vortex', name: '扭曲之火', en: 'Warped Flame', color: '#5dffc4',
+            desc: '在準星的位置（最遠 200 px）生成一團扭曲空間的火焰漩渦（半徑 72 px），持續 3.5 秒：把周圍的敵人往中心吸，並每秒灼燒 16 生命。牆擋得住。',
+            cooldown: 14,           // 冷卻秒數（和第一套的 Q 共用）
+            range: 200,
+            radius: 72,
+            delay: 0.3,             // 施放後 0.3 秒才開始吸
+            duration: 3.5,
+            pull: 55,               // 往中心吸的速度 px/秒（被動「不屈」的角色吸不動）
+            dps: 16,                // 每秒灼燒 16
+            tick: 0.5,              // 每 0.5 秒結算一次（每次 8）
+            walls: true,
+            icon: ['....cccc....', '..cc....cc..', '.c..CCCC..c.', '.c.C....C.c.', 'c.C.cwwc.C.c', 'c.C.wwwc.C.c', 'c.C.cwwc.C..', 'c.C..cc..C..', '.c.CC...C...', '.c...CCC..c.', '..cc.....c..', '....ccccc...']
+          }, {
+            kind: 'dread', name: '響徹雲霄的恐懼', en: 'Skyrending Dread', color: '#b48cff',
+            desc: '以自己為中心大範圍釋放（半徑 150 px，穿牆）。範圍內的敵人受到 8 傷害並陷入混亂 4 秒：受到的傷害 +30%，而且無法施放技能（蓄力中的技能會被打斷）。',
+            cooldown: 20,           // 冷卻秒數（和第一套的 E 共用）
+            radius: 150,
+            damage: 8,
+            duration: 4,            // 混亂 4 秒
+            taken: 1.3,             // 混亂期間受到的傷害 ×1.3
+            walls: false,           // 恐懼穿牆
+            icon: ['...bbbbbb...', '..bbbbbbbb..', '.bbbbbbbbbb.', '.bkkbbbbkkb.', '.bkckbbkckb.', '.bkkbbbbkkb.', '.bbbbkkbbbb.', '..bbbbbbbb..', '..bkkkkkkb..', '..bkkkkkkb..', '..bbkkkkbb..', '...bbbbbb...']
+          }, {
+            kind: 'tether', name: '融合之線', en: 'Threads of Fusion', color: '#b8ffe6',
+            desc: '用靈線把準星附近（最遠 200 px、半徑 90 px）最多 5 名敵人串在一起，持續 6 秒：其中一人受到傷害時，另外每一個人都受到那次傷害的 50%（固定傷害，不會再往下傳）。串上的那一下造成 10 傷害。',
+            cooldown: 22,           // 冷卻秒數（和第一套的 C 共用）
+            range: 200,
+            radius: 90,
+            max: 5,                 // 最多串 5 個人
+            duration: 6,
+            share: 0.5,             // 傳給其他每一個人 50%
+            damage: 10,
+            icon: ['.cc......cc.', 'cwwcCCCCcwwc', 'cwwc....cwwc', '.ccC....Ccc.', '...C....C...', '....C..C....', '....CccC....', '....cwwc....', '....cwwc....', '.....cc.....', '............', '............']
+          }]
+        }]
+      },
+      // V：附屬技能「空間巫術」（不佔 Q / E / C，不跟著技能組換）
+      aux: {
+        kind: 'blink', name: '空間巫術', en: 'Spatial Sorcery', color: '#b48cff',
+        desc: '瞬移到準星的位置（最遠 260 px，無視牆與掩體）。出發點和落點各留下一個法陣。陰影半秒後跟過來。',
+        cooldown: 18,           // 冷卻秒數
+        range: 260,             // 最遠瞬移 260 px（16 格多）
+        minRange: 0,
+        recover: 0.2,           // 落地後的硬直
+        icon: ['..pppp......', '.p....p.....', 'p..ww..p....', 'p.w..w.p....', 'p..ww..pcc..', '.p....pc..c.', '..ppppc.ww.c', '......c.ww.c', '......c....c', '.......c..c.', '........cc..', '............']
+      }
     }
     /*
      * 範例（拿掉註解就會多一個角色，大廳會自動出現；新角色只能加在最後）：
@@ -470,6 +661,7 @@
 
   var list = [], byId = {};
   var SLOT_KEYS = ['Q', 'E', 'C'];         // 主動技能的三個鍵（skills 的第 0、1、2 個）
+  var AUX_KEY = 'V', SET_KEY = 'X';         // 附屬技能的鍵、換技能組的鍵（V0.8）
   var WEAPON_MAX = 3;                       // 一個角色最多幾把專屬武器（按 1 / 2 / 3 切換）
   var ONE_PER_CHAR = { hurl: true, bloodnight: true, onslaught: true };      // 這幾種技能一個角色最多一個（狀態只有一份）
   function num(v, d, lo, hi) { v = typeof v === 'number' && isFinite(v) ? v : d; return Math.max(lo, Math.min(hi, v)); }
@@ -502,14 +694,33 @@
         build: num(l.build, 1, 0.85, 1.2),
         coat: color(l.coat), longCoat: l.longCoat ? true : null, hoses: l.hoses ? true : null, sheath: color(l.sheath),
         cape: l.cape ? true : null, lining: color(l.lining),
-        size: num(l.size, 1, 1, 1.5), plate: l.plate ? true : null
+        size: num(l.size, 1, 1, 1.5), plate: l.plate ? true : null,
+        robe: l.robe ? true : null, float: l.float ? true : null
       },
       test: !!raw.test, retired: !!raw.retired,
       weapons: weapons,
       weapon: weapons[0] || null,          // 第一把（進場時拿在手上；'hurl' 擲出去的就是它）
       skills: [null, null, null],          // Q / E / C；角色自己的技能是物件（kind 見上面），沿用 weapons.js 的技能是 { kind: 'weapon', ref }
-      death: null, passive: null, flight: null, resist: null, devour: null, hunger: null
+      death: null, passive: null, flight: null, resist: null, devour: null, hunger: null,
+      curse: null, shade: null, sets: null, aux: null
     };
+    // 被動「古老巫術」「陰影」（V0.8）
+    var cu = raw.curse;
+    if (cu && typeof cu === 'object') {
+      c.curse = {
+        name: str(cu.name, '咒印'), en: str(cu.en, ''), desc: str(cu.desc, ''), color: color(cu.color) || '#5dffc4',
+        max: Math.round(num(cu.max, CURSE_DEF.max, 1, 3)), time: num(cu.time, CURSE_DEF.time, 0.1, 600), damage: num(cu.damage, CURSE_DEF.damage, 0, 100000),
+        cdCut: num(cu.cdCut, CURSE_DEF.cdCut, 0, 1), cdCutMax: num(cu.cdCutMax, CURSE_DEF.cdCutMax, 0, 0.95)
+      };
+    }
+    var sd = raw.shade;
+    if (sd && typeof sd === 'object') {
+      c.shade = {
+        name: str(sd.name, '陰影'), en: str(sd.en, ''), desc: str(sd.desc, ''), color: color(sd.color) || '#7a4fd0',
+        delay: num(sd.delay, SHADE_DEF.delay, 0.05, 10), power: num(sd.power, SHADE_DEF.power, 0, 1), hp: Math.round(num(sd.hp, SHADE_DEF.hp, 1, 100000)),
+        reform: num(sd.reform, SHADE_DEF.reform, 0.1, 600), follow: num(sd.follow, SHADE_DEF.follow, 0, 100)
+      };
+    }
     var rs = raw.resist;
     if (rs && typeof rs === 'object') {
       c.resist = { name: str(rs.name, '不屈'), en: str(rs.en, ''), desc: str(rs.desc, ''), knockback: num(rs.knockback, 1, 0, 10), stun: num(rs.stun, 1, 0, 10), flinch: num(rs.flinch, 1, 0, 10) };
@@ -634,8 +845,16 @@
           out.duration = Math.max(0.1, out.duration); out.moveMult = Math.max(0.1, Math.min(5, out.moveMult));
           out.bashRange = Math.max(4, out.bashRange); out.bashArc = Math.max(1, Math.min(360, out.bashArc)); out.bashCooldown = Math.max(0.05, out.bashCooldown);
         }
+        // V0.8（巫妖）的六種：把數字限制在跑得動的範圍
+        if (k.kind === 'firewave') { out.speed = Math.max(20, out.speed); out.arc = Math.max(1, Math.min(360, out.arc)); out.range = Math.max(8, out.range); out.burnTick = Math.max(0.05, out.burnTick); }
+        if (k.kind === 'whisper') { out.radius = Math.max(8, out.radius); out.spread = Math.max(0.05, out.spread); out.slow = Math.min(0.95, out.slow); out.sight = Math.max(16, out.sight); }
+        if (k.kind === 'gravearms') { out.hands = Math.max(1, Math.min(60, Math.round(out.hands))); out.interval = Math.max(0.05, out.interval); out.radius = Math.max(8, out.radius); out.handRadius = Math.max(4, out.handRadius); out.seek = Math.min(1, out.seek); }
+        if (k.kind === 'vortex') { out.radius = Math.max(8, out.radius); out.duration = Math.max(0.1, out.duration); out.tick = Math.max(0.05, out.tick); }
+        if (k.kind === 'dread') { out.radius = Math.max(8, out.radius); out.taken = Math.max(1, out.taken); }
+        if (k.kind === 'tether') { out.radius = Math.max(8, out.radius); out.max = Math.max(2, Math.min(16, Math.round(out.max))); out.share = Math.min(1, out.share); out.duration = Math.max(0.1, out.duration); }
       } else throw new Error('角色「' + raw.id + '」的' + where + '格式不對');
       out.slot = slot; out.key = SLOT_KEYS[slot]; out.weapon = weapon || null;
+      out.set = -1;                        // 第幾套技能組的（-1 = 不屬於技能組；V0.8）
       return out;
     }
     (rs0 || []).forEach(function (k, slot) {
@@ -672,6 +891,51 @@
         (c.weaponSkills || (c.weaponSkills = {}))[wid] = own;
       });
     }
+    /*
+     * 兩套技能組（V0.8）：c.sets = { name, shared, swap, list: [{ name, en, color, skills: [Q, E, C]（已經和固定的技能合併）, own: [只有這一套自己的] }, …] }。
+     * 技能的 uid 接在跟著武器的技能後面；set = 第幾套。cdUid = 冷卻記在哪一格（p.ccd[cdUid]）：
+     * 共用冷卻時，同一格的兩招都記在第一套那一招的 uid 上；其他技能的 cdUid 就是自己的 uid。
+     */
+    var rst = raw.sets;
+    if (rst !== undefined && rst !== null) {
+      if (typeof rst !== 'object' || !Array.isArray(rst.list) || rst.list.length !== 2) throw new Error('角色「' + raw.id + '」的 sets 要寫成 { list: [第一套, 第二套] }（剛好兩套）');
+      if (c.weaponSkills) throw new Error('角色「' + raw.id + '」：sets（兩套技能組）不能和 weaponSkills（技能跟著武器）一起用');
+      var so = { name: str(rst.name, '技能組'), shared: rst.shared !== false, swap: num(rst.swap, 0.3, 0, 60), list: [] };
+      rst.list.forEach(function (g, gi) {
+        var arr = g && g.skills;
+        if (!Array.isArray(arr) || arr.length > SLOT_KEYS.length) throw new Error('角色「' + raw.id + '」的 sets 第 ' + (gi + 1) + ' 套要有 skills 清單（照順序放進 Q / E / C，最多 ' + SLOT_KEYS.length + ' 個）');
+        var merged = c.skills.slice(), own = [null, null, null];
+        arr.forEach(function (k, slot) {
+          if (k === null || k === undefined) return;
+          if (typeof k === 'string') throw new Error('角色「' + raw.id + '」的 sets 不能寫武器技能的代號（' + k + '），要寫技能物件');
+          if (c.skills[slot]) throw new Error('角色「' + raw.id + '」的 ' + SLOT_KEYS[slot] + ' 已經固定放了「' + c.skills[slot].name + '」，技能組的技能不能放在同一格');
+          var out = skillOf(k, slot, null);
+          out.uid = c.allSkills.length; c.allSkills.push(out);
+          out.set = gi;
+          merged[slot] = out; own[slot] = out;
+        });
+        so.list.push({ name: str(g.name, '第 ' + (gi + 1) + ' 套'), en: str(g.en, ''), color: color(g.color) || '#5dffc4', skills: merged, own: own });
+      });
+      if (so.shared) for (var ss = 0; ss < SLOT_KEYS.length; ss++) { var k0 = so.list[0].own[ss], k1 = so.list[1].own[ss]; if (k0 && k1) k1.cdUid = k0.uid; }
+      c.sets = so;
+    }
+    // 附屬技能（V0.8，按 V）：uid 接在最後面，slot 是 3（不在 Q / E / C 裡）
+    var ax = raw.aux;
+    if (ax && typeof ax === 'object') {
+      if (!AUX_KINDS.hasOwnProperty(ax.kind)) throw new Error('角色「' + raw.id + '」的 aux kind 不認得：' + ax.kind + '（可用：' + Object.keys(AUX_KINDS).join('、') + '）');
+      var ad = AUX_KINDS[ax.kind], ao = {
+        kind: ax.kind, kindName: KIND_NAMES[ax.kind], hold: false, aux: true,
+        name: str(ax.name, KIND_NAMES[ax.kind]), en: str(ax.en, ''), desc: str(ax.desc, ''),
+        cooldown: num(ax.cooldown, 15, 0.5, 600), color: color(ax.color) || KIND_COLORS[ax.kind],
+        icon: Array.isArray(ax.icon) && ax.icon.length ? ax.icon.map(String) : null,
+        slot: 3, key: AUX_KEY, weapon: null, set: -1
+      };
+      for (var af in ad) if (ad.hasOwnProperty(af)) ao[af] = num(ax[af], ad[af], 0, 100000);
+      ao.range = Math.max(8, ao.range); ao.minRange = Math.min(ao.minRange, ao.range);
+      ao.uid = c.allSkills.length; c.allSkills.push(ao);
+      c.aux = ao;
+    }
+    c.allSkills.forEach(function (k) { if (k && k.cdUid === undefined) k.cdUid = k.uid; });
     return c;
   }
 
@@ -719,11 +983,16 @@
    *   activeSkills(c)             全部的主動技能（固定的在前、跟著武器的照武器順序在後）
    *   hasWeaponSkills(c)          有沒有跟著武器變的技能
    */
-  function skillsFor(c, wid) {
+  // gi：有兩套技能組的角色（V0.8）現在是第幾套（不給 = 第一套）
+  function skillsFor(c, wid, gi) {
     if (!c || !c.skills) return [null, null, null];
+    if (c.sets) return c.sets.list[gi === 1 ? 1 : 0].skills;
     return (wid && c.skillSets && c.skillSets[wid]) || c.skills;
   }
-  function skillAt(c, slot, wid) { return (c && c.skills && skillsFor(c, wid)[slot]) || null; }
+  function skillAt(c, slot, wid, gi) { return (c && c.skills && skillsFor(c, wid, gi)[slot]) || null; }
+  // 快照那一列的角色狀態（第 9 欄）→ 現在是第幾套技能組、陰影在不在（沒有 sets / shade 的角色回 0 / false）
+  function setOfBits(c, bits) { return c && c.sets ? ((bits || 0) >> SET_SHIFT) & 1 : 0; }
+  function shadeOfBits(c, bits) { return !!(c && c.shade && ((bits || 0) & SHADE_BIT)); }
   function skillByUid(c, uid) { return (c && c.allSkills && typeof uid === 'number' && c.allSkills[uid]) || null; }
   function allOf(c) { return c ? (c.allSkills || c.skills || []) : []; }
   function skillOfKind(c, kind) {
@@ -832,6 +1101,7 @@
     has: has, get: get, at: at, mods: mods,
     skillAt: skillAt, skillOfKind: skillOfKind, holdSkill: holdSkill, activeSkills: activeSkills,
     skillsFor: skillsFor, skillByUid: skillByUid, hasWeaponSkills: hasWeaponSkills,
+    auxKey: AUX_KEY, setKey: SET_KEY, setShift: SET_SHIFT, shadeBit: SHADE_BIT, setOfBits: setOfBits, shadeOfBits: shadeOfBits,
     passiveMask: passiveMask, passiveMods: passiveMods, passiveMaxHp: passiveMaxHp,
     hungerLevel: hungerLevel, hungerNext: hungerNext, hungerMods: hungerMods, hungerOfBits: hungerOfBits, hungerMax: HUNGER_MAX, hungerShift: HUNGER_SHIFT,
     enableTest: enableTest, allowed: allowed, visible: visible, get testEnabled() { return testOn; },

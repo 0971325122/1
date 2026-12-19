@@ -101,6 +101,7 @@
   // 統計資料裡的代號可能是武器、技能或投擲物
   function statName(id) {
     if (id === 'charskill') return '角色技能';
+    if (id === 'curse') return '咒印（古老巫術）';
     if (SK.hasOwnProperty(id)) return SK[id].name;
     if (TH.hasOwnProperty(id)) return TH[id].name;
     var w = weaponById(id); return w ? w.name : String(id);
@@ -401,6 +402,44 @@
       out.push(['移動速度', '×' + num(k.moveMult, 2) + '（舉盾的減速不算）']);
       out.push(['盾擊', '攻擊鍵：' + num(k.bashDamage) + ' 傷害並擊退' + (k.bashStun ? '，暈眩 ' + num(k.bashStun, 2) + ' 秒' : '') + '，每 ' + num(k.bashCooldown, 2) + ' 秒一下，身前 ' + num(k.bashRange) + ' px（' + num(k.bashArc) + '°）']);
       out.push(['期間', '不能放其他技能']);
+    } else if (k.kind === 'firewave') {                     // ---- V0.8（巫妖）----
+      out.push(['範圍', '扇形：半徑 ' + num(k.range) + ' px、' + num(k.arc) + '°' + (k.walls ? '（牆擋得住）' : '（穿牆）')]);
+      out.push(['火浪', num(k.damage) + ' 傷害（每人一次），' + num(k.range / k.speed, 2) + ' 秒燒到底']);
+      out.push(['燃燒的地面', '再燒 ' + num(k.burnTime) + ' 秒，站在上面每秒 ' + num(k.burnDps) + ' 生命']);
+    } else if (k.kind === 'whisper') {
+      out.push(['範圍', '自己周圍半徑 ' + num(k.radius) + ' px，' + num(k.spread, 2) + ' 秒擴散到底' + (k.walls ? '（牆擋得住）' : '（穿牆）')]);
+      out.push(['傷害', num(k.damage)]);
+      out.push(['視野變暗', num(k.duration) + ' 秒，只看得到身邊 ' + num(k.sight) + ' px']);
+      out.push(['緩速', '移速 −' + num(k.slow * 100) + '%']);
+    } else if (k.kind === 'gravearms') {
+      out.push(['位置', '準星的位置，最遠 ' + num(k.range) + ' px（可以放在牆的另一邊）']);
+      out.push(['範圍', '法陣半徑 ' + num(k.radius) + ' px']);
+      out.push(['巨手', k.hands + ' 隻，' + num(k.delay, 2) + ' 秒後開始、每 ' + num(k.interval, 2) + ' 秒一隻']);
+      out.push(['每一下', num(k.damage) + ' 傷害' + (k.stun ? '、暈眩 ' + num(k.stun, 2) + ' 秒' : '') + '，半徑 ' + num(k.handRadius) + ' px']);
+      out.push(['預兆', '小法陣亮起 ' + num(k.warn, 2) + ' 秒後才捶下來']);
+    } else if (k.kind === 'vortex') {
+      out.push(['位置', '準星的位置，最遠 ' + num(k.range) + ' px']);
+      out.push(['範圍', '半徑 ' + num(k.radius) + ' px' + (k.walls ? '（牆擋得住）' : '（穿牆）')]);
+      out.push(['持續', num(k.duration) + ' 秒（施放後 ' + num(k.delay, 2) + ' 秒開始）']);
+      out.push(['吸力', '每秒往中心吸 ' + num(k.pull) + ' px（不會被擊退的角色吸不動）']);
+      out.push(['灼燒', '每秒 ' + num(k.dps) + ' 生命']);
+    } else if (k.kind === 'dread') {
+      out.push(['範圍', '自己周圍半徑 ' + num(k.radius) + ' px' + (k.walls ? '（牆擋得住）' : '（穿牆）')]);
+      out.push(['傷害', num(k.damage)]);
+      out.push(['混亂', num(k.duration) + ' 秒：受到的傷害 ×' + num(k.taken, 2) + '，無法施放技能']);
+    } else if (k.kind === 'tether') {
+      out.push(['位置', '準星的位置，最遠 ' + num(k.range) + ' px']);
+      out.push(['範圍', '半徑 ' + num(k.radius) + ' px，最多串 ' + k.max + ' 人（離中心近的優先）']);
+      out.push(['持續', num(k.duration) + ' 秒']);
+      out.push(['傳遞', '其中一人受到的傷害，另外每個人受到 ' + num(k.share * 100) + '%（固定傷害，不會再往下傳）']);
+      out.push(['串上的那一下', num(k.damage) + ' 傷害']);
+    } else if (k.kind === 'blink') {
+      out.push(['距離', '最遠 ' + num(k.range) + ' px（無視牆與掩體）']);
+      out.push(['落點', '準星的位置；指在牆裡就退到最近站得下人的地方']);
+    }
+    if (c && c.sets && c.sets.shared && k.set >= 0) {       // 兩套技能組共用冷卻：寫出同一格的另一招
+      var other = c.sets.list[k.set ? 0 : 1].own[k.slot];
+      if (other) out.push(['共用冷卻', '和' + c.sets.list[k.set ? 0 : 1].name + '的「' + other.name + '」（放了哪一招就照那一招的秒數）']);
     }
     return out;
   }
@@ -450,7 +489,35 @@
       anyK = true;
       add(info, charSkillCard(c, k, SKILL_KEYS[si]));
     });
+    if (c.sets) {                                              // 兩套技能組（V0.8）：一套一段，按 X 換
+      anyK = true;
+      add(info, h('div', 'lb-desc dim', c.sets.name + '：共 ' + c.sets.list.length + ' 套，戰鬥中按 ' + (CH.setKey || 'X') + ' 換另一套，Q／E／C 跟著換' + (c.sets.shared ? '；同一個鍵位的兩招共用冷卻' : '')));
+      c.sets.list.forEach(function (gs, gi) {
+        var gh = h('div', 'lb-char-skill lb-char-set');
+        add(gh, add(h('div', 'lb-codex-head'), h('span', 'key', CH.setKey || 'X'), icon('cset', gi, 24), h('b', null, gs.name), gs.en ? h('span', 'dim', gs.en) : null,
+          h('span', 'dim', gs.own.filter(Boolean).map(function (k) { return k.key + ' ' + k.name; }).join('、'))));
+        add(info, gh);
+        gs.own.forEach(function (k, si) { if (k) { var cd = charSkillCard(c, k, SKILL_KEYS[si]); cd.classList.add('lb-char-wskill'); add(info, cd); } });
+      });
+    }
+    if (c.aux) { anyK = true; add(info, charSkillCard(c, c.aux, CH.auxKey || 'V')); }      // 附屬技能（V0.8）
     if (!anyK) add(info, h('div', 'lb-desc dim', '這個角色沒有主動技能（Q／E／C 沒有作用）。'));
+    if (c.curse) {                                             // 被動「古老巫術」（V0.8）：咒印
+      var cu = c.curse, cb = h('div', 'lb-char-skill');
+      add(cb, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', 'curse', 24), h('b', null, cu.name), cu.en ? h('span', 'dim', cu.en) : null));
+      if (cu.desc) add(cb, h('div', 'lb-desc', cu.desc));
+      add(cb, statLine([['咒印', '普攻命中 +1 層，最多 ' + cu.max + ' 層，留 ' + num(cu.time) + ' 秒'], ['引爆', '技能命中時每層 ' + num(cu.damage) + ' 傷害（' + cu.max + ' 層 ' + num(cu.damage * cu.max) + '）'],
+        ['縮短冷卻', '每層那個技能冷卻的 ' + num(cu.cdCut * 100) + '%，同一次施放最多 ' + num(cu.cdCutMax * 100) + '%']]));
+      add(info, cb);
+    }
+    if (c.shade) {                                             // 被動「陰影」（V0.8）
+      var sd = c.shade, sb2 = h('div', 'lb-char-skill');
+      add(sb2, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', 'shade', 24), h('b', null, sd.name), sd.en ? h('span', 'dim', sd.en) : null));
+      if (sd.desc) add(sb2, h('div', 'lb-desc', sd.desc));
+      add(sb2, statLine([['重複', '普攻和技能，延遲 ' + num(sd.delay, 2) + ' 秒'], ['威力', '本體的 ' + num(sd.power * 100) + '%（傷害、持續傷害、吸力、控制時間）'],
+        ['可以被打散', '挨 ' + sd.hp + ' 傷害就散掉（子彈、近戰、爆炸、範圍技能都打得到）'], ['重新凝聚', num(sd.reform) + ' 秒後']]));
+      add(info, sb2);
+    }
     if (c.passive) {                                           // 被動：說明、基本數字、每一項增益與減益
       var P = c.passive, pb = h('div', 'lb-char-skill');
       add(pb, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', P.kind, 24), h('b', null, P.name), P.en ? h('span', 'dim', P.en) : null));
@@ -577,6 +644,8 @@
         ((cc.weaponSkills && cc.weaponSkills[w.id]) || []).forEach(function (k, i) { if (k) add(box, skillChip(cc, k, i)); });
       });
       (cc.skills || []).forEach(function (k, i) { if (k) add(box, skillChip(cc, k, i)); });
+      if (cc.sets) cc.sets.list.forEach(function (gs) { gs.own.forEach(function (k, i) { if (k) add(box, skillChip(cc, k, i)); }); });      // 兩套技能組（V0.8）
+      if (cc.aux) add(box, chip('cskill', cc.id + ':' + cc.aux.uid, cc.aux.name, CH.auxKey || 'V'));
     }
     add(box, chip('throw', d.t, d.t && TH[d.t] ? TH[d.t].name : '不帶投擲物'));
     ['h', 'b', 'x'].forEach(function (slot) { var id = d.e && d.e[slot]; if (id && EQ[id]) add(box, chip('equip', id, EQ[id].name)); });
@@ -752,8 +821,11 @@
       var ks = keysOf(c.skills), wl = [];
       if (c.weaponSkills) charWeapons(c).forEach(function (w) { var wk = keysOf(c.weaponSkills[w.id]); if (wk.length) wl.push(w.name + '　' + wk.join('　')); });   // 技能跟著武器變的角色：一把武器一行
       add(b, charPreview(c.id, 48), h('span', 'lb-card-name', c.name), h('span', 'lb-card-sub', charWeapons(c).map(function (w) { return w.name; }).join('、') || '拳頭'));
+      if (c.sets) c.sets.list.forEach(function (gs) { var gk = keysOf(gs.own); if (gk.length) wl.push(gs.name + '　' + gk.join('　')); });      // 兩套技能組（V0.8）：一套一行
+      if (c.aux) wl.push((CH.auxKey || 'V') + '：' + c.aux.name);
       wl.forEach(function (line) { add(b, h('span', 'lb-card-sub', line)); });
-      add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : '沒有主動技能')), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : null);
+      var pas = [c.passive, c.resist, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade].filter(Boolean).map(function (x) { return x.name; });
+      add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : '沒有主動技能')), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (c.curse || c.shade ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
       add(r0, b);
     });
     add(g0, r0);

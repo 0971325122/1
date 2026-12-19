@@ -32,6 +32,45 @@
   var CRIMSON = ['#ffd0d6', '#ff6b7a', '#e5484d', '#c8102e', '#8c1220', '#5a0c18'];      // 吸血鬼：血紅色，由亮到暗
   var ICE = ['#ffffff', '#dff4ff', '#9fd8ff', '#5fb0e8', '#3a78b8', '#24486e'];              // 溫迪戈：冰藍色，由亮到暗
   var FIRE = ['#ffffff', '#fff6d0', '#ffe9a0', '#ffc94a', '#ff9a2e', '#f0621e', '#c9341a', '#6b2b1f', '#3a2a2a'];
+  // 巫妖（V0.8）：青綠色的靈火、深紫的奧術（陰影放的那一份用這一組），都是由亮到暗
+  var SOUL = ['#f2fff9', '#b8ffe6', '#5dffc4', '#1fd69a', '#0f9a78', '#0a5a52', '#0b2f33'];
+  var ARCANE = ['#f0e6ff', '#c9a8ff', '#b48cff', '#7a4fd0', '#4a2c8a', '#2a1850', '#140b26'];
+  var sigils = [], hands = [];                // 一次性的法陣（地上轉一下就淡掉）、安息之臂的手
+  var dimCv = null, dimG = null;
+  // 符文：3×3 的小筆劃（[dx, dy, dx, dy, …]），法陣的字、咒言、咒印都用這一組
+  var GLYPHS = [
+    [0, -1, 0, 0, 0, 1, 1, -1], [-1, -1, 0, 0, 1, 1, 1, -1], [-1, 0, 0, 0, 1, 0, 0, 1], [0, -1, -1, 0, 1, 0, 0, 1],
+    [-1, -1, -1, 0, -1, 1, 0, 0, 1, 1], [0, -1, 1, 0, 0, 1, -1, 1], [-1, 1, 0, 0, 1, -1, 1, 1], [-1, -1, 0, -1, 1, -1, 0, 0, 0, 1],
+    [-1, -1, 1, -1, 0, 0, -1, 1, 1, 1], [0, -1, -1, 0, 0, 1, 1, 1]
+  ];
+  function glyph(g, x, y, i) {
+    var p = GLYPHS[((i % GLYPHS.length) + GLYPHS.length) % GLYPHS.length], k;
+    x = Math.round(x); y = Math.round(y);
+    for (k = 0; k < p.length; k += 2) g.fillRect(x + p[k], y + p[k + 1], 1, 1);
+  }
+  /*
+   * 法陣：外圈（大的兩道）、內圈、兩圈之間一圈符文（跟外圈反方向轉）、內圈裡一個六芒星、中心一個小圈。
+   * rot 轉到哪（弧度）、col 主色、col2 副色、seed 符文從哪一個開始、lite = true 不畫六芒星（小的或要省的時候）
+   */
+  function sigil(g, x, y, r, rot, col, col2, seed, lite) {
+    var i, a, n, k, big = r >= 13, r2 = r * (big ? 0.7 : 0.62), rm;
+    if (r < 2) { g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), 1, 1); return; }
+    g.fillStyle = col; pring(g, x, y, r);
+    g.fillStyle = col2; if (big) pring(g, x, y, r - 2); pring(g, x, y, r2);
+    if (big) {
+      n = Math.max(5, Math.round(r * 0.4)); rm = (r - 2 + r2) / 2;
+      g.fillStyle = col;
+      for (i = 0; i < n; i++) { a = -rot * 0.6 + i * 6.2832 / n; glyph(g, x + Math.cos(a) * rm, y + Math.sin(a) * rm, i * 3 + (seed || 0)); }
+    }
+    if (!lite && r >= 7) {
+      g.fillStyle = col;
+      for (k = 0; k < 2; k++) for (i = 0; i < 3; i++) {
+        a = rot + k * 1.0472 + i * 2.0944;
+        pline(g, x + Math.cos(a) * r2, y + Math.sin(a) * r2, x + Math.cos(a + 2.0944) * r2, y + Math.sin(a + 2.0944) * r2);
+      }
+    }
+    g.fillStyle = col2; pring(g, x, y, Math.max(1, r * 0.2));
+  }
 
   function rnd(a, b) { return a + Math.random() * (b - a); }
   function q() { var v = S().quality; return v === 0 || v === 1 ? v : 2; }
@@ -104,7 +143,7 @@
     reset: function () {
       pN = dN = bN = 0; pOver = dOver = 0;
       trails.length = rings.length = arcs.length = numbers.length = flashes.length = blasts.length = ghosts.length = 0;
-      implosions.length = voids.length = 0;
+      implosions.length = voids.length = 0; sigils.length = hands.length = 0;
       shakeT = shakeMag = 0; shakeX = shakeY = 0; slowT = stopT = zoomT = 0;
     },
 
@@ -646,19 +685,234 @@ FX.crack(x, y);
       if (hit) FX.dust(x, y + 3, 6, 60);
     },
 
+    // ---------------------------------------------------------------- 巫妖（V0.8）：法陣、符文、青綠色的靈火。陰影放的那一份（dark）用深紫色、小一號
+    SOUL: SOUL, ARCANE: ARCANE, sigil: sigil, glyph: glyph,
+    // 地上一個轉一下就淡掉的法陣。spin 轉速（弧度/秒）、grow = 一開始從小長到大
+    sigilAt: function (x, y, r, dur, col, col2, spin, grow) {
+      if (sigils.length >= 48) sigils.shift();
+      sigils.push({ x: x, y: y, r: r, age: 0, dur: dur, c: col || SOUL[2], c2: col2 || SOUL[4], spin: spin === undefined ? 1.6 : spin, grow: grow !== false, seed: (Math.random() * 97) | 0 });
+    },
+    // 一把靈火往四周噴（n 顆，speed 速度上限）；pal = 用哪一組顏色
+    soulBurst: function (x, y, n, speed, pal) {
+      if (!seen(x, y)) return;
+      n = Math.max(1, Math.round(n * QMULT[q()]));
+      for (var i = 0; i < n; i++) { var a = rnd(0, 6.283), sp = rnd(0.2, 1) * (speed || 120); spawn(pal === ARCANE ? 'arc' : 'soul', x + rnd(-2, 2), y + rnd(-2, 2), Math.cos(a) * sp, Math.sin(a) * sp - 10, rnd(0.3, 0.7), 3, '', Math.random() < 0.5); }
+    },
+    // 幾個符文往上飄（法陣上、咒印引爆時）
+    runes: function (x, y, n, spread, col) {
+      if (!seen(x, y)) return;
+      for (var i = 0; i < n; i++) { var p = spawn('rune', x + rnd(-spread, spread), y + rnd(-spread, spread) * 0.7, rnd(-10, 10), -rnd(18, 46), rnd(0.5, 1.0), 1.2, col || SOUL[2], false); p.gl = (Math.random() * 10) | 0; }
+    },
+    // 施法的那一下（在巫妖或陰影身上）：腳下一個法陣、一圈光、符文往上飄
+    lichCast: function (x, y, dark) {
+      var P = dark ? ARCANE : SOUL;
+      FX.sigilAt(x, y + 3, dark ? 12 : 17, dark ? 0.5 : 0.7, P[2], P[4], dark ? -3 : 3);
+      if (!seen(x, y)) return;
+      FX.ring(x, y + 3, 3, dark ? 14 : 22, 0.3, P[1]);
+      FX.runes(x, y - 2, dark ? 3 : 6, 9, P[1]);
+      FX.soulBurst(x, y, dark ? 5 : 10, 70, P);
+    },
+    // 燎原烈火放出去的那一下：起點一個法陣，一大口靈火往前噴成扇形
+    fireWave: function (x, y, ang, arc, r, dark) {
+      var P = dark ? ARCANE : SOUL, half = arc * Math.PI / 360, n = Math.round((dark ? 26 : 60) * QMULT[q()]), i, a, sp;
+      FX.sigilAt(x, y + 2, dark ? 12 : 18, 0.9, P[1], P[3], 4);
+      if (!seen(x, y)) return;
+      blasts.push({ x: x + Math.cos(ang) * 8, y: y + Math.sin(ang) * 8, r: dark ? 6 : 10, age: 0, dur: 0.2, k: dark ? 4 : 3 });
+      for (i = 0; i < n; i++) { a = ang + rnd(-1, 1) * half; sp = rnd(0.35, 1) * r * 1.9; spawn(dark ? 'arc' : 'soul', x + Math.cos(a) * 6, y + Math.sin(a) * 6, Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.3, 0.6), 1.6, '', Math.random() < 0.6); }
+      FX.ring(x, y, 4, 26, 0.3, P[0]);
+    },
+    // 古老的窸窣放出去的那一下：腳下的法陣、一圈黑影往外衝
+    whisperBurst: function (x, y, r, dark) {
+      FX.sigilAt(x, y + 2, dark ? 12 : 18, 0.8, ARCANE[2], ARCANE[4], -2.4);
+      if (!seen(x, y)) return;
+      var n = Math.round((dark ? 14 : 30) * QMULT[q()]), i, a, sp;
+      for (i = 0; i < n; i++) { a = rnd(0, 6.283); sp = rnd(0.5, 1) * r * 1.6; spawn('dust', x, y, Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.5, 0.9), 1.2, Math.random() < 0.6 ? '#0c0816' : ARCANE[5], true); }
+      FX.ring(x, y, 4, r * 0.5, 0.4, ARCANE[3]); FX.ring(x, y, 2, r * 0.3, 0.3, '#0c0816');
+    },
+    // 安息之臂施放：指定地點一圈光往內收（大法陣本身照伺服器的清單畫）
+    armsCall: function (x, y, r, dark) {
+      var P = dark ? ARCANE : SOUL;
+      if (!seen(x, y)) return;
+      FX.ring(x, y, r + 14, r, 0.4, P[1]); FX.ring(x, y, r * 0.5, 4, 0.5, P[3]);
+      FX.runes(x, y, dark ? 4 : 10, r * 0.7, P[2]);
+    },
+    // 安息之臂的一隻手：小法陣亮起 warn 秒後捶下來（之後的動畫都在這裡自己跑）
+    hand: function (x, y, r, warn, dark) {
+      if (hands.length >= 48) hands.shift();
+      hands.push({ x: x, y: y, r: r, warn: Math.max(0.05, warn), age: 0, dur: Math.max(0.05, warn) + 0.75, dark: !!dark, hit: false, seed: (Math.random() * 97) | 0 });
+    },
+    // 扭曲之火施放：指定地點空間往內縮一下
+    vortexCall: function (x, y, r, dark) {
+      var P = dark ? ARCANE : SOUL;
+      if (!seen(x, y)) return;
+      FX.ring(x, y, r, 3, 0.3, P[1]); FX.ring(x, y, r * 0.6, 2, 0.25, '#ffffff');
+      var n = Math.round((dark ? 12 : 28) * QMULT[q()]), i, a, d, life;
+      for (i = 0; i < n; i++) { a = rnd(0, 6.283); d = r * rnd(0.6, 1.1); life = rnd(0.2, 0.35); spawn(dark ? 'arc' : 'soul', x + Math.cos(a) * d, y + Math.sin(a) * d, -Math.cos(a) * d / life, -Math.sin(a) * d / life, life, 0, '', i & 1); }
+    },
+    // 響徹雲霄的恐懼：一整圈的大法陣閃一下，紫黑色的波一圈一圈往外推到底
+    dread: function (x, y, r, dark) {
+      FX.sigilAt(x, y, r, dark ? 0.5 : 0.8, ARCANE[2], ARCANE[4], dark ? -0.8 : 0.8, false);
+      FX.sigilAt(x, y, r * 0.45, dark ? 0.5 : 0.9, ARCANE[1], ARCANE[3], -2.2);
+      if (!seen(x, y) && !seen(x + r, y) && !seen(x - r, y) && !seen(x, y + r) && !seen(x, y - r)) return;
+      blasts.push({ x: x, y: y, r: dark ? 8 : 14, age: 0, dur: 0.22, k: 4 });
+      FX.ring(x, y, 6, r, 0.45, ARCANE[1]); FX.ring(x, y, 4, r * 0.8, 0.55, ARCANE[3]); FX.ring(x, y, 3, r * 0.55, 0.4, '#ffffff'); FX.ring(x, y, 10, r * 1.08, 0.7, ARCANE[5]);
+      var n = Math.round((dark ? 30 : 80) * QMULT[q()]), i, a, sp;
+      for (i = 0; i < n; i++) { a = rnd(0, 6.283); sp = rnd(0.5, 1) * r * 2.2; spawn(i % 3 ? 'arc' : 'dust', x, y, Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.35, 0.7), 1.4, i % 3 ? '' : '#0c0816', true); }
+      FX.runes(x, y, dark ? 4 : 12, r * 0.5, ARCANE[1]);
+    },
+    // 陷入混亂的人身上炸出一圈紫光
+    dreadHit: function (x, y) {
+      if (!seen(x, y)) return;
+      FX.ring(x, y, 14, 3, 0.3, ARCANE[2]); FX.ring(x, y, 3, 12, 0.25, ARCANE[0]);
+      for (var i = 0; i < 8; i++) { var a = rnd(0, 6.283), sp = rnd(30, 90); spawn('arc', x, y - 4, Math.cos(a) * sp, Math.sin(a) * sp - 20, rnd(0.25, 0.5), 3, '', i & 1); }
+    },
+    // 融合之線施放：指定地點的法陣、往外甩出去的靈線
+    tether: function (x, y, r, dark) {
+      var P = dark ? ARCANE : SOUL;
+      FX.sigilAt(x, y, r, dark ? 0.45 : 0.7, P[1], P[4], 1.2, false);
+      FX.sigilAt(x, y, 16, 0.8, P[0], P[3], -3);
+      if (!seen(x, y)) return;
+      FX.ring(x, y, 4, r, 0.35, P[1]);
+      for (var i = 0; i < 12; i++) { var a = i * 0.5236, sp = r * 2.4; spawn('spark', x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.3, 2.5, i & 1 ? P[1] : '#ffffff', false); }
+    },
+    // 被靈線串上的人：一圈光往身上收
+    tetherHit: function (x, y) {
+      if (!seen(x, y)) return;
+      FX.ring(x, y, 16, 4, 0.3, SOUL[1]); FX.ring(x, y, 3, 10, 0.2, '#ffffff');
+    },
+    // 空間巫術：出發點（x0, y0）和落點（x1, y1）各一個法陣和一道光柱，中間一串殘影
+    blink: function (x0, y0, x1, y1) {
+      var i, k, n, d = Math.hypot(x1 - x0, y1 - y0);
+      FX.sigilAt(x0, y0 + 3, 15, 1.1, ARCANE[2], ARCANE[4], -3.2);
+      FX.sigilAt(x1, y1 + 3, 15, 1.1, SOUL[2], ARCANE[3], 3.2);
+      if (seen(x0, y0)) {
+        FX.ring(x0, y0, 16, 2, 0.25, ARCANE[1]);
+        for (i = 0; i < 16; i++) spawn('arc', x0 + rnd(-6, 6), y0 + rnd(-4, 6), rnd(-10, 10), -rnd(40, 150), rnd(0.3, 0.6), 1.5, '', i & 1);
+      }
+      if (seen(x1, y1)) {
+        blasts.push({ x: x1, y: y1 - 2, r: 8, age: 0, dur: 0.18, k: 3 });
+        FX.ring(x1, y1, 2, 20, 0.3, SOUL[1]); FX.ring(x1, y1, 3, 12, 0.22, '#ffffff');
+        for (i = 0; i < 18; i++) spawn('soul', x1 + rnd(-6, 6), y1 + rnd(-4, 6), rnd(-12, 12), -rnd(40, 160), rnd(0.3, 0.65), 1.5, '', i & 1);
+        FX.runes(x1, y1 - 2, 5, 8, SOUL[1]);
+      }
+      n = Math.min(26, Math.round(d / 9));
+      for (i = 1; i < n; i++) { k = i / n; if (seen(x0 + (x1 - x0) * k, y0 + (y1 - y0) * k)) spawn(i & 1 ? 'arc' : 'soul', x0 + (x1 - x0) * k + rnd(-2, 2), y0 + (y1 - y0) * k - 4 + rnd(-3, 3), rnd(-6, 6), -rnd(4, 20), 0.25 + 0.3 * k, 1, '', false); }
+    },
+    // 換技能組：卷軸翻頁，一圈那一套顏色的光
+    setSwap: function (x, y, second) {
+      var P = second ? ARCANE : SOUL;
+      if (!seen(x, y)) return;
+      FX.ring(x, y, 3, 16, 0.25, P[1]); FX.ring(x, y, 14, 6, 0.3, P[3]);
+      FX.runes(x, y - 4, 4, 7, P[1]);
+    },
+    // 咒言從卷軸飛出去的那一下、打到東西的那一下
+    runeMuzzle: function (x, y, ang, dark) {
+      if (!seen(x, y)) return;
+      var P = dark ? ARCANE : SOUL;
+      FX.ring(x, y, 1, 6, 0.14, P[1]);
+      for (var i = 0; i < 4; i++) { var a = ang + rnd(-0.7, 0.7), sp = rnd(30, 80); spawn('spark', x, y, Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.1, 0.22), 3, P[1 + (i & 1)], false); }
+    },
+    runeHit: function (x, y, dark) {
+      if (!seen(x, y)) return;
+      var P = dark ? ARCANE : SOUL;
+      FX.ring(x, y, 1, 7, 0.16, P[1]);
+      var p = spawn('rune', x, y - 2, rnd(-8, 8), -rnd(14, 30), 0.4, 1.5, P[1], false); p.gl = (Math.random() * 10) | 0;
+      for (var i = 0; i < 5; i++) { var a = rnd(0, 6.283), sp = rnd(20, 70); spawn('spark', x, y, Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.1, 0.25), 4, P[1 + (i % 3)], false); }
+    },
+    // 刻下一層咒印：一個符文落在身上，一圈細細的光
+    markOn: function (x, y, n) {
+      if (!seen(x, y)) return;
+      FX.ring(x, y - 2, 9, 3, 0.2, SOUL[2]);
+      if (n >= 3) { FX.ring(x, y - 2, 3, 13, 0.25, SOUL[0]); FX.runes(x, y - 6, 3, 6, SOUL[0]); }
+    },
+    // 引爆咒印（n 層）：符文一個一個炸開，層數越多越大
+    markBoom: function (x, y, n) {
+      FX.sigilAt(x, y + 2, 8 + 3 * n, 0.45, SOUL[0], SOUL[2], 6);
+      if (!seen(x, y)) return;
+      blasts.push({ x: x, y: y - 2, r: 4 + 2 * n, age: 0, dur: 0.18, k: 3 });
+      FX.ring(x, y - 2, 2, 10 + 5 * n, 0.25, SOUL[0]); FX.ring(x, y - 2, 2, 6 + 3 * n, 0.2, SOUL[2]);
+      var i, a, sp, p, m = 4 * n;
+      for (i = 0; i < m; i++) { a = i * 6.283 / m; sp = rnd(50, 110); p = spawn('rune', x, y - 2, Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.3, 0.55), 3.5, i & 1 ? SOUL[0] : SOUL[2], false); p.gl = i; }
+      FX.soulBurst(x, y - 2, 6 * n, 140, SOUL);
+    },
+    // 巫妖的技能打中人：一把靈火（或陰影的紫火）從傷口噴出去，不是只有血
+    soulHit: function (x, y, dir, power, dark) {
+      if (!seen(x, y)) return;
+      var n = Math.max(2, Math.round(6 * power * QMULT[q()])), i, a, sp;
+      FX.ring(x, y, 2, 6 + 5 * power, 0.16, dark ? ARCANE[1] : SOUL[1]);
+      for (i = 0; i < n; i++) { a = dir + rnd(-0.9, 0.9); sp = rnd(40, 140) * (0.6 + 0.3 * power); spawn(dark ? 'arc' : 'soul', x, y, Math.cos(a) * sp, Math.sin(a) * sp - 10, rnd(0.2, 0.45), 3, '', i < 2); }
+    },
+    // 陰影：kind 0 被打散（黑影四散）、1 重新凝聚（黑影往中間聚）、2 挨打（抖一下）、3 跟著瞬移
+    shadePuff: function (x, y, kind) {
+      if (kind === 1) FX.sigilAt(x, y + 3, 11, 0.6, ARCANE[2], ARCANE[4], -3);
+      if (!seen(x, y)) return;
+      var i, a, d, life, n = kind === 2 ? 5 : 16;
+      if (kind === 1 || kind === 3) {
+        FX.ring(x, y, 14, 3, 0.3, ARCANE[2]);
+        for (i = 0; i < n; i++) { a = rnd(0, 6.283); d = rnd(10, 18); life = rnd(0.22, 0.4); spawn('dust', x + Math.cos(a) * d, y + Math.sin(a) * d, -Math.cos(a) * d / life, -Math.sin(a) * d / life, life, 0, i & 1 ? '#0c0816' : ARCANE[5], true); }
+      } else {
+        if (kind === 0) { FX.ring(x, y, 3, 16, 0.3, ARCANE[3]); FX.ring(x, y, 2, 10, 0.2, '#0c0816'); }
+        for (i = 0; i < n; i++) { a = rnd(0, 6.283); d = rnd(20, kind === 0 ? 90 : 50); spawn('dust', x + rnd(-3, 3), y + rnd(-5, 3), Math.cos(a) * d, Math.sin(a) * d - 10, rnd(0.35, 0.7), 3, i % 3 ? '#0c0816' : ARCANE[4], true); }
+      }
+    },
+    // 帶著狀態的人身上持續冒的小東西（每隔一小段時間呼叫一次）：0 巫妖眼窩和卷軸的靈火、1 陰影的黑煙、2 被窸窣罩住、3 混亂、4 站在火裡
+    lichMote: function (x, y, kind) {
+      if (!seen(x, y)) return;
+      if (kind === 0) spawn('soul', x + rnd(-2, 2), y + rnd(-2, 1), rnd(-5, 5), -rnd(12, 30), rnd(0.3, 0.55), 2, '', false);
+      else if (kind === 1) spawn('dust', x + rnd(-4, 4), y + rnd(-6, 4), rnd(-6, 6), -rnd(6, 18), rnd(0.4, 0.8), 2, Math.random() < 0.7 ? '#0c0816' : ARCANE[5], Math.random() < 0.4);
+      else if (kind === 2) spawn('dust', x + rnd(-6, 6), y + rnd(-10, 0), rnd(-10, 10), rnd(-8, 8), rnd(0.4, 0.8), 2, Math.random() < 0.7 ? '#0c0816' : ARCANE[4], true);
+      else if (kind === 3) spawn('arc', x + rnd(-5, 5), y + rnd(-10, -2), rnd(-16, 16), -rnd(10, 30), rnd(0.25, 0.5), 2, '', false);
+      else spawn('soul', x + rnd(-4, 4), y + rnd(-2, 5), rnd(-6, 6), -rnd(20, 44), rnd(0.3, 0.6), 2, '', Math.random() < 0.4);
+    },
+    /*
+     * 留在場上的法術每一幀冒的粒子（zones = Net.zones 的格式；清單裡的每一個都呼叫一次）：
+     * 燃燒的地面一直往上竄靈火、漩渦把火星捲進去、安息之臂的法陣飄符文、擴散中的黑影拖著黑煙。牆擋得住的地方不冒（跟伺服器的判定一致）。
+     */
+    zoneFx: function (z, nowS) {
+      var left = z.until - nowS, age = nowS - z.born, MAP = PA.MAP, P = z.shade ? ARCANE : SOUL, pt = z.shade ? 'arc' : 'soul', n, i, a, d, x, y;
+      if (left <= 0) return;
+      if (z.kind === 1) {
+        var front = Math.min(z.r, age * z.p1 + 4), half = z.arc * Math.PI / 360, spreading = age * z.p1 < z.r;
+        n = (z.shade ? 1 : 2) + (spreading ? 3 : 0); if (q() === 0) n = Math.ceil(n / 2);
+        for (i = 0; i < n; i++) {
+          a = z.ang + rnd(-1, 1) * half; d = spreading && i >= 2 ? front - rnd(0, 8) : Math.sqrt(Math.random()) * front;
+          x = z.x + Math.cos(a) * d; y = z.y + Math.sin(a) * d;
+          if (!seen(x, y) || (MAP && MAP.lineOfSight && !MAP.lineOfSight(z.x, z.y, x, y))) continue;
+          spawn(pt, x, y, rnd(-6, 6) + (spreading ? Math.cos(a) * 30 : 0), -rnd(16, 50) + (spreading ? Math.sin(a) * 30 : 0), rnd(0.3, 0.7), 1.6, '', Math.random() < (left < 1 ? 0.2 : 0.55));
+        }
+      } else if (z.kind === 2) {
+        if (age < z.p1 || !seen(z.x, z.y)) return;
+        n = q() === 0 ? 1 : (z.shade ? 1 : 3);
+        for (i = 0; i < n; i++) {                              // 從邊上被捲進去：切線方向加一點往內
+          a = rnd(0, 6.283); d = z.r * rnd(0.7, 1.05); var life = rnd(0.35, 0.6), tx = -Math.sin(a), ty = Math.cos(a);
+          spawn(Math.random() < 0.25 ? 'arc' : pt, z.x + Math.cos(a) * d, z.y + Math.sin(a) * d, tx * d * 1.6 - Math.cos(a) * d / life, ty * d * 1.6 - Math.sin(a) * d / life, life, 1.2, '', Math.random() < 0.4);
+        }
+        if (Math.random() < 0.5) spawn(pt, z.x + rnd(-3, 3), z.y + rnd(-3, 3), rnd(-10, 10), -rnd(30, 80), rnd(0.3, 0.55), 1.5, '', true);
+      } else if (z.kind === 3) {
+        if (Math.random() < (z.shade ? 0.1 : 0.3)) { a = rnd(0, 6.283); d = Math.sqrt(Math.random()) * z.r; FX.runes(z.x + Math.cos(a) * d, z.y + Math.sin(a) * d, 1, 1, P[2]); }
+      } else if (z.kind === 4) {
+        if (age > z.p1) return;
+        var f = z.r * Math.min(1, age / z.p1);
+        n = q() === 0 ? 2 : 5;
+        for (i = 0; i < n; i++) { a = rnd(0, 6.283); x = z.x + Math.cos(a) * f; y = z.y + Math.sin(a) * f; if (seen(x, y)) spawn('dust', x, y, Math.cos(a) * rnd(10, 40), Math.sin(a) * rnd(10, 40) - 6, rnd(0.4, 0.8), 2, Math.random() < 0.7 ? '#0c0816' : ARCANE[5], true); }
+      }
+    },
+
     ring: function (x, y, r0, r1, dur, col) { if (rings.length < 64 && seen(x, y)) rings.push({ x: x, y: y, r0: r0, r1: r1, dur: dur, age: 0, c: col }); },
     flash: function (x, y, ang, size) { if (flashes.length < 64 && seen(x, y)) flashes.push({ x: x, y: y, ang: ang, s: size, age: 0, dur: 0.06 }); },
     // 揮擊弧光。follow 是函式，回傳目前中心點 {x, y}
     arc: function (follow, a0, a1, r, dur, col, thick) { if (arcs.length < 48) arcs.push({ f: follow, a0: a0, a1: a1, r: r, dur: dur, age: 0, c: col, th: thick || 2 }); },
 
     // ---------------------------------------------------------------- 視覺子彈
-    addBullet: function (id, owner, w, x, y, ang) {
+    // dark：陰影射的（V0.8；從陰影的位置出發，畫成紫色、小一點）
+    addBullet: function (id, owner, w, x, y, ang, dark) {
       var W = PA.WEAPONS[w], b;
       if (bN >= BULLET_MAX) return;
       b = bullets[bN] || (bullets[bN] = {}); bN++;
       b.id = id; b.o = owner; b.w = w; b.ux = Math.cos(ang); b.uy = Math.sin(ang);
       b.x = b.sx = x + b.ux * 9; b.y = b.sy = y + b.uy * 9; b.sp = W.bulletSpeed; b.dist = 9; b.max = W.range;
       b.st = !!W.stream;                                   // 血流（夜宴，V0.7.1）：畫成一串血珠，沿路滴血
+      b.rn = !!W.rune; b.dk = !!dark; b.gl = (Math.random() * 10) | 0;      // 咒言（卷軸，V0.8）：畫成一串發光的符文
     },
     // 回傳那一發的武器編號（找不到 = -1）：打到牆的時候畫血跡還是火花看它
     endBullet: function (id, x, y) {
@@ -712,6 +966,7 @@ FX.crack(x, y);
         var f = Math.exp(-p.drag * dt);
         p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= f; p.vy *= f;
         if (p.t === 'fire') p.vy -= 70 * dt;                  // 火往上飄
+        else if (p.t === 'soul' || p.t === 'arc') p.vy -= 46 * dt;   // 靈火也往上飄，慢一點
         if (p.age >= p.life) {
           if (p.t === 'blood') addDecal(p.x, p.y, p.big ? (Math.random() < 0.5 ? 1 : 2) : (Math.random() < 0.6 ? 5 : 4));
           pN--; parts[i] = parts[pN]; parts[pN] = p;      // 跟最後一顆活的交換，物件留在池子裡
@@ -739,6 +994,7 @@ FX.crack(x, y);
         }
         b.x = nx; b.y = ny; b.dist += step;
         if (b.st && Math.random() < 0.3 && seen(nx, ny)) spawn('spark', nx, ny, b.ux * 30 + rnd(-10, 10), b.uy * 30 + rnd(-10, 10) + 12, rnd(0.12, 0.26), 2, CRIMSON[2 + (Math.random() * 3 | 0)], false);   // 血流沿路甩出的血珠
+        if (b.rn && Math.random() < 0.45 && seen(nx, ny)) spawn(b.dk ? 'arc' : 'soul', nx - b.ux * 4, ny - b.uy * 4, rnd(-8, 8), rnd(-14, 4), rnd(0.15, 0.3), 2, '', false);     // 咒言沿路掉下來的靈火
         if (gone) { if (PA.WEAPONS[b.w].sniper) trail(b.sx, b.sy, nx, ny); bN--; bullets[i] = bullets[bN]; bullets[bN] = b; }
       }
       expire(trails, dt); expire(rings, dt); expire(arcs, dt); expire(flashes, dt); expire(blasts, dt); expire(ghosts, dt);
@@ -746,6 +1002,24 @@ FX.crack(x, y);
         var im = implosions[i]; im.age += dt; if (im.age < im.dur + 0.2) implosions[w++] = im;
       }
       implosions.length = w; expire(voids, dt);
+      expire(sigils, dt);
+      for (w = 0, i = 0; i < hands.length; i++) {            // 安息之臂的手：到了 warn 秒捶下來的那一下放衝擊、塵土、震動
+        var hd = hands[i]; hd.age += dt;
+        if (!hd.hit && hd.age >= hd.warn) {
+          hd.hit = true;
+          if (seen(hd.x, hd.y)) {
+            var HP = hd.dark ? ARCANE : SOUL;
+            FX.crack(hd.x, hd.y);
+            FX.ring(hd.x, hd.y, 3, hd.r + 3, 0.22, '#ffffff'); FX.ring(hd.x, hd.y, 2, hd.r * 0.7, 0.3, HP[2]);
+            FX.dust(hd.x, hd.y + 2, hd.dark ? 5 : 10, 70);
+            FX.soulBurst(hd.x, hd.y, hd.dark ? 4 : 9, 110, HP);
+            FX.shake(hd.dark ? 1.5 : 3.2, 0.16);
+            if (PA.Audio) PA.Audio.play('slam', hd.x, hd.y, undefined, hd.dark ? 0.3 : 0.55);
+          }
+        }
+        if (hd.age < hd.dur) hands[w++] = hd;
+      }
+      hands.length = w;
       for (w = 0, i = 0; i < numbers.length; i++) {
         var n = numbers[i]; n.age += dt; n.y += n.vy * dt; n.vy *= Math.exp(-3 * dt);
         if (n.age < n.dur) numbers[w++] = n;
@@ -783,6 +1057,23 @@ FX.crack(x, y);
         g.globalAlpha = 0.5 * ik; pdisc(g, im.x, im.y, im.r * (0.35 + 0.3 * ik));
       }
       g.globalAlpha = 1;
+      // 一次性的法陣（V0.8）：從小長到大、轉一下、淡掉
+      for (i = 0; i < sigils.length; i++) {
+        var sg = sigils[i], sk = sg.age / sg.dur, sr = sg.r * (sg.grow ? Math.min(1, 0.35 + sg.age / 0.14 * 0.65) : 1);
+        if (sg.x + sg.r < cam.x || sg.y + sg.r < cam.y || sg.x - sg.r > cam.x + View.w || sg.y - sg.r > cam.y + View.h) continue;
+        g.globalAlpha = Math.min(1, (1 - sk) / 0.4) * 0.92;
+        sigil(g, sg.x, sg.y, sr, sg.age * sg.spin, sg.c, sg.c2, sg.seed, sg.r > 60 && q() === 0);
+      }
+      // 安息之臂每隻手的小法陣：亮起來 → 快捶下來時紅白閃 → 捶完淡掉
+      for (i = 0; i < hands.length; i++) {
+        var hn = hands[i], hk = hn.age / hn.warn, HP2 = hn.dark ? ARCANE : SOUL, hot = hk > 0.7 && hk < 1;
+        if (!seen(hn.x, hn.y)) continue;
+        g.globalAlpha = hk < 1 ? 0.12 + 0.2 * hk : 0.25 * Math.max(0, 1 - (hn.age - hn.warn) / 0.5);
+        g.fillStyle = HP2[4]; pdisc(g, hn.x, hn.y, hn.r);
+        g.globalAlpha = hk < 1 ? 0.45 + 0.5 * hk : Math.max(0, 1 - (hn.age - hn.warn) / 0.5);
+        sigil(g, hn.x, hn.y, hn.r * Math.min(1, 0.4 + hk), hn.age * 5, hot && (Math.floor(hn.age * 22) & 1) ? '#ffffff' : HP2[2], HP2[4], hn.seed, true);
+      }
+      g.globalAlpha = 1;
       // 彈殼落在地上
       for (i = 0; i < pN; i++) { var p = parts[i]; if (p.t === 'casing') { g.fillStyle = p.c; g.globalAlpha = Math.min(1, (p.life - p.age) * 3); g.fillRect(Math.round(p.x), Math.round(p.y), 1, 1); } }
       // 衝刺殘影（在玩家腳下那一層）
@@ -805,6 +1096,16 @@ FX.crack(x, y);
         if (!seen(b.x, b.y)) continue;
         len = Math.min(len, b.dist - 8);
         if (len < 1) len = 1;
+        if (b.rn) {                                        // 咒言：一串發光的符文，最前面那一個最亮
+          var RP = b.dk ? ARCANE : SOUL, rj, rn = b.dk ? 2 : 3;
+          g.fillStyle = RP[4]; pline(g, b.x - b.ux * Math.min(14, b.dist - 8), b.y - b.uy * Math.min(14, b.dist - 8), b.x, b.y);
+          for (rj = rn - 1; rj >= 0; rj--) {
+            if (b.dist - 8 < rj * 5) continue;
+            g.fillStyle = rj === 0 ? RP[0] : (rj === 1 ? RP[1] : RP[2]);
+            glyph(g, b.x - b.ux * rj * 5, b.y - b.uy * rj * 5, b.gl + rj * 3 + ((FX.time * 14) | 0) * (rj ? 0 : 1));
+          }
+          continue;
+        }
         if (b.st) {                                        // 血流：暗紅的尾巴、鮮紅的血珠、一點亮光
           g.fillStyle = '#5a0c18'; pline(g, b.x - b.ux * len, b.y - b.uy * len, b.x - b.ux * (len * 0.45), b.y - b.uy * (len * 0.45));
           g.fillStyle = '#c8102e'; pline(g, b.x - b.ux * (len * 0.5), b.y - b.uy * (len * 0.5), b.x, b.y);
@@ -863,6 +1164,26 @@ FX.crack(x, y);
         g.globalAlpha = 1; g.fillStyle = vp < 0.2 ? '#ffffff' : '#e5484d'; pring(g, vd.x, vd.y, vr + 1); if (vp < 0.2) pring(g, vd.x, vd.y, vr + 2);
       }
       g.globalAlpha = 1;
+      // 安息之臂的手（V0.8）：捶下來之前從小法陣裡伸出來，捶在地上停一下，再沉回去。圖放大兩倍（巨手）
+      for (i = 0; i < hands.length; i++) {
+        var hh = hands[i], hs = PA.Sprites.graveHand ? PA.Sprites.graveHand(hh.dark) : null, hx = Math.round(hh.x), hy = Math.round(hh.y);
+        if (!hs || !seen(hh.x, hh.y)) continue;
+        var up = (hh.age - (hh.warn - 0.2)) / 0.16, after = hh.age - hh.warn, im, iw, ih, vis;
+        g.imageSmoothingEnabled = false;
+        if (after < 0) {
+          if (up <= 0) continue;
+          im = hs.reach; iw = im.width; ih = im.height; vis = Math.max(1, Math.round(ih * Math.min(1, up)));
+          g.globalAlpha = 1;
+          g.drawImage(im, 0, 0, iw, vis, hx - iw, hy - vis * 2 + 2, iw * 2, vis * 2);      // 從地裡往上伸：先露出手指
+        } else {
+          im = hs.slam; iw = im.width; ih = im.height;
+          var sink = Math.max(0, (after - 0.32) / 0.4), sv = Math.max(1, Math.round(ih * (1 - sink)));
+          g.globalAlpha = Math.max(0, 1 - sink * sink);
+          if (after < 0.07) { g.fillStyle = '#ffffff'; g.globalAlpha = 0.5; pdisc(g, hx, hy, hh.r * 0.8); g.globalAlpha = 1; }
+          g.drawImage(im, 0, ih - sv, iw, sv, hx - iw, hy - ih + (ih - sv) * 2 + (after < 0.05 ? -2 : 0), iw * 2, sv * 2);      // 沉回去：從手指那一頭開始消失
+        }
+      }
+      g.globalAlpha = 1;
       // 爆炸核心：先白、再黃、最後橘紅，越來越大越來越淡
       for (i = 0; i < blasts.length; i++) {
         var bl = blasts[i], bp = bl.age / bl.dur, br = bl.r * (0.45 + 0.55 * bp);
@@ -871,6 +1192,11 @@ FX.crack(x, y);
         else if (bl.k === 2) {                            // 血色的核心（永恆血夜）
           g.fillStyle = bp < 0.5 ? '#c8102e' : '#8c1220'; pdisc(g, bl.x, bl.y, br);
           g.fillStyle = bp < 0.3 ? '#ffd0d6' : '#ff6b7a'; pdisc(g, bl.x, bl.y, br * 0.55);
+        }
+        else if (bl.k === 3 || bl.k === 4) {              // 靈火（3）／奧術（4）的核心（巫妖，V0.8）
+          var BP = bl.k === 3 ? SOUL : ARCANE;
+          g.fillStyle = bp < 0.5 ? BP[2] : BP[4]; pdisc(g, bl.x, bl.y, br);
+          g.fillStyle = bp < 0.35 ? '#ffffff' : BP[1]; pdisc(g, bl.x, bl.y, br * 0.55);
         }
         else {
           g.fillStyle = bp < 0.5 ? '#f08a3c' : '#e5484d'; pdisc(g, bl.x, bl.y, br);
@@ -891,6 +1217,16 @@ FX.crack(x, y);
           g.fillStyle = FIRE[Math.min(FIRE.length - 1, (fk * FIRE.length) | 0)];
           if (fk > 0.78) g.globalAlpha = 0.55;
           sz = p.big ? (fk < 0.35 ? 3 : (fk < 0.7 ? 2 : 1)) : (fk < 0.5 ? 2 : 1);
+        } else if (p.t === 'soul' || p.t === 'arc') {     // 靈火／奧術的火（V0.8）：白 → 亮 → 暗，越燒越小
+          var sk2 = p.age / p.life, SP = p.t === 'soul' ? SOUL : ARCANE;
+          g.fillStyle = SP[Math.min(SP.length - 1, (sk2 * SP.length) | 0)];
+          if (sk2 > 0.8) g.globalAlpha = 0.5;
+          sz = p.big ? (sk2 < 0.35 ? 3 : (sk2 < 0.7 ? 2 : 1)) : (sk2 < 0.5 ? 2 : 1);
+        } else if (p.t === 'rune') {                      // 飄著的符文
+          g.globalAlpha = Math.min(1, (1 - p.age / p.life) * 2.5); g.fillStyle = p.c;
+          glyph(g, p.x, p.y, p.gl || 0);
+          g.globalAlpha = 1;
+          continue;
         } else g.fillStyle = p.c;
         g.fillRect(Math.round(p.x), Math.round(p.y), sz, sz);
         g.globalAlpha = 1;
@@ -1037,6 +1373,190 @@ FX.crack(x, y);
           g.fillRect(Math.round(f.x + Math.cos(a) * d) - 1, Math.round(f.y + Math.sin(a) * d * 0.9), 3, 1);
         }
       }
+      g.globalAlpha = 1;
+    },
+
+    /*
+     * 巫妖留在場上的法術（V0.8）。zones: Net.zones 的格式 [{kind, x, y, r, until, born, o, shade, ang, arc, p1}]，nowS 和 until 同一個時間基準。
+     * top = false：畫在地上、人的腳下（燃燒的地面、漩渦、安息之臂的大法陣、黑影罩住的範圍）；
+     * top = true ：畫在人的上面（擴散中的黑影、漩渦的核心、火浪的前緣）。陰影放的那一份（shade）用深紫色、淡一點。
+     *   1 燃燒的地面  扇形：一片焦黑、滿地跳動的火舌、蔓延中的前緣一道亮線；牆擋住的地方不畫（照地圖自己算一次，記在那一筆上）
+     *   2 漩渦        暗下來的圓、往中心轉進去的四條旋臂、一圈圈往內收的環、中心一顆亮核
+     *   3 安息之臂    一整片慢慢轉的大法陣（手和小法陣是另外的事件）
+     *   4 黑影        一圈往外衝的黑影，每一團裡有一雙眼睛
+     */
+    drawZones: function (g, cam, zones, nowS, top) {
+      if (!zones || !zones.length) return;
+      var i, j, z, a, d, MAP = PA.MAP, low = q() === 0;
+      for (i = 0; i < zones.length; i++) {
+        z = zones[i];
+        var left = z.until - nowS, age = nowS - z.born; if (left <= 0 || age < 0) continue;
+        if (z.x + z.r + 12 < cam.x || z.y + z.r + 12 < cam.y || z.x - z.r - 12 > cam.x + View.w || z.y - z.r - 12 > cam.y + View.h) continue;
+        var P = z.shade ? ARCANE : SOUL, dim = z.shade ? 0.6 : 1, x = z.x, y = z.y;
+        if (z.kind === 1) {
+          var half = z.arc * Math.PI / 360, front = Math.min(z.r, age * z.p1 + 4), spreading = age * z.p1 < z.r, fade = Math.min(1, left / 0.7);
+          if (!z._ray) {                                     // 每一條射線最遠燒到哪（牆擋得住）、每一朵火舌的位置：只算一次
+            var NR = Math.max(8, Math.round(z.arc / 5)), rr = PA.Sprites.rng(((z.x * 31 + z.y * 17) | 0) + (z.id || 0) * 7), nf = Math.min(110, Math.round(z.r * z.r * half / 150));
+            z._ray = [];
+            for (j = 0; j <= NR; j++) {
+              a = z.ang - half + 2 * half * j / NR;
+              var hit = MAP && MAP.raycast ? MAP.raycast(x, y, x + Math.cos(a) * z.r, y + Math.sin(a) * z.r) : null;
+              z._ray.push(a, hit ? Math.max(0, Math.hypot(hit.x - x, hit.y - y) - 1) : z.r);
+            }
+            z._fl = [];
+            for (j = 0; j < nf; j++) {
+              a = z.ang + (rr() * 2 - 1) * half; d = Math.sqrt(rr()) * z.r;
+              var fx = x + Math.cos(a) * d, fy = y + Math.sin(a) * d;
+              if (MAP && MAP.lineOfSight && !MAP.lineOfSight(x, y, fx, fy)) continue;
+              z._fl.push(fx, fy, d, rr() * 6.283, 2.6 + rr() * 3.4, rr());
+            }
+          }
+          if (!top) {
+            g.globalAlpha = 0.42 * fade * dim; g.fillStyle = z.shade ? '#140b26' : '#0b2f33';
+            g.beginPath(); g.moveTo(x, y);
+            for (j = 0; j < z._ray.length; j += 2) { d = Math.min(front, z._ray[j + 1]); g.lineTo(x + Math.cos(z._ray[j]) * d, y + Math.sin(z._ray[j]) * d); }
+            g.closePath(); g.fill();
+            for (j = 0; j < z._fl.length; j += 6) {            // 火舌：一根一根，高矮不停地跳
+              if (z._fl[j + 2] > front || (low && (j / 6) % 2)) continue;
+              var ph = Math.sin(nowS * z._fl[j + 4] + z._fl[j + 3]), h = 2 + Math.round((ph + 1) * 2), bx = Math.round(z._fl[j]), by = Math.round(z._fl[j + 1]), wide = z._fl[j + 5] > 0.4 ? 2 : 1;
+              if (left < 0.9 && z._fl[j + 5] > left / 0.9) continue;      // 快燒完了：一朵一朵熄掉
+              g.globalAlpha = 0.92 * dim;
+              g.fillStyle = P[5]; g.fillRect(bx - 1, by, wide + 2, 1);                                   // 火舌底下一小塊燒黑的地
+              g.fillStyle = P[3]; g.fillRect(bx, by - 2, wide, 2);                                       // 根部
+              if (h >= 3) { g.fillStyle = P[2]; g.fillRect(bx, by - Math.min(h, 4), wide, Math.min(h, 4) - 2); }
+              if (h >= 5) { g.fillStyle = P[1]; g.fillRect(bx + wide - 1, by - h, 1, h - 4); }          // 竄高的那一截：細、亮
+              if (h >= 6) { g.fillStyle = P[0]; g.fillRect(bx + wide - 1, by - h, 1, 1); }
+            }
+            g.globalAlpha = 0.5 * fade * dim; g.fillStyle = P[3];      // 邊界：兩條細細的虛線
+            for (d = 6; d < front; d += 3) {
+              if (d <= z._ray[1]) g.fillRect(Math.round(x + Math.cos(z._ray[0]) * d), Math.round(y + Math.sin(z._ray[0]) * d), 1, 1);
+              if (d <= z._ray[z._ray.length - 1]) g.fillRect(Math.round(x + Math.cos(z._ray[z._ray.length - 2]) * d), Math.round(y + Math.sin(z._ray[z._ray.length - 2]) * d), 1, 1);
+            }
+          } else if (spreading) {                             // 蔓延中的前緣：一道白亮的火線
+            var steps = Math.max(6, Math.round(front * 2 * half / 1.4));
+            for (j = 0; j <= steps; j++) {
+              a = z.ang - half + 2 * half * j / steps;
+              var ri = Math.min(z._ray.length / 2 - 1, Math.round(j / steps * (z._ray.length / 2 - 1)));
+              if (front > z._ray[ri * 2 + 1]) continue;
+              var wob = Math.sin(j * 0.9 + nowS * 26) * 1.5;
+              g.globalAlpha = dim; g.fillStyle = (j + ((nowS * 30) | 0)) & 1 ? '#ffffff' : P[1];
+              g.fillRect(Math.round(x + Math.cos(a) * (front + wob)), Math.round(y + Math.sin(a) * (front + wob)), 1, 2);
+              g.globalAlpha = 0.7 * dim; g.fillStyle = P[2];
+              g.fillRect(Math.round(x + Math.cos(a) * (front - 3 + wob)), Math.round(y + Math.sin(a) * (front - 3 + wob)), 1, 2);
+            }
+          }
+        } else if (z.kind === 2) {
+          var on = age >= z.p1, grow = on ? 1 : Math.max(0.15, age / Math.max(0.05, z.p1)), vf = Math.min(1, left / 0.5), R = z.r * grow, rot = nowS * 3.4;
+          if (!top) {
+            g.globalAlpha = 0.34 * vf * dim; g.fillStyle = '#07141a'; pdisc(g, x, y, R);
+            g.globalAlpha = 0.26 * vf * dim; g.fillStyle = z.shade ? '#140b26' : '#0b2f33'; pdisc(g, x, y, R * 0.55);
+            g.globalAlpha = 0.75 * vf * dim; sigil(g, x, y, R, -nowS * 1.5, P[2], P[4], z.id || 0, true);
+            for (j = 0; j < 3; j++) {                          // 一圈圈往內收：空間被往裡扯
+              var cp = (nowS * 1.1 + j / 3) % 1;
+              g.globalAlpha = (0.2 + 0.55 * cp) * vf * dim; g.fillStyle = j & 1 ? ARCANE[3] : P[3]; pring(g, x, y, R * (1 - cp));
+            }
+            for (j = 0; j < 4; j++) {                          // 四條旋臂：越靠近中心越亮、轉得越緊
+              for (d = 0; d < 1; d += low ? 0.05 : 0.018) {
+                a = rot + j * 1.5708 + d * 4.6; var sr = R * (1 - d);
+                g.globalAlpha = (0.35 + 0.6 * d) * vf * dim; g.fillStyle = d > 0.8 ? '#ffffff' : (d > 0.5 ? P[1] : (d > 0.25 ? P[2] : P[4]));
+                g.fillRect(Math.round(x + Math.cos(a) * sr), Math.round(y + Math.sin(a) * sr), d > 0.45 ? 2 : 1, d > 0.45 ? 2 : 1);
+              }
+            }
+          } else if (on) {                                     // 中心的亮核，外面一圈扭曲的光
+            var pl = Math.floor(nowS * 18) & 1;
+            g.globalAlpha = vf * dim; g.fillStyle = P[2]; pdisc(g, x, y, 4 + pl);
+            g.fillStyle = pl ? '#ffffff' : P[0]; pdisc(g, x, y, 2);
+            g.globalAlpha = 0.8 * vf * dim; g.fillStyle = ARCANE[2]; pring(g, x, y, 7 + pl);
+            g.globalAlpha = 0.85 * vf * dim; g.fillStyle = (Math.floor(nowS * 9) & 1) ? P[1] : P[3];
+            for (j = 0; j < 40; j++) { if (((j + ((nowS * 14) | 0)) % 4) >= 2) continue; a = j * 0.15708; g.fillRect(Math.round(x + Math.cos(a) * R), Math.round(y + Math.sin(a) * R), 1, 1); }
+          }
+        } else if (z.kind === 3) {
+          if (top) continue;
+          var ak = Math.min(1, age / Math.max(0.05, z.p1 * 0.7)), af = Math.min(1, left / 0.5), pulse = 0.5 + 0.5 * Math.sin(nowS * 5);
+          g.globalAlpha = (0.1 + 0.06 * pulse) * af * dim; g.fillStyle = P[4]; pdisc(g, x, y, z.r * ak);
+          g.globalAlpha = (0.6 + 0.3 * pulse) * af * dim; sigil(g, x, y, z.r * ak, nowS * 0.5, P[2], P[4], z.id || 0, low);
+          g.globalAlpha = (0.5 + 0.3 * (1 - pulse)) * af * dim; sigil(g, x, y, z.r * ak * 0.42, -nowS * 1.3, P[1], P[3], (z.id || 0) + 4, false);
+        } else if (z.kind === 4) {
+          var sp = Math.min(1, age / Math.max(0.05, z.p1)), f = z.r * sp, wf = sp < 1 ? 1 : Math.max(0, left / Math.max(0.05, z.until - z.born - z.p1));
+          if (!top) { g.globalAlpha = 0.3 * wf * dim; g.fillStyle = '#07050d'; pdisc(g, x, y, f); continue; }
+          var nb = low ? 18 : 34, rb = PA.Sprites.rng(((z.x * 13 + z.y * 7) | 0) + (z.id || 0) * 3);
+          for (j = 0; j < nb; j++) {                           // 一團一團的黑影，跟著前緣往外衝；每隔幾團有一雙眼睛
+            a = j * 6.2832 / nb + Math.sin(nowS * 2.2 + j) * 0.12; d = f - rb() * 16 * sp + Math.sin(nowS * 7 + j * 1.7) * 2;
+            if (d < 3) continue;
+            var sx = x + Math.cos(a) * d, sy = y + Math.sin(a) * d, br = 2 + ((rb() * 3) | 0);
+            g.globalAlpha = 0.82 * wf * dim; g.fillStyle = '#0c0816'; pdisc(g, sx, sy, br);
+            g.globalAlpha = 0.5 * wf * dim; g.fillStyle = ARCANE[5]; pdisc(g, sx - Math.cos(a) * 4, sy - Math.sin(a) * 4, br - 1);
+            if (j % 3 === 0 && (Math.floor(nowS * 5 + j) % 4)) { g.globalAlpha = wf * dim; g.fillStyle = j % 6 ? ARCANE[1] : SOUL[2]; g.fillRect(Math.round(sx) - 1, Math.round(sy), 1, 1); g.fillRect(Math.round(sx) + 1, Math.round(sy), 1, 1); }
+          }
+          g.globalAlpha = 0.7 * wf * dim; g.fillStyle = ARCANE[3];
+          for (j = 0; j < 60; j++) { if (((j + ((nowS * 10) | 0)) % 3) === 0) continue; a = j * 0.10472; g.fillRect(Math.round(x + Math.cos(a) * f), Math.round(y + Math.sin(a) * f), 1, 1); }
+        }
+      }
+      g.globalAlpha = 1;
+    },
+
+    /*
+     * 融合之線（V0.8）：把串在一起的人用發光的靈線一個接一個連起來（三個人以上頭尾也接上），線上有亮點來回跑；每個人腳下一個小圈。
+     * links: [{until, o, share, ids}]；pos(id) 回傳那個人現在的位置（不在畫面上、已經倒下就回傳 null）。畫在人的腳下那一層。
+     */
+    drawLinks: function (g, links, pos, nowS) {
+      if (!links || !links.length) return;
+      var i, j, k, L, pts = [];
+      for (i = 0; i < links.length; i++) {
+        L = links[i];
+        var left = L.until - nowS; if (left <= 0) continue;
+        var fade = Math.min(1, left / 0.5), strong = L.share >= 60;
+        pts.length = 0;
+        for (j = 0; j < L.ids.length; j++) { var p = pos(L.ids[j]); if (p) pts.push(p); }
+        for (j = 0; j < pts.length; j++) {
+          g.globalAlpha = 0.75 * fade; g.fillStyle = (Math.floor(nowS * 8 + j) & 1) ? SOUL[1] : SOUL[3]; pring(g, pts[j].x, pts[j].y + 3, 8);
+          g.globalAlpha = 0.35 * fade; g.fillStyle = '#ffffff'; pring(g, pts[j].x, pts[j].y + 3, 6);
+        }
+        if (pts.length < 2) continue;
+        var segs = pts.length === 2 ? 1 : pts.length;
+        for (j = 0; j < segs; j++) {
+          var A = pts[j], B = pts[(j + 1) % pts.length], dx = B.x - A.x, dy = B.y - A.y, len = Math.sqrt(dx * dx + dy * dy);
+          if (len < 2) continue;
+          var ux = dx / len, uy = dy / len, n = Math.ceil(len);
+          for (k = 0; k <= n; k++) {
+            var s = k / n, sag = Math.sin(s * Math.PI) * Math.sin(nowS * 6 + j * 2 + s * 9) * 1.6, px = A.x + dx * s - uy * sag, py = A.y + dy * s + ux * sag;
+            var run = (((k - nowS * 90) % 18) + 18) % 18;
+            g.globalAlpha = (run < 4 ? 1 : 0.7) * fade; g.fillStyle = run < 2 ? '#ffffff' : (run < 4 ? SOUL[0] : (strong ? SOUL[1] : SOUL[2]));
+            g.fillRect(Math.round(px), Math.round(py), 1, 1);
+            if (strong && (k & 1)) { g.globalAlpha = 0.35 * fade; g.fillStyle = ARCANE[2]; g.fillRect(Math.round(px), Math.round(py) + 1, 1, 1); }      // 陰影加強過的線：底下多一道紫
+          }
+        }
+      }
+      g.globalAlpha = 1;
+    },
+
+    /*
+     * 被「古老的窸窣」罩住的人自己的畫面（V0.8）：身邊 sight 像素以外全部暗下來，黑暗裡偶爾有一雙眼睛眨一下。
+     * 伺服器本來就不會把看不到的敵人送過來，這裡只是讓畫面一致。k = 0 ~ 1（剛被罩住時淡入、快結束時淡出）。
+     */
+    drawDim: function (g, cam, x, y, sight, k, nowS) {
+      if (!(k > 0)) return;
+      if (!dimCv) { dimCv = document.createElement('canvas'); dimG = dimCv.getContext('2d'); }
+      if (dimCv.width !== View.w || dimCv.height !== View.h) { dimCv.width = View.w; dimCv.height = View.h; }
+      var cx = x - cam.x, cy = y - cam.y, i, r = PA.Sprites.rng(((nowS / 1.4) | 0) * 7919 + 13), ph = (nowS / 1.4) % 1;
+      dimG.setTransform(1, 0, 0, 1, 0, 0); dimG.globalCompositeOperation = 'source-over'; dimG.globalAlpha = 1;
+      dimG.clearRect(0, 0, dimCv.width, dimCv.height);
+      dimG.fillStyle = '#05030b'; dimG.fillRect(0, 0, dimCv.width, dimCv.height);
+      for (i = 0; i < 16; i++) {                               // 黑暗裡的眼睛
+        var ex = r() * dimCv.width, ey = r() * dimCv.height, on = ph > r() * 0.5 && ph < 0.55 + r() * 0.4;
+        if (!on || (ex - cx) * (ex - cx) + (ey - cy) * (ey - cy) < (sight + 14) * (sight + 14)) continue;
+        dimG.fillStyle = i % 3 ? ARCANE[2] : SOUL[2];
+        dimG.fillRect(Math.round(ex) - 2, Math.round(ey), 1, 1); dimG.fillRect(Math.round(ex) + 1, Math.round(ey), 1, 1);
+      }
+      dimG.globalCompositeOperation = 'destination-out';
+      dimG.globalAlpha = 0.35; pdisc(dimG, cx, cy, sight + 12);
+      dimG.globalAlpha = 0.5; pdisc(dimG, cx, cy, sight + 5);
+      dimG.globalAlpha = 1; pdisc(dimG, cx, cy, sight - 3);
+      dimG.globalCompositeOperation = 'source-over';
+      g.globalAlpha = 0.93 * Math.min(1, k);
+      g.drawImage(dimCv, Math.round(cam.x), Math.round(cam.y));
+      g.globalAlpha = 0.8 * Math.min(1, k); g.fillStyle = ARCANE[4];      // 看得到的範圍邊上一圈紫色的虛線
+      for (i = 0; i < 72; i++) { if (((i + ((nowS * 6) | 0)) % 3) === 0) continue; g.fillRect(Math.round(x + Math.cos(i * 0.0873) * (sight + 1)), Math.round(y + Math.sin(i * 0.0873) * (sight + 1)), 1, 1); }
       g.globalAlpha = 1;
     },
 

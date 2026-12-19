@@ -123,7 +123,23 @@ html, body { margin: 0; height: 100%; background: #0c0b11; overflow: hidden; col
 #hud-devour.gorged #hud-devour-bar { background: #ff6b7a; }
 #hud-devour.up { animation: hunger-up 0.3s steps(2) 4; }
 @keyframes hunger-up { 50% { background: rgba(200, 16, 46, 0.45); } }
+/* 巫妖的「陰影」（V0.8）：右邊寫陰影在不在、還要幾秒重新凝聚；下面細的那條是陰影的生命（或重新凝聚的進度） */
+#hud-lich { margin-bottom: calc(var(--u) * 0.55); padding-bottom: calc(var(--u) * 0.5); border-bottom: 2px dashed var(--line); }
+#hud-lich .row { flex-wrap: nowrap; white-space: nowrap; align-items: center; }
+#hud-lich .lbl { margin-right: 0.4em; flex: none; }
+#hud-lich-icon { width: calc(var(--u) * 1.1); height: calc(var(--u) * 1.1); image-rendering: pixelated; margin-right: 0.3em; }
+#hud-lich-note { margin-left: auto; padding-left: 0.5em; font-size: calc(var(--u) * 0.72); color: #b48cff; }
+#hud-lich.gone #hud-lich-note { color: var(--dim); }
+#hud-lich .bar { margin-top: calc(var(--u) * 0.3); }
+#hud-lich-bar { background: #7a4fd0; width: 0; }
+#hud-lich.gone #hud-lich-bar { background: #4a4d5b; }
 #hud-skills { left: 50%; bottom: var(--u); transform: translateX(-50%); }
+/* 技能組（X）那一格：圖示就是現在這一套的顏色，右下角寫第幾套；混亂中（.mute）整排技能變灰、打叉 */
+#hud-set .skill-icon > b { align-items: flex-end; justify-content: flex-end; padding: 0 0.15em; font-size: calc(var(--u) * 0.95); color: var(--text); }
+#hud-set.two .skill-icon { border-color: #b48cff; }
+#hud-set.one .skill-icon { border-color: #5dffc4; }
+#hud-skills.mute .skill:not(#hud-throw):not(#hud-set) .skill-icon { border-color: #7a4fd0; box-shadow: 0 0 0 2px #7a4fd0; }
+#hud-skills.mute .skill:not(#hud-throw):not(#hud-set) .skill-icon canvas { opacity: 0.3; filter: grayscale(1); }
 .skill-row { display: flex; gap: calc(var(--u) * 0.7); align-items: flex-start; }
 .skill { text-align: center; min-width: calc(var(--u) * 4.6); }
 .skill-icon { position: relative; width: calc(var(--u) * 2.9); height: calc(var(--u) * 2.9); margin: 0 auto 0.2em; border: 2px solid var(--ink); background: #2b2e3a; overflow: hidden; }

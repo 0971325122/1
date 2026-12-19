@@ -24,14 +24,17 @@
   var state = {
     ents: [], vis: vis, corpses: corpses, corpseN: 0, cam: cam, now: 0, supplies: 0, me: null,
     items: EMPTY, nearItem: 0, grenades: EMPTY, smokes: EMPTY, smokeNow: 0, fogs: EMPTY, fogNow: 0, peek: null, aimPt: null,
-    frosts: EMPTY, frostNow: 0, spears: []               // 寒氣、飛行中的長戟（溫迪戈的毀滅之戟）
+    frosts: EMPTY, frostNow: 0, spears: [],              // 寒氣、飛行中的長戟（溫迪戈的毀滅之戟）
+    zones: EMPTY, zoneNow: 0, links: EMPTY, dim: null    // 巫妖留在場上的法術、融合之線、自己的視野變暗（V0.8）
   };
+  var dimK = 0, dimSight = 80, dimO = { x: 0, y: 0, sight: 80, k: 0 };      // 視野變暗的濃度（淡入淡出）
+  var LICH = { firewave: 1, whisper: 1, gravearms: 1, vortex: 1, dread: 1, tether: 1 };   // 巫妖的六種技能（V0.8）
   var spearOf = {};                                    // 主人編號 → 他擲出去、還在飛的那一把（state.spears 裡的同一個物件）
   var myLast = { x: PA.MAP.PW / 2, y: PA.MAP.PH / 2 };  // 自己最後的位置（死亡時鏡頭留在這裡）
   // 每幀重複使用的物件，避免一直配置新的
   var names = {}, prompt = { x: 0, y: 0, text: '', color: '' }, peek = { x: 0, y: 0, r: 30 }, mouseO = { x: 0, y: 0 }, mv = { x: 0, y: 0 };
   var ovl = { og: null, w: 0, h: 0, k: 1, names: names, showNames: true, mouse: null, spread: 0, hitMark: 0, killMark: false, critMark: false, prompt: null };
-  var hudS = { skills: null, cds: null, th: null, slots: null, mode: null, ss: -1, fo: 0, maxHp: 100, stMax: 100, char: null, cc: -1, cf: 0, bl: 0, bh: 0, ps: 0, dk: 0 };
+  var hudS = { skills: null, cds: null, th: null, slots: null, mode: null, ss: -1, fo: 0, maxHp: 100, stMax: 100, char: null, cc: -1, cf: 0, bl: 0, bh: 0, ps: 0, dk: 0, vc: -1, gi: 0, sr: 0, shp: 0, fe: 0 };
   // 吸血鬼的增益、減益各用什麼顏色（特效、飄字、HUD 都用這一組）：硬血術、飽腹感、優雅的晚宴；血渴、迫切的飢餓、劇烈的渴望
   var BUFF_COL = ['#c8102e', '#ff6b7a', '#f2c037', '#f2c037'], DEBUFF_COL = ['#9aa3b8', '#b668e8', '#ff3b40', '#ff3b40'];
   var slotCache = { key: '', list: [] };
@@ -45,7 +48,8 @@
       shotT: -9, skT: -9, chargeT: -9, chargedCue: false, spawnT: -9, dripT: 0, stepT: 0,
       grabT: -9, grabCode: 0, grabTarget: 0, punchT: -9, punchSide: 1, punchFin: false, downBy: 0, downAng: 0, ghostT: -9, dashT: -9,
       dashCode: 0, dashPow: 1, chargeCode: 0, leap: null, airH: 0, airK: 0, landT: -9, focusT: -9, fxT: 0, rumbleT: 0,
-      moteT: 0, moteN: 0, chewT: 0
+      moteT: 0, moteN: 0, chewT: 0,
+      castT: -9, castDark: false, shx: 0, shy: 0, shOk: false, shHurtT: -9, lichT: 0, pfl: 0      // V0.8（巫妖）：施法的動作、陰影的位置（補間）、陰影挨打、上一幀的旗標
     });
   }
   var nameCache = {};                                  // 玩家離開後名單就沒有他了，訊息列還是要叫得出名字
@@ -59,9 +63,10 @@
   function charOfId(id) { var r = Net.roster[id]; return PA.CHARACTERS.at(r ? r.ch : 0); }      // 這位玩家用的角色
   // 這位玩家的角色第 slot 格（0 = Q、1 = E、2 = C）的角色技能；沒給格子（舊事件）就找第一個角色技能。沿用武器技能的格子回 null
   // uid：事件第 6 欄的技能編號（V0.7.1；技能跟著武器變的角色要靠它分辨是哪一把武器的技能）
-  function cskillOf(id, slot, uid) {
+  // set：有兩套技能組的角色（V0.8），第幾套（傷害事件的武器代號帶著；不給 = 第一套）
+  function cskillOf(id, slot, uid, set) {
     var c = charOfId(id), k = typeof uid === 'number' ? PA.CHARACTERS.skillByUid(c, uid) : null;
-    if (!k && typeof slot === 'number') k = PA.CHARACTERS.skillAt(c, slot);
+    if (!k && typeof slot === 'number') k = PA.CHARACTERS.skillAt(c, slot, null, set || 0);
     if (!k) { var all = PA.CHARACTERS.activeSkills(c); for (var i = 0; i < all.length && !k; i++) if (all[i].kind !== 'weapon') k = all[i]; }
     return k && k.kind !== 'weapon' ? k : null;
   }
@@ -227,8 +232,9 @@
     var vent = entOf(id);                               // 永恆血夜施放中挨打：血幕擋掉大半，冒一圈紅色火花
     if (vent && vent.act === ACT.CHAR_CAST) { FX.ring(vent.x, vent.y, 10, 14, 0.16, '#ffd0d6'); FX.sparks(hx, hy, dir + Math.PI, 6, '#e5484d'); }
 
-    var ck0 = skill === 'charskill' && att ? cskillOf(att, Wd.slot) : null, ckind = ck0 ? ck0.kind : '';     // 角色技能打中的：是哪一格的哪一種技能
+    var ck0 = skill === 'charskill' && att ? cskillOf(att, Wd.slot, undefined, Wd.set) : null, ckind = ck0 ? ck0.kind : '';     // 角色技能打中的：是哪一格（哪一套）的哪一種技能
     var pow = dmg / 25, river = ckind === 'bloodnight';
+    var lich = !!LICH[ckind] || skill === 'curse', lichDot = lich && !fin && skill !== 'curse';      // 巫妖的技能（V0.8）；lichDot = 燃燒、灼燒、黑影這種一跳一跳的
     if (skill === 'execute') {                          // 全員——處刑！落地砸中（落地本身的大特效在 xl 事件）
       FX.blood(hx, hy, dir, 3, true); FX.blood(hx, hy, dir + 0.6, 1.8, true); FX.blood(hx, hy, dir - 0.6, 1.8, true);
       FX.ring(hx, hy, 4, 30, 0.3, '#ffffff'); FX.impact(hx, hy, dir, 2);
@@ -298,6 +304,15 @@
       FX.impact(hx, hy, dir, 1.2);
       Audio.play('shield', hx, hy, undefined, 0.6); Audio.play('dashhit', hx, hy);
       if (mine) { FX.shake(4.5, 0.22); FX.hitstop(0.05); } else if (nearCam(hx, hy, 200)) FX.shake(2, 0.15);
+    } else if (lich) {                                  // 巫妖的技能、引爆咒印（V0.8）：靈火從傷口噴出來；一跳一跳的持續傷害不震動
+      FX.soulHit(hx, hy, dir, Math.min(2.2, 0.5 + dmg / 16), false);
+      if (lichDot) { if (id === me) Audio.play('hit', hx, hy, dmg, 0.5); }
+      else {
+        FX.blood(hx, hy, dir, pow, true);
+        if (ckind === 'gravearms') FX.impact(hx, hy, dir, 1.3);
+        Audio.play(skill === 'curse' ? 'crit' : 'dashhit', hx, hy, undefined, mine ? 0.8 : 0.45);
+        if (mine) { FX.shake(2 + dmg / 12, 0.2); if (dmg >= 20) FX.hitstop(0.04); } else if (nearCam(hx, hy, 200)) FX.shake(1.5, 0.15);
+      }
     } else if (skill === 'charskill') {                 // 角色技能（衝刺撞擊、範圍衝擊）：顏色看那個技能
       var ccol = (ck0 && ck0.color) || '#f2c037';
       FX.blood(hx, hy, dir, pow * 1.2, true);
@@ -338,10 +353,11 @@
       else if (skill === 'bleed') dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#c8102e', 0.85, false);
       else if (river) dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#ff6b7a', 1, false);
       else if (ckind === 'gnaw') dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#ff6b7a', 1.3, false);
+      else if (lich) dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : (skill === 'curse' ? '#f2fff9' : '#5dffc4'), lichDot ? 1 : 1.3, false);
       else if (fin && skill) FX.dmg(hx, hy - 4, dmg + '!', crit ? CRIT_COL : (skill === 'charskill' ? (ckind === 'hurl' ? '#9fd8ff' : '#e5484d') : '#ff8a3c'), skill === 'charskill' ? 2.3 : 1.9);
       else dmgNumber(id, att, dmg, hx, hy, col, 1 + dmg / 60, crit);
     }
-    if (id === me) { if (skill !== 'deathfog' && skill !== 'bleed' && !river) { FX.shake(Math.min(14, 2 + dmg / 10), 0.18); Audio.play('hurt'); } HUD.hurt(dmg); }
+    if (id === me) { if (skill !== 'deathfog' && skill !== 'bleed' && !river && !lichDot) { FX.shake(Math.min(14, 2 + dmg / 10), 0.18); Audio.play('hurt'); } HUD.hurt(dmg); }
     if (att === me && id !== me) {
       hitMark = 0.22; killMark = false; critMark = crit;
       if (combo === 3 || combo === 5 || combo === 10 || (combo > 10 && combo % 5 === 0)) Audio.play('combo', undefined, undefined, combo);
@@ -397,18 +413,24 @@
     switch (type) {
       case 'shot': {
         var wi = e[2], x = e[3], y = e[4], list = e[5], spr = PA.Sprites.weapons[wi];
-        Wp = W[wi]; v = V(id); v.shotT = t;
+        var byShade = e[6] === 2;                          // 陰影射的（V0.8）：x、y 是陰影的位置，本體不做開火的動作
+        Wp = W[wi]; v = V(id); if (!byShade) v.shotT = t;
         if (quiet || !Wp || !list) break;
         var a0 = list[1], kick = Wp.kick || 2, big = Wp.sniper ? 4 : (Wp.pellets > 1 ? 3 : (kick >= 3 ? 2 : 1));
-        for (var i = 0; i < list.length; i += 2) FX.addBullet(list[i], id, wi, x, y, list[i + 1]);
+        for (var i = 0; i < list.length; i += 2) FX.addBullet(list[i], id, wi, x, y, list[i + 1], byShade);
         var ml = spr ? spr.hold + spr.len : 10;
+        if (Wp.rune) {                                     // 卷軸：咒言從卷軸（或陰影）身上飛出去，沒有火光和彈殼
+          FX.runeMuzzle(x + Math.cos(a0) * 8, y + Math.sin(a0) * 8 - 3, a0, byShade);
+          Audio.play('shot', x, y, wi, byShade ? 0.45 : (id === me ? 1 : 0.8));
+          break;
+        }
         if (Wp.stream) FX.streamMuzzle(x + Math.cos(a0) * ml, y + Math.sin(a0) * ml, a0);      // 夜宴：杯口噴出血，沒有火光和彈殼
         else {
           FX.flash(x + Math.cos(a0) * ml, y + Math.sin(a0) * ml, a0, big);
           FX.casing(x + Math.cos(a0) * 4, y + Math.sin(a0) * 4, a0);
         }
         Audio.play('shot', x, y, wi);
-        if (e[6]) {                                       // 瞄準眉心開著打出去的子彈：槍口多一圈紅光
+        if (e[6] === 1) {                                 // 瞄準眉心開著打出去的子彈：槍口多一圈紅光
           FX.ring(x + Math.cos(a0) * ml, y + Math.sin(a0) * ml, 2, 14, 0.18, '#ff3b40');
           FX.sparks(x + Math.cos(a0) * ml, y + Math.sin(a0) * ml, a0, 8, '#ff5a5f');
           Audio.play('headshot', x, y, undefined, id === me ? 1 : 0.7);
@@ -419,7 +441,8 @@
       case 'be': {
         var bw = FX.endBullet(e[1], e[2], e[3], e[4]);
         if (quiet) break;
-        if (e[4] === 0) {
+        if (W[bw] && W[bw].rune) { FX.runeHit(e[2], e[3], false); if (e[4] === 0) Audio.play('wall', e[2], e[3], undefined, 0.3); }      // 咒言打到東西：符文碎掉
+        else if (e[4] === 0) {
           if (W[bw] && W[bw].stream) { FX.splat(e[2], e[3], Math.random() * 6.28); Audio.play('splat', e[2], e[3], undefined, 0.5); }   // 血流打到牆：留一攤血
           else { FX.sparks(e[2], e[3], Math.random() * 6.28, 4); FX.dust(e[2], e[3], 2, 22); Audio.play('wall', e[2], e[3], undefined, 0.6); }
         }
@@ -591,6 +614,16 @@
             FX.frenzy(p.x, p.y);
             Audio.play('chargebig', p.x, p.y, undefined, id === me ? 0.9 : 0.5); Audio.play('charged', p.x, p.y, undefined, id === me ? 0.8 : 0.4);
             if (id === me) { FX.shake(4, 0.25); FX.hitstop(0.04); } else if (nearCam(p.x, p.y, 200)) FX.shake(2, 0.2);
+          } else if (LICH[ck.kind]) {                        // 巫妖的六種技能（V0.8）：身上的施法動作和法陣；留在場上的東西照伺服器的清單畫（FX.drawZones）
+            var ltx = e[6] === undefined ? p.x : e[6], lty = e[7] === undefined ? p.y : e[7], lang = ent ? ent.aim : 0;
+            v.castT = t; v.castDark = false;
+            FX.lichCast(p.x, p.y, false);
+            if (ck.kind === 'firewave') { FX.fireWave(p.x, p.y, lang, ck.arc, ck.range, false); Audio.play('dragon', p.x, p.y, 0.8); }
+            else if (ck.kind === 'whisper') { FX.whisperBurst(p.x, p.y, ck.radius, false); Audio.play('smoke', p.x, p.y); Audio.play('focus', p.x, p.y, undefined, 0.7); }
+            else if (ck.kind === 'gravearms') { FX.armsCall(ltx, lty, ck.radius, false); Audio.play('chargebig', ltx, lty, undefined, 0.9); if (id !== me && nearCam(ltx, lty, ck.radius + 60)) Audio.play('warn'); }
+            else if (ck.kind === 'vortex') { FX.vortexCall(ltx, lty, ck.radius, false); Audio.play('focus', ltx, lty); Audio.play('chargebig', ltx, lty, undefined, 0.6); if (id !== me && nearCam(ltx, lty, ck.radius + 60)) Audio.play('warn'); }
+            else Audio.play('charged', p.x, p.y, undefined, id === me ? 0.9 : 0.6);                 // 恐懼、靈線的大特效在 dr / lk 事件（以位置為準）
+            if (id === me) FX.shake(ck.kind === 'firewave' ? 4 : 2.5, 0.2);
           } else if (ck.kind === 'onslaught') {              // 超速進擊（V0.7.2）：盾前炸開一圈冰藍；之後盾面的光和氣流看旗標（render.js、updateVis）
             FX.onslaught(p.x, p.y, ent ? ent.aim : 0);
             Audio.play('dash', p.x, p.y, undefined, id === me ? 1 : 0.6); Audio.play('charged', p.x, p.y, undefined, id === me ? 0.8 : 0.4);
@@ -613,6 +646,91 @@
             if (id === me && Net.mine && (Net.mine[6] & FL.ALIVE)) HUD.toast(ck.name + '結束' + (e[3] ? '' : '　沒有碰到任何人'), '#aab4c4');
           }
         }
+        break;
+      }
+      // ---------------------------------------------------------------- 巫妖（V0.8）
+      case 'st': {                                        // 換技能組：['st', id, 現在是第幾套]
+        var stc = charOfId(id), stg = stc.sets ? stc.sets.list[e[2] ? 1 : 0] : null;
+        p = posOf(id);
+        if (p && !quiet) { FX.setSwap(p.x, p.y - 2, !!e[2]); Audio.play('swap', p.x, p.y, undefined, id === me ? 1 : 0.5); }
+        if (id === me && stg) HUD.toast(stg.name + '：' + stg.own.filter(Boolean).map(function (k) { return k.key + ' ' + k.name; }).join('　'), stg.color);
+        break;
+      }
+      case 'bk': {                                        // 空間巫術：['bk', id, 出發 x, y, 落點 x, y]
+        v = V(id); v.castT = t; v.castDark = false; v.has = false;
+        if (!quiet) {
+          FX.blink(e[2], e[3], e[4], e[5]);
+          Audio.play('dash', e[2], e[3], undefined, id === me ? 0.9 : 0.6); Audio.play('focus', e[4], e[5], undefined, id === me ? 0.9 : 0.7);
+        }
+        if (id === me) { var bkk = charOfId(id).aux; HUD.toast(bkk ? bkk.name : '瞬移', '#b48cff'); FX.shake(2.5, 0.18); }
+        break;
+      }
+      case 'sc': {                                        // 陰影重複施放：['sc', id, 技能 uid, 陰影 x, y, 指定地點 x, y, 方向]
+        var sck = PA.CHARACTERS.skillByUid(charOfId(id), e[2]), scx = e[3], scy = e[4];
+        if (!sck || quiet) break;
+        FX.lichCast(scx, scy, true);
+        if (sck.kind === 'firewave') { FX.fireWave(scx, scy, e[7] || 0, sck.arc, sck.range, true); Audio.play('dragon', scx, scy, 0.4, 0.5); }
+        else if (sck.kind === 'whisper') { FX.whisperBurst(scx, scy, sck.radius, true); Audio.play('smoke', scx, scy, undefined, 0.5); }
+        else if (sck.kind === 'gravearms') FX.armsCall(e[5], e[6], sck.radius, true);
+        else if (sck.kind === 'vortex') FX.vortexCall(e[5], e[6], sck.radius, true);
+        break;
+      }
+      case 'sd': {                                        // 陰影：['sd', id, 0 被打散 / 1 重新凝聚 / 2 挨打 / 3 跟著瞬移, x, y, …]
+        var sdp = e[2], sdc = charOfId(id).shade;
+        v = V(id);
+        if (sdp === 2) { v.shHurtT = t; if (!quiet) { FX.shadePuff(e[3], e[4], 2); Audio.play('hit', e[3], e[4], 10, 0.4); } break; }
+        if (sdp === 3) { v.shOk = false; if (!quiet) { FX.shadePuff(e[3], e[4], 0); FX.shadePuff(e[5], e[6], 3); } break; }
+        v.shOk = false;
+        if (!quiet) { FX.shadePuff(e[3], e[4], sdp); Audio.play(sdp ? 'charged' : 'smoke', e[3], e[4], undefined, id === me ? 0.8 : 0.4); }
+        if (id === me && sdc && (Net.mine && (Net.mine[6] & FL.ALIVE))) HUD.toast(sdp ? sdc.name + '重新凝聚' : sdc.name + '被打散了　' + sdc.reform + ' 秒後重新凝聚', sdp ? '#b48cff' : '#aab4c4');
+        else if (e[5] === me && !sdp && id !== me) HUD.toast('打散了 ' + nameOf(id) + ' 的' + (sdc ? sdc.name : '陰影'), '#b48cff');
+        break;
+      }
+      case 'mk': {                                        // 刻下咒印：['mk', 被刻的人, 刻的人, 現在幾層]
+        p = posOf(id);
+        if (p && !quiet) FX.markOn(p.x, p.y, e[3] || 1);
+        if (id === me && e[3] === 1) HUD.toast('身上被刻了咒印：被巫妖的技能打中會引爆', '#5dffc4');
+        break;
+      }
+      case 'mkx': {                                       // 引爆咒印：['mkx', 被引爆的人, 引爆的人, 幾層, 格, uid, 冷卻縮短幾秒]
+        var mxn = e[3] || 1, mxk = PA.CHARACTERS.skillByUid(charOfId(e[2]), e[5]), mxc = charOfId(e[2]).curse;
+        p = posOf(id);
+        if (p && !quiet) {
+          FX.markBoom(p.x, p.y, mxn);
+          Audio.play('crit', p.x, p.y, undefined, e[2] === me || id === me ? 1 : 0.5);
+          if (FX.seen(p.x, p.y)) FX.number(p.x, p.y - 20, (mxc ? mxc.name : '咒印') + ' ×' + mxn, '#b8ffe6', 0.95 + 0.1 * mxn);
+        }
+        if (e[2] === me) HUD.toast('引爆咒印 ×' + mxn + (e[6] > 0 && mxk ? '　' + mxk.name + ' 冷卻 −' + e[6] + ' 秒' : ''), '#5dffc4');
+        break;
+      }
+      case 'zh': {                                        // 安息之臂的一隻手：['zh', x, y, 半徑, 幾秒後捶下來, 施放者, 是不是陰影的]
+        if (quiet) break;
+        FX.hand(e[1], e[2], e[3] || 20, e[4] || 0.4, !!e[6]);
+        Audio.play('charge', e[1], e[2], undefined, e[6] ? 0.25 : 0.45);
+        break;
+      }
+      case 'dr': {                                        // 響徹雲霄的恐懼：['dr', x, y, 半徑, 施放者, 是不是陰影的, 打中幾人]
+        var drx = e[1], dry = e[2], drr = e[3] || 150;
+        if (!quiet) {
+          FX.dread(drx, dry, drr, !!e[5]);
+          Audio.play('slambig', drx, dry, undefined, e[5] ? 0.4 : 0.9); Audio.play('focusoff', drx, dry, undefined, e[5] ? 0.4 : 1);
+          if (!e[5]) { if (nearCam(drx, dry, drr)) FX.shake(8, 0.45); else if (nearCam(drx, dry, drr + 200)) FX.shake(3, 0.3); }
+          if (e[4] !== me && !e[5] && nearCam(drx, dry, drr + 40)) Audio.play('warn');
+        }
+        if (e[4] === me && !e[5] && !e[6]) HUD.toast('範圍內沒有人', '#aab4c4');
+        break;
+      }
+      case 'lk': {                                        // 融合之線：['lk', x, y, 半徑, 施放者, 串了幾人, 是不是陰影的]
+        if (!quiet) { FX.tether(e[1], e[2], e[3] || 90, !!e[6]); Audio.play('focus', e[1], e[2], undefined, e[6] ? 0.4 : 0.9); Audio.play('charged', e[1], e[2], undefined, e[6] ? 0.3 : 0.7); }
+        if (e[4] === me && !e[6]) HUD.toast(e[5] ? '靈線串住了 ' + e[5] + ' 人' + (e[5] < 2 ? '（要兩個人以上才會互相傳傷害）' : '') : '沒有串到人', e[5] ? '#b8ffe6' : '#aab4c4');
+        break;
+      }
+      case 'dm': {                                        // 自己的視野變暗：['dm', id, 秒數, 誰放的]
+        if (id === me) { HUD.toast('被黑影罩住了：視野變暗、移動變慢（' + (e[2] || 0) + ' 秒）', '#b48cff'); Audio.play('warn'); }
+        break;
+      }
+      case 'fr': {                                        // 自己陷入混亂：['fr', id, 秒數, 誰放的]
+        if (id === me) { HUD.toast('陷入混亂：受到的傷害增加，無法施放技能（' + (e[2] || 0) + ' 秒）', '#b48cff'); Audio.play('warn'); FX.shake(4, 0.3); }
         break;
       }
       case 'fy': {                                        // 角色的飛行（紅翼蝠王）：['fy', id, 1 起飛, 落點 x, y, 秒數, 起飛 x, y]、[.., 2 落地, x, y]、[.., 0 飛不起來, 還差幾層]
@@ -771,7 +889,8 @@
         }
         var selfKill = killer === id;
         // 角色技能的擊殺：訊息顯示那個角色技能真正的名字（例如「坍縮恐懼」）
-        var dck = dW && dW.skill === 'charskill' && killer ? cskillOf(killer, dW.slot) : null, dlab = dck ? dck.name : '';
+        var dck = dW && dW.skill === 'charskill' && killer ? cskillOf(killer, dW.slot, undefined, dW.set) : null, dlab = dck ? dck.name : '';
+        if (dW && dW.skill === 'curse') { var dcu = killer ? charOfId(killer).curse : null; dlab = dW.name + (dcu ? '（' + dcu.name + '）' : ''); }
         if (dW && dW.skill === 'bleed') { var bek = killer ? PA.CHARACTERS.skillOfKind(charOfId(killer), 'empower') : null; dlab = dW.name + (bek ? '（' + bek.name + '）' : ''); }
         // 倒下的人的角色有死亡效果（黑霧）：冒出來的那一下。之後的霧照伺服器送來的資料畫。
         var dfx = charOfId(id).death;
@@ -871,7 +990,13 @@
         var top = lp ? 40 + Math.min(40, Math.hypot(lp.x1 - lp.x0, lp.y1 - lp.y0) * 0.22) : 40;
         v.airK = ak; v.airH = Math.sin(Math.PI * Math.min(1, ak * 1.04)) * top + (ak > 0.8 ? 0 : 4);
       } else { v.airH = 0; if (v.leap && t - v.leap.t0 > v.leap.dur + 0.5) v.leap = null; }
-      if (hidden) continue;
+      // 巫妖的陰影（V0.8）：伺服器每秒送 30 次位置，這裡補間；離太遠（跟著瞬移、重新凝聚）就直接跳過去
+      if (e.sx !== null && e.sx !== undefined) {
+        var sdx = e.sx - v.shx, sdy = e.sy - v.shy;
+        if (!v.shOk || sdx * sdx + sdy * sdy > 3600) { v.shx = e.sx; v.shy = e.sy; v.shOk = true; }
+        else { var sk0 = 1 - Math.exp(-22 * dt); v.shx += sdx * sk0; v.shy += sdy * sk0; }
+      } else v.shOk = false;
+      if (hidden) { v.pfl = e.fl; continue; }
       if (!v.arcDone && W[v.swingW] && t >= v.swingT + (v.swingBash ? bashOf(e.id).bashWindup : W[v.swingW].windup)) { v.arcDone = true; if (FX.seen(e.x, e.y)) swingFx(e, v); }
       if (!FX.seen(e.x, e.y)) continue;                   // 鏡頭外的人：不產生腳步、滴血、蓄力這些小特效
       if ((e.fl & FL.DOWN) && v.downBy) {                 // 倒地的方向跟著壓制者
@@ -881,7 +1006,7 @@
         FX.fireTrail(e.x, e.y, e.aim, v.dashPow);
         if (t - v.stepT > 0.05) { v.stepT = t; FX.dashTrail(e.x, e.y, e.aim); }
       } else if ((e.fl & FL.DASH) && t - v.stepT > 0.02) { v.stepT = t; FX.dashTrail(e.x, e.y, e.aim); }
-      else if ((e.fl & FL.SPRINT) && moving && t - v.stepT > 0.16) { v.stepT = t; FX.dust(e.x, e.y + 5, 1, 10); }
+      else if ((e.fl & FL.SPRINT) && moving && t - v.stepT > 0.16 && !charOfId(e.id).look.float) { v.stepT = t; FX.dust(e.x, e.y + 5, 1, 10); }      // 漂浮的角色（巫妖）不揚塵
       if (e.hp <= 35 && t - v.dripT > 0.45) { v.dripT = t; FX.drip(e.x, e.y + 3); }          // 低血量：邊走邊滴血
       if (e.fl & FL.CHARGE) {                             // 蓄力中：每個技能有自己的氣場
         var csk = e.act === ACT.CHARGE_EXECUTE ? SK.execute : (e.act === ACT.CHARGE_DRAGON ? SK.dragon : (e.act === ACT.CHARGE_FLAY ? SK.flay : null));
@@ -917,6 +1042,18 @@
         if (e.me && wk > 0.6 && t - v.rumbleT > 0.1) { v.rumbleT = t; FX.shake(0.9, 0.1); }
       }
       if ((e.fl & FL.CHILL) && Math.random() < 0.35) FX.frostMote(e.x, e.y);          // 站在寒氣裡：身上飄冰晶
+      // V0.8（巫妖）：眼窩和卷軸一直冒靈火、陰影拖著黑煙；被窸窣罩住的人頭上纏著黑影、混亂的人冒紫火；剛陷入混亂、剛被靈線串上的那一下
+      var lcd = charOfId(e.id);
+      if (lcd.curse && t - v.lichT > 0.09) {
+        v.lichT = t;
+        FX.lichMote(e.x + Math.cos(e.aim) * 2, e.y - 5, 0);
+        if (v.shOk && Math.random() < 0.6) FX.lichMote(v.shx, v.shy - 3, 1);
+      }
+      if ((e.fl & FL.WHISPER) && Math.random() < 0.35) FX.lichMote(e.x, e.y, 2);
+      if ((e.fl & FL.FEAR) && Math.random() < 0.3) FX.lichMote(e.x, e.y, 3);
+      if ((e.fl & FL.FEAR) && !(v.pfl & FL.FEAR)) FX.dreadHit(e.x, e.y);
+      if ((e.fl & FL.LINK) && !(v.pfl & FL.LINK)) FX.tetherHit(e.x, e.y);
+      v.pfl = e.fl;
       // V0.7.1（吸血鬼）：猩紅之爪的爪子冒猩紅的血氣、飢餓狂暴全身冒黑紅的火、流血的人一直滴血
       if ((e.fl & FL.EMPOWER) && Math.random() < 0.4) FX.mote(e.x + Math.cos(e.aim) * 7, e.y + Math.sin(e.aim) * 7 - 2, 'ember', Math.random() < 0.7 ? '#ff2a3c' : '#ffd0d6');
       if ((e.fl & FL.FRENZY) && Math.random() < 0.55) FX.mote(e.x, e.y, 'ember', Math.random() < 0.5 ? '#ff1f3d' : '#14121c');
@@ -1017,6 +1154,12 @@
     state.smokes = Net.joined ? (Net.smokes || EMPTY) : EMPTY; state.smokeNow = t;
     state.fogs = Net.joined ? (Net.fogs || EMPTY) : EMPTY; state.fogNow = t;
     state.frosts = Net.joined ? (Net.frosts || EMPTY) : EMPTY; state.frostNow = t;
+    // V0.8（巫妖）：留在場上的法術、靈線；每一幀讓它們冒粒子。自己被「古老的窸窣」罩住時畫面暗下來（淡入淡出）
+    state.zones = Net.joined ? (Net.zones || EMPTY) : EMPTY; state.zoneNow = t; state.links = Net.joined ? (Net.links || EMPTY) : EMPTY;
+    if (state.zones.length && !document.hidden) for (var zi = 0; zi < state.zones.length; zi++) FX.zoneFx(state.zones[zi], t);
+    var dmm = Net.joined && Net.me && me && me.alive ? Net.me.dm : null;
+    if (dmm && dmm[0] > 0) { dimSight = dmm[1] || 80; dimK = Math.min(1, dimK + dt * 5, dmm[0] / 0.5); } else dimK = Math.max(0, dimK - dt * 3);
+    if (dimK > 0.01 && me) { dimO.x = me.x; dimO.y = me.y; dimO.sight = dimSight; dimO.k = dimK; state.dim = dimO; } else state.dim = null;
     state.grenades = (Net.joined && Net.grenades && Net.grenades.length) ? Net.grenadeList() : EMPTY;
     if (me && me.alive) { peek.x = me.x; peek.y = me.y; state.peek = peek; } else state.peek = null;
     state.aimPt = (me && me.alive && Input.enabled) ? aimPt : null;
@@ -1054,6 +1197,8 @@
       h.cfu = mm.cfu === undefined ? -1 : mm.cfu;                                           //           那個技能的 uid
       h.em = mm.em || 0; h.emu = mm.emu === undefined ? -1 : mm.emu; h.fz = mm.fz || 0; h.fzu = mm.fzu === undefined ? -1 : mm.fzu;   // 強化武器、飢餓狂暴還剩幾秒（V0.7.1）
       h.od = mm.od || 0; h.odu = mm.odu === undefined ? -1 : mm.odu;                       // 超速進擊還剩幾秒（V0.7.2）
+      // V0.8（巫妖）：vc 附屬技能（V）的冷卻（-1 = 沒有）、gi 現在是第幾套技能組、sr 陰影幾秒後重新凝聚（0 = 在）、shp 陰影還剩多少生命、fe 自己混亂還剩幾秒
+      h.vc = mm.vc === undefined ? -1 : mm.vc; h.gi = Net.setNow(); h.sr = mm.sr || 0; h.shp = mm.sh || 0; h.fe = mm.fe || 0;
       h.skills = Net.skillsNow(); h.cds = Net.cdsNow(); h.ch = mm.ch; h.sk = mm.sk; h.ss = mm.ss === undefined ? -1 : mm.ss; h.fo = mm.fo || 0; h.th = mm.th || null; h.fb = mm.fb || 0; h.cb = mm.cb || 0;
       h.slots = slotList(); h.mode = Net.mode; h.mapName = PA.MAP.name; h.mstate = Net.match.state; h.left = Net.match.left; h.round = Net.match.round;
       h.kills = r ? r.kills : 0; h.deaths = r ? r.deaths : 0; h.room = Net.room; h.ping = Net.ping; h.fps = fps;
@@ -1072,6 +1217,7 @@
     else for (k in vis) { vis[k].has = false; vis[k].downBy = 0; vis[k].grabTarget = 0; }
     state.corpseN = 0; lastNum = {}; FX.reset(); camSnap = true; acc = 0; hitMark = 0; zoomHold = 0;
     state.ents = EMPTY; state.spears.length = 0; spearOf = {};
+    dimK = 0; state.dim = null;
   }
 
   function goMenu(msg) {
