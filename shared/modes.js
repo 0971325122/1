@@ -6,7 +6,8 @@
  *   scoreLimit  先拿到幾次擊殺就獲勝（0 = 不看擊殺數）
  *   damageMult  傷害倍率（所有玩家相同）
  *   guns / melee / skills / throwables / pickups  這個模式允許哪些東西
- *   sequence    武器輪替模式的武器順序（weaponConfig 的武器 id）
+ *               guns: false = 角色的槍不會帶進場（角色一把武器都不剩就改拿拳頭）；
+ *               pickups: true = 彈藥、急救包、護甲、投擲物都會出現 | 'melee' = 只有急救包與護甲 | false = 地上沒有東西
  *   intermission 結算畫面停留秒數，之後自動開下一場
  *   rotateMap   每場結束後是否換下一張地圖
  */
@@ -28,17 +29,10 @@
       guns: true, melee: true, skills: true, throwables: true, pickups: true,
       intermission: 10, rotateMap: true
     },
-    rotation: {
-      id: 'rotation', name: '武器輪替', desc: '每次擊殺就換下一把武器，最先用完整個武器序列的人獲勝。不能用技能和投擲物。',
-      timeLimit: 600, scoreLimit: 0, damageMult: 1,
-      guns: true, melee: true, skills: false, throwables: false, pickups: 'support',   // 只出急救包與彈藥
-      sequence: ['pistol', 'smg', 'shotgun', 'rifle', 'revolver', 'lmg', 'sniper', 'katana', 'fireaxe', 'bat', 'dagger', 'fists'],
-      intermission: 10, rotateMap: true
-    },
     melee: {
-      id: 'melee', name: '近戰競技', desc: '只能用近戰武器和近戰技能，沒有槍也沒有投擲物。先拿到 25 次擊殺的人獲勝。',
+      id: 'melee', name: '近戰競技', desc: '只能用近戰武器和技能，角色的槍不會帶進場，也沒有投擲物。先拿到 25 次擊殺的人獲勝。',
       timeLimit: 300, scoreLimit: 25, damageMult: 1,
-      guns: false, melee: true, skills: true, throwables: false, pickups: 'melee',     // 只出近戰武器、急救包、裝備
+      guns: false, melee: true, skills: true, throwables: false, pickups: 'melee',     // 只出急救包、護甲
       intermission: 10, rotateMap: true
     },
     highdmg: {
@@ -48,6 +42,12 @@
       intermission: 10, rotateMap: true
     }
   };
-  var ORDER = ['ffa', 'timed', 'rotation', 'melee', 'highdmg'];
-  return { list: MODES, order: ORDER, get: function (id) { return MODES.hasOwnProperty(id) ? MODES[id] : null; } };
+  var ORDER = ['ffa', 'timed', 'melee', 'highdmg'];
+  /*
+   * 已經拿掉的模式：只剩名字，給玩家資料、比賽紀錄裡的舊成績顯示用（get() 找不到它們，加入時會換成自由混戰）。
+   *   rotation 武器輪替：V0.7 改成以角色為主（每個角色的武器固定），和「每次擊殺換下一把武器」衝突，拿掉。
+   */
+  var RETIRED = { rotation: '武器輪替（已移除）' };
+  function name(id) { return MODES.hasOwnProperty(id) ? MODES[id].name : (RETIRED.hasOwnProperty(id) ? RETIRED[id] : String(id || '')); }
+  return { list: MODES, order: ORDER, retired: RETIRED, name: name, get: function (id) { return MODES.hasOwnProperty(id) ? MODES[id] : null; } };
 });

@@ -1,14 +1,14 @@
 'use strict';
 /*
- * PIXEL ARENA V0.3 - 電腦對手（單機模式用）
+ * PIXEL ARENA - 電腦對手（單機模式用）
  *
  * 電腦對手跟真人玩家走同一條路：每個 tick 送一筆 [序號, 按鍵, 瞄準角度, 準心距離] 給 room.onInput()，
  * 換武器、裝填、撿補給也是呼叫 room.onSwitch() / onReload() / onUse()，和真人的封包進到同樣的函式。
  * 冷卻、彈藥、傷害、碰撞、視線全部照伺服器原本的規則，電腦對手沒有任何特權。
  * 難度只影響：反應時間、瞄準誤差、轉身速度、視野大小、出技能和丟投擲物的頻率。
  *
- * 技能跟著手上的武器走（V0.3）：拿拳頭用配置裡選的三個拳頭技能，拿匕首用抽筋剝皮，
- * 拿狙擊步槍用瞄準眉心。電腦對手看的是 room.kOf()，跟真人的技能列是同一份。
+ * V0.7 起電腦對手也是選一個角色：武器是角色的專屬武器，Q / E / C 放的是角色的主動技能。
+ * 電腦對手看的是 room.kOf()（沿用武器技能的格子）和 room.cOf()（角色自己的技能），跟真人的技能列是同一份。
  *
  * 用法：
  *   const Bots = require('./bots.js');
@@ -66,23 +66,18 @@ const LEVEL_IDS = ['easy', 'normal', 'hard'];
 // 各種槍想保持的交戰距離（px）
 const BAND = {
   shotgun: [45, 100], smg: [75, 165], pistol: [100, 210], revolver: [110, 220],
-  rifle: [130, 250], lmg: [140, 270], sniper: [190, 380]
+  rifle: [130, 250], lmg: [140, 270], sniper: [190, 380],
+  nightfeast: [70, 170]           // 吸血鬼的夜宴（V0.7.1）：射程短，貼近一點打
 };
 
-// 電腦對手的配置（都會經過 Loadout.normalize，和真人一樣）。k 是「為拳頭選的三個技能」，副手是拳頭才用得到。
+// 電腦對手的配置（都會經過 Loadout.normalize，和真人一樣）：角色 + 投擲物 + 裝備。只用正式角色，輪流出。
 const ARCHETYPES = [
-  { p: 'rifle', s: 'katana', t: 'frag', e: { h: 'helmet', b: 'light_vest', x: 'ammo_rig' } },
-  { p: 'shotgun', s: 'fists', k: ['barrage', 'pound', 'rush'], t: 'smoke', e: { h: 'helmet', b: 'heavy_vest', x: 'mobility' } },
-  { p: 'sniper', s: 'dagger', t: 'flash', e: { h: 'tac_helmet', b: 'light_vest', x: 'ammo_rig' } },
-  { p: 'lmg', s: 'shield', t: 'frag', e: { h: 'helmet', b: 'heavy_vest', x: 'ammo_rig' } },
-  { p: 'smg', s: 'dagger', t: 'flash', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } },
-  { p: 'revolver', s: 'bat', t: 'frag', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } },
-  { p: 'pistol', s: 'fists', k: ['execute', 'dragon', 'rush'], t: 'frag', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } },
-  { p: 'rifle', s: 'polearm', t: 'smoke', e: { h: 'helmet', b: 'light_vest', x: 'ammo_rig' } },
-  { p: 'smg', s: 'fists', k: ['rush', 'barrage', 'dragon'], t: 'frag', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } },
-  { p: 'shotgun', s: 'hammer', t: 'flash', e: { h: 'helmet', b: 'heavy_vest', x: 'mobility' } },
-  { p: 'sniper', s: 'fireaxe', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'ammo_rig' } },
-  { p: 'lmg', s: 'fists', k: ['pound', 'dragon', 'execute'], t: 'frag', e: { h: 'helmet', b: 'heavy_vest', x: 'ammo_rig' } }
+  { c: 'vampire', t: 'frag', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } },
+  { c: 'wendigo', t: 'frag', e: { h: 'helmet', b: 'heavy_vest', x: 'ammo_rig' } },
+  { c: 'vampire', t: 'flash', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } },
+  { c: 'wendigo', t: 'smoke', e: { h: 'tac_helmet', b: 'heavy_vest', x: 'mobility' } },
+  { c: 'vampire', t: 'smoke', e: { h: 'helmet', b: 'heavy_vest', x: 'mobility' } },
+  { c: 'wendigo', t: 'flash', e: { h: 'helmet', b: 'light_vest', x: 'ammo_rig' } }
 ];
 const NAMES = ['鐵鴉', '灰狼', '赤狐', '黑熊', '夜梟', '石蜥', '鋼蠍', '野豬', '雪豹', '毒蛇', '獵鷹', '狂牛', '銀蛛', '鐵鯊', '刺蝟'];
 const NAME_PREFIX = '電腦·';
@@ -457,6 +452,14 @@ class Bot {
       return { bits, move, sprint: false };
     }
     if (p.sk !== 0 || p.fs || p.dash || p.air) return { bits, move: null, sprint: false };   // 出招中：交給伺服器
+    // --- 角色技能進行中 ---
+    if (p.chold) {                                        // 按住瞄準（坍縮）：準心已經跟著目標，按一下子就放開
+      const k = p.chold.k;
+      if (now - p.chold.t0 < 0.3 || (aimErr > 0.2 && now - p.chold.t0 < k.maxHold - 0.3)) bits |= SLOT_BITS[p.chold.slot];
+      return { bits, move: null, sprint: false };
+    }
+    if (p.hw) return { bits, move: dist > p.hw.k.range ? { x: q.x, y: q.y } : null, sprint: false };   // 毀滅之戟蓄力中：準心對著目標，時間到伺服器自己擲出去
+    if (p.bn) return { bits, move: { x: q.x, y: q.y }, sprint: dist > 40 };                           // 永恆血夜施放中：不能攻擊，貼著目標走
 
     // --- 投擲物 ---
     if (ready && this.throwOk && room.mode.throwables !== false && p.thr.id && p.thr.n > 0 && now >= p.thrNext && !invuln && aimErr < 0.25) {
@@ -474,14 +477,24 @@ class Bot {
       }
     }
 
-    // --- 技能：看手上這把武器現在有哪些（拳頭三選、匕首抽筋剝皮、狙擊步槍瞄準眉心） ---
-    if (skills && ready && !invuln && this.skillOk && !p.reloadEnd && !p.swing && now >= p.lockUntil && now >= p.stunUntil && now >= p.swapUntil) {
-      const k = room.kOf(p);
+    // --- 技能：Q / E / C 三格（角色自己的技能、沿用的武器技能） ---
+    // 揮擊中：角色技能照樣可以先按（伺服器會留著，這一下揮完就發動，跟真人一樣；V0.7.1 起利爪連續揮擊時才放得出技能），武器技能等揮完
+    if (skills && ready && !invuln && this.skillOk && !p.reloadEnd && now >= p.lockUntil && now >= p.stunUntil && now >= p.swapUntil) {
+      const k = room.kOf(p), cs = room.cOf(p);
       const clear = () => segClear(room.map, p.x, p.y, q.x, q.y, PR - 1);
       const gunFoe = WEAPONS[q.w] && WEAPONS[q.w].type === 'gun';
       for (let i = 0; i < 3; i++) {
+        if (this.prevBits & SLOT_BITS[i]) continue;
+        const ck = cs[i];
+        if (ck) {
+          if (now < p.ccd[ck.uid !== undefined ? ck.uid : i]) continue;      // 冷卻跟著技能走（跟著武器的技能 uid 從 3 開始）
+          const mv = this.charSkillMove(ck, q, dist, aimErr, clear, now);
+          if (mv) { bits |= SLOT_BITS[i]; this.skillOk = false; this.stats.skills++; return { bits, move: mv.move || null, sprint: false }; }
+          continue;
+        }
+        if (p.swing) continue;
         const id = k[i];
-        if (!id || !SKILLS[id] || now < p.cd[id] || (this.prevBits & SLOT_BITS[i])) continue;
+        if (!id || !SKILLS[id] || now < p.cd[id]) continue;
         const cfg = SKILLS[id];
         let go = false, mv = null;
         if (id === 'barrage' || id === 'pound') {
@@ -525,10 +538,10 @@ class Bot {
         move = this.strafe(toQ, now);
       }
       // 開火
-      const canShoot = ready && !invuln && !busySwap && dist <= w.range * 0.95 && a;
+      const canShoot = ready && !invuln && !busySwap && dist <= w.range * 0.95 && (a || w.noAmmo);     // 不耗彈藥的槍（夜宴）沒有彈藥資料
       const tol = Math.max(3 * D2R, Math.atan2(7, dist)) + (w.pellets > 1 ? 4 * D2R : 0);
       if (canShoot && aimErr <= tol) {
-        if (a.mag <= 0) {
+        if (a && a.mag <= 0) {
           if (a.res > 0 && !p.reloadEnd) { room.onReload(p); this.stats.reloads++; }
         } else if (w.auto) {
           let on = true;
@@ -555,6 +568,32 @@ class Bot {
       }
     }
     return { bits, move, sprint };
+  }
+
+  /*
+   * 角色自己的技能什麼時候放：回傳 null = 現在不放；{ move } = 放（move 是放的同時要怎麼走）。
+   * 每一種 kind 一條簡單的規則，新角色用現有的 kind 就不用改這裡。
+   */
+  charSkillMove(k, q, dist, aimErr, clear, now) {
+    const p = this.p, room = this.room;
+    switch (k.kind) {
+      case 'bloodnight':                                  // 層數夠、目標在血河的範圍內
+        return p.bf && p.bf.n >= k.cost && dist <= k.radius * 0.75 && room.map.lineOfSight(p.x, p.y, q.x, q.y) ? { move: { x: q.x, y: q.y } } : null;
+      case 'hurl':                                        // 武器在手上、目標在擲得到的距離、中間沒有牆
+        return !p.thrown && dist >= k.minRange && dist <= k.range - 10 && aimErr < 0.12 && clear() ? { move: null } : null;
+      case 'collapse':                                    // 按住瞄準：目標在圓圈搆得到的地方
+        return dist <= k.range + k.radius * 0.5 ? { move: null } : null;
+      case 'dash':                                        // 有傷害的衝刺：對準了、路上沒牆；純位移的衝刺不用
+        return k.damage > 0 && dist >= 30 && dist <= k.distance - 8 && aimErr < 0.12 && clear() ? { move: null } : null;
+      case 'heal': return p.hp < p.maxHp * 0.5 ? { move: null } : null;
+      case 'buff': return dist < 160 ? { move: { x: q.x, y: q.y } } : null;
+      case 'blast': return dist <= k.radius * 0.8 && room.map.lineOfSight(p.x, p.y, q.x, q.y) ? { move: null } : null;
+      // V0.7.1（吸血鬼）：強化武器——快貼上去的時候開；換血——血少或餓了；狂暴——目標在射程內、中間沒牆
+      case 'empower': return dist < 70 && room.map.lineOfSight(p.x, p.y, q.x, q.y) ? { move: { x: q.x, y: q.y } } : null;
+      case 'transfuse': return p.bf && p.bf.n >= k.minCost && (p.hp < p.maxHp * 0.55 || p.bf.stage > 0) ? { move: null } : null;
+      case 'frenzy': return WEAPONS[p.w].type === 'gun' && dist <= WEAPONS[p.w].range * 0.85 && clear() ? { move: null } : null;
+    }
+    return null;
   }
 
   awayDir(toQ) {
@@ -592,7 +631,7 @@ class Bot {
     for (const i of p.slots) {
       const w = WEAPONS[i];
       if (!room.canCarry(p, i)) continue;
-      if (w.type === 'gun') { const a = p.ammo[i]; if (a && a.mag + a.res > 0) gun = i; }
+      if (w.type === 'gun') { const a = p.ammo[i]; if (w.noAmmo || (a && a.mag + a.res > 0)) gun = i; }
       else if (w.type === 'melee' && (melee < 0 || w.range > WEAPONS[melee].range)) melee = i;
     }
     let want = p.w;
@@ -605,14 +644,6 @@ class Bot {
         else if (dist > 80) this.preferMelee = false;
         const a = p.ammo[gun];
         if (a && a.mag === 0 && p.reloadEnd && dist < 60) this.preferMelee = true;
-        // 副手有技能（拳頭、匕首）而且技能好了：距離合適就先換過去放技能
-        if (!this.preferMelee && room.mode.skills !== false && this.skillOk && dist < 125 && dist > 25) {
-          const mk = W.skillsFor(melee, p.fk);
-          for (const id of mk) {
-            if (!id || now < p.cd[id]) continue;
-            if ((id === 'dragon' && dist < 110) || (id === 'rush' && dist > 45 && dist < 105) || (id === 'flay' && dist < 60)) { this.preferMelee = true; break; }
-          }
-        }
         want = this.preferMelee ? melee : gun;
       } else want = gun >= 0 ? gun : (melee >= 0 ? melee : p.w);
       if (cur.type === 'melee' && want === p.w) return;
@@ -683,7 +714,6 @@ class Bot {
         if (it.kind === KIND.med && needHp) consider(it.x, it.y, false, 0);
         else if (it.kind === KIND.ammo && needAmmo) consider(it.x, it.y, false, 20);
         else if (it.kind === KIND.armor && needArmor) consider(it.x, it.y, false, 140);
-        else if (it.kind === KIND.weapon && needAmmo && WEAPONS[it.sub] && WEAPONS[it.sub].type === 'gun' && room.canCarry(p, it.sub) === false && room.mode.guns !== false && !room.mode.sequence) consider(it.x, it.y, true, 80);
       }
     }
     return best;
@@ -697,15 +727,6 @@ class Bot {
       if (now < room.supplyAt[i]) continue;
       const s = map.supplies[i];
       if (Math.hypot(s.x - p.x, s.y - p.y) <= CFG.SUPPLY_RADIUS - 1) { near = true; break; }
-    }
-    if (!near && room.items.size) {
-      const gunIdx = p.slots ? p.slots.find((i) => WEAPONS[i].type === 'gun') : undefined;
-      const ga = gunIdx !== undefined ? p.ammo[gunIdx] : null;
-      if (ga && ga.mag + ga.res === 0) {
-        for (const it of room.items.values()) {
-          if (it.kind === KIND.weapon && WEAPONS[it.sub].type === 'gun' && Math.hypot(it.x - p.x, it.y - p.y) <= CFG.WEAPON_PICK_RADIUS - 1) { near = true; break; }
-        }
-      }
     }
     if (near) { room.onUse(p); this.useAt = now + 0.5; this.stats.uses++; }
   }

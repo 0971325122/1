@@ -74,7 +74,8 @@
     8: function (d) { noise(d, { dur: 0.28, f0: 2600, f1: 240, vol: 1.0 }); tone(d, { dur: 0.2, f0: 150, f1: 45, wave: 'sine', vol: 0.8 }); noise(d, { dur: 0.06, f0: 1800, f1: 1200, type: 'bandpass', q: 3, vol: 0.4 }, 0.34); }, // 霰彈：轟一聲加上膛
     14: function (d) { noise(d, { dur: 0.05, f0: 7400, f1: 2200, vol: 0.55 }); tone(d, { dur: 0.04, f0: 560, f1: 200, wave: 'square', vol: 0.24 }); noise(d, { dur: 0.02, f0: 3000, f1: 2600, type: 'bandpass', q: 6, vol: 0.2 }, 0.03); },   // 衝鋒槍：又尖又碎，帶一點機件聲
     15: function (d) { noise(d, { dur: 0.13, f0: 4200, f1: 520, vol: 0.85 }); tone(d, { dur: 0.11, f0: 210, f1: 58, wave: 'sawtooth', vol: 0.5 }); tone(d, { dur: 0.09, f0: 120, f1: 50, wave: 'sine', vol: 0.5 }); noise(d, { dur: 0.03, f0: 2200, f1: 1600, type: 'bandpass', q: 5, vol: 0.25 }, 0.06); }, // 輕機槍：低沉厚重，後面跟著彈鏈聲
-    16: function (d) { noise(d, { dur: 0.2, f0: 4600, f1: 420, vol: 0.95 }); tone(d, { dur: 0.16, f0: 300, f1: 62, wave: 'triangle', vol: 0.75 }); tone(d, { dur: 0.05, f0: 1500, f1: 700, wave: 'square', vol: 0.18 }); noise(d, { dur: 0.3, f0: 1200, f1: 260, vol: 0.2, attack: 0.05 }, 0.04); } // 左輪：比手槍響、有金屬的「鏘」跟回音
+    16: function (d) { noise(d, { dur: 0.2, f0: 4600, f1: 420, vol: 0.95 }); tone(d, { dur: 0.16, f0: 300, f1: 62, wave: 'triangle', vol: 0.75 }); tone(d, { dur: 0.05, f0: 1500, f1: 700, wave: 'square', vol: 0.18 }); noise(d, { dur: 0.3, f0: 1200, f1: 260, vol: 0.2, attack: 0.05 }, 0.04); }, // 左輪：比手槍響、有金屬的「鏘」跟回音
+    35: function (d) { noise(d, { dur: 0.07, f0: 1500, f1: 360, vol: 0.4 }); tone(d, { dur: 0.06, f0: 300, f1: 140, wave: 'sine', vol: 0.28 }); noise(d, { dur: 0.05, f0: 900, f1: 620, type: 'bandpass', q: 4, vol: 0.16 }, 0.02); }   // 夜宴（V0.7.1）：濕濕的「噗」一聲，射出去的是血
   };
 
   // 揮擊的風聲：先放 V0.1 的那一段，再依武器疊上自己的特徵
@@ -142,6 +143,7 @@
     release: function (d) { noise(d, { dur: 0.22, f0: 300, f1: 1500, type: 'bandpass', q: 1, vol: 0.6, attack: 0.08 }); },
     shield: function (d) { tone(d, { dur: 0.16, f0: 1250, f1: 720, wave: 'square', vol: 0.3 }); tone(d, { dur: 0.22, f0: 1870, f1: 1500, wave: 'triangle', vol: 0.25 }); noise(d, { dur: 0.05, f0: 4000, f1: 1500, vol: 0.4 }); },
     wall: function (d) { noise(d, { dur: 0.045, f0: 3200, f1: 900, type: 'bandpass', q: 2, vol: 0.4 }); },
+    splat: function (d) { noise(d, { dur: 0.06, f0: 1100, f1: 300, vol: 0.35 }); tone(d, { dur: 0.04, f0: 180, f1: 90, wave: 'sine', vol: 0.2 }); },   // 血流打到牆（V0.7.1）
     reload: function (d, a) {
       var w = PA.WEAPONS[a], dur = (w && w.reload) || PA.WEAPONS[5].reload;
       if (RELOAD[a]) RELOAD[a](d, dur); else reloadBase(d, dur);

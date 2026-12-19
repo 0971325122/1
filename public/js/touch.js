@@ -1,13 +1,13 @@
 /*
- * PIXEL ARENA - 手機觸控操作（V0.2.1；V0.3 技能跟著武器走）
+ * PIXEL ARENA - 手機觸控操作（V0.2.1；V0.7 起技能跟著角色）
  *
  *   左半邊螢幕：浮動搖桿移動（手指按在哪裡，搖桿就出現在哪裡；推到底而且沒在攻擊 = 衝刺）
  *   右下大圓：攻擊搖桿。按住 = 攻擊／射擊；拖曳 = 手動瞄準；不拖曳 = 自動瞄準畫面上最近、看得到的敵人
- *   圍在攻擊搖桿旁邊：三個技能欄（顯示手上這把武器的技能；按住蓄力、放開發動，跟鍵盤一樣；
+ *   圍在攻擊搖桿旁邊：三個技能欄（角色的 Q / E / C，沒有技能的格子不顯示；按住蓄力、放開發動，跟鍵盤一樣；
  *                     按住時往外拖 = 手動瞄準，全員——處刑！拖得越遠落點越遠；蓄力中把手指拖到上方的「取消」再放開 = 取消）、
  *                     投擲（拖曳瞄準，拖短一點 = 輕拋）、換武器、裝填、舉盾／穩定瞄準（切換）、
- *                     角色專屬技能（V0.4；角色有技能才出現，在按鈕群的左上角）
- *   走到補給箱或地上的武器旁邊會出現「補給／撿起」按鈕；左上角是設定，點上方比分看完整排行，點武器欄直接換武器
+ *                     角色的飛行（V0.5.4；角色會飛才出現）。V0.4 ~ V0.6 另外有一顆角色技能鈕（V），V0.7 併進三個技能欄
+ *   走到補給箱旁邊會出現「補給」按鈕（V0.7 起地上沒有武器可以撿）；左上角是設定，點上方比分看完整排行，點武器欄直接換武器
  *
  * 觸控和鍵盤滑鼠一樣，只把「這一步按了什麼」與瞄準角度交給 PA.Input → PA.Net，命中、傷害、技能全部仍由伺服器判定。
  * 「自動瞄準」只是幫手指決定瞄準角度：對象只從伺服器已經送到這台裝置、畫面上看得到的玩家裡挑（被煙霧或閃光藏住的人本來就不會送來）。
@@ -35,14 +35,13 @@
   var fs = { id: -1, sx: 0, sy: 0, dx: 0, dy: 0, drag: false, ang: 0 };       // 攻擊搖桿
   var th = { id: -1, sx: 0, sy: 0, dx: 0, dy: 0, drag: false, lob: false };   // 投擲
   var sk = [-1, -1, -1];                                                      // 三個技能欄目前按著的手指
-  var cs = -1;                                                                // 角色技能鈕目前按著的手指
   var fy = -1;                                                                // 飛行鈕目前按著的手指
   var overCancel = false, cancelShown = false;                                // 蓄力中手指是不是拖到「取消」上面
   var kd = [{ sx: 0, sy: 0, dx: 0, dy: 0, drag: false }, { sx: 0, sy: 0, dx: 0, dy: 0, drag: false }, { sx: 0, sy: 0, dx: 0, dy: 0, drag: false }];   // 技能鈕的拖曳（手動瞄準）
   var SKILL_DEAD = 0.35;      // 技能鈕：拖超過半徑的這個比例才算手動瞄準
-  var latch = { fire: false, k: [false, false, false], thr: false, cs: false, fly: false, cancel: false };   // 點一下就放開也至少送出一步
+  var latch = { fire: false, k: [false, false, false], thr: false, fly: false, cancel: false };   // 點一下就放開也至少送出一步
   var hold = { until: 0, a: 0, L: 110, lob: false, skill: false };
-  var curSkills = [null, null, null];                                         // 三個技能鈕現在各是哪個技能
+  var curSkills = [null, null, null];                                         // 三個技能鈕現在各是哪個技能（PA.slotSkills 的格式）
   var alt = false, aimA = 0, targetId = 0, thCode = 0, curW = -1;
   var view = { me: null, ents: null, cam: null, mp: null, w: -1 };
   var last = {};
@@ -103,15 +102,15 @@
 
   function resetPointers() {
     mv.id = -1; mv.mag = 0; fs.id = -1; fs.drag = false; th.id = -1; th.drag = false;
-    sk[0] = sk[1] = sk[2] = -1; cs = -1; fy = -1; overCancel = false;
-    latch.fire = latch.thr = latch.cs = latch.fly = latch.cancel = false; latch.k[0] = latch.k[1] = latch.k[2] = false;
+    sk[0] = sk[1] = sk[2] = -1; fy = -1; overCancel = false;
+    latch.fire = latch.thr = latch.fly = latch.cancel = false; latch.k[0] = latch.k[1] = latch.k[2] = false;
     hold.until = 0; targetId = 0;
     if (!built) return;
     showMoveAtRest();
     knob(el.fireKnob, 0, 0);
     cls(el.fire, 'down', false); cls(el.thr, 'down', false); cls(el.move, 'down', false); cls(el.move, 'sprint', false);
     for (var i = 0; i < 3; i++) cls(el.k[i], 'down', false);
-    cls(el.cs, 'down', false); cls(el.fly, 'down', false); showCancel(false);
+    cls(el.fly, 'down', false); showCancel(false);
   }
 
   // ------------------------------------------------------------------ 建立按鈕
@@ -142,7 +141,6 @@
     el.fireIcon = mk('canvas', null, null, el.fireKnob); el.fireIcon.width = 28; el.fireIcon.height = 28;
 
     el.k = [iconButton('touch-k0', L), iconButton('touch-k1', L), iconButton('touch-k2', L)];
-    el.cs = iconButton('touch-cs', L); cls(el.cs, 'hidden', true);          // 角色專屬技能（角色有技能才顯示）
     el.fly = iconButton('touch-fly', L); cls(el.fly, 'hidden', true);        // 角色的飛行（有飛行的角色才顯示）
     el.cancel = mk('div', 'touch-cancel', 'tpill cancel hidden', L); el.cancel.textContent = '✕ 取消';   // 蓄力中拖到這裡放開 = 取消
     el.thr = iconButton('touch-throw', L);
@@ -245,7 +243,7 @@
       knob(el.fireKnob, 0, 0); cls(el.fire, 'down', false);
     });
 
-    // ---- 三個技能欄：按著就送出按住（蓄力），放開就放開。按住時往外拖 = 手動決定方向（全員——處刑！還決定落點多遠）
+    // ---- 三個技能欄（角色的主動技能）：按著就送出按住（蓄力），放開就放開。按住時往外拖 = 手動決定方向（有落點的技能還決定多遠）
     [0, 1, 2].forEach(function (i) {
       var b = el.k[i];
       track(b, function (e) {
@@ -302,16 +300,6 @@
       aimA = a; latch.thr = true;
     });
 
-    // ---- 角色專屬技能：按一下就發動（衝刺類的方向跟攻擊搖桿一樣：自動對準最近的敵人，或沿用最後的瞄準方向）
-    track(el.cs, function (e) {
-      if (!enabled || cs >= 0 || el.cs.classList.contains('hidden')) return false;
-      cs = e.pointerId; latch.cs = true; cls(el.cs, 'down', true);
-      return true;
-    }, null, function (e) {
-      if (e.pointerId !== cs) return;
-      cs = -1; cls(el.cs, 'down', false);
-    });
-
     // ---- 角色的飛行：按一下就飛（方向跟攻擊搖桿一樣）
     track(el.fly, function (e) {
       if (!enabled || fy >= 0 || el.fly.classList.contains('hidden')) return false;
@@ -342,7 +330,7 @@
     });
   }
   // 這一格現在是不是「按住蓄力」的技能
-  function holdSkill(i) { var d = curSkills[i] && PA.SKILLS ? PA.SKILLS[curSkills[i]] : null; return !!d && !!d.hold; }
+  function holdSkill(i) { var d = curSkills[i]; return !!d && !!d.hold; }
   function showCancel(on) {
     on = !!on; cancelShown = on;
     if (!el.cancel) return;
@@ -400,10 +388,12 @@
     return best;
   }
 
-  // 技能鈕拖曳的方向與距離：全員——處刑！把拖曳長度換成落點距離（拖到底 = 最遠），其他技能只看方向
+  // 技能鈕拖曳的方向與距離：有落點的技能（全員——處刑！、毀滅之戟、坍縮）把拖曳長度換成落點距離（拖到底 = 最遠），其他技能只看方向
   function skillAim(i) {
-    var d = kd[i], len = Math.sqrt(d.dx * d.dx + d.dy * d.dy), ex = PA.SKILLS && PA.SKILLS.execute, L = 90;
-    if (ex && curSkills[i] === 'execute') L = ex.rangeMin + (ex.rangeMax - ex.rangeMin) * clamp((len - S.B * SKILL_DEAD) / (S.B * 2.2), 0, 1);
+    var d = kd[i], len = Math.sqrt(d.dx * d.dx + d.dy * d.dy), ex = PA.SKILLS && PA.SKILLS.execute, L = 90, cur = curSkills[i];
+    var f = clamp((len - S.B * SKILL_DEAD) / (S.B * 2.2), 0, 1), K = cur && cur.k;
+    if (ex && cur && cur.id === 'execute') L = ex.rangeMin + (ex.rangeMax - ex.rangeMin) * f;
+    else if (K && K.range > 0) L = (K.minRange || 0) + (K.range - (K.minRange || 0)) * f;
     return { a: Math.atan2(d.dy, d.dx), L: L };
   }
   function draggedSkill() { for (var i = 0; i < 3; i++) if (sk[i] >= 0 && kd[i].drag) return i; return -1; }
@@ -415,7 +405,7 @@
     for (i = 0; ents && i < ents.length; i++) if (ents[i].me) { me = ents[i]; break; }
     view.me = me; view.ents = ents; view.cam = cam; view.mp = mp; view.w = w;
     var t = nowS(), wp = W[w], steady = alt && wp && wp.sniper, a = aimA, L = steady ? 200 : 64, tg = null;
-    var wants = fs.id >= 0 || latch.fire || th.id >= 0 || sk[0] >= 0 || sk[1] >= 0 || sk[2] >= 0 || latch.k[0] || latch.k[1] || latch.k[2] || cs >= 0 || latch.cs;
+    var wants = fs.id >= 0 || latch.fire || th.id >= 0 || sk[0] >= 0 || sk[1] >= 0 || sk[2] >= 0 || latch.k[0] || latch.k[1] || latch.k[2];
     var ds = draggedSkill(), ACT = PA.ACT || {}, exe = PA.SKILLS && PA.SKILLS.execute;
     var leaping = !!(me && exe && me.act === ACT.CHARGE_EXECUTE);
     if (t < hold.until) { a = hold.a; L = hold.L; }
@@ -427,6 +417,11 @@
     else if (me && me.act === ACT.CHAR_HOLD && view.cs) {      // 按住角色技能瞄準（坍縮）：圓圈自動對準最近的敵人，沒有就放在前方
       if (enabled && Settings.data.autoAim && (tg = pickTarget(view.cs.range + view.cs.radius))) { a = Math.atan2(tg.y - me.y, tg.x - me.x); L = Math.hypot(tg.x - me.x, tg.y - me.y); targetId = tg.id; }
       else L = Math.min(view.cs.range, 100);
+    }
+    else if (me && me.act === ACT.CHAR_WIND && view.hk) {      // 毀滅之戟蓄力中（沒拖曳）：落點自動對準最近的敵人，沒有就丟最遠
+      var hk = view.hk;
+      if (enabled && Settings.data.autoAim && (tg = pickTarget(hk.range + 10))) { a = Math.atan2(tg.y - me.y, tg.x - me.x); L = clamp(Math.hypot(tg.x - me.x, tg.y - me.y), hk.minRange, hk.range); targetId = tg.id; }
+      else L = hk.range;
     }
     else if (th.id >= 0 && th.drag) { a = Math.atan2(th.dy, th.dx); L = throwDist(thCode, th.lob); }
     else if (fs.id >= 0 && fs.drag) { a = fs.ang; L = steady ? 200 : 90; targetId = 0; }
@@ -454,12 +449,11 @@
     if (alt && altUsable()) b |= IN.ALT;
     var holding = sk[0] >= 0 || sk[1] >= 0 || sk[2] >= 0;
     for (var i = 0; i < 3; i++) if (sk[i] >= 0 || latch.k[i]) b |= SLOT_BITS[i];
-    if (cs >= 0 || latch.cs) b |= IN.CSKILL;
     if (latch.fly) b |= IN.FLY;
     if (latch.thr) b |= IN.THROW;
     if (nowS() < hold.until && !hold.skill) { b &= ~IN.ALT; if (hold.lob && !holding) b |= IN.ALT; }   // 投擲那一刻：ALT 只代表要不要輕拋（蓄力中不送，免得被當成取消）
     if (latch.cancel) b |= IN.ALT;                         // 蓄力中拖到「取消」放開：跟鍵盤的右鍵一樣
-    latch.fire = latch.thr = latch.cs = latch.fly = latch.cancel = false; latch.k[0] = latch.k[1] = latch.k[2] = false;
+    latch.fire = latch.thr = latch.fly = latch.cancel = false; latch.k[0] = latch.k[1] = latch.k[2] = false;
     return b;
   }
 
@@ -498,7 +492,7 @@
       if (last.altText !== at) { last.altText = at; el.altText.textContent = at; }
     }
     cls(el.alt, 'on', alt && altOk);
-    var gun = !!wp && wp.type === 'gun';
+    var gun = !!wp && wp.type === 'gun' && !wp.noAmmo;                         // 不耗彈藥的槍（夜宴）沒有裝填鈕
     if (last.gun !== gun) { last.gun = gun; cls(el.reload, 'hidden', !gun); }
     if (gun) {
       var rv = h.rl > 0 ? Math.round((1 - h.rl) * 100) : 0;
@@ -506,44 +500,35 @@
       cls(el.reload, 'low', h.mag <= Math.ceil(wp.mag * 0.25));
     }
 
-    // 技能欄
+    // 技能欄（角色的主動技能，Q / E / C 三格；角色沒有的格子是空的）
     var skills = h.skills || [], cds = h.cds || [], charging = h.sk === 1, ss = h.ss === undefined ? -1 : h.ss, fo = h.fo || 0;
+    var cid = h.char ? h.char.id : '', cfs = h.cfs === undefined ? -1 : h.cfs, cfu = h.cfu === undefined ? -1 : h.cfu, cfOn = (h.cf || 0) > 0;
+    view.cs = h.char ? PA.CHARACTERS.holdSkill(h.char) : null;               // 按住瞄準的角色技能（坍縮）：自動瞄準用
+    view.hk = h.char ? PA.CHARACTERS.skillOfKind(h.char, 'hurl') : null;     // 毀滅之戟：蓄力中自動瞄準用
     for (i = 0; i < 3; i++) {
-      id = skills[i] || null; def = id && PA.SKILLS ? PA.SKILLS[id] : null; curSkills[i] = id;
+      def = skills[i] || null; id = def ? def.sig : ''; curSkills[i] = def;
       var b = el.k[i];
       if (last['k' + i] !== id) {
         last['k' + i] = id;
-        if (def) drawIcon(b.cv, 'skill', id); else clearIcon(b.cv);
+        if (def) drawIcon(b.cv, def.id ? 'skill' : 'cskill', def.id || (cid + ':' + (def.k && def.k.uid !== undefined ? def.k.uid : i))); else clearIcon(b.cv);
         cls(b, 'empty', !def);
         b.title = def ? def.name : '';
       }
       cd = def ? Math.max(0, cds[i] || 0) : 0;
-      var ch = def ? Math.round(Math.min(1, cd / def.cooldown) * 100) : 0;
+      var ch = def && def.cooldown ? Math.round(Math.min(1, cd / def.cooldown) * 100) : 0;
       if (last['cd' + i] !== ch) { last['cd' + i] = ch; b.cd.style.height = ch + '%'; }
-      var nt = cd > 0.05 ? (cd >= 1 ? String(Math.ceil(cd)) : cd.toFixed(1)) : '';
+      var kk = def ? def.k : null, need = !kk ? 0 : (kk.kind === 'transfuse' ? kk.minCost : (kk.cost || 0));
+      var lack = need ? Math.max(0, need - (h.bl || 0)) : 0;                                   // 要消耗層數的技能（永恆血夜、體液循環）：層數不夠就不亮，按鈕上寫還差幾層
+      var timed = !kk ? 0 : (kk.uid === h.emu && h.em > 0 ? h.em : (kk.uid === h.fzu && h.fz > 0 ? h.fz : 0));   // 猩紅之爪、飢餓狂暴作用中（V0.7.1）
+      var mine = !!kk && ((cfOn && (cfu >= 0 ? kk.uid === cfu : cfs === i)) || timed > 0);
+      var nt = cd > 0.05 ? (cd >= 1 ? String(Math.ceil(cd)) : cd.toFixed(1)) : (lack > 0 && !mine ? '-' + lack : '');
       if (last['n' + i] !== nt) { last['n' + i] = nt; b.num.textContent = nt; }
-      cls(b, 'ready', !!def && cd <= 0.05 && h.sk === 0 && h.alive);
-      cls(b, 'held', !!def && ((!!def.hold && charging && (ss < 0 || ss === i)) || (!!def.toggle && fo > 0)));
-      cls(b, 'charged', !!def && !!def.hold && charging && (ss < 0 || ss === i) && h.ch >= 1);
-    }
-
-    // 角色專屬技能：角色有技能才顯示
-    var ck = (h.char && h.char.skill && h.cc >= 0) ? h.char.skill : null, ckId = ck ? h.char.id : '';
-    view.cs = ck;
-    if (last.cs !== ckId) {
-      last.cs = ckId;
-      cls(el.cs, 'hidden', !ck);
-      if (ck) drawIcon(el.cs.cv, 'cskill', ckId); else clearIcon(el.cs.cv);
-      el.cs.title = ck ? ck.name : '';
-    }
-    if (ck) {
-      var ccd = Math.max(0, h.cc || 0), cch = Math.round(Math.min(1, ccd / ck.cooldown) * 100);
-      if (last.csCd !== cch) { last.csCd = cch; el.cs.cd.style.height = cch + '%'; }
-      var lack = ck.cost ? Math.max(0, ck.cost - (h.bl || 0)) : 0;            // 要消耗層數的技能（永恆血夜）：層數不夠就不亮，按鈕上寫還差幾層
-      var cnt2 = ccd > 0.05 ? (ccd >= 1 ? String(Math.ceil(ccd)) : ccd.toFixed(1)) : (lack > 0 && !(h.cf > 0) ? '-' + lack : '');
-      if (last.csN !== cnt2) { last.csN = cnt2; el.cs.num.textContent = cnt2; }
-      cls(el.cs, 'ready', ccd <= 0.05 && h.sk === 0 && h.alive && lack <= 0 && !(h.cf > 0));
-      cls(el.cs, 'held', (h.cf || 0) > 0);
+      cls(b, 'ready', !!def && cd <= 0.05 && h.sk === 0 && h.alive && lack <= 0 && !mine);
+      if (def && def.k) { cls(b, 'held', mine); cls(b, 'charged', false); }
+      else {
+        cls(b, 'held', !!def && ((!!def.hold && charging && (ss < 0 || ss === i)) || (!!def.toggle && fo > 0)));
+        cls(b, 'charged', !!def && !!def.hold && charging && (ss < 0 || ss === i) && h.ch >= 1);
+      }
     }
 
     // 角色的飛行：有飛行的角色才顯示；沒有血宴時不亮
@@ -584,7 +569,7 @@
       el.swap.title = next >= 0 && W[next] ? '換成' + W[next].name : '';
     }
 
-    // 情境按鈕：補給、撿武器
+    // 情境按鈕：補給箱
     var txt = pr && h.alive ? pr.text : '';
     if (last.use !== txt) { last.use = txt; el.use.textContent = txt; cls(el.use, 'hidden', !txt); if (txt) layoutUse(); }
   }
@@ -613,10 +598,9 @@
     var ring2 = [el.thr, el.swap, el.reload, el.alt], ang2 = [188, 218, 248, 278];
     for (i = 0; i < ring1.length; i++) { a = ang1[i] * Math.PI / 180; place(ring1[i], cx + Math.cos(a) * d1, cy + Math.sin(a) * d1, B, B); }
     for (i = 0; i < ring2.length; i++) { a = ang2[i] * Math.PI / 180; place(ring2[i], cx + Math.cos(a) * d2, cy + Math.sin(a) * d2, B, B); }
-    // 第三圈：角色技能鈕在左上（225°）；蓄力時的「取消」在正上方
-    var d3 = d2 + B + gap, a3 = 225 * Math.PI / 180, cw = B * 1.7, chh = B * 0.8;
-    place(el.cs, cx + Math.cos(a3) * d3, cy + Math.sin(a3) * d3, B, B);
-    var a4 = 196 * Math.PI / 180;                          // 飛行鈕：第三圈的左邊
+    // 第三圈：飛行鈕在左邊（196°）；蓄力時的「取消」在正上方
+    var d3 = d2 + B + gap, cw = B * 1.7, chh = B * 0.8;
+    var a4 = 196 * Math.PI / 180;
     place(el.fly, cx + Math.cos(a4) * d3, cy + Math.sin(a4) * d3, B, B);
     place(el.cancel, Math.min(cx, w - S.r - pad - cw / 2), Math.max(S.t + pad + chh / 2, cy - d3 - chh * 0.2), cw, chh);
     S.useX = cx - d2 - B * 0.5 - 8; S.useY = cy - d1;

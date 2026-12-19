@@ -1,8 +1,10 @@
 /*
- * PIXEL ARENA - 大廳：模式與地圖選擇、Loadout 配置、武器圖鑑、排行榜、玩家資料
+ * PIXEL ARENA - 大廳：模式與地圖選擇、Loadout 配置（角色＋裝備＋投擲物）、圖鑑、排行榜、玩家資料
+ *
+ * V0.7 起以角色為主：武器、數值、被動和主動技能（Q / E / C）都跟著角色，配置只選角色、裝備和投擲物。
  *
  * 這個檔案只負責畫面與選擇，不決定任何戰鬥結果：
- *   - 所有數值都直接讀 shared/weapons.js（PA.WEAPONS / PA.SKILLS / PA.THROWABLES / PA.EQUIPMENT），不在這裡另外寫一份
+ *   - 所有數值都直接讀 shared/characters.js（PA.CHARACTERS）和 shared/weapons.js（PA.WEAPONS / PA.SKILLS / PA.THROWABLES / PA.EQUIPMENT），不在這裡另外寫一份
  *   - 配置用 PA.Loadout.normalize 預先整理，但伺服器才是裁判：存檔與加入時伺服器會再整理一次，以它回的為準
  *   - 排行榜與玩家資料只顯示伺服器回來的東西；沒有資料就寫「還沒有資料」，不補假資料
  *   - 玩家可以輸入的文字（暱稱、配置名稱、稱號）一律用 textContent 寫入
@@ -15,23 +17,32 @@
   'use strict';
   var PA = window.PA = window.PA || {};
   var CFG = PA.CFG || {}, W = PA.WEAPONS || [], SK = PA.SKILLS || {}, TH = PA.THROWABLES || {}, EQ = PA.EQUIPMENT || {};
-  var LO = PA.LOADOUT || { skillSlots: 3, presetMax: 6, presetNameMax: 12, examples: [] };
+  var LO = PA.LOADOUT || { presetMax: 6, presetNameMax: 12, examples: [] };
   var WC = PA.weaponConfig || {};
   var SKILL_IDS = WC.skillIds || Object.keys(SK), THROW_IDS = WC.throwIds || Object.keys(TH);
   var EQUIP_SLOTS = WC.equipSlots || { h: '頭部', b: '身體', x: '特殊' };
   var WIDX = WC.index || {};
   var LOCAL_KEY = 'pixel-arena-loadouts-v2';
-  var SKILL_KEYS = ['Q', 'E', 'C'];
   var CH = PA.CHARACTERS || { list: [], get: function () { return null; } };      // 角色設定檔（shared/characters.js）
+  var SKILL_KEYS = CH.slotKeys || ['Q', 'E', 'C'];
   // 角色選單和圖鑑要列出哪些角色：測試用角色只有伺服器說可以時才會出現
   function charList() { return CH.visible ? CH.visible() : CH.list; }
-  // 這把武器要不要列出來：角色專屬武器不能自己選，只有那個角色看得到時才列在圖鑑裡
-  function listable(w, codex) { return !w.charOnly || (!!codex && !!CH.allowed && CH.allowed(w.charOnly)); }
-  function ownWeapon(c) { return c && c.weapon ? weaponById(c.weapon) : null; }
-  function extraWeapon(c) { return c && c.extraWeapon ? weaponById(c.extraWeapon) : null; }      // 多帶的專屬武器（吸血鬼的利爪）
+  // 這把武器要不要列在圖鑑裡：角色專屬武器只有那個角色看得到時才列
+  function listable(w) { return !w.charOnly || (!!CH.allowed && CH.allowed(w.charOnly)); }
+  // 角色帶進場的武器（照順序，第一把進場時拿在手上）
+  function charWeapons(c) { return c && c.weapons ? c.weapons.map(weaponById).filter(Boolean) : []; }
+  // 這個角色在這個模式實際帶進場的武器：不能用槍的模式不帶槍，一把都不剩就改拿拳頭（跟伺服器同一套規則）
+  function modeWeapons(c, m) {
+    var ws = charWeapons(c);
+    if (m && m.guns === false) { ws = ws.filter(function (w) { return w.type !== 'gun'; }); if (!ws.length && weaponById('fists')) ws = [weaponById('fists')]; }
+    return ws;
+  }
+  // 有哪些角色用這把武器、這個武器技能（圖鑑的「誰在用」）
+  function weaponUsers(id) { return charList().filter(function (c) { return (c.weapons || []).indexOf(id) >= 0; }).map(function (c) { return c.name; }); }
+  function skillUsers(id) { return charList().filter(function (c) { return (c.skills || []).some(function (k) { return k && k.kind === 'weapon' && k.ref === id; }); }).map(function (c) { return c.name; }); }
   var TABS = ['play', 'loadout', 'codex', 'board', 'profile'];
   var SORTS = [['kills', '擊殺'], ['kd', 'K/D'], ['streak', '最高連殺'], ['wins', '勝場'], ['xp', '等級']];
-  var REASONS = { time: '時間到', score: '達到擊殺目標', sequence: '完成武器序列' };
+  var REASONS = { time: '時間到', score: '達到擊殺目標', sequence: '完成武器序列' };      // sequence：V0.7 拿掉的武器輪替模式，舊的對戰紀錄還看得到
 
   var S = {
     tab: 'play', mode: 'ffa', map: '',
@@ -258,9 +269,12 @@
       out.push(['傷害', w.pellets > 1 ? w.damage + ' × ' + w.pellets : String(w.damage)]);
       out.push(['攻擊速度', num(1 / w.cooldown) + ' 發/秒（' + (w.auto ? '全自動' : '半自動') + '）']);
       out.push(['攻擊距離', w.range + ' px']);
-      out.push(['彈匣容量', String(w.mag)]);
-      out.push(['備彈', String(w.reserve)]);
-      out.push(['裝填', num(w.reload) + ' 秒']);
+      if (w.noAmmo) out.push(['彈藥', '不消耗彈藥或任何資源，不用裝填']);
+      else {
+        out.push(['彈匣容量', String(w.mag)]);
+        out.push(['備彈', String(w.reserve)]);
+        out.push(['裝填', num(w.reload) + ' 秒']);
+      }
     } else {
       out.push(['傷害', String(w.damage)]);
       out.push(['攻擊速度', num(1 / w.cooldown) + ' 下/秒']);
@@ -280,10 +294,9 @@
     if (w.moveMult !== 1) out.push(['移動速度', '×' + num(w.moveMult, 2)]);
     return out;
   }
-  var FIST_POOL = WC.fistPool || [], FIST_BASE = WC.fistSkillBase || 20;
+  var FIST_BASE = WC.fistSkillBase || 20;
   function skillStats(k) {
-    var out = [], owner = weaponById(k.weapon), base = FIST_BASE;
-    if (owner) out.push(['武器', owner.name]);
+    var out = [], base = FIST_BASE;
     if (k.id !== 'execute') out.push(['冷卻', num(k.cooldown) + ' 秒' + (k.toggle ? '（結束後開始算）' : '')]);
     if (k.id === 'execute') {
       // V0.4：不用蓄滿就能放開，數字照蓄力比例（PA.execAt）。這裡列「剛蓄夠 → 蓄滿」的範圍。
@@ -322,13 +335,11 @@
     out.push(['體力', num(s.stamina) + diff(s.stamina, b.stamina)]);
     out.push(['體力回復', num(s.staminaRegen) + '/秒' + diff(s.staminaRegen, b.staminaRegen)]);
     out.push(['衝刺消耗', num(s.staminaDrain) + '/秒' + diff(s.staminaDrain, b.staminaDrain)]);
-    var ow = ownWeapon(c);
-    if (ow) out.push(['武器', '只能用「' + ow.name + '」']);
-    var xw = extraWeapon(c);
-    if (xw) out.push(['專屬武器', '多帶一把「' + xw.name + '」']);
+    var ws = charWeapons(c);
+    out.push(['武器', ws.length ? ws.map(function (w) { return w.name; }).join('、') : '拳頭']);
     return out;
   }
-  function charSkillStats(k) {
+  function charSkillStats(k, c) {
     var out = [['類型', k.kindName || k.kind], ['冷卻', num(k.cooldown) + ' 秒']];
     if (k.kind === 'dash') {
       out.push(['衝刺距離', num(k.distance) + ' px']); out.push(['衝刺速度', num(k.speed) + ' px/秒']);
@@ -361,8 +372,32 @@
       if (k.frostTime > 0) out.push(['寒氣', '半徑 ' + num(k.frostRadius) + ' px，留 ' + num(k.frostTime) + ' 秒，敵人移速 −' + num(k.frostSlow * 100) + '%']);
       out.push(['飛回', '落地 ' + num(k.stay) + ' 秒後自動飛回，途中每人 ' + num(k.returnDamage) + ' 傷害']);
       out.push(['長戟不在手上時', '不能攻擊，可以舉盾']);
+    } else if (k.kind === 'empower') {
+      var ew = weaponById(k.weapon);
+      out.push(['持續', num(k.duration) + ' 秒']);
+      out.push(['強化', (ew ? ew.name : '武器') + '每次命中傷害 +' + num(k.damageAdd) + '，距離 +' + num(k.rangeAdd) + ' px，角度 +' + num(k.arcAdd) + '°']);
+      if (k.bleedDps > 0) out.push(['流血', '每秒 ' + num(k.bleedDps) + ' 生命，' + num(k.bleedTime) + ' 秒（再打中刷新時間，不疊加；無視護甲）']);
+      if (k.feastBonus > 0) out.push(['血宴', '每次命中多 ' + num(k.feastBonus) + ' 層']);
+    } else if (k.kind === 'transfuse') {
+      out.push(['消耗', '目前層數的 ' + num(k.costFrac * 100) + '%（至少 ' + num(k.minCost) + ' 層；不到 ' + num(k.minCost) + ' 層不能用）']);
+      out.push(['回復', num(k.heal) + ' + 每層 ' + num(k.healPer, 2) + ' 生命']);
+      out.push(['飢餓', '重新計時「沒造成傷害」，清除減益']);
+    } else if (k.kind === 'frenzy') {
+      out.push(['持續', num(k.duration) + ' 秒']);
+      out.push(['射速', '×' + num(k.fireRate, 2)]);
+      out.push(['血宴', '獲得的層數 ×' + num(k.feastMult, 2)]);
+      var fd = c && c.passive && c.passive.debuffs ? c.passive.debuffs[(k.after || 1) - 1] : null;
+      out.push(['結束後', '立刻進入' + (fd ? '「' + fd.name + '」' : '第 ' + num(k.after) + ' 項減益') + '（再造成傷害就清除）']);
     }
     return out;
+  }
+  // 一格主動技能的說明卡（key：按鍵字，Q / E / C）
+  function charSkillCard(c, k, key) {
+    var sk = h('div', 'lb-char-skill'), wk = k.kind === 'weapon';
+    add(sk, add(h('div', 'lb-codex-head'), h('span', 'key', key), wk ? icon('skill', k.ref, 24) : icon('cskill', c.id + ':' + (k.uid !== undefined ? k.uid : k.slot), 24), h('b', null, k.name), k.en ? h('span', 'dim', k.en) : null));
+    if (k.desc) add(sk, h('div', 'lb-desc', k.desc));
+    add(sk, statLine(wk ? (SK[k.ref] ? skillStats(SK[k.ref]) : []) : charSkillStats(k, c)));
+    return sk;
   }
   // 角色的外觀預覽：放大的站姿（px = canvas 邊長）
   function charPreview(id, px, pose, dir) {
@@ -377,13 +412,25 @@
     add(info, add(h('div', 'lb-codex-head'), h('b', null, c.name), c.en ? h('span', 'dim', c.en) : null, c.test ? h('span', 'lb-badge', '測試用') : null));
     if (c.desc) add(info, h('div', 'lb-desc', c.desc));
     add(info, statLine(charStats(c)));
-    if (c.skill) {
-      var k = c.skill, sk = h('div', 'lb-char-skill');
-      add(sk, add(h('div', 'lb-codex-head'), h('span', 'key', 'V'), icon('cskill', c.id, 24), h('b', null, k.name), k.en ? h('span', 'dim', k.en) : null));
-      if (k.desc) add(sk, h('div', 'lb-desc', k.desc));
-      add(sk, statLine(charSkillStats(k)));
-      add(info, sk);
-    } else add(info, h('div', 'lb-desc dim', '這個角色沒有專屬技能（V 鍵沒有作用）。'));
+    charWeapons(c).forEach(function (w, wi) {                  // 武器：固定的，照順序放在 1 / 2 / 3
+      var wb = h('div', 'lb-char-skill');
+      add(wb, add(h('div', 'lb-codex-head'), h('span', 'key', String(wi + 1)), icon('weapon', w.id, 24), h('b', null, w.name),
+        h('span', 'dim', (w.charOnly ? '專屬' : '') + (w.type === 'gun' ? '遠程武器' : '近戰武器') + (wi === 0 ? '（進場拿在手上）' : ''))));
+      if (w.trait) add(wb, h('div', 'lb-desc', w.trait));
+      add(wb, statLine(weaponStats(w)));
+      add(info, wb);
+      var wsk = (c.weaponSkills && c.weaponSkills[w.id]) || [];  // 跟著這把武器的技能（V0.7.1）：拿著它的時候才在 Q / E / C
+      wsk.forEach(function (k, si) { if (k) { var cd = charSkillCard(c, k, SKILL_KEYS[si]); cd.classList.add('lb-char-wskill'); add(info, cd); } });
+    });
+    var anyK = false, byW = !!c.weaponSkills;
+    if (byW) anyK = Object.keys(c.weaponSkills).some(function (wid) { return (c.weaponSkills[wid] || []).some(Boolean); });
+    if (byW && (c.skills || []).some(Boolean)) add(info, h('div', 'lb-desc dim', '角色技能：拿哪一把武器都能用'));
+    (c.skills || []).forEach(function (k, si) {               // 主動技能：Q / E / C，數量看角色
+      if (!k) return;
+      anyK = true;
+      add(info, charSkillCard(c, k, SKILL_KEYS[si]));
+    });
+    if (!anyK) add(info, h('div', 'lb-desc dim', '這個角色沒有主動技能（Q／E／C 沒有作用）。'));
     if (c.passive) {                                           // 被動：說明、基本數字、每一項增益與減益
       var P = c.passive, pb = h('div', 'lb-char-skill');
       add(pb, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', P.kind, 24), h('b', null, P.name), P.en ? h('span', 'dim', P.en) : null));
@@ -420,22 +467,6 @@
         ['距離', '最遠 ' + num(fl.range) + ' px'], ['飛行中', '無視牆與掩體，不會被攻擊到']]));
       add(info, fb);
     }
-    var xw = extraWeapon(c);
-    if (xw) {
-      var xb = h('div', 'lb-char-skill');
-      add(xb, add(h('div', 'lb-codex-head'), icon('weapon', xw.id, 24), h('b', null, xw.name), h('span', 'dim', '專屬武器（多帶一把）')));
-      add(xb, h('div', 'lb-desc', '配置裡的主武器、副武器照帶，這一把是另外多出來的（按 3 或滾輪切換）。撿武器不會把它換掉；武器輪替模式不帶。'));
-      add(xb, statLine(weaponStats(xw)));
-      add(info, xb);
-    }
-    var ow = ownWeapon(c);
-    if (ow) {
-      var wb = h('div', 'lb-char-skill');
-      add(wb, add(h('div', 'lb-codex-head'), icon('weapon', ow.id, 24), h('b', null, ow.name), h('span', 'dim', '專屬武器')));
-      add(wb, h('div', 'lb-desc', '只能用這一把：配置裡的主武器、副武器不會帶進場，也不能撿地上的武器。'));
-      add(wb, statLine(weaponStats(ow)));
-      add(info, wb);
-    }
     if (c.death && c.death.kind === 'fog') {
       var db = h('div', 'lb-char-skill');
       add(db, add(h('div', 'lb-codex-head'), h('b', null, '死亡效果：黑霧')));
@@ -447,17 +478,6 @@
     return box;
   }
 
-  // 這組配置帶進場的武器各有哪些技能：[{ w: 武器, ids: [Q, E, C] }]
-  function loadoutSkills(d) {
-    var out = [];
-    if (d && ownWeapon(CH.get(d.c))) return out;            // 只能用專屬武器的角色：配置裡的武器不會帶進場
-    [d && d.p, d && d.s].forEach(function (id) {
-      var w = weaponById(id); if (!w) return;
-      var ids = PA.skillsFor ? PA.skillsFor(WIDX[id], d.k) : [];
-      if (ids.some(function (x) { return !!x; })) out.push({ w: w, ids: ids });
-    });
-    return out;
-  }
   function throwStats(t, bonus) {
     var out = [['攜帶數量', t.count + (bonus ? ' + ' + bonus : '') + ' 顆'], ['投擲冷卻', num(t.cooldown) + ' 秒'], ['引信', num(t.fuse) + ' 秒'], ['範圍', '半徑 ' + t.radius + ' px']];
     if (t.damageMax) out.push(['傷害', t.damageMin + '～' + t.damageMax + '（越近越痛）']);
@@ -474,19 +494,13 @@
     var f = [];
     if (m.timeLimit) f.push('時間 ' + clock(m.timeLimit));
     if (m.scoreLimit) f.push('先到 ' + m.scoreLimit + ' 次擊殺獲勝');
-    else if (m.sequence) f.push('完成 ' + m.sequence.length + ' 把武器的序列獲勝');
     else f.push('時間到時擊殺最多的人獲勝');
     if (m.damageMult !== 1) f.push('傷害 ×' + num(m.damageMult, 2));
-    if (!m.guns) f.push('不能用槍');
-    if (!m.skills) f.push('不能用技能');
+    if (!m.guns) f.push('角色的槍不帶進場');
+    if (!m.skills) f.push('不能用 Q／E／C 技能');
     if (!m.throwables) f.push('沒有投擲物');
     return f;
   }
-  function fistWarning(d) {
-    if (!d || d.s === 'fists' || ownWeapon(CH.get(d.c))) return '';
-    return '這組配置的副武器不是拳頭：下面為拳頭選的技能要手上拿著拳頭才用得到（近戰模式、或把副武器換成拳頭）。';
-  }
-
   // ------------------------------------------------------------------ 分頁
   function showTab(tab) {
     if (TABS.indexOf(tab) < 0) return;
@@ -524,20 +538,17 @@
     add(c, h('span', id ? null : 'dim', name));
     return c;
   }
+  function skillChip(cc, k, i) { return k.kind === 'weapon' ? chip('skill', k.ref, k.name, SKILL_KEYS[i]) : chip('cskill', cc.id + ':' + (k.uid !== undefined ? k.uid : i), k.name, SKILL_KEYS[i]); }
   function summary(d) {
-    var box = h('div', 'lb-sum'), w, cc = CH.get(d.c);
-    if (cc) add(box, chip('char', cc.id, cc.name));
-    if (cc && cc.skill) add(box, chip('cskill', cc.id, cc.skill.name, 'V'));
-    w = ownWeapon(cc);
-    if (w) add(box, chip('weapon', w.id, w.name));          // 只能用專屬武器的角色
-    else {
-      w = weaponById(d.p); add(box, chip('weapon', d.p, w ? w.name : '（空）'));
-      w = weaponById(d.s); add(box, chip('weapon', d.s, w ? w.name : '（空）'));
-      w = extraWeapon(cc); if (w) add(box, chip('weapon', w.id, w.name));          // 角色多帶的專屬武器
+    var box = h('div', 'lb-sum'), cc = CH.get(d.c);
+    if (cc) {
+      add(box, chip('char', cc.id, cc.name));
+      charWeapons(cc).forEach(function (w) {                  // 武器後面接著跟著它的技能（V0.7.1）
+        add(box, chip('weapon', w.id, w.name));
+        ((cc.weaponSkills && cc.weaponSkills[w.id]) || []).forEach(function (k, i) { if (k) add(box, skillChip(cc, k, i)); });
+      });
+      (cc.skills || []).forEach(function (k, i) { if (k) add(box, skillChip(cc, k, i)); });
     }
-    loadoutSkills(d).forEach(function (g) {
-      g.ids.forEach(function (id, i) { if (id && SK[id]) add(box, chip('skill', id, SK[id].name, SKILL_KEYS[i])); });
-    });
     add(box, chip('throw', d.t, d.t && TH[d.t] ? TH[d.t].name : '不帶投擲物'));
     ['h', 'b', 'x'].forEach(function (slot) { var id = d.e && d.e[slot]; if (id && EQ[id]) add(box, chip('equip', id, EQ[id].name)); });
     return box;
@@ -594,13 +605,11 @@
     if (cur) {
       add(f3, summary(cur.data));
       var notes = [];
-      var lockW = ownWeapon(CH.get(cur.data.c));
-      if (lockW) notes.push('這個角色只能用專屬武器「' + lockW.name + '」，配置裡的主武器、副武器不會帶進場。');
-      if (m && m.sequence && !lockW) notes.push('這個模式的武器照序列輪替，不使用配置裡的武器。');
-      if (m && !m.guns && !lockW) notes.push('這個模式不能用槍，主武器不會帶進場。');
-      if (m && !m.skills) notes.push('這個模式不能用技能。');
+      var cc = CH.get(cur.data.c), all = charWeapons(cc), used = modeWeapons(cc, m);
+      var gone = all.filter(function (w) { return used.indexOf(w) < 0; }).map(function (w) { return w.name; });
+      if (gone.length) notes.push('這個模式不能用槍：「' + cc.name + '」的' + gone.join('、') + '不會帶進場' + (used.length && all.indexOf(used[0]) < 0 ? '，改用' + used[0].name : '') + '。');
+      if (m && !m.skills) notes.push('這個模式不能用 Q／E／C 技能。');
       if (m && !m.throwables) notes.push('這個模式沒有投擲物。');
-      if (m && m.skills && !m.sequence && !lockW && !loadoutSkills(cur.data).length) notes.push('這組配置的兩把武器都沒有技能：目前只有拳頭、匕首、狙擊步槍有技能。');
       if (S.source === 'server' && syncedSlot() === null) notes.push('這組配置有還沒儲存的變更：這一場會照畫面上的內容出戰，但還沒存進玩家資料。');
       var sn = storageNote(); if (sn) notes.push(sn);
       if (notes.length) { var nb = h('div', 'lb-note'); nb.id = 'lobby-mode-note'; notes.forEach(function (t) { add(nb, h('div', null, t)); }); add(f3, nb); }
@@ -638,12 +647,6 @@
     changed();
     renderLoadout(); renderPlay();
   }
-  function setSkill(d, slot, id) {
-    if (!id) return;                          // 拳頭技能一定剛好三個，沒有空欄
-    for (var j = 0; j < d.k.length; j++) if (j !== slot && d.k[j] === id) d.k[j] = d.k[slot];   // 已經在別欄：兩欄對調
-    d.k[slot] = id;
-  }
-
   function renderLoadout() {
     var root = el.loadout; if (!root) return;
     clampIdx();
@@ -710,75 +713,24 @@
     add(head, h('span', 'lb-label inline', '名稱'), nameIn, useB, delB);
     add(main, head);
 
-    var warn = fistWarning(d);
-    if (warn) { var wb = h('div', 'lb-warn', warn); wb.id = 'lo-warn'; add(main, wb); }
-
-    // 角色（V0.4）：選一個；外觀、數值、專屬技能都跟著角色
-    var g0 = group('角色', '每個角色有自己的外觀、數值和一個專屬技能（按 V 施放，和武器技能分開）'), r0 = h('div', 'lb-chars');
+    // 角色：選一個；外觀、數值、武器、被動和主動技能都跟著角色
+    var g0 = group('角色', '每個角色有固定的武器、數值、被動和主動技能（按 Q／E／C 施放，數量看角色）'), r0 = h('div', 'lb-chars');
     g0.id = 'lo-chars';
     charList().forEach(function (c) {
       var b = btn('lb-card lb-char' + (d.c === c.id ? ' on' : ''), null, function () { edit(function (x) { x.c = c.id; }); });
       b.setAttribute('data-slot', 'c'); b.setAttribute('data-id', c.id);
-      add(b, charPreview(c.id, 48), h('span', 'lb-card-name', c.name), h('span', 'lb-card-sub', c.skill ? 'V：' + c.skill.name : '沒有專屬技能'), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : null);
+      var keysOf = function (list) { return (list || []).map(function (k, i) { return k ? SKILL_KEYS[i] + '：' + k.name : ''; }).filter(Boolean); };
+      var ks = keysOf(c.skills), wl = [];
+      if (c.weaponSkills) charWeapons(c).forEach(function (w) { var wk = keysOf(c.weaponSkills[w.id]); if (wk.length) wl.push(w.name + '　' + wk.join('　')); });   // 技能跟著武器變的角色：一把武器一行
+      add(b, charPreview(c.id, 48), h('span', 'lb-card-name', c.name), h('span', 'lb-card-sub', charWeapons(c).map(function (w) { return w.name; }).join('、') || '拳頭'));
+      wl.forEach(function (line) { add(b, h('span', 'lb-card-sub', line)); });
+      add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : '沒有主動技能')), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : null);
       add(r0, b);
     });
     add(g0, r0);
     var curC = CH.get(d.c);
     if (curC) { var cd0 = charDetail(curC); cd0.id = 'lo-char-detail'; add(g0, cd0); }
     add(main, g0);
-
-    // 只能用專屬武器的角色：武器不用選（下面三組照樣存在配置裡，換回別的角色時還在）
-    var lockW = ownWeapon(curC);
-    if (lockW) { var lk = h('div', 'lb-warn', '「' + curC.name + '」只能用專屬武器「' + lockW.name + '」：下面的主武器、副武器、拳頭技能不會帶進場，也不能撿地上的武器。投擲物和裝備照常。'); lk.id = 'lo-lock'; add(main, lk); }
-
-    // 主武器（遠程）
-    var g1 = group('主武器', '遠程武器一把'), r1 = h('div', 'lb-cards');
-    W.forEach(function (w) {
-      if (w.type !== 'gun') return;
-      add(r1, card('p', w.id, 'weapon', w.name, w.trait, d.p === w.id, function () { edit(function (x) { x.p = w.id; }); }));
-    });
-    add(g1, r1); if (weaponById(d.p)) add(g1, statLine(weaponStats(weaponById(d.p)))); add(main, g1);
-
-    // 副武器（近戰）
-    var g2 = group('副武器', '近戰武器一把'), r2 = h('div', 'lb-cards');
-    W.forEach(function (w) {
-      if (w.type !== 'melee' || !listable(w)) return;
-      add(r2, card('s', w.id, 'weapon', w.name, w.trait, d.s === w.id, function () { edit(function (x) { x.s = w.id; }); }));
-    });
-    add(g2, r2); if (weaponById(d.s)) add(g2, statLine(weaponStats(weaponById(d.s)))); add(main, g2);
-
-    // 為拳頭選技能：五個裡選三個，放到 Q / E / C
-    var g3 = group('為拳頭選技能', FIST_POOL.length + ' 個裡選 ' + LO.skillSlots + ' 個放到 Q / E / C；選已經在別欄的技能會兩欄對調');
-    g3.id = 'lo-fist-skills';
-    for (i = 0; i < LO.skillSlots; i++) (function (slot) {
-      var line = h('div', 'lb-skill-line'), cards = h('div', 'lb-cards');
-      add(line, h('span', 'key', SKILL_KEYS[slot] || String(slot + 1)));
-      FIST_POOL.forEach(function (id) {
-        var k = SK[id]; if (!k) return;
-        add(cards, card('k' + slot, id, 'skill', k.name, '冷卻 ' + num(k.cooldown) + ' 秒', d.k[slot] === id, function () { edit(function (x) { setSkill(x, slot, id); }); }));
-      });
-      add(line, cards); add(g3, line);
-      var cur = d.k[slot] && SK[d.k[slot]];
-      if (cur) { add(g3, h('div', 'lb-desc', cur.name + '（' + cur.en + '）：' + cur.desc)); add(g3, statLine(skillStats(cur))); }
-    })(i);
-    add(main, g3);
-
-    // 武器自帶的技能：不用選，拿著那把武器就能用（撿來的也一樣）
-    var g3b = group('武器自帶的技能', '不用選，手上拿著那把武器就能按 Q 施放，撿來的也一樣');
-    g3b.id = 'lo-weapon-skills';
-    W.forEach(function (w) {
-      if (!w.skills || !w.skills.length) return;
-      var has = d.p === w.id || d.s === w.id;
-      w.skills.forEach(function (id, n) {
-        var k = SK[id]; if (!k) return;
-        var c = h('div', 'lb-codex-card' + (has ? ' on' : ''));
-        var hd = add(h('div', 'lb-codex-head'), h('span', 'key', SKILL_KEYS[n] || ''), icon('skill', id, 24), h('b', null, k.name), h('span', 'dim', w.name + (has ? '（這組配置有帶）' : '（這組配置沒帶）')));
-        add(c, hd); add(c, h('div', 'lb-desc', k.desc)); add(c, statLine(skillStats(k)));
-        add(g3b, c);
-      });
-    });
-    add(g3b, h('div', 'lb-desc dim', '其他武器這一版還沒有技能。技能的冷卻跟著你走，換武器不會重置。'));
-    add(main, g3b);
 
     // 投擲物
     var mods = PA.Loadout && PA.Loadout.equipMods ? PA.Loadout.equipMods(d) : { throwBonus: 0, reserveMult: 1 };
@@ -806,7 +758,7 @@
       if (d.e[slot] && EQ[d.e[slot]]) add(g5, h('div', 'lb-desc', EQ[d.e[slot]].name + '：' + EQ[d.e[slot]].desc));
     });
     add(main, g5);
-    add(main, h('div', 'lb-fair', '所有武器、技能和裝備一開始就全部開放，每個人能選的清單完全相同，沒有任何付費或解鎖才有的戰鬥加成。'));
+    add(main, h('div', 'lb-fair', '所有角色、裝備和投擲物一開始就全部開放，每個人能選的清單完全相同，沒有任何付費或解鎖才有的戰鬥加成。'));
 
     var foot = h('div', 'lb-foot'); foot.id = 'lo-foot'; add(main, foot);
     add(wrap, main); add(root, wrap);
@@ -853,29 +805,6 @@
   function renderCodex() {
     var root = el.codex; if (!root) return;
     clear(root);
-    var melee = [], guns = [];
-    W.forEach(function (w) {
-      if (!listable(w, true)) return;
-      if (w.type === 'melee') melee.push([nameCell('weapon', w.id, w.name), w.damage, num(1 / w.cooldown) + ' 下/秒', w.range + ' px', w.arc + '°', w.knockback,
-        w.stun > 0 ? num(w.stun, 2) + ' 秒' : '無', w.chain ? w.chain.length + ' 段' : '無', pct(critOf(w)), '×' + num(w.moveMult, 2), w.trait || '']);
-      else if (w.type === 'gun') guns.push([nameCell('weapon', w.id, w.name), w.pellets > 1 ? w.damage + ' × ' + w.pellets : w.damage, num(1 / w.cooldown) + ' 發/秒',
-        w.auto ? '全自動' : '半自動', w.range + ' px', w.mag, w.reserve, num(w.reload) + ' 秒', pct(critOf(w)), '×' + num(w.moveMult, 2), w.trait || '']);
-    });
-    add(root, h('div', 'lb-group-title', '近戰武器（' + melee.length + '）'));
-    add(root, table(['武器', '傷害', '攻擊速度', '距離', '角度', '擊退', '暈眩', '連段', '暴擊率', '移動', '特性'], melee));
-    add(root, h('div', 'lb-group-title', '遠程武器（' + guns.length + '）'));
-    add(root, table(['武器', '傷害', '射速', '射擊方式', '射程', '彈匣', '備彈', '裝填', '暴擊率', '移動', '特性'], guns));
-
-    add(root, h('div', 'lb-group-title', '技能（' + SKILL_IDS.length + '）'));
-    var sg = h('div', 'lb-codex-cards');
-    SKILL_IDS.forEach(function (id) {
-      var k = SK[id]; if (!k) return;
-      var c = h('div', 'lb-codex-card');
-      add(c, add(h('div', 'lb-codex-head'), icon('skill', id, 24), h('b', null, k.name), h('span', 'dim', k.en)));
-      add(c, h('div', 'lb-desc', k.desc)); add(c, statLine(skillStats(k)));
-      add(sg, c);
-    });
-    add(root, sg);
 
     add(root, h('div', 'lb-group-title', '角色（' + charList().length + '）'));
     var cg = h('div', 'lb-codex-cards'); cg.id = 'codex-chars';
@@ -897,9 +826,37 @@
     add(root, h('div', 'lb-group-title', '裝備（' + eqIds.length + '）'));
     add(root, table(['裝備', '欄位', '效果'], eqIds.map(function (id) { return [nameCell('equip', id, EQ[id].name), EQUIP_SLOTS[EQ[id].slot] || EQ[id].slot, EQ[id].desc]; })));
 
+    // 武器與武器技能：武器固定跟著角色、不能自己選；沒有角色在用的先保留，之後的新角色會用到
+    var melee = [], guns = [], none = '目前沒有角色使用';
+    W.forEach(function (w) {
+      if (!listable(w) || (w.type !== 'melee' && w.type !== 'gun')) return;
+      var who = weaponUsers(w.id).join('、') || none;
+      if (w.type === 'melee') melee.push([nameCell('weapon', w.id, w.name), who, w.damage, num(1 / w.cooldown) + ' 下/秒', w.range + ' px', w.arc + '°', w.knockback,
+        w.stun > 0 ? num(w.stun, 2) + ' 秒' : '無', w.chain ? w.chain.length + ' 段' : '無', pct(critOf(w)), '×' + num(w.moveMult, 2), w.trait || '']);
+      else guns.push([nameCell('weapon', w.id, w.name), who, w.pellets > 1 ? w.damage + ' × ' + w.pellets : w.damage, num(1 / w.cooldown) + ' 發/秒',
+        w.auto ? '全自動' : '半自動', w.range + ' px', w.mag, w.reserve, num(w.reload) + ' 秒', pct(critOf(w)), '×' + num(w.moveMult, 2), w.trait || '']);
+    });
+    var wt = h('div', 'lb-group-title', '武器資料'); add(wt, h('span', 'dim', '武器跟著角色走，不能自己選、地上也撿不到；沒有角色使用的先保留，之後的新角色會用到'));
+    add(root, wt);
+    add(root, h('div', 'lb-group-title', '近戰武器（' + melee.length + '）'));
+    add(root, table(['武器', '使用的角色', '傷害', '攻擊速度', '距離', '角度', '擊退', '暈眩', '連段', '暴擊率', '移動', '特性'], melee));
+    add(root, h('div', 'lb-group-title', '遠程武器（' + guns.length + '）'));
+    add(root, table(['武器', '使用的角色', '傷害', '射速', '射擊方式', '射程', '彈匣', '備彈', '裝填', '暴擊率', '移動', '特性'], guns));
+
+    var st = h('div', 'lb-group-title', '武器技能（' + SKILL_IDS.length + '）'); add(st, h('span', 'dim', '原本跟著武器的技能，資料保留；角色可以把它們放進 Q／E／C'));
+    add(root, st);
+    var sg = h('div', 'lb-codex-cards'); sg.id = 'codex-skills';
+    SKILL_IDS.forEach(function (id) {
+      var k = SK[id]; if (!k) return;
+      var c = h('div', 'lb-codex-card');
+      add(c, add(h('div', 'lb-codex-head'), icon('skill', id, 24), h('b', null, k.name), h('span', 'dim', k.en), h('span', 'dim', '（' + (skillUsers(id).join('、') || none) + '）')));
+      add(c, h('div', 'lb-desc', k.desc)); add(c, statLine(skillStats(k)));
+      add(sg, c);
+    });
+    add(root, sg);
+
     add(root, h('div', 'lb-group-title', '共通規則'));
     var rules = [];
-    if (CFG.MAX_HP) rules.push(['生命值', String(CFG.MAX_HP) + '（預設角色；其他角色看上面）']);
     if (CFG.CRIT_CHANCE !== undefined) rules.push(['基礎暴擊率', pct(CFG.CRIT_CHANCE)]);
     if (CFG.CRIT_MULT) rules.push(['暴擊傷害', '×' + num(CFG.CRIT_MULT, 2)]);
     if (CFG.COMBO_WINDOW) rules.push(['連擊中斷', num(CFG.COMBO_WINDOW) + ' 秒沒命中']);
@@ -1073,7 +1030,7 @@
       if (N && N.on) {
         N.on('profile', function (p) { onProfile(p || (net() && net().profile) || null); });
         // 伺服器說這條連線可以（或不可以）用測試用角色：角色選單跟著變。
-        // 之前存的配置如果選了測試用角色，載入時因為開關還沒開被換成預設角色，這裡重新讀一次把它拿回來。
+        // 之前存的配置如果選了測試用角色，載入時因為開關還沒開被換成別的角色，這裡重新讀一次把它拿回來。
         N.on('caps', function () {
           var n = net(), loc = readLocal();
           if (S.source === 'server' && n && n.profile) { if (!S.dirty) adoptServer(n.profile); }

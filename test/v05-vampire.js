@@ -13,16 +13,17 @@ const H = require('./harness.js');
 const { test, group, assert, near, finish, CFG, IN } = H;
 const CH = require('../shared/characters.js');
 const W = require('../shared/weapons.js');
+const MODES = require('../shared/modes.js');
 const { Room, STATE } = require('../server/room.js');
 const { LocalServer } = require('../server/local.js');
 const { WEAPONS, Loadout, ACT } = W;
 const WI = W.weaponConfig.index;
-const TICK = CFG.TICK_RATE, V = IN.CSKILL;
-const CHAR_W = W.weaponConfig.charSkillW, STARVE_W = W.weaponConfig.starveW;
-const VA = CH.get('vampire'), P = VA.passive, K = VA.skill;
+const TICK = CFG.TICK_RATE, V = IN.SKILL3;         // 永恆血夜：V0.7 在 Q，V0.7.1 起固定在 C（變數名稱沿用 V）
+const CHAR_W = W.weaponConfig.charSkillWs[2], STARVE_W = W.weaponConfig.starveW;
+const VA = CH.get('vampire'), P = VA.passive, K = VA.skills[2];
 const B1 = P.buffs[0], B2 = P.buffs[1], B3 = P.buffs[2], D1 = P.debuffs[0], D2 = P.debuffs[1], D3 = P.debuffs[2];
 
-CH.define({ id: 't_tank', name: '測試厚血', stats: { hp: 400 } });
+CH.define({ id: 't_tank', name: '測試厚血', stats: { hp: 400 }, weapons: ['pistol'] });
 
 function mkRoom(opts) { return new Room('t', Object.assign({ testHooks: true, legacy: true, critMode: 'off', maxPlayers: 8 }, opts || {})); }
 function join(room, name, o) {
@@ -58,6 +59,8 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
   }
   assert(far, '找不到第三人的位置');
   setChar(A, 'vampire');
+  // 吸血鬼的武器只有利爪；這裡很多項要用手槍、拳頭、武士刀量傷害，用測試指令多帶幾把（第一把是手槍）
+  room.debug(A, { cmd: 'kit', w: ['pistol', 'katana', 'fists', 'claws'] });
   // 甲（吸血鬼）在 LX，乙在右邊 d 像素，丙放到很遠的地方
   function duel(d, o) {
     o = o || {};
@@ -81,7 +84,7 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
     return '選單（預設）：' + CH.visible().map((c) => c.name).join('、');
   });
   await test('使用者指定的數字都在設定檔（shared/characters.js 的 vampire）', () => {
-    assert(VA.stats.hp === 100 && VA.stats.speed === CH.base.speed && !VA.weapon, '生命 100、移速正常、沒有專屬武器');
+    assert(VA.stats.hp === 100 && VA.stats.speed === CH.base.speed && VA.weapons.join() === 'claws,nightfeast', '生命 100、移速正常、武器是利爪和夜宴（V0.7.1）');
     assert(P && P.kind === 'bloodfeast' && P.name === '血之歡喜' && P.stack === '血宴' && P.per === 10 && P.max === 100 && P.starve === 11 && P.decay === 2, '被動：' + JSON.stringify([P.per, P.max, P.starve, P.decay]));
     assert(P.buffs.length === 3 && B1.at === 15 && B2.at === 35 && B3.at === 60, '增益門檻：' + P.buffs.map((b) => b.at));
     assert(B1.name === '硬血術' && B1.armorMult === 1.3, '硬血術：護甲 +30%');
@@ -92,7 +95,7 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
     assert(P.debuffs.length === 3 && D1.name === '血渴' && D1.moveAdd === -0.1 && D1.hpAdd === -10, '血渴：移速 −10%、生命上限 −10');
     assert(D2.name === '迫切的飢餓' && D2.drain === 2 && D2.noArmor === true, '迫切的飢餓：每秒 −2、移除護甲');
     assert(D3.name === '劇烈的渴望' && D3.hpAdd === -30 && D3.moveAdd === -0.2 && D3.drain === 5, '劇烈的渴望：生命上限 −30、移速 −20%、每秒 −5');
-    assert(K && K.kind === 'bloodnight' && K.name === '永恆血夜' && K.cost === 80 && K.cooldown === 20 && K.duration === 5 && K.radius === 90 && K.dps === 40 && K.walls === true, '永恆血夜：' + JSON.stringify(K));
+    assert(K && K.kind === 'bloodnight' && K.key === 'C' && K.uid === 2 && VA.skills[0] === null && VA.skills[1] === null && K.name === '永恆血夜' && K.cost === 80 && K.cooldown === 20 && K.duration === 5 && K.radius === 90 && K.dps === 40 && K.walls === true, '永恆血夜：' + JSON.stringify(K));
     return '門檻 ' + P.buffs.map((b) => b.at + ' ' + b.name).join(' / ') + '；永恆血夜 ' + K.cost + ' 層、' + K.duration + ' 秒、半徑 ' + K.radius + '、每秒 ' + K.dps;
   });
   await test('狀態換算（伺服器和瀏覽器共用同一個函式）：層數 → 增益，飢餓 → 減益，全部累加', () => {
@@ -170,12 +173,12 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
   await test('有配置的玩家（輕型防彈背心）：硬血術把背心的 30 護甲變成 39', () => {
     const r = mkRoom({ legacy: false });
     const p = join(r, '有配置', { loadout: Loadout.normalize({ p: 'pistol', s: 'katana', c: 'vampire', e: { b: 'light_vest' } }, { testChars: false }) });
-    const q = join(r, '對手', { loadout: Loadout.normalize(null) });
+    const q = join(r, '對手', { loadout: Loadout.normalize({ c: 'wendigo' }) });
     run(r, 3);
     assert(p.chr.id === 'vampire' && p.armor === 30 && r.match.state === STATE.PLAYING, JSON.stringify([p.chr.id, p.armor, r.match.state]));
     r.debug(p, { cmd: 'blood', n: B1.at }); run(r, 1);
     assert(p.armor === 39, '護甲應為 39：' + p.armor);
-    assert(q.bf === null && q.pm === null, '預設角色不該有被動');
+    assert(q.bf === null && q.pm === null, '溫迪戈沒有血宴的被動');
     return '背心 30 → ' + p.armor;
   });
   await test(B2.at + ' 層「' + B2.name + '」：最大生命 +15%（115）、移速 +5%、所有攻擊傷害 +2', () => {
@@ -337,21 +340,21 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
   });
 
   // ================================================================== 永恆血夜
-  group('主動「永恆血夜」（V）');
-  await test('不到 ' + K.cost + ' 層按 V：不發動、不進冷卻，告訴自己還差幾層', () => {
+  group('主動「永恆血夜」（C；V0.7 在 Q）');
+  await test('不到 ' + K.cost + ' 層按 C：不發動、不進冷卻，告訴自己還差幾層', () => {
     duel(50); blood(K.cost - 1); run(room, 1); clearAll(room);
     tapV(); run(room, 5);
     const no = ev(A, 'cs', (e) => e[1] === A.id && e[2] === 0)[0];
-    assert(!A.bn && A.ccd <= room.time && A.bf.n === K.cost - 1 && B.hp === 100, '不該發動：' + JSON.stringify([!!A.bn, A.bf.n, B.hp]));
+    assert(!A.bn && A.ccd[K.uid] <= room.time && A.bf.n === K.cost - 1 && B.hp === 100, '不該發動：' + JSON.stringify([!!A.bn, A.bf.n, B.hp]));
     assert(no && no[3] === 1 && ev(B, 'cs').length === 0, '只有自己收到「還差 1 層」：' + JSON.stringify(no));
     return '79 層：沒發動，還差 ' + no[3] + ' 層';
   });
-  await test(K.cost + ' 層以上按 V：消耗 ' + K.cost + ' 層、冷卻 ' + K.cooldown + ' 秒、持續 ' + K.duration + ' 秒', () => {
+  await test(K.cost + ' 層以上按 C：消耗 ' + K.cost + ' 層、冷卻 ' + K.cooldown + ' 秒、持續 ' + K.duration + ' 秒', () => {
     duel(250); blood(K.cost + 5); run(room, 1); clearAll(room);
     assert(A.bf.mask === 7, '85 層時三段增益都在');
     tapV();
     assert(A.bn && A.bf.n === 5 && A.bf.mask === 0 && A.maxHp === 100, '施放後：' + JSON.stringify([!!A.bn, A.bf.n, A.bf.mask, A.maxHp]));
-    near(A.ccd - room.time, K.cooldown, 0.1, '冷卻');
+    near(A.ccd[K.uid] - room.time, K.cooldown, 0.1, '冷卻');
     assert(room.actOf(A, room.time) === ACT.CHAR_CAST, '施放中的動作代號應該是 CHAR_CAST：' + room.actOf(A, room.time));
     let ticks = 0; run(room, sec(K.duration + 1), () => { if (A.bn) ticks++; });
     near((ticks + 2) / TICK, K.duration, 0.1, '持續時間');
@@ -499,11 +502,12 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
   group('V0.5.4：被動「紅翼蝠王」（空白鍵飛行）');
   const FL = VA.flight, CW = WEAPONS[WI.claws], FLY = IN.FLY;
   const tapFly = (d) => { A.in.d = d === undefined ? 400 : d; A.in.bits |= FLY; run(room, 2); A.in.bits &= ~FLY; };
-  await test('設定檔：飛行「紅翼蝠王」要有血宴才能飛；多帶一把專屬近戰武器「利爪」（傷害一般、出手快、會吸血）', () => {
+  await test('設定檔：飛行「紅翼蝠王」要有血宴才能飛；專屬近戰武器「利爪」（傷害一般、出手快、會吸血）', () => {
     assert(FL && FL.name === '紅翼蝠王' && FL.need >= 1 && FL.range > 0 && FL.range <= 120 && FL.cooldown > 0, '飛行：' + JSON.stringify(FL));
-    assert(VA.extraWeapon === 'claws' && !VA.weapon && CW && CW.name === '利爪' && CW.type === 'melee' && CW.charOnly === 'vampire', '利爪：' + JSON.stringify([VA.extraWeapon, CW && CW.charOnly]));
+    assert(VA.weapons[0] === 'claws' && CW && CW.name === '利爪' && CW.type === 'melee' && CW.charOnly === 'vampire', '利爪：' + JSON.stringify([VA.weapons, CW && CW.charOnly]));
     assert(CW.leech > 0 && CW.cooldown < WEAPONS[WI.katana].cooldown && CW.damage >= WEAPONS[WI.fists].damage && CW.damage <= WEAPONS[WI.katana].damage, '傷害一般、出手快、會吸血：' + JSON.stringify([CW.damage, CW.cooldown, CW.leech]));
-    assert(!Loadout.isMelee('claws') && CFG.ITEMS.weaponPool.indexOf('claws') < 0, '利爪不能放進配置，也不會出現在地上');
+    let other = null; try { CH.define({ id: 't_claw', weapons: ['claws'] }); } catch (e) { other = e; }
+    assert(other && !CH.has('t_claw') && CFG.ITEMS.weapon === undefined, '利爪只屬於吸血鬼（別的角色帶不了），地上也沒有武器');
     return '飛行最遠 ' + FL.range + ' px、冷卻 ' + FL.cooldown + ' 秒；利爪 ' + CW.damage + ' 傷害、每 ' + CW.cooldown + ' 秒一下、吸血 ' + CW.leech * 100 + '%';
   });
   await test('沒有血宴按空白鍵：飛不起來、不進冷卻，只告訴自己', () => {
@@ -573,34 +577,33 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
   });
 
   group('V0.5.4：專屬近戰武器「利爪」');
-  await test('有配置的吸血鬼：武器欄多一格利爪（主武器、副武器照帶）；近戰競技也有；武器輪替不帶；預設角色沒有', () => {
+  await test('有配置的吸血鬼（V0.7.1）：武器欄是利爪和夜宴（近戰競技只有利爪），舊配置的主武器、副武器不帶；溫迪戈換不到利爪', () => {
     const out = [];
-    for (const mode of ['ffa', 'melee', 'rotation']) {
+    for (const mode of MODES.order) {
       const r = mkRoom({ legacy: false, mode });
       const p = join(r, '吸', { loadout: Loadout.normalize({ p: 'pistol', s: 'katana', c: 'vampire' }) });
-      const q = join(r, '預', { loadout: Loadout.normalize({ p: 'pistol', s: 'katana' }) });
+      const q = join(r, '溫', { loadout: Loadout.normalize({ c: 'wendigo' }) });
       run(r, 3);
-      const has = p.slots.indexOf(WI.claws) >= 0;
-      assert(has === (mode !== 'rotation'), mode + '：' + JSON.stringify(p.slots));
-      if (mode === 'ffa') assert(p.slots.length === 3 && p.slots[0] === WI.pistol && p.slots[1] === WI.katana && p.slots[2] === WI.claws && p.w === WI.pistol, '一般房：' + JSON.stringify([p.slots, p.w]));
-      assert(q.slots.indexOf(WI.claws) < 0, '預設角色不該有利爪：' + JSON.stringify(q.slots));
-      r.onSwitch(q, WI.claws); r.onSwitch(p, WI.claws); run(r, 2);
-      assert(q.w !== WI.claws && (p.w === WI.claws) === has, mode + ' 換武器：' + JSON.stringify([q.w, p.w]));
-      out.push(mode + ' ' + JSON.stringify(p.slots.map((i) => WEAPONS[i].name)));
+      const want = r.mode.guns === false ? String(WI.claws) : [WI.claws, WI.nightfeast].join();
+      assert(p.slots.join() === want && p.w === WI.claws, mode + '：' + JSON.stringify([p.slots, p.w]));
+      assert(q.slots.indexOf(WI.claws) < 0, '溫迪戈不該有利爪：' + JSON.stringify(q.slots));
+      r.onSwitch(q, WI.claws); r.onSwitch(p, WI.pistol); run(r, 2);
+      assert(q.w !== WI.claws && p.w === WI.claws, mode + ' 換武器：' + JSON.stringify([q.w, p.w]));
+      out.push(mode + (r.mode.guns === false ? '（只有利爪）' : ''));
     }
-    return out.join('；');
+    return out.join('、') + '：利爪、夜宴';
   });
-  await test('撿地上的近戰武器：換掉的是副武器，利爪還在、不會掉在地上', () => {
+  await test('地上沒有武器（V0.7）：放不了、撿不到；吸血鬼死掉也不會掉利爪', () => {
     const r = mkRoom({ legacy: false });
-    const p = join(r, '吸', { loadout: Loadout.normalize({ p: 'pistol', s: 'katana', c: 'vampire' }) });
-    join(r, '預', { loadout: Loadout.normalize(null) }); run(r, 3);
-    r.onSwitch(p, WI.claws); run(r, sec(0.4));
+    const p = join(r, '吸', { loadout: Loadout.normalize({ c: 'vampire' }) });
+    const q = join(r, '溫', { loadout: Loadout.normalize({ c: 'wendigo' }) }); run(r, 3);
     r.debug(p, { cmd: 'item', kind: 'weapon', sub: 'bat', x: p.x + 4, y: p.y }); run(r, 1);
     r.onUse(p); run(r, 2);
-    const dropped = Array.from(r.items.values()).filter((it) => !it.pt && it.kind === 1).map((it) => WEAPONS[it.sub].id);
-    assert(p.slots.indexOf(WI.claws) >= 0 && p.slots.indexOf(WI.bat) >= 0 && p.slots.indexOf(WI.katana) < 0 && p.w === WI.claws, '武器欄：' + JSON.stringify(p.slots));
-    assert(dropped.indexOf('katana') >= 0 && dropped.indexOf('claws') < 0, '地上：' + JSON.stringify(dropped));
-    return '武器欄 ' + JSON.stringify(p.slots.map((i) => WEAPONS[i].name)) + '，地上 ' + JSON.stringify(dropped);
+    assert(p.slots.join() === [WI.claws, WI.nightfeast].join() && Array.from(r.items.values()).every((it) => it.kind !== 1), '武器欄：' + JSON.stringify(p.slots));
+    p.invulnUntil = 0; r.damage(p, q, 999, { kind: 'melee', w: WI.halberd, dir: 0, x: p.x, y: p.y, nocrit: true }); run(r, 2);
+    const dropped = Array.from(r.items.values()).filter((it) => !it.pt).map((it) => it.kind);
+    assert(!p.alive && dropped.every((k) => k !== 1), '死亡掉落：' + JSON.stringify(dropped));
+    return '武器欄是利爪和夜宴；死亡掉落 ' + JSON.stringify(dropped) + '（沒有武器）';
   });
   await test('利爪：每下 ' + CW.damage + ' 傷害、3 秒大約 ' + Math.round(3 / CW.cooldown) + ' 下；吸血 = 造成傷害的 ' + CW.leech * 100 + '%', () => {
     duel(CW.range - 2); setChar(B, 't_tank'); place(room, B, LX + CW.range - 2, LY, Math.PI);
@@ -636,9 +639,9 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
   await test('自己：血宴層數、幾秒沒造成傷害、現在的生命上限；技能冷卻與剩餘時間', () => {
     duel(250); blood(40, 3); run(room, 2);
     const me = A.snap.me;
-    assert(me.bl === 40 && me.mh === 115 && Math.abs(me.bh - 3) < 0.2 && me.cc === 0, JSON.stringify([me.bl, me.mh, me.bh, me.cc]));
+    assert(me.bl === 40 && me.mh === 115 && Math.abs(me.bh - 3) < 0.2 && me.cds[0] === -1 && me.cds[1] === -1 && me.cds[2] === 0, JSON.stringify([me.bl, me.mh, me.bh, me.cds]));
     blood(K.cost); run(room, 1); tapV(); run(room, 2);
-    assert(A.snap.me.cf > K.duration - 0.5 && A.snap.me.cc > K.cooldown - 0.5 && A.snap.me.bl === 0, '施放中：' + JSON.stringify([A.snap.me.cf, A.snap.me.cc, A.snap.me.bl]));
+    assert(A.snap.me.cf > K.duration - 0.5 && A.snap.me.cfs === 2 && A.snap.me.cfu === K.uid && A.snap.me.cds[2] > K.cooldown - 0.5 && A.snap.me.bl === 0, '施放中：' + JSON.stringify([A.snap.me.cf, A.snap.me.cfs, A.snap.me.cds, A.snap.me.bl]));
     assert(B.snap.me.bl === undefined && B.snap.me.mh === undefined, '沒有被動的角色不會多送這些欄位');
     room.debug(A, { cmd: 'reset' });
     return 'bl / bh / mh 都有，預設角色沒有';
@@ -659,14 +662,14 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
     room.debug(A, { cmd: 'reset' }); run(room, 2);
     return '增益狀態 ' + r1[8] + '、血渴狀態 16、施放中動作 ' + r2[7];
   });
-  await test('把技能關掉的房間（mode.skills = false）：V 沒有作用，被動照常', () => {
+  await test('把技能關掉的房間（mode.skills = false）：C 沒有作用，被動照常', () => {
     const r = mkRoom(); r.mode = Object.assign({}, r.mode, { skills: false });
     const p = join(r, '吸'), q = join(r, '對');
     r.debug(p, { cmd: 'char', id: 'vampire' }); r.debug(p, { cmd: 'reset' }); r.debug(q, { cmd: 'reset' });
     r.debug(p, { cmd: 'tp', x: LX, y: LY }); r.debug(q, { cmd: 'tp', x: LX + 40, y: LY });
     r.debug(p, { cmd: 'blood', n: K.cost }); run(r, 2);
     p.in.bits = V; run(r, 3); p.in.bits = 0; run(r, 3);
-    assert(!p.bn && p.bf.n === K.cost && p.snap.me.cc === -1 && p.bf.mask === 7, JSON.stringify([!!p.bn, p.bf.n, p.snap.me.cc, p.bf.mask]));
+    assert(!p.bn && p.bf.n === K.cost && p.snap.me.cds.every((c) => c === -1) && p.bf.mask === 7, JSON.stringify([!!p.bn, p.bf.n, p.snap.me.cds, p.bf.mask]));
     return '沒有施放，80 層與增益都還在';
   });
 

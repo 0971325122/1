@@ -1,13 +1,20 @@
 /*
- * PIXEL ARENA - 角色設定檔（V0.4，伺服器與瀏覽器共用同一份）
+ * PIXEL ARENA - 角色設定檔（伺服器與瀏覽器共用同一份）
  *
- * 每個角色有自己的外觀、數值和一個專屬技能（按 V 施放，和武器技能 Q / E / C 分開、另外疊加）。
- * 要新增角色：在下面的 CHARACTERS 加一筆資料就好，外觀、技能、數值都在這一筆裡定義，其他檔案不用改。
- * 沒寫的欄位會自動用預設角色的值，所以只要寫跟預設不一樣的地方。
+ * V0.7 起核心系統以角色為主：玩家在大廳選一個角色，角色決定一切戰鬥能力——
+ * 固定的專屬武器（weapons）、數值（stats）、被動（passive / resist / devour / flight / death）和主動技能（skills，按 Q / E / C 施放，
+ * 數量依角色不同，1 ~ 3 個）。配置裡只剩「角色 + 裝備 + 投擲物」，不能自己搭配武器、也不能撿地上的武器。
+ * 要新增角色：在下面的 CHARACTERS 加一筆資料就好，外觀、武器、技能、數值都在這一筆裡定義，其他檔案不用改。
+ * 沒寫的數值會用基礎體格（BASE_STATS）的值，所以只要寫跟基礎不一樣的地方。
  *
  * ── 一筆角色資料 ─────────────────────────────────────────────
  *   id      代號（英數與底線，存在配置裡的就是它；定下來之後不要改，不然舊配置會找不到）
  *   name    顯示名稱        en  英文名（選用）        desc  一句話介紹
+ *
+ *   weapons 專屬武器的代號清單（shared/weapons.js 的武器 id，1 ~ 3 把；第一把是進場時拿在手上的，按 1 / 2 / 3 切換）。
+ *           任何一把武器都可以用（包含 V0.1、V0.2 的那些槍和近戰武器，原本的武器資料都還在 weapons.js），
+ *           charOnly 寫了角色代號的武器只有那個角色能拿。不寫 = 沒有武器（只有內部的基礎體格會這樣）。
+ *           近戰競技這種不能用槍的模式：清單裡的槍不會帶進場，一把都不剩的話改拿拳頭。
  *
  *   stats   數值（沒寫的沿用預設）
  *     hp            生命值上限                （預設 100）
@@ -27,7 +34,18 @@
  *     size    整個人畫多大：1 = 標準，最大 1.5（溫迪戈是 1.25，比一般角色大一圈；只影響畫出來的樣子，不影響判定大小）
  *     plate   true = 厚重的舊鎧甲（兩片大肩甲、胸背的鐵板、鏽斑）
  *
- *   skill   專屬技能（null = 沒有）。先選一種 kind，再填那一種的數字：
+ *   skills  主動技能清單（照順序放進 Q、E、C；最多 3 個，中間可以用 null 空一格）。每一個可以是：
+ *     - 一個字串：沿用 shared/weapons.js 的技能（SKILLS 的 id，例如 'execute'、'dragon'、'flay'、'headshot'、'barrage'、'pound'、'rush'），
+ *       數值、冷卻、名稱都照 weapons.js（V0.3 的武器技能都保留在那裡，之後的角色可以直接拿來用）。
+ *       這些技能原本是跟著武器設計的：拳頭技能的傷害看 FIST_SKILL_BASE、瞄準眉心的必定暴擊只對狙擊步槍射出去的子彈有效。
+ *     - 一個物件：角色自己的技能，先選一種 kind，再填那一種的數字（下面這些）。同一個角色的 'hurl'、'bloodnight' 各最多一個。
+ *     每個技能的冷卻各自計時（換武器不會重置，要到新的一局才歸零）。
+ *
+ *   weaponSkills  跟著手上武器變的技能（V0.7.1；不寫 = 沒有，技能全部照 skills 固定）。
+ *           { 武器 id: [Q, E, C] }：拿著那一把武器時，這幾格放它自己的技能；換一把武器就換成那一把的。
+ *           武器 id 要在 weapons 裡；每一格的寫法和 skills 一樣（null、技能代號字串、技能物件）。
+ *           不能和 skills 佔同一格（例如吸血鬼的 C 固定是永恆血夜，武器的技能就只能放 Q、E）。
+ *           冷卻跟著技能走，不跟著格子：換武器不會重置，也不會互相影響。
  *     共通：name 名稱、en 英文名、desc 說明、cooldown 冷卻秒數、color 特效顏色、
  *           icon 12×12 的圖示（12 個字串，字元對照 public/js/sprites.js 的圖示調色盤；不寫就用 kind 的預設圖示）
  *     kind: 'dash'   朝瞄準方向衝刺
@@ -39,7 +57,7 @@
  *           duration 持續秒數、moveMult 移動速度倍率、damageTaken 受到的傷害倍率、damageDealt 造成的傷害倍率
  *     kind: 'blast'  以自己為中心的範圍衝擊
  *           radius 半徑、damage 傷害、knockback 擊退、stun 暈眩秒數（牆與掩體擋得住）
- *     kind: 'collapse'  按住瞄準、放開施放：按住時視野擴大，準心上出現一個圓圈；放開後那個位置向內坍縮
+ *     kind: 'collapse'  按住瞄準、放開施放（按住的是放這個技能的那一個鍵）：按住時視野擴大，準心上出現一個圓圈；放開後那個位置向內坍縮
  *           radius 圓圈半徑、range 圓心最遠離自己多遠、hpFrac 傷害 = 對方生命上限 × 這個比例（1 = 100%）、
  *           delay 放開後幾秒才結算（坍縮動畫的長度，對手可以趁這段時間跑出圓圈）、pull 把人往圓心拉的力道、
  *           viewZoom 按住時視野放大幾倍、holdMoveMult 按住時的移動速度倍率、maxHold 最多按住幾秒（到了自動放出去）、
@@ -50,7 +68,7 @@
  *           tick 每隔幾秒結算一次、moveMult 施放期間的移動速度倍率（期間不能攻擊、不能放武器技能、不能丟投擲物）、
  *           damageTaken 施放期間自己受到的傷害倍率（1 = 不變，0.4 = 減傷 60%；固定傷害不受影響）、
  *           pure 是否為固定傷害（true = 不受護甲、盾牌、模式傷害倍率影響）、walls 牆是否擋得住
- *     kind: 'hurl'  蓄力後把手上的專屬武器朝準心擲出去：直線飛行、穿透路上所有敵人，落地爆開一圈衝擊並留下一片寒氣，過幾秒自己飛回手上
+ *     kind: 'hurl'  蓄力後把第一把專屬武器（weapons[0]）朝準心擲出去：直線飛行、穿透路上所有敵人，落地爆開一圈衝擊並留下一片寒氣，過幾秒自己飛回手上
  *           charge 按下後蓄力幾秒才擲出去（蓄力中方向跟著準心，對手看得到方向提示）、chargeMoveMult 蓄力時的移動速度倍率、
  *           cancelCooldown 蓄力中按右鍵取消（或被打暈、被抓住而中斷）後的冷卻、recover 擲出去後的硬直、
  *           range 最遠飛多遠、minRange 最近飛多遠（落點 = 準心的位置，夾在這兩個數字之間；牆與掩體會提早擋下來）、speed 飛行速度 px/秒、
@@ -59,6 +77,19 @@
  *           frostTime 寒氣留在原地幾秒、frostRadius 寒氣的半徑、frostSlow 寒氣裡的敵人移動速度減少多少（0.4 = −40%；施放者自己不受影響）、
  *           stay 落地後幾秒自動飛回手上、returnSpeed 飛回來的速度、returnDamage 飛回途中打中每個人的傷害（飛回來時穿牆、每人一次）、
  *           武器不在手上的期間不能用它攻擊（盾照樣可以舉）。冷卻從擲出去開始算。
+ *     kind: 'empower'  一段時間內強化一把近戰武器（只能放在 weaponSkills，強化的就是那一把；V0.7.1 吸血鬼的猩紅之爪）
+ *           duration 持續秒數、damageAdd 每一下普攻多幾點傷害、rangeAdd 攻擊距離加幾 px、arcAdd 揮擊角度加幾度、
+ *           bleedDps 打中時讓對方流血，每秒失去多少生命（0 = 不流血）、bleedTime 流血持續秒數（再打中就重新計時，不會疊加）、
+ *           bleedTick 流血每隔幾秒結算一次、feastBonus 每打中一下多得幾層被動的層數（要搭配 passive 的 'bloodfeast'；0 = 沒有）。
+ *           流血是固定傷害（不受護甲、盾牌、模式倍率影響）、不暴擊、不造成硬直、不算連擊；施放的人死了也照樣流完。
+ *     kind: 'transfuse'  消耗被動的一部分層數回復生命，並重置「沒造成傷害」的計時（要搭配 passive 的 'bloodfeast'；V0.7.1 吸血鬼的體液循環）
+ *           costFrac 消耗目前層數的幾成（0.3 = 三成，無條件進位）、minCost 至少消耗幾層（層數比這個少就不能用）、
+ *           heal 基本回復量、healPer 每消耗 1 層多回復多少生命。
+ *           計時重置 = 當作剛造成過傷害：減益立刻清除、掉階與飢餓都重新計時（層數不會增加）。滿血也能用。
+ *     kind: 'frenzy'  一段時間內提高槍的射速、獲得的被動層數加倍，結束後立刻進入減益（要搭配 passive 的 'bloodfeast'；V0.7.1 吸血鬼的飢餓狂暴）
+ *           duration 持續秒數、fireRate 射速倍率（只影響槍；2 = 射擊間隔減半）、feastMult 期間獲得的層數倍率（2 = 加倍）、
+ *           after 結束時立刻進入第幾項減益（1 = 第 1 項；0 = 沒有）。這個減益就算身上還有增益也會出現，
+ *           照被動的規則：再造成傷害就清除，沒造成傷害就照 starve 繼續往下一項算。
  *
  *   resist  被動「不屈」這一類（null = 沒有）：被打中時的控制效果打折
  *           name 名稱、en 英文名、desc 說明、
@@ -88,16 +119,10 @@
  *             leech 每造成 1 點傷害回復多少生命（0.1 = 每造成 10 點傷害回復 1 生命）
  *           再次造成傷害時所有減益立刻清除；死亡後層數歸零。
  *
- *   extraWeapon  多帶一把專屬武器的代號（shared/weapons.js 裡 charOnly 是這個角色的那一把）。跟 weapon 不一樣：配置裡的主武器、副武器
- *           照帶，這一把是另外多出來的一格（撿武器不會把它換掉，也不會掉在地上）。武器輪替模式不帶。
- *
  *   flight  飛行（null = 沒有）：按空白鍵朝準心飛一小段，飛的時候無視牆與掩體、不會被任何攻擊打到，落在準心方向上站得下人的地方
  *           name 名稱、en 英文名、desc 說明、color 顏色、cooldown 冷卻秒數、
  *           need 至少要有幾層被動的層數才能飛（沒有被動的角色不看）、cost 每飛一次消耗幾層（0 = 不消耗）、
  *           range 最遠飛多遠、minRange 最短飛多遠、speed 飛行速度 px/秒、recover 落地後的硬直
- *
- *   weapon  專屬武器的代號（shared/weapons.js 裡 charOnly 是這個角色的那一把）。有寫的話這個角色只能用這一把：
- *           配置裡的主武器、副武器都不會帶進場，也不能撿地上的武器。沒寫 = 照配置。
  *
  *   death   死亡效果（null = 沒有）。目前只有一種：
  *     kind: 'fog'  倒下的地方留下一片霧，進去的敵人持續受傷（自己重生後走進去不會受傷）
@@ -105,6 +130,7 @@
  *
  *   test    true = 測試用角色：預設不會出現在角色選單，也不能帶進場。要開啟：
  *           伺服器設環境變數 PA_TEST_CHARS（見 README）；單機模式在網址加 &test。
+ *   retired true = 已經退役：選不到、也帶不進場，只留著讓清單的編號不變（V0.7 的「預設角色」）。
  *
  * 所有判定（冷卻、命中、傷害、回復）都在伺服器；瀏覽器只照這份資料畫外觀、圖示和特效。
  */
@@ -130,10 +156,14 @@
       charge: 1, chargeMoveMult: 0.5, cancelCooldown: 2, recover: 0.25, range: 240, minRange: 60, speed: 420, hitRadius: 10, damage: 120, knockback: 160,
       blastRadius: 46, blastDamage: 60, blastStun: 1, blastKnockback: 220, frostTime: 4, frostRadius: 46, frostSlow: 0.4,
       stay: 3, returnSpeed: 520, returnDamage: 60
-    }
+    },
+    empower: { duration: 5, damageAdd: 8, rangeAdd: 8, arcAdd: 20, bleedDps: 8, bleedTime: 3, bleedTick: 0.5, feastBonus: 0 },
+    transfuse: { costFrac: 0.3, minCost: 5, heal: 8, healPer: 1.2 },
+    frenzy: { duration: 4, fireRate: 2, feastMult: 2, after: 1 }
   };
-  var KIND_NAMES = { dash: '衝刺', heal: '回復', buff: '強化', blast: '範圍', collapse: '坍縮', bloodnight: '血河', hurl: '投擲' };
-  var KIND_COLORS = { dash: '#9fe8ff', heal: '#8fffb0', buff: '#f2c037', blast: '#ff8a3c', collapse: '#8c1220', bloodnight: '#c8102e', hurl: '#9fd8ff' };
+  var KIND_NAMES = { dash: '衝刺', heal: '回復', buff: '強化', blast: '範圍', collapse: '坍縮', bloodnight: '血河', hurl: '投擲', empower: '武器強化', transfuse: '換血', frenzy: '狂暴' };
+  var KIND_COLORS = { dash: '#9fe8ff', heal: '#8fffb0', buff: '#f2c037', blast: '#ff8a3c', collapse: '#8c1220', bloodnight: '#c8102e', hurl: '#9fd8ff', empower: '#ff2a3c', transfuse: '#ff6b7a', frenzy: '#ff1f3d' };
+  var NEEDS_FEAST = { bloodnight: true, transfuse: true, frenzy: true };    // 這幾種技能用到被動「血之歡喜」的層數或減益，要搭配 passive 的 'bloodfeast'
   var KIND_HOLD = { collapse: true };      // 這幾種是「按住瞄準、放開施放」
   var DEATHS = { fog: { radius: 52, duration: 5, dps: 40, tick: 0.25 } };
   var DEATH_COLORS = { fog: '#0c0b12' };
@@ -145,12 +175,16 @@
 
   // ================================================================== 角色清單：新增角色就在這裡加一筆
   var CHARACTERS = [
+    /*
+     * 基礎體格（V0.4 ~ V0.6 的「預設角色」，V0.7 退役）：沒有武器、沒有技能。選不到也帶不進場，
+     * 只留在清單第一個（清單的編號不能變），給伺服器的測試相容房（PA_TEST_HOOKS 才有）當作自由軍火玩家的體格。
+     * 舊配置裡選這個角色的，會照原本的武器自動換成一個正式角色（規則在 shared/weapons.js 的 LOADOUT.legacyChar）。
+     */
     {
-      id: 'default', name: '預設角色', en: 'Standard',
-      desc: '標準體格，沒有專屬技能。數值和 V0.3 以前完全一樣。',
+      id: 'default', name: '基礎體格', en: 'Base', retired: true,
+      desc: '已退役的「預設角色」：沒有武器和技能，只在測試用的相容房出現。',
       stats: { hp: 100, speed: 80, stamina: 100, staminaRegen: 24, staminaDrain: 36 },
-      look: {},          // 全部照玩家編號自動決定
-      skill: null
+      look: {}           // 全部照玩家編號自動決定
     },
     /*
      * 利刃（測試用角色，test: true）：只給製作者自己測試，數值沒有考慮平衡。
@@ -158,16 +192,16 @@
      */
     {
       id: 'blade', name: '利刃', en: 'Blade', test: true,
-      desc: '測試用角色。全身黑色長風衣、防毒面具，頭上和背後接著軟管。只能用專屬長刀「利刃」，不能帶槍、不能撿武器。',
+      desc: '測試用角色。全身黑色長風衣、防毒面具，頭上和背後接著軟管。只用專屬長刀「利刃」。',
       stats: { hp: 200, speed: 104 },                    // 生命 200；移速 = 預設 80 × 1.3
-      weapon: 'blade',                                   // 專屬武器（數值在 shared/weapons.js）
+      weapons: ['blade'],                                // 專屬武器（數值在 shared/weapons.js）
       look: {
         head: 'mask', coat: '#34333f', longCoat: true, hoses: true, sheath: '#a01426',
         skin: '#1c1b23', hair: '#16151c', boots: '#0e0d13', pack: '#4a4d5a', accent: '#17161d', build: 1.08
       },
-      skill: {
+      skills: [{
         kind: 'collapse', name: '坍縮恐懼', en: 'Collapsing Dread', color: '#8c1220',
-        desc: '按住 V：視野擴大，準心出現一個圓圈。放開後那裡的空間向內塌陷，圈內的敵人受到等於自己生命上限 100% 的傷害。按住時按右鍵取消。',
+        desc: '按住 Q：視野擴大，準心出現一個圓圈。放開後那裡的空間向內塌陷，圈內的敵人受到等於自己生命上限 100% 的傷害。按住時按右鍵取消。',
         cooldown: 6,            // 冷卻秒數（從放出去開始算）
         radius: 56,             // 坍縮範圍的半徑
         range: 200,             // 圓心最遠離自己多遠
@@ -178,19 +212,62 @@
         pure: true,             // 固定傷害：不受護甲、盾牌、模式倍率影響
         walls: false,           // 穿牆
         icon: ['..R..oo..R..', '.R.oooooo.R.', '..ookkkkoo..', '.ookkRRkkoo.', '.okkRooRkko.', 'ookRooooRkoo', 'ookRooooRkoo', '.okkRooRkko.', '.ookkRRkkoo.', '..ookkkkoo..', '.R.oooooo.R.', '..R..oo..R..']
-      },
+      }],
       // 死亡時在原地留下一片黑霧
       death: { kind: 'fog', radius: 52, duration: 5, dps: 40, tick: 0.25, color: '#0c0b12' }
     },
     /*
      * 吸血鬼（V0.5，正式角色）：靠造成傷害累積「血宴」，層數越高越強；太久沒打到人就會越來越虛弱。
-     * 所有數字都在這一筆：被動的門檻與效果在 passive，V 鍵「永恆血夜」在 skill。
+     * 所有數字都在這一筆和 shared/weapons.js 的「利爪」「夜宴」：被動的門檻與效果在 passive，
+     * 跟著武器變的 Q、E 技能在 weaponSkills（V0.7.1），C 鍵「永恆血夜」在 skills（拿哪把武器都能用；V0.7 在 Q、更早是 V）。
      */
     {
       id: 'vampire', name: '吸血鬼', en: 'Vampire',
-      desc: '蒼白的皮膚、黑色後梳短髮，披著暗紅內襯的黑色高領披風。打到人就累積「血宴」，層數越高越強；太久沒見血會越來越虛弱。',
-      stats: { hp: 100, speed: 80 },                     // 生命 100、移速正常（和預設角色一樣）
-      extraWeapon: 'claws',                              // 多帶一把專屬近戰武器「利爪」（V0.5.4；數值在 shared/weapons.js）
+      desc: '蒼白的皮膚、黑色後梳短髮，披著暗紅內襯的黑色高領披風。帶著近戰的「利爪」和遠程的「夜宴」（按 1、2 切換），技能跟著手上的武器變。打到人就累積「血宴」，層數越高越強；太久沒見血會越來越虛弱。',
+      stats: { hp: 100, speed: 80 },                     // 生命 100、移速正常
+      // 兩把專屬武器（V0.7.1）：1 利爪（近戰，V0.5.4 加入）、2 夜宴（遠程，普攻發射血流，不耗彈藥）。數值在 shared/weapons.js
+      weapons: ['claws', 'nightfeast'],
+      // 跟著手上武器變的技能（V0.7.1）：拿利爪時 Q 猩紅之爪、E 體液循環；拿夜宴時 Q 飢餓狂暴（E 空著）。C 是下面 skills 的永恆血夜
+      weaponSkills: {
+        claws: [
+          {
+            kind: 'empower', name: '猩紅之爪', en: 'Scarlet Claws', color: '#ff2a3c',
+            desc: '5 秒內爪子變成猩紅色：普攻傷害 +8、攻擊距離 +8 px，每打中一下讓對手流血（3 秒共 24 傷害，再打中重新計時），並多得 2 層血宴。',
+            cooldown: 14,           // 冷卻秒數（從發動開始算）
+            duration: 5,            // 持續秒數
+            damageAdd: 8,           // 利爪每一下 +8（22 → 30；和血宴的「所有傷害 +2」疊加）
+            rangeAdd: 8,            // 攻擊距離 +8 px（18 → 26；和優雅的晚宴的 +6 疊加）
+            arcAdd: 20,             // 揮擊角度 +20°（100° → 120°）
+            bleedDps: 8,            // 流血：每秒 8（固定傷害，一樣會累積血宴）
+            bleedTime: 3,           // 流血 3 秒（再打中就重新計時，不疊加）
+            bleedTick: 0.5,         // 每 0.5 秒扣一次（每次 4）
+            feastBonus: 2,          // 每打中一下多得 2 層血宴（另外照造成的傷害算的層數照拿）
+            icon: ['.........w..', '......w..rw.', '...w..rw.rR.', '...rw.rR.rR.', '..rR.rR.rR..', '..rR.rR.rR..', '.rR.rR.rR...', '.rR.rR.rR...', '.rR.rR.R....', '.R..R..r....', '.......R....', '..r.........']
+          },
+          {
+            kind: 'transfuse', name: '體液循環', en: 'Circulation', color: '#ff6b7a',
+            desc: '消耗目前三成的血宴（至少要有 5 層），每消耗 1 層回復 1.2 生命、另外再回復 8。同時重置「沒造成傷害」的計時：減益立刻清除，掉階和飢餓都重新計時。',
+            cooldown: 12,           // 冷卻秒數
+            costFrac: 0.3,          // 消耗目前層數的三成（無條件進位）
+            minCost: 5,             // 至少消耗 5 層：不到 5 層不能用
+            heal: 8,                // 基本回復量
+            healPer: 1.2,           // 每消耗 1 層多回復 1.2（100 層時消耗 30 層、回復 44；15 層時消耗 5 層、回復 14）
+            icon: ['...RRRRRR...', '..R......R..', '.R.rr..rr.RR', 'R.rrrrrrrr.R', 'R.rwrrrrrr.R', 'R.rrrrrrrr.R', 'R..rrrrrr..R', 'RR..rrrr..R.', '.R...rr...R.', '..R......R..', '...RRRRRR...', '............']
+          }
+        ],
+        nightfeast: [
+          {
+            kind: 'frenzy', name: '飢餓狂暴', en: 'Hunger Frenzy', color: '#ff1f3d',
+            desc: '4 秒內血流的射速加倍、獲得的血宴加倍。結束後立刻進入「血渴」（就算還有增益也一樣；再打中人會清除）。',
+            cooldown: 16,           // 冷卻秒數（從發動開始算）
+            duration: 4,            // 持續秒數
+            fireRate: 2,            // 射速 ×2（夜宴 0.12 秒一發 → 0.06 秒一發）
+            feastMult: 2,           // 期間獲得的血宴 ×2（打到人、猩紅之爪的額外層數都算）
+            after: 1,               // 結束時立刻進入第 1 項減益「血渴」
+            icon: ['............', '.oooooooooo.', 'oRRRRRRRRRRo', 'oRwRRRRRRwRo', 'oRwwRRRRwwRo', 'okwwkkkkwwko', 'okkwkkkkwkko', 'okkkkkkkkkko', 'oRkkwkkwkkRo', 'oRRRwRRwRRRo', '.oRRRRRRRRo.', '..oo.r..oo..']
+          }
+        ]
+      },
       // 被動「紅翼蝠王」（V0.5.4）：有血宴時按空白鍵化成蝙蝠朝準心飛一小段，無視障礙、飛的時候不會被攻擊到
       flight: {
         name: '紅翼蝠王', en: 'Crimson Bat King', color: '#c8102e',
@@ -228,7 +305,8 @@
           { name: '劇烈的渴望', en: 'Violent Craving', desc: '最大生命 −30，移速 −20%，每秒 −5 生命', hpAdd: -30, moveAdd: -0.20, drain: 5 }
         ]
       },
-      skill: {
+      // C：永恆血夜（角色技能，拿哪把武器都能用；V0.7 在 Q，更早是 V）
+      skills: [null, null, {
         kind: 'bloodnight', name: '永恆血夜', en: 'Eternal Blood Night', color: '#c8102e',
         desc: '需要 80 層血宴，施放時消耗 80 層。5 秒內以自己為中心不斷向四周散出血河（牆擋得住），碰到的敵人每秒失去 40 生命，失去的生命照樣轉換成血宴。施放期間可以移動，但不能攻擊，自己受到的傷害大幅減少。',
         cooldown: 20,           // 冷卻秒數（從施放開始算）
@@ -242,17 +320,17 @@
         pure: true,             // 固定傷害：直接扣生命，不受護甲、盾牌、模式倍率影響
         walls: true,            // 牆與掩體擋得住
         icon: ['....RRRR....', '..RRrrrrRR..', '.RrrrRRrrrR.', '.RrRRkkRRrR.', 'RrrRkkkkRrrR', 'RrRkkwwkkRrR', 'RrRkkwwkkRrR', 'RrrRkkkkRrrR', '.RrRRkkRRrR.', '.RrrrRRrrrR.', '..RRrrrrRR..', '....RRRR....']
-      }
+      }]
     },
     /*
      * 溫迪戈（V0.6，正式角色，重裝定位）：披著厚重舊鎧甲的巨人，頭盔上一對鹿角，一手長戟、一手大盾。
-     * 所有數字都在這一筆和 shared/weapons.js 的「戟與盾」：兩個被動在 resist、devour，V 鍵「毀滅之戟」在 skill。
+     * 所有數字都在這一筆和 shared/weapons.js 的「戟與盾」：兩個被動在 resist、devour，Q 鍵「毀滅之戟」在 skills（V0.7 以前是 V 鍵）。
      */
     {
       id: 'wendigo', name: '溫迪戈', en: 'Wendigo',
-      desc: '披著厚重舊鎧甲的巨人戰士，頭盔上長著一對鹿角，一手持長戟、一手持大盾。走得慢、血厚、打不退；殺了人就把對方吃掉回血。只能用專屬的戟與盾，不能帶槍、不能撿武器。',
-      stats: { hp: 150, speed: 72 },                     // 生命 150；移速 = 預設 80 × 0.9（−10%）
-      weapon: 'halberd',                                 // 專屬武器「戟與盾」：左鍵長戟、右鍵舉盾（數值在 shared/weapons.js）
+      desc: '披著厚重舊鎧甲的巨人戰士，頭盔上長著一對鹿角，一手持長戟、一手持大盾。走得慢、血厚、打不退；殺了人就把對方吃掉回血。用專屬的戟與盾作戰。',
+      stats: { hp: 150, speed: 72 },                     // 生命 150；移速 = 基礎 80 × 0.9（−10%）
+      weapons: ['halberd'],                              // 專屬武器「戟與盾」：左鍵長戟、右鍵舉盾（數值在 shared/weapons.js）
       look: {
         head: 'antler', coat: '#4a4d59', plate: true, size: 1.25, build: 1.2,
         skin: '#2b2a33', hair: '#d8d0bc', boots: '#1c1b22', pack: '#34353f', accent: '#6b4a3a'      // hair = 鹿角的顏色（骨白）；accent = 鏽斑
@@ -274,7 +352,7 @@
         after: 3,               // 同一條命的擊殺數超過 3（第 4 個擊殺）就獲得加成
         hpBonus: 50             // 加成：生命上限 +50
       },
-      skill: {
+      skills: [{
         kind: 'hurl', name: '毀滅之戟', en: 'Halberd of Ruin', color: '#9fd8ff',
         desc: '蓄力 1 秒後朝準星擲出長戟：直線飛行、穿透路上所有敵人，每人 120 傷害。落地時爆開一圈衝擊（60 傷害、暈眩 1 秒），原地留下寒氣 4 秒，裡面的敵人移速 −40%。長戟 3 秒後自動飛回手上，飛回途中再次傷害路上的敵人。長戟不在手上時不能攻擊，只能舉盾。蓄力中按右鍵取消。',
         cooldown: 12,           // 冷卻秒數（從擲出去開始算）
@@ -299,29 +377,44 @@
         returnSpeed: 520,       // 飛回來的速度 px/秒
         returnDamage: 60,       // 飛回途中打中每個人的傷害
         icon: ['.........ww.', '........wwGw', '..c....wGGw.', '.c.c..wGgw..', '..c..oGgo...', '....oGgo.c..', '...oGgo.c.c.', '..oGgo...c..', '.oGgo.......', 'oGgo...c....', 'ogo...c.c...', '.o.....c....']
-      }
+      }]
     }
     /*
-     * 範例（拿掉註解就會多一個角色，大廳會自動出現）：
+     * 範例（拿掉註解就會多一個角色，大廳會自動出現；新角色只能加在最後）：
      * {
-     *   id: 'runner', name: '快腿', en: 'Runner', desc: '血比較薄，但跑得快、體力多。',
+     *   id: 'runner', name: '快腿', en: 'Runner', desc: '血比較薄，但跑得快、體力多。拿手槍和拳頭。',
      *   stats: { hp: 85, speed: 88, stamina: 130 },
+     *   weapons: ['pistol', 'fists'],                      // 原本的武器資料都能直接用
      *   look: { head: 'cap', accent: '#3fd2c8', build: 0.9 },
-     *   skill: { kind: 'dash', name: '滑步', en: 'Slide', desc: '往瞄準方向滑出一段距離，不造成傷害。', cooldown: 6, distance: 90, speed: 480 }
+     *   skills: [
+     *     { kind: 'dash', name: '滑步', en: 'Slide', desc: '往瞄準方向滑出一段距離，不造成傷害。', cooldown: 6, distance: 90, speed: 480 },   // Q
+     *     'rush',                                          // E：沿用 V0.2 的拳頭技能「超速」
+     *     'execute'                                        // C：沿用 V0.3 的「全員——處刑！」
+     *   ]
      * }
      */
   ];
   // ==================================================================
 
   var list = [], byId = {};
+  var SLOT_KEYS = ['Q', 'E', 'C'];         // 主動技能的三個鍵（skills 的第 0、1、2 個）
+  var WEAPON_MAX = 3;                       // 一個角色最多幾把專屬武器（按 1 / 2 / 3 切換）
+  var ONE_PER_CHAR = { hurl: true, bloodnight: true };      // 這幾種技能一個角色最多一個（狀態只有一份）
   function num(v, d, lo, hi) { v = typeof v === 'number' && isFinite(v) ? v : d; return Math.max(lo, Math.min(hi, v)); }
   function str(v, d) { return typeof v === 'string' && v ? v : d; }
   function color(v) { return typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : null; }
+  function idStr(v) { return typeof v === 'string' && /^[a-z0-9_]{1,24}$/.test(v); }
 
   // 把一筆資料整理成完整的角色（補上沒寫的欄位、把數字限制在合理範圍）
   function build(raw) {
     if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string' || !/^[a-z0-9_]{1,24}$/.test(raw.id)) throw new Error('角色的 id 只能用小寫英數與底線：' + (raw && raw.id));
+    if (raw.skill !== undefined || raw.weapon !== undefined || raw.extraWeapon !== undefined) {
+      throw new Error('角色「' + raw.id + '」：V0.7 起技能寫在 skills（清單，照順序放進 Q / E / C）、武器寫在 weapons（清單），不再用 skill / weapon / extraWeapon');
+    }
     var s = raw.stats || {}, l = raw.look || {};
+    var weapons = [];
+    (Array.isArray(raw.weapons) ? raw.weapons : []).forEach(function (w) { if (idStr(w) && weapons.indexOf(w) < 0) weapons.push(w); });
+    if (weapons.length > WEAPON_MAX) throw new Error('角色「' + raw.id + '」的專屬武器最多 ' + WEAPON_MAX + ' 把');
     var c = {
       id: raw.id, name: str(raw.name, raw.id), en: str(raw.en, ''), desc: str(raw.desc, ''),
       stats: {
@@ -339,10 +432,11 @@
         cape: l.cape ? true : null, lining: color(l.lining),
         size: num(l.size, 1, 1, 1.5), plate: l.plate ? true : null
       },
-      test: !!raw.test,
-      weapon: typeof raw.weapon === 'string' && /^[a-z0-9_]{1,24}$/.test(raw.weapon) ? raw.weapon : null,
-      extraWeapon: typeof raw.extraWeapon === 'string' && /^[a-z0-9_]{1,24}$/.test(raw.extraWeapon) ? raw.extraWeapon : null,
-      skill: null, death: null, passive: null, flight: null, resist: null, devour: null
+      test: !!raw.test, retired: !!raw.retired,
+      weapons: weapons,
+      weapon: weapons[0] || null,          // 第一把（進場時拿在手上；'hurl' 擲出去的就是它）
+      skills: [null, null, null],          // Q / E / C；角色自己的技能是物件（kind 見上面），沿用 weapons.js 的技能是 { kind: 'weapon', ref }
+      death: null, passive: null, flight: null, resist: null, devour: null
     };
     var rs = raw.resist;
     if (rs && typeof rs === 'object') {
@@ -393,55 +487,147 @@
       for (var df in dd) if (dd.hasOwnProperty(df)) dout[df] = num(dt[df], dd[df], df === 'tick' ? 0.05 : 0, 100000);
       c.death = dout;
     }
-    var k = raw.skill;
-    if (k && typeof k === 'object') {
-      if (!KINDS.hasOwnProperty(k.kind)) throw new Error('角色「' + raw.id + '」的技能 kind 不認得：' + k.kind + '（可用：' + Object.keys(KINDS).join('、') + '）');
-      var def = KINDS[k.kind], out = {
-        kind: k.kind, kindName: KIND_NAMES[k.kind], hold: !!KIND_HOLD[k.kind],
-        name: str(k.name, KIND_NAMES[k.kind]), en: str(k.en, ''), desc: str(k.desc, ''),
-        cooldown: num(k.cooldown, 10, 0.5, 600),
-        color: color(k.color) || KIND_COLORS[k.kind],
-        icon: Array.isArray(k.icon) && k.icon.length ? k.icon.map(String) : null
-      };
-      for (var f in def) if (def.hasOwnProperty(f)) out[f] = typeof def[f] === 'boolean' ? !!k[f] : num(k[f], def[f], 0, 100000);
-      if (k.kind === 'bloodnight') {
-        if (!c.passive || c.passive.kind !== 'bloodfeast') throw new Error('角色「' + raw.id + "」的技能 'bloodnight' 要搭配 passive 的 'bloodfeast'（它消耗的是被動的層數）");
-        out.tick = Math.max(0.05, out.tick); out.cost = Math.round(Math.min(out.cost, c.passive.max));
-      }
-      if (k.kind === 'hurl') {
-        if (!c.weapon) throw new Error('角色「' + raw.id + "」的技能 'hurl' 要搭配專屬武器（weapon）：擲出去的就是那一把");
-        out.speed = Math.max(20, out.speed); out.returnSpeed = Math.max(20, out.returnSpeed); out.minRange = Math.min(out.minRange, out.range); out.frostSlow = Math.min(0.95, out.frostSlow);
-      }
-      c.skill = out;
+    var rs0 = raw.skills;
+    if (rs0 !== undefined && rs0 !== null && !Array.isArray(rs0)) throw new Error('角色「' + raw.id + '」的 skills 要是清單（照順序放進 Q / E / C）');
+    if (rs0 && rs0.length > SLOT_KEYS.length) throw new Error('角色「' + raw.id + '」的主動技能最多 ' + SLOT_KEYS.length + ' 個（Q / E / C）');
+    var seenKind = {};
+    // 把一格技能的寫法整理成完整的技能資料。weapon = 這個技能跟著哪一把武器（null = 固定的，拿什麼都能用）
+    function skillOf(k, slot, weapon) {
+      var out, where = (weapon ? '武器「' + weapon + '」的' : '') + '第 ' + (slot + 1) + ' 個技能';
+      if (typeof k === 'string') {
+        // 沿用 shared/weapons.js 的技能：這裡只記代號，名稱、冷卻、數值由 weapons.js 載入時補上（也在那裡檢查代號存不存在）
+        if (!idStr(k)) throw new Error('角色「' + raw.id + '」的技能代號不合法：' + k);
+        out = { kind: 'weapon', ref: k, name: k, en: '', desc: '', cooldown: 0, color: '#f2c037', icon: null, hold: false };
+      } else if (k && typeof k === 'object') {
+        if (!KINDS.hasOwnProperty(k.kind)) throw new Error('角色「' + raw.id + '」的技能 kind 不認得：' + k.kind + '（可用：' + Object.keys(KINDS).join('、') + '，或寫 weapons.js 的技能代號字串）');
+        if (ONE_PER_CHAR[k.kind] && seenKind[k.kind]) throw new Error('角色「' + raw.id + "」的技能 '" + k.kind + "' 最多一個");
+        seenKind[k.kind] = true;
+        if (NEEDS_FEAST[k.kind] && (!c.passive || c.passive.kind !== 'bloodfeast')) throw new Error('角色「' + raw.id + "」的技能 '" + k.kind + "' 要搭配 passive 的 'bloodfeast'（它用的是被動的層數）");
+        var def = KINDS[k.kind];
+        out = {
+          kind: k.kind, kindName: KIND_NAMES[k.kind], hold: !!KIND_HOLD[k.kind],
+          name: str(k.name, KIND_NAMES[k.kind]), en: str(k.en, ''), desc: str(k.desc, ''),
+          cooldown: num(k.cooldown, 10, 0.5, 600),
+          color: color(k.color) || KIND_COLORS[k.kind],
+          icon: Array.isArray(k.icon) && k.icon.length ? k.icon.map(String) : null
+        };
+        for (var f in def) if (def.hasOwnProperty(f)) out[f] = typeof def[f] === 'boolean' ? !!k[f] : num(k[f], def[f], 0, 100000);
+        if (k.kind === 'bloodnight') { out.tick = Math.max(0.05, out.tick); out.cost = Math.round(Math.min(out.cost, c.passive.max)); }
+        if (k.kind === 'hurl') {
+          if (!c.weapon) throw new Error('角色「' + raw.id + "」的技能 'hurl' 要搭配專屬武器（weapons）：擲出去的是第一把");
+          out.speed = Math.max(20, out.speed); out.returnSpeed = Math.max(20, out.returnSpeed); out.minRange = Math.min(out.minRange, out.range); out.frostSlow = Math.min(0.95, out.frostSlow);
+        }
+        if (k.kind === 'empower') {
+          if (!weapon) throw new Error('角色「' + raw.id + "」的技能 'empower' 要放在 weaponSkills（強化的就是那一把武器）");
+          out.feastBonus = Math.round(out.feastBonus); out.bleedTick = Math.max(0.05, out.bleedTick); out.duration = Math.max(0.1, out.duration);
+          if (out.feastBonus > 0 && (!c.passive || c.passive.kind !== 'bloodfeast')) throw new Error('角色「' + raw.id + "」的技能 'empower' 有 feastBonus，要搭配 passive 的 'bloodfeast'");
+        }
+        if (k.kind === 'transfuse') { out.costFrac = Math.min(1, out.costFrac); out.minCost = Math.max(1, Math.round(out.minCost)); }
+        if (k.kind === 'frenzy') { out.fireRate = Math.max(0.1, out.fireRate); out.duration = Math.max(0.1, out.duration); out.after = Math.round(Math.min(out.after, c.passive.debuffs.length)); }
+      } else throw new Error('角色「' + raw.id + '」的' + where + '格式不對');
+      out.slot = slot; out.key = SLOT_KEYS[slot]; out.weapon = weapon || null;
+      return out;
+    }
+    (rs0 || []).forEach(function (k, slot) {
+      if (k === null || k === undefined) return;
+      var out = skillOf(k, slot, null);
+      out.uid = slot;                      // 固定的技能：uid 就是格子編號（0 ~ 2）。冷卻記在玩家的 ccd[uid]
+      c.skills[slot] = out;
+    });
+    /*
+     * 跟著武器的技能（V0.7.1）：每一把武器一組 [Q, E, C]，和固定的技能合併成 skillSets[武器 id]。
+     * allSkills 的索引就是 uid：0 ~ 2 是固定的那三格（空格是 null），3 以後依序是跟著武器的技能。
+     * weaponSkills（整理過）：{ 武器 id: [Q, E, C] }，只有那把武器自己的技能（沒有的格子是 null；大廳的說明用）；沒有就是 null。
+     */
+    c.allSkills = c.skills.slice();
+    c.skillSets = {};
+    c.weaponSkills = null;
+    var wsk = raw.weaponSkills;
+    if (wsk !== undefined && wsk !== null) {
+      if (typeof wsk !== 'object' || Array.isArray(wsk)) throw new Error('角色「' + raw.id + '」的 weaponSkills 要寫成 { 武器 id: [Q, E, C] }');
+      Object.keys(wsk).forEach(function (wid) {
+        var arr = wsk[wid];
+        if (weapons.indexOf(wid) < 0) throw new Error('角色「' + raw.id + '」的 weaponSkills 寫了「' + wid + '」，但它不在 weapons 裡');
+        if (!Array.isArray(arr)) throw new Error('角色「' + raw.id + '」的 weaponSkills.' + wid + ' 要是清單（照順序放進 Q / E / C）');
+        if (arr.length > SLOT_KEYS.length) throw new Error('角色「' + raw.id + '」的 weaponSkills.' + wid + ' 最多 ' + SLOT_KEYS.length + ' 個（Q / E / C）');
+        var set = c.skills.slice(), own = [null, null, null];
+        arr.forEach(function (k, slot) {
+          if (k === null || k === undefined) return;
+          if (c.skills[slot]) throw new Error('角色「' + raw.id + '」的 ' + SLOT_KEYS[slot] + ' 已經固定放了「' + c.skills[slot].name + '」，武器「' + wid + '」的技能不能放在同一格');
+          var out = skillOf(k, slot, wid);
+          out.uid = c.allSkills.length; c.allSkills.push(out);
+          set[slot] = out; own[slot] = out;
+        });
+        c.skillSets[wid] = set;
+        (c.weaponSkills || (c.weaponSkills = {}))[wid] = own;
+      });
     }
     return c;
   }
 
-  function add(raw) {
+  // check：加進清單之前再檢查一次（weapons.js 用它檢查武器、補上沿用的武器技能）；丟錯誤的話這個角色不會加進去
+  function add(raw, check) {
     var c = build(raw);
     if (byId.hasOwnProperty(c.id)) throw new Error('角色 id 重複：' + c.id);
+    if (typeof check === 'function') check(c);
     c.idx = list.length;
     list.push(c); byId[c.id] = c;
     return c;
   }
-  CHARACTERS.forEach(add);
-  if (!byId['default']) add({ id: 'default', name: '預設角色' });
-  var DEFAULT = byId['default'];
+  CHARACTERS.forEach(function (raw) { add(raw); });
+  if (!byId['default']) add({ id: 'default', name: '基礎體格', retired: true });
+  var BASE = byId['default'];
+  // 新配置、還沒選過角色的人用哪一個（一定要是正式角色：不是測試用、也沒有退役）
+  var DEFAULT_ID = 'vampire';
+  if (!byId[DEFAULT_ID] || byId[DEFAULT_ID].test || byId[DEFAULT_ID].retired) {
+    DEFAULT_ID = null;
+    for (var di = 0; di < list.length && !DEFAULT_ID; di++) if (!list[di].test && !list[di].retired) DEFAULT_ID = list[di].id;
+    if (!DEFAULT_ID) throw new Error('至少要有一個正式角色');
+  }
 
   function has(id) { return typeof id === 'string' && byId.hasOwnProperty(id); }
   /*
    * 測試用角色的開關。清單（list）永遠包含所有角色，編號才會每一台都一樣；
-   * 「能不能選、能不能帶進場」另外看這裡：allowed(id) 給配置檢查用，visible() 給角色選單用。
+   * 「能不能選、能不能帶進場」另外看這裡：allowed(id) 給配置檢查用，visible() 給角色選單用。退役的角色永遠選不到。
    * 伺服器：PA_TEST_CHARS=1 時整台開啟；設成一組通關字串時不開這個總開關，改成逐一檢查加入的人有沒有帶對字串。
    * 瀏覽器：連上伺服器後問一次，伺服器說可以才打開。
    */
   var testOn = false;
   function enableTest(on) { testOn = !!on; return testOn; }
-  function allowed(id, test) { return has(id) && (!byId[id].test || (test === undefined ? testOn : !!test)); }
+  function allowed(id, test) { return has(id) && !byId[id].retired && (!byId[id].test || (test === undefined ? testOn : !!test)); }
   function visible(test) { return list.filter(function (c) { return allowed(c.id, test); }); }
-  // 找不到（舊配置沒有這個欄位、角色被拿掉了）一律回預設角色
-  function get(id) { return has(id) ? byId[id] : DEFAULT; }
-  function at(idx) { return list[idx] || DEFAULT; }
+  // 找不到（角色被拿掉了、資料壞掉）回基礎體格：只有畫面和測試相容房會遇到，配置一律先經過 weapons.js 的 Loadout.normalize 換成正式角色
+  function get(id) { return has(id) ? byId[id] : BASE; }
+  function at(idx) { return list[idx] || BASE; }
+  /*
+   * 主動技能：
+   *   skillsFor(c, 武器 id)       拿著那一把武器時 Q / E / C 三格放什麼（有跟著武器的技能就合併進來；沒給武器 = 只有固定的）
+   *   skillAt(c, slot, 武器 id)   第 slot 格（0 = Q、1 = E、2 = C）
+   *   skillByUid(c, uid)          照 uid 找（事件、冷卻用；固定的技能 uid = 格子編號）
+   *   skillOfKind(c, kind)        某一種 kind 的第一個（固定的和跟著武器的都找）
+   *   holdSkill(c)                第一個「按住瞄準、放開施放」的技能
+   *   activeSkills(c)             全部的主動技能（固定的在前、跟著武器的照武器順序在後）
+   *   hasWeaponSkills(c)          有沒有跟著武器變的技能
+   */
+  function skillsFor(c, wid) {
+    if (!c || !c.skills) return [null, null, null];
+    return (wid && c.skillSets && c.skillSets[wid]) || c.skills;
+  }
+  function skillAt(c, slot, wid) { return (c && c.skills && skillsFor(c, wid)[slot]) || null; }
+  function skillByUid(c, uid) { return (c && c.allSkills && typeof uid === 'number' && c.allSkills[uid]) || null; }
+  function allOf(c) { return c ? (c.allSkills || c.skills || []) : []; }
+  function skillOfKind(c, kind) {
+    var a = allOf(c);
+    for (var i = 0; i < a.length; i++) if (a[i] && a[i].kind === kind) return a[i];
+    return null;
+  }
+  function holdSkill(c) {
+    var a = allOf(c);
+    for (var i = 0; i < a.length; i++) if (a[i] && a[i].hold) return a[i];
+    return null;
+  }
+  function activeSkills(c) { return allOf(c).filter(function (k) { return !!k; }); }
+  function hasWeaponSkills(c) { return !!c && !!c.skillSets && Object.keys(c.skillSets).length > 0; }
 
   /*
    * 角色數值換算成移動與體力的倍率（合併進裝備的倍率，伺服器與瀏覽器的移動預測共用）：
@@ -494,9 +680,11 @@
   }
 
   return {
-    list: list, byId: byId, defaultId: 'default', base: BASE_STATS, baseLook: BASE_LOOK,
-    kinds: KINDS, kindNames: KIND_NAMES, tierMax: TIER_MAX,
+    list: list, byId: byId, defaultId: DEFAULT_ID, baseId: 'default', base: BASE_STATS, baseLook: BASE_LOOK,
+    kinds: KINDS, kindNames: KIND_NAMES, tierMax: TIER_MAX, slotKeys: SLOT_KEYS, weaponMax: WEAPON_MAX,
     has: has, get: get, at: at, mods: mods,
+    skillAt: skillAt, skillOfKind: skillOfKind, holdSkill: holdSkill, activeSkills: activeSkills,
+    skillsFor: skillsFor, skillByUid: skillByUid, hasWeaponSkills: hasWeaponSkills,
     passiveMask: passiveMask, passiveMods: passiveMods, passiveMaxHp: passiveMaxHp,
     enableTest: enableTest, allowed: allowed, visible: visible, get testEnabled() { return testOn; },
     // 執行時再加一個角色（測試用；正式的角色請直接寫在上面的清單）

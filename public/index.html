@@ -65,7 +65,6 @@
           <div class="skill" id="hud-skill-0"><div class="skill-icon"><canvas id="hud-skill-icon-0" width="28" height="28"></canvas><i id="hud-skill-cd-0"></i><b id="hud-skill-num-0"></b></div><div class="skill-text"><span class="key">Q</span> <span id="hud-skill-name-0"></span></div></div>
           <div class="skill" id="hud-skill-1"><div class="skill-icon"><canvas id="hud-skill-icon-1" width="28" height="28"></canvas><i id="hud-skill-cd-1"></i><b id="hud-skill-num-1"></b></div><div class="skill-text"><span class="key">E</span> <span id="hud-skill-name-1"></span></div></div>
           <div class="skill" id="hud-skill-2"><div class="skill-icon"><canvas id="hud-skill-icon-2" width="28" height="28"></canvas><i id="hud-skill-cd-2"></i><b id="hud-skill-num-2"></b></div><div class="skill-text"><span class="key">C</span> <span id="hud-skill-name-2"></span></div></div>
-          <div class="skill cskill hidden" id="hud-cskill"><div class="skill-icon"><canvas id="hud-cskill-icon" width="28" height="28"></canvas><i id="hud-cskill-cd"></i><b id="hud-cskill-num"></b></div><div class="skill-text"><span class="key">V</span> <span id="hud-cskill-name"></span></div></div>
           <div class="skill cskill hidden" id="hud-fly"><div class="skill-icon"><canvas id="hud-fly-icon" width="28" height="28"></canvas><i id="hud-fly-cd"></i><b id="hud-fly-num"></b></div><div class="skill-text"><span class="key">空白</span> <span id="hud-fly-name"></span></div></div>
           <div class="skill" id="hud-throw"><div class="skill-icon"><canvas id="hud-throw-icon" width="28" height="28"></canvas><b id="hud-throw-num"></b></div><div class="skill-text"><span class="key">G</span> <span id="hud-throw-name"></span></div></div>
         </div>
@@ -87,7 +86,7 @@
 
       <div id="hud-big-board" class="panel hidden">
         <div class="board-title">戰場排行（按住 Tab）</div>
-        <table><thead><tr><th>#</th><th>玩家</th><th>擊殺</th><th>死亡</th><th id="hud-big-extra"></th></tr></thead><tbody id="hud-big-list"></tbody></table>
+        <table><thead><tr><th>#</th><th>玩家</th><th>擊殺</th><th>死亡</th></tr></thead><tbody id="hud-big-list"></tbody></table>
       </div>
 
       <div id="hud-end" class="panel hidden">
@@ -106,7 +105,7 @@
         <nav id="lobby-tabs">
           <button type="button" class="tab on" data-tab="play">對戰</button>
           <button type="button" class="tab" data-tab="loadout">Loadout 配置</button>
-          <button type="button" class="tab" data-tab="codex">武器圖鑑</button>
+          <button type="button" class="tab" data-tab="codex">圖鑑</button>
           <button type="button" class="tab" data-tab="board">排行榜</button>
           <button type="button" class="tab" data-tab="profile">玩家資料</button>
           <button type="button" class="tab" id="open-settings">設定</button>
@@ -124,17 +123,16 @@
           <div class="help touch-help">
             <div><span class="key">左半邊</span> 按住拖曳移動，推到底衝刺</div>
             <div><span class="key">右下大圓</span> 按住攻擊，拖曳瞄準（不拖會自動瞄準最近的敵人）</div>
-            <div><span class="key">技能鈕</span> 按住蓄力、放開發動（蓄力中拖到「取消」再放開 = 取消）　<span class="key">投擲鈕</span> 拖曳瞄準，拖短一點是輕拋</div>
-            <div><span class="key">角色鈕</span> 角色的專屬技能（有技能的角色才會出現）</div>
+            <div><span class="key">技能鈕</span> 角色的主動技能（要蓄力的按住、放開發動；蓄力中拖到「取消」再放開 = 取消）　<span class="key">投擲鈕</span> 拖曳瞄準，拖短一點是輕拋</div>
             <div>點武器欄或<span class="key">⇄</span>換武器　點上方比分看排行　左上角<span class="key">Ⅱ</span>開設定</div>
             <div>加入後會切換全螢幕並鎖定橫向（可在設定關掉）</div>
           </div>
           <div class="help key-help">
             <div><span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span> 移動　<span class="key">Shift</span> 衝刺　<span class="key">滑鼠</span> 瞄準</div>
             <div><span class="key">左鍵</span> 攻擊／射擊　<span class="key">右鍵</span> 舉盾／穩定瞄準／輕拋投擲物</div>
-            <div><span class="key">1</span><span class="key">2</span> 或滾輪 換武器　<span class="key">R</span> 裝填　<span class="key">G</span> 投擲</div>
-            <div><span class="key">Q</span><span class="key">E</span><span class="key">C</span> 武器技能，跟著手上的武器走（拳頭三個、匕首和狙擊步槍各一個；要蓄力的按住、放開發動，蓄力中按右鍵取消）</div>
-            <div><span class="key">V</span> 角色專屬技能（在配置裡選角色）　<span class="key">F</span> 補給箱／撿地上的武器　<span class="key">Tab</span> 排行榜　<span class="key">Esc</span> 設定</div>
+            <div><span class="key">1</span><span class="key">2</span><span class="key">3</span> 或滾輪 換武器（角色有幾把就能換幾把）　<span class="key">R</span> 裝填　<span class="key">G</span> 投擲</div>
+            <div><span class="key">Q</span><span class="key">E</span><span class="key">C</span> 角色的主動技能（數量看角色；要蓄力的按住、放開發動，蓄力中按右鍵取消）　<span class="key">空白</span> 角色的飛行</div>
+            <div><span class="key">F</span> 補給箱　<span class="key">Tab</span> 排行榜　<span class="key">Esc</span> 設定</div>
           </div>
         </section>
         <section id="pane-loadout" class="pane hidden"></section>

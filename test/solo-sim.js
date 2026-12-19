@@ -146,10 +146,12 @@ function killsOf(room) { let k = 0; for (const p of room.players.values()) k += 
     return '1 秒走了 ' + dx.toFixed(1) + ' px（基礎速度 ' + CFG.BASE_SPEED + ' px/s）';
   });
 
-  await test('換武器、裝填、使用也會送到房間', () => {
+  await test('換武器、裝填、使用也會送到房間（V0.7 的正式角色都只有一把武器，這裡用測試指令多給一把）', () => {
     const o = open({ bots: 0 }, { mode: 'ffa', map: 'ruins' });
     const me = o.srv.human;
     run(o.srv, 5);
+    o.srv.room.testHooks = true; o.srv.room.debug(me, { cmd: 'kit', w: ['pistol', 'katana'] }); o.srv.room.testHooks = false;
+    run(o.srv, 2);
     const slots = me.slots.slice();
     const other = slots.find((w) => w !== me.w);
     o.sock.emit('w', other);
@@ -250,18 +252,18 @@ function killsOf(room) { let k = 0; for (const p of room.players.values()) k += 
     return kills + ' 次擊殺；開火 ' + st.shots + '、技能 ' + st.skills + '、投擲 ' + st.throws + '、補給／撿東西 ' + st.uses + '、換武器 ' + st.switches;
   }));
 
-  await test('遵守模式規則：近戰競技不開槍、不丟投擲物；武器輪替不用技能和投擲物', () => withSeed(7, () => {
+  await test('遵守模式規則：近戰競技不開槍、不丟投擲物；高傷害照常打（V0.7 拿掉了武器輪替）', () => withSeed(7, () => {
     const notes = [];
-    for (const mode of ['melee', 'rotation']) {
+    for (const mode of ['melee', 'highdmg']) {
       const o = open({ bots: 7, level: 'hard' }, { mode, map: 'warehouse' });
       run(o.srv, 60 * TICK);
       const ids = new Set(o.srv.brains.map((b) => b.p.id));
       const gunShots = o.events.filter((e) => e[0] === 'shot' && ids.has(e[1]) && WEAPONS[e[2]] && WEAPONS[e[2]].type === 'gun').length;
       const throws = o.events.filter((e) => e[0] === 'th' && ids.has(e[1])).length;
-      const skills = o.events.filter((e) => (e[0] === 'sk' && e[2] !== 0 && ids.has(e[1])) || (e[0] === 'fs' && ids.has(e[1]))).length;
+      const skills = o.events.filter((e) => (e[0] === 'sk' && e[2] !== 0 && ids.has(e[1])) || (e[0] === 'fs' && ids.has(e[1])) || (e[0] === 'cs' && (e[2] === 1 || e[2] === 5) && ids.has(e[1]))).length;
       const kills = killsOf(o.srv.room);
       if (mode === 'melee') assert(gunShots === 0 && throws === 0, '近戰競技有開槍 ' + gunShots + ' 次、投擲 ' + throws + ' 次');
-      else assert(throws === 0 && skills === 0, '武器輪替用了技能 ' + skills + ' 次、投擲 ' + throws + ' 次');
+      else assert(skills > 0, '高傷害 60 秒沒用過技能');
       assert(kills >= 3, mode + ' 60 秒只有 ' + kills + ' 次擊殺');
       notes.push(MODES.get(mode).name + ' ' + kills + ' 殺');
     }
@@ -276,7 +278,8 @@ function killsOf(room) { let k = 0; for (const p of room.players.values()) k += 
       const brains = [];
       const lv = ['easy', 'normal', 'hard'];
       for (let i = 0; i < 9; i++) {
-        const p = room.addPlayer({ id: 'b' + i, emit() {} }, 'b' + i, { loadout: Bots.pickLoadout(Math.random, i) });
+        // V0.7：同一組（簡單、普通、困難各一個）用同一種配置，三種難度的角色組成才一樣，比得出難度的差別
+        const p = room.addPlayer({ id: 'b' + i, emit() {} }, 'b' + i, { loadout: Bots.pickLoadout(Math.random, Math.floor(i / 3)) });
         p.socket = null; p.bot = true;
         brains.push(new Bots.Bot(room, p, lv[i % 3], Math.random));
       }

@@ -4,8 +4,9 @@
  *
  * 用一個很小的假瀏覽器（假的 DOM、假的畫布、假的音效、虛擬時鐘）把 public/ 裡整套前端程式真的跑起來，
  * 進單機模式跟電腦對手打，然後模擬鍵盤、滑鼠和觸控把 V0.3 的技能一個一個放出來：
- *   配置頁「為拳頭選技能」、技能列跟著武器走、全員——處刑！（視野放大、落點、跳躍、落地）、炎龍貫拳、
- *   拳環暴揍、痛扁在地、超速、抽筋剝皮、瞄準眉心（雷射、必定暴擊）、別人放技能時的畫面、觸控技能按鈕。
+ *   配置頁（V0.7：只選角色、裝備、投擲物）、角色選擇與圖鑑、角色自己的技能在 Q／E／C；
+ *   保留下來的武器技能（用測試指令放進技能格）：全員——處刑！（視野放大、落點、跳躍、落地）、炎龍貫拳、
+ *   拳環暴揍、痛扁在地、超速、抽筋剝皮、瞄準眉心（雷射、必定暴擊）；別人放技能時的畫面、觸控技能按鈕。
  *
  * 它驗得到的：每一條程式路徑跑起來會不會丟例外、畫布有沒有收到瀏覽器會直接報錯的參數
  * （負的半徑、寬高是 0 的圖、不是數字的漸層座標）、HUD 的文字、送給伺服器的操作。
@@ -404,8 +405,10 @@ function botInFront(P, bot, d, ang) {
   bot.hp = 100;
 }
 
-// V0.4：測試用的角色（跟寫在 shared/characters.js 清單裡的格式一樣；只存在這次測試的假頁面裡）
-const TEST_CHAR = { id: 't_smoke', name: '煙霧測試員', desc: '測試用的角色', stats: { hp: 130, speed: 88, stamina: 120 }, look: { head: 'helmet', accent: '#3fd2c8', build: 1.1 }, skill: { kind: 'buff', name: '測試強化', desc: '測試用：短時間跑得比較快。', cooldown: 6, duration: 2, moveMult: 1.3 } };
+// 測試用的角色（跟寫在 shared/characters.js 清單裡的格式一樣；只存在這次測試的假頁面裡）。
+// V0.7：帶手槍和拳頭；Q 是角色自己的強化、E 放保留下來的武器技能（炎龍貫拳）、C 空著
+const TEST_CHAR = { id: 't_smoke', name: '煙霧測試員', desc: '測試用的角色', stats: { hp: 130, speed: 88, stamina: 120 }, look: { head: 'helmet', accent: '#3fd2c8', build: 1.1 }, weapons: ['pistol', 'fists'],
+  skills: [{ kind: 'buff', name: '測試強化', desc: '測試用：短時間跑得比較快。', cooldown: 6, duration: 2, moveMult: 1.3 }, 'dragon', null] };
 
 function runDesktop() {
   console.log('\n── 電腦（鍵盤滑鼠），單機模式 ──');
@@ -415,55 +418,40 @@ function runDesktop() {
   P.run(5);
   check('單機模式啟動了（對戰程式在頁面裡跑）', !!P.srv(), '版本 ' + PA.CFG.VERSION);
 
-  // ---- 配置頁：為拳頭選技能
+  // ---- 配置頁（V0.7）：只選角色、投擲物、裝備；武器和技能跟著角色，沒有主副武器、也沒有「為拳頭選技能」
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="loadout"]'));
   P.run(2);
-  const fist = P.$('lo-fist-skills');
-  const cards = fist ? fist.querySelectorAll('.lb-card') : [];
-  check('配置頁有「為拳頭選技能」：三欄各列出五個拳頭技能', cards.length === 15, cards.length + ' 張卡片；標題「' + (fist ? fist.querySelector('.lb-group-title').textContent : '') + '」');
-  const onBefore = fist.querySelectorAll('.lb-card.on').map((c) => c.getAttribute('data-id'));
-  check('預設選的是拳環暴揍、超速、炎龍貫拳', J(onBefore) === J(['barrage', 'rush', 'dragon']), J(onBefore));
-  P.click(P.doc.querySelector('#lo-fist-skills [data-slot="k0"][data-id="execute"]'));
-  P.run(2);
-  let on = P.$('lo-fist-skills').querySelectorAll('.lb-card.on').map((c) => c.getAttribute('data-id'));
-  check('Q 欄改選全員——處刑！', J(on) === J(['execute', 'rush', 'dragon']), J(on));
-  P.click(P.doc.querySelector('#lo-fist-skills [data-slot="k2"][data-id="execute"]'));
-  P.run(2);
-  on = P.$('lo-fist-skills').querySelectorAll('.lb-card.on').map((c) => c.getAttribute('data-id'));
-  check('把已經在 Q 欄的技能選到 C 欄：兩欄對調，不會重複', J(on) === J(['dragon', 'rush', 'execute']), J(on));
-  P.click(P.doc.querySelector('#lo-fist-skills [data-slot="k0"][data-id="execute"]'));
-  P.run(2);
-  const ws = P.$('lo-weapon-skills');
-  const wcards = ws ? ws.querySelectorAll('.lb-codex-card') : [];
-  check('配置頁列出武器自帶的技能（匕首、狙擊步槍各一個）', wcards.length === 2 && /抽筋剝皮/.test(ws.textContent) && /瞄準眉心/.test(ws.textContent), wcards.length + ' 個');
-  check('配置頁找不到碎顱猛擊', !/碎顱/.test(P.$('pane-loadout').textContent));
-  // ---- V0.4：角色選擇。正式清單是預設角色、吸血鬼（V0.5）和溫迪戈（V0.6）；這裡在頁面和頁面裡的對戰程式各加同一筆測試角色，
-  //      確認「加一筆資料」之後大廳、HUD、觸控按鈕都會自己長出來
+  const lop = P.$('pane-loadout').textContent;
+  check('配置頁沒有自己搭配武器和技能的欄位（主武器、副武器、為拳頭選技能、武器自帶的技能），也找不到碎顱猛擊', !P.$('lo-fist-skills') && !P.$('lo-weapon-skills') && !/為拳頭選技能|主武器|副武器/.test(lop) && !/碎顱/.test(lop), lop.slice(0, 80));
+  // ---- 角色選擇。正式清單是吸血鬼（V0.5）和溫迪戈（V0.6），V0.7 拿掉了沒有能力的預設角色。
+  //      這裡在頁面和頁面裡的對戰程式各加同一筆測試角色，確認「加一筆資料」之後大廳、HUD、觸控按鈕都會自己長出來
   const chars0 = P.$('lo-chars') ? P.$('lo-chars').querySelectorAll('.lb-char') : [];
-  check('配置頁有角色選擇：選單是預設角色、吸血鬼和溫迪戈（測試用角色「利刃」沒開開關看不到），預設角色已經選著', chars0.length === PA.CHARACTERS.visible().length && chars0.length === 3 && !P.$('pane-loadout').textContent.includes('利刃') && chars0[0].classList.contains('on') && chars0[0].getAttribute('data-id') === 'default' && chars0[1].getAttribute('data-id') === 'vampire' && /永恆血夜/.test(chars0[1].textContent) && /血之歡喜/.test(chars0[1].textContent),
+  check('配置頁有角色選擇：選單是吸血鬼和溫迪戈（退役的基礎體格、沒開開關的測試用角色「利刃」都看不到），預設選吸血鬼', chars0.length === PA.CHARACTERS.visible().length && chars0.length === 2 && !lop.includes('利刃') && !lop.includes('基礎體格') && chars0[0].classList.contains('on') && chars0[0].getAttribute('data-id') === 'vampire' && chars0[1].getAttribute('data-id') === 'wendigo' && /永恆血夜/.test(chars0[0].textContent) && /血之歡喜/.test(chars0[0].textContent),
     chars0.length + ' 個角色；說明「' + P.text('lo-char-detail').slice(0, 60) + '…」');
-  check('預設角色的說明：數值和現在一樣、沒有專屬技能', /生命\s*100/.test(P.text('lo-char-detail')) && /沒有專屬技能/.test(P.text('lo-char-detail')), P.text('lo-char-detail'));
+  const vdet = P.text('lo-char-detail');
+  check('吸血鬼的說明：生命 100、專屬武器利爪、Q 永恆血夜、紅翼蝠王', /生命\s*100/.test(vdet) && /利爪/.test(vdet) && /永恆血夜/.test(vdet) && /紅翼蝠王/.test(vdet), vdet.slice(0, 120));
   PA.CHARACTERS.define(TEST_CHAR); P.win.PA_SOLO_SIM.require('/shared/characters.js').define(TEST_CHAR);
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="play"]')); P.run(2);
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="loadout"]')); P.run(2);
   const chars1 = P.$('lo-chars').querySelectorAll('.lb-char');
-  check('加一筆角色資料：配置頁多一張角色卡（有外觀預覽）', chars1.length === 4 && chars1[3].getAttribute('data-id') === 't_smoke' && !!chars1[3].querySelector('canvas') && /煙霧測試員/.test(chars1[3].textContent), chars1.length + ' 張');
+  check('加一筆角色資料：配置頁多一張角色卡（有外觀預覽）', chars1.length === 3 && chars1[2].getAttribute('data-id') === 't_smoke' && !!chars1[2].querySelector('canvas') && /煙霧測試員/.test(chars1[2].textContent), chars1.length + ' 張');
   P.click(P.doc.querySelector('#lo-chars [data-id="t_smoke"]')); P.run(2);
   const cdet = P.text('lo-char-detail');
-  check('選了新角色：顯示它的數值和專屬技能（V）', P.doc.querySelector('#lo-chars [data-id="t_smoke"]').classList.contains('on') && /生命\s*130/.test(cdet) && /測試強化/.test(cdet) && /冷卻\s*6 秒/.test(cdet) && /移動速度\s*×1\.3/.test(cdet), cdet);
+  check('選了新角色：顯示它的數值、武器和兩個技能（Q 角色自己的、E 保留下來的武器技能）', P.doc.querySelector('#lo-chars [data-id="t_smoke"]').classList.contains('on') && /生命\s*130/.test(cdet) && /手槍/.test(cdet) && /拳頭/.test(cdet) && /測試強化/.test(cdet) && /冷卻\s*6 秒/.test(cdet) && /移動速度\s*×1\.3/.test(cdet) && /炎龍貫拳/.test(cdet), cdet);
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="play"]')); P.run(2);
-  check('對戰頁的配置摘要顯示角色和它的技能', /煙霧測試員/.test(P.$('pane-play').textContent) && /測試強化/.test(P.$('pane-play').textContent));
+  const play0 = P.$('pane-play').textContent;
+  check('對戰頁的配置摘要顯示角色、武器和技能', /煙霧測試員/.test(play0) && /測試強化/.test(play0) && /炎龍貫拳/.test(play0) && /手槍/.test(play0), play0.slice(0, 120));
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="loadout"]')); P.run(2);
-  P.click(P.doc.querySelector('#lo-chars [data-id="default"]')); P.run(2);          // 換回預設角色再進場（後面先測預設角色的 HUD）
+  P.click(P.doc.querySelector('#lo-chars [data-id="vampire"]')); P.run(2);          // 換回吸血鬼再進場（後面先看吸血鬼的 HUD）
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="codex"]'));
   P.run(2);
-  check('圖鑑有角色一欄（預設角色、吸血鬼、溫迪戈、測試角色）', /角色（4）/.test(P.$('pane-codex').textContent) && /吸血鬼/.test(P.$('pane-codex').textContent) && /血之歡喜/.test(P.$('pane-codex').textContent) && !!P.$('codex-chars'));
-  check('圖鑑的溫迪戈：專屬武器「戟與盾」、兩個被動、毀滅之戟的說明都列出來', /溫迪戈/.test(P.$('pane-codex').textContent) && /戟與盾/.test(P.$('pane-codex').textContent) && /不屈/.test(P.$('pane-codex').textContent) && /食人巫術/.test(P.$('pane-codex').textContent) && /毀滅之戟/.test(P.$('pane-codex').textContent) && /免疫攻擊/.test(P.$('pane-codex').textContent));
   const codex = P.$('pane-codex').textContent;
-  check('圖鑑列出 7 個技能，沒有碎顱猛擊', /技能（7）/.test(codex) && /全員——處刑！/.test(codex) && /炎龍貫拳/.test(codex) && !/碎顱/.test(codex));
+  check('圖鑑有角色一欄（吸血鬼、溫迪戈、測試角色）', /角色（3）/.test(codex) && /吸血鬼/.test(codex) && /血之歡喜/.test(codex) && !!P.$('codex-chars') && !/基礎體格/.test(codex));
+  check('圖鑑的溫迪戈：專屬武器「戟與盾」、兩個被動、毀滅之戟的說明都列出來', /溫迪戈/.test(codex) && /戟與盾/.test(codex) && /不屈/.test(codex) && /食人巫術/.test(codex) && /毀滅之戟/.test(codex) && /免疫攻擊/.test(codex));
+  check('圖鑑保留武器資料和 7 個武器技能，沒有碎顱猛擊', /武器資料/.test(codex) && /武器技能（7）/.test(codex) && /全員——處刑！/.test(codex) && /炎龍貫拳/.test(codex) && !/碎顱/.test(codex) && !!P.$('codex-skills'));
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="play"]'));
   P.run(2);
-  check('對戰頁的配置摘要顯示拳頭的三個技能', /全員——處刑！/.test(P.$('pane-play').textContent) && /超速/.test(P.$('pane-play').textContent));
+  check('對戰頁的配置摘要顯示吸血鬼和它的技能', /吸血鬼/.test(P.$('pane-play').textContent) && /永恆血夜/.test(P.$('pane-play').textContent));
 
   // ---- 加入
   const nick = P.$('nick') || P.doc.querySelector('#join-form input');
@@ -482,11 +470,30 @@ function runDesktop() {
   const spot = openSpot(P);
   const home = () => { if (spot) P.dbg({ cmd: 'tp', x: spot.x, y: spot.y }); };
   P.secs(0.5, each);
-  check('預設角色：HUD 沒有角色技能那一格，生命上限 100', P.$('hud-cskill').classList.contains('hidden') && Net.char.id === 'default' && Net.eq.maxHp === 100 && Net.me.cc === -1, 'cc ' + Net.me.cc);
-  check('手上是主武器手槍時三個技能欄是空的', J(Net.skillsNow()) === J([null, null, null]), J(Net.skillsNow()));
+  const ids = () => Net.skillsNow().map((d) => (d ? (d.id || d.k.kind) : null));
+  const widx = (id) => PA.WEAPONS.findIndex((w) => w.id === id);
+  const vtrf = PA.CHARACTERS.get('vampire').weaponSkills.claws[1], bl0 = Net.me.bl || 0;
+  check('吸血鬼（V0.7.1）：拿利爪時 HUD 是 Q 猩紅之爪、E 體液循環、C 永恆血夜（層數不夠時顯示還差幾層）；生命上限 100、武器是利爪和夜宴',
+    Net.char.id === 'vampire' && Net.eq.maxHp === 100 && J(ids()) === J(['empower', 'transfuse', 'bloodnight']) && P.text('hud-skill-name-0') === '猩紅之爪' && P.text('hud-skill-name-1') === '體液循環' && P.text('hud-skill-name-2') === '永恆血夜' &&
+    (bl0 >= vtrf.minCost || P.text('hud-skill-num-1') === '-' + (vtrf.minCost - bl0)) && /-\d+/.test(P.text('hud-skill-num-2')) && J(Net.slots) === J([widx('claws'), widx('nightfeast')]) && Net.weapon === widx('claws'),
+    J(ids()) + '；畫面上「' + [0, 1, 2].map((i) => P.text('hud-skill-name-' + i) + ' ' + P.text('hud-skill-num-' + i)).join('／') + '」');
+  // 按 2 換夜宴：Q 變成飢餓狂暴、E 空著、C 還是永恆血夜；彈匣顯示 ∞；按住左鍵射血流，不耗彈藥
+  P.key('keydown', 'Digit2'); P.key('keyup', 'Digit2'); P.secs(0.6, each);
+  const sh0 = P.evs('shot', (e) => e[1] === Net.myId).length;
+  P.mouseDown(0); P.secs(0.8, each); P.mouseUp(0); P.secs(0.3, each);
+  const shN = P.evs('shot', (e) => e[1] === Net.myId && e[2] === widx('nightfeast')).length - 0;
+  check('按 2 換夜宴：技能列是飢餓狂暴／（空）／永恆血夜，彈匣顯示 ∞，按住左鍵射出血流',
+    Net.weapon === widx('nightfeast') && J(ids()) === J(['frenzy', null, 'bloodnight']) && P.text('hud-skill-name-0') === '飢餓狂暴' && P.$('hud-skill-1').classList.contains('empty') && P.text('hud-mag') === '∞' && shN > sh0 && Net.me.m === -1,
+    J(ids()) + '；彈匣「' + P.text('hud-mag') + '」，射了 ' + (shN - sh0) + ' 發');
+  P.key('keydown', 'Digit1'); P.key('keyup', 'Digit1'); P.secs(0.6, each);
+  check('按 1 換回利爪：技能列又是猩紅之爪／體液循環／永恆血夜', Net.weapon === widx('claws') && J(ids()) === J(['empower', 'transfuse', 'bloodnight']), J(ids()));
+  // 下面測保留下來的武器技能：用測試指令換成基礎體格＋手槍、拳頭，三格放全員——處刑！、超速、炎龍貫拳
+  P.dbg({ cmd: 'char', id: 'default' }); P.dbg({ cmd: 'kit', w: ['pistol', 'fists'], k: ['execute', 'rush', 'dragon'] });
+  P.secs(0.5, each);
+  check('測試指令把保留的武器技能放進 Q／E／C：拿著手槍，技能列就是這三個', J(ids()) === J(['execute', 'rush', 'dragon']) && Net.weapon === widx('pistol'), J(ids()));
   P.key('keydown', 'Digit2'); P.key('keyup', 'Digit2');
   P.secs(1, each);
-  check('換成拳頭：技能列變成選好的三個', J(Net.skillsNow()) === J(['execute', 'rush', 'dragon']), J(Net.skillsNow()) + '；畫面上「' + P.text('hud-skill-name-0') + '／' + P.text('hud-skill-name-1') + '／' + P.text('hud-skill-name-2') + '」');
+  check('換成拳頭：技能列不變（V0.7 起技能跟著角色，不跟著武器）', J(ids()) === J(['execute', 'rush', 'dragon']) && Net.weapon === widx('fists'), J(ids()) + '；畫面上「' + P.text('hud-skill-name-0') + '／' + P.text('hud-skill-name-1') + '／' + P.text('hud-skill-name-2') + '」');
 
   // ---- 全員——處刑！
   const bots = { get 0() { return live(P, 0); }, get 1() { return live(P, 1); }, get 2() { return live(P, 2); }, get 3() { return live(P, 3); }, get 4() { return live(P, 4); }, get 5() { return live(P, 3); }, get 6() { return live(P, 4); } };
@@ -558,12 +565,12 @@ function runDesktop() {
   check('E 放出超速（V0.4 起第二欄是 E）', P.evs('fs', (e) => e[2] === SKILLS.rush.code).length >= 1);
 
   // ---- 拳環暴揍、痛扁在地（換成另外三個拳頭技能）
-  P.dbg({ cmd: 'loadout', loadout: { p: 'sniper', s: 'fists', k: ['barrage', 'pound', 'rush'], t: 'frag' } });
+  P.dbg({ cmd: 'kit', w: ['sniper', 'fists'], k: ['barrage', 'pound', 'rush'] });
   P.secs(0.5, each);
   P.key('keydown', 'Digit2'); P.key('keyup', 'Digit2');
   P.dbg({ cmd: 'cd0' }); home();
   P.secs(0.8, each);
-  check('換一組拳頭技能：技能列跟著換', J(Net.skillsNow()) === J(['barrage', 'pound', 'rush']), J(Net.skillsNow()));
+  check('換一組拳頭技能：技能列跟著換', J(ids()) === J(['barrage', 'pound', 'rush']), J(ids()));
   let got = false;
   for (let tries = 0; tries < 4 && !got; tries++) {
     P.dbg({ cmd: 'cd0' }); botInFront(P, bots[2], 16); P.run(3, each);
@@ -586,12 +593,13 @@ function runDesktop() {
   // ---- 冷卻跟著玩家走：換武器再換回來，冷卻還在
   const cdBefore = me().cd && me().cd.pound;
   P.key('keydown', 'Digit1'); P.key('keyup', 'Digit1'); P.secs(0.6, each);
-  check('換成狙擊步槍：技能列變成瞄準眉心', J(Net.skillsNow()) === J(['headshot', null, null]), J(Net.skillsNow()) + '；畫面上「' + P.text('hud-skill-name-0') + '」');
+  check('換成狙擊步槍：技能列不變（技能跟著角色）', J(ids()) === J(['barrage', 'pound', 'rush']), J(ids()) + '；畫面上「' + P.text('hud-skill-name-0') + '」');
   P.key('keydown', 'Digit2'); P.key('keyup', 'Digit2'); P.secs(0.6, each);
   check('換回拳頭：痛扁在地的冷卻沒有被重置', me().cd && me().cd.pound === cdBefore && cdBefore > P.room().time, '還剩 ' + (cdBefore - P.room().time).toFixed(1) + ' 秒');
 
-  // ---- 瞄準眉心
+  // ---- 瞄準眉心（Q 換成保留下來的狙擊步槍技能）
   P.key('keydown', 'Digit1'); P.key('keyup', 'Digit1'); P.secs(0.8, each);
+  P.dbg({ cmd: 'skills', k: ['headshot', 'pound', 'rush'] });
   P.dbg({ cmd: 'cd0' }); home();
   P.mouseMove(1000, 360); P.run(6, each);
   P.key('keydown', 'KeyQ'); P.run(4, each); P.key('keyup', 'KeyQ');
@@ -612,11 +620,11 @@ function runDesktop() {
   P.secs(6, each);
   check('5 秒後自動結束，視野回到原本大小', Net.myAct() === ACT.NONE && Math.abs(PA.View.z - 1) < 0.02, PA.View.z.toFixed(2) + ' 倍');
 
-  // ---- 抽筋剝皮（撿來的匕首也帶技能：直接把匕首放到手上）
-  P.dbg({ cmd: 'weapon', id: 'dagger' });
+  // ---- 抽筋剝皮（保留下來的匕首技能：用測試指令換成匕首、Q 放抽筋剝皮）
+  P.dbg({ cmd: 'kit', w: ['dagger'], k: ['flay', null, null] });
   P.dbg({ cmd: 'cd0' });
   P.secs(0.8, each);
-  check('手上換成匕首：技能列變成抽筋剝皮', J(Net.skillsNow()) === J(['flay', null, null]), J(Net.skillsNow()));
+  check('換成匕首、Q 放抽筋剝皮', J(ids()) === J(['flay', null, null]) && Net.weapon === widx('dagger'), J(ids()));
   home(); P.mouseMove(900, 360); P.run(6, each);
   P.key('keydown', 'KeyQ');
   P.secs(1.0, each);
@@ -645,19 +653,19 @@ function runDesktop() {
   P.secs(1.5, () => { each(); const e = Net.entities(0).find((x) => x.id === b2.id); if (e && e.act === ACT.AIR) sawOtherAir = true; });
   check('對手朝我跳過來：我這邊看得到它在空中和落點', sawOtherAir || P.evs('xl', (e) => e[1] === b2.id).length >= 2, '落地事件 ' + P.evs('xl', (e) => e[1] === b2.id).length + ' 個');
 
-  // ---- V0.4：角色專屬技能（V）。把自己換成有技能的測試角色（正式環境要在大廳的配置裡選）
-  home(); P.dbg({ cmd: 'char', id: 't_smoke' }); P.dbg({ cmd: 'reset' }); P.run(6, each);
-  check('換成有技能的角色：HUD 多一格角色技能（V），生命上限跟著角色', !P.$('hud-cskill').classList.contains('hidden') && P.text('hud-cskill-name') === '測試強化' && Net.char.id === 't_smoke' && Net.eq.maxHp === 130 && P.text('hud-hp-num') === '130',
-    '技能「' + P.text('hud-cskill-name') + '」，生命 ' + P.text('hud-hp-num') + '／' + Net.eq.maxHp);
+  // ---- 角色自己的主動技能（V0.7 起在 Q／E／C，原本在 V）。把自己換成測試角色（正式環境要在大廳的配置裡選）
+  home(); P.dbg({ cmd: 'kit', w: null }); P.dbg({ cmd: 'skills', k: null }); P.dbg({ cmd: 'char', id: 't_smoke' }); P.dbg({ cmd: 'reset' }); P.run(6, each);
+  check('換成測試角色：Q 是它的強化、E 是炎龍貫拳、C 空著；武器是手槍和拳頭；生命上限跟著角色', J(ids()) === J(['buff', 'dragon', null]) && P.text('hud-skill-name-0') === '測試強化' && P.text('hud-skill-name-1') === '炎龍貫拳' && P.$('hud-skill-2').classList.contains('empty') && Net.char.id === 't_smoke' && Net.eq.maxHp === 130 && P.text('hud-hp-num') === '130' && J(Net.slots) === J([widx('pistol'), widx('fists')]),
+    J(ids()) + '，生命 ' + P.text('hud-hp-num') + '／' + Net.eq.maxHp);
   check('名單帶著角色：畫自己的時候用的是這個角色的外觀', (Net.entities(0).find((x) => x.me) || {}).ch === PA.CHARACTERS.get('t_smoke').idx);
   const cs0 = P.evs('cs').length;
-  P.key('keydown', 'KeyV'); P.run(4, each); P.key('keyup', 'KeyV'); P.secs(0.5, each);
-  check('按 V 放出角色技能：有發動事件、進入冷卻、HUD 顯示冷卻數字', P.evs('cs', (e) => e[1] === Net.myId && e[2] === 1).length === 1 && Net.me.cc > 4 && /\d/.test(P.text('hud-cskill-num')) && P.$('hud-cskill').classList.contains('held'),
-    '冷卻 ' + Net.me.cc + ' 秒，畫面上「' + P.text('hud-cskill-num') + '」，事件 ' + (P.evs('cs').length - cs0) + ' 個');
+  P.key('keydown', 'KeyQ'); P.run(4, each); P.key('keyup', 'KeyQ'); P.secs(0.5, each);
+  check('按 Q 放出角色技能：有發動事件（第 0 格）、進入冷卻、HUD 顯示冷卻數字、那一格亮著', P.evs('cs', (e) => e[1] === Net.myId && e[2] === 1 && e[4] === 0).length === 1 && Net.me.cds[0] > 4 && /\d/.test(P.text('hud-skill-num-0')) && P.$('hud-skill-0').classList.contains('held'),
+    '冷卻 ' + Net.me.cds[0] + ' 秒，畫面上「' + P.text('hud-skill-num-0') + '」，事件 ' + (P.evs('cs').length - cs0) + ' 個');
   P.secs(2.2, each);
-  check('強化時間到：收到結束事件，HUD 那一格不再亮著', P.evs('cs', (e) => e[1] === Net.myId && e[2] === 2).length === 1 && !P.$('hud-cskill').classList.contains('held'));
-  P.dbg({ cmd: 'char', id: 'default' }); P.dbg({ cmd: 'reset' }); P.run(6, each);
-  check('換回預設角色：角色技能那一格收起來', P.$('hud-cskill').classList.contains('hidden') && Net.eq.maxHp === 100);
+  check('強化時間到：收到結束事件，HUD 那一格不再亮著', P.evs('cs', (e) => e[1] === Net.myId && e[2] === 2).length === 1 && !P.$('hud-skill-0').classList.contains('held'));
+  P.dbg({ cmd: 'char', id: 'vampire' }); P.dbg({ cmd: 'reset' }); P.run(6, each);
+  check('換回吸血鬼：拿利爪，Q 猩紅之爪、E 體液循環、C 永恆血夜，生命上限 100', J(ids()) === J(['empower', 'transfuse', 'bloodnight']) && Net.eq.maxHp === 100, J(ids()));
 
   // ---- 放著打 20 秒：電腦對手自己放技能，畫面全程不出錯
   const before = errors.length;
@@ -689,11 +697,16 @@ function runTouch() {
   if (!k.every(Boolean)) return P;
   k[0].__rect = [1100, 420, 60, 60]; k[1].__rect = [1030, 470, 60, 60]; k[2].__rect = [1170, 360, 60, 60];
   const hiddenNow = () => k.map((b) => b.classList.contains('hidden') || b.classList.contains('empty') ? 0 : 1).join('');
-  const s0 = hiddenNow();
-  // 換成拳頭（預設配置：拳環暴揍、超速、炎龍貫拳）
+  const s0 = hiddenNow(), q0 = k.map((b) => b.title).join('／');
+  // V0.7.1：吸血鬼拿利爪時三顆都有（猩紅之爪、體液循環、永恆血夜）；點換武器鈕換成夜宴，E 那顆變空的
+  swap.__rect = [1180, 240, 50, 50];
+  P.pointer(swap, 'pointerdown', 6, 1200, 260); P.run(2, each); P.pointer(swap, 'pointerup', 6, 1200, 260); P.secs(0.6, each);
+  const s1 = hiddenNow(), q1 = k[0].title;
+  // 下面測保留下來的拳頭技能：用測試指令換成基礎體格＋手槍、拳頭，三格放拳環暴揍、超速、炎龍貫拳
+  P.dbg({ cmd: 'char', id: 'default' }); P.dbg({ cmd: 'kit', w: ['pistol', 'fists'], k: ['barrage', 'rush', 'dragon'] });
   P.dbg({ cmd: 'weapon', id: 'fists' }); P.dbg({ cmd: 'cd0' });
   P.secs(0.8, each);
-  check('拿手槍時技能按鈕是空的，換成拳頭後三顆都亮起來', s0 === '000' && hiddenNow() === '111', s0 + ' → ' + hiddenNow() + '；' + J(Net.skillsNow()));
+  check('吸血鬼拿利爪三顆技能按鈕都有；換夜宴後 E 那顆空著（Q 變飢餓狂暴）；放進三個拳頭技能後三顆都亮起來', s0 === '111' && q0 === '猩紅之爪／體液循環／永恆血夜' && s1 === '101' && q1 === '飢餓狂暴' && hiddenNow() === '111', s0 + '（' + q0 + '）→ ' + s1 + '（' + q1 + '）→ ' + hiddenNow());
   // 按住 C（炎龍貫拳）蓄力，往右上拖出方向，放開
   P.pointer(k[2], 'pointerdown', 7, 1200, 390);
   P.secs(0.5, each);
@@ -706,7 +719,7 @@ function runTouch() {
   P.secs(1.2, () => { each(); if (Net.myAct() === ACT.DRAGON) saw = true; });
   check('拖動按鈕決定方向，放開後往那個方向衝出去', saw && Math.abs(Math.atan2(Math.sin(aimDrag - Math.atan2(-50, -50)), Math.cos(aimDrag - Math.atan2(-50, -50)))) < 0.35, '瞄準角 ' + aimDrag.toFixed(2) + '（拖的方向 ' + Math.atan2(-50, -50).toFixed(2) + '）');
   // 全員——處刑！：按住不拖，落點自動對準最近的敵人
-  P.dbg({ cmd: 'loadout', loadout: { p: 'pistol', s: 'fists', k: ['execute', 'rush', 'dragon'], t: 'frag' } });
+  P.dbg({ cmd: 'skills', k: ['execute', 'rush', 'dragon'] });
   P.secs(0.4, each);
   P.dbg({ cmd: 'weapon', id: 'fists' }); P.dbg({ cmd: 'cd0' });
   P.secs(0.6, each);
@@ -740,19 +753,17 @@ function runTouch() {
   P.dbg({ cmd: 'cd0' }); P.secs(0.6, each);
   P.pointer(k[0], 'pointerdown', 11, 1130, 450); P.secs(1.5, each); P.pointer(k[0], 'pointerup', 11, 1130, 450); P.secs(1.8, each);
   check('沒蓄滿就放開技能鈕：照樣跳出去', P.evs('xl', (e) => e[2] === 1).length - (xlN / 2) === 1, '起跳 ' + P.evs('xl', (e) => e[2] === 1).length + ' 次');
-  // V0.4：角色技能鈕。預設角色沒有技能 → 不顯示；換成有技能的角色 → 出現，點一下就發動
-  const csb = P.$('touch-cs');
-  check('預設角色：沒有角色技能鈕', !!csb && csb.classList.contains('hidden'));
+  // V0.7：角色自己的技能也在 Q／E／C 的按鈕上（原本另外有一顆 V 鈕，拿掉了）。換成測試角色：Q 鈕是它的強化，點一下就發動
+  check('沒有另外的角色技能鈕（V0.7 起在 Q／E／C）', !P.$('touch-cs'));
   PA.CHARACTERS.define(TEST_CHAR); P.win.PA_SOLO_SIM.require('/shared/characters.js').define(TEST_CHAR);
-  P.dbg({ cmd: 'char', id: 't_smoke' }); P.dbg({ cmd: 'reset' }); P.secs(0.5, each);
-  check('換成有技能的角色：出現角色技能鈕', !csb.classList.contains('hidden') && csb.title === '測試強化', csb.className);
-  csb.__rect = [960, 300, 60, 60];
-  P.pointer(csb, 'pointerdown', 12, 990, 330); P.run(4, each); P.pointer(csb, 'pointerup', 12, 990, 330);
+  P.dbg({ cmd: 'kit', w: null }); P.dbg({ cmd: 'skills', k: null }); P.dbg({ cmd: 'char', id: 't_smoke' }); P.dbg({ cmd: 'reset' }); P.secs(0.5, each);
+  check('換成測試角色：Q 鈕是它的強化、E 鈕是炎龍貫拳、C 鈕空著', k[0].title === '測試強化' && k[1].title === '炎龍貫拳' && hiddenNow() === '110', hiddenNow() + '；' + k.map((b) => b.title).join('／'));
+  const csN = P.evs('cs', (e) => e[1] === Net.myId && e[2] === 1).length;
+  P.pointer(k[0], 'pointerdown', 12, 1130, 450); P.run(4, each); P.pointer(k[0], 'pointerup', 12, 1130, 450);
   P.secs(0.5, each);
-  check('點角色技能鈕：技能發動，按鈕顯示冷卻', P.evs('cs', (e) => e[1] === Net.myId && e[2] === 1).length === 1 && /\d/.test(csb.textContent), '按鈕上「' + csb.textContent + '」');
-  P.dbg({ cmd: 'char', id: 'default' }); P.dbg({ cmd: 'reset' }); P.secs(0.5, each);
+  check('點 Q 鈕：角色技能發動，按鈕顯示冷卻', P.evs('cs', (e) => e[1] === Net.myId && e[2] === 1).length === csN + 1 && /\d/.test(k[0].textContent), '按鈕上「' + k[0].textContent + '」');
   // 瞄準眉心：點一下開、再點一下關
-  P.dbg({ cmd: 'weapon', id: 'sniper' }); P.dbg({ cmd: 'cd0' });
+  P.dbg({ cmd: 'char', id: 'default' }); P.dbg({ cmd: 'kit', w: ['sniper', 'fists'], k: ['headshot', null, null] }); P.dbg({ cmd: 'reset' }); P.dbg({ cmd: 'cd0' });
   P.secs(0.8, each);
   check('換成狙擊步槍：只剩一顆技能按鈕', hiddenNow() === '100', hiddenNow());
   P.pointer(k[0], 'pointerdown', 9, 1130, 450); P.run(4, each); P.pointer(k[0], 'pointerup', 9, 1130, 450);

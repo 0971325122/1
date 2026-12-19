@@ -40,6 +40,11 @@
   function liftOf(e) { return charOf(e).look.size > 1 ? 4 : 0; }
   // 溫迪戈這一類角色的狀態位元（第 9 欄）：1 = 生命上限加成、2 = 武器擲出去了、4 = 進食中。有「血之歡喜」的角色那一欄是別的意思，回傳 0
   function charBits(e) { var c = charOf(e); return c.passive ? 0 : (e.ps || 0); }
+  // 角色身上某一種角色技能（V0.7 起技能放在 Q / E / C，一個角色可以有好幾個）：照正在做的動作找那一種
+  function charSkillOf(e, kind) { return PA.CHARACTERS.skillOfKind(charOf(e), kind); }
+  function charSkillByAct(e) {
+    return e.act === ACT.CHAR_CAST ? charSkillOf(e, 'bloodnight') : (e.act === ACT.CHAR_WIND ? charSkillOf(e, 'hurl') : (e.act === ACT.CHAR_HOLD ? PA.CHARACTERS.holdSkill(charOf(e)) : null));
+  }
   // 這個人正在放哪個技能（名牌上顯示用）。沒有就回傳 null。
   function actSkill(e, v) {
     switch (e.act) {
@@ -48,7 +53,7 @@
       case ACT.CHARGE_FLAY: return SK.flay;
       case ACT.RUSH: return SK.rush;
       case ACT.FOCUS: return SK.headshot;
-      case ACT.CHAR_HOLD: case ACT.CHAR_CAST: case ACT.CHAR_WIND: return charOf(e).skill;
+      case ACT.CHAR_HOLD: case ACT.CHAR_CAST: case ACT.CHAR_WIND: return charSkillByAct(e);
       case ACT.BAT: return charOf(e).flight;
     }
     if ((e.fl & FL.GRAB) && v) return skillOf(v.grabCode);
@@ -179,7 +184,7 @@
     var thrown = !!(bits & 2), eating = !!(bits & 4), block = !!(fl & FL.BLOCK), wind = e.act === ACT.CHAR_WIND;
     var sRot = a - 0.95, sHold = 9, hRot = a + 0.3, hHold = spr.hold + 3, lift = 0;
     if (wind) {
-      var ck = charOf(e).skill;
+      var ck = charSkillOf(e, 'hurl');
       k = clamp01((now - v.chargeT) / ((ck && ck.charge) || 1));
       sRot = a - 1.5; sHold = 8;
       hRot = a + 0.08 + (Math.random() - 0.5) * 0.12 * k; hHold = spr.hold + 3 - 11 * k * (2 - k); lift = Math.round(3 * k);
@@ -294,7 +299,7 @@
 
     var wi = e.w, Wp = W[wi];
     if (!Wp) return;
-    spr = S.weapons[wi]; if (!spr) return;
+    spr = (fl & FL.EMPOWER) && S.weaponsAlt && S.weaponsAlt[wi] ? S.weaponsAlt[wi] : S.weapons[wi]; if (!spr) return;   // 被角色技能強化中（猩紅之爪）：換成強化的樣子
     hold = spr.hold;
     if (Wp.type === 'melee') {
       var sw = W[v.swingW] || Wp, total = sw.windup + sw.active + 0.07, style = styleOf(Wp);
@@ -416,7 +421,7 @@
     else if (act === ACT.CHARGE_EXECUTE) { oy += 1; pose = 0; ox += Math.round((Math.random() - 0.5) * 1.4 * chargeK(SK.execute, v, now, fl)); }
     else if (act === ACT.DRAGON) { ox += Math.round(Math.cos(e.aim) * 2); oy += Math.round(Math.sin(e.aim) * 2); }
     else if (act === ACT.CHAR_WIND) {                      // 毀滅之戟蓄力：站穩、身體往後仰，越蓄抖得越厲害
-      var wk = cdef.skill ? clamp01((now - v.chargeT) / (cdef.skill.charge || 1)) : 0;
+      var hk = PA.CHARACTERS.skillOfKind(cdef, 'hurl'), wk = hk ? clamp01((now - v.chargeT) / (hk.charge || 1)) : 0;
       pose = 0; ox += Math.round(-Math.cos(e.aim) * 2 * wk + (Math.random() - 0.5) * 1.4 * wk); oy += Math.round(-Math.sin(e.aim) * 2 * wk);
     }
     if (cbits & 4) { pose = 0; ox += Math.round(Math.cos(e.aim) * 1.5); oy += Math.round(Math.sin(e.aim) * 1.5) + (Math.floor(now * 9) & 1); }      // 進食：整個人往前趴下去，一口一口咬
@@ -454,11 +459,20 @@
     }
     // 角色技能的強化作用中：腳下一圈轉動的光（顏色是角色技能的顏色）
     if (fl & FL.BUFF) {
-      var bk = charOf(e).skill;
+      var bk = charSkillOf(e, 'buff');
       g.globalAlpha = 0.55 + 0.25 * Math.sin(now * 10); g.fillStyle = (bk && bk.color) || '#f2c037';
       dring(x, y + 3, 9, 2, now * 18); FX.pring(g, x, y + 3, 6 + (Math.floor(now * 8) & 1));
       g.globalAlpha = 1;
     }
+    // 吸血鬼 V0.7.1：飢餓狂暴中腳下一圈暗紅的火、跟著射速一閃一閃；猩紅之爪中腳下一圈細細的猩紅
+    if (fl & FL.FRENZY) {
+      var fzp = Math.floor(now * 16) & 1;
+      g.globalAlpha = 0.7; g.fillStyle = fzp ? '#ff1f3d' : '#c8102e'; dring(x, y + 3, 11 + fzp, 2, now * 24);
+      g.globalAlpha = 0.5; g.fillStyle = '#14121c'; dring(x, y + 3, 8, 2, -now * 20);
+      g.globalAlpha = 0.16 + 0.08 * fzp; g.fillStyle = '#ff1f3d'; FX.pdisc(g, x, y + 3, 10);
+      g.globalAlpha = 1;
+    }
+    if (fl & FL.EMPOWER) { g.globalAlpha = 0.55 + 0.2 * Math.sin(now * 12); g.fillStyle = '#ff2a3c'; dring(x, y + 3, 9, 2, now * 14); g.globalAlpha = 1; }
     // 角色被動的增益、減益（吸血鬼的血宴）：每一種都有自己的樣子。這一段畫腳下的，頭上的在 drawStatusTop
     if (e.ps && cdef.passive) { drawStatusGround(e, x, y, now); if (e.ps & 64) ox += (Math.floor(now * 22) & 1) ? 1 : -1; }      // 劇烈的渴望：整個人在發抖
     // 食人巫術殺夠多人（生命上限提高）：腳下一圈暗紅的符文慢慢轉，跟著心跳一脹一縮
@@ -490,6 +504,11 @@
     if (!behind) drawWeapon(e, v, now, x + ox, y + oy);
     g.globalAlpha = 1;
     if (e.ps && cdef.passive) drawStatusTop(e, x + ox, y + oy, now);
+    if (fl & FL.BLEED) {                                   // 流血（猩紅之爪）：身上幾道血痕，一閃一閃往下流
+      var bp = Math.floor(now * 6 + e.id) % 3;
+      g.fillStyle = '#c8102e'; g.fillRect(x + ox - 2, y + oy - 1 + bp, 1, 2); g.fillRect(x + ox + 2, y + oy + (bp + 1) % 3, 1, 2);
+      g.fillStyle = '#8c1220'; g.fillRect(x + ox, y + oy + 2 + (bp & 1), 1, 1);
+    }
     if (fl & FL.CHILL) {                                   // 寒氣：身上蓋一層淡淡的冰藍，肩上兩點白霜
       g.fillStyle = '#dff4ff'; g.fillRect(x + ox - 3, y + oy - 2 - (big ? 2 : 0), 1, 1); g.fillRect(x + ox + 3, y + oy - 3 - (big ? 2 : 0), 1, 1);
       g.fillStyle = '#9fd8ff'; g.fillRect(x + ox + 1, y + oy + 2, 1, 1);
@@ -565,7 +584,7 @@
     var now = st.now, MAP = PA.MAP, i, j, d, e, k;
     for (i = 0; i < st.ents.length; i++) {
       e = st.ents[i]; if (!e.alive || e.act !== ACT.CHAR_CAST) continue;
-      k = charOf(e).skill; if (!k || k.kind !== 'bloodnight') continue;
+      k = charSkillOf(e, 'bloodnight'); if (!k) continue;
       var r = k.radius, x = e.x, y = e.y, arms = 14;
       g.globalAlpha = 0.2 + 0.05 * Math.sin(now * 6); g.fillStyle = '#5a0c18'; FX.pdisc(g, x, y, r);
       g.globalAlpha = 0.16; g.fillStyle = '#c8102e'; FX.pdisc(g, x, y, r * 0.5);
@@ -713,7 +732,7 @@
     if (!st.aimPt) return;
     for (i = 0; i < st.ents.length; i++) {
       e = st.ents[i]; if (!e.me || !e.alive || e.act !== ACT.CHAR_HOLD) continue;
-      k = charOf(e).skill; if (!k || !k.hold) continue;
+      k = PA.CHARACTERS.holdSkill(charOf(e)); if (!k) continue;
       var dx = st.aimPt.x - e.x, dy = st.aimPt.y - e.y, d = Math.sqrt(dx * dx + dy * dy), ang = Math.atan2(dy, dx), dd = Math.min(k.range, d);
       var cx = Math.max(0, Math.min(PA.MAP.PW, e.x + Math.cos(ang) * dd)), cy = Math.max(0, Math.min(PA.MAP.PH, e.y + Math.sin(ang) * dd));
       var blink = Math.floor(now * 10) & 1, r = k.radius, j, q;
@@ -763,7 +782,7 @@
     var now = st.now, MAP = PA.MAP, i, e, v, K, d;
     for (i = 0; i < st.ents.length; i++) {
       e = st.ents[i]; if (!e.alive || e.act !== ACT.CHAR_WIND) continue;
-      K = charOf(e).skill; if (!K || K.kind !== 'hurl') continue;
+      K = charSkillOf(e, 'hurl'); if (!K) continue;
       v = st.vis[e.id];
       var c = v ? clamp01((now - v.chargeT) / (K.charge || 1)) : 0.5, a = e.aim, ux = Math.cos(a), uy = Math.sin(a), len = K.range, mine = !!(e.me && st.aimPt);
       if (mine) len = Math.max(K.minRange, Math.min(K.range, Math.hypot(st.aimPt.x - e.x, st.aimPt.y - e.y)));

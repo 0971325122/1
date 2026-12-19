@@ -302,11 +302,6 @@ canvas.lb-ic {
   #lobby-tabs { margin-top: .35em; }
 }
 
-/* V0.3：配置頁「武器自帶的技能」 */
-#lo-weapon-skills .lb-codex-card { margin: .4em 0 0; opacity: .6; }
-#lo-weapon-skills .lb-codex-card.on { opacity: 1; border-color: #f2c94c; }
-#lo-weapon-skills .lb-codex-head .key { margin-right: .2em; }
-
 /* ---------- 角色選擇（V0.4） ---------- */
 .lb-chars { display: flex; flex-wrap: wrap; gap: .4em; }
 .pane button.lb-card.lb-char { display: flex; flex-direction: column; align-items: center; gap: .15em; padding: .35em .6em .4em; min-width: 6.2em; }
@@ -316,5 +311,8 @@ canvas.lb-ic {
 .lb-char-looks > canvas:first-child { grid-column: 1 / -1; background: #23242f; border: 2px solid #2e303c; }
 .lb-char-info { flex: 1 1 auto; min-width: 0; }
 .lb-char-skill { margin: .5em 0 0; padding-top: .45em; border-top: 2px solid #2e303c; }
+.lb-char-wskill { margin-left: 1.2em; border-top-style: dashed; }          /* 跟著武器的技能（V0.7.1）：縮排在那把武器底下 */
 .lb-codex-card > .lb-char-detail { margin: 0; padding: 0; background: none; border: 0; }
+/* V0.7：圖鑑的角色卡要放武器和三格技能的說明，欄寬比一般卡片寬 */
+#codex-chars { grid-template-columns: repeat(auto-fill, minmax(min(30em, 100%), 1fr)); }
 @media (max-width: 560px) { .lb-char-detail { flex-direction: column; } }

@@ -118,7 +118,7 @@ const sum = (l) => l.reduce((n, e) => n + e[3], 0);
 
   // ================================================================== 拳環暴揍
   group('第二階段：拳環暴揍（Knuckle Barrage）');
-  // V0.3：技能跟著武器走。這幾組都拿著拳頭測，拳頭的三格指定成 [炎龍貫拳, 暴揍或痛扁, 超速]
+  // V0.7：技能跟著角色的 Q / E / C，不跟著武器。這幾組用測試指令把保留下來的拳頭技能放進三格 [炎龍貫拳, 暴揍或痛扁, 超速]，拿著拳頭測
   await A.dbg({ cmd: 'skills', k: ['dragon', 'barrage', 'rush'] });
   for (const b of [B, C]) await b.dbg({ cmd: 'skills', k: ['dragon', 'barrage', 'rush'] });
   await A.weapon(10);
@@ -367,8 +367,9 @@ const sum = (l) => l.reduce((n, e) => n + e[3], 0);
     return '落點 (' + Math.round(up[3] - LX) + ', ' + Math.round(up[4] - LY) + ')、滯空 ' + up[5] + ' 秒、乙受到 ' + h[0][3] + '、冷卻剩 ' + A.me.cds[0];
   });
   await test('抽筋剝皮：拿匕首貼身蓄力 2 秒 → 抓住處刑三刀共 80，被抓的人動不了', async () => {
+    await A.dbg({ cmd: 'skills', k: ['flay', 'barrage', 'rush'] });           // V0.7：把保留下來的抽筋剝皮放進 Q
     await duel(16, { bHp: 200 }); await A.weapon(2); A.clear(); B.clear();     // 2 = 匕首
-    assert(A.me.ks[0] === 'flay' && !A.me.ks[1] && !A.me.ks[2], '拿匕首時技能列應該是 [抽筋剝皮]：' + JSON.stringify(A.me.ks));
+    assert(A.me.ks.join() === 'flay,barrage,rush', 'Q 應該是抽筋剝皮：' + JSON.stringify(A.me.ks));
     A.bits = IN.SKILL; await sleep(2250);
     const g = fsEv(B, A.id, 1);
     assert(g.length === 1 && g[0][2] === 6 && g[0][4] === B.id, '蓄滿 2 秒應該抓住乙：' + JSON.stringify(B.ev('fs')));
@@ -381,27 +382,26 @@ const sum = (l) => l.reduce((n, e) => n + e[3], 0);
     assert(fsEv(B, A.id, 2).length === 1, '處刑結束要通知');
     assert(A.me.cds[0] > 11, '抽筋剝皮應該進 14 秒冷卻：' + JSON.stringify(A.me.cds));
     await A.weapon(10);
-    assert(A.me.ks.join() === 'execute,barrage,rush', '換成拳頭，技能列要跟著換：' + JSON.stringify(A.me.ks));
-    await A.weapon(2);
-    assert(A.me.ks[0] === 'flay' && A.me.cds[0] > 10, '換武器再換回匕首，抽筋剝皮的冷卻不該重置：' + JSON.stringify(A.me.cds));
+    assert(A.me.ks.join() === 'flay,barrage,rush' && A.me.cds[0] > 10, '換成拳頭，技能列和冷卻都不變（V0.7 起技能跟著角色）：' + JSON.stringify([A.me.ks, A.me.cds]));
     const left = A.me.cds[0];
-    await A.weapon(10);
     await A.dbg({ cmd: 'skills', k: ['dragon', 'barrage', 'rush'] });
-    return '三刀 ' + h.map((e) => e[3]).join(' + ') + ' = ' + sum + '；換成拳頭再換回匕首，抽筋剝皮冷卻還剩 ' + left;
+    return '三刀 ' + h.map((e) => e[3]).join(' + ') + ' = ' + sum + '；換成拳頭，抽筋剝皮還在 Q、冷卻還剩 ' + left;
   });
 
   // ================================================================== 碎顱猛擊（V0.3 拿掉）
   group('V0.3：碎顱猛擊已經拿掉');
-  await test('沒有碎顱猛擊：設定裡只剩一個不能用的佔位，拿什麼武器按技能鍵都打不出它的傷害', async () => {
+  await test('沒有碎顱猛擊：設定裡只剩一個不能用的佔位；技能格是空的時按技能鍵沒有反應', async () => {
     assert(W.SKILL === null && WEAPONS[9].type === 'retired', '碎顱猛擊的設定還在');
     assert(!SKILLS.skull && Object.keys(SKILLS).join() === 'barrage,pound,rush,execute,dragon,flay,headshot', '技能表不對：' + Object.keys(SKILLS).join());
-    await duel(20); await A.weapon(5); A.clear();        // 手槍沒有技能
+    await A.dbg({ cmd: 'skills', k: null });                                 // 測試相容房的基礎體格：三格都是空的
+    await duel(20); await A.weapon(5); A.clear();
     A.bits = IN.SKILL; await sleep(950); A.bits = 0; await sleep(900);
-    assert(A.ev('sk', (e) => e[1] === A.id).length === 0 && fsEv(A, A.id).length === 0, '手槍不該有技能');
+    assert(A.ev('sk', (e) => e[1] === A.id).length === 0 && fsEv(A, A.id).length === 0, '空的技能格不該有技能');
     assert(hitsOn(A, B.id).length === 0 && (await B.state()).hp === 100, '乙不該受傷');
-    assert(A.me.ks.every((k) => !k), '拿手槍時技能列應該是空的：' + JSON.stringify(A.me.ks));
+    assert(A.me.ks.every((k) => !k), '技能列應該是空的：' + JSON.stringify(A.me.ks));
+    await A.dbg({ cmd: 'skills', k: ['dragon', 'barrage', 'rush'] });
     await A.weapon(10);
-    return '手槍按 Q 沒有反應，技能列是空的';
+    return '技能格是空的：按 Q 沒有反應';
   });
 
   // ================================================================== 街機式戰鬥

@@ -1,6 +1,6 @@
 {
   "name": "pixel-arena",
-  "version": "0.6.0",
+  "version": "0.7.1",
   "description": "PIXEL ARENA - 公開多人即時 PvP 像素風戰鬥遊戲 (V0.6，角色「溫迪戈」「吸血鬼」；角色系統；技能跟著武器走；含單機模式)",
   "main": "server/index.js",
   "private": true,
@@ -17,6 +17,7 @@
     "test:characters": "node test/v04-characters.js",
     "test:blade": "node test/v041-blade.js",
     "test:vampire": "node test/v05-vampire.js",
+    "test:vampire2": "node test/v071-vampire.js",
     "test:wendigo": "node test/v06-wendigo.js",
     "test:smoke": "node test/client-smoke.js",
     "test:v01": "node test/run-tests.js",

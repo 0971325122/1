@@ -16,11 +16,11 @@ const { Room } = require('../server/room.js');
 const { LocalServer } = require('../server/local.js');
 const { WEAPONS, Loadout, ACT } = W;
 const WI = W.weaponConfig.index;
-const TICK = CFG.TICK_RATE, V = IN.CSKILL;
+const TICK = CFG.TICK_RATE, V = IN.SKILL;          // V0.7 起坍縮恐懼在 Q（變數名稱沿用 V）
 const CHAR_W = W.weaponConfig.charSkillW, FOG_W = W.weaponConfig.deathFogW;
-const BL = CH.get('blade'), K = BL.skill, DE = BL.death, BW = WEAPONS[WI.blade];
+const BL = CH.get('blade'), K = BL.skills[0], DE = BL.death, BW = WEAPONS[WI.blade];
 
-CH.define({ id: 't_tank', name: '測試厚血', stats: { hp: 300 } });
+CH.define({ id: 't_tank', name: '測試厚血', stats: { hp: 300 }, weapons: ['pistol'] });
 
 function mkRoom(opts) { return new Room('t', Object.assign({ testHooks: true, legacy: true, critMode: 'off', maxPlayers: 8 }, opts || {})); }
 function join(room, name, o) {
@@ -62,7 +62,7 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
     place(room, A, LX, LY, 0); place(room, B, LX + d, LY, Math.PI); place(room, C, o.cx === undefined ? far.x : o.cx, o.cy === undefined ? far.y : o.cy, 0);
     run(room, 3); clearAll(room);
   }
-  // 按住 V n 個 tick 後放開，再等 after 個 tick
+  // 按住 Q n 個 tick 後放開，再等 after 個 tick
   function cast(p, dist, holdTicks, after) {
     p.in.d = dist; p.in.bits |= V; run(room, holdTicks === undefined ? 4 : holdTicks);
     p.in.bits &= ~V; run(room, after === undefined ? sec(K.delay) + 4 : after);
@@ -71,10 +71,10 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
   // ================================================================== 設定檔與開關
   group('設定檔與開關');
   await test('利刃是測試用角色：在清單裡（編號固定），但預設不出現在角色選單、也不能放進配置', () => {
-    assert(CH.list[0].id === 'default' && BL.id === 'blade' && BL.test === true && CH.at(BL.idx) === BL, '清單第一個要是預設角色，利刃要在清單裡：' + CH.list.map((c) => c.id));
+    assert(CH.list[0].id === 'default' && BL.id === 'blade' && BL.test === true && CH.at(BL.idx) === BL, '清單第一個仍是退役的基礎體格（編號不動），利刃要在清單裡：' + CH.list.map((c) => c.id));
     assert(CH.testEnabled === false && CH.visible().every((c) => !c.test) && !CH.allowed('blade'), '開關預設關閉時，選單不該有測試用角色');
-    assert(Loadout.normalize({ c: 'blade' }).c === 'default', '沒開開關：配置裡的利刃要被換回預設角色');
-    assert(Loadout.normalize({ c: 'blade' }, { testChars: false }).c === 'default' && Loadout.normalize({ c: 'blade' }, { testChars: true }).c === 'blade', '加入房間時明確指定有沒有權限');
+    assert(Loadout.normalize({ c: 'blade' }).c === CH.defaultId, '沒開開關：配置裡的利刃要被換回預設角色');
+    assert(Loadout.normalize({ c: 'blade' }, { testChars: false }).c === CH.defaultId && Loadout.normalize({ c: 'blade' }, { testChars: true }).c === 'blade', '加入房間時明確指定有沒有權限');
     CH.enableTest(true);
     const on = CH.visible().some((c) => c.id === 'blade') && Loadout.normalize({ c: 'blade' }).c === 'blade';
     CH.enableTest(false);
@@ -84,11 +84,12 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
   await test('數值都在設定檔：生命 200、移速快 30%、專屬武器、坍縮恐懼、死亡黑霧', () => {
     assert(BL.stats.hp === 200, '生命應為 200：' + BL.stats.hp);
     near(BL.stats.speed / CH.base.speed, 1.3, 0.001, '移速倍率');
-    assert(BL.weapon === 'blade' && BW && BW.type === 'melee' && BW.charOnly === 'blade', '專屬武器要是近戰的「利刃」');
+    assert(BL.weapons.join() === 'blade' && BW && BW.type === 'melee' && BW.charOnly === 'blade', '專屬武器要是近戰的「利刃」，而且只有這一把');
+    assert(K.key === 'Q' && BL.skills[1] === null && BL.skills[2] === null, '坍縮恐懼在 Q（V0.7 從 V 搬過來），E、C 沒有技能');
     assert(K && K.kind === 'collapse' && K.hold === true && K.hpFrac === 1 && K.radius > 0 && K.range > 0 && K.cooldown > 0, '坍縮恐懼：' + JSON.stringify(K));
     assert(DE && DE.kind === 'fog' && DE.duration === 5 && DE.radius > 0 && DE.dps > 0, '死亡黑霧：' + JSON.stringify(DE));
-    assert(!Loadout.isMelee('blade') && Loadout.normalize({ s: 'blade' }).s !== 'blade', '專屬武器不能被放進一般配置的副武器');
-    assert(CFG.ITEMS.weaponPool.indexOf('blade') < 0, '專屬武器不該出現在地面武器的清單');
+    assert(Loadout.normalize({ s: 'blade' }).c === CH.defaultId, '舊配置的副武器寫利刃也換不成利刃');
+    assert(CFG.ITEMS.weapon === undefined && CFG.ITEMS.weaponPool === undefined, 'V0.7 起地上沒有武器');
     return '生命 ' + BL.stats.hp + '、移速 ' + BL.stats.speed + '、普攻 ' + BW.damage + '、坍縮半徑 ' + K.radius + ' / 冷卻 ' + K.cooldown + ' 秒、黑霧 ' + DE.dps + '/秒';
   });
   await test('單機模式：網址沒有 test 就帶不進場，有才可以', async () => {
@@ -101,7 +102,7 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
       return { ch: res && res.ch, caps: caps && caps.testChars, slots: res && res.slots };
     }
     const off = await soloChar(''), on = await soloChar('1');
-    assert(off.ch === 'default' && off.caps === false, '沒有 test：' + JSON.stringify(off));
+    assert(off.ch === CH.defaultId && off.caps === false, '沒有 test：' + JSON.stringify(off));
     assert(on.ch === 'blade' && on.caps === true && on.slots.length === 1 && on.slots[0] === WI.blade, '有 test：' + JSON.stringify(on));
     return '沒有 test → ' + off.ch + '；有 test → ' + on.ch + '，武器欄只有利刃';
   });
@@ -122,25 +123,21 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
     assert(A.w === WI.blade, '不該換得成別的武器：' + A.w);
     room.debug(A, { cmd: 'item', kind: 'weapon', sub: 'rifle', x: LX + 4, y: LY }); run(room, 1);
     const n0 = room.items.size; room.onUse(A); run(room, 2);
-    assert(A.w === WI.blade && A.slots.length === 1 && room.items.size === n0 && ev(A, 'got').length === 0, '不該撿得起地上的武器');
+    assert(A.w === WI.blade && A.slots.length === 1 && room.items.size === n0 && ev(A, 'got').length === 0, '地上放不了武器，按 F 也撿不到');
     for (const it of Array.from(room.items.values())) if (!it.pt) room.items.delete(it.id);
     room.onSwitch(B, WI.blade); run(room, 2);
     assert(B.w !== WI.blade, '別的角色不該換得到利刃：' + B.w);
-    return '換槍、撿槍都沒反應；乙換不到利刃';
+    return '換槍沒反應、地上沒有武器；乙換不到利刃';
   });
   await test('有配置的玩家、各種模式：武器欄一樣只有利刃', () => {
     const out = [];
-    for (const mode of ['ffa', 'melee', 'rotation']) {
+    for (const mode of ['ffa', 'timed', 'melee', 'highdmg']) {
       const r = mkRoom({ legacy: false, mode });
-      const p = join(r, '有配置', { loadout: Loadout.normalize({ p: 'sniper', s: 'katana', c: 'blade' }, { testChars: true }) });
+      const p = join(r, '有配置', { loadout: Loadout.normalize({ c: 'blade', t: 'frag' }, { testChars: true }) });
       const q = join(r, '對手', { loadout: Loadout.normalize(null) });
       run(r, 3);
       assert(p.chr.id === 'blade' && p.slots.length === 1 && p.slots[0] === WI.blade && p.w === WI.blade && p.maxHp === 200, mode + '：' + JSON.stringify([p.chr.id, p.slots, p.w]));
-      if (mode === 'rotation') {       // 武器輪替：擊殺後進度照算，但手上還是利刃
-        r.debug(r.players.values().next().value, { cmd: 'match', start: true }); run(r, 2);
-        q.invulnUntil = 0; r.damage(q, p, 999, { kind: 'melee', w: WI.blade, dir: 0, x: q.x, y: q.y }); run(r, 2);
-        assert(p.gg === 1 && p.w === WI.blade && p.slots[0] === WI.blade, '輪替模式擊殺後：' + JSON.stringify([p.gg, p.w, p.slots]));
-      }
+      assert(q.chr.id === CH.defaultId, mode + '：沒選角色的人是預設角色');
       out.push(mode);
     }
     return out.join('、');
@@ -154,18 +151,18 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
   });
 
   // ================================================================== 坍縮恐懼
-  group('坍縮恐懼（按住 V 瞄準，放開施放）');
+  group('坍縮恐懼（按住 Q 瞄準，放開施放）');
   await test('按住時進入瞄準狀態：別人看得到、走得比較慢、不能揮刀；放開才進冷卻', () => {
     duel(120);
     A.in.d = 120; A.in.bits = V; run(room, 3);
     assert(A.chold && room.actOf(A, room.time) === ACT.CHAR_HOLD && rowOf(B, A.id)[7] === ACT.CHAR_HOLD, '應該在瞄準狀態，快照要帶動作代號');
-    assert(ev(A, 'cs', (e) => e[2] === 3).length === 1 && A.ccd <= room.time && room.collapses.length === 0, '按住時不該進冷卻、也還沒放出去');
+    assert(ev(A, 'cs', (e) => e[2] === 3).length === 1 && A.ccd[0] <= room.time && room.collapses.length === 0, '按住時不該進冷卻、也還沒放出去');
     const x0 = A.x; A.in.bits = V | IN.LEFT; run(room, sec(1));
     near(x0 - A.x, CFG.BASE_SPEED * 1.3 * K.holdMoveMult, 2, '按住時 1 秒走的距離');
     A.in.bits = V | IN.FIRE; run(room, sec(0.4));
     assert(!A.swing && ev(A, 'sw').length === 0, '瞄準時不該能揮刀');
     A.in.bits = 0; run(room, 2);
-    assert(!A.chold && A.ccd > room.time && room.collapses.length === 1, '放開後應該放出去並進冷卻');
+    assert(!A.chold && A.ccd[0] > room.time && room.collapses.length === 1, '放開後應該放出去並進冷卻');
     run(room, sec(K.delay) + 3);
     return '按住時每秒 ' + ((x0 - A.x)).toFixed(0) + ' px；放開才施放';
   });
@@ -221,11 +218,11 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
     A.in.d = 100; A.in.bits = V; run(room, 4);
     A.in.bits = V | IN.ALT; run(room, 2); A.in.bits = 0; run(room, sec(K.delay) + 4);
     assert(!A.chold && room.collapses.length === 0 && B.hp === 100 && ev(A, 'cs', (e) => e[2] === 4 && e[3] === 1).length === 1, '取消後不該有坍縮');
-    assert(A.ccd - room.time <= K.cancelCooldown, '取消只有短冷卻：' + (A.ccd - room.time));
+    assert(A.ccd[0] - room.time <= K.cancelCooldown, '取消只有短冷卻：' + (A.ccd[0] - room.time));
     run(room, sec(K.cancelCooldown) + 2); clearAll(room);
     A.in.bits = V; run(room, 1); A.in.bits = 0; run(room, sec(K.delay) + 4);           // 只按一個 tick
     assert(!B.alive, '輕點一下也要放得出去');
-    near(A.ccd - room.time, K.cooldown - K.delay - 4 / TICK, 0.2, '放出去後的冷卻');
+    near(A.ccd[0] - room.time, K.cooldown - K.delay - 4 / TICK, 0.2, '放出去後的冷卻');
     run(room, sec(CFG.RESPAWN_TIME + 0.3)); room.debug(B, { cmd: 'noinvuln' }); clearAll(room);
     cast(A, 100);
     assert(B.alive && room.collapses.length === 0 && ev(A, 'cx').length === 0, '冷卻中按了不該有反應');

@@ -4,6 +4,12 @@
  * 所有戰鬥數值都集中在這個檔案，要調平衡只改這裡。
  * 伺服器用它判定，瀏覽器只拿它來顯示與預測移動速度。
  *
+ * V0.7 起核心系統以角色為主（shared/characters.js）：每個角色有固定的專屬武器和 Q / E / C 主動技能，
+ * 玩家不能自己搭配武器、也不能撿地上的武器；配置只剩「角色 + 裝備 + 投擲物」。
+ * 這個檔案裡原本的武器資料（V0.1、V0.2 的槍與近戰武器）和 V0.2、V0.3 的武器技能（SKILLS）全部保留：
+ * 角色的 weapons 可以直接寫這裡的武器 id，skills 可以直接寫這裡的技能 id（字串），之後的新角色會用到。
+ * 武器資料裡的 skills / skillPool 是 V0.3「技能跟著武器走」留下來的紀錄，V0.7 起伺服器不看。
+ *
  * 索引（事件與快照裡的武器代號）：
  *   0~8   V0.1 的九把武器（順序不變）
  *   9     V0.1 的碎顱猛擊（V0.3 已拿掉，這一格只是佔位）
@@ -11,12 +17,15 @@
  *   17~19 拳頭技能：拳環暴揍、痛扁在地、超速（只當作事件代號，不能拿在手上）
  *   20~22 投擲物：破片手榴彈、閃光彈、煙霧彈（只當作事件代號）
  *   23~26 V0.3 新技能：全員——處刑！、炎龍貫拳、抽筋剝皮、瞄準眉心（只當作事件代號）
- *   27    V0.4 角色專屬技能（所有角色共用這一個代號；是哪個角色的技能看擊殺者的角色）
+ *   27    角色技能（V0.4 加入；V0.7 起是 Q 那一格的角色技能，所有角色共用；是哪個角色的技能看擊殺者的角色）
  *   28    利刃：測試用角色「利刃」的專屬長刀（charOnly：只有那個角色能拿，不會出現在配置和地上）
  *   29    黑霧：角色死亡效果造成的傷害與擊殺（只當作事件代號）
  *   30    飢渴：角色被動的減益把自己扣到死（只當作事件代號；V0.5 吸血鬼）
- *   31    利爪：吸血鬼多帶的專屬近戰武器（charOnly；V0.5.4）
+ *   31    利爪：吸血鬼的專屬近戰武器（charOnly；V0.5.4；V0.7.1 起是第 1 把）
  *   32    戟與盾：溫迪戈的專屬武器（charOnly；V0.6）——左鍵長戟、右鍵舉盾
+ *   33~34 角色技能：E、C 那兩格的角色技能（V0.7；只當作事件代號。Q 那一格沿用 27）
+ *   35    夜宴：吸血鬼的專屬遠程武器（charOnly；V0.7.1，第 2 把）——普攻發射血流，不耗彈藥
+ *   36    流血：角色技能讓對手流血造成的傷害與擊殺（V0.7.1 猩紅之爪；只當作事件代號）
  *
  * 時間單位：秒；距離單位：像素；角度單位：度（arc、spread）
  *
@@ -30,6 +39,8 @@
  *   bulletSpeed 子彈速度 | range 最大射程 | spread 靜止散布 | moveSpread 移動時額外散布
  *   bloom 連射時每發增加的散布 | bloomMax 上限 | kick 後座力（畫面震動與槍身後退的幅度）
  *   pellets 每次射出的彈丸數 | auto 是否全自動 | knockback 命中擊退
+ *   noAmmo  true = 不耗彈藥：沒有彈匣和備彈、不用裝填、彈藥包和補給箱對它沒用（mag、reserve、reload 填 0）
+ *   stream  true = 射出去的是一道血流（只影響畫面：沒有彈殼、槍口是血花、打到牆留下血跡）
  * 盾牌（shield: true 的近戰武器）：passiveArc 只要拿在手上就有的減傷角度（0 = 沒有，要舉起來才擋）、braceArc 按住右鍵舉盾時擋住的角度、
  *   brace*  舉盾時各種傷害剩下的倍率（0 = 完全免疫）、braceMoveMult 舉盾時的移動速度倍率、braceKnockback 舉盾時受到的擊退倍率、
  *   guardBreakStun 舉盾硬吃破防技能時的暈眩秒數（0 = 不會被破防）
@@ -45,7 +56,7 @@
     root.PA.WEAPONS = m.WEAPONS; root.PA.SKILL = m.SKILL; root.PA.SKILLS = m.SKILLS;
     root.PA.THROWABLES = m.THROWABLES; root.PA.EQUIPMENT = m.EQUIPMENT; root.PA.LOADOUT = m.LOADOUT;
     root.PA.moveMods = m.moveMods; root.PA.Loadout = m.Loadout;
-    root.PA.ACT = m.ACT; root.PA.SKILL_BY_CODE = m.SKILL_BY_CODE; root.PA.skillsFor = m.skillsFor; root.PA.execAt = m.execAt;
+    root.PA.ACT = m.ACT; root.PA.SKILL_BY_CODE = m.SKILL_BY_CODE; root.PA.execAt = m.execAt; root.PA.slotSkills = m.slotSkills;
   }
 })(typeof self !== 'undefined' ? self : this, function (CHARS) {
   'use strict';
@@ -175,8 +186,8 @@
     { id: 'dragon_fist', name: '炎龍貫拳', type: 'skill', skill: 'dragon' },
     { id: 'flay', name: '抽筋剝皮', type: 'skill', skill: 'flay' },
     { id: 'headshot', name: '瞄準眉心', type: 'skill', skill: 'headshot' },
-    // ------------------------------------------------------------ 27：V0.4 角色專屬技能造成的傷害與擊殺（技能本身定義在 shared/characters.js）
-    { id: 'char_skill', name: '角色技能', type: 'skill', skill: 'charskill' },
+    // ------------------------------------------------------------ 27：角色技能造成的傷害與擊殺（技能本身定義在 shared/characters.js）。V0.7 起是 Q 那一格
+    { id: 'char_skill', name: '角色技能', type: 'skill', skill: 'charskill', slot: 0 },
     // ------------------------------------------------------------ 28：角色專屬武器（charOnly = 哪個角色的；配置選不到、地上不會出現、別的角色拿不了）
     // 利刃：測試用角色「利刃」的長刀。數值是給測試用的，沒有考慮平衡。
     {
@@ -190,8 +201,8 @@
     { id: 'death_fog', name: '黑霧', type: 'skill', skill: 'deathfog' },
     // ------------------------------------------------------------ 30：角色被動的減益（持續扣血）把自己扣到死（被動本身定義在 shared/characters.js 的 passive）
     { id: 'starvation', name: '飢渴', type: 'skill', skill: 'starve' },
-    // ------------------------------------------------------------ 31：利爪（V0.5.4）——吸血鬼多帶的專屬近戰武器（角色資料的 extraWeapon）。
-    // 傷害一般、出手快、打中會吸血。配置選不到、地上不會出現、別的角色拿不了。
+    // ------------------------------------------------------------ 31：利爪（V0.5.4）——吸血鬼的專屬近戰武器（V0.7.1 起和夜宴一起帶，按 1）。
+    // 傷害一般、出手快、打中會吸血。配置選不到、地上不會出現、別的角色拿不了。拿著它時 Q 猩紅之爪、E 體液循環（shared/characters.js）。
     {
       id: 'claws', name: '利爪', type: 'melee', key: 0, charOnly: 'vampire', trait: '吸血鬼專屬・吸血',
       damage: 22, range: 18, arc: 100, cooldown: 0.20, windup: 0.05, active: 0.06,
@@ -213,19 +224,34 @@
       braceArc: 180, braceBullet: 0, braceSniper: 0, braceMelee: 0, braceSkill: 0,
       braceMoveMult: 0.5, braceKnockback: 0,
       guardBreakStun: 0                                                  // 不會被破防
-    }
+    },
+    // ------------------------------------------------------------ 33~34：E、C 那兩格的角色技能造成的傷害與擊殺（V0.7：角色的主動技能可以有 1 ~ 3 個）
+    { id: 'char_skill_e', name: '角色技能', type: 'skill', skill: 'charskill', slot: 1 },
+    { id: 'char_skill_c', name: '角色技能', type: 'skill', skill: 'charskill', slot: 2 },
+    // ------------------------------------------------------------ 35：夜宴（V0.7.1）——吸血鬼的專屬遠程武器（按 2）。
+    // 普攻發射一道血流（按住連射），不耗彈藥、不用裝填。射程短、單發弱，但永遠打得出去。拿著它時 Q 飢餓狂暴（shared/characters.js）。
+    // 算是槍：近戰競技這種不能用槍的模式不會帶進場。
+    {
+      id: 'nightfeast', name: '夜宴', type: 'gun', key: 0, charOnly: 'vampire', auto: true, noAmmo: true, stream: true, trait: '吸血鬼專屬・血流・不耗彈藥',
+      damage: 8, cooldown: 0.12, mag: 0, reserve: 0, reload: 0,        // 每發 8、0.12 秒一發（每秒約 67）；不耗彈藥
+      bulletSpeed: 340, range: 210, spread: 3, moveSpread: 2, pellets: 1, moveMult: 1.0,   // 血流飛得比子彈慢、射程短
+      bloom: 0.3, bloomMax: 3, kick: 1, knockback: 10
+    },
+    // ------------------------------------------------------------ 36：流血（V0.7.1）——角色技能讓對手流血造成的傷害與擊殺（效果在 shared/characters.js 的 empower）
+    { id: 'bleed', name: '流血', type: 'skill', skill: 'bleed' }
   ];
   var WIDX = {};
   WEAPONS.forEach(function (w, i) { w.idx = i; WIDX[w.id] = i; });
   var FISTS = WIDX.fists;
 
   /*
-   * 技能（V0.3）：技能跟著武器走，手上拿哪把武器就能用哪把的技能，按 Q / E / C 施放（V0.4 起第二欄從 F 改成 E；V 是角色專屬技能）。
-   *   - 武器資料的 skills 是這把武器固定帶的技能（照順序放進 Q、E、C）；
-   *     skillPool 是可以挑的技能清單（目前只有拳頭：5 個裡面在配置選 3 個）。
-   *   - 冷卻記在玩家身上（每個技能各自計時），換武器、撿武器、丟武器都不會重置。
+   * 技能（V0.2、V0.3 的武器技能）。V0.7 起不再跟著武器走：哪個鍵放哪個技能由角色決定（shared/characters.js 的 skills），
+   * 角色的 skills 寫這裡的 id（字串）就能直接用。目前的正式角色都沒有用到，這些技能和它們的伺服器邏輯先保留，之後的新角色會用到。
+   *   - 武器資料的 skills / skillPool 是 V0.3 的紀錄（當時拳頭五選三、匕首與狙擊步槍各帶一個），V0.7 起不再看。
+   *   - 冷卻記在玩家身上（每個技能各自計時），換武器不會重置。
    *   - 每個技能的 code 是送給客戶端的代號（事件與快照裡的「動作」都用它），w 是擊殺訊息用的武器編號。
    *   - 拳頭技能（barrage、pound、rush）的傷害以 FIST_SKILL_BASE 為基準，不跟著拳頭普通攻擊的傷害變。
+   *   - 瞄準眉心的「必定暴擊」只對狙擊步槍（sniper: true）射出去的子彈有效。
    */
   var FIST_SKILL_BASE = 20;   // V0.2 的拳頭傷害。拳環暴揍、痛扁在地、超速沿用 V0.2 的數值，就是以這個為基準。
   var SKILLS = {
@@ -382,41 +408,75 @@
   var CHARGE_ACT = { execute: ACT.CHARGE_EXECUTE, dragon: ACT.CHARGE_DRAGON, flay: ACT.CHARGE_FLAY };
   var ACT_CHARGE = {}; ACT_CHARGE[ACT.CHARGE_EXECUTE] = SKILLS.execute; ACT_CHARGE[ACT.CHARGE_DRAGON] = SKILLS.dragon; ACT_CHARGE[ACT.CHARGE_FLAY] = SKILLS.flay;
 
-  var FIST_POOL = WEAPONS[FISTS].skillPool;
-  var FIST_DEFAULT = ['barrage', 'rush', 'dragon'];      // 沒選過的人預設帶這三個
+  var FIST_POOL = WEAPONS[FISTS].skillPool;               // V0.3 拳頭的五個技能（紀錄；V0.7 起不再看）
 
   /*
-   * 把任何輸入整理成合法的「拳頭技能三選」：一定剛好 3 個、不重複、都在拳頭的技能清單裡。
-   * 舊配置的轉換也在這裡：已經拿掉的技能（碎顱猛擊）和空欄會換成還沒選到的拳頭技能，其餘的位置不動。
+   * 把任何輸入整理成 [Q, E, C] 三格的武器技能 id（不認得的、重複的換成 null）。
+   * 只有測試指令（PA_TEST_HOOKS）會用它：直接指定某位玩家三個鍵放哪些武器技能，測試這些保留下來的技能。
    */
-  function fistPicks(raw) {
-    var out = [null, null, null], seen = {}, i, j;
+  function skillPicks(raw) {
+    var out = [null, null, null], seen = {};
     if (Array.isArray(raw)) {
-      for (i = 0; i < 3; i++) {
+      for (var i = 0; i < 3; i++) {
         var k = raw[i];
-        if (typeof k === 'string' && FIST_POOL.indexOf(k) >= 0 && !seen[k]) { out[i] = k; seen[k] = 1; }
+        if (typeof k === 'string' && SKILLS.hasOwnProperty(k) && !seen[k]) { out[i] = k; seen[k] = 1; }
       }
-    }
-    var fill = FIST_DEFAULT.concat(FIST_POOL);
-    for (i = 0; i < 3; i++) {
-      if (out[i]) continue;
-      for (j = 0; j < fill.length; j++) if (!seen[fill[j]]) { out[i] = fill[j]; seen[fill[j]] = 1; break; }
     }
     return out;
   }
 
-  var NO_SKILLS = [null, null, null];
   /*
-   * 手上這把武器現在的技能列 [Q, E, C]（沒有技能的位置是 null）。伺服器與瀏覽器共用。
-   *   wIdx   武器編號
-   *   fistK  這位玩家為拳頭選的三個技能
+   * 角色資料裡沿用這個檔案的技能（skills 寫字串的那幾格）：補上名稱、說明、冷卻，並檢查代號存在；
+   * 角色的 weapons 也在這裡檢查（武器 id 要存在、要是拿得起來的槍或近戰武器、charOnly 的只有那個角色能放）。
    */
-  function skillsFor(wIdx, fistK) {
-    var w = WEAPONS[wIdx];
-    if (!w) return NO_SKILLS;
-    if (w.skillPool) return fistK && fistK.length === 3 ? fistK : fistPicks(fistK);
-    if (w.skills) return [w.skills[0] || null, w.skills[1] || null, w.skills[2] || null];
-    return NO_SKILLS;
+  function resolveChar(c) {
+    c.weapons.forEach(function (id) {
+      var w = WEAPONS[WIDX[id]];
+      if (!w || (w.type !== 'gun' && w.type !== 'melee')) throw new Error('角色「' + c.id + '」的專屬武器不認得：' + id);
+      if (w.charOnly && w.charOnly !== c.id) throw new Error('角色「' + c.id + '」不能拿「' + w.name + '」（那是「' + w.charOnly + '」的專屬武器）');
+    });
+    (c.allSkills || c.skills).forEach(function (k) {
+      if (!k) return;
+      // 強化武器（猩紅之爪）只能強化近戰武器：加的是攻擊距離和揮擊角度
+      if (k.kind === 'empower' && WEAPONS[WIDX[k.weapon]].type !== 'melee') throw new Error('角色「' + c.id + '」的「' + k.name + '」（empower）只能放在近戰武器底下：' + k.weapon);
+      if (k.kind !== 'weapon') return;
+      var d = SKILLS[k.ref];
+      if (!d) throw new Error('角色「' + c.id + '」的技能代號不認得：' + k.ref + '（可用：' + SKILL_IDS.join('、') + '）');
+      k.name = d.name; k.en = d.en || ''; k.desc = d.desc || ''; k.cooldown = d.cooldown; k.hold = !!d.hold; k.def = d;
+    });
+    return c;
+  }
+  CHARS.list.forEach(resolveChar);
+  if (CHARS.define && !CHARS.define.resolved) {
+    var define0 = CHARS.define;
+    CHARS.define = function (raw) { return define0(raw, resolveChar); };      // 武器或技能代號不對：丟錯誤，角色不會加進清單
+    CHARS.define.resolved = true;
+  }
+
+  /*
+   * 角色技能（不是沿用武器技能的那幾格）在事件與擊殺訊息裡的武器代號：Q 是 27、E 是 33、C 是 34。
+   */
+  var CHAR_SKILL_W = [WIDX.char_skill, WIDX.char_skill_e, WIDX.char_skill_c];
+
+  /*
+   * 畫面用：Q / E / C 三格各放什麼（HUD、觸控按鈕、大廳共用）。c = 角色資料；ks = 伺服器送來的三格武器技能 id（可以不給）；
+   * wid = 手上武器的 id（有跟著武器變的技能的角色才看；不給 = 只看固定的技能）。
+   * 每一格是 null（空的）或 { slot, key, id(沿用的武器技能 id 或 null), def(那個武器技能的資料), k(角色自己的技能資料或 null),
+   *   name, desc, cooldown, hold(要按住), toggle(按一下開、再按一下關), sig(換了沒有的比對字串) }
+   */
+  var SLOT_KEYS = CHARS.slotKeys || ['Q', 'E', 'C'];
+  function slotSkills(c, ks, wid) {
+    var out = [null, null, null], set = CHARS.skillsFor ? CHARS.skillsFor(c, wid) : (c && c.skills) || out;
+    for (var i = 0; i < 3; i++) {
+      var k = set[i] || null, id = ks && ks[i] && SKILLS[ks[i]] ? ks[i] : (k && k.kind === 'weapon' && SKILLS[k.ref] ? k.ref : null);
+      if (id) {
+        var d = SKILLS[id];
+        out[i] = { slot: i, key: SLOT_KEYS[i], id: id, def: d, k: null, name: d.name, desc: d.desc || '', cooldown: d.cooldown, hold: !!d.hold, toggle: !!d.toggle, sig: 'w:' + id };
+      } else if (k && k.kind !== 'weapon') {
+        out[i] = { slot: i, key: SLOT_KEYS[i], id: null, def: null, k: k, name: k.name, desc: k.desc || '', cooldown: k.cooldown, hold: !!k.hold, toggle: false, sig: 'c:' + c.id + ':' + (k.uid === undefined ? i : k.uid) };
+      }
+    }
+    return out;
   }
 
   // 投擲物：都有攜帶數量上限與投擲冷卻
@@ -455,39 +515,53 @@
 
   // 整體戰鬥規則（暴擊、連擊等基礎值在 shared/config.js）
   var LOADOUT = {
-    skillSlots: 3,           // 拳頭技能要選幾個
     presetMax: 6,            // 每位玩家最多存幾組預設配置
     presetNameMax: 12,
-    // 沒有任何配置的玩家（包含 V0.1 的舊玩家）自動套用這一組
-    defaults: { p: 'pistol', s: 'fists', k: FIST_DEFAULT.slice(), t: 'frag', e: { h: 'helmet', b: 'light_vest', x: 'mobility' }, c: CHARS.defaultId },
-    // 內建的三組範例（規格 7.2）
+    // 沒有任何配置的玩家（包含 V0.1 的舊玩家）自動套用這一組。V0.7 起配置只有三樣：c 角色、e 裝備、t 投擲物
+    defaults: { c: CHARS.defaultId, t: 'frag', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } },
+    // 內建的三組範例
     examples: [
-      { name: '鐵拳', loadout: { p: 'pistol', s: 'fists', k: ['barrage', 'pound', 'rush'], t: 'smoke', e: { h: 'helmet', b: 'light_vest', x: 'mobility' }, c: CHARS.defaultId } },
-      { name: '獵手', loadout: { p: 'sniper', s: 'dagger', k: ['execute', 'dragon', 'rush'], t: 'flash', e: { h: 'tac_helmet', b: 'light_vest', x: 'ammo_rig' }, c: CHARS.defaultId } },
-      { name: '堡壘', loadout: { p: 'lmg', s: 'shield', k: FIST_DEFAULT.slice(), t: 'frag', e: { h: 'helmet', b: 'heavy_vest', x: 'ammo_rig' }, c: CHARS.defaultId } }
-    ]
+      { name: '血宴獵手', loadout: { c: 'vampire', t: 'flash', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } },
+      { name: '夜行者', loadout: { c: 'vampire', t: 'smoke', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } } },
+      { name: '堡壘', loadout: { c: 'wendigo', t: 'frag', e: { h: 'helmet', b: 'heavy_vest', x: 'ammo_rig' } } }
+    ],
+    /*
+     * 舊配置（V0.6 以前：自己搭配主武器 p、副武器 s、拳頭技能 k，角色 c 可能是已經退役的「預設角色」）自動換成一個正式角色：
+     * 看原本的副武器（近戰）——重型、有盾、長距離的換成溫迪戈（重裝、戟與盾），近身、快速的換成吸血鬼（利爪）；
+     * 副武器沒寫就看主武器；都看不出來就用 defaults.c。原本選了正式角色的（吸血鬼、溫迪戈）照舊。
+     */
+    legacyChar: {
+      melee: { shield: 'wendigo', polearm: 'wendigo', hammer: 'wendigo', fireaxe: 'wendigo', fists: 'vampire', dagger: 'vampire', katana: 'vampire', bat: 'vampire', machete: 'vampire' },
+      gun: { lmg: 'wendigo', shotgun: 'wendigo', pistol: 'vampire', rifle: 'vampire', sniper: 'vampire', smg: 'vampire', revolver: 'vampire' }
+    }
   };
 
   // ---------------------------------------------------------------- Loadout 檢查（伺服器是唯一的裁判，瀏覽器用同一份函式預覽）
   function isGun(id) { var w = WEAPONS[WIDX[id]]; return !!w && w.type === 'gun'; }
-  function isMelee(id) { var w = WEAPONS[WIDX[id]]; return !!w && w.type === 'melee' && !w.charOnly; }      // 角色專屬武器不能放進配置
+  function isMelee(id) { var w = WEAPONS[WIDX[id]]; return !!w && w.type === 'melee'; }
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
+
+  // 舊配置該換成哪個角色（規則見上面的 LOADOUT.legacyChar）。tc：測試用角色算不算合法（同 normalize）
+  function legacyChar(raw, tc) {
+    var L = LOADOUT.legacyChar, id = null;
+    if (raw && typeof raw.s === 'string' && L.melee.hasOwnProperty(raw.s)) id = L.melee[raw.s];
+    else if (raw && typeof raw.p === 'string' && L.gun.hasOwnProperty(raw.p)) id = L.gun[raw.p];
+    return id && CHARS.allowed(id, tc) ? id : CHARS.defaultId;
+  }
 
   /*
    * 把任何輸入整理成合法的配置：欄位不合法就換成預設值，絕對不會超出欄位限制。
-   * 回傳 { p, s, k:[3], t, e:{h,b,x}, c }，全部用字串 id（或 null 代表空欄）。
-   * k 在 V0.3 是「為拳頭選的三個技能」（一定剛好 3 個）；舊版存下來的配置會在這裡自動轉換。
-   * c 是角色（V0.4）：舊配置沒有這一欄、或寫的角色已經不存在，就自動套用預設角色。
+   * 回傳 { c, t, e:{h,b,x} }，全部用字串 id（或 null 代表空欄）。
+   * c 是角色：一定是選得到的正式角色。舊配置（沒有 c、c 是退役的預設角色、或沒有權限用的測試用角色）照 legacyChar 換一個；
+   *   舊配置的 p（主武器）、s（副武器）、k（拳頭技能）只拿來決定換成哪個角色，整理完就不留了。
    * opts.testChars：測試用角色（characters.js 的 test: true）算不算合法。不給 = 看 CHARS 的總開關；
    *   伺服器在「加入房間」時明確傳 true / false（看這個人有沒有測試權限），存檔時傳 true（存著沒關係，進場時才把關）。
    */
   function normalize(raw, opts) {
     var tc = opts && opts.testChars !== undefined ? !!opts.testChars : undefined;
-    var d = LOADOUT.defaults, out = { p: d.p, s: d.s, k: d.k.slice(), t: null, e: { h: null, b: null, x: null }, c: CHARS.defaultId };
-    if (!raw || typeof raw !== 'object') { out = clone(d); return out; }
-    if (typeof raw.p === 'string' && isGun(raw.p)) out.p = raw.p;
-    if (typeof raw.s === 'string' && isMelee(raw.s)) out.s = raw.s;
-    out.k = fistPicks(raw.k);
+    var d = LOADOUT.defaults, out = { c: d.c, t: null, e: { h: null, b: null, x: null } };
+    if (!raw || typeof raw !== 'object') return clone(d);
+    out.c = CHARS.allowed(raw.c, tc) ? raw.c : legacyChar(raw, tc);
     if (typeof raw.t === 'string' && THROWABLES.hasOwnProperty(raw.t)) out.t = raw.t;
     else if (raw.t === undefined) out.t = d.t;
     var e = raw.e && typeof raw.e === 'object' ? raw.e : null;
@@ -497,16 +571,18 @@
         if (typeof id === 'string' && EQUIPMENT.hasOwnProperty(id) && EQUIPMENT[id].slot === slot) out.e[slot] = id;
       });
     } else if (raw.e === undefined) out.e = clone(d.e);
-    if (CHARS.allowed(raw.c, tc)) out.c = raw.c;
     return out;
   }
-  // 嚴格檢查：完全合法才回傳 true（給測試與除錯用）
+  // 嚴格檢查：完全合法（而且是 V0.7 的格式）才回傳 true（給測試與除錯用）
   function valid(raw) {
     if (!raw || typeof raw !== 'object') return false;
-    try { return JSON.stringify(normalize(raw)) === JSON.stringify({ p: raw.p, s: raw.s, k: [raw.k[0] || null, raw.k[1] || null, raw.k[2] || null], t: raw.t || null, e: { h: (raw.e && raw.e.h) || null, b: (raw.e && raw.e.b) || null, x: (raw.e && raw.e.x) || null }, c: raw.c }); }
-    catch (err) { return false; }
+    try {
+      var keys = Object.keys(raw).sort().join(',');
+      if (keys !== 'c,e,t') return false;
+      return JSON.stringify(normalize(raw)) === JSON.stringify({ c: raw.c, t: raw.t || null, e: { h: (raw.e && raw.e.h) || null, b: (raw.e && raw.e.b) || null, x: (raw.e && raw.e.x) || null } });
+    } catch (err) { return false; }
   }
-  // 把裝備效果和角色數值合併成一組倍率（沒有配置的玩家 = 預設角色、沒有裝備）
+  // 把裝備效果和角色數值合併成一組倍率（沒有配置的玩家 = 基礎體格、沒有裝備）
   function equipMods(lo) {
     var cm = CHARS.mods(lo && lo.c);
     var m = { armor: 0, absorb: 0, moveMult: cm.moveMult, critTaken: 1, flashMult: 1, reserveMult: 1, throwBonus: 0, drainMult: cm.drainMult, regenMult: cm.regenMult, maxHp: cm.maxHp, stMax: cm.stMax };
@@ -524,7 +600,7 @@
     });
     return m;
   }
-  var Loadout = { normalize: normalize, valid: valid, equipMods: equipMods, isGun: isGun, isMelee: isMelee, fistPicks: fistPicks };
+  var Loadout = { normalize: normalize, valid: valid, equipMods: equipMods, isGun: isGun, isMelee: isMelee, legacyChar: legacyChar, skillPicks: skillPicks };
 
   /*
    * 目前狀態下的移動速度倍率與能否衝刺。伺服器與客戶端預測共用這個函式。
@@ -554,7 +630,8 @@
   var weaponConfig = {
     weapons: WEAPONS, index: WIDX, fists: FISTS,
     skills: SKILLS, skillIds: SKILL_IDS, skillByCode: SKILL_BY_CODE, fistSkillBase: FIST_SKILL_BASE,
-    fistPool: FIST_POOL, fistDefault: FIST_DEFAULT, act: ACT, chargeAct: CHARGE_ACT, charSkillW: WIDX.char_skill, deathFogW: WIDX.death_fog, starveW: WIDX.starvation,
+    fistPool: FIST_POOL, act: ACT, chargeAct: CHARGE_ACT,
+    charSkillW: WIDX.char_skill, charSkillWs: CHAR_SKILL_W, deathFogW: WIDX.death_fog, starveW: WIDX.starvation, bleedW: WIDX.bleed,
     throwables: THROWABLES, throwIds: THROW_IDS,
     equipment: EQUIPMENT, equipSlots: EQUIP_SLOTS,
     loadout: LOADOUT
@@ -564,6 +641,6 @@
     weaponConfig: weaponConfig,
     WEAPONS: WEAPONS, SKILL: SKILL, SKILLS: SKILLS, THROWABLES: THROWABLES, EQUIPMENT: EQUIPMENT, LOADOUT: LOADOUT,
     ACT: ACT, SKILL_BY_CODE: SKILL_BY_CODE, FIST_SKILL_BASE: FIST_SKILL_BASE,
-    moveMods: moveMods, skillsFor: skillsFor, execAt: execAt, Loadout: Loadout, CHARACTERS: CHARS
+    moveMods: moveMods, execAt: execAt, slotSkills: slotSkills, Loadout: Loadout, CHARACTERS: CHARS
   };
 });

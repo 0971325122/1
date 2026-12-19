@@ -454,6 +454,51 @@
         spawn('spark', x + rnd(-3, 3), y + rnd(-6, 2), Math.cos(a) * sp, Math.sin(a) * sp - 20, rnd(0.2, 0.45), 4, i % 3 ? CRIMSON[2 + (Math.random() * 3 | 0)] : '#14121c', i & 1);
       }
     },
+    // ---------------------------------------------------------------- 吸血鬼 V0.7.1：夜宴的血流、猩紅之爪、體液循環、飢餓狂暴、流血
+    // 夜宴開火：杯口噴出一小團血霧（沒有彈殼）
+    streamMuzzle: function (x, y, ang) {
+      if (!seen(x, y)) return;
+      for (var i = 0; i < 3; i++) { var a = ang + rnd(-0.5, 0.5), sp = rnd(30, 90); spawn('spark', x, y, Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.08, 0.18), 3, CRIMSON[1 + (Math.random() * 3 | 0)], i === 0); }
+    },
+    // 血流打到牆：牆上一小攤血，往回濺幾滴
+    splat: function (x, y, dir) {
+      if (S().blood) addDecal(x - Math.cos(dir) * 2, y - Math.sin(dir) * 2, Math.random() < 0.3 ? 2 : 1);
+      if (!seen(x, y)) return;
+      for (var i = 0; i < 4; i++) { var a = dir + Math.PI + rnd(-1.1, 1.1), sp = rnd(20, 70); spawn('blood', x, y, Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.15, 0.35), 5, bloodCol(), false); }
+    },
+    // 猩紅之爪發動：爪子那一側炸開一圈猩紅，血絲往外甩
+    scarlet: function (x, y, ang) {
+      if (!seen(x, y)) return;
+      var hx = x + Math.cos(ang) * 7, hy = y + Math.sin(ang) * 7 - 2, i, a, sp;
+      FX.ring(hx, hy, 2, 16, 0.24, '#ff2a3c'); FX.ring(x, y, 4, 20, 0.32, '#8c1220'); FX.ring(hx, hy, 1, 9, 0.16, '#ffd0d6');
+      for (i = 0; i < 16; i++) { a = ang + rnd(-1.3, 1.3); sp = rnd(40, 150); spawn('spark', hx, hy, Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.2, 0.45), 3, i % 4 ? '#ff2a3c' : '#ffd0d6', i & 1); }
+    },
+    // 猩紅之爪打中：多一道猩紅的爪痕，血噴得多一點
+    scarletHit: function (x, y, dir) {
+      if (!seen(x, y)) return;
+      FX.ring(x, y, 2, 11, 0.14, '#ff2a3c');
+      for (var i = 0; i < 7; i++) { var a = dir + rnd(-0.6, 0.6), sp = rnd(60, 160); spawn('spark', x, y, Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.12, 0.28), 4, i & 1 ? '#ff2a3c' : '#8c1220', i < 2); }
+    },
+    // 體液循環：身邊一圈血往身上收回去，中間亮一下
+    transfuse: function (x, y) {
+      if (!seen(x, y)) return;
+      var n = Math.round(18 * QMULT[q()]), i, a, d, life;
+      FX.ring(x, y, 22, 3, 0.4, '#c8102e'); FX.ring(x, y, 2, 12, 0.3, '#ffd0d6');
+      for (i = 0; i < n; i++) {
+        a = rnd(0, 6.283); d = rnd(14, 24); life = rnd(0.25, 0.42);
+        spawn('spark', x + Math.cos(a) * d, y + Math.sin(a) * d * 0.8, -Math.cos(a) * d / life, -Math.sin(a) * d * 0.8 / life, life, 0, CRIMSON[1 + (Math.random() * 4 | 0)], i < 4);
+      }
+      for (i = 0; i < 6; i++) spawn('spark', x + rnd(-5, 5), y + rnd(-4, 4), rnd(-10, 10), -rnd(30, 60), rnd(0.3, 0.55), 2, '#ff6b7a', true);
+    },
+    // 飢餓狂暴發動：一圈暗紅的衝擊往外推，身上冒出血氣
+    frenzy: function (x, y) {
+      if (!seen(x, y)) return;
+      var i, a, sp;
+      blasts.push({ x: x, y: y, r: 9, age: 0, dur: 0.2, k: 1 });
+      FX.ring(x, y, 4, 30, 0.32, '#ff1f3d'); FX.ring(x, y, 3, 18, 0.26, '#14121c'); FX.ring(x, y, 2, 40, 0.45, '#8c1220');
+      for (i = 0; i < 22; i++) { a = rnd(0, 6.283); sp = rnd(60, 180); spawn('spark', x, y, Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.2, 0.5), 3, i % 3 ? CRIMSON[2 + (Math.random() * 3 | 0)] : '#14121c', i & 1); }
+    },
+
     // 硬血術被打掉、護甲被飢餓剝掉：暗紅的碎片四散
     shards: function (x, y, col) {
       if (!seen(x, y)) return;
@@ -550,14 +595,17 @@ FX.crack(x, y);
       b = bullets[bN] || (bullets[bN] = {}); bN++;
       b.id = id; b.o = owner; b.w = w; b.ux = Math.cos(ang); b.uy = Math.sin(ang);
       b.x = b.sx = x + b.ux * 9; b.y = b.sy = y + b.uy * 9; b.sp = W.bulletSpeed; b.dist = 9; b.max = W.range;
+      b.st = !!W.stream;                                   // 血流（夜宴，V0.7.1）：畫成一串血珠，沿路滴血
     },
+    // 回傳那一發的武器編號（找不到 = -1）：打到牆的時候畫血跡還是火花看它
     endBullet: function (id, x, y) {
       for (var i = 0; i < bN; i++) if (bullets[i].id === id) {
-        var b = bullets[i];
+        var b = bullets[i], w = b.w;
         if (PA.WEAPONS[b.w].sniper) trail(b.sx, b.sy, x, y);
         bN--; bullets[i] = bullets[bN]; bullets[bN] = b;
-        break;
+        return w;
       }
+      return -1;
     },
 
     // 一般浮動文字（「擋下」之類）
@@ -627,6 +675,7 @@ FX.crack(x, y);
           }
         }
         b.x = nx; b.y = ny; b.dist += step;
+        if (b.st && Math.random() < 0.3 && seen(nx, ny)) spawn('spark', nx, ny, b.ux * 30 + rnd(-10, 10), b.uy * 30 + rnd(-10, 10) + 12, rnd(0.12, 0.26), 2, CRIMSON[2 + (Math.random() * 3 | 0)], false);   // 血流沿路甩出的血珠
         if (gone) { if (PA.WEAPONS[b.w].sniper) trail(b.sx, b.sy, nx, ny); bN--; bullets[i] = bullets[bN]; bullets[bN] = b; }
       }
       expire(trails, dt); expire(rings, dt); expire(arcs, dt); expire(flashes, dt); expire(blasts, dt); expire(ghosts, dt);
@@ -689,10 +738,17 @@ FX.crack(x, y);
       g.globalAlpha = 1;
       // 子彈
       for (i = 0; i < bN; i++) {
-        var b = bullets[i], W = PA.WEAPONS[b.w], len = W.sniper ? 14 : (W.pellets > 1 ? 4 : 7);
+        var b = bullets[i], W = PA.WEAPONS[b.w], len = W.sniper ? 14 : (W.pellets > 1 ? 4 : (b.st ? 9 : 7));
         if (!seen(b.x, b.y)) continue;
         len = Math.min(len, b.dist - 8);
         if (len < 1) len = 1;
+        if (b.st) {                                        // 血流：暗紅的尾巴、鮮紅的血珠、一點亮光
+          g.fillStyle = '#5a0c18'; pline(g, b.x - b.ux * len, b.y - b.uy * len, b.x - b.ux * (len * 0.45), b.y - b.uy * (len * 0.45));
+          g.fillStyle = '#c8102e'; pline(g, b.x - b.ux * (len * 0.5), b.y - b.uy * (len * 0.5), b.x, b.y);
+          g.fillStyle = '#e5484d'; g.fillRect(Math.round(b.x) - 1, Math.round(b.y) - 1, 2, 2);
+          g.fillStyle = '#ffd0d6'; g.fillRect(Math.round(b.x), Math.round(b.y) - 1, 1, 1);
+          continue;
+        }
         g.fillStyle = '#f2c037'; pline(g, b.x - b.ux * len, b.y - b.uy * len, b.x, b.y);
         g.fillStyle = '#fff6d0'; pline(g, b.x - b.ux * (len * 0.4), b.y - b.uy * (len * 0.4), b.x, b.y);
       }

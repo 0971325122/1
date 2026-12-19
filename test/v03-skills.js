@@ -1,6 +1,9 @@
 'use strict';
 /*
- * PIXEL ARENA V0.3 - 武器綁定技能的測試
+ * PIXEL ARENA V0.3 / V0.7 - 保留下來的武器技能的測試
+ *
+ * V0.3 時技能跟著武器走；V0.7 改成以角色為主，技能跟著角色（Q / E / C），這七個技能的資料和伺服器邏輯保留下來，
+ * 角色在設定檔的 skills 寫技能代號就能用。目前沒有正式角色用它們，所以這裡用測試指令（skills / kit）把技能放進格子來測。
  *
  * 直接在這個行程裡開房間（server/room.js），玩家只送 [序號, 按鍵, 瞄準角度, 準心距離]，
  * 跟瀏覽器、電腦對手走同一個 room.onInput()。不開網路連線，所以跑得快、結果每次一樣。
@@ -12,6 +15,7 @@ const H = require('./harness.js');
 const { test, group, assert, near, finish, CFG, IN, FL } = H;
 const W = require('../shared/weapons.js');
 const MODES = require('../shared/modes.js');
+const CH = require('../shared/characters.js');
 const { Room } = require('../server/room.js');
 const { LocalServer } = require('../server/local.js');
 const { WEAPONS, SKILLS, ACT, Loadout } = W;
@@ -45,9 +49,9 @@ const rowOf = (viewer, id) => (viewer.snap.p || []).find((r) => r[0] === id);
 function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.evs.length = 0; }
 
 (async () => {
-  console.log('PIXEL ARENA V0.3 武器綁定技能測試');
+  console.log('PIXEL ARENA V0.3 / V0.7 保留的武器技能測試');
 
-  // 一間自由軍火的測試房：甲、乙、丙
+  // 一間自由軍火的測試房（基礎體格，什麼武器都能拿）：甲、乙、丙
   const room = mkRoom();
   const A = join(room, '甲'), B = join(room, '乙'), C = join(room, '丙');
   for (const p of [A, B, C]) p.room = room;
@@ -66,16 +70,15 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
   }
 
   // ================================================================== 設定
-  group('設定：哪把武器有哪些技能');
-  await test('碎顱猛擊已經拿掉；只有拳頭、匕首、狙擊步槍有技能', () => {
+  group('設定：保留下來的武器技能');
+  await test('七個武器技能的資料都還在；V0.7 起不再跟著武器（skillsFor 拿掉了），正式角色目前都沒用', () => {
     assert(!SKILLS.skull, 'SKILLS 裡還有碎顱猛擊');
     assert(W.SKILL === null || W.SKILL === undefined, '舊的 SKILL 匯出應該是空的');
-    const withSkills = [];
-    WEAPONS.forEach((w, i) => { if ((w.type === 'gun' || w.type === 'melee') && W.skillsFor(i).some(Boolean)) withSkills.push(w.id); });
-    assert(withSkills.sort().join() === 'dagger,fists,sniper', '有技能的武器應該只有拳頭、匕首、狙擊步槍：' + withSkills.join());
-    assert(WEAPONS[WI.fists].skillPool.join() === 'barrage,pound,rush,execute,dragon' && WEAPONS[WI.fists].skillPick === 3, '拳頭應該是五選三');
-    assert(W.skillsFor(WI.dagger).join() === 'flay,,' && W.skillsFor(WI.sniper).join() === 'headshot,,', '匕首 Q = 抽筋剝皮、狙擊步槍 Q = 瞄準眉心');
-    return '拳頭 5 選 3；匕首 1 個；狙擊步槍 1 個；其餘 ' + (WEAPONS.filter((w) => w.type === 'gun' || w.type === 'melee').length - 3) + ' 把沒有';
+    assert(W.weaponConfig.skillIds.join() === 'barrage,pound,rush,execute,dragon,flay,headshot', '技能清單：' + W.weaponConfig.skillIds);
+    assert(W.skillsFor === undefined && W.LOADOUT.fistPicks === undefined, '跟著武器走的函式應該拿掉了');
+    assert(WEAPONS[WI.fists].skillPool.join() === 'barrage,pound,rush,execute,dragon', '拳頭原本的五個技能留在資料裡');
+    assert(CH.visible().every((c) => c.skills.every((k) => !k || k.kind !== 'weapon')), '正式角色目前不用武器技能');
+    return '保留 ' + W.weaponConfig.skillIds.length + ' 個：' + W.weaponConfig.skillIds.map((id) => SKILLS[id].name).join('、');
   });
   await test('規格數值：處刑蓄力 5 秒、抽筋剝皮蓄力 2 秒共 80 傷害、拳頭普通攻擊調弱', () => {
     assert(SKILLS.execute.chargeTime === 5 && SKILLS.execute.minCharge < 5, '全員——處刑！蓄滿應為 5 秒，而且不用蓄滿就能放開（V0.4）');
@@ -84,70 +87,45 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
     assert(SKILLS.execute.viewZoom > 1 && SKILLS.headshot.viewZoom > 1, '處刑與瞄準眉心都要擴大視野');
     return '拳頭普通攻擊 ' + WEAPONS[WI.fists].damage + '（原本 20）';
   });
-  await test('舊配置自動轉換：自由技能欄 → 為拳頭選的三個技能', () => {
-    const a = Loadout.normalize({ p: 'rifle', s: 'katana', k: ['skull', null, null], t: 'frag' });
-    assert(a.k.length === 3 && a.k.every((id) => WEAPONS[WI.fists].skillPool.indexOf(id) >= 0) && new Set(a.k).size === 3, '應該補成三個不重複的拳頭技能：' + a.k);
-    const b = Loadout.normalize({ p: 'pistol', s: 'fists', k: ['skull', 'barrage', 'rush'] });
-    assert(b.k.indexOf('skull') < 0 && b.k[1] === 'barrage' && b.k[2] === 'rush', '原本選的拳環暴揍、超速要留在原位：' + b.k);
-    const c = Loadout.normalize({ p: 'smg', s: 'fists', k: ['pound', 'pound', 'nope'] });
-    assert(new Set(c.k).size === 3 && c.k[0] === 'pound', '重複和不存在的要換掉：' + c.k);
-    const d = Loadout.normalize({ p: 'lmg', s: 'fists', k: ['execute', 'dragon', 'pound'] });
-    assert(d.k.join() === 'execute,dragon,pound', '新配置原樣保留');
-    assert(Loadout.valid(a) && Loadout.valid(b) && Loadout.valid(c), '轉換後的配置應該都合法');
-    return "['skull',null,null] → " + a.k.join('/') + "；['skull','barrage','rush'] → " + b.k.join('/');
+  await test('V0.7：配置裡沒有技能欄了（舊配置的拳頭技能丟掉，換成角色）；測試指令的技能格只收認得的代號', () => {
+    const a = Loadout.normalize({ p: 'rifle', s: 'fists', k: ['execute', 'dragon', 'pound'], t: 'frag' });
+    assert(Object.keys(a).sort().join() === 'c,e,t' && Loadout.valid(a), '轉換後只剩角色、裝備、投擲物：' + JSON.stringify(a));
+    assert(Loadout.skillPicks(['skull', 'barrage', 'nope']).join() === ',barrage,' && Loadout.skillPicks(null).join() === ',,', '技能格：' + Loadout.skillPicks(['skull', 'barrage', 'nope']));
+    return JSON.stringify(a);
   });
 
   // ================================================================== 技能跟著武器走
-  group('技能跟著武器走');
-  await test('手上拿哪把就是哪把的技能；沒有技能的武器按 Q/F/C 沒反應', () => {
-    duel(200);
-    room.debug(A, { cmd: 'skills', k: ['barrage', 'rush', 'dragon'] });
-    hold(A, 'fists'); run(room, 2);
-    assert(A.snap.me.ks.join() === 'barrage,rush,dragon', '拳頭的技能列不對：' + A.snap.me.ks);
-    hold(A, 'dagger'); run(room, 2);
-    assert(A.snap.me.ks.join() === 'flay,,', '匕首的技能列不對：' + A.snap.me.ks);
-    hold(A, 'sniper'); run(room, 2);
-    assert(A.snap.me.ks.join() === 'headshot,,', '狙擊步槍的技能列不對：' + A.snap.me.ks);
-    hold(A, 'rifle'); run(room, 2); clearAll(room);
-    assert(A.snap.me.ks.join() === ',,' && A.snap.me.cds.join() === '-1,-1,-1', '步槍不該有技能');
+  group('技能放在 Q／E／C（V0.7 起跟著角色，不跟著武器）');
+  await test('格子裡放什麼就是什麼，換武器不會變；格子是空的按了沒反應', () => {
+    duel(200); room.debug(A, { cmd: 'skills', k: null }); run(room, 2); clearAll(room);
+    assert(A.snap.me.ks.join() === ',,' && A.snap.me.cds.join() === '-1,-1,-1', '基礎體格沒有技能：' + A.snap.me.ks);
     for (const b of [Q, F2, C3]) { A.in.bits = b; run(room, 4); A.in.bits = 0; run(room, 10); }
-    assert(ev(A, 'sk').length === 0 && ev(A, 'fs').length === 0 && A.w === WI.rifle, '拿步槍按技能鍵不該有任何技能，也不該自動換成拳頭');
-    return '拳頭 → 三選；匕首 → 抽筋剝皮；狙擊步槍 → 瞄準眉心；步槍 → 無';
-  });
-  await test('撿來的武器帶著自己的技能', () => {
-    const r2 = mkRoom({ legacy: false, mode: 'ffa' });
-    const P = join(r2, '撿'); P.room = r2;
-    r2.debug(P, { cmd: 'loadout', loadout: { p: 'rifle', s: 'katana', t: 'frag' } });
-    run(r2, 3);
-    assert(P.snap.me.ks.join() === ',,', '步槍加武士刀不該有技能');
-    r2.onSwitch(P, WI.katana); run(r2, 12);
-    r2.debug(P, { cmd: 'item', kind: 'weapon', sub: 'dagger', x: P.x, y: P.y });
-    run(r2, 2); r2.onUse(P); run(r2, 3);
-    assert(P.w === WI.dagger, '應該把匕首撿到手上，實際 ' + WEAPONS[P.w].id);
-    assert(P.snap.me.ks.join() === 'flay,,', '撿來的匕首應該帶抽筋剝皮：' + P.snap.me.ks);
-    r2.onSwitch(P, WI.rifle); run(r2, 12);
-    r2.debug(P, { cmd: 'item', kind: 'weapon', sub: 'sniper', x: P.x, y: P.y });
-    run(r2, 2); r2.onUse(P); run(r2, 3);
-    assert(P.w === WI.sniper && P.snap.me.ks.join() === 'headshot,,', '撿來的狙擊步槍應該帶瞄準眉心：' + WEAPONS[P.w].id + ' / ' + P.snap.me.ks);
-    return '撿匕首 → 抽筋剝皮；撿狙擊步槍 → 瞄準眉心';
-  });
-  await test('冷卻跟著玩家走：換武器再換回來不會重置', () => {
-    duel(200);
+    assert(ev(A, 'sk').length === 0 && ev(A, 'fs').length === 0, '空的格子按了不該有任何技能');
     room.debug(A, { cmd: 'skills', k: ['barrage', 'rush', 'dragon'] });
-    hold(A, 'fists'); run(room, 2);
-    A.in.bits = F2; run(room, 3); A.in.bits = 0; run(room, sec(1));          // 超速（F），冷卻 8 秒
+    for (const w of ['fists', 'dagger', 'sniper', 'rifle']) {
+      hold(A, w); run(room, 2);
+      assert(A.snap.me.ks.join() === 'barrage,rush,dragon', '拿' + w + '時的技能列：' + A.snap.me.ks);
+    }
+    clearAll(room); A.in.bits = F2; run(room, 3); A.in.bits = 0; run(room, sec(1));
+    assert(ev(A, 'fs', (e) => e[1] === A.id && e[2] === SKILLS.rush.code && e[3] === 1).length === 1 && A.w === WI.rifle, '拿著步槍也放得出超速，手上還是步槍');
+    return '拳頭、匕首、狙擊步槍、步槍都是 拳環暴揍 / 超速 / 炎龍貫拳';
+  });
+  await test('冷卻跟著玩家走：換武器、把技能換到別格都不會重置', () => {
+    duel(200); room.debug(A, { cmd: 'cd0' });
+    room.debug(A, { cmd: 'skills', k: ['barrage', 'rush', 'dragon'] });
+    hold(A, 'fists'); run(room, 2); clearAll(room);
+    A.in.bits = F2; run(room, 3); A.in.bits = 0; run(room, sec(1));          // 超速（E），冷卻 8 秒
     assert(ev(A, 'fs', (e) => e[1] === A.id && e[2] === SKILLS.rush.code && e[3] === 1).length === 1, '超速沒有發動');
     const cd1 = A.snap.me.cds[1];
     assert(cd1 > 6 && cd1 <= 8, '超速應該在冷卻中，實際 ' + cd1);
     room.onSwitch(A, WI.rifle); run(room, sec(0.5));
-    assert(A.w === WI.rifle && A.snap.me.cds.join() === '-1,-1,-1', '換成步槍後技能列應該是空的');
-    room.onSwitch(A, WI.dagger); run(room, sec(0.5));
-    room.onSwitch(A, WI.fists); run(room, sec(0.5)); clearAll(room);
-    const cd2 = A.snap.me.cds[1];
-    assert(cd2 > 4 && cd2 < cd1, '換回拳頭後冷卻應該接著算（約 ' + (cd1 - 1.5).toFixed(1) + '），實際 ' + cd2);
-    A.in.bits = F2; run(room, 3); A.in.bits = 0; run(room, 10);
+    assert(A.w === WI.rifle && A.snap.me.cds[1] > 5, '換成步槍後冷卻照樣顯示：' + A.snap.me.cds);
+    room.debug(A, { cmd: 'skills', k: ['rush', 'barrage', 'dragon'] }); run(room, sec(0.5)); clearAll(room);
+    const cd2 = A.snap.me.cds[0];
+    assert(cd2 > 4 && cd2 < cd1, '超速換到 Q 後冷卻接著算（約 ' + (cd1 - 1).toFixed(1) + '），實際 ' + cd2);
+    A.in.bits = Q; run(room, 3); A.in.bits = 0; run(room, 10);
     assert(ev(A, 'fs').length === 0, '冷卻中不該再放得出超速');
-    return '放完超速冷卻 ' + cd1.toFixed(1) + ' 秒 → 換步槍、匕首再換回拳頭後剩 ' + cd2.toFixed(1) + ' 秒';
+    return '放完超速冷卻 ' + cd1.toFixed(1) + ' 秒 → 換步槍、換到 Q 之後剩 ' + cd2.toFixed(1) + ' 秒';
   });
   await test('技能按鍵送什麼都由伺服器判斷：輸入第 4 個數字要是合法的距離', () => {
     assert(room.onInput(A, [++A.in.seq, 0, 0]) !== false, '三個數字的舊格式要能用');
@@ -160,7 +138,7 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
   });
 
   // ================================================================== 拳頭
-  group('拳頭：普通攻擊調弱、五個技能');
+  group('拳頭普通攻擊調弱；原本拳頭的五個技能');
   await test('普通攻擊一拳 ' + WEAPONS[WI.fists].damage + '；拳環暴揍、痛扁在地、超速的傷害沿用 V0.2', () => {
     duel(13); hold(A, 'fists'); run(room, 2); clearAll(room);
     A.in.bits = IN.FIRE; run(room, 2); A.in.bits = 0; run(room, sec(0.6));
@@ -298,8 +276,9 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
   });
 
   // ================================================================== 匕首
-  group('匕首：抽筋剝皮');
+  group('抽筋剝皮（原本是匕首的技能）');
   await test('靠近目標蓄力 2 秒，抓住處刑，共 80 傷害', () => {
+    room.debug(A, { cmd: 'skills', k: ['flay', null, null] });
     duel(16); hold(A, 'dagger'); run(room, 2); clearAll(room);
     A.in.bits = Q; run(room, sec(1.5));
     assert(!A.fs && A.sk === 1, '蓄不到 2 秒不該抓');
@@ -331,9 +310,10 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
   });
 
   // ================================================================== 狙擊步槍
-  group('狙擊步槍：瞄準眉心');
+  group('瞄準眉心（原本是狙擊步槍的技能）');
   await test('開技能後對手也看得到；射中必定暴擊（房間關掉暴擊也一樣）', () => {
     run(room, sec(CFG.RESPAWN_TIME + 1));
+    room.debug(A, { cmd: 'skills', k: ['headshot', null, null] });
     duel(200, { bHp: 300 }); hold(A, 'sniper'); run(room, 2); clearAll(room);
     // 沒開技能：不暴擊（這間房暴擊是關的）
     A.in.bits = IN.FIRE | IN.ALT; run(room, 2); A.in.bits = IN.ALT; run(room, sec(0.5));
@@ -380,44 +360,37 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
 
   // ================================================================== 模式
   group('模式與配置');
-  await test('一般房：副手是拳頭才用得到拳頭技能；配置裡選的三個會照順序放到 Q/F/C', () => {
+  await test('一般房：舊配置進場變成角色（武器和技能都照角色）；測試指令可以換成保留的武器和技能', () => {
     const r2 = mkRoom({ legacy: false, mode: 'ffa' });
     const P = join(r2, '配'); P.room = r2;
     r2.debug(P, { cmd: 'loadout', loadout: { p: 'rifle', s: 'fists', k: ['dragon', 'execute', 'pound'], t: 'frag' } });
     run(r2, 3);
-    assert(P.snap.me.ks.join() === ',,', '手上是步槍，技能列應該是空的');
-    r2.onSwitch(P, WI.fists); run(r2, 12);
-    assert(P.snap.me.ks.join() === 'dragon,execute,pound', '拳頭的技能列應該照配置：' + P.snap.me.ks);
-    const info = r2.info(P);
-    assert(info.fk.join() === 'dragon,execute,pound', '加入資訊要帶著拳頭的三個技能');
-    return 'Q 炎龍貫拳、F 全員——處刑！、C 痛扁在地';
+    assert(P.chr.id === 'vampire' && P.slots.join() === [WI.claws, WI.nightfeast].join() && P.snap.me.ks.join() === ',,' && P.snap.me.cds[2] === 0, '舊配置 → 吸血鬼（V0.7.1：利爪和夜宴、C 永恆血夜）：' + JSON.stringify([P.chr.id, P.slots, P.snap.me.ks, P.snap.me.cds]));
+    assert(r2.info(P).fk === undefined, '加入資訊不再帶拳頭技能');
+    r2.debug(P, { cmd: 'kit', w: ['rifle', 'fists'], k: ['dragon', 'execute', 'pound'] }); run(r2, 3);
+    assert(P.slots.join() === [WI.rifle, WI.fists].join() && P.snap.me.ks.join() === 'dragon,execute,pound', '測試指令：' + JSON.stringify([P.slots, P.snap.me.ks]));
+    return '舊配置 → ' + P.chr.name + '；測試指令換成 Q 炎龍貫拳、E 全員——處刑！、C 痛扁在地';
   });
-  await test('近戰競技：每個人都有拳頭，拳頭技能照配置；武器輪替：沒有技能', () => {
+  await test('近戰競技：槍不帶進場，技能照格子；武器輪替模式已經拿掉', () => {
     const r2 = mkRoom({ legacy: false, mode: 'melee' });
     const P = join(r2, '近'); P.room = r2;
-    r2.debug(P, { cmd: 'loadout', loadout: { p: 'rifle', s: 'dagger', k: ['rush', 'execute', 'dragon'], t: 'frag' } });
+    r2.debug(P, { cmd: 'loadout', loadout: { c: 'vampire', t: 'frag' } });
+    r2.debug(P, { cmd: 'kit', w: ['rifle', 'dagger'], k: ['flay', 'execute', null] });
     run(r2, 3);
-    assert(P.slots.indexOf(WI.fists) >= 0 && P.slots.indexOf(WI.dagger) >= 0, '近戰競技應該有匕首和拳頭');
-    r2.onSwitch(P, WI.dagger); run(r2, 12);
-    assert(P.snap.me.ks.join() === 'flay,,', '匕首：' + P.snap.me.ks);
-    r2.onSwitch(P, WI.fists); run(r2, 12);
-    assert(P.snap.me.ks.join() === 'rush,execute,dragon', '拳頭：' + P.snap.me.ks);
-    const r3 = mkRoom({ legacy: false, mode: 'rotation' });
-    const R = join(r3, '輪'); R.room = r3;
-    run(r3, 3);
-    assert(MODES.get('rotation').skills === false && R.snap.me.ks.join() === ',,', '武器輪替不該有技能');
-    R.in.bits = Q; run(r3, 5); R.in.bits = 0; run(r3, 5);
-    assert(R.sk === 0 && !R.focus, '武器輪替按 Q 不該有反應');
-    return '近戰競技：匕首 + 拳頭都有技能；武器輪替：無';
+    assert(P.slots.join() === String(WI.dagger) && P.w === WI.dagger, '近戰競技：步槍不帶，只剩匕首：' + JSON.stringify(P.slots));
+    assert(P.snap.me.ks.join() === 'flay,execute,' && P.snap.me.cds[2] === 0, '技能格（C 沒放保留的技能，照角色：吸血鬼的永恆血夜，V0.7.1）：' + JSON.stringify([P.snap.me.ks, P.snap.me.cds]));
+    assert(!MODES.get('rotation') && MODES.order.indexOf('rotation') < 0, '武器輪替應該拿掉了');
+    return '近戰競技：匕首，Q 抽筋剝皮、E 全員——處刑！；模式清單 ' + MODES.order.join('、');
   });
 
   // ================================================================== 電腦對手
-  group('單機模式：電腦對手會用新技能');
-  await test('跑 4 場單機對戰：電腦對手用得出武器綁定的技能，全程沒有出錯', () => {
+  group('單機模式：電腦對手');
+  await test('跑 4 場單機對戰：電腦對手用得出角色技能；拿到保留的武器技能也用得出來；全程沒有出錯', () => {
     const realRandom = Math.random;
     let s = 12345;
     Math.random = function () { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
     const used = {};
+    let charUsed = 0;
     try {
       for (const cfg of [{ mode: 'ffa', map: 'city' }, { mode: 'melee', map: 'warehouse' }, { mode: 'timed', map: 'yard' }, { mode: 'highdmg', map: 'city' }]) {
         const srv = new LocalServer({ defer: (f) => f(), rnd: Math.random, bots: 9, level: 'hard' });
@@ -427,15 +400,20 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
         sock.on('connect', () => sock.emit('join', { name: '測試員', mode: cfg.mode, map: MAPSAFE(cfg.map) }, (r) => { res = r; }));
         sock.connect();
         assert(res && res.ok, '加入單機失敗：' + JSON.stringify(res));
+        // 一半的電腦對手用測試指令換成保留的武器和技能（正式角色目前都沒用到它們）
+        srv.room.testHooks = true;
+        srv.brains.forEach((b, i) => { if (i % 2 === 0) srv.room.debug(b.p, { cmd: 'kit', w: ['sniper', 'dagger', 'fists'], k: i % 4 === 0 ? ['dragon', 'flay', 'headshot'] : ['execute', 'barrage', 'rush'] }); });
+        srv.room.testHooks = false;
         for (let i = 0; i < 150 * TICK; i++) srv.step();
-        for (const p of srv.room.players.values()) for (const id of W.weaponConfig.skillIds) if (p.acc.wu[id]) used[id] = (used[id] || 0) + p.acc.wu[id];
+        for (const p of srv.room.players.values()) { for (const id of W.weaponConfig.skillIds) if (p.acc.wu[id]) used[id] = (used[id] || 0) + p.acc.wu[id]; charUsed += p.acc.wu.charskill || 0; }
         for (const b of srv.brains) { const st = b.p; assert(Number.isFinite(st.x) && Number.isFinite(st.y), '電腦對手的位置壞掉了'); }
       }
     } finally { Math.random = realRandom; }
     const ids = Object.keys(used);
     assert(ids.length >= 5, '電腦對手至少要用過 5 種技能，實際：' + JSON.stringify(used));
     for (const id of ['dragon', 'flay', 'headshot']) assert(used[id] > 0, '電腦對手沒用過 ' + SKILLS[id].name + '：' + JSON.stringify(used));
-    return ids.map((id) => SKILLS[id].name + ' ' + used[id]).join('、');
+    assert(charUsed > 0, '電腦對手沒用過角色技能');
+    return '角色技能 ' + charUsed + ' 次；' + ids.map((id) => SKILLS[id].name + ' ' + used[id]).join('、');
   });
 
   finish();

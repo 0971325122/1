@@ -27,15 +27,18 @@
   // 快照第 8 欄是「正在做的動作」。滯空與落地硬直期間位置和方向也由伺服器決定。
   function actOf(row) { return (row && row[7]) || 0; }
   // 角色技能的強化作用中（伺服器用旗標告訴我們）：移動預測要乘上同一個倍率
-  function buffMove(f) { var k = Net.char && Net.char.skill; return (f & FL.BUFF) && k && k.kind === 'buff' ? k.moveMult : 1; }
+  function buffMove(f) { var k = (f & FL.BUFF) && Net.char ? PA.CHARACTERS.skillOfKind(Net.char, 'buff') : null; return k ? k.moveMult : 1; }
   // 角色被動（血之歡喜）的增益、減益也會改移動速度：狀態在自己那一列的第 9 欄，換算用和伺服器同一個函式
   function passMove() {
     var P = Net.char && Net.char.passive, ps = Net.mine ? (Net.mine[8] || 0) : 0;
     return P && ps ? PA.CHARACTERS.passiveMods(P, ps).moveMult : 1;
   }
   // 按住角色技能瞄準（坍縮）、持續施放（永恆血夜）或蓄力（毀滅之戟）時的移動速度倍率
+  // （是哪一格的技能看伺服器送的 cfs；還沒送到的那一瞬間照動作找角色身上那一種技能）
   function holdMove(act) {
-    var k = Net.char && Net.char.skill;
+    var C = PA.CHARACTERS, ch = Net.char, mm = Net.me, k = !ch || !mm ? null : (mm.cfu >= 0 ? C.skillByUid(ch, mm.cfu) : (mm.cfs >= 0 ? C.skillAt(ch, mm.cfs) : null));
+    if (!ch) return 1;
+    if (!k || k.kind === 'weapon') k = act === ACT.CHAR_CAST ? C.skillOfKind(ch, 'bloodnight') : (act === ACT.CHAR_WIND ? C.skillOfKind(ch, 'hurl') : C.holdSkill(ch));
     if (!k) return 1;
     return (act === ACT.CHAR_CAST ? k.moveMult : (act === ACT.CHAR_WIND ? k.chargeMoveMult : k.holdMoveMult)) || 1;
   }
@@ -52,6 +55,8 @@
   var pred = { x: 0, y: 0, st: 100, ex: 0, moving: false, sprinting: false };
   var errX = 0, errY = 0;                 // 校正時的誤差，慢慢消掉而不是瞬移
   var localW = 5, switchAt = -1e9, wInit = false;
+  var NO_SLOTS = [null, null, null], slotSig = null, slotCache = NO_SLOTS;   // Q / E / C 三格（skillsNow 的快取）
+  var NO_CDS = [-1, -1, -1], cdOut = [-1, -1, -1];                            // 三格的冷卻（cdsNow 用）
   var pingTimer = null, resumeTimer = null;
   var lastJoin = null;                    // 上次加入用的選項（重連接不回時用同樣的設定重新加入）
   var resumeKey = null;                   // {room, rk}
@@ -107,8 +112,7 @@
     Net.modeId = res.mode || 'ffa'; Net.mode = PA.MODES.get(Net.modeId) || PA.MODES.get('ffa');
     Net.legacy = !!res.legacy; Net.free = !!res.free;
     Net.loadout = res.loadout || null;
-    Net.skills = Array.isArray(res.skills) ? res.skills.slice(0, 3) : [null, null, null];
-    Net.fk = Array.isArray(res.fk) ? res.fk.slice(0, 3) : PA.Loadout.fistPicks(Net.loadout && Net.loadout.k);   // 為拳頭選的三個技能
+    Net.skills = Array.isArray(res.skills) ? res.skills.slice(0, 3) : [null, null, null];      // Q / E / C 裡沿用武器技能的格子（其他格看角色）
     Net.slots = Array.isArray(res.slots) ? res.slots.slice() : null;
     // 角色：伺服器說了算（res.ch）；數值已經併在 equipMods 裡（移動速度、體力、生命上限）
     Net.char = PA.CHARACTERS.get(typeof res.ch === 'string' ? res.ch : (Net.loadout && Net.loadout.c));
@@ -195,7 +199,7 @@
     loadout: null, skills: [null, null, null], fk: null, slots: null, eq: PA.Loadout.equipMods(null),
     char: PA.CHARACTERS.get(null),         // 自己這一場用的角色（shared/characters.js）
     match: { state: 0, left: -1, round: 0 },
-    roster: {},                           // id -> {id, name, kills, deaths, gone, gg, ch(角色編號)}
+    roster: {},                           // id -> {id, name, kills, deaths, gone, ch(角色編號)}
     me: null,                             // 最新快照裡只給自己的資料
     mine: null,                           // 最新快照裡自己的那一列
     supplies: 0,
@@ -310,11 +314,25 @@
     },
 
     get weapon() { return localW; },
-    // 手上這把武器現在的技能列 [Q, E, C]：以伺服器送來的為準，剛換武器、伺服器還沒回應的那一瞬間先自己算
+    // Q / E / C 三格現在放什麼（PA.slotSkills 的格式）：角色決定，伺服器送來的 ks 是沿用武器技能的那幾格。
+    // 有些角色的技能跟著手上的武器變（V0.7.1 吸血鬼）：看本機預測的武器，按 1、2 的當下就換
     skillsNow: function () {
-      if (Net.mode && Net.mode.skills === false) return [null, null, null];
-      if (Net.me && Net.me.ks && Net.mine && Net.mine[5] === localW) return Net.me.ks;
-      return PA.skillsFor(localW, Net.fk);
+      if (Net.mode && Net.mode.skills === false) return NO_SLOTS;
+      var C = PA.CHARACTERS, ch = Net.char, byW = !!ch && C.hasWeaponSkills(ch), wid = byW && PA.WEAPONS[localW] ? PA.WEAPONS[localW].id : null;
+      var ks = Net.me && Net.me.ks ? Net.me.ks : Net.skills, sig = (ch ? ch.id : '') + '|' + (ks ? ks.join(',') : '') + '|' + (wid || '');
+      if (sig !== slotSig) { slotSig = sig; slotCache = PA.slotSkills(ch, ks, wid); }
+      return slotCache;
+    },
+    // 三格各自的冷卻（-1 = 那一格沒有技能）。伺服器有送每個技能的冷卻（cdu，技能跟著武器變的角色才有）就照 uid 對，
+    // 換武器的那一瞬間不會拿到上一把的冷卻；沒有就用伺服器照它那邊的武器算好的 cds
+    cdsNow: function () {
+      var mm = Net.me, cds = mm && mm.cds ? mm.cds : NO_CDS, cu = mm && mm.cdu, sk = Net.skillsNow();
+      if (!cu) return cds;
+      for (var i = 0; i < 3; i++) {
+        var d = sk[i];
+        cdOut[i] = !d ? -1 : (d.k && cu[d.k.uid] !== undefined ? cu[d.k.uid] : Math.max(0, cds[i] || 0));
+      }
+      return cdOut;
     },
     myAct: function () { return actOf(Net.mine); },
     switchWeapon: function (idx) {
@@ -323,8 +341,7 @@
       if (w.type !== 'gun' && w.type !== 'melee') return false;
       if (Net.mode && Net.mode.guns === false && w.type === 'gun') return false;
       if (Net.slots && Net.slots.indexOf(idx) < 0) return false;                          // 不在目前配置裡
-      var cw = Net.char ? Net.char.weapon : null, cx = Net.char ? Net.char.extraWeapon : null;
-      if (w.charOnly ? (w.id !== cw && w.id !== cx) : !!cw) return false;                 // 角色專屬武器（只能用這一把的，或多帶的那一把）
+      if (w.charOnly && !Net.slots && (!Net.char || w.charOnly !== Net.char.id)) return false;   // 別的角色的專屬武器
       if (Net.me && Net.me.sk !== 0) return false;                                        // 蓄力中伺服器不會讓你換
       if (carried(Net.mine)) return false;                               // 抓取、被壓制、衝刺中也不行
       if (!online()) return false;
@@ -495,7 +512,7 @@
       var old = Net.roster, r = {}, joinedIds = [];
       for (i = 0; i < s.ro.length; i++) {
         var e = s.ro[i];
-        r[e[0]] = { id: e[0], name: e[1], kills: e[2], deaths: e[3], gone: !!e[4], gg: e[5] || 0, ch: e[6] || 0 };
+        r[e[0]] = { id: e[0], name: e[1], kills: e[2], deaths: e[3], gone: !!e[4], ch: e[6] || 0 };
         if (!old[e[0]]) joinedIds.push(e[0]);
       }
       var first = !Object.keys(old).length;

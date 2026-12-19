@@ -139,6 +139,7 @@ html, body { margin: 0; height: 100%; background: #0c0b11; overflow: hidden; col
 #hud-ammo { font-size: calc(var(--u) * 1.2); }
 #hud-mag { font-size: calc(var(--u) * 2.2); line-height: 1; }
 #hud-mag.low { color: var(--red); }
+#hud-ammo.inf .sep { display: none; }
 #hud-reload-bar { background: var(--gold); width: 0; margin-left: auto; }
 #hud-slots { display: flex; gap: 3px; justify-content: flex-end; margin-top: calc(var(--u) * 0.45); }
 #hud-slots.many { flex-wrap: wrap; max-width: calc(var(--u) * 21); margin-left: auto; }

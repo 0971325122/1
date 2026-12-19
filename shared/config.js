@@ -11,7 +11,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
   return {
-    VERSION: '0.6.0',
+    VERSION: '0.7.1',
     TICK_RATE: 30,            // 伺服器每秒模擬次數（同時也是快照頻率）
     DT: 1 / 30,
     TILE: 16,                 // 一格地磚的像素大小
@@ -49,21 +49,17 @@
     ARMOR_ABSORB: 0.5,        // 護甲吸收傷害的比例（裝備沒有另外指定時）
     GRENADE_BOUNCE: 0.45,     // 投擲物撞牆反彈後保留的速度比例
 
-    // ---- V0.2：拾取 ----
+    // ---- V0.2：拾取（V0.7 起沒有地面武器：武器跟著角色，地圖上的武器點不出東西）----
     ITEMS: {
-      weapon: { respawn: 25 },                       // 地面武器：按 F 換掉同類型的武器
       ammo: { respawn: 15, frac: 0.5 },              // 彈藥包：每把槍補「備彈上限 × frac」
       med: { respawn: 20, heal: 40 },                // 急救包
       armor: { respawn: 30, amount: 30, max: 60 },   // 護甲片
       'throw': { respawn: 20 },                      // 投擲物（輪流出三種）
-      // 武器刷新點沒有指定武器時，從這個清單輪流出
-      weaponPool: ['smg', 'shotgun', 'katana', 'rifle', 'fireaxe', 'revolver', 'hammer', 'lmg', 'polearm', 'sniper', 'machete', 'bat'],
-      // 死亡時會掉落的東西：撿來的武器（連同剩餘彈藥）與一個彈藥包；自己配置的武器、護甲、投擲物不掉
-      dropOnDeath: { weapon: true, ammo: true },
+      // 死亡時會掉落的東西：一個彈藥包（武器、護甲、投擲物不掉）
+      dropOnDeath: { ammo: true },
       dropMax: 40                                    // 地上最多同時存在幾個掉落物
     },
     PICKUP_RADIUS: 13,        // 走過去自動撿（急救包、彈藥、投擲物、裝備）
-    WEAPON_PICK_RADIUS: 18,   // 地面武器要按 F 才會換
     DROP_LIFETIME: 25,        // 死亡掉落物留在地上的秒數
 
     // ---- V0.2：網路 ----
@@ -73,7 +69,8 @@
     EVENT_RANGE: 620,         // 位置型事件只送給這個距離內的玩家（封包節流）
 
     // 輸入位元（客戶端每一步送一個整數）
-    // SKILL / SKILL2 / SKILL3 = 武器技能 Q / E / C；CSKILL = 角色專屬技能 V（V0.4）；FLY = 角色的飛行，空白鍵（V0.5.4）
+    // SKILL / SKILL2 / SKILL3 = 角色的主動技能 Q / E / C（V0.7 起跟著角色，不跟著武器）；FLY = 角色的飛行，空白鍵（V0.5.4）
+    // CSKILL 是 V0.4～V0.6 的 V 鍵（角色專屬技能）：V0.7 起技能都在 Q / E / C，伺服器不看這一位，留著只是讓舊版送來的輸入照樣合法
     IN: { UP: 1, DOWN: 2, LEFT: 4, RIGHT: 8, SPRINT: 16, FIRE: 32, ALT: 64, SKILL: 128, SKILL2: 256, SKILL3: 512, THROW: 1024, CSKILL: 2048, FLY: 4096 },
     IN_MAX: 8191,
     // 快照中的玩家狀態旗標
@@ -85,7 +82,10 @@
       DASH: 16384,            // 超速衝刺中
       FLINCH: 32768,          // 受擊硬直（短暫減速）
       BUFF: 65536,            // 角色技能的強化效果作用中（V0.4）
-      CHILL: 131072           // 站在別人的寒氣裡，移動變慢（V0.6：溫迪戈的毀滅之戟）
+      CHILL: 131072,          // 站在別人的寒氣裡，移動變慢（V0.6：溫迪戈的毀滅之戟）
+      EMPOWER: 262144,        // 手上的武器正在被角色技能強化（V0.7.1：吸血鬼的猩紅之爪）
+      FRENZY: 524288,         // 飢餓狂暴中（V0.7.1：吸血鬼）
+      BLEED: 1048576          // 身上在流血（V0.7.1：被猩紅之爪打中）
     }
   };
 });

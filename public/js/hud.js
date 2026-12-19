@@ -9,9 +9,8 @@
   function $(id) { return document.getElementById(id); }
   var el = {}, last = {}, toastTimer = null, comboTimer = null, hurtAlpha = 0, armorHitT = 0, infoT = 0, handlers = {};
   var JOIN_TEXT = PA.SOLO ? '開始對戰' : '快速加入', JOINING_TEXT = '加入中…';
-  var SKILL_KEYS = ['Q', 'E', 'C'];      // 武器技能；角色專屬技能是 V（畫在同一排的第四格）
+  var SKILL_KEYS = ['Q', 'E', 'C'];      // 角色的主動技能（V0.7 起；數量看角色）
   var REASON = { time: '時間到', score: '達到目標擊殺數', sequence: '完成全部武器輪替' };
-  var boardMode = null;                 // 排行榜目前用哪個模式的排法（武器輪替多一欄進度）
 
   function set(id, v) { if (last[id] !== v) { last[id] = v; el[id].textContent = v; } }
   function width(id, frac) { var v = Math.round(Math.max(0, Math.min(1, frac)) * 1000) / 10; if (last[id + 'w'] !== v) { last[id + 'w'] = v; el[id].style.width = v + '%'; } }
@@ -88,10 +87,9 @@
         'hud-mode', 'hud-timer', 'hud-goal', 'hud-combo', 'hud-net', 'hud-hp', 'hud-hp-num', 'hud-hp-bar', 'hud-ar-num', 'hud-ar-bar', 'hud-st-bar',
         'hud-skill-bar', 'hud-throw', 'hud-throw-icon', 'hud-throw-num', 'hud-throw-name',
         'hud-weapon-name', 'hud-mag', 'hud-res', 'hud-reload-bar', 'hud-slots', 'hud-death', 'hud-death-by', 'hud-death-count',
-        'hud-big-board', 'hud-big-list', 'hud-big-extra', 'hud-end', 'hud-end-title', 'hud-end-sub', 'hud-end-list', 'hud-end-next',
+        'hud-big-board', 'hud-big-list', 'hud-end', 'hud-end-title', 'hud-end-sub', 'hud-end-list', 'hud-end-next',
         'name', 'join', 'join-form', 'conn', 'conn-text', 'menu-msg', 'open-settings', 'close-settings',
         'leave', 'hurt', 'flash', 'stain-val', 'hud-ammo',
-        'hud-cskill', 'hud-cskill-icon', 'hud-cskill-cd', 'hud-cskill-num', 'hud-cskill-name',
         'hud-fly', 'hud-fly-icon', 'hud-fly-cd', 'hud-fly-num', 'hud-fly-name',
         'hud-blood', 'hud-blood-icon', 'hud-blood-name', 'hud-blood-num', 'hud-blood-max', 'hud-blood-hunger', 'hud-blood-bar', 'hud-blood-ticks', 'hud-blood-starve', 'hud-blood-states',
         'hud-devour', 'hud-devour-icon', 'hud-devour-name', 'hud-devour-pips', 'hud-devour-note'].forEach(function (id) { el[id] = $(id); });
@@ -169,11 +167,12 @@
     /*
      * 每幀更新的數值。s 的欄位：
      *   hp, maxHp(生命上限，看角色), alive, st(體力), stMax(體力上限), ex(力竭), ar(護甲), w(目前武器編號), mag, res, rl(裝填還剩的比例),
-     *   char(自己的角色資料), cc(角色技能冷卻秒數，-1 = 沒有技能), cf(角色技能效果還剩幾秒),
+     *   char(自己的角色資料), cf(角色技能效果還剩幾秒), cfs(那個效果是第幾格的技能，-1 = 沒有), cfu(那個技能的 uid),
+     *   em / emu(強化武器還剩幾秒、是哪個技能的 uid)、fz / fzu(飢餓狂暴還剩幾秒、uid)（V0.7.1）,
      *   bl(角色被動的層數), bh(已經幾秒沒造成傷害), ps(目前的增益與減益，位元),
-     *   skills[3](手上這把武器的技能 id 或 null), cds[3](各欄冷卻秒數，-1 = 空欄), ch(蓄力 0~1), sk(1 = 蓄力中),
+     *   skills[3](Q / E / C 三格，PA.slotSkills 的格式), cds[3](各欄冷卻秒數，-1 = 空欄), ch(武器技能的蓄力 0~1), sk(1 = 武器技能蓄力中),
      *   ss(正在蓄力的是第幾欄，-1 = 沒有), fo(瞄準眉心還剩幾秒),
-     *   th([投擲物代碼, 數量] 或 null), fb(閃光致盲剩餘秒數), cb(目前連段數), gg(武器輪替進度),
+     *   th([投擲物代碼, 數量] 或 null), fb(閃光致盲剩餘秒數), cb(目前連段數),
      *   slots(武器欄的武器編號陣列), mode(PA.MODES 的模式物件), mapName, mstate(0 等待 / 1 進行 / 2 結算), left(剩餘秒數，-1 = 沒有), round,
      *   kills, deaths, room, ping, fps, players, max, dt
      */
@@ -192,7 +191,7 @@
       if (armorHitT > 0) { armorHitT -= s.dt; if (armorHitT <= 0) cls(el['hud-hp'], 'armor-hit', false); }
       // ---- 角色被動（血宴）：層數、增益與減益、飢餓倒數。沒有被動的角色整塊不顯示
       var P = (s.char && s.char.passive) || null, bpid = P ? s.char.id : '';
-      if (last.blood !== bpid) { last.blood = bpid; last.bps = -1; cls(el['hud-blood'], 'hidden', !P); if (P) buildBlood(P, s.char.skill); }
+      if (last.blood !== bpid) { last.blood = bpid; last.bps = -1; cls(el['hud-blood'], 'hidden', !P); if (P) buildBlood(P, PA.CHARACTERS.skillOfKind(s.char, 'bloodnight')); }
       if (P) {
         var bl = s.bl || 0, ps = s.ps || 0, bh = s.bh || 0, stage = 0, bi;
         for (bi = 0; bi < P.debuffs.length; bi++) if (ps & (1 << (4 + bi))) stage = bi + 1;
@@ -248,9 +247,13 @@
       var slots = s.slots || [], sig = slots.join(','), Wp = W[s.w], pos = slots.indexOf(s.w);
       if (last.slotSig !== sig) { last.slotSig = sig; last.slot = -2; buildSlots(slots); }
       set('hud-weapon-name', (pos >= 0 && pos < 9 ? (pos + 1) + ' · ' : '') + weaponName(s.w));
-      if (Wp && Wp.type === 'gun') {
+      if (Wp && Wp.type === 'gun' && Wp.noAmmo) {          // 不耗彈藥的槍（夜宴）：彈匣顯示 ∞，沒有備彈
+        set('hud-mag', '∞'); set('hud-res', '');
+        cls(el['hud-mag'], 'low', false); cls(el['hud-ammo'], 'inf', true);      // 不顯示「/」
+        if (last.ammoHidden !== false) { last.ammoHidden = false; el['hud-ammo'].style.visibility = 'visible'; }
+      } else if (Wp && Wp.type === 'gun') {
         set('hud-mag', String(s.mag)); set('hud-res', String(s.res));
-        cls(el['hud-mag'], 'low', s.mag <= Math.ceil(Wp.mag * 0.25));
+        cls(el['hud-mag'], 'low', s.mag <= Math.ceil(Wp.mag * 0.25)); cls(el['hud-ammo'], 'inf', false);
         if (last.ammoHidden !== false) { last.ammoHidden = false; el['hud-ammo'].style.visibility = 'visible'; }
       } else if (last.ammoHidden !== true) { last.ammoHidden = true; el['hud-ammo'].style.visibility = 'hidden'; }
       width('hud-reload-bar', s.rl > 0 ? 1 - s.rl : 0);
@@ -260,47 +263,42 @@
         last.slot = pos;
       }
 
-      // ---- 三個技能欄（跟著手上的武器換）：冷卻遮罩由下往上退；蓄力時下面的條由左往右；瞄準眉心開著時條由右往左退
-      var skills = s.skills || [], cds = s.cds || [], charging = s.sk === 1, ss = s.ss === undefined ? -1 : s.ss, fo = s.fo || 0, foDur = 0, held;
+      // ---- Q / E / C 三個技能欄（角色的主動技能）：冷卻遮罩由下往上退；蓄力時下面的條由左往右；瞄準眉心開著時條由右往左退
+      var skills = s.skills || [], cds = s.cds || [], charging = s.sk === 1, ss = s.ss === undefined ? -1 : s.ss, fo = s.fo || 0, foDur = 0, held, bar = -1;
+      var cid = s.char ? s.char.id : '', cfs = s.cfs === undefined ? -1 : s.cfs, cfu = s.cfu === undefined ? -1 : s.cfu, cfOn = (s.cf || 0) > 0;
       for (i = 0; i < 3; i++) {
-        id = skills[i] || null; def = skillDef(id); cd = def ? Math.max(0, cds[i] || 0) : 0;
+        def = skills[i] || null; cd = def ? Math.max(0, cds[i] || 0) : 0;
+        id = def ? def.sig : '';
         if (last['skid' + i] !== id) {
           last['skid' + i] = id;
           el['hud-skill-name-' + i].textContent = def ? def.name : '—';
-          el['hud-skill-' + i].title = def ? (def.name + '（' + SKILL_KEYS[i] + '）' + (def.desc ? '：' + def.desc : '')) : '空的技能欄';
+          el['hud-skill-' + i].title = def ? (def.name + '（' + SKILL_KEYS[i] + '）' + (def.desc ? '：' + def.desc : '')) : '這個角色這一格沒有技能';
           var cv = el['hud-skill-icon-' + i];
-          if (def) drawIcon(cv, 'skill', id); else cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
+          if (def) drawIcon(cv, def.id ? 'skill' : 'cskill', def.id || (cid + ':' + (def.k && def.k.uid !== undefined ? def.k.uid : i))); else cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
           cls(el['hud-skill-' + i], 'empty', !def);
         }
-        var h = def ? Math.round(Math.min(1, cd / def.cooldown) * 100) : 0;
+        var h = def && def.cooldown ? Math.round(Math.min(1, cd / def.cooldown) * 100) : 0;
         if (last['cdh' + i] !== h) { last['cdh' + i] = h; el['hud-skill-cd-' + i].style.height = h + '%'; }
-        set('hud-skill-num-' + i, cd > 0.05 ? (cd >= 1 ? String(Math.ceil(cd)) : cd.toFixed(1)) : '');
-        cls(el['hud-skill-' + i], 'ready', !!def && cd <= 0.05 && s.sk === 0 && s.alive);
-        held = !!def && ((!!def.hold && charging && (ss < 0 || ss === i)) || (!!def.toggle && fo > 0));
-        if (def && def.toggle && fo > 0) foDur = def.duration || 1;
-        cls(el['hud-skill-' + i], 'charged', !!def && !!def.hold && charging && (ss < 0 || ss === i) && s.ch >= 1);
+        var kk = def ? def.k : null, need = !kk ? 0 : (kk.kind === 'transfuse' ? kk.minCost : (kk.cost || 0));
+        var lack = need ? Math.max(0, need - (s.bl || 0)) : 0;                                 // 要消耗層數的技能（永恆血夜、體液循環）：層數不夠就不亮，圖示上寫還差幾層
+        var timed = !kk ? 0 : (kk.uid === s.emu && s.em > 0 ? s.em : (kk.uid === s.fzu && s.fz > 0 ? s.fz : 0));   // 強化武器、飢餓狂暴：這個技能的效果還剩幾秒
+        var mine = !!kk && ((cfOn && (cfu >= 0 ? kk.uid === cfu : cfs === i)) || timed > 0);    // 這一格的角色技能正在作用（蓄力、施放、強化）
+        set('hud-skill-num-' + i, cd > 0.05 ? (cd >= 1 ? String(Math.ceil(cd)) : cd.toFixed(1)) : (lack > 0 && !mine ? '-' + lack : ''));
+        cls(el['hud-skill-' + i], 'lack', lack > 0 && !mine);
+        cls(el['hud-skill-' + i], 'ready', !!def && cd <= 0.05 && s.sk === 0 && s.alive && lack <= 0 && !mine);
+        if (def && def.k) {
+          held = mine;
+          if (mine && def.k.kind === 'hurl' && def.k.charge > 0) bar = 1 - Math.min(1, s.cf / def.k.charge);    // 毀滅之戟的蓄力
+          else if (timed > 0 && bar < 0) bar = Math.min(1, timed / (def.k.duration || 1));                       // 猩紅之爪、飢餓狂暴：剩下的時間
+          cls(el['hud-skill-' + i], 'charged', false);
+        } else {
+          held = !!def && ((!!def.hold && charging && (ss < 0 || ss === i)) || (!!def.toggle && fo > 0));
+          if (def && def.toggle && fo > 0) foDur = def.def.duration || 1;
+          cls(el['hud-skill-' + i], 'charged', !!def && !!def.hold && charging && (ss < 0 || ss === i) && s.ch >= 1);
+        }
         cls(el['hud-skill-' + i], 'held', held);
       }
-      width('hud-skill-bar', charging ? s.ch : (foDur ? fo / foDur : 0));
-
-      // ---- 角色專屬技能（V）：沒有技能的角色整格不顯示；冷卻遮罩和武器技能一樣由下往上退
-      var ck = (s.char && s.char.skill && s.cc >= 0) ? s.char.skill : null, cid = ck ? s.char.id : '';
-      if (last.cskill !== cid) {
-        last.cskill = cid;
-        cls(el['hud-cskill'], 'hidden', !ck);
-        el['hud-cskill-name'].textContent = ck ? ck.name : '';
-        el['hud-cskill'].title = ck ? (s.char.name + '的技能：' + ck.name + '（V）' + (ck.desc ? '：' + ck.desc : '')) : '';
-        if (ck) drawIcon(el['hud-cskill-icon'], 'cskill', cid);
-      }
-      if (ck) {
-        var ccd = Math.max(0, s.cc || 0), chh = Math.round(Math.min(1, ccd / ck.cooldown) * 100);
-        if (last.ccdh !== chh) { last.ccdh = chh; el['hud-cskill-cd'].style.height = chh + '%'; }
-        var lack = ck.cost ? Math.max(0, ck.cost - (s.bl || 0)) : 0;          // 要消耗層數的技能（永恆血夜）：層數不夠就不亮，圖示上寫還差幾層
-        set('hud-cskill-num', ccd > 0.05 ? (ccd >= 1 ? String(Math.ceil(ccd)) : ccd.toFixed(1)) : (lack > 0 && !(s.cf > 0) ? '-' + lack : ''));
-        cls(el['hud-cskill'], 'lack', lack > 0 && !(s.cf > 0));
-        cls(el['hud-cskill'], 'ready', ccd <= 0.05 && s.sk === 0 && s.alive && lack <= 0 && !(s.cf > 0));
-        cls(el['hud-cskill'], 'held', (s.cf || 0) > 0);
-      }
+      width('hud-skill-bar', charging ? s.ch : (bar >= 0 ? bar : (foDur ? fo / foDur : 0)));
 
       // ---- 角色的飛行（空白鍵）：有飛行的角色才顯示；沒有血宴時不亮
       var fdef = (s.char && s.char.flight && s.fc >= 0) ? s.char.flight : null, fid = fdef ? s.char.id : '';
@@ -332,7 +330,7 @@
       cls(el['hud-throw'], 'empty', !tdef || cnt <= 0);
 
       // ---- 對戰資訊：模式、地圖、時間、目標
-      var mode = s.mode || null, mid = mode ? mode.id : '';
+      var mode = s.mode || null;
       set('hud-mode', (mode ? mode.name : '') + (s.mapName ? ' · ' + s.mapName : ''));
       var ttxt, lowT = false;
       if (s.mstate === 0) ttxt = '等待玩家';
@@ -342,12 +340,10 @@
       set('hud-timer', ttxt);
       cls(el['hud-timer'], 'low', lowT);
       var goal = '';
-      if (mode && mode.sequence) goal = '武器 ' + Math.min(mode.sequence.length, (s.gg || 0) + 1) + '/' + mode.sequence.length;
-      else if (mode && mode.scoreLimit) goal = '目標 ' + mode.scoreLimit + ' 擊殺';
+      if (mode && mode.scoreLimit) goal = '目標 ' + mode.scoreLimit + ' 擊殺';
       else if (mode && mode.timeLimit) goal = '時間到結算';
       if (mode && mode.damageMult && mode.damageMult !== 1) goal += ' · 傷害 ×' + mode.damageMult;
       set('hud-goal', goal);
-      if (boardMode !== mid) { boardMode = mid; el['hud-big-extra'].textContent = mode && mode.sequence ? '武器進度' : ''; if (PA.Net) HUD.board(PA.Net.roster, PA.Net.myId); }
       if (s.mstate === 2 && s.left >= 0) set('hud-end-next', '下一回合 ' + Math.ceil(s.left) + ' 秒後開始');
 
       // ---- 連段：伺服器說目前幾連就顯示幾連
@@ -387,9 +383,8 @@
 
     // ---------------------------------------------------------------- 排行榜
     board: function (roster, myId) {
-      var mode = PA.Net && PA.Net.mode, seq = mode && mode.sequence ? mode.sequence.length : 0;
       var arr = Object.keys(roster || {}).map(function (k) { return roster[k]; });
-      arr.sort(function (a, b) { return (seq ? (b.gg || 0) - (a.gg || 0) : 0) || b.kills - a.kills || a.deaths - b.deaths || a.id - b.id; });
+      arr.sort(function (a, b) { return b.kills - a.kills || a.deaths - b.deaths || a.id - b.id; });
       var list = el['hud-board-list']; list.textContent = '';
       var shown = arr.slice(0, 8), myRank = -1, i, online = 0;
       for (i = 0; i < arr.length; i++) { if (arr[i].id === myId) myRank = i; if (!arr[i].gone) online++; }
@@ -399,7 +394,7 @@
         var rk = document.createElement('span'); rk.className = 'rk'; rk.textContent = String(arr.indexOf(p) + 1);
         var sw = document.createElement('span'); sw.className = 'sw'; sw.style.background = PA.PLAYER_COLORS[(p.id - 1) % 16][0];
         var nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = p.name + (p.gone ? '（斷線）' : '');
-        var kd = document.createElement('span'); kd.className = 'kd'; kd.textContent = seq ? (Math.min(seq, (p.gg || 0) + 1) + '/' + seq) : String(p.kills);
+        var kd = document.createElement('span'); kd.className = 'kd'; kd.textContent = String(p.kills);
         li.appendChild(rk); li.appendChild(sw); li.appendChild(nm); li.appendChild(kd); list.appendChild(li);
       });
       el['hud-count'].textContent = online + ' 人';
@@ -407,14 +402,13 @@
       arr.forEach(function (p, idx) {
         var tr = document.createElement('tr'); tr.className = (p.id === myId ? 'me' : '') + (p.gone ? ' gone' : '');
         td(tr, String(idx + 1)); td(tr, p.name + (p.gone ? '（斷線）' : '')); td(tr, String(p.kills)); td(tr, String(p.deaths));
-        td(tr, seq ? (Math.min(seq, (p.gg || 0) + 1) + '/' + seq) : '');
         tb.appendChild(tr);
       });
     },
     bigBoard: function (on) { cls(el['hud-big-board'], 'hidden', !on); },
 
     // ---------------------------------------------------------------- 回合結算
-    // d: {winner(id，0 = 沒有), reason, table[[id, name, kills, deaths, gg]], myId, sec, mode}
+    // d: {winner(id，0 = 沒有), reason, table[[id, name, kills, deaths]], myId, sec, mode}
     end: function (on, d) {
       cls(el['hud-end'], 'hidden', !on);
       if (!on || !d) return;

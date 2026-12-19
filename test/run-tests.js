@@ -555,15 +555,16 @@ function supplySpot(i) {
     // ------------------------------------------------------------ 3b
     group('第三階段：蓄力技能（V0.3 拿掉碎顱猛擊，改測拳頭的炎龍貫拳）');
     const DR = SKILLS.dragon;
-    await A.dbg({ cmd: 'skills', k: ['dragon', 'barrage', 'rush'] });     // 拳頭的 Q = 炎龍貫拳
-    await test('碎顱猛擊已經拿掉：拿手槍按技能鍵沒有反應，技能列是空的', async () => {
+    await A.dbg({ cmd: 'skills', k: null });                             // V0.7：技能放在角色的格子；測試相容房的基礎體格三格都是空的
+    await test('碎顱猛擊已經拿掉；技能格是空的時按技能鍵沒有反應（V0.7 起技能不跟著武器）', async () => {
       assert(SKILL === null && W[9].type === 'retired', '碎顱猛擊的設定還在');
       await duel(18, { bHp: 100 }); await A.weapon(5); A.clear();
       await A.hold(IN.SKILL, 1000); await sleep(700);
-      assert(A.ev('sk', (e) => e[1] === A.id).length === 0 && hitsOn(A, B.id).length === 0, '手槍不該有技能');
-      assert(A.me.ks.every((k) => !k), '拿手槍時技能列應該是空的：' + JSON.stringify(A.me.ks));
-      await A.weapon(10);
-      assert(A.me.ks[0] === 'dragon', '換成拳頭後 Q 應該是炎龍貫拳：' + JSON.stringify(A.me.ks));
+      assert(A.ev('sk', (e) => e[1] === A.id).length === 0 && hitsOn(A, B.id).length === 0, '空的技能格不該有技能');
+      assert(A.me.ks.every((k) => !k), '技能列應該是空的：' + JSON.stringify(A.me.ks));
+      await A.dbg({ cmd: 'skills', k: ['dragon', 'barrage', 'rush'] });   // 把保留下來的炎龍貫拳放進 Q
+      await A.weapon(10); await sleep(100);
+      assert(A.me.ks[0] === 'dragon', 'Q 應該是炎龍貫拳：' + JSON.stringify(A.me.ks));
     });
     await test('沒蓄夠就放開：不會發動，只有短冷卻', async () => {
       await duel(40, { bHp: 100 }); A.clear();

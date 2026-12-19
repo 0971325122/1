@@ -17,9 +17,9 @@ const { Room } = require('../server/room.js');
 const { LocalServer } = require('../server/local.js');
 const { WEAPONS, SKILLS, Loadout, ACT } = W;
 const WI = W.weaponConfig.index;
-const TICK = CFG.TICK_RATE, V = IN.CSKILL;
+const TICK = CFG.TICK_RATE, V = IN.SKILL;          // V0.7 起毀滅之戟在 Q（變數名稱沿用 V）
 const CHAR_W = W.weaponConfig.charSkillW;
-const WE = CH.get('wendigo'), K = WE.skill, RS = WE.resist, DV = WE.devour;
+const WE = CH.get('wendigo'), K = WE.skills[0], RS = WE.resist, DV = WE.devour;
 const HB = WEAPONS[WI.halberd], POLE = WEAPONS[WI.polearm], RIOT = WEAPONS[WI.shield];
 const D2R = Math.PI / 180;
 
@@ -90,12 +90,14 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
     assert(CH.list[0].id === 'default' && CH.list[1].id === 'blade' && CH.list[2].id === 'vampire' && CH.list[3].id === 'wendigo' && CH.at(WE.idx) === WE, '清單順序：' + CH.list.map((c) => c.id));
     assert(WE.test === false && CH.testEnabled === false && CH.allowed('wendigo') && CH.visible().some((c) => c.id === 'wendigo'), '沒開測試開關也要看得到溫迪戈');
     assert(Loadout.normalize({ c: 'wendigo' }, { testChars: false }).c === 'wendigo' && Loadout.valid(Loadout.normalize({ c: 'wendigo' })), '配置裡的溫迪戈要合法');
-    assert(!Loadout.isMelee('halberd') && Loadout.normalize({ s: 'halberd' }).s !== 'halberd', '戟與盾不能放進別的角色的配置');
+    let other = null; try { CH.define({ id: 't_halb', weapons: ['halberd'] }); } catch (e) { other = e; }
+    assert(other && !CH.has('t_halb'), '戟與盾只屬於溫迪戈：別的角色帶不了');
     return '選單（預設）：' + CH.visible().map((c) => c.name).join('、');
   });
   await test('使用者指定的數字都在設定檔（shared/characters.js 的 wendigo、shared/weapons.js 的 halberd）', () => {
     assert(WE.stats.hp === 150 && Math.abs(WE.stats.speed - CH.base.speed * 0.9) < 1e-9, '生命 150、移速 −10%：' + JSON.stringify(WE.stats));
-    assert(WE.weapon === 'halberd' && HB && HB.charOnly === 'wendigo' && HB.type === 'melee', '專屬武器：戟與盾');
+    assert(WE.weapons.join() === 'halberd' && HB && HB.charOnly === 'wendigo' && HB.type === 'melee', '專屬武器：戟與盾，只有這一把');
+    assert(K && K.kind === 'hurl' && K.key === 'Q' && WE.skills[1] === null && WE.skills[2] === null, '毀滅之戟在 Q（V0.7 從 V 搬過來），E、C 沒有技能');
     assert(HB.range > POLE.range, '長戟的攻擊距離要比長柄武器遠：' + HB.range + ' vs ' + POLE.range);
     assert(HB.shield === true && HB.braceArc === 180 && HB.braceArc > RIOT.braceArc, '舉盾的角度 180°，比防暴盾（' + RIOT.braceArc + '°）寬');
     assert(HB.braceBullet === 0 && HB.braceSniper === 0 && HB.braceMelee === 0 && HB.braceSkill === 0 && HB.braceKnockback === 0, '舉盾：正面免疫（各種傷害倍率都是 0）');
@@ -124,14 +126,14 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
     near(d, WE.stats.speed, 3, '1 秒走的距離');
     return '1 秒走 ' + d.toFixed(1) + ' px';
   });
-  await test('只能用戟與盾：配置裡的槍和副武器不會帶進場，不能切換、不能撿地上的武器', () => {
+  await test('只能用戟與盾：舊配置的槍和副武器不會帶進場，不能切換；地上沒有武器', () => {
     const r = mkRoom({ legacy: false }), p = join(r, '重裝', { loadout: Loadout.normalize({ c: 'wendigo', p: 'rifle', s: 'katana' }) });
     assert(p.slots.length === 1 && p.slots[0] === WI.halberd && p.w === WI.halberd, '武器欄：' + JSON.stringify(p.slots));
     r.onSwitch(p, WI.rifle); r.onSwitch(p, WI.katana);
     assert(p.w === WI.halberd, '切不到別的武器');
     r.debug(p, { cmd: 'item', kind: 'weapon', sub: 'smg', x: p.x + 4, y: p.y });
     const n0 = r.items.size; r.onUse(p);
-    assert(p.w === WI.halberd && r.items.size === n0, '撿不了地上的武器');
+    assert(p.w === WI.halberd && r.items.size === n0 && Array.from(r.items.values()).every((it) => it.kind !== 1), '地上放不了武器、也撿不到');
     assert(p.thr.id && p.armor >= 0, '投擲物和裝備照帶');
     return '武器欄只有「' + HB.name + '」，投擲物 ' + p.thr.id + ' ×' + p.thr.n;
   });
@@ -276,8 +278,8 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
   });
 
   // ================================================================== 毀滅之戟
-  group('主動「毀滅之戟」（V）');
-  await test('按 V 蓄力 ' + K.charge + ' 秒後自動擲出；蓄力中走得慢、不能攻擊、不能舉盾，別人看得到蓄力的動作', () => {
+  group('主動「毀滅之戟」（Q）');
+  await test('按 Q 蓄力 ' + K.charge + ' 秒後自動擲出；蓄力中走得慢、不能攻擊、不能舉盾，別人看得到蓄力的動作', () => {
     setChar(B, 't_tank'); duel(250); room.debug(A, { cmd: 'cd0' });
     A.in.d = 200; tapV();
     assert(A.hw && !A.thrown && ev(A, 'cs', (e) => e[1] === A.id && e[2] === 5).length === 1, '開始蓄力');
@@ -293,15 +295,15 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
     let n = 2; while (A.hw && n < 60) { run(room, 1); n++; }
     near(n / TICK, K.charge, 0.11, '從按下到擲出');
     assert(A.thrown && ev(A, 'cs', (e) => e[2] === 1).length === 1 && ev(A, 'hl', (e) => e[2] === 1).length === 1, '擲出事件');
-    near(A.ccd - room.time, K.cooldown, 0.1, '冷卻');
-    return '蓄力 ' + (n / TICK).toFixed(2) + ' 秒後擲出，冷卻 ' + (A.ccd - room.time).toFixed(1) + ' 秒';
+    near(A.ccd[0] - room.time, K.cooldown, 0.1, '冷卻');
+    return '蓄力 ' + (n / TICK).toFixed(2) + ' 秒後擲出，冷卻 ' + (A.ccd[0] - room.time).toFixed(1) + ' 秒';
   });
   await test('蓄力中按右鍵取消、被打暈會中斷：都只進 ' + K.cancelCooldown + ' 秒的短冷卻，長戟還在手上', () => {
     duel(250); room.debug(A, { cmd: 'cd0' });
     tapV(); run(room, 5); A.in.bits = IN.ALT; run(room, 2); A.in.bits = 0;
     const c1 = ev(A, 'cs', (e) => e[2] === 4)[0];
     assert(c1 && c1[3] === 1 && !A.hw && !A.thrown, '右鍵取消：' + JSON.stringify(c1));
-    near(A.ccd - room.time, K.cancelCooldown, 0.15, '取消後的冷卻');
+    near(A.ccd[0] - room.time, K.cancelCooldown, 0.15, '取消後的冷卻');
     room.debug(A, { cmd: 'cd0' }); clearAll(room);
     tapV(); run(room, 5); hit(A, B, 5, { dir: Math.PI, stun: 0.6 }); run(room, 2);
     const c2 = ev(A, 'cs', (e) => e[2] === 4)[0];
@@ -414,13 +416,13 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
     run(room, sec(K.frostTime));
     return '長戟消失、寒氣照常留著';
   });
-  await test('把技能關掉的房間（mode.skills = false）：V 沒有作用，被動和舉盾照常', () => {
+  await test('把技能關掉的房間（mode.skills = false）：Q 沒有作用，被動和舉盾照常', () => {
     const r = mkRoom(); r.mode = Object.assign({}, r.mode, { skills: false });
     const p = join(r, '重'), q = join(r, '對');
     r.debug(p, { cmd: 'char', id: 'wendigo' }); r.debug(p, { cmd: 'reset' }); r.debug(q, { cmd: 'reset' });
     r.debug(p, { cmd: 'tp', x: LX, y: LY }); r.debug(q, { cmd: 'tp', x: LX + 40, y: LY }); run(r, 2);
     p.in.bits = V; run(r, 3); p.in.bits = 0; run(r, sec(K.charge) + 3);
-    assert(!p.hw && !p.thrown && p.snap.me.cc === -1, JSON.stringify([!!p.hw, p.thrown, p.snap.me.cc]));
+    assert(!p.hw && !p.thrown && p.snap.me.cds.every((c) => c === -1), JSON.stringify([!!p.hw, p.thrown, p.snap.me.cds]));
     p.in.bits = IN.ALT; run(r, 3);
     const hp0 = p.hp; r.damage(p, q, 40, { kind: 'melee', w: WI.katana, dir: Math.PI, kb: 200, stun: 0, x: p.x, y: p.y, nocrit: true });
     assert(p.hp === hp0 && p.kvx === 0, '舉盾和不屈照常');

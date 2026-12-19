@@ -709,7 +709,9 @@
   var WP = {
     o: '#14121c', h: '#3a2a1e', w: '#b98a52', W: '#dcae6e', g: '#3c3f4c', G: '#5a5e70', s: '#aab4c4', S: '#eef2f8', b: '#7a5232', m: '#2a2c36', y: '#d9a441', r: '#b5472f', B: '#34507a', D: '#1e2a44', L: '#6a8ab8', V: '#9fd0e8',
     // V0.2 新增
-    X: '#a01426', R: '#d96a4a', K: '#5c6b3c', k: '#3f4a2a', n: '#6f8a4a', c: '#58b8f0', C: '#2f7aa8', e: '#cfd6e0', E: '#8e97a6', t: '#e8e4d8', p: '#8c643a'
+    X: '#a01426', R: '#d96a4a', K: '#5c6b3c', k: '#3f4a2a', n: '#6f8a4a', c: '#58b8f0', C: '#2f7aa8', e: '#cfd6e0', E: '#8e97a6', t: '#e8e4d8', p: '#8c643a',
+    // V0.7.1（吸血鬼）：Z 鮮紅的血、z 發亮的猩紅、q 淡粉紅的反光
+    Z: '#e5484d', z: '#ff2a3c', q: '#ffd0d6'
   };
   function buildWeapons() {
     var list = [
@@ -747,6 +749,8 @@
     // 31 利爪（吸血鬼的專屬武器）：蒼白的手，三根帶血的長爪
     list[31] = { img: pix(['....ooooo.', '.oootSSXXo', 'otttoooo..', 'ottttSSXXo', 'otttoooo..', '.oootSSXXo', '....ooooo.'], WP), px: 1, py: 3, hold: 4, len: 8 };
     list[30] = list[31];
+    // 35 夜宴（吸血鬼的第 2 把武器，V0.7.1）：一隻盛滿血的銀色高腳杯，杯口朝前；血流從杯口噴出去
+    list[35] = { img: pix(['......ooooo.', '.....oSSssso', 'oo..osZZZZXo', 'oeEEEsZZqZXo', 'oo..osZZZZXo', '.....oSSssso', '......ooooo.'], WP), px: 2, py: 3, hold: 4, len: 10 };
     // 32 戟與盾（溫迪戈的專屬武器）：黑鐵長桿、暗紅纏帶，前端一片斧刃、一根長刺，背面一個倒鉤。握在右手；
     //    另一手的大盾是 .shield（從上面看是一長條：黑鐵盾面、亮邊、中間一道暗紅的橫紋、兩顆鉚釘），由 render.js 分開畫
     list[32] = {
@@ -763,11 +767,19 @@
       shield: { img: pix(['.oooo.', 'omGGSo', 'omGGSo', 'omGGso', 'omGyso', 'omGGso', 'omGGSo', 'oXXXXo', 'oXXXXo', 'omGGSo', 'omGGso', 'omGyso', 'omGGso', 'omGGSo', 'omGGSo', '.oooo.'], WP), px: 2, py: 8 }
     };
     list[26] = list[7];                                           // 瞄準眉心用狙擊步槍
+    list[36] = list[31];                                          // 流血（猩紅之爪造成的，事件代號）沒有自己的圖：用利爪
     // 20 / 21 / 22 手上的破片／閃光／煙霧彈
     list[20] = { img: pix(['.oooo.', 'onnKyo', 'onKnKo', 'onnKko', '.oooo.'], WP), px: 2, py: 2, hold: 6, len: 4 };
     list[21] = { img: pix(['.oooo.', 'oecCeo', 'oecCEo', 'oecCEo', '.oooo.'], WP), px: 2, py: 2, hold: 6, len: 4 };
     list[22] = { img: pix(['.oooo.', 'oGnGGo', 'oGnGgo', 'oGnggo', '.oooo.'], WP), px: 2, py: 2, hold: 6, len: 4 };
     return list;
+  }
+
+  // 武器被角色技能強化時的樣子（索引 = 武器索引；沒有的就照原本的畫）。V0.7.1：31 猩紅之爪——整隻爪子染成發亮的猩紅
+  function buildWeaponsAlt() {
+    var out = [];
+    out[31] = { img: pix(['....ooooo.', '.ooozzzZZo', 'oZZZoooo..', 'oZZZZqzZZo', 'oZZZoooo..', '.ooozzzZZo', '....ooooo.'], WP), px: 1, py: 3, hold: 4, len: 8 };
+    return out;
   }
 
   // 飛行中的投擲物（5×5，索引 = code：1 破片、2 閃光、3 煙霧）
@@ -913,13 +925,19 @@
     g.drawImage(sh.sheet, 0, 2 * n, n, n, 0, 0, n, n);
     return (portraitCache[charId] = c);
   }
-  // 角色技能的圖示：id 是角色代號。角色資料有自己畫的 icon 就用它，沒有就用技能種類的預設圖示。
+  // 角色技能的圖示：id 是「角色代號:技能的 uid」（固定的技能 uid = 第幾格：0 = Q、1 = E、2 = C；跟著武器的技能從 3 開始，V0.7.1；
+  // 只寫角色代號 = 第一個角色技能）。角色資料有自己畫的 icon 就用它，沒有就用技能種類的預設圖示；沿用武器技能的那一格用那個武器技能的圖示。
   var cskillCache = {};
-  function charSkillIcon(charId) {
-    if (cskillCache[charId] !== undefined) return cskillCache[charId];
-    var C = PA.CHARACTERS, k = C && C.has(charId) ? C.get(charId).skill : null, img = null;
-    if (k) { try { img = k.icon ? pix(k.icon, IP) : uiIcon('ckind:' + k.kind); } catch (e) { img = uiIcon('ckind:' + k.kind); } }
-    return (cskillCache[charId] = img);
+  function charSkillIcon(id) {
+    id = String(id || '');
+    if (cskillCache[id] !== undefined) return cskillCache[id];
+    var C = PA.CHARACTERS, cut = id.indexOf(':'), charId = cut >= 0 ? id.slice(0, cut) : id, slot = cut >= 0 ? +id.slice(cut + 1) : -1;
+    var c = C && C.has(charId) ? C.get(charId) : null, k = null, img = null, i;
+    if (c && slot >= 0) k = (C.skillByUid && C.skillByUid(c, slot)) || C.skillAt(c, slot);
+    else if (c) for (i = 0; i < 3 && !k; i++) if (c.skills[i] && c.skills[i].kind !== 'weapon') k = c.skills[i];
+    if (k && k.kind === 'weapon') img = uiIcon('skill:' + k.ref);
+    else if (k) { try { img = k.icon ? pix(k.icon, IP) : uiIcon('ckind:' + k.kind); } catch (e) { img = uiIcon('ckind:' + k.kind); } }
+    return (cskillCache[id] = img);
   }
   /*
    * 角色外觀預覽：把角色面向下方的站姿放大畫進 canvas（大廳的角色選擇用）。
@@ -990,6 +1008,7 @@
     init: function () {
       this.supply = buildSupplySprites();
       this.weapons = buildWeapons();
+      this.weaponsAlt = buildWeaponsAlt();
       this.grenade = buildGrenades();
       this.splats = buildSplats();
     },
@@ -1006,7 +1025,7 @@
     downed: function (colorIdx, chIdx) { var k = colorIdx + ':' + (chIdx || 0); return downedCache[k] || (downedCache[k] = genDowned(colorIdx, lookOf(chIdx))); },
     drawChar: drawChar,
     bats: bats,
-    weapons: null, grenade: null, supply: null, splats: null,
+    weapons: null, weaponsAlt: null, grenade: null, supply: null, splats: null,
     itemIcon: function (kind, sub) { if (!this.weapons) this.init(); return itemIcon(kind, sub); },
     drawIcon: function (canvas, kind, id) { if (!this.weapons) this.init(); drawIcon(canvas, kind, id); },
     S: S, POSES: POSES
