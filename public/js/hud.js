@@ -10,7 +10,7 @@
   var el = {}, last = {}, toastTimer = null, toastQ = [], comboTimer = null, hurtAlpha = 0, armorHitT = 0, infoT = 0, handlers = {};
   var JOIN_TEXT = PA.SOLO ? '開始對戰' : '快速加入', JOINING_TEXT = '加入中…';
   var SKILL_KEYS = ['Q', 'E', 'C'];      // 角色的主動技能（V0.7 起；數量看角色）
-  var REASON = { time: '時間到', score: '達到目標擊殺數', sequence: '完成全部武器輪替' };
+  var REASON = { time: '時間到', score: '達到目標擊殺數', sequence: '完成全部武器輪替', wiped: '全員倒下' };
 
   function set(id, v) { if (last[id] !== v) { last[id] = v; el[id].textContent = v; } }
   function width(id, frac) { var v = Math.round(Math.max(0, Math.min(1, frac)) * 1000) / 10; if (last[id + 'w'] !== v) { last[id + 'w'] = v; el[id].style.width = v + '%'; } }
@@ -426,15 +426,18 @@
       // ---- 對戰資訊：模式、地圖、時間、目標
       var mode = s.mode || null;
       set('hud-mode', (mode ? mode.name : '') + (s.mapName ? ' · ' + s.mapName : ''));
-      var ttxt, lowT = false;
+      var ttxt, lowT = false, zw = s.mstate === 1 && mode && mode.coop ? s.zw : null;   // 喪屍模式（V0.9）：[第幾波, 階段(0 休息 1 進行中), 剩幾隻, 休息剩幾秒, 撐了幾秒]
       if (s.mstate === 0) ttxt = '等待玩家';
+      else if (zw) ttxt = zw[0] > 0 ? '第 ' + zw[0] + ' 波' : '準備';
       else if (s.mstate === 2) ttxt = '結算';
       else if (s.left >= 0) { ttxt = clock(s.left); lowT = s.left <= 30; }
       else ttxt = '';
       set('hud-timer', ttxt);
       cls(el['hud-timer'], 'low', lowT);
       var goal = '';
-      if (mode && mode.scoreLimit) goal = '目標 ' + mode.scoreLimit + ' 擊殺';
+      if (zw) goal = (zw[1] === 1 ? '剩 ' + zw[2] + ' 隻' : (zw[0] > 0 ? '下一波 ' : '第一波 ') + Math.ceil(zw[3]) + ' 秒') + ' · 撐了 ' + clock(zw[4]);
+      else if (mode && mode.coop) goal = '撐得越久越好';
+      else if (mode && mode.scoreLimit) goal = '目標 ' + mode.scoreLimit + ' 擊殺';
       else if (mode && mode.timeLimit) goal = '時間到結算';
       if (mode && mode.damageMult && mode.damageMult !== 1) goal += ' · 傷害 ×' + mode.damageMult;
       set('hud-goal', goal);
@@ -483,7 +486,7 @@
 
     // ---------------------------------------------------------------- 排行榜
     board: function (roster, myId) {
-      var arr = Object.keys(roster || {}).map(function (k) { return roster[k]; });
+      var arr = Object.keys(roster || {}).map(function (k) { return roster[k]; }).filter(function (p) { return !p.npc; });   // 喪屍（V0.9）不上排行榜
       arr.sort(function (a, b) { return b.kills - a.kills || a.deaths - b.deaths || a.id - b.id; });
       var list = el['hud-board-list']; list.textContent = '';
       var shown = arr.slice(0, 8), myRank = -1, i, online = 0;
@@ -514,9 +517,11 @@
       if (!on || !d) return;
       var table = d.table || [], wname = '', i, mode = d.mode || null;
       for (i = 0; i < table.length; i++) if (table[i][0] === d.winner) wname = String(table[i][1]);
-      el['hud-end-title'].textContent = d.winner ? (d.winner === d.myId ? '你贏了這一回合' : (wname || '玩家' + d.winner) + ' 獲勝') : '回合結束，沒有贏家';
-      cls(el['hud-end-title'], 'win', !!d.winner && d.winner === d.myId);
-      el['hud-end-sub'].textContent = (mode ? mode.name + ' · ' : '') + (REASON[d.reason] || '回合結束');
+      var coop = !!(mode && mode.coop), zw = d.zw || null;
+      if (coop) el['hud-end-title'].textContent = zw ? '撐到第 ' + zw[0] + ' 波' : '全員倒下';    // 喪屍模式（V0.9）：沒有贏家，比撐到第幾波、撐了多久
+      else el['hud-end-title'].textContent = d.winner ? (d.winner === d.myId ? '你贏了這一回合' : (wname || '玩家' + d.winner) + ' 獲勝') : '回合結束，沒有贏家';
+      cls(el['hud-end-title'], 'win', !coop && !!d.winner && d.winner === d.myId);
+      el['hud-end-sub'].textContent = (mode ? mode.name + ' · ' : '') + (REASON[d.reason] || '回合結束') + (coop && zw ? ' · 存活 ' + clock(zw[1]) : '');
       var tb = el['hud-end-list']; tb.textContent = '';
       for (i = 0; i < table.length; i++) {
         var r = table[i], tr = document.createElement('tr');

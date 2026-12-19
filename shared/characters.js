@@ -37,6 +37,8 @@
  *     V0.8（巫妖）：head 'crown' = 骷髏頭戴著殘缺的王冠（眼窩裡的火是 accent 的顏色、王冠是 hair 的顏色、骨頭是 skin 的顏色）、
  *             robe true = 破舊的長袍（寬肩、寬袖、拖在身後的破下襬，蓋住腳；袍子是 coat 的顏色、內襯與滾邊是 lining 的顏色）、
  *             float true = 離地漂浮移動（沒有腳步，整個人浮在半空中上下晃，影子留在地上）
+ *     V0.9（喪屍）：head 'rot' = 腐爛的頭（皮膚是 skin、殘留的頭髮是 hair、眼睛的光是 accent 的顏色，嘴邊沾血）、
+ *             rags true = 破爛的衣服（外套上一個個破洞、血跡）、reach true = 兩手往前伸（喪屍的姿勢）
  *
  *   skills  主動技能清單（照順序放進 Q、E、C；最多 3 個，中間可以用 null 空一格）。每一個可以是：
  *     - 一個字串：沿用 shared/weapons.js 的技能（SKILLS 的 id，例如 'execute'、'dragon'、'flay'、'headshot'、'barrage'、'pound'、'rush'），
@@ -216,6 +218,9 @@
  *   test    true = 測試用角色：預設不會出現在角色選單，也不能帶進場。要開啟：
  *           伺服器設環境變數 PA_TEST_CHARS（見 README）；單機模式在網址加 &test。
  *   retired true = 已經退役：選不到、也帶不進場，只留著讓清單的編號不變（V0.7 的「預設角色」）。
+ *   npc     true = 電腦控制的敵人（V0.9 喪屍模式的喪屍）：選不到、帶不進場、不出現在角色選單和圖鑑的角色列表，
+ *           只由伺服器在喪屍模式放進場（server/zombies.js）。生命、移速、攻擊照這一筆的 stats、weapons、skills，
+ *           每一波的成長倍率在 shared/modes.js 的 zombie.horde。
  *
  * 所有判定（冷卻、命中、傷害、回復）都在伺服器；瀏覽器只照這份資料畫外觀、圖示和特效。
  */
@@ -227,8 +232,8 @@
 
   // 預設數值：和 shared/config.js 的 MAX_HP、BASE_SPEED、STAMINA_* 相同（V0.3 以前每個人都是這組）
   var BASE_STATS = { hp: 100, speed: 80, stamina: 100, staminaRegen: 24, staminaDrain: 36 };
-  var BASE_LOOK = { head: null, skin: null, hair: null, boots: null, pack: null, accent: null, build: 1, coat: null, longCoat: null, hoses: null, sheath: null, cape: null, lining: null, size: 1, plate: null, robe: null, float: null };
-  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown'];
+  var BASE_LOOK = { head: null, skin: null, hair: null, boots: null, pack: null, accent: null, build: 1, coat: null, longCoat: null, hoses: null, sheath: null, cape: null, lining: null, size: 1, plate: null, robe: null, float: null, rags: null, reach: null };
+  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot'];
   // 每一種技能的欄位與預設值
   var KINDS = {
     dash: { speed: 440, distance: 110, damage: 0, hitRadius: 11, knockback: 260, stun: 0.2, pierce: false, recover: 0.15 },
@@ -733,6 +738,44 @@
         recover: 0.2,           // 落地後的硬直
         icon: ['..pppp......', '.p....p.....', 'p..ww..p....', 'p.w..w.p....', 'p..ww..pcc..', '.p....pc..c.', '..ppppc.ww.c', '......c.ww.c', '......c....c', '.......c..c.', '........cc..', '............']
       }
+    },
+    /*
+     * ---- V0.9：喪屍模式的敵人（npc: true，玩家選不到；只在喪屍模式由伺服器放進場，見 server/zombies.js）----
+     * 每一波的血量、傷害、移速成長倍率在 shared/modes.js 的 zombie.horde；這裡是第 1 波的基本數值。
+     * 攻擊是普通的近戰武器（shared/weapons.js 的「撕咬」「抓撓」），所以盾、護甲、受擊硬直、擊殺效果全部照一般規則。
+     */
+    {
+      id: 'zombie', name: '普通喪屍', en: 'Walker', npc: true,
+      desc: '走得慢，靠近就抓住你咬下去；被咬到的人會被抓住一下、走不快。',
+      stats: { hp: 60, speed: 44, stamina: 100 },        // 生命 60；移速 = 基礎 80 × 0.55
+      weapons: ['zbite'],                                // 撕咬：慢、會抓住人（數值在 shared/weapons.js）
+      look: {
+        head: 'rot', rags: true, reach: true, build: 1.05,
+        skin: '#7f9a6a', hair: '#3b3428', accent: '#e8e070', coat: '#5a5f4a', boots: '#2c2a24', pack: '#4a4636'
+      }
+    },
+    {
+      id: 'infected', name: '特殊感染者', en: 'Infected', npc: true,
+      desc: '血比較少，但跑得很快；離你幾步遠就會直撲上來。',
+      stats: { hp: 35, speed: 104, stamina: 100 },       // 生命 35；移速 = 基礎 80 × 1.3（比走路快、比衝刺慢）
+      weapons: ['zclaw'],                                // 抓撓：快、傷害低
+      look: {
+        head: 'rot', rags: true, reach: true, build: 0.88,
+        skin: '#a7a89a', hair: '#1d1a18', accent: '#ff4b3a', coat: '#6a2a2a', boots: '#211c1c', pack: '#3a2424'
+      },
+      skills: [{
+        kind: 'dash', name: '直撲', en: 'Pounce', color: '#ff4b3a',
+        desc: '朝玩家直撲過去，撞到的人受到傷害並被撞開。',
+        cooldown: 2.6,          // 冷卻秒數
+        speed: 360,             // 撲出去的速度 px/秒
+        distance: 76,           // 最遠撲多遠
+        damage: 14,             // 撞到人的傷害
+        hitRadius: 10,          // 撞擊半徑
+        knockback: 150,         // 擊退
+        stun: 0.2,              // 撞到的人暈眩幾秒
+        recover: 0.45,          // 撲完後的硬直（落地喘一下，這時最好打）
+        icon: ['............', '.......rr...', '......rrrr..', '..rr.rrkkr..', '.rrrrrrkkrr.', 'rrrrrrrrrr..', '.rrrrrrrr...', '..rr..rr....', '.rr....rr...', 'rr......rr..', '............', '............']
+      }]
     }
     /*
      * 範例（拿掉註解就會多一個角色，大廳會自動出現；新角色只能加在最後）：
@@ -788,9 +831,10 @@
         coat: color(l.coat), longCoat: l.longCoat ? true : null, hoses: l.hoses ? true : null, sheath: color(l.sheath),
         cape: l.cape ? true : null, lining: color(l.lining),
         size: num(l.size, 1, 1, 1.5), plate: l.plate ? true : null,
-        robe: l.robe ? true : null, float: l.float ? true : null
+        robe: l.robe ? true : null, float: l.float ? true : null,
+        rags: l.rags ? true : null, reach: l.reach ? true : null
       },
-      test: !!raw.test, retired: !!raw.retired,
+      test: !!raw.test, retired: !!raw.retired, npc: !!raw.npc,
       weapons: weapons,
       weapon: weapons[0] || null,          // 第一把（進場時拿在手上；'hurl' 擲出去的就是它）
       skills: [null, null, null],          // Q / E / C；角色自己的技能是物件（kind 見上面），沿用 weapons.js 的技能是 { kind: 'weapon', ref }
@@ -1086,9 +1130,9 @@
   var BASE = byId['default'];
   // 新配置、還沒選過角色的人用哪一個（一定要是正式角色：不是測試用、也沒有退役）
   var DEFAULT_ID = 'vampire';
-  if (!byId[DEFAULT_ID] || byId[DEFAULT_ID].test || byId[DEFAULT_ID].retired) {
+  if (!byId[DEFAULT_ID] || byId[DEFAULT_ID].test || byId[DEFAULT_ID].retired || byId[DEFAULT_ID].npc) {
     DEFAULT_ID = null;
-    for (var di = 0; di < list.length && !DEFAULT_ID; di++) if (!list[di].test && !list[di].retired) DEFAULT_ID = list[di].id;
+    for (var di = 0; di < list.length && !DEFAULT_ID; di++) if (!list[di].test && !list[di].retired && !list[di].npc) DEFAULT_ID = list[di].id;
     if (!DEFAULT_ID) throw new Error('至少要有一個正式角色');
   }
 
@@ -1101,7 +1145,7 @@
    */
   var testOn = false;
   function enableTest(on) { testOn = !!on; return testOn; }
-  function allowed(id, test) { return has(id) && !byId[id].retired && (!byId[id].test || (test === undefined ? testOn : !!test)); }
+  function allowed(id, test) { return has(id) && !byId[id].retired && !byId[id].npc && (!byId[id].test || (test === undefined ? testOn : !!test)); }
   function visible(test) { return list.filter(function (c) { return allowed(c.id, test); }); }
   // 找不到（角色被拿掉了、資料壞掉）回基礎體格：只有畫面和測試相容房會遇到，配置一律先經過 weapons.js 的 Loadout.normalize 換成正式角色
   function get(id) { return has(id) ? byId[id] : BASE; }

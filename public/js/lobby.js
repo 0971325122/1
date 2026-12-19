@@ -41,8 +41,8 @@
   function weaponUsers(id) { return charList().filter(function (c) { return (c.weapons || []).indexOf(id) >= 0; }).map(function (c) { return c.name; }); }
   function skillUsers(id) { return charList().filter(function (c) { return (c.skills || []).some(function (k) { return k && k.kind === 'weapon' && k.ref === id; }); }).map(function (c) { return c.name; }); }
   var TABS = ['play', 'loadout', 'codex', 'board', 'profile'];
-  var SORTS = [['kills', '擊殺'], ['kd', 'K/D'], ['streak', '最高連殺'], ['wins', '勝場'], ['xp', '等級']];
-  var REASONS = { time: '時間到', score: '達到擊殺目標', sequence: '完成武器序列' };      // sequence：V0.7 拿掉的武器輪替模式，舊的對戰紀錄還看得到
+  var SORTS = [['kills', '擊殺'], ['kd', 'K/D'], ['streak', '最高連殺'], ['wins', '勝場'], ['xp', '等級'], ['wave', '最高波數']];   // 最高波數：喪屍模式（V0.9）
+  var REASONS = { time: '時間到', score: '達到擊殺目標', sequence: '完成武器序列', wiped: '全員倒下' };      // sequence：V0.7 拿掉的武器輪替模式，舊的對戰紀錄還看得到
 
   var S = {
     tab: 'play', mode: 'ffa', map: '',
@@ -608,6 +608,13 @@
   }
   function modeFacts(m) {
     var f = [];
+    if (m.coop) {                                       // 喪屍模式（V0.9）：合作打電腦，沒有勝負
+      f.push('所有玩家同一隊，互相打不到');
+      f.push('喪屍一波一波出現，每波更多、更強');
+      f.push('倒下 ' + (m.respawn || CFG.RESPAWN_TIME) + ' 秒後復活，全員同時倒下就結束');
+      f.push('比撐到第幾波、撐了多久');
+      return f;
+    }
     if (m.timeLimit) f.push('時間 ' + clock(m.timeLimit));
     if (m.scoreLimit) f.push('先到 ' + m.scoreLimit + ' 次擊殺獲勝');
     else f.push('時間到時擊殺最多的人獲勝');
@@ -1033,16 +1040,17 @@
     });
     var meIdx = mine.length === 1 ? mine[0] : -1;
     if (!rows.length) add(body, h('div', 'lb-empty', '還沒有任何對戰紀錄。打完第一場，排行榜才會有人。'));
-    else add(body, table(['#', '玩家', '稱號', '等級', '擊殺', '死亡', 'K/D', '最高連殺', '場數', '勝場'], rows.map(function (r, i) {
+    else add(body, table(['#', '玩家', '稱號', '等級', '擊殺', '死亡', 'K/D', '最高連殺', '場數', '勝場', '最高波數'], rows.map(function (r, i) {
       return { cls: i === meIdx ? 'me' : null,
-        cells: [r.rank, r.name, r.title || '', r.level, r.kills, r.deaths, num(r.kd, 2), r.bestStreak, r.matches, r.wins] };
+        cells: [r.rank, r.name, r.title || '', r.level, r.kills, r.deaths, num(r.kd, 2), r.bestStreak, r.matches, r.wins, r.bestWave || 0] };
     })));
 
     add(body, h('div', 'lb-group-title', '最近的比賽'));
     var ms = Array.isArray(res.matches) ? res.matches : [];
     if (!ms.length) add(body, h('div', 'lb-empty', '還沒有打完的比賽。'));
     else add(body, table(['時間', '模式', '地圖', '結束原因', '時長', '勝者', '人數'], ms.map(function (m) {
-      return [dateText(m.endedAt), modeName(m.mode), mapName(m.map), REASONS[m.reason] || '', clock(m.duration), m.winner || '（沒有勝者）', Array.isArray(m.players) ? m.players.length : ''];
+      var coop = m.wave > 0 || m.reason === 'wiped';                     // 喪屍模式（V0.9）：勝者那一欄寫撐到第幾波
+      return [dateText(m.endedAt), modeName(m.mode), mapName(m.map), REASONS[m.reason] || '', clock(m.duration), coop ? '撐到第 ' + (m.wave || 0) + ' 波' : (m.winner || '（沒有勝者）'), Array.isArray(m.players) ? m.players.length : ''];
     })));
   }
 
@@ -1079,7 +1087,7 @@
 
     var grid = h('div', 'lb-statgrid');
     add(grid, statBox('總擊殺', p.kills), statBox('總死亡', p.deaths), statBox('K/D', num(p.kd, 2)), statBox('最高連殺', p.bestStreak),
-      statBox('遊玩時間', playTime(p.playSeconds)), statBox('場數', p.matches), statBox('勝場', p.wins));
+      statBox('遊玩時間', playTime(p.playSeconds)), statBox('場數', p.matches), statBox('勝場', p.wins), statBox('最高波數', p.bestWave || 0));
     add(body, grid);
 
     add(body, h('div', 'lb-group-title', '最常使用的 Loadout'));

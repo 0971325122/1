@@ -111,7 +111,7 @@ function killsOf(room) { let k = 0; for (const p of room.players.values()) k += 
       const p = open({ bots: 1 }, { mode, map: 'base' });
       assert(p.res.ok && p.res.mode === mode && p.res.map === 'base', mode + ' 加入失敗');
     }
-    return '五種模式都能開，亂填的地圖改成 ' + o.res.map;
+    return MODES.order.length + ' 種模式都能開，亂填的地圖改成 ' + o.res.map;
   });
 
   await test('每個 tick 送一份快照給玩家，而且是複製的（改快照不會改到房間）', () => {

@@ -160,8 +160,8 @@ class Store {
   profile(id) {
     const p = this.q('SELECT id, pid, name, title, active_loadout, created_at FROM players WHERE id = ?').get(id);
     if (!p) return null;
-    const s = this.q('SELECT kills, deaths, best_streak, play_seconds, matches, wins, xp FROM player_stats WHERE player_id = ?').get(id)
-      || { kills: 0, deaths: 0, best_streak: 0, play_seconds: 0, matches: 0, wins: 0, xp: 0 };
+    const s = this.q('SELECT kills, deaths, best_streak, play_seconds, matches, wins, xp, best_wave FROM player_stats WHERE player_id = ?').get(id)
+      || { kills: 0, deaths: 0, best_streak: 0, play_seconds: 0, matches: 0, wins: 0, xp: 0, best_wave: 0 };
     const level = PROGRESS.levelOf(s.xp);
     const weapons = this.q('SELECT weapon, kills, uses FROM weapon_stats WHERE player_id = ? ORDER BY kills DESC, uses DESC').all(id)
       .map(r => ({ id: r.weapon, kills: r.kills, uses: r.uses }));
@@ -179,6 +179,7 @@ class Store {
       level, xp: s.xp, xpLevel: PROGRESS.xpForLevel(level), xpNext: PROGRESS.xpForLevel(level + 1),
       kills: s.kills, deaths: s.deaths, kd: s.deaths ? Math.round(s.kills / s.deaths * 100) / 100 : s.kills,
       bestStreak: s.best_streak, playSeconds: s.play_seconds, matches: s.matches, wins: s.wins,
+      bestWave: s.best_wave || 0,
       weapons, modes, loadouts,
       active: Math.min(p.active_loadout, Math.max(0, loadouts.length - 1)),
       favLoadout: fav ? { slot: fav.slot, name: fav.name, uses: fav.uses } : null,
@@ -187,8 +188,8 @@ class Store {
   }
 
   /*
-   * 排行榜：只列出資料庫裡真的有對戰紀錄的玩家（至少一次擊殺或死亡）。沒有人就回傳空陣列。
-   * sort: kills | kd | streak | wins | xp
+   * 排行榜：只列出資料庫裡真的有對戰紀錄的玩家（至少一次擊殺或死亡，或玩過喪屍模式）。沒有人就回傳空陣列。
+   * sort: kills | kd | streak | wins | xp | wave（V0.9 喪屍模式撐到的最高波數）
    */
   leaderboard(sort, limit) {
     const order = {
@@ -196,25 +197,27 @@ class Store {
       kd: '(CAST(s.kills AS REAL) / MAX(s.deaths, 1)) DESC, s.kills DESC',
       streak: 's.best_streak DESC, s.kills DESC',
       wins: 's.wins DESC, s.kills DESC',
-      xp: 's.xp DESC, s.kills DESC'
+      xp: 's.xp DESC, s.kills DESC',
+      wave: 's.best_wave DESC, s.kills DESC'
     }[sort] || 's.kills DESC, s.deaths ASC';
     limit = Math.max(1, Math.min(50, int(limit) || 20));
     return this.db.prepare(
-      'SELECT p.name, p.title, s.kills, s.deaths, s.best_streak, s.matches, s.wins, s.xp ' +
+      'SELECT p.name, p.title, s.kills, s.deaths, s.best_streak, s.matches, s.wins, s.xp, s.best_wave ' +
       'FROM player_stats s JOIN players p ON p.id = s.player_id ' +
-      'WHERE s.kills > 0 OR s.deaths > 0 ORDER BY ' + order + ', p.id ASC LIMIT ?'
+      'WHERE s.kills > 0 OR s.deaths > 0 OR s.best_wave > 0 ORDER BY ' + order + ', p.id ASC LIMIT ?'
     ).all(limit).map((r, i) => ({
       rank: i + 1, name: r.name, title: r.title, kills: r.kills, deaths: r.deaths,
       kd: r.deaths ? Math.round(r.kills / r.deaths * 100) / 100 : r.kills,
-      bestStreak: r.best_streak, matches: r.matches, wins: r.wins, level: PROGRESS.levelOf(r.xp)
+      bestStreak: r.best_streak, matches: r.matches, wins: r.wins, level: PROGRESS.levelOf(r.xp),
+      bestWave: r.best_wave || 0
     }));
   }
 
   recentMatches(limit) {
     limit = Math.max(1, Math.min(20, int(limit) || 10));
-    return this.q('SELECT mode, map, reason, duration, ended_at, winner_name, players FROM matches ORDER BY id DESC LIMIT ?').all(limit).map(r => {
+    return this.q('SELECT mode, map, reason, duration, ended_at, winner_name, players, wave FROM matches ORDER BY id DESC LIMIT ?').all(limit).map(r => {
       let players = []; try { players = JSON.parse(r.players); } catch (e) { players = []; }
-      return { mode: r.mode, map: r.map, reason: r.reason, duration: r.duration, endedAt: r.ended_at, winner: r.winner_name, players };
+      return { mode: r.mode, map: r.map, reason: r.reason, duration: r.duration, endedAt: r.ended_at, winner: r.winner_name, players, wave: r.wave || 0 };
     });
   }
 
@@ -266,21 +269,26 @@ class Store {
 
   /*
    * 把房間算出來的統計增量寫進資料庫。delta 來自 Room.flushStats()：
-   *   { pid(資料庫編號), mode, kills, deaths, bestStreak, seconds, weaponKills{id:n}, weaponUses{id:n}, match, win }
+   *   { pid(資料庫編號), mode, kills, deaths, bestStreak, seconds, weaponKills{id:n}, weaponUses{id:n}, match, win, wave(喪屍模式) }
    * 回傳這次新解鎖的項目。
+   * V0.9 合作模式（喪屍模式，模式資料的 coop）：打倒的是喪屍不是人，所以擊殺、死亡、連殺、武器擊殺數只記在那個模式自己的統計（mode_stats），
+   *   不算進總擊殺、K/D、最高連殺和稱號；場數、遊玩時間照算；最高波數（best_wave）取最大值；經驗值 = 場數 × match + 撐到的波數 × wave。
    */
   addStats(d) {
     if (!d || !Number.isInteger(d.pid)) return null;
     const id = d.pid;
     if (!this.q('SELECT 1 AS x FROM players WHERE id = ?').get(id)) return null;
     const kills = int(d.kills), deaths = int(d.deaths), secs = int(d.seconds), match = d.match ? 1 : 0, win = d.win ? 1 : 0;
-    const xp = kills * PROGRESS.XP.kill + match * PROGRESS.XP.match + win * PROGRESS.XP.win;
+    const coop = !!(MODES.get(d.mode) && MODES.get(d.mode).coop), wave = coop ? int(d.wave) : 0;
+    const xp = coop ? match * PROGRESS.XP.match + wave * PROGRESS.XP.wave
+      : kills * PROGRESS.XP.kill + match * PROGRESS.XP.match + win * PROGRESS.XP.win;
+    const pk = coop ? 0 : kills, pd = coop ? 0 : deaths, ps = coop ? 0 : int(d.bestStreak);      // 算進總數的擊殺、死亡、連殺
     this.db.exec('BEGIN');
     try {
       this.q('INSERT OR IGNORE INTO player_stats (player_id) VALUES (?)').run(id);
       this.q('UPDATE player_stats SET kills = kills + ?, deaths = deaths + ?, best_streak = MAX(best_streak, ?), ' +
-        'play_seconds = play_seconds + ?, matches = matches + ?, wins = wins + ?, xp = xp + ? WHERE player_id = ?')
-        .run(kills, deaths, int(d.bestStreak), secs, match, win, xp, id);
+        'play_seconds = play_seconds + ?, matches = matches + ?, wins = wins + ?, xp = xp + ?, best_wave = MAX(best_wave, ?) WHERE player_id = ?')
+        .run(pk, pd, ps, secs, match, win, xp, wave, id);
       const mode = MODES.get(d.mode) ? d.mode : 'ffa';
       if (kills || deaths || match) {
         this.q('INSERT OR IGNORE INTO mode_stats (player_id, mode) VALUES (?, ?)').run(id, mode);
@@ -292,7 +300,7 @@ class Store {
         if (!/^[a-z_]{1,24}$/.test(w)) continue;
         this.q('INSERT OR IGNORE INTO weapon_stats (player_id, weapon) VALUES (?, ?)').run(id, w);
         this.q('UPDATE weapon_stats SET kills = kills + ?, uses = uses + ? WHERE player_id = ? AND weapon = ?')
-          .run(int((d.weaponKills || {})[w]), int((d.weaponUses || {})[w]), id, w);
+          .run(coop ? 0 : int((d.weaponKills || {})[w]), int((d.weaponUses || {})[w]), id, w);
       }
       this.q('UPDATE players SET last_seen = ? WHERE id = ?').run(nowSec(), id);
       this.db.exec('COMMIT');
@@ -329,9 +337,9 @@ class Store {
   recordMatch(s) {
     if (!s) return;
     const players = (s.players || []).slice(0, 16).map(p => ({ name: p.name, kills: int(p.kills), deaths: int(p.deaths) }));
-    this.q('INSERT INTO matches (room, mode, map, reason, duration, ended_at, winner_id, winner_name, players) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    this.q('INSERT INTO matches (room, mode, map, reason, duration, ended_at, winner_id, winner_name, players, wave) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .run(String(s.room), String(s.mode), String(s.map), String(s.reason), int(s.duration), nowSec(),
-        s.winner && Number.isInteger(s.winner.pid) ? s.winner.pid : null, s.winner ? s.winner.name : null, JSON.stringify(players));
+        s.winner && Number.isInteger(s.winner.pid) ? s.winner.pid : null, s.winner ? s.winner.name : null, JSON.stringify(players), int(s.wave));
   }
 
   close() { try { this.db.close(); } catch (e) { /* 已經關了 */ } this.enabled = false; }

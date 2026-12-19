@@ -287,7 +287,7 @@ class Bot {
   // ---------------------------------------------------------------- 感知
   canSee(q, now) {
     const p = this.p, room = this.room;
-    if (!q.alive || q === p || q.gone) return false;
+    if (!q.alive || q === p || q.gone || room.ally(p, q)) return false;      // 隊友（V0.9 喪屍模式：真人和電腦對手同一隊）不是目標
     const dx = q.x - p.x, dy = q.y - p.y;
     if (p.flashUntil > now) {                                         // 被閃到：只看得到很近的人
       const hd = THROWABLES.flash.hideDist;
@@ -309,7 +309,7 @@ class Bot {
   perceive(now) {
     const p = this.p;
     const vis = [];
-    for (const q of this.room.players.values()) if (this.canSee(q, now)) vis.push(q);
+    for (const q of this.room.players.values()) if (this.canSee(q, now)) vis.push(q);      // canSee 不算隊友（V0.9 喪屍模式）
     this.visible = vis;
     // 目標：還看得到的話繼續打同一個人；否則挑最近的（血少的人稍微優先）
     let best = null, bestS = Infinity;
@@ -642,7 +642,7 @@ class Bot {
       case 'dread': return dist <= k.radius * 0.85 ? { move: { dir: this.awayDir(Math.atan2(q.y - p.y, q.x - p.x)) } } : null;
       case 'tether': {                                    // 要串得到兩個人以上才放
         let n = 0;
-        for (const o of room.players.values()) if (o !== p && o.alive && !o.air && Math.hypot(o.x - q.x, o.y - q.y) <= k.radius) n++;
+        for (const o of room.players.values()) if (o !== p && o.alive && !o.air && !room.ally(p, o) && Math.hypot(o.x - q.x, o.y - q.y) <= k.radius) n++;
         return n >= 2 && dist <= k.range + k.radius * 0.4 ? { move: null } : null;
       }
     }
@@ -732,7 +732,7 @@ class Bot {
       let best = null, bestD = Infinity;
       if (this.rnd() < this.L.hunt) {
         for (const q of room.players.values()) {
-          if (q === p || !q.alive || q.gone) continue;
+          if (q === p || !q.alive || q.gone || room.ally(p, q)) continue;
           const d = Math.hypot(q.x - p.x, q.y - p.y);
           if (d < bestD) { bestD = d; best = q; }
         }
@@ -871,4 +871,4 @@ function pickLoadout(rnd, i) {
   return Loadout.normalize(JSON.parse(JSON.stringify(a)));
 }
 
-module.exports = { Bot, Nav, LEVELS, LEVEL_IDS, ARCHETYPES, NAMES, NAME_PREFIX, BAND, pickLoadout, segClear };
+module.exports = { Bot, Nav, CELL, LEVELS, LEVEL_IDS, ARCHETYPES, NAMES, NAME_PREFIX, BAND, pickLoadout, segClear };

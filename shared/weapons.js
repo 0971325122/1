@@ -32,6 +32,7 @@
  *   42    硬血長矛：吸血鬼的第三把專屬近戰武器（charOnly；V0.8.1）——被動「杯中滿溢」生效才能用
  *   43    角色技能：R 的終結技（V0.8.1，吸血鬼的開幕；只當作事件代號）
  *   44    角色技能：血液擴散的炸開與血霧（V0.8.1；只當作事件代號。它在 E 那一格，但 E 跟著武器變，所以自己一個代號）
+ *   45~46 喪屍模式的敵人的攻擊（V0.9，charOnly）：45 撕咬（普通喪屍）、46 抓撓（特殊感染者）。玩家拿不到
  * 技能代號的 ofKind（V0.8.1）：這個代號固定是哪一種角色技能（擊殺訊息、特效照它找技能，不看格子）
  *
  * 時間單位：秒；距離單位：像素；角度單位：度（arc、spread）
@@ -56,6 +57,7 @@
  *   guards  盾擋得住哪幾種攻擊（V0.8.1）：'bullet' 子彈、'melee' 近戰普攻、'skill' 技能、'explosion' 爆炸、'grab' 抓取；
  *           沒寫 = 全部都擋（防暴盾）。不在清單裡的攻擊當作沒有盾：不減傷、照樣擊退和暈眩
  * 近戰選用：leech 吸血——每造成 1 點傷害回復多少生命（0.15 = 造成的傷害的 15%；零頭會留著湊下一點）
+ *           grip 抓住（V0.9 喪屍的撕咬）——{ time 幾秒, slow 這段時間移動速度減少多少（0.45 = −45%）}：打中的人被抓住一下、走不快（舉盾擋下就沒有）
  * 共通：crit 暴擊率（沒寫就用 CFG.CRIT_CHANCE）| moveMult 持有時的移動速度倍率
  */
 (function (root, factory) {
@@ -279,7 +281,24 @@
     },
     // ------------------------------------------------------------ 43：R 的終結技（V0.8.1）；44：血液擴散的炸開與血霧（V0.8.1）——只當作事件代號
     { id: 'char_skill_r', name: '角色技能', type: 'skill', skill: 'charskill', slot: 4, ofKind: 'opening' },
-    { id: 'char_skill_diffuse', name: '角色技能', type: 'skill', skill: 'charskill', slot: 1, ofKind: 'diffuse' }
+    { id: 'char_skill_diffuse', name: '角色技能', type: 'skill', skill: 'charskill', slot: 1, ofKind: 'diffuse' },
+    // ------------------------------------------------------------ 45~46：喪屍模式的敵人的攻擊（V0.9）。charOnly 是 npc 角色，玩家拿不到、配置和圖鑑都看不到。
+    // 每一波的傷害成長倍率在 shared/modes.js 的 zombie.horde（damageGrowth），這裡是第 1 波的數值。
+    // 45 撕咬：普通喪屍。出手慢（看得到牠撲過來），咬到會抓住你一下（grip：0.7 秒內移動速度 −45%）
+    {
+      id: 'zbite', name: '撕咬', type: 'melee', key: 0, charOnly: 'zombie', trait: '喪屍專屬・抓住',
+      damage: 10, range: 12, arc: 100, cooldown: 1.1, windup: 0.32, active: 0.1,
+      knockback: 0, stun: 0, moveMult: 1.0, swingMoveMult: 0.35, crit: 0,
+      grip: { time: 0.7, slow: 0.45 },
+      arcColor: '#9cc26a'
+    },
+    // 46 抓撓：特殊感染者。出手快、傷害低（主要的傷害是 Q「直撲」，在 shared/characters.js）
+    {
+      id: 'zclaw', name: '抓撓', type: 'melee', key: 0, charOnly: 'infected', trait: '喪屍專屬・快速',
+      damage: 6, range: 12, arc: 110, cooldown: 0.45, windup: 0.08, active: 0.06,
+      knockback: 30, stun: 0, moveMult: 1.0, swingMoveMult: 0.8, crit: 0,
+      arcColor: '#ff4b3a'
+    }
   ];
   var WIDX = {};
   WEAPONS.forEach(function (w, i) { w.idx = i; WIDX[w.id] = i; });

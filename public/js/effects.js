@@ -719,6 +719,26 @@ FX.crack(x, y);
       for (var i = 0; i < 30; i++) { var a = rnd(0, 6.283), d = rnd(2, 10); spawn('spark', x + Math.cos(a) * d, y + Math.sin(a) * d * 0.6 + 3, Math.cos(a) * 12, -rnd(50, 170), rnd(0.4, 0.9), 1.5, CRIMSON[(Math.random() * 4) | 0], i & 1); }
     },
 
+    // ---------------------------------------------------------------- 喪屍模式 V0.9
+    // 喪屍從地裡爬出來：地面裂開、泥土往上噴，一圈帶顏色（喪屍的 accent）的瘴氣
+    zombieRise: function (x, y, col) {
+      if (!seen(x, y)) return;
+      FX.crack(x, y + 3);
+      FX.ring(x, y + 3, 2, 12, 0.35, col || '#9cc26a');
+      var n = q() === 0 ? 6 : 14, i, a;
+      for (i = 0; i < n; i++) {
+        a = rnd(0, 6.283);
+        spawn('dust', x + Math.cos(a) * rnd(1, 5), y + 3 + Math.sin(a) * rnd(1, 3), Math.cos(a) * rnd(10, 30), -rnd(20, 70), rnd(0.35, 0.7), 3, i % 3 === 0 ? '#4a3b2a' : '#6b5a40', i & 1);
+      }
+      for (i = 0; i < 5; i++) spawn('spark', x + rnd(-4, 4), y + rnd(-2, 4), rnd(-6, 6), -rnd(12, 30), rnd(0.4, 0.8), 1, col || '#9cc26a', false);
+    },
+    // 被普通喪屍咬住（減速中）：傷口濺血、一點綠色的腐氣
+    zombieBite: function (x, y, dir) {
+      if (!seen(x, y)) return;
+      for (var i = 0; i < 4; i++) { var a = dir + rnd(-0.8, 0.8), sp = rnd(15, 45); spawn('blood', x, y - 2, Math.cos(a) * sp, Math.sin(a) * sp - 10, rnd(0.2, 0.45), 3, bloodCol(), i === 0); }
+      spawn('spark', x + rnd(-2, 2), y - 3, rnd(-8, 8), -rnd(10, 25), rnd(0.3, 0.5), 1, '#9cc26a', false);
+    },
+
     // ---------------------------------------------------------------- 溫迪戈 V0.7.2：無止境的飢餓、主動的食人巫術（啃食）、超速進擊（盾擊）
     // 飢餓升級的那一下（lv = 升到第幾級）：血紅的光柱往上衝、一圈一圈往外擴、地面裂開，黑紅的碎屑往外噴；等級越高越大越兇
     hungerUp: function (x, y, lv) {

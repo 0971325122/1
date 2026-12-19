@@ -19,7 +19,8 @@
 - V0.7.2：溫迪戈更新：舉盾 220°、新被動「無止境的飢餓」（吃掉 3／5／9／14 人逐級成長）、E 主動食人巫術、C 超速進擊（`VERSION` 0.7.2）。使用者同意後 commit（`bc987c6`）並 push，2026-12-19 部署到 Render。`/healthz` 回報 0.7.2；主頁、`/?solo` 回 200，線上的 14 個靜態檔（index.html、shared、js、css）和本機一樣（用 Node 抓下來比對，沒有開瀏覽器）。
 
 - V0.8：正式角色「巫妖」（`VERSION` 0.8.0）。使用者說「部署 V0.8」後 commit（`bdf8f44`）並 push，2026-12-19 部署到 Render。`/healthz` 回報 0.8.0；主頁、`/?solo` 回 200，線上的 23 個靜態檔（index.html、css、js、shared）和本機一樣（用 Node 抓下來比對，沒有開瀏覽器）。這一行是部署後才補的，和 V0.8.1 一起 push。
-- V0.8.1：吸血鬼與溫迪戈平衡調整（`VERSION` 0.8.1）：溫迪戈舉盾 180°、只擋普攻和子彈，毀滅之戟加大加長；吸血鬼利爪削弱、夜宴的 E「血液擴散」、掉階 10 秒、減益 14 秒、第四階段「杯中滿溢」（硬血甲冑、硬血長矛、R 開幕）。需求沒寫的數字列給使用者確認，使用者回「照這版定」（2026-12-19）；使用者同意後 commit 並 push（2026-12-19）。
+- V0.8.1：吸血鬼與溫迪戈平衡調整（`VERSION` 0.8.1）：溫迪戈舉盾 180°、只擋普攻和子彈，毀滅之戟加大加長；吸血鬼利爪削弱、夜宴的 E「血液擴散」、掉階 10 秒、減益 14 秒、第四階段「杯中滿溢」（硬血甲冑、硬血長矛、R 開幕）。需求沒寫的數字列給使用者確認，使用者回「照這版定」（2026-12-19）；使用者同意後 commit（`06bc724`）並 push，2026-12-19 部署到 Render。`/healthz` 回報 0.8.1；主頁、`/?solo`、`/solo/sim.js` 回 200，線上的 23 個靜態檔（index.html、css、js、shared）和 commit 裡的一樣（用 Node 抓下來比對，沒有開瀏覽器）。這一行是部署後才補的，和 V0.9 一起 push。
+- V0.9：新模式「喪屍模式」（合作 PvE、無盡波次；`VERSION` 0.9.0）。需求沒寫的數字列給使用者，使用者回「照這版定」；使用者說「PUSH」後 commit 並 push（2026-12-19）。
 
 ## 線上與部署
 
@@ -55,6 +56,19 @@
   - 協定：`cs` 事件第 6 欄是 uid；快照給自己的多 `cdu`／`cfu`／`em`／`emu`／`fz`／`fzu`。
   - 新 kind：`empower`／`transfuse`／`frenzy`。槍的新欄位：`noAmmo`、`stream`。武器代號 35 = 夜宴、36 = 流血；旗標 `EMPOWER`／`FRENZY`／`BLEED`。
 - 武器輪替模式 V0.7 拿掉（`shared/modes.js` 只留 `retired` 名字給舊紀錄）；近戰競技把角色的槍拿掉，一把都不剩給拳頭。地圖的武器刷新點留著但 `setupMap` 跳過。
+
+## 喪屍模式（V0.9）
+
+- 使用者的原話在下面的「V0.9 需求（使用者原話）」。需求沒寫的數字和細節都是製作端定的，清單在 `CHANGELOG.md` 的 V0.9 最後；列給使用者後，使用者回「照這版定」，**已確認**。
+- 資料：`shared/modes.js` 的 `zombie`（模式新欄位 `coop`、`respawn`、`minPlayers`、`horde`）；`shared/characters.js` 清單最後的 `zombie`（5）、`infected`（6），`npc: true`（選不到、`allowed()`／`visible()` 排除），外觀 `head: 'rot'`／`rags`／`reach`；`shared/weapons.js` 的 `zbite`（45，`grip`）、`zclaw`（46）；`shared/progress.js` 的 `XP.wave`。
+- 伺服器：
+  - `server/zombies.js`（新）：`Horde`（波次、出喪屍的地點、`countOf`／`specialOf`／`growth`）、`Field`（多起點 Dijkstra 距離場，格子用 `bots.js` 的 `Nav`）、每隻喪屍的操作（`think`）。
+  - `server/room.js`：喪屍是 `addPlayer(…, { npc, zid })` 加進來的玩家（`p.zb = 1`、`p.bot = true`，編號從 `maxPlayers + 1` 起，倒下後 `respawnAt = Infinity` 留著名額重複用，不送快照）；`this.nz` 讓 `size`／`full` 不算喪屍。`ally(a, b)`、`allyOwner(oid, osid, q)`：**所有找目標的地方都先問它**（之後加新技能要記得），`damage()` 開頭也擋一次（回傳 3）。全員倒下 → `endMatch(…, 'wiped')`；`flushStats` 多交 `wave`（`p.zw` 在每一波開始時記給在場的人）。連殺事件喪屍一律 0。
+  - `server/store.js`：`best_wave`、`sort=wave`；喪屍模式的擊殺、死亡、連殺、武器擊殺不加進總數。`server/migrations/008_zombie_wave.sql`。
+  - `server/bots.js`：`canSee`、拉人、找目標都跳過隊友（單機的電腦在喪屍模式是隊友）。
+  - 測試指令：`zspawn`（`{ x, y, kind, aim }` 回傳 `{ id }`）、`zfreeze`（`{ on }`）、`zclear`、`wave`（`{ n }`）、`zhp`（`{ id, hp }`）。
+- 協定：事件 `zw`、快照 `zw`、名單第 8 欄（1 = 喪屍）、喪屍模式的 `end` 第 6 欄 `[波數, 秒數]`，格式寫在 `server/zombies.js` 開頭。
+- 畫面：`game.js`（`isNpc`、喪屍不標名字不上擊殺訊息、`zw` 提示、`spawn` 的 `FX.zombieRise`、撕咬的 `FX.zombieBite`）；`hud.js`（波次、`wiped`、結算標題、記分板排除喪屍）；`render.js`（`zombieMaxHp` 跟著波數畫血條、不標名字）；`sprites.js`（`rot` 頭、`rags`、`reach`、屍體、武器 45／46）；`lobby.js`（最高波數的排序和欄、`modeFacts` 的 coop）；`solo.js`（電腦是隊友的說明）。
 
 ## 吸血鬼與溫迪戈平衡調整（V0.8.1）
 
@@ -155,6 +169,8 @@
 
 ## 測試
 
+- V0.9 起十五套加地圖檢查，多的是 `test/v09-zombie.js`（`npm run test:zombie`，22 項）。資料庫結構版本 8（`v02-systems.js` 的 Migration 那幾項跟著改）。
+- V0.9 的項數：前面各套不變，加上喪屍 22；整套除了 Windows 上已知的 3 項都過。`v02-systems.js` 改了模式清單（多 `zombie`）、排行榜那一列（多 `bestWave`）、資料庫結構版本 8；`solo-sim.js` 的「五種模式」改成照清單數。
 - V0.8.1 起十四套加地圖檢查，多的是 `test/v081-balance.js`（`npm run test:balance`，18 項）。測試指令 `blood` 多 `keep`、`hb`。
 - V0.8 起十三套加地圖檢查，多的是 `test/v08-lich.js`（`npm run test:lich`，29 項）。測試指令多 `mark`（`{ n }` 咒印層數）、`set`（`{ i }` 第幾套）、`shade`（`{ hp, down, t, up }`）。
 - `npm test`（`test/run-all.js`，V0.7.2 起十二套加地圖檢查；V0.4.1 多的是 `test/v041-blade.js`，V0.5 多的是 `test/v05-vampire.js`，V0.6 多的是 `test/v06-wendigo.js`，V0.7.1 多的是 `test/v071-vampire.js`（`npm run test:vampire2`），V0.7.2 多的是 `test/v072-wendigo.js`（`npm run test:wendigo2`））。
@@ -165,6 +181,23 @@
 - 伺服器每條連線每秒最多收 40 筆非輸入的訊息，超過的直接丟掉、不回應。測試一口氣送很多訊息（例如把每個武器代號各切一次）會讓後面的呼叫「伺服器沒有回應」；V0.8 武器代號變成 42 個時遇過，`v02-systems.js` 改成分批送。之後再加武器代號要留意。
 - `v02-combat.js` 的「施放者中途死亡：技能中止，目標只吃到已經發生的那幾下」靠固定等待 0.52 秒抓時機，整套一起跑時偶爾會不過（V0.4.2 遇過一次，單獨重跑兩次都過）。遇到就單獨重跑 `npm run test:combat`。
 - 原本三套瀏覽器測試（`test/browser-sim.js`、`test/touch-sim.js`、`test/solo-client.js`，要 jsdom、@napi-rs/canvas、Playwright）仍是 V0.2 規則，沒改寫也沒跑。
+
+## V0.9 需求（使用者原話）
+
+> PIXEL ARENA：新增遊戲模式「喪屍模式」。
+> - 合作 PvE：房間裡的玩家同一隊，互相不會傷到，一起對抗電腦控制的喪屍。
+> - 無盡波次：喪屍一波一波從地圖邊緣和各處出現，每波數量更多。沒有終點，比撐到第幾波、撐了多久。
+> - 初版只有兩種喪屍：
+>   - 普通喪屍：走得慢，近身抓咬。
+>   - 特殊感染者：跑得快、血較少，會直撲玩家。
+> - 玩家死亡後 15 秒復活。所有玩家同時處於死亡狀態時遊戲結束，顯示結算（波數、存活時間、每人擊殺數）。
+> - 沒有商店、沒有 Boss。角色、技能、裝備、地圖物品照一般模式。
+> - 喪屍會找路繞過牆和掩體，追最近的玩家。擊殺喪屍同樣能觸發角色的擊殺類效果（例如溫迪戈的食人巫術、吸血鬼的血宴）。
+> - 排行榜加一欄記錄最高波數。
+>
+> 數值（每波數量、喪屍血量與傷害、成長幅度）放進設定檔方便調整。完成後更新 README 和 CHANGELOG。
+
+- 製作端定的數字和細節（`CHANGELOG.md` 的 V0.9 最後那一份）列給使用者後，使用者回：「照這版定」。
 
 ## V0.8.1 需求（使用者原話）
 
@@ -408,6 +441,7 @@
 
 ## 還沒驗證
 
+- V0.9：製作端在瀏覽器開單機模式看過：大廳的喪屍模式和說明、HUD 的波次（第 N 波、剩幾隻、撐了多久、第一波倒數）、喪屍的外觀（放大看過普通喪屍和特殊感染者的四個方向，修了眼睛畫不出來、手太短）、電腦隊友打喪屍、被咬、全員倒下的結算畫面、15 秒後下一回合重新倒數，console 沒有錯誤；看的時候發現喪屍會播連殺，已改掉。**沒有人實際玩過**，連線多人一起打、手機、難度曲線都沒驗證。
 - V0.8.1：整套 `npm test` 除了 Windows 上已知的 3 項都過。製作端在瀏覽器開單機模式看過以下這些（電腦對手停住、一格一格推進截圖），console 沒有錯誤：
   - 大廳的吸血鬼角色卡和說明。
   - 血液擴散：血團、炸開、血霧、扣血、流血、減速。

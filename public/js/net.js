@@ -214,6 +214,7 @@
     loadout: null, skills: [null, null, null], fk: null, slots: null, eq: PA.Loadout.equipMods(null),
     char: PA.CHARACTERS.get(null),         // 自己這一場用的角色（shared/characters.js）
     match: { state: 0, left: -1, round: 0 },
+    zw: null,                             // 喪屍模式的波次（V0.9，見 onSnapshot）
     roster: {},                           // id -> {id, name, kills, deaths, gone, ch(角色編號)}
     me: null,                             // 最新快照裡只給自己的資料
     mine: null,                           // 最新快照裡自己的那一列
@@ -514,6 +515,8 @@
     Net.latestTick = s.t; Net.supplies = s.sp; Net.me = s.me; Net.stats.snaps++;
     Net.grenades = s.g || [];
     if (Array.isArray(s.m)) { Net.match.state = s.m[0]; Net.match.left = s.m[1]; Net.match.round = s.m[2]; }
+    // 喪屍模式（V0.9）：[第幾波, 階段（0 休息、1 進行中）, 這一波還剩幾隻, 休息還剩幾秒, 撐了幾秒]；其他模式沒有
+    Net.zw = Array.isArray(s.zw) ? s.zw : null;
     Net.slots = Array.isArray(s.me.sl) ? s.me.sl : null;
     var mine = map[Net.myId];
     var wasAlive = Net.mine ? !!(Net.mine[6] & FL.ALIVE) : false;
@@ -572,8 +575,8 @@
       var old = Net.roster, r = {}, joinedIds = [];
       for (i = 0; i < s.ro.length; i++) {
         var e = s.ro[i];
-        r[e[0]] = { id: e[0], name: e[1], kills: e[2], deaths: e[3], gone: !!e[4], ch: e[6] || 0 };
-        if (!old[e[0]]) joinedIds.push(e[0]);
+        r[e[0]] = { id: e[0], name: e[1], kills: e[2], deaths: e[3], gone: !!e[4], ch: e[6] || 0, npc: !!e[7] };    // npc：喪屍（V0.9，第 8 個 = 1）
+        if (!old[e[0]] && !e[7]) joinedIds.push(e[0]);
       }
       var first = !Object.keys(old).length;
       Net.roster = r;

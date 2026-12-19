@@ -38,6 +38,11 @@
   function byY(a, b) { return a.y - b.y; }
   function skillOf(code) { return SKC[code] || null; }
   function charOf(e) { return PA.CHARACTERS.at(e.ch || 0); }
+  // 喪屍模式（V0.9）：這一波喪屍的生命上限（跟伺服器 server/zombies.js 的 growth() 同一條公式）
+  function zombieMaxHp(base) {
+    var N = PA.Net, H = N && N.mode && N.mode.horde, wave = N && N.zw ? N.zw[0] : 1;
+    return H ? Math.round(base * (1 + H.hpGrowth * Math.max(0, wave - 1))) : base;
+  }
   function clamp01(v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
   // 「無止境的飢餓」（V0.7.2，溫迪戈）第幾級：在快照的角色狀態裡（沒有這個被動的角色是 0）
   function hungerLv(e) { return PA.CHARACTERS.hungerOfBits(charOf(e), e.ps || 0); }
@@ -820,6 +825,7 @@
     if (e.me && me && me.mh) maxHp = me.mh;                                         // 自己：伺服器直接給（被動的增益、減益會改它）
     else if (cdef.passive && e.ps) maxHp = PA.CHARACTERS.passiveMaxHp(cdef.passive, e.ps, maxHp);
     else if (cdef.hunger) maxHp += PA.CHARACTERS.hungerMods(cdef.hunger, hungerLv(e)).hpAdd;   // 無止境的飢餓：生命上限提高
+    else if (cdef.npc) maxHp = Math.max(e.hp, zombieMaxHp(maxHp));                  // 喪屍（V0.9）：生命上限跟著波數成長
     var hpPct = e.hp / maxHp * 100;
     var wpx = Math.min(12, Math.max(e.hp > 0 ? 1 : 0, Math.round(12 * e.hp / maxHp)));
     if (!(hpPct <= 30 && (Math.floor(now * 6) & 1))) { g.fillStyle = hpColor(hpPct); g.fillRect(x - 6, y - 13, wpx, 2); }
@@ -1139,7 +1145,7 @@
         var px = Math.max(10, Math.round(k * 3.5));
         og.font = '700 ' + px + 'px "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif';
         for (i = 0; i < st.ents.length; i++) {
-          var e = st.ents[i]; if (!e.alive) continue;
+          var e = st.ents[i]; if (!e.alive || charOf(e).npc) continue;          // 喪屍（V0.9）不標名字
           var v = st.vis[e.id], sxp = (e.x - cam.x) * k, syp = (e.y - 16 - liftOf(e) - ((v && e.act === ACT.AIR) ? (v.airH || 0) : 0) - cam.y) * k;
           if (sxp < -80 || syp < -20 || sxp > o.w + 80 || syp > o.h + 40) continue;
           var name = o.names[e.id] || '', doing;

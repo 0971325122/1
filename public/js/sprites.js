@@ -495,11 +495,13 @@
    *   後面缺了一段、尖齒有長有短，正後方一顆靈火色的寶石）、robe（破舊的長袍：比一般外套寬的肩、兩隻寬袖和袖口的骨手、
    *   拖在身後的破下襬——邊緣一截一截參差不齊、有破洞，走路時左右擺；袍子上零星的符文是 look.accent）、
    *   float（離地漂浮：不畫腳；浮起來的高度和影子由 render.js 處理）。
+ * 「喪屍」（V0.9，喪屍模式的電腦對手）用到的：head 'rot'（腐爛的頭：一塊塊掉光的頭髮、腐斑、兩點發亮的眼睛（look.accent）、
+ *   咧開帶血的嘴）、rags（破爛的衣服：破洞露出皮膚、血跡）、reach（兩隻手直直往前伸）。
  * 「無止境的飢餓」（V0.7.2，溫迪戈）：lv = 第幾級、grow = 這一級的體型倍率（再乘上 size；大到 1.45 倍以上格子變成 32×32）。一級比一級猙獰：
  *   1 面甲縫裡的光從冰藍變成血紅、面甲和胸口沾血；2 鹿角變長多一根分岔、鎧甲裂開透出暗紅的光；
  *   3 肩甲長出骨刺、眼睛的光變大；4 鹿角再分岔成一大叢、面甲下面咧開一排尖牙、裂縫的光變亮。
    */
-  var HEAD_STYLES = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown'];
+  var HEAD_STYLES = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot'];
   // 王冠的尖齒（V0.8，巫妖）：[角度（頭的正後方 = π）, 長度]；殘缺的王冠——有一支斷了、後面左邊缺了一段
   var CROWN_TINES = [[Math.PI, 1.15], [Math.PI - 0.75, 0.95], [Math.PI + 0.75, 0.45], [Math.PI - 1.5, 0.8], [Math.PI + 1.5, 0.9]];
   // 點 (x, y) 到線段的距離（畫鹿角用）
@@ -555,6 +557,8 @@
     // 巫妖（V0.8）：骨頭的明暗、眼窩、王冠的金、靈火、長袍的滾邊與破下襬
     var boneL = skin, boneS = shade(lc.skin, 0.72), socket = [22, 14, 34], gold = hair, goldD = shade(lc.hair, 0.6), goldH = shade(lc.hair, 1.35);
     var soul = look.accent ? hex(look.accent) : [93, 255, 196], soulD = look.accent ? shade(look.accent, 0.55) : [31, 150, 110];
+    // 喪屍（V0.9）：腐肉的暗面、腐斑、眼睛的光、嘴裡的血
+    var skinD = shade(lc.skin, 0.72), rotSpot = shade(lc.skin, 0.5), zEye = look.accent ? hex(look.accent) : [232, 224, 112], zMouth = [110, 14, 22];
     var robeL = jacket, robeD = jacketD, robeT = shade(look.coat || col[0], 1.4), hemD = look.lining ? hex(look.lining) : shade(look.coat || col[1], 0.4), hemDD = look.lining ? shade(look.lining, 0.6) : shade(look.coat || col[1], 0.25);
 
     var sheet = mk(S2 * POSES, S2 * 8), g = ctxOf(sheet);
@@ -602,6 +606,14 @@
             else if (ex > 1.7 && aey <= 0.5) c = socket;                                                // 鼻孔和嘴
             else if (ex > -0.1 && ex <= 0.75 && aey > 0.5 && aey < 1.75) c = socket;                    // 眼窩的暗影（火的後面）
             else if (cr0 > 1.85 && ex < 0.1 && !(ey < -0.7 && ex < -1.0)) c = lightSide ? gold : goldD; // 王冠的金圈（後面左邊缺了一段，露出頭骨）
+          }
+          else if (style === 8) {                                     // 腐爛的頭：頭髮掉得一塊一塊，腐斑，兩點發亮的眼睛，咧開帶血的嘴
+            var zey = Math.abs(ey);
+            c = lightSide ? skin : skinD;
+            if (ex < -0.1 && ((px * 5 + py * 3 + dir) % 3) !== 0) c = lightSide ? hair : hairD;
+            if (ex > 0.6 && ex < 1.6 && zey > 1.0 && zey < 2.0) c = zEye;           // 像素中心落在 ex = 0.8、ey = ±1.5（取樣點之間的範圍畫不出來）
+            else if (ex > 1.6 && zey < 1.0) c = zMouth;
+            else if (((px * 7 + py * 5 + dir * 3) % 11) === 0) c = rotSpot;
           }
           else { c = ex > 1.5 ? skin : (lightSide ? capH : capC); if (style === 2 && Math.abs(ey) < 0.6 && ex < 1.2) c = [150, 162, 144]; }
         }
@@ -683,6 +695,11 @@
             }
           }
         }
+        // 往前伸的兩隻手（V0.9，喪屍）：從肩膀直直伸到身前，走路時一前一後晃；手掌是皮膚的顏色
+        if (!c && look.reach) {
+          var ray = Math.abs(ly), rlen = 5.6 + (ly > 0 ? 1 : -1) * stride * 0.3;
+          if (lx > 0.6 && lx < rlen && Math.abs(ray - 2.05 * build) < 0.6) c = lx > rlen - 1.1 ? (lightSide ? skin : skinD) : (lightSide ? jacket : jacketD);
+        }
         // 腰間的刀鞘：掛在左側、往後斜出去
         if (!c && sheath && ly < -3.9 && ly > -4.9 && lx > -5.8 && lx < -0.2) c = lx > -1.1 ? metalD : (lx < -4.9 ? sheathD : sheath);
         // 軀幹（肩膀）；穿長袍的（巫妖）上面已經畫了
@@ -703,7 +720,11 @@
           else if ((tx2 * tx2) / (rx * rx) + (ty2 * ty2) / (ry * ry) <= 1) {
             c = lightSide ? jacket : jacketD;
             if (tx2 < -1.5 && Math.abs(ty2) < 2.1) { c = pack; if (look.hoses && tx2 < -2.2 && Math.abs(Math.abs(ty2) - 1.4) < 0.4) c = [160, 20, 38]; }   // 背包（利刃：背上的裝置，兩顆紅燈）
-            else if (Math.abs(Math.abs(ty2) - 2.6 * build) < 0.5 && tx2 > -1.3) c = strap; // 背帶（角色的強調色）
+            else if (Math.abs(Math.abs(ty2) - 2.6 * build) < 0.5 && tx2 > -1.3) c = look.rags ? c : strap; // 背帶（角色的強調色；喪屍沒有）
+            if (look.rags) {                                                                  // 破爛的衣服（V0.9，喪屍）：破洞露出皮膚、血跡
+              if (((px * 3 + py * 7 + dir) % 7) === 0) c = skinD;
+              else if (((px * 11 + py * 5 + dir * 2) % 13) === 0) c = gore;
+            }
           }
         }
         // 長風衣的下襬：往身後拖出去，走路時跟著左右擺
@@ -768,6 +789,11 @@
       r(9, 1, 2, 2, lc.skin); r(11, 11, 3, 2, lc.skin);
       return c;                                                   // 骷髏不流血
     }
+    if (look && look.head === 'rot') {                            // 喪屍（V0.9）：爛掉的頭、熄掉的眼睛、破衣服上的血
+      r(15, 4, 4, 6, css(shade(lc.skin, 0.8))); r(15, 4, 2, 6, lc.hair); r(16, 7, 1, 1, lc.skin);
+      r(17, 5, 1, 1, '#3a2a1e'); r(17, 8, 1, 1, '#3a2a1e'); r(18, 6, 1, 2, '#6e0e16');
+      r(8, 4, 1, 1, lc.skin); r(12, 8, 1, 1, lc.skin); r(10, 9, 2, 1, PAL.blood[2]);
+    }
     r(9, 6, 3, 3, PAL.blood[1]);
     return c;
   }
@@ -789,6 +815,7 @@
       r(2, 3, 11, 8, b1); r(2, 3, 11, 3, b0); r(2, 10, 4, 1, look.lining || '#1c1236');
       r(15, 4, 4, 6, lc.skin); r(17, 5, 1, 1, look.accent || '#5dffc4'); r(17, 8, 1, 1, look.accent || '#5dffc4'); r(14, 4, 1, 6, look.hair || '#b9923a');
     }
+    if (look && look.head === 'rot') { r(15, 4, 2, 6, lc.hair); r(17, 5, 1, 1, look.accent || '#e8e070'); r(17, 8, 1, 1, look.accent || '#e8e070'); }   // 喪屍（V0.9）
     r(13, 2, 4, 2, skin); r(13, 10, 4, 2, skin);                  // 兩隻手護著頭
     r(13, 2, 1, 2, b0); r(13, 10, 1, 2, b1);
     return c;
@@ -807,6 +834,8 @@
     X: '#a01426', R: '#d96a4a', K: '#5c6b3c', k: '#3f4a2a', n: '#6f8a4a', c: '#58b8f0', C: '#2f7aa8', e: '#cfd6e0', E: '#8e97a6', t: '#e8e4d8', p: '#8c643a',
     // V0.7.1（吸血鬼）：Z 鮮紅的血、z 發亮的猩紅、q 淡粉紅的反光
     Z: '#e5484d', z: '#ff2a3c', q: '#ffd0d6',
+    // V0.9（喪屍）：A 灰綠的腐肉、a 暗的那一面、j 感染者灰白的皮、J 暗的那一面
+    A: '#7f9a6a', a: '#556a48', j: '#a7a89a', J: '#6e6f64',
     // V0.8（巫妖）：v 青綠的靈火（卷軸上的符文）
     v: '#1fd69a'
   };
@@ -880,6 +909,10 @@
     ], WP), px: 6, py: 3, hold: 3, len: 24 };
     list[43] = list[31];                                          // 開幕（R 的終結技，事件代號）沒有自己的圖：用利爪
     list[44] = list[35];                                          // 血液擴散（事件代號）沒有自己的圖：用夜宴
+    // 45 撕咬（普通喪屍，V0.9）：一隻灰綠的爛手，指頭往前張開，指尖沾血
+    list[45] = { img: pix(['....oooo..', '..ooAAaXo.', 'oooAAAoo..', 'oaAAAAAaXo', 'oooAAAoo..', '..ooAAaXo.', '....oooo..'], WP), px: 1, py: 3, hold: 3, len: 8 };
+    // 46 抓撓（特殊感染者，V0.9）：灰白的手，又長又尖的指甲
+    list[46] = { img: pix(['....ooooo.', '.oooJjSSo.', 'ojjjoooo..', 'oJjjjjSSXo', 'ojjjoooo..', '.oooJjSSo.', '....ooooo.'], WP), px: 1, py: 3, hold: 3, len: 8 };
     // 20 / 21 / 22 手上的破片／閃光／煙霧彈
     list[20] = { img: pix(['.oooo.', 'onnKyo', 'onKnKo', 'onnKko', '.oooo.'], WP), px: 2, py: 2, hold: 6, len: 4 };
     list[21] = { img: pix(['.oooo.', 'oecCeo', 'oecCEo', 'oecCEo', '.oooo.'], WP), px: 2, py: 2, hold: 6, len: 4 };

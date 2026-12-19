@@ -36,12 +36,17 @@
  * 'diffuse'（血液擴散：血團 this.globs 飛出去炸開、留下血霧 this.mists）、被動的第四項增益「杯中滿溢」（keep：到過一次就保留到死亡）
  * 帶來的硬血甲冑（p.hb 特殊護甲條、護甲效果倍率 absorbMult）、要增益才能用的武器（角色資料的 locks：硬血長矛）和
  * R 鍵的終結技（角色資料的 ult：開幕，tryUlt）。全部集中在下面「吸血鬼（V0.8.1）」那一段。
+ *
+ * V0.9（喪屍模式）：合作模式（模式資料的 coop）——真人（和單機的電腦對手）同一隊、喪屍同一隊，ally() 是同一隊就不會互相傷到
+ * （子彈穿過、近戰和技能不打、抓不到、爆炸不炸）。喪屍也是這裡的「玩家」（p.zb = 1，角色是 npc），由 server/zombies.js 的 Horde
+ * 每個 tick 送操作、一波一波放進場；倒下後不重生、名額留著重複用。玩家死亡後 mode.respawn 秒復活，所有玩家同時倒下就結算（'wiped'）。
  */
 const CFG = require('../shared/config.js');
 const { WEAPONS, SKILLS, THROWABLES, ACT, FIST_SKILL_BASE, moveMods, execAt, Loadout, weaponConfig } = require('../shared/weapons.js');
 const CHARS = require('../shared/characters.js');
 const MAPS = require('../shared/maps.js');
 const MODES = require('../shared/modes.js');
+const { Horde } = require('./zombies.js');
 
 const IN = CFG.IN, FL = CFG.FL, DT = CFG.DT, IT = CFG.ITEMS;
 const WIDX = weaponConfig.index, FISTS = weaponConfig.fists, THROW_IDS = weaponConfig.throwIds;
@@ -123,6 +128,11 @@ class Room {
     this.timeLimit = this.mode.timeLimit;
     this.scoreLimit = this.mode.scoreLimit;
     this.intermission = this.mode.intermission;
+    // V0.9 合作模式（喪屍模式）：coop 同一隊、幾秒復活、幾個人開打；horde 管一波一波的喪屍（server/zombies.js）
+    this.coop = !!this.mode.coop && !this.legacy;
+    this.respawnTime = this.mode.respawn || CFG.RESPAWN_TIME;
+    this.minPlayers = this.mode.minPlayers || 2;
+    this.nz = 0;                       // 名單裡有幾個喪屍的名額（不佔真人的人數）
 
     this.players = new Map();          // socket.id -> player（斷線保留中的玩家仍用舊的 socket.id）
     this.byId = new Map();             // 房內編號 -> player
@@ -156,11 +166,22 @@ class Room {
     this.itVer = 1;                    // 物品清單的版本
     this.throwIdx = 0;
     this.setupMap();
+    this.horde = this.coop && this.mode.horde ? new Horde(this, this.mode.horde) : null;
   }
 
-  get size() { return this.players.size; }
-  get full() { return this.players.size >= this.maxPlayers; }
-  get liveCount() { let n = 0; for (const p of this.players.values()) if (!p.gone) n++; return n; }
+  // 人數都只算真人（和電腦對手），不算喪屍
+  get size() { return this.players.size - this.nz; }
+  get full() { return this.size >= this.maxPlayers; }
+  get liveCount() { let n = 0; for (const p of this.players.values()) if (!p.gone && !p.zb) n++; return n; }
+
+  // 合作模式（V0.9）：a、b 是同一隊的兩個不同的人 → 互相不會傷到（真人和電腦對手一隊、喪屍一隊）。其他模式全員互為敵人
+  ally(a, b) { return this.coop && !!a && !!b && a !== b && !a.zb === !b.zb; }
+  // 留在場上的東西（寒氣、血霧、火、手榴彈、子彈…）記的是主人的編號：主人還在就照主人那一隊；主人離開了就當作玩家那一隊（喪屍不會留下這些東西）
+  allyOwner(oid, osid, q) {
+    if (!this.coop) return false;
+    const o = this.byId.get(oid);
+    return (o && o.sid === osid ? !!o.zb : false) === !!q.zb;
+  }
 
   // ------------------------------------------------------------------ 地圖與物品
   setupMap() {
@@ -235,10 +256,11 @@ class Room {
    * o: { loadout: 已經整理過的配置（null = 測試相容房的自由軍火；測試用角色能不能帶進場由呼叫的人先把關，這裡不再擋）, pid: 資料庫的玩家編號或 null, rk: 斷線重連用的金鑰 }
    */
   addPlayer(socket, name, o) {
-    if (this.full) return null;
     o = o || {};
-    const id = this.freeIds.pop();
-    const free = this.legacy && !o.loadout;
+    if (this.full && !o.npc) return null;
+    // 喪屍（V0.9，o.npc = 角色 id）：編號由 Horde 給（maxPlayers + 1 起跳），配置直接是那個角色、沒有裝備和投擲物
+    const id = o.npc ? o.zid : this.freeIds.pop();
+    const free = this.legacy && !o.loadout && !o.npc;
     const p = {
       id, sid: socket.id, socket, name, pid: o.pid || null, rk: o.rk || null,
       gone: false, goneUntil: 0,
@@ -291,7 +313,9 @@ class Room {
       grabbedBy: 0,             // 被誰壓制（房內編號）
       grabImmuneUntil: 0,
       dash: null,               // 超速衝刺 { ang, left }
-      free, lo: free ? null : Loadout.normalize(o.loadout, { testChars: true }), eq: Loadout.equipMods(null),
+      free, lo: free ? null : (o.npc ? { c: o.npc, t: null, e: { h: null, b: null, x: null } } : Loadout.normalize(o.loadout, { testChars: true })), eq: Loadout.equipMods(null),
+      // V0.9（喪屍模式）：zb 這是喪屍、zdm / zsp 這一波的傷害與移速倍率（Horde.scale）、zw 撐到第幾波（排行榜）、grip 被撕咬抓住 { until, slow }
+      zb: o.npc ? 1 : 0, bot: !!o.npc, zdm: 1, zsp: 1, zw: 0, grip: null, zai: null,
       slots: null, armor: 0, thr: { id: null, n: 0 },
       // 測試指令（PA_TEST_HOOKS）才會用到：testW 指定帶哪幾把武器、testK 指定 Q / E / C 放哪些武器技能（測試保留下來的武器與技能）
       testW: null, testK: null,
@@ -309,7 +333,8 @@ class Room {
     this.resetAcc(p);
     this.players.set(socket.id, p);
     this.byId.set(id, p);
-    this.spawn(p);
+    if (o.npc) { p.socket = null; p.respawnAt = Infinity; this.nz++; this.equip(p); }      // 喪屍等 Horde 指定地點才進場
+    else this.spawn(p);
     this.rosterDirty = true;
     return p;
   }
@@ -326,6 +351,7 @@ class Room {
       weaponKills: a.wk, weaponUses: a.wu,
       match: match ? 1 : 0, win: win ? 1 : 0
     };
+    if (this.coop) { delta.wave = p.zw || 0; p.zw = 0; }        // 喪屍模式（V0.9）：撐到第幾波（只算一次，交出去就歸零）
     this.resetAcc(p);
     if (p.gone) p.acc.since = Infinity;        // 斷線期間不算遊玩時間
     if (p.pid && this.hooks.onStats) {
@@ -624,11 +650,13 @@ class Room {
     }
   }
 
-  spawn(p) {
-    const s = this.pickSpawn(p);
+  // at（V0.9）：指定地點（喪屍從哪裡冒出來）；不給 = 挑一個出生點
+  spawn(p, at) {
+    const s = at || this.pickSpawn(p);
     p.x = s.x; p.y = s.y;
     p.alive = true;
-    p.invulnUntil = this.time + CFG.SPAWN_INVULN;
+    p.invulnUntil = p.zb ? 0 : this.time + CFG.SPAWN_INVULN;      // 喪屍沒有重生無敵
+    p.grip = null;
     p.ex = 0;
     p.kvx = 0; p.kvy = 0; p.stunUntil = 0; p.flinchUntil = 0; p.lockUntil = 0; p.flashUntil = 0;
     p.swing = null; p.blocking = false; p.reloadEnd = 0; p.firePressT = -1;
@@ -645,6 +673,7 @@ class Room {
     p.chainStep = -1; p.bloom = 0;
     p.hFrom = this.tick;                       // 位置紀錄從這一刻重新開始（不會被回溯到重生前的位置）
     this.equip(p);
+    if (p.zb && this.horde) this.horde.scale(p);                 // 喪屍：這一波的生命、傷害、移速成長
     p.hp = p.maxHp; p.st = p.eq.stMax;         // 生命與體力上限看角色（equip 之後才知道）
     this.events.push(['spawn', p.id, Math.round(p.x), Math.round(p.y)]);
   }
@@ -673,6 +702,7 @@ class Room {
     const now = this.time;
     const frozen = this.match.state === STATE.ENDED;       // 結算畫面：所有人停止行動
     let expired = null;
+    if (this.horde) this.horde.tick(now);                  // 喪屍模式（V0.9）：出喪屍、每隻喪屍送這一刻的操作（跟電腦對手一樣走 onInput）
 
     for (const p of this.players.values()) {
       if (p.gone) { if (now >= p.goneUntil) (expired || (expired = [])).push(p.sid); continue; }
@@ -730,7 +760,7 @@ class Room {
       stunned: now < p.stunUntil,
       frozen: !!p.fs || !!p.grabbedBy || !!p.dash || !!p.air,
       flinch: now < p.flinchUntil ? CFG.FLINCH_MULT : 0,
-      eqMove: p.eq.moveMult * (p.buff ? p.buff.moveMult : 1) * (p.pm ? p.pm.moveMult : 1) * this.slowOf(p) * p.hg.moveMult,
+      eqMove: p.eq.moveMult * (p.buff ? p.buff.moveMult : 1) * (p.pm ? p.pm.moveMult : 1) * this.slowOf(p) * p.hg.moveMult * p.zsp,
       holdMove: p.chold ? p.chold.k.holdMoveMult : (p.hw ? p.hw.k.chargeMoveMult : (p.bn ? p.bn.k.moveMult : 1)),
       rush: p.od ? p.od.k.moveMult : 0                 // 超速進擊（V0.7.2）：舉盾、盾擊都不減速，改成基礎速度 × 這個倍率
     });
@@ -750,7 +780,8 @@ class Room {
   }
 
   // 寒氣、被「古老的窸窣」罩住（V0.8）這一類外來的減速，合起來的移動速度倍率（1 = 沒有）
-  slowOf(p) { return p.chill * (p.dim ? 1 - p.dim.slow : 1); }
+  // V0.9：被喪屍的撕咬抓住（grip）也算
+  slowOf(p) { return p.chill * (p.dim ? 1 - p.dim.slow : 1) * (p.grip && this.time < p.grip.until ? 1 - p.grip.slow : 1); }
 
   skipInput(p, inp) {
     const bits = inp[1];
@@ -862,7 +893,7 @@ class Room {
     }
 
     // --- 走過去自動撿東西 ---
-    if (this.items.size) {
+    if (this.items.size && !p.zb) {                       // 喪屍不撿東西
       const pr2 = CFG.PICKUP_RADIUS * CFG.PICKUP_RADIUS;
       for (const it of this.items.values()) {
         const dx = it.x - p.x, dy = it.y - p.y;
@@ -1084,7 +1115,7 @@ class Room {
     p.landUntil = now + cfg.recover; p.lockUntil = Math.max(p.lockUntil, now + cfg.recover);
     let n = 0;
     for (const q of this.players.values()) {
-      if (q === p || !q.alive || q.air) continue;
+      if (q === p || !q.alive || q.air || this.ally(p, q)) continue;
       const d = Math.hypot(q.x - p.x, q.y - p.y);
       if (d > X.radius + CFG.PLAYER_R) continue;
       if (!map.lineOfSight(p.x, p.y, q.x, q.y)) continue;
@@ -1163,7 +1194,7 @@ class Room {
     const half = cfg.arc * D2R / 2, now = this.time, map = this.map;
     let best = null, bestD = 1e9, blocked = null;
     for (const q of this.players.values()) {
-      if (q === p || !q.alive || q.air) continue;
+      if (q === p || !q.alive || q.air || this.ally(p, q)) continue;
       if (q.grabbedBy || now < q.invulnUntil || now < q.grabImmuneUntil) continue;   // 已經被別人抓住、無敵或剛被放開的人不能抓
       const qp = rw ? this.posAt(q, this.tick - rw) : q;
       const dx = qp.x - p.x, dy = qp.y - p.y, d = Math.hypot(dx, dy);
@@ -1330,7 +1361,7 @@ class Room {
         // 炎龍貫拳（與會貫穿的角色衝刺）：碰到的人都打，每人一次
         const dmg = d.chr ? cfg.damage : cfg.damageMin + (cfg.damageMax - cfg.damageMin) * d.power;
         for (const q of this.players.values()) {
-          if (q === p || !q.alive || q.air || d.hit.has(q.id)) continue;
+          if (q === p || !q.alive || q.air || d.hit.has(q.id) || this.ally(p, q)) continue;
           if (Math.hypot(q.x - p.x, q.y - p.y) > cfg.hitRadius || !map.lineOfSight(p.x, p.y, q.x, q.y)) continue;
           d.hit.add(q.id); d.n++;
           this.damage(q, p, dmg, { kind: 'skill', w: d.chr ? charW(d.slot) : cfg.w, dir: d.ang, kb: cfg.knockback, stun: cfg.stun, x: q.x, y: q.y, nocrit: true, fin: true });
@@ -1340,7 +1371,7 @@ class Room {
         // 超速：撞擊判定
         let hit = null, hd = 1e9;
         for (const q of this.players.values()) {
-          if (q === p || !q.alive || q.air) continue;
+          if (q === p || !q.alive || q.air || this.ally(p, q)) continue;
           const dd = Math.hypot(q.x - p.x, q.y - p.y);
           if (dd <= cfg.hitRadius && dd < hd && map.lineOfSight(p.x, p.y, q.x, q.y)) { hd = dd; hit = q; }
         }
@@ -1470,7 +1501,7 @@ class Room {
       const e = ev(1, 0), map = this.map;
       p.lockUntil = Math.max(p.lockUntil, now + CFG.ACT_LOCK);
       for (const q of this.players.values()) {
-        if (q === p || !q.alive || q.air) continue;
+        if (q === p || !q.alive || q.air || this.ally(p, q)) continue;
         const d = Math.hypot(q.x - p.x, q.y - p.y);
         if (d > k.radius + CFG.PLAYER_R || !map.lineOfSight(p.x, p.y, q.x, q.y)) continue;   // 牆與掩體擋得住
         e[3]++;
@@ -1563,14 +1594,14 @@ class Room {
   // 武器掃過的這一小段有沒有打到人：每人一趟只算一次，滯空中的人打不到
   spearHits(s, own, dmg, kb) {
     for (const q of this.players.values()) {
-      if (q === own || !q.alive || q.air || s.hit.has(q.id)) continue;
+      if (q === own || !q.alive || q.air || s.hit.has(q.id) || this.ally(own, q)) continue;
       if (Math.hypot(q.x - s.x, q.y - s.y) > s.k.hitRadius) continue;
       s.hit.add(q.id);
       this.damage(q, own, dmg, { kind: 'skill', w: s.w, dir: s.ang, kb, stun: 0, x: q.x, y: q.y, nocrit: true, fin: true });
     }
     for (const q of this.players.values()) {              // 路上別人的陰影（V0.8）：一樣每趟一次
       const sh = q.sh;
-      if (!sh || !sh.up || q === own || !q.alive || s.hit.has('s' + q.id)) continue;
+      if (!sh || !sh.up || q === own || !q.alive || s.hit.has('s' + q.id) || this.ally(own, q)) continue;
       if (Math.hypot(sh.x - s.x, sh.y - s.y) > s.k.hitRadius) continue;
       s.hit.add('s' + q.id);
       this.hitShade(q, own, dmg);
@@ -1628,7 +1659,7 @@ class Room {
     s.ph = 2; s.until = now + k.stay; s.left = 0;
     let n = 0;
     for (const q of this.players.values()) {
-      if (q === own || !q.alive || q.air) continue;
+      if (q === own || !q.alive || q.air || this.ally(own, q)) continue;
       const dx = q.x - s.x, dy = q.y - s.y, d = Math.hypot(dx, dy);
       if (d > k.blastRadius + CFG.PLAYER_R || !map.lineOfSight(s.x, s.y, q.x, q.y)) continue;
       n++;
@@ -1656,12 +1687,12 @@ class Room {
       let m = 1;
       if (q.alive && !q.gone && !q.air) {
         for (const f of fs) {
-          if (f.o === q.id && f.osid === q.sid) continue;
+          if ((f.o === q.id && f.osid === q.sid) || this.allyOwner(f.o, f.osid, q)) continue;
           const dx = q.x - f.x, dy = q.y - f.y;
           if (dx * dx + dy * dy <= (f.r + CFG.PLAYER_R) * (f.r + CFG.PLAYER_R)) m = Math.min(m, 1 - f.slow);
         }
         for (const f of ms) {
-          if ((f.o === q.id && f.osid === q.sid) || 1 - f.slow >= m) continue;
+          if ((f.o === q.id && f.osid === q.sid) || 1 - f.slow >= m || this.allyOwner(f.o, f.osid, q)) continue;
           const dx = q.x - f.x, dy = q.y - f.y;
           if (dx * dx + dy * dy <= (f.r + CFG.PLAYER_R) * (f.r + CFG.PLAYER_R) && (!f.walls || this.map.lineOfSight(f.x, f.y, q.x, q.y))) m = 1 - f.slow;
         }
@@ -1690,7 +1721,7 @@ class Room {
       const k = c.k, own = this.byId.get(c.o), a = own && own.sid === c.osid ? own : null;   // 施放者已經離開就不算任何人的擊殺
       let n = 0;
       for (const q of this.players.values()) {
-        if (!q.alive || q === a || q.air) continue;              // 滯空中的人打不到
+        if (!q.alive || q === a || q.air || this.allyOwner(c.o, c.osid, q)) continue;              // 滯空中的人打不到
         const dx = q.x - c.x, dy = q.y - c.y, d = Math.hypot(dx, dy);
         if (d > c.r + CFG.PLAYER_R) continue;
         if (k.walls && !this.map.lineOfSight(c.x, c.y, q.x, q.y)) continue;
@@ -1719,7 +1750,7 @@ class Room {
         if (dmg > 0) {
           const own = this.byId.get(f.o), a = own && own.sid === f.osid ? own : null;
           for (const q of this.players.values()) {
-            if (!q.alive || q === a || q.air) continue;
+            if (!q.alive || q === a || q.air || this.allyOwner(f.o, f.osid, q)) continue;
             const dx = q.x - f.x, dy = q.y - f.y, d = Math.hypot(dx, dy);
             if (d > f.r + CFG.PLAYER_R) continue;
             this.damage(q, a, dmg, { kind: 'skill', w: FOG_W, dir: d > 0.5 ? Math.atan2(dy, dx) : 0, kb: 0, stun: 0, x: q.x, y: q.y, nocrit: true, noflinch: true, pierce: true });
@@ -1995,7 +2026,7 @@ class Room {
       s.acc -= dmg;
       if (dmg > 0) {
         for (const q of this.players.values()) {
-          if (q === p || !q.alive || q.air) continue;                // 滯空中的人碰不到
+          if (q === p || !q.alive || q.air || this.ally(p, q)) continue;                // 滯空中的人碰不到
           const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy);
           if (d > k.radius + CFG.PLAYER_R) continue;
           if (k.walls && !this.map.lineOfSight(p.x, p.y, q.x, q.y)) continue;
@@ -2041,7 +2072,7 @@ class Room {
   globTouch(g, own) {
     const r = g.k.hitRadius + CFG.PLAYER_R;
     for (const q of this.players.values()) {
-      if (q === own || !q.alive || q.air) continue;
+      if (q === own || !q.alive || q.air || this.ally(own, q)) continue;
       if (Math.hypot(q.x - g.x, q.y - g.y) <= r) return true;
       const sh = q.sh;
       if (sh && sh.up && Math.hypot(sh.x - g.x, sh.y - g.y) <= r) return true;
@@ -2073,7 +2104,7 @@ class Room {
     const k = g.k, map = this.map;
     let n = 0;
     for (const q of this.players.values()) {
-      if (q === own || !q.alive || q.air) continue;
+      if (q === own || !q.alive || q.air || this.ally(own, q)) continue;
       const dx = q.x - g.x, dy = q.y - g.y, d = Math.hypot(dx, dy);
       if (d > k.radius + CFG.PLAYER_R) continue;
       if (k.walls && !map.lineOfSight(g.x, g.y, q.x, q.y)) continue;
@@ -2101,7 +2132,7 @@ class Room {
         if (dmg > 0) {
           const o = this.byId.get(m.o), own = o && o.sid === m.osid ? o : null;    // 主人離開了就不算任何人的
           for (const q of this.players.values()) {
-            if (!q.alive || q.air || (q.id === m.o && q.sid === m.osid)) continue;
+            if (!q.alive || q.air || (q.id === m.o && q.sid === m.osid) || this.allyOwner(m.o, m.osid, q)) continue;
             const dx = q.x - m.x, dy = q.y - m.y, d = Math.hypot(dx, dy);
             if (d > m.r + CFG.PLAYER_R) continue;
             if (m.walls && !this.map.lineOfSight(m.x, m.y, q.x, q.y)) continue;
@@ -2142,7 +2173,7 @@ class Room {
     const ux = Math.cos(p.aim), uy = Math.sin(p.aim), ax = p.x + ux * ad, ay = p.y + uy * ad;
     let best = null, bestS = 1e9;
     for (const q of this.players.values()) {
-      if (q === p || !q.alive || q.air || q.gone || q.grabbedBy || now < q.invulnUntil || now < q.grabImmuneUntil) continue;
+      if (q === p || this.ally(p, q) || !q.alive || q.air || q.gone || q.grabbedBy || now < q.invulnUntil || now < q.grabImmuneUntil) continue;
       const dx = q.x - p.x, dy = q.y - p.y;
       if (Math.hypot(dx, dy) > k.range + CFG.PLAYER_R) continue;
       const along = Math.max(0, Math.min(ad, dx * ux + dy * uy));
@@ -2345,7 +2376,7 @@ class Room {
   aoeShades(a, x, y, r, dmg, walls) {
     for (const q of this.players.values()) {
       const s = q.sh;
-      if (!s || !s.up || q === a || !q.alive) continue;
+      if (!s || !s.up || q === a || !q.alive || this.ally(a, q)) continue;
       const dx = s.x - x, dy = s.y - y, rr = r + CFG.HIT_R;
       if (dx * dx + dy * dy > rr * rr) continue;
       if (walls && !this.map.lineOfSight(x, y, s.x, s.y)) continue;
@@ -2409,7 +2440,7 @@ class Room {
     } else if (k.kind === 'dread') {                      // 響徹雲霄的恐懼：立刻結算
       let n = 0;
       for (const q of this.players.values()) {
-        if (q === p || !q.alive || q.air) continue;
+        if (q === p || !q.alive || q.air || this.ally(p, q)) continue;
         const dx = q.x - o.x, dy = q.y - o.y, d = Math.hypot(dx, dy);
         if (d > k.radius + PR || (k.walls && !map.lineOfSight(o.x, o.y, q.x, q.y))) continue;
         if (!this.lichHit(q, p, dmg1(k.damage), ctx, { dir: d > 0.5 ? Math.atan2(dy, dx) : o.ang, fin: true })) continue;
@@ -2444,7 +2475,7 @@ class Room {
   castTether(p, k, ctx, o, now) {
     const PR = CFG.PLAYER_R, cand = [];
     for (const q of this.players.values()) {
-      if (q === p || !q.alive || q.air) continue;
+      if (q === p || !q.alive || q.air || this.ally(p, q)) continue;
       const d = Math.hypot(q.x - o.tx, q.y - o.ty);
       if (d <= k.radius + PR) cand.push({ q, d });
     }
@@ -2522,7 +2553,7 @@ class Room {
     let keep = 0;
     for (let i = 0; i < zs.length; i++) {
       const z = zs[i], ctx = z.ctx, k = ctx.k, pw = ctx.pw, a = this.ctxOwner(ctx);
-      const foe = (q) => q.alive && !q.air && !(q.id === ctx.o && q.sid === ctx.osid);
+      const foe = (q) => q.alive && !q.air && !(q.id === ctx.o && q.sid === ctx.osid) && !this.allyOwner(ctx.o, ctx.osid, q);
       if (z.kind === ZONE.BURN) {
         const front = Math.min(z.r, (now - z.born) * z.p1 + 4), half = z.arc * D2R / 2;
         // 在不在已經燒到的扇形裡（pad = 那個東西自己的半徑）
@@ -2673,7 +2704,7 @@ class Room {
     const a = owner && owner.sid === g.osid ? owner : null;     // 丟的人已經離開就不算任何人的擊殺
     if (T.id === 'frag') {
       for (const q of this.players.values()) {
-        if (!q.alive || q.air) continue;                         // 滯空中的人炸不到
+        if (!q.alive || q.air || (q !== a && this.allyOwner(g.o, g.osid, q))) continue;                         // 滯空中的人炸不到
         const d = Math.hypot(q.x - g.x, q.y - g.y);
         if (d > T.radius) continue;
         if (!map.lineOfSight(g.x, g.y, q.x, q.y)) continue;      // 牆與掩體擋得住爆炸
@@ -2685,7 +2716,7 @@ class Room {
       this.aoeShades(a, g.x, g.y, T.radius, (T.damageMax + T.damageMin) / 2, true);      // 爆炸範圍裡別人的陰影（V0.8）
     } else if (T.id === 'flash') {
       for (const q of this.players.values()) {
-        if (!q.alive) continue;
+        if (!q.alive || (q !== a && this.allyOwner(g.o, g.osid, q))) continue;
         const d = Math.hypot(q.x - g.x, q.y - g.y);
         if (d > T.radius) continue;
         if (!map.lineOfSight(g.x, g.y, q.x, q.y)) continue;
@@ -2716,7 +2747,7 @@ class Room {
     const half = arcDeg * D2R / 2, map = this.map;
     if (shadeDmg > 0) for (const q of this.players.values()) {
       const s = q.sh;
-      if (!s || !s.up || q === p || !q.alive || hitSet.has('s' + q.id)) continue;
+      if (!s || !s.up || q === p || !q.alive || hitSet.has('s' + q.id) || this.ally(p, q)) continue;
       const sx = s.x - p.x, sy = s.y - p.y, sd = Math.hypot(sx, sy);
       if (sd > range + CFG.HIT_R) continue;
       if (sd > CFG.PLAYER_R && Math.abs(angDiff(Math.atan2(sy, sx), aim)) > half) continue;
@@ -2725,7 +2756,7 @@ class Room {
       this.hitShade(q, p, shadeDmg);
     }
     for (const q of this.players.values()) {
-      if (q === p || !q.alive || q.air || hitSet.has(q.id)) continue;
+      if (q === p || !q.alive || q.air || hitSet.has(q.id) || this.ally(p, q)) continue;
       const qp = rw ? this.posAt(q, this.tick - rw) : q;
       const dx = qp.x - p.x, dy = qp.y - p.y, d = Math.hypot(dx, dy);
       if (d > range + CFG.PLAYER_R) continue;
@@ -2796,7 +2827,7 @@ class Room {
       // 線段 vs 每位玩家的圓（延遲補償：用射手開火時畫面上看到的位置）
       const at = this.tick - b.rw;
       for (const q of this.players.values()) {
-        if (!q.alive || q.id === b.o) continue;
+        if (!q.alive || q.id === b.o || this.allyOwner(b.o, b.osid, q)) continue;      // 子彈穿過隊友（V0.9 喪屍模式）
         if (q.sh && q.sh.up) {                               // 別人的陰影（V0.8，巫妖）也擋得到子彈
           const ts = segT(q.sh.x, q.sh.y);
           if (ts >= 0 && ts < tHit) { tHit = ts; hitP = null; hitS = q; }
@@ -2858,6 +2889,7 @@ class Room {
   damage(v, a, amount, o) {
     const now = this.time;
     if (!v.alive || this.match.state === STATE.ENDED) return 3;
+    if (this.ally(a, v)) return 3;                      // 合作模式（V0.9）：同一隊打不到（各種攻擊在找目標時就跳過隊友了，這裡再擋一次）
     const aid = a ? a.id : 0;
     if (now < v.invulnUntil) {
       this.events.push(['hit', v.id, aid, 0, Math.round(o.x), Math.round(o.y), r2(o.dir), o.w, 3, v.hp, 0, a ? a.combo : 0, 0, 0]);
@@ -2865,6 +2897,7 @@ class Room {
     }
     if (a && a !== v && a.pm && a.pm.damageAdd && !o.nobonus) amount += a.pm.damageAdd;      // 攻擊者的被動：每一次攻擊多幾點傷害
     if (a && a !== v && a.hg && a.hg.damageAdd && !o.nobonus) amount += a.hg.damageAdd;      // 「無止境的飢餓」（V0.7.2）：一樣是每一次攻擊多幾點
+    if (a && a !== v && a.zb) amount *= a.zdm;                                              // 喪屍（V0.9）：這一波的傷害成長
     let mult = o.pure ? 1 : (this.mode.damageMult || 1), kb = o.kb || 0, stun = o.stun || 0, res = 1, crit = 0;
     if (v.fear && !o.pure) mult *= v.fear.taken;                          // 混亂中（V0.8，響徹雲霄的恐懼）：受到的傷害增加
     if (v.buff && !o.pure) mult *= v.buff.taken;                          // 角色技能的強化：受到的傷害倍率
@@ -2930,6 +2963,9 @@ class Room {
       if (stun > 0) { v.stunUntil = Math.max(v.stunUntil, now + stun); this.breakCombo(v); }
     }
     if (dmg > 0 && o.kind !== 'bullet' && !o.noflinch) v.flinchUntil = now + CFG.FLINCH_TIME * (rs ? rs.flinch : 1);    // 受擊硬直：短暫減速，不鎖操作
+    // 喪屍的撕咬（V0.9，武器的 grip）：咬到就抓住一下、走不快（被盾擋下的不算；「不屈」照暈眩的倍率縮短）
+    const gw = o.kind === 'melee' && res !== 2 && dmg > 0 ? WEAPONS[o.w] : null;
+    if (gw && gw.grip) v.grip = { until: now + gw.grip.time * (rs ? rs.stun : 1), slow: gw.grip.slow };
     // 連擊：伺服器確認的有效命中才算；同一發霰彈的多顆彈丸只算一次
     if (a && a !== v && dmg > 0 && !o.nocombo) {
       if (!(o.shot && a.comboShot === o.shot)) { a.combo++; a.comboShot = o.shot || 0; }
@@ -2948,7 +2984,8 @@ class Room {
   kill(v, a, o) {
     const now = this.time;
     v.alive = false; v.hp = 0; v.deaths++; v.acc.deaths++;
-    v.respawnAt = now + CFG.RESPAWN_TIME;
+    v.respawnAt = v.zb ? Infinity : now + this.respawnTime;      // 喪屍倒下就不再起來（名額留給下一隻）；喪屍模式的玩家 15 秒復活
+    v.grip = null;
     v.swing = null; v.blocking = false; v.reloadEnd = 0; v.sk = 0; v.air = null; v.landUntil = 0;
     if (v.focus) this.endFocus(v, 2);
     v.kvx = 0; v.kvy = 0; v.stunUntil = 0; v.flinchUntil = 0; v.flashUntil = 0;
@@ -2981,7 +3018,7 @@ class Room {
     const credit = a && a !== v;
     if (credit) {
       a.kills++; a.acc.kills++; a.lastKillAt = now;
-      a.streak++; streak = a.streak;
+      a.streak++; streak = a.zb ? 0 : a.streak;                 // 喪屍（V0.9）不播連殺
       if (a.streak > a.acc.best) a.acc.best = a.streak;
       const wid = this.statKey(o.w);
       a.acc.wk[wid] = (a.acc.wk[wid] || 0) + 1;
@@ -2991,10 +3028,10 @@ class Room {
       if (a.alive && a.chr.devour) this.devourKill(a, v, now);      // 擊殺者的被動：把對方吃掉
     }
     // 掉落：一個彈藥包（V0.7 起武器跟著角色走，不會掉）
-    if (IT.dropOnDeath.ammo && this.pickups !== false && this.pickups !== 'melee' && this.mode.guns !== false) {
+    if (IT.dropOnDeath.ammo && !v.zb && this.pickups !== false && this.pickups !== 'melee' && this.mode.guns !== false) {
       this.dropItem(v.x, v.y, KIND.ammo, 0, 0, 0);
     }
-    this.rosterDirty = true;
+    if (!v.zb || credit) this.rosterDirty = true;          // 喪屍自己的擊殺、死亡數不上記分板
     this.events.push(['die', v.id, a ? a.id : 0, o.w, Math.round(v.x), Math.round(v.y), r2(o.dir), streak]);
 
     if (credit && this.scoreLimit && a.kills >= this.scoreLimit && this.canEnd()) {
@@ -3015,10 +3052,17 @@ class Room {
     const m = this.match;
     if (!this.limits) { this.endReq = null; return; }
     if (m.state === STATE.WAITING) {
-      if (this.liveCount >= 2) this.startMatch(now, true);
+      if (this.liveCount >= this.minPlayers) this.startMatch(now, true);
     } else if (m.state === STATE.PLAYING) {
       if (this.endReq) this.endMatch(now, this.endReq.winner, this.endReq.reason);
       else if (this.timeLimit && now >= m.endsAt) this.endMatch(now, null, 'time');
+      else if (this.coop) {
+        // 喪屍模式（V0.9）：所有玩家同時倒下 → 結算；玩家全部斷線（沒人在場）→ 這一場作廢，回到等待
+        let present = 0, up = 0;
+        for (const p of this.players.values()) { if (p.zb || p.gone) continue; present++; if (p.alive) up++; }
+        if (!present) { m.state = STATE.WAITING; if (this.horde) this.horde.reset(); }
+        else if (!up) this.endMatch(now, null, 'wiped');
+      }
     } else if (now >= m.nextAt) this.nextRound(now);
     this.endReq = null;
   }
@@ -3031,11 +3075,12 @@ class Room {
       this.rosterDirty = true;
     }
     this.events.push(['start', m.round]);
+    if (this.horde) this.horde.start(now);
   }
 
   // 排名：擊殺多的在前；同分比死亡少；再同分比誰先拿到最後一次擊殺
   ranking() {
-    const list = Array.from(this.players.values());
+    const list = Array.from(this.players.values()).filter(p => !p.zb);      // 喪屍不排名
     list.sort((x, y) => {
       if (y.kills !== x.kills) return y.kills - x.kills;
       if (x.deaths !== y.deaths) return x.deaths - y.deaths;
@@ -3048,7 +3093,7 @@ class Room {
   endMatch(now, winner, reason) {
     const m = this.match;
     const rank = this.ranking();
-    if (!winner) winner = rank.length && rank[0].kills > 0 ? rank[0] : null;   // 沒有人拿到任何擊殺就沒有贏家
+    if (!winner && !this.coop) winner = rank.length && rank[0].kills > 0 ? rank[0] : null;   // 沒有人拿到任何擊殺就沒有贏家（喪屍模式沒有贏家）
     m.state = STATE.ENDED; m.nextAt = now + this.intermission;
     this.bullets.length = 0; this.grenades.length = 0;
     for (const p of this.players.values()) {
@@ -3057,14 +3102,18 @@ class Room {
       this.breakCombo(p);
     }
     const table = rank.map(p => [p.id, p.name, p.kills, p.deaths]);
+    const hd = this.horde;
+    if (hd) hd.stop(now);
     const summary = {
       room: this.id, mode: this.mode.id, map: this.map.id, reason, round: m.round,
       duration: Math.round(now - m.startedAt),
+      wave: hd ? hd.wave : 0,                  // 喪屍模式（V0.9）：撐到第幾波
       winner: winner ? { id: winner.id, pid: winner.pid, name: winner.name, kills: winner.kills, deaths: winner.deaths } : null,
       players: rank.map(p => ({ id: p.id, pid: p.pid, name: p.name, kills: p.kills, deaths: p.deaths }))
     };
     this.lastResult = summary;
-    this.events.push(['end', winner ? winner.id : 0, reason, table, this.intermission]);
+    // 第 6 個（V0.9 喪屍模式）：[撐到第幾波, 撐了幾秒]
+    this.events.push(hd ? ['end', 0, reason, table, this.intermission, [hd.wave, Math.round(hd.survived)]] : ['end', winner ? winner.id : 0, reason, table, this.intermission]);
     for (const p of rank) this.flushStats(p, !p.gone, p === winner);
     if (this.hooks.onMatchEnd) { try { this.hooks.onMatchEnd(summary); } catch (e) { /* 紀錄失敗不影響對戰 */ } }
   }
@@ -3079,17 +3128,18 @@ class Room {
     this.bullets.length = 0; this.grenades.length = 0; this.smokes.length = 0; this.collapses.length = 0; this.fogs.length = 0; this.spears.length = 0; this.frosts.length = 0;
     this.zones.length = 0; for (const g of this.links.slice()) this.endLink(g);
     this.globs.length = 0; this.mists.length = 0;
+    if (this.horde) this.horde.reset();       // 場上的喪屍清掉（V0.9）
     this.fxVer++;
     this.setupMap();
     this.events.push(['map', this.map.id]);
     for (const p of this.players.values()) {
       p.kills = 0; p.deaths = 0; p.streak = 0; p.lastKillAt = 0; p.combo = 0;
       p.cd = zeroCd(); p.ccd = this.zeroCcd(p); p.fcd = 0; p.thrNext = 0;
-      if (!p.gone) { p.acc.since = now; this.spawn(p); }
+      if (!p.gone && !p.zb) { p.acc.since = now; this.spawn(p); }
     }
     this.rosterDirty = true;
     m.state = STATE.WAITING;
-    if (this.liveCount >= 2) this.startMatch(now, false);
+    if (this.liveCount >= this.minPlayers) this.startMatch(now, false);
   }
 
   // ------------------------------------------------------------------ 送給客戶端的資料
@@ -3127,7 +3177,8 @@ class Room {
   roster() {
     const r = [];
     // [編號, 名字, 擊殺, 死亡, 斷線保留中, 0（以前是武器輪替的進度，V0.7 拿掉了，位置留著）, 角色編號]
-    for (const p of this.players.values()) r.push([p.id, p.name, p.kills, p.deaths, p.gone ? 1 : 0, 0, p.chr.idx]);
+    // V0.9：第 8 個 = 1 是喪屍（瀏覽器不放進記分板；名字是空的，照角色顯示）
+    for (const p of this.players.values()) r.push(p.zb ? [p.id, '', 0, 0, 0, 0, p.chr.idx, 1] : [p.id, p.name, p.kills, p.deaths, p.gone ? 1 : 0, 0, p.chr.idx]);
     return r;
   }
 
@@ -3135,7 +3186,11 @@ class Room {
   evVisible(p, e) {
     const R = CFG.EVENT_RANGE;
     switch (e[0]) {
-      case 'die': case 'left': case 'gone': case 'back': case 'end': case 'map': case 'start':
+      case 'die': {                                       // 喪屍倒下（V0.9）只送給擊殺者和附近的人；玩家倒下大家都看得到
+        const dq = this.byId.get(e[1]);
+        return !dq || !dq.zb || e[2] === p.id || this.near(p, e[4], e[5], R);
+      }
+      case 'left': case 'gone': case 'back': case 'end': case 'map': case 'start': case 'zw':
         return true;
       case 'fl': return e[1] === p.id;                    // 閃光只通知本人
       case 'fy': {                                        // 角色的飛行：飛不起來（階段 0）只通知本人，起飛和落地附近的人都看得到
@@ -3202,7 +3257,7 @@ class Room {
     const now = this.time;
     const ps = [], pl = [];
     for (const p of this.players.values()) {
-      if (p.gone) continue;
+      if (p.gone || (p.zb && !p.alive)) continue;           // 倒下的喪屍不送（名額留著，下一隻出來才再送）
       // [編號, x, y, 瞄準角度, 生命, 武器, 狀態旗標] 或再多一個「正在做的動作」（0 就不送），
       // 再多一個「角色狀態」（位元，見 charBits；0 就不送，有的話前面的動作一定會送）
       const row = [p.id, r2(p.x), r2(p.y), r2(p.aim), p.hp, p.w, this.flagsOf(p, now)], act = this.actOf(p, now), pst = this.charBits(p);
@@ -3223,6 +3278,9 @@ class Room {
     const remain = m.state === STATE.PLAYING ? (m.endsAt ? Math.max(0, Math.ceil(m.endsAt - now)) : -1)
       : (m.state === STATE.ENDED ? Math.max(0, Math.ceil(m.nextAt - now)) : -1);
     const mm = [m.state, remain, m.round];
+    // 喪屍模式（V0.9）：[第幾波, 階段（0 = 休息中、1 = 這一波進行中）, 這一波還剩幾隻（含還沒出來的）, 休息還剩幾秒, 撐了幾秒]
+    const hd = this.horde, zw = hd ? [hd.wave, hd.phase, hd.phase ? hd.toSpawn + hd.aliveCount : 0,
+      hd.phase || m.state !== STATE.PLAYING ? 0 : Math.max(0, Math.ceil(hd.nextAt - now)), m.state === STATE.WAITING ? 0 : Math.floor(hd.survived)] : null;
     const hideDist = THROWABLES.flash.hideDist;
     let items = null, smokes = null, fogs = null, frosts = null, zones = null, links = null, mists = null;
 
@@ -3246,7 +3304,7 @@ class Room {
       }
       const a = p.ammo[p.w], w = WEAPONS[p.w], ks = this.kOf(p), cs = this.cOf(p);
       const msg = {
-        t: this.tick, p: rows, sp, m: mm,
+        t: this.tick, p: rows, sp, m: mm, zw: zw || undefined,
         me: {
           a: p.ack,
           st: r2(p.st), ex: p.ex,
@@ -3349,6 +3407,29 @@ class Room {
         if (Number.isFinite(d.aim)) p.aim = d.aim;
         break;
       case 'hp': if (Number.isFinite(d.hp)) p.hp = d.hp; break;
+      // ---- V0.9 喪屍模式 ----
+      // zspawn：在 (x, y) 放一隻喪屍（kind = 'zombie' | 'infected'，不給 = 普通喪屍），回傳牠的編號；不算進這一波的數量
+      // zfreeze：{ on } 喪屍停住不動（還是會被打）；zclear：場上的喪屍全部收掉（不算擊殺）；
+      // wave：{ n } 直接跳到第 n 波開始前（下一個 tick 開始第 n 波；場上的喪屍清掉）；zhp：{ id, hp } 設定某一隻的生命
+      case 'zspawn': {
+        if (!this.horde || !Number.isFinite(d.x) || !Number.isFinite(d.y)) return null;
+        const kind = d.kind === 'infected' ? 'infected' : 'zombie';
+        const z = this.horde.slot(kind);
+        if (!z) return null;
+        z.zai.sx = d.x; z.zai.sy = d.y; z.zai.st = now;
+        this.spawn(z, { x: d.x, y: d.y });
+        if (Number.isFinite(d.aim)) z.aim = d.aim;
+        return { id: z.id };
+      }
+      case 'zfreeze': if (this.horde) this.horde.frozen = !!d.on; break;
+      case 'zclear': if (this.horde) this.horde.clear(); break;
+      case 'wave':
+        if (this.horde && Number.isInteger(d.n) && d.n >= 1) {
+          const h = this.horde;
+          h.clear(); h.wave = d.n - 1; h.phase = 0; h.toSpawn = 0; h.nextAt = now;
+        }
+        break;
+      case 'zhp': { const z = this.byId.get(d.id); if (z && z.zb && Number.isFinite(d.hp)) z.hp = d.hp; break; }
       case 'armor': if (Number.isFinite(d.v)) p.armor = d.v; break;
       case 'noinvuln': p.invulnUntil = 0; break;
       case 'cd0': p.cd = zeroCd(); p.ccd = this.zeroCcd(p); p.fcd = 0; p.thrNext = 0; p.grabImmuneUntil = 0; break;

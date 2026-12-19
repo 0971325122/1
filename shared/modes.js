@@ -10,6 +10,12 @@
  *               pickups: true = 彈藥、急救包、護甲、投擲物都會出現 | 'melee' = 只有急救包與護甲 | false = 地上沒有東西
  *   intermission 結算畫面停留秒數，之後自動開下一場
  *   rotateMap   每場結束後是否換下一張地圖
+ *
+ * V0.9 合作模式（喪屍模式）多的欄位：
+ *   coop        true = 房間裡的玩家同一隊，互相不會傷到（子彈穿過隊友、技能和爆炸不打隊友、抓不到隊友），一起對抗電腦控制的敵人
+ *   respawn     玩家死亡後幾秒復活（沒寫 = shared/config.js 的 RESPAWN_TIME）
+ *   minPlayers  幾個人就開打（沒寫 = 2）
+ *   horde       敵人一波一波出現的規則（server/zombies.js 照這裡跑）；所有玩家同時倒下就結束、顯示結算
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -42,7 +48,43 @@
       intermission: 10, rotateMap: true
     }
   };
-  var ORDER = ['ffa', 'timed', 'melee', 'highdmg'];
+  /*
+   * 喪屍模式（V0.9）：合作 PvE、無盡波次。沒有時限、沒有擊殺上限，所有玩家（含單機的電腦隊友）同時倒下才結束。
+   * 喪屍本身的生命、移速、攻擊在 shared/characters.js 的 zombie（普通喪屍）、infected（特殊感染者）和
+   * shared/weapons.js 的 zbite、zclaw；這裡是每一波的數量和成長幅度。
+   */
+  MODES.zombie = {
+    id: 'zombie', name: '喪屍模式', desc: '合作 PvE：房間裡的玩家同一隊，互相不會傷到，一起對抗一波比一波多的喪屍。沒有終點，比撐到第幾波、撐了多久。死亡後 15 秒復活，所有人同時倒下就結束。',
+    timeLimit: 0, scoreLimit: 0, damageMult: 1,
+    guns: true, melee: true, skills: true, throwables: true, pickups: true,
+    intermission: 15, rotateMap: true,
+    coop: true, respawn: 15, minPlayers: 1,
+    horde: {
+      first: 4,              // 開打後幾秒出第 1 波
+      breakTime: 8,          // 一波清完後休息幾秒再出下一波
+      count: 8,              // 第 1 波幾隻（一個人的時候）
+      countAdd: 4,           // 之後每一波多幾隻（第 n 波 = count + countAdd × (n − 1)）
+      perPlayer: 0.5,        // 每多一名玩家，數量多這個比例（兩人 ×1.5、三人 ×2…）
+      maxAlive: 36,          // 場上同時最多幾隻（多的排隊，等場上的被打倒再出來）
+      spawnEvery: 0.6,       // 每隔幾秒出一批
+      spawnBatch: 2,         // 一批幾隻（第 6 波起每 5 波多 1 隻）
+      batchAdd: 5,
+      edgeShare: 0.6,        // 從地圖邊緣出現的比例，其餘從地圖各處（都要離玩家夠遠）
+      minDist: 190,          // 出現的地方離任何一名玩家至少多遠（px）
+      hpGrowth: 0.08,        // 每一波喪屍的生命 +8%（第 n 波 = 基本值 × (1 + 0.08 × (n − 1))）
+      damageGrowth: 0.05,    // 每一波喪屍的傷害 +5%
+      speedGrowth: 0.01,     // 每一波喪屍的移速 +1%
+      speedMax: 1.2,         // 移速最多成長到 ×1.2
+      special: {             // 特殊感染者
+        from: 2,             // 第幾波開始出現
+        share: 0.15,         // 那一波的比例
+        shareAdd: 0.03,      // 之後每一波多 3%
+        shareMax: 0.4        // 最多佔四成
+      },
+      kinds: { walker: 'zombie', special: 'infected' }      // 兩種喪屍用 shared/characters.js 的哪一個角色
+    }
+  };
+  var ORDER = ['ffa', 'timed', 'melee', 'highdmg', 'zombie'];
   /*
    * 已經拿掉的模式：只剩名字，給玩家資料、比賽紀錄裡的舊成績顯示用（get() 找不到它們，加入時會換成自由混戰）。
    *   rotation 武器輪替：V0.7 改成以角色為主（每個角色的武器固定），和「每次擊殺換下一把武器」衝突，拿掉。

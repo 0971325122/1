@@ -9,7 +9,7 @@
   else { root.PA = root.PA || {}; root.PA.PROGRESS = factory(); }
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-  var XP = { kill: 10, match: 20, win: 50 };   // 每次擊殺、每打完一場、每贏一場得到的經驗值
+  var XP = { kill: 10, match: 20, win: 50, wave: 5 };   // 每次擊殺、每打完一場、每贏一場得到的經驗值；wave：喪屍模式（V0.9）每撐到一波（那個模式的擊殺不給經驗值）
   var LEVEL_BASE = 100;                        // 升到第 n+1 級總共需要 LEVEL_BASE * n * (n + 1) / 2 經驗值
   function xpForLevel(level) { var n = Math.max(0, level - 1); return LEVEL_BASE * n * (n + 1) / 2; }
   function levelOf(xp) {

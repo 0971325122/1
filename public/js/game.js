@@ -54,7 +54,8 @@
     });
   }
   var nameCache = {};                                  // 玩家離開後名單就沒有他了，訊息列還是要叫得出名字
-  function nameOf(id) { var r = Net.roster[id]; if (r) nameCache[id] = r.name; return nameCache[id] || ('玩家' + id); }
+  function nameOf(id) { var r = Net.roster[id]; if (r) nameCache[id] = r.npc ? PA.CHARACTERS.at(r.ch).name : r.name; return nameCache[id] || ('玩家' + id); }   // 喪屍（V0.9）叫牠的角色名
+  function isNpc(id) { var r = Net.roster[id]; return !!(r && r.npc); }
   function entOf(id) { for (var i = 0; i < state.ents.length; i++) if (state.ents[i].id === id) return state.ents[i]; return null; }
   function posOf(id) { var e = entOf(id); return e ? e : null; }                        // 回傳的物件有 x, y（就是那位玩家本身）
   function nearCam(x, y, r) { var dx = x - (cam.x + View.w / 2), dy = y - (cam.y + View.h / 2); return dx * dx + dy * dy < r * r; }
@@ -88,7 +89,11 @@
   function rebuildNames() {
     var k; playerCount = 0;
     for (k in names) delete names[k];
-    for (k in Net.roster) { names[k] = Net.roster[k].name; nameCache[k] = Net.roster[k].name; if (!Net.roster[k].gone) playerCount++; }
+    for (k in Net.roster) {
+      var rk = Net.roster[k];
+      if (rk.npc) { nameCache[k] = PA.CHARACTERS.at(rk.ch).name; continue; }      // 喪屍（V0.9）：頭上不寫名字、不算人數
+      names[k] = rk.name; nameCache[k] = rk.name; if (!rk.gone) playerCount++;
+    }
   }
 
   // 目前可以切換的武器清單：有配置就照配置（伺服器給的武器欄），自由模式則是這個模式允許的全部武器
@@ -237,6 +242,10 @@
     if (dmg <= 0) { if (res === 2 && seen) FX.number(hx, hy, '擋下', '#9fd0e8', 0.9); return; }
     if (Wd && Wd.leech && att && id !== att) {          // 會吸血的武器（利爪）：血被抽向攻擊者
       var lp = posOf(att); if (lp) FX.bloodDrain(hx, hy, lp.x, lp.y - 2);
+    }
+    if (Wd && Wd.grip) {                                // 普通喪屍咬住（V0.9）：被咬的人短暫減速
+      FX.zombieBite(hx, hy, dir);
+      if (id === me && seen) FX.number(hx, hy - 8, '被咬住', '#9cc26a', 0.8);
     }
     var vent = entOf(id);                               // 永恆血夜施放中挨打：血幕擋掉大半，冒一圈紅色火花
     if (vent && vent.act === ACT.CHAR_CAST) { FX.ring(vent.x, vent.y, 10, 14, 0.16, '#ffd0d6'); FX.sparks(hx, hy, dir + Math.PI, 6, '#e5484d'); }
@@ -983,6 +992,10 @@
           Audio.play('death', dx, dy);
         }
         var selfKill = killer === id;
+        if (isNpc(id)) {                                  // 喪屍倒下（V0.9）：不上擊殺訊息；自己打倒的有命中標記和一個小小的 +1
+          if (killer === me) { hitMark = 0.3; killMark = true; Audio.play('kill', dx, dy, undefined, 0.5); if (!quiet) FX.dmg(dx, dy - 14, '+1', '#9cc26a', 0.8); }
+          break;
+        }
         // 角色技能的擊殺：訊息顯示那個角色技能真正的名字（例如「坍縮恐懼」）
         var dck = dW && dW.skill === 'charskill' && killer ? cskillOf(killer, dW.slot, undefined, dW.set, dW.ofKind) : null, dlab = dck ? dck.name : '';
         if (dW && dW.skill === 'curse') { var dcu = killer ? charOfId(killer).curse : null; dlab = dW.name + (dcu ? '（' + dcu.name + '）' : ''); }
@@ -1005,6 +1018,7 @@
       }
       case 'spawn': {
         v = V(id); v.spawnT = t; v.has = false; v.hurtT = -9; v.swingT = -9; v.downBy = 0; v.grabTarget = 0; v.punchT = -9; v.leap = null; v.airH = 0; v.chargeCode = 0;
+        if (isNpc(id)) { if (!quiet) FX.zombieRise(e[2], e[3], charOfId(id).look.accent); break; }      // 喪屍（V0.9）：從地底爬出來，沒有重生的光柱
         if (!quiet) { FX.beam(e[2], e[3]); FX.ring(e[2], e[3], 2, 16, 0.35, '#9fe8ff'); Audio.play('spawn', e[2], e[3], undefined, id === me ? 1 : 0.5); }
         if (id === me) { HUD.death(false); camSnap = true; }
         break;
@@ -1021,19 +1035,25 @@
       case 'start': {                                     // 新回合開始
         HUD.end(false); HUD.death(false);
         state.corpseN = 0; FX.reset(); lastNum = {};
-        HUD.toast('第 ' + e[1] + ' 回合開始' + (Net.mode ? '　' + Net.mode.name : ''), '#f4f4ec', 'kill');
+        HUD.toast(Net.mode && Net.mode.coop ? Net.mode.name + '開始，撐得越久越好' : '第 ' + e[1] + ' 回合開始' + (Net.mode ? '　' + Net.mode.name : ''), '#f4f4ec', 'kill');
         Audio.play('start');
         syncInput();
         break;
       }
       case 'end': {                                       // ['end', 贏家(0 = 沒有), 原因, 名次表, 幾秒後下一回合]
         HUD.bigBoard(false); HUD.death(false); HUD.combo(0);
-        HUD.end(true, { winner: e[1], reason: e[2], table: e[3] || [], sec: e[4] || 0, myId: me, mode: Net.mode });
+        HUD.end(true, { winner: e[1], reason: e[2], table: e[3] || [], sec: e[4] || 0, myId: me, mode: Net.mode, zw: e[5] || null });   // zw：喪屍模式（V0.9）[撐到第幾波, 撐了幾秒]
         Audio.play('end', undefined, undefined, e[1] === me ? 1 : 0);
         syncInput();                                      // 結算期間凍結操作（Net.match.state 這時已經是 2）
         break;
       }
       case 'map': HUD.toast('地圖：' + PA.MAP.name, '#9fe8ff'); break;      // 換圖本身由 Net 的 map 通知處理
+      case 'zw': {                                        // 喪屍模式的波次（V0.9）：['zw', 第幾波, 階段, 數字]（見 server/zombies.js）
+        if (e[2] === 0) HUD.toast('喪屍來襲！' + e[3] + ' 秒後出現第一波', '#9cc26a', 'kill');
+        else if (e[2] === 1) { HUD.toast('第 ' + e[1] + ' 波　' + e[3] + ' 隻喪屍', e[1] % 5 === 0 ? '#ff8a3c' : '#c8e08a', 'kill'); if (!quiet) { Audio.play('start'); FX.shake(3, 0.3); } }
+        else if (e[2] === 2) HUD.toast('第 ' + e[1] + ' 波清除！' + e[3] + ' 秒後下一波', '#8fffb0', 'kill');
+        break;
+      }
       case 'left': HUD.feed([nameOf(id), '離開了戰場']); delete vis[id]; dropSpear(id); break;
       case 'gone': HUD.feed([nameOf(id), '斷線了']); break;
       case 'back': HUD.feed([nameOf(id), '重新連線了']); break;
@@ -1302,6 +1322,7 @@
       h.uc = mm.uc === undefined ? -1 : mm.uc; h.hb = mm.hb || 0; h.hbm = mm.hbm || 0;
       h.skills = Net.skillsNow(); h.cds = Net.cdsNow(); h.ch = mm.ch; h.sk = mm.sk; h.ss = mm.ss === undefined ? -1 : mm.ss; h.fo = mm.fo || 0; h.th = mm.th || null; h.fb = mm.fb || 0; h.cb = mm.cb || 0;
       h.slots = slotList(); h.mode = Net.mode; h.mapName = PA.MAP.name; h.mstate = Net.match.state; h.left = Net.match.left; h.round = Net.match.round;
+      h.zw = Net.zw;                                                                        // 喪屍模式（V0.9）的波次
       h.kills = r ? r.kills : 0; h.deaths = r ? r.deaths : 0; h.room = Net.room; h.ping = Net.ping; h.fps = fps;
       h.players = playerCount; h.max = Net.maxPlayers; h.dt = dt;
       HUD.update(h);
@@ -1421,7 +1442,7 @@
     Net.on('roster', function (joined) {
       rebuildNames();
       HUD.board(Net.roster, Net.myId);
-      (joined || []).forEach(function (id) { if (id !== Net.myId) HUD.feed([nameOf(id), '加入了戰場']); });
+      (joined || []).forEach(function (id) { if (id !== Net.myId && !isNpc(id)) HUD.feed([nameOf(id), '加入了戰場']); });
     });
     Net.on('event', onEvent);
     // 換地圖：特效、屍體、鏡頭全部重來。新地圖的圖層由 Render 在畫的時候向 Sprites.mapLayer(PA.MAP) 拿。

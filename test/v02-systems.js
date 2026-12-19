@@ -719,7 +719,7 @@ function trackItems(bot) {
     });
 
     await test('武器輪替已經拿掉（V0.7，和角色系統衝突）：模式清單沒有它，送舊的模式代號會進自由混戰房', async () => {
-      assert(!MODES.list.rotation && MODES.order.indexOf('rotation') < 0 && eq(MODES.order, ['ffa', 'timed', 'melee', 'highdmg']), '模式清單不對：' + J(MODES.order));
+      assert(!MODES.list.rotation && MODES.order.indexOf('rotation') < 0 && eq(MODES.order, ['ffa', 'timed', 'melee', 'highdmg', 'zombie']), '模式清單不對：' + J(MODES.order));
       const R = mk('輪替', port);
       try {
         const r = await R.join({ mode: 'rotation', loadout: lo() });
@@ -889,7 +889,7 @@ function trackItems(bot) {
     try {
       await test('第一次連線會建立玩家資料（等級 1、一組預設配置），憑證只發一次；新的資料庫沒有任何排行榜資料', async () => {
         const hz = await H.getJson(port, '/healthz');
-        assert(hz.db === true && hz.schema === 7, '資料庫應該開啟、結構版本 7：' + J(hz));
+        assert(hz.db === true && hz.schema === 8, '資料庫應該開啟、結構版本 8：' + J(hz));
         const b0 = await H.getJson(port, '/api/leaderboard');
         assert(b0.ok && b0.db === true && eq(b0.rows, []), '新資料庫的排行榜應該是空的：' + J(b0));
         const r = await X.hello();
@@ -1026,7 +1026,7 @@ function trackItems(bot) {
         const bd = await s.call('board', { sort: 'kills' });
         assert(bd.ok && bd.db === true && bd.sort === 'kills', '回應不對：' + J(bd));
         assert(eq(bd.rows.map((r) => r.name), [names.X, names.W, names.Y, names.Z]), '排行榜應該剛好是打過的 4 個人（擊殺多的在前、同分依建立順序）：' + J(bd.rows.map((r) => r.name)));
-        assert(eq(bd.rows[0], { rank: 1, name: names.X, title: '連殺機器', kills: 5, deaths: 1, kd: 5, bestStreak: 5, matches: 1, wins: 1, level: 2 }), '第一名的資料不對：' + J(bd.rows[0]));
+        assert(eq(bd.rows[0], { rank: 1, name: names.X, title: '連殺機器', kills: 5, deaths: 1, kd: 5, bestStreak: 5, matches: 1, wins: 1, level: 2, bestWave: 0 }), '第一名的資料不對：' + J(bd.rows[0]));
         assert(eq(bd.rows.slice(1).map((r) => [r.rank, r.kills, r.deaths, r.kd, r.matches, r.wins, r.level]), [[2, 1, 1, 1, 1, 0, 1], [3, 0, 2, 0, 1, 0, 1], [4, 0, 2, 0, 1, 0, 1]]), '其他名次不對：' + J(bd.rows.slice(1)));
         const http = await H.getJson(port, '/api/leaderboard?sort=kills');
         assert(http.ok && http.db === true && eq(http.rows, bd.rows), 'HTTP 排行榜應該和 Socket 的一樣');
@@ -1047,7 +1047,7 @@ function trackItems(bot) {
         assert(code === 0, '伺服器應該正常結束，代碼 ' + code);
         assert(fs.existsSync(file), '資料庫檔案不見了');
         srv = await startServer('資料庫伺服器（重啟後）', ENV); port = srv.port;
-        const hz = await H.getJson(port, '/healthz'); assert(hz.db === true && hz.schema === 7 && hz.players === 0, '重啟後的狀態不對：' + J(hz));
+        const hz = await H.getJson(port, '/healthz'); assert(hz.db === true && hz.schema === 8 && hz.players === 0, '重啟後的狀態不對：' + J(hz));
         const b = mk(names.X, port);
         const r = await b.hello(creds);
         assert(r.ok && r.created === false && r.pid === creds.pid, '重啟後應該還認得原本的憑證');
@@ -1101,7 +1101,7 @@ function trackItems(bot) {
     try {
       await test('直接呼叫資料庫模組：舊結構（只有 001）的玩家資料，升級到最新結構後原封不動，新欄位自動套用預設值', async () => {
         const all = fs.readdirSync(path.join(H.ROOT, 'server', 'migrations')).filter((f) => /^\d{3}_.+\.sql$/.test(f)).sort();
-        assert(all.length === 7 && eq(all.map((f) => +f.slice(0, 3)), [1, 2, 3, 4, 5, 6, 7]), 'Migration 檔案應該是 001–007：' + J(all));
+        assert(all.length === 8 && eq(all.map((f) => +f.slice(0, 3)), [1, 2, 3, 4, 5, 6, 7, 8]), 'Migration 檔案應該是 001–008：' + J(all));
         // 最早的結構：只有玩家基本資料
         let s = mkStore({ upTo: 1 });
         assert(eq(s.applied, [all[0]]) && s.version === 1 && eq(tables(s), ['players', 'schema_migrations']), '只執行 001 時的結構不對：' + J([s.applied, s.version, tables(s)]));
@@ -1118,7 +1118,7 @@ function trackItems(bot) {
         s.close();
         // 升到最新
         s = mkStore();
-        assert(eq(s.applied, all.slice(2)) && s.version === 7 && eq(versions(s), [1, 2, 3, 4, 5, 6, 7]), '應該補跑 003–007：' + J([s.applied, versions(s)]));
+        assert(eq(s.applied, all.slice(2)) && s.version === 8 && eq(versions(s), [1, 2, 3, 4, 5, 6, 7, 8]), '應該補跑 003–008：' + J([s.applied, versions(s)]));
         assert(eq(tables(s), ['loadouts', 'matches', 'mode_stats', 'player_stats', 'players', 'schema_migrations', 'unlocks', 'weapon_stats']), '資料表不齊：' + J(tables(s)));
         const row = s.db.prepare('SELECT * FROM players WHERE pid = ?').get(OLD.pid);
         assert(eq([row.id, row.pid, row.token_hash, row.name, row.created_at, row.last_seen], [oldRow.id, oldRow.pid, oldRow.token_hash, oldRow.name, oldRow.created_at, oldRow.last_seen]), '舊欄位的內容被改掉了：' + J(row));
@@ -1126,7 +1126,7 @@ function trackItems(bot) {
         const st = s.db.prepare('SELECT * FROM player_stats WHERE player_id = ?').get(oldRow.id);
         assert(eq([st.kills, st.deaths, st.best_streak, st.play_seconds, st.matches, st.wins, st.xp], [7, 3, 4, 600, 2, 1, 0]), '舊的統計被改掉了，或新欄位 xp 不是 0：' + J(st));
         assert(s.db.prepare('SELECT COUNT(*) AS n FROM players').get().n === 2 && s.db.prepare('SELECT COUNT(*) AS n FROM loadouts').get().n === 0, '升級不該自己新增或刪除資料');
-        return `001 → 002 → 003–007：共 7 筆 Migration 紀錄、8 張資料表；舊玩家的 6 個舊欄位與 6 個統計數字不變，新欄位 active_loadout=0、title=''、xp=0`;
+        return `001 → 002 → 003–008：共 8 筆 Migration 紀錄、8 張資料表；舊玩家的 6 個舊欄位與 6 個統計數字不變，新欄位 active_loadout=0、title=''、xp=0`;
       });
 
       await test('直接呼叫資料庫模組：升級既有資料庫前會留備份檔（內容是升級前的結構）', async () => {
@@ -1159,19 +1159,19 @@ function trackItems(bot) {
         open[open.length - 1].close();
         for (let i = 0; i < 2; i++) {
           const s = mkStore();
-          assert(eq(s.applied, []) && s.version === 7 && eq(versions(s), [1, 2, 3, 4, 5, 6, 7]), '第 ' + (i + 2) + ' 次開啟不該再執行任何 Migration：' + J(s.applied));
+          assert(eq(s.applied, []) && s.version === 8 && eq(versions(s), [1, 2, 3, 4, 5, 6, 7, 8]), '第 ' + (i + 2) + ' 次開啟不該再執行任何 Migration：' + J(s.applied));
           const p = s.profile(oldRow.id);
           assert(p.kills === 7 && p.loadouts.length === 1 && s.db.prepare('SELECT COUNT(*) AS n FROM players').get().n === 3, '資料變了：' + J([p.kills, p.loadouts.length]));
           s.close();
         }
         assert(eq(baks(), before), '沒有要升級時不該再留備份：' + J(baks()));
-        return '再開啟 2 次：執行 0 筆、版本仍是 7、資料不變、備份檔沒有增加';
+        return '再開啟 2 次：執行 0 筆、版本仍是 8、資料不變、備份檔沒有增加';
       });
 
       await test('真的伺服器開在這個升級過的資料庫上：舊玩家用原本的憑證連線，戰績還在', async () => {
         const srv = await startServer('升級後的資料庫', { PA_DB: file });
         try {
-          const hz = await H.getJson(srv.port, '/healthz'); assert(hz.db === true && hz.schema === 7, '狀態不對：' + J(hz));
+          const hz = await H.getJson(srv.port, '/healthz'); assert(hz.db === true && hz.schema === 8, '狀態不對：' + J(hz));
           const b = mk(OLD.name, srv.port);
           const r = await b.hello({ pid: OLD.pid, token: OLD.token });
           assert(r.ok && r.created === false && r.pid === OLD.pid && r.profile.kills === 7 && r.profile.deaths === 3 && r.profile.loadouts.length === 1, '舊玩家的資料不對：' + J(r));
