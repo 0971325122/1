@@ -40,6 +40,11 @@
  * V0.9（喪屍模式）：合作模式（模式資料的 coop）——真人（和單機的電腦對手）同一隊、喪屍同一隊，ally() 是同一隊就不會互相傷到
  * （子彈穿過、近戰和技能不打、抓不到、爆炸不炸）。喪屍也是這裡的「玩家」（p.zb = 1，角色是 npc），由 server/zombies.js 的 Horde
  * 每個 tick 送操作、一波一波放進場；倒下後不重生、名額留著重複用。玩家死亡後 mode.respawn 秒復活，所有玩家同時倒下就結算（'wiped'）。
+ *
+ * V0.9.1（測試用角色「食腐者之王」）：角色的 phase（穿牆移動，shared/map.js 的 movePhase）、法術的 jump（雷球打中後跳到附近的敵人）、
+ * 被動 wither（凋零：p.wt，對方造成的傷害和移速打折）與 reclaim（吸收身邊的屍體回血：this.corpses）、
+ * 三種技能 'rite'（蓄力後立起祭壇，不斷召喚「食腐者」：server/brood.js，p.zb = 2 的召喚物）、'blight'（侵蝕風暴）、'doom'（即死年的倒數刻印）。
+ * 召喚物和主人同一隊（ally）。全部集中在下面「食腐者之王」那一段。
  */
 const CFG = require('../shared/config.js');
 const { WEAPONS, SKILLS, THROWABLES, ACT, FIST_SKILL_BASE, moveMods, execAt, Loadout, weaponConfig } = require('../shared/weapons.js');
@@ -47,6 +52,7 @@ const CHARS = require('../shared/characters.js');
 const MAPS = require('../shared/maps.js');
 const MODES = require('../shared/modes.js');
 const { Horde } = require('./zombies.js');
+const { Brood } = require('./brood.js');
 
 const IN = CFG.IN, FL = CFG.FL, DT = CFG.DT, IT = CFG.ITEMS;
 const WIDX = weaponConfig.index, FISTS = weaponConfig.fists, THROW_IDS = weaponConfig.throwIds;
@@ -69,7 +75,9 @@ const ULT_W = weaponConfig.ultW;          // R 的終結技（V0.8.1，吸血鬼
 const DIFFUSE_W = weaponConfig.diffuseW;  // 血液擴散（V0.8.1）的炸開與血霧造成的傷害與擊殺用這個武器代號
 // 巫妖的六種技能（V0.8）：都走 startLich / lichCast；ZONE = 留在場上的東西的種類代號（快照的 zn 清單用）
 const LICH_KINDS = { firewave: 1, whisper: 1, gravearms: 1, vortex: 1, dread: 1, tether: 1 };
-const ZONE = { BURN: 1, VORTEX: 2, ARMS: 3, WHISPER: 4 };
+const ZONE = { BURN: 1, VORTEX: 2, ARMS: 3, WHISPER: 4, ALTAR: 5, STORM: 6, DOOM: 7 };     // 5 ~ 7：食腐者之王（V0.9.1）的祭壇、侵蝕風暴、即死年
+const CARRION_KINDS = { blight: 1, doom: 1 };                // 食腐者之王（V0.9.1）放在指定地點的兩種技能：走 startCarrion（'rite' 先蓄力，跟 'hurl' 共用 p.hw）
+const CORPSE_MAX = 32, CORPSE_KEEP = 30;                     // 地上的屍體（V0.9.1 血肉回收）最多記幾具、最久留幾秒
 const AIM_D_MAX = 2000;          // 輸入第 4 個數字（準心離自己多遠，像素）的上限
 const INPUT_QUEUE_MAX = 8;       // 每位玩家最多暫存幾筆還沒處理的輸入
 const QUEUE_TRIM = 4;            // 處理完還剩超過這麼多筆，就把多的丟掉（只留 QUEUE_KEEP 筆）
@@ -133,6 +141,9 @@ class Room {
     this.respawnTime = this.mode.respawn || CFG.RESPAWN_TIME;
     this.minPlayers = this.mode.minPlayers || 2;
     this.nz = 0;                       // 名單裡有幾個喪屍的名額（不佔真人的人數）
+    this.npcSeq = this.maxPlayers + 1; // 喪屍和召喚物（V0.9.1）的編號：從 maxPlayers + 1 起跳，一直往上加
+    this.brood = null;                 // 召喚物（V0.9.1，server/brood.js）：第一次有人召喚時才建立
+    this.corpses = [];                 // 有人死掉的位置（V0.9.1，血肉回收吸得到的屍體）{ id, x, y, t }
 
     this.players = new Map();          // socket.id -> player（斷線保留中的玩家仍用舊的 socket.id）
     this.byId = new Map();             // 房內編號 -> player
@@ -174,13 +185,24 @@ class Room {
   get full() { return this.size >= this.maxPlayers; }
   get liveCount() { let n = 0; for (const p of this.players.values()) if (!p.gone && !p.zb) n++; return n; }
 
-  // 合作模式（V0.9）：a、b 是同一隊的兩個不同的人 → 互相不會傷到（真人和電腦對手一隊、喪屍一隊）。其他模式全員互為敵人
-  ally(a, b) { return this.coop && !!a && !!b && a !== b && !a.zb === !b.zb; }
+  // 喪屍和召喚物（V0.9.1）的編號
+  nextNpcId() { return this.npcSeq++; }
+
+  /*
+   * a、b 是同一隊的兩個不同的人 → 互相不會傷到。
+   * 合作模式（V0.9）：真人和電腦對手一隊、喪屍（zb = 1）一隊；召喚物（V0.9.1，zb = 2）跟真人同一隊。
+   * 其他模式全員互為敵人，只有召喚物和主人、主人的其他召喚物同一隊。
+   */
+  ally(a, b) {
+    if (!a || !b || a === b) return false;
+    if (this.coop) return (a.zb === 1) === (b.zb === 1);
+    return (a.zb === 2 || b.zb === 2) && (a.zb === 2 ? a.mo : a.id) === (b.zb === 2 ? b.mo : b.id);
+  }
   // 留在場上的東西（寒氣、血霧、火、手榴彈、子彈…）記的是主人的編號：主人還在就照主人那一隊；主人離開了就當作玩家那一隊（喪屍不會留下這些東西）
   allyOwner(oid, osid, q) {
-    if (!this.coop) return false;
-    const o = this.byId.get(oid);
-    return (o && o.sid === osid ? !!o.zb : false) === !!q.zb;
+    const o = this.byId.get(oid), own = o && o.sid === osid ? o : null;
+    if (this.coop) return (own ? own.zb === 1 : false) === (q.zb === 1);
+    return own ? this.ally(own, q) : (q.zb === 2 && q.mo === oid && q.mos === osid);
   }
 
   // ------------------------------------------------------------------ 地圖與物品
@@ -316,6 +338,9 @@ class Room {
       free, lo: free ? null : (o.npc ? { c: o.npc, t: null, e: { h: null, b: null, x: null } } : Loadout.normalize(o.loadout, { testChars: true })), eq: Loadout.equipMods(null),
       // V0.9（喪屍模式）：zb 這是喪屍、zdm / zsp 這一波的傷害與移速倍率（Horde.scale）、zw 撐到第幾波（排行榜）、grip 被撕咬抓住 { until, slow }
       zb: o.npc ? 1 : 0, bot: !!o.npc, zdm: 1, zsp: 1, zw: 0, grip: null, zai: null,
+      // V0.9.1（食腐者之王）：wt 身上的凋零 { n 幾層, until, dealt / slow 每層多少, by 誰疊的 }、rcAt 下一次可以吸收屍體的時間；
+      // 召喚物（zb = 2）才有的：mo / mos 主人的房內編號與連線編號、until 最多活到什麼時候
+      wt: null, rcAt: 0, mo: 0, mos: null, until: 0,
       slots: null, armor: 0, thr: { id: null, n: 0 },
       // 測試指令（PA_TEST_HOOKS）才會用到：testW 指定帶哪幾把武器、testK 指定 Q / E / C 放哪些武器技能（測試保留下來的武器與技能）
       testW: null, testK: null,
@@ -386,7 +411,7 @@ class Room {
     p.swing = null; p.blocking = false; p.reloadEnd = 0; p.sk = 0; p.focus = null; p.chold = null; p.bn = null; p.hw = null; p.eat = null; p.chill = 1;
     p.emp = null; p.frz = null; p.bleeds = null;
     if (p.link) this.unlink(p);
-    p.sh = null; p.mk = null; p.dim = null; p.fear = null;
+    p.sh = null; p.mk = null; p.dim = null; p.fear = null; p.wt = null;
     this.events.push(['gone', p.id]);
     this.rosterDirty = true;
   }
@@ -629,7 +654,10 @@ class Room {
     // Q / E / C：角色的主動技能（固定的 + 手上武器的；武器定了才知道）。測試指令的 testK 可以把武器技能塞進指定的格子（那一格原本的角色技能就讓出來）
     this.syncSkills(p);
     const cs = p.cs, own = (k) => !!k && p.chr.allSkills.indexOf(k) >= 0 && !(p.testK && p.testK[k.slot]);   // 這個角色現在還有這個技能
-    if (!p.chr.allSkills.some(k => own(k) && k.kind === 'hurl')) { p.hw = null; p.thrown = false; }
+    if (!p.chr.allSkills.some(k => own(k) && k.kind === 'hurl')) p.thrown = false;
+    if (p.hw && !own(p.hw.k)) p.hw = null;                       // 蓄力中的技能（毀滅之戟、V0.9.1 莊嚴儀式）不是這個角色的了
+    // 不能穿牆的角色（V0.9.1：從食腐者之王換過來）人在牆裡面：推到最近站得下的地方
+    if (!p.eq.phase && p.alive && this.map.circleBlocked(p.x, p.y, CFG.PLAYER_R)) { const sp = this.freeSpot(p.x, p.y); p.x = sp.x; p.y = sp.y; p.hFrom = this.tick; }
     if (p.chold && cs[p.chold.slot] !== p.chold.k) p.chold = null;
     if (p.bn && cs[p.bn.slot] !== p.bn.k) p.bn = null;
     if (p.emp && !own(p.emp.k)) p.emp = null;
@@ -669,11 +697,12 @@ class Room {
     if (p.link) this.unlink(p);
     p.mk = null; p.dim = null; p.fear = null; p.sh = null; p.xPressT = -1; p.vPressT = -1; p.setAt = 0;     // 身上的咒印、變暗、混亂清掉；陰影在 equip 裡重新凝聚
     p.rPressT = -1; p.hb = 0; p.hbz = 0;                 // V0.8.1：硬血甲冑跟著「杯中滿溢」從頭來
+    p.wt = null; p.rcAt = 0;                             // V0.9.1：身上的凋零清掉
     if (p.bf) { p.bf.n = 0; p.bf.acc = 0; p.bf.stage = 0; p.bf.force = 0; p.bf.keep = 0; p.bf.last = this.time; p.bf.dec = p.bf.rg = p.bf.dr = 0; }   // 被動的層數與飢餓計時從頭開始
     p.chainStep = -1; p.bloom = 0;
     p.hFrom = this.tick;                       // 位置紀錄從這一刻重新開始（不會被回溯到重生前的位置）
     this.equip(p);
-    if (p.zb && this.horde) this.horde.scale(p);                 // 喪屍：這一波的生命、傷害、移速成長
+    if (p.zb === 1 && this.horde) this.horde.scale(p);           // 喪屍：這一波的生命、傷害、移速成長
     p.hp = p.maxHp; p.st = p.eq.stMax;         // 生命與體力上限看角色（equip 之後才知道）
     this.events.push(['spawn', p.id, Math.round(p.x), Math.round(p.y)]);
   }
@@ -703,6 +732,8 @@ class Room {
     const frozen = this.match.state === STATE.ENDED;       // 結算畫面：所有人停止行動
     let expired = null;
     if (this.horde) this.horde.tick(now);                  // 喪屍模式（V0.9）：出喪屍、每隻喪屍送這一刻的操作（跟電腦對手一樣走 onInput）
+    if (this.brood) this.brood.tick(now);                  // 召喚物（V0.9.1）：主人沒了、時間到的崩散；其餘的送這一刻的操作
+    if (this.corpses.length && now - this.corpses[0].t > CORPSE_KEEP) this.corpses.shift();      // 太舊的屍體（V0.9.1）
 
     for (const p of this.players.values()) {
       if (p.gone) { if (now >= p.goneUntil) (expired || (expired = [])).push(p.sid); continue; }
@@ -781,7 +812,11 @@ class Room {
 
   // 寒氣、被「古老的窸窣」罩住（V0.8）這一類外來的減速，合起來的移動速度倍率（1 = 沒有）
   // V0.9：被喪屍的撕咬抓住（grip）也算
-  slowOf(p) { return p.chill * (p.dim ? 1 - p.dim.slow : 1) * (p.grip && this.time < p.grip.until ? 1 - p.grip.slow : 1); }
+  // V0.9.1：身上的凋零（枯朽法術）也算
+  slowOf(p) {
+    return p.chill * (p.dim ? 1 - p.dim.slow : 1) * (p.grip && this.time < p.grip.until ? 1 - p.grip.slow : 1) *
+      (p.wt && this.time < p.wt.until ? Math.max(0.1, 1 - p.wt.slow * p.wt.n) : 1);
+  }
 
   skipInput(p, inp) {
     const bits = inp[1];
@@ -824,6 +859,9 @@ class Room {
     if (p.dim && now >= p.dim.until - EPS) p.dim = null;
     if (p.fear && now >= p.fear.until - EPS) p.fear = null;
     if (p.sh) { this.tickShade(p, now); if (!p.alive) return; }
+    // --- V0.9.1（食腐者之王）：身上的凋零到期；被動「血肉回收」吸收身邊的屍體 ---
+    if (p.wt && now >= p.wt.until - EPS) p.wt = null;
+    if (p.chr.reclaim && this.corpses.length) this.tickReclaim(p, now);
 
     // --- 被壓制：位置由施放者決定，什麼都不能做 ---
     if (p.grabbedBy) {
@@ -838,7 +876,7 @@ class Room {
 
     // --- 擊退位移（不靠輸入，每個 tick 都算）。牆壁擋得住，不會被打進牆裡 ---
     if (p.kvx !== 0 || p.kvy !== 0) {
-      const o = map.moveCircle(p.x, p.y, p.kvx * DT, p.kvy * DT, CFG.PLAYER_R);
+      const o = p.eq.phase ? map.movePhase(p.x, p.y, p.kvx * DT, p.kvy * DT, CFG.PLAYER_R) : map.moveCircle(p.x, p.y, p.kvx * DT, p.kvy * DT, CFG.PLAYER_R);   // 穿牆的角色（V0.9.1）擊退也穿牆
       p.x = o.x; p.y = o.y;
       const k = Math.exp(-CFG.KNOCKBACK_DECAY * DT);
       p.kvx *= k; p.kvy *= k;
@@ -1429,6 +1467,8 @@ class Room {
     const ev = (ph, n) => { const e = ['cs', p.id, ph, n, slot, u]; this.events.push(e); return e; };
     p.kPressT[slot] = -1;
     if (LICH_KINDS[k.kind]) return this.startLich(p, slot, k, now, ev);      // 巫妖的六種技能（V0.8）
+    if (CARRION_KINDS[k.kind]) return this.startCarrion(p, slot, k, now, ev);  // 食腐者之王的侵蝕風暴、即死年（V0.9.1）
+    if (k.kind === 'rite') return this.startRite(p, slot, k, now, ev);       //              莊嚴儀式：先蓄力
     if (k.kind === 'heal' && p.hp >= p.maxHp) { ev(0, 0); return true; }
     if (k.kind === 'bloodnight' && (!p.bf || p.bf.n < k.cost)) { ev(0, k.cost - (p.bf ? p.bf.n : 0)); return true; }   // 層數不夠就不發動、不進冷卻
     if (k.kind === 'transfuse' && (!p.bf || p.bf.n < k.minCost)) { ev(0, k.minCost - (p.bf ? p.bf.n : 0)); return true; }
@@ -1552,6 +1592,7 @@ class Room {
     p.ccd[uidOf(k, h.slot)] = now + k.cooldown;
     p.lockUntil = Math.max(p.lockUntil, now + k.recover);
     p.acc.wu.charskill = (p.acc.wu.charskill || 0) + 1;
+    if (k.kind === 'rite') { this.raiseAltar(p, h, now); return; }      // 莊嚴儀式（V0.9.1）：祭壇立起來（事件在 raiseAltar 裡）
     this.events.push(['cs', p.id, 1, 0, h.slot, uidOf(k, h.slot)]);
     this.throwSpear(p, k, now, h.slot);
   }
@@ -2629,6 +2670,8 @@ class Room {
           }
           if (dmg > 0) this.aoeShades(a || this.byId.get(ctx.o), z.x, z.y, z.r, dmg, !!k.walls);
         }
+      } else if (z.kind === ZONE.ALTAR || z.kind === ZONE.STORM || z.kind === ZONE.DOOM) {
+        if (!this.tickCarrionZone(z, ctx, k, a, foe, now)) { this.fxVer++; continue; }      // 食腐者之王（V0.9.1）：回傳 false = 這一個收掉
       }
       if (now >= z.until - EPS) { this.fxVer++; continue; }
       zs[keep++] = z;
@@ -2648,6 +2691,203 @@ class Room {
     }
     const an = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * Math.max(0, z.r - k.handRadius * 0.5);
     return { x: z.x + Math.cos(an) * d, y: z.y + Math.sin(an) * d };
+  }
+
+  // ================================================================== 食腐者之王（V0.9.1，測試用角色）
+  /*
+   * 事件：
+   *   ['zc', 主人, [x0, y0, x1, y1, …]]          法術的雷電跳躍（第一個點是雷球打中的位置，之後每一個是跳到的人）
+   *   ['rc', 吸收的人, 屍體 x, y, 回復量, 屍體是誰]  血肉回收吸收了一具屍體
+   *   ['al', 主人, 階段, x, y, 半徑]               祭壇：1 立起來、2 主人死了崩塌、3 蓄力取消（還沒立起來就消失）、4 時間到消失
+   *   ['dk', 主人, 刻印編號, 打中的人, 還剩幾秒]     即死年的倒數被縮短
+   *   ['dy', 主人, x, y, 半徑, [直接死亡的人…], [受到重創的人…]]   即死年結算
+   *   ['sv', 召喚物, x, y, 原因]                   召喚物崩散（server/brood.js）
+   * 開始蓄力莊嚴儀式的 cs 事件（階段 5）後面多兩個數字：祭壇的位置 x、y。
+   */
+  // 站得下一個人、離 (x, y) 最近的地方（一圈一圈往外找；人在牆裡面時用）
+  freeSpot(x, y) {
+    const map = this.map, R = CFG.PLAYER_R;
+    if (!map.circleBlocked(x, y, R)) return { x, y };
+    for (let d = 4; d <= 200; d += 4) {
+      const n = Math.max(8, Math.round(d / 2));
+      for (let i = 0; i < n; i++) {
+        const an = i / n * Math.PI * 2, sx = x + Math.cos(an) * d, sy = y + Math.sin(an) * d;
+        if (sx < R + 1 || sy < R + 1 || sx > map.PW - R - 1 || sy > map.PH - R - 1) continue;
+        if (!map.circleBlocked(sx, sy, R)) return { x: sx, y: sy };
+      }
+    }
+    const o = map.resolveCircle(x, y, R, { x: 0, y: 0 });
+    return { x: o.x, y: o.y };
+  }
+
+  // 凋零（被動「枯朽法術」）：疊 n 層，最多到 a 的 max 層，每疊一次重新計時
+  applyWither(v, a, n, now) {
+    const W = a.chr.wither;
+    if (!W || n <= 0 || !v.alive) return;
+    const w = v.wt && now < v.wt.until ? v.wt : (v.wt = { n: 0, until: 0, dealt: 0, slow: 0, by: 0 });
+    w.n = Math.min(W.max, w.n + n); w.until = now + W.time; w.dealt = W.dealt; w.slow = W.slow; w.by = a.id;
+  }
+
+  // 法術的雷球打中人之後跳到附近的敵人（武器的 jump）：每一跳找離上一個人最近、中間沒有牆、這一發還沒打過的敵人
+  jumpBolt(a, first, b, dmg, x0, y0) {
+    const J = WEAPONS[b.w].jump, hit = new Set([first.id]), pts = [Math.round(x0), Math.round(y0)];
+    let fx = first.x, fy = first.y, d = dmg;
+    for (let n = 0; n < J.n; n++) {
+      let best = null, bd = J.range + CFG.HIT_R;
+      for (const q of this.players.values()) {
+        if (!q.alive || q.air || q === a || hit.has(q.id) || this.ally(a, q)) continue;
+        const dd = Math.hypot(q.x - fx, q.y - fy);
+        if (dd < bd && this.map.lineOfSight(fx, fy, q.x, q.y)) { bd = dd; best = q; }
+      }
+      if (!best) break;
+      hit.add(best.id); d *= J.falloff;
+      const dir = Math.atan2(best.y - fy, best.x - fx);
+      pts.push(Math.round(best.x), Math.round(best.y));
+      fx = best.x; fy = best.y;
+      this.damage(best, a, d, { kind: 'bullet', w: b.w, dir, kb: 0, stun: 0, x: best.x, y: best.y, shot: b.shot, nocrit: true, noflinch: true });
+      if (!a.alive) break;
+    }
+    if (pts.length > 2) this.events.push(['zc', a.id, pts]);
+  }
+
+  // 被動「血肉回收」：生命沒滿時，吸收身邊最近的一具屍體（穿牆），每次至少隔 interval 秒
+  tickReclaim(p, now) {
+    const R = p.chr.reclaim, cs = this.corpses;
+    if (p.hp >= p.maxHp || now < p.rcAt) return;
+    let best = -1, bd = R.radius + EPS;
+    for (let i = 0; i < cs.length; i++) {
+      const c = cs[i];
+      if (now - c.t > R.life) continue;
+      const d = Math.hypot(c.x - p.x, c.y - p.y);
+      if (d < bd) { bd = d; best = i; }
+    }
+    if (best < 0) return;
+    const c = cs[best];
+    cs.splice(best, 1);
+    const heal = Math.max(0, Math.min(p.maxHp - p.hp, Math.round(R.heal)));
+    p.hp += heal; p.rcAt = now + R.interval;
+    this.events.push(['rc', p.id, c.x, c.y, heal, c.id]);
+  }
+
+  // 準心的位置（最遠 range，夾在地圖裡；牆不擋）
+  aimSpot(p, range) {
+    const map = this.map, d = Math.max(0, Math.min(range || 0, p.aimD || 0));
+    return { x: Math.max(1, Math.min(map.PW - 1, p.x + Math.cos(p.aim) * d)), y: Math.max(1, Math.min(map.PH - 1, p.y + Math.sin(p.aim) * d)) };
+  }
+  // 放一個留在場上的東西（和巫妖的共用 this.zones；ctx 照巫妖的格式，威力 1、沒有陰影）
+  carrionZone(p, k, slot, now, z) {
+    z.id = this.nextZone++; if (this.nextZone > 60000) this.nextZone = 1;
+    z.born = now; z.ctx = this.castCtx(p, k, slot, 1, false);
+    this.zones.push(z); this.fxVer++;
+    return z;
+  }
+
+  // 莊嚴儀式：開始蓄力（跟毀滅之戟共用 p.hw）。祭壇的位置在按下的這一刻定下來（準心，最遠 range；指在牆裡就退到站得下人的地方），
+  // 地上先浮現正在成形的法陣（zone 的 p1 = 幾秒後立起來）
+  startRite(p, slot, k, now, ev) {
+    const t = this.aimSpot(p, k.range), sp = this.map.circleBlocked(t.x, t.y, CFG.PLAYER_R) ? this.freeSpot(t.x, t.y) : t;
+    const z = this.carrionZone(p, k, slot, now, { kind: ZONE.ALTAR, x: r1(sp.x), y: r1(sp.y), r: k.radius, until: now + k.charge + k.duration, p1: k.charge, up: false, next: 0 });
+    p.hw = { t0: now, slot, k, zid: z.id }; p.altPressT = -1; p.reloadEnd = 0; p.blocking = false;
+    if (p.invulnUntil > now) p.invulnUntil = now;
+    ev(5, r2(k.charge)).push(z.x, z.y);
+    return true;
+  }
+  // 蓄力完成：祭壇立起來，先召喚 first 隻，之後每 every 秒一隻
+  raiseAltar(p, h, now) {
+    const k = h.k, u = uidOf(k, h.slot), z = this.zones.find(q => q.id === h.zid && q.kind === ZONE.ALTAR);
+    this.events.push(['cs', p.id, 1, 0, h.slot, u]);
+    if (!z) return;
+    z.up = true; z.until = now + k.duration; z.next = now + k.every; this.fxVer++;
+    this.events.push(['al', p.id, 1, z.x, z.y, z.r]);
+    this.altarSummon(p, z, k, k.first);
+  }
+  // 在祭壇那一片裡召喚 n 隻（同一個主人最多同時 max 隻）
+  altarSummon(own, z, k, n) {
+    const br = this.brood || (this.brood = new Brood(this));
+    const map = this.map, R = CFG.PLAYER_R;
+    for (let i = 0; i < n; i++) {
+      if (br.countOf(own) >= k.max) return;
+      let at = null;
+      for (let tries = 0; tries < 14 && !at; tries++) {
+        const an = Math.random() * Math.PI * 2, d = 10 + Math.sqrt(Math.random()) * Math.max(0, z.r * 0.7 - 10);
+        const x = z.x + Math.cos(an) * d, y = z.y + Math.sin(an) * d;
+        if (x < R + 1 || y < R + 1 || x > map.PW - R - 1 || y > map.PH - R - 1) continue;
+        if (!map.circleBlocked(x, y, R) && map.lineOfSight(z.x, z.y, x, y)) at = { x, y };
+      }
+      if (!at) at = this.freeSpot(z.x, z.y);
+      br.summon(own, at.x, at.y, k);
+    }
+  }
+
+  // 侵蝕風暴、即死年：放在準心的位置（牆不擋）
+  startCarrion(p, slot, k, now, ev) {
+    p.ccd[cdKey(k, slot)] = now + k.cooldown;
+    if (p.invulnUntil > now) p.invulnUntil = now;
+    p.acc.wu.charskill = (p.acc.wu.charskill || 0) + 1;
+    p.reloadEnd = 0;
+    const t = this.aimSpot(p, k.range), tx = r1(t.x), ty = r1(t.y);
+    ev(1, 0).push(tx, ty);
+    if (k.recover > 0) p.lockUntil = Math.max(p.lockUntil, now + k.recover);
+    if (k.kind === 'blight') this.carrionZone(p, k, slot, now, { kind: ZONE.STORM, x: tx, y: ty, r: k.radius, until: now + k.duration, next: now, p1: k.tick });
+    else this.carrionZone(p, k, slot, now, { kind: ZONE.DOOM, x: tx, y: ty, r: k.radius, until: now + k.delay, p1: k.delay });
+    return true;
+  }
+
+  // 每個 tick（updateZones 裡）：回傳 false = 這一個收掉
+  tickCarrionZone(z, ctx, k, a, foe, now) {
+    const PR = CFG.PLAYER_R, map = this.map;
+    if (z.kind === ZONE.ALTAR) {
+      const own = a && a.alive ? a : null;
+      if (!z.up) {                                        // 蓄力中：主人的蓄力還指著這一座才留著（取消、被打斷、死了就消失）
+        if (!own || !own.hw || own.hw.zid !== z.id) { this.events.push(['al', ctx.o, 3, z.x, z.y, z.r]); return false; }
+        return true;
+      }
+      if (!own) { this.events.push(['al', ctx.o, 2, z.x, z.y, z.r]); return false; }      // 主人死了、離開了：祭壇崩塌
+      while (now >= z.next - EPS && now < z.until - EPS) { z.next += k.every; this.altarSummon(own, z, k, 1); }
+      if (now >= z.until - EPS) { this.events.push(['al', ctx.o, 4, z.x, z.y, z.r]); return false; }
+      return true;
+    }
+    if (z.kind === ZONE.STORM) {                          // 侵蝕風暴：每 tick 秒一跳，範圍裡的敵人受傷並疊凋零
+      if (now >= z.next - EPS && now < z.until - EPS) {     // 第一跳在施放的那一刻，之後每 tick 秒一跳（5 秒 = 10 跳）
+        z.next += k.tick;
+        for (const q of this.players.values()) {
+          if (!foe(q)) continue;
+          const dx = q.x - z.x, dy = q.y - z.y, d = Math.hypot(dx, dy);
+          if (d > z.r + PR || (k.walls && !map.lineOfSight(z.x, z.y, q.x, q.y))) continue;
+          this.damage(q, a, k.damage, { kind: 'skill', w: ctx.w, dir: d > 0.5 ? Math.atan2(dy, dx) : 0, kb: 0, stun: 0, x: q.x, y: q.y, nocrit: true, noflinch: true, nocombo: true, nobonus: true, wither: k.stacks });
+        }
+        this.aoeShades(a || this.byId.get(ctx.o), z.x, z.y, z.r, k.damage, !!k.walls);
+      }
+      return true;
+    }
+    // 即死年：倒數到了就結算（施放的人死了照樣結算，算他的）
+    if (now < z.until - EPS) return true;
+    const ex = [], hit = [];
+    for (const q of this.players.values()) {
+      if (!foe(q)) continue;
+      const dx = q.x - z.x, dy = q.y - z.y, d = Math.hypot(dx, dy);
+      if (d > z.r + PR) continue;
+      const dir = d > 0.5 ? Math.atan2(dy, dx) : 0, kill = q.hp < q.maxHp * k.execute;
+      const o = { kind: 'skill', w: ctx.w, dir, kb: kill ? 0 : 120, stun: 0, x: q.x, y: q.y, nocrit: true, pierce: true, nodoom: true, fin: true };
+      // 生命低於門檻：直接死亡（固定傷害 = 剩下的生命，不看護甲和盾）；其餘：生命上限的 damage 比例
+      const res = kill ? this.damage(q, a, Math.ceil(q.hp), Object.assign(o, { pure: true })) : this.damage(q, a, q.maxHp * k.damage, Object.assign(o, { pure: !!k.pure }));
+      if (res !== 3) (kill ? ex : hit).push(q.id);
+    }
+    this.aoeShades(a || this.byId.get(ctx.o), z.x, z.y, z.r, 9999, false);
+    this.events.push(['dy', ctx.o, z.x, z.y, z.r, ex, hit]);
+    return false;
+  }
+
+  // 即死年的倒數期間，施放者自己打中區域內的敵人：倒數縮短 cut 秒（最少從施放起倒數 minDelay 秒）
+  doomCut(a, v, now) {
+    for (const z of this.zones) {
+      if (z.kind !== ZONE.DOOM || z.ctx.o !== a.id || z.ctx.osid !== a.sid || now >= z.until - EPS) continue;
+      if (Math.hypot(v.x - z.x, v.y - z.y) > z.r + CFG.PLAYER_R) continue;
+      const k = z.ctx.k, until = Math.max(z.born + k.minDelay, z.until - k.cut);
+      if (until >= z.until - EPS) continue;
+      z.until = until; this.fxVer++;
+      this.events.push(['dk', a.id, z.id, v.id, r2(Math.max(0, z.until - now))]);
+    }
   }
 
   // ------------------------------------------------------------------ 投擲物
@@ -2859,6 +3099,7 @@ class Room {
         if (b.pw) dmg *= b.pw;                                 // 陰影射的（V0.8）：威力照陰影的比例
         if (owner) res = this.damage(hitP, owner, dmg, { kind: 'bullet', w: b.w, dir: b.ang, kb: (w.knockback || 0) * (b.pw || 1), stun: 0, x: hx, y: hy, sniper: !!w.sniper, shot: b.shot, forceCrit: !!b.crit, mark: !!w.rune });
         this.events.push(['be', b.id, Math.round(hx), Math.round(hy), res]);   // res: 1 命中 2 被盾擋下 3 無敵 4 打在別人的陰影上（V0.8）
+        if (owner && w.jump && res !== 3 && owner.alive) this.jumpBolt(owner, hitP, b, dmg, hx, hy);      // 法術（V0.9.1）：雷電跳到附近的敵人
         continue;
       }
       if (wall && tHit <= 1) {
@@ -2903,6 +3144,7 @@ class Room {
     if (v.buff && !o.pure) mult *= v.buff.taken;                          // 角色技能的強化：受到的傷害倍率
     if (v.bn && !o.pure) mult *= v.bn.k.damageTaken;   // 永恆血夜施放中：受到的傷害倍率
     if (a && a !== v && a.buff && !o.pure) mult *= a.buff.dealt;          //                 造成的傷害倍率
+    if (a && a !== v && a.wt && !o.pure && now < a.wt.until) mult *= Math.max(0.1, 1 - a.wt.dealt * a.wt.n);     // 攻擊者身上的凋零（V0.9.1）：造成的傷害降低
     // 暴擊：伺服器擲骰。技能、抓取與爆炸不會暴擊。
     if (o.forceCrit && a && a !== v) {                         // 瞄準眉心：不擲骰，一定暴擊（房間關掉暴擊也一樣，這是技能本身的效果）
       crit = 1;
@@ -2976,6 +3218,9 @@ class Room {
     // V0.8（巫妖）：咒言（卷軸的子彈）真的打到人就刻下一層咒印；被靈線串著的人受到的傷害照比例傳給串在一起的其他人
     const dealt = hp0 - v.hp + absorbed, lk = !o.nolink && dealt > 0 ? v.link : null;
     if (o.mark && dealt > 0 && a && a !== v && a.chr.curse && v.hp > 0) this.applyMark(v, a, now);
+    // V0.9.1（食腐者之王）：真的打到人就凋零（普攻、跳過去的雷電一層；技能照 o.wither）；即死年的倒數期間打中區域內的人，倒數縮短
+    if (dealt > 0 && a && a !== v && a.chr.wither && v.hp > 0) { const wn = o.wither !== undefined ? o.wither : (o.kind === 'bullet' ? 1 : 0); if (wn > 0) this.applyWither(v, a, wn, now); }
+    if (dealt > 0 && a && a !== v && !o.nodoom && this.zones.length && a.chr.allSkills.some(k => k && k.kind === 'doom')) this.doomCut(a, v, now);
     if (v.hp <= 0) this.kill(v, a, o);
     if (lk) this.shareLink(lk, v, dealt);
     return res;
@@ -2983,6 +3228,8 @@ class Room {
 
   kill(v, a, o) {
     const now = this.time;
+    if (v.zb === 2) { if (this.brood) this.brood.crumble(v, 1); else { v.alive = false; v.hp = 0; v.respawnAt = Infinity; } return; }    // 召喚物（V0.9.1）：崩散，不算擊殺、不留屍體
+    if (a && a.zb === 2) { const ow = this.byId.get(a.mo); a = ow && ow.sid === a.mos ? ow : null; }       // 召喚物打死的：算主人的
     v.alive = false; v.hp = 0; v.deaths++; v.acc.deaths++;
     v.respawnAt = v.zb ? Infinity : now + this.respawnTime;      // 喪屍倒下就不再起來（名額留給下一隻）；喪屍模式的玩家 15 秒復活
     v.grip = null;
@@ -2998,6 +3245,9 @@ class Room {
     if (v.od) this.endOnslaught(v, now, 1);              // 超速進擊中死掉：結束、開始冷卻
     if (v.bn) { this.events.push(['cs', v.id, 2, v.bn.n, v.bn.slot, uidOf(v.bn.k, v.bn.slot)]); v.bn = null; }
     v.hb = 0; v.hbz = 0;                                 // 硬血甲冑（V0.8.1）沒了
+    v.wt = null;                                         // 身上的凋零（V0.9.1）
+    this.corpses.push({ id: v.id, x: Math.round(v.x), y: Math.round(v.y), t: now });      // 屍體（V0.9.1 血肉回收吸得到）
+    if (this.corpses.length > CORPSE_MAX) this.corpses.shift();
     if (v.bf) { v.bf.n = 0; v.bf.acc = 0; v.bf.stage = 0; v.bf.force = 0; v.bf.keep = 0; v.bf.last = now; this.syncFeast(v, false, true); }      // 死亡後層數歸零，增益、減益一起清掉（「杯中滿溢」也是）
     // 角色的死亡效果：在倒下的地方留下一片霧
     const de = v.chr.death;
@@ -3129,6 +3379,8 @@ class Room {
     this.zones.length = 0; for (const g of this.links.slice()) this.endLink(g);
     this.globs.length = 0; this.mists.length = 0;
     if (this.horde) this.horde.reset();       // 場上的喪屍清掉（V0.9）
+    if (this.brood) this.brood.clear();       // 召喚物（V0.9.1）
+    this.corpses.length = 0;
     this.fxVer++;
     this.setupMap();
     this.events.push(['map', this.map.id]);
@@ -3170,6 +3422,10 @@ class Room {
     if (p.fear) f |= FL.FEAR;
     if (p.link) f |= FL.LINK;
     if (p.hb > 0) f |= FL.HBLOOD;                         // 硬血甲冑還有剩（V0.8.1）：別人看得到身上的血晶
+    if (p.wt && now < p.wt.until) {                       // 身上的凋零（V0.9.1）：兩個位元 = 多重（1 = 一半以下、2 = 一半以上、3 = 疊滿）
+      const W = this.byId.get(p.wt.by), mx = W && W.chr.wither ? W.chr.wither.max : 5, lv = p.wt.n >= mx ? 3 : (p.wt.n * 2 >= mx ? 2 : 1);
+      if (lv & 1) f |= FL.WITHER1; if (lv & 2) f |= FL.WITHER2;
+    }
     return f;
   }
 
@@ -3178,7 +3434,8 @@ class Room {
     const r = [];
     // [編號, 名字, 擊殺, 死亡, 斷線保留中, 0（以前是武器輪替的進度，V0.7 拿掉了，位置留著）, 角色編號]
     // V0.9：第 8 個 = 1 是喪屍（瀏覽器不放進記分板；名字是空的，照角色顯示）
-    for (const p of this.players.values()) r.push(p.zb ? [p.id, '', 0, 0, 0, 0, p.chr.idx, 1] : [p.id, p.name, p.kills, p.deaths, p.gone ? 1 : 0, 0, p.chr.idx]);
+    // V0.9.1：召喚物多第 9 個 = 主人的編號
+    for (const p of this.players.values()) r.push(p.zb === 2 ? [p.id, '', 0, 0, 0, 0, p.chr.idx, 1, p.mo] : (p.zb ? [p.id, '', 0, 0, 0, 0, p.chr.idx, 1] : [p.id, p.name, p.kills, p.deaths, p.gone ? 1 : 0, 0, p.chr.idx]));
     return r;
   }
 
@@ -3226,6 +3483,10 @@ class Room {
         if (e[1] === p.id || e[2] === 3) return true;
         return this.near(p, e[4], e[5], R + 100) || (e[2] === 1 && this.near(p, e[6], e[7], R + 100));
       }
+      // ---- V0.9.1（食腐者之王）----
+      case 'zc': return e[1] === p.id || this.near(p, e[2][0], e[2][1], R + 100);      // 雷電跳躍：第一個點附近
+      case 'rc': case 'sv': return e[1] === p.id || this.near(p, e[2], e[3], R + 100); // 吸收屍體、召喚物崩散：以位置為準
+      case 'al': case 'dy': return e[1] === p.id || this.near(p, e[3], e[4], R + 160); // 祭壇、即死年結算：以位置為準
       case 'mk': case 'mkx': {                            // 刻下、引爆咒印：被刻的人、刻的人、附近的人
         if (e[1] === p.id || e[2] === p.id) return true;
         const mq = this.byId.get(e[1]);
@@ -3345,6 +3606,7 @@ class Room {
       if (p.chr.shade) { const s = p.sh; msg.me.sr = s && !s.up && p.alive ? Math.max(0, r1(s.reformAt - now)) : 0; msg.me.sh = s && s.up ? Math.ceil(s.hp) : 0; }
       if (p.dim) msg.me.dm = [Math.max(0, r2(p.dim.until - now)), p.dim.sight];
       if (p.fear) msg.me.fe = Math.max(0, r2(p.fear.until - now));
+      if (p.wt && now < p.wt.until) msg.me.wt = [p.wt.n, Math.max(0, r2(p.wt.until - now)), Math.round(p.wt.dealt * p.wt.n * 100), Math.round(p.wt.slow * p.wt.n * 100)];   // 自己身上的凋零（V0.9.1）：[幾層, 還剩幾秒, 傷害 −%, 移速 −%]
       // 角色的飛行：fc 冷卻還剩幾秒（沒有飛行的角色、不能用技能的模式不送）
       if (p.chr.flight && this.mode.skills !== false) msg.me.fc = Math.max(0, r2(p.fcd - now));
       // V0.8.1（吸血鬼）：uc 終結技（R）的冷卻；hb / hbm 硬血甲冑還剩多少、上限（杯中滿溢生效中才送）
@@ -3430,6 +3692,27 @@ class Room {
         }
         break;
       case 'zhp': { const z = this.byId.get(d.id); if (z && z.zb && Number.isFinite(d.hp)) z.hp = d.hp; break; }
+      // ---- V0.9.1（食腐者之王）----
+      // wither：{ n, t } 直接設定自己身上的凋零層數（0 = 清掉；by = 誰疊的，預設自己）；corpse：{ x, y, age } 在那裡放一具屍體；
+      // summon：{ x, y, n } 在那裡召喚 n 隻食腐者（要是有 'rite' 的角色），回傳 { ids }；bfreeze：{ on } 召喚物停住不動；bclear：召喚物全部收掉
+      case 'wither': {
+        const by = this.byId.get(Number.isInteger(d.by) ? d.by : p.id), W = by && by.chr.wither ? by.chr.wither : CHARS.get('carrion').wither;
+        if (Number.isInteger(d.n) && d.n > 0 && W) p.wt = { n: Math.min(W.max, d.n), until: now + (Number.isFinite(d.t) ? d.t : W.time), dealt: W.dealt, slow: W.slow, by: by ? by.id : 0 };
+        else if (d.n === 0) p.wt = null;
+        break;
+      }
+      case 'corpse':
+        if (Number.isFinite(d.x) && Number.isFinite(d.y)) { this.corpses.push({ id: Number.isInteger(d.id) ? d.id : 0, x: Math.round(d.x), y: Math.round(d.y), t: now - (Number.isFinite(d.age) ? d.age : 0) }); if (this.corpses.length > CORPSE_MAX) this.corpses.shift(); }
+        break;
+      case 'summon': {
+        const k = CHARS.skillOfKind(p.chr, 'rite');
+        if (!k || !Number.isFinite(d.x) || !Number.isFinite(d.y)) return null;
+        const br = this.brood || (this.brood = new Brood(this)), ids = [];
+        for (let i = 0; i < (Number.isInteger(d.n) ? d.n : 1); i++) { const z = br.summon(p, d.x, d.y, k); if (z) ids.push(z.id); }
+        return { ids };
+      }
+      case 'bfreeze': { const br = this.brood || (this.brood = new Brood(this)); br.frozen = !!d.on; break; }
+      case 'bclear': if (this.brood) this.brood.clear(); break;
       case 'armor': if (Number.isFinite(d.v)) p.armor = d.v; break;
       case 'noinvuln': p.invulnUntil = 0; break;
       case 'cd0': p.cd = zeroCd(); p.ccd = this.zeroCcd(p); p.fcd = 0; p.thrNext = 0; p.grabImmuneUntil = 0; break;
@@ -3463,6 +3746,8 @@ class Room {
         for (const g of this.links.filter(x => x.o === p.id)) this.endLink(g);
         if (p.link) this.unlink(p);
         p.mk = null; p.dim = null; p.fear = null; p.xPressT = -1; p.vPressT = -1; p.setAt = 0;
+        p.wt = null; p.rcAt = 0;                          // V0.9.1：凋零、血肉回收
+        if (this.brood) for (const z of this.brood.pool) if (z.alive && z.mo === p.id) this.brood.crumble(z, 0);
         if (p.gi) { p.gi = 0; this.syncSkills(p); }
         p.sh = p.chr.shade && p.alive ? this.newShade(p) : null;
         if (p.hl) { p.maxHp = Math.max(1, p.maxHp - p.hg.hpAdd); p.hl = 0; p.hg = CHARS.hungerMods(null, 0); }   // 無止境的飢餓回到第 0 級
@@ -3596,7 +3881,12 @@ class Room {
       zones: this.zones.map(z => ({ kind: z.kind, x: z.x, y: z.y, r: z.r, left: z.until - now, o: z.ctx.o, shade: z.ctx.shade })),
       links: this.links.map(g => ({ o: g.o, share: g.share, ids: g.ids.slice(), left: g.until - now })),
       spears: this.spears.map(s => ({ o: s.o, ph: s.ph, x: s.x, y: s.y, left: s.left })), frosts: this.frosts.map(f => ({ x: f.x, y: f.y, r: f.r, left: f.until - now, stuck: f.stuck })),
-      chold: !!p.chold, collapses: this.collapses.length, fogs: this.fogs.map(f => ({ x: f.x, y: f.y, r: f.r, left: f.until - now }))
+      chold: !!p.chold, collapses: this.collapses.length, fogs: this.fogs.map(f => ({ x: f.x, y: f.y, r: f.r, left: f.until - now })),
+      // V0.9.1（食腐者之王）
+      wt: p.wt && now < p.wt.until ? { n: p.wt.n, left: p.wt.until - now, by: p.wt.by } : null, phase: !!p.eq.phase, zb: p.zb, mo: p.mo,
+      corpses: this.corpses.map(c => ({ id: c.id, x: c.x, y: c.y, age: now - c.t })),
+      brood: this.brood ? this.brood.pool.filter(z => z.alive).map(z => ({ id: z.id, mo: z.mo, x: z.x, y: z.y, hp: z.hp, left: z.until - now })) : [],
+      altar: this.zones.filter(z => z.kind === ZONE.ALTAR).map(z => ({ id: z.id, o: z.ctx.o, x: z.x, y: z.y, up: !!z.up, left: z.until - now }))
     };
   }
 }

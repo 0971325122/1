@@ -501,7 +501,7 @@
  *   1 面甲縫裡的光從冰藍變成血紅、面甲和胸口沾血；2 鹿角變長多一根分岔、鎧甲裂開透出暗紅的光；
  *   3 肩甲長出骨刺、眼睛的光變大；4 鹿角再分岔成一大叢、面甲下面咧開一排尖牙、裂縫的光變亮。
    */
-  var HEAD_STYLES = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot'];
+  var HEAD_STYLES = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak'];   // 9 veil、10 beak：V0.9.1 食腐者之王、食腐者
   // 王冠的尖齒（V0.8，巫妖）：[角度（頭的正後方 = π）, 長度]；殘缺的王冠——有一支斷了、後面左邊缺了一段
   var CROWN_TINES = [[Math.PI, 1.15], [Math.PI - 0.75, 0.95], [Math.PI + 0.75, 0.45], [Math.PI - 1.5, 0.8], [Math.PI + 1.5, 0.9]];
   // 點 (x, y) 到線段的距離（畫鹿角用）
@@ -560,6 +560,10 @@
     // 喪屍（V0.9）：腐肉的暗面、腐斑、眼睛的光、嘴裡的血
     var skinD = shade(lc.skin, 0.72), rotSpot = shade(lc.skin, 0.5), zEye = look.accent ? hex(look.accent) : [232, 224, 112], zMouth = [110, 14, 22];
     var robeL = jacket, robeD = jacketD, robeT = shade(look.coat || col[0], 1.4), hemD = look.lining ? hex(look.lining) : shade(look.coat || col[1], 0.4), hemDD = look.lining ? shade(look.lining, 0.6) : shade(look.coat || col[1], 0.25);
+    // 食腐者之王（V0.9.1）：像帘子一樣垂下來的黑髮（一絲一絲的明暗、偶爾一根反光）、層層垂落的黑袍（一層比一層暗）；食腐者：骨白的長喙、紅眼
+    var hairL = shade(lc.hair, 4.6), hairH = shade(lc.hair, 9), tierC = [jacket, shade(look.coat || col[0], 0.78), shade(look.coat || col[0], 0.58)];
+    var tierE = [shade(look.coat || col[0], 2.7), shade(look.coat || col[0], 1.75)];       // 每一層黑袍的邊：亮面、暗面
+    var beakL = skin, beakD = shade(lc.skin, 0.62), redEye = look.accent ? hex(look.accent) : [255, 59, 78];
 
     var sheet = mk(S2 * POSES, S2 * 8), g = ctxOf(sheet);
     var white = mk(S2 * POSES, S2 * 8), gw = ctxOf(white);
@@ -607,6 +611,15 @@
             else if (ex > -0.1 && ex <= 0.75 && aey > 0.5 && aey < 1.75) c = socket;                    // 眼窩的暗影（火的後面）
             else if (cr0 > 1.85 && ex < 0.1 && !(ey < -0.7 && ex < -1.0)) c = lightSide ? gold : goldD; // 王冠的金圈（後面左邊缺了一段，露出頭骨）
           }
+          else if (style === 9) {                                     // 帘子一樣的長髮（V0.9.1）：整顆頭都是頭髮，看不到臉；一絲一絲往前垂，偶爾一根反光
+            var vs = (Math.floor((ly + 6) * 1.7) + (ex > 0.6 ? 1 : 0)) & 1;
+            c = lightSide ? (vs ? hairL : hair) : (vs ? hair : hairD);
+            if (((px * 5 + py * 3 + dir * 7) % 19) === 0) c = hairH;
+          }
+          else if (style === 10) {                                    // 食腐者（V0.9.1）：兜帽一樣的黑頭，兩點紅眼，喙從前面長出去
+            c = lightSide ? hair : hairD;
+            if (ex > 0.9 && ex < 1.9 && Math.abs(ey) > 0.7 && Math.abs(ey) < 1.7) c = redEye;
+          }
           else if (style === 8) {                                     // 腐爛的頭：頭髮掉得一塊一塊，腐斑，兩點發亮的眼睛，咧開帶血的嘴
             var zey = Math.abs(ey);
             c = lightSide ? skin : skinD;
@@ -616,6 +629,19 @@
             else if (((px * 7 + py * 5 + dir * 3) % 11) === 0) c = rotSpot;
           }
           else { c = ex > 1.5 ? skin : (lightSide ? capH : capC); if (style === 2 && Math.abs(ey) < 0.6 && ex < 1.2) c = [150, 162, 144]; }
+        }
+        // 帘子一樣的長髮（V0.9.1）：從頭頂垂下來蓋住臉（往前拖出去一截）、披過肩膀、往後拖到背上；髮尾參差不齊
+        if (!c && style === 9) {
+          var vly = Math.abs(ly), vjag = [0.3, 0, 0.5, 0.15, 0.6, 0.1, 0.4][((Math.floor(vly * 2.2) + dir) % 7 + 7) % 7];
+          if ((lx > 0.2 && lx < 3.9 - vjag && vly < 2.4 - Math.max(0, lx - 2.6) * 0.6) || (lx <= 0.2 && lx > -3.6 + vjag && vly < 2.7)) {
+            var vs2 = (Math.floor((ly + 6) * 1.7) + (lx > 2.3 ? 1 : 0)) & 1;
+            c = lx > 2.6 ? (vs2 ? hairD : hair) : (lightSide ? (vs2 ? hairL : hair) : (vs2 ? hair : hairD));
+          }
+        }
+        // 食腐者的長喙（V0.9.1）：骨白、往前收尖，下緣暗一點
+        if (!c && style === 10 && lx > 2.0 && lx < 4.8) {
+          var bw = 1.05 * (1 - (lx - 2.0) / 2.9);
+          if (Math.abs(ly) < bw) c = ly > 0.15 ? beakD : beakL;
         }
         // 王冠的尖齒：從金圈往外長（有一支斷了）
         if (!c && style === 7) {
@@ -680,10 +706,24 @@
               c = lightSide ? robeL : robeD;
               if (Math.abs(by2) < 0.4 && bx2 > -1.2) c = hemD;                                 // 前襟的暗縫
               else if (bv > 0.78) c = lightSide ? robeT : robeL;                               // 肩上的滾邊
+              else if (look.layers) { if (((px * 7 + py * 5 + dir * 3) % 23) === 0) c = hemD; }   // 層層的黑袍（V0.9.1）：沒有符文，只有零星的暗紅
               else if (((px * 7 + py * 5 + dir * 3) % 17) === 0) c = soul;                      // 袍子上的符文
             }
           }
-          if (!c) {                                                                             // 破下襬：邊緣一截一截參差不齊，還有破洞
+          if (!c && look.layers) {                                                              // 層層垂落的黑袍（V0.9.1）：三層破布一層蓋一層往後拖，一層比一層暗，每一層的邊都參差不齊
+            for (var ti2 = 0; ti2 < 3 && !c; ti2++) {             // 一層比一層窄、一層比一層長，俯視看起來又高又瘦
+              ex = lx + 2.1 + ti2 * 1.75; ey = ly - stride * (0.3 + ti2 * 0.18);
+              var trx = 3.2 + ti2 * 0.4, tryy = 3.4 - ti2 * 0.4, tha = Math.atan2(ey, ex);
+              var tjag = [0.95, 0.72, 1.0, 0.64, 0.9, 1.0, 0.7, 0.96, 0.78, 1.0][((Math.floor((tha + Math.PI) * 2.7) + ti2 * 3) % 10 + 10) % 10];
+              var tv2 = (ex * ex) / (trx * trx) + (ey * ey) / (tryy * tryy);
+              if (tv2 <= tjag && lx < 0.8 - ti2 * 1.2) {
+                if (tv2 > tjag - 0.16) c = ti2 === 2 ? (lightSide ? hemD : hemDD) : (lightSide ? tierE[0] : tierE[1]);   // 每一層的邊：灰紫的破邊分開上下兩層，最底下一層翻出暗紅的內襯
+                else if (Math.abs(ey) < 0.4 && ex < 0) c = hemDD;
+                else c = lightSide && ti2 === 0 ? tierC[0] : tierC[Math.min(2, ti2 + (lightSide ? 0 : 1))];
+              }
+            }
+          }
+          if (!c && !look.layers) {                                                             // 破下襬：邊緣一截一截參差不齊，還有破洞
             ex = lx + 3.4; ey = ly - stride * 0.5;
             var ha = Math.atan2(ey, ex), jag = [0.92, 0.7, 1.0, 0.62, 0.86, 1.0, 0.66, 0.94, 0.74, 1.0][((Math.floor((ha + Math.PI) * 2.4) % 10) + 10) % 10];
             var hv = (ex * ex) / (4.3 * 4.3) + (ey * ey) / (4.7 * 4.7);
@@ -789,6 +829,17 @@
       r(9, 1, 2, 2, lc.skin); r(11, 11, 3, 2, lc.skin);
       return c;                                                   // 骷髏不流血
     }
+    if (look && look.head === 'veil') {                           // 食腐者之王（V0.9.1）：一攤層層的黑袍，長髮像一灘黑水散開；杖頂的光熄了
+      var vh = lc.hair, vl = look.lining || '#3a0d16';
+      r(1, 1, 13, 12, PAL.outline); r(2, 2, 12, 10, b1); r(2, 2, 12, 3, b0); r(1, 6, 3, 2, b1); r(3, 11, 4, 1, vl); r(8, 11, 3, 1, vl); r(2, 4, 1, 1, vl);
+      r(13, 2, 7, 10, vh); r(12, 4, 2, 6, vh); r(19, 3, 1, 8, vh); r(15, 1, 3, 1, vh); r(15, 12, 3, 1, vh);
+      r(16, 5, 1, 1, css(shade(vh, 2.6))); r(14, 8, 1, 1, css(shade(vh, 2.6)));
+      r(9, 1, 1, 1, lc.skin); r(10, 11, 2, 1, lc.skin);
+      return c;                                                   // 沒有血泊：血肉早就被收走了
+    }
+    if (look && look.head === 'beak') {                           // 食腐者（V0.9.1，其實死了會崩散，不會留下來）
+      r(15, 4, 4, 6, lc.hair); r(18, 6, 2, 2, lc.skin); r(17, 5, 1, 1, '#3a0d16'); r(17, 8, 1, 1, '#3a0d16');
+    }
     if (look && look.head === 'rot') {                            // 喪屍（V0.9）：爛掉的頭、熄掉的眼睛、破衣服上的血
       r(15, 4, 4, 6, css(shade(lc.skin, 0.8))); r(15, 4, 2, 6, lc.hair); r(16, 7, 1, 1, lc.skin);
       r(17, 5, 1, 1, '#3a2a1e'); r(17, 8, 1, 1, '#3a2a1e'); r(18, 6, 1, 2, '#6e0e16');
@@ -816,6 +867,8 @@
       r(15, 4, 4, 6, lc.skin); r(17, 5, 1, 1, look.accent || '#5dffc4'); r(17, 8, 1, 1, look.accent || '#5dffc4'); r(14, 4, 1, 6, look.hair || '#b9923a');
     }
     if (look && look.head === 'rot') { r(15, 4, 2, 6, lc.hair); r(17, 5, 1, 1, look.accent || '#e8e070'); r(17, 8, 1, 1, look.accent || '#e8e070'); }   // 喪屍（V0.9）
+    if (look && look.head === 'veil') { r(2, 2, 11, 10, b1); r(2, 2, 11, 3, b0); r(2, 11, 4, 1, look.lining || '#3a0d16'); r(13, 3, 6, 8, lc.hair); r(18, 4, 2, 6, lc.hair); }   // 食腐者之王（V0.9.1）：黑袍、長髮
+    if (look && look.head === 'beak') { r(15, 4, 4, 6, lc.hair); r(18, 6, 2, 2, lc.skin); r(17, 5, 1, 1, look.accent || '#ff3b4e'); r(17, 8, 1, 1, look.accent || '#ff3b4e'); }
     r(13, 2, 4, 2, skin); r(13, 10, 4, 2, skin);                  // 兩隻手護著頭
     r(13, 2, 1, 2, b0); r(13, 10, 1, 2, b1);
     return c;
@@ -837,7 +890,9 @@
     // V0.9（喪屍）：A 灰綠的腐肉、a 暗的那一面、j 感染者灰白的皮、J 暗的那一面
     A: '#7f9a6a', a: '#556a48', j: '#a7a89a', J: '#6e6f64',
     // V0.8（巫妖）：v 青綠的靈火（卷軸上的符文）
-    v: '#1fd69a'
+    v: '#1fd69a',
+    // V0.9.1（食腐者之王）：x 黑杖、i 黑杖的反光、Q 青光、u 青光的芯、l 紅色的雷絲；食腐者的爪：f 骨白、F 暗的那一面
+    x: '#100e16', i: '#36303f', Q: '#4ff0ff', u: '#d8ffff', l: '#ff3b4e', f: '#b3ac9c', F: '#6e695e'
   };
   function buildWeapons() {
     var list = [
@@ -913,6 +968,18 @@
     list[45] = { img: pix(['....oooo..', '..ooAAaXo.', 'oooAAAoo..', 'oaAAAAAaXo', 'oooAAAoo..', '..ooAAaXo.', '....oooo..'], WP), px: 1, py: 3, hold: 3, len: 8 };
     // 46 抓撓（特殊感染者，V0.9）：灰白的手，又長又尖的指甲
     list[46] = { img: pix(['....ooooo.', '.oooJjSSo.', 'ojjjoooo..', 'oJjjjjSSXo', 'ojjjoooo..', '.oooJjSSo.', '....ooooo.'], WP), px: 1, py: 3, hold: 3, len: 8 };
+    // 47 法術（食腐者之王，V0.9.1）：一根扭曲的黑杖（一節一節扭著），杖頂的枯枝纏成一個籠子，裡面一團青光，纏著一絲紅色的雷
+    list[47] = { img: pix([
+      '................ooo.ooo..',
+      '...............oxlo.oxio.',
+      'oooooooooooooooxQQuQQQxo.',
+      'oxixxixxxixxixiQuuuuuQio.',
+      'oooooooooooooooxQQuQQlxo.',
+      '...............oxio.oxio.',
+      '................ooo.ooo..'
+    ], WP), px: 3, py: 3, hold: 3, len: 21, glow: [19, 3] };
+    // 48 食腐者的爪（V0.9.1）：黑色的手，三根骨白的鉤爪，爪尖一點紅
+    list[48] = { img: pix(['....oooo..', '..ooxxflo.', 'oooxxxoo..', 'oixxxxxflo', 'oooxxxoo..', '..ooxxflo.', '....oooo..'], WP), px: 1, py: 3, hold: 3, len: 8 };
     // 20 / 21 / 22 手上的破片／閃光／煙霧彈
     list[20] = { img: pix(['.oooo.', 'onnKyo', 'onKnKo', 'onnKko', '.oooo.'], WP), px: 2, py: 2, hold: 6, len: 4 };
     list[21] = { img: pix(['.oooo.', 'oecCeo', 'oecCEo', 'oecCEo', '.oooo.'], WP), px: 2, py: 2, hold: 6, len: 4 };
@@ -975,6 +1042,9 @@
     'cset:1': ['............', '.oooooooooo.', '.oppppppppPo', '.opwwwwwwpPo', '.opwppppwpPo', '.opwwwwwwpPo', '.opwppppwpPo', '.opwwwwwwpPo', '.oppppppppPo', '.oPPPPPPPPPo', '.oooooooooo.', '............'],
     'ckind:blink': ['..pppp......', '.p....p.....', 'p..ww..p....', 'p.w..w.p....', 'p..ww..pcc..', '.p....pc..c.', '..ppppc.ww.c', '......c.ww.c', '......c....c', '.......c..c.', '........cc..', '............'],
     'ckind:blast': ['.O...OO...O.', '..O.OyyO.O..', '...OyyyyO...', '.OOyywwyyOO.', 'OyyywwwwyyyO', 'OyywwwwwwyyO', 'OyyywwwwyyyO', '.OOyywwyyOO.', '...OyyyyO...', '..O.OyyO.O..', '.O...OO...O.', '............'],
+    // ---- V0.9.1：食腐者之王。被動「枯朽法術」（一片枯掉的葉子，灰綠的灰往下掉）、被動「血肉回收」（一道紅光流進一隻張開的手）
+    'passive:wither': ['.......nN...', '......nnnN..', '.....nGnnN..', '....nnGnnN..', '...nnnGnN...', '..nnGnnN....', '..nGnnN.....', '.NnnN.......', '.NNN...m....', 'N.....m..m..', '...m.....m..', '.m...m......'],
+    'passive:reclaim': ['..r.....r...', '.rRr...rRr..', '..r..r..r...', '.....rRr....', '..r...r...r.', '.rRr.....rRr', '..r..rr...r.', '....rRRr....', '.bb.rRRr.bb.', '.bbb.rr.bbb.', '..bbbbbbbb..', '...bbbbbb...'],
     // ---- 拳頭（武器欄用；武器圖本身只有兩顆小拳套，放進圖示看不清楚）----
     'weapon:fists': ['............', '...oooooo...', '..orrrrrRo..', '.orrwrrrrRo.', '.orrrrrrrRo.', '.orrrrrrRRo.', '.oorrrrRRRo.', '.oroorrRRo..', '..oooooooo..', '..owwwwwGo..', '..owwwwwGo..', '..oooooooo..'],
     // ---- 投擲物 ----

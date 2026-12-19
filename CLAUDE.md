@@ -20,7 +20,8 @@
 
 - V0.8：正式角色「巫妖」（`VERSION` 0.8.0）。使用者說「部署 V0.8」後 commit（`bdf8f44`）並 push，2026-12-19 部署到 Render。`/healthz` 回報 0.8.0；主頁、`/?solo` 回 200，線上的 23 個靜態檔（index.html、css、js、shared）和本機一樣（用 Node 抓下來比對，沒有開瀏覽器）。這一行是部署後才補的，和 V0.8.1 一起 push。
 - V0.8.1：吸血鬼與溫迪戈平衡調整（`VERSION` 0.8.1）：溫迪戈舉盾 180°、只擋普攻和子彈，毀滅之戟加大加長；吸血鬼利爪削弱、夜宴的 E「血液擴散」、掉階 10 秒、減益 14 秒、第四階段「杯中滿溢」（硬血甲冑、硬血長矛、R 開幕）。需求沒寫的數字列給使用者確認，使用者回「照這版定」（2026-12-19）；使用者同意後 commit（`06bc724`）並 push，2026-12-19 部署到 Render。`/healthz` 回報 0.8.1；主頁、`/?solo`、`/solo/sim.js` 回 200，線上的 23 個靜態檔（index.html、css、js、shared）和 commit 裡的一樣（用 Node 抓下來比對，沒有開瀏覽器）。這一行是部署後才補的，和 V0.9 一起 push。
-- V0.9：新模式「喪屍模式」（合作 PvE、無盡波次；`VERSION` 0.9.0）。需求沒寫的數字列給使用者，使用者回「照這版定」；使用者說「PUSH」後 commit 並 push（2026-12-19）。
+- V0.9：新模式「喪屍模式」（合作 PvE、無盡波次；`VERSION` 0.9.0）。需求沒寫的數字列給使用者，使用者回「照這版定」；使用者說「PUSH」後 commit（`9ce85b4`）並 push，2026-12-19 部署到 Render。`/healthz` 回報 0.9.0、資料庫結構版本 8；主頁、`/?solo`、`/solo/sim.js` 回 200，線上的 23 個靜態檔（index.html、css、js、shared）和 commit 裡的一樣，`/api/leaderboard?sort=wave` 回應正常（用 Node 抓下來比對，沒有開瀏覽器）。這一行是部署後才補的，和 V0.9.1 一起 push。
+- V0.9.1：測試用角色「食腐者之王」（稱號「戰爭之神」；`VERSION` 0.9.1）。和利刃同一個開關、預設關閉。需求沒寫的數字列給使用者（`CHANGELOG.md` 的 V0.9.1 最後），使用者回「照定」（2026-12-19）；使用者說「Push」後 commit 並 push（2026-12-19）。
 
 ## 線上與部署
 
@@ -47,7 +48,7 @@
 - 正式角色：「吸血鬼」（V0.5）和「溫迪戈」（V0.6）。V0.7 把沒有能力的「預設角色」退役成「基礎體格」（`retired: true`，選不到、帶不進場；`CHARACTERS.baseId`），`CHARACTERS.defaultId` = `'vampire'`。之後的正式角色要等使用者決定。
 - 配置 = `{ c, t, e }`（角色、投擲物、裝備）；舊配置（有 `p`／`s`／`k`、或 `c` 是預設角色）照 `LOADOUT.legacyChar` 換成溫迪戈或吸血鬼（`shared/weapons.js` 的 `legacyChar()`、`normalize()`）。
 - 原有的武器資料和七個武器技能（拳頭五招、抽筋剝皮、瞄準眉心）都保留在 `shared/weapons.js`，但不再跟著武器：角色在 `skills` 寫代號才會有。目前沒有正式角色用。`PA.slotSkills(char, ks)` 把一個角色的三格整理成 HUD／觸控用的格式。
-- 角色清單的順序不能動（快照和名單送的是編號）：`default`、`blade`、`vampire`、`wendigo`、`lich`，新角色只能加在最後。
+- 角色清單的順序不能動（快照和名單送的是編號）：`default`、`blade`、`vampire`、`wendigo`、`lich`、`zombie`、`infected`、`carrion`、`scavenger`，新角色只能加在最後。
 - V0.8：角色可以多寫 `sets`（兩套技能組，X 換；`shared` = 同一格共用冷卻，技能的 `cdUid` 是冷卻記在 `p.ccd` 的哪一格）、`aux`（附屬技能，V）、`curse`、`shade`。`skillsFor(c, 武器, 第幾套)`、`slotSkills(c, ks, 武器, 第幾套)` 多一個參數；現在是第幾套在快照的角色狀態第 6 位元（`CH.setOfBits()`）。
 - V0.8.1：角色可以多寫 `ult`（終結技，R；kind `opening`，`slot` 4，吸血鬼的 uid 7）；被動增益可以多寫 `keep`（到過一次就保留到死亡，`p.bf.keep`）、`guard`／`guardGain`／`absorbMult`（特殊護甲條 `p.hb`、`p.pm`）、`weapon`（解鎖哪一把武器 → `build()` 整理成 `c.locks`）、`ult`（解鎖終結技 → `c.ultTier`）。判斷用 `CHARACTERS.weaponUnlocked(c, 武器, mask)`、`ultUnlocked(c, mask)`；伺服器的 `canCarry`／`weaponOpen`。盾牌武器可以多寫 `guards`（只擋哪幾種傷害）。
 - V0.7.1：角色可以多寫 `weaponSkills: { 武器 id: [Q, E, C] }`，格子裡的技能跟著手上的武器變；和固定的 `skills` 放在同一格會報錯。
@@ -56,6 +57,21 @@
   - 協定：`cs` 事件第 6 欄是 uid；快照給自己的多 `cdu`／`cfu`／`em`／`emu`／`fz`／`fzu`。
   - 新 kind：`empower`／`transfuse`／`frenzy`。槍的新欄位：`noAmmo`、`stream`。武器代號 35 = 夜宴、36 = 流血；旗標 `EMPOWER`／`FRENZY`／`BLEED`。
 - 武器輪替模式 V0.7 拿掉（`shared/modes.js` 只留 `retired` 名字給舊紀錄）；近戰競技把角色的槍拿掉，一把都不剩給拳頭。地圖的武器刷新點留著但 `setupMap` 跳過。
+
+## 測試用角色「食腐者之王」（V0.9.1）
+
+- 使用者的原話在下面的「V0.9.1 需求（使用者原話）」。和利刃一樣只給使用者測試用、預設關閉（同一個開關：`/?solo&test`、`PA_TEST_CHARS`、擁有者模式）、數值不考慮平衡。
+- 需求沒寫的數字和細節是製作端定的，完整清單在 `CHANGELOG.md` 的 V0.9.1 最後（README 第 5 節「測試用角色：食腐者之王」也有一份）；列給使用者後，使用者回「照定」，**已確認**。按鍵照原話 Q／E／C。
+- 資料：
+  - `shared/characters.js` 的 `carrion`（編號 7；新欄位 `title` 稱號、`phase` 穿牆、`wither` 凋零、`reclaim` 血肉回收；技能 kind `rite`／`blight`／`doom`；外觀 `head: 'veil'`、`layers`、`sparks`、`build`）和召喚物 `scavenger`（編號 8，`npc`、`summon`，`head: 'beak'`）；`windSkill()`／`CHARGE_KINDS`（蓄力型角色技能：`hurl`、`rite`）。
+  - `shared/weapons.js` 的 `plague`（武器代號 47；槍的新欄位 `jump` 雷電跳躍、`bolt`、`staff`）、`scavclaw`（48）。`shared/map.js` 的 `movePhase`（`stepPlayer` 看 `eq.phase`）。`shared/config.js` 的 `FL.WITHER1`／`WITHER2`。
+- 伺服器：
+  - `server/room.js` 的「食腐者之王」那一段（事件格式寫在那一段開頭）：`applyWither`、`jumpBolt`、`tickReclaim`（屍體在 `this.corpses`）、`startRite`／`raiseAltar`／`altarSummon`、`startCarrion`、`carrionZone`／`tickCarrionZone`（場上的東西在 `this.zones`，kind 5 祭壇、6 風暴、7 即死年）、`doomCut`。`damage()` 裡凋零的減傷、疊凋零、`doomCut`；`kill()` 裡召喚物崩散、召喚物的擊殺算主人、留屍體。玩家欄位 `wt`（凋零）。
+  - `server/brood.js`（新）：召喚物（`Brood`）。召喚物是 `addPlayer(…, { npc })` 加進來的玩家，`p.zb = 2`、`p.mo`／`p.mos` = 主人的 id／sid、`p.until`。NPC 的編號統一由 `room.nextNpcId()` 發（喪屍和召喚物共用）。找路用 `server/zombies.js` 的 `Field`／`pursue`／`sendInput`。
+  - 隊伍：`ally()`／`allyOwner()` 多了召喚物和主人同一隊（自由混戰也是）；喪屍只追 `!q.zb` 的人，所以不主動追召喚物。
+  - 測試指令：`wither`（`{ n, t }`）、`corpse`（`{ x, y, age, id }`）、`summon`（`{ x, y, n }` 回傳 `{ ids }`）、`bfreeze`（`{ on }`）、`bclear`。
+- 協定：新事件 `zc`／`rc`／`al`／`dk`／`dy`／`sv`；`cs` 階段 5 的莊嚴儀式多祭壇位置（第 7、8 欄）、階段 1 的枯朽腐敗和即死年多落點；`zn` 多 5 ~ 7；名單的召喚物那一列多第 9 欄主人；`me.wt`。
+- 畫面：`effects.js`（`PLAGUE`／`RAGE`／`ASH` 配色、`zap`、`carrionSpark`、`boltMuzzle`／`boltHit`／`chainZap`、`witherMote`／`witherHit`、`reclaim`、`riteCall`／`altarRise`／`altarFall`、`broodRise`／`broodCrumble`、`stormCall`、`doomCall`／`doomCut`／`doomFall`／`doomMark`、`drawCarrionZone`、雷球子彈）；`render.js`（`drawStaff`、`drawWither`、穿牆時半透明、召喚物腳下的圈）；`sprites.js`（`veil` 長髮、`layers` 層層的袍、`beak`、圖示 `passive:wither`／`passive:reclaim`、武器 47／48）；`game.js`（新事件、屍體 `takeCorpse`、雷球的槍口和命中、`sparks`、凋零的特效）；`hud.js`／`index.html`／`style.css`（`hud-wither`）；`lobby.js`（稱號、群攻、移動、三個技能和兩個被動的說明）；`touch.js`（三個技能放開才施放）。
 
 ## 喪屍模式（V0.9）
 
@@ -169,6 +185,7 @@
 
 ## 測試
 
+- V0.9.1 起十六套加地圖檢查，多的是 `test/v091-carrion.js`（`npm run test:carrion`，21 項）。`v09-zombie.js` 的版本檢查改成 0.9.x。V0.9.1 整套除了 Windows 上已知的 3 項，`v071-vampire.js` 的「電腦吸血鬼」那一項也偶爾不過（貼身沒換利爪；V0.9 的 commit 上單獨跑 20 次也有 5 次不過，不是這一版造成的），遇到就單獨重跑 `npm run test:vampire2`。
 - V0.9 起十五套加地圖檢查，多的是 `test/v09-zombie.js`（`npm run test:zombie`，22 項）。資料庫結構版本 8（`v02-systems.js` 的 Migration 那幾項跟著改）。
 - V0.9 的項數：前面各套不變，加上喪屍 22；整套除了 Windows 上已知的 3 項都過。`v02-systems.js` 改了模式清單（多 `zombie`）、排行榜那一列（多 `bestWave`）、資料庫結構版本 8；`solo-sim.js` 的「五種模式」改成照清單數。
 - V0.8.1 起十四套加地圖檢查，多的是 `test/v081-balance.js`（`npm run test:balance`，18 項）。測試指令 `blood` 多 `keep`、`hb`。
@@ -181,6 +198,30 @@
 - 伺服器每條連線每秒最多收 40 筆非輸入的訊息，超過的直接丟掉、不回應。測試一口氣送很多訊息（例如把每個武器代號各切一次）會讓後面的呼叫「伺服器沒有回應」；V0.8 武器代號變成 42 個時遇過，`v02-systems.js` 改成分批送。之後再加武器代號要留意。
 - `v02-combat.js` 的「施放者中途死亡：技能中止，目標只吃到已經發生的那幾下」靠固定等待 0.52 秒抓時機，整套一起跑時偶爾會不過（V0.4.2 遇過一次，單獨重跑兩次都過）。遇到就單獨重跑 `npm run test:combat`。
 - 原本三套瀏覽器測試（`test/browser-sim.js`、`test/touch-sim.js`、`test/solo-client.js`，要 jsdom、@napi-rs/canvas、Playwright）仍是 V0.2 規則，沒改寫也沒跑。
+
+## V0.9.1 需求（使用者原話）
+
+> 新增測試角色「食腐者之王」，稱號「戰爭之神」。和利刃一樣預設關閉、只給我測試用，數值不用考慮平衡。
+>
+> 外觀：又高又瘦，穿層層垂落的黑色長袍，黑色長髮像帘子一樣蓋住整張臉。手上一根扭曲的黑杖，杖頂纏著一團青色的光，身邊不時竄出紅色和青色的雷絲。
+>
+> 數值：生命 500，移速正常。漂浮移動，可以穿過牆和掩體。
+>
+> 武器：法術（遠程），普攻可以群攻。
+>
+> 被動：
+> - 血肉回收：自動吸收自身一定範圍內的屍體（有人死掉的位置），並回復生命
+> - 枯朽法術：命中後讓敵人凋零，降低攻擊力和移速
+>
+> 主動技能：
+> - Q 莊嚴儀式：蓄力 3 秒，在大範圍內立起一座祭壇，持續 10 秒、不會被打壞，期間不斷召喚「食腐者」（近戰小怪，會追著敵人打）
+> - E 枯朽腐敗：在範圍內掀起一場侵蝕風暴，持續一段時間，裡面的敵人持續受到傷害並疊加凋零
+> - C 即死年：朝準心指定一大片區域，地上浮現倒數的刻印。倒數 5 秒結束時，區域內生命低於 50% 的敵人直接死亡，其餘的人受到重創。倒數期間被我打中的敵人，倒數會縮短
+>
+> 特效要華麗。沒寫到的細節先出一版，做完列出來讓我確認。
+
+- 使用者附了一張參考圖（高瘦、黑袍、長髮蓋臉、黑杖頂端一團青光、紅青的線）。
+- 製作端定的數字和細節（`CHANGELOG.md` 的 V0.9.1 最後那一份）列給使用者後，使用者回：「照定」。
 
 ## V0.9 需求（使用者原話）
 
@@ -440,6 +481,14 @@
 - 改鍵（E ↔ F）是為了照使用者要的 Q／E／C 讓出 E，使用者沒有指定互動要搬到哪個鍵。
 
 ## 還沒驗證
+
+- V0.9.1：自動測試新的 21 項都過。製作端在瀏覽器開單機模式看過（電腦對手停住、一格一格推進截圖），console 沒有錯誤：
+  - 大廳的角色卡（稱號、測試用、法術、三個技能、兩個被動）和說明（移動、群攻、三個技能的數字、兩個被動）。
+  - 外觀：又高又瘦、層層的黑袍、長髮蓋臉、黑杖和杖頂的青光、紅青雷絲（第一版是一團黑，改窄改長過一次）。在暗的地面上還是很暗。
+  - 雷球打中後跳到另外兩人、三人都疊上凋零；侵蝕風暴疊到 3 層；自己被凋零時 HUD 的凋零那一行（第一次看時沒顯示，修了 `game.js` 沒把 `me.wt` 交給 HUD）。
+  - 莊嚴儀式：蓄力的法陣、祭壇立起來、召喚食腐者（食腐者原本太暗，調亮、腳下的圈加大後再看過）。
+  - 即死年：倒數數字、被打中縮短、結算的黑洞和雷、帶走殘血的人。血肉回收：紅光從屍體流進身體、生命 +60。
+  - **沒有人實際玩過**，觸控只有前端煙霧測試，連線多人、手機都沒試過。
 
 - V0.9：製作端在瀏覽器開單機模式看過：大廳的喪屍模式和說明、HUD 的波次（第 N 波、剩幾隻、撐了多久、第一波倒數）、喪屍的外觀（放大看過普通喪屍和特殊感染者的四個方向，修了眼睛畫不出來、手太短）、電腦隊友打喪屍、被咬、全員倒下的結算畫面、15 秒後下一回合重新倒數，console 沒有錯誤；看的時候發現喪屍會播連殺，已改掉。**沒有人實際玩過**，連線多人一起打、手機、難度曲線都沒驗證。
 - V0.8.1：整套 `npm test` 除了 Windows 上已知的 3 項都過。製作端在瀏覽器開單機模式看過以下這些（電腦對手停住、一格一格推進截圖），console 沒有錯誤：

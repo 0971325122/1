@@ -33,6 +33,8 @@
  *   43    角色技能：R 的終結技（V0.8.1，吸血鬼的開幕；只當作事件代號）
  *   44    角色技能：血液擴散的炸開與血霧（V0.8.1；只當作事件代號。它在 E 那一格，但 E 跟著武器變，所以自己一個代號）
  *   45~46 喪屍模式的敵人的攻擊（V0.9，charOnly）：45 撕咬（普通喪屍）、46 抓撓（特殊感染者）。玩家拿不到
+ *   47    法術：測試用角色「食腐者之王」的專屬遠程武器（charOnly；V0.9.1）——雷球打中後跳到附近的敵人（群攻）、凋零
+ *   48    食腐者的爪：食腐者之王召喚出來的「食腐者」的攻擊（V0.9.1，charOnly）。玩家拿不到
  * 技能代號的 ofKind（V0.8.1）：這個代號固定是哪一種角色技能（擊殺訊息、特效照它找技能，不看格子）
  *
  * 時間單位：秒；距離單位：像素；角度單位：度（arc、spread）
@@ -51,6 +53,9 @@
  *   stream  true = 射出去的是一道血流（只影響畫面：沒有彈殼、槍口是血花、打到牆留下血跡）
  *   rune    true = 射出去的是咒言（V0.8 卷軸）：畫成一串發光的符文；命中會刻下持有者被動 curse 的咒印（角色沒有 curse 就只是畫面不同）
  *   float   true = 武器不握在手上，漂浮在身邊（只影響畫面；V0.8 卷軸）
+ *   bolt    true = 射出去的是一顆紅青交錯的雷球（只影響畫面；V0.9.1 法術）    staff  true = 畫成一根扭曲的黑杖、杖頂一團青光（只影響畫面）
+ *   jump    打中一個人之後雷電跳到附近的敵人身上（群攻；V0.9.1 法術）：{ n 最多再跳幾個人, range 每一跳最遠多遠, falloff 每跳一次傷害乘多少 }。
+ *           每一跳找離上一個人最近、中間沒有牆、還沒被這一發打過的敵人；跳過去的那一下也算持有者的普攻（凋零、即死年的縮短都算）
  * 盾牌（shield: true 的近戰武器）：passiveArc 只要拿在手上就有的減傷角度（0 = 沒有，要舉起來才擋）、braceArc 按住右鍵舉盾時擋住的角度、
  *   brace*  舉盾時各種傷害剩下的倍率（0 = 完全免疫）、braceMoveMult 舉盾時的移動速度倍率、braceKnockback 舉盾時受到的擊退倍率、
  *   guardBreakStun 舉盾硬吃破防技能時的暈眩秒數（0 = 不會被破防）、
@@ -298,6 +303,23 @@
       damage: 6, range: 12, arc: 110, cooldown: 0.45, windup: 0.08, active: 0.06,
       knockback: 30, stun: 0, moveMult: 1.0, swingMoveMult: 0.8, crit: 0,
       arcColor: '#ff4b3a'
+    },
+    // ------------------------------------------------------------ 47：法術（V0.9.1）——測試用角色「食腐者之王」的專屬遠程武器。
+    // 普攻從黑杖頂端那團青光射出一道紅青交錯的雷球；打中一個人之後雷電會跳到附近的敵人身上（群攻），每跳一次威力打折。
+    // 打中的每一個人都疊一層凋零（被動「枯朽法術」，shared/characters.js 的 wither）。不耗彈藥。牆擋得住雷球，也擋得住跳躍的雷電。
+    {
+      id: 'plague', name: '法術', type: 'gun', key: 0, charOnly: 'carrion', auto: true, noAmmo: true, bolt: true, staff: true, trait: '食腐者之王專屬・雷球・打中後跳到附近的敵人（群攻）・不耗彈藥・凋零',
+      damage: 18, cooldown: 0.45, mag: 0, reserve: 0, reload: 0,         // 每發 18、0.45 秒一發（單體每秒 40）
+      bulletSpeed: 320, range: 250, spread: 1.5, moveSpread: 1.5, pellets: 1, moveMult: 1.0,
+      bloom: 0, bloomMax: 0, kick: 0.8, knockback: 10, crit: 0,
+      jump: { n: 3, range: 80, falloff: 0.8 }                            // 打中之後再跳 3 個人：每一跳 80 px 內最近的敵人、傷害 ×0.8（18 → 14 → 12 → 9）
+    },
+    // ------------------------------------------------------------ 48：食腐者的爪（V0.9.1）——食腐者之王的祭壇召喚出來的「食腐者」（npc）。玩家拿不到
+    {
+      id: 'scavclaw', name: '食腐者的爪', type: 'melee', key: 0, charOnly: 'scavenger', trait: '召喚物專屬',
+      damage: 9, range: 12, arc: 100, cooldown: 0.6, windup: 0.12, active: 0.06,
+      knockback: 20, stun: 0, moveMult: 1.0, swingMoveMult: 0.7, crit: 0,
+      arcColor: '#ff3b4e'
     }
   ];
   var WIDX = {};
@@ -650,7 +672,8 @@
   // 把裝備效果和角色數值合併成一組倍率（沒有配置的玩家 = 基礎體格、沒有裝備）
   function equipMods(lo) {
     var cm = CHARS.mods(lo && lo.c);
-    var m = { armor: 0, absorb: 0, moveMult: cm.moveMult, critTaken: 1, flashMult: 1, reserveMult: 1, throwBonus: 0, drainMult: cm.drainMult, regenMult: cm.regenMult, maxHp: cm.maxHp, stMax: cm.stMax };
+    // phase（V0.9.1）：角色可以穿過牆和掩體（map.stepPlayer 看它；伺服器與瀏覽器的移動預測共用）
+    var m = { armor: 0, absorb: 0, moveMult: cm.moveMult, critTaken: 1, flashMult: 1, reserveMult: 1, throwBonus: 0, drainMult: cm.drainMult, regenMult: cm.regenMult, maxHp: cm.maxHp, stMax: cm.stMax, phase: !!cm.phase };
     if (!lo || !lo.e) return m;
     ['h', 'b', 'x'].forEach(function (slot) {
       var q = EQUIPMENT[lo.e[slot]]; if (!q) return;

@@ -64,7 +64,7 @@
   // 角色身上某一種角色技能（V0.7 起技能放在 Q / E / C，一個角色可以有好幾個）：照正在做的動作找那一種
   function charSkillOf(e, kind) { return PA.CHARACTERS.skillOfKind(charOf(e), kind); }
   function charSkillByAct(e) {
-    return e.act === ACT.CHAR_CAST ? charSkillOf(e, 'bloodnight') : (e.act === ACT.CHAR_WIND ? charSkillOf(e, 'hurl') : (e.act === ACT.CHAR_HOLD ? PA.CHARACTERS.holdSkill(charOf(e)) : null));
+    return e.act === ACT.CHAR_CAST ? charSkillOf(e, 'bloodnight') : (e.act === ACT.CHAR_WIND ? PA.CHARACTERS.windSkill(charOf(e)) : (e.act === ACT.CHAR_HOLD ? PA.CHARACTERS.holdSkill(charOf(e)) : null));
   }
   // 這個人正在放哪個技能（名牌上顯示用）。沒有就回傳 null。
   function actSkill(e, v) {
@@ -449,6 +449,7 @@
       return;
     }
     if (Wp.type !== 'gun') { drawSprite(spr, x, y, rot, hold, flip); return; }
+    if (Wp.staff) { drawStaff(e, v, now, x, y, Wp, spr, hold, flip, side); return; }      // 法術（V0.9.1）：扭曲的黑杖
     // ---- 槍：後座力大小看武器的 kick，連發武器後座短、單發重武器槍口會上揚 ----
     var rec = now - v.shotT, kick = Wp.kick || 2, dur = Wp.auto ? 0.06 : 0.09 + kick * 0.01;
     if (rec >= 0 && rec < dur) {
@@ -459,6 +460,36 @@
     }
     if (fl & FL.RELOAD) { rot = a + side * 0.75; hold += Math.sin(now * 16) * 0.8 - 1; }             // 裝填：槍口朝下、手在動
     drawSprite(spr, x, y, rot, hold, flip);
+  }
+
+  /*
+   * 食腐者之王的黑杖（V0.9.1）：平常斜拿在身前，杖頂一團青光一脹一縮、不時竄出一絲紅色的雷；
+   * 放法術時往前一點、青光炸亮；放技能（cs 事件記下的 castT）時整根往前刺，青光變大；
+   * 蓄力莊嚴儀式時杖舉過頭、越蓄越高，青光越來越大，紅青兩色的雷絲纏著杖頂打轉。
+   */
+  function drawStaff(e, v, now, x, y, Wp, spr, hold, flip, side) {
+    var a = e.aim, rot = a - side * 0.35, rec = now - v.shotT, k = rec >= 0 && rec < 0.14 ? 1 - rec / 0.14 : 0, ct = now - (v.castT === undefined ? -9 : v.castT), ck = ct >= 0 && ct < 0.35 ? 1 - ct / 0.35 : 0, wk = 0, i;
+    if (e.act === ACT.CHAR_WIND) {
+      var wsk = PA.CHARACTERS.windSkill(charOf(e)); wk = wsk ? clamp01((now - v.chargeT) / (wsk.charge || 1)) : 0;
+      rot = a - side * (0.9 + 0.6 * wk) + (Math.random() - 0.5) * 0.12 * wk; hold -= 1;
+    }
+    rot += side * 0.3 * Math.max(k, ck);
+    hold += 2 * k + 4 * ck;
+    drawSprite(spr, x, y, rot, hold, flip);
+    var gl = spr.glow || [spr.img.width - 4, spr.py], dd = hold + gl[0] - spr.px, tx = x + Math.cos(rot) * dd, ty = y + Math.sin(rot) * dd - (wk ? 3 * wk : 0);
+    var pulse = 0.5 + 0.5 * Math.sin(now * 6 + v.idle * 3), r = 2 + pulse * 0.8 + 2.5 * k + 3 * ck + 4 * wk;
+    g.globalAlpha = 0.22 + 0.1 * pulse + 0.25 * Math.max(k, ck, wk); g.fillStyle = '#4ff0ff'; FX.pdisc(g, tx, ty, r + 3);
+    g.globalAlpha = 0.6; g.fillStyle = '#1fb8d6'; FX.pdisc(g, tx, ty, r + 1);
+    g.globalAlpha = 1; g.fillStyle = (Math.floor(now * 14) & 1) ? '#d8ffff' : '#4ff0ff'; FX.pdisc(g, tx, ty, Math.max(1, r - 1));
+    g.fillStyle = '#ffffff'; g.fillRect(Math.round(tx), Math.round(ty), 1, 1);
+    // 杖頂纏著的雷絲：紅青兩色，一閃一閃換位置（蓄力時一圈一圈繞得更多）
+    var nz = 1 + (Math.floor(now * 9 + e.id) % 3 === 0 ? 1 : 0) + Math.round(3 * wk);
+    for (i = 0; i < nz; i++) {
+      var za = now * (5 + i) + i * 2.1 + e.id, zr = r + 2 + ((now * 20 + i * 7) % 3);
+      g.fillStyle = (i + Math.floor(now * 10)) & 1 ? '#ff3b4e' : '#4ff0ff';
+      FX.pline(g, tx + Math.cos(za) * (r - 1), ty + Math.sin(za) * (r - 1), tx + Math.cos(za + 0.5) * zr, ty + Math.sin(za + 0.5) * zr);
+      if (wk > 0.3) FX.pline(g, tx + Math.cos(za + 0.5) * zr, ty + Math.sin(za + 0.5) * zr, tx + Math.cos(za + 0.9) * (zr + 2 + 3 * wk), ty + Math.sin(za + 0.9) * (zr + 2 + 3 * wk));
+    }
   }
 
   // 被抓住壓在地上的人：畫倒地的圖，挨揍時彈一下、閃白
@@ -521,8 +552,9 @@
     else if (act === ACT.CHARGE_EXECUTE) { oy += 1; pose = 0; ox += Math.round((Math.random() - 0.5) * 1.4 * chargeK(SK.execute, v, now, fl)); }
     else if (act === ACT.DRAGON) { ox += Math.round(Math.cos(e.aim) * 2); oy += Math.round(Math.sin(e.aim) * 2); }
     else if (act === ACT.CHAR_WIND) {                      // 毀滅之戟蓄力：站穩、身體往後仰，越蓄抖得越厲害
-      var hk = PA.CHARACTERS.skillOfKind(cdef, 'hurl'), wk = hk ? clamp01((now - v.chargeT) / (hk.charge || 1)) : 0;
-      pose = 0; ox += Math.round(-Math.cos(e.aim) * 2 * wk + (Math.random() - 0.5) * 1.4 * wk); oy += Math.round(-Math.sin(e.aim) * 2 * wk);
+      var hk = PA.CHARACTERS.windSkill(cdef), wk = hk ? clamp01((now - v.chargeT) / (hk.charge || 1)) : 0;
+      if (hk && hk.kind === 'rite') { pose = 0; oy -= Math.round(2 * wk); ox += Math.round((Math.random() - 0.5) * 1.2 * wk); }      // 莊嚴儀式（V0.9.1）：整個人越浮越高，微微發抖
+      else { pose = 0; ox += Math.round(-Math.cos(e.aim) * 2 * wk + (Math.random() - 0.5) * 1.4 * wk); oy += Math.round(-Math.sin(e.aim) * 2 * wk); }
     }
     var flo = floatOf(e, v, now);                          // 離地漂浮（V0.8 巫妖）：整個人浮起來，影子留在地上
     oy -= flo;
@@ -613,7 +645,14 @@
       g.globalAlpha = 1;
     }
     if (fl & (FL.CURSE1 | FL.CURSE2)) { g.globalAlpha = 0.55; g.fillStyle = FX.SOUL[3]; dring(x, y + 4, 8 + (big ? 3 : 0), 1, -now * 10); g.globalAlpha = 1; }
+    // V0.9.1（食腐者之王）：凋零的人腳下一圈灰綠的枯痕；召喚物（食腐者）腳下一圈細線，自己的是青色、別人的是紅色；食腐者之王本人腳下一圈紅青交錯的虛線
+    var wlv = witherLv(fl);
+    if (wlv) { g.globalAlpha = 0.35 + 0.15 * wlv; g.fillStyle = wlv >= 3 && (Math.floor(now * 10) & 1) ? '#bfe0c4' : '#5a9a74'; dring(x, y + 4, 7 + wlv + (big ? 3 : 0), 1, now * 3); g.globalAlpha = 0.12 * wlv; g.fillStyle = '#232e2a'; FX.pdisc(g, x, y + 4, 6 + (big ? 3 : 0)); g.globalAlpha = 1; }
+    if (cdef.summon) { var rk0 = PA.Net && PA.Net.roster && PA.Net.roster[e.id]; g.globalAlpha = 0.9; g.fillStyle = rk0 && rk0.mo === (PA.Net && PA.Net.myId) ? '#4ff0ff' : '#ff3b4e'; dring(x, y + 4, 7, 2, now * 8); g.globalAlpha = 1; }
+    if (cdef.look.sparks) { g.globalAlpha = 0.45 + 0.15 * Math.sin(now * 5); g.fillStyle = '#4ff0ff'; dring(x, y + 5, 12, 3, now * 2.2); g.fillStyle = '#ff3b4e'; dring(x, y + 5, 10, 3, -now * 3.1); g.globalAlpha = 1; }
+    var inWall = cdef.phase && PA.MAP && PA.MAP.circleBlocked && PA.MAP.circleBlocked(e.x, e.y, CFG.PLAYER_R);      // 穿牆（V0.9.1）：人在牆裡面時半透明
     if ((fl & FL.INVULN) && (Math.floor(now * 12) & 1)) g.globalAlpha = 0.45;      // 重生無敵：閃爍
+    else if (inWall) g.globalAlpha = 0.55;
     // 影子
     if (airH > 0) {                                       // 在空中：影子留在地上，飛得越高越小
       var shw = Math.max(2, Math.round(5 - airH / 22));
@@ -648,6 +687,7 @@
     }
 
     if (fl & (FL.CURSE1 | FL.CURSE2 | FL.WHISPER | FL.FEAR)) drawLichStatus(e, x + ox, y + oy, now, lift - (flo ? 3 : 0));      // 巫妖加在別人身上的咒印、黑影、混亂
+    if (wlv) drawWither(e, x + ox, y + oy, now, lift - (flo ? 3 : 0), wlv);              // 凋零（V0.9.1）
     if (fl & FL.INVULN) { g.globalAlpha = 0.55; g.fillStyle = '#9fe8ff'; FX.pring(g, x, y, big ? 12 : 9); g.globalAlpha = 1; }
     if (fl & FL.STUN) {                                   // 暈眩：頭上轉星星
       g.fillStyle = '#f2c037';
@@ -655,6 +695,20 @@
     }
   }
 
+  // 凋零（V0.9.1，枯朽法術）多重：0 沒有、1 一半以下、2 一半以上、3 疊滿
+  function witherLv(fl) { return ((fl & FL.WITHER1) ? 1 : 0) + ((fl & FL.WITHER2) ? 2 : 0); }
+  // 凋零的人：頭頂幾片枯葉一樣的灰綠碎片繞著轉、一片一片往下掉（越重越多），身上幾道枯掉的裂痕
+  function drawWither(e, x, y, now, lift, lv) {
+    var i, a, gx, gy, n = lv + 1;
+    for (i = 0; i < n; i++) {
+      a = -now * (1.6 + lv * 0.6) + i * 6.2832 / n; gx = x + Math.cos(a) * 7; gy = y - 9 - lift + Math.sin(a) * 3 + ((now * 3 + i) % 1) * 2;
+      g.fillStyle = '#232e2a'; g.fillRect(Math.round(gx), Math.round(gy) + 1, 2, 1);
+      g.fillStyle = lv >= 3 && (Math.floor(now * 12 + i) & 1) ? '#e8f2e6' : (i & 1 ? '#8fd6a8' : '#5a9a74'); g.fillRect(Math.round(gx), Math.round(gy), 2, 1); g.fillRect(Math.round(gx) + 1, Math.round(gy) - 1, 1, 1);
+    }
+    g.fillStyle = '#3a5a48'; g.fillRect(x - 2, y - 1, 1, 2); g.fillRect(x - 1, y + 1, 1, 1);
+    if (lv >= 2) { g.fillRect(x + 2, y - 2, 1, 1); g.fillRect(x + 3, y - 1, 1, 2); }
+    if (lv >= 3) { g.fillStyle = '#5a9a74'; g.fillRect(x, y + 2, 1, 2); g.fillRect(x - 3, y + 3, 1, 1); }
+  }
   /*
    * 巫妖（V0.8）加在別人身上的狀態（看快照的旗標）：
    *   咒印    幾層就有幾個發亮的符文繞著頭轉（三層時轉得更快、更亮）
@@ -825,7 +879,7 @@
     if (e.me && me && me.mh) maxHp = me.mh;                                         // 自己：伺服器直接給（被動的增益、減益會改它）
     else if (cdef.passive && e.ps) maxHp = PA.CHARACTERS.passiveMaxHp(cdef.passive, e.ps, maxHp);
     else if (cdef.hunger) maxHp += PA.CHARACTERS.hungerMods(cdef.hunger, hungerLv(e)).hpAdd;   // 無止境的飢餓：生命上限提高
-    else if (cdef.npc) maxHp = Math.max(e.hp, zombieMaxHp(maxHp));                  // 喪屍（V0.9）：生命上限跟著波數成長
+    else if (cdef.npc && !cdef.summon) maxHp = Math.max(e.hp, zombieMaxHp(maxHp));  // 喪屍（V0.9）：生命上限跟著波數成長（召喚物不會）
     var hpPct = e.hp / maxHp * 100;
     var wpx = Math.min(12, Math.max(e.hp > 0 ? 1 : 0, Math.round(12 * e.hp / maxHp)));
     if (!(hpPct <= 30 && (Math.floor(now * 6) & 1))) { g.fillStyle = hpColor(hpPct); g.fillRect(x - 6, y - 13, wpx, 2); }

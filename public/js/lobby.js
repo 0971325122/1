@@ -270,6 +270,7 @@
       out.push(['傷害', w.pellets > 1 ? w.damage + ' × ' + w.pellets : String(w.damage)]);
       out.push(['攻擊速度', num(1 / w.cooldown) + ' 發/秒（' + (w.auto ? '全自動' : '半自動') + '）']);
       out.push(['攻擊距離', w.range + ' px']);
+      if (w.jump) out.push(['群攻', '打中之後雷電再跳到附近的敵人身上，最多 ' + w.jump.n + ' 人：每一跳 ' + num(w.jump.range) + ' px 內最近的、中間沒有牆，傷害每跳 ×' + num(w.jump.falloff, 2)]);      // 法術（V0.9.1）
       if (w.noAmmo) out.push(['彈藥', '不消耗彈藥或任何資源，不用裝填']);
       else {
         out.push(['彈匣容量', String(w.mag)]);
@@ -340,6 +341,7 @@
     out.push(['體力', num(s.stamina) + diff(s.stamina, b.stamina)]);
     out.push(['體力回復', num(s.staminaRegen) + '/秒' + diff(s.staminaRegen, b.staminaRegen)]);
     out.push(['衝刺消耗', num(s.staminaDrain) + '/秒' + diff(s.staminaDrain, b.staminaDrain)]);
+    if (c.phase) out.push(['移動', '漂浮，可以穿過牆和掩體（牆照樣擋子彈和視線）']);      // V0.9.1 食腐者之王
     var ws = charWeapons(c);
     out.push(['武器', ws.length ? ws.map(function (w) { return w.name; }).join('、') : '拳頭']);
     return out;
@@ -450,6 +452,21 @@
       out.push(['持續', num(k.duration) + ' 秒']);
       out.push(['傳遞', '其中一人受到的傷害，另外每個人受到 ' + num(k.share * 100) + '%（固定傷害，不會再往下傳）']);
       out.push(['串上的那一下', num(k.damage) + ' 傷害']);
+    } else if (k.kind === 'rite') {                         // ---- V0.9.1（食腐者之王）----
+      var mn = CH.has(k.minion) ? CH.get(k.minion) : null, mw = mn ? charWeapons(mn)[0] : null;
+      out.push(['蓄力', num(k.charge) + ' 秒（移速 ×' + num(k.chargeMoveMult, 2) + '），蓄力中右鍵取消（冷卻 ' + num(k.cancelCooldown) + ' 秒）']);
+      out.push(['祭壇', '準心的位置，最遠 ' + num(k.range) + ' px；半徑 ' + num(k.radius) + ' px，留 ' + num(k.duration) + ' 秒，不會被打壞（施放的人死了就崩塌）']);
+      out.push(['召喚', '立起來先 ' + k.first + ' 隻，之後每 ' + num(k.every) + ' 秒 1 隻；同時最多 ' + k.max + ' 隻，每隻最多活 ' + num(k.life) + ' 秒']);
+      if (mn) out.push([mn.name, '生命 ' + mn.stats.hp + '、移速 ' + num(mn.stats.speed) + (mw ? '、' + mw.name + ' ' + mw.damage + ' 傷害／' + num(mw.cooldown, 2) + ' 秒' : '') + '；追最近的敵人，附近沒有敵人就跟在身邊']);
+    } else if (k.kind === 'blight') {
+      out.push(['位置', '準心的位置，最遠 ' + num(k.range) + ' px' + (k.walls ? '' : '（穿牆）')]);
+      out.push(['範圍', '半徑 ' + num(k.radius) + ' px，持續 ' + num(k.duration) + ' 秒']);
+      out.push(['侵蝕', '每 ' + num(k.tick, 2) + ' 秒 ' + num(k.damage) + ' 傷害（每秒 ' + num(k.damage / k.tick) + '），每一跳疊 ' + k.stacks + ' 層凋零']);
+    } else if (k.kind === 'doom') {
+      out.push(['位置', '準心的位置，最遠 ' + num(k.range) + ' px；半徑 ' + num(k.radius) + ' px（穿牆）']);
+      out.push(['倒數', num(k.delay) + ' 秒；倒數期間自己每打中區域內的敵人一次縮短 ' + num(k.cut, 2) + ' 秒（最少 ' + num(k.minDelay, 2) + ' 秒）']);
+      out.push(['即死', '倒數結束時生命低於 ' + num(k.execute * 100) + '% 的敵人直接死亡']);
+      out.push(['重創', '其餘的人受到生命上限 ' + num(k.damage * 100) + '% 的傷害' + (k.pure ? '（固定傷害，不看護甲和盾）' : '')]);
     } else if (k.kind === 'blink') {
       out.push(['距離', '最遠 ' + num(k.range) + ' px（無視牆與掩體）']);
       out.push(['落點', '準星的位置；指在牆裡就退到最近站得下人的地方']);
@@ -485,7 +502,7 @@
   function charDetail(c) {
     var box = h('div', 'lb-char-detail'), looks = h('div', 'lb-char-looks'), info = h('div', 'lb-char-info');
     [2, 0, 6, 4].forEach(function (dir, i) { add(looks, charPreview(c.id, i === 0 ? 64 : 32, i === 0 ? 0 : 2, dir)); });
-    add(info, add(h('div', 'lb-codex-head'), h('b', null, c.name), c.en ? h('span', 'dim', c.en) : null, c.test ? h('span', 'lb-badge', '測試用') : null));
+    add(info, add(h('div', 'lb-codex-head'), h('b', null, c.name), c.title ? h('span', 'lb-title', '「' + c.title + '」') : null, c.en ? h('span', 'dim', c.en) : null, c.test ? h('span', 'lb-badge', '測試用') : null));      // 稱號（V0.9.1）
     if (c.desc) add(info, h('div', 'lb-desc', c.desc));
     add(info, statLine(charStats(c)));
     charWeapons(c).forEach(function (w, wi) {                  // 武器：固定的，照順序放在 1 / 2 / 3
@@ -574,6 +591,22 @@
       for (var li = 0; li <= HG.tiers.length; li++) add(lvRow, hungerPreview(c.id, li));
       add(hb, lvRow);
       add(info, hb);
+    }
+    if (c.wither) {                                            // 被動「枯朽法術」（V0.9.1）：凋零
+      var wi2 = c.wither, wb2 = h('div', 'lb-char-skill');
+      add(wb2, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', 'wither', 24), h('b', null, wi2.name), wi2.en ? h('span', 'dim', wi2.en) : null));
+      if (wi2.desc) add(wb2, h('div', 'lb-desc', wi2.desc));
+      add(wb2, statLine([['凋零', '每次命中 +1 層，最多 ' + wi2.max + ' 層，每疊一層重新計時 ' + num(wi2.time) + ' 秒'],
+        ['每一層', '對方造成的傷害 −' + num(wi2.dealt * 100) + '%、移速 −' + num(wi2.slow * 100) + '%（' + wi2.max + ' 層 −' + num(wi2.dealt * wi2.max * 100) + '%／−' + num(wi2.slow * wi2.max * 100) + '%）']]));
+      add(info, wb2);
+    }
+    if (c.reclaim) {                                           // 被動「血肉回收」（V0.9.1）：吸收屍體回血
+      var rc2 = c.reclaim, rb2 = h('div', 'lb-char-skill');
+      add(rb2, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', 'reclaim', 24), h('b', null, rc2.name), rc2.en ? h('span', 'dim', rc2.en) : null));
+      if (rc2.desc) add(rb2, h('div', 'lb-desc', rc2.desc));
+      add(rb2, statLine([['範圍', '身邊 ' + num(rc2.radius) + ' px 以內的屍體（穿牆），生命沒滿時自動吸收最近的一具'], ['回復', '每一具 ' + num(rc2.heal) + ' 生命，兩次至少隔 ' + num(rc2.interval, 2) + ' 秒'],
+        ['屍體', '有人死掉的位置，留 ' + num(rc2.life) + ' 秒（被吸走就沒了；召喚物不留屍體）']]));
+      add(info, rb2);
     }
     if (c.flight) {                                            // 飛行（紅翼蝠王）
       var fl = c.flight, fb = h('div', 'lb-char-skill');
@@ -848,13 +881,13 @@
       var keysOf = function (list) { return (list || []).map(function (k, i) { return k ? SKILL_KEYS[i] + '：' + k.name : ''; }).filter(Boolean); };
       var ks = keysOf(c.skills), wl = [];
       if (c.weaponSkills) charWeapons(c).forEach(function (w) { var wk = keysOf(c.weaponSkills[w.id]); if (wk.length) wl.push(w.name + '　' + wk.join('　')); });   // 技能跟著武器變的角色：一把武器一行
-      add(b, charPreview(c.id, 48), h('span', 'lb-card-name', c.name), h('span', 'lb-card-sub', charWeapons(c).map(function (w) { return w.name; }).join('、') || '拳頭'));
+      add(b, charPreview(c.id, 48), h('span', 'lb-card-name', c.name), c.title ? h('span', 'lb-card-sub lb-title', '「' + c.title + '」') : null, h('span', 'lb-card-sub', charWeapons(c).map(function (w) { return w.name; }).join('、') || '拳頭'));
       if (c.sets) c.sets.list.forEach(function (gs) { var gk = keysOf(gs.own); if (gk.length) wl.push(gs.name + '　' + gk.join('　')); });      // 兩套技能組（V0.8）：一套一行
       if (c.aux) wl.push((CH.auxKey || 'V') + '：' + c.aux.name);
       if (c.ult) wl.push((CH.ultKey || 'R') + '：' + c.ult.name);
       wl.forEach(function (line) { add(b, h('span', 'lb-card-sub', line)); });
-      var pas = [c.passive, c.resist, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade].filter(Boolean).map(function (x) { return x.name; });
-      add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : '沒有主動技能')), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (c.curse || c.shade ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
+      var pas = [c.passive, c.resist, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim].filter(Boolean).map(function (x) { return x.name; });
+      add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : '沒有主動技能')), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (c.curse || c.shade || c.wither || c.reclaim ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
       add(r0, b);
     });
     add(g0, r0);

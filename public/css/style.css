@@ -140,6 +140,15 @@ html, body { margin: 0; height: 100%; background: #0c0b11; overflow: hidden; col
 #hud-lich-note { margin-left: auto; padding-left: 0.5em; font-size: calc(var(--u) * 0.72); color: #b48cff; }
 #hud-lich.gone #hud-lich-note { color: var(--dim); }
 #hud-lich .bar { margin-top: calc(var(--u) * 0.3); }
+/* 凋零（V0.9.1，食腐者之王的枯朽法術）：身上有凋零時才出現，灰綠色 */
+#hud-wither { margin-bottom: calc(var(--u) * 0.55); padding-bottom: calc(var(--u) * 0.5); border-bottom: 2px dashed var(--line); }
+#hud-wither .row { flex-wrap: nowrap; white-space: nowrap; align-items: center; }
+#hud-wither .lbl { margin-right: 0.3em; flex: none; color: #8fd6a8; }
+#hud-wither b { color: #bfe0c4; }
+#hud-wither-icon { width: calc(var(--u) * 1.1); height: calc(var(--u) * 1.1); image-rendering: pixelated; margin-right: 0.3em; }
+#hud-wither-note { margin-left: auto; padding-left: 0.5em; font-size: calc(var(--u) * 0.72); color: #8fd6a8; }
+#hud-wither .bar i { background: #5a9a74; }
+#hud-wither.full b { color: #e8f2e6; }
 #hud-lich-bar { background: #7a4fd0; width: 0; }
 #hud-lich.gone #hud-lich-bar { background: #4a4d5b; }
 #hud-skills { left: 50%; bottom: var(--u); transform: translateX(-50%); }
@@ -247,3 +256,6 @@ button.ghost:hover:not(:disabled) { background: #2b2e3a; color: var(--text); }
 /* ---------- 角色專屬技能（V0.4）：和武器技能同一排，用一條線隔開 ---------- */
 .skill.cskill { padding-left: calc(var(--u) * 0.7); border-left: 2px solid rgba(232, 228, 216, 0.25); }
 .skill.cskill .skill-icon { background: #2f2a3a; }
+
+/* 角色的稱號（V0.9.1，食腐者之王「戰爭之神」） */
+.lb-title { color: #ff8a96; letter-spacing: 0.05em; }

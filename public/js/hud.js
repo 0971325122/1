@@ -94,6 +94,7 @@
         'hud-blood', 'hud-blood-icon', 'hud-blood-name', 'hud-blood-num', 'hud-blood-max', 'hud-blood-hunger', 'hud-blood-bar', 'hud-blood-ticks', 'hud-blood-starve', 'hud-blood-states',
         'hud-devour', 'hud-devour-icon', 'hud-devour-name', 'hud-devour-pips', 'hud-devour-note', 'hud-devour-bar',
         'hud-lich', 'hud-lich-icon', 'hud-lich-name', 'hud-lich-note', 'hud-lich-bar', 'hud-skills',
+        'hud-wither', 'hud-wither-icon', 'hud-wither-n', 'hud-wither-note', 'hud-wither-bar',
         'hud-aux', 'hud-aux-icon', 'hud-aux-cd', 'hud-aux-num', 'hud-aux-name', 'hud-set', 'hud-set-icon', 'hud-set-num', 'hud-set-name',
         'hud-ult', 'hud-ult-icon', 'hud-ult-cd', 'hud-ult-num', 'hud-ult-name', 'hud-hb-num', 'hud-hb-bar'].forEach(function (id) { el[id] = $(id); });
       for (var i = 0; i < 3; i++) ['hud-skill-', 'hud-skill-icon-', 'hud-skill-cd-', 'hud-skill-num-', 'hud-skill-name-'].forEach(function (p) { el[p + i] = $(p + i); });
@@ -268,6 +269,23 @@
         cls(el['hud-lich'], 'gone', gone);
         width('hud-lich-bar', !s.alive ? 0 : (sr > 0 ? 1 - sr / SD.reform : shp / SD.hp));
       }
+      // ---- 凋零（V0.9.1，食腐者之王的枯朽法術）：身上有的時候寫幾層、傷害和移速降了多少、還剩幾秒
+      if (el['hud-wither']) {
+        var wt = s.alive && s.wt ? s.wt : null, wkey = wt ? wt[0] + ':' + wt[2] + ':' + wt[3] : '';
+        if (last.wtk !== wkey) {
+          last.wtk = wkey;
+          cls(el['hud-wither'], 'hidden', !wt);
+          if (wt) {
+            if (!last.wtIcon) { last.wtIcon = true; drawIcon(el['hud-wither-icon'], 'passive', 'wither'); }
+            el['hud-wither-n'].textContent = '×' + wt[0];
+            el['hud-wither-note'].textContent = '傷害 −' + wt[2] + '%　移速 −' + wt[3] + '%';
+            var wsrc = PA.CHARACTERS.has && PA.CHARACTERS.has('carrion') ? PA.CHARACTERS.get('carrion').wither : null;
+            cls(el['hud-wither'], 'full', !!wsrc && wt[0] >= wsrc.max);
+            el['hud-wither'].title = (wsrc ? wsrc.name + '：' + wsrc.desc : '凋零');
+          }
+        }
+        if (wt) { var wsrc2 = PA.CHARACTERS.has && PA.CHARACTERS.has('carrion') ? PA.CHARACTERS.get('carrion').wither : null; width('hud-wither-bar', wt[1] / ((wsrc2 && wsrc2.time) || 4)); }
+      }
       width('hud-st-bar', s.st / (s.stMax || CFG.STAMINA_MAX));
       var sc = s.ex ? '#7a5d6a' : '#3e9be6';
       if (last.sc !== sc) { last.sc = sc; el['hud-st-bar'].style.background = sc; }
@@ -331,7 +349,7 @@
         cls(el['hud-skill-' + i], 'ready', !!def && cd <= 0.05 && s.sk === 0 && s.alive && lack <= 0 && !mine);
         if (def && def.k) {
           held = mine;
-          if (mine && def.k.kind === 'hurl' && def.k.charge > 0) bar = 1 - Math.min(1, s.cf / def.k.charge);    // 毀滅之戟的蓄力
+          if (mine && (def.k.kind === 'hurl' || def.k.kind === 'rite') && def.k.charge > 0) bar = 1 - Math.min(1, s.cf / def.k.charge);    // 毀滅之戟的蓄力
           else if (timed > 0 && bar < 0) bar = Math.min(1, timed / (def.k.duration || 1));                       // 猩紅之爪、飢餓狂暴：剩下的時間
           cls(el['hud-skill-' + i], 'charged', false);
         } else {

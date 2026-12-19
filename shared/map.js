@@ -229,6 +229,14 @@
    *   bits: 輸入位元   speedMult: 速度倍率（武器、舉盾、蓄力…）   canSprint: 目前能否衝刺
    *   eq: 裝備的體力倍率 { drainMult, regenMult }，可省略
    */
+  // 穿牆的移動（V0.9.1，角色的 phase）：不撞牆和掩體，只夾在地圖最外圈的牆裡面
+  var phaseOut = { x: 0, y: 0 };
+  function movePhase(x, y, dx, dy, r, out) {
+    out = out || phaseOut;
+    out.x = Math.max(T + r, Math.min(W * T - T - r, x + dx));
+    out.y = Math.max(T + r, Math.min(H * T - T - r, y + dy));
+    return out;
+  }
   function stepPlayer(p, bits, speedMult, canSprint, eq) {
     var IN = CFG.IN, DT = CFG.DT;
     var mx = ((bits & IN.RIGHT) ? 1 : 0) - ((bits & IN.LEFT) ? 1 : 0);
@@ -245,7 +253,7 @@
     if (moving) {
       var k = (mx !== 0 && my !== 0) ? 0.7071067811865476 : 1;
       var sp = CFG.BASE_SPEED * speedMult * (sprint ? CFG.SPRINT_MULT : 1) * DT * k;
-      var o = moveCircle(p.x, p.y, mx * sp, my * sp, CFG.PLAYER_R);
+      var o = eq && eq.phase ? movePhase(p.x, p.y, mx * sp, my * sp, CFG.PLAYER_R) : moveCircle(p.x, p.y, mx * sp, my * sp, CFG.PLAYER_R);   // phase（V0.9.1）：穿牆
       p.x = o.x; p.y = o.y;
     }
     p.moving = moving; p.sprinting = sprint;
@@ -257,7 +265,7 @@
     W: W, H: H, T: T, PW: W * T, PH: H * T,
     tiles: raw.g, objects: raw.objects, spawns: raw.spawns, supplies: raw.supplies, items: raw.items, marks: raw.marks,
     rects: rects, objStart: objStart,
-    resolveCircle: resolveCircle, moveCircle: moveCircle, circleBlocked: circleBlocked,
+    resolveCircle: resolveCircle, moveCircle: moveCircle, movePhase: movePhase, circleBlocked: circleBlocked,
     raycast: raycast, lineOfSight: lineOfSight, stepPlayer: stepPlayer,
     ascii: function () { return raw.g.map(function (r) { return r.join(''); }).join('\n'); }
   };

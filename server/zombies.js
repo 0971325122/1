@@ -153,7 +153,6 @@ class Horde {
     this.H = H;
     this.rnd = rnd || Math.random;
     this.pool = [];                // 所有喪屍的名額（玩家物件；倒下的留著重複用）
-    this.nextZid = room.maxPlayers + 1;
     this.frozen = false;           // 測試指令：喪屍停住不動
     this.reset();
   }
@@ -243,9 +242,9 @@ class Horde {
       if (z.lo.c !== charId) { z.lo.c = charId; this.room.rosterDirty = true; }
       return z;
     }
-    const z = this.room.addPlayer({ id: 'z' + this.nextZid, emit() {} }, '', { npc: charId, zid: this.nextZid });
+    const zid = this.room.nextNpcId();          // 編號和召喚物（V0.9.1）共用一個計數
+    const z = this.room.addPlayer({ id: 'z' + zid, emit() {} }, '', { npc: charId, zid });
     if (!z) return null;
-    this.nextZid++;
     z.zai = { seq: 0, sx: 0, sy: 0, st: 0, unstick: 0, ud: 0, prev: 0 };
     this.pool.push(z);
     return z;
@@ -328,95 +327,110 @@ class Horde {
     return best;
   }
 
-  send(z, bits, aim) {
-    const zai = z.zai;
-    this.room.onInput(z, [++zai.seq, bits & CFG.IN_MAX, Math.round(aim * 1000) / 1000, 0]);
-    zai.prev = bits;
-  }
-
-  steer(z, ang) {
-    const map = this.room.map;
-    let best = 0, bestS = -Infinity;
-    for (const d of DIRS) {
-      let s = Math.cos(angDiff(d.a, ang));
-      if (s < -0.1) continue;
-      if (map.circleBlocked(z.x + d.cx * 3.5, z.y + d.cy * 3.5, PR)) s -= 1.6;
-      if (s > bestS) { bestS = s; best = d.bits; }
-    }
-    return bestS > -0.5 ? best : 0;
-  }
+  send(z, bits, aim) { sendInput(this.room, z, bits, aim); }
 
   think(z, now) {
-    const room = this.room, map = room.map, nav = this.field.nav, zai = z.zai;
-    const node = nav.nearest(z.x, z.y);
+    const node = this.field.nav.nearest(z.x, z.y);
     const t = this.targetOf(z, node);
     if (!t) { this.send(z, 0, z.aim); return; }
-    const dx = t.x - z.x, dy = t.y - z.y, d = Math.hypot(dx, dy);
-    const toT = Math.atan2(dy, dx);
-    const w = WEAPONS[z.w], reach = (w.range || 12) + HIT_R;
-    const clear = d < DIRECT && segClear(map, z.x, z.y, t.x, t.y, PR);
-
-    // 往哪裡走：看得到又夠近就直接過去；不然順著距離場往下走（往前看幾格，直線走得到的最遠那一格）
-    let gx = t.x, gy = t.y;
-    if (!clear && node >= 0 && this.field.dist[node] < Infinity) {
-      const f = this.field, cols = nav.cols, rows = nav.rows;
-      let k = node, first = -1, far = -1;
-      for (let s = 0; s < LOOK; s++) {
-        const ki = k % cols, kj = (k / cols) | 0;
-        let nb = -1, nd = f.dist[k];
-        for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
-          if (!di && !dj) continue;
-          const ni = ki + di, nj = kj + dj;
-          if (ni < 0 || nj < 0 || ni >= cols || nj >= rows) continue;
-          const nk = nj * cols + ni;
-          if (!nav.walk[nk] || f.dist[nk] >= nd) continue;
-          if (di && dj && (!nav.walk[kj * cols + ni] || !nav.walk[nj * cols + ki])) continue;
-          nd = f.dist[nk]; nb = nk;
-        }
-        if (nb < 0) break;
-        k = nb;
-        if (first < 0) first = k;
-        if (segClear(map, z.x, z.y, (k % cols) * CELL, ((k / cols) | 0) * CELL, PR)) far = k; else break;
-      }
-      const pick = far >= 0 ? far : first;
-      if (pick >= 0) { gx = (pick % cols) * CELL; gy = ((pick / cols) | 0) * CELL; }
-    }
-    let ang = Math.atan2(gy - z.y, gx - z.x);
-
-    // 喪屍之間互相推開一點
-    let sx = 0, sy = 0;
-    for (const o of this.pool) {
-      if (o === z || !o.alive) continue;
-      const ox = z.x - o.x, oy = z.y - o.y, od2 = ox * ox + oy * oy;
-      if (od2 > SEP_R * SEP_R || od2 < 1e-4) continue;
-      const od = Math.sqrt(od2), push = (SEP_R - od) / SEP_R;
-      sx += ox / od * push; sy += oy / od * push;
-    }
-    if (sx || sy) ang = Math.atan2(Math.sin(ang) + sy * 0.9, Math.cos(ang) + sx * 0.9);
-
-    // 卡住：0.6 秒內幾乎沒動，就往隨便一個方向走一下
-    let bits = 0;
-    if (now < zai.unstick) bits = this.steer(z, zai.ud);
-    else if (d > reach * 0.6) bits = this.steer(z, ang);
-    if (now - zai.st >= 0.6) {
-      const moved = Math.hypot(z.x - zai.sx, z.y - zai.sy);
-      if (moved < 2 && (zai.prev & (IN.UP | IN.DOWN | IN.LEFT | IN.RIGHT)) && !z.swing && !z.dash && now >= z.stunUntil && now >= zai.unstick) {
-        zai.unstick = now + 0.35 + this.rnd() * 0.3; zai.ud = this.rnd() * TAU;
-      }
-      zai.sx = z.x; zai.sy = z.y; zai.st = now;
-    }
-
-    // 攻擊：看得到才打
-    let aim = d < DIRECT * 1.5 ? toT : ang;
-    const see = d < DIRECT && map.lineOfSight(z.x, z.y, t.x, t.y);
-    const k = room.cOf(z)[0];
-    if (k && k.kind === 'dash' && see && clear && d > 22 && d < k.distance + 4 && now >= z.ccd[k.uid !== undefined ? k.uid : 0] && !z.swing && !(zai.prev & IN.SKILL)) {
-      // 特殊感染者：直撲（瞄準對方再往前一點，跑動中的人比較撲得到）
-      aim = Math.atan2(t.y + (t.moving ? Math.sin(t.aim) * 6 : 0) - z.y, t.x + (t.moving ? Math.cos(t.aim) * 6 : 0) - z.x);
-      bits |= IN.SKILL;
-    } else if (see && d <= reach + 3) bits |= IN.FIRE;
-    this.send(z, bits, aim);
+    const r = pursue(this, z, t, node, now, null);
+    this.send(z, r.bits, r.aim);
   }
 }
 
-module.exports = { Horde, fieldOf };
+// ------------------------------------------------------------------ 每一隻的操作（喪屍和 V0.9.1 的召喚物「食腐者」共用；召喚物在 server/brood.js）
+// 送一筆操作給房間（跟真人一樣走 onInput）
+function sendInput(room, z, bits, aim) {
+  const zai = z.zai;
+  room.onInput(z, [++zai.seq, bits & CFG.IN_MAX, Math.round(aim * 1000) / 1000, 0]);
+  zai.prev = bits;
+}
+
+// 想往 ang 的方向走：八個方向裡挑最接近、前面沒有牆的那一個
+function steer(map, z, ang) {
+  let best = 0, bestS = -Infinity;
+  for (const d of DIRS) {
+    let s = Math.cos(angDiff(d.a, ang));
+    if (s < -0.1) continue;
+    if (map.circleBlocked(z.x + d.cx * 3.5, z.y + d.cy * 3.5, PR)) s -= 1.6;
+    if (s > bestS) { bestS = s; best = d.bits; }
+  }
+  return bestS > -0.5 ? best : 0;
+}
+
+/*
+ * 追著 t 走、夠近就打。host = { room, field（距離場，起點是要追的那些人）, pool（同一群的，互相推開）, rnd }，node = z 所在的格子。
+ * follow（V0.9.1 召喚物沒有敵人時跟著主人）：{ stop: 離 t 多近就停下來 }，這時不攻擊。回傳 { bits, aim }
+ */
+function pursue(host, z, t, node, now, follow) {
+  const room = host.room, map = room.map, f = host.field, nav = f.nav, zai = z.zai, rnd = host.rnd;
+  const dx = t.x - z.x, dy = t.y - z.y, d = Math.hypot(dx, dy);
+  const toT = Math.atan2(dy, dx);
+  const w = WEAPONS[z.w], reach = (w.range || 12) + HIT_R;
+  const clear = d < DIRECT && segClear(map, z.x, z.y, t.x, t.y, PR);
+
+  // 往哪裡走：看得到又夠近就直接過去；不然順著距離場往下走（往前看幾格，直線走得到的最遠那一格）
+  let gx = t.x, gy = t.y;
+  if (!clear && node >= 0 && f.dist[node] < Infinity) {
+    const cols = nav.cols, rows = nav.rows;
+    let k = node, first = -1, far = -1;
+    for (let s = 0; s < LOOK; s++) {
+      const ki = k % cols, kj = (k / cols) | 0;
+      let nb = -1, nd = f.dist[k];
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        if (!di && !dj) continue;
+        const ni = ki + di, nj = kj + dj;
+        if (ni < 0 || nj < 0 || ni >= cols || nj >= rows) continue;
+        const nk = nj * cols + ni;
+        if (!nav.walk[nk] || f.dist[nk] >= nd) continue;
+        if (di && dj && (!nav.walk[kj * cols + ni] || !nav.walk[nj * cols + ki])) continue;
+        nd = f.dist[nk]; nb = nk;
+      }
+      if (nb < 0) break;
+      k = nb;
+      if (first < 0) first = k;
+      if (segClear(map, z.x, z.y, (k % cols) * CELL, ((k / cols) | 0) * CELL, PR)) far = k; else break;
+    }
+    const pick = far >= 0 ? far : first;
+    if (pick >= 0) { gx = (pick % cols) * CELL; gy = ((pick / cols) | 0) * CELL; }
+  }
+  let ang = Math.atan2(gy - z.y, gx - z.x);
+
+  // 同一群的互相推開一點
+  let sx = 0, sy = 0;
+  for (const o of host.pool) {
+    if (o === z || !o.alive) continue;
+    const ox = z.x - o.x, oy = z.y - o.y, od2 = ox * ox + oy * oy;
+    if (od2 > SEP_R * SEP_R || od2 < 1e-4) continue;
+    const od = Math.sqrt(od2), push = (SEP_R - od) / SEP_R;
+    sx += ox / od * push; sy += oy / od * push;
+  }
+  if (sx || sy) ang = Math.atan2(Math.sin(ang) + sy * 0.9, Math.cos(ang) + sx * 0.9);
+
+  // 卡住：0.6 秒內幾乎沒動，就往隨便一個方向走一下
+  let bits = 0;
+  const stop = follow ? follow.stop : reach * 0.6;
+  if (now < zai.unstick) bits = steer(map, z, zai.ud);
+  else if (d > stop) bits = steer(map, z, ang);
+  if (now - zai.st >= 0.6) {
+    const moved = Math.hypot(z.x - zai.sx, z.y - zai.sy);
+    if (moved < 2 && (zai.prev & (IN.UP | IN.DOWN | IN.LEFT | IN.RIGHT)) && !z.swing && !z.dash && now >= z.stunUntil && now >= zai.unstick) {
+      zai.unstick = now + 0.35 + rnd() * 0.3; zai.ud = rnd() * TAU;
+    }
+    zai.sx = z.x; zai.sy = z.y; zai.st = now;
+  }
+  if (follow) return { bits, aim: ang };
+
+  // 攻擊：看得到才打
+  let aim = d < DIRECT * 1.5 ? toT : ang;
+  const see = d < DIRECT && map.lineOfSight(z.x, z.y, t.x, t.y);
+  const k = room.cOf(z)[0];
+  if (k && k.kind === 'dash' && see && clear && d > 22 && d < k.distance + 4 && now >= z.ccd[k.uid !== undefined ? k.uid : 0] && !z.swing && !(zai.prev & IN.SKILL)) {
+    // 特殊感染者：直撲（瞄準對方再往前一點，跑動中的人比較撲得到）
+    aim = Math.atan2(t.y + (t.moving ? Math.sin(t.aim) * 6 : 0) - z.y, t.x + (t.moving ? Math.cos(t.aim) * 6 : 0) - z.x);
+    bits |= IN.SKILL;
+  } else if (see && d <= reach + 3) bits |= IN.FIRE;
+  return { bits, aim };
+}
+
+module.exports = { Horde, Field, fieldOf, pursue, sendInput };

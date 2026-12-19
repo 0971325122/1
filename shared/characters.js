@@ -39,6 +39,10 @@
  *             float true = 離地漂浮移動（沒有腳步，整個人浮在半空中上下晃，影子留在地上）
  *     V0.9（喪屍）：head 'rot' = 腐爛的頭（皮膚是 skin、殘留的頭髮是 hair、眼睛的光是 accent 的顏色，嘴邊沾血）、
  *             rags true = 破爛的衣服（外套上一個個破洞、血跡）、reach true = 兩手往前伸（喪屍的姿勢）
+ *     V0.9.1（食腐者之王）：head 'veil' = 長長的黑髮像帘子一樣從頭頂垂下來，蓋住整張臉（頭髮是 hair 的顏色，髮絲間偶爾透出 accent 的光）、
+ *             layers true = 長袍是一層一層垂落的布（要搭配 robe；下襬分好幾層、長短不齊，蓋住腳）、
+ *             sparks true = 身邊不時竄出紅色和青色的雷絲（畫面特效；青色是 accent、紅色固定）；
+ *             head 'beak' = 低著頭、往前伸出一支長喙的怪物頭（召喚物「食腐者」；喙是 skin 的顏色、眼睛是 accent）
  *
  *   skills  主動技能清單（照順序放進 Q、E、C；最多 3 個，中間可以用 null 空一格）。每一個可以是：
  *     - 一個字串：沿用 shared/weapons.js 的技能（SKILLS 的 id，例如 'execute'、'dragon'、'flay'、'headshot'、'barrage'、'pound'、'rush'），
@@ -136,6 +140,21 @@
  *     kind: 'tether'    用靈線把準心附近的幾名敵人串在一起：其中一人受到傷害，一部分會傳給其他人（融合之線）
  *           range 中心最遠離自己多遠、radius 串得到的半徑、max 最多串幾個人（離中心近的優先）、duration 持續秒數、
  *           share 傳給其他每一個人的比例（0.5 = 受到的傷害的 50%，固定傷害、不會再往下傳）、damage 串上的那一下的傷害
+ *     ---- V0.9.1（食腐者之王）的三種 ----
+ *     kind: 'rite'  蓄力一段時間，在準心的位置立起一座祭壇；祭壇在場上的期間不斷召喚小怪（莊嚴儀式）。和 'hurl' 一樣按一下開始蓄力、時間到自動完成
+ *           charge 蓄力幾秒、chargeMoveMult 蓄力時的移動速度倍率、cancelCooldown 蓄力中按右鍵取消（或被打暈、被抓住而中斷）後的冷卻、recover 立起來之後的硬直、
+ *           range 祭壇最遠離自己多遠（位置在按下的那一刻定下來）、radius 祭壇那一片的半徑（召喚出來的小怪在這裡面冒出來）、
+ *           duration 祭壇立起來之後留幾秒（不會被打壞；施放者死了就跟著崩塌）、first 立起來的那一刻先召喚幾隻、every 之後每隔幾秒召喚一隻、
+ *           max 同一個人最多同時有幾隻（滿了就先不召喚）、life 每一隻召喚物最多活幾秒、
+ *           minion 召喚哪一個角色（角色 id，要是 npc + summon 的角色；預設 'scavenger' 食腐者）。冷卻從立起來開始算
+ *     kind: 'blight'  在準心的位置掀起一場侵蝕風暴，裡面的敵人持續受傷並疊加凋零（枯朽腐敗；要搭配被動 wither 才會凋零）
+ *           range 中心最遠離自己多遠、radius 風暴的半徑、duration 持續秒數、tick 每隔幾秒結算一次、damage 每一次的傷害、
+ *           stacks 每一次疊幾層凋零、walls 牆是否擋得住（false = 穿牆）、recover 放出去後的硬直
+ *     kind: 'doom'  在準心的位置畫下一大片倒數的刻印；倒數結束時，區域內生命低於一定比例的敵人直接死亡，其餘的人受到重創（即死年）
+ *           range 中心最遠離自己多遠、radius 區域的半徑、delay 倒數幾秒、
+ *           cut 倒數期間施放者自己打中區域內的敵人一次（普攻、跳過去的雷電、風暴的每一跳；召喚物不算），倒數縮短幾秒、
+ *           minDelay 不管怎麼縮短，從施放起最少要倒數幾秒、execute 生命低於生命上限的這個比例直接死亡（0.5 = 50%）、
+ *           damage 其餘的人受到「生命上限 × 這個比例」的傷害（0.4 = 40%）、pure 是否為固定傷害、recover 放出去後的硬直。穿牆
  *
  *   sets    兩套技能組（V0.8；不寫 = 沒有）：{ name 這個機制叫什麼, shared 同一格的兩招是否共用冷卻, swap 換一套之後幾秒內不能再換,
  *             list: [{ name 這一套的名字, en, color, skills: [Q, E, C] }, { ... }] }（一定要剛好兩套）
@@ -215,6 +234,17 @@
  *     kind: 'fog'  倒下的地方留下一片霧，進去的敵人持續受傷（自己重生後走進去不會受傷）
  *           radius 半徑、duration 持續秒數、dps 每秒傷害、tick 每隔幾秒結算一次、color 顏色
  *
+ *   ---- V0.9.1（測試用角色「食腐者之王」）新增的欄位 ----
+ *   title   稱號（例如「戰爭之神」；大廳的說明寫在名字旁邊）
+ *   phase   true = 可以穿過牆和掩體（走路不撞牆，只被地圖邊界擋住）。牆照樣擋子彈和視線：人在牆裡面時射不出去、也打不到他；技能照放
+ *   wither  被動「枯朽法術」這一類（null = 沒有）：自己的普攻（包含跳過去的雷電）和帶 wither 的技能命中時，讓敵人凋零，一層一層疊上去
+ *           name、en、desc、color、max 最多幾層、time 每一層留幾秒（再疊一層就重新計時）、
+ *           dealt 每一層讓對方造成的傷害減少多少（0.08 = −8%；固定傷害不受影響）、slow 每一層讓對方移動速度減少多少（0.06 = −6%）
+ *   reclaim 被動「血肉回收」這一類（null = 沒有）：自動吸收自己身邊的屍體（有人死掉的位置）回復生命
+ *           name、en、desc、color、radius 多遠以內的屍體吸得到（穿牆）、heal 每吸收一具回復多少生命、
+ *           life 屍體留在地上幾秒（過了就吸不到）、interval 兩次吸收至少隔幾秒。生命是滿的時候不吸（屍體留著）
+ *   summon  true = 召喚物（技能 'rite' 召喚出來的小怪；要同時是 npc）：跟著召喚它的人同一隊，伺服器照 server/brood.js 操作
+ *
  *   test    true = 測試用角色：預設不會出現在角色選單，也不能帶進場。要開啟：
  *           伺服器設環境變數 PA_TEST_CHARS（見 README）；單機模式在網址加 &test。
  *   retired true = 已經退役：選不到、也帶不進場，只留著讓清單的編號不變（V0.7 的「預設角色」）。
@@ -232,8 +262,8 @@
 
   // 預設數值：和 shared/config.js 的 MAX_HP、BASE_SPEED、STAMINA_* 相同（V0.3 以前每個人都是這組）
   var BASE_STATS = { hp: 100, speed: 80, stamina: 100, staminaRegen: 24, staminaDrain: 36 };
-  var BASE_LOOK = { head: null, skin: null, hair: null, boots: null, pack: null, accent: null, build: 1, coat: null, longCoat: null, hoses: null, sheath: null, cape: null, lining: null, size: 1, plate: null, robe: null, float: null, rags: null, reach: null };
-  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot'];
+  var BASE_LOOK = { head: null, skin: null, hair: null, boots: null, pack: null, accent: null, build: 1, coat: null, longCoat: null, hoses: null, sheath: null, cape: null, lining: null, size: 1, plate: null, robe: null, float: null, rags: null, reach: null, layers: null, sparks: null };
+  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak'];
   // 每一種技能的欄位與預設值
   var KINDS = {
     dash: { speed: 440, distance: 110, damage: 0, hitRadius: 11, knockback: 260, stun: 0.2, pierce: false, recover: 0.15 },
@@ -265,17 +295,23 @@
     gravearms: { range: 220, radius: 68, delay: 0.5, hands: 10, interval: 0.25, handRadius: 20, warn: 0.4, damage: 22, stun: 0.25, seek: 0.6 },
     vortex: { range: 200, radius: 72, delay: 0.3, duration: 3.5, pull: 55, dps: 16, tick: 0.5, walls: true },
     dread: { radius: 150, damage: 8, duration: 4, taken: 1.3, walls: false },
-    tether: { range: 200, radius: 90, max: 5, duration: 6, share: 0.5, damage: 10 }
+    tether: { range: 200, radius: 90, max: 5, duration: 6, share: 0.5, damage: 10 },
+    // V0.9.1（食腐者之王）
+    rite: { charge: 3, chargeMoveMult: 0.4, cancelCooldown: 3, recover: 0.3, range: 260, radius: 90, duration: 10, first: 2, every: 1, max: 12, life: 15 },
+    blight: { range: 240, radius: 85, duration: 5, tick: 0.5, damage: 10, stacks: 1, walls: false, recover: 0.25 },
+    doom: { range: 300, radius: 110, delay: 5, cut: 0.25, minDelay: 1.2, execute: 0.5, damage: 0.4, pure: true, recover: 0.3 }
   };
   var KIND_NAMES = {
     dash: '衝刺', heal: '回復', buff: '強化', blast: '範圍', collapse: '坍縮', bloodnight: '血河', hurl: '投擲', empower: '武器強化', transfuse: '換血', frenzy: '狂暴', gnaw: '啃食', onslaught: '進擊',
     firewave: '火浪', whisper: '黑影', gravearms: '召喚', vortex: '漩渦', dread: '恐懼', tether: '靈線', blink: '瞬移',
-    diffuse: '血霧', opening: '處決'
+    diffuse: '血霧', opening: '處決',
+    rite: '召喚', blight: '風暴', doom: '即死'
   };
   var KIND_COLORS = {
     dash: '#9fe8ff', heal: '#8fffb0', buff: '#f2c037', blast: '#ff8a3c', collapse: '#8c1220', bloodnight: '#c8102e', hurl: '#9fd8ff', empower: '#ff2a3c', transfuse: '#ff6b7a', frenzy: '#ff1f3d', gnaw: '#c8102e', onslaught: '#9fd8ff',
     firewave: '#5dffc4', whisper: '#7a4fd0', gravearms: '#5dffc4', vortex: '#5dffc4', dread: '#b48cff', tether: '#b8ffe6', blink: '#b48cff',
-    diffuse: '#c8102e', opening: '#ff2a3c'
+    diffuse: '#c8102e', opening: '#ff2a3c',
+    rite: '#4ff0ff', blight: '#8fd6a8', doom: '#ff3b4e'
   };
   // 附屬技能（aux，按 V）的種類與預設值；被動「古老巫術」「陰影」的預設值
   var AUX_KINDS = { blink: { range: 260, minRange: 0, recover: 0.2 } };
@@ -289,7 +325,10 @@
   var CURSE_DEF = { max: 3, time: 8, damage: 12, cdCut: 0.06, cdCutMax: 0.45 };
   var SHADE_DEF = { delay: 0.5, power: 0.4, hp: 30, reform: 15, follow: 16 };
   var SET_SHIFT = 6, SHADE_BIT = 128;       // 快照的角色狀態（第 9 欄）：第 6 位 = 現在是第幾套技能組、第 7 位 = 陰影還在（有 sets / shade 的角色才看）
-  var NEEDS_FEAST = { bloodnight: true, transfuse: true, frenzy: true };    // 這幾種技能用到被動「血之歡喜」的層數或減益，要搭配 passive 的 'bloodfeast'
+  var NEEDS_FEAST = { bloodnight: true, transfuse: true, frenzy: true };
+  var CHARGE_KINDS = { hurl: true, rite: true };     // 這幾種是「按一下開始蓄力、時間到自動完成」，蓄力的狀態只有一份（伺服器的 p.hw），一個角色最多一個
+  var WITHER_DEF = { max: 5, time: 4, dealt: 0.08, slow: 0.06 };                 // V0.9.1：被動「枯朽法術」
+  var RECLAIM_DEF = { radius: 110, heal: 60, life: 8, interval: 0.3 };           // V0.9.1：被動「血肉回收」    // 這幾種技能用到被動「血之歡喜」的層數或減益，要搭配 passive 的 'bloodfeast'
   var KIND_HOLD = { collapse: true };      // 這幾種是「按住瞄準、放開施放」
   var DEATHS = { fog: { radius: 52, duration: 5, dps: 40, tick: 0.25 } };
   var DEATH_COLORS = { fog: '#0c0b12' };
@@ -776,6 +815,100 @@
         recover: 0.45,          // 撲完後的硬直（落地喘一下，這時最好打）
         icon: ['............', '.......rr...', '......rrrr..', '..rr.rrkkr..', '.rrrrrrkkrr.', 'rrrrrrrrrr..', '.rrrrrrrr...', '..rr..rr....', '.rr....rr...', 'rr......rr..', '............', '............']
       }]
+    },
+    /*
+     * 食腐者之王（V0.9.1，測試用角色，test: true）：只給製作者自己測試，數值沒有考慮平衡。開啟方式和利刃一樣（見上面的 test 說明）。
+     * 穿牆漂浮的遠程法師：普攻的雷球打中一個人後會跳到附近的敵人身上（群攻），每一下都讓人凋零；
+     * 自動吸收身邊的屍體回血；Q 立起召喚小怪的祭壇、E 侵蝕風暴、C 倒數結束時處決殘血敵人的即死刻印。
+     * 所有數字都在這一筆、上面 KINDS 的 rite / blight / doom，和 shared/weapons.js 的「法術」（47）。召喚出來的小怪是清單最後的「食腐者」。
+     */
+    {
+      id: 'carrion', name: '食腐者之王', title: '戰爭之神', en: 'Carrion King', test: true,
+      desc: '測試用角色。又高又瘦，層層垂落的黑袍，黑髮像帘子一樣蓋住整張臉；手持扭曲的黑杖，杖頂纏著一團青光，身邊不時竄出紅青兩色的雷絲。離地漂浮，可以穿過牆和掩體。',
+      stats: { hp: 500, speed: 80 },                     // 生命 500；移速正常
+      weapons: ['plague'],                               // 法術：雷球，打中後跳到附近的敵人（數值在 shared/weapons.js）
+      phase: true,                                       // 漂浮移動，可以穿過牆和掩體
+      look: {
+        head: 'veil', robe: true, layers: true, float: true, sparks: true, size: 1.2, build: 0.78,
+        coat: '#17151d', lining: '#3a0d16', skin: '#bdb6aa', hair: '#0b0a0f', accent: '#4ff0ff', boots: '#0a090d', pack: '#0d0c12'
+      },
+      wither: {
+        name: '枯朽法術', en: 'Withering Hex', color: '#8fd6a8',
+        desc: '法術（包含跳過去的雷電）和侵蝕風暴命中時讓敵人凋零：每一層讓對方造成的傷害和移動速度降低，最多疊 5 層。',
+        max: 5,                 // 最多幾層
+        time: 4,                // 每一層留 4 秒（再疊一層就重新計時）
+        dealt: 0.08,            // 每一層：對方造成的傷害 −8%（5 層 −40%）
+        slow: 0.06              // 每一層：對方移動速度 −6%（5 層 −30%）
+      },
+      reclaim: {
+        name: '血肉回收', en: 'Flesh Reclamation', color: '#ff3b4e',
+        desc: '自動吸收身邊的屍體（有人死掉的位置），血肉化成一道紅光流進身體裡，回復生命。',
+        radius: 110,            // 110 px 以內的屍體（穿牆）
+        heal: 60,               // 每一具回復 60 生命
+        life: 8,                // 屍體留在地上 8 秒
+        interval: 0.3           // 兩次吸收至少隔 0.3 秒
+      },
+      skills: [
+        {
+          kind: 'rite', name: '莊嚴儀式', en: 'Solemn Rite', color: '#4ff0ff',
+          desc: '按一下開始蓄力 3 秒，在準心的位置立起一座祭壇。祭壇留 10 秒、不會被打壞，期間不斷召喚「食腐者」追著敵人打。蓄力中按右鍵取消。',
+          cooldown: 24,           // 冷卻（從祭壇立起來開始算）
+          charge: 3,              // 蓄力 3 秒
+          chargeMoveMult: 0.4,    // 蓄力時移速 ×0.4
+          cancelCooldown: 3,      // 取消或被打斷的冷卻
+          range: 260,             // 祭壇最遠 260 px
+          radius: 90,             // 祭壇那一片的半徑（食腐者從這裡面冒出來）
+          duration: 10,           // 祭壇留 10 秒
+          first: 2,               // 立起來的那一刻先召喚 2 隻
+          every: 1,               // 之後每 1 秒召喚 1 隻
+          max: 12,                // 同時最多 12 隻
+          life: 15,               // 每一隻最多活 15 秒
+          minion: 'scavenger',
+          icon: ['.....cc.....', '....cwwc....', '.....cc.....', '..r..kk..r..', '.rkr.kk.rkr.', '..k..kk..k..', '.kkkkkkkkkk.', '.kRRRRRRRRk.', '.kkkkkkkkkk.', '..kk....kk..', '.kkkk..kkkk.', 'oooooooooooo']
+        },
+        {
+          kind: 'blight', name: '枯朽腐敗', en: 'Blight', color: '#8fd6a8',
+          desc: '在準心的位置掀起一場侵蝕風暴，持續 5 秒。裡面的敵人每 0.5 秒受到傷害並多疊一層凋零。穿牆。',
+          cooldown: 12,
+          range: 240,             // 中心最遠 240 px
+          radius: 85,             // 風暴半徑
+          duration: 5,            // 持續 5 秒
+          tick: 0.5,              // 每 0.5 秒一跳
+          damage: 10,             // 每一跳 10（每秒 20）
+          stacks: 1,              // 每一跳疊 1 層凋零
+          recover: 0.25,
+          icon: ['..G..g..G...', '.g.GGGGg..g.', '..GggggGG...', '.GgnnnngGG..', 'GgnNNNNngG.c', 'GgnNccNngGc.', 'GgnNccNngG..', 'GgnNNNNngG..', '.GgnnnngG...', 'c.GggggG..g.', '.c.GGGG.g...', '..g...g.....']
+        },
+        {
+          kind: 'doom', name: '即死年', en: 'Year of Death', color: '#ff3b4e',
+          desc: '朝準心指定一大片區域，地上浮現倒數 5 秒的刻印。倒數結束時，區域內生命低於 50% 的敵人直接死亡，其餘的人受到生命上限 40% 的重創。倒數期間自己每打中區域內的敵人一次，倒數縮短 0.25 秒。',
+          cooldown: 30,
+          range: 300,             // 中心最遠 300 px
+          radius: 110,            // 區域半徑
+          delay: 5,               // 倒數 5 秒
+          cut: 0.25,              // 每打中一次縮短 0.25 秒
+          minDelay: 1.2,          // 最少倒數 1.2 秒
+          execute: 0.5,           // 生命低於 50% 直接死亡
+          damage: 0.4,            // 其餘的人受到生命上限 40% 的傷害（固定傷害）
+          pure: true,
+          recover: 0.3,
+          icon: ['..rrrrrrrr..', '.r..r..r..r.', 'r.rrrrrrrr.r', 'r.r.wwww.r.r', 'rrr.w..w.rrr', 'r.r.wwww.r.r', 'r.r..ww..r.r', 'rrr.wwww.rrr', 'r.r.w..w.r.r', 'r.rrrrrrrr.r', '.r..r..r..r.', '..rrrrrrrr..']
+        }
+      ]
+    },
+    /*
+     * 食腐者（V0.9.1）：食腐者之王的「莊嚴儀式」召喚出來的近戰小怪（npc + summon：玩家選不到，只由祭壇放進場）。
+     * 跟著召喚它的人同一隊，追著最近的敵人打；附近沒有敵人時跟在主人身邊。死了不留屍體、不算擊殺；主人死了、祭壇的時間到了以後活滿 15 秒也會崩散。
+     */
+    {
+      id: 'scavenger', name: '食腐者', en: 'Scavenger', npc: true, summon: true,
+      desc: '食腐者之王的祭壇召喚出來的小怪：駝著背、伸著長喙的黑色怪物，追著敵人抓咬。',
+      stats: { hp: 60, speed: 92, stamina: 100 },        // 生命 60；移速 = 基礎 80 × 1.15
+      weapons: ['scavclaw'],                             // 食腐者的爪（數值在 shared/weapons.js）
+      look: {
+        head: 'beak', rags: true, reach: true, build: 0.9,
+        skin: '#d6cfc0', hair: '#2a2633', accent: '#ff3b4e', coat: '#3a3446', boots: '#16141c', pack: '#2a2633'      // 比主人亮一階：在暗的地上也看得出來
+      }
     }
     /*
      * 範例（拿掉註解就會多一個角色，大廳會自動出現；新角色只能加在最後）：
@@ -799,7 +932,7 @@
   var AUX_KEY = 'V', SET_KEY = 'X';         // 附屬技能的鍵、換技能組的鍵（V0.8）
   var ULT_KEY = 'R';                        // 終結技的鍵（V0.8.1）
   var WEAPON_MAX = 3;                       // 一個角色最多幾把專屬武器（按 1 / 2 / 3 切換）
-  var ONE_PER_CHAR = { hurl: true, bloodnight: true, onslaught: true };      // 這幾種技能一個角色最多一個（狀態只有一份）
+  var ONE_PER_CHAR = { hurl: true, bloodnight: true, onslaught: true, rite: true, doom: true };      // 這幾種技能一個角色最多一個（狀態只有一份）
   function num(v, d, lo, hi) { v = typeof v === 'number' && isFinite(v) ? v : d; return Math.max(lo, Math.min(hi, v)); }
   function str(v, d) { return typeof v === 'string' && v ? v : d; }
   function color(v) { return typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : null; }
@@ -832,9 +965,12 @@
         cape: l.cape ? true : null, lining: color(l.lining),
         size: num(l.size, 1, 1, 1.5), plate: l.plate ? true : null,
         robe: l.robe ? true : null, float: l.float ? true : null,
-        rags: l.rags ? true : null, reach: l.reach ? true : null
+        rags: l.rags ? true : null, reach: l.reach ? true : null,
+        layers: l.layers ? true : null, sparks: l.sparks ? true : null
       },
       test: !!raw.test, retired: !!raw.retired, npc: !!raw.npc,
+      title: str(raw.title, ''), phase: !!raw.phase, summon: !!raw.summon && !!raw.npc,      // V0.9.1
+      wither: null, reclaim: null,
       weapons: weapons,
       weapon: weapons[0] || null,          // 第一把（進場時拿在手上；'hurl' 擲出去的就是它）
       skills: [null, null, null],          // Q / E / C；角色自己的技能是物件（kind 見上面），沿用 weapons.js 的技能是 { kind: 'weapon', ref }
@@ -842,6 +978,24 @@
       curse: null, shade: null, sets: null, aux: null,
       ult: null, ultTier: -1, locks: null
     };
+    // 被動「枯朽法術」「血肉回收」（V0.9.1）
+    var wt = raw.wither;
+    if (wt && typeof wt === 'object') {
+      c.wither = {
+        name: str(wt.name, '凋零'), en: str(wt.en, ''), desc: str(wt.desc, ''), color: color(wt.color) || '#8fd6a8',
+        max: Math.round(num(wt.max, WITHER_DEF.max, 1, 9)), time: num(wt.time, WITHER_DEF.time, 0.1, 600),
+        dealt: num(wt.dealt, WITHER_DEF.dealt, 0, 1), slow: num(wt.slow, WITHER_DEF.slow, 0, 1)
+      };
+      c.wither.dealt = Math.min(c.wither.dealt, 0.9 / c.wither.max); c.wither.slow = Math.min(c.wither.slow, 0.9 / c.wither.max);     // 疊滿最多 −90%
+    }
+    var rc = raw.reclaim;
+    if (rc && typeof rc === 'object') {
+      c.reclaim = {
+        name: str(rc.name, '回收'), en: str(rc.en, ''), desc: str(rc.desc, ''), color: color(rc.color) || '#ff3b4e',
+        radius: num(rc.radius, RECLAIM_DEF.radius, 8, 2000), heal: num(rc.heal, RECLAIM_DEF.heal, 0, 100000),
+        life: num(rc.life, RECLAIM_DEF.life, 0.5, 600), interval: num(rc.interval, RECLAIM_DEF.interval, 0, 60)
+      };
+    }
     // 被動「古老巫術」「陰影」（V0.8）
     var cu = raw.curse;
     if (cu && typeof cu === 'object') {
@@ -962,6 +1116,7 @@
       } else if (k && typeof k === 'object') {
         if (!KINDS.hasOwnProperty(k.kind)) throw new Error('角色「' + raw.id + '」的技能 kind 不認得：' + k.kind + '（可用：' + Object.keys(KINDS).join('、') + '，或寫 weapons.js 的技能代號字串）');
         if (ONE_PER_CHAR[k.kind] && seenKind[k.kind]) throw new Error('角色「' + raw.id + "」的技能 '" + k.kind + "' 最多一個");
+        if (CHARGE_KINDS[k.kind]) for (var ck in CHARGE_KINDS) if (ck !== k.kind && seenKind[ck]) throw new Error('角色「' + raw.id + "」的技能 '" + k.kind + "' 和 '" + ck + "' 不能放在同一個角色（蓄力的狀態只有一份）");
         seenKind[k.kind] = true;
         if (NEEDS_FEAST[k.kind] && (!c.passive || c.passive.kind !== 'bloodfeast')) throw new Error('角色「' + raw.id + "」的技能 '" + k.kind + "' 要搭配 passive 的 'bloodfeast'（它用的是被動的層數）");
         var def = KINDS[k.kind];
@@ -1008,6 +1163,17 @@
         if (k.kind === 'vortex') { out.radius = Math.max(8, out.radius); out.duration = Math.max(0.1, out.duration); out.tick = Math.max(0.05, out.tick); }
         if (k.kind === 'dread') { out.radius = Math.max(8, out.radius); out.taken = Math.max(1, out.taken); }
         if (k.kind === 'tether') { out.radius = Math.max(8, out.radius); out.max = Math.max(2, Math.min(16, Math.round(out.max))); out.share = Math.min(1, out.share); out.duration = Math.max(0.1, out.duration); }
+        // V0.9.1（食腐者之王）
+        if (k.kind === 'rite') {
+          out.charge = Math.max(0.1, out.charge); out.range = Math.max(8, out.range); out.radius = Math.max(8, out.radius); out.duration = Math.max(0.1, out.duration);
+          out.first = Math.min(30, Math.round(out.first)); out.every = Math.max(0.1, out.every); out.max = Math.max(1, Math.min(30, Math.round(out.max))); out.life = Math.max(0.5, out.life);
+          out.minion = idStr(k.minion) ? k.minion : 'scavenger';      // 存不存在、是不是召喚物：整份清單建好之後再檢查（見下面 CHARACTERS.forEach）
+        }
+        if (k.kind === 'blight') { out.radius = Math.max(8, out.radius); out.duration = Math.max(0.1, out.duration); out.tick = Math.max(0.05, out.tick); out.stacks = Math.round(out.stacks); }
+        if (k.kind === 'doom') {
+          out.radius = Math.max(8, out.radius); out.delay = Math.max(0.1, out.delay); out.minDelay = Math.min(out.delay, out.minDelay);
+          out.execute = Math.min(1, out.execute); out.damage = Math.min(10, out.damage);
+        }
       } else throw new Error('角色「' + raw.id + '」的' + where + '格式不對');
       out.slot = slot; out.key = SLOT_KEYS[slot]; out.weapon = weapon || null;
       out.set = -1;                        // 第幾套技能組的（-1 = 不屬於技能組；V0.8）
@@ -1126,6 +1292,12 @@
     return c;
   }
   CHARACTERS.forEach(function (raw) { add(raw); });
+  // 'rite' 召喚的角色要存在、要是召喚物（V0.9.1；召喚物通常寫在召喚它的角色後面，所以整份清單建好才檢查）
+  list.forEach(function (c) {
+    (c.allSkills || []).forEach(function (k) {
+      if (k && k.kind === 'rite' && (!byId[k.minion] || !byId[k.minion].summon)) throw new Error('角色「' + c.id + '」的「' + k.name + "」召喚的 '" + k.minion + "' 不是召喚物（要是 npc: true、summon: true 的角色）");
+    });
+  });
   if (!byId['default']) add({ id: 'default', name: '基礎體格', retired: true });
   var BASE = byId['default'];
   // 新配置、還沒選過角色的人用哪一個（一定要是正式角色：不是測試用、也沒有退役）
@@ -1177,6 +1349,12 @@
     for (var i = 0; i < a.length; i++) if (a[i] && a[i].kind === kind) return a[i];
     return null;
   }
+  // 「按一下開始蓄力、時間到自動完成」的那一個技能（'hurl' 毀滅之戟、V0.9.1 'rite' 莊嚴儀式；一個角色最多一個）：動作代號 CHAR_WIND 用
+  function windSkill(c) {
+    var a = allOf(c);
+    for (var i = 0; i < a.length; i++) if (a[i] && CHARGE_KINDS[a[i].kind]) return a[i];
+    return null;
+  }
   function holdSkill(c) {
     var a = allOf(c);
     for (var i = 0; i < a.length; i++) if (a[i] && a[i].hold) return a[i];
@@ -1187,12 +1365,12 @@
 
   /*
    * 角色數值換算成移動與體力的倍率（合併進裝備的倍率，伺服器與瀏覽器的移動預測共用）：
-   *   maxHp 生命上限、stMax 體力上限、moveMult 移動速度倍率、drainMult / regenMult 體力消耗與回復倍率
+   *   maxHp 生命上限、stMax 體力上限、moveMult 移動速度倍率、drainMult / regenMult 體力消耗與回復倍率、phase 可以穿牆（V0.9.1）
    */
   function mods(id) {
-    var s = get(id).stats;
+    var c = get(id), s = c.stats;
     return {
-      maxHp: s.hp, stMax: s.stamina,
+      maxHp: s.hp, stMax: s.stamina, phase: !!c.phase,
       moveMult: s.speed / BASE_STATS.speed,
       drainMult: s.staminaDrain / BASE_STATS.staminaDrain,
       regenMult: s.staminaRegen / BASE_STATS.staminaRegen
@@ -1295,7 +1473,7 @@
     list: list, byId: byId, defaultId: DEFAULT_ID, baseId: 'default', base: BASE_STATS, baseLook: BASE_LOOK,
     kinds: KINDS, kindNames: KIND_NAMES, tierMax: TIER_MAX, slotKeys: SLOT_KEYS, weaponMax: WEAPON_MAX,
     has: has, get: get, at: at, mods: mods,
-    skillAt: skillAt, skillOfKind: skillOfKind, holdSkill: holdSkill, activeSkills: activeSkills,
+    skillAt: skillAt, skillOfKind: skillOfKind, holdSkill: holdSkill, windSkill: windSkill, activeSkills: activeSkills,
     skillsFor: skillsFor, skillByUid: skillByUid, hasWeaponSkills: hasWeaponSkills,
     auxKey: AUX_KEY, setKey: SET_KEY, setShift: SET_SHIFT, shadeBit: SHADE_BIT, setOfBits: setOfBits, shadeOfBits: shadeOfBits,
     passiveMask: passiveMask, passiveMods: passiveMods, passiveMaxHp: passiveMaxHp, passiveKeep: passiveKeep,

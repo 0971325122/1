@@ -44,7 +44,7 @@
   function holdMove(act) {
     var C = PA.CHARACTERS, ch = Net.char, mm = Net.me, k = !ch || !mm ? null : (mm.cfu >= 0 ? C.skillByUid(ch, mm.cfu) : (mm.cfs >= 0 ? C.skillAt(ch, mm.cfs) : null));
     if (!ch) return 1;
-    if (!k || k.kind === 'weapon') k = act === ACT.CHAR_CAST ? C.skillOfKind(ch, 'bloodnight') : (act === ACT.CHAR_WIND ? C.skillOfKind(ch, 'hurl') : C.holdSkill(ch));
+    if (!k || k.kind === 'weapon') k = act === ACT.CHAR_CAST ? C.skillOfKind(ch, 'bloodnight') : (act === ACT.CHAR_WIND ? C.windSkill(ch) : C.holdSkill(ch));
     if (!k) return 1;
     return (act === ACT.CHAR_CAST ? k.moveMult : (act === ACT.CHAR_WIND ? k.chargeMoveMult : k.holdMoveMult)) || 1;
   }
@@ -575,7 +575,7 @@
       var old = Net.roster, r = {}, joinedIds = [];
       for (i = 0; i < s.ro.length; i++) {
         var e = s.ro[i];
-        r[e[0]] = { id: e[0], name: e[1], kills: e[2], deaths: e[3], gone: !!e[4], ch: e[6] || 0, npc: !!e[7] };    // npc：喪屍（V0.9，第 8 個 = 1）
+        r[e[0]] = { id: e[0], name: e[1], kills: e[2], deaths: e[3], gone: !!e[4], ch: e[6] || 0, npc: !!e[7], mo: e[8] || 0 };    // npc：喪屍（V0.9，第 8 個 = 1）；mo：召喚物的主人（V0.9.1，第 9 個）
         if (!old[e[0]] && !e[7]) joinedIds.push(e[0]);
       }
       var first = !Object.keys(old).length;

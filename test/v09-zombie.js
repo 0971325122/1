@@ -70,7 +70,7 @@ const hitOf = (p, f) => ev(p, 'hit', f);
     for (const k of ['first', 'breakTime', 'count', 'countAdd', 'perPlayer', 'maxAlive', 'spawnEvery', 'spawnBatch', 'hpGrowth', 'damageGrowth', 'speedGrowth', 'speedMax', 'minDist', 'edgeShare'])
       assert(Number.isFinite(HZ[k]), '設定檔少了 horde.' + k);
     assert(HZ.countAdd > 0 && HZ.hpGrowth > 0 && HZ.special && HZ.special.from >= 1, '每波更多、更硬、特殊感染者從第幾波開始：' + JSON.stringify(HZ.special));
-    assert(CFG.VERSION === '0.9.0', '版本：' + CFG.VERSION);
+    assert(/^0\.9\.\d+$/.test(CFG.VERSION), '版本：' + CFG.VERSION);        // V0.9.1 起照 0.9.x 檢查
     return '第 1 波 ' + HZ.count + ' 隻、每波 +' + HZ.countAdd + '；生命每波 +' + HZ.hpGrowth * 100 + '%、傷害 +' + HZ.damageGrowth * 100 + '%；同時最多 ' + HZ.maxAlive + ' 隻';
   });
   await test('兩種喪屍：普通喪屍走得慢、貼身咬；特殊感染者跑得快、血較少、會直撲。玩家選不到牠們', () => {

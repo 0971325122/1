@@ -30,12 +30,13 @@
   };
   var dimK = 0, dimSight = 80, dimO = { x: 0, y: 0, sight: 80, k: 0 };      // 視野變暗的濃度（淡入淡出）
   var LICH = { firewave: 1, whisper: 1, gravearms: 1, vortex: 1, dread: 1, tether: 1 };   // 巫妖的六種技能（V0.8）
+  var WITHER_FL = FL.WITHER1 | FL.WITHER2;                // 凋零（V0.9.1，食腐者之王的枯朽法術）
   var spearOf = {};                                    // 主人編號 → 他擲出去、還在飛的那一把（state.spears 裡的同一個物件）
   var myLast = { x: PA.MAP.PW / 2, y: PA.MAP.PH / 2 };  // 自己最後的位置（死亡時鏡頭留在這裡）
   // 每幀重複使用的物件，避免一直配置新的
   var names = {}, prompt = { x: 0, y: 0, text: '', color: '' }, peek = { x: 0, y: 0, r: 30 }, mouseO = { x: 0, y: 0 }, mv = { x: 0, y: 0 };
   var ovl = { og: null, w: 0, h: 0, k: 1, names: names, showNames: true, mouse: null, spread: 0, hitMark: 0, killMark: false, critMark: false, prompt: null };
-  var hudS = { skills: null, cds: null, th: null, slots: null, mode: null, ss: -1, fo: 0, maxHp: 100, stMax: 100, char: null, cc: -1, cf: 0, bl: 0, bh: 0, ps: 0, dk: 0, vc: -1, gi: 0, sr: 0, shp: 0, fe: 0 };
+  var hudS = { skills: null, cds: null, th: null, slots: null, mode: null, ss: -1, fo: 0, maxHp: 100, stMax: 100, char: null, cc: -1, cf: 0, bl: 0, bh: 0, ps: 0, dk: 0, vc: -1, gi: 0, sr: 0, shp: 0, fe: 0, wt: null };
   // 吸血鬼的增益、減益各用什麼顏色（特效、飄字、HUD 都用這一組）：硬血術、飽腹感、優雅的晚宴；血渴、迫切的飢餓、劇烈的渴望
   var BUFF_COL = ['#c8102e', '#ff6b7a', '#f2c037', '#ff2a3c'], DEBUFF_COL = ['#9aa3b8', '#b668e8', '#ff3b40', '#ff3b40'];
   var slotCache = { key: '', list: [] };
@@ -77,7 +78,7 @@
   // 正在做某個動作的那一格角色技能：照動作找那一種（按住瞄準、蓄力擲出、持續施放）
   function cskillByAct(id, act) {
     var C = PA.CHARACTERS, c = charOfId(id);
-    return act === ACT.CHAR_CAST ? C.skillOfKind(c, 'bloodnight') : (act === ACT.CHAR_WIND ? C.skillOfKind(c, 'hurl') : (act === ACT.CHAR_HOLD ? C.holdSkill(c) : null));
+    return act === ACT.CHAR_CAST ? C.skillOfKind(c, 'bloodnight') : (act === ACT.CHAR_WIND ? C.windSkill(c) : (act === ACT.CHAR_HOLD ? C.holdSkill(c) : null));
   }
   function blunt(Wp) { return !!Wp && Wp.type === 'melee' && Wp.knockback >= 200; }     // 鈍器：打中時多一圈白色衝擊
   // 「無止境的飢餓」（V0.7.2，溫迪戈）：這個人目前第幾級（在快照的角色狀態裡；沒有這個被動的角色是 0）
@@ -202,11 +203,21 @@
     }
   }
 
-  function addCorpse(x, y, ang, t, color, push, ch) {
+  function addCorpse(x, y, ang, t, color, push, ch, who) {
     var c;
     if (state.corpseN < CORPSE_MAX) { c = corpses[state.corpseN] || (corpses[state.corpseN] = {}); state.corpseN++; }
     else { c = corpses[0]; for (var i = 1; i < CORPSE_MAX; i++) corpses[i - 1] = corpses[i]; corpses[CORPSE_MAX - 1] = c; }   // 滿了：最舊的那具換成新的
-    c.x = x; c.y = y; c.ang = ang; c.t = t; c.color = color; c.push = push; c.ch = ch || 0;
+    c.x = x; c.y = y; c.ang = ang; c.t = t; c.color = color; c.push = push; c.ch = ch || 0; c.who = who || 0;
+  }
+  // 血肉回收（V0.9.1）把那一具屍體吸走了：拿掉 (x, y) 附近、是那個人的那一具（找不到就拿最近的一具）
+  function takeCorpse(x, y, who) {
+    var best = -1, bd = 40 * 40, i, c, d;
+    for (i = 0; i < state.corpseN; i++) {
+      c = corpses[i]; d = (c.x - x) * (c.x - x) + (c.y - y) * (c.y - y) - (who && c.who === who ? 1e6 : 0);
+      if (d < bd) { bd = d; best = i; }
+    }
+    if (best < 0) return;
+    c = corpses[best]; state.corpseN--; corpses[best] = corpses[state.corpseN]; corpses[state.corpseN] = c;
   }
 
   function streakText(n) { return n >= 5 ? n + ' 連殺！' : (n === 4 ? '四連殺！' : (n === 3 ? '三連殺！' : (n === 2 ? '雙殺！' : ''))); }
@@ -508,6 +519,12 @@
           Audio.play('shot', x, y, wi, byShade ? 0.45 : (id === me ? 1 : 0.8));
           break;
         }
+        if (Wp.bolt) {                                     // 法術（V0.9.1）：杖頂一閃、往前竄兩道雷，沒有火光和彈殼
+          FX.boltMuzzle(x + Math.cos(a0) * 14, y + Math.sin(a0) * 14 - 3, a0);
+          Audio.play('shot', x, y, wi, id === me ? 0.8 : 0.6);
+          if (id === me) FX.shake(0.6, 0.06);
+          break;
+        }
         if (Wp.stream) FX.streamMuzzle(x + Math.cos(a0) * ml, y + Math.sin(a0) * ml, a0);      // 夜宴：杯口噴出血，沒有火光和彈殼
         else {
           FX.flash(x + Math.cos(a0) * ml, y + Math.sin(a0) * ml, a0, big);
@@ -526,6 +543,7 @@
         var bw = FX.endBullet(e[1], e[2], e[3], e[4]);
         if (quiet) break;
         if (W[bw] && W[bw].rune) { FX.runeHit(e[2], e[3], false); if (e[4] === 0) Audio.play('wall', e[2], e[3], undefined, 0.3); }      // 咒言打到東西：符文碎掉
+        else if (W[bw] && W[bw].bolt) { FX.boltHit(e[2], e[3]); if (e[4] === 0) Audio.play('wall', e[2], e[3], undefined, 0.3); }      // 雷球打到東西（V0.9.1）：炸開一圈青光
         else if (e[4] === 0) {
           if (W[bw] && W[bw].stream) { FX.splat(e[2], e[3], Math.random() * 6.28); Audio.play('splat', e[2], e[3], undefined, 0.5); }   // 血流打到牆：留一攤血
           else { FX.sparks(e[2], e[3], Math.random() * 6.28, 4); FX.dust(e[2], e[3], 2, 22); Audio.play('wall', e[2], e[3], undefined, 0.6); }
@@ -639,8 +657,9 @@
           if (id === me) HUD.toast(ck.name + '　瞄準中（放開就施放' + (Touch && Touch.active ? '' : '，右鍵取消') + '）', '#e5484d');
           break;
         }
-        if (cph === 5) {                                  // 開始蓄力、時間到自動放出去（毀滅之戟）
+        if (cph === 5) {                                  // 開始蓄力、時間到自動放出去（毀滅之戟；V0.9.1 莊嚴儀式，後面多祭壇的位置）
           v.chargeT = t;
+          if (ck.kind === 'rite' && !quiet && e[6] !== undefined) FX.riteCall(e[6], e[7], ck.radius);
           if (p && !quiet) { Audio.play('chargebig', p.x, p.y, undefined, id === me ? 0.9 : 0.6); FX.ring(p.x, p.y + 3, 22, 6, 0.3, ccl); }
           if (id !== me && p && !quiet && nearCam(p.x, p.y, 260)) Audio.play('warn');
           if (id === me) HUD.toast(ck.name + '　蓄力中（' + (Touch && Touch.active ? '按舉盾' : '右鍵') + '取消）', ccl);
@@ -713,6 +732,15 @@
             else if (ck.kind === 'vortex') { FX.vortexCall(ltx, lty, ck.radius, false); Audio.play('focus', ltx, lty); Audio.play('chargebig', ltx, lty, undefined, 0.6); if (id !== me && nearCam(ltx, lty, ck.radius + 60)) Audio.play('warn'); }
             else Audio.play('charged', p.x, p.y, undefined, id === me ? 0.9 : 0.6);                 // 恐懼、靈線的大特效在 dr / lk 事件（以位置為準）
             if (id === me) FX.shake(ck.kind === 'firewave' ? 4 : 2.5, 0.2);
+          } else if (ck.kind === 'rite') {                   // 莊嚴儀式（V0.9.1）：蓄力完成，杖往下一頓（祭壇立起來的大特效在 al 事件，以祭壇的位置為準）
+            v.castT = t; FX.ring(p.x, p.y, 4, 18, 0.3, FX.PLAGUE[2]);
+            if (id === me) FX.shake(3, 0.2);
+          } else if (ck.kind === 'blight' || ck.kind === 'doom') {      // 侵蝕風暴、即死年（V0.9.1）：杖往前一刺，落點的特效；之後照伺服器的清單畫（FX.drawZones）
+            var ctx2 = e[6] === undefined ? p.x : e[6], cty2 = e[7] === undefined ? p.y : e[7];
+            v.castT = t;
+            if (ck.kind === 'blight') { FX.stormCall(p.x, p.y, ctx2, cty2, ck.radius); Audio.play('smoke', ctx2, cty2); Audio.play('charged', p.x, p.y, undefined, id === me ? 0.7 : 0.4); }
+            else { FX.doomCall(p.x, p.y, ctx2, cty2, ck.radius); Audio.play('chargebig', ctx2, cty2, undefined, 0.9); Audio.play('focus', ctx2, cty2, undefined, 0.6); if (id !== me && nearCam(ctx2, cty2, ck.radius + 80)) Audio.play('warn'); }
+            if (id === me) FX.shake(ck.kind === 'doom' ? 4 : 2.5, 0.2);
           } else if (ck.kind === 'onslaught') {              // 超速進擊（V0.7.2）：盾前炸開一圈冰藍；之後盾面的光和氣流看旗標（render.js、updateVis）
             FX.onslaught(p.x, p.y, ent ? ent.aim : 0);
             Audio.play('dash', p.x, p.y, undefined, id === me ? 1 : 0.6); Audio.play('charged', p.x, p.y, undefined, id === me ? 0.8 : 0.4);
@@ -983,7 +1011,7 @@
       case 'die': {                                       // ['die', 倒下的人, 擊殺者(0 = 沒有), 武器, x, y, 方向, 擊殺者的連殺數]
         var killer = e[2], dw = e[3], dx = e[4], dy = e[5], ddir = e[6], streak = e[7] || 0, dW = W[dw];
         var heavy = !!dW && (dW.type === 'skill' || dW.type === 'throw' || dW.damage >= 45);
-        addCorpse(dx, dy, ddir, t, (id - 1) % 16, heavy ? 14 : 7, Net.roster[id] ? Net.roster[id].ch : 0);
+        addCorpse(dx, dy, ddir, t, (id - 1) % 16, heavy ? 14 : 7, Net.roster[id] ? Net.roster[id].ch : 0, id);
         v = vis[id]; if (v) { v.downBy = 0; v.grabTarget = 0; v.leap = null; v.airH = 0; v.chargeCode = 0; }
         dropSpear(id);
         if (!quiet) {
@@ -1018,7 +1046,10 @@
       }
       case 'spawn': {
         v = V(id); v.spawnT = t; v.has = false; v.hurtT = -9; v.swingT = -9; v.downBy = 0; v.grabTarget = 0; v.punchT = -9; v.leap = null; v.airH = 0; v.chargeCode = 0;
-        if (isNpc(id)) { if (!quiet) FX.zombieRise(e[2], e[3], charOfId(id).look.accent); break; }      // 喪屍（V0.9）：從地底爬出來，沒有重生的光柱
+        if (isNpc(id)) {                                  // 喪屍（V0.9）：從地底爬出來，沒有重生的光柱；食腐者（V0.9.1）從祭壇的法陣裡爬出來
+          if (!quiet) { if (charOfId(id).summon) { FX.broodRise(e[2], e[3]); if (nearCam(e[2], e[3], 220)) Audio.play('spawn', e[2], e[3], undefined, 0.25); } else FX.zombieRise(e[2], e[3], charOfId(id).look.accent); }
+          break;
+        }
         if (!quiet) { FX.beam(e[2], e[3]); FX.ring(e[2], e[3], 2, 16, 0.35, '#9fe8ff'); Audio.play('spawn', e[2], e[3], undefined, id === me ? 1 : 0.5); }
         if (id === me) { HUD.death(false); camSnap = true; }
         break;
@@ -1048,6 +1079,50 @@
         break;
       }
       case 'map': HUD.toast('地圖：' + PA.MAP.name, '#9fe8ff'); break;      // 換圖本身由 Net 的 map 通知處理
+      // ---- V0.9.1（食腐者之王）：格式寫在 server/room.js 的「食腐者之王」那一段開頭 ----
+      case 'zc': {                                        // 法術的雷電跳躍：['zc', 主人, [x0, y0, x1, y1, …]]
+        if (quiet) break;
+        FX.chainZap(e[2]);
+        Audio.play('shot', e[2][2], e[2][3], 47, 0.5); Audio.play('dashhit', e[2][2], e[2][3], undefined, 0.35);
+        break;
+      }
+      case 'rc': {                                        // 血肉回收：['rc', 吸收的人, 屍體 x, y, 回復量, 屍體是誰]
+        takeCorpse(e[2], e[3], e[5]);
+        p = posOf(id); if (!p || quiet) break;
+        FX.reclaim(e[2], e[3], p.x, p.y);
+        Audio.play('splat', e[2], e[3], undefined, 0.5); Audio.play('item', p.x, p.y, 3, id === me ? 0.7 : 0.35);
+        if (e[4] > 0 && FX.seen(p.x, p.y)) FX.number(p.x, p.y - 12, '+' + e[4], '#ff6b7a', id === me ? 1.1 : 0.8);
+        break;
+      }
+      case 'al': {                                        // 祭壇：['al', 主人, 階段（1 立起來、2 崩塌、3 取消、4 時間到）, x, y, 半徑]
+        if (quiet) break;
+        if (e[2] === 1) {
+          FX.altarRise(e[3], e[4], e[5]);
+          Audio.play('slambig', e[3], e[4], undefined, 0.8); Audio.play('chargebig', e[3], e[4], undefined, 0.7);
+          if (id === me) { FX.shake(6, 0.35); FX.hitstop(0.05); HUD.toast('祭壇立起來了：不斷召喚食腐者', '#4ff0ff'); } else if (nearCam(e[3], e[4], 220)) FX.shake(3.5, 0.3);
+          if (id !== me && nearCam(e[3], e[4], e[5] + 120)) Audio.play('warn');
+        } else { FX.altarFall(e[3], e[4], e[5], e[2]); if (e[2] === 2) Audio.play('slam', e[3], e[4], undefined, 0.6); }
+        break;
+      }
+      case 'dk': {                                        // 即死年的倒數被縮短：['dk', 主人, 刻印編號, 打中的人, 還剩幾秒]
+        if (quiet) break;
+        var dz = null, dzs = Net.zones || [];
+        for (var dzi = 0; dzi < dzs.length; dzi++) if (dzs[dzi].id === e[2] && dzs[dzi].kind === 7) dz = dzs[dzi];
+        tp = posOf(e[3]);
+        if (dz && tp) FX.doomCut(tp.x, tp.y, dz.x, dz.y);
+        if (dz && (id === me || e[3] === me)) Audio.play('crit', dz.x, dz.y, undefined, 0.4);
+        break;
+      }
+      case 'dy': {                                        // 即死年結算：['dy', 主人, x, y, 半徑, [直接死亡的人…], [受到重創的人…]]
+        if (quiet) break;
+        FX.doomFall(e[2], e[3], e[4]);
+        (e[5] || []).forEach(function (vid) { var vp = posOf(vid); if (vp) FX.doomMark(vp.x, vp.y); });
+        Audio.play('slambig', e[2], e[3]); Audio.play('explode', e[2], e[3], undefined, 0.7);
+        if (id === me) { FX.shake(8, 0.45); FX.hitstop(0.08); if ((e[5] || []).length) HUD.toast('即死年：帶走 ' + e[5].length + ' 人', '#ff3b4e'); }
+        else if (nearCam(e[2], e[3], e[4] + 120)) { FX.shake(6, 0.4); if ((e[5] || []).indexOf(me) >= 0) FX.hitstop(0.08); }
+        break;
+      }
+      case 'sv': { if (!quiet) { FX.broodCrumble(e[2], e[3]); if (nearCam(e[2], e[3], 200)) Audio.play('wall', e[2], e[3], undefined, 0.25); } break; }   // 召喚物崩散：['sv', 召喚物, x, y, 原因]
       case 'zw': {                                        // 喪屍模式的波次（V0.9）：['zw', 第幾波, 階段, 數字]（見 server/zombies.js）
         if (e[2] === 0) HUD.toast('喪屍來襲！' + e[3] + ' 秒後出現第一波', '#9cc26a', 'kill');
         else if (e[2] === 1) { HUD.toast('第 ' + e[1] + ' 波　' + e[3] + ' 隻喪屍', e[1] % 5 === 0 ? '#ff8a3c' : '#c8e08a', 'kill'); if (!quiet) { Audio.play('start'); FX.shake(3, 0.3); } }
@@ -1156,8 +1231,13 @@
       }
       if (e.act === ACT.CHAR_WIND) {                      // 毀滅之戟蓄力中：冰屑往舉起來的戟尖聚；自己的畫面越來越抖
         var wkk = cskillByAct(e.id, ACT.CHAR_WIND), wk = wkk ? Math.min(1, (t - v.chargeT) / (wkk.charge || 1)) : 0, wl = 24 - 10 * wk;
-        FX.frostGather(e.x + Math.cos(e.aim) * wl, e.y + Math.sin(e.aim) * wl - 3 * wk, wk); if (wk > 0.5) FX.frostGather(e.x + Math.cos(e.aim) * wl, e.y + Math.sin(e.aim) * wl - 3 * wk, wk);
-        if (e.me && wk > 0.6 && t - v.rumbleT > 0.1) { v.rumbleT = t; FX.shake(0.9, 0.1); }
+        if (wkk && wkk.kind === 'rite') {                 // 莊嚴儀式（V0.9.1）：杖頂越來越亮，身邊的雷絲越竄越多
+          if (Math.random() < 0.25 + 0.5 * wk) FX.carrionSpark(e.x, e.y);
+          if (e.me && wk > 0.6 && t - v.rumbleT > 0.12) { v.rumbleT = t; FX.shake(0.7, 0.1); }
+        } else {
+          FX.frostGather(e.x + Math.cos(e.aim) * wl, e.y + Math.sin(e.aim) * wl - 3 * wk, wk); if (wk > 0.5) FX.frostGather(e.x + Math.cos(e.aim) * wl, e.y + Math.sin(e.aim) * wl - 3 * wk, wk);
+          if (e.me && wk > 0.6 && t - v.rumbleT > 0.1) { v.rumbleT = t; FX.shake(0.9, 0.1); }
+        }
       }
       if ((e.fl & FL.CHILL) && Math.random() < 0.35) FX.frostMote(e.x, e.y);          // 站在寒氣裡：身上飄冰晶
       // V0.8（巫妖）：眼窩和卷軸一直冒靈火、陰影拖著黑煙；被窸窣罩住的人頭上纏著黑影、混亂的人冒紫火；剛陷入混亂、剛被靈線串上的那一下
@@ -1171,6 +1251,10 @@
       if ((e.fl & FL.FEAR) && Math.random() < 0.3) FX.lichMote(e.x, e.y, 3);
       if ((e.fl & FL.FEAR) && !(v.pfl & FL.FEAR)) FX.dreadHit(e.x, e.y);
       if ((e.fl & FL.LINK) && !(v.pfl & FL.LINK)) FX.tetherHit(e.x, e.y);
+      // V0.9.1（食腐者之王）：身邊不時竄出紅青兩色的雷絲；凋零的人掉灰綠的碎屑，剛被凋零（或又重了一級）的那一下一圈波紋
+      if (lcd.look.sparks && t - (v.zapT || 0) > 0.12) { v.zapT = t; if (Math.random() < 0.55) FX.carrionSpark(e.x, e.y); }
+      if ((e.fl & WITHER_FL) && Math.random() < 0.12 + 0.08 * (((e.fl & FL.WITHER1) ? 1 : 0) + ((e.fl & FL.WITHER2) ? 2 : 0))) FX.witherMote(e.x, e.y);
+      if ((e.fl & WITHER_FL) > (v.pfl & WITHER_FL)) FX.witherHit(e.x, e.y);
       v.pfl = e.fl;
       // V0.7.1（吸血鬼）：猩紅之爪的爪子冒猩紅的血氣、飢餓狂暴全身冒黑紅的火、流血的人一直滴血
       if ((e.fl & FL.EMPOWER) && Math.random() < 0.4) FX.mote(e.x + Math.cos(e.aim) * 7, e.y + Math.sin(e.aim) * 7 - 2, 'ember', Math.random() < 0.7 ? '#ff2a3c' : '#ffd0d6');
@@ -1318,6 +1402,7 @@
       h.od = mm.od || 0; h.odu = mm.odu === undefined ? -1 : mm.odu;                       // 超速進擊還剩幾秒（V0.7.2）
       // V0.8（巫妖）：vc 附屬技能（V）的冷卻（-1 = 沒有）、gi 現在是第幾套技能組、sr 陰影幾秒後重新凝聚（0 = 在）、shp 陰影還剩多少生命、fe 自己混亂還剩幾秒
       h.vc = mm.vc === undefined ? -1 : mm.vc; h.gi = Net.setNow(); h.sr = mm.sr || 0; h.shp = mm.sh || 0; h.fe = mm.fe || 0;
+      h.wt = mm.wt || null;                               // 身上的凋零（V0.9.1）：[層數, 剩幾秒, 傷害降幾 %, 移速降幾 %]
       // V0.8.1（吸血鬼）：uc 終結技（R）的冷卻（-1 = 沒有）、hb / hbm 硬血甲冑還剩多少、上限（0 = 沒有）
       h.uc = mm.uc === undefined ? -1 : mm.uc; h.hb = mm.hb || 0; h.hbm = mm.hbm || 0;
       h.skills = Net.skillsNow(); h.cds = Net.cdsNow(); h.ch = mm.ch; h.sk = mm.sk; h.ss = mm.ss === undefined ? -1 : mm.ss; h.fo = mm.fo || 0; h.th = mm.th || null; h.fb = mm.fb || 0; h.cb = mm.cb || 0;
