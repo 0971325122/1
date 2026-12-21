@@ -95,6 +95,7 @@
         'hud-devour', 'hud-devour-icon', 'hud-devour-name', 'hud-devour-pips', 'hud-devour-note', 'hud-devour-bar',
         'hud-lich', 'hud-lich-icon', 'hud-lich-name', 'hud-lich-note', 'hud-lich-bar', 'hud-skills',
         'hud-wither', 'hud-wither-icon', 'hud-wither-n', 'hud-wither-note', 'hud-wither-bar',
+        'hud-rally', 'hud-rally-icon', 'hud-rally-name', 'hud-rally-note', 'hud-rally-bar',
         'hud-aux', 'hud-aux-icon', 'hud-aux-cd', 'hud-aux-num', 'hud-aux-name', 'hud-set', 'hud-set-icon', 'hud-set-num', 'hud-set-name',
         'hud-ult', 'hud-ult-icon', 'hud-ult-cd', 'hud-ult-num', 'hud-ult-name', 'hud-hb-num', 'hud-hb-bar'].forEach(function (id) { el[id] = $(id); });
       for (var i = 0; i < 3; i++) ['hud-skill-', 'hud-skill-icon-', 'hud-skill-cd-', 'hud-skill-num-', 'hud-skill-name-'].forEach(function (p) { el[p + i] = $(p + i); });
@@ -286,6 +287,24 @@
         }
         if (wt) { var wsrc2 = PA.CHARACTERS.has && PA.CHARACTERS.has('carrion') ? PA.CHARACTERS.get('carrion').wither : null; width('hud-wither-bar', wt[1] / ((wsrc2 && wsrc2.time) || 4)); }
       }
+      // ---- 被動「熱身完畢」這一類（V0.9.2，角色資料的 rally）：這一條命還剩幾次；發動後的無敵倒數
+      if (el['hud-rally']) {
+        var RY = s.char && s.char.rally && s.ry !== undefined && s.ry >= 0 ? s.char.rally : null, rkey = RY ? s.char.id : '';
+        if (last.ryc !== rkey) {
+          last.ryc = rkey; last.ryk = '';
+          cls(el['hud-rally'], 'hidden', !RY);
+          if (RY) { el['hud-rally-name'].textContent = RY.name; el['hud-rally'].title = RY.name + (RY.desc ? '：' + RY.desc : ''); drawIcon(el['hud-rally-icon'], 'passive', 'rally'); }
+        }
+        if (RY) {
+          var wu = s.alive ? (s.wu || 0) : 0, rleft = s.alive ? s.ry : 0, rk2 = (wu > 0 ? 'on' : (rleft > 0 ? 'ok' : 'used')) + ':' + rleft + ':' + (wu > 0 ? wu.toFixed(1) : '');
+          if (last.ryk !== rk2) {
+            last.ryk = rk2;
+            el['hud-rally-note'].textContent = wu > 0 ? '無敵 ' + wu.toFixed(1) + ' 秒' : (rleft > 0 ? (RY.uses > 1 ? '還剩 ' + rleft + ' 次' : '待命中') : (s.alive ? '這條命用掉了' : ''));
+            cls(el['hud-rally'], 'on', wu > 0); cls(el['hud-rally'], 'used', wu <= 0 && rleft <= 0);
+          }
+          width('hud-rally-bar', wu > 0 ? wu / (RY.invuln || 1) : (rleft > 0 ? rleft / RY.uses : 0));
+        }
+      }
       width('hud-st-bar', s.st / (s.stMax || CFG.STAMINA_MAX));
       var sc = s.ex ? '#7a5d6a' : '#3e9be6';
       if (last.sc !== sc) { last.sc = sc; el['hud-st-bar'].style.background = sc; }
@@ -344,7 +363,11 @@
         var mine = !!kk && ((cfOn && (cfu >= 0 ? kk.uid === cfu : cfs === i)) || timed > 0);    // 這一格的角色技能正在作用（蓄力、施放、強化）
         // 超速進擊的冷卻要等結束才開始算（伺服器先記「持續 + 冷卻」），作用中顯示的是還剩幾秒，不然會看到 20
         var cn = kk && kk.kind === 'onslaught' && timed > 0 ? timed : cd;
-        set('hud-skill-num-' + i, cn > 0.05 ? (cn >= 1 ? String(Math.ceil(cn)) : cn.toFixed(1)) : (lack > 0 && !mine ? '-' + lack : ''));
+        // 衝刺之後還可以再衝（V0.9.2，狼之時刻的超速）：這一格現在按得下去，圖示上寫還能衝幾次，下面的條是剩下的時間
+        var again = kk && s.dg && s.dg[0] === kk.uid && s.dg[1] > 0 && s.dg[2] > 0 && s.alive ? s.dg : null;
+        if (again && bar < 0) bar = Math.min(1, again[1] / (kk.againWindow || 1));
+        cls(el['hud-skill-' + i], 'again', !!again);
+        set('hud-skill-num-' + i, again ? '×' + again[2] : (cn > 0.05 ? (cn >= 1 ? String(Math.ceil(cn)) : cn.toFixed(1)) : (lack > 0 && !mine ? '-' + lack : '')));
         cls(el['hud-skill-' + i], 'lack', lack > 0 && !mine);
         cls(el['hud-skill-' + i], 'ready', !!def && cd <= 0.05 && s.sk === 0 && s.alive && lack <= 0 && !mine);
         if (def && def.k) {

@@ -43,6 +43,10 @@
  *             layers true = 長袍是一層一層垂落的布（要搭配 robe；下襬分好幾層、長短不齊，蓋住腳）、
  *             sparks true = 身邊不時竄出紅色和青色的雷絲（畫面特效；青色是 accent、紅色固定）；
  *             head 'beak' = 低著頭、往前伸出一支長喙的怪物頭（召喚物「食腐者」；喙是 skin 的顏色、眼睛是 accent）
+ *     V0.9.2（狼之時刻）：tall true = 用 48×48 的高個子角色圖（從斜上方看的全身：看得到頭、上衣、褲子和鞋；出拳、踢腿的動作直接畫在角色圖裡，
+ *             判定大小不變）。這一種圖另外看：head 'wolf' = 狼頭（毛色是 hair、亮面是 skin、眼睛是 accent；後腦一道長鬃毛、一隻耳朵掛著 accent 色的耳環）、
+ *             coat 外套、shirt 襯衫、vest 背心（vestTrim = 背心上的花紋）、pants 長褲、boots 鞋、accent 金屬飾品（項鍊、腰鍊、耳環）的顏色、
+ *             cig true = 嘴裡叼著一根菸（站著不動時偶爾冒出一縷煙）、pockets true = 站著不動時雙手插在口袋裡
  *
  *   skills  主動技能清單（照順序放進 Q、E、C；最多 3 個，中間可以用 null 空一格）。每一個可以是：
  *     - 一個字串：沿用 shared/weapons.js 的技能（SKILLS 的 id，例如 'execute'、'dragon'、'flay'、'headshot'、'barrage'、'pound'、'rush'），
@@ -60,7 +64,10 @@
  *           icon 12×12 的圖示（12 個字串，字元對照 public/js/sprites.js 的圖示調色盤；不寫就用 kind 的預設圖示）
  *     kind: 'dash'   朝瞄準方向衝刺
  *           speed 速度 px/秒、distance 距離、damage 撞到人的傷害（0 = 純位移）、hitRadius 撞擊半徑、
- *           knockback 擊退、stun 暈眩秒數、pierce 是否貫穿（true = 路上每個人都撞）、recover 結束後的硬直
+ *           knockback 擊退、stun 暈眩秒數、pierce 是否貫穿（true = 路上每個人都撞）、recover 結束後的硬直、
+ *           again 衝完之後還可以再衝幾次（0 = 只衝一次；V0.9.2）、againWindow 上一次衝完之後幾秒內可以再按一次（過了就不能再衝）。
+ *             冷卻從最後一次衝刺開始算（沒有再衝就是從第一次）；再衝的那幾次不用等冷卻、也不用等上一次的硬直。
+ *           shadow true = 衝刺時整個人化成一道黑影（只影響畫面）
  *     kind: 'heal'   回復生命
  *           amount 回復量、over 花幾秒回完（0 = 立刻）
  *     kind: 'buff'   一段時間內強化自己
@@ -236,6 +243,26 @@
  *
  *   ---- V0.9.1（測試用角色「食腐者之王」）新增的欄位 ----
  *   title   稱號（例如「戰爭之神」；大廳的說明寫在名字旁邊）
+ *
+ *   ---- V0.9.2（狼之時刻）新增的技能種類與被動 ----
+ *   技能 kind: 'intimidate'  以自己為中心震懾周圍的敵人：一段時間內不能使用技能（恐嚇）
+ *           radius 半徑、duration 幾秒內不能使用技能（Q / E / C、V 的附屬技能、R 的終結技、空白鍵的飛行都不能用；蓄力、瞄準中的技能會被打斷；
+ *           普通攻擊、投擲物、換技能組照常）、walls 牆是否擋得住（false = 穿牆）、recover 放出去後的硬直。不造成傷害；無敵中、滯空中的人不受影響
+ *   技能 kind: 'assault'  化成一道黑影，瞬間閃到準心附近的一名敵人身後，連續重擊幾下，最後一下把人踢飛（暗黑強襲）
+ *           range 目標離自己最遠多遠、pick 目標離準心最遠多遠（準心附近最近的那一個；準心超出 range 就當作指在 range 的地方）、
+ *           walls true = 自己和目標中間隔著牆就不能發動、behind 落在目標身後多遠（身後站不下人就貼著他站在最近的地方）、
+ *           hits 一共打幾下（包含最後一下）、first 閃過去之後幾秒打第一下、interval 之後每隔幾秒一下、
+ *           damage 前面每一下的傷害、finishDamage 最後一下的傷害、knockback 最後一下把人踢飛多遠（擊退）、recover 打完之後的硬直。
+ *           目標在連擊期間被壓制住不能動（和抓取技能同一套：無敵、剛被放開、已經被別人抓住的人不能當目標）；
+ *           自己從閃過去到最後一下打完都不會被選中：子彈、近戰、技能、爆炸、抓取全部打不到（和飛行、處刑的滯空同一個狀態）。
+ *           找不到目標就不發動、不進冷卻。
+ *   pierce  被動「狼之時刻」這一類（null = 沒有）：自己的攻擊無視對方的防禦
+ *           name、en、desc、color、armor true = 無視護甲（一般護甲和特殊護甲條都不吸收這個角色造成的傷害）、
+ *           shield true = 無視盾牌（拿在手上的被動減傷、正面舉盾的減傷與免疫都不算，擊退和暈眩照給；抓取技能也擋不住）、
+ *           noStun true = 自己不會被暈眩（任何來源的暈眩時間都是 0；擊退、受擊硬直、被抓住照舊）
+ *   rally   被動「熱身完畢」這一類（null = 沒有）：受到致命傷害時不會死
+ *           name、en、desc、color、uses 每一條命可以發動幾次（重生後補滿）、heal 發動時生命回到「生命上限 × 這個比例」（0.1 = 10%）、
+ *           invuln 發動後無敵幾秒（這幾秒什麼都打不到、抓不到；自己出手也不會提早結束）。固定傷害、即死效果一樣擋得住
  *   phase   true = 可以穿過牆和掩體（走路不撞牆，只被地圖邊界擋住）。牆照樣擋子彈和視線：人在牆裡面時射不出去、也打不到他；技能照放
  *   wither  被動「枯朽法術」這一類（null = 沒有）：自己的普攻（包含跳過去的雷電）和帶 wither 的技能命中時，讓敵人凋零，一層一層疊上去
  *           name、en、desc、color、max 最多幾層、time 每一層留幾秒（再疊一層就重新計時）、
@@ -262,11 +289,11 @@
 
   // 預設數值：和 shared/config.js 的 MAX_HP、BASE_SPEED、STAMINA_* 相同（V0.3 以前每個人都是這組）
   var BASE_STATS = { hp: 100, speed: 80, stamina: 100, staminaRegen: 24, staminaDrain: 36 };
-  var BASE_LOOK = { head: null, skin: null, hair: null, boots: null, pack: null, accent: null, build: 1, coat: null, longCoat: null, hoses: null, sheath: null, cape: null, lining: null, size: 1, plate: null, robe: null, float: null, rags: null, reach: null, layers: null, sparks: null };
-  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak'];
+  var BASE_LOOK = { head: null, skin: null, hair: null, boots: null, pack: null, accent: null, build: 1, coat: null, longCoat: null, hoses: null, sheath: null, cape: null, lining: null, size: 1, plate: null, robe: null, float: null, rags: null, reach: null, layers: null, sparks: null, tall: null, shirt: null, vest: null, vestTrim: null, pants: null, cig: null, pockets: null };
+  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak', 'wolf'];
   // 每一種技能的欄位與預設值
   var KINDS = {
-    dash: { speed: 440, distance: 110, damage: 0, hitRadius: 11, knockback: 260, stun: 0.2, pierce: false, recover: 0.15 },
+    dash: { speed: 440, distance: 110, damage: 0, hitRadius: 11, knockback: 260, stun: 0.2, pierce: false, recover: 0.15, again: 0, againWindow: 2.5, shadow: false },
     heal: { amount: 30, over: 0 },
     buff: { duration: 4, moveMult: 1, damageTaken: 1, damageDealt: 1 },
     blast: { radius: 44, damage: 30, knockback: 260, stun: 0.3 },
@@ -299,19 +326,24 @@
     // V0.9.1（食腐者之王）
     rite: { charge: 3, chargeMoveMult: 0.4, cancelCooldown: 3, recover: 0.3, range: 260, radius: 90, duration: 10, first: 2, every: 1, max: 12, life: 15 },
     blight: { range: 240, radius: 85, duration: 5, tick: 0.5, damage: 10, stacks: 1, walls: false, recover: 0.25 },
-    doom: { range: 300, radius: 110, delay: 5, cut: 0.25, minDelay: 1.2, execute: 0.5, damage: 0.4, pure: true, recover: 0.3 }
+    doom: { range: 300, radius: 110, delay: 5, cut: 0.25, minDelay: 1.2, execute: 0.5, damage: 0.4, pure: true, recover: 0.3 },
+    // V0.9.2（狼之時刻）
+    intimidate: { radius: 120, duration: 3, walls: false, recover: 0.2 },
+    assault: { range: 220, pick: 70, walls: true, behind: 12, hits: 5, first: 0.18, interval: 0.17, damage: 16, finishDamage: 36, knockback: 420, recover: 0.2 }
   };
   var KIND_NAMES = {
     dash: '衝刺', heal: '回復', buff: '強化', blast: '範圍', collapse: '坍縮', bloodnight: '血河', hurl: '投擲', empower: '武器強化', transfuse: '換血', frenzy: '狂暴', gnaw: '啃食', onslaught: '進擊',
     firewave: '火浪', whisper: '黑影', gravearms: '召喚', vortex: '漩渦', dread: '恐懼', tether: '靈線', blink: '瞬移',
     diffuse: '血霧', opening: '處決',
-    rite: '召喚', blight: '風暴', doom: '即死'
+    rite: '召喚', blight: '風暴', doom: '即死',
+    intimidate: '震懾', assault: '突襲'
   };
   var KIND_COLORS = {
     dash: '#9fe8ff', heal: '#8fffb0', buff: '#f2c037', blast: '#ff8a3c', collapse: '#8c1220', bloodnight: '#c8102e', hurl: '#9fd8ff', empower: '#ff2a3c', transfuse: '#ff6b7a', frenzy: '#ff1f3d', gnaw: '#c8102e', onslaught: '#9fd8ff',
     firewave: '#5dffc4', whisper: '#7a4fd0', gravearms: '#5dffc4', vortex: '#5dffc4', dread: '#b48cff', tether: '#b8ffe6', blink: '#b48cff',
     diffuse: '#c8102e', opening: '#ff2a3c',
-    rite: '#4ff0ff', blight: '#8fd6a8', doom: '#ff3b4e'
+    rite: '#4ff0ff', blight: '#8fd6a8', doom: '#ff3b4e',
+    intimidate: '#b48cff', assault: '#8a5cc8'
   };
   // 附屬技能（aux，按 V）的種類與預設值；被動「古老巫術」「陰影」的預設值
   var AUX_KINDS = { blink: { range: 260, minRange: 0, recover: 0.2 } };
@@ -329,6 +361,8 @@
   var CHARGE_KINDS = { hurl: true, rite: true };     // 這幾種是「按一下開始蓄力、時間到自動完成」，蓄力的狀態只有一份（伺服器的 p.hw），一個角色最多一個
   var WITHER_DEF = { max: 5, time: 4, dealt: 0.08, slow: 0.06 };                 // V0.9.1：被動「枯朽法術」
   var RECLAIM_DEF = { radius: 110, heal: 60, life: 8, interval: 0.3 };           // V0.9.1：被動「血肉回收」    // 這幾種技能用到被動「血之歡喜」的層數或減益，要搭配 passive 的 'bloodfeast'
+  var PIERCE_DEF = { armor: true, shield: true, noStun: false };                 // V0.9.2：被動「狼之時刻」這一類（無視防禦）
+  var RALLY_DEF = { uses: 1, heal: 0.1, invuln: 1 };                             // V0.9.2：被動「熱身完畢」這一類（致命傷害時不會死）
   var KIND_HOLD = { collapse: true };      // 這幾種是「按住瞄準、放開施放」
   var DEATHS = { fog: { radius: 52, duration: 5, dps: 40, tick: 0.25 } };
   var DEATH_COLORS = { fog: '#0c0b12' };
@@ -909,6 +943,87 @@
         head: 'beak', rags: true, reach: true, build: 0.9,
         skin: '#d6cfc0', hair: '#2a2633', accent: '#ff3b4e', coat: '#3a3446', boots: '#16141c', pack: '#2a2633'      // 比主人亮一階：在暗的地上也看得出來
       }
+    },
+    /*
+     * 狼之時刻（V0.9.2）：先做成測試用角色（test: true，開啟方式和利刃一樣），之後會轉成正式角色，所以資料照正式角色的寫法。
+     * 又高又瘦的狼頭打手：只用拳腳（專屬武器「拳腳」，shared/weapons.js），拳、拳、踢三段連擊，第三下把人踢退。
+     * 被動在 pierce（狼之時刻：攻擊無視護甲和盾牌、自己不會被暈眩）、rally（熱身完畢：第一次受到致命傷害時不會死）；
+     * 主動技能在 skills：Q「超速」（可以連衝兩次）、E「恐嚇」、C「暗黑強襲」。所有數字都在這一筆和武器資料裡。
+     */
+    {
+      id: 'wolf', name: '狼之時刻', en: 'Hour of the Wolf', test: true,
+      desc: '測試用角色。黑色狼頭、後腦一道長長的黑鬃毛，一隻耳朵掛著金耳環，嘴裡叼著菸；黑皮夾克裡是紫襯衫和紫銀花紋的背心，脖子一條金色粗鍊、腰間垂著一條金鍊，深棕長褲、黑皮鞋，又高又瘦。只用拳腳：血厚、跑得快，攻擊無視護甲和盾牌。',
+      stats: { hp: 250, speed: 96 },                     // 生命 250；移速 = 基礎 80 × 1.2（+20%）
+      weapons: ['brawl'],                                // 專屬武器「拳腳」：拳、拳、踢（數值在 shared/weapons.js）
+      look: {
+        head: 'wolf', tall: true, cig: true, pockets: true, build: 0.9,
+        hair: '#17151c', skin: '#34313d',                // 狼毛（黑）與毛的亮面
+        coat: '#27262f',                                 // 黑皮夾克（比毛色亮一點、偏藍灰，才分得出頭和衣服）
+        shirt: '#6a3fa8', vest: '#8a5cc8', vestTrim: '#c9c6d6',   // 紫襯衫；紫色背心、銀色花紋
+        pants: '#3a2b27', boots: '#121116',              // 深棕長褲、黑皮鞋
+        accent: '#e0b040', pack: '#27262f'               // 金飾：耳環、項鍊、腰鍊
+      },
+      // 被動「狼之時刻」：攻擊無視防禦（護甲、盾牌），自己不會被暈眩
+      pierce: {
+        name: '狼之時刻', en: 'Hour of the Wolf', color: '#8a5cc8',
+        desc: '攻擊無視防禦：造成的傷害不會被護甲吸收，盾牌也擋不住（舉盾、抓取都一樣）。自己不會被暈眩。',
+        armor: true,            // 無視護甲（一般護甲、硬血甲冑這種特殊護甲條都不吸收）
+        shield: true,           // 無視盾牌（被動減傷、正面舉盾都不算；抓取技能也擋不住）
+        noStun: true            // 自己不會被暈眩
+      },
+      // 被動「熱身完畢」：第一次受到致命傷害時不會死，回復 10% 生命並無敵 1 秒
+      rally: {
+        name: '熱身完畢', en: 'Warmed Up', color: '#e0b040',
+        desc: '每一條命第一次受到致命傷害時不會死：生命回到上限的 10%，並無敵 1 秒。',
+        uses: 1,                // 每一條命一次（重生後補滿）
+        heal: 0.1,              // 生命回到上限的 10%（250 → 25）
+        invuln: 1               // 無敵 1 秒
+      },
+      skills: [{
+        // Q：「超速」——拳頭技能「超速」（shared/weapons.js 的 rush：衝 120 px、60 傷害、冷卻 8 秒）的加強版：衝得更遠、更痛，可以連衝兩次
+        kind: 'dash', name: '超速', en: 'Overdrive', color: '#8a5cc8',
+        desc: '化成黑影朝瞄準方向高速衝刺 170 px，撞到第一名敵人造成 80 傷害並擊飛。衝完 3 秒內可以再按一次、再衝一次。冷卻從最後一次衝刺開始算。',
+        cooldown: 9,            // 冷卻秒數（從最後一次衝刺開始算）
+        speed: 520,             // 衝刺速度 px/秒（原本的超速 440）
+        distance: 170,          // 最遠衝 170 px（原本 120）
+        damage: 80,             // 撞到人的傷害（原本 60）
+        hitRadius: 12,          // 撞擊半徑
+        knockback: 360,         // 擊退（原本 340）
+        stun: 0.25,             // 撞到的人暈眩 0.25 秒
+        pierce: false,          // 撞到第一個人就停
+        recover: 0.12,          // 衝完的硬直
+        again: 1,               // 衝完還可以再衝 1 次（一共兩次）
+        againWindow: 3,         // 衝完 3 秒內可以再按一次
+        shadow: true,           // 衝刺時整個人化成黑影
+        icon: ['............', '.pp...pp....', '.pPp..pPp...', '.pPPp.pPPp..', '..pPPp.pPPp.', 'k..pPPp.pPPp', 'k..pPPp.pPPp', '..pPPp.pPPp.', '.pPPp.pPPp..', '.pPp..pPp...', '.pp...pp....', '............']
+      }, {
+        // E：「恐嚇」——震懾範圍內的敵人，3 秒內不能使用技能
+        kind: 'intimidate', name: '恐嚇', en: 'Intimidate', color: '#b48cff',
+        desc: '一聲低吼震懾周圍 120 px 內的敵人（穿牆）：3 秒內不能使用技能，蓄力、瞄準中的技能會被打斷。不造成傷害。',
+        cooldown: 14,           // 冷卻秒數
+        radius: 120,            // 震懾的半徑
+        duration: 3,            // 3 秒內不能使用技能
+        walls: false,           // 吼聲穿牆
+        recover: 0.2,           // 吼完的硬直
+        icon: ['..m......m..', '.mkm....mkm.', '.mkkmmmmkkm.', 'mkkkkkkkkkkm', 'mkykkkkkkykm', 'mkkkkkkkkkkm', '.mkkkkkkkkm.', '.mwkwkkwkwm.', '..mRRRRRRm..', '..mwRRRRwm..', '...mmmmmm...', '............']
+      }, {
+        // C：「暗黑強襲」——化成黑影閃到準心附近的敵人身後，連打 5 下，最後一腳把人踢飛；從閃過去到打完都不會被選中
+        kind: 'assault', name: '暗黑強襲', en: 'Dark Assault', color: '#8a5cc8',
+        desc: '化成一道黑影，瞬間閃到準心附近（離準心 70 px 內、離自己 220 px 內、中間沒有牆）的一名敵人身後，連續打出 5 下拳腳重擊：前 4 下各 16 傷害，最後一腳 36 傷害並把人踢飛。從閃過去到打完這段時間不會被任何攻擊選中。準心附近沒有目標就不發動、不進冷卻。',
+        cooldown: 18,           // 冷卻秒數（從發動開始算）
+        range: 220,             // 目標離自己最遠 220 px
+        pick: 70,               // 目標離準心最遠 70 px
+        walls: true,            // 自己和目標中間隔著牆就不能發動
+        behind: 12,             // 落在目標身後 12 px
+        hits: 5,                // 一共 5 下（4 下重擊 + 最後一腳）
+        first: 0.18,            // 閃過去 0.18 秒後第一下
+        interval: 0.17,         // 之後每 0.17 秒一下（最後一腳在 0.86 秒）
+        damage: 16,             // 前 4 下每下 16
+        finishDamage: 36,       // 最後一腳 36（一共 100）
+        knockback: 420,         // 最後一腳把人踢飛（大約 45 px）
+        recover: 0.2,           // 打完的硬直
+        icon: ['kk........pp', 'kkk......ppP', '.kkk....ppP.', '..kkk..ppP..', '...kkkppP...', '....kPPP....', '....pPPk....', '...ppP.kk...', '..ppP...kk..', '.ppP.....kk.', 'ppP.......kk', 'pP.........k']
+      }]
     }
     /*
      * 範例（拿掉註解就會多一個角色，大廳會自動出現；新角色只能加在最後）：
@@ -932,7 +1047,7 @@
   var AUX_KEY = 'V', SET_KEY = 'X';         // 附屬技能的鍵、換技能組的鍵（V0.8）
   var ULT_KEY = 'R';                        // 終結技的鍵（V0.8.1）
   var WEAPON_MAX = 3;                       // 一個角色最多幾把專屬武器（按 1 / 2 / 3 切換）
-  var ONE_PER_CHAR = { hurl: true, bloodnight: true, onslaught: true, rite: true, doom: true };      // 這幾種技能一個角色最多一個（狀態只有一份）
+  var ONE_PER_CHAR = { hurl: true, bloodnight: true, onslaught: true, rite: true, doom: true, assault: true };      // 這幾種技能一個角色最多一個（狀態只有一份）
   function num(v, d, lo, hi) { v = typeof v === 'number' && isFinite(v) ? v : d; return Math.max(lo, Math.min(hi, v)); }
   function str(v, d) { return typeof v === 'string' && v ? v : d; }
   function color(v) { return typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : null; }
@@ -966,11 +1081,14 @@
         size: num(l.size, 1, 1, 1.5), plate: l.plate ? true : null,
         robe: l.robe ? true : null, float: l.float ? true : null,
         rags: l.rags ? true : null, reach: l.reach ? true : null,
-        layers: l.layers ? true : null, sparks: l.sparks ? true : null
+        layers: l.layers ? true : null, sparks: l.sparks ? true : null,
+        tall: l.tall ? true : null, shirt: color(l.shirt), vest: color(l.vest), vestTrim: color(l.vestTrim), pants: color(l.pants),      // V0.9.2
+        cig: l.cig ? true : null, pockets: l.pockets ? true : null
       },
       test: !!raw.test, retired: !!raw.retired, npc: !!raw.npc,
       title: str(raw.title, ''), phase: !!raw.phase, summon: !!raw.summon && !!raw.npc,      // V0.9.1
       wither: null, reclaim: null,
+      pierce: null, rally: null,                                                  // V0.9.2
       weapons: weapons,
       weapon: weapons[0] || null,          // 第一把（進場時拿在手上；'hurl' 擲出去的就是它）
       skills: [null, null, null],          // Q / E / C；角色自己的技能是物件（kind 見上面），沿用 weapons.js 的技能是 { kind: 'weapon', ref }
@@ -994,6 +1112,21 @@
         name: str(rc.name, '回收'), en: str(rc.en, ''), desc: str(rc.desc, ''), color: color(rc.color) || '#ff3b4e',
         radius: num(rc.radius, RECLAIM_DEF.radius, 8, 2000), heal: num(rc.heal, RECLAIM_DEF.heal, 0, 100000),
         life: num(rc.life, RECLAIM_DEF.life, 0.5, 600), interval: num(rc.interval, RECLAIM_DEF.interval, 0, 60)
+      };
+    }
+    // 被動「狼之時刻」這一類（無視防禦）、「熱身完畢」這一類（致命傷害時不會死）（V0.9.2）
+    var pc = raw.pierce;
+    if (pc && typeof pc === 'object') {
+      c.pierce = {
+        name: str(pc.name, '無視防禦'), en: str(pc.en, ''), desc: str(pc.desc, ''), color: color(pc.color) || '#8a5cc8',
+        armor: pc.armor === undefined ? PIERCE_DEF.armor : !!pc.armor, shield: pc.shield === undefined ? PIERCE_DEF.shield : !!pc.shield, noStun: !!pc.noStun
+      };
+    }
+    var ra = raw.rally;
+    if (ra && typeof ra === 'object') {
+      c.rally = {
+        name: str(ra.name, '不倒'), en: str(ra.en, ''), desc: str(ra.desc, ''), color: color(ra.color) || '#d9a441',
+        uses: Math.round(num(ra.uses, RALLY_DEF.uses, 1, 99)), heal: num(ra.heal, RALLY_DEF.heal, 0.001, 1), invuln: num(ra.invuln, RALLY_DEF.invuln, 0, 60)
       };
     }
     // 被動「古老巫術」「陰影」（V0.8）
@@ -1173,6 +1306,14 @@
         if (k.kind === 'doom') {
           out.radius = Math.max(8, out.radius); out.delay = Math.max(0.1, out.delay); out.minDelay = Math.min(out.delay, out.minDelay);
           out.execute = Math.min(1, out.execute); out.damage = Math.min(10, out.damage);
+        }
+        // V0.9.2（狼之時刻）
+        if (k.kind === 'dash') { out.again = Math.max(0, Math.min(5, Math.round(out.again))); out.againWindow = Math.max(0.1, out.againWindow); out.speed = Math.max(20, out.speed); }
+        if (k.kind === 'intimidate') { out.radius = Math.max(8, out.radius); out.duration = Math.max(0.1, out.duration); }
+        if (k.kind === 'assault') {
+          out.range = Math.max(8, out.range); out.pick = Math.max(4, out.pick); out.behind = Math.max(6, out.behind);
+          out.hits = Math.max(1, Math.min(20, Math.round(out.hits))); out.first = Math.max(0.05, out.first); out.interval = Math.max(0.05, out.interval);
+          out.total = out.first + out.interval * (out.hits - 1);                 // 從閃過去到最後一下一共幾秒
         }
       } else throw new Error('角色「' + raw.id + '」的' + where + '格式不對');
       out.slot = slot; out.key = SLOT_KEYS[slot]; out.weapon = weapon || null;

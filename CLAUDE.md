@@ -22,6 +22,7 @@
 - V0.8.1：吸血鬼與溫迪戈平衡調整（`VERSION` 0.8.1）：溫迪戈舉盾 180°、只擋普攻和子彈，毀滅之戟加大加長；吸血鬼利爪削弱、夜宴的 E「血液擴散」、掉階 10 秒、減益 14 秒、第四階段「杯中滿溢」（硬血甲冑、硬血長矛、R 開幕）。需求沒寫的數字列給使用者確認，使用者回「照這版定」（2026-12-19）；使用者同意後 commit（`06bc724`）並 push，2026-12-19 部署到 Render。`/healthz` 回報 0.8.1；主頁、`/?solo`、`/solo/sim.js` 回 200，線上的 23 個靜態檔（index.html、css、js、shared）和 commit 裡的一樣（用 Node 抓下來比對，沒有開瀏覽器）。這一行是部署後才補的，和 V0.9 一起 push。
 - V0.9：新模式「喪屍模式」（合作 PvE、無盡波次；`VERSION` 0.9.0）。需求沒寫的數字列給使用者，使用者回「照這版定」；使用者說「PUSH」後 commit（`9ce85b4`）並 push，2026-12-19 部署到 Render。`/healthz` 回報 0.9.0、資料庫結構版本 8；主頁、`/?solo`、`/solo/sim.js` 回 200，線上的 23 個靜態檔（index.html、css、js、shared）和 commit 裡的一樣，`/api/leaderboard?sort=wave` 回應正常（用 Node 抓下來比對，沒有開瀏覽器）。這一行是部署後才補的，和 V0.9.1 一起 push。
 - V0.9.1：測試用角色「食腐者之王」（稱號「戰爭之神」；`VERSION` 0.9.1）。和利刃同一個開關、預設關閉。需求沒寫的數字列給使用者（`CHANGELOG.md` 的 V0.9.1 最後），使用者回「照定」（2026-12-19）；使用者說「Push」後 commit 並 push（2026-12-19）。
+- V0.9.2：角色「狼之時刻」（`VERSION` 0.9.2）——先做成測試用角色（和利刃同一個開關、預設關閉），之後會轉成正式角色。在分支 `claude/wolf-hour-c48fde`（worktree）製作，從 main 的 V0.9.1（`cd6ee1b`）開始；**還沒合併到 main、沒有 push**（同一時間另一個對話在主資料夾做測試角色「血宴君王」，兩邊之後合併時角色編號、武器代號、旗標位元、版本號可能撞在一起）。需求沒寫的數字和細節列在 `CHANGELOG.md` 的 V0.9.2 最後，**還沒給使用者確認**。
 
 ## 線上與部署
 
@@ -39,6 +40,7 @@
 - 空白鍵 = 角色的飛行（V0.5.4，目前只有吸血鬼的紅翼蝠王）。
 - V0.8：**X** = 換技能組（輸入位元 `IN.SWAP` 8192，有 `sets` 的角色才有作用）、**V** = 角色的附屬技能（`IN.CSKILL` 2048 重新有作用，有 `aux` 的角色才有）。
 - V0.8.1：**R** = 角色的終結技（輸入位元 `IN.ULT` 16384，`IN_MAX` 32767；有 `ult` 的角色才有，目前只有吸血鬼的開幕）。R 同時照舊送裝填。**3** = 吸血鬼的硬血長矛（杯中滿溢之前換不過去）。
+- 狼之時刻（V0.9.2，測試用）：左鍵拳腳（拳、拳、踢）；Q 超速（衝完 3 秒內再按一次可以再衝一次）、E 恐嚇、C 暗黑強襲（準心要指在敵人附近）。
 - 吸血鬼（V0.7.1）：1 利爪（Q 猩紅之爪、E 體液循環）、2 夜宴（左鍵射血流；Q 飢餓狂暴、E 血液擴散（V0.8.1；V0.7.1 是空的））、3 硬血長矛（V0.8.1，杯中滿溢之後；Q、E 空著），C 永恆血夜三把都能用，R 開幕（V0.8.1，杯中滿溢之後）。溫迪戈：左鍵長戟、右鍵舉盾（V0.8.1 起 180°、只擋子彈和近戰普攻）、Q 毀滅之戟（按一下蓄力 1 秒自動擲出，蓄力中右鍵取消）、E 食人巫術（V0.7.2，無止境的飢餓第 4 級才能用；原話寫 F，製作端放 E）、C 超速進擊（V0.7.2，6 秒內左鍵改成盾擊）。利刃：Q 坍縮恐懼。巫妖（V0.8）：左鍵卷軸的咒言；第一套 Q 燎原烈火、E 古老的窸窣、C 安息之臂；按 X 換第二套 Q 扭曲之火、E 響徹雲霄的恐懼、C 融合之線；V 空間巫術。
 
 ## 角色系統（V0.4；V0.7 起以角色為主）
@@ -48,7 +50,7 @@
 - 正式角色：「吸血鬼」（V0.5）和「溫迪戈」（V0.6）。V0.7 把沒有能力的「預設角色」退役成「基礎體格」（`retired: true`，選不到、帶不進場；`CHARACTERS.baseId`），`CHARACTERS.defaultId` = `'vampire'`。之後的正式角色要等使用者決定。
 - 配置 = `{ c, t, e }`（角色、投擲物、裝備）；舊配置（有 `p`／`s`／`k`、或 `c` 是預設角色）照 `LOADOUT.legacyChar` 換成溫迪戈或吸血鬼（`shared/weapons.js` 的 `legacyChar()`、`normalize()`）。
 - 原有的武器資料和七個武器技能（拳頭五招、抽筋剝皮、瞄準眉心）都保留在 `shared/weapons.js`，但不再跟著武器：角色在 `skills` 寫代號才會有。目前沒有正式角色用。`PA.slotSkills(char, ks)` 把一個角色的三格整理成 HUD／觸控用的格式。
-- 角色清單的順序不能動（快照和名單送的是編號）：`default`、`blade`、`vampire`、`wendigo`、`lich`、`zombie`、`infected`、`carrion`、`scavenger`，新角色只能加在最後。
+- 角色清單的順序不能動（快照和名單送的是編號）：`default`、`blade`、`vampire`、`wendigo`、`lich`、`zombie`、`infected`、`carrion`、`scavenger`、`wolf`（V0.9.2），新角色只能加在最後。
 - V0.8：角色可以多寫 `sets`（兩套技能組，X 換；`shared` = 同一格共用冷卻，技能的 `cdUid` 是冷卻記在 `p.ccd` 的哪一格）、`aux`（附屬技能，V）、`curse`、`shade`。`skillsFor(c, 武器, 第幾套)`、`slotSkills(c, ks, 武器, 第幾套)` 多一個參數；現在是第幾套在快照的角色狀態第 6 位元（`CH.setOfBits()`）。
 - V0.8.1：角色可以多寫 `ult`（終結技，R；kind `opening`，`slot` 4，吸血鬼的 uid 7）；被動增益可以多寫 `keep`（到過一次就保留到死亡，`p.bf.keep`）、`guard`／`guardGain`／`absorbMult`（特殊護甲條 `p.hb`、`p.pm`）、`weapon`（解鎖哪一把武器 → `build()` 整理成 `c.locks`）、`ult`（解鎖終結技 → `c.ultTier`）。判斷用 `CHARACTERS.weaponUnlocked(c, 武器, mask)`、`ultUnlocked(c, mask)`；伺服器的 `canCarry`／`weaponOpen`。盾牌武器可以多寫 `guards`（只擋哪幾種傷害）。
 - V0.7.1：角色可以多寫 `weaponSkills: { 武器 id: [Q, E, C] }`，格子裡的技能跟著手上的武器變；和固定的 `skills` 放在同一格會報錯。
@@ -57,6 +59,31 @@
   - 協定：`cs` 事件第 6 欄是 uid；快照給自己的多 `cdu`／`cfu`／`em`／`emu`／`fz`／`fzu`。
   - 新 kind：`empower`／`transfuse`／`frenzy`。槍的新欄位：`noAmmo`、`stream`。武器代號 35 = 夜宴、36 = 流血；旗標 `EMPOWER`／`FRENZY`／`BLEED`。
 - 武器輪替模式 V0.7 拿掉（`shared/modes.js` 只留 `retired` 名字給舊紀錄）；近戰競技把角色的槍拿掉，一把都不剩給拳頭。地圖的武器刷新點留著但 `setupMap` 跳過。
+
+## 角色「狼之時刻」（V0.9.2，先做成測試用角色）
+
+- 使用者的原話在下面的「V0.9.2 需求（使用者原話）」。**先做成測試角色（和利刃一樣預設關閉），之後會轉成正式角色**，所以能力都寫成設定檔裡的通用欄位；轉正只要拿掉 `wolf` 的 `test: true`（電腦對手的 `ARCHETYPES` 要另外加）。
+- 需求沒寫的數字和細節是製作端定的，完整清單在 `CHANGELOG.md` 的 V0.9.2 最後（README 第 5 節「測試用角色：狼之時刻」也有一份），**還沒給使用者確認**。
+- 合併時可能撞到的編號：角色編號 9（`wolf`）、武器代號 49（`brawl`）、旗標 `FL.MUTE` = 1073741824（第 30 位；第 31 位在位元運算裡是負數，沒用）、動作代號 `ACT.ASSAULT` = 18、`VERSION` 0.9.2、外觀的 `HEADS` 第 11 個 `'wolf'`、事件名 `mu`／`ry`、快照 `me.mu`／`dg`／`ry`／`wu`、玩家欄位 `rd`／`ry`／`wuUntil`／`mute`、測試指令 `mute`／`rally`、武器圖調色盤的 `M`。
+- 資料：
+  - `shared/characters.js` 的 `wolf`（編號 9）。新的通用欄位：被動 `pierce`（`armor` 無視護甲、`shield` 無視盾牌、`noStun` 不會被暈眩）、`rally`（`uses`／`heal`／`invuln`：致命傷害時不會死）；技能 kind `intimidate`（恐嚇）、`assault`（暗黑強襲，`total` = 連擊一共幾秒，`build()` 算的）；`dash` 的 `again`／`againWindow`（連衝）、`shadow`；外觀 `tall`（48×48 的圖）、`head: 'wolf'`、`shirt`／`vest`／`vestTrim`／`pants`／`cig`／`pockets`。
+  - `shared/weapons.js` 的 `brawl`（拳腳，武器代號 49）；近戰連段每一段多 `dmg`／`range`／`cd`／`kick`；武器的 `body`（動作畫在角色圖裡）；`ACT.ASSAULT`（18，`moveMods` 當作不能動）。`shared/config.js` 的 `FL.MUTE`。
+- 伺服器（`server/room.js`）：
+  - 「狼之時刻」那一段（事件格式寫在那一段開頭）：`applyMute`、`assaultTarget`、`startAssault`。暗黑強襲重用抓取（`p.fs.id = 'assault'`、`updateGrab`／`endGrab`）和滯空的狀態（`p.air = { ghost: true }`：所有找目標的地方本來就跳過 `q.air`，所以不會被選中；`updatePlayer` 裡 ghost 走 `updateGrab`、`endGrab` 把它清掉）。
+  - `dashDone`（衝完還可以再衝：`p.rd = { k, slot, uid, left, until }`；`startCharSkill` 的 `again`、`cdOf` 回 0）。
+  - `damage()`：攻擊者的 `pierce`（盾、護甲都跳過）、受害者的 `pierce.noStun`、`rally`（`v.ry` 用掉幾次、`v.wuUntil` 無敵到什麼時候；`dealt` 改成在把生命拉回來之前先算）。無敵的判斷多了 `wuUntil`（`damage`、`findGrabTarget`、`ultTarget`、`flagsOf`）。
+  - 震懾：`p.mute`，`updateSkills`／`updateFlight` 和混亂（`p.fear`）走同一條路。
+  - 近戰連段的 `st.dmg`／`st.range`／`st.cd` 在揮擊判定和出手的地方。
+  - 測試指令：`mute`（`{ t, by }`）、`rally`（`{ n, wu }`）；`debug` 回傳多 `rd`／`ry`／`wu`／`mute`／`ghost`。
+  - `server/bots.js`：`charSkillMove` 的 `intimidate`／`assault`，再衝的那一次不用等冷卻。
+- 協定：新事件 `mu`（被震懾）、`ry`（熱身完畢發動）；暗黑強襲的 `cs`（階段 1 多出發點和落點、階段 6 = 沒目標、階段 2 = 結束）；超速再衝的那一次 `cs` 階段 1 的數字是 1；`me.mu`／`dg`／`ry`／`wu`。
+- 畫面：
+  - `public/js/tall.js`（新，`PA.Tall`）：48×48 的高個子角色圖。把身體拆成立體的形狀（`capsule`／`ball`／`column`／`dot`），照 `poseOf()` 擺好姿勢，朝 8 個方向投影、打光、描框；只算像素不碰 canvas，Node 也能載入（測試用）。16 個姿勢在 `POSE`。`index.html` 要在 `sprites.js` 前面載入它。
+  - `sprites.js`：`genTallSheet`（回傳多 `tall`、`ax`／`ay`、`cig`、`head`、`dark` 黑影）、`drawWolfDown`（倒地和屍體）、`charPortrait`／`drawChar` 的高個子分支、武器圖 49、圖示 `passive:pierce`／`passive:rally`／`ckind:intimidate`／`ckind:assault`／`weapon:brawl`。
+  - `render.js`：`tallPose`（挑姿勢）、`drawMute`、`liftOf` 的高個子（26）、`drawPlayer` 的 `tall`／`up`／`shadowForm`；`drawWeapon` 遇到 `body` 的武器直接不畫。
+  - `effects.js`：`smokeWisp`、`shadowTrail`／`shadowBurst`／`shadowDash`、`roar`、`muteHit`、`assaultHit`、`kickSweep`、`rally`／`rallyMote`；`ghost` 多了格子大小和位置的參數。
+  - `game.js`：`onAssault`、`mu`／`ry` 事件、`chestUp`（高個子被打中的特效畫在胸口）、`swingFx` 的拳腳、菸（`v.smokeAt`）；`hud.js`／`index.html`／`style.css`（`hud-rally`、技能格的 `again`）；`lobby.js`（兩個被動、兩種技能、連衝、踢擊的說明，高個子的預覽框放大）；`touch.js`（暗黑強襲放開才施放、`skillReach`）。
+- 在瀏覽器看 48×48 的圖以外，也可以不開瀏覽器：`PA.Tall.build(look)` 的結果用 Node 寫成 PNG 放大來看（這一版就是這樣調的）。
 
 ## 測試用角色「食腐者之王」（V0.9.1）
 
@@ -185,6 +212,9 @@
 
 ## 測試
 
+- V0.9.2 起十七套加地圖檢查，多的是 `test/v092-wolf.js`（`npm run test:wolf`，27 項；最後兩項直接載入 `public/js/tall.js` 檢查 48×48 的圖）。前端煙霧測試照 `index.html` 的 `<script>` 載入，所以新加的 `tall.js` 不用另外登記。
+- `v09-zombie.js` 的「單機的喪屍模式：電腦對手是隊友…不會互相打」偶爾不過：電腦對手被**自己的**手榴彈炸到（受害者和攻擊者是同一個人）也被那一項算成隊友互打。不是 V0.9.2 造成的（在 V0.9.1 的 commit `cd6ee1b` 上單獨跑 6 次也有 1 次不過）；遇到就單獨重跑 `npm run test:zombie`。這一項還沒修。
+- V0.9.2 整套（2026-12-22，Windows）：除了已知的 3 項（SIGTERM 正常關閉、重啟後資料還在、stderr 是空的）和上面那一項偶發的（那次整套跑剛好遇到，單獨重跑就過），其餘都過；項數是前面各套不變，加上狼之時刻 27。
 - V0.9.1 起十六套加地圖檢查，多的是 `test/v091-carrion.js`（`npm run test:carrion`，21 項）。`v09-zombie.js` 的版本檢查改成 0.9.x。V0.9.1 整套除了 Windows 上已知的 3 項，`v071-vampire.js` 的「電腦吸血鬼」那一項也偶爾不過（貼身沒換利爪；V0.9 的 commit 上單獨跑 20 次也有 5 次不過，不是這一版造成的），遇到就單獨重跑 `npm run test:vampire2`。
 - V0.9 起十五套加地圖檢查，多的是 `test/v09-zombie.js`（`npm run test:zombie`，22 項）。資料庫結構版本 8（`v02-systems.js` 的 Migration 那幾項跟著改）。
 - V0.9 的項數：前面各套不變，加上喪屍 22；整套除了 Windows 上已知的 3 項都過。`v02-systems.js` 改了模式清單（多 `zombie`）、排行榜那一列（多 `bestWave`）、資料庫結構版本 8；`solo-sim.js` 的「五種模式」改成照清單數。
@@ -198,6 +228,35 @@
 - 伺服器每條連線每秒最多收 40 筆非輸入的訊息，超過的直接丟掉、不回應。測試一口氣送很多訊息（例如把每個武器代號各切一次）會讓後面的呼叫「伺服器沒有回應」；V0.8 武器代號變成 42 個時遇過，`v02-systems.js` 改成分批送。之後再加武器代號要留意。
 - `v02-combat.js` 的「施放者中途死亡：技能中止，目標只吃到已經發生的那幾下」靠固定等待 0.52 秒抓時機，整套一起跑時偶爾會不過（V0.4.2 遇過一次，單獨重跑兩次都過）。遇到就單獨重跑 `npm run test:combat`。
 - 原本三套瀏覽器測試（`test/browser-sim.js`、`test/touch-sim.js`、`test/solo-client.js`，要 jsdom、@napi-rs/canvas、Playwright）仍是 V0.2 規則，沒改寫也沒跑。
+
+## V0.9.2 需求（使用者原話）
+
+> 新增角色「狼之時刻」：先做成測試角色（和利刃一樣預設關閉），之後會轉成正式角色，所以資料寫法照正式角色的標準來做。
+>
+> 外觀（遊戲內角色圖用 48×48）：
+> - 黑色狼頭，後腦有長長的黑色鬃毛，一隻耳朵掛金色耳環，嘴裡叼著菸
+> - 黑色皮夾克，裡面是紫色襯衫，加一件紫色與銀色花紋的背心
+> - 脖子掛金色粗鍊，腰間垂著一條金鍊
+> - 深棕色長褲、黑皮鞋，身形高瘦
+> - 閒置動畫：雙手插口袋，菸偶爾冒出一縷煙
+>
+> 數值：生命 250，移速 +20%。
+>
+> 武器：拳腳（近戰）。普攻是拳、拳、踢的三段連擊，第三下的踢擊會把人踢退。
+>
+> 被動：
+> - 狼之時刻：攻擊無視防禦（護甲、盾牌），自己不會被暈眩
+> - 熱身完畢：第一次受到致命傷害時不會死，回復 10% 生命並無敵 1 秒
+>
+> 主動技能：
+> - Q 超速：現有拳頭技能「超速」的加強版，衝刺距離更長、傷害更高，可以連續衝兩次
+> - E 恐嚇：震懾範圍內的敵人，讓他們 3 秒內不能使用技能
+> - C 暗黑強襲：化成一道黑影，瞬間衝到準心附近的敵人身後，連續打出 5 下拳腳重擊，最後一腳把人踢飛；衝刺和連擊期間不會被選中
+>
+> 沒寫到的細節先出一版，做完列出來讓我確認。
+
+- 使用者附了一張參考圖（正面站姿的全身圖：黑狼頭、鬃毛、金耳環、叼菸、黑皮夾克、紫襯衫與花紋背心、金鍊、腰鍊、深棕長褲、黑皮鞋，雙手插口袋）。
+- 這一版是由「總指揮」對話把需求交給工作對話製作的；製作端定的數字和細節（`CHANGELOG.md` 的 V0.9.2 最後那一份）**還沒有使用者的回覆**。
 
 ## V0.9.1 需求（使用者原話）
 
@@ -482,6 +541,12 @@
 
 ## 還沒驗證
 
+- V0.9.2（狼之時刻）：自動測試新的 27 項都過。製作端在瀏覽器開單機模式（`/?solo&test`，電腦對手停住，位置和狀態用測試指令設）看過，console 沒有錯誤：
+  - 大廳的角色卡（拳腳、三個技能、兩個被動）和說明（踢擊的數字、連衝、恐嚇、暗黑強襲、兩個被動），外觀預覽（一大三小）。
+  - 遊戲裡 8 個方向的站姿（狼頭、鬃毛、金鍊、紫背心、棕褲、黑鞋、菸和菸頭的火光）、菸冒煙、血條和名字的位置（第一次看時血條壓在耳朵上，抬高過一次）。
+  - 三段連擊（架式、左右拳、踢、紫色的弧、把吸血鬼踢退）、超速（黑影、殘影、撞人、連衝第二次）、恐嚇（法陣、聲波、4 個人頭上的標記、提示文字）、暗黑強襲（紫色電光、閃到身後、黑影連打、最後一腳踢飛、打完變回來）、熱身完畢（金色法陣、HUD 變成「這條命用掉了」）。
+  - 倒地／屍體的小圖、頭像、武器圖示、技能和被動的圖示（技能圖示重畫過一次）。
+  - **沒有人實際玩過**：連線多人、手機觸控（只有前端煙霧測試）、平衡都沒驗證；48×48 斜上方看的全身圖和其他正上方看的角色擺在一起，使用者還沒看過。
 - V0.9.1：自動測試新的 21 項都過。製作端在瀏覽器開單機模式看過（電腦對手停住、一格一格推進截圖），console 沒有錯誤：
   - 大廳的角色卡（稱號、測試用、法術、三個技能、兩個被動）和說明（移動、群攻、三個技能的數字、兩個被動）。
   - 外觀：又高又瘦、層層的黑袍、長髮蓋臉、黑杖和杖頂的青光、紅青雷絲（第一版是一團黑，改窄改長過一次）。在暗的地面上還是很暗。

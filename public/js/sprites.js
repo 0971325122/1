@@ -500,6 +500,9 @@
  * 「無止境的飢餓」（V0.7.2，溫迪戈）：lv = 第幾級、grow = 這一級的體型倍率（再乘上 size；大到 1.45 倍以上格子變成 32×32）。一級比一級猙獰：
  *   1 面甲縫裡的光從冰藍變成血紅、面甲和胸口沾血；2 鹿角變長多一根分岔、鎧甲裂開透出暗紅的光；
  *   3 肩甲長出骨刺、眼睛的光變大；4 鹿角再分岔成一大叢、面甲下面咧開一排尖牙、裂縫的光變亮。
+   * 「狼之時刻」（V0.9.2）用的是另一種圖：look.tall = 48×48 的高個子角色圖（從斜上方看的全身），像素由 public/js/tall.js 算，
+   *   這裡的 genTallSheet 只負責貼到 canvas 上、做全白和黑影兩張剪影。回傳的東西多了 tall、ax / ay（玩家的位置在格子裡的哪一點）、
+   *   cig（菸頭的位置）、dark（黑影的樣子：超速、暗黑強襲用）；外套顏色固定，所以不分玩家顏色。
    */
   var HEAD_STYLES = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak'];   // 9 veil、10 beak：V0.9.1 食腐者之王、食腐者
   // 王冠的尖齒（V0.8，巫妖）：[角度（頭的正後方 = π）, 長度]；殘缺的王冠——有一支斷了、後面左邊缺了一段
@@ -796,11 +799,48 @@
     return { sheet: sheet, white: white, cell: S2 };
   }
 
+  /*
+   * 48×48 的高個子角色圖（V0.9.2，look.tall）：像素是 PA.Tall.build() 算好的，這裡貼到 canvas 上。
+   * white = 全白的剪影（受擊閃白）；dark = 黑影的樣子（整個人塗黑、邊緣一圈紫光：衝刺的殘影、暗黑強襲的連擊）。
+   */
+  function genTallSheet(look) {
+    var T = PA.Tall.build(look), n = T.cell, total = T.w * T.h, i, x, y, k;
+    var sheet = mk(T.w, T.h), g = ctxOf(sheet), img = g.createImageData(T.w, T.h), d = img.data;
+    var white = mk(T.w, T.h), gw = ctxOf(white), wimg = gw.createImageData(T.w, T.h), wd = wimg.data;
+    var dark = mk(T.w, T.h), gd = ctxOf(dark), dimg = gd.createImageData(T.w, T.h), dd = dimg.data;
+    for (i = 0; i < total * 4; i++) d[i] = T.data[i];
+    for (i = 0; i < total; i++) {
+      if (!T.solid[i]) continue;
+      k = i * 4; x = i % T.w; y = (i / T.w) | 0;
+      wd[k] = wd[k + 1] = wd[k + 2] = wd[k + 3] = 255;
+      var edge = x % n === 0 || x % n === n - 1 || y % n === 0 || y % n === n - 1 || !T.solid[i - 1] || !T.solid[i + 1] || !T.solid[i - T.w] || !T.solid[i + T.w];
+      dd[k] = edge ? 138 : 14; dd[k + 1] = edge ? 92 : 10; dd[k + 2] = edge ? 200 : 24; dd[k + 3] = 255;
+    }
+    g.putImageData(img, 0, 0); gw.putImageData(wimg, 0, 0); gd.putImageData(dimg, 0, 0);
+    return { sheet: sheet, white: white, dark: dark, cell: n, tall: true, ax: T.ax, ay: T.ay, cig: T.cig, head: T.head, poses: T.poses };
+  }
+
+  // 高個子角色（狼之時刻）倒在地上的樣子：屍體和被壓制共用，頭朝右。黑夾克、紫背心、棕褲子、狼頭（兩隻耳朵、長鼻子）、往後攤開的鬃毛、金鍊
+  function drawWolfDown(r, look, lc, dead) {
+    var coat = look.coat || '#27262f', coatL = css(shade(coat, 1.7)), fur = lc.hair, furL = lc.skin, gold = look.accent || '#e0b040', pants = look.pants || '#3a2b27';
+    r(0, 4, 20, 6, PAL.outline); r(6, 2, 9, 10, PAL.outline); r(13, 1, 7, 12, PAL.outline);
+    r(1, 5, 6, 2, pants); r(1, 8, 6, 2, pants); r(0, 5, 2, 2, look.boots || '#121116'); r(0, 8, 2, 2, look.boots || '#121116');      // 兩條長腿、黑皮鞋
+    r(7, 3, 7, 8, coat); r(7, 3, 7, 2, coatL);                                                                                          // 夾克
+    r(9, 6, 4, 2, look.vest || '#8a5cc8'); r(10, 6, 1, 1, look.vestTrim || '#c9c6d6'); r(12, 7, 1, 1, look.vestTrim || '#c9c6d6');      // 敞開的夾克裡露出背心
+    r(8, 2, 3, 1, coat); r(8, 11, 3, 1, coat);                                                                                          // 攤開的兩隻手
+    r(13, 4, 1, 6, gold);                                                                                                               // 項鍊
+    r(11, 1, 3, 2, fur); r(10, 2, 2, 1, furL); r(11, 11, 3, 2, fur); r(9, 12, 3, 1, fur);                                               // 鬃毛
+    r(14, 4, 4, 6, furL); r(14, 8, 4, 2, fur); r(18, 6, 2, 2, furL); r(19, 7, 1, 1, fur);                                               // 頭（亮面朝上）、鼻子
+    r(15, 2, 2, 2, furL); r(15, 10, 2, 2, fur); r(16, 12, 1, 1, gold);                                                                  // 耳朵、耳環
+    r(17, 5, 1, 1, dead ? '#3a3340' : '#ecdca0'); r(17, 8, 1, 1, dead ? '#3a3340' : '#ecdca0');                                         // 眼睛（倒下就熄了）
+  }
+
   // 屍體（頭朝右，繪製時再旋轉）
   function genCorpse(colorIdx, look) {
     var col = PLAYER_COLORS[colorIdx % 16], c = mk(20, 14), g = ctxOf(c), lc = lookColors(colorIdx, look || {});
     var skin = lc.skin;
     function r(x, y, w, h, f) { g.fillStyle = f; g.fillRect(x, y, w, h); }
+    if (look && look.tall) { r(8, 5, 5, 5, PAL.blood[3]); r(6, 6, 9, 3, PAL.blood[1]); drawWolfDown(r, look, lc, true); r(10, 8, 2, 1, PAL.blood[1]); return c; }   // 高個子角色（V0.9.2）
     r(1, 3, 18, 8, PAL.outline); r(3, 1, 12, 12, PAL.outline); r(14, 2, 6, 10, PAL.outline);
     var b0 = (look && look.coat) || col[0], b1 = (look && look.coat) ? css(shade(look.coat, 0.55)) : col[1];
     r(2, 4, 5, 2, '#26222c'); r(1, 8, 6, 2, '#26222c');           // 腿
@@ -854,6 +894,7 @@
     var col = PLAYER_COLORS[colorIdx % 16], c = mk(20, 14), g = ctxOf(c), lc = lookColors(colorIdx, look || {});
     var skin = lc.skin;
     function r(x, y, w, h, f) { g.fillStyle = f; g.fillRect(x, y, w, h); }
+    if (look && look.tall) { drawWolfDown(r, look, lc, false); return c; }      // 高個子角色（V0.9.2）
     r(1, 3, 18, 8, PAL.outline); r(3, 2, 12, 10, PAL.outline); r(12, 1, 8, 12, PAL.outline);
     var b0 = (look && look.coat) || col[0], b1 = (look && look.coat) ? css(shade(look.coat, 0.55)) : col[1];
     r(2, 4, 5, 2, '#26222c'); r(2, 8, 5, 2, '#26222c');           // 腿（併攏）
@@ -892,7 +933,9 @@
     // V0.8（巫妖）：v 青綠的靈火（卷軸上的符文）
     v: '#1fd69a',
     // V0.9.1（食腐者之王）：x 黑杖、i 黑杖的反光、Q 青光、u 青光的芯、l 紅色的雷絲；食腐者的爪：f 骨白、F 暗的那一面
-    x: '#100e16', i: '#36303f', Q: '#4ff0ff', u: '#d8ffff', l: '#ff3b4e', f: '#b3ac9c', F: '#6e695e'
+    x: '#100e16', i: '#36303f', Q: '#4ff0ff', u: '#d8ffff', l: '#ff3b4e', f: '#b3ac9c', F: '#6e695e',
+    // V0.9.2（狼之時刻）：M 紫色的袖口
+    M: '#8a5cc8'
   };
   function buildWeapons() {
     var list = [
@@ -980,6 +1023,8 @@
     ], WP), px: 3, py: 3, hold: 3, len: 21, glow: [19, 3] };
     // 48 食腐者的爪（V0.9.1）：黑色的手，三根骨白的鉤爪，爪尖一點紅
     list[48] = { img: pix(['....oooo..', '..ooxxflo.', 'oooxxxoo..', 'oixxxxxflo', 'oooxxxoo..', '..ooxxflo.', '....oooo..'], WP), px: 1, py: 3, hold: 3, len: 8 };
+    // 49 拳腳（狼之時刻，V0.9.2）：一雙黑色的拳頭、紫色的袖口。出拳和踢腿畫在角色圖裡（武器的 body），這張圖只給武器欄和擊殺訊息用
+    list[49] = { img: pix(['.oooo.', 'oMxiio', 'oMxxio', 'oMxxxo', '.oooo.', '......', '......', '......', '.oooo.', 'oMxiio', 'oMxxio', 'oMxxxo', '.oooo.'], WP), px: 1, py: 6, hold: 5, len: 5 };
     // 20 / 21 / 22 手上的破片／閃光／煙霧彈
     list[20] = { img: pix(['.oooo.', 'onnKyo', 'onKnKo', 'onnKko', '.oooo.'], WP), px: 2, py: 2, hold: 6, len: 4 };
     list[21] = { img: pix(['.oooo.', 'oecCeo', 'oecCEo', 'oecCEo', '.oooo.'], WP), px: 2, py: 2, hold: 6, len: 4 };
@@ -1045,6 +1090,12 @@
     // ---- V0.9.1：食腐者之王。被動「枯朽法術」（一片枯掉的葉子，灰綠的灰往下掉）、被動「血肉回收」（一道紅光流進一隻張開的手）
     'passive:wither': ['.......nN...', '......nnnN..', '.....nGnnN..', '....nnGnnN..', '...nnnGnN...', '..nnGnnN....', '..nGnnN.....', '.NnnN.......', '.NNN...m....', 'N.....m..m..', '...m.....m..', '.m...m......'],
     'passive:reclaim': ['..r.....r...', '.rRr...rRr..', '..r..r..r...', '.....rRr....', '..r...r...r.', '.rRr.....rRr', '..r..rr...r.', '....rRRr....', '.bb.rRRr.bb.', '.bbb.rr.bbb.', '..bbbbbbbb..', '...bbbbbb...'],
+    // ---- V0.9.2：狼之時刻。被動「狼之時刻」（一面被兩道紫色爪痕劃開的盾）、被動「熱身完畢」（一團金色的火，裡面一顆心）、恐嚇（狼頭張嘴）、暗黑強襲（一道黑影劃過）
+    'passive:pierce': ['.oooooooooo.', '.oGGGGpGGgo.', '.oGGGpPGggo.', '.oGGpPGGpgo.', '.oGpPGGpPgo.', '.opPGGpPGgo.', '.oPGGpPGggo.', '.oGGpPGgggo.', '..opPGggo...', '...oPggo....', '....ogo.....', '.....o......'],
+    'passive:rally': ['.....y......', '....yy......', '....yyy..y..', '...yyOyy.y..', '..yyOOOyyy..', '..yOOrOOyy..', '.yyOrrrOOyy.', '.yOOrwrrOOy.', '.yOrrrrrrOy.', '.yyOrrrrOyy.', '..yyOOOOyy..', '...yyyyyy...'],
+    'ckind:intimidate': ['..m......m..', '.mkm....mkm.', '.mkkmmmmkkm.', 'mkkkkkkkkkkm', 'mkykkkkkkykm', 'mkkkkkkkkkkm', '.mkkkkkkkkm.', '.mwkwkkwkwm.', '..mRRRRRRm..', '..mwRRRRwm..', '...mmmmmm...', '............'],
+    'ckind:assault': ['kk........pp', 'kkk......ppP', '.kkk....ppP.', '..kkk..ppP..', '...kkkppP...', '....kPPP....', '....pPPk....', '...ppP.kk...', '..ppP...kk..', '.ppP.....kk.', 'ppP.......kk', 'pP.........k'],
+    'weapon:brawl': ['............', '...oooooo...', '..okkkkkgo..', '.okkgkkkkgo.', '.okkkkkkkgo.', '.okkkkkkggo.', '.ookkkkgggo.', '.okookkggo..', '..oooooooo..', '..oppppPyo..', '..oppppPPo..', '..oooooooo..'],
     // ---- 拳頭（武器欄用；武器圖本身只有兩顆小拳套，放進圖示看不清楚）----
     'weapon:fists': ['............', '...oooooo...', '..orrrrrRo..', '.orrwrrrrRo.', '.orrrrrrrRo.', '.orrrrrrRRo.', '.oorrrrRRRo.', '.oroorrRRo..', '..oooooooo..', '..owwwwwGo..', '..owwwwwGo..', '..oooooooo..'],
     // ---- 投擲物 ----
@@ -1129,6 +1180,7 @@
       var i = weaponIndex(id);
       if (THROW_BY_W[i]) return { img: uiIcon('throw:' + THROW_BY_W[i]), diag: false };
       if (i === 10) return { img: uiIcon('weapon:fists'), diag: false };
+      if (PA.WEAPONS && PA.WEAPONS[i] && PA.WEAPONS[i].body && uiIcon('weapon:' + PA.WEAPONS[i].id)) return { img: uiIcon('weapon:' + PA.WEAPONS[i].id), diag: false };      // 空手的武器（V0.9.2 拳腳）
       if (SKILL_BY_W[i]) return { img: uiIcon('skill:' + SKILL_BY_W[i]), diag: false };
       var w = PA.Sprites.weapons && PA.Sprites.weapons[i];
       return w ? { img: w.img, diag: true } : null;
@@ -1144,7 +1196,14 @@
   var portraitCache = {};
   function charPortrait(charId) {
     if (portraitCache[charId]) return portraitCache[charId];
-    var C = PA.CHARACTERS, ch = C ? C.get(charId) : null, sh = PA.Sprites.char(0, ch ? ch.idx : 0), n = sh.cell || S, c = mk(n, n), g = ctxOf(c);
+    var C = PA.CHARACTERS, ch = C ? C.get(charId) : null, sh = PA.Sprites.char(0, ch ? ch.idx : 0), n = sh.cell || S, c, g;
+    if (sh.tall) {                                       // 高個子角色（V0.9.2）：只取頭和胸口那一塊（20×20），整個人縮進小圖示會糊掉
+      var hp = (sh.head && sh.head[2] && sh.head[2][0]) || [n >> 1, 8];
+      c = mk(20, 20); g = ctxOf(c);
+      g.drawImage(sh.sheet, Math.max(0, hp[0] - 10), 2 * n + Math.max(0, hp[1] - 3), 20, 20, 0, 0, 20, 20);
+      return (portraitCache[charId] = c);
+    }
+    c = mk(n, n); g = ctxOf(c);
     g.drawImage(sh.sheet, 0, 2 * n, n, n, 0, 0, n, n);
     return (portraitCache[charId] = c);
   }
@@ -1172,6 +1231,17 @@
     var g = canvas.getContext('2d'), Wc = canvas.width, Hc = canvas.height, C = PA.CHARACTERS;
     var ch = C ? C.get(charId) : null, sh = PA.Sprites.char(colorIdx || 0, ch ? ch.idx : 0, lv || 0), sheet = sh.sheet, n = sh.cell || S;
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, Wc, Hc); g.imageSmoothingEnabled = false;
+    if (sh.tall) {                                       // 高個子角色（V0.9.2，48 格）：人在格子裡大約是寬 22、高 36，照框的高度挑整數倍，腳下一個影子
+      if (!scale && Hc < 88) {                           // 框太小放不下整個人（角色卡的 48 px）：放大 2 倍只畫頭和上半身
+        var hp2 = (sh.head && sh.head[dir === undefined ? 2 : dir] && sh.head[dir === undefined ? 2 : dir][pose || 0]) || [n >> 1, 8], bw = Wc >> 1, bh = Hc >> 1;
+        g.drawImage(sheet, (pose || 0) * n + Math.max(0, Math.min(n - bw, hp2[0] - (bw >> 1))), (dir === undefined ? 2 : dir) * n + Math.max(0, hp2[1] - 2), bw, bh, 0, 0, bw * 2, bh * 2);
+        return;
+      }
+      var kt = scale || Math.max(1, Math.floor(Hc / 44)), fx = (Wc - n * kt) >> 1, fy = Math.round(Hc / 2 - 23 * kt);
+      g.fillStyle = 'rgba(10,8,16,0.38)'; g.fillRect((Wc - 12 * kt) >> 1, fy + (sh.ay - 2) * kt, 12 * kt, 4 * kt);
+      g.drawImage(sheet, (pose || 0) * n, (dir === undefined ? 2 : dir) * n, n, n, fx, fy, n * kt, n * kt);
+      return;
+    }
     // 放大倍率照標準的 16 格算：體型大的角色（24 格）在同樣大的框裡就真的比別人大一圈，超出框的部分（鹿角尖）會被切掉一點
     var k = scale || Math.max(1, Math.floor(Math.min(Wc, Hc) / (n > S ? S + 4 : S)));
     var sw = n > 24 ? 15 : (n > S ? 12 : 9), sy = n > 24 ? 7 : (n > S ? 5 : 4);     // 腳下的影子跟著體型變大
@@ -1263,6 +1333,7 @@
     // lv：「無止境的飢餓」第幾級（V0.7.2；沒有這個被動的角色不用給）：體型照那一級的倍率變大、外觀更猙獰
     char: function (colorIdx, chIdx, lv) {
       var C = PA.CHARACTERS, ch = C ? C.at(chIdx || 0) : null;
+      if (ch && ch.look && ch.look.tall && PA.Tall) { var tk = 't:' + (chIdx || 0); return charCache[tk] || (charCache[tk] = genTallSheet(ch.look)); }      // 高個子角色（V0.9.2）：外套顏色固定，不分玩家顏色
       lv = ch && ch.hunger ? Math.max(0, Math.min(ch.hunger.tiers.length, lv || 0)) : 0;
       var k = colorIdx + ':' + (chIdx || 0) + ':' + lv;
       return charCache[k] || (charCache[k] = genCharSheet(colorIdx, lookOf(chIdx), lv, lv ? C.hungerMods(ch.hunger, lv).sizeMult : 1));

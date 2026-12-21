@@ -40,7 +40,8 @@
   var fy = -1;                                                                // 飛行鈕目前按著的手指
   var ax = { id: -1, sx: 0, sy: 0, dx: 0, dy: 0, drag: false };               // 附屬技能鈕（V0.8）
   var defer = [false, false, false];                                          // 這一格的技能是「放開才施放」（巫妖的技能）：按住時先不送按鍵
-  var LICHK = { firewave: 1, whisper: 1, gravearms: 1, vortex: 1, dread: 1, tether: 1, rite: 1, blight: 1, doom: 1 };   // V0.9.1：食腐者之王的三個技能也是放開才施放（拖曳決定落點）
+  var LICHK = { firewave: 1, whisper: 1, gravearms: 1, vortex: 1, dread: 1, tether: 1, rite: 1, blight: 1, doom: 1, assault: 1 };   // V0.9.2：暗黑強襲也是（拖曳決定準心指著誰；沒拖就自動挑搆得到的敵人）
+  // V0.9.1：食腐者之王的三個技能也是放開才施放（拖曳決定落點）
   var overCancel = false, cancelShown = false;                                // 蓄力中手指是不是拖到「取消」上面
   var kd = [{ sx: 0, sy: 0, dx: 0, dy: 0, drag: false }, { sx: 0, sy: 0, dx: 0, dy: 0, drag: false }, { sx: 0, sy: 0, dx: 0, dy: 0, drag: false }];   // 技能鈕的拖曳（手動瞄準）
   var SKILL_DEAD = 0.35;      // 技能鈕：拖超過半徑的這個比例才算手動瞄準
@@ -373,6 +374,8 @@
   function holdSkill(i) { var d = curSkills[i]; return !!d && !!d.hold; }
   // 這一格現在是不是「放開才施放」的技能（V0.8 巫妖的六個技能：要先決定方向或落點）
   function aimOnRelease(i) { var d = curSkills[i]; return !!d && !!d.k && !!LICHK[d.k.kind]; }
+  // 正在按（或剛放開）的技能裡，要自己挑目標的那一種（V0.9.2 暗黑強襲）搆得到多遠：自動瞄準照這個距離找人，不是照手上武器的距離
+  function skillReach() { for (var i = 0; i < 3; i++) { var d = curSkills[i]; if ((sk[i] >= 0 || latch.k[i]) && d && d.k && d.k.kind === 'assault') return d.k.range; } return 0; }
   // 附屬技能鈕拖曳的方向與距離（拖到底 = 最遠）
   function auxAim() {
     var K = view.aux, len = Math.sqrt(ax.dx * ax.dx + ax.dy * ax.dy), f = clamp((len - S.B * SKILL_DEAD) / (S.B * 2.2), 0, 1);
@@ -474,7 +477,7 @@
     }
     else if (th.id >= 0 && th.drag) { a = Math.atan2(th.dy, th.dx); L = throwDist(thCode, th.lob); }
     else if (fs.id >= 0 && fs.drag) { a = fs.ang; L = steady ? 200 : 90; targetId = 0; }
-    else if (wants && enabled && Settings.data.autoAim && me && (tg = pickTarget(th.id >= 0 ? throwDist(thCode, false) + 20 : rangeFor(wp)))) {
+    else if (wants && enabled && Settings.data.autoAim && me && (tg = pickTarget(th.id >= 0 ? throwDist(thCode, false) + 20 : Math.max(rangeFor(wp), skillReach())))) {
       var dx = tg.x - me.x, dy = tg.y - me.y;
       a = Math.atan2(dy, dx); L = Math.max(20, Math.sqrt(dx * dx + dy * dy)); targetId = tg.id;
     } else if (mv.id >= 0 && mv.mag > MOVE_DEAD) { a = mv.ang; targetId = 0; }
@@ -578,7 +581,9 @@
       var timed = !kk ? 0 : (kk.uid === h.emu && h.em > 0 ? h.em : (kk.uid === h.fzu && h.fz > 0 ? h.fz : (kk.uid === h.odu && h.od > 0 ? h.od : 0)));   // 猩紅之爪、飢餓狂暴（V0.7.1）、超速進擊（V0.7.2）作用中
       var mine = !!kk && ((cfOn && (cfu >= 0 ? kk.uid === cfu : cfs === i)) || timed > 0);
       var cn = kk && kk.kind === 'onslaught' && timed > 0 ? timed : cd;                            // 超速進擊作用中：顯示還剩幾秒（冷卻等結束才開始算）
-      var nt = cn > 0.05 ? (cn >= 1 ? String(Math.ceil(cn)) : cn.toFixed(1)) : (lack > 0 && !mine ? '-' + lack : '');
+      var again = kk && h.dg && h.dg[0] === kk.uid && h.dg[1] > 0 && h.dg[2] > 0 && h.alive ? h.dg : null;      // 衝刺之後還可以再衝（V0.9.2）：按鈕上寫還能衝幾次
+      cls(b, 'again', !!again);
+      var nt = again ? '×' + again[2] : (cn > 0.05 ? (cn >= 1 ? String(Math.ceil(cn)) : cn.toFixed(1)) : (lack > 0 && !mine ? '-' + lack : ''));
       if (last['n' + i] !== nt) { last['n' + i] = nt; b.num.textContent = nt; }
       cls(b, 'ready', !!def && cd <= 0.05 && h.sk === 0 && h.alive && lack <= 0 && !mine);
       if (def && def.k) { cls(b, 'held', mine); cls(b, 'charged', false); }

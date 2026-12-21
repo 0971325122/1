@@ -150,6 +150,19 @@ html, body { margin: 0; height: 100%; background: #0c0b11; overflow: hidden; col
 #hud-wither .bar i { background: #5a9a74; }
 #hud-wither.full b { color: #e8f2e6; }
 #hud-lich-bar { background: #7a4fd0; width: 0; }
+/* V0.9.2（狼之時刻）：被動「熱身完畢」——還在（金色）、用掉了（灰）、無敵中（亮白，條子倒數） */
+#hud-rally { margin-bottom: calc(var(--u) * 0.55); padding-bottom: calc(var(--u) * 0.5); border-bottom: 2px dashed var(--line); }
+#hud-rally .row { flex-wrap: nowrap; white-space: nowrap; align-items: center; }
+#hud-rally .lbl { margin-right: 0.4em; flex: none; color: #e0b040; }
+#hud-rally-icon { width: calc(var(--u) * 1.1); height: calc(var(--u) * 1.1); image-rendering: pixelated; margin-right: 0.3em; }
+#hud-rally-note { margin-left: auto; padding-left: 0.5em; font-size: calc(var(--u) * 0.72); color: #ffe08a; }
+#hud-rally .bar { margin-top: calc(var(--u) * 0.3); }
+#hud-rally-bar { background: #e0b040; width: 0; }
+#hud-rally.used .lbl, #hud-rally.used #hud-rally-note { color: var(--dim); }
+#hud-rally.used #hud-rally-icon { opacity: 0.35; filter: grayscale(1); }
+#hud-rally.used #hud-rally-bar { background: #4a4d5b; }
+#hud-rally.on #hud-rally-note { color: #ffffff; font-weight: 700; }
+#hud-rally.on #hud-rally-bar { background: #ffffff; }
 #hud-lich.gone #hud-lich-bar { background: #4a4d5b; }
 #hud-skills { left: 50%; bottom: var(--u); transform: translateX(-50%); }
 /* 技能組（X）那一格：圖示就是現在這一套的顏色，右下角寫第幾套；混亂中（.mute）整排技能變灰、打叉 */
@@ -169,6 +182,10 @@ html, body { margin: 0; height: 100%; background: #0c0b11; overflow: hidden; col
 .skill.ready .skill-text { color: var(--text); }
 .skill.held .skill-icon { border-color: var(--red); box-shadow: 0 0 0 2px var(--red); }
 .skill.charged .skill-icon { border-color: #fff; box-shadow: 0 0 0 3px var(--red); }
+/* V0.9.2：衝刺之後還可以再衝一次（狼之時刻的超速）——那一格閃紫光，圖示上寫還能衝幾次 */
+.skill.again .skill-icon { border-color: #c9a8ff; box-shadow: 0 0 0 2px #8a5cc8; animation: skill-again 0.3s steps(2) infinite; }
+.skill.again .skill-icon > b { color: #e6d6ff; }
+@keyframes skill-again { 50% { box-shadow: 0 0 0 3px #c9a8ff; } }
 .skill.empty { opacity: 0.32; }
 .skill.lack .skill-icon canvas { opacity: 0.4; }
 .skill.lack .skill-icon > b { color: #ff6b7a; font-size: calc(var(--u) * 0.95); }

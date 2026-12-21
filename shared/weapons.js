@@ -35,6 +35,7 @@
  *   45~46 喪屍模式的敵人的攻擊（V0.9，charOnly）：45 撕咬（普通喪屍）、46 抓撓（特殊感染者）。玩家拿不到
  *   47    法術：測試用角色「食腐者之王」的專屬遠程武器（charOnly；V0.9.1）——雷球打中後跳到附近的敵人（群攻）、凋零
  *   48    食腐者的爪：食腐者之王召喚出來的「食腐者」的攻擊（V0.9.1，charOnly）。玩家拿不到
+ *   49    拳腳：角色「狼之時刻」的專屬近戰武器（charOnly；V0.9.2）——拳、拳、踢的三段連擊，第三下把人踢退
  * 技能代號的 ofKind（V0.8.1）：這個代號固定是哪一種角色技能（擊殺訊息、特效照它找技能，不看格子）
  *
  * 時間單位：秒；距離單位：像素；角度單位：度（arc、spread）
@@ -44,6 +45,9 @@
  *   windup 出手到判定開始 | active 判定持續時間 | knockback 擊退初速 | stun 命中後暈眩秒數
  *   chain  連段：每一段可以調整 kb（擊退倍率）、stun（額外暈眩）、arc（額外角度）、lunge（往前踏的距離）、
  *          fin（終結技，命中時有較強的頓幀）。傷害不變，只改手感。
+ *          V0.9.2 起每一段還可以寫：dmg（這一段的傷害倍率，1.6 = +60%）、range（這一段多打多遠，px）、
+ *          cd（這一段打完到下一次出手的間隔倍率）、kick（true = 這一段是踢腿，只影響畫面）
+ *   body   true = 攻擊動作直接畫在角色圖裡（48×48 的高個子角色），不另外畫武器（只影響畫面；V0.9.2 拳腳）
  * 槍械欄位：
  *   damage 單發（霰彈為單顆彈丸）| cooldown 射擊間隔 | mag 彈匣 | reserve 備彈 | reload 裝填秒數
  *   bulletSpeed 子彈速度 | range 最大射程 | spread 靜止散布 | moveSpread 移動時額外散布
@@ -320,6 +324,17 @@
       damage: 9, range: 12, arc: 100, cooldown: 0.6, windup: 0.12, active: 0.06,
       knockback: 20, stun: 0, moveMult: 1.0, swingMoveMult: 0.7, crit: 0,
       arcColor: '#ff3b4e'
+    },
+    // ------------------------------------------------------------ 49：拳腳（V0.9.2）——角色「狼之時刻」的專屬近戰武器。
+    // 空手：左拳、右拳、踢腿的三段連擊。前兩拳又快又短；第三下的踢擊比較痛、打得比較遠，會把人踢退（大約 36 px），踢完收腿慢一點。
+    // 傷害照樣吃角色被動「狼之時刻」的無視防禦（護甲不吸收、盾擋不住）。
+    {
+      id: 'brawl', name: '拳腳', type: 'melee', key: 0, charOnly: 'wolf', body: true, trait: '狼之時刻專屬・拳、拳、踢三段連擊・第三下踢退',
+      damage: 14, range: 16, arc: 90, cooldown: 0.26, windup: 0.06, active: 0.07,       // 一拳 14、0.26 秒一下
+      knockback: 40, stun: 0, moveMult: 1.0, swingMoveMult: 0.85,
+      arcColor: '#8a5cc8',
+      // 左拳、右拳、踢：第三下傷害 ×1.6（22）、多打 6 px、角度 +30°、擊退 ×8（320，大約踢退 36 px）、往前踏 8 px，打完的間隔 ×1.5（一輪三下約 0.91 秒、50 傷害，每秒約 55）
+      chain: [{}, {}, { kick: true, dmg: 1.6, range: 6, arc: 30, kb: 8, lunge: 8, cd: 1.5, fin: true }]
     }
   ];
   var WIDX = {};
@@ -482,6 +497,7 @@
     CHAR_WIND: 15,     // 角色專屬技能蓄力中、時間到自動放出去（kind: 'hurl'：毀滅之戟舉起長戟的那 1 秒）
     GNAW: 16,          // 抓住一個人啃食中（kind: 'gnaw'：溫迪戈的主動食人巫術，V0.7.2；被抓的人是 FL.DOWN）
     OPENING: 17,       // 終結技「開幕」處決中（ult kind: 'opening'：吸血鬼，V0.8.1；被壓制的人是 FL.DOWN）
+    ASSAULT: 18,       // 「暗黑強襲」連擊中（kind: 'assault'：狼之時刻，V0.9.2；自己不會被選中，被打的人是 FL.DOWN）
     BAT: 14,           // 角色的飛行（紅翼蝠王）：飛行途中位置由伺服器決定，打不到也抓不到
     AIR: 4,            // 全員——處刑！的滯空
     DRAGON: 5,         // 炎龍貫拳衝出去
@@ -708,7 +724,7 @@
       if (s.swinging && w.type === 'melee') { m *= w.swingMoveMult; if (w.swingMoveMult < 1) sprint = false; }
     }
     if (s.act) {
-      if (s.act === ACT.AIR || s.act === ACT.LAND || s.act === ACT.BAT) return { mult: 0, canSprint: false };
+      if (s.act === ACT.AIR || s.act === ACT.LAND || s.act === ACT.BAT || s.act === ACT.ASSAULT) return { mult: 0, canSprint: false };
       if (ACT_CHARGE[s.act]) { m *= ACT_CHARGE[s.act].chargeMoveMult; sprint = false; }
       else if (s.act === ACT.FOCUS) { m *= SKILLS.headshot.moveMult; sprint = false; }
       else if (s.act === ACT.CHAR_HOLD) { m *= s.holdMove || 1; sprint = false; }      // 按住角色技能瞄準：倍率是角色技能的 holdMoveMult

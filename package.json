@@ -1,7 +1,7 @@
 {
   "name": "pixel-arena",
-  "version": "0.9.1",
-  "description": "PIXEL ARENA - 公開多人即時 PvP 像素風戰鬥遊戲 (V0.9，喪屍模式（合作 PvE、無盡波次）；角色「巫妖」「溫迪戈」「吸血鬼」；角色系統；技能跟著武器走；含單機模式)",
+  "version": "0.9.2",
+  "description": "PIXEL ARENA - 公開多人即時 PvP 像素風戰鬥遊戲 (V0.9.2，測試用角色「狼之時刻」；喪屍模式（合作 PvE、無盡波次）；角色「巫妖」「溫迪戈」「吸血鬼」；角色系統；技能跟著武器走；含單機模式)",
   "main": "server/index.js",
   "private": true,
   "license": "UNLICENSED",
@@ -24,6 +24,7 @@
     "test:balance": "node test/v081-balance.js",
     "test:zombie": "node test/v09-zombie.js",
     "test:carrion": "node test/v091-carrion.js",
+    "test:wolf": "node test/v092-wolf.js",
     "test:smoke": "node test/client-smoke.js",
     "test:v01": "node test/run-tests.js",
     "test:combat": "node test/v02-combat.js",

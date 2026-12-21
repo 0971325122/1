@@ -286,6 +286,11 @@
       out.push(['擊退', String(w.knockback)]);
       if (w.stun > 0) out.push(['暈眩', num(w.stun, 2) + ' 秒']);
       if (w.chain) out.push(['連段', w.chain.length + ' 段']);
+      if (w.chain) w.chain.forEach(function (st, si) {             // 傷害、距離不一樣的那一段（V0.9.2 拳腳的踢擊）另外寫出來
+        if (!st || !(st.dmg || st.range || st.kick)) return;
+        out.push(['第 ' + (si + 1) + ' 下' + (st.kick ? '（踢）' : ''), Math.round(w.damage * (st.dmg || 1)) + ' 傷害、' + (w.range + (st.range || 0)) + ' px（' + (w.arc + (st.arc || 0)) + '°）、擊退 ' + Math.round(w.knockback * (st.kb || 1)) +
+          (st.cd ? '；打完到下一次出手 ' + num(w.cooldown * st.cd, 2) + ' 秒' : '')]);
+      });
       if (w.shield && w.charOnly) {                               // 角色專屬的盾（戟與盾）：舉起來擋多寬、擋多少
         var immune = !w.braceBullet && !w.braceSniper && !w.braceMelee && !w.braceSkill;
         var GN = { bullet: '子彈', melee: '近戰普攻', skill: '技能', explosion: '爆炸', grab: '抓取' };
@@ -352,6 +357,16 @@
       out.push(['衝刺距離', num(k.distance) + ' px']); out.push(['衝刺速度', num(k.speed) + ' px/秒']);
       out.push(['傷害', k.damage ? num(k.damage) + (k.pierce ? '（貫穿）' : '') : '不造成傷害']);
       if (k.damage && k.stun) out.push(['暈眩', num(k.stun, 2) + ' 秒']);
+      if (k.again > 0) out.push(['連續衝刺', '衝完 ' + num(k.againWindow) + ' 秒內可以再按一次，一共 ' + (k.again + 1) + ' 次（再衝的那幾次不用等冷卻）；冷卻從最後一次衝刺開始算']);      // V0.9.2
+    } else if (k.kind === 'intimidate') {                         // 恐嚇（V0.9.2）
+      out.push(['範圍', '自己身邊半徑 ' + num(k.radius) + ' px' + (k.walls ? '（牆擋得住）' : '（穿牆）')]);
+      out.push(['震懾', num(k.duration) + ' 秒內不能使用技能（Q / E / C、V、R、飛行都不行；蓄力、瞄準中的技能被打斷）']);
+      out.push(['不影響', '普通攻擊、投擲物；無敵中、滯空中的人不會被震懾。不造成傷害']);
+    } else if (k.kind === 'assault') {                            // 暗黑強襲（V0.9.2）
+      out.push(['目標', '準心附近 ' + num(k.pick) + ' px 內離準心最近的敵人；要在自己 ' + num(k.range) + ' px 內' + (k.walls ? '、中間沒有牆' : '')]);
+      out.push(['連擊', '閃到目標身後，' + num(k.total, 2) + ' 秒內打 ' + k.hits + ' 下：前 ' + (k.hits - 1) + ' 下各 ' + num(k.damage) + '，最後一腳 ' + num(k.finishDamage) + '（一共 ' + num(k.damage * (k.hits - 1) + k.finishDamage) + '）並把人踢飛']);
+      out.push(['不會被選中', '從閃過去到最後一腳打完，子彈、近戰、技能、爆炸、抓取都打不到自己；目標這段時間被壓制住']);
+      out.push(['沒有目標', '不發動、不進冷卻；無敵、剛被放開、已經被別人抓住的人不能當目標']);
     } else if (k.kind === 'heal') {
       out.push(['回復', num(k.amount) + ' 生命' + (k.over > 0 ? '（' + num(k.over) + ' 秒內）' : '（立刻）')]);
     } else if (k.kind === 'buff') {
@@ -493,15 +508,17 @@
     return sk;
   }
   // 角色的外觀預覽：放大的站姿（px = canvas 邊長）
-  function charPreview(id, px, pose, dir) {
+  // scale：指定放大倍率（不給就照框的大小算；V0.9.2 高個子角色的小圖用 1 倍才放得下整個人）
+  function charPreview(id, px, pose, dir, scale) {
     var c = document.createElement('canvas'); c.width = c.height = px; c.className = 'lb-char-cv';
-    try { if (PA.Sprites && PA.Sprites.drawChar) PA.Sprites.drawChar(c, id, 0, pose || 0, dir); } catch (e) { /* 畫不出來就留空 */ }
+    try { if (PA.Sprites && PA.Sprites.drawChar) PA.Sprites.drawChar(c, id, 0, pose || 0, dir, 0, scale); } catch (e) { /* 畫不出來就留空 */ }
     return c;
   }
   // 一個角色的完整說明：外觀（四個方向）、介紹、數值、專屬技能
   function charDetail(c) {
     var box = h('div', 'lb-char-detail'), looks = h('div', 'lb-char-looks'), info = h('div', 'lb-char-info');
-    [2, 0, 6, 4].forEach(function (dir, i) { add(looks, charPreview(c.id, i === 0 ? 64 : 32, i === 0 ? 0 : 2, dir)); });
+    var tallC = !!(c.look && c.look.tall);              // 高個子角色（V0.9.2，48 格的圖）：框放大一點才放得下整個人
+    [2, 0, 6, 4].forEach(function (dir, i) { add(looks, charPreview(c.id, i === 0 ? (tallC ? 96 : 64) : (tallC ? 48 : 32), i === 0 ? 0 : 2, dir, tallC && i ? 1 : undefined)); });
     add(info, add(h('div', 'lb-codex-head'), h('b', null, c.name), c.title ? h('span', 'lb-title', '「' + c.title + '」') : null, c.en ? h('span', 'dim', c.en) : null, c.test ? h('span', 'lb-badge', '測試用') : null));      // 稱號（V0.9.1）
     if (c.desc) add(info, h('div', 'lb-desc', c.desc));
     add(info, statLine(charStats(c)));
@@ -591,6 +608,24 @@
       for (var li = 0; li <= HG.tiers.length; li++) add(lvRow, hungerPreview(c.id, li));
       add(hb, lvRow);
       add(info, hb);
+    }
+    if (c.pierce) {                                            // 被動「狼之時刻」這一類（V0.9.2）：攻擊無視防禦、自己不會被暈眩
+      var pc2 = c.pierce, pb2 = h('div', 'lb-char-skill'), pl2 = [];
+      add(pb2, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', 'pierce', 24), h('b', null, pc2.name), pc2.en ? h('span', 'dim', pc2.en) : null));
+      if (pc2.desc) add(pb2, h('div', 'lb-desc', pc2.desc));
+      if (pc2.armor) pl2.push(['無視護甲', '造成的傷害不會被護甲吸收（一般護甲和硬血甲冑這種特殊護甲條都一樣）']);
+      if (pc2.shield) pl2.push(['無視盾牌', '拿在手上的減傷、正面舉盾的減傷與免疫都不算；抓取技能也擋不住']);
+      if (pc2.noStun) pl2.push(['不會被暈眩', '任何來源的暈眩都無效（擊退、受擊硬直、被抓住照舊）']);
+      add(pb2, statLine(pl2));
+      add(info, pb2);
+    }
+    if (c.rally) {                                             // 被動「熱身完畢」這一類（V0.9.2）：致命傷害時不會死
+      var ry2 = c.rally, yb2 = h('div', 'lb-char-skill');
+      add(yb2, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', 'rally', 24), h('b', null, ry2.name), ry2.en ? h('span', 'dim', ry2.en) : null));
+      if (ry2.desc) add(yb2, h('div', 'lb-desc', ry2.desc));
+      add(yb2, statLine([['發動', '每一條命 ' + ry2.uses + ' 次（重生後補滿）；固定傷害、即死效果一樣擋得住'],
+        ['效果', '生命回到上限的 ' + num(ry2.heal * 100) + '%（' + Math.max(1, Math.round(c.stats.hp * ry2.heal)) + '），無敵 ' + num(ry2.invuln) + ' 秒（自己出手也不會提早結束）']]));
+      add(info, yb2);
     }
     if (c.wither) {                                            // 被動「枯朽法術」（V0.9.1）：凋零
       var wi2 = c.wither, wb2 = h('div', 'lb-char-skill');
@@ -886,8 +921,8 @@
       if (c.aux) wl.push((CH.auxKey || 'V') + '：' + c.aux.name);
       if (c.ult) wl.push((CH.ultKey || 'R') + '：' + c.ult.name);
       wl.forEach(function (line) { add(b, h('span', 'lb-card-sub', line)); });
-      var pas = [c.passive, c.resist, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim].filter(Boolean).map(function (x) { return x.name; });
-      add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : '沒有主動技能')), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (c.curse || c.shade || c.wither || c.reclaim ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
+      var pas = [c.passive, c.resist, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim, c.pierce, c.rally].filter(Boolean).map(function (x) { return x.name; });
+      add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : '沒有主動技能')), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (c.curse || c.shade || c.wither || c.reclaim || c.pierce || c.rally ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
       add(r0, b);
     });
     add(g0, r0);

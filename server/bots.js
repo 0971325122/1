@@ -507,7 +507,7 @@ class Bot {
 
     // --- 技能：Q / E / C 三格（角色自己的技能、沿用的武器技能） ---
     // 揮擊中：角色技能照樣可以先按（伺服器會留著，這一下揮完就發動，跟真人一樣；V0.7.1 起利爪連續揮擊時才放得出技能），武器技能等揮完
-    if (skills && ready && !invuln && this.skillOk && !p.reloadEnd && now >= p.lockUntil && now >= p.stunUntil && now >= p.swapUntil) {
+    if (skills && ready && !invuln && this.skillOk && !p.reloadEnd && !p.mute && (now >= p.lockUntil || p.rd) && now >= p.stunUntil && now >= p.swapUntil) {      // 被震懾（V0.9.2）時不按技能
       const k = room.kOf(p), cs = room.cOf(p);
       const clear = () => segClear(room.map, p.x, p.y, q.x, q.y, PR - 1);
       const gunFoe = WEAPONS[q.w] && WEAPONS[q.w].type === 'gun';
@@ -515,7 +515,8 @@ class Bot {
         if (this.prevBits & SLOT_BITS[i]) continue;
         const ck = cs[i];
         if (ck) {
-          if (now < p.ccd[ck.cdUid !== undefined ? ck.cdUid : (ck.uid !== undefined ? ck.uid : i)]) continue;      // 冷卻跟著技能走（跟著武器的技能 uid 從 3 開始；兩套技能組共用冷卻的看同一格）
+          const again = !!p.rd && p.rd.k === ck && now < p.rd.until;      // 衝刺之後還可以再衝一次（V0.9.2）：不用等冷卻
+          if (now < p.ccd[ck.cdUid !== undefined ? ck.cdUid : (ck.uid !== undefined ? ck.uid : i)] && !again) continue;      // 冷卻跟著技能走（跟著武器的技能 uid 從 3 開始；兩套技能組共用冷卻的看同一格）
           const mv = this.charSkillMove(ck, q, dist, aimErr, clear, now);
           if (mv) { bits |= SLOT_BITS[i]; this.skillOk = false; this.stats.skills++; return { bits, move: mv.move || null, sprint: false }; }
           continue;
@@ -640,6 +641,11 @@ class Bot {
       case 'gravearms': return dist <= k.range + k.radius * 0.5 && aimErr < 0.4 ? { move: null } : null;
       case 'vortex': return dist <= k.range + k.radius * 0.4 && aimErr < 0.4 ? { move: null } : null;
       case 'dread': return dist <= k.radius * 0.85 ? { move: { dir: this.awayDir(Math.atan2(q.y - p.y, q.x - p.x)) } } : null;
+      // V0.9.2（狼之時刻）：恐嚇——目標在範圍裡、而且還沒被震懾；暗黑強襲——準心對著目標（落點 = 目標的位置）、搆得到、中間沒牆、抓得到
+      case 'intimidate': return dist <= k.radius * 0.8 && !q.mute && (!k.walls || room.map.lineOfSight(p.x, p.y, q.x, q.y)) ? { move: { x: q.x, y: q.y } } : null;
+      case 'assault':
+        return dist <= k.range - 10 && aimErr < 0.4 && !q.grabbedBy && !q.air && now >= q.grabImmuneUntil && now >= q.invulnUntil && now >= (q.wuUntil || 0) &&
+          (!k.walls || room.map.lineOfSight(p.x, p.y, q.x, q.y)) ? { move: null } : null;
       case 'tether': {                                    // 要串得到兩個人以上才放
         let n = 0;
         for (const o of room.players.values()) if (o !== p && o.alive && !o.air && !room.ally(p, o) && Math.hypot(o.x - q.x, o.y - q.y) <= k.radius) n++;
