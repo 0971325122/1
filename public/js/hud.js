@@ -7,7 +7,7 @@
   'use strict';
   var PA = window.PA, CFG = PA.CFG, W = PA.WEAPONS;
   function $(id) { return document.getElementById(id); }
-  var el = {}, last = {}, toastTimer = null, toastQ = [], comboTimer = null, hurtAlpha = 0, armorHitT = 0, infoT = 0, handlers = {};
+  var el = {}, last = {}, toastTimer = null, bannerTimer = null, toastQ = [], comboTimer = null, hurtAlpha = 0, armorHitT = 0, infoT = 0, handlers = {};
   var JOIN_TEXT = PA.SOLO ? '開始對戰' : '快速加入', JOINING_TEXT = '加入中…';
   var SKILL_KEYS = ['Q', 'E', 'C'];      // 角色的主動技能（V0.7 起；數量看角色）
   var REASON = { time: '時間到', score: '達到目標擊殺數', sequence: '完成全部武器輪替', wiped: '全員倒下' };
@@ -96,6 +96,8 @@
         'hud-lich', 'hud-lich-icon', 'hud-lich-name', 'hud-lich-note', 'hud-lich-bar', 'hud-skills',
         'hud-wither', 'hud-wither-icon', 'hud-wither-n', 'hud-wither-note', 'hud-wither-bar',
         'hud-rally', 'hud-rally-icon', 'hud-rally-name', 'hud-rally-note', 'hud-rally-bar',
+        'hud-brand', 'hud-brand-icon', 'hud-brand-name', 'hud-brand-pips', 'hud-brand-note', 'hud-oath-icon', 'hud-oath-name', 'hud-oath-num', 'hud-oath-note', 'hud-oath-bar',
+        'hud-banner', 'hud-banner-who', 'hud-banner-name', 'hud-banner-en',
         'hud-aux', 'hud-aux-icon', 'hud-aux-cd', 'hud-aux-num', 'hud-aux-name', 'hud-set', 'hud-set-icon', 'hud-set-num', 'hud-set-name',
         'hud-ult', 'hud-ult-icon', 'hud-ult-cd', 'hud-ult-num', 'hud-ult-name', 'hud-hb-num', 'hud-hb-bar'].forEach(function (id) { el[id] = $(id); });
       for (var i = 0; i < 3; i++) ['hud-skill-', 'hud-skill-icon-', 'hud-skill-cd-', 'hud-skill-num-', 'hud-skill-name-'].forEach(function (p) { el[p + i] = $(p + i); });
@@ -305,6 +307,43 @@
           width('hud-rally-bar', wu > 0 ? wu / (RY.invuln || 1) : (rleft > 0 ? rleft / RY.uses : 0));
         }
       }
+      // ---- V0.9.4（品牌經理這一類）：被動 domain（幾層，一層一顆菱形；到了門檻提示哪一格換成強化版）、被動 oath（幾層、現在追擊幾次）
+      if (el['hud-brand']) {
+        var DMN = s.char && s.char.domain && s.gd !== undefined && s.gd >= 0 ? s.char.domain : null, OTH = s.char && s.char.oath && s.ob !== undefined && s.ob >= 0 ? s.char.oath : null, bkey = DMN || OTH ? s.char.id : '';
+        if (last.bmc !== bkey) {
+          last.bmc = bkey; last.bmk = ''; last.bmo = '';
+          cls(el['hud-brand'], 'hidden', !bkey);
+          if (bkey) {
+            el['hud-brand-name'].textContent = DMN ? DMN.stack : ''; el['hud-oath-name'].textContent = OTH ? OTH.stack : '';
+            el['hud-brand'].title = (DMN ? DMN.name + '：' + DMN.desc : '') + (OTH ? '\n' + OTH.name + '：' + OTH.desc : '');
+            drawIcon(el['hud-brand-icon'], 'passive', 'domain'); drawIcon(el['hud-oath-icon'], 'passive', 'oath');
+            var ph0 = ''; for (var bi = 0; bi < (DMN ? DMN.max : 0); bi++) ph0 += '<i></i>';
+            el['hud-brand-pips'].innerHTML = ph0;
+          }
+        }
+        if (DMN) {
+          var gdn = s.alive ? s.gd : 0, bk1 = String(gdn);
+          if (last.bmk !== bk1) {
+            var grew = last.bmk !== '' && gdn > +last.bmk;
+            last.bmk = bk1;
+            var pp = el['hud-brand-pips'].children; for (var bj = 0; bj < pp.length; bj++) cls(pp[bj], 'on', bj < gdn);
+            var evk = null; for (var bs = 0; bs < 3; bs++) if (s.char.skills[bs] && s.char.skills[bs].evolve) evk = s.char.skills[bs];
+            el['hud-brand-note'].textContent = evk && gdn >= evk.evolveAt ? evk.key + ' 已強化' : (gdn > 0 ? '各 +' + Math.round(DMN.damage * gdn * 100) + '%' : '');
+            cls(el['hud-brand'], 'full', gdn >= DMN.max);
+            if (grew) { el['hud-brand'].classList.remove('up'); void el['hud-brand'].offsetWidth; el['hud-brand'].classList.add('up'); }
+          }
+        }
+        if (OTH) {
+          var obn = s.alive ? s.ob : 0, bk2 = String(obn);
+          if (last.bmo !== bk2) {
+            last.bmo = bk2;
+            el['hud-oath-num'].textContent = obn;
+            var chn = PA.CHARACTERS.pursuits(OTH, obn);
+            el['hud-oath-note'].textContent = chn > 0 ? '追擊 ×' + chn : '';
+          }
+          width('hud-oath-bar', obn / (OTH.max || 100));
+        }
+      }
       width('hud-st-bar', s.st / (s.stMax || CFG.STAMINA_MAX));
       var sc = s.ex ? '#7a5d6a' : '#3e9be6';
       if (last.sc !== sc) { last.sc = sc; el['hud-st-bar'].style.background = sc; }
@@ -505,6 +544,16 @@
     },
     hurt: function (amount) { hurtAlpha = Math.min(1, Math.max(hurtAlpha, 0.25 + amount / 90)); el.hurt.style.opacity = hurtAlpha.toFixed(2); },
     // 護甲吸收了傷害：護甲列閃一下
+    // 技能橫幅（V0.9.4，角色資料的 announce）：畫面上方打出剛施放的那一招的名字。big = 最大的那一招（留久一點、字大一點）；mine = 自己放的（別人放的字偏橘）
+    banner: function (name, en, ch, big, mine) {
+      var b = el['hud-banner']; if (!b) return;
+      el['hud-banner-who'].textContent = ch ? (ch.title ? ch.title + '　' : '') + ch.name : '';
+      el['hud-banner-name'].textContent = '「' + name + '」'; el['hud-banner-en'].textContent = en || '';
+      b.className = ''; void b.offsetWidth;
+      b.className = 'show' + (big ? ' big' : '') + (mine ? '' : ' foe');
+      if (bannerTimer) clearTimeout(bannerTimer);
+      bannerTimer = setTimeout(function () { bannerTimer = null; b.classList.remove('show'); }, big ? 2600 : 1500);
+    },
     armorHit: function () { armorHitT = 0.25; cls(el['hud-hp'], 'armor-hit', true); },
     // 「無止境的飢餓」升級（V0.7.2）：飢餓那一塊閃幾下
     hungerUp: function () {

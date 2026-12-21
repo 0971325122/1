@@ -36,6 +36,10 @@
  *   47    法術：測試用角色「食腐者之王」的專屬遠程武器（charOnly；V0.9.1）——雷球打中後跳到附近的敵人（群攻）、凋零
  *   48    食腐者的爪：食腐者之王召喚出來的「食腐者」的攻擊（V0.9.1，charOnly）。玩家拿不到
  *   49    拳腳：角色「狼之時刻」的專屬近戰武器（charOnly；V0.9.2）——拳、拳、踢的三段連擊，第三下把人踢退
+ *   50    巨錘：測試用角色「品牌經理」的專屬近戰武器（charOnly；V0.9.4）——比人還高的雙頭巨錘；沒打中人就砸在地上，衝擊波沿著揮擊方向往前延伸（slam）
+ *   51    釘子追擊：被動「黑之誓約」這一類（角色資料的 oath）追加的釘子造成的傷害與擊殺（V0.9.4；只當作事件代號）
+ *   52    角色技能：C 那一格的強化版（V0.9.4，技能 kind 'sever'；只當作事件代號。原本的 C 沿用 34）
+ * （V0.9.4 的程式一律用武器 id 找代號——weaponConfig.index.maul、nailW、severW——不寫死數字，所以合併時這三個代號往後挪也不用改別的地方）
  * 技能代號的 ofKind（V0.8.1）：這個代號固定是哪一種角色技能（擊殺訊息、特效照它找技能，不看格子）
  *
  * 時間單位：秒；距離單位：像素；角度單位：度（arc、spread）
@@ -48,6 +52,9 @@
  *          V0.9.2 起每一段還可以寫：dmg（這一段的傷害倍率，1.6 = +60%）、range（這一段多打多遠，px）、
  *          cd（這一段打完到下一次出手的間隔倍率）、kick（true = 這一段是踢腿，只影響畫面）
  *   body   true = 攻擊動作直接畫在角色圖裡（48×48 的高個子角色），不另外畫武器（只影響畫面；V0.9.2 拳腳）
+ *   slam   沒打中人就砸在地上（V0.9.4 巨錘）：這一下揮擊的判定結束時一個人都沒打到，錘頭砸在身前，一道衝擊波沿著揮擊方向貼著地面往前延伸，
+ *          打傷路徑上的敵人（每人一次；牆擋得住）：{ range 衝擊波跑多遠, width 多寬, speed 跑多快 px/秒, damage 傷害, knockback 擊退, stun 暈眩 }。
+ *          衝擊波算持有者的近戰普攻（正面的盾照樣擋），不暴擊。打中的 hit 事件武器代號就是這把武器
  * 槍械欄位：
  *   damage 單發（霰彈為單顆彈丸）| cooldown 射擊間隔 | mag 彈匣 | reserve 備彈 | reload 裝填秒數
  *   bulletSpeed 子彈速度 | range 最大射程 | spread 靜止散布 | moveSpread 移動時額外散布
@@ -335,7 +342,30 @@
       arcColor: '#8a5cc8',
       // 左拳、右拳、踢：第三下傷害 ×1.6（22）、多打 6 px、角度 +30°、擊退 ×8（320，大約踢退 36 px）、往前踏 8 px，打完的間隔 ×1.5（一輪三下約 0.91 秒、50 傷害，每秒約 55）
       chain: [{}, {}, { kick: true, dmg: 1.6, range: 6, arc: 30, kb: 8, lunge: 8, cd: 1.5, fin: true }]
-    }
+    },
+    // ------------------------------------------------------------ 巨錘（V0.9.4）——測試用角色「品牌經理」的專屬近戰武器：比人還高的雙頭巨錘。
+    // 又重又慢、打得遠；揮擊沒打中人時會砸在地上，一道衝擊波沿著揮擊方向往前延伸，打傷路徑上的敵人（slam）。
+    // 傷害、攻擊速度、揮擊的距離、衝擊波的長度都吃角色被動「保存的使命」的層數（每層 +20%）。
+    {
+      id: 'maul', name: '巨錘', type: 'melee', key: 0, charOnly: 'brandmgr', body: true, trait: '品牌經理專屬・沒打中人就砸地，衝擊波往前延伸',
+      damage: 45, range: 36, arc: 110, cooldown: 0.85, windup: 0.24, active: 0.1,        // 一錘 45、0.85 秒一下（1 層神域：54、0.71 秒）
+      knockback: 280, stun: 0.15, moveMult: 1.0, swingMoveMult: 0.6,
+      arcColor: '#ffd84a',
+      // 左右交替各揮一錘；兩錘沒有差別（只影響畫面往哪一邊揮）
+      chain: [{ fin: true }, { fin: true }],
+      slam: {
+        range: 100,             // 衝擊波從錘頭砸下的地方往前跑 100 px
+        width: 24,              // 寬 24 px（兩邊各 12）
+        speed: 480,             // 每秒 480 px（0.2 秒跑完）
+        damage: 32,             // 路徑上每個敵人 32
+        knockback: 160,
+        stun: 0
+      }
+    },
+    // 51：釘子追擊（V0.9.4；被動「黑之誓約」這一類追加的釘子造成的傷害與擊殺）
+    { id: 'nail_pursuit', name: '釘子追擊', type: 'skill', skill: 'nailpursuit' },
+    // 52：C 那一格的強化版（V0.9.4，技能 kind 'sever'；原本的 C 沿用 34）
+    { id: 'char_skill_sever', name: '角色技能', type: 'skill', skill: 'charskill', slot: 2, ofKind: 'sever' }
   ];
   var WIDX = {};
   WEAPONS.forEach(function (w, i) { w.idx = i; WIDX[w.id] = i; });
@@ -498,6 +528,10 @@
     GNAW: 16,          // 抓住一個人啃食中（kind: 'gnaw'：溫迪戈的主動食人巫術，V0.7.2；被抓的人是 FL.DOWN）
     OPENING: 17,       // 終結技「開幕」處決中（ult kind: 'opening'：吸血鬼，V0.8.1；被壓制的人是 FL.DOWN）
     ASSAULT: 18,       // 「暗黑強襲」連擊中（kind: 'assault'：狼之時刻，V0.9.2；自己不會被選中，被打的人是 FL.DOWN）
+    // ---- V0.9.4（品牌經理；代號從 30 起跳，避開其他還沒合併的角色用掉的 18 ~ 22）----
+    DECREE: 30,        // 伸手施放中（kind: 'verdict' 的伸手、'impale' 等釘子刺出來、'sever' 降下一排釘子的那一段）：不能動
+    CRUSADE: 31,       // 舉錘、衝鋒連錘中（kind: 'crusade' / 'sever'）：位置由伺服器決定
+    VAULT: 32,         // 高舉巨錘躍在空中（'impale' 的後半、'sever' 的最後一擊）：位置由伺服器決定，打不到也抓不到
     BAT: 14,           // 角色的飛行（紅翼蝠王）：飛行途中位置由伺服器決定，打不到也抓不到
     AIR: 4,            // 全員——處刑！的滯空
     DRAGON: 5,         // 炎龍貫拳衝出去
@@ -567,10 +601,13 @@
    */
   var SLOT_KEYS = CHARS.slotKeys || ['Q', 'E', 'C'];
   // gi = 現在是第幾套技能組（V0.8，有兩套的角色才看）
-  function slotSkills(c, ks, wid, gi) {
+  // lv（V0.9.4）：被動 domain 現在幾層——到了門檻的那一格換成強化版（技能的 evolve）
+  function slotSkills(c, ks, wid, gi, lv) {
     var out = [null, null, null], set = CHARS.skillsFor ? CHARS.skillsFor(c, wid, gi) : (c && c.skills) || out;
     for (var i = 0; i < 3; i++) {
-      var k = set[i] || null, id = ks && ks[i] && SKILLS[ks[i]] ? ks[i] : (k && k.kind === 'weapon' && SKILLS[k.ref] ? k.ref : null);
+      var k = set[i] || null;
+      if (k && k.evolve && CHARS.evolveOf) k = CHARS.evolveOf(c, k, lv || 0);
+      var id = ks && ks[i] && SKILLS[ks[i]] ? ks[i] : (k && k.kind === 'weapon' && SKILLS[k.ref] ? k.ref : null);
       if (id) {
         var d = SKILLS[id];
         out[i] = { slot: i, key: SLOT_KEYS[i], id: id, def: d, k: null, name: d.name, desc: d.desc || '', cooldown: d.cooldown, hold: !!d.hold, toggle: !!d.toggle, sig: 'w:' + id };
@@ -725,6 +762,7 @@
     }
     if (s.act) {
       if (s.act === ACT.AIR || s.act === ACT.LAND || s.act === ACT.BAT || s.act === ACT.ASSAULT) return { mult: 0, canSprint: false };
+      if (s.act === ACT.DECREE || s.act === ACT.CRUSADE || s.act === ACT.VAULT) return { mult: 0, canSprint: false };      // V0.9.4：施放中不能自己走
       if (ACT_CHARGE[s.act]) { m *= ACT_CHARGE[s.act].chargeMoveMult; sprint = false; }
       else if (s.act === ACT.FOCUS) { m *= SKILLS.headshot.moveMult; sprint = false; }
       else if (s.act === ACT.CHAR_HOLD) { m *= s.holdMove || 1; sprint = false; }      // 按住角色技能瞄準：倍率是角色技能的 holdMoveMult
@@ -742,6 +780,7 @@
     fistPool: FIST_POOL, act: ACT, chargeAct: CHARGE_ACT,
     charSkillW: WIDX.char_skill, charSkillWs: CHAR_SKILL_W, charSkillWs2: CHAR_SKILL_W2, deathFogW: WIDX.death_fog, starveW: WIDX.starvation, bleedW: WIDX.bleed, curseW: WIDX.curse,
     ultW: WIDX.char_skill_r, diffuseW: WIDX.char_skill_diffuse,
+    nailW: WIDX.nail_pursuit, severW: WIDX.char_skill_sever,      // V0.9.4：釘子追擊、C 的強化版
     throwables: THROWABLES, throwIds: THROW_IDS,
     equipment: EQUIPMENT, equipSlots: EQUIP_SLOTS,
     loadout: LOADOUT

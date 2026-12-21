@@ -11,7 +11,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
   return {
-    VERSION: '0.9.2',
+    VERSION: '0.9.4',
     TICK_RATE: 30,            // 伺服器每秒模擬次數（同時也是快照頻率）
     DT: 1 / 30,
     TILE: 16,                 // 一格地磚的像素大小
@@ -103,6 +103,8 @@
       WITHER2: 536870912,
       // ---- V0.9.2：狼之時刻 ----
       MUTE: 1073741824        // 被震懾（恐嚇）：不能使用技能（第 30 位；第 31 位在位元運算裡是負數，留著不用）
+      // V0.9.4（品牌經理）沒有加新的旗標：32 位元已經用完了。「被釘子釘住」「保存神域幾層」「釘子追擊幾次」放在快照每位玩家那一列的
+      // 第 9 欄（角色狀態）的第 20 ~ 26 位，見 shared/characters.js 的 brandBits / nailedOfBits / domainOfBits / oathOfBits
     }
   };
 });

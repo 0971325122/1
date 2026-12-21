@@ -54,13 +54,15 @@
   // 體型大的角色（溫迪戈）：血條、名字、暈眩的星星要往上抬幾個像素（圖是 24×24 抬 4、32×32 抬 8）
   // 離地漂浮的角色（V0.8 巫妖）再往上抬 3 個像素
   // 高個子角色（V0.9.2，48×48 的圖：玩家的位置在腳底）：耳朵尖在位置上面 34 個像素左右，抬 26
-  function liftOf(e) { var c = charOf(e), sz = sizeOf(e); if (c.look.tall) return 26; return (sz <= 1 ? 0 : (sz < 1.45 ? 4 : 8)) + (c.look.float ? 3 : 0); }
+  // 重甲騎士（V0.9.4，104×104 的圖）：頭冠的尖角在位置上面 46 個像素左右，抬 38
+  function liftOf(e) { var c = charOf(e), sz = sizeOf(e); if (c.look.knight) return 38; if (c.look.tall) return 26; return (sz <= 1 ? 0 : (sz < 1.45 ? 4 : 8)) + (c.look.float ? 3 : 0); }
   /*
    * 高個子角色（V0.9.2）現在是哪一個姿勢（public/js/tall.js 的 POSE）：出拳、踢腿、衝刺、吼這些動作直接畫在角色圖裡。
    *   暗黑強襲：每打一下換一個出拳的姿勢，最後一下是踢；衝刺：整個人往前撲；剛放恐嚇：仰頭吼；
    *   揮擊中：照連段是第幾下（武器資料 chain 的 kick = 踢）；剛出過手或剛挨打：架式；其餘：雙手插口袋站著、走路。
    */
   function tallPose(e, v, now, fl) {
+    if (charOf(e).look.knight && PA.Gilded) return PA.Gilded.pose(e, v, now, fl);      // 重甲騎士（V0.9.4）：姿勢表在 public/js/gilded.js
     var TP = PA.Tall.POSE, sw = W[v.swingW], st = now - v.swingT, step, pt;
     if (e.act === ACT.ASSAULT) {
       pt = now - v.punchT;
@@ -343,7 +345,7 @@
   function drawWeapon(e, v, now, x, y) {
     var fl = e.fl, a = e.aim, flip = Math.cos(a) < 0, side = flip ? -1 : 1, spr, hold, rot = a, st, k;
     var act = e.act, ck;
-    if (W[e.w] && W[e.w].body && charOf(e).look.tall) return;      // 拳腳（V0.9.2）：出拳、踢腿直接畫在 48×48 的角色圖裡
+    if (W[e.w] && W[e.w].body && (charOf(e).look.tall || charOf(e).look.knight)) return;      // 拳腳（V0.9.2）、巨錘（V0.9.4）：動作直接畫在角色圖裡
     handCol = charOf(e).look.skin || SKIN;
     // ---- 按住角色技能瞄準（坍縮）：刀垂在身側，空著的手伸向前方，掌心一顆黑核 ----
     if (act === ACT.CHAR_HOLD) {
@@ -574,7 +576,7 @@
     if (fl & FL.DOWN) { drawDowned(e, v, now); return; }
     var hlv = hungerLv(e), ch = S.char((e.id - 1) % 16, e.ch, hlv);      // 外套顏色看玩家編號，造型看角色；溫迪戈再看飢餓的等級（V0.7.2：越高越大、越猙獰）
     var cell = ch.cell || 16, half = cell >> 1, tall = !!ch.tall, big = cell > 16 && !tall, huge = cell > 24 && !tall, cdef = charOf(e), cbits = charBits(e), lift = liftOf(e);      // 體型大的角色（溫迪戈）：圖是 24×24，飢餓第 2 級起 32×32
-    var up = tall ? 16 : 0;                                // 高個子角色（V0.9.2，48×48、位置在腳底）：身上的東西（流血、寒氣、血晶）畫在胸口的高度
+    var up = ch.knight ? 22 : (tall ? 16 : 0);             // 高個子角色（V0.9.2，48×48、位置在腳底）：身上的東西（流血、寒氣、血晶）畫在胸口的高度
     var dir = ((Math.round(e.aim / (Math.PI / 4)) % 8) + 8) % 8;
     var pose = v.moving ? 2 + (Math.floor(v.walk) & 3) : (((now * 1.6 + v.idle) % 2) < 1 ? 0 : 1);
     var ht = now - v.hurtT, ox = 0, oy = 0, k;
@@ -582,8 +584,9 @@
     if (ht >= 0 && ht < 0.14) { k = (1 - ht / 0.14) * (1.6 + (v.hurtPow || 1) * 0.9); ox = Math.round(Math.cos(v.hurtDir) * k); oy = Math.round(Math.sin(v.hurtDir) * k); }
     else if (fl & FL.FLINCH) { ox = Math.round(Math.cos(v.hurtDir)); oy = Math.round(Math.sin(v.hurtDir)); }
     if ((fl & FL.GRAB) && !tall) { ox += Math.round(Math.cos(e.aim) * 2); oy += Math.round(Math.sin(e.aim) * 2) + 1; pose = 0; }     // 壓制姿勢：整個人往前壓低
-    var act = e.act, airH = act === ACT.AIR ? Math.round(v.airH || 0) : 0;
+    var act = e.act, airH = act === ACT.AIR || act === ACT.VAULT ? Math.round(v.airH || 0) : 0;      // VAULT（V0.9.4）：高舉巨錘躍起，姿勢由 tallPose 挑
     if (act === ACT.AIR) { dir = (v.airK || 0) < 0.6 ? (Math.floor(now * 16) & 7) : dir; pose = 2 + (Math.floor(now * 20) & 3); oy -= airH; }   // 空中翻滾，下墜時面向落點
+    else if (act === ACT.VAULT) oy -= airH;
     else if (act === ACT.LAND) { oy += 2; pose = 0; }
     else if (act === ACT.CHARGE_EXECUTE) { oy += 1; pose = 0; ox += Math.round((Math.random() - 0.5) * 1.4 * chargeK(SK.execute, v, now, fl)); }
     else if (act === ACT.DRAGON) { ox += Math.round(Math.cos(e.aim) * 2); oy += Math.round(Math.sin(e.aim) * 2); }
@@ -715,12 +718,15 @@
     else { g.fillStyle = 'rgba(10,8,16,0.38)'; g.fillRect(x - 4, y + 4, 9, 3); g.fillRect(x - 3, y + 7, 7, 1); }
 
     var behind = Math.sin(e.aim) < -0.35;
+    if (ch.knight && PA.Gilded) PA.Gilded.under(g, e, v, now, x + ox, y + oy, ch, pose, dir, x, y);      // 重甲騎士（V0.9.4）：腳下的神域光圈、輪廓的金光、背後的釘子
     if (behind) drawWeapon(e, v, now, x + ox, y + oy - up);
     var white = (ht >= 0 && ht < 0.08) || (now - v.spawnT < 0.18) || ((fl & FL.CHARGED) && (Math.floor(now * 14) & 1)) || (act === ACT.AIR && (Math.floor(now * 20) & 1)) || (now - v.landT >= 0 && now - v.landT < 0.1);
     if (tall) g.drawImage(white ? ch.white : (shadowForm && ch.dark ? ch.dark : ch.sheet), pose * cell, dir * cell, cell, cell, x - ch.ax + ox, y - ch.ay + oy, cell, cell);      // 位置在腳底（ax, ay）
     else g.drawImage(white ? ch.white : ch.sheet, pose * cell, dir * cell, cell, cell, x - half + ox, y - half + oy, cell, cell);
     if (!behind) drawWeapon(e, v, now, x + ox, y + oy - up);
     g.globalAlpha = 1;
+    if (ch.knight && PA.Gilded) PA.Gilded.over(g, e, v, now, x + ox, y + oy, ch, pose, dir);
+    if (PA.Gilded && PA.CHARACTERS.nailedOfBits(e.ps || 0)) PA.Gilded.drawNailed(g, e, x + ox, y + oy, now, e.me && PA.Net && PA.Net.me ? PA.Net.me.nd : undefined);      // 被金釘釘住（V0.9.4，任何角色）
     if (e.ps && cdef.passive) drawStatusTop(e, x + ox, y + oy, now);
     if (fl & FL.HBLOOD) {                                  // 硬血甲冑（V0.8.1）：三片猩紅的血晶繞著肩膀轉
       for (var hbi = 0; hbi < 3; hbi++) {
@@ -925,7 +931,7 @@
   }
 
   function drawBars(e, v, now, me) {
-    var lift = liftOf(e), x = Math.round(e.x), y = Math.round(e.y) - (e.act === ACT.AIR ? Math.round(v.airH || 0) : 0) - lift;
+    var lift = liftOf(e), x = Math.round(e.x), y = Math.round(e.y) - (e.act === ACT.AIR || e.act === ACT.VAULT ? Math.round(v.airH || 0) : 0) - lift;
     // 生命條（低血量時閃爍）
     g.fillStyle = '#14121c'; g.fillRect(x - 7, y - 14, 14, 4);
     g.fillStyle = '#3a2630'; g.fillRect(x - 6, y - 13, 12, 2);
@@ -933,6 +939,7 @@
     if (e.me && me && me.mh) maxHp = me.mh;                                         // 自己：伺服器直接給（被動的增益、減益會改它）
     else if (cdef.passive && e.ps) maxHp = PA.CHARACTERS.passiveMaxHp(cdef.passive, e.ps, maxHp);
     else if (cdef.hunger) maxHp += PA.CHARACTERS.hungerMods(cdef.hunger, hungerLv(e)).hpAdd;   // 無止境的飢餓：生命上限提高
+    else if (cdef.domain) maxHp = Math.round(maxHp * PA.CHARACTERS.domainMods(cdef.domain, PA.CHARACTERS.domainOfBits(cdef, e.ps || 0)).hp);   // 保存神域（V0.9.4）：生命上限照層數提高
     else if (cdef.npc && !cdef.summon) maxHp = Math.max(e.hp, zombieMaxHp(maxHp));  // 喪屍（V0.9）：生命上限跟著波數成長（召喚物不會）
     var hpPct = e.hp / maxHp * 100;
     var wpx = Math.min(12, Math.max(e.hp > 0 ? 1 : 0, Math.round(12 * e.hp / maxHp)));
@@ -1178,6 +1185,7 @@
       if (layer && sw > 0 && sh > 0) g.drawImage(layer, sx, sy, sw, sh, sx, sy, sw, sh);
 
       FX.drawGround(g, cam);
+      if (PA.Gilded) PA.Gilded.drawGround(g, cam, now, st.ents);       // 金色預警、地裂（V0.9.4）
 
       // 補給箱
       var sups = MAP.supplies || [];
@@ -1213,7 +1221,7 @@
       for (i = 0; i < st.ents.length; i++) {
         e = st.ents[i];
         if (!e.alive) continue;
-        if (e.x < cam.x - 24 || e.y < cam.y - 24 || e.x > cam.x + View.w + 24 || e.y > cam.y + View.h + 40) continue;      // 下緣多留一點：高個子角色（V0.9.2）的頭在位置上面 30 幾個像素
+        if (e.x < cam.x - 48 || e.y < cam.y - 24 || e.x > cam.x + View.w + 48 || e.y > cam.y + View.h + 70) continue;      // 下緣多留一點：高個子角色（V0.9.2）的頭在位置上面 30 幾個像素
         list[n++] = e;
       }
       list.length = n;
@@ -1227,6 +1235,7 @@
       drawSpears(st);
       drawLasers(st);
       FX.drawTop(g);
+      if (PA.Gilded) PA.Gilded.drawTop(g, cam, now, st.ents);          // 金釘、釘子追擊、黑金的粒子（V0.9.4）
       if (st.fogs && st.fogs.length) FX.drawFog(g, cam, st.fogs, st.fogNow);       // 死亡黑霧：蓋在人身上（半透明），血條和名字還看得到
 
       for (i = 0; i < n; i++) { e = list[i]; v = st.vis[e.id]; if (v && !(e.fl & FL.DOWN) && e.act !== ACT.BAT) drawBars(e, v, now, st.me); }      // 飛行中（打不到）不畫血條

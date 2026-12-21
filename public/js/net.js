@@ -59,7 +59,12 @@
   // 超速進擊中（V0.7.2，伺服器用旗標告訴我們）：盾一直舉著、移動速度 = 基礎 × 這個倍率（0 = 沒有）
   function rushMove(f) { var k = (f & FL.ONSLAUGHT) && Net.char ? PA.CHARACTERS.skillOfKind(Net.char, 'onslaught') : null; return k ? k.moveMult : 0; }
   function charIdx(id) { var r = Net.roster[id]; return r ? r.ch : 0; }
-  function carried(row) { return !!row && (!!(row[6] & FROZEN) || row[7] === ACT.AIR || row[7] === ACT.LAND || row[7] === ACT.BAT); }
+  // V0.9.4（品牌經理）：技能施放中（伸手、舉錘衝鋒、躍起）位置和方向也由伺服器決定
+  function carried(row) { return !!row && (!!(row[6] & FROZEN) || row[7] === ACT.AIR || row[7] === ACT.LAND || row[7] === ACT.BAT || row[7] === ACT.DECREE || row[7] === ACT.CRUSADE || row[7] === ACT.VAULT); }
+  // 「保存神域」（V0.9.4）的層數在自己那一列的第 9 欄：移動速度倍率照同一個函式算；被釘子釘住的人走不動（方向照樣可以轉）
+  function domainNow() { return PA.CHARACTERS.domainOfBits(Net.char, Net.mine ? (Net.mine[8] || 0) : 0); }
+  function domainMove() { var ch = Net.char; return ch && ch.domain ? PA.CHARACTERS.domainMods(ch.domain, domainNow()).move : 1; }
+  function nailed(row) { return !!row && PA.CHARACTERS.nailedOfBits(row[8] || 0); }
 
   var socket = null, listeners = {};
   var snaps = [];                         // 最近的快照 {t, p, map: id -> 列, g: id -> [id,code,x,y] 或 null}
@@ -340,8 +345,9 @@
       if (Net.mode && Net.mode.skills === false) return NO_SLOTS;
       var C = PA.CHARACTERS, ch = Net.char, byW = !!ch && C.hasWeaponSkills(ch), wid = byW && PA.WEAPONS[localW] ? PA.WEAPONS[localW].id : null;
       var gi = Net.setNow();                                  // 有兩套技能組的角色（V0.8 巫妖）：現在是第幾套
-      var ks = Net.me && Net.me.ks ? Net.me.ks : Net.skills, sig = (ch ? ch.id : '') + '|' + (ks ? ks.join(',') : '') + '|' + (wid || '') + '|' + gi;
-      if (sig !== slotSig) { slotSig = sig; slotCache = PA.slotSkills(ch, ks, wid, gi); }
+      var lv = ch && ch.domain ? domainNow() : 0;              // 被動 domain 的層數（V0.9.4）：到了門檻，那一格換成強化版
+      var ks = Net.me && Net.me.ks ? Net.me.ks : Net.skills, sig = (ch ? ch.id : '') + '|' + (ks ? ks.join(',') : '') + '|' + (wid || '') + '|' + gi + '|' + lv;
+      if (sig !== slotSig) { slotSig = sig; slotCache = PA.slotSkills(ch, ks, wid, gi, lv); }
       return slotCache;
     },
     // 現在是第幾套技能組（伺服器說了算：在自己那一列的角色狀態裡；沒有兩套的角色是 0）
@@ -398,9 +404,9 @@
         m = PA.moveMods(localW, {
           blocking: !!w.shield && (!!(bits & IN.ALT) || rush > 0) && !stun && sk === 0 && (!swing || rush > 0),
           steady: !!(bits & IN.ALT), swinging: swing, act: actOf(Net.mine), stunned: stun,
-          frozen: carried(Net.mine),
+          frozen: carried(Net.mine) || nailed(Net.mine),
           flinch: (f & FL.FLINCH) ? CFG.FLINCH_MULT : 0,
-          eqMove: Net.eq.moveMult * buffMove(f) * passMove() * chillMove(f) * hungerMove(),
+          eqMove: Net.eq.moveMult * buffMove(f) * passMove() * chillMove(f) * hungerMove() * domainMove(),
           holdMove: holdMove(actOf(Net.mine)),
           rush: rush
         });
@@ -598,7 +604,7 @@
       pred.x = mine[1]; pred.y = mine[2]; pred.st = s.me.st; pred.ex = s.me.ex;
       if (alive) for (i = 0; i < pending.length; i++) { var q = pending[i]; if (q.alive) map0.stepPlayer(pred, q.bits, q.mult, q.cs, eq); }
       var ex = ox - pred.x, ey = oy - pred.y, d2 = ex * ex + ey * ey;
-      if (!alive || !wasAlive || d2 > 48 * 48 || carried(mine)) { errX = 0; errY = 0; }   // 重生、差太多、或位置由伺服器帶著走：直接跟上
+      if (!alive || !wasAlive || d2 > 48 * 48 || carried(mine) || nailed(mine)) { errX = 0; errY = 0; }   // 重生、差太多、或位置由伺服器帶著走：直接跟上
       else if (d2 > 0.0001) { errX += ex; errY += ey; if (d2 > 4) Net.stats.corrections++; }
       // 武器：剛加入時以伺服器為準；送出切換一小段時間後也以伺服器為準（撿武器、模式換武器都從這裡同步）
       if (!wInit) { wInit = true; localW = mine[5]; }

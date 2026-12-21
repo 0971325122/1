@@ -82,7 +82,10 @@
   }
   function blunt(Wp) { return !!Wp && Wp.type === 'melee' && Wp.knockback >= 200; }     // 鈍器：打中時多一圈白色衝擊
   // 高個子角色（V0.9.2，48×48 的圖、位置在腳底）：打在身上的特效畫在胸口的高度
-  function chestUp(id) { return charOfId(id).look.tall ? 15 : 0; }
+  function chestUp(id) { var lk = charOfId(id).look; return lk.knight ? 20 : (lk.tall ? 15 : 0); }      // 重甲騎士（V0.9.4，104×104 的圖）的胸口更高一點
+  // V0.9.4（品牌經理）：黑金的特效都在 public/js/gilded.js，這裡只把事件交過去。GK = 那四種技能；gctx() = 它需要的幾個函式
+  var GD = PA.Gilded, GK = GD ? GD.kinds : {}, GCTX = { V: V, entOf: entOf, charOfId: charOfId, nameOf: nameOf, HUD: HUD, me: 0, quiet: false };
+  function gctx(quiet) { GCTX.me = Net.myId; GCTX.quiet = !!quiet; return GCTX; }
   // 「無止境的飢餓」（V0.7.2，溫迪戈）：這個人目前第幾級（在快照的角色狀態裡；沒有這個被動的角色是 0）
   function hungerLvOf(e) { return PA.CHARACTERS.hungerOfBits(charOfId(e.id), e.ps || 0); }
   // 這位玩家的「超速進擊」設定（盾擊的時間、距離）；角色沒有就用預設值
@@ -379,6 +382,14 @@
         Audio.play(skill === 'curse' ? 'crit' : 'dashhit', hx, hy, undefined, mine ? 0.8 : 0.45);
         if (mine) { FX.shake(2 + dmg / 12, 0.2); if (dmg >= 20) FX.hitstop(0.04); } else if (nearCam(hx, hy, 200)) FX.shake(1.5, 0.15);
       }
+    } else if (skill === 'nailpursuit') {               // 釘子追擊（V0.9.4）：一根金釘釘下來，一小撮金色的火星，不噴血、不震動
+      if (GD) GD.onHit('nail', hx, hy, dir, dmg, fin);
+    } else if (GK[ckind]) {                             // 品牌經理的四種技能（V0.9.4）：金色的火星和電弧；砸地、落地的大特效在 cs 事件
+      if (GD) GD.onHit('skill', hx, hy, dir, dmg, fin);
+      FX.blood(hx, hy, dir, Math.min(2.6, pow), true);
+      if (fin || dmg >= 40) FX.impact(hx, hy, dir, Math.min(2, 0.8 + dmg / 60));
+      Audio.play(fin ? 'dashhit' : 'hit', hx, hy, dmg, mine ? 0.9 : 0.5);
+      if (mine) { FX.shake(fin ? 7 : 1.5 + dmg / 16, fin ? 0.34 : 0.16); if (fin) FX.hitstop(0.08); } else if (fin && nearCam(hx, hy, 240)) FX.shake(3, 0.24);
     } else if (skill === 'charskill') {                 // 角色技能（衝刺撞擊、範圍衝擊）：顏色看那個技能
       var ccol = (ck0 && ck0.color) || '#f2c037';
       FX.blood(hx, hy, dir, pow * 1.2, true);
@@ -405,6 +416,7 @@
       if (Wd.body && finisher) { FX.ring(hx, hy, 2, 16, 0.2, Wd.arcColor || '#ffffff'); Audio.play('dashhit', hx, hy, undefined, mine ? 0.6 : 0.35); }      // 踢擊：多一圈衝擊
       if (att === me) FX.shake(1.5 + dmg / 18 + (finisher ? 1.5 : 0), finisher ? 0.18 : 0.12);
       if (finisher && mine) FX.hitstop(0.05);
+      if (Wd.slam && GD) { GD.onHit('maul', hx, hy, dir, dmg, fin); if (mine) FX.shake(3 + dmg / 16, 0.2); }      // 巨錘（V0.9.4）：金色的火星和電弧
     } else {                                            // 槍
       FX.blood(hx, hy, dir, dmg / 30, false);
       if (dmg >= 40) FX.impact(hx, hy, dir, Math.min(1.6, dmg / 50));
@@ -424,10 +436,12 @@
       else if (ckind === 'opening' && !fin) dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#ff2a3c', 1.3, false);
       else if (ckind === 'assault' && !fin) dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#c9a8ff', 1.3, false);
       else if (lich) dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : (skill === 'curse' ? '#f2fff9' : '#5dffc4'), lichDot ? 1 : 1.3, false);
-      else if (fin && skill) FX.dmg(hx, hy - 4, dmg + '!', crit ? CRIT_COL : (skill === 'charskill' ? (ckind === 'hurl' ? '#9fd8ff' : '#e5484d') : '#ff8a3c'), skill === 'charskill' ? 2.3 : 1.9);
+      else if (skill === 'nailpursuit') dmgNumber(id, att, dmg, hx + (Math.random() - 0.5) * 10, hy, id === me ? '#ff5a5f' : '#ffd84a', 0.85, false);      // 釘子追擊（V0.9.4）：一小個金色的數字
+      else if (GK[ckind] && !fin) dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#ffe680', 1.2, false);
+      else if (fin && skill) FX.dmg(hx, hy - 4, dmg + '!', crit ? CRIT_COL : (skill === 'charskill' ? (ckind === 'hurl' ? '#9fd8ff' : (GK[ckind] ? '#ffd84a' : '#e5484d')) : '#ff8a3c'), skill === 'charskill' ? (ckind === 'sever' ? 2.8 : 2.3) : 1.9);
       else dmgNumber(id, att, dmg, hx, hy, col, 1 + dmg / 60, crit);
     }
-    if (id === me) { if (skill !== 'deathfog' && skill !== 'bleed' && !river && !lichDot && !mistTick) { FX.shake(Math.min(14, 2 + dmg / 10), 0.18); Audio.play('hurt'); } HUD.hurt(dmg); }
+    if (id === me) { if (skill !== 'deathfog' && skill !== 'bleed' && skill !== 'nailpursuit' && !river && !lichDot && !mistTick) { FX.shake(Math.min(14, 2 + dmg / 10), 0.18); Audio.play('hurt'); } HUD.hurt(dmg); }
     if (att === me && id !== me) {
       hitMark = 0.22; killMark = false; critMark = crit;
       if (combo === 3 || combo === 5 || combo === 10 || (combo > 10 && combo % 5 === 0)) Audio.play('combo', undefined, undefined, combo);
@@ -704,6 +718,7 @@
         var cph = e[2], ck = cskillOf(id, e[4], e[5]), ccl = (ck && ck.color) || '#f2c037';
         v = V(id); p = posOf(id); ent = entOf(id);
         if (!ck) break;
+        if (GD && GK[ck.kind]) { GD.onSkill(e, cph, ck, t, gctx(quiet)); break; }      // 品牌經理的四種技能（V0.9.4）：演出都在 gilded.js
         if (cph === 3) {                                  // 開始按住瞄準
           v.chargeT = t;
           if (p && !quiet) Audio.play('chargebig', p.x, p.y, undefined, id === me ? 0.8 : 0.5);
@@ -828,6 +843,13 @@
         }
         break;
       }
+      // ---------------------------------------------------------------- 品牌經理（V0.9.4；事件格式在 server/brandmgr.js，畫面在 public/js/gilded.js）
+      case 'tg': if (GD && !quiet) GD.onTelegraph(e, t); break;                              // 金色預警
+      case 'sq': if (GD && !quiet) GD.onRift(e, t); break;                                   // 巨錘砸地的衝擊波
+      case 'nl': if (GD && !quiet) GD.onChase(e, t, gctx(quiet)); break;                     // 釘子追擊
+      case 'np': if (GD) GD.onNailed(e, t, gctx(quiet)); break;                              // 被釘住
+      case 'gd': if (GD) GD.onDomain(e, t, gctx(quiet)); break;                              // 保存神域的層數變了
+      case 'ob': if (GD) GD.onOath(e, t, gctx(quiet)); break;                                // 漆黑之神的加護的層數變了
       // ---------------------------------------------------------------- 狼之時刻（V0.9.2）
       case 'mu': {                                        // 被震懾（恐嚇）：['mu', 被震懾的人, 幾秒, 誰放的]
         p = posOf(id);
@@ -1108,6 +1130,7 @@
         // 角色技能的擊殺：訊息顯示那個角色技能真正的名字（例如「坍縮恐懼」）
         var dck = dW && dW.skill === 'charskill' && killer ? cskillOf(killer, dW.slot, undefined, dW.set, dW.ofKind) : null, dlab = dck ? dck.name : '';
         if (dW && dW.skill === 'curse') { var dcu = killer ? charOfId(killer).curse : null; dlab = dW.name + (dcu ? '（' + dcu.name + '）' : ''); }
+        if (dW && dW.skill === 'nailpursuit') { var doa = killer ? charOfId(killer).oath : null; dlab = dW.name + (doa ? '（' + doa.name + '）' : ''); }      // 釘子追擊（V0.9.4）
         if (dW && dW.skill === 'bleed') {                   // 流血：會讓人流血的技能只有一個就寫出來（V0.8.1 起吸血鬼有猩紅之爪和血液擴散兩個）
           var bks = killer ? ['empower', 'diffuse'].map(function (kd) { return PA.CHARACTERS.skillOfKind(charOfId(killer), kd); }).filter(Boolean) : [];
           dlab = dW.name + (bks.length === 1 ? '（' + bks[0].name + '）' : '');
@@ -1220,6 +1243,11 @@
   function swingFx(e, v) {                                // 揮擊弧光在判定開始的那一刻出現，樣子看武器的動作類型
     var sw = W[v.swingW]; if (!sw || sw.type !== 'melee') return;
     var hm = PA.CHARACTERS.hungerMods(charOfId(e.id).hunger, hungerLvOf(e));     // 無止境的飢餓：攻擊範圍變大（V0.7.2）
+    if (sw.slam && GD) {                                   // 巨錘（V0.9.4）：金色的拖尾；攻擊範圍吃「保存神域」的層數
+      var gch = charOfId(e.id);
+      GD.swing(e, v, sw.range * hm.rangeMult * PA.CHARACTERS.domainMods(gch.domain, PA.CHARACTERS.domainOfBits(gch, e.ps || 0)).range);
+      return;
+    }
     if (v.swingBash) {                                     // 盾擊（超速進擊中）：盾前一圈冰藍的衝擊
       var bk = bashOf(e.id), br = bk.bashRange * hm.rangeMult * 0.6;
       FX.bash(e.x + Math.cos(e.aim) * br, e.y + Math.sin(e.aim) * br, e.aim, false);
@@ -1271,9 +1299,9 @@
       if (moving) v.walk += Math.max(d, 0.3) / 4.2;
       v.moving = !!moving; v.x = e.x; v.y = e.y; v.has = true;
       // 超級跳躍：離地多高（畫面用）。起跳事件沒收到（剛進房間）就給一個固定高度。
-      if (e.act === ACT.AIR) {
+      if (e.act === ACT.AIR || e.act === ACT.VAULT) {      // VAULT（V0.9.4）：高舉巨錘躍起，一樣是一道拋物線；lp.top = 指定跳多高
         var lp = v.leap, ak = lp ? Math.max(0, Math.min(1, (t - lp.t0) / lp.dur)) : 0.5;
-        var top = lp ? 40 + Math.min(40, Math.hypot(lp.x1 - lp.x0, lp.y1 - lp.y0) * 0.22) : 40;
+        var top = lp && lp.top ? lp.top : (lp ? 40 + Math.min(40, Math.hypot(lp.x1 - lp.x0, lp.y1 - lp.y0) * 0.22) : 40);
         v.airK = ak; v.airH = Math.sin(Math.PI * Math.min(1, ak * 1.04)) * top + (ak > 0.8 ? 0 : 4);
       } else { v.airH = 0; if (v.leap && t - v.leap.t0 > v.leap.dur + 0.5) v.leap = null; }
       // 巫妖的陰影（V0.8）：伺服器每秒送 30 次位置，這裡補間；離太遠（跟著瞬移、重新凝聚）就直接跳過去
@@ -1336,6 +1364,7 @@
           if (e.me && wk > 0.6 && t - v.rumbleT > 0.1) { v.rumbleT = t; FX.shake(0.9, 0.1); }
         }
       }
+      if (GD && charOfId(e.id).look.knight) GD.ambient(e, v, t);                     // 重甲騎士（V0.9.4）：身邊竄出的電弧、往上飄的光點、衝鋒的殘影
       if ((e.fl & FL.CHILL) && Math.random() < 0.35) FX.frostMote(e.x, e.y);          // 站在寒氣裡：身上飄冰晶
       // V0.8（巫妖）：眼窩和卷軸一直冒靈火、陰影拖著黑煙；被窸窣罩住的人頭上纏著黑影、混亂的人冒紫火；剛陷入混亂、剛被靈線串上的那一下
       var lcd = charOfId(e.id);
@@ -1457,6 +1486,7 @@
     updateVis(dt, t);
     if (state.spears.length) updateSpears(dt, t);
     FX.update(dt, state.ents);
+    if (GD) GD.update(dt, t, state.ents);                 // 黑金的特效（V0.9.4）
     if (hitMark > 0) hitMark -= dt;
     for (var i = state.corpseN - 1; i >= 0; i--) if (t - corpses[i].t > 8) {      // 過期的屍體：跟最後一具交換後縮短
       var c = corpses[i]; state.corpseN--; corpses[i] = corpses[state.corpseN]; corpses[state.corpseN] = c;
@@ -1519,6 +1549,8 @@
       h.wt = mm.wt || null;                               // 身上的凋零（V0.9.1）：[層數, 剩幾秒, 傷害降幾 %, 移速降幾 %]
       // V0.9.2（狼之時刻）：被震懾（恐嚇）跟混亂一樣讓技能格變灰；dg 還可以再衝一次 [技能的 uid, 還剩幾秒, 還能衝幾次]；ry 熱身完畢還剩幾次（-1 = 沒有）、wu 它的無敵還剩幾秒
       h.fe = Math.max(h.fe, mm.mu || 0); h.dg = mm.dg || null; h.ry = mm.ry === undefined ? -1 : mm.ry; h.wu = mm.wu || 0;
+      // V0.9.4（品牌經理）：gd 保存神域幾層（-1 = 沒有這個被動）、ob 漆黑之神的加護幾層（-1 = 沒有）、nd 自己被釘住還剩幾秒（技能格跟混亂一樣變灰）
+      h.gd = mm.gd === undefined ? -1 : mm.gd; h.ob = mm.ob === undefined ? -1 : mm.ob; h.nd = mm.nd || 0; h.fe = Math.max(h.fe, h.nd);
       // V0.8.1（吸血鬼）：uc 終結技（R）的冷卻（-1 = 沒有）、hb / hbm 硬血甲冑還剩多少、上限（0 = 沒有）
       h.uc = mm.uc === undefined ? -1 : mm.uc; h.hb = mm.hb || 0; h.hbm = mm.hbm || 0;
       h.skills = Net.skillsNow(); h.cds = Net.cdsNow(); h.ch = mm.ch; h.sk = mm.sk; h.ss = mm.ss === undefined ? -1 : mm.ss; h.fo = mm.fo || 0; h.th = mm.th || null; h.fb = mm.fb || 0; h.cb = mm.cb || 0;
@@ -1538,7 +1570,7 @@
     var k;
     if (full) { for (k in vis) delete vis[k]; nameCache = {}; }
     else for (k in vis) { vis[k].has = false; vis[k].downBy = 0; vis[k].grabTarget = 0; }
-    state.corpseN = 0; lastNum = {}; FX.reset(); camSnap = true; acc = 0; hitMark = 0; zoomHold = 0;
+    state.corpseN = 0; lastNum = {}; FX.reset(); if (GD) GD.reset(); camSnap = true; acc = 0; hitMark = 0; zoomHold = 0;
     state.ents = EMPTY; state.spears.length = 0; spearOf = {};
     dimK = 0; state.dim = null;
   }

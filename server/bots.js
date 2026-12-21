@@ -507,7 +507,7 @@ class Bot {
 
     // --- 技能：Q / E / C 三格（角色自己的技能、沿用的武器技能） ---
     // 揮擊中：角色技能照樣可以先按（伺服器會留著，這一下揮完就發動，跟真人一樣；V0.7.1 起利爪連續揮擊時才放得出技能），武器技能等揮完
-    if (skills && ready && !invuln && this.skillOk && !p.reloadEnd && !p.mute && (now >= p.lockUntil || p.rd) && now >= p.stunUntil && now >= p.swapUntil) {      // 被震懾（V0.9.2）時不按技能
+    if (skills && ready && !invuln && this.skillOk && !p.reloadEnd && !p.mute && !p.nl && !p.seq && (now >= p.lockUntil || p.rd) && now >= p.stunUntil && now >= p.swapUntil) {      // 被震懾（V0.9.2）時不按技能
       const k = room.kOf(p), cs = room.cOf(p);
       const clear = () => segClear(room.map, p.x, p.y, q.x, q.y, PR - 1);
       const gunFoe = WEAPONS[q.w] && WEAPONS[q.w].type === 'gun';
@@ -646,6 +646,14 @@ class Bot {
       case 'assault':
         return dist <= k.range - 10 && aimErr < 0.4 && !q.grabbedBy && !q.air && now >= q.grabImmuneUntil && now >= q.invulnUntil && now >= (q.wuUntil || 0) &&
           (!k.walls || room.map.lineOfSight(p.x, p.y, q.x, q.y)) ? { move: null } : null;
+      // V0.9.4（品牌經理）：審判！——準心對著目標（落點 = 目標的位置）、搆得到就放；釘啊，伸長吧——搆得到、中間沒牆、釘得到；
+      // 衝鋒連錘（和它的強化版）——對準了、路上沒牆、目標在衝得到的距離（強化版先看那一排釘子釘不釘得到）
+      case 'verdict': return dist <= k.range * 0.95 && aimErr < 0.4 && (!k.walls || room.map.lineOfSight(p.x, p.y, q.x, q.y)) ? { move: null } : null;
+      case 'impale':
+        return dist <= k.range - 10 && aimErr < 0.4 && !q.grabbedBy && !q.air && now >= q.invulnUntil && now >= (q.wuUntil || 0) &&
+          (!k.walls || room.map.lineOfSight(p.x, p.y, q.x, q.y)) ? { move: null } : null;
+      case 'crusade': case 'sever':
+        return dist <= (k.hasPin ? k.pinRange * 0.85 : k.distance * 0.7) && aimErr < 0.2 && clear() ? { move: null } : null;
       case 'tether': {                                    // 要串得到兩個人以上才放
         let n = 0;
         for (const o of room.players.values()) if (o !== p && o.alive && !o.air && !room.ally(p, o) && Math.hypot(o.x - q.x, o.y - q.y) <= k.radius) n++;

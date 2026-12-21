@@ -50,6 +50,12 @@
  * 回一點生命並無敵，p.ry 用掉幾次、p.wuUntil 無敵到什麼時候）；近戰連段每一段的傷害倍率、距離、間隔（武器資料 chain 的 dmg / range / cd）；
  * 角色技能 'dash' 可以連衝（again：p.rd）、'intimidate'（恐嚇：p.mute，不能使用技能）、'assault'（暗黑強襲：閃到目標身後連打，
  * 重用抓取 p.fs.id = 'assault'，自己用滯空的狀態 p.air = { ghost: true } 所以不會被選中）。全部集中在下面「狼之時刻」那一段。
+ *
+ * V0.9.4（測試用角色「品牌經理」）：被動 domain（保存的使命：p.gd 層「保存神域」，每層讓傷害、攻速、移速、生命上限、攻擊範圍照比例提高）、
+ * oath（黑之誓約：p.ob 層「漆黑之神的加護」，每幾層讓每一次攻擊追加一次釘子追擊 this.nailQ）、武器的 slam（揮擊沒打中人就砸在地上，
+ * 衝擊波 this.rifts 沿著揮擊方向往前延伸）、四種技能 'verdict'／'impale'／'crusade'／'sever'（施放中的狀態 p.seq、釘雨 this.hails、
+ * 躍起用滯空的狀態 p.air.vault）、技能的 evolve（層數到了那一格換成強化版）、被釘住（q.nl）、金色預警（telegraph）。
+ * 邏輯在 server/brandmgr.js（install 到這個類別上），這個檔案裡只有接點：找「V0.9.4」。
  */
 const CFG = require('../shared/config.js');
 const { WEAPONS, SKILLS, THROWABLES, ACT, FIST_SKILL_BASE, moveMods, execAt, Loadout, weaponConfig } = require('../shared/weapons.js');
@@ -58,6 +64,7 @@ const MAPS = require('../shared/maps.js');
 const MODES = require('../shared/modes.js');
 const { Horde } = require('./zombies.js');
 const { Brood } = require('./brood.js');
+const Brand = require('./brandmgr.js');            // V0.9.4：測試用角色「品牌經理」的機制（檔案最後 install 到 Room.prototype 上）
 
 const IN = CFG.IN, FL = CFG.FL, DT = CFG.DT, IT = CFG.ITEMS;
 const WIDX = weaponConfig.index, FISTS = weaponConfig.fists, THROW_IDS = weaponConfig.throwIds;
@@ -149,6 +156,8 @@ class Room {
     this.npcSeq = this.maxPlayers + 1; // 喪屍和召喚物（V0.9.1）的編號：從 maxPlayers + 1 起跳，一直往上加
     this.brood = null;                 // 召喚物（V0.9.1，server/brood.js）：第一次有人召喚時才建立
     this.corpses = [];                 // 有人死掉的位置（V0.9.1，血肉回收吸得到的屍體）{ id, x, y, t }
+    // V0.9.4（server/brandmgr.js）：hails 留在場上的釘雨、rifts 砸地的衝擊波、nailQ 還沒釘下去的釘子追擊
+    this.hails = []; this.rifts = []; this.nailQ = [];
 
     this.players = new Map();          // socket.id -> player（斷線保留中的玩家仍用舊的 socket.id）
     this.byId = new Map();             // 房內編號 -> player
@@ -349,6 +358,9 @@ class Room {
       // V0.9.2（狼之時刻）：rd 衝刺之後還可以再衝 { k, slot, uid, left 還可以再衝幾次, until 到什麼時候 }、ry 這一條命「熱身完畢」用掉幾次、
       // wuUntil 「熱身完畢」的無敵到什麼時候（出手不會提早結束）、mute 被震懾（恐嚇）{ until, by }：不能使用技能
       rd: null, ry: 0, wuUntil: 0, mute: null,
+      // V0.9.4（品牌經理；邏輯在 server/brandmgr.js）：gd「保存神域」幾層、ob「漆黑之神的加護」幾層、
+      // seq 技能施放中 { kind, k, slot, uid, ph, at, ang, tok, … }、nl 被釘子釘住 { until, x, y, o }
+      gd: 0, ob: 0, seq: null, nl: null,
       slots: null, armor: 0, thr: { id: null, n: 0 },
       // 測試指令（PA_TEST_HOOKS）才會用到：testW 指定帶哪幾把武器、testK 指定 Q / E / C 放哪些武器技能（測試保留下來的武器與技能）
       testW: null, testK: null,
@@ -447,6 +459,7 @@ class Room {
   releaseAll(p) {
     if (p.fs) this.endGrab(p, 2);
     if (p.grabbedBy) { const a = this.byId.get(p.grabbedBy); if (a && a.fs) this.endGrab(a, 1); p.grabbedBy = 0; }
+    this.brandRelease(p);                                // V0.9.4：施放到一半的技能中斷、身上的釘子鬆開
     p.dash = null; p.air = null;
   }
 
@@ -465,7 +478,7 @@ class Room {
     return true;
   }
 
-  busy(p) { return p.sk !== 0 || !!p.fs || !!p.dash || !!p.grabbedBy || !!p.air || !!p.chold || !!p.hw || this.time < p.landUntil; }
+  busy(p) { return p.sk !== 0 || !!p.fs || !!p.dash || !!p.grabbedBy || !!p.air || !!p.chold || !!p.hw || !!p.seq || this.time < p.landUntil; }
 
   /*
    * Q / E / C 三格現在的技能（V0.7 起由角色決定；V0.7.1 起有些角色的技能跟著手上的武器變。syncSkills() 算好放在 p.ks / p.cs）：
@@ -478,7 +491,8 @@ class Room {
 
   // 這位玩家正在做的動作代號（見 shared/weapons.js 的 ACT）
   actOf(p, now) {
-    if (p.air) return p.air.ghost ? ACT.ASSAULT : (p.air.fly ? ACT.BAT : ACT.AIR);      // ghost：暗黑強襲（V0.9.2），用的是滯空的狀態
+    if (p.air) return p.air.ghost ? ACT.ASSAULT : (p.air.vault ? ACT.VAULT : (p.air.fly ? ACT.BAT : ACT.AIR));      // ghost：暗黑強襲（V0.9.2）、vault：高舉巨錘躍起（V0.9.4），用的都是滯空的狀態
+    if (p.seq) return this.brandAct(p);                                                // V0.9.4：伸手施放、舉錘、衝鋒連錘中
     if (now < p.landUntil) return ACT.LAND;
     if (p.sk === 1) return CHARGE_ACT[p.skId] || 0;
     if (p.chold) return ACT.CHAR_HOLD;
@@ -534,7 +548,7 @@ class Room {
       const k = set[i];
       if (p.testK && p.testK[i]) ks[i] = p.testK[i];
       else if (k && k.kind === 'weapon') ks[i] = k.ref;
-      else if (k) cs[i] = k;
+      else if (k) cs[i] = k.evolve ? CHARS.evolveOf(p.chr, k, p.gd) : k;      // V0.9.4：被動 domain 的層數到了，這一格換成強化版
     }
     p.ks = ks; p.cs = cs;
     const n = p.chr.allSkills ? p.chr.allSkills.length : 3;
@@ -641,6 +655,9 @@ class Room {
     p.hl = p.chr.hunger ? CHARS.hungerLevel(p.chr.hunger, p.dk) : 0;
     p.hg = CHARS.hungerMods(p.chr.hunger, p.hl);
     p.maxHp += p.hg.hpAdd;
+    // V0.9.4：「保存神域」的層數讓生命上限照比例提高（層數在 spawn 的時候給，見 brandSpawn）；換成沒有這兩個被動的角色就歸零
+    if (p.chr.domain) p.maxHp = Math.max(1, Math.round(p.maxHp * CHARS.domainMods(p.chr.domain, p.gd).hp)); else p.gd = 0;
+    if (!p.chr.oath) p.ob = 0;
     // 武器：角色的專屬武器（近戰競技這種不能用槍的模式，槍不帶；一把都不剩就拿拳頭）。
     // 測試相容房的自由軍火（沒有配置、也沒有用測試指令指定）什麼武器都能拿，slots = null
     let list = p.testW ? p.testW.slice() : (p.free && !p.chr.weapons.length ? null : p.chr.weapons.map(id => WIDX[id]));
@@ -672,6 +689,7 @@ class Room {
     if (p.frz && !own(p.frz.k)) p.frz = null;
     if (p.od && !own(p.od.k)) { p.od = null; p.blocking = false; }
     if (p.rd && !own(p.rd.k)) p.rd = null;                       // 還可以再衝一次的那個技能（V0.9.2）不是這個角色的了
+    if (p.seq && !own(p.seq.k)) this.brandEnd(p, 3);            // 施放到一半的技能（V0.9.4）不是這個角色的了
     if (!p.chr.rally) p.ry = 0;
     if (p.fs && p.fs.ck && !own(p.fs.ck)) this.endGrab(p, 3);
     p.armor = p.eq.armor;
@@ -709,10 +727,12 @@ class Room {
     p.rPressT = -1; p.hb = 0; p.hbz = 0;                 // V0.8.1：硬血甲冑跟著「杯中滿溢」從頭來
     p.wt = null; p.rcAt = 0;                             // V0.9.1：身上的凋零清掉
     p.rd = null; p.ry = 0; p.wuUntil = 0; p.mute = null;  // V0.9.2：熱身完畢補滿，震懾清掉
+    p.seq = null; p.nl = null; p.gd = 0; p.ob = 0;        // V0.9.4：層數從頭來（equip 之後由 brandSpawn 給出生的那幾層）
     if (p.bf) { p.bf.n = 0; p.bf.acc = 0; p.bf.stage = 0; p.bf.force = 0; p.bf.keep = 0; p.bf.last = this.time; p.bf.dec = p.bf.rg = p.bf.dr = 0; }   // 被動的層數與飢餓計時從頭開始
     p.chainStep = -1; p.bloom = 0;
     p.hFrom = this.tick;                       // 位置紀錄從這一刻重新開始（不會被回溯到重生前的位置）
     this.equip(p);
+    this.brandSpawn(p);                                          // V0.9.4：出生的那幾層「保存神域」「漆黑之神的加護」（生命上限跟著提高）
     if (p.zb === 1 && this.horde) this.horde.scale(p);           // 喪屍：這一波的生命、傷害、移速成長
     p.hp = p.maxHp; p.st = p.eq.stMax;         // 生命與體力上限看角色（equip 之後才知道）
     this.events.push(['spawn', p.id, Math.round(p.x), Math.round(p.y)]);
@@ -784,6 +804,7 @@ class Room {
       this.updateFrosts(now);
       this.updateZones(now);
       this.updateLinks(now);
+      this.updateRifts(now); this.updateHails(now); this.updateNails(now);      // V0.9.4：砸地的衝擊波、釘雨、釘子追擊
       this.updateItems(now);
     }
     this.updateMatch(now);
@@ -800,9 +821,9 @@ class Room {
       swinging: !!p.swing,
       act: this.actOf(p, now),
       stunned: now < p.stunUntil,
-      frozen: !!p.fs || !!p.grabbedBy || !!p.dash || !!p.air,
+      frozen: !!p.fs || !!p.grabbedBy || !!p.dash || !!p.air || !!p.seq || !!p.nl,      // V0.9.4：技能施放中、被釘住
       flinch: now < p.flinchUntil ? CFG.FLINCH_MULT : 0,
-      eqMove: p.eq.moveMult * (p.buff ? p.buff.moveMult : 1) * (p.pm ? p.pm.moveMult : 1) * this.slowOf(p) * p.hg.moveMult * p.zsp,
+      eqMove: p.eq.moveMult * (p.buff ? p.buff.moveMult : 1) * (p.pm ? p.pm.moveMult : 1) * this.slowOf(p) * p.hg.moveMult * p.zsp * (p.gd ? this.brandMods(p).move : 1),      // V0.9.4：「保存神域」的移動速度
       holdMove: p.chold ? p.chold.k.holdMoveMult : (p.hw ? p.hw.k.chargeMoveMult : (p.bn ? p.bn.k.moveMult : 1)),
       rush: p.od ? p.od.k.moveMult : 0                 // 超速進擊（V0.7.2）：舉盾、盾擊都不減速，改成基礎速度 × 這個倍率
     });
@@ -842,7 +863,7 @@ class Room {
     p.bits = bits;
     this.noteEdges(p, prev, bits);
     if (!p.alive) return;
-    const locked = !!p.fs || !!p.grabbedBy || !!p.dash || !!p.air || now < p.landUntil;
+    const locked = !!p.fs || !!p.grabbedBy || !!p.dash || !!p.air || !!p.seq || now < p.landUntil;      // V0.9.4：技能施放中方向也鎖住
     if (!locked) { p.aim = inp[2]; p.aimD = inp[3] || 0; }     // 抓取、衝刺、滯空與落地硬直期間鎖定方向
     const m = this.modsOf(p, now);
     this.map.stepPlayer(p, bits, m.mult, m.canSprint, p.eq);
@@ -876,6 +897,8 @@ class Room {
     // --- V0.9.2（狼之時刻）：身上的震懾（恐嚇）到期；衝刺之後可以再衝一次的時間過了 ---
     if (p.mute && now >= p.mute.until - EPS) p.mute = null;
     if (p.rd && now >= p.rd.until - EPS) p.rd = null;
+    // --- V0.9.4：被釘子釘住的人位置固定（時間到就鬆開）---
+    if (p.nl) this.tickNailed(p, now);
 
     // --- 被壓制：位置由施放者決定，什麼都不能做 ---
     if (p.grabbedBy) {
@@ -888,6 +911,9 @@ class Room {
     // --- 全員——處刑！滯空中：位置由伺服器沿著拋物線推進，落地才結算 ---
     // 暗黑強襲（V0.9.2）用同一個狀態（p.air.ghost：不會被選中），連擊照抓取技能的那一套跑
     if (p.air) { if (!p.air.ghost) this.updateAir(p, now); else if (p.fs) this.updateGrab(p, now, false); else p.air = null; return; }
+
+    // --- V0.9.4（品牌經理）：技能施放中（伸手、舉錘、衝鋒連錘、落地後的硬直）：位置由伺服器決定，不會被擊退；被暈眩就中斷 ---
+    if (p.seq) { this.updateBrand(p, now, stunned); return; }
 
     // --- 擊退位移（不靠輸入，每個 tick 都算）。牆壁擋得住，不會被打進牆裡 ---
     if (p.kvx !== 0 || p.kvy !== 0) {
@@ -915,15 +941,18 @@ class Room {
           // 「無止境的飢餓」（V0.7.2）的攻擊範圍：近戰的距離（盾擊也是）乘上這一級的倍率
           if (s.bash) this.bashHit(p, s);
           // V0.9.2：連段的每一段可以有自己的傷害倍率（dmg）和多打多遠（range）——拳腳的第三下踢擊
-          else this.meleeArc(p, p.aim, (sw.range + (s.st.range || 0)) * p.hg.rangeMult + (p.pm ? p.pm.meleeRange : 0) + (ek ? ek.rangeAdd : 0), sw.arc + (s.st.arc || 0) + (ek ? ek.arcAdd : 0), s.hit, s.rw, (q, dir) => {
+          // V0.9.4：「保存神域」的攻擊範圍也乘在近戰的距離上；chase = 這一次揮擊（被動 oath 的釘子追擊每一次出手只觸發一次）
+          else this.meleeArc(p, p.aim, (sw.range + (s.st.range || 0)) * p.hg.rangeMult * (p.gd ? this.brandMods(p).range : 1) + (p.pm ? p.pm.meleeRange : 0) + (ek ? ek.rangeAdd : 0), sw.arc + (s.st.arc || 0) + (ek ? ek.arcAdd : 0), s.hit, s.rw, (q, dir) => {
             const before = q.hp + q.armor;
             this.damage(q, p, sw.damage * (s.st.dmg || 1) + (ek ? ek.damageAdd : 0), {
               kind: 'melee', w: s.w, dir, kb: sw.knockback * (s.st.kb || 1), stun: sw.stun + (s.st.stun || 0),
-              x: q.x, y: q.y, fin: !!s.st.fin
+              x: q.x, y: q.y, fin: !!s.st.fin, chase: s
             });
             if (ek && q.hp + q.armor < before) this.empowerHit(p, q, ek, now);    // 真的打到了（沒被無敵或盾完全擋掉）
           }, sw.damage * (s.st.dmg || 1) + (ek ? ek.damageAdd : 0));
         }
+        // V0.9.4：武器的 slam——判定結束時這一下一個人都沒打到，錘頭砸在地上，衝擊波沿著揮擊方向往前延伸
+        if (sw.slam && !s.bash && !s.slammed && s.evaluated && now >= s.hitTo - EPS) { s.slammed = true; if (!s.hit.size) this.groundSlam(p, s, sw, now); }
         if (now >= s.end) p.swing = null;
       }
     }
@@ -1037,6 +1066,7 @@ class Room {
   attackCd(p, w) {
     let s = p.pm ? p.pm.attackSpeed : 1;
     if (p.frz && w.type === 'gun') s *= p.frz.k.fireRate;
+    if (p.gd) s *= this.brandMods(p).attackSpeed;       // V0.9.4：「保存神域」的攻擊速度
     return s !== 1 ? w.cooldown / s : w.cooldown;
   }
 
@@ -1049,7 +1079,7 @@ class Room {
    */
   updateSkills(p, now, stunned) {
     const ks = this.kOf(p), cs = this.cOf(p);
-    if (p.fear || p.mute) { this.silence(p, now); p.kPressT[0] = p.kPressT[1] = p.kPressT[2] = -1; p.vPressT = -1; p.rPressT = -1; this.trySwap(p, now, stunned); return; }   // 混亂（V0.8）、被震懾（V0.9.2 恐嚇）：不能施放技能；換技能組不算施放
+    if (p.fear || p.mute || p.nl) { this.silence(p, now); p.kPressT[0] = p.kPressT[1] = p.kPressT[2] = -1; p.vPressT = -1; p.rPressT = -1; this.trySwap(p, now, stunned); return; }   // 混亂（V0.8）、被震懾（V0.9.2 恐嚇）：不能施放技能；換技能組不算施放
     if (p.focus && (stunned || now >= p.focus.until || ks.indexOf('headshot') < 0)) this.endFocus(p, stunned ? 2 : 1);
     if (p.sk === 1) { this.updateCharge(p, now, stunned, ks); return; }
     if (p.chold) { this.updateCharHold(p, now, stunned); return; }
@@ -1157,6 +1187,7 @@ class Room {
     p.kvx = 0; p.kvy = 0;
     p.x = a.x0 + (a.x1 - a.x0) * k; p.y = a.y0 + (a.y1 - a.y0) * k;
     if (k < 1) return;
+    if (a.vault) { this.brandLand(p, a, now); return; }      // V0.9.4：高舉巨錘躍起的落地衝擊（server/brandmgr.js）
     if (a.fly) {                                       // 角色的飛行（紅翼蝠王）：飛到了就落地，不造成傷害
       p.air = null; p.x = a.x1; p.y = a.y1; p.hFrom = this.tick; p.moving = false;
       p.lockUntil = Math.max(p.lockUntil, now + (a.recover || 0));
@@ -1197,7 +1228,7 @@ class Room {
   updateFlight(p, now, stunned) {
     const f = p.chr.flight;
     if (p.fPressT < 0) return;
-    if (!f || p.fear || p.mute || now - p.fPressT > CFG.SKILL_BUFFER) { p.fPressT = -1; return; }     // 混亂中（V0.8）、被震懾（V0.9.2）飛不起來
+    if (!f || p.fear || p.mute || p.nl || now - p.fPressT > CFG.SKILL_BUFFER) { p.fPressT = -1; return; }     // 混亂中（V0.8）、被震懾（V0.9.2）飛不起來
     if (stunned || p.sk !== 0 || p.chold || now < p.lockUntil || now < p.fcd) return;       // 冷卻由伺服器計時
     if (p.chr.passive) {                                 // 「擁有血宴時」才能飛
       const have = p.bf ? p.bf.n : 0, need = Math.max(f.need, f.cost);
@@ -1240,6 +1271,7 @@ class Room {
     if (q.focus) this.endFocus(q, 2);
     if (q.chold) this.cancelCharHold(q, now, false);
     if (q.hw) this.cancelHurl(q, now, false);
+    if (q.seq) this.brandEnd(q, 2);                      // V0.9.4：施放到一半的技能
     q.dash = null;
   }
 
@@ -1288,6 +1320,7 @@ class Room {
     p.kvx = 0; p.kvy = 0; p.swing = null;
     if (q.fs) this.endGrab(q, 2);                        // 他正壓著別人：那個人先被放開
     q.grabbedBy = p.id;
+    q.nl = null;                                         // V0.9.4：被抓走，身上的釘子就碎了
     q.swing = null; q.blocking = false; q.reloadEnd = 0; q.firePressT = -1;
     this.interrupt(q, now);
     q.kvx = 0; q.kvy = 0; q.moving = false; q.sprinting = false;
@@ -1502,6 +1535,7 @@ class Room {
     if (CARRION_KINDS[k.kind]) return this.startCarrion(p, slot, k, now, ev);  // 食腐者之王的侵蝕風暴、即死年（V0.9.1）
     if (k.kind === 'rite') return this.startRite(p, slot, k, now, ev);       //              莊嚴儀式：先蓄力
     if (k.kind === 'assault') return this.startAssault(p, slot, k, now, ev); // 狼之時刻的暗黑強襲（V0.9.2）：找不到目標就不發動、不進冷卻
+    if (Brand.BRAND_KINDS[k.kind]) return this.startBrand(p, slot, k, now, ev);  // 品牌經理的四種技能（V0.9.4，server/brandmgr.js）
     if (k.kind === 'heal' && p.hp >= p.maxHp) { ev(0, 0); return true; }
     if (k.kind === 'bloodnight' && (!p.bf || p.bf.n < k.cost)) { ev(0, k.cost - (p.bf ? p.bf.n : 0)); return true; }   // 層數不夠就不發動、不進冷卻
     if (k.kind === 'transfuse' && (!p.bf || p.bf.n < k.minCost)) { ev(0, k.minCost - (p.bf ? p.bf.n : 0)); return true; }
@@ -1979,10 +2013,11 @@ class Room {
   // 角色狀態（快照每位玩家那一列的第 9 欄）：有「血之歡喜」的角色是增益、減益的位元；其他角色是下面這幾個位元
   //   2 = 專屬武器擲出去了還沒回來、4 = 進食中、第 3~5 位 =「無止境的飢餓」第幾級（V0.7.2；V0.6 的 1 =「殺夠多人生命上限加成」併進這裡，1 不再用）
   //   V0.8（巫妖這一類）：第 6 位 = 現在是第二套技能組、第 7 位 = 陰影還在
+  //   V0.9.4：第 20 位 = 被釘子釘住（任何角色，連有「血之歡喜」的也是）、第 21~22 位 =「保存神域」幾層、第 23~26 位 = 釘子追擊幾次（CHARS.brandBits）
   charBits(p) {
-    if (p.bf) return p.bf.mask;
+    if (p.bf) return p.bf.mask | this.brandBits(p);
     return (p.thrown ? 2 : 0) | (p.eat ? 4 : 0) | (Math.min(p.hl, CHARS.hungerMax) << CHARS.hungerShift) |
-      (p.gi ? 1 << CHARS.setShift : 0) | (p.sh && p.sh.up ? CHARS.shadeBit : 0);
+      (p.gi ? 1 << CHARS.setShift : 0) | (p.sh && p.sh.up ? CHARS.shadeBit : 0) | this.brandBits(p);
   }
 
   // ------------------------------------------------------------------ 角色被動「血之歡喜」與角色技能「永恆血夜」（V0.5，數字都在 shared/characters.js）
@@ -3267,6 +3302,7 @@ class Room {
     if (v.bn && !o.pure) mult *= v.bn.k.damageTaken;   // 永恆血夜施放中：受到的傷害倍率
     if (a && a !== v && a.buff && !o.pure) mult *= a.buff.dealt;          //                 造成的傷害倍率
     if (a && a !== v && a.wt && !o.pure && now < a.wt.until) mult *= Math.max(0.1, 1 - a.wt.dealt * a.wt.n);     // 攻擊者身上的凋零（V0.9.1）：造成的傷害降低
+    if (a && a !== v && a.gd > 0 && !o.pure) mult *= this.brandMods(a).damage;                                    // 攻擊者的「保存神域」（V0.9.4）：造成的傷害提高
     // 暴擊：伺服器擲骰。技能、抓取與爆炸不會暴擊。
     if (o.forceCrit && a && a !== v) {                         // 瞄準眉心：不擲骰，一定暴擊（房間關掉暴擊也一樣，這是技能本身的效果）
       crit = 1;
@@ -3326,7 +3362,7 @@ class Room {
       } else if (lz > 0) a.lz = 0;
     }
     if (!v.grabbedBy) {
-      if (kb) { v.kvx += Math.cos(o.dir) * kb; v.kvy += Math.sin(o.dir) * kb; }
+      if (kb && !v.nl) { v.kvx += Math.cos(o.dir) * kb; v.kvy += Math.sin(o.dir) * kb; }      // 被釘子釘住的人（V0.9.4）不會被擊退
       if (stun > 0) { v.stunUntil = Math.max(v.stunUntil, now + stun); this.breakCombo(v); }
     }
     if (dmg > 0 && o.kind !== 'bullet' && !o.noflinch) v.flinchUntil = now + CFG.FLINCH_TIME * (rs ? rs.flinch : 1);    // 受擊硬直：短暫減速，不鎖操作
@@ -3357,6 +3393,8 @@ class Room {
     // V0.9.1（食腐者之王）：真的打到人就凋零（普攻、跳過去的雷電一層；技能照 o.wither）；即死年的倒數期間打中區域內的人，倒數縮短
     if (dealt > 0 && a && a !== v && a.chr.wither && v.hp > 0) { const wn = o.wither !== undefined ? o.wither : (o.kind === 'bullet' ? 1 : 0); if (wn > 0) this.applyWither(v, a, wn, now); }
     if (dealt > 0 && a && a !== v && !o.nodoom && this.zones.length && a.chr.allSkills.some(k => k && k.kind === 'doom')) this.doomCut(a, v, now);
+    // V0.9.4：攻擊者的被動 oath——這一次攻擊（o.chase 是那一次攻擊的記號）第一次真的打到人，就追加釘子追擊
+    if (dealt > 0 && o.chase && a && a !== v && a.ob > 0) this.oathChase(a, v, o.chase, now);
     if (v.hp <= 0) this.kill(v, a, o);
     if (lk) this.shareLink(lk, v, dealt);
     return res;
@@ -3383,6 +3421,8 @@ class Room {
     v.hb = 0; v.hbz = 0;                                 // 硬血甲冑（V0.8.1）沒了
     v.wt = null;                                         // 身上的凋零（V0.9.1）
     v.rd = null; v.mute = null; v.wuUntil = 0;           // V0.9.2：可以再衝的時間、身上的震懾
+    if (v.seq) this.brandEnd(v, 1);                      // V0.9.4：施放到一半的技能結束；身上的釘子、兩個被動的層數清掉（死亡後重置）
+    v.nl = null; v.gd = 0; v.ob = 0;
     this.corpses.push({ id: v.id, x: Math.round(v.x), y: Math.round(v.y), t: now });      // 屍體（V0.9.1 血肉回收吸得到）
     if (this.corpses.length > CORPSE_MAX) this.corpses.shift();
     if (v.bf) { v.bf.n = 0; v.bf.acc = 0; v.bf.stage = 0; v.bf.force = 0; v.bf.keep = 0; v.bf.last = now; this.syncFeast(v, false, true); }      // 死亡後層數歸零，增益、減益一起清掉（「杯中滿溢」也是）
@@ -3413,6 +3453,7 @@ class Room {
       const kh = a.alive && a.bf ? Math.min(a.maxHp - a.hp, Math.round(a.bf.P.killHeal || 0)) : 0;
       if (kh > 0) { a.hp += kh; this.events.push(['kh', a.id, kh]); }
       if (a.alive && a.chr.devour) this.devourKill(a, v, now);      // 擊殺者的被動：把對方吃掉
+      if (a.alive && a.chr.domain && a.chr.domain.kill > 0) this.brandGain(a, a.chr.domain.kill, 2);      // 擊殺者的被動 domain（V0.9.4）：多一層「保存神域」
     }
     // 掉落：一個彈藥包（V0.7 起武器跟著角色走，不會掉）
     if (IT.dropOnDeath.ammo && !v.zb && this.pickups !== false && this.pickups !== 'melee' && this.mode.guns !== false) {
@@ -3515,6 +3556,7 @@ class Room {
     this.bullets.length = 0; this.grenades.length = 0; this.smokes.length = 0; this.collapses.length = 0; this.fogs.length = 0; this.spears.length = 0; this.frosts.length = 0;
     this.zones.length = 0; for (const g of this.links.slice()) this.endLink(g);
     this.globs.length = 0; this.mists.length = 0;
+    this.brandClear();                        // 釘雨、衝擊波、釘子追擊（V0.9.4）
     if (this.horde) this.horde.reset();       // 場上的喪屍清掉（V0.9）
     if (this.brood) this.brood.clear();       // 召喚物（V0.9.1）
     this.corpses.length = 0;
@@ -3625,6 +3667,14 @@ class Room {
       case 'zc': return e[1] === p.id || this.near(p, e[2][0], e[2][1], R + 100);      // 雷電跳躍：第一個點附近
       case 'rc': case 'sv': return e[1] === p.id || this.near(p, e[2], e[3], R + 100); // 吸收屍體、召喚物崩散：以位置為準
       case 'al': case 'dy': return e[1] === p.id || this.near(p, e[3], e[4], R + 160); // 祭壇、即死年結算：以位置為準
+      // ---- V0.9.4（品牌經理）：gd / ob 是以玩家為中心的事件，走最下面那一條 ----
+      case 'tg': return e[1] === p.id || e[9] === p.id || this.near(p, e[3], e[4], R + 100);      // 預警：以位置為準（跟著某個人的那一種，那個人一定收得到）
+      case 'sq': return e[1] === p.id || this.near(p, e[2], e[3], R + 100);                      // 砸地的衝擊波：以位置為準
+      case 'nl': case 'np': {                             // 釘子追擊（主人、目標）、被釘住（被釘的人、釘他的人）：兩邊和附近的人
+        if (e[1] === p.id || (e[0] === 'nl' ? e[2] : e[3]) === p.id) return true;
+        const nq = this.byId.get(e[0] === 'nl' ? e[2] : e[1]);
+        return !nq || this.near(p, nq.x, nq.y, R);
+      }
       case 'mk': case 'mkx': {                            // 刻下、引爆咒印：被刻的人、刻的人、附近的人
         if (e[1] === p.id || e[2] === p.id) return true;
         const mq = this.byId.get(e[1]);
@@ -3749,6 +3799,10 @@ class Room {
       if (p.mute) msg.me.mu = Math.max(0, r2(p.mute.until - now));
       if (p.rd) msg.me.dg = [p.rd.uid, p.rd.until === Infinity ? 0 : Math.max(0, r2(p.rd.until - now)), p.rd.left];
       if (p.chr.rally) { msg.me.ry = Math.max(0, p.chr.rally.uses - p.ry); if (now < p.wuUntil) msg.me.wu = r2(p.wuUntil - now); }
+      // V0.9.4（品牌經理這一類）：gd「保存神域」幾層、ob「漆黑之神的加護」幾層、mh 現在的生命上限；nd 自己被釘住還剩幾秒
+      if (p.chr.domain) { msg.me.gd = p.gd; msg.me.mh = p.maxHp; }
+      if (p.chr.oath) msg.me.ob = p.ob;
+      if (p.nl) msg.me.nd = Math.max(0, r2(p.nl.until - now));
       if (p.wt && now < p.wt.until) msg.me.wt = [p.wt.n, Math.max(0, r2(p.wt.until - now)), Math.round(p.wt.dealt * p.wt.n * 100), Math.round(p.wt.slow * p.wt.n * 100)];   // 自己身上的凋零（V0.9.1）：[幾層, 還剩幾秒, 傷害 −%, 移速 −%]
       // 角色的飛行：fc 冷卻還剩幾秒（沒有飛行的角色、不能用技能的模式不送）
       if (p.chr.flight && this.mode.skills !== false) msg.me.fc = Math.max(0, r2(p.fcd - now));
@@ -3866,6 +3920,8 @@ class Room {
         if (Number.isInteger(d.n) && d.n >= 0) p.ry = d.n;
         if (Number.isFinite(d.wu)) p.wuUntil = d.wu > 0 ? now + d.wu : 0;
         break;
+      // ---- V0.9.4（品牌經理）：domain / oath / nail，說明在 server/brandmgr.js 的 debugBrand ----
+      case 'domain': case 'oath': case 'nail': this.debugBrand(p, d); break;
       case 'armor': if (Number.isFinite(d.v)) p.armor = d.v; break;
       case 'noinvuln': p.invulnUntil = 0; break;
       case 'cd0': p.cd = zeroCd(); p.ccd = this.zeroCcd(p); p.fcd = 0; p.thrNext = 0; p.grabImmuneUntil = 0; break;
@@ -3901,6 +3957,7 @@ class Room {
         p.mk = null; p.dim = null; p.fear = null; p.xPressT = -1; p.vPressT = -1; p.setAt = 0;
         p.wt = null; p.rcAt = 0;                          // V0.9.1：凋零、血肉回收
         p.rd = null; p.ry = 0; p.wuUntil = 0; p.mute = null;   // V0.9.2：可以再衝、熱身完畢、震懾
+        this.brandClear(p); this.brandSpawn(p);           // V0.9.4：自己放的釘雨、衝擊波、釘子收掉；兩個被動回到剛出生的層數
         if (this.brood) for (const z of this.brood.pool) if (z.alive && z.mo === p.id) this.brood.crumble(z, 0);
         if (p.gi) { p.gi = 0; this.syncSkills(p); }
         p.sh = p.chr.shade && p.alive ? this.newShade(p) : null;
@@ -4043,9 +4100,14 @@ class Room {
       altar: this.zones.filter(z => z.kind === ZONE.ALTAR).map(z => ({ id: z.id, o: z.ctx.o, x: z.x, y: z.y, up: !!z.up, left: z.until - now })),
       // V0.9.2（狼之時刻）
       rd: p.rd ? { left: p.rd.left, t: p.rd.until - now, uid: p.rd.uid } : null, ry: p.ry, wu: Math.max(0, p.wuUntil - now), mute: p.mute ? p.mute.until - now : 0,
-      ghost: !!(p.air && p.air.ghost), lock: Math.max(0, p.lockUntil - now), chain: p.chainStep
+      ghost: !!(p.air && p.air.ghost), lock: Math.max(0, p.lockUntil - now), chain: p.chainStep,
+      // V0.9.4（品牌經理）：gd、ob、chase、nl、seq、vault、hails、rifts、nails
+      ...this.debugBrandState(p)
     };
   }
 }
+
+// V0.9.4：把 server/brandmgr.js 的函式加到 Room.prototype 上（品牌經理這一類角色的被動與技能）
+Brand.install(Room, { EPS, DASH_STEP, angDiff, normAngle, r1, r2, uidOf, cdKey, skillW, charW });
 
 module.exports = { Room, STATE, KIND };

@@ -41,6 +41,7 @@
 
       <div id="hud-feed"></div>
       <div id="hud-toast"></div>
+      <div id="hud-banner"><div class="who" id="hud-banner-who"></div><div class="name" id="hud-banner-name"></div><div class="en" id="hud-banner-en"></div></div>
       <div id="hud-combo"></div>
       <div id="hud-net" class="panel hidden">連線中斷，正在重新連線…</div>
 
@@ -62,6 +63,11 @@
         <div id="hud-rally" class="hidden">
           <div class="row"><canvas id="hud-rally-icon" width="12" height="12"></canvas><span class="lbl" id="hud-rally-name">熱身完畢</span><span id="hud-rally-note"></span></div>
           <div class="bar thin"><i id="hud-rally-bar"></i></div>
+        </div>
+        <div id="hud-brand" class="hidden">
+          <div class="row"><canvas id="hud-brand-icon" width="12" height="12"></canvas><span class="lbl" id="hud-brand-name">保存神域</span><span id="hud-brand-pips"></span><span id="hud-brand-note"></span></div>
+          <div class="row oath"><canvas id="hud-oath-icon" width="12" height="12"></canvas><span class="lbl" id="hud-oath-name">漆黑之神的加護</span><b id="hud-oath-num">0</b><span id="hud-oath-note"></span></div>
+          <div class="bar thin"><i id="hud-oath-bar"></i></div>
         </div>
         <div id="hud-wither" class="hidden">
           <div class="row"><canvas id="hud-wither-icon" width="12" height="12"></canvas><span class="lbl">凋零</span><b id="hud-wither-n">0</b><span id="hud-wither-note"></span></div>
@@ -212,6 +218,7 @@
   <script src="/shared/progress.js"></script>
   <script src="js/settings.js"></script>
   <script src="js/tall.js"></script>
+  <script src="js/knight.js"></script>
   <script src="js/sprites.js"></script>
   <script src="js/effects.js"></script>
   <script src="js/audio.js"></script>
@@ -221,6 +228,7 @@
   <script src="js/hud.js"></script>
   <script src="js/touch.js"></script>
   <script src="js/lobby.js"></script>
+  <script src="js/gilded.js"></script>
   <script src="js/render.js"></script>
   <script src="js/game.js"></script>
 </body>
