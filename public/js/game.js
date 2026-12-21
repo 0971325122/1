@@ -81,8 +81,8 @@
     return act === ACT.CHAR_CAST ? C.skillOfKind(c, 'bloodnight') : (act === ACT.CHAR_WIND ? C.windSkill(c) : (act === ACT.CHAR_HOLD ? C.holdSkill(c) : null));
   }
   function blunt(Wp) { return !!Wp && Wp.type === 'melee' && Wp.knockback >= 200; }     // 鈍器：打中時多一圈白色衝擊
-  // 高個子角色（V0.9.2，48×48 的圖、位置在腳底）：打在身上的特效畫在胸口的高度
-  function chestUp(id) { return charOfId(id).look.tall ? 15 : 0; }
+  // 高個子角色（48×48 的圖）：打在身上的特效要往上移幾個像素。V0.9.2 的圖是斜上方看的（位置在腳底，15）；V0.9.3 起是俯視（位置在身體正中間，PA.Tall.UP = 0）
+  function chestUp(id) { return charOfId(id).look.tall && PA.Tall ? PA.Tall.UP : 0; }
   // 「無止境的飢餓」（V0.7.2，溫迪戈）：這個人目前第幾級（在快照的角色狀態裡；沒有這個被動的角色是 0）
   function hungerLvOf(e) { return PA.CHARACTERS.hungerOfBits(charOfId(e.id), e.ps || 0); }
   // 這位玩家的「超速進擊」設定（盾擊的時間、距離）；角色沒有就用預設值
@@ -230,7 +230,7 @@
     var crit = !!e[10], combo = e[11] || 0, absorbed = e[12] || 0, fin = !!e[13], me = Net.myId;
     var v = V(id), Wd = W[hw] || null, type = Wd ? Wd.type : '', skill = type === 'skill' ? Wd.skill : '';
     var vp0 = posOf(id);
-    if (vp0 && Math.abs(hy - vp0.y) < 6 && Math.abs(hx - vp0.x) < 6) hy -= chestUp(id);      // 高個子角色（V0.9.2）被打中：特效畫在胸口，不是腳底
+    if (vp0 && Math.abs(hy - vp0.y) < 6 && Math.abs(hx - vp0.x) < 6) hy -= chestUp(id);      // 高個子角色的圖不是俯視的話：特效畫在胸口，不是腳底（俯視 = 0）
     var mine = id === me || att === me, seen = FX.seen(hx, hy), av = att ? V(att) : null;
 
     if (res === 3) {                                    // 重生無敵：只冒藍色火花
@@ -839,7 +839,7 @@
         p = posOf(id); v = V(id); v.rallyT = t; v.rallyDur = e[3] || 1;
         if (p && !quiet) {
           FX.rally(p.x, p.y);
-          if (FX.seen(p.x, p.y)) FX.number(p.x, p.y - 36, (charOfId(id).rally || {}).name || '不倒', '#ffe08a', 1.2);
+          if (FX.seen(p.x, p.y)) FX.number(p.x, p.y - 22, (charOfId(id).rally || {}).name || '不倒', '#ffe08a', 1.2);
           Audio.play('charged', p.x, p.y, undefined, id === me ? 1 : 0.7); Audio.play('slam', p.x, p.y, undefined, id === me ? 0.7 : 0.4);
         }
         if (id === me) { HUD.toast(((charOfId(id).rally || {}).name || '不倒') + '！生命回到 ' + e[2] + '，無敵 ' + e[3] + ' 秒', '#ffe08a'); FX.shake(6, 0.3); FX.hitstop(0.08); FX.slowmo(0.2); }
@@ -1236,7 +1236,7 @@
         FX.kickSweep(e.x + Math.cos(a) * kr, e.y + Math.sin(a) * kr, a);
       } else {
         FX.arc(follow, a - v.swingSide * 0.5, a + v.swingSide * 0.15, r + 1, sw.active + 0.07, '#c9a8ff', 2);
-        FX.sparks(e.x + Math.cos(a) * (r - 1), e.y + Math.sin(a) * (r - 1) - 6, a, 2, '#f4f4ec');
+        FX.sparks(e.x + Math.cos(a) * (r - 1), e.y + Math.sin(a) * (r - 1), a, 2, '#f4f4ec');
       }
       return;
     }

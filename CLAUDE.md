@@ -23,6 +23,7 @@
 - V0.9：新模式「喪屍模式」（合作 PvE、無盡波次；`VERSION` 0.9.0）。需求沒寫的數字列給使用者，使用者回「照這版定」；使用者說「PUSH」後 commit（`9ce85b4`）並 push，2026-12-19 部署到 Render。`/healthz` 回報 0.9.0、資料庫結構版本 8；主頁、`/?solo`、`/solo/sim.js` 回 200，線上的 23 個靜態檔（index.html、css、js、shared）和 commit 裡的一樣，`/api/leaderboard?sort=wave` 回應正常（用 Node 抓下來比對，沒有開瀏覽器）。這一行是部署後才補的，和 V0.9.1 一起 push。
 - V0.9.1：測試用角色「食腐者之王」（稱號「戰爭之神」；`VERSION` 0.9.1）。和利刃同一個開關、預設關閉。需求沒寫的數字列給使用者（`CHANGELOG.md` 的 V0.9.1 最後），使用者回「照定」（2026-12-19）；使用者說「Push」後 commit 並 push（2026-12-19）。
 - V0.9.2：角色「狼之時刻」（`VERSION` 0.9.2）——先做成測試用角色（和利刃同一個開關、預設關閉），之後會轉成正式角色。在分支 `claude/wolf-hour-c48fde`（worktree）製作，從 main 的 V0.9.1（`cd6ee1b`）開始（同一時間另一個對話在主資料夾做測試角色「血宴君王」，要併在狼之時刻後面；角色編號、武器代號、旗標位元、版本號可能撞在一起，我用掉的列在下面「角色「狼之時刻」」那一節）。需求沒寫的數字和細節（`CHANGELOG.md` 的 V0.9.2 最後）列給使用者後，使用者回「照定」（2026-12-22），**已確認**；commit 是 `15ba8d0`（角色本體）和 `ccfc1b8`（確認的紀錄）。使用者說「push」，問過要推到哪裡後選「推到 main 並部署」：2026-12-22 把這兩個 commit 快轉推到 GitHub 的 main（`cd6ee1b` → `ccfc1b8`），部署到 Render。`/healthz` 回報 0.9.2、資料庫結構版本 8；主頁、`/?solo`、`/solo/sim.js` 回 200，線上的 24 個靜態檔（index.html、css、js、shared；多了 `tall.js`）和 commit 裡的一樣，`/api/leaderboard?sort=wave` 回應正常（用 Node 抓下來比對，沒有開瀏覽器）；線上問 `caps` 回 `testChars: false`（預設看不到測試角色）、`codeSet: true`。推的時候沒有動主資料夾的本機 main（當時還停在 `cd6ee1b`、另一個對話正在用）。這一句是部署後才補的，只改文件所以沒有 push，等下一版一起推。
+- V0.9.3：狼之時刻的 48×48 角色圖重畫成俯視（`VERSION` 0.9.3）。V0.9.2 部署後使用者說「重畫人物，應該為俯視角」（2026-12-22）——V0.9.2 的圖是從斜上方看的全身，改成和其他角色一樣從正上方看；只改畫面，規則、數值、協定沒變。在同一個分支 `claude/wolf-hour-c48fde` 上做，commit 在 `8021beb`（V0.9.2 部署紀錄的文件 commit，還沒 push）後面。這一版製作端定的細節（大小、位置、顏色，`CHANGELOG.md` 的 V0.9.3 最後）**還沒跟使用者確認**；**還沒 push、還沒部署**（要等使用者開口）。另一個對話的「血宴君王」原本也用 0.9.2，併進來時版本號要再往後排。
 
 ## 線上與部署
 
@@ -60,11 +61,11 @@
   - 新 kind：`empower`／`transfuse`／`frenzy`。槍的新欄位：`noAmmo`、`stream`。武器代號 35 = 夜宴、36 = 流血；旗標 `EMPOWER`／`FRENZY`／`BLEED`。
 - 武器輪替模式 V0.7 拿掉（`shared/modes.js` 只留 `retired` 名字給舊紀錄）；近戰競技把角色的槍拿掉，一把都不剩給拳頭。地圖的武器刷新點留著但 `setupMap` 跳過。
 
-## 角色「狼之時刻」（V0.9.2，先做成測試用角色）
+## 角色「狼之時刻」（V0.9.2，先做成測試用角色；V0.9.3 角色圖改成俯視）
 
 - 使用者的原話在下面的「V0.9.2 需求（使用者原話）」。**先做成測試角色（和利刃一樣預設關閉），之後會轉成正式角色**，所以能力都寫成設定檔裡的通用欄位；轉正只要拿掉 `wolf` 的 `test: true`（電腦對手的 `ARCHETYPES` 要另外加）。
 - 需求沒寫的數字和細節是製作端定的，完整清單在 `CHANGELOG.md` 的 V0.9.2 最後（README 第 5 節「測試用角色：狼之時刻」也有一份）；列給使用者後，使用者回「照定」，**已確認**。
-- 合併時可能撞到的編號：角色編號 9（`wolf`）、武器代號 49（`brawl`）、旗標 `FL.MUTE` = 1073741824（第 30 位；第 31 位在位元運算裡是負數，沒用）、動作代號 `ACT.ASSAULT` = 18、`VERSION` 0.9.2、外觀的 `HEADS` 第 11 個 `'wolf'`、事件名 `mu`／`ry`、快照 `me.mu`／`dg`／`ry`／`wu`、玩家欄位 `rd`／`ry`／`wuUntil`／`mute`、測試指令 `mute`／`rally`、武器圖調色盤的 `M`。
+- 合併時可能撞到的編號：角色編號 9（`wolf`）、武器代號 49（`brawl`）、旗標 `FL.MUTE` = 1073741824（第 30 位；第 31 位在位元運算裡是負數，沒用）、動作代號 `ACT.ASSAULT` = 18、`VERSION` 0.9.2 和 0.9.3（V0.9.3 是角色圖重畫）、外觀的 `HEADS` 第 11 個 `'wolf'`、事件名 `mu`／`ry`、快照 `me.mu`／`dg`／`ry`／`wu`、玩家欄位 `rd`／`ry`／`wuUntil`／`mute`、測試指令 `mute`／`rally`、武器圖調色盤的 `M`。
 - 資料：
   - `shared/characters.js` 的 `wolf`（編號 9）。新的通用欄位：被動 `pierce`（`armor` 無視護甲、`shield` 無視盾牌、`noStun` 不會被暈眩）、`rally`（`uses`／`heal`／`invuln`：致命傷害時不會死）；技能 kind `intimidate`（恐嚇）、`assault`（暗黑強襲，`total` = 連擊一共幾秒，`build()` 算的）；`dash` 的 `again`／`againWindow`（連衝）、`shadow`；外觀 `tall`（48×48 的圖）、`head: 'wolf'`、`shirt`／`vest`／`vestTrim`／`pants`／`cig`／`pockets`。
   - `shared/weapons.js` 的 `brawl`（拳腳，武器代號 49）；近戰連段每一段多 `dmg`／`range`／`cd`／`kick`；武器的 `body`（動作畫在角色圖裡）；`ACT.ASSAULT`（18，`moveMods` 當作不能動）。`shared/config.js` 的 `FL.MUTE`。
@@ -78,11 +79,14 @@
   - `server/bots.js`：`charSkillMove` 的 `intimidate`／`assault`，再衝的那一次不用等冷卻。
 - 協定：新事件 `mu`（被震懾）、`ry`（熱身完畢發動）；暗黑強襲的 `cs`（階段 1 多出發點和落點、階段 6 = 沒目標、階段 2 = 結束）；超速再衝的那一次 `cs` 階段 1 的數字是 1；`me.mu`／`dg`／`ry`／`wu`。
 - 畫面：
-  - `public/js/tall.js`（新，`PA.Tall`）：48×48 的高個子角色圖。把身體拆成立體的形狀（`capsule`／`ball`／`column`／`dot`），照 `poseOf()` 擺好姿勢，朝 8 個方向投影、打光、描框；只算像素不碰 canvas，Node 也能載入（測試用）。16 個姿勢在 `POSE`。`index.html` 要在 `sprites.js` 前面載入它。
-  - `sprites.js`：`genTallSheet`（回傳多 `tall`、`ax`／`ay`、`cig`、`head`、`dark` 黑影）、`drawWolfDown`（倒地和屍體）、`charPortrait`／`drawChar` 的高個子分支、武器圖 49、圖示 `passive:pierce`／`passive:rally`／`ckind:intimidate`／`ckind:assault`／`weapon:brawl`。
-  - `render.js`：`tallPose`（挑姿勢）、`drawMute`、`liftOf` 的高個子（26）、`drawPlayer` 的 `tall`／`up`／`shadowForm`；`drawWeapon` 遇到 `body` 的武器直接不畫。
+  - `public/js/tall.js`（新，`PA.Tall`）：48×48 的高個子角色圖。把身體拆成立體的形狀（`capsule`／`ball`／`dot`／`line`），照 `poseOf()` 擺好姿勢，朝 8 個方向投影、打光、描框；只算像素不碰 canvas，Node 也能載入（測試用）。16 個姿勢在 `POSE`。`index.html` 要在 `sprites.js` 前面載入它。
+    - **V0.9.3 起是俯視**（使用者要求）：`TILT` = 0（從正上方投影；V0.9.2 是 58°、從斜上方看的全身）、`AX`／`AY` = 24（玩家的位置在格子正中間 = 肩膀的中心；V0.9.2 在腳底）、`SC` 1.4。輸出多了 `UP`（身上的特效往上移幾個像素，0）、`LIFT`（血條抬高，8）、`RING`（身邊的圈，15），`render.js`／`game.js` 照這三個數字畫，所以之後要再換視角只要改 `tall.js`。
+    - 一身黑的角色從上面看很容易糊成一團，這一版調過的重點：夾克畫成偏藍的深灰（`look.coat` `#3a3c4b`）、狼頭深炭灰、鬃毛最黑；頭（`pid` 15、16）的邊描深一點；背心和襯衫的顏色標 `ns`（不被內框壓暗）；明暗的門檻（`T_LIGHT`／`T_DARK`）調到大部分是中間那一階。
+    - 檢查用的小工具（都在這次對話的暫存資料夾，沒有進 repo）：把圖集寫成放大的 PNG、把每個像素屬於哪一節印成字元圖、列出碰到格子邊或畫出來一樣的格子。要重做的話照 `PA.Tall.build(look)` 的回傳自己寫就好。
+  - `sprites.js`：`genTallSheet`（回傳多 `tall`、`ax`／`ay`、`up`／`ring`、`cig`、`head`、`dark` 黑影）、`drawWolfDown`（倒地和屍體）、`charPortrait`（取中間 24×24）／`drawChar`（身體正中間對著框的正中間，倍率照框的大小算）的高個子分支、武器圖 49、圖示 `passive:pierce`／`passive:rally`／`ckind:intimidate`／`ckind:assault`／`weapon:brawl`。
+  - `render.js`：`tallPose`（挑姿勢）、`drawMute`、`liftOf` 的高個子（`PA.Tall.LIFT`，V0.9.3 是 8；V0.9.2 是 26）、`drawPlayer` 的 `tall`／`up`（V0.9.3 是 0）／`shadowForm`；`drawWeapon` 遇到 `body` 的武器直接不畫。
   - `effects.js`：`smokeWisp`、`shadowTrail`／`shadowBurst`／`shadowDash`、`roar`、`muteHit`、`assaultHit`、`kickSweep`、`rally`／`rallyMote`；`ghost` 多了格子大小和位置的參數。
-  - `game.js`：`onAssault`、`mu`／`ry` 事件、`chestUp`（高個子被打中的特效畫在胸口）、`swingFx` 的拳腳、菸（`v.smokeAt`）；`hud.js`／`index.html`／`style.css`（`hud-rally`、技能格的 `again`）；`lobby.js`（兩個被動、兩種技能、連衝、踢擊的說明，高個子的預覽框放大）；`touch.js`（暗黑強襲放開才施放、`skillReach`）。
+  - `game.js`：`onAssault`、`mu`／`ry` 事件、`chestUp`（高個子被打中的特效往上移多少：`PA.Tall.UP`，俯視 = 0）、`swingFx` 的拳腳、菸（`v.smokeAt`）；`hud.js`／`index.html`／`style.css`（`hud-rally`、技能格的 `again`）；`lobby.js`（兩個被動、兩種技能、連衝、踢擊的說明，高個子的預覽框放大：96 和 56）；`touch.js`（暗黑強襲放開才施放、`skillReach`）。
 - 在瀏覽器看 48×48 的圖以外，也可以不開瀏覽器：`PA.Tall.build(look)` 的結果用 Node 寫成 PNG 放大來看（這一版就是這樣調的）。
 
 ## 測試用角色「食腐者之王」（V0.9.1）
@@ -212,7 +216,7 @@
 
 ## 測試
 
-- V0.9.2 起十七套加地圖檢查，多的是 `test/v092-wolf.js`（`npm run test:wolf`，27 項；最後兩項直接載入 `public/js/tall.js` 檢查 48×48 的圖）。前端煙霧測試照 `index.html` 的 `<script>` 載入，所以新加的 `tall.js` 不用另外登記。
+- V0.9.2 起十七套加地圖檢查，多的是 `test/v092-wolf.js`（`npm run test:wolf`，27 項；最後兩項直接載入 `public/js/tall.js` 檢查 48×48 的圖——V0.9.3 改成檢查俯視：位置在格子正中間、朝右和朝下是同一個輪廓轉 90 度、每個方向都看得到背心／金鍊／兩隻眼睛／菸頭、128 格都不一樣）。前端煙霧測試照 `index.html` 的 `<script>` 載入，所以新加的 `tall.js` 不用另外登記。
 - `v09-zombie.js` 的「單機的喪屍模式：電腦對手是隊友…不會互相打」偶爾不過：電腦對手被**自己的**手榴彈炸到（受害者和攻擊者是同一個人）也被那一項算成隊友互打。不是 V0.9.2 造成的（在 V0.9.1 的 commit `cd6ee1b` 上單獨跑 6 次也有 1 次不過）；遇到就單獨重跑 `npm run test:zombie`。這一項還沒修。
 - V0.9.2 整套（2026-12-22，Windows）：除了已知的 3 項（SIGTERM 正常關閉、重啟後資料還在、stderr 是空的）和上面那一項偶發的（那次整套跑剛好遇到，單獨重跑就過），其餘都過；項數是前面各套不變，加上狼之時刻 27。
 - V0.9.1 起十六套加地圖檢查，多的是 `test/v091-carrion.js`（`npm run test:carrion`，21 項）。`v09-zombie.js` 的版本檢查改成 0.9.x。V0.9.1 整套除了 Windows 上已知的 3 項，`v071-vampire.js` 的「電腦吸血鬼」那一項也偶爾不過（貼身沒換利爪；V0.9 的 commit 上單獨跑 20 次也有 5 次不過，不是這一版造成的），遇到就單獨重跑 `npm run test:vampire2`。
@@ -228,6 +232,12 @@
 - 伺服器每條連線每秒最多收 40 筆非輸入的訊息，超過的直接丟掉、不回應。測試一口氣送很多訊息（例如把每個武器代號各切一次）會讓後面的呼叫「伺服器沒有回應」；V0.8 武器代號變成 42 個時遇過，`v02-systems.js` 改成分批送。之後再加武器代號要留意。
 - `v02-combat.js` 的「施放者中途死亡：技能中止，目標只吃到已經發生的那幾下」靠固定等待 0.52 秒抓時機，整套一起跑時偶爾會不過（V0.4.2 遇過一次，單獨重跑兩次都過）。遇到就單獨重跑 `npm run test:combat`。
 - 原本三套瀏覽器測試（`test/browser-sim.js`、`test/touch-sim.js`、`test/solo-client.js`，要 jsdom、@napi-rs/canvas、Playwright）仍是 V0.2 規則，沒改寫也沒跑。
+
+## V0.9.3 需求（使用者原話）
+
+> 重畫人物，應該為俯視角
+
+- V0.9.2 部署之後，使用者直接在工作對話裡說的（2026-12-22）。沒有說大小、顏色等細節；製作端定的列在 `CHANGELOG.md` 的 V0.9.3 最後，**還沒確認**。
 
 ## V0.9.2 需求（使用者原話）
 
@@ -541,12 +551,13 @@
 
 ## 還沒驗證
 
+- V0.9.3（狼之時刻的俯視角色圖）：`test/v092-wolf.js` 27 項都過（最後兩項改成檢查俯視）。製作端在瀏覽器開單機模式（`/?solo&test`，電腦對手停住）看過：和吸血鬼、溫迪戈、巫妖並排比大小和畫法；遊戲裡 8 個方向的站姿、血條的位置、菸冒煙；三段連擊（出拳、踢腿露出褲管、把人踢退）；超速的黑影和紫圈；恐嚇（吼的姿勢、聲波、5 個人頭上的標記）；暗黑強襲（電光、黑影連打）；大廳的角色卡和說明裡的四張預覽；熱身完畢的金色法陣和火星（直接送一個 `ry` 事件給前端看特效的位置，不是真的被打到快死）。console 裡唯一的錯誤是製作端自己下的檢查指令打錯，不是遊戲的。**沒看的**：自己被打中時的閃白、被壓制和倒地時的樣子（那兩張小圖沒改）、觸控。**使用者還沒看過這一版**，製作端定的大小和顏色（`CHANGELOG.md` 的 V0.9.3 最後）還沒確認；還沒 push。
 - V0.9.2（狼之時刻）：自動測試新的 27 項都過。製作端在瀏覽器開單機模式（`/?solo&test`，電腦對手停住，位置和狀態用測試指令設）看過，console 沒有錯誤：
   - 大廳的角色卡（拳腳、三個技能、兩個被動）和說明（踢擊的數字、連衝、恐嚇、暗黑強襲、兩個被動），外觀預覽（一大三小）。
   - 遊戲裡 8 個方向的站姿（狼頭、鬃毛、金鍊、紫背心、棕褲、黑鞋、菸和菸頭的火光）、菸冒煙、血條和名字的位置（第一次看時血條壓在耳朵上，抬高過一次）。
   - 三段連擊（架式、左右拳、踢、紫色的弧、把吸血鬼踢退）、超速（黑影、殘影、撞人、連衝第二次）、恐嚇（法陣、聲波、4 個人頭上的標記、提示文字）、暗黑強襲（紫色電光、閃到身後、黑影連打、最後一腳踢飛、打完變回來）、熱身完畢（金色法陣、HUD 變成「這條命用掉了」）。
   - 倒地／屍體的小圖、頭像、武器圖示、技能和被動的圖示（技能圖示重畫過一次）。
-  - **沒有人實際玩過**：連線多人、手機觸控（只有前端煙霧測試）、平衡都沒驗證。48×48 斜上方看的全身圖，使用者看過預覽圖（`docs/screenshot-v092-wolf.png`）和清單後回「照定」，但還沒在遊戲裡和其他正上方看的角色擺在一起看過。
+  - **沒有人實際玩過**：連線多人、手機觸控（只有前端煙霧測試）、平衡都沒驗證。48×48 斜上方看的全身圖，使用者看過預覽圖和清單後回「照定」，部署後看了遊戲裡的樣子要求改成俯視（V0.9.3 重畫，見上一條）；這張圖原本沒在遊戲裡和其他正上方看的角色擺在一起看過。
 - V0.9.1：自動測試新的 21 項都過。製作端在瀏覽器開單機模式看過（電腦對手停住、一格一格推進截圖），console 沒有錯誤：
   - 大廳的角色卡（稱號、測試用、法術、三個技能、兩個被動）和說明（移動、群攻、三個技能的數字、兩個被動）。
   - 外觀：又高又瘦、層層的黑袍、長髮蓋臉、黑杖和杖頂的青光、紅青雷絲（第一版是一團黑，改窄改長過一次）。在暗的地面上還是很暗。

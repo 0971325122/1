@@ -500,7 +500,7 @@
  * 「無止境的飢餓」（V0.7.2，溫迪戈）：lv = 第幾級、grow = 這一級的體型倍率（再乘上 size；大到 1.45 倍以上格子變成 32×32）。一級比一級猙獰：
  *   1 面甲縫裡的光從冰藍變成血紅、面甲和胸口沾血；2 鹿角變長多一根分岔、鎧甲裂開透出暗紅的光；
  *   3 肩甲長出骨刺、眼睛的光變大；4 鹿角再分岔成一大叢、面甲下面咧開一排尖牙、裂縫的光變亮。
-   * 「狼之時刻」（V0.9.2）用的是另一種圖：look.tall = 48×48 的高個子角色圖（從斜上方看的全身），像素由 public/js/tall.js 算，
+   * 「狼之時刻」（V0.9.2）用的是另一種圖：look.tall = 48×48 的高個子角色圖（V0.9.3 起和其他角色一樣是從正上方看的，只是比較大、動作畫在圖裡），像素由 public/js/tall.js 算，
    *   這裡的 genTallSheet 只負責貼到 canvas 上、做全白和黑影兩張剪影。回傳的東西多了 tall、ax / ay（玩家的位置在格子裡的哪一點）、
    *   cig（菸頭的位置）、dark（黑影的樣子：超速、暗黑強襲用）；外套顏色固定，所以不分玩家顏色。
    */
@@ -817,7 +817,7 @@
       dd[k] = edge ? 138 : 14; dd[k + 1] = edge ? 92 : 10; dd[k + 2] = edge ? 200 : 24; dd[k + 3] = 255;
     }
     g.putImageData(img, 0, 0); gw.putImageData(wimg, 0, 0); gd.putImageData(dimg, 0, 0);
-    return { sheet: sheet, white: white, dark: dark, cell: n, tall: true, ax: T.ax, ay: T.ay, cig: T.cig, head: T.head, poses: T.poses };
+    return { sheet: sheet, white: white, dark: dark, cell: n, tall: true, ax: T.ax, ay: T.ay, up: T.up || 0, ring: T.ring || 15, cig: T.cig, head: T.head, poses: T.poses };
   }
 
   // 高個子角色（狼之時刻）倒在地上的樣子：屍體和被壓制共用，頭朝右。黑夾克、紫背心、棕褲子、狼頭（兩隻耳朵、長鼻子）、往後攤開的鬃毛、金鍊
@@ -1197,10 +1197,9 @@
   function charPortrait(charId) {
     if (portraitCache[charId]) return portraitCache[charId];
     var C = PA.CHARACTERS, ch = C ? C.get(charId) : null, sh = PA.Sprites.char(0, ch ? ch.idx : 0), n = sh.cell || S, c, g;
-    if (sh.tall) {                                       // 高個子角色（V0.9.2）：只取頭和胸口那一塊（20×20），整個人縮進小圖示會糊掉
-      var hp = (sh.head && sh.head[2] && sh.head[2][0]) || [n >> 1, 8];
-      c = mk(20, 20); g = ctxOf(c);
-      g.drawImage(sh.sheet, Math.max(0, hp[0] - 10), 2 * n + Math.max(0, hp[1] - 3), 20, 20, 0, 0, 20, 20);
+    if (sh.tall) {                                       // 高個子角色（48 格）：只取中間那一塊（24×24：頭、肩膀、鼻子），整格縮進小圖示會糊掉
+      c = mk(24, 24); g = ctxOf(c);
+      g.drawImage(sh.sheet, sh.ax - 12, 2 * n + sh.ay - 12, 24, 24, 0, 0, 24, 24);
       return (portraitCache[charId] = c);
     }
     c = mk(n, n); g = ctxOf(c);
@@ -1231,14 +1230,10 @@
     var g = canvas.getContext('2d'), Wc = canvas.width, Hc = canvas.height, C = PA.CHARACTERS;
     var ch = C ? C.get(charId) : null, sh = PA.Sprites.char(colorIdx || 0, ch ? ch.idx : 0, lv || 0), sheet = sh.sheet, n = sh.cell || S;
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, Wc, Hc); g.imageSmoothingEnabled = false;
-    if (sh.tall) {                                       // 高個子角色（V0.9.2，48 格）：人在格子裡大約是寬 22、高 36，照框的高度挑整數倍，腳下一個影子
-      if (!scale && Hc < 88) {                           // 框太小放不下整個人（角色卡的 48 px）：放大 2 倍只畫頭和上半身
-        var hp2 = (sh.head && sh.head[dir === undefined ? 2 : dir] && sh.head[dir === undefined ? 2 : dir][pose || 0]) || [n >> 1, 8], bw = Wc >> 1, bh = Hc >> 1;
-        g.drawImage(sheet, (pose || 0) * n + Math.max(0, Math.min(n - bw, hp2[0] - (bw >> 1))), (dir === undefined ? 2 : dir) * n + Math.max(0, hp2[1] - 2), bw, bh, 0, 0, bw * 2, bh * 2);
-        return;
-      }
-      var kt = scale || Math.max(1, Math.floor(Hc / 44)), fx = (Wc - n * kt) >> 1, fy = Math.round(Hc / 2 - 23 * kt);
-      g.fillStyle = 'rgba(10,8,16,0.38)'; g.fillRect((Wc - 12 * kt) >> 1, fy + (sh.ay - 2) * kt, 12 * kt, 4 * kt);
+    if (sh.tall) {                                       // 高個子角色（48 格，俯視）：站著大約是 20×29（連鬃毛），照框的大小挑整數倍，身體正中間對著框的正中間
+      // 框比放大後的格子小也沒關係：格子四周是留給出拳、踢腿的空白，切掉的只有鬃毛的尾巴（角色卡的 48 px 框 = 放大 2 倍，看到中間 24×24）
+      var kt = scale || Math.max(1, Math.floor((Math.min(Wc, Hc) + 8) / 28)), fx = Math.round(Wc / 2 - sh.ax * kt), fy = Math.round(Hc / 2 - sh.ay * kt);
+      g.fillStyle = 'rgba(10,8,16,0.38)'; g.fillRect((Wc - 15 * kt) >> 1, (Hc >> 1) + 7 * kt, 15 * kt, 4 * kt);
       g.drawImage(sheet, (pose || 0) * n, (dir === undefined ? 2 : dir) * n, n, n, fx, fy, n * kt, n * kt);
       return;
     }

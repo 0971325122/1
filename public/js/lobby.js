@@ -508,7 +508,7 @@
     return sk;
   }
   // 角色的外觀預覽：放大的站姿（px = canvas 邊長）
-  // scale：指定放大倍率（不給就照框的大小算；V0.9.2 高個子角色的小圖用 1 倍才放得下整個人）
+  // scale：指定放大倍率（不給就照框的大小算）
   function charPreview(id, px, pose, dir, scale) {
     var c = document.createElement('canvas'); c.width = c.height = px; c.className = 'lb-char-cv';
     try { if (PA.Sprites && PA.Sprites.drawChar) PA.Sprites.drawChar(c, id, 0, pose || 0, dir, 0, scale); } catch (e) { /* 畫不出來就留空 */ }
@@ -517,8 +517,8 @@
   // 一個角色的完整說明：外觀（四個方向）、介紹、數值、專屬技能
   function charDetail(c) {
     var box = h('div', 'lb-char-detail'), looks = h('div', 'lb-char-looks'), info = h('div', 'lb-char-info');
-    var tallC = !!(c.look && c.look.tall);              // 高個子角色（V0.9.2，48 格的圖）：框放大一點才放得下整個人
-    [2, 0, 6, 4].forEach(function (dir, i) { add(looks, charPreview(c.id, i === 0 ? (tallC ? 96 : 64) : (tallC ? 48 : 32), i === 0 ? 0 : 2, dir, tallC && i ? 1 : undefined)); });
+    var tallC = !!(c.look && c.look.tall);              // 高個子角色（48 格的圖）：框放大一點才放得下整個人（連後面的鬃毛；96 = 放大 3 倍、56 = 2 倍）
+    [2, 0, 6, 4].forEach(function (dir, i) { add(looks, charPreview(c.id, i === 0 ? (tallC ? 96 : 64) : (tallC ? 56 : 32), i === 0 ? 0 : 2, dir)); });
     add(info, add(h('div', 'lb-codex-head'), h('b', null, c.name), c.title ? h('span', 'lb-title', '「' + c.title + '」') : null, c.en ? h('span', 'dim', c.en) : null, c.test ? h('span', 'lb-badge', '測試用') : null));      // 稱號（V0.9.1）
     if (c.desc) add(info, h('div', 'lb-desc', c.desc));
     add(info, statLine(charStats(c)));

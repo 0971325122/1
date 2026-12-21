@@ -414,7 +414,7 @@
       for (var i = 0; i < 14; i++) { var a = rnd(0, 6.28), sp = rnd(20, 70); spawn('dust', x, y, Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.5, 1), 3, Math.random() < 0.5 ? '#b4b7c0' : '#8a8d98', true); }
     },
     // 超速衝刺的殘影。sheet 是角色圖集，sx/sy 是這一格在圖集裡的位置。
-    // n / ax / ay：格子邊長、玩家的位置在格子裡的哪一點（V0.9.2 高個子角色是 48 格、位置在腳底；不給 = 16 格、位置在正中間）；dur：留多久
+    // n / ax / ay：格子邊長、玩家的位置在格子裡的哪一點（高個子角色是 48 格，位置照圖集給的 ax / ay；不給 = 16 格、位置在正中間）；dur：留多久
     ghost: function (sheet, sx, sy, x, y, n, ax, ay, dur) {
       if (!seen(x, y)) return;
       var gh;
@@ -441,14 +441,14 @@
     shadowTrail: function (x, y, dir) {
       if (!seen(x, y)) return;
       var a = dir + Math.PI + rnd(-0.6, 0.6), sp = rnd(20, 80);
-      spawn('dust', x + rnd(-3, 3), y - rnd(2, 22), Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.2, 0.45), 4, Math.random() < 0.6 ? '#0e0a18' : '#2a1850', true);
-      if (q() > 0) spawn('arc', x + rnd(-3, 3), y - rnd(2, 24), Math.cos(a) * sp * 0.6, Math.sin(a) * sp * 0.6, rnd(0.15, 0.3), 3, '', false);
+      spawn('dust', x + rnd(-6, 6), y + rnd(-6, 6), Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.2, 0.45), 4, Math.random() < 0.6 ? '#0e0a18' : '#2a1850', true);
+      if (q() > 0) spawn('arc', x + rnd(-7, 7), y + rnd(-7, 7), Math.cos(a) * sp * 0.6, Math.sin(a) * sp * 0.6, rnd(0.15, 0.3), 3, '', false);
     },
     // 衝出去的那一下：腳下一圈紫光、往後噴一把黑影
     shadowBurst: function (x, y, dir) {
       if (!seen(x, y)) return;
       FX.ring(x, y, 3, 18, 0.2, ARCANE[2]); FX.ring(x, y, 2, 10, 0.14, '#ffffff');
-      for (var i = 0; i < 12; i++) { var a = dir + Math.PI + rnd(-0.9, 0.9), sp = rnd(40, 150); spawn(i & 1 ? 'arc' : 'dust', x, y - rnd(0, 20), Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.2, 0.45), 4, '#120d1e', true); }
+      for (var i = 0; i < 12; i++) { var a = dir + Math.PI + rnd(-0.9, 0.9), sp = rnd(40, 150); spawn(i & 1 ? 'arc' : 'dust', x + rnd(-5, 5), y + rnd(-6, 6), Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.2, 0.45), 4, '#120d1e', true); }
     },
     // 恐嚇：一聲低吼——幾圈紫色的聲波往外推到 r，身邊的塵土被震開
     roar: function (x, y, r) {
@@ -456,9 +456,9 @@
       if (!seen(x, y)) return;
       FX.ring(x, y, 6, r, 0.5, ARCANE[2]); FX.ring(x, y, 4, r - 3, 0.5, ARCANE[3]); FX.ring(x, y, 4, r * 0.78, 0.4, ARCANE[1]); FX.ring(x, y, 2, r * 0.78 - 3, 0.4, ARCANE[2]);
       FX.ring(x, y, 2, r * 0.5, 0.3, '#ffffff'); FX.ring(x, y, 8, r * 0.3, 0.22, ARCANE[3]);
-      blasts.push({ x: x, y: y - 8, r: 14, age: 0, dur: 0.16, k: 3 });
+      blasts.push({ x: x, y: y - 1, r: 14, age: 0, dur: 0.16, k: 3 });
       FX.dust(x, y + 2, 12, 90);
-      for (var i = 0; i < 26; i++) { var a = i * 0.2417 + rnd(-0.08, 0.08), sp = r * rnd(1.6, 2.6); spawn(i % 3 ? 'arc' : 'spark', x + Math.cos(a) * 6, y + Math.sin(a) * 6 - 6, Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.25, 0.5), 3.5, ARCANE[1], i & 1); }
+      for (var i = 0; i < 26; i++) { var a = i * 0.2417 + rnd(-0.08, 0.08), sp = r * rnd(1.6, 2.6); spawn(i % 3 ? 'arc' : 'spark', x + Math.cos(a) * 8, y + Math.sin(a) * 8, Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.25, 0.5), 3.5, ARCANE[1], i & 1); }
     },
     // 被震懾的人：一圈紫光往身上收，頭上冒出幾點紫火
     muteHit: function (x, y) {
@@ -469,15 +469,15 @@
     // 暗黑強襲：從出發點到落點一道黑影（一串殘影似的黑霧、紫色的電光），落點一圈紫光
     shadowDash: function (x0, y0, x1, y1) {
       var d = Math.hypot(x1 - x0, y1 - y0), n = Math.min(36, Math.max(4, Math.round(d / 5))), i, k;
-      FX.zap(x0, y0 - 14, x1, y1 - 14, ARCANE[1], 0.16, 3, 1); FX.zap(x0, y0 - 6, x1, y1 - 8, ARCANE[3], 0.2, 4, 1);
-      if (seen(x0, y0)) { FX.ring(x0, y0, 14, 3, 0.22, ARCANE[3]); for (i = 0; i < 10; i++) spawn('dust', x0 + rnd(-5, 5), y0 - rnd(0, 26), rnd(-14, 14), -rnd(6, 30), rnd(0.3, 0.6), 2, '#0e0a18', true); }
+      FX.zap(x0, y0 - 3, x1, y1 - 3, ARCANE[1], 0.16, 3, 1); FX.zap(x0, y0 + 3, x1, y1 + 2, ARCANE[3], 0.2, 4, 1);
+      if (seen(x0, y0)) { FX.ring(x0, y0, 14, 3, 0.22, ARCANE[3]); for (i = 0; i < 10; i++) spawn('dust', x0 + rnd(-8, 8), y0 + rnd(-8, 8), rnd(-14, 14), -rnd(6, 30), rnd(0.3, 0.6), 2, '#0e0a18', true); }
       for (i = 1; i < n; i++) {
         k = i / n;
         if (!seen(x0 + (x1 - x0) * k, y0 + (y1 - y0) * k)) continue;
-        spawn('dust', x0 + (x1 - x0) * k + rnd(-2, 2), y0 + (y1 - y0) * k - rnd(2, 24), rnd(-8, 8), -rnd(4, 18), 0.18 + 0.3 * k, 2, i & 1 ? '#0e0a18' : '#2a1850', true);
-        if (i % 3 === 0) spawn('arc', x0 + (x1 - x0) * k, y0 + (y1 - y0) * k - rnd(6, 20), rnd(-10, 10), -rnd(10, 30), 0.2 + 0.25 * k, 2, '', false);
+        spawn('dust', x0 + (x1 - x0) * k + rnd(-5, 5), y0 + (y1 - y0) * k + rnd(-6, 6), rnd(-8, 8), -rnd(4, 18), 0.18 + 0.3 * k, 2, i & 1 ? '#0e0a18' : '#2a1850', true);
+        if (i % 3 === 0) spawn('arc', x0 + (x1 - x0) * k, y0 + (y1 - y0) * k + rnd(-6, 6), rnd(-10, 10), -rnd(10, 30), 0.2 + 0.25 * k, 2, '', false);
       }
-      if (seen(x1, y1)) { FX.ring(x1, y1, 3, 22, 0.26, ARCANE[1]); FX.ring(x1, y1, 2, 12, 0.18, '#ffffff'); blasts.push({ x: x1, y: y1 - 10, r: 7, age: 0, dur: 0.14, k: 3 }); }
+      if (seen(x1, y1)) { FX.ring(x1, y1, 3, 22, 0.26, ARCANE[1]); FX.ring(x1, y1, 2, 12, 0.18, '#ffffff'); blasts.push({ x: x1, y: y1 - 1, r: 7, age: 0, dur: 0.14, k: 3 }); }
     },
     // 暗黑強襲的每一下：黑紫的衝擊；最後一腳多兩圈、黑影往踢出去的方向炸開
     assaultHit: function (x, y, dir, side, fin) {
@@ -497,18 +497,18 @@
       FX.dust(x, y, 4, 34);
       for (var i = 0; i < 5; i++) { var a = dir + rnd(-0.7, 0.7), sp = rnd(40, 120); spawn('spark', x, y, Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.12, 0.24), 4, i & 1 ? ARCANE[1] : '#ffffff', false); }
     },
-    // 熱身完畢發動：一團金色的火從腳下竄上來、兩圈金光，身邊飄著金色的火星
+    // 熱身完畢發動：腳下的法陣竄起一團金色的火、兩圈金光，身邊飄著金色的火星
     rally: function (x, y) {
       FX.sigilAt(x, y, 16, 0.9, '#ffe08a', '#e0b040', 4);
       if (!seen(x, y)) return;
-      FX.ring(x, y - 12, 4, 30, 0.42, '#e0b040'); FX.ring(x, y - 12, 24, 6, 0.3, '#ffffff'); FX.ring(x, y - 12, 2, 18, 0.26, '#ffe08a');
-      blasts.push({ x: x, y: y - 14, r: 12, age: 0, dur: 0.2, k: 3 });
-      for (var i = 0; i < 30; i++) spawn(i % 4 === 0 ? 'fire' : 'spark', x + rnd(-8, 8), y - rnd(0, 26), rnd(-22, 22), -rnd(40, 170), rnd(0.35, 0.8), 1.6, i & 1 ? '#ffe08a' : '#e0b040', i % 3 === 0);
+      FX.ring(x, y, 4, 30, 0.42, '#e0b040'); FX.ring(x, y, 24, 6, 0.3, '#ffffff'); FX.ring(x, y, 2, 18, 0.26, '#ffe08a');
+      blasts.push({ x: x, y: y - 1, r: 12, age: 0, dur: 0.2, k: 3 });
+      for (var i = 0; i < 30; i++) spawn(i % 4 === 0 ? 'fire' : 'spark', x + rnd(-10, 10), y + rnd(-9, 9), rnd(-22, 22), -rnd(40, 170), rnd(0.35, 0.8), 1.6, i & 1 ? '#ffe08a' : '#e0b040', i % 3 === 0);
     },
     // 熱身完畢的無敵期間：身上不斷往上竄的金色火星
     rallyMote: function (x, y) {
       if (!seen(x, y)) return;
-      spawn('spark', x + rnd(-6, 6), y - rnd(0, 28), rnd(-8, 8), -rnd(30, 70), rnd(0.25, 0.5), 2, Math.random() < 0.5 ? '#ffe08a' : '#ffffff', Math.random() < 0.3);
+      spawn('spark', x + rnd(-9, 9), y + rnd(-9, 9), rnd(-8, 8), -rnd(30, 70), rnd(0.25, 0.5), 2, Math.random() < 0.5 ? '#ffe08a' : '#ffffff', Math.random() < 0.3);
     },
 
     // ---------------------------------------------------------------- V0.3：火焰、落地重擊、蓄力氣場、處刑
