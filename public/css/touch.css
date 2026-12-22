@@ -149,3 +149,8 @@ body.touch #settings .set select { min-height: 2.2em; }
 #touch.mute #touch-k0, #touch.mute #touch-k1, #touch.mute #touch-k2, #touch.mute #touch-aux, #touch.mute #touch-fly, #touch.mute #touch-ult { filter: grayscale(1); opacity: 0.45; }
 .tpill.cancel { color: #ff8a8f; outline-color: #ff8a8f; pointer-events: none !important; }
 .tpill.cancel.hot { background: rgba(229, 72, 77, 0.6); color: #fff; outline-color: #fff; transform: scale(1.08); }
+
+/* V0.11（杜拉罕）：X 鈕是上馬／下馬——幽藍的底，騎著的時候亮框 */
+#touch-set.mount { background: rgba(24, 48, 92, 0.8); }
+#touch-set.mount.held { box-shadow: 0 0 0 2px #5fb4ff; }
+#touch-set.mount > b { align-items: center; justify-content: center; padding: 0; font-size: 1em; }

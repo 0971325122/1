@@ -909,7 +909,8 @@
    * white = 全白的剪影（受擊閃白）；dark = 黑影的樣子（整個人塗黑、邊緣一圈紫光：衝刺的殘影、暗黑強襲的連擊）。
    */
   function genTallSheet(look) {
-    var T = (look.head === 'veil' && PA.Carrion ? PA.Carrion : PA.Tall).build(look), n = T.cell, total = T.w * T.h, i, x, y, k;
+    var hl = look.head === 'headless' && !!PA.Rider;      // 無頭騎士（V0.11，public/js/rider.js）：同一張圖集裡有走路和騎馬兩組姿勢；黑影的邊是幽藍的
+    var T = (look.head === 'veil' && PA.Carrion ? PA.Carrion : (hl ? PA.Rider : PA.Tall)).build(look), n = T.cell, total = T.w * T.h, i, x, y, k;
     var sheet = mk(T.w, T.h), g = ctxOf(sheet), img = g.createImageData(T.w, T.h), d = img.data;
     var white = mk(T.w, T.h), gw = ctxOf(white), wimg = gw.createImageData(T.w, T.h), wd = wimg.data;
     var dark = mk(T.w, T.h), gd = ctxOf(dark), dimg = gd.createImageData(T.w, T.h), dd = dimg.data;
@@ -919,10 +920,11 @@
       k = i * 4; x = i % T.w; y = (i / T.w) | 0;
       wd[k] = wd[k + 1] = wd[k + 2] = wd[k + 3] = 255;
       var edge = x % n === 0 || x % n === n - 1 || y % n === 0 || y % n === n - 1 || !T.solid[i - 1] || !T.solid[i + 1] || !T.solid[i - T.w] || !T.solid[i + T.w];
-      dd[k] = edge ? 138 : 14; dd[k + 1] = edge ? 92 : 10; dd[k + 2] = edge ? 200 : 24; dd[k + 3] = 255;
+      if (hl) { dd[k] = edge ? 95 : 10; dd[k + 1] = edge ? 180 : 16; dd[k + 2] = edge ? 255 : 36; dd[k + 3] = 255; }
+      else { dd[k] = edge ? 138 : 14; dd[k + 1] = edge ? 92 : 10; dd[k + 2] = edge ? 200 : 24; dd[k + 3] = 255; }
     }
     g.putImageData(img, 0, 0); gw.putImageData(wimg, 0, 0); gd.putImageData(dimg, 0, 0);
-    return { sheet: sheet, white: white, dark: dark, cell: n, tall: true, ax: T.ax, ay: T.ay, up: T.up || 0, ring: T.ring || 15, cig: T.cig, head: T.head, tip: T.tip, poses: T.poses };
+    return { sheet: sheet, white: white, dark: dark, cell: n, tall: true, ax: T.ax, ay: T.ay, up: T.up || 0, ring: T.ring || 15, cig: T.cig, head: T.head, tip: T.tip, poses: T.poses, info: T.info || null, rider: hl };
   }
 
   /*
@@ -966,6 +968,19 @@
     r(17, 5, 1, 1, dead ? '#3a3340' : '#fffad6'); r(17, 8, 1, 1, dead ? '#3a3340' : '#fffad6');         // 眼睛
   }
 
+  // 無頭騎士（V0.11）倒在地上的樣子（屍體和被壓制共用，頭……頸部朝右）：攤開的破披風、黑甲、兩片肩甲，頸部的斷口朝右——活著的時候還冒著藍火，死了就熄了；大劍掉在身邊
+  function drawRiderDown(r, look, dead) {
+    var coat = look.coat || '#262a3a', hi = css(shade(coat, 1.7)), cape = look.lining || '#141722', steel = look.skin || '#8f98ad', fl = look.accent || '#5fb4ff';
+    r(0, 2, 18, 10, PAL.outline); r(3, 1, 12, 12, PAL.outline);
+    r(1, 3, 8, 8, cape); r(0, 4, 2, 2, cape); r(0, 8, 3, 2, cape); r(2, 3, 3, 1, css(shade(cape, 1.6)));      // 披風（撕破的邊）
+    r(2, 5, 5, 1, '#101118'); r(2, 8, 5, 1, '#101118');                                                        // 腿
+    r(7, 3, 8, 8, coat); r(7, 3, 8, 2, hi); r(10, 6, 3, 2, css(shade(coat, 0.6)));                              // 胸甲
+    r(11, 1, 4, 3, hi); r(11, 10, 4, 3, css(shade(coat, 1.3))); r(12, 0, 2, 1, steel); r(12, 13, 2, 1, steel);    // 兩片肩甲、尖角
+    r(15, 5, 2, 4, css(shade(steel, 0.5))); r(16, 6, 1, 2, '#0b0c12');                                           // 頸部的鐵領、斷口
+    if (!dead) { r(17, 6, 2, 2, fl); r(18, 6, 1, 1, look.glow || '#bfe6ff'); r(19, 7, 1, 1, fl); } else r(17, 7, 1, 1, css(shade(fl, 0.45)));      // 火
+    r(5, 12, 13, 1, steel); r(3, 12, 2, 1, '#2e2226'); r(5, 11, 1, 3, css(shade(steel, 0.6))); r(9, 12, 1, 1, look.trim || '#5d4763'); r(13, 12, 1, 1, look.trim || '#5d4763');      // 掉在身邊的大劍
+  }
+
   // 高個子角色（狼之時刻）倒在地上的樣子：屍體和被壓制共用，頭朝右。黑夾克、紫背心、棕褲子、狼頭（兩隻耳朵、長鼻子）、往後攤開的鬃毛、金鍊
   function drawWolfDown(r, look, lc, dead) {
     var coat = look.coat || '#27262f', coatL = css(shade(coat, 1.7)), fur = lc.hair, furL = lc.skin, gold = look.accent || '#e0b040', pants = look.pants || '#3a2b27';
@@ -997,6 +1012,7 @@
     var skin = lc.skin;
     function r(x, y, w, h, f) { g.fillStyle = f; g.fillRect(x, y, w, h); }
     if (look && look.knight) { drawKnightDown(r, look, true); return c; }      // 重甲騎士（V0.9.5）：不流血
+    if (look && look.tall && look.head === 'headless') { drawRiderDown(r, look, true); return c; }      // 無頭騎士（V0.11）：盔甲裡是空的，不流血
     if (look && look.tall) { r(8, 5, 5, 5, PAL.blood[3]); r(6, 6, 9, 3, PAL.blood[1]); drawWolfDown(r, look, lc, true); r(10, 8, 2, 1, PAL.blood[1]); return c; }   // 高個子角色（V0.9.2）
     r(1, 3, 18, 8, PAL.outline); r(3, 1, 12, 12, PAL.outline); r(14, 2, 6, 10, PAL.outline);
     var b0 = (look && look.coat) || col[0], b1 = (look && look.coat) ? css(shade(look.coat, 0.55)) : col[1];
@@ -1054,6 +1070,7 @@
     var skin = lc.skin;
     function r(x, y, w, h, f) { g.fillStyle = f; g.fillRect(x, y, w, h); }
     if (look && look.knight) { drawKnightDown(r, look, false); return c; }     // 重甲騎士（V0.9.5）
+    if (look && look.tall && look.head === 'headless') { drawRiderDown(r, look, false); return c; }      // 無頭騎士（V0.11）
     if (look && look.tall) { drawWolfDown(r, look, lc, false); return c; }      // 高個子角色（V0.9.2）
     r(1, 3, 18, 8, PAL.outline); r(3, 2, 12, 10, PAL.outline); r(12, 1, 8, 12, PAL.outline);
     var b0 = (look && look.coat) || col[0], b1 = (look && look.coat) ? css(shade(look.coat, 0.55)) : col[1];
@@ -1210,6 +1227,10 @@
     list[52] = list[51];                                          // 環列儀仗的硬血長槍（事件代號）沒有自己的圖：用凝血矛
     list[53] = list[54] = list[55] = list[50];                    // 不墜王座、夜翼君臨、血之冊封（事件代號）：用君主之刃
     // 巨錘（品牌經理，V0.9.5；代號照武器 id 找）：發金光的長柄、黑底金條的雙頭錘。揮擊畫在角色圖裡（武器的 body），這張圖只給武器欄和擊殺訊息用
+    // 荊棘大劍（杜拉罕，V0.11；代號照武器 id 找）：揮擊畫在角色圖裡（武器的 body），武器欄和擊殺訊息用圖示 'weapon:thornblade'；這裡放一張後備的圖（武士刀）
+    var WIX = PA.weaponConfig && PA.weaponConfig.index ? PA.weaponConfig.index : {};
+    if (WIX.thornblade >= 0) list[WIX.thornblade] = list[1];
+    if (WIX.char_skill_mount >= 0) list[WIX.char_skill_mount] = list[1];
     var maulW = PA.weaponConfig && PA.weaponConfig.index ? PA.weaponConfig.index.maul : -1;
     if (maulW >= 0) list[maulW] = { img: pix([
       '................ooooo..',
@@ -1322,6 +1343,12 @@
     'ckind:sever': ['.yyyyyy.....', '.ykkkky..y..', '.ykkkky..y..', '.yyyyyy..Y..', '...yy.......', '...yy...y...', '...yy...y...', '...yy...Y...', '.w.yy.w.....', '..wyyw..w...', 'yyYwwYyyyyyy', 'Y.Y..Y.Y..Y.'],
     'weapon:maul': ['oooooooooooo', 'okkkkyykkkko', 'okyykyykyyko', 'okkkkyykkkko', 'oooooyyooooo', '....oyyo....', '....oyyo....', '....oyyo....', '....oyyo....', '....oyyo....', '....oyyo....', '....oooo....'],
     // ---- 拳頭（武器欄用；武器圖本身只有兩顆小拳套，放進圖示看不清楚）----
+    // ---- V0.11（杜拉罕）----
+    'weapon:thornblade': ['.........ooo', '........oGwo', '..p....oGwo.', '......oGwo.p', '.p...oGwo...', '....oGwo.p..', '...oGwo.....', '.ooGwo..p...', 'okoooo......', '.oko........', 'oTo.........', 'oo..........'],
+    'passive:rider': ['......u.....', '.....uu.oo..', '....ucuokko.', '...uucokkko.', '..ucuokkwko.', '..uuokkkkko.', '.ucokkkkkko.', '.uokkkkokko.', '..okkkko.oo.', '..okkko.....', '..okko......', '..ooo.......'],
+    'passive:headless': ['.....u......', '....uu......', '....ucu.....', '...uucuu....', '...ucwcu....', '....ucu.....', '..oogGgoo...', '.okkgggkko..', 'okkkkkkkkko.', 'okGkkkkkGko.', 'okkkkkkkkko.', '.ooooooooo..'],
+    'ckind:behead': ['.........ww.', '........wGw.', '..u....wGw..', '.u.u..wGw...', 'u...uwGw....', '.u..wGwu....', '..uwGw..u...', '..kGw....u..', '.kTk..u...u.', 'kTk....uuu..', '.k..........', '............'],
+    'ckind:mount': ['............', '.....kk.....', '....kukk....', '...kuUukk...', '..kuUUuuuk..', '.kuUkkUuuuk.', '.kUk.kUUuuk.', '..k..kUUUuk.', '....kUUUUk..', '...kUkkUUk..', '...kk..kUk..', '........kk..'],
     'weapon:fists': ['............', '...oooooo...', '..orrrrrRo..', '.orrwrrrrRo.', '.orrrrrrrRo.', '.orrrrrrRRo.', '.oorrrrRRRo.', '.oroorrRRo..', '..oooooooo..', '..owwwwwGo..', '..owwwwwGo..', '..oooooooo..'],
     // ---- 投擲物 ----
     'throw:frag': ['....ooooo...', '....oGGGoyy.', '....oogoo.y.', '...onnnno.y.', '..onnNnnNo..', '.onnNnnNnNo.', '.onNnnNnnNo.', '.onnNnnNnNo.', '.onNnnNnNNo.', '..onNnNNNo..', '...oooooo...', '............'],
@@ -1423,6 +1450,10 @@
   function stillFlame(g, x, y, k) {
     [[-1, -1, 3, 2, '#869e8b'], [-1, -3, 3, 2, '#aebfae'], [0, -5, 1, 2, '#869e8b'], [1, -4, 1, 1, '#5f7868'], [0, -2, 1, 2, '#eef0e4'], [0, 0, 1, 1, '#d4dccb']].forEach(function (r) { g.fillStyle = r[4]; g.fillRect(x + r[0] * k, y + r[1] * k, r[2] * k, r[3] * k); });
   }
+  // 靜止的幽藍火（無頭騎士頸部的斷口，遊戲裡是 wildhunt.js 一幀一幀畫的）：(x, y) 火的根、k 放大倍率
+  function stillBlue(g, x, y, k) {
+    [[-1, -2, 3, 3, '#5fb4ff'], [-1, -5, 2, 3, '#2f66c8'], [0, -7, 1, 3, '#5fb4ff'], [0, -1, 2, 2, '#bfe6ff'], [0, 0, 1, 1, '#f5fcff']].forEach(function (r) { g.fillStyle = r[4]; g.fillRect(x + r[0] * k, y + r[1] * k, r[2] * k, r[3] * k); });
+  }
   function charPortrait(charId) {
     if (portraitCache[charId]) return portraitCache[charId];
     var C = PA.CHARACTERS, ch = C ? C.get(charId) : null, sh = PA.Sprites.char(0, ch ? ch.idx : 0), n = sh.cell || S, c, g;
@@ -1436,6 +1467,7 @@
       c = mk(24, 24); g = ctxOf(c);
       g.drawImage(sh.sheet, sh.ax - 12, 2 * n + sh.ay - 12, 24, 24, 0, 0, 24, 24);
       if (sh.tip) stillFlame(g, sh.tip[2][0][0] - sh.ax + 12, sh.tip[2][0][1] - sh.ay + 12, 1);
+      if (sh.rider && sh.head) stillBlue(g, sh.head[2][0][0] - sh.ax + 12, sh.head[2][0][1] - sh.ay + 12, 1);
       return (portraitCache[charId] = c);
     }
     c = mk(n, n); g = ctxOf(c);
@@ -1482,6 +1514,7 @@
       }
       g.drawImage(sheet, (pose || 0) * n, (dir === undefined ? 2 : dir) * n, n, n, fx, fy, n * kt, n * kt);
       if (sh.tip) { var tp = sh.tip[dir === undefined ? 2 : dir][pose || 0]; stillFlame(g, fx + tp[0] * kt, fy + tp[1] * kt, kt); }
+      if (sh.rider && sh.head) { var np = sh.head[dir === undefined ? 2 : dir][pose || 0]; if (np) stillBlue(g, fx + np[0] * kt, fy + np[1] * kt, kt); }
       return;
     }
     // 放大倍率照標準的 16 格算：體型大的角色（24 格）在同樣大的框裡就真的比別人大一圈，超出框的部分（鹿角尖）會被切掉一點

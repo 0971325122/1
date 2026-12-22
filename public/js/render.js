@@ -58,7 +58,7 @@
   // 食腐者之王（V0.9.5 重畫，48×48、漂浮）：抬 PA.Carrion.LIFT
   // 君王（V0.9.4，head 'regal'）的圖也是 48×48：抬 14
   // 半人馬重甲騎士（V0.9.5，俯視的 48×48）：身體和巨錘往四周伸出去 20 個像素左右，抬 12
-  function liftOf(e) { var c = charOf(e), sz = sizeOf(e); if (c.look.knight) return 12; if (c.look.tall) return c.look.head === 'veil' && PA.Carrion ? PA.Carrion.LIFT : (PA.Tall ? PA.Tall.LIFT : 8); if (c.look.head === 'regal') return 14; return (sz <= 1 ? 0 : (sz < 1.45 ? 4 : 8)) + (c.look.float ? 3 : 0); }
+  function liftOf(e) { var c = charOf(e), sz = sizeOf(e); if (c.look.knight) return 12; if (c.look.tall) return c.look.head === 'veil' && PA.Carrion ? PA.Carrion.LIFT : (c.look.head === 'headless' && PA.Rider ? (PA.CHARACTERS.mountedOfBits(e.ps || 0) ? PA.Rider.LIFT_RIDE : PA.Rider.LIFT) : (PA.Tall ? PA.Tall.LIFT : 8));      /* 無頭騎士（V0.11）：騎在馬上時再抬高一點 */ if (c.look.head === 'regal') return 14; return (sz <= 1 ? 0 : (sz < 1.45 ? 4 : 8)) + (c.look.float ? 3 : 0); }
   /*
    * 高個子角色（V0.9.2）現在是哪一個姿勢（public/js/tall.js 的 POSE）：出拳、踢腿、衝刺、吼這些動作直接畫在角色圖裡。
    *   暗黑強襲：每打一下換一個出拳的姿勢，最後一下是踢；衝刺：整個人往前撲；剛放恐嚇：仰頭吼；
@@ -66,6 +66,7 @@
    */
   function tallPose(e, v, now, fl) {
     if (charOf(e).look.knight && PA.Gilded) return PA.Gilded.pose(e, v, now, fl);      // 重甲騎士（V0.9.5）：姿勢表在 public/js/gilded.js
+    if (charOf(e).look.head === 'headless' && PA.WildHunt) return PA.WildHunt.pose(e, v, now, fl);      // 無頭騎士（V0.11）：走路和騎馬兩組姿勢，在 public/js/wildhunt.js
     if (charOf(e).look.head === 'veil' && PA.Carrion) {      // 食腐者之王（public/js/carrion.js 的 POSE）：施法往前刺、蓄力舉杖、漂著走、站著飄
       var CP = PA.Carrion.POSE, sh = now - v.shotT, cs = now - (v.castT === undefined ? -9 : v.castT);
       if (e.act === ACT.CHAR_WIND) return CP.WIND + (Math.floor(now * 7) & 3);
@@ -811,6 +812,8 @@
     }
     var flo = floatOf(e, v, now);                          // 離地漂浮（V0.8 巫妖）：整個人浮起來，影子留在地上
     oy -= flo;
+    var WH = PA.WildHunt, lnH = WH ? WH.launchH(v, now) : 0;      // 被騎馬衝撞撞飛（V0.11，任何角色）：整個人彈起來一下，影子留在地上
+    oy -= lnH;
     // V0.9.4（血宴君王）：升空、噴血流（身體往後頂著）、撲出去、咬住、被釘住（整個人被吊起來發抖）
     var alH = aloftH(e, v, now), regal = cdef.look.head === 'regal';
     if (alH) { oy -= alH; pose = 0; }
@@ -832,7 +835,7 @@
       pose = 2 + (Math.floor(now * 30) & 3);
       if (now - v.ghostT > 0.03) {                                                                              // 殘影
         v.ghostT = now;
-        if (tall) FX.ghost(ch.dark || ch.white, PA.Tall.POSE.DASH * cell, dir * cell, x, y, cell, ch.ax, ch.ay, 0.3); else FX.ghost(ch.white, pose * 16, dir * 16, x, y);
+        if (tall) FX.ghost(ch.dark || ch.white, (ch.rider ? PA.Rider.POSE.CHARGE : PA.Tall.POSE.DASH) * cell, dir * cell, x, y, cell, ch.ax, ch.ay, 0.3); else FX.ghost(ch.white, pose * 16, dir * 16, x, y);      // 無頭騎士（V0.11）：殘影是騎馬衝撞的那一格
       }
     }
 
@@ -942,6 +945,7 @@
       var shw = Math.max(2, Math.round(5 - airH / 22));
       g.fillStyle = 'rgba(10,8,16,0.45)'; g.fillRect(x - shw, y + 5, shw * 2 + 1, 2);
     } else if (alH > 0) { g.fillStyle = 'rgba(10,8,16,0.4)'; g.fillRect(x - 7, y + 7, 15, 3); g.fillRect(x - 5, y + 10, 11, 1); }      // 升空（V0.9.4）：影子留在地上、小一點
+    else if (ch.rider && PA.CHARACTERS.mountedOfBits(e.ps || 0)) { g.fillStyle = 'rgba(10,8,16,0.4)'; FX.pdisc(g, x + Math.round(Math.cos(e.aim) * 7) + 1, y + Math.round(Math.sin(e.aim) * 7) + 3, 8); FX.pdisc(g, x - Math.round(Math.cos(e.aim) * 8) + 1, y - Math.round(Math.sin(e.aim) * 8) + 3, 9); }      // 騎在馬上（V0.11）：影子在整匹馬底下
     else if (ch.knight) { g.fillStyle = 'rgba(10,8,16,0.4)'; FX.pdisc(g, x - Math.round(Math.cos(e.aim) * 6) + 1, y - Math.round(Math.sin(e.aim) * 6) + 2, 10); }      // 俯視的半人馬（V0.9.5）：影子在整個身體底下
     else if (tall && flo > 0) { g.fillStyle = 'rgba(10,8,16,0.2)'; g.fillRect(x - 9, y + 7, 19, 7); g.fillRect(x - 11, y + 8, 23, 5); g.fillRect(x - 6, y + 14, 13, 1); }      // 高個子又漂浮（食腐者之王）：影子離身體遠一點、淡一點
     else if (tall) { g.fillStyle = 'rgba(10,8,16,0.42)'; g.fillRect(x - 7, y + 7, 15, 4); g.fillRect(x - 6, y + 11, 13, 1); }      // 高個子（48×48）：和體型大的角色一樣壓在身體下緣，寬一點
@@ -953,6 +957,7 @@
 
     var behind = Math.sin(e.aim) < -0.35;
     if (ch.knight && PA.Gilded) PA.Gilded.under(g, e, v, now, x + ox, y + oy, ch, pose, dir, x, y);      // 重甲騎士（V0.9.5）：腳下的神域光圈、輪廓的金光、背後的釘子
+    if (ch.rider && WH) WH.under(g, e, v, now, x + ox, y + oy, ch, pose, dir);      // 無頭騎士（V0.11）：騎馬時腳下的幽藍光暈
     if (behind) drawWeapon(e, v, now, x + ox, y + oy - up);
     var white = (ht >= 0 && ht < 0.08) || (now - v.spawnT < 0.18 && !cdef.summon) || ((fl & FL.CHARGED) && (Math.floor(now * 14) & 1)) || (act === ACT.AIR && (Math.floor(now * 20) & 1)) || (now - v.landT >= 0 && now - v.landT < 0.1);
     if (RQ && !cdef.summon) RQ.warmChar(ch);
@@ -967,6 +972,8 @@
     if (!behind && rise >= 1) drawWeapon(e, v, now, x + ox, y + oy - up);
     g.globalAlpha = 1;
     if (ch.knight && PA.Gilded) PA.Gilded.over(g, e, v, now, x + ox, y + oy, ch, pose, dir);
+    if (ch.rider && WH) WH.over(g, e, v, now, x + ox, y + oy, ch, pose, dir);      // 無頭騎士（V0.11）：頸部斷口、鬃毛、尾巴會動的藍火
+    if (WH && PA.CHARACTERS.brokenOfBits(e.ps || 0) && W[e.w] && W[e.w].shield) WH.drawBroken(g, e, x + ox, y + oy, now, lift);      // 被破防（V0.11，任何拿盾的角色）：頭上一面裂開的盾
     if (PA.Gilded && PA.CHARACTERS.nailedOfBits(e.ps || 0)) PA.Gilded.drawNailed(g, e, x + ox, y + oy, now, e.me && PA.Net && PA.Net.me ? PA.Net.me.nd : undefined);      // 被金釘釘住（V0.9.5，任何角色）
     if (PA.Gilded && (PA.CHARACTERS.markOfBits(e.ps || 0) || PA.Gilded.slowed(v, now))) PA.Gilded.drawMarked(g, e, v, x + ox, y + oy, now);      // 釘的標記、啟示的緩速（V0.10.1，任何角色）
     if (regal && bz !== 1) drawRegalTop(e, v, x + ox, y + oy, now);
@@ -1446,6 +1453,7 @@
 
       FX.drawGround(g, cam);
       if (PA.Gilded) PA.Gilded.drawGround(g, cam, now, st.ents);       // 金色預警、地裂（V0.9.5）
+      if (PA.WildHunt) PA.WildHunt.drawGround(g, cam, now);            // 馬蹄印、荊棘形的斬痕（V0.11）
 
       // 補給箱
       var sups = MAP.supplies || [];
@@ -1504,6 +1512,7 @@
       drawLasers(st);
       FX.drawTop(g);
       if (PA.Gilded) PA.Gilded.drawTop(g, cam, now, st.ents);          // 金釘、釘子追擊、黑金的粒子（V0.9.5）
+      if (PA.WildHunt) PA.WildHunt.drawTop(g, cam, now);               // 刀光、速度線、幽藍的火星（V0.11）
       if (st.fogs && st.fogs.length) FX.drawFog(g, cam, st.fogs, st.fogNow);       // 死亡黑霧：蓋在人身上（半透明），血條和名字還看得到
 
       for (i = 0; i < n; i++) { e = list[i]; v = st.vis[e.id]; if (v && !(e.fl & FL.DOWN) && e.act !== ACT.BAT) drawBars(e, v, now, st.me); }      // 飛行中（打不到）不畫血條

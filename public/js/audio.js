@@ -117,6 +117,14 @@
   SHOT[51] = function (d) { noise(d, { dur: 0.2, f0: 500, f1: 2600, type: 'bandpass', q: 1.5, vol: 0.5, attack: 0.04 }); tone(d, { dur: 0.12, f0: 420, f1: 140, wave: 'triangle', vol: 0.25 }); };
   SHOT[52] = function (d) { noise(d, { dur: 0.14, f0: 900, f1: 3600, type: 'bandpass', q: 2, vol: 0.4, attack: 0.02 }); tone(d, { dur: 0.1, f0: 880, f1: 300, wave: 'triangle', vol: 0.2 }); };
 
+  // V0.11（杜拉罕）：荊棘大劍——又寬又重的一揮，帶一絲金屬的顫音；命中是砍刀的聲音再加一記悶響。代號照武器 id 找
+  (function () {
+    var ti = PA.weaponConfig && PA.weaponConfig.index ? PA.weaponConfig.index.thornblade : -1;
+    if (ti < 0) return;
+    SWING[ti] = function (d) { whoosh(d, 0.22, 420, 1900, 0.5, 1.1); whoosh(d, 0.12, 2600, 5200, 0.14, 3, 0.05); tone(d, { dur: 0.18, f0: 260, f1: 90, wave: 'sine', vol: 0.22 }); };
+    MELEE[ti] = function (d) { bladeHit(d, 3); tone(d, { dur: 0.16, f0: 140, f1: 46, wave: 'sine', vol: 0.7 }); noise(d, { dur: 0.05, f0: 6000, f1: 2400, type: 'highpass', vol: 0.25 }); };
+  })();
+
   // 換彈：依換彈時間排三段聲音（同 V0.1），再依槍種加料
   function clickAt(d, at, f, q, vol) { noise(d, { dur: 0.04, f0: f, f1: f * 0.7, type: 'bandpass', q: q || 5, vol: vol || 0.5 }, at); }
   function reloadBase(d, dur) {
@@ -305,6 +313,65 @@
       tone(d, { dur: 0.1, f0: 3200, f1: 1200, wave: 'square', vol: 0.16 });
       noise(d, { dur: 0.16, f0: 8000, f1: 2600, type: 'highpass', vol: 0.4 });
       tone(d, { dur: 0.3, f0: 2640, f1: 2640, wave: 'triangle', vol: 0.12 }, 0.05);
+    },
+    // ---------------------------------------------------------------- V0.11（杜拉罕）
+    // 馬蹄聲：a = 0 ~ 3（四隻蹄輪流，音高和輕重略有不同，連起來才像奔跑）。一聲短促的「喀」加一記悶在地上的低音
+    hoof: function (d, a) {
+      var i = (a | 0) & 3, f = [150, 128, 168, 118][i], v = [1, 0.75, 0.9, 0.7][i];
+      tone(d, { dur: 0.07, f0: f, f1: f * 0.45, wave: 'sine', vol: 0.75 * v, attack: 0.002 });
+      noise(d, { dur: 0.035, f0: 1500 + i * 180, f1: 420, type: 'bandpass', q: 2.2, vol: 0.5 * v });
+      noise(d, { dur: 0.06, f0: 420, f1: 120, vol: 0.3 * v }, 0.012);
+    },
+    // 馬的嘶鳴（夢魘馬從藍火裡衝出來）：一道先往上竄、再抖著往下掉的尖聲，底下墊一層噴氣
+    neigh: function (d) {
+      var t = ctx.currentTime, osc = ctx.createOscillator(), g = ctx.createGain(), lfo = ctx.createOscillator(), lg = ctx.createGain();
+      osc.type = 'sawtooth'; osc.frequency.setValueAtTime(520, t); osc.frequency.exponentialRampToValueAtTime(1500, t + 0.12); osc.frequency.exponentialRampToValueAtTime(980, t + 0.32); osc.frequency.exponentialRampToValueAtTime(380, t + 0.62);
+      lfo.type = 'sine'; lfo.frequency.setValueAtTime(15, t); lfo.frequency.linearRampToValueAtTime(8, t + 0.6); lg.gain.value = 110; lfo.connect(lg); lg.connect(osc.frequency);
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.2, t + 0.04); g.gain.exponentialRampToValueAtTime(0.09, t + 0.34); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.66);
+      var f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1500; f.Q.value = 0.9;
+      osc.connect(f); f.connect(g); g.connect(d); osc.start(t); lfo.start(t); osc.stop(t + 0.7); lfo.stop(t + 0.7);
+      noise(d, { dur: 0.3, f0: 900, f1: 2600, type: 'bandpass', q: 1.2, vol: 0.2, attack: 0.05 });
+      noise(d, { dur: 0.22, f0: 500, f1: 220, vol: 0.25, attack: 0.04 }, 0.42);
+    },
+    // 幽藍的火竄起來（上馬、下馬、衝出去）：一口往上吸的氣，裡面有一點發顫的高音
+    ghostfire: function (d) {
+      noise(d, { dur: 0.42, f0: 260, f1: 3400, type: 'bandpass', q: 1.1, vol: 0.5, attack: 0.1 });
+      tone(d, { dur: 0.36, f0: 180, f1: 620, wave: 'triangle', vol: 0.14, attack: 0.08 });
+      tone(d, { dur: 0.5, f0: 1320, f1: 990, wave: 'sine', vol: 0.06, attack: 0.1 }, 0.05);
+    },
+    // 被馬撞上：又沉又悶的一記重擊（比衝刺撞人重），後面拖著地面的震動和鐵甲的碰撞聲
+    trample: function (d) {
+      tone(d, { dur: 0.5, f0: 125, f1: 28, wave: 'sine', vol: 1.3, attack: 0.003 });
+      tone(d, { dur: 0.22, f0: 250, f1: 60, wave: 'triangle', vol: 0.6 });
+      noise(d, { dur: 0.13, f0: 2600, f1: 320, vol: 0.85 });
+      noise(d, { dur: 0.4, f0: 420, f1: 70, vol: 0.5, attack: 0.02 }, 0.03);
+      tone(d, { dur: 0.09, f0: 980, f1: 520, wave: 'square', vol: 0.12 }, 0.01);
+      clickAt(d, 0.07, 2100, 5, 0.25);
+    },
+    // 連斬的每一揮：又快又尖的破風，一下比一下高一點（a = 第幾下）
+    slash: function (d, a) {
+      var k = 1 + (((a | 0) - 1) & 3) * 0.09;
+      whoosh(d, 0.085, 1500 * k, 5200 * k, 0.42, 2.2); whoosh(d, 0.06, 4400 * k, 7600, 0.16, 3, 0.015);
+    },
+    // 最後一下重斬的揮擊：拉長、往下沉的一大揮
+    slashbig: function (d) {
+      whoosh(d, 0.26, 2600, 380, 0.7, 0.9); whoosh(d, 0.16, 5200, 1400, 0.22, 2.4, 0.02);
+      tone(d, { dur: 0.3, f0: 320, f1: 62, wave: 'sawtooth', vol: 0.16, attack: 0.02 });
+    },
+    // 連斬砍在人身上：短而脆的切割聲，一點鐵器的顫音
+    beheadhit: function (d) {
+      noise(d, { dur: 0.07, f0: 5600, f1: 1500, type: 'bandpass', q: 2.4, vol: 0.62, attack: 0.004 });
+      tone(d, { dur: 0.05, f0: 2300, f1: 1100, wave: 'triangle', vol: 0.2 });
+      tone(d, { dur: 0.08, f0: 210, f1: 80, wave: 'sine', vol: 0.55 });
+      noise(d, { dur: 0.05, f0: 900, f1: 260, vol: 0.35 }, 0.02);
+    },
+    // 重斬砍中：拉長的一刀收在一記很沉的低音上，尾巴是一聲清脆的鐵鳴
+    beheadfin: function (d) {
+      noise(d, { dur: 0.2, f0: 6800, f1: 800, type: 'bandpass', q: 1.8, vol: 0.9, attack: 0.006 });
+      tone(d, { dur: 0.12, f0: 2800, f1: 700, wave: 'triangle', vol: 0.26 });
+      tone(d, { dur: 0.5, f0: 150, f1: 30, wave: 'sine', vol: 1.25, attack: 0.004 }, 0.03);
+      noise(d, { dur: 0.32, f0: 760, f1: 110, vol: 0.55 }, 0.04);
+      tone(d, { dur: 0.45, f0: 1760, f1: 1720, wave: 'sine', vol: 0.07, attack: 0.01 }, 0.05);
     },
     // 喪鐘（食腐者之王的即死年）：一口又低又沉的大鐘——敲擊的悶響，加上幾個不成整數倍的泛音，拖得很長；半秒多以後再敲一聲比較遠的
     toll: function (d) {

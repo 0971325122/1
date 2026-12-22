@@ -164,6 +164,27 @@
  *           minDelay 不管怎麼縮短，從施放起最少要倒數幾秒、execute 生命低於生命上限的這個比例直接死亡（0.5 = 50%）、
  *           damage 其餘的人受到「生命上限 × 這個比例」的傷害（0.4 = 40%）、pure 是否為固定傷害、recover 放出去後的硬直。穿牆
  *
+ *     ---- V0.11（杜拉罕）----
+ *     kind: 'dash' 多三個欄位：mounted true = 這一次衝刺是「騎著坐騎衝撞」（衝刺期間換成騎馬的角色圖；角色有被動 rider 的話這一撞無視護甲和盾牌）、
+ *           force true = 強制擊飛：撞到的人照 knockback / stun 被撞開、暈眩，被動「不屈」這一類的減免不算（不動的目標例外，見下面）、
+ *           guardBreak 撞到的人幾秒內不能舉盾（0 = 不破防）。
+ *           不動的目標 = Boss、或「無止境的飢餓」成長到 hunger.anchor 級以上的角色：不會被擊飛或暈眩，只受到傷害和破防，衝撞在他面前停下
+ *     kind: 'behead'  朝準心方向的扇形快速連斬幾下，最後一下是重斬（斬首）。按下去方向就鎖住，站在原地一刀一刀砍（每一刀往前踏一小步）
+ *           range 扇形的半徑、arc 扇形的角度、hits 一共幾下（含最後一下）、first 按下後幾秒第一下、interval 每隔幾秒一下、
+ *           finishDelay 最後一下之前多停幾秒（蓄一下再重斬）、damage 前幾下每下的傷害、finishDamage 最後一下的傷害、
+ *           knockback / finishKnockback 前幾下、最後一下的擊退、step 每一下往前踏幾 px、recover 砍完的硬直。
+ *           被暈眩、被抓住就中斷（冷卻照算）。每一下各自判定（走出扇形就打不到）；算技能傷害，不暴擊
+ *
+ *   mount   騎乘（V0.11；不寫 = 沒有）：按 X 騎上坐騎一段時間（X 原本是換技能組，所以不能和 sets 一起用），不佔 Q / E / C
+ *           name、en、desc、color、icon、cooldown 冷卻秒數（從下馬的那一刻開始算）、duration 最多騎幾秒、moveMult 騎乘時的移動速度倍率（1.6 = 再 +60%）、
+ *           ramDamage 撞到敵人的傷害、ramRadius 離多近算撞到、ramEvery 同一個人幾秒內只算一次、guardBreak 撞到的人幾秒內不能舉盾、
+ *           ramKnockback 把人往旁邊推開的力道、recoil 撞上不動的目標（見上面）自己被彈開、頓住幾秒。
+ *           騎乘中不能普攻；再按一次 X 提前下馬；可以直接放 mounted 的技能（放完還在馬上），放其他技能會先下馬；被暈眩、被抓住、被釘住就摔下馬
+ *   rider   被動「夢魘騎士」這一類（V0.11；null = 沒有）：騎著坐騎衝撞（mounted 的衝刺、mount 的衝撞）無視防禦與格擋
+ *           name、en、desc、color、armor 無視護甲（預設 true）、shield 無視盾牌（預設 true）
+ *   headless 被動「無頭騎士」這一類（V0.11；null = 沒有）：沒有頭，不會被暴擊（擲骰的暴擊、瞄準眉心的必定暴擊都不算）。name、en、desc、color
+ *   hunger 多一個欄位 anchor（V0.11）：成長到第幾級起算「不動的目標」（0 = 不會；溫迪戈是 2）
+ *
  *   sets    兩套技能組（V0.8；不寫 = 沒有）：{ name 這個機制叫什麼, shared 同一格的兩招是否共用冷卻, swap 換一套之後幾秒內不能再換,
  *             list: [{ name 這一套的名字, en, color, skills: [Q, E, C] }, { ... }] }（一定要剛好兩套）
  *           按 X 換另一套，Q / E / C 跟著換；每一格的寫法和 skills 一樣（不能寫 weapons.js 的技能代號字串），不能和 skills 佔同一格，也不能和 weaponSkills 一起用。
@@ -406,7 +427,7 @@
   // 預設數值：和 shared/config.js 的 MAX_HP、BASE_SPEED、STAMINA_* 相同（V0.3 以前每個人都是這組）
   var BASE_STATS = { hp: 100, speed: 80, stamina: 100, staminaRegen: 24, staminaDrain: 36, hitR: 6 };      // hitR（V0.9.4）= shared/config.js 的 HIT_R
   var BASE_LOOK = { head: null, skin: null, hair: null, boots: null, pack: null, accent: null, build: 1, coat: null, longCoat: null, hoses: null, sheath: null, cape: null, lining: null, size: 1, plate: null, robe: null, float: null, rags: null, reach: null, souls: null, tall: null, shirt: null, vest: null, vestTrim: null, pants: null, cig: null, pockets: null, trim: null, knight: null, glow: null };
-  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak', 'wolf', 'regal'];
+  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak', 'wolf', 'regal', 'headless'];      // 'headless'（V0.11 杜拉罕）：沒有頭，頸部的斷口冒著火（48×48 的圖，public/js/rider.js）
   // 每一種技能的欄位與預設值
   // V0.9.5：'crusade'（衝鋒連錘）和 'sever'（它的強化版）欄位一樣；pin* / leap* / slam* 填 0 就沒有那一段
   var CRUSADE_DEF = {
@@ -416,7 +437,7 @@
     oathGain: 0, recover: 0.3
   };
   var KINDS = {
-    dash: { speed: 440, distance: 110, damage: 0, hitRadius: 11, knockback: 260, stun: 0.2, pierce: false, recover: 0.15, again: 0, againWindow: 2.5, shadow: false },
+    dash: { speed: 440, distance: 110, damage: 0, hitRadius: 11, knockback: 260, stun: 0.2, pierce: false, recover: 0.15, again: 0, againWindow: 2.5, shadow: false, mounted: false, force: false, guardBreak: 0 },
     heal: { amount: 30, over: 0 },
     buff: { duration: 4, moveMult: 1, damageTaken: 1, damageDealt: 1 },
     blast: { radius: 44, damage: 30, knockback: 260, stun: 0.3 },
@@ -467,6 +488,8 @@
     },
     crusade: CRUSADE_DEF, sever: CRUSADE_DEF,
     // V0.10.1（品牌經理的第二套技能組）
+    // V0.11（杜拉罕；伺服器邏輯在 server/dullahan.js）
+    behead: { range: 40, arc: 110, hits: 5, first: 0.07, interval: 0.1, finishDelay: 0.14, damage: 10, finishDamage: 20, knockback: 25, finishKnockback: 300, step: 3, recover: 0.22 },
     revelation: { cast: 0.35, radius: 130, speed: 560, damage: 20, slow: 0.9, slowTime: 3, mark: true, walls: true, recover: 0.3 },
     vow: { cast: 0.4, cost: 10, duration: 8, taken: 0.6, heal: 8, recover: 0.1 },
     proclaim: {
@@ -482,7 +505,8 @@
     intimidate: '震懾', assault: '突襲',
     feed: '吸血', cocoon: '處刑', torrent: '血流', lash: '血鞭', pikes: '血槍',
     verdict: '釘雨', impale: '釘刺', crusade: '衝鋒', sever: '處決',
-    revelation: '衝擊波', vow: '立誓', proclaim: '神域'
+    revelation: '衝擊波', vow: '立誓', proclaim: '神域',
+    behead: '連斬', mount: '騎乘'
   };
   var KIND_COLORS = {
     dash: '#9fe8ff', heal: '#8fffb0', buff: '#f2c037', blast: '#ff8a3c', collapse: '#8c1220', bloodnight: '#c8102e', hurl: '#9fd8ff', empower: '#ff2a3c', transfuse: '#ff6b7a', frenzy: '#ff1f3d', gnaw: '#c8102e', onslaught: '#9fd8ff',
@@ -492,7 +516,8 @@
     intimidate: '#b48cff', assault: '#8a5cc8',
     feed: '#ff6b7a', cocoon: '#c8102e', torrent: '#e5484d', lash: '#ff2a3c', pikes: '#ffd0d6',
     verdict: '#ffd84a', impale: '#ffd84a', crusade: '#ffd84a', sever: '#fff2a8',
-    revelation: '#ffd84a', vow: '#f2c037', proclaim: '#fff2a8'
+    revelation: '#ffd84a', vow: '#f2c037', proclaim: '#fff2a8',
+    behead: '#9fd8ff', mount: '#5fb4ff'
   };
   // 附屬技能（aux，按 V）的種類與預設值；被動「古老巫術」「陰影」的預設值
   var AUX_KINDS = { blink: { range: 260, minRange: 0, recover: 0.2 } };
@@ -536,6 +561,9 @@
   var RELIC_DEF = { every: 10, per: 5, max: 30, step: 10 }, RELIC_TIER = { slamWidth: 1, slamRange: 1, slamDamage: 1, mark: false, always: false };
   var LASTSTAND_DEF = { at: 3, drop: 1, uses: 1 };
   var MARK_BIT = 1 << 17, VOW_BIT = 1 << 18, RELIC_SHIFT = 27, RELIC_MAX = 3;
+  // V0.11：騎乘（角色資料的 mount，按 X）的預設值；快照的角色狀態（第 9 欄）多用的位元：第 29 位 = 騎在馬上、第 30 位 = 被破防（暫時不能舉盾；任何角色都可能）
+  var MOUNT_DEF = { duration: 5, moveMult: 1.6, ramDamage: 10, ramRadius: 12, ramEvery: 1.5, guardBreak: 1.5, ramKnockback: 150, recoil: 0.35 };
+  var MOUNT_BIT = 1 << 29, BREAK_BIT = 1 << 30;
   var KIND_HOLD = { collapse: true };      // 這幾種是「按住瞄準、放開施放」
   var DEATHS = { fog: { radius: 52, duration: 5, dps: 40, tick: 0.25 } };
   var DEATH_COLORS = { fog: '#0c0b12' };
@@ -784,6 +812,7 @@
         name: '無止境的飢餓', en: 'Endless Hunger', color: '#c8102e',
         desc: '同一條命用食人巫術吃掉越多敵人，就一級一級成長（效果累加）：體型變大、外觀更猙獰。死亡後重置。',
         regenTick: 1,           // 自動恢復每 1 秒回一次
+        anchor: 2,              // V0.11：第 2 級起是「不動的目標」——強制擊飛（杜拉罕的衝撞）撞不動、不會被它暈眩，衝撞在他面前停下
         tiers: [
           { at: 3, desc: '最大生命 +50；食人巫術的恢復量提高到 70%', hpAdd: 50, heal: 0.7 },
           { at: 5, desc: '體型 +20%，攻擊範圍 +20%，每次攻擊傷害 +5', size: 0.2, range: 0.2, damageAdd: 5 },
@@ -1764,6 +1793,91 @@
       skills: { 0: { name: '撲擊', en: 'Lunge', color: '#ffd84a', damage: 12, cooldown: 4, recover: 0.7 } }
     })
   );
+  /*
+   * 杜拉罕（V0.11，正式角色；編號 16——角色清單只能往後加，所以排在 Boss 模式那四筆後面）：高機動的突擊型近戰。
+   * 無頭騎士：頸部的斷口冒著幽藍的火，一身漆黑殘破的盔甲和披風，雙手持一把纏滿荊棘的大劍；夢魘馬平常不在，施放騎乘技能時從藍火裡衝出來。
+   * 使用者指定的數字：生命 110、移速 +25%；荊棘大劍 30 傷害／34 px／0.6 秒；Q 180 px、35 傷害、暈眩 0.8 秒、冷卻 10 秒；
+   *   E 5 下（10 ×4 + 20）、冷卻 8 秒；X 5 秒、移速再 +60%、撞擊 10 傷害、破防 1.5 秒（同一人 1.5 秒一次）、冷卻 14 秒。其餘是製作端定的（CHANGELOG.md 的 V0.11）。
+   * 這一筆用到的欄位都是通用的（說明在檔案開頭「V0.11」那一段），伺服器的邏輯在 server/dullahan.js，看的是欄位和技能的 kind、不看角色 id。
+   */
+  CHARACTERS.push({
+    id: 'dullahan', name: '杜拉罕', en: 'Dullahan',
+    desc: '無頭騎士：頸部的斷口冒著幽藍的火，一身漆黑殘破的盔甲與披風，雙手持一把纏滿荊棘的大劍。高機動的突擊型近戰——喚出夢魘馬衝進人群，把擋路的人撞飛、撞開盾牌，再下馬連斬。沒有頭，不會被暴擊。',
+    stats: { hp: 110, speed: 100 },                      // 生命 110；移速 = 基礎 80 × 1.25（+25%）
+    weapons: ['thornblade'],                             // 專屬武器「荊棘大劍」（數值在 shared/weapons.js）
+    look: {
+      head: 'headless', tall: true, build: 1.05,
+      coat: '#2d3246',                                   // 盔甲（漆黑偏藍，從上面看才分得出甲片）
+      lining: '#141722',                                 // 殘破的披風
+      accent: '#5fb4ff', glow: '#bfe6ff',                // 幽藍的火、火的芯
+      trim: '#5d4763',                                   // 荊棘（暗紫褐）
+      hair: '#15161f', skin: '#8f98ad',                  // 夢魘馬的毛色（黑）；劍刃和甲片邊緣的鐵色
+      boots: '#101118', pack: '#262a3a'
+    },
+    // 被動「夢魘騎士」：騎馬衝撞時無視防禦與格擋（護甲、盾牌都無效）
+    rider: {
+      name: '夢魘騎士', en: 'Nightmare Rider', color: '#5fb4ff',
+      desc: '騎馬衝撞（Q「狂野狩獵」、X「奔馳吧」的撞擊）無視防禦與格擋：護甲不吸收，盾牌擋不住。',
+      armor: true,              // 無視護甲（一般護甲、硬血甲冑這種特殊護甲條都不吸收）
+      shield: true              // 無視盾牌（被動減傷、正面舉盾都不算）
+    },
+    // 被動「無頭騎士」：沒有頭，不會被暴擊
+    headless: {
+      name: '無頭騎士', en: 'Headless', color: '#9fd8ff',
+      desc: '沒有頭：不會被暴擊（擲骰的暴擊和「瞄準眉心」的必定暴擊都不算）。'
+    },
+    skills: [{
+      // Q：「狂野狩獵」——騎上馬向前衝撞，把沿路的敵人強制擊飛並暈眩
+      kind: 'dash', name: '狂野狩獵', en: 'Wild Hunt', color: '#5fb4ff',
+      desc: '夢魘馬從藍火裡衝出來，騎上去朝瞄準方向衝撞 180 px：沿路的每個敵人受到 35 傷害、被強制擊飛並暈眩 0.8 秒，1.5 秒內不能舉盾。無視護甲和盾牌。第 2 級以上的溫迪戈和 Boss 撞不動：只受到傷害和破防，衝撞在他們面前停下。',
+      cooldown: 10,             // 冷卻秒數（從衝出去開始算）
+      speed: 460,               // 衝撞速度 px/秒（0.39 秒衝完）
+      distance: 180,            // 衝 180 px
+      damage: 35,               // 撞到每個人 35
+      hitRadius: 13,            // 離衝撞路徑這麼近就算撞到
+      knockback: 420,           // 擊飛（大約 46 px，往路徑的兩旁撞開）
+      stun: 0.8,                // 暈眩 0.8 秒
+      pierce: true,             // 貫穿：沿路每個人都撞
+      recover: 0.18,            // 衝完的硬直
+      mounted: true,            // 騎著馬衝（被動「夢魘騎士」：無視護甲和盾牌）
+      force: true,              // 強制擊飛：「不屈」這一類的減免不算
+      guardBreak: 1.5,          // 撞到的人 1.5 秒內不能舉盾
+      icon: ['............', '......kk....', '....kkukk...', '..kkuuUukk..', '.kuuUUkkukk.', 'kuUUkk..kuk.', 'kUkk.c...kk.', 'kk..ccc..k..', '...ccwcc....', '....ccc.c...', '..c..c...c..', '............']
+    }, {
+      // E：「斬首」——對準心方向的扇形快速連斬 5 下，最後一下重斬
+      kind: 'behead', name: '斬首', en: 'Decapitate', color: '#9fd8ff',
+      desc: '朝準心方向的扇形（40 px、110°）快速連斬 5 下：前 4 下各 10 傷害，最後一下重斬 20 傷害並把人劈退。按下去方向就鎖住，約 0.6 秒砍完。騎在馬上時會先下馬。',
+      cooldown: 8,              // 冷卻秒數（從按下去開始算）
+      range: 40,                // 扇形的半徑
+      arc: 110,                 // 扇形的角度
+      hits: 5,                  // 一共 5 下
+      first: 0.07,              // 按下後 0.07 秒第一下
+      interval: 0.1,            // 之後每 0.1 秒一下
+      finishDelay: 0.14,        // 最後一下之前多停 0.14 秒（舉劍蓄一下）——最後一下在 0.61 秒
+      damage: 10,               // 前 4 下每下 10
+      finishDamage: 20,         // 最後一下 20（一共 60）
+      knockback: 25,            // 前 4 下幾乎不推人（讓人留在扇形裡）
+      finishKnockback: 300,     // 最後一下把人劈退（大約 33 px）
+      step: 3,                  // 每一下往前踏 3 px
+      recover: 0.22,            // 砍完的硬直
+      icon: ['.........ww.', '........wGw.', '..u....wGw..', '.u.u..wGw...', 'u...uwGw....', '.u..wGwu....', '..uwGw..u...', '..kGw....u..', '.kTk..u...u.', 'kTk....uuu..', '.k..........', '............']
+    }],
+    // X：「奔馳吧」——騎上馬 5 秒，移速再 +60%，期間不能普攻；撞到敵人造成傷害並破防
+    mount: {
+      name: '奔馳吧', en: 'Ride On', color: '#5fb4ff',
+      desc: '騎上夢魘馬 5 秒：移速再 +60%，期間不能普攻。撞到敵人造成 10 傷害並破防——1.5 秒內不能舉盾（同一人 1.5 秒內只算一次），無視護甲和盾牌。再按一次 X 提前下馬。騎乘中可以直接放 Q，放 E 會先下馬。被暈眩、被抓住會摔下馬。冷卻從下馬開始算。',
+      cooldown: 14,             // 冷卻秒數（從下馬的那一刻開始算）
+      duration: 5,              // 最多騎 5 秒
+      moveMult: 1.6,            // 移速再 +60%（100 → 160 px/秒；衝刺照樣可以，248 px/秒）
+      ramDamage: 10,            // 撞到敵人 10 傷害
+      ramRadius: 12,            // 離這麼近算撞到
+      ramEvery: 1.5,            // 同一個人 1.5 秒內只算一次
+      guardBreak: 1.5,          // 破防：1.5 秒內不能舉盾
+      ramKnockback: 150,        // 把人往旁邊推開（大約 17 px）
+      recoil: 0.35,             // 撞上不動的目標（第 2 級以上的溫迪戈、Boss）：自己被彈開、頓住 0.35 秒
+      icon: ['............', '.....kk.....', '....kukk....', '...kuUukk...', '..kuUUuuuk..', '.kuUkkUuuuk.', '.kUk.kUUuuk.', '..k..kUUUuk.', '....kUUUUk..', '...kUkkUUk..', '...kk..kUk..', '........kk..']
+    }
+  });
   // ==================================================================
 
   var list = [], byId = {};
@@ -1771,7 +1885,7 @@
   var AUX_KEY = 'V', SET_KEY = 'X';         // 附屬技能的鍵、換技能組的鍵（V0.8）
   var ULT_KEY = 'R';                        // 終結技的鍵（V0.8.1）
   var WEAPON_MAX = 3;                       // 一個角色最多幾把專屬武器（按 1 / 2 / 3 切換）
-  var ONE_PER_CHAR = { hurl: true, bloodnight: true, onslaught: true, rite: true, doom: true, assault: true, vow: true, proclaim: true };      // 這幾種技能一個角色最多一個（狀態只有一份）
+  var ONE_PER_CHAR = { behead: true, hurl: true, bloodnight: true, onslaught: true, rite: true, doom: true, assault: true, vow: true, proclaim: true };      // 這幾種技能一個角色最多一個（狀態只有一份）
   function num(v, d, lo, hi) { v = typeof v === 'number' && isFinite(v) ? v : d; return Math.max(lo, Math.min(hi, v)); }
   function str(v, d) { return typeof v === 'string' && v ? v : d; }
   function color(v) { return typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : null; }
@@ -1850,6 +1964,7 @@
       overflow: null, undying: null, harvest: null, fury: null, investiture: null,      // V0.9.4
       announce: !!raw.announce, domain: null, oath: null,                         // V0.9.5
       relic: null, laststand: null,                                               // V0.10.1
+      rider: null, headless: null, mount: null,                                   // V0.11
       weapons: weapons,
       weapon: weapons[0] || null,          // 第一把（進場時拿在手上；'hurl' 擲出去的就是它）
       skills: [null, null, null],          // Q / E / C；角色自己的技能是物件（kind 見上面），沿用 weapons.js 的技能是 { kind: 'weapon', ref }
@@ -1893,6 +2008,13 @@
         uses: Math.round(num(ra.uses, RALLY_DEF.uses, 1, 99)), heal: num(ra.heal, RALLY_DEF.heal, 0.001, 1), invuln: num(ra.invuln, RALLY_DEF.invuln, 0, 60)
       };
     }
+    // 被動「夢魘騎士」這一類（騎著坐騎衝撞無視防禦）、「無頭騎士」這一類（不會被暴擊）（V0.11）
+    var rdr = raw.rider;
+    if (rdr && typeof rdr === 'object') {
+      c.rider = { name: str(rdr.name, '騎士'), en: str(rdr.en, ''), desc: str(rdr.desc, ''), color: color(rdr.color) || '#5fb4ff', armor: rdr.armor !== false, shield: rdr.shield !== false };
+    }
+    var hdl = raw.headless;
+    if (hdl && typeof hdl === 'object') c.headless = { name: str(hdl.name, '無頭'), en: str(hdl.en, ''), desc: str(hdl.desc, ''), color: color(hdl.color) || '#9fd8ff' };
     // 被動「滿斟」「不墜王座」「血稅」「暴君的脈搏」「血之冊封」（V0.9.4）：group = 第幾組（只是標記）
     var grp = function (o) { return o && (o.group === 2 || o.group === 1) ? o.group : 0; };
     var ovf = raw.overflow;
@@ -1973,7 +2095,8 @@
       if (!c.devour) throw new Error('角色「' + raw.id + '」的 hunger 要搭配 devour（吃掉幾個人是食人巫術算的）');
       var ho = {
         name: str(hg.name, '飢餓'), en: str(hg.en, ''), desc: str(hg.desc, ''), color: color(hg.color) || '#c8102e',
-        regenTick: num(hg.regenTick, 1, 0.1, 60), tiers: [], mods: null
+        regenTick: num(hg.regenTick, 1, 0.1, 60), tiers: [], mods: null,
+        anchor: Math.round(num(hg.anchor, 0, 0, HUNGER_MAX))      // V0.11：第幾級起是「不動的目標」（0 = 不會）
       };
       var rawTiers = Array.isArray(hg.tiers) ? hg.tiers : [];
       if (rawTiers.length > HUNGER_MAX) throw new Error('角色「' + raw.id + '」的 hunger 最多 ' + HUNGER_MAX + ' 級');
@@ -2165,7 +2288,13 @@
           out.execute = Math.min(1, out.execute); out.damage = Math.min(10, out.damage);
         }
         // V0.9.2（狼之時刻）
-        if (k.kind === 'dash') { out.again = Math.max(0, Math.min(5, Math.round(out.again))); out.againWindow = Math.max(0.1, out.againWindow); out.speed = Math.max(20, out.speed); }
+        if (k.kind === 'dash') { out.again = Math.max(0, Math.min(5, Math.round(out.again))); out.againWindow = Math.max(0.1, out.againWindow); out.speed = Math.max(20, out.speed); out.guardBreak = Math.min(30, out.guardBreak); }
+        // V0.11（杜拉罕）
+        if (k.kind === 'behead') {
+          out.range = Math.max(4, out.range); out.arc = Math.max(1, Math.min(360, out.arc)); out.hits = Math.max(1, Math.min(12, Math.round(out.hits)));
+          out.first = Math.max(0.03, Math.min(5, out.first)); out.interval = Math.max(0.05, Math.min(5, out.interval)); out.finishDelay = Math.min(5, out.finishDelay); out.step = Math.min(40, out.step);
+          out.total = out.first + out.interval * (out.hits - 1) + (out.hits > 1 ? out.finishDelay : 0);      // 從按下去到最後一下一共幾秒
+        }
         if (k.kind === 'intimidate') { out.radius = Math.max(8, out.radius); out.duration = Math.max(0.1, out.duration); }
         if (k.kind === 'assault') {
           out.range = Math.max(8, out.range); out.pick = Math.max(4, out.pick); out.behind = Math.max(6, out.behind);
@@ -2337,6 +2466,23 @@
       uo.uid = c.allSkills.length; c.allSkills.push(uo);
       c.ult = uo;
     } else if (c.ultTier >= 0) throw new Error('角色「' + raw.id + '」的增益寫了 ult: true，但角色沒有 ult（終結技）');
+    // 騎乘（V0.11，按 X）：uid 接在最後面，slot 是 5（不在 Q / E / C 裡）
+    var mt = raw.mount;
+    if (mt && typeof mt === 'object') {
+      if (c.sets) throw new Error('角色「' + raw.id + '」的 mount 不能和 sets 一起用（X 已經是換技能組）');
+      var mo = {
+        kind: 'mount', kindName: KIND_NAMES.mount, hold: false, mount: true,
+        name: str(mt.name, KIND_NAMES.mount), en: str(mt.en, ''), desc: str(mt.desc, ''),
+        cooldown: num(mt.cooldown, 14, 0.5, 600), color: color(mt.color) || KIND_COLORS.mount,
+        icon: Array.isArray(mt.icon) && mt.icon.length ? mt.icon.map(String) : null,
+        slot: 5, key: SET_KEY, weapon: null, set: -1
+      };
+      for (var mf in MOUNT_DEF) if (MOUNT_DEF.hasOwnProperty(mf)) mo[mf] = num(mt[mf], MOUNT_DEF[mf], 0, 100000);
+      mo.duration = Math.max(0.2, Math.min(600, mo.duration)); mo.moveMult = Math.max(0.1, Math.min(5, mo.moveMult));
+      mo.ramRadius = Math.max(2, mo.ramRadius); mo.ramEvery = Math.max(0.1, mo.ramEvery); mo.guardBreak = Math.min(30, mo.guardBreak); mo.recoil = Math.min(5, mo.recoil);
+      mo.uid = c.allSkills.length; c.allSkills.push(mo);
+      c.mount = mo;
+    }
     c.allSkills.forEach(function (k) { if (k && k.cdUid === undefined) k.cdUid = k.uid; });
     // 被動「保存神域的宣告」這一類（V0.10.1）：要等技能都整理好才知道自動施放的是哪一招
     var ls = raw.laststand;
@@ -2593,6 +2739,15 @@
   function vowOfBits(bits) { return !!((bits || 0) & VOW_BIT); }
   function relicOfBits(c, bits) { return c && c.relic ? ((bits || 0) >> RELIC_SHIFT) & RELIC_MAX : 0; }
   function evolving(c) { var out = [], a = allOf(c); for (var i = 0; i < a.length; i++) if (a[i] && a[i].evolve) out.push(a[i]); return out; }
+  /*
+   * V0.11（杜拉罕這一類）：
+   *   riderBits(騎在馬上, 被破防) → 快照的角色狀態裡的那兩個位元；mountedOfBits / brokenOfBits 反過來讀（被破防的可以是任何角色）
+   *   anchored(c, hunger 第幾級)  這個角色成長到這一級是不是「不動的目標」（強制擊飛撞不動；Boss 另外看，不在這裡）
+   */
+  function riderBits(mounted, broken) { return (mounted ? MOUNT_BIT : 0) | (broken ? BREAK_BIT : 0); }
+  function mountedOfBits(bits) { return !!((bits || 0) & MOUNT_BIT); }
+  function brokenOfBits(bits) { return !!((bits || 0) & BREAK_BIT); }
+  function anchored(c, lv) { return !!(c && c.hunger && c.hunger.anchor > 0 && (lv || 0) >= c.hunger.anchor); }
 
   return {
     list: list, byId: byId, defaultId: DEFAULT_ID, baseId: 'default', base: BASE_STATS, baseLook: BASE_LOOK,
@@ -2608,6 +2763,7 @@
     // V0.9.5（品牌經理這一類）
     evolveOf: evolveOf, domainMods: domainMods, pursuits: pursuits, brandBits: brandBits, nailedOfBits: nailedOfBits, domainOfBits: domainOfBits, oathOfBits: oathOfBits, nailBit: NAIL_BIT,
     relicTier: relicTier, relicMods: relicMods, brandBits2: brandBits2, markOfBits: markOfBits, vowOfBits: vowOfBits, relicOfBits: relicOfBits, evolving: evolving,      // V0.10.1
+    mountKey: SET_KEY, riderBits: riderBits, mountedOfBits: mountedOfBits, brokenOfBits: brokenOfBits, anchored: anchored,      // V0.11
     enableTest: enableTest, allowed: allowed, visible: visible, get testEnabled() { return testOn; },
     // 執行時再加一個角色（測試用；正式的角色請直接寫在上面的清單）
     define: add

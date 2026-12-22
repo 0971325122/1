@@ -62,13 +62,16 @@
   function rushMove(f) { var k = (f & FL.ONSLAUGHT) && Net.char ? PA.CHARACTERS.skillOfKind(Net.char, 'onslaught') : null; return k ? k.moveMult : 0; }
   function charIdx(id) { var r = Net.roster[id]; return r ? r.ch : 0; }
   // V0.9.5（品牌經理）：技能施放中（伸手、舉錘衝鋒、躍起）位置和方向也由伺服器決定
-  function carried(row) { return !!row && (!!(row[6] & FROZEN) || !!((row[8] || 0) & PIN_BIT) || row[7] === ACT.AIR || row[7] === ACT.LAND || row[7] === ACT.BAT || row[7] === ACT.POUNCE || row[7] === ACT.DECREE || row[7] === ACT.CRUSADE || row[7] === ACT.VAULT); }      // V0.9.4：撲向目標中也是
+  function carried(row) { return !!row && (!!(row[6] & FROZEN) || !!((row[8] || 0) & PIN_BIT) || row[7] === ACT.AIR || row[7] === ACT.LAND || row[7] === ACT.BAT || row[7] === ACT.POUNCE || row[7] === ACT.DECREE || row[7] === ACT.CRUSADE || row[7] === ACT.VAULT || row[7] === ACT.BEHEAD); }      // V0.11：連斬中也是      // V0.9.4：撲向目標中也是
   // 方向由伺服器決定的期間（畫自己的時候用伺服器的角度）：上面那些，加上噴出血流中（V0.9.4：方向只能慢慢轉）
   function aimLocked(row) { return carried(row) || (!!row && row[7] === ACT.SPRAY); }
   // 「保存神域」（V0.9.5）的層數在自己那一列的第 9 欄：移動速度倍率照同一個函式算；被釘子釘住的人走不動（方向照樣可以轉）
   function domainNow() { return PA.CHARACTERS.domainOfBits(Net.char, Net.mine ? (Net.mine[8] || 0) : 0); }
   function domainMove() { var ch = Net.char; return ch && ch.domain ? PA.CHARACTERS.domainMods(ch.domain, domainNow()).move : 1; }
   function nailed(row) { return !!row && PA.CHARACTERS.nailedOfBits(row[8] || 0); }
+  // V0.11（杜拉罕）：騎在馬上（自己那一列的第 9 欄）移動速度乘上騎乘的倍率；被破防的期間盾舉不起來（伺服器在 me.gk 送還剩幾秒）
+  function rideMove() { var ch = Net.char; return ch && ch.mount && Net.mine && PA.CHARACTERS.mountedOfBits(Net.mine[8] || 0) ? ch.mount.moveMult : 1; }
+  function guardBroken() { return !!(Net.me && Net.me.gk > 0); }
 
   var socket = null, listeners = {};
   var snaps = [];                         // 最近的快照 {t, p, map: id -> 列, g: id -> [id,code,x,y] 或 null}
@@ -410,11 +413,11 @@
       if (alive) {
         var f = Net.mine[6], w = PA.WEAPONS[localW], sk = Net.me ? Net.me.sk : 0, stun = !!(f & FL.STUN), swing = !!(f & FL.SWING), rush = rushMove(f);
         m = PA.moveMods(localW, {
-          blocking: !!w.shield && (!!(bits & IN.ALT) || rush > 0) && !stun && sk === 0 && (!swing || rush > 0),
+          blocking: !!w.shield && (!!(bits & IN.ALT) || rush > 0) && !stun && sk === 0 && (!swing || rush > 0) && !guardBroken(),
           steady: !!(bits & IN.ALT), swinging: swing, act: actOf(Net.mine), stunned: stun,
           frozen: carried(Net.mine) || nailed(Net.mine),
           flinch: (f & FL.FLINCH) ? CFG.FLINCH_MULT : 0,
-          eqMove: Net.eq.moveMult * buffMove(f) * passMove() * chillMove(f) * hungerMove() * domainMove(),
+          eqMove: Net.eq.moveMult * buffMove(f) * passMove() * chillMove(f) * hungerMove() * domainMove() * rideMove(),
           holdMove: holdMove(actOf(Net.mine)),
           rush: rush
         });

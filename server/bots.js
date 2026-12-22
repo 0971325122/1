@@ -81,7 +81,10 @@ const ARCHETYPES = [
   { c: 'wendigo', t: 'flash', e: { h: 'helmet', b: 'light_vest', x: 'ammo_rig' } },
   // V0.8：巫妖
   { c: 'lich', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } },
-  { c: 'lich', t: 'frag', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } }
+  { c: 'lich', t: 'frag', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } },
+  // V0.11：杜拉罕
+  { c: 'dullahan', t: 'flash', e: { h: null, b: 'light_vest', x: 'mobility' } },
+  { c: 'dullahan', t: 'frag', e: { h: null, b: 'heavy_vest', x: 'mobility' } }
 ];
 const NAMES = ['鐵鴉', '灰狼', '赤狐', '黑熊', '夜梟', '石蜥', '鋼蠍', '野豬', '雪豹', '毒蛇', '獵鷹', '狂牛', '銀蛛', '鐵鯊', '刺蝟'];
 const NAME_PREFIX = '電腦·';
@@ -459,7 +462,7 @@ class Bot {
       }
       return { bits, move, sprint: false };
     }
-    if (p.sk !== 0 || p.fs || p.dash || p.air) return { bits, move: null, sprint: false };   // 出招中：交給伺服器
+    if (p.sk !== 0 || p.fs || p.dash || p.air || p.bh) return { bits, move: null, sprint: false };   // 出招中：交給伺服器（V0.11：連斬中也是）
     // --- 角色技能進行中 ---
     if (p.chold) {                                        // 按住瞄準（坍縮）：準心已經跟著目標，按一下子就放開
       const k = p.chold.k;
@@ -496,6 +499,13 @@ class Bot {
         now >= q.grabImmuneUntil && now >= q.invulnUntil && room.map.lineOfSight(p.x, p.y, q.x, q.y)) {
       this.aimD = dist; this.skillOk = false; this.stats.skills++;
       return { bits: bits | IN.ULT, move: null, sprint: false };
+    }
+    // --- V0.11：騎乘（杜拉罕的「奔馳吧」，X）——目標還遠、冷卻好了就騎上去追（騎乘中怎麼走、什麼時候下馬在下面「一般攻擊」那一段）---
+    const mt = skills ? p.chr.mount : null;
+    if (mt && !p.ride && ready && this.skillOk && !(this.prevBits & IN.SWAP) && !p.swing && !p.fear && !p.mute && !p.nl && !p.bh &&
+        now >= p.lockUntil && now >= p.stunUntil && now >= p.ccd[mt.cdUid] && dist > 110 && dist < 460) {
+      this.skillOk = false; this.stats.skills++;
+      return { bits: bits | IN.SWAP, move: { x: q.x, y: q.y }, sprint: false };
     }
     if (skills && p.chr.sets && now >= this.swapAt) {
       const first = this.swapAt === 0;
@@ -598,6 +608,10 @@ class Bot {
           this.semiAt = now + L.semiGap * (0.6 + this.rnd() * 0.8);
         }
       }
+    } else if (p.ride) {
+      // 騎乘中（V0.11，杜拉罕）：不能普攻——直直衝過去撞人（破防）；撞到了、或已經貼身，就再按一次 X 下馬開打（E 冷卻好了的話上面那一段會直接放，它自己會下馬）
+      move = { x: q.x, y: q.y };
+      if (!(this.prevBits & IN.SWAP) && now >= this.firstSeen && (p.ride.hit.has(q.id) || dist <= w.range * 0.6) && dist <= w.range + PR + 4) bits |= IN.SWAP;
     } else if (p.od) {
       // 超速進擊中（V0.7.2，溫迪戈）：盾自動舉著，衝上去盾擊（距離比長戟短）
       const k = p.od.k, reach = k.bashRange * p.hg.rangeMult + PR;
@@ -670,6 +684,8 @@ class Bot {
         return dist <= (k.hasPin ? k.pinRange * 0.85 : k.distance * 0.7) && aimErr < 0.2 && clear() ? { move: null } : null;
       // V0.10.1（品牌經理的第二套）：啟示——目標在衝擊波掃得到的地方、看得到；誓約——層數夠、目標在附近（要挨打了）而且還沒開；
       // 保存神域的宣告——目標在神域的範圍裡（自己站在正中間）
+      // V0.11（杜拉罕）：斬首——目標在扇形裡、對準了、看得到（站著砍，所以要夠近：留一點餘裕讓 5 下都砍得到）
+      case 'behead': return dist <= k.range * 0.75 + PR && aimErr < k.arc * D2R * 0.3 && room.map.lineOfSight(p.x, p.y, q.x, q.y) ? { move: null } : null;
       case 'revelation': return dist <= k.radius * 0.8 && (!k.walls || room.map.lineOfSight(p.x, p.y, q.x, q.y)) ? { move: null } : null;
       case 'vow': return !p.vow && p.ob >= k.cost + (p.chr.oath ? p.chr.oath.per : 0) && dist <= 120 ? { move: null } : null;
       case 'proclaim': return dist <= k.radius * 0.6 ? { move: null } : null;

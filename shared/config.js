@@ -11,7 +11,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
   return {
-    VERSION: '0.10.1',
+    VERSION: '0.11.0',
     TICK_RATE: 30,            // 伺服器每秒模擬次數（同時也是快照頻率）
     DT: 1 / 30,
     TILE: 16,                 // 一格地磚的像素大小
@@ -106,6 +106,7 @@
       // V0.9.4（血宴君王）的「被釘住」沒有旗標位元可以用了，放在快照的角色狀態那一欄（第 9 欄）：PA.CHARACTERS.pinBit / pinOfBits()
       // V0.9.5（品牌經理）沒有加新的旗標：32 位元已經用完了。「被釘子釘住」「保存神域幾層」「釘子追擊幾次」放在快照每位玩家那一列的
       // 第 9 欄（角色狀態）的第 20 ~ 26 位，見 shared/characters.js 的 brandBits / nailedOfBits / domainOfBits / oathOfBits
+      // V0.11（杜拉罕）一樣放在那一欄：第 29 位 = 騎在馬上、第 30 位 = 被破防（暫時不能舉盾，任何角色），見 shared/characters.js 的 riderBits / mountedOfBits / brokenOfBits
     }
   };
 });

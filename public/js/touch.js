@@ -653,12 +653,23 @@
       cls(el.ult, 'ready', ucd <= 0.05 && uLack <= 0 && h.sk === 0 && h.alive && !(h.fe > 0));
     }
     // 換技能組（V0.8）：圖示是現在這一套，右下角寫第幾套
-    var sets = (h.char && h.char.sets) || null, gi = sets ? (h.gi ? 1 : 0) : 0, gsig = sets ? h.char.id + ':' + gi : '';
-    view.sets = sets;
+    // V0.11：會騎乘的角色（杜拉罕）沒有兩套技能組，同一顆 X 鈕是上馬／下馬——圖示是騎乘，騎著的時候寫還剩幾秒，下馬之後是冷卻
+    var sets = (h.char && h.char.sets) || null, gi = sets ? (h.gi ? 1 : 0) : 0, mnt = !sets && h.char && h.char.mount && h.mt ? h.char.mount : null;
+    var gsig = sets ? h.char.id + ':' + gi : (mnt ? 'm:' + h.char.id : '');
+    view.sets = sets || mnt;
     if (last.set !== gsig) {
       last.set = gsig;
-      cls(el.set, 'hidden', !sets);
-      if (sets) { drawIcon(el.set.cv, 'cset', gi); el.set.num.textContent = String(gi + 1); el.set.title = sets.list[gi].name; cls(el.set, 'two', gi === 1); }
+      cls(el.set, 'hidden', !sets && !mnt); cls(el.set, 'mount', !!mnt);
+      if (sets) { drawIcon(el.set.cv, 'cset', gi); el.set.num.textContent = String(gi + 1); el.set.title = sets.list[gi].name; cls(el.set, 'two', gi === 1); el.set.cd.style.height = '0%'; }
+      else if (mnt) { drawIcon(el.set.cv, 'cskill', h.char.id + ':' + mnt.uid); el.set.num.textContent = ''; el.set.title = mnt.name; cls(el.set, 'two', false); last.mntN = null; last.mntCd = -1; }
+    }
+    if (mnt) {
+      var mOn = h.mt[0] > 0, mcd = Math.max(0, h.mt[1] || 0), mhh = mOn ? Math.round(Math.min(1, h.mt[0] / mnt.duration) * 100) : (mnt.cooldown > 0 ? Math.round(Math.min(1, mcd / mnt.cooldown) * 100) : 0);
+      var mnt2 = mOn ? h.mt[0].toFixed(1) : (mcd > 0.05 ? (mcd >= 1 ? String(Math.ceil(mcd)) : mcd.toFixed(1)) : '');
+      if (last.mntCd !== mhh) { last.mntCd = mhh; el.set.cd.style.height = mhh + '%'; }
+      if (last.mntN !== mnt2) { last.mntN = mnt2; el.set.num.textContent = mnt2; }
+      cls(el.set, 'held', mOn);
+      cls(el.set, 'ready', !mOn && mcd <= 0.05 && h.sk === 0 && h.alive && !(h.fe > 0));
     }
     cls(el.layer, 'mute', (h.fe || 0) > 0 && h.alive);       // 混亂中：技能鈕變灰
 
@@ -720,7 +731,8 @@
     // 附屬技能（V）在第三圈的左上（226°）、換技能組（X）再過去（252°）；沒有飛行的角色，附屬技能放在飛行鈕的位置
     var a5 = 226 * Math.PI / 180, a6 = 252 * Math.PI / 180;
     place(el.aux, cx + Math.cos(a5) * d3, cy + Math.sin(a5) * d3, B, B);
-    place(el.set, cx + Math.cos(a6) * d3, cy + Math.sin(a6) * d3, B * 0.86, B * 0.86);
+    var sb = el.set.classList && el.set.classList.contains('mount') ? B : B * 0.86;      // 騎乘（V0.11）是主要的技能鈕：和其他技能鈕一樣大
+    place(el.set, cx + Math.cos(a6) * d3, cy + Math.sin(a6) * d3, sb, sb);
     // 終結技（R，V0.8.1）：沒有附屬技能的角色放在附屬技能的位置；兩個都有的話放在換技能組的位置（沒有換技能組時）或飛行鈕下面
     var a7 = (view.aux ? (view.sets ? 166 : 252) : 226) * Math.PI / 180;
     place(el.ult, cx + Math.cos(a7) * d3, cy + Math.sin(a7) * d3, B, B);

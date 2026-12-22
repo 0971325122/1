@@ -43,6 +43,8 @@
  *   56    巨錘：測試用角色「品牌經理」的專屬近戰武器（charOnly；V0.9.5）——比人還高的雙頭巨錘；沒打中人就砸在地上，衝擊波沿著揮擊方向往前延伸（slam）
  *   57    釘子追擊：被動「黑之誓約」這一類（角色資料的 oath）追加的釘子造成的傷害與擊殺（V0.9.5；只當作事件代號）
  *   58    角色技能：C 那一格的強化版（V0.9.5，技能 kind 'sever'；只當作事件代號。原本的 C 沿用 34）
+ *   59    荊棘大劍：角色「杜拉罕」的專屬近戰武器（charOnly；V0.11）——纏滿荊棘的雙手大劍，橫斬、橫斬、第三下踏前重劈
+ *   60    角色技能：X 的騎乘（V0.11，角色資料的 mount；只當作事件代號——騎在馬上撞到人的傷害與擊殺）
  * （V0.9.5 的程式一律用武器 id 找代號——weaponConfig.index.maul、nailW、severW——不寫死數字，所以這三個代號往後挪也不用改別的地方；合併時從 50 ~ 52 挪到 56 ~ 58）
  * 技能代號的 ofKind（V0.8.1）：這個代號固定是哪一種角色技能（擊殺訊息、特效照它找技能，不看格子）
  *
@@ -394,7 +396,19 @@
     // 57：釘子追擊（V0.9.5；被動「黑之誓約」這一類追加的釘子造成的傷害與擊殺）
     { id: 'nail_pursuit', name: '釘子追擊', type: 'skill', skill: 'nailpursuit' },
     // 58：C 那一格的強化版（V0.9.5，技能 kind 'sever'；原本的 C 沿用 34）
-    { id: 'char_skill_sever', name: '角色技能', type: 'skill', skill: 'charskill', slot: 2, ofKind: 'sever' }
+    { id: 'char_skill_sever', name: '角色技能', type: 'skill', skill: 'charskill', slot: 2, ofKind: 'sever' },
+    // ------------------------------------------------------------ 59：荊棘大劍（V0.11）——角色「杜拉罕」的專屬近戰武器：纏滿荊棘的雙手大劍。
+    // 使用者指定：傷害 30、攻擊距離 34 px、0.6 秒一下。其餘（角度、前搖、擊退、連段）是製作端定的。
+    // 兩下橫斬、第三下踏前重劈（角度再開 30°、擊退 ×1.6）；攻擊動作畫在 48×48 的角色圖裡（body）。騎在馬上的期間不能普攻（角色資料的 mount）。
+    {
+      id: 'thornblade', name: '荊棘大劍', type: 'melee', key: 0, charOnly: 'dullahan', body: true, trait: '杜拉罕專屬・雙手大劍・第三下踏前重劈',
+      damage: 30, range: 34, arc: 120, cooldown: 0.6, windup: 0.16, active: 0.1,         // 一下 30、0.6 秒一下（每秒 50）
+      knockback: 170, stun: 0, moveMult: 1.0, swingMoveMult: 0.7,
+      arcColor: '#5fb4ff',                                               // 劍光：幽藍
+      chain: [{}, {}, { arc: 30, lunge: 8, kb: 1.6, fin: true }]
+    },
+    // 60：X 的騎乘（V0.11，角色資料的 mount）騎在馬上撞到人的傷害與擊殺——只當作事件代號（Q、E 沿用 27、33）
+    { id: 'char_skill_mount', name: '角色技能', type: 'skill', skill: 'charskill', slot: 5, ofKind: 'mount' }
   ];
   var WIDX = {};
   WEAPONS.forEach(function (w, i) { w.idx = i; WIDX[w.id] = i; });
@@ -566,6 +580,8 @@
     // ---- V0.9.5（品牌經理；代號從 30 起跳，和血宴君王的 19 ~ 23 隔開）----
     DECREE: 30,        // 伸手施放中（kind: 'verdict' 的伸手、'impale' 等釘子刺出來、'sever' 降下一排釘子的那一段）：不能動
     CRUSADE: 31,       // 舉錘、衝鋒連錘中（kind: 'crusade' / 'sever'）：位置由伺服器決定
+    // ---- V0.11（杜拉罕）----
+    BEHEAD: 33,        // 連斬中（kind: 'behead'）：站在原地一刀一刀砍，方向鎖住、不能自己走（每一刀伺服器往前踏一小步）
     VAULT: 32,         // 高舉巨錘躍在空中（'impale' 的後半、'sever' 的最後一擊）：位置由伺服器決定，打不到也抓不到
     BAT: 14,           // 角色的飛行（紅翼蝠王）：飛行途中位置由伺服器決定，打不到也抓不到
     AIR: 4,            // 全員——處刑！的滯空
@@ -698,7 +714,8 @@
       { name: '血宴獵手', loadout: { c: 'vampire', t: 'flash', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } },
       { name: '夜行者', loadout: { c: 'vampire', t: 'smoke', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } } },
       { name: '堡壘', loadout: { c: 'wendigo', t: 'frag', e: { h: 'helmet', b: 'heavy_vest', x: 'ammo_rig' } } },
-      { name: '亡者之書', loadout: { c: 'lich', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } }
+      { name: '亡者之書', loadout: { c: 'lich', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } },
+      { name: '狂獵', loadout: { c: 'dullahan', t: 'flash', e: { h: null, b: 'light_vest', x: 'mobility' } } }
     ],
     /*
      * 舊配置（V0.6 以前：自己搭配主武器 p、副武器 s、拳頭技能 k，角色 c 可能是已經退役的「預設角色」）自動換成一個正式角色：
@@ -798,6 +815,7 @@
     if (s.act) {
       if (s.act === ACT.AIR || s.act === ACT.LAND || s.act === ACT.BAT || s.act === ACT.ASSAULT || s.act === ACT.POUNCE) return { mult: 0, canSprint: false };
       if (s.act === ACT.DECREE || s.act === ACT.CRUSADE || s.act === ACT.VAULT) return { mult: 0, canSprint: false };      // V0.9.5：施放中不能自己走
+      if (s.act === ACT.BEHEAD) return { mult: 0, canSprint: false };                                                       // V0.11：連斬中不能自己走
       if (ACT_CHARGE[s.act]) { m *= ACT_CHARGE[s.act].chargeMoveMult; sprint = false; }
       else if (s.act === ACT.FOCUS) { m *= SKILLS.headshot.moveMult; sprint = false; }
       else if (s.act === ACT.CHAR_HOLD) { m *= s.holdMove || 1; sprint = false; }      // 按住角色技能瞄準：倍率是角色技能的 holdMoveMult
@@ -818,6 +836,7 @@
     ultW: WIDX.char_skill_r, diffuseW: WIDX.char_skill_diffuse,
     pikesW: WIDX.char_skill_pikes, undyingW: WIDX.undying_drain, flightBurstW: WIDX.flight_burst, investitureW: WIDX.investiture,      // V0.9.4
     nailW: WIDX.nail_pursuit, severW: WIDX.char_skill_sever,      // V0.9.5：釘子追擊、C 的強化版
+    mountW: WIDX.char_skill_mount,                                // V0.11：騎在馬上撞到人
     throwables: THROWABLES, throwIds: THROW_IDS,
     equipment: EQUIPMENT, equipSlots: EQUIP_SLOTS,
     loadout: LOADOUT

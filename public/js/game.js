@@ -98,6 +98,9 @@
   // 高個子角色（48×48 的圖）：打在身上的特效要往上移幾個像素。V0.9.2 的圖是斜上方看的（位置在腳底，15）；V0.9.3 起是俯視（位置在身體正中間，PA.Tall.UP = 0）
   function chestUp(id) { return charOfId(id).look.tall && PA.Tall ? PA.Tall.UP : 0; }
   var GD = PA.Gilded, GK = GD ? GD.kinds : {}, GCTX = { V: V, entOf: entOf, charOfId: charOfId, nameOf: nameOf, HUD: HUD, me: 0, quiet: false };
+  // V0.11（杜拉罕）：畫面在 public/js/wildhunt.js
+  var WH = PA.WildHunt, WCTX = { V: V, entOf: entOf, charOfId: charOfId, nameOf: nameOf, HUD: HUD, near: nearCam, me: 0, quiet: false };
+  function wctx(quiet) { WCTX.me = Net.myId; WCTX.quiet = !!quiet; return WCTX; }
   function gctx(quiet) { GCTX.me = Net.myId; GCTX.quiet = !!quiet; return GCTX; }
   // 「無止境的飢餓」（V0.7.2，溫迪戈）：這個人目前第幾級（在快照的角色狀態裡；沒有這個被動的角色是 0）
   function hungerLvOf(e) { return PA.CHARACTERS.hungerOfBits(charOfId(e.id), e.ps || 0); }
@@ -448,6 +451,11 @@
       if (fin || dmg >= 40) FX.impact(hx, hy, dir, Math.min(2, 0.8 + dmg / 60));
       Audio.play(fin ? 'dashhit' : 'hit', hx, hy, dmg, mine ? 0.9 : 0.5);
       if (mine) { FX.shake(fin ? 7 : 1.5 + dmg / 16, fin ? 0.34 : 0.16); if (fin) FX.hitstop(0.08); } else if (fin && nearCam(hx, hy, 240)) FX.shake(3, 0.24);
+    } else if (WH && ck0 && WH.isMine(ck0)) {           // 杜拉罕（V0.11）：連斬的每一刀、騎馬衝撞、騎乘中的撞擊——刀光、火花、頓幀都在 wildhunt.js
+      FX.blood(hx, hy, dir, Math.min(2.6, pow * (fin ? 1.8 : 1.1)), true);
+      if (fin) { FX.blood(hx, hy, dir + 0.5, 1.2, true); FX.blood(hx, hy, dir - 0.5, 1.2, true); FX.impact(hx, hy, dir, ckind === 'behead' ? 1.8 : 1.5); }
+      if (ckind === 'behead' && av) { av.punchT = t; }
+      WH.onHit(ckind === 'behead' ? 'behead' : (ckind === 'mount' ? 'ram' : 'trample'), hx, hy, dir, dmg, fin, mine, nearCam(hx, hy, 240));
     } else if (ckind === 'blight' || ckind === 'doom') {      // 食腐者之王的死亡風暴、即死年：傷口流出來的是灰，不是血。風暴一跳一跳的，不震動
       PA.Requiem.drain(hx, hy, dir, ckind === 'doom' ? Math.max(0.9, pow) : pow * 0.6);
       if (ckind === 'blight') { if (id === me) Audio.play('hit', hx, hy, dmg, 0.5); }
@@ -483,6 +491,7 @@
       if (att === me) FX.shake(1.5 + dmg / 18 + (finisher ? 1.5 : 0), finisher ? 0.18 : 0.12);
       if (finisher && mine) FX.hitstop(0.05);
       if (Wd.slam && GD) { GD.onHit('maul', hx, hy, dir, dmg, fin); if (mine) FX.shake(3 + dmg / 16, 0.2); }      // 巨錘（V0.9.5）：金色的火星和電弧
+      if (WH && Wd.id === 'thornblade') WH.onHit('blade', hx, hy, dir, dmg, finisher, mine, false);                // 荊棘大劍（V0.11）：幽藍的火花
     } else {                                            // 槍
       if (Wd && Wd.bolt) PA.Requiem.drain(hx, hy, dir, dmg / 40); else FX.blood(hx, hy, dir, dmg / 30, false);      // 食腐者之王的法術：散出來的是灰
       if (Wd && Wd.spear) FX.spearPierce(hx, hy, dir, false);                           // 凝血矛（V0.9.4）：貫穿過去
@@ -505,6 +514,7 @@
       else if (lich) dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : (skill === 'curse' ? '#f2fff9' : '#5dffc4'), lichDot ? 1 : 1.3, false);
       else if (skill === 'nailpursuit') dmgNumber(id, att, dmg, hx + (Math.random() - 0.5) * 10, hy, id === me ? '#ff5a5f' : '#ffd84a', 0.85, false);      // 釘子追擊（V0.9.5）：一小個金色的數字
       else if (GK[ckind] && !fin) dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#ffe680', 1.2, false);
+      else if (WH && ck0 && WH.isMine(ck0)) { if (fin) FX.dmg(hx, hy - 4, dmg + '!', id === me ? '#ff5a5f' : '#bfe6ff', ckind === 'behead' ? 2.4 : 2.1); else dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#9fd8ff', 1.2, false); }      // 杜拉罕（V0.11）
       else if (skill === 'undying') dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#f2c037', 0.9, false);      // V0.9.4（血宴君王）：一跳一跳的合併成一個數字
       else if (ckind === 'torrent') dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#ff6b7a', 0.95, false);
       else if (ckind === 'feed' || ckind === 'lash' || ckind === 'pikes') dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#ff2a3c', 1.2, false);
@@ -948,6 +958,7 @@
         // V0.10：Boss「血宴君王」出招也打出招式的名字（品牌經理在 gilded.js）。蓄力型的在開始蓄力時，撲和纏的在發動時
         if (MONARCH[ck.kind] && charOfId(id).announce && !quiet && (cph === 5 || (cph === 1 && (ck.kind === 'feed' || ck.kind === 'cocoon'))) && (id === me || (p && nearCam(p.x, p.y, 320)))) HUD.banner(ck.name, ck.en, charOfId(id), !!ck.grand, id === me);
         if (GD && GK[ck.kind]) { GD.onSkill(e, cph, ck, t, gctx(quiet)); break; }      // 品牌經理的四種技能（V0.9.5）：演出都在 gilded.js
+        if (WH && WH.isMine(ck) && WH.onSkill(e, cph, ck, t, wctx(quiet))) break;       // 杜拉罕的騎乘、騎著衝撞、連斬（V0.11）：演出都在 wildhunt.js
         if (cph === 3) {                                  // 開始按住瞄準
           v.chargeT = t;
           if (p && !quiet) Audio.play('chargebig', p.x, p.y, undefined, id === me ? 0.8 : 0.5);
@@ -1090,6 +1101,9 @@
       case 'df': if (GD) GD.onField(e, t, gctx(quiet)); break;
       case 'dn': if (GD && !quiet) GD.onFieldNails(e, t, gctx(quiet)); break;
       // ---------------------------------------------------------------- 狼之時刻（V0.9.2）
+      // ---------------------------------------------------------------- 杜拉罕（V0.11；事件格式在 server/dullahan.js）
+      case 'la': if (WH) WH.onLaunch(e, t, wctx(quiet)); break;                             // 被騎馬衝撞撞飛
+      case 'gk': if (WH) WH.onGuardBreak(e, t, wctx(quiet)); break;                         // 被破防：暫時不能舉盾
       case 'mu': {                                        // 被震懾（恐嚇）：['mu', 被震懾的人, 幾秒, 誰放的]
         p = posOf(id);
         if (p && !quiet) FX.muteHit(p.x, p.y - chestUp(id));
@@ -1589,6 +1603,7 @@
     var style = Render.styleOf(sw), step = sw.chain && sw.chain[v.swingStep], extra = step && step.arc ? step.arc : 0;
     var half = (sw.arc + extra) * Math.PI / 360, a = e.aim, r = sw.range * hm.rangeMult, pid = e.id, face = Math.cos(a) < 0 ? -1 : 1;
     var follow = function () { return posOf(pid); };
+    if (WH && sw.id === 'thornblade') { WH.swing(e, v, r); return; }      // 荊棘大劍（V0.11）：幽藍的刀光，第三下是由上往下的重劈
     if (sw.body) {                                         // 拳腳（V0.9.2）：拳是一道短短的紫光，踢是一大片掃過去的弧、腳尖揚塵
       var kr = r + (step && step.range ? step.range : 0);
       if (step && step.kick) {
@@ -1660,7 +1675,7 @@
       } else if ((e.fl & FL.DASH) && t - v.stepT > 0.02) {
         v.stepT = t;
         var dk0 = PA.CHARACTERS.skillOfKind(charOfId(e.id), 'dash');
-        if (dk0 && dk0.shadow) { FX.shadowTrail(e.x, e.y, e.aim); FX.shadowTrail(e.x, e.y, e.aim); } else FX.dashTrail(e.x, e.y, e.aim);      // 化成黑影衝刺（V0.9.2）
+        if (dk0 && dk0.shadow) { FX.shadowTrail(e.x, e.y, e.aim); FX.shadowTrail(e.x, e.y, e.aim); } else if (!(dk0 && dk0.mounted)) FX.dashTrail(e.x, e.y, e.aim);      // 化成黑影衝刺（V0.9.2）；騎馬衝撞（V0.11）的速度線在 wildhunt.js
       }
       else if ((e.fl & FL.SPRINT) && moving && t - v.stepT > 0.16 && !charOfId(e.id).look.float) { v.stepT = t; FX.dust(e.x, e.y + 5, 1, 10); }      // 漂浮的角色（巫妖）不揚塵
       if (e.hp <= 35 && t - v.dripT > 0.45) { v.dripT = t; FX.drip(e.x, e.y + 3); }          // 低血量：邊走邊滴血
@@ -1706,6 +1721,7 @@
         }
       }
       if (GD && charOfId(e.id).look.knight) GD.ambient(e, v, t);                     // 重甲騎士（V0.9.5）：身邊竄出的電弧、往上飄的光點、衝鋒的殘影
+      if (WH && charOfId(e.id).look.head === 'headless') WH.ambient(e, v, t, PA.Sprites.char((e.id - 1) % 16, e.ch));      // 無頭騎士（V0.11）：往上飄的藍火、馬蹄印和馬蹄聲、衝撞的速度線
       if ((e.fl & FL.CHILL) && Math.random() < 0.35) FX.frostMote(e.x, e.y);          // 站在寒氣裡：身上飄冰晶
       // V0.9.4（血宴君王）：噴血流時沿路濺血、升空時往下滴血、撲出去拖著血影；身上不時落下血珠和金屑；脈搏每多一層心跳一下；被釘住的人一直滴血
       if (e.act === ACT.SPRAY) {
@@ -1857,6 +1873,7 @@
     if (state.spears.length) updateSpears(dt, t);
     FX.update(dt, state.ents);
     if (GD) GD.update(dt, t, state.ents);                 // 黑金的特效（V0.9.5）
+    if (WH) WH.update(dt);                                // 幽藍的特效（V0.11）
     if (hitMark > 0) hitMark -= dt;
     for (var i = state.corpseN - 1; i >= 0; i--) if (t - corpses[i].t > 8) {      // 過期的屍體：跟最後一具交換後縮短
       var c = corpses[i]; state.corpseN--; corpses[i] = corpses[state.corpseN]; corpses[state.corpseN] = c;
@@ -1934,6 +1951,7 @@
       h.pv = mm.pv || null; h.vw = mm.vw || 0; h.ls = mm.ls || null; h.nk = mm.nk || 0; if (h.vw > 0) h.fe = 0;
       // V0.8.1（吸血鬼）：uc 終結技（R）的冷卻（-1 = 沒有）、hb / hbm 硬血甲冑還剩多少、上限（0 = 沒有）
       h.uc = mm.uc === undefined ? -1 : mm.uc; h.hb = mm.hb || 0; h.hbm = mm.hbm || 0;
+      h.mt = mm.mt || null; h.gk = mm.gk || 0;                                             // V0.11（杜拉罕）：騎乘 [還剩幾秒, 冷卻]、自己被破防還剩幾秒
       h.skills = Net.skillsNow(); h.cds = Net.cdsNow(); h.ch = mm.ch; h.sk = mm.sk; h.ss = mm.ss === undefined ? -1 : mm.ss; h.fo = mm.fo || 0; h.th = mm.th || null; h.fb = mm.fb || 0; h.cb = mm.cb || 0;
       h.slots = slotList(); h.mode = Net.mode; h.mapName = PA.MAP.name; h.mstate = Net.match.state; h.left = Net.match.left; h.round = Net.match.round;
       h.bo = Net.bo;                                                                        // Boss 模式（V0.10）
@@ -1951,7 +1969,7 @@
     var k;
     if (full) { for (k in vis) delete vis[k]; nameCache = {}; }
     else for (k in vis) { vis[k].has = false; vis[k].downBy = 0; vis[k].grabTarget = 0; }
-    state.corpseN = 0; lastNum = {}; FX.reset(); if (GD) GD.reset(); if (PA.BossView) PA.BossView.reset(); camSnap = true; acc = 0; hitMark = 0; zoomHold = 0;
+    state.corpseN = 0; lastNum = {}; FX.reset(); if (GD) GD.reset(); if (WH) WH.reset(); if (PA.BossView) PA.BossView.reset(); camSnap = true; acc = 0; hitMark = 0; zoomHold = 0;
     state.ents = EMPTY; state.spears.length = 0; spearOf = {};
     dimK = 0; state.dim = null;
   }
@@ -2003,6 +2021,10 @@
     HUD.init();
     if (Touch) Touch.init();
     if (PA.Lobby && PA.Lobby.init) PA.Lobby.init();
+    // V0.11：48×48 的角色圖第一次要用的時候才算（一張兩三百毫秒）。正式角色（電腦對手也會選）先趁在大廳閒著的時候算好，對戰中第一次遇到才不會頓一下
+    setTimeout(function () {
+      try { PA.CHARACTERS.visible(false).forEach(function (c) { if (c.look && c.look.tall) PA.Sprites.char(0, c.idx); }); } catch (e) { /* 算不出來就等要用的時候再算 */ }
+    }, 900);
     Input.attach(document.getElementById('stage'));
     resize();
     window.addEventListener('resize', resize);

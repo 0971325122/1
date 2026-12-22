@@ -72,6 +72,7 @@ const { Horde } = require('./zombies.js');
 const { BossFight } = require('./boss.js');         // V0.10：Boss 模式
 const { Brood } = require('./brood.js');
 const Monarch = require('./monarch.js');           // V0.9.4：測試用角色「血宴君王」的機制（檔案最後 install 到 Room.prototype 上）
+const Rider = require('./dullahan.js');           // V0.11：角色「杜拉罕」的機制（騎乘、衝撞、連斬；檔案最後 install 到 Room.prototype）
 const Brand = require('./brandmgr.js');            // V0.9.5：測試用角色「品牌經理」的機制（檔案最後 install 到 Room.prototype 上）
 
 const IN = CFG.IN, FL = CFG.FL, DT = CFG.DT, IT = CFG.ITEMS;
@@ -392,6 +393,8 @@ class Room {
       // vow 誓約生效中 { until, k, uid, slot }、nmk 身上的釘的標記 { until, o, osid }、bsl / fsl 啟示、神域的減速 { until, mult }、
       // lsN 被動「保存神域的宣告」這條命用掉幾次、lsUntil 生命鎖到什麼時候
       gdb: 0, gdx: 0, pv: 0, pvAt: 0, vow: null, nmk: null, bsl: null, fsl: null, lsN: 0, lsUntil: 0,
+      // V0.11（杜拉罕；邏輯在 server/dullahan.js）：ride 騎乘中 { until, k, hit }、bh 連斬中 { k, slot, uid, n, next, ang, hits }、gbUntil 被破防（不能舉盾）到什麼時候
+      ride: null, bh: null, gbUntil: 0,
       // V0.10（Boss 模式；邏輯在 server/boss.js）：zas 攻擊速度倍率、bhm Boss 的生命倍率（人數）、bd 這一場打了 Boss 多少傷害、downAt 倒下的時候斷線：原本什麼時候復活
       zas: 1, bhm: 1, bd: 0, downAt: null,
       slots: null, armor: 0, thr: { id: null, n: 0 },
@@ -496,7 +499,7 @@ class Room {
     if (p.fs) this.endGrab(p, 2);
     if (p.grabbedBy) { const a = this.byId.get(p.grabbedBy); if (a && a.fs) this.endGrab(a, 1); p.grabbedBy = 0; }
     this.brandRelease(p);                                // V0.9.5：施放到一半的技能中斷、身上的釘子鬆開
-    p.dash = null; p.air = null;
+    p.dash = null; p.air = null; p.bh = null;            // V0.11：連斬中斷
   }
 
   // ------------------------------------------------------------------ 來自客戶端的訊息（全部先驗證；回傳 false 代表封包格式不合法）
@@ -514,7 +517,7 @@ class Room {
     return true;
   }
 
-  busy(p) { return p.sk !== 0 || !!p.fs || !!p.dash || !!p.grabbedBy || !!p.air || !!p.chold || !!p.hw || !!p.pn || !!p.chan || !!p.pin || !!p.seq || this.time < p.landUntil; }
+  busy(p) { return p.sk !== 0 || !!p.fs || !!p.dash || !!p.grabbedBy || !!p.air || !!p.chold || !!p.hw || !!p.pn || !!p.chan || !!p.pin || !!p.seq || !!p.bh || this.time < p.landUntil; }
 
   /*
    * Q / E / C 三格現在的技能（V0.7 起由角色決定；V0.7.1 起有些角色的技能跟著手上的武器變。syncSkills() 算好放在 p.ks / p.cs）：
@@ -529,6 +532,7 @@ class Room {
   actOf(p, now) {
     if (p.air) return p.air.ghost ? ACT.ASSAULT : (p.air.vault ? ACT.VAULT : (p.air.fly ? ACT.BAT : ACT.AIR));      // ghost：暗黑強襲（V0.9.2）、vault：高舉巨錘躍起（V0.9.5），用的都是滯空的狀態
     if (p.seq) return this.brandAct(p);                                                // V0.9.5：伸手施放、舉錘、衝鋒連錘中
+    if (p.bh) return ACT.BEHEAD;                                                       // V0.11：連斬中
     if (now < p.landUntil) return ACT.LAND;
     if (p.sk === 1) return CHARGE_ACT[p.skId] || 0;
     if (p.chold) return ACT.CHAR_HOLD;
@@ -700,6 +704,7 @@ class Room {
     if (!p.chr.oath) p.ob = 0;
     if (!p.chr.relic) p.pv = 0;                           // V0.10.1
     if (!p.chr.laststand) p.lsUntil = 0;
+    if (!p.chr.mount) p.ride = null;                      // V0.11：換成不會騎乘的角色
     // 武器：角色的專屬武器（近戰競技這種不能用槍的模式，槍不帶；一把都不剩就拿拳頭）。
     // 測試相容房的自由軍火（沒有配置、也沒有用測試指令指定）什麼武器都能拿，slots = null
     let list = p.testW ? p.testW.slice() : (p.free && !p.chr.weapons.length ? null : p.chr.weapons.map(id => WIDX[id]));
@@ -778,6 +783,7 @@ class Room {
     p.rd = null; p.ry = 0; p.wuUntil = 0; p.mute = null;  // V0.9.2：熱身完畢補滿，震懾清掉
     this.clearMonarch(p, true);                          // V0.9.4：溢血護盾、血稅、脈搏從頭來（不墜王座的冷卻留著）
     const chr0 = p.chr, thr = this.thrallSpawn(p);       //         被處決過的人：這一次重生變成眷屬（equip 會換成那個角色）
+    this.clearRider(p);                                  // V0.11：下馬、連斬、破防清掉
     p.seq = null; p.nl = null; p.gd = 0; p.gdb = 0; p.gdx = 0; p.ob = 0; p.pv = 0;        // V0.9.5：層數從頭來（equip 之後由 brandSpawn 給出生的那幾層）
     if (p.bf) { p.bf.n = 0; p.bf.acc = 0; p.bf.stage = 0; p.bf.force = 0; p.bf.keep = 0; p.bf.last = this.time; p.bf.dec = p.bf.rg = p.bf.dr = 0; }   // 被動的層數與飢餓計時從頭開始
     p.chainStep = -1; p.bloom = 0;
@@ -877,9 +883,9 @@ class Room {
       swinging: !!p.swing,
       act: this.actOf(p, now),
       stunned: now < p.stunUntil,
-      frozen: !!p.fs || !!p.grabbedBy || !!p.dash || !!p.air || !!p.pn || !!p.pin || !!p.seq || !!p.nl,      // V0.9.5：技能施放中、被釘子釘住
+      frozen: !!p.fs || !!p.grabbedBy || !!p.dash || !!p.air || !!p.pn || !!p.pin || !!p.seq || !!p.nl || !!p.bh,      // V0.9.5：技能施放中、被釘子釘住；V0.11：連斬中
       flinch: now < p.flinchUntil ? CFG.FLINCH_MULT : 0,
-      eqMove: p.eq.moveMult * (p.buff ? p.buff.moveMult : 1) * (p.pm ? p.pm.moveMult : 1) * this.slowOf(p) * p.hg.moveMult * p.zsp * (p.gd ? this.brandMods(p).move : 1),      // V0.9.5：「保存神域」的移動速度
+      eqMove: p.eq.moveMult * (p.buff ? p.buff.moveMult : 1) * (p.pm ? p.pm.moveMult : 1) * this.slowOf(p) * p.hg.moveMult * p.zsp * (p.gd ? this.brandMods(p).move : 1) * (p.ride ? p.ride.k.moveMult : 1),      // V0.9.5：「保存神域」的移動速度；V0.11：騎乘中
       holdMove: p.chold ? p.chold.k.holdMoveMult : (p.hw ? p.hw.k.chargeMoveMult : (p.bn ? p.bn.k.moveMult : (p.chan ? p.chan.k.moveMult : 1))),
       rush: p.od ? p.od.k.moveMult : 0                 // 超速進擊（V0.7.2）：舉盾、盾擊都不減速，改成基礎速度 × 這個倍率
     });
@@ -922,7 +928,7 @@ class Room {
     p.bits = bits;
     this.noteEdges(p, prev, bits);
     if (!p.alive) return;
-    const locked = !!p.fs || !!p.grabbedBy || !!p.dash || !!p.air || !!p.pn || !!p.pin || !!p.seq || now < p.landUntil;      // V0.9.5：技能施放中方向也鎖住
+    const locked = !!p.fs || !!p.grabbedBy || !!p.dash || !!p.air || !!p.pn || !!p.pin || !!p.seq || !!p.bh || now < p.landUntil;      // V0.9.5：技能施放中方向也鎖住；V0.11：連斬中
     if (p.chan && p.chan.kind === 'torrent') { p.chan.want = inp[2]; p.aimD = inp[3] || 0; }      // 噴出血流中（V0.9.4）：準心只是「想轉去哪」，實際的方向由伺服器慢慢轉（tickTorrent）
     else if (!locked) { p.aim = inp[2]; p.aimD = inp[3] || 0; }     // 抓取、衝刺、滯空與落地硬直期間鎖定方向
     const m = this.modsOf(p, now);
@@ -963,6 +969,8 @@ class Room {
     if (p.nl) this.tickNailed(p, now);
     // --- V0.10.1：身上的釘的標記、減速、誓約到期；被動「約定之錘」計時 ---
     if (p.nmk || p.bsl || p.fsl || p.vow || p.chr.relic) this.tickBrand(p, now);
+    // --- V0.11（杜拉罕）：騎乘中——時間到或被控制就下馬；走動中撞到敵人 ---
+    if (p.ride) { this.tickRide(p, now); if (!p.alive) return; }
 
     // --- 被壓制：位置由施放者決定，什麼都不能做 ---
     if (p.grabbedBy) {
@@ -989,6 +997,9 @@ class Room {
       p.kvx *= k; p.kvy *= k;
       if (p.kvx * p.kvx + p.kvy * p.kvy < 16) { p.kvx = 0; p.kvy = 0; }
     }
+
+    // --- V0.11：連斬中（方向鎖住、不能自己走；照樣會被擊退，被暈眩就中斷）---
+    if (p.bh) { this.updateBehead(p, now, stunned); return; }
 
     // --- 抓取技能進行中 / 超速衝刺中 ---
     if (p.fs) { this.updateGrab(p, now, stunned); return; }
@@ -1025,7 +1036,7 @@ class Room {
     }
 
     // --- 舉盾（超速進擊中自動舉著、放不下來，盾擊時也舉著；被打暈時例外）---
-    p.blocking = !!w.shield && ((bits & IN.ALT) !== 0 || !!p.od) && !stunned && p.sk === 0 && (!p.swing || !!p.od) && !p.chold && !p.hw;
+    p.blocking = !!w.shield && ((bits & IN.ALT) !== 0 || !!p.od) && !stunned && p.sk === 0 && (!p.swing || !!p.od) && !p.chold && !p.hw && now >= p.gbUntil;      // V0.11：被破防的期間舉不起來
 
     // --- 技能（Q / E / C 是角色的主動技能，空白鍵是角色的飛行） ---
     if (this.mode.skills !== false) {
@@ -1056,6 +1067,7 @@ class Room {
     // --- 投擲物 ---
     this.tryThrow(p, now);
 
+    if (p.ride) { p.firePressT = -1; return; }           // V0.11：騎乘中不能普攻
     if (now < p.swapUntil) return;
 
     // --- 攻擊 ---
@@ -1346,6 +1358,7 @@ class Room {
     if (q.pn) this.endPounce(q, now, 1);                 // V0.9.4：撲到一半、噴血流噴到一半被抓住
     if (q.chan && q.chan.kind === 'torrent') this.endChan(q, now, 2);
     if (q.seq) this.brandEnd(q, 2);                      // V0.9.5：施放到一半的技能
+    if (q.bh) this.endBehead(q, now, 2);                 // V0.11：連斬到一半
     q.dash = null;
   }
 
@@ -1542,7 +1555,9 @@ class Room {
           if (q === p || !q.alive || q.air || d.hit.has(q.id) || this.ally(p, q)) continue;
           if (Math.hypot(q.x - p.x, q.y - p.y) > cfg.hitRadius || !map.lineOfSight(p.x, p.y, q.x, q.y)) continue;
           d.hit.add(q.id); d.n++;
-          this.damage(q, p, dmg, { kind: 'skill', w: d.chr ? charW(d.slot) : cfg.w, dir: d.ang, kb: cfg.knockback, stun: cfg.stun, x: q.x, y: q.y, nocrit: true, fin: true });
+          if (d.chr && cfg.mounted) {                    // V0.11：騎著坐騎衝撞——強制擊飛、破防；撞上不動的目標就停在他面前
+            if (this.dashRam(p, q, d, now)) { if (p.dash === d && p.alive) { this.endDash(p, 0); this.dashBlocked(p, q, d, now); } return; }
+          } else this.damage(q, p, dmg, { kind: 'skill', w: d.chr ? charW(d.slot) : cfg.w, dir: d.ang, kb: cfg.knockback, stun: cfg.stun, x: q.x, y: q.y, nocrit: true, fin: true });
           if (p.dash !== d || !p.alive) return;
         }
       } else {
@@ -1646,6 +1661,8 @@ class Room {
       ev(3, 0);
       return true;
     }
+    if (p.ride && !k.mounted) this.dismount(p, now, 2);  // V0.11：騎乘中放的不是「騎著放」的技能——先下馬
+    if (k.kind === 'behead') return this.startBehead(p, slot, k, now, ev);      // 連斬（V0.11，server/dullahan.js）
     p.ccd[u] = now + k.cooldown;
     if (p.invulnUntil > now) p.invulnUntil = now;        // 一出招就失去重生無敵
     p.acc.wu.charskill = (p.acc.wu.charskill || 0) + 1;
@@ -2107,8 +2124,9 @@ class Room {
   //   V0.9.4：第 19 位 = 被釘住（血之冊封的處決演出；哪一種角色都會有，包括上面那種只送增益減益的）
   //   V0.9.5：第 20 位 = 被釘子釘住（任何角色，連有「血之歡喜」的也是）、第 21~22 位 =「保存神域」幾層、第 23~26 位 = 釘子追擊幾次（CHARS.brandBits）
   //   V0.10.1：第 17 位 = 身上有釘的標記（任何角色）、第 18 位 =「誓約」生效中、第 27~28 位 =「約定之錘」第幾階（CHARS.brandBits2）
+  //   V0.11：第 29 位 = 騎在馬上（騎乘中、騎著衝撞中）、第 30 位 = 被破防：暫時不能舉盾（任何角色）（CHARS.riderBits）
   charBits(p) {
-    const pin = (p.pin ? CHARS.pinBit : 0) | this.brandBits(p);      // V0.9.4：被釘住（血之冊封的處決演出）——不分角色，第 19 位；V0.9.5：第 20 ~ 26 位
+    const pin = (p.pin ? CHARS.pinBit : 0) | this.brandBits(p) | this.riderBits(p);      // V0.9.4：被釘住（血之冊封的處決演出）——不分角色，第 19 位；V0.9.5：第 20 ~ 26 位；V0.11：第 29 位騎在馬上、第 30 位被破防（不分角色）
     if (p.bf) return p.bf.mask | pin;
     return pin | (p.thrown ? 2 : 0) | (p.eat ? 4 : 0) | (Math.min(p.hl, CHARS.hungerMax) << CHARS.hungerShift) |
       (p.gi ? 1 << CHARS.setShift : 0) | (p.sh && p.sh.up ? CHARS.shadeBit : 0) | this.monarchBits(p);      // V0.9.4：第 0 位溢血護盾、第 8 位不墜王座、第 9~11 位脈搏、第 12~16 位血稅
@@ -2453,6 +2471,7 @@ class Room {
   trySwap(p, now, stunned) {
     if (p.xPressT < 0) return;
     const S = p.chr.sets;
+    if (!S && p.chr.mount) { this.tryMount(p, now, stunned); return; }      // V0.11：沒有兩套技能組、會騎乘的角色——X 是上馬／下馬
     if (!S || now - p.xPressT > CFG.SKILL_BUFFER) { p.xPressT = -1; return; }
     if (stunned || now < p.setAt - EPS) return;
     p.xPressT = -1;
@@ -3414,7 +3433,8 @@ class Room {
     const aloft = this.aloft(v);                                                              //         升空中：受到的傷害打折，不會被擊退、暈眩
     if (aloft && !o.pure) mult *= v.chan.k.taken;
     // 暴擊：伺服器擲骰。技能、抓取與爆炸不會暴擊。
-    if (o.forceCrit && a && a !== v) {                         // 瞄準眉心：不擲骰，一定暴擊（房間關掉暴擊也一樣，這是技能本身的效果）
+    if (v.chr.headless) { /* V0.11：被動「無頭騎士」這一類——沒有頭，不會被暴擊（必定暴擊的也不算） */ }
+    else if (o.forceCrit && a && a !== v) {                    // 瞄準眉心：不擲骰，一定暴擊（房間關掉暴擊也一樣，這是技能本身的效果）
       crit = 1;
       mult *= 1 + (CFG.CRIT_MULT - 1) * v.eq.critTaken;
     } else if (!o.nocrit && a && a !== v && this.critMode !== 'off') {
@@ -3427,7 +3447,8 @@ class Room {
     }
     const vw = WEAPONS[v.w];
     // 攻擊者的被動「狼之時刻」這一類（V0.9.2）：無視盾牌、無視護甲
-    const pc = a && a !== v && a.chr.pierce ? a.chr.pierce : null;
+    // V0.11：o.pc = 這一下自己帶的（被動「夢魘騎士」：只有騎馬衝撞的那幾下無視防禦，不是每一下攻擊）
+    const pc = o.pc || (a && a !== v && a.chr.pierce ? a.chr.pierce : null);
     // 盾只擋 guards 裡的攻擊（V0.8.1：戟與盾只擋子彈和近戰普攻；沒寫 = 全部都擋）
     if (vw.shield && now >= v.stunUntil && !o.pierce && !(pc && pc.shield) && !v.grabbedBy && (!vw.guards || vw.guards.indexOf(o.kind) >= 0)) {
       // 攻擊來的方向（從受害者看出去）與盾牌朝向的夾角
@@ -3444,8 +3465,9 @@ class Room {
       }
     }
     const rs = v.chr.resist;                                    // 被動「不屈」：擊退、暈眩、受擊硬直打折
-    if (rs) { kb *= rs.knockback; stun *= rs.stun; }
-    if (v.chr.pierce && v.chr.pierce.noStun) stun = 0;         // 被動「狼之時刻」（V0.9.2）：自己不會被暈眩
+    // V0.11：o.force = 強制擊飛（騎馬衝撞）——「不屈」「不會被暈眩」這一類的減免不算（不動的目標由呼叫的人先把擊退和暈眩拿掉，見 server/dullahan.js 的 ramHit）
+    if (rs && !o.force) { kb *= rs.knockback; stun *= rs.stun; }
+    if (v.chr.pierce && v.chr.pierce.noStun && !o.force) stun = 0;         // 被動「狼之時刻」（V0.9.2）：自己不會被暈眩
     if (aloft || v.vow) { kb = 0; stun = 0; }                  // 「誓約」生效中（V0.10.1）：不會被擊退、暈眩
     let dmg = Math.max(0, Math.round(amount * mult));
     if (v.bo && this.boss) dmg = this.boss.capHit(v, dmg);     // V0.10：Boss 一次最多受到多少（擋掉「生命上限的幾 %」這一類的招式）
@@ -3560,6 +3582,9 @@ class Room {
     if (v.chan) this.endChan(v, now, 1);
     this.clearMonarch(v, true);
     if (v.thrall) this.thrallEnd(v);
+    if (v.ride) this.dismount(v, now, 4);                // V0.11：騎乘、連斬結束，破防清掉
+    if (v.bh) this.endBehead(v, now, 1);
+    v.gbUntil = 0;
     if (v.seq) this.brandEnd(v, 1);                      // V0.9.5：施放到一半的技能結束；身上的釘子、兩個被動的層數清掉（死亡後重置）
     this.brandDeath(v);                                  // V0.10.1：「保存」、誓約、身上的釘的標記與減速也清掉（原本這裡只清 nl、gd、ob）
     this.corpses.push({ id: v.id, x: Math.round(v.x), y: Math.round(v.y), t: now });      // 屍體（V0.9.1 血肉回收吸得到）
@@ -3979,6 +4004,9 @@ class Room {
       if (p.vow) msg.me.vw = Math.max(0, r2(p.vow.until - now));
       if (p.chr.laststand) msg.me.ls = [Math.max(0, p.chr.laststand.uses - p.lsN), now < p.lsUntil ? r2(p.lsUntil - now) : 0];
       if (p.nmk) msg.me.nk = Math.max(0, r2(p.nmk.until - now));
+      // V0.11（杜拉罕這一類）：mt [騎乘還剩幾秒（0 = 沒騎）, 騎乘的冷卻還剩幾秒]、gk 自己被破防（不能舉盾）還剩幾秒
+      if (p.chr.mount && this.mode.skills !== false) msg.me.mt = [p.ride ? Math.max(0, r2(p.ride.until - now)) : 0, p.ride ? 0 : Math.max(0, r2(p.ccd[p.chr.mount.cdUid] - now))];
+      if (now < p.gbUntil) msg.me.gk = r2(p.gbUntil - now);
       if (p.wt && now < p.wt.until) msg.me.wt = [p.wt.n, Math.max(0, r2(p.wt.until - now)), Math.round(p.wt.dealt * p.wt.n * 100), Math.round(p.wt.slow * p.wt.n * 100)];   // 自己身上的凋零（V0.9.1）：[幾層, 還剩幾秒, 傷害 −%, 移速 −%]
       // V0.9.4（血宴君王這一類）：ov 溢血護盾、hv 血稅幾層、fu 暴君的脈搏 [幾層, 還剩幾秒]、ud 不墜王座 [狀態還剩幾秒（0 = 不在狀態中）, 冷卻還剩幾秒]、
       //   tl 自己是誰的眷屬（君王的編號）、pn 自己被釘住還剩幾秒
@@ -4116,6 +4144,8 @@ class Room {
       case 'domain': case 'oath': case 'nail': this.debugBrand(p, d); break;
       // ---- V0.10.1：relic / nmark / laststand / bslow，一樣在 debugBrand ----
       case 'relic': case 'nmark': case 'laststand': case 'bslow': this.debugBrand(p, d); break;
+      // ---- V0.11（杜拉罕）：ride / gbreak，說明在 server/dullahan.js 的 debugRider ----
+      case 'ride': case 'gbreak': this.debugRider(p, d); break;
       case 'armor': if (Number.isFinite(d.v)) p.armor = d.v; break;
       case 'noinvuln': p.invulnUntil = 0; break;
       case 'cd0': p.cd = zeroCd(); p.ccd = this.zeroCcd(p); p.fcd = 0; p.thrNext = 0; p.grabImmuneUntil = 0; p.udAt = 0; break;
@@ -4155,6 +4185,7 @@ class Room {
         this.clearMonarch(p); p.thrallNext = null;
         if (this.stains.some(s => s.o === p.id)) { this.stains = this.stains.filter(s => s.o !== p.id); this.stVer++; }
         this.brandClear(p); this.brandSpawn(p);           // V0.9.5：自己放的釘雨、衝擊波、釘子收掉；兩個被動回到剛出生的層數
+        this.clearRider(p);                               // V0.11：下馬、連斬、破防
         if (this.brood) for (const z of this.brood.pool) if (z.alive && z.mo === p.id) this.brood.crumble(z, 0);
         if (p.gi) { p.gi = 0; this.syncSkills(p); }
         p.sh = p.chr.shade && p.alive ? this.newShade(p) : null;
@@ -4301,7 +4332,9 @@ class Room {
       // V0.9.4（血宴君王）：ov、hv、fu、ud、udcd、pn、chan、pin、thrall、thrallNext、stains
       ...this.debugMonarchState(p),
       // V0.9.5（品牌經理）：gd、ob、chase、nl、seq、vault、hails、rifts、nails
-      ...this.debugBrandState(p)
+      ...this.debugBrandState(p),
+      // V0.11（杜拉罕）：ride、gbreak、bh、moving
+      ...this.debugRiderState(p)
     };
   }
 }
@@ -4310,5 +4343,7 @@ class Room {
 Monarch.install(Room, { EPS, DASH_STEP, angDiff, normAngle, r1, r2, uidOf, skillW });
 // V0.9.5：把 server/brandmgr.js 的函式加到 Room.prototype 上（品牌經理這一類角色的被動與技能）
 Brand.install(Room, { EPS, DASH_STEP, angDiff, normAngle, r1, r2, uidOf, cdKey, skillW, charW });
+// V0.11：把 server/dullahan.js 的函式加到 Room.prototype 上（杜拉罕這一類角色的騎乘、衝撞、連斬）
+Rider.install(Room, { EPS, r1, r2, uidOf, skillW, charW });
 
 module.exports = { Room, STATE, KIND };

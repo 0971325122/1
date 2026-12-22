@@ -102,7 +102,8 @@
         'hud-boss', 'hud-boss-epi', 'hud-boss-name', 'hud-boss-phase', 'hud-boss-bar', 'hud-boss-lag', 'hud-boss-ticks', 'hud-boss-num',
         'hud-banner', 'hud-banner-who', 'hud-banner-name', 'hud-banner-en',
         'hud-aux', 'hud-aux-icon', 'hud-aux-cd', 'hud-aux-num', 'hud-aux-name', 'hud-set', 'hud-set-icon', 'hud-set-num', 'hud-set-name',
-        'hud-ult', 'hud-ult-icon', 'hud-ult-cd', 'hud-ult-num', 'hud-ult-name', 'hud-hb-num', 'hud-hb-bar'].forEach(function (id) { el[id] = $(id); });
+        'hud-ult', 'hud-ult-icon', 'hud-ult-cd', 'hud-ult-num', 'hud-ult-name', 'hud-hb-num', 'hud-hb-bar',
+        'hud-mount', 'hud-mount-icon', 'hud-mount-cd', 'hud-mount-num', 'hud-mount-name'].forEach(function (id) { el[id] = $(id); });
       for (var i = 0; i < 3; i++) ['hud-skill-', 'hud-skill-icon-', 'hud-skill-cd-', 'hud-skill-num-', 'hud-skill-name-'].forEach(function (p) { el[p + i] = $(p + i); });
 
       // 主畫面：加入
@@ -535,6 +536,23 @@
         if (last.acdh !== ach) { last.acdh = ach; el['hud-aux-cd'].style.height = ach + '%'; }
         set('hud-aux-num', acd > 0.05 ? (acd >= 1 ? String(Math.ceil(acd)) : acd.toFixed(1)) : '');
         cls(el['hud-aux'], 'ready', acd <= 0.05 && s.sk === 0 && s.alive && !(s.fe > 0));
+      }
+      // ---- 騎乘（X，V0.11）：會騎乘的角色才顯示。騎著的時候那一格寫還剩幾秒（再按一次下馬），下馬之後才是冷卻
+      var mdef = (s.char && s.char.mount && s.mt) ? s.char.mount : null, mid = mdef ? s.char.id : '';
+      if (last.mnt !== mid && el['hud-mount']) {
+        last.mnt = mid;
+        cls(el['hud-mount'], 'hidden', !mdef);
+        el['hud-mount-name'].textContent = mdef ? mdef.name : '';
+        el['hud-mount'].title = mdef ? (mdef.name + '（X）' + (mdef.desc ? '：' + mdef.desc : '')) : '';
+        if (mdef) drawIcon(el['hud-mount-icon'], 'cskill', s.char.id + ':' + mdef.uid);
+      }
+      if (mdef && el['hud-mount']) {
+        var mOn = s.mt[0] > 0, mcd = Math.max(0, s.mt[1] || 0);
+        var mh = mOn ? Math.round(Math.min(1, s.mt[0] / mdef.duration) * 100) : (mdef.cooldown > 0 ? Math.round(Math.min(1, mcd / mdef.cooldown) * 100) : 0);
+        if (last.mcdh !== mh) { last.mcdh = mh; el['hud-mount-cd'].style.height = mh + '%'; }
+        set('hud-mount-num', mOn ? s.mt[0].toFixed(1) : (mcd > 0.05 ? (mcd >= 1 ? String(Math.ceil(mcd)) : mcd.toFixed(1)) : ''));
+        cls(el['hud-mount'], 'held', mOn);
+        cls(el['hud-mount'], 'ready', !mOn && mcd <= 0.05 && s.sk === 0 && s.alive && !(s.fe > 0));
       }
       // ---- 技能組（X，V0.8）：有兩套技能的角色才顯示；寫現在是哪一套
       var sets = (s.char && s.char.sets) || null, gi = sets ? (s.gi ? 1 : 0) : 0, gsig = sets ? s.char.id + ':' + gi : '';
