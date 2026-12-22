@@ -1752,7 +1752,12 @@
   }
 
   // ------------------------------------------------------------------ 主迴圈
+  // 畫面迴圈。下一幀一定會排到（V0.9.6）：原本排在最後一行，這一幀中間只要丟出一次例外，迴圈就永遠停了、畫面整個卡死；
+  // 現在出錯只壞掉這一幀（錯誤照樣丟出去，主控台看得到）
   function frame(ms) {
+    try { frameBody(ms); } finally { window.requestAnimationFrame(frame); }
+  }
+  function frameBody(ms) {
     var dt = Math.min(0.1, Math.max(0, (ms - lastT) / 1000)); lastT = ms;
     var t = nowS(), me = null;
     frames++; if (ms - fpsT >= 500) { fps = Math.round(frames * 1000 / (ms - fpsT)); frames = 0; fpsT = ms; }
@@ -1863,7 +1868,6 @@
       if (Touch && Touch.active) Touch.hud(h, pr);
       if (!alive && Net.match.state !== 2) HUD.deathCount(mm.ra);
     }
-    window.requestAnimationFrame(frame);
   }
 
   // full = true：連玩家的動畫狀態與名字快取都清掉（進出房間時）

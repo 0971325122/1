@@ -799,8 +799,88 @@ function runTouch() {
   return P;
 }
 
+// ====================================================================== V0.9.6：品牌經理——畫面不能卡住
+// 使用者回報品牌經理普攻和放技能時畫面有機率卡死。這一段把品牌經理真的叫出來打（之前的煙霧測試沒有碰到它），檢查三件事：
+//   1. HUD、普攻、四個技能跑起來不出錯；
+//   2. 它自己的特效一幀畫多少東西（V0.9.5 平均三千多次繪圖呼叫、最多八千多次，其他角色整個畫面才一千次上下）；
+//   3. 畫面迴圈中途丟出例外也不會永遠停住。
+function runBrand() {
+  console.log('\n── 品牌經理（測試用角色）：HUD、特效、每一幀畫多少東西 ──');
+  const before = errors.length;
+  const P = makePage({ seed: SEED + 2 });
+  const PA = P.PA, Net = PA.Net;
+  P.run(5);
+  P.$('join-form').dispatchEvent(makeEvent('submit', {}));
+  P.run(40);
+  check('品牌經理：加入單機對戰', Net.joined && !!P.me() && errors.length === before, errors[before] || '');
+  if (!Net.joined) return P;
+  calm(P, true);
+  P.dbg({ cmd: 'char', id: 'brandmgr' }); P.dbg({ cmd: 'kit', w: null }); P.dbg({ cmd: 'reset' });
+  P.mouseMove(900, 360);
+  P.secs(0.6);
+  openSpot(P);
+  P.secs(0.3);
+  const me = P.me();
+  const pips = P.$('hud-brand-pips').children.length;
+  check('換成品牌經理：HUD 多出保存神域（三格）和加護那一塊', me.chr.id === 'brandmgr' && !P.$('hud-brand').classList.contains('hidden') && pips === 3 && errors.length === before,
+    (errors[before] || '').split('\n')[0] || (pips + ' 格'));
+  // 只算品牌經理自己那幾個繪圖函式送出去的繪圖呼叫
+  const cv = P.$('game'), st = () => cv.__stats.calls + cv.__stats.draws, G = PA.Gilded;
+  let cur = 0;
+  for (const k of ['drawGround', 'drawTop', 'under', 'over']) { const f0 = G[k]; G[k] = function () { const a = st(); const r = f0.apply(this, arguments); cur += st() - a; return r; }; }
+  let sum = 0, peak = 0, n = 0, maxRifts = 0, maxNails = 0;
+  const aimAt = (b) => { const d = PA.Game.debug(); P.mouseMove((b.x - d.cam.x) * d.scale, (b.y - d.cam.y) * d.scale); };
+  P.dbg({ cmd: 'domain', n: 3 }); P.dbg({ cmd: 'oath', n: 100 });
+  const ev0 = P.evlog.length;
+  // 九秒的流程（一幀一格）：審判！→ 揮幾錘 → 釘啊，伸長吧（約 1.5 秒）→ 揮幾錘 → 強化 C（約 3 秒）→ 再一次審判！→ 最後朝沒有人的方向揮（砸地）
+  const KEYS = { 0: 'KeyQ', 100: 'KeyE', 250: 'KeyC', 450: 'KeyQ' };
+  const swinging = (i) => (i >= 20 && i < 70) || (i >= 200 && i < 235) || (i >= 490 && i < 538);
+  let down = false, held = null;
+  P.run(60 * 9, (i) => {
+    const m = P.me(), bots = P.bots(), a = bots.filter((b) => b.alive);
+    m.hp = m.maxHp;
+    for (const b of bots) { b.bits = 0; b.queue = []; b.invulnUntil = 0; b.maxHp = 9000; if (b.alive) b.hp = 9000; }
+    if (i % 30 === 0 && !m.seq && i < 480) {              // 沒在放技能的時候：兩個靶搬回面前（一個貼近、一個遠一點），準心對著近的那一個
+      if (a[0]) { P.dbg({ cmd: 'tp', x: m.x + 62, y: m.y }, a[0]); aimAt(a[0]); }
+      if (a[1]) P.dbg({ cmd: 'tp', x: m.x + 150, y: m.y + 8 }, a[1]);
+    }
+    if (i === 480) { for (const b of a) P.dbg({ cmd: 'tp', x: m.x - 20, y: m.y + 150 }, b); P.mouseMove(1200, 360); }      // 最後一段：靶搬走，朝右邊的空地揮
+    if (held && i >= held.until) { P.key('keyup', held.k); held = null; }
+    if (KEYS[i]) { P.dbg({ cmd: 'cd0' }); P.key('keydown', KEYS[i]); held = { k: KEYS[i], until: i + 4 }; }
+    if (swinging(i) !== down) { if (down) P.mouseUp(0); else P.mouseDown(0); down = !down; }
+    sum += cur; if (cur > peak) peak = cur; cur = 0; n++;
+    const c = G.counts(); if (c.rifts > maxRifts) maxRifts = c.rifts; if (c.nails > maxNails) maxNails = c.nails;
+  });
+  if (down) P.mouseUp(0);
+  const evs = P.evlog.slice(ev0), mine = (e) => e[1] === Net.myId;
+  const kinds = new Set(evs.filter((e) => e[0] === 'cs' && mine(e) && e[2] === 1).map((e) => { const k = PA.CHARACTERS.skillByUid(me.chr, e[5]); return k ? k.kind : '?'; }));
+  const slams = evs.filter((e) => e[0] === 'sq' && mine(e)).length, chases = evs.filter((e) => e[0] === 'nl' && mine(e)).length;
+  check('品牌經理打了九秒：普攻、砸地、釘子追擊、審判！、釘啊，伸長吧、強化 C 都發生過，沒有出錯',
+    kinds.has('verdict') && kinds.has('impale') && kinds.has('sever') && slams > 0 && chases > 0 && maxRifts > 3 && maxNails > 10 && errors.length === before,
+    (errors[before] || '').split('\n')[0] || ('技能 ' + Array.from(kinds).join('、') + '；砸地 ' + slams + ' 次、釘子追擊 ' + chases + ' 次；同時最多 ' + maxRifts + ' 組地裂、' + maxNails + ' 根釘子'));
+  const avg = Math.round(sum / n);
+  check('品牌經理自己的特效一幀的繪圖呼叫：平均不到 800 次、最多不到 4000 次（V0.9.5 是平均三千多、最多八千多——特效一多畫面就卡住）', avg < 800 && peak < 4000, '平均 ' + avg + '、最多 ' + peak);
+  check('離屏畫布用完會還回池子，不會越配越多', G.counts().pool <= 20, '池子裡 ' + G.counts().pool + ' 張');
+  // 特效自己出錯：只記一次錯誤、回傳預設值，不會往外丟
+  const e1 = errors.length; let threw = false, ret;
+  try { ret = G.onSkill(null, 1, null, 0, null); G.onSkill(null, 1, null, 0, null); } catch (e) { threw = true; }
+  check('品牌經理的特效函式自己出錯：不會把例外丟給畫面迴圈，主控台只記一次', !threw && ret === true && errors.length === e1 + 1 && /PA\.Gilded\.onSkill/.test(errors[e1] || ''), threw ? '丟出來了' : (errors.length - e1) + ' 筆紀錄');
+  errors.length = e1;
+  // 畫面迴圈中途丟出例外：下一幀照樣排得到
+  let draws = 0; const d0 = PA.Render.draw; PA.Render.draw = function () { draws++; return d0.apply(this, arguments); };
+  const h0 = PA.HUD.update; PA.HUD.update = function () { throw new Error('測試用的例外'); };
+  P.run(1);
+  PA.HUD.update = h0;
+  const hadErr = errors.length === e1 + 1 && /測試用的例外/.test(errors[e1] || ''); errors.length = e1;
+  const dBefore = draws; P.run(10); PA.Render.draw = d0;
+  check('畫面迴圈中途丟出例外：只壞掉那一幀，之後照常畫（原本整個畫面會永遠停住）', hadErr && draws - dBefore >= 10, '之後 10 幀畫了 ' + (draws - dBefore) + ' 次');
+  check('品牌經理這一段全程沒有出錯', errors.length === before, (errors[before] || '').split('\n')[0]);
+  return P;
+}
+
 try { runDesktop(); } catch (e) { fail('測試流程中斷（電腦）：' + (e.stack || e.message)); }
 try { runTouch(); } catch (e) { fail('測試流程中斷（觸控）：' + (e.stack || e.message)); }
+try { runBrand(); } catch (e) { fail('測試流程中斷（品牌經理）：' + (e.stack || e.message)); }
 
 console.log('');
 if (errors.length) { console.log('前端程式丟出的錯誤（' + errors.length + ' 種）：'); errors.forEach((e) => console.log('  ✗ ' + String(e).split('\n').slice(0, 6).join('\n      '))); }

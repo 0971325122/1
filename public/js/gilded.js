@@ -9,7 +9,9 @@
  *   - 被動「黑之誓約」（oath）：背後浮著的釘子（幾次追擊就幾根）、釘子追擊的飛行與命中
  *   - 武器的 slam：砸地、沿著揮擊方向跑的地裂
  *   - 技能 verdict / impale / crusade / sever 的演出，被釘住的人身上的金釘
- * 自己有一小池粒子（金色的火星、往上飄的光點、黑金的碎片、光柱），不佔用 effects.js 的粒子池；圓環、電弧、震動、殘影借用 PA.FX 的。
+ * 自己有一小池粒子（金色的火星、往上飄的光點、黑金的碎片、光柱），不佔用 effects.js 的粒子池；小的圓環、電弧、震動、殘影借用 PA.FX 的。
+ * V0.9.6：留在場上的東西（地裂、大法陣、神域光圈、釘子）都是出現時畫一次到離屏畫布、之後每一幀只貼圖；大的震波、揮擊的弧光、預警的填色用畫布自己的圓弧（見下面「預先畫好的圖」）。
+ *         之後加特效請照這個做法：半徑或長度大的東西不要每一幀一格一格重畫，一幀幾千次 fillRect 在慢一點的裝置上畫面會整個卡住。
  * 時間一律用 performance.now() / 1000（和 game.js 的 nowS、render 的 st.now 同一個鐘），所以預警和伺服器的判定對得起來。
  */
 (function () {
@@ -55,16 +57,71 @@
   function pillar(x, y, h, life) { if (seen(x, y)) spawn(3, x, y, 0, -h / life, life, GOLD[1], 1); }
   // 一道金色的電弧（借用 FX 的 zap：一條一格一格折的亮線，很快就消失）
   function arc(x0, y0, x1, y1, dur, jag) { var f = fx(); if (f && f.zap) f.zap(x0, y0, x1, y1, Math.random() < 0.3 ? GOLD[0] : GOLD[2], dur || 0.09, jag || 3, false); }
-  function ring(x, y, r0, r1, dur, col) { var f = fx(); if (f) f.ring(x, y, r0, r1, dur, col || GOLD[2]); }
+  // 圓環：小的借用 FX 的（一格一格點的像素圓）；半徑大的震波每一幀要點上千格，改成自己畫（waves：畫布的圓弧，一圈一次呼叫）
+  function ring(x, y, r0, r1, dur, col) {
+    var f = fx(); if (!f) return;
+    if (Math.max(r0, r1) <= BIG + 8) { f.ring(x, y, r0, r1, dur, col || GOLD[2]); return; }
+    if (waves.length < 40 && seen(x, y)) waves.push({ x: x, y: y, r0: r0, r1: r1, age: 0, dur: dur, c: col || GOLD[2] });
+  }
+  // 揮擊的弧光（原本借用 FX.arc：一條弧一幀要點幾百格，巨錘一次揮五六條）：自己畫，一條一次呼叫
+  function addSweep(follow, a0, a1, r, dur, col, th) { if (sweeps.length < 40) sweeps.push({ f: follow, a0: a0, a1: a1, r: r, age: 0, dur: dur, c: col, th: th || 2 }); }
 
   // ---------------------------------------------------------------- 留在場上的東西
   var tgs = [];        // 預警 { shape, x, y, a, b, ang, t0, dur, follow, o }
   var hails = [];      // 釘雨 { x, y, r, t0 第一波落下, n, every, drops: [{ x, y, at, hit }] }
   var fallen = [];     // 插在地上的釘子（落下來的、從地裡伸出來的）{ x, y, t0, dur, h 多高, rise 幾秒伸到頂, big }
-  var rifts = [];      // 地裂 { pts: [[x, y]…], t0, run 幾秒跑完, dur 留多久, w 幾條分岔 [[x0, y0, x1, y1, 出現的比例]] }
+  var rifts = [];      // 地裂（一組一組的）{ cr: [{ pts 折線, br 分岔 }…], ox, oy 從哪裡裂開, R 最遠裂到多遠, t0, run 幾秒裂到底, dur 留多久, len, head 要不要畫跑在最前面的那一點,
+                       //   bx, by, bw, bh 整組的範圍, cv 預先畫好的圖（左半 = 剛裂開的亮金、右半 = 之後的暗金；第一次要畫的時候才畫） }
   var chases = [];     // 釘子追擊 { o, t, n, at: [每一根釘到的時間], from: [每一根出發的位置 dx, dy] }
   var flashes = [];    // 整片的金光（最大那一擊）{ x, y, r, t0, dur }
-  function reset() { parts.length = 0; tgs.length = 0; hails.length = 0; fallen.length = 0; rifts.length = 0; chases.length = 0; flashes.length = 0; }
+  var waves = [];      // 大的震波 { x, y, r0, r1, age, dur, c }
+  var sweeps = [];     // 揮擊的弧光 { f 跟著誰, a0, a1, r, age, dur, c, th 幾格粗 }
+  var sigs = [];       // 地上的大法陣 { x, y, r, age, dur, c, c2, spin, grow, seed, half, size, cv 預先畫好的圖（左半 = 不會轉的圈、右半 = 會轉的符文和三角形） }
+  function reset() {
+    var i;
+    for (i = 0; i < rifts.length; i++) giveCanvas(rifts[i].cv);
+    for (i = 0; i < sigs.length; i++) giveCanvas(sigs[i].cv);
+    parts.length = 0; tgs.length = 0; hails.length = 0; fallen.length = 0; rifts.length = 0; chases.length = 0; flashes.length = 0; waves.length = 0; sweeps.length = 0; sigs.length = 0;
+  }
+
+  /*
+   * 預先畫好的圖（V0.9.6）。地裂、大法陣、神域光圈原本每一幀都一格一格重畫——品牌經理在場時一幀平均五六千次繪圖呼叫、
+   * 特效疊起來三萬多次（其他角色大約一千次），電腦慢一點畫面就整個卡住。改成：出現的時候畫一次到離屏的小畫布，之後每一幀只貼一張圖；
+   * 很大的圓、很長的線改用畫布自己的圓弧和線段（一次呼叫）。離屏畫布用完放回池子重複用，不會一直配置新的。
+   */
+  var BIG = 26;        // 半徑比這個大的圓不再一格一格點
+  var pool = [];
+  function takeCanvas(w, h) {
+    var i, c;
+    w = Math.max(32, Math.ceil(w / 32) * 32); h = Math.max(32, Math.ceil(h / 32) * 32);
+    for (i = 0; i < pool.length; i++) { c = pool[i]; if (c.width >= w && c.height >= h && c.width * c.height <= w * h * 3) { pool.splice(i, 1); return c; } }
+    c = document.createElement('canvas'); c.width = w; c.height = h;
+    return c;
+  }
+  function giveCanvas(c) { if (c && pool.length < 20) pool.push(c); }
+  function ctx2(c) { var g = c.getContext('2d'); g.imageSmoothingEnabled = false; return g; }
+  // 一片實心的圓、一條線：大的、長的用畫布自己的（一次呼叫），小的照舊一格一格點（保住像素風的邊緣）
+  function disc(g, x, y, r) { if (!(r > 0)) return; if (r <= BIG) { fx().pdisc(g, x, y, r); return; } g.beginPath(); g.arc(Math.round(x) + 0.5, Math.round(y) + 0.5, r, 0, TAU); g.fill(); }
+  function seg(g, x0, y0, x1, y1, col) {
+    g.fillStyle = col;
+    if (!(Math.abs(x1 - x0) + Math.abs(y1 - y0) > 36)) { fx().pline(g, x0, y0, x1, y1); return; }
+    g.strokeStyle = col; g.lineWidth = 1; g.beginPath(); g.moveTo(Math.round(x0) + 0.5, Math.round(y0) + 0.5); g.lineTo(Math.round(x1) + 0.5, Math.round(y1) + 0.5); g.stroke();
+  }
+  // 半徑固定的大圓環（預警的外圈）：同一個半徑、同一個顏色只畫一次，存起來重複貼——像素和原本一格一格點的一模一樣
+  var ringCache = {}, ringCount = 0;
+  function ringAt(g, x, y, r, col) {
+    r = Math.round(r);
+    if (!(r > 0)) return;
+    if (r <= BIG) { g.fillStyle = col; fx().pring(g, x, y, r); return; }
+    var key = r + col, c = ringCache[key];
+    if (!c) {
+      if (ringCount >= 48) { ringCache = {}; ringCount = 0; }
+      c = document.createElement('canvas'); c.width = c.height = r * 2 + 3;
+      var cg = ctx2(c); cg.fillStyle = col; fx().pring(cg, r + 1, r + 1, r);
+      ringCache[key] = c; ringCount++;
+    }
+    g.drawImage(c, Math.round(x) - r - 1, Math.round(y) - r - 1);
+  }
 
   // 一條裂痕：從 (x, y) 沿著 ang 走 len，一路左右抖；回傳折線的點
   function crackLine(x, y, ang, len, r, jag) {
@@ -72,8 +129,8 @@
     while (d < len) { d = Math.min(len, d + 4 + r() * 5); var o = d >= len ? 0 : (r() - 0.5) * 2 * jag; pts.push([x + ux * d - uy * o, y + uy * d + ux * o]); }
     return pts;
   }
-  // 地裂：主幹一條、兩邊幾條短的分岔。run = 主幹從頭跑到尾幾秒（0 = 一出現就是整條）
-  function addRift(x, y, ang, len, run, dur, seed, wide) {
+  // 一條裂痕的形狀：主幹一條、兩邊幾條短的分岔
+  function crackOf(x, y, ang, len, seed, wide) {
     var r = rng(seed), main = crackLine(x, y, ang, len, r, wide ? 4 : 2.5), br = [], i;
     for (i = 1; i < main.length - 1; i++) {
       if (r() < (wide ? 0.75 : 0.55)) {
@@ -81,13 +138,90 @@
         br.push([main[i][0], main[i][1], main[i][0] + Math.cos(ba) * bl, main[i][1] + Math.sin(ba) * bl, i / (main.length - 1)]);
       }
     }
-    if (rifts.length > 40) rifts.shift();
-    rifts.push({ pts: main, br: br, t0: performance.now() / 1000, run: run, dur: dur, len: len });
+    return { pts: main, br: br };
   }
-  // 以 (x, y) 為中心往四周裂開的一圈裂痕（n 條、長 r）
+  // 一組地裂（一條，或是從同一點往四周裂開的好幾條）：算出範圍，圖等第一次要畫的時候才畫
+  function pushRift(cr, ox, oy, run, dur, len, head) {
+    var i, j, p, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, R = 0, d;
+    for (i = 0; i < cr.length; i++) {
+      for (j = 0; j < cr[i].pts.length; j++) { p = cr[i].pts[j]; if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; d = Math.hypot(p[0] - ox, p[1] - oy); if (d > R) R = d; }
+      for (j = 0; j < cr[i].br.length; j++) { p = cr[i].br[j]; if (p[2] < x0) x0 = p[2]; if (p[2] > x1) x1 = p[2]; if (p[3] < y0) y0 = p[3]; if (p[3] > y1) y1 = p[3]; d = Math.hypot(p[2] - ox, p[3] - oy); if (d > R) R = d; }
+    }
+    if (!isFinite(x0 + y0 + x1 + y1 + R) || x1 - x0 > 480 || y1 - y0 > 480) return;       // 座標不是數字、或大得不合理：不畫（不該發生）
+    if (rifts.length > 40) giveCanvas(rifts.shift().cv);
+    rifts.push({ cr: cr, ox: ox, oy: oy, R: R, t0: performance.now() / 1000, run: run, dur: dur, len: len, head: !!head,
+      bx: Math.floor(x0) - 3, by: Math.floor(y0) - 3, bw: Math.ceil(x1 - x0) + 8, bh: Math.ceil(y1 - y0) + 9, cv: null });
+  }
+  // 把一組地裂畫到離屏的畫布上（只畫這一次）：左半是剛裂開的亮金，右半是之後的暗金
+  function bakeRift(G) {
+    var f = fx(), c = takeCanvas(G.bw * 2, G.bh), g = ctx2(c), v, i, j, cr, b, dx, dy = -G.by;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, c.width, c.height);
+    for (v = 0; v < 2; v++) {
+      dx = -G.bx + v * G.bw;
+      for (i = 0; i < G.cr.length; i++) {
+        cr = G.cr[i];
+        g.globalAlpha = 0.5; g.fillStyle = GOLD[4];                                         // 裂縫兩邊的金光
+        for (j = 0; j < cr.pts.length - 1; j++) f.pline(g, cr.pts[j][0] + dx, cr.pts[j][1] + dy + 1, cr.pts[j + 1][0] + dx, cr.pts[j + 1][1] + dy + 1);
+        g.globalAlpha = 1; g.fillStyle = v ? GOLD[2] : GOLD[0];
+        for (j = 0; j < cr.pts.length - 1; j++) f.pline(g, cr.pts[j][0] + dx, cr.pts[j][1] + dy, cr.pts[j + 1][0] + dx, cr.pts[j + 1][1] + dy);
+        g.globalAlpha = 0.85; g.fillStyle = v ? GOLD[3] : GOLD[1];
+        for (j = 0; j < cr.br.length; j++) { b = cr.br[j]; f.pline(g, b[0] + dx, b[1] + dy, b[2] + dx, b[3] + dy); }
+      }
+    }
+    g.globalAlpha = 1;
+    G.cv = c;
+  }
+  // 地裂：一條。run = 從頭裂到尾幾秒（0 = 一出現就是整條）
+  function addRift(x, y, ang, len, run, dur, seed, wide) { pushRift([crackOf(x, y, ang, len, seed, wide)], x, y, run, dur, len, true); }
+  // 以 (x, y) 為中心往四周裂開的一圈裂痕（n 條、長 r）：整圈是一組，一起淡掉
   function addBurst(x, y, r, n, dur, seed, run) {
-    var rr = rng(seed), i;
-    for (i = 0; i < n; i++) addRift(x, y, i * TAU / n + (rr() - 0.5) * 0.5, r * (0.6 + rr() * 0.4), run || 0.12, dur * (0.8 + rr() * 0.4), (seed + i * 131) | 0, r > 50);
+    var rr = rng(seed), i, cr = [], sum = 0;
+    for (i = 0; i < n; i++) { var ang = i * TAU / n + (rr() - 0.5) * 0.5, len = r * (0.6 + rr() * 0.4); sum += dur * (0.8 + rr() * 0.4); cr.push(crackOf(x, y, ang, len, (seed + i * 131) | 0, r > 50)); }
+    if (n > 0) pushRift(cr, x, y, run || 0.12, sum / n, r, false);
+  }
+  // 地上的大法陣（原本借用 FX.sigilAt：半徑一百多的法陣每一幀要點幾千格）：出現時畫一次，之後只貼圖、轉動用畫布的旋轉
+  function addSigil(x, y, r, dur, col, col2, spin, grow) {
+    if (!(r > 1) || !isFinite(x + y + r) || !(dur > 0)) return;
+    if (sigs.length >= 12) giveCanvas(sigs.shift().cv);
+    var half = Math.ceil(r) + 3;
+    sigs.push({ x: x, y: y, r: r, age: 0, dur: dur, c: col, c2: col2, spin: spin, grow: grow !== false, seed: (Math.random() * 97) | 0, half: half, size: half * 2 + 1, cv: null });
+  }
+  function sigilRings(r) { var big = r >= 13; return [r, big ? r - 2 : -1, r * (big ? 0.7 : 0.62), Math.max(1, r * 0.2)]; }      // FX.sigil 畫的那幾道圈的半徑
+  function bakeSigil(S) {
+    var f = fx(), h = S.half, size = S.size, c = takeCanvas(size * 2, size), g = ctx2(c), rs = sigilRings(S.r), i;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, c.width, c.height);
+    for (i = 0; i < 4; i++) if (rs[i] > 0) { g.fillStyle = i ? S.c2 : S.c; f.pring(g, h, h, rs[i]); }      // 左半：不會轉的圈
+    g.save(); g.beginPath(); g.rect(size, 0, size, size); g.clip();                                         // 右半：整個法陣畫一次，再把圈擦掉，剩下會轉的符文和三角形
+    if (f.sigil) f.sigil(g, size + h, h, S.r, 0, S.c, S.c2, S.seed, S.r > 60 && qual() === 0);
+    g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000000';
+    for (i = 0; i < 4; i++) if (rs[i] > 0) f.pring(g, size + h, h, rs[i]);
+    g.restore(); g.globalCompositeOperation = 'source-over';
+    S.cv = c;
+  }
+  // 腳下的神域光圈：每一種層數預先畫好一張（三格：不會動的光和圈、會轉的符文、會轉的刻度）
+  var auras = {};
+  function auraOf(n) {
+    var A = auras[n]; if (A) return A;
+    var f = fx(), R = 11 + 5 * n, h = R + 11, size = h * 2 + 1, c = document.createElement('canvas'), g, i, a;
+    c.width = size * 3; c.height = size; g = ctx2(c);
+    g.globalAlpha = 0.055 + 0.02 * n; g.fillStyle = GOLD[2]; f.pdisc(g, h, h, R - 1);
+    g.globalAlpha = 0.5 + 0.12 * n; g.fillStyle = GOLD[2]; f.pring(g, h, h, R);
+    if (n >= 2) { g.globalAlpha = 0.55; g.fillStyle = GOLD[3]; f.pring(g, h, h, R - 4); }
+    if (n >= 3) {
+      var rs = sigilRings(R - 3);
+      g.globalAlpha = 0.39; for (i = 0; i < 4; i++) if (rs[i] > 0) { g.fillStyle = i ? GOLD[4] : GOLD[2]; f.pring(g, h, h, rs[i]); }
+      g.globalAlpha = 0.85; g.fillStyle = GOLD[0]; f.pring(g, h, h, R + 5);
+      g.globalAlpha = 1;
+      g.save(); g.beginPath(); g.rect(size, 0, size, size); g.clip();
+      if (f.sigil) f.sigil(g, size + h, h, R - 3, 0, GOLD[2], GOLD[4], 3, true);
+      g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000000';
+      for (i = 0; i < 4; i++) if (rs[i] > 0) f.pring(g, size + h, h, rs[i]);
+      g.restore(); g.globalCompositeOperation = 'source-over';
+      g.fillStyle = GOLD[1];
+      for (i = 0; i < 12; i++) { a = i * TAU / 12; f.pline(g, size * 2 + h + Math.cos(a) * (R + 5), h + Math.sin(a) * (R + 5), size * 2 + h + Math.cos(a) * (R + 9), h + Math.sin(a) * (R + 9)); }
+    }
+    g.globalAlpha = 1;
+    return (auras[n] = { c: c, h: h, size: size, R: R });
   }
   function addNail(x, y, t0, dur, h, rise, big) { if (fallen.length > 160) fallen.shift(); fallen.push({ x: x, y: y, t0: t0, dur: dur, h: h, rise: rise || 0, big: !!big }); }
 
@@ -123,6 +257,22 @@
     for (i = 0; i < n; i++) { if (((i + Math.floor(phase)) % (gap * 2)) >= gap) continue; a = i / n * TAU; g.fillRect(Math.round(x + Math.cos(a) * r), Math.round(y + Math.sin(a) * r), 1, 1); }
   }
 
+  // 插在地上的釘子、背後浮著的釘子也一樣預先畫好（V0.9.6）：每一種高度、每一個方向只畫一次，之後一根一次貼圖
+  var spikeCache = {}, nailCache = {};
+  function spikeAt(g, x, y, h, big, a) {
+    x = Math.round(x); y = Math.round(y); h = Math.round(h);
+    if (!(h >= 1) || !(a > 0)) return;
+    if (h > 40) { drawSpike(g, x, y, h, big, a); return; }
+    var key = (big ? 'B' : 'S') + h, c = spikeCache[key];
+    if (!c) { c = document.createElement('canvas'); c.width = 7; c.height = h + 5; drawSpike(ctx2(c), 3, h + 4, h, big, 1); spikeCache[key] = c; }
+    g.globalAlpha = a > 1 ? 1 : a; g.drawImage(c, x - 3, y - h - 4); g.globalAlpha = 1;
+  }
+  function nailImg(ang) {                               // 尖端朝 ang 的一根釘子（32 個方向），圖的正中間 = 釘身的中點
+    var q = ((Math.round(ang / (TAU / 32)) % 32) + 32) % 32, c = nailCache[q];
+    if (!c) { var a = q * TAU / 32; c = document.createElement('canvas'); c.width = c.height = 25; drawNail(ctx2(c), 12 + Math.cos(a) * 4, 12 + Math.sin(a) * 4, Math.cos(a), Math.sin(a), 8, true); nailCache[q] = c; }
+    return c;
+  }
+
   // ---------------------------------------------------------------- 預警
   function drawTelegraph(g, T, t, ents) {
     var f = fx(), k = clamp01((t - T.t0) / T.dur), x = T.x, y = T.y, i, a, blink = (Math.floor(t * (k > 0.7 ? 18 : 9)) & 1), late = k > 0.75;
@@ -130,23 +280,24 @@
     var edge = late && blink ? GOLD[0] : GOLD[2];
     if (T.shape === 1) {                                 // 圓：外圈兩道線、一圈轉動的虛線，裡面一塊越脹越大的金光，時間到剛好填滿
       var r = T.a;
-      g.globalAlpha = 0.10 + 0.06 * blink; g.fillStyle = GOLD[3]; f.pdisc(g, x, y, r);
-      g.globalAlpha = 0.16 + 0.22 * k; g.fillStyle = GOLD[2]; f.pdisc(g, x, y, Math.max(1, r * k));
-      g.globalAlpha = 0.95; g.fillStyle = edge; f.pring(g, x, y, r);
-      g.globalAlpha = 0.5; g.fillStyle = GOLD[3]; f.pring(g, x, y, Math.max(1, r - 2));
+      g.globalAlpha = 0.10 + 0.06 * blink; g.fillStyle = GOLD[3]; disc(g, x, y, r);
+      g.globalAlpha = 0.16 + 0.22 * k; g.fillStyle = GOLD[2]; disc(g, x, y, Math.max(1, r * k));
+      g.globalAlpha = 0.95; ringAt(g, x, y, r, edge);
+      g.globalAlpha = 0.5; ringAt(g, x, y, Math.max(1, r - 2), GOLD[3]);
       g.globalAlpha = 0.8; g.fillStyle = GOLD[1]; dring(g, x, y, r + 3, 3, t * 26);
       if (r >= 30) {                                     // 大圈：十字準線和四個角的刻度
         g.globalAlpha = 0.55; g.fillStyle = GOLD[2];
         for (i = 0; i < 8; i++) { a = i * TAU / 8 + t * 0.6; f.pline(g, x + Math.cos(a) * (r - 6), y + Math.sin(a) * (r - 6), x + Math.cos(a) * (r - 1), y + Math.sin(a) * (r - 1)); }
-        g.globalAlpha = 0.35; f.pline(g, x - r * k, y, x + r * k, y); f.pline(g, x, y - r * k, x, y + r * k);
+        g.globalAlpha = 0.35; seg(g, x - r * k, y, x + r * k, y, GOLD[2]); seg(g, x, y - r * k, x, y + r * k, GOLD[2]);
       } else { g.globalAlpha = 0.9; g.fillStyle = GOLD[0]; g.fillRect(Math.round(x) - 1, Math.round(y), 3, 1); g.fillRect(Math.round(x), Math.round(y) - 1, 1, 3); }
     } else if (T.shape === 2) {                          // 扇形：兩條邊、外緣的弧，裡面從頂點往外填
       var half = T.b * Math.PI / 360, R = T.a, a0 = T.ang - half, a1 = T.ang + half;
       g.globalAlpha = 0.10 + 0.05 * blink; g.fillStyle = GOLD[3]; g.beginPath(); g.moveTo(x, y); g.arc(x, y, R, a0, a1); g.closePath(); g.fill();
       g.globalAlpha = 0.14 + 0.2 * k; g.fillStyle = GOLD[2]; g.beginPath(); g.moveTo(x, y); g.arc(x, y, Math.max(1, R * k), a0, a1); g.closePath(); g.fill();
-      g.globalAlpha = 0.95; g.fillStyle = edge;
-      f.pline(g, x, y, x + Math.cos(a0) * R, y + Math.sin(a0) * R); f.pline(g, x, y, x + Math.cos(a1) * R, y + Math.sin(a1) * R);
-      for (a = a0; a <= a1; a += 1 / R) g.fillRect(Math.round(x + Math.cos(a) * R), Math.round(y + Math.sin(a) * R), 1, 1);
+      g.globalAlpha = 0.95;
+      seg(g, x, y, x + Math.cos(a0) * R, y + Math.sin(a0) * R, edge); seg(g, x, y, x + Math.cos(a1) * R, y + Math.sin(a1) * R, edge);
+      if (R > BIG) { g.strokeStyle = edge; g.lineWidth = 1; g.beginPath(); g.arc(Math.round(x) + 0.5, Math.round(y) + 0.5, R, a0, a1); g.stroke(); }      // 外緣的弧
+      else { g.fillStyle = edge; for (a = a0; a <= a1; a += 1 / R) g.fillRect(Math.round(x + Math.cos(a) * R), Math.round(y + Math.sin(a) * R), 1, 1); }
       g.globalAlpha = 0.6; g.fillStyle = GOLD[1];
       for (i = 1; i <= 3; i++) { var rr = R * i / 4; for (a = a0; a <= a1; a += 3 / rr) g.fillRect(Math.round(x + Math.cos(a + t * 0.8 * (i & 1 ? 1 : -1) % (3 / rr)) * rr), Math.round(y + Math.sin(a) * rr), 1, 1); }
     } else {                                             // 長條：兩條邊線、前緣一道線，裡面一排往前跑的箭頭，從起點往前填
@@ -154,9 +305,9 @@
       var quad = function (len) { g.beginPath(); g.moveTo(x + nx * hw, y + ny * hw); g.lineTo(x + ux * len + nx * hw, y + uy * len + ny * hw); g.lineTo(x + ux * len - nx * hw, y + uy * len - ny * hw); g.lineTo(x - nx * hw, y - ny * hw); g.closePath(); g.fill(); };
       g.globalAlpha = 0.09 + 0.05 * blink; g.fillStyle = GOLD[3]; quad(L);
       g.globalAlpha = 0.13 + 0.18 * k; g.fillStyle = GOLD[2]; quad(Math.max(1, L * k));
-      g.globalAlpha = 0.95; g.fillStyle = edge;
-      f.pline(g, x + nx * hw, y + ny * hw, x + ux * L + nx * hw, y + uy * L + ny * hw); f.pline(g, x - nx * hw, y - ny * hw, x + ux * L - nx * hw, y + uy * L - ny * hw);
-      f.pline(g, x + ux * L + nx * hw, y + uy * L + ny * hw, x + ux * L - nx * hw, y + uy * L - ny * hw);
+      g.globalAlpha = 0.95;
+      seg(g, x + nx * hw, y + ny * hw, x + ux * L + nx * hw, y + uy * L + ny * hw, edge); seg(g, x - nx * hw, y - ny * hw, x + ux * L - nx * hw, y + uy * L - ny * hw, edge);
+      seg(g, x + ux * L + nx * hw, y + uy * L + ny * hw, x + ux * L - nx * hw, y + uy * L - ny * hw, edge);
       g.globalAlpha = 0.7; g.fillStyle = GOLD[1];
       for (d = (t * 70) % 22; d < L - 4; d += 22) {       // 箭頭
         f.pline(g, x + ux * d + nx * hw * 0.6, y + uy * d + ny * hw * 0.6, x + ux * (d + 7), y + uy * (d + 7));
@@ -201,9 +352,8 @@
       var p = nailSlot(e, i, n, t), out = t - s.fireT - i * 0.05;       // 剛射出去的那幾根先不見，過一下再一根一根浮回來
       if (out >= 0 && out < 0.45) continue;
       var k = out >= 0.45 && out < 0.7 ? (out - 0.45) / 0.25 : 1, nx = x + p[0], ny = y + p[1];
-      var ux = Math.cos(e.aim), uy = Math.sin(e.aim);
       g.globalAlpha = 0.25 + 0.75 * k;
-      drawNail(g, nx + ux * 4, ny + uy * 4, ux, uy, 8, true);      // 尖端朝前（面向的方向），隨時可以射出去
+      g.drawImage(nailImg(e.aim), Math.round(nx) - 12, Math.round(ny) - 12);      // 尖端朝前（面向的方向），隨時可以射出去
     }
     g.globalAlpha = 1;
   }
@@ -211,15 +361,15 @@
     var f = fx(), n = domainOf(e), s = gv(v), i, a, gy = fy0 + 1, R = 11 + 5 * n, pul = 0.5 + 0.5 * Math.sin(t * 3.2);
     // ---- 腳下的神域光圈（畫在腳底的位置，不跟著跳起來）：1 層一圈、2 層兩圈加一片淡淡的光、3 層三圈加一個轉動的法陣
     if (n > 0) {
-      g.globalAlpha = 0.04 + 0.02 * n + 0.03 * pul; g.fillStyle = GOLD[2]; f.pdisc(g, fx0, gy, R - 1);
-      g.globalAlpha = 0.5 + 0.12 * n; g.fillStyle = GOLD[2]; f.pring(g, fx0, gy, R);
+      var A = auraOf(n), ax = Math.round(fx0), ay = Math.round(gy);
+      g.globalAlpha = 1; g.drawImage(A.c, 0, 0, A.size, A.size, ax - A.h, ay - A.h, A.size, A.size);      // 不會動的那一層：淡淡的光、一到三道圈、法陣的圈（預先畫好的）
       g.globalAlpha = 0.7; g.fillStyle = GOLD[1]; dring(g, fx0, gy, R + 2, 2, t * 14);
-      if (n >= 2) { g.globalAlpha = 0.55; g.fillStyle = GOLD[3]; f.pring(g, fx0, gy, R - 4); g.fillStyle = GOLD[1]; dring(g, fx0, gy, R - 7, 3, -t * 10); }
-      if (n >= 3) {
-        g.globalAlpha = 0.32 + 0.14 * pul; if (f.sigil) f.sigil(g, fx0, gy, R - 3, t * 0.9, GOLD[2], GOLD[4], 3, true);
-        g.globalAlpha = 0.85; g.fillStyle = GOLD[0]; f.pring(g, fx0, gy, R + 5);
-        g.globalAlpha = 0.6; g.fillStyle = GOLD[1];
-        for (i = 0; i < 12; i++) { a = i * TAU / 12 - t * 0.7; f.pline(g, fx0 + Math.cos(a) * (R + 5), gy + Math.sin(a) * (R + 5), fx0 + Math.cos(a) * (R + 9), gy + Math.sin(a) * (R + 9)); }
+      if (n >= 2) { g.globalAlpha = 0.55; g.fillStyle = GOLD[1]; dring(g, fx0, gy, R - 7, 3, -t * 10); }
+      if (n >= 3) {                                        // 轉動的符文和外圈的刻度：貼預先畫好的圖，用畫布的旋轉
+        g.save(); g.translate(ax + 0.5, ay + 0.5);
+        g.rotate(-t * 0.54); g.globalAlpha = 0.32 + 0.14 * pul; g.drawImage(A.c, A.size, 0, A.size, A.size, -A.h - 0.5, -A.h - 0.5, A.size, A.size);
+        g.rotate(-t * 0.16); g.globalAlpha = 0.6; g.drawImage(A.c, A.size * 2, 0, A.size, A.size, -A.h - 0.5, -A.h - 0.5, A.size, A.size);
+        g.restore();
       } else for (i = 0; i < 4 * n; i++) { a = i * TAU / (4 * n) + t * 0.5; g.globalAlpha = 0.8; g.fillStyle = GOLD[1]; g.fillRect(Math.round(fx0 + Math.cos(a) * (R - 2)), Math.round(gy + Math.sin(a) * (R - 2)), 1, 1); }
       g.globalAlpha = 1;
     }
@@ -267,7 +417,7 @@
   function drawNailed(g, e, x, y, t, left) {
     var f = fx(), blink = left !== undefined && left < 0.4 && (Math.floor(t * 16) & 1);
     g.globalAlpha = 0.55; g.fillStyle = GOLD[3]; f.pring(g, x, y + 3, 7); g.fillStyle = GOLD[1]; dring(g, x, y + 3, 9, 2, t * 12);
-    drawSpike(g, x, y + 5, 20, true, blink ? 0.45 : 0.95);
+    spikeAt(g, x, y + 5, 20, true, blink ? 0.45 : 0.95);
     g.globalAlpha = 0.8; g.fillStyle = GOLD[0];
     for (var i = 0; i < 3; i++) { var a = t * 5 + i * 2.1; g.fillRect(Math.round(x + Math.cos(a) * 6), Math.round(y - 5 + Math.sin(a) * 3), 1, 1); }
     g.globalAlpha = 1;
@@ -311,9 +461,9 @@
     var f = fx(), sweep = (v.swingStep & 1) === 1, aim = e.aim, n = domainOf(e), r = range, side = sweep ? 1 : -1;
     var follow = function () { return e.alive ? e : null; };
     var half = sweep ? 1.15 : 0.55, a0 = aim - side * half, a1 = aim + side * half;
-    f.arc(follow, a0, a1, r + 3, 0.22, GOLD[4], 4); f.arc(follow, a0, a1, r + 1, 0.2, GOLD[2], 3); f.arc(follow, a0, a1, r - 1, 0.17, GOLD[0], 2);
-    f.arc(follow, a0, a1, r * 0.62, 0.16, INK, 2); f.arc(follow, a0 + side * 0.15, a1, r * 0.8, 0.18, GOLD[3], 1);
-    if (n >= 2) f.arc(follow, a0, a1, r + 6, 0.26, GOLD[3], 1);
+    addSweep(follow, a0, a1, r + 3, 0.22, GOLD[4], 4); addSweep(follow, a0, a1, r + 1, 0.2, GOLD[2], 3); addSweep(follow, a0, a1, r - 1, 0.17, GOLD[0], 2);
+    addSweep(follow, a0, a1, r * 0.62, 0.16, INK, 2); addSweep(follow, a0 + side * 0.15, a1, r * 0.8, 0.18, GOLD[3], 1);
+    if (n >= 2) addSweep(follow, a0, a1, r + 6, 0.26, GOLD[3], 1);
     for (var i = 0; i < 6 + 2 * n; i++) { var a = a0 + (a1 - a0) * Math.random(), d = r * rnd(0.7, 1.05); spawn(0, e.x + Math.cos(a) * d, e.y + Math.sin(a) * d, Math.cos(a) * rnd(20, 90), Math.sin(a) * rnd(20, 90) - 10, rnd(0.15, 0.4), GOLD[(Math.random() * 3) | 0], 1); }
   }
   // 一批釘子從天上落在一塊地方（釘雨的一波、一排釘子）：每一根在 at 的時候著地
@@ -392,7 +542,7 @@
         if (hails.length > 12) hails.shift();
         hails.push({ x: hx, y: hy, r: hr, t0: t0, end: t0 + n * every + 0.3, drops: drops });
         if (p && !quiet) arc(p.x + Math.cos(p.aim) * 10, p.y + Math.sin(p.aim) * 10, hx, hy, 0.18, 6);      // 伸出去的手到落點一道電光
-        if (f.sigilAt && !quiet) f.sigilAt(hx, hy, hr, (e[9] || ck.warn) + n * every, GOLD[2], GOLD[4], 1.8, false);
+        if (!quiet) addSigil(hx, hy, hr, (e[9] || ck.warn) + n * every, GOLD[2], GOLD[4], 1.8, false);
       } else if (ck.kind === 'impale') {                 // 數字 = 目標；後面：目標的 x、y、預警秒數
         s.target = e[3];
         if (p && !quiet) arc(p.x + Math.cos(p.aim) * 10, p.y + Math.sin(p.aim) * 10, e[6], e[7], 0.2, 5);
@@ -414,7 +564,7 @@
         smash(e[6], e[7] + 3, big ? 1.2 : 0.8); ring(e[6], e[7] + 2, 4, big ? 40 : 26, 0.3, GOLD[0]);
         for (i = 0; i < (big ? 10 : 5); i++) pillar(e[6] + rnd(-10, 10), e[7] + rnd(-2, 6), rnd(30, big ? 90 : 50), rnd(0.3, 0.6));
         if (PA.Audio) PA.Audio.play('dash', e[6], e[7], undefined, mine ? 1 : 0.6);
-        if (big && f.sigilAt) f.sigilAt(e[8], e[9], e[11] || ck.slamRadius, e[10] || 0.8, GOLD[1], GOLD[3], 3.2, true);
+        if (big) addSigil(e[8], e[9], e[11] || ck.slamRadius, e[10] || 0.8, GOLD[1], GOLD[3], 3.2, true);
       }
       return true;
     }
@@ -444,7 +594,7 @@
       var sx0 = e[6], sy0 = e[7], sa = p ? p.aim : 0, reach = ck.strikeRange * (p ? C.domainMods(ctx.charOfId(id).domain, domainOf(p)).range : 1), tipx = sx0 + Math.cos(sa) * reach * 0.8, tipy = sy0 + Math.sin(sa) * reach * 0.8;
       if (!quiet) {
         var side = (s.strikeN & 1) ? 1 : -1, hf = ck.strikeArc * Math.PI / 360, fo = function () { return p && p.alive ? p : { x: sx0, y: sy0 }; };
-        f.arc(fo, sa - side * hf, sa + side * hf, reach + 2, 0.16, GOLD[2], 3); f.arc(fo, sa - side * hf, sa + side * hf, reach, 0.13, GOLD[0], 2); f.arc(fo, sa - side * hf, sa + side * hf, reach * 0.6, 0.12, INK, 2);
+        addSweep(fo, sa - side * hf, sa + side * hf, reach + 2, 0.16, GOLD[2], 3); addSweep(fo, sa - side * hf, sa + side * hf, reach, 0.13, GOLD[0], 2); addSweep(fo, sa - side * hf, sa + side * hf, reach * 0.6, 0.12, INK, 2);
         smash(tipx, tipy, e[3] ? 0.75 : 0.5, (tipx * 31 + tipy * 17) | 0);
         if (PA.Audio) PA.Audio.play(e[3] ? 'slam' : 'swing', tipx, tipy, undefined, e[3] ? 0.6 : 0.5);
         if (e[3] && mine) f.hitstop(0.03);
@@ -504,8 +654,24 @@
       if (t < n.t0 + n.dur + 0.25) fallen[w++] = n;
     }
     fallen.length = w;
-    for (w = 0, i = 0; i < rifts.length; i++) { var r = rifts[i]; if (t - r.t0 < r.run + r.dur) rifts[w++] = r; if (t - r.t0 < r.run && Math.random() < 0.6) { var k = (t - r.t0) / r.run, pi = Math.min(r.pts.length - 1, Math.floor(k * (r.pts.length - 1))); if (seen(r.pts[pi][0], r.pts[pi][1])) { sparks(r.pts[pi][0], r.pts[pi][1], 2, 110, 40); if (Math.random() < 0.25) arc(r.pts[pi][0], r.pts[pi][1], r.pts[pi][0] + rnd(-8, 8), r.pts[pi][1] - rnd(6, 16), 0.08, 2); } } }
+    for (w = 0, i = 0; i < rifts.length; i++) {
+      var r = rifts[i], ra = t - r.t0;
+      if (ra < r.run + r.dur) rifts[w++] = r; else giveCanvas(r.cv);                       // 淡完了：畫布還回池子
+      if (ra < r.run) for (var ci = 0; ci < r.cr.length; ci++) {                           // 還在裂：最前面那一點冒火星
+        if (Math.random() >= 0.6) continue;
+        var rp = r.cr[ci].pts, pi = Math.min(rp.length - 1, Math.floor(ra / r.run * (rp.length - 1)));
+        if (seen(rp[pi][0], rp[pi][1])) { sparks(rp[pi][0], rp[pi][1], 2, 110, 40); if (Math.random() < 0.25) arc(rp[pi][0], rp[pi][1], rp[pi][0] + rnd(-8, 8), rp[pi][1] - rnd(6, 16), 0.08, 2); }
+      }
+    }
     rifts.length = w;
+    // 震波、弧光、大法陣跟著特效的時間走（命中停頓時不動、慢動作時變慢，和 FX 的圓環一樣）
+    var fdt = f && f.stopped ? 0 : (f && f.slow ? dt * 0.3 : dt);
+    for (w = 0, i = 0; i < waves.length; i++) { waves[i].age += fdt; if (waves[i].age < waves[i].dur) waves[w++] = waves[i]; }
+    waves.length = w;
+    for (w = 0, i = 0; i < sweeps.length; i++) { sweeps[i].age += fdt; if (sweeps[i].age < sweeps[i].dur) sweeps[w++] = sweeps[i]; }
+    sweeps.length = w;
+    for (w = 0, i = 0; i < sigs.length; i++) { sigs[i].age += fdt; if (sigs[i].age < sigs[i].dur) sigs[w++] = sigs[i]; else giveCanvas(sigs[i].cv); }
+    sigs.length = w;
     for (w = 0, i = 0; i < chases.length; i++) if (t < chases[i].at[chases[i].at.length - 1] + 0.2) chases[w++] = chases[i];
     chases.length = w;
     for (w = 0, i = 0; i < flashes.length; i++) if (t - flashes[i].t0 < flashes[i].dur) flashes[w++] = flashes[i];
@@ -515,39 +681,63 @@
   // 地上的那一層：預警、地裂、整片的金光（畫在人的底下）
   function drawGround(g, cam, t, ents) {
     var f = fx(), i, j, r, k, a;
-    for (i = 0; i < rifts.length; i++) {
+    for (i = 0; i < sigs.length; i++) {                   // 大法陣：從小長到大、轉一下、淡掉（貼預先畫好的圖）
+      var S = sigs[i], sc = S.grow ? Math.min(1, 0.35 + S.age / 0.14 * 0.65) : 1, sx = Math.round(S.x), sy = Math.round(S.y), sh = S.half, sz = S.size;
+      if (S.x + S.r < cam.x || S.y + S.r < cam.y || S.x - S.r > cam.x + View.w || S.y - S.r > cam.y + View.h) continue;
+      if (!S.cv) bakeSigil(S);
+      g.globalAlpha = Math.min(1, (1 - S.age / S.dur) / 0.4) * 0.92;
+      g.save(); g.translate(sx + 0.5, sy + 0.5); if (sc < 1) g.scale(sc, sc);
+      g.drawImage(S.cv, 0, 0, sz, sz, -sh - 0.5, -sh - 0.5, sz, sz);
+      g.rotate(S.age * S.spin); g.drawImage(S.cv, sz, 0, sz, sz, -sh - 0.5, -sh - 0.5, sz, sz);
+      g.restore();
+    }
+    for (i = 0; i < rifts.length; i++) {                  // 地裂：貼預先畫好的圖；還在裂的時候從裂開的那一點往外露出來
       r = rifts[i];
-      var age = t - r.t0, run = r.run > 0 ? clamp01(age / r.run) : 1, fade = age < r.run ? 1 : clamp01(1 - (age - r.run) / r.dur), hot = age < r.run + 0.25, n = r.pts.length - 1, upto = run * n;
-      if (r.pts[0][0] < cam.x - 140 || r.pts[0][0] > cam.x + View.w + 140 || r.pts[0][1] < cam.y - 140 || r.pts[0][1] > cam.y + View.h + 140) continue;
-      for (j = 0; j < n && j < upto; j++) {
-        var p0 = r.pts[j], p1 = r.pts[j + 1], part = Math.min(1, upto - j), x1 = p0[0] + (p1[0] - p0[0]) * part, y1 = p0[1] + (p1[1] - p0[1]) * part;
-        g.globalAlpha = 0.5 * fade; g.fillStyle = GOLD[4]; f.pline(g, p0[0], p0[1] + 1, x1, y1 + 1);        // 裂縫兩邊的金光
-        g.globalAlpha = Math.min(1, fade * 1.4); g.fillStyle = hot ? GOLD[0] : (fade > 0.5 ? GOLD[2] : GOLD[3]); f.pline(g, p0[0], p0[1], x1, y1);
-      }
-      for (j = 0; j < r.br.length; j++) { var b = r.br[j]; if (b[4] > run) continue; g.globalAlpha = 0.85 * fade; g.fillStyle = hot ? GOLD[1] : GOLD[3]; f.pline(g, b[0], b[1], b[2], b[3]); }
-      if (run < 1 && r.len > 24) { var hp = r.pts[Math.min(n, Math.ceil(upto))]; g.globalAlpha = 1; g.fillStyle = '#ffffff'; f.pdisc(g, hp[0], hp[1], 2); g.fillStyle = GOLD[1]; f.pring(g, hp[0], hp[1], 4); }      // 跑在最前面的那一點
+      var age = t - r.t0, run = r.run > 0 ? clamp01(age / r.run) : 1, fade = age < r.run ? 1 : clamp01(1 - (age - r.run) / r.dur), hot = age < r.run + 0.25;
+      if (r.bx + r.bw < cam.x || r.bx > cam.x + View.w || r.by + r.bh < cam.y || r.by > cam.y + View.h) continue;
+      if (!r.cv) bakeRift(r);
+      g.globalAlpha = Math.min(1, fade * 1.25);
+      if (run < 1) {
+        g.save(); g.beginPath(); g.arc(r.ox, r.oy, run * r.R + 2, 0, TAU); g.clip();
+        try { g.drawImage(r.cv, hot ? 0 : r.bw, 0, r.bw, r.bh, r.bx, r.by, r.bw, r.bh); } finally { g.restore(); }      // 裁切一定要還回去，不然之後整個畫面都只剩這一圈
+        if (r.head && r.len > 24) { var hpts = r.cr[0].pts, hn = hpts.length - 1, hp = hpts[Math.min(hn, Math.ceil(run * hn))]; g.globalAlpha = 1; g.fillStyle = '#ffffff'; f.pdisc(g, hp[0], hp[1], 2); g.fillStyle = GOLD[1]; f.pring(g, hp[0], hp[1], 4); }      // 跑在最前面的那一點
+      } else g.drawImage(r.cv, hot ? 0 : r.bw, 0, r.bw, r.bh, r.bx, r.by, r.bw, r.bh);
     }
     g.globalAlpha = 1;
     for (i = 0; i < flashes.length; i++) {
       var fl = flashes[i]; k = clamp01((t - fl.t0) / fl.dur);
-      g.globalAlpha = 0.42 * (1 - k); g.fillStyle = GOLD[1]; f.pdisc(g, fl.x, fl.y, fl.r * (0.5 + 0.5 * k));
-      g.globalAlpha = 0.5 * (1 - k); g.fillStyle = '#ffffff'; f.pdisc(g, fl.x, fl.y, fl.r * 0.35 * (1 - k));
+      g.globalAlpha = 0.42 * (1 - k); g.fillStyle = GOLD[1]; disc(g, fl.x, fl.y, fl.r * (0.5 + 0.5 * k));
+      g.globalAlpha = 0.5 * (1 - k); g.fillStyle = '#ffffff'; disc(g, fl.x, fl.y, fl.r * 0.35 * (1 - k));
     }
     g.globalAlpha = 1;
-    for (i = 0; i < tgs.length; i++) { var T = tgs[i]; if (t - T.t0 <= T.dur) drawTelegraph(g, T, t, ents || []); else { g.globalAlpha = 0.5 * clamp01(1 - (t - T.t0 - T.dur) / 0.12); g.fillStyle = '#ffffff'; if (T.shape === 1) f.pring(g, T.x, T.y, T.a); g.globalAlpha = 1; } }
+    for (i = 0; i < tgs.length; i++) { var T = tgs[i]; if (t - T.t0 <= T.dur) drawTelegraph(g, T, t, ents || []); else { g.globalAlpha = 0.5 * clamp01(1 - (t - T.t0 - T.dur) / 0.12); if (T.shape === 1) ringAt(g, T.x, T.y, T.a, '#ffffff'); g.globalAlpha = 1; } }
   }
   // 蓋在人身上的那一層：落下來、插在地上的釘子，飛行中的追擊釘，粒子
   function drawTop(g, cam, t, ents) {
     var f = fx(), i, j, k, n, p;
+    for (i = 0; i < waves.length; i++) {                  // 大的震波：一圈一次呼叫
+      var wv = waves[i], wk = wv.age / wv.dur, wr = wv.r0 + (wv.r1 - wv.r0) * wk;
+      if (!(wr > 0)) continue;
+      g.globalAlpha = 1 - wk; g.strokeStyle = wv.c; g.lineWidth = 1.5; g.beginPath(); g.arc(Math.round(wv.x) + 0.5, Math.round(wv.y) + 0.5, wr, 0, TAU); g.stroke();
+    }
+    for (i = 0; i < sweeps.length; i++) {                 // 揮擊的弧光：頭跑得比尾巴快，前半段最外緣是白的
+      var sw = sweeps[i], sc0 = sw.f(); if (!sc0) continue;
+      var sp = sw.age / sw.dur, shd = sw.a0 + (sw.a1 - sw.a0) * Math.min(1, sp * 1.6), stl = sw.a0 + (sw.a1 - sw.a0) * Math.max(0, sp * 1.6 - 0.6), scx = Math.round(sc0.x) + 0.5, scy = Math.round(sc0.y) + 0.5;
+      if (Math.abs(shd - stl) < 0.01 || !(sw.r - sw.th / 2 > 0)) continue;
+      g.globalAlpha = 1 - sp * 0.6;
+      g.strokeStyle = sw.c; g.lineWidth = sw.th; g.beginPath(); g.arc(scx, scy, sw.r - (sw.th - 1) / 2, stl, shd, shd < stl); g.stroke();
+      g.strokeStyle = '#ffffff'; g.lineWidth = 1; g.beginPath(); g.arc(scx, scy, sw.r, (stl + shd) / 2, shd, shd < stl); g.stroke();
+    }
+    g.globalAlpha = 1;
     for (i = 0; i < fallen.length; i++) {
       n = fallen[i];
       if (n.x < cam.x - 20 || n.x > cam.x + View.w + 20 || n.y < cam.y - 60 || n.y > cam.y + View.h + 80) continue;
       var age = t - n.t0;
       if (n.rise < 0) {                                  // 從天上落下來的
         if (age < n.rise) continue;
-        if (age < 0) { k = 1 - age / n.rise; var fy = n.y - (1 - k) * 90; g.globalAlpha = 0.5; g.fillStyle = GOLD[2]; g.fillRect(Math.round(n.x), Math.round(fy - n.h - 16), 1, 14); drawSpike(g, n.x, fy, n.h, n.big, 1); continue; }      // 落下途中拖著一道光
-        drawSpike(g, n.x, n.y, n.h * (age < 0.05 ? 0.8 : 0.7), n.big, clamp01((n.dur - age) / 0.2 + 0.0001));
-      } else if (age >= 0) drawSpike(g, n.x, n.y, n.h * (n.rise > 0 ? clamp01(age / n.rise) : 1), n.big, clamp01((n.dur - age) / 0.2));      // 從地裡伸出來的
+        if (age < 0) { k = 1 - age / n.rise; var fy = n.y - (1 - k) * 90; g.globalAlpha = 0.5; g.fillStyle = GOLD[2]; g.fillRect(Math.round(n.x), Math.round(fy - n.h - 16), 1, 14); spikeAt(g, n.x, fy, n.h, n.big, 1); continue; }      // 落下途中拖著一道光
+        spikeAt(g, n.x, n.y, n.h * (age < 0.05 ? 0.8 : 0.7), n.big, clamp01((n.dur - age) / 0.2 + 0.0001));
+      } else if (age >= 0) spikeAt(g, n.x, n.y, n.h * (n.rise > 0 ? clamp01(age / n.rise) : 1), n.big, clamp01((n.dur - age) / 0.2));      // 從地裡伸出來的
     }
     // 釘子追擊：每一根從主人背後射出去，追著目標現在的位置，在該釘到的那一刻到
     for (i = 0; i < chases.length; i++) {
@@ -577,10 +767,25 @@
     g.globalAlpha = 1;
   }
 
+  /*
+   * 這個角色的特效出錯不能拖垮整個畫面（game.js 的畫面迴圈丟一次例外，那一幀後面的東西就都不畫了）：
+   * 每個進入點包一層——出錯只在主控台記一次（前端煙霧測試會把它當成失敗）、回傳預設值；會畫圖的那幾個另外把畫布的狀態存起來、最後還回去。
+   */
+  var warned = {};
+  function guard(name, fn, draws, fallback) {
+    return function (g) {
+      if (draws) g.save();
+      try { return fn.apply(this, arguments); }
+      catch (e) { if (!warned[name]) { warned[name] = true; if (window.console && console.error) console.error('[PA.Gilded.' + name + ']', e); } return fallback; }
+      finally { if (draws) g.restore(); }
+    };
+  }
   PA.Gilded = {
-    GOLD: GOLD, kinds: KINDS, reset: reset, update: update, drawGround: drawGround, drawTop: drawTop,
-    pose: pose, under: under, over: over, ambient: ambient, drawNailed: drawNailed, swing: swing, smash: smash, impact: impact,
-    onTelegraph: onTelegraph, onRift: onRift, onChase: onChase, onNailed: onNailed, onDomain: onDomain, onOath: onOath, onSkill: onSkill, onHit: onHit,
-    counts: function () { return { parts: parts.length, tgs: tgs.length, hails: hails.length, nails: fallen.length, rifts: rifts.length, chases: chases.length }; }
+    GOLD: GOLD, kinds: KINDS, reset: reset, update: guard('update', update), drawGround: guard('drawGround', drawGround, true), drawTop: guard('drawTop', drawTop, true),
+    pose: guard('pose', pose, false, 0), under: guard('under', under, true), over: guard('over', over, true), ambient: guard('ambient', ambient), drawNailed: guard('drawNailed', drawNailed, true),
+    swing: guard('swing', swing), smash: guard('smash', smash), impact: guard('impact', impact),
+    onTelegraph: guard('onTelegraph', onTelegraph), onRift: guard('onRift', onRift), onChase: guard('onChase', onChase), onNailed: guard('onNailed', onNailed), onDomain: guard('onDomain', onDomain), onOath: guard('onOath', onOath),
+    onSkill: guard('onSkill', onSkill, false, true), onHit: guard('onHit', onHit, false, false),
+    counts: function () { return { parts: parts.length, tgs: tgs.length, hails: hails.length, nails: fallen.length, rifts: rifts.length, chases: chases.length, waves: waves.length, sweeps: sweeps.length, sigs: sigs.length, pool: pool.length }; }
   };
 })();

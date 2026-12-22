@@ -45,7 +45,7 @@ const SUITES = [
   ['角色「狼之時刻」（V0.9.2，測試用）', 'test/v092-wolf.js'],
   ['測試用角色「血宴君王」（V0.9.4）', 'test/v094-sovereign.js'],
   ['測試用角色「品牌經理」（V0.9.5）', 'test/v095-brandmgr.js'],
-  ['V0.1 原有測試（在 V0.9.5 上重跑）', 'test/run-tests.js'],
+  ['V0.1 原有測試（在 V0.9.6 上重跑）', 'test/run-tests.js'],
   ['V0.2 戰鬥', 'test/v02-combat.js'],
   ['單機模式（瀏覽器裡的伺服器與電腦對手）', 'test/solo-sim.js'],
   ['V0.2 系統', 'test/v02-systems.js'],

@@ -359,8 +359,8 @@
             el['hud-brand-name'].textContent = DMN ? DMN.stack : ''; el['hud-oath-name'].textContent = OTH ? OTH.stack : '';
             el['hud-brand'].title = (DMN ? DMN.name + '：' + DMN.desc : '') + (OTH ? '\n' + OTH.name + '：' + OTH.desc : '');
             drawIcon(el['hud-brand-icon'], 'passive', 'domain'); drawIcon(el['hud-oath-icon'], 'passive', 'oath');
-            var ph0 = ''; for (var bi = 0; bi < (DMN ? DMN.max : 0); bi++) ph0 += '<i></i>';
-            el['hud-brand-pips'].innerHTML = ph0;
+            var pp0 = el['hud-brand-pips']; pp0.textContent = '';                  // 一層一格（不用 innerHTML：前端煙霧測試的假 DOM 不支援）
+            for (var bi = 0; bi < (DMN ? DMN.max : 0); bi++) pp0.appendChild(document.createElement('i'));
           }
         }
         if (DMN) {
