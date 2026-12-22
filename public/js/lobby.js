@@ -270,7 +270,7 @@
       out.push(['傷害', w.pellets > 1 ? w.damage + ' × ' + w.pellets : String(w.damage)]);
       out.push(['攻擊速度', num(1 / w.cooldown) + ' 發/秒（' + (w.auto ? '全自動' : '半自動') + '）']);
       out.push(['攻擊距離', w.range + ' px']);
-      if (w.jump) out.push(['群攻', '打中之後雷電再跳到附近的敵人身上，最多 ' + w.jump.n + ' 人：每一跳 ' + num(w.jump.range) + ' px 內最近的、中間沒有牆，傷害每跳 ×' + num(w.jump.falloff, 2)]);      // 法術（V0.9.1）
+      if (w.jump) out.push(['群攻', '打中之後霧再蔓延到附近的敵人身上，最多 ' + w.jump.n + ' 人：每一跳 ' + num(w.jump.range) + ' px 內最近的、中間沒有牆，傷害每跳 ×' + num(w.jump.falloff, 2)]);      // 法術（V0.9.1）
       if (w.noAmmo) out.push(['彈藥', '不消耗彈藥或任何資源，不用裝填']);
       else {
         out.push(['彈匣容量', String(w.mag)]);

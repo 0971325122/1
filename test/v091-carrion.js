@@ -13,6 +13,7 @@ const { test, group, assert, near, finish, CFG, IN } = H;
 const CH = require('../shared/characters.js');
 const W = require('../shared/weapons.js');
 const { Room } = require('../server/room.js');
+const Carrion = require('../public/js/carrion.js');      // 48×48 的角色圖，只算像素，Node 也能載入
 const { WEAPONS, Loadout } = W;
 const WI = W.weaponConfig.index;
 const TICK = CFG.TICK_RATE, FL = CFG.FL, PR = CFG.PLAYER_R;
@@ -411,6 +412,43 @@ const cdLeft = (room, p) => Math.max(0, ...Object.values(p.ccd).filter(Number.is
     return '王死了，乙照樣被帶走';
   });
 
+  // ================================================================== 48×48 的角色圖
+  group('48×48 的角色圖（public/js/carrion.js）');
+  const SH = Carrion.build(KC.look), CC = SH.cell, PO = Carrion.POSE;
+  const at = (dir, pose, x, y) => ((dir * CC + y) * SH.w + pose * CC + x);
+  const frameKey = (dir, pose) => { const o = []; for (let y = 0; y < CC; y++) for (let x = 0; x < CC; x++) { const i = at(dir, pose, x, y) * 4; o.push(SH.data[i], SH.data[i + 1], SH.data[i + 2], SH.data[i + 3]); } return o.join(','); };
+  await test('圖集：48×48 的格子、8 個方向 × ' + Carrion.POSES + ' 個姿勢，每一格都有畫、都不一樣、沒有被格子切到；俯視，玩家的位置在格子正中間', () => {
+    assert(CC === 48 && SH.dirs === 8 && SH.poses === Carrion.POSES && SH.w === 48 * Carrion.POSES && SH.h === 48 * 8 && SH.data.length === SH.w * SH.h * 4, '大小：' + [CC, SH.dirs, SH.poses, SH.w, SH.h]);
+    assert(SH.ax === CC / 2 && SH.ay === CC / 2 && SH.up === 0, '位置在正中間：' + [SH.ax, SH.ay, SH.up]);
+    const keys = new Set(); let least = 1e9, cut = 0;
+    for (let d = 0; d < 8; d++) for (let p = 0; p < SH.poses; p++) {
+      keys.add(frameKey(d, p)); let n = 0;
+      for (let y = 0; y < CC; y++) for (let x = 0; x < CC; x++) if (SH.solid[at(d, p, x, y)]) { n++; if (x === 0 || y === 0 || x === CC - 1 || y === CC - 1) cut++; }
+      least = Math.min(least, n);
+    }
+    assert(least > 250, '每一格的身體至少有幾個像素：' + least);
+    assert(cut === 0, '身體碰到格子邊的像素：' + cut);
+    assert(keys.size === 8 * SH.poses, '不重複的格子：' + keys.size + ' / ' + 8 * SH.poses);
+    return keys.size + ' 格都不一樣，身體最少 ' + least + ' 個像素';
+  });
+  await test('配色只有灰綠、骨白、近黑的墨綠：沒有紅色、青色，也不鮮豔；每個方向的杖頂都在身體前面，中間空著給魂火', () => {
+    let red = 0, cyan = 0, vivid = 0, dark = 0, bone = 0, n = 0;
+    for (let i = 0; i < SH.w * SH.h; i++) {
+      if (SH.data[i * 4 + 3] < 40) continue;
+      const r = SH.data[i * 4], g = SH.data[i * 4 + 1], b = SH.data[i * 4 + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b); n++;
+      if (r > g + 30) red++; if (b > r + 26 && b >= g - 4) cyan++; if (mx > 60 && (mx - mn) / mx > 0.42) vivid++;
+      if (mx < 60) dark++; if (r > 190 && g > 180 && r >= b) bone++;
+    }
+    assert(red === 0 && cyan === 0 && vivid === 0, '紅 ' + red + '、青 ' + cyan + '、鮮豔 ' + vivid);
+    assert(dark / n > 0.3 && bone / n > 0.005, '近黑 ' + (dark / n).toFixed(2) + '、骨白 ' + (bone / n).toFixed(3));
+    for (let d = 0; d < 8; d++) {      // 魂火是 requiem.js 另外畫的（會明滅）；圖裡是杖頂那一圈扭曲的枝，中間空著，位置在身體前面
+      const t = SH.tip[d][PO.IDLE], fw = (t[0] - 24) * Math.cos(d * Math.PI / 4) + (t[1] - 24) * Math.sin(d * Math.PI / 4); let ring = 0;
+      for (let y = -4; y <= 4; y++) for (let x = -5; x <= 5; x++) if (SH.solid[at(d, PO.IDLE, t[0] + x, t[1] + y)]) ring++;
+      assert(fw > 9 && !SH.solid[at(d, PO.IDLE, t[0], t[1])] && ring >= 24, '方向 ' + d + ' 的杖頂：' + JSON.stringify([t, Math.round(fw), ring]));
+    }
+    return '近黑 ' + Math.round(dark / n * 100) + '%、骨白 ' + (bone / n * 100).toFixed(1) + '%';
+  });
+
   // ================================================================== 喪屍模式
   group('喪屍模式');
   await test('喪屍模式裡食腐者和玩家同一隊，會去打喪屍；名額和喪屍共用編號，不佔真人的人數', () => {
@@ -419,6 +457,7 @@ const cdLeft = (room, p) => Math.max(0, ...Object.values(p.ccd).filter(Number.is
     const P = join(zr, '王'), Q = join(zr, '乙');
     zr.debug(P, { cmd: 'char', id: 'carrion' });
     run(zr, 2); zr.debug(P, { cmd: 'zfreeze', on: true });
+    zr.debug(P, { cmd: 'tp', x: OX, y: OY, aim: 0 });      // 固定在空地上：隨機的出生點旁邊有牆時，食腐者要繞路，3 秒內不一定咬得到
     const zz = zr.debug(P, { cmd: 'zspawn', x: P.x + 60, y: P.y, kind: 'zombie' });
     const ids = zr.debug(P, { cmd: 'summon', x: P.x + 20, y: P.y, n: 2 }).ids;
     const size = zr.size;

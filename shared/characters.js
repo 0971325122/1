@@ -39,9 +39,10 @@
  *             float true = 離地漂浮移動（沒有腳步，整個人浮在半空中上下晃，影子留在地上）
  *     V0.9（喪屍）：head 'rot' = 腐爛的頭（皮膚是 skin、殘留的頭髮是 hair、眼睛的光是 accent 的顏色，嘴邊沾血）、
  *             rags true = 破爛的衣服（外套上一個個破洞、血跡）、reach true = 兩手往前伸（喪屍的姿勢）
- *     V0.9.1（食腐者之王）：head 'veil' = 長長的黑髮像帘子一樣從頭頂垂下來，蓋住整張臉（頭髮是 hair 的顏色，髮絲間偶爾透出 accent 的光）、
- *             layers true = 長袍是一層一層垂落的布（要搭配 robe；下襬分好幾層、長短不齊，蓋住腳）、
- *             sparks true = 身邊不時竄出紅色和青色的雷絲（畫面特效；青色是 accent、紅色固定）；
+ *     食腐者之王：head 'veil' + tall true = 用 48×48 的俯視角色圖（public/js/carrion.js）：黑色長髮像簾子一樣從頭頂垂下來蓋住整張臉、
+ *             一層一層垂落的長袍、下襬化成霧、背後伸出枯枝一樣的細絲、右手的黑杖（杖頂的魂火由畫面即時畫）。
+ *             coat 長袍、hair 長髮、skin 骨冠和手、accent 魂火和霧、lining 細絲和杖的顏色；
+ *             souls true = 身邊有亡魂的輪廓浮現又消散、走過的地面短暫枯萎（畫面特效，public/js/requiem.js）；
  *             head 'beak' = 低著頭、往前伸出一支長喙的怪物頭（召喚物「食腐者」；喙是 skin 的顏色、眼睛是 accent）
  *     V0.9.2（狼之時刻）：tall true = 用 48×48 的高個子角色圖（public/js/tall.js。V0.9.3 起和其他角色一樣是從正上方看的，只是畫得比較大、
  *             出拳、踢腿的動作直接畫在角色圖裡；V0.9.2 的第一版是從斜上方看的全身。判定大小不變）。這一種圖另外看：head 'wolf' = 狼頭（毛色是 hair、亮面是 skin、眼睛是 accent；後腦一道長鬃毛、一隻耳朵掛著 accent 色的耳環）、
@@ -154,12 +155,12 @@
  *           duration 祭壇立起來之後留幾秒（不會被打壞；施放者死了就跟著崩塌）、first 立起來的那一刻先召喚幾隻、every 之後每隔幾秒召喚一隻、
  *           max 同一個人最多同時有幾隻（滿了就先不召喚）、life 每一隻召喚物最多活幾秒、
  *           minion 召喚哪一個角色（角色 id，要是 npc + summon 的角色；預設 'scavenger' 食腐者）。冷卻從立起來開始算
- *     kind: 'blight'  在準心的位置掀起一場侵蝕風暴，裡面的敵人持續受傷並疊加凋零（枯朽腐敗；要搭配被動 wither 才會凋零）
+ *     kind: 'blight'  在準心的位置捲起一場死亡風暴，裡面的敵人持續受傷並疊加凋零（枯朽腐敗；要搭配被動 wither 才會凋零）
  *           range 中心最遠離自己多遠、radius 風暴的半徑、duration 持續秒數、tick 每隔幾秒結算一次、damage 每一次的傷害、
  *           stacks 每一次疊幾層凋零、walls 牆是否擋得住（false = 穿牆）、recover 放出去後的硬直
  *     kind: 'doom'  在準心的位置畫下一大片倒數的刻印；倒數結束時，區域內生命低於一定比例的敵人直接死亡，其餘的人受到重創（即死年）
  *           range 中心最遠離自己多遠、radius 區域的半徑、delay 倒數幾秒、
- *           cut 倒數期間施放者自己打中區域內的敵人一次（普攻、跳過去的雷電、風暴的每一跳；召喚物不算），倒數縮短幾秒、
+ *           cut 倒數期間施放者自己打中區域內的敵人一次（普攻、蔓延過去的霧、風暴的每一跳；召喚物不算），倒數縮短幾秒、
  *           minDelay 不管怎麼縮短，從施放起最少要倒數幾秒、execute 生命低於生命上限的這個比例直接死亡（0.5 = 50%）、
  *           damage 其餘的人受到「生命上限 × 這個比例」的傷害（0.4 = 40%）、pure 是否為固定傷害、recover 放出去後的硬直。穿牆
  *
@@ -264,7 +265,7 @@
  *           name、en、desc、color、uses 每一條命可以發動幾次（重生後補滿）、heal 發動時生命回到「生命上限 × 這個比例」（0.1 = 10%）、
  *           invuln 發動後無敵幾秒（這幾秒什麼都打不到、抓不到；自己出手也不會提早結束）。固定傷害、即死效果一樣擋得住
  *   phase   true = 可以穿過牆和掩體（走路不撞牆，只被地圖邊界擋住）。牆照樣擋子彈和視線：人在牆裡面時射不出去、也打不到他；技能照放
- *   wither  被動「枯朽法術」這一類（null = 沒有）：自己的普攻（包含跳過去的雷電）和帶 wither 的技能命中時，讓敵人凋零，一層一層疊上去
+ *   wither  被動「枯朽法術」這一類（null = 沒有）：自己的普攻（包含蔓延過去的霧）和帶 wither 的技能命中時，讓敵人凋零，一層一層疊上去
  *           name、en、desc、color、max 最多幾層、time 每一層留幾秒（再疊一層就重新計時）、
  *           dealt 每一層讓對方造成的傷害減少多少（0.08 = −8%；固定傷害不受影響）、slow 每一層讓對方移動速度減少多少（0.06 = −6%）
  *   reclaim 被動「血肉回收」這一類（null = 沒有）：自動吸收自己身邊的屍體（有人死掉的位置）回復生命
@@ -289,7 +290,7 @@
 
   // 預設數值：和 shared/config.js 的 MAX_HP、BASE_SPEED、STAMINA_* 相同（V0.3 以前每個人都是這組）
   var BASE_STATS = { hp: 100, speed: 80, stamina: 100, staminaRegen: 24, staminaDrain: 36 };
-  var BASE_LOOK = { head: null, skin: null, hair: null, boots: null, pack: null, accent: null, build: 1, coat: null, longCoat: null, hoses: null, sheath: null, cape: null, lining: null, size: 1, plate: null, robe: null, float: null, rags: null, reach: null, layers: null, sparks: null, tall: null, shirt: null, vest: null, vestTrim: null, pants: null, cig: null, pockets: null };
+  var BASE_LOOK = { head: null, skin: null, hair: null, boots: null, pack: null, accent: null, build: 1, coat: null, longCoat: null, hoses: null, sheath: null, cape: null, lining: null, size: 1, plate: null, robe: null, float: null, rags: null, reach: null, souls: null, tall: null, shirt: null, vest: null, vestTrim: null, pants: null, cig: null, pockets: null };
   var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak', 'wolf'];
   // 每一種技能的欄位與預設值
   var KINDS = {
@@ -342,7 +343,7 @@
     dash: '#9fe8ff', heal: '#8fffb0', buff: '#f2c037', blast: '#ff8a3c', collapse: '#8c1220', bloodnight: '#c8102e', hurl: '#9fd8ff', empower: '#ff2a3c', transfuse: '#ff6b7a', frenzy: '#ff1f3d', gnaw: '#c8102e', onslaught: '#9fd8ff',
     firewave: '#5dffc4', whisper: '#7a4fd0', gravearms: '#5dffc4', vortex: '#5dffc4', dread: '#b48cff', tether: '#b8ffe6', blink: '#b48cff',
     diffuse: '#c8102e', opening: '#ff2a3c',
-    rite: '#4ff0ff', blight: '#8fd6a8', doom: '#ff3b4e',
+    rite: '#aebfae', blight: '#869e8b', doom: '#d8d2bd',
     intimidate: '#b48cff', assault: '#8a5cc8'
   };
   // 附屬技能（aux，按 V）的種類與預設值；被動「古老巫術」「陰影」的預設值
@@ -852,31 +853,34 @@
     },
     /*
      * 食腐者之王（V0.9.1，測試用角色，test: true）：只給製作者自己測試，數值沒有考慮平衡。開啟方式和利刃一樣（見上面的 test 說明）。
-     * 穿牆漂浮的遠程法師：普攻的雷球打中一個人後會跳到附近的敵人身上（群攻），每一下都讓人凋零；
-     * 自動吸收身邊的屍體回血；Q 立起召喚小怪的祭壇、E 侵蝕風暴、C 倒數結束時處決殘血敵人的即死刻印。
+     * 穿牆漂浮的遠程法師：普攻的亡魂法術打中一個人後會蔓延到附近的敵人身上（群攻），每一下都讓人凋零；
+     * 自動吸收身邊的屍體回血；Q 立起召喚小怪的祭壇、E 死亡風暴、C 倒數結束時處決殘血敵人的死亡鐘盤。
      * 所有數字都在這一筆、上面 KINDS 的 rite / blight / doom，和 shared/weapons.js 的「法術」（47）。召喚出來的小怪是清單最後的「食腐者」。
      */
     {
       id: 'carrion', name: '食腐者之王', title: '戰爭之神', en: 'Carrion King', test: true,
-      desc: '測試用角色。又高又瘦，層層垂落的黑袍，黑髮像帘子一樣蓋住整張臉；手持扭曲的黑杖，杖頂纏著一團青光，身邊不時竄出紅青兩色的雷絲。離地漂浮，可以穿過牆和掩體。',
+      desc: '測試用角色。帶著整片戰場的亡者降臨的神：又高又瘦，層層垂落的黑袍，黑髮像簾子一樣遮住整張臉；手持扭曲的黑杖，杖頂一團灰綠色的魂火，袍角化成霧，身邊的亡魂浮現又消散。離地漂浮，走過的地面短暫枯萎，可以穿過牆和掩體。',
       stats: { hp: 500, speed: 80 },                     // 生命 500；移速正常
-      weapons: ['plague'],                               // 法術：雷球，打中後跳到附近的敵人（數值在 shared/weapons.js）
+      weapons: ['plague'],                               // 法術：拖著殘魂的骷髏，打中後蔓延到附近的敵人（數值在 shared/weapons.js）
       phase: true,                                       // 漂浮移動，可以穿過牆和掩體
       look: {
-        head: 'veil', robe: true, layers: true, float: true, sparks: true, size: 1.2, build: 0.78,
-        coat: '#17151d', lining: '#3a0d16', skin: '#bdb6aa', hair: '#0b0a0f', accent: '#4ff0ff', boots: '#0a090d', pack: '#0d0c12'
+        head: 'veil', tall: true, float: true, souls: true,      // 48×48 的俯視角色圖（public/js/carrion.js）；身邊有亡魂浮現、走過的地面枯萎（public/js/requiem.js）
+        coat: '#3a4a44', hair: '#0d1211',                // 層層的長袍（近黑的墨綠）、長髮
+        skin: '#cfc8b2',                                 // 骨冠、枯瘦的手（骨白）
+        accent: '#9fb3a2', lining: '#56655c',            // 魂火、下襬的霧（灰綠）；背後的細絲、杖（枯枝）
+        boots: '#0a0e0d', pack: '#141b19'
       },
       wither: {
-        name: '枯朽法術', en: 'Withering Hex', color: '#8fd6a8',
-        desc: '法術（包含跳過去的雷電）和侵蝕風暴命中時讓敵人凋零：每一層讓對方造成的傷害和移動速度降低，最多疊 5 層。',
+        name: '枯朽法術', en: 'Withering Hex', color: '#869e8b',
+        desc: '法術（包含蔓延過去的霧）和死亡風暴命中時讓敵人凋零：每一層讓對方造成的傷害和移動速度降低，最多疊 5 層。',
         max: 5,                 // 最多幾層
         time: 4,                // 每一層留 4 秒（再疊一層就重新計時）
         dealt: 0.08,            // 每一層：對方造成的傷害 −8%（5 層 −40%）
         slow: 0.06              // 每一層：對方移動速度 −6%（5 層 −30%）
       },
       reclaim: {
-        name: '血肉回收', en: 'Flesh Reclamation', color: '#ff3b4e',
-        desc: '自動吸收身邊的屍體（有人死掉的位置），血肉化成一道紅光流進身體裡，回復生命。',
+        name: '血肉回收', en: 'Flesh Reclamation', color: '#d4dccb',
+        desc: '自動吸收身邊的屍體（有人死掉的位置）：屍體崩解成灰，化成一縷縷魂絲被吸進長袍裡，回復生命。',
         radius: 110,            // 110 px 以內的屍體（穿牆）
         heal: 60,               // 每一具回復 60 生命
         life: 8,                // 屍體留在地上 8 秒
@@ -884,8 +888,8 @@
       },
       skills: [
         {
-          kind: 'rite', name: '莊嚴儀式', en: 'Solemn Rite', color: '#4ff0ff',
-          desc: '按一下開始蓄力 3 秒，在準心的位置立起一座祭壇。祭壇留 10 秒、不會被打壞，期間不斷召喚「食腐者」追著敵人打。蓄力中按右鍵取消。',
+          kind: 'rite', name: '莊嚴儀式', en: 'Solemn Rite', color: '#aebfae',
+          desc: '按一下開始蓄力 3 秒，在準心的位置立起一座骸骨與墓碑堆成的祭壇。祭壇留 10 秒、不會被打壞，期間不斷召喚「食腐者」追著敵人打。蓄力中按右鍵取消。',
           cooldown: 24,           // 冷卻（從祭壇立起來開始算）
           charge: 3,              // 蓄力 3 秒
           chargeMoveMult: 0.4,    // 蓄力時移速 ×0.4
@@ -898,11 +902,11 @@
           max: 12,                // 同時最多 12 隻
           life: 15,               // 每一隻最多活 15 秒
           minion: 'scavenger',
-          icon: ['.....cc.....', '....cwwc....', '.....cc.....', '..r..kk..r..', '.rkr.kk.rkr.', '..k..kk..k..', '.kkkkkkkkkk.', '.kRRRRRRRRk.', '.kkkkkkkkkk.', '..kk....kk..', '.kkkk..kkkk.', 'oooooooooooo']
+          icon: ['.....h......', '.....hh.....', '....hiih....', '....hiih....', '.jj..ii..jj.', 'j..jbbbbj..j', 'j..bkbbkb..j', '.b.bkbbkb.b.', 'jjb.bbbb.bjj', 'lbjbbkkbbjbl', 'jllbjbbjbllj', 'oooooooooooo']
         },
         {
-          kind: 'blight', name: '枯朽腐敗', en: 'Blight', color: '#8fd6a8',
-          desc: '在準心的位置掀起一場侵蝕風暴，持續 5 秒。裡面的敵人每 0.5 秒受到傷害並多疊一層凋零。穿牆。',
+          kind: 'blight', name: '枯朽腐敗', en: 'Blight', color: '#869e8b',
+          desc: '在準心的位置捲起一場死亡風暴，持續 5 秒。裡面的敵人每 0.5 秒受到傷害並多疊一層凋零。穿牆。',
           cooldown: 12,
           range: 240,             // 中心最遠 240 px
           radius: 85,             // 風暴半徑
@@ -911,11 +915,11 @@
           damage: 10,             // 每一跳 10（每秒 20）
           stacks: 1,              // 每一跳疊 1 層凋零
           recover: 0.25,
-          icon: ['..G..g..G...', '.g.GGGGg..g.', '..GggggGG...', '.GgnnnngGG..', 'GgnNNNNngG.c', 'GgnNccNngGc.', 'GgnNccNngG..', 'GgnNNNNngG..', '.GgnnnngG...', 'c.GggggG..g.', '.c.GGGG.g...', '..g...g.....']
+          icon: ['...jjjjjj...', '.jjhhhhhhj..', 'jhh....bhhj.', 'j...lll..hj.', '..llhhhl..h.', '.lh.bbbhl.hj', '.l.bkbkbl.hj', 'b.lbbbbbl.h.', '.hl.bkb.l.j.', '.jhl...l.bj.', '..jhhllhhj..', 'b...jjjj....']
         },
         {
-          kind: 'doom', name: '即死年', en: 'Year of Death', color: '#ff3b4e',
-          desc: '朝準心指定一大片區域，地上浮現倒數 5 秒的刻印。倒數結束時，區域內生命低於 50% 的敵人直接死亡，其餘的人受到生命上限 40% 的重創。倒數期間自己每打中區域內的敵人一次，倒數縮短 0.25 秒。',
+          kind: 'doom', name: '即死年', en: 'Year of Death', color: '#d8d2bd',
+          desc: '朝準心指定一大片區域，地面展開倒數 5 秒的死亡鐘盤。喪鐘敲響時，區域內生命低於 50% 的敵人直接死亡，其餘的人受到生命上限 40% 的重創。倒數期間自己每打中區域內的敵人一次，倒數縮短 0.25 秒。',
           cooldown: 30,
           range: 300,             // 中心最遠 300 px
           radius: 110,            // 區域半徑
@@ -926,7 +930,7 @@
           damage: 0.4,            // 其餘的人受到生命上限 40% 的傷害（固定傷害）
           pure: true,
           recover: 0.3,
-          icon: ['..rrrrrrrr..', '.r..r..r..r.', 'r.rrrrrrrr.r', 'r.r.wwww.r.r', 'rrr.w..w.rrr', 'r.r.wwww.r.r', 'r.r..ww..r.r', 'rrr.wwww.rrr', 'r.r.w..w.r.r', 'r.rrrrrrrr.r', '.r..r..r..r.', '..rrrrrrrr..']
+          icon: ['....bbbb....', '..hhbkkbhh..', '.h..bbbb..h.', '.h...h..b.h.', 'h....h.bb..h', 'bh...hbb..hb', 'bh...hb...hb', 'h.....l....h', '.h.....l..h.', '.h........h.', '..hh.bb.hh..', '....hbbh....']
         }
       ]
     },
@@ -936,12 +940,12 @@
      */
     {
       id: 'scavenger', name: '食腐者', en: 'Scavenger', npc: true, summon: true,
-      desc: '食腐者之王的祭壇召喚出來的小怪：駝著背、伸著長喙的黑色怪物，追著敵人抓咬。',
+      desc: '食腐者之王的祭壇召喚出來的小怪：從祭壇四周的地裡爬出來，駝著背、伸著骨喙，追著敵人抓咬。',
       stats: { hp: 60, speed: 92, stamina: 100 },        // 生命 60；移速 = 基礎 80 × 1.15
       weapons: ['scavclaw'],                             // 食腐者的爪（數值在 shared/weapons.js）
       look: {
         head: 'beak', rags: true, reach: true, build: 0.9,
-        skin: '#d6cfc0', hair: '#2a2633', accent: '#ff3b4e', coat: '#3a3446', boots: '#16141c', pack: '#2a2633'      // 比主人亮一階：在暗的地上也看得出來
+        skin: '#d8d2bd', hair: '#28332e', accent: '#d4dccb', coat: '#46554c', boots: '#141b19', pack: '#28332e'      // 比主人亮一階：在暗的地上也看得出來
       }
     },
     /*
@@ -1081,7 +1085,7 @@
         size: num(l.size, 1, 1, 1.5), plate: l.plate ? true : null,
         robe: l.robe ? true : null, float: l.float ? true : null,
         rags: l.rags ? true : null, reach: l.reach ? true : null,
-        layers: l.layers ? true : null, sparks: l.sparks ? true : null,
+        souls: l.souls ? true : null,
         tall: l.tall ? true : null, shirt: color(l.shirt), vest: color(l.vest), vestTrim: color(l.vestTrim), pants: color(l.pants),      // V0.9.2
         cig: l.cig ? true : null, pockets: l.pockets ? true : null
       },
@@ -1109,7 +1113,7 @@
     var rc = raw.reclaim;
     if (rc && typeof rc === 'object') {
       c.reclaim = {
-        name: str(rc.name, '回收'), en: str(rc.en, ''), desc: str(rc.desc, ''), color: color(rc.color) || '#ff3b4e',
+        name: str(rc.name, '回收'), en: str(rc.en, ''), desc: str(rc.desc, ''), color: color(rc.color) || '#d4dccb',
         radius: num(rc.radius, RECLAIM_DEF.radius, 8, 2000), heal: num(rc.heal, RECLAIM_DEF.heal, 0, 100000),
         life: num(rc.life, RECLAIM_DEF.life, 0.5, 600), interval: num(rc.interval, RECLAIM_DEF.interval, 0, 60)
       };
