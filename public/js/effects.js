@@ -38,16 +38,14 @@
   var sigils = [], hands = [];                // 一次性的法陣（地上轉一下就淡掉）、安息之臂的手
   var globs = [], curtains = [];              // V0.8.1（吸血鬼）：飛行中的血團（血液擴散）、開幕的布幕
   var dimCv = null, dimG = null;
-  // V0.9.1（食腐者之王）：青光、紅雷、凋零的灰綠，都是由亮到暗；雷絲（zaps）、血肉回收的紅光（flows）
-  var PLAGUE = ['#ffffff', '#d8ffff', '#4ff0ff', '#1fb8d6', '#127a99', '#0a3f55', '#06202e'];
-  var RAGE = ['#ffffff', '#ffc0c8', '#ff3b4e', '#c8102e', '#7a0a1c', '#3a0d16'];
-  var ASH = ['#e8f2e6', '#bfe0c4', '#8fd6a8', '#5a9a74', '#3a5a48', '#232e2a', '#121614'];
-  var zaps = [], flows = [];
+  var boltEnd = [];                          // 食腐者之王的法術：畫面上先消失、還在等伺服器命中事件的那幾顆 [id, 武器索引]
+  var zaps = [];                             // 一閃一閃的雷絲（FX.zap）
+  // 沿著弧線流進身體裡的一串血珠（FX.bloodFlow：V0.9.4 血宴君王的抽血、收割血跡、御膳吸血）。原本是 V0.9.1 食腐者之王的血肉回收加的，
+  // 食腐者之王重畫之後（V0.9.5）不用了，但血宴君王還在用，所以這一份留著；FLOW = 它的三個顏色（亮 → 暗）
+  var flows = [], FLOW = ['#ffc0c8', '#c8102e', '#7a0a1c'];
   // V0.9.4（血宴君王）：金色（由亮到暗）；長鞭（whips）、血之冊封的處決演出（pins）
   var GOLD = ['#fff6d0', '#ffe9a0', '#f2c037', '#d9a441', '#a97f1c', '#5c4410'];
   var whips = [], pins = [];
-  // 即死年的倒數數字：3×5 的像素字（一個數字 15 格，1 = 有點）
-  var DIGITS = ['111101101101111', '010110010010111', '111001111100111', '111001111001111', '101101111001001', '111100111001111', '111100111101111', '111001010010010', '111101111101111', '111101111001111'];
   // 符文：3×3 的小筆劃（[dx, dy, dx, dy, …]），法陣的字、咒言、咒印都用這一組
   var GLYPHS = [
     [0, -1, 0, 0, 0, 1, 1, -1], [-1, -1, 0, 0, 1, 1, 1, -1], [-1, 0, 0, 0, 1, 0, 0, 1], [0, -1, -1, 0, 1, 0, 0, 1],
@@ -94,138 +92,6 @@
     for (i = 2; i < zp.length; i += 2) pline(g, zp[i - 2], zp[i - 1], zp[i], zp[i + 1]);
     if (core) { g.fillStyle = '#ffffff'; for (i = 4; i < zp.length - 2; i += 4) pline(g, zp[i - 2], zp[i - 1], zp[i], zp[i + 1]); g.fillStyle = col; }
   }
-  // 即死年的倒數數字：s 倍大，外面一圈 ol 色的框
-  function bigDigit(g, cx, cy, d, s, col, ol) {
-    var b = DIGITS[d] || DIGITS[0], x0 = Math.round(cx - 1.5 * s), y0 = Math.round(cy - 2.5 * s), i, px, py;
-    g.fillStyle = ol;
-    for (i = 0; i < 15; i++) if (b.charAt(i) === '1') { px = x0 + (i % 3) * s; py = y0 + ((i / 3) | 0) * s; g.fillRect(px - 1, py - 1, s + 2, s + 2); }
-    g.fillStyle = col;
-    for (i = 0; i < 15; i++) if (b.charAt(i) === '1') { px = x0 + (i % 3) * s; py = y0 + ((i / 3) | 0) * s; g.fillRect(px, py, s, s); }
-  }
-
-  /*
-   * 食腐者之王（V0.9.1）留在場上的三種東西（Net.zones 的 kind 5 ~ 7）。top = 蓋在人身上的那一層。
-   *   5 祭壇：蓄力中地上一圈紅青交錯的線一點一點畫滿、中間的法陣慢慢成形；立起來後是一大片轉動的法陣，
-   *          六根黑石碑（頂上一點青光）圍成一圈，中間一座染血的石台，上面竄著一柱青火，石碑和青火之間不停打雷；外圈一道青線是剩下的時間
-   *   6 侵蝕風暴：一片灰綠的暗地、地上被蝕出的斑點、轉動的虛線邊界，上面一大群灰綠的碎屑一圈圈捲著，偶爾一道雷；每一跳一圈波紋
-   *   7 即死年：越來越暗的一大片、兩道血紅的圈、一圈轉動的符文、中間一個倒數的數字（每一秒一跳），外圈一道白線是剩下的倒數
-   */
-  function drawCarrionZone(g, z, nowS, top, low, left, age) {
-    var x = z.x, y = z.y, r = z.r, i, a, d, n;
-    if (z.kind === 5) {
-      var up = age >= z.p1, pk = up ? 1 : Math.max(0, age / Math.max(0.05, z.p1)), fade = up ? Math.min(1, left / 0.8) : 1;
-      if (!top) {
-        g.globalAlpha = (0.12 + 0.2 * pk) * fade; g.fillStyle = '#06080c'; pdisc(g, x, y, r);
-        g.globalAlpha = (0.06 + 0.12 * pk) * fade; g.fillStyle = RAGE[5]; pdisc(g, x, y, r * 0.75);
-        if (!up) {
-          n = Math.round(r * 6.2832 / 1.2);
-          g.globalAlpha = 0.9;
-          for (i = 0; i <= n * pk; i++) { a = -1.5708 + i / n * 6.2832; g.fillStyle = ((i + ((nowS * 30) | 0)) % 6) < 3 ? PLAGUE[2] : RAGE[2]; g.fillRect(Math.round(x + Math.cos(a) * r), Math.round(y + Math.sin(a) * r), 1, 1); }
-          a = -1.5708 + pk * 6.2832; g.fillStyle = '#ffffff'; pdisc(g, x + Math.cos(a) * r, y + Math.sin(a) * r, 1 + (Math.floor(nowS * 20) & 1));
-          g.globalAlpha = 0.25 + 0.6 * pk; sigil(g, x, y, r * 0.62 * (0.55 + 0.45 * pk), nowS * 0.8, PLAGUE[3], RAGE[3], z.id || 0, low);
-          g.globalAlpha = 0.5 * pk; g.fillStyle = RAGE[3];
-          for (i = 0; i < 6; i++) { a = i * 1.0472 + nowS * 0.3; pline(g, x + Math.cos(a) * 4, y + Math.sin(a) * 4, x + Math.cos(a) * r * pk, y + Math.sin(a) * r * pk); }
-        } else {
-          var rot = nowS * 0.35, pulse = 0.5 + 0.5 * Math.sin(nowS * 4), total = Math.max(0.1, z.until - z.born - z.p1), fr = Math.max(0, Math.min(1, left / total));
-          g.globalAlpha = (0.6 + 0.25 * pulse) * fade; sigil(g, x, y, r, rot, PLAGUE[2], RAGE[3], z.id || 0, low);
-          g.globalAlpha = 0.55 * fade; sigil(g, x, y, r * 0.48, -rot * 2.2, RAGE[2], PLAGUE[4], (z.id || 0) + 5, false);
-          g.globalAlpha = 0.4 * fade; g.fillStyle = RAGE[3];          // 地上的裂痕透出紅光
-          for (i = 0; i < 6; i++) { a = i * 1.0472 + 0.52; pline(g, x + Math.cos(a) * r * 0.5, y + Math.sin(a) * r * 0.5, x + Math.cos(a + 0.12) * r * 0.82, y + Math.sin(a + 0.12) * r * 0.82); }
-          n = Math.round(r * 6.2832 / 2);
-          g.globalAlpha = 0.85 * fade; g.fillStyle = PLAGUE[1];
-          for (i = 0; i < n * fr; i++) { a = -1.5708 + i / n * 6.2832; g.fillRect(Math.round(x + Math.cos(a) * (r + 3)), Math.round(y + Math.sin(a) * (r + 3)), 1, 1); }
-        }
-        g.globalAlpha = 1;
-        return;
-      }
-      if (!up) {                                          // 蓄力中：中間一團青光慢慢聚起來
-        g.globalAlpha = 0.9; g.fillStyle = PLAGUE[3]; pdisc(g, x, y - 4 * pk, 1 + 4 * pk);
-        g.fillStyle = (Math.floor(nowS * 18) & 1) ? '#ffffff' : PLAGUE[1]; pdisc(g, x, y - 4 * pk, 1 + 2 * pk);
-        g.globalAlpha = 1;
-        return;
-      }
-      var tips = [], seed = Math.floor(nowS * 14);
-      for (i = 0; i < 6; i++) {                           // 六根黑石碑
-        a = i * 1.0472 + 0.3; var bx = Math.round(x + Math.cos(a) * r * 0.82), by = Math.round(y + Math.sin(a) * r * 0.82), bh = 9 + (i % 2) * 3, bl = Math.floor(nowS * 10 + i) & 1;
-        g.globalAlpha = fade; g.fillStyle = '#07060b'; g.fillRect(bx - 2, by - bh, 5, bh + 1);
-        g.fillStyle = '#1c1922'; g.fillRect(bx - 1, by - bh + 1, 3, bh - 1);
-        g.fillStyle = '#36303f'; g.fillRect(bx - 1, by - bh + 1, 1, bh - 2);
-        g.fillStyle = RAGE[3]; g.fillRect(bx, by - bh + 3 + (i % 3), 1, 2);
-        g.fillStyle = bl ? PLAGUE[1] : PLAGUE[2]; g.fillRect(bx - 1, by - bh - 2, 3, 2); g.fillStyle = '#ffffff'; g.fillRect(bx, by - bh - 2, 1, 1);
-        tips.push(bx, by - bh - 1);
-      }
-      g.globalAlpha = fade;                               // 中間的石台：黑石、亮邊、兩根骨刺、一道血
-      g.fillStyle = '#07060b'; g.fillRect(x - 8, y - 4, 17, 8);
-      g.fillStyle = '#26222e'; g.fillRect(x - 7, y - 3, 15, 5);
-      g.fillStyle = '#3a3546'; g.fillRect(x - 7, y - 3, 15, 1);
-      g.fillStyle = RAGE[4]; g.fillRect(x - 5, y, 11, 1); g.fillStyle = RAGE[2]; g.fillRect(x - 4 + (((nowS * 3) | 0) % 9), y, 1, 1);
-      g.fillStyle = '#bdb6aa'; g.fillRect(x - 8, y - 7, 1, 3); g.fillRect(x + 8, y - 7, 1, 3); g.fillRect(x - 7, y - 8, 1, 1); g.fillRect(x + 7, y - 8, 1, 1);
-      var fh = 9 + Math.round(3 * Math.sin(nowS * 9)), j;  // 一柱青火
-      for (j = 0; j < fh; j++) {
-        var w2 = Math.max(1, Math.round(3 * (1 - j / fh)));
-        g.globalAlpha = fade * (0.95 - 0.4 * j / fh); g.fillStyle = j < 2 ? '#ffffff' : (j < fh * 0.4 ? PLAGUE[1] : (j < fh * 0.75 ? PLAGUE[2] : PLAGUE[3]));
-        g.fillRect(Math.round(x - w2 + Math.sin(nowS * 13 + j) * 0.8), y - 5 - j, w2 * 2 + 1, 1);
-      }
-      g.globalAlpha = fade;                               // 石碑頂和青火之間打雷；相鄰的石碑偶爾也連起來
-      for (i = 0; i < tips.length; i += 2) {
-        if (((seed + i * 7) % 5) > 1) continue;
-        g.fillStyle = ((seed + i) & 1) ? RAGE[2] : PLAGUE[2];
-        zapDraw(g, tips[i], tips[i + 1], x, y - 10, 4, ((seed + i) % 3) === 0, false);
-      }
-      if (!low && (seed % 4) === 0) { i = (seed * 2) % 12; g.fillStyle = PLAGUE[1]; zapDraw(g, tips[i], tips[i + 1], tips[(i + 2) % 12], tips[(i + 3) % 12], 5, false, false); }
-      g.globalAlpha = 1;
-      return;
-    }
-    if (z.kind === 6) {
-      var grow = Math.min(1, 0.3 + age / 0.35), sf = Math.min(1, left / 0.6), R = r * grow, rr = PA.Sprites.rng(((x * 13 + y * 7) | 0) + (z.id || 0) * 11);
-      if (!top) {
-        g.globalAlpha = 0.34 * sf; g.fillStyle = ASH[6]; pdisc(g, x, y, R);
-        g.globalAlpha = 0.22 * sf; g.fillStyle = ASH[5]; pdisc(g, x, y, R * 0.6);
-        for (i = 0; i < (low ? 10 : 24); i++) { a = rr() * 6.283; d = Math.sqrt(rr()) * R; g.globalAlpha = 0.55 * sf; g.fillStyle = i % 3 ? ASH[4] : ASH[5]; g.fillRect(Math.round(x + Math.cos(a) * d), Math.round(y + Math.sin(a) * d), 2, 1); }
-        g.globalAlpha = 0.75 * sf; g.fillStyle = ASH[3];
-        for (i = 0; i < 72; i++) { if (((i + ((nowS * 12) | 0)) % 4) >= 2) continue; a = i * 0.0873 - nowS * 1.4; g.fillRect(Math.round(x + Math.cos(a) * R), Math.round(y + Math.sin(a) * R), 1, 1); }
-        var tp = (age % Math.max(0.1, z.p1)) / Math.max(0.1, z.p1);
-        g.globalAlpha = 0.55 * (1 - tp) * sf; g.fillStyle = ASH[2]; pring(g, x, y, R * (0.25 + 0.75 * tp));
-        g.globalAlpha = 1;
-        return;
-      }
-      n = low ? 28 : 56;
-      for (i = 0; i < n; i++) {                           // 一圈圈捲著的碎屑：越靠近中間轉得越快
-        var fr2 = 0.12 + 0.88 * rr(), ph = rr() * 6.283, sp = 1.4 + 2.6 * (1 - fr2), len = 0.22 + 0.3 * rr(), lit = rr();
-        a = ph + nowS * sp; d = R * fr2 + Math.sin(nowS * 3 + i) * 2;
-        g.globalAlpha = (0.45 + 0.45 * lit) * sf; g.fillStyle = i % 5 === 0 ? ASH[1] : (i % 3 ? ASH[3] : ASH[5]);
-        pline(g, x + Math.cos(a - len) * d, y + Math.sin(a - len) * d * 0.85 - 3, x + Math.cos(a) * d, y + Math.sin(a) * d * 0.85 - 3);
-      }
-      var s2 = Math.floor(nowS * 9);
-      if (((s2 + (z.id || 0)) % 3) === 0) { var za = (s2 * 2.399) % 6.283; g.globalAlpha = 0.9 * sf; g.fillStyle = (s2 & 1) ? RAGE[2] : PLAGUE[2]; zapDraw(g, x + Math.cos(za) * R * 0.15, y + Math.sin(za) * R * 0.15 - 3, x + Math.cos(za + 1.1) * R * 0.75, y + Math.sin(za + 1.1) * R * 0.65 - 3, 3, false, false); }
-      g.globalAlpha = 0.85 * sf; g.fillStyle = ASH[5]; pdisc(g, x, y - 3, 3); g.fillStyle = ASH[2]; pring(g, x, y - 3, 4 + (Math.floor(nowS * 8) & 1));
-      g.globalAlpha = 1;
-      return;
-    }
-    // 7 即死年
-    var total7 = Math.max(0.1, z.p1 || (z.until - z.born)), k7 = Math.min(1, age / Math.max(0.1, z.until - z.born)), ap = Math.min(1, age / 0.4), R7 = r * ap;
-    var sec = Math.max(0, Math.ceil(left - 1e-3)), frac = left - Math.floor(left), beat = frac > 0.82 ? (frac - 0.82) / 0.18 : 0;
-    if (!top) {
-      g.globalAlpha = (0.14 + 0.32 * k7) * ap; g.fillStyle = '#07060b'; pdisc(g, x, y, R7);
-      g.globalAlpha = (0.08 + 0.14 * k7 + 0.22 * beat) * ap; g.fillStyle = RAGE[4]; pdisc(g, x, y, R7 * 0.82);
-      g.globalAlpha = 0.9 * ap; g.fillStyle = beat > 0.5 ? RAGE[1] : RAGE[2]; pring(g, x, y, R7); pring(g, x, y, R7 - 1);
-      g.globalAlpha = 0.6 * ap; g.fillStyle = RAGE[3]; pring(g, x, y, R7 - 5);
-      n = Math.max(10, Math.round(r * 0.33)); g.globalAlpha = 0.85 * ap; g.fillStyle = (Math.floor(nowS * 8) & 1) ? RAGE[1] : RAGE[2];
-      for (i = 0; i < n; i++) { a = nowS * 0.5 + i * 6.2832 / n; glyph(g, x + Math.cos(a) * (R7 - 9), y + Math.sin(a) * (R7 - 9), i * 3 + (z.id || 0)); }
-      var segs = Math.round(r * 6.2832 / 1.5), fr7 = Math.max(0, Math.min(1, left / total7));
-      g.globalAlpha = 0.95 * ap; g.fillStyle = '#ffffff';
-      for (i = 0; i < segs * fr7; i++) { a = -1.5708 + i / segs * 6.2832; g.fillRect(Math.round(x + Math.cos(a) * (R7 + 3)), Math.round(y + Math.sin(a) * (R7 + 3)), 1, 1); }
-      g.globalAlpha = (0.45 + 0.45 * beat) * ap; sigil(g, x, y, R7 * 0.45, -nowS * 0.9, RAGE[2], RAGE[4], (z.id || 0) + 2, false);
-      g.globalAlpha = 0.35 * ap; g.fillStyle = RAGE[3];  // 從邊上往中間收的幾道裂痕
-      for (i = 0; i < 8; i++) { a = i * 0.785 + 0.2; pline(g, x + Math.cos(a) * R7 * 0.5, y + Math.sin(a) * R7 * 0.5, x + Math.cos(a - 0.08) * (R7 - 6), y + Math.sin(a - 0.08) * (R7 - 6)); }
-      g.globalAlpha = 1;
-      return;
-    }
-    if (ap < 1) return;
-    bigDigit(g, x, y - 8, Math.min(9, sec), 3 + (beat > 0.3 ? 1 : 0), left < 1 && (Math.floor(nowS * 16) & 1) ? '#ffffff' : (beat > 0.3 ? RAGE[1] : RAGE[2]), '#07060b');
-    g.globalAlpha = 1;
-  }
-
   function rnd(a, b) { return a + Math.random() * (b - a); }
   function q() { var v = S().quality; return v === 0 || v === 1 ? v : 2; }
   function seen(x, y) { return x >= vx0 && x <= vx1 && y >= vy0 && y <= vy1; }
@@ -297,8 +163,9 @@
     reset: function () {
       pN = dN = bN = 0; pOver = dOver = 0;
       trails.length = rings.length = arcs.length = numbers.length = flashes.length = blasts.length = ghosts.length = 0;
-      implosions.length = voids.length = 0; sigils.length = hands.length = 0; globs.length = curtains.length = 0; zaps.length = flows.length = 0;
-      whips.length = pins.length = 0;
+      implosions.length = voids.length = 0; sigils.length = hands.length = 0; globs.length = curtains.length = 0; zaps.length = 0;
+      whips.length = pins.length = 0; flows.length = 0;
+      if (PA.Requiem) PA.Requiem.reset();
       shakeT = shakeMag = 0; shakeX = shakeY = 0; slowT = stopT = zoomT = 0;
     },
 
@@ -957,138 +824,8 @@ FX.crack(x, y);
 
     // ---------------------------------------------------------------- 喪屍模式 V0.9
     // 喪屍從地裡爬出來：地面裂開、泥土往上噴，一圈帶顏色（喪屍的 accent）的瘴氣
-    // ---------------------------------------------------------------- 食腐者之王（V0.9.1）
-    PLAGUE: PLAGUE, RAGE: RAGE, ASH: ASH,
     // 一道雷：col 顏色、dur 秒、jag 折出去多遠、w = 2 粗一點、中間幾段白色
     zap: function (x0, y0, x1, y1, col, dur, jag, w) { if (zaps.length < 80 && (seen(x0, y0) || seen(x1, y1))) zaps.push({ x0: x0, y0: y0, x1: x1, y1: y1, c: col, dur: dur || 0.12, age: 0, jag: jag || 3, w: w || 1 }); },
-    // 身邊不時竄出的紅青兩色雷絲（每隔一小段時間呼叫一次）：從身體往外竄出去一小段
-    carrionSpark: function (x, y) {
-      if (!seen(x, y)) return;
-      var a = rnd(0, 6.283), d0 = rnd(2, 5), d1 = rnd(10, 18), col = Math.random() < 0.5 ? RAGE[2] : PLAGUE[2], a1 = a + rnd(-0.6, 0.6);
-      FX.zap(x + Math.cos(a) * d0, y - 5 + Math.sin(a) * d0, x + Math.cos(a1) * d1, y - 5 + Math.sin(a1) * d1 * 0.8, col, rnd(0.06, 0.14), 2.5, 1);
-      if (Math.random() < 0.5) spawn(col === PLAGUE[2] ? 'plague' : 'spark', x + Math.cos(a1) * d1, y - 5 + Math.sin(a1) * d1 * 0.8, rnd(-10, 10), rnd(-16, 4), rnd(0.12, 0.25), 2, col, false);
-    },
-    // 法術出手：杖頂一閃，往前竄兩道雷
-    boltMuzzle: function (x, y, ang) {
-      if (!seen(x, y)) return;
-      FX.ring(x, y, 1, 7, 0.14, PLAGUE[2]);
-      FX.zap(x, y, x + Math.cos(ang + rnd(-0.5, 0.5)) * 9, y + Math.sin(ang + rnd(-0.5, 0.5)) * 9, PLAGUE[1], 0.07, 2, 1);
-      FX.zap(x, y, x + Math.cos(ang + rnd(-0.7, 0.7)) * 7, y + Math.sin(ang + rnd(-0.7, 0.7)) * 7, RAGE[2], 0.07, 2, 1);
-      for (var i = 0; i < 4; i++) spawn('plague', x, y, Math.cos(ang) * rnd(20, 60) + rnd(-15, 15), Math.sin(ang) * rnd(20, 60) + rnd(-15, 15), rnd(0.1, 0.22), 3, '', false);
-    },
-    // 雷球打到東西：一圈青光、四散的紅青火花、幾道短雷
-    boltHit: function (x, y) {
-      if (!seen(x, y)) return;
-      blasts.push({ x: x, y: y, r: 6, age: 0, dur: 0.14, k: 5 });
-      FX.ring(x, y, 2, 11, 0.2, PLAGUE[2]);
-      var i, a;
-      for (i = 0; i < 3; i++) { a = rnd(0, 6.283); FX.zap(x, y, x + Math.cos(a) * rnd(6, 11), y + Math.sin(a) * rnd(6, 11), i & 1 ? RAGE[2] : PLAGUE[1], rnd(0.06, 0.12), 2, 1); }
-      for (i = 0; i < 6; i++) { a = rnd(0, 6.283); spawn(i & 1 ? 'spark' : 'plague', x, y, Math.cos(a) * rnd(30, 90), Math.sin(a) * rnd(30, 90), rnd(0.1, 0.25), 5, RAGE[2], false); }
-    },
-    // 雷電跳躍：pts = [x0, y0, x1, y1, …]，一段一段打過去（紅青交錯、粗的、中間白），每一個跳到的人身上炸一下
-    chainZap: function (pts) {
-      for (var i = 2; i < pts.length; i += 2) {
-        FX.zap(pts[i - 2], pts[i - 1] - 3, pts[i], pts[i + 1] - 3, (i / 2) & 1 ? PLAGUE[2] : RAGE[2], 0.24, 5, 2);
-        FX.zap(pts[i - 2], pts[i - 1] - 3, pts[i], pts[i + 1] - 3, (i / 2) & 1 ? RAGE[1] : PLAGUE[1], 0.14, 7, 1);
-        FX.boltHit(pts[i], pts[i + 1] - 3);
-      }
-    },
-    // 凋零的人身上掉下來的灰綠碎屑
-    witherMote: function (x, y) { if (seen(x, y)) spawn('dust', x + rnd(-4, 4), y + rnd(-9, -1), rnd(-6, 6), rnd(4, 20), rnd(0.4, 0.8), 1.5, ASH[2 + ((Math.random() * 3) | 0)], Math.random() < 0.3); },
-    // 剛被凋零的那一下：一圈灰綠的波紋、灰往外噴
-    witherHit: function (x, y) {
-      if (!seen(x, y)) return;
-      FX.ring(x, y, 3, 12, 0.25, ASH[2]);
-      for (var i = 0; i < 6; i++) { var a = rnd(0, 6.283); spawn('dust', x, y - 3, Math.cos(a) * rnd(15, 40), Math.sin(a) * rnd(15, 40) - 8, rnd(0.3, 0.6), 3, ASH[1 + ((Math.random() * 3) | 0)], true); }
-    },
-    // 血肉回收：屍體那裡血肉往上翻起來，化成一串紅光沿著弧線流進 (x1, y1) 的身體裡
-    reclaim: function (x0, y0, x1, y1) {
-      var mx = (x0 + x1) / 2, my = (y0 + y1) / 2, dx = x1 - x0, dy = y1 - y0, side = Math.random() < 0.5 ? -1 : 1;
-      flows.push({ x0: x0, y0: y0, x1: x1, y1: y1 - 4, cx: mx - dy * 0.35 * side, cy: my + dx * 0.35 * side - 16, age: 0, dur: 0.55, n: 12 });
-      if (seen(x0, y0)) {
-        FX.ring(x0, y0, 9, 2, 0.35, RAGE[3]);
-        for (var i = 0; i < 10; i++) spawn('spark', x0 + rnd(-6, 6), y0 + rnd(-4, 4), rnd(-10, 10), -rnd(20, 60), rnd(0.25, 0.5), 2, i % 3 ? RAGE[3] : RAGE[4], i < 3);
-      }
-      if (seen(x1, y1)) { FX.ring(x1, y1, 14, 4, 0.5, RAGE[2]); blasts.push({ x: x1, y: y1 - 4, r: 5, age: -0.35, dur: 0.2, k: 6 }); }
-    },
-    // 莊嚴儀式開始蓄力：祭壇的位置浮出一個小法陣、一圈青光
-    riteCall: function (x, y, r) { FX.sigilAt(x, y, 14, 0.7, PLAGUE[2], RAGE[3], 3); FX.ring(x, y, r, 6, 0.5, PLAGUE[3]); },
-    // 祭壇立起來：一大圈衝擊、中間一柱青光炸開、雷往外圈打出去、石屑和青光往上噴
-    altarRise: function (x, y, r) {
-      FX.sigilAt(x, y, r, 0.8, '#ffffff', PLAGUE[2], 2);
-      FX.ring(x, y, 4, r + 14, 0.5, PLAGUE[1]); FX.ring(x, y, 2, r, 0.35, '#ffffff'); FX.ring(x, y, r, 6, 0.45, RAGE[2]);
-      blasts.push({ x: x, y: y - 6, r: 20, age: 0, dur: 0.45, k: 5 });
-      var i, a;
-      for (i = 0; i < 8; i++) { a = i * 0.785 + rnd(-0.2, 0.2); FX.zap(x, y - 8, x + Math.cos(a) * r, y + Math.sin(a) * r, i & 1 ? RAGE[2] : PLAGUE[2], rnd(0.2, 0.35), 7, 2); }
-      FX.zap(x, y - 70, x, y - 6, '#ffffff', 0.2, 5, 2); FX.zap(x, y - 70, x, y - 6, PLAGUE[2], 0.3, 8, 2);
-      if (!seen(x, y)) return;
-      FX.dust(x, y + 2, 16, 90);
-      for (i = 0; i < (q() === 0 ? 12 : 30); i++) { a = rnd(0, 6.283); spawn('plague', x + rnd(-4, 4), y - 4, Math.cos(a) * rnd(20, 110), Math.sin(a) * rnd(20, 70) - rnd(20, 80), rnd(0.4, 0.9), 2, '', i < 8); }
-      for (i = 0; i < 10; i++) { a = rnd(0, 6.283); spawn('spark', x + Math.cos(a) * r * 0.8, y + Math.sin(a) * r * 0.8, rnd(-10, 10), -rnd(20, 50), rnd(0.4, 0.8), 1, RAGE[2], false); }
-    },
-    // 祭壇消失：kind 2 主人死了崩塌（石屑、紅火花）、3 蓄力被取消（法陣一閃熄掉）、4 時間到（青光散掉）
-    altarFall: function (x, y, r, kind) {
-      if (!seen(x, y)) return;
-      var i, a, d;
-      if (kind === 3) { FX.ring(x, y, r, 4, 0.3, PLAGUE[4]); for (i = 0; i < 10; i++) { a = rnd(0, 6.283); spawn('plague', x + Math.cos(a) * r * rnd(0.3, 1), y + Math.sin(a) * r * rnd(0.3, 1), 0, -rnd(10, 30), rnd(0.2, 0.4), 1, '', false); } return; }
-      FX.ring(x, y, 4, r, 0.4, kind === 2 ? RAGE[3] : PLAGUE[3]);
-      FX.dust(x, y, kind === 2 ? 22 : 10, 80);
-      for (i = 0; i < (kind === 2 ? 18 : 24); i++) { a = rnd(0, 6.283); d = Math.sqrt(Math.random()) * r; spawn(kind === 2 ? 'spark' : 'plague', x + Math.cos(a) * d, y + Math.sin(a) * d, rnd(-12, 12), -rnd(10, 40), rnd(0.3, 0.7), 1.5, kind === 2 ? (i & 1 ? RAGE[3] : '#26222e') : '', false); }
-    },
-    // 食腐者從祭壇裡爬出來：腳下一個小法陣、青光和紅火花往上竄、一道短雷打下來
-    broodRise: function (x, y) {
-      FX.sigilAt(x, y + 3, 8, 0.45, PLAGUE[2], RAGE[3], 4);
-      if (!seen(x, y)) return;
-      FX.zap(x + rnd(-3, 3), y - 30, x, y, Math.random() < 0.5 ? RAGE[2] : PLAGUE[2], 0.14, 4, 1);
-      FX.crack(x, y + 3); FX.ring(x, y + 3, 2, 10, 0.3, PLAGUE[2]);
-      for (var i = 0; i < 10; i++) { var a = rnd(0, 6.283); spawn(i & 1 ? 'plague' : 'dust', x + Math.cos(a) * rnd(1, 5), y + 3 + Math.sin(a) * rnd(1, 3), Math.cos(a) * rnd(10, 30), -rnd(20, 60), rnd(0.3, 0.6), 3, i % 3 ? '#26222e' : '#4a4252', i < 3); }
-    },
-    // 食腐者崩散：化成一團黑灰，幾片骨頭和一點紅
-    broodCrumble: function (x, y) {
-      if (!seen(x, y)) return;
-      FX.ring(x, y, 2, 9, 0.25, RAGE[4]);
-      for (var i = 0; i < 12; i++) { var a = rnd(0, 6.283); spawn(i < 3 ? 'spark' : 'dust', x + rnd(-3, 3), y + rnd(-5, 2), Math.cos(a) * rnd(10, 40), Math.sin(a) * rnd(10, 30) - 10, rnd(0.3, 0.7), 3, i < 3 ? (i ? '#bdb6aa' : RAGE[2]) : (i & 1 ? '#14121c' : '#2e2a38'), i > 8); }
-    },
-    // 侵蝕風暴：從施放的人身上往落點拖一道灰綠，落點一圈往外推的灰
-    stormCall: function (x0, y0, x, y, r) {
-      FX.ring(x, y, 4, r, 0.4, ASH[2]); FX.ring(x, y, r, 6, 0.5, ASH[4]);
-      FX.zap(x0, y0 - 6, x, y - 3, ASH[1], 0.18, 6, 1);
-      if (!seen(x, y)) return;
-      for (var i = 0; i < (q() === 0 ? 10 : 24); i++) { var a = rnd(0, 6.283); spawn('dust', x + Math.cos(a) * 4, y + Math.sin(a) * 4, Math.cos(a) * rnd(40, 140), Math.sin(a) * rnd(40, 120), rnd(0.35, 0.7), 3, ASH[1 + ((Math.random() * 4) | 0)], true); }
-    },
-    // 即死年：落點的地上浮出一圈血紅，一道紅雷從天上打下來
-    doomCall: function (x0, y0, x, y, r) {
-      FX.sigilAt(x, y, r, 0.6, '#ffffff', RAGE[2], -1.5);
-      FX.ring(x, y, r + 16, r, 0.4, RAGE[2]); FX.ring(x, y, 2, 20, 0.3, '#ffffff');
-      FX.zap(x, y - 90, x, y, RAGE[2], 0.25, 8, 2); FX.zap(x0, y0 - 8, x0, y0 - 30, RAGE[1], 0.15, 3, 1);
-      if (seen(x, y)) for (var i = 0; i < 14; i++) { var a = rnd(0, 6.283); spawn('spark', x + Math.cos(a) * r * 0.9, y + Math.sin(a) * r * 0.9, -Math.cos(a) * rnd(20, 60), -Math.sin(a) * rnd(20, 60) - 10, rnd(0.3, 0.6), 2, i & 1 ? RAGE[2] : '#07060b', i < 4); }
-    },
-    // 倒數被縮短：一道紅雷從打中的人身上打進刻印中心，中心白閃一下
-    doomCut: function (x0, y0, x, y) {
-      FX.zap(x0, y0 - 4, x, y - 6, RAGE[2], 0.22, 5, 2);
-      FX.ring(x, y - 6, 3, 16, 0.22, '#ffffff'); FX.ring(x, y, 6, 26, 0.3, RAGE[2]);
-      if (seen(x0, y0)) for (var i = 0; i < 5; i++) spawn('spark', x0, y0 - 4, rnd(-40, 40), rnd(-50, 10), rnd(0.15, 0.3), 3, i & 1 ? RAGE[1] : RAGE[2], false);
-    },
-    // 即死年結算：整片區域炸開——一個黑洞從整圈收成一點、血紅的核、一大圈衝擊、雷從四周打向中心、黑灰和紅火花往外噴
-    doomFall: function (x, y, r) {
-      voids.push({ x: x, y: y, r: r * 0.9, age: 0, dur: 0.4 });
-      blasts.push({ x: x, y: y, r: r * 0.55, age: 0, dur: 0.6, k: 6 });
-      FX.ring(x, y, 6, r + 22, 0.55, RAGE[2]); FX.ring(x, y, r, 2, 0.35, '#ffffff'); FX.ring(x, y, 4, r * 0.75, 0.45, '#07060b');
-      FX.sigilAt(x, y, r, 0.9, RAGE[2], '#07060b', 3);
-      var i, a;
-      for (i = 0; i < 10; i++) { a = i * 0.628 + rnd(-0.2, 0.2); FX.zap(x + Math.cos(a) * r, y + Math.sin(a) * r, x, y - 4, i & 1 ? RAGE[2] : '#ffffff', rnd(0.2, 0.35), 8, 2); }
-      FX.zap(x, y - 120, x, y, '#ffffff', 0.25, 6, 2); FX.zap(x, y - 120, x, y, RAGE[2], 0.35, 10, 2);
-      if (!seen(x, y)) return;
-      FX.dust(x, y, 26, 140);
-      for (i = 0; i < (q() === 0 ? 20 : 50); i++) { a = rnd(0, 6.283); spawn(i % 3 ? 'spark' : 'dust', x + Math.cos(a) * rnd(0, r * 0.5), y + Math.sin(a) * rnd(0, r * 0.5), Math.cos(a) * rnd(40, 200), Math.sin(a) * rnd(40, 160) - 20, rnd(0.3, 0.8), 3, i % 3 ? (i & 1 ? RAGE[2] : RAGE[3]) : '#07060b', i < 15); }
-    },
-    // 被即死年直接帶走的人：頭上一道白紅的雷劈下來、一個血紅的核炸開、兩圈衝擊
-    doomMark: function (x, y) {
-      FX.zap(x, y - 80, x, y - 4, '#ffffff', 0.2, 4, 2); FX.zap(x, y - 80, x, y - 4, RAGE[2], 0.3, 7, 2);
-      FX.ring(x, y, 2, 24, 0.35, '#ffffff'); FX.ring(x, y, 4, 18, 0.3, RAGE[2]);
-      blasts.push({ x: x, y: y - 3, r: 10, age: 0, dur: 0.35, k: 6 });
-      if (seen(x, y)) for (var i = 0; i < 14; i++) { var a = rnd(0, 6.283); spawn('spark', x, y - 3, Math.cos(a) * rnd(40, 140), Math.sin(a) * rnd(40, 120) - 20, rnd(0.2, 0.5), 3, i & 1 ? RAGE[2] : '#ffffff', i < 4); }
-    },
     zombieRise: function (x, y, col) {
       if (!seen(x, y)) return;
       FX.crack(x, y + 3);
@@ -1356,6 +1093,7 @@ FX.crack(x, y);
     zoneFx: function (z, nowS) {
       var left = z.until - nowS, age = nowS - z.born, MAP = PA.MAP, P = z.shade ? ARCANE : SOUL, pt = z.shade ? 'arc' : 'soul', n, i, a, d, x, y;
       if (left <= 0) return;
+      if (z.kind >= 5) { if (PA.Requiem) PA.Requiem.zoneFx(z, nowS); return; }      // 食腐者之王的祭壇、死亡風暴、鐘盤
       if (z.kind === 1) {
         var front = Math.min(z.r, age * z.p1 + 4), half = z.arc * Math.PI / 360, spreading = age * z.p1 < z.r;
         n = (z.shade ? 1 : 2) + (spreading ? 3 : 0); if (q() === 0) n = Math.ceil(n / 2);
@@ -1375,25 +1113,6 @@ FX.crack(x, y);
         if (Math.random() < 0.5) spawn(pt, z.x + rnd(-3, 3), z.y + rnd(-3, 3), rnd(-10, 10), -rnd(30, 80), rnd(0.3, 0.55), 1.5, '', true);
       } else if (z.kind === 3) {
         if (Math.random() < (z.shade ? 0.1 : 0.3)) { a = rnd(0, 6.283); d = Math.sqrt(Math.random()) * z.r; FX.runes(z.x + Math.cos(a) * d, z.y + Math.sin(a) * d, 1, 1, P[2]); }
-      } else if (z.kind === 5) {                          // 祭壇（V0.9.1）：蓄力中青光從外圈往中間聚；立起來後青火往上竄、石碑頂冒青光、地上飄紅火
-        if (!seen(z.x, z.y)) return;
-        if (age < z.p1) {
-          n = q() === 0 ? 1 : 3;
-          for (i = 0; i < n; i++) { a = rnd(0, 6.283); d = z.r * rnd(0.6, 1); var gl = rnd(0.35, 0.6); spawn('plague', z.x + Math.cos(a) * d, z.y + Math.sin(a) * d, -Math.cos(a) * d / gl, -Math.sin(a) * d / gl, gl, 0.4, '', Math.random() < 0.3); }
-          return;
-        }
-        if (Math.random() < 0.7) spawn('plague', z.x + rnd(-2, 2), z.y - rnd(8, 14), rnd(-6, 6), -rnd(20, 50), rnd(0.3, 0.6), 1.5, '', Math.random() < 0.4);
-        if (Math.random() < 0.35) { a = Math.floor(rnd(0, 6)) * 1.0472 + 0.3; spawn('plague', z.x + Math.cos(a) * z.r * 0.82, z.y + Math.sin(a) * z.r * 0.82 - 12, rnd(-4, 4), -rnd(10, 26), rnd(0.25, 0.5), 1.5, '', false); }
-        if (Math.random() < 0.3) { a = rnd(0, 6.283); d = Math.sqrt(Math.random()) * z.r; spawn('spark', z.x + Math.cos(a) * d, z.y + Math.sin(a) * d, rnd(-5, 5), -rnd(8, 22), rnd(0.4, 0.8), 1, Math.random() < 0.5 ? RAGE[2] : RAGE[3], false); }
-      } else if (z.kind === 6) {                          // 侵蝕風暴（V0.9.1）：灰綠的灰沿著切線方向被捲著走
-        if (!seen(z.x, z.y)) return;
-        n = q() === 0 ? 2 : 5;
-        for (i = 0; i < n; i++) { a = rnd(0, 6.283); d = Math.sqrt(Math.random()) * z.r; var sp6 = rnd(30, 70); spawn('dust', z.x + Math.cos(a) * d, z.y + Math.sin(a) * d, -Math.sin(a) * sp6 + Math.cos(a) * 8, Math.cos(a) * sp6 - 6, rnd(0.35, 0.7), 1.5, ASH[2 + ((Math.random() * 4) | 0)], Math.random() < 0.4); }
-      } else if (z.kind === 7) {                          // 即死年（V0.9.1）：紅色的火星從地上往上飄，越接近倒數結束越多
-        if (!seen(z.x, z.y)) return;
-        var tot = Math.max(0.1, z.until - z.born), kk7 = Math.min(1, age / tot);
-        n = Math.round((q() === 0 ? 1 : 2) + 4 * kk7);
-        for (i = 0; i < n; i++) { a = rnd(0, 6.283); d = Math.sqrt(Math.random()) * z.r; spawn('spark', z.x + Math.cos(a) * d, z.y + Math.sin(a) * d, rnd(-4, 4), -rnd(14, 40), rnd(0.4, 0.8), 1, Math.random() < 0.25 ? '#07060b' : (Math.random() < 0.5 ? RAGE[2] : RAGE[3]), Math.random() < 0.3); }
       } else if (z.kind === 4) {
         if (age > z.p1) return;
         var f = z.r * Math.min(1, age / z.p1);
@@ -1744,6 +1463,7 @@ FX.crack(x, y);
         bN--; bullets[i] = bullets[bN]; bullets[bN] = b;
         return w;
       }
+      for (i = 0; i < boltEnd.length; i++) if (boltEnd[i][0] === id) { w = boltEnd[i][1]; boltEnd.splice(i, 1); return w; }      // 畫面上已經先碰到人消失的法術：命中的霧還是要炸開
       return -1;
     },
 
@@ -1798,7 +1518,7 @@ FX.crack(x, y);
         var f = Math.exp(-p.drag * dt);
         p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= f; p.vy *= f;
         if (p.t === 'fire') p.vy -= 70 * dt;                  // 火往上飄
-        else if (p.t === 'soul' || p.t === 'arc' || p.t === 'plague') p.vy -= 46 * dt;   // 靈火也往上飄，慢一點（V0.9.1 青光也是）
+        else if (p.t === 'soul' || p.t === 'arc') p.vy -= 46 * dt;   // 靈火也往上飄，慢一點
         if (p.age >= p.life) {
           if (p.t === 'blood') addDecal(p.x, p.y, p.big ? (Math.random() < 0.5 ? 1 : 2) : (Math.random() < 0.6 ? 5 : 4));
           pN--; parts[i] = parts[pN]; parts[pN] = p;      // 跟最後一顆活的交換，物件留在池子裡
@@ -1827,16 +1547,18 @@ FX.crack(x, y);
         b.x = nx; b.y = ny; b.dist += step;
         if (b.st && Math.random() < 0.3 && seen(nx, ny)) spawn('spark', nx, ny, b.ux * 30 + rnd(-10, 10), b.uy * 30 + rnd(-10, 10) + 12, rnd(0.12, 0.26), 2, CRIMSON[2 + (Math.random() * 3 | 0)], false);   // 血流沿路甩出的血珠
         if (b.rn && Math.random() < 0.45 && seen(nx, ny)) spawn(b.dk ? 'arc' : 'soul', nx - b.ux * 4, ny - b.uy * 4, rnd(-8, 8), rnd(-14, 4), rnd(0.15, 0.3), 2, '', false);     // 咒言沿路掉下來的靈火
-        if (b.bo && Math.random() < 0.6 && seen(nx, ny)) spawn(Math.random() < 0.7 ? 'plague' : 'spark', nx - b.ux * 3, ny - b.uy * 3, rnd(-14, 14), rnd(-14, 10), rnd(0.12, 0.28), 2, RAGE[2], false);     // 雷球沿路甩出的青光和紅火花
+        if (b.bo && PA.Requiem && seen(nx, ny)) PA.Requiem.boltTrail(b);     // 食腐者之王的法術：沿路掉魂火和霧
         if (b.sr && Math.random() < (b.pk ? 0.35 : 0.6) && seen(nx, ny)) spawn(Math.random() < 0.2 ? 'blood' : 'spark', nx - b.ux * 6, ny - b.uy * 6, -b.ux * rnd(10, 40) + rnd(-10, 10), -b.uy * rnd(10, 40) + rnd(-10, 10) + 6, rnd(0.12, 0.3), 2, CRIMSON[1 + (Math.random() * 4 | 0)], false);   // 血矛沿路甩出的血珠
         if (gone) {
           if (PA.WEAPONS[b.w].sniper) trail(b.sx, b.sy, nx, ny);
           if (b.sr && seen(nx, ny)) FX.spearShatter(nx, ny, Math.atan2(b.uy, b.ux), b.pk);      // 血矛飛到底或撞牆：碎成一把血晶
+          if (b.bo) { boltEnd.push([b.id, b.w]); if (boltEnd.length > 12) boltEnd.shift(); }      // 食腐者之王的法術：等伺服器的命中事件
           bN--; bullets[i] = bullets[bN]; bullets[bN] = b;
         }
       }
       expire(trails, dt); expire(rings, dt); expire(arcs, dt); expire(flashes, dt); expire(blasts, dt); expire(ghosts, dt);
       expire(zaps, dt);
+      if (PA.Requiem) PA.Requiem.update(dt);
       // V0.9.4：長鞭抽到底的那一下放衝擊；處決演出每一拍一圈
       for (w = 0, i = 0; i < whips.length; i++) {
         var wp = whips[i]; wp.age += dt;
@@ -1850,10 +1572,10 @@ FX.crack(x, y);
         if (pn.age < pn.dur + 0.6) pins[w++] = pn;         // 演出結束後多留一下，等伺服器的處決事件來收
       }
       pins.length = w;
-      for (w = 0, i = 0; i < flows.length; i++) {           // 血肉回收的紅光（V0.9.1）：沿路掉一點紅火花
+      for (w = 0, i = 0; i < flows.length; i++) {           // 流進身體裡的血珠（FX.bloodFlow）：沿路掉一點紅火花
         var fo = flows[i]; fo.age += dt; if (fo.age < fo.dur) flows[w++] = fo;
         var fk2 = Math.min(1, fo.age / fo.dur * 1.5), fe = 1 - fk2;
-        if (fk2 < 1 && Math.random() < 0.5) spawn('spark', fe * fe * fo.x0 + 2 * fe * fk2 * fo.cx + fk2 * fk2 * fo.x1, fe * fe * fo.y0 + 2 * fe * fk2 * fo.cy + fk2 * fk2 * fo.y1, rnd(-12, 12), rnd(-16, 6), rnd(0.15, 0.3), 2, Math.random() < 0.3 ? RAGE[1] : RAGE[3], false);
+        if (fk2 < 1 && Math.random() < 0.5) spawn('spark', fe * fe * fo.x0 + 2 * fe * fk2 * fo.cx + fk2 * fk2 * fo.x1, fe * fe * fo.y0 + 2 * fe * fk2 * fo.cy + fk2 * fk2 * fo.y1, rnd(-12, 12), rnd(-16, 6), rnd(0.15, 0.3), 2, Math.random() < 0.3 ? FLOW[0] : FLOW[1], false);
       }
       flows.length = w;
       for (w = 0, i = 0; i < implosions.length; i++) {       // 塌到底之後多留一小段（等伺服器的結算事件），不會中間空一拍
@@ -1950,6 +1672,7 @@ FX.crack(x, y);
         g.drawImage(gh.img, gh.sx, gh.sy, gh.n, gh.n, gh.x - gh.ax, gh.y - gh.ay, gh.n, gh.n);
       }
       g.globalAlpha = 1;
+      if (PA.Requiem) PA.Requiem.ground(g, cam);          // 食腐者之王：枯萎的地面、墓碑、骷髏虛影、亡魂的輪廓
     },
 
     drawTop: function (g) {
@@ -2008,18 +1731,7 @@ FX.crack(x, y);
           }
           continue;
         }
-        if (b.bo) {                                        // 雷球（V0.9.1）：青色的尾巴、亮核、兩道一閃一閃的雷纏著
-          var bx0 = Math.round(b.x), by0 = Math.round(b.y), tl = Math.min(10, b.dist - 8);
-          g.fillStyle = PLAGUE[4]; pline(g, b.x - b.ux * tl, b.y - b.uy * tl, b.x - b.ux * 3, b.y - b.uy * 3);
-          g.fillStyle = PLAGUE[3]; pdisc(g, bx0, by0, 2);
-          g.fillStyle = (Math.floor(FX.time * 24) & 1) ? '#ffffff' : PLAGUE[1]; pdisc(g, bx0, by0, 1);
-          for (var bz = 0; bz < 2; bz++) {
-            var zba = FX.time * 31 + bz * 3.1 + b.id, zl = 3 + ((FX.time * 40 + bz * 5) % 3);
-            g.fillStyle = bz ? RAGE[2] : PLAGUE[2];
-            pline(g, bx0 + Math.cos(zba) * 2, by0 + Math.sin(zba) * 2, bx0 + Math.cos(zba + 0.6) * zl, by0 + Math.sin(zba + 0.6) * zl);
-          }
-          continue;
-        }
+        if (b.bo) { if (PA.Requiem) PA.Requiem.bolt(g, b); continue; }      // 食腐者之王的法術：一顆骷髏拖著殘魂
         if (b.sr) {                                        // 血矛（V0.9.4）：暗紅的矛身、一截發亮的矛尖、尖端一點白，後面拖一道淡淡的血光
           var sl = Math.min(b.pk ? 11 : 17, b.dist - 6); if (sl < 2) sl = 2;
           g.globalAlpha = 0.45; g.fillStyle = CRIMSON[4]; pline(g, b.x - b.ux * (sl + 7), b.y - b.uy * (sl + 7), b.x - b.ux * sl, b.y - b.uy * sl);
@@ -2118,11 +1830,6 @@ FX.crack(x, y);
           g.fillStyle = bp < 0.5 ? '#c8102e' : '#8c1220'; pdisc(g, bl.x, bl.y, br);
           g.fillStyle = bp < 0.3 ? '#ffd0d6' : '#ff6b7a'; pdisc(g, bl.x, bl.y, br * 0.55);
         }
-        else if (bl.k === 5 || bl.k === 6) {              // 青光（5）／血紅與黑（6）的核心（食腐者之王，V0.9.1）
-          if (bl.age < 0) continue;                        // 晚一點才炸的（血肉回收流到身上的那一下）
-          if (bl.k === 5) { g.fillStyle = bp < 0.5 ? PLAGUE[2] : PLAGUE[4]; pdisc(g, bl.x, bl.y, br); g.fillStyle = bp < 0.35 ? '#ffffff' : PLAGUE[1]; pdisc(g, bl.x, bl.y, br * 0.55); }
-          else { g.fillStyle = bp < 0.4 ? RAGE[2] : RAGE[4]; pdisc(g, bl.x, bl.y, br); g.fillStyle = bp < 0.25 ? '#ffffff' : '#07060b'; pdisc(g, bl.x, bl.y, br * 0.6); }
-        }
         else if (bl.k === 3 || bl.k === 4) {              // 靈火（3）／奧術（4）的核心（巫妖，V0.8）
           var BP = bl.k === 3 ? SOUL : ARCANE;
           g.fillStyle = bp < 0.5 ? BP[2] : BP[4]; pdisc(g, bl.x, bl.y, br);
@@ -2134,7 +1841,7 @@ FX.crack(x, y);
         }
       }
       g.globalAlpha = 1;
-      // 雷絲（V0.9.1，食腐者之王）：每一幀重新折一次，最後一段時間變淡
+      // 雷絲（FX.zap）：每一幀重新折一次，最後一段時間變淡
       for (i = 0; i < zaps.length; i++) {
         var zz = zaps[i], zk = zz.age / zz.dur;
         if (!seen(zz.x0, zz.y0) && !seen(zz.x1, zz.y1)) continue;
@@ -2142,15 +1849,15 @@ FX.crack(x, y);
         zapDraw(g, zz.x0, zz.y0, zz.x1, zz.y1, zz.jag, zz.w > 1, zz.w > 1);
       }
       g.globalAlpha = 1;
-      // 血肉回收（V0.9.1）：一串血珠沿著弧線從屍體流進身體裡，最前面那一顆最亮
+      // 流進身體裡的血珠（FX.bloodFlow）：一串血珠沿著弧線流過去，最前面那一顆最亮
       for (i = 0; i < flows.length; i++) {
         var fw = flows[i], fj, fn = fw.n;
         for (fj = 0; fj < fn; fj++) {
           var ft = Math.min(1, Math.max(0, fw.age / fw.dur * 1.5 - fj / fn * 0.5)); if (ft <= 0 || ft >= 1) continue;
           var e1 = 1 - ft, qx = e1 * e1 * fw.x0 + 2 * e1 * ft * fw.cx + ft * ft * fw.x1, qy = e1 * e1 * fw.y0 + 2 * e1 * ft * fw.cy + ft * ft * fw.y1;
           if (!seen(qx, qy)) continue;
-          g.globalAlpha = 0.9; g.fillStyle = fj % 3 === 0 ? RAGE[4] : RAGE[3]; pdisc(g, qx, qy, fj === 0 ? 2 : 1);
-          if (fj < 2) { g.fillStyle = fj === 0 ? '#ffffff' : RAGE[1]; g.fillRect(Math.round(qx), Math.round(qy) - 1, 1, 1); }
+          g.globalAlpha = 0.9; g.fillStyle = fj % 3 === 0 ? FLOW[2] : FLOW[1]; pdisc(g, qx, qy, fj === 0 ? 2 : 1);
+          if (fj < 2) { g.fillStyle = fj === 0 ? '#ffffff' : FLOW[0]; g.fillRect(Math.round(qx), Math.round(qy) - 1, 1, 1); }
         }
       }
       g.globalAlpha = 1;
@@ -2213,8 +1920,8 @@ FX.crack(x, y);
           g.fillStyle = FIRE[Math.min(FIRE.length - 1, (fk * FIRE.length) | 0)];
           if (fk > 0.78) g.globalAlpha = 0.55;
           sz = p.big ? (fk < 0.35 ? 3 : (fk < 0.7 ? 2 : 1)) : (fk < 0.5 ? 2 : 1);
-        } else if (p.t === 'soul' || p.t === 'arc' || p.t === 'plague') {     // 靈火／奧術的火（V0.8）、青光（V0.9.1）：白 → 亮 → 暗，越燒越小
-          var sk2 = p.age / p.life, SP = p.t === 'soul' ? SOUL : (p.t === 'plague' ? PLAGUE : ARCANE);
+        } else if (p.t === 'soul' || p.t === 'arc') {     // 靈火／奧術的火（V0.8）：白 → 亮 → 暗，越燒越小
+          var sk2 = p.age / p.life, SP = p.t === 'soul' ? SOUL : ARCANE;
           g.fillStyle = SP[Math.min(SP.length - 1, (sk2 * SP.length) | 0)];
           if (sk2 > 0.8) g.globalAlpha = 0.5;
           sz = p.big ? (sk2 < 0.35 ? 3 : (sk2 < 0.7 ? 2 : 1)) : (sk2 < 0.5 ? 2 : 1);
@@ -2227,6 +1934,7 @@ FX.crack(x, y);
         g.fillRect(Math.round(p.x), Math.round(p.y), sz, sz);
         g.globalAlpha = 1;
       }
+      if (PA.Requiem) PA.Requiem.top(g);                  // 食腐者之王：魂絲、霧、灰燼、骨片
     },
 
     /*
@@ -2424,14 +2132,15 @@ FX.crack(x, y);
      *   3 安息之臂    一整片慢慢轉的大法陣（手和小法陣是另外的事件）
      *   4 黑影        一圈往外衝的黑影，每一團裡有一雙眼睛
      */
-    drawZones: function (g, cam, zones, nowS, top) {
+    // king = true：只畫食腐者之王的那三種（祭壇、風暴、鐘盤），畫在最底下，不蓋住別人留在地上的法術和預警；地上那一層（top = false）分兩次畫
+    drawZones: function (g, cam, zones, nowS, top, king) {
       if (!zones || !zones.length) return;
       var i, j, z, a, d, MAP = PA.MAP, low = q() === 0;
       for (i = 0; i < zones.length; i++) {
-        z = zones[i];
+        z = zones[i]; if (!top && (z.kind >= 5) !== !!king) continue;
         var left = z.until - nowS, age = nowS - z.born; if (left <= 0 || age < 0) continue;
         if (z.x + z.r + 12 < cam.x || z.y + z.r + 12 < cam.y || z.x - z.r - 12 > cam.x + View.w || z.y - z.r - 12 > cam.y + View.h) continue;
-        if (z.kind >= 5) { drawCarrionZone(g, z, nowS, top, low, left, age); continue; }      // 食腐者之王（V0.9.1）的祭壇、侵蝕風暴、即死年
+        if (z.kind >= 5) { if (PA.Requiem) PA.Requiem.zone(g, z, nowS, top, low, left, age); continue; }      // 食腐者之王的祭壇、死亡風暴、鐘盤（public/js/requiem.js）
         var P = z.shade ? ARCANE : SOUL, dim = z.shade ? 0.6 : 1, x = z.x, y = z.y;
         if (z.kind === 1) {
           var half = z.arc * Math.PI / 360, front = Math.min(z.r, age * z.p1 + 4), spreading = age * z.p1 < z.r, fade = Math.min(1, left / 0.7);
