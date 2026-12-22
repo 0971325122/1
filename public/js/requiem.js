@@ -3,10 +3,10 @@
  *
  * 只管「看起來怎樣」，判定、數值、範圍都在伺服器。effects.js、render.js、game.js 各在固定的幾個地方呼叫這裡：
  *   effects.js  reset / update(dt) / ground(g, cam) / top(g)、zone(g, z, …)（Net.zones 的 kind 5 ~ 7）、zoneFx(z, nowS)、bolt(g, b)／boltTrail(b)
- *   render.js   sky(g, cam, w, h)（天色變暗：畫在人的下面）、under / over（角色腳下的亡魂、杖頂的魂火）、withered(ch, lv)（凋零的人褪色的圖）、
+ *   render.js   sky(g, cam, w, h)（天色變暗：畫在人的下面）、under / over（角色腳下的亡魂、杖頂的魂火和火裡的人臉、髮絲間的目光）、withered(ch, lv)／witheredFrame(f, n, lv)（凋零的人褪色的圖）、
  *               corpse(g, c, now)（自己塌落的袍子、化成灰的屍體）、riseClip（食腐者從地裡爬出來）
  *   game.js     事件：muzzle / boltHit / creep / reclaim / witherHit / witherMote / riteCall / altarRise / altarFall / broodRise / broodCrumble /
- *               stormCall / doomCall / doomCut / doomFall / ashen / kingFall；ambient(e, v, t)（身邊的亡魂、走過的地面枯萎）
+ *               stormCall / doomCall / doomCut / doomFall / ashen / kingFall；spot(…)（杖頂、手現在在世界的哪裡）；ambient(e, v, t)（身邊的亡魂、走過的地面枯萎）
  *
  * 大型特效的原則：大片的東西（法陣、鐘盤、骷髏虛影、墓碑、枯黑的地面）全部畫在人的下面那一層；蓋在人身上的只有細的、半透明的東西。
  * 重複用的圖（骷髏、墓碑、祭壇、鐘盤、枯地、亡魂）第一次用到時才畫好存起來。
@@ -346,8 +346,51 @@
     j = (t * 1.7 + ph) % 1; if (h > 6) { g.globalAlpha = a * (1 - j) * 0.9; g.fillStyle = FIRE[2]; px(g, x + Math.sin(ph + t * 5) * w, y - h * (0.8 + j * 0.6), 1, j < 0.5 ? 2 : 1); }
     g.globalAlpha = a;
   }
+  /*
+   * 凋零的褪色（V0.9.5）：veinOf = 枯萎的紋路（從身體中間往外長的細枝，走幾步分一岔），一格的大小、每一格都一樣，動作換格時紋路才不會亂跳；
+   * fade = 把 d（RGBA，寬 W、一格 n×n）褪成灰綠、畫上紋路。lv 1 ~ 3 越來越重
+   */
+  function veinOf(n, lv) {
+    var vein = new Uint8Array(n * n), r = PA.Sprites.rng(97), cnt = Math.round((n > 48 ? 18 : (n > 24 ? 13 : (n > 16 ? 6 : 4))) * [0, 0.45, 0.8, 1.3][lv]), i, a, x, y, s, m;
+    for (i = 0; i < cnt; i++) {
+      a = r() * TAU; x = n / 2 + Math.cos(a) * n * 0.05; y = n / 2 + Math.sin(a) * n * 0.05;
+      for (s = 0; s < n * 0.5; s++) { x += Math.cos(a); y += Math.sin(a); a += (r() - 0.5) * 1.1; var vx = Math.round(x), vy = Math.round(y); if (vx < 0 || vy < 0 || vx >= n || vy >= n) break; vein[vy * n + vx] = 1; if (r() < 0.22) { m = a + (r() < 0.5 ? 1.2 : -1.2); var bx = Math.round(x + Math.cos(m)), by = Math.round(y + Math.sin(m)); if (bx >= 0 && by >= 0 && bx < n && by < n) vein[by * n + bx] = 1; } }
+    }
+    return vein;
+  }
+  function fade(d, W, n, vein, lv) {
+    var ds = [0, 0.6, 0.85, 1][lv], up = [0, 16, 26, 36][lv], i;
+    for (i = 0; i < d.length; i += 4) {
+      if (!d[i + 3]) continue;
+      var l = (d[i] * 0.3 + d[i + 1] * 0.55 + d[i + 2] * 0.15), dn = l < 22 ? 0.35 : 1, gx = l * 0.8 + up * dn, gy = l * 0.86 + (up + 5) * dn, gb = l * 0.8 + (up + 1) * dn, p = i >> 2, cx = (p % W) % n, cy = ((p / W) | 0) % n;
+      d[i] = d[i] + (gx - d[i]) * ds; d[i + 1] = d[i + 1] + (gy - d[i + 1]) * ds; d[i + 2] = d[i + 2] + (gb - d[i + 2]) * ds;
+      if (vein[cy * n + cx] && l > 30) { d[i] = 20 + l * 0.1; d[i + 1] = 28 + l * 0.12; d[i + 2] = 25 + l * 0.1; }
+      else if (cy > 0 && vein[(cy - 1) * n + cx] && l > 30) { d[i] = Math.min(255, d[i] * 1.16); d[i + 1] = Math.min(255, d[i + 1] * 1.2); d[i + 2] = Math.min(255, d[i + 2] * 1.16); }
+    }
+  }
+  /*
+   * 杖頂的魂火裡浮現的人臉：兩個凹下去的眼窩、鼻子的影子、一張嘴。k = 浮現多少（0 ~ 1）、gape = 嘴張多大（0 ~ 1，施法時在哀嚎）。
+   * (x, y) = 火的底。臉只有 7×9，跟著火一起微微晃
+   */
+  function face(g, x, y, k, gape, t) {
+    if (k < 0.04) return;
+    var a = Math.min(1, k), X = Math.round(x + Math.sin(t * 2.1) * 0.6), Y = Math.round(y) - 8 - Math.round(gape), m = Math.round(gape * 2);
+    g.globalAlpha = 0.5 * a; g.fillStyle = FIRE[1]; g.fillRect(X - 2, Y - 1, 5, 7 + m); g.fillRect(X - 1, Y + 6 + m, 3, 1); g.fillRect(X - 1, Y - 2, 3, 1);       // 額頭、臉頰、下巴：比旁邊的火亮一點
+    g.globalAlpha = 0.85 * a; g.fillStyle = G[6];
+    g.fillRect(X - 2, Y + 1, 2, 2); g.fillRect(X + 1, Y + 1, 2, 2);                          // 眼窩
+    g.globalAlpha = 0.45 * a; g.fillRect(X, Y + 3, 1, 1); g.fillRect(X - 3, Y + 3, 1, 2); g.fillRect(X + 3, Y + 3, 1, 2);      // 鼻子、凹下去的臉頰
+    g.globalAlpha = 0.85 * a; g.fillRect(X - (m ? 1 : 0), Y + 5, m ? 3 : 2, 1 + m);          // 嘴
+  }
   // 柔和的光暈：一格一格交錯的點，越外面越稀
-  function halo(g, x, y, r) { var i, j, d; x = Math.round(x); y = Math.round(y); r = Math.round(r); for (j = -r; j <= r; j++) for (i = -r; i <= r; i++) { d = Math.hypot(i, j) / r; if (d <= 1 && ((i + j) & 1) === 0 && (d < 0.7 || (i & 1))) g.fillRect(x + i, y + j, 1, 1); } }
+  // （一個半徑、一種顏色只畫一次、存成小圖；每一幀一點一點畫要好幾百筆）
+  function halo(g, x, y, r) {
+    r = Math.round(r); var col = g.fillStyle, im = once('halo' + r + col, function () {
+      var c = mk(r * 2 + 1, r * 2 + 1), h = ctxOf(c), i, j, d; h.fillStyle = col;
+      for (j = -r; j <= r; j++) for (i = -r; i <= r; i++) { d = Math.hypot(i, j) / r; if (d <= 1 && ((i + j) & 1) === 0 && (d < 0.7 || (i & 1))) h.fillRect(r + i, r + j, 1, 1); }
+      return c;
+    });
+    g.drawImage(im, Math.round(x) - r, Math.round(y) - r);
+  }
 
   // ================================================================ 對外的介面
   var R = PA.Requiem = {
@@ -466,16 +509,16 @@
     },
     // 飛行中：前面一顆骷髏裹在灰綠的火裡，後面拖著一條越來越細、左右擺動的殘魂；兩縷細絲互相纏著，中間還跟著一張快散掉的臉
     bolt: function (g, b) {
-      var t = FX.time, len = Math.min(30, b.dist - 4), i, k, w, c, X, Y, ph = b.id * 1.7, x = Math.round(b.x), y = Math.round(b.y);
+      var t = FX.time, len = Math.min(30, b.dist - 4), i, k, w, c, X, Y, ph = b.id * 1.7, off = b.hx === undefined ? 0 : clamp01(1 - (b.dist - 9) / 72), bx = b.x + (b.hx || 0) * off, by = b.y + (b.hy || 0) * off, x = Math.round(bx), y = Math.round(by);
       for (c = 0; c < 3; c++) for (i = Math.round(len); i >= 0; i -= 1) {
-        k = i / 30; w = Math.sin(ph + i * 0.42 - t * 16) * 3 * k; X = b.x - b.ux * i - b.uy * w; Y = b.y - b.uy * i + b.ux * w;
+        k = i / 30; w = Math.sin(ph + i * 0.42 - t * 16) * 3 * k; X = bx - b.ux * i - b.uy * w; Y = by - b.uy * i + b.ux * w;
         if (c === 0) { g.globalAlpha = 0.5 * (1 - k); g.fillStyle = FIRE[4]; pdisc(g, X, Y, 5 * (1 - k)); }
         else if (c === 1) { g.globalAlpha = 0.75 * (1 - k); g.fillStyle = FIRE[3]; if (k < 0.85) pdisc(g, X, Y, 3.4 * (1 - k)); }
         else if (k < 0.55) { g.globalAlpha = 0.9 * (1 - k * 1.4); g.fillStyle = FIRE[2]; pdisc(g, X, Y, 1.8 * (1 - k)); }
       }
       g.globalAlpha = 1;
-      if (len > 8) { drawSoul(g, b.x, b.y, b.ux, b.uy, len, 0, 1, t, ph + 1.6, 0); drawSoul(g, b.x, b.y, b.ux, b.uy, len, 0, 0.9, t, ph + 4.7, 0); }
-      if (len > 22) { w = Math.sin(ph + 7 - t * 16) * 2; g.globalAlpha = 0.6; g.drawImage(tiny(1, false), Math.round(b.x - b.ux * 17 - b.uy * w) - 2, Math.round(b.y - b.uy * 17 + b.ux * w) - 2); g.globalAlpha = 1; }
+      if (len > 8) { drawSoul(g, bx, by, b.ux, b.uy, len, 0, 1, t, ph + 1.6, 0); drawSoul(g, bx, by, b.ux, b.uy, len, 0, 0.9, t, ph + 4.7, 0); }
+      if (len > 22) { w = Math.sin(ph + 7 - t * 16) * 2; g.globalAlpha = 0.6; g.drawImage(tiny(1, false), Math.round(bx - b.ux * 17 - b.uy * w) - 2, Math.round(by - b.uy * 17 + b.ux * w) - 2); g.globalAlpha = 1; }
       g.fillStyle = INK; g.fillRect(x - 3, y - 5, 7, 10); g.fillRect(x - 4, y - 4, 9, 7); g.drawImage(tiny(0, true), x - 3, y - 4);
       g.fillStyle = Math.floor(t * 20 + b.id) & 1 ? FIRE[0] : FIRE[2]; g.fillRect(x - 2, y - 1, 1, 1); g.fillRect(x + 2, y - 1, 1, 1);
     },
@@ -503,29 +546,22 @@
       ash(x0, y0, 8, 5, 16, true); mist(x0, y0, 3, 14, 1, 1, 0.8);
       for (i = 0; i < n; i++) {
         var s = (i & 1 ? 1 : -1) * rnd(0.15, 0.55);
-        soul({ x: x0 + rnd(-7, 7), y: y0 + rnd(-4, 4), x1: x1, y1: y1 - 2, id: id, cx: (x0 + x1) / 2 - dy * s + rnd(-8, 8), cy: (y0 + y1) / 2 + dx * s - rnd(8, 26), dur: rnd(0.5, 0.75), delay: i * 0.055, len: 26, s: i < 2 ? 1 : 0, al: 0.95, end: i === n - 1 || i === 2 ? function (o) { if (seen(o.x1, o.y1)) { FX.ring(o.x1, o.y1, 15, 5, 0.3, G[2]); mist(o.x1, o.y1, 2, 10, 0, 0, 0.5); } } : null });
+        soul({ x: x0 + rnd(-7, 7), y: y0 + rnd(-4, 4), x1: x1, y1: y1 - 2, id: id, cx: (x0 + x1) / 2 - dy * s + rnd(-8, 8), cy: (y0 + y1) / 2 + dx * s - rnd(8, 26), dur: rnd(0.5, 0.75), delay: i * 0.055, len: 26, s: i < 2 ? 1 : 0, al: 0.95, end: i === n - 1 || i === 2 ? function (o) { if (seen(o.x1, o.y1)) { FX.ring(o.x1, o.y1, 21, 8, 0.3, G[2]); mist(o.x1, o.y1, 2, 10, 0, 0, 0.5); } } : null });
       }
     },
 
     // ---------------------------------------------------------------- 凋零：褪成灰色、爬滿枯萎的紋路
     withered: function (ch, lv) {
       var w = ch._wt || (ch._wt = []); if (w[lv]) return w[lv];
-      var src = ch.sheet, W = src.width, H = src.height, n = ch.cell || 16, c = mk(W, H), g = ctxOf(c), i, x, y, r = PA.Sprites.rng(97), vein = new Uint8Array(n * n), m, a, s;
-      var ds = [0, 0.6, 0.85, 1][lv], up = [0, 16, 26, 36][lv], cnt = Math.round((n > 24 ? 13 : (n > 16 ? 6 : 4)) * [0, 0.45, 0.8, 1.3][lv]);
-      for (i = 0; i < cnt; i++) {                      // 枯萎的紋路：從身體中間往外長的細枝，走幾步分一岔
-        a = r() * TAU; x = n / 2 + Math.cos(a) * n * 0.05; y = n / 2 + Math.sin(a) * n * 0.05;
-        for (s = 0; s < n * 0.5; s++) { x += Math.cos(a); y += Math.sin(a); a += (r() - 0.5) * 1.1; var vx = Math.round(x), vy = Math.round(y); if (vx < 0 || vy < 0 || vx >= n || vy >= n) break; vein[vy * n + vx] = 1; if (r() < 0.22) { m = a + (r() < 0.5 ? 1.2 : -1.2); var bx = Math.round(x + Math.cos(m)), by = Math.round(y + Math.sin(m)); if (bx >= 0 && by >= 0 && bx < n && by < n) vein[by * n + bx] = 1; } }
-      }
-      g.drawImage(src, 0, 0);
-      var img = g.getImageData(0, 0, W, H), d = img.data;
-      for (i = 0; i < d.length; i += 4) {
-        if (!d[i + 3]) continue;
-        var l = (d[i] * 0.3 + d[i + 1] * 0.55 + d[i + 2] * 0.15), dn = l < 22 ? 0.35 : 1, gx = l * 0.8 + up * dn, gy = l * 0.86 + (up + 5) * dn, gb = l * 0.8 + (up + 1) * dn, p = i >> 2, cx = (p % W) % n, cy = ((p / W) | 0) % n;
-        d[i] = d[i] + (gx - d[i]) * ds; d[i + 1] = d[i + 1] + (gy - d[i + 1]) * ds; d[i + 2] = d[i + 2] + (gb - d[i + 2]) * ds;
-        if (vein[cy * n + cx] && l > 30) { d[i] = 20 + l * 0.1; d[i + 1] = 28 + l * 0.12; d[i + 2] = 25 + l * 0.1; }
-        else if (cy > 0 && vein[(cy - 1) * n + cx] && l > 30) { d[i] = Math.min(255, d[i] * 1.16); d[i + 1] = Math.min(255, d[i + 1] * 1.2); d[i + 2] = Math.min(255, d[i + 2] * 1.16); }
-      }
-      g.putImageData(img, 0, 0);
+      var src = ch.sheet, W = src.width, H = src.height, n = ch.cell || 16, c = mk(W, H), g = ctxOf(c), img;
+      g.drawImage(src, 0, 0); img = g.getImageData(0, 0, W, H); fade(img.data, W, n, veinOf(n, lv), lv); g.putImageData(img, 0, 0);
+      return (w[lv] = c);
+    },
+    // 用到哪一格才算哪一格的角色圖（食腐者之王自己被凋零）：只褪那一格。f = lazySheet 的一格、n 格子邊長
+    witheredFrame: function (f, n, lv) {
+      var w = f.wt || (f.wt = []); if (w[lv]) return w[lv];
+      var c = mk(n, n), g = ctxOf(c), img = g.createImageData(n, n);
+      img.data.set(f.data); fade(img.data, n, n, once('vein' + n + ':' + lv, function () { return veinOf(n, lv); }), lv); g.putImageData(img, 0, 0);
       return (w[lv] = c);
     },
     // 凋零的人腳下：一圈枯掉的痕跡。(x, y) 腳邊、r 大小
@@ -561,7 +597,7 @@
         if (k.kind === 'doom') { j.push(function () { clockFace(k.radius); }, function () { blightTex(Math.round(k.radius * 0.92), 6, 1); }); [[168, 0], [160, 0], [150, 0], [150, 0.12], [150, 0.26]].forEach(function (a) { j.push(function () { skull(a[0], a[1], false); }); }); }
       });
     },
-    warmChar: function (ch) { if (!warmed || ch._wq || q() === 0) return; ch._wq = true; [1, 2, 3].forEach(function (lv) { jobs.push(function () { R.withered(ch, lv); }); }); },
+    warmChar: function (ch) { if (!warmed || ch.lazy || ch._wq || q() === 0) return; ch._wq = true; [1, 2, 3].forEach(function (lv) { jobs.push(function () { R.withered(ch, lv); }); }); },
 
     // ---------------------------------------------------------------- 角色本人
     /* 每一幀（updateVis）：身邊浮現又消散的亡魂、走過的地面枯萎、留下灰燼與骨屑 */
@@ -573,14 +609,14 @@
       if (d > 60) { v.rqx = x; v.rqy = y; }
       else if (d > 8) {
         v.rqx = x; v.rqy = y; v.rqN++;
-        if (marks.length < [24, 60, 110][q()]) marks.push({ x: x + rnd(-2, 2), y: y + 5 + rnd(-1, 2), R: 7 + (v.rqN % 3), seed: 1 + (v.rqN * 5) % 7, age: 0, dur: 2.6, al: 0.62 });
-        ash(x, y + 5, 6, 3, 2); if (v.rqN % 3 === 0) chips(x + rnd(-4, 4), y + 4, 1, 14);
+        if (marks.length < [24, 60, 110][q()]) marks.push({ x: x + rnd(-3, 3), y: y + 6 + rnd(-1, 2), R: 10 + (v.rqN % 3), seed: 1 + (v.rqN * 5) % 7, age: 0, dur: 2.6, al: 0.62 });
+        ash(x, y + 7, 11, 5, 2); if (v.rqN % 3 === 0) chips(x + rnd(-4, 4), y + 4, 1, 14);
       }
       if (t > v.rqG && q() > 0) {                      // 亡魂的輪廓：站著時多一點
-        v.rqG = t + rnd(0.35, 0.8) * (v.moving ? 1.5 : 1); var a = rnd(0, TAU), r = rnd(15, 25);
+        v.rqG = t + rnd(0.35, 0.8) * (v.moving ? 1.5 : 1); var a = rnd(0, TAU), r = rnd(22, 34);
         if (wraiths.length < 26 && seen(x, y)) wraiths.push({ x: x + Math.cos(a) * r, y: y + Math.sin(a) * r * 0.85, vx: Math.cos(a + 1.5) * 5, vy: -rnd(3, 9), age: 0, dur: rnd(1.3, 2.1), al: rnd(0.45, 0.75), f: Math.random() * 6 });
       }
-      if (Math.random() < 0.05) ash(x, y, 9, 7, 1);
+      if (Math.random() < 0.05) ash(x, y, 14, 12, 1);
     },
     // 蓄力中繞著他盤旋上升的亡魂：front = 繞到前面的那幾個（畫在人的上面），不然是後面的
     spiral: function (g, x, y, now, k, front) {
@@ -588,7 +624,7 @@
       for (i = 0; i < n; i++) {
         p = (now * 0.32 + i / n) % 1; var al = Math.min(1, p * 5) * Math.min(1, (1 - p) * 3) * (0.35 + 0.6 * k);
         for (j = 9; j >= 0; j--) {
-          var pj = p - j * 0.012; if (pj < 0) continue; a = i * 2.4 + pj * 9 + now * 0.6; r = (36 - 11 * pj) * (0.75 + 0.25 * k); X = x + Math.cos(a) * r; Y = y + Math.sin(a) * r * 0.66 - pj * 30 * (0.4 + 0.6 * k) + 6;
+          var pj = p - j * 0.012; if (pj < 0) continue; a = i * 2.4 + pj * 9 + now * 0.6; r = (42 - 11 * pj) * (0.75 + 0.25 * k); X = x + Math.cos(a) * r; Y = y + Math.sin(a) * r * 0.66 - pj * 30 * (0.4 + 0.6 * k) + 6;
           if ((Math.sin(a) >= 0) !== front) continue;
           g.globalAlpha = al * (1 - j / 11) * (front ? 0.85 : 0.75);
           if (j) { g.fillStyle = j < 4 ? G[2] : G[4]; px(g, X, Y, j < 5 ? 2 : 1, 1); } else { var im = tiny(0, i % 3 === 0); g.drawImage(im, Math.round(X) - (im.width >> 1), Math.round(Y) - (im.height >> 1)); }
@@ -599,28 +635,48 @@
     // 角色圖下面：蓄力時腳下的法陣和繞到後面的亡魂
     under: function (g, x, y, now, wk) {
       if (wk > 0) {
-        g.globalAlpha = 0.25 * wk; g.fillStyle = INK; pdisc(g, x, y + 4, 36); g.globalAlpha = 0.35 + 0.5 * wk; circle(g, x, y + 4, 20 + 18 * ease(wk), now * 0.7, G[2], G[4], q() === 0); g.globalAlpha = 1;
+        g.globalAlpha = 0.25 * wk; g.fillStyle = INK; pdisc(g, x, y + 4, 42); g.globalAlpha = 0.35 + 0.5 * wk; circle(g, x, y + 4, 26 + 18 * ease(wk), now * 0.7, G[2], G[4], q() === 0); g.globalAlpha = 1;
         R.spiral(g, x, y, now, wk, false);
       }
     },
-    // 角色圖上面：杖頂的魂火（明滅）、蓄力時繞到前面的亡魂。(tx, ty) = 杖頂；cast = 剛施法的程度 0 ~ 1、wk 蓄力 0 ~ 1
-    over: function (g, x, y, tx, ty, now, cast, wk, id) {
-      var br = 0.6 + 0.32 * Math.sin(now * 1.9 + id) + 0.1 * Math.sin(now * 13 + id * 2), h = 7 + 4 * br + 5 * cast + 9 * wk, w = 1.5 + 0.8 * br + 1.2 * cast + 1.6 * wk;
-      g.globalAlpha = 0.22 + 0.2 * br + 0.2 * cast + 0.2 * wk; g.fillStyle = FIRE[2]; halo(g, tx, ty - 2, 5 + 2 * br + 3 * cast + 5 * wk);
+    /*
+     * 角色圖上面：杖頂的魂火（明滅，火裡隱約浮現人臉）、髮絲間的目光、施法那隻手上的灰、蓄力時繞到前面的亡魂。
+     * f = 現在畫的那一格（位置都在裡面）、(kx, ky) = 那一格的左上角畫在哪裡；cast = 剛施法的程度 0 ~ 1、wk 蓄力 0 ~ 1
+     */
+    over: function (g, x, y, kx, ky, f, now, cast, wk, id) {
+      var tx = kx + f.tip[0], ty = ky + f.tip[1], br = 0.6 + 0.32 * Math.sin(now * 1.9 + id) + 0.1 * Math.sin(now * 13 + id * 2), h = 11 + 4 * br + 5 * cast + 8 * wk, w = 2.7 + 0.7 * br + 1.2 * cast + 1.4 * wk, i, e, k;
+      g.globalAlpha = 0.2 + 0.18 * br + 0.2 * cast + 0.2 * wk; g.fillStyle = FIRE[2]; halo(g, tx, ty - 3, 7 + 2 * br + 3 * cast + 5 * wk);
       g.globalAlpha = Math.min(1, 0.7 + 0.35 * br + cast + wk); flame(g, tx, ty + 2, h, w, now, id);
+      // 人臉：平常每隔幾秒才慢慢浮現一次又散掉；蓄力、施法的時候一直都在，張嘴哀嚎
+      k = Math.sin(now * 0.75 + id * 1.7); face(g, tx, ty + 2, Math.max(clamp01((k + 0.1) * 1.4) * 0.75, cast > 0 ? 0.5 + cast : 0, wk > 0 ? 0.6 + wk : 0), Math.max(cast, wk * (0.6 + 0.4 * Math.sin(now * 9))), now + id);
+      // 目光：平常藏在頭髮後面，偶爾透出來一下（中間眨一次）；蓄力、施法時一直亮著
+      k = (now * 0.19 + id * 0.37) % 1; k = k < 0.3 ? clamp01(Math.sin(k / 0.3 * Math.PI) * 2.2) * (k > 0.17 && k < 0.185 ? 0 : 1) * 0.8 : 0; k = Math.max(k, Math.min(1, cast * 1.6), wk > 0 ? 0.7 + 0.3 * wk : 0);
+      if (k > 0.05) for (i = 0; i < 2; i++) {
+        e = f.eyes[i]; g.globalAlpha = 0.3 * k; g.fillStyle = FIRE[2]; g.fillRect(kx + e[0] - 1, ky + e[1], 3, 1); g.fillRect(kx + e[0], ky + e[1] - 1, 1, 3);
+        g.globalAlpha = 0.9 * k; g.fillStyle = cast + wk > 0.3 ? FIRE[0] : FIRE[1]; g.fillRect(kx + e[0], ky + e[1], 1, 1);
+      }
       g.globalAlpha = 1;
-      if (Math.random() < 0.08 + 0.4 * (cast + wk)) pt(2, tx + rnd(-1, 1), ty - 2, rnd(-6, 6), -rnd(8, 20), rnd(0.3, 0.6), G[1 + (Math.random() * 3 | 0)], 0);
+      if (Math.random() < 0.08 + 0.4 * (cast + wk)) pt(2, tx + rnd(-2, 2), ty - 3, rnd(-6, 6), -rnd(8, 20), rnd(0.3, 0.6), G[1 + (Math.random() * 3 | 0)], 0);
+      if ((cast > 0.35 || wk > 0) && Math.random() < 0.35) pt(0, kx + f.lh[0] + rnd(-2, 2), ky + f.lh[1] + rnd(-2, 2), rnd(-8, 8), rnd(-16, 2), rnd(0.4, 0.8), G[1 + (Math.random() * 3 | 0)], 0);      // 施法的左手：指間飄出來的灰
       if (wk > 0) R.spiral(g, x, y, now, wk, true);
+    },
+    /*
+     * 動作 act 做到第 sec 秒的時候，那個部位在世界裡的位置（事件剛到、還沒畫到新動作的那一刻用）：what = 'tip' 杖頂的火、'lh' 左手、'rh' 握杖的手、'head'。
+     * (x, y) = 人的位置、aim = 面向。漂浮的 3 px 算在裡面
+     */
+    spot: function (x, y, aim, act, sec, what) {
+      var C = PA.Carrion, p = C.anchors(((Math.round(aim / (Math.PI / 4)) % 8) + 8) % 8, C.poseAt(act, sec))[what];
+      return { x: Math.round(x) - C.AX + p[0], y: Math.round(y) - C.AY - 3 + p[1] - (what === 'tip' ? 3 : 0) };
     },
     // 自己死亡：長袍塌落（圖在 corpse() 裡一格一格換），體內的亡魂一次全部衝上天空
     kingFall: function (x, y) {
       var i, n = [10, 20, 30][q()], a;
-      marks.push({ x: x, y: y + 2, R: 26, seed: 3, age: 0, dur: 7.5, al: 0.85 });
-      circles.push({ x: x, y: y + 2, r: 34, age: 0, dur: 0.9, spin: 2, c: G[2], c2: G[4] });
-      FX.ring(x, y, 4, 40, 0.5, G[2]); FX.ring(x, y, 3, 26, 0.7, G[4]);
+      marks.push({ x: x, y: y + 2, R: 32, seed: 3, age: 0, dur: 7.5, al: 0.85 });
+      circles.push({ x: x, y: y + 2, r: 42, age: 0, dur: 0.9, spin: 2, c: G[2], c2: G[4] });
+      FX.ring(x, y, 4, 48, 0.5, G[2]); FX.ring(x, y, 3, 32, 0.7, G[4]);
       if (!seen(x, y)) return;
-      pillars.push({ x: x, y: y + 2, w: 9, h: 190, age: 0, dur: 1.5 });
-      for (i = 0; i < n; i++) { a = rnd(0, TAU); soul({ x: x + Math.cos(a) * rnd(0, 9), y: y + Math.sin(a) * rnd(0, 7), vx: Math.cos(a) * rnd(6, 46), vy: -rnd(30, 90), ay: -rnd(90, 190), drag: 1.1, dur: rnd(1, 1.7), delay: i < 6 ? 0 : rnd(0, 0.55), len: rnd(14, 26), s: i % 3 === 0 ? 2 : 1, tone: i % 4 === 3 ? 1 : 0, wa: rnd(1, 4), wf: rnd(4, 8) }); }
+      pillars.push({ x: x, y: y + 2, w: 11, h: 190, age: 0, dur: 1.5 });
+      for (i = 0; i < n; i++) { a = rnd(0, TAU); soul({ x: x + Math.cos(a) * rnd(0, 13), y: y + Math.sin(a) * rnd(0, 11), vx: Math.cos(a) * rnd(6, 46), vy: -rnd(30, 90), ay: -rnd(90, 190), drag: 1.1, dur: rnd(1, 1.7), delay: i < 6 ? 0 : rnd(0, 0.55), len: rnd(14, 26), s: i % 3 === 0 ? 2 : 1, tone: i % 4 === 3 ? 1 : 0, wa: rnd(1, 4), wf: rnd(4, 8) }); }
       for (i = 0; i < 5; i++) wraiths.push({ x: x + rnd(-18, 18), y: y + rnd(-10, 8), vx: rnd(-6, 6), vy: -rnd(34, 60), age: 0, dur: rnd(1, 1.6), al: 0.9, f: i });
       mist(x, y, 8, 46, 2, 1, 1.1); mist(x, y, 5, 24, 2, 2, 1.3); ash(x, y, 14, 10, 26, true); chips(x, y, 8, 70);
     },
@@ -630,11 +686,12 @@
      */
     corpse: function (g, c, now, ch, img) {
       var x = Math.round(c.x), y = Math.round(c.y), age = now - c.t;
-      if (ch && ch.tip) {
-        var P = PA.Carrion.POSE, f = Math.min(5, Math.floor(age / 0.085)), dir = ((Math.round((c.ang + Math.PI) / (Math.PI / 4)) % 8) + 8) % 8, n = ch.cell;
-        g.fillStyle = 'rgba(10,8,16,0.35)'; g.fillRect(x - 9, y + 8, 19, 3);
-        if (c.ash) { dissolve(g, ch.sheet, (P.FALL + f) * n, dir * n, n, n, x - ch.ax, y - ch.ay, clamp01((now - c.ash - 0.1) / 0.6), [G[4], 0.6]); ashPile(g, x, y, clamp01((now - c.ash) / 0.4)); }
-        else g.drawImage(ch.sheet, (P.FALL + f) * n, dir * n, n, n, x - ch.ax, y - ch.ay, n, n);
+      if (ch && ch.lazy) {
+        var C = PA.Carrion, p = C.poseAt('FALL', age), dir = ((Math.round((c.ang + Math.PI) / (Math.PI / 4)) % 8) + 8) % 8, f = ch.frame(dir, p < 0 ? C.POSE.HEAP : p), n = ch.cell;
+        if (p >= 0) ch.ahead(dir, p);
+        g.fillStyle = 'rgba(10,8,16,0.3)'; g.fillRect(x - 13, y + 10, 27, 8);
+        if (c.ash) { dissolve(g, f.img, 0, 0, n, n, x - ch.ax, y - ch.ay, clamp01((now - c.ash - 0.1) / 0.6), [G[4], 0.6]); ashPile(g, x, y, clamp01((now - c.ash) / 0.4)); }
+        else g.drawImage(f.img, x - ch.ax, y - ch.ay);
         return true;
       }
       if (c.ash) {

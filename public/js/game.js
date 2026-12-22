@@ -245,7 +245,12 @@
     c = corpses[best]; state.corpseN--; corpses[best] = corpses[state.corpseN]; corpses[state.corpseN] = c;
     var cc = PA.CHARACTERS.at(c.ch || 0), sp = c.ash ? 0 : (c.push || 7) * (function (k) { return k * (2 - k); })(Math.min(1, (nowS() - c.t) / 0.25));      // 屍體被打飛了多遠（和 render.js 畫的位置一樣）
     if (c.ash) return null;                               // 已經化成灰的（即死年）：只剩魂絲
-    return { img: PA.Sprites.corpse(c.color, c.ch), x: c.x + (cc.look.souls ? 0 : Math.cos(c.ang) * sp), y: c.y + (cc.look.souls ? 0 : Math.sin(c.ang) * sp), ang: cc.look.souls ? 0 : c.ang };
+    if (cc.look.souls) {                                  // 食腐者之王自己的屍體：照地上那一攤的方向（和 requiem.js 的 corpse 一樣）複製一張
+      var kh = PA.Sprites.char(c.color, c.ch), ki = PA.Sprites.mk(kh.cell, kh.cell);
+      PA.Sprites.ctxOf(ki).drawImage(kh.frame(((Math.round((c.ang + Math.PI) / (Math.PI / 4)) % 8) + 8) % 8, PA.Carrion.POSE.HEAP, true).img, 0, 0);
+      return { img: ki, x: c.x, y: c.y, ang: 0 };
+    }
+    return { img: PA.Sprites.corpse(c.color, c.ch), x: c.x + Math.cos(c.ang) * sp, y: c.y + Math.sin(c.ang) * sp, ang: c.ang };
   }
   // 被即死年直接處死的人：把那個人最新的一具屍體標成「化成灰」，停在原地（不再往外滑）。回傳屍體（找不到 = null）
   function ashCorpse(who, t) {
@@ -803,7 +808,9 @@
         if (e[6] === 3 && list) { v.volT = t; v.volA = list[1] || 0; }
         if (quiet || !Wp || !list) break;
         var a0 = list[1], kick = Wp.kick || 2, big = Wp.sniper ? 4 : (Wp.pellets > 1 ? 3 : (kick >= 3 ? 2 : 1));
-        for (var i = 0; i < list.length; i += 2) { var vb = FX.addBullet(list[i], id, wi, x, y - (skp ? 14 : 0), list[i + 1], byShade); if (vb && skp) { vb.sp = skp.speed; vb.max = skp.range; } }
+        for (var i = 0; i < list.length; i += 2) { var vb = FX.addBullet(list[i], id, wi, x, y - (skp ? 14 : 0), list[i + 1], byShade); if (vb && skp) { vb.sp = skp.speed; vb.max = skp.range; }
+          if (vb) { vb.hx = vb.hy = undefined; if (Wp.bolt && PA.Requiem) { var bh = PA.Requiem.spot(x, y, a0, v.kMv ? 'BOLT_MOVE' : 'BOLT', 0, 'tip'); vb.hx = bh.x - vb.x; vb.hy = bh.y - vb.y; } }      // 食腐者之王的法術：看起來從杖頂飛出來（requiem.js 的 bolt）
+        }
         if (e[6] === 3) {                                  // 環列儀仗的一輪：身邊一圈血光
           FX.pikeVolley(x, y, list);
           Audio.play('shot', x, y, wi, id === me ? 0.9 : 0.6); Audio.play('swing', x, y, 50, 0.5);
@@ -823,7 +830,7 @@
           break;
         }
         if (Wp.bolt) {                                     // 食腐者之王的法術：杖頂竄出魂火，沒有火光和彈殼
-          if (PA.Requiem) PA.Requiem.muzzle(x + Math.cos(a0) * 17 - Math.sin(a0) * 5, y + Math.sin(a0) * 17 + Math.cos(a0) * 5 - 3, a0);
+          if (PA.Requiem) { var mz = PA.Requiem.spot(x, y, a0, v.kMv ? 'BOLT_MOVE' : 'BOLT', 0, 'tip'); PA.Requiem.muzzle(mz.x, mz.y, a0); }
           Audio.play('shot', x, y, wi, id === me ? 0.8 : 0.6);
           if (id === me) FX.shake(0.6, 0.06);
           break;
@@ -1052,13 +1059,14 @@
             else Audio.play('charged', p.x, p.y, undefined, id === me ? 0.9 : 0.6);                 // 恐懼、靈線的大特效在 dr / lk 事件（以位置為準）
             if (id === me) FX.shake(ck.kind === 'firewave' ? 4 : 2.5, 0.2);
           } else if (ck.kind === 'rite') {                   // 莊嚴儀式（V0.9.1）：蓄力完成，杖往下一頓（祭壇立起來的大特效在 al 事件，以祭壇的位置為準）
-            v.castT = t; FX.ring(p.x, p.y, 4, 26, 0.35, PA.Requiem.G[1]); FX.ring(p.x, p.y, 30, 6, 0.4, PA.Requiem.G[3]);
+            v.castT = t; v.castKind = 'rite'; FX.ring(p.x, p.y, 4, 34, 0.35, PA.Requiem.G[1]); FX.ring(p.x, p.y, 38, 8, 0.4, PA.Requiem.G[3]);
             if (id === me) FX.shake(3, 0.2);
           } else if (ck.kind === 'blight' || ck.kind === 'doom') {      // 侵蝕風暴、即死年（V0.9.1）：杖往前一刺，落點的特效；之後照伺服器的清單畫（FX.drawZones）
             var ctx2 = e[6] === undefined ? p.x : e[6], cty2 = e[7] === undefined ? p.y : e[7];
-            v.castT = t;
-            if (ck.kind === 'blight') { PA.Requiem.stormCall(p.x, p.y, ctx2, cty2, ck.radius); Audio.play('smoke', ctx2, cty2); Audio.play('charged', p.x, p.y, undefined, id === me ? 0.7 : 0.4); }
-            else { PA.Requiem.doomCall(p.x, p.y, ctx2, cty2, ck.radius); Audio.play('chargebig', ctx2, cty2, undefined, 0.9); Audio.play('focus', ctx2, cty2, undefined, 0.6); if (id !== me && nearCam(ctx2, cty2, ck.radius + 80)) Audio.play('warn'); }
+            v.castT = t; v.castKind = ck.kind;
+            var hnd = PA.Requiem.spot(p.x, p.y, ent ? ent.aim : 0, ck.kind === 'blight' ? 'BLIGHT' : 'DOOM', 0.12, 'lh');      // 從施法的那隻手
+            if (ck.kind === 'blight') { PA.Requiem.stormCall(hnd.x, hnd.y + 4, ctx2, cty2, ck.radius); Audio.play('smoke', ctx2, cty2); Audio.play('charged', p.x, p.y, undefined, id === me ? 0.7 : 0.4); }
+            else { PA.Requiem.doomCall(hnd.x, hnd.y, ctx2, cty2, ck.radius); Audio.play('chargebig', ctx2, cty2, undefined, 0.9); Audio.play('focus', ctx2, cty2, undefined, 0.6); if (id !== me && nearCam(ctx2, cty2, ck.radius + 80)) Audio.play('warn'); }
             if (id === me) FX.shake(ck.kind === 'doom' ? 4 : 2.5, 0.2);
           } else if (ck.kind === 'onslaught') {              // 超速進擊（V0.7.2）：盾前炸開一圈冰藍；之後盾面的光和氣流看旗標（render.js、updateVis）
             FX.onslaught(p.x, p.y, ent ? ent.aim : 0);

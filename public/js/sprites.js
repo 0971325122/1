@@ -909,8 +909,9 @@
    * white = 全白的剪影（受擊閃白）；dark = 黑影的樣子（整個人塗黑、邊緣一圈紫光：衝刺的殘影、暗黑強襲的連擊）。
    */
   function genTallSheet(look) {
+    if (look.head === 'veil' && PA.Carrion) return lazySheet(look);
     var hl = look.head === 'headless' && !!PA.Rider;      // 無頭騎士（V0.11，public/js/rider.js）：同一張圖集裡有走路和騎馬兩組姿勢；黑影的邊是幽藍的
-    var T = (look.head === 'veil' && PA.Carrion ? PA.Carrion : (hl ? PA.Rider : PA.Tall)).build(look), n = T.cell, total = T.w * T.h, i, x, y, k;
+    var T = (hl ? PA.Rider : PA.Tall).build(look), n = T.cell, total = T.w * T.h, i, x, y, k;
     var sheet = mk(T.w, T.h), g = ctxOf(sheet), img = g.createImageData(T.w, T.h), d = img.data;
     var white = mk(T.w, T.h), gw = ctxOf(white), wimg = gw.createImageData(T.w, T.h), wd = wimg.data;
     var dark = mk(T.w, T.h), gd = ctxOf(dark), dimg = gd.createImageData(T.w, T.h), dd = dimg.data;
@@ -924,7 +925,7 @@
       else { dd[k] = edge ? 138 : 14; dd[k + 1] = edge ? 92 : 10; dd[k + 2] = edge ? 200 : 24; dd[k + 3] = 255; }
     }
     g.putImageData(img, 0, 0); gw.putImageData(wimg, 0, 0); gd.putImageData(dimg, 0, 0);
-    return { sheet: sheet, white: white, dark: dark, cell: n, tall: true, ax: T.ax, ay: T.ay, up: T.up || 0, ring: T.ring || 15, cig: T.cig, head: T.head, tip: T.tip, poses: T.poses, info: T.info || null, rider: hl };
+    return { sheet: sheet, white: white, dark: dark, cell: n, tall: true, ax: T.ax, ay: T.ay, up: T.up || 0, ring: T.ring || 15, cig: T.cig, head: T.head, poses: T.poses, info: T.info || null, rider: hl };
   }
 
   /*
@@ -997,17 +998,81 @@
   }
 
   /*
-   * 食腐者之王（48×48 的俯視圖，public/js/carrion.js）的屍體與倒地：直接剪角色圖裡「長袍塌落」的那幾格（朝右）——
-   * 屍體 = 只剩一攤空袍子和長髮；倒地（被壓制）= 塌到一半，還看得出人形。30×30，繪製時照中心旋轉
+   * 食腐者之王（64×64 的俯視圖，public/js/carrion.js）的屍體與倒地：直接剪角色圖裡「長袍塌落」的那幾格（朝右）——
+   * 屍體 = 只剩一攤空袍子和長髮；倒地（被壓制）= 塌到一半，還看得出人形。52×52，繪製時照中心旋轉
    */
-  function genVeilDown(colorIdx, look, frame) {
-    var sh = PA.Sprites.char(colorIdx, PA.CHARACTERS.get('carrion').idx), n = sh.cell, c = mk(30, 30), P = PA.Carrion.POSE;
-    ctxOf(c).drawImage(sh.sheet, (P.FALL + frame) * n + sh.ax - 15, sh.ay - 15, 30, 30, 0, 0, 30, 30);
+  function genVeilDown(colorIdx, look, pose) {
+    var sh = PA.Sprites.char(colorIdx, PA.CHARACTERS.get('carrion').idx), c = mk(52, 52);
+    ctxOf(c).drawImage(sh.frame(0, pose, true).img, 26 - sh.ax, 26 - sh.ay);
     return c;
+  }
+
+  /*
+   * 食腐者之王的角色圖（64×64、8 個方向 × 一百多格，V0.9.5 之後重畫）：一次全部算完要一秒多，畫面會整個停住，
+   * 所以不做整張圖集，用到哪一格才算那一格（一格 1 ~ 2 毫秒，慢的手機大約十倍），算好的留著下次直接貼。
+   *   frame(方向, 姿勢, 一定要)  → { img 64×64 的 canvas, solid, tip / eyes / head / lh / rh 那一格裡的位置 }
+   *       算圖的時間記帳：每一幀畫面還 SPEND 毫秒，還沒還完就先用同方向、最接近的一格頂著（位置也跟著那一格，特效不會歪掉），還完了再算下一格。
+   *       所以平均下來每一幀只多花 SPEND 毫秒——電腦上幾乎每一幀都算得了一格，慢十倍的手機大約八幀算一格
+   *   ahead(方向, 姿勢)          → 同一個動作接下來的幾格先排隊
+   *   tick()                     → render.js 每一幀叫一次：還帳；沒欠的時候從隊伍裡算一格
+   *   white(那一格)              → 全白的剪影（受擊閃白）；共用同一張小畫布，拿到馬上畫
+   * 最多留 KEEP 格（一格 16 KB），太久沒用到的丟掉、畫布拿去重用。
+   */
+  var lazies = [];
+  function lazySheet(look) {
+    var T = PA.Carrion, n = T.CELL, PN = T.POSES, KEEP = 560, SPEND = 1.5, slot = [], count = 0, clock = 0, debt = 0, queue = [], pool = [], wc = null, wg = null, wi = null;
+    var stat = { made: 0, ms: 0, max: 0, near: 0, drop: 0 };
+    function ms() { return typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now(); }
+    function make(k) {
+      var t0 = ms(), dir = Math.floor(k / PN), pose = k % PN, f = T.frame(look, dir, pose), an = T.anchors(dir, pose), c = pool.pop() || mk(n, n), g = ctxOf(c), im = g.createImageData(n, n), t;
+      im.data.set(f.data); g.putImageData(im, 0, 0);
+      if (count >= KEEP) evict();
+      slot[k] = { img: c, data: f.data, solid: f.solid, tip: an.tip, eyes: an.eyes, head: an.head, lh: an.lh, rh: an.rh, dir: dir, pose: pose, used: clock }; count++;
+      t = ms() - t0; debt += t; stat.made++; stat.ms += t; if (t > stat.max) stat.max = t;
+      return slot[k];
+    }
+    // 滿了：丟掉最久沒用到的四分之一
+    function evict() {
+      var list = [], k, i; for (k in slot) if (slot[k]) list.push([slot[k].used, +k]);
+      list.sort(function (a, b) { return a[0] - b[0]; });
+      for (i = 0; i < KEEP >> 2 && i < list.length; i++) { if (list[i][0] >= clock - 1) break; pool.push(slot[list[i][1]].img); slot[list[i][1]] = null; count--; stat.drop++; }
+      if (pool.length > 24) pool.length = 24;
+    }
+    function act(pose) { for (var a in T.ACTS) if (pose >= T.ACTS[a].at && pose < T.ACTS[a].at + T.ACTS[a].n) return T.ACTS[a]; return null; }
+    function near(dir, pose) {
+      var a = act(pose), i, f; for (i = 1; i < a.n; i++) { f = slot[dir * PN + a.at + (pose - a.at + a.n - i) % a.n]; if (f) return f; }
+      return slot[dir * PN + T.POSE.IDLE] || slot[dir * PN + T.POSE.MOVE] || null;
+    }
+    var sh = {
+      cell: n, tall: true, lazy: true, ax: T.AX, ay: T.AY, up: T.UP, ring: T.RING, poses: PN, stat: stat,
+      frame: function (dir, pose, must) {
+        var k = dir * PN + pose, f = slot[k];
+        if (!f) { if (!must && debt > 0 && (f = near(dir, pose))) stat.near++; else f = make(k); }
+        f.used = clock; return f;
+      },
+      ahead: function (dir, pose) {
+        var a = act(pose), i, k; if (queue.length > 40) return;
+        for (i = 1; i <= 3; i++) { k = dir * PN + a.at + (pose - a.at + i) % a.n; if (!slot[k] && queue.indexOf(k) < 0) queue.unshift(k); }
+      },
+      tick: function () {
+        clock++; debt = Math.max(0, debt - SPEND);
+        while (!debt && queue.length) { var k = queue.shift(); if (!slot[k]) { make(k); break; } }
+      },
+      white: function (f) {
+        if (!wc) { wc = mk(n, n); wg = ctxOf(wc); wi = wg.createImageData(n, n); wi.data.fill(255); }
+        for (var i = 0, d = wi.data; i < n * n; i++) d[i * 4 + 3] = f.solid[i] ? 255 : 0;
+        wg.putImageData(wi, 0, 0); return wc;
+      }
+    };
+    // 場上一出現就先排：每個方向各一格站著、移動、普攻（轉身、出手時至少有一格可以頂）
+    ['BOLT_MOVE', 'BOLT', 'MOVE', 'IDLE'].forEach(function (a) { for (var d = 0; d < 8; d++) queue.push(d * PN + T.POSE[a]); });
+    queue.reverse();
+    lazies.push(sh);
+    return sh;
   }
   // 屍體（頭朝右，繪製時再旋轉）
   function genCorpse(colorIdx, look) {
-    if (look && look.head === 'veil' && look.tall) return genVeilDown(colorIdx, look, 5);
+    if (look && look.head === 'veil' && look.tall) return genVeilDown(colorIdx, look, PA.Carrion.POSE.HEAP);
     var col = PLAYER_COLORS[colorIdx % 16], c = mk(20, 14), g = ctxOf(c), lc = lookColors(colorIdx, look || {});
     var skin = lc.skin;
     function r(x, y, w, h, f) { g.fillStyle = f; g.fillRect(x, y, w, h); }
@@ -1065,7 +1130,7 @@
 
   // 被壓制倒地（還活著）：跟屍體同一個身形，但沒有血泊，雙手抱頭
   function genDowned(colorIdx, look) {
-    if (look && look.head === 'veil' && look.tall) return genVeilDown(colorIdx, look, 2);
+    if (look && look.head === 'veil' && look.tall) return genVeilDown(colorIdx, look, PA.Carrion.POSE.DOWN);
     var col = PLAYER_COLORS[colorIdx % 16], c = mk(20, 14), g = ctxOf(c), lc = lookColors(colorIdx, look || {});
     var skin = lc.skin;
     function r(x, y, w, h, f) { g.fillStyle = f; g.fillRect(x, y, w, h); }
@@ -1191,7 +1256,7 @@
     list[45] = { img: pix(['....oooo..', '..ooAAaXo.', 'oooAAAoo..', 'oaAAAAAaXo', 'oooAAAoo..', '..ooAAaXo.', '....oooo..'], WP), px: 1, py: 3, hold: 3, len: 8 };
     // 46 抓撓（特殊感染者，V0.9）：灰白的手，又長又尖的指甲
     list[46] = { img: pix(['....ooooo.', '.oooJjSSo.', 'ojjjoooo..', 'oJjjjjSSXo', 'ojjjoooo..', '.oooJjSSo.', '....ooooo.'], WP), px: 1, py: 3, hold: 3, len: 8 };
-    // 47 法術（食腐者之王）：一根扭曲的黑杖（一節一節扭著），杖頂彎成一個鉤，裡面一團往上竄的灰綠色魂火。拿在手上的樣子畫在 48×48 的角色圖裡，這張只給武器欄、圖鑑和擊殺訊息用
+    // 47 法術（食腐者之王）：一根扭曲的黑杖（一節一節扭著），杖頂彎成一個鉤，裡面一團往上竄的灰綠色魂火。拿在手上的樣子畫在 64×64 的角色圖裡，這張只給武器欄、圖鑑和擊殺訊息用
     list[47] = { img: pix([
       '...............oooooo....',
       '..............oxxixxo....',
@@ -1446,9 +1511,14 @@
   }
   // 角色的小頭像（16×16，面向下方的站姿；外套用第一個玩家顏色）：配置摘要、圖鑑用
   var portraitCache = {};
-  // 靜止的魂火（食腐者之王杖頂那一團，遊戲裡是 requiem.js 一幀一幀畫的）：(x, y) 火的底、k 放大倍率
-  function stillFlame(g, x, y, k) {
-    [[-1, -1, 3, 2, '#869e8b'], [-1, -3, 3, 2, '#aebfae'], [0, -5, 1, 2, '#869e8b'], [1, -4, 1, 1, '#5f7868'], [0, -2, 1, 2, '#eef0e4'], [0, 0, 1, 1, '#d4dccb']].forEach(function (r) { g.fillStyle = r[4]; g.fillRect(x + r[0] * k, y + r[1] * k, r[2] * k, r[3] * k); });
+  // 食腐者之王的即時特效（魂火、火裡的人臉、髮絲間的目光）在靜止的圖上也要有：f = 那一格、(x, y) 那一格左上角畫在哪裡、k 放大倍率
+  function stillKing(g, f, x, y, k) {
+    function r(rx, ry, w, h, c, a) { g.globalAlpha = a || 1; g.fillStyle = c; g.fillRect(x + rx * k, y + ry * k, w * k, h * k); g.globalAlpha = 1; }
+    var tx = f.tip[0], ty = f.tip[1];
+    [[-1, 1, 3, 1, '#5f7868'], [-2, 0, 5, 1, '#869e8b'], [-3, -3, 7, 3, '#869e8b'], [-2, -5, 6, 2, '#869e8b'], [-2, -7, 4, 2, '#869e8b'], [-1, -9, 2, 2, '#5f7868'], [0, -11, 1, 2, '#5f7868'],
+      [-2, -3, 5, 3, '#aebfae'], [-1, -5, 4, 2, '#aebfae'], [-1, -7, 2, 2, '#aebfae'], [-1, 0, 3, 1, '#aebfae'], [-1, -3, 3, 3, '#d4dccb'], [0, -5, 2, 2, '#d4dccb']].forEach(function (q) { r(tx + q[0], ty + q[1], q[2], q[3], q[4]); });
+    r(tx - 1, ty - 3, 1, 1, '#28362f'); r(tx + 1, ty - 3, 1, 1, '#28362f'); r(tx, ty - 1, 1, 1, '#40544a');      // 火裡的臉
+    f.eyes.forEach(function (e) { r(e[0] - 1, e[1], 3, 1, '#869e8b', 0.35); r(e[0], e[1], 1, 1, '#d4dccb'); });
   }
   // 靜止的幽藍火（無頭騎士頸部的斷口，遊戲裡是 wildhunt.js 一幀一幀畫的）：(x, y) 火的根、k 放大倍率
   function stillBlue(g, x, y, k) {
@@ -1465,8 +1535,17 @@
         return (portraitCache[charId] = c);
       }
       c = mk(24, 24); g = ctxOf(c);
+      if (sh.lazy) {                                     // 食腐者之王（64 格）：取頭那一塊，修成一顆頭的輪廓——骨刺冠、垂下來的長髮、髮絲間的目光（圖示很小，目光畫大一點才認得出來）
+        var kf = sh.frame(2, 0, true), kx = 12 - kf.head[0], ky = 9 - kf.head[1], px, py, w;
+        for (py = 0; py < 24; py++) {
+          w = py < 9 ? Math.sqrt(Math.max(0, 81 - (py - 9) * (py - 9))) : 9 - (py - 9) * 0.3 + ((py * 5) % 3 - 1); if (w <= 0.5) continue;
+          for (px = Math.ceil(12 - w); px < 12 + w; px++) { g.fillStyle = '#0a0e0d'; g.fillRect(px, py, 1, 1); }
+          g.drawImage(kf.img, Math.ceil(12 - w) + 1 - kx, py - ky, Math.max(1, Math.floor(w * 2) - 2), 1, Math.ceil(12 - w) + 1, py, Math.max(1, Math.floor(w * 2) - 2), 1);
+        }
+        [[7, 15], [14, 15]].forEach(function (e) { g.fillStyle = '#5f7868'; g.fillRect(e[0] - 1, e[1], 5, 2); g.fillStyle = '#d4dccb'; g.fillRect(e[0], e[1], 3, 1); g.fillRect(e[0] + 1, e[1] + 1, 1, 1); });
+        return (portraitCache[charId] = c);
+      }
       g.drawImage(sh.sheet, sh.ax - 12, 2 * n + sh.ay - 12, 24, 24, 0, 0, 24, 24);
-      if (sh.tip) stillFlame(g, sh.tip[2][0][0] - sh.ax + 12, sh.tip[2][0][1] - sh.ay + 12, 1);
       if (sh.rider && sh.head) stillBlue(g, sh.head[2][0][0] - sh.ax + 12, sh.head[2][0][1] - sh.ay + 12, 1);
       return (portraitCache[charId] = c);
     }
@@ -1498,6 +1577,12 @@
     var g = canvas.getContext('2d'), Wc = canvas.width, Hc = canvas.height, C = PA.CHARACTERS;
     var ch = C ? C.get(charId) : null, sh = PA.Sprites.char(colorIdx || 0, ch ? ch.idx : 0, lv || 0), sheet = sh.sheet, n = sh.cell || S;
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, Wc, Hc); g.imageSmoothingEnabled = false;
+    if (sh.lazy) {                                       // 食腐者之王（64 格）：整格都有東西（枯枝伸到邊上），照整格算倍率才不會被框切掉
+      var ks = scale || Math.max(1, Math.floor(Math.min(Wc, Hc) / n)), sf = sh.frame(dir === undefined ? 2 : dir, pose || 0, true), sx = (Wc - n * ks) >> 1, sy0 = (Hc - n * ks) >> 1;
+      g.fillStyle = 'rgba(10,8,16,0.3)'; g.fillRect((Wc >> 1) - 14 * ks, (Hc >> 1) + 9 * ks, 28 * ks, 6 * ks);
+      g.drawImage(sf.img, 0, 0, n, n, sx, sy0, n * ks, n * ks); stillKing(g, sf, sx, sy0, ks);
+      return;
+    }
     if (sh.tall) {                                       // 高個子角色（48 格，俯視）：站著大約是 20×29（連鬃毛），照框的大小挑整數倍，身體正中間對著框的正中間
       var kt, fx, fy;
       if (sh.knight) {                                   // 半人馬重甲騎士（V0.9.5，俯視，連巨錘一起畫）：sh.span / sh.mid = 整個人大約佔多大、身體中段在格子裡的高度
@@ -1513,7 +1598,6 @@
         g.fillStyle = 'rgba(10,8,16,0.38)'; g.fillRect((Wc - 15 * kt) >> 1, (Hc >> 1) + 7 * kt, 15 * kt, 4 * kt);
       }
       g.drawImage(sheet, (pose || 0) * n, (dir === undefined ? 2 : dir) * n, n, n, fx, fy, n * kt, n * kt);
-      if (sh.tip) { var tp = sh.tip[dir === undefined ? 2 : dir][pose || 0]; stillFlame(g, fx + tp[0] * kt, fy + tp[1] * kt, kt); }
       if (sh.rider && sh.head) { var np = sh.head[dir === undefined ? 2 : dir][pose || 0]; if (np) stillBlue(g, fx + np[0] * kt, fy + np[1] * kt, kt); }
       return;
     }
@@ -1677,6 +1761,8 @@
     corpse: function (colorIdx, chIdx) { var k = colorIdx + ':' + (chIdx || 0); return corpseCache[k] || (corpseCache[k] = genCorpse(colorIdx, lookOf(chIdx))); },
     downed: function (colorIdx, chIdx) { var k = colorIdx + ':' + (chIdx || 0); return downedCache[k] || (downedCache[k] = genDowned(colorIdx, lookOf(chIdx))); },
     drawChar: drawChar,
+    // 每一幀畫面叫一次（render.js）：用到才算的角色圖（食腐者之王）排隊的那幾格，一次算一格
+    tick: function () { for (var i = 0; i < lazies.length; i++) lazies[i].tick(); },
     bats: bats, wings: wings, wingsBig: wingsBig,
     hasIcon: function (kind, id) { return !!ICON_ROWS[kind + ':' + id]; },      // 有沒有這個圖示（V0.9.4：角色自己的技能組圖示，沒有就用通用的）
     // V0.8（巫妖）：陰影分身用的剪影（整張角色圖塗成暗紫色）；安息之臂的手（reach 往上伸、slam 捶在地上；dark = 陰影放的那一種）

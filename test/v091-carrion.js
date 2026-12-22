@@ -13,7 +13,7 @@ const { test, group, assert, near, finish, CFG, IN } = H;
 const CH = require('../shared/characters.js');
 const W = require('../shared/weapons.js');
 const { Room } = require('../server/room.js');
-const Carrion = require('../public/js/carrion.js');      // 48×48 的角色圖，只算像素，Node 也能載入
+const Carrion = require('../public/js/carrion.js');      // 64×64 的角色圖，只算像素，Node 也能載入
 const { WEAPONS, Loadout } = W;
 const WI = W.weaponConfig.index;
 const TICK = CFG.TICK_RATE, FL = CFG.FL, PR = CFG.PLAYER_R;
@@ -412,41 +412,92 @@ const cdLeft = (room, p) => Math.max(0, ...Object.values(p.ccd).filter(Number.is
     return '王死了，乙照樣被帶走';
   });
 
-  // ================================================================== 48×48 的角色圖
-  group('48×48 的角色圖（public/js/carrion.js）');
-  const SH = Carrion.build(KC.look), CC = SH.cell, PO = Carrion.POSE;
-  const at = (dir, pose, x, y) => ((dir * CC + y) * SH.w + pose * CC + x);
-  const frameKey = (dir, pose) => { const o = []; for (let y = 0; y < CC; y++) for (let x = 0; x < CC; x++) { const i = at(dir, pose, x, y) * 4; o.push(SH.data[i], SH.data[i + 1], SH.data[i + 2], SH.data[i + 3]); } return o.join(','); };
-  await test('圖集：48×48 的格子、8 個方向 × ' + Carrion.POSES + ' 個姿勢，每一格都有畫、都不一樣、沒有被格子切到；俯視，玩家的位置在格子正中間', () => {
-    assert(CC === 48 && SH.dirs === 8 && SH.poses === Carrion.POSES && SH.w === 48 * Carrion.POSES && SH.h === 48 * 8 && SH.data.length === SH.w * SH.h * 4, '大小：' + [CC, SH.dirs, SH.poses, SH.w, SH.h]);
-    assert(SH.ax === CC / 2 && SH.ay === CC / 2 && SH.up === 0, '位置在正中間：' + [SH.ax, SH.ay, SH.up]);
-    const keys = new Set(); let least = 1e9, cut = 0;
-    for (let d = 0; d < 8; d++) for (let p = 0; p < SH.poses; p++) {
-      keys.add(frameKey(d, p)); let n = 0;
-      for (let y = 0; y < CC; y++) for (let x = 0; x < CC; x++) if (SH.solid[at(d, p, x, y)]) { n++; if (x === 0 || y === 0 || x === CC - 1 || y === CC - 1) cut++; }
-      least = Math.min(least, n);
+  // ================================================================== 64×64 的角色圖
+  group('64×64 的角色圖（public/js/carrion.js）');
+  const PO = Carrion.POSE, ACTS = Carrion.ACTS, SZ = Carrion.CELL, FR = [];      // FR[方向 * 格數 + 第幾格]
+  for (let d = 0; d < 8; d++) for (let p = 0; p < Carrion.POSES; p++) FR.push(Carrion.frame(KC.look, d, p));
+  const fr = (d, p) => FR[d * Carrion.POSES + p], keyOf = (f) => Buffer.from(f.data).toString('latin1');
+  const solidNear = (f, q, r) => { let n = 0; const cx = Math.round(q[0]), cy = Math.round(q[1]); for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) if (x >= 0 && y >= 0 && x < SZ && y < SZ && f.solid[y * SZ + x]) n++; return n; };
+  await test('64×64 的格子、8 個方向 × ' + Carrion.POSES + ' 格，玩家的位置在格子正中間（俯視）；每一格都有畫、同一個動作裡每一格都不一樣、身體沒有被格子切到', () => {
+    assert(SZ === 64 && Carrion.DIRS === 8 && Carrion.AX === 32 && Carrion.AY === 32 && Carrion.UP === 0, '大小與位置：' + [SZ, Carrion.DIRS, Carrion.AX, Carrion.AY, Carrion.UP]);
+    let least = 1e9, cut = 0; const all = new Set();
+    for (let d = 0; d < 8; d++) for (const a in ACTS) {
+      const seen = new Set();
+      for (let i = 0; i < ACTS[a].n; i++) {
+        const f = fr(d, ACTS[a].at + i), k = keyOf(f); let n = 0;
+        assert(f.data.length === SZ * SZ * 4 && f.solid.length === SZ * SZ, '一格的大小');
+        for (let y = 0; y < SZ; y++) for (let x = 0; x < SZ; x++) if (f.solid[y * SZ + x]) { n++; if (x === 0 || y === 0 || x === SZ - 1 || y === SZ - 1) cut++; }
+        least = Math.min(least, n); seen.add(k); all.add(d + k);
+      }
+      assert(seen.size === ACTS[a].n, '方向 ' + d + ' 的 ' + a + ' 有重複的格子：' + seen.size + ' / ' + ACTS[a].n);
     }
-    assert(least > 250, '每一格的身體至少有幾個像素：' + least);
+    assert(least > 700, '每一格的身體至少有幾個像素：' + least);
     assert(cut === 0, '身體碰到格子邊的像素：' + cut);
-    assert(keys.size === 8 * SH.poses, '不重複的格子：' + keys.size + ' / ' + 8 * SH.poses);
-    return keys.size + ' 格都不一樣，身體最少 ' + least + ' 個像素';
+    return FR.length + ' 格（' + all.size + ' 格不重複，重複的是幾個動作收回來的同一個站姿），身體最少 ' + least + ' 個像素';
   });
-  await test('配色只有灰綠、骨白、近黑的墨綠：沒有紅色、青色，也不鮮豔；每個方向的杖頂都在身體前面，中間空著給魂火', () => {
+  await test('不是舊圖放大：最小的像素單位是 1（放大 2 倍或 4/3 倍的圖，相鄰兩行會大量重複）', () => {
+    const f = fr(2, PO.IDLE); let same = 0, rows = 0;
+    for (let y = 1; y < SZ; y++) { let ink = 0, eq = true; for (let x = 0; x < SZ; x++) { const i = (y * SZ + x) * 4, j = i - SZ * 4; if (f.data[i + 3]) ink++; if (f.data[i] !== f.data[j] || f.data[i + 1] !== f.data[j + 1] || f.data[i + 3] !== f.data[j + 3]) eq = false; } if (ink > 6) { rows++; if (eq) same++; } }
+    assert(rows > 40 && same === 0, '和上一行一模一樣的有 ' + same + ' / ' + rows + ' 行');
+    return rows + ' 行都不一樣';
+  });
+  await test('配色只有灰綠、骨白、近黑的墨綠：沒有紅色、青色，也不鮮豔', () => {
     let red = 0, cyan = 0, vivid = 0, dark = 0, bone = 0, n = 0;
-    for (let i = 0; i < SH.w * SH.h; i++) {
-      if (SH.data[i * 4 + 3] < 40) continue;
-      const r = SH.data[i * 4], g = SH.data[i * 4 + 1], b = SH.data[i * 4 + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b); n++;
+    for (const f of FR) for (let i = 0; i < SZ * SZ; i++) {
+      if (f.data[i * 4 + 3] < 40) continue;
+      const r = f.data[i * 4], g = f.data[i * 4 + 1], b = f.data[i * 4 + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b); n++;
       if (r > g + 30) red++; if (b > r + 26 && b >= g - 4) cyan++; if (mx > 60 && (mx - mn) / mx > 0.42) vivid++;
       if (mx < 60) dark++; if (r > 190 && g > 180 && r >= b) bone++;
     }
     assert(red === 0 && cyan === 0 && vivid === 0, '紅 ' + red + '、青 ' + cyan + '、鮮豔 ' + vivid);
-    assert(dark / n > 0.3 && bone / n > 0.005, '近黑 ' + (dark / n).toFixed(2) + '、骨白 ' + (bone / n).toFixed(3));
-    for (let d = 0; d < 8; d++) {      // 魂火是 requiem.js 另外畫的（會明滅）；圖裡是杖頂那一圈扭曲的枝，中間空著，位置在身體前面
-      const t = SH.tip[d][PO.IDLE], fw = (t[0] - 24) * Math.cos(d * Math.PI / 4) + (t[1] - 24) * Math.sin(d * Math.PI / 4); let ring = 0;
-      for (let y = -4; y <= 4; y++) for (let x = -5; x <= 5; x++) if (SH.solid[at(d, PO.IDLE, t[0] + x, t[1] + y)]) ring++;
-      assert(fw > 9 && !SH.solid[at(d, PO.IDLE, t[0], t[1])] && ring >= 24, '方向 ' + d + ' 的杖頂：' + JSON.stringify([t, Math.round(fw), ring]));
-    }
+    assert(dark / n > 0.3 && bone / n > 0.003, '近黑 ' + (dark / n).toFixed(2) + '、骨白 ' + (bone / n).toFixed(3));
     return '近黑 ' + Math.round(dark / n * 100) + '%、骨白 ' + (bone / n * 100).toFixed(1) + '%';
+  });
+  await test('特效的起點對得上圖：每一格的杖頂、兩點目光、兩隻手都在格子裡；手的位置真的有手；杖頂在身體前面，中間空著給魂火', () => {
+    let hands = 0, tips = 0;
+    for (let d = 0; d < 8; d++) for (let p = 0; p < Carrion.POSES; p++) {
+      const an = Carrion.anchors(d, p), f = fr(d, p);
+      for (const q of [an.tip, an.eyes[0], an.eyes[1], an.lh, an.rh, an.head]) assert(q[0] >= 0 && q[1] >= 0 && q[0] < SZ && q[1] < SZ, '方向 ' + d + ' 第 ' + p + ' 格有位置跑出格子：' + JSON.stringify(q));
+      if (p >= PO.FALL) continue;
+      assert(solidNear(f, an.lh, 3) > 8 && solidNear(f, an.rh, 3) > 8, '方向 ' + d + ' 第 ' + p + ' 格的手沒有對到：' + JSON.stringify([an.lh, an.rh])); hands++;
+      assert(solidNear(f, an.tip, 6) >= 20, '方向 ' + d + ' 第 ' + p + ' 格的杖頂旁邊沒有杖：' + JSON.stringify(an.tip)); tips++;
+    }
+    for (let d = 0; d < 8; d++) {
+      const t = Carrion.anchors(d, PO.IDLE).tip, fw = (t[0] - 32) * Math.cos(d * Math.PI / 4) + (t[1] - 32) * Math.sin(d * Math.PI / 4);
+      assert(fw > 14 && !fr(d, PO.IDLE).solid[Math.round(t[1]) * SZ + Math.round(t[0])], '方向 ' + d + ' 的杖頂：' + JSON.stringify([t, Math.round(fw)]));
+    }
+    return hands + ' 格的手、' + tips + ' 格的杖頂都對得上';
+  });
+  await test('動作：閒置、移動、普攻、蓄力、三個技能、死亡都有自己的影格（比 48×48 那一版多），任何時間都查得到格子，做完回傳 -1', () => {
+    const OLD = { IDLE: 8, MOVE: 8, BOLT: 1, WIND: 4, RITE: 1, BLIGHT: 1, DOOM: 1, FALL: 6 };      // 48×48 那一版一共 28 格
+    for (const a in OLD) assert(ACTS[a] && ACTS[a].n > OLD[a], a + ' 的格數：' + (ACTS[a] && ACTS[a].n));
+    assert(Carrion.POSES > 28 * 4, '一共 ' + Carrion.POSES + ' 格');
+    for (const a in ACTS) {
+      const A = ACTS[a]; let last = -1;
+      assert(Carrion.poseAt(a, -0.01) === -1, a + ' 還沒開始');
+      for (let t = 0; t < A.dur - 0.001; t += 0.003) { const p = Carrion.poseAt(a, t); assert(p >= A.at && p < A.at + A.n && p >= last, a + ' 在 ' + t.toFixed(3) + ' 秒是第 ' + p + ' 格'); last = p; }
+      assert(last === A.at + A.n - 1, a + ' 沒有走到最後一格');
+      const after = Carrion.poseAt(a, A.dur + 0.01); assert(A.loop ? after === A.at : after === -1, a + ' 做完之後：' + after);
+    }
+    assert(ACTS.IDLE.dur >= 4 && ACTS.MOVE.dur >= 1.5 && ACTS.BOLT.dur <= PLAGUE.cooldown + 0.25 && ACTS.RISE.dur <= RITE.charge, '節奏：站著和走路要慢，舉杖要在蓄力 ' + RITE.charge + ' 秒之內做完');
+    return Object.keys(ACTS).map((a) => a + ' ' + ACTS[a].n).join('、');
+  });
+  await test('長髮、長袍、枯枝各走各的節奏：站著一圈裡擺的次數不一樣、不會同時擺到底；會重複的動作接回第一格不會跳', () => {
+    const tops = { hp: [], rp: [], tp: [] }, N = ACTS.IDLE.n;
+    for (const k in tops) for (let i = 0; i < N; i++) { const v = (j) => Math.sin(Carrion.poseOf(PO.IDLE + (j + N) % N)[k]); if (v(i) > v(i - 1) && v(i) >= v(i + 1)) tops[k].push(i); }
+    assert(tops.hp.length === 3 && tops.rp.length === 2 && tops.tp.length === 1, '一圈擺幾次：' + JSON.stringify(tops));
+    for (const i of tops.tp) assert(!(tops.hp.indexOf(i) >= 0 && tops.rp.indexOf(i) >= 0), '同時擺到底：' + JSON.stringify(tops));
+    const diff = (a, b) => { let n = 0; for (let i = 0; i < SZ * SZ; i++) if (a.data[i * 4 + 3] !== b.data[i * 4 + 3] || a.data[i * 4 + 1] !== b.data[i * 4 + 1]) n++; return n; }, out = [];
+    for (const a of ['IDLE', 'MOVE', 'WIND']) {
+      const A = ACTS[a]; let big = 0; for (let i = 0; i + 1 < A.n; i++) big = Math.max(big, diff(fr(2, A.at + i), fr(2, A.at + i + 1)));
+      const wrap = diff(fr(2, A.at + A.n - 1), fr(2, A.at)); assert(wrap <= big * 1.15, a + ' 接回第一格變了 ' + wrap + ' 個像素，平常最多 ' + big); out.push(a + ' ' + wrap + '/' + big);
+    }
+    return '長髮 ' + tops.hp.length + '、長袍 ' + tops.rp.length + '、枯枝 ' + tops.tp.length + ' 次；接回去／平常：' + out.join('、');
+  });
+  await test('圖變大，判定不變：受擊半徑、身體大小和一般角色一樣', () => {
+    const room = mkRoom(), A = join(room, '甲'), B = join(room, '乙'); room.debug(A, { cmd: 'char', id: 'carrion' }); room.debug(B, { cmd: 'char', id: 'vampire' });
+    assert(KC.stats.hitR === CFG.HIT_R && room.hitROf(A) === room.hitROf(B) && room.bodyR(A) === room.bodyR(B) && room.hitROf(A) === CFG.HIT_R, '半徑：' + [room.hitROf(A), room.hitROf(B), room.bodyR(A), room.bodyR(B)]);
+    return '受擊半徑 ' + room.hitROf(A) + ' px';
   });
 
   // ================================================================== 喪屍模式
