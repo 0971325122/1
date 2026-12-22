@@ -10,7 +10,7 @@
   var el = {}, last = {}, toastTimer = null, bannerTimer = null, toastQ = [], comboTimer = null, hurtAlpha = 0, armorHitT = 0, infoT = 0, handlers = {};
   var JOIN_TEXT = PA.SOLO ? '開始對戰' : '快速加入', JOINING_TEXT = '加入中…';
   var SKILL_KEYS = ['Q', 'E', 'C'];      // 角色的主動技能（V0.7 起；數量看角色）
-  var REASON = { time: '時間到', score: '達到目標擊殺數', sequence: '完成全部武器輪替', wiped: '全員倒下' };
+  var REASON = { time: '時間到', score: '達到目標擊殺數', sequence: '完成全部武器輪替', wiped: '全員倒下', slain: '打倒 Boss' };
 
   function set(id, v) { if (last[id] !== v) { last[id] = v; el[id].textContent = v; } }
   function width(id, frac) { var v = Math.round(Math.max(0, Math.min(1, frac)) * 1000) / 10; if (last[id + 'w'] !== v) { last[id + 'w'] = v; el[id].style.width = v + '%'; } }
@@ -98,6 +98,7 @@
         'hud-rally', 'hud-rally-icon', 'hud-rally-name', 'hud-rally-note', 'hud-rally-bar',
         'hud-sov', 'hud-sov-icon', 'hud-sov-name', 'hud-sov-num', 'hud-sov-max', 'hud-sov-note', 'hud-sov-bar', 'hud-sov-fury', 'hud-sov-ud', 'hud-thrall', 'hud-ov-name', 'hud-ov-num', 'hud-ov-bar',
         'hud-brand', 'hud-brand-icon', 'hud-brand-name', 'hud-brand-pips', 'hud-brand-note', 'hud-oath-icon', 'hud-oath-name', 'hud-oath-num', 'hud-oath-note', 'hud-oath-bar',
+        'hud-boss', 'hud-boss-epi', 'hud-boss-name', 'hud-boss-phase', 'hud-boss-bar', 'hud-boss-lag', 'hud-boss-ticks', 'hud-boss-num',
         'hud-banner', 'hud-banner-who', 'hud-banner-name', 'hud-banner-en',
         'hud-aux', 'hud-aux-icon', 'hud-aux-cd', 'hud-aux-num', 'hud-aux-name', 'hud-set', 'hud-set-icon', 'hud-set-num', 'hud-set-name',
         'hud-ult', 'hud-ult-icon', 'hud-ult-cd', 'hud-ult-num', 'hud-ult-name', 'hud-hb-num', 'hud-hb-bar'].forEach(function (id) { el[id] = $(id); });
@@ -551,6 +552,9 @@
       var mode = s.mode || null;
       set('hud-mode', (mode ? mode.name : '') + (s.mapName ? ' · ' + s.mapName : ''));
       var ttxt, lowT = false, zw = s.mstate === 1 && mode && mode.coop ? s.zw : null;   // 喪屍模式（V0.9）：[第幾波, 階段(0 休息 1 進行中), 剩幾隻, 休息剩幾秒, 撐了幾秒]
+      var bo = mode && mode.boss ? s.bo : null;           // Boss 模式（V0.10）：格式見 server/boss.js 開頭
+      cls(el.hud, 'bossmode', !!(mode && mode.boss));
+      HUD.boss(bo);
       if (s.mstate === 0) ttxt = '等待玩家';
       else if (zw) ttxt = zw[0] > 0 ? '第 ' + zw[0] + ' 波' : '準備';
       else if (s.mstate === 2) ttxt = '結算';
@@ -560,6 +564,8 @@
       cls(el['hud-timer'], 'low', lowT);
       var goal = '';
       if (zw) goal = (zw[1] === 1 ? '剩 ' + zw[2] + ' 隻' : (zw[0] > 0 ? '下一波 ' : '第一波 ') + Math.ceil(zw[3]) + ' 秒') + ' · 撐了 ' + clock(zw[4]);
+      else if (bo && s.mstate === 1) goal = (bo[0] === 1 ? Math.ceil(bo[1]) + ' 秒後降臨 · ' : '') + '全隊還能復活 ' + bo[7] + ' 次';
+      else if (mode && mode.boss) goal = '合力打倒 Boss';
       else if (mode && mode.coop) goal = '撐得越久越好';
       else if (mode && mode.scoreLimit) goal = '目標 ' + mode.scoreLimit + ' 擊殺';
       else if (mode && mode.timeLimit) goal = '時間到結算';
@@ -598,6 +604,26 @@
       if (bannerTimer) clearTimeout(bannerTimer);
       bannerTimer = setTimeout(function () { bannerTimer = null; b.classList.remove('show'); }, big ? 2600 : 1500);
     },
+    // Boss 的血條（V0.10）：b = 快照的 bo；沒有 Boss 在場上就收起來。最上面的白色那一條慢半拍跟上，看得出剛剛打掉多少
+    boss: function (b) {
+      var n = el['hud-boss'], on = !!b && b[2] > 0 && b[0] >= 2;
+      cls(n, 'hidden', !on);
+      if (!on) return;
+      var c = PA.CHARACTERS.at(b[3]), B = c.boss, i, t;
+      if (!B) return;
+      if (last.bossCh !== b[3]) {
+        last.bossCh = b[3];
+        n.style.setProperty('--bc', B.color); n.style.setProperty('--bd', B.dark);
+        el['hud-boss-ticks'].textContent = '';
+        for (i = 1; i < B.phases.length; i++) { t = document.createElement('b'); t.style.left = (B.phases[i].at * 100) + '%'; el['hud-boss-ticks'].appendChild(t); }
+        set('hud-boss-epi', B.epithet); set('hud-boss-name', c.name);
+      }
+      var P = B.phases[b[6]] || B.phases[0];
+      set('hud-boss-phase', '第 ' + (b[6] + 1) + '／' + B.phases.length + ' 階段　' + P.name);
+      width('hud-boss-bar', b[5] > 0 ? b[4] / b[5] : 0); width('hud-boss-lag', b[5] > 0 ? b[4] / b[5] : 0);
+      set('hud-boss-num', b[4] + ' / ' + b[5]);
+      cls(n, 'guard', b[0] === 2 || b[0] === 4);
+    },
     armorHit: function () { armorHitT = 0.25; cls(el['hud-hp'], 'armor-hit', true); },
     // 「無止境的飢餓」升級（V0.7.2）：飢餓那一塊閃幾下
     hungerUp: function () {
@@ -619,9 +645,11 @@
     },
 
     // ---------------------------------------------------------------- 排行榜
-    board: function (roster, myId) {
+    // dmg：Boss 模式（V0.10）每個人打了 Boss 多少傷害 { 編號: 傷害 }；有給就照傷害排、右邊寫傷害
+    board: function (roster, myId, dmg) {
+      function dm(p) { return dmg ? dmg[p.id] || 0 : 0; }
       var arr = Object.keys(roster || {}).map(function (k) { return roster[k]; }).filter(function (p) { return !p.npc; });   // 喪屍（V0.9）不上排行榜
-      arr.sort(function (a, b) { return b.kills - a.kills || a.deaths - b.deaths || a.id - b.id; });
+      arr.sort(function (a, b) { return dm(b) - dm(a) || b.kills - a.kills || a.deaths - b.deaths || a.id - b.id; });
       var list = el['hud-board-list']; list.textContent = '';
       var shown = arr.slice(0, 8), myRank = -1, i, online = 0;
       for (i = 0; i < arr.length; i++) { if (arr[i].id === myId) myRank = i; if (!arr[i].gone) online++; }
@@ -631,14 +659,14 @@
         var rk = document.createElement('span'); rk.className = 'rk'; rk.textContent = String(arr.indexOf(p) + 1);
         var sw = document.createElement('span'); sw.className = 'sw'; sw.style.background = PA.PLAYER_COLORS[(p.id - 1) % 16][0];
         var nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = p.name + (p.gone ? '（斷線）' : '');
-        var kd = document.createElement('span'); kd.className = 'kd'; kd.textContent = String(p.kills);
+        var kd = document.createElement('span'); kd.className = 'kd'; kd.textContent = String(dmg ? dm(p) : p.kills);
         li.appendChild(rk); li.appendChild(sw); li.appendChild(nm); li.appendChild(kd); list.appendChild(li);
       });
       el['hud-count'].textContent = online + ' 人';
       var tb = el['hud-big-list']; tb.textContent = '';
       arr.forEach(function (p, idx) {
         var tr = document.createElement('tr'); tr.className = (p.id === myId ? 'me' : '') + (p.gone ? ' gone' : '');
-        td(tr, String(idx + 1)); td(tr, p.name + (p.gone ? '（斷線）' : '')); td(tr, String(p.kills)); td(tr, String(p.deaths));
+        td(tr, String(idx + 1)); td(tr, p.name + (p.gone ? '（斷線）' : '')); td(tr, String(p.kills)); td(tr, String(p.deaths)); td(tr, String(dm(p)), 'dmg');
         tb.appendChild(tr);
       });
     },
@@ -654,13 +682,16 @@
       var coop = !!(mode && mode.coop), zw = d.zw || null;
       if (coop) el['hud-end-title'].textContent = zw ? '撐到第 ' + zw[0] + ' 波' : '全員倒下';    // 喪屍模式（V0.9）：沒有贏家，比撐到第幾波、撐了多久
       else el['hud-end-title'].textContent = d.winner ? (d.winner === d.myId ? '你贏了這一回合' : (wname || '玩家' + d.winner) + ' 獲勝') : '回合結束，沒有贏家';
-      cls(el['hud-end-title'], 'win', !coop && !!d.winner && d.winner === d.myId);
-      el['hud-end-sub'].textContent = (mode ? mode.name + ' · ' : '') + (REASON[d.reason] || '回合結束') + (coop && zw ? ' · 存活 ' + clock(zw[1]) : '');
+      var bo = d.bo || null, bc = bo ? PA.CHARACTERS.at(bo[0]) : null;      // Boss 模式（V0.10）：[角色, 贏了嗎, 第幾階段, 剩幾 %, 打了幾秒]
+      if (bo) el['hud-end-title'].textContent = bo[1] ? '打倒了' + bc.name + '！' : '挑戰失敗';
+      cls(el['hud-end-title'], 'win', bo ? !!bo[1] : (!coop && !!d.winner && d.winner === d.myId));
+      el['hud-end-sub'].textContent = (mode ? mode.name + ' · ' : '') + (REASON[d.reason] || '回合結束') + (coop && zw ? ' · 存活 ' + clock(zw[1]) : '')
+        + (bo ? ' · 打了 ' + clock(bo[4]) + (bo[1] ? '' : ' · ' + bc.name + '第 ' + bo[2] + ' 階段，剩 ' + bo[3] + '%') : '');
       var tb = el['hud-end-list']; tb.textContent = '';
       for (i = 0; i < table.length; i++) {
         var r = table[i], tr = document.createElement('tr');
         tr.className = (r[0] === d.myId ? 'me' : '') + (r[0] === d.winner ? ' winner' : '');
-        td(tr, String(i + 1)); td(tr, String(r[1])); td(tr, String(r[2])); td(tr, String(r[3]));
+        td(tr, String(i + 1)); td(tr, String(r[1]) + (bo && i === 0 && r[4] > 0 && table.length > 1 ? '　★ 傷害最高' : '')); td(tr, String(r[2])); td(tr, String(r[3])); td(tr, String(r[4] || 0), 'dmg');
         tb.appendChild(tr);
       }
       last['hud-end-next'] = null;
@@ -705,7 +736,8 @@
       var wn = label || weaponName(weapon);
       if (on) el['hud-death-by'].textContent = killer ? ('被 ' + killer + ' 用' + wn + '擊倒') : ('被' + wn + '擊倒');
     },
-    deathCount: function (sec) { set('hud-death-count', sec > 0 ? (sec.toFixed(1) + ' 秒後重生') : '重生中…'); },
+    // out：Boss 模式（V0.10）全隊的復活次數用完了，等隊友打完
+    deathCount: function (sec, out) { set('hud-death-count', out ? '復活次數用完了，看隊友打完這一場' : sec > 0 ? (sec.toFixed(1) + ' 秒後重生') : '重生中…'); },
     weaponName: weaponName,
     drawIcon: drawIcon                     // 觸控按鈕用同一套圖示
   };

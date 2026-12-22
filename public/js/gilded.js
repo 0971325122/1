@@ -526,6 +526,13 @@
    * 四種技能的 'cs' 事件（階段見 server/brandmgr.js）。回傳 true = 這個事件處理掉了。
    * ctx：{ V, entOf, charOfId, nameOf, me, quiet, HUD }
    */
+  // 一片釘雨：e 是 'cs' 事件（第 6 個起：圓心 x、y、半徑、預警秒數、幾波、每波隔幾秒）
+  function addHail(e, ck, t) {
+    var hx = e[6], hy = e[7], hr = e[8] || ck.radius, n = e[10] || ck.nails, every = e[11] || ck.interval, t0 = t + (e[9] || ck.warn), r = rng((hx * 31 + hy * 17) | 0), drops = [], i, a;
+    for (i = 0; i < n; i++) for (a = 0; a < 4; a++) { var da = r() * TAU, dd = Math.sqrt(r()) * (hr - 3); drops.push({ x: hx + Math.cos(da) * dd, y: hy + Math.sin(da) * dd * 0.92, at: t0 + i * every + a * every * 0.22, hit: false }); }
+    if (hails.length > 12) hails.shift();
+    hails.push({ x: hx, y: hy, r: hr, t0: t0, end: t0 + n * every + 0.3, drops: drops });
+  }
   function onSkill(e, ph, ck, t, ctx) {
     var id = e[1], v = ctx.V(id), s = gv(v), p = ctx.entOf(id), f = fx(), quiet = ctx.quiet, i, a, mine = id === ctx.me;
     if (ph === 0) return false;
@@ -537,10 +544,8 @@
         if (PA.Audio) { PA.Audio.play('chargebig', p.x, p.y, undefined, mine ? 0.9 : 0.6); if (!mine && seen(p.x, p.y)) PA.Audio.play('warn'); }
       }
       if (ck.kind === 'verdict') {                       // 後面：圓心 x、y、半徑、預警秒數、幾波、每波隔幾秒
-        var hx = e[6], hy = e[7], hr = e[8] || ck.radius, n = e[10] || ck.nails, every = e[11] || ck.interval, t0 = t + (e[9] || ck.warn), r = rng((hx * 31 + hy * 17) | 0), drops = [];
-        for (i = 0; i < n; i++) for (a = 0; a < 4; a++) { var da = r() * TAU, dd = Math.sqrt(r()) * (hr - 3); drops.push({ x: hx + Math.cos(da) * dd, y: hy + Math.sin(da) * dd * 0.92, at: t0 + i * every + a * every * 0.22, hit: false }); }
-        if (hails.length > 12) hails.shift();
-        hails.push({ x: hx, y: hy, r: hr, t0: t0, end: t0 + n * every + 0.3, drops: drops });
+        var hx = e[6], hy = e[7], hr = e[8] || ck.radius, n = e[10] || ck.nails, every = e[11] || ck.interval;
+        addHail(e, ck, t);
         if (p && !quiet) arc(p.x + Math.cos(p.aim) * 10, p.y + Math.sin(p.aim) * 10, hx, hy, 0.18, 6);      // 伸出去的手到落點一道電光
         if (!quiet) addSigil(hx, hy, hr, (e[9] || ck.warn) + n * every, GOLD[2], GOLD[4], 1.8, false);
       } else if (ck.kind === 'impale') {                 // 數字 = 目標；後面：目標的 x、y、預警秒數
@@ -548,6 +553,10 @@
         if (p && !quiet) arc(p.x + Math.cos(p.aim) * 10, p.y + Math.sin(p.aim) * 10, e[6], e[7], 0.2, 5);
         if (e[3] === ctx.me) { ctx.HUD.toast('被 ' + ctx.nameOf(id) + ' 指定了：金釘要從腳下刺出來', GOLD[2]); if (PA.Audio) PA.Audio.play('warn'); }
       }
+      return true;
+    }
+    if (ph === 17) {                                     // V0.10：Boss 的「審判！」同時對準好幾個人，這是多出來的那幾片（後面的數字和階段 1 的釘雨一樣）
+      if (ck.kind === 'verdict') { addHail(e, ck, t); if (!quiet) addSigil(e[6], e[7], e[8] || ck.radius, (e[9] || ck.warn) + (e[10] || ck.nails) * (e[11] || ck.interval), GOLD[2], GOLD[4], 1.8, false); }
       return true;
     }
     if (ph === 6) { if (mine) { ctx.HUD.toast(ck.name + '：準心附近沒有目標', '#aab4c4'); if (PA.Audio) PA.Audio.play('dry'); } return true; }

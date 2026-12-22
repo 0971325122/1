@@ -930,8 +930,9 @@
    * 回傳的東西和高個子角色同一個格式（tall: true：位置照 ax / ay、姿勢由 render.js 挑；這個角色的 ax / ay 是格子正中間），多了 knight: true、info（錘頭、左手、胸口在每一格裡的位置）、
    * halo（外圈的金光：剪影往外擴 3 個像素，越外面越淡；render.js 畫在人的底下，層數越高畫越多層）、mid / span（預覽置中用）。
    */
-  function genKnightSheet(look) {
-    var T = PA.Knight.build(look), n = T.cell, total = T.w * T.h, i, x, y, k, dx, dy;
+  var knightJobs = {};                                    // 畫到一半的重甲騎士角色圖（V0.10，見 PA.Sprites.prep）
+  function genKnightSheet(look, mk0) {
+    var T = mk0 ? mk0.done() : PA.Knight.build(look), n = T.cell, total = T.w * T.h, i, x, y, k, dx, dy;
     var sheet = mk(T.w, T.h), g = ctxOf(sheet), img = g.createImageData(T.w, T.h), d = img.data;
     var white = mk(T.w, T.h), gw = ctxOf(white), wimg = gw.createImageData(T.w, T.h), wd = wimg.data;
     var halo = mk(T.w, T.h), gh = ctxOf(halo), himg = gh.createImageData(T.w, T.h), hd = himg.data;
@@ -1615,9 +1616,18 @@
     themeOf: themeOf,
     // chIdx：角色在 shared/characters.js 清單裡的編號（不給 = 預設角色）。同一個顏色 × 角色 ×（飢餓的）等級只產生一次。
     // lv：「無止境的飢餓」第幾級（V0.7.2；沒有這個被動的角色不用給）：體型照那一級的倍率變大、外觀更猙獰
+    // 先把等一下要用的角色圖分格畫好（V0.10；Boss 倒數的時候每一幀叫一次，降臨那一刻才不會卡一下）：全部好了回傳 true
+    prep: function (chIdx) {
+      var ch = PA.CHARACTERS.at(chIdx || 0), kk = 'k:' + (chIdx || 0);
+      if (!ch || !ch.look || !ch.look.knight || !PA.Knight) { this.char(0, chIdx); return true; }
+      if (charCache[kk]) return true;
+      var m = knightJobs[kk] || (knightJobs[kk] = PA.Knight.maker(ch.look));
+      if (m.step()) this.char(0, chIdx);
+      return !!charCache[kk];
+    },
     char: function (colorIdx, chIdx, lv) {
       var C = PA.CHARACTERS, ch = C ? C.at(chIdx || 0) : null;
-      if (ch && ch.look && ch.look.knight && PA.Knight) { var kk = 'k:' + (chIdx || 0); return charCache[kk] || (charCache[kk] = genKnightSheet(ch.look)); }      // 重甲騎士（V0.9.5）
+      if (ch && ch.look && ch.look.knight && PA.Knight) { var kk = 'k:' + (chIdx || 0); return charCache[kk] || (charCache[kk] = genKnightSheet(ch.look, knightJobs[kk])); }      // 重甲騎士（V0.9.5）
       if (ch && ch.look && ch.look.tall && PA.Tall) { var tk = 't:' + (chIdx || 0); return charCache[tk] || (charCache[tk] = genTallSheet(ch.look)); }      // 高個子角色（V0.9.2）：外套顏色固定，不分玩家顏色
       lv = ch && ch.hunger ? Math.max(0, Math.min(ch.hunger.tiers.length, lv || 0)) : 0;
       var k = colorIdx + ':' + (chIdx || 0) + ':' + lv;

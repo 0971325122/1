@@ -39,6 +39,12 @@
         <ol id="hud-board-list"></ol>
       </div>
 
+      <!-- Boss 模式（V0.10）：Boss 的名字、血條（刻痕 = 換階段的地方）、第幾階段 -->
+      <div id="hud-boss" class="hidden">
+        <div class="row"><span id="hud-boss-epi"></span><b id="hud-boss-name"></b><span id="hud-boss-phase"></span></div>
+        <div class="bossbar"><i id="hud-boss-lag"></i><i id="hud-boss-bar"></i><span id="hud-boss-ticks"></span><em id="hud-boss-num"></em></div>
+      </div>
+
       <div id="hud-feed"></div>
       <div id="hud-toast"></div>
       <div id="hud-banner"><div class="who" id="hud-banner-who"></div><div class="name" id="hud-banner-name"></div><div class="en" id="hud-banner-en"></div></div>
@@ -116,13 +122,13 @@
 
       <div id="hud-big-board" class="panel hidden">
         <div class="board-title">戰場排行（按住 Tab）</div>
-        <table><thead><tr><th>#</th><th>玩家</th><th>擊殺</th><th>死亡</th></tr></thead><tbody id="hud-big-list"></tbody></table>
+        <table><thead><tr><th>#</th><th>玩家</th><th>擊殺</th><th>死亡</th><th class="dmg">傷害</th></tr></thead><tbody id="hud-big-list"></tbody></table>
       </div>
 
       <div id="hud-end" class="panel hidden">
         <div id="hud-end-title"></div>
         <div id="hud-end-sub"></div>
-        <table><thead><tr><th>#</th><th>玩家</th><th>擊殺</th><th>死亡</th></tr></thead><tbody id="hud-end-list"></tbody></table>
+        <table><thead><tr><th>#</th><th>玩家</th><th>擊殺</th><th>死亡</th><th class="dmg">傷害</th></tr></thead><tbody id="hud-end-list"></tbody></table>
         <div id="hud-end-next"></div>
       </div>
     </div>
@@ -238,6 +244,7 @@
   <script src="js/touch.js"></script>
   <script src="js/lobby.js"></script>
   <script src="js/gilded.js"></script>
+  <script src="js/bossview.js"></script>
   <script src="js/render.js"></script>
   <script src="js/game.js"></script>
 </body>

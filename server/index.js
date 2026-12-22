@@ -191,8 +191,9 @@ const hooks = {
  * 這樣不指定地圖的人會被排去和已經在玩的人一起，不會各自開空房。
  * 都滿了就開新的；整台伺服器的房間數到上限就拒絕。
  */
-function findRoom(mode, mapId, legacy) {
-  const group = legacy ? 'legacy' : mode;
+// V0.10：Boss 模式再照「打哪一隻 Boss」分房（隨機也算一種）
+function findRoom(mode, mapId, legacy, boss) {
+  const group = legacy ? 'legacy' : (MODES.get(mode).boss ? mode + ':' + (boss || 'random') : mode);
   const key = group + '|' + (mapId || '*');
   if (mapId) { for (const r of rooms) if (r.key === key && !r.full) return r; }
   else {
@@ -202,7 +203,7 @@ function findRoom(mode, mapId, legacy) {
   }
   if (rooms.length >= MAX_ROOMS) return null;
   const r = new Room('R' + (roomSeq++), {
-    maxPlayers: MAX_PLAYERS, testHooks: TEST_HOOKS, mode, map: mapId || null, legacy, critMode: CRIT_MODE, hooks, resumeWindow: RESUME_WINDOW
+    maxPlayers: MAX_PLAYERS, testHooks: TEST_HOOKS, mode, map: mapId || null, boss, legacy, critMode: CRIT_MODE, hooks, resumeWindow: RESUME_WINDOW
   });
   r.key = key; r.group = group;
   rooms.push(r);
@@ -335,7 +336,8 @@ io.on('connection', (socket) => {
     const legacy = TEST_HOOKS && data.mode === undefined;
     const mode = MODES.get(data.mode) ? data.mode : 'ffa';
     const mapId = typeof data.map === 'string' && MAPS.byId[data.map] ? data.map : null;
-    const r = findRoom(mode, mapId, legacy);
+    const M = MODES.get(mode), boss = M.boss && typeof data.boss === 'string' && M.boss.list.indexOf(data.boss) >= 0 ? data.boss : null;      // Boss 模式（V0.10）
+    const r = findRoom(mode, mapId, legacy, boss);
     if (!r) { cb({ ok: false, error: '伺服器滿了，請稍後再試' }); return; }
 
     // 配置：客戶端送「要用哪一組」或直接送內容，伺服器一律重新整理成合法配置

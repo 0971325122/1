@@ -360,12 +360,19 @@
   /*
    * 產生整張圖集。回傳的 data 是 RGBA（寬 POSES × 48、高 8 × 48）。
    */
-  function build(look) {
+  /*
+   * 整張要兩百多毫秒（慢的手機上好幾秒），所以可以分格畫（V0.10）：maker(look) 回傳 { step() 畫下一格，畫完回傳 true；done() 把剩下的畫完、回傳整張 }
+   */
+  function maker(look) {
     look = look || {};
     var C = colorsOf(look), w = POSES * CELL, h = 8 * CELL, data = new Uint8ClampedArray(w * h * 4), solid = new Uint8Array(w * h), info = [], head = [];
-    for (var dir = 0; dir < 8; dir++) {
-      info.push([]); head.push([]);
-      for (var pose = 0; pose < POSES; pose++) {
+    var at = 0;
+    function step() {
+      if (at >= 8 * POSES) return true;
+      var dir = Math.floor(at / POSES), pose = at % POSES;
+      at++;
+      if (!pose) { info.push([]); head.push([]); }
+      {
         var F = new Frame(dir * Math.PI / 4), raw = {}, x, y, i, j, k;
         drawBody(F, poseOf(pose), C, look, raw);
         // 內框：隔壁是別的一節、而且高很多（頭在肩膀上面、上半身在後半身上面）→ 這一點壓暗，黑甲才分得出一節一節
@@ -388,9 +395,15 @@
         var one = { head: F.px(raw.head), hammer: F.px(raw.hammer), hand: F.px(raw.hand), chest: F.px(raw.chest), butt: F.px(raw.butt), rump: F.px(raw.rump), hooves: raw.hooves.map(function (q) { return F.px(q); }) };
         info[dir].push(one); head[dir].push(one.head);
       }
+      return at >= 8 * POSES;
     }
-    return { cell: CELL, ax: AX, ay: AY, mid: 24, span: 46, poses: POSES, dirs: 8, w: w, h: h, data: data, solid: solid, info: info, head: head };
+    function done() {
+      while (!step()) { /* 一格一格畫到完 */ }
+      return { cell: CELL, ax: AX, ay: AY, mid: 24, span: 46, poses: POSES, dirs: 8, w: w, h: h, data: data, solid: solid, info: info, head: head };
+    }
+    return { step: step, done: done };
   }
+  function build(look) { return maker(look).done(); }
 
-  return { build: build, CELL: CELL, AX: AX, AY: AY, POSES: POSES, POSE: POSE, SHAFT: SHAFT, BODY: BODY };
+  return { build: build, maker: maker, CELL: CELL, AX: AX, AY: AY, POSES: POSES, POSE: POSE, SHAFT: SHAFT, BODY: BODY };
 });

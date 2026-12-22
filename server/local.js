@@ -223,7 +223,7 @@ class LocalServer {
     // 單機設定也可以跟著加入一起送（solo.js 會帶上），不送就用目前的設定
     if (data.solo && typeof data.solo === 'object') this.configure(data.solo);
 
-    const room = new Room('solo' + (this.roomSeq++), { maxPlayers: MAX_PLAYERS, mode, map: mapId, hooks: {} });   // 每一場一個新編號：舊的重連金鑰不會接到新的一場
+    const room = new Room('solo' + (this.roomSeq++), { maxPlayers: MAX_PLAYERS, mode, map: mapId, boss: data.boss, hooks: {} });   // 每一場一個新編號：舊的重連金鑰不會接到新的一場
     room.solo = { bots: this.botCount, level: this.level };
     this.room = room; this.brains = [];
     const loadout = Loadout.normalize(data.loadout && typeof data.loadout === 'object' ? data.loadout : null, { testChars: !!data.tk });

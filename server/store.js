@@ -280,7 +280,7 @@ class Store {
     if (!this.q('SELECT 1 AS x FROM players WHERE id = ?').get(id)) return null;
     const kills = int(d.kills), deaths = int(d.deaths), secs = int(d.seconds), match = d.match ? 1 : 0, win = d.win ? 1 : 0;
     const coop = !!(MODES.get(d.mode) && MODES.get(d.mode).coop), wave = coop ? int(d.wave) : 0;
-    const xp = coop ? match * PROGRESS.XP.match + wave * PROGRESS.XP.wave
+    const xp = coop ? match * PROGRESS.XP.match + wave * PROGRESS.XP.wave + win * PROGRESS.XP.win      // win：Boss 模式（V0.10）打倒 Boss；喪屍模式永遠是 0
       : kills * PROGRESS.XP.kill + match * PROGRESS.XP.match + win * PROGRESS.XP.win;
     const pk = coop ? 0 : kills, pd = coop ? 0 : deaths, ps = coop ? 0 : int(d.bestStreak);      // 算進總數的擊殺、死亡、連殺
     this.db.exec('BEGIN');

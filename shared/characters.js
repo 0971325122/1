@@ -425,7 +425,7 @@
     assault: { range: 220, pick: 70, walls: true, behind: 12, hits: 5, first: 0.18, interval: 0.17, damage: 16, finishDamage: 36, knockback: 420, recover: 0.2 },
     // V0.9.4（血宴君王）
     feed: { range: 180, speed: 520, leapTime: 0.6, holdDist: 13, duration: 1.5, bites: 5, damage: 110, harvest: 5, whiffCooldown: 3 },
-    cocoon: { range: 240, width: 12, holdDist: 13, duration: 4, whiffCooldown: 4, recover: 0.3 },
+    cocoon: { range: 240, width: 12, holdDist: 13, duration: 4, whiffCooldown: 4, recover: 0.3, damage: 0 },
     torrent: { charge: 3, chargeMoveMult: 0.35, cancelCooldown: 4, recover: 0.3, duration: 5, range: 300, width: 44, dps: 70, tick: 0.2, push: 150, turn: 50, moveMult: 0.35 },
     lash: { charge: 3, chargeMoveMult: 0.4, cancelCooldown: 4, recover: 0.3, duration: 5, radius: 110, whips: 2, interval: 0.3, damage: 20, stun: 0, moveMult: 0.6, taken: 0.5, grand: false },
     pikes: { charge: 3, chargeMoveMult: 0.4, cancelCooldown: 4, recover: 0.3, duration: 4, count: 12, interval: 0.5, spin: 15, damage: 28, speed: 360, range: 240, knockback: 60, moveMult: 0.6, taken: 0.5 },
@@ -1485,6 +1485,135 @@
      * }
      */
   ];
+
+  /*
+   * ==================================================================
+   * Boss 模式的 Boss 與小怪（V0.10）。Boss 是「照某個角色改」的：derive(原本的角色 id, 要改的欄位) 把原本那一筆複製一份、只蓋掉寫出來的欄位，
+   * 所以外觀、招式的效果都和測試用角色同一份，之後調整原本的角色，Boss 沒寫的欄位會跟著變；要分開就在這裡寫出來。
+   *   物件一層一層合併；清單要改其中一項就寫成 { 0: {…}, 2: {…} }（索引）；寫 null = 拿掉那個欄位。
+   *
+   * Boss 多的欄位：
+   *   base   照哪個角色改的（可以拿那個角色的專屬武器）
+   *   boss   { epithet 稱號底下那一行、brief 大廳的說明、tips 打法提示、color / dark 血條的顏色、size 畫多大（1 = 原本的大小）、phases 階段 }
+   *   phases 由上往下 at 越來越低（生命剩多少比例時進入；第一個一定是 1）。每一階段：
+   *     skills  這個階段會用的招式（技能的 kind；'lash+' = 強化版；'flight' = 空白鍵的飛行）。沒寫的就不會用
+   *     gap     放完一招之後最少、最多隔幾秒才放下一招（這段時間只會走路和普攻，是打牠的空檔）
+   *     dealt   造成的傷害倍率（原本的數字是照「數值不用平衡」寫的，玩家只有 70 ~ 150 生命，所以要打折）
+   *     taken   受到的傷害倍率        speed / attack  移動速度、攻擊速度的倍率
+   *     volley  「審判！」這一類指定地點的招式同時對準幾個人（1 = 只對準目標）
+   *     domain  「保存神域」換成幾層（品牌經理）
+   *     minions { char 哪一種小怪、first 進入階段時一次幾隻、n 之後每一批幾隻（每多一名玩家 +0.34）、every 每隔幾秒一批、max 這一種場上最多幾隻 }
+   * 兩隻 Boss 共用的規則（人數、復活次數、時限、換階段的演出）在 shared/modes.js 的 boss。
+   * ==================================================================
+   */
+  function clone(o) {
+    if (Array.isArray(o)) return o.map(clone);
+    if (o && typeof o === 'object') { var r = {}; for (var k in o) if (o.hasOwnProperty(k)) r[k] = clone(o[k]); return r; }
+    return o;
+  }
+  function merge(a, b) {
+    for (var k in b) if (b.hasOwnProperty(k)) {
+      var v = b[k];
+      if (v === null) { if (Array.isArray(a)) a[k] = null; else delete a[k]; }
+      else if (v && typeof v === 'object' && !Array.isArray(v) && a[k] && typeof a[k] === 'object') merge(a[k], v);
+      else a[k] = clone(v);
+    }
+    return a;
+  }
+  function derive(id, over) {
+    for (var i = 0; i < CHARACTERS.length; i++) if (CHARACTERS[i].id === id) return merge(clone(CHARACTERS[i]), merge({ base: id, test: false, npc: true }, over));
+    throw new Error('derive：找不到角色 ' + id);
+  }
+  CHARACTERS.push(
+    // Boss「血宴君王」：遠近都打得到，靠吸血和血跡越打越強；兩招會抓住一個人（血繭、處決），隊友要在時間內打出足夠的傷害把人救下來
+    derive('sovereign', {
+      id: 'boss_sovereign', en: 'Bloodfeast Monarch (Boss)',
+      desc: 'Boss 模式的 Boss。照測試用角色「血宴君王」改的：血厚很多、傷害打折、大招有預警，分三個階段。',
+      stats: { hp: 4200, speed: 72, hitR: 14 },
+      resist: { name: '王權', en: 'Sovereignty', desc: '不會被擊退、暈眩、打出硬直；抓取類的招式打得到牠、控制不住牠。', knockback: 0, stun: 0, flinch: 0 },
+      announce: true,                                                             // 出招時畫面上打出招式的名字
+      overflow: { max: 100 },
+      undying: { at: 0.12, time: 3, radius: 120, dps: 22, cooldown: 6000 },       // 快死的時候撐一次：3 秒打不死、抽 120 px 內每個人的血（離遠一點牠就回不了血）
+      harvest: { per: 0.015, stainLife: 8, reach: 20, kill: 4 },                  // 走過血跡會疊血稅；疊滿就處決一個人
+      flight: { cooldown: 7, range: 170, speed: 330, burstRadius: 54, burstDamage: 45, recover: 0.5 },
+      fury: { dealt: 1 },
+      investiture: {
+        time: 3.2, radius: 190,
+        desc: '「血稅」疊滿 20 層時把 190 px 內最近的一名玩家釘在半空中，3.2 秒後處決。隊友在那之前打出足夠的傷害就能把人救下來。只剩一個人站著的時候不會用。'
+      },
+      sets: {
+        swap: 0.1,
+        list: {
+          0: { skills: {
+            0: { cooldown: 11, range: 170, speed: 380, damage: 80, harvest: 3, whiffCooldown: 5 },                       // 御膳
+            1: { cooldown: 26, range: 220, duration: 4, damage: 130, slay: false, shell: false, rescue: true, whiffCooldown: 8,
+                 desc: '朝準心方向伸出血絲，把第一名敵人纏進血繭。4 秒後血繭爆開造成重傷；隊友在那之前打出足夠的傷害就能把人救下來（Boss 這段時間不能動，也不是無敵）。' },      // 繭中謁見
+            2: { cooldown: 20, charge: 1.5, chargeMoveMult: 0, duration: 3.6, range: 280, dps: 64, turn: 34, push: 110, moveMult: 0, recover: 0.8 }      // 傾杯成河
+          } },
+          1: { skills: {
+            0: { cooldown: 20, charge: 1.6, duration: 4, radius: 105, damage: 18, taken: 0.8, moveMult: 0.7, recover: 0.8 },      // 苛政
+            1: { cooldown: 20, charge: 1.4, duration: 3.6, count: 12, speed: 170, range: 260, interval: 0.6, damage: 34, taken: 0.8, moveMult: 0, recover: 0.8 },      // 環列儀仗：槍飛得慢，看得到空隙可以鑽
+            2: { cooldown: 38, charge: 2.4, duration: 5, radius: 150, whips: 3, interval: 0.26, damage: 24, taken: 0.8, moveMult: 0.5, recover: 1.2 }      // 暴政
+          } }
+        }
+      },
+      boss: {
+        epithet: '長夜之主', color: '#e5484d', dark: '#5a0c18', size: 1.25,
+        brief: '遠近都打得到，靠吸血回復、踩過血跡越打越強。會抓住落單的人——隊友要把他救下來。',
+        tips: ['地上的血跡別讓牠踩到，疊滿會處決一個人', '有人被血繭或金冠釘住時，全隊集火 Boss 才救得回來', '升空前地上會亮出範圍，走出圈外就打不到'],
+        phases: [
+          { at: 1, name: '入席', line: '諸位，請入座。今夜由你們斟滿。', skills: ['feed', 'torrent', 'flight'], gap: [2.4, 3.6], dealt: 0.25, speed: 1, attack: 0.45 },
+          { at: 0.66, name: '斟血', line: '杯還沒有滿。', skills: ['feed', 'torrent', 'flight', 'cocoon', 'lash', 'pikes'], gap: [2, 3], dealt: 0.26, speed: 1.08, attack: 0.5,
+            minions: { char: 'bloodling', first: 2, n: 1, every: 16, max: 4 } },
+          { at: 0.33, name: '長夜', line: '那麼——長夜不必再有黎明。', skills: ['feed', 'torrent', 'flight', 'cocoon', 'pikes', 'lash+'], gap: [1.5, 2.4], dealt: 0.27, speed: 1.16, attack: 0.55,
+            minions: { char: 'bloodling', first: 3, n: 2, every: 14, max: 6 } }
+        ]
+      }
+    }),
+    // Boss「品牌經理」：貼身的重錘手，每一招都先亮出金色預警；每過一個階段「保存神域」多一層，第三階段 C 換成強化版
+    derive('brandmgr', {
+      id: 'boss_brandmgr', title: '神域的守門人', en: 'Brand Manager (Boss)',
+      desc: 'Boss 模式的 Boss。照測試用角色「品牌經理」改的：血厚很多、傷害打折、預警比較久，分三個階段。',
+      stats: { hp: 4400, speed: 78, hitR: 14 },
+      resist: { name: '重甲', en: 'Heavy Plate', desc: '不會被擊退、暈眩、打出硬直；抓取類的招式打得到牠、控制不住牠。', knockback: 0, stun: 0, flinch: 0 },
+      domain: { start: 1, kill: 0, max: 3, damage: 0.08, attackSpeed: 0.1, move: 0.08, hp: 0, range: 0.12 },      // 層數 = 第幾階段（見 phases 的 domain）
+      oath: { start: 10, max: 50, damage: 10, delay: 0.45, interval: 0.12 },
+      skills: {
+        0: { cooldown: 7, warn: 0.95, radius: 44, nails: 8, damage: 10, range: 300 },                              // 審判！
+        1: { cooldown: 13, warn: 0.85, track: false, nailRadius: 22, pin: 1.6, leapTime: 0.9, slamRadius: 66, slamDamage: 90, slamDamageMin: 45, recover: 1,
+             desc: '金釘從目標腳下刺出來——位置在發動的那一刻就固定，看到預警走開就躲得掉。釘中的人被固定 1.6 秒，隨後牠騰空躍起砸下巨錘。' },      // 釘啊，伸長吧
+        2: { cooldown: 12, windup: 0.75, distance: 210, speed: 270, strikeDamage: 30, recover: 1,                    // 神之旨意及價值與吾等同在
+             evolve: { cooldown: 17, pinWarn: 1, pinTime: 1.8, windup: 0.5, leapTime: 1.1, slamRadius: 115, slamDamage: 200, slamDamageMin: 90, oathGain: 10, recover: 1.4 } }      // 幾度揮落，吾將斷絕汝之誕生
+      },
+      boss: {
+        epithet: '保存的使命', color: '#f2c037', dark: '#4a3a10', size: 1.25,
+        brief: '貼身的重錘手，每一招出手前地上都會亮出金色預警。每過一個階段神域多一層，最後會用全場最重的一擊。',
+        tips: ['金色預警亮起來就走開，放完招牠會停一下，那是反擊的時機', '揮錘落空會砸出往前的衝擊波，別站在牠正前方', '第三階段先降一排釘子再衝鋒，被釘住就躲不掉後面的重擊'],
+        phases: [
+          { at: 1, name: '宣告', line: '本品牌，不接受退貨。', skills: ['verdict', 'crusade'], gap: [2.2, 3.4], dealt: 0.29, speed: 1, attack: 0.6, volley: 1, domain: 1 },
+          { at: 0.66, name: '保存', line: '保存。一切，都將被保存。', skills: ['verdict', 'crusade', 'impale'], gap: [1.8, 2.8], dealt: 0.3, speed: 1.02, attack: 0.62, volley: 2, domain: 2,
+            minions: { char: 'nailsworn', first: 2, n: 1, every: 18, max: 3 } },
+          { at: 0.33, name: '斷絕', line: '那麼，由我親手落下最後一釘。', skills: ['verdict', 'impale', 'sever'], gap: [1.4, 2.2], dealt: 0.31, speed: 1.04, attack: 0.65, volley: 3, domain: 3,
+            minions: { char: 'nailsworn', first: 2, n: 2, every: 16, max: 5 } }
+        ]
+      }
+    }),
+    // 兩種小怪：照喪屍模式的「特殊感染者」改的（同一套走路、撲擊），血少、一兩下就倒；倒下會掉東西給角色的擊殺類效果用（算擊殺）
+    derive('infected', {
+      id: 'bloodling', name: '血僕', en: 'Bloodling',
+      desc: '血宴君王從血泊裡喚起來的僕從：跑得快、血很少，會直撲過來。',
+      stats: { hp: 30, speed: 88 },
+      look: { skin: '#c9a0a4', hair: '#5a0c18', accent: '#ff2a3c', coat: '#6e1020', boots: '#1c0c12', pack: '#3a0c16' },
+      skills: { 0: { name: '撲咬', en: 'Lunge', damage: 10, cooldown: 3.4, recover: 0.6 } }
+    }),
+    derive('infected', {
+      id: 'nailsworn', name: '守釘人', en: 'Nailsworn',
+      desc: '向品牌經理立過誓的信徒：黑布裹身、眼睛發著金光，走得慢一點、耐打一點，靠近會撲上來。',
+      stats: { hp: 48, speed: 70 },
+      look: { skin: '#8a8478', hair: '#1b1a22', accent: '#ffd84a', coat: '#24222c', boots: '#121116', pack: '#4a3a10', build: 1.05 },
+      skills: { 0: { name: '撲擊', en: 'Lunge', color: '#ffd84a', damage: 12, cooldown: 4, recover: 0.7 } }
+    })
+  );
   // ==================================================================
 
   var list = [], byId = {};
@@ -1497,6 +1626,37 @@
   function str(v, d) { return typeof v === 'string' && v ? v : d; }
   function color(v) { return typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : null; }
   function idStr(v) { return typeof v === 'string' && /^[a-z0-9_]{1,24}$/.test(v); }
+
+  /*
+   * Boss 的階段資料（V0.10，角色的 boss 欄位；說明見 CHARACTERS 最後的 boss_sovereign）。整理成：
+   *   { epithet, order, color, dark, phases: [{ at, name, line, skills: { 招式代號: true }, gap: [最短, 最長], dealt, taken, speed, attack, volley, domain, minions }] }
+   * 招式代號 = 技能的 kind；同一種 kind 的強化版（grand）寫成 'lash+'；空白鍵的飛行寫 'flight'。
+   */
+  function bossOf(raw) {
+    var b = raw.boss, ph = Array.isArray(b.phases) ? b.phases : [];
+    if (!raw.npc) throw new Error('Boss「' + raw.id + '」要寫 npc: true（玩家選不到）');
+    if (!ph.length || ph.length > 7) throw new Error('Boss「' + raw.id + '」的 phases 要有 1 ~ 7 個階段');
+    var out = {
+      epithet: str(b.epithet, ''), brief: str(b.brief, ''), color: color(b.color) || '#e5484d', dark: color(b.dark) || '#5a0c18', size: num(b.size, 1, 1, 2),
+      tips: (Array.isArray(b.tips) ? b.tips : []).map(String), phases: []
+    };
+    ph.forEach(function (p, i) {
+      var sk = {}, m = p.minions, g = Array.isArray(p.gap) ? p.gap : [];
+      (Array.isArray(p.skills) ? p.skills : []).forEach(function (k) {
+        if (k !== 'flight' && !KINDS.hasOwnProperty(String(k).replace(/\+$/, ''))) throw new Error('Boss「' + raw.id + '」第 ' + (i + 1) + ' 階段的招式不認得：' + k);
+        sk[k] = true;
+      });
+      out.phases.push({
+        at: i === 0 ? 1 : num(p.at, 0.5, 0, 1), name: str(p.name, '第 ' + (i + 1) + ' 階段'), line: str(p.line, ''), skills: sk,
+        gap: [num(g[0], 1.5, 0, 60), Math.max(num(g[0], 1.5, 0, 60), num(g[1], 2.5, 0, 60))],
+        dealt: num(p.dealt, 0.5, 0, 100), taken: num(p.taken, 1, 0, 10), speed: num(p.speed, 1, 0.1, 5), attack: num(p.attack, 1, 0.1, 10),
+        volley: Math.round(num(p.volley, 1, 1, 16)), domain: p.domain === undefined ? 0 : Math.round(num(p.domain, 0, 0, DOMAIN_MAX)),
+        minions: m && typeof m === 'object' && idStr(m.char) ? { char: m.char, first: Math.round(num(m.first, 2, 0, 30)), n: num(m.n, 1, 0, 30), every: num(m.every, 15, 1, 600), max: Math.round(num(m.max, 4, 0, 30)) } : null
+      });
+      if (i && out.phases[i].at >= out.phases[i - 1].at) throw new Error('Boss「' + raw.id + '」的 phases 要照 at 從大到小寫');
+    });
+    return out;
+  }
 
   // 把一筆資料整理成完整的角色（補上沒寫的欄位、把數字限制在合理範圍）
   function build(raw) {
@@ -1511,7 +1671,7 @@
     var c = {
       id: raw.id, name: str(raw.name, raw.id), en: str(raw.en, ''), desc: str(raw.desc, ''),
       stats: {
-        hp: Math.round(num(s.hp, BASE_STATS.hp, 1, 1000)),
+        hp: Math.round(num(s.hp, BASE_STATS.hp, 1, raw.boss ? 1000000 : 1000)),      // Boss（V0.10）不受 1000 的限制
         speed: num(s.speed, BASE_STATS.speed, 10, 400),
         stamina: num(s.stamina, BASE_STATS.stamina, 1, 1000),
         staminaRegen: num(s.staminaRegen, BASE_STATS.staminaRegen, 0, 1000),
@@ -1544,8 +1704,11 @@
       skills: [null, null, null],          // Q / E / C；角色自己的技能是物件（kind 見上面），沿用 weapons.js 的技能是 { kind: 'weapon', ref }
       death: null, passive: null, flight: null, resist: null, devour: null, hunger: null,
       curse: null, shade: null, sets: null, aux: null,
-      ult: null, ultTier: -1, locks: null
+      ult: null, ultTier: -1, locks: null,
+      base: idStr(raw.base) ? raw.base : null,      // V0.10：這一筆是照哪個角色改的（可以拿那個角色的專屬武器）
+      boss: null
     };
+    if (raw.boss) c.boss = bossOf(raw);
     // 被動「枯朽法術」「血肉回收」（V0.9.1）
     var wt = raw.wither;
     if (wt && typeof wt === 'object') {
@@ -1839,7 +2002,7 @@
           out.range = Math.max(8, out.range); out.speed = Math.max(40, out.speed); out.leapTime = Math.max(0.1, out.leapTime); out.duration = Math.max(0.1, out.duration);
           out.bites = Math.max(1, Math.min(30, Math.round(out.bites))); out.harvest = Math.round(out.harvest);
         }
-        if (k.kind === 'cocoon') { out.range = Math.max(8, out.range); out.width = Math.max(1, out.width); out.duration = Math.max(0.1, out.duration); }
+        if (k.kind === 'cocoon') { out.slay = k.slay !== false; out.shell = k.shell !== false; out.rescue = !!k.rescue; out.range = Math.max(8, out.range); out.width = Math.max(1, out.width); out.duration = Math.max(0.1, out.duration); }
         if (WIND_KINDS[k.kind]) { out.charge = Math.max(0.1, out.charge); out.duration = Math.max(0.1, out.duration); out.moveMult = Math.max(0, Math.min(5, out.moveMult)); }
         if (k.kind === 'torrent') { out.range = Math.max(8, out.range); out.width = Math.max(2, out.width); out.tick = Math.max(0.05, out.tick); out.turn = Math.max(1, out.turn); }
         if (k.kind === 'lash') { out.radius = Math.max(8, out.radius); out.whips = Math.max(1, Math.min(16, Math.round(out.whips))); out.interval = Math.max(0.05, out.interval); out.taken = Math.min(10, out.taken); }

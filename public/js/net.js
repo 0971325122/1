@@ -125,7 +125,7 @@
 
   function resetWorld() {
     Net.me = null; Net.mine = null; Net.supplies = 0; Net.items = []; Net.smokes = []; Net.fogs = []; Net.frosts = []; Net.grenades = []; Net.mists = [];
-    Net.zones = []; Net.links = []; Net.stains = [];
+    Net.zones = []; Net.links = []; Net.stains = []; Net.bo = null; Net.bd = null;
     snaps = []; base = null; pending = []; seq = 0; errX = errY = 0; switchAt = -1e9; wInit = false;
     pred.st = (Net.eq && Net.eq.stMax) || CFG.STAMINA_MAX; pred.ex = 0; pred.moving = false; pred.sprinting = false;
   }
@@ -154,6 +154,7 @@
     var d = { name: o.name };
     if (typeof o.mode === 'string' && o.mode) d.mode = o.mode;
     if (typeof o.map === 'string' && o.map) d.map = o.map;
+    if (typeof o.boss === 'string' && o.boss) d.boss = o.boss;              // Boss 模式（V0.10）打哪一隻；不送 = 隨機
     if (o.loadout && typeof o.loadout === 'object') d.loadout = o.loadout;
     if (typeof o.slot === 'number' && o.slot === Math.floor(o.slot)) d.slot = o.slot;
     if (resume) d.resume = resume;
@@ -223,6 +224,7 @@
     loadout: null, skills: [null, null, null], fk: null, slots: null, eq: PA.Loadout.equipMods(null),
     char: PA.CHARACTERS.get(null),         // 自己這一場用的角色（shared/characters.js）
     match: { state: 0, left: -1, round: 0 },
+    bo: null, bd: null,                   // Boss 模式（V0.10）：bo 狀態（格式見 server/boss.js 開頭）、bd 每個人打了 Boss 多少傷害 { 編號: 傷害 }
     zw: null,                             // 喪屍模式的波次（V0.9，見 onSnapshot）
     roster: {},                           // id -> {id, name, kills, deaths, gone, ch(角色編號)}
     me: null,                             // 最新快照裡只給自己的資料
@@ -325,7 +327,7 @@
       cb = cb || function () {};
       if (!online()) { cb({ ok: false, error: '尚未連上伺服器' }); return; }
       Net.kickMsg = '';
-      var o = { name: String(opts.name || ''), mode: opts.mode, map: opts.map, loadout: opts.loadout, slot: opts.slot };
+      var o = { name: String(opts.name || ''), mode: opts.mode, boss: opts.boss, map: opts.map, loadout: opts.loadout, slot: opts.slot };
       request('join', joinPayload(o, null), true, function (res) {
         if (res.ok) { lastJoin = o; applyJoin(res); }
         else if (!res.error) res.error = '加入失敗';
@@ -528,6 +530,8 @@
     if (Array.isArray(s.m)) { Net.match.state = s.m[0]; Net.match.left = s.m[1]; Net.match.round = s.m[2]; }
     // 喪屍模式（V0.9）：[第幾波, 階段（0 休息、1 進行中）, 這一波還剩幾隻, 休息還剩幾秒, 撐了幾秒]；其他模式沒有
     Net.zw = Array.isArray(s.zw) ? s.zw : null;
+    Net.bo = Array.isArray(s.bo) ? s.bo : null;
+    if (Array.isArray(s.bd)) { var bdm = {}; for (i = 0; i < s.bd.length; i++) bdm[s.bd[i][0]] = s.bd[i][1]; Net.bd = bdm; emit('damage'); }
     Net.slots = Array.isArray(s.me.sl) ? s.me.sl : null;
     var mine = map[Net.myId];
     var wasAlive = Net.mine ? !!(Net.mine[6] & FL.ALIVE) : false;

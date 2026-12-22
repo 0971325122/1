@@ -878,9 +878,58 @@ function runBrand() {
   return P;
 }
 
+// ====================================================================== V0.10：Boss 模式——大廳選 Boss、血條、降臨到結算
+function runBoss(id) {
+  const errs0 = errors.length, P = makePage({ seed: SEED + 3 }), PA = P.PA, Net = PA.Net, c = PA.CHARACTERS.get(id);
+  console.log('\n── Boss 模式：' + c.name + ' ──');
+  const hidden = (n) => P.$(n).classList.contains('hidden'), err = () => (errors[errs0] || '').split('\n')[0];
+  P.run(5);
+  P.click(P.doc.querySelector('[data-mode="boss"]')); P.run(2);
+  P.click(P.doc.querySelector('[data-boss="' + id + '"]')); P.run(2);
+  check('大廳：Boss 模式可以選 Boss（隨機、兩隻），選了就看得到牠的說明', P.$('lobby-bosses').children.length === 3 && P.doc.querySelector('[data-boss="' + id + '"]').classList.contains('on') && P.$('lobby-boss-info').textContent.indexOf(c.boss.epithet) >= 0, P.$('lobby-boss-info').textContent.slice(0, 40));
+  P.$('join-form').dispatchEvent(makeEvent('submit', {}));
+  P.run(40);
+  const room = P.srv().room;
+  check('加入之後打的就是選的那一隻；倒數中、血條還沒出現', Net.joined && room.boss && room.boss.id === id && Net.bo && Net.bo[0] === 1 && hidden('hud-boss'), room.boss ? room.boss.id : '沒有 Boss');
+  if (!Net.joined || !room.boss) return P;
+  calm(P, true);
+  P.secs(4.3);
+  const jobs = !!PA.Sprites.prep(c.idx);
+  check('降臨：血條、名字、稱號、第幾階段都出來了，角色圖已經先畫好', !hidden('hud-boss') && P.$('hud-boss-name').textContent === c.name && P.$('hud-boss-epi').textContent === c.boss.epithet && P.$('hud-boss-ticks').children.length === 2 && jobs && PA.BossView.count() > 0, P.$('hud-boss-phase').textContent);
+  P.secs(2.4);
+  const cv = P.$('game'), st = () => cv.__stats.calls + cv.__stats.draws, G = PA.Gilded, V = PA.BossView, seen = new Set(); let cur = 0, sum = 0, n = 0, peak = 0;
+  for (const [o, k] of [[G, 'drawGround'], [G, 'drawTop'], [G, 'under'], [G, 'over'], [V, 'ground']]) { const f0 = o[k]; o[k] = function () { const a = st(), r = f0.apply(this, arguments); cur += st() - a; return r; }; }
+  // 每個階段打十秒，Boss 自己出招；玩家站在牠旁邊、不會死
+  for (let ph = 0; ph < 3; ph++) {
+    if (ph) P.dbg({ cmd: 'boss', phase: ph });
+    P.run(600, (i) => {
+      const m = P.me(), b = room.boss.p; if (m.alive) m.hp = m.maxHp;
+      if (i % 90 === 0 && m.alive && !m.grabbedBy && !b.air) P.dbg({ cmd: 'tp', x: Math.max(40, b.x - 60), y: b.y });
+      if (b.seq) seen.add(b.seq.k.kind); if (b.hw) seen.add(b.hw.k.kind); if (b.fs) seen.add(b.fs.id); if (b.pn) seen.add('feed');
+      sum += cur; if (cur > peak) peak = cur; cur = 0; n++;
+    });
+  }
+  check('三個階段各打十秒：Boss 一直在出招，血條跟著換階段，沒有出錯', seen.size >= 2 && Net.bo[6] === 2 && P.$('hud-boss-phase').textContent.indexOf('3') >= 0 && errors.length === errs0, err() || Array.from(seen).join('、'));
+  check('黑金特效和 Boss 演出一幀的繪圖呼叫：平均不到 1200 次、最多不到 4000 次', sum / n < 1200 && peak < 4000, '平均 ' + Math.round(sum / n) + '、最多 ' + peak);
+  const m = P.me();
+  P.dbg({ cmd: 'boss', freeze: true }); for (let i = 0; i < 60 && (!m.alive || m.grabbedBy || m.pin); i++) P.secs(0.25);      // 剛好倒下在等復活、或被抓住：先等他站起來
+  P.dbg({ cmd: 'boss', revives: 0 }); m.invulnUntil = 0;
+  for (const b of P.bots()) if (!b.zb) b.invulnUntil = Infinity;
+  room.damage(m, room.boss.p, 9999, { kind: 'melee', w: m.w, dir: 0, kb: 0, stun: 0, x: m.x, y: m.y }); P.secs(1);
+  check('復活次數用完：死亡畫面寫「看隊友打完」', !m.alive && P.$('hud-death-count').textContent.indexOf('隊友') >= 0, P.$('hud-death-count').textContent);
+  const boss = room.boss.p;
+  P.run(240, () => { if (room.boss.state !== 3) return; boss.udAt = Infinity; boss.ud = null; boss.invulnUntil = 0; boss.hp = Math.min(boss.hp, 40); room.damage(boss, P.bots().find((b) => !b.zb) || m, 90, { kind: 'melee', w: m.w, dir: 0, kb: 0, stun: 0, x: boss.x, y: boss.y }); });
+  P.secs(1);
+  const rows = P.$('hud-end-list').children;
+  check('打倒 Boss：結算寫「打倒了…」、有傷害欄，血條收起來', Net.match.state === 2 && P.$('hud-end-title').textContent.indexOf('打倒了' + c.name) >= 0 && rows.length > 1 && rows[0].children.length === 5 && hidden('hud-boss'), P.$('hud-end-title').textContent + '；' + P.$('hud-end-sub').textContent);
+  check('Boss 模式這一段全程沒有出錯', errors.length === errs0, err());
+  return P;
+}
+
 try { runDesktop(); } catch (e) { fail('測試流程中斷（電腦）：' + (e.stack || e.message)); }
 try { runTouch(); } catch (e) { fail('測試流程中斷（觸控）：' + (e.stack || e.message)); }
 try { runBrand(); } catch (e) { fail('測試流程中斷（品牌經理）：' + (e.stack || e.message)); }
+for (const id of ['boss_sovereign', 'boss_brandmgr']) try { runBoss(id); } catch (e) { fail('測試流程中斷（Boss 模式）：' + (e.stack || e.message)); }
 
 console.log('');
 if (errors.length) { console.log('前端程式丟出的錯誤（' + errors.length + ' 種）：'); errors.forEach((e) => console.log('  ✗ ' + String(e).split('\n').slice(0, 6).join('\n      '))); }

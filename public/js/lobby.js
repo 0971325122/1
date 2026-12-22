@@ -42,10 +42,10 @@
   function skillUsers(id) { return charList().filter(function (c) { return (c.skills || []).some(function (k) { return k && k.kind === 'weapon' && k.ref === id; }); }).map(function (c) { return c.name; }); }
   var TABS = ['play', 'loadout', 'codex', 'board', 'profile'];
   var SORTS = [['kills', '擊殺'], ['kd', 'K/D'], ['streak', '最高連殺'], ['wins', '勝場'], ['xp', '等級'], ['wave', '最高波數']];   // 最高波數：喪屍模式（V0.9）
-  var REASONS = { time: '時間到', score: '達到擊殺目標', sequence: '完成武器序列', wiped: '全員倒下' };      // sequence：V0.7 拿掉的武器輪替模式，舊的對戰紀錄還看得到
+  var REASONS = { time: '時間到', score: '達到擊殺目標', sequence: '完成武器序列', wiped: '全員倒下', slain: '打倒 Boss' };      // sequence：V0.7 拿掉的武器輪替模式，舊的對戰紀錄還看得到
 
   var S = {
-    tab: 'play', mode: 'ffa', map: '',
+    tab: 'play', mode: 'ffa', map: '', boss: '',      // boss：Boss 模式打哪一隻（V0.10；'' = 隨機）
     presets: [], active: 0, sel: 0,
     source: 'local',          // 'server' = 配置存在伺服器；'local' = 只存在這個瀏覽器
     server: null, serverActive: 0,   // 伺服器上那一份（JSON 字串）和它的使用中編號，用來判斷有沒有還沒存的變更
@@ -770,6 +770,13 @@
   }
   function modeFacts(m) {
     var f = [];
+    if (m.boss) {                                       // Boss 模式（V0.10）
+      f.push('所有玩家同一隊，互相打不到');
+      f.push('時限 ' + clock(m.timeLimit) + '，打倒 Boss 就贏');
+      f.push('倒下 ' + (m.respawn || CFG.RESPAWN_TIME) + ' 秒後復活，全隊共用 ' + m.boss.revives + ' 次＋每人 ' + m.boss.revivesPer + ' 次；用完而且沒有人站著就輸');
+      f.push('人越多，Boss 生命越多');
+      return f;
+    }
     if (m.coop) {                                       // 喪屍模式（V0.9）：合作打電腦，沒有勝負
       f.push('所有玩家同一隊，互相打不到');
       f.push('喪屍一波一波出現，每波更多、更強');
@@ -806,6 +813,31 @@
     S.mode = id;
     try { if (PA.Settings && PA.Settings.set) PA.Settings.set('mode', id); } catch (e) { /* ignore */ }
     renderPlay();
+  }
+  // Boss 模式（V0.10）打哪一隻：'' = 每一場隨機
+  function setBoss(id) {
+    var M = modeOf('boss');
+    S.boss = M && M.boss.list.indexOf(id) >= 0 ? id : '';
+    try { if (PA.Settings && PA.Settings.set) PA.Settings.set('boss', S.boss); } catch (e) { /* ignore */ }
+    renderPlay();
+  }
+  function bossField(m) {
+    var f = h('div', 'lb-field'); add(f, h('div', 'lb-label', 'Boss'));
+    var row = h('div', 'lb-row'); row.id = 'lobby-bosses';
+    [''].concat(m.boss.list).forEach(function (id) {
+      var b = btn('lb-opt' + (id === S.boss ? ' on' : ''), id ? CH.get(id).name : '隨機', function () { setBoss(id); });
+      b.setAttribute('data-boss', id); add(row, b);
+    });
+    add(f, row);
+    var info = h('div', 'lb-info'); info.id = 'lobby-boss-info';
+    if (S.boss) {
+      var c = CH.get(S.boss), B = c.boss;
+      add(info, h('div', null, B.epithet + '：' + B.brief));
+      add(info, h('div', 'lb-facts', '生命 ' + num(c.stats.hp) + '（一個人），每多一名玩家 +' + Math.round(m.boss.perPlayer * 100) + '% · ' + B.phases.map(function (p, i) { return (i ? '剩 ' + Math.round(p.at * 100) + '% ' : '') + '「' + p.name + '」'; }).join(' → ')));
+      B.tips.forEach(function (t) { add(info, h('div', 'lb-facts', '・' + t)); });
+    } else add(info, h('div', null, '每一場隨機一隻，不會連續兩場都一樣。' + (PA.SOLO ? '' : '指定 Boss 的話，會加入打同一隻 Boss 的房間。')));
+    add(f, info);
+    return f;
   }
   function setMap(id) {
     if (id && !(PA.MAPS && PA.MAPS.byId && PA.MAPS.byId[id])) return;
@@ -862,6 +894,7 @@
       add(f1, info);
     }
     add(root, f1);
+    if (m && m.boss) add(root, bossField(m));
 
     // 地圖
     var f2 = h('div', 'lb-field'); add(f2, h('div', 'lb-label', '地圖'));
@@ -1212,6 +1245,7 @@
     var ms = Array.isArray(res.matches) ? res.matches : [];
     if (!ms.length) add(body, h('div', 'lb-empty', '還沒有打完的比賽。'));
     else add(body, table(['時間', '模式', '地圖', '結束原因', '時長', '勝者', '人數'], ms.map(function (m) {
+      if (m.mode === 'boss') return [dateText(m.endedAt), modeName(m.mode), mapName(m.map), REASONS[m.reason] || '', clock(m.duration), m.reason === 'slain' ? '全隊獲勝' : '挑戰失敗', Array.isArray(m.players) ? m.players.length : ''];      // V0.10
       var coop = m.wave > 0 || m.reason === 'wiped';                     // 喪屍模式（V0.9）：勝者那一欄寫撐到第幾波
       return [dateText(m.endedAt), modeName(m.mode), mapName(m.map), REASONS[m.reason] || '', clock(m.duration), coop ? '撐到第 ' + (m.wave || 0) + ' 波' : (m.winner || '（沒有勝者）'), Array.isArray(m.players) ? m.players.length : ''];
     })));
@@ -1304,6 +1338,7 @@
 
       var sd = (PA.Settings && PA.Settings.data) || {};
       if (modeOf(sd.mode)) S.mode = sd.mode;
+      if (modeOf('boss') && modeOf('boss').boss.list.indexOf(sd.boss) >= 0) S.boss = sd.boss;
       if (typeof sd.map === 'string' && PA.MAPS && PA.MAPS.byId && PA.MAPS.byId[sd.map]) S.map = sd.map;
 
       var local = readLocal();
@@ -1367,7 +1402,7 @@
     selection: function () {
       clampIdx();
       var p = S.presets[S.active];
-      return { mode: S.mode, map: S.map, loadout: norm(p ? p.data : null), slot: syncedSlot() };
+      return { mode: S.mode, map: S.map, boss: S.mode === 'boss' ? S.boss : '', loadout: norm(p ? p.data : null), slot: syncedSlot() };
     },
 
     showTab: showTab,

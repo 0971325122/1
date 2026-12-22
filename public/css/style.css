@@ -210,6 +210,28 @@ html, body { margin: 0; height: 100%; background: #0c0b11; overflow: hidden; col
 #hud-banner.big .name { font-size: calc(var(--u) * 2.1); color: #fffbe0; text-shadow: 0 0 calc(var(--u) * 0.9) #ffd84a, 0 0 calc(var(--u) * 0.3) #ffd84a, 2px 2px 0 #0c0a10; animation: banner-pulse 0.5s steps(4) infinite; }
 @keyframes banner-pulse { 0% { filter: brightness(1); } 50% { filter: brightness(1.35); } 100% { filter: brightness(1); } }
 @media (max-width: 760px) { #hud-banner .name { font-size: calc(var(--u) * 1.15); letter-spacing: 0.06em; } #hud-banner.big .name { font-size: calc(var(--u) * 1.35); } }
+/* V0.10 Boss 模式：畫面上方的 Boss 血條。--bc / --bd = 這一隻 Boss 的顏色（hud.js 設）。這個模式的比分板只留一行，橫幅和提示往下讓 */
+#hud-boss { --bc: #e5484d; --bd: #5a0c18; left: 50%; top: calc(var(--u) * 4.1); transform: translateX(-50%); width: min(calc(var(--u) * 46), 62vw); }
+#hud-boss .row { display: flex; align-items: baseline; gap: 0.7em; white-space: nowrap; font-size: calc(var(--u) * 0.85); text-shadow: 1px 1px 0 var(--ink), -1px 1px 0 var(--ink), 1px -1px 0 var(--ink), -1px -1px 0 var(--ink); }
+#hud-boss-epi { color: var(--text); opacity: 0.85; letter-spacing: 0.15em; }
+#hud-boss-name { color: var(--bc); font-size: calc(var(--u) * 1.35); letter-spacing: 0.12em; }
+#hud-boss-phase { margin-left: auto; color: var(--gold); }
+#hud-boss .bossbar { position: relative; height: calc(var(--u) * 1.25); margin-top: 0.2em; background: var(--bd); border: 2px solid var(--ink); outline: 2px solid var(--line); overflow: hidden; }
+#hud-boss .bossbar > i { position: absolute; left: 0; top: 0; height: 100%; width: 0; }
+#hud-boss-bar { background: linear-gradient(180deg, rgba(255,255,255,0.35) 0 22%, rgba(255,255,255,0) 22% 70%, rgba(0,0,0,0.28) 70%), var(--bc); }
+#hud-boss-lag { background: #fffbe0; transition: width 0.6s 0.25s linear; }
+#hud-boss-ticks b { position: absolute; top: 0; height: 100%; width: 3px; margin-left: -1px; background: var(--ink); }
+#hud-boss-num { position: absolute; inset: 0; font-style: normal; font-size: calc(var(--u) * 0.78); line-height: calc(var(--u) * 1.05); text-align: center; color: #fff; text-shadow: 1px 1px 0 var(--ink), -1px 1px 0 var(--ink), 1px -1px 0 var(--ink), -1px -1px 0 var(--ink); }
+#hud-boss.guard .bossbar { filter: saturate(0.35) brightness(1.25); }      /* 降臨、換階段：打不動 */
+#hud.bossmode #hud-score .kd { display: none; }
+#hud.bossmode #hud-banner { top: calc(var(--u) * 8.2); }
+#hud.bossmode #hud-banner.big { top: calc(var(--u) * 8.2); }
+#hud.bossmode #hud-toast { top: 31%; }
+th.dmg, td.dmg { display: none; color: var(--gold); }
+.bossmode th.dmg, .bossmode td.dmg { display: table-cell; }
+body.touch #hud-boss { top: calc(var(--touch-t, 6px) + var(--u) * 2.6); width: 40vw; }
+body.touch #hud-boss-epi { display: none; }
+body.touch #hud.bossmode #hud-banner { top: calc(var(--touch-t, 6px) + var(--u) * 6.4); }
 /* V0.9.2（狼之時刻）：被動「熱身完畢」——還在（金色）、用掉了（灰）、無敵中（亮白，條子倒數） */
 #hud-rally { margin-bottom: calc(var(--u) * 0.55); padding-bottom: calc(var(--u) * 0.5); border-bottom: 2px dashed var(--line); }
 #hud-rally .row { flex-wrap: nowrap; white-space: nowrap; align-items: center; }

@@ -1,7 +1,7 @@
 {
   "name": "pixel-arena",
-  "version": "0.9.6",
-  "description": "PIXEL ARENA - 公開多人即時 PvP 像素風戰鬥遊戲 (V0.9.6，測試用角色「品牌經理」「血宴君王」「狼之時刻」「食腐者之王」（48×48 俯視角色圖）；喪屍模式（合作 PvE、無盡波次）；角色「巫妖」「溫迪戈」「吸血鬼」；角色系統；技能跟著武器走；含單機模式)",
+  "version": "0.10.0",
+  "description": "PIXEL ARENA - 公開多人即時 PvP 像素風戰鬥遊戲 (V0.10，Boss 模式（合作打一隻三階段的 Boss）；測試用角色「品牌經理」「血宴君王」「狼之時刻」「食腐者之王」（48×48 俯視角色圖）；喪屍模式（合作 PvE、無盡波次）；角色「巫妖」「溫迪戈」「吸血鬼」；角色系統；技能跟著武器走；含單機模式)",
   "main": "server/index.js",
   "private": true,
   "license": "UNLICENSED",
@@ -27,6 +27,7 @@
     "test:wolf": "node test/v092-wolf.js",
     "test:sovereign": "node test/v094-sovereign.js",
     "test:brandmgr": "node test/v095-brandmgr.js",
+    "test:boss": "node test/v10-boss.js",
     "test:smoke": "node test/client-smoke.js",
     "test:v01": "node test/run-tests.js",
     "test:combat": "node test/v02-combat.js",

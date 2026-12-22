@@ -221,7 +221,7 @@
     var r1 = make('div', 'lb-row'); r1.id = 'solo-bots';
     COUNTS.forEach(function (n) { r1.appendChild(chip(n + ' 名', n === opts.bots, function () { Solo.set({ bots: n }); }, { bots: n })); });
     f1.appendChild(r1);
-    f1.appendChild(make('div', 'lb-info', '喪屍模式裡電腦對手是你的隊友，一起對抗喪屍。'));   // V0.9
+    f1.appendChild(make('div', 'lb-info', '喪屍模式和 Boss 模式裡，電腦對手是你的隊友。Boss 的生命會跟著人數變多。'));   // V0.9
     var f2 = make('div', 'lb-field');
     f2.appendChild(make('div', 'lb-label', '難度'));
     var r2 = make('div', 'lb-row'); r2.id = 'solo-levels';

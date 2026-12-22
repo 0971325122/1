@@ -779,7 +779,9 @@
   function drawPlayer(e, v, now) {
     var x = Math.round(e.x), y = Math.round(e.y), fl = e.fl;
     if (e.act === ACT.BAT) { if (charOf(e).flight && charOf(e).flight.burstRadius > 0) drawWings(e, now); else drawBat(e, now); return; }      // V0.9.4：落地會炸開的飛行（夜翼君臨）是一片大紅翼
-    if (e.act === ACT.COCOON) {                            // 血繭（V0.9.4）：兩個人都包在裡面，只畫繭
+    var bossCk = null;
+    if (e.act === ACT.COCOON && charOf(e).boss) { bossCk = charSkillOf(e, 'cocoon'); }      // Boss（V0.10）：牠站在繭的旁邊（打得到），只有被抓的人包在裡面
+    else if (e.act === ACT.COCOON) {                       // 血繭（V0.9.4）：兩個人都包在裡面，只畫繭
       var ck0 = charSkillOf(e, 'cocoon');
       FX.drawCocoon(g, e.x + Math.cos(e.aim) * 6, e.y + Math.sin(e.aim) * 6, now - (v.grabT > 0 ? v.grabT : now), (ck0 && ck0.duration) || 4, now, true);
       return;
@@ -932,6 +934,9 @@
     var inWall = cdef.phase && PA.MAP && PA.MAP.circleBlocked && PA.MAP.circleBlocked(e.x, e.y, CFG.PLAYER_R);      // 穿牆（V0.9.1）：人在牆裡面時半透明
     if ((fl & FL.INVULN) && (Math.floor(now * 12) & 1)) g.globalAlpha = 0.45;      // 重生無敵：閃爍
     else if (inWall) g.globalAlpha = 0.55;
+    // Boss（V0.10）畫大一號：從影子到身上的特效整個放大（腳下標示範圍的圈在前面畫完了，不跟著放大）
+    var bz = cdef.boss ? cdef.boss.size : 1;
+    if (bz !== 1) { g.save(); g.translate(x, y); g.scale(bz, bz); g.translate(-x, -y); }
     // 影子
     if (airH > 0) {                                       // 在空中：影子留在地上，飛得越高越小
       var shw = Math.max(2, Math.round(5 - airH / 22));
@@ -963,7 +968,10 @@
     g.globalAlpha = 1;
     if (ch.knight && PA.Gilded) PA.Gilded.over(g, e, v, now, x + ox, y + oy, ch, pose, dir);
     if (PA.Gilded && PA.CHARACTERS.nailedOfBits(e.ps || 0)) PA.Gilded.drawNailed(g, e, x + ox, y + oy, now, e.me && PA.Net && PA.Net.me ? PA.Net.me.nd : undefined);      // 被金釘釘住（V0.9.5，任何角色）
-    if (regal) drawRegalTop(e, v, x + ox, y + oy, now);     // 血宴君王（V0.9.4）：血光環、溢血護盾、不墜王座的王冠、升空時的長鞭和長槍
+    if (regal && bz !== 1) drawRegalTop(e, v, x + ox, y + oy, now);
+    if (bz !== 1) g.restore();
+    if (bossCk) FX.drawCocoon(g, e.x + Math.cos(e.aim) * 22, e.y + Math.sin(e.aim) * 22, now - (v.grabT > 0 ? v.grabT : now), bossCk.duration || 4, now, true);
+    if (regal && bz === 1) drawRegalTop(e, v, x + ox, y + oy, now);     // 血宴君王（V0.9.4）：血光環、溢血護盾、不墜王座的王冠、升空時的長鞭和長槍
     if (lordId) {                                          // 眷屬（V0.9.4）：頭上一頂小小的血冠
       var tcy = y + oy - 8 - lift;                         // 再高就被血條蓋住了
       g.fillStyle = '#14121c'; g.fillRect(x + ox - 3, tcy - 2, 7, 4);
@@ -1175,6 +1183,7 @@
   }
 
   function drawBars(e, v, now, me) {
+    if (charOf(e).boss) return;                           // Boss（V0.10）的血條在畫面上方（hud.js）
     var lift = liftOf(e), x = Math.round(e.x), y = Math.round(e.y) - riseOf(e, v, now) - lift;      // 處刑的滯空、升空（V0.9.4）：血條跟著往上
     // 生命條（低血量時閃爍）
     g.fillStyle = '#14121c'; g.fillRect(x - 7, y - 14, 14, 4);
@@ -1457,6 +1466,7 @@
       drawSkillGround(st);
       drawBloodNight(st);
       ents = st.ents;
+      if (PA.BossView) PA.BossView.ground(g, now);         // Boss 模式（V0.10）：降臨、換階段、倒下的演出
       drawMonarchGround(st);                               // 血宴君王這一類（V0.9.4）：血跡、蓄力的預警、噴出來的血流、升空的範圍、血繭底下的法陣
       drawCharAim(st);
       drawHurlAim(st);
@@ -1541,6 +1551,7 @@
       }
 
       FX.drawOverlay(og, toScreen, k);
+      if (PA.BossView && st.bo) PA.BossView.overlay(og, k, cam, st.ents, st.bo, now, PA.Net ? PA.Net.myId : 0);
 
       if (o.prompt) {
         var pp = toScreen(o.prompt.x, o.prompt.y - 12), fs = Math.max(11, Math.round(k * 4));

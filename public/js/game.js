@@ -105,6 +105,10 @@
   var BASH_DEF = { bashWindup: 0.06, bashActive: 0.08, bashRange: 22 };
   function bashOf(id) { return PA.CHARACTERS.skillOfKind(charOfId(id), 'onslaught') || BASH_DEF; }
   var playerCount = 0;                                 // 目前在線的人數（不算斷線保留中的）
+  var bossPrep = -1;                                      // Boss 模式（V0.10）：這一隻的角色圖已經畫好了
+  function drawBoard() { HUD.board(Net.roster, Net.myId, Net.mode && Net.mode.boss ? Net.bd || {} : null); }
+  // Boss 模式（V0.10）：自己倒下了、全隊的復活次數也用完了（伺服器把很久以後的時間寫成 99）
+  function isOut() { return !!(Net.mode && Net.mode.boss && Net.me && Net.me.ra >= 90 && Net.match.state === 1); }
   function rebuildNames() {
     var k; playerCount = 0;
     for (k in names) delete names[k];
@@ -729,6 +733,55 @@
     return false;
   }
 
+  /*
+   * Boss 模式（V0.10）的事件：['bo', 階段, …]，格式寫在 server/boss.js 開頭
+   */
+  function onBoss(e, t, quiet) {
+    var me = Net.myId, ph = e[1], BV = PA.BossView, c = ph <= 4 ? PA.CHARACTERS.at(e[2]) : null, B = c && c.boss, x, y;
+    if (ph <= 4 && !B) return;
+    if (ph === 1) { HUD.toastNext(B.epithet + '・' + c.name + '\n' + e[3] + ' 秒後降臨，先找好位置', B.color, 'tier'); return; }
+    if (ph === 2) {
+      x = e[3]; y = e[4];
+      HUD.banner(c.name, c.en.replace(/ \(Boss\)$/, ''), { name: 'BOSS 降臨', title: B.epithet }, true, true);
+      if (quiet) return;
+      if (BV) BV.arrive(x, y, t, e[5], B);
+      Audio.play('warn'); Audio.play('slambig', x, y, undefined, 0.9); Audio.play('chargebig', x, y);
+      FX.shake(nearCam(x, y, 260) ? 7 : 4, 0.6);
+      return;
+    }
+    if (ph === 3) {
+      var P = B.phases[e[3]] || B.phases[0]; x = e[4]; y = e[5];
+      HUD.banner(P.name, 'Phase ' + (e[3] + 1), { name: '第 ' + (e[3] + 1) + ' 階段', title: c.name }, true, true);
+      if (P.line) HUD.toast('「' + P.line + '」', B.color);
+      if (quiet) return;
+      if (BV) BV.shift(x, y, t, e[6], e[7], B);
+      Audio.play('explode', x, y, undefined, 0.8); Audio.play('unlock'); FX.shake(8, 0.5); FX.dust(x, y + 6, 14, 90);
+      return;
+    }
+    if (ph === 4) {
+      x = e[3]; y = e[4];
+      HUD.banner('打倒了' + c.name, 'Victory', { name: B.epithet, title: '' }, true, true);
+      if (quiet) return;
+      if (BV) BV.slain(x, y, t, B);
+      Audio.play('slambig', x, y); Audio.play('explode', x, y); Audio.play('unlock'); FX.shake(11, 0.8); FX.hitstop(0.12); FX.slowmo(0.5);
+      return;
+    }
+    if (ph === 5) {
+      if (e[2] === me) HUD.toast('被抓住了！\n' + e[3] + ' 秒內隊友打夠 Boss 就能救你', '#ff6b70', 'tier');
+      else { HUD.toast('快救 ' + nameOf(e[2]) + '！\n' + e[3] + ' 秒內集火 Boss（' + e[4] + ' 傷害）', '#8fffb0', 'tier'); Audio.play('warn'); }
+      return;
+    }
+    if (ph === 6) {
+      HUD.toast(e[2] === me ? '被救下來了！' : '救下了 ' + nameOf(e[2]) + '！', '#8fffb0', 'kill');
+      if (!quiet) { FX.ring(e[3], e[4], 3, 24, 0.35, '#8fffb0'); FX.sparkle(e[3], e[4]); Audio.play('unlock', e[3], e[4]); }
+      return;
+    }
+    if (ph === 7) {
+      HUD.feed([nameOf(e[2]), e[4] ? '倒下了，全隊還能復活 ' + e[3] + ' 次' : '倒下了，復活次數用完了'], e[2] === me ? 'dead' : '');
+      if (e[4] && e[3] === 0) HUD.toastNext('最後一次復活用掉了', '#ff8a3c', 'kill');
+    }
+  }
+
   function onEvent(e) {
     var t = nowS(), type = e[0], id = e[1], v, p, me = Net.myId, quiet = document.hidden, ent, tv, tp, sk, Wp;
     switch (type) {
@@ -892,6 +945,8 @@
         var cph = e[2], ck = cskillOf(id, e[4], e[5]), ccl = (ck && ck.color) || '#f2c037';
         v = V(id); p = posOf(id); ent = entOf(id);
         if (!ck) break;
+        // V0.10：Boss「血宴君王」出招也打出招式的名字（品牌經理在 gilded.js）。蓄力型的在開始蓄力時，撲和纏的在發動時
+        if (MONARCH[ck.kind] && charOfId(id).announce && !quiet && (cph === 5 || (cph === 1 && (ck.kind === 'feed' || ck.kind === 'cocoon'))) && (id === me || (p && nearCam(p.x, p.y, 320)))) HUD.banner(ck.name, ck.en, charOfId(id), !!ck.grand, id === me);
         if (GD && GK[ck.kind]) { GD.onSkill(e, cph, ck, t, gctx(quiet)); break; }      // 品牌經理的四種技能（V0.9.5）：演出都在 gilded.js
         if (cph === 3) {                                  // 開始按住瞄準
           v.chargeT = t;
@@ -1312,7 +1367,7 @@
         }
         var selfKill = killer === id;
         if (isNpc(id)) {                                  // 喪屍倒下（V0.9）：不上擊殺訊息；自己打倒的有命中標記和一個小小的 +1
-          if (killer === me) { hitMark = 0.3; killMark = true; Audio.play('kill', dx, dy, undefined, 0.5); if (!quiet) FX.dmg(dx, dy - 14, '+1', '#9cc26a', 0.8); }
+          if (killer === me) { hitMark = 0.3; killMark = true; Audio.play('kill', dx, dy, undefined, 0.5); if (!quiet && !charOfId(id).boss) FX.dmg(dx, dy - 14, '+1', '#9cc26a', 0.8); }
           break;
         }
         // 角色技能的擊殺：訊息顯示那個角色技能真正的名字（例如「坍縮恐懼」）
@@ -1344,6 +1399,7 @@
       }
       case 'spawn': {
         v = V(id); v.spawnT = t; v.has = false; v.hurtT = -9; v.swingT = -9; v.downBy = 0; v.grabTarget = 0; v.punchT = -9; v.leap = null; v.airH = 0; v.chargeCode = 0;
+        if (charOfId(id).boss) break;                     // Boss（V0.10）的降臨在 'bo' 事件
         if (isNpc(id)) {                                  // 喪屍（V0.9）：從地底爬出來，沒有重生的光柱；食腐者（V0.9.1）從祭壇四周的地裡爬出來
           if (!quiet) { if (charOfId(id).summon) { PA.Requiem.broodRise(e[2], e[3]); if (nearCam(e[2], e[3], 220)) Audio.play('spawn', e[2], e[3], undefined, 0.25); } else FX.zombieRise(e[2], e[3], charOfId(id).look.accent); }
           break;
@@ -1364,15 +1420,16 @@
       case 'start': {                                     // 新回合開始
         HUD.end(false); HUD.death(false);
         state.corpseN = 0; FX.reset(); lastNum = {};
-        HUD.toast(Net.mode && Net.mode.coop ? Net.mode.name + '開始，撐得越久越好' : '第 ' + e[1] + ' 回合開始' + (Net.mode ? '　' + Net.mode.name : ''), '#f4f4ec', 'kill');
+        if (PA.BossView) PA.BossView.reset();
+        HUD.toast(Net.mode && Net.mode.boss ? Net.mode.name + '：合力打倒 Boss' : Net.mode && Net.mode.coop ? Net.mode.name + '開始，撐得越久越好' : '第 ' + e[1] + ' 回合開始' + (Net.mode ? '　' + Net.mode.name : ''), '#f4f4ec', 'kill');
         Audio.play('start');
         syncInput();
         break;
       }
       case 'end': {                                       // ['end', 贏家(0 = 沒有), 原因, 名次表, 幾秒後下一回合]
         HUD.bigBoard(false); HUD.death(false); HUD.combo(0);
-        HUD.end(true, { winner: e[1], reason: e[2], table: e[3] || [], sec: e[4] || 0, myId: me, mode: Net.mode, zw: e[5] || null });   // zw：喪屍模式（V0.9）[撐到第幾波, 撐了幾秒]
-        Audio.play('end', undefined, undefined, e[1] === me ? 1 : 0);
+        HUD.end(true, { winner: e[1], reason: e[2], table: e[3] || [], sec: e[4] || 0, myId: me, mode: Net.mode, zw: Net.mode && Net.mode.boss ? null : e[5] || null, bo: Net.mode && Net.mode.boss ? e[5] || null : null });   // zw：喪屍模式（V0.9）[撐到第幾波, 撐了幾秒]
+        Audio.play('end', undefined, undefined, e[1] === me || e[2] === 'slain' ? 1 : 0);
         syncInput();                                      // 結算期間凍結操作（Net.match.state 這時已經是 2）
         break;
       }
@@ -1493,6 +1550,7 @@
         p = posOf(id); if (p) Audio.play('swing', p.x, p.y, 50, id === me ? 0.7 : 0.4);
         break;
       }
+      case 'bo': onBoss(e, t, quiet); break;              // Boss 模式（V0.10）
       case 'zw': {                                        // 喪屍模式的波次（V0.9）：['zw', 第幾波, 階段, 數字]（見 server/zombies.js）
         if (e[2] === 0) HUD.toast('喪屍來襲！' + e[3] + ' 秒後出現第一波', '#9cc26a', 'kill');
         else if (e[2] === 1) { HUD.toast('第 ' + e[1] + ' 波　' + e[3] + ' 隻喪屍', e[1] % 5 === 0 ? '#ff8a3c' : '#c8e08a', 'kill'); if (!quiet) { Audio.play('start'); FX.shake(3, 0.3); } }
@@ -1721,6 +1779,9 @@
       var tt = nowS() * 0.07;
       tx = MAP.PW / 2 + Math.cos(tt) * Math.max(0, MAP.PW / 2 - 300); ty = MAP.PH / 2 + Math.sin(tt * 1.7) * Math.max(0, MAP.PH / 2 - 180);
     } else {
+      if (isOut()) {                                       // Boss 模式（V0.10）復活次數用完：鏡頭跟著還站著的隊友
+        for (var wi = 0; wi < state.ents.length; wi++) if (state.ents[wi].alive && !state.ents[wi].me && !isNpc(state.ents[wi].id)) { myLast.x = state.ents[wi].x; myLast.y = state.ents[wi].y; break; }
+      }
       if (me && me.alive) { myLast.x = me.x; myLast.y = me.y; }
       var m = mouseView(), look = 0.28;
       if (me && me.alive && W[me.w] && W[me.w].sniper && Input.alt()) look = 0.8;            // 狙擊穩定瞄準：看得更遠
@@ -1827,6 +1888,8 @@
       }
     }
     if (showCross) { mouseO.x = (Input.mouse.x - rect.x) * dpr; mouseO.y = (Input.mouse.y - rect.y) * dpr; }
+    state.bo = Net.joined ? Net.bo : null;
+    if (state.bo && state.bo[0] === 1 && bossPrep !== state.bo[3] && PA.Sprites.prep(state.bo[3])) bossPrep = state.bo[3];      // Boss 倒數中：先把牠的角色圖分格畫好（V0.10）
     ovl.og = og; ovl.w = overlay.width; ovl.h = overlay.height; ovl.k = vscale() * dpr; ovl.showNames = Settings.data.showNames;
     ovl.mouse = showCross ? mouseO : null; ovl.spread = spread; ovl.hitMark = hitMark; ovl.killMark = killMark; ovl.critMark = critMark; ovl.prompt = pr;
     Render.drawOverlay(state, ovl);
@@ -1861,12 +1924,13 @@
       h.uc = mm.uc === undefined ? -1 : mm.uc; h.hb = mm.hb || 0; h.hbm = mm.hbm || 0;
       h.skills = Net.skillsNow(); h.cds = Net.cdsNow(); h.ch = mm.ch; h.sk = mm.sk; h.ss = mm.ss === undefined ? -1 : mm.ss; h.fo = mm.fo || 0; h.th = mm.th || null; h.fb = mm.fb || 0; h.cb = mm.cb || 0;
       h.slots = slotList(); h.mode = Net.mode; h.mapName = PA.MAP.name; h.mstate = Net.match.state; h.left = Net.match.left; h.round = Net.match.round;
+      h.bo = Net.bo;                                                                        // Boss 模式（V0.10）
       h.zw = Net.zw;                                                                        // 喪屍模式（V0.9）的波次
       h.kills = r ? r.kills : 0; h.deaths = r ? r.deaths : 0; h.room = Net.room; h.ping = Net.ping; h.fps = fps;
       h.players = playerCount; h.max = Net.maxPlayers; h.dt = dt;
       HUD.update(h);
       if (Touch && Touch.active) Touch.hud(h, pr);
-      if (!alive && Net.match.state !== 2) HUD.deathCount(mm.ra);
+      if (!alive && Net.match.state !== 2) HUD.deathCount(mm.ra, isOut());
     }
   }
 
@@ -1875,7 +1939,7 @@
     var k;
     if (full) { for (k in vis) delete vis[k]; nameCache = {}; }
     else for (k in vis) { vis[k].has = false; vis[k].downBy = 0; vis[k].grabTarget = 0; }
-    state.corpseN = 0; lastNum = {}; FX.reset(); if (GD) GD.reset(); camSnap = true; acc = 0; hitMark = 0; zoomHold = 0;
+    state.corpseN = 0; lastNum = {}; FX.reset(); if (GD) GD.reset(); if (PA.BossView) PA.BossView.reset(); camSnap = true; acc = 0; hitMark = 0; zoomHold = 0;
     state.ents = EMPTY; state.spears.length = 0; spearOf = {};
     dimK = 0; state.dim = null;
   }
@@ -1962,7 +2026,7 @@
       Net.hello(name, function (hres) {
         if (!hres || !hres.ok) { HUD.joinFailed((hres && hres.error) || '登入失敗'); return; }
         var sel = (PA.Lobby && PA.Lobby.selection) ? PA.Lobby.selection() : {};
-        Net.join({ name: name, mode: sel.mode, map: sel.map, loadout: sel.loadout, slot: sel.slot }, function (res) {
+        Net.join({ name: name, mode: sel.mode, map: sel.map, boss: sel.boss, loadout: sel.loadout, slot: sel.slot }, function (res) {
           if (!res.ok) { HUD.joinFailed(res.error || '加入失敗'); return; }
           resetWorld(true); rebuildNames();
           HUD.showGame();
@@ -1980,9 +2044,10 @@
     Net.on('kick', function (msg) { HUD.message(msg); });
     Net.on('roster', function (joined) {
       rebuildNames();
-      HUD.board(Net.roster, Net.myId);
+      drawBoard();
       (joined || []).forEach(function (id) { if (id !== Net.myId && !isNpc(id)) HUD.feed([nameOf(id), '加入了戰場']); });
     });
+    Net.on('damage', drawBoard);                          // Boss 模式（V0.10）：一秒一次的傷害統計
     Net.on('event', onEvent);
     // 換地圖：特效、屍體、鏡頭全部重來。新地圖的圖層由 Render 在畫的時候向 Sprites.mapLayer(PA.MAP) 拿。
     Net.on('map', function () { resetWorld(false); myLast.x = PA.MAP.PW / 2; myLast.y = PA.MAP.PH / 2; });

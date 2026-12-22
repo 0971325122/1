@@ -373,7 +373,8 @@ class Bot {
     if (now >= this.throwRoll) { this.throwRoll = now + 1; this.throwOk = this.rnd() < this.L.throwP; }
 
     // 1) 躲手榴彈（優先）
-    const flee = this.grenadeThreat(now);
+    // V0.10：Boss 亮出來的預警也躲（照難度的 dodge 決定這一次躲不躲）
+    const flee = this.grenadeThreat(now) || (room.boss && !p.zb ? this.dodgeWarn(now) : null);
 
     // 2) 武器選擇
     this.chooseWeapon(tgt, now);
@@ -839,6 +840,17 @@ class Bot {
     if (this.dodged.size > 64) this.dodged.clear();
     if (!worst) return null;
     return this.awayDir(Math.atan2(worst.y - p.y, worst.x - p.x));
+  }
+
+  // Boss 模式（V0.10）：站在 Boss 的預警裡，就往最近的邊走出去。每 0.6 秒擲一次骰子決定這一段時間會不會躲；走不過去（牆）就換旁邊的方向
+  dodgeWarn(now) {
+    const a = this.room.boss.danger(this.p);
+    if (a === null) return null;
+    if (now >= (this.warnRoll || 0)) { this.warnRoll = now + 0.6; this.warnOk = this.rnd() < this.L.dodge; }
+    if (!this.warnOk) return null;
+    const p = this.p, map = this.room.map;
+    for (const off of [0, 0.7, -0.7, 1.4, -1.4]) if (!map.circleBlocked(p.x + Math.cos(a + off) * 9, p.y + Math.sin(a + off) * 9, PR)) return a + off || 1e-6;
+    return a || 1e-6;
   }
 
   // ---------------------------------------------------------------- 移動

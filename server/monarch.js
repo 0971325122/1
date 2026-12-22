@@ -222,9 +222,10 @@ function install(Room, T) {
   // 血稅疊滿了：找範圍內最近的一名敵方玩家（合作模式沒有敵方玩家，改找最近的敵人），消耗全部層數把他釘住
   P.tryInvest = function (p, now) {
     const I = p.chr.investiture;
+    if (p.bo && this.boss && (this.boss.state !== 3 || this.boss.heroes(true).length < 2)) return false;      // Boss（V0.10）：只剩一個人站著的時候不用（沒有人能救）
     let best = null, bd = I.radius + PR;
     for (const q of this.players.values()) {
-      if (!this.seizable(p, q, now) || (q.zb && !this.coop)) continue;
+      if (!this.seizable(p, q, now) || (q.zb && !this.coop) || q.bo) continue;      // V0.10：Boss 不能被處決
       const d = Math.hypot(q.x - p.x, q.y - p.y);
       if (d >= bd) continue;
       if (I.walls && !this.map.lineOfSight(p.x, p.y, q.x, q.y)) continue;
@@ -264,6 +265,10 @@ function install(Room, T) {
   P.slay = function (v, a, o, before) {
     if (!v.alive || this.ally(a, v)) return false;
     const now = this.time, U = v.chr.undying;
+    if (v.bo && this.boss) {                             // V0.10：Boss 處決不了，改成一次的傷害上限
+      this.damage(v, a, this.boss.cfg.hitCap, { kind: 'grab', w: o.w, dir: o.dir || 0, kb: 0, stun: 0, x: v.x, y: v.y, nocrit: true, pierce: true, fin: true, pure: true, nobonus: true });
+      return !v.alive;
+    }
     if (v.ud) return false;
     if (U && now >= v.udAt - EPS) { v.hp = Math.max(1, Math.min(v.hp, 1)); this.startUndying(v, now); return false; }
     const RL = v.chr.rally;
@@ -350,8 +355,8 @@ function install(Room, T) {
       p.ccd[u] = now + k.cooldown;
       this.castStart(p, now);
       const x0 = q.x, y0 = q.y;
-      const cfg = { hitTimes: [k.duration], damages: [0], heals: null, duration: k.duration + 0.05, holdDist: k.holdDist, w: skillW(k, slot),
-        pure: true, nobonus: true, shell: true, slay: true, endOnLast: true, recover: k.recover };
+      const cfg = { hitTimes: [k.duration], damages: [k.damage], heals: null, duration: k.duration + 0.05, holdDist: k.holdDist, w: skillW(k, slot),
+        pure: true, nobonus: true, shell: k.shell, slay: k.slay, endOnLast: true, recover: k.recover };
       p.fs = { id: 'cocoon', cfg, code: 0, ck: k, slot, uid: u, target: q.id, t0: now, n: 0, aim: p.aim };
       this.seize(p, q, now);
       ev(1, q.id).push(r1(x0), r1(y0));

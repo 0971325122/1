@@ -16,6 +16,10 @@
  *   respawn     玩家死亡後幾秒復活（沒寫 = shared/config.js 的 RESPAWN_TIME）
  *   minPlayers  幾個人就開打（沒寫 = 2）
  *   horde       敵人一波一波出現的規則（server/zombies.js 照這裡跑）；所有玩家同時倒下就結束、顯示結算
+ *
+ * V0.10 Boss 模式（合作打一隻 Boss）多的欄位：
+ *   boss        Boss 戰的規則（server/boss.js 照這裡跑）：有哪些 Boss、開場、全隊共用的復活次數、人數對 Boss 生命的影響…
+ *               每一隻 Boss 自己的數值、階段、會用哪些招式在 shared/characters.js 的 boss_*（欄位 boss）
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -84,7 +88,39 @@
       kinds: { walker: 'zombie', special: 'infected' }      // 兩種喪屍用 shared/characters.js 的哪一個角色
     }
   };
-  var ORDER = ['ffa', 'timed', 'melee', 'highdmg', 'zombie'];
+  /*
+   * Boss 模式（V0.10）：合作 PvE、一場打一隻 Boss。房間裡的玩家（含單機的電腦隊友）同一隊。
+   *   贏：在時限內把 Boss 的生命打到 0。
+   *   輸：時間到；或復活次數用完、而且沒有人站著。
+   * Boss 本身（生命、招式、每個階段會用什麼、小怪）在 shared/characters.js 的 boss_sovereign、boss_brandmgr；這裡是兩隻共用的規則。
+   */
+  MODES.boss = {
+    id: 'boss', name: 'Boss 模式', desc: '合作 PvE：房間裡的玩家同一隊，一起打倒一隻 Boss（血宴君王或品牌經理）。Boss 有三個階段，越打越兇，大招出手前地上會先亮出預警。全隊共用復活次數，8 分鐘內打倒就獲勝；復活次數用完而且沒有人站著、或時間到就失敗。',
+    timeLimit: 480, scoreLimit: 0, damageMult: 1,
+    guns: true, melee: true, skills: true, throwables: true, pickups: true,
+    intermission: 15, rotateMap: true,
+    coop: true, respawn: 8, minPlayers: 1,
+    boss: {
+      list: ['boss_sovereign', 'boss_brandmgr'],      // 可以選的 Boss（shared/characters.js 的 id）；選「隨機」就從這裡抽
+      first: 4,              // 開打後幾秒 Boss 才降臨（這段時間可以先找位置、撿補給）
+      arrive: 2.2,           // 降臨的演出幾秒：Boss 站著不動、無敵
+      minDist: 190,          // 降臨的地方離任何一名玩家至少多遠（px）
+      perPlayer: 1.05,       // 每多一名玩家（含電腦隊友），Boss 的生命多這個比例（兩人 ×2.05、三人 ×3.1…）
+      damagePer: 0.06,       // 每多一名玩家，Boss 造成的傷害多這個比例（人多的時候火力分散，不加的話 Boss 打不痛人）
+      revives: 2,            // 全隊共用的復活次數：基本幾次
+      revivesPer: 1,         // 每一名玩家再加幾次（一個人 = 3、四個人 = 6）
+      shift: 2,              // 換階段的演出幾秒：Boss 無敵、放出一圈震波
+      shiftRadius: 90,       // 震波的半徑（把貼身的人推開，不造成傷害）
+      shiftPush: 420,
+      hitCap: 200,           // Boss 一次最多受到多少傷害（擋掉「對方生命上限的幾 %」這一類的招式）
+      slowMax: 0.3,          // Boss 最多被減速 30%
+      rescue: 0.015,         // 隊友被血繭纏住、被釘住處決時：全隊在那段時間內打掉 Boss 生命上限的 1.5% 就救得回來
+      minionMax: 8,          // 場上的小怪最多幾隻
+      minionDist: 90,        // 小怪從離 Boss 多遠以內的地方爬出來
+      slain: 3               // Boss 倒下之後幾秒才進結算
+    }
+  };
+  var ORDER = ['ffa', 'timed', 'melee', 'highdmg', 'zombie', 'boss'];
   /*
    * 已經拿掉的模式：只剩名字，給玩家資料、比賽紀錄裡的舊成績顯示用（get() 找不到它們，加入時會換成自由混戰）。
    *   rotation 武器輪替：V0.7 改成以角色為主（每個角色的武器固定），和「每次擊殺換下一把武器」衝突，拿掉。

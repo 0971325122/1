@@ -84,6 +84,7 @@ function install(Room, T) {
   // 預警：只送事件
   P.telegraph = function (p, shape, x, y, a, b, ang, dur, follow) {
     this.events.push(['tg', p ? p.id : 0, shape, r1(x), r1(y), Math.round(a), Math.round(b || 0), r2(ang || 0), r2(dur), follow || 0]);
+    if (this.boss && p && p.bo) this.boss.onWarn(shape, x, y, a, b || 0, ang || 0, dur, follow || 0);      // V0.10：電腦隊友會躲 Boss 的預警
   };
   // 釘得到、指定得到這個人嗎
   // （合併 V0.9.4 時加的：被血之冊封釘住的、升空中的、在血繭裡的人也釘不到、指定不到——和 monarch.js 的 seizable() 同一套規則）
@@ -116,7 +117,7 @@ function install(Room, T) {
   // ------------------------------------------------------------------ 被動「保存的使命」（domain）、「黑之誓約」（oath）
   // 生命上限 = equip() 算的（角色 × 裝備 + 飢餓）× 神域的倍率。heal：上限提高的那一刻，現有的生命也加上同樣的量
   P.brandHp = function (p, heal) {
-    const base = p.eq.maxHp + p.hg.hpAdd, mh = Math.max(1, Math.round(base * this.brandMods(p).hp)), d = mh - p.maxHp;
+    const base = (p.eq.maxHp + p.hg.hpAdd) * (p.bo ? p.bhm : 1), mh = Math.max(1, Math.round(base * this.brandMods(p).hp)), d = mh - p.maxHp;
     p.maxHp = mh;
     if (heal && d > 0 && p.alive) p.hp += d;
     if (p.hp > p.maxHp) p.hp = p.maxHp;
@@ -292,6 +293,7 @@ function install(Room, T) {
       this.hails.push({ x: spot.x, y: spot.y, r: k.radius, next: now + k.warn, left: k.nails, every: k.interval, dmg: k.damage, stun: k.stun, walls: !!k.walls, o: p.id, osid: p.sid, w: s.w, tok: s.tok });
       this.telegraph(p, TG.CIRCLE, spot.x, spot.y, k.radius, 0, 0, k.warn);
       ev(1, 0).push(r1(spot.x), r1(spot.y), Math.round(k.radius), r2(k.warn), k.nails, r2(k.interval));
+      if (p.bo && this.boss) this.boss.volley(p, k, s, now);      // V0.10：Boss 的後兩個階段同時對準好幾個人
       return true;
     }
     if (k.kind === 'impale') {

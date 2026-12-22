@@ -602,7 +602,7 @@
     c.weapons.forEach(function (id) {
       var w = WEAPONS[WIDX[id]];
       if (!w || (w.type !== 'gun' && w.type !== 'melee')) throw new Error('角色「' + c.id + '」的專屬武器不認得：' + id);
-      if (w.charOnly && w.charOnly !== c.id) throw new Error('角色「' + c.id + '」不能拿「' + w.name + '」（那是「' + w.charOnly + '」的專屬武器）');
+      if (w.charOnly && w.charOnly !== c.id && w.charOnly !== c.base) throw new Error('角色「' + c.id + '」不能拿「' + w.name + '」（那是「' + w.charOnly + '」的專屬武器）');
     });
     (c.allSkills || c.skills).forEach(function (k) {
       if (!k) return;
