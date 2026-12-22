@@ -361,6 +361,24 @@
       out.push(['傷害', k.damage ? num(k.damage) + (k.pierce ? '（貫穿）' : '') : '不造成傷害']);
       if (k.damage && k.stun) out.push(['暈眩', num(k.stun, 2) + ' 秒']);
       if (k.again > 0) out.push(['連續衝刺', '衝完 ' + num(k.againWindow) + ' 秒內可以再按一次，一共 ' + (k.again + 1) + ' 次（再衝的那幾次不用等冷卻）；冷卻從最後一次衝刺開始算']);      // V0.9.2
+      if (k.mounted) {                                              // 騎著坐騎衝撞（V0.11 狂野狩獵）
+        out.push(['騎馬衝撞', '衝刺期間騎在馬上' + (c && c.rider ? '；無視護甲和盾牌（被動「' + c.rider.name + '」）' : '') + (c && c.mount ? '。騎乘中（' + c.mount.name + '）可以直接放，放完還在馬上' : '')]);
+        if (k.force) out.push(['強制擊飛', '撞到的人往兩旁飛出去' + (k.stun ? '、暈眩 ' + num(k.stun, 2) + ' 秒' : '') + '；「不屈」「不會被暈眩」這一類的減免不算']);
+        if (k.guardBreak > 0) out.push(['破防', '撞到的人 ' + num(k.guardBreak, 2) + ' 秒內不能舉盾']);
+        out.push(['撞不動的目標', '第 2 級以上的溫迪戈、Boss：只受到傷害和破防，不會被擊飛或暈眩，衝撞在他們面前停下']);
+      }
+    } else if (k.kind === 'behead') {                             // 斬首（V0.11）
+      out.push(['範圍', '準心方向的扇形：半徑 ' + num(k.range) + ' px、' + num(k.arc) + '°（牆擋得住）']);
+      out.push(['連斬', num(k.total, 2) + ' 秒內砍 ' + k.hits + ' 下：前 ' + (k.hits - 1) + ' 下各 ' + num(k.damage) + '，最後一下重斬 ' + num(k.finishDamage) + '（一共 ' + num(k.damage * (k.hits - 1) + k.finishDamage) + '）並把人劈退']);
+      out.push(['施放中', '按下去方向就鎖住，不能自己走（每一下往前踏 ' + num(k.step) + ' px）；每一下各自判定，走出扇形就砍不到']);
+      out.push(['會被打斷', '被暈眩、被抓住就中斷（冷卻照算）。算技能傷害，不暴擊' + (c && c.mount ? '；騎在馬上時會先下馬' : '')]);
+    } else if (k.kind === 'mount') {                              // 騎乘（V0.11 奔馳吧）
+      out.push(['持續', '最多 ' + num(k.duration) + ' 秒；再按一次 X 提前下馬。冷卻從下馬的那一刻開始算']);
+      out.push(['移動速度', '×' + num(k.moveMult, 2) + '（照樣可以衝刺）']);
+      out.push(['騎乘中', '不能普攻；可以直接放騎馬衝撞的技能（放完還在馬上），放其他技能會先下馬；投擲物照丟']);
+      out.push(['撞擊', '走動中碰到敵人：' + num(k.ramDamage) + ' 傷害、往旁邊推開，並破防（' + num(k.guardBreak, 2) + ' 秒內不能舉盾）' + (c && c.rider ? '；無視護甲和盾牌' : '') + '。同一個人 ' + num(k.ramEvery, 2) + ' 秒內只算一次']);
+      out.push(['撞不動的目標', '第 2 級以上的溫迪戈、Boss：照樣受到傷害和破防，但推不動，自己被彈開、頓住 ' + num(k.recoil, 2) + ' 秒']);
+      out.push(['摔下馬', '被暈眩、被抓住、被釘住就下馬（冷卻開始算）；被震懾、混亂時騎不上去']);
     } else if (k.kind === 'intimidate') {                         // 恐嚇（V0.9.2）
       out.push(['範圍', '自己身邊半徑 ' + num(k.radius) + ' px' + (k.walls ? '（牆擋得住）' : '（穿牆）')]);
       out.push(['震懾', num(k.duration) + ' 秒內不能使用技能（Q / E / C、V、R、飛行都不行；蓄力、瞄準中的技能被打斷）']);
@@ -628,6 +646,7 @@
     }
     if (c.aux) { anyK = true; add(info, charSkillCard(c, c.aux, CH.auxKey || 'V')); }      // 附屬技能（V0.8）
     if (c.ult) { anyK = true; add(info, charSkillCard(c, c.ult, CH.ultKey || 'R')); }      // 終結技（V0.8.1）
+    if (c.mount) { anyK = true; add(info, charSkillCard(c, c.mount, CH.mountKey || 'X')); }      // 騎乘（V0.11）
     if (!anyK) add(info, h('div', 'lb-desc dim', '這個角色沒有主動技能（Q／E／C 沒有作用）。'));
     if (c.curse) {                                             // 被動「古老巫術」（V0.8）：咒印
       var cu = c.curse, cb = h('div', 'lb-char-skill');
@@ -699,6 +718,23 @@
       add(yb2, statLine([['發動', '每一條命 ' + ry2.uses + ' 次（重生後補滿）；固定傷害、即死效果一樣擋得住'],
         ['效果', '生命回到上限的 ' + num(ry2.heal * 100) + '%（' + Math.max(1, Math.round(c.stats.hp * ry2.heal)) + '），無敵 ' + num(ry2.invuln) + ' 秒（自己出手也不會提早結束）']]));
       add(info, yb2);
+    }
+    if (c.rider) {                                             // 被動「夢魘騎士」這一類（V0.11）：騎馬衝撞無視防禦與格擋
+      var rd2 = c.rider, rb2 = h('div', 'lb-char-skill'), rl2 = [];
+      add(rb2, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', 'rider', 24), h('b', null, rd2.name), rd2.en ? h('span', 'dim', rd2.en) : null));
+      if (rd2.desc) add(rb2, h('div', 'lb-desc', rd2.desc));
+      if (rd2.armor) rl2.push(['無視護甲', '騎馬衝撞的傷害不會被護甲吸收（一般護甲和硬血甲冑這種特殊護甲條都一樣）']);
+      if (rd2.shield) rl2.push(['無視盾牌', '騎馬衝撞時，對方拿在手上的減傷、正面舉盾的減傷與免疫都不算']);
+      rl2.push(['只有衝撞', '普攻和其他技能照一般規則（護甲照吸收、盾照擋）']);
+      add(rb2, statLine(rl2));
+      add(info, rb2);
+    }
+    if (c.headless) {                                          // 被動「無頭騎士」這一類（V0.11）：不會被暴擊
+      var hd2 = c.headless, hb2 = h('div', 'lb-char-skill');
+      add(hb2, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', 'headless', 24), h('b', null, hd2.name), hd2.en ? h('span', 'dim', hd2.en) : null));
+      if (hd2.desc) add(hb2, h('div', 'lb-desc', hd2.desc));
+      add(hb2, statLine([['不會被暴擊', '任何武器的暴擊、「瞄準眉心」的必定暴擊都當成一般命中'], ['頭部裝備', '照樣可以帶；「被暴擊時多受的傷害減半」對這個角色沒有用']]));
+      add(info, hb2);
     }
     if (c.domain) {                                            // 被動「保存的使命」這一類（V0.9.5）：出生就有、擊殺再疊，每層幾項數值照比例提高
       var dm2 = c.domain, db2 = h('div', 'lb-char-skill'), pcn = function (v) { return '+' + num(v * 100) + '%'; };
@@ -911,6 +947,7 @@
       if (cc.sets) cc.sets.list.forEach(function (gs) { gs.own.forEach(function (k, i) { if (k) add(box, skillChip(cc, k, i)); }); });      // 兩套技能組（V0.8）
       if (cc.aux) add(box, chip('cskill', cc.id + ':' + cc.aux.uid, cc.aux.name, CH.auxKey || 'V'));
       if (cc.ult) add(box, chip('cskill', cc.id + ':' + cc.ult.uid, cc.ult.name, CH.ultKey || 'R'));
+      if (cc.mount) add(box, chip('cskill', cc.id + ':' + cc.mount.uid, cc.mount.name, CH.mountKey || 'X'));      // 騎乘（V0.11）
     }
     add(box, chip('throw', d.t, d.t && TH[d.t] ? TH[d.t].name : '不帶投擲物'));
     ['h', 'b', 'x'].forEach(function (slot) { var id = d.e && d.e[slot]; if (id && EQ[id]) add(box, chip('equip', id, EQ[id].name)); });
@@ -1090,9 +1127,10 @@
       if (c.sets) c.sets.list.forEach(function (gs) { var gk = keysOf(gs.own); if (gk.length) wl.push(gs.name + '　' + gk.join('　')); });      // 兩套技能組（V0.8）：一套一行
       if (c.aux) wl.push((CH.auxKey || 'V') + '：' + c.aux.name);
       if (c.ult) wl.push((CH.ultKey || 'R') + '：' + c.ult.name);
+      if (c.mount) wl.push((CH.mountKey || 'X') + '：' + c.mount.name);      // 騎乘（V0.11）
       wl.forEach(function (line) { add(b, h('span', 'lb-card-sub', line)); });
-      var pas = [c.passive, c.resist, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim, c.pierce, c.rally, c.domain, c.oath, c.relic, c.laststand].filter(Boolean).map(function (x) { return x.name; });
-      add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : '沒有主動技能')), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (c.curse || c.shade || c.wither || c.reclaim || c.pierce || c.rally || c.domain || c.oath || c.relic || c.laststand ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
+      var pas = [c.passive, c.resist, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim, c.pierce, c.rally, c.domain, c.oath, c.relic, c.laststand, c.rider, c.headless].filter(Boolean).map(function (x) { return x.name; });
+      add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : '沒有主動技能')), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (c.curse || c.shade || c.wither || c.reclaim || c.pierce || c.rally || c.domain || c.oath || c.relic || c.laststand || c.rider || c.headless ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
       add(r0, b);
     });
     add(g0, r0);

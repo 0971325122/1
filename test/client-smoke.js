@@ -427,7 +427,7 @@ function runDesktop() {
   // ---- 角色選擇。正式清單是吸血鬼（V0.5）和溫迪戈（V0.6），V0.7 拿掉了沒有能力的預設角色。
   //      這裡在頁面和頁面裡的對戰程式各加同一筆測試角色，確認「加一筆資料」之後大廳、HUD、觸控按鈕都會自己長出來
   const chars0 = P.$('lo-chars') ? P.$('lo-chars').querySelectorAll('.lb-char') : [];
-  check('配置頁有角色選擇：選單是吸血鬼、溫迪戈、巫妖（退役的基礎體格、沒開開關的測試用角色「利刃」都看不到），預設選吸血鬼', chars0.length === PA.CHARACTERS.visible().length && chars0.length === 3 && chars0[2].getAttribute('data-id') === 'lich' && /空間巫術/.test(chars0[2].textContent) && !lop.includes('利刃') && !lop.includes('基礎體格') && chars0[0].classList.contains('on') && chars0[0].getAttribute('data-id') === 'vampire' && chars0[1].getAttribute('data-id') === 'wendigo' && /永恆血夜/.test(chars0[0].textContent) && /血之歡喜/.test(chars0[0].textContent),
+  check('配置頁有角色選擇：選單是吸血鬼、溫迪戈、巫妖、杜拉罕（V0.11；退役的基礎體格、沒開開關的測試用角色「利刃」都看不到），預設選吸血鬼', chars0.length === PA.CHARACTERS.visible().length && chars0.length === 4 && chars0[2].getAttribute('data-id') === 'lich' && /空間巫術/.test(chars0[2].textContent) && chars0[3].getAttribute('data-id') === 'dullahan' && /奔馳吧/.test(chars0[3].textContent) && /夢魘騎士/.test(chars0[3].textContent) && !lop.includes('利刃') && !lop.includes('基礎體格') && chars0[0].classList.contains('on') && chars0[0].getAttribute('data-id') === 'vampire' && chars0[1].getAttribute('data-id') === 'wendigo' && /永恆血夜/.test(chars0[0].textContent) && /血之歡喜/.test(chars0[0].textContent),
     chars0.length + ' 個角色；說明「' + P.text('lo-char-detail').slice(0, 60) + '…」');
   const vdet = P.text('lo-char-detail');
   check('吸血鬼的說明：生命 100、專屬武器利爪、Q 永恆血夜、紅翼蝠王', /生命\s*100/.test(vdet) && /利爪/.test(vdet) && /永恆血夜/.test(vdet) && /紅翼蝠王/.test(vdet), vdet.slice(0, 120));
@@ -435,7 +435,7 @@ function runDesktop() {
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="play"]')); P.run(2);
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="loadout"]')); P.run(2);
   const chars1 = P.$('lo-chars').querySelectorAll('.lb-char');
-  check('加一筆角色資料：配置頁多一張角色卡（有外觀預覽）', chars1.length === 4 && chars1[3].getAttribute('data-id') === 't_smoke' && !!chars1[3].querySelector('canvas') && /煙霧測試員/.test(chars1[3].textContent), chars1.length + ' 張');
+  check('加一筆角色資料：配置頁多一張角色卡（有外觀預覽）', chars1.length === 5 && chars1[4].getAttribute('data-id') === 't_smoke' && !!chars1[4].querySelector('canvas') && /煙霧測試員/.test(chars1[4].textContent), chars1.length + ' 張');
   P.click(P.doc.querySelector('#lo-chars [data-id="t_smoke"]')); P.run(2);
   const cdet = P.text('lo-char-detail');
   check('選了新角色：顯示它的數值、武器和兩個技能（Q 角色自己的、E 保留下來的武器技能）', P.doc.querySelector('#lo-chars [data-id="t_smoke"]').classList.contains('on') && /生命\s*130/.test(cdet) && /手槍/.test(cdet) && /拳頭/.test(cdet) && /測試強化/.test(cdet) && /冷卻\s*6 秒/.test(cdet) && /移動速度\s*×1\.3/.test(cdet) && /炎龍貫拳/.test(cdet), cdet);
@@ -447,7 +447,7 @@ function runDesktop() {
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="codex"]'));
   P.run(2);
   const codex = P.$('pane-codex').textContent;
-  check('圖鑑有角色一欄（吸血鬼、溫迪戈、巫妖、測試角色）', /角色（4）/.test(codex) && /吸血鬼/.test(codex) && /血之歡喜/.test(codex) && /巫妖/.test(codex) && /古老巫術/.test(codex) && /陰影/.test(codex) && /燎原烈火/.test(codex) && /融合之線/.test(codex) && /空間巫術/.test(codex) && !!P.$('codex-chars') && !/基礎體格/.test(codex));
+  check('圖鑑有角色一欄（吸血鬼、溫迪戈、巫妖、杜拉罕、測試角色）', /角色（5）/.test(codex) && /杜拉罕/.test(codex) && /狂野狩獵/.test(codex) && /斬首/.test(codex) && /無頭騎士/.test(codex) && /吸血鬼/.test(codex) && /血之歡喜/.test(codex) && /巫妖/.test(codex) && /古老巫術/.test(codex) && /陰影/.test(codex) && /燎原烈火/.test(codex) && /融合之線/.test(codex) && /空間巫術/.test(codex) && !!P.$('codex-chars') && !/基礎體格/.test(codex));
   check('圖鑑的溫迪戈：專屬武器「戟與盾」（V0.8.1 舉盾只擋子彈和近戰普攻）、兩個被動、毀滅之戟的說明都列出來', /溫迪戈/.test(codex) && /戟與盾/.test(codex) && /不屈/.test(codex) && /食人巫術/.test(codex) && /毀滅之戟/.test(codex) && /免疫子彈和近戰普攻/.test(codex) && /技能、爆炸、抓取擋不住/.test(codex));     // V0.8.1：盾只擋子彈和近戰普攻
   check('圖鑑保留武器資料和 7 個武器技能，沒有碎顱猛擊', /武器資料/.test(codex) && /武器技能（7）/.test(codex) && /全員——處刑！/.test(codex) && /炎龍貫拳/.test(codex) && !/碎顱/.test(codex) && !!P.$('codex-skills'));
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="play"]'));
@@ -880,6 +880,78 @@ function runBrand() {
 }
 
 // ====================================================================== V0.10.1：品牌經理追加的被動與第二套技能——HUD、特效、每一幀畫多少東西
+// ------------------------------------------------------------------ 杜拉罕（V0.11，正式角色）：HUD、騎乘、衝撞、連斬、自己的特效一幀畫多少東西
+function runDullahan() {
+  console.log('\n── 杜拉罕（V0.11）：HUD、騎乘、衝撞、連斬、每一幀畫多少東西 ──');
+  const before = errors.length;
+  const P = makePage({ seed: SEED + 5 });
+  const PA = P.PA, Net = PA.Net;
+  P.run(5);
+  P.$('join-form').dispatchEvent(makeEvent('submit', {}));
+  P.run(40);
+  check('杜拉罕：加入單機對戰', Net.joined && !!P.me() && errors.length === before, errors[before] || '');
+  if (!Net.joined) return P;
+  calm(P, true);
+  P.dbg({ cmd: 'char', id: 'dullahan' }); P.dbg({ cmd: 'kit', w: null }); P.dbg({ cmd: 'reset' });
+  P.mouseMove(900, 360);
+  P.secs(0.6);
+  openSpot(P);
+  P.secs(0.3);
+  const me = P.me(), MT = me.chr.mount;
+  check('換成杜拉罕：技能列是 Q 狂野狩獵、E 斬首，多一格 X 奔馳吧；角色圖是 48×48（有騎馬的那幾格）',
+    me.chr.id === 'dullahan' && !P.$('hud-mount').classList.contains('hidden') && /奔馳吧/.test(P.text('hud-mount-name')) && /狂野狩獵/.test(P.text('hud-skill-name-0')) && /斬首/.test(P.text('hud-skill-name-1')) &&
+    PA.Sprites.char(0, me.chr.idx).rider === true && PA.Sprites.char(0, me.chr.idx).poses === PA.Rider.POSES && errors.length === before,
+    (errors[before] || '').split('\n')[0] || P.text('hud-skill-name-0') + '、' + P.text('hud-skill-name-1') + '、' + P.text('hud-mount-name'));
+  // 只算杜拉罕自己那幾個繪圖函式送出去的繪圖呼叫
+  const cv = P.$('game'), st = () => cv.__stats.calls + cv.__stats.draws, WHX = PA.WildHunt;
+  let cur = 0;
+  for (const k of ['drawGround', 'drawTop', 'under', 'over', 'drawBroken']) { const f0 = WHX[k]; WHX[k] = function () { const a = st(); const r = f0.apply(this, arguments); cur += st() - a; return r; }; }
+  let sum = 0, peak = 0, n = 0, rode = 0, maxParts = 0, hudOn = false;
+  const aimAt = (b) => { const d = PA.Game.debug(); P.mouseMove((b.x - d.cam.x) * d.scale, (b.y - d.cam.y) * d.scale); };
+  const ev0 = P.evlog.length;
+  // 九秒的流程（一幀一格）：X 上馬、往右跑去撞人 → Q 衝撞 → 再按 X 下馬 → 普攻幾下 → E 斬首 → X 上馬 → E（先下馬再砍）→ 最後普攻
+  const KEYS = { 5: 'KeyX', 80: 'KeyQ', 150: 'KeyX', 250: 'KeyE', 330: 'KeyX', 400: 'KeyE', 470: 'KeyQ' };
+  const swinging = (i) => (i >= 165 && i < 240) || (i >= 500 && i < 536);
+  const moving = (i) => (i >= 10 && i < 78) || (i >= 335 && i < 395);
+  let down = false, held = null, mvOn = false;
+  P.run(60 * 9, (i) => {
+    const m = P.me(), bots = P.bots(), a = bots.filter((b) => b.alive);
+    m.hp = m.maxHp;
+    for (const b of bots) { b.bits = 0; b.queue = []; b.invulnUntil = 0; b.maxHp = 9000; if (b.alive) b.hp = 9000; }
+    if (i % 30 === 0 && !m.dash && !m.bh) {                // 兩個靶搬回面前（一個貼近、一個遠一點），準心對著近的那一個
+      if (a[0]) { P.dbg({ cmd: 'tp', x: m.x + (m.ride ? 60 : 26), y: m.y }, a[0]); aimAt(a[0]); }
+      if (a[1]) P.dbg({ cmd: 'tp', x: m.x + 110, y: m.y + 6 }, a[1]);
+    }
+    if (held && i >= held.until) { P.key('keyup', held.k); held = null; }
+    if (KEYS[i]) { if (i !== 150) P.dbg({ cmd: 'cd0' }); P.key('keydown', KEYS[i]); held = { k: KEYS[i], until: i + 4 }; }
+    if (moving(i) !== mvOn) { P.key(mvOn ? 'keyup' : 'keydown', 'KeyD'); mvOn = !mvOn; }
+    if (swinging(i) !== down) { if (down) P.mouseUp(0); else P.mouseDown(0); down = !down; }
+    if (m.ride) { rode++; if (P.$('hud-mount').classList.contains('held') && /^\d\.\d$/.test(P.text('hud-mount-num'))) hudOn = true; }
+    sum += cur; if (cur > peak) peak = cur; cur = 0; n++;
+    if (WHX.debug.parts > maxParts) maxParts = WHX.debug.parts;
+  });
+  if (down) P.mouseUp(0); if (mvOn) P.key('keyup', 'KeyD');
+  const evs = P.evlog.slice(ev0), mine = (e) => e[1] === Net.myId;
+  const kinds = {}; for (const e of evs) if (e[0] === 'cs' && mine(e) && e[2] === 1) { const k = PA.CHARACTERS.skillByUid(me.chr, e[5]); if (k) kinds[k.kind] = (kinds[k.kind] || 0) + 1; }
+  const cuts = evs.filter((e) => e[0] === 'cs' && mine(e) && e[2] === 20).length, launched = evs.filter((e) => e[0] === 'la').length, broke = evs.filter((e) => e[0] === 'gk').length;
+  const offE = evs.filter((e) => e[0] === 'cs' && mine(e) && e[2] === 2 && e[5] === MT.uid && e[3] === 2).length, offX = evs.filter((e) => e[0] === 'cs' && mine(e) && e[2] === 2 && e[5] === MT.uid && e[3] === 1).length;
+  const sw = evs.filter((e) => e[0] === 'sw' && mine(e)).length;
+  check('杜拉罕打了九秒：騎馬、撞人（破防）、狂野狩獵（撞飛）、再按 X 下馬、普攻、斬首（騎著放會先下馬）都發生過，沒有出錯',
+    kinds.mount >= 2 && kinds.dash >= 2 && kinds.behead >= 2 && cuts >= 10 && launched >= 1 && broke >= 2 && offE >= 1 && offX >= 1 && sw >= 3 && rode > 100 && errors.length === before,
+    (errors[before] || '').split('\n')[0] || ('騎馬 ' + kinds.mount + '、衝撞 ' + kinds.dash + '、斬首 ' + kinds.behead + '（' + cuts + ' 刀）；撞飛 ' + launched + '、破防 ' + broke + '、普攻 ' + sw + '；按 X 下馬 ' + offX + '、放 E 下馬 ' + offE));
+  check('騎乘中 X 那一格亮著、寫還剩幾秒', hudOn, P.text('hud-mount-num'));
+  const avg = Math.round(sum / n);
+  check('杜拉罕自己的特效一幀的繪圖呼叫：平均不到 200 次、最多不到 1200 次（粒子最多 ' + maxParts + ' 顆）', avg < 200 && peak < 1200 && maxParts <= 240, '平均 ' + avg + '、最多 ' + peak);
+  // 觸控：X 鈕變成上馬／下馬
+  const e1 = errors.length; let threw = false, ret;
+  try { ret = WHX.onSkill(null, 1, null, 0, null); WHX.onHit('behead'); WHX.over(null, null); WHX.over(null, null); } catch (e) { threw = true; }
+  check('杜拉罕的特效函式自己出錯：不會把例外丟給畫面迴圈，主控台只記一次', !threw && errors.length === e1 + 2 && /WildHunt/.test(errors[e1] || ''), threw ? '丟出來了' : (errors.length - e1) + ' 筆紀錄');
+  errors.length = e1;
+  check('杜拉罕這一段全程沒有出錯', errors.length === before, (errors[before] || '').split('\n')[0]);
+  calm(P, false);
+  return P;
+}
+
 function runBrand2() {
   console.log('\n── 品牌經理（V0.10.1 追加的）：約定之錘、第二套技能組、神域、每一幀畫多少東西 ──');
   const before = errors.length;
@@ -1040,6 +1112,7 @@ try { runDesktop(); } catch (e) { fail('測試流程中斷（電腦）：' + (e.
 try { runTouch(); } catch (e) { fail('測試流程中斷（觸控）：' + (e.stack || e.message)); }
 try { runBrand(); } catch (e) { fail('測試流程中斷（品牌經理）：' + (e.stack || e.message)); }
 try { runBrand2(); } catch (e) { fail('測試流程中斷（品牌經理第二套）：' + (e.stack || e.message)); }
+try { runDullahan(); } catch (e) { fail('測試流程中斷（杜拉罕）：' + (e.stack || e.message)); }
 try { runKing(); } catch (e) { fail('測試流程中斷（食腐者之王）：' + (e.stack || e.message)); }
 for (const id of ['boss_sovereign', 'boss_brandmgr']) try { runBoss(id); } catch (e) { fail('測試流程中斷（Boss 模式）：' + (e.stack || e.message)); }
 

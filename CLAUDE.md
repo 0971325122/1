@@ -29,6 +29,8 @@
 - V0.9.6：品牌經理的特效畫得太多、畫面會卡住的修正（`VERSION` 0.9.6）。V0.9.5 上線後使用者回報「品牌經理普攻和使用技能時都有概率讓螢幕卡死」（原話在下面的「V0.9.6 回報」）。**沒有重現「卡死」本身**（亂按四十幾分鐘的遊戲時間、真的瀏覽器一萬九千幀都沒有例外）；查到的是品牌經理一幀的繪圖指令是其他角色的好幾倍（平均五六千、最多三萬多），改成預先畫好、每幀只貼圖，降到十分之一左右；另外把畫面迴圈改成中途出錯也不會永遠停住。只改畫面，伺服器、規則、數值沒動。細節和「看起來的差別」6 條（**還沒跟使用者確認**）在 `CHANGELOG.md` 的 V0.9.6。在分支 `claude/brand-manager-bd0f65` 上做。commit `6f64b35`。回報後問使用者要不要部署，使用者回「是」（2026-12-22）：快轉推到 GitHub 的 main（`4307b76` → `6f64b35`，連同前一個只改文件的 `b6f277f`），Render 部署 0.9.6。`/healthz` 回報 0.9.6、資料庫結構版本 8；主頁、`/?solo`、`/solo/sim.js`、`/api/leaderboard?sort=wave` 回 200，線上的 28 個靜態檔和 commit 裡的一樣（抓下來比對，沒有開瀏覽器看線上）。**使用者還沒回報部署後還會不會卡。**這幾句部署紀錄是部署後才補的，只改文件所以沒有 push，等下一版一起推。
 - V0.10：新模式「Boss 模式」（`VERSION` 0.10.0）：合作打倒 Boss「血宴君王」或「品牌經理」，單機和連線都能玩。由總指揮對話派工（需求在下面的「V0.10 需求」），在分支 `claude/boss-mode-d819ab`（worktree，從 `8e3dd4c` 開始）製作。使用者沒有寫規則和數字，全部是製作端定的，清單 21 條在 `CHANGELOG.md` 的 V0.10；列給使用者後，使用者回「照這版定」（2026-12-22），**已確認**（確認的紀錄是 `9bf2a77`）。commit 是 `4617024`。接著問使用者要不要推到 main 並部署，使用者回「可以」（2026-12-22）：快轉推到 GitHub 的 main（`6f64b35` → `9bf2a77`，連同只改文件的 `8e3dd4c`），Render 部署 0.10.0。`/healthz` 回報 0.10.0、資料庫結構版本 8；主頁、`/?solo`、`/solo/sim.js`、`/api/leaderboard?sort=wave` 回 200，線上的 29 個靜態檔（比 0.9.6 多 `bossview.js`）和 commit 裡的一樣，`/solo/sim.js` 裡有兩隻 Boss 的程式（用 Node 抓下來比對，沒有開瀏覽器看線上）。主資料夾本機 main 上的 `be3bb72`（只改文件）沒有帶進來：會衝突，而且同一件事 V0.9.5 合併時已經寫進來了；所以主資料夾的本機 main 不能直接快轉。這幾句部署紀錄是部署後才補的，只改文件所以沒有 push，等下一版一起推。
 - V0.10.1：品牌經理追加兩個被動和第二套主動技能（`VERSION` 0.10.1）。由總指揮對話派工（使用者 2026-12-22 在總指揮對話提出，原話在下面的「V0.10.1 需求」），在分支 `claude/brand-manager-bd0f65` 上做，先快轉到 `origin/main` 的 V0.10.0（`b60aae3`）再開始。追加：被動「約定之錘」（`relic`）、「保存神域的宣告」（`laststand`）、「釘的標記」、第二套技能組（X 換；Q 啟示、E 誓約、C 保存神域的宣告）。**原有的被動和技能沒有動。**Boss 版（`boss_brandmgr`）一開始照總指揮的交代維持原樣（commit `0b21c76`）；之後總指揮問使用者「新的被動和第二組技能，Boss 版也要加嗎？」，使用者回「Boss 版也要加」（2026-12-22，總指揮轉來的），所以**Boss 也加了**（第二個 commit，見 `git log`）：哪個階段用哪些招、數字怎麼調是製作端定的，勝率量過和原本差不多。血宴君王 Boss 不在範圍、沒有動。需求沒寫的細節和數字是製作端定的，35 條（玩家版 27 條、Boss 版 8 條）在 `CHANGELOG.md` 的 V0.10.1 最後；把重點和 Boss 改動前後的勝率列給使用者後，使用者回「照這版定」（2026-12-22，直接在品牌經理的對話裡說的），**已確認**（Boss 版的 commit 是 `93d1be5`）。確認的紀錄是 `e21bba5`。接著問使用者要不要推到 main 並部署，使用者回「push」（2026-12-22，直接在品牌經理的對話裡說的）：快轉推到 GitHub 的 main（`b60aae3` → `e21bba5`，四個 commit），Render 部署 0.10.1。`/healthz` 回報 0.10.1、資料庫結構版本 8；主頁、`/?solo`、`/solo/sim.js`、`/api/leaderboard?sort=wave` 回 200，線上的 29 個靜態檔和 `e21bba5` 裡的一樣，`/solo/sim.js` 裡有新的被動和技能的程式（用 Node 和 curl 抓下來比對，沒有開瀏覽器看線上）。這幾句部署紀錄是部署後才補的，只改文件所以沒有 push，等下一版一起推。第一個 commit 是 `0b21c76`。
+- V0.10.2：測試用角色「食腐者之王」的角色圖從 48×48 升級到 64×64（`VERSION` 0.10.2）。另一個對話在 `claude/carrion-redraw` 做的，只改畫面（`server/` 沒動、協定沒變、沒有佔用編號）；使用者的原話、改了哪些、製作端定的 9 條（使用者已確認）都在 `CHANGELOG.md` 的 V0.10.2——那個對話沒有動 `CLAUDE.md`，這一行是杜拉罕的對話合併時補的，內容照 `CHANGELOG.md`、`git log` 和共用筆記。commit `db03e9b`（本體）、`5f86762`，2026-12-23 推到 GitHub 的 main 並部署；補這一行時問過線上的 `/healthz`，回報 0.10.2、資料庫結構版本 8。要注意的：`PA.Sprites.char()` 對食腐者之王回傳的是「用到哪一格才算哪一格」的東西（`lazy: true`，沒有 `sheet`；`sprites.js` 的 `lazySheet`），會直接拿 `ch.sheet` 畫任何角色的新程式要先看 `ch.lazy`；`render.js` 每一幀要叫一次 `PA.Sprites.tick()`。
+- V0.11：正式角色「杜拉罕」（`VERSION` 0.11.0）：無頭騎士，高機動的突擊型近戰。由總指揮對話派工（使用者 2026-12-22 提出，原話在下面的「V0.11 需求」），在分支 `claude/dullahan-a9d0ce`（worktree，從 `claude/brand-manager-bd0f65` 的 `aa88089` 切出）製作。做到一半時 main 多了 V0.10.2，所以在這個分支把 `origin/main`（`5f86762`）併了進來（杜拉罕排在它後面，維持 0.11.0）——**這個分支現在可以直接快轉推到 main**。需求沒寫的細節和數字是製作端定的，21 條在 `CHANGELOG.md` 的 V0.11 最後；把 21 條列給使用者後，使用者回「照定」（2026-12-23，直接在杜拉罕的對話裡說的），**已確認**（確認的紀錄是 `6b58f9c`）。commit：`46872e6`（做到一半的）、`4f3aa74`（併入 V0.10.2）、`a4673bf`（完成）。接著問使用者「要把杜拉罕（V0.11）推到 GitHub 的 main 並部署到 Render 嗎？」，使用者回「是」（2026-12-23，直接在杜拉罕的對話裡說的）：快轉推到 GitHub 的 main（`5f86762` → `6b58f9c`，五個 commit），Render 部署 0.11.0。`/healthz` 回報 0.11.0、資料庫結構版本 8；主頁、`/?solo`、`/solo/sim.js`、`/api/leaderboard?sort=wave` 回 200，線上的 31 個靜態檔（index.html、css、js、shared；比 0.10.2 多 `rider.js`、`wildhunt.js`）和 `6b58f9c` 裡的一樣，`/solo/sim.js` 裡有杜拉罕的程式（用 Node 抓下來比對）；另外用瀏覽器開線上的 `/?solo`：角色清單是吸血鬼、溫迪戈、巫妖、杜拉罕，console 沒有錯誤（只開到大廳，沒有在線上打一場）。推的時候沒有動主資料夾的本機 main 和別的分支。這幾句部署紀錄是部署後才補的，只改文件所以沒有 push，等下一版一起推。
 
 ## 線上與部署
 
@@ -49,16 +51,17 @@
 - 品牌經理（V0.9.5，測試用）：左鍵巨錘（沒打中人就砸地，衝擊波往前延伸）；Q 審判！（準心的位置降下釘雨）、E 釘啊，伸長吧（準心要指在敵人附近）、C 神之旨意及價值與吾等同在（朝準心方向衝鋒連錘；保存神域 3 層時換成強化版「幾度揮落，吾將斷絕汝之誕生」）。
 - 狼之時刻（V0.9.2，測試用）：左鍵拳腳（拳、拳、踢）；Q 超速（衝完 3 秒內再按一次可以再衝一次）、E 恐嚇、C 暗黑強襲（準心要指在敵人附近）。
 - 吸血鬼（V0.7.1）：1 利爪（Q 猩紅之爪、E 體液循環）、2 夜宴（左鍵射血流；Q 飢餓狂暴、E 血液擴散（V0.8.1；V0.7.1 是空的））、3 硬血長矛（V0.8.1，杯中滿溢之後；Q、E 空著），C 永恆血夜三把都能用，R 開幕（V0.8.1，杯中滿溢之後）。溫迪戈：左鍵長戟、右鍵舉盾（V0.8.1 起 180°、只擋子彈和近戰普攻）、Q 毀滅之戟（按一下蓄力 1 秒自動擲出，蓄力中右鍵取消）、E 食人巫術（V0.7.2，無止境的飢餓第 4 級才能用；原話寫 F，製作端放 E）、C 超速進擊（V0.7.2，6 秒內左鍵改成盾擊）。利刃：Q 坍縮恐懼。血宴君王（V0.9.4，測試用）：1 君主之刃、2 凝血矛；空白鍵夜翼君臨；X 換技能組——第一套「饗宴」Q 御膳、E 繭中謁見、C 傾杯成河，第二套「統治」Q 苛政、E 環列儀仗、C 暴政（傾杯成河、苛政、環列儀仗、暴政是按一下蓄力 3 秒自動放出去，蓄力中右鍵取消）。巫妖（V0.8）：左鍵卷軸的咒言；第一套 Q 燎原烈火、E 古老的窸窣、C 安息之臂；按 X 換第二套 Q 扭曲之火、E 響徹雲霄的恐懼、C 融合之線；V 空間巫術。
+- 杜拉罕（V0.11，正式角色）：左鍵荊棘大劍；Q 狂野狩獵（朝準心方向騎馬衝撞）、E 斬首（朝準心方向連斬 5 下，按一下就放）、**C 是空的**；**X** = 奔馳吧（上馬，再按一次下馬）。X 送的還是 `IN.SWAP`——伺服器看角色：有 `sets` 的是換技能組，有 `mount` 的是上馬／下馬（兩個不能同時有）。
 - 品牌經理（V0.10.1 追加）：**X** 換技能組——第一套「征伐」是上面那三招，第二套「保存」Q 啟示（敲擊地面的一圈衝擊波）、E 誓約（要 10 層加護）、C 保存神域的宣告（原地展開神域 8 秒）。三招都是按一下就放，不用拖準心。
 
 ## 角色系統（V0.4；V0.7 起以角色為主）
 
 - 角色資料全部在 `shared/characters.js`：加一筆資料就多一個角色（外觀、數值、專屬武器 `weapons`、被動、主動技能 `skills`），其他檔案不用改。
 - V0.7 的資料格式：`weapons` = 武器代號清單（1 ~ 3 把，第一把進場拿在手上）；`skills` = [Q, E, C]，每一格是角色自己的技能物件（kind `dash`／`heal`／`buff`／`blast`／`collapse`／`bloodnight`／`hurl`；V0.7.1 加 `empower`／`transfuse`／`frenzy`，V0.7.2 加 `gnaw`／`onslaught`）、保留下來的武器技能代號字串（例如 `'execute'`），或 `null`。V0.6 以前的 `weapon`／`extraWeapon`／`skill` 合併進這兩個清單。要全新的效果才需要改 `server/room.js` 的 `startCharSkill`／`updateCharSkill` 和 `public/js/game.js` 的 `cs` 事件。
-- 正式角色：「吸血鬼」（V0.5）和「溫迪戈」（V0.6）。V0.7 把沒有能力的「預設角色」退役成「基礎體格」（`retired: true`，選不到、帶不進場；`CHARACTERS.baseId`），`CHARACTERS.defaultId` = `'vampire'`。之後的正式角色要等使用者決定。
+- 正式角色：「吸血鬼」（V0.5）和「溫迪戈」（V0.6）；之後加了「巫妖」（V0.8）、「杜拉罕」（V0.11）。V0.7 把沒有能力的「預設角色」退役成「基礎體格」（`retired: true`，選不到、帶不進場；`CHARACTERS.baseId`），`CHARACTERS.defaultId` = `'vampire'`。之後的正式角色要等使用者決定。
 - 配置 = `{ c, t, e }`（角色、投擲物、裝備）；舊配置（有 `p`／`s`／`k`、或 `c` 是預設角色）照 `LOADOUT.legacyChar` 換成溫迪戈或吸血鬼（`shared/weapons.js` 的 `legacyChar()`、`normalize()`）。
 - 原有的武器資料和七個武器技能（拳頭五招、抽筋剝皮、瞄準眉心）都保留在 `shared/weapons.js`，但不再跟著武器：角色在 `skills` 寫代號才會有。目前沒有正式角色用。`PA.slotSkills(char, ks)` 把一個角色的三格整理成 HUD／觸控用的格式。
-- 角色清單的順序不能動（快照和名單送的是編號）：`default`、`blade`、`vampire`、`wendigo`、`lich`、`zombie`、`infected`、`carrion`、`scavenger`、`wolf`（V0.9.2）、`sovereign`（V0.9.4）、`brandmgr`（V0.9.5）、`boss_sovereign`、`boss_brandmgr`、`bloodling`、`nailsworn`（V0.10，編號 12 ~ 15，都是 `npc`），新角色只能加在最後。
+- 角色清單的順序不能動（快照和名單送的是編號）：`default`、`blade`、`vampire`、`wendigo`、`lich`、`zombie`、`infected`、`carrion`、`scavenger`、`wolf`（V0.9.2）、`sovereign`（V0.9.4）、`brandmgr`（V0.9.5）、`boss_sovereign`、`boss_brandmgr`、`bloodling`、`nailsworn`（V0.10，編號 12 ~ 15，都是 `npc`）、`dullahan`（V0.11，編號 16，正式角色——排在 Boss 模式那四筆後面，資料寫在 `derive()` 那一段的後面），新角色只能加在最後。
 - V0.8：角色可以多寫 `sets`（兩套技能組，X 換；`shared` = 同一格共用冷卻，技能的 `cdUid` 是冷卻記在 `p.ccd` 的哪一格）、`aux`（附屬技能，V）、`curse`、`shade`。`skillsFor(c, 武器, 第幾套)`、`slotSkills(c, ks, 武器, 第幾套)` 多一個參數；現在是第幾套在快照的角色狀態第 6 位元（`CH.setOfBits()`）。
 - V0.8.1：角色可以多寫 `ult`（終結技，R；kind `opening`，`slot` 4，吸血鬼的 uid 7）；被動增益可以多寫 `keep`（到過一次就保留到死亡，`p.bf.keep`）、`guard`／`guardGain`／`absorbMult`（特殊護甲條 `p.hb`、`p.pm`）、`weapon`（解鎖哪一把武器 → `build()` 整理成 `c.locks`）、`ult`（解鎖終結技 → `c.ultTier`）。判斷用 `CHARACTERS.weaponUnlocked(c, 武器, mask)`、`ultUnlocked(c, mask)`；伺服器的 `canCarry`／`weaponOpen`。盾牌武器可以多寫 `guards`（只擋哪幾種傷害）。
 - V0.7.1：角色可以多寫 `weaponSkills: { 武器 id: [Q, E, C] }`，格子裡的技能跟著手上的武器變；和固定的 `skills` 放在同一格會報錯。
@@ -67,6 +70,28 @@
   - 協定：`cs` 事件第 6 欄是 uid；快照給自己的多 `cdu`／`cfu`／`em`／`emu`／`fz`／`fzu`。
   - 新 kind：`empower`／`transfuse`／`frenzy`。槍的新欄位：`noAmmo`、`stream`。武器代號 35 = 夜宴、36 = 流血；旗標 `EMPOWER`／`FRENZY`／`BLEED`。
 - 武器輪替模式 V0.7 拿掉（`shared/modes.js` 只留 `retired` 名字給舊紀錄）；近戰競技把角色的槍拿掉，一把都不剩給拳頭。地圖的武器刷新點留著但 `setupMap` 跳過。
+
+## 角色「杜拉罕」（V0.11，正式角色）
+
+- 使用者的原話在下面的「V0.11 需求」。正式角色（沒有 `test`），選單現在是吸血鬼、溫迪戈、巫妖、杜拉罕。
+- 需求沒寫的細節是製作端定的，21 條在 `CHANGELOG.md` 的 V0.11 最後；使用者回「照定」（2026-12-23），**已確認**。比較大的幾個決定：按鍵照原話用 X（杜拉罕沒有兩套技能組，C 空著）；騎乘的冷卻從下馬開始算；Q 也破防；「強制擊飛」蓋過不屈和狼之時刻的不會被暈眩，但第 2 級以上的溫迪戈和 Boss 撞不動；被暈眩、被抓住會摔下馬；騎乘中可以衝刺。
+- 用掉的編號（合併時可能撞到的）：`VERSION` 0.11.0；角色 16（`dullahan`）；武器代號 59 `thornblade`、60 `char_skill_mount`（**程式一律用 id 找**：`weaponConfig.index.thornblade`、`mountW`；`audio.js` 和 `sprites.js` 也是）；動作代號 `ACT.BEHEAD` 33；外觀的 `HEADS` 最後 `'headless'`；快照的角色狀態那一欄（`charBits`）第 29 位（騎在馬上）、第 30 位（被破防，任何角色，連有「血之歡喜」的也會 OR 上去）：`CHARS.riderBits`／`mountedOfBits`／`brokenOfBits`——那一欄現在只剩第 31 位沒用（位元運算裡是負數，不要用）。事件名 `la`／`gk`；`cs` 的階段 20、21；快照 `me.mt`／`gk`；玩家欄位 `ride`／`bh`／`gbUntil`；測試指令 `ride`／`gbreak`；傷害的 `o.pc`／`o.force`。**沒有新的 `FL` 旗標、輸入位元**。HTML／CSS：`#hud-mount`（＋`-icon`／`-cd`／`-num`／`-name`）、`#touch-set.mount`；`index.html` 多載入 `rider.js`（`sprites.js` 前）、`wildhunt.js`（`gilded.js` 後、`render.js` 前）。
+- 資料：
+  - `shared/characters.js` 最後的 `CHARACTERS.push({ id: 'dullahan' … })`。新的通用欄位：`mount`（騎乘，按 X；`build()` 整理成 `c.mount`，放進 `allSkills`——uid 接在最後、`slot` 5、`kind` `'mount'`；不能和 `sets` 一起用）、被動 `rider`（`armor`／`shield`）、`headless`；技能 kind `behead`（`total` 是 `build()` 算的）；`dash` 多 `mounted`／`force`／`guardBreak`；`hunger.anchor`（溫迪戈 2）、`CHARS.anchored(c, 等級)`。
+  - `shared/weapons.js` 的 `thornblade`（`body: true`）、`char_skill_mount`（`ofKind: 'mount'`）；`moveMods` 把 `ACT.BEHEAD` 當作不能動。範例配置多一組「狂獵」。
+- 伺服器：**`server/dullahan.js`**（新；`install(Room, 工具)`，事件格式寫在檔案開頭），`server/room.js` 只有接點（找「V0.11」）：
+  - 騎乘：`trySwap()` 看到沒有 `sets`、有 `mount` 就交給 `tryMount`；`mountUp`／`dismount(p, now, 原因)`（原因 0 時間到、1 自己按、2 放了別的技能、3 被控制、4 死亡）；`tickRide`（`updatePlayer` 前段：到期、被控制下馬；走動中的撞擊，`p.ride.hit` 記同一人的間隔）。移動速度在 `modsOf` 的 `eqMove`；不能普攻在攻擊那一段前面；`startCharSkill` 裡放的不是 `mounted` 的技能就先下馬。冷卻記在 `p.ccd[mount.cdUid]`（上馬時先記「持續 + 冷卻」，下馬時改成「現在 + 冷卻」）。
+  - 衝撞：`updateDash` 的貫穿那一條路，`cfg.mounted` 就交給 `dashRam` → `ramHit`（傷害帶 `o.pc` = 角色的 `rider`、`o.force`；回傳 true = 撞上 `unmovable(q)`（`q.bo` 或 `CHARS.anchored`）→ `endDash` ＋ `dashBlocked`）。
+  - `damage()`：`o.pc` 蓋過攻擊者的 `chr.pierce`（只有這一下無視護甲／盾牌）；`o.force` 讓受害者的 `resist`、`pierce.noStun` 不算（升空、誓約、被抓住、被釘住照舊不會被擊退暈眩）；受害者有 `headless` 就不暴擊（`forceCrit` 也不算）。
+  - 破防：`guardBreak(q, a, 秒, now)` 設 `q.gbUntil`；`updatePlayer` 算 `p.blocking` 的那一行多看它。
+  - 連斬：`p.bh`（`startBehead`／`updateBehead`／`endBehead`）——`busy`、`modsOf` 的 `frozen`、`applyInput` 的 `locked`、`actOf`、`interrupt`、`releaseAll` 都有它；`updatePlayer` 在擊退位移之後、抓取之前處理（所以會被擊退，不像品牌經理的 `p.seq`）。
+  - `server/bots.js`：`ARCHETYPES` 最後兩組（加在最後，前面的索引沒變）；`fight()` 的上馬（技能那一段前面）和騎乘中的走位／下馬（一般攻擊那一段的 `p.ride` 分支）；`charSkillMove` 的 `behead`。
+- 畫面：
+  - `public/js/rider.js`（新，`PA.Rider`）：和 `knight.js` 同一種做法（只取樣表面），單位 = 像素。21 個姿勢在 `POSE`（0 ~ 12 走路的、13 ~ 20 騎馬的）；回傳的格式和 `PA.Tall.build()` 一樣，多 `info[方向][姿勢]`（`neck`／`tip`／`hilt`，騎馬的多 `mane`／`tail`／`hooves`／`eyes`）、`LIFT_RIDE`。Node 也能載入。**格子只有 48：劍尖、尾巴離中心不能超過 22 px 左右**，改姿勢後用測試的「沒有碰到格子的邊」檢查。
+  - `public/js/wildhunt.js`（新，`PA.WildHunt`）：姿勢 `pose`、`under`／`over`（會動的藍火）、`drawBroken`、`launchH`、`drawGround`／`drawTop`、`ambient`（火星、馬蹄印和馬蹄聲、速度線）、`swing`、`onHit`（頓幀、震動、火花都在這裡調）、`onSkill`／`onLaunch`／`onGuardBreak`。自己的一小池粒子（最多 240）；刀光用畫布的圓弧；斬痕、腳下的光暈存成圖。每個進入點包了 `guard()`。
+  - 其他檔案只有接點：`sprites.js`（`genTallSheet` 看到 `head: 'headless'` 用 `PA.Rider`，回傳多 `info`／`rider`；`drawRiderDown`；`stillBlue`；圖示 `weapon:thornblade`／`passive:rider`／`passive:headless`／`ckind:behead`／`ckind:mount`）、`render.js`（`liftOf`、`tallPose`、`drawPlayer` 的撞飛高度／騎馬的影子／`under`／`over`／`drawBroken`、`draw` 的兩層）、`game.js`（`WH`／`wctx`、`onHit` 的技能和普攻、`cs` 交給 `WH.onSkill`、`la`／`gk`、`swingFx`、`updateVis` 的 `ambient`、`h.mt`／`h.gk`、開機後先把正式角色的 48×48 圖算好）、`net.js`（移動預測：`rideMove`、`guardBroken`、`carried` 多 `ACT.BEHEAD`）、`hud.js`／`index.html`／`style.css`（`#hud-mount`）、`touch.js`／`touch.css`（X 鈕）、`lobby.js`（`dash` 的騎馬衝撞、`behead`、`mount` 的說明，兩個被動的卡片）、`audio.js`（八個新音效、大劍的揮擊與命中）。
+- 頓幀：`FX.hitstop` 一次最長 0.12 秒，而且設定裡關掉「慢動作」就沒有（既有的行為）。
+- 在瀏覽器看的方法照巫妖那一段。這次的預覽伺服器是 worktree 裡的 `.claude/launch.json`（`pixel-arena-dullahan`，連接埠 3311，沒有進 git）；看角色圖不用開瀏覽器：`PA.Rider.build(look)` 的結果用 Node 寫成放大的 PNG（小工具在這次對話的暫存資料夾，沒有進 repo）。
 
 ## Boss 模式（V0.10）
 
@@ -323,6 +348,16 @@
 
 ## 測試
 
+- V0.11 起**二十二套**加地圖檢查，多的是 `test/v11-dullahan.js`（`npm run test:dullahan`，26 項；最後兩項直接載入 `public/js/rider.js` 檢查角色圖）；前端煙霧測試多 `runDullahan()`（7 項），合併 V0.10.2 之後是 111 項（V0.10.2 自己多了 `runKing()` 4 項）。測試指令多 `ride`（`{ t }`：騎幾秒，0 = 下馬；不看冷卻）、`gbreak`（`{ t }`）。寫這一套時遇到的：近戰揮擊的判定在 `hitTo` 以前每個 tick 都會再找一次人，所以「甲打完乙」之後馬上把丙擺到甲旁邊，丙會被同一下揮擊打到——要先等那一下揮完；普攻有擊退，量「兩下的間隔」要每個 tick 把靶拉回原地；騎乘的撞擊要 `p.moving`（真的有送方向鍵）才算。
+- 改過的既有測試（只有清單和人數）：`client-smoke.js`（配置頁、圖鑑的正式角色 3 → 4）、`v094-sovereign.js`／`v095-brandmgr.js`（清單後面多認一個 `dullahan`）。
+- V0.11 的整套（2026-12-23，Windows）跑了兩次：
+  - 合併 V0.10.2 以前（`TEST_PORT=3955 npm test`）：不過的只有已知的 3 項（SIGTERM 正常關閉、重啟後資料還在、stderr 是空的）和當時還沒改的兩項角色清單（改完單獨重跑 34、35 項都過）。
+  - 合併以後（`TEST_PORT=3956 npm test`）：已知的 3 項之外，另外有 2 項那一次不過——`v101-brandmgr.js` 的「神域裡的敵人減速 35%、每 0.45 秒一波金釘…」和 `run-tests.js` 的「16 人同時移動開火 6 秒」。兩項都查過：
+    - `v101` 那一項**本來就偶發**：單獨重跑，線上的 main（`5f86762`，用 `git archive` 解到暫存資料夾、`NODE_PATH` 指到主資料夾的 `node_modules`）60 次有 3 次不過，這個分支 60 次有 6 次，失敗訊息一樣（「走開就躲得掉那一根」或釘子的傷害全部是 22）。不是杜拉罕造成的（那一段程式沒有動），**這一項還沒修**。
+    - 「16 人同時移動開火」是 16 個人隨機亂打、看運氣的那一項（README 第 9 節）：那一次是 47 次命中、7 次擊倒、0 次重生；`TEST_PORT=3957 node test/run-tests.js` 單獨重跑是 54／55（只剩 SIGTERM）。之後再單獨跑兩次也都是 54／55（一共 4 次裡 1 次不過）。
+  - 其餘都過，項數：v03 18、v04 17、利刃 16、吸血鬼 50、溫迪戈 27、吸血鬼更新 24、溫迪戈更新 26、巫妖 29、平衡調整 18、喪屍 22、食腐者之王 28、狼之時刻 27、血宴君王 34、品牌經理 35、品牌經理追加 25／26、Boss 20、杜拉罕 26、run-tests 53／55、combat 41、solo 23、systems 61／63、client-smoke 111。
+  - 整套跑完之後只改了 `server/dullahan.js` 沒用到的匯出和文件；改完重跑了 `v11-dullahan.js`（26）、`solo-sim.js`（23）、`client-smoke.js`（111）都過，整套沒有再重跑。
+  - 那時候順手單獨跑 `v10-boss.js`，有一次「不站在 Boss 面前也會被追；Boss 自己會走路、出招、換招（20 秒）」不過（血宴君王走了 67、出招 0 次）；接著這個分支和線上的 main 各再跑 12 次都是 20 項全過——偶發，13 次裡 1 次，原因沒查。
 - V0.10.1 起**二十一套**加地圖檢查，多的是 `test/v101-brandmgr.js`（`npm run test:brandmgr2`，26 項，最後 5 項加設定檔 1 項是 Boss 版）；前端煙霧測試多 `runBrand2()`（6 項）和 Boss 的最後一搏（1 項），93 → 100。這個檔案的 `run(room, n, each)`：`each` 回傳 `true` 就提早停。測 Boss 的神域時先 `dbg({ freeze: true })` 把 Boss 停住（不然牠會走動、揮錘把人打出神域，結果每次不一樣）。前端煙霧測試打倒品牌經理 Boss 的那一段要打久一點（最後一搏會多撐 6 秒）。`test/v095-brandmgr.js` 只改了拿技能的那一行（`CH.skillsFor(BM, null, 0)`），35 項照過。測試指令多 `relic`（`{ n, t }`）、`nmark`（`{ t, by }`）、`laststand`（`{ n }`）、`bslow`（`{ t, m }`）。寫這一套測試時要注意：算某一招打了幾下要把釘子追擊的那幾根濾掉（武器代號 `nailW`）；附近的人也收得到別人的 `sl`／`nm` 事件。
 - V0.10.1 加了 Boss 版之後的整套（2026-12-22，Windows，`TEST_PORT=3974 npm test`）：二十一套加地圖檢查。不過的：已知的 3 項（SIGTERM 正常關閉、重啟後資料還在、stderr 是空的）；`v09-zombie.js` 已知偶發的「單機的喪屍模式…不會互相打」（電腦被自己的手榴彈炸到，單獨重跑 22 項都過）；前端煙霧測試新加的「Boss 的最後一搏」（那一個種子真人離 Boss 太遠、收不到觸發的事件——查出來是 `ls` 事件只送給附近的人，改成 Boss 的那一次全隊都送，同一個種子和另外幾個種子重跑都是 100 項全過）。其餘都過：v03 18、v04 17、利刃 16、吸血鬼 50、溫迪戈 27、吸血鬼更新 24、溫迪戈更新 26、巫妖 29、平衡調整 18、喪屍 21／22、食腐者之王 23、狼之時刻 27、血宴君王 34、品牌經理 35、品牌經理追加 26、Boss 20、run-tests 54／55、combat 41、solo 23、systems 61／63、client-smoke 99／100。整套跑完之後只改了那個事件送給誰（`room.js` 的 `evVisible`）、前端煙霧測試數觸發次數的方式、大廳說明多一句引爆前的預警，改完重跑了 `v101-brandmgr.js`、`v10-boss.js`、`client-smoke.js`，整套沒有再重跑。
 - V0.10.1 第一個 commit（`0b21c76`，Boss 還沒加）的整套（2026-12-22，Windows，`TEST_PORT=3968 npm test`）：二十一套加地圖檢查，不過的只有已知的 3 項（SIGTERM 正常關閉、重啟後資料還在、stderr 是空的）和 `v071-vampire.js` 偶發的「電腦吸血鬼」；其餘都過，項數：v03 18、v04 17、利刃 16、吸血鬼 50、溫迪戈 27、吸血鬼更新 23／24、溫迪戈更新 26、巫妖 29、平衡調整 18、喪屍 22、食腐者之王 23、狼之時刻 27、血宴君王 34、品牌經理 35、品牌經理追加 21、Boss 20、run-tests 54／55、combat 41、solo 23、systems 61／63、client-smoke 99。
@@ -354,6 +389,34 @@
 - 伺服器每條連線每秒最多收 40 筆非輸入的訊息，超過的直接丟掉、不回應。測試一口氣送很多訊息（例如把每個武器代號各切一次）會讓後面的呼叫「伺服器沒有回應」；V0.8 武器代號變成 42 個時遇過，`v02-systems.js` 改成分批送。之後再加武器代號要留意。
 - `v02-combat.js` 的「施放者中途死亡：技能中止，目標只吃到已經發生的那幾下」靠固定等待 0.52 秒抓時機，整套一起跑時偶爾會不過（V0.4.2 遇過一次，單獨重跑兩次都過）。遇到就單獨重跑 `npm run test:combat`。
 - 原本三套瀏覽器測試（`test/browser-sim.js`、`test/touch-sim.js`、`test/solo-client.js`，要 jsdom、@napi-rs/canvas、Playwright）仍是 V0.2 規則，沒改寫也沒跑。
+
+## V0.11 需求（使用者原話，總指揮對話轉來的）
+
+> 新增正式角色「杜拉罕」，定位是高機動的突擊型近戰。
+>
+> 外觀（48×48）：無頭騎士，頸部斷口冒出幽藍火焰，漆黑殘破的盔甲與披風，雙手持一把纏滿荊棘的大劍。夢魘馬平時不出現，施放騎乘技能時從藍火中衝出來，鬃毛和馬蹄燃著藍火。騎乘時換成騎馬的角色圖。
+>
+> 數值：生命 110，移速 +25%。
+>
+> 武器「荊棘大劍」：傷害 30，攻擊距離 34 px，0.6 秒一下。
+>
+> 被動：
+> - 夢魘騎士：騎馬衝撞時無視防禦與格擋（護甲、盾牌都無效）
+> - 無頭騎士：沒有頭，不會被暴擊
+>
+> 主動技能：
+> - Q「狂野狩獵」：騎上馬向前衝撞 180 px，把沿路的敵人強制擊飛並暈眩 0.8 秒，造成 35 傷害。冷卻 10 秒
+> - E「斬首」：對準心方向的扇形範圍快速連斬 5 下，前 4 下各 10 傷害，最後一下重斬 20 傷害。冷卻 8 秒
+> - X「奔馳吧」：騎上馬 5 秒，移速再 +60%，期間不能普攻。撞到敵人造成 10 傷害並破防，使其 1.5 秒內不能舉盾（同一人 1.5 秒內只算一次）。再按一次 X 提前下馬。騎乘中可以直接放 Q，放 E 會先下馬。冷卻 14 秒
+>
+> 第 2 級以上的溫迪戈和 Boss 不會被擊飛或暈眩，只受到傷害和破防，衝撞會在他們面前停下。
+>
+> 打擊感是重點，尤其是「斬首」：每一刀命中都有短暫頓幀、刀光、火花和音效，最後一刀頓幀更長、畫面震動更強，並甩出一道荊棘形的斬痕。衝撞要有馬蹄聲、速度線和沉重的撞擊音。
+>
+> 特效以黑色、幽藍火焰和暗色荊棘為主。電腦對手也要會用這個角色。沒寫到的細節先出一版，做完列出來讓我確認。
+
+- 使用者 2026-12-22 在總指揮對話提出的，總指揮轉給這個工作對話（中途把模型換成使用者指定的 Fable 5.2 high）。總指揮另外交代：沒寫到的由製作端決定；不用開測試開關就能選到，單機、連線、觸控都能玩；要有自動測試、畫面在瀏覽器實際看過；角色圖一律俯視角（騎馬的圖也一樣）；使用者回報過品牌經理的特效會讓畫面卡死，做特效時留意繪圖量；可以在自己的分支 commit，不要 push、不要合併到 main、不要部署。
+- 製作端把自己決定的 21 條細節（`CHANGELOG.md` 的 V0.11 最後）連同預覽圖、量到的效能、還沒驗證的事列給使用者後，使用者回：「照定」（2026-12-23，直接在杜拉罕的對話裡說的）。這一句只確認細節，沒有說要 push 或部署；製作端接著問要不要推到 main 並部署，使用者回：「是」（2026-12-23，同一個對話），才 push。
 
 ## V0.10.1 需求（使用者原話，總指揮對話轉來的）
 
@@ -824,6 +887,13 @@
 
 ## 還沒驗證
 
+- V0.11（杜拉罕）：自動測試新的 26 項、前端煙霧測試新的 7 項都過。製作端在瀏覽器開單機模式（`/?solo`，電腦對手停住、位置和狀態用測試指令設、一格一格推進，把遊戲畫布放大存成圖來看），console 沒有錯誤：
+  - 大廳：配置頁的角色卡（X：奔馳吧、Q／E、兩個被動）、說明（三個技能的數字、撞不動的目標、兩個被動）、外觀預覽。
+  - 遊戲裡：站姿（和溫迪戈、吸血鬼比大小）、頸部的藍火；普攻三段（預備的姿勢、幽藍的刀光、第三下重劈的那一道光）；斬首（左右交替的刀光、每一刀對方閃白、最後一刀前舉劍、劈下去的光和荊棘形的斬痕——第一版斬痕太暗被血蓋住，改亮改大過一次）；上馬（藍火、圓環）、騎著跑（鬃毛尾巴的火、馬蹄印）、撞到人；狂野狩獵（速度線、殘影、三個人被撞開、舉盾的溫迪戈頭上裂開的盾——殘影第一版太密、連成一條黑帶，減少過）；HUD 的 Q／E／X 三格。
+  - 觸控（電腦上把操作方式切成觸控）：X 鈕在開火鈕正上方、圖示是馬頭、用程式送一次 pointer 事件會上馬、騎著的時候寫還剩幾秒。
+  - 角色圖另外用 Node 把圖集寫成放大的 PNG 看過（`docs/screenshot-v11-dullahan-sheet.png`）：第一版劍像一條鍊子、披風太藍、馬身被騎士蓋住，改過三輪。
+  - **沒看的**：下馬時散掉的馬影、撞上第 2 級溫迪戈被擋下的畫面、被撞飛的人彈起來的高度（只有自動測試驗過規則）；自己被破防、自己被撞飛時的提示；連線多人；真手機；Boss 模式和喪屍模式裡用杜拉罕；**八個新音效都沒有聽**（預覽的瀏覽器沒有開聲音）。
+  - **沒有人實際玩過**，平衡沒驗證（算出來的觀察在 `CHANGELOG.md` 的 V0.11 最後）。繪圖量是在假瀏覽器裡數的、每幀毫秒數是在製作端的電腦量的，**沒有在會卡的裝置上試過**。量的時候站著不動那一段兩次都各有一幀特別久（68、93 毫秒），原因沒查到。
 - V0.10.1（品牌經理追加的被動與第二套技能）：自動測試新的 21 項、前端煙霧測試新的 6 項都過。製作端在瀏覽器開單機模式（`/?solo&test`，電腦對手停住，層數和位置用測試指令設，一格一格推進截圖）看過，console 沒有錯誤：
   - 錘頭的四個樣子（0 ~ 3 階）在三個方向的站姿；第一版第 2、3 階太亮、糊成一團金色，重畫過兩次（金邊移到錘面外面、發光只留在裂縫上）。升階的變形、第 3 階的揮擊（大錘頭、多道弧光、電弧）。
   - HUD：「保存 30「神錘」已滿」、「宣告：需 3 層」、被動觸發後的「生命鎖住 6.8 秒」、第二套的技能列和 X 格。看的時候修掉：誓約那一格一直寫「-10」（HUD 把它的 `cost` 當成吸血鬼的血宴層數在算）。

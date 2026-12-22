@@ -367,3 +367,6 @@ button.ghost:hover:not(:disabled) { background: #2b2e3a; color: var(--text); }
 
 /* 角色的稱號（V0.9.1，食腐者之王「戰爭之神」） */
 .lb-title { color: #ff8a96; letter-spacing: 0.05em; }
+
+/* V0.11（杜拉罕）：騎乘（X）那一格——騎著的時候是幽藍的框，不是蓄力中的紅框 */
+#hud-mount.held .skill-icon { border-color: #5fb4ff; box-shadow: 0 0 0 2px #5fb4ff; }
