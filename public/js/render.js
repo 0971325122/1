@@ -845,10 +845,10 @@
     }
     if (fl & FL.DASH) {
       pose = 2 + (Math.floor(now * 30) & 3);
-      if (now - v.ghostT > 0.03) {                                                                              // 殘影
+      if (now - v.ghostT > (ch.rider ? 0.07 : 0.03)) {                                                          // 殘影（騎馬衝撞的圖很大，殘影少留幾張、才不會把路上的人蓋住）
         v.ghostT = now;
         if (ch.lazy) FX.ghost(ch.frame(dir, PA.Carrion.POSE.MOVE).img, 0, 0, x, y, cell, ch.ax, ch.ay, 0.3);
-        else if (tall) FX.ghost(ch.dark || ch.white, (ch.rider ? PA.Rider.POSE.CHARGE : PA.Tall.POSE.DASH) * cell, dir * cell, x, y, cell, ch.ax, ch.ay, 0.3); else FX.ghost(ch.white, pose * 16, dir * 16, x, y);      // 無頭騎士（V0.11）：殘影是騎馬衝撞的那一格
+        else if (tall) FX.ghost(ch.dark || ch.white, (ch.rider ? PA.Rider.POSE.CHARGE : PA.Tall.POSE.DASH) * cell, dir * cell, x, y, cell, ch.ax, ch.ay, ch.rider ? 0.18 : 0.3); else FX.ghost(ch.white, pose * 16, dir * 16, x, y);      // 無頭騎士（V0.11）：殘影是騎馬衝撞的那一格
       }
     }
 

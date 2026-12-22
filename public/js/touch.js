@@ -659,9 +659,10 @@
     view.sets = sets || mnt;
     if (last.set !== gsig) {
       last.set = gsig;
-      cls(el.set, 'hidden', !sets && !mnt); cls(el.set, 'mount', !!mnt);
+      cls(el.set, 'hidden', !sets && !mnt); cls(el.set, 'mount', !!mnt); if (!mnt) { cls(el.set, 'held', false); cls(el.set, 'ready', false); }
       if (sets) { drawIcon(el.set.cv, 'cset', gi); el.set.num.textContent = String(gi + 1); el.set.title = sets.list[gi].name; cls(el.set, 'two', gi === 1); el.set.cd.style.height = '0%'; }
       else if (mnt) { drawIcon(el.set.cv, 'cskill', h.char.id + ':' + mnt.uid); el.set.num.textContent = ''; el.set.title = mnt.name; cls(el.set, 'two', false); last.mntN = null; last.mntCd = -1; }
+      layout();                                            // 騎乘鈕放哪裡看 C 那一格有沒有技能（換成別的角色時也要排回去）
     }
     if (mnt) {
       var mOn = h.mt[0] > 0, mcd = Math.max(0, h.mt[1] || 0), mhh = mOn ? Math.round(Math.min(1, h.mt[0] / mnt.duration) * 100) : (mnt.cooldown > 0 ? Math.round(Math.min(1, mcd / mnt.cooldown) * 100) : 0);
@@ -731,8 +732,11 @@
     // 附屬技能（V）在第三圈的左上（226°）、換技能組（X）再過去（252°）；沒有飛行的角色，附屬技能放在飛行鈕的位置
     var a5 = 226 * Math.PI / 180, a6 = 252 * Math.PI / 180;
     place(el.aux, cx + Math.cos(a5) * d3, cy + Math.sin(a5) * d3, B, B);
-    var sb = el.set.classList && el.set.classList.contains('mount') ? B : B * 0.86;      // 騎乘（V0.11）是主要的技能鈕：和其他技能鈕一樣大
-    place(el.set, cx + Math.cos(a6) * d3, cy + Math.sin(a6) * d3, sb, sb);
+    // 騎乘（V0.11）是主要的技能鈕：和其他技能鈕一樣大；C 那一格空著的角色（杜拉罕）就放在 C 的位置（開火鈕正上方，拇指搆得到）
+    var isMount = !!(el.set.classList && el.set.classList.contains('mount')), k2Empty = !!(el.k[2].classList && el.k[2].classList.contains('empty'));
+    el.k[2].style.display = isMount && k2Empty ? 'none' : '';      // 空著的 C 鈕讓出位置
+    if (isMount && k2Empty) { var a2 = ang1[2] * Math.PI / 180; place(el.set, cx + Math.cos(a2) * d1, cy + Math.sin(a2) * d1, B, B); }
+    else place(el.set, cx + Math.cos(a6) * d3, cy + Math.sin(a6) * d3, isMount ? B : B * 0.86, isMount ? B : B * 0.86);
     // 終結技（R，V0.8.1）：沒有附屬技能的角色放在附屬技能的位置；兩個都有的話放在換技能組的位置（沒有換技能組時）或飛行鈕下面
     var a7 = (view.aux ? (view.sets ? 166 : 252) : 226) * Math.PI / 180;
     place(el.ult, cx + Math.cos(a7) * d3, cy + Math.sin(a7) * d3, B, B);

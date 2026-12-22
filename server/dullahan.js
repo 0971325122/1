@@ -40,10 +40,10 @@
  * 測試指令（PA_TEST_HOOKS）：ride { t: 幾秒 }（0 = 下馬；不看冷卻）、gbreak { t: 幾秒 }（0 = 清掉）
  */
 const CFG = require('../shared/config.js');
-const { WEAPONS, ACT, weaponConfig } = require('../shared/weapons.js');
+const { weaponConfig } = require('../shared/weapons.js');
 const CHARS = require('../shared/characters.js');
 
-const DT = CFG.DT, PR = CFG.PLAYER_R;
+const PR = CFG.PLAYER_R;
 const MOUNT_W = weaponConfig.mountW;
 
 function install(Room, T) {
@@ -229,4 +229,4 @@ function install(Room, T) {
   };
 }
 
-module.exports = { install, ACT, WEAPONS, DT };
+module.exports = { install };
