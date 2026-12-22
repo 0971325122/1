@@ -126,6 +126,7 @@
   function resetWorld() {
     Net.me = null; Net.mine = null; Net.supplies = 0; Net.items = []; Net.smokes = []; Net.fogs = []; Net.frosts = []; Net.grenades = []; Net.mists = [];
     Net.zones = []; Net.links = []; Net.stains = []; Net.bo = null; Net.bd = null;
+    Net.gf = null;
     snaps = []; base = null; pending = []; seq = 0; errX = errY = 0; switchAt = -1e9; wInit = false;
     pred.st = (Net.eq && Net.eq.stMax) || CFG.STAMINA_MAX; pred.ex = 0; pred.moving = false; pred.sprinting = false;
   }
@@ -530,6 +531,7 @@
     if (Array.isArray(s.m)) { Net.match.state = s.m[0]; Net.match.left = s.m[1]; Net.match.round = s.m[2]; }
     // 喪屍模式（V0.9）：[第幾波, 階段（0 休息、1 進行中）, 這一波還剩幾隻, 休息還剩幾秒, 撐了幾秒]；其他模式沒有
     Net.zw = Array.isArray(s.zw) ? s.zw : null;
+    Net.gf = Array.isArray(s.gf) ? s.gf : null;            // V0.10.1：場上的神域（保存神域的宣告）[[主人, x, y, 半徑, 還剩幾秒], …]；有才送
     Net.bo = Array.isArray(s.bo) ? s.bo : null;
     if (Array.isArray(s.bd)) { var bdm = {}; for (i = 0; i < s.bd.length; i++) bdm[s.bd[i][0]] = s.bd[i][1]; Net.bd = bdm; emit('damage'); }
     Net.slots = Array.isArray(s.me.sl) ? s.me.sl : null;

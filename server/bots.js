@@ -668,6 +668,11 @@ class Bot {
           (!k.walls || room.map.lineOfSight(p.x, p.y, q.x, q.y)) ? { move: null } : null;
       case 'crusade': case 'sever':
         return dist <= (k.hasPin ? k.pinRange * 0.85 : k.distance * 0.7) && aimErr < 0.2 && clear() ? { move: null } : null;
+      // V0.10.1（品牌經理的第二套）：啟示——目標在衝擊波掃得到的地方、看得到；誓約——層數夠、目標在附近（要挨打了）而且還沒開；
+      // 保存神域的宣告——目標在神域的範圍裡（自己站在正中間）
+      case 'revelation': return dist <= k.radius * 0.8 && (!k.walls || room.map.lineOfSight(p.x, p.y, q.x, q.y)) ? { move: null } : null;
+      case 'vow': return !p.vow && p.ob >= k.cost + (p.chr.oath ? p.chr.oath.per : 0) && dist <= 120 ? { move: null } : null;
+      case 'proclaim': return dist <= k.radius * 0.6 ? { move: null } : null;
       case 'tether': {                                    // 要串得到兩個人以上才放
         let n = 0;
         for (const o of room.players.values()) if (o !== p && o.alive && !o.air && !room.ally(p, o) && Math.hypot(o.x - q.x, o.y - q.y) <= k.radius) n++;

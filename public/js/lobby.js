@@ -387,6 +387,22 @@
       if (k.hasLeap) out.push(['最後一擊', '躍起 ' + num(k.leapTime, 2) + ' 秒（這段時間打不到），落地半徑 ' + num(k.slamRadius) + ' px：圓心 ' + num(k.slamDamage) + '、邊緣 ' + num(k.slamDamageMin) + '，擊飛並暈眩 ' + num(k.slamStun, 2) + ' 秒']);
       if (k.oathGain > 0 && c && c.oath) out.push([c.oath.stack, '每釋放一次 +' + k.oathGain + ' 層']);
       out.push(['施放中', '不能自己移動、不會被擊退；被暈眩就中斷']);
+    } else if (k.kind === 'revelation') {                         // 啟示（V0.10.1）
+      out.push(['衝擊波', '舉錘 ' + num(k.cast, 2) + ' 秒（先顯示金色預警）後敲擊地面，一圈衝擊波擴散到 ' + num(k.radius) + ' px' + (k.walls ? '（牆擋得住）' : '（穿牆）') + '；' + num(k.damage) + ' 傷害']);
+      out.push(['緩速', '掃到的敵人移動速度 −' + num(k.slow * 100) + '%，' + num(k.slowTime) + ' 秒']);
+      if (k.mark && c && c.oath) out.push(['釘的標記', '掃到的敵人被刻上標記 ' + num(c.oath.markTime) + ' 秒：釘子追擊優先飛向他，傷害 +' + num(c.oath.markBonus * 100) + '%']);
+    } else if (k.kind === 'vow') {                                // 誓約（V0.10.1）
+      out.push(['消耗', (c && c.oath ? c.oath.stack + ' ' : '') + k.cost + ' 層（不夠就不能用、不進冷卻）']);
+      out.push(['效果', num(k.duration) + ' 秒內受到的傷害 −' + num((1 - k.taken) * 100) + '%（固定傷害不減）；從按下去的那一刻就生效']);
+      out.push(['不會被打斷', '不會被擊退、暈眩、打出硬直，金釘釘不住，混亂和震懾也照樣放得出技能；抓取類的招式照樣抓得走']);
+      out.push(['回復', '釘子追擊每命中一根回復 ' + num(k.heal) + ' 生命']);
+    } else if (k.kind === 'proclaim') {                           // 保存神域的宣告（V0.10.1）
+      out.push(['神域', '插錘 ' + num(k.cast, 2) + ' 秒（先顯示金色預警）後展開，半徑 ' + num(k.radius) + ' px、留 ' + num(k.duration) + ' 秒；位置固定，人可以走開']);
+      if (k.stacks > 0 && c && c.domain) out.push([c.domain.stack, '自己站在神域裡視為 ' + k.stacks + ' 層（走出去就變回原本的層數；生命上限跟著變，但不會因此補血）']);
+      out.push(['敵人', '在裡面移動速度 −' + num(k.slow * 100) + '%']);
+      out.push(['金釘', '每 ' + num(k.nailEvery, 2) + ' 秒一波：對準裡面每個敵人當下的位置（最多 ' + k.nailMax + ' 個）、另外隨機落 ' + k.nailExtra + ' 根；預警 ' + num(k.nailWarn, 2) + ' 秒，每根半徑 ' + num(k.nailRadius) + ' px、' + num(k.nailDamage) + ' 傷害，盾擋不住']);
+      out.push(['引爆', '結束時神域裡的敵人各受 ' + num(k.burstDamage) + '；身上有釘的標記的敵人（不管在哪裡）再受 ' + num(k.markDamage) + '，標記消失']);
+      out.push(['其他', '同時只有一片（再放一次，舊的先引爆）；自己死了神域就消失、不引爆']);
     } else if (k.kind === 'heal') {
       out.push(['回復', num(k.amount) + ' 生命' + (k.over > 0 ? '（' + num(k.over) + ' 秒內）' : '（立刻）')]);
     } else if (k.kind === 'buff') {
@@ -599,7 +615,14 @@
         add(gh, add(h('div', 'lb-codex-head'), h('span', 'key', CH.setKey || 'X'), icon('cset', PA.Sprites && PA.Sprites.hasIcon && PA.Sprites.hasIcon('cset', c.id + ':' + gi) ? c.id + ':' + gi : gi, 24), h('b', null, gs.name), gs.en ? h('span', 'dim', gs.en) : null,
           h('span', 'dim', gs.own.filter(Boolean).map(function (k) { return k.key + ' ' + k.name; }).join('、'))));
         add(info, gh);
-        gs.own.forEach(function (k, si) { if (k) { var cd = charSkillCard(c, k, SKILL_KEYS[si]); cd.classList.add('lb-char-wskill'); add(info, cd); } });
+        gs.own.forEach(function (k, si) {
+          if (!k) return;
+          var cd = charSkillCard(c, k, SKILL_KEYS[si]); cd.classList.add('lb-char-wskill'); add(info, cd);
+          if (k.evolve) {                                      // 技能組裡的強化版（V0.10.1）
+            add(info, h('div', 'lb-desc dim', '強化版：' + (c.domain ? '「' + c.domain.stack + '」' : '') + ' ' + k.evolveAt + ' 層時取代 ' + SKILL_KEYS[si] + '，和原本那一招共用冷卻'));
+            var ecd2 = charSkillCard(c, k.evolve, SKILL_KEYS[si] + '+'); ecd2.classList.add('lb-char-wskill'); add(info, ecd2);
+          }
+        });
       });
     }
     if (c.aux) { anyK = true; add(info, charSkillCard(c, c.aux, CH.auxKey || 'V')); }      // 附屬技能（V0.8）
@@ -693,8 +716,27 @@
       add(ob2, statLine([[oa2.stack, '出生 ' + oa2.start + ' 層，最多 ' + oa2.max + ' 層；死亡後重置'],
         ['釘子追擊', '每 ' + oa2.per + ' 層一次（' + oa2.start + ' 層 ' + CH.pursuits(oa2, oa2.start) + ' 次、' + oa2.max + ' 層 ' + CH.pursuits(oa2, oa2.max) + ' 次）；每根 ' + num(oa2.damage) + ' 傷害，盾擋不住、不暴擊、不擊退'],
         ['觸發', '普通攻擊每一次出手一次（釘在那一下打到的第一個人身上，砸地的衝擊波也算）；技能每一次施放只一次'],
-        ['時間', '命中後 ' + num(oa2.delay, 2) + ' 秒第一根，之後每 ' + num(oa2.interval, 2) + ' 秒一根；目標跑到 ' + num(oa2.leash) + ' px 外就落空']]));
+        ['時間', '命中後 ' + num(oa2.delay, 2) + ' 秒第一根，之後每 ' + num(oa2.interval, 2) + ' 秒一根；目標跑到 ' + num(oa2.leash) + ' px 外就落空']]
+        .concat(c.relic || (c.sets && c.sets.list.some(function (gs) { return gs.own.some(function (k) { return k && k.mark; }); })) ? [['釘的標記', '留 ' + num(oa2.markTime) + ' 秒。釘子追擊優先飛向被標記的敵人（打中的人自己有標記就釘他，不然改釘 ' + num(oa2.leash) + ' px 內最近的一個），釘在他身上傷害 +' + num(oa2.markBonus * 100) + '%']] : [])));
       add(info, ob2);
+    }
+    if (c.relic) {                                             // 被動「約定之錘」這一類（V0.10.1）：隔一段時間多幾層，每幾層武器升一階
+      var rl2 = c.relic, rb2 = h('div', 'lb-char-skill');
+      add(rb2, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', 'relic', 24), h('b', null, rl2.name), rl2.en ? h('span', 'dim', rl2.en) : null));
+      if (rl2.desc) add(rb2, h('div', 'lb-desc', rl2.desc));
+      add(rb2, statLine([[rl2.stack, '每 ' + num(rl2.every) + ' 秒 +「' + (c.domain ? c.domain.stack : '') + '層數 × ' + rl2.per + '」層（1 層 +' + rl2.per + '、' + c.domain.max + ' 層 +' + rl2.per * c.domain.max + '），最多 ' + rl2.max + ' 層；死亡後重置']]
+        .concat(rl2.tiers.map(function (rt, ri) { return ['第 ' + (ri + 1) + ' 階「' + rt.name + '」', rt.at + ' 層：' + rt.note]; }))
+        .concat([['累加', '升階之後前面幾階的效果都留著']])));
+      add(info, rb2);
+    }
+    if (c.laststand) {                                         // 被動「保存神域的宣告」這一類（V0.10.1）：致命傷害時不會死、自動施放那一招
+      var ls2 = c.laststand, lb2 = h('div', 'lb-char-skill'), lsk = CH.skillByUid(c, ls2.uid);
+      add(lb2, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', 'laststand', 24), h('b', null, ls2.name), ls2.en ? h('span', 'dim', ls2.en) : null));
+      if (ls2.desc) add(lb2, h('div', 'lb-desc', ls2.desc));
+      add(lb2, statLine([['條件', (c.domain ? '「' + c.domain.stack + '」' : '') + '真正有 ' + ls2.at + ' 層（站在自己的神域裡「視為」的不算）時受到致命傷害；處決類的招式也算'],
+        ['效果', '不會死：生命剩 1，馬上展開「' + (lsk ? lsk.name : '') + '」的神域（不等插錘的動作、不看冷卻、不進冷卻）；神域結束以前（' + (lsk ? num(lsk.duration) : '') + ' 秒）生命最少剩 1'],
+        ['之後', (c.domain ? c.domain.stack : '') + '降回 ' + ls2.drop + ' 層；每條命 ' + ls2.uses + ' 次']]));
+      add(info, lb2);
     }
     if (c.wither) {                                            // 被動「枯朽法術」（V0.9.1）：凋零
       var wi2 = c.wither, wb2 = h('div', 'lb-char-skill');
@@ -1048,9 +1090,8 @@
       if (c.aux) wl.push((CH.auxKey || 'V') + '：' + c.aux.name);
       if (c.ult) wl.push((CH.ultKey || 'R') + '：' + c.ult.name);
       wl.forEach(function (line) { add(b, h('span', 'lb-card-sub', line)); });
-      var pas = [c.passive, c.resist, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim, c.pierce, c.rally, c.domain, c.oath].filter(Boolean).map(function (x) { return x.name; });
-      (c.skills || []).forEach(function (k, i) { if (k && k.evolve) wl.push(SKILL_KEYS[i] + '（強化）：' + k.evolve.name); });      // 強化版（V0.9.5）
-      add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : '沒有主動技能')), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (c.curse || c.shade || c.wither || c.reclaim || c.pierce || c.rally || c.domain || c.oath ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
+      var pas = [c.passive, c.resist, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim, c.pierce, c.rally, c.domain, c.oath, c.relic, c.laststand].filter(Boolean).map(function (x) { return x.name; });
+      add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : '沒有主動技能')), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (c.curse || c.shade || c.wither || c.reclaim || c.pierce || c.rally || c.domain || c.oath || c.relic || c.laststand ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
       add(r0, b);
     });
     add(g0, r0);

@@ -60,6 +60,8 @@
  * 衝擊波 this.rifts 沿著揮擊方向往前延伸）、四種技能 'verdict'／'impale'／'crusade'／'sever'（施放中的狀態 p.seq、釘雨 this.hails、
  * 躍起用滯空的狀態 p.air.vault）、技能的 evolve（層數到了那一格換成強化版）、被釘住（q.nl）、金色預警（telegraph）。
  * 邏輯在 server/brandmgr.js（install 到這個類別上），這個檔案裡只有接點：找「V0.9.5」。
+ * V0.10.1：品牌經理追加被動 relic（約定之錘：p.pv 層「保存」，每幾層巨錘升一階）、laststand（保存神域的宣告：致命傷害時不會死、自動展開神域）、
+ * 「釘的標記」（q.nmk）、第二套技能組（revelation / vow / proclaim；this.shocks、this.fields）。一樣只有接點：找「V0.10.1」。
  */
 const CFG = require('../shared/config.js');
 const { WEAPONS, SKILLS, THROWABLES, ACT, FIST_SKILL_BASE, moveMods, execAt, Loadout, weaponConfig } = require('../shared/weapons.js');
@@ -168,6 +170,7 @@ class Room {
     this.anyHarvest = false;           // 房間裡出現過有被動 harvest 的角色（有才需要在每一次傷害留血跡）
     // V0.9.5（server/brandmgr.js）：hails 留在場上的釘雨、rifts 砸地的衝擊波、nailQ 還沒釘下去的釘子追擊
     this.hails = []; this.rifts = []; this.nailQ = [];
+    this.shocks = []; this.fields = [];      // V0.10.1：啟示的衝擊波、留在場上的神域（保存神域的宣告）
 
     this.players = new Map();          // socket.id -> player（斷線保留中的玩家仍用舊的 socket.id）
     this.byId = new Map();             // 房內編號 -> player
@@ -385,6 +388,10 @@ class Room {
       // V0.9.5（品牌經理；邏輯在 server/brandmgr.js）：gd「保存神域」幾層、ob「漆黑之神的加護」幾層、
       // seq 技能施放中 { kind, k, slot, uid, ph, at, ang, tok, … }、nl 被釘子釘住 { until, x, y, o }
       gd: 0, ob: 0, seq: null, nl: null,
+      // V0.10.1：gdb 真正有幾層保存神域、gdx 站在自己的神域裡當作幾層（gd = 兩個比較大的）、pv「保存」幾層、pvAt 下一次什麼時候給、
+      // vow 誓約生效中 { until, k, uid, slot }、nmk 身上的釘的標記 { until, o, osid }、bsl / fsl 啟示、神域的減速 { until, mult }、
+      // lsN 被動「保存神域的宣告」這條命用掉幾次、lsUntil 生命鎖到什麼時候
+      gdb: 0, gdx: 0, pv: 0, pvAt: 0, vow: null, nmk: null, bsl: null, fsl: null, lsN: 0, lsUntil: 0,
       // V0.10（Boss 模式；邏輯在 server/boss.js）：zas 攻擊速度倍率、bhm Boss 的生命倍率（人數）、bd 這一場打了 Boss 多少傷害、downAt 倒下的時候斷線：原本什麼時候復活
       zas: 1, bhm: 1, bd: 0, downAt: null,
       slots: null, armor: 0, thr: { id: null, n: 0 },
@@ -689,8 +696,10 @@ class Room {
     p.hg = CHARS.hungerMods(p.chr.hunger, p.hl);
     p.maxHp += p.hg.hpAdd;
     // V0.9.5：「保存神域」的層數讓生命上限照比例提高（層數在 spawn 的時候給，見 brandSpawn）；換成沒有這兩個被動的角色就歸零
-    if (p.chr.domain) p.maxHp = Math.max(1, Math.round(p.maxHp * CHARS.domainMods(p.chr.domain, p.gd).hp)); else p.gd = 0;
+    if (p.chr.domain) p.maxHp = Math.max(1, Math.round(p.maxHp * CHARS.domainMods(p.chr.domain, p.gd).hp)); else { p.gd = 0; p.gdb = 0; p.gdx = 0; }
     if (!p.chr.oath) p.ob = 0;
+    if (!p.chr.relic) p.pv = 0;                           // V0.10.1
+    if (!p.chr.laststand) p.lsUntil = 0;
     // 武器：角色的專屬武器（近戰競技這種不能用槍的模式，槍不帶；一把都不剩就拿拳頭）。
     // 測試相容房的自由軍火（沒有配置、也沒有用測試指令指定）什麼武器都能拿，slots = null
     let list = p.testW ? p.testW.slice() : (p.free && !p.chr.weapons.length ? null : p.chr.weapons.map(id => WIDX[id]));
@@ -769,7 +778,7 @@ class Room {
     p.rd = null; p.ry = 0; p.wuUntil = 0; p.mute = null;  // V0.9.2：熱身完畢補滿，震懾清掉
     this.clearMonarch(p, true);                          // V0.9.4：溢血護盾、血稅、脈搏從頭來（不墜王座的冷卻留著）
     const chr0 = p.chr, thr = this.thrallSpawn(p);       //         被處決過的人：這一次重生變成眷屬（equip 會換成那個角色）
-    p.seq = null; p.nl = null; p.gd = 0; p.ob = 0;        // V0.9.5：層數從頭來（equip 之後由 brandSpawn 給出生的那幾層）
+    p.seq = null; p.nl = null; p.gd = 0; p.gdb = 0; p.gdx = 0; p.ob = 0; p.pv = 0;        // V0.9.5：層數從頭來（equip 之後由 brandSpawn 給出生的那幾層）
     if (p.bf) { p.bf.n = 0; p.bf.acc = 0; p.bf.stage = 0; p.bf.force = 0; p.bf.keep = 0; p.bf.last = this.time; p.bf.dec = p.bf.rg = p.bf.dr = 0; }   // 被動的層數與飢餓計時從頭開始
     p.chainStep = -1; p.bloom = 0;
     p.hFrom = this.tick;                       // 位置紀錄從這一刻重新開始（不會被回溯到重生前的位置）
@@ -851,6 +860,7 @@ class Room {
       this.updateLinks(now);
       this.updateStains(now);                              // 血跡（V0.9.4）
       this.updateRifts(now); this.updateHails(now); this.updateNails(now);      // V0.9.5：砸地的衝擊波、釘雨、釘子追擊
+      this.updateShocks(now); this.updateFields(now);      // V0.10.1：啟示的衝擊波、留在場上的神域
       this.updateItems(now);
     }
     this.updateMatch(now);
@@ -895,7 +905,8 @@ class Room {
   slowOf(p) {
     const s = p.chill * (p.dim ? 1 - p.dim.slow : 1) * (p.grip && this.time < p.grip.until ? 1 - p.grip.slow : 1) *
       (p.wt && this.time < p.wt.until ? Math.max(0.1, 1 - p.wt.slow * p.wt.n) : 1);
-    return p.bo && this.boss ? Math.max(1 - this.boss.cfg.slowMax, s) : s;
+    const s2 = p.bsl || p.fsl ? s * this.brandSlow(p, this.time) : s;      // V0.10.1：啟示的減速、站在別人的神域裡
+    return p.bo && this.boss ? Math.max(1 - this.boss.cfg.slowMax, s2) : s2;
   }
 
   skipInput(p, inp) {
@@ -950,6 +961,8 @@ class Room {
     if (p.fu || p.ud || p.chan || p.chr.harvest) { this.tickMonarch(p, now); if (!p.alive) return; }
     // --- V0.9.5：被釘子釘住的人位置固定（時間到就鬆開）---
     if (p.nl) this.tickNailed(p, now);
+    // --- V0.10.1：身上的釘的標記、減速、誓約到期；被動「約定之錘」計時 ---
+    if (p.nmk || p.bsl || p.fsl || p.vow || p.chr.relic) this.tickBrand(p, now);
 
     // --- 被壓制：位置由施放者決定，什麼都不能做 ---
     if (p.grabbedBy) {
@@ -1006,7 +1019,7 @@ class Room {
           }, sw.damage * (s.st.dmg || 1) + (ek ? ek.damageAdd : 0));
         }
         // V0.9.5：武器的 slam——判定結束時這一下一個人都沒打到，錘頭砸在地上，衝擊波沿著揮擊方向往前延伸
-        if (sw.slam && !s.bash && !s.slammed && s.evaluated && now >= s.hitTo - EPS) { s.slammed = true; if (!s.hit.size) this.groundSlam(p, s, sw, now); }
+        if (sw.slam && !s.bash && !s.slammed && s.evaluated && now >= s.hitTo - EPS) { s.slammed = true; if (!s.hit.size || (p.pv && this.relicMods(p).always)) this.groundSlam(p, s, sw, now); }      // V0.10.1：約定之錘升到最後一階，打中人也放衝擊波
         if (now >= s.end) p.swing = null;
       }
     }
@@ -1135,7 +1148,7 @@ class Room {
    */
   updateSkills(p, now, stunned) {
     const ks = this.kOf(p), cs = this.cOf(p);
-    if ((p.fear || p.mute || p.nl) && !p.bo) { this.silence(p, now); p.kPressT[0] = p.kPressT[1] = p.kPressT[2] = -1; p.vPressT = -1; p.rPressT = -1; this.trySwap(p, now, stunned); return; }   // 混亂（V0.8）、被震懾（V0.9.2 恐嚇）：不能施放技能；換技能組不算施放
+    if ((p.fear || p.mute || p.nl) && !p.bo && !p.vow) { this.silence(p, now); p.kPressT[0] = p.kPressT[1] = p.kPressT[2] = -1; p.vPressT = -1; p.rPressT = -1; this.trySwap(p, now, stunned); return; }   // 混亂（V0.8）、被震懾（V0.9.2 恐嚇）：不能施放技能；換技能組不算施放
     if (p.focus && (stunned || now >= p.focus.until || ks.indexOf('headshot') < 0)) this.endFocus(p, stunned ? 2 : 1);
     if (p.sk === 1) { this.updateCharge(p, now, stunned, ks); return; }
     if (p.chold) { this.updateCharHold(p, now, stunned); return; }
@@ -2093,6 +2106,7 @@ class Room {
   //   V0.8（巫妖這一類）：第 6 位 = 現在是第二套技能組、第 7 位 = 陰影還在
   //   V0.9.4：第 19 位 = 被釘住（血之冊封的處決演出；哪一種角色都會有，包括上面那種只送增益減益的）
   //   V0.9.5：第 20 位 = 被釘子釘住（任何角色，連有「血之歡喜」的也是）、第 21~22 位 =「保存神域」幾層、第 23~26 位 = 釘子追擊幾次（CHARS.brandBits）
+  //   V0.10.1：第 17 位 = 身上有釘的標記（任何角色）、第 18 位 =「誓約」生效中、第 27~28 位 =「約定之錘」第幾階（CHARS.brandBits2）
   charBits(p) {
     const pin = (p.pin ? CHARS.pinBit : 0) | this.brandBits(p);      // V0.9.4：被釘住（血之冊封的處決演出）——不分角色，第 19 位；V0.9.5：第 20 ~ 26 位
     if (p.bf) return p.bf.mask | pin;
@@ -3395,6 +3409,7 @@ class Room {
     if (a && a !== v && a.buff && !o.pure) mult *= a.buff.dealt;          //                 造成的傷害倍率
     if (a && a !== v && a.wt && !o.pure && now < a.wt.until) mult *= Math.max(0.1, 1 - a.wt.dealt * a.wt.n);     // 攻擊者身上的凋零（V0.9.1）：造成的傷害降低
     if (a && a !== v && a.gd > 0 && !o.pure) mult *= this.brandMods(a).damage;                                    // 攻擊者的「保存神域」（V0.9.5）：造成的傷害提高
+    if (v.vow && !o.pure) mult *= v.vow.k.taken;                                                                  // 受害者的「誓約」（V0.10.1）：受到的傷害降低
     if (a && a !== v && !o.pure && (a.chr.fury || a.hv > 0)) mult *= this.dealtMult(a);      // V0.9.4：暴君的脈搏的固定加成、血稅的層數
     const aloft = this.aloft(v);                                                              //         升空中：受到的傷害打折，不會被擊退、暈眩
     if (aloft && !o.pure) mult *= v.chan.k.taken;
@@ -3431,7 +3446,7 @@ class Room {
     const rs = v.chr.resist;                                    // 被動「不屈」：擊退、暈眩、受擊硬直打折
     if (rs) { kb *= rs.knockback; stun *= rs.stun; }
     if (v.chr.pierce && v.chr.pierce.noStun) stun = 0;         // 被動「狼之時刻」（V0.9.2）：自己不會被暈眩
-    if (aloft) { kb = 0; stun = 0; }
+    if (aloft || v.vow) { kb = 0; stun = 0; }                  // 「誓約」生效中（V0.10.1）：不會被擊退、暈眩
     let dmg = Math.max(0, Math.round(amount * mult));
     if (v.bo && this.boss) dmg = this.boss.capHit(v, dmg);     // V0.10：Boss 一次最多受到多少（擋掉「生命上限的幾 %」這一類的招式）
     // 護甲：先吸收一部分傷害，吸完為止。V0.8.1：硬血甲冑（特殊護甲條 v.hb）比一般護甲先吸收；
@@ -3450,6 +3465,7 @@ class Room {
     const hp0 = v.hp;
     v.hp = Math.max(0, v.hp - (dmg - absorbed - ovAbs));
     if (v.ud || v.chr.undying) this.undyingGuard(v, now);      // V0.9.4：不墜王座——生命掉到門檻以下就進入「不會死」的狀態，狀態中生命最少剩 1
+    if (v.hp <= 0 && (v.chr.laststand || now < v.lsUntil)) this.lastStandGuard(v, now);      // V0.10.1：被動「保存神域的宣告」——致命傷害時不會死、自動展開神域，神域結束以前生命最少剩 1
     const took = hp0 - v.hp + absorbed + ovAbs;                // 這一下實際造成多少（扣掉的生命 + 護甲和護盾吸收的）
     // 攻擊者的被動（血之歡喜）：實際造成的傷害（扣掉的生命 + 被護甲吸收的）累積成層數
     if (a && a !== v && a.bf && a.alive && took > 0) this.feed(a, took);
@@ -3467,7 +3483,7 @@ class Room {
       if (kb && !v.nl) { v.kvx += Math.cos(o.dir) * kb; v.kvy += Math.sin(o.dir) * kb; }      // 被釘子釘住的人（V0.9.5）不會被擊退
       if (stun > 0) { v.stunUntil = Math.max(v.stunUntil, now + stun); this.breakCombo(v); }
     }
-    if (dmg > 0 && o.kind !== 'bullet' && !o.noflinch) v.flinchUntil = now + CFG.FLINCH_TIME * (rs ? rs.flinch : 1);    // 受擊硬直：短暫減速，不鎖操作
+    if (dmg > 0 && o.kind !== 'bullet' && !o.noflinch && !v.vow) v.flinchUntil = now + CFG.FLINCH_TIME * (rs ? rs.flinch : 1);    // 受擊硬直：短暫減速，不鎖操作
     // 這一下實際造成的傷害（扣掉的生命 + 被護甲吸收的）：先記下來，下面「熱身完畢」把生命拉回來之後就算不出來了
     const dealt = took;                                        // （V0.9.4：溢血護盾吸收的也算，和上面的 took 是同一個數字）
     // 被動「熱身完畢」這一類（V0.9.2）：受到致命傷害時不會死——生命回到上限的一部分，並無敵一小段時間（每一條命 uses 次）
@@ -3480,7 +3496,7 @@ class Room {
     }
     // 喪屍的撕咬（V0.9，武器的 grip）：咬到就抓住一下、走不快（被盾擋下的不算；「不屈」照暈眩的倍率縮短）
     const gw = o.kind === 'melee' && res !== 2 && dmg > 0 ? WEAPONS[o.w] : null;
-    if (gw && gw.grip) v.grip = { until: now + gw.grip.time * (rs ? rs.stun : 1), slow: gw.grip.slow };
+    if (gw && gw.grip && !v.vow) v.grip = { until: now + gw.grip.time * (rs ? rs.stun : 1), slow: gw.grip.slow };
     // 連擊：伺服器確認的有效命中才算；同一發霰彈的多顆彈丸只算一次
     if (a && a !== v && dmg > 0 && !o.nocombo) {
       if (!(o.shot && a.comboShot === o.shot)) { a.combo++; a.comboShot = o.shot || 0; }
@@ -3506,6 +3522,9 @@ class Room {
       if (O && a.ov > 0 && O.bleedDps > 0 && v.hp > 0 && (o.kind === 'melee' || o.kind === 'bullet') && !WEAPONS[o.w].proj) this.applyBleed(v, a, O, now);
     }
     if (dealt > 0 && this.anyHarvest) this.leaveStain(v, dealt, now);
+    // V0.10.1：攻擊者的被動 relic（約定之錘）升到會刻標記的那一階——巨錘（有 slam 的近戰武器和它的衝擊波、技能裡的每一錘 o.hammer）真的打到人，就刻上「釘的標記」。
+    //          排在釘子追擊前面：這一下觸發的追擊就吃得到標記的加成
+    if (dealt > 0 && a && a !== v && a.pv > 0 && v.hp > 0 && (o.hammer || (o.kind === 'melee' && WEAPONS[o.w] && WEAPONS[o.w].slam)) && this.relicMods(a).mark) this.nailMark(v, a, now);
     // V0.9.5：攻擊者的被動 oath——這一次攻擊（o.chase 是那一次攻擊的記號）第一次真的打到人，就追加釘子追擊
     if (dealt > 0 && o.chase && a && a !== v && a.ob > 0) this.oathChase(a, v, o.chase, now);
     if (v.hp <= 0) this.kill(v, a, o);
@@ -3542,7 +3561,7 @@ class Room {
     this.clearMonarch(v, true);
     if (v.thrall) this.thrallEnd(v);
     if (v.seq) this.brandEnd(v, 1);                      // V0.9.5：施放到一半的技能結束；身上的釘子、兩個被動的層數清掉（死亡後重置）
-    v.nl = null; v.gd = 0; v.ob = 0;
+    this.brandDeath(v);                                  // V0.10.1：「保存」、誓約、身上的釘的標記與減速也清掉（原本這裡只清 nl、gd、ob）
     this.corpses.push({ id: v.id, x: Math.round(v.x), y: Math.round(v.y), t: now });      // 屍體（V0.9.1 血肉回收吸得到）
     if (this.corpses.length > CORPSE_MAX) this.corpses.shift();
     if (v.bf) { v.bf.n = 0; v.bf.acc = 0; v.bf.stage = 0; v.bf.force = 0; v.bf.keep = 0; v.bf.last = now; this.syncFeast(v, false, true); }      // 死亡後層數歸零，增益、減益一起清掉（「杯中滿溢」也是）
@@ -3813,6 +3832,13 @@ class Room {
         const nq = this.byId.get(e[0] === 'nl' ? e[2] : e[1]);
         return !nq || this.near(p, nq.x, nq.y, R);
       }
+      // ---- V0.10.1（品牌經理）：pv / vw / ls / sl 是以玩家為中心的事件，走最下面那一條 ----
+      case 'df': case 'dn': return e[1] === p.id || this.near(p, e[3], e[4], R + e[5] + 40);     // 神域、神域裡落下的金釘：以神域的位置為準
+      case 'nm': case 'nmx': {                            // 釘的標記：被標記的人、刻的人、附近的人
+        if (e[1] === p.id || (e[0] === 'nm' ? e[3] : e[2]) === p.id) return true;
+        const kq = this.byId.get(e[1]);
+        return !kq || this.near(p, kq.x, kq.y, R);
+      }
       case 'mk': case 'mkx': {                            // 刻下、引爆咒印：被刻的人、刻的人、附近的人
         if (e[1] === p.id || e[2] === p.id) return true;
         const mq = this.byId.get(e[1]);
@@ -3944,6 +3970,11 @@ class Room {
       if (p.chr.domain) { msg.me.gd = p.gd; msg.me.mh = p.maxHp; }
       if (p.chr.oath) msg.me.ob = p.ob;
       if (p.nl) msg.me.nd = Math.max(0, r2(p.nl.until - now));
+      // V0.10.1：pv [「保存」幾層, 下一次還要幾秒]、vw 誓約還剩幾秒、ls [被動「保存神域的宣告」還剩幾次, 生命還鎖幾秒]、nk 自己身上的釘的標記還剩幾秒
+      if (p.chr.relic) msg.me.pv = [p.pv, p.alive ? Math.max(0, r1(p.pvAt - now)) : 0];
+      if (p.vow) msg.me.vw = Math.max(0, r2(p.vow.until - now));
+      if (p.chr.laststand) msg.me.ls = [Math.max(0, p.chr.laststand.uses - p.lsN), now < p.lsUntil ? r2(p.lsUntil - now) : 0];
+      if (p.nmk) msg.me.nk = Math.max(0, r2(p.nmk.until - now));
       if (p.wt && now < p.wt.until) msg.me.wt = [p.wt.n, Math.max(0, r2(p.wt.until - now)), Math.round(p.wt.dealt * p.wt.n * 100), Math.round(p.wt.slow * p.wt.n * 100)];   // 自己身上的凋零（V0.9.1）：[幾層, 還剩幾秒, 傷害 −%, 移速 −%]
       // V0.9.4（血宴君王這一類）：ov 溢血護盾、hv 血稅幾層、fu 暴君的脈搏 [幾層, 還剩幾秒]、ud 不墜王座 [狀態還剩幾秒（0 = 不在狀態中）, 冷卻還剩幾秒]、
       //   tl 自己是誰的眷屬（君王的編號）、pn 自己被釘住還剩幾秒
@@ -3988,6 +4019,8 @@ class Room {
       }
       // V0.9.4：地上的血跡（被動 harvest；清單有變才送，版本另外算）：[編號, x, y, 還剩幾秒, 主人]
       if (p.stVer !== this.stVer) { msg.bs = stains || (stains = this.stains.map(s => [s.id, s.x, s.y, r1(s.until - now), s.o])); p.stVer = this.stVer; }
+      // V0.10.1：場上的神域（很少、很小，有就每一次都送）：[主人, x, y, 半徑, 還剩幾秒]——中途走進視野的人靠它補畫
+      if (this.fields.length) msg.gf = this.fields.map(f => [f.o, r1(f.x), r1(f.y), Math.round(f.r), r2(f.until - now)]);
       p.socket.emit('s', msg);
     }
   }
@@ -4077,6 +4110,8 @@ class Room {
       case 'monarch': case 'stain': case 'thrall': this.debugMonarch(p, d); break;
       // ---- V0.9.5（品牌經理）：domain / oath / nail，說明在 server/brandmgr.js 的 debugBrand ----
       case 'domain': case 'oath': case 'nail': this.debugBrand(p, d); break;
+      // ---- V0.10.1：relic / nmark / laststand / bslow，一樣在 debugBrand ----
+      case 'relic': case 'nmark': case 'laststand': case 'bslow': this.debugBrand(p, d); break;
       case 'armor': if (Number.isFinite(d.v)) p.armor = d.v; break;
       case 'noinvuln': p.invulnUntil = 0; break;
       case 'cd0': p.cd = zeroCd(); p.ccd = this.zeroCcd(p); p.fcd = 0; p.thrNext = 0; p.grabImmuneUntil = 0; p.udAt = 0; break;

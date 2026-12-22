@@ -98,6 +98,7 @@
         'hud-rally', 'hud-rally-icon', 'hud-rally-name', 'hud-rally-note', 'hud-rally-bar',
         'hud-sov', 'hud-sov-icon', 'hud-sov-name', 'hud-sov-num', 'hud-sov-max', 'hud-sov-note', 'hud-sov-bar', 'hud-sov-fury', 'hud-sov-ud', 'hud-thrall', 'hud-ov-name', 'hud-ov-num', 'hud-ov-bar',
         'hud-brand', 'hud-brand-icon', 'hud-brand-name', 'hud-brand-pips', 'hud-brand-note', 'hud-oath-icon', 'hud-oath-name', 'hud-oath-num', 'hud-oath-note', 'hud-oath-bar',
+        'hud-relic', 'hud-relic-icon', 'hud-relic-name', 'hud-relic-num', 'hud-relic-note', 'hud-relic-wrap', 'hud-relic-bar', 'hud-brand-st',      // V0.10.1
         'hud-boss', 'hud-boss-epi', 'hud-boss-name', 'hud-boss-phase', 'hud-boss-bar', 'hud-boss-lag', 'hud-boss-ticks', 'hud-boss-num',
         'hud-banner', 'hud-banner-who', 'hud-banner-name', 'hud-banner-en',
         'hud-aux', 'hud-aux-icon', 'hud-aux-cd', 'hud-aux-num', 'hud-aux-name', 'hud-set', 'hud-set-icon', 'hud-set-num', 'hud-set-name',
@@ -370,7 +371,7 @@
             var grew = last.bmk !== '' && gdn > +last.bmk;
             last.bmk = bk1;
             var pp = el['hud-brand-pips'].children; for (var bj = 0; bj < pp.length; bj++) cls(pp[bj], 'on', bj < gdn);
-            var evk = null; for (var bs = 0; bs < 3; bs++) if (s.char.skills[bs] && s.char.skills[bs].evolve) evk = s.char.skills[bs];
+            var evk = PA.CHARACTERS.evolving(s.char)[0] || null;      // V0.10.1：強化版也可能在技能組裡
             el['hud-brand-note'].textContent = evk && gdn >= evk.evolveAt ? evk.key + ' 已強化' : (gdn > 0 ? '各 +' + Math.round(DMN.damage * gdn * 100) + '%' : '');
             cls(el['hud-brand'], 'full', gdn >= DMN.max);
             if (grew) { el['hud-brand'].classList.remove('up'); void el['hud-brand'].offsetWidth; el['hud-brand'].classList.add('up'); }
@@ -385,6 +386,36 @@
             el['hud-oath-note'].textContent = chn > 0 ? '追擊 ×' + chn : '';
           }
           width('hud-oath-bar', obn / (OTH.max || 100));
+        }
+        // V0.10.1：被動 relic（「保存」幾層、第幾階、下一次還要幾秒）；誓約、被動 laststand 的狀態寫在最後一行
+        if (el['hud-relic']) {
+          var RLC = bkey && s.char.relic && s.pv ? s.char.relic : null, rk0 = RLC ? '1' : '';
+          if (last.rlc !== rk0) {
+            last.rlc = rk0; last.rlk = ''; last.rlt = -1;
+            cls(el['hud-relic'], 'hidden', !RLC); cls(el['hud-relic-wrap'], 'hidden', !RLC);
+            if (RLC) { el['hud-relic-name'].textContent = RLC.stack; el['hud-relic'].title = RLC.name + '：' + RLC.desc; drawIcon(el['hud-relic-icon'], 'passive', 'relic'); }
+          }
+          if (RLC) {
+            var pvn = s.alive ? s.pv[0] : 0, rtier = PA.CHARACTERS.relicTier(RLC, pvn), rnext = Math.ceil(s.pv[1] || 0), rgd = DMN && s.alive ? s.gd : 0, rk1 = pvn + '|' + rnext + '|' + rgd;
+            if (last.rlk !== rk1) {
+              last.rlk = rk1;
+              el['hud-relic-num'].textContent = pvn;
+              el['hud-relic-note'].textContent = (rtier > 0 ? '「' + RLC.tiers[rtier - 1].name + '」' : '') + (pvn >= RLC.max ? ' 已滿' : (rgd > 0 && s.alive ? ' ' + rnext + ' 秒後 +' + Math.min(RLC.max - pvn, rgd * RLC.per) : ''));
+              width('hud-relic-bar', pvn / (RLC.max || 1));
+              cls(el['hud-relic'], 't3', rtier >= RLC.tiers.length);
+              if (last.rlt >= 0 && rtier > last.rlt) { el['hud-relic'].classList.remove('up'); void el['hud-relic'].offsetWidth; el['hud-relic'].classList.add('up'); }
+              last.rlt = rtier;
+            }
+          }
+          var LSD = bkey && s.char.laststand && s.ls ? s.char.laststand : null, stx = '', lock = false;
+          if (bkey && s.alive) {
+            if (s.vw > 0) stx = '誓約 ' + s.vw.toFixed(1) + ' 秒';
+            if (LSD) {
+              if (s.ls[1] > 0) { stx += (stx ? '　' : '') + '生命鎖住 ' + s.ls[1].toFixed(1) + ' 秒'; lock = true; }
+              else stx += (stx ? '　' : '') + '宣告：' + (s.ls[0] <= 0 ? '已用' : (DMN && s.gd >= LSD.at ? '待命' : '需 ' + LSD.at + ' 層'));
+            }
+          }
+          if (last.bst !== stx) { last.bst = stx; el['hud-brand-st'].textContent = stx; cls(el['hud-brand-st'], 'hidden', !stx); cls(el['hud-brand-st'], 'lock', lock); if (LSD) el['hud-brand-st'].title = LSD.name + '：' + LSD.desc; }
         }
       }
       width('hud-st-bar', s.st / (s.stMax || CFG.STAMINA_MAX));
@@ -436,7 +467,8 @@
         var h = def && def.cooldown ? Math.round(Math.min(1, cd / def.cooldown) * 100) : 0;
         if (last['cdh' + i] !== h) { last['cdh' + i] = h; el['hud-skill-cd-' + i].style.height = h + '%'; }
         var kk = def ? def.k : null, need = !kk ? 0 : (kk.kind === 'transfuse' ? kk.minCost : (kk.cost || 0));
-        var lack = need ? Math.max(0, need - (s.bl || 0)) : 0;                                 // 要消耗層數的技能（永恆血夜、體液循環）：層數不夠就不亮，圖示上寫還差幾層
+        var lack = need ? Math.max(0, need - (kk.kind === 'vow' ? Math.max(0, s.ob || 0) : (s.bl || 0))) : 0;      // V0.10.1：誓約消耗的是被動 oath 的層數
+                                        // 要消耗層數的技能（永恆血夜、體液循環）：層數不夠就不亮，圖示上寫還差幾層
         if (kk && kk.kind === 'gnaw' && kk.level > 0 && s.char && s.char.hunger) {             // 主動的食人巫術（V0.7.2）：飢餓的等級不夠就不亮，圖示上寫還要再吃幾人
           var gtier = s.char.hunger.tiers[kk.level - 1];
           lack = gtier ? Math.max(0, gtier.at - (s.dk || 0)) : 0;

@@ -878,6 +878,80 @@ function runBrand() {
   return P;
 }
 
+// ====================================================================== V0.10.1：品牌經理追加的被動與第二套技能——HUD、特效、每一幀畫多少東西
+function runBrand2() {
+  console.log('\n── 品牌經理（V0.10.1 追加的）：約定之錘、第二套技能組、神域、每一幀畫多少東西 ──');
+  const before = errors.length;
+  const P = makePage({ seed: SEED + 5 });
+  const PA = P.PA, Net = PA.Net;
+  P.run(5);
+  P.$('join-form').dispatchEvent(makeEvent('submit', {}));
+  P.run(40);
+  if (!Net.joined) { check('品牌經理（第二套）：加入單機對戰', false, errors[before] || ''); return P; }
+  calm(P, true);
+  P.dbg({ cmd: 'char', id: 'brandmgr' }); P.dbg({ cmd: 'kit', w: null }); P.dbg({ cmd: 'reset' });
+  P.mouseMove(900, 360);
+  P.secs(0.6);
+  openSpot(P);
+  P.secs(0.3);
+  const me = P.me(), room = PA.SOLO.server.room, CH = PA.CHARACTERS;
+  P.dbg({ cmd: 'domain', n: 3 }); P.dbg({ cmd: 'oath', n: 100 }); P.dbg({ cmd: 'relic', n: 30, t: 999 });
+  P.key('keydown', 'KeyX'); P.run(4); P.key('keyup', 'KeyX'); P.secs(0.5);
+  const names = [0, 1, 2].map((i) => P.$('hud-skill-name-' + i).textContent);
+  check('按 X 換成第二套：技能列變成啟示／誓約／保存神域的宣告，HUD 多出「保存」那一行（30 層、第 3 階）',
+    me.gi === 1 && names.join('|') === '啟示|誓約|保存神域的宣告' && !P.$('hud-set').classList.contains('hidden') && !P.$('hud-relic').classList.contains('hidden') &&
+    P.$('hud-relic-num').textContent === '30' && /神錘/.test(P.$('hud-relic-note').textContent) && errors.length === before,
+    (errors[before] || '').split('\n')[0] || (names.join('、') + '；保存 ' + P.$('hud-relic-num').textContent + ' ' + P.$('hud-relic-note').textContent));
+  // 只算品牌經理自己那幾個繪圖函式送出去的繪圖呼叫
+  const cv = P.$('game'), st = () => cv.__stats.calls + cv.__stats.draws, G = PA.Gilded;
+  let cur = 0;
+  for (const k of ['drawGround', 'drawTop', 'under', 'over', 'drawMarked']) { const f0 = G[k]; G[k] = function () { const a = st(); const r = f0.apply(this, arguments); cur += st() - a; return r; }; }
+  let sum = 0, peak = 0, n = 0, fsum = 0, fn = 0, fpeak = 0, maxWarns = 0, sawLock = false, sawVow = false, sawField = false;
+  const aimAt = (b) => { const d = PA.Game.debug(); P.mouseMove((b.x - d.cam.x) * d.scale, (b.y - d.cam.y) * d.scale); };
+  const ev0 = P.evlog.length;
+  // 二十一秒的流程（一幀一格）：啟示 → 誓約 → 保存神域的宣告（神域 8 秒，在裡面一直揮第 3 階的神錘）→ 引爆 → 挨一下致命傷（被動自動再展開一片 8 秒）
+  const KEYS = { 20: 'KeyQ', 90: 'KeyE', 150: 'KeyC' };
+  const swinging = (i) => (i >= 60 && i < 85) || (i >= 220 && i < 640 && (i % 90) < 55) || (i >= 800 && i < 1200 && (i % 90) < 55);
+  let down = false, held = null;
+  P.run(60 * 21, (i) => {
+    const m = P.me(), bots = P.bots(), a = bots.filter((b) => b.alive);
+    if (i < 700 || m.hp > 1) m.hp = Math.max(m.hp, i < 700 ? m.maxHp : 1);
+    for (const b of bots) { b.bits = 0; b.queue = []; b.invulnUntil = 0; b.maxHp = 30000; if (b.alive) b.hp = 30000; }
+    if (i % 45 === 0 && !m.seq) {                           // 靶搬回身邊：一個貼近、兩個在神域裡、一個遠一點
+      const sp = [[58, 0], [-70, 40], [30, -90], [120, 60]];
+      for (let j = 0; j < a.length && j < sp.length; j++) P.dbg({ cmd: 'tp', x: m.x + sp[j][0], y: m.y + sp[j][1] }, a[j]);
+      if (a[0]) aimAt(a[0]);
+    }
+    if (i === 700) { P.dbg({ cmd: 'domain', n: 3 }); if (a[0]) room.damage(m, a[0], 99999, { kind: 'melee', w: 0, dir: 0, kb: 0, stun: 0, x: m.x, y: m.y, nocrit: true }); }      // 致命傷：被動觸發
+    if (held && i >= held.until) { P.key('keyup', held.k); held = null; }
+    if (KEYS[i]) { P.dbg({ cmd: 'cd0' }); P.key('keydown', KEYS[i]); held = { k: KEYS[i], until: i + 4 }; }
+    if (swinging(i) !== down) { if (down) P.mouseUp(0); else P.mouseDown(0); down = !down; }
+    const c = G.counts();
+    sum += cur; if (cur > peak) peak = cur; n++;
+    if (c.fields) { fsum += cur; fn++; if (cur > fpeak) fpeak = cur; sawField = true; }
+    cur = 0;
+    if (c.warns > maxWarns) maxWarns = c.warns;
+    const stx = P.$('hud-brand-st').textContent;
+    if (/生命鎖住/.test(stx)) sawLock = true;
+    if (/誓約/.test(stx)) sawVow = true;
+  });
+  if (down) P.mouseUp(0);
+  const evs = P.evlog.slice(ev0), mine = (e) => e[1] === Net.myId, cnt = (t, f) => evs.filter((e) => e[0] === t && (!f || f(e))).length;
+  const kinds = new Set(evs.filter((e) => e[0] === 'cs' && mine(e) && e[2] === 1).map((e) => { const k = CH.skillByUid(me.chr, e[5]); return k ? k.kind : '?'; }));
+  const opened = cnt('df', (e) => mine(e) && e[2] === 1), burst = cnt('df', (e) => mine(e) && e[2] === 2), waves = cnt('dn', mine), marks = cnt('nm'), slows = cnt('sl'), ls = cnt('ls', mine), slams = cnt('sq', mine);
+  check('第二套打了二十一秒：啟示、誓約、保存神域的宣告都放了，神域展開兩次（一次是被動觸發的）、都引爆了，金釘一波一波落下，沒有出錯',
+    kinds.has('revelation') && kinds.has('vow') && kinds.has('proclaim') && opened === 2 && burst === 2 && waves > 20 && marks > 0 && slows > 0 && ls === 1 && slams > 3 && sawField && errors.length === before,
+    (errors[before] || '').split('\n')[0] || ('技能 ' + Array.from(kinds).join('、') + '；神域展開 ' + opened + '、引爆 ' + burst + '、金釘 ' + waves + ' 波；標記 ' + marks + '、緩速 ' + slows + '、被動觸發 ' + ls + '、衝擊波 ' + slams));
+  check('HUD：誓約的秒數、被動觸發後「生命鎖住」都顯示過；被動觸發的那一下沒有死', sawVow && sawLock && P.me().alive, '誓約 ' + sawVow + '、生命鎖住 ' + sawLock + '、活著 ' + P.me().alive);
+  const avg = Math.round(sum / n), favg = fn ? Math.round(fsum / fn) : 0;
+  check('追加的特效一幀的繪圖呼叫：整段平均不到 800 次、最多不到 4000 次；神域展開的期間平均也不到 800 次', avg < 800 && peak < 4000 && favg < 800,
+    '整段平均 ' + avg + '、最多 ' + peak + '；神域期間平均 ' + favg + '、最多 ' + fpeak + '（同時最多 ' + maxWarns + ' 個金釘預警）');
+  P.secs(1.5);
+  check('神域結束後東西都收掉：離屏畫布還回池子（不會越配越多）', G.counts().fields === 0 && G.counts().warns === 0 && G.counts().pool <= 20, JSON.stringify(G.counts()));
+  check('品牌經理（第二套）這一段全程沒有出錯', errors.length === before, (errors[before] || '').split('\n')[0]);
+  return P;
+}
+
 // ====================================================================== V0.10：Boss 模式——大廳選 Boss、血條、降臨到結算
 function runBoss(id) {
   const errs0 = errors.length, P = makePage({ seed: SEED + 3 }), PA = P.PA, Net = PA.Net, c = PA.CHARACTERS.get(id);
@@ -929,6 +1003,7 @@ function runBoss(id) {
 try { runDesktop(); } catch (e) { fail('測試流程中斷（電腦）：' + (e.stack || e.message)); }
 try { runTouch(); } catch (e) { fail('測試流程中斷（觸控）：' + (e.stack || e.message)); }
 try { runBrand(); } catch (e) { fail('測試流程中斷（品牌經理）：' + (e.stack || e.message)); }
+try { runBrand2(); } catch (e) { fail('測試流程中斷（品牌經理第二套）：' + (e.stack || e.message)); }
 for (const id of ['boss_sovereign', 'boss_brandmgr']) try { runBoss(id); } catch (e) { fail('測試流程中斷（Boss 模式）：' + (e.stack || e.message)); }
 
 console.log('');

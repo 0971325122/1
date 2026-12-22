@@ -968,6 +968,7 @@
     g.globalAlpha = 1;
     if (ch.knight && PA.Gilded) PA.Gilded.over(g, e, v, now, x + ox, y + oy, ch, pose, dir);
     if (PA.Gilded && PA.CHARACTERS.nailedOfBits(e.ps || 0)) PA.Gilded.drawNailed(g, e, x + ox, y + oy, now, e.me && PA.Net && PA.Net.me ? PA.Net.me.nd : undefined);      // 被金釘釘住（V0.9.5，任何角色）
+    if (PA.Gilded && (PA.CHARACTERS.markOfBits(e.ps || 0) || PA.Gilded.slowed(v, now))) PA.Gilded.drawMarked(g, e, v, x + ox, y + oy, now);      // 釘的標記、啟示的緩速（V0.10.1，任何角色）
     if (regal && bz !== 1) drawRegalTop(e, v, x + ox, y + oy, now);
     if (bz !== 1) g.restore();
     if (bossCk) FX.drawCocoon(g, e.x + Math.cos(e.aim) * 22, e.y + Math.sin(e.aim) * 22, now - (v.grabT > 0 ? v.grabT : now), bossCk.duration || 4, now, true);

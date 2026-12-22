@@ -1308,6 +1308,14 @@
     // ---- V0.9.5（品牌經理）：兩個被動、四種技能的預設圖示、巨錘 ----
     'passive:domain': ['....yyyy....', '..yy....yy..', '.y..yyyy..y.', '.y.y....y.y.', 'y.y..ww..y.y', 'y.y.wyyw.y.y', 'y.y.wyyw.y.y', 'y.y..ww..y.y', '.y.y....y.y.', '.y..yyyy..y.', '..yy....yy..', '....yyyy....'],
     'passive:oath': ['.ooo.ooo.ooo', '.oyo.oyo.oyo', '.oyo.oyo.oyo', '.oyo.oyo.oyo', '.oYo.oyo.oYo', '.oYo.oyo.oYo', '..o..oyo..o.', '.....oyo....', '.....oYo....', '.....oYo....', '......o.....', '............'],
+    // ---- V0.10.1（品牌經理追加的）：被動「約定之錘」（裂開的錘頭）、「保存神域的宣告」（圓頂下立著的錘）；三種技能的預設圖示；兩套技能組（揮落的錘、圓頂）----
+    'passive:relic': ['oooooooooooo', 'okkkywykkkko', 'okyykwyyykko', 'okkkkywkkkko', 'okyyykwyyyko', 'oooooywooooo', '....oyyo....', '....oyyo....', '....oyyo....', '....oyyo....', '....oyyo....', '.....oo.....'],
+    'passive:laststand': ['....wwww....', '..ww....ww..', '.w..kyyk..w.', 'w...kyyk...w', 'w....yy....w', 'w....yy....w', 'w.r..yy....w', 'w.rr.yy....w', '.w.r.yy...w.', 'YyyyyYYyyyyY', '.Y.Y.YY.Y.Y.', '............'],
+    'ckind:revelation': ['.....kk.....', '....kyyk....', '....kyyk....', '.....yy.....', '.....yy.....', '.....yy.....', '..y..yy..y..', '.y...YY...y.', 'y..yyyyyy..y', 'y.y......y.y', '.y.yyyyyy.y.', '..yy....yy..'],
+    'ckind:vow': ['...yyyyyy...', '..y......y..', '.y..kyyk..y.', 'y...kyyk...y', 'y....yy....y', 'y....yy....y', 'y..w.yy.w..y', 'y....yy....y', '.y...yy...y.', '..y..YY..y..', '...yyyyyy...', '....Y..Y....'],
+    'ckind:proclaim': ['....yyyy....', '..yy....yy..', '.y..kyyk..y.', 'y...kyyk...y', 'y....yy....y', 'y.y..yy..y.y', 'y....yy....y', 'y..y.yy.y..y', '.y...YY...y.', 'YyyyyYYyyyyY', '.Y.Y.YY.Y.Y.', '............'],
+    'cset:brandmgr:0': ['............', '.oooooooo...', '.okkyykko...', '.okyyyyko.y.', '.okkyykko.y.', '.oooyyooo.Y.', '....yy......', '....yy..y...', '....yy..y...', '....yy..Y...', '..yyyyyy....', '.YYYYYYYY...'],
+    'cset:brandmgr:1': ['....yyyy....', '..yyYYYYyy..', '.yY......Yy.', '.y..oooo..y.', 'yY..okko..Yy', 'y...oyyo...y', 'y....yy....y', 'y....yy....y', 'yY...yy...Yy', '.yyyyYYyyyy.', '.Y.Y.YY.Y.Y.', '............'],
     'ckind:verdict': ['..y...y...y.', '..y...y...y.', '..Y.y.Y.y.Y.', '....y...y...', '.y..Y...Y.y.', '.y........y.', '.Y..yyyy..Y.', '..yy....yy..', '.y..wwww..y.', '.y.w....w.y.', '..yy....yy..', '....yyyy....'],
     'ckind:impale': ['.....yy.....', '.....yy.....', '....kyyk....', '...kkyykk...', '...kkyykk...', '....kyyk....', '....kyyk....', '...k.yy.k...', '..k..yy..k..', '.....yy.....', '.yyyyyyyyyy.', 'YYYYYYYYYYYY'],
     'ckind:crusade': ['........yyyy', '.......ykkky', 'y.....yykkky', '.y...yy.yyyy', 'y...yy......', '.y.yy.......', '..yy....y...', '.yy....y.y..', 'yy....y.....', 'y....y.y....', '....y.......', '............'],

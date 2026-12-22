@@ -52,6 +52,32 @@
  *     2  結束（數字 0 = 正常、1 = 死亡、2 = 被打斷、3 = 技能不見了）
  * 快照給自己的：me.gd 保存神域幾層、me.ob 漆黑之神的加護幾層、me.nd 自己被釘住還剩幾秒、me.mh 現在的生命上限。
  * 別人的層數和有沒有被釘住在快照那一列的第 9 欄（CHARS.brandBits）。
+ *
+ * ══ V0.10.1 追加（兩個被動、釘的標記、第二套技能組；一樣只看欄位和 kind）══════════════════
+ *   p.gd 改成「現在算幾層」= max(p.gdb 真正有幾層, p.gdx 站在自己的神域裡當作幾層)；改層數一律走 brandGain / domainSync
+ *   relic     約定之錘：p.pv = 幾層「保存」、p.pvAt = 下一次什麼時候給（tickRelic）。每 step 層升一階（CHARS.relicTier），
+ *             效果（relicMods）：砸地的衝擊波變寬變遠變痛（groundSlam）、巨錘打中的人被刻上釘的標記（damage() 的 o.hammer 或有 slam 的近戰武器）、
+ *             每次揮擊都放出衝擊波（room.js 揮擊判定結束的地方）
+ *   釘的標記  q.nmk = { until, o 誰刻的, osid }（nailMark）：釘子追擊優先飛向被標記的敵人、傷害提高（oathChase）；神域結束時引爆
+ *   laststand 保存神域的宣告（被動）：p.lsN 這條命用掉幾次、p.lsUntil 生命鎖到什麼時候。damage() 扣完生命之後呼叫 lastStandGuard，
+ *             處決（monarch.js 的 slay）呼叫 lastStandTry
+ *   revelation 啟示：ph 'strike'（舉錘）→ 衝擊波 this.shocks 一圈往外擴（updateShocks）→ 'recover'。掃到的人：傷害、減速 q.bsl、釘的標記
+ *   vow        誓約：按下去就生效 p.vow = { until, k }（傷害倍率、不會被擊退暈眩釘住沉默；釘子追擊命中回復生命在 updateNails），ph 'swear' 只是動作
+ *   proclaim   保存神域的宣告：ph 'plant'（插錘）→ openField：this.fields 多一片神域（updateFields：自己在裡面 p.gdx、敵人減速 q.fsl、
+ *             一波一波的金釘 f.pend）→ 時間到 endField 引爆。被動觸發的那一次不等動作、馬上展開
+ * 事件：
+ *   ['pv', 玩家, 現在幾層, 原本幾層, 現在第幾階, 原本第幾階, 原因（1 時間到、3 測試指令）]      「保存」的層數變了
+ *   ['nm', 被標記的人, 幾秒, 誰刻的, 1 = 新刻上去的（0 = 原本就有，重新計時）]               釘的標記
+ *   ['nmx', 被標記的人, 誰刻的]                                                          標記被引爆
+ *   ['sl', 被減速的人, 幾秒, 減速百分比, 誰]                                              啟示的減速
+ *   ['vw', 玩家, 階段（1 開始、0 結束、2 釘子追擊回復了生命）, 數字（秒數／回復量）]           誓約
+ *   ['ls', 玩家, 生命鎖幾秒, 保存神域降到幾層]                                            被動「保存神域的宣告」觸發
+ *   ['df', 主人, 階段（1 展開、2 結束並引爆、0 消失）, x, y, 半徑, 展開：幾秒／結束：打中幾人, 展開：1 = 被動觸發的]   神域
+ *   ['dn', 主人, 0, 神域的 x, y, 神域的半徑, 預警秒數, 每一根的半徑, [x, y, x, y, …]]        神域裡落下一波金釘
+ *   'cs' 多的階段：1 發動——revelation：x、y、半徑、舉錘秒數；vow：x、y、持續秒數；proclaim：x、y、半徑、插錘秒數、1 = 被動觸發的
+ *                 7 vow：層數不夠（數字 = 還差幾層；不進冷卻）   19 revelation：敲下去（x、y、半徑、擴散速度）
+ * 快照給自己的：me.pv [保存幾層, 下一次還要幾秒]、me.vw 誓約還剩幾秒、me.ls [被動還剩幾次, 生命還鎖幾秒]、me.nk 自己身上的釘的標記還剩幾秒；
+ * 快照的 gf = 附近的神域 [[主人, x, y, 半徑, 還剩幾秒], …]（中途走進視野的人靠它補畫）。別人的狀態在第 9 欄多的位元（CHARS.brandBits2）。
  */
 const CFG = require('../shared/config.js');
 const { ACT, weaponConfig } = require('../shared/weapons.js');
@@ -60,11 +86,13 @@ const CHARS = require('../shared/characters.js');
 const DT = CFG.DT, PR = CFG.PLAYER_R;
 const D2R = Math.PI / 180;
 const NAIL_W = weaponConfig.nailW, SEVER_W = weaponConfig.severW;
-const BRAND_KINDS = { verdict: 1, impale: 1, crusade: 1, sever: 1 };
+const BRAND_KINDS = { verdict: 1, impale: 1, crusade: 1, sever: 1, revelation: 1, vow: 1, proclaim: 1 };      // V0.10.1：後三種是第二套技能組的
 const TG = { CIRCLE: 1, FAN: 2, LANE: 3 };
 const NAIL_TRACK = 1.5;          // 預警跟著目標的技能（impale 的 track）：目標跑到 range × 這個倍數以外就釘不到
 const DOWN = Math.PI / 2;        // 從天上釘下來的傷害用的方向（畫面往下）
 const BODY_GAP = 12;             // 衝鋒時不穿過敵人：停在離他這麼遠的地方頂著打
+const FIELD_KB = 220;            // 神域結束引爆時，裡面的人被往外推的力道（V0.10.1）
+const FIELD_SLOW_HOLD = 0.2;     // 神域的減速每個 tick 重新給，離開之後留這麼久
 
 function install(Room, T) {
   const { EPS, DASH_STEP, r1, r2, uidOf, cdKey, skillW } = T;
@@ -74,7 +102,14 @@ function install(Room, T) {
   // 這個人現在的「保存神域」倍率（沒有這個被動、0 層 = 全部 1）
   P.brandMods = function (p) { return CHARS.domainMods(p.chr.domain, p.gd); };
   // 快照的角色狀態（第 9 欄）裡的那幾個位元：被釘住、保存神域幾層、釘子追擊幾次
-  P.brandBits = function (p) { return p.nl || p.gd || p.ob ? CHARS.brandBits(!!p.nl, p.gd, CHARS.pursuits(p.chr.oath, p.ob)) : 0; };
+  P.brandBits = function (p) {
+    if (!(p.nl || p.gd || p.ob || p.nmk || p.vow || p.pv)) return 0;
+    return CHARS.brandBits(!!p.nl, p.gd, CHARS.pursuits(p.chr.oath, p.ob)) | CHARS.brandBits2(!!p.nmk, !!p.vow, CHARS.relicTier(p.chr.relic, p.pv));      // V0.10.1：釘的標記、誓約、約定之錘第幾階
+  };
+  // 這個人現在的「約定之錘」效果（V0.10.1；沒有這個被動、還沒升階 = 全部沒有）
+  P.relicMods = function (p) { const R = p.chr.relic; return CHARS.relicMods(R, R ? CHARS.relicTier(R, p.pv) : 0); };
+  // q 身上有沒有 a 刻的「釘的標記」
+  P.markedBy = function (a, q, now) { const m = q.nmk; return !!m && m.o === a.id && m.osid === a.sid && now < m.until; };
   // 這個人現在正在做的動作（room.js 的 actOf；0 = 不是這個檔案管的）
   P.brandAct = function (p) {
     const s = p.seq;
@@ -126,20 +161,75 @@ function install(Room, T) {
   P.brandSpawn = function (p) {
     const D = p.chr.domain, O = p.chr.oath;
     p.seq = null; p.nl = null;
-    p.gd = D ? D.start : 0; p.ob = O ? O.start : 0;
+    p.gdb = D ? D.start : 0; p.gdx = 0; p.gd = p.gdb; p.ob = O ? O.start : 0;
+    // V0.10.1：「保存」從 0 開始、第一次在 every 秒之後給；誓約、身上的標記與減速清掉；被動「保存神域的宣告」補滿
+    p.pv = 0; p.pvAt = this.time + (p.chr.relic ? p.chr.relic.every : 0);
+    p.vow = null; p.nmk = null; p.bsl = null; p.fsl = null; p.lsN = 0; p.lsUntil = 0;
     if (D) { this.brandHp(p, false); this.syncSkills(p); }
+  };
+  // 死亡的那一刻（room.js 的 kill()；任何角色）：層數、誓約、身上的釘子與標記都清掉。自己展開的神域在下一個 tick 消失（updateFields）
+  P.brandDeath = function (v) {
+    v.nl = null; v.gd = 0; v.gdb = 0; v.gdx = 0; v.ob = 0; v.pv = 0;
+    if (v.vow) { v.vow = null; this.events.push(['vw', v.id, 0, 0]); }
+    v.nmk = null; v.bsl = null; v.fsl = null; v.lsUntil = 0;
+  };
+  /*
+   * 「保存神域」現在算幾層（p.gd）= 真正有的（p.gdb）和站在自己的神域裡當作的（p.gdx）比較大的那一個。
+   * 變了就重算生命上限、換強化版的技能、送事件。heal：上限提高的那一刻現有的生命要不要跟著加
+   * （擊殺拿到的要加；走進自己的神域那一種不加——不然走進走出可以一直補血）。why：1 出生、2 擊殺、3 測試指令、4 走進自己的神域、5 離開或神域結束、6 被動觸發後降下來
+   */
+  P.domainSync = function (p, why, heal) {
+    const D = p.chr.domain, old = p.gd;
+    p.gd = D ? Math.max(0, Math.min(D.max, Math.max(p.gdb || 0, p.gdx || 0))) : 0;
+    if (p.gd === old) return 0;
+    this.brandHp(p, !!heal);
+    this.syncSkills(p);                                  // 到了門檻：那一格換成強化版
+    this.events.push(['gd', p.id, p.gd, old, why || 0]);
+    return p.gd - old;
   };
   // 「保存神域」多 n 層（負的 = 少）。why：1 出生、2 擊殺、3 測試指令
   P.brandGain = function (p, n, why) {
     const D = p.chr.domain;
     if (!D) return 0;
-    const old = p.gd;
-    p.gd = Math.max(0, Math.min(D.max, p.gd + Math.round(n)));
-    if (p.gd === old) return 0;
-    this.brandHp(p, true);
-    this.syncSkills(p);                                  // 到了門檻：那一格換成強化版
-    this.events.push(['gd', p.id, p.gd, old, why || 0]);
-    return p.gd - old;
+    p.gdb = Math.max(0, Math.min(D.max, (p.gdb || 0) + Math.round(n)));      // V0.10.1：改的是真正有的那幾層，現在算幾層交給 domainSync
+    return this.domainSync(p, why, true);
+  };
+  // ------------------------------------------------------------------ V0.10.1 被動「約定之錘」（relic）
+  // 「保存」多 n 層（負的 = 少）。why：1 時間到、3 測試指令
+  P.relicGain = function (p, n, why) {
+    const R = p.chr.relic;
+    if (!R) return 0;
+    const old = p.pv, t0 = CHARS.relicTier(R, old);
+    p.pv = Math.max(0, Math.min(R.max, (p.pv || 0) + Math.round(n)));
+    if (p.pv !== old) this.events.push(['pv', p.id, p.pv, old, CHARS.relicTier(R, p.pv), t0, why || 0]);
+    return p.pv - old;
+  };
+  // 每個 tick（tickBrand）：每隔 every 秒，身上有幾層保存神域就給「幾層 × per」層（一層都沒有的那一次就跳過）
+  P.tickRelic = function (p, now) {
+    const R = p.chr.relic;
+    if (now < p.pvAt - EPS) return;
+    p.pvAt = now + R.every;
+    if (p.gd > 0 && p.pv < R.max) this.relicGain(p, p.gd * R.per, 1);
+  };
+  // 每個 tick（room.js 的 updatePlayer；有這些狀態、或有被動 relic 的人才會到這裡）：到期的清掉、約定之錘計時
+  P.tickBrand = function (p, now) {
+    if (p.nmk && now >= p.nmk.until - EPS) p.nmk = null;
+    if (p.bsl && now >= p.bsl.until - EPS) p.bsl = null;
+    if (p.fsl && now >= p.fsl.until - EPS) p.fsl = null;
+    if (p.vow && now >= p.vow.until - EPS) { p.vow = null; this.events.push(['vw', p.id, 0, 0]); }
+    if (p.chr.relic) this.tickRelic(p, now);
+  };
+  // 這幾種狀態讓移動速度剩多少（room.js 的 slowOf）：啟示的減速、站在別人的神域裡
+  P.brandSlow = function (p, now) { return (p.bsl && now < p.bsl.until ? p.bsl.mult : 1) * (p.fsl && now < p.fsl.until ? p.fsl.mult : 1); };
+  // ------------------------------------------------------------------ V0.10.1「釘的標記」
+  // a 在 v 身上刻下標記（重新計時）。回傳有沒有刻上去
+  P.nailMark = function (v, a, now) {
+    const O = a ? a.chr.oath : null;
+    if (!O || !v.alive || v === a || this.ally(a, v)) return false;
+    const fresh = !this.markedBy(a, v, now);
+    v.nmk = { until: now + O.markTime, o: a.id, osid: a.sid };
+    this.events.push(['nm', v.id, r2(O.markTime), a.id, fresh ? 1 : 0]);
+    return true;
   };
   // 「漆黑之神的加護」多 n 層。why：2 強化版的技能、3 測試指令
   P.oathGain = function (p, n, why) {
@@ -160,8 +250,19 @@ function install(Room, T) {
     const n = CHARS.pursuits(O, a.ob);
     if (n <= 0) return;
     tok.chased = true;
-    for (let i = 0; i < n; i++) this.nailQ.push({ at: now + O.delay + O.interval * i, o: a.id, osid: a.sid, t: v.id, tsid: v.sid, dmg: O.damage, leash: O.leash });
-    this.events.push(['nl', a.id, v.id, n, r2(O.delay), r2(O.interval)]);
+    // V0.10.1：優先飛向被標記的敵人——打中的這個人自己有標記就釘他，不然改釘 leash 以內最近的一個被標記的敵人；釘在被標記的人身上傷害提高
+    let t = v;
+    if (!this.markedBy(a, v, now)) {
+      let bd = O.leash + PR;
+      for (const q of this.players.values()) {
+        if (q === a || q === v || !q.alive || q.air || !q.nmk || !this.markedBy(a, q, now) || this.ally(a, q)) continue;
+        const d = Math.hypot(q.x - a.x, q.y - a.y);
+        if (d < bd) { bd = d; t = q; }
+      }
+    }
+    const dmg = O.damage * (this.markedBy(a, t, now) ? 1 + O.markBonus : 1);
+    for (let i = 0; i < n; i++) this.nailQ.push({ at: now + O.delay + O.interval * i, o: a.id, osid: a.sid, t: t.id, tsid: t.sid, dmg, leash: O.leash });
+    this.events.push(['nl', a.id, t.id, n, r2(O.delay), r2(O.interval)]);
   };
   // 每個 tick：時間到的釘子釘下去。主人死了、離開了，剩下的釘子就散了；目標死了、打不到、跑太遠，那一根落空
   P.updateNails = function (now) {
@@ -176,7 +277,10 @@ function install(Room, T) {
       if (!a || a.sid !== n.osid || a.gone || !a.alive) continue;
       if (!v || v.sid !== n.tsid || !v.alive || v.air || this.ally(a, v)) continue;
       if (Math.hypot(v.x - a.x, v.y - a.y) > n.leash + PR) continue;
+      this.lastDealt = 0;
       this.damage(v, a, n.dmg, { kind: 'skill', w: NAIL_W, dir: DOWN, kb: 0, stun: 0, x: v.x, y: v.y, nocrit: true, pierce: true, noflinch: true });
+      // V0.10.1：「誓約」生效中——釘子追擊每命中一根回復生命
+      if (a.vow && a.alive && this.lastDealt > 0 && a.vow.k.heal > 0) { const h = this.heal(a, a.vow.k.heal); if (h.hp + h.ov > 0) this.events.push(['vw', a.id, 2, h.hp + h.ov]); }
     }
   };
 
@@ -185,7 +289,7 @@ function install(Room, T) {
   P.nailDown = function (q, a, t, now) {
     const rs = q.chr.resist;
     t *= rs ? rs.stun : 1;                               // 被動「不屈」：照暈眩的倍率縮短
-    if (!(t > 0) || !q.alive || q.air || q.grabbedBy || this.nailProof(q)) return false;
+    if (!(t > 0) || !q.alive || q.air || q.grabbedBy || q.vow || this.nailProof(q)) return false;      // V0.10.1：「誓約」生效中釘不住
     if (q.fs) this.endGrab(q, 2);                        // 他正壓著別人：那個人先被放開
     this.interrupt(q, now);                              // 蓄力、瞄準、衝刺、施放到一半的技能都中斷
     q.kvx = 0; q.kvy = 0;
@@ -210,11 +314,13 @@ function install(Room, T) {
     const reach = (sw.range + (s.st.range || 0)) * p.hg.rangeMult * m.range;
     const w0 = map.raycast(p.x, p.y, p.x + ux * reach, p.y + uy * reach);
     const d0 = w0 ? Math.max(0, Math.hypot(w0.x - p.x, w0.y - p.y) - 2) : reach, x0 = p.x + ux * d0, y0 = p.y + uy * d0;
-    let len = S.range * m.range;
+    // V0.10.1：被動 relic（約定之錘）升階之後，衝擊波變寬、變遠、變痛；這一下揮擊已經打到的人（每次揮擊都放衝擊波的那一階）不會再被衝擊波打一次
+    const rm = this.relicMods(p), tier = p.pv ? CHARS.relicTier(p.chr.relic, p.pv) : 0, width = S.width * rm.slamWidth;
+    let len = S.range * m.range * rm.slamRange;
     const w1 = w0 ? w0 : map.raycast(x0, y0, x0 + ux * len, y0 + uy * len);
     if (w0) len = 0; else if (w1) len = Math.max(0, Math.hypot(w1.x - x0, w1.y - y0));
-    this.rifts.push({ x: x0, y: y0, ux, uy, ang, d: 0, len, sp: Math.max(20, S.speed), hw: S.width / 2, dmg: S.damage, kb: S.knockback || 0, stun: S.stun || 0, o: p.id, osid: p.sid, w: s.w, hit: new Set(), tok: s, first: true });
-    this.events.push(['sq', p.id, r1(x0), r1(y0), r2(ang), Math.round(len), Math.round(S.speed), Math.round(S.width)]);
+    this.rifts.push({ x: x0, y: y0, ux, uy, ang, d: 0, len, sp: Math.max(20, S.speed), hw: width / 2, dmg: S.damage * rm.slamDamage, kb: S.knockback || 0, stun: S.stun || 0, o: p.id, osid: p.sid, w: s.w, hit: new Set(s.hit), tok: s, first: true });
+    this.events.push(['sq', p.id, r1(x0), r1(y0), r2(ang), Math.round(len), Math.round(S.speed), Math.round(width), tier]);
   };
   // 每個 tick：衝擊波往前跑，這一段掃過的敵人各吃一次傷害
   P.updateRifts = function (now) {
@@ -271,11 +377,10 @@ function install(Room, T) {
 
   // ------------------------------------------------------------------ 主動技能
   // 出招的那一刻共通的部分：進冷卻、失去重生無敵、放下手上的事，開一份施放中的狀態
-  P.brandBegin = function (p, slot, k, now) {
-    p.ccd[cdKey(k, slot)] = now + k.cooldown;
+  P.brandBegin = function (p, slot, k, now, free) {
+    if (!free) { p.ccd[cdKey(k, slot)] = now + k.cooldown; p.acc.wu.charskill = (p.acc.wu.charskill || 0) + 1; }      // free（V0.10.1）：被動自動施放的那一次，不看冷卻、不進冷卻
     if (p.invulnUntil > now) p.invulnUntil = now;
     if (p.focus) this.endFocus(p, 0);
-    p.acc.wu.charskill = (p.acc.wu.charskill || 0) + 1;
     p.reloadEnd = 0; p.blocking = false; p.swing = null; p.dash = null; p.kvx = 0; p.kvy = 0; p.moving = false; p.sprinting = false;
     const s = { kind: k.kind, k, slot, uid: uidOf(k, slot), w: k.kind === 'sever' ? SEVER_W : skillW(k, slot), ph: '', t0: now, at: now, ang: p.aim, tok: { chased: false }, n: 0 };
     p.seq = s;
@@ -306,6 +411,32 @@ function install(Room, T) {
       ev(1, q.id).push(r1(q.x), r1(q.y), r2(k.warn));
       return true;
     }
+    // ---- V0.10.1：第二套技能組 ----
+    if (k.kind === 'revelation') {                       // 啟示：舉錘（範圍先顯示預警），時間到敲下去
+      const s = this.brandBegin(p, slot, k, now);
+      s.ph = 'strike'; s.at = now + k.cast;
+      this.telegraph(p, TG.CIRCLE, p.x, p.y, k.radius, 0, 0, k.cast);
+      ev(1, 0).push(r1(p.x), r1(p.y), Math.round(k.radius), r2(k.cast));
+      return true;
+    }
+    if (k.kind === 'vow') {                              // 誓約：層數不夠就不發動、不進冷卻；按下去的那一刻就生效（立誓的動作打不斷）
+      if (p.ob < k.cost) { ev(7, k.cost - p.ob); return true; }
+      const s = this.brandBegin(p, slot, k, now);
+      s.ph = 'swear'; s.at = now + k.cast;
+      this.oathGain(p, -k.cost, 4);
+      p.vow = { until: now + k.duration, k, uid: s.uid, slot };
+      p.flinchUntil = 0;
+      this.events.push(['vw', p.id, 1, r2(k.duration)]);
+      ev(1, 0).push(r1(p.x), r1(p.y), r2(k.duration));
+      return true;
+    }
+    if (k.kind === 'proclaim') {                         // 保存神域的宣告：插錘（範圍先顯示預警），時間到神域展開
+      const s = this.brandBegin(p, slot, k, now);
+      s.ph = 'plant'; s.at = now + k.cast;
+      this.telegraph(p, TG.CIRCLE, p.x, p.y, k.radius, 0, 0, k.cast);
+      ev(1, 0).push(r1(p.x), r1(p.y), Math.round(k.radius), r2(k.cast), 0);
+      return true;
+    }
     // crusade / sever
     const s = this.brandBegin(p, slot, k, now);
     ev(1, 0).push(r2(s.ang), r1(p.x), r1(p.y));
@@ -330,7 +461,7 @@ function install(Room, T) {
     let n = 0;
     this.meleeArc(p, s.ang, k.strikeRange * this.brandMods(p).range, k.strikeArc, new Set(), 0, (q) => {
       n++;
-      this.damage(q, p, k.strikeDamage, { kind: 'skill', w: s.w, dir: s.ang, kb: k.strikeKnockback, stun: k.strikeStun, x: q.x, y: q.y, nocrit: true, chase: s.tok });
+      this.damage(q, p, k.strikeDamage, { kind: 'skill', w: s.w, dir: s.ang, kb: k.strikeKnockback, stun: k.strikeStun, x: q.x, y: q.y, nocrit: true, chase: s.tok, hammer: true });
     }, k.strikeDamage);
     s.n++;
     this.events.push(['cs', p.id, 15, n, s.slot, s.uid, r1(p.x), r1(p.y), s.n]);
@@ -361,7 +492,7 @@ function install(Room, T) {
       if (q.nl && q.nl.o === p.id) q.nl = null;
       this.damage(q, p, dmg, {
         kind: 'skill', w: s.w, dir: d > 0.5 ? Math.atan2(q.y - p.y, q.x - p.x) : p.aim, kb: m.kb * (1 - 0.5 * Math.min(1, d / m.radius)), stun: m.stun,
-        x: q.x, y: q.y, nocrit: true, fin: true, chase: s.tok
+        x: q.x, y: q.y, nocrit: true, fin: true, chase: s.tok, hammer: true
       });
       if (!p.alive || p.seq !== s) return;
     }
@@ -376,7 +507,7 @@ function install(Room, T) {
     const now = this.time;
     p.seq = null; p.moving = false;
     if (p.air && p.air.vault) { p.air = null; p.hFrom = this.tick; }
-    p.lockUntil = Math.max(p.lockUntil, now + (reason ? CFG.ACT_LOCK : (s.kind === 'verdict' ? s.k.recover : 0)));
+    p.lockUntil = Math.max(p.lockUntil, now + (reason ? CFG.ACT_LOCK : (s.kind === 'verdict' || s.kind === 'vow' ? s.k.recover : 0)));
     this.events.push(['cs', p.id, 2, reason || 0, s.slot, s.uid]);
   };
   // 每個 tick（room.js 的 updatePlayer：滯空的那一段不會到這裡）：照現在是哪一段往下走
@@ -410,7 +541,18 @@ function install(Room, T) {
       return;
     }
     if (now < s.at - EPS) return;
-    if (s.ph === 'cast' || s.ph === 'recover') { this.brandEnd(p, 0); return; }
+    if (s.ph === 'cast' || s.ph === 'recover' || s.ph === 'swear') { this.brandEnd(p, 0); return; }
+    if (s.ph === 'strike') {                             // V0.10.1 啟示：敲下去，衝擊波從這裡一圈往外擴
+      this.shocks.push({ x: p.x, y: p.y, d: 0, max: k.radius, sp: k.speed, k, w: s.w, o: p.id, osid: p.sid, hit: new Set(), tok: s.tok });
+      this.events.push(['cs', p.id, 19, 0, s.slot, s.uid, r1(p.x), r1(p.y), Math.round(k.radius), Math.round(k.speed)]);
+      s.ph = 'recover'; s.at = now + k.recover;
+      return;
+    }
+    if (s.ph === 'plant') {                              // V0.10.1 保存神域的宣告：巨錘插進地面，神域展開
+      this.openField(p, k, s.slot, now, false);
+      s.ph = 'recover'; s.at = now + k.recover;
+      return;
+    }
     if (s.ph === 'mark') {
       // 釘子刺出來：track = 釘在目標現在的位置（目標不見了、打不到、跑太遠就落空）；不是 track = 釘在發動當下的位置，站在上面的人才會中
       let hit = null;
@@ -467,15 +609,164 @@ function install(Room, T) {
     }
   };
 
+  // ------------------------------------------------------------------ V0.10.1：啟示的衝擊波
+  // 每個 tick：圈往外擴，這一段掃到的敵人各吃一次——傷害、大幅減速、釘的標記（牆擋得住的版本要看得到圓心）
+  P.updateShocks = function (now) {
+    const ss = this.shocks;
+    if (!ss.length) return;
+    let keep = 0;
+    for (let i = 0; i < ss.length; i++) {
+      const h = ss[i], k = h.k, o = this.byId.get(h.o), own = o && o.sid === h.osid && !o.gone ? o : null;
+      if (!own) continue;                                // 主人離開了：衝擊波消失
+      h.d = Math.min(h.max, h.d + h.sp * DT);
+      for (const q of this.players.values()) {
+        if (q === own || !q.alive || q.air || h.hit.has(q.id) || this.ally(own, q)) continue;
+        const dx = q.x - h.x, dy = q.y - h.y, d = Math.hypot(dx, dy);
+        if (d > h.d + PR) continue;
+        if (k.walls && !this.map.lineOfSight(h.x, h.y, q.x, q.y)) continue;      // 之後繞出來也不補打：圈已經過去了
+        h.hit.add(q.id);
+        this.lastDealt = 0;
+        const res = this.damage(q, own, k.damage, { kind: 'skill', w: h.w, dir: d > 0.5 ? Math.atan2(dy, dx) : 0, kb: 0, stun: 0, x: q.x, y: q.y, nocrit: true, chase: h.tok });
+        if (res === 3 || !q.alive) continue;               // 無敵、隊友、這一下打死了
+        if (k.slow > 0 && k.slowTime > 0) { q.bsl = { until: now + k.slowTime, mult: 1 - k.slow }; this.events.push(['sl', q.id, r2(k.slowTime), Math.round(k.slow * 100), own.id]); }
+        if (k.mark) this.nailMark(q, own, now);
+      }
+      if (h.d >= h.max - 0.001) this.aoeShades(own, h.x, h.y, h.max, k.damage, !!k.walls); else ss[keep++] = h;
+    }
+    ss.length = keep;
+  };
+
+  // ------------------------------------------------------------------ V0.10.1：神域（proclaim 留在場上的東西）
+  // 展開一片神域。同一個人同時只有一片：舊的那一片先引爆。auto = 被動觸發的
+  P.openField = function (p, k, slot, now, auto) {
+    for (const f0 of this.fields.slice()) if (f0.o === p.id) this.endField(f0, now, 2);
+    if (!p.alive) return null;
+    const f = { o: p.id, osid: p.sid, x: p.x, y: p.y, r: k.radius, t0: now, until: now + k.duration, next: now + k.nailEvery, k, w: skillW(k, slot), slot, uid: uidOf(k, slot), auto: !!auto, tok: { chased: false }, pend: [] };
+    this.fields.push(f);
+    this.events.push(['df', p.id, 1, r1(f.x), r1(f.y), Math.round(f.r), r2(k.duration), auto ? 1 : 0]);
+    if (k.stacks > 0) { p.gdx = k.stacks; this.domainSync(p, 4, false); }      // 自己就站在正中間：視為幾層
+    return f;
+  };
+  // how：2 = 時間到（或被新的一片取代），地上的金釘和敵人身上的標記一起引爆；0 = 主人死了、離開了，直接消失
+  P.endField = function (f, now, how) {
+    const i = this.fields.indexOf(f);
+    if (i < 0) return;
+    this.fields.splice(i, 1);
+    const o = this.byId.get(f.o), own = o && o.sid === f.osid && !o.gone ? o : null, k = f.k;
+    let n = 0;
+    if (how === 2 && own && own.alive) {
+      for (const q of Array.from(this.players.values())) {
+        if (q === own || !q.alive || q.air || this.ally(own, q)) continue;
+        const dx = q.x - f.x, dy = q.y - f.y, d = Math.hypot(dx, dy), inside = d <= f.r + PR, marked = this.markedBy(own, q, now);
+        if (!inside && !marked) continue;
+        if (marked) { q.nmk = null; this.events.push(['nmx', q.id, own.id]); }
+        n++;
+        this.damage(q, own, (inside ? k.burstDamage : 0) + (marked ? k.markDamage : 0), {
+          kind: 'skill', w: f.w, dir: d > 0.5 ? Math.atan2(dy, dx) : own.aim, kb: inside ? FIELD_KB : 0, stun: 0, x: q.x, y: q.y, nocrit: true, pierce: true, fin: true, chase: f.tok
+        });
+        if (!own.alive) break;
+      }
+      if (own.alive) this.aoeShades(own, f.x, f.y, f.r, k.burstDamage, false);
+    }
+    this.events.push(['df', f.o, how === 2 ? 2 : 0, r1(f.x), r1(f.y), Math.round(f.r), n]);
+    if (own) {
+      if (f.auto) own.lsUntil = 0;                        // 被動觸發的那一片結束：生命不再鎖住
+      if (own.gdx) { own.gdx = 0; this.domainSync(own, 5, false); }
+    }
+  };
+  // 每個 tick：主人在不在裡面、裡面的敵人減速、落下的金釘、時間到引爆
+  P.updateFields = function (now) {
+    if (!this.fields.length) return;
+    for (const f of this.fields.slice()) {
+      const k = f.k, o = this.byId.get(f.o), own = o && o.sid === f.osid && !o.gone && o.alive ? o : null;
+      if (!own) { this.endField(f, now, 0); continue; }
+      const gx = k.stacks > 0 && Math.hypot(own.x - f.x, own.y - f.y) <= f.r ? k.stacks : 0;
+      if ((own.gdx || 0) !== gx) { own.gdx = gx; this.domainSync(own, gx ? 4 : 5, false); }
+      // 時間到的金釘落下：打那一點附近的敵人（從天上落下來：盾擋不住）
+      let due = null, keep = 0;
+      for (let i = 0; i < f.pend.length; i++) { if (now >= f.pend[i].at - EPS) (due || (due = [])).push(f.pend[i]); else f.pend[keep++] = f.pend[i]; }
+      f.pend.length = keep;
+      const inside = [];
+      for (const q of this.players.values()) {
+        if (q === own || !q.alive || q.air || this.ally(own, q)) continue;
+        if (Math.hypot(q.x - f.x, q.y - f.y) > f.r + PR) continue;
+        inside.push(q);
+        if (k.slow > 0) q.fsl = { until: now + FIELD_SLOW_HOLD, mult: 1 - k.slow };
+      }
+      if (due) for (const nl of due) {
+        for (const q of inside) {
+          if (!q.alive || q.air || Math.hypot(q.x - nl.x, q.y - nl.y) > k.nailRadius + PR) continue;
+          this.damage(q, own, k.nailDamage, { kind: 'skill', w: f.w, dir: DOWN, kb: 0, stun: 0, x: q.x, y: q.y, nocrit: true, pierce: true, chase: f.tok });
+          if (!own.alive) break;
+        }
+        if (!own.alive) break;
+        this.aoeShades(own, nl.x, nl.y, k.nailRadius, k.nailDamage, false);
+      }
+      if (!own.alive) continue;                          // （不該發生：釘子的傷害不會反彈）下一個 tick 會收掉
+      // 新的一波：對準裡面每個敵人這一刻的位置（最多 nailMax 個），另外隨機落幾根；最後一波要來得及在結束前落下
+      if (now >= f.next - EPS && now + k.nailWarn < f.until - EPS) {
+        f.next += k.nailEvery;
+        const list = [], at = now + k.nailWarn;
+        for (let i = 0; i < inside.length && i < k.nailMax; i++) { const q = inside[i]; f.pend.push({ x: q.x, y: q.y, at }); list.push(Math.round(q.x), Math.round(q.y)); }
+        for (let i = 0; i < k.nailExtra; i++) {
+          const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * (f.r - k.nailRadius), x = f.x + Math.cos(a) * d, y = f.y + Math.sin(a) * d;
+          f.pend.push({ x, y, at }); list.push(Math.round(x), Math.round(y));
+        }
+        if (list.length) this.events.push(['dn', f.o, 0, r1(f.x), r1(f.y), Math.round(f.r), r2(k.nailWarn), Math.round(k.nailRadius), list]);
+      }
+      if (now >= f.until - EPS) this.endField(f, now, 2);
+    }
+  };
+
+  // ------------------------------------------------------------------ V0.10.1 被動「保存神域的宣告」（laststand）
+  // 這個人現在能不能觸發（層數看真正有的 p.gdb，站在自己的神域裡「視為」的不算）
+  P.lastStandReady = function (v) { const L = v.chr.laststand; return !!L && v.alive && (v.lsN || 0) < L.uses && (v.gdb || 0) >= L.at; };
+  // room.js 的 damage() 扣完生命之後呼叫：生命鎖住的期間最少剩 1；歸零而且能觸發就觸發。回傳這一下有沒有被擋下來
+  P.lastStandGuard = function (v, now) {
+    if (v.hp > 0) return false;
+    if (now < v.lsUntil) { v.hp = 1; return true; }
+    if (!this.lastStandReady(v)) return false;
+    v.hp = 1;
+    this.lastStand(v, now);
+    return true;
+  };
+  // 處決（monarch.js 的 slay）呼叫：生命鎖住的期間處決不了；能觸發就算一次致命傷害、觸發。回傳 true = 這一次處決被擋下來了
+  P.lastStandTry = function (v, now) {
+    if (now < v.lsUntil) return true;
+    if (!this.lastStandReady(v)) return false;
+    v.hp = 1;
+    this.lastStand(v, now);
+    return true;
+  };
+  // 觸發：用掉一次、層數降下來、馬上展開神域（不等插錘的動作）、神域結束以前生命鎖住。手上的事放下，照樣做插錘的動作（被抓著的時候不做）
+  P.lastStand = function (v, now) {
+    const L = v.chr.laststand, k = v.chr.allSkills[L.uid];
+    v.lsN = (v.lsN || 0) + 1;
+    v.gdb = Math.min(v.gdb, L.drop);
+    v.lsUntil = now + k.duration + 0.1;
+    this.events.push(['ls', v.id, r2(k.duration), v.gdb]);
+    if (v.seq) this.brandEnd(v, 4);
+    this.openField(v, k, k.slot, now, true);              // 站在正中間：p.gdx 讓層數維持在「視為」的那幾層，神域結束才真的降下來
+    this.domainSync(v, 6, false);                        // 神域沒有「視為幾層」的話，這裡就降下來
+    if (!v.grabbedBy && !v.pin && !v.air && !v.fs && !v.pn && !v.chan) {
+      if (v.sk === 1 || v.chold || v.hw || v.focus) this.interrupt(v, now);
+      const s = this.brandBegin(v, k.slot, k, now, true);
+      s.ph = 'recover'; s.at = now + k.cast;
+      this.events.push(['cs', v.id, 1, 0, k.slot, k.uid, r1(v.x), r1(v.y), Math.round(k.radius), r2(k.cast), 1]);
+    }
+  };
+
   // ------------------------------------------------------------------ 清理
   // 這個人身上跟這個檔案有關的狀態（離線、結算、測試指令）：施放到一半的技能中斷、身上的釘子鬆開
   P.brandRelease = function (p) {
     if (p.seq) this.brandEnd(p, 2);
-    p.nl = null;
+    p.nl = null; p.nmk = null; p.bsl = null; p.fsl = null; p.vow = null; p.lsUntil = 0;      // V0.10.1（自己展開的神域在下一個 tick 消失）
   };
   // 場上這個人放的東西全部收掉（測試指令 reset）；不給人 = 全部收掉（換回合）
   P.brandClear = function (p) {
-    if (!p) { this.hails.length = 0; this.rifts.length = 0; this.nailQ.length = 0; return; }
+    if (!p) { this.hails.length = 0; this.rifts.length = 0; this.nailQ.length = 0; this.shocks.length = 0; this.fields.length = 0; return; }
+    this.shocks = this.shocks.filter(h => h.o !== p.id);
+    for (const f of this.fields.slice()) if (f.o === p.id) this.endField(f, this.time, 0);
     this.hails = this.hails.filter(h => h.o !== p.id);
     this.rifts = this.rifts.filter(r => r.o !== p.id);
     this.nailQ = this.nailQ.filter(n => n.o !== p.id && n.t !== p.id);
@@ -488,7 +779,7 @@ function install(Room, T) {
   P.debugBrand = function (p, d) {
     const now = this.time;
     if (d.cmd === 'domain') {
-      if (Number.isInteger(d.n) && p.chr.domain) { this.brandGain(p, d.n - p.gd, 3); if (d.full) p.hp = p.maxHp; }
+      if (Number.isInteger(d.n) && p.chr.domain) { this.brandGain(p, d.n - (p.gdb || 0), 3); if (d.full) p.hp = p.maxHp; }
       return true;
     }
     if (d.cmd === 'oath') {
@@ -497,6 +788,29 @@ function install(Room, T) {
     }
     if (d.cmd === 'nail') {
       if (Number.isFinite(d.t) && d.t > 0) this.nailDown(p, this.byId.get(d.by) || null, d.t, now); else p.nl = null;
+      return true;
+    }
+    // ---- V0.10.1 ----
+    //   relic：{ n } 直接設定「保存」幾層；{ t } 下一次幾秒後給
+    //   nmark：{ t, by } 自己被刻上釘的標記 t 秒（0 = 清掉；by = 誰刻的）
+    //   laststand：{ n } 被動「保存神域的宣告」這條命用掉幾次（0 = 補滿）
+    //   bslow：{ t, m } 自己被減速 t 秒、移動速度剩 m 倍（0 = 清掉）
+    if (d.cmd === 'relic') {
+      if (Number.isInteger(d.n) && p.chr.relic) this.relicGain(p, d.n - p.pv, 3);
+      if (Number.isFinite(d.t)) p.pvAt = now + Math.max(0, d.t);
+      return true;
+    }
+    if (d.cmd === 'nmark') {
+      const by = this.byId.get(d.by);
+      if (Number.isFinite(d.t) && d.t > 0 && by) { p.nmk = { until: now + d.t, o: by.id, osid: by.sid }; this.events.push(['nm', p.id, r2(d.t), by.id, 1]); } else p.nmk = null;
+      return true;
+    }
+    if (d.cmd === 'laststand') {
+      if (Number.isInteger(d.n)) p.lsN = Math.max(0, d.n);
+      return true;
+    }
+    if (d.cmd === 'bslow') {
+      p.bsl = Number.isFinite(d.t) && d.t > 0 ? { until: now + d.t, mult: Number.isFinite(d.m) ? Math.max(0.05, Math.min(1, d.m)) : 0.1 } : null;
       return true;
     }
     return false;
@@ -508,7 +822,12 @@ function install(Room, T) {
       gd: p.gd, ob: p.ob, chase: CHARS.pursuits(p.chr.oath, p.ob), nl: p.nl ? p.nl.until - now : 0,
       seq: s ? { kind: s.kind, ph: s.ph, left: s.at - now, n: s.n, uid: s.uid } : null, vault: !!(p.air && p.air.vault),
       hails: this.hails.map(h => ({ o: h.o, x: h.x, y: h.y, r: h.r, left: h.left })), rifts: this.rifts.map(r => ({ o: r.o, x: r.x, y: r.y, d: r.d, len: r.len })),
-      nails: this.nailQ.map(n => ({ o: n.o, t: n.t, left: n.at - now }))
+      nails: this.nailQ.map(n => ({ o: n.o, t: n.t, left: n.at - now, dmg: n.dmg })),
+      // V0.10.1
+      gdb: p.gdb || 0, gdx: p.gdx || 0, pv: p.pv || 0, pvIn: p.chr.relic ? p.pvAt - now : 0, tier: CHARS.relicTier(p.chr.relic, p.pv),
+      vow: p.vow ? p.vow.until - now : 0, lsN: p.lsN || 0, lsLock: Math.max(0, (p.lsUntil || 0) - now), nmk: p.nmk ? { left: p.nmk.until - now, o: p.nmk.o } : null,
+      bsl: p.bsl ? { left: p.bsl.until - now, mult: p.bsl.mult } : null, fsl: p.fsl && now < p.fsl.until ? p.fsl.mult : 0,
+      fields: this.fields.map(f => ({ o: f.o, x: f.x, y: f.y, r: f.r, left: f.until - now, auto: f.auto, pend: f.pend.length })), shocks: this.shocks.map(h => ({ o: h.o, d: h.d, max: h.max }))
     };
   };
 }

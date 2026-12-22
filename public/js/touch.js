@@ -578,7 +578,8 @@
       var ch = def && def.cooldown ? Math.round(Math.min(1, cd / def.cooldown) * 100) : 0;
       if (last['cd' + i] !== ch) { last['cd' + i] = ch; b.cd.style.height = ch + '%'; }
       var kk = def ? def.k : null, need = !kk ? 0 : (kk.kind === 'transfuse' ? kk.minCost : (kk.cost || 0));
-      var lack = need ? Math.max(0, need - (h.bl || 0)) : 0;                                   // 要消耗層數的技能（永恆血夜、體液循環）：層數不夠就不亮，按鈕上寫還差幾層
+      var lack = need ? Math.max(0, need - (kk.kind === 'vow' ? Math.max(0, h.ob || 0) : (h.bl || 0))) : 0;      // V0.10.1：誓約消耗的是被動 oath 的層數
+                                        // 要消耗層數的技能（永恆血夜、體液循環）：層數不夠就不亮，按鈕上寫還差幾層
       if (kk && kk.kind === 'gnaw' && kk.level > 0 && h.char && h.char.hunger) {               // 主動的食人巫術（V0.7.2）：飢餓的等級不夠，按鈕上寫還要再吃幾人
         var gtier = h.char.hunger.tiers[kk.level - 1];
         lack = gtier ? Math.max(0, gtier.at - (h.dk || 0)) : 0;

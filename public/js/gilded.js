@@ -13,6 +13,9 @@
  * V0.9.6：留在場上的東西（地裂、大法陣、神域光圈、釘子）都是出現時畫一次到離屏畫布、之後每一幀只貼圖；大的震波、揮擊的弧光、預警的填色用畫布自己的圓弧（見下面「預先畫好的圖」）。
  *         之後加特效請照這個做法：半徑或長度大的東西不要每一幀一格一格重畫，一幀幾千次 fillRect 在慢一點的裝置上畫面會整個卡住。
  * 時間一律用 performance.now() / 1000（和 game.js 的 nowS、render 的 st.now 同一個鐘），所以預警和伺服器的判定對得起來。
+ * V0.10.1：追加被動 relic（約定之錘：錘頭的三種樣子蓋在角色圖上、升階的變形）、「釘的標記」和啟示的緩速（任何角色身上都可能有：drawMarked）、
+ *         技能 revelation（一圈衝擊波）、vow（鎖鏈與符文環繞全身）、proclaim（留在場上的黑金神域：地面、插在地上的金釘、正中央的巨錘投影）、
+ *         被動 laststand 觸發的演出。都在檔案後半「V0.10.1」那一段。
  */
 (function () {
   'use strict';
@@ -20,7 +23,7 @@
   var FX = null;                                     // PA.FX（effects.js 比這個檔案晚載入也沒關係，用的時候才拿）
   function fx() { return FX || (FX = PA.FX); }
   var GOLD = ['#fffbe0', '#ffef9e', '#ffd84a', '#f2c037', '#b8860b', '#6b4a08'], INK = '#0c0a10', INK2 = '#1b1a22';
-  var KINDS = { verdict: 1, impale: 1, crusade: 1, sever: 1 };
+  var KINDS = { verdict: 1, impale: 1, crusade: 1, sever: 1, revelation: 1, vow: 1, proclaim: 1 };
   var TAU = Math.PI * 2;
   function rnd(a, b) { return a + Math.random() * (b - a); }
   function rng(seed) { seed = (seed | 0) || 1; return function () { seed = (seed * 16807 + 11) % 2147483647; return seed / 2147483647; }; }
@@ -81,7 +84,9 @@
     var i;
     for (i = 0; i < rifts.length; i++) giveCanvas(rifts[i].cv);
     for (i = 0; i < sigs.length; i++) giveCanvas(sigs[i].cv);
+    for (i = 0; i < fields.length; i++) freeField(fields[i]);
     parts.length = 0; tgs.length = 0; hails.length = 0; fallen.length = 0; rifts.length = 0; chases.length = 0; flashes.length = 0; waves.length = 0; sweeps.length = 0; sigs.length = 0;
+    fields.length = 0; warns.length = 0;
   }
 
   /*
@@ -112,7 +117,7 @@
   function ringAt(g, x, y, r, col) {
     r = Math.round(r);
     if (!(r > 0)) return;
-    if (r <= BIG) { g.fillStyle = col; fx().pring(g, x, y, r); return; }
+    if (r <= 3) { g.fillStyle = col; fx().pring(g, x, y, r); return; }      // V0.10.1：小圈也存起來（原本半徑 26 以下每一幀一格一格點）
     var key = r + col, c = ringCache[key];
     if (!c) {
       if (ringCount >= 48) { ringCache = {}; ringCount = 0; }
@@ -318,14 +323,16 @@
   }
 
   // ---------------------------------------------------------------- 姿勢（public/js/knight.js 的 POSE）
-  function gv(v) { return v.g || (v.g = { landT: -9, strikeT: -9, charge: false, strikeN: 0, arcT: 0, moteT: 0, fireT: -9, ghostT: 0, gainT: -9 }); }
+  function gv(v) { return v.g || (v.g = { landT: -9, strikeT: -9, charge: false, strikeN: 0, arcT: 0, moteT: 0, fireT: -9, ghostT: 0, gainT: -9, relicT: -9, vowEnd: 0, lockEnd: 0, slowT: 0, markEnd: 0 }); }
   function pose(e, v, t, fl) {
     var KP = PA.Knight.POSE, s = gv(v), act = e.act, sw = W[v.swingW], st = t - v.swingT;
     if (act === ACT.VAULT) return (v.airK || 0) < 0.5 ? KP.VAULT_UP : KP.VAULT_DOWN;
     if (t - s.landT >= 0 && t - s.landT < 0.42) return KP.LAND;
     if (act === ACT.DECREE) return KP.CAST;
     if (act === ACT.CRUSADE) {
-      if (!s.charge) return KP.OVER_UP;                  // 舉錘
+      if (v.castKind === 'vow') return KP.OVER_DOWN;                                                  // V0.10.1 誓約：以錘抵地
+      if (v.castKind === 'proclaim') return t - (v.castT || 0) < 0.36 ? KP.OVER_UP : KP.LAND;          //         保存神域的宣告：舉起來、插進地面
+      if (!s.charge) return KP.OVER_UP;                  // 舉錘（啟示也是：敲下去的那一刻換成上面的落地姿勢）
       return t - s.strikeT >= 0 && t - s.strikeT < 0.075 ? KP.CHARGE_DOWN : KP.CHARGE_UP;
     }
     if (sw && sw.slam && st >= 0 && st < sw.windup + sw.active + 0.2) {
@@ -377,6 +384,7 @@
     if (ch.halo) {
       var cell = ch.cell, sx = p * cell, sy = dir * cell, dx = x - ch.ax, dy = y - ch.ay, gain = t - s.gainT < 0.6 ? 1 - (t - s.gainT) / 0.6 : 0;
       g.globalCompositeOperation = 'lighter';
+      if (s.vowEnd > t || s.lockEnd > t) gain = Math.max(gain, 0.35 + 0.15 * pul);      // V0.10.1：誓約生效中、生命鎖住的期間，輪廓的金光更亮
       g.globalAlpha = Math.min(1, 0.28 + 0.07 * n + 0.1 * pul + 0.5 * gain); g.drawImage(ch.halo, sx, sy, cell, cell, dx, dy, cell, cell);
       if (n >= 2 || gain > 0) { g.globalAlpha = 0.04 + 0.03 * n + 0.3 * gain; g.drawImage(ch.halo, sx, sy, cell, cell, dx - 1, dy, cell, cell); g.drawImage(ch.halo, sx, sy, cell, cell, dx + 1, dy, cell, cell); }
       if (n >= 3 || gain > 0.4) { g.globalAlpha = 0.08 + 0.05 * pul + 0.3 * gain; g.drawImage(ch.halo, sx, sy, cell, cell, dx, dy - 1, cell, cell); g.drawImage(ch.halo, sx, sy, cell, cell, dx, dy + 1, cell, cell); }
@@ -386,7 +394,10 @@
   function over(g, e, v, t, x, y, ch, p, dir) {
     drawNailsBehind(g, e, v, t, x, y);                                // 背後的釘子懸在身體上方（俯視：蓋在人的上面）
     // 錘頭上一顆閃爍的星芒
-    var h = spot(ch, dir, p, x, y, 'hammer'), k = (Math.floor(t * 9 + e.id) % 5);
+    var h = spot(ch, dir, p, x, y, 'hammer'), k = (Math.floor(t * 9 + e.id) % 5), s = gv(v), tier = relicOf(e);
+    if (tier > 0 || t - s.relicT < 0.42) drawRelic(g, e, s, t, tier, h, spot(ch, dir, p, x, y, 'butt'));      // V0.10.1 約定之錘：錘頭的樣子
+    if (C.vowOfBits(e.ps || 0)) drawVow(g, e, s, t, x, y);                                                 //         誓約：鎖鏈與符文
+    if (s.lockEnd > t) { g.globalAlpha = 0.5 + 0.3 * Math.sin(t * 10); g.fillStyle = '#ffffff'; dring(g, x, y, 19, 2, t * 30); g.globalAlpha = 1; }      // 生命鎖住：一圈急轉的白光
     if (k < 2) { g.globalAlpha = 0.9; g.fillStyle = GOLD[0]; g.fillRect(h[0] - 1 - k, h[1], 3 + 2 * k, 1); g.fillRect(h[0], h[1] - 1 - k, 1, 3 + 2 * k); g.globalAlpha = 1; }
   }
   // 每一幀：身邊竄出的細小電弧、往上飄的光點（層數越高越多）；衝鋒時的金色殘影
@@ -399,7 +410,7 @@
         var a0 = rnd(0, TAU), r0 = rnd(5, 12), a1 = a0 + rnd(-1.2, 1.2), r1 = r0 + rnd(5, 9 + 3 * n), cx = e.x - Math.cos(e.aim) * rnd(0, 10), cy = e.y - Math.sin(e.aim) * rnd(0, 10) - (v.airH || 0);
         arc(cx + Math.cos(a0) * r0, cy + Math.sin(a0) * r0, cx + Math.cos(a1) * r1, cy + Math.sin(a1) * r1, 0.08, 2);
       }
-      if (n >= 2 && Math.random() < 0.3) {                // 錘頭也在放電
+      if ((n >= 2 || relicOf(e) >= 3) && Math.random() < (relicOf(e) >= 3 ? 0.7 : 0.3)) {                // 錘頭也在放電（V0.10.1：約定之錘第 3 階放得更兇）
         ch = PA.Sprites.char((e.id - 1) % 16, e.ch); dir = ((Math.round(e.aim / (Math.PI / 4)) % 8) + 8) % 8; p = pose(e, v, t, e.fl); c0 = spot(ch, dir, p, Math.round(e.x), Math.round(e.y) - (v.airH || 0), 'hammer');
         arc(c0[0], c0[1], c0[0] + rnd(-9, 9), c0[1] + rnd(-9, 9), 0.08, 2);
       }
@@ -464,6 +475,15 @@
     addSweep(follow, a0, a1, r + 3, 0.22, GOLD[4], 4); addSweep(follow, a0, a1, r + 1, 0.2, GOLD[2], 3); addSweep(follow, a0, a1, r - 1, 0.17, GOLD[0], 2);
     addSweep(follow, a0, a1, r * 0.62, 0.16, INK, 2); addSweep(follow, a0 + side * 0.15, a1, r * 0.8, 0.18, GOLD[3], 1);
     if (n >= 2) addSweep(follow, a0, a1, r + 6, 0.26, GOLD[3], 1);
+    var tier = relicOf(e);                               // V0.10.1 約定之錘：第 2 階拖尾更寬；第 3 階揮動時帶著雷鳴般的金色電弧
+    if (tier >= 2) addSweep(follow, a0, a1, r + 9, 0.28, GOLD[1], 2);
+    if (tier >= 3) {
+      addSweep(follow, a0, a1, r + 13, 0.32, '#ffffff', 1); addSweep(follow, a0 + side * 0.1, a1, r * 0.45, 0.2, GOLD[4], 3);
+      if (seen(e.x, e.y)) {
+        for (var z = 0; z < 4; z++) { var za = a0 + (a1 - a0) * (z + 0.5) / 4; arc(e.x + Math.cos(za) * r * 0.5, e.y + Math.sin(za) * r * 0.5, e.x + Math.cos(za + rnd(-0.3, 0.3)) * (r + rnd(8, 20)), e.y + Math.sin(za + rnd(-0.3, 0.3)) * (r + rnd(8, 20)), 0.14, 4); }
+        if (PA.Audio) PA.Audio.play('explode', e.x, e.y, undefined, 0.22);
+      }
+    }
     for (var i = 0; i < 6 + 2 * n; i++) { var a = a0 + (a1 - a0) * Math.random(), d = r * rnd(0.7, 1.05); spawn(0, e.x + Math.cos(a) * d, e.y + Math.sin(a) * d, Math.cos(a) * rnd(20, 90), Math.sin(a) * rnd(20, 90) - 10, rnd(0.15, 0.4), GOLD[(Math.random() * 3) | 0], 1); }
   }
   // 一批釘子從天上落在一塊地方（釘雨的一波、一排釘子）：每一根在 at 的時候著地
@@ -476,8 +496,14 @@
   }
   function onRift(e, t) {                                // ['sq', 主人, x, y, 方向, 長度, 速度, 寬度]
     var x = e[2], y = e[3], ang = e[4], len = e[5], sp = e[6] || 400;
-    smash(x, y, 0.7, (x * 31 + y * 17) | 0);
-    if (len > 2) addRift(x, y, ang, len, len / sp, 1.5, (x * 13 + y * 7 + len) | 0, false);
+    var wd = e[7] || 24, tier = e[8] || 0, ux = Math.cos(ang), uy = Math.sin(ang), d, k;      // V0.10.1：約定之錘升階之後衝擊波更寬（多兩道裂痕）；第 3 階沿路竄出金釘
+    smash(x, y, 0.7 + 0.15 * tier, (x * 31 + y * 17) | 0);
+    if (len > 2) addRift(x, y, ang, len, len / sp, 1.5, (x * 13 + y * 7 + len) | 0, tier >= 1);
+    if (len > 2 && tier >= 1) for (k = -1; k <= 1; k += 2) addRift(x - uy * k * wd * 0.3, y + ux * k * wd * 0.3, ang, len * 0.92, len / sp, 1.3, (x * 5 + y * 11 + len + k * 7) | 0, false);
+    if (len > 2 && tier >= 3) {
+      for (d = 8, k = 0; d < len && k < 16; d += 12, k++) addNail(x + ux * d - uy * rnd(-wd * 0.32, wd * 0.32), y + uy * d + ux * rnd(-wd * 0.32, wd * 0.32), t + d / sp, 0.55, 12 + rnd(0, 9), 0.06, (k % 4) === 3);
+      if (seen(x, y)) for (k = 0; k < 3; k++) { d = rnd(0.2, 0.9) * len; arc(x + ux * d, y + uy * d, x + ux * d + rnd(-10, 10), y + uy * d - rnd(10, 26), 0.14, 4); }
+    }
     if (PA.Audio && seen(x, y)) PA.Audio.play('slam', x, y, undefined, 0.55);
   }
   function onChase(e, t, ctx) {                          // ['nl', 主人, 目標, 幾根, 第一根幾秒後, 每一根隔幾秒]
@@ -511,7 +537,7 @@
       }
     }
     if (e[1] === ctx.me && D && up) {
-      var ev = null; for (var k = 0; k < 3; k++) if (ch.skills[k] && ch.skills[k].evolve && e[2] >= ch.skills[k].evolveAt && e[3] < ch.skills[k].evolveAt) ev = ch.skills[k];
+      var ev = null, evs = C.evolving(ch); for (var k = 0; k < evs.length; k++) if (e[2] >= evs[k].evolveAt && e[3] < evs[k].evolveAt) ev = evs[k];      // V0.10.1：強化版也可能在技能組裡
       ctx.HUD.toast(D.stack + ' ' + e[2] + ' 層' + (ev ? '　' + ev.key + ' 換成「' + ev.evolve.name + '」' : ''), GOLD[1]);
       if (ev) fx().shake(5, 0.3);
     }
@@ -538,7 +564,7 @@
     if (ph === 0) return false;
     if (ph === 1) {                                      // 發動：畫面上打出這一招的名字；伸手的那一隻手亮起來
       v.castT = t; v.castKind = ck.kind; s.charge = false; s.strikeN = 0;
-      if (ctx.charOfId(id).announce && !quiet && (mine || (p && seen(p.x, p.y)))) ctx.HUD.banner(ck.name, ck.en, ctx.charOfId(id), ck.kind === 'sever', mine);
+      if (ctx.charOfId(id).announce && !quiet && (mine || (p && seen(p.x, p.y)))) ctx.HUD.banner(ck.name, ck.en, ctx.charOfId(id), ck.kind === 'sever' || ck.kind === 'proclaim', mine);
       if (p && !quiet) {
         ring(p.x, p.y, 22, 5, 0.25, GOLD[2]); motes(p.x, p.y, 8, 12);
         if (PA.Audio) { PA.Audio.play('chargebig', p.x, p.y, undefined, mine ? 0.9 : 0.6); if (!mine && seen(p.x, p.y)) PA.Audio.play('warn'); }
@@ -552,7 +578,19 @@
         s.target = e[3];
         if (p && !quiet) arc(p.x + Math.cos(p.aim) * 10, p.y + Math.sin(p.aim) * 10, e[6], e[7], 0.2, 5);
         if (e[3] === ctx.me) { ctx.HUD.toast('被 ' + ctx.nameOf(id) + ' 指定了：金釘要從腳下刺出來', GOLD[2]); if (PA.Audio) PA.Audio.play('warn'); }
+      } else if (ck.kind === 'revelation') {             // V0.10.1：後面 x、y、半徑、舉錘秒數——範圍裡先長出一個法陣
+        if (!quiet) addSigil(e[6], e[7], (e[8] || ck.radius) * 0.4, (e[9] || ck.cast) + 0.1, GOLD[2], GOLD[4], 3.4, true);
+      } else if (ck.kind === 'vow') {                    //          後面 x、y、持續秒數（鎖鏈的演出在 'vw' 事件）
+        if (mine) ctx.HUD.toast(ck.name + '：' + Math.round(e[8] || ck.duration) + ' 秒內受到的傷害 −' + Math.round((1 - ck.taken) * 100) + '%、不會被打斷，釘子追擊命中回復生命', GOLD[1]);
+      } else if (ck.kind === 'proclaim') {               //          後面 x、y、半徑、插錘秒數、1 = 被動觸發的
+        if (!quiet && !e[10]) { addSigil(e[6], e[7], (e[8] || ck.radius) * 0.5, (e[9] || ck.cast) + 0.1, GOLD[1], GOLD[3], 2.8, true); if (p) for (i = 0; i < 6; i++) pillar(p.x + rnd(-12, 12), p.y + rnd(-2, 6), rnd(30, 70), rnd(0.3, 0.6)); }
       }
+      return true;
+    }
+    if (ph === 7) { if (mine) { ctx.HUD.toast(ck.name + '：' + (ctx.charOfId(id).oath ? ctx.charOfId(id).oath.stack : '層數') + '還差 ' + e[3] + ' 層', '#aab4c4'); if (PA.Audio) PA.Audio.play('dry'); } return true; }      // V0.10.1 誓約：層數不夠
+    if (ph === 19) {                                     // V0.10.1 啟示：敲下去（x、y、半徑、擴散速度）
+      s.landT = t; v.landT = t;
+      if (!quiet) shockwave(e[6], e[7] + 2, e[8] || ck.radius, e[9] || ck.speed, t);
       return true;
     }
     if (ph === 17) {                                     // V0.10：Boss 的「審判！」同時對準好幾個人，這是多出來的那幾片（後面的數字和階段 1 的釘雨一樣）
@@ -611,7 +649,7 @@
       return true;
     }
     if (ph === 16) { s.charge = false; s.landT = ck.hasLeap ? -9 : t - 0.12; return true; }      // 衝完：沒有躍起的那一種，錘砸在地上喘一下
-    if (ph === 2) { s.charge = false; if (e[3] === 2 && mine) ctx.HUD.toast(ck.name + '被打斷了', '#aab4c4'); return true; }
+    if (ph === 2) { s.charge = false; if (v.castKind === ck.kind) v.castKind = null; if (e[3] === 2 && mine) ctx.HUD.toast(ck.name + '被打斷了', '#aab4c4'); return true; }
     return true;
   }
   // 打中人的那一下（game.js 的 onHit 交過來的；回傳 true = 這裡畫過了，不用再畫一般的受擊特效）。kind：'nail' 釘子追擊、'maul' 巨錘和它的衝擊波
@@ -685,11 +723,13 @@
     chases.length = w;
     for (w = 0, i = 0; i < flashes.length; i++) if (t - flashes[i].t0 < flashes[i].dur) flashes[w++] = flashes[i];
     flashes.length = w;
+    updateFields(dt, t);                                  // V0.10.1：神域
   }
 
   // 地上的那一層：預警、地裂、整片的金光（畫在人的底下）
   function drawGround(g, cam, t, ents) {
     var f = fx(), i, j, r, k, a;
+    if (fields.length || warns.length) drawFields(g, cam, t);      // V0.10.1：神域的地面（最底下，預警和地裂都蓋在它上面）
     for (i = 0; i < sigs.length; i++) {                   // 大法陣：從小長到大、轉一下、淡掉（貼預先畫好的圖）
       var S = sigs[i], sc = S.grow ? Math.min(1, 0.35 + S.age / 0.14 * 0.65) : 1, sx = Math.round(S.x), sy = Math.round(S.y), sh = S.half, sz = S.size;
       if (S.x + S.r < cam.x || S.y + S.r < cam.y || S.x - S.r > cam.x + View.w || S.y - S.r > cam.y + View.h) continue;
@@ -738,6 +778,7 @@
       g.strokeStyle = '#ffffff'; g.lineWidth = 1; g.beginPath(); g.arc(scx, scy, sw.r, (stl + shd) / 2, shd, shd < stl); g.stroke();
     }
     g.globalAlpha = 1;
+    if (fields.length) drawFieldTops(g, cam, t);          // V0.10.1：神域正中央的巨錘投影
     for (i = 0; i < fallen.length; i++) {
       n = fallen[i];
       if (n.x < cam.x - 20 || n.x > cam.x + View.w + 20 || n.y < cam.y - 60 || n.y > cam.y + View.h + 80) continue;
@@ -776,6 +817,391 @@
     g.globalAlpha = 1;
   }
 
+  // ================================================================== V0.10.1：追加的兩個被動、釘的標記、第二套技能組
+  // 畫法照 V0.9.6 的規矩：留在場上的大東西（神域的地面、插在地上的金釘、巨錘的投影、錘頭的三種樣子、身上的鎖鏈）都是畫一次存起來，每一幀只貼圖。
+  function relicOf(e) { return C.relicOfBits(charOf(e), e.ps || 0); }
+
+  // ---------------------------------------------------------------- 約定之錘：錘頭的三種樣子（蓋在角色圖原本的錘頭上）
+  // u 沿著錘柄（正 = 柄的前端）、w 橫向（兩塊錘頭排的方向），單位是原本那把錘的像素；回傳顏色或 null
+  var HEAD_SCALE = [1, 1, 1.45, 1.9], HEAD_DIRS = 24, headCache = {};
+  function headPixel(u, w, tier, s) {
+    var aw = Math.abs(w), au = Math.abs(u), e = 0.9 / s, lim;
+    if (tier >= 3) {                                     // 完全展開：兩端的翼板（黑底、金邊、一道暗金線）、前後四根尖刺、頂端的長尖
+      if (aw > 5.4 && aw <= 7.8 + e) { lim = 3.6 - (aw - 5.4); if (au <= lim + e) return au > lim || aw > 7.8 ? GOLD[3] : (Math.abs(au - lim * 0.45) < e * 0.55 ? GOLD[4] : INK); }
+      if (au > 2.1 && au <= 4.4 && Math.abs(aw - 3.3) <= 1.2 - (au - 2.1) * 0.5) return au > 3.6 ? GOLD[1] : GOLD[3];
+      if (u > 2.1 && u <= 4.8 && aw <= 0.9 - (u - 2.1) * 0.3) return GOLD[1];
+    }
+    if (aw <= 5.4 + e && au <= 2.1 + e) {
+      if (aw > 5.4 || au > 2.1) return GOLD[3];                                            // 外面一圈金邊（黑色的錘面不縮小）
+      if (aw <= 1.3) return tier >= 3 && aw < 0.6 && au < 0.8 ? '#ffffff' : GOLD[2];      // 中間的金座（第 3 階：一顆白亮的核）
+      if (Math.abs(u - 0.9 * Math.sin(w * 2.6)) < 0.55 / s) return GOLD[0];               // 裂縫：橫過錘頭的一道鋸齒，透出金光
+      if (tier >= 2 && Math.abs(au - 1.25) < 0.5 / s) return GOLD[4];                      // 兩道暗金的橫條
+      if (tier >= 3) return ((Math.floor((w + 9) * 1.3) + Math.floor((u + 9) * 1.3)) & 1) ? INK : '#2a2008';      // 黑金交織
+      return INK;
+    }
+    if (tier < 3 && u > 2.1 && u <= 3.2 && aw <= 0.9) return GOLD[2];                       // 頂端的金球
+    return null;
+  }
+  // glow：只留會發光的那幾格（裂縫、核），疊上去用
+  function headImg(tier, ang, glow) {
+    var q = ((Math.round(ang / (TAU / HEAD_DIRS)) % HEAD_DIRS) + HEAD_DIRS) % HEAD_DIRS, key = tier * 100 + q + (glow ? 1000 : 0), c = headCache[key];
+    if (c) return c;
+    var s = HEAD_SCALE[tier] || 1, half = Math.ceil(8.4 * s) + 2, size = half * 2 + 1, a = q * TAU / HEAD_DIRS, ca = Math.cos(a), sa = Math.sin(a), x, y, g, col;
+    c = document.createElement('canvas'); c.width = c.height = size; g = ctx2(c);
+    for (y = 0; y < size; y++) for (x = 0; x < size; x++) {
+      col = headPixel(((x - half) * ca + (y - half) * sa) / s, (-(x - half) * sa + (y - half) * ca) / s, tier, s);
+      if (col && (!glow || col === GOLD[0] || col === '#ffffff')) { g.fillStyle = col; g.fillRect(x, y, 1, 1); }
+    }
+    c.half = half;
+    return (headCache[key] = c);
+  }
+  // 畫在人身上（over）：錘頭的樣子、裂縫的光、繞著錘身飛的金釘
+  function drawRelic(g, e, s, t, tier, h, b) {
+    var ang = Math.atan2(h[1] - b[1], h[0] - b[0]), mt = t - s.relicT, show = tier, i, n, rad, a, hi, hx = Math.round(h[0]), hy = Math.round(h[1]);
+    if (mt >= 0 && mt < 0.42 && (Math.floor(mt / 0.07) & 1)) show = tier - 1;      // 升階的那一瞬間：新舊兩個樣子交替閃（變形）
+    if (show > 0) {
+      hi = headImg(show, ang, false);
+      g.globalAlpha = 1; g.drawImage(hi, hx - hi.half, hy - hi.half);
+      hi = headImg(show, ang, true);                     // 裂縫的光一明一滅
+      g.globalCompositeOperation = 'lighter'; g.globalAlpha = clamp01(0.35 + 0.35 * Math.sin(t * 6 + e.id));
+      g.drawImage(hi, hx - hi.half, hy - hi.half); g.drawImage(hi, hx - hi.half, hy - hi.half - 1);
+      if (mt >= 0 && mt < 0.8) { hi = headImg(show, ang, false); g.globalAlpha = 0.8 * (1 - mt / 0.8); g.drawImage(hi, hx - hi.half, hy - hi.half); }      // 剛升階：整個錘頭亮一下
+      g.globalCompositeOperation = 'source-over';
+    }
+    g.globalAlpha = 1;
+    if (tier >= 2) {                                     // 第 2 階起：金釘繞著錘身飛轉
+      n = tier >= 3 ? 4 : 3; rad = tier >= 3 ? 21 : 14;
+      for (i = 0; i < n; i++) { a = t * 3.4 + i * TAU / n; g.drawImage(nailImg(a + Math.PI / 2), Math.round(hx + Math.cos(a) * rad) - 12, Math.round(hy + Math.sin(a) * rad * 0.85) - 12); }
+    }
+  }
+  // ['pv', 玩家, 現在幾層, 原本幾層, 現在第幾階, 原本第幾階, 原因]
+  function onRelic(e, t, ctx) {
+    var p = ctx.entOf(e[1]), ch = ctx.charOfId(e[1]), R = ch.relic, up = e[4] > e[5], mine = e[1] === ctx.me, i, a;
+    if (!R) return;
+    if (p && e[2] > e[3] && !up && seen(p.x, p.y)) { motes(p.x, p.y, 6, 10); ring(p.x, p.y, 18, 6, 0.3, GOLD[3]); }
+    if (!up) return;
+    gv(ctx.V(e[1])).relicT = t;
+    var T = R.tiers[e[4] - 1];
+    if (p && seen(p.x, p.y)) {
+      var hx = p.x + Math.cos(p.aim) * 16, hy = p.y + Math.sin(p.aim) * 16, pw = e[4];
+      flashes.push({ x: hx, y: hy, r: 18 + 10 * pw, t0: t, dur: 0.35 });
+      ring(hx, hy, 3, 20 + 10 * pw, 0.35, GOLD[0]); ring(hx, hy, 30 + 10 * pw, 4, 0.3, GOLD[2]); ring(p.x, p.y + 2, 6, 30 + 8 * pw, 0.5, GOLD[3]);
+      sparks(hx, hy, 20 + 14 * pw, 240, 60); shards(hx, hy, 6 + 4 * pw, 130);
+      for (i = 0; i < 4 + 3 * pw; i++) { a = rnd(0, TAU); arc(hx, hy, hx + Math.cos(a) * rnd(14, 22 + 8 * pw), hy + Math.sin(a) * rnd(14, 22 + 8 * pw), 0.14, 4); pillar(hx + Math.cos(a) * rnd(4, 16), hy + Math.sin(a) * rnd(2, 10), rnd(18, 34 + 10 * pw), rnd(0.3, 0.6)); }
+      addSigil(p.x, p.y + 2, 20 + 6 * pw, 0.9, GOLD[2], GOLD[4], 2.6, true);
+      fx().number(p.x, p.y - 34, R.name + '「' + (T ? T.name : '') + '」', GOLD[0], 1.4);
+      fx().shake(2.5 + 1.5 * pw, 0.25);
+      if (PA.Audio) { PA.Audio.play('charged', p.x, p.y, undefined, mine ? 1 : 0.6); if (pw >= 3) PA.Audio.play('slambig', p.x, p.y, undefined, mine ? 0.8 : 0.5); }
+    }
+    if (mine && T) ctx.HUD.toast(R.name + ' 第 ' + e[4] + ' 階「' + T.name + '」　' + T.note, GOLD[1]);
+  }
+
+  // ---------------------------------------------------------------- 釘的標記、啟示的緩速（任何角色身上都可能有；render.js 在畫完人之後呼叫 drawMarked）
+  var markCv = null, shackleCv = null;
+  function markImg() {
+    if (markCv) return markCv;
+    var c = document.createElement('canvas'), g, f = fx(); c.width = c.height = 13; g = ctx2(c);
+    g.fillStyle = INK; f.pdisc(g, 6, 6, 5);
+    g.fillStyle = GOLD[2]; f.pring(g, 6, 6, 5);
+    g.fillStyle = GOLD[4]; f.pring(g, 6, 6, 3);
+    g.fillStyle = GOLD[0]; g.fillRect(6, 2, 1, 8); g.fillRect(4, 2, 5, 1); g.fillRect(5, 1, 3, 1);      // 一根釘：釘頭在上、尖端朝下
+    g.fillStyle = '#ffffff'; g.fillRect(6, 10, 1, 1);
+    return (markCv = c);
+  }
+  function shackleImg() {                                // 腳邊的一圈鎖鏈（緩速）
+    if (shackleCv) return shackleCv;
+    var c = document.createElement('canvas'), g, i, a; c.width = 23; c.height = 13; g = ctx2(c);
+    for (i = 0; i < 16; i++) { a = i * TAU / 16; g.fillStyle = (i & 1) ? GOLD[2] : GOLD[4]; g.fillRect(Math.round(11 + Math.cos(a) * 10), Math.round(6 + Math.sin(a) * 5), (i & 1) ? 2 : 1, (i & 1) ? 1 : 2); }
+    return (shackleCv = c);
+  }
+  function drawMarked(g, e, v, x, y, t) {
+    var s = gv(v);
+    if (s.slowT > t) { g.globalAlpha = 0.55 + 0.3 * Math.sin(t * 9); g.drawImage(shackleImg(), Math.round(x) - 11, Math.round(y) + 1); }
+    if (C.markOfBits(e.ps || 0)) {
+      var bob = Math.round(Math.sin(t * 4 + e.id) * 1.5), blink = s.markEnd && s.markEnd - t < 1.2 && (Math.floor(t * 10) & 1);
+      g.globalAlpha = blink ? 0.4 : 0.95; g.drawImage(markImg(), Math.round(x) + 5, Math.round(y) - 21 + bob);
+    }
+    g.globalAlpha = 1;
+  }
+  function onMark(e, t, ctx) {                           // ['nm', 被標記的人, 幾秒, 誰刻的, 1 = 新刻上去的]
+    var q = ctx.entOf(e[1]), s = gv(ctx.V(e[1]));
+    s.markEnd = t + (e[2] || 0);
+    if (!e[4]) return;
+    if (q && !ctx.quiet && seen(q.x, q.y)) { ring(q.x, q.y - 4, 16, 3, 0.25, GOLD[1]); sparks(q.x, q.y - 14, 6, 110, 30); dropNail(q.x + 8, q.y - 4, t + 0.02, false); if (PA.Audio) PA.Audio.play('wall', q.x, q.y, undefined, 0.5); }
+    if (e[1] === ctx.me) ctx.HUD.toast('被刻上釘的標記：' + Math.round(e[2]) + ' 秒內釘子追擊會優先飛向你、傷害更高', GOLD[2]);
+  }
+  function onMarkBurst(e, t, ctx) {                      // ['nmx', 被標記的人, 誰刻的]
+    var q = ctx.entOf(e[1]);
+    gv(ctx.V(e[1])).markEnd = 0;
+    if (!q || ctx.quiet || !seen(q.x, q.y)) return;
+    flashes.push({ x: q.x, y: q.y, r: 22, t0: t, dur: 0.3 });
+    ring(q.x, q.y, 2, 26, 0.3, GOLD[0]); ring(q.x, q.y, 2, 16, 0.4, GOLD[2]);
+    sparks(q.x, q.y - 6, 26, 260, 50); shards(q.x, q.y - 4, 8, 130);
+    for (var i = 0; i < 5; i++) { var a = rnd(0, TAU); arc(q.x, q.y - 6, q.x + Math.cos(a) * rnd(12, 24), q.y - 6 + Math.sin(a) * rnd(12, 24), 0.12, 3); pillar(q.x + rnd(-8, 8), q.y + rnd(-2, 6), rnd(20, 44), rnd(0.3, 0.5)); }
+    if (PA.Audio) PA.Audio.play('explode', q.x, q.y, undefined, 0.5);
+  }
+  function onSlow(e, t, ctx) {                           // ['sl', 被減速的人, 幾秒, 百分比, 誰]
+    var q = ctx.entOf(e[1]);
+    gv(ctx.V(e[1])).slowT = t + (e[2] || 0);
+    if (q && !ctx.quiet && seen(q.x, q.y)) { ring(q.x, q.y + 3, 18, 5, 0.3, GOLD[3]); fx().number(q.x, q.y - 24, '緩速', GOLD[2], 0.8); }
+    if (e[1] === ctx.me) { ctx.HUD.toast('被「啟示」震住：移動速度 −' + e[3] + '%（' + Math.round(e[2] * 10) / 10 + ' 秒）', GOLD[2]); if (PA.Audio) PA.Audio.play('warn'); }
+  }
+
+  // ---------------------------------------------------------------- 誓約：鎖鏈與金色符文環繞全身
+  var vowCv = null;
+  function vowImg() {                                    // 左格 = 一圈鎖鏈，右格 = 一圈符文
+    if (vowCv) return vowCv;
+    var c = document.createElement('canvas'), g, f = fx(), i, a, x, y, S = 65, H = 32; c.width = S * 2; c.height = S; g = ctx2(c);
+    for (i = 0; i < 36; i++) {                           // 鎖鏈：一節亮、一節暗
+      a = i * TAU / 36; x = Math.round(H + Math.cos(a) * 24); y = Math.round(H + Math.sin(a) * 24);
+      if (i & 1) { g.fillStyle = INK; g.fillRect(x - 1, y - 1, 3, 3); g.fillStyle = GOLD[2]; g.fillRect(x, y - 1, 1, 3); g.fillRect(x - 1, y, 3, 1); }
+      else { g.fillStyle = GOLD[4]; g.fillRect(x - 1, y, 3, 1); g.fillStyle = GOLD[1]; g.fillRect(x, y, 1, 1); }
+    }
+    for (i = 0; i < 8; i++) {                            // 符文：八個小記號
+      a = i * TAU / 8 + 0.2; x = Math.round(S + H + Math.cos(a) * 29); y = Math.round(H + Math.sin(a) * 29);
+      g.fillStyle = GOLD[1];
+      if (i % 4 === 0) { g.fillRect(x, y - 2, 1, 5); g.fillRect(x - 1, y - 2, 3, 1); }
+      else if (i % 4 === 1) { g.fillRect(x - 1, y - 1, 3, 1); g.fillRect(x - 1, y + 1, 3, 1); g.fillRect(x, y - 2, 1, 5); }
+      else if (i % 4 === 2) { f.pring(g, x, y, 2); g.fillRect(x, y, 1, 1); }
+      else { g.fillRect(x - 1, y - 2, 1, 5); g.fillRect(x + 1, y - 2, 1, 5); g.fillRect(x, y, 1, 1); }
+    }
+    c.S = S; c.H = H;
+    return (vowCv = c);
+  }
+  function drawVow(g, e, s, t, x, y) {
+    var c = vowImg(), S = c.S, H = c.H, left = s.vowEnd - t, a = left < 1 && left > 0 && (Math.floor(t * 10) & 1) ? 0.45 : 1;
+    g.save(); g.translate(Math.round(x) + 0.5, Math.round(y) - 1.5);
+    g.rotate(t * 1.5); g.globalAlpha = 0.9 * a; g.drawImage(c, 0, 0, S, S, -H - 0.5, -H - 0.5, S, S);
+    g.rotate(-t * 2.6); g.globalAlpha = (0.55 + 0.25 * Math.sin(t * 5)) * a; g.drawImage(c, S, 0, S, S, -H - 0.5, -H - 0.5, S, S);
+    g.restore(); g.globalAlpha = 1;
+  }
+  function onVow(e, t, ctx) {                            // ['vw', 玩家, 階段（1 開始、0 結束、2 回復）, 數字]
+    var p = ctx.entOf(e[1]), s = gv(ctx.V(e[1])), mine = e[1] === ctx.me, i, a;
+    if (e[2] === 1) {
+      s.vowEnd = t + (e[3] || 0);
+      if (p && !ctx.quiet && seen(p.x, p.y)) {
+        ring(p.x, p.y, 40, 8, 0.4, GOLD[0]); ring(p.x, p.y, 6, 26, 0.5, GOLD[3]); addSigil(p.x, p.y + 2, 24, 1.0, GOLD[2], GOLD[4], -2.2, true);
+        sparks(p.x, p.y - 4, 22, 200, 50); motes(p.x, p.y, 12, 16);
+        for (i = 0; i < 8; i++) { a = i * TAU / 8; pillar(p.x + Math.cos(a) * 18, p.y + 2 + Math.sin(a) * 12, rnd(20, 40), rnd(0.35, 0.6)); }
+        fx().shake(3, 0.2);
+        if (PA.Audio) PA.Audio.play('charged', p.x, p.y, undefined, mine ? 1 : 0.6);
+      }
+    } else if (e[2] === 0) {
+      if (s.vowEnd > 0 && p && !ctx.quiet && seen(p.x, p.y)) { ring(p.x, p.y, 8, 30, 0.3, GOLD[4]); shards(p.x, p.y - 4, 12, 140); }
+      if (s.vowEnd > 0 && mine) ctx.HUD.toast('誓約結束', '#aab4c4');
+      s.vowEnd = 0;
+    } else if (e[2] === 2) {
+      if (p && !ctx.quiet && seen(p.x, p.y)) { fx().number(p.x + rnd(-6, 6), p.y - 26, '+' + e[3], '#8fffb0', 0.8); motes(p.x, p.y, 3, 8); }
+    }
+  }
+
+  // ---------------------------------------------------------------- 啟示：一圈金色衝擊波
+  function shockwave(x, y, R, sp, t) {
+    var dur = Math.max(0.12, R / Math.max(60, sp)), f = fx(), i, a, seed = (x * 29 + y * 13) | 0;
+    addBurst(x, y, R * 0.6, 12, 2.0, seed, dur * 0.7);
+    addSigil(x, y, R * 0.45, 0.9, GOLD[1], GOLD[3], 2.4, true);
+    flashes.push({ x: x, y: y, r: R * 0.55, t0: t, dur: 0.28 });
+    if (!seen(x, y)) return;
+    for (i = 0; i < 3 && waves.length < 40; i++) waves.push({ x: x, y: y, r0: 4, r1: R, age: -0.05 * i, dur: dur, c: i ? (i === 1 ? GOLD[2] : GOLD[4]) : GOLD[0] });
+    if (waves.length < 40) waves.push({ x: x, y: y, r0: R * 0.5, r1: R * 1.15, age: -dur, dur: 0.35, c: GOLD[3] });
+    sparks(x, y, 46, 320, 40); shards(x, y, 14, 150); f.dust(x, y + 2, 14, R);
+    for (i = 0; i < 8; i++) { a = i * TAU / 8 + rnd(-0.2, 0.2); arc(x, y - 3, x + Math.cos(a) * R * rnd(0.3, 0.7), y + Math.sin(a) * R * rnd(0.3, 0.7), 0.14, 4); pillar(x + Math.cos(a) * R * 0.3, y + Math.sin(a) * R * 0.25, rnd(20, 44), rnd(0.3, 0.55)); }
+    f.shake(7, 0.32); f.hitstop(0.05);
+    if (PA.Audio) { PA.Audio.play('slam', x, y, undefined, 0.9); PA.Audio.play('slambig', x, y, undefined, 0.6); }
+  }
+
+  // ---------------------------------------------------------------- 保存神域的宣告：留在場上的黑金神域
+  var fields = [];     // { o, x, y, r, t0, until, auto, endT（開始收掉的時間，0 = 還在）, how, cv 地面, nv 插在地上的金釘, pend: [{ x, y, at, st }], stuck: [[x, y]], half, size, seed, moteT }
+  var warns = [];      // 神域裡每一根金釘落下以前的小預警 { x, y, r, t0, dur }
+  var godCv = null;
+  function fieldOf(o) { for (var i = 0; i < fields.length; i++) if (fields[i].o === o && !fields[i].endT) return fields[i]; return null; }
+  function freeField(F) { giveCanvas(F.cv); giveCanvas(F.nv); F.cv = F.nv = null; }
+  function addField(o, x, y, r, t0, until, auto) {
+    var half = Math.ceil(r) + 8;
+    if (fields.length >= 6) freeField(fields.shift());
+    var F = { o: o, x: x, y: y, r: r, t0: t0, until: until, auto: !!auto, endT: 0, how: 0, cv: null, nv: null, pend: [], stuck: [], half: half, size: half * 2 + 1, seed: ((x * 7 + y * 3) | 0) & 1023, moteT: 0 };
+    fields.push(F);
+    return F;
+  }
+  // 地面：三格——不會轉的圈與輻條、會轉的符文、會轉的外圈（虛線、刻度、朝內的釘）
+  function bakeField(F) {
+    var f = fx(), h = F.half, size = F.size, r = Math.round(F.r), c = takeCanvas(size * 3, size), g = ctx2(c), i, a, rs = sigilRings(r * 0.7), q = qual(), n;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, c.width, c.height);
+    g.fillStyle = GOLD[3]; f.pring(g, h, h, r); g.fillStyle = GOLD[4]; f.pring(g, h, h, r - 2); f.pring(g, h, h, Math.round(r * 0.42));
+    g.fillStyle = GOLD[2]; f.pring(g, h, h, Math.round(r * 0.7)); g.fillStyle = GOLD[4]; f.pring(g, h, h, Math.round(r * 0.7) - 2);
+    n = q === 0 ? 8 : 16;
+    for (i = 0; i < n; i++) {                            // 輻條：從內圈到中圈，一長一短
+      a = i * TAU / n; g.fillStyle = (i & 1) ? GOLD[4] : GOLD[3];
+      f.pline(g, h + Math.cos(a) * r * 0.44, h + Math.sin(a) * r * 0.44, h + Math.cos(a) * r * ((i & 1) ? 0.56 : 0.69), h + Math.sin(a) * r * ((i & 1) ? 0.56 : 0.69));
+    }
+    for (i = 0; i < 4; i++) { a = i * TAU / 4 + TAU / 8; g.fillStyle = GOLD[1]; f.pdisc(g, h + Math.cos(a) * r * 0.85, h + Math.sin(a) * r * 0.85, 2); g.fillStyle = GOLD[3]; f.pring(g, h + Math.cos(a) * r * 0.85, h + Math.sin(a) * r * 0.85, 5); }
+    g.save(); g.beginPath(); g.rect(size, 0, size, size); g.clip();                                         // 第二格：會轉的符文（整個法陣畫一次，再把圈擦掉）
+    if (f.sigil) f.sigil(g, size + h, h, r * 0.7, 0, GOLD[2], GOLD[4], F.seed, q === 0);
+    g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000000';
+    for (i = 0; i < 4; i++) if (rs[i] > 0) f.pring(g, size + h, h, rs[i]);
+    g.restore(); g.globalCompositeOperation = 'source-over';
+    var ox = size * 2 + h;                                                                                  // 第三格：外圈
+    g.fillStyle = GOLD[1]; dring(g, ox, h, r + 3, 4, 0);
+    n = q === 0 ? 12 : 24;
+    for (i = 0; i < n; i++) {
+      a = i * TAU / n;
+      if (i % 3 === 0) drawNail(g, ox + Math.cos(a) * (r - 14), h + Math.sin(a) * (r - 14), -Math.cos(a), -Math.sin(a), 9, false);      // 朝內的釘
+      else { g.fillStyle = GOLD[3]; f.pline(g, ox + Math.cos(a) * (r - 6), h + Math.sin(a) * (r - 6), ox + Math.cos(a) * (r - 1), h + Math.sin(a) * (r - 1)); }
+    }
+    F.cv = c;
+  }
+  // 一根金釘插進地面：畫進這片神域自己的那一層（之後每一幀只貼一張圖）
+  function stickNail(F, x, y) {
+    if (!F.nv) { F.nv = takeCanvas(F.size, F.size + 16); var g0 = ctx2(F.nv); g0.setTransform(1, 0, 0, 1, 0, 0); g0.globalAlpha = 1; g0.globalCompositeOperation = 'source-over'; g0.clearRect(0, 0, F.nv.width, F.nv.height); }
+    drawSpike(ctx2(F.nv), x - F.x + F.half, y - F.y + F.half + 16, 9, false, 1);
+    if (F.stuck.length < 160) F.stuck.push([x, y]);
+  }
+  // 插在神域正中央的巨錘投影（從側面看的一把立著的錘：錘頭在上、柄插進地面）
+  function godImg() {
+    if (godCv) return godCv;
+    var c = document.createElement('canvas'), g, i; c.width = 35; c.height = 58; g = ctx2(c);
+    g.fillStyle = GOLD[4]; g.fillRect(16, 18, 3, 38); g.fillStyle = GOLD[2]; g.fillRect(17, 18, 1, 38);      // 柄
+    g.fillStyle = INK; for (i = 0; i < 5; i++) g.fillRect(16, 24 + i * 7, 3, 2);
+    g.fillStyle = GOLD[3]; g.fillRect(14, 54, 7, 2); g.fillRect(12, 56, 11, 2);                              // 插進地面的地方
+    g.fillStyle = GOLD[3]; g.fillRect(1, 3, 33, 16);                                                         // 錘頭：金邊
+    g.fillStyle = INK; g.fillRect(2, 4, 31, 14);
+    for (i = 0; i < 31; i++) if (((i >> 1) & 1) === 0) { g.fillStyle = '#3a2c08'; g.fillRect(2 + i, 4 + ((i >> 2) & 1) * 7, 1, 7); }      // 黑金交織
+    g.fillStyle = GOLD[1]; g.fillRect(2, 8, 31, 1); g.fillRect(2, 13, 31, 1);                                // 兩道發光的橫條
+    g.fillStyle = GOLD[2]; g.fillRect(13, 3, 9, 16); g.fillStyle = GOLD[0]; g.fillRect(16, 6, 3, 10); g.fillStyle = '#ffffff'; g.fillRect(17, 9, 1, 4);      // 中間的金座和核
+    g.fillStyle = GOLD[2]; g.fillRect(0, 6, 2, 10); g.fillRect(33, 6, 2, 10);                                // 兩端
+    g.fillStyle = GOLD[1]; g.fillRect(16, 0, 3, 3); g.fillRect(17, -1, 1, 2);
+    return (godCv = c);
+  }
+  // ['df', 主人, 階段（1 展開、2 結束並引爆、0 消失）, x, y, 半徑, 幾秒／打中幾人, 1 = 被動觸發的]
+  function onField(e, t, ctx) {
+    var x = e[3], y = e[4], r = e[5], F, i, a, f = fx(), mine = e[1] === ctx.me;
+    if (e[2] === 1) {
+      F = fieldOf(e[1]); if (F) { F.endT = t; F.how = 0; }
+      addField(e[1], x, y, r, t, t + (e[6] || 8), e[7]);
+      addBurst(x, y, r * 0.62, 14, 3.2, (x * 17 + y * 5) | 0, 0.22);
+      flashes.push({ x: x, y: y, r: r * 0.75, t0: t, dur: 0.45 });
+      if (!ctx.quiet && seen(x, y)) {
+        for (i = 0; i < 3 && waves.length < 40; i++) waves.push({ x: x, y: y, r0: 6, r1: r + 6, age: -0.07 * i, dur: 0.4, c: i ? (i === 1 ? GOLD[2] : GOLD[4]) : GOLD[0] });
+        sparks(x, y, 70, 380, 50); shards(x, y, 22, 180); f.dust(x, y + 2, 18, r);
+        for (i = 0; i < 16; i++) { a = i * TAU / 16; pillar(x + Math.cos(a) * r * 0.97, y + Math.sin(a) * r * 0.97, rnd(26, 70), rnd(0.4, 0.8)); if (i & 1) arc(x, y - 6, x + Math.cos(a) * r * 0.8, y + Math.sin(a) * r * 0.8, 0.18, 5); }
+        f.shake(10, 0.5); f.hitstop(0.08);
+        if (PA.Audio) { PA.Audio.play('slambig', x, y, undefined, mine ? 1 : 0.7); PA.Audio.play('toll', x, y, undefined, mine ? 0.9 : 0.6); }
+      }
+      if (mine) { var D = ctx.charOfId(e[1]).domain; ctx.HUD.toast('神域展開 ' + Math.round(e[6] || 0) + ' 秒：站在裡面' + (D ? '視為「' + D.stack + '」' + D.max + ' 層' : '') + '，敵人減速、金釘不斷落下', GOLD[1]); }
+      return;
+    }
+    F = fieldOf(e[1]);
+    if (e[2] === 2) {
+      if (!ctx.quiet) impact(x, y + 3, r * 0.8, true, e[6]);                 // 和強化 C 最後那一擊同一個等級的大衝擊
+      if (F && !ctx.quiet && seen(x, y)) {
+        for (i = 0; i < F.stuck.length; i++) { var q = F.stuck[i]; pillar(q[0], q[1], rnd(24, 64), rnd(0.3, 0.6)); if (i < 50) sparks(q[0], q[1] - 3, 3, 170, 50); }      // 地上的每一根金釘都炸開
+        for (i = 0; i < 2 && waves.length < 40; i++) waves.push({ x: x, y: y, r0: r * 0.3, r1: r * (1.05 + 0.3 * i), age: -0.06 * i, dur: 0.5, c: i ? GOLD[3] : '#ffffff' });
+      }
+      if (mine && !e[6]) ctx.HUD.toast('神域結束　沒有炸到任何人', '#aab4c4');
+    }
+    if (F) { F.endT = t; F.how = e[2]; F.pend.length = 0; }
+  }
+  // ['dn', 主人, 0, 神域的 x, y, 神域的半徑, 預警秒數, 每一根的半徑, [x, y, …]]
+  function onFieldNails(e, t, ctx) {
+    var F = fieldOf(e[1]), list = e[8] || [], warn = e[6] || 0.4, r = e[7] || 14, i;
+    if (!F) F = addField(e[1], e[3], e[4], e[5], t, t + 8, 0);               // 沒看到展開（剛走進視野）：補一片，剩下的時間等快照的 gf 來對
+    for (i = 0; i + 1 < list.length; i += 2) {
+      if (warns.length < 48) warns.push({ x: list[i], y: list[i + 1], r: r, t0: t, dur: warn });
+      if (F.pend.length < 64) F.pend.push({ x: list[i], y: list[i + 1], at: t + warn, st: 0 });
+    }
+  }
+  function onLastStand(e, t, ctx) {                      // ['ls', 玩家, 生命鎖幾秒, 保存神域降到幾層]
+    var p = ctx.entOf(e[1]), s = gv(ctx.V(e[1])), mine = e[1] === ctx.me, ch = ctx.charOfId(e[1]), L = ch.laststand, i, a, f = fx();
+    s.lockEnd = t + (e[2] || 0);
+    if (p && !ctx.quiet && seen(p.x, p.y)) {
+      flashes.push({ x: p.x, y: p.y, r: 70, t0: t, dur: 0.6 });
+      for (i = 0; i < 3 && waves.length < 40; i++) waves.push({ x: p.x, y: p.y, r0: 90 - 20 * i, r1: 6, age: -0.05 * i, dur: 0.35, c: i ? GOLD[2] : '#ffffff' });      // 往身上收攏的光
+      sparks(p.x, p.y - 6, 60, 360, 70); motes(p.x, p.y, 20, 22);
+      for (i = 0; i < 12; i++) { a = i * TAU / 12; pillar(p.x + Math.cos(a) * 20, p.y + 2 + Math.sin(a) * 14, rnd(40, 90), rnd(0.5, 0.9)); arc(p.x, p.y - 4, p.x + Math.cos(a) * 34, p.y - 4 + Math.sin(a) * 26, 0.2, 5); }
+      f.number(p.x, p.y - 40, L ? L.name : '', '#ffffff', 1.8);
+      f.shake(9, 0.5); f.hitstop(0.1); f.slowmo(0.4);
+      if (PA.Audio) { PA.Audio.play('toll', p.x, p.y, undefined, 1); PA.Audio.play('charged', p.x, p.y, undefined, 1); }
+    }
+    if (mine) ctx.HUD.toast((L ? L.name : '') + '：' + Math.round(e[2]) + ' 秒內生命鎖在 1 點以上' + (ch.domain ? '　' + ch.domain.stack + '降回 ' + e[3] + ' 層' : ''), '#fff2a8');
+  }
+  // 每一幀：神域裡落下的金釘、飄起來的光點；和快照的清單對一下（中途走進視野的補上、該消失而沒收到事件的收掉）
+  function updateFields(dt, t) {
+    var gf = PA.Net && PA.Net.gf, i, j, F, w, k, p;
+    if (gf) for (i = 0; i < gf.length; i++) {
+      F = fieldOf(gf[i][0]);
+      if (!F) F = addField(gf[i][0], gf[i][1], gf[i][2], gf[i][3], t - 1, t + gf[i][4], 0);
+      F.until = t + gf[i][4]; F.seenT = t;
+    }
+    for (w = 0, i = 0; i < fields.length; i++) {
+      F = fields[i];
+      if (!F.endT && (t > F.until + 1.2 || (F.seenT && t - F.seenT > 1.2 && t - F.t0 > 1.5))) { F.endT = t; F.how = 0; F.pend.length = 0; }      // 沒收到結束的事件（離開視野）：自己收掉
+      if (F.endT && t - F.endT > 0.55) { freeField(F); continue; }
+      for (k = 0, j = 0; j < F.pend.length; j++) {
+        p = F.pend[j];
+        if (p.st === 0 && t >= p.at - 0.12) { p.st = 1; dropNail(p.x, p.y, p.at, false); }
+        if (p.st === 1 && t >= p.at + 0.3) { stickNail(F, p.x, p.y); continue; }
+        F.pend[k++] = p;
+      }
+      F.pend.length = k;
+      if (!F.endT && t - F.moteT > 0.09 && seen(F.x, F.y)) {
+        F.moteT = t;
+        var a = rnd(0, TAU), d = Math.sqrt(Math.random()) * F.r;
+        spawn(1, F.x + Math.cos(a) * d, F.y + Math.sin(a) * d, rnd(-4, 4), -rnd(16, 40), rnd(0.5, 1.1), GOLD[1 + ((Math.random() * 3) | 0)], 1);
+        if (Math.random() < 0.12) { a = rnd(0, TAU); pillar(F.x + Math.cos(a) * F.r, F.y + Math.sin(a) * F.r, rnd(14, 34), rnd(0.3, 0.6)); }
+        if (Math.random() < 0.06) { a = rnd(0, TAU); arc(F.x, F.y - 30, F.x + Math.cos(a) * rnd(20, 60), F.y + Math.sin(a) * rnd(14, 40), 0.1, 4); }
+      }
+      fields[w++] = F;
+    }
+    fields.length = w;
+    for (w = 0, i = 0; i < warns.length; i++) if (t - warns[i].t0 < warns[i].dur + 0.08) warns[w++] = warns[i];
+    warns.length = w;
+  }
+  // 地上的那一層（畫在預警和地裂的底下）：黑色的底、轉動的法陣、插在地上的金釘、每一根金釘的小預警
+  function drawFields(g, cam, t) {
+    var i, F, a, ko, x, y, h, sz, W2, k;
+    for (i = 0; i < fields.length; i++) {
+      F = fields[i];
+      if (F.x + F.r + 8 < cam.x || F.y + F.r + 8 < cam.y || F.x - F.r - 8 > cam.x + View.w || F.y - F.r - 8 > cam.y + View.h) continue;
+      if (!F.cv) bakeField(F);
+      ko = clamp01((t - F.t0) / 0.3); ko = 1 - (1 - ko) * (1 - ko);
+      a = F.endT ? clamp01(1 - (t - F.endT) / (F.how === 2 ? 0.5 : 0.3)) : 1;
+      if (!F.endT && F.until - t < 1) a *= 0.7 + 0.3 * Math.abs(Math.sin(t * 12));      // 快結束了：一閃一閃
+      x = Math.round(F.x); y = Math.round(F.y); h = F.half; sz = F.size;
+      g.globalAlpha = 0.36 * a; g.fillStyle = '#060509'; g.beginPath(); g.arc(x + 0.5, y + 0.5, F.r * ko, 0, TAU); g.fill();      // 黑色的底
+      g.globalAlpha = (0.07 + 0.03 * Math.sin(t * 2.4)) * a; g.fillStyle = GOLD[2]; g.beginPath(); g.arc(x + 0.5, y + 0.5, F.r * 0.42 * ko, 0, TAU); g.fill();
+      g.save(); g.translate(x + 0.5, y + 0.5); if (ko < 1) g.scale(ko, ko);
+      g.globalAlpha = 0.8 * a; g.drawImage(F.cv, 0, 0, sz, sz, -h - 0.5, -h - 0.5, sz, sz);
+      g.rotate(t * 0.22); g.globalAlpha = (0.5 + 0.12 * Math.sin(t * 3)) * a; g.drawImage(F.cv, sz, 0, sz, sz, -h - 0.5, -h - 0.5, sz, sz);
+      g.rotate(-t * 0.37); g.globalAlpha = 0.75 * a; g.drawImage(F.cv, sz * 2, 0, sz, sz, -h - 0.5, -h - 0.5, sz, sz);
+      g.scale(0.42, 0.42); g.rotate(-t * 0.5); g.globalAlpha = 0.7 * a; g.drawImage(F.cv, sz, 0, sz, sz, -h - 0.5, -h - 0.5, sz, sz);      // 內圈：同一張符文縮小、反著轉
+      g.restore();
+      if (F.nv) { g.globalAlpha = a; g.drawImage(F.nv, 0, 0, sz, sz + 16, x - h, y - h - 16, sz, sz + 16); }
+    }
+    for (i = 0; i < warns.length; i++) {                  // 金釘的小預警：一圈線、裡面越脹越滿
+      W2 = warns[i]; k = clamp01((t - W2.t0) / W2.dur);
+      if (W2.x + 20 < cam.x || W2.y + 20 < cam.y || W2.x - 20 > cam.x + View.w || W2.y - 20 > cam.y + View.h) continue;
+      g.globalAlpha = 0.16 + 0.3 * k; g.fillStyle = GOLD[2]; g.beginPath(); g.arc(Math.round(W2.x) + 0.5, Math.round(W2.y) + 0.5, Math.max(1, W2.r * k), 0, TAU); g.fill();
+      g.globalAlpha = k > 0.7 && (Math.floor(t * 18) & 1) ? 1 : 0.8; ringAt(g, W2.x, W2.y, W2.r, k > 0.7 ? GOLD[0] : GOLD[2]);
+    }
+    g.globalAlpha = 1;
+  }
+  // 蓋在人身上的那一層：插在神域正中央的巨錘投影（展開時從天上砸下來，結束時拔起來）
+  function drawFieldTops(g, cam, t) {
+    var i, F, c = null, age, dy, a;
+    for (i = 0; i < fields.length; i++) {
+      F = fields[i];
+      if (F.x + 20 < cam.x || F.y + 8 < cam.y || F.x - 20 > cam.x + View.w || F.y - 150 > cam.y + View.h) continue;
+      c = c || godImg(); age = t - F.t0; dy = 0; a = 0.94;
+      if (age < 0.16) dy = -Math.round((1 - age / 0.16) * 70);                                       // 砸下來
+      if (F.endT) { var ek = clamp01((t - F.endT) / 0.45); dy = -Math.round(ek * ek * 90); a = 0.94 * (1 - ek); }      // 拔起來
+      if (a <= 0) continue;
+      g.globalAlpha = a; g.drawImage(c, Math.round(F.x) - 17, Math.round(F.y) - 55 + dy);
+      g.globalCompositeOperation = 'lighter'; g.globalAlpha = a * (0.22 + 0.16 * Math.sin(t * 5)); g.drawImage(c, Math.round(F.x) - 17, Math.round(F.y) - 55 + dy);
+      g.globalCompositeOperation = 'source-over';
+    }
+    g.globalAlpha = 1;
+  }
+
   /*
    * 這個角色的特效出錯不能拖垮整個畫面（game.js 的畫面迴圈丟一次例外，那一幀後面的東西就都不畫了）：
    * 每個進入點包一層——出錯只在主控台記一次（前端煙霧測試會把它當成失敗）、回傳預設值；會畫圖的那幾個另外把畫布的狀態存起來、最後還回去。
@@ -795,6 +1221,11 @@
     swing: guard('swing', swing), smash: guard('smash', smash), impact: guard('impact', impact),
     onTelegraph: guard('onTelegraph', onTelegraph), onRift: guard('onRift', onRift), onChase: guard('onChase', onChase), onNailed: guard('onNailed', onNailed), onDomain: guard('onDomain', onDomain), onOath: guard('onOath', onOath),
     onSkill: guard('onSkill', onSkill, false, true), onHit: guard('onHit', onHit, false, false),
-    counts: function () { return { parts: parts.length, tgs: tgs.length, hails: hails.length, nails: fallen.length, rifts: rifts.length, chases: chases.length, waves: waves.length, sweeps: sweeps.length, sigs: sigs.length, pool: pool.length }; }
+    // V0.10.1
+    drawMarked: guard('drawMarked', drawMarked, true), onRelic: guard('onRelic', onRelic), onMark: guard('onMark', onMark), onMarkBurst: guard('onMarkBurst', onMarkBurst), onSlow: guard('onSlow', onSlow),
+    onVow: guard('onVow', onVow), onField: guard('onField', onField), onFieldNails: guard('onFieldNails', onFieldNails), onLastStand: guard('onLastStand', onLastStand),
+    slowed: function (v, t) { return !!(v && v.g && v.g.slowT > t); },
+    debug: { headImg: headImg, godImg: godImg, markImg: markImg, vowImg: vowImg, shackleImg: shackleImg },      // 看圖用（測試、調整外觀）
+    counts: function () { return { parts: parts.length, tgs: tgs.length, hails: hails.length, nails: fallen.length, rifts: rifts.length, chases: chases.length, waves: waves.length, sweeps: sweeps.length, sigs: sigs.length, pool: pool.length, fields: fields.length, warns: warns.length }; }
   };
 })();

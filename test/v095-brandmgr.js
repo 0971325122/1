@@ -21,7 +21,8 @@ const TICK = CFG.TICK_RATE, FL = CFG.FL, PR = CFG.PLAYER_R, DT = CFG.DT;
 const BM = CH.get('brandmgr');
 const MAUL = WEAPONS[WI.maul], SLAM = MAUL.slam;
 const DM = BM.domain, OA = BM.oath;
-const QK = BM.skills[0], EK = BM.skills[1], CK = BM.skills[2], XK = CK.evolve;
+const SK1 = CH.skillsFor(BM, null, 0);                 // V0.10.1：原本的三招變成第一套技能組（按 X 換第二套，見 test/v101-brandmgr.js）
+const QK = SK1[0], EK = SK1[1], CK = SK1[2], XK = CK.evolve;
 const mult = (n) => 1 + 0.2 * n;                       // 神域 n 層的倍率（每一層 +20%）
 
 CH.define({ id: 't_tank94', name: '測試厚血', stats: { hp: 2000 }, weapons: ['bat'] });

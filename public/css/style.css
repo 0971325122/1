@@ -195,6 +195,15 @@ html, body { margin: 0; height: 100%; background: #0c0b11; overflow: hidden; col
 #hud-brand .bar { margin-top: calc(var(--u) * 0.3); }
 #hud-oath-bar { background: linear-gradient(90deg, #b8860b, #ffd84a); width: 0; }
 #hud-brand.up { animation: brand-up 0.3s steps(2) 4; }
+/* V0.10.1：被動「約定之錘」的那一行（保存幾層、第幾階、下一次還要幾秒），和誓約／保存神域的宣告的狀態那一行 */
+#hud-brand .row.relic { margin-top: calc(var(--u) * 0.35); }
+#hud-relic-icon { width: calc(var(--u) * 1.1); height: calc(var(--u) * 1.1); image-rendering: pixelated; margin-right: 0.3em; }
+#hud-relic-note { margin-left: auto; padding-left: 0.5em; font-size: calc(var(--u) * 0.72); color: #ffe680; }
+#hud-relic-bar { background: linear-gradient(90deg, #6b4a08, #ffd84a, #fffbe0); width: 0; }
+#hud-relic.t3 b, #hud-relic.t3 #hud-relic-note { color: #fffbe0; font-weight: 700; }
+#hud-relic.up { animation: brand-up 0.3s steps(2) 4; }
+#hud-brand .row.st { margin-top: calc(var(--u) * 0.35); font-size: calc(var(--u) * 0.74); color: #ffe680; white-space: nowrap; }
+#hud-brand .row.st.lock { color: #fffbe0; font-weight: 700; }
 @keyframes brand-up { 0% { filter: brightness(1); } 50% { filter: brightness(2.2); } 100% { filter: brightness(1); } }
 /* 技能橫幅（施放技能時畫面上打出名字；角色資料的 announce）：黑底、上下兩道金線，字從中間展開。big = 最大的那一招 */
 #hud-banner { left: 50%; top: 13%; transform: translateX(-50%) scaleX(0.6); opacity: 0; pointer-events: none; text-align: center; white-space: nowrap; max-width: 96vw;

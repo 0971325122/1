@@ -358,6 +358,35 @@
  *           slamRadius / slamFull / slamDamage / slamDamageMin / slamKnockback / slamStun 落地那一擊、
  *           oathGain 發動時被動 oath 多幾層、recover 收招的硬直
  *
+ *   ---- V0.10.1（品牌經理追加的兩個被動、釘的標記、第二套技能組；伺服器邏輯一樣在 server/brandmgr.js）----
+ *   relic   被動「約定之錘」這一類（null = 沒有）：身上有被動 domain 的層數時，每隔一段時間多幾層，每滿 step 層武器升一階；死亡後重置
+ *           name、en、desc、color、stack 層數叫什麼（「保存」）、
+ *           every 每隔幾秒給一次、per 每一次給「domain 現在幾層 × 這個數字」層、max 最多幾層、step 每幾層升一階、
+ *           tiers 每一階的效果（最多 3 階，效果累加）：{ name 這一階叫什麼、note 大廳的說明、
+ *             slamWidth / slamRange / slamDamage 武器的 slam（砸地的衝擊波）寬度、長度、傷害各乘多少、
+ *             mark true = 這把武器打中的敵人被刻上「釘的標記」、always true = 每一次揮擊不論有沒有打中人都放出衝擊波 }
+ *           現在第幾階在快照的角色狀態裡（relicOfBits），層數只送給自己（me.pv）
+ *   oath 多兩個欄位：markTime「釘的標記」留幾秒、markBonus 釘子追擊釘在被標記的敵人身上時傷害多多少（0.5 = +50%）。
+ *           被標記的敵人：釘子追擊優先飛向他（打中的那個人自己有標記就釘他，不然改釘主人 leash 以內最近的一個被標記的敵人）。
+ *           有沒有被標記在快照的角色狀態裡（markOfBits，任何角色都可能被標記）
+ *   laststand  被動「保存神域的宣告」這一類（null = 沒有）：被動 domain 疊到 at 層時受到致命傷害不會死，立刻自動施放 kind 那一招，
+ *           那一招結束以前生命最少剩 1；觸發後 domain 降回 drop 層。每一條命 uses 次
+ *           name、en、desc、color、at、drop、uses、kind 自動施放哪一種技能（角色要有那一招；不看冷卻、不進冷卻）
+ *   技能 kind: 'revelation'  巨錘敲擊地面，一圈衝擊波往四周擴散：掃到的敵人受傷、大幅減速，並被刻上「釘的標記」（啟示）
+ *           cast 舉錘到敲下去幾秒（這時候範圍的預警已經顯示）、radius 衝擊波擴散到多遠、speed 擴散的速度、damage、
+ *           slow 移動速度降低多少（0.9 = −90%）、slowTime 減速幾秒、mark true = 刻上釘的標記、walls true = 牆擋得住、recover 收招的硬直
+ *   技能 kind: 'vow'  以錘抵地立誓：消耗被動 oath 的層數，一段時間內受到的傷害降低、不會被打斷，釘子追擊命中時回復生命（誓約）
+ *           cast 立誓的動作幾秒（這段時間不能動；效果從按下去的那一刻就開始）、cost 消耗幾層（不夠就不發動、不進冷卻）、duration 持續幾秒、
+ *           taken 受到的傷害倍率（0.6 = −40%）、heal 每一根釘子追擊命中時回復多少生命、recover。
+ *           「不會被打斷」= 不會被擊退、暈眩、打出硬直，釘不住，混亂和震懾也照樣放得出技能；抓取類的招式照樣抓得走
+ *   技能 kind: 'proclaim'  把巨錘插進地面，展開一片留在場上的神域（保存神域的宣告）
+ *           cast 插錘的動作幾秒（預警顯示；時間到神域才展開）、radius 神域的半徑、duration 留幾秒、slow 裡面的敵人移動速度降低多少、
+ *           stacks 自己站在裡面時被動 domain 當作幾層（離開就變回原本的層數）、
+ *           nailEvery 每隔幾秒落一波金釘、nailWarn 每一根落下以前的預警幾秒、nailRadius 每一根打多大的範圍、nailDamage、
+ *           nailMax 每一波最多對準幾個敵人（對準的是他那一刻的位置）、nailExtra 每一波另外隨機落幾根、
+ *           burstDamage 結束時神域裡的敵人各受多少、markDamage 結束時身上有自己刻的釘的標記的敵人（不管在哪裡）各受多少（標記跟著消失）、recover。
+ *           施放者死亡神域就消失、不引爆。同一個人同時只有一片（再放一次，舊的那一片先引爆）
+ *
  *   test    true = 測試用角色：預設不會出現在角色選單，也不能帶進場。要開啟：
  *           伺服器設環境變數 PA_TEST_CHARS（見 README）；單機模式在網址加 &test。
  *   retired true = 已經退役：選不到、也帶不進場，只留著讓清單的編號不變（V0.7 的「預設角色」）。
@@ -435,7 +464,14 @@
       range: 240, pick: 70, walls: true, warn: 0.45, track: true, nailRadius: 16, nailDamage: 30, pin: 1.8,
       leapTime: 0.6, landDist: 14, slamRadius: 62, slamFull: 22, slamDamage: 90, slamDamageMin: 45, slamKnockback: 380, slamStun: 0.5, recover: 0.4
     },
-    crusade: CRUSADE_DEF, sever: CRUSADE_DEF
+    crusade: CRUSADE_DEF, sever: CRUSADE_DEF,
+    // V0.10.1（品牌經理的第二套技能組）
+    revelation: { cast: 0.35, radius: 130, speed: 560, damage: 20, slow: 0.9, slowTime: 3, mark: true, walls: true, recover: 0.3 },
+    vow: { cast: 0.4, cost: 10, duration: 8, taken: 0.6, heal: 8, recover: 0.1 },
+    proclaim: {
+      cast: 0.6, radius: 150, duration: 8, slow: 0.35, stacks: 3, nailEvery: 0.45, nailWarn: 0.45, nailRadius: 15, nailDamage: 14, nailMax: 6, nailExtra: 3,
+      burstDamage: 70, markDamage: 60, recover: 0.25
+    }
   };
   var KIND_NAMES = {
     dash: '衝刺', heal: '回復', buff: '強化', blast: '範圍', collapse: '坍縮', bloodnight: '血河', hurl: '投擲', empower: '武器強化', transfuse: '換血', frenzy: '狂暴', gnaw: '啃食', onslaught: '進擊',
@@ -444,7 +480,8 @@
     rite: '召喚', blight: '風暴', doom: '即死',
     intimidate: '震懾', assault: '突襲',
     feed: '吸血', cocoon: '處刑', torrent: '血流', lash: '血鞭', pikes: '血槍',
-    verdict: '釘雨', impale: '釘刺', crusade: '衝鋒', sever: '處決'
+    verdict: '釘雨', impale: '釘刺', crusade: '衝鋒', sever: '處決',
+    revelation: '衝擊波', vow: '立誓', proclaim: '神域'
   };
   var KIND_COLORS = {
     dash: '#9fe8ff', heal: '#8fffb0', buff: '#f2c037', blast: '#ff8a3c', collapse: '#8c1220', bloodnight: '#c8102e', hurl: '#9fd8ff', empower: '#ff2a3c', transfuse: '#ff6b7a', frenzy: '#ff1f3d', gnaw: '#c8102e', onslaught: '#9fd8ff',
@@ -453,7 +490,8 @@
     rite: '#aebfae', blight: '#869e8b', doom: '#d8d2bd',
     intimidate: '#b48cff', assault: '#8a5cc8',
     feed: '#ff6b7a', cocoon: '#c8102e', torrent: '#e5484d', lash: '#ff2a3c', pikes: '#ffd0d6',
-    verdict: '#ffd84a', impale: '#ffd84a', crusade: '#ffd84a', sever: '#fff2a8'
+    verdict: '#ffd84a', impale: '#ffd84a', crusade: '#ffd84a', sever: '#fff2a8',
+    revelation: '#ffd84a', vow: '#f2c037', proclaim: '#fff2a8'
   };
   // 附屬技能（aux，按 V）的種類與預設值；被動「古老巫術」「陰影」的預設值
   var AUX_KINDS = { blink: { range: 260, minRange: 0, recover: 0.2 } };
@@ -492,6 +530,11 @@
   var DOMAIN_DEF = { start: 1, kill: 1, max: 3, damage: 0.2, attackSpeed: 0.2, move: 0.2, hp: 0.2, range: 0.2 };
   var OATH_DEF = { start: 25, max: 100, per: 10, damage: 10, delay: 0.3, interval: 0.07, leash: 420 };
   var NAIL_BIT = 1 << 20, DOMAIN_SHIFT = 21, DOMAIN_MAX = 3, OATH_SHIFT = 23, OATH_MAX = 15;
+  // V0.10.1：被動「約定之錘」這一類（relic）、「保存神域的宣告」這一類（laststand）的預設值；快照的角色狀態（第 9 欄）多用的位元：
+  //   第 17 位 = 身上有「釘的標記」（任何角色都可能被標記）、第 18 位 =「誓約」生效中、第 27~28 位 = relic 現在第幾階
+  var RELIC_DEF = { every: 10, per: 5, max: 30, step: 10 }, RELIC_TIER = { slamWidth: 1, slamRange: 1, slamDamage: 1, mark: false, always: false };
+  var LASTSTAND_DEF = { at: 3, drop: 1, uses: 1 };
+  var MARK_BIT = 1 << 17, VOW_BIT = 1 << 18, RELIC_SHIFT = 27, RELIC_MAX = 3;
   var KIND_HOLD = { collapse: true };      // 這幾種是「按住瞄準、放開施放」
   var DEATHS = { fog: { radius: 52, duration: 5, dps: 40, tick: 0.25 } };
   var DEATH_COLORS = { fog: '#0c0b12' };
@@ -1378,9 +1421,35 @@
         damage: 10,             // 每一根釘子 10 傷害（吃「保存神域」的傷害加成；盾擋不住、不暴擊、不擊退）
         delay: 0.3,             // 命中之後 0.3 秒第一根釘下去
         interval: 0.07,         // 之後每 0.07 秒一根
-        leash: 420              // 目標跑到 420 px 以外就追不到
+        leash: 420,             // 目標跑到 420 px 以外就追不到
+        markTime: 8,            // V0.10.1：「釘的標記」留 8 秒（約定之錘第 2 階的巨錘、Q「啟示」會刻上去）
+        markBonus: 0.5          //          釘子追擊釘在被標記的敵人身上：傷害 +50%，而且優先飛向被標記的敵人
       },
-      skills: [{
+      // V0.10.1 被動「約定之錘」：帶有保存神域時，每 10 秒獲得「保存神域層數 × 5」層的「保存」，最多 30 層；每 10 層巨錘升一階
+      relic: {
+        name: '約定之錘', en: 'Hammer of the Covenant', stack: '保存', color: '#ffd84a',
+        desc: '帶有「保存神域」時，每 10 秒獲得「保存神域層數 × 5」層的「保存」，最多 30 層，死亡後重置。每 10 層，巨錘的外觀和效果就提升一階。',
+        every: 10,              // 每 10 秒給一次（從出生開始算）
+        per: 5,                 // 每一次給「保存神域現在幾層 × 5」層
+        max: 30,                // 最多 30 層
+        step: 10,               // 每 10 層升一階
+        tiers: [
+          { name: '裂錘', note: '錘頭裂開，縫隙透出金光。砸地的衝擊波寬 +60%、遠 +40%。', slamWidth: 1.6, slamRange: 1.4 },
+          { name: '環釘', note: '錘頭變大，金釘環繞錘身飛轉。巨錘打中的敵人被刻上「釘的標記」8 秒。', mark: true },
+          { name: '神錘', note: '巨錘完全展開成黑金交織的巨型神錘。每次揮擊不論有沒有打中人都放出衝擊波，沿路的地面竄出金釘（衝擊波傷害 +50%）。', always: true, slamDamage: 1.5 }
+        ]
+      },
+      // V0.10.1 被動「保存神域的宣告」：保存神域 3 層時受到致命傷不會死，立刻自動施放同名技能；觸發後降回 1 層，每條命一次
+      laststand: {
+        name: '保存神域的宣告', en: 'Proclamation of the Preserved Domain', color: '#fff2a8',
+        desc: '「保存神域」3 層時受到致命傷，不會死，而是立刻自動施放同名技能（不看冷卻），神域結束以前生命鎖在 1 點以上。觸發後「保存神域」降回 1 層，每條命只有一次。',
+        at: 3,                  // 保存神域要有 3 層（自己的神域裡「視為 3 層」的不算）
+        drop: 1,                // 觸發後降回 1 層
+        uses: 1,                // 每條命 1 次
+        kind: 'proclaim'        // 自動施放哪一種技能
+      },
+      // 主動技能：兩套，按 X 切換（冷卻各算各的，層數共用）。第一套是 V0.9.5 原本的三招，第二套是 V0.10.1 追加的
+      sets: { name: '錘式', shared: false, swap: 0.3, list: [{ name: '征伐', en: 'Crusade', color: '#ffd84a', skills: [{
         // Q：「審判！」——伸手，在準心位置的小圓形範圍內降下大量金釘
         kind: 'verdict', name: '審判！', en: 'Judgment!', color: '#ffd84a',
         desc: '伸手指向準心的位置（最遠 260 px，可以隔著牆），地上先浮現金色的預警圈，0.5 秒後大量金釘從天而降：半徑 42 px 的圈裡，10 波、每波 9 傷害（一共 90，約 0.8 秒下完）。',
@@ -1468,7 +1537,54 @@
           recover: 0.6,
           icon: ['.yyyyyy.....', '.ykkkky..y..', '.ykkkky..y..', '.yyyyyy..Y..', '...yy.......', '...yy...y...', '...yy...y...', '...yy...Y...', '.w.yy.w.....', '..wyyw..w...', 'yyYwwYyyyyyy', 'Y.Y..Y.Y..Y.']
         }
-      }]
+      }] }, { name: '保存', en: 'Preservation', color: '#fff2a8', skills: [{
+        // 第二套 Q：「啟示」——巨錘敲擊地面，一圈金色衝擊波向四周擴散，使周圍所有敵人緩速 90%（3 秒），並刻上釘的標記
+        kind: 'revelation', name: '啟示', en: 'Revelation', color: '#ffd84a',
+        desc: '舉錘 0.35 秒（地上先顯示金色預警），敲擊地面：一圈金色衝擊波向四周擴散到 130 px（牆擋得住），掃到的敵人受到 20 傷害、移動速度 −90%（3 秒），並被刻上「釘的標記」8 秒。',
+        cooldown: 10,           // 冷卻秒數（從舉錘開始算）
+        cast: 0.35,             // 舉錘到敲下去 0.35 秒
+        radius: 130,            // 衝擊波擴散到 130 px
+        speed: 560,             // 擴散的速度（0.23 秒到底）
+        damage: 20,
+        slow: 0.9,              // 移動速度 −90%
+        slowTime: 3,            // 3 秒
+        mark: true,             // 刻上釘的標記
+        walls: true,            // 牆擋得住
+        recover: 0.3,
+        icon: ['.....kk.....', '....kyyk....', '....kyyk....', '.....yy.....', '.....yy.....', '.....yy.....', '..y..yy..y..', '.y...YY...y.', 'y..yyyyyy..y', 'y.y......y.y', '.y.yyyyyy.y.', '..yy....yy..']
+      }, {
+        // 第二套 E：「誓約」——以錘抵地立誓，消耗 10 層漆黑之神的加護。8 秒內受到的傷害 −40%、不會被打斷，釘子追擊命中時回復生命
+        kind: 'vow', name: '誓約', en: 'Vow', color: '#f2c037',
+        desc: '以錘抵地立誓，消耗 10 層「漆黑之神的加護」（不夠 10 層不能用）。8 秒內受到的傷害 −40%、不會被打斷（不會被擊退、暈眩、釘住、沉默），釘子追擊每命中一根回復 8 生命。',
+        cooldown: 20,           // 冷卻秒數（從立誓開始算）
+        cast: 0.4,              // 立誓的動作 0.4 秒（效果從按下去的那一刻就開始）
+        cost: 10,               // 消耗 10 層漆黑之神的加護
+        duration: 8,            // 持續 8 秒
+        taken: 0.6,             // 受到的傷害 ×0.6（−40%；固定傷害不減）
+        heal: 8,                // 每一根釘子追擊命中回復 8 生命
+        recover: 0.1,
+        icon: ['...yyyyyy...', '..y......y..', '.y..kyyk..y.', 'y...kyyk...y', 'y....yy....y', 'y....yy....y', 'y..w.yy.w..y', 'y....yy....y', '.y...yy...y.', '..y..YY..y..', '...yyyyyy...', '....Y..Y....']
+      }, {
+        // 第二套 C：「保存神域的宣告」——把巨錘插進地面，展開巨大的黑金神域 8 秒
+        kind: 'proclaim', name: '保存神域的宣告', en: 'Proclamation of the Preserved Domain', color: '#fff2a8',
+        desc: '把巨錘插進地面（0.6 秒，地上先顯示金色預警），展開半徑 150 px 的黑金神域 8 秒。神域裡的敵人移動速度 −35%，每 0.45 秒有一波金釘從天而降（對準裡面每個敵人當下的位置，另外隨機落 3 根；每根 14 傷害，落下前 0.45 秒有預警）。自己在神域裡視為「保存神域」3 層。結束時拔起巨錘，地上的金釘和敵人身上的釘的標記同時引爆：神域裡的敵人各受 70 傷害，身上有釘的標記的敵人再受 60。',
+        cooldown: 30,           // 冷卻秒數（從插錘開始算）
+        cast: 0.6,              // 插錘的動作 0.6 秒
+        radius: 150,            // 神域的半徑
+        duration: 8,            // 留 8 秒
+        slow: 0.35,             // 裡面的敵人移動速度 −35%
+        stacks: 3,              // 自己在裡面視為保存神域 3 層
+        nailEvery: 0.45,        // 每 0.45 秒一波金釘
+        nailWarn: 0.45,         // 每一根落下前預警 0.45 秒
+        nailRadius: 15,         // 每一根打半徑 15 px
+        nailDamage: 14,
+        nailMax: 6,             // 每一波最多對準 6 個敵人
+        nailExtra: 3,           // 每一波另外隨機落 3 根
+        burstDamage: 70,        // 結束時神域裡的敵人各受 70
+        markDamage: 60,         // 結束時身上有釘的標記的敵人再受 60
+        recover: 0.25,
+        icon: ['....yyyy....', '..yy....yy..', '.y..kyyk..y.', 'y...kyyk...y', 'y....yy....y', 'y.y..yy..y.y', 'y....yy....y', 'y..y.yy.y..y', '.y...YY...y.', 'YyyyyYYyyyyY', '.Y.Y.YY.Y.Y.', '............']
+      }] }] }
     }
     /*
      * 範例（拿掉註解就會多一個角色，大廳會自動出現；新角色只能加在最後）：
@@ -1521,8 +1637,14 @@
     return a;
   }
   function derive(id, over) {
-    for (var i = 0; i < CHARACTERS.length; i++) if (CHARACTERS[i].id === id) return merge(clone(CHARACTERS[i]), merge({ base: id, test: false, npc: true }, over));
+    // V0.10.1：分兩次合併——原本先把 over 併進 { base, test, npc } 再併到角色上，over 裡寫 null（拿掉那個欄位）的在第一次就不見了
+    for (var i = 0; i < CHARACTERS.length; i++) if (CHARACTERS[i].id === id) return merge(merge(clone(CHARACTERS[i]), { base: id, test: false, npc: true }), over);
     throw new Error('derive：找不到角色 ' + id);
+  }
+  // 某個角色第 gi 套技能組原本的寫法（複製一份）：Boss 只用其中一套時，拿它當固定的 Q / E / C
+  function rawSet(id, gi) {
+    for (var i = 0; i < CHARACTERS.length; i++) if (CHARACTERS[i].id === id) return clone(CHARACTERS[i].sets.list[gi].skills);
+    throw new Error('rawSet：找不到角色 ' + id);
   }
   CHARACTERS.push(
     // Boss「血宴君王」：遠近都打得到，靠吸血和血跡越打越強；兩招會抓住一個人（血繭、處決），隊友要在時間內打出足夠的傷害把人救下來
@@ -1578,13 +1700,16 @@
       resist: { name: '重甲', en: 'Heavy Plate', desc: '不會被擊退、暈眩、打出硬直；抓取類的招式打得到牠、控制不住牠。', knockback: 0, stun: 0, flinch: 0 },
       domain: { start: 1, kill: 0, max: 3, damage: 0.08, attackSpeed: 0.1, move: 0.08, hp: 0, range: 0.12 },      // 層數 = 第幾階段（見 phases 的 domain）
       oath: { start: 10, max: 50, damage: 10, delay: 0.45, interval: 0.12 },
-      skills: {
+      // V0.10.1：測試用角色追加的東西（第二套技能組、被動「約定之錘」「保存神域的宣告」）Boss 都不用——Boss 模式的規則和難度已經確認過，維持原樣。
+      // 技能照舊是固定的三格，拿測試用角色的第一套來改
+      sets: null, relic: null, laststand: null,
+      skills: merge(rawSet('brandmgr', 0), {
         0: { cooldown: 7, warn: 0.95, radius: 44, nails: 8, damage: 10, range: 300 },                              // 審判！
         1: { cooldown: 13, warn: 0.85, track: false, nailRadius: 22, pin: 1.6, leapTime: 0.9, slamRadius: 66, slamDamage: 90, slamDamageMin: 45, recover: 1,
              desc: '金釘從目標腳下刺出來——位置在發動的那一刻就固定，看到預警走開就躲得掉。釘中的人被固定 1.6 秒，隨後牠騰空躍起砸下巨錘。' },      // 釘啊，伸長吧
         2: { cooldown: 12, windup: 0.75, distance: 210, speed: 270, strikeDamage: 30, recover: 1,                    // 神之旨意及價值與吾等同在
              evolve: { cooldown: 17, pinWarn: 1, pinTime: 1.8, windup: 0.5, leapTime: 1.1, slamRadius: 115, slamDamage: 200, slamDamageMin: 90, oathGain: 10, recover: 1.4 } }      // 幾度揮落，吾將斷絕汝之誕生
-      },
+      }),
       boss: {
         epithet: '保存的使命', color: '#f2c037', dark: '#4a3a10', size: 1.25,
         brief: '貼身的重錘手，每一招出手前地上都會亮出金色預警。每過一個階段神域多一層，最後會用全場最重的一擊。',
@@ -1621,7 +1746,7 @@
   var AUX_KEY = 'V', SET_KEY = 'X';         // 附屬技能的鍵、換技能組的鍵（V0.8）
   var ULT_KEY = 'R';                        // 終結技的鍵（V0.8.1）
   var WEAPON_MAX = 3;                       // 一個角色最多幾把專屬武器（按 1 / 2 / 3 切換）
-  var ONE_PER_CHAR = { hurl: true, bloodnight: true, onslaught: true, rite: true, doom: true, assault: true };      // 這幾種技能一個角色最多一個（狀態只有一份）
+  var ONE_PER_CHAR = { hurl: true, bloodnight: true, onslaught: true, rite: true, doom: true, assault: true, vow: true, proclaim: true };      // 這幾種技能一個角色最多一個（狀態只有一份）
   function num(v, d, lo, hi) { v = typeof v === 'number' && isFinite(v) ? v : d; return Math.max(lo, Math.min(hi, v)); }
   function str(v, d) { return typeof v === 'string' && v ? v : d; }
   function color(v) { return typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : null; }
@@ -1699,6 +1824,7 @@
       pierce: null, rally: null,                                                  // V0.9.2
       overflow: null, undying: null, harvest: null, fury: null, investiture: null,      // V0.9.4
       announce: !!raw.announce, domain: null, oath: null,                         // V0.9.5
+      relic: null, laststand: null,                                               // V0.10.1
       weapons: weapons,
       weapon: weapons[0] || null,          // 第一把（進場時拿在手上；'hurl' 擲出去的就是它）
       skills: [null, null, null],          // Q / E / C；角色自己的技能是物件（kind 見上面），沿用 weapons.js 的技能是 { kind: 'weapon', ref }
@@ -1912,10 +2038,34 @@
         name: str(oa.name, '誓約'), en: str(oa.en, ''), desc: str(oa.desc, ''), color: color(oa.color) || '#f2c037', stack: str(oa.stack, '層'),
         start: Math.round(num(oa.start, OATH_DEF.start, 0, 1000)), max: Math.round(num(oa.max, OATH_DEF.max, 1, 1000)), per: Math.round(num(oa.per, OATH_DEF.per, 1, 1000)),
         damage: num(oa.damage, OATH_DEF.damage, 0, 100000), delay: num(oa.delay, OATH_DEF.delay, 0, 10), interval: num(oa.interval, OATH_DEF.interval, 0.01, 10),
-        leash: num(oa.leash, OATH_DEF.leash, 8, 100000)
+        leash: num(oa.leash, OATH_DEF.leash, 8, 100000),
+        markTime: num(oa.markTime, 8, 0.1, 600), markBonus: num(oa.markBonus, 0.5, 0, 100)      // V0.10.1：釘的標記
       };
       c.oath.start = Math.min(c.oath.start, c.oath.max);
       if (Math.floor(c.oath.max / c.oath.per) > OATH_MAX) throw new Error('角色「' + raw.id + '」的 oath 最多追擊 ' + OATH_MAX + ' 次（max ÷ per）');
+    }
+    // 被動「約定之錘」這一類（V0.10.1）：mods[第幾階] = 到那一階為止累加起來的效果（第 0 階 = 沒有）
+    var rl = raw.relic;
+    if (rl && typeof rl === 'object') {
+      if (!c.domain) throw new Error('角色「' + raw.id + '」的 relic 要搭配被動 domain（看的是它的層數）');
+      var rtiers = Array.isArray(rl.tiers) ? rl.tiers : [];
+      if (rtiers.length < 1 || rtiers.length > RELIC_MAX) throw new Error('角色「' + raw.id + '」的 relic.tiers 要有 1 ~ ' + RELIC_MAX + ' 階');
+      c.relic = {
+        name: str(rl.name, '約定'), en: str(rl.en, ''), desc: str(rl.desc, ''), color: color(rl.color) || '#ffd84a', stack: str(rl.stack, '層'),
+        every: num(rl.every, RELIC_DEF.every, 0.5, 600), per: Math.round(num(rl.per, RELIC_DEF.per, 0, 1000)),
+        max: Math.round(num(rl.max, RELIC_DEF.max, 1, 1000)), step: Math.round(num(rl.step, RELIC_DEF.step, 1, 1000)), tiers: [], mods: []
+      };
+      var racc = { slamWidth: 1, slamRange: 1, slamDamage: 1, mark: false, always: false };
+      c.relic.mods.push({ slamWidth: 1, slamRange: 1, slamDamage: 1, mark: false, always: false });
+      rtiers.forEach(function (rt, ri) {
+        rt = rt && typeof rt === 'object' ? rt : {};
+        var one = { name: str(rt.name, '第 ' + (ri + 1) + ' 階'), note: str(rt.note, ''), at: c.relic.step * (ri + 1),
+          slamWidth: num(rt.slamWidth, 1, 0.1, 20), slamRange: num(rt.slamRange, 1, 0.1, 20), slamDamage: num(rt.slamDamage, 1, 0, 100), mark: !!rt.mark, always: !!rt.always };
+        c.relic.tiers.push(one);
+        racc = { slamWidth: racc.slamWidth * one.slamWidth, slamRange: racc.slamRange * one.slamRange, slamDamage: racc.slamDamage * one.slamDamage, mark: racc.mark || one.mark, always: racc.always || one.always };
+        c.relic.mods.push(racc);
+      });
+      c.relic.max = Math.max(c.relic.max, c.relic.step * c.relic.tiers.length);
     }
     var rs0 = raw.skills;
     if (rs0 !== undefined && rs0 !== null && !Array.isArray(rs0)) throw new Error('角色「' + raw.id + '」的 skills 要是清單（照順序放進 Q / E / C）');
@@ -2030,6 +2180,21 @@
           out.hasPin = out.pinTime > 0 && out.pinRange > 0; out.hasLeap = out.leapTime > 0 && out.slamRadius > 0;
           out.strikes = Math.max(1, Math.floor(out.distance / out.speed / out.strikeEvery + 1e-6) + 1);       // 衝完整段一共揮幾錘（撞牆提早停就少幾錘）
         }
+        // V0.10.1（品牌經理的第二套技能組）
+        if (k.kind === 'revelation') {
+          out.cast = Math.min(5, out.cast); out.radius = Math.max(8, out.radius); out.speed = Math.max(40, out.speed); out.slow = Math.min(0.95, out.slow); out.slowTime = Math.min(60, out.slowTime);
+          if (out.mark && !c.oath) throw new Error('角色「' + raw.id + "」的技能 'revelation' 有 mark，要搭配被動 oath（釘的標記是給釘子追擊用的）");
+        }
+        if (k.kind === 'vow') {
+          if (!c.oath) throw new Error('角色「' + raw.id + "」的技能 'vow' 要搭配被動 oath（消耗的是它的層數）");
+          out.cast = Math.min(5, out.cast); out.cost = Math.round(Math.min(c.oath.max, out.cost)); out.duration = Math.max(0.1, Math.min(600, out.duration)); out.taken = Math.min(10, out.taken);
+        }
+        if (k.kind === 'proclaim') {
+          out.cast = Math.min(5, out.cast); out.radius = Math.max(16, Math.min(400, out.radius)); out.duration = Math.max(0.5, Math.min(120, out.duration)); out.slow = Math.min(0.95, out.slow);
+          out.stacks = c.domain ? Math.round(Math.min(c.domain.max, out.stacks)) : 0;
+          out.nailEvery = Math.max(0.1, out.nailEvery); out.nailWarn = Math.min(10, out.nailWarn); out.nailRadius = Math.max(2, out.nailRadius);
+          out.nailMax = Math.round(Math.min(16, out.nailMax)); out.nailExtra = Math.round(Math.min(16, out.nailExtra));
+        }
       } else throw new Error('角色「' + raw.id + '」的' + where + '格式不對');
       out.slot = slot; out.key = SLOT_KEYS[slot]; out.weapon = weapon || null;
       out.set = -1;                        // 第幾套技能組的（-1 = 不屬於技能組；V0.8）
@@ -2049,15 +2214,17 @@
     c.allSkills = c.skills.slice();
     c.skillSets = {};
     // 強化版（V0.9.5，技能的 evolve）：被動 domain 疊到 at 層就換成這一招。uid 接在固定的三格後面，冷卻和原本那一招記在同一格
-    (rs0 || []).forEach(function (k, slot) {
+    // V0.10.1：技能組（sets）裡的技能也可以有強化版，所以拆成一個函式——k 原本的寫法、out 整理好的那一招（已經有 uid）
+    function addEvolve(k, out, slot) {
       if (!k || typeof k !== 'object' || !k.evolve) return;
       if (typeof k.evolve !== 'object' || typeof k.evolve.kind !== 'string') throw new Error('角色「' + raw.id + '」的 ' + SLOT_KEYS[slot] + ' 的 evolve 要寫成 { at: 幾層, …技能物件 }');
       if (!c.domain) throw new Error('角色「' + raw.id + '」的技能有 evolve，要搭配被動 domain（看的是它的層數）');
       var ev = skillOf(k.evolve, slot, null);
       ev.uid = c.allSkills.length; c.allSkills.push(ev);
-      ev.cdUid = c.skills[slot].uid; ev.evolved = true; ev.baseUid = c.skills[slot].uid;
-      c.skills[slot].evolve = ev; c.skills[slot].evolveAt = Math.round(num(k.evolve.at, c.domain.max, 1, c.domain.max));
-    });
+      ev.cdUid = out.uid; ev.evolved = true; ev.baseUid = out.uid; ev.set = out.set;
+      out.evolve = ev; out.evolveAt = Math.round(num(k.evolve.at, c.domain.max, 1, c.domain.max));
+    }
+    (rs0 || []).forEach(function (k, slot) { addEvolve(k, c.skills[slot], slot); });
     c.weaponSkills = null;
     var wsk = raw.weaponSkills;
     if (wsk !== undefined && wsk !== null) {
@@ -2100,6 +2267,7 @@
           var out = skillOf(k, slot, null);
           out.uid = c.allSkills.length; c.allSkills.push(out);
           out.set = gi;
+          addEvolve(k, out, slot);                         // V0.10.1：技能組裡的強化版（冷卻和原本那一招記在同一格）
           merged[slot] = out; own[slot] = out;
         });
         so.list.push({ name: str(g.name, '第 ' + (gi + 1) + ' 套'), en: str(g.en, ''), color: color(g.color) || '#5dffc4', skills: merged, own: own });
@@ -2145,6 +2313,20 @@
       c.ult = uo;
     } else if (c.ultTier >= 0) throw new Error('角色「' + raw.id + '」的增益寫了 ult: true，但角色沒有 ult（終結技）');
     c.allSkills.forEach(function (k) { if (k && k.cdUid === undefined) k.cdUid = k.uid; });
+    // 被動「保存神域的宣告」這一類（V0.10.1）：要等技能都整理好才知道自動施放的是哪一招
+    var ls = raw.laststand;
+    if (ls && typeof ls === 'object') {
+      if (!c.domain) throw new Error('角色「' + raw.id + '」的 laststand 要搭配被動 domain（看的是它的層數）');
+      var lk = null;
+      c.allSkills.forEach(function (k) { if (k && !lk && k.kind === ls.kind) lk = k; });
+      if (!lk || lk.kind !== 'proclaim') throw new Error('角色「' + raw.id + "」的 laststand.kind 要是這個角色有的技能（目前只有 'proclaim'）");
+      c.laststand = {
+        name: str(ls.name, lk.name), en: str(ls.en, ''), desc: str(ls.desc, ''), color: color(ls.color) || '#fff2a8',
+        at: Math.round(num(ls.at, LASTSTAND_DEF.at, 1, c.domain.max)), drop: Math.round(num(ls.drop, LASTSTAND_DEF.drop, 0, c.domain.max)),
+        uses: Math.round(num(ls.uses, LASTSTAND_DEF.uses, 1, 9)), kind: lk.kind, uid: lk.uid
+      };
+      c.laststand.drop = Math.min(c.laststand.drop, c.laststand.at);
+    }
     return c;
   }
 
@@ -2373,6 +2555,19 @@
   function domainOfBits(c, bits) { return c && c.domain ? ((bits || 0) >> DOMAIN_SHIFT) & DOMAIN_MAX : 0; }
   function oathOfBits(c, bits) { return c && c.oath ? ((bits || 0) >> OATH_SHIFT) & OATH_MAX : 0; }
   function hungerOfBits(c, bits) { return c && c.hunger && !c.passive ? (bits >> HUNGER_SHIFT) & HUNGER_MAX : 0; }
+  /*
+   * V0.10.1（品牌經理追加的）：
+   *   relicTier(R, 幾層)            被動 relic 現在第幾階（0 = 還沒升階）；relicMods(R, 第幾階) 到那一階為止累加的效果
+   *   brandBits2(被標記, 誓約中, relic 第幾階) → 快照的角色狀態裡多的那幾個位元；markOfBits / vowOfBits / relicOfBits 反過來讀
+   *   evolving(c)                   這個角色有強化版的那幾招（原本那一招；固定的和技能組裡的都找）
+   */
+  function relicTier(R, stacks) { return R ? Math.max(0, Math.min(R.tiers.length, Math.floor((stacks || 0) / R.step))) : 0; }
+  function relicMods(R, tier) { return R ? R.mods[Math.max(0, Math.min(R.tiers.length, tier | 0))] : RELIC_TIER; }
+  function brandBits2(marked, vow, tier) { return (marked ? MARK_BIT : 0) | (vow ? VOW_BIT : 0) | (Math.max(0, Math.min(RELIC_MAX, tier || 0)) << RELIC_SHIFT); }
+  function markOfBits(bits) { return !!((bits || 0) & MARK_BIT); }
+  function vowOfBits(bits) { return !!((bits || 0) & VOW_BIT); }
+  function relicOfBits(c, bits) { return c && c.relic ? ((bits || 0) >> RELIC_SHIFT) & RELIC_MAX : 0; }
+  function evolving(c) { var out = [], a = allOf(c); for (var i = 0; i < a.length; i++) if (a[i] && a[i].evolve) out.push(a[i]); return out; }
 
   return {
     list: list, byId: byId, defaultId: DEFAULT_ID, baseId: 'default', base: BASE_STATS, baseLook: BASE_LOOK,
@@ -2387,6 +2582,7 @@
     hungerLevel: hungerLevel, hungerNext: hungerNext, hungerMods: hungerMods, hungerOfBits: hungerOfBits, hungerMax: HUNGER_MAX, hungerShift: HUNGER_SHIFT,
     // V0.9.5（品牌經理這一類）
     evolveOf: evolveOf, domainMods: domainMods, pursuits: pursuits, brandBits: brandBits, nailedOfBits: nailedOfBits, domainOfBits: domainOfBits, oathOfBits: oathOfBits, nailBit: NAIL_BIT,
+    relicTier: relicTier, relicMods: relicMods, brandBits2: brandBits2, markOfBits: markOfBits, vowOfBits: vowOfBits, relicOfBits: relicOfBits, evolving: evolving,      // V0.10.1
     enableTest: enableTest, allowed: allowed, visible: visible, get testEnabled() { return testOn; },
     // 執行時再加一個角色（測試用；正式的角色請直接寫在上面的清單）
     define: add

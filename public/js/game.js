@@ -1080,6 +1080,15 @@
       case 'np': if (GD) GD.onNailed(e, t, gctx(quiet)); break;                              // 被釘住
       case 'gd': if (GD) GD.onDomain(e, t, gctx(quiet)); break;                              // 保存神域的層數變了
       case 'ob': if (GD) GD.onOath(e, t, gctx(quiet)); break;                                // 漆黑之神的加護的層數變了
+      // ---- V0.10.1：約定之錘、釘的標記、啟示的緩速、誓約、被動「保存神域的宣告」、神域和裡面落下的金釘 ----
+      case 'pv': if (GD) GD.onRelic(e, t, gctx(quiet)); break;
+      case 'nm': if (GD) GD.onMark(e, t, gctx(quiet)); break;
+      case 'nmx': if (GD) GD.onMarkBurst(e, t, gctx(quiet)); break;
+      case 'sl': if (GD) GD.onSlow(e, t, gctx(quiet)); break;
+      case 'vw': if (GD) GD.onVow(e, t, gctx(quiet)); break;
+      case 'ls': if (GD) GD.onLastStand(e, t, gctx(quiet)); break;
+      case 'df': if (GD) GD.onField(e, t, gctx(quiet)); break;
+      case 'dn': if (GD && !quiet) GD.onFieldNails(e, t, gctx(quiet)); break;
       // ---------------------------------------------------------------- 狼之時刻（V0.9.2）
       case 'mu': {                                        // 被震懾（恐嚇）：['mu', 被震懾的人, 幾秒, 誰放的]
         p = posOf(id);
@@ -1920,6 +1929,9 @@
       h.tl = mm.tl || 0; h.tlName = mm.tl ? nameOf(mm.tl) : ''; h.pn = mm.pn || 0;
       // V0.9.5（品牌經理）：gd 保存神域幾層（-1 = 沒有這個被動）、ob 漆黑之神的加護幾層（-1 = 沒有）、nd 自己被釘住還剩幾秒（技能格跟混亂一樣變灰）
       h.gd = mm.gd === undefined ? -1 : mm.gd; h.ob = mm.ob === undefined ? -1 : mm.ob; h.nd = mm.nd || 0; h.fe = Math.max(h.fe, h.nd);
+      // V0.10.1：pv [「保存」幾層, 下一次還要幾秒]（null = 沒有這個被動）、vw 誓約還剩幾秒（生效中混亂、震懾都不會讓技能格變灰）、
+      //          ls [被動「保存神域的宣告」還剩幾次, 生命還鎖幾秒]、nk 自己身上的釘的標記還剩幾秒
+      h.pv = mm.pv || null; h.vw = mm.vw || 0; h.ls = mm.ls || null; h.nk = mm.nk || 0; if (h.vw > 0) h.fe = 0;
       // V0.8.1（吸血鬼）：uc 終結技（R）的冷卻（-1 = 沒有）、hb / hbm 硬血甲冑還剩多少、上限（0 = 沒有）
       h.uc = mm.uc === undefined ? -1 : mm.uc; h.hb = mm.hb || 0; h.hbm = mm.hbm || 0;
       h.skills = Net.skillsNow(); h.cds = Net.cdsNow(); h.ch = mm.ch; h.sk = mm.sk; h.ss = mm.ss === undefined ? -1 : mm.ss; h.fo = mm.fo || 0; h.th = mm.th || null; h.fb = mm.fb || 0; h.cb = mm.cb || 0;

@@ -273,6 +273,7 @@ function install(Room, T) {
     if (U && now >= v.udAt - EPS) { v.hp = Math.max(1, Math.min(v.hp, 1)); this.startUndying(v, now); return false; }
     const RL = v.chr.rally;
     if (now < v.wuUntil) return false;
+    if ((v.chr.laststand || now < v.lsUntil) && this.lastStandTry(v, now)) return false;      // V0.10.1：被動「保存神域的宣告」——處決算一次致命傷害（server/brandmgr.js）
     if (RL && v.ry < RL.uses) {
       v.ry++; v.hp = Math.max(1, Math.round(v.maxHp * RL.heal)); v.wuUntil = now + RL.invuln;
       this.events.push(['ry', v.id, v.hp, r2(RL.invuln), a ? a.id : 0]);
