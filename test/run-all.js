@@ -49,7 +49,7 @@ const SUITES = [
   ['測試用角色「品牌經理」（V0.9.5）', 'test/v095-brandmgr.js'],
   ['品牌經理追加的被動與第二套技能（V0.10.1）', 'test/v101-brandmgr.js'],
   ['Boss 模式（V0.10）', 'test/v10-boss.js'],
-  ['V0.1 原有測試（在 V0.10.1 上重跑）', 'test/run-tests.js'],
+  ['V0.1 原有測試（在 V0.10.2 上重跑）', 'test/run-tests.js'],
   ['V0.2 戰鬥', 'test/v02-combat.js'],
   ['單機模式（瀏覽器裡的伺服器與電腦對手）', 'test/solo-sim.js'],
   ['V0.2 系統', 'test/v02-systems.js'],
