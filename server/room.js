@@ -3832,8 +3832,12 @@ class Room {
         const nq = this.byId.get(e[0] === 'nl' ? e[2] : e[1]);
         return !nq || this.near(p, nq.x, nq.y, R);
       }
-      // ---- V0.10.1（品牌經理）：pv / vw / ls / sl 是以玩家為中心的事件，走最下面那一條 ----
+      // ---- V0.10.1（品牌經理）：pv / vw / sl 是以玩家為中心的事件，走最下面那一條 ----
       case 'df': case 'dn': return e[1] === p.id || this.near(p, e[3], e[4], R + e[5] + 40);     // 神域、神域裡落下的金釘：以神域的位置為準
+      case 'ls': {                                        // 被動「保存神域的宣告」觸發：Boss 的最後一搏全隊都要知道（離多遠都送）；玩家的照舊只送附近
+        const lq = this.byId.get(e[1]);
+        return e[1] === p.id || !lq || !!lq.bo || this.near(p, lq.x, lq.y, R);
+      }
       case 'nm': case 'nmx': {                            // 釘的標記：被標記的人、刻的人、附近的人
         if (e[1] === p.id || (e[0] === 'nm' ? e[3] : e[2]) === p.id) return true;
         const kq = this.byId.get(e[1]);

@@ -189,7 +189,8 @@ class BossFight {
   applyPhase(now) {
     const b = this.p, P = this.ph, M = P.minions, room = this.room;
     this.mods(b);
-    if (P.domain && b.chr.domain) room.brandGain(b, P.domain - b.gd, 2);
+    if (P.domain && b.chr.domain) room.brandGain(b, P.domain - (b.gdb || 0), 2);      // V0.10.1：改的是真正有的層數（站在自己的神域裡「視為」的不算）
+    if (P.relic && b.chr.relic && b.pv < P.relic) room.relicGain(b, P.relic - b.pv, 2);      // V0.10.1：進入這個階段時「保存」至少有幾層（巨錘升階）
     this.toSpawn = M ? M.first : 0;
     this.nextMinion = now + (M ? M.every : 0);
     if (this.brain) this.brain.rest(now, 0.6);
@@ -547,7 +548,8 @@ class BossBrain extends Bot {
       const key = k.kind + (k.grand ? '+' : '');
       if (this.allowed(k, key, now) && this.charSkillMove(k, q, dist, 0, clear, now)) list.push({ key, k, slot, set });
     };
-    if (p.chr.sets) for (let g = 0; g < 2; g++) { const s = CHARS.skillsFor(p.chr, null, g); for (let i = 0; i < 3; i++) add(s[i], i, g); }
+    // V0.10.1：技能組裡的技能也可能有強化版（品牌經理的 C）——照現在的層數換
+    if (p.chr.sets) for (let g = 0; g < 2; g++) { const s = CHARS.skillsFor(p.chr, null, g); for (let i = 0; i < 3; i++) add(s[i] && s[i].evolve ? CHARS.evolveOf(p.chr, s[i], p.gd) : s[i], i, g); }
     else { const s = room.cOf(p); for (let i = 0; i < 3; i++) add(s[i], i, -1); }
     if (this.allowed(null, 'flight', now) && dist >= 34 && dist <= p.chr.flight.range + 20 && !q.air) list.push({ key: 'flight', k: null, slot: -1, set: -1 });
     let best = null, bs = Infinity;

@@ -401,7 +401,7 @@
       if (k.stacks > 0 && c && c.domain) out.push([c.domain.stack, '自己站在神域裡視為 ' + k.stacks + ' 層（走出去就變回原本的層數；生命上限跟著變，但不會因此補血）']);
       out.push(['敵人', '在裡面移動速度 −' + num(k.slow * 100) + '%']);
       out.push(['金釘', '每 ' + num(k.nailEvery, 2) + ' 秒一波：對準裡面每個敵人當下的位置（最多 ' + k.nailMax + ' 個）、另外隨機落 ' + k.nailExtra + ' 根；預警 ' + num(k.nailWarn, 2) + ' 秒，每根半徑 ' + num(k.nailRadius) + ' px、' + num(k.nailDamage) + ' 傷害，盾擋不住']);
-      out.push(['引爆', '結束時神域裡的敵人各受 ' + num(k.burstDamage) + '；身上有釘的標記的敵人（不管在哪裡）再受 ' + num(k.markDamage) + '，標記消失']);
+      out.push(['引爆', (k.burstWarn > 0 ? '結束前 ' + num(k.burstWarn, 2) + ' 秒整片神域亮出金色預警；' : '') + '結束時神域裡的敵人各受 ' + num(k.burstDamage) + '；身上有釘的標記的敵人（不管在哪裡）再受 ' + num(k.markDamage) + '，標記消失']);
       out.push(['其他', '同時只有一片（再放一次，舊的先引爆）；自己死了神域就消失、不引爆']);
     } else if (k.kind === 'heal') {
       out.push(['回復', num(k.amount) + ' 生命' + (k.over > 0 ? '（' + num(k.over) + ' 秒內）' : '（立刻）')]);

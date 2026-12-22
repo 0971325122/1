@@ -39,7 +39,7 @@ function run(room, n, each) {
   for (let i = 0; i < n; i++) {
     for (const p of room.players.values()) if (p.in) room.onInput(p, [++p.in.seq, p.in.bits, p.in.aim, p.in.d]);
     room.step(); room.broadcast();
-    if (each) each(i);
+    if (each && each(i) === true) return;      // 回傳 true = 等到了，提早停
   }
 }
 const sec = (s) => Math.round(s * TICK);
@@ -57,6 +57,7 @@ function tap(room, p, bit, n) { p.in.bits |= bit; run(room, n || 2); p.in.bits &
 const rowOf = (p, id) => (p.snap ? p.snap.p.find((r) => r[0] === (id || p.id)) : null);
 const st = (room, p) => room.debug(p, { cmd: 'state' });
 const cs = (p, ph, uid) => ev(p, 'cs', (e) => e[1] === p.id && e[2] === ph && (uid === undefined || e[5] === uid));
+const hurt2 = (room, v, a, n) => room.damage(v, a, n, { kind: 'melee', w: WI.bat, dir: 0, kb: 0, stun: 0, x: v.x, y: v.y, nocrit: true });
 
 (async () => {
   console.log('PIXEL ARENA 測試用角色「品牌經理」追加的被動與第二套技能（V0.10.1）測試');
@@ -117,15 +118,22 @@ const cs = (p, ph, uid) => ev(p, 'cs', (e) => e[1] === p.id && e[2] === ph && (u
     assert(LS && LS.name === '保存神域的宣告' && LS.at === 3 && LS.drop === 1 && LS.uses === 1 && LS.kind === 'proclaim' && LS.uid === PK.uid, '保存神域的宣告：' + JSON.stringify(LS));
     return '約定之錘 3 階；宣告 3 層觸發';
   });
-  await test('Boss 版維持原樣：沒有第二套技能組、沒有這兩個被動，技能照舊是固定的三格加強化版；資料改成兩套之後 Boss 自己寫的數字都還在', () => {
-    assert(BOSS && BOSS.npc && !BOSS.sets && !BOSS.relic && !BOSS.laststand, 'Boss：' + JSON.stringify([!!BOSS.sets, !!BOSS.relic, !!BOSS.laststand]));
-    assert(BOSS.skills.map((k) => k && k.kind).join() === 'verdict,impale,crusade' && BOSS.skills[2].evolve.kind === 'sever', 'Boss 的技能：' + BOSS.skills.map((k) => k && k.kind));
-    assert(BOSS.skills.map((k) => k.uid).join() === '0,1,2' && BOSS.skills[2].evolve.uid === 3 && BOSS.allSkills.length === 4, 'uid：' + BOSS.allSkills.map((k) => k && k.uid));
-    assert(BOSS.skills[0].cooldown === 7 && BOSS.skills[0].warn === 0.95 && BOSS.skills[1].track === false && BOSS.skills[2].windup === 0.75 && BOSS.skills[2].evolve.slamDamage === 200, 'Boss 自己的數字');
-    assert(BOSS.skills[0].interval === QK.interval && BOSS.skills[2].strikeArc === CK.strikeArc, '沒寫的欄位照測試用角色的第一套');
-    assert(BOSS.stats.hp === 4400 && BOSS.domain.hp === 0 && BOSS.oath.start === 10 && BOSS.boss.phases.length === 3, '其他');
-    assert(CH.skillsFor(BOSS, null, 1) === BOSS.skills, '沒有第二套：' + CH.skillsFor(BOSS, null, 1).map((k) => k && k.kind));
-    return '固定三格、uid 0 ~ 3';
+  await test('Boss 版也有這兩個被動和第二套技能（使用者：「Boss 版也要加」）：原本那三招和 Boss 自己的數字都還在，傷害倍率、生命沒有動', () => {
+    assert(BOSS && BOSS.npc && BOSS.sets && BOSS.sets.shared === false && BOSS.relic && BOSS.laststand, 'Boss：' + JSON.stringify([!!BOSS.sets, !!BOSS.relic, !!BOSS.laststand]));
+    const b1 = CH.skillsFor(BOSS, null, 0), b2 = CH.skillsFor(BOSS, null, 1);
+    assert(b1.map((k) => k.kind).join() === 'verdict,impale,crusade' && b1[2].evolve.kind === 'sever' && b2.map((k) => k.kind).join() === 'revelation,vow,proclaim', 'Boss 的技能：' + b1.map((k) => k.kind) + '／' + b2.map((k) => k.kind));
+    assert(b1[0].cooldown === 7 && b1[0].warn === 0.95 && b1[1].track === false && b1[2].windup === 0.75 && b1[2].evolve.slamDamage === 200, 'Boss 原本那三招自己的數字');
+    assert(b1[0].interval === QK.interval && b1[2].strikeArc === CK.strikeArc, '沒寫的欄位照測試用角色的');
+    assert(BOSS.stats.hp === 4400 && BOSS.domain.hp === 0 && BOSS.oath.start === 10 && BOSS.boss.phases.map((p) => p.dealt).join() === '0.29,0.3,0.31', '生命、傷害倍率沒有動：' + BOSS.boss.phases.map((p) => p.dealt));
+    // 比玩家版溫和：預警久、緩速輕、神域小而短、引爆前有預警
+    assert(b2[0].cast > RK.cast && b2[0].slow < RK.slow && b2[1].taken > VK.taken && b2[2].cast > PK.cast && b2[2].radius <= PK.radius && b2[2].duration <= PK.duration && b2[2].nailWarn > PK.nailWarn && b2[2].burstWarn >= 1, 'Boss 的第二套比玩家版溫和');
+    assert(BOSS.relic.per < RL.per && BOSS.relic.tiers.length === 3 && BOSS.relic.mods[3].always && BOSS.oath.markBonus < OA.markBonus, '約定之錘累積得比較慢：每次 ×' + BOSS.relic.per);
+    const ph = BOSS.boss.phases;
+    assert(ph[0].skills.revelation && !ph[0].skills.proclaim && !ph[0].skills.vow && ph[0].relic === 0, '第一階段：多啟示');
+    assert(ph[1].skills.revelation && ph[1].skills.proclaim && !ph[1].skills.vow && ph[1].relic === BOSS.relic.step, '第二階段：多保存神域的宣告、巨錘至少第 1 階');
+    assert(ph[2].skills.revelation && ph[2].skills.proclaim && ph[2].skills.vow && ph[2].skills.sever && ph[2].relic === BOSS.relic.step * 2, '第三階段：三招都有、巨錘至少第 2 階');
+    assert(BOSS.laststand.at === ph[2].domain, '被動在第三階段（神域 ' + ph[2].domain + ' 層）才會觸發');
+    return '三個階段：' + ph.map((p) => Object.keys(p.skills).length + ' 招').join('、');
   });
 
   // ================================================================== 約定之錘
@@ -559,6 +567,122 @@ const cs = (p, ph, uid) => ev(p, 'cs', (e) => e[1] === p.id && e[2] === ph && (u
     assert(evs.some((e) => e[0] === 'st'), '有換技能組');
     assert(used.has(QK.uid) && used.has(RK.uid) && used.has(VK.uid) && used.has(PK.uid), '用過的技能（uid）：' + JSON.stringify(Array.from(used)));
     return '兩套都用了（uid ' + Array.from(used).sort((a, b) => a - b).join('、') + '）';
+  });
+
+  // ================================================================== Boss 版（Boss 模式的品牌經理）
+  group('Boss 版');
+  const MODES = require('../shared/modes.js'), BCFG = MODES.get('boss').boss;
+  const bossFight = (n) => {
+    const r = new Room('b', { mode: 'boss', map: 'ruins', boss: 'boss_brandmgr', testHooks: true, critMode: 'off', maxPlayers: 16 }), ps = [];
+    for (let i = 0; i < n; i++) { const p = join(r, '玩家' + i, { loadout: { c: 'vampire', t: null, e: {} } }); ps.push(p); }
+    run(r, 3); r.debug(ps[0], { cmd: 'boss', now: true, freeze: true }); run(r, 3);
+    assert(r.boss.state === 3, '應該在戰鬥中：' + r.boss.state);
+    return { r, ps, b: r.boss.p, F: r.boss, dbg: (d) => r.debug(ps[0], Object.assign({ cmd: 'boss' }, d || {})) };
+  };
+  const put = (r, p, x, y) => { r.debug(p, { cmd: 'reset' }); r.debug(p, { cmd: 'tp', x, y, aim: 0 }); p.in.aim = 0; p.in.bits = 0; p.invulnUntil = 0; };
+  const B1 = CH.skillsFor(BOSS, null, 0), B2 = CH.skillsFor(BOSS, null, 1), BR = B2[0], BV = B2[1], BP = B2[2];
+  await test('Boss 的巨錘跟著階段升階：第二、三階段進場時「保存」至少 ' + BOSS.boss.phases[1].relic + '、' + BOSS.boss.phases[2].relic + ' 層；平常每 ' + BOSS.relic.every + ' 秒給「神域層數 × ' + BOSS.relic.per + '」', () => {
+    const { r, ps: [A], b, dbg } = bossFight(1);
+    assert(b.chr.id === 'boss_brandmgr' && b.pv === 0 && b.gd === 1 && b.gdb === 1, '第一階段：' + [b.pv, b.gd]);
+    dbg({ phase: 1 });
+    assert(b.gd === 2 && b.pv === BOSS.boss.phases[1].relic && CH.relicTier(BOSS.relic, b.pv) === 1, '第二階段：神域 ' + b.gd + '、保存 ' + b.pv);
+    b.pvAt = r.time + 0.1; run(r, sec(0.3));
+    assert(b.pv === BOSS.boss.phases[1].relic + 2 * BOSS.relic.per, '時間到再給：' + b.pv);
+    dbg({ phase: 2 }); run(r, 1);
+    assert(b.gd === 3 && b.pv === BOSS.boss.phases[2].relic && CH.relicTier(BOSS.relic, b.pv) === 2, '第三階段：神域 ' + b.gd + '、保存 ' + b.pv);
+    assert(ev(A, 'pv', (e) => e[1] === b.id && e[4] > e[5]).length === 2 && ev(A, 'pv').length === 3, '升階的事件：' + JSON.stringify(ev(A, 'pv')));
+    assert(r.cOf(b)[2].kind === 'sever', '第三階段第一套的 C 是強化版：' + r.cOf(b)[2].kind);
+    return '保存 0 → ' + BOSS.boss.phases[1].relic + ' → ' + BOSS.boss.phases[2].relic;
+  });
+  await test('Boss 會放啟示（預警 ' + BR.cast + ' 秒，圈裡的人緩速 ' + Math.round(BR.slow * 100) + '% 並被刻上標記；走出圈外躲得掉）', () => {
+    const { r, ps: [A, C], b, F, dbg } = bossFight(2);
+    dbg({ freeze: false, rest: 99, tp: { x: 560, y: 400 } });
+    let cast = null;
+    for (let t = 0; t < 8 && !cast; t++) {
+      dbg({ tp: { x: 560, y: 400 }, rest: 99 }); b.ccd = r.zeroCcd(b);
+      put(r, A, 620, 400); put(r, C, 560 + BR.radius + 60, 400); clearAll(r);
+      dbg({ use: 'revelation', on: A.id });
+      run(r, sec(3), () => { A.hp = A.maxHp; C.hp = C.maxHp; if (!cast) cast = ev(A, 'cs', (e) => e[1] === b.id && e[2] === 1 && e[5] === BR.uid)[0] || null; return !!cast && ev(A, 'cs', (e) => e[1] === b.id && e[2] === 19).length > 0 && !!A.nmk; });
+    }
+    assert(cast, 'Boss 沒有放啟示：' + JSON.stringify(dbg()));
+    const tg = ev(A, 'tg', (e) => e[1] === b.id && e[2] === 1 && e[5] === BR.radius);
+    assert(tg.length === 1 && Math.abs(tg[0][8] - BR.cast) < 0.01 && b.gi === 1, '預警：' + JSON.stringify(tg));
+    assert(A.nmk && A.nmk.o === b.id && A.bsl && Math.abs(A.bsl.mult - (1 - BR.slow)) < 1e-6, '圈裡的人：' + JSON.stringify([!!A.nmk, A.bsl]));
+    assert(!C.nmk && !C.bsl, '圈外的人沒事');
+    return '緩速 ×' + (1 - BR.slow).toFixed(1) + '、刻上標記';
+  });
+  await test('Boss 會展開神域（' + BP.duration + ' 秒）：金釘落下前有預警、電腦隊友看得到危險區；結束前 ' + BP.burstWarn + ' 秒整片亮出預警，走出去就不會被炸到', () => {
+    const { r, ps: [A, C], b, F, dbg } = bossFight(2);
+    dbg({ freeze: false, rest: 99, phase: 1, tp: { x: 560, y: 400 } });
+    let open = null;
+    for (let t = 0; t < 8 && !open; t++) {
+      dbg({ tp: { x: 560, y: 400 }, rest: 99 }); b.ccd = r.zeroCcd(b);
+      put(r, A, 610, 400); put(r, C, 560, 460); clearAll(r);
+      dbg({ use: 'proclaim', on: A.id });
+      run(r, sec(4), () => { A.hp = A.maxHp; C.hp = C.maxHp; open = ev(A, 'df', (e) => e[1] === b.id && e[2] === 1)[0] || null; return !!open; });
+    }
+    assert(open && open[5] === BP.radius && Math.abs(open[6] - BP.duration) < 0.01 && r.fields.length === 1, 'Boss 沒有展開神域：' + JSON.stringify(dbg()));
+    assert(b.gd === BP.stacks && b.gdb === 2, 'Boss 在自己的神域裡視為 ' + b.gd + ' 層（真正 ' + b.gdb + '）');
+    dbg({ freeze: true }); clearAll(r);                   // 神域開了之後 Boss 停住（不然牠會走動、揮錘把人打出去）
+    // 甲留在裡面（固定在一個位置）、丙走出去
+    const fx = r.fields[0].x, fy = r.fields[0].y, hold = () => { A.x = fx + 40; A.y = fy; A.kvx = 0; A.kvy = 0; };
+    put(r, C, fx + BP.radius + 70, fy); hold();
+    let warned = -1, tWarn = 0;
+    run(r, sec(BP.duration - BP.burstWarn - 0.4) - 2, () => { A.hp = A.maxHp; C.hp = C.maxHp; hold(); });
+    assert(ev(A, 'dn', (e) => e[1] === b.id).length >= 3 && F.warns.length > 0, '金釘和危險區：' + ev(A, 'dn').length + ' 波、' + F.warns.length + ' 個危險區');
+    assert(Math.abs(r.slowOf(A) - (1 - BP.slow)) < 1e-6 && r.slowOf(C) === 1, '裡面的人減速：' + r.slowOf(A));
+    assert(ev(A, 'tg', (e) => e[1] === b.id && e[5] === BP.radius).length === 0, '還沒亮引爆的預警');
+    A.hp = A.maxHp; clearAll(r);
+    run(r, sec(BP.burstWarn + 0.8), () => { hold(); if (warned < 0 && ev(A, 'tg', (e) => e[1] === b.id && e[2] === 1 && e[5] === BP.radius).length) { warned = r.time; } if (!tWarn && ev(A, 'df', (e) => e[1] === b.id && e[2] === 2).length) tWarn = r.time; });
+    const tg = ev(A, 'tg', (e) => e[1] === b.id && e[2] === 1 && e[5] === BP.radius), end = ev(A, 'df', (e) => e[1] === b.id && e[2] === 2);
+    assert(tg.length === 1 && end.length === 1 && tWarn - warned > BP.burstWarn - 0.15, '引爆前的預警：' + JSON.stringify(tg) + '（提早 ' + (tWarn - warned).toFixed(2) + ' 秒）');
+    const burst = ev(A, 'hit', (e) => e[1] === A.id && e[2] === b.id && e[13] === 1 && e[7] === WC.charSkillWs2[2]);
+    assert(burst.length === 1 && burst[0][3] > 0 && burst[0][3] < A.maxHp * 0.6, '留在裡面的人被炸到（但不會一下就死）：' + JSON.stringify(burst.map((e) => e[3])) + '／' + A.maxHp);
+    assert(ev(C, 'hit', (e) => e[1] === C.id && e[13] === 1).length === 0, '走出去的人沒事');
+    assert(b.gd === 2 && r.fields.length === 0, '結束之後變回第二階段的層數：' + b.gd);
+    return '引爆 ' + burst[0][3] + '（生命 ' + A.maxHp + '）、預警提早 ' + (tWarn - warned).toFixed(1) + ' 秒';
+  });
+  await test('Boss 的被動：第三階段被打到沒血不會倒下——自動展開神域、生命鎖在 1；神域結束之後再打一下才倒下（一場一次）；前兩個階段不會觸發', () => {
+    let { r, ps: [A], b, F, dbg } = bossFight(1);
+    dbg({ phase: 2, tp: { x: 560, y: 400 } }); put(r, A, 560 + BP.radius + 80, 400); A.invulnUntil = Infinity; clearAll(r);
+    assert(b.gdb === BOSS.laststand.at && r.lastStandReady(b), '第三階段：可以觸發');
+    b.invulnUntil = 0; b.hp = 50;
+    hurt2(r, b, A, 150);
+    run(r, 2);
+    assert(b.alive && b.hp === 1 && F.state === 3, '沒有倒下：生命 ' + b.hp + '、狀態 ' + F.state);
+    const ls = ev(A, 'ls', (e) => e[1] === b.id), df = ev(A, 'df', (e) => e[1] === b.id && e[2] === 1);
+    assert(ls.length === 1 && Math.abs(ls[0][2] - BP.duration) < 0.01 && df.length === 1 && df[0][7] === 1 && r.fields.length === 1, '自動展開神域：' + JSON.stringify([ls, df]));
+    assert(b.gdb === BOSS.laststand.drop, '真正的層數降回 ' + b.gdb);
+    for (let i = 0; i < 5; i++) { b.invulnUntil = 0; hurt2(r, b, A, 150); run(r, 3); }
+    assert(b.alive && b.hp === 1 && F.state === 3, '鎖住的期間打不倒');
+    run(r, sec(BP.duration + 0.3));
+    assert(r.fields.length === 0 && b.alive && b.hp === 1 && b.gd === BOSS.laststand.drop, '神域結束：還站著、剩 1 點、神域 ' + b.gd + ' 層');
+    b.invulnUntil = 0; hurt2(r, b, A, 20); run(r, 2);
+    assert(!b.alive && F.state === 5, '再打一下就倒下：' + F.state);
+    // 前兩個階段：照常倒下
+    ({ r, ps: [A], b, F, dbg } = bossFight(1));
+    dbg({ phase: 1 }); A.invulnUntil = Infinity; b.invulnUntil = 0; b.hp = 50;
+    assert(!r.lastStandReady(b), '第二階段不會觸發');
+    hurt2(r, b, A, 150); run(r, 2);
+    assert(!b.alive && F.state === 5 && ev(A, 'ls').length === 0, '第二階段照常倒下');
+    return '撐 ' + BP.duration + ' 秒、之後一下就倒';
+  });
+  await test('Boss 會立誓約（要有 ' + (BV.cost + BOSS.oath.per) + ' 層加護）：' + BV.duration + ' 秒內受到的傷害 ×' + BV.taken, () => {
+    const { r, ps: [A, C], b, dbg } = bossFight(2);
+    dbg({ freeze: false, rest: 99, phase: 2, tp: { x: 560, y: 400 } });
+    r.oathGain(b, BV.cost + BOSS.oath.per - b.ob, 3);
+    let got = false;
+    for (let t = 0; t < 8 && !got; t++) {
+      dbg({ tp: { x: 560, y: 400 }, rest: 99 }); b.ccd = r.zeroCcd(b);
+      put(r, A, 620, 400); put(r, C, 560, 470);
+      dbg({ use: 'vow', on: A.id });
+      run(r, sec(2.5), () => { A.hp = A.maxHp; C.hp = C.maxHp; return (got = !!b.vow); });
+    }
+    assert(got && b.ob === BOSS.oath.per, 'Boss 沒有立誓：' + JSON.stringify(dbg()) + '、加護 ' + b.ob);
+    dbg({ freeze: true }); run(r, 2);
+    b.invulnUntil = 0; const h0 = b.hp; hurt2(r, b, A, 100);
+    assert(h0 - b.hp === Math.round(100 * BV.taken), '受到的傷害：' + (h0 - b.hp));
+    return '傷害 ×' + BV.taken;
   });
 
   finish();

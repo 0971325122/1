@@ -74,6 +74,7 @@
  *   ['ls', 玩家, 生命鎖幾秒, 保存神域降到幾層]                                            被動「保存神域的宣告」觸發
  *   ['df', 主人, 階段（1 展開、2 結束並引爆、0 消失）, x, y, 半徑, 展開：幾秒／結束：打中幾人, 展開：1 = 被動觸發的]   神域
  *   ['dn', 主人, 0, 神域的 x, y, 神域的半徑, 預警秒數, 每一根的半徑, [x, y, x, y, …]]        神域裡落下一波金釘
+ *   神域結束前 burstWarn 秒另外送一個 'tg'（整片神域的圓）：要引爆了
  *   'cs' 多的階段：1 發動——revelation：x、y、半徑、舉錘秒數；vow：x、y、持續秒數；proclaim：x、y、半徑、插錘秒數、1 = 被動觸發的
  *                 7 vow：層數不夠（數字 = 還差幾層；不進冷卻）   19 revelation：敲下去（x、y、半徑、擴散速度）
  * 快照給自己的：me.pv [保存幾層, 下一次還要幾秒]、me.vw 誓約還剩幾秒、me.ls [被動還剩幾次, 生命還鎖幾秒]、me.nk 自己身上的釘的標記還剩幾秒；
@@ -641,7 +642,7 @@ function install(Room, T) {
   P.openField = function (p, k, slot, now, auto) {
     for (const f0 of this.fields.slice()) if (f0.o === p.id) this.endField(f0, now, 2);
     if (!p.alive) return null;
-    const f = { o: p.id, osid: p.sid, x: p.x, y: p.y, r: k.radius, t0: now, until: now + k.duration, next: now + k.nailEvery, k, w: skillW(k, slot), slot, uid: uidOf(k, slot), auto: !!auto, tok: { chased: false }, pend: [] };
+    const f = { o: p.id, osid: p.sid, x: p.x, y: p.y, r: k.radius, t0: now, until: now + k.duration, next: now + k.nailEvery, k, w: skillW(k, slot), slot, uid: uidOf(k, slot), auto: !!auto, tok: { chased: false }, pend: [], warned: false };
     this.fields.push(f);
     this.events.push(['df', p.id, 1, r1(f.x), r1(f.y), Math.round(f.r), r2(k.duration), auto ? 1 : 0]);
     if (k.stacks > 0) { p.gdx = k.stacks; this.domainSync(p, 4, false); }      // 自己就站在正中間：視為幾層
@@ -713,7 +714,10 @@ function install(Room, T) {
           f.pend.push({ x, y, at }); list.push(Math.round(x), Math.round(y));
         }
         if (list.length) this.events.push(['dn', f.o, 0, r1(f.x), r1(f.y), Math.round(f.r), r2(k.nailWarn), Math.round(k.nailRadius), list]);
+        if (this.boss && own.bo) for (let i = 0; i + 1 < list.length; i += 2) this.boss.onWarn(TG.CIRCLE, list[i], list[i + 1], k.nailRadius, 0, 0, k.nailWarn, 0);      // Boss 的神域：電腦隊友會躲每一根金釘
       }
+      // 快結束了：整片神域亮出引爆的預警（Boss 版電腦隊友看到會往外走）
+      if (!f.warned && k.burstWarn > 0 && now >= f.until - k.burstWarn - EPS) { f.warned = true; this.telegraph(own, TG.CIRCLE, f.x, f.y, f.r, 0, 0, Math.max(0.05, f.until - now)); }
       if (now >= f.until - EPS) this.endField(f, now, 2);
     }
   };

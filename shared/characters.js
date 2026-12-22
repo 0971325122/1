@@ -384,7 +384,8 @@
  *           stacks 自己站在裡面時被動 domain 當作幾層（離開就變回原本的層數）、
  *           nailEvery 每隔幾秒落一波金釘、nailWarn 每一根落下以前的預警幾秒、nailRadius 每一根打多大的範圍、nailDamage、
  *           nailMax 每一波最多對準幾個敵人（對準的是他那一刻的位置）、nailExtra 每一波另外隨機落幾根、
- *           burstDamage 結束時神域裡的敵人各受多少、markDamage 結束時身上有自己刻的釘的標記的敵人（不管在哪裡）各受多少（標記跟著消失）、recover。
+ *           burstDamage 結束時神域裡的敵人各受多少、markDamage 結束時身上有自己刻的釘的標記的敵人（不管在哪裡）各受多少（標記跟著消失）、
+ *           burstWarn 結束前幾秒整片神域亮出引爆的金色預警（0 = 不亮）、recover。
  *           施放者死亡神域就消失、不引爆。同一個人同時只有一片（再放一次，舊的那一片先引爆）
  *
  *   test    true = 測試用角色：預設不會出現在角色選單，也不能帶進場。要開啟：
@@ -470,7 +471,7 @@
     vow: { cast: 0.4, cost: 10, duration: 8, taken: 0.6, heal: 8, recover: 0.1 },
     proclaim: {
       cast: 0.6, radius: 150, duration: 8, slow: 0.35, stacks: 3, nailEvery: 0.45, nailWarn: 0.45, nailRadius: 15, nailDamage: 14, nailMax: 6, nailExtra: 3,
-      burstDamage: 70, markDamage: 60, recover: 0.25
+      burstDamage: 70, markDamage: 60, burstWarn: 1, recover: 0.25
     }
   };
   var KIND_NAMES = {
@@ -1582,6 +1583,7 @@
         nailExtra: 3,           // 每一波另外隨機落 3 根
         burstDamage: 70,        // 結束時神域裡的敵人各受 70
         markDamage: 60,         // 結束時身上有釘的標記的敵人再受 60
+        burstWarn: 1,           // 結束前 1 秒整片神域亮出引爆的金色預警
         recover: 0.25,
         icon: ['....yyyy....', '..yy....yy..', '.y..kyyk..y.', 'y...kyyk...y', 'y....yy....y', 'y.y..yy..y.y', 'y....yy....y', 'y..y.yy.y..y', '.y...YY...y.', 'YyyyyYYyyyyY', '.Y.Y.YY.Y.Y.', '............']
       }] }] }
@@ -1618,6 +1620,7 @@
    *     taken   受到的傷害倍率        speed / attack  移動速度、攻擊速度的倍率
    *     volley  「審判！」這一類指定地點的招式同時對準幾個人（1 = 只對準目標）
    *     domain  「保存神域」換成幾層（品牌經理）
+   *     relic   進入這個階段時「保存」（被動 relic）至少有幾層（V0.10.1；不夠就補到這個數字——每過一個階段巨錘升一階）
    *     minions { char 哪一種小怪、first 進入階段時一次幾隻、n 之後每一批幾隻（每多一名玩家 +0.34）、every 每隔幾秒一批、max 這一種場上最多幾隻 }
    * 兩隻 Boss 共用的規則（人數、復活次數、時限、換階段的演出）在 shared/modes.js 的 boss。
    * ==================================================================
@@ -1640,11 +1643,6 @@
     // V0.10.1：分兩次合併——原本先把 over 併進 { base, test, npc } 再併到角色上，over 裡寫 null（拿掉那個欄位）的在第一次就不見了
     for (var i = 0; i < CHARACTERS.length; i++) if (CHARACTERS[i].id === id) return merge(merge(clone(CHARACTERS[i]), { base: id, test: false, npc: true }), over);
     throw new Error('derive：找不到角色 ' + id);
-  }
-  // 某個角色第 gi 套技能組原本的寫法（複製一份）：Boss 只用其中一套時，拿它當固定的 Q / E / C
-  function rawSet(id, gi) {
-    for (var i = 0; i < CHARACTERS.length; i++) if (CHARACTERS[i].id === id) return clone(CHARACTERS[i].sets.list[gi].skills);
-    throw new Error('rawSet：找不到角色 ' + id);
   }
   CHARACTERS.push(
     // Boss「血宴君王」：遠近都打得到，靠吸血和血跡越打越強；兩招會抓住一個人（血繭、處決），隊友要在時間內打出足夠的傷害把人救下來
@@ -1699,26 +1697,53 @@
       stats: { hp: 4400, speed: 78, hitR: 14 },
       resist: { name: '重甲', en: 'Heavy Plate', desc: '不會被擊退、暈眩、打出硬直；抓取類的招式打得到牠、控制不住牠。', knockback: 0, stun: 0, flinch: 0 },
       domain: { start: 1, kill: 0, max: 3, damage: 0.08, attackSpeed: 0.1, move: 0.08, hp: 0, range: 0.12 },      // 層數 = 第幾階段（見 phases 的 domain）
-      oath: { start: 10, max: 50, damage: 10, delay: 0.45, interval: 0.12 },
-      // V0.10.1：測試用角色追加的東西（第二套技能組、被動「約定之錘」「保存神域的宣告」）Boss 都不用——Boss 模式的規則和難度已經確認過，維持原樣。
-      // 技能照舊是固定的三格，拿測試用角色的第一套來改
-      sets: null, relic: null, laststand: null,
-      skills: merge(rawSet('brandmgr', 0), {
-        0: { cooldown: 7, warn: 0.95, radius: 44, nails: 8, damage: 10, range: 300 },                              // 審判！
-        1: { cooldown: 13, warn: 0.85, track: false, nailRadius: 22, pin: 1.6, leapTime: 0.9, slamRadius: 66, slamDamage: 90, slamDamageMin: 45, recover: 1,
-             desc: '金釘從目標腳下刺出來——位置在發動的那一刻就固定，看到預警走開就躲得掉。釘中的人被固定 1.6 秒，隨後牠騰空躍起砸下巨錘。' },      // 釘啊，伸長吧
-        2: { cooldown: 12, windup: 0.75, distance: 210, speed: 270, strikeDamage: 30, recover: 1,                    // 神之旨意及價值與吾等同在
-             evolve: { cooldown: 17, pinWarn: 1, pinTime: 1.8, windup: 0.5, leapTime: 1.1, slamRadius: 115, slamDamage: 200, slamDamageMin: 90, oathGain: 10, recover: 1.4 } }      // 幾度揮落，吾將斷絕汝之誕生
-      }),
+      oath: { start: 10, max: 50, damage: 10, delay: 0.45, interval: 0.12, markBonus: 0.2 },      // V0.10.1：釘在被標記的人身上 +20%（玩家版 +50%）
+      // V0.10.1：Boss 也有測試用角色追加的東西（使用者：「Boss 版也要加」）——被動「約定之錘」「保存神域的宣告」、釘的標記、第二套技能組。
+      // 約定之錘：「保存」累積得比玩家版慢（每 15 秒給「神域層數 × 1」），但進入第二、三階段時至少有 10、20 層（見 phases 的 relic）——
+      // 所以每過一個階段巨錘升一階，第三階段拖太久會升到最後一階「神錘」。三階的效果比玩家版弱一點
+      relic: {
+        every: 15, per: 1,
+        tiers: {
+          0: { note: '錘頭裂開，縫隙透出金光。砸地的衝擊波寬 +40%、遠 +30%。', slamWidth: 1.4, slamRange: 1.3 },
+          2: { note: '巨錘完全展開成黑金交織的巨型神錘。每次揮擊不論有沒有打中人都放出衝擊波。', slamDamage: 1 }
+        }
+      },
+      // 保存神域的宣告（被動）：第三階段（神域 3 層）被打到沒血的時候不會倒下——自動展開神域，神域結束以前生命鎖在 1。撐過那幾秒再補一下才算打倒
+      laststand: { desc: '第三階段被打到沒有生命時不會倒下，而是立刻展開神域：神域結束以前生命鎖在 1 點。撐過去、再打牠一下才算打倒。一場一次。' },
+      sets: {
+        swap: 0.1,
+        list: {
+          0: { skills: {
+            0: { cooldown: 7, warn: 0.95, radius: 44, nails: 8, damage: 10, range: 300 },                              // 審判！
+            1: { cooldown: 13, warn: 0.85, track: false, nailRadius: 22, pin: 1.6, leapTime: 0.9, slamRadius: 66, slamDamage: 90, slamDamageMin: 45, recover: 1,
+                 desc: '金釘從目標腳下刺出來——位置在發動的那一刻就固定，看到預警走開就躲得掉。釘中的人被固定 1.6 秒，隨後牠騰空躍起砸下巨錘。' },      // 釘啊，伸長吧
+            2: { cooldown: 12, windup: 0.75, distance: 210, speed: 270, strikeDamage: 30, recover: 1,                    // 神之旨意及價值與吾等同在
+                 evolve: { cooldown: 17, pinWarn: 1, pinTime: 1.8, windup: 0.5, leapTime: 1.1, slamRadius: 115, slamDamage: 200, slamDamageMin: 90, oathGain: 10, recover: 1.4 } }      // 幾度揮落，吾將斷絕汝之誕生
+          } },
+          1: { skills: {
+            // 啟示：舉錘比較久（看到預警來得及走出圈外），緩速比玩家版輕（被緩速 90% 就躲不掉下一招了）
+            0: { cooldown: 16, cast: 0.9, radius: 120, speed: 420, damage: 30, slow: 0.4, slowTime: 2, recover: 0.9,
+                 desc: '舉錘 0.9 秒（地上先亮出金色預警），敲擊地面：一圈衝擊波擴散到 120 px。掃到的人受傷、移動速度 −40%（2 秒），並被刻上「釘的標記」。看到預警走出圈外就躲得掉。' },
+            // 誓約：要有 20 層加護才會用（第三階段放過「幾度揮落」之後），減傷比玩家版少、時間短
+            1: { cooldown: 32, cast: 0.6, cost: 10, duration: 5, taken: 0.8, heal: 30, recover: 0.6,
+                 desc: '以錘抵地立誓，消耗 10 層「漆黑之神的加護」。5 秒內受到的傷害 −20%，釘子追擊每命中一根回復 30 生命。' },
+            // 保存神域的宣告：插錘比較久、神域小一點短一點；金釘落得慢、預警久；結束前 1.5 秒整片亮出引爆的預警——走出去就沒事
+            2: { cooldown: 42, cast: 1.1, radius: 130, duration: 6, slow: 0.15, nailEvery: 0.7, nailWarn: 0.85, nailRadius: 16, nailDamage: 24, nailMax: 3, nailExtra: 2,
+                 burstDamage: 60, markDamage: 40, burstWarn: 1.5, recover: 1,
+                 desc: '把巨錘插進地面（1.1 秒，地上先亮出金色預警），展開半徑 130 px 的神域 6 秒：裡面的人移動速度 −15%，每 0.7 秒一波金釘對準裡面最多 3 個人腳下（落下前 0.85 秒有預警，走開就躲得掉）。結束前 1.5 秒整片神域亮出預警，接著引爆——走出神域就沒事；身上有釘的標記的人不管在哪裡都會被炸到。' }
+          } }
+        }
+      },
       boss: {
         epithet: '保存的使命', color: '#f2c037', dark: '#4a3a10', size: 1.25,
-        brief: '貼身的重錘手，每一招出手前地上都會亮出金色預警。每過一個階段神域多一層，最後會用全場最重的一擊。',
-        tips: ['金色預警亮起來就走開，放完招牠會停一下，那是反擊的時機', '揮錘落空會砸出往前的衝擊波，別站在牠正前方', '第三階段先降一排釘子再衝鋒，被釘住就躲不掉後面的重擊'],
+        brief: '貼身的重錘手，每一招出手前地上都會亮出金色預警。每過一個階段神域多一層、巨錘升一階，最後會用全場最重的一擊；打到沒血還會展開神域撐最後一次。',
+        tips: ['金色預警亮起來就走開，放完招牠會停一下，那是反擊的時機', '揮錘落空會砸出往前的衝擊波，別站在牠正前方', '第三階段先降一排釘子再衝鋒，被釘住就躲不掉後面的重擊',
+          '牠展開神域的時候往外走：裡面金釘不斷落下，結束時整片引爆', '最後牠不會馬上倒下——撐過神域的那幾秒，再補一下'],
         phases: [
-          { at: 1, name: '宣告', line: '本品牌，不接受退貨。', skills: ['verdict', 'crusade'], gap: [2.2, 3.4], dealt: 0.29, speed: 1, attack: 0.6, volley: 1, domain: 1 },
-          { at: 0.66, name: '保存', line: '保存。一切，都將被保存。', skills: ['verdict', 'crusade', 'impale'], gap: [1.8, 2.8], dealt: 0.3, speed: 1.02, attack: 0.62, volley: 2, domain: 2,
+          { at: 1, name: '宣告', line: '本品牌，不接受退貨。', skills: ['verdict', 'crusade', 'revelation'], gap: [2.2, 3.4], dealt: 0.29, speed: 1, attack: 0.6, volley: 1, domain: 1 },
+          { at: 0.66, name: '保存', line: '保存。一切，都將被保存。', skills: ['verdict', 'crusade', 'impale', 'revelation', 'proclaim'], gap: [1.8, 2.8], dealt: 0.3, speed: 1.02, attack: 0.62, volley: 2, domain: 2, relic: 10,
             minions: { char: 'nailsworn', first: 2, n: 1, every: 18, max: 3 } },
-          { at: 0.33, name: '斷絕', line: '那麼，由我親手落下最後一釘。', skills: ['verdict', 'impale', 'sever'], gap: [1.4, 2.2], dealt: 0.31, speed: 1.04, attack: 0.65, volley: 3, domain: 3,
+          { at: 0.33, name: '斷絕', line: '那麼，由我親手落下最後一釘。', skills: ['verdict', 'impale', 'sever', 'crusade', 'revelation', 'proclaim', 'vow'], gap: [1.4, 2.2], dealt: 0.31, speed: 1.04, attack: 0.65, volley: 3, domain: 3, relic: 20,
             minions: { char: 'nailsworn', first: 2, n: 2, every: 16, max: 5 } }
         ]
       }
@@ -1775,7 +1800,7 @@
         at: i === 0 ? 1 : num(p.at, 0.5, 0, 1), name: str(p.name, '第 ' + (i + 1) + ' 階段'), line: str(p.line, ''), skills: sk,
         gap: [num(g[0], 1.5, 0, 60), Math.max(num(g[0], 1.5, 0, 60), num(g[1], 2.5, 0, 60))],
         dealt: num(p.dealt, 0.5, 0, 100), taken: num(p.taken, 1, 0, 10), speed: num(p.speed, 1, 0.1, 5), attack: num(p.attack, 1, 0.1, 10),
-        volley: Math.round(num(p.volley, 1, 1, 16)), domain: p.domain === undefined ? 0 : Math.round(num(p.domain, 0, 0, DOMAIN_MAX)),
+        volley: Math.round(num(p.volley, 1, 1, 16)), domain: p.domain === undefined ? 0 : Math.round(num(p.domain, 0, 0, DOMAIN_MAX)), relic: Math.round(num(p.relic, 0, 0, 1000)),
         minions: m && typeof m === 'object' && idStr(m.char) ? { char: m.char, first: Math.round(num(m.first, 2, 0, 30)), n: num(m.n, 1, 0, 30), every: num(m.every, 15, 1, 600), max: Math.round(num(m.max, 4, 0, 30)) } : null
       });
       if (i && out.phases[i].at >= out.phases[i - 1].at) throw new Error('Boss「' + raw.id + '」的 phases 要照 at 從大到小寫');
@@ -2193,7 +2218,7 @@
           out.cast = Math.min(5, out.cast); out.radius = Math.max(16, Math.min(400, out.radius)); out.duration = Math.max(0.5, Math.min(120, out.duration)); out.slow = Math.min(0.95, out.slow);
           out.stacks = c.domain ? Math.round(Math.min(c.domain.max, out.stacks)) : 0;
           out.nailEvery = Math.max(0.1, out.nailEvery); out.nailWarn = Math.min(10, out.nailWarn); out.nailRadius = Math.max(2, out.nailRadius);
-          out.nailMax = Math.round(Math.min(16, out.nailMax)); out.nailExtra = Math.round(Math.min(16, out.nailExtra));
+          out.nailMax = Math.round(Math.min(16, out.nailMax)); out.nailExtra = Math.round(Math.min(16, out.nailExtra)); out.burstWarn = Math.min(out.duration, out.burstWarn);
         }
       } else throw new Error('角色「' + raw.id + '」的' + where + '格式不對');
       out.slot = slot; out.key = SLOT_KEYS[slot]; out.weapon = weapon || null;

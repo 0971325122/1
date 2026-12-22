@@ -992,9 +992,11 @@ function runBoss(id) {
   room.damage(m, room.boss.p, 9999, { kind: 'melee', w: m.w, dir: 0, kb: 0, stun: 0, x: m.x, y: m.y }); P.secs(1);
   check('復活次數用完：死亡畫面寫「看隊友打完」', !m.alive && P.$('hud-death-count').textContent.indexOf('隊友') >= 0, P.$('hud-death-count').textContent);
   const boss = room.boss.p;
-  P.run(240, () => { if (room.boss.state !== 3) return; boss.udAt = Infinity; boss.ud = null; boss.invulnUntil = 0; boss.hp = Math.min(boss.hp, 40); room.damage(boss, P.bots().find((b) => !b.zb) || m, 90, { kind: 'melee', w: m.w, dir: 0, kb: 0, stun: 0, x: boss.x, y: boss.y }); });
+  // V0.10.1：品牌經理被打到沒血會先展開神域撐幾秒（被動「保存神域的宣告」），所以要打久一點
+  P.run(620, () => { if (room.boss.state !== 3) return; boss.udAt = Infinity; boss.ud = null; boss.invulnUntil = 0; boss.hp = Math.min(boss.hp, 40); room.damage(boss, P.bots().find((b) => !b.zb) || m, 90, { kind: 'melee', w: m.w, dir: 0, kb: 0, stun: 0, x: boss.x, y: boss.y }); });
   P.secs(1);
-  const rows = P.$('hud-end-list').children;
+  const rows = P.$('hud-end-list').children, lastStand = P.evlog.filter((e) => e[0] === 'ls' && e[1] === boss.id).length;      // 整場算（前面打三個階段的時候電腦隊友可能已經把牠打到觸發了）
+  if (boss.chr.laststand) check('Boss 的最後一搏：被打到沒血先展開神域撐住（一場一次），撐過去才倒下', lastStand === 1 && errors.length === errs0, err() || ('觸發 ' + lastStand + ' 次'));
   check('打倒 Boss：結算寫「打倒了…」、有傷害欄，血條收起來', Net.match.state === 2 && P.$('hud-end-title').textContent.indexOf('打倒了' + c.name) >= 0 && rows.length > 1 && rows[0].children.length === 5 && hidden('hud-boss'), P.$('hud-end-title').textContent + '；' + P.$('hud-end-sub').textContent);
   check('Boss 模式這一段全程沒有出錯', errors.length === errs0, err());
   return P;

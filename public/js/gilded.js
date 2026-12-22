@@ -1123,6 +1123,7 @@
       if (PA.Audio) { PA.Audio.play('toll', p.x, p.y, undefined, 1); PA.Audio.play('charged', p.x, p.y, undefined, 1); }
     }
     if (mine) ctx.HUD.toast((L ? L.name : '') + '：' + Math.round(e[2]) + ' 秒內生命鎖在 1 點以上' + (ch.domain ? '　' + ch.domain.stack + '降回 ' + e[3] + ' 層' : ''), '#fff2a8');
+    else if (ch.boss && !ctx.quiet) ctx.HUD.toast(ch.name + '還沒倒下！撐過神域的 ' + Math.round(e[2]) + ' 秒，再補一下', '#fff2a8');      // Boss 的最後一搏：全隊都看得到
   }
   // 每一幀：神域裡落下的金釘、飄起來的光點；和快照的清單對一下（中途走進視野的補上、該消失而沒收到事件的收掉）
   function updateFields(dt, t) {
