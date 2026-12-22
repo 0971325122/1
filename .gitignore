@@ -5,3 +5,5 @@ test-output/
 npm-debug.log*
 .DS_Store
 dist/
+# 劇本的製作資料只留在本機
+docs/private/

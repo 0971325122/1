@@ -74,6 +74,8 @@
   // V0.11（杜拉罕）：騎在馬上（自己那一列的第 9 欄）移動速度乘上騎乘的倍率；被破防的期間盾舉不起來（伺服器在 me.gk 送還剩幾秒）
   function rideMove() { var ch = Net.char; return ch && ch.mount && Net.mine && PA.CHARACTERS.mountedOfBits(Net.mine[8] || 0) ? ch.mount.moveMult : 1; }
   function guardBroken() { return !!(Net.me && Net.me.gk > 0); }
+  // V0.13（劇本）：按鍵過濾、能不能動、移動速度的倍率由 public/js/story.js 照伺服器給的 sy 算（和 server/story.js 的 gate、moveMult 同一套規則）
+  function drama() { var D = PA.Story; return D && D.on ? D : null; }
   // V0.12（魅魔這一類）：自己的被動 craving 現在第幾階——伺服器給自己的 me.cv[0]，還沒送到就看快照 sx 清單裡自己的位元（沒有這個被動 = 0）
   function stageNow() {
     var mm = Net.me;
@@ -139,6 +141,7 @@
     Net.zones = []; Net.links = []; Net.stains = []; Net.bo = null; Net.bd = null;
     Net.gf = null;
     Net.sx = {}; Net.pits = [];                           // V0.12：魅魔這一類的狀態位元、場上的深淵
+    Net.sy = null;                                        // V0.13：劇本給自己的那一份
     snaps = []; base = null; pending = []; seq = 0; errX = errY = 0; switchAt = -1e9; wInit = false;
     pred.st = (Net.eq && Net.eq.stMax) || CFG.STAMINA_MAX; pred.ex = 0; pred.moving = false; pred.sprinting = false;
   }
@@ -148,6 +151,7 @@
     Net.myId = res.id; Net.room = res.room; Net.myName = res.name; Net.maxPlayers = res.max;
     Net.modeId = res.mode || 'ffa'; Net.mode = PA.MODES.get(Net.modeId) || PA.MODES.get('ffa');
     Net.legacy = !!res.legacy; Net.free = !!res.free;
+    Net.story = res.story && typeof res.story === 'object' ? res.story : null;      // V0.13：劇本模式的房間 { script, seats, code }
     Net.loadout = res.loadout || null;
     Net.skills = Array.isArray(res.skills) ? res.skills.slice(0, 3) : [null, null, null];      // Q / E / C 裡沿用武器技能的格子（其他格看角色）
     Net.slots = Array.isArray(res.slots) ? res.slots.slice() : null;
@@ -168,6 +172,7 @@
     if (typeof o.mode === 'string' && o.mode) d.mode = o.mode;
     if (typeof o.map === 'string' && o.map) d.map = o.map;
     if (typeof o.boss === 'string' && o.boss) d.boss = o.boss;              // Boss 模式（V0.10）打哪一隻；不送 = 隨機
+    if (o.story && typeof o.story === 'object') d.story = o.story;          // 劇本模式（V0.13）：{ script, seats, code, at, docs }
     if (o.loadout && typeof o.loadout === 'object') d.loadout = o.loadout;
     if (typeof o.slot === 'number' && o.slot === Math.floor(o.slot)) d.slot = o.slot;
     if (resume) d.resume = resume;
@@ -239,6 +244,7 @@
     match: { state: 0, left: -1, round: 0 },
     bo: null, bd: null,                   // Boss 模式（V0.10）：bo 狀態（格式見 server/boss.js 開頭）、bd 每個人打了 Boss 多少傷害 { 編號: 傷害 }
     zw: null,                             // 喪屍模式的波次（V0.9，見 onSnapshot）
+    story: null, sy: null,                // 劇本模式（V0.13）：這個房間 { script, seats, code }、伺服器給自己的那一份
     roster: {},                           // id -> {id, name, kills, deaths, gone, ch(角色編號)}
     me: null,                             // 最新快照裡只給自己的資料
     mine: null,                           // 最新快照裡自己的那一列
@@ -343,7 +349,7 @@
       cb = cb || function () {};
       if (!online()) { cb({ ok: false, error: '尚未連上伺服器' }); return; }
       Net.kickMsg = '';
-      var o = { name: String(opts.name || ''), mode: opts.mode, boss: opts.boss, map: opts.map, loadout: opts.loadout, slot: opts.slot };
+      var o = { name: String(opts.name || ''), mode: opts.mode, boss: opts.boss, map: opts.map, loadout: opts.loadout, slot: opts.slot, story: opts.story };
       request('join', joinPayload(o, null), true, function (res) {
         if (res.ok) { lastJoin = o; applyJoin(res); }
         else if (!res.error) res.error = '加入失敗';
@@ -419,6 +425,7 @@
     },
     reload: function () { if (Net.joined && online()) socket.emit('r'); },
     use: function () { if (Net.joined && online()) socket.emit('u'); },
+    sendStory: function (d) { if (Net.joined && online()) socket.emit('y', d); },          // 劇本（V0.13）：['next', 第幾句]、['close']、['alone']
 
     // 每個固定步長呼叫一次：送出輸入，並立刻在本機預測移動（規則和伺服器的 modsOf / stepPlayer 一樣）
     // dist：準心離自己多遠（像素）。全員——處刑！的落點用，其他時候伺服器不看。
@@ -427,6 +434,7 @@
       seq++;
       aim = Math.round(aim * 1000) / 1000;
       dist = Math.max(0, Math.min(2000, Math.round(dist || 0)));
+      var dm = drama(); if (dm) bits = dm.gate(bits);
       socket.emit('i', [seq, bits, aim, dist]);
       var alive = !!(Net.mine && (Net.mine[6] & FL.ALIVE)) && Net.match.state !== 2;      // 結算畫面：伺服器不移動任何人
       var m = { mult: 0, canSprint: false };
@@ -437,7 +445,7 @@
           steady: !!(bits & IN.ALT), swinging: swing, act: actOf(Net.mine), stunned: stun,
           frozen: carried(Net.mine) || nailed(Net.mine),
           flinch: (f & FL.FLINCH) ? CFG.FLINCH_MULT : 0,
-          eqMove: Net.eq.moveMult * buffMove(f) * passMove() * chillMove() * hungerMove() * domainMove() * rideMove(),
+          eqMove: Net.eq.moveMult * buffMove(f) * passMove() * chillMove() * hungerMove() * domainMove() * rideMove() * (dm ? dm.speed() : 1),
           holdMove: holdMove(actOf(Net.mine)),
           rush: rush
         });
@@ -461,7 +469,7 @@
       for (i = 0; i < last.p.length; i++) {
         var L = last.p[i], id = L[0];
         if (id === Net.myId) {
-          var lock = aimLocked(L);                                                        // 伺服器鎖定方向的期間用伺服器的角度
+          var dm = drama(), lock = aimLocked(L) || (!!dm && dm.frozen());                  // 伺服器鎖定方向的期間用伺服器的角度
           // sx / sy：陰影的位置（V0.8；陰影不在就是 null）
           out.push({ id: id, x: pred.x + errX, y: pred.y + errY, aim: lock ? L[3] : localAim, hp: L[4], w: localW, fl: L[6], act: actOf(L), alive: !!(L[6] & FL.ALIVE), me: true, ch: charIdx(id), ps: L[8] || 0,
             sx: L.length > 10 ? L[9] : null, sy: L.length > 10 ? L[10] : null, lx: Net.sx[id] || 0 });      // lx：魅魔這一類的狀態位元（V0.12）
@@ -556,6 +564,10 @@
     Net.zw = Array.isArray(s.zw) ? s.zw : null;
     Net.gf = Array.isArray(s.gf) ? s.gf : null;            // V0.10.1：場上的神域（保存神域的宣告）[[主人, x, y, 半徑, 還剩幾秒], …]；有才送
     Net.bo = Array.isArray(s.bo) ? s.bo : null;
+    if (s.sy && typeof s.sy === 'object') {                // V0.13：劇本給自己的那一份（有變才送；格式見 server/story.js 開頭）。門開關了，移動預測用的地圖要跟著換
+      Net.sy = s.sy; if (PA.MAP.setDoorBits) PA.MAP.setDoorBits(s.sy.dr || 0);
+      if (drama()) PA.Story.sync(s.sy);
+    }
     // V0.12：sx = 每個人身上魅魔這一類的狀態位元（只列不是 0 的人，每一次都送；沒送 = 大家都是 0）、ab = 場上的深淵（有才送，每一次都送）
     var sxm = {};
     if (Array.isArray(s.sx)) for (i = 0; i < s.sx.length; i++) sxm[s.sx[i][0]] = s.sx[i][1] | 0;

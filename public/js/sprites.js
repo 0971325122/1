@@ -1793,6 +1793,7 @@
     },
     mapLayer: function (map) {
       map = map || PA.MAP;
+      if (map.theme === 'pass' && PA.Frontier) return PA.Frontier.layer(map);      // V0.13：劇本的地圖自己畫（frontier.js）
       var key = map.id || 'ruins';
       if (!layerCache[key] || layerCache[key].src !== map) layerCache[key] = { src: map, canvas: buildMapLayer(map) };
       return layerCache[key].canvas;

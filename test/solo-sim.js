@@ -109,7 +109,7 @@ function killsOf(room) { let k = 0; for (const p of room.players.values()) k += 
     assert(MAPS.order.includes(o.res.map), '地圖不在清單裡：' + o.res.map);
     for (const mode of MODES.order) {
       const p = open({ bots: 1 }, { mode, map: 'base' });
-      assert(p.res.ok && p.res.mode === mode && p.res.map === 'base', mode + ' 加入失敗');
+      assert(p.res.ok && p.res.mode === mode && p.res.map === (MODES.list[mode].story ? 'pass' : 'base'), mode + ' 加入失敗');      // 劇本（V0.13）有自己的地圖
     }
     return MODES.order.length + ' 種模式都能開，亂填的地圖改成 ' + o.res.map;
   });

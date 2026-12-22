@@ -23,6 +23,7 @@ const MODES = require('../shared/modes.js');
 const MAPS = require('../shared/maps.js');
 const { Loadout } = require('../shared/weapons.js');
 const { Room } = require('./room.js');
+const { cleanOptions: cleanStory } = require('./story.js');
 const Bots = require('./bots.js');
 
 const BOT_COUNTS = [1, 3, 5, 7, 11, 15];
@@ -194,6 +195,7 @@ class LocalServer {
         case 'w': if (c.player && this.room) this.room.onSwitch(c.player, data); return;
         case 'r': if (c.player && this.room) this.room.onReload(c.player); return;
         case 'u': if (c.player && this.room) this.room.onUse(c.player); return;
+        case 'y': if (c.player && this.room && this.room.story) this.room.story.onMessage(c.player, data); return;      // V0.13 劇本
         case 'pg': return;                    // 不回應延遲測量：單機沒有網路延遲，畫面也就不顯示延遲
         default: return;
       }
@@ -223,7 +225,8 @@ class LocalServer {
     // 單機設定也可以跟著加入一起送（solo.js 會帶上），不送就用目前的設定
     if (data.solo && typeof data.solo === 'object') this.configure(data.solo);
 
-    const room = new Room('solo' + (this.roomSeq++), { maxPlayers: MAX_PLAYERS, mode, map: mapId, boss: data.boss, hooks: {} });   // 每一場一個新編號：舊的重連金鑰不會接到新的一場
+    const story = MODES.get(mode).story ? Object.assign(cleanStory(data.story), { seats: 1 }) : null;      // V0.13：單機的劇本只有自己一個人，沒有電腦對手
+    const room = new Room('solo' + (this.roomSeq++), { maxPlayers: story ? 1 : MAX_PLAYERS, mode, map: mapId, boss: data.boss, story, hooks: {} });   // 每一場一個新編號：舊的重連金鑰不會接到新的一場
     room.solo = { bots: this.botCount, level: this.level };
     this.room = room; this.brains = [];
     const loadout = Loadout.normalize(data.loadout && typeof data.loadout === 'object' ? data.loadout : null, { testChars: !!data.tk });
@@ -231,7 +234,7 @@ class LocalServer {
     const p = room.addPlayer(c.sock.peer, name, { loadout, pid: null, rk });
     if (!p) { this.closeRoom(); fn({ ok: false, error: '建立對戰失敗' }); return; }
     c.player = p;
-    this.addBots(this.botCount);
+    if (!story) this.addBots(this.botCount);
     fn(Object.assign({ ok: true, id: p.id, room: room.id, name, max: room.maxPlayers, tick: room.tick, tickRate: CFG.TICK_RATE,
       version: CFG.VERSION, rk, solo: { bots: this.brains.length, level: this.level } }, room.info(p)));
   }

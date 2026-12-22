@@ -719,7 +719,7 @@ function trackItems(bot) {
     });
 
     await test('武器輪替已經拿掉（V0.7，和角色系統衝突）：模式清單沒有它，送舊的模式代號會進自由混戰房', async () => {
-      assert(!MODES.list.rotation && MODES.order.indexOf('rotation') < 0 && eq(MODES.order, ['ffa', 'timed', 'melee', 'highdmg', 'zombie', 'boss']), '模式清單不對：' + J(MODES.order));
+      assert(!MODES.list.rotation && MODES.order.indexOf('rotation') < 0 && eq(MODES.order, ['ffa', 'timed', 'melee', 'highdmg', 'zombie', 'boss', 'story']), '模式清單不對：' + J(MODES.order));
       const R = mk('輪替', port);
       try {
         const r = await R.join({ mode: 'rotation', loadout: lo() });

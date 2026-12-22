@@ -110,6 +110,9 @@
   // 這位玩家的「超速進擊」設定（盾擊的時間、距離）；角色沒有就用預設值
   var BASH_DEF = { bashWindup: 0.06, bashActive: 0.08, bashRange: 22 };
   function bashOf(id) { return PA.CHARACTERS.skillOfKind(charOfId(id), 'onslaught') || BASH_DEF; }
+  // V0.13（劇本）：畫面在 public/js/story.js。沒在演的時候 drama() = null
+  var ST = PA.Story;
+  function drama() { return ST && ST.on ? ST : null; }
   var playerCount = 0;                                 // 目前在線的人數（不算斷線保留中的）
   var bossPrep = -1;                                      // Boss 模式（V0.10）：這一隻的角色圖已經畫好了
   function drawBoard() { HUD.board(Net.roster, Net.myId, Net.mode && Net.mode.boss ? Net.bd || {} : null); }
@@ -810,6 +813,7 @@
   function onEvent(e) {
     var t = nowS(), type = e[0], id = e[1], v, p, me = Net.myId, quiet = document.hidden, ent, tv, tp, sk, Wp;
     switch (type) {
+      case 'sy': if (ST) ST.event(e); break;               // 劇本（V0.13）
       case 'shot': {
         var wi = e[2], x = e[3], y = e[4], list = e[5], spr = PA.Sprites.weapons[wi];
         var byShade = e[6] === 2;                          // 陰影射的（V0.8）：x、y 是陰影的位置，本體不做開火的動作
@@ -1851,10 +1855,13 @@
       var hw = View.w / 2, hh = View.h / 2;
       var lx = Math.max(-hw, Math.min(hw, m.x - hw)), ly = Math.max(-hh, Math.min(hh, m.y - hh));
       if (!Input.enabled || !me || !me.alive) { lx = 0; ly = 0; }
+      var dm = drama(), dc = dm ? dm.camera(me) : null;    // 劇本（V0.13）：鏡頭可以指定看哪裡；滑鼠帶動的視野小一點
+      if (dm) look = dm.look();
       tx = myLast.x + lx * look; ty = myLast.y + ly * look;
+      if (dc) { if (!dc.mine) { tx = dc.x; ty = dc.y; } if (dc.snap) camSnap = true; }
     }
     if (camSnap) { camF.x = tx; camF.y = ty; camSnap = false; }
-    else { var k = 1 - Math.exp(-(Net.joined ? 12 : 2) * dt); camF.x += (tx - camF.x) * k; camF.y += (ty - camF.y) * k; }
+    else { var k = 1 - Math.exp(-(dc ? dc.k : (Net.joined ? 12 : 2)) * dt); camF.x += (tx - camF.x) * k; camF.y += (ty - camF.y) * k; }
     cam.x = Math.round(Math.max(0, Math.min(Math.max(0, MAP.PW - View.w), camF.x - View.w / 2))) + FX.shakeX;
     cam.y = Math.round(Math.max(0, Math.min(Math.max(0, MAP.PH - View.h), camF.y - View.h / 2))) + FX.shakeY;
   }
@@ -1911,6 +1918,7 @@
     if (GD) GD.update(dt, t, state.ents);                 // 黑金的特效（V0.9.5）
     if (WH) WH.update(dt);                                // 幽藍的特效（V0.11）
     if (AL) AL.update(dt, t, state.ents);                 // 粉紅、暗金、猩紅、墨綠的特效（V0.12）
+    if (ST) ST.update(dt, t, me, state.ents, cam);        // 劇本（V0.13）：面板、台詞、雪和燈火；大廳選了劇本時的背景也在這裡
     if (hitMark > 0) hitMark -= dt;
     for (var i = state.corpseN - 1; i >= 0; i--) if (t - corpses[i].t > 8) {      // 過期的屍體：跟最後一具交換後縮短
       var c = corpses[i]; state.corpseN--; corpses[i] = corpses[state.corpseN]; corpses[state.corpseN] = c;
@@ -1940,10 +1948,10 @@
     canvas.style.transform = z !== 1 ? 'scale(' + z.toFixed(3) + ')' : '';
 
     // 覆蓋層
-    var spread = 0, showCross = Net.joined && Input.enabled && me && me.alive, pr = null;
+    var spread = 0, showCross = Net.joined && Input.enabled && me && me.alive, pr = null, pr0 = null;
     state.nearItem = 0;
     if (me && me.alive) {
-      pr = ((me.fl & (FL.DOWN | FL.GRAB | FL.DASH)) || me.act === ACT.AIR || me.act === ACT.BAT) ? null : findPrompt(me);
+      pr = drama() ? ST.prompt() : ((me.fl & (FL.DOWN | FL.GRAB | FL.DASH)) || me.act === ACT.AIR || me.act === ACT.BAT) ? null : findPrompt(me);
       var wp = W[me.w];
       if (wp && wp.type === 'gun') {
         var steady = (wp.sniper && Input.alt()) || me.act === ACT.FOCUS, vme = vis[me.id];
@@ -1954,6 +1962,7 @@
     state.bo = Net.joined ? Net.bo : null;
     if (state.bo && state.bo[0] === 1 && bossPrep !== state.bo[3] && PA.Sprites.prep(state.bo[3])) bossPrep = state.bo[3];      // Boss 倒數中：先把牠的角色圖分格畫好（V0.10）
     ovl.og = og; ovl.w = overlay.width; ovl.h = overlay.height; ovl.k = vscale() * dpr; ovl.showNames = Settings.data.showNames;
+    if (drama()) { pr0 = pr; pr = null; ovl.showNames = false; if (!ST.armed()) showCross = false; }      // 劇本：提示、名牌、準心自己畫（拿著武器才有平常的準心）
     ovl.mouse = showCross ? mouseO : null; ovl.spread = spread; ovl.hitMark = hitMark; ovl.killMark = killMark; ovl.critMark = critMark; ovl.prompt = pr;
     Render.drawOverlay(state, ovl);
     if (Touch && Touch.active && Net.joined && me && me.alive) Touch.drawOverlay(og, vscale() * dpr, cam, Net.myPos());   // 投擲落點
@@ -2000,7 +2009,7 @@
       h.kills = r ? r.kills : 0; h.deaths = r ? r.deaths : 0; h.room = Net.room; h.ping = Net.ping; h.fps = fps;
       h.players = playerCount; h.max = Net.maxPlayers; h.dt = dt;
       HUD.update(h);
-      if (Touch && Touch.active) Touch.hud(h, pr);
+      if (Touch && Touch.active) Touch.hud(h, pr || pr0);
       if (!alive && Net.match.state !== 2) HUD.deathCount(mm.ra, isOut());
     }
   }
@@ -2020,6 +2029,7 @@
     if (Touch) Touch.leaveGame();
     resetWorld(true);
     HUD.net(false); HUD.end(false);
+    if (ST) ST.leave();
     HUD.showMenu(msg || '');
     if (PA.Lobby && PA.Lobby.show) PA.Lobby.show();
   }
@@ -2090,9 +2100,9 @@
       if (Net.switchWeapon(l[((pos < 0 ? 0 : pos + d) % l.length + l.length) % l.length])) Audio.play('swap');
     });
     Input.on('reload', function () { Net.reload(); });
-    Input.on('use', function () { Net.use(); });
-    Input.on('board', function (on) { HUD.bigBoard(on && Net.joined && Net.match.state !== 2); });
-    Input.on('menu', function () { HUD.toggleSettings(); });
+    Input.on('use', function () { if (drama()) ST.use(); else Net.use(); });
+    Input.on('board', function (on) { if (drama()) ST.board(on); else HUD.bigBoard(on && Net.joined && Net.match.state !== 2); });
+    Input.on('menu', function () { if (drama()) ST.back(); else HUD.toggleSettings(); });
 
     HUD.on('settings', function (on) { syncInput(); if (Touch) Touch.settings(on); });
     HUD.on('join', function (name) {
@@ -2101,14 +2111,15 @@
       Net.hello(name, function (hres) {
         if (!hres || !hres.ok) { HUD.joinFailed((hres && hres.error) || '登入失敗'); return; }
         var sel = (PA.Lobby && PA.Lobby.selection) ? PA.Lobby.selection() : {};
-        Net.join({ name: name, mode: sel.mode, map: sel.map, boss: sel.boss, loadout: sel.loadout, slot: sel.slot }, function (res) {
+        Net.join({ name: name, mode: sel.mode, map: sel.map, boss: sel.boss, loadout: sel.loadout, slot: sel.slot, story: sel.story }, function (res) {
           if (!res.ok) { HUD.joinFailed(res.error || '加入失敗'); return; }
           resetWorld(true); rebuildNames();
+          if (Net.story && ST) ST.enter();
           HUD.showGame();
           if (Touch) Touch.setInGame(true);
           HUD.board(Net.roster, Net.myId);
           lastMatchState = -1; syncInput();
-          HUD.toast('歡迎，' + (res.name || Net.myName || name), '#f4f4ec');
+          if (!Net.story) HUD.toast('歡迎，' + (res.name || Net.myName || name), '#f4f4ec');
         });
       });
     });
@@ -2120,7 +2131,7 @@
     Net.on('roster', function (joined) {
       rebuildNames();
       drawBoard();
-      (joined || []).forEach(function (id) { if (id !== Net.myId && !isNpc(id)) HUD.feed([nameOf(id), '加入了戰場']); });
+      if (!Net.story) (joined || []).forEach(function (id) { if (id !== Net.myId && !isNpc(id)) HUD.feed([nameOf(id), '加入了戰場']); });
     });
     Net.on('damage', drawBoard);                          // Boss 模式（V0.10）：一秒一次的傷害統計
     Net.on('event', onEvent);
@@ -2131,6 +2142,7 @@
       HUD.net(false);
       if (Net.joined) {
         resetWorld(false); rebuildNames(); HUD.board(Net.roster, Net.myId);
+        if (Net.story && ST && !same) ST.enter();          // 原本的位子過期了：從選的那一場重新進去
         HUD.toast(same ? '已重新連線' : '已重新加入戰場', '#8fffb0');
       }
       lastMatchState = -1; syncInput();
@@ -2154,6 +2166,8 @@
       return { fps: fps, cam: { x: cam.x, y: cam.y }, scale: scale, view: { w: View.w, h: View.h, z: viewZ }, ents: state.ents.length, corpses: state.corpseN, fx: FX.counts(),
         input: Input.enabled, slots: slotList().slice(), net: Net.debugState ? Net.debugState() : null, touch: Touch ? Touch.debug() : null };
     },
+    // 滑鼠在覆蓋層上的位置（劇本自己畫準心用）
+    mouse: function () { mouseO.x = (Input.mouse.x - rect.x) * dpr; mouseO.y = (Input.mouse.y - rect.y) * dpr; return mouseO; },
     // 給測試用：直接餵事件、跑一幀
     test: { event: onEvent, frame: frame, slotList: slotList }
   };

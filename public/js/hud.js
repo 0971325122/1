@@ -8,7 +8,7 @@
   var PA = window.PA, CFG = PA.CFG, W = PA.WEAPONS;
   function $(id) { return document.getElementById(id); }
   var el = {}, last = {}, toastTimer = null, bannerTimer = null, toastQ = [], comboTimer = null, hurtAlpha = 0, armorHitT = 0, infoT = 0, handlers = {};
-  var JOIN_TEXT = PA.SOLO ? '開始對戰' : '快速加入', JOINING_TEXT = '加入中…';
+  var JOIN_TEXT = PA.SOLO ? '開始對戰' : '快速加入', JOINING_TEXT = '加入中…', joinText = JOIN_TEXT;
   var SKILL_KEYS = ['Q', 'E', 'C'];      // 角色的主動技能（V0.7 起；數量看角色）
   var REASON = { time: '時間到', score: '達到目標擊殺數', sequence: '完成全部武器輪替', wiped: '全員倒下', slain: '打倒 Boss' };
 
@@ -154,7 +154,7 @@
 
       // 主畫面：加入
       el.name.value = PA.Settings.data.name || '';
-      el.join.textContent = JOIN_TEXT;
+      el.join.textContent = joinText;
       el['join-form'].addEventListener('submit', function (e) {
         e.preventDefault();
         PA.Audio.init();
@@ -167,7 +167,7 @@
       });
       el['open-settings'].addEventListener('click', function () { HUD.toggleSettings(true); });
       el['close-settings'].addEventListener('click', function () { HUD.toggleSettings(false); });
-      el.leave.addEventListener('click', function () { HUD.toggleSettings(false); if (handlers.leave) handlers.leave(); });
+      el.leave.addEventListener('click', function () { HUD.leave(); });
 
       // 設定面板（血液開關、粒子數量、血跡時間、品質、震動、傷害數字、慢動作…）
       var inputs = el.settings.querySelectorAll('[data-key]');
@@ -188,7 +188,7 @@
     showMenu: function (msg) {
       cls(el.menu, 'hidden', false); cls(el.hud, 'hidden', true); cls(el['hud-death'], 'hidden', true); cls(el.leave, 'hidden', true);
       cls(el['hud-end'], 'hidden', true); cls(el['hud-net'], 'hidden', true); cls(el['hud-big-board'], 'hidden', true);
-      el.join.textContent = JOIN_TEXT;
+      el.join.textContent = joinText;
       el.flash.style.opacity = '0'; el.hurt.style.opacity = '0'; hurtAlpha = 0; last.fb = 0;
       HUD.combo(0); toastQ.length = 0;               // 回大廳：排隊中的提示不要帶到下一場
       if (el['hud-stageup']) el['hud-stageup'].className = '';
@@ -201,11 +201,14 @@
       cls(el.menu, 'hidden', true); cls(el.hud, 'hidden', false); cls(el.leave, 'hidden', false);
       cls(el['hud-end'], 'hidden', true); cls(el['hud-net'], 'hidden', true);
       el['hud-feed'].textContent = ''; last = {};
-      el.join.textContent = JOIN_TEXT;
+      el.join.textContent = joinText;
       try { el.name.blur(); } catch (e) { /* ignore */ }
     },
     message: function (msg) { el['menu-msg'].textContent = msg; },
-    joinFailed: function (msg) { el.join.textContent = JOIN_TEXT; HUD.message(msg); HUD.connection(); },
+    joinFailed: function (msg) { el.join.textContent = joinText; HUD.message(msg); HUD.connection(); },
+    // 加入鈕上面的字（V0.13：大廳選了劇本時不叫「快速加入」）；不給 = 平常的
+    joinLabel: function (t) { joinText = t || JOIN_TEXT; if (el.join && el.join.textContent !== JOINING_TEXT) el.join.textContent = joinText; },
+    leave: function () { HUD.toggleSettings(false); if (handlers.leave) handlers.leave(); },
     connection: function () {
       var N = PA.Net, txt = N.statusText;
       if (N.status === 'online' && N.ping >= 0) txt += ' · 延遲 ' + N.ping + ' ms';

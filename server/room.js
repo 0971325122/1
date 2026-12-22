@@ -70,6 +70,7 @@ const MAPS = require('../shared/maps.js');
 const MODES = require('../shared/modes.js');
 const { Horde } = require('./zombies.js');
 const { BossFight } = require('./boss.js');         // V0.10：Boss 模式
+const { Story } = require('./story.js');            // V0.13：劇本模式（只有接點，找「V0.13」）
 const { Brood } = require('./brood.js');
 const Monarch = require('./monarch.js');           // V0.9.4：測試用角色「血宴君王」的機制（檔案最後 install 到 Room.prototype 上）
 const Lure = require('./succubus.js');             // V0.12：角色「魅魔」的機制（貪求的階段、魅惑、六種技能；檔案最後 install 到 Room.prototype）
@@ -151,6 +152,7 @@ class Room {
     this.mode = MODES.get(opts.mode) || MODES.get('ffa');
     this.fixedMap = !!opts.map;
     this.map = MAPS.get(opts.map || MAPS.order[0]);
+    if (this.mode.story && !this.legacy) { this.map = MAPS.fresh(Story.mapOf(opts.story)); this.fixedMap = true; }      // V0.13：劇本用自己的地圖，每個房間一份（門的狀態不一樣）
     this.critMode = opts.critMode || 'normal';
     this.hooks = opts.hooks || {};
     this.limits = !this.legacy;        // 是否啟用時限、擊殺上限與結算
@@ -208,8 +210,10 @@ class Room {
     this.itVer = 1;                    // 物品清單的版本
     this.throwIdx = 0;
     this.setupMap();
+    this.story = null;
     this.horde = this.coop && this.mode.horde ? new Horde(this, this.mode.horde) : null;
     this.boss = this.coop && this.mode.boss ? new BossFight(this, this.mode.boss, opts.boss) : null;      // V0.10 Boss 模式（server/boss.js）
+    if (this.mode.story && !this.legacy) { this.story = new Story(this, opts.story); this.match.state = STATE.PLAYING; }      // V0.13 劇本模式（server/story.js）：沒有等待、結算
   }
 
   // 人數都只算真人（和電腦對手），不算喪屍
@@ -422,6 +426,7 @@ class Room {
     this.players.set(socket.id, p);
     this.byId.set(id, p);
     if (o.npc) { p.socket = null; p.respawnAt = Infinity; this.nz++; this.equip(p); }      // 喪屍等 Horde 指定地點才進場
+    else if (this.story) { this.story.enter(p); this.spawn(p, this.story.spawnAt()); }      // V0.13：角色和站的地方由劇本決定
     else this.spawn(p);
     this.rosterDirty = true;
     return p;
@@ -431,6 +436,7 @@ class Room {
 
   // 把累積的統計交給外面（資料庫）。match: 這次是否算打完一場；win: 是否獲勝
   flushStats(p, match, win) {
+    if (this.story) { this.resetAcc(p); return null; }      // V0.13：劇本不記戰績
     const a = p.acc;
     const delta = {
       pid: p.pid, name: p.name, mode: this.mode.id,
@@ -461,6 +467,7 @@ class Room {
     for (const q of this.players.values()) if (q.thrall && q.thrall.lord === p.id && q.thrall.sid === p.sid) this.thrallEnd(q);      // 君王離開了（V0.9.4）：眷屬解除
     this.events.push(['left', p.id]);
     this.rosterDirty = true;
+    if (this.story) this.story.leave(p);                 // V0.13
   }
 
   // 連線中斷：角色離場，但名額與戰績保留 RESUME_WINDOW 秒，重新連上可以接回來
@@ -493,7 +500,8 @@ class Room {
       p.itVer = 0; p.fxVer = 0; p.stVer = 0; p.rtt = null;
       p.acc.since = this.time;
       p.respawnAt = this.time;
-      if (this.match.state !== STATE.ENDED && !(this.boss && this.boss.onResume(p, this.time))) this.spawn(p);
+      if (this.story) this.story.back(p);                // V0.13：接回原本的地方
+      else if (this.match.state !== STATE.ENDED && !(this.boss && this.boss.onResume(p, this.time))) this.spawn(p);
       this.events.push(['back', p.id]);
       this.rosterDirty = true;
       return p;
@@ -571,6 +579,7 @@ class Room {
 
   onSwitch(p, idx) {
     if (!Number.isInteger(idx) || idx < 0 || idx >= WEAPONS.length) return false;
+    if (this.story) return true;                                // V0.13：劇本裡不換武器
     if (!this.canCarry(p, idx)) return true;                    // 不在目前配置裡的武器：忽略
     if (idx === p.w) return true;
     if (this.busy(p)) return true;                              // 技能進行中或被壓制時不能換武器
@@ -611,11 +620,13 @@ class Room {
   zeroCcd(p) { return new Array(Math.max(3, p.chr.allSkills ? p.chr.allSkills.length : 3)).fill(0); }
 
   onReload(p) {
+    if (this.story) return;
     if (!p.alive || this.busy(p) || this.time < p.stunUntil) return;
     this.startReload(p);
   }
 
   onUse(p) {
+    if (this.story) { this.story.use(p); return; }       // V0.13：F 鍵交給劇本
     if (!p.alive || this.time < p.stunUntil || this.busy(p) || this.match.state === STATE.ENDED) return;
     const map = this.map;
     // 補給箱（V0.1）
@@ -775,7 +786,7 @@ class Room {
     const s = at || this.pickSpawn(p);
     p.x = s.x; p.y = s.y;
     p.alive = true;
-    p.invulnUntil = p.zb ? 0 : this.time + CFG.SPAWN_INVULN;      // 喪屍沒有重生無敵
+    p.invulnUntil = p.zb || this.story ? 0 : this.time + CFG.SPAWN_INVULN;      // 喪屍、劇本（V0.13）沒有重生無敵
     p.grip = null;
     p.ex = 0;
     p.kvx = 0; p.kvy = 0; p.stunUntil = 0; p.flinchUntil = 0; p.lockUntil = 0; p.flashUntil = 0;
@@ -834,6 +845,7 @@ class Room {
     let expired = null;
     if (this.horde) this.horde.tick(now);                  // 喪屍模式（V0.9）：出喪屍、每隻喪屍送這一刻的操作（跟電腦對手一樣走 onInput）
     if (this.boss) this.boss.tick(now);                    // Boss 模式（V0.10）：流程、Boss 和小怪這一刻的操作
+    if (this.story) this.story.tick();                     // 劇本模式（V0.13）：演出往前走、演員移動
     if (this.brood) this.brood.tick(now);                  // 召喚物（V0.9.1）：主人沒了、時間到的崩散；其餘的送這一刻的操作
     if (this.corpses.length && now - this.corpses[0].t > CORPSE_KEEP) this.corpses.shift();      // 太舊的屍體（V0.9.1）
 
@@ -897,7 +909,7 @@ class Room {
       stunned: now < p.stunUntil,
       frozen: !!p.fs || !!p.grabbedBy || !!p.dash || !!p.air || !!p.pn || !!p.pin || !!p.seq || !!p.nl || !!p.bh,      // V0.9.5：技能施放中、被釘子釘住；V0.11：連斬中
       flinch: now < p.flinchUntil ? CFG.FLINCH_MULT : 0,
-      eqMove: p.eq.moveMult * (p.buff ? p.buff.moveMult : 1) * (p.pm ? p.pm.moveMult : 1) * this.slowOf(p) * p.hg.moveMult * p.zsp * (p.gd ? this.brandMods(p).move : 1) * (p.ride ? p.ride.k.moveMult : 1) * this.lureMove(p),      // V0.9.5：「保存神域」的移動速度；V0.11：騎乘中；V0.12：craving 的階段、奪取的加成
+      eqMove: p.eq.moveMult * (p.buff ? p.buff.moveMult : 1) * (p.pm ? p.pm.moveMult : 1) * this.slowOf(p) * p.hg.moveMult * p.zsp * (p.gd ? this.brandMods(p).move : 1) * (p.ride ? p.ride.k.moveMult : 1) * this.lureMove(p) * (this.story ? this.story.moveMult(p) : 1),      // V0.9.5：「保存神域」的移動速度；V0.11：騎乘中；V0.12：craving 的階段、奪取的加成
       holdMove: p.chold ? p.chold.k.holdMoveMult : (p.hw ? p.hw.k.chargeMoveMult : (p.bn ? p.bn.k.moveMult : (p.chan ? p.chan.k.moveMult : 1))),
       rush: p.od ? p.od.k.moveMult : 0                 // 超速進擊（V0.7.2）：舉盾、盾擊都不減速，改成基礎速度 × 這個倍率
     });
@@ -929,19 +941,19 @@ class Room {
   }
 
   skipInput(p, inp) {
-    const bits = inp[1];
+    const bits = this.story ? this.story.gate(p, inp[1]) : inp[1];      // V0.13
     p.ack = inp[0];
     this.noteEdges(p, p.bits, bits);
     p.bits = bits;
   }
 
   applyInput(p, inp) {
-    const now = this.time, prev = p.bits, bits = inp[1];
+    const now = this.time, prev = p.bits, bits = this.story ? this.story.gate(p, inp[1]) : inp[1];      // V0.13：劇本決定這一刻哪些按鍵有用
     p.ack = inp[0];
     p.bits = bits;
     this.noteEdges(p, prev, bits);
     if (!p.alive) return;
-    const locked = !!p.fs || !!p.grabbedBy || !!p.dash || !!p.air || !!p.pn || !!p.pin || !!p.seq || !!p.bh || !!p.charm || now < p.landUntil;      // V0.9.5：技能施放中方向也鎖住；V0.11：連斬中；V0.12：被魅惑
+    const locked = !!p.fs || !!p.grabbedBy || !!p.dash || !!p.air || !!p.pn || !!p.pin || !!p.seq || !!p.bh || !!p.charm || now < p.landUntil || (!!this.story && this.story.frozen(p));      // V0.9.5：技能施放中方向也鎖住；V0.11：連斬中；V0.12：被魅惑
     if (p.chan && p.chan.kind === 'torrent') { p.chan.want = inp[2]; p.aimD = inp[3] || 0; }      // 噴出血流中（V0.9.4）：準心只是「想轉去哪」，實際的方向由伺服器慢慢轉（tickTorrent）
     else if (!locked) { p.aim = inp[2]; p.aimD = inp[3] || 0; }     // 抓取、衝刺、滯空與落地硬直期間鎖定方向
     const m = this.modsOf(p, now);
@@ -3433,6 +3445,7 @@ class Room {
     const now = this.time;
     this.lastDealt = 0;                                 // V0.9.4：這一次實際造成多少傷害（扣掉的生命 + 護甲和護盾吸收的），呼叫的人可以接著讀
     if (!v.alive || this.match.state === STATE.ENDED) return 3;
+    if (this.story && !this.story.canHurt(v, a)) return 3;      // V0.13：劇本裡只有演出說可以的才打得到
     if (this.ally(a, v)) return 3;                      // 合作模式（V0.9）：同一隊打不到（各種攻擊在找目標時就跳過隊友了，這裡再擋一次）
     const aid = a ? a.id : 0;
     // V0.9.4：在血繭裡（技能 'cocoon'）的兩個人只有對方打得到
@@ -3558,6 +3571,7 @@ class Room {
     this.events.push(he);
     if (rallied) this.events.push(['ry', v.id, v.hp, r2(RL.invuln), aid]);
     if (v.bo && this.boss && dealt > 0) this.boss.onDamage(v, a, dealt);      // V0.10：誰打了多少、救人的進度
+    if (this.story && dealt > 0) this.story.hurt(v, a);        // V0.13
     // V0.8（巫妖）：咒言（卷軸的子彈）真的打到人就刻下一層咒印；被靈線串著的人受到的傷害照比例傳給串在一起的其他人
     const lk = !o.nolink && dealt > 0 ? v.link : null;
     if (o.mark && dealt > 0 && a && a !== v && a.chr.curse && v.hp > 0) this.applyMark(v, a, now);
@@ -3586,6 +3600,7 @@ class Room {
 
   kill(v, a, o) {
     const now = this.time;
+    if (this.story && v.sa) { v.alive = false; v.hp = 0; v.respawnAt = Infinity; v.swing = null; v.moving = false; v.kvx = 0; v.kvy = 0; this.story.killed(v, a); return; }      // V0.13：演員倒下，之後怎麼演交給劇本
     if (v.zb === 2) { if (this.brood) this.brood.crumble(v, 1); else { v.alive = false; v.hp = 0; v.respawnAt = Infinity; } return; }    // 召喚物（V0.9.1）：崩散，不算擊殺、不留屍體
     if (a && a.zb === 2) { const ow = this.byId.get(a.mo); a = ow && ow.sid === a.mos ? ow : null; }       // 召喚物打死的：算主人的
     v.alive = false; v.hp = 0; v.deaths++; v.acc.deaths++;
@@ -3674,6 +3689,7 @@ class Room {
 
   updateMatch(now) {
     const m = this.match;
+    if (this.story) { this.endReq = null; return; }      // V0.13：劇本沒有勝負、沒有結算
     if (!this.limits) { this.endReq = null; return; }
     if (m.state === STATE.WAITING) {
       if (this.liveCount >= this.minPlayers) this.startMatch(now, true);
@@ -3831,6 +3847,7 @@ class Room {
   // 這個事件要不要送給 p：全域事件一律送；位置型事件只送給附近或有關的人（封包節流）
   evVisible(p, e) {
     const R = CFG.EVENT_RANGE;
+    if (this.story) { const v = this.story.sees(p, e); if (v !== undefined) return v; }      // V0.13
     switch (e[0]) {
       case 'die': {                                       // 喪屍倒下（V0.9）只送給擊殺者和附近的人；玩家倒下大家都看得到
         const dq = this.byId.get(e[1]);
@@ -4074,7 +4091,8 @@ class Room {
         const list = out || ev;
         if (list.length) msg.e = list;
       }
-      if (ro) msg.ro = ro;
+      if (ro) msg.ro = this.story ? this.story.roster(p, ro) : ro;
+      if (this.story) { const sy = this.story.snap(p); if (sy) msg.sy = sy; }      // V0.13：劇本（每個人各自一份，有變才送；格式寫在 server/story.js 開頭）
       if (gr) msg.g = gr;
       if (p.itVer !== this.itVer) { msg.it = items || (items = this.itemList()); p.itVer = this.itVer; }
       if (p.fxVer !== this.fxVer) {
@@ -4116,6 +4134,7 @@ class Room {
       mode: this.mode.id, map: this.map.id, legacy: this.legacy,
       loadout: p.lo, free: p.free, skills: this.kOf(p), slots: p.slots, ch: p.chr.id,
       boss: this.boss ? this.boss.pick || 'random' : undefined,
+      story: this.story ? this.story.info() : undefined,
       match: [this.match.state, 0, this.match.round]
     };
   }
@@ -4131,6 +4150,7 @@ class Room {
         break;
       case 'hp': if (Number.isFinite(d.hp)) p.hp = d.hp; break;
       case 'boss': return this.boss ? this.boss.debug(d) : null;      // V0.10 Boss 模式（server/boss.js）
+      case 'story': return this.story ? this.story.debug(p, d) : null;      // V0.13 劇本模式（server/story.js）
       // ---- V0.9 喪屍模式 ----
       // zspawn：在 (x, y) 放一隻喪屍（kind = 'zombie' | 'infected'，不給 = 普通喪屍），回傳牠的編號；不算進這一波的數量
       // zfreeze：{ on } 喪屍停住不動（還是會被打）；zclear：場上的喪屍全部收掉（不算擊殺）；

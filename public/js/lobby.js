@@ -46,6 +46,7 @@
 
   var S = {
     tab: 'play', mode: 'ffa', map: '', boss: '',      // boss：Boss 模式打哪一隻（V0.10；'' = 隨機）
+    script: PA.STORY ? PA.STORY.ORDER[0] : '',        // 劇本模式演哪一部（V0.13）；人數、暗號、從哪裡開始記在 PA.Story.setup
     presets: [], active: 0, sel: 0,
     source: 'local',          // 'server' = 配置存在伺服器；'local' = 只存在這個瀏覽器
     server: null, serverActive: 0,   // 伺服器上那一份（JSON 字串）和它的使用中編號，用來判斷有沒有還沒存的變更
@@ -970,6 +971,7 @@
   }
   function modeFacts(m) {
     var f = [];
+    if (m.story) return ['一到兩個人', '有自己的地圖、角色和對白', '沒有勝負，不記戰績'];      // 劇本模式（V0.13）
     if (m.boss) {                                       // Boss 模式（V0.10）
       f.push('所有玩家同一隊，互相打不到');
       f.push('時限 ' + clock(m.timeLimit) + '，打倒 Boss 就贏');
@@ -1012,7 +1014,40 @@
     if (!modeOf(id)) return;
     S.mode = id;
     try { if (PA.Settings && PA.Settings.set) PA.Settings.set('mode', id); } catch (e) { /* ignore */ }
+    preview();
     renderPlay();
+  }
+  // 劇本模式（V0.13）：演哪一部、幾個人（和暗號）、從哪一場開始——玩到過的才列得出來
+  function isStory() { var m = modeOf(S.mode); return !!(m && m.story && PA.Story && PA.STORY); }
+  function storySeats() { return PA.SOLO ? 1 : PA.Story.setup.seats; }
+  function storyRow(label, id, list, cur, fn) {
+    var f = h('div', 'lb-field'), row = h('div', 'lb-row'); row.id = id;
+    add(f, h('div', 'lb-label', label), row);
+    list.forEach(function (o) { var b = btn('lb-opt' + (o[0] === cur ? ' on' : ''), o[1], function () { fn(o[0]); PA.Story.store(); renderPlay(); }); b.setAttribute('data-v', String(o[0])); add(row, b); });
+    return f;
+  }
+  function storyFields(root) {
+    var D = PA.STORY, U = PA.Story.setup, s = D.get(S.script), g = PA.Story.progress(s.id), two = storySeats() === 2, f;
+    f = storyRow('劇本', 'lobby-scripts', D.ORDER.map(function (id) { return [id, D.get(id).name]; }), S.script, function (id) { S.script = id; U.at = ''; });
+    add(f, add(h('div', 'lb-info'), h('div', null, s.blurb), h('div', 'lb-facts', s.note))); add(root, f);
+
+    if (!PA.SOLO) {
+      f = storyRow('人數', 'lobby-seats', [[1, '一個人'], [2, '兩個人']], U.seats, function (n) { U.seats = n; });
+      if (two) {
+        var inp = h('input', 'lb-input'), row = h('div', 'lb-row'); inp.id = 'lobby-code'; inp.type = 'text'; inp.maxLength = 12; inp.placeholder = '暗號（可以不填）'; inp.value = U.code; inp.autocomplete = 'off'; inp.setAttribute('aria-label', '暗號');
+        inp.addEventListener('input', function () { U.code = inp.value.trim().slice(0, 12); PA.Story.store(); });
+        row.style.marginTop = '.4em'; add(f, add(row, inp));
+        add(f, h('div', 'lb-info', '兩個人填一樣的暗號，就會進到同一間。不填的話，會和下一位也選兩個人的玩家一起。'));
+      }
+      add(root, f);
+    } else if (!PA.SOLO.standalone) add(root, h('div', 'lb-note', '單機模式只能一個人玩。兩個人一起要回到線上的版本。'));
+
+    var seen = s.scenes.filter(function (q, i) { return i > 0 && g.sc.indexOf(q.id) >= 0; }).map(function (q) { return [q.id, q.name]; });
+    if (!seen.some(function (q) { return q[0] === U.at; })) U.at = '';
+    if (seen.length) {
+      f = storyRow('從哪裡開始', 'lobby-scenes', [['', '從頭開始']].concat(seen), U.at, function (id) { U.at = id; });
+      add(f, h('div', 'lb-info', '玩到過的地方都可以接著玩，找到的文件會帶著。從頭開始的話，文件要重新找。' + (two ? '兩個人玩的時候，從先進去的那一位選的地方開始。' : ''))); add(root, f);
+    }
   }
   // Boss 模式（V0.10）打哪一隻：'' = 每一場隨機
   function setBoss(id) {
@@ -1046,7 +1081,7 @@
     preview();
     renderPlay();
   }
-  function preview() { var N = net(); try { if (N && N.previewMap) N.previewMap(S.map || 'ruins'); } catch (e) { /* ignore */ } }
+  function preview() { var N = net(); try { if (N && N.previewMap) N.previewMap(isStory() ? PA.STORY.get(S.script).map : S.map || 'ruins'); } catch (e) { /* ignore */ } }
 
   function chip(kind, id, name, key) {
     var c = h('span', 'lb-chip');
@@ -1096,6 +1131,11 @@
     }
     add(root, f1);
     if (m && m.boss) add(root, bossField(m));
+
+    // 劇本模式（V0.13）：地圖、角色都固定，所以地圖、配置（和單機的電腦對手）都不列
+    var play = isStory(), so = $('solo-opts'); if (so) so.classList.toggle('hidden', play);
+    if (PA.HUD && PA.HUD.joinLabel) PA.HUD.joinLabel(play ? '開始' : null);
+    if (play) { storyFields(root); return; }
 
     // 地圖
     var f2 = h('div', 'lb-field'); add(f2, h('div', 'lb-label', '地圖'));
@@ -1609,7 +1649,9 @@
     selection: function () {
       clampIdx();
       var p = S.presets[S.active];
-      return { mode: S.mode, map: S.map, boss: S.mode === 'boss' ? S.boss : '', loadout: norm(p ? p.data : null), slot: syncedSlot() };
+      var out = { mode: S.mode, map: S.map, boss: S.mode === 'boss' ? S.boss : '', loadout: norm(p ? p.data : null), slot: syncedSlot() };
+      if (isStory()) { out.map = ''; out.story = PA.Story.join(S.script, storySeats()); }      // 劇本（V0.13）
+      return out;
     },
 
     showTab: showTab,

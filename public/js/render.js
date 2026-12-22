@@ -317,7 +317,7 @@
     var thrown = !!(bits & 2), eating = !!(bits & 4), block = !!(fl & FL.BLOCK), wind = e.act === ACT.CHAR_WIND;
     var rush = !!(fl & FL.ONSLAUGHT), gnaw = e.act === ACT.GNAW;
     // 無止境的飢餓（V0.7.2）：體型越大，盾和長戟拿得越外面（以溫迪戈原本的 1.25 倍為準）
-    var ext = Math.max(0, Math.round((sizeOf(e) - 1.25) * 8));
+    var ext = charOf(e).look.cast ? -3 : Math.max(0, Math.round((sizeOf(e) - 1.25) * 8));      // 劇本的角色（V0.13）身形比較小，武器拿近一點
     var sRot = a - 0.95, sHold = 9 + ext, hRot = a + 0.3, hHold = spr.hold + 3 + ext, lift = 0;
     if (wind) {
       var ck = charSkillOf(e, 'hurl');
@@ -793,6 +793,8 @@
 
   function drawPlayer(e, v, now) {
     var x = Math.round(e.x), y = Math.round(e.y), fl = e.fl;
+    var ST = PA.Story && PA.Story.on ? PA.Story : null, bare = !!ST && (!(ST.sy && ST.sy.ar) || ST.kneeling(e.id));      // 劇本（V0.13）：沒有要打、或蹲下來的時候，武器不拿在手上
+    if (ST && charOf(e).look.cast) { ST.actor(g, e, v, now, function (wx, wy) { drawWeapon(e, v, now, wx, wy); }); return; }      // 劇本裡的人：姿勢很多，自己一套圖
     if (e.act === ACT.BAT) { if (charOf(e).flight && charOf(e).flight.burstRadius > 0) drawWings(e, now); else drawBat(e, now); return; }      // V0.9.4：落地會炸開的飛行（夜翼君臨）是一片大紅翼
     var bossCk = null;
     if (e.act === ACT.COCOON && charOf(e).boss) { bossCk = charSkillOf(e, 'cocoon'); }      // Boss（V0.10）：牠站在繭的旁邊（打得到），只有被抓的人包在裡面
@@ -837,6 +839,7 @@
     if (PA.CHARACTERS.pinOfBits(e.ps)) { pose = 0; oy -= 3; ox += (Math.floor(now * 22) & 1) ? 1 : -1; }
     if ((fl & FL.FEAR) && (Math.floor(now * 16) % 3 === 0)) ox += (Math.floor(now * 8) & 1) ? 1 : -1;      // 混亂：整個人不時抖一下
     if (cbits & 4) { pose = 0; ox += Math.round(Math.cos(e.aim) * 1.5); oy += Math.round(Math.sin(e.aim) * 1.5) + (Math.floor(now * 9) & 1); }      // 進食：整個人往前趴下去，一口一口咬
+    if (ST && ST.kneeling(e.id)) { pose = 0; ox += Math.round(Math.cos(e.aim) * 1.5); oy += Math.round(Math.sin(e.aim) * 1.5) + (Math.floor(now * 9) & 1); }      // 劇本（V0.13）：蹲在那裡，身體微微地動
     if (act === ACT.OPENING) {                             // 開幕（V0.8.1）：整個人壓在對方身上，每砍一刀往前一頓
       var ot = now - v.punchT, ok2 = ot >= 0 && ot < 0.16 ? 1 - ot / 0.16 : 0;
       pose = 0; ox += Math.round(Math.cos(e.aim) * (1 + 2 * ok2)); oy += Math.round(Math.sin(e.aim) * (1 + 2 * ok2));
@@ -976,7 +979,7 @@
     if (ch.rider && WH) WH.under(g, e, v, now, x + ox, y + oy, ch, pose, dir);      // 無頭騎士（V0.11）：騎馬時腳下的幽藍光暈
     var AL = PA.Allure, lured = !!AL && (!!e.lx || !!cdef.craving);      // V0.12：魅魔，或身上有魅惑、卑賤之物、俯首、慾望、被奪取的人（任何角色）
     if (lured) AL.under(g, e, v, now, x + ox, y + oy, ch, pose, dir, x, y, cdef);      // 腳下：第二型態的光、奪取的墨綠、被奪取的鎖鏈
-    if (behind) drawWeapon(e, v, now, x + ox, y + oy - up);
+    if (behind && !bare) drawWeapon(e, v, now, x + ox, y + oy - up);
     var white = (ht >= 0 && ht < 0.08) || (now - v.spawnT < 0.18 && !cdef.summon) || ((fl & FL.CHARGED) && (Math.floor(now * 14) & 1)) || (act === ACT.AIR && (Math.floor(now * 20) & 1)) || (now - v.landT >= 0 && now - v.landT < 0.1);
     if (RQ && !cdef.summon) RQ.warmChar(ch);
     var kf = null;                                         // 食腐者之王：用到哪一格才算哪一格（sprites.js 的 lazySheet）
@@ -990,7 +993,7 @@
       g.drawImage(sheet, pose * cell, dir * cell, cell, rh, x - half + ox, y + half - rh, cell, rh);
     }
     else g.drawImage(sheet, pose * cell, dir * cell, cell, cell, x - half + ox, y - half + oy, cell, cell);
-    if (!behind && rise >= 1) drawWeapon(e, v, now, x + ox, y + oy - up);
+    if (!behind && rise >= 1 && !bare) drawWeapon(e, v, now, x + ox, y + oy - up);
     g.globalAlpha = 1;
     if (ch.knight && PA.Gilded) PA.Gilded.over(g, e, v, now, x + ox, y + oy, ch, pose, dir);
     if (ch.rider && WH) WH.over(g, e, v, now, x + ox, y + oy, ch, pose, dir);      // 無頭騎士（V0.11）：頸部斷口、鬃毛、尾巴會動的藍火
@@ -1214,6 +1217,7 @@
 
   function drawBars(e, v, now, me) {
     if (charOf(e).boss) return;                           // Boss（V0.10）的血條在畫面上方（hud.js）
+    if (PA.Story && PA.Story.on && (!PA.Story.armed() || charOf(e).look.cast !== 'foe')) return;      // 劇本（V0.13）：拿著武器的時候才畫，而且只畫對面那一個
     var lift = liftOf(e), x = Math.round(e.x), y = Math.round(e.y) - riseOf(e, v, now) - lift;      // 處刑的滯空、升空（V0.9.4）：血條跟著往上
     // 生命條（低血量時閃爍）
     g.fillStyle = '#14121c'; g.fillRect(x - 7, y - 14, 14, 4);
@@ -1474,6 +1478,7 @@
       if (layer && sw > 0 && sh > 0) g.drawImage(layer, sx, sy, sw, sh, sx, sy, sw, sh);
 
       FX.drawGround(g, cam);
+      if (MAP.theme === 'pass' && PA.Story) PA.Story.ground(g, cam, View.w, View.h, now);      // 關隘（V0.13）：腳印、門、火焰、地上的人
       if (PA.Gilded) PA.Gilded.drawGround(g, cam, now, st.ents);       // 金色預警、地裂（V0.9.5）
       if (PA.WildHunt) PA.WildHunt.drawGround(g, cam, now);            // 馬蹄印、荊棘形的斬痕（V0.11）
       if (PA.Allure) PA.Allure.drawGround(g, cam, now, st.ents);       // 深淵、香霧、地面的龜裂、落點的預警（V0.12）
@@ -1538,6 +1543,7 @@
       if (PA.Gilded) PA.Gilded.drawTop(g, cam, now, st.ents);          // 金釘、釘子追擊、黑金的粒子（V0.9.5）
       if (PA.WildHunt) PA.WildHunt.drawTop(g, cam, now);               // 刀光、速度線、幽藍的火星（V0.11）
       if (PA.Allure) PA.Allure.drawTop(g, cam, now, st.ents);          // 飛吻、鞭痕、愛心與黑羽、影手、光束（V0.12）
+      if (MAP.theme === 'pass' && PA.Story) PA.Story.over(g, cam, View.w, View.h, now);        // 關隘（V0.13）：屋頂、煙、霧、光、飄雪
       if (st.fogs && st.fogs.length) FX.drawFog(g, cam, st.fogs, st.fogNow);       // 死亡黑霧：蓋在人身上（半透明），血條和名字還看得到
 
       for (i = 0; i < n; i++) { e = list[i]; v = st.vis[e.id]; if (v && !(e.fl & FL.DOWN) && e.act !== ACT.BAT) drawBars(e, v, now, st.me); }      // 飛行中（打不到）不畫血條
@@ -1587,6 +1593,7 @@
 
       FX.drawOverlay(og, toScreen, k);
       if (PA.BossView && st.bo) PA.BossView.overlay(og, k, cam, st.ents, st.bo, now, PA.Net ? PA.Net.myId : 0);
+      if (PA.Story && PA.Story.on) PA.Story.overlay(og, k, cam, o.w, o.h);      // 劇本（V0.13）：頭上的話、指路的箭頭、按 F 做什麼
 
       if (o.prompt) {
         var pp = toScreen(o.prompt.x, o.prompt.y - 12), fs = Math.max(11, Math.round(k * 4));

@@ -2067,6 +2067,64 @@
       recover: 0.2
     }] }] }
   });
+  /*
+   * ================================================================== 劇本《長冬》的角色（V0.13）
+   * 只在劇本模式出現（npc：角色選單、圖鑑、電腦對手都選不到）。兩位玩家扮演盾衛、新兵，其餘由 server/story.js 帶著走。
+   * 盾衛沿用既有角色的數值和武器，沒有主動技能；其他人空手、不會攻擊。
+   * look.cast = 扮相的代號：畫法在 public/js/garrison.js（同一張圖裡有坐下、端碗、搬東西、鏟雪…這些姿勢）。
+   */
+  CHARACTERS.push(
+    derive('wendigo', {
+      id: 'st_shield', name: '盾衛', en: 'Shieldbearer', desc: '北境關隘的守軍，隊伍裡塊頭最大的一個。',
+      devour: null, hunger: null, skills: null,
+      look: { cast: 'shield', head: 'helmet' }
+    }),
+    {
+      id: 'st_recruit', name: '新兵', en: 'Recruit', npc: true, desc: '剛分發到北境關隘。',
+      stats: { hp: 100, speed: 80 }, weapons: ['fists'],
+      look: { cast: 'recruit', head: 'cap', coat: '#6d6a52', skin: '#e2b48e', hair: '#6b4326', boots: '#2e2722', pack: '#54503c', accent: '#8f4b38', build: 0.9 }
+    },
+    {
+      id: 'st_commander', name: '指揮官', en: 'Commander', npc: true, desc: '北境關隘的指揮官，上任不久。',
+      stats: { hp: 100, speed: 76 }, weapons: ['fists'],
+      look: { cast: 'commander', head: 'hair', coat: '#3c4a66', skin: '#dcae88', hair: '#2f2a28', boots: '#1f1d22', pack: '#2f3850', accent: '#c9a24c', cape: true, lining: '#7a2f35' }
+    },
+    {
+      id: 'st_veteran', name: '老兵', en: 'Veteran', npc: true, desc: '守了大半輩子的關。',
+      stats: { hp: 100, speed: 72 }, weapons: ['fists'],
+      look: { cast: 'veteran', head: 'hood', coat: '#5b5348', skin: '#c9977a', hair: '#b9b4aa', boots: '#2b2521', pack: '#4a4239', accent: '#7d6a4c' }
+    },
+    {
+      id: 'st_cook', name: '廚子', en: 'Cook', npc: true, desc: '關隘裡管鍋子的人。',
+      stats: { hp: 100, speed: 72 }, weapons: ['fists'],
+      look: { cast: 'cook', head: 'cap', coat: '#7a4f3c', skin: '#d9a184', hair: '#3a2a22', boots: '#2a2220', pack: '#c9c0ad', accent: '#d8d0bd', build: 1.15 }
+    },
+    {
+      id: 'st_medic', name: '軍醫', en: 'Medic', npc: true, desc: '關隘裡的軍醫。',
+      stats: { hp: 100, speed: 72 }, weapons: ['fists'],
+      look: { cast: 'medic', head: 'hair', coat: '#8c9186', skin: '#dcb596', hair: '#7a736a', boots: '#2c2a2a', pack: '#6a4a38', accent: '#a34444', build: 0.95 }
+    },
+    {
+      id: 'st_guard1', name: '守軍', en: 'Guard', npc: true, desc: '北境關隘的守軍。',
+      stats: { hp: 100, speed: 76 }, weapons: ['fists'],
+      look: { cast: 'guard1', head: 'helmet', coat: '#4d5866', skin: '#d8a782', hair: '#3a2c22', boots: '#25222a', pack: '#3c4450', accent: '#6d7480' }
+    },
+    {
+      id: 'st_guard2', name: '守軍', en: 'Guard', npc: true, desc: '北境關隘的守軍。',
+      stats: { hp: 100, speed: 76 }, weapons: ['fists'],
+      look: { cast: 'guard2', head: 'hood', coat: '#59564e', skin: '#cf9b78', hair: '#5a3a22', boots: '#28231f', pack: '#46433a', accent: '#5d6a58', build: 1.05 }
+    },
+    {
+      id: 'st_guard3', name: '守軍', en: 'Guard', npc: true, desc: '北境關隘的守軍。',
+      stats: { hp: 100, speed: 76 }, weapons: ['fists'],
+      look: { cast: 'guard3', head: 'cap', coat: '#54606b', skin: '#e0b594', hair: '#8a5a30', boots: '#25242a', pack: '#424b54', accent: '#7a5a3a', build: 0.95 }
+    },
+    {
+      id: 'st_foe', name: '敵人', en: 'Enemy', npc: true, desc: '',
+      stats: { hp: 140, speed: 72 }, weapons: ['fists'],
+      look: { cast: 'foe', head: 'mask', coat: '#3a2f33', skin: '#4a3c40', hair: '#1c171b', boots: '#19151a', pack: '#2a2226', accent: '#d8433a' }
+    }
+  );
   // ==================================================================
 
   var list = [], byId = {};
@@ -2144,7 +2202,8 @@
         tall: l.tall ? true : null, shirt: color(l.shirt), vest: color(l.vest), vestTrim: color(l.vestTrim), pants: color(l.pants),      // V0.9.2
         cig: l.cig ? true : null, pockets: l.pockets ? true : null,
         trim: color(l.trim),                               // 鑲邊的顏色（V0.9.4，head 'regal'）
-        knight: l.knight ? true : null, glow: color(l.glow)                              // V0.9.5
+        knight: l.knight ? true : null, glow: color(l.glow),                             // V0.9.5
+        cast: idStr(l.cast) ? l.cast : null                                              // V0.13：劇本角色的扮相
       },
       test: !!raw.test, retired: !!raw.retired, npc: !!raw.npc,
       title: str(raw.title, ''), phase: !!raw.phase, summon: !!raw.summon && !!raw.npc,      // V0.9.1

@@ -19,7 +19,7 @@ const STEP = 1000 / CFG.TICK_RATE;
 const IN = CFG.IN, FL = CFG.FL;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const R = { passed: 0, failed: 0, failures: [] };
+const R = { passed: 0, failed: 0, skipped: 0, failures: [] };
 
 function assert(cond, msg) { if (!cond) throw new Error(msg); }
 function near(v, target, tol, what) { assert(Math.abs(v - target) <= tol, `${what}：預期約 ${target}（±${tol}），實際 ${Math.round(v * 100) / 100}`); }
@@ -35,9 +35,11 @@ async function test(name, fn) {
     console.log(`  ✗ ${name}\n      ${e.message}`);
   }
 }
+// 這台電腦缺了要比對的資料時用：照實印出來，不算通過也不算失敗
+function skip(name, why) { R.skipped++; console.log(`  － ${name}（略過：${why}）`); }
 function group(title) { console.log('\n■ ' + title); }
 function finish(extra) {
-  console.log(`\n結果：${R.passed} 項通過，${R.failed} 項失敗`);
+  console.log(`\n結果：${R.passed} 項通過，${R.failed} 項失敗${R.skipped ? `，${R.skipped} 項略過` : ''}`);
   if (R.failures.length) { console.log('失敗項目：'); R.failures.forEach((f) => console.log('  - ' + f)); }
   if (extra) console.log(extra);
   setTimeout(() => process.exit(R.failed ? 1 : 0), 300);
@@ -229,4 +231,4 @@ function finder(MAP) {
   };
 }
 
-module.exports = { ROOT, OUT, STEP, IN, FL, CFG, R, sleep, assert, near, test, group, finish, dbFile, startServer, stopServer, getJson, getRaw, Bot, finder };
+module.exports = { ROOT, OUT, STEP, IN, FL, CFG, R, sleep, assert, near, test, skip, group, finish, dbFile, startServer, stopServer, getJson, getRaw, Bot, finder };

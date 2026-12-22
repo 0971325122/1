@@ -19,6 +19,7 @@
  *      test/v101-brandmgr.js  品牌經理追加的部分（V0.10.1）：約定之錘、釘的標記、保存神域的宣告（被動）、第二套技能組（啟示、誓約、保存神域的宣告）、Boss 版維持原樣
  *      test/v11-dullahan.js   正式角色「杜拉罕」（V0.11）：荊棘大劍、無頭騎士（不會被暴擊）、夢魘騎士（衝撞無視防禦）、Q 狂野狩獵（強制擊飛、撞不動的目標）、E 斬首、X 奔馳吧（騎乘、破防）、電腦對手、48×48 的角色圖
  *      test/v12-succubus.js   正式角色「魅魔」（V0.12）：貪求的三個階段（主動技能擊殺才算）、高貴的品格、自我卑賤化、共通狀態「魅惑」、兩套六個技能、惡魔尾鞭與暴食的渴望、電腦對手
+ *      test/v13-story.js      劇本模式（V0.13）：地圖、對白逐字比對、一個人和兩個人從頭演到這一版的最後、斷線重連、暗號配對、角色圖、保密檢查
  *      test/v095-brandmgr.js  測試用角色「品牌經理」（V0.9.5）：保存的使命、黑之誓約（釘子追擊）、巨錘的砸地衝擊波、審判！、釘啊，伸長吧、衝鋒連錘與強化版、俯視 48×48 的角色圖
  *   3. test/run-tests.js    V0.1 原有的項目（在目前的伺服器上重跑，確認舊功能沒壞；碎顱猛擊那一組改測炎龍貫拳）
  *   4. test/v02-combat.js   V0.2 戰鬥：拳頭、三個舊的拳頭技能、連段、暴擊、16 把武器、投擲物
@@ -53,7 +54,8 @@ const SUITES = [
   ['Boss 模式（V0.10）', 'test/v10-boss.js'],
   ['正式角色「杜拉罕」（V0.11）', 'test/v11-dullahan.js'],
   ['正式角色「魅魔」（V0.12）', 'test/v12-succubus.js'],
-  ['V0.1 原有測試（在 V0.12 上重跑）', 'test/run-tests.js'],
+  ['劇本模式（V0.13）', 'test/v13-story.js'],
+  ['V0.1 原有測試（在 V0.13 上重跑）', 'test/run-tests.js'],
   ['V0.2 戰鬥', 'test/v02-combat.js'],
   ['單機模式（瀏覽器裡的伺服器與電腦對手）', 'test/solo-sim.js'],
   ['V0.2 系統', 'test/v02-systems.js'],
@@ -68,10 +70,10 @@ for (const [title, file] of SUITES) {
   const r = spawnSync(process.execPath, [path.join(ROOT, file)], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   const out = (r.stdout || '') + (r.stderr || '');
   process.stdout.write(out);
-  const m = /結果：(\d+) 項通過，(\d+) 項失敗/.exec(out);
+  const m = /結果：(\d+) 項通過，(\d+) 項失敗(?:，(\d+) 項略過)?/.exec(out);
   const ok = r.status === 0;
   if (!ok) failed++;
-  rows.push([title, ok ? '通過' : '失敗', m ? m[1] + ' 項通過、' + m[2] + ' 項失敗' : (ok ? '沒有問題' : '結束代碼 ' + r.status), ((Date.now() - t0) / 1000).toFixed(0) + ' 秒']);
+  rows.push([title, ok ? '通過' : '失敗', m ? m[1] + ' 項通過、' + m[2] + ' 項失敗' + (m[3] ? '、' + m[3] + ' 項略過' : '') : (ok ? '沒有問題' : '結束代碼 ' + r.status), ((Date.now() - t0) / 1000).toFixed(0) + ' 秒']);
 }
 
 console.log('\n════════ 總結 ════════');

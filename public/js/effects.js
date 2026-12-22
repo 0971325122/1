@@ -144,8 +144,16 @@
     d.k = kind; d.x = Math.round(x); d.y = Math.round(y); d.s = size; d.v = variant; d.born = FX.time; d.life = life;
     return d;
   }
+  // 離牆和家具 r 像素以上、最近的一塊空地；附近沒有就回傳 null
+  function onFloor(x, y, r) {
+    var M = PA.MAP, d, a, nx, ny;
+    if (!M.circleBlocked(x, y, r)) return [x, y];
+    for (d = 3; d <= 18; d += 3) for (a = 0; a < 6.28; a += 0.785) { nx = x + Math.cos(a) * d; ny = y + Math.sin(a) * d; if (!M.circleBlocked(nx, ny, r)) return [nx, ny]; }
+    return null;
+  }
   function addDecal(x, y, size, variant) {
     if (!S().blood) return;
+    if (PA.MAP && PA.MAP.theme === 'pass') { var fl = onFloor(x, y, 6 + size); if (!fl) return; x = fl[0]; y = fl[1]; }      // 關隘（V0.13）：屋裡的牆是切開的，血要留在地板上
     decal(0, x, y, size, variant === undefined ? (Math.random() * 4 | 0) : variant, S().stainTime * rnd(0.8, 1.1));
   }
   function trail(x0, y0, x1, y1) { if (trails.length < 40) trails.push({ x0: x0, y0: y0, x1: x1, y1: y1, age: 0, dur: 0.35 }); }
@@ -1514,9 +1522,11 @@ FX.crack(x, y);
       expire(curtains, dt);
 
       cap = PART_MAX[q()]; if (pN > cap) pN = cap;        // 調低品質後立刻收斂
+      var walls = PA.MAP && PA.MAP.theme === 'pass' ? PA.MAP : null;      // 關隘（V0.13）：血滴碰到牆就停住，不會飛到屋外的雪地上
       for (i = pN - 1; i >= 0; i--) {
         p = parts[i]; p.age += dt;
         var f = Math.exp(-p.drag * dt);
+        if (walls && p.t === 'blood' && walls.circleBlocked(p.x + p.vx * dt, p.y + p.vy * dt, 1)) p.vx = p.vy = 0;
         p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= f; p.vy *= f;
         if (p.t === 'fire') p.vy -= 70 * dt;                  // 火往上飄
         else if (p.t === 'soul' || p.t === 'arc') p.vy -= 46 * dt;   // 靈火也往上飄，慢一點

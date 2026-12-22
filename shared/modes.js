@@ -20,6 +20,10 @@
  * V0.10 Boss 模式（合作打一隻 Boss）多的欄位：
  *   boss        Boss 戰的規則（server/boss.js 照這裡跑）：有哪些 Boss、開場、全隊共用的復活次數、人數對 Boss 生命的影響…
  *               每一隻 Boss 自己的數值、階段、會用哪些招式在 shared/characters.js 的 boss_*（欄位 boss）
+ *
+ * V0.13 劇本模式多的欄位：
+ *   story       true = 照劇本演（server/story.js）：一到兩人、專用的地圖和角色，沒有勝負、不記戰績，地上沒有東西、電腦對手不進場。
+ *               有哪些劇本在 shared/story.js
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -120,7 +124,18 @@
       slain: 3               // Boss 倒下之後幾秒才進結算
     }
   };
-  var ORDER = ['ffa', 'timed', 'melee', 'highdmg', 'zombie', 'boss'];
+  /*
+   * 劇本模式（V0.13）：一到兩人照著故事走，沒有勝負。有哪些劇本、從哪裡開始在 shared/story.js；怎麼演在 server/story.js。
+   */
+  MODES.story = {
+    id: 'story', name: '劇本', desc: '一到兩個人照著故事走：有自己的地圖、角色和對白，沒有勝負，也不記戰績。角色由劇本決定，自己的配置在這裡用不到。',
+    timeLimit: 0, scoreLimit: 0, damageMult: 1,
+    guns: true, melee: true, skills: false, throwables: false, pickups: false,
+    intermission: 0, rotateMap: false,
+    coop: true, respawn: 5, minPlayers: 1, seats: 2,
+    story: true
+  };
+  var ORDER = ['ffa', 'timed', 'melee', 'highdmg', 'zombie', 'boss', 'story'];
   /*
    * 已經拿掉的模式：只剩名字，給玩家資料、比賽紀錄裡的舊成績顯示用（get() 找不到它們，加入時會換成自由混戰）。
    *   rotation 武器輪替：V0.7 改成以角色為主（每個角色的武器固定），和「每次擊殺換下一把武器」衝突，拿掉。

@@ -13,6 +13,7 @@
  *   '~' 坑洞積水（擋人、不擋子彈）
  *   可以走的地面（只影響外觀）：'.' 馬路  ':' 人行道  '_' 室內地板  ',' 泥土碎石  '+' 廣場地磚
  *                              'c' 水泥地  '=' 金屬板  'g' 草地  's' 沙地
+ *                              （劇本的地圖自己畫，字元的意思寫在那張地圖的檔案裡：shared/pass.js）
  * 物件（車、路障、箱子、貨櫃、沙包、機具、柱子、補給箱）是獨立的矩形，全部擋人也擋子彈。
  */
 (function (root, factory) {
@@ -35,13 +36,18 @@
    *   h.item(cx,cy,kind,sub)  物品刷新點；kind: 'weapon' | 'ammo' | 'med' | 'armor' | 'throw'
    *                           sub: 指定武器 id（weapon）或投擲物 id（throw），不寫就由伺服器輪流出
    *   h.mark(type,a,b,c,style) 路面標線（只影響外觀）：'dashH' y,x0,x1 | 'dashV' x,y0,y1 | 'zebraV' x,y0,y1 | 'zebraH' y,x0,x1（像素）
+   * 劇本的地圖（V0.13）多的工具，對戰地圖用不到：
+   *   h.deco(type,cx,cy,w,h,v)      只畫、不擋人的擺設（w、h 是像素）
+   *   h.lamp(cx,cy,r,kind,till)     燈火：照亮半徑 r 格；till = 亮到第幾個階段（1～3）
+   *   h.zone(id,x0,y0,x1,y1,opt)    有名字的區域（含牆）；opt.roof = 有屋頂的房間（人在外面時看不到裡面）、opt.doors = 屬於它的門
+   *   h.door(id,type,cx,cy,w,h,v)   可以開關的東西（門、雪堆）：關著擋人，開了就不擋。狀態用 setDoor／doorBits／setDoorBits 改，每張地圖各自一份
    */
   function createMap(def) {
   var W = def.W, H = def.H;
   function build() {
     var g = [], x, y;
     for (y = 0; y < H; y++) { g.push([]); for (x = 0; x < W; x++) g[y].push(def.base || ':'); }
-    var objects = [], spawns = [], supplies = [], items = [], marks = [];
+    var objects = [], spawns = [], supplies = [], items = [], marks = [], decos = [], lamps = [], zones = [], doors = [];
     function fill(x0, y0, x1, y1, c) {
       for (var yy = y0; yy <= y1; yy++) for (var xx = x0; xx <= x1; xx++) g[yy][xx] = c;
     }
@@ -69,10 +75,14 @@
       supply: function (cx, cy) { supplies.push({ x: cx * T, y: cy * T }); obj('supply', cx, cy, 10, 10, supplies.length - 1); },
       spawn: function (cx, cy) { spawns.push({ x: cx * T, y: cy * T }); },
       item: function (cx, cy, kind, sub) { items.push({ x: cx * T, y: cy * T, kind: kind, sub: sub || null }); },
-      mark: function (type, a, b, c, style) { marks.push([type, a, b, c, style || 'lane']); }
+      mark: function (type, a, b, c, style) { marks.push([type, a, b, c, style || 'lane']); },
+      deco: function (type, cx, cy, w, hh, v) { decos.push({ type: type, x: Math.round(cx * T - w / 2), y: Math.round(cy * T - hh / 2), w: w, h: hh, v: v || 0 }); },
+      lamp: function (cx, cy, r, kind, till) { lamps.push({ x: cx * T, y: cy * T, r: r * T, kind: kind || 'lantern', till: till || 1 }); },
+      zone: function (id, x0, y0, x1, y1, o) { zones.push({ id: id, x: x0 * T, y: y0 * T, w: (x1 - x0 + 1) * T, h: (y1 - y0 + 1) * T, roof: !!(o && o.roof), doors: (o && o.doors) || [] }); },
+      door: function (id, type, cx, cy, w, hh, v) { doors.push({ id: id, type: type, x: Math.round(cx * T - w / 2), y: Math.round(cy * T - hh / 2), w: w, h: hh, v: v || 0, open: false }); }
     };
     def.build(h);
-    return { g: g, objects: objects, spawns: spawns, supplies: supplies, items: items, marks: marks };
+    return { g: g, objects: objects, spawns: spawns, supplies: supplies, items: items, marks: marks, decos: decos, lamps: lamps, zones: zones, doors: doors };
   }
 
   // ---------- 把地磚合併成矩形 ----------
@@ -110,6 +120,15 @@
   raw.objects.forEach(function (o, i) {
     rects.push({ x: o.x, y: o.y, w: o.w, h: o.h, bullet: true, type: o.type, obj: i });
   });
+  // 可以開關的東西（V0.13）：一樣是矩形，off = 開著（不擋人、不擋子彈）
+  var doorById = {};
+  raw.doors.forEach(function (d) {
+    d.rect = { x: d.x, y: d.y, w: d.w, h: d.h, bullet: true, type: 'door', off: false };
+    rects.push(d.rect); doorById[d.id] = d;
+  });
+  function setDoor(id, open) { var d = doorById[id]; if (!d || d.open === !!open) return false; d.open = d.rect.off = !!open; return true; }
+  function doorBits() { var b = 0; for (var i = 0; i < raw.doors.length; i++) if (raw.doors[i].open) b |= 1 << i; return b; }
+  function setDoorBits(b) { for (var i = 0; i < raw.doors.length; i++) setDoor(raw.doors[i].id, !!(b & (1 << i))); }
 
   // ---------- 空間索引 ----------
   var GW = Math.ceil(W * T / CELL), GH = Math.ceil(H * T / CELL);
@@ -144,6 +163,7 @@
     for (var iter = 0; iter < 3; iter++) {
       var moved = false;
       forRects(x - r, y - r, x + r, y + r, function (rc) {
+        if (rc.off) return;
         var cx = x < rc.x ? rc.x : (x > rc.x + rc.w ? rc.x + rc.w : x);
         var cy = y < rc.y ? rc.y : (y > rc.y + rc.h ? rc.y + rc.h : y);
         var dx = x - cx, dy = y - cy, d2 = dx * dx + dy * dy;
@@ -183,7 +203,7 @@
   function circleBlocked(x, y, r) {
     var hit = false;
     forRects(x - r, y - r, x + r, y + r, function (rc) {
-      if (hit) return;
+      if (hit || rc.off) return;
       var cx = x < rc.x ? rc.x : (x > rc.x + rc.w ? rc.x + rc.w : x);
       var cy = y < rc.y ? rc.y : (y > rc.y + rc.h ? rc.y + rc.h : y);
       var dx = x - cx, dy = y - cy;
@@ -196,7 +216,7 @@
   function raycast(x0, y0, x1, y1) {
     var best = null, dx = x1 - x0, dy = y1 - y0;
     forRects(Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1), function (rc) {
-      if (!rc.bullet) return;
+      if (!rc.bullet || rc.off) return;
       var tmin = 0, tmax = 1, nx = 0, ny = 0, t1, t2, n;
       if (Math.abs(dx) < 1e-9) { if (x0 < rc.x || x0 > rc.x + rc.w) return; }
       else {
@@ -265,6 +285,8 @@
     W: W, H: H, T: T, PW: W * T, PH: H * T,
     tiles: raw.g, objects: raw.objects, spawns: raw.spawns, supplies: raw.supplies, items: raw.items, marks: raw.marks,
     rects: rects, objStart: objStart,
+    decos: raw.decos, lamps: raw.lamps, zones: raw.zones, doors: raw.doors,      // V0.13：劇本的地圖才有內容
+    setDoor: setDoor, doorBits: doorBits, setDoorBits: setDoorBits, door: function (id) { return doorById[id] || null; },
     resolveCircle: resolveCircle, moveCircle: moveCircle, movePhase: movePhase, circleBlocked: circleBlocked,
     raycast: raycast, lineOfSight: lineOfSight, stepPlayer: stepPlayer,
     ascii: function () { return raw.g.map(function (r) { return r.join(''); }).join('\n'); }

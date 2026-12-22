@@ -21,7 +21,8 @@
       comp = ctx.createDynamicsCompressor();
       comp.threshold.value = -14; comp.ratio.value = 6; comp.attack.value = 0.002; comp.release.value = 0.12;
       master = ctx.createGain(); master.gain.value = PA.Settings.data.volume;
-      master.connect(comp); comp.connect(ctx.destination);
+      mute = ctx.createGain(); mute.gain.value = silent ? 0 : 1;      // V0.13：hush()，劇本用來把聲音全部關掉、再打開
+      master.connect(comp); comp.connect(mute); mute.connect(ctx.destination);
       noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
       var d = noiseBuf.getChannelData(0);
       for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -416,17 +417,87 @@
       noise(d, { dur: 0.09, f0: 1400, f1: 200, vol: 0.5 });
       [[98, 3.4, 0.5], [196, 2.6, 0.34], [235, 2.2, 0.26], [294, 1.7, 0.18], [392, 1.3, 0.12], [533, 0.8, 0.07]].forEach(function (p) { tone(d, { dur: p[1], f0: p[0], f1: p[0] * 0.995, wave: 'sine', vol: p[2], attack: 0.004 }); });
       [[98, 2.4, 0.2], [235, 1.6, 0.11], [294, 1.2, 0.08]].forEach(function (p) { tone(d, { dur: p[1], f0: p[0], f1: p[0] * 0.995, wave: 'sine', vol: p[2], attack: 0.01 }, 0.75); });
-    }
+    },
+    // ---------------------------------------------------------------- V0.13（劇本：北境關隘）
+    // 哨塔上的小鐘：敲兩下，亮而短
+    bell: function (d) {
+      [0, 0.62].forEach(function (at) {
+        noise(d, { dur: 0.03, f0: 5200, f1: 2600, type: 'bandpass', q: 3, vol: 0.3 }, at);
+        [[523, 1.7, 0.26], [1187, 1.1, 0.14], [1570, 0.8, 0.09], [2489, 0.4, 0.05]].forEach(function (p) { tone(d, { dur: p[1], f0: p[0], f1: p[0] * 0.998, wave: 'sine', vol: p[2], attack: 0.003 }, at); });
+      });
+    },
+    snow: function (d) { noise(d, { dur: 0.24, f0: 1900, f1: 420, vol: 0.5, attack: 0.02 }); noise(d, { dur: 0.16, f0: 900, f1: 260, vol: 0.4 }, 0.08); },      // 雪堆散開
+    // 鏟雪：鐵鏟刮過石板、插進雪裡、往旁邊一甩，兩次
+    shovel: function (d) {
+      [0, 0.56].forEach(function (at) {
+        noise(d, { dur: 0.16, f0: 2700, f1: 1500, type: 'bandpass', q: 2.2, vol: 0.3, attack: 0.03 }, at);
+        noise(d, { dur: 0.12, f0: 1100, f1: 420, vol: 0.4 }, at + 0.15);
+        noise(d, { dur: 0.2, f0: 1700, f1: 600, vol: 0.2, attack: 0.05 }, at + 0.32);
+      });
+    },
+    wood: function (d) { [[0, 310], [0.07, 250], [0.17, 350]].forEach(function (p) { tone(d, { dur: 0.07, f0: p[1], f1: p[1] * 0.6, wave: 'triangle', vol: 0.4 }, p[0]); clickAt(d, p[0], p[1] * 5, 3, 0.3); }); },      // 木柴互相碰
+    flare: function (d) { noise(d, { dur: 0.7, f0: 340, f1: 1200, type: 'bandpass', q: 0.8, vol: 0.4, attack: 0.16 }); for (var i = 0; i < 5; i++) clickAt(d, 0.1 + i * 0.11 + Math.random() * 0.05, 2400 + Math.random() * 1600, 4, 0.26); },      // 火竄起來
+    pour: function (d) { noise(d, { dur: 0.9, f0: 620, f1: 1050, type: 'bandpass', q: 2.6, vol: 0.3, attack: 0.1 }); for (var i = 0; i < 6; i++) tone(d, { dur: 0.07, f0: 380 + Math.random() * 260, f1: 620 + Math.random() * 260, wave: 'sine', vol: 0.12 }, 0.08 + i * 0.13); },      // 舀湯
+    sip: function (d) { noise(d, { dur: 0.26, f0: 900, f1: 2300, type: 'bandpass', q: 2.4, vol: 0.2, attack: 0.09 }); tone(d, { dur: 0.09, f0: 230, f1: 130, wave: 'sine', vol: 0.34 }, 0.34); tone(d, { dur: 0.08, f0: 210, f1: 120, wave: 'sine', vol: 0.26 }, 0.62); },      // 喝一口、吞下去
+    door: function (d) { noise(d, { dur: 0.05, f0: 1500, f1: 500, vol: 0.4 }); tone(d, { dur: 0.13, f0: 135, f1: 58, wave: 'sine', vol: 0.75 }); clickAt(d, 0.09, 1700, 5, 0.3); },      // 木門
+    // 門慢慢推開：木軸一格一格地響
+    creak: function (d) {
+      for (var i = 0; i < 9; i++) { var f = 240 + i * 21 + Math.random() * 34; tone(d, { dur: 0.07, f0: f, f1: f * 1.16, wave: 'sawtooth', vol: 0.09, attack: 0.01 }, i * 0.085 + Math.random() * 0.02); }
+      noise(d, { dur: 0.7, f0: 700, f1: 1100, type: 'bandpass', q: 3, vol: 0.1, attack: 0.2 });
+    },
+    cloth: function (d) { noise(d, { dur: 0.22, f0: 1500, f1: 700, type: 'bandpass', q: 0.9, vol: 0.24, attack: 0.05 }); noise(d, { dur: 0.16, f0: 1900, f1: 900, type: 'bandpass', q: 0.9, vol: 0.18, attack: 0.04 }, 0.2); },      // 毯子掀開
+    thud: function (d) { tone(d, { dur: 0.26, f0: 96, f1: 36, wave: 'sine', vol: 1 }); noise(d, { dur: 0.1, f0: 460, f1: 130, vol: 0.5 }); },      // 隔著牆的悶響
+    // 聽不懂的話：喉音，每個音都往下掉、含含糊糊的
+    voice: function (d) {
+      var f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 640; f.Q.value = 1.4; f.connect(d);
+      for (var i = 0, at = 0; i < 6; i++) { var b = 92 + Math.random() * 46, l = 0.11 + Math.random() * 0.13; tone(f, { dur: l, f0: b * 1.25, f1: b * 0.72, wave: 'sawtooth', vol: 0.6, attack: 0.03 }, at); noise(f, { dur: l, f0: 900, f1: 500, vol: 0.2, attack: 0.03 }, at); at += l * 0.8 + (i === 1 ? 0.3 : 0.02); }
+    },
+    talk: function (d, a) { var f = 178 * (a || 1); tone(d, { dur: 0.05, f0: f, f1: f * 0.88, wave: 'triangle', vol: 0.2, attack: 0.006 }); },      // 台詞一個字一個字出來的聲音（a = 這個人的嗓子高低）
+    // 遠處有人在閒聊，聽不清楚說什麼
+    mutter: function (d, a) {
+      var f = ctx.createBiquadFilter(), n = 2 + (Math.random() * 4 | 0), at = 0; f.type = 'lowpass'; f.frequency.value = 760; f.connect(d);
+      for (var i = 0; i < n; i++) { var b = 128 * (a || 1) * (0.88 + Math.random() * 0.3), l = 0.08 + Math.random() * 0.1; tone(f, { dur: l, f0: b, f1: b * (0.86 + Math.random() * 0.24), wave: 'sawtooth', vol: 0.17, attack: 0.025 }, at); at += l * 0.95; }
+    },
+    step: function (d, a) {      // 腳步：0 雪、1 木地板、2 石頭
+      if (a === 0) { noise(d, { dur: 0.09, f0: 1700 + Math.random() * 500, f1: 620, vol: 0.26, attack: 0.012 }); noise(d, { dur: 0.06, f0: 2600, f1: 1300, type: 'bandpass', q: 1.6, vol: 0.12 }, 0.045); }
+      else if (a === 1) { tone(d, { dur: 0.07, f0: 118 + Math.random() * 18, f1: 62, wave: 'sine', vol: 0.34 }); noise(d, { dur: 0.03, f0: 760, f1: 300, vol: 0.16 }); }
+      else { noise(d, { dur: 0.05, f0: 1050 + Math.random() * 260, f1: 420, vol: 0.2 }); tone(d, { dur: 0.045, f0: 150, f1: 80, wave: 'sine', vol: 0.14 }); }
+    },
+    paper: function (d) { noise(d, { dur: 0.12, f0: 3600, f1: 5200, type: 'bandpass', q: 1.1, vol: 0.26, attack: 0.03 }); noise(d, { dur: 0.1, f0: 2500, f1: 3900, type: 'bandpass', q: 1.4, vol: 0.18, attack: 0.02 }, 0.1); }
   };
+
+  // ---------------------------------------------------------------- V0.13：一直在的環境音（風、火、一群人說話的嗡嗡聲），和把所有聲音關掉的開關
+  var amb = null, mute = null, silent = false, popAt = 0;
+  function ambient(o) {
+    if (!ctx || ctx.state !== 'running') return;
+    var t = ctx.currentTime, k;
+    if (!o) { if (amb) for (k in amb) amb[k].gain.setTargetAtTime(0, t, 0.25); return; }
+    if (!amb) {
+      var n = ctx.sampleRate * 7, buf = ctx.createBuffer(1, n, ctx.sampleRate), c = buf.getChannelData(0), i;
+      for (i = 0; i < n; i++) c[i] = Math.random() * 2 - 1;
+      var layer = function (type, f, q, at) { var s = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = buf; s.loop = true; fl.type = type; fl.frequency.value = f; fl.Q.value = q; g.gain.value = 0; s.connect(fl); fl.connect(g); g.connect(master); s.start(0, at); return { g: g, f: fl }; };
+      var sway = function (param, hz, depth) { var os = ctx.createOscillator(), g = ctx.createGain(); os.frequency.value = hz; g.gain.value = depth; os.connect(g); g.connect(param); os.start(); };
+      var w = layer('bandpass', 430, 1.1, 0), w2 = layer('bandpass', 980, 3.2, 2), f = layer('lowpass', 210, 0.6, 4), p = layer('bandpass', 430, 1.3, 5), p2 = layer('bandpass', 760, 1.6, 1);
+      sway(w.f.frequency, 0.09, 170); sway(w2.f.frequency, 0.063, 260); sway(p.f.frequency, 3.1, 120); sway(p2.f.frequency, 4.3, 170);
+      amb = { wind: w.g, wind2: w2.g, fire: f.g, crowd: p.g, crowd2: p2.g };
+    }
+    amb.wind.gain.setTargetAtTime(o.wind * 0.42, t, 0.5); amb.wind2.gain.setTargetAtTime(o.wind * 0.12, t, 0.7);
+    amb.fire.gain.setTargetAtTime(o.fire * 0.9, t, 0.3);
+    amb.crowd.gain.setTargetAtTime(o.crowd * 0.13, t, 0.5); amb.crowd2.gain.setTargetAtTime(o.crowd * 0.06, t, 0.5);
+    if (o.fire > 0.05 && t > popAt && !silent) { popAt = t + 0.12 + Math.random() * 0.7; var d = out(undefined, undefined, o.fire * 1.6); if (d) clickAt(d, 0, 1700 + Math.random() * 2600, 4, 0.3); }      // 柴火劈啪
+  }
+  // 關掉（或打開）全部的聲音：接在總音量後面，和玩家調的音量無關
+  function hush(on) { silent = !!on; if (mute) mute.gain.setTargetAtTime(on ? 0 : 1, ctx.currentTime, on ? 0.015 : 0.6); }
 
   PA.Audio = {
     init: init,
     get ready() { return !!ctx; },
     names: function () { return Object.keys(S); },
     setEar: function (x, y) { ear.x = x; ear.y = y; },
+    ambient: ambient, hush: hush,
     // name: 音效名稱；x, y: 世界座標（省略 = 介面音）；arg: 該音效的參數；vol: 額外音量倍率
     play: function (name, x, y, arg, vol) {
-      if (!ctx || ctx.state !== 'running' || !S[name] || PA.Settings.data.volume <= 0) return;
+      if (!ctx || ctx.state !== 'running' || !S[name] || PA.Settings.data.volume <= 0 || silent) return;
       // 同一種聲音太密集時略過，避免 16 人混戰爆音
       var key = name + (arg === undefined ? '' : arg), now = ctx.currentTime;
       if (lastPlay[key] && now - lastPlay[key] < 0.018) return;

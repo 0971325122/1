@@ -6,7 +6,8 @@
  * 加上 shared/ 的設定、武器、地圖、模式），一行都不另外改寫。這裡把它們包成一個 <script>，
  * 裡面附一個很小的 require()（只認得打包進來的檔案），最後把 server/local.js 的內容放在 window.PA_SOLO_SIM。
  *
- * 包進來的檔案：server/ 底下除了 index.js（HTTP 與 Socket.IO）和 store.js（資料庫）以外的所有 .js，
+ * 包進來的檔案：server/ 底下除了 index.js（HTTP 與 Socket.IO）、store.js（資料庫）、
+ * story-winter-two.js（V0.13：劇本兩個人玩才用得到的那一段）以外的所有 .js，
  * 以及 shared/ 底下所有的 .js（含子資料夾，例如之後裝上的技能模組庫 shared/skills/）。
  * 程式裡用到的 fs.existsSync、path.join、__dirname 也有對應的替身，所以「依檔名動態 require」的寫法照樣能用。
  *
@@ -18,7 +19,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const SKIP_SERVER = new Set(['index.js', 'store.js']);
+const SKIP_SERVER = new Set(['index.js', 'store.js', 'story-winter-two.js']);
 const ENTRY = '/server/local.js';
 
 function walk(dir, rel, out) {

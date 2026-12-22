@@ -583,7 +583,7 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
   group('V0.5.4：專屬近戰武器「利爪」');
   await test('有配置的吸血鬼（V0.7.1）：武器欄是利爪和夜宴（近戰競技只有利爪），舊配置的主武器、副武器不帶；溫迪戈換不到利爪', () => {
     const out = [];
-    for (const mode of MODES.order) {
+    for (const mode of MODES.order.filter((m) => !MODES.list[m].story)) {      // 劇本（V0.13）的角色由劇本決定，不看配置
       const r = mkRoom({ legacy: false, mode });
       const p = join(r, '吸', { loadout: Loadout.normalize({ p: 'pistol', s: 'katana', c: 'vampire' }) });
       const q = join(r, '溫', { loadout: Loadout.normalize({ c: 'wendigo' }) });

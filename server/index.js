@@ -19,6 +19,7 @@ const MAPS = require('../shared/maps.js');
 const { Loadout } = require('../shared/weapons.js');
 const CHARS = require('../shared/characters.js');
 const { Room } = require('./room.js');
+const { cleanOptions: cleanStory } = require('./story.js');
 const { Store } = require('./store.js');
 
 // ---------------------------------------------------------------- 環境變數
@@ -211,6 +212,17 @@ function findRoom(mode, mapId, legacy, boss) {
   return r;
 }
 
+// V0.13：劇本模式的房間。一個人玩 = 自己一間；兩個人玩 = 找一間還在等人、而且劇本和暗號都一樣的，沒有就開一間等
+function findStory(o) {
+  if (o.seats === 2) for (const r of rooms) if (r.story && !r.full && !r.story.started && r.story.seats === 2 && r.story.script === o.script && r.story.code === o.code) return r;
+  if (rooms.length >= MAX_ROOMS) return null;
+  const r = new Room('R' + (roomSeq++), { maxPlayers: o.seats, testHooks: TEST_HOOKS, mode: 'story', story: o, critMode: CRIT_MODE, hooks, resumeWindow: RESUME_WINDOW });
+  r.key = r.group = 'story:' + r.id;
+  rooms.push(r);
+  log('開新房間', r.id, 'story:' + o.script, o.seats + ' 人');
+  return r;
+}
+
 io.on('connection', (socket) => {
   const ip = clientIp(socket);
   if (MAX_CONN_PER_IP > 0) {
@@ -337,7 +349,7 @@ io.on('connection', (socket) => {
     const mode = MODES.get(data.mode) ? data.mode : 'ffa';
     const mapId = typeof data.map === 'string' && MAPS.byId[data.map] ? data.map : null;
     const M = MODES.get(mode), boss = M.boss && typeof data.boss === 'string' && M.boss.list.indexOf(data.boss) >= 0 ? data.boss : null;      // Boss 模式（V0.10）
-    const r = findRoom(mode, mapId, legacy, boss);
+    const r = !legacy && M.story ? findStory(cleanStory(data.story)) : findRoom(mode, mapId, legacy, boss);
     if (!r) { cb({ ok: false, error: '伺服器滿了，請稍後再試' }); return; }
 
     // 配置：客戶端送「要用哪一組」或直接送內容，伺服器一律重新整理成合法配置
@@ -376,6 +388,7 @@ io.on('connection', (socket) => {
   socket.on('w', (idx) => { if (player && allow(false) && room.onSwitch(player, idx) === false) badPacket(); });
   socket.on('r', () => { if (player && allow(false)) room.onReload(player); });
   socket.on('u', () => { if (player && allow(false)) room.onUse(player); });
+  socket.on('y', (d) => { if (player && allow(false) && room.story && room.story.onMessage(player, d) === false) badPacket(); });      // V0.13：劇本裡從畫面上點的（台詞往下、關文件…）
   socket.on('pg', (t, cb) => { if (allow(false) && typeof cb === 'function') cb(t); });
   if (TEST_HOOKS) socket.on('dbg', (d, cb) => { if (player && typeof cb === 'function') cb(room.debug(player, d)); });
 

@@ -5,6 +5,8 @@
  * 這個檔案用同一個工廠再建四張新地圖，然後把五張地圖整理成一份清單：
  *   list   地圖陣列（依 order 的順序）      order  地圖 id 的順序（選圖、輪替都照這個）
  *   byId   用 id 查地圖                     get(id) 查不到就回傳都市廢墟
+ *   劇本的地圖（V0.13，extra）不在 list／order／byId 裡：選不到、不輪替、不套用下面的規則。
+ *   get(id) 找得到它；fresh(id) 每次給一份全新的（門的狀態各自獨立，伺服器每個劇本房間一份）
  *
  * 四張新地圖的版面各不相同（不是換皮）：
  *   city        都市街區  完整的棋盤式街道：兩條橫街、三條縱路，店面可以進出，中間有公園
@@ -20,9 +22,9 @@
  * 座標單位是「格」（16 px），物件、重生點、物品點的座標是中心點，可以帶小數。
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./map.js'));
-  else { root.PA = root.PA || {}; root.PA.MAPS = factory(root.PA.MAP_ENGINE); }
-})(typeof self !== 'undefined' ? self : this, function (ruins) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./map.js'), require('./pass.js'));
+  else { root.PA = root.PA || {}; root.PA.MAPS = factory(root.PA.MAP_ENGINE, root.PA.MAP_PASS); }
+})(typeof self !== 'undefined' ? self : this, function (ruins, PASS) {
   'use strict';
 
   // ---------- 各地圖共用的小工具 ----------
@@ -559,10 +561,17 @@
   var order = [], byId = {};
   for (var i = 0; i < list.length; i++) { order.push(list[i].id); byId[list[i].id] = list[i]; }
 
+  // 劇本的地圖（V0.13）：用到才建
+  var extra = {}, made = {};
+  if (PASS) extra[PASS.id] = PASS;
+  function fresh(id) { return extra.hasOwnProperty(id) ? ruins.create(extra[id]) : null; }
+
   return {
     list: list,
     order: order,
     byId: byId,
-    get: function (id) { return byId[id] || ruins; }
+    extra: extra,
+    fresh: fresh,
+    get: function (id) { return byId[id] || (extra.hasOwnProperty(id) ? (made[id] || (made[id] = fresh(id))) : ruins); }
   };
 });
