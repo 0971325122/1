@@ -911,7 +911,8 @@
   function genTallSheet(look) {
     if (look.head === 'veil' && PA.Carrion) return lazySheet(look);
     var hl = look.head === 'headless' && !!PA.Rider;      // 無頭騎士（V0.11，public/js/rider.js）：同一張圖集裡有走路和騎馬兩組姿勢；黑影的邊是幽藍的
-    var T = (hl ? PA.Rider : PA.Tall).build(look), n = T.cell, total = T.w * T.h, i, x, y, k;
+    var li = look.head === 'succubus' && !!PA.Lilim;      // 魅魔（V0.12，public/js/lilim.js）：同一張圖集裡有兩個型態的姿勢；黑影的邊是粉紅的
+    var T = (hl ? PA.Rider : (li ? PA.Lilim : PA.Tall)).build(look), n = T.cell, total = T.w * T.h, i, x, y, k;
     var sheet = mk(T.w, T.h), g = ctxOf(sheet), img = g.createImageData(T.w, T.h), d = img.data;
     var white = mk(T.w, T.h), gw = ctxOf(white), wimg = gw.createImageData(T.w, T.h), wd = wimg.data;
     var dark = mk(T.w, T.h), gd = ctxOf(dark), dimg = gd.createImageData(T.w, T.h), dd = dimg.data;
@@ -922,10 +923,11 @@
       wd[k] = wd[k + 1] = wd[k + 2] = wd[k + 3] = 255;
       var edge = x % n === 0 || x % n === n - 1 || y % n === 0 || y % n === n - 1 || !T.solid[i - 1] || !T.solid[i + 1] || !T.solid[i - T.w] || !T.solid[i + T.w];
       if (hl) { dd[k] = edge ? 95 : 10; dd[k + 1] = edge ? 180 : 16; dd[k + 2] = edge ? 255 : 36; dd[k + 3] = 255; }
+      else if (li) { dd[k] = edge ? 255 : 26; dd[k + 1] = edge ? 111 : 10; dd[k + 2] = edge ? 181 : 30; dd[k + 3] = 255; }
       else { dd[k] = edge ? 138 : 14; dd[k + 1] = edge ? 92 : 10; dd[k + 2] = edge ? 200 : 24; dd[k + 3] = 255; }
     }
     g.putImageData(img, 0, 0); gw.putImageData(wimg, 0, 0); gd.putImageData(dimg, 0, 0);
-    return { sheet: sheet, white: white, dark: dark, cell: n, tall: true, ax: T.ax, ay: T.ay, up: T.up || 0, ring: T.ring || 15, cig: T.cig, head: T.head, poses: T.poses, info: T.info || null, rider: hl };
+    return { sheet: sheet, white: white, dark: dark, cell: n, tall: true, ax: T.ax, ay: T.ay, up: T.up || 0, ring: T.ring || 15, cig: T.cig, head: T.head, poses: T.poses, info: T.info || null, rider: hl, lilim: li, float: T.float || 0 };      // lilim（V0.12）：info[方向][姿勢] = 頭、眼睛、手、尾巴尖、翼尖的位置；float = 第二型態離地漂浮抬高幾個像素
   }
 
   /*
@@ -980,6 +982,25 @@
     r(15, 5, 2, 4, css(shade(steel, 0.5))); r(16, 6, 1, 2, '#0b0c12');                                           // 頸部的鐵領、斷口
     if (!dead) { r(17, 6, 2, 2, fl); r(18, 6, 1, 1, look.glow || '#bfe6ff'); r(19, 7, 1, 1, fl); } else r(17, 7, 1, 1, css(shade(fl, 0.45)));      // 火
     r(5, 12, 13, 1, steel); r(3, 12, 2, 1, '#2e2226'); r(5, 11, 1, 3, css(shade(steel, 0.6))); r(9, 12, 1, 1, look.trim || '#5d4763'); r(13, 12, 1, 1, look.trim || '#5d4763');      // 掉在身邊的大劍
+  }
+
+  // 魅魔（V0.12）倒在地上的樣子（屍體和被壓制共用，頭朝右；兩個型態共用）：攤開的一對蝙蝠翼、黑色皮革束身衣、露出來的肩膀、過膝長靴，
+  // 紫髮、一對往前彎的角，尾巴拖在腳邊、尾端一顆愛心；活著的時候眼睛還亮著，死了就熄了、愛心也暗掉
+  function drawLilimDown(r, look, dead) {
+    var coat = look.coat || '#1a1620', coatL = css(shade(coat, 2.2)), skin = look.skin || '#f3cdbd', skinD = css(shade(skin, 0.78)), hair = look.hair || '#4a2c6e', hairL = css(shade(hair, 1.4));
+    var horn = look.shirt || '#c62b47', wing = look.pack || '#7d2a5c', wingD = css(shade(wing, 0.66)), gold = look.accent || '#d8b45a', heart = dead ? '#8c2f5c' : '#f24b9a';
+    r(4, 0, 10, 14, PAL.outline); r(0, 3, 20, 9, PAL.outline); r(13, 1, 6, 12, PAL.outline); r(0, 10, 4, 4, PAL.outline);
+    r(5, 1, 8, 3, wing); r(6, 1, 1, 1, PAL.outline); r(9, 1, 1, 1, PAL.outline); r(12, 1, 1, 1, PAL.outline); r(5, 3, 8, 1, wingD);                 // 上面那片翼（外緣一個一個尖）
+    r(5, 10, 8, 3, wing); r(6, 12, 1, 1, PAL.outline); r(9, 12, 1, 1, PAL.outline); r(12, 12, 1, 1, PAL.outline); r(5, 10, 8, 1, wingD);            // 下面那片翼
+    r(1, 4, 5, 2, look.boots || '#100d15'); r(1, 8, 5, 2, look.boots || '#100d15'); r(1, 4, 5, 1, coatL); r(4, 5, 1, 1, gold); r(4, 9, 1, 1, gold);   // 過膝長靴、靴口的金扣
+    r(6, 4, 1, 2, skin); r(6, 8, 1, 2, skinD);                                                                                                   // 大腿
+    r(7, 4, 5, 6, coat); r(7, 4, 5, 1, coatL); r(8, 6, 1, 2, gold); r(10, 6, 2, 2, skin);                                                         // 束身衣、腰鍊、露出來的背
+    r(12, 3, 2, 8, skin); r(12, 9, 2, 2, skinD); r(11, 2, 2, 1, coatL); r(11, 11, 2, 1, coat);                                                    // 肩膀、攤開的兩隻手（黑手套）
+    r(14, 4, 5, 6, hair); r(14, 4, 5, 2, hairL); r(17, 5, 2, 4, skin);                                                                            // 頭髮、臉
+    r(15, 2, 2, 2, horn); r(17, 3, 2, 1, horn); r(15, 10, 2, 2, horn); r(17, 10, 2, 1, horn); r(19, 3, 1, 1, css(shade(horn, 1.5))); r(19, 10, 1, 1, css(shade(horn, 1.5)));      // 一對往前彎的角
+    r(18, 5, 1, 1, dead ? '#3a3340' : (look.glow || '#ff6fe0')); r(18, 8, 1, 1, dead ? '#3a3340' : (look.glow || '#ff6fe0'));                      // 眼睛
+    r(3, 10, 4, 1, css(shade(horn, 0.7))); r(2, 11, 2, 1, css(shade(horn, 0.7)));                                                                 // 尾巴
+    r(0, 11, 1, 1, heart); r(2, 11, 1, 1, heart); r(0, 12, 3, 1, heart); r(1, 13, 1, 1, heart);                                                   // 尾端的愛心
   }
 
   // 高個子角色（狼之時刻）倒在地上的樣子：屍體和被壓制共用，頭朝右。黑夾克、紫背心、棕褲子、狼頭（兩隻耳朵、長鼻子）、往後攤開的鬃毛、金鍊
@@ -1078,6 +1099,7 @@
     function r(x, y, w, h, f) { g.fillStyle = f; g.fillRect(x, y, w, h); }
     if (look && look.knight) { drawKnightDown(r, look, true); return c; }      // 重甲騎士（V0.9.5）：不流血
     if (look && look.tall && look.head === 'headless') { drawRiderDown(r, look, true); return c; }      // 無頭騎士（V0.11）：盔甲裡是空的，不流血
+    if (look && look.tall && look.head === 'succubus') { drawLilimDown(r, look, true); r(9, 7, 2, 2, PAL.blood[1]); r(7, 9, 2, 1, PAL.blood[2]); return c; }      // 魅魔（V0.12）
     if (look && look.tall) { r(8, 5, 5, 5, PAL.blood[3]); r(6, 6, 9, 3, PAL.blood[1]); drawWolfDown(r, look, lc, true); r(10, 8, 2, 1, PAL.blood[1]); return c; }   // 高個子角色（V0.9.2）
     r(1, 3, 18, 8, PAL.outline); r(3, 1, 12, 12, PAL.outline); r(14, 2, 6, 10, PAL.outline);
     var b0 = (look && look.coat) || col[0], b1 = (look && look.coat) ? css(shade(look.coat, 0.55)) : col[1];
@@ -1136,6 +1158,7 @@
     function r(x, y, w, h, f) { g.fillStyle = f; g.fillRect(x, y, w, h); }
     if (look && look.knight) { drawKnightDown(r, look, false); return c; }     // 重甲騎士（V0.9.5）
     if (look && look.tall && look.head === 'headless') { drawRiderDown(r, look, false); return c; }      // 無頭騎士（V0.11）
+    if (look && look.tall && look.head === 'succubus') { drawLilimDown(r, look, false); return c; }      // 魅魔（V0.12）
     if (look && look.tall) { drawWolfDown(r, look, lc, false); return c; }      // 高個子角色（V0.9.2）
     r(1, 3, 18, 8, PAL.outline); r(3, 2, 12, 10, PAL.outline); r(12, 1, 8, 12, PAL.outline);
     var b0 = (look && look.coat) || col[0], b1 = (look && look.coat) ? css(shade(look.coat, 0.55)) : col[1];
@@ -1296,6 +1319,23 @@
     var WIX = PA.weaponConfig && PA.weaponConfig.index ? PA.weaponConfig.index : {};
     if (WIX.thornblade >= 0) list[WIX.thornblade] = list[1];
     if (WIX.char_skill_mount >= 0) list[WIX.char_skill_mount] = list[1];
+    // 魅魔（V0.12；代號照武器 id 找）。惡魔尾鞭：揮擊畫在角色圖裡（武器的 body），武器欄和擊殺訊息用圖示 'weapon:tailwhip'，這裡放一張後備的圖（一條尾端是愛心的尾巴）。
+    // 暴食的渴望：一張長滿利齒的暗紫色巨口（朝右張開）。不是拿在手上的東西；武器欄和擊殺訊息用圖示 'weapon:gluttony'
+    var LW = { o: '#14121c', d: '#2a1238', P: '#74389f', p: '#b668e8', w: '#eef2f8', f: '#ff6fb5', F: '#c2337a', R: '#8e1f33', r: '#c62b47' };
+    if (WIX.tailwhip >= 0) list[WIX.tailwhip] = { img: pix(['.........ooooo..', '..oooooooofFffo.', '.orrRrrRrrfffwfo', '..oooooooofFffo.', '.........ooooo..'], LW), px: 2, py: 2, hold: 3, len: 14 };
+    if (WIX.gluttony >= 0) list[WIX.gluttony] = { img: pix([
+      '..ooooooo..',
+      '.odPPPPPwo.',
+      'odPPpPwPwwo',
+      'odPPkkkwkko',
+      'odPkkFFkkk.',
+      'odPkFffFkk.',
+      'odPkkFFkkk.',
+      'odPPkkkwkko',
+      'odPPpPwPwwo',
+      '.odPPPPPwo.',
+      '..ooooooo..'
+    ], LW), px: 3, py: 5, hold: 8, len: 8 };
     var maulW = PA.weaponConfig && PA.weaponConfig.index ? PA.weaponConfig.index.maul : -1;
     if (maulW >= 0) list[maulW] = { img: pix([
       '................ooooo..',
@@ -1338,7 +1378,9 @@
     g: '#5a5e70', G: '#aab4c4', k: '#2a2c36', n: '#6f8a4a', N: '#465a30', O: '#f08a3c', p: '#b668e8', P: '#74389f', u: '#3e9be6', U: '#235f9c',
     s: '#e9b98c', S: '#c98d5e', t: '#9c8a62', T: '#6a5c42', e: '#4cc76a', m: '#7d8496',
     // 食腐者之王：h 灰綠、i 魂火的芯、j 暗灰綠、l 近黑的墨綠
-    h: '#aebfae', i: '#eef0e4', j: '#5f7868', l: '#28362f'
+    h: '#aebfae', i: '#eef0e4', j: '#5f7868', l: '#28362f',
+    // V0.12（魅魔）：f 粉紅、F 玫紅、d 暗紫（巨口、深淵）、v 墨綠、V 亮一點的綠
+    f: '#ff6fb5', F: '#c2337a', d: '#2a1238', v: '#1f6b4a', V: '#46b07e'
   };
   var ICON_ROWS = {
     // ---- 技能 ----
@@ -1414,6 +1456,21 @@
     'passive:headless': ['.....u......', '....uu......', '....ucu.....', '...uucuu....', '...ucwcu....', '....ucu.....', '..oogGgoo...', '.okkgggkko..', 'okkkkkkkkko.', 'okGkkkkkGko.', 'okkkkkkkkko.', '.ooooooooo..'],
     'ckind:behead': ['.........ww.', '........wGw.', '..u....wGw..', '.u.u..wGw...', 'u...uwGw....', '.u..wGwu....', '..uwGw..u...', '..kGw....u..', '.kTk..u...u.', 'kTk....uuu..', '.k..........', '............'],
     'ckind:mount': ['............', '.....kk.....', '....kukk....', '...kuUukk...', '..kuUUuuuk..', '.kuUkkUuuuk.', '.kUk.kUUuuk.', '..k..kUUUuk.', '....kUUUUk..', '...kUkkUUk..', '...kk..kUk..', '........kk..'],
+    // ---- V0.12（魅魔）：兩把武器、四個被動／狀態、六種技能的預設圖示（第一套粉紅玫紅；第二套傲慢暗金、暴怒猩紅、嫉妒墨綠）、兩套技能組 ----
+    'weapon:tailwhip': ['............', '......ff.ff.', '.....fffffff', '.....fwfffff', '......fffff.', '.......fff..', '..rrr...f...', '.r...r.r....', '.r....r.....', '.r..........', '..r.........', '...rr.......'],
+    'weapon:gluttony': ['..dddddddd..', '.dPPPPPPPPd.', 'dPwPwPwPwPPd', 'dPwPwPwPwPPd', 'dPkkkkkkkkPd', 'dPkkFFFFkkPd', 'dPkFffffFkPd', 'dPkkkkkkkkPd', 'dPwPwPwPwPPd', 'dPwPwPwPwPPd', '.dPPPPPPPPd.', '..dddddddd..'],
+    'passive:craving': ['............', '.fff....fff.', 'fffff..fffff', 'fwffffffffff', 'fwfffkkfffff', 'ffffkkkkffff', '.fffkkkkfff.', '..fffkkfff..', '...ffkkff...', '....ffff....', '.....ff.....', '............'],
+    'passive:noble': ['............', 'r....yy....r', 'rr...yy...rr', '.rr.yyyy.rr.', '.rr.yyyy.rr.', '.yyyyyyyyyy.', '.yfyypPyyfy.', '.yyyyyyyyyy.', '.YYYYYYYYYY.', '............', '..p..pp..p..', '............'],
+    'passive:abject': ['............', '.RRR...RRR..', 'RRRRR.RRRRR.', 'RRRRkRRRRRR.', 'RRRkkRRRRRR.', '.RRRkRRRRR..', '..RRkkRRR...', '...RRkRR....', '....RRR..r..', '.....R...r..', '........rrr.', '.........r..'],
+    'passive:charm': ['.....f.f....', '....fffff...', '.....fff....', '......f.....', '.ff.ff.ff.ff', 'fffffffwffff', 'fwfffffwffff', 'fffffffffff.', '.fff...fff..', '..f.....f...', '............', '............'],
+    'ckind:kiss': ['............', '............', '..FF....FF..', '.FffF..FffF.', 'FffffFFffffF', 'FfwffffffffF', 'kFFFFkkFFFFk', 'FffffffffffF', '.FffffffffF.', '..FFffffFF..', '....FFFF....', '............'],
+    'ckind:abyss': ['....pppp....', '..ppffffpp..', '.pffPPPPffp.', '.pfPPddPPfp.', 'pfPPddddPPfp', 'pfPddkkddPfp', 'pfPddkkddPfp', 'pfPPddddPPfp', '.pfPPddPPfp.', '.pffPPPPffp.', '..ppffffpp..', '....pppp....'],
+    'ckind:haze': ['............', '...fff......', '..fffff.ff..', '.fffwfffffff', 'ffffffffffff', 'ffFFffffFFff', '.ffffffffff.', '..ff.fff.ff.', '............', '.f..f..f....', '..f...f..f..', '............'],
+    'ckind:pride': ['.Y...YY...Y.', '.YY.YYYY.YY.', '.YYYYYYYYYY.', '.YyyyyyyyyY.', '............', '.....yy.....', '.....YY.....', '.....YY.....', '..Y..YY..Y..', '...Y.YY.Y...', '....YYYY....', '.....YY.....'],
+    'ckind:wrath': ['...rrrrrr...', '..rrwrrrrr..', '..rrrrrrrr..', '..rRrRrRrr..', '..RRRRRRRR..', '............', 'rrrrrrrrrrrr', '..R..rr..R..', '.R..r..r..R.', 'R...r...r...', '...r.....r..', '............'],
+    'ckind:envy': ['..v..v..v...', '..v..v..v.v.', '..v..v..v.v.', '..vV.vV.vVv.', 'v.vvVvvVvvv.', 'vVvvvvvvvvv.', '.vvvvkkvvvv.', '..vvkVwkvvV.', '..Vvvkkvvv..', '...Vvvvvv...', '....vvvV....', '....vvvV....'],
+    'cset:succubus:0': ['............', '..fff..fff..', '.fffffffFff.', '.fwffffffFf.', '.fwffffffFf.', '.fffffffFFf.', '..fffffFFf..', '...ffffFf...', '....ffFf....', '.....ff.....', '............', '............'],
+    'cset:succubus:1': ['.....yy.....', '.....yy.....', '.ff......rr.', '.ff..pp..rr.', '....pPPp....', '....pPPp....', 'uu...pp...vv', 'uu........vv', '............', '...OO..PP...', '...OO..PP...', '............'],
     'weapon:fists': ['............', '...oooooo...', '..orrrrrRo..', '.orrwrrrrRo.', '.orrrrrrrRo.', '.orrrrrrRRo.', '.oorrrrRRRo.', '.oroorrRRo..', '..oooooooo..', '..owwwwwGo..', '..owwwwwGo..', '..oooooooo..'],
     // ---- 投擲物 ----
     'throw:frag': ['....ooooo...', '....oGGGoyy.', '....oogoo.y.', '...onnnno.y.', '..onnNnnNo..', '.onnNnnNnNo.', '.onNnnNnnNo.', '.onnNnnNnNo.', '.onNnnNnNNo.', '..onNnNNNo..', '...oooooo...', '............'],
@@ -1497,7 +1554,7 @@
       var i = weaponIndex(id);
       if (THROW_BY_W[i]) return { img: uiIcon('throw:' + THROW_BY_W[i]), diag: false };
       if (i === 10) return { img: uiIcon('weapon:fists'), diag: false };
-      if (PA.WEAPONS && PA.WEAPONS[i] && PA.WEAPONS[i].body && uiIcon('weapon:' + PA.WEAPONS[i].id)) return { img: uiIcon('weapon:' + PA.WEAPONS[i].id), diag: false };      // 空手的武器（V0.9.2 拳腳）
+      if (PA.WEAPONS && PA.WEAPONS[i] && (PA.WEAPONS[i].body || PA.WEAPONS[i].maw) && uiIcon('weapon:' + PA.WEAPONS[i].id)) return { img: uiIcon('weapon:' + PA.WEAPONS[i].id), diag: false };      // 空手的武器（V0.9.2 拳腳）
       if (SKILL_BY_W[i]) return { img: uiIcon('skill:' + SKILL_BY_W[i]), diag: false };
       var w = PA.Sprites.weapons && PA.Sprites.weapons[i];
       return w ? { img: w.img, diag: true } : null;
@@ -1594,7 +1651,9 @@
         kt = scale || Math.max(1, Math.floor(Hc / (sh.span || 44))); fx = (Wc - n * kt) >> 1; fy = Math.round(Hc / 2 - (sh.mid || 23) * kt);      // 影子在身體底下，不用另外畫
       } else {
         // 框比放大後的格子小也沒關係：格子四周是留給出拳、踢腿的空白，切掉的只有鬃毛的尾巴（角色卡的 48 px 框 = 放大 2 倍，看到中間 24×24）
-        kt = scale || Math.max(1, Math.floor((Math.min(Wc, Hc) + 8) / 28)); fx = Math.round(Wc / 2 - sh.ax * kt); fy = Math.round(Hc / 2 - sh.ay * kt);
+        kt = scale || Math.max(1, Math.floor((Math.min(Wc, Hc) + 8) / 28));
+        if (!scale && sh.lilim && (pose || 0) >= PA.Lilim.POSE.F2) kt = Math.max(1, Math.floor(Math.min(Wc, Hc) / 44));      // 魅魔的第二型態：雙翼完全展開（整個人 41 px 寬），照整格算倍率才不會被框切掉
+        fx = Math.round(Wc / 2 - sh.ax * kt); fy = Math.round(Hc / 2 - sh.ay * kt);
         g.fillStyle = 'rgba(10,8,16,0.38)'; g.fillRect((Wc - 15 * kt) >> 1, (Hc >> 1) + 7 * kt, 15 * kt, 4 * kt);
       }
       g.drawImage(sheet, (pose || 0) * n, (dir === undefined ? 2 : dir) * n, n, n, fx, fy, n * kt, n * kt);

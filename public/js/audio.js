@@ -125,6 +125,15 @@
     MELEE[ti] = function (d) { bladeHit(d, 3); tone(d, { dur: 0.16, f0: 140, f1: 46, wave: 'sine', vol: 0.7 }); noise(d, { dur: 0.05, f0: 6000, f1: 2400, type: 'highpass', vol: 0.25 }); };
   })();
 
+  // V0.12（魅魔）：惡魔尾鞭——一聲又細又快的破風，尾巴收在一記鞭響；命中是清脆的抽打聲。代號照武器 id 找（暴食的渴望的聲音是下面的 mawshot / mawbite）
+  (function () {
+    var ix = PA.weaponConfig && PA.weaponConfig.index ? PA.weaponConfig.index : {}, tw = ix.tailwhip;
+    if (tw >= 0) {
+      SWING[tw] = function (d) { whoosh(d, 0.11, 1800, 6200, 0.4, 2.6); noise(d, { dur: 0.03, f0: 7000, f1: 2400, type: 'highpass', vol: 0.3 }, 0.09); };
+      MELEE[tw] = function (d) { noise(d, { dur: 0.05, f0: 6400, f1: 1800, type: 'bandpass', q: 1.6, vol: 0.7, attack: 0.002 }); tone(d, { dur: 0.07, f0: 420, f1: 140, wave: 'triangle', vol: 0.4 }); noise(d, { dur: 0.06, f0: 1200, f1: 300, vol: 0.3 }, 0.015); };
+    }
+  })();
+
   // 換彈：依換彈時間排三段聲音（同 V0.1），再依槍種加料
   function clickAt(d, at, f, q, vol) { noise(d, { dur: 0.04, f0: f, f1: f * 0.7, type: 'bandpass', q: q || 5, vol: vol || 0.5 }, at); }
   function reloadBase(d, dur) {
@@ -372,6 +381,35 @@
       tone(d, { dur: 0.5, f0: 150, f1: 30, wave: 'sine', vol: 1.25, attack: 0.004 }, 0.03);
       noise(d, { dur: 0.32, f0: 760, f1: 110, vol: 0.55 }, 0.04);
       tone(d, { dur: 0.45, f0: 1760, f1: 1720, wave: 'sine', vol: 0.07, attack: 0.01 }, 0.05);
+    },
+    // ---------------------------------------------------------------- V0.12（魅魔）
+    // 飛吻：輕輕的一聲「啾」——一個往上滑的短音，前面一點點氣聲
+    kiss: function (d) {
+      noise(d, { dur: 0.04, f0: 2600, f1: 5200, type: 'bandpass', q: 3, vol: 0.25 });
+      tone(d, { dur: 0.09, f0: 900, f1: 2100, wave: 'sine', vol: 0.3, attack: 0.005 }, 0.02);
+      tone(d, { dur: 0.16, f0: 2640, f1: 2640, wave: 'sine', vol: 0.07, attack: 0.01 }, 0.08);
+    },
+    // 被魅惑：三個往上飄的鈴音，尾巴拖著一層發暈的顫音
+    charm: function (d) {
+      [[1320, 0], [1760, 0.07], [2217, 0.14]].forEach(function (p) { tone(d, { dur: 0.3, f0: p[0], f1: p[0] * 1.01, wave: 'sine', vol: 0.13, attack: 0.006 }, p[1]); });
+      tone(d, { dur: 0.5, f0: 660, f1: 700, wave: 'triangle', vol: 0.06, attack: 0.1 }, 0.1);
+    },
+    // 放出巨口：一口低沉的吸氣，底下一聲悶悶的咕嚕
+    mawshot: function (d) {
+      noise(d, { dur: 0.22, f0: 260, f1: 1700, type: 'bandpass', q: 1.3, vol: 0.5, attack: 0.05 });
+      tone(d, { dur: 0.24, f0: 140, f1: 62, wave: 'sawtooth', vol: 0.2, attack: 0.02 });
+    },
+    // 巨口咬合：上下兩排牙「喀」地合上，後面一點濕濕的撕咬聲
+    mawbite: function (d) {
+      clickAt(d, 0, 2600, 4, 0.6); clickAt(d, 0.025, 1700, 4, 0.5);
+      tone(d, { dur: 0.09, f0: 240, f1: 80, wave: 'sine', vol: 0.5 });
+      noise(d, { dur: 0.09, f0: 900, f1: 260, vol: 0.35 }, 0.03);
+    },
+    // 升階：一串往上爬的琶音收在一個亮亮的和弦上，底下墊一口往上吸的氣
+    stageup: function (d) {
+      [[523, 0], [659, 0.06], [784, 0.12], [1047, 0.18], [1319, 0.26]].forEach(function (p) { tone(d, { dur: 0.34, f0: p[0], f1: p[0], wave: 'triangle', vol: 0.14, attack: 0.008 }, p[1]); });
+      [1047, 1319, 1568].forEach(function (f) { tone(d, { dur: 0.8, f0: f, f1: f * 1.003, wave: 'sine', vol: 0.08, attack: 0.04 }, 0.34); });
+      noise(d, { dur: 0.5, f0: 400, f1: 4200, type: 'bandpass', q: 1.1, vol: 0.3, attack: 0.15 });
     },
     // 喪鐘（食腐者之王的即死年）：一口又低又沉的大鐘——敲擊的悶響，加上幾個不成整數倍的泛音，拖得很長；半秒多以後再敲一聲比較遠的
     toll: function (d) {

@@ -31,6 +31,7 @@
 - V0.10.1：品牌經理追加兩個被動和第二套主動技能（`VERSION` 0.10.1）。由總指揮對話派工（使用者 2026-12-22 在總指揮對話提出，原話在下面的「V0.10.1 需求」），在分支 `claude/brand-manager-bd0f65` 上做，先快轉到 `origin/main` 的 V0.10.0（`b60aae3`）再開始。追加：被動「約定之錘」（`relic`）、「保存神域的宣告」（`laststand`）、「釘的標記」、第二套技能組（X 換；Q 啟示、E 誓約、C 保存神域的宣告）。**原有的被動和技能沒有動。**Boss 版（`boss_brandmgr`）一開始照總指揮的交代維持原樣（commit `0b21c76`）；之後總指揮問使用者「新的被動和第二組技能，Boss 版也要加嗎？」，使用者回「Boss 版也要加」（2026-12-22，總指揮轉來的），所以**Boss 也加了**（第二個 commit，見 `git log`）：哪個階段用哪些招、數字怎麼調是製作端定的，勝率量過和原本差不多。血宴君王 Boss 不在範圍、沒有動。需求沒寫的細節和數字是製作端定的，35 條（玩家版 27 條、Boss 版 8 條）在 `CHANGELOG.md` 的 V0.10.1 最後；把重點和 Boss 改動前後的勝率列給使用者後，使用者回「照這版定」（2026-12-22，直接在品牌經理的對話裡說的），**已確認**（Boss 版的 commit 是 `93d1be5`）。確認的紀錄是 `e21bba5`。接著問使用者要不要推到 main 並部署，使用者回「push」（2026-12-22，直接在品牌經理的對話裡說的）：快轉推到 GitHub 的 main（`b60aae3` → `e21bba5`，四個 commit），Render 部署 0.10.1。`/healthz` 回報 0.10.1、資料庫結構版本 8；主頁、`/?solo`、`/solo/sim.js`、`/api/leaderboard?sort=wave` 回 200，線上的 29 個靜態檔和 `e21bba5` 裡的一樣，`/solo/sim.js` 裡有新的被動和技能的程式（用 Node 和 curl 抓下來比對，沒有開瀏覽器看線上）。這幾句部署紀錄是部署後才補的，只改文件所以沒有 push，等下一版一起推。第一個 commit 是 `0b21c76`。
 - V0.10.2：測試用角色「食腐者之王」的角色圖從 48×48 升級到 64×64（`VERSION` 0.10.2）。另一個對話在 `claude/carrion-redraw` 做的，只改畫面（`server/` 沒動、協定沒變、沒有佔用編號）；使用者的原話、改了哪些、製作端定的 9 條（使用者已確認）都在 `CHANGELOG.md` 的 V0.10.2——那個對話沒有動 `CLAUDE.md`，這一行是杜拉罕的對話合併時補的，內容照 `CHANGELOG.md`、`git log` 和共用筆記。commit `db03e9b`（本體）、`5f86762`，2026-12-23 推到 GitHub 的 main 並部署；補這一行時問過線上的 `/healthz`，回報 0.10.2、資料庫結構版本 8。要注意的：`PA.Sprites.char()` 對食腐者之王回傳的是「用到哪一格才算哪一格」的東西（`lazy: true`，沒有 `sheet`；`sprites.js` 的 `lazySheet`），會直接拿 `ch.sheet` 畫任何角色的新程式要先看 `ch.lazy`；`render.js` 每一幀要叫一次 `PA.Sprites.tick()`。
 - V0.11：正式角色「杜拉罕」（`VERSION` 0.11.0）：無頭騎士，高機動的突擊型近戰。由總指揮對話派工（使用者 2026-12-22 提出，原話在下面的「V0.11 需求」），在分支 `claude/dullahan-a9d0ce`（worktree，從 `claude/brand-manager-bd0f65` 的 `aa88089` 切出）製作。做到一半時 main 多了 V0.10.2，所以在這個分支把 `origin/main`（`5f86762`）併了進來（杜拉罕排在它後面，維持 0.11.0）——**這個分支現在可以直接快轉推到 main**。需求沒寫的細節和數字是製作端定的，21 條在 `CHANGELOG.md` 的 V0.11 最後；把 21 條列給使用者後，使用者回「照定」（2026-12-23，直接在杜拉罕的對話裡說的），**已確認**（確認的紀錄是 `6b58f9c`）。commit：`46872e6`（做到一半的）、`4f3aa74`（併入 V0.10.2）、`a4673bf`（完成）。接著問使用者「要把杜拉罕（V0.11）推到 GitHub 的 main 並部署到 Render 嗎？」，使用者回「是」（2026-12-23，直接在杜拉罕的對話裡說的）：快轉推到 GitHub 的 main（`5f86762` → `6b58f9c`，五個 commit），Render 部署 0.11.0。`/healthz` 回報 0.11.0、資料庫結構版本 8；主頁、`/?solo`、`/solo/sim.js`、`/api/leaderboard?sort=wave` 回 200，線上的 31 個靜態檔（index.html、css、js、shared；比 0.10.2 多 `rider.js`、`wildhunt.js`）和 `6b58f9c` 裡的一樣，`/solo/sim.js` 裡有杜拉罕的程式（用 Node 抓下來比對）；另外用瀏覽器開線上的 `/?solo`：角色清單是吸血鬼、溫迪戈、巫妖、杜拉罕，console 沒有錯誤（只開到大廳，沒有在線上打一場）。推的時候沒有動主資料夾的本機 main 和別的分支。這幾句部署紀錄是部署後才補的，只改文件所以沒有 push，等下一版一起推。
+- V0.12：正式角色「魅魔」（`VERSION` 0.12.0）：靠主動技能擊殺升階、兩個型態、兩套技能、新的共通狀態「魅惑」。使用者 2026-12-23 直接貼在魅魔的對話裡（原話在下面的「V0.12 需求」）；開始做沒多久使用者說「先暫停，讓杜拉罕做」，杜拉罕（V0.11）部署後回「繼續」才接著做。在分支 `claude/succubus-819672`（worktree；先把杜拉罕分支的 `0772a10` 併進來——`origin/main` 的 `6b58f9c` 再加一個只改文件的部署紀錄）製作。需求沒寫的細節和數字是製作端定的，34 條在 `CHANGELOG.md` 的 V0.12 最後；把重點 18 條連同角色圖的預覽（`docs/screenshot-v12-succubus.png`）列給使用者，問「這些細節照這版定嗎？」，使用者回「是」（2026-12-23），**已確認**。接著問「要 commit 並推到 main 部署嗎？」，使用者回「是」（2026-12-23，直接在魅魔的對話裡說的）：commit 後快轉推到 GitHub 的 main（連同合併杜拉罕的 merge commit `49a79db` 和它帶進來的兩個只改文件的 commit `72907ac`、`0772a10`）。commit 的編號和部署後的檢查結果見這一行後面補的紀錄（補的那一筆只改文件、沒有 push）。
 
 ## 線上與部署
 
@@ -52,16 +53,17 @@
 - 狼之時刻（V0.9.2，測試用）：左鍵拳腳（拳、拳、踢）；Q 超速（衝完 3 秒內再按一次可以再衝一次）、E 恐嚇、C 暗黑強襲（準心要指在敵人附近）。
 - 吸血鬼（V0.7.1）：1 利爪（Q 猩紅之爪、E 體液循環）、2 夜宴（左鍵射血流；Q 飢餓狂暴、E 血液擴散（V0.8.1；V0.7.1 是空的））、3 硬血長矛（V0.8.1，杯中滿溢之後；Q、E 空著），C 永恆血夜三把都能用，R 開幕（V0.8.1，杯中滿溢之後）。溫迪戈：左鍵長戟、右鍵舉盾（V0.8.1 起 180°、只擋子彈和近戰普攻）、Q 毀滅之戟（按一下蓄力 1 秒自動擲出，蓄力中右鍵取消）、E 食人巫術（V0.7.2，無止境的飢餓第 4 級才能用；原話寫 F，製作端放 E）、C 超速進擊（V0.7.2，6 秒內左鍵改成盾擊）。利刃：Q 坍縮恐懼。血宴君王（V0.9.4，測試用）：1 君主之刃、2 凝血矛；空白鍵夜翼君臨；X 換技能組——第一套「饗宴」Q 御膳、E 繭中謁見、C 傾杯成河，第二套「統治」Q 苛政、E 環列儀仗、C 暴政（傾杯成河、苛政、環列儀仗、暴政是按一下蓄力 3 秒自動放出去，蓄力中右鍵取消）。巫妖（V0.8）：左鍵卷軸的咒言；第一套 Q 燎原烈火、E 古老的窸窣、C 安息之臂；按 X 換第二套 Q 扭曲之火、E 響徹雲霄的恐懼、C 融合之線；V 空間巫術。
 - 杜拉罕（V0.11，正式角色）：左鍵荊棘大劍；Q 狂野狩獵（朝準心方向騎馬衝撞）、E 斬首（朝準心方向連斬 5 下，按一下就放）、**C 是空的**；**X** = 奔馳吧（上馬，再按一次下馬）。X 送的還是 `IN.SWAP`——伺服器看角色：有 `sets` 的是換技能組，有 `mount` 的是上馬／下馬（兩個不能同時有）。
+- 魅魔（V0.12，正式角色）：左鍵惡魔尾鞭；1／2 換武器（2「暴食的渴望」要第二階段）；**X** 換技能組（有 `sets`，第二套要第二階段——還鎖著時按了只會提示）。第一套「誘惑」Q 誘惑（飛吻）、E 魅惑的深淵（準心的位置）、C 粉紅慾望（按一下蓄力 1 秒自動放，蓄力中右鍵取消）；第二套「七宗罪」Q 傲慢的指引、C 嫉妒的奪取（準心要指在敵人附近）、E 暴怒的粉碎（躍向準心的位置）。
 - 品牌經理（V0.10.1 追加）：**X** 換技能組——第一套「征伐」是上面那三招，第二套「保存」Q 啟示（敲擊地面的一圈衝擊波）、E 誓約（要 10 層加護）、C 保存神域的宣告（原地展開神域 8 秒）。三招都是按一下就放，不用拖準心。
 
 ## 角色系統（V0.4；V0.7 起以角色為主）
 
 - 角色資料全部在 `shared/characters.js`：加一筆資料就多一個角色（外觀、數值、專屬武器 `weapons`、被動、主動技能 `skills`），其他檔案不用改。
 - V0.7 的資料格式：`weapons` = 武器代號清單（1 ~ 3 把，第一把進場拿在手上）；`skills` = [Q, E, C]，每一格是角色自己的技能物件（kind `dash`／`heal`／`buff`／`blast`／`collapse`／`bloodnight`／`hurl`；V0.7.1 加 `empower`／`transfuse`／`frenzy`，V0.7.2 加 `gnaw`／`onslaught`）、保留下來的武器技能代號字串（例如 `'execute'`），或 `null`。V0.6 以前的 `weapon`／`extraWeapon`／`skill` 合併進這兩個清單。要全新的效果才需要改 `server/room.js` 的 `startCharSkill`／`updateCharSkill` 和 `public/js/game.js` 的 `cs` 事件。
-- 正式角色：「吸血鬼」（V0.5）和「溫迪戈」（V0.6）；之後加了「巫妖」（V0.8）、「杜拉罕」（V0.11）。V0.7 把沒有能力的「預設角色」退役成「基礎體格」（`retired: true`，選不到、帶不進場；`CHARACTERS.baseId`），`CHARACTERS.defaultId` = `'vampire'`。之後的正式角色要等使用者決定。
+- 正式角色：「吸血鬼」（V0.5）和「溫迪戈」（V0.6）；之後加了「巫妖」（V0.8）、「杜拉罕」（V0.11）、「魅魔」（V0.12）。V0.7 把沒有能力的「預設角色」退役成「基礎體格」（`retired: true`，選不到、帶不進場；`CHARACTERS.baseId`），`CHARACTERS.defaultId` = `'vampire'`。之後的正式角色要等使用者決定。
 - 配置 = `{ c, t, e }`（角色、投擲物、裝備）；舊配置（有 `p`／`s`／`k`、或 `c` 是預設角色）照 `LOADOUT.legacyChar` 換成溫迪戈或吸血鬼（`shared/weapons.js` 的 `legacyChar()`、`normalize()`）。
 - 原有的武器資料和七個武器技能（拳頭五招、抽筋剝皮、瞄準眉心）都保留在 `shared/weapons.js`，但不再跟著武器：角色在 `skills` 寫代號才會有。目前沒有正式角色用。`PA.slotSkills(char, ks)` 把一個角色的三格整理成 HUD／觸控用的格式。
-- 角色清單的順序不能動（快照和名單送的是編號）：`default`、`blade`、`vampire`、`wendigo`、`lich`、`zombie`、`infected`、`carrion`、`scavenger`、`wolf`（V0.9.2）、`sovereign`（V0.9.4）、`brandmgr`（V0.9.5）、`boss_sovereign`、`boss_brandmgr`、`bloodling`、`nailsworn`（V0.10，編號 12 ~ 15，都是 `npc`）、`dullahan`（V0.11，編號 16，正式角色——排在 Boss 模式那四筆後面，資料寫在 `derive()` 那一段的後面），新角色只能加在最後。
+- 角色清單的順序不能動（快照和名單送的是編號）：`default`、`blade`、`vampire`、`wendigo`、`lich`、`zombie`、`infected`、`carrion`、`scavenger`、`wolf`（V0.9.2）、`sovereign`（V0.9.4）、`brandmgr`（V0.9.5）、`boss_sovereign`、`boss_brandmgr`、`bloodling`、`nailsworn`（V0.10，編號 12 ~ 15，都是 `npc`）、`dullahan`（V0.11，編號 16，正式角色——排在 Boss 模式那四筆後面，資料寫在 `derive()` 那一段的後面）、`succubus`（V0.12，編號 17，正式角色，接在杜拉罕後面），新角色只能加在最後。
 - V0.8：角色可以多寫 `sets`（兩套技能組，X 換；`shared` = 同一格共用冷卻，技能的 `cdUid` 是冷卻記在 `p.ccd` 的哪一格）、`aux`（附屬技能，V）、`curse`、`shade`。`skillsFor(c, 武器, 第幾套)`、`slotSkills(c, ks, 武器, 第幾套)` 多一個參數；現在是第幾套在快照的角色狀態第 6 位元（`CH.setOfBits()`）。
 - V0.8.1：角色可以多寫 `ult`（終結技，R；kind `opening`，`slot` 4，吸血鬼的 uid 7）；被動增益可以多寫 `keep`（到過一次就保留到死亡，`p.bf.keep`）、`guard`／`guardGain`／`absorbMult`（特殊護甲條 `p.hb`、`p.pm`）、`weapon`（解鎖哪一把武器 → `build()` 整理成 `c.locks`）、`ult`（解鎖終結技 → `c.ultTier`）。判斷用 `CHARACTERS.weaponUnlocked(c, 武器, mask)`、`ultUnlocked(c, mask)`；伺服器的 `canCarry`／`weaponOpen`。盾牌武器可以多寫 `guards`（只擋哪幾種傷害）。
 - V0.7.1：角色可以多寫 `weaponSkills: { 武器 id: [Q, E, C] }`，格子裡的技能跟著手上的武器變；和固定的 `skills` 放在同一格會報錯。
@@ -70,6 +72,29 @@
   - 協定：`cs` 事件第 6 欄是 uid；快照給自己的多 `cdu`／`cfu`／`em`／`emu`／`fz`／`fzu`。
   - 新 kind：`empower`／`transfuse`／`frenzy`。槍的新欄位：`noAmmo`、`stream`。武器代號 35 = 夜宴、36 = 流血；旗標 `EMPOWER`／`FRENZY`／`BLEED`。
 - 武器輪替模式 V0.7 拿掉（`shared/modes.js` 只留 `retired` 名字給舊紀錄）；近戰競技把角色的槍拿掉，一把都不剩給拳頭。地圖的武器刷新點留著但 `setupMap` 跳過。
+
+## 角色「魅魔」（V0.12，正式角色）
+
+- 使用者的原話在下面的「V0.12 需求」。正式角色（沒有 `test`），選單現在是吸血鬼、溫迪戈、巫妖、杜拉罕、魅魔。
+- 需求沒寫的細節是製作端定的，34 條在 `CHANGELOG.md` 的 V0.12 最後；列給使用者的是其中的重點 18 條（不是逐條全文），使用者回「是」（2026-12-23），**已確認**。比較大的幾個決定：「主動技能擊殺」只算 Q／E／C 六招的最後一下；第一階段的攻速 +20% 兩把武器都算（巨口實際 0.75 秒一發）；「技能範圍 +20%」= 半徑和施放距離都乘（第二套實際上都是加過的數字）；被魅惑的人用 60% 速度走過去、受傷不會解除；Q 的吸取誰打的都算；嫉妒的奪取「搶走增益」= 對方失去、魅魔每個再 +10%（不把效果本身搬過來）；角色圖加了長手套、頭髮畫成深紫。
+- **對戰畫面只能顯示「高貴的品格」（`chr.noble.state`）**，被動的名稱「陽具享樂」（`chr.noble.name`）和它的註解（`chr.noble.note`）只在角色卡和圖鑑出現；註解要直接顯示在名稱正下方、字比較大、粗體、有底色、不能摺疊（使用者指定）。之後改 HUD 或提示文字時不要把 `noble.name` 放進對戰畫面。
+- 用掉的編號（合併時可能撞到的）：`VERSION` 0.12.0；角色 17（`succubus`）；武器代號 61 `tailwhip`、62 `gluttony`（**程式一律用 id 找**）；動作代號 `ACT.WRATH` 40、`ACT.LURE` 41；外觀的 `HEADS` 最後 `'succubus'`。**沒有新的 `FL` 旗標、輸入位元、角色狀態位元**（都用完了）：這一類的狀態放在快照另外的 `sx` 清單（`[[玩家, 位元], …]`，位元見 `CHARS.lure`／`lureBits`／`lureOf`）——**之後別的角色要加「每個人身上看得到的狀態」可以在 `LURE` 後面接著用位元（現在用到第 10 位），不用再擠旗標**。事件名 `crv`／`stl`／`chm`／`chx`／`lch`／`abj`／`bow`／`env`／`dsr`／`dsx`／`kis`／`pit`；`cs` 的階段 30 ~ 33；快照 `sx`／`ab`、`me.cv`／`cz`／`aj`／`bw`／`ed`／`eb`／`hz`／`ds`；`shot` 第 8 欄；玩家欄位 `cvK`／`cvS`／`charm`／`charmFree`／`abj`／`abjAt`／`bow`／`envd`／`envy`／`hz`／`des`／`pitS`、`p.air.wrath`；房間 `kisses`／`pits`／`abjRoll`；測試指令 `lure`；傷害的 `o.act`（這一下是主動技能造成的）。技能的傷害沿用既有代號（第一套 27／33／34、第二套 39／40／41、流血 36）。HTML／CSS：`#hud-crave*`、`#hud-lure*`、`#hud-stageup*`、`#hud-slot-lock`；`index.html` 多載入 `lilim.js`（`sprites.js` 前）、`allure.js`（`wildhunt.js` 後、`render.js` 前）。
+- **`me.cm` 的意思擴大了**：V0.12 起是「減速 × 加速」合起來的移動速度倍率，不是 1 就送；`net.js` 的 `chillMove()` 改成有送就乘、不看 `FL.CHILL`／`WHISPER` 旗標。之後加會改移動速度的東西：伺服器接在 `slowOf`（減速）或 `lureMove`（加速）那一類的地方，快照的 `cm` 會自己帶過去，前端不用改。
+- 資料：
+  - `shared/characters.js` 最後的 `CHARACTERS.push({ id: 'succubus' … })`（前面的註解列了每個欄位）。新的通用欄位：`charm`（魅惑的 `speed`／`stop`／`immune`）、被動 `craving`（`per`、`tiers`；`build()` 算好 `mods[第幾階]`、`setStage`，並整理出 `c.stageLocks`、`c.sets.lockStage`）、`noble`（`state`／`note`／`at`／`skillRange`）、`abject`（`build()` 補 `bleedDps`／`bleedTime`／`bleedTick` 給既有的 `applyBleed` 用）；技能 kind `kiss`／`abyss`／`haze`（在 `CHARGE_KINDS`：先蓄力、共用 `p.hw`）／`pride`／`wrath`／`envy`。
+  - `shared/weapons.js`：`tailwhip`（`body: true`）、`gluttony`（槍的新欄位 `maw`、`hitHeal`）；`moveMods` 把 `ACT.WRATH`／`ACT.LURE` 當作不能動。範例配置多一組「夜之女王」。
+- 伺服器：**`server/succubus.js`**（新；`install(Room, 工具)`，機制、事件、快照格式寫在檔案開頭），`server/room.js` 只有接點（找「V0.12」）：
+  - 階段：`equip()` 裡的 `lureEquip`（生命上限、鎖著的技能組換回第一套）、`kill()` 的 `lureKill`（`o.act` 而且對方不是 `zb`）、`lureStageUp`、`lureClear`（死亡、重生）；`weaponOpen` 多看 `lureWeaponOpen`；`trySwap` 鎖著時送 `stl`；`attackCd`、近戰揮擊的距離、`fire()` 的射程（`lureReach`）、`modsOf` 的 `eqMove`（`lureMove`）、`slowOf`（`lureSlow`）、`damage()` 的倍率（`lureDealt`）。冷卻打折在 `lureCd`（只有這個檔案裡設冷卻的地方會乘）。
+  - 魅惑：`applyCharm`／`tickCharm`／`endCharm`／`charmable`。`updatePlayer` 開頭 `tickLure`，接著 `stunned = now < p.stunUntil || !!p.charm`——**被魅惑在 `updatePlayer` 裡一律當成被暈眩**（所以新加的「被暈眩會中斷」的東西自動也會被魅惑中斷）；`actOf` 最前面回 `ACT.LURE`；`applyInput` 的 `locked`。`damage()` 扣完血之後 `charmLeech`。
+  - 技能：`startCharSkill` 交給 `startLure`；`updateHurlWind` 蓄力完成交給 `lureRelease`；`updateAir` 落地交給 `wrathLand`；`step()` 的 `updateKisses`／`updatePits`。被擊飛的人沿用杜拉罕的 `la` 事件。
+  - `damage()` 還多了：`tryAbject`（`dealt > 0`、攻擊者有 `abject`、不是 `nocombo`）、武器的 `hitHeal`。
+  - `broadcast()`：`sx`、`ab`、`lureMe`（給自己的欄位）、`cm`。`evVisible` 多 `stl`／`kis`／`pit`／`env`／`dsx`（其餘新事件是以玩家為中心的，走預設那一條）。
+  - `server/bots.js`：`ARCHETYPES` 最後兩組；`charSkillMove` 六種 kind；換技能組多看 `setOpen`；`chooseWeapon` 血少於六成時換成有 `hitHeal` 的槍；`BAND.gluttony`。
+- 畫面：
+  - `public/js/lilim.js`（新，`PA.Lilim`）：和 `rider.js` 同一種做法。59 個姿勢在 `POSE`（第一型態 0 ~ 21，第二型態同名的 = `POSE.F2` + 編號，只有第二型態有的是 44 ~ 58）；`pick(狀態)` 挑姿勢（`form`／`set`／`t`／`moving`／`swing`／`cast`／`charge`／`air`）；`info[方向][姿勢]`（`head`／`eyes`／`hand`／`tail`／`wingL`／`wingR`）；`UP` 0／`LIFT` 9／`RING` 15／`FLOAT` 5。只投影 0° 和 45° 兩個方向，其餘是像素轉 90° 再打光。Node 也能載入。
+  - `public/js/allure.js`（新，`PA.Allure`）：魅魔這一類的畫面全部在這裡——`pose`／`lift`／`floatH`、`under`／`over`、`maw`（巨口子彈）、`drawGround`／`drawTop`／`update`／`ambient`、`onSkill`／`onEvent`／`onSwap`／`onHit`／`swing`／`muzzle`／`mawEnd`／`onDeath`／`reset`。自己的一小池粒子（最多 240）；深淵、香霧、地裂畫一次存起來。每個進入點包了 `guard()`（順便數呼叫次數：`PA.Allure.debug.calls`）。
+  - 其他檔案只有接點（找「V0.12」）：`sprites.js`（`genTallSheet` 看到 `head: 'succubus'` 用 `PA.Lilim`，回傳多 `lilim`／`float`／`info`；`drawLilimDown`；武器圖；圖示 `weapon:tailwhip`／`weapon:gluttony`／`passive:craving`／`noble`／`abject`／`charm`／`ckind:*` 六個／`cset:succubus:0`／`1`；圖示調色盤多 `f`／`F`／`d`／`v`／`V`）、`render.js`（`liftOf`、`tallPose`、`riseOf`、`floatOf`、`drawPlayer` 的 `under`／`over`——條件是「角色有 `craving` 或 `e.lx` 不是 0」，所以任何角色被魅惑都會畫；`draw` 的兩層；`drawWeapon` 遇到 `maw` 不畫；巫妖腳下的小法陣改成 `cdef.sets && !cdef.craving`）、`game.js`（`AL`／`ACTX`、`onHit`、`shot` 的第 8 欄、`cs` 交給 `AL.onSkill`、12 個新事件、`st`、`die` 的流血顯示成 `abject.state`、給 HUD 的 `h.cv` 等）、`net.js`（`Net.sx`／`lureOf`／`pits`／`stageNow`／`setOpen`、`weaponOpen` 多看 `stageLocks`、`entities()` 每個人多 `lx`、`carried()` 多兩個動作、`chillMove`）、`effects.js`（子彈的 `b.mw`）、`hud.js`／`index.html`／`style.css`（`HUD.stageUp(階段, 角色, 是否獲得 noble)`）、`lobby.js`／`lobby.css`（`nameNote`、`lurePassives`、`formPreviews`；`.lb-name-note`）、`touch.js`／`touch.css`、`audio.js`（`kiss`／`charm`／`mawshot`／`mawbite`／`stageup`）、`wildhunt.js`（`onLaunch` 的提示字：對方不是會騎乘的角色就寫「擊飛」）。
+- 預覽伺服器：preview 工具讀的是**主資料夾**的 `.claude/launch.json`（worktree 裡的那一份它讀不到）；這次在主資料夾那一份加了 `pixel-arena-succubus`（連接埠 3312，`process.chdir` 到這個 worktree 再啟動；沒有進 git）。看角色圖不用開瀏覽器：`PA.Lilim.build(look)` 的結果用 Node 寫成放大的 PNG（小工具在這次對話的暫存資料夾，沒有進 repo）。
 
 ## 角色「杜拉罕」（V0.11，正式角色）
 
@@ -348,6 +373,9 @@
 
 ## 測試
 
+- V0.12 起**二十三套**加地圖檢查，多的是 `test/v12-succubus.js`（`npm run test:succubus`，30 項；最後兩項直接載入 `public/js/lilim.js` 檢查角色圖）；前端煙霧測試多 `runSuccubus()`（12 項），一共 122 項，並多了環境變數 `SMOKE_ONLY`（只跑某幾段，逗號分隔：desktop、touch、brand、brand2、dullahan、succubus、king、boss）。測試指令多 `lure`（`{ kills, charm, by, leech, free, abject, bow, bonus, envied, envy, m, roll }`：`kills` 直接設用主動技能擊殺幾人（階段跟著變，往下調也可以）、`roll: 'always' | 'off' | 'normal'` 是整個房間「卑賤之物」的機率）。寫這一套測試時要注意：`place()` 會下 `reset`，階段會回到第一階——要第二階段以上的項目用 `setA(x, y, 方向, 階段, 第幾套)`；卑賤之物的機率在開頭就用 `roll: 'off'` 關掉，要測的那兩項自己打開；第二套的距離和半徑都要乘 `RM`（1.2）。
+- V0.12 整套（2026-12-23，Windows，`TEST_PORT=4140 npm test`，跑的時候沒有同時跑別的）：二十三套加地圖檢查，不過的只有已知的 3 項（SIGTERM 正常關閉、重啟後資料還在、stderr 是空的）。項數：v03 18、v04 17、利刃 16、吸血鬼 50、溫迪戈 27、吸血鬼更新 24、溫迪戈更新 26、巫妖 29、平衡調整 18、喪屍 22、食腐者之王 28、狼之時刻 27、血宴君王 34、品牌經理 35、品牌經理追加 26、Boss 20、杜拉罕 26、魅魔 30、run-tests 54／55、combat 41、solo 23、systems 61／63、client-smoke 122。前一次（三個 subagent 同時在跑、搶 CPU 的時候）單獨跑 `run-tests.js` 多不過一項「16 人同時移動開火 6 秒：伺服器維持每秒 30 次同步」、`v02-combat.js` 不過已知偶發的「施放者中途死亡」，這一次整套都過——**有別的東西在吃 CPU 時這兩項會不過，不算新問題**。
+- 改過的既有測試（只有清單）：`v11-dullahan.js`（杜拉罕後面多了魅魔、選單 5 個）、`v094-sovereign.js`、`v095-brandmgr.js`（角色清單多認一個魅魔）、`client-smoke.js`（正式角色 4 → 5 的三項）。
 - V0.11 起**二十二套**加地圖檢查，多的是 `test/v11-dullahan.js`（`npm run test:dullahan`，26 項；最後兩項直接載入 `public/js/rider.js` 檢查角色圖）；前端煙霧測試多 `runDullahan()`（7 項），合併 V0.10.2 之後是 111 項（V0.10.2 自己多了 `runKing()` 4 項）。測試指令多 `ride`（`{ t }`：騎幾秒，0 = 下馬；不看冷卻）、`gbreak`（`{ t }`）。寫這一套時遇到的：近戰揮擊的判定在 `hitTo` 以前每個 tick 都會再找一次人，所以「甲打完乙」之後馬上把丙擺到甲旁邊，丙會被同一下揮擊打到——要先等那一下揮完；普攻有擊退，量「兩下的間隔」要每個 tick 把靶拉回原地；騎乘的撞擊要 `p.moving`（真的有送方向鍵）才算。
 - 改過的既有測試（只有清單和人數）：`client-smoke.js`（配置頁、圖鑑的正式角色 3 → 4）、`v094-sovereign.js`／`v095-brandmgr.js`（清單後面多認一個 `dullahan`）。
 - V0.11 的整套（2026-12-23，Windows）跑了兩次：
@@ -389,6 +417,52 @@
 - 伺服器每條連線每秒最多收 40 筆非輸入的訊息，超過的直接丟掉、不回應。測試一口氣送很多訊息（例如把每個武器代號各切一次）會讓後面的呼叫「伺服器沒有回應」；V0.8 武器代號變成 42 個時遇過，`v02-systems.js` 改成分批送。之後再加武器代號要留意。
 - `v02-combat.js` 的「施放者中途死亡：技能中止，目標只吃到已經發生的那幾下」靠固定等待 0.52 秒抓時機，整套一起跑時偶爾會不過（V0.4.2 遇過一次，單獨重跑兩次都過）。遇到就單獨重跑 `npm run test:combat`。
 - 原本三套瀏覽器測試（`test/browser-sim.js`、`test/touch-sim.js`、`test/solo-client.js`，要 jsdom、@napi-rs/canvas、Playwright）仍是 V0.2 規則，沒改寫也沒跑。
+
+## V0.12 需求（使用者原話）
+
+> 新增正式角色「魅魔」。
+>
+> 【外觀】48×48，成年女性惡魔：彎角、蝙蝠翼、心形尖端的長尾、尖耳、發光的粉紫色眼睛。黑色皮革束身衣、高衩、露背、過膝長靴，配金屬飾件。造型暴露但不裸露，動作嫵媚撩人，不出現性行為。
+> 第二型態：雙角長成王冠狀，雙翼完全展開，換上黑紫鑲金的華麗禮裝，離地漂浮。
+>
+> 【數值】生命 100，移速 +10%。
+>
+> 【武器】
+> - 1「惡魔尾鞭」：近戰，傷害 18，距離 40 px，0.5 秒一下
+> - 2「暴食的渴望」：第二階段解鎖。遠程，射出一張長滿利齒的暗紫色巨口咬向敵人，傷害 22，距離 200 px，0.9 秒一發，命中回復 4 生命，不耗彈藥
+>
+> 【被動】
+> 貪求：出生或重生時獲得「無止境的渴望」第一階段。用主動技能擊殺的人數每到偶數就升一階（2 人第二階段、4 人第三階段）。效果累加，死亡後重置。只計算玩家和電腦對手，喪屍等小怪不算。
+> - 第一階段：生命上限 +25、普攻速度 +20%、移速 +5%
+> - 第二階段：進入第二型態，解鎖第二武器和第二組技能，技能冷卻 −15%
+> - 第三階段：攻擊範圍 +30%、傷害 +15%，「卑賤之物」觸發機率加倍
+>
+> 陽具享樂：進入第二階段時獲得「高貴的品格」，轉變為第二型態並播放變身特效，技能範圍 +20%，持續到死亡。
+> 註解在角色卡和圖鑑裡直接顯示在名稱正下方，字比一般說明大、加粗、加底色，不能摺疊：
+> 「※ 精神分析術語（拉岡）。『陽具』在此是象徵欲望與權力的符號，不是指性器官；『享樂』指永遠無法真正滿足的追求。」
+> 對戰畫面只顯示「高貴的品格」。
+>
+> 自我卑賤化：命中時有 25% 機率施加「卑賤之物」，3 秒內流血共 15 傷害、移速 −25%。同一人 4 秒內最多觸發一次。
+>
+> 【共通狀態】魅惑：不能操作，不由自主走向魅魔，眼睛變成心形，頭上冒出愛心。結束後 3 秒內不會再次被魅惑。溫迪戈的「不屈」會讓時間減半。
+>
+> 【主動技能】兩組按 X 切換，冷卻分開計算。第二組在第二階段前顯示上鎖。
+>
+> 第一組（傳統魅魔，誘惑與吸取精氣）：
+> - Q「誘惑」：送出一記飛吻，第一個命中的敵人受到 25 傷害並被魅惑 1.2 秒。魅惑期間他受到的傷害，有 20% 轉成魅魔的生命。冷卻 10 秒
+> - E「魅惑的深淵」：在準心位置打開粉紫色深淵，半徑 60 px，持續 4 秒。敵人每秒受到 10 傷害、移速 −40%，並被緩緩拉向中心，待滿 2 秒會被魅惑 1 秒。冷卻 14 秒
+> - C「粉紅慾望」：蓄力 1 秒，散出粉紅香霧，半徑 100 px，跟著魅魔移動 6 秒。霧裡的敵人每秒累積 1 層「慾望」，滿 3 層被魅惑 2 秒並抽走 40 生命，魅魔回復其中一半。每人每次施放最多觸發一次。冷卻 26 秒
+>
+> 第二組（七宗罪）：
+> - Q「傲慢的指引」：指向 180 px 內的一名敵人，造成 15 傷害並烙上「俯首」5 秒，魅魔對他的傷害 +20%。冷卻 9 秒
+> - E「暴怒的粉碎」：躍起後俯衝砸地，最遠 90 px，半徑 50 px 內造成 40 傷害並擊飛 0.5 秒。自身生命越低傷害越高，最多 +50%。有「俯首」目標時距離延長到 180 px，直接砸向他。冷卻 9 秒
+> - C「嫉妒的奪取」：影手抓住 120 px 內的一名敵人，造成 20 傷害。6 秒內對方傷害與移速 −20%，魅魔傷害與移速 +20%，並封鎖對方技能 3 秒、搶走他身上的限時增益。角色被動累積的層數和階段不會被搶。冷卻 24 秒
+>
+> 【特效】第一組以粉紅、玫紅為主：愛心、香霧、唇印、飄落的光點。第二組每招有自己的主色：傲慢暗金、暴怒猩紅、嫉妒墨綠。按 X 切換時愛心碎裂成黑羽，眼神從嫵媚轉為冷冽，站姿也跟著改變。「暴怒的粉碎」要有地面龜裂、頓幀和畫面震動。升階時有明顯提示，HUD 顯示目前階段和離下一階還差幾人。
+>
+> 電腦對手也要會用這個角色，包括切換武器和技能組。沒寫到的細節先出一版，做完列出來讓我確認。
+
+- 使用者 2026-12-23 直接貼在魅魔的對話裡的（整段是貼上的，沒有另外的說明）。開始做沒多久使用者說「先暫停，讓杜拉罕做」；杜拉罕（V0.11）部署之後使用者回「繼續」，才接著做。
 
 ## V0.11 需求（使用者原話，總指揮對話轉來的）
 
@@ -887,6 +961,12 @@
 
 ## 還沒驗證
 
+- V0.12（魅魔）：自動測試新的 30 項、前端煙霧測試新的 12 項都過。角色圖、特效、介面是三個 subagent 平行做的，各自在瀏覽器開單機模式看過自己那一塊（電腦對手停住、狀態用測試指令 `lure` 設），console 沒有錯誤；合起來之後製作端再開單機模式（`/?solo`，即時跑、沒有一格一格推）看過一輪：
+  - 合起來之後看過的：魅魔和電腦的巫妖、杜拉罕、另外兩隻魅魔並排（第一型態的角色圖、尾巴尖的愛心）；HUD 的階段面板、鎖著的 X 格和第 2 格武器；誘惑打中巫妖（25、頭上的「魅惑」）；魅惑的深淵把三個人拉在一起；用測試指令升到第二階段——上方的大提示（「無止境的渴望・第二階段」「獲得『高貴的品格』」）、光柱、變成第二型態、面板的標籤；按 X 換到第二套（技能列、提示）；傲慢的指引（15、「俯首」的王冠）、暴怒的粉碎（砸向俯首的人、地面龜裂、52 和 44）、嫉妒的奪取（20、墨綠）。
+  - 各塊自己看過的（細節在 `CHANGELOG.md` 的 V0.12）：大廳的角色卡、說明、圖鑑（註解在名稱正下方、比說明大、粗體、有底色，量過字級）；手機橫向尺寸的 HUD 和觸控（拖 E 放深淵、點 C 蓄力再取消、點 X、拖 E 放粉碎）；粉紅慾望的香霧和慾望層數；巨口；卑賤之物；自己被另一隻魅魔魅惑時的畫面邊緣；第三階段的提示。
+  - **沒看的**：合起來之後的粉紅慾望、巨口、第三階段、被魅惑的人眼睛上的愛心（真的角色圖上的位置）、兩個型態並排的大廳預覽、新的圖示在 HUD 上的樣子（技能列看得到圖示，沒有放大檢查）；真手機、連線多人、聲音（沒聽）；Boss 模式和喪屍模式裡用魅魔。
+  - 看的時候發現的小問題（沒修）：升階的大提示還沒消失時按 X，換技能組的那一行提示會疊在它下緣；斜的四個方向角色圖比正的四個方向雜。
+  - **沒有人實際玩過**，數值沒有平衡（魅惑是 1.2 ~ 2 秒的硬控、三招都會魅惑；前期要靠技能拿 2 個擊殺才升得到第二階段，可能偏難）。使用者看過角色圖的預覽圖（靜態的放大圖）後確認了細節，還沒在遊戲裡看過。
 - V0.11（杜拉罕）：自動測試新的 26 項、前端煙霧測試新的 7 項都過。製作端在瀏覽器開單機模式（`/?solo`，電腦對手停住、位置和狀態用測試指令設、一格一格推進，把遊戲畫布放大存成圖來看），console 沒有錯誤：
   - 大廳：配置頁的角色卡（X：奔馳吧、Q／E、兩個被動）、說明（三個技能的數字、撞不動的目標、兩個被動）、外觀預覽。
   - 遊戲裡：站姿（和溫迪戈、吸血鬼比大小）、頸部的藍火；普攻三段（預備的姿勢、幽藍的刀光、第三下重劈的那一道光）；斬首（左右交替的刀光、每一刀對方閃白、最後一刀前舉劍、劈下去的光和荊棘形的斬痕——第一版斬痕太暗被血蓋住，改亮改大過一次）；上馬（藍火、圓環）、騎著跑（鬃毛尾巴的火、馬蹄印）、撞到人；狂野狩獵（速度線、殘影、三個人被撞開、舉盾的溫迪戈頭上裂開的盾——殘影第一版太密、連成一條黑帶，減少過）；HUD 的 Q／E／X 三格。

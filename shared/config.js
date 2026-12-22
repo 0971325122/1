@@ -11,7 +11,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
   return {
-    VERSION: '0.11.0',
+    VERSION: '0.12.0',
     TICK_RATE: 30,            // 伺服器每秒模擬次數（同時也是快照頻率）
     DT: 1 / 30,
     TILE: 16,                 // 一格地磚的像素大小
@@ -107,6 +107,7 @@
       // V0.9.5（品牌經理）沒有加新的旗標：32 位元已經用完了。「被釘子釘住」「保存神域幾層」「釘子追擊幾次」放在快照每位玩家那一列的
       // 第 9 欄（角色狀態）的第 20 ~ 26 位，見 shared/characters.js 的 brandBits / nailedOfBits / domainOfBits / oathOfBits
       // V0.11（杜拉罕）一樣放在那一欄：第 29 位 = 騎在馬上、第 30 位 = 被破防（暫時不能舉盾，任何角色），見 shared/characters.js 的 riderBits / mountedOfBits / brokenOfBits
+      // V0.12（魅魔）旗標和那一欄都沒有空位了：魅惑、卑賤之物、俯首、慾望層數、魅魔的階段…放在快照另外的 sx 清單（[[玩家, 位元], …]），見 shared/characters.js 的 LURE / lureBits / lureOf
     }
   };
 });

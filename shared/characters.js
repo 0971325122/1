@@ -427,7 +427,7 @@
   // 預設數值：和 shared/config.js 的 MAX_HP、BASE_SPEED、STAMINA_* 相同（V0.3 以前每個人都是這組）
   var BASE_STATS = { hp: 100, speed: 80, stamina: 100, staminaRegen: 24, staminaDrain: 36, hitR: 6 };      // hitR（V0.9.4）= shared/config.js 的 HIT_R
   var BASE_LOOK = { head: null, skin: null, hair: null, boots: null, pack: null, accent: null, build: 1, coat: null, longCoat: null, hoses: null, sheath: null, cape: null, lining: null, size: 1, plate: null, robe: null, float: null, rags: null, reach: null, souls: null, tall: null, shirt: null, vest: null, vestTrim: null, pants: null, cig: null, pockets: null, trim: null, knight: null, glow: null };
-  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak', 'wolf', 'regal', 'headless'];      // 'headless'（V0.11 杜拉罕）：沒有頭，頸部的斷口冒著火（48×48 的圖，public/js/rider.js）
+  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak', 'wolf', 'regal', 'headless', 'succubus'];      // 'headless'（V0.11 杜拉罕）：沒有頭，頸部的斷口冒著火（48×48 的圖，public/js/rider.js）；'succubus'（V0.12 魅魔，public/js/lilim.js）
   // 每一種技能的欄位與預設值
   // V0.9.5：'crusade'（衝鋒連錘）和 'sever'（它的強化版）欄位一樣；pin* / leap* / slam* 填 0 就沒有那一段
   var CRUSADE_DEF = {
@@ -495,7 +495,14 @@
     proclaim: {
       cast: 0.6, radius: 150, duration: 8, slow: 0.35, stacks: 3, nailEvery: 0.45, nailWarn: 0.45, nailRadius: 15, nailDamage: 14, nailMax: 6, nailExtra: 3,
       burstDamage: 70, markDamage: 60, burstWarn: 1, recover: 0.25
-    }
+    },
+    // V0.12（魅魔；伺服器邏輯在 server/succubus.js）
+    kiss: { speed: 340, range: 220, hitRadius: 7, damage: 25, charm: 1.2, leech: 0.2, walls: true, recover: 0.15 },
+    abyss: { range: 200, radius: 60, delay: 0.35, duration: 4, dps: 10, tick: 0.5, slow: 0.4, pull: 26, stay: 2, charm: 1, recover: 0.2 },
+    haze: { charge: 1, chargeMoveMult: 0.6, cancelCooldown: 3, recover: 0.15, radius: 100, duration: 6, every: 1, stacks: 3, charm: 2, drain: 40, heal: 0.5 },
+    pride: { range: 180, pick: 60, walls: true, damage: 15, mark: 5, bonus: 0.2, recover: 0.2 },
+    wrath: { range: 90, markRange: 180, radius: 50, damage: 40, lowHp: 0.5, knockback: 300, stun: 0.5, leapTime: 0.4, landDist: 12, recover: 0.3 },
+    envy: { range: 120, pick: 60, walls: true, damage: 20, duration: 6, weaken: 0.2, boost: 0.2, mute: 3, stealBonus: 0.1, stealMax: 2, recover: 0.2 }
   };
   var KIND_NAMES = {
     dash: '衝刺', heal: '回復', buff: '強化', blast: '範圍', collapse: '坍縮', bloodnight: '血河', hurl: '投擲', empower: '武器強化', transfuse: '換血', frenzy: '狂暴', gnaw: '啃食', onslaught: '進擊',
@@ -506,7 +513,8 @@
     feed: '吸血', cocoon: '處刑', torrent: '血流', lash: '血鞭', pikes: '血槍',
     verdict: '釘雨', impale: '釘刺', crusade: '衝鋒', sever: '處決',
     revelation: '衝擊波', vow: '立誓', proclaim: '神域',
-    behead: '連斬', mount: '騎乘'
+    behead: '連斬', mount: '騎乘',
+    kiss: '飛吻', abyss: '深淵', haze: '香霧', pride: '烙印', wrath: '砸地', envy: '奪取'
   };
   var KIND_COLORS = {
     dash: '#9fe8ff', heal: '#8fffb0', buff: '#f2c037', blast: '#ff8a3c', collapse: '#8c1220', bloodnight: '#c8102e', hurl: '#9fd8ff', empower: '#ff2a3c', transfuse: '#ff6b7a', frenzy: '#ff1f3d', gnaw: '#c8102e', onslaught: '#9fd8ff',
@@ -517,7 +525,8 @@
     feed: '#ff6b7a', cocoon: '#c8102e', torrent: '#e5484d', lash: '#ff2a3c', pikes: '#ffd0d6',
     verdict: '#ffd84a', impale: '#ffd84a', crusade: '#ffd84a', sever: '#fff2a8',
     revelation: '#ffd84a', vow: '#f2c037', proclaim: '#fff2a8',
-    behead: '#9fd8ff', mount: '#5fb4ff'
+    behead: '#9fd8ff', mount: '#5fb4ff',
+    kiss: '#ff6fb5', abyss: '#c85cff', haze: '#ff8fc8', pride: '#c9a23a', wrath: '#e0182d', envy: '#1f6b4a'
   };
   // 附屬技能（aux，按 V）的種類與預設值；被動「古老巫術」「陰影」的預設值
   var AUX_KINDS = { blink: { range: 260, minRange: 0, recover: 0.2 } };
@@ -532,7 +541,7 @@
   var SHADE_DEF = { delay: 0.5, power: 0.4, hp: 30, reform: 15, follow: 16 };
   var SET_SHIFT = 6, SHADE_BIT = 128;       // 快照的角色狀態（第 9 欄）：第 6 位 = 現在是第幾套技能組、第 7 位 = 陰影還在（有 sets / shade 的角色才看）
   var NEEDS_FEAST = { bloodnight: true, transfuse: true, frenzy: true };
-  var CHARGE_KINDS = { hurl: true, rite: true };     // 這幾種是「按一下開始蓄力、時間到自動完成」，蓄力的狀態只有一份（伺服器的 p.hw），一個角色最多一個
+  var CHARGE_KINDS = { hurl: true, rite: true, haze: true };     // 這幾種是「按一下開始蓄力、時間到自動完成」，蓄力的狀態只有一份（伺服器的 p.hw），一個角色最多一個
   // V0.9.4：這幾種也是「按一下開始蓄力、時間到自動完成」，但同一個角色可以有好幾個（蓄的是哪一個看事件和快照送的 uid，不靠 windSkill 猜）
   var WIND_KINDS = { torrent: true, lash: true, pikes: true };
   // 被動「滿斟」「不墜王座」「血稅」「暴君的脈搏」「血之冊封」（V0.9.4）的預設值
@@ -564,6 +573,18 @@
   // V0.11：騎乘（角色資料的 mount，按 X）的預設值；快照的角色狀態（第 9 欄）多用的位元：第 29 位 = 騎在馬上、第 30 位 = 被破防（暫時不能舉盾；任何角色都可能）
   var MOUNT_DEF = { duration: 5, moveMult: 1.6, ramDamage: 10, ramRadius: 12, ramEvery: 1.5, guardBreak: 1.5, ramKnockback: 150, recoil: 0.35 };
   var MOUNT_BIT = 1 << 29, BREAK_BIT = 1 << 30;
+  /*
+   * V0.12（魅魔這一類）：
+   *   CHARM_DEF    共通狀態「魅惑」：speed 被魅惑的人走向對方的速度（自己基礎速度的幾成）、stop 走到離對方多近就停、immune 結束後幾秒內不會再被魅惑
+   *   CRAVING_TIER 被動 craving（貪求）每一階可以有的效果與預設值
+   *   ABJECT_DEF   被動 abject（自我卑賤化）
+   *   LURE         快照的 sx 清單裡每個人的狀態位元（旗標和角色狀態那一欄都用完了，所以另外開一份）
+   */
+  var CHARM_DEF = { speed: 0.6, stop: 16, immune: 3 };
+  var CRAVING_TIER = { hpAdd: 0, attackSpeed: 1, moveAdd: 0, cooldown: 1, range: 1, damage: 1, abject: 1 };
+  var CRAVING_MAX = 3;
+  var ABJECT_DEF = { chance: 0.25, time: 3, damage: 15, tick: 0.5, slow: 0.25, lock: 4 };
+  var LURE = { CHARM: 1, ABJECT: 2, BOW: 4, ENVIED: 8, DESIRE_SHIFT: 4, DESIRE_MASK: 3, STAGE_SHIFT: 6, STAGE_MASK: 3, NOBLE: 256, ENVY: 512, HAZE: 1024 };
   var KIND_HOLD = { collapse: true };      // 這幾種是「按住瞄準、放開施放」
   var DEATHS = { fog: { radius: 52, duration: 5, dps: 40, tick: 0.25 } };
   var DEATH_COLORS = { fog: '#0c0b12' };
@@ -1878,6 +1899,174 @@
       icon: ['............', '.....kk.....', '....kukk....', '...kuUukk...', '..kuUUuuuk..', '.kuUkkUuuuk.', '.kUk.kUUuuk.', '..k..kUUUuk.', '....kUUUUk..', '...kUkkUUk..', '...kk..kUk..', '........kk..']
     }
   });
+
+  /*
+   * 魅魔（V0.12，正式角色）。寫在 Boss 模式那四筆後面：角色清單的順序不能動（快照和名單送的是編號），新角色只能加在最後。
+   * 用到的通用欄位（伺服器邏輯在 server/succubus.js，只看欄位和技能的 kind、不看角色 id）：
+   *   charm    共通狀態「魅惑」的數字（任何角色都可能被魅惑）：speed 走向對方的速度（自己基礎速度的幾成）、stop 走到多近就停、immune 結束後幾秒內不會再被魅惑。
+   *            被動「不屈」這一類（resist）照暈眩的倍率縮短
+   *   craving  被動「貪求」：出生就是第 1 階；用主動技能擊殺的人數每滿 per 人升一階（只算玩家和電腦對手，喪屍、召喚物、Boss 的小怪不算），死亡後重置。
+   *            tiers 每一階：hpAdd 生命上限、attackSpeed 普攻速度倍率、moveAdd 移動速度、cooldown 技能冷卻倍率、range 攻擊範圍倍率（近戰的距離、槍的射程）、
+   *            damage 造成的傷害倍率、abject 被動 abject 的觸發機率倍率、form 換成第二型態、weapon 解鎖哪一把武器、set 解鎖第二套技能組。效果累加
+   *   noble    craving 升到 at 階時獲得的狀態（state 是對戰畫面顯示的名字）：skillRange 技能的範圍與施放距離倍率，持續到死亡。
+   *            note 是名稱的註解：角色卡和圖鑑直接顯示在名稱正下方（字比較大、加粗、加底色、不能摺疊）
+   *   abject   被動「自我卑賤化」：命中時 chance 的機率施加 state——time 秒內流血共 damage、移動速度 −slow；同一個人 lock 秒內最多觸發一次
+   *   sets     兩套技能組（X 換，shared: false = 冷卻各算各的）；第二套要 craving 升到解鎖的那一階才換得過去
+   * 六種技能 kind：
+   *   kiss   飛吻：speed 飛行速度、range 最遠、hitRadius 大小、damage、charm 魅惑幾秒、leech 魅惑期間他受到的傷害有多少轉成自己的生命、walls 牆擋不擋得住
+   *   abyss  深淵：range 圓心最遠離自己多遠、radius 半徑、delay 打開要多久、duration 持續、dps／tick 持續傷害、slow 減速、pull 每秒往中心拉多少 px、
+   *          stay 在裡面待滿幾秒被魅惑、charm 魅惑幾秒
+   *   haze   香霧：charge 蓄力、radius 半徑（跟著自己走）、duration 持續、every 每幾秒累積一層、stacks 滿幾層觸發、charm 魅惑幾秒、
+   *          drain 抽走多少生命（固定傷害）、heal 抽走的有多少回到自己身上。每人每次施放最多觸發一次
+   *   pride  烙印：range 目標離自己最遠、pick 目標離準心最遠、damage、mark 烙印留幾秒、bonus 自己對他的傷害加多少
+   *   wrath  躍起砸地：range 最遠跳多遠、markRange 有烙印目標時最遠跳多遠（直接砸向他）、radius 半徑、damage、lowHp 自己生命越低傷害越高（最多加這麼多）、
+   *          knockback／stun 擊飛、leapTime 滯空秒數、landDist 落在離烙印目標多遠的地方
+   *   envy   奪取：range／pick 同上、damage、duration 幾秒、weaken 對方傷害與移速減多少、boost 自己加多少、mute 封鎖對方技能幾秒、
+   *          stealBonus 每搶到一個限時增益自己再多加多少（最多 stealMax 個）
+   * 外觀：head 'succubus' + tall = 俯視 48×48 的角色圖（public/js/lilim.js）：skin 皮膚、hair 頭髮、coat 黑色皮革束身衣、boots 長靴、accent 金屬飾件、
+   *       glow 發光的眼睛、shirt 角和尾巴、pack 蝙蝠翼的翼膜、lining 第二型態禮裝的紫、trim 第二型態的鑲金
+   */
+  CHARACTERS.push({
+    id: 'succubus', name: '魅魔', en: 'Succubus',
+    desc: '成年女性惡魔：彎角、蝙蝠翼、心形尖端的長尾、尖耳，一雙發光的粉紫色眼睛。黑色皮革束身衣配金屬飾件、過膝長靴。用尾巴抽人；靠主動技能擊殺升階——第二階段換成第二型態（雙角長成王冠狀、雙翼完全展開、黑紫鑲金的禮裝、離地漂浮），多一把武器和第二套技能。',
+    stats: { hp: 100, speed: 88 },                       // 生命 100；移速 = 基礎 80 × 1.1（+10%）
+    weapons: ['tailwhip', 'gluttony'],                   // 1 惡魔尾鞭、2 暴食的渴望（第二階段解鎖；數值在 shared/weapons.js）
+    look: {
+      head: 'succubus', tall: true,
+      skin: '#f3cdbd', hair: '#4a2c6e',                  // 皮膚；深紫的頭髮
+      coat: '#1a1620', boots: '#100d15',                 // 黑色皮革束身衣、過膝長靴
+      accent: '#d8b45a',                                 // 金屬飾件（頸環、腰鍊、靴扣）
+      glow: '#ff6fe0',                                   // 發光的粉紫色眼睛
+      shirt: '#c62b47', pack: '#7d2a5c',                 // 角和尾巴（猩紅）；蝙蝠翼的翼膜（酒紅）
+      lining: '#6b2a9a', trim: '#f2c037'                 // 第二型態：禮裝的紫、鑲金
+    },
+    // 共通狀態「魅惑」：不能操作，不由自主走向魅魔；結束後 3 秒內不會再次被魅惑
+    charm: {
+      name: '魅惑', en: 'Charmed', color: '#ff6fb5',
+      desc: '被魅惑的人不能操作（不能移動、攻擊、放技能、丟投擲物，蓄力和瞄準中的技能被打斷），不由自主走向魅惑他的人，眼睛變成心形、頭上冒出愛心。結束後 3 秒內不會再次被魅惑。「不屈」會讓魅惑的時間減半。',
+      speed: 0.6,               // 被魅惑的人用自己基礎移動速度的 60% 走過去
+      stop: 16,                 // 走到離對方 16 px 就停下來
+      immune: 3                 // 結束後 3 秒內不會再被魅惑
+    },
+    // 被動「貪求」：出生就有「無止境的渴望」第一階段；用主動技能擊殺的人數每到偶數升一階
+    craving: {
+      name: '貪求', en: 'Covetousness', stack: '無止境的渴望', color: '#ff6fb5',
+      desc: '出生或重生時獲得「無止境的渴望」第一階段。用主動技能擊殺的人數每到偶數就升一階（2 人第二階段、4 人第三階段）。效果累加，死亡後重置。只計算玩家和電腦對手，喪屍等小怪不算。',
+      per: 2,                   // 每 2 人升一階
+      tiers: [
+        { name: '第一階段', note: '生命上限 +25、普攻速度 +20%、移速 +5%。', hpAdd: 25, attackSpeed: 1.2, moveAdd: 0.05 },
+        { name: '第二階段', note: '進入第二型態，解鎖第二武器「暴食的渴望」和第二組技能，技能冷卻 −15%。', form: true, weapon: 'gluttony', set: true, cooldown: 0.85 },
+        { name: '第三階段', note: '攻擊範圍 +30%、傷害 +15%，「卑賤之物」觸發機率加倍。', range: 1.3, damage: 1.15, abject: 2 }
+      ]
+    },
+    // 被動「陽具享樂」：進入第二階段時獲得「高貴的品格」——轉變為第二型態，技能範圍 +20%，持續到死亡。對戰畫面只顯示「高貴的品格」
+    noble: {
+      name: '陽具享樂', en: 'Phallic Jouissance', state: '高貴的品格', stateEn: 'Noble Character', color: '#f2c037',
+      note: '※ 精神分析術語（拉岡）。『陽具』在此是象徵欲望與權力的符號，不是指性器官；『享樂』指永遠無法真正滿足的追求。',
+      desc: '進入第二階段時獲得「高貴的品格」：轉變為第二型態並播放變身特效，技能範圍 +20%，持續到死亡。',
+      at: 2,                    // 第二階段
+      skillRange: 1.2           // 技能的範圍（半徑）與施放距離 ×1.2
+    },
+    // 被動「自我卑賤化」：命中時有 25% 機率施加「卑賤之物」
+    abject: {
+      name: '自我卑賤化', en: 'Self-Abjection', state: '卑賤之物', color: '#b0306a',
+      desc: '命中時有 25% 機率施加「卑賤之物」：3 秒內流血共 15 傷害、移速 −25%。同一人 4 秒內最多觸發一次。',
+      chance: 0.25,             // 25%（第三階段加倍 = 50%）
+      time: 3,                  // 持續 3 秒
+      damage: 15,               // 3 秒內流血一共 15（固定傷害）
+      tick: 0.5,                // 每 0.5 秒結算一次
+      slow: 0.25,               // 移速 −25%
+      lock: 4                   // 同一個人 4 秒內最多觸發一次
+    },
+    // 主動技能：兩套，按 X 切換，冷卻分開計算。第二套在第二階段前上鎖
+    sets: { name: '姿態', shared: false, swap: 0.3, list: [{ name: '誘惑', en: 'Temptation', color: '#ff6fb5', skills: [{
+      // Q：「誘惑」——送出一記飛吻，第一個命中的敵人受到 25 傷害並被魅惑 1.2 秒；魅惑期間他受到的傷害有 20% 轉成魅魔的生命
+      kind: 'kiss', name: '誘惑', en: 'Temptation', color: '#ff6fb5',
+      desc: '朝準心送出一記飛吻（最遠 220 px，牆擋得住）：第一個命中的敵人受到 25 傷害並被魅惑 1.2 秒。魅惑期間他受到的傷害，有 20% 轉成魅魔的生命。',
+      cooldown: 10,
+      speed: 340,               // 飛吻的飛行速度 px/秒
+      range: 220,               // 最遠飛 220 px
+      hitRadius: 7,             // 飛吻的大小
+      damage: 25,
+      charm: 1.2,               // 魅惑 1.2 秒
+      leech: 0.2,               // 魅惑期間他受到的傷害有 20% 轉成魅魔的生命（誰打的都算）
+      walls: true,
+      recover: 0.15
+    }, {
+      // E：「魅惑的深淵」——在準心位置打開粉紫色深淵
+      kind: 'abyss', name: '魅惑的深淵', en: 'Abyss of Allure', color: '#c85cff',
+      desc: '在準心位置（最遠 200 px，可以隔著牆）打開粉紫色深淵，0.35 秒後成形：半徑 60 px、持續 4 秒。裡面的敵人每秒受到 10 傷害、移速 −40%，並被緩緩拉向中心；待滿 2 秒會被魅惑 1 秒。',
+      cooldown: 14,
+      range: 200,               // 圓心最遠離自己 200 px
+      radius: 60,
+      delay: 0.35,              // 打開 0.35 秒後才開始作用（地上先浮現一圈預警）
+      duration: 4,
+      dps: 10, tick: 0.5,       // 每秒 10（每 0.5 秒結算一次）
+      slow: 0.4,                // 移速 −40%
+      pull: 26,                 // 每秒往中心拉 26 px
+      stay: 2,                  // 在裡面累積待滿 2 秒
+      charm: 1,                 // 被魅惑 1 秒
+      recover: 0.2
+    }, {
+      // C：「粉紅慾望」——蓄力 1 秒，散出跟著自己移動的粉紅香霧
+      kind: 'haze', name: '粉紅慾望', en: 'Pink Desire', color: '#ff8fc8',
+      desc: '蓄力 1 秒（蓄力中右鍵取消），散出粉紅香霧：半徑 100 px，跟著魅魔移動 6 秒。霧裡的敵人每秒累積 1 層「慾望」，滿 3 層被魅惑 2 秒並抽走 40 生命，魅魔回復其中一半。每人每次施放最多觸發一次。',
+      cooldown: 26,             // 冷卻秒數（從香霧散出來開始算）
+      charge: 1,                // 蓄力 1 秒
+      chargeMoveMult: 0.6,      // 蓄力時的移動速度
+      cancelCooldown: 3,        // 蓄力中取消（或被打斷）的冷卻
+      radius: 100,
+      duration: 6,
+      every: 1,                 // 每 1 秒累積 1 層慾望
+      stacks: 3,                // 滿 3 層觸發
+      charm: 2,                 // 被魅惑 2 秒
+      drain: 40,                // 抽走 40 生命（固定傷害：不看護甲和盾）
+      heal: 0.5,                // 魅魔回復其中一半
+      recover: 0.15
+    }] }, { name: '七宗罪', en: 'Seven Sins', color: '#b48cff', skills: [{
+      // 第二套 Q：「傲慢的指引」——指向一名敵人，烙上「俯首」
+      kind: 'pride', name: '傲慢的指引', en: 'Guidance of Pride', color: '#c9a23a',
+      desc: '指向準心附近（離準心 60 px 內、離自己 180 px 內、中間沒有牆）的一名敵人：造成 15 傷害並烙上「俯首」5 秒，魅魔對他的傷害 +20%。準心附近沒有目標就不發動、不進冷卻。',
+      cooldown: 9,
+      range: 180,               // 目標離自己最遠 180 px
+      pick: 60,                 // 目標離準心最遠 60 px
+      walls: true,
+      damage: 15,
+      mark: 5,                  // 「俯首」留 5 秒
+      bonus: 0.2,               // 魅魔對他的傷害 +20%
+      recover: 0.2
+    }, {
+      // 第二套 E：「暴怒的粉碎」——躍起後俯衝砸地
+      kind: 'wrath', name: '暴怒的粉碎', en: 'Shatter of Wrath', color: '#e0182d',
+      desc: '躍起後朝準心俯衝砸地（最遠 90 px，可以越過牆和掩體，滯空 0.4 秒、這段時間打不到）：落點半徑 50 px 內造成 40 傷害並擊飛 0.5 秒。自身生命越低傷害越高，最多 +50%。有「俯首」目標（180 px 內）時距離延長到 180 px，直接砸向他。',
+      cooldown: 9,
+      range: 90,                // 最遠跳 90 px
+      markRange: 180,           // 有「俯首」目標時最遠 180 px
+      radius: 50,
+      damage: 40,
+      lowHp: 0.5,               // 自己生命越低傷害越高：傷害 ×（1 + 0.5 × 已損失的生命比例）
+      knockback: 300, stun: 0.5,  // 擊飛：往外推並暈眩 0.5 秒
+      leapTime: 0.4,            // 躍起到落地 0.4 秒
+      landDist: 12,             // 砸向「俯首」目標時落在離他 12 px 的地方
+      recover: 0.3
+    }, {
+      // 第二套 C：「嫉妒的奪取」——影手抓住一名敵人
+      kind: 'envy', name: '嫉妒的奪取', en: 'Seizure of Envy', color: '#1f6b4a',
+      desc: '影手抓住準心附近（離準心 60 px 內、離自己 120 px 內、中間沒有牆）的一名敵人，造成 20 傷害。6 秒內對方傷害與移速 −20%，魅魔傷害與移速 +20%，並封鎖對方技能 3 秒、搶走他身上的限時增益（每搶到一個，魅魔的加成再 +10%，最多兩個）。角色被動累積的層數和階段不會被搶。準心附近沒有目標就不發動、不進冷卻。',
+      cooldown: 24,
+      range: 120,
+      pick: 60,
+      walls: true,
+      damage: 20,
+      duration: 6,              // 6 秒
+      weaken: 0.2,              // 對方造成的傷害與移速 −20%
+      boost: 0.2,               // 魅魔造成的傷害與移速 +20%
+      mute: 3,                  // 封鎖對方技能 3 秒
+      stealBonus: 0.1,          // 每搶到一個限時增益，魅魔的加成再 +10%
+      stealMax: 2,              // 最多算兩個
+      recover: 0.2
+    }] }] }
+  });
   // ==================================================================
 
   var list = [], byId = {};
@@ -1885,7 +2074,7 @@
   var AUX_KEY = 'V', SET_KEY = 'X';         // 附屬技能的鍵、換技能組的鍵（V0.8）
   var ULT_KEY = 'R';                        // 終結技的鍵（V0.8.1）
   var WEAPON_MAX = 3;                       // 一個角色最多幾把專屬武器（按 1 / 2 / 3 切換）
-  var ONE_PER_CHAR = { behead: true, hurl: true, bloodnight: true, onslaught: true, rite: true, doom: true, assault: true, vow: true, proclaim: true };      // 這幾種技能一個角色最多一個（狀態只有一份）
+  var ONE_PER_CHAR = { behead: true, hurl: true, bloodnight: true, onslaught: true, rite: true, doom: true, assault: true, vow: true, proclaim: true, haze: true, wrath: true, envy: true };      // 這幾種技能一個角色最多一個（狀態只有一份）
   function num(v, d, lo, hi) { v = typeof v === 'number' && isFinite(v) ? v : d; return Math.max(lo, Math.min(hi, v)); }
   function str(v, d) { return typeof v === 'string' && v ? v : d; }
   function color(v) { return typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : null; }
@@ -1965,6 +2154,7 @@
       announce: !!raw.announce, domain: null, oath: null,                         // V0.9.5
       relic: null, laststand: null,                                               // V0.10.1
       rider: null, headless: null, mount: null,                                   // V0.11
+      charm: null, craving: null, noble: null, abject: null, stageLocks: null,    // V0.12
       weapons: weapons,
       weapon: weapons[0] || null,          // 第一把（進場時拿在手上；'hurl' 擲出去的就是它）
       skills: [null, null, null],          // Q / E / C；角色自己的技能是物件（kind 見上面），沿用 weapons.js 的技能是 { kind: 'weapon', ref }
@@ -2215,6 +2405,63 @@
       });
       c.relic.max = Math.max(c.relic.max, c.relic.step * c.relic.tiers.length);
     }
+    // V0.12（魅魔這一類）：共通狀態「魅惑」的數字、被動 craving（貪求：用主動技能擊殺的人數到門檻就升一階）、
+    // noble（升到某一階時獲得的狀態：技能範圍變大、換成第二型態）、abject（命中時有機率讓對方流血、減速）
+    var cmr = raw.charm;
+    if (cmr && typeof cmr === 'object') {
+      c.charm = {
+        name: str(cmr.name, '魅惑'), en: str(cmr.en, ''), desc: str(cmr.desc, ''), color: color(cmr.color) || '#ff6fb5',
+        speed: num(cmr.speed, CHARM_DEF.speed, 0, 2), stop: num(cmr.stop, CHARM_DEF.stop, 0, 200), immune: num(cmr.immune, CHARM_DEF.immune, 0, 600)
+      };
+    }
+    var cvr = raw.craving;
+    if (cvr && typeof cvr === 'object') {
+      var cvT = Array.isArray(cvr.tiers) ? cvr.tiers : [];
+      if (cvT.length < 1 || cvT.length > CRAVING_MAX) throw new Error('角色「' + raw.id + '」的 craving.tiers 要有 1 ~ ' + CRAVING_MAX + ' 階');
+      var cvo = {
+        name: str(cvr.name, '貪求'), en: str(cvr.en, ''), desc: str(cvr.desc, ''), color: color(cvr.color) || '#ff6fb5', stack: str(cvr.stack, '階段'),
+        per: Math.round(num(cvr.per, 2, 1, 1000)), tiers: [], mods: [], setStage: 0
+      };
+      var cacc = { stage: 0, hpAdd: 0, attackSpeed: 1, moveAdd: 0, moveMult: 1, cooldown: 1, range: 1, damage: 1, abject: 1, form: false };
+      cvo.mods.push(cacc);
+      cvT.forEach(function (t, ti) {
+        t = t && typeof t === 'object' ? t : {};
+        var one = { name: str(t.name, '第 ' + (ti + 1) + ' 階段'), note: str(t.note, ''), at: cvo.per * ti, form: !!t.form, set: !!t.set, weapon: idStr(t.weapon) ? t.weapon : null };
+        for (var cf in CRAVING_TIER) if (CRAVING_TIER.hasOwnProperty(cf)) one[cf] = num(t[cf], CRAVING_TIER[cf], cf === 'hpAdd' ? -100000 : 0, cf === 'hpAdd' ? 100000 : 100);
+        cvo.tiers.push(one);
+        if (one.weapon) {
+          if (weapons.indexOf(one.weapon) < 0) throw new Error('角色「' + raw.id + '」的 craving 第 ' + (ti + 1) + ' 階解鎖的武器「' + one.weapon + '」不在 weapons 裡');
+          if (one.weapon === weapons[0]) throw new Error('角色「' + raw.id + '」的第一把武器（' + one.weapon + '）不能要升階才能用：進場時拿在手上的就是它');
+          (c.stageLocks || (c.stageLocks = {}))[one.weapon] = ti + 1;
+        }
+        if (one.set && !cvo.setStage) cvo.setStage = ti + 1;
+        cacc = {
+          stage: ti + 1, hpAdd: cacc.hpAdd + one.hpAdd, attackSpeed: cacc.attackSpeed * one.attackSpeed, moveAdd: Math.round((cacc.moveAdd + one.moveAdd) * 1e6) / 1e6, moveMult: 1,
+          cooldown: cacc.cooldown * one.cooldown, range: cacc.range * one.range, damage: cacc.damage * one.damage, abject: cacc.abject * one.abject, form: cacc.form || one.form
+        };
+        cacc.moveMult = Math.max(0.1, 1 + cacc.moveAdd);
+        cvo.mods.push(cacc);
+      });
+      c.craving = cvo;
+    }
+    var nbr = raw.noble;
+    if (nbr && typeof nbr === 'object') {
+      if (!c.craving) throw new Error('角色「' + raw.id + '」的 noble 要搭配被動 craving（看的是它的階段）');
+      c.noble = {
+        name: str(nbr.name, '高貴'), en: str(nbr.en, ''), desc: str(nbr.desc, ''), color: color(nbr.color) || '#f2c037',
+        state: str(nbr.state, str(nbr.name, '高貴')), stateEn: str(nbr.stateEn, ''), note: str(nbr.note, ''),
+        at: Math.round(num(nbr.at, 2, 1, c.craving.tiers.length)), skillRange: num(nbr.skillRange, 1.2, 0.1, 10)
+      };
+    }
+    var abr = raw.abject;
+    if (abr && typeof abr === 'object') {
+      c.abject = {
+        name: str(abr.name, '卑賤'), en: str(abr.en, ''), desc: str(abr.desc, ''), color: color(abr.color) || '#8a2f5c', state: str(abr.state, '卑賤之物'),
+        chance: num(abr.chance, ABJECT_DEF.chance, 0, 1), time: num(abr.time, ABJECT_DEF.time, 0.1, 600), damage: num(abr.damage, ABJECT_DEF.damage, 0, 100000),
+        tick: num(abr.tick, ABJECT_DEF.tick, 0.05, 60), slow: num(abr.slow, ABJECT_DEF.slow, 0, 0.95), lock: num(abr.lock, ABJECT_DEF.lock, 0, 600)
+      };
+      c.abject.bleedDps = c.abject.damage / c.abject.time; c.abject.bleedTime = c.abject.time; c.abject.bleedTick = c.abject.tick;      // 流血走既有的那一套（applyBleed 看這三個欄位）
+    }
     var rs0 = raw.skills;
     if (rs0 !== undefined && rs0 !== null && !Array.isArray(rs0)) throw new Error('角色「' + raw.id + '」的 skills 要是清單（照順序放進 Q / E / C）');
     if (rs0 && rs0.length > SLOT_KEYS.length) throw new Error('角色「' + raw.id + '」的主動技能最多 ' + SLOT_KEYS.length + ' 個（Q / E / C）');
@@ -2349,6 +2596,26 @@
           out.nailEvery = Math.max(0.1, out.nailEvery); out.nailWarn = Math.min(10, out.nailWarn); out.nailRadius = Math.max(2, out.nailRadius);
           out.nailMax = Math.round(Math.min(16, out.nailMax)); out.nailExtra = Math.round(Math.min(16, out.nailExtra)); out.burstWarn = Math.min(out.duration, out.burstWarn);
         }
+        // V0.12（魅魔）
+        if (k.kind === 'kiss') { out.speed = Math.max(40, out.speed); out.range = Math.max(8, out.range); out.hitRadius = Math.max(2, out.hitRadius); out.charm = Math.min(30, out.charm); out.leech = Math.min(10, out.leech); }
+        if (k.kind === 'abyss') {
+          out.range = Math.max(8, out.range); out.radius = Math.max(8, out.radius); out.delay = Math.min(10, out.delay); out.duration = Math.max(0.1, out.duration);
+          out.tick = Math.max(0.05, out.tick); out.slow = Math.min(0.95, out.slow); out.charm = Math.min(30, out.charm);
+        }
+        if (k.kind === 'haze') {
+          out.charge = Math.max(0.1, out.charge); out.radius = Math.max(8, out.radius); out.duration = Math.max(0.1, out.duration); out.every = Math.max(0.1, out.every);
+          out.stacks = Math.max(1, Math.min(LURE.DESIRE_MASK, Math.round(out.stacks))); out.charm = Math.min(30, out.charm); out.heal = Math.min(10, out.heal);
+        }
+        if (k.kind === 'pride') { out.range = Math.max(8, out.range); out.pick = Math.max(4, out.pick); out.mark = Math.max(0.1, Math.min(600, out.mark)); out.bonus = Math.min(10, out.bonus); }
+        if (k.kind === 'wrath') {
+          out.range = Math.max(8, out.range); out.markRange = Math.max(out.range, out.markRange); out.radius = Math.max(4, out.radius); out.lowHp = Math.min(10, out.lowHp);
+          out.leapTime = Math.max(0.1, Math.min(5, out.leapTime));
+        }
+        if (k.kind === 'envy') {
+          out.range = Math.max(8, out.range); out.pick = Math.max(4, out.pick); out.duration = Math.max(0.1, Math.min(600, out.duration)); out.weaken = Math.min(0.95, out.weaken);
+          out.boost = Math.min(10, out.boost); out.mute = Math.min(60, out.mute); out.stealMax = Math.round(Math.min(16, out.stealMax));
+        }
+        if ((k.kind === 'kiss' || k.kind === 'abyss' || k.kind === 'haze') && (out.charm > 0) && !c.charm) throw new Error('角色「' + raw.id + "」的技能 '" + k.kind + "' 會魅惑，要寫 charm（魅惑的數字）");
       } else throw new Error('角色「' + raw.id + '」的' + where + '格式不對');
       out.slot = slot; out.key = SLOT_KEYS[slot]; out.weapon = weapon || null;
       out.set = -1;                        // 第幾套技能組的（-1 = 不屬於技能組；V0.8）
@@ -2427,6 +2694,7 @@
         so.list.push({ name: str(g.name, '第 ' + (gi + 1) + ' 套'), en: str(g.en, ''), color: color(g.color) || '#5dffc4', skills: merged, own: own });
       });
       if (so.shared) for (var ss = 0; ss < SLOT_KEYS.length; ss++) { var k0 = so.list[0].own[ss], k1 = so.list[1].own[ss]; if (k0 && k1) k1.cdUid = k0.uid; }
+      so.lockStage = c.craving ? c.craving.setStage : 0;      // V0.12：被動 craving 升到第幾階才能換到第二套（0 = 一開始就能換）
       c.sets = so;
     }
     // 附屬技能（V0.8，按 V）：uid 接在最後面，slot 是 3（不在 Q / E / C 裡）
@@ -2748,6 +3016,40 @@
   function mountedOfBits(bits) { return !!((bits || 0) & MOUNT_BIT); }
   function brokenOfBits(bits) { return !!((bits || 0) & BREAK_BIT); }
   function anchored(c, lv) { return !!(c && c.hunger && c.hunger.anchor > 0 && (lv || 0) >= c.hunger.anchor); }
+  /*
+   * V0.12（魅魔這一類；伺服器與瀏覽器共用）：
+   *   cravingStage(C, 用主動技能擊殺幾人)  現在第幾階（出生就是第 1 階；每 per 人升一階）
+   *   cravingNext(C, 擊殺幾人)             離下一階還差幾人（已經最高階 = 0）
+   *   cravingMods(C, 第幾階)               到那一階為止累加的效果 { stage, hpAdd, attackSpeed, moveMult, cooldown, range, damage, abject, form }
+   *   stageWeaponOpen(c, 武器 id, 第幾階)  這把武器現在能不能用；setOpen(c, 第幾階) 第二套技能組能不能換過去
+   *   nobleOn(c, 第幾階)                   被動 noble 的狀態生效了沒；skillRangeMult(c, 第幾階) 技能範圍的倍率
+   *   lureBits(o) / lureOf(bits)           快照 sx 清單裡的狀態位元 ↔ { charm, abject, bow, envied, desire, stage, noble, envy, haze }
+   */
+  var NO_CRAVING = { stage: 0, hpAdd: 0, attackSpeed: 1, moveAdd: 0, moveMult: 1, cooldown: 1, range: 1, damage: 1, abject: 1, form: false };
+  function cravingStage(C, kills) { return C ? Math.max(1, Math.min(C.tiers.length, 1 + Math.floor(Math.max(0, kills || 0) / C.per))) : 0; }
+  function cravingNext(C, kills) {
+    if (!C) return 0;
+    var st = cravingStage(C, kills);
+    return st >= C.tiers.length ? 0 : C.per * st - Math.max(0, kills || 0);
+  }
+  function cravingMods(C, stage) { return C ? C.mods[Math.max(0, Math.min(C.tiers.length, stage | 0))] : NO_CRAVING; }
+  function stageWeaponOpen(c, wid, stage) { return !c || !c.stageLocks || !c.stageLocks.hasOwnProperty(wid) || (stage | 0) >= c.stageLocks[wid]; }
+  function setOpen(c, stage) { return !!c && !!c.sets && (!c.sets.lockStage || (stage | 0) >= c.sets.lockStage); }
+  function nobleOn(c, stage) { return !!c && !!c.noble && (stage | 0) >= c.noble.at; }
+  function skillRangeMult(c, stage) { return nobleOn(c, stage) ? c.noble.skillRange : 1; }
+  function lureBits(o) {
+    return (o.charm ? LURE.CHARM : 0) | (o.abject ? LURE.ABJECT : 0) | (o.bow ? LURE.BOW : 0) | (o.envied ? LURE.ENVIED : 0) |
+      (Math.max(0, Math.min(LURE.DESIRE_MASK, o.desire | 0)) << LURE.DESIRE_SHIFT) | (Math.max(0, Math.min(LURE.STAGE_MASK, o.stage | 0)) << LURE.STAGE_SHIFT) |
+      (o.noble ? LURE.NOBLE : 0) | (o.envy ? LURE.ENVY : 0) | (o.haze ? LURE.HAZE : 0);
+  }
+  function lureOf(bits) {
+    bits = bits || 0;
+    return {
+      charm: !!(bits & LURE.CHARM), abject: !!(bits & LURE.ABJECT), bow: !!(bits & LURE.BOW), envied: !!(bits & LURE.ENVIED),
+      desire: (bits >> LURE.DESIRE_SHIFT) & LURE.DESIRE_MASK, stage: (bits >> LURE.STAGE_SHIFT) & LURE.STAGE_MASK,
+      noble: !!(bits & LURE.NOBLE), envy: !!(bits & LURE.ENVY), haze: !!(bits & LURE.HAZE)
+    };
+  }
 
   return {
     list: list, byId: byId, defaultId: DEFAULT_ID, baseId: 'default', base: BASE_STATS, baseLook: BASE_LOOK,
@@ -2764,6 +3066,9 @@
     evolveOf: evolveOf, domainMods: domainMods, pursuits: pursuits, brandBits: brandBits, nailedOfBits: nailedOfBits, domainOfBits: domainOfBits, oathOfBits: oathOfBits, nailBit: NAIL_BIT,
     relicTier: relicTier, relicMods: relicMods, brandBits2: brandBits2, markOfBits: markOfBits, vowOfBits: vowOfBits, relicOfBits: relicOfBits, evolving: evolving,      // V0.10.1
     mountKey: SET_KEY, riderBits: riderBits, mountedOfBits: mountedOfBits, brokenOfBits: brokenOfBits, anchored: anchored,      // V0.11
+    // V0.12（魅魔這一類）
+    lure: LURE, lureBits: lureBits, lureOf: lureOf, cravingStage: cravingStage, cravingNext: cravingNext, cravingMods: cravingMods,
+    stageWeaponOpen: stageWeaponOpen, setOpen: setOpen, nobleOn: nobleOn, skillRangeMult: skillRangeMult,
     enableTest: enableTest, allowed: allowed, visible: visible, get testEnabled() { return testOn; },
     // 執行時再加一個角色（測試用；正式的角色請直接寫在上面的清單）
     define: add

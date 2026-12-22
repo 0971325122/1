@@ -272,6 +272,8 @@
       out.push(['攻擊距離', w.range + ' px']);
       if (w.jump) out.push(['群攻', '打中之後霧再蔓延到附近的敵人身上，最多 ' + w.jump.n + ' 人：每一跳 ' + num(w.jump.range) + ' px 內最近的、中間沒有牆，傷害每跳 ×' + num(w.jump.falloff, 2)]);      // 法術（V0.9.1）
       if (w.pierce) out.push(['貫穿', '打中人不會消失，路上每個敵人各打一次；牆擋得住']);      // 凝血矛（V0.9.4）
+      if (w.maw) out.push(['巨口', '射出去的是一張長滿利齒的巨口（' + num(w.bulletSpeed) + ' px/秒），咬到第一個敵人就消失；牆擋得住']);      // 暴食的渴望（V0.12）
+      if (w.hitHeal > 0) out.push(['命中回復', num(w.hitHeal) + ' 生命（真的咬到人——扣到對方的生命或護甲——才算）']);
       if (w.noAmmo) out.push(['彈藥', '不消耗彈藥或任何資源，不用裝填']);
       else {
         out.push(['彈匣容量', String(w.mag)]);
@@ -340,6 +342,14 @@
     return out;
   }
   // ---- 角色（V0.4）：數值和技能說明全部讀 shared/characters.js
+  // V0.12（魅魔這一類）：這幾種技能吃被動 craving 的冷卻折扣和被動 noble 的範圍倍率；共通狀態叫什麼（角色資料的 charm.name）；第 n 階叫什麼
+  var LURE_KINDS = { kiss: 1, abyss: 1, haze: 1, pride: 1, wrath: 1, envy: 1 };
+  function charmName(c) { return c && c.charm ? c.charm.name : '魅惑'; }
+  function stageName(C, n) { var t = C && C.tiers ? C.tiers[n - 1] : null; return t && t.name ? t.name : '第 ' + n + ' 階段'; }
+  // 名稱的註解（角色資料的 note，V0.12 被動 noble）：直接放在名稱正下方——字比一般說明大、加粗、加底色，永遠展開（不放進任何會收合或滑過去才出現的地方）
+  function nameNote(o, extra) { return o && o.note ? h('div', 'lb-name-note' + (extra ? ' ' + extra : ''), o.note) : null; }
+  // 角色的被動（V0.12 加的那幾個）：角色卡要列名字用
+  function lurePassives(c) { return [c.craving, c.noble, c.abject].filter(Boolean); }
   function charStats(c) {
     var s = c.stats, b = CH.base || {}, out = [];
     function diff(v, base) { return base && v !== base ? '（' + (v > base ? '+' : '') + num(v - base) + '）' : ''; }
@@ -559,9 +569,46 @@
       out.push(['蓄力', num(k.charge) + ' 秒（移速 ×' + num(k.chargeMoveMult, 2) + '），蓄力中右鍵取消（冷卻 ' + num(k.cancelCooldown) + ' 秒）']);
       out.push(['升空', num(k.duration) + ' 秒，移速 ×' + num(k.moveMult, 2) + '；受到的傷害 ×' + num(k.taken, 2) + '，不會被擊退、暈眩、抓取']);
       out.push(['長槍', '每 ' + num(k.interval, 2) + ' 秒往四周射一圈 ' + k.count + ' 支（每一輪轉 ' + num(k.spin) + '°），每支 ' + num(k.damage) + '、飛 ' + num(k.range) + ' px、貫穿敵人，牆擋得住']);
+    } else if (k.kind === 'kiss') {                         // ---- V0.12（魅魔）----
+      out.push(['飛吻', '朝準心方向飛，最遠 ' + num(k.range) + ' px（' + num(k.speed) + ' px/秒）' + (k.walls ? '，牆擋得住' : '，穿牆') + '；打中第一個敵人就消失']);
+      out.push(['命中', num(k.damage) + ' 傷害' + (k.charm > 0 ? '，' + charmName(c) + ' ' + num(k.charm, 2) + ' 秒' : '')]);
+      if (k.leech > 0) out.push(['吸取', charmName(c) + '期間他受到的傷害（誰打的都算）有 ' + num(k.leech * 100) + '% 轉成自己的生命']);
+    } else if (k.kind === 'abyss') {
+      out.push(['位置', '準心的位置，最遠 ' + num(k.range) + ' px（可以隔著牆）']);
+      out.push(['深淵', num(k.delay, 2) + ' 秒後成形（地上先浮現一圈預警）：半徑 ' + num(k.radius) + ' px、持續 ' + num(k.duration) + ' 秒']);
+      out.push(['裡面的敵人', '每秒 ' + num(k.dps) + ' 傷害（每 ' + num(k.tick, 2) + ' 秒結算一次）、移速 −' + num(k.slow * 100) + '%、每秒往中心拉 ' + num(k.pull) + ' px']);
+      if (k.charm > 0) out.push([charmName(c), '在裡面累積待滿 ' + num(k.stay) + ' 秒：' + charmName(c) + ' ' + num(k.charm, 2) + ' 秒']);
+    } else if (k.kind === 'haze') {
+      out.push(['蓄力', num(k.charge) + ' 秒（移速 ×' + num(k.chargeMoveMult, 2) + '），蓄力中右鍵取消（冷卻 ' + num(k.cancelCooldown) + ' 秒）；冷卻從香霧散出來開始算']);
+      out.push(['香霧', '半徑 ' + num(k.radius) + ' px，跟著自己移動 ' + num(k.duration) + ' 秒']);
+      out.push(['慾望', '霧裡的敵人每 ' + num(k.every, 2) + ' 秒 +1 層，滿 ' + k.stacks + ' 層：' + charmName(c) + ' ' + num(k.charm, 2) + ' 秒並抽走 ' + num(k.drain) + ' 生命（固定傷害，不看護甲和盾），自己回復其中 ' + num(k.heal * 100) + '%（' + num(k.drain * k.heal) + '）']);
+      out.push(['每個人', '每次施放最多觸發一次']);
+    } else if (k.kind === 'pride') {
+      var wrK = c ? CH.skillOfKind(c, 'wrath') : null;
+      out.push(['目標', '準心附近 ' + num(k.pick) + ' px 內離準心最近的敵人；要在自己 ' + num(k.range) + ' px 內' + (k.walls ? '、中間沒有牆' : '')]);
+      out.push(['俯首', num(k.damage) + ' 傷害，烙上「俯首」' + num(k.mark) + ' 秒：自己對他的傷害 +' + num(k.bonus * 100) + '%']);
+      if (wrK) out.push(['搭配', '「' + wrK.name + '」會直接砸向被烙印的人']);
+      out.push(['沒有目標', '不發動、不進冷卻']);
+    } else if (k.kind === 'wrath') {
+      out.push(['躍起', '朝準心俯衝，最遠 ' + num(k.range) + ' px；滯空 ' + num(k.leapTime, 2) + ' 秒（這段時間打不到，可以越過牆和掩體）']);
+      out.push(['砸地', '落點半徑 ' + num(k.radius) + ' px：' + num(k.damage) + ' 傷害' + (k.stun > 0 ? '，擊飛 ' + num(k.stun, 2) + ' 秒' : '')]);
+      if (k.lowHp > 0) out.push(['生命越低越痛', '傷害 ×（1 + ' + num(k.lowHp, 2) + ' × 已損失的生命比例），最多 +' + num(k.lowHp * 100) + '%（' + num(k.damage * (1 + k.lowHp)) + '）']);
+      out.push(['有「俯首」目標', num(k.markRange) + ' px 內有自己烙印的敵人：距離延長到 ' + num(k.markRange) + ' px，直接砸在他身邊（' + num(k.landDist) + ' px）']);
+    } else if (k.kind === 'envy') {
+      out.push(['目標', '準心附近 ' + num(k.pick) + ' px 內離準心最近的敵人；要在自己 ' + num(k.range) + ' px 內' + (k.walls ? '、中間沒有牆' : '')]);
+      out.push(['影手', num(k.damage) + ' 傷害；' + num(k.duration) + ' 秒內對方造成的傷害與移速 −' + num(k.weaken * 100) + '%，自己 +' + num(k.boost * 100) + '%']);
+      if (k.mute > 0) out.push(['封鎖', '對方 ' + num(k.mute) + ' 秒內不能使用技能']);
+      out.push(['搶走增益', '他身上的限時增益馬上結束；每搶到一個，自己的加成再 +' + num(k.stealBonus * 100) + '%，最多算 ' + k.stealMax + ' 個（+' + num((k.boost + k.stealBonus * k.stealMax) * 100) + '%）。角色被動累積的層數和階段不會被搶']);
+      out.push(['沒有目標', '不發動、不進冷卻']);
     } else if (k.kind === 'blink') {
       out.push(['距離', '最遠 ' + num(k.range) + ' px（無視牆與掩體）']);
       out.push(['落點', '準星的位置；指在牆裡就退到最近站得下人的地方']);
+    }
+    if (c && LURE_KINDS[k.kind]) {                          // V0.12：被動 craving 升階之後冷卻打折、被動 noble 生效之後距離與範圍變大（只有這幾種技能吃得到）
+      var cvT = c.craving ? c.craving.tiers : [], cdI = -1, ci;
+      for (ci = 0; ci < cvT.length; ci++) if (cvT[ci].cooldown !== 1) { cdI = ci; break; }
+      if (cdI >= 0) out.push([cvT[cdI].name + '起', '冷卻 ×' + num(cvT[cdI].cooldown, 2) + '（' + num(k.cooldown * cvT[cdI].cooldown, 2) + ' 秒）']);
+      if (c.noble && c.noble.skillRange !== 1) out.push(['「' + c.noble.state + '」', '生效後這一招的施放距離與範圍 ×' + num(c.noble.skillRange, 2)]);
     }
     if (c && c.sets && c.sets.shared && k.set >= 0) {       // 兩套技能組共用冷卻：寫出同一格的另一招
       var other = c.sets.list[k.set ? 0 : 1].own[k.slot];
@@ -591,6 +638,28 @@
     try { if (PA.Sprites && PA.Sprites.drawChar) PA.Sprites.drawChar(c, id, 0, pose || 0, dir, 0, scale); } catch (e) { /* 畫不出來就留空 */ }
     return c;
   }
+  // 兩個型態並排（V0.12：被動 craving 有一階寫了 form 的角色）。第二型態的圖在同一份圖集裡，姿勢編號問角色圖那邊（PA.Lilim.pick({ form: 2 })）；
+  // 問不到（角色圖還沒有第二型態）就不畫這一排
+  function formPose(form) {
+    try {
+      var L = PA.Lilim, r = L && typeof L.pick === 'function' ? L.pick({ form: form }) : null;
+      if (typeof r === 'number' && isFinite(r)) return r;
+      if (r && typeof r.pose === 'number' && isFinite(r.pose)) return r.pose;
+    } catch (e) { /* 沒有就不畫 */ }
+    return null;
+  }
+  function formPreviews(c) {
+    var C = c.craving, fi = -1, i;
+    if (!C || !(c.look && c.look.tall)) return null;
+    for (i = 0; i < C.tiers.length; i++) if (C.tiers[i].form) { fi = i; break; }
+    var p1 = formPose(1), p2 = fi >= 0 ? formPose(2) : null;
+    if (p2 === null || p2 === (p1 === null ? 0 : p1)) return null;
+    var row = h('div', 'lb-hunger-looks lb-forms');
+    [[p1 === null ? 0 : p1, '第一型態'], [p2, '第二型態（' + stageName(C, fi + 1) + '起）']].forEach(function (f) {
+      add(row, add(h('div', 'lb-hunger-lv'), charPreview(c.id, 96, f[0], 2), h('span', 'dim', f[1])));
+    });
+    return row;
+  }
   // 一個角色的完整說明：外觀（四個方向）、介紹、數值、專屬技能
   function charDetail(c) {
     var box = h('div', 'lb-char-detail'), looks = h('div', 'lb-char-looks'), info = h('div', 'lb-char-info');
@@ -609,6 +678,10 @@
       if (w.trait) add(wb, h('div', 'lb-desc', w.trait));
       var wlk = c.locks && c.locks.hasOwnProperty(w.id) && c.passive ? c.passive.buffs[c.locks[w.id]] : null;     // 要被動的某一項增益才能用（V0.8.1 硬血長矛）
       if (wlk) add(wb, h('div', 'lb-desc dim', '🔒「' + wlk.name + '」（' + wlk.at + ' 層）之後才能用，保留到死亡'));
+      if (c.stageLocks && c.stageLocks.hasOwnProperty(w.id) && c.craving) {     // 要被動 craving 升到某一階才能用（V0.12 暴食的渴望）
+        var wst = c.stageLocks[w.id], wtr = c.craving.tiers[wst - 1];
+        add(wb, h('div', 'lb-desc lb-lock', '🔒 ' + stageName(c.craving, wst) + '解鎖（「' + c.craving.name + '」：這一條命用主動技能擊殺 ' + (wtr ? wtr.at : '') + ' 人；死亡後重新上鎖）'));
+      }
       add(wb, statLine(weaponStats(w)));
       add(info, wb);
       var wsk = (c.weaponSkills && c.weaponSkills[w.id]) || [];  // 跟著這把武器的技能（V0.7.1）：拿著它的時候才在 Q / E / C
@@ -628,11 +701,13 @@
     });
     if (c.sets) {                                              // 兩套技能組（V0.8）：一套一段，按 X 換
       anyK = true;
-      add(info, h('div', 'lb-desc dim', c.sets.name + '：共 ' + c.sets.list.length + ' 套，戰鬥中按 ' + (CH.setKey || 'X') + ' 換另一套，Q／E／C 跟著換' + (c.sets.shared ? '；同一個鍵位的兩招共用冷卻' : '')));
+      add(info, h('div', 'lb-desc dim', c.sets.name + '：共 ' + c.sets.list.length + ' 套，戰鬥中按 ' + (CH.setKey || 'X') + ' 換另一套，Q／E／C 跟著換' + (c.sets.shared ? '；同一個鍵位的兩招共用冷卻' : '；兩套的冷卻分開計算')
+        + (c.sets.lockStage > 0 && c.craving ? '。第二套要「' + c.craving.name + '」升到' + stageName(c.craving, c.sets.lockStage) + '才換得過去（之前按 ' + (CH.setKey || 'X') + ' 沒有作用）' : '')));
       c.sets.list.forEach(function (gs, gi) {
         var gh = h('div', 'lb-char-skill lb-char-set');
         add(gh, add(h('div', 'lb-codex-head'), h('span', 'key', CH.setKey || 'X'), icon('cset', PA.Sprites && PA.Sprites.hasIcon && PA.Sprites.hasIcon('cset', c.id + ':' + gi) ? c.id + ':' + gi : gi, 24), h('b', null, gs.name), gs.en ? h('span', 'dim', gs.en) : null,
-          h('span', 'dim', gs.own.filter(Boolean).map(function (k) { return k.key + ' ' + k.name; }).join('、'))));
+          h('span', 'dim', gs.own.filter(Boolean).map(function (k) { return k.key + ' ' + k.name; }).join('、')),
+          gi > 0 && c.sets.lockStage > 0 && c.craving ? h('span', 'lb-badge lb-lockbadge', '🔒 ' + stageName(c.craving, c.sets.lockStage) + '解鎖') : null));      // V0.12：第二套要升階才換得過去
         add(info, gh);
         gs.own.forEach(function (k, si) {
           if (!k) return;
@@ -648,6 +723,52 @@
     if (c.ult) { anyK = true; add(info, charSkillCard(c, c.ult, CH.ultKey || 'R')); }      // 終結技（V0.8.1）
     if (c.mount) { anyK = true; add(info, charSkillCard(c, c.mount, CH.mountKey || 'X')); }      // 騎乘（V0.11）
     if (!anyK) add(info, h('div', 'lb-desc dim', '這個角色沒有主動技能（Q／E／C 沒有作用）。'));
+    // ---- V0.12（魅魔這一類）：被動 craving（階段）、noble（升到某一階獲得的狀態）、abject（命中時有機率讓對方流血、減速）、共通狀態「魅惑」
+    if (c.craving) {
+      var cv2 = c.craving, cvb = h('div', 'lb-char-skill lb-lure');
+      add(cvb, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', 'craving', 24), h('b', null, cv2.name), cv2.en ? h('span', 'dim', cv2.en) : null));
+      add(cvb, nameNote(cv2));
+      if (cv2.desc) add(cvb, h('div', 'lb-desc', cv2.desc));
+      add(cvb, statLine([[cv2.stack, '出生或重生就是' + stageName(cv2, 1) + '；用主動技能擊殺每滿 ' + cv2.per + ' 人升一階，最高' + stageName(cv2, cv2.tiers.length) + '；死亡後重置']]
+        .concat(cv2.tiers.map(function (t, ti) { return [t.name + (ti ? '　' + t.at + ' 人' : '　出生'), t.note]; }))
+        .concat([['累加', '升階之後前面幾階的效果都留著'], ['怎麼算', '最後一下是 Q／E／C 的技能（連同它留在場上的持續傷害）才算；普攻、投擲物、流血打倒的不算']])));
+      var forms = formPreviews(c);
+      if (forms) add(cvb, forms);
+      add(info, cvb);
+    }
+    if (c.noble) {                                             // 名稱正下方直接放註解（noble.note）：比說明大、粗體、有底色、不能摺疊
+      var nb2 = c.noble, nbb = h('div', 'lb-char-skill lb-lure');
+      add(nbb, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', 'noble', 24), h('b', null, nb2.name), nb2.en ? h('span', 'dim', nb2.en) : null));
+      add(nbb, nameNote(nb2));
+      if (nb2.desc) add(nbb, h('div', 'lb-desc', nb2.desc));
+      add(nbb, statLine([['獲得', (c.craving ? '「' + c.craving.stack + '」' + stageName(c.craving, nb2.at) : '第 ' + nb2.at + ' 階') + '時獲得狀態「' + nb2.state + '」，持續到死亡'],
+        ['技能範圍', '×' + num(nb2.skillRange, 2) + '（+' + num((nb2.skillRange - 1) * 100) + '%）：主動技能的施放距離、圓圈的半徑都算'],
+        ['對戰畫面', '只顯示「' + nb2.state + '」']]));
+      add(info, nbb);
+    }
+    if (c.abject) {
+      var aj2 = c.abject, ajb = h('div', 'lb-char-skill lb-lure'), ajf = [['觸發', '每次命中 ' + num(aj2.chance * 100) + '% 的機率（普攻和技能都算；持續傷害的每一跳不算）'],
+        [aj2.state, num(aj2.time) + ' 秒：流血共 ' + num(aj2.damage) + ' 傷害（每 ' + num(aj2.tick, 2) + ' 秒一跳，固定傷害）、移速 −' + num(aj2.slow * 100) + '%'],
+        ['同一個人', num(aj2.lock) + ' 秒內最多觸發一次']];
+      if (c.craving) c.craving.tiers.forEach(function (t) { if (t.abject !== 1) ajf.push([t.name, '觸發機率 ×' + num(t.abject, 2) + '（' + num(Math.min(1, aj2.chance * t.abject) * 100) + '%）']); });
+      add(ajb, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', 'abject', 24), h('b', null, aj2.name), aj2.en ? h('span', 'dim', aj2.en) : null));
+      add(ajb, nameNote(aj2));
+      if (aj2.desc) add(ajb, h('div', 'lb-desc', aj2.desc));
+      add(ajb, statLine(ajf));
+      add(info, ajb);
+    }
+    if (c.charm) {                                             // 共通狀態「魅惑」：哪幾招會魅惑、被魅惑的人會怎樣
+      var cm2 = c.charm, cmb = h('div', 'lb-char-skill lb-lure'), cmSrc = (c.allSkills || []).filter(function (k) { return k && LURE_KINDS[k.kind] && k.charm > 0; }).map(function (k) { return '「' + k.name + '」' + num(k.charm, 2) + ' 秒'; });
+      add(cmb, add(h('div', 'lb-codex-head'), h('span', 'key', '狀態'), icon('passive', 'charm', 24), h('b', null, cm2.name), cm2.en ? h('span', 'dim', cm2.en) : null, h('span', 'dim', '共通狀態：任何角色都可能被' + cm2.name)));
+      add(cmb, nameNote(cm2));
+      if (cm2.desc) add(cmb, h('div', 'lb-desc', cm2.desc));
+      add(cmb, statLine((cmSrc.length ? [['來源', cmSrc.join('、')]] : []).concat([
+        ['走向對方', '用自己基礎移動速度的 ' + num(cm2.speed * 100) + '% 走過去，走到 ' + num(cm2.stop) + ' px 內停下；牆照樣擋路'],
+        ['免疫', '結束後 ' + num(cm2.immune) + ' 秒內不會再次被' + cm2.name],
+        ['時間減半', '「不屈」這一類的被動照暈眩的倍率縮短（溫迪戈 ×0.5）'],
+        [cm2.name + '不了', 'Boss、無敵中、滯空中、被抓住、被釘住的人；' + cm2.name + '他的人死了就提早結束']])));
+      add(info, cmb);
+    }
     if (c.curse) {                                             // 被動「古老巫術」（V0.8）：咒印
       var cu = c.curse, cb = h('div', 'lb-char-skill');
       add(cb, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', 'curse', 24), h('b', null, cu.name), cu.en ? h('span', 'dim', cu.en) : null));
@@ -1123,14 +1244,20 @@
       var keysOf = function (list) { return (list || []).map(function (k, i) { return k ? SKILL_KEYS[i] + '：' + k.name : ''; }).filter(Boolean); };
       var ks = keysOf(c.skills), wl = [];
       if (c.weaponSkills) charWeapons(c).forEach(function (w) { var wk = keysOf(c.weaponSkills[w.id]); if (wk.length) wl.push(w.name + '　' + wk.join('　')); });   // 技能跟著武器變的角色：一把武器一行
-      add(b, charPreview(c.id, c.look && c.look.tall && c.look.head === 'veil' ? 64 : 48), h('span', 'lb-card-name', c.name), c.title ? h('span', 'lb-card-sub lb-title', '「' + c.title + '」') : null, h('span', 'lb-card-sub', charWeapons(c).map(function (w) { return w.name; }).join('、') || '拳頭'));
-      if (c.sets) c.sets.list.forEach(function (gs) { var gk = keysOf(gs.own); if (gk.length) wl.push(gs.name + '　' + gk.join('　')); });      // 兩套技能組（V0.8）：一套一行
+      add(b, charPreview(c.id, c.look && c.look.tall && c.look.head === 'veil' ? 64 : 48), h('span', 'lb-card-name', c.name), c.title ? h('span', 'lb-card-sub lb-title', '「' + c.title + '」') : null, h('span', 'lb-card-sub', charWeapons(c).map(function (w) { return w.name + (c.stageLocks && c.stageLocks.hasOwnProperty(w.id) && c.craving ? '（🔒' + stageName(c.craving, c.stageLocks[w.id]) + '解鎖）' : ''); }).join('、') || '拳頭'));      // V0.12：要升階才能用的武器標出來
+      if (c.sets) c.sets.list.forEach(function (gs, gsi) {      // 兩套技能組（V0.8）：一套一行；V0.12：要升階才換得過去的那一套標出來
+        var gk = keysOf(gs.own);
+        if (gk.length) wl.push(gs.name + (gsi > 0 && c.sets.lockStage > 0 && c.craving ? '（🔒' + stageName(c.craving, c.sets.lockStage) + '解鎖）' : '') + '　' + gk.join('　'));
+      });
       if (c.aux) wl.push((CH.auxKey || 'V') + '：' + c.aux.name);
       if (c.ult) wl.push((CH.ultKey || 'R') + '：' + c.ult.name);
       if (c.mount) wl.push((CH.mountKey || 'X') + '：' + c.mount.name);      // 騎乘（V0.11）
       wl.forEach(function (line) { add(b, h('span', 'lb-card-sub', line)); });
-      var pas = [c.passive, c.resist, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim, c.pierce, c.rally, c.domain, c.oath, c.relic, c.laststand, c.rider, c.headless].filter(Boolean).map(function (x) { return x.name; });
-      add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : '沒有主動技能')), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (c.curse || c.shade || c.wither || c.reclaim || c.pierce || c.rally || c.domain || c.oath || c.relic || c.laststand || c.rider || c.headless ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
+      // V0.12：有註解的被動（角色資料的 note）自己一行，註解直接放在名稱正下方（字比較大、粗體、有底色）；其他的照舊列在同一行
+      var lp = lurePassives(c), noted = lp.filter(function (x) { return !!x.note; });
+      var pas = [c.passive, c.resist, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim, c.pierce, c.rally, c.domain, c.oath, c.relic, c.laststand, c.rider, c.headless].concat(lp.filter(function (x) { return !x.note; })).filter(Boolean).map(function (x) { return x.name; });
+      add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : '沒有主動技能')), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (pas.length && (lp.length || c.curse || c.shade || c.wither || c.reclaim || c.pierce || c.rally || c.domain || c.oath || c.relic || c.laststand || c.rider || c.headless) ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
+      noted.forEach(function (x) { add(b, h('span', 'lb-card-sub', '被動：' + x.name), nameNote(x, 'card')); });
       add(r0, b);
     });
     add(g0, r0);

@@ -52,7 +52,9 @@
   }
   // 站在別人的寒氣裡（伺服器用旗標告訴我們，倍率在自己那一包的 cm）：移動預測要乘上同一個倍率
   // V0.8：被「古老的窸窣」罩住也會變慢，倍率併在同一個 cm 裡
-  function chillMove(f) { return (f & (FL.CHILL | FL.WHISPER)) && Net.me && Net.me.cm > 0 ? Net.me.cm : 1; }
+  // V0.12：cm 變成「減速 × 加速」合起來的倍率（卑賤之物、深淵、被奪取、貪求的階段、奪取的加成…），不是 1 伺服器就送——有送就乘上去，不再看旗標
+  // （原本要有寒氣或窸窣的旗標才算，品牌經理的啟示、神域的減速就預測不到）
+  function chillMove() { return Net.me && Net.me.cm > 0 ? Net.me.cm : 1; }
   // 「無止境的飢餓」（V0.7.2）的等級在自己那一列的第 9 欄：移動速度倍率照同一個函式算
   function hungerMove() {
     var C = PA.CHARACTERS, ch = Net.char;
@@ -62,7 +64,7 @@
   function rushMove(f) { var k = (f & FL.ONSLAUGHT) && Net.char ? PA.CHARACTERS.skillOfKind(Net.char, 'onslaught') : null; return k ? k.moveMult : 0; }
   function charIdx(id) { var r = Net.roster[id]; return r ? r.ch : 0; }
   // V0.9.5（品牌經理）：技能施放中（伸手、舉錘衝鋒、躍起）位置和方向也由伺服器決定
-  function carried(row) { return !!row && (!!(row[6] & FROZEN) || !!((row[8] || 0) & PIN_BIT) || row[7] === ACT.AIR || row[7] === ACT.LAND || row[7] === ACT.BAT || row[7] === ACT.POUNCE || row[7] === ACT.DECREE || row[7] === ACT.CRUSADE || row[7] === ACT.VAULT || row[7] === ACT.BEHEAD); }      // V0.11：連斬中也是      // V0.9.4：撲向目標中也是
+  function carried(row) { return !!row && (!!(row[6] & FROZEN) || !!((row[8] || 0) & PIN_BIT) || row[7] === ACT.AIR || row[7] === ACT.LAND || row[7] === ACT.BAT || row[7] === ACT.POUNCE || row[7] === ACT.DECREE || row[7] === ACT.CRUSADE || row[7] === ACT.VAULT || row[7] === ACT.BEHEAD || row[7] === ACT.WRATH || row[7] === ACT.LURE); }      // V0.11：連斬中也是；V0.12：躍起俯衝中、被魅惑（由伺服器帶著走）      // V0.9.4：撲向目標中也是
   // 方向由伺服器決定的期間（畫自己的時候用伺服器的角度）：上面那些，加上噴出血流中（V0.9.4：方向只能慢慢轉）
   function aimLocked(row) { return carried(row) || (!!row && row[7] === ACT.SPRAY); }
   // 「保存神域」（V0.9.5）的層數在自己那一列的第 9 欄：移動速度倍率照同一個函式算；被釘子釘住的人走不動（方向照樣可以轉）
@@ -72,6 +74,12 @@
   // V0.11（杜拉罕）：騎在馬上（自己那一列的第 9 欄）移動速度乘上騎乘的倍率；被破防的期間盾舉不起來（伺服器在 me.gk 送還剩幾秒）
   function rideMove() { var ch = Net.char; return ch && ch.mount && Net.mine && PA.CHARACTERS.mountedOfBits(Net.mine[8] || 0) ? ch.mount.moveMult : 1; }
   function guardBroken() { return !!(Net.me && Net.me.gk > 0); }
+  // V0.12（魅魔這一類）：自己的被動 craving 現在第幾階——伺服器給自己的 me.cv[0]，還沒送到就看快照 sx 清單裡自己的位元（沒有這個被動 = 0）
+  function stageNow() {
+    var mm = Net.me;
+    if (mm && mm.cv) return mm.cv[0] | 0;
+    return PA.CHARACTERS.lureOf(Net.sx[Net.myId] || 0).stage;
+  }
 
   var socket = null, listeners = {};
   var snaps = [];                         // 最近的快照 {t, p, map: id -> 列, g: id -> [id,code,x,y] 或 null}
@@ -130,6 +138,7 @@
     Net.me = null; Net.mine = null; Net.supplies = 0; Net.items = []; Net.smokes = []; Net.fogs = []; Net.frosts = []; Net.grenades = []; Net.mists = [];
     Net.zones = []; Net.links = []; Net.stains = []; Net.bo = null; Net.bd = null;
     Net.gf = null;
+    Net.sx = {}; Net.pits = [];                           // V0.12：魅魔這一類的狀態位元、場上的深淵
     snaps = []; base = null; pending = []; seq = 0; errX = errY = 0; switchAt = -1e9; wInit = false;
     pred.st = (Net.eq && Net.eq.stMax) || CFG.STAMINA_MAX; pred.ex = 0; pred.moving = false; pred.sprinting = false;
   }
@@ -242,6 +251,9 @@
     zones: [],
     links: [],                            // 融合之線 [{until, o(施放者), share(傳遞比例 %), ids(串著的人)}]
     mists: [],                            // 血液擴散的血霧（V0.8.1）[{x, y, r, until, born, o(主人)}]
+    // V0.12（魅魔這一類；格式見 server/succubus.js 開頭）：
+    sx: {},                               // 玩家編號 → 狀態位元（魅惑、卑賤之物、俯首、被奪取、慾望幾層、craving 第幾階…；沒列 = 0）。讀法：Net.lureOf(id)
+    pits: [],                             // 場上的深淵 [{id, o(主人), x, y, r, until, from(什麼時候成形), born}]，時間和 zones 同一個基準（performance.now()/1000）
     stains: [],                           // 地上的血跡（V0.9.4，被動 harvest）[{id, x, y, until, born, o(主人)}]
     grenades: [],                         // 最新快照的投擲物原始資料 [[id, code, x, y]]（畫面請用 grenadeList()）
     latestTick: 0,
@@ -377,11 +389,19 @@
     },
     myAct: function () { return actOf(Net.mine); },
     // 這把武器現在能不能用（V0.8.1）：角色資料的 locks 寫了要被動的第幾項增益，那一項在自己那一列的第 9 欄
+    // V0.12：再看 stageLocks（被動 craving 升到第幾階才能用：魅魔的暴食的渴望）
     weaponOpen: function (idx) {
       var ch = Net.char, w = PA.WEAPONS[idx];
-      if (!ch || !ch.locks || !w) return true;
+      if (!ch || !w) return true;
+      if (ch.stageLocks && !PA.CHARACTERS.stageWeaponOpen(ch, w.id, stageNow())) return false;
+      if (!ch.locks) return true;
       return PA.CHARACTERS.weaponUnlocked(ch, w.id, Net.mine ? (Net.mine[8] || 0) : 0);
     },
+    // V0.12（魅魔這一類）：某個人身上的狀態（{ charm, abject, bow, envied, desire, stage, noble, envy, haze }）、自己的 craving 第幾階、
+    // 第二套技能組現在換不換得過去（沒有兩套的角色 = false；不用升階的角色 = true）
+    lureOf: function (id) { return PA.CHARACTERS.lureOf(Net.sx[id] || 0); },
+    stageNow: stageNow,
+    setOpen: function () { return PA.CHARACTERS.setOpen(Net.char, stageNow()); },
     switchWeapon: function (idx) {
       var w = PA.WEAPONS[idx];
       if (!Net.joined || Net.reconnecting || !w || idx === localW) return false;
@@ -417,7 +437,7 @@
           steady: !!(bits & IN.ALT), swinging: swing, act: actOf(Net.mine), stunned: stun,
           frozen: carried(Net.mine) || nailed(Net.mine),
           flinch: (f & FL.FLINCH) ? CFG.FLINCH_MULT : 0,
-          eqMove: Net.eq.moveMult * buffMove(f) * passMove() * chillMove(f) * hungerMove() * domainMove() * rideMove(),
+          eqMove: Net.eq.moveMult * buffMove(f) * passMove() * chillMove() * hungerMove() * domainMove() * rideMove(),
           holdMove: holdMove(actOf(Net.mine)),
           rush: rush
         });
@@ -444,7 +464,7 @@
           var lock = aimLocked(L);                                                        // 伺服器鎖定方向的期間用伺服器的角度
           // sx / sy：陰影的位置（V0.8；陰影不在就是 null）
           out.push({ id: id, x: pred.x + errX, y: pred.y + errY, aim: lock ? L[3] : localAim, hp: L[4], w: localW, fl: L[6], act: actOf(L), alive: !!(L[6] & FL.ALIVE), me: true, ch: charIdx(id), ps: L[8] || 0,
-            sx: L.length > 10 ? L[9] : null, sy: L.length > 10 ? L[10] : null });
+            sx: L.length > 10 ? L[9] : null, sy: L.length > 10 ? L[10] : null, lx: Net.sx[id] || 0 });      // lx：魅魔這一類的狀態位元（V0.12）
           continue;
         }
         var A = a.map[id], B = b ? b.map[id] : null, x, y, aim, S;
@@ -458,7 +478,7 @@
           shx = S[9]; shy = S[10];
           if (A && B && A.length > 10 && B.length > 10 && Math.abs(B[9] - A[9]) < 60 && Math.abs(B[10] - A[10]) < 60) { shx = A[9] + (B[9] - A[9]) * k; shy = A[10] + (B[10] - A[10]) * k; }
         }
-        out.push({ id: id, x: x, y: y, aim: aim, hp: L[4], w: S[5], fl: S[6], act: actOf(S), alive: !!(S[6] & FL.ALIVE), me: false, ch: charIdx(id), ps: S[8] || 0, sx: shx, sy: shy });
+        out.push({ id: id, x: x, y: y, aim: aim, hp: L[4], w: S[5], fl: S[6], act: actOf(S), alive: !!(S[6] & FL.ALIVE), me: false, ch: charIdx(id), ps: S[8] || 0, sx: shx, sy: shy, lx: Net.sx[id] || 0 });
       }
       return out;
     },
@@ -514,7 +534,7 @@
 
     // --- 換地圖（下一回合）：這個快照的位置已經是新地圖上的，先換圖、丟掉舊的快照與預測 ---
     if (s.e) for (i = 0; i < s.e.length; i++) if (s.e[i][0] === 'map') {
-      snaps = []; pending = []; errX = errY = 0; Net.mine = null; Net.items = []; Net.smokes = []; Net.fogs = []; Net.frosts = []; Net.zones = []; Net.links = []; Net.mists = []; Net.stains = [];
+      snaps = []; pending = []; errX = errY = 0; Net.mine = null; Net.items = []; Net.smokes = []; Net.fogs = []; Net.frosts = []; Net.zones = []; Net.links = []; Net.mists = []; Net.stains = []; Net.sx = {}; Net.pits = [];
       setMap(s.e[i][1], true);
     }
 
@@ -536,6 +556,20 @@
     Net.zw = Array.isArray(s.zw) ? s.zw : null;
     Net.gf = Array.isArray(s.gf) ? s.gf : null;            // V0.10.1：場上的神域（保存神域的宣告）[[主人, x, y, 半徑, 還剩幾秒], …]；有才送
     Net.bo = Array.isArray(s.bo) ? s.bo : null;
+    // V0.12：sx = 每個人身上魅魔這一類的狀態位元（只列不是 0 的人，每一次都送；沒送 = 大家都是 0）、ab = 場上的深淵（有才送，每一次都送）
+    var sxm = {};
+    if (Array.isArray(s.sx)) for (i = 0; i < s.sx.length; i++) sxm[s.sx[i][0]] = s.sx[i][1] | 0;
+    Net.sx = sxm;
+    if (Array.isArray(s.ab) && s.ab.length) {
+      var pits = [], tp = t / 1000, oldp = Net.pits || [], pj;
+      for (i = 0; i < s.ab.length; i++) {
+        // from：還沒成形 = 現在 + 還要幾秒；第一次看到就已經成形的（中途走進視野）= 早就成形了
+        var pr = s.ab[i], po = { id: pr[0], o: pr[1], x: pr[2], y: pr[3], r: pr[4], until: tp + pr[5], from: pr[6] > 0 ? tp + pr[6] : tp - 1, born: tp };
+        for (pj = 0; pj < oldp.length; pj++) if (oldp[pj].id === po.id && oldp[pj].o === po.o) { po.born = oldp[pj].born; po.from = oldp[pj].from; break; }      // 原本就在的保留出現、成形的時間（動畫不會重來）
+        pits.push(po);
+      }
+      Net.pits = pits;
+    } else if (Net.pits.length) Net.pits = [];
     if (Array.isArray(s.bd)) { var bdm = {}; for (i = 0; i < s.bd.length; i++) bdm[s.bd[i][0]] = s.bd[i][1]; Net.bd = bdm; emit('damage'); }
     Net.slots = Array.isArray(s.me.sl) ? s.me.sl : null;
     var mine = map[Net.myId];

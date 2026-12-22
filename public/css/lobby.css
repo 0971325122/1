@@ -320,3 +320,40 @@ canvas.lb-ic {
 /* V0.7：圖鑑的角色卡要放武器和三格技能的說明，欄寬比一般卡片寬 */
 #codex-chars { grid-template-columns: repeat(auto-fill, minmax(min(30em, 100%), 1fr)); }
 @media (max-width: 560px) { .lb-char-detail { flex-direction: column; } }
+
+/* ---------- V0.12（魅魔這一類）----------
+   名稱的註解（角色資料的 note）：直接放在名稱正下方——字比一般說明（.lb-desc 0.82em）大、粗體、有底色；永遠展開，不放進會收合的東西裡 */
+.lb-name-note {
+  display: block;
+  margin: .35em 0 .4em;
+  padding: .4em .65em;
+  font-size: 1.05em;
+  font-weight: 700;
+  line-height: 1.5;
+  color: #fff1c4;
+  background: #4a2440;
+  border-left: 5px solid var(--gold);
+  box-shadow: inset 0 0 0 1px rgba(242, 192, 55, .45);
+}
+/* 配置頁的角色卡（按鈕）裡的註解：卡片其他的字不換行，這一句讓它換行、跟卡片一樣寬；字一樣比卡片的小字大、粗體、有底色 */
+.pane button.lb-card.lb-char .lb-name-note.card {
+  align-self: stretch;
+  box-sizing: border-box;
+  width: 0;
+  min-width: 100%;                /* 跟卡片一樣寬：自己不把卡片撐寬 */
+  margin: .1em 0 .15em;
+  padding: .3em .5em;
+  font-size: 1.15em;
+  white-space: normal;
+  text-align: left;
+}
+/* 要升階才能用的武器／技能組 */
+.lb-desc.lb-lock { color: #ff9ccf; }
+.lb-badge.lb-lockbadge { background: #4a2440; color: #ffd0e6; border: 1px solid #ff6fb5; }
+/* 兩個型態並排的預覽 */
+.lb-forms { gap: .6em; }
+/* 數值格左邊的名字不折行（右邊的說明很長的時候，原本會把名字擠成一個字一行；讓說明自己換行） */
+.lb-stat em { flex: none; }
+/* 技能組的標題列多了「第幾階段解鎖」的標籤：放不下就換行，名字和標籤本身不折行 */
+.lb-char-set .lb-codex-head { flex-wrap: wrap; row-gap: .2em; }
+.lb-char-set .lb-codex-head > b, .lb-char-set .lb-codex-head > .lb-badge { white-space: nowrap; flex: none; }

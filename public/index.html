@@ -46,6 +46,8 @@
       </div>
 
       <div id="hud-feed"></div>
+      <!-- V0.12：被動 craving 升階的大提示（HUD.stageUp）：層名・第幾階段、這一階的效果、獲得的狀態。要放在 hud-toast 前面：它出現的時候一般的提示往下讓（style.css 的 #hud-stageup.show ~ #hud-toast） -->
+      <div id="hud-stageup"><div class="ttl" id="hud-stageup-title"></div><div class="fx" id="hud-stageup-note"></div><div class="got" id="hud-stageup-got"></div></div>
       <div id="hud-toast"></div>
       <div id="hud-banner"><div class="who" id="hud-banner-who"></div><div class="name" id="hud-banner-name"></div><div class="en" id="hud-banner-en"></div></div>
       <div id="hud-combo"></div>
@@ -84,6 +86,21 @@
           <div class="bar thin hidden" id="hud-relic-wrap"><i id="hud-relic-bar"></i></div>
           <div class="row st hidden" id="hud-brand-st"></div>
         </div>
+        <!-- V0.12（魅魔這一類）：被動 craving 的階段面板——層名、第幾階段（一階一顆菱形＋羅馬數字）；下面一排是離下一階還差幾人、被動 noble 的狀態、奪取的加成；最後一行是這一階的效果 -->
+        <div id="hud-crave" class="hidden">
+          <div class="row"><canvas id="hud-crave-icon" width="12" height="12"></canvas><span class="lbl" id="hud-crave-name">無止境的渴望</span><span id="hud-crave-pips"></span><b id="hud-crave-stage"></b></div>
+          <div class="bar thin"><i id="hud-crave-bar"></i></div>
+          <div id="hud-crave-chips"><em id="hud-crave-next"></em><span id="hud-crave-noble"></span><span id="hud-crave-envy"></span></div>
+          <div id="hud-crave-note"></div>
+        </div>
+        <!-- V0.12：任何角色都可能有的狀態（被魅惑、卑賤之物、俯首、被奪取、慾望）：身上有的時候才出現，一種一行 -->
+        <div id="hud-lure" class="hidden">
+          <div class="row cz hidden" id="hud-lure-cz"><span class="lbl" id="hud-lure-cz-n">被魅惑</span><span class="more" id="hud-lure-cz-m"></span><b id="hud-lure-cz-t"></b></div>
+          <div class="row ds hidden" id="hud-lure-ds"><span class="lbl" id="hud-lure-ds-n">慾望</span><span class="more" id="hud-lure-ds-m"></span><b id="hud-lure-ds-t"></b></div>
+          <div class="row aj hidden" id="hud-lure-aj"><span class="lbl" id="hud-lure-aj-n">卑賤之物</span><span class="more" id="hud-lure-aj-m"></span><b id="hud-lure-aj-t"></b></div>
+          <div class="row bw hidden" id="hud-lure-bw"><span class="lbl" id="hud-lure-bw-n">俯首</span><span class="more" id="hud-lure-bw-m"></span><b id="hud-lure-bw-t"></b></div>
+          <div class="row ed hidden" id="hud-lure-ed"><span class="lbl" id="hud-lure-ed-n">被奪取</span><span class="more" id="hud-lure-ed-m"></span><b id="hud-lure-ed-t"></b></div>
+        </div>
         <div id="hud-wither" class="hidden">
           <div class="row"><canvas id="hud-wither-icon" width="12" height="12"></canvas><span class="lbl">凋零</span><b id="hud-wither-n">0</b><span id="hud-wither-note"></span></div>
           <div class="bar thin"><i id="hud-wither-bar"></i></div>
@@ -116,6 +133,7 @@
         <div id="hud-ammo"><b id="hud-mag">12</b><span class="sep">/</span><span id="hud-res">48</span></div>
         <div class="bar thin"><i id="hud-reload-bar"></i></div>
         <div id="hud-slots"></div>
+        <div id="hud-slot-lock" class="hidden"></div>
       </div>
 
       <div id="hud-death" class="hidden">
@@ -238,6 +256,7 @@
   <script src="js/knight.js"></script>
   <script src="js/carrion.js"></script>
   <script src="js/rider.js"></script>
+  <script src="js/lilim.js"></script>
   <script src="js/sprites.js"></script>
   <script src="js/effects.js"></script>
   <script src="js/requiem.js"></script>
@@ -250,6 +269,7 @@
   <script src="js/lobby.js"></script>
   <script src="js/gilded.js"></script>
   <script src="js/wildhunt.js"></script>
+  <script src="js/allure.js"></script>
   <script src="js/bossview.js"></script>
   <script src="js/render.js"></script>
   <script src="js/game.js"></script>

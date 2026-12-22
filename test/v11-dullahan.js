@@ -78,11 +78,11 @@ const st = (room, p) => room.debug(p, {});
 
   // ================================================================== 設定檔
   group('設定檔');
-  await test('杜拉罕是正式角色：加在清單最後（編號 16），不用開關就選得到、可以放進配置；前面的編號都沒動', () => {
-    assert(DU.idx === 16 && CH.at(16) === DU && CH.list.filter((c) => !/^t_/.test(c.id)).length === 17, '編號：' + DU.idx + '／' + CH.list.length);
+  await test('杜拉罕是正式角色：編號 16（後面是 V0.12 的魅魔），不用開關就選得到、可以放進配置；前面的編號都沒動', () => {
+    assert(DU.idx === 16 && CH.at(16) === DU && CH.list.filter((c) => !/^t_/.test(c.id)).length === 18 && CH.at(17).id === 'succubus', '編號：' + DU.idx + '／' + CH.list.length);
     assert(!DU.test && !DU.npc && !DU.retired && DU.name === '杜拉罕', '正式角色');
     assert(CH.testEnabled === false && CH.allowed('dullahan') && CH.visible().some((c) => c.id === 'dullahan'), '不用開關');
-    assert(CH.visible().map((c) => c.id).filter((id) => !/^t_/.test(id)).join() === 'vampire,wendigo,lich,dullahan', '選單：' + CH.visible().map((c) => c.id));
+    assert(CH.visible().map((c) => c.id).filter((id) => !/^t_/.test(id)).join() === 'vampire,wendigo,lich,dullahan,succubus', '選單：' + CH.visible().map((c) => c.id));
     assert(Loadout.normalize({ c: 'dullahan' }).c === 'dullahan' && Loadout.normalize({ c: 'dullahan' }, { testChars: false }).c === 'dullahan', '配置');
     const order = CH.list.slice(0, 16).map((c) => c.id).join();
     assert(order === 'default,blade,vampire,wendigo,lich,zombie,infected,carrion,scavenger,wolf,sovereign,brandmgr,boss_sovereign,boss_brandmgr,bloodling,nailsworn', '前面的編號不能動：' + order);

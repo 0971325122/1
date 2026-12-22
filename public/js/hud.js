@@ -79,6 +79,48 @@
     }
   }
 
+  /*
+   * V0.12（魅魔這一類）。這裡只看角色資料的欄位（craving / noble / abject / charm、技能的 kind），不看角色 id。
+   * 快照給自己的欄位（格式見 server/succubus.js 開頭）：cv [第幾階, 用主動技能擊殺幾人, 離下一階還差幾人]、cz [被魅惑還剩幾秒, 誰]、aj、bw、ed、eb [還剩幾秒, 加成 %]、hz、ds。
+   * game.js 有放進 s 就用 s 的，沒有就直接讀 Net.me（兩邊是同一份伺服器資料）。
+   * 對戰畫面只顯示被動 noble 的「狀態名」（noble.state），不顯示它的名稱（noble.name）——使用者指定的。
+   */
+  var LURE_ROWS = ['cz', 'ds', 'aj', 'bw', 'ed'], STAGE_NUM = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ'], stageUpTimer = null, lureSrcN = -1, lureSrcC = null;
+  function lureF(s, key) { if (s && s[key] !== undefined && s[key] !== null) return s[key]; var mm = PA.Net && PA.Net.me; return mm && mm[key] !== undefined ? mm[key] : null; }
+  function secs(v) { return (Math.round(Math.max(0, v) * 10) / 10).toFixed(1) + ' 秒'; }
+  function pctOf(v) { return Math.round(v * 100) + '%'; }
+  // 第 n 階叫什麼（角色資料有寫就用它的，例如「第二階段」）
+  function stageName(C, n) { var t = C && C.tiers ? C.tiers[n - 1] : null; return t && t.name ? t.name : '第 ' + n + ' 階段'; }
+  // 被動 craving 現在第幾階（沒有這個被動 = 0）
+  function stageOf(s) { var cv = s && s.char && s.char.craving ? lureF(s, 'cv') : null; return cv ? (cv[0] | 0) : 0; }
+  // 這把武器是不是還被階段鎖著（V0.12：角色資料的 stageLocks）
+  function stageLocked(ch, wid, stage) { return !!ch && !!ch.stageLocks && !!PA.CHARACTERS.stageWeaponOpen && !PA.CHARACTERS.stageWeaponOpen(ch, wid, stage); }
+  // 第二套技能組是不是還鎖著（有 Net.setOpen 就問它，沒有就照階段自己算）
+  function setLocked(ch, stage) {
+    if (!ch || !ch.sets || !(ch.sets.lockStage > 0)) return false;
+    var N = PA.Net;
+    try { if (N && typeof N.setOpen === 'function') return !N.setOpen(); } catch (e) { /* 照階段自己算 */ }
+    return PA.CHARACTERS.setOpen ? !PA.CHARACTERS.setOpen(ch, stage) : false;
+  }
+  // 狀態那幾行的名字和數字從哪個角色的資料讀：有指定是誰（魅惑我的人）就看他的角色，不然找清單裡第一個有那些欄位的角色；都沒有就用預設的字
+  function lureSrc(byId) {
+    var C = PA.CHARACTERS, N = PA.Net, r = byId && N && N.roster ? N.roster[byId] : null, c = r && C.at ? C.at(r.ch || 0) : null;
+    if (c && c.charm) return c;
+    if (lureSrcN !== C.list.length) {
+      lureSrcN = C.list.length; lureSrcC = null;
+      for (var i = 0; i < C.list.length; i++) if (C.list[i].charm || C.list[i].abject) { lureSrcC = C.list[i]; break; }
+    }
+    return lureSrcC;
+  }
+  function lureRow(key, on, name, more, time, title) {
+    var row = el['hud-lure-' + key]; if (!row) return;
+    var sig = on ? name + '|' + more + '|' + time : '';
+    if (last['lr' + key] === sig) return;
+    last['lr' + key] = sig;
+    cls(row, 'hidden', !on);
+    if (on) { el['hud-lure-' + key + '-n'].textContent = name; el['hud-lure-' + key + '-m'].textContent = more; el['hud-lure-' + key + '-t'].textContent = time; row.title = title || name; }
+  }
+
   var HUD = PA.HUD = {
     on: function (name, f) { handlers[name] = f; },
 
@@ -103,7 +145,11 @@
         'hud-banner', 'hud-banner-who', 'hud-banner-name', 'hud-banner-en',
         'hud-aux', 'hud-aux-icon', 'hud-aux-cd', 'hud-aux-num', 'hud-aux-name', 'hud-set', 'hud-set-icon', 'hud-set-num', 'hud-set-name',
         'hud-ult', 'hud-ult-icon', 'hud-ult-cd', 'hud-ult-num', 'hud-ult-name', 'hud-hb-num', 'hud-hb-bar',
-        'hud-mount', 'hud-mount-icon', 'hud-mount-cd', 'hud-mount-num', 'hud-mount-name'].forEach(function (id) { el[id] = $(id); });
+        'hud-mount', 'hud-mount-icon', 'hud-mount-cd', 'hud-mount-num', 'hud-mount-name',
+        // V0.12（魅魔這一類）：階段面板、升階的大提示、鎖著的武器的說明、任何角色都可能有的狀態那幾行
+        'hud-crave', 'hud-crave-icon', 'hud-crave-name', 'hud-crave-stage', 'hud-crave-pips', 'hud-crave-next', 'hud-crave-bar', 'hud-crave-note', 'hud-crave-chips', 'hud-crave-noble', 'hud-crave-envy',
+        'hud-stageup', 'hud-stageup-title', 'hud-stageup-note', 'hud-stageup-got', 'hud-slot-lock', 'hud-lure'].forEach(function (id) { el[id] = $(id); });
+      LURE_ROWS.forEach(function (k) { ['', '-n', '-m', '-t'].forEach(function (p) { el['hud-lure-' + k + p] = $('hud-lure-' + k + p); }); });
       for (var i = 0; i < 3; i++) ['hud-skill-', 'hud-skill-icon-', 'hud-skill-cd-', 'hud-skill-num-', 'hud-skill-name-'].forEach(function (p) { el[p + i] = $(p + i); });
 
       // 主畫面：加入
@@ -145,6 +191,7 @@
       el.join.textContent = JOIN_TEXT;
       el.flash.style.opacity = '0'; el.hurt.style.opacity = '0'; hurtAlpha = 0; last.fb = 0;
       HUD.combo(0); toastQ.length = 0;               // 回大廳：排隊中的提示不要帶到下一場
+      if (el['hud-stageup']) el['hud-stageup'].className = '';
       HUD.message(msg || '');
       HUD.connection();
       // 手機上不自動把游標放進暱稱欄（不然一回到大廳就跳出鍵盤蓋住畫面）
@@ -419,6 +466,63 @@
           if (last.bst !== stx) { last.bst = stx; el['hud-brand-st'].textContent = stx; cls(el['hud-brand-st'], 'hidden', !stx); cls(el['hud-brand-st'], 'lock', lock); if (LSD) el['hud-brand-st'].title = LSD.name + '：' + LSD.desc; }
         }
       }
+      // ---- V0.12（魅魔這一類）：被動 craving 的階段面板——層名、第幾階段（羅馬數字＋一階一顆菱形）、離下一階還差幾人、這一階的效果；
+      //      下面一排：被動 noble 生效之後的狀態（只寫狀態名）、奪取的加成還剩幾秒
+      if (el['hud-crave']) {
+        var CRV = (s.char && s.char.craving) || null, cvv = CRV ? lureF(s, 'cv') : null, crid = CRV && cvv ? s.char.id : '';
+        if (last.crv !== crid) {
+          last.crv = crid; last.crvK = ''; last.crvS = -1; last.crvE = '';
+          cls(el['hud-crave'], 'hidden', !crid);
+          if (crid) {
+            el['hud-crave-name'].textContent = CRV.stack || CRV.name;
+            el['hud-crave'].title = CRV.name + (CRV.desc ? '：' + CRV.desc : '');
+            drawIcon(el['hud-crave-icon'], 'passive', 'craving');
+            var cpp = el['hud-crave-pips']; cpp.textContent = '';
+            for (i = 0; i < CRV.tiers.length; i++) { var cpi = document.createElement('i'); cpi.title = CRV.tiers[i].name + '：' + CRV.tiers[i].note; cpp.appendChild(cpi); }
+          }
+        }
+        if (crid) {
+          var cst = Math.max(1, Math.min(CRV.tiers.length, cvv[0] | 0)), cleft = Math.max(0, cvv[2] | 0), ck1 = cst + '|' + (cvv[1] | 0) + '|' + cleft;
+          if (last.crvK !== ck1 && (s.alive || last.crvK === '')) {      // 倒下的那幾秒不更新（伺服器已經把擊殺數歸零、階段要等重生才重算），重生後就是第一階段
+            last.crvK = ck1;
+            var cps = el['hud-crave-pips'].children; for (i = 0; i < cps.length; i++) cls(cps[i], 'on', i < cst);
+            el['hud-crave-stage'].textContent = STAGE_NUM[cst] || String(cst);
+            el['hud-crave-next'].textContent = cleft > 0 ? '再 ' + cleft + ' 人升階' : '已是最高階段';
+            el['hud-crave-note'].textContent = CRV.tiers[cst - 1].note || '';
+            width('hud-crave-bar', cleft > 0 ? (CRV.per - cleft) / Math.max(1, CRV.per) : 1);
+            cls(el['hud-crave'], 'top', cleft <= 0);
+            cls(el['hud-crave'], 's2', cst === 2); cls(el['hud-crave'], 's3', cst >= 3);
+            if (last.crvS >= 0 && cst > last.crvS) { el['hud-crave'].classList.remove('up'); void el['hud-crave'].offsetWidth; el['hud-crave'].classList.add('up'); }
+            last.crvS = cst;
+          }
+          var NBL = s.char.noble && PA.CHARACTERS.nobleOn(s.char, cst) ? s.char.noble : null, ebv = s.alive ? lureF(s, 'eb') : null, envK = PA.CHARACTERS.skillOfKind(s.char, 'envy');
+          var ntx = NBL ? NBL.state : '', etx = ebv && ebv[0] > 0 ? '奪取 +' + (ebv[1] | 0) + '%　' + secs(ebv[0]) : '';
+          if (last.crvE !== ntx + '|' + etx) {
+            last.crvE = ntx + '|' + etx;
+            el['hud-crave-noble'].textContent = ntx; cls(el['hud-crave-noble'], 'on', !!ntx);
+            if (NBL) el['hud-crave-noble'].title = NBL.state + '：技能範圍 +' + pctOf(NBL.skillRange - 1) + '，持續到死亡';
+            el['hud-crave-envy'].textContent = etx; cls(el['hud-crave-envy'], 'on', !!etx);
+            if (envK) el['hud-crave-envy'].title = envK.name + '：造成的傷害與移動速度提高';
+          }
+        }
+      }
+      // ---- V0.12：任何角色都可能有的狀態（給自己看的）——被魅惑、慾望幾層、卑賤之物、俯首、被奪取。名字和數字盡量讀施加的那個角色的資料
+      var czv = s.alive ? lureF(s, 'cz') : null, charmed = !!(czv && czv[0] > 0);
+      if (el['hud-lure']) {
+        var ajv = s.alive ? (lureF(s, 'aj') || 0) : 0, bwv = s.alive ? (lureF(s, 'bw') || 0) : 0, edv = s.alive ? (lureF(s, 'ed') || 0) : 0, dsv = s.alive ? (lureF(s, 'ds') || 0) : 0;
+        var anyL = charmed || ajv > 0 || bwv > 0 || edv > 0 || dsv > 0;
+        if (last.lureOn !== anyL) { last.lureOn = anyL; cls(el['hud-lure'], 'hidden', !anyL); }
+        if (anyL || last.lureWas) {
+          last.lureWas = anyL;
+          var LS = lureSrc(charmed ? czv[1] : 0), CHS = PA.CHARACTERS;
+          var lcm = LS && LS.charm, lab = LS && LS.abject, lhz = LS ? CHS.skillOfKind(LS, 'haze') : null, lpr = LS ? CHS.skillOfKind(LS, 'pride') : null, len = LS ? CHS.skillOfKind(LS, 'envy') : null;
+          lureRow('cz', charmed, '被' + (lcm ? lcm.name : '魅惑'), '不能操作', charmed ? secs(czv[0]) : '', lcm ? lcm.name + '：' + lcm.desc : '被魅惑：不能操作，不由自主走向對方');
+          lureRow('ds', dsv > 0, '慾望', '滿了會被' + (lcm ? lcm.name : '魅惑'), dsv + '／' + (lhz ? lhz.stacks : 3), lhz ? lhz.name + '：' + lhz.desc : '慾望');
+          lureRow('aj', ajv > 0, lab ? lab.state : '卑賤之物', '流血・移速 −' + pctOf(lab ? lab.slow : 0.25), ajv > 0 ? secs(ajv) : '', lab ? lab.state + '：' + lab.desc : '卑賤之物：流血、移動速度降低');
+          lureRow('bw', bwv > 0, '俯首', '對方對你的傷害 +' + pctOf(lpr ? lpr.bonus : 0.2), bwv > 0 ? secs(bwv) : '', lpr ? lpr.name + '：' + lpr.desc : '俯首');
+          lureRow('ed', edv > 0, '被奪取', '傷害與移速 −' + pctOf(len ? len.weaken : 0.2), edv > 0 ? secs(edv) : '', len ? len.name + '：' + len.desc : '被奪取');
+        }
+      }
       width('hud-st-bar', s.st / (s.stMax || CFG.STAMINA_MAX));
       var sc = s.ex ? '#7a5d6a' : '#3e9be6';
       if (last.sc !== sc) { last.sc = sc; el['hud-st-bar'].style.background = sc; }
@@ -443,17 +547,30 @@
         last.slot = pos;
       }
       // 還沒解鎖的武器（V0.8.1 硬血長矛要「杯中滿溢」）：那一格變暗、打上鎖
-      var lockSig = '';
-      if (s.char && s.char.locks) for (i = 0; i < slots.length; i++) lockSig += PA.CHARACTERS.weaponUnlocked(s.char, W[slots[i]] ? W[slots[i]].id : '', s.ps || 0) ? '1' : '0';
+      // V0.12：要被動 craving 升到某一階才能用的武器（角色資料的 stageLocks）也一樣上鎖，武器欄下面多一行寫第幾階段解鎖
+      var lockSig = '', stgNow = stageOf(s), stLocks = s.char && s.char.stageLocks ? s.char.stageLocks : null;
+      if (s.char && (s.char.locks || stLocks)) for (i = 0; i < slots.length; i++) {
+        var lwid = W[slots[i]] ? W[slots[i]].id : '';
+        lockSig += (s.char.locks && !PA.CHARACTERS.weaponUnlocked(s.char, lwid, s.ps || 0)) ? '0' : (stageLocked(s.char, lwid, stgNow) ? 's' : '1');
+      }
       if (last.lockSig !== lockSig + '|' + sig) {
         last.lockSig = lockSig + '|' + sig;
-        var sk2 = el['hud-slots'].children;
-        for (i = 0; i < sk2.length; i++) cls(sk2[i], 'locked', lockSig.charAt(i) === '0');
+        var sk2 = el['hud-slots'].children, lockTxt = [];
+        for (i = 0; i < sk2.length; i++) {
+          var lch = lockSig.charAt(i), lw = W[slots[i]];
+          cls(sk2[i], 'locked', lch === '0' || lch === 's');
+          if (lch === 's' && lw) {
+            var lnm = stageName(s.char.craving, stLocks[lw.id]) + '解鎖';
+            sk2[i].title = lw.name + '（' + lnm + '）'; lockTxt.push('🔒 ' + (i + 1) + '：' + lnm);
+          } else if (lw) sk2[i].title = lw.name;
+        }
+        if (el['hud-slot-lock']) { el['hud-slot-lock'].textContent = lockTxt.join('　'); cls(el['hud-slot-lock'], 'hidden', !lockTxt.length); }
       }
 
       // ---- Q / E / C 三個技能欄（角色的主動技能）：冷卻遮罩由下往上退；蓄力時下面的條由左往右；瞄準眉心開著時條由右往左退
       var skills = s.skills || [], cds = s.cds || [], charging = s.sk === 1, ss = s.ss === undefined ? -1 : s.ss, fo = s.fo || 0, foDur = 0, held, bar = -1;
       var cid = s.char ? s.char.id : '', cfs = s.cfs === undefined ? -1 : s.cfs, cfu = s.cfu === undefined ? -1 : s.cfu, cfOn = (s.cf || 0) > 0;
+      var hzv = s.alive ? (lureF(s, 'hz') || 0) : 0, ebs = s.alive ? lureF(s, 'eb') : null;      // V0.12：香霧還剩幾秒、奪取的加成 [還剩幾秒, 加成 %]
       for (i = 0; i < 3; i++) {
         def = skills[i] || null; cd = def ? Math.max(0, cds[i] || 0) : 0;
         id = def ? def.sig : '';
@@ -465,9 +582,12 @@
           if (def) drawIcon(cv, def.id ? 'skill' : 'cskill', def.id || (cid + ':' + (def.k && def.k.uid !== undefined ? def.k.uid : i))); else cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
           cls(el['hud-skill-' + i], 'empty', !def);
         }
-        var h = def && def.cooldown ? Math.round(Math.min(1, cd / def.cooldown) * 100) : 0;
+        var kk = def ? def.k : null;
+        var hazeOn = !!kk && kk.kind === 'haze' && hzv > 0;                                        // V0.12：香霧展開中——冷卻的遮罩先不蓋（那一格亮著、寫還剩幾秒），散掉之後才看得到冷卻
+        var hazeWind = !!kk && kk.kind === 'haze' && cfOn && (cfu >= 0 ? kk.uid === cfu : cfs === i);   //        香霧蓄力中：寫還要蓄幾秒
+        var h = def && def.cooldown && !hazeOn ? Math.round(Math.min(1, cd / def.cooldown) * 100) : 0;
         if (last['cdh' + i] !== h) { last['cdh' + i] = h; el['hud-skill-cd-' + i].style.height = h + '%'; }
-        var kk = def ? def.k : null, need = !kk ? 0 : (kk.kind === 'transfuse' ? kk.minCost : (kk.cost || 0));
+        var need = !kk ? 0 : (kk.kind === 'transfuse' ? kk.minCost : (kk.cost || 0));
         var lack = need ? Math.max(0, need - (kk.kind === 'vow' ? Math.max(0, s.ob || 0) : (s.bl || 0))) : 0;      // V0.10.1：誓約消耗的是被動 oath 的層數
                                         // 要消耗層數的技能（永恆血夜、體液循環）：層數不夠就不亮，圖示上寫還差幾層
         if (kk && kk.kind === 'gnaw' && kk.level > 0 && s.char && s.char.hunger) {             // 主動的食人巫術（V0.7.2）：飢餓的等級不夠就不亮，圖示上寫還要再吃幾人
@@ -475,9 +595,12 @@
           lack = gtier ? Math.max(0, gtier.at - (s.dk || 0)) : 0;
         }
         var timed = !kk ? 0 : (kk.uid === s.emu && s.em > 0 ? s.em : (kk.uid === s.fzu && s.fz > 0 ? s.fz : (kk.uid === s.odu && s.od > 0 ? s.od : 0)));   // 強化武器、飢餓狂暴、超速進擊：這個技能的效果還剩幾秒
+        if (hazeOn) timed = hzv;                                                                  // V0.12：香霧展開中、奪取的加成生效中，那一格也亮著
+        else if (kk && kk.kind === 'envy' && ebs && ebs[0] > 0 && !timed) timed = ebs[0];
         var mine = !!kk && ((cfOn && (cfu >= 0 ? kk.uid === cfu : cfs === i)) || timed > 0);    // 這一格的角色技能正在作用（蓄力、施放、強化）
         // 超速進擊的冷卻要等結束才開始算（伺服器先記「持續 + 冷卻」），作用中顯示的是還剩幾秒，不然會看到 20
-        var cn = kk && kk.kind === 'onslaught' && timed > 0 ? timed : cd;
+        // V0.12：香霧蓄力中寫還要蓄幾秒、展開中寫還剩幾秒（冷卻從散出來開始算，散掉之後才顯示）
+        var cn = kk && kk.kind === 'onslaught' && timed > 0 ? timed : (hazeWind ? (s.cf || 0) : (hazeOn ? hzv : cd));
         // 衝刺之後還可以再衝（V0.9.2，狼之時刻的超速）：這一格現在按得下去，圖示上寫還能衝幾次，下面的條是剩下的時間
         var again = kk && s.dg && s.dg[0] === kk.uid && s.dg[1] > 0 && s.dg[2] > 0 && s.alive ? s.dg : null;
         if (again && bar < 0) bar = Math.min(1, again[1] / (kk.againWindow || 1));
@@ -488,7 +611,9 @@
         if (def && def.k) {
           held = mine;
           var windK = PA.CHARACTERS.windKinds && PA.CHARACTERS.windKinds[def.k.kind];      // V0.9.4：先蓄力、再持續施放的技能——蓄力時條往右長，施放時顯示還剩多久
-          if (mine && windK && s.act !== (PA.ACT ? PA.ACT.CHAR_WIND : 15)) bar = Math.min(1, s.cf / (def.k.duration || 1));
+          if (hazeWind) bar = 1 - Math.min(1, s.cf / (def.k.charge || 1));                               // V0.12：香霧的蓄力
+          else if (hazeOn) { if (bar < 0) bar = Math.min(1, hzv / (def.k.duration || 1)); }
+          else if (mine && windK && s.act !== (PA.ACT ? PA.ACT.CHAR_WIND : 15)) bar = Math.min(1, s.cf / (def.k.duration || 1));
           else if (mine && (def.k.kind === 'hurl' || def.k.kind === 'rite' || windK) && def.k.charge > 0) bar = 1 - Math.min(1, s.cf / def.k.charge);    // 毀滅之戟的蓄力
           else if (timed > 0 && bar < 0) bar = Math.min(1, timed / (def.k.duration || 1));                       // 猩紅之爪、飢餓狂暴：剩下的時間
           cls(el['hud-skill-' + i], 'charged', false);
@@ -501,6 +626,7 @@
       }
       width('hud-skill-bar', charging ? s.ch : (bar >= 0 ? bar : (foDur ? fo / foDur : 0)));
       cls(el['hud-skills'], 'mute', (s.fe || 0) > 0 && s.alive);      // 混亂中（V0.8）：技能全部不能放
+      cls(el['hud-skills'], 'charm', charmed);                       // 被魅惑（V0.12）：什麼都不能按，連投擲物那一格也變灰
 
       // ---- 終結技（R，V0.8.1）：有的角色才顯示。要被動的某一項增益才能用：還沒解鎖就不亮，圖示上寫還差幾層
       var udef = (s.char && s.char.ult && s.uc >= 0) ? s.char.ult : null, uidk = udef ? s.char.id : '';
@@ -555,17 +681,21 @@
         cls(el['hud-mount'], 'ready', !mOn && mcd <= 0.05 && s.sk === 0 && s.alive && !(s.fe > 0));
       }
       // ---- 技能組（X，V0.8）：有兩套技能的角色才顯示；寫現在是哪一套
-      var sets = (s.char && s.char.sets) || null, gi = sets ? (s.gi ? 1 : 0) : 0, gsig = sets ? s.char.id + ':' + gi : '';
+      // V0.12：第二套要被動 craving 升到某一階才換得過去（sets.lockStage）——還鎖著的時候那一格畫第二套的圖示、打上鎖，下面寫第幾階段解鎖
+      var sets = (s.char && s.char.sets) || null, gi = sets ? (s.gi ? 1 : 0) : 0, gLock = !!sets && gi === 0 && setLocked(s.char, stgNow), gsig = sets ? s.char.id + ':' + gi + (gLock ? ':L' : '') : '';
       if (last.set !== gsig) {
+        var gOpened = !!sets && !gLock && last.set === s.char.id + ':0:L';      // 剛解鎖：閃一下
         last.set = gsig;
         cls(el['hud-set'], 'hidden', !sets);
         if (sets) {
-          var gset = sets.list[gi];
-          el['hud-set-name'].textContent = gset.name;
-          el['hud-set-num'].textContent = String(gi + 1);
-          el['hud-set'].title = sets.name + '（X 換另一套）：' + gset.name + '　' + gset.own.filter(Boolean).map(function (k) { return k.key + ' ' + k.name; }).join('、');
-          drawIcon(el['hud-set-icon'], 'cset', PA.Sprites.hasIcon && PA.Sprites.hasIcon('cset', s.char.id + ':' + gi) ? s.char.id + ':' + gi : gi);      // 角色有自己的技能組圖示就用它（V0.9.4）
-          cls(el['hud-set'], 'one', gi === 0); cls(el['hud-set'], 'two', gi === 1);
+          var gset = sets.list[gi], gshow = gLock ? 1 : gi, gown = function (g) { return g.own.filter(Boolean).map(function (k) { return k.key + ' ' + k.name; }).join('、'); };
+          var glk = gLock ? stageName(s.char.craving, sets.lockStage) + '解鎖' : '';
+          el['hud-set-name'].textContent = gLock ? glk : gset.name;
+          el['hud-set-num'].textContent = gLock ? '🔒' : String(gi + 1);
+          el['hud-set'].title = sets.name + '（X 換另一套）：' + gset.name + '　' + gown(gset) + (gLock ? '\n🔒 ' + sets.list[1].name + '（' + glk + '）：' + gown(sets.list[1]) : '');
+          drawIcon(el['hud-set-icon'], 'cset', PA.Sprites.hasIcon && PA.Sprites.hasIcon('cset', s.char.id + ':' + gshow) ? s.char.id + ':' + gshow : gshow);      // 角色有自己的技能組圖示就用它（V0.9.4）
+          cls(el['hud-set'], 'one', gi === 0 && !gLock); cls(el['hud-set'], 'two', gi === 1); cls(el['hud-set'], 'locked', gLock);
+          if (gOpened) { el['hud-set'].classList.remove('up'); void el['hud-set'].offsetWidth; el['hud-set'].classList.add('up'); }
         }
       }
 
@@ -680,6 +810,29 @@
       var n = el['hud-devour']; if (!n) return;
       n.classList.remove('up'); void n.offsetWidth; n.classList.add('up');      // 重新觸發動畫
       setTimeout(function () { n.classList.remove('up'); }, 1300);
+    },
+
+    /*
+     * 被動 craving 升階（V0.12；game.js 收到 'crv' 事件時呼叫）：畫面中上方打出一個大的提示——
+     *   第一行「層名・第幾階段」、第二行這一階的效果、升到被動 noble 生效的那一階時再多一行「獲得「狀態名」」。階段面板也閃幾下。
+     *   stage 升到第幾階；ch 角色資料（不給就用自己的角色）；got：這一次有沒有獲得 noble 的狀態（不給就照 noble.at 判斷）
+     * 對戰畫面只寫狀態名（noble.state），不寫被動的名稱。
+     */
+    stageUp: function (stage, ch, got) {
+      var b = el['hud-stageup']; ch = ch || (PA.Net && PA.Net.char) || null;
+      var C = ch && ch.craving; if (!b || !C) return;
+      stage = Math.max(1, Math.min(C.tiers.length, stage | 0));
+      var t = C.tiers[stage - 1], N = ch.noble || null, gotN = !!N && (got === undefined || got === null ? stage === N.at : !!got);
+      el['hud-stageup-title'].textContent = (C.stack || C.name) + '・' + stageName(C, stage);
+      el['hud-stageup-note'].textContent = t.note || '';
+      el['hud-stageup-got'].textContent = gotN ? '獲得「' + N.state + '」' : '';
+      b.style.setProperty('--sc', C.color || '#ff6fb5');
+      b.className = ''; void b.offsetWidth;
+      b.className = 'show' + (gotN ? ' noble' : '') + (stage >= C.tiers.length ? ' top' : '');
+      if (stageUpTimer) clearTimeout(stageUpTimer);
+      stageUpTimer = setTimeout(function () { stageUpTimer = null; b.classList.remove('show'); }, gotN ? 4200 : 3400);
+      var n = el['hud-crave'];
+      if (n) { n.classList.remove('up'); void n.offsetWidth; n.classList.add('up'); }
     },
 
     // ---------------------------------------------------------------- 連段「N HIT」

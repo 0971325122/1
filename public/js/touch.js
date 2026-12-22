@@ -40,8 +40,22 @@
   var fy = -1;                                                                // 飛行鈕目前按著的手指
   var ax = { id: -1, sx: 0, sy: 0, dx: 0, dy: 0, drag: false };               // 附屬技能鈕（V0.8）
   var defer = [false, false, false];                                          // 這一格的技能是「放開才施放」（巫妖的技能）：按住時先不送按鍵
-  var LICHK = { firewave: 1, whisper: 1, gravearms: 1, vortex: 1, dread: 1, tether: 1, rite: 1, blight: 1, doom: 1, assault: 1, cocoon: 1, verdict: 1, impale: 1, crusade: 1, sever: 1 };   // V0.9.2：暗黑強襲也是（拖曳決定準心指著誰；沒拖就自動挑搆得到的敵人）；V0.9.4：繭中謁見也是（拖曳決定血絲往哪裡甩）      // V0.9.5：品牌經理的四招也是（拖曳決定落點、目標、衝鋒的方向）
+  var LICHK = { firewave: 1, whisper: 1, gravearms: 1, vortex: 1, dread: 1, tether: 1, rite: 1, blight: 1, doom: 1, assault: 1, cocoon: 1, verdict: 1, impale: 1, crusade: 1, sever: 1, kiss: 1, abyss: 1, pride: 1, wrath: 1, envy: 1 };   // V0.9.2：暗黑強襲也是（拖曳決定準心指著誰；沒拖就自動挑搆得到的敵人）；V0.9.4：繭中謁見也是（拖曳決定血絲往哪裡甩）      // V0.9.5：品牌經理的四招也是（拖曳決定落點、目標、衝鋒的方向）
   // V0.9.1：食腐者之王的三個技能也是放開才施放（拖曳決定落點）
+  // V0.12（魅魔這一類）：飛吻（方向）、深淵（落點）、烙印／奪取（準心要指在敵人附近）、躍起砸地（準心的距離 = 跳多遠）也是放開才施放；
+  //   香霧（haze）是按一下就開始蓄力，蓄力中的「取消」沿用 V0.9.4 那一顆（altUsable 的 winding）。
+  //   LUREK：這幾種的施放距離會被被動 noble 放大（CHARACTERS.skillRangeMult），拖曳的落點和自動瞄準的距離要跟著算
+  var LUREK = { kiss: 1, abyss: 1, pride: 1, wrath: 1, envy: 1 };
+  function lureF(h, key) { if (h && h[key] !== undefined && h[key] !== null) return h[key]; var mm = PA.Net && PA.Net.me; return mm && mm[key] !== undefined ? mm[key] : null; }
+  // 被動 craving 現在第幾階（沒有這個被動 = 0）
+  function stageOf(h) { var cv = h && h.char && h.char.craving ? lureF(h, 'cv') : null; return cv ? (cv[0] | 0) : 0; }
+  function stageName(C, n) { var t = C && C.tiers ? C.tiers[n - 1] : null; return t && t.name ? t.name : '第 ' + n + ' 階段'; }
+  // 這一招現在最遠搆得到多遠（技能資料的 range × 被動 noble 的倍率）
+  function reachOf(K) {
+    if (!K || !(K.range > 0)) return 0;
+    var C = PA.CHARACTERS;
+    return K.range * (LUREK[K.kind] && view.ch && C.skillRangeMult ? C.skillRangeMult(view.ch, view.stage || 0) : 1);
+  }
   var overCancel = false, cancelShown = false;                                // 蓄力中手指是不是拖到「取消」上面
   var kd = [{ sx: 0, sy: 0, dx: 0, dy: 0, drag: false }, { sx: 0, sy: 0, dx: 0, dy: 0, drag: false }, { sx: 0, sy: 0, dx: 0, dy: 0, drag: false }];   // 技能鈕的拖曳（手動瞄準）
   var SKILL_DEAD = 0.35;      // 技能鈕：拖超過半徑的這個比例才算手動瞄準
@@ -49,7 +63,7 @@
   var hold = { until: 0, a: 0, L: 110, lob: false, skill: false };
   var curSkills = [null, null, null];                                         // 三個技能鈕現在各是哪個技能（PA.slotSkills 的格式）
   var alt = false, aimA = 0, targetId = 0, thCode = 0, curW = -1;
-  var view = { me: null, ents: null, cam: null, mp: null, w: -1 };
+  var view = { me: null, ents: null, cam: null, mp: null, w: -1, ch: null, stage: 0 };
   var last = {};
 
   function nowS() { return performance.now() / 1000; }
@@ -377,7 +391,7 @@
   // 這一格現在是不是「放開才施放」的技能（V0.8 巫妖的六個技能：要先決定方向或落點）
   function aimOnRelease(i) { var d = curSkills[i]; return !!d && !!d.k && !!LICHK[d.k.kind]; }
   // 正在按（或剛放開）的技能裡，要自己挑目標的那一種（V0.9.2 暗黑強襲）搆得到多遠：自動瞄準照這個距離找人，不是照手上武器的距離
-  function skillReach() { for (var i = 0; i < 3; i++) { var d = curSkills[i]; if ((sk[i] >= 0 || latch.k[i]) && d && d.k && (d.k.kind === 'assault' || d.k.kind === 'impale' || d.k.kind === 'verdict')) return d.k.range; } return 0; }
+  function skillReach() { for (var i = 0; i < 3; i++) { var d = curSkills[i]; if ((sk[i] >= 0 || latch.k[i]) && d && d.k && (d.k.kind === 'assault' || d.k.kind === 'impale' || d.k.kind === 'verdict' || LUREK[d.k.kind])) return reachOf(d.k); } return 0; }      // V0.12：魅魔的五招照被動 noble 放大之後的距離找人
   // 附屬技能鈕拖曳的方向與距離（拖到底 = 最遠）
   function auxAim() {
     var K = view.aux, len = Math.sqrt(ax.dx * ax.dx + ax.dy * ax.dy), f = clamp((len - S.B * SKILL_DEAD) / (S.B * 2.2), 0, 1);
@@ -445,7 +459,7 @@
     var d = kd[i], len = Math.sqrt(d.dx * d.dx + d.dy * d.dy), ex = PA.SKILLS && PA.SKILLS.execute, L = 90, cur = curSkills[i];
     var f = clamp((len - S.B * SKILL_DEAD) / (S.B * 2.2), 0, 1), K = cur && cur.k;
     if (ex && cur && cur.id === 'execute') L = ex.rangeMin + (ex.rangeMax - ex.rangeMin) * f;
-    else if (K && K.range > 0) L = (K.minRange || 0) + (K.range - (K.minRange || 0)) * f;
+    else if (K && K.range > 0) L = (K.minRange || 0) + (reachOf(K) - (K.minRange || 0)) * f;      // V0.12：reachOf = 被動 noble 放大之後的最遠距離（其他角色就是 K.range）
     return { a: Math.atan2(d.dy, d.dx), L: L };
   }
   function draggedSkill() { for (var i = 0; i < 3; i++) if (sk[i] >= 0 && kd[i].drag) return i; return -1; }
@@ -563,6 +577,8 @@
     // 技能欄（角色的主動技能，Q / E / C 三格；角色沒有的格子是空的）
     var skills = h.skills || [], cds = h.cds || [], charging = h.sk === 1, ss = h.ss === undefined ? -1 : h.ss, fo = h.fo || 0;
     var cid = h.char ? h.char.id : '', cfs = h.cfs === undefined ? -1 : h.cfs, cfu = h.cfu === undefined ? -1 : h.cfu, cfOn = (h.cf || 0) > 0;
+    var stg = stageOf(h), hzv = h.alive ? (lureF(h, 'hz') || 0) : 0, ebs = h.alive ? lureF(h, 'eb') : null, czv = h.alive ? lureF(h, 'cz') : null;      // V0.12：階段、香霧還剩幾秒、奪取的加成、被魅惑
+    view.ch = h.char || null; view.stage = stg;
     view.cs = h.char ? PA.CHARACTERS.holdSkill(h.char) : null;               // 按住瞄準的角色技能（坍縮）：自動瞄準用
     view.hk = h.char ? PA.CHARACTERS.skillOfKind(h.char, 'hurl') : null;     // 毀滅之戟：蓄力中自動瞄準用
     for (i = 0; i < 3; i++) {
@@ -575,9 +591,11 @@
         b.title = def ? def.name : '';
       }
       cd = def ? Math.max(0, cds[i] || 0) : 0;
-      var ch = def && def.cooldown ? Math.round(Math.min(1, cd / def.cooldown) * 100) : 0;
+      var kk = def ? def.k : null;
+      var hazeOn = !!kk && kk.kind === 'haze' && hzv > 0, hazeWind = !!kk && kk.kind === 'haze' && cfOn && (cfu >= 0 ? kk.uid === cfu : cfs === i);      // V0.12：香霧展開中（冷卻的遮罩先不蓋）、蓄力中
+      var ch = def && def.cooldown && !hazeOn ? Math.round(Math.min(1, cd / def.cooldown) * 100) : 0;
       if (last['cd' + i] !== ch) { last['cd' + i] = ch; b.cd.style.height = ch + '%'; }
-      var kk = def ? def.k : null, need = !kk ? 0 : (kk.kind === 'transfuse' ? kk.minCost : (kk.cost || 0));
+      var need = !kk ? 0 : (kk.kind === 'transfuse' ? kk.minCost : (kk.cost || 0));
       var lack = need ? Math.max(0, need - (kk.kind === 'vow' ? Math.max(0, h.ob || 0) : (h.bl || 0))) : 0;      // V0.10.1：誓約消耗的是被動 oath 的層數
                                         // 要消耗層數的技能（永恆血夜、體液循環）：層數不夠就不亮，按鈕上寫還差幾層
       if (kk && kk.kind === 'gnaw' && kk.level > 0 && h.char && h.char.hunger) {               // 主動的食人巫術（V0.7.2）：飢餓的等級不夠，按鈕上寫還要再吃幾人
@@ -585,8 +603,10 @@
         lack = gtier ? Math.max(0, gtier.at - (h.dk || 0)) : 0;
       }
       var timed = !kk ? 0 : (kk.uid === h.emu && h.em > 0 ? h.em : (kk.uid === h.fzu && h.fz > 0 ? h.fz : (kk.uid === h.odu && h.od > 0 ? h.od : 0)));   // 猩紅之爪、飢餓狂暴（V0.7.1）、超速進擊（V0.7.2）作用中
+      if (hazeOn) timed = hzv;                                                                    // V0.12：香霧展開中、奪取的加成生效中，那一顆也亮著
+      else if (kk && kk.kind === 'envy' && ebs && ebs[0] > 0 && !timed) timed = ebs[0];
       var mine = !!kk && ((cfOn && (cfu >= 0 ? kk.uid === cfu : cfs === i)) || timed > 0);
-      var cn = kk && kk.kind === 'onslaught' && timed > 0 ? timed : cd;                            // 超速進擊作用中：顯示還剩幾秒（冷卻等結束才開始算）
+      var cn = kk && kk.kind === 'onslaught' && timed > 0 ? timed : (hazeWind ? (h.cf || 0) : (hazeOn ? hzv : cd));      // 香霧：蓄力中寫還要蓄幾秒、展開中寫還剩幾秒                            // 超速進擊作用中：顯示還剩幾秒（冷卻等結束才開始算）
       var again = kk && h.dg && h.dg[0] === kk.uid && h.dg[1] > 0 && h.dg[2] > 0 && h.alive ? h.dg : null;      // 衝刺之後還可以再衝（V0.9.2）：按鈕上寫還能衝幾次
       cls(b, 'again', !!again);
       var nt = again ? '×' + again[2] : (cn > 0.05 ? (cn >= 1 ? String(Math.ceil(cn)) : cn.toFixed(1)) : (lack > 0 && !mine ? '-' + lack : ''));
@@ -655,12 +675,19 @@
     // 換技能組（V0.8）：圖示是現在這一套，右下角寫第幾套
     // V0.11：會騎乘的角色（杜拉罕）沒有兩套技能組，同一顆 X 鈕是上馬／下馬——圖示是騎乘，騎著的時候寫還剩幾秒，下馬之後是冷卻
     var sets = (h.char && h.char.sets) || null, gi = sets ? (h.gi ? 1 : 0) : 0, mnt = !sets && h.char && h.char.mount && h.mt ? h.char.mount : null;
-    var gsig = sets ? h.char.id + ':' + gi : (mnt ? 'm:' + h.char.id : '');
+    // V0.12：第二套要被動 craving 升到某一階才換得過去（sets.lockStage）——還鎖著的時候畫第二套的圖示、變暗、打上鎖
+    var gLock = !!sets && gi === 0 && sets.lockStage > 0 && (PA.Net && typeof PA.Net.setOpen === 'function' ? !PA.Net.setOpen() : !PA.CHARACTERS.setOpen(h.char, stg));
+    var gsig = sets ? h.char.id + ':' + gi + (gLock ? ':L' : '') : (mnt ? 'm:' + h.char.id : '');
     view.sets = sets || mnt;
     if (last.set !== gsig) {
       last.set = gsig;
       cls(el.set, 'hidden', !sets && !mnt); cls(el.set, 'mount', !!mnt); if (!mnt) { cls(el.set, 'held', false); cls(el.set, 'ready', false); }
-      if (sets) { drawIcon(el.set.cv, 'cset', gi); el.set.num.textContent = String(gi + 1); el.set.title = sets.list[gi].name; cls(el.set, 'two', gi === 1); el.set.cd.style.height = '0%'; }
+      cls(el.set, 'locked', gLock);
+      if (sets) {
+        var gshow = gLock ? 1 : gi, gown = PA.Sprites && PA.Sprites.hasIcon && PA.Sprites.hasIcon('cset', h.char.id + ':' + gshow);      // 角色有自己的技能組圖示就用它
+        drawIcon(el.set.cv, 'cset', gown ? h.char.id + ':' + gshow : gshow); el.set.num.textContent = gLock ? '🔒' : String(gi + 1);
+        el.set.title = gLock ? sets.list[1].name + '（' + stageName(h.char.craving, sets.lockStage) + '解鎖）' : sets.list[gi].name; cls(el.set, 'two', gi === 1); el.set.cd.style.height = '0%';
+      }
       else if (mnt) { drawIcon(el.set.cv, 'cskill', h.char.id + ':' + mnt.uid); el.set.num.textContent = ''; el.set.title = mnt.name; cls(el.set, 'two', false); last.mntN = null; last.mntCd = -1; }
       layout();                                            // 騎乘鈕放哪裡看 C 那一格有沒有技能（換成別的角色時也要排回去）
     }
@@ -673,6 +700,7 @@
       cls(el.set, 'ready', !mOn && mcd <= 0.05 && h.sk === 0 && h.alive && !(h.fe > 0));
     }
     cls(el.layer, 'mute', (h.fe || 0) > 0 && h.alive);       // 混亂中：技能鈕變灰
+    cls(el.layer, 'charm', !!(czv && czv[0] > 0));           // 被魅惑（V0.12）：什麼都不能按，按鈕全部變灰
 
     // 投擲物
     var code = h.th ? h.th[0] : 0, cnt = h.th ? h.th[1] : 0, tdef = code ? throwDef(code) : null;
@@ -687,13 +715,22 @@
     cls(el.thr, 'empty', !tdef || cnt <= 0);
 
     // 換武器：圖示是下一把
-    var slots = (h.slots || []).filter(function (wi) { return !h.char || !h.char.locks || !W[wi] || PA.CHARACTERS.weaponUnlocked(h.char, W[wi].id, h.ps || 0); });   // 還沒解鎖的武器（V0.8.1）跳過
+    // V0.12：要被動 craving 升階才能用的武器（角色資料的 stageLocks）也跳過；沒有別把可以換、但有一把被階段鎖著 → 按鈕照樣出現，畫那一把（變暗、打上鎖）
+    var lockedW = -1, CHS = PA.CHARACTERS;
+    var slots = (h.slots || []).filter(function (wi) {
+      if (!h.char || !W[wi]) return true;
+      if (h.char.locks && !CHS.weaponUnlocked(h.char, W[wi].id, h.ps || 0)) return false;      // 還沒解鎖的武器（V0.8.1）跳過
+      if (h.char.stageLocks && CHS.stageWeaponOpen && !CHS.stageWeaponOpen(h.char, W[wi].id, stg)) { if (lockedW < 0) lockedW = wi; return false; }
+      return true;
+    });
     var pos = slots.indexOf(h.w), next = slots.length > 1 ? slots[((pos < 0 ? 0 : pos + 1) % slots.length)] : -1;
-    if (last.next !== next) {
-      last.next = next;
-      if (next >= 0) drawIcon(el.swap.cv, 'weapon', next); else clearIcon(el.swap.cv);
-      cls(el.swap, 'hidden', next < 0);
-      el.swap.title = next >= 0 && W[next] ? '換成' + W[next].name : '';
+    var swLock = next < 0 && lockedW >= 0, swSig = swLock ? 'L' + lockedW : next, swShow = swLock ? lockedW : next;
+    if (last.next !== swSig) {
+      last.next = swSig;
+      if (swShow >= 0) drawIcon(el.swap.cv, 'weapon', swShow); else clearIcon(el.swap.cv);
+      cls(el.swap, 'hidden', swShow < 0); cls(el.swap, 'locked', swLock);
+      el.swap.num.textContent = swLock ? '🔒' : '';
+      el.swap.title = swLock ? W[lockedW].name + '（' + stageName(h.char.craving, h.char.stageLocks[W[lockedW].id]) + '解鎖）' : (next >= 0 && W[next] ? '換成' + W[next].name : '');
     }
 
     // 情境按鈕：補給箱

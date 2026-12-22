@@ -68,7 +68,8 @@ const BAND = {
   shotgun: [45, 100], smg: [75, 165], pistol: [100, 210], revolver: [110, 220],
   rifle: [130, 250], lmg: [140, 270], sniper: [190, 380],
   nightfeast: [70, 170],          // 吸血鬼的夜宴（V0.7.1）：射程短，貼近一點打
-  scroll: [110, 200]              // 巫妖的卷軸（V0.8）：血薄，保持距離
+  scroll: [110, 200],             // 巫妖的卷軸（V0.8）：血薄，保持距離
+  gluttony: [70, 160]             // 魅魔的暴食的渴望（V0.12）：射程 200，中距離邊打邊回血
 };
 
 // 電腦對手的配置（都會經過 Loadout.normalize，和真人一樣）：角色 + 投擲物 + 裝備。只用正式角色，輪流出。
@@ -84,7 +85,10 @@ const ARCHETYPES = [
   { c: 'lich', t: 'frag', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } },
   // V0.11：杜拉罕
   { c: 'dullahan', t: 'flash', e: { h: null, b: 'light_vest', x: 'mobility' } },
-  { c: 'dullahan', t: 'frag', e: { h: null, b: 'heavy_vest', x: 'mobility' } }
+  { c: 'dullahan', t: 'frag', e: { h: null, b: 'heavy_vest', x: 'mobility' } },
+  // V0.12：魅魔
+  { c: 'succubus', t: 'flash', e: { h: null, b: 'light_vest', x: 'mobility' } },
+  { c: 'succubus', t: 'smoke', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } }
 ];
 const NAMES = ['鐵鴉', '灰狼', '赤狐', '黑熊', '夜梟', '石蜥', '鋼蠍', '野豬', '雪豹', '毒蛇', '獵鷹', '狂牛', '銀蛛', '鐵鯊', '刺蝟'];
 const NAME_PREFIX = '電腦·';
@@ -507,7 +511,8 @@ class Bot {
       this.skillOk = false; this.stats.skills++;
       return { bits: bits | IN.SWAP, move: { x: q.x, y: q.y }, sprint: false };
     }
-    if (skills && p.chr.sets && now >= this.swapAt) {
+    // V0.12：第二套要被動 craving 升到解鎖的那一階才換得過去（魅魔的第二階段）；還鎖著就不按
+    if (skills && p.chr.sets && now >= this.swapAt && (p.gi || W.CHARACTERS.setOpen(p.chr, p.cvS))) {
       const first = this.swapAt === 0;
       this.swapAt = now + 4 + this.rnd() * 5;
       if (!first && !(this.prevBits & IN.SWAP)) bits |= IN.SWAP;
@@ -703,6 +708,23 @@ class Bot {
       case 'torrent': return dist <= k.range * 0.6 && clear() ? { move: null } : null;
       case 'lash': return dist <= k.radius ? { move: { x: q.x, y: q.y } } : null;
       case 'pikes': return dist <= k.range * 0.6 ? { move: null } : null;
+      // V0.12（魅魔）。rm = 技能範圍的倍率（被動 noble 生效之後）
+      // 誘惑——飛吻飛得到、對準了、中間沒牆，而且對方現在魅惑得到；魅惑的深淵——準心對著目標（落點 = 他的位置）、搆得到；
+      // 粉紅慾望——目標在香霧罩得到的地方就開始蓄力（蓄力時會自己靠過去）；傲慢的指引、嫉妒的奪取——搆得到、看得到；
+      // 暴怒的粉碎——有自己烙的「俯首」目標在遠的那個距離內，或目標在跳得到的地方
+      case 'kiss': {
+        const rm = room.lureRange(p);
+        return dist >= 24 && dist <= k.range * rm * 0.9 && aimErr < 0.12 && !q.charm && now >= (q.charmFree || 0) && now >= q.invulnUntil && (!k.walls || clear()) ? { move: null } : null;
+      }
+      case 'abyss': return dist <= k.range * room.lureRange(p) + k.radius * 0.4 && aimErr < 0.4 ? { move: null } : null;
+      case 'haze': return !p.hz && dist <= k.radius * room.lureRange(p) * 0.9 ? { move: { x: q.x, y: q.y } } : null;
+      case 'pride': case 'envy':
+        return dist <= k.range * room.lureRange(p) - 8 && aimErr < 0.4 && !q.air && now >= q.invulnUntil && now >= (q.wuUntil || 0) &&
+          (k.kind !== 'pride' || !q.bow) && (!k.walls || room.map.lineOfSight(p.x, p.y, q.x, q.y)) ? { move: null } : null;
+      case 'wrath': {
+        const rm = room.lureRange(p), mine = !!q.bow && q.bow.by === p.id && q.bow.bysid === p.sid;
+        return dist >= 20 && dist <= (mine ? k.markRange : k.range) * rm + k.radius * rm * 0.5 && aimErr < 0.5 && !q.air ? { move: null } : null;
+      }
     }
     return null;
   }
@@ -755,6 +777,7 @@ class Bot {
         else if (dist > 80) this.preferMelee = false;
         const a = p.ammo[gun];
         if (a && a.mag === 0 && p.reloadEnd && dist < 60) this.preferMelee = true;
+        if (WEAPONS[gun].hitHeal && p.hp < p.maxHp * 0.6) this.preferMelee = false;      // V0.12：打中會回血的槍（魅魔的暴食的渴望）——血少了就換它，拉開距離邊打邊回
         want = this.preferMelee ? melee : gun;
       } else want = gun >= 0 ? gun : (melee >= 0 ? melee : p.w);
       if (cur.type === 'melee' && want === p.w) return;

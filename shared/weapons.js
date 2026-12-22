@@ -46,6 +46,9 @@
  *   59    荊棘大劍：角色「杜拉罕」的專屬近戰武器（charOnly；V0.11）——纏滿荊棘的雙手大劍，橫斬、橫斬、第三下踏前重劈
  *   60    角色技能：X 的騎乘（V0.11，角色資料的 mount；只當作事件代號——騎在馬上撞到人的傷害與擊殺）
  * （V0.9.5 的程式一律用武器 id 找代號——weaponConfig.index.maul、nailW、severW——不寫死數字，所以這三個代號往後挪也不用改別的地方；合併時從 50 ~ 52 挪到 56 ~ 58）
+ *   61    惡魔尾鞭：角色「魅魔」的專屬近戰武器（charOnly；V0.12）——用尾巴抽，動作畫在角色圖裡（body）
+ *   62    暴食的渴望：魅魔的第二把（V0.12；被動 craving 升到解鎖的那一階才能用）——射出一張長滿利齒的巨口（maw），命中回復生命（hitHeal），不耗彈藥
+ * （V0.12 的程式也一律用 id 找：weaponConfig.index.tailwhip / gluttony；合併時代號往後挪不用改別的地方）
  * 技能代號的 ofKind（V0.8.1）：這個代號固定是哪一種角色技能（擊殺訊息、特效照它找技能，不看格子）
  *
  * 時間單位：秒；距離單位：像素；角度單位：度（arc、spread）
@@ -408,7 +411,26 @@
       chain: [{}, {}, { arc: 30, lunge: 8, kb: 1.6, fin: true }]
     },
     // 60：X 的騎乘（V0.11，角色資料的 mount）騎在馬上撞到人的傷害與擊殺——只當作事件代號（Q、E 沿用 27、33）
-    { id: 'char_skill_mount', name: '角色技能', type: 'skill', skill: 'charskill', slot: 5, ofKind: 'mount' }
+    { id: 'char_skill_mount', name: '角色技能', type: 'skill', skill: 'charskill', slot: 5, ofKind: 'mount' },
+    // ------------------------------------------------------------ 61~62：角色「魅魔」的兩把專屬武器（V0.12）
+    // 61 惡魔尾鞭：用心形尖端的長尾抽人。使用者指定：傷害 18、距離 40 px、0.5 秒一下；其餘（角度、前搖、擊退、連段）是製作端定的。
+    // 抽、抽，第三下轉身橫掃（角度再開 50°、擊退 ×1.6）。攻擊動作畫在 48×48 的角色圖裡（body）。
+    {
+      id: 'tailwhip', name: '惡魔尾鞭', type: 'melee', key: 0, charOnly: 'succubus', body: true, trait: '魅魔專屬・長尾抽擊・第三下橫掃',
+      damage: 18, range: 40, arc: 80, cooldown: 0.5, windup: 0.12, active: 0.1,          // 一下 18、0.5 秒一下（每秒 36；第一階段的攻速 +20% 之後每秒約 43）
+      knockback: 110, stun: 0, moveMult: 1.0, swingMoveMult: 0.85,
+      arcColor: '#ff5fa8', arcColor2: '#ffd0e6',
+      chain: [{}, {}, { arc: 50, kb: 1.6, fin: true }]
+    },
+    // 62 暴食的渴望：射出一張長滿利齒的暗紫色巨口咬向敵人。使用者指定：傷害 22、距離 200 px、0.9 秒一發、命中回復 4 生命、不耗彈藥；
+    // 飛行速度、散布、擊退是製作端定的。被動 craving 升到第二階段才能用（角色資料的 craving.tiers[…].weapon）。算是槍：近戰競技不會帶進場。
+    {
+      id: 'gluttony', name: '暴食的渴望', type: 'gun', key: 0, charOnly: 'succubus', auto: true, noAmmo: true, maw: true, trait: '魅魔專屬・第二階段解鎖・命中回復生命・不耗彈藥',
+      damage: 22, cooldown: 0.9, mag: 0, reserve: 0, reload: 0,         // 一發 22、0.9 秒一發（每秒約 24）
+      bulletSpeed: 300, range: 200, spread: 0.5, moveSpread: 1, pellets: 1, moveMult: 1.0,
+      bloom: 0, bloomMax: 0, kick: 1, knockback: 30,
+      hitHeal: 4                                                         // 真的咬到人（扣到生命或護甲）就回復 4 生命
+    }
   ];
   var WIDX = {};
   WEAPONS.forEach(function (w, i) { w.idx = i; WIDX[w.id] = i; });
@@ -583,6 +605,9 @@
     // ---- V0.11（杜拉罕）----
     BEHEAD: 33,        // 連斬中（kind: 'behead'）：站在原地一刀一刀砍，方向鎖住、不能自己走（每一刀伺服器往前踏一小步）
     VAULT: 32,         // 高舉巨錘躍在空中（'impale' 的後半、'sever' 的最後一擊）：位置由伺服器決定，打不到也抓不到
+    // ---- V0.12（魅魔；代號從 40 起跳，和別的角色隔開）----
+    WRATH: 40,         // 躍起俯衝中（kind: 'wrath'）：位置由伺服器決定，打不到也抓不到
+    LURE: 41,          // 被魅惑（任何角色）：不能操作，位置由伺服器帶著走向魅惑他的人
     BAT: 14,           // 角色的飛行（紅翼蝠王）：飛行途中位置由伺服器決定，打不到也抓不到
     AIR: 4,            // 全員——處刑！的滯空
     DRAGON: 5,         // 炎龍貫拳衝出去
@@ -715,7 +740,8 @@
       { name: '夜行者', loadout: { c: 'vampire', t: 'smoke', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } } },
       { name: '堡壘', loadout: { c: 'wendigo', t: 'frag', e: { h: 'helmet', b: 'heavy_vest', x: 'ammo_rig' } } },
       { name: '亡者之書', loadout: { c: 'lich', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } },
-      { name: '狂獵', loadout: { c: 'dullahan', t: 'flash', e: { h: null, b: 'light_vest', x: 'mobility' } } }
+      { name: '狂獵', loadout: { c: 'dullahan', t: 'flash', e: { h: null, b: 'light_vest', x: 'mobility' } } },
+      { name: '夜之女王', loadout: { c: 'succubus', t: 'flash', e: { h: null, b: 'light_vest', x: 'mobility' } } }
     ],
     /*
      * 舊配置（V0.6 以前：自己搭配主武器 p、副武器 s、拳頭技能 k，角色 c 可能是已經退役的「預設角色」）自動換成一個正式角色：
@@ -816,6 +842,7 @@
       if (s.act === ACT.AIR || s.act === ACT.LAND || s.act === ACT.BAT || s.act === ACT.ASSAULT || s.act === ACT.POUNCE) return { mult: 0, canSprint: false };
       if (s.act === ACT.DECREE || s.act === ACT.CRUSADE || s.act === ACT.VAULT) return { mult: 0, canSprint: false };      // V0.9.5：施放中不能自己走
       if (s.act === ACT.BEHEAD) return { mult: 0, canSprint: false };                                                       // V0.11：連斬中不能自己走
+      if (s.act === ACT.WRATH || s.act === ACT.LURE) return { mult: 0, canSprint: false };                                  // V0.12：躍起俯衝中、被魅惑（位置由伺服器決定）
       if (ACT_CHARGE[s.act]) { m *= ACT_CHARGE[s.act].chargeMoveMult; sprint = false; }
       else if (s.act === ACT.FOCUS) { m *= SKILLS.headshot.moveMult; sprint = false; }
       else if (s.act === ACT.CHAR_HOLD) { m *= s.holdMove || 1; sprint = false; }      // 按住角色技能瞄準：倍率是角色技能的 holdMoveMult

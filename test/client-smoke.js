@@ -427,7 +427,7 @@ function runDesktop() {
   // ---- 角色選擇。正式清單是吸血鬼（V0.5）和溫迪戈（V0.6），V0.7 拿掉了沒有能力的預設角色。
   //      這裡在頁面和頁面裡的對戰程式各加同一筆測試角色，確認「加一筆資料」之後大廳、HUD、觸控按鈕都會自己長出來
   const chars0 = P.$('lo-chars') ? P.$('lo-chars').querySelectorAll('.lb-char') : [];
-  check('配置頁有角色選擇：選單是吸血鬼、溫迪戈、巫妖、杜拉罕（V0.11；退役的基礎體格、沒開開關的測試用角色「利刃」都看不到），預設選吸血鬼', chars0.length === PA.CHARACTERS.visible().length && chars0.length === 4 && chars0[2].getAttribute('data-id') === 'lich' && /空間巫術/.test(chars0[2].textContent) && chars0[3].getAttribute('data-id') === 'dullahan' && /奔馳吧/.test(chars0[3].textContent) && /夢魘騎士/.test(chars0[3].textContent) && !lop.includes('利刃') && !lop.includes('基礎體格') && chars0[0].classList.contains('on') && chars0[0].getAttribute('data-id') === 'vampire' && chars0[1].getAttribute('data-id') === 'wendigo' && /永恆血夜/.test(chars0[0].textContent) && /血之歡喜/.test(chars0[0].textContent),
+  check('配置頁有角色選擇：選單是吸血鬼、溫迪戈、巫妖、杜拉罕、魅魔（V0.12；退役的基礎體格、沒開開關的測試用角色「利刃」都看不到），預設選吸血鬼', chars0.length === PA.CHARACTERS.visible().length && chars0.length === 5 && chars0[4].getAttribute('data-id') === 'succubus' && chars0[2].getAttribute('data-id') === 'lich' && /空間巫術/.test(chars0[2].textContent) && chars0[3].getAttribute('data-id') === 'dullahan' && /奔馳吧/.test(chars0[3].textContent) && /夢魘騎士/.test(chars0[3].textContent) && !lop.includes('利刃') && !lop.includes('基礎體格') && chars0[0].classList.contains('on') && chars0[0].getAttribute('data-id') === 'vampire' && chars0[1].getAttribute('data-id') === 'wendigo' && /永恆血夜/.test(chars0[0].textContent) && /血之歡喜/.test(chars0[0].textContent),
     chars0.length + ' 個角色；說明「' + P.text('lo-char-detail').slice(0, 60) + '…」');
   const vdet = P.text('lo-char-detail');
   check('吸血鬼的說明：生命 100、專屬武器利爪、Q 永恆血夜、紅翼蝠王', /生命\s*100/.test(vdet) && /利爪/.test(vdet) && /永恆血夜/.test(vdet) && /紅翼蝠王/.test(vdet), vdet.slice(0, 120));
@@ -435,7 +435,7 @@ function runDesktop() {
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="play"]')); P.run(2);
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="loadout"]')); P.run(2);
   const chars1 = P.$('lo-chars').querySelectorAll('.lb-char');
-  check('加一筆角色資料：配置頁多一張角色卡（有外觀預覽）', chars1.length === 5 && chars1[4].getAttribute('data-id') === 't_smoke' && !!chars1[4].querySelector('canvas') && /煙霧測試員/.test(chars1[4].textContent), chars1.length + ' 張');
+  check('加一筆角色資料：配置頁多一張角色卡（有外觀預覽）', chars1.length === 6 && chars1[5].getAttribute('data-id') === 't_smoke' && !!chars1[5].querySelector('canvas') && /煙霧測試員/.test(chars1[5].textContent), chars1.length + ' 張');
   P.click(P.doc.querySelector('#lo-chars [data-id="t_smoke"]')); P.run(2);
   const cdet = P.text('lo-char-detail');
   check('選了新角色：顯示它的數值、武器和兩個技能（Q 角色自己的、E 保留下來的武器技能）', P.doc.querySelector('#lo-chars [data-id="t_smoke"]').classList.contains('on') && /生命\s*130/.test(cdet) && /手槍/.test(cdet) && /拳頭/.test(cdet) && /測試強化/.test(cdet) && /冷卻\s*6 秒/.test(cdet) && /移動速度\s*×1\.3/.test(cdet) && /炎龍貫拳/.test(cdet), cdet);
@@ -447,7 +447,7 @@ function runDesktop() {
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="codex"]'));
   P.run(2);
   const codex = P.$('pane-codex').textContent;
-  check('圖鑑有角色一欄（吸血鬼、溫迪戈、巫妖、杜拉罕、測試角色）', /角色（5）/.test(codex) && /杜拉罕/.test(codex) && /狂野狩獵/.test(codex) && /斬首/.test(codex) && /無頭騎士/.test(codex) && /吸血鬼/.test(codex) && /血之歡喜/.test(codex) && /巫妖/.test(codex) && /古老巫術/.test(codex) && /陰影/.test(codex) && /燎原烈火/.test(codex) && /融合之線/.test(codex) && /空間巫術/.test(codex) && !!P.$('codex-chars') && !/基礎體格/.test(codex));
+  check('圖鑑有角色一欄（吸血鬼、溫迪戈、巫妖、杜拉罕、魅魔、測試角色）', /角色（6）/.test(codex) && /魅魔/.test(codex) && /杜拉罕/.test(codex) && /狂野狩獵/.test(codex) && /斬首/.test(codex) && /無頭騎士/.test(codex) && /吸血鬼/.test(codex) && /血之歡喜/.test(codex) && /巫妖/.test(codex) && /古老巫術/.test(codex) && /陰影/.test(codex) && /燎原烈火/.test(codex) && /融合之線/.test(codex) && /空間巫術/.test(codex) && !!P.$('codex-chars') && !/基礎體格/.test(codex));
   check('圖鑑的溫迪戈：專屬武器「戟與盾」（V0.8.1 舉盾只擋子彈和近戰普攻）、兩個被動、毀滅之戟的說明都列出來', /溫迪戈/.test(codex) && /戟與盾/.test(codex) && /不屈/.test(codex) && /食人巫術/.test(codex) && /毀滅之戟/.test(codex) && /免疫子彈和近戰普攻/.test(codex) && /技能、爆炸、抓取擋不住/.test(codex));     // V0.8.1：盾只擋子彈和近戰普攻
   check('圖鑑保留武器資料和 7 個武器技能，沒有碎顱猛擊', /武器資料/.test(codex) && /武器技能（7）/.test(codex) && /全員——處刑！/.test(codex) && /炎龍貫拳/.test(codex) && !/碎顱/.test(codex) && !!P.$('codex-skills'));
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="play"]'));
@@ -1025,6 +1025,110 @@ function runBrand2() {
   return P;
 }
 
+// ------------------------------------------------------------------ 魅魔（V0.12，正式角色）：尾鞭、巨口、六個技能、換技能組、升階變身、被魅惑、自己的特效一幀畫多少東西
+function runSuccubus() {
+  console.log('\n── 魅魔（V0.12）：普攻、六個技能、換技能組、升階、魅惑、每一幀畫多少東西 ──');
+  const before = errors.length;
+  const P = makePage({ seed: SEED + 7 });
+  const PA = P.PA, Net = PA.Net, CH = PA.CHARACTERS, AL = PA.Allure;
+  P.run(5);
+  P.$('join-form').dispatchEvent(makeEvent('submit', {}));
+  P.run(40);
+  check('魅魔：加入單機對戰', Net.joined && !!P.me() && !!AL && errors.length === before, errors[before] || '');
+  if (!Net.joined || !AL) return P;
+  calm(P, true);
+  P.dbg({ cmd: 'char', id: 'succubus' }); P.dbg({ cmd: 'kit', w: null }); P.dbg({ cmd: 'reset' });
+  P.dbg({ cmd: 'lure', roll: 'always' });                 // 卑賤之物每一下都觸發（原本 25%）
+  P.mouseMove(900, 360);
+  P.secs(0.6);
+  openSpot(P);
+  P.secs(0.3);
+  const me = P.me(), GLUT = PA.weaponConfig.index.gluttony, LB = CH.lure;
+  check('換成魅魔：連線層知道現在第 1 階——第二把武器和第二套技能組都還鎖著；每個人多一欄狀態位元（lx）',
+    me.chr.id === 'succubus' && Net.stageNow() === 1 && Net.weaponOpen(GLUT) === false && Net.setOpen() === false && Net.lureOf(Net.myId).stage === 1 &&
+    PA.Game.debug().ents !== null && typeof Net.entities(0)[0].lx === 'number' && Array.isArray(Net.pits) && errors.length === before,
+    (errors[before] || '').split('\n')[0] || ('第 ' + Net.stageNow() + ' 階；武器 ' + Net.weaponOpen(GLUT) + '、技能組 ' + Net.setOpen()));
+  // 只算魅魔自己那幾個繪圖函式送出去的繪圖呼叫
+  const cv = P.$('game'), st = () => cv.__stats.calls + cv.__stats.draws;
+  let cur = 0;
+  for (const k of ['drawGround', 'drawTop', 'under', 'over', 'maw']) { const f0 = AL[k]; AL[k] = function () { const a = st(); const r = f0.apply(this, arguments); cur += st() - a; return r; }; }
+  let sum = 0, peak = 0, n = 0, maxParts = 0, maxPits = 0, sawCharmBit = false, sawHazeBit = false, sawDesire = false, sawAir = false, lockedX = 0, farShot = 0, sawEdge = false, myCharm = false, crackMax = 0;
+  const aimAt = (b) => { const d = PA.Game.debug(); P.mouseMove((b.x - d.cam.x) * d.scale, (b.y - d.cam.y) * d.scale); };
+  const ev0 = P.evlog.length;
+  // 二十秒的流程（一幀一格）：
+  //   第一套——尾鞭 → X（還鎖著）→ Q 誘惑 → E 魅惑的深淵 → C 粉紅慾望（蓄力 1 秒、香霧 6 秒）
+  //   → 升到第二階段（變身）→ 2 換成暴食的渴望、開幾槍 → X 換第二套 → Q 傲慢的指引 → E 暴怒的粉碎 → C 嫉妒的奪取
+  //   → 升到第三階段 → 再開幾槍（射程變遠）→ X 換回第一套 → 最後讓另一個魅魔把自己魅惑
+  const KEYS = { 50: 'KeyX', 70: 'KeyQ', 130: 'KeyE', 215: 'KeyC', 660: 'Digit2', 730: 'KeyX', 770: 'KeyQ', 830: 'KeyE', 900: 'KeyC', 1010: 'KeyX' };
+  const firing = (i) => (i >= 5 && i < 60) || (i >= 290 && i < 330) || (i >= 670 && i < 720) || (i >= 950 && i < 1000);
+  let down = false, held = null;
+  P.run(60 * 20, (i) => {
+    const m = P.me(), bots = P.bots(), a = bots.filter((b) => b.alive);
+    if (i < 1040) m.hp = i >= 820 && i < 870 ? Math.round(m.maxHp * 0.4) : m.maxHp - 30;      // 留一點空間看得到回復；暴怒的粉碎那一下自己只剩四成血（傷害和特效變大）
+    for (const b of bots) { b.bits = 0; b.queue = []; b.invulnUntil = 0; b.maxHp = 9000; if (b.alive) b.hp = 9000; b.charmFree = 0; }
+    if (i % 30 === 0 && !m.air && !m.charm && i < 1040) {   // 靶搬回面前：一個貼近、其他的在香霧和深淵的範圍裡；準心對著近的那一個
+      const sp = [[30, 0], [64, 14], [86, -22], [50, 40]];
+      for (let j = 0; j < a.length && j < sp.length; j++) if (!a[j].charm) P.dbg({ cmd: 'tp', x: m.x + sp[j][0], y: m.y + sp[j][1] }, a[j]);
+      if (a[0] && !(i >= 940 && i < 1005)) aimAt(a[0]);
+    }
+    if (i === 940) P.mouseMove(120, 360);                  // 第三階段的那幾槍朝沒有人的方向開：飛到底（或撞牆）
+    if (i === 620) P.dbg({ cmd: 'lure', kills: 2 });       // 第二階段：變身、解鎖第二把武器和第二套技能
+    if (i === 930) P.dbg({ cmd: 'lure', kills: 4 });       // 第三階段
+    if (i === 1040 && a[0]) {                               // 自己被魅惑：把一個電腦換成魅魔，讓它魅惑我 1.5 秒
+      P.dbg({ cmd: 'char', id: 'succubus' }, a[0]); P.dbg({ cmd: 'tp', x: m.x + 90, y: m.y }, a[0]);
+      P.dbg({ cmd: 'lure', charm: 1.5, by: a[0].id });
+      myCharm = !!m.charm;
+    }
+    if (held && i >= held.until) { P.key('keyup', held.k); held = null; }
+    if (KEYS[i]) { if (/^Key[QEC]$/.test(KEYS[i])) P.dbg({ cmd: 'cd0' }); P.key('keydown', KEYS[i]); held = { k: KEYS[i], until: i + 4 }; }
+    if (firing(i) !== down) { if (down) P.mouseUp(0); else P.mouseDown(0); down = !down; }
+    sum += cur; if (cur > peak) peak = cur; cur = 0; n++;
+    const D = AL.debug;
+    if (D.parts > maxParts) maxParts = D.parts; if (D.cracks > crackMax) crackMax = D.cracks; if (D.edge > 0.5) sawEdge = true;
+    if (Net.pits.length > maxPits) maxPits = Net.pits.length;
+    for (const e of Net.entities(0)) {
+      if (e.lx & LB.CHARM) sawCharmBit = true; if (e.lx & LB.HAZE) sawHazeBit = true; if ((e.lx >> LB.DESIRE_SHIFT) & LB.DESIRE_MASK) sawDesire = true;
+      if (e.me && e.act === PA.ACT.WRATH) sawAir = true;
+    }
+  });
+  if (down) P.mouseUp(0);
+  const evs = P.evlog.slice(ev0), mine = (e) => e[1] === Net.myId, cnt = (t, f) => evs.filter((e) => e[0] === t && (!f || f(e))).length;
+  const kinds = {}; for (const e of evs) if (e[0] === 'cs' && mine(e)) { const k = CH.skillByUid(me.chr, e[5]); if (k) kinds[k.kind + ':' + e[2]] = (kinds[k.kind + ':' + e[2]] || 0) + 1; }
+  lockedX = cnt('stl', mine);
+  for (const e of evs) if (e[0] === 'shot' && mine(e) && e[2] === GLUT && e[7] > PA.WEAPONS[GLUT].range) farShot++;
+  const maws = cnt('shot', (e) => mine(e) && e[2] === GLUT), sw = cnt('sw', mine), crv = evs.filter((e) => e[0] === 'crv' && mine(e));
+  const info = '誘惑 ' + (kinds['kiss:1'] || 0) + '、深淵 ' + (kinds['abyss:1'] || 0) + '、香霧 ' + (kinds['haze:32'] || 0) + '、傲慢 ' + (kinds['pride:1'] || 0) + '、暴怒 ' + (kinds['wrath:31'] || 0) + '、嫉妒 ' + (kinds['envy:1'] || 0) +
+    '；尾鞭 ' + sw + '、巨口 ' + maws + '（射程變遠的 ' + farShot + '）；魅惑 ' + cnt('chm') + '、卑賤之物 ' + cnt('abj') + '、俯首 ' + cnt('bow') + '、奪取 ' + cnt('env') + '、慾望 ' + cnt('dsr') + '／抽取 ' + cnt('dsx') +
+    '、回復 ' + cnt('lch') + '、擊飛 ' + cnt('la') + '；升階 ' + crv.map((e) => e[2] + (e[5] ? '（變身）' : '')).join('、') + '；換技能組 ' + cnt('st', mine) + '、鎖著 ' + lockedX;
+  check('魅魔打了二十秒：尾鞭、巨口、第一套三招、第二套三招、換技能組、兩次升階都發生過，沒有出錯',
+    kinds['kiss:1'] >= 1 && kinds['abyss:1'] >= 1 && kinds['haze:5'] >= 1 && kinds['haze:32'] >= 1 && kinds['pride:1'] >= 1 && kinds['wrath:30'] >= 1 && kinds['wrath:31'] >= 1 && kinds['envy:1'] >= 1 &&
+    sw >= 3 && maws >= 2 && farShot >= 1 && cnt('chm') >= 2 && cnt('kis', mine) >= 1 && cnt('pit', mine) >= 1 && cnt('abj') >= 1 && cnt('bow') >= 1 && cnt('env', mine) >= 1 && cnt('dsr') >= 2 && cnt('dsx') >= 1 && cnt('lch') >= 1 &&
+    crv.length === 2 && crv[0][2] === 2 && crv[0][5] === 1 && crv[1][2] === 3 && cnt('st', mine) === 2 && lockedX === 1 && errors.length === before,
+    (errors[before] || '').split('\n')[0] || info);
+  check('快照的狀態都接到畫面上：深淵的清單、魅惑／香霧／慾望的位元、躍起俯衝的動作、自己被魅惑時畫面邊緣泛粉紅',
+    maxPits >= 1 && sawCharmBit && sawHazeBit && sawDesire && sawAir && myCharm && sawEdge && crackMax >= 1, '深淵 ' + maxPits + '、魅惑 ' + sawCharmBit + '、香霧 ' + sawHazeBit + '、慾望 ' + sawDesire + '、躍起 ' + sawAir + '、自己被魅惑 ' + myCharm + '／邊緣 ' + sawEdge + '、龜裂 ' + crackMax);
+  check('升到第 3 階之後：連線層回報第 3 階，第二把武器和第二套技能組都打開了', Net.stageNow() === 3 && Net.weaponOpen(GLUT) === true && Net.setOpen() === true && Net.lureOf(Net.myId).noble === true, '第 ' + Net.stageNow() + ' 階');
+  const C0 = AL.debug.calls, need = ['pose', 'under', 'over', 'drawGround', 'drawTop', 'update', 'ambient', 'swing', 'onHit', 'muzzle', 'mawEnd', 'maw', 'onSkill', 'onEvent', 'onSwap', 'floatH', 'lift'];
+  const missing = need.filter((k) => !(C0[k] > 0));
+  check('魅魔的畫面函式都有被叫到（姿勢、腳下、身上、地面層、最上層、鞭痕、命中、巨口、技能、事件、換技能組、漂浮）', missing.length === 0, missing.length ? '沒叫到：' + missing.join('、') : '');
+  const avg = Math.round(sum / n);
+  check('魅魔自己的特效一幀的繪圖呼叫：平均不到 800 次、最多不到 4000 次（粒子最多 ' + maxParts + ' 顆）', avg < 800 && peak < 4000 && maxParts <= 240, '平均 ' + avg + '、最多 ' + peak);
+  // 擊殺訊息：六招和卑賤之物的流血各自的名字
+  const bot0 = P.bots()[0], WI = PA.weaponConfig.index, feedOf = (code) => { PA.Game.test.event(['die', bot0.id, Net.myId, code, bot0.x, bot0.y, 0, 0]); return P.text('hud-feed'); };
+  const names = [27, 33, 34, 39, 40, 41].map((c) => { const t = feedOf(c), k = CH.skillAt(me.chr, PA.WEAPONS[c].slot, null, PA.WEAPONS[c].set || 0); return !!k && t.indexOf(k.name) >= 0 ? k.name : '✗' + c; });
+  const bleedTxt = feedOf(WI.bleed);
+  check('擊殺訊息：六招顯示各自的名字，被動的流血顯示「卑賤之物」', names.join('、') === '誘惑、魅惑的深淵、粉紅慾望、傲慢的指引、暴怒的粉碎、嫉妒的奪取' && /卑賤之物/.test(bleedTxt), names.join('、') + '；' + bleedTxt.slice(-30));
+  const e1 = errors.length; let threw = false, ret;
+  try { ret = AL.onSkill(null, 1, null, 0, null); AL.onSkill(null, 1, null, 0, null); AL.over(null, null); AL.over(null, null); } catch (e) { threw = true; }
+  check('魅魔的特效函式自己出錯：不會把例外丟給畫面迴圈，主控台只記一次', !threw && ret === true && errors.length === e1 + 2 && /Allure/.test(errors[e1] || ''), threw ? '丟出來了' : (errors.length - e1) + ' 筆紀錄');
+  errors.length = e1;
+  P.secs(6);
+  check('東西都會收掉：龜裂淡掉之後離屏畫布還回池子', AL.debug.cracks === 0 && AL.debug.pool <= 8 && AL.debug.kisses === 0, '龜裂 ' + AL.debug.cracks + '、池子 ' + AL.debug.pool + '、飛吻 ' + AL.debug.kisses);
+  check('魅魔這一段全程沒有出錯', errors.length === before, (errors[before] || '').split('\n')[0]);
+  calm(P, false);
+  return P;
+}
+
 // ====================================================================== 食腐者之王的 64×64 角色圖：動作接得上、慢的裝置上第一次看到也不會卡住
 function runKing() {
   console.log('\n── 食腐者之王（64×64 的角色圖）：每個動作的影格、第一次看到時一幀算幾格 ──');
@@ -1108,13 +1212,16 @@ function runBoss(id) {
   return P;
 }
 
-try { runDesktop(); } catch (e) { fail('測試流程中斷（電腦）：' + (e.stack || e.message)); }
-try { runTouch(); } catch (e) { fail('測試流程中斷（觸控）：' + (e.stack || e.message)); }
-try { runBrand(); } catch (e) { fail('測試流程中斷（品牌經理）：' + (e.stack || e.message)); }
-try { runBrand2(); } catch (e) { fail('測試流程中斷（品牌經理第二套）：' + (e.stack || e.message)); }
-try { runDullahan(); } catch (e) { fail('測試流程中斷（杜拉罕）：' + (e.stack || e.message)); }
-try { runKing(); } catch (e) { fail('測試流程中斷（食腐者之王）：' + (e.stack || e.message)); }
-for (const id of ['boss_sovereign', 'boss_brandmgr']) try { runBoss(id); } catch (e) { fail('測試流程中斷（Boss 模式）：' + (e.stack || e.message)); }
+// SMOKE_ONLY=succubus 這樣可以只跑其中一段（開發時用；不給 = 全部）
+const ONLY = process.env.SMOKE_ONLY || '', want = (k) => !ONLY || ONLY.split(',').indexOf(k) >= 0;
+if (want('desktop')) try { runDesktop(); } catch (e) { fail('測試流程中斷（電腦）：' + (e.stack || e.message)); }
+if (want('touch')) try { runTouch(); } catch (e) { fail('測試流程中斷（觸控）：' + (e.stack || e.message)); }
+if (want('brand')) try { runBrand(); } catch (e) { fail('測試流程中斷（品牌經理）：' + (e.stack || e.message)); }
+if (want('brand2')) try { runBrand2(); } catch (e) { fail('測試流程中斷（品牌經理第二套）：' + (e.stack || e.message)); }
+if (want('dullahan')) try { runDullahan(); } catch (e) { fail('測試流程中斷（杜拉罕）：' + (e.stack || e.message)); }
+if (want('succubus')) try { runSuccubus(); } catch (e) { fail('測試流程中斷（魅魔）：' + (e.stack || e.message)); }
+if (want('king')) try { runKing(); } catch (e) { fail('測試流程中斷（食腐者之王）：' + (e.stack || e.message)); }
+if (want('boss')) for (const id of ['boss_sovereign', 'boss_brandmgr']) try { runBoss(id); } catch (e) { fail('測試流程中斷（Boss 模式）：' + (e.stack || e.message)); }
 
 console.log('');
 if (errors.length) { console.log('前端程式丟出的錯誤（' + errors.length + ' 種）：'); errors.forEach((e) => console.log('  ✗ ' + String(e).split('\n').slice(0, 6).join('\n      '))); }

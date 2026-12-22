@@ -72,6 +72,7 @@ const { Horde } = require('./zombies.js');
 const { BossFight } = require('./boss.js');         // V0.10：Boss 模式
 const { Brood } = require('./brood.js');
 const Monarch = require('./monarch.js');           // V0.9.4：測試用角色「血宴君王」的機制（檔案最後 install 到 Room.prototype 上）
+const Lure = require('./succubus.js');             // V0.12：角色「魅魔」的機制（貪求的階段、魅惑、六種技能；檔案最後 install 到 Room.prototype）
 const Rider = require('./dullahan.js');           // V0.11：角色「杜拉罕」的機制（騎乘、衝撞、連斬；檔案最後 install 到 Room.prototype）
 const Brand = require('./brandmgr.js');            // V0.9.5：測試用角色「品牌經理」的機制（檔案最後 install 到 Room.prototype 上）
 
@@ -172,6 +173,8 @@ class Room {
     // V0.9.5（server/brandmgr.js）：hails 留在場上的釘雨、rifts 砸地的衝擊波、nailQ 還沒釘下去的釘子追擊
     this.hails = []; this.rifts = []; this.nailQ = [];
     this.shocks = []; this.fields = [];      // V0.10.1：啟示的衝擊波、留在場上的神域（保存神域的宣告）
+    // V0.12（server/succubus.js）：kisses 飛行中的飛吻、pits 場上的深淵；abjRoll 測試用（'always' / 'off'：卑賤之物的機率）
+    this.kisses = []; this.pits = []; this.nextKiss = 1; this.nextPit = 1; this.abjRoll = null;
 
     this.players = new Map();          // socket.id -> player（斷線保留中的玩家仍用舊的 socket.id）
     this.byId = new Map();             // 房內編號 -> player
@@ -397,6 +400,10 @@ class Room {
       ride: null, bh: null, gbUntil: 0,
       // V0.10（Boss 模式；邏輯在 server/boss.js）：zas 攻擊速度倍率、bhm Boss 的生命倍率（人數）、bd 這一場打了 Boss 多少傷害、downAt 倒下的時候斷線：原本什麼時候復活
       zas: 1, bhm: 1, bd: 0, downAt: null,
+      // V0.12（魅魔；邏輯在 server/succubus.js）：cvK 這一條命用主動技能擊殺幾人、cvS 被動 craving 第幾階（沒有這個被動 = 0）、
+      // charm 被魅惑 { until, by, bysid, leech, … }、charmFree 到什麼時候以前不會再被魅惑、abj 卑賤之物 { until, slow, by }、abjAt 下一次可以再被施加的時間、
+      // bow 俯首 { until, by, bysid, bonus }、envd 被奪取 { until, weaken, by }、envy 奪取的加成 { until, boost }、hz 香霧展開中、des 身上的慾望 { n, by, until }、pitS 站在深淵裡的減速
+      cvK: 0, cvS: 0, charm: null, charmFree: 0, abj: null, abjAt: 0, bow: null, envd: null, envy: null, hz: null, des: null, pitS: null,
       slots: null, armor: 0, thr: { id: null, n: 0 },
       // 測試指令（PA_TEST_HOOKS）才會用到：testW 指定帶哪幾把武器、testK 指定 Q / E / C 放哪些武器技能（測試保留下來的武器與技能）
       testW: null, testK: null,
@@ -530,7 +537,8 @@ class Room {
 
   // 這位玩家正在做的動作代號（見 shared/weapons.js 的 ACT）
   actOf(p, now) {
-    if (p.air) return p.air.ghost ? ACT.ASSAULT : (p.air.vault ? ACT.VAULT : (p.air.fly ? ACT.BAT : ACT.AIR));      // ghost：暗黑強襲（V0.9.2）、vault：高舉巨錘躍起（V0.9.5），用的都是滯空的狀態
+    if (p.charm) return ACT.LURE;                                                      // V0.12：被魅惑（不能操作，位置由伺服器帶著走）
+    if (p.air) return p.air.ghost ? ACT.ASSAULT : (p.air.vault ? ACT.VAULT : (p.air.wrath ? ACT.WRATH : (p.air.fly ? ACT.BAT : ACT.AIR)));      // ghost：暗黑強襲（V0.9.2）、vault：高舉巨錘躍起（V0.9.5），用的都是滯空的狀態
     if (p.seq) return this.brandAct(p);                                                // V0.9.5：伸手施放、舉錘、衝鋒連錘中
     if (p.bh) return ACT.BEHEAD;                                                       // V0.11：連斬中
     if (now < p.landUntil) return ACT.LAND;
@@ -558,7 +566,8 @@ class Room {
   }
 
   // 這把武器現在能不能用：角色資料的 locks（V0.8.1）寫了要第幾項增益，那一項沒生效就不能用
-  weaponOpen(p, idx) { return !p.chr.locks || CHARS.weaponUnlocked(p.chr, WEAPONS[idx].id, p.bf ? p.bf.mask : 0); }
+  // V0.12：被動 craving 升到某一階才能用的武器（角色資料的 stageLocks：魅魔的暴食的渴望）
+  weaponOpen(p, idx) { return (!p.chr.locks || CHARS.weaponUnlocked(p.chr, WEAPONS[idx].id, p.bf ? p.bf.mask : 0)) && this.lureWeaponOpen(p, idx); }
 
   onSwitch(p, idx) {
     if (!Number.isInteger(idx) || idx < 0 || idx >= WEAPONS.length) return false;
@@ -704,6 +713,7 @@ class Room {
     if (!p.chr.oath) p.ob = 0;
     if (!p.chr.relic) p.pv = 0;                           // V0.10.1
     if (!p.chr.laststand) p.lsUntil = 0;
+    this.lureEquip(p);                                    // V0.12：被動 craving 的階段（生命上限、鎖住的技能組）
     if (!p.chr.mount) p.ride = null;                      // V0.11：換成不會騎乘的角色
     // 武器：角色的專屬武器（近戰競技這種不能用槍的模式，槍不帶；一把都不剩就拿拳頭）。
     // 測試相容房的自由軍火（沒有配置、也沒有用測試指令指定）什麼武器都能拿，slots = null
@@ -784,6 +794,7 @@ class Room {
     this.clearMonarch(p, true);                          // V0.9.4：溢血護盾、血稅、脈搏從頭來（不墜王座的冷卻留著）
     const chr0 = p.chr, thr = this.thrallSpawn(p);       //         被處決過的人：這一次重生變成眷屬（equip 會換成那個角色）
     this.clearRider(p);                                  // V0.11：下馬、連斬、破防清掉
+    this.lureClear(p); p.charmFree = 0; p.abjAt = 0;     // V0.12：階段、魅惑、身上的狀態從頭來
     p.seq = null; p.nl = null; p.gd = 0; p.gdb = 0; p.gdx = 0; p.ob = 0; p.pv = 0;        // V0.9.5：層數從頭來（equip 之後由 brandSpawn 給出生的那幾層）
     if (p.bf) { p.bf.n = 0; p.bf.acc = 0; p.bf.stage = 0; p.bf.force = 0; p.bf.keep = 0; p.bf.last = this.time; p.bf.dec = p.bf.rg = p.bf.dr = 0; }   // 被動的層數與飢餓計時從頭開始
     p.chainStep = -1; p.bloom = 0;
@@ -867,6 +878,7 @@ class Room {
       this.updateStains(now);                              // 血跡（V0.9.4）
       this.updateRifts(now); this.updateHails(now); this.updateNails(now);      // V0.9.5：砸地的衝擊波、釘雨、釘子追擊
       this.updateShocks(now); this.updateFields(now);      // V0.10.1：啟示的衝擊波、留在場上的神域
+      this.updateKisses(now); this.updatePits(now);        // V0.12：飛行中的飛吻、場上的深淵
       this.updateItems(now);
     }
     this.updateMatch(now);
@@ -885,7 +897,7 @@ class Room {
       stunned: now < p.stunUntil,
       frozen: !!p.fs || !!p.grabbedBy || !!p.dash || !!p.air || !!p.pn || !!p.pin || !!p.seq || !!p.nl || !!p.bh,      // V0.9.5：技能施放中、被釘子釘住；V0.11：連斬中
       flinch: now < p.flinchUntil ? CFG.FLINCH_MULT : 0,
-      eqMove: p.eq.moveMult * (p.buff ? p.buff.moveMult : 1) * (p.pm ? p.pm.moveMult : 1) * this.slowOf(p) * p.hg.moveMult * p.zsp * (p.gd ? this.brandMods(p).move : 1) * (p.ride ? p.ride.k.moveMult : 1),      // V0.9.5：「保存神域」的移動速度；V0.11：騎乘中
+      eqMove: p.eq.moveMult * (p.buff ? p.buff.moveMult : 1) * (p.pm ? p.pm.moveMult : 1) * this.slowOf(p) * p.hg.moveMult * p.zsp * (p.gd ? this.brandMods(p).move : 1) * (p.ride ? p.ride.k.moveMult : 1) * this.lureMove(p),      // V0.9.5：「保存神域」的移動速度；V0.11：騎乘中；V0.12：craving 的階段、奪取的加成
       holdMove: p.chold ? p.chold.k.holdMoveMult : (p.hw ? p.hw.k.chargeMoveMult : (p.bn ? p.bn.k.moveMult : (p.chan ? p.chan.k.moveMult : 1))),
       rush: p.od ? p.od.k.moveMult : 0                 // 超速進擊（V0.7.2）：舉盾、盾擊都不減速，改成基礎速度 × 這個倍率
     });
@@ -912,7 +924,8 @@ class Room {
     const s = p.chill * (p.dim ? 1 - p.dim.slow : 1) * (p.grip && this.time < p.grip.until ? 1 - p.grip.slow : 1) *
       (p.wt && this.time < p.wt.until ? Math.max(0.1, 1 - p.wt.slow * p.wt.n) : 1);
     const s2 = p.bsl || p.fsl ? s * this.brandSlow(p, this.time) : s;      // V0.10.1：啟示的減速、站在別人的神域裡
-    return p.bo && this.boss ? Math.max(1 - this.boss.cfg.slowMax, s2) : s2;
+    const s3 = p.abj || p.pitS || p.envd ? s2 * this.lureSlow(p, this.time) : s2;      // V0.12：卑賤之物、站在深淵裡、被奪取
+    return p.bo && this.boss ? Math.max(1 - this.boss.cfg.slowMax, s3) : s3;
   }
 
   skipInput(p, inp) {
@@ -928,7 +941,7 @@ class Room {
     p.bits = bits;
     this.noteEdges(p, prev, bits);
     if (!p.alive) return;
-    const locked = !!p.fs || !!p.grabbedBy || !!p.dash || !!p.air || !!p.pn || !!p.pin || !!p.seq || !!p.bh || now < p.landUntil;      // V0.9.5：技能施放中方向也鎖住；V0.11：連斬中
+    const locked = !!p.fs || !!p.grabbedBy || !!p.dash || !!p.air || !!p.pn || !!p.pin || !!p.seq || !!p.bh || !!p.charm || now < p.landUntil;      // V0.9.5：技能施放中方向也鎖住；V0.11：連斬中；V0.12：被魅惑
     if (p.chan && p.chan.kind === 'torrent') { p.chan.want = inp[2]; p.aimD = inp[3] || 0; }      // 噴出血流中（V0.9.4）：準心只是「想轉去哪」，實際的方向由伺服器慢慢轉（tickTorrent）
     else if (!locked) { p.aim = inp[2]; p.aimD = inp[3] || 0; }     // 抓取、衝刺、滯空與落地硬直期間鎖定方向
     const m = this.modsOf(p, now);
@@ -937,7 +950,9 @@ class Room {
 
   updatePlayer(p, now) {
     const map = this.map;
-    const stunned = now < p.stunUntil;
+    // --- V0.12：身上的魅惑、卑賤之物、俯首、奪取到期；香霧；被魅惑的人由伺服器帶著走向對方 ---
+    if (p.charm || p.abj || p.bow || p.envd || p.envy || p.hz || p.des || p.pitS) { this.tickLure(p, now); if (!p.alive) return; }
+    const stunned = now < p.stunUntil || !!p.charm;      // 被魅惑（V0.12）：不能操作，下面每一段都當成被暈眩處理
     const bits = p.bits;
 
     // --- 連擊中斷：太久沒有新的有效命中 ---
@@ -1020,7 +1035,7 @@ class Room {
           if (s.bash) this.bashHit(p, s);
           // V0.9.2：連段的每一段可以有自己的傷害倍率（dmg）和多打多遠（range）——拳腳的第三下踢擊
           // V0.9.5：「保存神域」的攻擊範圍也乘在近戰的距離上；chase = 這一次揮擊（被動 oath 的釘子追擊每一次出手只觸發一次）
-          else this.meleeArc(p, p.aim, (sw.range + (s.st.range || 0)) * p.hg.rangeMult * (p.gd ? this.brandMods(p).range : 1) + (p.pm ? p.pm.meleeRange : 0) + (ek ? ek.rangeAdd : 0), sw.arc + (s.st.arc || 0) + (ek ? ek.arcAdd : 0), s.hit, s.rw, (q, dir) => {
+          else this.meleeArc(p, p.aim, (sw.range + (s.st.range || 0)) * p.hg.rangeMult * (p.gd ? this.brandMods(p).range : 1) * this.lureReach(p) + (p.pm ? p.pm.meleeRange : 0) + (ek ? ek.rangeAdd : 0), sw.arc + (s.st.arc || 0) + (ek ? ek.arcAdd : 0), s.hit, s.rw, (q, dir) => {
             const before = q.hp + q.armor;
             this.damage(q, p, sw.damage * (s.st.dmg || 1) + (ek ? ek.damageAdd : 0), {
               kind: 'melee', w: s.w, dir, kb: sw.knockback * (s.st.kb || 1), stun: sw.stun + (s.st.stun || 0),
@@ -1147,6 +1162,7 @@ class Room {
     if (p.frz && w.type === 'gun') s *= p.frz.k.fireRate;
     if (p.gd) s *= this.brandMods(p).attackSpeed;       // V0.9.5：「保存神域」的攻擊速度
     if (p.zas !== 1) s *= p.zas;                         // V0.10：Boss 這個階段的攻擊速度
+    if (p.cvS) s *= this.lureMods(p).attackSpeed;        // V0.12：被動 craving 的普攻速度
     if (p.fu && p.chr.fury) s *= 1 + p.chr.fury.speed * p.fu.n;      // 暴君的脈搏（V0.9.4）：每層攻擊速度再快一點
     return s !== 1 ? w.cooldown / s : w.cooldown;
   }
@@ -1270,6 +1286,7 @@ class Room {
     p.x = a.x0 + (a.x1 - a.x0) * k; p.y = a.y0 + (a.y1 - a.y0) * k;
     if (k < 1) return;
     if (a.vault) { this.brandLand(p, a, now); return; }      // V0.9.5：高舉巨錘躍起的落地衝擊（server/brandmgr.js）
+    if (a.wrath) { this.wrathLand(p, a, now); return; }      // V0.12：躍起俯衝的落地（server/succubus.js）
     if (a.fly) {                                       // 角色的飛行（紅翼蝠王）：飛到了就落地，不造成傷害
       p.air = null; p.x = a.x1; p.y = a.y1; p.hFrom = this.tick; p.moving = false;
       p.lockUntil = Math.max(p.lockUntil, now + (a.recover || 0));
@@ -1663,6 +1680,7 @@ class Room {
     }
     if (p.ride && !k.mounted) this.dismount(p, now, 2);  // V0.11：騎乘中放的不是「騎著放」的技能——先下馬
     if (k.kind === 'behead') return this.startBehead(p, slot, k, now, ev);      // 連斬（V0.11，server/dullahan.js）
+    if (Lure.LURE_KINDS[k.kind]) return this.startLure(p, slot, k, now, ev);    // 魅魔的六種技能（V0.12，server/succubus.js）
     p.ccd[u] = now + k.cooldown;
     if (p.invulnUntil > now) p.invulnUntil = now;        // 一出招就失去重生無敵
     p.acc.wu.charskill = (p.acc.wu.charskill || 0) + 1;
@@ -1781,6 +1799,7 @@ class Room {
     p.lockUntil = Math.max(p.lockUntil, now + k.recover);
     p.acc.wu.charskill = (p.acc.wu.charskill || 0) + 1;
     if (k.kind === 'rite') { this.raiseAltar(p, h, now); return; }      // 莊嚴儀式（V0.9.1）：祭壇立起來（事件在 raiseAltar 裡）
+    if (Lure.LURE_KINDS[k.kind]) { this.lureRelease(p, h, now); return; }      // 粉紅慾望（V0.12）：香霧散出來
     if (CHARS.windKinds[k.kind]) { this.releaseWind(p, h, now); return; }      // 傾杯成河、苛政、環列儀仗（V0.9.4）：開始持續施放
     this.events.push(['cs', p.id, 1, 0, h.slot, uidOf(k, h.slot)]);
     this.throwSpear(p, k, now, h.slot);
@@ -2475,6 +2494,7 @@ class Room {
     if (!S || now - p.xPressT > CFG.SKILL_BUFFER) { p.xPressT = -1; return; }
     if (stunned || now < p.setAt - EPS) return;
     p.xPressT = -1;
+    if (!p.gi && !CHARS.setOpen(p.chr, p.cvS)) { this.events.push(['stl', p.id, S.lockStage]); return; }      // V0.12：第二套還鎖著（被動 craving 的階段不夠）
     p.gi = p.gi ? 0 : 1; p.setAt = now + S.swap;
     this.syncSkills(p);                                  // Q / E / C 換成另一套；冷卻記在技能上（共用冷卻的兩招是同一格），不會因為換了就好
     this.events.push(['st', p.id, p.gi]);
@@ -3295,6 +3315,7 @@ class Room {
     const shot = ++p.shotSeq;
     const rw = this.rewindTicks(p);
     const angles = [];
+    const far = this.lureReach(p), reach = w.range * far;      // V0.12：被動 craving 的攻擊範圍（槍的射程）
     for (let i = 0; i < w.pellets; i++) {
       const ang = p.aim + (Math.random() - 0.5) * spreadDeg * D2R;
       const id = this.nextBulletId++;
@@ -3302,7 +3323,7 @@ class Room {
       this.bullets.push({
         id, o: p.id, osid: p.sid, w: p.w, x: p.x, y: p.y,
         vx: Math.cos(ang) * w.bulletSpeed, vy: Math.sin(ang) * w.bulletSpeed,
-        ang, dist: 0, max: w.range, shot, rw, crit: focus
+        ang, dist: 0, max: reach, shot, rw, crit: focus
       });
       angles.push(id, Math.round(ang * 1000) / 1000);
     }
@@ -3310,7 +3331,9 @@ class Room {
     // 陰影（V0.8，巫妖）：延遲一小段時間從陰影的位置照同一個方向再射一發
     if (p.sh && p.sh.up && p.chr.shade) this.shadeQueue(p, { at: now + p.chr.shade.delay, t: 'shot', w: p.w, ang: p.aim });
     // ['shot', 射手, 武器, x, y, [子彈編號, 角度, ...], 1 = 瞄準眉心的必定暴擊彈、2 = 陰影射的（V0.8，x、y 是陰影的位置）]
-    if (focus) this.events.push(['shot', p.id, p.w, r1(p.x), r1(p.y), angles, 1]);
+    // 第 8 個（V0.12，有才送）：這一發的射程——比武器資料寫的遠的時候才送，瀏覽器照它讓子彈多飛一段
+    if (far !== 1) this.events.push(['shot', p.id, p.w, r1(p.x), r1(p.y), angles, focus ? 1 : 0, Math.round(reach)]);
+    else if (focus) this.events.push(['shot', p.id, p.w, r1(p.x), r1(p.y), angles, 1]);
     else this.events.push(['shot', p.id, p.w, r1(p.x), r1(p.y), angles]);
   }
 
@@ -3428,6 +3451,7 @@ class Room {
     if (a && a !== v && a.buff && !o.pure) mult *= a.buff.dealt;          //                 造成的傷害倍率
     if (a && a !== v && a.wt && !o.pure && now < a.wt.until) mult *= Math.max(0.1, 1 - a.wt.dealt * a.wt.n);     // 攻擊者身上的凋零（V0.9.1）：造成的傷害降低
     if (a && a !== v && a.gd > 0 && !o.pure) mult *= this.brandMods(a).damage;                                    // 攻擊者的「保存神域」（V0.9.5）：造成的傷害提高
+    if (a && a !== v && !o.pure && (a.cvS || a.envy || a.envd || v.bow)) mult *= this.lureDealt(a, v, now);      // V0.12：craving 的階段、奪取的加成與削弱、對方身上的「俯首」
     if (v.vow && !o.pure) mult *= v.vow.k.taken;                                                                  // 受害者的「誓約」（V0.10.1）：受到的傷害降低
     if (a && a !== v && !o.pure && (a.chr.fury || a.hv > 0)) mult *= this.dealtMult(a);      // V0.9.4：暴君的脈搏的固定加成、血稅的層數
     const aloft = this.aloft(v);                                                              //         升空中：受到的傷害打折，不會被擊退、暈眩
@@ -3489,6 +3513,9 @@ class Room {
     if (v.ud || v.chr.undying) this.undyingGuard(v, now);      // V0.9.4：不墜王座——生命掉到門檻以下就進入「不會死」的狀態，狀態中生命最少剩 1
     if (v.hp <= 0 && (v.chr.laststand || now < v.lsUntil)) this.lastStandGuard(v, now);      // V0.10.1：被動「保存神域的宣告」——致命傷害時不會死、自動展開神域，神域結束以前生命最少剩 1
     const took = hp0 - v.hp + absorbed + ovAbs;                // 這一下實際造成多少（扣掉的生命 + 護甲和護盾吸收的）
+    // V0.12：被魅惑的人受到的傷害，一部分轉成魅惑他的人的生命；武器的 hitHeal（暴食的渴望）真的打到人就回復
+    if (v.charm && v.charm.leech > 0 && took > 0) this.charmLeech(v, took, now);
+    if (a && a !== v && a.alive && took > 0 && o.kind === 'bullet' && WEAPONS[o.w] && WEAPONS[o.w].hitHeal) this.hitHeal(a, v, WEAPONS[o.w].hitHeal);
     // 攻擊者的被動（血之歡喜）：實際造成的傷害（扣掉的生命 + 被護甲吸收的）累積成層數
     if (a && a !== v && a.bf && a.alive && took > 0) this.feed(a, took);
     // 吸血：被動的增益（優雅的晚宴）加上手上近戰武器自己的（利爪）。每造成 1 點傷害回復 leech 點生命，零頭留著湊下一點；滿血時不累積
@@ -3544,6 +3571,8 @@ class Room {
       if (O && a.ov > 0 && O.bleedDps > 0 && v.hp > 0 && (o.kind === 'melee' || o.kind === 'bullet') && !WEAPONS[o.w].proj) this.applyBleed(v, a, O, now);
     }
     if (dealt > 0 && this.anyHarvest) this.leaveStain(v, dealt, now);
+    // V0.12：攻擊者的被動 abject（自我卑賤化）——真的打到人的那一下（持續傷害的每一跳不算）有機率施加「卑賤之物」
+    if (dealt > 0 && a && a !== v && a.chr.abject && v.hp > 0 && !o.nocombo) this.tryAbject(v, a, now);
     // V0.10.1：攻擊者的被動 relic（約定之錘）升到會刻標記的那一階——巨錘（有 slam 的近戰武器和它的衝擊波、技能裡的每一錘 o.hammer）真的打到人，就刻上「釘的標記」。
     //          排在釘子追擊前面：這一下觸發的追擊就吃得到標記的加成
     if (dealt > 0 && a && a !== v && a.pv > 0 && v.hp > 0 && (o.hammer || (o.kind === 'melee' && WEAPONS[o.w] && WEAPONS[o.w].slam)) && this.relicMods(a).mark) this.nailMark(v, a, now);
@@ -3582,6 +3611,7 @@ class Room {
     if (v.chan) this.endChan(v, now, 1);
     this.clearMonarch(v, true);
     if (v.thrall) this.thrallEnd(v);
+    this.lureClear(v);                                   // V0.12：階段、魅惑、身上的狀態清掉（死亡後重置）
     if (v.ride) this.dismount(v, now, 4);                // V0.11：騎乘、連斬結束，破防清掉
     if (v.bh) this.endBehead(v, now, 1);
     v.gbUntil = 0;
@@ -3619,6 +3649,7 @@ class Room {
       if (a.alive && a.chr.devour) this.devourKill(a, v, now);      // 擊殺者的被動：把對方吃掉
       if (a.alive && a.chr.harvest && a.chr.harvest.kill > 0) this.addHarvest(a, a.chr.harvest.kill, 2, v.x, v.y);      // 血稅（V0.9.4）：擊殺直接多幾層
       if (a.alive && a.chr.domain && a.chr.domain.kill > 0) this.brandGain(a, a.chr.domain.kill, 2);      // 擊殺者的被動 domain（V0.9.5）：多一層「保存神域」
+      if (a.chr.craving && o.act && !v.zb) this.lureKill(a);      // 擊殺者的被動 craving（V0.12）：用主動技能擊殺才算，喪屍、召喚物、小怪不算
     }
     // 掉落：一個彈藥包（V0.7 起武器跟著角色走，不會掉）
     if (IT.dropOnDeath.ammo && !v.zb && this.pickups !== false && this.pickups !== 'melee' && this.mode.guns !== false) {
@@ -3868,6 +3899,14 @@ class Room {
         const kq = this.byId.get(e[1]);
         return !kq || this.near(p, kq.x, kq.y, R);
       }
+      // ---- V0.12（魅魔）：crv / chm / chx / abj / bow / dsr / lch 是以玩家為中心的事件，走最下面那一條 ----
+      case 'stl': return e[1] === p.id;                   // 第二套技能組還鎖著：只通知本人
+      case 'kis': case 'pit': return e[1] === p.id || e[6] === p.id || this.near(p, e[3], e[4], R + 100);      // 飛吻、深淵：以位置為準
+      case 'env': case 'dsx': {                           // 奪取（施放者、目標）、慾望滿了（目標、施放者）：兩邊和附近的人
+        if (e[1] === p.id || e[2] === p.id) return true;
+        const eq = this.byId.get(e[1]);
+        return !eq || this.near(p, eq.x, eq.y, R);
+      }
       case 'mk': case 'mkx': {                            // 刻下、引爆咒印：被刻的人、刻的人、附近的人
         if (e[1] === p.id || e[2] === p.id) return true;
         const mq = this.byId.get(e[1]);
@@ -3927,6 +3966,10 @@ class Room {
     const bdm = this.boss ? this.boss.board(now) : undefined;
     const hideDist = THROWABLES.flash.hideDist;
     let items = null, smokes = null, fogs = null, frosts = null, zones = null, links = null, mists = null, stains = null;
+    // V0.12：sx = 每個人身上魅魔這一類的狀態位元（旗標和角色狀態那一欄都用完了，另外列；只列不是 0 的人）、ab = 場上的深淵
+    let sx = null;
+    for (const q of pl) { const lb = this.lureBits(q); if (lb) (sx || (sx = [])).push([q.id, lb]); }
+    const ab = this.pits.length ? this.pitList(now) : null;
 
     for (const p of pl) {
       if (!p.socket) continue;
@@ -3982,8 +4025,8 @@ class Room {
       if (this.mode.skills !== false && CHARS.hasWeaponSkills(p.chr)) msg.me.cdu = p.ccd.map(t => Math.max(0, r2(t - now)));
       // 食人巫術：mh 現在的生命上限（無止境的飢餓會提高）、dk 這一條命吃掉幾個人（等級在快照那一列的角色狀態裡）
       if (p.chr.devour) { msg.me.mh = p.maxHp; msg.me.dk = p.dk; }
-      const slow = this.slowOf(p);
-      if (slow < 1) msg.me.cm = r2(slow);                         // 站在別人的寒氣裡、被窸窣罩住（V0.8）：移動速度倍率（移動預測要用）
+      const slow = this.slowOf(p) * this.lureMove(p);             // V0.12：連加速（craving 的階段、奪取的加成）也算在裡面，不是 1 就送
+      if (slow !== 1) msg.me.cm = Math.round(slow * 1000) / 1000;                         // 站在別人的寒氣裡、被窸窣罩住（V0.8）：移動速度倍率（移動預測要用）
       // V0.8（巫妖）：vc 附屬技能（V）的冷卻；sr 陰影還要幾秒重新凝聚（0 = 陰影在）、sh 陰影還剩多少生命；
       //               dm 自己的視野變暗 [還剩幾秒, 看得到多遠]；fe 自己混亂還剩幾秒
       if (p.chr.aux && this.mode.skills !== false) msg.me.vc = Math.max(0, r2(p.ccd[p.chr.aux.cdUid] - now));
@@ -4053,6 +4096,9 @@ class Room {
       if (p.stVer !== this.stVer) { msg.bs = stains || (stains = this.stains.map(s => [s.id, s.x, s.y, r1(s.until - now), s.o])); p.stVer = this.stVer; }
       // V0.10.1：場上的神域（很少、很小，有就每一次都送）：[主人, x, y, 半徑, 還剩幾秒]——中途走進視野的人靠它補畫
       if (this.fields.length) msg.gf = this.fields.map(f => [f.o, r1(f.x), r1(f.y), Math.round(f.r), r2(f.until - now)]);
+      this.lureMe(p, msg.me, now);                                // V0.12：cv / cz / aj / bw / ed / eb / hz / ds
+      if (sx) msg.sx = sx;
+      if (ab) msg.ab = ab;
       p.socket.emit('s', msg);
     }
   }
@@ -4146,6 +4192,8 @@ class Room {
       case 'relic': case 'nmark': case 'laststand': case 'bslow': this.debugBrand(p, d); break;
       // ---- V0.11（杜拉罕）：ride / gbreak，說明在 server/dullahan.js 的 debugRider ----
       case 'ride': case 'gbreak': this.debugRider(p, d); break;
+      // ---- V0.12（魅魔）：lure，說明在 server/succubus.js 的 debugLure ----
+      case 'lure': this.debugLure(p, d); break;
       case 'armor': if (Number.isFinite(d.v)) p.armor = d.v; break;
       case 'noinvuln': p.invulnUntil = 0; break;
       case 'cd0': p.cd = zeroCd(); p.ccd = this.zeroCcd(p); p.fcd = 0; p.thrNext = 0; p.grabImmuneUntil = 0; p.udAt = 0; break;
@@ -4186,6 +4234,7 @@ class Room {
         if (this.stains.some(s => s.o === p.id)) { this.stains = this.stains.filter(s => s.o !== p.id); this.stVer++; }
         this.brandClear(p); this.brandSpawn(p);           // V0.9.5：自己放的釘雨、衝擊波、釘子收掉；兩個被動回到剛出生的層數
         this.clearRider(p);                               // V0.11：下馬、連斬、破防
+        this.lureReset(p);                                // V0.12：自己的飛吻、深淵、香霧收掉；階段回到剛出生、身上的魅惑等狀態清掉
         if (this.brood) for (const z of this.brood.pool) if (z.alive && z.mo === p.id) this.brood.crumble(z, 0);
         if (p.gi) { p.gi = 0; this.syncSkills(p); }
         p.sh = p.chr.shade && p.alive ? this.newShade(p) : null;
@@ -4334,7 +4383,9 @@ class Room {
       // V0.9.5（品牌經理）：gd、ob、chase、nl、seq、vault、hails、rifts、nails
       ...this.debugBrandState(p),
       // V0.11（杜拉罕）：ride、gbreak、bh、moving
-      ...this.debugRiderState(p)
+      ...this.debugRiderState(p),
+      // V0.12（魅魔）：cvK、cvS、charm、abj、bow、envd、envy、hz、des、kisses、pits
+      ...this.debugLureState(p)
     };
   }
 }
@@ -4345,5 +4396,7 @@ Monarch.install(Room, { EPS, DASH_STEP, angDiff, normAngle, r1, r2, uidOf, skill
 Brand.install(Room, { EPS, DASH_STEP, angDiff, normAngle, r1, r2, uidOf, cdKey, skillW, charW });
 // V0.11：把 server/dullahan.js 的函式加到 Room.prototype 上（杜拉罕這一類角色的騎乘、衝撞、連斬）
 Rider.install(Room, { EPS, r1, r2, uidOf, skillW, charW });
+// V0.12：把 server/succubus.js 的函式加到 Room.prototype 上（魅魔這一類角色的階段、魅惑、六種技能）
+Lure.install(Room, { EPS, r1, r2, uidOf, cdKey, skillW });
 
 module.exports = { Room, STATE, KIND };

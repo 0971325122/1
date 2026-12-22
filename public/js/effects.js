@@ -1452,6 +1452,7 @@ FX.crack(x, y);
       b.st = !!W.stream;                                   // 血流（夜宴，V0.7.1）：畫成一串血珠，沿路滴血
       b.rn = !!W.rune; b.dk = !!dark; b.gl = (Math.random() * 10) | 0;      // 咒言（卷軸，V0.8）：畫成一串發光的符文
       b.bo = !!W.bolt;                                     // 雷球（法術，V0.9.1）：青色的核、紅青兩色的雷纏著、拖著青光
+      b.mw = !!W.maw;                                      // 巨口（暴食的渴望，V0.12）：一張張合的暗紫色大嘴，畫在 public/js/allure.js
       b.sr = !!W.spear; b.pc = !!W.pierce; b.pk = !!W.proj;      // 血矛（V0.9.4）：畫成一支矛；貫穿的不會碰到人就消失；pk = 技能射出去的長槍（細一點、亮一點）
       return b;
     },
@@ -1553,6 +1554,7 @@ FX.crack(x, y);
           if (PA.WEAPONS[b.w].sniper) trail(b.sx, b.sy, nx, ny);
           if (b.sr && seen(nx, ny)) FX.spearShatter(nx, ny, Math.atan2(b.uy, b.ux), b.pk);      // 血矛飛到底或撞牆：碎成一把血晶
           if (b.bo) { boltEnd.push([b.id, b.w]); if (boltEnd.length > 12) boltEnd.shift(); }      // 食腐者之王的法術：等伺服器的命中事件
+          if (b.mw && PA.Allure && (hit || b.dist >= b.max - 0.5)) PA.Allure.mawEnd(nx, ny, hit ? 0 : 2);      // 巨口（V0.12）撞到牆：咬一口；飛到底：散掉（咬到人的那一口在命中事件）
           bN--; bullets[i] = bullets[bN]; bullets[bN] = b;
         }
       }
@@ -1732,6 +1734,7 @@ FX.crack(x, y);
           continue;
         }
         if (b.bo) { if (PA.Requiem) PA.Requiem.bolt(g, b); continue; }      // 食腐者之王的法術：一顆骷髏拖著殘魂
+        if (b.mw && PA.Allure) { PA.Allure.maw(g, b); continue; }           // 暴食的渴望（V0.12）：長滿利齒的巨口
         if (b.sr) {                                        // 血矛（V0.9.4）：暗紅的矛身、一截發亮的矛尖、尖端一點白，後面拖一道淡淡的血光
           var sl = Math.min(b.pk ? 11 : 17, b.dist - 6); if (sl < 2) sl = 2;
           g.globalAlpha = 0.45; g.fillStyle = CRIMSON[4]; pline(g, b.x - b.ux * (sl + 7), b.y - b.uy * (sl + 7), b.x - b.ux * sl, b.y - b.uy * sl);

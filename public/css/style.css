@@ -370,3 +370,80 @@ button.ghost:hover:not(:disabled) { background: #2b2e3a; color: var(--text); }
 
 /* V0.11（杜拉罕）：騎乘（X）那一格——騎著的時候是幽藍的框，不是蓄力中的紅框 */
 #hud-mount.held .skill-icon { border-color: #5fb4ff; box-shadow: 0 0 0 2px #5fb4ff; }
+
+/* ---------- V0.12（魅魔這一類）----------
+   被動 craving 的階段面板：第一行是層名、一階一顆菱形（亮了 = 到了那一階）、右邊大大的羅馬數字 = 現在第幾階段；
+   細的那條是往下一階的進度；下面一排：離下一階還差幾人、被動 noble 生效後的狀態（金色）、奪取的加成（墨綠）；最後一行是這一階的效果。
+   升階時整塊閃幾下（.up），最高階（.top）數字變金色。 */
+#hud-crave { margin-bottom: calc(var(--u) * 0.55); padding-bottom: calc(var(--u) * 0.5); border-bottom: 2px dashed var(--line); }
+#hud-crave .row { flex-wrap: nowrap; white-space: nowrap; align-items: center; }
+#hud-crave .lbl { margin-right: 0.4em; flex: none; color: #ff9ccf; }
+#hud-crave-icon { width: calc(var(--u) * 1.1); height: calc(var(--u) * 1.1); image-rendering: pixelated; margin-right: 0.3em; flex: none; }
+#hud-crave-pips { display: flex; gap: 0.22em; }
+#hud-crave-pips i { width: calc(var(--u) * 0.62); height: calc(var(--u) * 0.62); border: 1px solid var(--line); background: transparent; transform: rotate(45deg); margin: 0 0.12em; }
+#hud-crave-pips i.on { background: #ff6fb5; border-color: #ffd0e6; box-shadow: 0 0 calc(var(--u) * 0.35) #ff6fb5; }
+#hud-crave.s2 #hud-crave-pips i.on { background: #c85cff; border-color: #ecd0ff; box-shadow: 0 0 calc(var(--u) * 0.35) #c85cff; }
+#hud-crave.s3 #hud-crave-pips i.on { background: #f2c037; border-color: #fff6d0; box-shadow: 0 0 calc(var(--u) * 0.4) #f2c037; }
+#hud-crave-stage { margin-left: auto; padding-left: 0.4em; font-size: calc(var(--u) * 1.6); line-height: 1; color: #ffd0e6; text-shadow: 0 0 calc(var(--u) * 0.4) #ff6fb5, 2px 2px 0 var(--ink); }
+#hud-crave.s2 #hud-crave-stage { color: #ecd0ff; text-shadow: 0 0 calc(var(--u) * 0.4) #c85cff, 2px 2px 0 var(--ink); }
+#hud-crave.top #hud-crave-stage { color: #ffe9a0; text-shadow: 0 0 calc(var(--u) * 0.5) #f2c037, 2px 2px 0 var(--ink); }
+#hud-crave .bar { margin-top: calc(var(--u) * 0.3); }
+#hud-crave-bar { background: linear-gradient(90deg, #b0306a, #ff6fb5); width: 0; }
+#hud-crave.top #hud-crave-bar { background: linear-gradient(90deg, #b8860b, #f2c037); }
+#hud-crave-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25em 0.4em; margin-top: calc(var(--u) * 0.35); font-size: calc(var(--u) * 0.7); line-height: 1.25; }
+#hud-crave-next { font-style: normal; color: #ffb3d9; white-space: nowrap; margin-right: auto; }
+#hud-crave.top #hud-crave-next { color: #ffe9a0; }
+#hud-crave-chips span { display: none; padding: 0 0.4em; border: 1px solid var(--ink); white-space: nowrap; font-weight: 700; }
+#hud-crave-chips span.on { display: inline-block; }
+#hud-crave-noble { color: #14121c; background: #f2c037; box-shadow: 0 0 calc(var(--u) * 0.35) rgba(242, 192, 55, 0.7); }
+#hud-crave-envy { color: #d9ffe9; background: #1f6b4a; }
+#hud-crave-note { margin-top: calc(var(--u) * 0.3); font-size: calc(var(--u) * 0.66); line-height: 1.35; color: #cbbcc8; font-weight: normal; white-space: normal; }
+#hud-crave.up { animation: crave-up 0.3s steps(2) 6; }
+@keyframes crave-up { 0% { filter: brightness(1); } 50% { filter: brightness(2.1); background: rgba(255, 111, 181, 0.35); } 100% { filter: brightness(1); } }
+/* 任何角色都可能有的狀態（被魅惑、慾望、卑賤之物、俯首、被奪取）：身上有的時候才出現，一種一行——名字、效果、右邊是還剩幾秒 */
+#hud-lure { margin-bottom: calc(var(--u) * 0.55); padding-bottom: calc(var(--u) * 0.45); border-bottom: 2px dashed var(--line); }
+#hud-lure .row { flex-wrap: nowrap; white-space: nowrap; align-items: baseline; font-size: calc(var(--u) * 0.78); line-height: 1.4; }
+#hud-lure .lbl { font-size: inherit; font-weight: 700; flex: none; margin-right: 0.5em; color: #ff9ccf; }
+#hud-lure .more { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 0.9em; font-weight: normal; color: var(--dim); }
+#hud-lure b { margin-left: auto; padding-left: 0.5em; flex: none; color: #ffd0e6; }
+#hud-lure .row.cz { margin: 0 calc(var(--u) * -0.3) 0.15em; padding: 0.05em calc(var(--u) * 0.3); background: rgba(255, 111, 181, 0.28); outline: 1px solid #ff6fb5; animation: blink 0.6s steps(2) infinite; }
+#hud-lure .row.cz .lbl { color: #fff; font-size: 1.15em; }
+#hud-lure .row.cz .more { color: #ffd0e6; }
+#hud-lure .row.cz b { color: #fff; }
+#hud-lure .row.aj .lbl { color: #e8608f; }
+#hud-lure .row.bw .lbl { color: #e0b84a; }
+#hud-lure .row.ed .lbl { color: #5fd49a; }
+/* 升階的大提示（HUD.stageUp）：畫面中上方，上下兩道線是這個被動的顏色（--sc，hud.js 設）。第一行層名・第幾階段，第二行這一階的效果，第三行（金色）獲得的狀態 */
+#hud-stageup { --sc: #ff6fb5; left: 50%; top: max(12%, calc(var(--u) * 5)); transform: translateX(-50%) scale(0.7); opacity: 0; pointer-events: none; text-align: center; width: max-content; max-width: 92vw;
+  padding: calc(var(--u) * 0.5) calc(var(--u) * 2.8); background: linear-gradient(90deg, rgba(22, 10, 20, 0), rgba(22, 10, 20, 0.93) 16%, rgba(22, 10, 20, 0.93) 84%, rgba(22, 10, 20, 0));
+  border-top: 3px solid var(--sc); border-bottom: 3px solid var(--sc); border-image: linear-gradient(90deg, rgba(255, 255, 255, 0), var(--sc) 20%, #fff 50%, var(--sc) 80%, rgba(255, 255, 255, 0)) 1;
+  transition: opacity 0.18s linear, transform 0.22s cubic-bezier(0.2, 1.6, 0.4, 1); z-index: 2; }
+#hud-stageup.show { opacity: 1; transform: translateX(-50%) scale(1); }
+#hud-stageup .ttl { font-size: calc(var(--u) * 2); letter-spacing: 0.12em; white-space: nowrap; color: #ffe3f1; text-shadow: 0 0 calc(var(--u) * 0.8) var(--sc), 0 0 calc(var(--u) * 0.3) var(--sc), 2px 2px 0 #0c0a10; }
+#hud-stageup.show .ttl { animation: banner-pulse 0.5s steps(4) 5; }
+#hud-stageup .fx { margin-top: 0.25em; font-size: calc(var(--u) * 0.95); line-height: 1.45; color: var(--text); white-space: normal; text-shadow: 1px 1px 0 #0c0a10; }
+#hud-stageup .got { margin-top: 0.3em; font-size: calc(var(--u) * 1.25); letter-spacing: 0.1em; color: #f2c037; text-shadow: 0 0 calc(var(--u) * 0.6) rgba(242, 192, 55, 0.8), 2px 2px 0 #0c0a10; }
+#hud-stageup .got:empty, #hud-stageup .fx:empty { display: none; }
+#hud.bossmode #hud-stageup { top: calc(var(--u) * 8.2); }
+/* 升階幾乎都跟擊倒的提示同時出現：大提示在的時候，一般的提示（#hud-toast）往下讓，兩個不會疊在一起 */
+#hud-stageup.show ~ #hud-toast { top: 31%; }
+#hud.bossmode #hud-stageup.show ~ #hud-toast { top: 38%; }
+@media (max-width: 760px), (max-height: 520px) {
+  #hud-stageup { padding: calc(var(--u) * 0.35) calc(var(--u) * 1.6); }
+  #hud-stageup .ttl { font-size: calc(var(--u) * 1.45); letter-spacing: 0.06em; }
+  #hud-stageup .fx { font-size: calc(var(--u) * 0.85); }
+  #hud-stageup .got { font-size: calc(var(--u) * 1.05); }
+}
+/* 被魅惑：技能列整排（連投擲物）變灰、粉紅的框——什麼都不能按 */
+/* （:not(#_) 只是把優先度墊到跟混亂的 .mute 那一條一樣高：被魅惑的時候兩個 class 都在，粉紅的框要蓋過紫色的） */
+#hud-skills.charm .skill:not(#_):not(#_) .skill-icon { border-color: #ff6fb5; box-shadow: 0 0 0 2px #ff6fb5; }
+#hud-skills.charm .skill:not(#_):not(#_) .skill-icon canvas { opacity: 0.3; filter: grayscale(1); }
+#hud-skills.charm .skill .skill-text { color: var(--dim); }
+/* 第二套技能組還鎖著（sets.lockStage）：X 那一格畫第二套的圖示、變暗、中間一個鎖，下面寫第幾階段解鎖；解鎖的那一刻閃幾下（.up） */
+#hud-set.locked .skill-icon { border-color: var(--line); }
+#hud-set.locked .skill-icon canvas { opacity: 0.3; filter: grayscale(1); }
+#hud-set.locked .skill-icon > b { align-items: center; justify-content: center; padding: 0; font-size: calc(var(--u) * 1.15); }
+#hud-set.locked .skill-text { color: #ff9ccf; }
+#hud-set.up .skill-icon { animation: crave-up 0.3s steps(2) 6; }
+/* 要升階才能用的武器（stageLocks）：武器欄下面多一行寫哪一格、第幾階段解鎖 */
+#hud-slot-lock { margin-top: calc(var(--u) * 0.3); font-size: calc(var(--u) * 0.68); font-weight: normal; color: #ff9ccf; white-space: nowrap; }

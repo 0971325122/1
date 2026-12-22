@@ -310,7 +310,9 @@
     v.launchT = t; v.launchDur = 0.46;
     if (!p || ctx.quiet) return;
     FX().dust(p.x, p.y + 4, 6, 50);
-    if (e[1] === ctx.me) ctx.HUD.toast('被 ' + ctx.nameOf(e[4]) + ' 撞飛！暈眩 ' + e[2] + ' 秒', '#ff6b70');
+    // V0.12：魅魔的「暴怒的粉碎」也送這個事件（砸地擊飛，不是被馬撞）——看對方是不是會騎乘的角色來決定用哪個字
+    var ac = ctx.charOfId ? ctx.charOfId(e[4]) : null, word = !ac || ac.mount ? '撞飛' : '擊飛';
+    if (e[1] === ctx.me) ctx.HUD.toast('被 ' + ctx.nameOf(e[4]) + ' ' + word + '！暈眩 ' + e[2] + ' 秒', '#ff6b70');
   }
   // ['gk', 被破防的人, 幾秒, 誰撞的]
   function onGuardBreak(e, t, ctx) {
