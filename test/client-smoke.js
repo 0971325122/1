@@ -349,6 +349,7 @@ function makePage(opts) {
       }
     },
     secs(s, each) { P.run(Math.round(s * 60), each); },
+    skew(ms) { now += ms; },               // 假裝這段程式真的花了這麼久（量「慢的裝置會不會卡住」用）
     text(id) { const el = $(id); return el ? el.textContent.replace(/\s+/g, ' ').trim() : '(沒有 #' + id + ')'; },
     click(el) { if (!el) throw new Error('找不到要按的元件'); el.dispatchEvent(makeEvent('click', {})); },
     key(type, code) { win.dispatchEvent(makeEvent(type, { code, key: code })); },
@@ -952,6 +953,39 @@ function runBrand2() {
   return P;
 }
 
+// ====================================================================== 食腐者之王的 64×64 角色圖：動作接得上、慢的裝置上第一次看到也不會卡住
+function runKing() {
+  console.log('\n── 食腐者之王（64×64 的角色圖）：每個動作的影格、第一次看到時一幀算幾格 ──');
+  const before = errors.length, err = () => (errors[before] || '').split('\n')[0], P = makePage({ seed: SEED + 7 }), PA = P.PA, Net = PA.Net, C = PA.Carrion, CH = PA.CHARACTERS;
+  P.run(5);
+  // 假裝在慢十倍的裝置上：算一格要 14 毫秒（電腦大約 1.4 毫秒）
+  let made = 0; const f0 = C.frame, seen = {}; C.frame = function () { made++; P.skew(14); return f0.apply(C, arguments); };
+  P.$('join-form').dispatchEvent(makeEvent('submit', {}));
+  P.run(40);
+  if (!Net.joined) { check('食腐者之王：加入單機對戰', false, err()); return P; }
+  calm(P, true); P.mouseMove(900, 360); P.secs(0.6); openSpot(P); P.secs(0.3);
+  const sheet = PA.Sprites.char(0, CH.get('carrion').idx), draw = sheet.frame;
+  const actOf = (p) => Object.keys(C.ACTS).find((a) => p >= C.ACTS[a].at && p < C.ACTS[a].at + C.ACTS[a].n);
+  sheet.frame = function (d, p) { seen[actOf(p)] = (seen[actOf(p)] || new Set()).add(p); return draw.apply(sheet, arguments); };
+  P.dbg({ cmd: 'char', id: 'carrion' }); P.dbg({ cmd: 'kit', w: null }); P.dbg({ cmd: 'reset' });
+  const m = P.me(), room = PA.SOLO.server.room; let per = 0, sum = 0, n = 0;
+  const go = (sec, each) => P.run(Math.round(sec * 60), (i) => { keepAlive(P); if (each) each(i); if (n++) { per = Math.max(per, made); sum += made; } made = 0; });
+  made = 0; go(3); go(1.5, (i) => P.mouseMove(640 + Math.cos(i / 6) * 300, 360 + Math.sin(i / 6) * 300));      // 站著、快速轉圈
+  P.key('keydown', 'KeyD'); go(2.8); P.key('keyup', 'KeyD'); go(1);
+  P.mouseDown(0); go(1.5); P.key('keydown', 'KeyA'); go(2.4); P.key('keyup', 'KeyA'); P.mouseUp(0); go(1);
+  const cast = (k, sec) => { P.dbg({ cmd: 'cd0' }); P.key('keydown', k); go(0.1); P.key('keyup', k); go(sec); };
+  cast('KeyQ', 4.8); cast('KeyE', 1.6); cast('KeyC', 2);
+  check('每一個動作都播得到：站、走、起步、停下、普攻、邊走邊打、舉杖、蓄力、三個技能', ['IDLE', 'MOVE', 'START', 'STOP', 'BOLT', 'BOLT_MOVE', 'RISE', 'WIND', 'RITE', 'BLIGHT', 'DOOM'].every((a) => seen[a]) && errors.length === before,
+    err() || Object.keys(seen).map((a) => a + ' ' + seen[a].size + '/' + C.ACTS[a].n).join('、'));
+  check('站著、移動、蓄力的影格全部輪得到（沒有漏掉的格子）', ['IDLE', 'MOVE', 'WIND'].every((a) => seen[a] && seen[a].size === C.ACTS[a].n), ['IDLE', 'MOVE', 'WIND'].map((a) => a + ' ' + (seen[a] ? seen[a].size : 0)).join('、'));
+  m.hp = 1; P.dbg({ cmd: 'tp', x: m.x, y: m.y }); m.invulnUntil = 0;
+  room.damage(m, P.bots()[0], 9999, { kind: 'melee', w: 0, dir: 0, kb: 0, stun: 0, x: m.x, y: m.y, nocrit: true }); const died = !m.alive;
+  P.run(120, () => { per = Math.max(per, made); sum += made; n++; made = 0; });
+  check('慢十倍的裝置（一格 14 毫秒）：任何一幀最多算三格（死掉的那一刻要多算屍體），平均每幀不到 0.2 格——不會為了一張圖停住（整套 ' + C.POSES * 8 + ' 格一次算完要十幾秒）', died && per <= 3 && sum / n < 0.2, '最多 ' + per + ' 格、平均 ' + (sum / n).toFixed(2) + ' 格（' + n + ' 幀一共算了 ' + sum + ' 格，頂著用的 ' + sheet.stat.near + ' 次）');
+  check('食腐者之王這一段全程沒有出錯', errors.length === before, err());
+  return P;
+}
+
 // ====================================================================== V0.10：Boss 模式——大廳選 Boss、血條、降臨到結算
 function runBoss(id) {
   const errs0 = errors.length, P = makePage({ seed: SEED + 3 }), PA = P.PA, Net = PA.Net, c = PA.CHARACTERS.get(id);
@@ -1006,6 +1040,7 @@ try { runDesktop(); } catch (e) { fail('測試流程中斷（電腦）：' + (e.
 try { runTouch(); } catch (e) { fail('測試流程中斷（觸控）：' + (e.stack || e.message)); }
 try { runBrand(); } catch (e) { fail('測試流程中斷（品牌經理）：' + (e.stack || e.message)); }
 try { runBrand2(); } catch (e) { fail('測試流程中斷（品牌經理第二套）：' + (e.stack || e.message)); }
+try { runKing(); } catch (e) { fail('測試流程中斷（食腐者之王）：' + (e.stack || e.message)); }
 for (const id of ['boss_sovereign', 'boss_brandmgr']) try { runBoss(id); } catch (e) { fail('測試流程中斷（Boss 模式）：' + (e.stack || e.message)); }
 
 console.log('');

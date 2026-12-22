@@ -39,7 +39,7 @@
  *             float true = 離地漂浮移動（沒有腳步，整個人浮在半空中上下晃，影子留在地上）
  *     V0.9（喪屍）：head 'rot' = 腐爛的頭（皮膚是 skin、殘留的頭髮是 hair、眼睛的光是 accent 的顏色，嘴邊沾血）、
  *             rags true = 破爛的衣服（外套上一個個破洞、血跡）、reach true = 兩手往前伸（喪屍的姿勢）
- *     食腐者之王：head 'veil' + tall true = 用 48×48 的俯視角色圖（public/js/carrion.js）：黑色長髮像簾子一樣從頭頂垂下來蓋住整張臉、
+ *     食腐者之王：head 'veil' + tall true = 用 64×64 的俯視角色圖（public/js/carrion.js）：黑色長髮像簾子一樣從頭頂垂下來蓋住整張臉、
  *             一層一層垂落的長袍、下襬化成霧、背後伸出枯枝一樣的細絲、右手的黑杖（杖頂的魂火由畫面即時畫）。
  *             coat 長袍、hair 長髮、skin 骨冠和手、accent 魂火和霧、lining 細絲和杖的顏色；
  *             souls true = 身邊有亡魂的輪廓浮現又消散、走過的地面短暫枯萎（畫面特效，public/js/requiem.js）；
@@ -1036,7 +1036,7 @@
       weapons: ['plague'],                               // 法術：拖著殘魂的骷髏，打中後蔓延到附近的敵人（數值在 shared/weapons.js）
       phase: true,                                       // 漂浮移動，可以穿過牆和掩體
       look: {
-        head: 'veil', tall: true, float: true, souls: true,      // 48×48 的俯視角色圖（public/js/carrion.js）；身邊有亡魂浮現、走過的地面枯萎（public/js/requiem.js）
+        head: 'veil', tall: true, float: true, souls: true,      // 64×64 的俯視角色圖（public/js/carrion.js）；身邊有亡魂浮現、走過的地面枯萎（public/js/requiem.js）
         coat: '#3a4a44', hair: '#0d1211',                // 層層的長袍（近黑的墨綠）、長髮
         skin: '#cfc8b2',                                 // 骨冠、枯瘦的手（骨白）
         accent: '#9fb3a2', lining: '#56655c',            // 魂火、下襬的霧（灰綠）；背後的細絲、杖（枯枝）

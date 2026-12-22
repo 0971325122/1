@@ -55,7 +55,7 @@
   // 體型大的角色（溫迪戈）：血條、名字、暈眩的星星要往上抬幾個像素（圖是 24×24 抬 4、32×32 抬 8）
   // 離地漂浮的角色（V0.8 巫妖）再往上抬 3 個像素
   // 高個子角色（V0.9.2 加入；V0.9.3 改成俯視，48×48 的圖、玩家的位置在身體正中間）：鬃毛最遠伸到位置外面 16 個像素左右，抬 PA.Tall.LIFT（8）
-  // 食腐者之王（V0.9.5 重畫，48×48、漂浮）：抬 PA.Carrion.LIFT
+  // 食腐者之王（64×64、漂浮）：抬 PA.Carrion.LIFT
   // 君王（V0.9.4，head 'regal'）的圖也是 48×48：抬 14
   // 半人馬重甲騎士（V0.9.5，俯視的 48×48）：身體和巨錘往四周伸出去 20 個像素左右，抬 12
   function liftOf(e) { var c = charOf(e), sz = sizeOf(e); if (c.look.knight) return 12; if (c.look.tall) return c.look.head === 'veil' && PA.Carrion ? PA.Carrion.LIFT : (PA.Tall ? PA.Tall.LIFT : 8); if (c.look.head === 'regal') return 14; return (sz <= 1 ? 0 : (sz < 1.45 ? 4 : 8)) + (c.look.float ? 3 : 0); }
@@ -66,13 +66,7 @@
    */
   function tallPose(e, v, now, fl) {
     if (charOf(e).look.knight && PA.Gilded) return PA.Gilded.pose(e, v, now, fl);      // 重甲騎士（V0.9.5）：姿勢表在 public/js/gilded.js
-    if (charOf(e).look.head === 'veil' && PA.Carrion) {      // 食腐者之王（public/js/carrion.js 的 POSE）：施法往前刺、蓄力舉杖、漂著走、站著飄
-      var CP = PA.Carrion.POSE, sh = now - v.shotT, cs = now - (v.castT === undefined ? -9 : v.castT);
-      if (e.act === ACT.CHAR_WIND) return CP.WIND + (Math.floor(now * 7) & 3);
-      if ((sh >= 0 && sh < 0.11) || (cs >= 0 && cs < 0.28)) return CP.CAST;
-      if ((sh >= 0 && sh < 0.2) || (cs >= 0 && cs < 0.42)) return CP.CAST2;
-      return v.moving ? CP.MOVE + (Math.floor(now * 9 + v.idle * 4) & 7) : CP.IDLE + (Math.floor(now * 5 + v.idle * 4) & 7);
-    }
+    if (charOf(e).look.head === 'veil' && PA.Carrion) return kingPose(e, v, now);
     var TP = PA.Tall.POSE, sw = W[v.swingW], st = now - v.swingT, step, pt;
     if (e.act === ACT.ASSAULT) {
       pt = now - v.punchT;
@@ -91,6 +85,24 @@
     var combat = (st >= 0 && st < 1.5) || (now - v.hurtT >= 0 && now - v.hurtT < 1) || (fl & FL.GRAB);
     if (v.moving) return (combat ? TP.GUARD_WALK : TP.WALK) + (Math.floor(v.walk * 0.8) & 3);
     return combat ? TP.GUARD : (((now * 1.1 + v.idle) % 2) < 1 ? TP.IDLE : TP.IDLE2);
+  }
+  /*
+   * 食腐者之王（public/js/carrion.js 的 ACTS）：出手、施法的動作從收到事件那一刻開始播，比較晚的那一個優先；播完接回站著或移動。
+   * 蓄力 = 先舉起來（RISE）再一直舉著（WIND）；開始走、停下來各有一小段過渡。
+   */
+  var KING_CAST = { rite: 'RITE', blight: 'BLIGHT', doom: 'DOOM' };
+  function kingPose(e, v, now) {
+    var C = PA.Carrion, A = C.ACTS, m, sh = now - v.shotT, cs = v.castT === undefined ? 99 : now - v.castT, p = -1, t;
+    // 自己的位置每 1/30 秒才前進一次，畫面更新得比較快時 v.moving 會一幀有、一幀沒有：連續 0.12 秒沒動才算停下來
+    if (v.moving) v.kOn = now;
+    m = !!v.moving || (!!v.kMv && now - v.kOn >= 0 && now - v.kOn < 0.12);
+    if (v.kMv !== m) { v.kMvT = v.kMv === undefined ? -9 : now; v.kMv = m; }
+    if (e.act === ACT.CHAR_WIND) { t = Math.max(0, now - v.chargeT); p = C.poseAt('RISE', t); return p >= 0 ? p : C.poseAt('WIND', Math.max(0, t - A.RISE.dur)); }
+    if (KING_CAST[v.castKind] && cs >= 0 && !(sh >= 0 && sh < cs)) p = C.poseAt(KING_CAST[v.castKind], cs);
+    if (p < 0 && sh >= 0) p = C.poseAt(m ? 'BOLT_MOVE' : 'BOLT', sh);
+    if (p < 0) p = C.poseAt(m ? 'START' : 'STOP', now - v.kMvT);
+    if (p < 0) p = m ? C.poseAt('MOVE', Math.max(0, now - v.kMvT - A.START.dur)) : C.poseAt('IDLE', Math.max(0, now + v.idle * 3));
+    return p;
   }
   // 被震懾（V0.9.2 恐嚇）的人頭上的標記：一個紫圈裡打叉，一跳一跳
   function drawMute(x, y, now, lift) {
@@ -832,7 +844,8 @@
       pose = 2 + (Math.floor(now * 30) & 3);
       if (now - v.ghostT > 0.03) {                                                                              // 殘影
         v.ghostT = now;
-        if (tall) FX.ghost(ch.dark || ch.white, PA.Tall.POSE.DASH * cell, dir * cell, x, y, cell, ch.ax, ch.ay, 0.3); else FX.ghost(ch.white, pose * 16, dir * 16, x, y);
+        if (ch.lazy) FX.ghost(ch.frame(dir, PA.Carrion.POSE.MOVE).img, 0, 0, x, y, cell, ch.ax, ch.ay, 0.3);
+        else if (tall) FX.ghost(ch.dark || ch.white, PA.Tall.POSE.DASH * cell, dir * cell, x, y, cell, ch.ax, ch.ay, 0.3); else FX.ghost(ch.white, pose * 16, dir * 16, x, y);
       }
     }
 
@@ -910,7 +923,7 @@
     if (fl & (FL.CURSE1 | FL.CURSE2)) { g.globalAlpha = 0.55; g.fillStyle = FX.SOUL[3]; dring(x, y + 4, 8 + (big ? 3 : 0), 1, -now * 10); g.globalAlpha = 1; }
     // 食腐者之王：凋零的人腳下一圈枯掉的痕跡；召喚物（食腐者）腳下一圈細線，自己的是灰綠、別人的是骨白
     var wlv = witherLv(fl), RQ = PA.Requiem, souls = RQ && cdef.look.souls, windK = 0;
-    if (wlv && RQ) RQ.witherFoot(g, x, y + 5, 7 + wlv + (big ? 3 : 0) + (tall ? 4 : 0), wlv, now);
+    if (wlv && RQ) RQ.witherFoot(g, x, y + 5, 7 + wlv + (big ? 3 : 0) + (tall ? (ch.lazy ? 9 : 4) : 0), wlv, now);
     if (cdef.summon) { var rk0 = PA.Net && PA.Net.roster && PA.Net.roster[e.id]; g.globalAlpha = 0.9; g.fillStyle = rk0 && rk0.mo === (PA.Net && PA.Net.myId) ? '#aebfae' : '#f1eddf'; dring(x, y + 4, 7, 2, now * 8); g.globalAlpha = 1; }
     if (souls) {                                           // 食腐者之王：蓄力莊嚴儀式時腳下的大法陣、繞著他盤旋上升的亡魂（繞到後面的先畫）
       if (act === ACT.CHAR_WIND) { var rsk = PA.CHARACTERS.windSkill(cdef); windK = rsk ? Math.max(0.05, clamp01((now - v.chargeT) / (rsk.charge || 1))) : 0; }
@@ -943,7 +956,8 @@
       g.fillStyle = 'rgba(10,8,16,0.45)'; g.fillRect(x - shw, y + 5, shw * 2 + 1, 2);
     } else if (alH > 0) { g.fillStyle = 'rgba(10,8,16,0.4)'; g.fillRect(x - 7, y + 7, 15, 3); g.fillRect(x - 5, y + 10, 11, 1); }      // 升空（V0.9.4）：影子留在地上、小一點
     else if (ch.knight) { g.fillStyle = 'rgba(10,8,16,0.4)'; FX.pdisc(g, x - Math.round(Math.cos(e.aim) * 6) + 1, y - Math.round(Math.sin(e.aim) * 6) + 2, 10); }      // 俯視的半人馬（V0.9.5）：影子在整個身體底下
-    else if (tall && flo > 0) { g.fillStyle = 'rgba(10,8,16,0.2)'; g.fillRect(x - 9, y + 7, 19, 7); g.fillRect(x - 11, y + 8, 23, 5); g.fillRect(x - 6, y + 14, 13, 1); }      // 高個子又漂浮（食腐者之王）：影子離身體遠一點、淡一點
+    else if (ch.lazy) { g.fillStyle = 'rgba(10,8,16,0.2)'; g.fillRect(x - 13, y + 8, 27, 11); g.fillRect(x - 16, y + 10, 33, 7); g.fillRect(x - 9, y + 19, 19, 2); }      // 食腐者之王（64×64、漂浮）：影子大而淡
+    else if (tall && flo > 0) { g.fillStyle = 'rgba(10,8,16,0.2)'; g.fillRect(x - 9, y + 7, 19, 7); g.fillRect(x - 11, y + 8, 23, 5); g.fillRect(x - 6, y + 14, 13, 1); }      // 高個子又漂浮：影子離身體遠一點、淡一點
     else if (tall) { g.fillStyle = 'rgba(10,8,16,0.42)'; g.fillRect(x - 7, y + 7, 15, 4); g.fillRect(x - 6, y + 11, 13, 1); }      // 高個子（48×48）：和體型大的角色一樣壓在身體下緣，寬一點
     else if (cell >= 48) { g.fillStyle = 'rgba(10,8,16,0.45)'; g.fillRect(x - 11, y + 8, 23, 6); g.fillRect(x - 9, y + 14, 19, 1); }      // 48×48 的君王（V0.9.4）：大一號的影子
     else if (flo > 0) { g.fillStyle = 'rgba(10,8,16,0.3)'; g.fillRect(x - 3, y + 5, 7, 2); g.fillRect(x - 2, y + 7, 5, 1); }      // 漂浮：影子小一點、淡一點
@@ -956,9 +970,12 @@
     if (behind) drawWeapon(e, v, now, x + ox, y + oy - up);
     var white = (ht >= 0 && ht < 0.08) || (now - v.spawnT < 0.18 && !cdef.summon) || ((fl & FL.CHARGED) && (Math.floor(now * 14) & 1)) || (act === ACT.AIR && (Math.floor(now * 20) & 1)) || (now - v.landT >= 0 && now - v.landT < 0.1);
     if (RQ && !cdef.summon) RQ.warmChar(ch);
-    var sheet = white ? ch.white : (shadowForm && ch.dark ? ch.dark : (wlv && RQ ? RQ.withered(ch, wlv) : ch.sheet));      // 凋零的人：褪成灰色、爬滿枯萎的紋路
+    var kf = null;                                         // 食腐者之王：用到哪一格才算哪一格（sprites.js 的 lazySheet）
+    if (ch.lazy) { kf = ch.frame(dir, pose); ch.ahead(dir, pose); }
+    var sheet = kf ? (white ? ch.white(kf) : (wlv && RQ ? RQ.witheredFrame(kf, cell, wlv) : kf.img)) : white ? ch.white : (shadowForm && ch.dark ? ch.dark : (wlv && RQ ? RQ.withered(ch, wlv) : ch.sheet));      // 凋零的人：褪成灰色、爬滿枯萎的紋路
     var rise = cdef.summon && RQ ? RQ.riseK(now - v.spawnT) : 1;
-    if (tall) g.drawImage(sheet, pose * cell, dir * cell, cell, cell, x - ch.ax + ox, y - ch.ay + oy, cell, cell);      // 玩家的位置在格子裡的 (ax, ay)：俯視 = 正中間
+    if (kf) g.drawImage(sheet, x - ch.ax + ox, y - ch.ay + oy);
+    else if (tall) g.drawImage(sheet, pose * cell, dir * cell, cell, cell, x - ch.ax + ox, y - ch.ay + oy, cell, cell);      // 玩家的位置在格子裡的 (ax, ay)：俯視 = 正中間
     else if (rise < 1) {                                   // 食腐者剛從地裡爬出來：只露出地面上的那一截，旁邊一雙撐著地的骨手
       var rh = Math.max(1, Math.round(cell * rise)); RQ.riseHands(g, x, y, rise);
       g.drawImage(sheet, pose * cell, dir * cell, cell, rh, x - half + ox, y + half - rh, cell, rh);
@@ -979,9 +996,9 @@
       g.fillStyle = '#c8102e'; g.fillRect(x + ox - 2, tcy, 5, 1); g.fillRect(x + ox - 2, tcy - 1, 1, 1); g.fillRect(x + ox, tcy - 1, 1, 1); g.fillRect(x + ox + 2, tcy - 1, 1, 1);
       g.fillStyle = (Math.floor(now * 6) & 1) ? FX.GOLD[1] : FX.GOLD[2]; g.fillRect(x + ox, tcy, 1, 1);
     }
-    if (souls && ch.tip) {                                 // 杖頂的魂火：平常一明一滅，施法時竄高，蓄力時越燒越大
-      var tp = ch.tip[dir][pose], cst = Math.max(clamp01(1 - (now - v.shotT) / 0.18) * (now >= v.shotT ? 0.6 : 0), v.castT !== undefined && now >= v.castT ? clamp01(1 - (now - v.castT) / 0.5) : 0);
-      RQ.over(g, x, y, x - ch.ax + ox + tp[0], y - ch.ay + oy + tp[1], now, cst, windK, e.id);
+    if (souls && kf) {                                     // 杖頂的魂火（火裡浮現人臉）、髮絲間的目光：位置跟著現在這一格圖
+      var kx = x - ch.ax + ox, ky = y - ch.ay + oy, cst = Math.max(clamp01(1 - (now - v.shotT) / 0.22) * (now >= v.shotT ? 0.6 : 0), v.castT !== undefined && now >= v.castT ? clamp01(1 - (now - v.castT) / 0.9) : 0);
+      RQ.over(g, x, y, kx, ky, kf, now, cst, windK, e.id);
     }
     if (e.ps && cdef.passive) drawStatusTop(e, x + ox, y + oy, now);
     if (fl & FL.HBLOOD) {                                  // 硬血甲冑（V0.8.1）：三片猩紅的血晶繞著肩膀轉
@@ -1456,6 +1473,7 @@
         if (on) { g.globalAlpha = 0.35 + 0.3 * Math.sin(now * 4 + i); g.fillStyle = '#8fffb0'; FX.pring(g, sp.x, sp.y, 9 + (Math.floor(now * 3 + i) & 1)); g.globalAlpha = 1; }
       }
 
+      if (S.tick) S.tick();                                // 用到才算的角色圖（食腐者之王的 64×64）：這一幀可以花的時間重新算起
       // 食腐者之王（V0.9.1）：天色變暗、祭壇、死亡風暴、鐘盤都先畫——在所有人留在地上的法術、預警、物品和人的下面
       if (PA.Requiem) PA.Requiem.sky(g, cam, View.w, View.h);
       if (st.zones && st.zones.length) FX.drawZones(g, cam, st.zones, st.zoneNow, false, true);
