@@ -504,44 +504,50 @@ const rowOf = (p, id) => (p.snap ? p.snap.p.find((r) => r[0] === (id || p.id)) :
 
   // ================================================================== 48×48 的角色圖
   group('48×48 的角色圖（public/js/tall.js）');
-  await test('圖集：48×48 的格子、8 個方向 × ' + Tall.POSES + ' 個姿勢，每一格都有畫、沒有被格子切到；玩家的位置在腳底', () => {
+  await test('圖集：48×48 的格子、8 個方向 × ' + Tall.POSES + ' 個姿勢，每一格都有畫、沒有被格子切到；從正上方看（俯視），玩家的位置在身體正中間', () => {
     const S = Tall.build(WF.look), C = S.cell;
     assert(C === 48 && S.dirs === 8 && S.poses === Tall.POSES && S.w === 48 * Tall.POSES && S.h === 48 * 8 && S.data.length === S.w * S.h * 4, '大小：' + [C, S.dirs, S.poses, S.w, S.h]);
-    assert(S.ax > 12 && S.ax < 36 && S.ay > 30 && S.ay < 46, '腳底的位置：' + [S.ax, S.ay]);
-    let minN = 1e9, top = 99, clipped = 0;
-    for (let d = 0; d < 8; d++) for (let p = 0; p < S.poses; p++) {
-      let n = 0;
-      for (let y = 0; y < C; y++) for (let x = 0; x < C; x++) {
-        if (!S.solid[(d * C + y) * S.w + p * C + x]) continue;
-        n++; if (y < top) top = y;
-        if (x === 0 || y === 0 || x === C - 1 || y === C - 1) clipped++;
-      }
-      if (n < minN) minN = n;
-    }
+    assert(S.ax === C / 2 && S.ay === C / 2 && Tall.UP === 0 && S.up === 0, '玩家的位置在格子正中間、身上的特效不用往上移：' + [S.ax, S.ay, Tall.UP]);
+    assert(Tall.LIFT >= 4 && Tall.LIFT <= 12 && Tall.RING >= 12 && Tall.RING <= 20, '血條抬高和身邊的圈：' + [Tall.LIFT, Tall.RING]);
+    const box = (d, p) => { const a = { x0: 99, x1: -1, y0: 99, y1: -1, n: 0 }; for (let y = 0; y < C; y++) for (let x = 0; x < C; x++) if (S.solid[(d * C + y) * S.w + p * C + x]) { a.n++; if (x < a.x0) a.x0 = x; if (x > a.x1) a.x1 = x; if (y < a.y0) a.y0 = y; if (y > a.y1) a.y1 = y; if (x === 0 || y === 0 || x === C - 1 || y === C - 1) a.clip = true; } return a; };
+    let minN = 1e9, clipped = 0;
+    for (let d = 0; d < 8; d++) for (let p = 0; p < S.poses; p++) { const b = box(d, p); if (b.n < minN) minN = b.n; if (b.clip) clipped++; }
     assert(minN > 250, '每一格至少畫了 ' + minN + ' 個像素');
-    assert(clipped === 0, '有 ' + clipped + ' 個像素貼在格子邊上（被切到了）');
-    assert(S.ay - top >= 28, '又高又瘦：頭頂離腳底 ' + (S.ay - top) + ' px');
-    return '每一格 ≥ ' + minN + ' px；頭頂離腳底 ' + (S.ay - top) + ' px';
+    assert(clipped === 0, '有 ' + clipped + ' 格的像素貼在格子邊上（被切到了）');
+    // 俯視：同一個姿勢轉 90 度，輪廓就是原本的轉 90 度——朝右那一格的寬 = 朝下那一格的高，像素也差不多一樣多（斜上方看的全身圖正面和側面差很多，過不了）
+    const E = box(0, 0), So = box(2, 0), N = box(6, 0), Wd = box(4, 0);
+    const wE = E.x1 - E.x0 + 1, hE = E.y1 - E.y0 + 1, wS = So.x1 - So.x0 + 1, hS = So.y1 - So.y0 + 1;
+    assert(Math.abs(wE - hS) <= 2 && Math.abs(hE - wS) <= 2, '朝右 ' + wE + '×' + hE + '、朝下 ' + wS + '×' + hS + '：應該是同一個輪廓轉 90 度');
+    assert(Math.abs(E.n - So.n) < E.n * 0.1 && Math.abs(E.n - N.n) < E.n * 0.1 && Math.abs(E.n - Wd.n) < E.n * 0.1, '四個方向的像素數差不多：' + [E.n, So.n, Wd.n, N.n]);
+    // 肩膀左右對稱地跨在位置兩邊；鬃毛拖在身後（朝右時左邊伸得比右邊遠）
+    assert(Math.abs((S.ay - E.y0) - (E.y1 - S.ay)) <= 3 && S.ay - E.y0 >= 7, '朝右：肩膀跨在位置上下 ' + [S.ay - E.y0, E.y1 - S.ay]);
+    assert(S.ax - E.x0 > E.x1 - S.ax && S.ay - So.y0 > So.y1 - S.ay, '鬃毛拖在身後：' + [S.ax - E.x0, E.x1 - S.ax, S.ay - So.y0, So.y1 - S.ay]);
+    return '每一格 ≥ ' + minN + ' px；站姿朝右 ' + wE + '×' + hE + '、朝下 ' + wS + '×' + hS;
   });
-  await test('外觀的細節畫得出來：紫色的背心、金色的鍊子、棕色的褲子、菸頭的火光；每個方向、姿勢都不一樣', () => {
+  await test('外觀的細節畫得出來：紫色的背心、金色的鍊子、菸頭的火光每個方向都看得到，踢腿時露出棕色的褲子；每個方向、姿勢都不一樣', () => {
     const S = Tall.build(WF.look), C = S.cell;
     const frame = (d, p) => { const out = []; for (let y = 0; y < C; y++) for (let x = 0; x < C; x++) { const o = ((d * C + y) * S.w + p * C + x) * 4; out.push(S.data[o + 3] ? (S.data[o] << 16 | S.data[o + 1] << 8 | S.data[o + 2]) : -1); } return out; };
     const count = (f, fn) => f.filter((c) => c >= 0 && fn(c >> 16, (c >> 8) & 255, c & 255)).length;
-    const south = frame(2, 0), north = frame(6, 0);
-    const purple = (r, g, b) => b > 140 && r > 80 && g < r && b > r, gold = (r, g, b) => r > 180 && g > 130 && b < 150 && r > b + 60, brown = (r, g, b) => r > g && g > b && r < 110 && r - b > 12, ember = (r, g, b) => r > 230 && g > 100 && g < 180 && b < 100;
-    assert(count(south, purple) >= 6, '正面看得到紫色的背心：' + count(south, purple));
-    assert(count(north, purple) === 0, '背面看不到背心：' + count(north, purple));
-    assert(count(south, gold) >= 8, '金色的鍊子：' + count(south, gold));
-    assert(count(south, brown) >= 40, '棕色的長褲：' + count(south, brown));
-    assert(count(frame(0, 0), ember) >= 1 && S.cig[0][0] && S.cig[2][0], '菸頭的火光和位置：' + JSON.stringify(S.cig[0][0]));
+    const purple = (r, g, b) => b > 140 && r > 80 && g < r && b > r, gold = (r, g, b) => r > 180 && g > 130 && b < 175 && r > b + 60, brown = (r, g, b) => r > g && g > b && r < 120 && r - b > 12, ember = (r, g, b) => r > 230 && g > 100 && g < 180 && b < 100, eye = (r, g, b) => r > 240 && g > 230 && b > 170 && b < 210;
+    let minPurple = 99, minGold = 99;
+    for (let d = 0; d < 8; d++) {
+      const f = frame(d, 0), np = count(f, purple), ng = count(f, gold);
+      if (np < minPurple) minPurple = np; if (ng < minGold) minGold = ng;
+      assert(count(f, ember) >= 1 && S.cig[d][0], '方向 ' + d + '：菸頭的火光和位置 ' + JSON.stringify(S.cig[d][0]));
+      assert(count(f, eye) === 2, '方向 ' + d + '：從上面看得到兩隻眼睛 ' + count(f, eye));
+      assert(S.head[d][0] && Math.abs(S.head[d][0][0] - S.ax) <= 4 && Math.abs(S.head[d][0][1] - S.ay) <= 4, '方向 ' + d + '：頭在位置附近 ' + JSON.stringify(S.head[d][0]));
+    }
+    assert(minPurple >= 5, '每個方向都看得到紫色的背心：最少 ' + minPurple);
+    assert(minGold >= 5, '每個方向都看得到金色的鍊子：最少 ' + minGold);
+    assert(count(frame(0, 0), brown) < 12 && count(frame(0, Tall.POSE.KICK), brown) >= 20, '站著時腿藏在身體下面，踢腿時露出棕色的長褲：' + [count(frame(0, 0), brown), count(frame(0, Tall.POSE.KICK), brown)]);
     assert(S.cig[2][Tall.POSE.ROAR] === null, '吼的時候沒有叼菸');
     const keys = new Set();
     for (let d = 0; d < 8; d++) for (let p = 0; p < S.poses; p++) keys.add(frame(d, p).join(','));
     assert(keys.size === 8 * S.poses, '不重複的格子：' + keys.size + ' / ' + 8 * S.poses);
-    // 踢腿的那一格，腳伸得比站姿遠（朝右）
+    // 出拳、踢腿的那一格，手腳伸得比站姿遠（朝右）
     const reach = (p) => { let mx = 0; for (let y = 0; y < C; y++) for (let x = 0; x < C; x++) if (S.solid[(0 * C + y) * S.w + p * C + x] && x > mx) mx = x; return mx - S.ax; };
-    assert(reach(Tall.POSE.KICK) > reach(Tall.POSE.IDLE) + 2 && reach(Tall.POSE.PUNCH_R) > reach(Tall.POSE.IDLE) + 2, '踢、拳伸出去：' + [reach(Tall.POSE.IDLE), reach(Tall.POSE.PUNCH_R), reach(Tall.POSE.KICK)]);
-    return '背心 ' + count(south, purple) + '、金飾 ' + count(south, gold) + '、長褲 ' + count(south, brown) + ' 個像素；踢腿伸出 ' + reach(Tall.POSE.KICK) + ' px';
+    assert(reach(Tall.POSE.KICK) > reach(Tall.POSE.IDLE) + 4 && reach(Tall.POSE.PUNCH_R) > reach(Tall.POSE.IDLE) + 4 && reach(Tall.POSE.PUNCH_L) > reach(Tall.POSE.IDLE) + 4, '踢、拳伸出去：' + [reach(Tall.POSE.IDLE), reach(Tall.POSE.PUNCH_L), reach(Tall.POSE.PUNCH_R), reach(Tall.POSE.KICK)]);
+    return '背心 ≥ ' + minPurple + '、金飾 ≥ ' + minGold + ' 個像素；站姿伸到 ' + reach(Tall.POSE.IDLE) + '、出拳 ' + reach(Tall.POSE.PUNCH_R) + '、踢腿 ' + reach(Tall.POSE.KICK) + ' px';
   });
 
   // ================================================================== 喪屍模式與電腦對手

@@ -43,8 +43,8 @@
  *             layers true = 長袍是一層一層垂落的布（要搭配 robe；下襬分好幾層、長短不齊，蓋住腳）、
  *             sparks true = 身邊不時竄出紅色和青色的雷絲（畫面特效；青色是 accent、紅色固定）；
  *             head 'beak' = 低著頭、往前伸出一支長喙的怪物頭（召喚物「食腐者」；喙是 skin 的顏色、眼睛是 accent）
- *     V0.9.2（狼之時刻）：tall true = 用 48×48 的高個子角色圖（從斜上方看的全身：看得到頭、上衣、褲子和鞋；出拳、踢腿的動作直接畫在角色圖裡，
- *             判定大小不變）。這一種圖另外看：head 'wolf' = 狼頭（毛色是 hair、亮面是 skin、眼睛是 accent；後腦一道長鬃毛、一隻耳朵掛著 accent 色的耳環）、
+ *     V0.9.2（狼之時刻）：tall true = 用 48×48 的高個子角色圖（public/js/tall.js。V0.9.3 起和其他角色一樣是從正上方看的，只是畫得比較大、
+ *             出拳、踢腿的動作直接畫在角色圖裡；V0.9.2 的第一版是從斜上方看的全身。判定大小不變）。這一種圖另外看：head 'wolf' = 狼頭（毛色是 hair、亮面是 skin、眼睛是 accent；後腦一道長鬃毛、一隻耳朵掛著 accent 色的耳環）、
  *             coat 外套、shirt 襯衫、vest 背心（vestTrim = 背心上的花紋）、pants 長褲、boots 鞋、accent 金屬飾品（項鍊、腰鍊、耳環）的顏色、
  *             cig true = 嘴裡叼著一根菸（站著不動時偶爾冒出一縷煙）、pockets true = 站著不動時雙手插在口袋裡
  *
@@ -272,6 +272,52 @@
  *           life 屍體留在地上幾秒（過了就吸不到）、interval 兩次吸收至少隔幾秒。生命是滿的時候不吸（屍體留著）
  *   summon  true = 召喚物（技能 'rite' 召喚出來的小怪；要同時是 npc）：跟著召喚它的人同一隊，伺服器照 server/brood.js 操作
  *
+ *   ---- V0.9.4（測試用角色「血宴君王」）新增的欄位：之後的 Boss 可以整筆照抄，伺服器的邏輯在 server/monarch.js ----
+ *   stats.hitR  受擊半徑（px；沒寫 = shared/config.js 的 HIT_R）：子彈、近戰普攻、抓取用它判定打不打得到。走路撞牆的大小不變（PLAYER_R）
+ *   look    head 'regal' = 君王（48×48 的大圖：血晶的王冠、銀白長髮、蝠翼一樣的大肩甲、拖在身後的星夜披風；
+ *             trim 鑲邊的顏色、lining 披風內襯與翼膜的顏色、accent 眼睛與胸口血核的顏色、hair 頭髮、coat 披風外面）
+ *   下面五種被動都可以寫 group（第幾組：1 或 2；只是標記，兩組現在同時生效——之後 Boss 可以照階段開關）
+ *   overflow    被動「滿斟」這一類（null = 沒有）：回復的生命超過上限的部分變成一條「溢血護盾」，有護盾時普攻讓敵人流血
+ *           name、en、desc、color、shield 護盾叫什麼、max 護盾上限（比護甲後吸收、比生命先扣，所有傷害都擋，不會自己消失；死亡歸零）、
+ *           bleedDps / bleedTime / bleedTick 有護盾時普攻（專屬武器的近戰與子彈）命中讓對方流血（和 empower 的流血同一套；0 = 不流血）
+ *   undying     被動「不墜王座」這一類（null = 沒有）：生命掉到上限的 at 以下時進入一段「不會死」的狀態，並抽取身邊所有敵人的血回復自己
+ *           name、en、desc、color、state 那個狀態叫什麼、at 生命比例（0.3 = 30%）、time 持續幾秒（期間生命最少剩 1）、
+ *           radius 抽血的半徑、dps 每名敵人每秒被抽走多少生命、tick 每隔幾秒結算一次、cooldown 冷卻秒數（從進入狀態開始算）、
+ *           walls 牆是否擋得住、pure 是否為固定傷害。抽到多少回復多少（超過上限的部分照 overflow 變成護盾）。
+ *           會把生命打到這個比例以下的那一下（包含本來會打死的）就會觸發；冷卻中不觸發
+ *   harvest     被動「血稅」這一類（null = 沒有）：敵人受傷會在地上留下血跡，自己走近就收割成層數，每層讓造成的傷害提高
+ *           name、en、desc、color、stack 層數叫什麼、per 每層傷害 +多少（0.03 = +3%；固定傷害不加）、max 最多幾層、kill 每擊殺一名敵人直接 +幾層、
+ *           stainEvery 敵人每受到多少傷害留下一灘血跡、stainLife 血跡留幾秒、stainMax 場上最多幾灘（多的把最舊的擠掉）、reach 離血跡多近就收割（px）。
+ *           死亡後層數歸零
+ *   fury        被動「暴君的脈搏」這一類（null = 沒有）：造成的傷害永久提高；每次命中攻擊速度再提高一點，疊幾層，一段時間沒命中就全部消失
+ *           name、en、desc、color、dealt 造成的傷害倍率（1.3 = +30%；固定傷害不加）、speed 每層攻擊速度 +多少（0.05 = +5%）、max 最多幾層、
+ *           time 幾秒沒命中就消失。持續傷害的每一跳不算命中
+ *   investiture 被動「血之冊封」這一類（null = 沒有；要搭配 harvest）：harvest 的層數疊滿時自動觸發、消耗全部層數，處決範圍內最近的一名敵方玩家；
+ *           被處決的玩家復活時強制變成 char 那個角色、倒戈到自己這一隊，直到再死一次
+ *           name、en、desc、color、radius 多遠以內（沒有人就先留著層數，有人走進來才觸發）、time 處決演出幾秒（目標被釘住不能動，演出結束才死亡）、
+ *           char 倒戈之後變成哪一個角色（角色 id，要是正式角色）、walls 牆是否擋得住。
+ *           合作模式（喪屍模式）沒有敵方玩家：改成處決最近的一隻敵人，不會倒戈
+ *   flight  多了 burstRadius / burstDamage / burstKnockback / burstStun：落地時炸開一圈（0 = 沒有；牆擋得住）
+ *   技能 kind（都可以放進 sets）：
+ *     kind: 'feed'    撲向最近的敵人咬住吸血（御膳）：造成的傷害全部變成自己的回復（超過上限的部分照 overflow 變成護盾），咬完得到 harvest 的層數
+ *           range 多遠以內最近的敵人（中間不能隔著牆；沒有人就不發動、不進冷卻）、speed 撲過去的速度 px/秒、leapTime 最多撲幾秒（沒撲到就落空）、
+ *           holdDist 被咬的人在自己前面多遠、duration 咬幾秒、bites 分幾口、damage 一共多少傷害、harvest 咬完得幾層、whiffCooldown 落空的冷卻
+ *     kind: 'cocoon'  朝準心方向選中路徑上第一名敵人，把兩個人纏進血繭處刑（繭中謁見）：期間自己無敵、目標不能動（也不會被別人打到），結束時目標死亡
+ *           range 路徑多長、width 路徑多寬（離那條線這麼近就算在路上）、holdDist 被纏住的人在自己前面多遠、duration 處刑演出幾秒、
+ *           whiffCooldown 路上沒有人的冷卻、recover 結束後的硬直。正面舉著擋得住抓取的盾、無敵、剛被放開的人選不到
+ *     下面三種都是「按一下開始蓄力、時間到自動放出去」（和 'hurl' 一樣可以按右鍵取消；同一個角色可以有好幾個）：
+ *     kind: 'torrent' 蓄力後朝準心方向噴出一道血流（傾杯成河）：路徑上的敵人持續受傷並被推開；噴射時方向只能慢慢轉
+ *           charge 蓄力幾秒（蓄力中地上顯示路徑預警，方向跟著準心）、chargeMoveMult、cancelCooldown、recover、
+ *           duration 噴幾秒、range 多長（牆會擋下來）、width 多寬、dps 每秒傷害、tick 每隔幾秒結算一次、push 每秒把人往外推多遠（px）、
+ *           turn 噴射時每秒最多轉幾度、moveMult 噴射時的移動速度倍率（期間不能攻擊、不能放別的技能）
+ *     kind: 'lash'    蓄力後升空，從身上伸出硬血長鞭不斷抽打下方的敵人（苛政；grand = true 是加強版：暴政）
+ *           charge、chargeMoveMult、cancelCooldown、recover、duration 升空幾秒、radius 鞭子打得到多遠（穿牆）、whips 每一輪幾條鞭（各打一個人）、
+ *           interval 每隔幾秒一輪、damage 每一鞭的傷害、stun 每一鞭的暈眩秒數、moveMult 升空時的移動速度倍率、taken 升空時受到的傷害倍率、
+ *           grand true = 特效更華麗（只影響畫面）。升空期間不會被擊退、暈眩、抓取
+ *     kind: 'pikes'   蓄力後升空，周身凝出一圈硬血長槍，以自己為圓心一輪一輪往外發射（環列儀仗）
+ *           charge、chargeMoveMult、cancelCooldown、recover、duration 升空幾秒、count 一圈幾支、interval 每隔幾秒射一輪、spin 每一輪整圈轉幾度、
+ *           damage 每一支的傷害、speed 飛行速度、range 飛多遠（牆擋得住，貫穿敵人）、knockback 擊退、moveMult、taken（同 'lash'）
+ *
  *   ---- V0.9.5（測試用角色「品牌經理」）新增的欄位（之後要拿同一筆資料做 Boss，所以全部寫成通用欄位；伺服器邏輯在 server/brandmgr.js）----
  *   announce  true = 施放技能時，看得到的人畫面上都會打出那一招的名字（技能橫幅）
  *   look.knight  true = 半人馬重甲騎士的圖：俯視角（從正上方看，跟一般角色一樣）、48×48 的格子，半人馬式的四足（上半身在前、馬一樣的後半身拖在後面），
@@ -327,9 +373,9 @@
   'use strict';
 
   // 預設數值：和 shared/config.js 的 MAX_HP、BASE_SPEED、STAMINA_* 相同（V0.3 以前每個人都是這組）
-  var BASE_STATS = { hp: 100, speed: 80, stamina: 100, staminaRegen: 24, staminaDrain: 36 };
-  var BASE_LOOK = { head: null, skin: null, hair: null, boots: null, pack: null, accent: null, build: 1, coat: null, longCoat: null, hoses: null, sheath: null, cape: null, lining: null, size: 1, plate: null, robe: null, float: null, rags: null, reach: null, layers: null, sparks: null, tall: null, shirt: null, vest: null, vestTrim: null, pants: null, cig: null, pockets: null, knight: null, glow: null };
-  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak', 'wolf'];
+  var BASE_STATS = { hp: 100, speed: 80, stamina: 100, staminaRegen: 24, staminaDrain: 36, hitR: 6 };      // hitR（V0.9.4）= shared/config.js 的 HIT_R
+  var BASE_LOOK = { head: null, skin: null, hair: null, boots: null, pack: null, accent: null, build: 1, coat: null, longCoat: null, hoses: null, sheath: null, cape: null, lining: null, size: 1, plate: null, robe: null, float: null, rags: null, reach: null, layers: null, sparks: null, tall: null, shirt: null, vest: null, vestTrim: null, pants: null, cig: null, pockets: null, trim: null, knight: null, glow: null };
+  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak', 'wolf', 'regal'];
   // 每一種技能的欄位與預設值
   // V0.9.5：'crusade'（衝鋒連錘）和 'sever'（它的強化版）欄位一樣；pin* / leap* / slam* 填 0 就沒有那一段
   var CRUSADE_DEF = {
@@ -376,6 +422,12 @@
     // V0.9.2（狼之時刻）
     intimidate: { radius: 120, duration: 3, walls: false, recover: 0.2 },
     assault: { range: 220, pick: 70, walls: true, behind: 12, hits: 5, first: 0.18, interval: 0.17, damage: 16, finishDamage: 36, knockback: 420, recover: 0.2 },
+    // V0.9.4（血宴君王）
+    feed: { range: 180, speed: 520, leapTime: 0.6, holdDist: 13, duration: 1.5, bites: 5, damage: 110, harvest: 5, whiffCooldown: 3 },
+    cocoon: { range: 240, width: 12, holdDist: 13, duration: 4, whiffCooldown: 4, recover: 0.3 },
+    torrent: { charge: 3, chargeMoveMult: 0.35, cancelCooldown: 4, recover: 0.3, duration: 5, range: 300, width: 44, dps: 70, tick: 0.2, push: 150, turn: 50, moveMult: 0.35 },
+    lash: { charge: 3, chargeMoveMult: 0.4, cancelCooldown: 4, recover: 0.3, duration: 5, radius: 110, whips: 2, interval: 0.3, damage: 20, stun: 0, moveMult: 0.6, taken: 0.5, grand: false },
+    pikes: { charge: 3, chargeMoveMult: 0.4, cancelCooldown: 4, recover: 0.3, duration: 4, count: 12, interval: 0.5, spin: 15, damage: 28, speed: 360, range: 240, knockback: 60, moveMult: 0.6, taken: 0.5 },
     // V0.9.5（品牌經理；伺服器邏輯在 server/brandmgr.js）
     verdict: { range: 260, radius: 42, cast: 0.35, warn: 0.5, nails: 10, interval: 0.09, damage: 9, stun: 0, walls: false, recover: 0.1 },
     impale: {
@@ -390,6 +442,7 @@
     diffuse: '血霧', opening: '處決',
     rite: '召喚', blight: '風暴', doom: '即死',
     intimidate: '震懾', assault: '突襲',
+    feed: '吸血', cocoon: '處刑', torrent: '血流', lash: '血鞭', pikes: '血槍',
     verdict: '釘雨', impale: '釘刺', crusade: '衝鋒', sever: '處決'
   };
   var KIND_COLORS = {
@@ -398,6 +451,7 @@
     diffuse: '#c8102e', opening: '#ff2a3c',
     rite: '#4ff0ff', blight: '#8fd6a8', doom: '#ff3b4e',
     intimidate: '#b48cff', assault: '#8a5cc8',
+    feed: '#ff6b7a', cocoon: '#c8102e', torrent: '#e5484d', lash: '#ff2a3c', pikes: '#ffd0d6',
     verdict: '#ffd84a', impale: '#ffd84a', crusade: '#ffd84a', sever: '#fff2a8'
   };
   // 附屬技能（aux，按 V）的種類與預設值；被動「古老巫術」「陰影」的預設值
@@ -414,6 +468,20 @@
   var SET_SHIFT = 6, SHADE_BIT = 128;       // 快照的角色狀態（第 9 欄）：第 6 位 = 現在是第幾套技能組、第 7 位 = 陰影還在（有 sets / shade 的角色才看）
   var NEEDS_FEAST = { bloodnight: true, transfuse: true, frenzy: true };
   var CHARGE_KINDS = { hurl: true, rite: true };     // 這幾種是「按一下開始蓄力、時間到自動完成」，蓄力的狀態只有一份（伺服器的 p.hw），一個角色最多一個
+  // V0.9.4：這幾種也是「按一下開始蓄力、時間到自動完成」，但同一個角色可以有好幾個（蓄的是哪一個看事件和快照送的 uid，不靠 windSkill 猜）
+  var WIND_KINDS = { torrent: true, lash: true, pikes: true };
+  // 被動「滿斟」「不墜王座」「血稅」「暴君的脈搏」「血之冊封」（V0.9.4）的預設值
+  var OVERFLOW_DEF = { max: 150, bleedDps: 10, bleedTime: 4, bleedTick: 0.5 };
+  var UNDYING_DEF = { at: 0.3, time: 3, radius: 130, dps: 40, tick: 0.25, cooldown: 40 };
+  var HARVEST_DEF = { per: 0.03, max: 20, kill: 5, stainEvery: 30, stainLife: 12, stainMax: 24, reach: 30 };
+  var FURY_DEF = { dealt: 1.3, speed: 0.05, max: 5, time: 3 };
+  var INVEST_DEF = { radius: 220, time: 1.6 };
+  // 快照的角色狀態（第 9 欄）裡，有這幾種被動的角色多用的位元：第 0 位 = 身上有溢血護盾、第 8 位 = 不墜王座的狀態中、
+  // 第 9 ~ 11 位 = 暴君的脈搏幾層、第 12 ~ 16 位 = 血稅幾層（第 6 位照舊是第幾套技能組）
+  var OV_BIT = 1, UD_BIT = 256, FURY_SHIFT = 9, FURY_MASK = 7, HARVEST_SHIFT = 12, HARVEST_MASK = 31;
+  // 被釘住（血之冊封的處決演出）：第 19 位。這一個不分角色——被釘住的可以是任何角色（有「血之歡喜」的角色那一欄是增益減益的位元，只用到第 0~7 位，所以也放得下）。
+  // 原本想放在狀態旗標（FL），但 32 位元的旗標已經用完了（最後一個是 V0.9.2 的 FL.MUTE）
+  var PIN_BIT = 524288;
   var WITHER_DEF = { max: 5, time: 4, dealt: 0.08, slow: 0.06 };                 // V0.9.1：被動「枯朽法術」
   var RECLAIM_DEF = { radius: 110, heal: 60, life: 8, interval: 0.3 };           // V0.9.1：被動「血肉回收」    // 這幾種技能用到被動「血之歡喜」的層數或減益，要搭配 passive 的 'bloodfeast'
   var PIERCE_DEF = { armor: true, shield: true, noStun: false };                 // V0.9.2：被動「狼之時刻」這一類（無視防禦）
@@ -1018,10 +1086,10 @@
       look: {
         head: 'wolf', tall: true, cig: true, pockets: true, build: 0.9,
         hair: '#17151c', skin: '#34313d',                // 狼毛（黑）與毛的亮面
-        coat: '#27262f',                                 // 黑皮夾克（比毛色亮一點、偏藍灰，才分得出頭和衣服）
+        coat: '#3a3c4b',                                 // 黑皮夾克（畫成偏藍的深灰：比狼頭的黑毛亮一階，從上面看才分得出頭和肩膀）
         shirt: '#6a3fa8', vest: '#8a5cc8', vestTrim: '#c9c6d6',   // 紫襯衫；紫色背心、銀色花紋
-        pants: '#3a2b27', boots: '#121116',              // 深棕長褲、黑皮鞋
-        accent: '#e0b040', pack: '#27262f'               // 金飾：耳環、項鍊、腰鍊
+        pants: '#4a352e', boots: '#121116',              // 深棕長褲、黑皮鞋
+        accent: '#e0b040', pack: '#3a3c4b'               // 金飾：耳環、項鍊、腰鍊
       },
       // 被動「狼之時刻」：攻擊無視防禦（護甲、盾牌），自己不會被暈眩
       pierce: {
@@ -1084,6 +1152,185 @@
         recover: 0.2,           // 打完的硬直
         icon: ['kk........pp', 'kkk......ppP', '.kkk....ppP.', '..kkk..ppP..', '...kkkppP...', '....kPPP....', '....pPPk....', '...ppP.kk...', '..ppP...kk..', '.ppP.....kk.', 'ppP.......kk', 'pP.........k']
       }]
+    },
+    /*
+     * 血宴君王（V0.9.4，測試用角色，test: true；名字是暫定的）：只給製作者自己測試，數值沒有考慮平衡。開啟方式和利刃一樣（見上面的 test 說明）。
+     * 之後要拿這一筆當模板改成 Boss 模式的 Boss，所以全部寫成資料：兩把武器、五個被動（group 1 / 2）、強化版的飛行、兩套主動技能（sets，X 換）。
+     * 這裡的每一個欄位都是通用的（說明在檔案開頭「V0.9.4」那一段），伺服器的邏輯集中在 server/monarch.js，看的是欄位、不是角色 id——
+     * 要做 Boss 就複製這一筆、改 id 和數字（拿掉 test、加上 Boss 自己的標記），程式不用跟著改。
+     * 數字都在這一筆，和 shared/weapons.js 的「君主之刃」（50）、「凝血矛」（51）。
+     */
+    {
+      id: 'sovereign', name: '血宴君王', title: '長夜之主', en: 'Bloodfeast Monarch', test: true,
+      desc: '測試用角色。高大的吸血鬼君王：一圈血晶凝成的王冠、銀白的長髮，蝠翼一樣的大肩甲撐開一襲綴著星點的夜色披風，內襯是血的顏色。帶著近戰的「君主之刃」和遠程的「凝血矛」（按 1、2 切換）；兩套主動技能按 X 切換。',
+      stats: { hp: 450, speed: 80, hitR: 11 },           // 生命 450、移速正常；身體大，子彈和近戰普攻的受擊半徑 11 px（一般 6）
+      weapons: ['kingsblade', 'clotspear'],              // 1 君主之刃（近戰）、2 凝血矛（遠程，貫穿）
+      look: {
+        head: 'regal', build: 1,
+        coat: '#221b40', lining: '#b0102a', skin: '#ece2dc', hair: '#dcd8ea', accent: '#ff2a3c', trim: '#d9a441', boots: '#0c0a16', pack: '#0c0a16'
+      },
+      // ---- 被動（第一組）----
+      overflow: {
+        name: '滿斟', en: 'Brimming Cup', color: '#ff6b7a', group: 1, shield: '溢血護盾',
+        desc: '回復的生命超過上限的部分變成「溢血護盾」（最多 150）。身上有護盾時，君主之刃和凝血矛命中會讓敵人流血。',
+        max: 150,               // 溢血護盾上限
+        bleedDps: 10,           // 流血：每秒 10（固定傷害）
+        bleedTime: 4,           // 流血 4 秒（再打中重新計時，不疊加）
+        bleedTick: 0.5
+      },
+      undying: {
+        name: '不墜王座', en: 'Unfallen Throne', color: '#ffd0d6', group: 1, state: '重鑄',
+        desc: '生命掉到 30% 以下時進入 3 秒「重鑄」：期間不會死，並抽取半徑內所有敵人的血回復自己。冷卻 40 秒。',
+        at: 0.3,                // 生命 30% 以下觸發
+        time: 3,                // 重鑄 3 秒：生命最少剩 1
+        radius: 130,            // 抽血的半徑（穿牆）
+        dps: 40,                // 每名敵人每秒被抽走 40 生命（固定傷害），抽到多少回多少
+        tick: 0.25,
+        cooldown: 40,           // 冷卻（從進入重鑄開始算）
+        walls: false, pure: true
+      },
+      harvest: {
+        name: '血稅', en: 'Blood Tithe', color: '#c8102e', group: 1, stack: '血稅',
+        desc: '敵人受傷會在地上留下血跡，走近就收割成一層「血稅」：每層造成的傷害 +3%，最多 20 層；每擊殺一名敵人直接 +5 層。死亡後歸零。',
+        per: 0.03,              // 每層傷害 +3%（20 層 +60%）
+        max: 20,
+        kill: 5,                // 擊殺 +5 層
+        stainEvery: 30,         // 敵人每受到 30 傷害留下一灘血跡
+        stainLife: 12,          // 血跡留 12 秒
+        stainMax: 24,           // 場上最多 24 灘
+        reach: 30               // 離血跡 30 px 以內就收割
+      },
+      // ---- 被動（第二組）----
+      flight: {
+        name: '夜翼君臨', en: 'Nightwing Descent', color: '#c8102e', group: 2,
+        desc: '按空白鍵化成一片紅翼的蝠影朝準心飛過去：飛的時候無視牆與掩體、不會被任何攻擊打到，落地時炸開一圈血爆。不需要任何層數。',
+        cooldown: 2,            // 冷卻 2 秒
+        need: 0, cost: 0,       // 不需要、也不消耗任何層數
+        range: 160,             // 最遠 160 px
+        minRange: 30, speed: 420, recover: 0.1,
+        burstRadius: 50,        // 落地血爆的半徑
+        burstDamage: 40,        // 血爆的傷害
+        burstKnockback: 240,    // 血爆的擊退
+        burstStun: 0.25         // 血爆的暈眩秒數
+      },
+      fury: {
+        name: '暴君的脈搏', en: "Tyrant's Pulse", color: '#ff2a3c', group: 2,
+        desc: '造成的所有傷害 +30%。每次命中攻擊速度 +5%，最多疊 5 層；3 秒沒有命中就全部消失。',
+        dealt: 1.3,             // 所有傷害 ×1.3（固定傷害不加）
+        speed: 0.05,            // 每層攻擊速度 +5%（5 層 +25%）
+        max: 5,
+        time: 3                 // 3 秒沒命中就消失
+      },
+      investiture: {
+        name: '血之冊封', en: 'Blood Investiture', color: '#f2c037', group: 2,
+        desc: '「血稅」疊滿 20 層時自動觸發並消耗全部層數：處決 220 px 內最近的一名敵方玩家。被處決的人復活時強制變成吸血鬼、倒戈到君王這一邊，直到再死一次。',
+        radius: 220,            // 220 px 內最近的一名（穿牆；沒有人就留著層數，有人走進來才觸發）
+        time: 1.6,              // 處決演出 1.6 秒：目標被釘住不能動，演出結束才死亡
+        char: 'vampire',        // 倒戈之後變成吸血鬼
+        walls: false
+      },
+      // ---- 主動技能：兩套，按 X 切換（冷卻各算各的）----
+      sets: {
+        name: '權能', shared: false, swap: 0.4,
+        list: [
+          {
+            name: '饗宴', en: 'Banquet', color: '#ff6b7a',
+            skills: [
+              {
+                kind: 'feed', name: '御膳', en: 'Royal Repast', color: '#ff6b7a',
+                desc: '撲向 180 px 內最近的敵人，咬住吸血 1.5 秒（5 口共 110 傷害）：造成的傷害全部變成自己的回復，超過上限的變成溢血護盾；咬完得到 5 層血稅。',
+                cooldown: 10,
+                range: 180,             // 180 px 內最近的敵人（中間不能隔著牆）
+                speed: 520,             // 撲過去的速度
+                leapTime: 0.6,          // 最多撲 0.6 秒
+                holdDist: 13,
+                duration: 1.5,          // 咬 1.5 秒
+                bites: 5,               // 分 5 口
+                damage: 110,            // 一共 110（每口 22；吃暴君的脈搏和血稅的加成）
+                harvest: 5,             // 咬完 +5 層血稅
+                whiffCooldown: 3,       // 沒撲到的冷卻
+                icon: ['............', '.RRRRRRRRRR.', 'RrrrrrrrrrrR', 'RwwrrrrrrwwR', 'RwwrrrrrrwwR', 'R.wrrrrrrw.R', 'R.w.rrrr.w.R', '....rRRr....', '.....rr.....', '....rrrr....', '....rRRr....', '.....rr.....']
+              },
+              {
+                kind: 'cocoon', name: '繭中謁見', en: 'Audience in the Cocoon', color: '#c8102e',
+                desc: '朝準心方向伸出血絲，選中路徑上第一名敵人，把兩個人一起纏進血繭：4 秒的處刑演出，期間自己無敵、目標不能動，結束時目標死亡。',
+                cooldown: 30,
+                range: 240,             // 路徑長 240 px（牆擋得住）
+                width: 12,              // 離那條線 12 px 以內算在路上
+                holdDist: 13,
+                duration: 4,            // 處刑 4 秒
+                whiffCooldown: 4,       // 路上沒有人的冷卻
+                recover: 0.3,
+                icon: ['....RRRR....', '..RRrrrrRR..', '.RrrRrrRrrR.', '.RrRrrrrRrR.', 'RrRrrkkrrRrR', 'RrrRkwwkRrrR', 'RrrRkwwkRrrR', 'RrRrrkkrrRrR', '.RrRrrrrRrR.', '.RrrRrrRrrR.', '..RRrrrrRR..', '....RRRR....']
+              },
+              {
+                kind: 'torrent', name: '傾杯成河', en: 'Pour the River', color: '#e5484d',
+                desc: '按一下開始蓄力 3 秒（地上顯示路徑預警），接著朝準心方向噴出一道血流，持續 5 秒：路徑上的敵人每秒受到 70 傷害並被推開。噴射時可以慢慢轉向（每秒 50°）。蓄力中按右鍵取消。',
+                cooldown: 26,           // 冷卻（從開始噴算）
+                charge: 3,              // 蓄力 3 秒
+                chargeMoveMult: 0.35, cancelCooldown: 4, recover: 0.3,
+                duration: 5,            // 噴 5 秒
+                range: 300,             // 血流長 300 px（牆會擋下來）
+                width: 44,              // 寬 44 px
+                dps: 70,                // 每秒 70（每 0.2 秒一跳 14）
+                tick: 0.2,
+                push: 150,              // 每秒把人往外推 150 px
+                turn: 50,               // 每秒最多轉 50°
+                moveMult: 0.35,         // 噴射時移速 ×0.35
+                icon: ['yyyy........', 'yrry........', 'yrrry.......', '.yrrrr......', '..yyrrr.....', '..Y..rrr....', '.YY...rrr...', 'YYY....rrr..', '........rrr.', '.......rrrrr', '......rrRrrr', '.....rrRRRrr']
+              }
+            ]
+          },
+          {
+            name: '統治', en: 'Dominion', color: '#f2c037',
+            skills: [
+              {
+                kind: 'lash', name: '苛政', en: 'Harsh Rule', color: '#ff2a3c',
+                desc: '按一下開始蓄力 3 秒，接著升空 5 秒：從身上伸出硬血長鞭，每 0.3 秒抽打 110 px 內的 2 名敵人，每鞭 20 傷害。升空時受到的傷害減半，不會被擊退、暈眩、抓取。蓄力中按右鍵取消。',
+                cooldown: 20,           // 冷卻（從升空算）
+                charge: 3, chargeMoveMult: 0.4, cancelCooldown: 4, recover: 0.3,
+                duration: 5,            // 升空 5 秒
+                radius: 110,            // 鞭子打得到 110 px（穿牆）
+                whips: 2,               // 每一輪 2 條鞭，各打一個人
+                interval: 0.3,          // 每 0.3 秒一輪
+                damage: 20,             // 每鞭 20
+                stun: 0,
+                moveMult: 0.6,          // 升空時移速 ×0.6
+                taken: 0.5,             // 升空時受到的傷害 ×0.5
+                icon: ['r.........r.', '.r...r...r..', '..r..r..r...', '..r..r..r...', '...r.r.r....', '...rRrRr....', '....RRR.....', '...rRkRr....', '..r.RRR.r...', '.r...r...r..', 'r....r....r.', '.....r......']
+              },
+              {
+                kind: 'pikes', name: '環列儀仗', en: 'Ringed Honor Guard', color: '#ffd0d6',
+                desc: '按一下開始蓄力 3 秒，接著升空 4 秒：周身凝出一圈硬血長槍，每 0.5 秒以自己為圓心往外射出 12 支，每支 28 傷害、貫穿敵人。升空時受到的傷害減半。蓄力中按右鍵取消。',
+                cooldown: 24,
+                charge: 3, chargeMoveMult: 0.4, cancelCooldown: 4, recover: 0.3,
+                duration: 4,            // 升空 4 秒（一共 8 輪）
+                count: 12,              // 一圈 12 支
+                interval: 0.5,          // 每 0.5 秒一輪
+                spin: 15,               // 每一輪整圈轉 15°（上一輪的空隙這一輪補上）
+                damage: 28,             // 每支 28
+                speed: 360, range: 240, knockback: 60,
+                moveMult: 0.6, taken: 0.5,
+                icon: ['.....ww.....', '.w...rr...w.', '..r..rr..r..', '...r.rr.r...', '....rrrr....', 'wrrrrkkrrrrw', 'wrrrrkkrrrrw', '....rrrr....', '...r.rr.r...', '..r..rr..r..', '.w...rr...w.', '.....ww.....']
+              },
+              {
+                kind: 'lash', name: '暴政', en: 'Tyranny', color: '#f2c037', grand: true,
+                desc: '「苛政」的強化版。蓄力 3 秒後升空 6 秒：每 0.22 秒抽打 160 px 內的 4 名敵人，每鞭 30 傷害。蓄力中按右鍵取消。',
+                cooldown: 40,
+                charge: 3, chargeMoveMult: 0.4, cancelCooldown: 4, recover: 0.3,
+                duration: 6,            // 升空 6 秒
+                radius: 160,            // 160 px
+                whips: 4,               // 每一輪 4 條鞭
+                interval: 0.22,
+                damage: 30,             // 每鞭 30
+                stun: 0,
+                moveMult: 0.6, taken: 0.5,
+                icon: ['.y..y..y..y.', '.yyyyyyyyyy.', 'r.yyyyyyyy.r', '.r...rr...r.', '..r..rr..r..', 'r..r.rr.r..r', '.r..rRRr..r.', '..rrRkkRrr..', '.r..rRRr..r.', 'r..r.rr.r..r', '..r..rr..r..', '.r...rr...r.']
+              }
+            ]
+          }
+        ]
+      }
     },
     /*
      * 品牌經理（V0.9.5，測試用角色，test: true；開啟方式和利刃一樣）。之後同一筆資料要做成 Boss 模式的 Boss、最後削數值轉成正式角色，
@@ -1264,7 +1511,8 @@
         speed: num(s.speed, BASE_STATS.speed, 10, 400),
         stamina: num(s.stamina, BASE_STATS.stamina, 1, 1000),
         staminaRegen: num(s.staminaRegen, BASE_STATS.staminaRegen, 0, 1000),
-        staminaDrain: num(s.staminaDrain, BASE_STATS.staminaDrain, 0, 1000)
+        staminaDrain: num(s.staminaDrain, BASE_STATS.staminaDrain, 0, 1000),
+        hitR: num(s.hitR, BASE_STATS.hitR, 2, 40)          // 受擊半徑（V0.9.4）
       },
       look: {
         head: HEADS.indexOf(l.head) >= 0 ? l.head : null,
@@ -1278,12 +1526,14 @@
         layers: l.layers ? true : null, sparks: l.sparks ? true : null,
         tall: l.tall ? true : null, shirt: color(l.shirt), vest: color(l.vest), vestTrim: color(l.vestTrim), pants: color(l.pants),      // V0.9.2
         cig: l.cig ? true : null, pockets: l.pockets ? true : null,
+        trim: color(l.trim),                               // 鑲邊的顏色（V0.9.4，head 'regal'）
         knight: l.knight ? true : null, glow: color(l.glow)                              // V0.9.5
       },
       test: !!raw.test, retired: !!raw.retired, npc: !!raw.npc,
       title: str(raw.title, ''), phase: !!raw.phase, summon: !!raw.summon && !!raw.npc,      // V0.9.1
       wither: null, reclaim: null,
       pierce: null, rally: null,                                                  // V0.9.2
+      overflow: null, undying: null, harvest: null, fury: null, investiture: null,      // V0.9.4
       announce: !!raw.announce, domain: null, oath: null,                         // V0.9.5
       weapons: weapons,
       weapon: weapons[0] || null,          // 第一把（進場時拿在手上；'hurl' 擲出去的就是它）
@@ -1323,6 +1573,50 @@
       c.rally = {
         name: str(ra.name, '不倒'), en: str(ra.en, ''), desc: str(ra.desc, ''), color: color(ra.color) || '#d9a441',
         uses: Math.round(num(ra.uses, RALLY_DEF.uses, 1, 99)), heal: num(ra.heal, RALLY_DEF.heal, 0.001, 1), invuln: num(ra.invuln, RALLY_DEF.invuln, 0, 60)
+      };
+    }
+    // 被動「滿斟」「不墜王座」「血稅」「暴君的脈搏」「血之冊封」（V0.9.4）：group = 第幾組（只是標記）
+    var grp = function (o) { return o && (o.group === 2 || o.group === 1) ? o.group : 0; };
+    var ovf = raw.overflow;
+    if (ovf && typeof ovf === 'object') {
+      c.overflow = {
+        name: str(ovf.name, '溢血'), en: str(ovf.en, ''), desc: str(ovf.desc, ''), color: color(ovf.color) || '#ff6b7a', group: grp(ovf), shield: str(ovf.shield, '護盾'),
+        max: Math.round(num(ovf.max, OVERFLOW_DEF.max, 1, 100000)),
+        bleedDps: num(ovf.bleedDps, OVERFLOW_DEF.bleedDps, 0, 100000), bleedTime: num(ovf.bleedTime, OVERFLOW_DEF.bleedTime, 0, 600), bleedTick: num(ovf.bleedTick, OVERFLOW_DEF.bleedTick, 0.05, 60)
+      };
+    }
+    var udy = raw.undying;
+    if (udy && typeof udy === 'object') {
+      c.undying = {
+        name: str(udy.name, '不死'), en: str(udy.en, ''), desc: str(udy.desc, ''), color: color(udy.color) || '#ffd0d6', group: grp(udy), state: str(udy.state, '不死'),
+        at: num(udy.at, UNDYING_DEF.at, 0.01, 1), time: num(udy.time, UNDYING_DEF.time, 0.1, 600), radius: num(udy.radius, UNDYING_DEF.radius, 0, 5000),
+        dps: num(udy.dps, UNDYING_DEF.dps, 0, 100000), tick: num(udy.tick, UNDYING_DEF.tick, 0.05, 60), cooldown: num(udy.cooldown, UNDYING_DEF.cooldown, 0, 6000),
+        walls: !!udy.walls, pure: udy.pure !== false
+      };
+    }
+    var hvs = raw.harvest;
+    if (hvs && typeof hvs === 'object') {
+      c.harvest = {
+        name: str(hvs.name, '收割'), en: str(hvs.en, ''), desc: str(hvs.desc, ''), color: color(hvs.color) || '#c8102e', group: grp(hvs), stack: str(hvs.stack, '層'),
+        per: num(hvs.per, HARVEST_DEF.per, 0, 10), max: Math.round(num(hvs.max, HARVEST_DEF.max, 1, HARVEST_MASK)), kill: Math.round(num(hvs.kill, HARVEST_DEF.kill, 0, HARVEST_MASK)),
+        stainEvery: num(hvs.stainEvery, HARVEST_DEF.stainEvery, 1, 100000), stainLife: num(hvs.stainLife, HARVEST_DEF.stainLife, 0.5, 600),
+        stainMax: Math.round(num(hvs.stainMax, HARVEST_DEF.stainMax, 1, 200)), reach: num(hvs.reach, HARVEST_DEF.reach, 4, 500)
+      };
+    }
+    var fry = raw.fury;
+    if (fry && typeof fry === 'object') {
+      c.fury = {
+        name: str(fry.name, '狂怒'), en: str(fry.en, ''), desc: str(fry.desc, ''), color: color(fry.color) || '#ff2a3c', group: grp(fry),
+        dealt: num(fry.dealt, FURY_DEF.dealt, 0.1, 100), speed: num(fry.speed, FURY_DEF.speed, 0, 10), max: Math.round(num(fry.max, FURY_DEF.max, 1, FURY_MASK)), time: num(fry.time, FURY_DEF.time, 0.1, 600)
+      };
+    }
+    var ivs = raw.investiture;
+    if (ivs && typeof ivs === 'object') {
+      if (!c.harvest) throw new Error('角色「' + raw.id + '」的 investiture 要搭配 harvest（層數疊滿才觸發）');
+      c.investiture = {
+        name: str(ivs.name, '處決'), en: str(ivs.en, ''), desc: str(ivs.desc, ''), color: color(ivs.color) || '#f2c037', group: grp(ivs),
+        radius: num(ivs.radius, INVEST_DEF.radius, 8, 5000), time: num(ivs.time, INVEST_DEF.time, 0.1, 30), walls: !!ivs.walls,
+        char: idStr(ivs.char) ? ivs.char : null          // 存不存在、是不是正式角色：整份清單建好之後再檢查
       };
     }
     // 被動「古老巫術」「陰影」（V0.8）
@@ -1384,7 +1678,10 @@
       c.flight = {
         name: str(fl.name, '飛行'), en: str(fl.en, ''), desc: str(fl.desc, ''), color: color(fl.color) || '#c8102e',
         cooldown: num(fl.cooldown, 5, 0, 600), need: Math.round(num(fl.need, 1, 0, 100000)), cost: Math.round(num(fl.cost, 0, 0, 100000)),
-        range: num(fl.range, 80, 8, 2000), minRange: num(fl.minRange, 24, 0, 2000), speed: num(fl.speed, 320, 20, 5000), recover: num(fl.recover, 0.08, 0, 5)
+        range: num(fl.range, 80, 8, 2000), minRange: num(fl.minRange, 24, 0, 2000), speed: num(fl.speed, 320, 20, 5000), recover: num(fl.recover, 0.08, 0, 5),
+        // V0.9.4：落地時炸開一圈（burstRadius 0 = 沒有）；group = 第幾組被動（只是標記）
+        burstRadius: num(fl.burstRadius, 0, 0, 2000), burstDamage: num(fl.burstDamage, 0, 0, 100000), burstKnockback: num(fl.burstKnockback, 0, 0, 100000), burstStun: num(fl.burstStun, 0, 0, 30),
+        group: grp(fl)
       };
     }
     var pv = raw.passive;
@@ -1532,6 +1829,19 @@
           out.range = Math.max(8, out.range); out.pick = Math.max(4, out.pick); out.behind = Math.max(6, out.behind);
           out.hits = Math.max(1, Math.min(20, Math.round(out.hits))); out.first = Math.max(0.05, out.first); out.interval = Math.max(0.05, out.interval);
           out.total = out.first + out.interval * (out.hits - 1);                 // 從閃過去到最後一下一共幾秒
+        }
+        // V0.9.4（血宴君王）
+        if (k.kind === 'feed') {
+          out.range = Math.max(8, out.range); out.speed = Math.max(40, out.speed); out.leapTime = Math.max(0.1, out.leapTime); out.duration = Math.max(0.1, out.duration);
+          out.bites = Math.max(1, Math.min(30, Math.round(out.bites))); out.harvest = Math.round(out.harvest);
+        }
+        if (k.kind === 'cocoon') { out.range = Math.max(8, out.range); out.width = Math.max(1, out.width); out.duration = Math.max(0.1, out.duration); }
+        if (WIND_KINDS[k.kind]) { out.charge = Math.max(0.1, out.charge); out.duration = Math.max(0.1, out.duration); out.moveMult = Math.max(0, Math.min(5, out.moveMult)); }
+        if (k.kind === 'torrent') { out.range = Math.max(8, out.range); out.width = Math.max(2, out.width); out.tick = Math.max(0.05, out.tick); out.turn = Math.max(1, out.turn); }
+        if (k.kind === 'lash') { out.radius = Math.max(8, out.radius); out.whips = Math.max(1, Math.min(16, Math.round(out.whips))); out.interval = Math.max(0.05, out.interval); out.taken = Math.min(10, out.taken); }
+        if (k.kind === 'pikes') {
+          out.count = Math.max(1, Math.min(48, Math.round(out.count))); out.interval = Math.max(0.1, out.interval); out.speed = Math.max(40, out.speed); out.range = Math.max(8, out.range);
+          out.taken = Math.min(10, out.taken);
         }
         // V0.9.5（品牌經理）
         if (k.kind === 'verdict') {
@@ -1686,6 +1996,11 @@
     (c.allSkills || []).forEach(function (k) {
       if (k && k.kind === 'rite' && (!byId[k.minion] || !byId[k.minion].summon)) throw new Error('角色「' + c.id + '」的「' + k.name + "」召喚的 '" + k.minion + "' 不是召喚物（要是 npc: true、summon: true 的角色）");
     });
+    // 「血之冊封」倒戈之後變成的角色（V0.9.4）：要存在，而且是正式角色（不是測試用、退役、npc）
+    var iv = c.investiture;
+    if (iv && (!iv.char || !byId[iv.char] || byId[iv.char].test || byId[iv.char].retired || byId[iv.char].npc)) {
+      throw new Error('角色「' + c.id + '」的「' + iv.name + "」倒戈之後的角色 '" + iv.char + "' 要是正式角色");
+    }
   });
   if (!byId['default']) add({ id: 'default', name: '基礎體格', retired: true });
   var BASE = byId['default'];
@@ -1741,8 +2056,21 @@
   // 「按一下開始蓄力、時間到自動完成」的那一個技能（'hurl' 毀滅之戟、V0.9.1 'rite' 莊嚴儀式；一個角色最多一個）：動作代號 CHAR_WIND 用
   function windSkill(c) {
     var a = allOf(c);
-    for (var i = 0; i < a.length; i++) if (a[i] && CHARGE_KINDS[a[i].kind]) return a[i];
+    for (var i = 0; i < a.length; i++) if (a[i] && (CHARGE_KINDS[a[i].kind] || WIND_KINDS[a[i].kind])) return a[i];
     return null;
+  }
+  // 這個技能是不是「按一下開始蓄力、時間到自動完成」的那一類（V0.9.4：一個角色可以有好幾個，所以要照 uid 找）
+  function isWind(k) { return !!k && (!!CHARGE_KINDS[k.kind] || !!WIND_KINDS[k.kind]); }
+  // 快照的角色狀態（第 9 欄）→ 有沒有溢血護盾、是不是在「不墜王座」的狀態中、暴君的脈搏幾層、血稅幾層（V0.9.4；沒有那個被動的角色回 false / 0）
+  function overflowOfBits(c, bits) { return !!(c && c.overflow && !c.passive && ((bits || 0) & OV_BIT)); }
+  function undyingOfBits(c, bits) { return !!(c && c.undying && !c.passive && ((bits || 0) & UD_BIT)); }
+  function furyOfBits(c, bits) { return c && c.fury && !c.passive ? ((bits || 0) >> FURY_SHIFT) & FURY_MASK : 0; }
+  function harvestOfBits(c, bits) { return c && c.harvest && !c.passive ? ((bits || 0) >> HARVEST_SHIFT) & HARVEST_MASK : 0; }
+  // 那一欄 → 這個人是不是被釘住了（血之冊封的處決演出；哪個角色都看得出來）
+  function pinOfBits(bits) { return !!((bits || 0) & PIN_BIT); }
+  // 伺服器組那一欄用：護盾、狀態、兩種層數 → 位元
+  function monarchBits(ov, ud, fury, harvest) {
+    return (ov ? OV_BIT : 0) | (ud ? UD_BIT : 0) | ((Math.min(FURY_MASK, fury | 0)) << FURY_SHIFT) | ((Math.min(HARVEST_MASK, harvest | 0)) << HARVEST_SHIFT);
   }
   function holdSkill(c) {
     var a = allOf(c);
@@ -1884,6 +2212,7 @@
     kinds: KINDS, kindNames: KIND_NAMES, tierMax: TIER_MAX, slotKeys: SLOT_KEYS, weaponMax: WEAPON_MAX,
     has: has, get: get, at: at, mods: mods,
     skillAt: skillAt, skillOfKind: skillOfKind, holdSkill: holdSkill, windSkill: windSkill, activeSkills: activeSkills,
+    isWind: isWind, windKinds: WIND_KINDS, overflowOfBits: overflowOfBits, undyingOfBits: undyingOfBits, furyOfBits: furyOfBits, harvestOfBits: harvestOfBits, monarchBits: monarchBits, pinBit: PIN_BIT, pinOfBits: pinOfBits,
     skillsFor: skillsFor, skillByUid: skillByUid, hasWeaponSkills: hasWeaponSkills,
     auxKey: AUX_KEY, setKey: SET_KEY, setShift: SET_SHIFT, shadeBit: SHADE_BIT, setOfBits: setOfBits, shadeOfBits: shadeOfBits,
     passiveMask: passiveMask, passiveMods: passiveMods, passiveMaxHp: passiveMaxHp, passiveKeep: passiveKeep,

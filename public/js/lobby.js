@@ -271,6 +271,7 @@
       out.push(['攻擊速度', num(1 / w.cooldown) + ' 發/秒（' + (w.auto ? '全自動' : '半自動') + '）']);
       out.push(['攻擊距離', w.range + ' px']);
       if (w.jump) out.push(['群攻', '打中之後雷電再跳到附近的敵人身上，最多 ' + w.jump.n + ' 人：每一跳 ' + num(w.jump.range) + ' px 內最近的、中間沒有牆，傷害每跳 ×' + num(w.jump.falloff, 2)]);      // 法術（V0.9.1）
+      if (w.pierce) out.push(['貫穿', '打中人不會消失，路上每個敵人各打一次；牆擋得住']);      // 凝血矛（V0.9.4）
       if (w.noAmmo) out.push(['彈藥', '不消耗彈藥或任何資源，不用裝填']);
       else {
         out.push(['彈匣容量', String(w.mag)]);
@@ -348,6 +349,7 @@
     out.push(['體力回復', num(s.staminaRegen) + '/秒' + diff(s.staminaRegen, b.staminaRegen)]);
     out.push(['衝刺消耗', num(s.staminaDrain) + '/秒' + diff(s.staminaDrain, b.staminaDrain)]);
     if (c.phase) out.push(['移動', '漂浮，可以穿過牆和掩體（牆照樣擋子彈和視線）']);      // V0.9.1 食腐者之王
+    if (s.hitR && b.hitR && s.hitR !== b.hitR) out.push(['體型', '受擊半徑 ' + num(s.hitR) + ' px（一般 ' + num(b.hitR) + '）：子彈和近戰普攻比較容易打到；走路撞牆的大小不變']);      // V0.9.4 血宴君王
     var ws = charWeapons(c);
     out.push(['武器', ws.length ? ws.map(function (w) { return w.name; }).join('、') : '拳頭']);
     return out;
@@ -500,6 +502,29 @@
       out.push(['倒數', num(k.delay) + ' 秒；倒數期間自己每打中區域內的敵人一次縮短 ' + num(k.cut, 2) + ' 秒（最少 ' + num(k.minDelay, 2) + ' 秒）']);
       out.push(['即死', '倒數結束時生命低於 ' + num(k.execute * 100) + '% 的敵人直接死亡']);
       out.push(['重創', '其餘的人受到生命上限 ' + num(k.damage * 100) + '% 的傷害' + (k.pure ? '（固定傷害，不看護甲和盾）' : '')]);
+    } else if (k.kind === 'feed') {                         // ---- V0.9.4（血宴君王）----
+      out.push(['目標', '身邊 ' + num(k.range) + ' px 內最近的敵人（不看準心；中間不能隔著牆）。沒有人就不發動、不進冷卻']);
+      out.push(['吸血', '咬 ' + num(k.duration) + ' 秒，分 ' + k.bites + ' 口共 ' + num(k.damage) + ' 傷害；被咬的人倒在地上不能動']);
+      out.push(['回復', '造成多少傷害就回復多少，超過上限的部分' + (c && c.overflow ? '變成' + c.overflow.shield : '沒有用')]);
+      if (c && c.harvest) out.push(['咬完', c.harvest.stack + ' +' + k.harvest + ' 層']);
+      out.push(['沒撲到', '冷卻 ' + num(k.whiffCooldown) + ' 秒']);
+    } else if (k.kind === 'cocoon') {
+      out.push(['目標', '準心方向 ' + num(k.range) + ' px 內、路徑上第一名敵人（牆擋得住）；被血絲拉到面前']);
+      out.push(['處刑', num(k.duration) + ' 秒：自己無敵、目標不能動，兩個人都不會被別人打到；結束時目標死亡']);
+      out.push(['路上沒有人', '冷卻 ' + num(k.whiffCooldown) + ' 秒']);
+    } else if (k.kind === 'torrent') {
+      out.push(['蓄力', num(k.charge) + ' 秒（移速 ×' + num(k.chargeMoveMult, 2) + '），地上顯示路徑；蓄力中右鍵取消（冷卻 ' + num(k.cancelCooldown) + ' 秒）']);
+      out.push(['血流', '長 ' + num(k.range) + ' px、寬 ' + num(k.width) + ' px，持續 ' + num(k.duration) + ' 秒；牆會擋下來']);
+      out.push(['傷害', '每秒 ' + num(k.dps) + '（每 ' + num(k.tick, 2) + ' 秒一跳），並把人每秒往外推 ' + num(k.push) + ' px']);
+      out.push(['噴射時', '方向每秒最多轉 ' + num(k.turn) + '°，移速 ×' + num(k.moveMult, 2) + '，不能攻擊、不能放別的技能']);
+    } else if (k.kind === 'lash') {
+      out.push(['蓄力', num(k.charge) + ' 秒（移速 ×' + num(k.chargeMoveMult, 2) + '），蓄力中右鍵取消（冷卻 ' + num(k.cancelCooldown) + ' 秒）']);
+      out.push(['升空', num(k.duration) + ' 秒，移速 ×' + num(k.moveMult, 2) + '；受到的傷害 ×' + num(k.taken, 2) + '，不會被擊退、暈眩、抓取']);
+      out.push(['長鞭', '每 ' + num(k.interval, 2) + ' 秒 ' + k.whips + ' 條，各抽 ' + num(k.radius) + ' px 內的一名敵人（穿牆），每鞭 ' + num(k.damage)]);
+    } else if (k.kind === 'pikes') {
+      out.push(['蓄力', num(k.charge) + ' 秒（移速 ×' + num(k.chargeMoveMult, 2) + '），蓄力中右鍵取消（冷卻 ' + num(k.cancelCooldown) + ' 秒）']);
+      out.push(['升空', num(k.duration) + ' 秒，移速 ×' + num(k.moveMult, 2) + '；受到的傷害 ×' + num(k.taken, 2) + '，不會被擊退、暈眩、抓取']);
+      out.push(['長槍', '每 ' + num(k.interval, 2) + ' 秒往四周射一圈 ' + k.count + ' 支（每一輪轉 ' + num(k.spin) + '°），每支 ' + num(k.damage) + '、飛 ' + num(k.range) + ' px、貫穿敵人，牆擋得住']);
     } else if (k.kind === 'blink') {
       out.push(['距離', '最遠 ' + num(k.range) + ' px（無視牆與掩體）']);
       out.push(['落點', '準星的位置；指在牆裡就退到最近站得下人的地方']);
@@ -526,7 +551,7 @@
     return sk;
   }
   // 角色的外觀預覽：放大的站姿（px = canvas 邊長）
-  // scale：指定放大倍率（不給就照框的大小算；V0.9.2 高個子角色的小圖用 1 倍才放得下整個人）
+  // scale：指定放大倍率（不給就照框的大小算）
   function charPreview(id, px, pose, dir, scale) {
     var c = document.createElement('canvas'); c.width = c.height = px; c.className = 'lb-char-cv';
     try { if (PA.Sprites && PA.Sprites.drawChar) PA.Sprites.drawChar(c, id, 0, pose || 0, dir, 0, scale); } catch (e) { /* 畫不出來就留空 */ }
@@ -535,9 +560,10 @@
   // 一個角色的完整說明：外觀（四個方向）、介紹、數值、專屬技能
   function charDetail(c) {
     var box = h('div', 'lb-char-detail'), looks = h('div', 'lb-char-looks'), info = h('div', 'lb-char-info');
-    var tallC = !!(c.look && c.look.tall);              // 高個子角色（V0.9.2，48 格的圖）：框放大一點才放得下整個人
-    var knC = !!(c.look && c.look.knight);              // 半人馬重甲騎士（V0.9.5，俯視的 48 格、連巨錘一起畫）：框和高個子角色一樣大
-    [2, 0, 6, 4].forEach(function (dir, i) { add(looks, charPreview(c.id, i === 0 ? (tallC || knC ? 96 : 64) : (tallC || knC ? 48 : 32), i === 0 ? 0 : 2, dir, (tallC || knC) && i ? 1 : undefined)); });
+    var tallC = !!(c.look && c.look.tall);              // 高個子角色（48 格的圖）：框放大一點才放得下整個人（連後面的鬃毛；96 = 放大 3 倍、56 = 2 倍）
+    var big48 = !!(c.look && c.look.head === 'regal');  // 48×48 的君王（V0.9.4）：預覽的框一樣要放大才裝得下
+    var knC = !!(c.look && c.look.knight);              // 半人馬重甲騎士（V0.9.5，俯視的 48 格、連巨錘一起畫）：框要放大才裝得下
+    [2, 0, 6, 4].forEach(function (dir, i) { add(looks, charPreview(c.id, i === 0 ? (tallC || big48 || knC ? 96 : 64) : (tallC ? 56 : (big48 || knC ? 48 : 32)), i === 0 ? 0 : 2, dir, knC && i ? 1 : undefined)); });
     add(info, add(h('div', 'lb-codex-head'), h('b', null, c.name), c.title ? h('span', 'lb-title', '「' + c.title + '」') : null, c.en ? h('span', 'dim', c.en) : null, c.test ? h('span', 'lb-badge', '測試用') : null));      // 稱號（V0.9.1）
     if (c.desc) add(info, h('div', 'lb-desc', c.desc));
     add(info, statLine(charStats(c)));
@@ -570,7 +596,7 @@
       add(info, h('div', 'lb-desc dim', c.sets.name + '：共 ' + c.sets.list.length + ' 套，戰鬥中按 ' + (CH.setKey || 'X') + ' 換另一套，Q／E／C 跟著換' + (c.sets.shared ? '；同一個鍵位的兩招共用冷卻' : '')));
       c.sets.list.forEach(function (gs, gi) {
         var gh = h('div', 'lb-char-skill lb-char-set');
-        add(gh, add(h('div', 'lb-codex-head'), h('span', 'key', CH.setKey || 'X'), icon('cset', gi, 24), h('b', null, gs.name), gs.en ? h('span', 'dim', gs.en) : null,
+        add(gh, add(h('div', 'lb-codex-head'), h('span', 'key', CH.setKey || 'X'), icon('cset', PA.Sprites && PA.Sprites.hasIcon && PA.Sprites.hasIcon('cset', c.id + ':' + gi) ? c.id + ':' + gi : gi, 24), h('b', null, gs.name), gs.en ? h('span', 'dim', gs.en) : null,
           h('span', 'dim', gs.own.filter(Boolean).map(function (k) { return k.key + ' ' + k.name; }).join('、'))));
         add(info, gh);
         gs.own.forEach(function (k, si) { if (k) { var cd = charSkillCard(c, k, SKILL_KEYS[si]); cd.classList.add('lb-char-wskill'); add(info, cd); } });
@@ -686,13 +712,38 @@
         ['屍體', '有人死掉的位置，留 ' + num(rc2.life) + ' 秒（被吸走就沒了；召喚物不留屍體）']]));
       add(info, rb2);
     }
-    if (c.flight) {                                            // 飛行（紅翼蝠王）
-      var fl = c.flight, fb = h('div', 'lb-char-skill');
-      add(fb, add(h('div', 'lb-codex-head'), h('span', 'key', '空白鍵'), icon('cfly', 'bat', 24), h('b', null, fl.name), fl.en ? h('span', 'dim', fl.en) : null));
+    // ---- V0.9.4（血宴君王這一類）的五個被動：group = 第幾組（只是標記，兩組同時生效）
+    var grpTag = function (o) { return o.group ? h('span', 'dim', '第 ' + (o.group === 1 ? '一' : '二') + ' 組') : null; };
+    var pcard = function (o, ic, facts) {
+      var bx = h('div', 'lb-char-skill');
+      add(bx, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', ic, 24), h('b', null, o.name), o.en ? h('span', 'dim', o.en) : null, grpTag(o)));
+      if (o.desc) add(bx, h('div', 'lb-desc', o.desc));
+      add(bx, statLine(facts));
+      add(info, bx);
+    };
+    if (c.overflow) pcard(c.overflow, 'overflow', [[c.overflow.shield, '回復超過生命上限的部分，最多 ' + c.overflow.max + '；排在護甲後面、生命前面，所有傷害都擋，不會自己消失'],
+      ['有護盾時', '專屬武器的普攻命中讓對方流血：' + num(c.overflow.bleedTime) + ' 秒共 ' + num(c.overflow.bleedDps * c.overflow.bleedTime) + '（固定傷害，再打中重新計時）']]);
+    if (c.undying) pcard(c.undying, 'undying', [['觸發', '生命掉到 ' + num(c.undying.at * 100) + '% 以下（本來會打死的那一下也算）'], [c.undying.state, num(c.undying.time) + ' 秒內生命最少剩 1'],
+      ['抽血', '半徑 ' + num(c.undying.radius) + ' px 內每名敵人每秒 ' + num(c.undying.dps) + (c.undying.pure ? '（固定傷害）' : '') + (c.undying.walls ? '' : '，穿牆') + '；抽到多少回復多少'], ['冷卻', num(c.undying.cooldown) + ' 秒']]);
+    if (c.harvest) pcard(c.harvest, 'harvest', [['血跡', '敵人每受到 ' + num(c.harvest.stainEvery) + ' 傷害留下一灘（誰打的都算），留 ' + num(c.harvest.stainLife) + ' 秒'], ['收割', '走到 ' + num(c.harvest.reach) + ' px 以內 +1 層'],
+      ['每一層', '造成的傷害 +' + num(c.harvest.per * 100) + '%，最多 ' + c.harvest.max + ' 層（+' + num(c.harvest.per * c.harvest.max * 100) + '%）'], ['擊殺', '+' + c.harvest.kill + ' 層'], ['死亡', '層數歸零']]);
+    if (c.flight) {                                            // 飛行（紅翼蝠王；V0.9.4 夜翼君臨多了落地血爆）
+      var fl = c.flight, fb = h('div', 'lb-char-skill'), ff;
+      add(fb, add(h('div', 'lb-codex-head'), h('span', 'key', '空白鍵'), icon('cfly', fl.burstRadius > 0 ? 'wing' : 'bat', 24), h('b', null, fl.name), fl.en ? h('span', 'dim', fl.en) : null, grpTag(fl)));
       if (fl.desc) add(fb, h('div', 'lb-desc', fl.desc));
-      add(fb, statLine([['需要', c.passive ? '至少 ' + fl.need + ' 層' + (c.passive.stack || '') + (fl.cost ? '，每次消耗 ' + fl.cost + ' 層' : '（不消耗）') : '沒有條件'], ['冷卻', num(fl.cooldown) + ' 秒'],
-        ['距離', '最遠 ' + num(fl.range) + ' px'], ['飛行中', '無視牆與掩體，不會被攻擊到']]));
+      ff = [['需要', c.passive ? '至少 ' + fl.need + ' 層' + (c.passive.stack || '') + (fl.cost ? '，每次消耗 ' + fl.cost + ' 層' : '（不消耗）') : '沒有條件'], ['冷卻', num(fl.cooldown) + ' 秒'],
+        ['距離', '最遠 ' + num(fl.range) + ' px'], ['飛行中', '無視牆與掩體，不會被攻擊到']];
+      if (fl.burstRadius > 0) ff.push(['落地血爆', '半徑 ' + num(fl.burstRadius) + ' px，' + num(fl.burstDamage) + ' 傷害' + (fl.burstStun ? '、暈眩 ' + num(fl.burstStun, 2) + ' 秒' : '') + '、擊退；牆擋得住']);
+      add(fb, statLine(ff));
       add(info, fb);
+    }
+    if (c.fury) pcard(c.fury, 'fury', [['所有傷害', '×' + num(c.fury.dealt, 2) + '（固定傷害不加）'], ['每次命中', '攻擊速度 +' + num(c.fury.speed * 100) + '%，最多 ' + c.fury.max + ' 層（+' + num(c.fury.speed * c.fury.max * 100) + '%）；持續傷害的每一跳不算'],
+      ['消失', num(c.fury.time) + ' 秒沒有命中']]);
+    if (c.investiture) {
+      var ivc = CH.has(c.investiture.char) ? CH.get(c.investiture.char) : null;
+      pcard(c.investiture, 'investiture', [['觸發', (c.harvest ? c.harvest.stack : '層數') + '疊滿 ' + (c.harvest ? c.harvest.max : '') + ' 層，自動消耗全部層數'], ['目標', '身邊 ' + num(c.investiture.radius) + ' px 內最近的一名敵方玩家' + (c.investiture.walls ? '' : '（穿牆）') + '；沒有人就留著層數，有人走進來才觸發'],
+        ['處決', '目標被釘住 ' + num(c.investiture.time, 2) + ' 秒，演出結束時死亡（無視護盾和護甲）'], ['倒戈', '復活時強制變成' + (ivc ? ivc.name : c.investiture.char) + '、和自己同一邊（互相打不到），直到再死一次'],
+        ['喪屍模式', '沒有敵方玩家：改成處決最近的一隻喪屍，不會倒戈']]);
     }
     if (c.death && c.death.kind === 'fog') {
       var db = h('div', 'lb-char-skill');

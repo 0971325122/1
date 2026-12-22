@@ -91,6 +91,35 @@ html, body { margin: 0; height: 100%; background: #0c0b11; overflow: hidden; col
 #hud-hp .lbl.hb { margin-left: 0.5em; }
 #hud-hb-num { font-size: calc(var(--u) * 1.2); color: #ff6b7a; }
 #hud-hb-bar { background: linear-gradient(90deg, #8c1220, #ff2a3c); width: 0; }
+/* 溢血護盾（V0.9.4，血宴君王的滿斟）：跟血甲一樣，有這個被動的角色才顯示 */
+#hud-hp .ov { display: none; }
+#hud-hp.has-ov .ov { display: block; }
+#hud-hp.has-ov span.ov, #hud-hp.has-ov b.ov { display: inline; }
+#hud-hp .lbl.ov { margin-left: 0.5em; }
+#hud-hp.has-ov:not(.has-hb) .lbl.ov { margin-left: 0.5em; }
+#hud-ov-num { font-size: calc(var(--u) * 1.2); color: #ff6b7a; }
+#hud-ov-bar { background: linear-gradient(90deg, #c8102e, #ff9aa6); width: 0; }
+#hud-hp.ov-empty .lbl.ov, #hud-hp.ov-empty #hud-ov-num { opacity: 0.4; }
+/* 血宴君王的面板（V0.9.4）：血稅的層數條（疊滿變金色）、下面一排是暴君的脈搏和不墜王座 */
+#hud-sov { margin-bottom: calc(var(--u) * 0.55); padding-bottom: calc(var(--u) * 0.5); border-bottom: 2px dashed var(--line); }
+#hud-sov .row { flex-wrap: nowrap; white-space: nowrap; align-items: baseline; }
+#hud-sov .lbl { margin-right: 0.3em; flex: none; color: #ff6b7a; }
+#hud-sov-icon { width: calc(var(--u) * 1.1); height: calc(var(--u) * 1.1); image-rendering: pixelated; align-self: center; margin-right: 0.3em; }
+#hud-sov-num { color: #ffd0d6; font-size: calc(var(--u) * 1.2); }
+#hud-sov-max { color: var(--dim) !important; }
+#hud-sov-note { margin-left: auto; padding-left: 0.5em; font-size: calc(var(--u) * 0.72); color: var(--dim); }
+#hud-sov-bar { background: linear-gradient(90deg, #8c1220, #ff2a3c); width: 0; }
+#hud-sov.full #hud-sov-bar { background: linear-gradient(90deg, #d9a441, #fff6d0); }
+#hud-sov.full #hud-sov-num, #hud-sov.full #hud-sov-note { color: #f2c037; font-weight: 700; }
+#hud-sov.full { animation: hunger-up 0.3s steps(2) infinite; }
+#hud-sov-chips { display: flex; flex-wrap: wrap; gap: 0.25em; margin-top: calc(var(--u) * 0.35); font-size: calc(var(--u) * 0.68); line-height: 1.25; }
+#hud-sov-chips span { padding: 0 0.35em; border: 1px solid var(--line); color: var(--dim); white-space: nowrap; }
+#hud-sov-chips span:empty { display: none; }
+#hud-sov-chips span.on { color: #14121c; font-weight: 700; border-color: var(--ink); background: #ff2a3c; }
+#hud-sov-chips span.gold { color: #14121c; font-weight: 700; border-color: var(--ink); background: #f2c037; }
+#hud-sov-chips span.ready { color: #ffd0d6; border-color: #8c1220; }
+/* 眷屬（V0.9.4）：被血之冊封處決過、暫時跟君王同一邊 */
+#hud-thrall { margin-bottom: calc(var(--u) * 0.55); padding: 0.1em 0.4em; font-size: calc(var(--u) * 0.74); color: #14121c; background: #f2c037; border: 2px solid var(--ink); font-weight: 700; }
 /* 角色被動（吸血鬼的血宴）：疊在生命面板上面。層數條上有門檻的刻度，下面細的那條是飢餓倒數 */
 #hud-blood { margin-bottom: calc(var(--u) * 0.55); padding-bottom: calc(var(--u) * 0.5); border-bottom: 2px dashed var(--line); }
 #hud-blood-icon { width: calc(var(--u) * 1.1); height: calc(var(--u) * 1.1); image-rendering: pixelated; align-self: center; margin-right: 0.3em; }

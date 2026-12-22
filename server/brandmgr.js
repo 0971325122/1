@@ -86,9 +86,11 @@ function install(Room, T) {
     this.events.push(['tg', p ? p.id : 0, shape, r1(x), r1(y), Math.round(a), Math.round(b || 0), r2(ang || 0), r2(dur), follow || 0]);
   };
   // 釘得到、指定得到這個人嗎
+  // （合併 V0.9.4 時加的：被血之冊封釘住的、升空中的、在血繭裡的人也釘不到、指定不到——和 monarch.js 的 seizable() 同一套規則）
   P.nailable = function (p, q, now) {
-    return q !== p && q.alive && !q.gone && !q.air && !q.grabbedBy && now >= q.invulnUntil && now >= q.wuUntil && !this.ally(p, q);
+    return q !== p && q.alive && !q.gone && !q.air && !q.grabbedBy && !this.nailProof(q) && now >= q.invulnUntil && now >= q.wuUntil && !this.ally(p, q);
   };
+  P.nailProof = function (q) { return !!q.pin || this.aloft(q) || !!this.shellOf(q); };
   /*
    * 指定一名敵人（和暗黑強襲同一個挑法）：離自己 range 以內（walls：中間不能隔著牆）、離準心 pick 以內的敵人裡，離準心最近的那一個。
    * 客戶端沒送準心距離（電腦對手）就改看瞄準的那條線：離線最近的那一個。
@@ -182,7 +184,7 @@ function install(Room, T) {
   P.nailDown = function (q, a, t, now) {
     const rs = q.chr.resist;
     t *= rs ? rs.stun : 1;                               // 被動「不屈」：照暈眩的倍率縮短
-    if (!(t > 0) || !q.alive || q.air || q.grabbedBy) return false;
+    if (!(t > 0) || !q.alive || q.air || q.grabbedBy || this.nailProof(q)) return false;
     if (q.fs) this.endGrab(q, 2);                        // 他正壓著別人：那個人先被放開
     this.interrupt(q, now);                              // 蓄力、瞄準、衝刺、施放到一半的技能都中斷
     q.kvx = 0; q.kvy = 0;
@@ -193,7 +195,7 @@ function install(Room, T) {
   // 每個 tick（room.js 的 updatePlayer 一開始）：被釘住的人位置固定；時間到就鬆開
   P.tickNailed = function (p, now) {
     const n = p.nl;
-    if (now >= n.until - EPS) { p.nl = null; return; }
+    if (now >= n.until - EPS || p.pin) { p.nl = null; return; }      // 被血之冊封釘住（V0.9.4 的 p.pin）：金釘就碎了，位置交給那一邊管
     p.x = n.x; p.y = n.y; p.kvx = 0; p.kvy = 0;
   };
 

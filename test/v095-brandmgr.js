@@ -90,8 +90,10 @@ const cs = (p, ph, uid) => ev(p, 'cs', (e) => e[1] === p.id && e[2] === ph && (u
 
   // ================================================================== 設定檔與開關
   group('設定檔與開關');
-  await test('品牌經理是測試用角色：加在清單最後，預設不出現、不能放進配置；打開開關才選得到', () => {
-    assert(BM.idx === CH.list.length - 3 && CH.at(BM.idx) === BM, '編號：' + BM.idx + '（清單 ' + CH.list.length + '；後面兩個是這個測試自己加的）');
+  await test('品牌經理是測試用角色：加在清單最後（編號 11，排在血宴君王後面），預設不出現、不能放進配置；打開開關才選得到', () => {
+    assert(BM.idx === 11 && BM.idx === CH.list.length - 3 && CH.at(BM.idx) === BM && CH.at(10).id === 'sovereign', '編號：' + BM.idx + '（清單 ' + CH.list.length + '；後面兩個是這個測試自己加的）');
+    assert(['default', 'blade', 'vampire', 'wendigo', 'lich', 'zombie', 'infected', 'carrion', 'scavenger', 'wolf', 'sovereign', 'brandmgr'].every((id, i) => CH.at(i).id === id), '清單的順序不能動');
+    assert(WI.maul === 56 && WC.nailW === 57 && WC.severW === 58, "武器代號：" + [WI.maul, WC.nailW, WC.severW]);
     assert(BM.test === true && BM.name === '品牌經理' && !BM.npc && !BM.retired, '測試用：' + JSON.stringify([BM.test, BM.name]));
     assert(CH.testEnabled === false && !CH.visible().some((c) => c.id === 'brandmgr') && !CH.allowed('brandmgr'), '開關預設關閉');
     assert(Loadout.normalize({ c: 'brandmgr' }).c !== 'brandmgr', '沒開開關：配置裡的品牌經理被換掉');

@@ -16,6 +16,7 @@
   var ID_KEY = 'pixel-arena-id-v2';               // {pid, token, name}：這個瀏覽器的玩家身分（V0.2 新增，不動 V0.1 的設定鍵）
   var REQ_TIMEOUT = 6000;
   var FROZEN = FL.GRAB | FL.DOWN | FL.DASH;       // 位置完全由伺服器決定的狀態
+  var PIN_BIT = (PA.CHARACTERS && PA.CHARACTERS.pinBit) || 0;        // V0.9.4：被釘住也是（旗標位元用完了，這一個在角色狀態那一欄：row[8]）
   var ACT = PA.ACT;
   // 測試用角色的通關字串：網址的 ?test=xxx（只寫 ?test 就當成 '1'）。伺服器沒開 PA_TEST_CHARS 的話帶了也沒用。
   // 擁有者代碼（V0.4.2）：在「設定 → 擁有者模式」輸入的那一組，存在這個瀏覽器（OWNER_KEY）；網址有 ?test= 的話以網址為準。
@@ -44,9 +45,10 @@
   function holdMove(act) {
     var C = PA.CHARACTERS, ch = Net.char, mm = Net.me, k = !ch || !mm ? null : (mm.cfu >= 0 ? C.skillByUid(ch, mm.cfu) : (mm.cfs >= 0 ? C.skillAt(ch, mm.cfs) : null));
     if (!ch) return 1;
-    if (!k || k.kind === 'weapon') k = act === ACT.CHAR_CAST ? C.skillOfKind(ch, 'bloodnight') : (act === ACT.CHAR_WIND ? C.windSkill(ch) : C.holdSkill(ch));
+    var chan = act === ACT.SPRAY || act === ACT.ALOFT;      // V0.9.4：噴出血流、升空中（倍率是那個技能的 moveMult）
+    if (!k || k.kind === 'weapon') k = act === ACT.CHAR_CAST ? C.skillOfKind(ch, 'bloodnight') : (act === ACT.CHAR_WIND ? C.windSkill(ch) : (chan ? C.skillOfKind(ch, act === ACT.SPRAY ? 'torrent' : 'lash') : C.holdSkill(ch)));
     if (!k) return 1;
-    return (act === ACT.CHAR_CAST ? k.moveMult : (act === ACT.CHAR_WIND ? k.chargeMoveMult : k.holdMoveMult)) || 1;
+    return (act === ACT.CHAR_CAST || chan ? k.moveMult : (act === ACT.CHAR_WIND ? k.chargeMoveMult : k.holdMoveMult)) || 1;
   }
   // 站在別人的寒氣裡（伺服器用旗標告訴我們，倍率在自己那一包的 cm）：移動預測要乘上同一個倍率
   // V0.8：被「古老的窸窣」罩住也會變慢，倍率併在同一個 cm 裡
@@ -60,7 +62,9 @@
   function rushMove(f) { var k = (f & FL.ONSLAUGHT) && Net.char ? PA.CHARACTERS.skillOfKind(Net.char, 'onslaught') : null; return k ? k.moveMult : 0; }
   function charIdx(id) { var r = Net.roster[id]; return r ? r.ch : 0; }
   // V0.9.5（品牌經理）：技能施放中（伸手、舉錘衝鋒、躍起）位置和方向也由伺服器決定
-  function carried(row) { return !!row && (!!(row[6] & FROZEN) || row[7] === ACT.AIR || row[7] === ACT.LAND || row[7] === ACT.BAT || row[7] === ACT.DECREE || row[7] === ACT.CRUSADE || row[7] === ACT.VAULT); }
+  function carried(row) { return !!row && (!!(row[6] & FROZEN) || !!((row[8] || 0) & PIN_BIT) || row[7] === ACT.AIR || row[7] === ACT.LAND || row[7] === ACT.BAT || row[7] === ACT.POUNCE || row[7] === ACT.DECREE || row[7] === ACT.CRUSADE || row[7] === ACT.VAULT); }      // V0.9.4：撲向目標中也是
+  // 方向由伺服器決定的期間（畫自己的時候用伺服器的角度）：上面那些，加上噴出血流中（V0.9.4：方向只能慢慢轉）
+  function aimLocked(row) { return carried(row) || (!!row && row[7] === ACT.SPRAY); }
   // 「保存神域」（V0.9.5）的層數在自己那一列的第 9 欄：移動速度倍率照同一個函式算；被釘子釘住的人走不動（方向照樣可以轉）
   function domainNow() { return PA.CHARACTERS.domainOfBits(Net.char, Net.mine ? (Net.mine[8] || 0) : 0); }
   function domainMove() { var ch = Net.char; return ch && ch.domain ? PA.CHARACTERS.domainMods(ch.domain, domainNow()).move : 1; }
@@ -121,7 +125,7 @@
 
   function resetWorld() {
     Net.me = null; Net.mine = null; Net.supplies = 0; Net.items = []; Net.smokes = []; Net.fogs = []; Net.frosts = []; Net.grenades = []; Net.mists = [];
-    Net.zones = []; Net.links = [];
+    Net.zones = []; Net.links = []; Net.stains = [];
     snaps = []; base = null; pending = []; seq = 0; errX = errY = 0; switchAt = -1e9; wInit = false;
     pred.st = (Net.eq && Net.eq.stMax) || CFG.STAMINA_MAX; pred.ex = 0; pred.moving = false; pred.sprinting = false;
   }
@@ -232,6 +236,7 @@
     zones: [],
     links: [],                            // 融合之線 [{until, o(施放者), share(傳遞比例 %), ids(串著的人)}]
     mists: [],                            // 血液擴散的血霧（V0.8.1）[{x, y, r, until, born, o(主人)}]
+    stains: [],                           // 地上的血跡（V0.9.4，被動 harvest）[{id, x, y, until, born, o(主人)}]
     grenades: [],                         // 最新快照的投擲物原始資料 [[id, code, x, y]]（畫面請用 grenadeList()）
     latestTick: 0,
     kickMsg: '',
@@ -430,7 +435,7 @@
       for (i = 0; i < last.p.length; i++) {
         var L = last.p[i], id = L[0];
         if (id === Net.myId) {
-          var lock = carried(L);                                                          // 伺服器鎖定方向的期間用伺服器的角度
+          var lock = aimLocked(L);                                                        // 伺服器鎖定方向的期間用伺服器的角度
           // sx / sy：陰影的位置（V0.8；陰影不在就是 null）
           out.push({ id: id, x: pred.x + errX, y: pred.y + errY, aim: lock ? L[3] : localAim, hp: L[4], w: localW, fl: L[6], act: actOf(L), alive: !!(L[6] & FL.ALIVE), me: true, ch: charIdx(id), ps: L[8] || 0,
             sx: L.length > 10 ? L[9] : null, sy: L.length > 10 ? L[10] : null });
@@ -503,7 +508,7 @@
 
     // --- 換地圖（下一回合）：這個快照的位置已經是新地圖上的，先換圖、丟掉舊的快照與預測 ---
     if (s.e) for (i = 0; i < s.e.length; i++) if (s.e[i][0] === 'map') {
-      snaps = []; pending = []; errX = errY = 0; Net.mine = null; Net.items = []; Net.smokes = []; Net.fogs = []; Net.frosts = []; Net.zones = []; Net.links = []; Net.mists = [];
+      snaps = []; pending = []; errX = errY = 0; Net.mine = null; Net.items = []; Net.smokes = []; Net.fogs = []; Net.frosts = []; Net.zones = []; Net.links = []; Net.mists = []; Net.stains = [];
       setMap(s.e[i][1], true);
     }
 
@@ -576,12 +581,22 @@
       Net.mists = ms;
     }
 
+    if (s.bs) {                                             // V0.9.4：地上的血跡（被動 harvest；清單有變才會送）。原本就在的保留出現的時間
+      var bs = [], tb = t / 1000, oldb = Net.stains || [], bj;
+      for (i = 0; i < s.bs.length; i++) {
+        var br = s.bs[i], bo = { id: br[0], x: br[1], y: br[2], until: tb + br[3], born: tb, o: br[4] || 0 };
+        for (bj = 0; bj < oldb.length; bj++) if (oldb[bj].id === bo.id && oldb[bj].x === bo.x && oldb[bj].y === bo.y) { bo.born = oldb[bj].born; break; }
+        bs.push(bo);
+      }
+      Net.stains = bs;
+    }
+
     // --- 名單 / 排行榜 ---
     if (s.ro) {
       var old = Net.roster, r = {}, joinedIds = [];
       for (i = 0; i < s.ro.length; i++) {
         var e = s.ro[i];
-        r[e[0]] = { id: e[0], name: e[1], kills: e[2], deaths: e[3], gone: !!e[4], ch: e[6] || 0, npc: !!e[7], mo: e[8] || 0 };    // npc：喪屍（V0.9，第 8 個 = 1）；mo：召喚物的主人（V0.9.1，第 9 個）
+        r[e[0]] = { id: e[0], name: e[1], kills: e[2], deaths: e[3], gone: !!e[4], ch: e[6] || 0, npc: !!e[7], mo: e[8] || 0, lord: e[9] || 0 };    // npc：喪屍（V0.9，第 8 個 = 1）；mo：召喚物的主人（V0.9.1，第 9 個）；lord：眷屬的君王（V0.9.4，第 10 個）
         if (!old[e[0]] && !e[7]) joinedIds.push(e[0]);
       }
       var first = !Object.keys(old).length;
