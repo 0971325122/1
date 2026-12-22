@@ -465,8 +465,21 @@ class Bot {
       if (now - p.chold.t0 < 0.3 || (aimErr > 0.2 && now - p.chold.t0 < k.maxHold - 0.3)) bits |= SLOT_BITS[p.chold.slot];
       return { bits, move: null, sprint: false };
     }
-    if (p.hw) return { bits, move: dist > p.hw.k.range * p.hg.hurlRangeMult ? { x: q.x, y: q.y } : null, sprint: false };   // 毀滅之戟蓄力中：準心對著目標，時間到伺服器自己擲出去
+    if (p.hw) {                                           // 蓄力中（毀滅之戟；V0.9.4 傾杯成河、苛政、環列儀仗）：準心對著目標，時間到伺服器自己放出去；太遠就邊蓄邊靠近
+      const hk = p.hw.k, hr = hk.kind === 'hurl' ? hk.range * p.hg.hurlRangeMult : (hk.radius || hk.range || 120) * 0.6;
+      return { bits, move: dist > hr ? { x: q.x, y: q.y } : null, sprint: false };
+    }
     if (p.bn) return { bits, move: { x: q.x, y: q.y }, sprint: dist > 40 };                           // 永恆血夜施放中：不能攻擊，貼著目標走
+    // V0.9.4（血宴君王）：撲擊中交給伺服器；噴血流時站著、準心跟著目標（伺服器慢慢轉）；升空時飄到目標附近
+    if (p.pn) return { bits, move: null, sprint: false };
+    if (p.chan) return { bits, move: p.chan.kind !== 'torrent' && dist > (p.chan.k.radius || 80) * 0.5 ? { x: q.x, y: q.y } : null, sprint: false };
+    // 落地會炸開的飛行（flight.burst*，血宴君王的夜翼君臨）：目標在飛得到的地方、冷卻好了就飛到他身上（吸血鬼原本的飛行電腦不用，照舊）
+    const fly = skills ? p.chr.flight : null;
+    if (fly && fly.burstRadius > 0 && !p.fear && now >= p.fcd && now >= p.lockUntil && now >= p.stunUntil && this.skillOk && !(this.prevBits & IN.FLY) &&
+        dist >= 50 && dist <= fly.range + fly.burstRadius * 0.5 && aimErr < 0.3) {
+      this.aimD = dist; this.skillOk = false; this.stats.skills++;
+      return { bits: bits | IN.FLY, move: null, sprint: false };
+    }
 
     // --- V0.8：附屬技能（巫妖的空間巫術）——血少而且被貼身的時候，朝對手的方向瞬移到最遠（從他身邊穿過去，拉開距離）；
     //           有兩套技能組的角色每隔幾秒換一套（兩套共用冷卻，換了不會比較快，只是讓兩套都會用到）---
@@ -651,6 +664,15 @@ class Bot {
         for (const o of room.players.values()) if (o !== p && o.alive && !o.air && !room.ally(p, o) && Math.hypot(o.x - q.x, o.y - q.y) <= k.radius) n++;
         return n >= 2 && dist <= k.range + k.radius * 0.4 ? { move: null } : null;
       }
+      // V0.9.4（血宴君王）：御膳——範圍內看得到、抓得到的人；繭中謁見——準心對準、路上沒牆；
+      // 傾杯成河——目標在血流搆得到的地方；苛政／暴政、環列儀仗——目標在附近就開始蓄力（蓄力的時候會自己靠過去）
+      case 'feed':
+        return dist <= k.range * 0.85 && room.map.lineOfSight(p.x, p.y, q.x, q.y) && !q.grabbedBy && !q.pin && !q.air && now >= q.grabImmuneUntil && now >= q.invulnUntil ? { move: null } : null;
+      case 'cocoon':
+        return dist <= k.range - 14 && aimErr < 0.08 && clear() && !q.grabbedBy && !q.pin && !q.air && now >= q.grabImmuneUntil && now >= q.invulnUntil ? { move: null } : null;
+      case 'torrent': return dist <= k.range * 0.6 && clear() ? { move: null } : null;
+      case 'lash': return dist <= k.radius ? { move: { x: q.x, y: q.y } } : null;
+      case 'pikes': return dist <= k.range * 0.6 ? { move: null } : null;
     }
     return null;
   }
@@ -699,7 +721,7 @@ class Bot {
       const cur = WEAPONS[p.w];
       if (gun >= 0 && melee >= 0) {
         const closeGun = WEAPONS[gun].id === 'shotgun';
-        if (!closeGun && dist < 42) this.preferMelee = true;
+        if (!closeGun && dist < Math.max(42, WEAPONS[melee].range + 14)) this.preferMelee = true;      // V0.9.4：近戰武器比較長的（君主之刃 34 px）早一點換過去
         else if (dist > 80) this.preferMelee = false;
         const a = p.ammo[gun];
         if (a && a.mag === 0 && p.reloadEnd && dist < 60) this.preferMelee = true;

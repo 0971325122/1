@@ -504,7 +504,7 @@
    *   這裡的 genTallSheet 只負責貼到 canvas 上、做全白和黑影兩張剪影。回傳的東西多了 tall、ax / ay（玩家的位置在格子裡的哪一點）、
    *   cig（菸頭的位置）、dark（黑影的樣子：超速、暗黑強襲用）；外套顏色固定，所以不分玩家顏色。
    */
-  var HEAD_STYLES = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak'];   // 9 veil、10 beak：V0.9.1 食腐者之王、食腐者
+  var HEAD_STYLES = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak', 'regal'];   // 9 veil、10 beak：V0.9.1 食腐者之王、食腐者；11 regal：V0.9.4 血宴君王（另外一套畫法，見 genRegalSheet）
   // 王冠的尖齒（V0.8，巫妖）：[角度（頭的正後方 = π）, 長度]；殘缺的王冠——有一支斷了、後面左邊缺了一段
   var CROWN_TINES = [[Math.PI, 1.15], [Math.PI - 0.75, 0.95], [Math.PI + 0.75, 0.45], [Math.PI - 1.5, 0.8], [Math.PI + 1.5, 0.9]];
   // 點 (x, y) 到線段的距離（畫鹿角用）
@@ -528,8 +528,142 @@
     return { skin: skin, hair: hair };
   }
 
+  /*
+   * 君王（V0.9.4，測試用角色「血宴君王」；look.head 'regal'）：48×48 的大圖，和上面那一套「16 格放大」的畫法分開，直接用像素當單位畫。
+   * 一樣是俯視、用局部座標（lx 朝前、ly 朝右）對 8 個方向取樣。由上往下蓋的順序：
+   *   王冠（一圈血凝成的晶刺，後面最長；底下一道金圈，後腦一顆紅寶石）→ 頭（蒼白的臉、兩點發亮的紅眼、往後梳的銀白頭髮）
+   *   → 披到背上的長髮（髮尾分成兩束）→ 豎起來的高領（外面是夜色、內側是血紅、領口一道金邊）
+   *   → 兩隻手（黑甲、金袖口、蒼白的手、紅色的指爪）→ 胸甲（黑甲鑲金邊，胸口一顆發亮的血核）
+   *   → 蝠翼一樣的大肩甲（四根翼骨往側後方張開，骨尖鑲金，骨與骨之間是血紅的翼膜，外緣像蝙蝠翅膀一樣一段一段凹進去）
+   *   → 拖在身後的披風（夜色的布、一道一道的摺、零星的星點；邊上翻出血紅的內襯和一道金線；下襬裂成五條尾巴，走路時左右擺）
+   * 顏色：coat 披風外面、lining 內襯與翼膜、trim 金邊、hair 頭髮、skin 皮膚、accent 眼睛、血晶和血核。
+   */
+  var REGAL_CELL = 48;
+  var REGAL_SPIKES = [[Math.PI, 6.6], [2.45, 5.6], [-2.45, 5.6], [1.75, 4.4], [-1.75, 4.4]];      // 王冠的晶刺（都在後半圈，不擋臉）：[角度（正前方 = 0）, 長度]
+  var REGAL_FINGERS = [[-0.8, 7.4], [-0.12, 12.4], [0.5, 13.0], [1.08, 10.4]];                                              // 翼骨：[角度（0 = 正側面、負的往前、π/2 = 正後方）, 長度]
+  function genRegalSheet(colorIdx, look) {
+    var S2 = REGAL_CELL, C2 = S2 / 2, out = hex(PAL.outline);
+    var coat = look.coat || '#17122b', lin = look.lining || '#b0102a', trimC = look.trim || '#d9a441', acc = look.accent || '#ff2a3c';
+    var hairC = look.hair || '#dcd8ea', skinC = look.skin || '#ece2dc';
+    var cl = hex(coat), clL = shade(coat, 1.7), clD = shade(coat, 0.58);
+    var li = hex(lin), liD = shade(lin, 0.6), liH = shade(lin, 1.35);
+    var gold = hex(trimC), goldD = shade(trimC, 0.6), goldH = shade(trimC, 1.32);
+    var skin = hex(skinC), skinD = shade(skinC, 0.78);
+    var hair = hex(hairC), hairD = shade(hairC, 0.74), hairDD = shade(hairC, 0.5);
+    var eye = hex(acc), eyeH = [255, 214, 220], cryD = shade(acc, 0.5), cryM = shade(acc, 0.76);
+    var arm = [22, 18, 34], armL = [50, 44, 72], armD = [10, 8, 18], star = [207, 200, 255];
+    var sheet = mk(S2 * POSES, S2 * 8), g = ctxOf(sheet);
+    var white = mk(S2 * POSES, S2 * 8), gw = ctxOf(white);
+    var F = REGAL_FINGERS, SPK = REGAL_SPIKES, i;
+
+    for (var dir = 0; dir < 8; dir++) for (var pose = 0; pose < POSES; pose++) {
+      var th = dir * Math.PI / 4, cs = Math.cos(th), sn = Math.sin(th);
+      var img = g.createImageData(S2, S2), d = img.data, filled = new Uint8Array(S2 * S2);
+      var stride = pose >= 2 ? [3.2, 0, -3.2, 0][pose - 2] : 0, twist = pose >= 2 ? [0.12, 0, -0.12, 0][pose - 2] : 0;
+      var breathe = pose === 1 ? 1 : 0, ct = Math.cos(twist), st = Math.sin(twist);
+      for (var py = 0; py < S2; py++) for (var px = 0; px < S2; px++) {
+        var wx = px + 0.5 - C2, wy = py + 0.5 - C2;
+        var lx = wx * cs + wy * sn, ly = -wx * sn + wy * cs, ay = Math.abs(ly), sgn = ly < 0 ? -1 : 1;
+        var lightSide = (wx + wy) < 0.8;      // 光從左上來
+        var c = null, hx = lx - 1.5, hr = Math.sqrt(hx * hx + ly * ly);
+        // ---- 王冠的晶刺
+        if (hr > 3.3 && hr < 11.6) for (i = 0; i < SPK.length && !c; i++) {
+          var sa = SPK[i][0], sl = SPK[i][1], bx0 = Math.cos(sa) * 3.4, by0 = Math.sin(sa) * 3.4, tx0 = Math.cos(sa) * (4.2 + sl), ty0 = Math.sin(sa) * (4.2 + sl);
+          var fr = ((hx - bx0) * (tx0 - bx0) + (ly - by0) * (ty0 - by0)) / ((tx0 - bx0) * (tx0 - bx0) + (ty0 - by0) * (ty0 - by0));
+          fr = fr < 0 ? 0 : (fr > 1 ? 1 : fr);
+          if (segDist(hx, ly, bx0, by0, tx0, ty0) < 1.25 * (1 - fr) + 0.42) c = fr > 0.8 ? eyeH : (fr < 0.3 ? cryD : (lightSide ? eye : cryM));      // 血晶：根部暗紅、中段鮮紅、尖端發白
+        }
+        // ---- 頭
+        if (!c && hr <= 4.5) {
+          if (hx > 0.45) {
+            c = lightSide ? skin : skinD;
+            if (hx > 1.9 && hx < 3.3 && ay > 0.9 && ay < 2.3) c = eye;                                                  // 兩點發亮的紅眼
+            else if (hx > 3.4 && ay < 0.75) c = skinD;
+          } else {
+            var hs = Math.floor((ly + 12) * 1.25) & 1;
+            c = lightSide ? (hs ? hair : hairD) : (hs ? hairD : hairDD);
+            if (ay < 0.5) c = hairDD;                                                                                   // 中分的髮線
+          }
+          if (hr > 3.55 && hx < 0.6 && hx > -3.5) c = lightSide ? gold : goldD;                                         // 王冠的金圈（細細一圈，只圍著後腦）
+          if (hx <= -3.4 && ay < 1.1) c = eye;                                                                          // 後腦的紅寶石
+        }
+        // ---- 披到背上的長髮：往後越來越窄，髮尾分成兩束、參差不齊
+        if (!c && lx < -1.4 && lx > -11.2) {
+          var hl = -lx, hy2 = ly - stride * 0.2 * (hl / 10), hw0 = 3.7 - 0.17 * (hl - 1.4);
+          if (Math.abs(hy2) < hw0 && !(hl > 6.8 && Math.abs(hy2) < 0.55) && !(hl > 9.8 && (Math.floor((hy2 + 9) * 1.6) & 1))) {
+            var hs2 = Math.floor((hy2 + 12) * 1.25) & 1;
+            c = lightSide ? (hs2 ? hair : hairD) : (hs2 ? hairD : hairDD);
+          }
+        }
+        // ---- 高領：圍著後腦和兩側
+        if (!c && hr > 4.5 && hr <= 6.9 && hx < 1.5) c = hx > 0.4 && hr > 5.6 ? (lightSide ? gold : goldD) : (hr < 5.5 ? (lightSide ? li : liD) : (hr > 6.2 ? clD : (lightSide ? clL : cl)));      // 裡面血紅、外面夜色，只有前面兩個領尖是金的
+        // ---- 手：黑甲的袖子、金袖口、蒼白的手、紅色的指爪（走路時一前一後）
+        if (!c) {
+          var sw = stride * 0.4 * sgn, ax = lx - 1.4 - sw, ayy = ay - 7.6;
+          if ((ax * ax) / (2.9 * 2.9) + (ayy * ayy) / (2.2 * 2.2) <= 1) c = ax > 2.0 ? (lightSide ? gold : goldD) : (lightSide ? armL : arm);
+          else if ((lx - 4.5 - sw) * (lx - 4.5 - sw) + (ay - 7.3) * (ay - 7.3) <= 1.7) c = lightSide ? skin : skinD;
+        }
+        // ---- 胸甲
+        if (!c) {
+          var bx = (lx + 0.6) * ct + ly * st, by = -(lx + 0.6) * st + ly * ct, bry = 8.7 + 0.3 * breathe, bv = (bx * bx) / (5.4 * 5.4) + (by * by) / (bry * bry);
+          if (bv <= 1) {
+            c = lightSide ? armL : arm;
+            if (bv > 0.8) c = Math.abs(by) > 5.6 ? (lightSide ? gold : goldD) : armD;                                   // 肩頭鑲金，其他地方是暗邊
+            else if (bx > 1.2 && bx < 3.7 && Math.abs(by) < 1.75) c = bx > 1.9 && bx < 3.0 && Math.abs(by) < 0.75 ? eyeH : eye;      // 胸口的血核
+            else if (Math.abs(by) < 0.6) c = goldD;                                                                     // 中線
+            else if (Math.abs(Math.abs(by) - 6.2) < 0.75 && Math.abs(bx - 0.4) < 0.75) c = goldH;                       // 肩上的金釘
+            else if (((px * 7 + py * 13 + dir * 5) % 11) === 0) c = armD;
+          }
+        }
+        // ---- 蝠翼肩甲
+        if (!c) {
+          var vx = lx - 0.5, vy = ay - 7.2, wr = Math.sqrt(vx * vx + vy * vy), wa = Math.atan2(-vx, vy) + twist * sgn;      // 0 = 正側面、π/2 = 正後方
+          if (wr < 14 && vy > -1.5 && wa > F[0][0] - 0.16 && wa < F[3][0] + 0.2) {
+            var R = 0, fi;
+            if (wa <= F[0][0]) R = F[0][1] * 0.86; else if (wa >= F[3][0]) R = F[3][1] * 0.9;
+            else for (fi = 0; fi < 3; fi++) if (wa >= F[fi][0] && wa <= F[fi + 1][0]) {
+              var ft = (wa - F[fi][0]) / (F[fi + 1][0] - F[fi][0]);
+              R = F[fi][1] + (F[fi + 1][1] - F[fi][1]) * ft - 2.7 * Math.sin(Math.PI * ft);                              // 兩根翼骨之間的翼膜往內凹
+            }
+            R += 0.5 * breathe;
+            var bone = -1;
+            for (fi = 0; fi < 4; fi++) if (Math.abs(wa - F[fi][0]) * wr < 0.8 && wr <= F[fi][1] + 0.5 * breathe) bone = fi;
+            if (wr < 3.6) c = wr > 2.7 ? (lightSide ? gold : goldD) : (lightSide ? armL : arm);                          // 肩上的甲片
+            else if (bone >= 0) c = wr > F[bone][1] - 1.2 ? (lightSide ? goldH : gold) : (lightSide ? armL : armD);      // 翼骨，骨尖鑲金
+            else if (wr <= R) c = wr > R - 1.2 ? liD : (((Math.floor(wa * 9) + Math.floor(wr * 0.8)) & 3) === 0 ? (lightSide ? liH : li) : (lightSide ? li : liD));      // 翼膜（幾道放射狀的亮紋）
+          }
+        }
+        // ---- 披風
+        if (!c && lx < -1) {
+          var ml = -lx, my = ly - stride * 0.5 * Math.min(1, ml / 18), amy = Math.abs(my);
+          var mt = ml < 17 ? ml / 17 : 1, mhw = 6.2 + 7.6 * Math.pow(mt, 1.15), medge = 16.6 + 5.2 * Math.pow(Math.abs(Math.cos(my * 0.52)), 0.8);      // 越往下襬越寬；下襬裂成五條尾巴
+          if (amy <= mhw && ml <= medge) {
+            var de = Math.min(mhw - amy, medge - ml), fold = Math.sin(my * 0.85 + 0.6), hsh = hash2(Math.floor(ml) + 31, Math.floor(my + 40));
+            if (de < 1.3) c = lightSide ? li : liD;                                                                     // 邊上翻出血紅的內襯
+            else if (de < 2.2 && ml > 5) c = lightSide ? gold : goldD;                                                  // 一道金線
+            else if (hsh % 37 === 0) c = hsh % 74 === 0 ? goldH : star;                                                 // 星點
+            else if (fold < -0.55) c = clD;
+            else c = lightSide ? (fold > 0.62 ? clL : cl) : (fold > 0.62 ? cl : clD);
+          }
+        }
+        if (c) { var k = (py * S2 + px) * 4; d[k] = c[0]; d[k + 1] = c[1]; d[k + 2] = c[2]; d[k + 3] = 255; filled[py * S2 + px] = 1; }
+      }
+      var wimg = gw.createImageData(S2, S2), wd = wimg.data;
+      for (py = 0; py < S2; py++) for (px = 0; px < S2; px++) {
+        var idx = py * S2 + px, kk = idx * 4;
+        if (filled[idx]) { wd[kk] = 255; wd[kk + 1] = 255; wd[kk + 2] = 255; wd[kk + 3] = 255; continue; }
+        var near = (px > 0 && filled[idx - 1]) || (px < S2 - 1 && filled[idx + 1]) || (py > 0 && filled[idx - S2]) || (py < S2 - 1 && filled[idx + S2]);
+        if (near) { d[kk] = out[0]; d[kk + 1] = out[1]; d[kk + 2] = out[2]; d[kk + 3] = 255; wd[kk] = 255; wd[kk + 1] = 255; wd[kk + 2] = 255; wd[kk + 3] = 255; }
+      }
+      g.putImageData(img, pose * S2, dir * S2);
+      gw.putImageData(wimg, pose * S2, dir * S2);
+    }
+    return { sheet: sheet, white: white, cell: S2 };
+  }
+
   function genCharSheet(colorIdx, look, lv, grow) {
     look = look || {}; lv = lv || 0;
+    if (look.head === 'regal') return genRegalSheet(colorIdx, look);      // 君王（V0.9.4）：48×48，另外一套畫法
     var col = PLAYER_COLORS[colorIdx % 16], lc = lookColors(colorIdx, look);
     var jacket = look.coat ? hex(look.coat) : hex(col[0]), jacketD = look.coat ? shade(look.coat, 0.55) : hex(col[1]);
     var skin = hex(lc.skin);
@@ -877,6 +1011,15 @@
       r(9, 1, 1, 1, lc.skin); r(10, 11, 2, 1, lc.skin);
       return c;                                                   // 沒有血泊：血肉早就被收走了
     }
+    if (look && look.head === 'regal') {                          // 血宴君王（V0.9.4）：攤開的夜色披風（一角翻出血紅的內襯、金邊）、散開的銀髮、滾出去的血晶王冠
+      var kl = look.lining || '#b0102a', kt = look.trim || '#d9a441', kh = lc.hair, ka = look.accent || '#ff2a3c';
+      r(0, 1, 15, 12, PAL.outline); r(1, 2, 13, 10, b1); r(1, 2, 13, 3, b0); r(1, 11, 6, 1, kl); r(1, 8, 1, 3, kl); r(9, 11, 4, 1, kt); r(13, 3, 1, 8, kl);
+      r(4, 5, 1, 1, '#cfc8ff'); r(8, 8, 1, 1, kt); r(10, 4, 1, 1, '#cfc8ff');
+      r(14, 3, 5, 8, kh); r(13, 5, 1, 4, kh); r(17, 5, 2, 4, lc.skin); r(18, 5, 1, 1, '#5a0c18'); r(18, 8, 1, 1, '#5a0c18');
+      r(16, 0, 1, 2, ka); r(18, 1, 1, 1, ka); r(15, 12, 1, 2, ka); r(17, 12, 2, 1, kt);
+      r(8, 6, 3, 3, PAL.blood[1]); r(6, 12, 3, 1, PAL.blood[2]);
+      return c;
+    }
     if (look && look.head === 'beak') {                           // 食腐者（V0.9.1，其實死了會崩散，不會留下來）
       r(15, 4, 4, 6, lc.hair); r(18, 6, 2, 2, lc.skin); r(17, 5, 1, 1, '#3a0d16'); r(17, 8, 1, 1, '#3a0d16');
     }
@@ -910,6 +1053,10 @@
     if (look && look.head === 'rot') { r(15, 4, 2, 6, lc.hair); r(17, 5, 1, 1, look.accent || '#e8e070'); r(17, 8, 1, 1, look.accent || '#e8e070'); }   // 喪屍（V0.9）
     if (look && look.head === 'veil') { r(2, 2, 11, 10, b1); r(2, 2, 11, 3, b0); r(2, 11, 4, 1, look.lining || '#3a0d16'); r(13, 3, 6, 8, lc.hair); r(18, 4, 2, 6, lc.hair); }   // 食腐者之王（V0.9.1）：黑袍、長髮
     if (look && look.head === 'beak') { r(15, 4, 4, 6, lc.hair); r(18, 6, 2, 2, lc.skin); r(17, 5, 1, 1, look.accent || '#ff3b4e'); r(17, 8, 1, 1, look.accent || '#ff3b4e'); }
+    if (look && look.head === 'regal') {                          // 血宴君王（V0.9.4）：披風蓋住全身，銀髮、紅眼、王冠還在頭上
+      r(1, 2, 12, 10, b1); r(1, 2, 12, 3, b0); r(1, 11, 5, 1, look.lining || '#b0102a'); r(12, 3, 1, 8, look.trim || '#d9a441');
+      r(14, 4, 5, 6, lc.hair); r(17, 5, 2, 4, lc.skin); r(18, 5, 1, 1, look.accent || '#ff2a3c'); r(18, 8, 1, 1, look.accent || '#ff2a3c'); r(14, 3, 1, 8, look.accent || '#ff2a3c');
+    }
     r(13, 2, 4, 2, skin); r(13, 10, 4, 2, skin);                  // 兩隻手護著頭
     r(13, 2, 1, 2, b0); r(13, 10, 1, 2, b1);
     return c;
@@ -1025,6 +1172,26 @@
     list[48] = { img: pix(['....oooo..', '..ooxxflo.', 'oooxxxoo..', 'oixxxxxflo', 'oooxxxoo..', '..ooxxflo.', '....oooo..'], WP), px: 1, py: 3, hold: 3, len: 8 };
     // 49 拳腳（狼之時刻，V0.9.2）：一雙黑色的拳頭、紫色的袖口。出拳和踢腿畫在角色圖裡（武器的 body），這張圖只給武器欄和擊殺訊息用
     list[49] = { img: pix(['.oooo.', 'oMxiio', 'oMxxio', 'oMxxxo', '.oooo.', '......', '......', '......', '.oooo.', 'oMxiio', 'oMxxio', 'oMxxxo', '.oooo.'], WP), px: 1, py: 6, hold: 5, len: 5 };
+    // 50 君主之刃（血宴君王，V0.9.4）：血凝成的長劍。黑握柄、金護手，劍身中間一道發亮的血槽，上緣是一顆一顆凝結的血晶
+    list[50] = { img: pix([
+      '.....o.....o......o.....o....',
+      '....oyo.ooozoooooozooooozoo..',
+      'ooooyyoozZZzZZZZZZzZZZZZzZZzo',
+      'oxioyyoqzzzzqzzzzzzzqzzzzzzqo',
+      'ooooyyooXXXXXXXXXXXXXXXXXXXzo',
+      '....oyo..ooooooooooooooooooo.',
+      '.....o.......................'
+    ], WP), px: 2, py: 3, hold: 9, len: 26 };
+    // 51 凝血矛（血宴君王，V0.9.4）：一支凝血的長矛，矛身一節一節的暗紅，矛尖又長又亮
+    list[51] = { img: pix([
+      '.....................oo....',
+      'oooooooooooooooooooooozqo..',
+      'oXZXXZXXZXXZXXZXXZXXZzzzqqo',
+      'oooooooooooooooooooooozqo..',
+      '.....................oo....'
+    ], WP), px: 9, py: 2, hold: 7, len: 18 };
+    list[52] = list[51];                                          // 環列儀仗的硬血長槍（事件代號）沒有自己的圖：用凝血矛
+    list[53] = list[54] = list[55] = list[50];                    // 不墜王座、夜翼君臨、血之冊封（事件代號）：用君主之刃
     // 20 / 21 / 22 手上的破片／閃光／煙霧彈
     list[20] = { img: pix(['.oooo.', 'onnKyo', 'onKnKo', 'onnKko', '.oooo.'], WP), px: 2, py: 2, hold: 6, len: 4 };
     list[21] = { img: pix(['.oooo.', 'oecCeo', 'oecCEo', 'oecCEo', '.oooo.'], WP), px: 2, py: 2, hold: 6, len: 4 };
@@ -1096,6 +1263,16 @@
     'ckind:intimidate': ['..m......m..', '.mkm....mkm.', '.mkkmmmmkkm.', 'mkkkkkkkkkkm', 'mkykkkkkkykm', 'mkkkkkkkkkkm', '.mkkkkkkkkm.', '.mwkwkkwkwm.', '..mRRRRRRm..', '..mwRRRRwm..', '...mmmmmm...', '............'],
     'ckind:assault': ['kk........pp', 'kkk......ppP', '.kkk....ppP.', '..kkk..ppP..', '...kkkppP...', '....kPPP....', '....pPPk....', '...ppP.kk...', '..ppP...kk..', '.ppP.....kk.', 'ppP.......kk', 'pP.........k'],
     'weapon:brawl': ['............', '...oooooo...', '..okkkkkgo..', '.okkgkkkkgo.', '.okkkkkkkgo.', '.okkkkkkggo.', '.ookkkkgggo.', '.okookkggo..', '..oooooooo..', '..oppppPyo..', '..oppppPPo..', '..oooooooo..'],
+    // ---- V0.9.4：血宴君王。被動「滿斟」（滿出來的高腳杯）、「不墜王座」（王冠下一顆不碎的心）、「血稅」（落進金盤的血滴）、
+    //      「暴君的脈搏」（一道心跳）、「血之冊封」（王冠下的一滴血）；強化版的飛行（張開的大紅翼、頭上有王冠）；兩套技能組（高腳杯、王冠）
+    'passive:overflow': ['..r......r..', '.rRr.rr.rRr.', '.yyyyyyyyyy.', '.yrrrrrrrry.', '.yrrwrrrrry.', '..yrrrrrry..', '...yrrrry...', '....yyyy....', '.....yy.....', '.....yy.....', '...yyyyyy...', '..YYYYYYYY..'],
+    'passive:undying': ['.y..y..y..y.', '.yyyyyyyyyy.', '..yyyyyyyy..', '............', '..rr....rr..', '.rrrr..rrrr.', '.rrwrrrrrrr.', '.rrrrrrrrrR.', '..rrrrrrRR..', '...rrrrRR...', '....rrRR....', '.....RR.....'],
+    'passive:harvest': ['.....r......', '....rrr.....', '....rwr.....', '.....r...r..', '..r.....rrr.', '.rrr....rwr.', '.rwr.....r..', '..r.........', '.yyyyyyyyyy.', '.yYYYYYYYYy.', '..yyyyyyyy..', '............'],
+    'passive:fury': ['............', '............', '.....r......', '.....r......', '....rrr.....', '....r.r...r.', 'rrr.r.r..rrr', '..r.r.r.rr..', '..rrr.r.r...', '......rrr...', '.......r....', '............'],
+    'passive:investiture': ['.y...yy...y.', '.yy.yyyy.yy.', '.yyyyyyyyyy.', '.yrYYrrYYry.', '.yyyyyyyyyy.', '............', '.....rr.....', '....rrrr....', '....rwrr....', '...rrrrrR...', '...rrrrRR...', '....RRRR....'],
+    'cfly:wing': ['R..........R', 'RR........RR', 'RrR..yy..RrR', 'RrrR.yy.RrrR', 'RrrrRkkRrrrR', 'RrrrrkkrrrrR', '.RrrRkkRrrR.', '.R.R.kk.R.R.', '....rkkr....', '...r.kk.r...', '.....rr.....', '............'],
+    'cset:sovereign:0': ['............', '.yyyyyyyyyy.', '.yrrrrrrrry.', '.yrrwrrrrry.', '..yrrrrrry..', '...yrrrry...', '....yyyy....', '.....yy.....', '.....yy.....', '....yyyy....', '..yyyyyyyy..', '............'],
+    'cset:sovereign:1': ['............', '.y...yy...y.', '.y...yy...y.', '.yy.yyyy.yy.', '.yyyyyyyyyy.', '.yryyrryyry.', '.yyyyyyyyyy.', '.YYYYYYYYYY.', '............', '..r..rr..r..', '.r..r..r..r.', '............'],
     // ---- 拳頭（武器欄用；武器圖本身只有兩顆小拳套，放進圖示看不清楚）----
     'weapon:fists': ['............', '...oooooo...', '..orrrrrRo..', '.orrwrrrrRo.', '.orrrrrrrRo.', '.orrrrrrRRo.', '.oorrrrRRRo.', '.oroorrRRo..', '..oooooooo..', '..owwwwwGo..', '..owwwwwGo..', '..oooooooo..'],
     // ---- 投擲物 ----
@@ -1238,8 +1415,8 @@
       return;
     }
     // 放大倍率照標準的 16 格算：體型大的角色（24 格）在同樣大的框裡就真的比別人大一圈，超出框的部分（鹿角尖）會被切掉一點
-    var k = scale || Math.max(1, Math.floor(Math.min(Wc, Hc) / (n > S ? S + 4 : S)));
-    var sw = n > 24 ? 15 : (n > S ? 12 : 9), sy = n > 24 ? 7 : (n > S ? 5 : 4);     // 腳下的影子跟著體型變大
+    var k = scale || Math.max(1, Math.floor(Math.min(Wc, Hc) / (n >= 48 ? n : (n > S ? S + 4 : S))));      // 48×48 的君王（V0.9.4）：照整張圖的大小算，不然會被框切掉
+    var sw = n >= 48 ? 23 : (n > 24 ? 15 : (n > S ? 12 : 9)), sy = n >= 48 ? 8 : (n > 24 ? 7 : (n > S ? 5 : 4));     // 腳下的影子跟著體型變大
     g.fillStyle = 'rgba(10,8,16,0.38)'; g.fillRect((Wc - sw * k) >> 1, (Hc >> 1) + sy * k, sw * k, 3 * k);
     g.drawImage(sheet, (pose || 0) * n, (dir === undefined ? 2 : dir) * n, n, n, (Wc - n * k) >> 1, (Hc - n * k) >> 1, n * k, n * k);
   }
@@ -1291,6 +1468,57 @@
     ];
     return batFrames;
   }
+  // 夜翼君臨（V0.9.4，血宴君王的飛行）：一片張開的大紅翼（中間一道黑影、頭上一點金），兩格拍翅膀的動畫，31×13
+  var WINGP = { R: '#6e0c1c', r: '#c8102e', h: '#ff2a3c', k: '#0c0a16', y: '#d9a441', e: '#ffd0d6' };
+  var wingFrames = null;
+  function wings() {
+    if (!wingFrames) wingFrames = [
+      pix([
+        'RR...........................RR',
+        'RrRR.......................RRrR',
+        'RrrrRR.........y.........RRrrrR',
+        '.RrrrrRRR.....kyk.....RRRrrrrR.',
+        '.RrhrrrrrRRR.kkkkk.RRRrrrrrhrR.',
+        '..RrrhrrrrrrRkekekRrrrrrrhrrR..',
+        '..RrrrrhrrrrrkkkkkrrrrrhrrrrR..',
+        '...RrrrrrRrrrRkkkRrrrRrrrrrR...',
+        '...RrrRR.RrrR.kkk.RrrR.RRrrR...',
+        '....RR....RR..k.k..RR....RR....',
+        '..............k.k..............'
+      ], WINGP),
+      pix([
+        '...............y...............',
+        '..............kyk..............',
+        '.............kkkkk.............',
+        '...RRRRRRRRRRkekekRRRRRRRRRR...',
+        '.RRrrrhrrrrrrkkkkkrrrrrrhrrrRR.',
+        'RrrrrrrrrhrrrRkkkRrrrhrrrrrrrrR',
+        'RrrhrrrrrrrRR.kkk.RRrrrrrrrhrrR',
+        'RrrrrRRrrrR...k.k...RrrrRRrrrrR',
+        'RrrRR..RrR....k.k....RrR..RRrrR',
+        'RrR.....R.............R.....RrR',
+        'RR...........................RR'
+      ], WINGP)
+    ];
+    return wingFrames;
+  }
+  // 放大兩倍但不變成方塊（Scale2x／EPX）：斜邊和圓角會跟著補上，像素密度看起來還是一致的
+  function scale2x(src) {
+    var w = src.width, h = src.height, sd = ctxOf(src).getImageData(0, 0, w, h).data, out = mk(w * 2, h * 2), og = ctxOf(out), oi = og.createImageData(w * 2, h * 2), od = oi.data;
+    function at(x, y) { if (x < 0 || y < 0 || x >= w || y >= h) return 0; var k = (y * w + x) * 4; return sd[k + 3] < 128 ? 0 : ((sd[k] << 16) | (sd[k + 1] << 8) | sd[k + 2]) + 1; }
+    function put(x, y, v) { if (!v) return; var k = (y * w * 2 + x) * 4; v -= 1; od[k] = (v >> 16) & 255; od[k + 1] = (v >> 8) & 255; od[k + 2] = v & 255; od[k + 3] = 255; }
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+      var P = at(x, y), A = at(x, y - 1), B = at(x + 1, y), C = at(x - 1, y), D = at(x, y + 1);
+      put(x * 2, y * 2, C === A && C !== D && A !== B ? A : P);
+      put(x * 2 + 1, y * 2, A === B && A !== C && B !== D ? B : P);
+      put(x * 2, y * 2 + 1, D === C && D !== B && C !== A ? C : P);
+      put(x * 2 + 1, y * 2 + 1, B === D && B !== A && D !== C ? D : P);
+    }
+    og.putImageData(oi, 0, 0);
+    return out;
+  }
+  var wingBigFrames = null;
+  function wingsBig() { if (!wingBigFrames) wingBigFrames = wings().map(scale2x); return wingBigFrames; }      // 君王飛行時用的：62×22
   // 安息之臂（V0.8）的手：枯槁的手臂。reach = 從地裡伸出來（手指朝上張開），slam = 整隻手掌捶在地上（從上面看）。畫的時候放大兩倍
   var HANDP = { k: '#14121c', b: '#cfc9b4', B: '#8f8a78', d: '#5c5a52' }, HANDP2 = { k: '#0c0816', b: '#5a4a86', B: '#3a2c5e', d: '#241a40' };
   var handCache = null, shadeCache = {};
@@ -1336,7 +1564,8 @@
     corpse: function (colorIdx, chIdx) { var k = colorIdx + ':' + (chIdx || 0); return corpseCache[k] || (corpseCache[k] = genCorpse(colorIdx, lookOf(chIdx))); },
     downed: function (colorIdx, chIdx) { var k = colorIdx + ':' + (chIdx || 0); return downedCache[k] || (downedCache[k] = genDowned(colorIdx, lookOf(chIdx))); },
     drawChar: drawChar,
-    bats: bats,
+    bats: bats, wings: wings, wingsBig: wingsBig,
+    hasIcon: function (kind, id) { return !!ICON_ROWS[kind + ':' + id]; },      // 有沒有這個圖示（V0.9.4：角色自己的技能組圖示，沒有就用通用的）
     // V0.8（巫妖）：陰影分身用的剪影（整張角色圖塗成暗紫色）；安息之臂的手（reach 往上伸、slam 捶在地上；dark = 陰影放的那一種）
     shadeSheet: function (colorIdx, chIdx) {
       var k = colorIdx + ':' + (chIdx || 0), c = shadeCache[k];

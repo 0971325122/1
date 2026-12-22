@@ -36,6 +36,10 @@
  *   47    法術：測試用角色「食腐者之王」的專屬遠程武器（charOnly；V0.9.1）——雷球打中後跳到附近的敵人（群攻）、凋零
  *   48    食腐者的爪：食腐者之王召喚出來的「食腐者」的攻擊（V0.9.1，charOnly）。玩家拿不到
  *   49    拳腳：角色「狼之時刻」的專屬近戰武器（charOnly；V0.9.2）——拳、拳、踢的三段連擊，第三下把人踢退
+ *   50~51 測試用角色「血宴君王」的專屬武器（charOnly；V0.9.4）：50 君主之刃（近戰，揮砍範圍寬）、51 凝血矛（遠程，擲出會貫穿敵人的血矛）
+ *   52    角色技能射出去的投射物（V0.9.4 環列儀仗的硬血長槍；只當作事件代號。速度、射程、傷害都在角色的技能資料裡，不在這裡）
+ *   53~55 角色被動造成的傷害與擊殺（V0.9.4；只當作事件代號，顯示的名字照擊殺者的角色資料）：
+ *         53 undying（不墜王座的抽血）、54 flight 的落地血爆（夜翼君臨）、55 investiture（血之冊封的處決）
  * 技能代號的 ofKind（V0.8.1）：這個代號固定是哪一種角色技能（擊殺訊息、特效照它找技能，不看格子）
  *
  * 時間單位：秒；距離單位：像素；角度單位：度（arc、spread）
@@ -58,6 +62,8 @@
  *   rune    true = 射出去的是咒言（V0.8 卷軸）：畫成一串發光的符文；命中會刻下持有者被動 curse 的咒印（角色沒有 curse 就只是畫面不同）
  *   float   true = 武器不握在手上，漂浮在身邊（只影響畫面；V0.8 卷軸）
  *   bolt    true = 射出去的是一顆紅青交錯的雷球（只影響畫面；V0.9.1 法術）    staff  true = 畫成一根扭曲的黑杖、杖頂一團青光（只影響畫面）
+ *   pierce  true = 貫穿（V0.9.4 凝血矛）：打中人不會消失，繼續往前飛，路上每個敵人各打一次；牆照樣擋得住
+ *   spear   true = 射出去的是一支血矛（只影響畫面：手上拿著一支矛、擲出去的動作、沒有彈殼）
  *   jump    打中一個人之後雷電跳到附近的敵人身上（群攻；V0.9.1 法術）：{ n 最多再跳幾個人, range 每一跳最遠多遠, falloff 每跳一次傷害乘多少 }。
  *           每一跳找離上一個人最近、中間沒有牆、還沒被這一發打過的敵人；跳過去的那一下也算持有者的普攻（凋零、即死年的縮短都算）
  * 盾牌（shield: true 的近戰武器）：passiveArc 只要拿在手上就有的減傷角度（0 = 沒有，要舉起來才擋）、braceArc 按住右鍵舉盾時擋住的角度、
@@ -335,7 +341,30 @@
       arcColor: '#8a5cc8',
       // 左拳、右拳、踢：第三下傷害 ×1.6（22）、多打 6 px、角度 +30°、擊退 ×8（320，大約踢退 36 px）、往前踏 8 px，打完的間隔 ×1.5（一輪三下約 0.91 秒、50 傷害，每秒約 55）
       chain: [{}, {}, { kick: true, dmg: 1.6, range: 6, arc: 30, kb: 8, lunge: 8, cd: 1.5, fin: true }]
-    }
+    },
+    // ------------------------------------------------------------ 50~51：測試用角色「血宴君王」的專屬武器（V0.9.4；數值是給測試用的，沒有考慮平衡）
+    // 50 君主之刃：血凝成的長劍。揮砍範圍寬（150°，第三下再多 60°），兩刀橫斬、第三刀踏前大迴旋
+    {
+      id: 'kingsblade', name: '君主之刃', type: 'melee', key: 0, charOnly: 'sovereign', trait: '血宴君王專屬・揮砍範圍寬',
+      damage: 48, range: 34, arc: 150, cooldown: 0.5, windup: 0.12, active: 0.1,       // 一下 48、0.5 秒一下（每秒 96；暴君的脈搏、血稅另外加）
+      knockback: 150, stun: 0, moveMult: 1.0, swingMoveMult: 0.8,
+      arcColor: '#ff2a3c', arcColor2: '#f2c037',                         // 劍光的顏色；arcColor2 = 外面再一道（只影響畫面）
+      chain: [{}, {}, { arc: 60, lunge: 12, kb: 1.8, fin: true }]
+    },
+    // 51 凝血矛：把血凝成一支矛擲出去，貫穿路上所有敵人（pierce）。不耗彈藥。算是槍：近戰競技不會帶進場
+    {
+      id: 'clotspear', name: '凝血矛', type: 'gun', key: 0, charOnly: 'sovereign', auto: true, noAmmo: true, pierce: true, spear: true, trait: '血宴君王專屬・貫穿敵人・不耗彈藥',
+      damage: 42, cooldown: 0.6, mag: 0, reserve: 0, reload: 0,         // 一支 42、0.6 秒一支（單體每秒 70）
+      bulletSpeed: 420, range: 300, spread: 0.5, moveSpread: 1.5, pellets: 1, moveMult: 1.0,
+      bloom: 0, bloomMax: 0, kick: 1.5, knockback: 60
+    },
+    // ------------------------------------------------------------ 52：角色技能射出去的投射物（V0.9.4 環列儀仗的硬血長槍）。只當作事件代號：
+    // 子彈的速度、射程、傷害由技能資料決定（伺服器記在每一發上：b.sp / b.max / b.dmg），這裡只說它會貫穿、畫成一支矛
+    { id: 'char_skill_pikes', name: '角色技能', type: 'skill', skill: 'charskill', slot: 1, set: 1, ofKind: 'pikes', proj: true, pierce: true, spear: true, bulletSpeed: 360, range: 240, damage: 0 },
+    // ------------------------------------------------------------ 53~55：角色被動造成的傷害與擊殺（V0.9.4）。名字只是後備，畫面顯示的是擊殺者角色資料裡那個被動的名字
+    { id: 'undying_drain', name: '抽血', type: 'skill', skill: 'undying' },
+    { id: 'flight_burst', name: '落地血爆', type: 'skill', skill: 'flightburst' },
+    { id: 'investiture', name: '處決', type: 'skill', skill: 'investiture' }
   ];
   var WIDX = {};
   WEAPONS.forEach(function (w, i) { w.idx = i; WIDX[w.id] = i; });
@@ -498,6 +527,12 @@
     GNAW: 16,          // 抓住一個人啃食中（kind: 'gnaw'：溫迪戈的主動食人巫術，V0.7.2；被抓的人是 FL.DOWN）
     OPENING: 17,       // 終結技「開幕」處決中（ult kind: 'opening'：吸血鬼，V0.8.1；被壓制的人是 FL.DOWN）
     ASSAULT: 18,       // 「暗黑強襲」連擊中（kind: 'assault'：狼之時刻，V0.9.2；自己不會被選中，被打的人是 FL.DOWN）
+    // ---- V0.9.4（血宴君王）----
+    POUNCE: 19,        // 撲向目標中（kind: 'feed' 的前半段：位置由伺服器決定）
+    FEED: 20,          // 咬住吸血中（kind: 'feed'；被咬的人是 FL.DOWN）
+    COCOON: 21,        // 血繭處刑中（kind: 'cocoon'；兩個人都包在繭裡，被纏住的人是 FL.DOWN）
+    SPRAY: 22,         // 噴出血流中（kind: 'torrent'：可以慢慢移動、方向由伺服器慢慢轉）
+    ALOFT: 23,         // 升空中（kind: 'lash' / 'pikes'：可以慢慢移動）
     BAT: 14,           // 角色的飛行（紅翼蝠王）：飛行途中位置由伺服器決定，打不到也抓不到
     AIR: 4,            // 全員——處刑！的滯空
     DRAGON: 5,         // 炎龍貫拳衝出去
@@ -724,12 +759,13 @@
       if (s.swinging && w.type === 'melee') { m *= w.swingMoveMult; if (w.swingMoveMult < 1) sprint = false; }
     }
     if (s.act) {
-      if (s.act === ACT.AIR || s.act === ACT.LAND || s.act === ACT.BAT || s.act === ACT.ASSAULT) return { mult: 0, canSprint: false };
+      if (s.act === ACT.AIR || s.act === ACT.LAND || s.act === ACT.BAT || s.act === ACT.ASSAULT || s.act === ACT.POUNCE) return { mult: 0, canSprint: false };
       if (ACT_CHARGE[s.act]) { m *= ACT_CHARGE[s.act].chargeMoveMult; sprint = false; }
       else if (s.act === ACT.FOCUS) { m *= SKILLS.headshot.moveMult; sprint = false; }
       else if (s.act === ACT.CHAR_HOLD) { m *= s.holdMove || 1; sprint = false; }      // 按住角色技能瞄準：倍率是角色技能的 holdMoveMult
       else if (s.act === ACT.CHAR_CAST) m *= s.holdMove || 1;                           // 持續施放角色技能（永恆血夜）：倍率是角色技能的 moveMult，照樣可以衝刺
       else if (s.act === ACT.CHAR_WIND) { m *= s.holdMove || 1; sprint = false; }       // 角色技能蓄力中（毀滅之戟）：倍率是角色技能的 chargeMoveMult
+      else if (s.act === ACT.SPRAY || s.act === ACT.ALOFT) { m *= s.holdMove || 1; sprint = false; }   // 噴出血流、升空中（V0.9.4）：倍率是角色技能的 moveMult
     }
     if (s.flinch) { m *= s.flinch; sprint = false; }      // s.flinch 傳 CFG.FLINCH_MULT
     if (s.eqMove) m *= s.eqMove;
@@ -742,6 +778,7 @@
     fistPool: FIST_POOL, act: ACT, chargeAct: CHARGE_ACT,
     charSkillW: WIDX.char_skill, charSkillWs: CHAR_SKILL_W, charSkillWs2: CHAR_SKILL_W2, deathFogW: WIDX.death_fog, starveW: WIDX.starvation, bleedW: WIDX.bleed, curseW: WIDX.curse,
     ultW: WIDX.char_skill_r, diffuseW: WIDX.char_skill_diffuse,
+    pikesW: WIDX.char_skill_pikes, undyingW: WIDX.undying_drain, flightBurstW: WIDX.flight_burst, investitureW: WIDX.investiture,      // V0.9.4
     throwables: THROWABLES, throwIds: THROW_IDS,
     equipment: EQUIPMENT, equipSlots: EQUIP_SLOTS,
     loadout: LOADOUT

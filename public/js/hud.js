@@ -96,6 +96,7 @@
         'hud-lich', 'hud-lich-icon', 'hud-lich-name', 'hud-lich-note', 'hud-lich-bar', 'hud-skills',
         'hud-wither', 'hud-wither-icon', 'hud-wither-n', 'hud-wither-note', 'hud-wither-bar',
         'hud-rally', 'hud-rally-icon', 'hud-rally-name', 'hud-rally-note', 'hud-rally-bar',
+        'hud-sov', 'hud-sov-icon', 'hud-sov-name', 'hud-sov-num', 'hud-sov-max', 'hud-sov-note', 'hud-sov-bar', 'hud-sov-fury', 'hud-sov-ud', 'hud-thrall', 'hud-ov-name', 'hud-ov-num', 'hud-ov-bar',
         'hud-aux', 'hud-aux-icon', 'hud-aux-cd', 'hud-aux-num', 'hud-aux-name', 'hud-set', 'hud-set-icon', 'hud-set-num', 'hud-set-name',
         'hud-ult', 'hud-ult-icon', 'hud-ult-cd', 'hud-ult-num', 'hud-ult-name', 'hud-hb-num', 'hud-hb-bar'].forEach(function (id) { el[id] = $(id); });
       for (var i = 0; i < 3; i++) ['hud-skill-', 'hud-skill-icon-', 'hud-skill-cd-', 'hud-skill-num-', 'hud-skill-name-'].forEach(function (p) { el[p + i] = $(p + i); });
@@ -200,6 +201,47 @@
       cls(el['hud-hp'], 'has-hb', hbm > 0);
       if (hbm > 0) { set('hud-hb-num', String(Math.ceil(hb))); width('hud-hb-bar', hb / hbm); }
       if (armorHitT > 0) { armorHitT -= s.dt; if (armorHitT <= 0) cls(el['hud-hp'], 'armor-hit', false); }
+      // ---- V0.9.4（血宴君王這一類）：溢血護盾（有被動 overflow 的角色才顯示）；血稅的層數、暴君的脈搏、不墜王座；自己是不是誰的眷屬
+      var OVF = (s.char && s.char.overflow && s.ov >= 0) ? s.char.overflow : null, ovid = OVF ? s.char.id : '';
+      if (last.ovid !== ovid) {
+        last.ovid = ovid;
+        cls(el['hud-hp'], 'has-ov', !!OVF);
+        if (OVF && el['hud-ov-name']) { el['hud-ov-name'].textContent = '護盾'; /* 面板上寫短的（手機的面板很窄），完整的名字在提示裡 */ el['hud-ov-name'].title = OVF.name + (OVF.desc ? '：' + OVF.desc : ''); }
+      }
+      if (OVF && el['hud-ov-num']) { var ovn = s.alive ? Math.max(0, s.ov || 0) : 0; set('hud-ov-num', String(Math.ceil(ovn))); width('hud-ov-bar', ovn / OVF.max); cls(el['hud-hp'], 'ov-empty', ovn <= 0); }
+      var HVS = (s.char && s.char.harvest && s.hv >= 0) ? s.char.harvest : null, hvid = HVS ? s.char.id : '';
+      if (last.sov !== hvid) {
+        last.sov = hvid; last.sovN = -1; last.sovF = ''; last.sovU = '';
+        if (el['hud-sov']) {
+          cls(el['hud-sov'], 'hidden', !HVS);
+          if (HVS) {
+            el['hud-sov-name'].textContent = HVS.stack || HVS.name; el['hud-sov-max'].textContent = '/ ' + HVS.max;
+            el['hud-sov'].title = HVS.name + (HVS.desc ? '：' + HVS.desc : '');
+            drawIcon(el['hud-sov-icon'], 'passive', 'harvest');
+          }
+        }
+      }
+      if (HVS && el['hud-sov']) {
+        var hvn = s.alive ? (s.hv || 0) : 0, IVS = s.char.investiture, FUR = s.char.fury, UDY = s.char.undying;
+        if (last.sovN !== hvn) {
+          last.sovN = hvn;
+          set('hud-sov-num', String(hvn)); width('hud-sov-bar', hvn / HVS.max);
+          cls(el['hud-sov'], 'full', hvn >= HVS.max);
+          el['hud-sov-note'].textContent = hvn >= HVS.max ? (IVS ? IVS.name + '：等敵人走進 ' + IVS.radius + ' px' : '疊滿了') : '傷害 +' + Math.round(HVS.per * hvn * 100) + '%';
+        }
+        if (FUR && el['hud-sov-fury']) {
+          var fn = s.alive && s.fu ? s.fu[0] : 0, ftx = FUR.name + '　' + (fn ? '攻速 +' + Math.round(FUR.speed * fn * 100) + '%（' + fn + '／' + FUR.max + '）' : '傷害 +' + Math.round((FUR.dealt - 1) * 100) + '%');
+          if (last.sovF !== ftx) { last.sovF = ftx; el['hud-sov-fury'].textContent = ftx; el['hud-sov-fury'].title = FUR.name + '：' + FUR.desc; cls(el['hud-sov-fury'], 'on', fn > 0 && fn < FUR.max); cls(el['hud-sov-fury'], 'gold', fn >= FUR.max); }
+        }
+        if (UDY && el['hud-sov-ud']) {
+          var ust = s.alive && s.ud ? s.ud[0] : 0, ucd0 = s.ud ? s.ud[1] : 0, utx = UDY.name + '　' + (ust > 0 ? UDY.state + ' ' + ust.toFixed(1) + ' 秒' : (ucd0 > 0 ? '冷卻 ' + Math.ceil(ucd0) + ' 秒' : '準備好了'));
+          if (last.sovU !== utx) { last.sovU = utx; el['hud-sov-ud'].textContent = utx; el['hud-sov-ud'].title = UDY.name + '：' + UDY.desc; cls(el['hud-sov-ud'], 'gold', ust > 0); cls(el['hud-sov-ud'], 'ready', !(ust > 0) && !(ucd0 > 0)); }
+        }
+      }
+      if (el['hud-thrall']) {
+        var ttx = s.tl ? '眷屬：和 ' + (s.tlName || '君王') + ' 同一邊（再死一次解除）' : '';
+        if (last.thrall !== ttx) { last.thrall = ttx; el['hud-thrall'].textContent = ttx; cls(el['hud-thrall'], 'hidden', !ttx); }
+      }
       // ---- 角色被動（血宴）：層數、增益與減益、飢餓倒數。沒有被動的角色整塊不顯示
       var P = (s.char && s.char.passive) || null, bpid = P ? s.char.id : '';
       if (last.blood !== bpid) { last.blood = bpid; last.bps = -1; cls(el['hud-blood'], 'hidden', !P); if (P) buildBlood(P, PA.CHARACTERS.skillOfKind(s.char, 'bloodnight')); }
@@ -372,7 +414,9 @@
         cls(el['hud-skill-' + i], 'ready', !!def && cd <= 0.05 && s.sk === 0 && s.alive && lack <= 0 && !mine);
         if (def && def.k) {
           held = mine;
-          if (mine && (def.k.kind === 'hurl' || def.k.kind === 'rite') && def.k.charge > 0) bar = 1 - Math.min(1, s.cf / def.k.charge);    // 毀滅之戟的蓄力
+          var windK = PA.CHARACTERS.windKinds && PA.CHARACTERS.windKinds[def.k.kind];      // V0.9.4：先蓄力、再持續施放的技能——蓄力時條往右長，施放時顯示還剩多久
+          if (mine && windK && s.act !== (PA.ACT ? PA.ACT.CHAR_WIND : 15)) bar = Math.min(1, s.cf / (def.k.duration || 1));
+          else if (mine && (def.k.kind === 'hurl' || def.k.kind === 'rite' || windK) && def.k.charge > 0) bar = 1 - Math.min(1, s.cf / def.k.charge);    // 毀滅之戟的蓄力
           else if (timed > 0 && bar < 0) bar = Math.min(1, timed / (def.k.duration || 1));                       // 猩紅之爪、飢餓狂暴：剩下的時間
           cls(el['hud-skill-' + i], 'charged', false);
         } else {
@@ -430,7 +474,7 @@
           el['hud-set-name'].textContent = gset.name;
           el['hud-set-num'].textContent = String(gi + 1);
           el['hud-set'].title = sets.name + '（X 換另一套）：' + gset.name + '　' + gset.own.filter(Boolean).map(function (k) { return k.key + ' ' + k.name; }).join('、');
-          drawIcon(el['hud-set-icon'], 'cset', gi);
+          drawIcon(el['hud-set-icon'], 'cset', PA.Sprites.hasIcon && PA.Sprites.hasIcon('cset', s.char.id + ':' + gi) ? s.char.id + ':' + gi : gi);      // 角色有自己的技能組圖示就用它（V0.9.4）
           cls(el['hud-set'], 'one', gi === 0); cls(el['hud-set'], 'two', gi === 1);
         }
       }
@@ -442,7 +486,7 @@
         cls(el['hud-fly'], 'hidden', !fdef);
         el['hud-fly-name'].textContent = fdef ? fdef.name : '';
         el['hud-fly'].title = fdef ? (fdef.name + '（空白鍵）' + (fdef.desc ? '：' + fdef.desc : '')) : '';
-        if (fdef) drawIcon(el['hud-fly-icon'], 'cfly', 'bat');
+        if (fdef) drawIcon(el['hud-fly-icon'], 'cfly', fdef.burstRadius > 0 ? 'wing' : 'bat');      // 落地會炸開的飛行（V0.9.4 夜翼君臨）用另一個圖示
       }
       if (fdef) {
         var fcd = Math.max(0, s.fc || 0), fch = fdef.cooldown > 0 ? Math.round(Math.min(1, fcd / fdef.cooldown) * 100) : 0;

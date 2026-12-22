@@ -26,17 +26,19 @@
     items: EMPTY, nearItem: 0, grenades: EMPTY, smokes: EMPTY, smokeNow: 0, fogs: EMPTY, fogNow: 0, peek: null, aimPt: null,
     frosts: EMPTY, frostNow: 0, spears: [],              // 寒氣、飛行中的長戟（溫迪戈的毀滅之戟）
     zones: EMPTY, zoneNow: 0, links: EMPTY, dim: null,   // 巫妖留在場上的法術、融合之線、自己的視野變暗（V0.8）
-    mists: EMPTY, mistNow: 0                             // 血液擴散留下的血霧（V0.8.1）
+    mists: EMPTY, mistNow: 0,                            // 血液擴散留下的血霧（V0.8.1）
+    stains: EMPTY, stainNow: 0                           // 地上的血跡（V0.9.4，被動 harvest）
   };
   var dimK = 0, dimSight = 80, dimO = { x: 0, y: 0, sight: 80, k: 0 };      // 視野變暗的濃度（淡入淡出）
   var LICH = { firewave: 1, whisper: 1, gravearms: 1, vortex: 1, dread: 1, tether: 1 };   // 巫妖的六種技能（V0.8）
   var WITHER_FL = FL.WITHER1 | FL.WITHER2;                // 凋零（V0.9.1，食腐者之王的枯朽法術）
+  var MONARCH = { feed: 1, cocoon: 1, torrent: 1, lash: 1, pikes: 1 };      // 血宴君王的五種技能（V0.9.4）
   var spearOf = {};                                    // 主人編號 → 他擲出去、還在飛的那一把（state.spears 裡的同一個物件）
   var myLast = { x: PA.MAP.PW / 2, y: PA.MAP.PH / 2 };  // 自己最後的位置（死亡時鏡頭留在這裡）
   // 每幀重複使用的物件，避免一直配置新的
   var names = {}, prompt = { x: 0, y: 0, text: '', color: '' }, peek = { x: 0, y: 0, r: 30 }, mouseO = { x: 0, y: 0 }, mv = { x: 0, y: 0 };
   var ovl = { og: null, w: 0, h: 0, k: 1, names: names, showNames: true, mouse: null, spread: 0, hitMark: 0, killMark: false, critMark: false, prompt: null };
-  var hudS = { skills: null, cds: null, th: null, slots: null, mode: null, ss: -1, fo: 0, maxHp: 100, stMax: 100, char: null, cc: -1, cf: 0, bl: 0, bh: 0, ps: 0, dk: 0, vc: -1, gi: 0, sr: 0, shp: 0, fe: 0, wt: null, dg: null, ry: -1, wu: 0 };
+  var hudS = { skills: null, cds: null, th: null, slots: null, mode: null, ss: -1, fo: 0, maxHp: 100, stMax: 100, char: null, cc: -1, cf: 0, bl: 0, bh: 0, ps: 0, dk: 0, vc: -1, gi: 0, sr: 0, shp: 0, fe: 0, wt: null, dg: null, ry: -1, wu: 0, ov: -1, hv: -1, fu: null, ud: null, tl: 0, pn: 0 };
   // 吸血鬼的增益、減益各用什麼顏色（特效、飄字、HUD 都用這一組）：硬血術、飽腹感、優雅的晚宴；血渴、迫切的飢餓、劇烈的渴望
   var BUFF_COL = ['#c8102e', '#ff6b7a', '#f2c037', '#ff2a3c'], DEBUFF_COL = ['#9aa3b8', '#b668e8', '#ff3b40', '#ff3b40'];
   var slotCache = { key: '', list: [] };
@@ -51,7 +53,10 @@
       grabT: -9, grabCode: 0, grabTarget: 0, punchT: -9, punchSide: 1, punchFin: false, downBy: 0, downAng: 0, ghostT: -9, dashT: -9,
       dashCode: 0, dashPow: 1, chargeCode: 0, leap: null, airH: 0, airK: 0, landT: -9, focusT: -9, fxT: 0, rumbleT: 0,
       moteT: 0, moteN: 0, chewT: 0,
-      castT: -9, castDark: false, shx: 0, shy: 0, shOk: false, shHurtT: -9, lichT: 0, pfl: 0      // V0.8（巫妖）：施法的動作、陰影的位置（補間）、陰影挨打、上一幀的旗標
+      castT: -9, castDark: false, shx: 0, shy: 0, shOk: false, shHurtT: -9, lichT: 0, pfl: 0,     // V0.8（巫妖）：施法的動作、陰影的位置（補間）、陰影挨打、上一幀的旗標
+      // V0.9.4（血宴君王）：windUid 正在蓄力的技能、chanUid / chanT 正在持續施放的技能和開始的時間、volT / volA 上一輪長槍射出去的時間和角度、
+      // sprayLen 血流現在多長、pps 上一幀的角色狀態、regT 身上冒小東西的計時
+      windUid: -1, chanUid: -1, chanT: -9, volT: -9, volA: 0, sprayLen: 0, pps: 0, regT: 0
     });
   }
   var nameCache = {};                                  // 玩家離開後名單就沒有他了，訊息列還是要叫得出名字
@@ -78,7 +83,16 @@
   // 正在做某個動作的那一格角色技能：照動作找那一種（按住瞄準、蓄力擲出、持續施放）
   function cskillByAct(id, act) {
     var C = PA.CHARACTERS, c = charOfId(id);
-    return act === ACT.CHAR_CAST ? C.skillOfKind(c, 'bloodnight') : (act === ACT.CHAR_WIND ? C.windSkill(c) : (act === ACT.CHAR_HOLD ? C.holdSkill(c) : null));
+    if (act === ACT.CHAR_WIND) {                           // V0.9.4：一個角色可以有好幾個蓄力型的技能，照 cs 事件記下的 uid 找
+      var wv = vis[id], wk0 = wv && wv.windUid >= 0 ? C.skillByUid(c, wv.windUid) : null;
+      return wk0 && C.isWind && C.isWind(wk0) ? wk0 : C.windSkill(c);
+    }
+    return act === ACT.CHAR_CAST ? C.skillOfKind(c, 'bloodnight') : (act === ACT.CHAR_HOLD ? C.holdSkill(c) : null);
+  }
+  // 正在持續施放的那個技能（V0.9.4：噴血流、升空）
+  function chanSkill(id, act) {
+    var C = PA.CHARACTERS, c = charOfId(id), v = vis[id], k = v && v.chanUid >= 0 ? C.skillByUid(c, v.chanUid) : null;
+    return k || C.skillOfKind(c, act === ACT.SPRAY ? 'torrent' : 'lash');
   }
   function blunt(Wp) { return !!Wp && Wp.type === 'melee' && Wp.knockback >= 200; }     // 鈍器：打中時多一圈白色衝擊
   // 高個子角色（48×48 的圖）：打在身上的特效要往上移幾個像素。V0.9.2 的圖是斜上方看的（位置在腳底，15）；V0.9.3 起是俯視（位置在身體正中間，PA.Tall.UP = 0）
@@ -237,7 +251,7 @@
       if (!quiet) { FX.sparks(hx, hy, dir + Math.PI, 4, '#9fe8ff'); Audio.play('shield', hx, hy, undefined, 0.35); }
       return;
     }
-    if (dmg > 0 && skill !== 'bleed' && !(Wd && Wd.ofKind === 'diffuse' && !fin)) { v.hurtT = t; v.hurtDir = dir; v.hurtPow = Math.min(2.5, 0.5 + dmg / 30) * (fin ? 1.4 : 1); }   // 流血、血霧的每一跳不做受擊動作
+    if (dmg > 0 && skill !== 'bleed' && skill !== 'undying' && !(Wd && Wd.ofKind === 'diffuse' && !fin)) { v.hurtT = t; v.hurtDir = dir; v.hurtPow = Math.min(2.5, 0.5 + dmg / 30) * (fin ? 1.4 : 1); }   // 流血、血霧的每一跳不做受擊動作
     if (skill === 'barrage' || skill === 'pound' || skill === 'flay') {   // 抓取技能的每一下：攻擊者做出拳（出刀）動作
       if (av) { av.punchT = t; av.punchSide = -av.punchSide || 1; av.punchFin = fin; }
     }
@@ -248,6 +262,12 @@
       var hbe = entOf(id);
       FX.hardblood(hx, hy, dir, !!hbe && !(hbe.fl & FL.HBLOOD)); Audio.play('armor', hx, hy, undefined, id === me ? 0.8 : 0.4);
       if (mine && seen) FX.dmg(hx - 6, hy + 5, '血甲 ' + hbAbs, '#ff6b7a', 0.8);
+    }
+    var ovAbs = e[15] || 0;                             // 溢血護盾（V0.9.4）吸收的那一份
+    if (ovAbs > 0) {
+      var ove = entOf(id);
+      FX.shieldHit(hx, hy, dir, !!ove && !PA.CHARACTERS.overflowOfBits(charOfId(id), ove.ps || 0)); Audio.play('armor', hx, hy, undefined, id === me ? 0.8 : 0.4);
+      if (mine && seen) FX.dmg(hx - 6, hy + 5, '盾 ' + ovAbs, '#ff6b7a', 0.8);
     }
     if (absorbed > hbAbs) {                             // 護甲吸收了一部分
       FX.armor(hx, hy, dir); Audio.play('armor', hx, hy, undefined, id === me ? 1 : 0.6);
@@ -370,6 +390,31 @@
       FX.impact(hx, hy, dir, 1.2);
       Audio.play('shield', hx, hy, undefined, 0.6); Audio.play('dashhit', hx, hy);
       if (mine) { FX.shake(4.5, 0.22); FX.hitstop(0.05); } else if (nearCam(hx, hy, 200)) FX.shake(2, 0.15);
+    } else if (skill === 'undying') {                   // ---- V0.9.4（血宴君王）---- 不墜王座抽血：血沿著弧線流向君王，不震動
+      var udp = posOf(att);
+      FX.undyingDrain(hx, hy, udp ? udp.x : hx, udp ? udp.y - 4 : hy - 12);
+      if (id === me) Audio.play('hit', hx, hy, dmg, 0.5);
+    } else if (skill === 'flightburst') {               // 夜翼君臨的落地血爆（大特效在 fy 事件）
+      FX.blood(hx, hy, dir, Math.min(2.4, pow * 1.3), true); FX.impact(hx, hy, dir, 1.6);
+      Audio.play('dashhit', hx, hy);
+      if (mine) { FX.shake(5, 0.26); FX.hitstop(0.06); } else if (nearCam(hx, hy, 200)) FX.shake(2.5, 0.2);
+    } else if (ckind === 'feed') {                      // 御膳：咬一口，血被吸進君王嘴裡
+      var fdp = posOf(att);
+      FX.feedBite(fdp ? fdp.x : hx, fdp ? fdp.y : hy, hx, hy, dir);
+      if (av) { av.punchT = t; av.punchSide = -av.punchSide || 1; }
+      Audio.play('flaycut', hx, hy, 1, mine ? 0.9 : 0.5);
+      if (mine) { FX.shake(3.5, 0.18); FX.hitstop(0.04); }
+    } else if (ckind === 'torrent') {                   // 傾杯成河：一跳一跳的，不震動
+      FX.blood(hx, hy, dir, 0.6, false); if (Math.random() < 0.5) FX.mistHit(hx, hy);
+      if (id === me) Audio.play('hit', hx, hy, dmg, 0.5);
+    } else if (ckind === 'lash') {                      // 苛政／暴政：一鞭一道血痕
+      FX.blood(hx, hy, Math.random() * 6.28, Math.min(2, pow * 1.3), true); FX.kingSlash(hx, hy, dir, !!ck0.grand);
+      Audio.play('flaycut', hx, hy, 0, mine ? 0.8 : 0.4);
+      if (mine) FX.shake(ck0.grand ? 3.5 : 2.5, 0.14);
+    } else if (ckind === 'pikes') {                     // 環列儀仗：被長槍貫穿
+      FX.spearPierce(hx, hy, dir, true); FX.blood(hx, hy, dir, Math.min(2, pow), false);
+      Audio.play('hit', hx, hy, dmg, mine ? 1 : 0.6);
+      if (mine) FX.shake(3, 0.16);
     } else if (lich) {                                  // 巫妖的技能、引爆咒印（V0.8）：靈火從傷口噴出來；一跳一跳的持續傷害不震動
       FX.soulHit(hx, hy, dir, Math.min(2.2, 0.5 + dmg / 16), false);
       if (lichDot) { if (id === me) Audio.play('hit', hx, hy, dmg, 0.5); }
@@ -399,6 +444,7 @@
       var finisher = !!(av && av.swingFin && t - av.swingT < 0.6 && av.swingW === hw), aen = att ? entOf(att) : null;
       FX.blood(hx, hy, dir, pow * (finisher ? 1.4 : 1), true);
       if (aen && (aen.fl & FL.EMPOWER)) FX.scarletHit(hx, hy, dir);                     // 猩紅之爪打中：多一道猩紅的爪痕
+      if (Wd.arcColor2) FX.kingSlash(hx, hy, dir, finisher);                            // 君主之刃（V0.9.4）：多一道猩紅的斬痕和金屑
       if (blunt(Wd)) FX.ring(hx, hy, 2, 10, 0.14, '#ffffff');
       if (dmg >= 40 || finisher) FX.impact(hx, hy, dir, Math.min(2, dmg / 40));          // 重擊
       if (Wd.fists || Wd.body) Audio.play('punch', hx, hy, finisher ? 2 : (av && av.swingSide > 0 ? 1 : 0)); else Audio.play('melee', hx, hy, hw);      // 空手（拳頭、V0.9.2 拳腳）
@@ -407,6 +453,7 @@
       if (finisher && mine) FX.hitstop(0.05);
     } else {                                            // 槍
       FX.blood(hx, hy, dir, dmg / 30, false);
+      if (Wd && Wd.spear) FX.spearPierce(hx, hy, dir, false);                           // 凝血矛（V0.9.4）：貫穿過去
       if (dmg >= 40) FX.impact(hx, hy, dir, Math.min(1.6, dmg / 50));
       Audio.play('hit', hx, hy, dmg);
     }
@@ -424,10 +471,13 @@
       else if (ckind === 'opening' && !fin) dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#ff2a3c', 1.3, false);
       else if (ckind === 'assault' && !fin) dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#c9a8ff', 1.3, false);
       else if (lich) dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : (skill === 'curse' ? '#f2fff9' : '#5dffc4'), lichDot ? 1 : 1.3, false);
+      else if (skill === 'undying') dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#f2c037', 0.9, false);      // V0.9.4（血宴君王）：一跳一跳的合併成一個數字
+      else if (ckind === 'torrent') dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#ff6b7a', 0.95, false);
+      else if (ckind === 'feed' || ckind === 'lash' || ckind === 'pikes') dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#ff2a3c', 1.2, false);
       else if (fin && skill) FX.dmg(hx, hy - 4, dmg + '!', crit ? CRIT_COL : (skill === 'charskill' ? (ckind === 'hurl' ? '#9fd8ff' : '#e5484d') : '#ff8a3c'), skill === 'charskill' ? 2.3 : 1.9);
       else dmgNumber(id, att, dmg, hx, hy, col, 1 + dmg / 60, crit);
     }
-    if (id === me) { if (skill !== 'deathfog' && skill !== 'bleed' && !river && !lichDot && !mistTick) { FX.shake(Math.min(14, 2 + dmg / 10), 0.18); Audio.play('hurt'); } HUD.hurt(dmg); }
+    if (id === me) { if (skill !== 'deathfog' && skill !== 'bleed' && !river && !lichDot && !mistTick && skill !== 'undying' && ckind !== 'torrent') { FX.shake(Math.min(14, 2 + dmg / 10), 0.18); Audio.play('hurt'); } HUD.hurt(dmg); }
     if (att === me && id !== me) {
       hitMark = 0.22; killMark = false; critMark = crit;
       if (combo === 3 || combo === 5 || combo === 10 || (combo > 10 && combo % 5 === 0)) Audio.play('combo', undefined, undefined, combo);
@@ -556,16 +606,123 @@
     return false;
   }
 
+  /*
+   * 血宴君王的五種技能（V0.9.4）。處理了就回傳 true。事件的格式在 server/monarch.js 開頭
+   */
+  function onMonarch(e, cph, ck, t, quiet) {
+    var id = e[1], me = Net.myId, v = V(id), p = posOf(id), ent = entOf(id), other, tv, tp, ccl = ck.color || '#ff2a3c';
+    if (ck.kind === 'feed') {
+      if (cph === 6) {                                    // 0 = 範圍內沒有人（沒有發動）、1 = 沒撲到、2 = 被擋下
+        if (id === me) { HUD.toast(ck.name + (e[3] === 0 ? '：附近沒有可以撲的人' : (e[3] === 2 ? '：被擋下了' : '：沒撲到')), '#aab4c4'); if (e[3] === 0) Audio.play('dry'); }
+        if (p && !quiet && e[3]) { FX.dust(p.x, p.y + 4, 6, 40); Audio.play('whiff', p.x, p.y, undefined, 0.6); }
+        return true;
+      }
+      if (cph === 1) {                                    // 撲出去
+        other = e[3] || 0; tp = posOf(other); v.dashT = t;
+        var px0 = e[6] === undefined ? (p ? p.x : 0) : e[6], py0 = e[7] === undefined ? (p ? p.y : 0) : e[7];
+        if (!quiet) { FX.pounce(px0, py0, tp ? tp.x : px0, tp ? tp.y : py0); Audio.play('dash', px0, py0, undefined, id === me ? 1 : 0.6); Audio.play('leap', px0, py0, undefined, id === me ? 0.7 : 0.4); }
+        if (other === me) Audio.play('warn');
+        if (id === me) { HUD.toast(ck.name, ccl); FX.shake(2.5, 0.15); }
+        return true;
+      }
+      if (cph === 8) {                                    // 咬住了：對方倒在地上
+        other = e[3] || 0;
+        v.grabT = t; v.grabCode = 0; v.grabTarget = other; v.punchT = -9; v.punchFin = false; v.punchSide = 1;
+        tv = V(other); tv.downBy = id; tp = posOf(other);
+        tv.downAng = (p && tp) ? Math.atan2(tp.y - p.y, tp.x - p.x) : (ent ? ent.aim : 0);
+        if (!quiet && (tp || p)) { var lp0 = tp || p; FX.feedLatch(p ? p.x : lp0.x, p ? p.y : lp0.y, lp0.x, lp0.y); Audio.play('grab', lp0.x, lp0.y); Audio.play('flayfin', lp0.x, lp0.y, undefined, 0.7); }
+        if (other === me) { HUD.toast('被 ' + nameOf(id) + ' 咬住吸血！', '#ff6b70'); FX.shake(5, 0.3); } else if (id === me) FX.shake(3, 0.2);
+        return true;
+      }
+      if (cph === 7) { if (p && !quiet && e[3] > 0 && FX.seen(p.x, p.y)) FX.number(p.x, p.y - 24, '+' + e[3], '#ff6b7a', 1.1); return true; }      // 這一口回的血（變成護盾的那一份在 ov 事件）
+      if (cph === 2) {
+        other = e[6] || v.grabTarget;
+        tv = vis[other]; if (tv && tv.downBy === id) tv.downBy = 0;
+        v.grabTarget = 0;
+        if (e[7] === 2 && id === me) HUD.toast('被打斷了', '#aab4c4');
+        return true;
+      }
+      return false;
+    }
+    if (ck.kind === 'cocoon') {
+      if (cph === 6) {                                    // 路上沒有人（或被盾擋下）：血絲甩了個空
+        if (p && !quiet) { FX.cocoonLash(p.x, p.y, e[6] === undefined ? p.x : e[6], e[7] === undefined ? p.y : e[7], false); Audio.play('whiff', p.x, p.y, undefined, 0.7); }
+        if (e[3]) { tp = posOf(e[3]); if (tp && !quiet) { FX.sparks(tp.x, tp.y, Math.random() * 6.28, 8, '#cfe9ff'); Audio.play('shield', tp.x, tp.y); } }
+        if (id === me) HUD.toast(ck.name + (e[3] ? '：被盾擋下了' : '：路上沒有人'), '#aab4c4');
+        return true;
+      }
+      if (cph === 1) {                                    // 纏住了：兩個人一起包進血繭（繭本身在 render.js 照動作畫）
+        other = e[3] || 0;
+        v.grabT = t; v.grabCode = 0; v.grabTarget = other; v.punchT = -9;
+        tv = V(other); tv.downBy = id;
+        if (!quiet && p) {
+          FX.cocoonLash(p.x, p.y, e[6] === undefined ? p.x : e[6], e[7] === undefined ? p.y : e[7], true);
+          Audio.play('grab', p.x, p.y); Audio.play('chargebig', p.x, p.y, undefined, id === me ? 0.9 : 0.6); Audio.play('splat', p.x, p.y);
+          if (id !== me && other !== me && nearCam(p.x, p.y, 260)) Audio.play('warn');
+        }
+        if (other === me) { HUD.toast('被 ' + nameOf(id) + ' 的' + ck.name + '纏住了！' + ck.duration + ' 秒後處刑', '#ff6b70', 'kill'); FX.shake(6, 0.35); Audio.play('warn'); }
+        else if (id === me) { HUD.toast(ck.name + '　' + ck.duration + ' 秒（期間無敵）', ccl); FX.shake(4, 0.25); FX.hitstop(0.05); }
+        return true;
+      }
+      if (cph === 2) {                                    // 結束：原因 1 = 目標死了（處刑完成）、0 = 演完了但目標沒死、2 = 被打斷
+        other = e[6] || v.grabTarget;
+        tv = vis[other]; if (tv && tv.downBy === id) tv.downBy = 0;
+        v.grabTarget = 0;
+        if (p && !quiet) {
+          var ca = ent ? ent.aim : 0, bx0 = p.x + Math.cos(ca) * 6, by0 = p.y + Math.sin(ca) * 6;
+          FX.cocoonBurst(bx0, by0, e[7] === 1);
+          Audio.play('slambig', bx0, by0); Audio.play('explode', bx0, by0, undefined, 0.6); Audio.play('flayfin', bx0, by0);
+          if (id === me || other === me) { FX.shake(10, 0.5); FX.hitstop(0.1); FX.slowmo(0.3); } else if (nearCam(bx0, by0, 240)) FX.shake(5, 0.35);
+        }
+        return true;
+      }
+      return false;
+    }
+    // ---- 傾杯成河、苛政／暴政、環列儀仗：蓄力（階段 5、4）走共通的那一段，這裡是放出去和結束
+    if (cph === 1) {
+      v.chanT = t; v.chanUid = e[5]; v.windUid = -1; v.volT = -9;
+      if (p && !quiet) {
+        if (ck.kind === 'torrent') { FX.torrentStart(p.x, p.y, ent ? ent.aim : 0); Audio.play('dragon', p.x, p.y, 1); Audio.play('splat', p.x, p.y); Audio.play('slambig', p.x, p.y, undefined, 0.6); }
+        else { FX.ascend(p.x, p.y, !!ck.grand); Audio.play('leap', p.x, p.y, undefined, id === me ? 1 : 0.7); Audio.play('slambig', p.x, p.y, undefined, ck.grand ? 0.9 : 0.6); Audio.play('charged', p.x, p.y, undefined, 0.6); }
+        if (id !== me && nearCam(p.x, p.y, 300)) Audio.play('warn');
+      }
+      if (id === me) { HUD.toast(ck.name + '　' + (e[3] || ck.duration) + ' 秒', ccl); FX.shake(ck.grand ? 7 : 4.5, 0.35); FX.hitstop(0.05); }
+      else if (p && nearCam(p.x, p.y, 260)) FX.shake(ck.grand ? 4 : 2.5, 0.3);
+      return true;
+    }
+    if (cph === 2) {
+      v.chanUid = -1;
+      if (p && !quiet) { if (ck.kind === 'torrent') { FX.ring(p.x, p.y, 16, 4, 0.3, '#8c1220'); } else FX.descend(p.x, p.y); }
+      if (id === me && e[6] !== 1) HUD.toast(ck.name + '結束', '#aab4c4');
+      return true;
+    }
+    return false;
+  }
+
   function onEvent(e) {
     var t = nowS(), type = e[0], id = e[1], v, p, me = Net.myId, quiet = document.hidden, ent, tv, tp, sk, Wp;
     switch (type) {
       case 'shot': {
         var wi = e[2], x = e[3], y = e[4], list = e[5], spr = PA.Sprites.weapons[wi];
         var byShade = e[6] === 2;                          // 陰影射的（V0.8）：x、y 是陰影的位置，本體不做開火的動作
-        Wp = W[wi]; v = V(id); if (!byShade) v.shotT = t;
+        var skp = e[6] === 3 ? PA.CHARACTERS.skillByUid(charOfId(id), e[7]) : null;      // 技能射出去的投射物（V0.9.4 環列儀仗）：速度和射程在技能資料裡
+        Wp = W[wi]; v = V(id); if (!byShade && e[6] !== 3) v.shotT = t;
+        if (e[6] === 3 && list) { v.volT = t; v.volA = list[1] || 0; }
         if (quiet || !Wp || !list) break;
         var a0 = list[1], kick = Wp.kick || 2, big = Wp.sniper ? 4 : (Wp.pellets > 1 ? 3 : (kick >= 3 ? 2 : 1));
-        for (var i = 0; i < list.length; i += 2) FX.addBullet(list[i], id, wi, x, y, list[i + 1], byShade);
+        for (var i = 0; i < list.length; i += 2) { var vb = FX.addBullet(list[i], id, wi, x, y - (skp ? 14 : 0), list[i + 1], byShade); if (vb && skp) { vb.sp = skp.speed; vb.max = skp.range; } }
+        if (e[6] === 3) {                                  // 環列儀仗的一輪：身邊一圈血光
+          FX.pikeVolley(x, y, list);
+          Audio.play('shot', x, y, wi, id === me ? 0.9 : 0.6); Audio.play('swing', x, y, 50, 0.5);
+          if (id === me) FX.shake(2.2, 0.12);
+          break;
+        }
+        if (Wp.spear) {                                    // 凝血矛（V0.9.4）：手一甩擲出去，沒有火光和彈殼
+          FX.spearCast(x + Math.cos(a0) * 10, y + Math.sin(a0) * 10 - 4, a0);
+          Audio.play('shot', x, y, wi, id === me ? 1 : 0.7);
+          if (id === me) FX.shake(1.6, 0.1);
+          break;
+        }
         var ml = spr ? spr.hold + spr.len : 10;
         if (Wp.rune) {                                     // 卷軸：咒言從卷軸（或陰影）身上飛出去，沒有火光和彈殼
           FX.runeMuzzle(x + Math.cos(a0) * 8, y + Math.sin(a0) * 8 - 3, a0, byShade);
@@ -597,6 +754,7 @@
         if (quiet) break;
         if (W[bw] && W[bw].rune) { FX.runeHit(e[2], e[3], false); if (e[4] === 0) Audio.play('wall', e[2], e[3], undefined, 0.3); }      // 咒言打到東西：符文碎掉
         else if (W[bw] && W[bw].bolt) { FX.boltHit(e[2], e[3]); if (e[4] === 0) Audio.play('wall', e[2], e[3], undefined, 0.3); }      // 雷球打到東西（V0.9.1）：炸開一圈青光
+        else if (W[bw] && W[bw].spear) { FX.spearShatter(e[2], e[3], Math.random() * 6.28, !!W[bw].proj); if (e[4] === 0) Audio.play('wall', e[2], e[3], undefined, 0.4); }      // 血矛撞到牆（V0.9.4）：碎成血晶
         else if (e[4] === 0) {
           if (W[bw] && W[bw].stream) { FX.splat(e[2], e[3], Math.random() * 6.28); Audio.play('splat', e[2], e[3], undefined, 0.5); }   // 血流打到牆：留一攤血
           else { FX.sparks(e[2], e[3], Math.random() * 6.28, 4); FX.dust(e[2], e[3], 2, 22); Audio.play('wall', e[2], e[3], undefined, 0.6); }
@@ -711,14 +869,14 @@
           break;
         }
         if (cph === 5) {                                  // 開始蓄力、時間到自動放出去（毀滅之戟；V0.9.1 莊嚴儀式，後面多祭壇的位置）
-          v.chargeT = t;
+          v.chargeT = t; v.windUid = e[5] === undefined ? -1 : e[5];      // V0.9.4：記下蓄的是哪一個（一個角色可以有好幾個蓄力型的技能）
           if (ck.kind === 'rite' && !quiet && e[6] !== undefined) FX.riteCall(e[6], e[7], ck.radius);
           if (p && !quiet) { Audio.play('chargebig', p.x, p.y, undefined, id === me ? 0.9 : 0.6); FX.ring(p.x, p.y + 3, 22, 6, 0.3, ccl); }
           if (id !== me && p && !quiet && nearCam(p.x, p.y, 260)) Audio.play('warn');
-          if (id === me) HUD.toast(ck.name + '　蓄力中（' + (Touch && Touch.active ? '按舉盾' : '右鍵') + '取消）', ccl);
+          if (id === me) HUD.toast(ck.name + '　蓄力中（' + (Touch && Touch.active ? (W[Net.weapon] && W[Net.weapon].shield ? '按舉盾' : '按「取消」') : '右鍵') + '取消）', ccl);      // V0.9.4：沒有盾的角色，觸控多一顆「取消」
           break;
         }
-        if (cph === 4) { if (id === me) HUD.toast(e[3] === 1 ? ck.name + '　已取消' : ck.name + '被打斷了', '#aab4c4'); break; }
+        if (cph === 4) { v.windUid = -1; if (id === me) HUD.toast(e[3] === 1 ? ck.name + '　已取消' : ck.name + '被打斷了', '#aab4c4'); break; }
         if (ck.kind === 'opening' && onOpening(e, cph, ck, t, quiet)) break;      // 終結技「開幕」（V0.8.1）
         if (ck.kind === 'assault' && onAssault(e, cph, ck, t, quiet)) break;      // 暗黑強襲（V0.9.2）
         if (cph === 0) {
@@ -731,6 +889,7 @@
           break;
         }
         if (ck.kind === 'gnaw' && onGnaw(e, cph, ck, t, quiet)) break;      // 主動的食人巫術（V0.7.2）：抓人、咬、放開
+        if (MONARCH[ck.kind] && onMonarch(e, cph, ck, t, quiet)) break;     // 血宴君王的五種技能（V0.9.4）
         if (cph === 1) {
           if (id === me) HUD.toast(ck.kind === 'transfuse' ? ck.name + '　生命 +' + (e[3] || 0) + '　' + ((charOfId(id).passive || {}).stack || '層數') + ' −' + (e[6] || 0)
             : (ck.kind === 'dash' && ck.again > 0 ? ck.name + (e[3] ? '　再衝！' : '　（' + ck.againWindow + ' 秒內可以再衝一次）')
@@ -863,7 +1022,11 @@
       case 'st': {                                        // 換技能組：['st', id, 現在是第幾套]
         var stc = charOfId(id), stg = stc.sets ? stc.sets.list[e[2] ? 1 : 0] : null;
         p = posOf(id);
-        if (p && !quiet) { FX.setSwap(p.x, p.y - 2, !!e[2]); Audio.play('swap', p.x, p.y, undefined, id === me ? 1 : 0.5); }
+        if (p && !quiet) {
+          if (stc.look.head === 'regal') { FX.ring(p.x, p.y, 20, 5, 0.25, e[2] ? FX.GOLD[2] : '#ff2a3c'); FX.ring(p.x, p.y, 3, 16, 0.22, '#ffffff'); FX.royalSpray(p.x, p.y - 6, 10, 90, e[2] ? 0.7 : 0.1); }      // 血宴君王（V0.9.4）：饗宴是血紅、統治是金色
+          else FX.setSwap(p.x, p.y - 2, !!e[2]);
+          Audio.play('swap', p.x, p.y, undefined, id === me ? 1 : 0.5);
+        }
         if (id === me && stg) HUD.toast(stg.name + '：' + stg.own.filter(Boolean).map(function (k) { return k.key + ' ' + k.name; }).join('　'), stg.color);
         break;
       }
@@ -948,8 +1111,15 @@
         var fph = e[2], fdef = charOfId(id).flight;
         if (fph === 0) { if (id === me) { HUD.toast((fdef ? fdef.name : '飛行') + '：沒有血宴，飛不起來', '#aab4c4'); Audio.play('dry'); } break; }
         if (quiet) break;
-        if (fph === 1) { FX.batBurst(e[6], e[7], false); Audio.play('dash', e[6], e[7], undefined, id === me ? 1 : 0.6); }
-        else { FX.batBurst(e[3], e[4], true); FX.dust(e[3], e[4] + 4, 4, 30); if (id === me) camSnap = false; }
+        if (fph === 1) {
+          if (fdef && fdef.burstRadius > 0) { FX.wingLaunch(e[6], e[7]); Audio.play('leap', e[6], e[7], undefined, id === me ? 0.8 : 0.5); }      // 夜翼君臨（V0.9.4）
+          else FX.batBurst(e[6], e[7], false);
+          Audio.play('dash', e[6], e[7], undefined, id === me ? 1 : 0.6);
+        } else if (e[5]) {                                 // 落地血爆（V0.9.4）：第 6、7 個是半徑、炸到幾人
+          FX.wingLand(e[3], e[4], e[5]);
+          Audio.play('slambig', e[3], e[4], undefined, 0.8); Audio.play('splat', e[3], e[4]);
+          if (id === me) { FX.shake(6, 0.3); if (e[6]) FX.hitstop(0.05); camSnap = false; } else if (nearCam(e[3], e[4], 160)) FX.shake(4, 0.28); else if (nearCam(e[3], e[4], 320)) FX.shake(1.8, 0.2);
+        } else { FX.batBurst(e[3], e[4], true); FX.dust(e[3], e[4] + 4, 4, 30); if (id === me) camSnap = false; }
         break;
       }
       case 'hl': {                                        // 擲出去的長戟：['hl', 主人, 階段(1 擲出 2 落地 3 開始飛回 4 回到手上 5 消失), x, y, ...]
@@ -1112,6 +1282,12 @@
           var bks = killer ? ['empower', 'diffuse'].map(function (kd) { return PA.CHARACTERS.skillOfKind(charOfId(killer), kd); }).filter(Boolean) : [];
           dlab = dW.name + (bks.length === 1 ? '（' + bks[0].name + '）' : '');
         }
+        // V0.9.4（血宴君王）：被動造成的擊殺顯示那個被動在角色資料裡的名字
+        var dkc = killer ? charOfId(killer) : null;
+        if (dW && dkc && dW.skill === 'undying' && dkc.undying) dlab = dkc.undying.name;
+        else if (dW && dkc && dW.skill === 'flightburst' && dkc.flight) dlab = dkc.flight.name;
+        else if (dW && dkc && dW.skill === 'investiture' && dkc.investiture) dlab = dkc.investiture.name;
+        else if (dW && dkc && dW.skill === 'bleed' && dkc.overflow) dlab = dW.name + '（' + dkc.overflow.name + '）';
         // 倒下的人的角色有死亡效果（黑霧）：冒出來的那一下。之後的霧照伺服器送來的資料畫。
         var dfx = charOfId(id).death;
         if (dfx && dfx.kind === 'fog' && !quiet) { FX.fogBurst(dx, dy, dfx.radius); Audio.play('smoke', dx, dy); }
@@ -1204,6 +1380,78 @@
         break;
       }
       case 'sv': { if (!quiet) { FX.broodCrumble(e[2], e[3]); if (nearCam(e[2], e[3], 200)) Audio.play('wall', e[2], e[3], undefined, 0.25); } break; }   // 召喚物崩散：['sv', 召喚物, x, y, 原因]
+      // ---- V0.9.4（血宴君王）：格式寫在 server/monarch.js 開頭 ----
+      case 'ov': {                                        // 回復溢出來變成溢血護盾：['ov', 玩家, 這一次多了多少, 現在的護盾]
+        p = posOf(id); if (!p || quiet) break;
+        FX.shieldGain(p.x, p.y, e[2] || 0);
+        if (FX.seen(p.x, p.y)) FX.number(p.x + 8, p.y - 16, '盾 +' + (e[2] || 0), '#ff6b7a', id === me ? 1 : 0.8);
+        break;
+      }
+      case 'ud': {                                        // 不墜王座：['ud', 玩家, 1 進入 / 2 結束, 秒數或回復量, 半徑]
+        var udc = charOfId(id).undying; p = posOf(id);
+        if (e[2] === 1) {
+          if (p && !quiet) {
+            FX.undyingStart(p.x, p.y, e[4] || 130);
+            Audio.play('slambig', p.x, p.y); Audio.play('unlock', p.x, p.y, undefined, id === me ? 1 : 0.6); Audio.play('chargebig', p.x, p.y, undefined, 0.8);
+            if (FX.seen(p.x, p.y) && udc) FX.number(p.x, p.y - 34, udc.state, '#ffe9a0', 1.4);
+            if (id !== me && nearCam(p.x, p.y, (e[4] || 130) + 60)) Audio.play('warn');
+          }
+          if (id === me) { FX.shake(8, 0.5); FX.hitstop(0.1); FX.slowmo(0.25); HUD.toastNext((udc ? udc.name + '　' + udc.state : '不死') + '\n' + (e[3] || 3) + ' 秒內不會死，並抽取身邊所有敵人的血', '#ffe9a0', 'tier'); }
+          else if (p && nearCam(p.x, p.y, 260)) FX.shake(4, 0.35);
+        } else {
+          if (p && !quiet) { FX.undyingEnd(p.x, p.y); Audio.play('focusoff', p.x, p.y, undefined, id === me ? 0.8 : 0.4); }
+          if (id === me && Net.mine && (Net.mine[6] & FL.ALIVE)) HUD.toast((udc ? udc.state : '') + '結束　一共回復 ' + (e[3] || 0), '#aab4c4');
+        }
+        break;
+      }
+      case 'hv': {                                        // 血稅：['hv', 玩家, 1 收割 / 2 擊殺 / 3 技能, x, y, 現在幾層, 這一次幾層]
+        var hvc = charOfId(id).harvest, hfull = !!hvc && e[5] >= hvc.max; p = posOf(id);
+        if (p && !quiet) {
+          if (e[2] === 1) { FX.harvestTake(e[3], e[4], p.x, p.y); Audio.play('item', p.x, p.y, 3, id === me ? 0.5 : 0.25); }
+          if (e[6] > 0) FX.harvestUp(p.x, p.y, e[5], hfull);
+          if (e[6] > 0 && e[2] !== 1 && FX.seen(p.x, p.y)) FX.number(p.x - 8, p.y - 18, (hvc ? hvc.stack : '') + ' +' + e[6], '#ff2a3c', 1);
+          if (hfull && e[6] > 0) Audio.play('unlock', p.x, p.y, undefined, id === me ? 1 : 0.6);
+        }
+        if (id === me && hfull && e[6] > 0) { var ivc = charOfId(id).investiture; HUD.toast((hvc ? hvc.stack : '層數') + '疊滿了' + (ivc ? '：' + ivc.name + '即將處決最近的敵人' : ''), '#f2c037', 'kill'); }
+        break;
+      }
+      case 'iv': {                                        // 血之冊封：['iv', 君王, 1 釘住 / 2 處決 / 3 沒死成, 目標, x, y, 演出秒數或會不會倒戈]
+        var ivk = charOfId(id).investiture, ivn = ivk ? ivk.name : '處決', lordP = posOf(id), vic = e[3];
+        if (e[2] === 1) {
+          if (!quiet) {
+            FX.investStart(e[4], e[5], e[6] || 1.6, lordP ? lordP.x : e[4], lordP ? lordP.y : e[5]);
+            Audio.play('chargebig', e[4], e[5]); Audio.play('unlock', e[4], e[5], undefined, 0.8); Audio.play('grab', e[4], e[5]);
+            if (nearCam(e[4], e[5], 300)) Audio.play('warn');
+          }
+          if (vic === me) { HUD.toastNext('被 ' + nameOf(id) + ' 的' + ivn + '釘住了！\n' + (e[6] || 1.6) + ' 秒後處決', '#ff6b70', 'tier'); FX.shake(7, 0.4); }
+          else if (id === me) { HUD.toast(ivn + '：處決 ' + nameOf(vic), '#f2c037', 'kill'); FX.shake(4, 0.3); FX.hitstop(0.06); }
+        } else if (e[2] === 2) {
+          if (!quiet) {
+            FX.investEnd(e[4], e[5], true, !!e[6]);
+            Audio.play('slambig', e[4], e[5]); Audio.play('explode', e[4], e[5], undefined, 0.7); Audio.play('flayfin', e[4], e[5]);
+            if (id === me || vic === me) { FX.shake(11, 0.55); FX.hitstop(0.12); FX.slowmo(0.35); } else if (nearCam(e[4], e[5], 260)) FX.shake(6, 0.4);
+          }
+        } else { if (!quiet) FX.investEnd(e[4], e[5], false, false); if (id === me) HUD.toast(ivn + '：' + nameOf(vic) + ' 沒死成', '#aab4c4'); }
+        break;
+      }
+      case 'tl': {                                        // 眷屬：['tl', 玩家, 1 變成眷屬 / 0 解除, 君王]
+        var lord = e[3]; p = posOf(id);
+        if (e[2] === 1) {
+          if (p && !quiet) { FX.thrallRise(p.x, p.y); Audio.play('unlock', p.x, p.y, undefined, id === me ? 1 : 0.5); }
+          if (id === me) HUD.toastNext('你成了 ' + nameOf(lord) + ' 的眷屬\n變成吸血鬼、和君王同一邊，再死一次才解除', '#f2c037', 'tier');
+          else if (lord === me) HUD.toast(nameOf(id) + ' 成了你的眷屬', '#f2c037', 'kill');
+          else HUD.feed([nameOf(id), '成了', nameOf(lord), '的眷屬']);
+        } else if (id === me) HUD.toast('眷屬的身分解除了：下一次重生變回原本的角色', '#aab4c4');
+        else if (lord === me) HUD.toast(nameOf(id) + ' 不再是你的眷屬', '#aab4c4');
+        break;
+      }
+      case 'ws': {                                        // 長鞭的一輪：['ws', 施放者, 技能 uid, [x, y, 有沒有打到人, …]]
+        if (quiet) break;
+        var wsk = PA.CHARACTERS.skillByUid(charOfId(id), e[2]), wl = e[3] || [], wid = id, wfollow = function () { var q = entOf(wid); return q && q.alive ? q : null; };
+        for (var wi2 = 0; wi2 + 2 < wl.length; wi2 += 3) FX.lash(wfollow, wl[wi2], wl[wi2 + 1], !!wl[wi2 + 2], !!(wsk && wsk.grand));
+        p = posOf(id); if (p) Audio.play('swing', p.x, p.y, 50, id === me ? 0.7 : 0.4);
+        break;
+      }
       case 'zw': {                                        // 喪屍模式的波次（V0.9）：['zw', 第幾波, 階段, 數字]（見 server/zombies.js）
         if (e[2] === 0) HUD.toast('喪屍來襲！' + e[3] + ' 秒後出現第一波', '#9cc26a', 'kill');
         else if (e[2] === 1) { HUD.toast('第 ' + e[1] + ' 波　' + e[3] + ' 隻喪屍', e[1] % 5 === 0 ? '#ff8a3c' : '#c8e08a', 'kill'); if (!quiet) { Audio.play('start'); FX.shake(3, 0.3); } }
@@ -1250,6 +1498,11 @@
     if (style === 'guard') style = 'thrust';               // 戟與盾的長戟：刺擊和橫掃跟長柄武器一樣
     if (style === 'sweep' || (style === 'thrust' && extra)) {
       FX.arc(follow, a - v.swingSide * half, a + v.swingSide * half, r + 2, sw.active + 0.07, sw.arcColor || (blunt(sw) ? '#dcae6e' : '#eef2f8'), sw.damage >= 45 || v.swingFin ? 3 : 2);
+      if (sw.arcColor2) {                                  // 君主之刃（V0.9.4）：外面再一道金邊、裡面一道暗紅，劍尖甩出一串血珠
+        FX.arc(follow, a - v.swingSide * half, a + v.swingSide * half, r + 5, sw.active + 0.12, sw.arcColor2, 1);
+        FX.arc(follow, a - v.swingSide * half, a + v.swingSide * half, r - 3, sw.active + 0.1, '#8c1220', 2);
+        FX.royalSpray(tx, ty - 2, v.swingFin ? 10 : 5, 110, 0.15);
+      }
     } else if (style === 'heavy') {                       // 重武器：由上往下的大弧，砸到地面揚塵
       FX.arc(follow, a - face * 2.3, a + face * 0.5, r + 2, sw.active + 0.1, '#ffd9a0', 3);
       FX.dust(tx, ty, v.swingFin ? 6 : 3, 36);
@@ -1328,7 +1581,11 @@
       }
       if (e.act === ACT.CHAR_WIND) {                      // 毀滅之戟蓄力中：冰屑往舉起來的戟尖聚；自己的畫面越來越抖
         var wkk = cskillByAct(e.id, ACT.CHAR_WIND), wk = wkk ? Math.min(1, (t - v.chargeT) / (wkk.charge || 1)) : 0, wl = 24 - 10 * wk;
-        if (wkk && wkk.kind === 'rite') {                 // 莊嚴儀式（V0.9.1）：杖頂越來越亮，身邊的雷絲越竄越多
+        if (wkk && MONARCH[wkk.kind]) {                   // 血宴君王的蓄力（V0.9.4）：血珠從四周往掌心（或頭頂）聚，越蓄越多
+          var gx0 = wkk.kind === 'torrent' ? e.x + Math.cos(e.aim) * 11 : e.x, gy0 = wkk.kind === 'torrent' ? e.y + Math.sin(e.aim) * 11 - 2 : e.y - 18;
+          FX.royalGather(gx0, gy0, wk, !!wkk.grand); if (wk > 0.4) FX.royalGather(gx0, gy0, wk, !!wkk.grand); if (wk > 0.75) FX.royalGather(gx0, gy0, wk, !!wkk.grand);
+          if (e.me && wk > 0.5 && t - v.rumbleT > 0.1) { v.rumbleT = t; FX.shake(0.6 + wk, 0.1); }
+        } else if (wkk && wkk.kind === 'rite') {                 // 莊嚴儀式（V0.9.1）：杖頂越來越亮，身邊的雷絲越竄越多
           if (Math.random() < 0.25 + 0.5 * wk) FX.carrionSpark(e.x, e.y);
           if (e.me && wk > 0.6 && t - v.rumbleT > 0.12) { v.rumbleT = t; FX.shake(0.7, 0.1); }
         } else {
@@ -1337,6 +1594,27 @@
         }
       }
       if ((e.fl & FL.CHILL) && Math.random() < 0.35) FX.frostMote(e.x, e.y);          // 站在寒氣裡：身上飄冰晶
+      // V0.9.4（血宴君王）：噴血流時沿路濺血、升空時往下滴血、撲出去拖著血影；身上不時落下血珠和金屑；脈搏每多一層心跳一下；被釘住的人一直滴血
+      if (e.act === ACT.SPRAY) {
+        var sk1 = chanSkill(e.id, ACT.SPRAY);
+        if (sk1) { FX.torrentSpray(e.x, e.y, e.aim, v.sprayLen || sk1.range, sk1.width); if (e.me && t - v.rumbleT > 0.15) { v.rumbleT = t; FX.shake(1.4, 0.15); } }
+      } else if (e.act === ACT.ALOFT) {
+        var sk2 = chanSkill(e.id, ACT.ALOFT);
+        if (t - v.regT > 0.06) { v.regT = t; FX.aloftDrip(e.x, e.y, 16, !!(sk2 && sk2.grand)); }
+        if (e.me && t - v.rumbleT > 0.25) { v.rumbleT = t; FX.shake(sk2 && sk2.grand ? 1.3 : 0.8, 0.2); }
+      } else if (e.act === ACT.POUNCE) { FX.mote(e.x, e.y - 6, 'ember', Math.random() < 0.6 ? '#c8102e' : '#14121c'); FX.mote(e.x, e.y - 2, 'wisp', '#8c1220'); }
+      var rcd = charOfId(e.id);
+      if (rcd.look.head === 'regal') {
+        if (e.act !== ACT.ALOFT && t - v.regT > 0.16) {
+          v.regT = t;
+          if (Math.random() < 0.5) FX.mote(e.x - Math.cos(e.aim) * 10, e.y - Math.sin(e.aim) * 10, 'drip', Math.random() < 0.7 ? '#c8102e' : '#f2c037');
+          if (PA.CHARACTERS.undyingOfBits(rcd, e.ps || 0)) { FX.mote(e.x, e.y, 'ember', Math.random() < 0.5 ? '#f2c037' : '#ffd0d6'); FX.mote(e.x, e.y - 8, 'ember', '#ff2a3c'); }
+        }
+        var fuN = PA.CHARACTERS.furyOfBits(rcd, e.ps || 0), fuP = PA.CHARACTERS.furyOfBits(rcd, v.pps || 0);
+        if (fuN > fuP) FX.furyPulse(e.x, e.y + 4, fuN, rcd.fury ? rcd.fury.max : 5);
+      }
+      v.pps = e.ps || 0;
+      if (PA.CHARACTERS.pinOfBits(e.ps) && Math.random() < 0.5) FX.mote(e.x, e.y - 4, 'drip', Math.random() < 0.7 ? '#c8102e' : '#f2c037');
       // V0.8（巫妖）：眼窩和卷軸一直冒靈火、陰影拖著黑煙；被窸窣罩住的人頭上纏著黑影、混亂的人冒紫火；剛陷入混亂、剛被靈線串上的那一下
       var lcd = charOfId(e.id);
       if (lcd.curse && t - v.lichT > 0.09) {
@@ -1471,6 +1749,7 @@
     state.fogs = Net.joined ? (Net.fogs || EMPTY) : EMPTY; state.fogNow = t;
     state.frosts = Net.joined ? (Net.frosts || EMPTY) : EMPTY; state.frostNow = t;
     state.mists = Net.joined ? (Net.mists || EMPTY) : EMPTY; state.mistNow = t;
+    state.stains = Net.joined ? (Net.stains || EMPTY) : EMPTY; state.stainNow = t;          // 地上的血跡（V0.9.4）
     // V0.8（巫妖）：留在場上的法術、靈線；每一幀讓它們冒粒子。自己被「古老的窸窣」罩住時畫面暗下來（淡入淡出）
     state.zones = Net.joined ? (Net.zones || EMPTY) : EMPTY; state.zoneNow = t; state.links = Net.joined ? (Net.links || EMPTY) : EMPTY;
     if (state.zones.length && !document.hidden) for (var zi = 0; zi < state.zones.length; zi++) FX.zoneFx(state.zones[zi], t);
@@ -1506,6 +1785,7 @@
       var r = Net.roster[Net.myId], mm = Net.me, alive = !!(Net.mine[6] & FL.ALIVE), h = hudS;
       h.hp = Net.mine[4]; h.alive = alive; h.st = Net.myStamina(); h.ex = Net.myExhausted(); h.ar = mm.ar || 0;
       h.w = Net.weapon; h.mag = mm.m; h.res = mm.r; h.rl = mm.rl;
+      h.act = Net.myAct();                                                                  // 正在做的動作（V0.9.4：技能格要分辨蓄力中還是施放中）
       h.maxHp = mm.mh || Net.eq.maxHp || CFG.MAX_HP; h.stMax = Net.eq.stMax || CFG.STAMINA_MAX;      // 生命與體力上限看角色（有被動的角色：伺服器直接給現在的上限）
       h.fc = mm.fc === undefined ? -1 : mm.fc;                                              // 角色的飛行：冷卻秒數（-1 = 沒有）
       h.bl = mm.bl || 0; h.bh = mm.bh || 0; h.ps = Net.mine[8] || 0;                        // 角色被動：層數、幾秒沒造成傷害、目前的增益與減益
@@ -1519,6 +1799,10 @@
       h.wt = mm.wt || null;                               // 身上的凋零（V0.9.1）：[層數, 剩幾秒, 傷害降幾 %, 移速降幾 %]
       // V0.9.2（狼之時刻）：被震懾（恐嚇）跟混亂一樣讓技能格變灰；dg 還可以再衝一次 [技能的 uid, 還剩幾秒, 還能衝幾次]；ry 熱身完畢還剩幾次（-1 = 沒有）、wu 它的無敵還剩幾秒
       h.fe = Math.max(h.fe, mm.mu || 0); h.dg = mm.dg || null; h.ry = mm.ry === undefined ? -1 : mm.ry; h.wu = mm.wu || 0;
+      // V0.9.4（血宴君王這一類）：ov 溢血護盾（-1 = 沒有這個被動）、hv 血稅幾層（-1 = 沒有）、fu 暴君的脈搏 [幾層, 還剩幾秒]、
+      //   ud 不墜王座 [狀態還剩幾秒, 冷卻還剩幾秒]、tl 自己是誰的眷屬、pn 被釘住還剩幾秒
+      h.ov = mm.ov === undefined ? -1 : mm.ov; h.hv = mm.hv === undefined ? -1 : mm.hv; h.fu = mm.fu || null; h.ud = mm.ud || null;
+      h.tl = mm.tl || 0; h.tlName = mm.tl ? nameOf(mm.tl) : ''; h.pn = mm.pn || 0;
       // V0.8.1（吸血鬼）：uc 終結技（R）的冷卻（-1 = 沒有）、hb / hbm 硬血甲冑還剩多少、上限（0 = 沒有）
       h.uc = mm.uc === undefined ? -1 : mm.uc; h.hb = mm.hb || 0; h.hbm = mm.hbm || 0;
       h.skills = Net.skillsNow(); h.cds = Net.cdsNow(); h.ch = mm.ch; h.sk = mm.sk; h.ss = mm.ss === undefined ? -1 : mm.ss; h.fo = mm.fo || 0; h.th = mm.th || null; h.fb = mm.fb || 0; h.cb = mm.cb || 0;

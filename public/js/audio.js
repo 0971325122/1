@@ -111,6 +111,11 @@
   };
 
   MELEE[32] = function (d) { MELEE[13](d); tone(d, { dur: 0.16, f0: 150, f1: 48, wave: 'sine', vol: 0.7 }); };      // 戟與盾：長柄的刺入聲再加一記悶響
+  // V0.9.4（血宴君王）：君主之刃——砍刀的命中聲再加一記悶響、揮起來多一道低沉的破風；凝血矛、環列儀仗的長槍——擲出去的破風聲
+  MELEE[50] = function (d) { bladeHit(d, 3); tone(d, { dur: 0.14, f0: 130, f1: 44, wave: 'sine', vol: 0.6 }); };
+  SWING[50] = function (d) { (SWING[1] || gunSwing)(d); tone(d, { dur: 0.16, f0: 300, f1: 110, wave: 'sine', vol: 0.25 }); };
+  SHOT[51] = function (d) { noise(d, { dur: 0.2, f0: 500, f1: 2600, type: 'bandpass', q: 1.5, vol: 0.5, attack: 0.04 }); tone(d, { dur: 0.12, f0: 420, f1: 140, wave: 'triangle', vol: 0.25 }); };
+  SHOT[52] = function (d) { noise(d, { dur: 0.14, f0: 900, f1: 3600, type: 'bandpass', q: 2, vol: 0.4, attack: 0.02 }); tone(d, { dur: 0.1, f0: 880, f1: 300, wave: 'triangle', vol: 0.2 }); };
 
   // 換彈：依換彈時間排三段聲音（同 V0.1），再依槍種加料
   function clickAt(d, at, f, q, vol) { noise(d, { dur: 0.04, f0: f, f1: f * 0.7, type: 'bandpass', q: q || 5, vol: vol || 0.5 }, at); }
