@@ -1,6 +1,6 @@
 'use strict';
 /*
- * PIXEL ARENA - 測試用角色「品牌經理」（V0.9.4）的測試
+ * PIXEL ARENA - 測試用角色「品牌經理」（V0.9.5）的測試
  *
  * 和 test/v092-wolf.js 同一套做法：直接在這個行程裡開房間（server/room.js），玩家只送
  * [序號, 按鍵, 瞄準角度, 準心距離]，跟瀏覽器走同一個 room.onInput()。不開網路連線。

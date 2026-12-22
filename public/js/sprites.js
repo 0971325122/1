@@ -821,7 +821,7 @@
   }
 
   /*
-   * 半人馬重甲騎士的角色圖（V0.9.4，look.knight；測試用角色「品牌經理」）：像素是 PA.Knight.build() 算好的（俯視、48×48 的格子，連手上的巨錘一起畫），這裡貼到 canvas 上。
+   * 半人馬重甲騎士的角色圖（V0.9.5，look.knight；測試用角色「品牌經理」）：像素是 PA.Knight.build() 算好的（俯視、48×48 的格子，連手上的巨錘一起畫），這裡貼到 canvas 上。
    * 回傳的東西和高個子角色同一個格式（tall: true：位置照 ax / ay、姿勢由 render.js 挑；這個角色的 ax / ay 是格子正中間），多了 knight: true、info（錘頭、左手、胸口在每一格裡的位置）、
    * halo（外圈的金光：剪影往外擴 3 個像素，越外面越淡；render.js 畫在人的底下，層數越高畫越多層）、mid / span（預覽置中用）。
    */
@@ -880,7 +880,7 @@
     var col = PLAYER_COLORS[colorIdx % 16], c = mk(20, 14), g = ctxOf(c), lc = lookColors(colorIdx, look || {});
     var skin = lc.skin;
     function r(x, y, w, h, f) { g.fillStyle = f; g.fillRect(x, y, w, h); }
-    if (look && look.knight) { drawKnightDown(r, look, true); return c; }      // 重甲騎士（V0.9.4）：不流血
+    if (look && look.knight) { drawKnightDown(r, look, true); return c; }      // 重甲騎士（V0.9.5）：不流血
     if (look && look.tall) { r(8, 5, 5, 5, PAL.blood[3]); r(6, 6, 9, 3, PAL.blood[1]); drawWolfDown(r, look, lc, true); r(10, 8, 2, 1, PAL.blood[1]); return c; }   // 高個子角色（V0.9.2）
     r(1, 3, 18, 8, PAL.outline); r(3, 1, 12, 12, PAL.outline); r(14, 2, 6, 10, PAL.outline);
     var b0 = (look && look.coat) || col[0], b1 = (look && look.coat) ? css(shade(look.coat, 0.55)) : col[1];
@@ -935,7 +935,7 @@
     var col = PLAYER_COLORS[colorIdx % 16], c = mk(20, 14), g = ctxOf(c), lc = lookColors(colorIdx, look || {});
     var skin = lc.skin;
     function r(x, y, w, h, f) { g.fillStyle = f; g.fillRect(x, y, w, h); }
-    if (look && look.knight) { drawKnightDown(r, look, false); return c; }     // 重甲騎士（V0.9.4）
+    if (look && look.knight) { drawKnightDown(r, look, false); return c; }     // 重甲騎士（V0.9.5）
     if (look && look.tall) { drawWolfDown(r, look, lc, false); return c; }      // 高個子角色（V0.9.2）
     r(1, 3, 18, 8, PAL.outline); r(3, 2, 12, 10, PAL.outline); r(12, 1, 8, 12, PAL.outline);
     var b0 = (look && look.coat) || col[0], b1 = (look && look.coat) ? css(shade(look.coat, 0.55)) : col[1];
@@ -1067,7 +1067,7 @@
     list[48] = { img: pix(['....oooo..', '..ooxxflo.', 'oooxxxoo..', 'oixxxxxflo', 'oooxxxoo..', '..ooxxflo.', '....oooo..'], WP), px: 1, py: 3, hold: 3, len: 8 };
     // 49 拳腳（狼之時刻，V0.9.2）：一雙黑色的拳頭、紫色的袖口。出拳和踢腿畫在角色圖裡（武器的 body），這張圖只給武器欄和擊殺訊息用
     list[49] = { img: pix(['.oooo.', 'oMxiio', 'oMxxio', 'oMxxxo', '.oooo.', '......', '......', '......', '.oooo.', 'oMxiio', 'oMxxio', 'oMxxxo', '.oooo.'], WP), px: 1, py: 6, hold: 5, len: 5 };
-    // 巨錘（品牌經理，V0.9.4；代號照武器 id 找）：發金光的長柄、黑底金條的雙頭錘。揮擊畫在角色圖裡（武器的 body），這張圖只給武器欄和擊殺訊息用
+    // 巨錘（品牌經理，V0.9.5；代號照武器 id 找）：發金光的長柄、黑底金條的雙頭錘。揮擊畫在角色圖裡（武器的 body），這張圖只給武器欄和擊殺訊息用
     var maulW = PA.weaponConfig && PA.weaponConfig.index ? PA.weaponConfig.index.maul : -1;
     if (maulW >= 0) list[maulW] = { img: pix([
       '................ooooo..',
@@ -1151,7 +1151,7 @@
     'ckind:intimidate': ['..m......m..', '.mkm....mkm.', '.mkkmmmmkkm.', 'mkkkkkkkkkkm', 'mkykkkkkkykm', 'mkkkkkkkkkkm', '.mkkkkkkkkm.', '.mwkwkkwkwm.', '..mRRRRRRm..', '..mwRRRRwm..', '...mmmmmm...', '............'],
     'ckind:assault': ['kk........pp', 'kkk......ppP', '.kkk....ppP.', '..kkk..ppP..', '...kkkppP...', '....kPPP....', '....pPPk....', '...ppP.kk...', '..ppP...kk..', '.ppP.....kk.', 'ppP.......kk', 'pP.........k'],
     'weapon:brawl': ['............', '...oooooo...', '..okkkkkgo..', '.okkgkkkkgo.', '.okkkkkkkgo.', '.okkkkkkggo.', '.ookkkkgggo.', '.okookkggo..', '..oooooooo..', '..oppppPyo..', '..oppppPPo..', '..oooooooo..'],
-    // ---- V0.9.4（品牌經理）：兩個被動、四種技能的預設圖示、巨錘 ----
+    // ---- V0.9.5（品牌經理）：兩個被動、四種技能的預設圖示、巨錘 ----
     'passive:domain': ['....yyyy....', '..yy....yy..', '.y..yyyy..y.', '.y.y....y.y.', 'y.y..ww..y.y', 'y.y.wyyw.y.y', 'y.y.wyyw.y.y', 'y.y..ww..y.y', '.y.y....y.y.', '.y..yyyy..y.', '..yy....yy..', '....yyyy....'],
     'passive:oath': ['.ooo.ooo.ooo', '.oyo.oyo.oyo', '.oyo.oyo.oyo', '.oyo.oyo.oyo', '.oYo.oyo.oYo', '.oYo.oyo.oYo', '..o..oyo..o.', '.....oyo....', '.....oYo....', '.....oYo....', '......o.....', '............'],
     'ckind:verdict': ['..y...y...y.', '..y...y...y.', '..Y.y.Y.y.Y.', '....y...y...', '.y..Y...Y.y.', '.y........y.', '.Y..yyyy..Y.', '..yy....yy..', '.y..wwww..y.', '.y.w....w.y.', '..yy....yy..', '....yyyy....'],
@@ -1263,7 +1263,7 @@
     if (sh.tall) {                                       // 高個子角色（V0.9.2）：只取頭和胸口那一塊（20×20），整個人縮進小圖示會糊掉
       var hp = (sh.head && sh.head[2] && sh.head[2][0]) || [n >> 1, 8];
       c = mk(20, 20); g = ctxOf(c);
-      g.drawImage(sh.sheet, Math.max(0, hp[0] - 10), 2 * n + Math.max(0, hp[1] - (sh.knight ? 12 : 3)), 20, 20, 0, 0, 20, 20);      // 半人馬重甲騎士（V0.9.4，俯視）：頭在中間，肩甲和頭冠都放進來
+      g.drawImage(sh.sheet, Math.max(0, hp[0] - 10), 2 * n + Math.max(0, hp[1] - (sh.knight ? 12 : 3)), 20, 20, 0, 0, 20, 20);      // 半人馬重甲騎士（V0.9.5，俯視）：頭在中間，肩甲和頭冠都放進來
       return (portraitCache[charId] = c);
     }
     c = mk(n, n); g = ctxOf(c);
@@ -1300,9 +1300,9 @@
         g.drawImage(sheet, (pose || 0) * n + Math.max(0, Math.min(n - bw, hp2[0] - (bw >> 1))), (dir === undefined ? 2 : dir) * n + Math.max(0, Math.min(n - bh, hp2[1] - (sh.knight ? (bh >> 1) : 2))), bw, bh, 0, 0, bw * 2, bh * 2);
         return;
       }
-      // sh.span / sh.mid（V0.9.4 半人馬重甲騎士是俯視的圖）：整個人大約佔多大、身體中段在格子裡的高度；沒寫就是狼之時刻那一種
+      // sh.span / sh.mid（V0.9.5 半人馬重甲騎士是俯視的圖）：整個人大約佔多大、身體中段在格子裡的高度；沒寫就是狼之時刻那一種
       var kt = scale || Math.max(1, Math.floor(Hc / (sh.span || 44))), fx = (Wc - n * kt) >> 1, fy = Math.round(Hc / 2 - (sh.mid || 23) * kt);
-      if (!sh.knight) { g.fillStyle = 'rgba(10,8,16,0.38)'; g.fillRect((Wc - 12 * kt) >> 1, fy + (sh.ay - 2) * kt, 12 * kt, 4 * kt); }      // 俯視的圖（V0.9.4）影子在身體底下，不用另外畫
+      if (!sh.knight) { g.fillStyle = 'rgba(10,8,16,0.38)'; g.fillRect((Wc - 12 * kt) >> 1, fy + (sh.ay - 2) * kt, 12 * kt, 4 * kt); }      // 俯視的圖（V0.9.5）影子在身體底下，不用另外畫
       g.drawImage(sheet, (pose || 0) * n, (dir === undefined ? 2 : dir) * n, n, n, fx, fy, n * kt, n * kt);
       return;
     }
@@ -1397,7 +1397,7 @@
     // lv：「無止境的飢餓」第幾級（V0.7.2；沒有這個被動的角色不用給）：體型照那一級的倍率變大、外觀更猙獰
     char: function (colorIdx, chIdx, lv) {
       var C = PA.CHARACTERS, ch = C ? C.at(chIdx || 0) : null;
-      if (ch && ch.look && ch.look.knight && PA.Knight) { var kk = 'k:' + (chIdx || 0); return charCache[kk] || (charCache[kk] = genKnightSheet(ch.look)); }      // 重甲騎士（V0.9.4）
+      if (ch && ch.look && ch.look.knight && PA.Knight) { var kk = 'k:' + (chIdx || 0); return charCache[kk] || (charCache[kk] = genKnightSheet(ch.look)); }      // 重甲騎士（V0.9.5）
       if (ch && ch.look && ch.look.tall && PA.Tall) { var tk = 't:' + (chIdx || 0); return charCache[tk] || (charCache[tk] = genTallSheet(ch.look)); }      // 高個子角色（V0.9.2）：外套顏色固定，不分玩家顏色
       lv = ch && ch.hunger ? Math.max(0, Math.min(ch.hunger.tiers.length, lv || 0)) : 0;
       var k = colorIdx + ':' + (chIdx || 0) + ':' + lv;

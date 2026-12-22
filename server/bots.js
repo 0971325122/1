@@ -646,7 +646,7 @@ class Bot {
       case 'assault':
         return dist <= k.range - 10 && aimErr < 0.4 && !q.grabbedBy && !q.air && now >= q.grabImmuneUntil && now >= q.invulnUntil && now >= (q.wuUntil || 0) &&
           (!k.walls || room.map.lineOfSight(p.x, p.y, q.x, q.y)) ? { move: null } : null;
-      // V0.9.4（品牌經理）：審判！——準心對著目標（落點 = 目標的位置）、搆得到就放；釘啊，伸長吧——搆得到、中間沒牆、釘得到；
+      // V0.9.5（品牌經理）：審判！——準心對著目標（落點 = 目標的位置）、搆得到就放；釘啊，伸長吧——搆得到、中間沒牆、釘得到；
       // 衝鋒連錘（和它的強化版）——對準了、路上沒牆、目標在衝得到的距離（強化版先看那一排釘子釘不釘得到）
       case 'verdict': return dist <= k.range * 0.95 && aimErr < 0.4 && (!k.walls || room.map.lineOfSight(p.x, p.y, q.x, q.y)) ? { move: null } : null;
       case 'impale':

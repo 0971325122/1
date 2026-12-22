@@ -59,9 +59,9 @@
   // 超速進擊中（V0.7.2，伺服器用旗標告訴我們）：盾一直舉著、移動速度 = 基礎 × 這個倍率（0 = 沒有）
   function rushMove(f) { var k = (f & FL.ONSLAUGHT) && Net.char ? PA.CHARACTERS.skillOfKind(Net.char, 'onslaught') : null; return k ? k.moveMult : 0; }
   function charIdx(id) { var r = Net.roster[id]; return r ? r.ch : 0; }
-  // V0.9.4（品牌經理）：技能施放中（伸手、舉錘衝鋒、躍起）位置和方向也由伺服器決定
+  // V0.9.5（品牌經理）：技能施放中（伸手、舉錘衝鋒、躍起）位置和方向也由伺服器決定
   function carried(row) { return !!row && (!!(row[6] & FROZEN) || row[7] === ACT.AIR || row[7] === ACT.LAND || row[7] === ACT.BAT || row[7] === ACT.DECREE || row[7] === ACT.CRUSADE || row[7] === ACT.VAULT); }
-  // 「保存神域」（V0.9.4）的層數在自己那一列的第 9 欄：移動速度倍率照同一個函式算；被釘子釘住的人走不動（方向照樣可以轉）
+  // 「保存神域」（V0.9.5）的層數在自己那一列的第 9 欄：移動速度倍率照同一個函式算；被釘子釘住的人走不動（方向照樣可以轉）
   function domainNow() { return PA.CHARACTERS.domainOfBits(Net.char, Net.mine ? (Net.mine[8] || 0) : 0); }
   function domainMove() { var ch = Net.char; return ch && ch.domain ? PA.CHARACTERS.domainMods(ch.domain, domainNow()).move : 1; }
   function nailed(row) { return !!row && PA.CHARACTERS.nailedOfBits(row[8] || 0); }
@@ -345,7 +345,7 @@
       if (Net.mode && Net.mode.skills === false) return NO_SLOTS;
       var C = PA.CHARACTERS, ch = Net.char, byW = !!ch && C.hasWeaponSkills(ch), wid = byW && PA.WEAPONS[localW] ? PA.WEAPONS[localW].id : null;
       var gi = Net.setNow();                                  // 有兩套技能組的角色（V0.8 巫妖）：現在是第幾套
-      var lv = ch && ch.domain ? domainNow() : 0;              // 被動 domain 的層數（V0.9.4）：到了門檻，那一格換成強化版
+      var lv = ch && ch.domain ? domainNow() : 0;              // 被動 domain 的層數（V0.9.5）：到了門檻，那一格換成強化版
       var ks = Net.me && Net.me.ks ? Net.me.ks : Net.skills, sig = (ch ? ch.id : '') + '|' + (ks ? ks.join(',') : '') + '|' + (wid || '') + '|' + gi + '|' + lv;
       if (sig !== slotSig) { slotSig = sig; slotCache = PA.slotSkills(ch, ks, wid, gi, lv); }
       return slotCache;

@@ -281,7 +281,7 @@
       out.push(['傷害', String(w.damage)]);
       out.push(['攻擊速度', num(1 / w.cooldown) + ' 下/秒']);
       out.push(['攻擊距離', w.range + ' px（' + w.arc + '°）']);
-      if (w.slam) out.push(['砸地', '揮擊沒打中人就砸在地上：一道衝擊波沿著揮擊方向往前跑 ' + num(w.slam.range) + ' px（寬 ' + num(w.slam.width) + ' px），路徑上的敵人各受 ' + num(w.slam.damage) + ' 傷害；牆擋得住']);      // 巨錘（V0.9.4）
+      if (w.slam) out.push(['砸地', '揮擊沒打中人就砸在地上：一道衝擊波沿著揮擊方向往前跑 ' + num(w.slam.range) + ' px（寬 ' + num(w.slam.width) + ' px），路徑上的敵人各受 ' + num(w.slam.damage) + ' 傷害；牆擋得住']);      // 巨錘（V0.9.5）
       if (w.leech) out.push(['吸血', '造成的傷害的 ' + num(w.leech * 100) + '%']);
       out.push(['彈匣容量', '不用彈藥']);
       out.push(['擊退', String(w.knockback)]);
@@ -368,17 +368,17 @@
       out.push(['連擊', '閃到目標身後，' + num(k.total, 2) + ' 秒內打 ' + k.hits + ' 下：前 ' + (k.hits - 1) + ' 下各 ' + num(k.damage) + '，最後一腳 ' + num(k.finishDamage) + '（一共 ' + num(k.damage * (k.hits - 1) + k.finishDamage) + '）並把人踢飛']);
       out.push(['不會被選中', '從閃過去到最後一腳打完，子彈、近戰、技能、爆炸、抓取都打不到自己；目標這段時間被壓制住']);
       out.push(['沒有目標', '不發動、不進冷卻；無敵、剛被放開、已經被別人抓住的人不能當目標']);
-    } else if (k.kind === 'verdict') {                            // 審判！（V0.9.4）
+    } else if (k.kind === 'verdict') {                            // 審判！（V0.9.5）
       out.push(['落點', '準心的位置，最遠 ' + num(k.range) + ' px' + (k.walls ? '（牆擋得住）' : '（可以隔著牆）') + '；半徑 ' + num(k.radius) + ' px']);
       out.push(['預警', '地上先出現金色的圈，' + num(k.warn, 2) + ' 秒後第一波才落下']);
       out.push(['釘雨', k.nails + ' 波、每 ' + num(k.interval, 2) + ' 秒一波，每波 ' + num(k.damage) + '（一共 ' + num(k.damage * k.nails) + '）；從天上落下，盾擋不住']);
       out.push(['伸手', num(k.cast, 2) + ' 秒不能動，之後人可以走、釘雨照下']);
-    } else if (k.kind === 'impale') {                             // 釘啊，伸長吧（V0.9.4）
+    } else if (k.kind === 'impale') {                             // 釘啊，伸長吧（V0.9.5）
       out.push(['目標', '準心附近 ' + num(k.pick) + ' px 內離準心最近的敵人；要在自己 ' + num(k.range) + ' px 內' + (k.walls ? '、中間沒有牆' : '')]);
       out.push(['金釘', '預警 ' + num(k.warn, 2) + ' 秒' + (k.track ? '（跟著目標走）' : '（釘在發動當下的位置）') + '後刺出：' + num(k.nailDamage) + ' 傷害，釘住 ' + num(k.pin) + ' 秒（不能移動、不能放技能，可以普攻）']);
       out.push(['砸下', '接著躍起 ' + num(k.leapTime, 2) + ' 秒（這段時間打不到），落地半徑 ' + num(k.slamRadius) + ' px：圓心 ' + num(k.slamDamage) + '、邊緣 ' + num(k.slamDamageMin) + '，擊飛並暈眩 ' + num(k.slamStun, 2) + ' 秒']);
       out.push(['沒有目標', '不發動、不進冷卻；無敵中、滯空中、已經被抓住的人不能指定']);
-    } else if (k.kind === 'crusade' || k.kind === 'sever') {      // 衝鋒連錘與它的強化版（V0.9.4）
+    } else if (k.kind === 'crusade' || k.kind === 'sever') {      // 衝鋒連錘與它的強化版（V0.9.5）
       if (k.hasPin) out.push(['金釘', '先降下一排釘子（預警 ' + num(k.pinWarn, 2) + ' 秒）：前方 ' + num(k.pinRange) + ' px、' + num(k.pinArc) + '° 扇形內的敵人各 ' + num(k.pinDamage) + ' 傷害並釘住 ' + num(k.pinTime) + ' 秒']);
       out.push(['衝鋒', '舉錘 ' + num(k.windup, 2) + ' 秒後朝準心方向衝 ' + num(k.distance) + ' px（' + num(k.speed) + ' px/秒）；撞牆就停，不會穿過敵人']);
       out.push(['連錘', '每 ' + num(k.strikeEvery, 2) + ' 秒一錘（一共 ' + k.strikes + ' 錘）：身前 ' + num(k.strikeRange) + ' px、' + num(k.strikeArc) + '° 的扇形，每錘 ' + num(k.strikeDamage) + '（最多 ' + num(k.strikeDamage * k.strikes) + '）並往前推']);
@@ -536,7 +536,7 @@
   function charDetail(c) {
     var box = h('div', 'lb-char-detail'), looks = h('div', 'lb-char-looks'), info = h('div', 'lb-char-info');
     var tallC = !!(c.look && c.look.tall);              // 高個子角色（V0.9.2，48 格的圖）：框放大一點才放得下整個人
-    var knC = !!(c.look && c.look.knight);              // 半人馬重甲騎士（V0.9.4，俯視的 48 格、連巨錘一起畫）：框和高個子角色一樣大
+    var knC = !!(c.look && c.look.knight);              // 半人馬重甲騎士（V0.9.5，俯視的 48 格、連巨錘一起畫）：框和高個子角色一樣大
     [2, 0, 6, 4].forEach(function (dir, i) { add(looks, charPreview(c.id, i === 0 ? (tallC || knC ? 96 : 64) : (tallC || knC ? 48 : 32), i === 0 ? 0 : 2, dir, (tallC || knC) && i ? 1 : undefined)); });
     add(info, add(h('div', 'lb-codex-head'), h('b', null, c.name), c.title ? h('span', 'lb-title', '「' + c.title + '」') : null, c.en ? h('span', 'dim', c.en) : null, c.test ? h('span', 'lb-badge', '測試用') : null));      // 稱號（V0.9.1）
     if (c.desc) add(info, h('div', 'lb-desc', c.desc));
@@ -560,7 +560,7 @@
       if (!k) return;
       anyK = true;
       add(info, charSkillCard(c, k, SKILL_KEYS[si]));
-      if (k.evolve) {                                          // 強化版（V0.9.4）：被動 domain 疊到幾層就取代這一格
+      if (k.evolve) {                                          // 強化版（V0.9.5）：被動 domain 疊到幾層就取代這一格
         add(info, h('div', 'lb-desc dim', '強化版：' + (c.domain ? '「' + c.domain.stack + '」' : '') + ' ' + k.evolveAt + ' 層時取代 ' + SKILL_KEYS[si] + '，和原本那一招共用冷卻'));
         var ecd = charSkillCard(c, k.evolve, SKILL_KEYS[si] + '+'); ecd.classList.add('lb-char-wskill'); add(info, ecd);
       }
@@ -650,7 +650,7 @@
         ['效果', '生命回到上限的 ' + num(ry2.heal * 100) + '%（' + Math.max(1, Math.round(c.stats.hp * ry2.heal)) + '），無敵 ' + num(ry2.invuln) + ' 秒（自己出手也不會提早結束）']]));
       add(info, yb2);
     }
-    if (c.domain) {                                            // 被動「保存的使命」這一類（V0.9.4）：出生就有、擊殺再疊，每層幾項數值照比例提高
+    if (c.domain) {                                            // 被動「保存的使命」這一類（V0.9.5）：出生就有、擊殺再疊，每層幾項數值照比例提高
       var dm2 = c.domain, db2 = h('div', 'lb-char-skill'), pcn = function (v) { return '+' + num(v * 100) + '%'; };
       add(db2, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', 'domain', 24), h('b', null, dm2.name), dm2.en ? h('span', 'dim', dm2.en) : null));
       if (dm2.desc) add(db2, h('div', 'lb-desc', dm2.desc));
@@ -660,7 +660,7 @@
         ['攻擊範圍', '近戰揮擊的距離、砸地衝擊波的長度、衝鋒每一錘的距離（技能的圓圈和扇形不變）']]));
       add(info, db2);
     }
-    if (c.oath) {                                              // 被動「黑之誓約」這一類（V0.9.4）：每幾層讓每一次攻擊追加一次釘子追擊
+    if (c.oath) {                                              // 被動「黑之誓約」這一類（V0.9.5）：每幾層讓每一次攻擊追加一次釘子追擊
       var oa2 = c.oath, ob2 = h('div', 'lb-char-skill');
       add(ob2, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', 'oath', 24), h('b', null, oa2.name), oa2.en ? h('span', 'dim', oa2.en) : null));
       if (oa2.desc) add(ob2, h('div', 'lb-desc', oa2.desc));
@@ -965,7 +965,7 @@
       if (c.ult) wl.push((CH.ultKey || 'R') + '：' + c.ult.name);
       wl.forEach(function (line) { add(b, h('span', 'lb-card-sub', line)); });
       var pas = [c.passive, c.resist, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim, c.pierce, c.rally, c.domain, c.oath].filter(Boolean).map(function (x) { return x.name; });
-      (c.skills || []).forEach(function (k, i) { if (k && k.evolve) wl.push(SKILL_KEYS[i] + '（強化）：' + k.evolve.name); });      // 強化版（V0.9.4）
+      (c.skills || []).forEach(function (k, i) { if (k && k.evolve) wl.push(SKILL_KEYS[i] + '（強化）：' + k.evolve.name); });      // 強化版（V0.9.5）
       add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : '沒有主動技能')), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (c.curse || c.shade || c.wither || c.reclaim || c.pierce || c.rally || c.domain || c.oath ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
       add(r0, b);
     });

@@ -1,8 +1,8 @@
 # 更新紀錄
 
-## V0.9.4（測試用角色「品牌經理」）
+## V0.9.5（測試用角色「品牌經理」）
 
-使用者的原話在 `CLAUDE.md` 的「V0.9.4 需求（使用者原話）」。和利刃一樣**預設關閉、數值先不管平衡**；同一筆資料之後要做成 Boss 模式的 Boss、最後削數值轉成正式角色，所以能力全部寫成設定檔裡的通用欄位。需求沒寫的數字和細節是製作端先出的一版，列在這一段最後，**還沒跟使用者確認**。
+使用者的原話在 `CLAUDE.md` 的「V0.9.5 需求（使用者原話）」。和利刃一樣**預設關閉、數值先不管平衡**；同一筆資料之後要做成 Boss 模式的 Boss、最後削數值轉成正式角色，所以能力全部寫成設定檔裡的通用欄位。需求沒寫的數字和細節是製作端先出的一版，列在這一段最後，**還沒跟使用者確認**。
 
 - **新的測試用角色「品牌經理」**（Brand Manager；角色清單的編號 10）
   - **怎麼打開**：和利刃同一個開關——單機網址加 `&test`、伺服器設 `PA_TEST_CHARS`、或線上的擁有者模式（`PA_OWNER_CODE`）。沒打開就看不到、帶不進場。
@@ -22,13 +22,13 @@
 - **設定檔與程式**（都是通用欄位）
   - `shared/characters.js`：`brandmgr`；被動 `domain`、`oath`；技能 kind `verdict`、`impale`、`crusade`、`sever`；技能的 `evolve`（層數到了那一格換成強化版，共用冷卻）；`announce`；外觀 `knight`、`glow`；`evolveOf`／`domainMods`／`pursuits`／`brandBits` 等函式。
   - `shared/weapons.js`：武器 `maul`（近戰武器的新欄位 `slam`）、事件代號 `nail_pursuit`、`char_skill_sever`（程式一律用 id 找代號）；動作代號 `ACT.DECREE`／`CRUSADE`／`VAULT`（30～32）；`slotSkills` 多一個參數（被動的層數）。
-  - `server/brandmgr.js`（新）：全部的伺服器邏輯，install 到 `Room` 上；`server/room.js` 只有接點（找「V0.9.4」）。`server/bots.js`：四種技能的規則。
+  - `server/brandmgr.js`（新）：全部的伺服器邏輯，install 到 `Room` 上；`server/room.js` 只有接點（找「V0.9.5」）。`server/bots.js`：四種技能的規則。
   - `public/js/knight.js`（新）：俯視 48×48 的半人馬角色圖（瀏覽器和 Node 都能載入）；`public/js/gilded.js`（新）：特效、姿勢、預警；`sprites.js`／`render.js`／`game.js`／`net.js`／`hud.js`／`lobby.js`／`touch.js`／`index.html`／`style.css` 只有接點。
 - **通訊協定**：新事件 `tg`、`sq`、`nl`、`np`、`gd`、`ob`，四種技能用 `cs` 事件的階段 1／2／6／10～16（格式寫在 `server/brandmgr.js` 開頭）；自己的快照多 `gd`、`ob`、`nd`；沒有新增狀態旗標，改用快照第 9 欄的第 20～26 位。
-- **測試**：新的 `test/v094-brandmgr.js`（35 項，`npm run test:brandmgr`），加進 `npm test`。
+- **測試**：新的 `test/v095-brandmgr.js`（35 項，`npm run test:brandmgr`），加進 `npm test`。
 - **製作端定的（使用者沒寫，還沒確認）**
   1. **測試用角色的做法**：代號 `brandmgr`、英文名 Brand Manager、清單編號 10；開關和利刃、食腐者之王、狼之時刻同一個。之後做 Boss、轉成正式角色都沿用同一筆資料：能力全部是設定檔裡的通用欄位，伺服器邏輯在 `server/brandmgr.js`，只看欄位和技能的種類、不看角色代號。轉成正式角色：拿掉 `test: true`、把數字改小。
-  2. **版本號**：0.9.4（0.9.3 是狼之時刻的俯視重畫，已經在 main 上）。
+  2. **版本號**：0.9.5（0.9.3 是狼之時刻的俯視重畫，已經在 main 上）。
   3. **角色圖**（俯視角、48×48、半人馬式的四足是使用者後來指定的）：整個人畫出來長大約 21 px，比一般角色大一圈、判定大小不變；巨錘直接畫在角色圖裡，平常提在右手邊、錘頭朝前；頭冠的兩根長尖角畫成往後上方豎（從正上方看才看得到）；全身一圈亮金的外框，外面再疊一層會脹縮的金光；甲的顏色固定是黑色，不用玩家自己的顏色。
   4. **數值**：移速 +30% = 104 px/秒；體力和其他角色一樣。
   5. **保存神域的生命上限**：出生的那 1 層也算，所以實際生命是 360／420／480（300 × 1.2／1.4／1.6）；上限提高的那一刻，現有的生命也加上同樣的量。擊殺喪屍也加層數，召喚物不算。

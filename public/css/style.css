@@ -150,7 +150,7 @@ html, body { margin: 0; height: 100%; background: #0c0b11; overflow: hidden; col
 #hud-wither .bar i { background: #5a9a74; }
 #hud-wither.full b { color: #e8f2e6; }
 #hud-lich-bar { background: #7a4fd0; width: 0; }
-/* V0.9.4（品牌經理）：兩個被動——保存神域（三顆菱形）、漆黑之神的加護（層數、條子、追擊幾次） */
+/* V0.9.5（品牌經理）：兩個被動——保存神域（三顆菱形）、漆黑之神的加護（層數、條子、追擊幾次） */
 #hud-brand { margin-bottom: calc(var(--u) * 0.55); padding-bottom: calc(var(--u) * 0.5); border-bottom: 2px dashed var(--line); }
 #hud-brand .row { flex-wrap: nowrap; white-space: nowrap; align-items: center; }
 #hud-brand .row.oath { margin-top: calc(var(--u) * 0.35); }

@@ -40,7 +40,7 @@
   var fy = -1;                                                                // 飛行鈕目前按著的手指
   var ax = { id: -1, sx: 0, sy: 0, dx: 0, dy: 0, drag: false };               // 附屬技能鈕（V0.8）
   var defer = [false, false, false];                                          // 這一格的技能是「放開才施放」（巫妖的技能）：按住時先不送按鍵
-  var LICHK = { firewave: 1, whisper: 1, gravearms: 1, vortex: 1, dread: 1, tether: 1, rite: 1, blight: 1, doom: 1, assault: 1, verdict: 1, impale: 1, crusade: 1, sever: 1 };      // V0.9.4：品牌經理的四招也是（拖曳決定落點、目標、衝鋒的方向）   // V0.9.2：暗黑強襲也是（拖曳決定準心指著誰；沒拖就自動挑搆得到的敵人）
+  var LICHK = { firewave: 1, whisper: 1, gravearms: 1, vortex: 1, dread: 1, tether: 1, rite: 1, blight: 1, doom: 1, assault: 1, verdict: 1, impale: 1, crusade: 1, sever: 1 };      // V0.9.5：品牌經理的四招也是（拖曳決定落點、目標、衝鋒的方向）   // V0.9.2：暗黑強襲也是（拖曳決定準心指著誰；沒拖就自動挑搆得到的敵人）
   // V0.9.1：食腐者之王的三個技能也是放開才施放（拖曳決定落點）
   var overCancel = false, cancelShown = false;                                // 蓄力中手指是不是拖到「取消」上面
   var kd = [{ sx: 0, sy: 0, dx: 0, dy: 0, drag: false }, { sx: 0, sy: 0, dx: 0, dy: 0, drag: false }, { sx: 0, sy: 0, dx: 0, dy: 0, drag: false }];   // 技能鈕的拖曳（手動瞄準）

@@ -272,7 +272,7 @@
  *           life 屍體留在地上幾秒（過了就吸不到）、interval 兩次吸收至少隔幾秒。生命是滿的時候不吸（屍體留著）
  *   summon  true = 召喚物（技能 'rite' 召喚出來的小怪；要同時是 npc）：跟著召喚它的人同一隊，伺服器照 server/brood.js 操作
  *
- *   ---- V0.9.4（測試用角色「品牌經理」）新增的欄位（之後要拿同一筆資料做 Boss，所以全部寫成通用欄位；伺服器邏輯在 server/brandmgr.js）----
+ *   ---- V0.9.5（測試用角色「品牌經理」）新增的欄位（之後要拿同一筆資料做 Boss，所以全部寫成通用欄位；伺服器邏輯在 server/brandmgr.js）----
  *   announce  true = 施放技能時，看得到的人畫面上都會打出那一招的名字（技能橫幅）
  *   look.knight  true = 半人馬重甲騎士的圖：俯視角（從正上方看，跟一般角色一樣）、48×48 的格子，半人馬式的四足（上半身在前、馬一樣的後半身拖在後面），
  *                連手上的巨錘一起畫（像素由 public/js/knight.js 算）。
@@ -331,7 +331,7 @@
   var BASE_LOOK = { head: null, skin: null, hair: null, boots: null, pack: null, accent: null, build: 1, coat: null, longCoat: null, hoses: null, sheath: null, cape: null, lining: null, size: 1, plate: null, robe: null, float: null, rags: null, reach: null, layers: null, sparks: null, tall: null, shirt: null, vest: null, vestTrim: null, pants: null, cig: null, pockets: null, knight: null, glow: null };
   var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak', 'wolf'];
   // 每一種技能的欄位與預設值
-  // V0.9.4：'crusade'（衝鋒連錘）和 'sever'（它的強化版）欄位一樣；pin* / leap* / slam* 填 0 就沒有那一段
+  // V0.9.5：'crusade'（衝鋒連錘）和 'sever'（它的強化版）欄位一樣；pin* / leap* / slam* 填 0 就沒有那一段
   var CRUSADE_DEF = {
     pinWarn: 0, pinRange: 0, pinArc: 0, pinDamage: 0, pinTime: 0,
     windup: 0.3, distance: 190, speed: 300, strikeEvery: 0.16, strikeRange: 40, strikeArc: 130, strikeDamage: 28, strikeKnockback: 70, strikeStun: 0.1,
@@ -376,7 +376,7 @@
     // V0.9.2（狼之時刻）
     intimidate: { radius: 120, duration: 3, walls: false, recover: 0.2 },
     assault: { range: 220, pick: 70, walls: true, behind: 12, hits: 5, first: 0.18, interval: 0.17, damage: 16, finishDamage: 36, knockback: 420, recover: 0.2 },
-    // V0.9.4（品牌經理；伺服器邏輯在 server/brandmgr.js）
+    // V0.9.5（品牌經理；伺服器邏輯在 server/brandmgr.js）
     verdict: { range: 260, radius: 42, cast: 0.35, warn: 0.5, nails: 10, interval: 0.09, damage: 9, stun: 0, walls: false, recover: 0.1 },
     impale: {
       range: 240, pick: 70, walls: true, warn: 0.45, track: true, nailRadius: 16, nailDamage: 30, pin: 1.8,
@@ -418,7 +418,7 @@
   var RECLAIM_DEF = { radius: 110, heal: 60, life: 8, interval: 0.3 };           // V0.9.1：被動「血肉回收」    // 這幾種技能用到被動「血之歡喜」的層數或減益，要搭配 passive 的 'bloodfeast'
   var PIERCE_DEF = { armor: true, shield: true, noStun: false };                 // V0.9.2：被動「狼之時刻」這一類（無視防禦）
   var RALLY_DEF = { uses: 1, heal: 0.1, invuln: 1 };                             // V0.9.2：被動「熱身完畢」這一類（致命傷害時不會死）
-  // V0.9.4：被動「保存的使命」這一類（domain）、「黑之誓約」這一類（oath）的預設值；兩個被動和「被釘住」在快照的角色狀態（第 9 欄）裡用的位元：
+  // V0.9.5：被動「保存的使命」這一類（domain）、「黑之誓約」這一類（oath）的預設值；兩個被動和「被釘住」在快照的角色狀態（第 9 欄）裡用的位元：
   //   第 20 位 = 被釘子釘住（任何角色都可能被釘住，所以放在其他角色用不到的高位）、第 21~22 位 = domain 幾層、第 23~26 位 = oath 現在追擊幾次
   var DOMAIN_DEF = { start: 1, kill: 1, max: 3, damage: 0.2, attackSpeed: 0.2, move: 0.2, hp: 0.2, range: 0.2 };
   var OATH_DEF = { start: 25, max: 100, per: 10, damage: 10, delay: 0.3, interval: 0.07, leash: 420 };
@@ -1086,7 +1086,7 @@
       }]
     },
     /*
-     * 品牌經理（V0.9.4，測試用角色，test: true；開啟方式和利刃一樣）。之後同一筆資料要做成 Boss 模式的 Boss、最後削數值轉成正式角色，
+     * 品牌經理（V0.9.5，測試用角色，test: true；開啟方式和利刃一樣）。之後同一筆資料要做成 Boss 模式的 Boss、最後削數值轉成正式角色，
      * 所以能力全部寫成通用欄位（domain / oath / announce、技能 kind verdict / impale / crusade / sever、技能的 evolve、武器的 slam），
      * 伺服器邏輯集中在 server/brandmgr.js，只看欄位和 kind、不看角色 id。轉成正式角色：拿掉 test: true、把數字改小。
      * 半人馬式的四足：高瘦的黑色重甲、金線、全身發金光；手持比人還高的雙頭巨錘（專屬武器「巨錘」，shared/weapons.js）。角色圖是俯視的 48×48。
@@ -1278,13 +1278,13 @@
         layers: l.layers ? true : null, sparks: l.sparks ? true : null,
         tall: l.tall ? true : null, shirt: color(l.shirt), vest: color(l.vest), vestTrim: color(l.vestTrim), pants: color(l.pants),      // V0.9.2
         cig: l.cig ? true : null, pockets: l.pockets ? true : null,
-        knight: l.knight ? true : null, glow: color(l.glow)                              // V0.9.4
+        knight: l.knight ? true : null, glow: color(l.glow)                              // V0.9.5
       },
       test: !!raw.test, retired: !!raw.retired, npc: !!raw.npc,
       title: str(raw.title, ''), phase: !!raw.phase, summon: !!raw.summon && !!raw.npc,      // V0.9.1
       wither: null, reclaim: null,
       pierce: null, rally: null,                                                  // V0.9.2
-      announce: !!raw.announce, domain: null, oath: null,                         // V0.9.4
+      announce: !!raw.announce, domain: null, oath: null,                         // V0.9.5
       weapons: weapons,
       weapon: weapons[0] || null,          // 第一把（進場時拿在手上；'hurl' 擲出去的就是它）
       skills: [null, null, null],          // Q / E / C；角色自己的技能是物件（kind 見上面），沿用 weapons.js 的技能是 { kind: 'weapon', ref }
@@ -1431,7 +1431,7 @@
       for (var df in dd) if (dd.hasOwnProperty(df)) dout[df] = num(dt[df], dd[df], df === 'tick' ? 0.05 : 0, 100000);
       c.death = dout;
     }
-    // 被動「保存的使命」這一類、「黑之誓約」這一類（V0.9.4）
+    // 被動「保存的使命」這一類、「黑之誓約」這一類（V0.9.5）
     var dm = raw.domain;
     if (dm && typeof dm === 'object') {
       c.domain = {
@@ -1533,7 +1533,7 @@
           out.hits = Math.max(1, Math.min(20, Math.round(out.hits))); out.first = Math.max(0.05, out.first); out.interval = Math.max(0.05, out.interval);
           out.total = out.first + out.interval * (out.hits - 1);                 // 從閃過去到最後一下一共幾秒
         }
-        // V0.9.4（品牌經理）
+        // V0.9.5（品牌經理）
         if (k.kind === 'verdict') {
           out.range = Math.max(8, out.range); out.radius = Math.max(4, out.radius); out.nails = Math.max(1, Math.min(60, Math.round(out.nails)));
           out.interval = Math.max(0.03, out.interval); out.cast = Math.min(5, out.cast); out.warn = Math.min(10, out.warn);
@@ -1571,7 +1571,7 @@
      */
     c.allSkills = c.skills.slice();
     c.skillSets = {};
-    // 強化版（V0.9.4，技能的 evolve）：被動 domain 疊到 at 層就換成這一招。uid 接在固定的三格後面，冷卻和原本那一招記在同一格
+    // 強化版（V0.9.5，技能的 evolve）：被動 domain 疊到 at 層就換成這一招。uid 接在固定的三格後面，冷卻和原本那一招記在同一格
     (rs0 || []).forEach(function (k, slot) {
       if (!k || typeof k !== 'object' || !k.evolve) return;
       if (typeof k.evolve !== 'object' || typeof k.evolve.kind !== 'string') throw new Error('角色「' + raw.id + '」的 ' + SLOT_KEYS[slot] + ' 的 evolve 要寫成 { at: 幾層, …技能物件 }');
@@ -1857,7 +1857,7 @@
   function hungerMods(H, lv) { return H && H.mods ? H.mods[Math.max(0, Math.min(H.tiers.length, lv | 0))] : NO_HUNGER; }
   // 快照那一列的角色狀態（第 9 欄）→ 第幾級（有「血之歡喜」的角色那一欄是增益、減益的位元，不是等級）
   /*
-   * V0.9.4（品牌經理這一類）：
+   * V0.9.5（品牌經理這一類）：
    *   evolveOf(c, 技能, domain 幾層)   這一格現在是原本那一招還是強化版
    *   domainMods(D, 幾層)              這幾層加起來的倍率 { damage, attackSpeed, move, hp, range }（1 = 沒有）
    *   pursuits(O, 幾層)                被動 oath 現在每一次攻擊追擊幾次
@@ -1889,7 +1889,7 @@
     passiveMask: passiveMask, passiveMods: passiveMods, passiveMaxHp: passiveMaxHp, passiveKeep: passiveKeep,
     ultKey: ULT_KEY, ultKinds: ULT_KINDS, weaponUnlocked: weaponUnlocked, ultUnlocked: ultUnlocked,
     hungerLevel: hungerLevel, hungerNext: hungerNext, hungerMods: hungerMods, hungerOfBits: hungerOfBits, hungerMax: HUNGER_MAX, hungerShift: HUNGER_SHIFT,
-    // V0.9.4（品牌經理這一類）
+    // V0.9.5（品牌經理這一類）
     evolveOf: evolveOf, domainMods: domainMods, pursuits: pursuits, brandBits: brandBits, nailedOfBits: nailedOfBits, domainOfBits: domainOfBits, oathOfBits: oathOfBits, nailBit: NAIL_BIT,
     enableTest: enableTest, allowed: allowed, visible: visible, get testEnabled() { return testOn; },
     // 執行時再加一個角色（測試用；正式的角色請直接寫在上面的清單）

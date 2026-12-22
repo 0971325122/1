@@ -307,7 +307,7 @@
           width('hud-rally-bar', wu > 0 ? wu / (RY.invuln || 1) : (rleft > 0 ? rleft / RY.uses : 0));
         }
       }
-      // ---- V0.9.4（品牌經理這一類）：被動 domain（幾層，一層一顆菱形；到了門檻提示哪一格換成強化版）、被動 oath（幾層、現在追擊幾次）
+      // ---- V0.9.5（品牌經理這一類）：被動 domain（幾層，一層一顆菱形；到了門檻提示哪一格換成強化版）、被動 oath（幾層、現在追擊幾次）
       if (el['hud-brand']) {
         var DMN = s.char && s.char.domain && s.gd !== undefined && s.gd >= 0 ? s.char.domain : null, OTH = s.char && s.char.oath && s.ob !== undefined && s.ob >= 0 ? s.char.oath : null, bkey = DMN || OTH ? s.char.id : '';
         if (last.bmc !== bkey) {
@@ -544,7 +544,7 @@
     },
     hurt: function (amount) { hurtAlpha = Math.min(1, Math.max(hurtAlpha, 0.25 + amount / 90)); el.hurt.style.opacity = hurtAlpha.toFixed(2); },
     // 護甲吸收了傷害：護甲列閃一下
-    // 技能橫幅（V0.9.4，角色資料的 announce）：畫面上方打出剛施放的那一招的名字。big = 最大的那一招（留久一點、字大一點）；mine = 自己放的（別人放的字偏橘）
+    // 技能橫幅（V0.9.5，角色資料的 announce）：畫面上方打出剛施放的那一招的名字。big = 最大的那一招（留久一點、字大一點）；mine = 自己放的（別人放的字偏橘）
     banner: function (name, en, ch, big, mine) {
       var b = el['hud-banner']; if (!b) return;
       el['hud-banner-who'].textContent = ch ? (ch.title ? ch.title + '　' : '') + ch.name : '';

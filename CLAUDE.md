@@ -23,7 +23,7 @@
 - V0.9：新模式「喪屍模式」（合作 PvE、無盡波次；`VERSION` 0.9.0）。需求沒寫的數字列給使用者，使用者回「照這版定」；使用者說「PUSH」後 commit（`9ce85b4`）並 push，2026-12-19 部署到 Render。`/healthz` 回報 0.9.0、資料庫結構版本 8；主頁、`/?solo`、`/solo/sim.js` 回 200，線上的 23 個靜態檔（index.html、css、js、shared）和 commit 裡的一樣，`/api/leaderboard?sort=wave` 回應正常（用 Node 抓下來比對，沒有開瀏覽器）。這一行是部署後才補的，和 V0.9.1 一起 push。
 - V0.9.1：測試用角色「食腐者之王」（稱號「戰爭之神」；`VERSION` 0.9.1）。和利刃同一個開關、預設關閉。需求沒寫的數字列給使用者（`CHANGELOG.md` 的 V0.9.1 最後），使用者回「照定」（2026-12-19）；使用者說「Push」後 commit 並 push（2026-12-19）。
 - V0.9.2：角色「狼之時刻」（`VERSION` 0.9.2）——先做成測試用角色（和利刃同一個開關、預設關閉），之後會轉成正式角色。在分支 `claude/wolf-hour-c48fde`（worktree）製作，從 main 的 V0.9.1（`cd6ee1b`）開始（同一時間另一個對話在主資料夾做測試角色「血宴君王」，要併在狼之時刻後面；角色編號、武器代號、旗標位元、版本號可能撞在一起，我用掉的列在下面「角色「狼之時刻」」那一節）。需求沒寫的數字和細節（`CHANGELOG.md` 的 V0.9.2 最後）列給使用者後，使用者回「照定」（2026-12-22），**已確認**；commit 是 `15ba8d0`（角色本體）和 `ccfc1b8`（確認的紀錄）。使用者說「push」，問過要推到哪裡後選「推到 main 並部署」：2026-12-22 把這兩個 commit 快轉推到 GitHub 的 main（`cd6ee1b` → `ccfc1b8`），部署到 Render。`/healthz` 回報 0.9.2、資料庫結構版本 8；主頁、`/?solo`、`/solo/sim.js` 回 200，線上的 24 個靜態檔（index.html、css、js、shared；多了 `tall.js`）和 commit 裡的一樣，`/api/leaderboard?sort=wave` 回應正常（用 Node 抓下來比對，沒有開瀏覽器）；線上問 `caps` 回 `testChars: false`（預設看不到測試角色）、`codeSet: true`。推的時候沒有動主資料夾的本機 main（當時還停在 `cd6ee1b`、另一個對話正在用）。這一句是部署後才補的，只改文件所以沒有 push，等下一版一起推。
-- V0.9.4：測試用角色「品牌經理」（`VERSION` 0.9.4）。在分支 `claude/brand-manager-bd0f65`（worktree）製作，從狼之時刻的 `8021beb` 開始；由「總指揮」對話派工。**這個分支沒有 main 上的 V0.9.3**（狼之時刻的俯視重畫，`2fe2d45`～`a938d00`，是這個分支開始之後才推上去的）：併回 main 之前要先把 main 併進來，試併過會衝突的是 `CHANGELOG.md`、`CLAUDE.md`、`README.md`、`package.json`、`shared/config.js`、`test/run-all.js`、`public/js/game.js`、`lobby.js`、`render.js`、`sprites.js`（main 那一邊每個檔只改幾行到二十幾行）；併完要重新確認品牌經理的角色圖（它借用高個子角色的 `tall: true` 那條路）。和利刃同一個開關、預設關閉；之後同一筆資料要做成 Boss 模式的 Boss、最後削數值轉成正式角色。**已 commit 到那個分支，沒有合併、沒有 push**。需求沒寫的數字和細節（`CHANGELOG.md` 的 V0.9.4 最後 19 條）**還沒跟使用者確認**。
+- V0.9.5：測試用角色「品牌經理」（`VERSION` 0.9.5）。在分支 `claude/brand-manager-bd0f65`（worktree）製作，從狼之時刻的 `8021beb` 開始；由「總指揮」對話派工。**這個分支沒有 main 上的 V0.9.3**（狼之時刻的俯視重畫，`2fe2d45`～`a938d00`，是這個分支開始之後才推上去的）：併回 main 之前要先把 main 併進來，試併過會衝突的是 `CHANGELOG.md`、`CLAUDE.md`、`README.md`、`package.json`、`shared/config.js`、`test/run-all.js`、`public/js/game.js`、`lobby.js`、`render.js`、`sprites.js`（main 那一邊每個檔只改幾行到二十幾行）；併完要重新確認品牌經理的角色圖（它借用高個子角色的 `tall: true` 那條路）。和利刃同一個開關、預設關閉；之後同一筆資料要做成 Boss 模式的 Boss、最後削數值轉成正式角色。**已 commit 到那個分支，沒有合併、沒有 push**。需求沒寫的數字和細節（`CHANGELOG.md` 的 V0.9.5 最後 19 條）**還沒跟使用者確認**。
 
 ## 線上與部署
 
@@ -41,7 +41,7 @@
 - 空白鍵 = 角色的飛行（V0.5.4，目前只有吸血鬼的紅翼蝠王）。
 - V0.8：**X** = 換技能組（輸入位元 `IN.SWAP` 8192，有 `sets` 的角色才有作用）、**V** = 角色的附屬技能（`IN.CSKILL` 2048 重新有作用，有 `aux` 的角色才有）。
 - V0.8.1：**R** = 角色的終結技（輸入位元 `IN.ULT` 16384，`IN_MAX` 32767；有 `ult` 的角色才有，目前只有吸血鬼的開幕）。R 同時照舊送裝填。**3** = 吸血鬼的硬血長矛（杯中滿溢之前換不過去）。
-- 品牌經理（V0.9.4，測試用）：左鍵巨錘（沒打中人就砸地，衝擊波往前延伸）；Q 審判！（準心的位置降下釘雨）、E 釘啊，伸長吧（準心要指在敵人附近）、C 神之旨意及價值與吾等同在（朝準心方向衝鋒連錘；保存神域 3 層時換成強化版「幾度揮落，吾將斷絕汝之誕生」）。
+- 品牌經理（V0.9.5，測試用）：左鍵巨錘（沒打中人就砸地，衝擊波往前延伸）；Q 審判！（準心的位置降下釘雨）、E 釘啊，伸長吧（準心要指在敵人附近）、C 神之旨意及價值與吾等同在（朝準心方向衝鋒連錘；保存神域 3 層時換成強化版「幾度揮落，吾將斷絕汝之誕生」）。
 - 狼之時刻（V0.9.2，測試用）：左鍵拳腳（拳、拳、踢）；Q 超速（衝完 3 秒內再按一次可以再衝一次）、E 恐嚇、C 暗黑強襲（準心要指在敵人附近）。
 - 吸血鬼（V0.7.1）：1 利爪（Q 猩紅之爪、E 體液循環）、2 夜宴（左鍵射血流；Q 飢餓狂暴、E 血液擴散（V0.8.1；V0.7.1 是空的））、3 硬血長矛（V0.8.1，杯中滿溢之後；Q、E 空著），C 永恆血夜三把都能用，R 開幕（V0.8.1，杯中滿溢之後）。溫迪戈：左鍵長戟、右鍵舉盾（V0.8.1 起 180°、只擋子彈和近戰普攻）、Q 毀滅之戟（按一下蓄力 1 秒自動擲出，蓄力中右鍵取消）、E 食人巫術（V0.7.2，無止境的飢餓第 4 級才能用；原話寫 F，製作端放 E）、C 超速進擊（V0.7.2，6 秒內左鍵改成盾擊）。利刃：Q 坍縮恐懼。巫妖（V0.8）：左鍵卷軸的咒言；第一套 Q 燎原烈火、E 古老的窸窣、C 安息之臂；按 X 換第二套 Q 扭曲之火、E 響徹雲霄的恐懼、C 融合之線；V 空間巫術。
 
@@ -52,7 +52,7 @@
 - 正式角色：「吸血鬼」（V0.5）和「溫迪戈」（V0.6）。V0.7 把沒有能力的「預設角色」退役成「基礎體格」（`retired: true`，選不到、帶不進場；`CHARACTERS.baseId`），`CHARACTERS.defaultId` = `'vampire'`。之後的正式角色要等使用者決定。
 - 配置 = `{ c, t, e }`（角色、投擲物、裝備）；舊配置（有 `p`／`s`／`k`、或 `c` 是預設角色）照 `LOADOUT.legacyChar` 換成溫迪戈或吸血鬼（`shared/weapons.js` 的 `legacyChar()`、`normalize()`）。
 - 原有的武器資料和七個武器技能（拳頭五招、抽筋剝皮、瞄準眉心）都保留在 `shared/weapons.js`，但不再跟著武器：角色在 `skills` 寫代號才會有。目前沒有正式角色用。`PA.slotSkills(char, ks)` 把一個角色的三格整理成 HUD／觸控用的格式。
-- 角色清單的順序不能動（快照和名單送的是編號）：`default`、`blade`、`vampire`、`wendigo`、`lich`、`zombie`、`infected`、`carrion`、`scavenger`、`wolf`（V0.9.2）、`brandmgr`（V0.9.4），新角色只能加在最後。
+- 角色清單的順序不能動（快照和名單送的是編號）：`default`、`blade`、`vampire`、`wendigo`、`lich`、`zombie`、`infected`、`carrion`、`scavenger`、`wolf`（V0.9.2）、`brandmgr`（V0.9.5），新角色只能加在最後。
 - V0.8：角色可以多寫 `sets`（兩套技能組，X 換；`shared` = 同一格共用冷卻，技能的 `cdUid` 是冷卻記在 `p.ccd` 的哪一格）、`aux`（附屬技能，V）、`curse`、`shade`。`skillsFor(c, 武器, 第幾套)`、`slotSkills(c, ks, 武器, 第幾套)` 多一個參數；現在是第幾套在快照的角色狀態第 6 位元（`CH.setOfBits()`）。
 - V0.8.1：角色可以多寫 `ult`（終結技，R；kind `opening`，`slot` 4，吸血鬼的 uid 7）；被動增益可以多寫 `keep`（到過一次就保留到死亡，`p.bf.keep`）、`guard`／`guardGain`／`absorbMult`（特殊護甲條 `p.hb`、`p.pm`）、`weapon`（解鎖哪一把武器 → `build()` 整理成 `c.locks`）、`ult`（解鎖終結技 → `c.ultTier`）。判斷用 `CHARACTERS.weaponUnlocked(c, 武器, mask)`、`ultUnlocked(c, mask)`；伺服器的 `canCarry`／`weaponOpen`。盾牌武器可以多寫 `guards`（只擋哪幾種傷害）。
 - V0.7.1：角色可以多寫 `weaponSkills: { 武器 id: [Q, E, C] }`，格子裡的技能跟著手上的武器變；和固定的 `skills` 放在同一格會報錯。
@@ -62,13 +62,13 @@
   - 新 kind：`empower`／`transfuse`／`frenzy`。槍的新欄位：`noAmmo`、`stream`。武器代號 35 = 夜宴、36 = 流血；旗標 `EMPOWER`／`FRENZY`／`BLEED`。
 - 武器輪替模式 V0.7 拿掉（`shared/modes.js` 只留 `retired` 名字給舊紀錄）；近戰競技把角色的槍拿掉，一把都不剩給拳頭。地圖的武器刷新點留著但 `setupMap` 跳過。
 
-## 測試用角色「品牌經理」（V0.9.4）
+## 測試用角色「品牌經理」（V0.9.5）
 
-- 使用者的原話在下面的「V0.9.4 需求（使用者原話）」。和利刃一樣預設關閉、數值先不管平衡。**之後同一筆資料要做成 Boss 模式的 Boss、最後削數值轉成正式角色**，所以能力都寫成設定檔裡的通用欄位，伺服器邏輯只看欄位和技能的 kind、不看角色 id。轉成正式角色：拿掉 `brandmgr` 的 `test: true`、把數字改小（電腦對手的 `ARCHETYPES` 要另外加）。
-- 需求沒寫的數字和細節是製作端定的，完整清單在 `CHANGELOG.md` 的 V0.9.4 最後（19 條），**還沒跟使用者確認**。
+- 使用者的原話在下面的「V0.9.5 需求（使用者原話）」。和利刃一樣預設關閉、數值先不管平衡。**之後同一筆資料要做成 Boss 模式的 Boss、最後削數值轉成正式角色**，所以能力都寫成設定檔裡的通用欄位，伺服器邏輯只看欄位和技能的 kind、不看角色 id。轉成正式角色：拿掉 `brandmgr` 的 `test: true`、把數字改小（電腦對手的 `ARCHETYPES` 要另外加）。
+- 需求沒寫的數字和細節是製作端定的，完整清單在 `CHANGELOG.md` 的 V0.9.5 最後（19 條），**還沒跟使用者確認**。
 - **角色圖是使用者後來指定的**：俯視角、48×48、半人馬式的四足（第一版做成 104×104 斜上方看的兩足全身，被退回重畫）。
 - 合併時可能撞到的編號（另外兩個還沒合併的角色：狼之時刻的後續修改、血宴君王）：
-  - 角色編號 10（`brandmgr`）；`VERSION` 0.9.4。
+  - 角色編號 10（`brandmgr`）；`VERSION` 0.9.5。
   - 武器代號 50 `maul`、51 `nail_pursuit`、52 `char_skill_sever`——**程式一律用 id 找**（`weaponConfig.index.maul`、`nailW`、`severW`，`sprites.js` 的武器圖也是），代號往後挪不用改別的地方。
   - 動作代號 `ACT.DECREE` 30、`CRUSADE` 31、`VAULT` 32（故意從 30 起跳，避開 18～22）。
   - **沒有新增 `FL` 旗標**（32 位元用完了）：改用快照每位玩家那一列的第 9 欄（角色狀態，`charBits`）的第 20 位（被釘住，任何角色）、第 21～22 位（保存神域幾層）、第 23～26 位（釘子追擊幾次）；`CHARS.brandBits`／`nailedOfBits`／`domainOfBits`／`oathOfBits`。有「血之歡喜」的角色那一欄是增益減益的位元（第 0～7 位），高位照樣 OR 上去。
@@ -77,7 +77,7 @@
 - 資料：
   - `shared/characters.js` 的 `brandmgr`。新的通用欄位：被動 `domain`（`start`／`kill`／`max`、`damage`／`attackSpeed`／`move`／`hp`／`range` 每層多少）、`oath`（`start`／`max`／`per`、釘子的 `damage`／`delay`／`interval`／`leash`）；技能 kind `verdict`／`impale`／`crusade`／`sever`（後兩種欄位一樣，`sever` 是強化版，`pin*`／`leap*`／`slam*` 填 0 就沒有那一段）；技能的 `evolve`（`{ at, …技能 }`：`build()` 做成另一個技能，uid 接在固定三格後面、`cdUid` 指回原本那一格；`skillsFor()` 不管它，要用 `CHARS.evolveOf(c, 技能, 層數)` 換，`slotSkills` 多第 5 個參數）；`announce`；外觀 `knight`／`glow`。
   - `shared/weapons.js` 的 `maul`（近戰武器的 `slam`：`range`／`width`／`speed`／`damage`／`knockback`／`stun`；`body: true`）；`moveMods` 把三個新動作當作不能動。
-- 伺服器：**`server/brandmgr.js`**（新；`install(Room, 工具)` 把函式加到 `Room.prototype`，事件格式寫在檔案開頭），`server/room.js` 只有接點（找「V0.9.4」）：
+- 伺服器：**`server/brandmgr.js`**（新；`install(Room, 工具)` 把函式加到 `Room.prototype`，事件格式寫在檔案開頭），`server/room.js` 只有接點（找「V0.9.5」）：
   - 被動：`brandMods`／`brandHp`／`brandSpawn`（`spawn` 裡 `equip` 之後呼叫）／`brandGain`（`kill()`）／`oathGain`；`damage()` 的傷害倍率、`attackCd()`、`modsOf()`、近戰揮擊的距離。
   - 釘子追擊：`damage()` 的 `o.chase`（一次攻擊的記號物件：揮擊的 `p.swing`、技能的 `seq.tok`）→ `oathChase` → `this.nailQ` → `updateNails`。
   - 砸地：揮擊判定結束、`s.hit` 是空的 → `groundSlam` → `this.rifts` → `updateRifts`。
@@ -243,8 +243,8 @@
 
 ## 測試
 
-- V0.9.4 起十八套加地圖檢查，多的是 `test/v094-brandmgr.js`（`npm run test:brandmgr`，35 項；最後兩項直接載入 `public/js/knight.js` 檢查俯視 48×48 的圖）。測試指令多 `domain`（`{ n, full }`）、`oath`（`{ n }`）、`nail`（`{ t, by }`）。這一套的測試在同一個行程裡連續按同一個鍵時，要先把伺服器那邊的 `p.bits` 清掉才算「剛按下」（`place()` 會做）。
-- V0.9.4 整套（2026-12-22，Windows）：除了已知的 3 項（SIGTERM 正常關閉、重啟後資料還在、stderr 是空的）和 `v071-vampire.js` 偶發的「電腦吸血鬼」那一項，其餘都過；項數是前面各套不變，加上品牌經理 35。「電腦吸血鬼」那一項這一版單獨跑 12 次有 4 次不過，在起點 `8021beb` 上同樣跑 12 次也是 4 次不過，不是這一版造成的。最後一次整套跑到 `run-tests.js` 時，那一套自己啟動的伺服器中途不見了（原因沒查到；同一段時間製作端停過預覽伺服器、另一個對話也在跑測試），那一套就卡住不結束——停掉之後把還沒跑的五套（`run-tests.js`、`v02-combat.js`、`solo-sim.js`、`v02-systems.js`、`client-smoke.js`）各自單獨跑完。之後遇到某一套跑了平常好幾倍的時間，先看它的伺服器子行程還在不在。
+- V0.9.5 起十八套加地圖檢查，多的是 `test/v095-brandmgr.js`（`npm run test:brandmgr`，35 項；最後兩項直接載入 `public/js/knight.js` 檢查俯視 48×48 的圖）。測試指令多 `domain`（`{ n, full }`）、`oath`（`{ n }`）、`nail`（`{ t, by }`）。這一套的測試在同一個行程裡連續按同一個鍵時，要先把伺服器那邊的 `p.bits` 清掉才算「剛按下」（`place()` 會做）。
+- V0.9.5 整套（2026-12-22，Windows）：除了已知的 3 項（SIGTERM 正常關閉、重啟後資料還在、stderr 是空的）和 `v071-vampire.js` 偶發的「電腦吸血鬼」那一項，其餘都過；項數是前面各套不變，加上品牌經理 35。「電腦吸血鬼」那一項這一版單獨跑 12 次有 4 次不過，在起點 `8021beb` 上同樣跑 12 次也是 4 次不過，不是這一版造成的。最後一次整套跑到 `run-tests.js` 時，那一套自己啟動的伺服器中途不見了（原因沒查到；同一段時間製作端停過預覽伺服器、另一個對話也在跑測試），那一套就卡住不結束——停掉之後把還沒跑的五套（`run-tests.js`、`v02-combat.js`、`solo-sim.js`、`v02-systems.js`、`client-smoke.js`）各自單獨跑完。之後遇到某一套跑了平常好幾倍的時間，先看它的伺服器子行程還在不在。
 - 在瀏覽器用程式測左鍵時，直接改 `PA.Input.mouse.left` 會繞過 `input.js` 的 `latch.fire`（真正的滑鼠按下會記住、點一下一定送得出去），只改一格會被 `Net.step` 漏掉；這不是遊戲的問題。
 - V0.9.2 起十七套加地圖檢查，多的是 `test/v092-wolf.js`（`npm run test:wolf`，27 項；最後兩項直接載入 `public/js/tall.js` 檢查 48×48 的圖）。前端煙霧測試照 `index.html` 的 `<script>` 載入，所以新加的 `tall.js` 不用另外登記。
 - `v09-zombie.js` 的「單機的喪屍模式：電腦對手是隊友…不會互相打」偶爾不過：電腦對手被**自己的**手榴彈炸到（受害者和攻擊者是同一個人）也被那一項算成隊友互打。不是 V0.9.2 造成的（在 V0.9.1 的 commit `cd6ee1b` 上單獨跑 6 次也有 1 次不過）；遇到就單獨重跑 `npm run test:zombie`。這一項還沒修。
@@ -263,7 +263,7 @@
 - `v02-combat.js` 的「施放者中途死亡：技能中止，目標只吃到已經發生的那幾下」靠固定等待 0.52 秒抓時機，整套一起跑時偶爾會不過（V0.4.2 遇過一次，單獨重跑兩次都過）。遇到就單獨重跑 `npm run test:combat`。
 - 原本三套瀏覽器測試（`test/browser-sim.js`、`test/touch-sim.js`、`test/solo-client.js`，要 jsdom、@napi-rs/canvas、Playwright）仍是 V0.2 規則，沒改寫也沒跑。
 
-## V0.9.4 需求（使用者原話）
+## V0.9.5 需求（使用者原話）
 
 > 新增測試角色「品牌經理」，和利刃一樣預設關閉，數值先不管平衡。同一套資料之後也要做成 Boss 模式的 Boss，最後再削數值轉成正式角色，寫法請方便沿用。
 >
@@ -611,7 +611,7 @@
 
 ## 還沒驗證
 
-- V0.9.4（品牌經理）：自動測試新的 35 項都過。製作端在瀏覽器開單機模式（`/?solo&test`，電腦對手停住，位置和層數用測試指令設，一格一格推進截圖）看過，console 沒有錯誤：
+- V0.9.5（品牌經理）：自動測試新的 35 項都過。製作端在瀏覽器開單機模式（`/?solo&test`，電腦對手停住，位置和層數用測試指令設，一格一格推進截圖）看過，console 沒有錯誤：
   - 大廳的角色卡（巨錘、三個技能加強化版、兩個被動）和說明、外觀預覽（一大三小）。
   - 遊戲裡 8 個方向的站姿（俯視的半人馬：四條腿、馬衣的金線、頭冠、巨錘、金色輪廓）、1／2／3 層的神域光圈、背後的釘子（2／5／10 根）、HUD 的兩個被動和強化後的 C 格。
   - 普攻（舉錘、砸下、金色拖尾、打中後的釘子追擊）、沒打中的砸地與地裂（打到遠處的人）。
