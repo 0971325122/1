@@ -821,8 +821,8 @@
   }
 
   /*
-   * 重甲騎士的角色圖（V0.9.4，look.knight；測試用角色「品牌經理」）：像素是 PA.Knight.build() 算好的（104×104 的格子，連手上的巨錘一起畫），這裡貼到 canvas 上。
-   * 回傳的東西和高個子角色同一個格式（tall: true，所以位置在腳底、姿勢由 render.js 挑），多了 knight: true、info（錘頭、左手、胸口在每一格裡的位置）、
+   * 半人馬重甲騎士的角色圖（V0.9.4，look.knight；測試用角色「品牌經理」）：像素是 PA.Knight.build() 算好的（俯視、48×48 的格子，連手上的巨錘一起畫），這裡貼到 canvas 上。
+   * 回傳的東西和高個子角色同一個格式（tall: true：位置照 ax / ay、姿勢由 render.js 挑；這個角色的 ax / ay 是格子正中間），多了 knight: true、info（錘頭、左手、胸口在每一格裡的位置）、
    * halo（外圈的金光：剪影往外擴 3 個像素，越外面越淡；render.js 畫在人的底下，層數越高畫越多層）、mid / span（預覽置中用）。
    */
   function genKnightSheet(look) {
@@ -848,16 +848,15 @@
     g.putImageData(img, 0, 0); gw.putImageData(wimg, 0, 0); gh.putImageData(himg, 0, 0);
     return { sheet: sheet, white: white, halo: halo, dark: null, cell: n, tall: true, knight: true, ax: T.ax, ay: T.ay, mid: T.mid, span: T.span, head: T.head, info: T.info, poses: T.poses, cig: null };
   }
-  // 重甲騎士倒在地上的樣子（屍體和被壓制共用，頭朝右）：黑甲、一圈金邊、攤開的破披風，頭冠的尖角朝外；倒下之後眼睛的光就熄了
+  // 半人馬重甲騎士倒在地上的樣子（屍體和被壓制共用，頭朝右）：後半身側躺、四條腿攤開，馬衣上的金線，前面是上半身和頭盔；倒下之後眼睛的光就熄了
   function drawKnightDown(r, look, dead) {
     var coat = look.coat || '#1b1a22', hi = css(shade(coat, 2.2)), gold = dead ? css(shade(look.accent || '#f2c037', 0.62)) : (look.glow || '#ffd84a'), cloth = css(shade(coat, 0.6));
-    r(0, 3, 19, 8, gold); r(5, 1, 9, 12, gold); r(13, 2, 6, 10, gold); r(18, 3, 2, 2, gold); r(18, 9, 2, 2, gold); r(14, 0, 2, 2, gold); r(14, 12, 2, 2, gold);      // 金色的輪廓
-    r(2, 2, 9, 10, cloth); r(1, 4, 2, 6, cloth);                                                        // 攤開的披風
-    r(1, 4, 6, 2, coat); r(1, 8, 6, 2, coat);                                                           // 兩條腿
-    r(6, 3, 7, 8, coat); r(6, 3, 7, 2, hi); r(6, 6, 7, 1, gold); r(11, 4, 1, 6, gold);                  // 胸甲：正中一道金線、領口
-    r(8, 2, 3, 1, coat); r(8, 11, 3, 1, coat);                                                          // 攤開的兩隻手
-    r(14, 4, 4, 6, coat); r(14, 4, 4, 1, hi); r(18, 4, 1, 1, coat); r(18, 9, 1, 1, coat);               // 頭盔、兩根尖角
-    r(15, 1, 1, 2, coat); r(15, 11, 1, 2, coat);                                                        // 枝角
+    r(0, 3, 13, 8, gold); r(11, 2, 5, 10, gold); r(15, 3, 4, 8, gold); r(2, 0, 2, 3, gold); r(8, 0, 2, 3, gold); r(2, 11, 2, 3, gold); r(8, 11, 2, 3, gold); r(18, 4, 2, 2, gold); r(18, 8, 2, 2, gold);      // 金色的輪廓
+    r(1, 4, 11, 6, coat); r(1, 4, 11, 1, hi);                                                           // 後半身
+    r(2, 5, 8, 4, cloth); r(1, 7, 10, 1, gold); r(4, 5, 1, 4, gold); r(8, 5, 1, 4, gold);               // 馬衣：一格一格的金線
+    r(3, 1, 1, 2, coat); r(9, 1, 1, 2, coat); r(3, 11, 1, 2, coat); r(9, 11, 1, 2, coat);               // 四條腿
+    r(12, 3, 3, 8, coat); r(12, 3, 3, 2, hi); r(12, 6, 3, 1, gold);                                     // 上半身、肩甲
+    r(15, 4, 3, 6, coat); r(15, 4, 3, 1, hi); r(18, 5, 1, 1, coat); r(18, 8, 1, 1, coat);               // 頭盔、兩根尖角
     r(17, 5, 1, 1, dead ? '#3a3340' : '#fffad6'); r(17, 8, 1, 1, dead ? '#3a3340' : '#fffad6');         // 眼睛
   }
 
@@ -1264,7 +1263,7 @@
     if (sh.tall) {                                       // 高個子角色（V0.9.2）：只取頭和胸口那一塊（20×20），整個人縮進小圖示會糊掉
       var hp = (sh.head && sh.head[2] && sh.head[2][0]) || [n >> 1, 8];
       c = mk(20, 20); g = ctxOf(c);
-      g.drawImage(sh.sheet, Math.max(0, hp[0] - 10), 2 * n + Math.max(0, hp[1] - (sh.knight ? 11 : 3)), 20, 20, 0, 0, 20, 20);      // 重甲騎士（V0.9.4）：頭冠的尖角也要放進來
+      g.drawImage(sh.sheet, Math.max(0, hp[0] - 10), 2 * n + Math.max(0, hp[1] - (sh.knight ? 12 : 3)), 20, 20, 0, 0, 20, 20);      // 半人馬重甲騎士（V0.9.4，俯視）：頭在中間，肩甲和頭冠都放進來
       return (portraitCache[charId] = c);
     }
     c = mk(n, n); g = ctxOf(c);
@@ -1298,12 +1297,12 @@
     if (sh.tall) {                                       // 高個子角色（V0.9.2，48 格）：人在格子裡大約是寬 22、高 36，照框的高度挑整數倍，腳下一個影子
       if (!scale && Hc < 88) {                           // 框太小放不下整個人（角色卡的 48 px）：放大 2 倍只畫頭和上半身
         var hp2 = (sh.head && sh.head[dir === undefined ? 2 : dir] && sh.head[dir === undefined ? 2 : dir][pose || 0]) || [n >> 1, 8], bw = Wc >> 1, bh = Hc >> 1;
-        g.drawImage(sheet, (pose || 0) * n + Math.max(0, Math.min(n - bw, hp2[0] - (bw >> 1))), (dir === undefined ? 2 : dir) * n + Math.max(0, hp2[1] - (sh.knight ? 13 : 2)), bw, bh, 0, 0, bw * 2, bh * 2);
+        g.drawImage(sheet, (pose || 0) * n + Math.max(0, Math.min(n - bw, hp2[0] - (bw >> 1))), (dir === undefined ? 2 : dir) * n + Math.max(0, Math.min(n - bh, hp2[1] - (sh.knight ? (bh >> 1) : 2))), bw, bh, 0, 0, bw * 2, bh * 2);
         return;
       }
-      // sh.span / sh.mid（V0.9.4 重甲騎士的格子比較大）：整個人大約多高、身體中段在格子裡的高度；沒寫就是 48×48 的那一種
+      // sh.span / sh.mid（V0.9.4 半人馬重甲騎士是俯視的圖）：整個人大約佔多大、身體中段在格子裡的高度；沒寫就是狼之時刻那一種
       var kt = scale || Math.max(1, Math.floor(Hc / (sh.span || 44))), fx = (Wc - n * kt) >> 1, fy = Math.round(Hc / 2 - (sh.mid || 23) * kt);
-      g.fillStyle = 'rgba(10,8,16,0.38)'; g.fillRect((Wc - 12 * kt) >> 1, fy + (sh.ay - 2) * kt, 12 * kt, 4 * kt);
+      if (!sh.knight) { g.fillStyle = 'rgba(10,8,16,0.38)'; g.fillRect((Wc - 12 * kt) >> 1, fy + (sh.ay - 2) * kt, 12 * kt, 4 * kt); }      // 俯視的圖（V0.9.4）影子在身體底下，不用另外畫
       g.drawImage(sheet, (pose || 0) * n, (dir === undefined ? 2 : dir) * n, n, n, fx, fy, n * kt, n * kt);
       return;
     }

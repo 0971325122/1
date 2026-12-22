@@ -98,7 +98,7 @@
     g.fillStyle = hot ? GOLD[1] : GOLD[3]; f.pline(g, x + uy, y - ux, hx + uy, hy - ux);
     g.fillStyle = INK; f.pline(g, x, y, hx, hy);
     g.fillStyle = hot ? GOLD[0] : GOLD[2]; g.fillRect(Math.round(x), Math.round(y), 1, 1);
-    g.fillStyle = GOLD[2]; f.pline(g, hx - uy * 2, hy + ux * 2, hx + uy * 2, hy - ux * 2);          // 釘頭
+    g.fillStyle = GOLD[2]; f.pline(g, hx - uy * 1.5, hy + ux * 1.5, hx + uy * 1.5, hy - ux * 1.5);  // 釘頭
   }
   // 插在地上的一根直立的釘子（從地面往上 h）：粗一點的那種（big）是技能把人釘住的那一根
   function drawSpike(g, x, y, h, big, a) {
@@ -189,10 +189,10 @@
   function spot(ch, dir, p, x, y, key) { var o = ch.info && ch.info[dir] && ch.info[dir][p]; o = o && o[key]; return o ? [x - ch.ax + o[0], y - ch.ay + o[1]] : [x, y - 20]; }
 
   // ---------------------------------------------------------------- 角色本身：腳下的神域光圈、輪廓的金光、背後的釘子
-  // 背後浮著的第 i 根釘子（一共 n 根）相對於角色的位置：在背後排成一道拱（面向哪裡，拱就在反方向），上下慢慢浮動
+  // 背後浮著的第 i 根釘子（一共 n 根）相對於角色的位置：俯視——在背後（面向的反方向）排成一道拱，懸在後半身上方，慢慢地一前一後浮動
   function nailSlot(e, i, n, t) {
-    var back = e.aim + Math.PI, span = Math.min(2.6, 0.5 + n * 0.24), a = back + (n > 1 ? (i / (n - 1) - 0.5) * span : 0), rad = 17 + (n > 5 ? 3 : 0);
-    return [Math.cos(a) * rad, Math.sin(a) * rad * 0.55 - 24 - Math.abs(Math.cos(a - back)) * 5 + Math.sin(t * 2.4 + i * 1.3) * 1.5, a];
+    var back = e.aim + Math.PI, span = Math.min(2.5, 0.4 + n * 0.23), a = back + (n > 1 ? (i / (n - 1) - 0.5) * span : 0), rad = 15 + (n > 5 ? 2 : 0) + Math.sin(t * 2.4 + i * 1.3) * 1.2;
+    return [Math.cos(a) * rad, Math.sin(a) * rad, a];
   }
   function drawNailsBehind(g, e, v, t, x, y) {
     var n = chaseOf(e), i, s = gv(v);
@@ -201,9 +201,9 @@
       var p = nailSlot(e, i, n, t), out = t - s.fireT - i * 0.05;       // 剛射出去的那幾根先不見，過一下再一根一根浮回來
       if (out >= 0 && out < 0.45) continue;
       var k = out >= 0.45 && out < 0.7 ? (out - 0.45) / 0.25 : 1, nx = x + p[0], ny = y + p[1];
+      var ux = Math.cos(e.aim), uy = Math.sin(e.aim);
       g.globalAlpha = 0.25 + 0.75 * k;
-      drawNail(g, nx, ny + 5, 0, 1, 9, true);            // 尖端朝下、懸在半空
-      g.globalAlpha = 0.5 * k; g.fillStyle = GOLD[2]; g.fillRect(Math.round(nx) - 1, Math.round(ny) + 6, 3, 1);
+      drawNail(g, nx + ux * 4, ny + uy * 4, ux, uy, 8, true);      // 尖端朝前（面向的方向），隨時可以射出去
     }
     g.globalAlpha = 1;
   }
@@ -211,31 +211,30 @@
     var f = fx(), n = domainOf(e), s = gv(v), i, a, gy = fy0 + 1, R = 11 + 5 * n, pul = 0.5 + 0.5 * Math.sin(t * 3.2);
     // ---- 腳下的神域光圈（畫在腳底的位置，不跟著跳起來）：1 層一圈、2 層兩圈加一片淡淡的光、3 層三圈加一個轉動的法陣
     if (n > 0) {
-      g.globalAlpha = 0.05 + 0.04 * n + 0.04 * pul; g.fillStyle = GOLD[2]; f.pdisc(g, fx0, gy, R - 1);
+      g.globalAlpha = 0.04 + 0.02 * n + 0.03 * pul; g.fillStyle = GOLD[2]; f.pdisc(g, fx0, gy, R - 1);
       g.globalAlpha = 0.5 + 0.12 * n; g.fillStyle = GOLD[2]; f.pring(g, fx0, gy, R);
       g.globalAlpha = 0.7; g.fillStyle = GOLD[1]; dring(g, fx0, gy, R + 2, 2, t * 14);
       if (n >= 2) { g.globalAlpha = 0.55; g.fillStyle = GOLD[3]; f.pring(g, fx0, gy, R - 4); g.fillStyle = GOLD[1]; dring(g, fx0, gy, R - 7, 3, -t * 10); }
       if (n >= 3) {
-        g.globalAlpha = 0.5 + 0.2 * pul; if (f.sigil) f.sigil(g, fx0, gy, R - 3, t * 0.9, GOLD[2], GOLD[4], 3, false);
+        g.globalAlpha = 0.32 + 0.14 * pul; if (f.sigil) f.sigil(g, fx0, gy, R - 3, t * 0.9, GOLD[2], GOLD[4], 3, true);
         g.globalAlpha = 0.85; g.fillStyle = GOLD[0]; f.pring(g, fx0, gy, R + 5);
         g.globalAlpha = 0.6; g.fillStyle = GOLD[1];
         for (i = 0; i < 12; i++) { a = i * TAU / 12 - t * 0.7; f.pline(g, fx0 + Math.cos(a) * (R + 5), gy + Math.sin(a) * (R + 5), fx0 + Math.cos(a) * (R + 9), gy + Math.sin(a) * (R + 9)); }
       } else for (i = 0; i < 4 * n; i++) { a = i * TAU / (4 * n) + t * 0.5; g.globalAlpha = 0.8; g.fillStyle = GOLD[1]; g.fillRect(Math.round(fx0 + Math.cos(a) * (R - 2)), Math.round(gy + Math.sin(a) * (R - 2)), 1, 1); }
       g.globalAlpha = 1;
     }
-    if (Math.sin(e.aim) >= 0) drawNailsBehind(g, e, v, t, x, y);      // 面向鏡頭：背後的釘子在人的後面
     // ---- 輪廓的金光：剪影往外擴的那一圈疊上去（加亮），一脹一縮；層數越高疊越多層、越亮
     if (ch.halo) {
       var cell = ch.cell, sx = p * cell, sy = dir * cell, dx = x - ch.ax, dy = y - ch.ay, gain = t - s.gainT < 0.6 ? 1 - (t - s.gainT) / 0.6 : 0;
       g.globalCompositeOperation = 'lighter';
-      g.globalAlpha = Math.min(1, 0.3 + 0.1 * n + 0.12 * pul + 0.5 * gain); g.drawImage(ch.halo, sx, sy, cell, cell, dx, dy, cell, cell);
-      if (n >= 2 || gain > 0) { g.globalAlpha = 0.08 + 0.05 * n + 0.3 * gain; g.drawImage(ch.halo, sx, sy, cell, cell, dx - 1, dy, cell, cell); g.drawImage(ch.halo, sx, sy, cell, cell, dx + 1, dy, cell, cell); }
-      if (n >= 3 || gain > 0.4) { g.globalAlpha = 0.12 + 0.08 * pul + 0.3 * gain; g.drawImage(ch.halo, sx, sy, cell, cell, dx, dy - 1, cell, cell); g.drawImage(ch.halo, sx, sy, cell, cell, dx, dy + 1, cell, cell); }
+      g.globalAlpha = Math.min(1, 0.28 + 0.07 * n + 0.1 * pul + 0.5 * gain); g.drawImage(ch.halo, sx, sy, cell, cell, dx, dy, cell, cell);
+      if (n >= 2 || gain > 0) { g.globalAlpha = 0.04 + 0.03 * n + 0.3 * gain; g.drawImage(ch.halo, sx, sy, cell, cell, dx - 1, dy, cell, cell); g.drawImage(ch.halo, sx, sy, cell, cell, dx + 1, dy, cell, cell); }
+      if (n >= 3 || gain > 0.4) { g.globalAlpha = 0.08 + 0.05 * pul + 0.3 * gain; g.drawImage(ch.halo, sx, sy, cell, cell, dx, dy - 1, cell, cell); g.drawImage(ch.halo, sx, sy, cell, cell, dx, dy + 1, cell, cell); }
       g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
     }
   }
   function over(g, e, v, t, x, y, ch, p, dir) {
-    if (Math.sin(e.aim) < 0) drawNailsBehind(g, e, v, t, x, y);       // 背對鏡頭：背後的釘子在人的前面
+    drawNailsBehind(g, e, v, t, x, y);                                // 背後的釘子懸在身體上方（俯視：蓋在人的上面）
     // 錘頭上一顆閃爍的星芒
     var h = spot(ch, dir, p, x, y, 'hammer'), k = (Math.floor(t * 9 + e.id) % 5);
     if (k < 2) { g.globalAlpha = 0.9; g.fillStyle = GOLD[0]; g.fillRect(h[0] - 1 - k, h[1], 3 + 2 * k, 1); g.fillRect(h[0], h[1] - 1 - k, 1, 3 + 2 * k); g.globalAlpha = 1; }
@@ -247,20 +246,20 @@
     if (t - s.arcT > 0.16 - 0.03 * n) {
       s.arcT = t;
       if (Math.random() < 0.4 + 0.15 * n) {
-        var a0 = rnd(0, TAU), r0 = rnd(4, 9), a1 = a0 + rnd(-1.2, 1.2), r1 = r0 + rnd(5, 9 + 3 * n), cy = e.y - rnd(6, 34) - (v.airH || 0);
-        arc(e.x + Math.cos(a0) * r0, cy + Math.sin(a0) * r0 * 0.5, e.x + Math.cos(a1) * r1, cy + Math.sin(a1) * r1 * 0.5, 0.08, 2);
+        var a0 = rnd(0, TAU), r0 = rnd(5, 12), a1 = a0 + rnd(-1.2, 1.2), r1 = r0 + rnd(5, 9 + 3 * n), cx = e.x - Math.cos(e.aim) * rnd(0, 10), cy = e.y - Math.sin(e.aim) * rnd(0, 10) - (v.airH || 0);
+        arc(cx + Math.cos(a0) * r0, cy + Math.sin(a0) * r0, cx + Math.cos(a1) * r1, cy + Math.sin(a1) * r1, 0.08, 2);
       }
       if (n >= 2 && Math.random() < 0.3) {                // 錘頭也在放電
         ch = PA.Sprites.char((e.id - 1) % 16, e.ch); dir = ((Math.round(e.aim / (Math.PI / 4)) % 8) + 8) % 8; p = pose(e, v, t, e.fl); c0 = spot(ch, dir, p, Math.round(e.x), Math.round(e.y) - (v.airH || 0), 'hammer');
         arc(c0[0], c0[1], c0[0] + rnd(-9, 9), c0[1] + rnd(-9, 9), 0.08, 2);
       }
     }
-    if (t - s.moteT > 0.11) { s.moteT = t; if (Math.random() < 0.35 + 0.2 * n) motes(e.x, e.y - 4, 1, 7 + 3 * n); if (n >= 3 && Math.random() < 0.3) pillar(e.x + rnd(-14, 14), e.y + rnd(-3, 5), rnd(10, 22), 0.4); }
+    if (t - s.moteT > 0.11) { s.moteT = t; if (Math.random() < 0.35 + 0.2 * n) motes(e.x - Math.cos(e.aim) * rnd(0, 12), e.y - Math.sin(e.aim) * rnd(0, 12), 1, 8 + 2 * n); if (n >= 3 && Math.random() < 0.3) pillar(e.x + rnd(-14, 14), e.y + rnd(-3, 5), rnd(10, 22), 0.4); }
     if ((e.act === ACT.CRUSADE && s.charge) || e.act === ACT.VAULT) {
       if (t - s.ghostT > 0.035) {
         s.ghostT = t; ch = PA.Sprites.char((e.id - 1) % 16, e.ch); dir = ((Math.round(e.aim / (Math.PI / 4)) % 8) + 8) % 8; p = pose(e, v, t, e.fl);
         fx().ghost(ch.halo || ch.white, p * ch.cell, dir * ch.cell, e.x, e.y - (v.airH || 0), ch.cell, ch.ax, ch.ay, 0.26);
-        for (i = 0; i < 2; i++) spawn(0, e.x + rnd(-4, 4), e.y - rnd(0, 26) - (v.airH || 0), -Math.cos(e.aim) * rnd(20, 70), -Math.sin(e.aim) * rnd(20, 70), rnd(0.15, 0.35), GOLD[1 + ((Math.random() * 3) | 0)], 1);
+        for (i = 0; i < 2; i++) spawn(0, e.x + rnd(-8, 8), e.y + rnd(-8, 8) - (v.airH || 0), -Math.cos(e.aim) * rnd(20, 70), -Math.sin(e.aim) * rnd(20, 70), rnd(0.15, 0.35), GOLD[1 + ((Math.random() * 3) | 0)], 1);
       }
     }
   }
@@ -268,9 +267,9 @@
   function drawNailed(g, e, x, y, t, left) {
     var f = fx(), blink = left !== undefined && left < 0.4 && (Math.floor(t * 16) & 1);
     g.globalAlpha = 0.55; g.fillStyle = GOLD[3]; f.pring(g, x, y + 3, 7); g.fillStyle = GOLD[1]; dring(g, x, y + 3, 9, 2, t * 12);
-    drawSpike(g, x, y + 5, 26, true, blink ? 0.45 : 0.95);
+    drawSpike(g, x, y + 5, 20, true, blink ? 0.45 : 0.95);
     g.globalAlpha = 0.8; g.fillStyle = GOLD[0];
-    for (var i = 0; i < 3; i++) { var a = t * 5 + i * 2.1; g.fillRect(Math.round(x + Math.cos(a) * 6), Math.round(y - 8 + Math.sin(a) * 3), 1, 1); }
+    for (var i = 0; i < 3; i++) { var a = t * 5 + i * 2.1; g.fillRect(Math.round(x + Math.cos(a) * 6), Math.round(y - 5 + Math.sin(a) * 3), 1, 1); }
     g.globalAlpha = 1;
   }
 
@@ -354,10 +353,10 @@
       if (seen(p.x, p.y)) {
         var R = 16 + 6 * e[2];
         ring(p.x, p.y + 2, 4, R + 12, 0.45, GOLD[0]); ring(p.x, p.y + 2, 2, R, 0.55, GOLD[2]); ring(p.x, p.y + 2, R + 20, 6, 0.4, GOLD[3]);
-        sparks(p.x, p.y - 14, 26, 220, 60); motes(p.x, p.y, 14, 16);
-        for (var i = 0; i < 8; i++) { var a = i * TAU / 8; pillar(p.x + Math.cos(a) * R, p.y + 2 + Math.sin(a) * R * 0.6, rnd(22, 46), rnd(0.35, 0.7)); arc(p.x, p.y - 16, p.x + Math.cos(a) * (R + 6), p.y + Math.sin(a) * (R + 6) * 0.6, 0.14, 4); }
+        sparks(p.x, p.y - 4, 26, 220, 60); motes(p.x, p.y, 14, 16);
+        for (var i = 0; i < 8; i++) { var a = i * TAU / 8; pillar(p.x + Math.cos(a) * R, p.y + 2 + Math.sin(a) * R * 0.6, rnd(22, 46), rnd(0.35, 0.7)); arc(p.x, p.y - 2, p.x + Math.cos(a) * (R + 6), p.y + Math.sin(a) * (R + 6) * 0.6, 0.14, 4); }
         if (fx().sigilAt) fx().sigilAt(p.x, p.y + 2, R, 0.8, GOLD[2], GOLD[4], 2.4, true);
-        fx().number(p.x, p.y - 44, (D ? D.stack : '') + ' ×' + e[2], GOLD[1], 1.2);
+        fx().number(p.x, p.y - 30, (D ? D.stack : '') + ' ×' + e[2], GOLD[1], 1.2);
         if (PA.Audio) PA.Audio.play('charged', p.x, p.y, undefined, e[1] === ctx.me ? 1 : 0.6);
       }
     }
@@ -370,7 +369,7 @@
   function onOath(e, t, ctx) {                           // ['ob', 玩家, 現在幾層, 原本幾層, 原因]
     var p = ctx.entOf(e[1]), O = ctx.charOfId(e[1]).oath;
     if (!O || e[2] <= e[3]) return;
-    if (p && seen(p.x, p.y)) { ring(p.x, p.y - 20, 22, 4, 0.35, GOLD[2]); sparks(p.x, p.y - 26, 14, 140, 30); fx().number(p.x, p.y - 50, O.stack + ' +' + (e[2] - e[3]), GOLD[2], 1); }
+    if (p && seen(p.x, p.y)) { ring(p.x, p.y, 26, 4, 0.35, GOLD[2]); sparks(p.x, p.y, 14, 140, 30); fx().number(p.x, p.y - 36, O.stack + ' +' + (e[2] - e[3]), GOLD[2], 1); }
     if (e[1] === ctx.me) ctx.HUD.toast(O.stack + ' ' + e[2] + ' 層　每次攻擊追加 ' + C.pursuits(O, e[2]) + ' 次釘子追擊', GOLD[2]);
   }
   /*
@@ -384,7 +383,7 @@
       v.castT = t; v.castKind = ck.kind; s.charge = false; s.strikeN = 0;
       if (ctx.charOfId(id).announce && !quiet && (mine || (p && seen(p.x, p.y)))) ctx.HUD.banner(ck.name, ck.en, ctx.charOfId(id), ck.kind === 'sever', mine);
       if (p && !quiet) {
-        ring(p.x, p.y - 14, 20, 5, 0.25, GOLD[2]); motes(p.x, p.y - 10, 8, 10);
+        ring(p.x, p.y, 22, 5, 0.25, GOLD[2]); motes(p.x, p.y, 8, 12);
         if (PA.Audio) { PA.Audio.play('chargebig', p.x, p.y, undefined, mine ? 0.9 : 0.6); if (!mine && seen(p.x, p.y)) PA.Audio.play('warn'); }
       }
       if (ck.kind === 'verdict') {                       // 後面：圓心 x、y、半徑、預警秒數、幾波、每波隔幾秒
@@ -392,11 +391,11 @@
         for (i = 0; i < n; i++) for (a = 0; a < 4; a++) { var da = r() * TAU, dd = Math.sqrt(r()) * (hr - 3); drops.push({ x: hx + Math.cos(da) * dd, y: hy + Math.sin(da) * dd * 0.92, at: t0 + i * every + a * every * 0.22, hit: false }); }
         if (hails.length > 12) hails.shift();
         hails.push({ x: hx, y: hy, r: hr, t0: t0, end: t0 + n * every + 0.3, drops: drops });
-        if (p && !quiet) { var ch0 = PA.Sprites.char((id - 1) % 16, p.ch); if (ch0.info) arc(p.x, p.y - 30, hx, hy - 60, 0.18, 6); }
+        if (p && !quiet) arc(p.x + Math.cos(p.aim) * 10, p.y + Math.sin(p.aim) * 10, hx, hy, 0.18, 6);      // 伸出去的手到落點一道電光
         if (f.sigilAt && !quiet) f.sigilAt(hx, hy, hr, (e[9] || ck.warn) + n * every, GOLD[2], GOLD[4], 1.8, false);
       } else if (ck.kind === 'impale') {                 // 數字 = 目標；後面：目標的 x、y、預警秒數
         s.target = e[3];
-        if (p && !quiet) arc(p.x + Math.cos(p.aim) * 10, p.y - 22, e[6], e[7] - 6, 0.2, 5);
+        if (p && !quiet) arc(p.x + Math.cos(p.aim) * 10, p.y + Math.sin(p.aim) * 10, e[6], e[7], 0.2, 5);
         if (e[3] === ctx.me) { ctx.HUD.toast('被 ' + ctx.nameOf(id) + ' 指定了：金釘要從腳下刺出來', GOLD[2]); if (PA.Audio) PA.Audio.play('warn'); }
       }
       return true;
@@ -420,7 +419,7 @@
       return true;
     }
     if (ph === 12) {                                     // 落地：數字 = 打中幾人；後面 x、y、半徑
-      s.landT = t; v.landT = t; v.leap = null;
+      s.landT = t; v.landT = t;                          // v.leap 留著（game.js 過一下自己會清）：命中停頓的那一瞬間畫面上的人還在「滯空」，沒有它會被畫回半空中
       if (!quiet) impact(e[6], e[7] + 3, e[8] || ck.slamRadius, ck.kind === 'sever', e[3]);
       if (mine && ck.kind === 'sever' && !e[3]) ctx.HUD.toast(ck.name + '　沒有砸到任何人', '#aab4c4');
       return true;
@@ -526,7 +525,7 @@
         g.globalAlpha = Math.min(1, fade * 1.4); g.fillStyle = hot ? GOLD[0] : (fade > 0.5 ? GOLD[2] : GOLD[3]); f.pline(g, p0[0], p0[1], x1, y1);
       }
       for (j = 0; j < r.br.length; j++) { var b = r.br[j]; if (b[4] > run) continue; g.globalAlpha = 0.85 * fade; g.fillStyle = hot ? GOLD[1] : GOLD[3]; f.pline(g, b[0], b[1], b[2], b[3]); }
-      if (run < 1) { var hp = r.pts[Math.min(n, Math.ceil(upto))]; g.globalAlpha = 1; g.fillStyle = '#ffffff'; f.pdisc(g, hp[0], hp[1], 2); g.fillStyle = GOLD[1]; f.pring(g, hp[0], hp[1], 4); }      // 跑在最前面的那一點
+      if (run < 1 && r.len > 24) { var hp = r.pts[Math.min(n, Math.ceil(upto))]; g.globalAlpha = 1; g.fillStyle = '#ffffff'; f.pdisc(g, hp[0], hp[1], 2); g.fillStyle = GOLD[1]; f.pring(g, hp[0], hp[1], 4); }      // 跑在最前面的那一點
     }
     g.globalAlpha = 1;
     for (i = 0; i < flashes.length; i++) {
@@ -559,8 +558,8 @@
       for (j = 0; j < c.n; j++) {
         var fly = 0.15, tt = (t - (c.at[j] - fly)) / fly;
         if (tt < 0 || tt >= 1) continue;
-        var sx = c.ox + (c.from[j] ? c.from[j][0] : 0), sy = c.oy + (c.from[j] ? c.from[j][1] : -28), tx = q.x, ty = q.y - 6, e2 = tt * tt;
-        var mx = (sx + tx) / 2, my = Math.min(sy, ty) - 26, x = (1 - e2) * (1 - e2) * sx + 2 * (1 - e2) * e2 * mx + e2 * e2 * tx, y = (1 - e2) * (1 - e2) * sy + 2 * (1 - e2) * e2 * my + e2 * e2 * ty;
+        var sx = c.ox + (c.from[j] ? c.from[j][0] : 0), sy = c.oy + (c.from[j] ? c.from[j][1] : 0), tx = q.x, ty = q.y - 2, e2 = tt * tt;
+        var mx = (sx + tx) / 2, my = Math.min(sy, ty) - 22, x = (1 - e2) * (1 - e2) * sx + 2 * (1 - e2) * e2 * mx + e2 * e2 * tx, y = (1 - e2) * (1 - e2) * sy + 2 * (1 - e2) * e2 * my + e2 * e2 * ty;
         var e3 = Math.max(0, e2 - 0.08), x0 = (1 - e3) * (1 - e3) * sx + 2 * (1 - e3) * e3 * mx + e3 * e3 * tx, y0 = (1 - e3) * (1 - e3) * sy + 2 * (1 - e3) * e3 * my + e3 * e3 * ty, dl = Math.hypot(x - x0, y - y0) || 1;
         g.globalAlpha = 0.5; g.fillStyle = GOLD[2]; f.pline(g, x0, y0, x0 - (x - x0) / dl * 10, y0 - (y - y0) / dl * 10);      // 拖尾
         g.globalAlpha = 1; drawNail(g, x, y, (x - x0) / dl, (y - y0) / dl, 9, true);

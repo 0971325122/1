@@ -669,10 +669,10 @@ const cs = (p, ph, uid) => ev(p, 'cs', (e) => e[1] === p.id && e[2] === ph && (u
     assert(used.has(QK.uid) && used.has(EK.uid) && used.has(CK.uid) && used.has(XK.uid), '用過的技能：' + JSON.stringify(Array.from(used)));
     return '審判！、釘啊，伸長吧、衝鋒連錘、強化版都用了';
   });
-  await test('圖集：' + Knight.CELL + '×' + Knight.CELL + ' 的格子、8 個方向 × ' + Knight.POSES + ' 個姿勢，每一格都有畫、沒有被格子切到；玩家的位置在腳底', () => {
+  await test('圖集：俯視、48×48 的格子、8 個方向 × ' + Knight.POSES + ' 個姿勢，每一格都有畫、沒有被格子切到；玩家的位置在格子正中間', () => {
     const T = Knight.build(BM.look), n = T.cell;
-    assert(n === Knight.CELL && T.w === Knight.POSES * n && T.h === 8 * n && T.data.length === T.w * T.h * 4, '大小：' + T.w + '×' + T.h);
-    assert(T.ax > n * 0.3 && T.ax < n * 0.7 && T.ay > n * 0.5 && T.ay < n, '腳底的位置：' + T.ax + ',' + T.ay);
+    assert(n === 48 && Knight.CELL === 48 && T.w === Knight.POSES * n && T.h === 8 * n && T.data.length === T.w * T.h * 4, '大小：' + T.w + '×' + T.h + '（格子 ' + n + '）');
+    assert(T.ax === n / 2 && T.ay === n / 2, '玩家的位置：' + T.ax + ',' + T.ay);
     let cut = 0, empty = 0;
     for (let d = 0; d < 8; d++) for (let p = 0; p < Knight.POSES; p++) {
       let cnt = 0, edge = 0;
@@ -688,17 +688,23 @@ const cs = (p, ph, uid) => ev(p, 'cs', (e) => e[1] === p.id && e[2] === ph && (u
     assert(cut === 0, cut + ' 格畫到格子邊上（被切到了）');
     return (8 * Knight.POSES) + ' 格都有畫、都在格子裡';
   });
-  await test('外觀的細節畫得出來：黑甲、金線、發光的眼睛、巨錘比人還高；每個方向、姿勢都不一樣', () => {
+  await test('外觀的細節畫得出來：黑甲、金線、發光的眼睛；半人馬的四足（前後各一對腳、後半身拖在後面）；巨錘比身體還長；每個方向、姿勢都不一樣', () => {
     const T = Knight.build(BM.look), n = T.cell;
     const cellOf = (d, p) => { const out = []; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const o = ((d * n + y) * T.w + p * n + x) * 4; out.push(T.data[o], T.data[o + 1], T.data[o + 2], T.data[o + 3]); } return out; };
     const count = (c, f) => { let k = 0; for (let i = 0; i < c.length; i += 4) if (c[i + 3] && f(c[i], c[i + 1], c[i + 2])) k++; return k; };
     const front = cellOf(2, Knight.POSE.IDLE);
     const gold = count(front, (r, g, b) => r > 190 && g > 140 && b < 120), dark = count(front, (r, g, b) => r < 60 && g < 60 && b < 70);
     assert(gold > 40, '金色的像素：' + gold);
-    assert(dark > 200, '黑甲的像素：' + dark);
+    assert(dark > 120, '黑甲的像素：' + dark);
     assert(count(front, (r, g, b) => r > 240 && g > 230 && b > 150) >= 2, '發光的眼睛');
-    const info = T.info[2][Knight.POSE.IDLE];
-    assert(info.head && info.hammer && info.hammer[1] < info.head[1], '站著的時候錘頭比頭頂還高：錘頭 y ' + (info.hammer && info.hammer[1]) + '、頭頂 y ' + (info.head && info.head[1]));
+    // 朝右站著的那一格（方向 0）：前面一對蹄在胸口兩側、後面一對在後半身兩側；後半身的尾端在胸口後面
+    const info = T.info[0][Knight.POSE.IDLE], hv = info.hooves;
+    assert(hv && hv.length === 4, '四隻蹄：' + JSON.stringify(hv));
+    assert(Math.min(hv[0][0], hv[1][0]) - Math.max(hv[2][0], hv[3][0]) >= 12, '前腳在前、後腳在後：' + JSON.stringify(hv));
+    assert(Math.abs(hv[0][1] - hv[1][1]) >= 8 && Math.abs(hv[2][1] - hv[3][1]) >= 8, '左右兩邊各一隻：' + JSON.stringify(hv));
+    for (const q of hv) assert(T.solid[q[1] * T.w + Knight.POSE.IDLE * n + q[0]] === 1, '蹄的位置有畫東西：' + JSON.stringify(q));
+    assert(info.chest[0] - info.rump[0] >= 14, '後半身拖在後面：胸口 x ' + info.chest[0] + '、尾端 x ' + info.rump[0]);
+    assert(info.head && info.hammer && Knight.SHAFT > Knight.BODY * 0.85 + 3, '巨錘（柄 ' + Knight.SHAFT + '）比身體（' + Knight.BODY + '）還長');
     const sig = new Set();
     for (let d = 0; d < 8; d++) for (let p = 0; p < Knight.POSES; p++) { const c = cellOf(d, p); let h = 0; for (let i = 0; i < c.length; i += 7) h = (h * 31 + c[i]) >>> 0; sig.add(h); }
     assert(sig.size >= 8 * Knight.POSES - 8, '不一樣的格子只有 ' + sig.size + ' 種');

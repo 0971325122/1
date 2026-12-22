@@ -82,7 +82,7 @@
   }
   function blunt(Wp) { return !!Wp && Wp.type === 'melee' && Wp.knockback >= 200; }     // 鈍器：打中時多一圈白色衝擊
   // 高個子角色（V0.9.2，48×48 的圖、位置在腳底）：打在身上的特效畫在胸口的高度
-  function chestUp(id) { var lk = charOfId(id).look; return lk.knight ? 20 : (lk.tall ? 15 : 0); }      // 重甲騎士（V0.9.4，104×104 的圖）的胸口更高一點
+  function chestUp(id) { var lk = charOfId(id).look; return lk.tall && !lk.knight ? 15 : 0; }      // 半人馬重甲騎士（V0.9.4）是俯視的圖，不用抬
   // V0.9.4（品牌經理）：黑金的特效都在 public/js/gilded.js，這裡只把事件交過去。GK = 那四種技能；gctx() = 它需要的幾個函式
   var GD = PA.Gilded, GK = GD ? GD.kinds : {}, GCTX = { V: V, entOf: entOf, charOfId: charOfId, nameOf: nameOf, HUD: HUD, me: 0, quiet: false };
   function gctx(quiet) { GCTX.me = Net.myId; GCTX.quiet = !!quiet; return GCTX; }

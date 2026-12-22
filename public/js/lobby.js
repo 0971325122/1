@@ -536,8 +536,8 @@
   function charDetail(c) {
     var box = h('div', 'lb-char-detail'), looks = h('div', 'lb-char-looks'), info = h('div', 'lb-char-info');
     var tallC = !!(c.look && c.look.tall);              // 高個子角色（V0.9.2，48 格的圖）：框放大一點才放得下整個人
-    var knC = !!(c.look && c.look.knight);              // 重甲騎士（V0.9.4，104 格的圖、連巨錘一起畫）：再大一點
-    [2, 0, 6, 4].forEach(function (dir, i) { add(looks, charPreview(c.id, i === 0 ? (knC ? 128 : (tallC ? 96 : 64)) : (knC ? 64 : (tallC ? 48 : 32)), i === 0 ? 0 : 2, dir, (tallC || knC) && i ? 1 : undefined)); });
+    var knC = !!(c.look && c.look.knight);              // 半人馬重甲騎士（V0.9.4，俯視的 48 格、連巨錘一起畫）：框和高個子角色一樣大
+    [2, 0, 6, 4].forEach(function (dir, i) { add(looks, charPreview(c.id, i === 0 ? (tallC || knC ? 96 : 64) : (tallC || knC ? 48 : 32), i === 0 ? 0 : 2, dir, (tallC || knC) && i ? 1 : undefined)); });
     add(info, add(h('div', 'lb-codex-head'), h('b', null, c.name), c.title ? h('span', 'lb-title', '「' + c.title + '」') : null, c.en ? h('span', 'dim', c.en) : null, c.test ? h('span', 'lb-badge', '測試用') : null));      // 稱號（V0.9.1）
     if (c.desc) add(info, h('div', 'lb-desc', c.desc));
     add(info, statLine(charStats(c)));

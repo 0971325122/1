@@ -54,8 +54,8 @@
   // 體型大的角色（溫迪戈）：血條、名字、暈眩的星星要往上抬幾個像素（圖是 24×24 抬 4、32×32 抬 8）
   // 離地漂浮的角色（V0.8 巫妖）再往上抬 3 個像素
   // 高個子角色（V0.9.2，48×48 的圖：玩家的位置在腳底）：耳朵尖在位置上面 34 個像素左右，抬 26
-  // 重甲騎士（V0.9.4，104×104 的圖）：頭冠的尖角在位置上面 46 個像素左右，抬 38
-  function liftOf(e) { var c = charOf(e), sz = sizeOf(e); if (c.look.knight) return 38; if (c.look.tall) return 26; return (sz <= 1 ? 0 : (sz < 1.45 ? 4 : 8)) + (c.look.float ? 3 : 0); }
+  // 半人馬重甲騎士（V0.9.4，俯視的 48×48）：身體和巨錘往四周伸出去 20 個像素左右，抬 12
+  function liftOf(e) { var c = charOf(e), sz = sizeOf(e); if (c.look.knight) return 12; if (c.look.tall) return 26; return (sz <= 1 ? 0 : (sz < 1.45 ? 4 : 8)) + (c.look.float ? 3 : 0); }
   /*
    * 高個子角色（V0.9.2）現在是哪一個姿勢（public/js/tall.js 的 POSE）：出拳、踢腿、衝刺、吼這些動作直接畫在角色圖裡。
    *   暗黑強襲：每打一下換一個出拳的姿勢，最後一下是踢；衝刺：整個人往前撲；剛放恐嚇：仰頭吼；
@@ -576,7 +576,7 @@
     if (fl & FL.DOWN) { drawDowned(e, v, now); return; }
     var hlv = hungerLv(e), ch = S.char((e.id - 1) % 16, e.ch, hlv);      // 外套顏色看玩家編號，造型看角色；溫迪戈再看飢餓的等級（V0.7.2：越高越大、越猙獰）
     var cell = ch.cell || 16, half = cell >> 1, tall = !!ch.tall, big = cell > 16 && !tall, huge = cell > 24 && !tall, cdef = charOf(e), cbits = charBits(e), lift = liftOf(e);      // 體型大的角色（溫迪戈）：圖是 24×24，飢餓第 2 級起 32×32
-    var up = ch.knight ? 22 : (tall ? 16 : 0);             // 高個子角色（V0.9.2，48×48、位置在腳底）：身上的東西（流血、寒氣、血晶）畫在胸口的高度
+    var up = ch.knight ? 0 : (tall ? 16 : 0);              // 俯視的半人馬（V0.9.4）不用；高個子角色（V0.9.2，48×48、位置在腳底）：身上的東西（流血、寒氣、血晶）畫在胸口的高度
     var dir = ((Math.round(e.aim / (Math.PI / 4)) % 8) + 8) % 8;
     var pose = v.moving ? 2 + (Math.floor(v.walk) & 3) : (((now * 1.6 + v.idle) % 2) < 1 ? 0 : 1);
     var ht = now - v.hurtT, ox = 0, oy = 0, k;
@@ -711,7 +711,8 @@
     if (airH > 0) {                                       // 在空中：影子留在地上，飛得越高越小
       var shw = Math.max(2, Math.round(5 - airH / 22));
       g.fillStyle = 'rgba(10,8,16,0.45)'; g.fillRect(x - shw, y + 5, shw * 2 + 1, 2);
-    } else if (tall) { g.fillStyle = 'rgba(10,8,16,0.42)'; g.fillRect(x - 6, y - 1, 13, 4); g.fillRect(x - 4, y - 2, 9, 1); g.fillRect(x - 4, y + 3, 9, 1); }      // 高個子：影子在腳底
+    } else if (ch.knight) { g.fillStyle = 'rgba(10,8,16,0.4)'; FX.pdisc(g, x - Math.round(Math.cos(e.aim) * 6) + 1, y - Math.round(Math.sin(e.aim) * 6) + 2, 10); }      // 俯視的半人馬（V0.9.4）：影子在整個身體底下
+    else if (tall) { g.fillStyle = 'rgba(10,8,16,0.42)'; g.fillRect(x - 6, y - 1, 13, 4); g.fillRect(x - 4, y - 2, 9, 1); g.fillRect(x - 4, y + 3, 9, 1); }      // 高個子：影子在腳底
     else if (flo > 0) { g.fillStyle = 'rgba(10,8,16,0.3)'; g.fillRect(x - 3, y + 5, 7, 2); g.fillRect(x - 2, y + 7, 5, 1); }      // 漂浮：影子小一點、淡一點
     else if (huge) { g.fillStyle = 'rgba(10,8,16,0.45)'; g.fillRect(x - 8, y + 6, 17, 5); g.fillRect(x - 7, y + 11, 15, 1); }
     else if (big) { g.fillStyle = 'rgba(10,8,16,0.42)'; g.fillRect(x - 6, y + 5, 13, 4); g.fillRect(x - 5, y + 9, 11, 1); }
@@ -748,7 +749,7 @@
     if (fl & (FL.CURSE1 | FL.CURSE2 | FL.WHISPER | FL.FEAR)) drawLichStatus(e, x + ox, y + oy, now, lift - (flo ? 3 : 0));      // 巫妖加在別人身上的咒印、黑影、混亂
     if (wlv) drawWither(e, x + ox, y + oy, now, lift - (flo ? 3 : 0), wlv);              // 凋零（V0.9.1）
     if (fl & FL.MUTE) drawMute(x + ox, y + oy, now, lift - (flo ? 3 : 0));                  // 被震懾（V0.9.2 恐嚇）：不能使用技能
-    if (fl & FL.INVULN) { g.globalAlpha = 0.55; g.fillStyle = '#9fe8ff'; FX.pring(g, x, y - up, tall ? 19 : (big ? 12 : 9)); g.globalAlpha = 1; }
+    if (fl & FL.INVULN) { g.globalAlpha = 0.55; g.fillStyle = '#9fe8ff'; FX.pring(g, x, y - up, ch.knight ? 22 : (tall ? 19 : (big ? 12 : 9))); g.globalAlpha = 1; }
     if (fl & FL.STUN) {                                   // 暈眩：頭上轉星星
       g.fillStyle = '#f2c037';
       for (var i = 0; i < 3; i++) { var an = now * 9 + i * 2.094; g.fillRect(Math.round(x + Math.cos(an) * 5), Math.round(y - 10 - lift + Math.sin(an) * 2), 1, 1); }
