@@ -508,10 +508,12 @@ class Story {
         const n = ++this.lineSeq, time = Math.max(2.1, 1.2 + t.length * 0.135);
         const L = [n, this.def.cast[k].name, w && w.sy ? w.chr.idx : this.charOf(k).idx, w ? w.id : 0, t, 0, r1(time)];
         p.sy.line = L; p.sy.next = 0;
-        yield this.until(() => p.sy.next === n || !this.close(p, q, 62), time);
+        yield this.until(() => !p.sy || p.sy.next === n || !this.close(p, q, 62), time);
+        if (!p.sy) return;                                   // 講到一半離開了
         if (p.sy.line === L) p.sy.line = null;
         if (!this.close(p, q, 62)) break;
         yield 0.12;
+        if (!p.sy) return;
       }
     } finally { if (a) { a.talk = null; a.hold = this.clock + 0.5; } }
     if (after) after();

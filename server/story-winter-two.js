@@ -121,7 +121,7 @@ module.exports = ({ at, lead, mate, isMate, dist, up, inside, GUARDS }) => ({
       cook: ['廚子', [['recruit', '指揮官說，今天離他遠一點。'], '操，用得著他說？', '湯我照煮。他要喝就給他喝，別讓他進來就好。']],
       g1: ['後院的兩個人', [['recruit', '指揮官說，今天離他遠一點。'], '不用他說。', ['g2', '軍醫呢？你有沒有看到他？'], ['recruit', '……沒有。']]]
     };
-    const SPOT = [['醫務室', 33.6, 36.4, 'g8', [32.6, 37.4, 90, 0], '床是涼的。'], ['馬廄', 57, 36, 'g6', [58.4, 35.4, 90, 0], '這裡也沒有。'], ['儲藏室', 63.4, 19.6, 'g5', null, '裡面沒有人。']], seen = [0, 0, 0];
+    const SPOT = [['醫務室', 33.6, 36.4, 'g8', [32.6, 37.4, 90, 0], '床是涼的。'], ['馬廄', 57, 36, 'g6', [58.4, 35.4, 90, 0], '這裡也沒有。'], ['宿舍', 24.6, 36.4, 'g7', [26.4, 37.2, 180, 0], '這裡沒有。']], seen = [0, 0, 0];
     const keys = Object.keys(TO), left = { cook: 1, g1: 1 }, togo = () => keys.filter(k => left[k]), rest = () => SPOT.filter((q, i) => !seen[i]);
     const list = () => { const a = togo().map(k => TO[k][0]), b = rest().map(q => q[0]); s.task('mate', [['替指揮官傳話', !a.length, a.length ? '還差' + a.join('、') : ''], ['跟大家找軍醫', !b.length, b.length ? '還沒找過' + b.join('、') : '']]); };
     for (const k of keys) s.prop('two:' + k, {
@@ -133,7 +133,7 @@ module.exports = ({ at, lead, mate, isMate, dist, up, inside, GUARDS }) => ({
       s.prop('two:look' + i, { x: q[1], y: q[2], r: 30, pri: 2, text: '找找看', show: p => isMate(p) && !seen[i] && free(p), use: p => s.work(p, 1.2, P.KNEEL, () => { seen[i] = 1; list(); if (up(s, q[3]) && s.close(p, s.body(q[3]), 150)) s.bubble(q[3], q[5], 2.4, 'mate'); }) });
     });
     list();
-    s.run((function* () { for (;;) { yield 6.5; if (!rest().length || s.world.scene === 'horn' || !M()) return; const k = ['g8', 'g6', 'g5'][Math.floor(Math.random() * 3)]; if (up(s, k) && !s.close(lead(s), s.body(k), 150)) s.bubble(k, '軍醫——', 1.8, 'mate'); } })());
+    s.run((function* () { for (;;) { yield 6.5; if (!rest().length || s.world.scene === 'horn' || !M()) return; const k = ['g8', 'g6', 'g7'][Math.floor(Math.random() * 3)]; if (up(s, k) && !s.close(lead(s), s.body(k), 150)) s.bubble(k, '軍醫——', 1.8, 'mate'); } })());
     s.set('mate', { goal: p => nearest(p, rest().map(q => [q[1], q[2]]).concat(togo().map(k => s.body(k)).filter(q => q && q.alive).map(q => [q.x / T, q.y / T, q.id]))).map(q => (q.length > 2 ? [q[2]] : q)) });
     yield () => !M() || (!togo().length && !rest().length);
     s.mem.sent = true; if (!M()) return;
