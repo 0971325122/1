@@ -426,6 +426,18 @@
  *           cast 前搖幾秒（不能動）、speed 飛行速度、hitRadius 彈道的半寬、damage、knockback、trailTime 彈道上的火留幾秒（碰到就被點著）、trailWidth 火的半寬、
  *           cancelCooldown、recover
  *
+ *   ---- V0.17（皮行者這一類；伺服器邏輯在 server/skinwalker.js）----
+ *   flay    被動「剝皮」：擊殺後得到對方的皮，最多存一張（新的蓋掉舊的），留到自己死亡。喪屍等小怪、隊友、召喚物的規則見 server/skinwalker.js
+ *           name、en、desc、color
+ *   guise   穿上皮（按 X；和 sets、mount 不能一起用）：變成那個人的外觀和名字——
+ *           duration 最多穿幾秒（自己脫下會留著剩下的秒數）、don 穿上要幾秒（被打斷皮還在）、donMoveMult 穿的時候的移動速度倍率、
+ *           cooldown 脫下或露餡之後幾秒內不能再穿、spot* 電腦對手看穿的條件（見 bots.js）
+ *   dash 多兩個欄位：quad true = 四足奔行（只影響畫面）、topple true = 撞到的人被撲倒（stun 的期間倒在地上）
+ *   技能 kind: 'mimic'  學舌：在準心的位置發出假的腳步聲和槍聲（和真的一模一樣），偽裝中也能用、不會露餡
+ *           range 最遠多遠、steps 腳步聲持續幾秒、stepSpeed 假裝的人走多快、shots 幾聲槍響、gap 腳步停下之後隔多久開槍、lure 電腦對手多近會被引過去
+ *   技能 kind: 'shed'   撕皮：丟掉身上的皮（穿著、收著都算；沒有皮放不出來），周圍的敵人恐懼、自己回復生命
+ *           radius、fear 恐懼幾秒（不能操作、往反方向逃）、fleeSpeed 逃跑的速度（自己基礎速度的幾成）、heal、recover
+ *
  *   test    true = 測試用角色：預設不會出現在角色選單，也不能帶進場。要開啟：
  *           伺服器設環境變數 PA_TEST_CHARS（見 README）；單機模式在網址加 &test。
  *   retired true = 已經退役：選不到、也帶不進場，只留著讓清單的編號不變（V0.7 的「預設角色」）。
@@ -444,7 +456,7 @@
   // 預設數值：和 shared/config.js 的 MAX_HP、BASE_SPEED、STAMINA_* 相同（V0.3 以前每個人都是這組）
   var BASE_STATS = { hp: 100, speed: 80, stamina: 100, staminaRegen: 24, staminaDrain: 36, hitR: 6 };      // hitR（V0.9.4）= shared/config.js 的 HIT_R
   var BASE_LOOK = { head: null, skin: null, hair: null, boots: null, pack: null, accent: null, build: 1, coat: null, longCoat: null, hoses: null, sheath: null, cape: null, lining: null, size: 1, plate: null, robe: null, float: null, rags: null, reach: null, souls: null, tall: null, shirt: null, vest: null, vestTrim: null, pants: null, cig: null, pockets: null, trim: null, knight: null, glow: null, flame: null };      // flame（V0.16）：槍身上火焰的顏色
-  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak', 'wolf', 'regal', 'headless', 'succubus', 'marksman'];      // 'headless'（V0.11 杜拉罕）：沒有頭，頸部的斷口冒著火（48×48 的圖，public/js/rider.js）；'succubus'（V0.12 魅魔，public/js/lilim.js）；'marksman'（V0.16 魔彈射手，public/js/marksman.js）
+  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak', 'wolf', 'regal', 'headless', 'succubus', 'marksman', 'skinwalker'];      // 'headless'（V0.11 杜拉罕）：沒有頭，頸部的斷口冒著火（48×48 的圖，public/js/rider.js）；'succubus'（V0.12 魅魔，public/js/lilim.js）；'marksman'（V0.16 魔彈射手，public/js/marksman.js）
   // 每一種技能的欄位與預設值
   // V0.9.5：'crusade'（衝鋒連錘）和 'sever'（它的強化版）欄位一樣；pin* / leap* / slam* 填 0 就沒有那一段
   var CRUSADE_DEF = {
@@ -454,7 +466,7 @@
     oathGain: 0, recover: 0.3
   };
   var KINDS = {
-    dash: { speed: 440, distance: 110, damage: 0, hitRadius: 11, knockback: 260, stun: 0.2, pierce: false, recover: 0.15, again: 0, againWindow: 2.5, shadow: false, mounted: false, force: false, guardBreak: 0 },
+    dash: { speed: 440, distance: 110, damage: 0, hitRadius: 11, knockback: 260, stun: 0.2, pierce: false, recover: 0.15, again: 0, againWindow: 2.5, shadow: false, mounted: false, force: false, guardBreak: 0, quad: false, topple: false },
     heal: { amount: 30, over: 0 },
     buff: { duration: 4, moveMult: 1, damageTaken: 1, damageDealt: 1 },
     blast: { radius: 44, damage: 30, knockback: 260, stun: 0.3 },
@@ -523,7 +535,10 @@
     // V0.16（魔彈射手；伺服器邏輯在 server/marksman.js）
     seeker: { cast: 0.8, pick: 120, speed: 210, turn: 260, life: 5, hitRadius: 7, damage: 40, knockback: 40, through: 0.35, cancelCooldown: 2, recover: 0.1 },
     downpour: { radius: 110, circles: 8, delay: 2.5, duration: 2, tick: 0.2, damage: 240, curve: 2, knockback: 0, recover: 0.3 },
-    seventh: { cast: 0.6, speed: 4200, hitRadius: 10, damage: 150, knockback: 140, trailTime: 2, trailWidth: 9, cancelCooldown: 3, recover: 0.3 }
+    seventh: { cast: 0.6, speed: 4200, hitRadius: 10, damage: 150, knockback: 140, trailTime: 2, trailWidth: 9, cancelCooldown: 3, recover: 0.3 },
+    // V0.17（皮行者；伺服器邏輯在 server/skinwalker.js）
+    mimic: { range: 260, steps: 1.6, stepSpeed: 80, shots: 3, gap: 0.25, lure: 380 },
+    shed: { radius: 90, fear: 1.5, fleeSpeed: 0.9, heal: 30, recover: 0.25 }
   };
   var KIND_NAMES = {
     dash: '衝刺', heal: '回復', buff: '強化', blast: '範圍', collapse: '坍縮', bloodnight: '血河', hurl: '投擲', empower: '武器強化', transfuse: '換血', frenzy: '狂暴', gnaw: '啃食', onslaught: '進擊',
@@ -536,7 +551,8 @@
     revelation: '衝擊波', vow: '立誓', proclaim: '神域',
     behead: '連斬', mount: '騎乘',
     kiss: '飛吻', abyss: '深淵', haze: '香霧', pride: '烙印', wrath: '砸地', envy: '奪取',
-    seeker: '追蹤', downpour: '掃射', seventh: '貫穿'
+    seeker: '追蹤', downpour: '掃射', seventh: '貫穿',
+    mimic: '學舌', shed: '撕皮', guise: '偽裝'
   };
   var KIND_COLORS = {
     dash: '#9fe8ff', heal: '#8fffb0', buff: '#f2c037', blast: '#ff8a3c', collapse: '#8c1220', bloodnight: '#c8102e', hurl: '#9fd8ff', empower: '#ff2a3c', transfuse: '#ff6b7a', frenzy: '#ff1f3d', gnaw: '#c8102e', onslaught: '#9fd8ff',
@@ -549,7 +565,8 @@
     revelation: '#ffd84a', vow: '#f2c037', proclaim: '#fff2a8',
     behead: '#9fd8ff', mount: '#5fb4ff',
     kiss: '#ff6fb5', abyss: '#c85cff', haze: '#ff8fc8', pride: '#c9a23a', wrath: '#e0182d', envy: '#1f6b4a',
-    seeker: '#5f8dff', downpour: '#e8c86a', seventh: '#9fb8ff'
+    seeker: '#5f8dff', downpour: '#e8c86a', seventh: '#9fb8ff',
+    mimic: '#c9b38a', shed: '#c8433a', guise: '#e3c4a4'
   };
   // 附屬技能（aux，按 V）的種類與預設值；被動「古老巫術」「陰影」的預設值
   var AUX_KINDS = { blink: { range: 260, minRange: 0, recover: 0.2 } };
@@ -607,9 +624,11 @@
   var CRAVING_TIER = { hpAdd: 0, attackSpeed: 1, moveAdd: 0, cooldown: 1, range: 1, damage: 1, abject: 1 };
   var CRAVING_MAX = 3;
   var ABJECT_DEF = { chance: 0.25, time: 3, damage: 15, tick: 0.5, slow: 0.25, lock: 4 };
-  var LURE = { CHARM: 1, ABJECT: 2, BOW: 4, ENVIED: 8, DESIRE_SHIFT: 4, DESIRE_MASK: 3, STAGE_SHIFT: 6, STAGE_MASK: 3, NOBLE: 256, ENVY: 512, HAZE: 1024, HEXFIRE: 2048 };      // HEXFIRE（V0.16）：身上燒著魔彈的藍黑色火焰（任何角色）
+  var LURE = { CHARM: 1, ABJECT: 2, BOW: 4, ENVIED: 8, DESIRE_SHIFT: 4, DESIRE_MASK: 3, STAGE_SHIFT: 6, STAGE_MASK: 3, NOBLE: 256, ENVY: 512, HAZE: 1024, HEXFIRE: 2048, TOPPLE: 4096, FLEE: 8192 };      // HEXFIRE（V0.16）：身上燒著魔彈的藍黑色火焰（任何角色）
   // V0.16：被動「契約漏洞」這一類（pact）的預設值
   var PACT_DEF = { shots: 6, turn: 0.3, turnSpeed: 560 };
+  // V0.17：穿上皮（guise，按 X）的預設值
+  var GUISE_DEF = { duration: 20, don: 0.5, donMoveMult: 0.5 };
   var KIND_HOLD = { collapse: true };      // 這幾種是「按住瞄準、放開施放」
   var DEATHS = { fog: { radius: 52, duration: 5, dps: 40, tick: 0.25 } };
   var DEATH_COLORS = { fog: '#0c0b12' };
@@ -2264,6 +2283,66 @@
       recover: 0.3
     }]
   });
+  /*
+   * ================================================================== 皮行者（V0.17，測試用角色，test: true）
+   * 近戰、偽裝。使用者指定的：生命 110、移速 +10%、骨爪的傷害與間隔、剝皮、X 穿上（最多 20 秒、攻擊或受傷就露餡、走路沒有腳步聲）、三個技能的效果與數字；
+   * 其餘（製作端定的）列在 CHANGELOG.md 的 V0.17 最後。先做成測試角色，轉正式：把 test: true 拿掉，server/bots.js 的 TEST_ARCHETYPES 併進 ARCHETYPES。
+   * 偽裝、剝皮、學舌、撕皮的伺服器邏輯在 server/skinwalker.js。
+   */
+  CHARACTERS.push({
+    id: 'skinwalker', name: '皮行者', en: 'Skinwalker', test: true,
+    desc: '測試用角色。披著不合身人皮的瘦長身影，關節反折，手臂過長。殺死一個人，就能剝下他的皮、頂著他的臉走進人群——只有一件事學不會：走路的腳步聲。',
+    stats: { hp: 110, speed: 88 },                       // 生命 110；移速 = 80 × 1.1
+    weapons: ['boneclaw'],                               // 骨爪（數值在 shared/weapons.js）
+    look: {
+      head: 'skinwalker', tall: true,
+      skin: '#c9a88c', hair: '#5a4a44',                  // 披在身上的皮；皮上殘留的頭髮
+      coat: '#7a2f2c', boots: '#2a1a1c',                 // 皮底下的肉；手腳末端的暗色
+      accent: '#e8dcc0', trim: '#4a3a34',                // 骨爪、露出的骨頭；縫線
+      glow: '#ffd9a0'                                    // 皮的眼洞裡透出的光
+    },
+    // 被動「剝皮」
+    flay: {
+      name: '剝皮', en: 'Flay', color: '#e3c4a4',
+      desc: '擊殺玩家（電腦對手也算）後得到他的皮，最多存一張：新的會蓋掉舊的，留到自己死亡。按 X 穿上。'
+    },
+    // X：「穿上」
+    guise: {
+      name: '穿上', en: 'Wear', color: '#e3c4a4',
+      desc: '穿上剝來的皮：變成那個人的外觀、名字、武器和走路的速度，最多 20 秒。攻擊、丟投擲物、受傷或被控制就露餡，皮也沒了。再按一次 X 自己脫下，剩下的秒數會留著。破綻：走路沒有腳步聲。',
+      duration: 20,             // 最多穿 20 秒
+      don: 0.5,                 // 穿上要 0.5 秒（被打斷皮還在）
+      donMoveMult: 0.5,
+      cooldown: 1               // 脫下之後 1 秒才能再穿
+    },
+    skills: [{
+      // Q：「學舌」
+      kind: 'mimic', name: '學舌', en: 'Mimicry', color: '#c9b38a',
+      desc: '在準心的位置（最遠 260 px）發出假的腳步聲和槍聲，聽起來和真的一模一樣。偽裝中也能用，不會露餡。',
+      cooldown: 8,
+      range: 260,               // 最遠多遠（隔著牆也可以）
+      steps: 1.6,               // 腳步聲走 1.6 秒
+      stepSpeed: 80,            // 假裝成一般人走路的速度
+      gap: 0.25,                // 停下來 0.25 秒之後
+      shots: 3,                 // 開三槍
+      lure: 380                 // 這麼近的電腦對手會被引過去看
+    }, {
+      // E：「四足奔行」
+      kind: 'dash', name: '四足奔行', en: 'On All Fours', color: '#e8dcc0', quad: true, topple: true,
+      desc: '趴下來用四肢朝準心方向狂奔，撞到的第一個人被撲倒 0.5 秒。穿著皮時會露餡。',
+      cooldown: 9,
+      speed: 400, distance: 150, // 一般人衝刺是每秒 124
+      damage: 15, hitRadius: 13, knockback: 60,
+      stun: 0.5,                // 撲倒 0.5 秒
+      recover: 0.1
+    }, {
+      // C：「撕皮」
+      kind: 'shed', name: '撕皮', en: 'Shed', color: '#c8433a',
+      desc: '把身上的皮（穿著或收著的都算）撕開丟掉：半徑 90 px 內的敵人恐懼 1.5 秒，不能操作、拔腿往反方向逃；自己回復 30 生命。沒有皮就放不出來。',
+      cooldown: 18,
+      radius: 90, fear: 1.5, fleeSpeed: 0.9, heal: 30, recover: 0.25
+    }]
+  });
   // ==================================================================
 
   var list = [], byId = {};
@@ -2271,7 +2350,7 @@
   var AUX_KEY = 'V', SET_KEY = 'X';         // 附屬技能的鍵、換技能組的鍵（V0.8）
   var ULT_KEY = 'R';                        // 終結技的鍵（V0.8.1）
   var WEAPON_MAX = 3;                       // 一個角色最多幾把專屬武器（按 1 / 2 / 3 切換）
-  var ONE_PER_CHAR = { behead: true, hurl: true, bloodnight: true, onslaught: true, rite: true, doom: true, assault: true, vow: true, proclaim: true, haze: true, wrath: true, envy: true, seeker: true, downpour: true, seventh: true };      // 這幾種技能一個角色最多一個（狀態只有一份）
+  var ONE_PER_CHAR = { behead: true, hurl: true, bloodnight: true, onslaught: true, rite: true, doom: true, assault: true, vow: true, proclaim: true, haze: true, wrath: true, envy: true, seeker: true, downpour: true, seventh: true, mimic: true, shed: true };      // 這幾種技能一個角色最多一個（狀態只有一份）
   function num(v, d, lo, hi) { v = typeof v === 'number' && isFinite(v) ? v : d; return Math.max(lo, Math.min(hi, v)); }
   function str(v, d) { return typeof v === 'string' && v ? v : d; }
   function color(v) { return typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : null; }
@@ -2365,6 +2444,7 @@
       rider: null, headless: null, mount: null,                                   // V0.11
       charm: null, craving: null, noble: null, abject: null, stageLocks: null,    // V0.12
       pact: null,                                                                 // V0.16
+      flay: null, guise: null,                                                    // V0.17
       weapons: weapons,
       weapon: weapons[0] || null,          // 第一把（進場時拿在手上；'hurl' 擲出去的就是它）
       skills: [null, null, null],          // Q / E / C；角色自己的技能是物件（kind 見上面），沿用 weapons.js 的技能是 { kind: 'weapon', ref }
@@ -2683,6 +2763,9 @@
         turn: num(pct.turn, PACT_DEF.turn, 0, 10), turnSpeed: num(pct.turnSpeed, PACT_DEF.turnSpeed, 60, 5000)
       };
     }
+    // V0.17（皮行者這一類）：被動 flay（剝皮）
+    var fly = raw.flay;
+    if (fly && typeof fly === 'object') c.flay = { name: str(fly.name, '剝皮'), en: str(fly.en, ''), desc: str(fly.desc, ''), color: color(fly.color) || '#e3c4a4' };
     var rs0 = raw.skills;
     if (rs0 !== undefined && rs0 !== null && !Array.isArray(rs0)) throw new Error('角色「' + raw.id + '」的 skills 要是清單（照順序放進 Q / E / C）');
     if (rs0 && rs0.length > SLOT_KEYS.length) throw new Error('角色「' + raw.id + '」的主動技能最多 ' + SLOT_KEYS.length + ' 個（Q / E / C）');
@@ -2847,6 +2930,15 @@
           out.shares = downpourShares(out);      // 每一次結算各打多少（整數，加起來剛好 = damage）
         }
         if (k.kind === 'seventh') { out.cast = Math.min(5, out.cast); out.speed = Math.max(200, out.speed); out.hitRadius = Math.max(1, out.hitRadius); out.trailTime = Math.min(60, out.trailTime); }
+        // V0.17（皮行者）
+        if (k.kind === 'mimic') {
+          out.range = Math.max(8, out.range); out.steps = Math.min(10, out.steps); out.stepSpeed = Math.max(10, Math.min(400, out.stepSpeed));
+          out.shots = Math.min(12, Math.round(out.shots)); out.gap = Math.min(5, out.gap);
+        }
+        if (k.kind === 'shed') {
+          if (!c.flay) throw new Error('角色「' + raw.id + "」的技能 'shed' 要搭配被動 flay（丟掉的是剝來的皮）");
+          out.radius = Math.max(8, out.radius); out.fear = Math.max(0.1, Math.min(30, out.fear)); out.fleeSpeed = Math.min(5, out.fleeSpeed);
+        }
         if ((k.kind === 'kiss' || k.kind === 'abyss' || k.kind === 'haze') && (out.charm > 0) && !c.charm) throw new Error('角色「' + raw.id + "」的技能 '" + k.kind + "' 會魅惑，要寫 charm（魅惑的數字）");
       } else throw new Error('角色「' + raw.id + '」的' + where + '格式不對');
       out.slot = slot; out.key = SLOT_KEYS[slot]; out.weapon = weapon || null;
@@ -2982,6 +3074,23 @@
       mo.ramRadius = Math.max(2, mo.ramRadius); mo.ramEvery = Math.max(0.1, mo.ramEvery); mo.guardBreak = Math.min(30, mo.guardBreak); mo.recoil = Math.min(5, mo.recoil);
       mo.uid = c.allSkills.length; c.allSkills.push(mo);
       c.mount = mo;
+    }
+    // 穿上皮（V0.17，按 X）：和騎乘同一種做法——uid 接在最後面，slot 是 5
+    var gz = raw.guise;
+    if (gz && typeof gz === 'object') {
+      if (c.sets || c.mount) throw new Error('角色「' + raw.id + '」的 guise 不能和 sets、mount 一起用（都是按 X）');
+      if (!c.flay) throw new Error('角色「' + raw.id + '」的 guise 要搭配被動 flay（穿的是剝來的皮）');
+      var go = {
+        kind: 'guise', kindName: KIND_NAMES.guise, hold: false, guise: true,
+        name: str(gz.name, KIND_NAMES.guise), en: str(gz.en, ''), desc: str(gz.desc, ''),
+        cooldown: num(gz.cooldown, 1, 0, 600), color: color(gz.color) || KIND_COLORS.guise,
+        icon: Array.isArray(gz.icon) && gz.icon.length ? gz.icon.map(String) : null,
+        slot: 5, key: SET_KEY, weapon: null, set: -1
+      };
+      for (var gf in GUISE_DEF) if (GUISE_DEF.hasOwnProperty(gf)) go[gf] = num(gz[gf], GUISE_DEF[gf], 0, 100000);
+      go.duration = Math.max(0.5, Math.min(600, go.duration)); go.don = Math.min(10, go.don); go.donMoveMult = Math.min(5, go.donMoveMult);
+      go.uid = c.allSkills.length; c.allSkills.push(go);
+      c.guise = go;
     }
     c.allSkills.forEach(function (k) { if (k && k.cdUid === undefined) k.cdUid = k.uid; });
     // 被動「保存神域的宣告」這一類（V0.10.1）：要等技能都整理好才知道自動施放的是哪一招
@@ -3272,18 +3381,34 @@
   function lureBits(o) {
     return (o.charm ? LURE.CHARM : 0) | (o.abject ? LURE.ABJECT : 0) | (o.bow ? LURE.BOW : 0) | (o.envied ? LURE.ENVIED : 0) |
       (Math.max(0, Math.min(LURE.DESIRE_MASK, o.desire | 0)) << LURE.DESIRE_SHIFT) | (Math.max(0, Math.min(LURE.STAGE_MASK, o.stage | 0)) << LURE.STAGE_SHIFT) |
-      (o.noble ? LURE.NOBLE : 0) | (o.envy ? LURE.ENVY : 0) | (o.haze ? LURE.HAZE : 0) | (o.hexfire ? LURE.HEXFIRE : 0);
+      (o.noble ? LURE.NOBLE : 0) | (o.envy ? LURE.ENVY : 0) | (o.haze ? LURE.HAZE : 0) | (o.hexfire ? LURE.HEXFIRE : 0) |
+      (o.topple ? LURE.TOPPLE : 0) | (o.flee ? LURE.FLEE : 0);      // V0.17：被撲倒、被嚇得逃跑（任何角色）
   }
   function lureOf(bits) {
     bits = bits || 0;
     return {
       charm: !!(bits & LURE.CHARM), abject: !!(bits & LURE.ABJECT), bow: !!(bits & LURE.BOW), envied: !!(bits & LURE.ENVIED),
       desire: (bits >> LURE.DESIRE_SHIFT) & LURE.DESIRE_MASK, stage: (bits >> LURE.STAGE_SHIFT) & LURE.STAGE_MASK,
-      noble: !!(bits & LURE.NOBLE), envy: !!(bits & LURE.ENVY), haze: !!(bits & LURE.HAZE), hexfire: !!(bits & LURE.HEXFIRE)
+      noble: !!(bits & LURE.NOBLE), envy: !!(bits & LURE.ENVY), haze: !!(bits & LURE.HAZE), hexfire: !!(bits & LURE.HEXFIRE),
+      topple: !!(bits & LURE.TOPPLE), flee: !!(bits & LURE.FLEE)
     };
   }
 
+  /*
+   * V0.17（皮行者這一類）：剝下來的皮要留住哪些「看得出來的樣子」。
+   *   skinBits(c, bits)   死掉那一刻的角色狀態 → 只留成長、層數、第幾套技能組這種長期的（正在做的事、別人加的減益都不留）
+   *   skinLure(bits)      同一件事，快照 sx 清單的位元：只留魅魔的階段
+   */
+  function skinBits(c, bits) {
+    bits = bits || 0;
+    if (c && c.passive) return bits & 15;                                  // 血之歡喜：只留增益
+    return bits & ((HUNGER_MAX << HUNGER_SHIFT) | (1 << SET_SHIFT) | (c && c.shade ? SHADE_BIT : 0) | (c && c.harvest ? HARVEST_MASK << HARVEST_SHIFT : 0) |
+      (c && c.domain ? DOMAIN_MAX << DOMAIN_SHIFT : 0) | (c && c.oath ? OATH_MAX << OATH_SHIFT : 0) | (c && c.relic ? RELIC_MAX << RELIC_SHIFT : 0));
+  }
+  function skinLure(bits) { return (bits || 0) & ((LURE.STAGE_MASK << LURE.STAGE_SHIFT) | LURE.NOBLE); }
+
   return {
+    skinBits: skinBits, skinLure: skinLure,      // V0.17
     list: list, byId: byId, defaultId: DEFAULT_ID, baseId: 'default', base: BASE_STATS, baseLook: BASE_LOOK,
     kinds: KINDS, kindNames: KIND_NAMES, tierMax: TIER_MAX, slotKeys: SLOT_KEYS, weaponMax: WEAPON_MAX,
     has: has, get: get, at: at, mods: mods,

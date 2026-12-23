@@ -48,18 +48,18 @@ const LEVELS = {
     dodge: 0.3,        // 看到手榴彈會躲開的機率
     burst: [0.45, 0.45], // 全自動武器：射多久、停多久（秒）
     semiGap: 0.28,     // 半自動武器兩發之間至少多等幾秒
-    hunt: 0.5,         // 沒看到人時直接去找最近的人的機率（其餘時間隨便晃）
+    hunt: 0.5, spot: 0.04, lure: 0.9,         // 沒看到人時直接去找最近的人的機率（其餘時間隨便晃）；spot / lure（V0.17）：偽裝的人在附近走動（沒有腳步聲）時每秒看穿的機率、聽到假聲音會過去看的機率
     cover: 0           // 血少時會不會先退
   },
   normal: {
     id: 'normal', name: '普通',
     react: 0.38, aimErr: 5, turn: 0.22, lead: 0.7, viewPad: 0,
-    skillP: 0.65, throwP: 0.3, strafe: 0.7, dodge: 0.7, burst: [0.9, 0.25], semiGap: 0.1, hunt: 0.8, cover: 0.5
+    skillP: 0.65, throwP: 0.3, strafe: 0.7, dodge: 0.7, burst: [0.9, 0.25], semiGap: 0.1, hunt: 0.8, spot: 0.12, lure: 0.75, cover: 0.5
   },
   hard: {
     id: 'hard', name: '困難',
     react: 0.2, aimErr: 2.2, turn: 0.4, lead: 1, viewPad: 30,
-    skillP: 1, throwP: 0.5, strafe: 0.95, dodge: 1, burst: null, semiGap: 0, hunt: 1, cover: 1
+    skillP: 1, throwP: 0.5, strafe: 0.95, dodge: 1, burst: null, semiGap: 0, hunt: 1, spot: 0.25, lure: 0.5, cover: 1
   }
 };
 const LEVEL_IDS = ['easy', 'normal', 'hard'];
@@ -93,7 +93,8 @@ const ARCHETYPES = [
   { c: 'succubus', t: 'smoke', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } }
 ];
 // 測試用角色的配置（V0.16）：開了測試開關的單機模式才會有電腦用，每 5 名有 1 名（server/local.js）
-const TEST_ARCHETYPES = [{ c: 'marksman', t: 'frag', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } }];
+const TEST_ARCHETYPES = [{ c: 'marksman', t: 'frag', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } },
+  { c: 'skinwalker', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } }];      // V0.17
 const NAMES = ['鐵鴉', '灰狼', '赤狐', '黑熊', '夜梟', '石蜥', '鋼蠍', '野豬', '雪豹', '毒蛇', '獵鷹', '狂牛', '銀蛛', '鐵鯊', '刺蝟'];
 const NAME_PREFIX = '電腦·';
 
@@ -263,6 +264,8 @@ class Bot {
     this.tvx = 0; this.tvy = 0; this.tpx = null; this.tpy = null;
     this.alertX = 0; this.alertY = 0; this.alertUntil = -1e9; this.alertId = 0;
     this.roam = null; this.roamUntil = 0;
+    this.p.sawSkin = 0; this.spotAt = 0;                   // V0.17：看穿了哪一次偽裝（化名編號）、下一次什麼時候再看一次
+    this.heard = this.room.decoyN || 0;               //        聽過的最後一個假聲音
     this.err = 0; this.errGoal = 0; this.errAt = 0;
     this.stuckX = this.p.x; this.stuckY = this.p.y; this.stuckAt = 0; this.unstickUntil = 0; this.unstickDir = 0;
     this.strafeDir = this.rnd() < 0.5 ? 1 : -1; this.strafeUntil = 0; this.standUntil = 0;
@@ -299,7 +302,7 @@ class Bot {
   // ---------------------------------------------------------------- 感知
   canSee(q, now) {
     const p = this.p, room = this.room;
-    if (!q.alive || q === p || q.gone || room.ally(p, q)) return false;      // 隊友（V0.9 喪屍模式：真人和電腦對手同一隊）不是目標
+    if (!q.alive || q === p || q.gone || room.ally(p, q) || (q.wr && p.sawSkin !== q.wr.alias)) return false;      // V0.17：偽裝中的人，看穿以前不當成對手；隊友（V0.9 喪屍模式：真人和電腦對手同一隊）不是目標
     const dx = q.x - p.x, dy = q.y - p.y;
     if (p.flashUntil > now) {                                         // 被閃到：只看得到很近的人
       const hd = THROWABLES.flash.hideDist;
@@ -318,7 +321,29 @@ class Bot {
     return true;
   }
 
+  /*
+   * V0.17（皮行者）：電腦對手會被騙，也看得出破綻。偽裝的人在 140 px 內、看得到、而且正在走動（沒有腳步聲）的時候，每秒照難度的 spot 擲一次；
+   * 聽到假的腳步聲和槍聲：手上沒有目標的話，照難度的 lure 決定要不要過去看
+   */
+  suspect(now) {
+    const p = this.p, room = this.room;
+    if (now >= this.spotAt) {
+      this.spotAt = now + 1;
+      for (const q of room.players.values()) {
+        if (!q.wr || q === p || !q.moving || p.sawSkin === q.wr.alias || room.ally(p, q)) continue;
+        if (Math.hypot(q.x - p.x, q.y - p.y) < 140 && room.map.lineOfSight(p.x, p.y, q.x, q.y) && this.rnd() < this.L.spot) { p.sawSkin = q.wr.alias; break; }
+      }
+    }
+    for (const d of room.decoys) {
+      if (d.id <= this.heard) continue;
+      this.heard = d.id;
+      if (d.o === p.id || this.target || Math.hypot(d.x - p.x, d.y - p.y) > d.r || this.rnd() >= this.L.lure) continue;
+      this.alertX = d.x; this.alertY = d.y; this.alertUntil = now + 4; this.alertId = 0;
+    }
+  }
+
   perceive(now) {
+    this.suspect(now);
     const p = this.p;
     const vis = [];
     for (const q of this.room.players.values()) if (this.canSee(q, now)) vis.push(q);      // canSee 不算隊友（V0.9 喪屍模式）
@@ -424,6 +449,7 @@ class Bot {
       bits |= r.bits; move = r.move; sprint = r.sprint;
     } else {
       const goal = this.pickGoal(now);
+      if (this.wantSkin(null, 0)) bits |= IN.SWAP;         // V0.17：沒人看到的時候把皮穿上
       move = goal;
       sprint = !!goal && !goal.slow;
       // 沒有目標時：面向移動方向；剛被打就看向攻擊方向
@@ -454,6 +480,13 @@ class Bot {
     const aim = this.aim + clamp(d, -turn, turn);
 
     this.send(bits, aim);
+  }
+
+  // V0.17：現在該不該按 X 穿上剝來的皮（沒有對手，或對手還在 130 px 外）
+  wantSkin(q, dist) {
+    const p = this.p, k = p.chr.guise, now = this.room.time;
+    return !!k && this.room.mode.skills !== false && !!p.skin && !p.wr && !p.don && !(this.prevBits & IN.SWAP) && !p.swing && !p.fear && !p.mute && !p.nl &&
+      now >= p.lockUntil && now >= p.stunUntil && now >= p.ccd[k.cdUid] && (!q || dist > 130);
   }
 
   // ---------------------------------------------------------------- 交戰
@@ -532,6 +565,8 @@ class Bot {
       this.skillOk = false; this.stats.skills++;
       return { bits: bits | IN.SWAP, move: { x: q.x, y: q.y }, sprint: false };
     }
+    // V0.17：剝來的皮——對手還遠就穿上，走到爪子打得到再出手
+    if (skills && this.wantSkin(q, dist)) return { bits: bits | IN.SWAP, move: null, sprint: false };
     // V0.12：第二套要被動 craving 升到解鎖的那一階才換得過去（魅魔的第二階段）；還鎖著就不按
     if (skills && p.chr.sets && now >= this.swapAt && (p.gi || W.CHARACTERS.setOpen(p.chr, p.cvS))) {
       const first = this.swapAt === 0;
@@ -675,6 +710,9 @@ class Bot {
         return dist <= k.range + k.radius * 0.5 ? { move: null } : null;
       case 'dash':                                        // 有傷害的衝刺：對準了、路上沒牆；純位移的衝刺不用
         return k.damage > 0 && dist >= 30 && dist <= k.distance - 8 && aimErr < 0.12 && clear() ? { move: null } : null;
+      // V0.17（皮行者）：學舌——對手還遠的時候把聲音放在他背後那一邊；撕皮——貼身、受傷了，而且手上有皮
+      case 'mimic': return dist > 90 && dist < k.range - 20 && aimErr < 0.4 ? { move: { x: q.x, y: q.y } } : null;
+      case 'shed': return p.skin && !p.wr && dist < k.radius * 0.8 && p.hp <= p.maxHp - k.heal ? { move: null } : null;
       case 'heal': return p.hp < p.maxHp * 0.5 ? { move: null } : null;
       case 'buff': return dist < 160 ? { move: { x: q.x, y: q.y } } : null;
       case 'blast': return dist <= k.radius * 0.8 && room.map.lineOfSight(p.x, p.y, q.x, q.y) ? { move: null } : null;
@@ -838,7 +876,7 @@ class Bot {
       let best = null, bestD = Infinity;
       if (this.rnd() < this.L.hunt) {
         for (const q of room.players.values()) {
-          if (q === p || !q.alive || q.gone || room.ally(p, q)) continue;
+          if (q === p || !q.alive || q.gone || room.ally(p, q) || (q.wr && p.sawSkin !== q.wr.alias)) continue;
           const d = Math.hypot(q.x - p.x, q.y - p.y);
           if (d < bestD) { bestD = d; best = q; }
         }

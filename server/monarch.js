@@ -53,8 +53,9 @@ function install(Room, T) {
 
   // ------------------------------------------------------------------ 共用的小工具
   // 受擊半徑（子彈）與身體半徑（近戰、抓取的距離多算這麼多）：角色資料的 stats.hitR，沒寫就是一般人的大小
-  P.hitROf = function (q) { return q.chr.stats.hitR || CFG.HIT_R; };
-  P.bodyR = function (q) { return Math.max(PR, (q.chr.stats.hitR || CFG.HIT_R) - 1); };
+  // V0.17：偽裝中的人受擊的大小照那張皮（不然子彈會從畫面上的大塊頭身上穿過去）
+  P.hitROf = function (q) { return q.wr ? q.wr.skin.hitR : q.chr.stats.hitR || CFG.HIT_R; };
+  P.bodyR = function (q) { return Math.max(PR, this.hitROf(q) - 1); };
   // 升空中（lash / pikes）：不會被擊退、暈眩、抓取、釘住
   P.aloft = function (q) { return !!q.chan && q.chan.kind !== 'torrent'; };
   // 在血繭裡（cocoon）：施放的人和被纏住的人都只有對方打得到

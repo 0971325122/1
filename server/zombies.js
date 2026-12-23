@@ -306,7 +306,7 @@ class Horde {
   updateField(now) {
     if (this.field && now - this.fieldAt < FIELD_EVERY) return;
     const map = this.room.map, f = fieldOf(map), src = [];
-    for (const p of this.room.players.values()) if (!p.zb && p.alive && !p.gone) src.push(p);
+    for (const p of this.room.players.values()) if (!p.zb && p.alive && !p.gone && !p.wr) src.push(p);      // V0.17：披著皮的人不在喪屍眼裡
     f.build(src);
     this.field = f; this.fieldAt = now;
   }
@@ -316,11 +316,11 @@ class Horde {
     const room = this.room, f = this.field;
     if (node >= 0 && f && f.dist[node] < Infinity) {
       const q = room.byId.get(f.src[node]);
-      if (q && q.alive && !q.zb) return q;
+      if (q && q.alive && !q.zb && !q.wr) return q;
     }
     let best = null, bd = Infinity;
     for (const q of room.players.values()) {
-      if (q.zb || !q.alive || q.gone) continue;
+      if (q.zb || !q.alive || q.gone || q.wr) continue;
       const d = (q.x - z.x) ** 2 + (q.y - z.y) ** 2;
       if (d < bd) { bd = d; best = q; }
     }

@@ -90,15 +90,16 @@ function install(Room, T) {
 
   // 快照 sx 清單裡這個人的狀態位元（0 = 不用列）
   P.lureBits = function (p) {
-    if (!(p.cvS || p.charm || p.abj || p.bow || p.envd || p.des || p.envy || p.hz || p.hxf)) return 0;
+    if (!(p.cvS || p.charm || p.abj || p.bow || p.envd || p.des || p.envy || p.hz || p.hxf || p.topUntil)) return 0;
     return CHARS.lureBits({
-      charm: !!p.charm, abject: !!p.abj, bow: !!p.bow, envied: !!p.envd, desire: p.des ? p.des.n : 0,
+      topple: this.time < p.topUntil, flee: !!p.charm && !!p.charm.flee,      // V0.17（server/skinwalker.js）
+      charm: !!p.charm && !p.charm.flee, abject: !!p.abj, bow: !!p.bow, envied: !!p.envd, desire: p.des ? p.des.n : 0,
       stage: p.cvS, noble: CHARS.nobleOn(p.chr, p.cvS), envy: !!p.envy, haze: !!p.hz, hexfire: !!p.hxf      // hexfire：V0.16 魔彈的火（server/marksman.js）
     });
   };
 
   // 移動速度：加速的部分（craving 的階段、奪取的加成）；減速的部分接在 room.js 的 slowOf
-  P.lureMove = function (p) { return (p.cvS ? this.lureMods(p).moveMult : 1) * (p.envy ? 1 + p.envy.boost : 1); };
+  P.lureMove = function (p) { return (p.cvS ? this.lureMods(p).moveMult : 1) * (p.envy ? 1 + p.envy.boost : 1) * this.skinMove(p); };      // skinMove：V0.17 穿著別人的皮就用他的速度走
   P.lureSlow = function (p, now) {
     return (p.abj && now < p.abj.until ? 1 - p.abj.slow : 1) * (p.pitS && now < p.pitS.until ? 1 - p.pitS.slow : 1) * (p.envd && now < p.envd.until ? 1 - p.envd.weaken : 1);
   };
@@ -182,18 +183,19 @@ function install(Room, T) {
   P.endCharm = function (p, now) {
     const c = p.charm;
     if (!c) return;
-    p.charm = null; p.charmFree = now + c.immune; p.moving = false;
+    p.charm = null; p.charmFree = Math.max(p.charmFree, now + c.immune); p.moving = false;
     this.events.push(['chx', p.id]);
   };
   // 每個 tick：時間到、魅惑他的人不在了就結束；不然往那個人走過去
   P.tickCharm = function (p, now) {
-    const c = p.charm, o = ownerOf(this, c.by, c.bysid);
+    const c = p.charm, o = c.flee ? { x: c.fx, y: c.fy, alive: true } : ownerOf(this, c.by, c.bysid);      // V0.17：恐懼（flee）——從撕皮的那個位置往外逃
     if (now >= c.until - EPS || !o || !o.alive) { this.endCharm(p, now); return; }
-    const dx = o.x - p.x, dy = o.y - p.y, d = Math.hypot(dx, dy);
+    let dx = o.x - p.x, dy = o.y - p.y, d = Math.hypot(dx, dy);
+    if (c.flee) { if (d > 0.5) { dx = -dx; dy = -dy; } else { dx = -Math.cos(p.aim); dy = -Math.sin(p.aim); d = 1; } }
     if (d > 0.5) p.aim = Math.atan2(dy, dx);
     p.moving = false; p.sprinting = false;
-    if (p.grabbedBy || p.nl || now < p.stunUntil || d <= c.stop) return;
-    const sp = Math.min(d - c.stop, CFG.BASE_SPEED * p.eq.moveMult * c.speed * this.slowOf(p) * DT);
+    if (p.grabbedBy || p.nl || now < p.stunUntil || (d <= c.stop && !c.flee)) return;
+    const sp = Math.min(c.flee ? 1e9 : d - c.stop, CFG.BASE_SPEED * p.eq.moveMult * c.speed * this.slowOf(p) * DT);
     if (sp <= 0) return;
     const mx = dx / d * sp, my = dy / d * sp;
     const s = p.eq.phase ? this.map.movePhase(p.x, p.y, mx, my, PR) : this.map.moveCircle(p.x, p.y, mx, my, PR);
@@ -506,7 +508,7 @@ function install(Room, T) {
   P.lureMe = function (p, me, now) {
     const C = p.chr.craving;
     if (C) me.cv = [p.cvS, p.cvK, CHARS.cravingNext(C, p.cvK)];
-    if (p.charm) me.cz = [Math.max(0, r2(p.charm.until - now)), p.charm.by];
+    if (p.charm && !p.charm.flee) me.cz = [Math.max(0, r2(p.charm.until - now)), p.charm.by];
     if (p.abj) me.aj = Math.max(0, r2(p.abj.until - now));
     if (p.bow) me.bw = Math.max(0, r2(p.bow.until - now));
     if (p.envd) me.ed = Math.max(0, r2(p.envd.until - now));

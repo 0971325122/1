@@ -98,7 +98,7 @@ class Brood {
     }
     if (h.foeAt < 0 || now - h.foeAt >= FIELD_EVERY) {
       const src = [];
-      for (const q of room.players.values()) if (q.alive && !q.gone && !q.air && q !== owner && !room.ally(owner, q)) src.push(q);
+      for (const q of room.players.values()) if (q.alive && !q.gone && !q.air && q !== owner && !q.wr && !room.ally(owner, q)) src.push(q);
       h.foe.build(src); h.foeAt = now;
     }
     return h;
@@ -110,7 +110,7 @@ class Brood {
     let t = null;
     if (node >= 0 && h.foe.dist[node] * CELL <= LEASH) {
       t = room.byId.get(h.foe.src[node]);
-      if (t && (!t.alive || t.air || t.gone || room.ally(z, t))) t = null;
+      if (t && (!t.alive || t.air || t.gone || t.wr || room.ally(z, t))) t = null;
     }
     if (t) {
       h.field = h.foe;

@@ -74,6 +74,7 @@ const { Story } = require('./story.js');            // V0.13：劇本模式（�
 const { Brood } = require('./brood.js');
 const Monarch = require('./monarch.js');           // V0.9.4：測試用角色「血宴君王」的機制（檔案最後 install 到 Room.prototype 上）
 const Hex = require('./marksman.js');              // V0.16：角色「魔彈射手」的機制（瞄準與法陣、契約、三種技能；檔案最後 install 到 Room.prototype）
+const Skin = require('./skinwalker.js');         // V0.17
 const Lure = require('./succubus.js');             // V0.12：角色「魅魔」的機制（貪求的階段、魅惑、六種技能；檔案最後 install 到 Room.prototype）
 const Rider = require('./dullahan.js');           // V0.11：角色「杜拉罕」的機制（騎乘、衝撞、連斬；檔案最後 install 到 Room.prototype）
 const Brand = require('./brandmgr.js');            // V0.9.5：測試用角色「品牌經理」的機制（檔案最後 install 到 Room.prototype 上）
@@ -178,6 +179,7 @@ class Room {
     this.shocks = []; this.fields = [];      // V0.10.1：啟示的衝擊波、留在場上的神域（保存神域的宣告）
     // V0.12（server/succubus.js）：kisses 飛行中的飛吻、pits 場上的深淵；abjRoll 測試用（'always' / 'off'：卑賤之物的機率）
     this.kisses = []; this.pits = []; this.nextKiss = 1; this.nextPit = 1; this.abjRoll = null;
+    this.decoys = [];                                     // V0.17：學舌放出去的假聲音（給電腦對手聽）
     // V0.16（server/marksman.js）：bolts 飛行中的魔彈、pours 傾洩魔彈的範圍、trails 第七發魔彈留在彈道上的火
     this.bolts = []; this.pours = []; this.trails = []; this.nextBolt = 1; this.nextPour = 1;
 
@@ -415,6 +417,9 @@ class Room {
       cvK: 0, cvS: 0, charm: null, charmFree: 0, abj: null, abjAt: 0, bow: null, envd: null, envy: null, hz: null, des: null, pitS: null,
       // V0.16（魔彈射手；邏輯在 server/marksman.js）：mz 瞄準中、mc 凝聚技能的法陣中、md 第七發掉頭等著被射死、pt 契約（抽到誰、射了幾發）、hxf 身上燒著魔彈的火
       mz: null, mc: null, md: null, pt: null, hxf: null,
+      // V0.17（皮行者；邏輯在 server/skinwalker.js）：skin 剝來的皮、don 正在穿、wr 穿著 { skin, until, alias }、topUntil 被撲倒在地上到什麼時候（任何角色）
+      // sawSkin 電腦對手看穿了哪一次偽裝（化名編號）
+      skin: null, don: null, wr: null, topUntil: 0, sawSkin: 0,
       slots: null, armor: 0, thr: { id: null, n: 0 },
       // 測試指令（PA_TEST_HOOKS）才會用到：testW 指定帶哪幾把武器、testK 指定 Q / E / C 放哪些武器技能（測試保留下來的武器與技能）
       testW: null, testK: null,
@@ -492,6 +497,7 @@ class Room {
     if (p.link) this.unlink(p);
     p.sh = null; p.mk = null; p.dim = null; p.fear = null; p.wt = null;
     this.clearMonarch(p, true);                          // V0.9.4
+    this.clearSkin(p);                                   // V0.17
     this.events.push(['gone', p.id]);
     this.rosterDirty = true;
   }
@@ -540,7 +546,7 @@ class Room {
     return true;
   }
 
-  busy(p) { return p.sk !== 0 || !!p.fs || !!p.dash || !!p.grabbedBy || !!p.air || !!p.chold || !!p.hw || !!p.pn || !!p.chan || !!p.pin || !!p.seq || !!p.bh || !!p.mz || !!p.mc || !!p.md || this.time < p.landUntil; }
+  busy(p) { return p.sk !== 0 || !!p.fs || !!p.dash || !!p.grabbedBy || !!p.air || !!p.chold || !!p.hw || !!p.pn || !!p.chan || !!p.pin || !!p.seq || !!p.bh || !!p.mz || !!p.mc || !!p.md || !!p.don || this.time < p.landUntil; }
 
   /*
    * Q / E / C 三格現在的技能（V0.7 起由角色決定；V0.7.1 起有些角色的技能跟著手上的武器變。syncSkills() 算好放在 p.ks / p.cs）：
@@ -558,6 +564,7 @@ class Room {
     if (p.seq) return this.brandAct(p);                                                // V0.9.5：伸手施放、舉錘、衝鋒連錘中
     if (p.bh) return ACT.BEHEAD;                                                       // V0.11：連斬中
     if (p.mz || p.mc || p.md) return this.hexAct(p);                                   // V0.16：瞄準、前搖、凝聚技能、第七發掉頭
+    if (p.don) return ACT.DON;                                                         // V0.17：正在穿皮
     if (now < p.landUntil) return ACT.LAND;
     if (p.sk === 1) return CHARGE_ACT[p.skId] || 0;
     if (p.chold) return ACT.CHAR_HOLD;
@@ -818,6 +825,7 @@ class Room {
     this.clearRider(p);                                  // V0.11：下馬、連斬、破防清掉
     this.lureClear(p); p.charmFree = 0; p.abjAt = 0;     // V0.12：階段、魅惑、身上的狀態從頭來
     this.hexClear(p, true);                              // V0.16：契約從頭來（愛人下一個 tick 重新抽、發數歸零、技能重新鎖上），身上的火熄滅
+    this.clearSkin(p);                                   // V0.17：皮沒了
     p.seq = null; p.nl = null; p.gd = 0; p.gdb = 0; p.gdx = 0; p.ob = 0; p.pv = 0;        // V0.9.5：層數從頭來（equip 之後由 brandSpawn 給出生的那幾層）
     if (p.bf) { p.bf.n = 0; p.bf.acc = 0; p.bf.stage = 0; p.bf.force = 0; p.bf.keep = 0; p.bf.last = this.time; p.bf.dec = p.bf.rg = p.bf.dr = 0; }   // 被動的層數與飢餓計時從頭開始
     p.chainStep = -1; p.bloom = 0;
@@ -904,6 +912,7 @@ class Room {
       this.updateShocks(now); this.updateFields(now);      // V0.10.1：啟示的衝擊波、留在場上的神域
       this.updateKisses(now); this.updatePits(now);        // V0.12：飛行中的飛吻、場上的深淵
       this.updateBolts(now); this.updatePours(now); this.updateTrails(now);      // V0.16：飛行中的魔彈、傾洩魔彈、第七發魔彈留下的火
+      this.tickDecoys(now);                                // V0.17
       this.updateItems(now);
     }
     this.updateMatch(now);
@@ -923,7 +932,7 @@ class Room {
       frozen: !!p.fs || !!p.grabbedBy || !!p.dash || !!p.air || !!p.pn || !!p.pin || !!p.seq || !!p.nl || !!p.bh,      // V0.9.5：技能施放中、被釘子釘住；V0.11：連斬中
       flinch: now < p.flinchUntil ? CFG.FLINCH_MULT : 0,
       eqMove: p.eq.moveMult * (p.buff ? p.buff.moveMult : 1) * (p.pm ? p.pm.moveMult : 1) * this.slowOf(p) * p.hg.moveMult * p.zsp * (p.gd ? this.brandMods(p).move : 1) * (p.ride ? p.ride.k.moveMult : 1) * this.lureMove(p) * (this.story ? this.story.moveMult(p) : 1),      // V0.9.5：「保存神域」的移動速度；V0.11：騎乘中；V0.12：craving 的階段、奪取的加成
-      holdMove: p.chold ? p.chold.k.holdMoveMult : (p.hw ? p.hw.k.chargeMoveMult : (p.bn ? p.bn.k.moveMult : (p.chan ? p.chan.k.moveMult : 1))),
+      holdMove: p.chold ? p.chold.k.holdMoveMult : (p.hw ? p.hw.k.chargeMoveMult : (p.bn ? p.bn.k.moveMult : (p.chan ? p.chan.k.moveMult : (p.don ? p.don.k.donMoveMult : 1)))),
       rush: p.od ? p.od.k.moveMult : 0                 // 超速進擊（V0.7.2）：舉盾、盾擊都不減速，改成基礎速度 × 這個倍率
     });
   }
@@ -979,6 +988,7 @@ class Room {
     const map = this.map;
     // --- V0.12：身上的魅惑、卑賤之物、俯首、奪取到期；香霧；被魅惑的人由伺服器帶著走向對方 ---
     if (p.charm || p.abj || p.bow || p.envd || p.envy || p.hz || p.des || p.pitS) { this.tickLure(p, now); if (!p.alive) return; }
+    if (p.don || p.wr || p.topUntil) this.tickSkin(p, now, now < p.stunUntil || !!p.charm);      // V0.17：穿皮、偽裝到期或露餡
     const stunned = now < p.stunUntil || !!p.charm;      // 被魅惑（V0.12）：不能操作，下面每一段都當成被暈眩處理
     const bits = p.bits;
 
@@ -1106,7 +1116,7 @@ class Room {
       }
     }
 
-    if (stunned || p.sk !== 0 || p.chold || p.bn || p.hw || p.chan || p.mz || p.mc || p.md || now < p.lockUntil) return;      // V0.16：瞄準、凝聚中也是；按住角色技能瞄準、永恆血夜施放中、毀滅之戟蓄力中、噴血流和升空中（V0.9.4）都不能攻擊、不能丟東西
+    if (stunned || p.sk !== 0 || p.chold || p.bn || p.hw || p.chan || p.mz || p.mc || p.md || p.don || now < p.lockUntil) return;      // V0.16：瞄準、凝聚中也是；按住角色技能瞄準、永恆血夜施放中、毀滅之戟蓄力中、噴血流和升空中（V0.9.4）都不能攻擊、不能丟東西
 
     // --- 投擲物 ---
     this.tryThrow(p, now);
@@ -1149,6 +1159,7 @@ class Room {
           emp: p.emp && p.emp.k.weapon === w.id ? p.emp.k : null      // 這一下是強化過的（猩紅之爪）
         };
         p.blocking = false;
+        if (p.wr) this.exposeSkin(p, 1);                   // V0.17：一出手就露餡
         // 收尾的踏步：只有站著出手時才往前踏（邊走邊揮時移動速度完全不變，沿用 V0.1 的手感）
         if (st.lunge && !(bits & (IN.UP | IN.DOWN | IN.LEFT | IN.RIGHT))) { p.kvx += Math.cos(p.aim) * st.lunge * CFG.KNOCKBACK_DECAY; p.kvy += Math.sin(p.aim) * st.lunge * CFG.KNOCKBACK_DECAY; }
         if (p.invulnUntil > now) p.invulnUntil = now;      // 一出手就失去重生無敵
@@ -1212,6 +1223,7 @@ class Room {
     if (p.mc || p.md || (p.mz && p.mz.ph > 1)) { p.kPressT[0] = p.kPressT[1] = p.kPressT[2] = -1; return; }      // V0.16：正在畫法陣、前搖、凝聚中不能放技能（只是瞄準的話可以）
     if (p.chold) { this.updateCharHold(p, now, stunned); return; }
     if (p.hw) { this.updateHurlWind(p, now, stunned); return; }
+    if (p.don) { p.kPressT[0] = p.kPressT[1] = p.kPressT[2] = -1; p.xPressT = -1; return; }      // V0.17：正在穿皮，不能放技能
     if (p.chan) { p.kPressT[0] = p.kPressT[1] = p.kPressT[2] = -1; p.xPressT = -1; return; }      // 噴血流、升空中（V0.9.4）：不能放別的技能、不能換技能組
     this.trySwap(p, now, stunned);                       // X：換技能組（V0.8）
     if (this.tryAux(p, now, stunned)) return;            // V：附屬技能（V0.8）
@@ -1398,6 +1410,7 @@ class Room {
 
   // 打斷別人正在做的事（被抓住時用）
   interrupt(q, now) {
+    if (q.don || q.wr) this.exposeSkin(q, 3);            // V0.17：被控制就露餡
     if (q.sk === 1) this.cancelCharge(q, now);
     q.sk = 0;
     if (q.focus) this.endFocus(q, 2);
@@ -1622,6 +1635,7 @@ class Room {
           this.damage(hit, p, d.chr ? cfg.damage : FIST_SKILL_BASE * cfg.damageMult, {
             kind: 'skill', w: d.chr ? charW(d.slot) : cfg.w, dir: d.ang, kb: cfg.knockback, stun: cfg.stun, x: hit.x, y: hit.y, nocrit: true, fin: true
           });
+          if (cfg.topple && hit.alive && now < hit.stunUntil) hit.topUntil = hit.stunUntil;      // V0.17：撲倒（倒在地上，和暈眩一樣久）
           p.lockUntil = now + cfg.recover;
           if (d.chr) this.dashDone(p, d, now);
           this.events.push(d.chr ? ['cs', p.id, 2, 1, d.slot, uidOf(cfg, d.slot)] : ['fs', p.id, cfg.code, 2, hit.id, 0]);
@@ -1685,6 +1699,8 @@ class Room {
     const ev = (ph, n) => { const e = ['cs', p.id, ph, n, slot, u]; this.events.push(e); return e; };
     p.kPressT[slot] = -1;
     if (p.chr.pact && !this.pactOpen(p)) { this.events.push(['pct', p.id, 0, 0, 0]); return true; }      // V0.16：契約還沒解除，主動技能鎖著
+    if (Skin.SKIN_KINDS[k.kind]) return this.startSkinSkill(p, slot, k, now, ev);      // 皮行者的學舌、撕皮（V0.17，server/skinwalker.js）
+    if (p.wr) this.exposeSkin(p, 1);                     // V0.17：偽裝中放其他技能（四足奔行）就露餡
     if (Hex.HEX_KINDS[k.kind]) return this.startHex(p, slot, k, now, ev);    // 魔彈射手的三種技能（V0.16，server/marksman.js）
     if (LICH_KINDS[k.kind]) return this.startLich(p, slot, k, now, ev);      // 巫妖的六種技能（V0.8）
     if (CARRION_KINDS[k.kind]) return this.startCarrion(p, slot, k, now, ev);  // 食腐者之王的侵蝕風暴、即死年（V0.9.1）
@@ -2524,6 +2540,7 @@ class Room {
   trySwap(p, now, stunned) {
     if (p.xPressT < 0) return;
     const S = p.chr.sets;
+    if (!S && p.chr.guise) { this.trySkin(p, now, stunned); return; }       // V0.17：X 是穿上／脫下剝來的皮
     if (!S && p.chr.mount) { this.tryMount(p, now, stunned); return; }      // V0.11：沒有兩套技能組、會騎乘的角色——X 是上馬／下馬
     if (!S || now - p.xPressT > CFG.SKILL_BUFFER) { p.xPressT = -1; return; }
     if (stunned || now < p.setAt - EPS) return;
@@ -3234,6 +3251,7 @@ class Room {
     if (this.nextGid > 60000) this.nextGid = 1;
     this.grenades.push({ id, tid: T.id, code: T.code, o: p.id, osid: p.sid, x: o.x, y: o.y, vx: ux * T.speed * pow, vy: uy * T.speed * pow, at: now + T.fuse });
     p.acc.wu[T.id] = (p.acc.wu[T.id] || 0) + 1;
+    if (p.wr) this.exposeSkin(p, 1);                     // V0.17
     this.events.push(['th', p.id, T.code, id]);
   }
 
@@ -3588,6 +3606,7 @@ class Room {
       a.comboAt = now;
     }
     // 第 15 個（V0.8.1）：硬血甲冑吸收了多少；第 16 個（V0.9.4）：溢血護盾吸收了多少（有才送；有第 16 個的時候第 15 個一定會送）
+    if (dealt > 0 && (v.wr || v.don)) this.exposeSkin(v, 2);      // V0.17：受傷就露餡
     const he = ['hit', v.id, aid, dmg, Math.round(o.x), Math.round(o.y), r2(o.dir), o.w, res, v.hp, crit, a ? a.combo : 0, absorbed, o.fin ? 1 : 0];
     if (hbAbs > 0 || ovAbs > 0) he.push(hbAbs);
     if (ovAbs > 0) he.push(ovAbs);
@@ -3628,6 +3647,8 @@ class Room {
     if (this.story) { v.alive = false; v.hp = 0; v.respawnAt = Infinity; v.swing = null; v.moving = false; v.kvx = 0; v.kvy = 0; this.story.killed(v, a); return; }      // V0.13：倒下之後怎麼演交給劇本（不記擊殺、不重生）
     if (v.zb === 2) { if (this.brood) this.brood.crumble(v, 1); else { v.alive = false; v.hp = 0; v.respawnAt = Infinity; } return; }    // 召喚物（V0.9.1）：崩散，不算擊殺、不留屍體
     if (a && a.zb === 2) { const ow = this.byId.get(a.mo); a = ow && ow.sid === a.mos ? ow : null; }       // 召喚物打死的：算主人的
+    const skin = this.peel(a, v);                        // V0.17：被動「剝皮」——倒下那一刻的樣子（下面會把狀態清掉，所以先記）
+    this.clearSkin(v);
     v.alive = false; v.hp = 0; v.deaths++; v.acc.deaths++;
     v.respawnAt = v.zb ? Infinity : (this.boss ? this.boss.onDown(v, now) : now + this.respawnTime);      // V0.10：Boss 模式用掉全隊共用的復活次數
     if (v.bo && this.boss) this.boss.onSlain(v, a, now);
@@ -3690,6 +3711,7 @@ class Room {
       if (a.alive && a.chr.devour) this.devourKill(a, v, now);      // 擊殺者的被動：把對方吃掉
       if (a.alive && a.chr.harvest && a.chr.harvest.kill > 0) this.addHarvest(a, a.chr.harvest.kill, 2, v.x, v.y);      // 血稅（V0.9.4）：擊殺直接多幾層
       if (a.alive && a.chr.domain && a.chr.domain.kill > 0) this.brandGain(a, a.chr.domain.kill, 2);      // 擊殺者的被動 domain（V0.9.5）：多一層「保存神域」
+      if (skin) this.gainSkin(a, skin);                           // V0.17
       if (a.pt && a.alive) this.pactKill(a, v);                   // V0.16：親手殺死「愛人」——詛咒結束，解鎖主動技能
       if (a.chr.craving && o.act && !v.zb) this.lureKill(a);      // 擊殺者的被動 craving（V0.12）：用主動技能擊殺才算，喪屍、召喚物、小怪不算
     }
@@ -3897,6 +3919,12 @@ class Room {
       // ---- V0.9.4（血宴君王）：其餘的 ov / ud / ws 是以玩家為中心的事件，走最下面那一條 ----
       case 'iv': return e[1] === p.id || e[3] === p.id || this.near(p, e[4], e[5], R + 100);      // 血之冊封：君王、被處決的人、附近的人
       case 'hv': return e[1] === p.id || this.near(p, e[3], e[4], R);                              // 血稅：收割的位置附近
+      case 'wr':                                          // V0.17：不能穿、得到皮、學舌只通知本人；穿好了只通知本人和隊友；開始穿、脫下、露餡附近的人看得到
+        if (e[1] === p.id) return true;
+        if (e[2] === 0 || e[2] === 5 || e[2] === 7) return false;
+        { const wq = this.byId.get(e[1]); if (e[2] === 2 && (!wq || !this.ally(p, wq))) return false; }
+        return this.near(p, e[3], e[4], R);
+      case 'mi': return this.near(p, e[2], e[3], R) || this.near(p, e[4], e[5], R);
       case 'fl': return e[1] === p.id;                    // 閃光只通知本人
       case 'fy': {                                        // 角色的飛行：飛不起來（階段 0）只通知本人，起飛和落地附近的人都看得到
         if (e[1] === p.id) return true;
@@ -4025,6 +4053,7 @@ class Room {
     let sx = null;
     for (const q of pl) { const lb = this.lureBits(q); if (lb) (sx || (sx = [])).push([q.id, lb]); }
     const ab = this.pits.length ? this.pitList(now) : null;
+    const anyMask = pl.some(q => q.wr);                    // V0.17：場上有沒有人在偽裝
     const lovers = this.pactLovers(), hex = {}; this.hexLists(hex, now);      // V0.16：誰是別人的愛人（只告訴他本人）；場上的法陣、魔彈、傾洩魔彈
 
     for (const p of pl) {
@@ -4162,6 +4191,8 @@ class Room {
       if (hex.hp) msg.hp = hex.hp;
       if (sx) msg.sx = sx;
       if (ab) msg.ab = ab;
+      this.skinMe(p, msg.me, now);                                // V0.17：wr / fl
+      if (anyMask) this.maskFor(p, msg);                          // V0.17：偽裝中的人換成化名——一定要是送出前的最後一步
       p.socket.emit('s', msg);
     }
   }
@@ -4259,6 +4290,8 @@ class Room {
       case 'ride': case 'gbreak': this.debugRider(p, d); break;
       // ---- V0.12（魅魔）：lure，說明在 server/succubus.js 的 debugLure ----
       case 'lure': this.debugLure(p, d); break;
+      // ---- V0.17（皮行者）：skin / flee，說明在 server/skinwalker.js 的 debugSkin ----
+      case 'skin': case 'flee': this.debugSkin(p, d); break;
       // ---- V0.16（魔彈射手）：pact / hexfire / hexload，說明在 server/marksman.js 的 debugHex ----
       case 'pact': case 'hexfire': case 'hexload': this.debugHex(p, d); break;
       case 'armor': if (Number.isFinite(d.v)) p.armor = d.v; break;
@@ -4302,7 +4335,7 @@ class Room {
         this.brandClear(p); this.brandSpawn(p);           // V0.9.5：自己放的釘雨、衝擊波、釘子收掉；兩個被動回到剛出生的層數
         this.clearRider(p);                               // V0.11：下馬、連斬、破防
         this.lureReset(p);                                // V0.12：自己的飛吻、深淵、香霧收掉；階段回到剛出生、身上的魅惑等狀態清掉
-        this.hexClear(p, true); this.hexSweep(p);         // V0.16：自己的魔彈、傾洩魔彈、彈道上的火收掉；契約重新抽、身上的火熄滅
+        this.hexClear(p, true); this.hexSweep(p); this.clearSkin(p);         // V0.17；V0.16：自己的魔彈、傾洩魔彈、彈道上的火收掉；契約重新抽、身上的火熄滅
         if (this.brood) for (const z of this.brood.pool) if (z.alive && z.mo === p.id) this.brood.crumble(z, 0);
         if (p.gi) { p.gi = 0; this.syncSkills(p); }
         p.sh = p.chr.shade && p.alive ? this.newShade(p) : null;
@@ -4455,7 +4488,9 @@ class Room {
       // V0.12（魅魔）：cvK、cvS、charm、abj、bow、envd、envy、hz、des、kisses、pits
       ...this.debugLureState(p),
       // V0.16（魔彈射手）：mz、mc、md、pt、hxf、reload、bolts、pours、trails
-      ...this.debugHexState(p)
+      ...this.debugHexState(p),
+      // V0.17（皮行者）：skin、wr、don、top、flee、decoys
+      ...this.debugSkinState(p)
     };
   }
 }
@@ -4468,6 +4503,8 @@ Brand.install(Room, { EPS, DASH_STEP, angDiff, normAngle, r1, r2, uidOf, cdKey, 
 Rider.install(Room, { EPS, r1, r2, uidOf, skillW, charW });
 // V0.12：把 server/succubus.js 的函式加到 Room.prototype 上（魅魔這一類角色的階段、魅惑、六種技能）
 Lure.install(Room, { EPS, r1, r2, uidOf, cdKey, skillW });
+// V0.17：把 server/skinwalker.js 的函式加到 Room.prototype 上（皮行者這一類角色的剝皮、偽裝、學舌、撕皮）
+Skin.install(Room, { EPS, r1, r2, uidOf, cdKey });
 // V0.16：把 server/marksman.js 的函式加到 Room.prototype 上（魔彈射手這一類角色的瞄準、契約、三種技能）
 Hex.install(Room, { EPS, r1, r2, uidOf, cdKey, skillW, normAngle, angDiff });
 

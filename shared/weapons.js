@@ -50,6 +50,7 @@
  *   62    暴食的渴望：魅魔的第二把（V0.12；被動 craving 升到解鎖的那一階才能用）——射出一張長滿利齒的巨口（maw），命中回復生命（hitHeal），不耗彈藥
  *   63    魔彈：角色「魔彈射手」的專屬武器（charOnly；V0.16）——左鍵進入瞄準、在目標處畫法陣射出去（circle）
  *   64    魔彈之火（V0.16，被動 pierce 的 burn*）、65 反噬的魔彈（V0.16，被動 pact：第七發射死自己）——只當作事件代號
+ *   66    骨爪：測試用角色「皮行者」的專屬近戰武器（charOnly；V0.17）——從過長的手臂末端長出來的骨頭，動作畫在角色圖裡（body）
  * （V0.16 的程式一律用 id 找：weaponConfig.index.magicbullet、hexfireW、recoilW）
  * （V0.12 的程式也一律用 id 找：weaponConfig.index.tailwhip / gluttony；合併時代號往後挪不用改別的地方）
  * 技能代號的 ofKind（V0.8.1）：這個代號固定是哪一種角色技能（擊殺訊息、特效照它找技能，不看格子）
@@ -451,7 +452,16 @@
     // 64：魔彈的藍黑色火焰（被動 pierce 的 burnDamage）燒的傷害與擊殺
     { id: 'hexfire', name: '魔彈之火', type: 'skill', skill: 'hexfire' },
     // 65：第七發掉頭射死自己（被動 pact）
-    { id: 'recoil_bullet', name: '反噬的魔彈', type: 'skill', skill: 'recoilbullet' }
+    { id: 'recoil_bullet', name: '反噬的魔彈', type: 'skill', skill: 'recoilbullet' },
+    // ------------------------------------------------------------ 66：骨爪（V0.17）——角色「皮行者」的專屬武器。
+    // 使用者指定：傷害 18、0.45 秒一下。攻擊距離、角度、擊退、連段是製作端定的（手臂過長，所以比利爪遠）。
+    {
+      id: 'boneclaw', name: '骨爪', type: 'melee', key: 0, charOnly: 'skinwalker', body: true, trait: '皮行者專屬・過長的手臂・第三下撲抓',
+      damage: 18, range: 26, arc: 110, cooldown: 0.45, windup: 0.1, active: 0.08,
+      knockback: 60, stun: 0, moveMult: 1.0, swingMoveMult: 0.9,
+      arcColor: '#e8dcc0', arcColor2: '#c8433a',
+      chain: [{}, {}, { lunge: 8, kb: 2, arc: 80, fin: true }]
+    }
   ];
   var WIDX = {};
   WEAPONS.forEach(function (w, i) { w.idx = i; WIDX[w.id] = i; });
@@ -634,6 +644,8 @@
     HEXCAST: 43,       // 法陣畫好了，前搖中
     HEXSKILL: 44,      // 凝聚技能的法陣中（kind: 'seeker' / 'seventh'）
     HEXDOOM: 45,       // 第七發掉頭飛回來，等著被射死
+    // ---- V0.17（皮行者）----
+    DON: 46,           // 正在把皮穿上（可以慢慢走，不能攻擊）
     BAT: 14,           // 角色的飛行（紅翼蝠王）：飛行途中位置由伺服器決定，打不到也抓不到
     AIR: 4,            // 全員——處刑！的滯空
     DRAGON: 5,         // 炎龍貫拳衝出去
@@ -870,7 +882,8 @@
       if (s.act === ACT.BEHEAD) return { mult: 0, canSprint: false };                                                       // V0.11：連斬中不能自己走
       if (s.act >= ACT.HEXAIM && s.act <= ACT.HEXDOOM) return { mult: 0, canSprint: false };                                // V0.16：瞄準、前搖、凝聚技能、第七發掉頭
       if (s.act === ACT.WRATH || s.act === ACT.LURE) return { mult: 0, canSprint: false };                                  // V0.12：躍起俯衝中、被魅惑（位置由伺服器決定）
-      if (ACT_CHARGE[s.act]) { m *= ACT_CHARGE[s.act].chargeMoveMult; sprint = false; }
+      if (s.act === ACT.DON) { m *= s.holdMove || 1; sprint = false; }                                                      // V0.17：正在穿皮（倍率是 guise 的 donMoveMult）
+      else if (ACT_CHARGE[s.act]) { m *= ACT_CHARGE[s.act].chargeMoveMult; sprint = false; }
       else if (s.act === ACT.FOCUS) { m *= SKILLS.headshot.moveMult; sprint = false; }
       else if (s.act === ACT.CHAR_HOLD) { m *= s.holdMove || 1; sprint = false; }      // 按住角色技能瞄準：倍率是角色技能的 holdMoveMult
       else if (s.act === ACT.CHAR_CAST) m *= s.holdMove || 1;                           // 持續施放角色技能（永恆血夜）：倍率是角色技能的 moveMult，照樣可以衝刺

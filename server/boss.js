@@ -400,7 +400,7 @@ class BossFight {
 
   updateField(now) {
     if (this.field && now - this.fieldAt < FIELD_EVERY) return;
-    let src = this.heroes(true);
+    let src = this.heroes(true).filter(q => !q.wr);        // V0.17：小怪認不出披著皮的人（Boss 本人認得出來）
     const free = src.filter(q => !q.grabbedBy && !q.pin);  // 被 Boss 抓住的人留給 Boss（還有別人的話）
     if (free.length) src = free;
     this.field = fieldOf(this.room.map); this.field.build(src); this.fieldAt = now;
@@ -408,9 +408,9 @@ class BossFight {
   think(z, now) {
     const f = this.field, node = f.nav.nearest(z.x, z.y);
     let t = node >= 0 && f.dist[node] < Infinity ? this.room.byId.get(f.src[node]) : null;
-    if (!t || !t.alive || t.zb) {
+    if (!t || !t.alive || t.zb || t.wr) {
       let bd = Infinity; t = null;
-      for (const q of this.heroes(true)) { const d = Math.hypot(q.x - z.x, q.y - z.y); if (d < bd) { bd = d; t = q; } }
+      for (const q of this.heroes(true)) { if (q.wr) continue; const d = Math.hypot(q.x - z.x, q.y - z.y); if (d < bd) { bd = d; t = q; } }
     }
     if (!t) { sendInput(this.room, z, 0, z.aim); return; }
     const r = pursue(this, z, t, node, now, null);
@@ -474,7 +474,7 @@ class BossBrain extends Bot {
   force(key, q) { this.nextSkill = 0; this.forced = key; if (q) { this.target = q; this.targetAt = this.room.time + 3; } }
 
   // 牠一直知道每個人在哪（不看視野、煙霧、變暗），但要看得到（中間沒牆）才會出手
-  canSee(q) {
+  canSee(q) {                                            // V0.17：偽裝騙不過 Boss
     const p = this.p;
     return q !== p && q.alive && !q.gone && !this.room.ally(p, q) && Math.hypot(q.x - p.x, q.y - p.y) < 460 && this.room.map.lineOfSight(p.x, p.y, q.x, q.y);
   }
