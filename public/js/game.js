@@ -104,6 +104,9 @@
   // V0.12（魅魔）：畫面在 public/js/allure.js；事件格式在 server/succubus.js 開頭
   var AL = PA.Allure, ACTX = { V: V, entOf: entOf, charOfId: charOfId, nameOf: nameOf, HUD: HUD, near: nearCam, me: 0, quiet: false };
   function actx(quiet) { ACTX.me = Net.myId; ACTX.quiet = !!quiet; return ACTX; }
+  // V0.16（魔彈射手）：瞄準的鏡頭、法陣、魔彈都在 public/js/devilshot.js；事件格式在 server/marksman.js 開頭
+  var DS = PA.DevilShot, DCTX = { V: V, entOf: entOf, charOfId: charOfId, nameOf: nameOf, HUD: HUD, near: nearCam, me: 0, quiet: false };
+  function dctx(quiet) { DCTX.me = Net.myId; DCTX.quiet = !!quiet; return DCTX; }
   function gctx(quiet) { GCTX.me = Net.myId; GCTX.quiet = !!quiet; return GCTX; }
   // 「無止境的飢餓」（V0.7.2，溫迪戈）：這個人目前第幾級（在快照的角色狀態裡；沒有這個被動的角色是 0）
   function hungerLvOf(e) { return PA.CHARACTERS.hungerOfBits(charOfId(e.id), e.ps || 0); }
@@ -238,6 +241,7 @@
     var c;
     if (state.corpseN < CORPSE_MAX) { c = corpses[state.corpseN] || (corpses[state.corpseN] = {}); state.corpseN++; }
     else { c = corpses[0]; for (var i = 1; i < CORPSE_MAX; i++) corpses[i - 1] = corpses[i]; corpses[CORPSE_MAX - 1] = c; }   // 滿了：最舊的那具換成新的
+    c.face = undefined;                                   // 倒下時面向哪裡（V0.16；知道的才有）
     c.x = x; c.y = y; c.ang = ang; c.t = t; c.color = color; c.push = push; c.ch = ch || 0; c.who = who || 0; c.ash = 0;
   }
   // 血肉回收（V0.9.1）把那一具屍體吸走了：拿掉 (x, y) 附近、是那個人的那一具（找不到就拿最近的一具）
@@ -462,6 +466,10 @@
       if (fin || dmg >= 40) FX.impact(hx, hy, dir, Math.min(2, 0.8 + dmg / 60));
       Audio.play(fin ? 'dashhit' : 'hit', hx, hy, dmg, mine ? 0.9 : 0.5);
       if (mine) { FX.shake(fin ? 7 : 1.5 + dmg / 16, fin ? 0.34 : 0.16); if (fin) FX.hitstop(0.08); } else if (fin && nearCam(hx, hy, 240)) FX.shake(3, 0.24);
+    } else if (DS && (skill === 'hexfire' || skill === 'recoilbullet' || (Wd && Wd.circle) || (ck0 && DS.isMine(ck0)))) {      // 魔彈射手（V0.16）：魔彈、三種技能、身上的火、第七發射死自己——爆開的火、頓幀、聲音都在 devilshot.js
+      var hxk = skill === 'hexfire' ? 'burn' : (skill === 'recoilbullet' ? 'recoil' : (ck0 ? ckind : 'bullet'));
+      if (hxk !== 'burn' && hxk !== 'downpour') { FX.blood(hx, hy, dir, Math.min(2.4, pow * 1.1), true); if (dmg >= 40) FX.impact(hx, hy, dir, Math.min(2, 0.8 + dmg / 90)); }
+      DS.onHit(hxk, hx, hy, dir, dmg, mine, t, id === me);
     } else if (WH && ck0 && WH.isMine(ck0)) {           // 杜拉罕（V0.11）：連斬的每一刀、騎馬衝撞、騎乘中的撞擊——刀光、火花、頓幀都在 wildhunt.js
       FX.blood(hx, hy, dir, Math.min(2.6, pow * (fin ? 1.8 : 1.1)), true);
       if (fin) { FX.blood(hx, hy, dir + 0.5, 1.2, true); FX.blood(hx, hy, dir - 0.5, 1.2, true); FX.impact(hx, hy, dir, ckind === 'behead' ? 1.8 : 1.5); }
@@ -531,6 +539,10 @@
       else if (lich) dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : (skill === 'curse' ? '#f2fff9' : '#5dffc4'), lichDot ? 1 : 1.3, false);
       else if (skill === 'nailpursuit') dmgNumber(id, att, dmg, hx + (Math.random() - 0.5) * 10, hy, id === me ? '#ff5a5f' : '#ffd84a', 0.85, false);      // 釘子追擊（V0.9.5）：一小個金色的數字
       else if (GK[ckind] && !fin) dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#ffe680', 1.2, false);
+      else if (skill === 'hexfire') dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#94b8ff', 0.85, false);      // 魔彈射手（V0.16）
+      else if (skill === 'recoilbullet') FX.dmg(hx, hy - 4, dmg + '!', '#ff5a5f', 2.4);
+      else if (DS && ck0 && DS.isMine(ck0)) { if (ckind === 'seventh') FX.dmg(hx, hy - 4, dmg + '!', id === me ? '#ff5a5f' : '#cfdcff', 2.5); else dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : DS.colorOf(ckind), ckind === 'downpour' ? 1 : 1.5, false); }
+      else if (Wd && Wd.circle) FX.dmg(hx, hy - 4, dmg + '!', id === me ? '#ff5a5f' : '#a9c4ff', 1.9);
       else if (AL && ck0 && AL.isMine(ck0)) { if (ckind === 'wrath') FX.dmg(hx, hy - 4, dmg + '!', id === me ? '#ff5a5f' : '#ff8a8f', 2.2); else dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : AL.colorOf(ckind), ckind === 'abyss' ? 0.95 : 1.25, false); }      // 魅魔（V0.12）：每一招自己的顏色
       else if (WH && ck0 && WH.isMine(ck0)) { if (fin) FX.dmg(hx, hy - 4, dmg + '!', id === me ? '#ff5a5f' : '#bfe6ff', ckind === 'behead' ? 2.4 : 2.1); else dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#9fd8ff', 1.2, false); }      // 杜拉罕（V0.11）
       else if (skill === 'undying') dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#f2c037', 0.9, false);      // V0.9.4（血宴君王）：一跳一跳的合併成一個數字
@@ -539,7 +551,7 @@
       else if (fin && skill) FX.dmg(hx, hy - 4, dmg + '!', crit ? CRIT_COL : (skill === 'charskill' ? (ckind === 'hurl' ? '#9fd8ff' : (GK[ckind] ? '#ffd84a' : (ckind === 'doom' ? '#dfe9d8' : '#e5484d'))) : '#ff8a3c'), skill === 'charskill' ? (ckind === 'sever' ? 2.8 : 2.3) : 1.9);
       else dmgNumber(id, att, dmg, hx, hy, col, 1 + dmg / 60, crit);
     }
-    if (id === me) { if (skill !== 'deathfog' && skill !== 'bleed' && skill !== 'nailpursuit' && !river && !lichDot && !mistTick && skill !== 'undying' && ckind !== 'torrent' && ckind !== 'abyss') { FX.shake(Math.min(14, 2 + dmg / 10), 0.18); Audio.play('hurt'); } HUD.hurt(dmg); }
+    if (id === me) { if (skill !== 'deathfog' && skill !== 'bleed' && skill !== 'hexfire' && skill !== 'nailpursuit' && !river && !lichDot && !mistTick && skill !== 'undying' && ckind !== 'torrent' && ckind !== 'abyss') { FX.shake(Math.min(14, 2 + dmg / 10), 0.18); Audio.play('hurt'); } HUD.hurt(dmg); }
     if (att === me && id !== me) {
       hitMark = 0.22; killMark = false; critMark = crit;
       if (combo === 3 || combo === 5 || combo === 10 || (combo > 10 && combo % 5 === 0)) Audio.play('combo', undefined, undefined, combo);
@@ -988,6 +1000,7 @@
         if (GD && GK[ck.kind]) { GD.onSkill(e, cph, ck, t, gctx(quiet)); break; }      // 品牌經理的四種技能（V0.9.5）：演出都在 gilded.js
         if (WH && WH.isMine(ck) && WH.onSkill(e, cph, ck, t, wctx(quiet))) break;       // 杜拉罕的騎乘、騎著衝撞、連斬（V0.11）：演出都在 wildhunt.js
         if (AL && AL.isMine(ck) && AL.onSkill(e, cph, ck, t, actx(quiet))) break;       // 魅魔的六種技能（V0.12）：演出都在 allure.js
+        if (DS && DS.isMine(ck) && DS.onSkill(e, cph, ck, t, dctx(quiet))) break;       // 魔彈射手的三種技能（V0.16）：演出都在 devilshot.js
         if (cph === 3) {                                  // 開始按住瞄準
           v.chargeT = t;
           if (p && !quiet) Audio.play('chargebig', p.x, p.y, undefined, id === me ? 0.8 : 0.5);
@@ -1134,6 +1147,11 @@
       // 升階、第二套還鎖著、魅惑與結束、回復生命、卑賤之物、俯首、奪取、慾望層數與抽取、飛吻結束、深淵消失
       case 'crv': case 'stl': case 'chm': case 'chx': case 'lch': case 'abj': case 'bow': case 'env': case 'dsr': case 'dsx': case 'kis': case 'pit':
         if (AL) AL.onEvent(e, t, actx(quiet));
+        break;
+      // ---------------------------------------------------------------- 魔彈射手（V0.16；事件格式在 server/marksman.js，畫面在 public/js/devilshot.js）
+      // 瞄準與法陣、腳步聲、魔彈射出、第七發掉頭、魔彈消失、第七發魔彈（C）貫穿、契約
+      case 'hxa': case 'hxn': case 'hxf': case 'hxr': case 'hxe': case 'hx7': case 'pct':
+        if (DS) DS.onEvent(e, t, dctx(quiet));
         break;
       // ---------------------------------------------------------------- 狼之時刻（V0.9.2）
       // ---------------------------------------------------------------- 杜拉罕（V0.11；事件格式在 server/dullahan.js）
@@ -1415,6 +1433,7 @@
         var killer = e[2], dw = e[3], dx = e[4], dy = e[5], ddir = e[6], streak = e[7] || 0, dW = W[dw];
         var heavy = !!dW && (dW.type === 'skill' || dW.type === 'throw' || dW.damage >= 45);
         addCorpse(dx, dy, ddir, t, (id - 1) % 16, heavy ? 14 : 7, Net.roster[id] ? Net.roster[id].ch : 0, id);
+        if (DS && DS.isShooter(charOfId(id)) && (ent = entOf(id))) corpses[state.corpseN - 1].face = ((Math.round(ent.aim / (Math.PI / 4)) % 8) + 8) % 8;      // 魔彈射手（V0.16）：照倒下時的方向播倒下的動畫
         v = vis[id]; if (v) { v.downBy = 0; v.grabTarget = 0; v.leap = null; v.airH = 0; v.chargeCode = 0; }
         dropSpear(id); if (AL) AL.onDeath(id, v);
         if (!quiet) {
@@ -1443,10 +1462,13 @@
         else if (dW && dkc && dW.skill === 'flightburst' && dkc.flight) dlab = dkc.flight.name;
         else if (dW && dkc && dW.skill === 'investiture' && dkc.investiture) dlab = dkc.investiture.name;
         else if (dW && dkc && dW.skill === 'bleed' && dkc.overflow) dlab = dW.name + '（' + dkc.overflow.name + '）';
+        else if (dW && dkc && dW.skill === 'hexfire' && dkc.pierce) dlab = dkc.pierce.name;      // V0.16：魔彈的火
+        else if (dW && dkc && dW.skill === 'recoilbullet' && dkc.pact) dlab = dkc.pact.name;      // V0.16：第七發射死自己
         else if (dW && dkc && dW.skill === 'bleed' && dkc.abject) dlab = dkc.abject.state;      // V0.12：被動 abject 的流血——顯示狀態的名字「卑賤之物」
         // 倒下的人的角色有死亡效果（黑霧）：冒出來的那一下。之後的霧照伺服器送來的資料畫。
         var dfx = charOfId(id).death;
         if (dfx && dfx.kind === 'fog' && !quiet) { FX.fogBurst(dx, dy, dfx.radius); Audio.play('smoke', dx, dy); }
+        if (dW && dW.skill === 'recoilbullet') dlab = (charOfId(id).pact || {}).name || dW.name;
         HUD.killFeed(killer && !selfKill ? nameOf(killer) : '', dw, nameOf(id), killer === me && !selfKill ? 'mine' : (id === me ? 'dead' : ''), dlab);
         if (id === me) { HUD.death(true, killer && !selfKill ? nameOf(killer) : '', dw, dlab); HUD.combo(0); FX.shake(6, 0.35); }
         if (killer === me && id !== me) {                 // 擊殺提示與連殺
@@ -1761,6 +1783,7 @@
       }
       if (GD && charOfId(e.id).look.knight) GD.ambient(e, v, t);                     // 重甲騎士（V0.9.5）：身邊竄出的電弧、往上飄的光點、衝鋒的殘影
       if (WH && charOfId(e.id).look.head === 'headless') WH.ambient(e, v, t, PA.Sprites.char((e.id - 1) % 16, e.ch));      // 無頭騎士（V0.11）：往上飄的藍火、馬蹄印和馬蹄聲、衝撞的速度線
+      if (DS && (e.lx || DS.isShooter(charOfId(e.id)))) DS.ambient(e, v, t, charOfId(e.id));      // V0.16：魔彈射手身邊的藍火星、身上燒著藍黑色火焰的人
       if (AL && (e.lx || charOfId(e.id).craving)) AL.ambient(e, v, t, charOfId(e.id));      // V0.12：魅魔身邊的愛心與光點、香霧裡飄落的光點；被魅惑的人頭上冒愛心、卑賤之物的滴落
       if ((e.fl & FL.CHILL) && Math.random() < 0.35) FX.frostMote(e.x, e.y);          // 站在寒氣裡：身上飄冰晶
       // V0.9.4（血宴君王）：噴血流時沿路濺血、升空時往下滴血、撲出去拖著血影；身上不時落下血珠和金屑；脈搏每多一層心跳一下；被釘住的人一直滴血
@@ -1858,6 +1881,8 @@
       var dm = drama(), dc = dm ? dm.camera(me) : null;    // 劇本（V0.13）：鏡頭可以指定看哪裡；滑鼠帶動的視野小一點
       if (dm) look = dm.look();
       tx = myLast.x + lx * look; ty = myLast.y + ly * look;
+      var he = DS && me ? DS.camera(dt, nowS(), lx, ly, hw, hh, camF.x, camF.y, Input.dirs ? Input.dirs() : 0) : null;      // V0.16：瞄準中視角離開身體，跟著滑鼠飛
+      if (he) { tx = he.x; ty = he.y; }
       if (dc) { if (!dc.mine) { tx = dc.x; ty = dc.y; } if (dc.snap) camSnap = true; }
     }
     if (camSnap) { camF.x = tx; camF.y = ty; camSnap = false; }
@@ -1903,6 +1928,7 @@
       aimPt.x = m.x + cam.x; aimPt.y = m.y + cam.y;
       aim = Math.atan2(aimPt.y - mp.y, aimPt.x - mp.x);
       aimDist = Math.max(0, Math.min(2000, Math.round(Math.hypot(aimPt.x - mp.x, aimPt.y - mp.y))));   // 準心離自己多遠：全員——處刑！的落點用
+      if (DS) DS.aim(t, entOf(Net.myId), aimPt, Input.mouse.left || !!(Touch && Touch.active && Touch.firing), Input.alt() || Input.mouse.right, Input.enabled);      // V0.16：瞄準中準心在哪裡、法陣畫到哪了
       acc += dt;
       var n = 0;
       while (acc >= CFG.DT && n < 4) { Net.step(Input.sample(), aim, aimDist); acc -= CFG.DT; n++; }
@@ -1918,6 +1944,7 @@
     if (GD) GD.update(dt, t, state.ents);                 // 黑金的特效（V0.9.5）
     if (WH) WH.update(dt);                                // 幽藍的特效（V0.11）
     if (AL) AL.update(dt, t, state.ents);                 // 粉紅、暗金、猩紅、墨綠的特效（V0.12）
+    if (DS) DS.update(dt, t, state.ents);                 // 法陣、魔彈、藍黑色的火（V0.16）
     if (ST) ST.update(dt, t, me, state.ents, cam);        // 劇本（V0.13）：面板、台詞、雪和燈火；大廳選了劇本時的背景也在這裡
     if (hitMark > 0) hitMark -= dt;
     for (var i = state.corpseN - 1; i >= 0; i--) if (t - corpses[i].t > 8) {      // 過期的屍體：跟最後一具交換後縮短
@@ -1926,6 +1953,7 @@
     updateCamera(dt, me);
     FX.view(cam);
     var ear = drama() ? ST.ear() : me;
+    if (DS && DS.aiming) ear = null;                      // V0.16：瞄準中耳朵跟著視角
     if (ear) Audio.setEar(ear.x, ear.y); else Audio.setEar(cam.x + View.w / 2, cam.y + View.h / 2);
 
     state.now = t; state.supplies = Net.joined ? Net.supplies : 0x7fffffff; state.me = Net.joined ? Net.me : null;
@@ -2003,6 +2031,9 @@
       //   ed 被奪取還剩幾秒、eb [奪取的加成還剩幾秒, 加成 %]、hz 香霧還剩幾秒、ds 自己身上的慾望幾層、lx 自己的狀態位元。被魅惑的期間技能格跟混亂一樣變灰
       h.cv = mm.cv || null; h.cz = mm.cz || null; h.aj = mm.aj || 0; h.bw = mm.bw || 0; h.ed = mm.ed || 0; h.eb = mm.eb || null; h.hz = mm.hz || 0; h.ds = mm.ds || 0; h.lx = Net.sx[Net.myId] || 0;
       if (h.cz && h.cz[0] > 0) h.fe = Math.max(h.fe, h.cz[0]);
+      // V0.16（魔彈射手）：pt 契約 [狀態, 射了幾發, 愛人的編號]（null = 沒有）、hr 下一發魔彈還要幾秒、lf 自己是別人的愛人 [他射了幾發, 一共幾發]、hf 自己身上的火還剩幾秒
+      h.pt = mm.pt || null; h.ptName = mm.pt && mm.pt[2] ? nameOf(mm.pt[2]) : ''; h.hr = mm.hr || 0; h.lf = mm.lf || null; h.hf = mm.hf || 0;
+      h.hxAim = !!DS && DS.aiming; h.hxDraw = !!DS && DS.drawing;
       h.skills = Net.skillsNow(); h.cds = Net.cdsNow(); h.ch = mm.ch; h.sk = mm.sk; h.ss = mm.ss === undefined ? -1 : mm.ss; h.fo = mm.fo || 0; h.th = mm.th || null; h.fb = mm.fb || 0; h.cb = mm.cb || 0;
       h.slots = slotList(); h.mode = Net.mode; h.mapName = PA.MAP.name; h.mstate = Net.match.state; h.left = Net.match.left; h.round = Net.match.round;
       h.bo = Net.bo;                                                                        // Boss 模式（V0.10）
@@ -2020,7 +2051,7 @@
     var k;
     if (full) { for (k in vis) delete vis[k]; nameCache = {}; }
     else for (k in vis) { vis[k].has = false; vis[k].downBy = 0; vis[k].grabTarget = 0; }
-    state.corpseN = 0; lastNum = {}; FX.reset(); if (GD) GD.reset(); if (WH) WH.reset(); if (AL) AL.reset(); if (PA.BossView) PA.BossView.reset(); camSnap = true; acc = 0; hitMark = 0; zoomHold = 0;
+    state.corpseN = 0; lastNum = {}; FX.reset(); if (GD) GD.reset(); if (WH) WH.reset(); if (AL) AL.reset(); if (DS) DS.reset(); if (PA.BossView) PA.BossView.reset(); camSnap = true; acc = 0; hitMark = 0; zoomHold = 0;
     state.ents = EMPTY; state.spears.length = 0; spearOf = {};
     dimK = 0; state.dim = null;
   }

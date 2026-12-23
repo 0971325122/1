@@ -412,6 +412,50 @@
       [1047, 1319, 1568].forEach(function (f) { tone(d, { dur: 0.8, f0: f, f1: f * 1.003, wave: 'sine', vol: 0.08, attack: 0.04 }, 0.34); });
       noise(d, { dur: 0.5, f0: 400, f1: 4200, type: 'bandpass', q: 1.1, vol: 0.3, attack: 0.15 });
     },
+    // ---------------------------------------------------------------- V0.16（魔彈射手）
+    // 進入瞄準：拉開槍機，魂離開身體的一口氣
+    hexaim: function (d) { clickAt(d, 0, 2100, 5, 0.45); clickAt(d, 0.07, 1300, 4, 0.5); noise(d, { dur: 0.42, f0: 300, f1: 1500, type: 'bandpass', q: 1.4, vol: 0.3, attack: 0.18 }, 0.05); tone(d, { dur: 0.5, f0: 330, f1: 495, wave: 'sine', vol: 0.12, attack: 0.15 }, 0.06); },
+    // 畫法陣：金屬線一圈一圈亮起來
+    hexdraw: function (d) { [[1175, 0], [1397, 0.05], [1760, 0.1]].forEach(function (p) { tone(d, { dur: 0.3, f0: p[0], f1: p[0] * 1.004, wave: 'triangle', vol: 0.11, attack: 0.01 }, p[1]); }); noise(d, { dur: 0.26, f0: 2400, f1: 5200, type: 'bandpass', q: 2.2, vol: 0.13, attack: 0.08 }); },
+    // 前搖：越來越高的一聲蓄力（a = 1 是第七發魔彈，短而沉）
+    hexcharge: function (d, a) {
+      var n = a ? 0.58 : 0.96;
+      tone(d, { dur: n, f0: a ? 70 : 110, f1: a ? 260 : 440, wave: 'sawtooth', vol: 0.13, attack: n * 0.7 }); tone(d, { dur: n, f0: a ? 280 : 440, f1: a ? 1120 : 1320, wave: 'sine', vol: 0.12, attack: n * 0.8 });
+      noise(d, { dur: n, f0: 500, f1: a ? 5200 : 3600, type: 'bandpass', q: 1.6, vol: 0.26, attack: n * 0.85 });
+    },
+    // 魔彈射出：一聲又尖又重的槍響，後面拖著火焰劃過空氣的聲音
+    hexshot: function (d) { noise(d, { dur: 0.3, f0: 5600, f1: 260, vol: 0.95 }); tone(d, { dur: 0.24, f0: 230, f1: 44, wave: 'sine', vol: 0.8 }); tone(d, { dur: 0.16, f0: 1900, f1: 420, wave: 'triangle', vol: 0.2 }); noise(d, { dur: 0.75, f0: 2600, f1: 500, type: 'bandpass', q: 1.2, vol: 0.28, attack: 0.05 }, 0.06); },
+    // 有人靠近本體：一聲靴子踩在地上（只有這個，沒有別的提示）
+    hexstep: function (d) { [0, 0.17].forEach(function (at) { tone(d, { dur: 0.09, f0: 118, f1: 52, wave: 'sine', vol: 0.75 }, at); noise(d, { dur: 0.06, f0: 1300, f1: 380, vol: 0.42 }, at); clickAt(d, at + 0.012, 2300, 3, 0.16); }); },
+    // 第七發魔彈（C）：全場都聽得到的一聲槍響——又重又遠，拖著長長的回音
+    hexboom: function (d) {
+      noise(d, { dur: 0.6, f0: 6200, f1: 140, vol: 1 }); tone(d, { dur: 0.55, f0: 150, f1: 28, wave: 'sine', vol: 1 }); tone(d, { dur: 0.12, f0: 900, f1: 120, wave: 'square', vol: 0.2 });
+      [0.24, 0.5, 0.82].forEach(function (at, i) { noise(d, { dur: 0.5, f0: 1700 - i * 420, f1: 160, vol: 0.34 / (i + 1), attack: 0.03 }, at); });
+      noise(d, { dur: 1.3, f0: 3600, f1: 300, type: 'bandpass', q: 1, vol: 0.24, attack: 0.08 }, 0.05);
+    },
+    // 貫穿魔彈（Q）：比較輕的一發，音高往上勾
+    hexseek: function (d) { noise(d, { dur: 0.16, f0: 4800, f1: 700, vol: 0.6 }); tone(d, { dur: 0.13, f0: 260, f1: 70, wave: 'sine', vol: 0.55 }); tone(d, { dur: 0.42, f0: 520, f1: 1240, wave: 'triangle', vol: 0.16, attack: 0.04 }, 0.04); },
+    // 傾洩魔彈（E）：a = 1 開始掃射的那一下，0 = 一道一道落下來
+    hexrain: function (d, a) {
+      if (a) { noise(d, { dur: 0.5, f0: 4200, f1: 240, vol: 0.8 }); tone(d, { dur: 0.45, f0: 130, f1: 36, wave: 'sine', vol: 0.9 }); return; }
+      var f = 0.8 + Math.random() * 0.5; noise(d, { dur: 0.08, f0: 5200 * f, f1: 900, vol: 0.32 }); tone(d, { dur: 0.09, f0: 360 * f, f1: 80, wave: 'sine', vol: 0.36 });
+    },
+    // 傾洩魔彈：八座法陣一座一座在頭上亮起來
+    hexcall: function (d) { [392, 494, 587, 740, 784, 988, 1175, 1480].forEach(function (f, i) { tone(d, { dur: 0.7, f0: f, f1: f * 1.006, wave: 'triangle', vol: 0.075, attack: 0.03 }, i * 0.12); }); tone(d, { dur: 1.5, f0: 62, f1: 124, wave: 'sawtooth', vol: 0.12, attack: 0.9 }); noise(d, { dur: 1.4, f0: 300, f1: 2600, type: 'bandpass', q: 1.2, vol: 0.18, attack: 1 }); },
+    // 被魔彈貫穿（a = 1 重的一下：第七發）
+    hexhit: function (d, a) { noise(d, { dur: 0.14, f0: 4600, f1: 420, vol: 0.7 }); tone(d, { dur: a ? 0.32 : 0.18, f0: a ? 180 : 210, f1: a ? 34 : 56, wave: 'sine', vol: 0.95 }); tone(d, { dur: 0.1, f0: 1500, f1: 500, wave: 'triangle', vol: 0.18 }); noise(d, { dur: 0.4, f0: 1500, f1: 360, type: 'bandpass', q: 0.9, vol: 0.3, attack: 0.03 }, 0.05); },
+    hexwall: function (d) { noise(d, { dur: 0.16, f0: 2600, f1: 300, vol: 0.55 }); tone(d, { dur: 0.13, f0: 160, f1: 52, wave: 'sine', vol: 0.6 }); clickAt(d, 0.03, 3400, 5, 0.3); },
+    hexburn: function (d) { noise(d, { dur: 0.18, f0: 700, f1: 1500, type: 'bandpass', q: 1, vol: 0.4, attack: 0.03 }); clickAt(d, 0.05, 2600, 4, 0.2); },
+    // 纏住技能的鎖鏈：a = 0 扯了一下沒扯開、1 = 碎開
+    hexchain: function (d, a) {
+      var i, n = a ? 7 : 3;
+      for (i = 0; i < n; i++) { var at = i * (a ? 0.035 : 0.06), f = 1500 + Math.random() * 1700; clickAt(d, at, f, 7, 0.45); tone(d, { dur: 0.12, f0: f * 0.8, f1: f * 0.76, wave: 'triangle', vol: 0.12 }, at); }
+      if (a) { [587, 880, 1175, 1760].forEach(function (p, j) { tone(d, { dur: 0.8, f0: p, f1: p * 1.004, wave: 'sine', vol: 0.12, attack: 0.02 }, 0.16 + j * 0.05); }); tone(d, { dur: 0.3, f0: 120, f1: 40, wave: 'sine', vol: 0.7 }); }
+    },
+    // 契約挑到愛人：兩下心跳，上面一個不諧和的音
+    hexlover: function (d) { [0, 0.2].forEach(function (at) { tone(d, { dur: 0.16, f0: 92, f1: 44, wave: 'sine', vol: 0.95 }, at); }); [622, 659].forEach(function (f) { tone(d, { dur: 1.1, f0: f, f1: f * 0.985, wave: 'sine', vol: 0.09, attack: 0.25 }, 0.1); }); },
+    // 第七發掉頭：法陣倒轉的一聲怪響
+    hexdoom: function (d) { noise(d, { dur: 0.35, f0: 5200, f1: 300, vol: 0.8 }); tone(d, { dur: 0.7, f0: 880, f1: 98, wave: 'sawtooth', vol: 0.2, attack: 0.02 }); tone(d, { dur: 0.7, f0: 932, f1: 104, wave: 'sawtooth', vol: 0.16, attack: 0.02 }); tone(d, { dur: 0.5, f0: 70, f1: 34, wave: 'sine', vol: 0.9 }, 0.05); },
     // 喪鐘（食腐者之王的即死年）：一口又低又沉的大鐘——敲擊的悶響，加上幾個不成整數倍的泛音，拖得很長；半秒多以後再敲一聲比較遠的
     toll: function (d) {
       noise(d, { dur: 0.09, f0: 1400, f1: 200, vol: 0.5 });

@@ -66,7 +66,7 @@
   // V0.9.5（品牌經理）：技能施放中（伸手、舉錘衝鋒、躍起）位置和方向也由伺服器決定
   function carried(row) { return !!row && (!!(row[6] & FROZEN) || !!((row[8] || 0) & PIN_BIT) || row[7] === ACT.AIR || row[7] === ACT.LAND || row[7] === ACT.BAT || row[7] === ACT.POUNCE || row[7] === ACT.DECREE || row[7] === ACT.CRUSADE || row[7] === ACT.VAULT || row[7] === ACT.BEHEAD || row[7] === ACT.WRATH || row[7] === ACT.LURE); }      // V0.11：連斬中也是；V0.12：躍起俯衝中、被魅惑（由伺服器帶著走）      // V0.9.4：撲向目標中也是
   // 方向由伺服器決定的期間（畫自己的時候用伺服器的角度）：上面那些，加上噴出血流中（V0.9.4：方向只能慢慢轉）
-  function aimLocked(row) { return carried(row) || (!!row && row[7] === ACT.SPRAY); }
+  function aimLocked(row) { return carried(row) || (!!row && (row[7] === ACT.SPRAY || row[7] === ACT.HEXSKILL || row[7] === ACT.HEXDOOM)); }      // V0.16：凝聚技能、第七發掉頭
   // 「保存神域」（V0.9.5）的層數在自己那一列的第 9 欄：移動速度倍率照同一個函式算；被釘子釘住的人走不動（方向照樣可以轉）
   function domainNow() { return PA.CHARACTERS.domainOfBits(Net.char, Net.mine ? (Net.mine[8] || 0) : 0); }
   function domainMove() { var ch = Net.char; return ch && ch.domain ? PA.CHARACTERS.domainMods(ch.domain, domainNow()).move : 1; }
@@ -141,6 +141,7 @@
     Net.zones = []; Net.links = []; Net.stains = []; Net.bo = null; Net.bd = null;
     Net.gf = null;
     Net.sx = {}; Net.pits = [];                           // V0.12：魅魔這一類的狀態位元、場上的深淵
+    Net.hc = null; Net.hb = null; Net.hp = null;          // V0.16：射擊法陣、會轉彎的魔彈、傾洩魔彈
     Net.sy = null;                                        // V0.13：劇本給自己的那一份
     snaps = []; base = null; pending = []; seq = 0; errX = errY = 0; switchAt = -1e9; wInit = false;
     pred.st = (Net.eq && Net.eq.stMax) || CFG.STAMINA_MAX; pred.ex = 0; pred.moving = false; pred.sprinting = false;
@@ -260,6 +261,10 @@
     // V0.12（魅魔這一類；格式見 server/succubus.js 開頭）：
     sx: {},                               // 玩家編號 → 狀態位元（魅惑、卑賤之物、俯首、被奪取、慾望幾層、craving 第幾階…；沒列 = 0）。讀法：Net.lureOf(id)
     pits: [],                             // 場上的深淵 [{id, o(主人), x, y, r, until, from(什麼時候成形), born}]，時間和 zones 同一個基準（performance.now()/1000）
+    // V0.16（魔彈射手；格式見 server/marksman.js 開頭）；沒有的時候是 null，時間和 zones 同一個基準
+    hc: null,                             // 射擊法陣、凝聚中的技能 [{o(誰的), k(2 畫 3 前搖 4 第七發魔彈 5 貫穿魔彈), x, y, ang, until, dur(一共幾秒), born, tid(目標)}]
+    hb: null,                             // 會轉彎的魔彈 [{id, k(2 追蹤 3 掉頭的第七發), x, y, ang, o, tid}]
+    hp: null,                             // 傾洩魔彈 [{id, x, y, r, age(浮現幾秒了), delay, dur, o}]
     stains: [],                           // 地上的血跡（V0.9.4，被動 harvest）[{id, x, y, until, born, o(主人)}]
     grenades: [],                         // 最新快照的投擲物原始資料 [[id, code, x, y]]（畫面請用 grenadeList()）
     latestTick: 0,
@@ -536,13 +541,29 @@
     socket.emit('pg', t, function (t0) { if (t0 === t) { Net.ping = Math.round(now() - t); emit('status'); } });
   }
 
+  // V0.16（魔彈射手）：射擊法陣、會轉彎的魔彈、傾洩魔彈。同一個人同一種法陣沿用原本的開始時間，動畫才不會重來
+  function onHex(s, tp) {
+    var i, j, r, o, out, old = Net.hc || [];
+    if (Array.isArray(s.hc)) {
+      out = [];
+      for (i = 0; i < s.hc.length; i++) {
+        r = s.hc[i]; o = { o: r[0], k: r[1], x: r[2], y: r[3], ang: r[4], until: tp + r[5], dur: r[5], born: tp, tid: r[6] || 0 };
+        for (j = 0; j < old.length; j++) if (old[j].o === o.o && (old[j].k === o.k || (old[j].k === 2 && o.k === 3))) { o.born = old[j].born; if (old[j].k === o.k) { o.dur = old[j].dur; if (Math.abs(old[j].until - o.until) < 0.2) o.until = old[j].until; } break; }
+        out.push(o);
+      }
+      Net.hc = out;
+    } else Net.hc = null;
+    if (Array.isArray(s.hb)) { out = []; for (i = 0; i < s.hb.length; i++) { r = s.hb[i]; out.push({ id: r[0], k: r[1], x: r[2], y: r[3], ang: r[4], o: r[5], tid: r[6] || 0 }); } Net.hb = out; } else Net.hb = null;
+    if (Array.isArray(s.hp)) { out = []; for (i = 0; i < s.hp.length; i++) { r = s.hp[i]; out.push({ id: r[0], x: r[1], y: r[2], r: r[3], age: r[4], delay: r[5], dur: r[6], o: r[7] }); } Net.hp = out; } else Net.hp = null;
+  }
+
   function onSnapshot(s) {
     if (!Net.joined || Net.reconnecting || !s || !Array.isArray(s.p) || !s.me) return;
     var t = now(), i;
 
     // --- 換地圖（下一回合）：這個快照的位置已經是新地圖上的，先換圖、丟掉舊的快照與預測 ---
     if (s.e) for (i = 0; i < s.e.length; i++) if (s.e[i][0] === 'map') {
-      snaps = []; pending = []; errX = errY = 0; Net.mine = null; Net.items = []; Net.smokes = []; Net.fogs = []; Net.frosts = []; Net.zones = []; Net.links = []; Net.mists = []; Net.stains = []; Net.sx = {}; Net.pits = [];
+      snaps = []; pending = []; errX = errY = 0; Net.mine = null; Net.items = []; Net.smokes = []; Net.fogs = []; Net.frosts = []; Net.zones = []; Net.links = []; Net.mists = []; Net.stains = []; Net.sx = {}; Net.pits = []; Net.hc = Net.hb = Net.hp = null;
       setMap(s.e[i][1], true);
     }
 
@@ -585,6 +606,7 @@
       }
       Net.pits = pits;
     } else if (Net.pits.length) Net.pits = [];
+    onHex(s, t / 1000);                                    // V0.16：法陣、魔彈（有才送，每一次都送）
     if (Array.isArray(s.bd)) { var bdm = {}; for (i = 0; i < s.bd.length; i++) bdm[s.bd[i][0]] = s.bd[i][1]; Net.bd = bdm; emit('damage'); }
     Net.slots = Array.isArray(s.me.sl) ? s.me.sl : null;
     var mine = map[Net.myId];

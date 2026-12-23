@@ -361,6 +361,7 @@ function install(Room, T) {
     }
     p.moving = false; p.sprinting = false;
     p.mc = { k, slot, u, ck, t0: now, at: now + k.cast, ang: q ? Math.atan2(q.y - p.y, q.x - p.x) : p.aim, tid: q ? q.id : 0, tsid: q ? q.sid : null };
+    if (q && !p.mz) p.aim = p.mc.ang;                     // 面向目標（瞄準中不轉：視線要留在準心那裡）
     ev(5, r2(k.cast)).push(q ? q.id : r2(p.aim));
     return true;
   };

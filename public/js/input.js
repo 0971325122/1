@@ -67,6 +67,8 @@
     // 右鍵（舉盾／狙擊穩定瞄準）或觸控的同一個切換鈕
     alt: function () { return mouse.right || (!!PA.Touch && PA.Touch.alt); },
     get enabled() { return enabled; },
+    // 現在按著哪幾個方向鍵（V0.16：瞄準中用來推視角；身體能不能走是伺服器決定的）
+    dirs: function () { return !enabled ? 0 : (keys.KeyW || keys.ArrowUp ? IN.UP : 0) | (keys.KeyS || keys.ArrowDown ? IN.DOWN : 0) | (keys.KeyA || keys.ArrowLeft ? IN.LEFT : 0) | (keys.KeyD || keys.ArrowRight ? IN.RIGHT : 0); },
 
     attach: function (el) {
       window.addEventListener('keydown', onKeyDown);

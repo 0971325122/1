@@ -912,7 +912,8 @@
     if (look.head === 'veil' && PA.Carrion) return lazySheet(look);
     var hl = look.head === 'headless' && !!PA.Rider;      // 無頭騎士（V0.11，public/js/rider.js）：同一張圖集裡有走路和騎馬兩組姿勢；黑影的邊是幽藍的
     var li = look.head === 'succubus' && !!PA.Lilim;      // 魅魔（V0.12，public/js/lilim.js）：同一張圖集裡有兩個型態的姿勢；黑影的邊是粉紅的
-    var T = (hl ? PA.Rider : (li ? PA.Lilim : PA.Tall)).build(look), n = T.cell, total = T.w * T.h, i, x, y, k;
+    var mm = look.head === 'marksman' && !!PA.Marksman;   // 魔彈射手（V0.16，public/js/marksman.js）：黑影的邊是藍的
+    var T = (hl ? PA.Rider : (li ? PA.Lilim : (mm ? PA.Marksman : PA.Tall))).build(look), n = T.cell, total = T.w * T.h, i, x, y, k;
     var sheet = mk(T.w, T.h), g = ctxOf(sheet), img = g.createImageData(T.w, T.h), d = img.data;
     var white = mk(T.w, T.h), gw = ctxOf(white), wimg = gw.createImageData(T.w, T.h), wd = wimg.data;
     var dark = mk(T.w, T.h), gd = ctxOf(dark), dimg = gd.createImageData(T.w, T.h), dd = dimg.data;
@@ -922,12 +923,13 @@
       k = i * 4; x = i % T.w; y = (i / T.w) | 0;
       wd[k] = wd[k + 1] = wd[k + 2] = wd[k + 3] = 255;
       var edge = x % n === 0 || x % n === n - 1 || y % n === 0 || y % n === n - 1 || !T.solid[i - 1] || !T.solid[i + 1] || !T.solid[i - T.w] || !T.solid[i + T.w];
-      if (hl) { dd[k] = edge ? 95 : 10; dd[k + 1] = edge ? 180 : 16; dd[k + 2] = edge ? 255 : 36; dd[k + 3] = 255; }
+      if (mm) { dd[k] = edge ? 63 : 8; dd[k + 1] = edge ? 107 : 12; dd[k + 2] = edge ? 255 : 30; dd[k + 3] = 255; }
+      else if (hl) { dd[k] = edge ? 95 : 10; dd[k + 1] = edge ? 180 : 16; dd[k + 2] = edge ? 255 : 36; dd[k + 3] = 255; }
       else if (li) { dd[k] = edge ? 255 : 26; dd[k + 1] = edge ? 111 : 10; dd[k + 2] = edge ? 181 : 30; dd[k + 3] = 255; }
       else { dd[k] = edge ? 138 : 14; dd[k + 1] = edge ? 92 : 10; dd[k + 2] = edge ? 200 : 24; dd[k + 3] = 255; }
     }
     g.putImageData(img, 0, 0); gw.putImageData(wimg, 0, 0); gd.putImageData(dimg, 0, 0);
-    return { sheet: sheet, white: white, dark: dark, cell: n, tall: true, ax: T.ax, ay: T.ay, up: T.up || 0, ring: T.ring || 15, cig: T.cig, head: T.head, poses: T.poses, info: T.info || null, rider: hl, lilim: li, float: T.float || 0 };      // lilim（V0.12）：info[方向][姿勢] = 頭、眼睛、手、尾巴尖、翼尖的位置；float = 第二型態離地漂浮抬高幾個像素
+    return { sheet: sheet, white: white, dark: dark, cell: n, tall: true, ax: T.ax, ay: T.ay, up: T.up || 0, ring: T.ring || 15, cig: T.cig, head: T.head, poses: T.poses, info: T.info || null, rider: hl, lilim: li, marksman: mm, float: T.float || 0 };      // lilim（V0.12）：info[方向][姿勢] = 頭、眼睛、手、尾巴尖、翼尖的位置；float = 第二型態離地漂浮抬高幾個像素
   }
 
   /*
@@ -982,6 +984,19 @@
     r(15, 5, 2, 4, css(shade(steel, 0.5))); r(16, 6, 1, 2, '#0b0c12');                                           // 頸部的鐵領、斷口
     if (!dead) { r(17, 6, 2, 2, fl); r(18, 6, 1, 1, look.glow || '#bfe6ff'); r(19, 7, 1, 1, fl); } else r(17, 7, 1, 1, css(shade(fl, 0.45)));      // 火
     r(5, 12, 13, 1, steel); r(3, 12, 2, 1, '#2e2226'); r(5, 11, 1, 3, css(shade(steel, 0.6))); r(9, 12, 1, 1, look.trim || '#5d4763'); r(13, 12, 1, 1, look.trim || '#5d4763');      // 掉在身邊的大劍
+  }
+
+  // 魔彈射手（V0.16）倒在地上的樣子（被壓制時用；死掉的樣子是 marksman.js 的五格倒下動畫，由 devilshot.js 畫，這張只是後備）：攤開的深藍外套、金色滾邊、灰白的長髮，寬簷帽壓在頭上，獵槍掉在身邊
+  function drawMarksmanDown(r, look, dead) {
+    var coat = look.coat || '#1f2740', hi = look.trim || '#46598c', gold = look.accent || '#d8b45a', hat = look.pack || '#2a2f45', hair = look.hair || '#8c93a8', wood = look.sheath || '#4a3a34';
+    r(0, 2, 18, 10, PAL.outline); r(12, 1, 8, 12, PAL.outline); r(2, 11, 17, 3, PAL.outline);
+    r(1, 3, 8, 8, coat); r(1, 3, 8, 1, hi); r(1, 6, 7, 1, css(shade(coat, 0.6))); r(1, 3, 1, 8, gold);                 // 攤開的衣襬、金色滾邊
+    r(0, 5, 1, 1, look.boots || '#12141f'); r(0, 8, 1, 1, look.boots || '#12141f');
+    r(8, 3, 6, 8, coat); r(8, 3, 6, 2, hi); r(9, 6, 4, 1, gold); r(9, 1, 3, 2, coat); r(10, 11, 3, 1, coat);          // 上半身、披肩、兩隻手
+    r(13, 4, 2, 6, hair); r(12, 5, 1, 3, hair);                                                                      // 頭髮
+    r(14, 2, 5, 10, hat); r(15, 3, 3, 8, css(shade(hat, 1.35))); r(15, 5, 1, 4, gold); r(18, 4, 1, 6, css(shade(hat, 0.6)));      // 寬簷帽、帽帶
+    if (!dead) { r(19, 5, 1, 1, look.glow || '#a9c4ff'); r(19, 8, 1, 1, look.glow || '#a9c4ff'); }
+    r(3, 12, 5, 1, wood); r(8, 12, 9, 1, '#8791a8'); r(8, 12, 1, 1, gold);                                            // 獵槍
   }
 
   // 魅魔（V0.12）倒在地上的樣子（屍體和被壓制共用，頭朝右；兩個型態共用）：攤開的一對蝙蝠翼、黑色皮革束身衣、露出來的肩膀、過膝長靴，
@@ -1100,6 +1115,7 @@
     if (look && look.knight) { drawKnightDown(r, look, true); return c; }      // 重甲騎士（V0.9.5）：不流血
     if (look && look.tall && look.head === 'headless') { drawRiderDown(r, look, true); return c; }      // 無頭騎士（V0.11）：盔甲裡是空的，不流血
     if (look && look.tall && look.head === 'succubus') { drawLilimDown(r, look, true); r(9, 7, 2, 2, PAL.blood[1]); r(7, 9, 2, 1, PAL.blood[2]); return c; }      // 魅魔（V0.12）
+    if (look && look.tall && look.head === 'marksman') { drawMarksmanDown(r, look, true); return c; }      // 魔彈射手（V0.16）
     if (look && look.tall) { r(8, 5, 5, 5, PAL.blood[3]); r(6, 6, 9, 3, PAL.blood[1]); drawWolfDown(r, look, lc, true); r(10, 8, 2, 1, PAL.blood[1]); return c; }   // 高個子角色（V0.9.2）
     r(1, 3, 18, 8, PAL.outline); r(3, 1, 12, 12, PAL.outline); r(14, 2, 6, 10, PAL.outline);
     var b0 = (look && look.coat) || col[0], b1 = (look && look.coat) ? css(shade(look.coat, 0.55)) : col[1];
@@ -1159,6 +1175,7 @@
     if (look && look.knight) { drawKnightDown(r, look, false); return c; }     // 重甲騎士（V0.9.5）
     if (look && look.tall && look.head === 'headless') { drawRiderDown(r, look, false); return c; }      // 無頭騎士（V0.11）
     if (look && look.tall && look.head === 'succubus') { drawLilimDown(r, look, false); return c; }      // 魅魔（V0.12）
+    if (look && look.tall && look.head === 'marksman') { drawMarksmanDown(r, look, false); return c; }      // 魔彈射手（V0.16）
     if (look && look.tall) { drawWolfDown(r, look, lc, false); return c; }      // 高個子角色（V0.9.2）
     r(1, 3, 18, 8, PAL.outline); r(3, 2, 12, 10, PAL.outline); r(12, 1, 8, 12, PAL.outline);
     var b0 = (look && look.coat) || col[0], b1 = (look && look.coat) ? css(shade(look.coat, 0.55)) : col[1];
@@ -1336,6 +1353,8 @@
       '.odPPPPPwo.',
       '..ooooooo..'
     ], LW), px: 3, py: 5, hold: 8, len: 8 };
+    // 魔彈（魔彈射手，V0.16；代號照武器 id 找）：獵槍畫在角色圖裡（武器的 body），武器欄和擊殺訊息用圖示 'weapon:magicbullet'；這裡放一張後備的圖（一發魔彈）
+    if (WIX.magicbullet >= 0) list[WIX.magicbullet] = { img: pix(['.oooooooo...', 'oAaaqqqqWoo.', 'oDAaaqqWWWwo', 'oAaaqqqqWoo.', '.oooooooo...'], { o: '#14121c', D: '#0c1534', A: '#1b3a96', a: '#3f6bff', q: '#94b8ff', W: '#f2f7ff', w: '#ffffff' }), px: 2, py: 2, hold: 3, len: 11 };
     var maulW = PA.weaponConfig && PA.weaponConfig.index ? PA.weaponConfig.index.maul : -1;
     if (maulW >= 0) list[maulW] = { img: pix([
       '................ooooo..',
@@ -1380,7 +1399,9 @@
     // 食腐者之王：h 灰綠、i 魂火的芯、j 暗灰綠、l 近黑的墨綠
     h: '#aebfae', i: '#eef0e4', j: '#5f7868', l: '#28362f',
     // V0.12（魅魔）：f 粉紅、F 玫紅、d 暗紫（巨口、深淵）、v 墨綠、V 亮一點的綠
-    f: '#ff6fb5', F: '#c2337a', d: '#2a1238', v: '#1f6b4a', V: '#46b07e'
+    f: '#ff6fb5', F: '#c2337a', d: '#2a1238', v: '#1f6b4a', V: '#46b07e',
+    // V0.16（魔彈射手）：a 藍、A 深藍、D 近黑的藍、q 淺藍、W 火的芯
+    a: '#3f6bff', A: '#1b3a96', D: '#0c1534', q: '#94b8ff', W: '#f2f7ff'
   };
   var ICON_ROWS = {
     // ---- 技能 ----
@@ -1471,6 +1492,13 @@
     'ckind:envy': ['..v..v..v...', '..v..v..v.v.', '..v..v..v.v.', '..vV.vV.vVv.', 'v.vvVvvVvvv.', 'vVvvvvvvvvv.', '.vvvvkkvvvv.', '..vvkVwkvvV.', '..Vvvkkvvv..', '...Vvvvvv...', '....vvvV....', '....vvvV....'],
     'cset:succubus:0': ['............', '..fff..fff..', '.fffffffFff.', '.fwffffffFf.', '.fwffffffFf.', '.fffffffFFf.', '..fffffFFf..', '...ffffFf...', '....ffFf....', '.....ff.....', '............', '............'],
     'cset:succubus:1': ['.....yy.....', '.....yy.....', '.ff......rr.', '.ff..pp..rr.', '....pPPp....', '....pPPp....', 'uu...pp...vv', 'uu........vv', '............', '...OO..PP...', '...OO..PP...', '............'],
+    // ---- V0.16（魔彈射手）：法陣裡的一發魔彈、契約（被貫穿的心）、藍黑色的火、三種技能的預設圖示 ----
+    'weapon:magicbullet': ['....yyyy....', '..yyaaaayy..', '.yaa.yy.aay.', '.ya.yWWy.ay.', 'ya..yWWy..ay', 'ya.yWWWWy.ay', 'ya.yqWWqy.ay', 'ya.yYYYYy.ay', '.ya.yyyy.ay.', '.yaa....aay.', '..yyaaaayy..', '....yyyy....'],
+    'passive:pact': ['............', '.aaa...aaa..', 'aqqaa.aaaaa.', 'aqaaaaaaaaa.', 'yyyyyyyyyyWW', 'YyyyyyyyyyWW', '.aaaaaaaaa..', '..aaaaaaa...', '...aaaaa....', '....aaa.....', '.....a......', '............'],
+    'passive:hexfire': ['.....D......', '....DAD.....', '...DAaD..D..', '..DAaaD.DAD.', '..DaaaADDaD.', '.DAaqaaAaaD.', '.DaaqqaaaqD.', 'DAaqWqaaqaAD', 'DaaqWWqqqaAD', 'DAaqWWWqaaAD', '.DAaqWWqaAD.', '..DDDDDDDD..'],
+    'ckind:seeker': ['yyy......yyy', 'y..........y', 'y...qaaa...y', '..aa....a...', '.a......a...', '.a..yy..q...', '.a.yWWy.W...', '..a.yy.WW...', '...aaaWW....', 'y..........y', 'y..........y', 'yyy......yyy'],
+    'ckind:downpour': ['...yyyyyy...', '.yyaaaaaayy.', 'yaaqqqqqqaay', '.yyaaaaaayy.', '...yyyyyy...', '..W..W..W...', '..q.Wq..q.W.', '..a.qa..a.q.', '..A.a...A.a.', '....A.....A.', '.DADADADADA.', '..DADADADA..'],
+    'ckind:seventh': ['.....yy.....', '....y..y....', '...y....y...', '...y.aa.y...', 'DAAAaaaaAAAD', 'AaaaqqqqaaaA', 'aqqWWWWWWWWW', 'AaaaqqqqaaaA', 'DAAAaaaaAAAD', '...y.aa.y...', '....y..y....', '.....yy.....'],
     'weapon:fists': ['............', '...oooooo...', '..orrrrrRo..', '.orrwrrrrRo.', '.orrrrrrrRo.', '.orrrrrrRRo.', '.oorrrrRRRo.', '.oroorrRRo..', '..oooooooo..', '..owwwwwGo..', '..owwwwwGo..', '..oooooooo..'],
     // ---- 投擲物 ----
     'throw:frag': ['....ooooo...', '....oGGGoyy.', '....oogoo.y.', '...onnnno.y.', '..onnNnnNo..', '.onnNnnNnNo.', '.onNnnNnnNo.', '.onnNnnNnNo.', '.onNnnNnNNo.', '..onNnNNNo..', '...oooooo...', '............'],
