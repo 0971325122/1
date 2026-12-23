@@ -2296,7 +2296,7 @@
     weapons: ['boneclaw'],                               // 骨爪（數值在 shared/weapons.js）
     look: {
       head: 'skinwalker', tall: true,
-      skin: '#c9a88c', hair: '#5a4a44',                  // 披在身上的皮；皮上殘留的頭髮
+      skin: '#c9a88c', hair: '#3b2b2c',                  // 披在身上的皮；皮上殘留的頭髮
       coat: '#7a2f2c', boots: '#2a1a1c',                 // 皮底下的肉；手腳末端的暗色
       accent: '#e8dcc0', trim: '#4a3a34',                // 骨爪、露出的骨頭；縫線
       glow: '#ffd9a0'                                    // 皮的眼洞裡透出的光
