@@ -2095,13 +2095,13 @@
   /*
    * ================================================================== 劇本《長冬》的角色（V0.13）
    * 只在劇本模式出現（npc：角色選單、圖鑑、電腦對手都選不到）。兩位玩家扮演盾衛、新兵，其餘由 server/story.js 帶著走。
-   * 盾衛沿用既有角色的數值和武器，沒有主動技能；其他人空手，要不要動手由演出決定（server/story-fight.js）。
+   * 盾衛沿用既有角色的數值和武器，主動技能留 Q、C 兩個；其他人空手，要不要動手由演出決定（server/story-fight.js）。
    * look.cast = 扮相的代號：畫法在 public/js/garrison.js（同一張圖裡有坐下、端碗、搬東西、鏟雪…這些姿勢）。
    */
   CHARACTERS.push(
     derive('wendigo', {
       id: 'st_shield', name: '盾衛', en: 'Shieldbearer', desc: '北境關隘的守軍，隊伍裡塊頭最大的一個。',
-      devour: null, hunger: null, skills: null,
+      devour: null, hunger: null, skills: { 1: null },            // 兩個技能照舊（什麼時候能用由演出決定）
       look: { cast: 'shield', head: 'helmet' }
     }),
     {

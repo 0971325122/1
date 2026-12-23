@@ -1,383 +1,325 @@
 'use strict';
 /*
- * PIXEL ARENA V0.13 - 劇本《長冬》：第三天（清晨 day3、上午 knock、傍晚 gate；夜裡在 server/story-winter-end.js）
+ * PIXEL ARENA V0.14 - 劇本《長冬》：第三天（早晨 third、下午 wall、入夜 watch、深夜 late）
  *
- * 角色、文件、共用的小工具（kit）在 server/story-winter.js；後進來的那一位自己的部分在 server/story-winter-two.js；
- * 對打在 server/story-fight.js。對白的字都從 server/story-winter-text.js 拿，這裡寫死的只有閒聊、任務紙條和按鍵提示。
+ * 角色、文件、共用的小工具（kit）在 server/story-winter.js 和 story-winter-common.js；後進來的那一位自己的部分在 server/story-winter-two.js；
+ * 對打在 server/story-fight.js。對白的字都從 server/story-winter-text.js 拿，這裡寫死的只有閒聊、路過聽到的話、任務紙條和按鍵提示。
  * 座標是「格」，方向是度數（0 = 右、90 = 下、180 = 左、-90 = 上）。
  *
- * 匯出一個函式：把 kit 傳進來，回傳 { day3, knock, gate }（每一場一個 generator）。每一場都可以從選單直接開始（cold）。
+ * 匯出一個函式：把 kit 傳進來，回傳 { third, wall, watch, late }（每一場一個 generator）。每一場都可以從選單直接開始（cold）。
  */
 const CFG = require('../shared/config.js');
-const { POSE: P, ITEM, ACT } = require('../shared/story.js');
+const { POSE: P, ITEM, MARK } = require('../shared/story.js');
 const TX = require('./story-winter-text.js');
 
-const T = CFG.TILE, IN = CFG.IN, ALL = IN.FIRE | IN.ALT | IN.SKILL | IN.SKILL3;
-const OPEN = ['cmd', 'dorm', 'room', 'med', 'stable', 'drift', 'pile0', 'pile1', 'pile2', 'pile3', 'pile4', 'pile5'];
-const DOOR = [47.6, 16.5], KNOCK = [46.6, 16.5], REST = [46.3, 16.5];
+const T = CFG.TILE, IN = CFG.IN;
 
-// ------------------------------------------------------------------ 站位
-// 清晨，廣場
-const ROLL = {
-  'by:commander': [34.4, 16.4, 90],
-  'by:g1': [30.4, 18.2, -90], 'by:recruit': [31.6, 18.2, -90], sentry: [34, 18.2, -90], 'by:veteran': [35.2, 18.2, -90], 'by:cook': [36.4, 18.2, -90], 'by:medic': [37.6, 18.2, -90], 'by:g2': [38.8, 18.2, -90],
-  'by:g3': [31, 19.5, -90], 'by:g4': [32.2, 19.5, -90], 'by:g5': [33.4, 19.5, -90], 'by:g6': [34.6, 19.5, -90], 'by:g7': [35.8, 19.5, -90], 'by:g8': [37, 19.5, -90]
+// ------------------------------------------------------------------ 站位（沒有人落單：都是兩個兩個一起）
+const OLD = [4.4, 31.2], REST = [4.5, 32.55], ROPE = [8.85, 22], DOORWAY = [17.5, 38], TABLE = [56.4, 16.95], DUMP = [45.7, 20.4];
+const FOLK = {
+  commander: [16, 15.9, 90, 0], veteran: OLD.concat([0, P.GROUND]), cook: [63.4, 12.65, -90, P.STIR], g8: [64.8, 13, 180, 0],
+  g1: [60.6, 26.5, -80, P.KNEEL], g2: [62.1, 26.6, -110, 0], g3: [30.6, 25.4, 0, P.HIT], g4: [32.1, 25.9, 180, 0],
+  g5: [41.8, 20.6, 20, 0], g6: [42.6, 21.6, -40, 0], g7: [27.2, 14.6, -90, 0]
 };
-const PLACE = [32.8, 18.2, -90];
-// 食堂裡：白天、傍晚
-const INSIDE = {
-  commander: [51.9, 15.5, 180, 0], cook: [51.9, 18.2, 180, 0], g3: [50.6, 18.3, 180, P.PUSH], g4: [54.4, 18.4, 200, 0], g5: [50.6, 15.05, 180, 0],
-  g6: [55.6, 15.6, 160, 0], g7: [54, 12.6, -90, P.WARM], g8: [58.6, 20.7, 180, 0], recruit: [50.6, 15.9, 180, P.COWER]
-};
-const DUSK = {
-  g3: [50.6, 15.5, 180, P.PUSH], g4: [50.6, 18.2, 180, P.PUSH], g5: [52, 15.3, 180, 0], g6: [52, 18.4, 180, 0], g7: [53.3, 15.9, 180, 0], g8: [53.3, 18, 180, 0], cook: [54.8, 15.5, 180, 0], recruit: [55.4, 18.3, 180, P.COWER]
-};
-// 傍晚，門口：[誰, x, y, 手上的東西]
-const POSTS = [
-  ['by:commander', 43.7, 15.4, ITEM.SWORD], ['by:recruit', 44.8, 17.9, ITEM.SPEAR], ['by:veteran', 44.9, 15.1, ITEM.AXE], ['by:cook', 45.6, 19, ITEM.LADLE], ['by:medic', 43.1, 18.2, ITEM.SWORD],
-  ['by:g1', 45.5, 13.9, ITEM.SPEAR], ['by:g2', 44.2, 19.6, ITEM.SWORD], ['by:g3', 45.7, 20.7, ITEM.SPEAR], ['by:g4', 42.6, 16.7, ITEM.AXE], ['by:g5', 42.2, 15.2, ITEM.SPEAR],
-  ['by:g6', 42.7, 20.1, ITEM.SWORD], ['by:g7', 41.6, 18.3, ITEM.SPEAR], ['by:g8', 45.7, 12.4, ITEM.SWORD], ['sentry', 41.1, 16.6, ITEM.SPEAR]
-];
-// 門破了以後：退開站成半圈，門前空出來
-const FAN = {
-  'by:g3': [44.6, 21], 'by:g4': [40.9, 20.4], 'by:cook': [41.2, 18.7], 'by:g5': [40.8, 16.2], 'by:g6': [41.3, 13.9], 'by:g7': [44.9, 11.3], 'by:g8': [39.9, 22.4], 'by:recruit': [42.8, 11.3],
-  'by:commander': [38.9, 17.3], 'by:veteran': [39.1, 14.8], 'by:medic': [39.2, 19.4], 'by:g1': [40.9, 11.5], 'by:g2': [42.4, 22.8], sentry: [37.4, 16]
-};
-// 衝出來的人先往哪裡散開
-const SPILL = [[43.2, 18.5], [42.8, 15.2], [45.2, 19.6], [41.9, 16.9], [45.4, 13.2], [43.4, 17], [44.3, 20.2], [42.4, 18], [45.6, 11.9], [44, 15.8]];
-// 從裡面出來的人：手上拿什麼、打到的時候扣多少。一組一組出來
-const TOOL = { g3: [ITEM.BAR, 12], g4: [ITEM.CLEAVER, 14], g5: [ITEM.STOOL, 10], g6: [ITEM.BAR, 12], g7: [ITEM.CLEAVER, 14], g8: [ITEM.STOOL, 10], cook: [ITEM.LADLE, 5] };
-const GROUPS = [['g3', 'g4'], ['g5', 'g6'], ['g7', 'g8'], ['cook']], SEVEN = Object.keys(TOOL);
-const ARMS = [ITEM.AXE, ITEM.SWORD, ITEM.SPEAR];
-// 最後坐的位子（x；長桌南邊那一排）：先挑平常坐的那個，旁邊躺著人就換一個
-const SEAT = [56.4, 55, 53.4, 52], BENCH = 17.73;
+const DAY = { day: 3, on: 16, k: 1, ate: 2, folk: FOLK, shy: ['veteran', 'cook', 'g1', 'g2', 'g3', 'g4', 'g7', 'g8'] };
+const PATROL = '去西牆巡一圈';
+const FIRESIDE = { 'by:g5': [36.6, 21.4, 180, P.WARM], 'by:g6': [31.4, 21.4, 0, P.SIT] };
 
 module.exports = kit => {
-  const { at, clear, doors, lead, mate, cut, papers, chatter, become, tally, reap, dist, isLead, inside, up, knock, MOBS } = kit;
+  const { at, place, clear, doors, goTo, lead, mate, noDoc, cut, papers, chatter, tally, reap, dist, isLead, inside, seen, aside, near, up, dress, whispers, raid, retreat, indoors, hints, walkabout, MOBS, SEATS, TALK, MURMUR } = kit;
 
-  // ------------------------------------------------------------------ 這一天的樣子
-  function dress(s, table) {
-    s.settle(); s.clearProps(); clear(s); s.fresh(); doors(s, OPEN, ['block']); s.task(null);
-    Object.assign(s.mem, { act: null, quiet: false, said: {}, day: 31, door: false, still: false, rolled: false, reapAt: 0 });
-    s.mem.take = (x, y, a) => at(s, 'recruit', [x, y, a * 180 / Math.PI, P.COWER]);
-    become(s, 5); tally(s, 3, 5); s.mem.list = ['medic', 'g1', 'g2']; s.panel('mate', '新兵', 31, undefined, 1);
-    for (const k of Object.keys(table)) at(s, k, table[k]);
+  // ------------------------------------------------------------------ 閒聊（先來的找他們說話時）
+  const WORDS = {
+    g1: ['沒、沒有包袱。這、這是柴。'],
+    g2: ['我、我們兩個一起的。你、你不用過來。'],
+    g3: ['我、我陪他。', '我們都兩個兩個一起……沒、沒什麼。'],
+    g4: ['劈、劈柴。人多比較快。'],
+    g7: ['表、表上寫的，不是我說的。'],
+    g8: ['鍋、鍋子很燙，你別過來。'],
+    cook: ['碗、碗不夠了。你、你的我另外收。'],
+    veteran: ['你、你怎麼上來了……指揮官好像在找你。'],
+    recruit: ['我、我還有事。'],
+    'by:g5': TALK.g1.slice(1), 'by:g6': [MURMUR[0][1][1], TALK.veteran[2]], 'by:cook': TALK.cook.slice(2), 'by:medic': TALK.medic.slice(2)
+  };
+  const WHISPER = [[['g1', '繩子綁好了。'], ['g2', '噓。']], [['g3', '……別回頭。']], [['g7', '「不用排了」。']], [['g4', '他看過來了沒？'], ['g3', '還沒。']]];
+  const daytime = s => s.world.scene === 'third' || s.world.scene === 'wall';
+  function company(s) { place(s, FIRESIDE); s.run(whispers(s, WHISPER, () => daytime(s))); }
+
+  // 他用過的碗：等他走遠一點，兩個人一起進來拿走，丟到外面的雪地裡
+  function* bowls(s) {
+    yield () => { const p = lead(s); return !p || dist(p, TABLE[0], TABLE[1]) > 74; };
+    s.stand('g5'); s.stand('g6');
+    s.run(s.walk('g6', 48.7, 18.9, 62));
+    yield* s.walk('g5', 57.7, 17.7, 66);
+    s.look('g5', 200); yield 0.4; s.mark(null, 'used'); s.item('g5', ITEM.BOWL); s.pose('g5', P.CUP); s.sfx(null, 'clink', TABLE[0], TABLE[1]); yield 0.35;
+    s.run((function* () { yield 0.5; yield* s.walk('g6', 44.7, 19.7, 64); s.look('g6', 60); })());
+    yield* s.walk('g5', DUMP[0] - 0.4, DUMP[1] - 1, 66); s.look('g5', 80); yield 0.3;
+    s.item('g5', 0); s.pose('g5', 0); s.mark(null, 'dump', MARK.EMPTY, DUMP[0], DUMP[1]); s.sfx(null, 'drop', DUMP[0], DUMP[1]); s.emit(null, 'puff', DUMP[0] * T, DUMP[1] * T); yield 0.6;
+    s.shy('g5', { r: 78, speed: 52 }); s.shy('g6', { r: 78, speed: 52 });
   }
-  kit.dress = dress;                                          // 夜裡那一場從選單直接開始的時候也用
-  const tracks = s => s.emit(null, 'trail', [22.9, 31.6, 24.2, 30.4, 27.4, 26.6, 30.6, 22.4, 32.5, 19.6, 32.8, 18.4].map(v => Math.round(v * T)));
-  function around(s) {
-    papers(s); chatter(s, {}, 3);
-    s.prop('journal', { x: 15.5, y: 13.75, r: 28, text: '翻日誌', use: p => s.read(p, 'journal') });
+  const dumped = s => { s.mark(null, 'dump', MARK.EMPTY, DUMP[0], DUMP[1]); s.mark(null, 'dump1', MARK.EMPTY, DUMP[0] + 0.7, DUMP[1] + 0.35); s.mark(null, 'dump2', MARK.EMPTY, DUMP[0] - 0.55, DUMP[1] + 0.6); };
+
+  // ------------------------------------------------------------------ 入夜：背著包袱的兩個人
+  /*
+   * st.run[代號] = 演到哪裡：'wait' 還沒動身 → 'way' 往繩子走 → 'rope' 到了繩子底下 → 'wall' 在牆上想辦法翻出去 → 'down'。
+   * 外面那道牆結了冰：爬到一半就滑下來，換一段再試；先來的那位靠近了就先閃開。
+   */
+  function pack(s, st) {
+    st.run = { g1: 'wait', g2: 'wait' };
+    ['g1', 'g2'].forEach((k, i) => {
+      const a = s.actors.get(k); s.stand(k); s.pose(k, 0); s.item(k, ITEM.PACK); s.guise(k, 'lead', 'st_raider' + (i + 1));
+      a.foe = true; a.p.maxHp = a.p.hp = 70; a.flee = { from: 'shield', r: 74, speed: 50 };
+      a.onHurt = () => { s.emit('lead', 'glyph', a.p.id, [2 + i], 1.6); s.sfx('lead', 'voice', a.p.x / T, a.p.y / T); };
+      a.onDown = (v, by) => { st.run[k] = 'down'; st.two++; reap(s, k, 'mob' + i, by); };
+    });
   }
-  // 食堂裡有人在敲東西；先來的那位走近了就停
-  function* hammer(s) {
-    for (let i = 0; !s.mem.door; i++) {
-      yield 2.6 + (i * 7 % 5) * 0.5;
-      if (mate(s) && kit.two) continue;                       // 兩個人玩：聲音是另一位敲出來的
-      for (let n = 0; n < 3 && dist(lead(s), DOOR[0], DOOR[1]) > 130; n++) { s.sfx('lead', 'knock', 49.6, 16.5); yield 0.42; }
+  const TRY = [[3], [2, 2], [2], [2, 3]];                     // 先來的那位聽到的（幾個字）；後來的那位看到的是 story-winter-two.js 的 cry
+  function* escape(s, st, k, i) {
+    const a = s.actors.get(k), alive = () => a.p.alive && st.run[k] !== 'down';
+    const shout = () => { const n = (st.cry = (st.cry || 0) + 1) % TRY.length; if (kit.two) s.bubble(k, kit.two.cry.rope[n], 1.8, 'mate'); s.emit('lead', 'glyph', a.p.id, TRY[n], 1.7); s.sfx('lead', 'voice', a.p.x / T, a.p.y / T); };
+    // 上繩子
+    s.stand(k); s.pose(k, P.CLIMB); s.look(k, 180); s.sfx(null, 'cloth', 8, 22);
+    yield* s.slide(k, 6.05, 22 + (i ? 0.5 : -0.5), 1.7);
+    if (!alive()) return;
+    st.run[k] = 'wall'; st.up = st.up || s.clock;
+    let y = 22;
+    while (alive()) {
+      // 離他遠一點、又不要太遠的一段牆
+      const L = lead(s), ly = L ? L.y / T : 22; let best = y, bs = -1e9;
+      for (let n = 0; n < 9; n++) { const q = 11 + Math.random() * 28, m = Math.min(9, Math.abs(q - ly)) * 2 - Math.abs(q - a.p.y / T) + Math.random() * 3; if (m > bs) { bs = m; best = q; } }
+      y = best;
+      let there = false;
+      s.pose(k, 0); s.slip(k, { to: () => [4.5 * T, y * T], there: () => { there = true; }, speed: 52, near: 60 });
+      yield s.until(() => there || !alive(), 5);
+      if (!alive()) return;
+      if (!there) continue;
+      // 往上爬：他靠近就放手
+      s.stand(k); s.look(k, 180); s.pose(k, P.CLIMB); s.sfx(null, 'scrape', 3.8, y);
+      const x0 = a.p.x, y0 = a.p.y, t0 = s.clock, sec = 1.5;
+      for (;;) {
+        yield CFG.DT; if (!alive()) return;
+        const u = Math.min(1, (s.clock - t0) / sec); a.p.x = x0 - 9 * u; a.p.y = y0; a.p.hFrom = s.room.tick;
+        if (u >= 1 || s.close(lead(s), a.p, 40)) break;
+      }
+      s.emit(null, 'puff', a.p.x, a.p.y); s.sfx(null, 'snow', 4, y); if (Math.random() < 0.6) shout();
+      yield* s.slide(k, 4.7, y, 0.22);
+      if (!alive()) return;
+      s.pose(k, 0); yield 0.25;
     }
   }
-
-  // ------------------------------------------------------------------ 傍晚：門
-  function* roars(s) {
-    for (let i = 0; ; i++) { yield 3.4 + (i * 5 % 4) * 0.9; s.sfx('lead', i % 3 === 2 ? 'growl' : 'roar', 52 + i % 4, 13 + (i * 3 % 7)); s.emit('lead', 'shake', 1.6); }
-  }
-  // 門震一下
-  function slam(s, st) {
-    st.rams++;
-    s.sfx('lead', 'ram', 48.8, DOOR[1]); s.sfx('mate', 'ram', 47.2, DOOR[1]);
-    s.emit(null, 'splinter', Math.round(DOOR[0] * T), Math.round(DOOR[1] * T), 5 + st.rams * 2);
-    s.emit('lead', 'shake', 3 + st.rams * 0.5); if (inside(s, mate(s), 'mess')) s.emit('mate', 'shake', 2.5 + st.rams * 0.4);
-  }
-  // 頂住門：站穩、整個人壓上去
-  function* brace(s, st) {
-    if (st.busy || st.open || !lead(s)) return;
-    st.busy = true; s.hold('lead');
-    yield* s.slide('shield', 46.7, 16.5, 0.22); s.look('shield', 0);
-    if (!lead(s)) return;
-    s.pose('shield', P.PUSH); s.emit(null, 'act', lead(s).id, ACT.SHOVE, 0.62);
-    yield 0.3;
-    slam(s, st);
-    yield 0.44;
-    if (!st.open && lead(s)) { s.pose('shield', 0); s.free('lead'); }
-    st.busy = false;
+  // 沒有人帶的時候：兩個人自己從院子那邊摸過來
+  function* sneak(s, st, k, i) {
+    const a = s.actors.get(k); st.run[k] = 'way';
+    if (!seen(s, a.p) && dist(a.p, ROPE[0], ROPE[1]) > 330) { s.put(k, 23.5 + i, 25 + i * 0.6, 200); s.item(k, ITEM.PACK); }
+    let there = false;
+    s.slip(k, { to: () => [(ROPE[0] + i * 0.3) * T, (ROPE[1] + (i ? 0.5 : -0.5)) * T], there: () => { there = true; }, speed: 54, near: 66 });
+    yield s.until(() => there || !a.p.alive, 16);
+    if (!a.p.alive) return;
+    if (!there) s.put(k, ROPE[0], ROPE[1] + (i ? 0.5 : -0.5), 180);
+    yield* escape(s, st, k, i);
   }
 
-  // ------------------------------------------------------------------ 傍晚：從門裡衝出來的人
-  const crew = s => POSTS.map(q => s.actors.get(q[0])).filter(a => a && a.p.alive).map(a => a.p);
-  function* pour(s, st, key, i) {
-    const y = 15.7 + Math.random() * 1.6, a = s.actor(key, 49.3, y, 180); a.foe = true; a.p.hp = a.p.maxHp; a.onDown = () => { st.down++; };
-    s.item(key, ARMS[i % 3]);
-    yield* s.slide(key, 46.4, y, 0.5);
-    if (!a.p.alive) return;
-    const to = SPILL[i % SPILL.length]; s.go(key, to[0] + Math.random() - 0.5, to[1] + Math.random() - 0.5, 96);
-    yield s.until(() => !a.path || !a.p.alive, 1.6);
-    if (!a.p.alive) return;
-    s.hunt(key, { reach: i % 3 === 2 ? 27 : 21, speed: 46 + (i * 7 % 5) * 3, who: () => { const p = lead(s); return !p ? [] : (i % 5 < 2 ? [p] : [p].concat(crew(s))); } });
-  }
-  function* flood(s, st) {
-    for (let i = 0; !st.last;) {
-      const n = up(s, MOBS), most = st.fell < 2 ? 8 : (st.fell < 6 ? 7 : 4), key = n < most ? MOBS.find(k => !up(s, k)) : null;
-      if (key) s.run(pour(s, st, key, i++));
-      yield n < 4 ? 0.24 : 0.85;
-    }
-  }
-  // 退回門裡
-  function* back(s, key) {
-    const a = s.stand(key); if (!a || !a.p.alive) return;
-    yield Math.random() * 0.5;
-    if (a.p.alive) s.go(key, 46.6, 16.1 + Math.random() * 0.8, 98);
-    yield s.until(() => !a.path || !a.p.alive, 4);
-    if (!a.p.alive) return;
-    a.path = null; if (a.p.x > 45.5 * T) yield* s.slide(key, 49.3, 16.5, 0.4);
-    if (a.p.alive) s.hide(key);
-  }
-  // k 倒下：面板和場上跟著變
-  function fell(s, k, look, by) {
-    reap(s, k, look, by);
-    const b = 'by:' + k; if (!up(s, b)) return;
-    const q = s.body(b); s.lay('lead', b, q.x, q.y, q.aim + Math.PI); s.sfx('lead', 'drop', q.x / T, q.y / T); s.hide(b);
-  }
-  // 爬過堆在門後的東西出來
-  function* out(s, st, k, i) {
-    const a = s.actors.get(k), low = a.p.y > 16.9 * T, tool = TOOL[k];
-    s.stand(k); s.pose(k, 0);
-    yield* s.walk(k, 50.6, low ? 18.1 : 15.6, 84);
-    s.pose(k, P.CLIMB); s.look(k, 180); s.sfx(null, 'scrape', 49.4, 16.5);
-    yield* s.slide(k, 48.2, low ? 17.1 : 15.9, 0.75);
-    a.foe = true; a.p.maxHp = a.p.hp = 100;
-    a.onHurt = () => { s.emit('lead', 'glyph', a.p.id, [2 + i % 2], 1.4); s.sfx('lead', 'voice', a.p.x / T, a.p.y / T); };
-    a.onDown = (v, by) => { st.fell++; st.at = s.clock; fell(s, k, 'mob' + (i % 3), by); };
-    yield* s.slide(k, 46.4, low ? 17 : 16, 0.45);
-    if (!a.p.alive) return;
-    s.hunt(k, { reach: 23, wind: 0.5, rest: 1.3, dmg: tool[1], take: tool[1], speed: 52 }); s.item(k, tool[0]);
-  }
-  // 還站著的都倒下（一直沒有遇上的時候）
-  function settle(s, st, list) {
-    for (const k of list) {
-      if (!up(s, k)) continue;
-      const a = s.actors.get(k), L = lead(s); s.stand(k); s.stop(st.out && st.out[k]);
-      if (!a.onDown) { a.foe = true; a.onDown = (v, by) => { st.fell++; fell(s, k, 'mob' + (SEVEN.indexOf(k) % 3), by); }; }
-      if (a.p.x > 47 * T) s.put(k, 45.4 + (st.fell % 3) * 0.6, 15.2 + (st.fell * 5 % 4) * 0.9, 180);
-      const f = a.onDown; a.p.alive = false; a.p.hp = 0; a.p.respawnAt = Infinity; f(a.p, L);
+  // 鐘響了：廣場那邊也有人衝出來
+  function alarm(s, st) {
+    st.bell = s.clock; let n = 0;
+    for (const [x, y] of [[29, 25.4], [40.4, 24], [30.4, 13.2], [41, 16], [36, 27.4], [26, 18]]) {
+      const key = MOBS.find(k => !up(s, k)); if (!key || n >= 4 || dist(lead(s), x, y) < 270) continue;
+      const a = s.actor(key, x, y, 0); a.foe = true; a.p.hp = a.p.maxHp; a.onDown = () => { st.down++; };
+      s.item(key, [ITEM.AXE, ITEM.SWORD, ITEM.SPEAR][n % 3]); s.hunt(key, { reach: n % 3 === 2 ? 27 : 21, speed: 56 }); n++;
     }
   }
 
   // ==================================================================
   return {
-    // ================================================================ 清晨，廣場
-    *day3(s) {
+    // ================================================================ 早晨，食堂
+    *third(s) {
       yield* cut(s, 1.2);
-      s.scene('day3', 3, 'pale');
-      dress(s, INSIDE);
-      s.black('lead', 1, 0, '第三天'); s.black('mate', 1, 0, '第三十一天');
-      for (const k of Object.keys(ROLL)) at(s, k, ROLL[k]);
-      at(s, 'shield', PLACE); s.hold(); tracks(s);
-      s.camera(null, 34, 18);
-      if (mate(s) && kit.two) s.mem.two = s.run(kit.two.dawn(s, true));
+      s.scene('third', 3, 'murk');
+      dress(s, DAY); s.show('cook', 'mate'); s.show('g8', 'mate');
+      s.black('lead', 1, 0, '第三天'); s.black('mate', 1, 0, '第十六天');
+      at(s, 'shield', SEATS.shield); s.pose('shield', P.SIT); s.hold('lead'); s.camera('lead', 54.2, 14.6);
+      at(s, 'by:cook', [58, 16.9, 180, P.CUP]); s.mark(null, 'used', MARK.EMPTY, TABLE[0], TABLE[1]); dumped(s); s.mark(null, 'dump');
+      if (mate(s) && kit.two) s.mem.two = s.run(kit.two.cover(s)); else { at(s, 'recruit', [43, 26.8, 60, P.SHOVEL]); s.shy('recruit', { r: 78, speed: 54 }); }
       yield 2.7;
       s.black(null, 0, 1.6);
-      yield 1.9;
-      yield* s.say(TX.roll0, { by: 'by:commander', gap: 0.35 });
-      yield* s.say(TX.roll1, { gap: 0.5 });
-      s.face('shield', 'sentry'); yield 0.45;
-      yield* s.say(TX.roll2, { wait: 'lead' });
-      s.mem.rolled = true;
-      s.face('sentry', 'shield'); yield 0.35;
-      yield* s.say(TX.roll3, { gap: 0.6 });
-      s.face('shield', 'by:commander'); s.look('sentry', -90);
-      yield* s.say(TX.roll4, { by: 'by:commander', gap: 0.7 });
-      s.black('lead', 1, 1); yield 1.7;
-      for (const k of Object.keys(ROLL)) s.hide(k);
+      yield 2.6;
+      s.face('shield', 51, 11.4); s.camera('lead', 52.2, 13.4); yield 1.4;
+      s.face('by:cook', 'shield');
+      yield* s.say(TX.glass0, { to: 'lead', gap: 0.5 });
+      s.face('shield', 'by:cook'); s.camera('lead', 54.6, 15.4);
+      yield* s.say(TX.glass1, { by: 'by:cook', gap: 0.5 });
+      s.pose('shield', 0); s.camera('lead'); s.free('lead', 0);
+      company(s); papers(s, 3); chatter(s, WORDS, 3); s.run(bowls(s));
+      s.run((function* () { yield () => { const p = lead(s); return !p || (!inside(s, p, 'mess') && dist(p, 54, 16.5) > 210); }; s.hide('by:cook'); s.show('cook'); s.show('g8'); yield () => dist(lead(s), 35.7, 36) > 270; at(s, 'by:medic', [35.7, 35.8, -90, P.WRITE]); })());
+      s.task('lead', [[PATROL]]); s.set('lead', { goal: () => [[(OLD[0] + 0.9) * T, OLD[1] * T]] });
+      yield () => { const p = lead(s); return !!p && !p.sy.doc && p.x < 38 * T; };
     },
 
-    // ================================================================ 上午，食堂的門口
-    *knock(s) {
-      const cold = s.world.scene !== 'day3', L = () => lead(s);
-      if (cold) { yield* cut(s, 0.6); dress(s, INSIDE); at(s, 'shield', PLACE); tracks(s); }
-      s.scene('knock', 3, 'bleak');
-      if (cold && mate(s) && kit.two) s.mem.two = s.run(kit.two.dawn(s, false));
-      s.look('shield', 0); s.camera('lead'); s.free('lead', 0); s.black(cold ? null : 'lead', 0, 1.6);
-      around(s); s.run(hammer(s));
-      s.task('lead', [[TX.knockTask]]);
-      s.set('lead', { goal: () => [[KNOCK[0] * T, KNOCK[1] * T]] });
-      let asked = false;
-      s.prop('ask', { x: KNOCK[0], y: KNOCK[1], r: 27, text: '敲門', show: p => isLead(p) && !asked, use: () => { asked = true; } });
-      yield () => asked;
-      s.drop('ask'); s.hush(L()); s.hold('lead'); s.task('lead'); s.set('lead', { goal: null });
-      s.mem.door = true; s.mem.quiet = true;
-      yield* s.slide('shield', KNOCK[0], KNOCK[1], 0.4); s.look('shield', 0);
-      yield 0.3;
-      yield* knock(s, 'shield', DOOR[0], DOOR[1], 3);
+    // ================================================================ 下午，西牆
+    *wall(s) {
+      const cold = s.world.scene !== 'third', L = () => lead(s);
+      if (cold) {
+        yield* cut(s, 0.6);
+        dress(s, DAY); dumped(s); for (const k of ['g5', 'g6']) s.shy(k, { r: 78, speed: 52 });
+        s.put('shield', 33, 19.4, 180);
+        if (mate(s)) s.put('recruit', 57.6, 28.6, -30); else { at(s, 'recruit', [43, 26.8, 60, P.SHOVEL]); s.shy('recruit', { r: 78, speed: 54 }); }
+        at(s, 'by:medic', [35.7, 35.8, -90, P.WRITE]);
+      }
+      s.scene('wall', 3, 'ashen');
+      if (cold) { company(s); papers(s, 3); chatter(s, WORDS, 3); s.free('lead', 0); s.black(null, 0, 1.4); if (mate(s) && kit.two) s.mem.two = s.run(kit.two.pact(s)); }
+      s.task('lead', [[PATROL]]);
+      s.set('lead', { goal: () => [[(OLD[0] + 0.9) * T, OLD[1] * T]] });
+      // 牆上那一位
+      s.drop('talk:veteran');
+      const old = s.actors.get('veteran');
+      at(s, 'by:veteran', [OLD[0], OLD[1], 0, P.SNOWED]); s.show('veteran', 'mate'); s.stand('veteran');
+      const settle = () => { s.hush(old.talk); at(s, 'veteran', [OLD[0], OLD[1], 0, P.SNOWED]); s.mem.still = true; };
+      const still = s.run((function* () {
+        yield () => !old.talk;
+        yield* goTo(s, 'veteran', [OLD[0], OLD[1], 0, P.GROUND, 40]);
+        yield s.until(() => !s.close(mate(s), old.p, 250), 9);
+        settle();
+      })());
+      yield () => { const p = L(); return !!p && !p.sy.doc && p.x < 6.9 * T && dist(p, OLD[0], OLD[1]) < 42; };
+      s.hush(L()); s.hold('lead'); s.task('lead'); s.set('lead', { goal: null }); s.mem.quiet = true;
+      if (!still.done) { s.stop(still); settle(); }
+      aside(s, 5.85, 31.9);
+      yield* s.walk('shield', 5.85, 31.9, 48); s.face('shield', 'by:veteran');
       yield 0.6;
-      yield* s.say(TX.knock0, { wait: 'lead' });
-      // 門裡：兩個人玩的時候，要等另一位讓大家都不出聲
-      yield* s.say(TX.knock1, { to: 'lead', time: 5 });
-      if (mate(s) && kit.two) yield s.until(() => !mate(s) || s.mem.still, 11);
-      s.mem.still = true;
-      yield 0.5;
-      s.face('cook', DOOR[0], DOOR[1]);
-      yield* s.say(TX.knock2, { wait: 'lead' });
-      yield* s.say(TX.knock3, { wait: 'lead', gap: 0.7 });
-      // 門裡的人小聲講話
-      const other = mate(s) && kit.two ? s.run(kit.two.whisper(s)) : s.run((function* () { yield 4.4; })());
-      const hum = s.run((function* () { for (let i = 0; ; i++) { s.sfx('lead', 'mutter', 49.4, 15.4 + i % 3); yield 0.9 + (i * 3 % 4) * 0.2; } })());
-      yield* s.say({ text: TX.knock4 }, { to: 'lead', time: 20, stay: () => other.done });
-      s.stop(hum);
+      yield* s.say(TX.wall0, { to: near(s, OLD[0], OLD[1], 130), wait: 'lead', gap: 1 });
+      s.face('by:veteran', 'shield');
       yield 0.4;
-      // 坐在門口等
-      s.mem.lapse = true;
-      yield* s.slide('shield', REST[0], REST[1], 0.4); s.look('shield', 180); yield 0.4;
-      s.pose('shield', P.GROUND); s.sfx(null, 'snow', REST[0], REST[1]);
-      yield 1.8;
-      s.light('ashen'); yield 2.6;
-      s.light('evening'); yield 3.2;
+      yield* s.say(TX.wall1, { by: 'by:veteran', gap: 0.4 });
+      aside(s, REST[0], REST[1]);
+      yield* s.walk('shield', REST[0], REST[1], 44); s.look('shield', 0); yield 0.25;
+      s.pose('shield', P.GROUND); s.seem('shield', 'mate', { pose: P.KNEEL, item: 0, deg: -90 }); s.sfx(null, 'snow', REST[0], REST[1]);
+      yield 0.9;
+      yield* s.say(TX.wall2, { by: 'by:veteran', gap: 0.5 });
+      // 一人一半
+      s.item('by:veteran', ITEM.JERKY); s.pose('by:veteran', P.SIT); yield 0.5;
+      s.item('shield', ITEM.JERKY); s.sfx('lead', 'cloth', REST[0], REST[1]); yield 0.5;
+      let ate = false;
+      const eat = p => { s.ask(p, null); s.look('by:veteran', 0); s.pose('by:veteran', P.EAT); s.sfx(null, 'chew', REST[0], REST[1]); s.work(p, 3, P.EAT, q => { q.sy.pose = P.GROUND; ate = true; }); };
+      s.ask(L(), '吃', eat);
+      yield s.until(() => ate, 45);
+      if (!ate) { if (!L().sy.work) eat(L()); yield () => ate; }
+      yield 0.5;
+      s.black('lead', 1, 1.7); yield 2.4;
+      s.hide('by:veteran'); s.hide('veteran'); s.item('shield', 0);
+      s.lay('mate', 'veteran', OLD[0] * T, (OLD[1] - 0.15) * T, -0.5);
+      s.mark('lead', 'dent', MARK.DENT, OLD[0], OLD[1], 0); s.mark(null, 'legend', MARK.BOOK, OLD[0] + 0.15, OLD[1] + 0.2, 25);
+      s.light('evening');
+      s.hide('by:g5'); s.hide('by:g6'); s.hide('by:medic');
+      const grown = tally(s, 1, 3); s.mend('shield', 90, 3);
+      yield 1.6;
+      s.black('lead', 0, 2.2); yield 2.5;
+      if (grown) kit.grew(s, L().id, grown);
+      yield 1.1;
+      s.pose('shield', 0); s.seem('shield', 'mate'); s.free('lead', 0);
+      let read = false;
+      s.prop('legend', { x: OLD[0] + 0.15, y: OLD[1] + 0.2, r: 30, text: '翻開冊子', show: p => isLead(p) && !read, use: p => s.read(p, 'legend', () => { read = true; }) });
+      yield s.until(() => read, 45);
+      yield () => !L().sy.doc;
+      s.drop('legend');
+      yield 0.9;
+      if (mate(s)) yield s.until(() => !mate(s) || s.mem.sent, 25);      // 另一位的話還沒傳完：天晚一點再黑
     },
 
-    // ================================================================ 傍晚，門口
-    *gate(s) {
-      const L = () => lead(s), st = { rams: 0, nailed: 0, busy: false, open: false, down: 0, fell: 0, at: 0, last: false, over: false, out: {} };
-      yield* cut(s, 1.1);
-      s.scene('gate', 3, 'storm', true);
-      dress(s, DUSK); s.mem.quiet = true; s.mem.night = st;
-      SEVEN.forEach((k, i) => { s.item(k, TOOL[k][0]); s.guise(k, 'lead', 'st_raider' + (i % 3 + 1)); });
-      for (const [k, x, y, item] of POSTS) { at(s, k, [x, y, 0, 0]); s.item(k, item); }
-      at(s, 'shield', [REST[0], REST[1], 180, P.GROUND]); s.hold(); s.camera(null);
-      s.set('lead', { faces: ['mess'] });
-      if (mate(s) && kit.two) s.mem.two = s.run(kit.two.dusk(s, st));
-      yield 0.6;
-      s.black(null, 0, 1.8); yield 1.5;
-      s.sfx('lead', 'roar', 54, 14); s.emit('lead', 'shake', 2.6);
-      yield 1.5;
-      s.pose('shield', 0); yield 0.2; s.look('shield', 0);
-      const noise = s.run(roars(s));
-      yield 0.9;
-      yield* s.say(TX.gate0, { by: 'by:commander', gap: 0.2 });
-
-      // ---------------------------------------------------------------- 守住大門
-      s.task('lead', [[TX.gateTask]]);
-      s.set('lead', { goal: () => (st.open ? [] : [[DOOR[0] * T, DOOR[1] * T]]) });
-      s.prop('brace', { x: 46.75, y: 16.5, r: 31, text: '頂住門', show: p => isLead(p) && !st.busy && !st.open, use: () => s.run(brace(s, st)) });
-      s.free('lead', 0);
-      const need = () => 5 + Math.min(3, st.nailed);
-      while (st.rams < need()) {
-        const n = st.rams;
-        yield s.until(() => st.rams > n, 6.5);
-        if (st.rams > n || st.busy) continue;
-        s.hold('lead'); yield* s.walk('shield', 46.7, 16.5, 66); yield* brace(s, st);      // 沒有過去頂：自己走過去
+    // ================================================================ 入夜，西牆
+    *watch(s) {
+      const cold = s.world.scene !== 'wall', L = () => lead(s), st = { down: 0, two: 0, run: null, up: 0, bell: 0 };
+      if (cold) {
+        yield* cut(s, 0.6);
+        dress(s, Object.assign({}, DAY, { ate: 3 })); dumped(s); s.hide('veteran'); s.put('shield', 5.3, 29.6, 0);
+        s.lay('mate', 'veteran', OLD[0] * T, (OLD[1] - 0.15) * T, -0.5);
+        s.mark('lead', 'dent', MARK.DENT, OLD[0], OLD[1], 0); s.mark(null, 'legend', MARK.BOOK, OLD[0] + 0.15, OLD[1] + 0.2, 25);
+        if (mate(s)) s.put('recruit', 57.6, 28.6, -30);
       }
-      st.open = true; s.drop('brace'); s.stop(noise);
-      s.hold('lead'); s.door('mess', true); s.sfx(null, 'smash', DOOR[0], DOOR[1]); s.emit(null, 'shake', 8);
-      s.emit(null, 'splinter', Math.round(DOOR[0] * T), Math.round(DOOR[1] * T), 40);
-      s.pose('shield', 0); yield* s.slide('shield', 42.9, 16.5, 0.46);
-      s.sfx('lead', 'roar', 49, 16.5); yield 0.5;
-      const foes = () => MOBS.map(k => s.actors.get(k)).filter(a => a && a.p.alive && a.ai).map(a => a.p);
-      POSTS.forEach(([k], i) => s.guard(k, { post: FAN[k], face: Math.atan2(DOOR[1] - FAN[k][1], DOOR[0] - FAN[k][0]) * 180 / Math.PI, who: foes, dmg: 18, take: 15, rest: 1.9, reach: 23, speed: 56 + i % 3 * 4 }));
-      s.free('lead', ALL);
-      st.at = s.clock;
-      s.run(flood(s, st));
-      s.run((function* () {
-        yield 1.6;
-        for (const g of GROUPS) {
-          for (const k of g) { st.out[k] = s.run(out(s, st, k, SEVEN.indexOf(k))); yield 0.8; }
-          const t = s.clock; yield () => g.every(k => !up(s, k)) || s.clock > t + 22;
-          yield 1.1;
-        }
-      })());
-      const done = () => SEVEN.every(k => !up(s, k));
-      yield () => done() || s.clock > st.at + (mate(s) ? 85 : 65);
-      if (!done()) {                                          // 一直沒有遇上：畫面暗一下，就這樣過去
-        s.hold('lead'); s.black(null, 1, 0.8); yield 1.1;
-        for (const k of MOBS) s.hide(k);
-        settle(s, st, SEVEN);
-        s.put('shield', 45.4, 16.5, 0); yield 1.4; s.free('lead', 0); s.black(null, 0, 1.4); yield 1;
-      }
-
-      // ---------------------------------------------------------------- 門裡還有一個
-      st.last = true;
-      for (const k of MOBS) if (up(s, k)) s.run(back(s, k));
-      yield 1.2;
-      const r = () => s.body('recruit');
-      const arm = () => {                                     // 後來的那位、或演員：現在碰得到他了
-        const q = r(), a = q && (q.sa || q.sy); if (!a) return;
-        s.guise('recruit', 'lead', 'st_foe'); a.foe = true;
-        a.onHurt = () => s.pose('recruit', P.HANDS);
-        a.onDown = (v, by) => finish(v, by);
-        if (q.sa) { s.pose('recruit', 0); q.maxHp = q.hp = 140; a.flee = { from: 'shield', r: 58, speed: 40 }; } else s.run(corner(s, st));
-      };
-      const voice = s.run((function* () {
-        for (;;) {
-          yield 0.6; const q = r(); if (!q || !q.alive) return;
-          s.emit('lead', 'glyph', q.id, [2, 4], 2.6); s.sfx('lead', 'voice', q.x / T, q.y / T); if (kit.two) s.bubble('recruit', kit.two.cry.last, 2.6, 'mate');
-          yield 3.8;
-        }
-      })());
-      const finish = (v, by) => {
-        if (st.over) return;
-        st.over = true; s.stop(voice); s.set(null, { hush: true }); s.set('lead', { allow: 0, goal: null }); s.task('lead'); s.hold('lead'); s.mem.take = () => {};
-        st.x = v.x / T; st.y = v.y / T;
-        fell(s, 'recruit', 'foe', by);
-        if (v.sy) s.run(gone(s, st.x, st.y));
-      };
-      s.mem.take = (x, y, a) => { at(s, 'recruit', [x, y, a * 180 / Math.PI, 0]); arm(); };
-      // 先把堆在門後的東西推開
-      let pushed = false;
-      s.set('lead', { goal: () => (pushed ? (r() && r().alive ? [[r().id]] : []) : [[DOOR[0] * T, DOOR[1] * T]]) });
-      s.prop('push', { x: 47.3, y: 16.5, r: 34, text: '推開', show: p => isLead(p) && !pushed, use: () => { pushed = true; } });
-      yield s.until(() => pushed, 40);
-      s.drop('push'); s.hold('lead');
-      if (!pushed) { yield* s.walk('shield', 46.8, 16.5, 66); pushed = true; }
-      yield* s.slide('shield', 47.5, 16.5, 0.35); s.look('shield', 0); s.pose('shield', P.PUSH);
-      for (let i = 0; i < 2; i++) { if (L()) s.emit(null, 'act', L().id, ACT.SHOVE, 0.52); yield 0.26; s.sfx(null, 'ram', 48.7, 16.5); s.emit(null, 'splinter', Math.round(48.6 * T), Math.round(16.5 * T), 9); s.emit(null, 'shake', 4); yield 0.36; }
-      s.door('block', true); s.sfx(null, 'smash', 49.2, 16.5); s.emit(null, 'splinter', Math.round(49.2 * T), Math.round(16.5 * T), 36); s.emit(null, 'shake', 6);
-      s.pose('shield', 0); yield 0.5;
-      arm(); s.free('lead', ALL);
-      POSTS.forEach(([k], i) => { if (up(s, k)) { s.item(k, POSTS[i][3]); s.follow(k, 'shield', k === 'by:recruit' ? 34 : 46 + i * 5, 68); } });
+      s.scene('watch', 3, 'night', true); s.mem.quiet = true; s.mem.night = st;
+      // 天黑了，大家都進屋裡去（有人在旁邊看著就自己走，沒有人看到就直接收）
+      indoors(s, ['cook', 'commander', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8', 'by:g5', 'by:g6', 'by:medic', 'by:cook'].concat(mate(s) ? [] : ['recruit']));
+      s.mem.take = (x, y, a) => { at(s, 'recruit', [x, y, a * 180 / Math.PI, 0]); indoors(s, ['recruit']); };
+      if (cold) { s.free(null, 0); s.black(null, 0, 1.4); }
+      s.task('lead', [[TX.duskTask]]);
+      s.free('lead', IN.FIRE | IN.ALT | IN.SKILL | IN.SKILL3);
+      s.set('lead', { goal: p => (st.bell && s.clock < st.bell + 16 ? [[34 * T, 17 * T]] : (p.x < 8 * T ? [] : [[5.4 * T, 27 * T]])) });
+      pack(s, st);
+      const tip = s.run(hints(s, st, TX.duskTask, [IN.SKILL, IN.SKILL3]));
+      yield 2.4;
+      const done = () => st.two >= 2;
+      s.run(raid(s, st, [3, 4, 4, 4, 4, 3, 3, 3, 3], 1, 12, done));
+      // 那兩個人
+      if (mate(s) && kit.two) s.run(kit.two.night(s, st, { escape, sneak, alarm }));
+      else { yield s.until(() => st.down >= 5, 22); s.run(sneak(s, st, 'g1', 0)); s.run((function* () { yield s.until(() => st.run.g1 === 'down', 5); yield 1.5; yield* sneak(s, st, 'g2', 1); })()); }
       const t0 = s.clock;
-      yield () => st.over || s.clock > t0 + (mate(s) ? 75 : 55);
-      if (!st.over) {
-        s.hold('lead'); s.black(null, 1, 0.8); yield 1.1;
-        const q = r(), a = q && (q.sa || q.sy);
-        if (a && q.alive) { q.alive = false; q.hp = 0; q.respawnAt = Infinity; a.flee = null; s.put('shield', q.x / T - 1.6, q.y / T, 0); finish(q, L()); } else { st.over = true; }
-        yield 0.8; s.black('lead', 0, 1.4);
+      yield () => done() || s.clock > Math.max(t0 + 60, st.up || 0) + (mate(s) ? 110 : 75);
+      if (!done()) {                                          // 一直沒有遇上：畫面暗一下，這一夜就這樣過去
+        s.hold('lead'); s.black('lead', 1, 0.8); yield 1.1;
+        for (const k of MOBS) s.hide(k);
+        for (const k of ['g1', 'g2']) if (up(s, k)) { const a = s.actors.get(k); if (a.p.x > 8 * T) s.put(k, 5.2, 24 + st.two * 1.8, 0); s.room.damage(a.p, L(), 999, { kind: 'melee', w: L().w, dir: 0, kb: 0, stun: 0, x: a.p.x, y: a.p.y }); if (up(s, k)) { a.p.alive = false; a.onDown(a.p, L()); } }
+        s.put('shield', 5.4, 26.6, 180); yield 0.8; s.free('lead', 0); s.black('lead', 0, 1.4); yield 1.2;
       }
+      s.stop(tip);
+      for (const k of MOBS) if (up(s, k)) s.run(retreat(s, k));
+      s.task('lead'); s.set('lead', { goal: null, allow: 0 }); s.calm(L());
+      yield 2.6;
+    },
 
-      // ---------------------------------------------------------------- 安靜下來
-      yield 3.6;
-      for (const [k] of POSTS) if (up(s, k)) { s.stand(k); s.face(k, 'shield'); }
-      const c = s.actors.get('by:commander');
-      if (c && dist(c.p, L().x / T, L().y / T) > 120) { const q = kit.beside(s, L().x, L().y, L().aim, 40); if (q) s.put('by:commander', q[0] / T, q[1] / T, 0); s.item('by:commander', ITEM.SWORD); s.face('by:commander', 'shield'); }
-      s.face('shield', 'by:commander'); yield 0.7;
-      yield* s.say(TX.after0, { by: 'by:commander', gap: 1 });
-      // 坐下
-      const b = s.body('by:recruit'), lying = [[st.x, st.y]].concat(b ? [[b.x / T, b.y / T]] : []);
-      const room = (x, y) => Math.min.apply(null, lying.map(q => Math.hypot(q[0] - x, q[1] - y)));
-      const x = SEAT.slice().sort((m, n) => Math.min(3, room(n, BENCH)) - Math.min(3, room(m, BENCH)))[0];
-      yield* s.walk('shield', x, 18.4, 46);
-      yield* s.slide('shield', x, BENCH, 0.5); s.look('shield', -90); s.pose('shield', P.SIT); s.camera('lead', x, 16.4);
-      yield 2.2;
-      s.black('lead', 1, 0.7); yield 1.2;
+    // ================================================================ 深夜，回房
+    *late(s) {
+      const cold = s.world.scene !== 'watch', L = () => lead(s);
+      if (cold) {
+        yield* cut(s, 0.6);
+        dress(s, Object.assign({}, DAY, { k: 3, ate: 5 })); dumped(s); clear(s); s.put('shield', 9.4, 31, 0);
+        s.lay('mate', 'veteran', OLD[0] * T, (OLD[1] - 0.15) * T, -0.5); s.mark(null, 'legend', MARK.BOOK, OLD[0] + 0.15, OLD[1] + 0.2, 25);
+        s.free('lead', 0); s.black('lead', 0, 1.4);
+      }
+      s.scene('late', 3, 'night'); s.mem.quiet = true;
+      s.mem.take = () => {};
+      for (const h of s.mem.leaving || []) s.stop(h);
+      for (const k of Array.from(s.actors.keys())) s.hide(k);
+      doors(s, kit.OPEN.filter(d => d !== 'mess'));
+      papers(s, 3);
+      s.mark('lead', 'bowl', MARK.BOWL, 13.75, 36.9);
+      s.emit('lead', 'trail', [46.4, 16.6, 46, 29.6, 42, 30.6, 24, 30.9, 22.8, 31.7, 23, 34.2, 22.6, 37.6, 17.6, 38, 14.4, 37.4].map(v => Math.round(v * T)), 2);
+      const other = mate(s) && kit.two ? s.run(kit.two.late(s)) : { done: true };
+      const facing = s.run(corner(s));
+      // 房門的框
+      s.run((function* () {
+        yield () => { const p = L(); return !!p && p.x < 18.3 * T && p.x > 16 * T && Math.abs(p.y - 38 * T) < 24; };
+        s.sfx(null, 'bump', DOORWAY[0], DOORWAY[1]); s.sfx(null, 'scrape', DOORWAY[0], DOORWAY[1]); s.emit('lead', 'shake', 3);
+        s.mark(null, 'post0', MARK.SCRAPE, 17.1, 36.75); s.mark(null, 'post1', MARK.SCRAPE, 17.1, 39.35);
+        s.emit(null, 'splinter', 17.5 * T, 37 * T, 5);
+      })());
+      yield* walkabout(s);
+      yield 0.45;
+      s.mark(null, 'split', MARK.SPLIT, 12, 36.5); s.sfx(null, 'snap', 12, 36.4); s.emit('lead', 'shake', 3); s.emit(null, 'splinter', 12 * T, 36.6 * T, 6);
+      yield 2.4;
+      s.black('lead', 1, 3.2);
+      yield 5;
+      yield s.until(() => other.done, 60);
+      yield () => noDoc(s);
+      s.stop(facing);
+      yield 0.6;
     }
   };
 
-  // ------------------------------------------------------------------ 最後那一段：後來的那位
-  // 離得近了就由演出帶著他往後退
-  function* corner(s, st) {
-    yield () => !mate(s) || st.over || s.close(lead(s), mate(s), 92);
-    if (!mate(s) || st.over) return;
-    s.hush(mate(s)); s.hold('mate'); s.task('mate'); s.set('mate', { goal: null }); s.pose('recruit', 0);
-    const a = { p: null, flee: { from: 'shield', r: 58, speed: 40 }, want: 0 };
-    for (;;) {
-      const p = mate(s), q = lead(s); if (!p || !p.alive || !q || st.over) return;
-      a.p = p; p.moving = false; s.backOff(a); p.hFrom = s.room.tick; p.sy.face = { x: q.x, y: q.y };
-      yield CFG.DT;
+  // 大間的盡頭有一個人面向牆壁站著；他走近、又走開之後，那個人才跑掉。選「溫和」的時候沒有這一段
+  function* corner(s) {
+    const K = 'g8', X = 17.95, Y = 35.6, p0 = lead(s);
+    if (!p0 || p0.ending === 'mild') return;
+    at(s, K, [X, Y, 180, 0]);
+    let was = false;
+    for (let n = 0; ; n++) {
+      yield 0.1;
+      const p = lead(s), a = s.actors.get(K); if (!p || !a || !a.p.alive) return;
+      const d = dist(p, X, Y); if (d < 62) was = true;
+      if (d < 58 && n % 23 === 0) s.sfx('lead', 'held', X, Y);
+      if (was && (p.x < 16.2 * T || d > 118)) break;
     }
-  }
-  function* gone(s, x, y) {
-    s.hush(mate(s)); s.set('mate', { down: true, goal: null }); s.hold('mate'); s.task('mate'); s.camera('mate', x, y);
-    yield 1.1;
-    s.panel('mate', '新兵', 31, undefined, 1, '已死亡');
-    yield 1.8;
-    s.black('mate', 1, 5);
+    yield 0.7;
+    s.run((function* () { for (let i = 0; i < 16; i++) { const a = s.actors.get(K); if (!a || !a.p.alive) return; s.sfx('lead', 'run', a.p.x / T, a.p.y / T); yield 0.21; } })());
+    yield* s.walk(K, 23, 33.6, 118); yield* s.walk(K, 23, 30.2, 118); yield* s.walk(K, 30, 28.6, 118);
+    s.hide(K);
   }
 };

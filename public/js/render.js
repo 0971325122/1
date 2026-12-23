@@ -810,6 +810,7 @@
     var up = tall ? (ch.up || 0) : 0;                      // 高個子角色的圖如果不是俯視（位置在腳底）：身上的東西（流血、寒氣、血晶）要往上移到胸口。V0.9.3 起是俯視，0      // 俯視的半人馬（V0.9.5）也是 0
     var dir = ((Math.round(e.aim / (Math.PI / 4)) % 8) + 8) % 8;
     var pose = v.moving ? 2 + (Math.floor(v.walk) & 3) : (((now * 1.6 + v.idle) % 2) < 1 ? 0 : 1);
+    if (ST && !tall && ST.shed(g, e, x, y, now, ch, dir, pose)) return;      // 劇本（V0.15）：外層剝落的那幾秒
     var ht = now - v.hurtT, ox = 0, oy = 0, k;
     // 受擊：往被打的方向頓一下，傷害越高頓得越遠；硬直期間身體一直往後仰
     if (ht >= 0 && ht < 0.14) { k = (1 - ht / 0.14) * (1.6 + (v.hurtPow || 1) * 0.9); ox = Math.round(Math.cos(v.hurtDir) * k); oy = Math.round(Math.sin(v.hurtDir) * k); }
@@ -1001,6 +1002,7 @@
     }
     else g.drawImage(sheet, pose * cell, dir * cell, cell, cell, x - half + ox, y - half + oy, cell, cell);
     if (!behind && rise >= 1 && !bare) drawWeapon(e, v, now, x + ox, y + oy - up);
+    if (ST) ST.shoving(g, e, x + ox, y + oy, now);
     if (ST && stp === SPOSE.GULP) ST.hands(g, e, x + ox, y + oy, half);      // 劇本：兩隻手捧著的碗
     g.globalAlpha = 1;
     if (ch.knight && PA.Gilded) PA.Gilded.over(g, e, v, now, x + ox, y + oy, ch, pose, dir);

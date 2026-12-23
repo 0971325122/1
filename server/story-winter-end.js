@@ -1,17 +1,17 @@
 'use strict';
 /*
- * PIXEL ARENA V0.13 - 劇本《長冬》：第三天夜裡（bowl），一直到收尾
+ * PIXEL ARENA V0.13 - 劇本《長冬》：第五天夜裡（bowl），一直到收尾
  *
  * 角色、共用的小工具（kit）在 server/story-winter.js。對白的字都從 server/story-winter-text.js 拿，這裡寫死的只有等人時的那一行小字。
  * 座標是「格」，方向是度數（0 = 右、90 = 下、180 = 左、-90 = 上）。
  *
  * 匯出一個函式：把 kit 傳進來，回傳 { bowl }。照順序是：
  *   桌邊（table）→ 選一個（choose）→ 兩條路其中一條（together / alone）→ 收尾（close）。
- * 選的是先來的那一位。收尾各演各的：每個人照自己的「結尾過場」設定（p.ending，見 shared/story.js 的 CLOSING），誰先演完、先離開都不影響另一位。
+ * 選的是先來的那一位。收尾（兩段）都是蓋住整個畫面的圖（public/js/vista.js），各演各的：每個人照自己的「結尾過場」設定（p.ending，見 shared/story.js 的 CLOSING），誰先演完、先離開都不影響另一位。
  * 兩條路走到最後都一樣算演完。
  */
 const CFG = require('../shared/config.js');
-const { POSE: P, ITEM, MARK } = require('../shared/story.js');
+const { POSE: P, ITEM, MARK, VISTA: V, SHOW } = require('../shared/story.js');
 const TX = require('./story-winter-text.js');
 
 const T = CFG.TILE;
@@ -84,7 +84,7 @@ module.exports = kit => {
     const L = lead(s), M = mate(s);
     s.settle(); s.clearProps(); s.task(null); s.hold();
     if (cold) {
-      kit.dress(s, {}); tally(s, FELL.length, 13); s.mem.list = FELL.slice(); s.hold();
+      s.mem.shown = true; kit.dress(s, {}); tally(s, FELL.length, 13); s.mem.list = FELL.slice(); s.hold();
       at(s, 'shield', [SEATS.shield[0], BENCH, -90, P.SIT]);
       for (const [k, x, y, a] of LYING) s.lay('lead', k, x * T, y * T, a * Math.PI / 180);
       if (M) { s.downed(M); s.panel('mate', '新兵', 31, undefined, 1, '已死亡'); }
@@ -94,8 +94,8 @@ module.exports = kit => {
     if (mild) at(s, 'shield', [SEATS.shield[0], BENCH, -90, P.SIT]);
     const x = L.x / T, down = mild ? [] : L.sy.bodies;
     s.look('shield', -90);
-    s.scene('bowl', 4, 'hollow');
-    s.set('lead', { stage: mild ? 1 : 3, light: mild ? 'evening' : 'storm', hush: !mild, faces: ['mess'], bodies: down, marks: [] });
+    s.scene('bowl', 6, 'hollow');
+    s.set('lead', { stage: mild ? 1 : 5, light: mild ? 'evening' : 'storm', hush: !mild, faces: ['mess'], bodies: down, marks: [] });
     s.set('mate', { hush: false, bodies: [], marks: [], faces: null, note: '等盾衛決定…' });
     s.mark(null, 'soup', MARK.BOWL, x, BOWL); s.mark(null, 'gear', MARK.GEAR, 58.7, 18.75, 24);
     s.camera(null, x, LOW);
@@ -206,7 +206,7 @@ module.exports = kit => {
   // ------------------------------------------------------------------ 一個人走出去
   function* alone(s, x) {
     s.settle(); clear(s); doors(s, ROOMS);
-    s.scene('bowl', 4, 'hollow');
+    s.scene('bowl', 6, 'hollow');
     s.set('lead', { hush: true, faces: null, bodies: [] }); s.set('mate', { note: '' });
     s.look('shield', -90);
     yield 2.3;
@@ -248,44 +248,28 @@ module.exports = kit => {
 
   // ------------------------------------------------------------------ 收尾：每個人各演各的
   function fin(s, p) { s.set(p, { panel: null, kills: null, vista: 0, hush: true, black: [1, 0, '', ''], end: ['done', '長冬', ''] }); }
-  function* gaze(s, p, more) {
-    s.set(p, { hush: false, vista: more ? 2 : 1 });
-    yield more ? 13.4 : 9.2;
-    fin(s, p);
-  }
-  // 桌邊再坐一會兒：大家都在，他坐在正中間。who = 看這一段的人
-  function* feast(s, who) {
-    clear(s); doors(s, DAYTIME); s.scene('bowl', 1, 'evening');
-    s.set(who, { hush: false, faces: null, bodies: [], marks: [] });
-    const all = hall.concat(['shield']), sit = (k, q) => { at(s, k, q); s.pose(k, seated(k) ? P.SIT : 0); s.item(k, ITEM.MUG); };
-    const again = k => (x, y, a) => sit(k, [x, y, a * 180 / Math.PI]);
-    for (const k of hall) sit(k, k === 'recruit' ? SEATS.shield : seatOf(k));
-    sit('shield', SEATS.recruit); s.show('sentry');
-    s.mem.take = again('recruit'); s.mem.stand = again('shield');
-    s.camera(who, 54.6, 15.2); s.hold(who);
-    s.run(merry(s, who, hall));
-    yield 0.5;
-    s.black(who, 0, 1.8); yield 3.2;
-    s.camera(who, 54.9, MID);
-    s.sfx(who, 'cheer', 54.9, 16); raise(s, all, 'shield');
-    yield 2.4;
-    lower(s, all); s.face('shield', 'medic');
-    yield 2.6;
-    s.sfx(who, 'cheer', 54, 17); raise(s, all, 'shield');
-    yield 1.8;
-    s.black(who, 1, 1.8); yield 2.2;
-    for (const p of who) fin(s, p);
+  // 蓋住整個畫面的圖：第幾種、安不安靜
+  function* show(s, p, kind, quiet) {
+    s.set(p, { hush: !!quiet, vista: kind, black: [1, 0, '', ''] });
+    yield SHOW[kind];
+    s.set(p, { vista: 0 });
   }
   function* close(s, end) {
     s.closing = true; s.mem.take = () => {}; s.settle(); s.hold();
-    const cosy = p => end === 0 && p.ending === 'mild', all = s.people(), a = all.filter(cosy), hs = [];
-    for (const p of all) if (!cosy(p)) hs.push(s.run(gaze(s, p, end === 1 && !!s.mem.guided && isLead(p) && p.ending === 'mild')));
-    if (a.length) hs.push(s.run(feast(s, a)));
+    s.set(null, { breath: null, panel: null, kills: null });
+    const each = function* (p) {
+      const mild = p.ending === 'mild', first = isLead(p);      // 走的人可能中途離開：先記下來
+      yield* show(s, p, end ? (mild ? V.COVER_EVEN : V.COVER) : (mild ? V.GLASS_EVEN : V.GLASS), true);
+      yield 0.7;
+      yield* show(s, p, end === 0 && mild ? V.FEAST : (end === 1 && s.mem.guided && first && mild ? V.CLOSE : V.ROAD));
+      fin(s, p);
+    };
+    const hs = s.people().map(p => s.run(each(p)));
     yield () => hs.every(h => h.done);
   }
 
   return {
-    // ================================================================ 第三天夜裡，食堂
+    // ================================================================ 第五天夜裡，食堂
     *bowl(s) {
       const cold = s.world.scene !== 'gate';
       if (cold) yield* cut(s, 0.6);

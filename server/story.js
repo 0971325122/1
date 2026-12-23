@@ -15,18 +15,19 @@
  * 劇本自己的時鐘是 this.clock：有人斷線等重連時停住，其他人不會錯過演出。座標在這個檔案的介面上一律是「格」（16 px），裡面才換成像素。
  *
  * 快照多一欄 sy（每個人各自一份）：只送有變的那幾項；x = 不見了的項目 [名稱, …]，f = 1 表示這是完整的一份（剛加入、重新連上）。有這些：
+ *   lo 提早熄掉的燈 [第幾盞（shared/pass.js 的順序）, …], ns 不留腳印的那幾個人也沒有影子, ft 腳印特別大的那個人 [編號, 大小], br 自己的呼吸聽起來多重 [0～5, 1 = 偶爾多一聲],
  *   sc 場景代號, ro 角色（'lead' / 'mate'）, lt 光線, sg 地圖的階段（燈、雪；和光線一樣可以每個人不同）, dr 開著的門（位元）,
  *   pn 角色面板 [身分, 第幾天, 擊殺（文字或 null）, 另一個數字或 null, 第幾版, 最下面多一行字（有才有）], tk 任務 [[文字, 做完了嗎, 小字], …],
  *   ln 現在這句話 [序號, 名字, 角色編號, 說話的人, 文字, 0 說話 / 1 敘述 / 2 敘述而且按了也不會消失, 幾秒], pr 可以按 F 的地方 [[代號, x, y, 半徑, 文字, 優先], …]（跟著人走的：x = 那個人的編號、y = null）, as 坐著就能按 F 做的事 [文字],
  *   go 小箭頭指的地方 [[x, y] 或 [那個人的編號], …], ar 武器拿在手上, nm 名牌上的稱呼 [[編號, 稱呼], …]（和角色資料不一樣的才有）,
  *   kl 面板上「擊殺」那一行底下展開的名單 [名字, …]（一行一行加上去）, hz 面板上的生命當作 0,
- *   op 要他選一個 [第幾次問, 問的話（可以是空的）, [[文字, 1 = 灰的], …]]（灰的照樣點得到，點了怎樣由演出決定）, nt 畫面上方一直留著的一行小字, vs 蓋住整個畫面的收尾動畫（第幾種；public/js/vista.js）,
+ *   op 要他選一個 [第幾次問, 問的話（可以是空的）, [[文字, 1 = 灰的], …]]（灰的照樣點得到，點了怎樣由演出決定；多一欄 'list' = 排成一張名單）, nt 畫面上方一直留著的一行小字, vs 蓋住整個畫面的收尾動畫（第幾種；public/js/vista.js）,
  *   dc 打開的文件 [代號, 標題, 樣式, [頁…]], dl 找到的文件 [[代號, 標題, 樣式, [頁…]], …], bg 黑幕 [0～1, 幾秒, 標題, 小標, 樣子（1 = 白的、2 = 標題是一句話；沒有 = 平常的）],
  *   lk 鎖住移動, al 開放的按鍵（位元）, mv 移動速度倍率（不是 1 才有）, hd 姿勢 [[編號, 姿勢], …], bd 地上的人 [[x, y, 角色編號, 角度], …],
  *   it 手上的東西 [[編號, 代號（shared/story.js 的 ITEM）], …], mk 地上的東西 [[種類（MARK）, x, y, 角度], …], nf 不畫腳印的人 [編號, …], fc 哪幾扇門換一個樣子 [門的代號, …],
  *   cm 鏡頭 [x, y] 或 [跟著誰的編號], hu 沒有聲音, wk 正在做事 [一共幾秒, 開始的時刻], nd 結束了 ['done', 標題, 小標] ／ ['left'] 有人離開 ／ ['error'], wt 等人中 [暗號], ps 有人斷線
  * 事件 ['sy', 給誰（0 = 大家）, 種類, …]：'sfx' 音效, x, y ／ 'bub' 誰, 文字, 幾秒 ／ 'shake' 強度 ／ 'glyph' 誰, [每一組幾個字], 幾秒 ／ 'got' 文件代號, 標題 ／ 'puff' x, y（像素） ／ 'flare' x, y
- *   ／ 'splinter' x, y（像素）, 幾片（木頭碎開）／ 'act' 誰, 哪一種動作（shared/story.js 的 ACT）, 幾秒 ／ 'fall' 角色編號, x, y, 角度（倒下、過一會兒就不見）／ 'grow' 誰, 第幾級 ／ 'trail' [x, y, x, y, …]（像素；沿著這條線留下一串腳印）
+ *   ／ 'splinter' x, y（像素）, 幾片（木頭碎開）／ 'act' 誰, 哪一種動作（shared/story.js 的 ACT）, 幾秒 ／ 'fall' 角色編號, x, y, 角度（倒下、過一會兒就不見）／ 'grow' 誰, 第幾級 ／ 'trail' [x, y, x, y, …], 腳印多大, 1 = 接在原本的後面（像素；沿著這條線留下一串腳印）
  */
 const CFG = require('../shared/config.js');
 const CHARS = require('../shared/characters.js');
@@ -59,7 +60,7 @@ function newState(role) {
     lock: true, allow: 0, face: null, carry: null, work: null, ask: null, pose: 0, bodies: [], chat: null,
     only: null, looks: null, view: null, item: 0, foe: false, onHurt: null, onDown: null, marks: [], faces: null,
     pick: null, stage: 0, kills: null, note: '', vista: 0, spent: false,
-    down: false, sent: null
+    breath: null, down: false, sent: null
   };
 }
 
@@ -95,7 +96,7 @@ class Story {
     this.cos = [];                       // 正在演的每一段
     this.actors = new Map();             // 代號 → 演員（欄位見 actor()）
     this.props = new Map();              // 代號 → 可以按 F 的地方
-    this.world = { scene: 'wait', stage: 1, light: 'day', arms: false };
+    this.world = { scene: 'wait', stage: 1, light: 'day', arms: false, out: [], thin: false, feet: 0 };      // out = 提早熄掉的燈、thin = 不留腳印的人也沒有影子、feet = 那個人的腳印大小
     this.lineSeq = 0;
     this.nav = null; this.navBits = -1;
     this.mem = {};                       // 演出自己要記的東西
@@ -391,10 +392,10 @@ class Story {
   // 離某個角色 d 像素以內的人（聽得到他說話的）
   within(key, d) { const q = this.body(key); return this.people().filter(p => p === q || this.close(p, q, d)); }
   set(to, o) { for (const p of this.to(to)) Object.assign(p.sy, o); }
-  // state = 最下面多一行字（有才送）
+  // who 可以是空的（那一格什麼都不寫）；換成另一個稱呼的時候版本加一，畫面上會整張換掉。state = 最下面多一行字（有才送）
   panel(to, who, day, kills, ate, state) {
     for (const p of this.to(to)) {
-      const old = p.sy.panel, ver = old ? (old[0] !== who ? old[4] + 1 : old[4]) : 1;
+      const old = p.sy.panel, ver = old ? (who && old[0] !== who ? old[4] + 1 : old[4]) : 1;
       p.sy.panel = [who, day, kills === undefined ? null : kills, ate === undefined ? null : ate, ver].concat(state ? [state] : []);
     }
   }
@@ -413,7 +414,8 @@ class Story {
     }
   }
   // 要一個人選：q = 問的話（可以是空的）、opts = [[文字, 灰的嗎], …]、on(第幾個) 每點一次叫一次（灰的也會叫）。沒有時限；不給 opts = 收起來
-  offer(p, q, opts, on) { if (p && p.sy) p.sy.pick = opts ? { n: (this.pickSeq = (this.pickSeq || 0) + 1), q: q || '', opts: opts.map(o => [o[0], o[1] ? 1 : 0]), on } : null; }
+  // look = 'list'：很多個，排成一張名單
+  offer(p, q, opts, on, look) { if (p && p.sy) p.sy.pick = opts ? { n: (this.pickSeq = (this.pickSeq || 0) + 1), q: q || '', opts: opts.map(o => [o[0], o[1] ? 1 : 0]), on, look: look || '' } : null; }
   // 坐著就能按 F 做的事（喝湯…）；不給文字 = 收起來
   ask(p, text, use) { p.sy.ask = text ? { text, use } : null; }
   // 換一個角色的樣子和數值（生命照比例留著）
@@ -441,6 +443,9 @@ class Story {
   // 看哪裡：(x, y) 格，或跟著一個角色（代號）；不給 = 回到自己身上
   camera(to, x, y) { this.set(to, { cam: x === undefined || x === null ? null : (typeof x === 'string' ? x : [Math.round(x * T), Math.round(y * T)]) }); }
   light(id, to) { if (to) this.set(to, { light: id }); else { this.world.light = id; this.set(null, { light: null }); } }
+  // 把第 i 盞燈熄掉（大家都看得到）；outs(清單) = 直接換成這幾盞
+  snuff(i) { const l = this.map.lamps[i]; if (!l || this.world.out.indexOf(i) >= 0) return; this.world.out = this.world.out.concat([i]); this.sfx(null, 'blow', l.x / T, l.y / T); }
+  outs(list) { this.world.out = (list || []).slice(); }
   door(id, open) { if (this.map.setDoor(id, open)) return true; return false; }
   // 鎖住：不能走、不能轉向（演出用）；free 解開並開放哪些按鍵
   hold(to) { this.set(to, { lock: true, face: null }); for (const p of this.to(to)) this.calm(p); }
@@ -473,7 +478,7 @@ class Story {
 
   // ------------------------------------------------------------------ 台詞
   /*
-   * 演一句：l = { who 誰說的（沒有 = 敘述）, text }。時間到、或看著的人都按了 F 就往下。
+   * 演一句：l = { who 誰說的（沒有 = 敘述）, text }。時間到、或看著的人都按了「往下」就往下。
    * o: { to 給誰看, time 幾秒, wait 只等這個角色按（其他人看得到就好）, by 由哪一位演員說, gap 說完停多久 }
    */
   *say(l, o) {
@@ -503,10 +508,12 @@ class Story {
         const n = ++this.lineSeq, time = Math.max(2.1, 1.2 + t.length * 0.135);
         const L = [n, this.def.cast[k].name, w && w.sy ? w.chr.idx : this.charOf(k).idx, w ? w.id : 0, t, 0, r1(time)];
         p.sy.line = L; p.sy.next = 0;
-        yield this.until(() => p.sy.next === n || !this.close(p, q, 62), time);
+        yield this.until(() => !p.sy || p.sy.next === n || !this.close(p, q, 62), time);
+        if (!p.sy) return;                                   // 講到一半離開了
         if (p.sy.line === L) p.sy.line = null;
         if (!this.close(p, q, 62)) break;
         yield 0.12;
+        if (!p.sy) return;
       }
     } finally { if (a) { a.talk = null; a.hold = this.clock + 0.5; } }
     if (after) after();
@@ -545,16 +552,14 @@ class Story {
     }
     return best;
   }
-  // F 鍵
+  // F 鍵：只用來和人、東西互動
   use(p) {
     const s = p.sy;
     if (!s || this.over || !this.started || !p.alive) return;
-    if (s.doc) { this.closeDoc(p); return; }
-    if (s.work) return;
-    if (s.ask && !s.line) { s.ask.use(p); return; }
+    if (s.doc || s.work) return;                             // 台詞往下、翻頁、放下文件走 onMessage（空白鍵、Enter、點畫面）
+    if (s.ask) { if (!s.line) s.ask.use(p); return; }
     const best = this.reach(p, 0) || this.reach(p, 6);      // 瀏覽器畫的位置和這裡差一點點：畫面上看得到提示的時候，按了就要有用
-    if (s.line && (s.lock || !best || (s.chat && !s.chat.done))) { s.next = s.line[0]; return; }
-    if (best) best.use(p);
+    if (best && !(s.chat && !s.chat.done)) best.use(p);
   }
   // 從畫面上點的（訊息 'y'）：['next', 序號] 這句看完了、['close'] 關掉文件、['alone'] 不等人了、['pick', 第幾次問, 第幾個] 選了這個、['ending', 'full' | 'mild'] 結尾過場的設定（每個人各自一份，跟著人走，換場不會變）
   onMessage(p, d) {
@@ -571,10 +576,15 @@ class Story {
 
   // 文件：找到就收進身上，之後可以再翻出來看
   read(p, id, then) {
-    const s = p.sy; let d = s.docs.find(x => x[0].split(':')[0] === id.split(':')[0]);
-    if (!d) { d = this.def.doc(id); if (!d) return; s.docs = s.docs.concat([d]); this.emit(p, 'got', d[0], d[1]); }
-    s.doc = d; s.docThen = then || null;
+    const s = p.sy, k = id.split(':')[0], had = s.docs.find(x => x[0].split(':')[0] === k), d = had && (this.def.fixed || []).indexOf(k) >= 0 ? had : this.def.doc(id);
+    if (!d) return;
+    if (!had) { s.docs = s.docs.concat([d]); this.emit(p, 'got', d[0], d[1]); } else if (had !== d) this.swap(p, id);
+    s.doc = d; s.docThen = then || null; s.docAt = this.clock;
   }
+  // 身上那一份換成另一個版本（同一個代號、冒號後面不一樣）；沒有撿過就算了
+  swap(p, id) { const d = this.def.doc(id), k = id.split(':')[0]; if (d && p && p.sy) p.sy.docs = p.sy.docs.map(x => (x[0].split(':')[0] === k ? d : x)); }
+  // 貼在牆上、放在桌上的：看完就放回去，不收進身上
+  peek(p, id, then) { const d = this.def.doc(id); if (!d) return; p.sy.doc = d; p.sy.docThen = then || null; p.sy.docAt = this.clock; }
   closeDoc(p) { const f = p.sy.docThen; p.sy.doc = null; p.sy.docThen = null; if (f) f(p); }
 
   // ------------------------------------------------------------------ 對戰規則的接點（room.js 呼叫）
@@ -634,7 +644,7 @@ class Story {
     if (s.panel) o.pn = s.panel;
     if (s.panel && s.kills) o.kl = s.kills;
     if (s.spent) o.hz = 1;
-    if (s.pick) o.op = [s.pick.n, s.pick.q, s.pick.opts];
+    if (s.pick) o.op = [s.pick.n, s.pick.q, s.pick.opts].concat(s.pick.look ? [s.pick.look] : []);
     if (s.note) o.nt = s.note;
     if (s.vista) o.vs = s.vista;
     if (s.tasks) o.tk = s.tasks;
@@ -671,6 +681,10 @@ class Story {
     if (hd.length) o.hd = hd;
     if (it.length) o.it = it;
     if (nf.length) o.nf = nf;
+    if (nf.length && w.thin) o.ns = 1;
+    if (w.out.length) o.lo = w.out;
+    if (w.feet) { const q = this.body(this.def.roles.lead); if (q && q.alive) o.ft = [q.id, w.feet]; }
+    if (s.breath) o.br = [s.breath, p.ending === 'mild' ? 0 : 1];
     if (s.marks.length) o.mk = s.marks.map(m => m.v);
     if (s.faces) o.fc = s.faces;
     return this.changes(s, o);
@@ -689,7 +703,7 @@ class Story {
   // 測試指令（testHooks）：{ cmd: 'story', … }
   debug(p, d) {
     if (d.jump) { this.jump(d.jump); }
-    if (d.put) { p.x = d.put[0] * T; p.y = d.put[1] * T; p.hFrom = this.room.tick; }
+    if (d.put) { const q = d.key ? this.body(d.key) : p; if (q) { q.x = d.put[0] * T; q.y = d.put[1] * T; q.hFrom = this.room.tick; } }
     if (d.warp) this.clock += d.warp;
     const s = p.sy || {};
     return {
@@ -697,7 +711,7 @@ class Story {
       lock: !!s.lock, allow: s.allow, carry: s.carry, work: !!s.work, ask: s.ask ? s.ask.text : null, black: s.black, end: s.end, hush: !!s.hush, bodies: s.bodies, pose: s.pose, props: p.sy ? this.propsFor(p) : [],
       doors: this.map.doors.filter(x => x.open).map(x => x.id), mem: Object.assign({}, this.mem),
       cast: Array.from(this.actors.values()).filter(a => a.p.alive).map(a => [a.key, a.p.id, r1(a.p.x / T), r1(a.p.y / T), a.p.hp, a.pose || 0, a.path ? 1 : 0, a.only || '', a.item || 0, a.foe ? 1 : 0]),
-      marks: s.marks, faces: s.faces, pick: s.pick ? [s.pick.n, s.pick.q, s.pick.opts] : null, kills: s.kills, vista: s.vista, note: s.note, stage: s.stage || this.world.stage, light: s.light || this.world.light, ending: p.ending || '', closing: this.closing
+      marks: s.marks, faces: s.faces, out: this.world.out, feet: this.world.feet, thin: this.world.thin, breath: s.breath, pick: s.pick ? [s.pick.n, s.pick.q, s.pick.opts].concat(s.pick.look ? [s.pick.look] : []) : null, kills: s.kills, vista: s.vista, note: s.note, stage: s.stage || this.world.stage, light: s.light || this.world.light, ending: p.ending || '', closing: this.closing
     };
   }
   // 直接跳到某一場（測試、從選單接著玩）

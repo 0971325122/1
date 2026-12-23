@@ -569,6 +569,37 @@
       am.gain.value = 0.42; lfo.type = 'triangle'; lfo.frequency.setValueAtTime(27, t); lfo.frequency.linearRampToValueAtTime(19, t + 1); dep.gain.value = 0.3; lfo.connect(dep); dep.connect(am.gain);
       osc.connect(lp); sub.connect(lp); lp.connect(am); am.connect(g); [osc, sub, lfo].forEach(function (o) { o.start(t); o.stop(t + 1.02); });
     },
+    blow: function (d) { noise(d, { dur: 0.22, f0: 2600, f1: 700, type: 'bandpass', q: 0.8, vol: 0.22, attack: 0.05 }); },      // 吹熄一盞燈
+    boil: function (d) { for (var i = 0; i < 7; i++) tone(d, { dur: 0.06, f0: 170 + Math.random() * 130, f1: 300 + Math.random() * 180, wave: 'sine', vol: 0.2 }, Math.random() * 0.9); noise(d, { dur: 1, f0: 700, f1: 760, type: 'bandpass', q: 1.4, vol: 0.07, attack: 0.3 }); },      // 水滾著
+    snap: function (d) { noise(d, { dur: 0.05, f0: 2600, f1: 700, vol: 0.7 }); [[0, 240], [0.05, 170], [0.13, 205]].forEach(function (p) { tone(d, { dur: 0.09, f0: p[1], f1: p[1] * 0.5, wave: 'triangle', vol: 0.5 }, p[0]); clickAt(d, p[0], p[1] * 6, 3, 0.4); }); tone(d, { dur: 0.3, f0: 90, f1: 38, wave: 'sine', vol: 0.8 }, 0.06); },      // 木板斷掉
+    bump: function (d) { tone(d, { dur: 0.16, f0: 150, f1: 62, wave: 'sine', vol: 0.8 }); noise(d, { dur: 0.05, f0: 900, f1: 300, vol: 0.4 }); },      // 頭撞到門框
+    bolt: function (d) { noise(d, { dur: 0.3, f0: 900, f1: 1300, type: 'bandpass', q: 4, vol: 0.2, attack: 0.08 }); tone(d, { dur: 0.1, f0: 190, f1: 90, wave: 'triangle', vol: 0.5 }, 0.3); clickAt(d, 0.3, 1100, 4, 0.3); },      // 木閂推進去
+    // 自己的呼吸：吸進去、吐出來；a = 多重（1～5），越重越低、越粗
+    gasp: function (d, a) {
+      var k = Math.max(1, Math.min(5, a || 1)), v = 0.035 + k * 0.03, f = 1000 - k * 110;
+      noise(d, { dur: 0.85, f0: f * 0.8, f1: f * 1.35, type: 'bandpass', q: 0.8, vol: v * 0.7, attack: 0.45 }); noise(d, { dur: 1.25, f0: f * 1.1, f1: f * 0.55, type: 'bandpass', q: 0.7, vol: v, attack: 0.3 }, 0.95);
+      if (k > 2) tone(d, { dur: 1, f0: 82 - k * 5, f1: 58 - k * 3, wave: 'triangle', vol: (k - 2) * 0.05, attack: 0.3 }, 1);
+    },
+    tread: function (d) { tone(d, { dur: 0.17, f0: 74, f1: 40, wave: 'sine', vol: 0.75 }); noise(d, { dur: 0.09, f0: 300, f1: 140, vol: 0.2 }); },      // 隔著牆聽到的腳步
+    run: function (d) { noise(d, { dur: 0.05, f0: 620, f1: 240, vol: 0.34 }); tone(d, { dur: 0.06, f0: 130, f1: 70, wave: 'sine', vol: 0.4 }); },      // 跑起來的腳步
+    // 食堂裡的一支舞曲，6/8 拍，一次放一小節（a = 第幾小節）：撥弦的旋律、低音、拍手跺腳
+    jig: function (d, a) {
+      var B = 1.41 / 6, base = 293.66, n = function (s) { return base * Math.pow(2, s / 12); }, i, q;
+      var TUNE = [[0, 4, 7, 12, 11, 9], [7, 4, 7, 9, 7, 4], [5, 9, 12, 7, 11, 14], [9, 7, 4, 2, 4, 2], [0, 4, 7, 12, 11, 9], [7, 4, 7, 9, 7, 4], [5, 7, 9, 11, 7, 11], [12, null, 12, 12, null, null]];
+      var TUNE2 = [[16, 14, 12, 14, 12, 9], [12, 9, 7, 9, 7, 4], [5, 9, 12, 14, 12, 9], [11, 7, 11, 14, null, 14], [16, 14, 12, 14, 12, 9], [12, 9, 7, 9, 7, 4], [5, 9, 7, 11, 9, 11], [12, null, 7, 12, null, null]], BASS = [[0, 7], [0, 7], [5, 7], [2, 7], [0, 7], [0, 7], [5, 7], [0, 0]];
+      var m = (a >> 3) % 2 ? TUNE2[a % 8] : TUNE[a % 8];
+      for (i = 0; i < 6; i++) if (m[i] !== null) { q = n(m[i]) * (1 + (Math.random() - 0.5) * 0.004); tone(d, { dur: i % 3 ? 0.24 : 0.36, f0: q, f1: q * 0.998, wave: 'triangle', vol: i % 3 ? 0.13 : 0.19, attack: 0.006 }, i * B + 0.02); tone(d, { dur: 0.13, f0: q * 2, f1: q * 2, wave: 'sine', vol: 0.045, attack: 0.004 }, i * B + 0.02); }
+      for (i = 0; i < 2; i++) { q = n(BASS[a % 8][i] - 24); tone(d, { dur: 0.42, f0: q, f1: q * 0.99, wave: 'triangle', vol: 0.3, attack: 0.012 }, i * 3 * B + 0.02); [4, 7].forEach(function (s) { var p = n(BASS[a % 8][i] - 12 + s); tone(d, { dur: 0.16, f0: p, f1: p, wave: 'triangle', vol: 0.045, attack: 0.006 }, (i * 3 + 2) * B + 0.02); }); }
+      if (a > 1) { tone(d, { dur: 0.1, f0: 96, f1: 46, wave: 'sine', vol: 0.34 }, 0.02); noise(d, { dur: 0.06, f0: 1700, f1: 900, type: 'bandpass', q: 1, vol: 0.2 }, 3 * B + 0.02); noise(d, { dur: 0.05, f0: 2100, f1: 1200, type: 'bandpass', q: 1, vol: 0.12 }, 3 * B + 0.045); }
+    },
+    // 隔著門，很小聲地哭：吸兩下鼻子、一聲拖長的氣音
+    sob: function (d) {
+      var f = 330 + Math.random() * 60, v = 0.07;
+      noise(d, { dur: 0.13, f0: 1500, f1: 2300, type: 'bandpass', q: 3, vol: 0.08, attack: 0.05 }); noise(d, { dur: 0.1, f0: 1600, f1: 2500, type: 'bandpass', q: 3, vol: 0.07, attack: 0.04 }, 0.2);
+      tone(d, { dur: 0.3, f0: f, f1: f * 0.8, wave: 'triangle', vol: v, attack: 0.06 }, 0.42); tone(d, { dur: 0.2, f0: f * 0.92, f1: f * 0.76, wave: 'triangle', vol: v * 0.8, attack: 0.04 }, 0.74); tone(d, { dur: 0.42, f0: f * 0.86, f1: f * 0.62, wave: 'triangle', vol: v * 0.7, attack: 0.05 }, 0.98);
+      noise(d, { dur: 0.6, f0: 900, f1: 600, type: 'bandpass', q: 2, vol: 0.05, attack: 0.1 }, 0.45);
+    },
+    held: function (d) { noise(d, { dur: 0.12, f0: 1500, f1: 1100, type: 'bandpass', q: 3, vol: 0.09, attack: 0.02 }); tone(d, { dur: 0.1, f0: 190, f1: 150, wave: 'sine', vol: 0.06 }, 0.05); noise(d, { dur: 0.3, f0: 800, f1: 1000, type: 'bandpass', q: 3, vol: 0.04, attack: 0.12 }, 0.55); },      // 憋著氣
     paper: function (d) { noise(d, { dur: 0.12, f0: 3600, f1: 5200, type: 'bandpass', q: 1.1, vol: 0.26, attack: 0.03 }); noise(d, { dur: 0.1, f0: 2500, f1: 3900, type: 'bandpass', q: 1.4, vol: 0.18, attack: 0.02 }, 0.1); }
   };
 

@@ -2134,6 +2134,8 @@
     });
     Input.on('reload', function () { Net.reload(); });
     Input.on('use', function () { if (drama()) ST.use(); else Net.use(); });
+    Input.on('next', function () { if (drama()) ST.next(); });              // 劇本（V0.14）：空白鍵、Enter、點畫面 = 往下
+    Input.on('click', function () { if (drama()) ST.click(); });
     Input.on('board', function (on) { if (drama()) ST.board(on); else HUD.bigBoard(on && Net.joined && Net.match.state !== 2); });
     Input.on('menu', function () { if (drama()) ST.back(); else HUD.toggleSettings(); });
 
