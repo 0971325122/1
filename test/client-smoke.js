@@ -1131,6 +1131,100 @@ function runSuccubus() {
   return P;
 }
 
+// ====================================================================== 魔彈射手（V0.16）：瞄準的鏡頭、法陣、契約、三個技能，和它一幀畫多少東西
+function runMarksman() {
+  console.log('\n── 魔彈射手（V0.16）：瞄準飛到遠處、畫法陣、契約漏洞、三個技能、愛人的畫面邊緣、第七發、每一幀畫多少東西 ──');
+  const before = errors.length, err = () => (errors[before] || '').split('\n')[0];
+  const P = makePage({ seed: SEED + 9 }), PA = P.PA, Net = PA.Net, CH = PA.CHARACTERS, DS = PA.DevilShot, hidden = (id) => P.$(id).classList.contains('hidden');
+  P.run(5);
+  P.$('join-form').dispatchEvent(makeEvent('submit', {}));
+  P.run(40);
+  check('魔彈射手：加入單機對戰', Net.joined && !!P.me() && !!DS && errors.length === before, err());
+  if (!Net.joined || !DS) return P;
+  calm(P, true);
+  const bots = P.bots(), a = bots[0], b = bots[1], me = P.me(), WI = PA.weaponConfig.index;
+  for (const q of bots) { P.dbg({ cmd: 'char', id: 'default' }, q); }
+  P.dbg({ cmd: 'char', id: 'marksman' }); P.dbg({ cmd: 'kit', w: null }); P.dbg({ cmd: 'reset' });
+  openSpot(P); P.secs(0.5);
+  const home = { x: me.x, y: me.y };
+  // 只算自己那幾個繪圖函式送出去的繪圖呼叫
+  const cv = P.$('game'), st = () => cv.__stats.calls + cv.__stats.draws;
+  let cur = 0, sum = 0, peak = 0, n = 0, edge = -1, hp = 9000;
+  for (const k of ['drawGround', 'drawTop', 'drawScreen', 'under', 'over', 'mark', 'corpse']) { const f0 = DS[k]; DS[k] = function () { const c0 = st(); const r = f0.apply(this, arguments); cur += st() - c0; return r; }; }
+  const run = (k, each) => P.run(k, (i) => {
+    for (const q of bots) { q.bits = 0; q.queue = []; q.invulnUntil = 0; q.maxHp = 9000; if (q.alive) q.hp = q === a ? hp : 9000; }
+    if (me.alive && !me.md) me.hp = me.maxHp; me.invulnUntil = 0;
+    if (each) each(i);
+    sum += cur; peak = Math.max(peak, cur); cur = 0; n++; edge = Math.max(edge, DS.debug.edge);
+  });
+  const at = (x, y) => { const d = PA.Game.debug(); P.mouseMove((x - d.cam.x) * d.scale, (y - d.cam.y) * d.scale); }, tap = (k) => { P.key('keydown', k); run(4); P.key('keyup', k); };
+  const cnt = (t, f) => P.evlog.filter((e) => e[0] === t && (!f || f(e))).length, mine = (e) => e[1] === Net.myId;
+  P.dbg({ cmd: 'pact', lover: a.id, n: 0 }); run(6);
+  const pact0 = [hidden('hud-pact'), P.text('hud-pact-name'), P.text('hud-pact-left'), P.$('hud-skill-1').classList.contains('chained')], nm = P.text('hud-pact-note');
+  check('HUD：契約的面板、剩幾發、愛人是誰；三個技能都被鎖鏈纏住，按了只會提示', (() => { tap('KeyQ'); run(6); return !pact0[0] && pact0[1] === '契約漏洞' && pact0[2] === '剩 6 發' && pact0[3] && nm.indexOf(a.name) >= 0 && cnt('pct', (e) => mine(e) && e[2] === 0) === 1 && cnt('cs', (e) => mine(e) && e[2] === 5) === 0 && errors.length === before; })(), err() || JSON.stringify([pact0, nm, cnt('pct')]));
+
+  // ---- 瞄準：點一下左鍵，把滑鼠推到右下角，視角離開身體
+  P.mouseMove(640, 360); P.mouseDown(0); run(4); P.mouseUp(0); run(6);
+  const act1 = Net.entities(0)[0].act, eye0 = { x: DS.debug.eye.x, y: DS.debug.eye.y };
+  P.mouseMove(1270, 710); run(60); P.mouseMove(640, 360); run(10);
+  const eye1 = { x: DS.debug.eye.x, y: DS.debug.eye.y }, far = Math.hypot(eye1.x - home.x, eye1.y - home.y);
+  check('瞄準：本體站著不動，視角跟著滑鼠飛出去（畫面中心離開身體很遠）', DS.aiming && act1 === PA.ACT.HEXAIM && far > 200 && Math.hypot(me.x - home.x, me.y - home.y) < 1 && errors.length === before, err() || JSON.stringify([act1, eye0, eye1, far, me.x - home.x]));
+  // ---- 畫法陣：愛人搬到視角旁邊，按住、拖曳、放開；前三發他撐得住，第四發剩 60 滴血
+  const M = PA.MAP, spot = (() => { const d = PA.Game.debug().cam; let best = null; for (let y = d.y + 70; y < d.y + 200; y += 8) for (let x = d.x + 100; x < d.x + 300; x += 8) { let r = 0; while (r < 120 && !M.circleBlocked(x + r, y, 9)) r += 8; if (!best || r > best.r) best = { x, y, r }; } return best; })();
+  let hc = 0, ph3 = 0, gun = 0;
+  for (let k = 0; k < 4; k++) {
+    if (k === 3) hp = 60;
+    P.dbg({ cmd: 'tp', x: spot.x + 60, y: spot.y }, a); P.dbg({ cmd: 'tp', x: spot.x + 90, y: spot.y + 60 }, b);
+    me.nextFire[me.w] = 0;
+    at(spot.x, spot.y); run(2); P.mouseDown(0); run(6); at(spot.x + 60, spot.y); run(10); P.mouseUp(0);
+    run(100, () => { const h = (Net.hc || []).find((q) => q.o === Net.myId); if (h) { hc++; if (h.k === 3) ph3++; } if (Net.entities(0)[0].act === PA.ACT.HEXCAST) gun++; });
+  }
+  const hits = cnt('hit', (e) => e[1] === a.id && e[7] === WI.magicbullet);
+  check('在遠處畫法陣、拖曳方向、前搖、射出：四發都打中；法陣從快照送來；第四發親手殺死愛人', cnt('hxf', mine) === 4 && hits === 4 && hc > 40 && ph3 > 40 && gun > 40 && !a.alive && cnt('pct', (e) => mine(e) && e[2] === 2) === 1 && errors.length === before,
+    err() || JSON.stringify([cnt('hxf', mine), hits, hc, ph3, gun, a.alive]));
+  hp = 9000; run(40);
+  check('詛咒結束：面板換成「詛咒結束」、技能的鎖鏈不見了', /詛咒結束/.test(P.text('hud-pact-note')) && !P.$('hud-skill-1').classList.contains('chained') && errors.length === before, err() || P.text('hud-pact-note'));
+  P.mouseDown(2); run(4); P.mouseUp(2); run(20);
+  check('右鍵離開瞄準，視角回到身上', !DS.aiming && !me.mz && errors.length === before, err());
+  // ---- 三個技能（放傾洩魔彈的時候假裝是慢的裝置：算一格影格要花 14 毫秒）
+  const HA = PA.HexArt, late0 = DS.debug.stat.late, orig = {}; let made = 0, most = 0, slow = false;
+  for (const k of ['circle', 'shadow', 'fire']) { const f0 = orig[k] = HA[k]; HA[k] = function () { if (slow) { made++; P.skew(14); } return f0.apply(HA, arguments); }; }
+  for (const k of ['KeyQ', 'KeyE', 'KeyC']) {
+    slow = k === 'KeyE';
+    P.dbg({ cmd: 'cd0' });
+    const T0 = bots.filter((q) => q.alive); T0.forEach((q, i) => P.dbg({ cmd: 'tp', x: me.x + 70 + i * 18, y: me.y + (i % 2 ? 8 : 0) }, q)); run(3);
+    at(T0[0].x, T0[0].y); run(2); tap(k); made = 0; run(k === 'KeyE' ? 300 : 170, () => { if (slow) most = Math.max(most, made); made = 0; });
+  }
+  slow = false;
+  const by = (w) => cnt('hit', (e) => e[2] === Net.myId && e[1] !== Net.myId && e[7] === w), CW = PA.weaponConfig.charSkillWs;
+  check('三個技能都放得出來也打得到：貫穿魔彈、傾洩魔彈、第七發魔彈（全場的槍響和彈道）；火燒得到人', CW.slice(0, 3).every((w) => by(w) >= 1) && by(WI.hexfire) >= 2 && cnt('hx7', mine) === 1 && errors.length === before, err() || JSON.stringify([CW.slice(0, 3).map(by), by(WI.hexfire), cnt('hx7')]));
+  // ---- 自己是別人的愛人：火越來越旺
+  P.dbg({ cmd: 'char', id: 'marksman' }, b); run(4); const lv = [];
+  for (const k of [1, 4, 6]) { P.dbg({ cmd: 'pact', lover: Net.myId, n: k }, b); run(30); lv.push(DS.debug.edge); }
+  check('自己是別人的愛人：畫面邊緣的火照他射了幾發越來越旺', lv[0] >= 1 && lv[1] > lv[0] && lv[2] > lv[1] && errors.length === before, err() || lv.join('、'));
+  P.dbg({ cmd: 'char', id: 'default' }, b); run(60);
+  const off = DS.debug.edge;
+  // ---- 第七發：六發用完再開槍，魔彈掉頭射死自己
+  P.dbg({ cmd: 'pact', lover: bots[2].id, n: 6 }); P.dbg({ cmd: 'pact', free: 0, lover: bots[2].id, n: 6 }); run(6);
+  const last = P.text('hud-pact-left');
+  P.mouseMove(640, 360); P.mouseDown(0); run(4); P.mouseUp(0); run(8); me.nextFire[me.w] = 0;
+  at(me.x + 60, me.y); run(2); P.mouseDown(0); run(8); at(me.x + 110, me.y); run(6); P.mouseUp(0); run(200);
+  check('第七發：先提醒「再開槍會射死自己」；射出去之後掉頭射死自己，擊殺訊息寫「契約漏洞」', last === '再開槍會射死自己' && cnt('hxr', mine) === 1 && cnt('die', (e) => e[1] === Net.myId && e[3] === WI.recoil_bullet) === 1 && /倒下了（契約漏洞）/.test(P.text('hud-feed')) && off < 0.5 && errors.length === before,
+    err() || JSON.stringify([last, cnt('hxr', mine), cnt('die', mine), P.text('hud-feed').slice(0, 60), off]));
+  const C0 = DS.debug.calls, need = ['pose', 'aim', 'camera', 'under', 'over', 'mark', 'corpse', 'drawGround', 'drawTop', 'drawScreen', 'update', 'ambient', 'onHit', 'onSkill', 'onEvent'], missing = need.filter((k) => !(C0[k] > 0));
+  check('魔彈射手的畫面函式都有被叫到', missing.length === 0, missing.length ? '沒叫到：' + missing.join('、') : '');
+  const avg = Math.round(sum / n);
+  check('魔彈射手自己的特效一幀的繪圖呼叫：平均不到 800 次、最多不到 4000 次', avg < 800 && peak < 4000, '平均 ' + avg + '、最多 ' + peak + '；存起來的影格 ' + DS.debug.stat.made + ' 張、' + Math.round(DS.debug.px / 1000) + 'k 像素');
+  const e1 = errors.length; let threw = false, ret;
+  try { ret = DS.onSkill(null, 1, null, 0, null); DS.onSkill(null, 1, null, 0, null); DS.over(null, null); DS.over(null, null); } catch (e) { threw = true; }
+  check('魔彈射手的特效函式自己出錯：不會把例外丟給畫面迴圈，主控台只記一次', !threw && ret === true && errors.length === e1 + 2 && /DevilShot/.test(errors[e1] || ''), threw ? '丟出來了' : (errors.length - e1) + ' 筆紀錄');
+  errors.length = e1;
+  check('慢的裝置（算一格要 14 毫秒）：八個法陣一起轉，一幀最多只多算幾格，其他的先沿用上一格', DS.debug.stat.late > late0 && most >= 1 && most <= 6, '一幀最多算 ' + most + ' 格，沿用 ' + (DS.debug.stat.late - late0) + ' 次');
+  check('魔彈射手這一段全程沒有出錯', errors.length === before, err());
+  calm(P, false);
+  return P;
+}
+
 // ====================================================================== 食腐者之王的 64×64 角色圖：動作接得上、慢的裝置上第一次看到也不會卡住
 function runKing() {
   console.log('\n── 食腐者之王（64×64 的角色圖）：每個動作的影格、第一次看到時一幀算幾格 ──');
@@ -1384,6 +1478,7 @@ if (want('brand')) try { runBrand(); } catch (e) { fail('測試流程中斷（�
 if (want('brand2')) try { runBrand2(); } catch (e) { fail('測試流程中斷（品牌經理第二套）：' + (e.stack || e.message)); }
 if (want('dullahan')) try { runDullahan(); } catch (e) { fail('測試流程中斷（杜拉罕）：' + (e.stack || e.message)); }
 if (want('succubus')) try { runSuccubus(); } catch (e) { fail('測試流程中斷（魅魔）：' + (e.stack || e.message)); }
+if (want('marksman')) try { runMarksman(); } catch (e) { fail('測試流程中斷（魔彈射手）：' + (e.stack || e.message)); }
 if (want('king')) try { runKing(); } catch (e) { fail('測試流程中斷（食腐者之王）：' + (e.stack || e.message)); }
 if (want('boss')) for (const id of ['boss_sovereign', 'boss_brandmgr']) try { runBoss(id); } catch (e) { fail('測試流程中斷（Boss 模式）：' + (e.stack || e.message)); }
 if (want('story')) for (const t of [false, true]) try { runStory(t); } catch (e) { fail('測試流程中斷（劇本）：' + (e.stack || e.message)); }

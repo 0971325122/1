@@ -38,17 +38,22 @@
   function Net() { return PA.Net; }
 
   // ---------------------------------------------------------------- 影格的庫存：第一次用到才算，貼到一張小畫布上
-  var store = {}, storePx = 0, stamp = 0, PX_MAX = 3.2e6, stat = { made: 0, dropped: 0 };
+  var store = {}, storePx = 0, stamp = 0, PX_MAX = 3.2e6, stat = { made: 0, dropped: 0, late: 0 };
   function mk(w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
-  function img(key, make) {
-    var s = store[key], P, g, im;
+  // slot：同一個東西的名字——這一幀已經花了 SPEND 毫秒在算新的影格時，先沿用它上一次畫的那一格，下一幀再算（慢的手機上法陣少轉幾格，但不會頓一下）
+  var SPEND = 4, spent = 0, lastOf = {};
+  function clock() { return window.performance && performance.now ? performance.now() : 0; }
+  function img(key, make, slot, may) {                     // may：還沒有上一格可用的話，這一幀先不畫也沒關係（回傳 null）
+    var s = store[key], P, g, im, t0;
     if (!s) {
-      P = make(); s = store[key] = { c: mk(P.w, P.h), ox: P.ox, oy: P.oy, w: P.w, h: P.h, dx: P.dx || 0, dy: P.dy || 0, len: P.len || 0, u: stamp };
+      if (slot && spent > SPEND && lastOf[slot]) { stat.late++; lastOf[slot].u = stamp; return lastOf[slot]; }
+      if (may && spent > SPEND) { stat.late++; return null; }
+      t0 = clock(); P = make(); s = store[key] = { c: mk(P.w, P.h), ox: P.ox, oy: P.oy, w: P.w, h: P.h, dx: P.dx || 0, dy: P.dy || 0, len: P.len || 0, u: stamp };
       g = s.c.getContext('2d'); im = g.createImageData(P.w, P.h); im.data.set(P.d); g.putImageData(im, 0, 0);
-      storePx += P.w * P.h; stat.made++;
+      storePx += P.w * P.h; stat.made++; spent += clock() - t0;
       if (storePx > PX_MAX) sweep();
     }
-    s.u = stamp;
+    s.u = stamp; if (slot) lastOf[slot] = s;
     return s;
   }
   function sweep() {                                       // 太多了：把最久沒用到的丟到剩七成
@@ -58,21 +63,19 @@
     for (i = 0; i < list.length && storePx > PX_MAX * 0.7; i++) { storePx -= store[list[i]].w * store[list[i]].h; delete store[list[i]]; stat.dropped++; }
   }
   function blit(g, I, x, y) { g.drawImage(I.c, Math.round(x) - I.ox, Math.round(y) - I.oy); }
-  var fireSets = {};
-  function fireImg(kind, f, lv) {                          // 火焰一次算一整套（8 格），拆開存
-    var key = 'f' + kind + (lv || 0), set = fireSets[key];
-    if (!set) set = fireSets[key] = H.fire({ kind: kind, lv: lv || 0 });
-    f = ((f | 0) % set.length + set.length) % set.length;
-    return img(key + ':' + f, function () { return set[f]; });
+  function fireImg(kind, f) {                              // 火焰：八格循環
+    f = (f | 0) & 7;
+    return img('f' + kind + ':' + f, function () { return H.fire({ kind: kind, f: f })[0]; }, 'f' + kind);
   }
   // 法陣：半徑 r、壓扁 k、長軸朝 phi、第 f 格、展開幾成 p
   function circ(g, x, y, r, k, phi, f, p, tone) {
     var q = k < 0.95 ? ((Math.round(phi / (Math.PI / 24)) % 24) + 24) % 24 : 0, pq = p >= 1 ? 6 : Math.floor(Math.max(0, p) * 6);
     if (pq <= 0) return;
     f = pq < 6 ? 0 : ((f % 12) + 12) % 12;
-    blit(g, img('c' + r + ',' + k + ',' + q + ',' + f + ',' + pq + (tone || ''), function () { return H.circle({ r: r, k: k, phi: q * Math.PI / 24, f: f, n: 12, p: pq / 6, tone: tone }); }), x, y);
+    var I = img('c' + r + ',' + k + ',' + q + ',' + f + ',' + pq + (tone || ''), function () { return H.circle({ r: r, k: k, phi: q * Math.PI / 24, f: f, n: 12, p: pq / 6, tone: tone }); }, 'c' + r + ',' + k + ',' + q + (tone || ''), true);
+    if (I) blit(g, I, x, y);
   }
-  function shade(g, x, y, r, k, lv) { blit(g, img('sh' + r + ',' + k + ',' + lv, function () { return H.shadow({ r: r, k: k, lv: lv }); }), x, y); }
+  function shade(g, x, y, r, k, lv) { var I = img('sh' + r + ',' + k + ',' + lv, function () { return H.shadow({ r: r, k: k, lv: lv }); }, 'sh' + r + ',' + k, true); if (I) blit(g, I, x, y); }
   /*
    * 沿著直線接一段一段的帶子：從 (x0, y0) 朝 ang 走 len，只畫畫面裡看得到的。
    * frame(這一段離起點多遠) → 第幾格（< 0 = 不畫）；from：從多遠開始畫
@@ -237,7 +240,7 @@
     if (ph === 3 && k > 0.36) circ(g, x + ca * 17, y + sa * 17, 8, 0.34, ang + Math.PI / 2, f, clamp01((k - 0.36) / 0.2), '');
   }
   function drawGround(g, cam, now, ents) {
-    stamp++;
+    stamp++; spent = 0;
     var N = Net(), l = N.joined ? N.hc : null, i, h, k, z, a, me = N.myId, t, p, q, end;
     // 燒焦的彈道（第七發魔彈）和上面的火：火叢固定在彈道上每隔 9 px 一處，各自跳各自的
     for (i = 0; i < rays.length; i++) drawRayGround(g, cam, rays[i], now);
@@ -364,12 +367,12 @@
     }
   }
   function edgeStrip(side, lv, f) {                        // 四邊的火：同一套影格轉 90° 的倍數（像素對像素）
-    return img('e' + side + lv + ':' + f, function () { var key = 'fedge' + lv, set = fireSets[key] || (fireSets[key] = H.fire({ kind: 'edge', lv: lv })); return side === 0 ? set[f] : H.turn(set[f], side); });
+    return img('e' + side + lv + ':' + f, function () { var P = H.fire({ kind: 'edge', lv: lv, f: f })[0]; return side === 0 ? P : H.turn(P, side); }, 'e' + side, true);
   }
   function drawEdge(g, w, h, now, lv) {
     var f = Math.floor(now * 11) % 8, x, y, I, i, a, c, cut;
     I = edgeStrip(0, lv, f);
-    for (x = 0; x < w; x += 64) {
+    if (I) for (x = 0; x < w; x += 64) {
       cut = 0;
       for (i = 0; i < avoid.length; i++) { a = avoid[i]; if (a[2] > x && a[0] < x + 64 && a[3] > h - I.h) cut = Math.max(cut, 1); }
       if (!cut) g.drawImage(I.c, x, h - I.h);
@@ -379,9 +382,9 @@
         if (y > 0) g.drawImage(I.c, c, I.h - y, 8, y, x + c, h - y, 8, y);
       }
     }
-    I = edgeStrip(2, lv, (f + 3) & 7); for (x = 0; x < w; x += 64) g.drawImage(I.c, x, 0);
-    I = edgeStrip(1, lv, (f + 5) & 7); for (y = 0; y < h; y += 64) sideCut(g, I, 0, y, h);
-    I = edgeStrip(3, lv, (f + 1) & 7); for (y = 0; y < h; y += 64) sideCut(g, I, w - I.w, y, h);
+    I = edgeStrip(2, lv, (f + 3) & 7); if (I) for (x = 0; x < w; x += 64) g.drawImage(I.c, x, 0);
+    I = edgeStrip(1, lv, (f + 5) & 7); if (I) for (y = 0; y < h; y += 64) sideCut(g, I, 0, y, h);
+    I = edgeStrip(3, lv, (f + 1) & 7); if (I) for (y = 0; y < h; y += 64) sideCut(g, I, w - I.w, y, h);
   }
   function sideCut(g, I, x, y, h) {                        // 左右兩邊：碰到面板的那幾列不畫
     var i, a, y0 = y, y1 = Math.min(h, y + 64);

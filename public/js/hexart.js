@@ -7,7 +7,7 @@
  *
  *   circle(o)     法陣的一格。o = { r 半徑, k 壓扁多少（1 = 平放在地上、從正上方看；越小越側面）, phi 長軸朝哪個方向, f 第幾格, n 一圈循環幾格, p 展開幾成 0 ~ 1, tone 配色, rich 細節多寡 0 ~ 2 }
  *   strip(o)      一段斜的帶子（彈道、光束、虛線），沿著彈道一段一段接起來。o = { kind, ang, f }：回傳多 dx、dy（下一段往哪裡接）、len（一段多長）
- *   fire(o)       一整套循環的火焰影格（陣列）。o = { kind }
+ *   fire(o)       一整套循環的火焰影格（陣列）。o = { kind }；多給 f（第幾格）就只算那一格
  *   bolt(o)       飛行中的魔彈。o = { ang, f, tone }
  *   burst(o)      爆開的一格。o = { r, f, n, tone, seed }
  *   heart(f)      愛人的標記
@@ -216,7 +216,8 @@
   function fire(o) {
     var kind = o.kind, E = kind === 'edge', lv = o.lv || 0, S = E ? { w: 64, h: EDGE_H[lv], n: 8, t: edgeTongues(lv) } : FIRES[kind];
     var w = S.w, h = S.h, n = S.n, pal = S.red ? REDC : FIREC, c = E ? 0 : (w - 1) / 2, out = [], f, x, y, i, T, H, ph, u, v, m, best, dx, sp;
-    for (f = 0; f < n; f++) {
+    var one = o.f !== undefined, f0 = one ? ((o.f | 0) % n + n) % n : 0;      // 只要一格（第一次用到才算那一格，慢的裝置才不會一次算八格卡一下）
+    for (f = f0; f < (one ? f0 + 1 : n); f++) {
       var P = new Pix(w, h, E ? 0 : (w >> 1), E ? 0 : h - 1), t = f / n;
       for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
         u = h - 1 - y; best = 0;
