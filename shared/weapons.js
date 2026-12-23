@@ -48,6 +48,9 @@
  * （V0.9.5 的程式一律用武器 id 找代號——weaponConfig.index.maul、nailW、severW——不寫死數字，所以這三個代號往後挪也不用改別的地方；合併時從 50 ~ 52 挪到 56 ~ 58）
  *   61    惡魔尾鞭：角色「魅魔」的專屬近戰武器（charOnly；V0.12）——用尾巴抽，動作畫在角色圖裡（body）
  *   62    暴食的渴望：魅魔的第二把（V0.12；被動 craving 升到解鎖的那一階才能用）——射出一張長滿利齒的巨口（maw），命中回復生命（hitHeal），不耗彈藥
+ *   63    魔彈：角色「魔彈射手」的專屬武器（charOnly；V0.16）——左鍵進入瞄準、在目標處畫法陣射出去（circle）
+ *   64    魔彈之火（V0.16，被動 pierce 的 burn*）、65 反噬的魔彈（V0.16，被動 pact：第七發射死自己）——只當作事件代號
+ * （V0.16 的程式一律用 id 找：weaponConfig.index.magicbullet、hexfireW、recoilW）
  * （V0.12 的程式也一律用 id 找：weaponConfig.index.tailwhip / gluttony；合併時代號往後挪不用改別的地方）
  * 技能代號的 ofKind（V0.8.1）：這個代號固定是哪一種角色技能（擊殺訊息、特效照它找技能，不看格子）
  *
@@ -78,6 +81,9 @@
  *   spear   true = 射出去的是一支血矛（只影響畫面：手上拿著一支矛、擲出去的動作、沒有彈殼）
  *   jump    打中一個人之後再跳（蔓延）到附近的敵人身上（群攻；V0.9.1 法術）：{ n 最多再跳幾個人, range 每一跳最遠多遠, falloff 每跳一次傷害乘多少 }。
  *           每一跳找離上一個人最近、中間沒有牆、還沒被這一發打過的敵人；跳過去的那一下也算持有者的普攻（凋零、即死年的縮短都算）
+ *   circle  左鍵不是直接射，而是「瞄準 → 畫法陣 → 射擊」（V0.16 魔彈，邏輯在 server/marksman.js）：{ windup 放開之後的前搖幾秒, near 瞄準時敵人靠到多近給一聲腳步聲,
+ *           far 離開到多遠才會再給一次, drag 拖曳超過幾 px 才算決定了方向（沒拖就照本體 → 法陣的方向）, hitRadius 魔彈的半徑, cancel 前搖中被打斷之後幾秒才能再畫 }。
+ *           cooldown = 射完之後幾秒生成下一發；range = 射程（從法陣算）；牆擋得住
  * 盾牌（shield: true 的近戰武器）：passiveArc 只要拿在手上就有的減傷角度（0 = 沒有，要舉起來才擋）、braceArc 按住右鍵舉盾時擋住的角度、
  *   brace*  舉盾時各種傷害剩下的倍率（0 = 完全免疫）、braceMoveMult 舉盾時的移動速度倍率、braceKnockback 舉盾時受到的擊退倍率、
  *   guardBreakStun 舉盾硬吃破防技能時的暈眩秒數（0 = 不會被破防）、
@@ -430,7 +436,22 @@
       bulletSpeed: 300, range: 200, spread: 0.5, moveSpread: 1, pellets: 1, moveMult: 1.0,
       bloom: 0, bloomMax: 0, kick: 1, knockback: 30,
       hitHeal: 4                                                         // 真的咬到人（扣到生命或護甲）就回復 4 生命
-    }
+    },
+    // ------------------------------------------------------------ 63：魔彈（V0.16）——角色「魔彈射手」的專屬武器：一把長獵槍。
+    // 使用者指定：左鍵進入瞄準（本體站定、視角離開身體）、在目標處按住畫法陣、拖曳決定方向、放開後前搖 1 秒射出；
+    // 傷害 70、射程全地圖、被牆擋下、射完 2 秒生成下一發。飛行速度、擊退、大小、腳步聲的距離是製作端定的。
+    // 算是槍：近戰競技不會帶進場。貫穿目標、無視防禦是角色的被動（pierce）；不會暴擊。
+    {
+      id: 'magicbullet', name: '魔彈', type: 'gun', key: 0, charOnly: 'marksman', auto: false, noAmmo: true, body: true, trait: '魔彈射手專屬・瞄準時本體不動・全地圖射程・貫穿',
+      damage: 70, cooldown: 2, mag: 0, reserve: 0, reload: 0,
+      bulletSpeed: 1100, range: 2000, spread: 0, moveSpread: 0, pellets: 1, moveMult: 1.0,
+      bloom: 0, bloomMax: 0, kick: 3, knockback: 120, crit: 0, pierce: true,
+      circle: { windup: 1, near: 130, far: 180, drag: 12, hitRadius: 4, cancel: 0.5 }
+    },
+    // 64：魔彈的藍黑色火焰（被動 pierce 的 burnDamage）燒的傷害與擊殺
+    { id: 'hexfire', name: '魔彈之火', type: 'skill', skill: 'hexfire' },
+    // 65：第七發掉頭射死自己（被動 pact）
+    { id: 'recoil_bullet', name: '反噬的魔彈', type: 'skill', skill: 'recoilbullet' }
   ];
   var WIDX = {};
   WEAPONS.forEach(function (w, i) { w.idx = i; WIDX[w.id] = i; });
@@ -608,6 +629,11 @@
     // ---- V0.12（魅魔；代號從 40 起跳，和別的角色隔開）----
     WRATH: 40,         // 躍起俯衝中（kind: 'wrath'）：位置由伺服器決定，打不到也抓不到
     LURE: 41,          // 被魅惑（任何角色）：不能操作，位置由伺服器帶著走向魅惑他的人
+    // ---- V0.16（魔彈射手）----：四個都不能自己走
+    HEXAIM: 42,        // 瞄準中（武器的 circle）：本體站定，視角離開身體；按住畫法陣的時候也是這個
+    HEXCAST: 43,       // 法陣畫好了，前搖中
+    HEXSKILL: 44,      // 凝聚技能的法陣中（kind: 'seeker' / 'seventh'）
+    HEXDOOM: 45,       // 第七發掉頭飛回來，等著被射死
     BAT: 14,           // 角色的飛行（紅翼蝠王）：飛行途中位置由伺服器決定，打不到也抓不到
     AIR: 4,            // 全員——處刑！的滯空
     DRAGON: 5,         // 炎龍貫拳衝出去
@@ -842,6 +868,7 @@
       if (s.act === ACT.AIR || s.act === ACT.LAND || s.act === ACT.BAT || s.act === ACT.ASSAULT || s.act === ACT.POUNCE) return { mult: 0, canSprint: false };
       if (s.act === ACT.DECREE || s.act === ACT.CRUSADE || s.act === ACT.VAULT) return { mult: 0, canSprint: false };      // V0.9.5：施放中不能自己走
       if (s.act === ACT.BEHEAD) return { mult: 0, canSprint: false };                                                       // V0.11：連斬中不能自己走
+      if (s.act >= ACT.HEXAIM && s.act <= ACT.HEXDOOM) return { mult: 0, canSprint: false };                                // V0.16：瞄準、前搖、凝聚技能、第七發掉頭
       if (s.act === ACT.WRATH || s.act === ACT.LURE) return { mult: 0, canSprint: false };                                  // V0.12：躍起俯衝中、被魅惑（位置由伺服器決定）
       if (ACT_CHARGE[s.act]) { m *= ACT_CHARGE[s.act].chargeMoveMult; sprint = false; }
       else if (s.act === ACT.FOCUS) { m *= SKILLS.headshot.moveMult; sprint = false; }
@@ -864,6 +891,7 @@
     pikesW: WIDX.char_skill_pikes, undyingW: WIDX.undying_drain, flightBurstW: WIDX.flight_burst, investitureW: WIDX.investiture,      // V0.9.4
     nailW: WIDX.nail_pursuit, severW: WIDX.char_skill_sever,      // V0.9.5：釘子追擊、C 的強化版
     mountW: WIDX.char_skill_mount,                                // V0.11：騎在馬上撞到人
+    hexfireW: WIDX.hexfire, recoilW: WIDX.recoil_bullet,          // V0.16：魔彈的火、第七發掉頭射死自己
     throwables: THROWABLES, throwIds: THROW_IDS,
     equipment: EQUIPMENT, equipSlots: EQUIP_SLOTS,
     loadout: LOADOUT

@@ -409,6 +409,23 @@
  *           burstWarn 結束前幾秒整片神域亮出引爆的金色預警（0 = 不亮）、recover。
  *           施放者死亡神域就消失、不引爆。同一個人同時只有一片（再放一次，舊的那一片先引爆）
  *
+ *   ---- V0.16（魔彈射手這一類；伺服器邏輯在 server/marksman.js）----
+ *   pierce 多三個欄位：burnDamage（每一次命中點著對方，burnTime 秒內一共燒多少；0 = 不會燒）、burnTime、burnTick（每隔幾秒結算一次）。
+ *           重複命中只重新計時、不疊加；燒的傷害也無視防禦（固定傷害）
+ *   pact    被動「契約漏洞」：每一條命隨機抽一名敵方玩家當「愛人」，要在 shots 發以內親手殺死他——
+ *           name、en、desc、color、lover 對象的稱呼、
+ *           shots 安全的發數（再下一發會從法陣掉頭射死自己）、unlock true = 殺死愛人（或沒有敵方玩家的模式）才解鎖主動技能、
+ *           turn 掉頭之前先往前飛幾秒、turnSpeed 掉頭之後的飛行速度
+ *   技能 kind: 'seeker'  自動鎖定的魔彈（貫穿魔彈）：選準心附近的一名敵人，站在原地凝聚 cast 秒，射出一發追著他飛的子彈，無視所有障礙物
+ *           cast 凝聚幾秒（不能動）、pick 目標離準心最遠多少、speed 飛行速度、turn 每秒最多轉幾度、life 最多追幾秒、hitRadius 子彈的大小、
+ *           damage、knockback、through 打中鎖定的目標之後再往前飛幾秒才散掉、cancelCooldown 凝聚中被打斷的冷卻、recover
+ *   技能 kind: 'downpour'  一片範圍的上空浮現好幾個法陣，延遲之後一起往下掃射（傾洩魔彈）。不受牆壁影響
+ *           radius 範圍半徑、circles 幾個法陣（只影響畫面）、delay 浮現之後幾秒才開始掃射、duration 掃射幾秒、tick 每隔幾秒結算一次、
+ *           damage 站著不動吃滿一共多少、ramp 最後一次結算是第一次的幾倍（越到後面越密，1 = 平均）、knockback、recover 施放的硬直
+ *   技能 kind: 'seventh'  一發從地圖一端貫穿到另一端的魔彈，路徑一定穿過自己（第七發魔彈）。無視所有障礙物、不會傷到自己
+ *           cast 前搖幾秒（不能動）、speed 飛行速度、hitRadius 彈道的半寬、damage、knockback、trailTime 彈道上的火留幾秒（碰到就被點著）、trailWidth 火的半寬、
+ *           cancelCooldown、recover
+ *
  *   test    true = 測試用角色：預設不會出現在角色選單，也不能帶進場。要開啟：
  *           伺服器設環境變數 PA_TEST_CHARS（見 README）；單機模式在網址加 &test。
  *   retired true = 已經退役：選不到、也帶不進場，只留著讓清單的編號不變（V0.7 的「預設角色」）。
@@ -426,8 +443,8 @@
 
   // 預設數值：和 shared/config.js 的 MAX_HP、BASE_SPEED、STAMINA_* 相同（V0.3 以前每個人都是這組）
   var BASE_STATS = { hp: 100, speed: 80, stamina: 100, staminaRegen: 24, staminaDrain: 36, hitR: 6 };      // hitR（V0.9.4）= shared/config.js 的 HIT_R
-  var BASE_LOOK = { head: null, skin: null, hair: null, boots: null, pack: null, accent: null, build: 1, coat: null, longCoat: null, hoses: null, sheath: null, cape: null, lining: null, size: 1, plate: null, robe: null, float: null, rags: null, reach: null, souls: null, tall: null, shirt: null, vest: null, vestTrim: null, pants: null, cig: null, pockets: null, trim: null, knight: null, glow: null };
-  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak', 'wolf', 'regal', 'headless', 'succubus'];      // 'headless'（V0.11 杜拉罕）：沒有頭，頸部的斷口冒著火（48×48 的圖，public/js/rider.js）；'succubus'（V0.12 魅魔，public/js/lilim.js）
+  var BASE_LOOK = { head: null, skin: null, hair: null, boots: null, pack: null, accent: null, build: 1, coat: null, longCoat: null, hoses: null, sheath: null, cape: null, lining: null, size: 1, plate: null, robe: null, float: null, rags: null, reach: null, souls: null, tall: null, shirt: null, vest: null, vestTrim: null, pants: null, cig: null, pockets: null, trim: null, knight: null, glow: null, flame: null };      // flame（V0.16）：槍身上火焰的顏色
+  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak', 'wolf', 'regal', 'headless', 'succubus', 'marksman'];      // 'headless'（V0.11 杜拉罕）：沒有頭，頸部的斷口冒著火（48×48 的圖，public/js/rider.js）；'succubus'（V0.12 魅魔，public/js/lilim.js）；'marksman'（V0.16 魔彈射手，public/js/marksman.js）
   // 每一種技能的欄位與預設值
   // V0.9.5：'crusade'（衝鋒連錘）和 'sever'（它的強化版）欄位一樣；pin* / leap* / slam* 填 0 就沒有那一段
   var CRUSADE_DEF = {
@@ -502,7 +519,11 @@
     haze: { charge: 1, chargeMoveMult: 0.6, cancelCooldown: 3, recover: 0.15, radius: 100, duration: 6, every: 1, stacks: 3, charm: 2, drain: 40, heal: 0.5 },
     pride: { range: 180, pick: 60, walls: true, damage: 15, mark: 5, bonus: 0.2, recover: 0.2 },
     wrath: { range: 90, markRange: 180, radius: 50, damage: 40, lowHp: 0.5, knockback: 300, stun: 0.5, leapTime: 0.4, landDist: 12, recover: 0.3 },
-    envy: { range: 120, pick: 60, walls: true, damage: 20, duration: 6, weaken: 0.2, boost: 0.2, mute: 3, stealBonus: 0.1, stealMax: 2, recover: 0.2 }
+    envy: { range: 120, pick: 60, walls: true, damage: 20, duration: 6, weaken: 0.2, boost: 0.2, mute: 3, stealBonus: 0.1, stealMax: 2, recover: 0.2 },
+    // V0.16（魔彈射手；伺服器邏輯在 server/marksman.js）
+    seeker: { cast: 0.8, pick: 120, speed: 210, turn: 260, life: 5, hitRadius: 7, damage: 40, knockback: 40, through: 0.35, cancelCooldown: 2, recover: 0.1 },
+    downpour: { radius: 110, circles: 8, delay: 2.5, duration: 2, tick: 0.2, damage: 240, ramp: 4, knockback: 0, recover: 0.3 },
+    seventh: { cast: 0.6, speed: 4200, hitRadius: 10, damage: 150, knockback: 140, trailTime: 2, trailWidth: 9, cancelCooldown: 3, recover: 0.3 }
   };
   var KIND_NAMES = {
     dash: '衝刺', heal: '回復', buff: '強化', blast: '範圍', collapse: '坍縮', bloodnight: '血河', hurl: '投擲', empower: '武器強化', transfuse: '換血', frenzy: '狂暴', gnaw: '啃食', onslaught: '進擊',
@@ -514,7 +535,8 @@
     verdict: '釘雨', impale: '釘刺', crusade: '衝鋒', sever: '處決',
     revelation: '衝擊波', vow: '立誓', proclaim: '神域',
     behead: '連斬', mount: '騎乘',
-    kiss: '飛吻', abyss: '深淵', haze: '香霧', pride: '烙印', wrath: '砸地', envy: '奪取'
+    kiss: '飛吻', abyss: '深淵', haze: '香霧', pride: '烙印', wrath: '砸地', envy: '奪取',
+    seeker: '追蹤', downpour: '掃射', seventh: '貫穿'
   };
   var KIND_COLORS = {
     dash: '#9fe8ff', heal: '#8fffb0', buff: '#f2c037', blast: '#ff8a3c', collapse: '#8c1220', bloodnight: '#c8102e', hurl: '#9fd8ff', empower: '#ff2a3c', transfuse: '#ff6b7a', frenzy: '#ff1f3d', gnaw: '#c8102e', onslaught: '#9fd8ff',
@@ -526,7 +548,8 @@
     verdict: '#ffd84a', impale: '#ffd84a', crusade: '#ffd84a', sever: '#fff2a8',
     revelation: '#ffd84a', vow: '#f2c037', proclaim: '#fff2a8',
     behead: '#9fd8ff', mount: '#5fb4ff',
-    kiss: '#ff6fb5', abyss: '#c85cff', haze: '#ff8fc8', pride: '#c9a23a', wrath: '#e0182d', envy: '#1f6b4a'
+    kiss: '#ff6fb5', abyss: '#c85cff', haze: '#ff8fc8', pride: '#c9a23a', wrath: '#e0182d', envy: '#1f6b4a',
+    seeker: '#5f8dff', downpour: '#e8c86a', seventh: '#9fb8ff'
   };
   // 附屬技能（aux，按 V）的種類與預設值；被動「古老巫術」「陰影」的預設值
   var AUX_KINDS = { blink: { range: 260, minRange: 0, recover: 0.2 } };
@@ -558,7 +581,7 @@
   var PIN_BIT = 524288;
   var WITHER_DEF = { max: 5, time: 4, dealt: 0.08, slow: 0.06 };                 // V0.9.1：被動「枯朽法術」
   var RECLAIM_DEF = { radius: 110, heal: 60, life: 8, interval: 0.3 };           // V0.9.1：被動「血肉回收」    // 這幾種技能用到被動「血之歡喜」的層數或減益，要搭配 passive 的 'bloodfeast'
-  var PIERCE_DEF = { armor: true, shield: true, noStun: false };                 // V0.9.2：被動「狼之時刻」這一類（無視防禦）
+  var PIERCE_DEF = { armor: true, shield: true, noStun: false, burnDamage: 0, burnTime: 4, burnTick: 0.5 };                 // V0.9.2：被動「狼之時刻」這一類（無視防禦）
   var RALLY_DEF = { uses: 1, heal: 0.1, invuln: 1 };                             // V0.9.2：被動「熱身完畢」這一類（致命傷害時不會死）
   // V0.9.5：被動「保存的使命」這一類（domain）、「黑之誓約」這一類（oath）的預設值；兩個被動和「被釘住」在快照的角色狀態（第 9 欄）裡用的位元：
   //   第 20 位 = 被釘子釘住（任何角色都可能被釘住，所以放在其他角色用不到的高位）、第 21~22 位 = domain 幾層、第 23~26 位 = oath 現在追擊幾次
@@ -584,7 +607,9 @@
   var CRAVING_TIER = { hpAdd: 0, attackSpeed: 1, moveAdd: 0, cooldown: 1, range: 1, damage: 1, abject: 1 };
   var CRAVING_MAX = 3;
   var ABJECT_DEF = { chance: 0.25, time: 3, damage: 15, tick: 0.5, slow: 0.25, lock: 4 };
-  var LURE = { CHARM: 1, ABJECT: 2, BOW: 4, ENVIED: 8, DESIRE_SHIFT: 4, DESIRE_MASK: 3, STAGE_SHIFT: 6, STAGE_MASK: 3, NOBLE: 256, ENVY: 512, HAZE: 1024 };
+  var LURE = { CHARM: 1, ABJECT: 2, BOW: 4, ENVIED: 8, DESIRE_SHIFT: 4, DESIRE_MASK: 3, STAGE_SHIFT: 6, STAGE_MASK: 3, NOBLE: 256, ENVY: 512, HAZE: 1024, HEXFIRE: 2048 };      // HEXFIRE（V0.16）：身上燒著魔彈的藍黑色火焰（任何角色）
+  // V0.16：被動「契約漏洞」這一類（pact）的預設值
+  var PACT_DEF = { shots: 6, turn: 0.3, turnSpeed: 560 };
   var KIND_HOLD = { collapse: true };      // 這幾種是「按住瞄準、放開施放」
   var DEATHS = { fog: { radius: 52, duration: 5, dps: 40, tick: 0.25 } };
   var DEATH_COLORS = { fog: '#0c0b12' };
@@ -2157,6 +2182,88 @@
       look: { cast: 'guard3', head: 'cap', coat: '#9a5a3c', skin: '#e3b896', hair: '#6d4527', boots: '#2b2320', pack: '#6b3a2e', accent: '#d0a650', build: 0.95 }
     }
   );
+  /*
+   * ================================================================== 魔彈射手（V0.16，測試用角色，test: true）
+   * 遠程。使用者指定的：生命 90、移速正常、魔彈的用法與數字、兩個被動、三個主動技能；其餘（製作端定的）列在 CHANGELOG.md 的 V0.16 最後。
+   * 先做成測試角色，調好平衡再轉正式：把 test: true 拿掉，電腦對手的配置（server/bots.js 的 ARCHETYPES）和範例配置（weapons.js 的 LOADOUT.examples）各加一組就好。
+   * 左鍵的瞄準、法陣寫在 shared/weapons.js 的 magicbullet（circle）；契約、火焰、三種技能的伺服器邏輯在 server/marksman.js。
+   */
+  CHARACTERS.push({
+    id: 'marksman', name: '魔彈射手', en: 'Magic Marksman', test: true,
+    desc: '測試用角色。深藍黑長外套、寬簷帽、一把比人還長的獵槍，槍身燒著藍黑色的火。站定不動，讓視線離開身體飛到戰場任何地方，在那裡畫出法陣射出魔彈——但契約規定：前六發要親手殺死「愛人」，第七發會回來找你。',
+    stats: { hp: 90, speed: 80 },                        // 生命 90；移速正常
+    weapons: ['magicbullet'],                            // 魔彈（數值在 shared/weapons.js）
+    look: {
+      head: 'marksman', tall: true,
+      skin: '#d9b79c', hair: '#8c93a8',                  // 帽簷下露出的臉；灰銀的長髮
+      coat: '#1f2740', boots: '#12141f',                 // 深藍黑的長外套；靴子
+      accent: '#d8b45a', trim: '#46598c',                // 金屬飾件（帽帶扣、槍機、彈帶）；外套的滾邊
+      pack: '#2a2f45',                                   // 寬簷帽
+      sheath: '#4a3a34',                                 // 獵槍的木托
+      flame: '#3f6bff', glow: '#a9c4ff'                  // 槍身的藍黑色火焰；火心
+    },
+    // 被動「魔彈」：普攻與技能都貫穿目標、無視防禦，附帶藍黑色火焰
+    pierce: {
+      name: '魔彈', en: 'Freikugel', color: '#5f8dff',
+      desc: '普攻與技能都貫穿目標、無視防禦（護甲、盾牌都無效），並附帶藍黑色火焰：4 秒共 20 傷害。重複命中只重新計時，不疊加。',
+      armor: true, shield: true, noStun: false,
+      burnDamage: 20,           // 4 秒一共 20
+      burnTime: 4,
+      burnTick: 0.5             // 每 0.5 秒結算一次
+    },
+    // 被動「契約漏洞」：六發以內要親手殺死「愛人」
+    pact: {
+      name: '契約漏洞', en: 'The Loophole', color: '#e8c86a', lover: '愛人',
+      desc: '開場隨機選一名敵人當「愛人」（只有你看得到他頭上的標記；他只看得到自己畫面邊緣的藍黑色火焰，你每射一發就更旺）。前六發內親手殺死他：詛咒結束，解鎖三個主動技能，保留到自己死亡。六發內沒殺死：第七次開槍時，魔彈從法陣掉頭射死你自己。死亡後重新抽愛人、發數歸零、技能重新鎖上。沒有敵方玩家的模式不觸發詛咒，技能直接解鎖。',
+      shots: 6,                 // 安全的發數
+      unlock: true,             // 殺死愛人才解鎖主動技能
+      turn: 0.3,                // 第七發先照原本的方向飛 0.3 秒才掉頭
+      turnSpeed: 560            // 掉頭之後的飛行速度 px/秒（無視障礙物）
+    },
+    skills: [{
+      // Q：「貫穿魔彈」
+      kind: 'seeker', name: '貫穿魔彈', en: 'Piercing Bullet', color: '#5f8dff',
+      desc: '選準心附近的一名敵人（瞄準飛到遠處時也能用）：站在原地凝聚法陣 0.8 秒，射出一發自動鎖定的魔彈，無視所有障礙物，造成 40 傷害。飛行較慢，最多追 5 秒，沿路碰到的其他敵人也會被貫穿。準心附近沒有目標就不發動、不進冷卻。',
+      cooldown: 8,
+      cast: 0.8,                // 原地凝聚 0.8 秒（不能動）
+      pick: 120,                // 目標離準心最遠 120 px（挑離準心最近的）
+      speed: 210,               // 飛行速度 px/秒（一般人衝刺是 124）
+      turn: 260,                // 每秒最多轉 260 度
+      life: 5,                  // 最多追 5 秒
+      hitRadius: 7,
+      damage: 40, knockback: 40,
+      through: 0.35,            // 打中鎖定的目標之後再往前飛 0.35 秒才散掉
+      cancelCooldown: 2,        // 凝聚中被打斷：冷卻 2 秒
+      recover: 0.1
+    }, {
+      // E：「傾洩魔彈」
+      kind: 'downpour', name: '傾洩魔彈', en: 'Outpouring', color: '#e8c86a',
+      desc: '在準心的位置指定半徑 110 px 的範圍，上空浮現 8 個大小、高度、傾斜都不同的法陣，地面有影子標出範圍。2.5 秒後所有法陣一起往下掃射 2 秒，越到後面越密：站著不動吃滿共 240 傷害，一開始就往外跑只會受輕傷。不受牆壁影響。',
+      cooldown: 25,
+      radius: 110,
+      circles: 8,               // 8 個法陣（只影響畫面）
+      delay: 2.5,               // 2.5 秒後開始掃射
+      duration: 2,              // 掃射 2 秒
+      tick: 0.2,                // 每 0.2 秒結算一次（一共 10 次）
+      damage: 240,              // 吃滿共 240
+      ramp: 4,                  // 最後一次是第一次的 4 倍（一開始就往外跑只會受輕傷）
+      knockback: 0,
+      recover: 0.3              // 施放的動作 0.3 秒
+    }, {
+      // C：「第七發魔彈」
+      kind: 'seventh', name: '第七發魔彈', en: 'The Seventh Bullet', color: '#9fb8ff',
+      desc: '指定一個方向（路徑一定穿過自己）：前搖 0.6 秒，一發魔彈從地圖一端貫穿到另一端，無視所有障礙物、速度極快，造成 150 傷害，不會傷到自己。發射時全場聽到一聲槍響，彈道留下藍黑色火焰 2 秒，碰到就被點著。',
+      cooldown: 45,
+      cast: 0.6,                // 前搖 0.6 秒（不能動）
+      speed: 4200,              // 飛行速度 px/秒（橫越整張地圖大約 0.3 秒）
+      hitRadius: 10,            // 彈道的半寬
+      damage: 150, knockback: 140,
+      trailTime: 2,             // 彈道上的火留 2 秒
+      trailWidth: 9,            // 火的半寬
+      cancelCooldown: 3,
+      recover: 0.3
+    }]
+  });
   // ==================================================================
 
   var list = [], byId = {};
@@ -2164,7 +2271,7 @@
   var AUX_KEY = 'V', SET_KEY = 'X';         // 附屬技能的鍵、換技能組的鍵（V0.8）
   var ULT_KEY = 'R';                        // 終結技的鍵（V0.8.1）
   var WEAPON_MAX = 3;                       // 一個角色最多幾把專屬武器（按 1 / 2 / 3 切換）
-  var ONE_PER_CHAR = { behead: true, hurl: true, bloodnight: true, onslaught: true, rite: true, doom: true, assault: true, vow: true, proclaim: true, haze: true, wrath: true, envy: true };      // 這幾種技能一個角色最多一個（狀態只有一份）
+  var ONE_PER_CHAR = { behead: true, hurl: true, bloodnight: true, onslaught: true, rite: true, doom: true, assault: true, vow: true, proclaim: true, haze: true, wrath: true, envy: true, seeker: true, downpour: true, seventh: true };      // 這幾種技能一個角色最多一個（狀態只有一份）
   function num(v, d, lo, hi) { v = typeof v === 'number' && isFinite(v) ? v : d; return Math.max(lo, Math.min(hi, v)); }
   function str(v, d) { return typeof v === 'string' && v ? v : d; }
   function color(v) { return typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : null; }
@@ -2201,6 +2308,15 @@
     return out;
   }
 
+  // 傾洩魔彈（V0.16）每一次結算各打多少：從第一次到最後一次等差變大（最後一次是第一次的 ramp 倍），四捨五入之後把零頭補在最後幾次，加起來剛好 = damage
+  function downpourShares(k) {
+    var n = Math.max(1, Math.round(k.duration / k.tick)), out = [], w = [], sum = 0, got = 0, i;
+    for (i = 0; i < n; i++) { var v = 1 + (n > 1 ? (k.ramp - 1) * i / (n - 1) : 0); w.push(v); sum += v; }
+    for (i = 0; i < n; i++) { var d = Math.floor(k.damage * w[i] / sum); out.push(d); got += d; }
+    for (i = n - 1; got < Math.round(k.damage); i = (i + n - 1) % n) { out[i]++; got++; }
+    return out;
+  }
+
   // 把一筆資料整理成完整的角色（補上沒寫的欄位、把數字限制在合理範圍）
   function build(raw) {
     if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string' || !/^[a-z0-9_]{1,24}$/.test(raw.id)) throw new Error('角色的 id 只能用小寫英數與底線：' + (raw && raw.id));
@@ -2234,6 +2350,7 @@
         tall: l.tall ? true : null, shirt: color(l.shirt), vest: color(l.vest), vestTrim: color(l.vestTrim), pants: color(l.pants),      // V0.9.2
         cig: l.cig ? true : null, pockets: l.pockets ? true : null,
         trim: color(l.trim),                               // 鑲邊的顏色（V0.9.4，head 'regal'）
+        flame: color(l.flame),                             // V0.16
         knight: l.knight ? true : null, glow: color(l.glow),                             // V0.9.5
         cast: idStr(l.cast) ? l.cast : null, foe: l.foe ? true : null                    // V0.13：劇本角色的扮相；foe = 頭上有血條的那一邊
       },
@@ -2246,6 +2363,7 @@
       relic: null, laststand: null,                                               // V0.10.1
       rider: null, headless: null, mount: null,                                   // V0.11
       charm: null, craving: null, noble: null, abject: null, stageLocks: null,    // V0.12
+      pact: null,                                                                 // V0.16
       weapons: weapons,
       weapon: weapons[0] || null,          // 第一把（進場時拿在手上；'hurl' 擲出去的就是它）
       skills: [null, null, null],          // Q / E / C；角色自己的技能是物件（kind 見上面），沿用 weapons.js 的技能是 { kind: 'weapon', ref }
@@ -2279,7 +2397,9 @@
     if (pc && typeof pc === 'object') {
       c.pierce = {
         name: str(pc.name, '無視防禦'), en: str(pc.en, ''), desc: str(pc.desc, ''), color: color(pc.color) || '#8a5cc8',
-        armor: pc.armor === undefined ? PIERCE_DEF.armor : !!pc.armor, shield: pc.shield === undefined ? PIERCE_DEF.shield : !!pc.shield, noStun: !!pc.noStun
+        armor: pc.armor === undefined ? PIERCE_DEF.armor : !!pc.armor, shield: pc.shield === undefined ? PIERCE_DEF.shield : !!pc.shield, noStun: !!pc.noStun,
+        // V0.16：命中點著對方（魔彈的藍黑色火焰）
+        burnDamage: num(pc.burnDamage, PIERCE_DEF.burnDamage, 0, 100000), burnTime: num(pc.burnTime, PIERCE_DEF.burnTime, 0.1, 600), burnTick: num(pc.burnTick, PIERCE_DEF.burnTick, 0.05, 60)
       };
     }
     var ra = raw.rally;
@@ -2553,6 +2673,15 @@
       };
       c.abject.bleedDps = c.abject.damage / c.abject.time; c.abject.bleedTime = c.abject.time; c.abject.bleedTick = c.abject.tick;      // 流血走既有的那一套（applyBleed 看這三個欄位）
     }
+    // V0.16（魔彈射手這一類）：被動 pact（契約漏洞）
+    var pct = raw.pact;
+    if (pct && typeof pct === 'object') {
+      c.pact = {
+        name: str(pct.name, '契約'), en: str(pct.en, ''), desc: str(pct.desc, ''), color: color(pct.color) || '#5f8dff', lover: str(pct.lover, '愛人'),
+        shots: Math.round(num(pct.shots, PACT_DEF.shots, 1, 12)), unlock: pct.unlock !== false,
+        turn: num(pct.turn, PACT_DEF.turn, 0, 10), turnSpeed: num(pct.turnSpeed, PACT_DEF.turnSpeed, 60, 5000)
+      };
+    }
     var rs0 = raw.skills;
     if (rs0 !== undefined && rs0 !== null && !Array.isArray(rs0)) throw new Error('角色「' + raw.id + '」的 skills 要是清單（照順序放進 Q / E / C）');
     if (rs0 && rs0.length > SLOT_KEYS.length) throw new Error('角色「' + raw.id + '」的主動技能最多 ' + SLOT_KEYS.length + ' 個（Q / E / C）');
@@ -2706,6 +2835,17 @@
           out.range = Math.max(8, out.range); out.pick = Math.max(4, out.pick); out.duration = Math.max(0.1, Math.min(600, out.duration)); out.weaken = Math.min(0.95, out.weaken);
           out.boost = Math.min(10, out.boost); out.mute = Math.min(60, out.mute); out.stealMax = Math.round(Math.min(16, out.stealMax));
         }
+        // V0.16（魔彈射手）
+        if (k.kind === 'seeker') {
+          out.cast = Math.min(5, out.cast); out.pick = Math.max(4, out.pick); out.speed = Math.max(20, out.speed); out.turn = Math.max(1, out.turn);
+          out.life = Math.max(0.1, Math.min(60, out.life)); out.hitRadius = Math.max(1, out.hitRadius); out.through = Math.min(5, out.through);
+        }
+        if (k.kind === 'downpour') {
+          out.radius = Math.max(8, out.radius); out.circles = Math.max(1, Math.min(16, Math.round(out.circles))); out.delay = Math.min(30, out.delay);
+          out.tick = Math.max(0.05, out.tick); out.duration = Math.max(out.tick, Math.min(60, out.duration)); out.ramp = Math.max(1, Math.min(100, out.ramp));
+          out.shares = downpourShares(out);      // 每一次結算各打多少（整數，加起來剛好 = damage）
+        }
+        if (k.kind === 'seventh') { out.cast = Math.min(5, out.cast); out.speed = Math.max(200, out.speed); out.hitRadius = Math.max(1, out.hitRadius); out.trailTime = Math.min(60, out.trailTime); }
         if ((k.kind === 'kiss' || k.kind === 'abyss' || k.kind === 'haze') && (out.charm > 0) && !c.charm) throw new Error('角色「' + raw.id + "」的技能 '" + k.kind + "' 會魅惑，要寫 charm（魅惑的數字）");
       } else throw new Error('角色「' + raw.id + '」的' + where + '格式不對');
       out.slot = slot; out.key = SLOT_KEYS[slot]; out.weapon = weapon || null;
@@ -3114,7 +3254,7 @@
    *   cravingMods(C, 第幾階)               到那一階為止累加的效果 { stage, hpAdd, attackSpeed, moveMult, cooldown, range, damage, abject, form }
    *   stageWeaponOpen(c, 武器 id, 第幾階)  這把武器現在能不能用；setOpen(c, 第幾階) 第二套技能組能不能換過去
    *   nobleOn(c, 第幾階)                   被動 noble 的狀態生效了沒；skillRangeMult(c, 第幾階) 技能範圍的倍率
-   *   lureBits(o) / lureOf(bits)           快照 sx 清單裡的狀態位元 ↔ { charm, abject, bow, envied, desire, stage, noble, envy, haze }
+   *   lureBits(o) / lureOf(bits)           快照 sx 清單裡的狀態位元 ↔ { charm, abject, bow, envied, desire, stage, noble, envy, haze, hexfire（V0.16）}
    */
   var NO_CRAVING = { stage: 0, hpAdd: 0, attackSpeed: 1, moveAdd: 0, moveMult: 1, cooldown: 1, range: 1, damage: 1, abject: 1, form: false };
   function cravingStage(C, kills) { return C ? Math.max(1, Math.min(C.tiers.length, 1 + Math.floor(Math.max(0, kills || 0) / C.per))) : 0; }
@@ -3131,14 +3271,14 @@
   function lureBits(o) {
     return (o.charm ? LURE.CHARM : 0) | (o.abject ? LURE.ABJECT : 0) | (o.bow ? LURE.BOW : 0) | (o.envied ? LURE.ENVIED : 0) |
       (Math.max(0, Math.min(LURE.DESIRE_MASK, o.desire | 0)) << LURE.DESIRE_SHIFT) | (Math.max(0, Math.min(LURE.STAGE_MASK, o.stage | 0)) << LURE.STAGE_SHIFT) |
-      (o.noble ? LURE.NOBLE : 0) | (o.envy ? LURE.ENVY : 0) | (o.haze ? LURE.HAZE : 0);
+      (o.noble ? LURE.NOBLE : 0) | (o.envy ? LURE.ENVY : 0) | (o.haze ? LURE.HAZE : 0) | (o.hexfire ? LURE.HEXFIRE : 0);
   }
   function lureOf(bits) {
     bits = bits || 0;
     return {
       charm: !!(bits & LURE.CHARM), abject: !!(bits & LURE.ABJECT), bow: !!(bits & LURE.BOW), envied: !!(bits & LURE.ENVIED),
       desire: (bits >> LURE.DESIRE_SHIFT) & LURE.DESIRE_MASK, stage: (bits >> LURE.STAGE_SHIFT) & LURE.STAGE_MASK,
-      noble: !!(bits & LURE.NOBLE), envy: !!(bits & LURE.ENVY), haze: !!(bits & LURE.HAZE)
+      noble: !!(bits & LURE.NOBLE), envy: !!(bits & LURE.ENVY), haze: !!(bits & LURE.HAZE), hexfire: !!(bits & LURE.HEXFIRE)
     };
   }
 

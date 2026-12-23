@@ -11,7 +11,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
   return {
-    VERSION: '0.13.0',
+    VERSION: '0.16.0',
     TICK_RATE: 30,            // 伺服器每秒模擬次數（同時也是快照頻率）
     DT: 1 / 30,
     TILE: 16,                 // 一格地磚的像素大小

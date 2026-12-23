@@ -90,10 +90,10 @@ function install(Room, T) {
 
   // 快照 sx 清單裡這個人的狀態位元（0 = 不用列）
   P.lureBits = function (p) {
-    if (!(p.cvS || p.charm || p.abj || p.bow || p.envd || p.des || p.envy || p.hz)) return 0;
+    if (!(p.cvS || p.charm || p.abj || p.bow || p.envd || p.des || p.envy || p.hz || p.hxf)) return 0;
     return CHARS.lureBits({
       charm: !!p.charm, abject: !!p.abj, bow: !!p.bow, envied: !!p.envd, desire: p.des ? p.des.n : 0,
-      stage: p.cvS, noble: CHARS.nobleOn(p.chr, p.cvS), envy: !!p.envy, haze: !!p.hz
+      stage: p.cvS, noble: CHARS.nobleOn(p.chr, p.cvS), envy: !!p.envy, haze: !!p.hz, hexfire: !!p.hxf      // hexfire：V0.16 魔彈的火（server/marksman.js）
     });
   };
 
