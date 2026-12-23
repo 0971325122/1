@@ -21,13 +21,13 @@
  *   ln 現在這句話 [序號, 名字, 角色編號, 說話的人, 文字, 0 說話 / 1 敘述 / 2 敘述而且按了也不會消失, 幾秒], pr 可以按 F 的地方 [[代號, x, y, 半徑, 文字, 優先], …]（跟著人走的：x = 那個人的編號、y = null）, as 坐著就能按 F 做的事 [文字],
  *   go 小箭頭指的地方 [[x, y] 或 [那個人的編號], …], ar 武器拿在手上, nm 名牌上的稱呼 [[編號, 稱呼], …]（和角色資料不一樣的才有）,
  *   kl 面板上「擊殺」那一行底下展開的名單 [名字, …]（一行一行加上去）, hz 面板上的生命當作 0,
- *   op 要他選一個 [第幾次問, 問的話（可以是空的）, [[文字, 1 = 灰的], …]]（灰的照樣點得到，點了怎樣由演出決定）, nt 畫面上方一直留著的一行小字, vs 蓋住整個畫面的收尾動畫（第幾種；public/js/vista.js）,
+ *   op 要他選一個 [第幾次問, 問的話（可以是空的）, [[文字, 1 = 灰的], …]]（灰的照樣點得到，點了怎樣由演出決定；多一欄 'list' = 排成一張名單）, nt 畫面上方一直留著的一行小字, vs 蓋住整個畫面的收尾動畫（第幾種；public/js/vista.js）,
  *   dc 打開的文件 [代號, 標題, 樣式, [頁…]], dl 找到的文件 [[代號, 標題, 樣式, [頁…]], …], bg 黑幕 [0～1, 幾秒, 標題, 小標, 樣子（1 = 白的、2 = 標題是一句話；沒有 = 平常的）],
  *   lk 鎖住移動, al 開放的按鍵（位元）, mv 移動速度倍率（不是 1 才有）, hd 姿勢 [[編號, 姿勢], …], bd 地上的人 [[x, y, 角色編號, 角度], …],
  *   it 手上的東西 [[編號, 代號（shared/story.js 的 ITEM）], …], mk 地上的東西 [[種類（MARK）, x, y, 角度], …], nf 不畫腳印的人 [編號, …], fc 哪幾扇門換一個樣子 [門的代號, …],
- *   cm 鏡頭 [x, y] 或 [跟著誰的編號], hu 沒有聲音, wk 正在做事 [一共幾秒, 開始的時刻], nd 結束了 ['done', 標題, 小標] ／ ['more', 標題, 小標] 演到目前做好的地方 ／ ['left'] 有人離開 ／ ['error'], wt 等人中 [暗號], ps 有人斷線
+ *   cm 鏡頭 [x, y] 或 [跟著誰的編號], hu 沒有聲音, wk 正在做事 [一共幾秒, 開始的時刻], nd 結束了 ['done', 標題, 小標] ／ ['left'] 有人離開 ／ ['error'], wt 等人中 [暗號], ps 有人斷線
  * 事件 ['sy', 給誰（0 = 大家）, 種類, …]：'sfx' 音效, x, y ／ 'bub' 誰, 文字, 幾秒 ／ 'shake' 強度 ／ 'glyph' 誰, [每一組幾個字], 幾秒 ／ 'got' 文件代號, 標題 ／ 'puff' x, y（像素） ／ 'flare' x, y
- *   ／ 'splinter' x, y（像素）, 幾片（木頭碎開）／ 'act' 誰, 哪一種動作（shared/story.js 的 ACT）, 幾秒 ／ 'fall' 角色編號, x, y, 角度（倒下、過一會兒就不見）／ 'grow' 誰, 第幾級 ／ 'trail' [x, y, x, y, …]（像素；沿著這條線留下一串腳印）
+ *   ／ 'splinter' x, y（像素）, 幾片（木頭碎開）／ 'act' 誰, 哪一種動作（shared/story.js 的 ACT）, 幾秒 ／ 'fall' 角色編號, x, y, 角度（倒下、過一會兒就不見）／ 'grow' 誰, 第幾級 ／ 'trail' [x, y, x, y, …], 腳印多大, 1 = 接在原本的後面（像素；沿著這條線留下一串腳印）
  */
 const CFG = require('../shared/config.js');
 const CHARS = require('../shared/characters.js');
@@ -97,7 +97,6 @@ class Story {
     this.actors = new Map();             // 代號 → 演員（欄位見 actor()）
     this.props = new Map();              // 代號 → 可以按 F 的地方
     this.world = { scene: 'wait', stage: 1, light: 'day', arms: false, out: [], thin: false, feet: 0 };      // out = 提早熄掉的燈、thin = 不留腳印的人也沒有影子、feet = 那個人的腳印大小
-    if (room.testHooks && opts && (this.def.later || []).indexOf(opts.at) >= 0) this.at = opts.at;      // 還沒接上的那幾場：只有測試進得去
     this.lineSeq = 0;
     this.nav = null; this.navBits = -1;
     this.mem = {};                       // 演出自己要記的東西
@@ -415,7 +414,8 @@ class Story {
     }
   }
   // 要一個人選：q = 問的話（可以是空的）、opts = [[文字, 灰的嗎], …]、on(第幾個) 每點一次叫一次（灰的也會叫）。沒有時限；不給 opts = 收起來
-  offer(p, q, opts, on) { if (p && p.sy) p.sy.pick = opts ? { n: (this.pickSeq = (this.pickSeq || 0) + 1), q: q || '', opts: opts.map(o => [o[0], o[1] ? 1 : 0]), on } : null; }
+  // look = 'list'：很多個，排成一張名單
+  offer(p, q, opts, on, look) { if (p && p.sy) p.sy.pick = opts ? { n: (this.pickSeq = (this.pickSeq || 0) + 1), q: q || '', opts: opts.map(o => [o[0], o[1] ? 1 : 0]), on, look: look || '' } : null; }
   // 坐著就能按 F 做的事（喝湯…）；不給文字 = 收起來
   ask(p, text, use) { p.sy.ask = text ? { text, use } : null; }
   // 換一個角色的樣子和數值（生命照比例留著）
@@ -579,12 +579,12 @@ class Story {
     const s = p.sy, k = id.split(':')[0], had = s.docs.find(x => x[0].split(':')[0] === k), d = had && (this.def.fixed || []).indexOf(k) >= 0 ? had : this.def.doc(id);
     if (!d) return;
     if (!had) { s.docs = s.docs.concat([d]); this.emit(p, 'got', d[0], d[1]); } else if (had !== d) this.swap(p, id);
-    s.doc = d; s.docThen = then || null;
+    s.doc = d; s.docThen = then || null; s.docAt = this.clock;
   }
   // 身上那一份換成另一個版本（同一個代號、冒號後面不一樣）；沒有撿過就算了
   swap(p, id) { const d = this.def.doc(id), k = id.split(':')[0]; if (d && p && p.sy) p.sy.docs = p.sy.docs.map(x => (x[0].split(':')[0] === k ? d : x)); }
   // 貼在牆上、放在桌上的：看完就放回去，不收進身上
-  peek(p, id, then) { const d = this.def.doc(id); if (!d) return; p.sy.doc = d; p.sy.docThen = then || null; }
+  peek(p, id, then) { const d = this.def.doc(id); if (!d) return; p.sy.doc = d; p.sy.docThen = then || null; p.sy.docAt = this.clock; }
   closeDoc(p) { const f = p.sy.docThen; p.sy.doc = null; p.sy.docThen = null; if (f) f(p); }
 
   // ------------------------------------------------------------------ 對戰規則的接點（room.js 呼叫）
@@ -644,7 +644,7 @@ class Story {
     if (s.panel) o.pn = s.panel;
     if (s.panel && s.kills) o.kl = s.kills;
     if (s.spent) o.hz = 1;
-    if (s.pick) o.op = [s.pick.n, s.pick.q, s.pick.opts];
+    if (s.pick) o.op = [s.pick.n, s.pick.q, s.pick.opts].concat(s.pick.look ? [s.pick.look] : []);
     if (s.note) o.nt = s.note;
     if (s.vista) o.vs = s.vista;
     if (s.tasks) o.tk = s.tasks;
@@ -711,12 +711,12 @@ class Story {
       lock: !!s.lock, allow: s.allow, carry: s.carry, work: !!s.work, ask: s.ask ? s.ask.text : null, black: s.black, end: s.end, hush: !!s.hush, bodies: s.bodies, pose: s.pose, props: p.sy ? this.propsFor(p) : [],
       doors: this.map.doors.filter(x => x.open).map(x => x.id), mem: Object.assign({}, this.mem),
       cast: Array.from(this.actors.values()).filter(a => a.p.alive).map(a => [a.key, a.p.id, r1(a.p.x / T), r1(a.p.y / T), a.p.hp, a.pose || 0, a.path ? 1 : 0, a.only || '', a.item || 0, a.foe ? 1 : 0]),
-      marks: s.marks, faces: s.faces, out: this.world.out, feet: this.world.feet, thin: this.world.thin, breath: s.breath, pick: s.pick ? [s.pick.n, s.pick.q, s.pick.opts] : null, kills: s.kills, vista: s.vista, note: s.note, stage: s.stage || this.world.stage, light: s.light || this.world.light, ending: p.ending || '', closing: this.closing
+      marks: s.marks, faces: s.faces, out: this.world.out, feet: this.world.feet, thin: this.world.thin, breath: s.breath, pick: s.pick ? [s.pick.n, s.pick.q, s.pick.opts].concat(s.pick.look ? [s.pick.look] : []) : null, kills: s.kills, vista: s.vista, note: s.note, stage: s.stage || this.world.stage, light: s.light || this.world.light, ending: p.ending || '', closing: this.closing
     };
   }
   // 直接跳到某一場（測試、從選單接著玩）
   jump(id) {
-    if (this.def.scenes.indexOf(id) < 0 && !(this.room.testHooks && (this.def.later || []).indexOf(id) >= 0)) return;
+    if (this.def.scenes.indexOf(id) < 0) return;
     for (const h of this.cos.slice()) this.stop(h);
     this.cos = []; this.at = id; this.over = false; this.closing = false;
     if (!this.started) { this.seats = 1; this.begin(); return; }

@@ -1227,7 +1227,7 @@ function runStory(touch) {
   if (touch) { S.progress('winter').sc.push('patrol', 'supper'); S.setup.at = 'supper'; }      // 玩到過的地方才能接著玩：觸控這一輪從晚飯開始
   P.click(P.doc.querySelector('[data-mode="story"]')); P.run(2);
   const lobby = P.doc.body.textContent;
-  if (!touch) check('大廳：可以選「劇本」和《長冬》；沒有先講出後面的事', P.$('lobby-scripts').textContent.indexOf('長冬') >= 0 && (!WANT || lobby.indexOf(WANT.panel.five[0][2]) < 0 && lobby.indexOf('食用') < 0) && lobby.indexOf('從哪裡開始') < 0 && errors.length === errs0, err());
+  if (!touch) check('大廳：可以選「劇本」和《長冬》；沒有先講出後面的事', P.$('lobby-scripts').textContent.indexOf('長冬') >= 0 && (!WANT || lobby.indexOf(WANT.panel.lead[8][2]) < 0 && lobby.indexOf('食用') < 0) && lobby.indexOf('從哪裡開始') < 0 && errors.length === errs0, err());
   else check('大廳：玩到過的地方可以接著玩', P.$('lobby-scenes').textContent.indexOf('晚飯') >= 0 && P.$('lobby-scenes').textContent.indexOf('深夜') < 0 && S.setup.at === 'supper' && errors.length === errs0, err() || P.text('lobby-scenes'));
   // 結尾過場：大廳和設定視窗改的是同一個
   const CL = PA.STORY.CLOSING, C1 = () => P.$('lobby-closing').querySelectorAll('button'), inSet = () => P.doc.querySelector('select[data-key="ending"]'), end0 = PA.Settings.data.ending, words = CL.list.every((q, i) => C1()[i].textContent.indexOf(q[1]) >= 0) && lobby.indexOf(CL.note) >= 0 && lobby.indexOf('已完成') < 0;
@@ -1293,8 +1293,8 @@ function runStory(touch) {
     aim(q); trigger(true); if (Math.hypot(q.x - e.x, q.y - e.y) > 34) walk(q.x, q.y); else put([]);
   };
   // 要選一個的時候選第二個：電腦按數字鍵 2，觸控點按鈕（灰的也照樣點）
-  const btns = () => P.$('st-pick').querySelectorAll('button'), asked = []; let greys = 0;
-  const select = () => { const b = btns()[1], q = P.text('st-pick'); if (asked[asked.length - 1] !== q) asked.push(q); if (n % 40) return; if (b.classList.contains('grey')) greys++; if (touch) P.pointer(b, 'pointerdown', 9, 500, 300); else { P.key('keydown', 'Digit2'); P.key('keyup', 'Digit2'); } };
+  const btns = () => P.$('st-pick').querySelectorAll('button'), asked = [], rolls = []; let greys = 0;
+  const select = () => { const b = btns()[1], q = P.text('st-pick'); if (S.sy.op[3] === 'list') { rolls.push(btns().length + (/\d/.test(q) ? '!' : '')); if (n % 40 === 0) { if (touch) P.pointer(b, 'pointerdown', 9, 500, 300); else P.click(b); } return; } if (asked[asked.length - 1] !== q) asked.push(q); if (n % 40) return; if (b.classList.contains('grey')) greys++; if (touch) P.pointer(b, 'pointerdown', 9, 500, 300); else { P.key('keydown', 'Digit2'); P.key('keyup', 'Digit2'); } };
   // 照任務、箭頭、提示往前走，直到 stop() 成立
   const play = (stop, max, each) => {
     for (let i = 0; i < max; i++) {
@@ -1305,12 +1305,12 @@ function runStory(touch) {
       if (!s || !e || s.nd) { tickOne(); if (s && s.nd) return i; continue; }
       if (s.dc || (s.ln && s.lk) || s.as) { put([]); if (n % 14 === 0) { if (s.as && !s.dc && !s.ln) F(); else next(); n++; } tickOne(); continue; }
       if (s.lk || s.wk) { put([]); tickOne(); continue; }
-      const again = (q) => q[4] === '添柴' || q[4] === '搬柴', pr = (s.pr || []).filter((q) => q[2] !== null && ['ledger', 'carving', 'ashes', 'journal', 'roster', 'cot', 'note', 'pot'].indexOf(q[0]) < 0 && (s.sc === 'night' || (q[0] !== 'desk' && q[0] !== 'drawer')) && (again(q) || !(done[q[0]] > n - 90)));
+      const again = (q) => q[4] === '添柴' || q[4] === '搬柴', pr = (s.pr || []).filter((q) => !/^talk:/.test(q[0])).map((q) => { const w = q[2] === null ? Net.entities(0).find((z) => z.id === q[1]) : null; return w ? [q[0], w.x, w.y, q[3], q[4]] : q; }).filter((q) => q[2] !== null && ['ledger', 'carving', 'ashes', 'journal', 'roster', 'cot', 'note', 'pot', 'diary', 'scrap'].indexOf(q[0]) < 0 && (s.sc === 'night' || (q[0] !== 'desk' && q[0] !== 'drawer')) && (again(q) || !(done[q[0]] > n - 90)));
       const hit = pr.find((q) => Math.hypot(q[1] - e.x, q[2] - e.y) <= q[3] - 4);
       if (hit) { put([]); if (n % 10 === 0) { F(); n++; done[hit[0]] = n; } tickOne(); continue; }
       let to = null, bd = Infinity; for (const q of pr) { const d = Math.hypot(q[1] - e.x, q[2] - e.y); if (d < bd) { bd = d; to = [q[1], q[2]]; } }
       if (!to && s.go && s.go.length) { const q = s.go[0], w = q.length === 1 ? Net.entities(0).find((z) => z.id === q[0]) : null; to = w ? [w.x, w.y] : q; if (Math.hypot(to[0] - e.x, to[1] - e.y) < 24) to = null; }
-      if (!to && !s.al && (s.sc === 'pot' || s.sc === 'late')) to = [13 * 16, 37.3 * 16];      // 深夜沒有紙條：自己走回床邊
+      if (!to && !s.al && (s.sc === 'pot' || s.sc === 'late' || s.sc === 'listen')) to = [13 * 16, 37.3 * 16];      // 深夜沒有紙條：自己走回床邊
       if (touch && to) { P.dbg({ cmd: 'story', put: [to[0] / 16, to[1] / 16 + 0.7] }); put([]); } else if (to) walk(to[0], to[1]); else put([]);
       tickOne();
     }
@@ -1348,24 +1348,24 @@ function runStory(touch) {
     compare('醒來那一場：指示一條一條出現（寫著要按哪個鍵），舉盾、走近、攻擊都有反應', () => go >= 0 && !!S.sy.hu && WANT.steps.slice(0, 3).every((w) => three.indexOf(w) >= 0) && two.indexOf(WANT.steps[1]) >= 0 && errors.length === errs0, () => err() || J([two, three, go, g]));
     const quiet = P.sounds.n; play(() => P.room().story.mem.act === 'after', 60 * 40); const after = P.sounds.n - quiet, k2 = play(() => S.sy.sc === 'day2', 60 * 40), dark = P.sounds.n - quiet - after; for (let i = 0; i < 12; i++) tickOne();
     compare('安靜下來之後一個聲音都沒有，躺下、畫面全黑之後才又聽得到；面板照對照表換', () => k2 >= 0 && after === 0 && dark > 3 && panels.length === 3 && panels.every((t, i) => panelOk(t, WANT.panel.lead[i])) && errors.length === errs0, () => err() || J([after, dark, panels.slice(1)]));
-    const at = seenLines.length, k9 = play(() => !!S.sy.nd, 60 * 900); for (let i = 0; i < 60; i++) tickOne();
-    check('第二天、第三天：照任務、箭頭一路走到目前做好的地方，沒有出錯；最後是一張卡片，寫著後面還沒接上，不算演完', k9 >= 0 && S.sy.nd[0] === 'more' && !hidden('st-card') && P.text('st-card').indexOf('還沒接上') >= 0 && !S.progress('winter').whole && errors.length === errs0, err() || (k9 < 0 ? '卡在 ' + S.sy.sc + ' ' + P.text('st-task') : (frames / 60).toFixed(0) + ' 秒 ' + P.text('st-card')));
-    compare('一路上的面板和對白：順序、字都和對照表一樣', () => { const w = WANT.lines.lead; return panels.length === WANT.panel.lead.length && panels.every((t, i) => panelOk(t, WANT.panel.lead[i])) && !/食用/.test(panels.join()) && seenLines.length === w.length && w.every((id, i) => seenLines[i][1].indexOf(typeof TX[id] === 'string' ? TX[id] : TX[id].text) >= 0); }, () => J([panels, seenLines.slice(at).map((l) => l[1])]).slice(0, 900));
+    const at = seenLines.length, k9 = play(() => !!S.sy.op && S.sy.op[3] !== 'list', 60 * 1500); for (let i = 0; i < 60; i++) tickOne();
+    check('第二天到第五天：照任務、箭頭一路走到最後要選一個的地方，沒有出錯；中間那一張名單有十五個、不寫數字', k9 >= 0 && S.sy.sc === 'bowl' && !S.progress('winter').whole && rolls.length > 0 && rolls.every((q) => q === '15') && errors.length === errs0, err() || (k9 < 0 ? '卡在 ' + S.sy.sc + ' ' + P.text('st-task') : (frames / 60).toFixed(0) + ' 秒 ' + rolls[0]));
+    compare('一路上的面板和對白：順序、字都和對照表一樣', () => { const w = WANT.lines.lead; const p = WANT.panel.lead.slice(0, -1); return panels.length === p.length && panels.every((t, i) => panelOk(t, p[i]) && /食用/.test(t) === (p[i][3] !== null)) && seenLines.length === w.length && w.every((id, i) => seenLines[i][1].indexOf(typeof TX[id] === 'string' ? TX[id] : TX[id].text) >= 0); }, () => J([panels, seenLines.slice(at).map((l) => l[1])]).slice(0, 900));
     // 桌上的本子：先在桌上翻，放下之後再從清單翻一次；日期在每一頁的最上面
     P.dbg({ cmd: 'story', jump: 'wall' }); for (let i = 0; i < 30; i++) tickOne(); play(() => S.sy.sc === 'wall' && !S.sy.lk && S.sy.pr.some((q) => q[0] === 'journal'), 60 * 60); for (let i = 0; i < 30; i++) tickOne();
     const bk = S.sy.pr.find((q) => q[0] === 'journal'), heads = [], flip = () => { for (let i = 0; i < 4 && S.doc; i++) { const pp = P.$('st-doc').querySelector('.pp'), dt = P.$('st-doc').querySelector('.date'); heads.push([dt ? dt.textContent : '', !!dt && pp.children[0] === dt]); next(); some(); } };
     if (bk) { P.dbg({ cmd: 'story', put: [bk[1] / 16, bk[2] / 16 + 0.6] }); for (let i = 0; i < 20; i++) tickOne(); F(); some(); flip(); P.key('keydown', 'Tab'); P.key('keyup', 'Tab'); P.run(3); const b = Array.from(P.$('st-list').querySelectorAll('button')).find((q) => /日誌/.test(q.textContent)); if (b) P.pointer(b, 'pointerdown', 9, 500, 300); P.run(4); flip(); if (!hidden('st-list')) { P.key('keydown', 'Tab'); P.key('keyup', 'Tab'); P.run(3); } }
     check('桌上的本子：每一頁最上面寫著日期，之後從清單再翻出來也有', J(heads) === J([['第 9 日', true], ['第 16 日', true], ['第 9 日', true], ['第 16 日', true]]) && !S.frozen() && errors.length === errs0, err() || J(heads));
-    // 還沒接上的最後一天：大廳進不去，用測試指令直接跳過去，看前端演得出來
-    const was = panels[panels.length - 1]; panels.length = 0; P.dbg({ cmd: 'story', jump: 'gate' }); for (let i = 0; i < 30; i++) tickOne(); if (panels[0] === was) panels.shift();      // 跳過去之前的面板還留著一兩幀
+    // 最後一天再走一次，這次選到底
+    const was = panels[panels.length - 1]; panels.length = 0; P.dbg({ cmd: 'story', jump: 'gate' }); for (let i = 0; i < 30; i++) tickOne(); if (panels[0] === was) panels.shift(); soup = 0; before = null;      // 跳過去之前的面板還留著一兩幀
     const k3 = play(() => !!S.sy.op, 60 * 400); for (let i = 0; i < 90; i++) tickOne();
     const b2 = btns(), op1 = J(S.sy.op), shown = !hidden('st-pick') && b2.length === 2 && b2.every((b, i) => b.textContent.indexOf(String(i + 1)) >= 0 && b.textContent.indexOf(TX['choice' + i]) >= 0 && !b.classList.contains('grey')); for (let i = 0; i < 5; i++) { F(); for (let j = 0; j < 12; j++) tickOne(); }
-    check('還沒接上的最後一天：照任務、箭頭走到要選一個的地方，沒有出錯；兩個按鈕寫著 1、2，按 F 不會選到', k3 >= 0 && shown && J(S.sy.op) === op1 && errors.length === errs0, err() || (k3 < 0 ? '卡在 ' + S.sy.sc + ' ' + P.text('st-task') : (frames / 60).toFixed(0) + ' 秒 ' + P.text('st-pick')));
+    check('最後一天：照任務、箭頭走到要選一個的地方，沒有出錯；兩個按鈕寫著 1、2，按 F 不會選到', k3 >= 0 && shown && J(S.sy.op) === op1 && errors.length === errs0, err() || (k3 < 0 ? '卡在 ' + S.sy.sc + ' ' + P.text('st-task') : (frames / 60).toFixed(0) + ' 秒 ' + P.text('st-pick')));
     play(() => !S.sy.op, 600); for (let i = 0; i < 90; i++) tickOne(); const mute = P.sounds.n; play(() => !!soup, 60 * 60); for (let i = 0; i < 90; i++) tickOne(); const loud = P.sounds.n - mute;
     compare('按 2 之後：名單一行一行加在面板上，數字變的前後一個聲音都沒有', () => names.length === +WANT.bowl.end[2].slice(3) && names.every((q, i) => q.length === i + 1) && names[names.length - 1][0] === WANT.bowl.names.first && names[names.length - 1].slice(-1)[0] === WANT.bowl.names.last && soup > 0 && loud === 0 && errors.length === errs0, () => err() || J([names.slice(-1), soup, loud]));
     const k4 = play(() => !!S.sy.nd, 60 * 120); for (let i = 0; i < 60; i++) tickOne();
-    check('接著走到最後的卡片：收尾的圖出現過、演完就收起來，沒有出錯', k4 >= 0 && shots.join() === 'road,dark' && hidden('st-vista') && !S.picture && errors.length === errs0, err() || J([k4, shots]));
-    compare('還沒接上的最後一天：面板的順序和對照表一樣', () => panels.length === WANT.panel.five.length && panels.every((t, i) => panelOk(t, WANT.panel.five[i])), () => J(panels).slice(0, 900));
+    check('接著走到最後的卡片：收尾的圖出現過、演完就收起來，沒有出錯', k4 >= 0 && shots.join() === 'glass,dark,road,dark' && hidden('st-vista') && !S.picture && errors.length === errs0, err() || J([k4, shots]));
+    compare('最後一天：面板的順序和對照表一樣', () => { const p = WANT.panel.lead.slice(7); return panels.length === p.length && panels.every((t, i) => panelOk(t, p[i])); }, () => J(panels).slice(0, 900));
   } else {
     const k = play(() => S.sy.sc === 'wake' && !!S.sy.al, 60 * 200);
     check('觸控：用點的走過晚飯和深夜（點畫面往下、喝湯、翻病歷、右下角的按鈕）', k > 0 && docs.length >= 5 && seenLines.length === 6 && errors.length === errs0, err() || J([k, S.sy.sc, docs.length, seenLines.length]));
@@ -1373,13 +1373,10 @@ function runStory(touch) {
     const r = P.room(), v = r.story.body('foe'); P.dbg({ cmd: 'story', put: [v.x / 16 - 1.2, v.y / 16] });
     const m = P.me(); for (let i = 0; i < 90; i++) { m.bits = IN.ALT; m.blocking = true; tickOne(); }
     for (let i = 0; i < 900 && !S.sy.hu; i++) { if (S.allows(IN.FIRE) && v.alive) r.damage(v, m, 40, { kind: 'melee', w: 0, dir: 0, kb: 0, stun: 0, x: v.x, y: v.y, nocrit: true }); else if (i % 30 === 0 && v.alive) P.dbg({ cmd: 'story', put: [v.x / 16 - 0.9, v.y / 16] }); m.blocking = !S.allows(IN.FIRE); tickOne(); }
-    const k9 = play(() => !!S.sy.nd, 60 * 900); for (let i = 0; i < 60; i++) tickOne();
-    check('觸控：第二天、第三天也走得到目前做好的地方', k9 >= 0 && S.sy.nd[0] === 'more' && errors.length === errs0, err() || J([!!S.sy.hu, S.sy.nd]));
-    P.dbg({ cmd: 'story', jump: 'gate' }); for (let i = 0; i < 30; i++) tickOne();
-    const k2 = play(() => !!S.sy.nd, 60 * 500); for (let i = 0; i < 60; i++) tickOne();
+    const k2 = play(() => !!S.sy.nd, 60 * 1500); for (let i = 0; i < 60; i++) tickOne();
     check('觸控：按住攻擊鈕的時候，自動瞄準只對準打得到的人，不會對準旁邊的同伴', aimed.length > 10 && aimed.every((c) => c.look.foe), J([aimed.length, aimed.filter((c) => !c.look.foe).map((c) => c.id).slice(0, 6)]));
-    check('觸控：還沒接上的最後一天也走得到最後的卡片', k2 >= 0 && S.sy.nd && S.sy.nd[0] === 'done' && errors.length === errs0, err() || J([!!S.sy.hu, S.sy.nd]));
-    compare('觸控、另一種「結尾過場」：點灰的按鈕會換下一句，四句都說完才選得到，選了再問一次；收尾的圖是另一種，最後那個鏡頭有聲音', () => greys >= 2 && WANT.bowl.urge.every((id) => seenLines.some((l) => l[1].indexOf(TX[id].text) >= 0)) && asked.length === 2 && asked[1].indexOf(TX.sure) === 0 && !/\d/.test(asked[0]) && shots.join() === 'road,dark,empty,near,dark' && cue > 0 && errors.length === errs0, () => err() || J([greys, asked, shots, cue]));
+    check('觸控：第二天到第五天也走得到最後的卡片', k2 >= 0 && rolls.every((q) => q === '15') && rolls.length > 0 && S.sy.nd && S.sy.nd[0] === 'done' && errors.length === errs0, err() || J([S.sy.sc, S.sy.nd, P.text('st-task'), S.sy.pr, S.sy.go, S.sy.lk, S.sy.dc && S.sy.dc[0], S.sy.op, ent().x / 16, ent().y / 16]).slice(0, 900));
+    compare('觸控、另一種「結尾過場」：點灰的按鈕會換下一句，四句都說完才選得到，選了再問一次；收尾的圖是另一種，最後那個鏡頭有聲音', () => greys >= 2 && WANT.bowl.urge.every((id) => seenLines.some((l) => l[1].indexOf(TX[id].text) >= 0)) && asked.length === 2 && asked[1].indexOf(TX.sure) === 0 && !/\d/.test(asked[0]) && shots.join() === 'glass,dark,road,dark,empty,near,dark' && cue > 0 && errors.length === errs0, () => err() || J([greys, asked, shots, cue]));
   }
   check(tag + '：最後的卡片有「回到大廳」；進度和「演完了」都記在這台裝置上', !hidden('st-card') && P.text('st-card').indexOf('長冬') >= 0 && S.progress('winter').sc.indexOf('wake') >= 0 && S.progress('winter').whole === 1 && /winter/.test(P.win.localStorage.getItem('pa-story') || ''), P.text('st-card'));
   const avg = Math.round(sum / Math.max(1, frames));

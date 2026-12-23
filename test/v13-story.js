@@ -67,7 +67,7 @@ function flood(map, x0, y0) {
     assert(M.name === '劇本' && M.story && M.coop && !M.pickups && !M.timeLimit && !M.scoreLimit && !M.rotateMap, J(M));
     const s = DATA.get('winter');
     assert(s && s.name === '長冬' && s.map === 'pass' && DATA.ORDER.join() === 'winter', '劇本清單');
-    assert(s.scenes.map(x => x.id).join().indexOf('morning,patrol,supper,night,wake,day2,') === 0 && s.scenes.length === 13 && DEF.later.every(k => DEF.scenes.indexOf(k) < 0) && DEF.scenes.join() === s.scenes.map(x => x.id).join() && s.scenes.every(x => x.name), '場景：' + J(s.scenes));
+    assert(s.scenes.map(x => x.id).join().indexOf('morning,patrol,supper,night,wake,day2,') === 0 && s.scenes.length === 20 && DEF.scenes.join() === s.scenes.map(x => x.id).join() && s.scenes.every(x => x.name), '場景：' + J(s.scenes));
     return s.scenes.map(x => x.name).join('、');
   });
   await test('劇本的角色加在清單最後（編號 18 ~ 33），選單、圖鑑、配置都選不到；前面的編號沒動', () => {
@@ -254,15 +254,13 @@ function flood(map, x0, y0) {
   });
   await testIf(WANT, '角色面板：從頭到尾只有對照表上的那幾種，順序也一樣；第一天只有身分、天數、生命', () => {
     assert(same4(solo.a, WANT.panel.lead), J(solo.a.panels.map(x => x.pn)));
-    assert(solo.a.panels.every(x => x.pn[4] === 1), '這幾天面板不會裂開：' + solo.a.panels.map(x => x.pn[4]));
-    for (const x of solo.a.panels) assert(x.pn[3] === null && (x.pn[0] === '') === (x.pn[2] !== null), '另一個數字一直不顯示：' + J(x.pn));
+    assert(solo.a.panels.every(x => x.pn[4] === (x.pn[3] === null ? 1 : 2)), '面板只換過一次：' + solo.a.panels.map(x => x.pn[4]));
+    for (const x of solo.a.panels) if (x.pn[3] === null) assert((x.pn[0] === '') === (x.pn[2] !== null), J(x.pn)); else assert(x.pn[1] === 31, '太早出現：' + J(x.pn));
     return '';
   });
   await test('從大廳接著玩：每一場都能直接開始並演到最後；亂填的選項會被整理成合法的', () => {
     const t = [];
-    for (const at of DEF.scenes) { const g = start(1, at); until(g, () => ended(g.a), 900, at + ' 演到最後'); assert(g.a.sy.nd[0] === 'more', J(g.a.sy.nd)); assert(g.a.scenes.filter(k => k !== 'wait')[0] === at && g.a.scenes[g.a.scenes.length - 1] === DEF.scenes[DEF.scenes.length - 1], at + '：' + g.a.scenes); if (WANT) assert(J(g.a.panels[g.a.panels.length - 1].pn.slice(0, 4)) === J(WANT.panel.lead[WANT.panel.lead.length - 1]), at + ' 最後的面板：' + J(g.a.panels[g.a.panels.length - 1].pn)); t.push(at + ' ' + g.st.clock.toFixed(0)); }
-    { const g = start(1, 'day3'); until(g, () => ended(g.a), 900, '還沒接上的部分'); assert(g.a.sy.nd[0] === 'done', J(g.a.sy.nd)); }
-    for (const at of DEF.later) assert(cleanOptions({ at }).at === 'morning', '大廳不能從這裡開始：' + at);
+    for (const at of DEF.scenes) { const g = start(1, at); until(g, () => ended(g.a), 900, at + ' 演到最後'); assert(g.a.sy.nd[0] === 'done', J(g.a.sy.nd)); assert(g.a.scenes.filter(k => k !== 'wait')[0] === at && g.a.scenes[g.a.scenes.length - 1] === DEF.scenes[DEF.scenes.length - 1], at + '：' + g.a.scenes); if (WANT) assert(J(g.a.panels[g.a.panels.length - 1].pn.slice(0, 4)) === J(WANT.panel.lead[WANT.panel.lead.length - 1]), at + ' 最後的面板：' + J(g.a.panels[g.a.panels.length - 1].pn)); t.push(at + ' ' + g.st.clock.toFixed(0)); }
     const c = cleanOptions({ script: '__proto__', seats: 9, at: 'x', code: '  a b\tcdefghijklmnopq', docs: ['ledger', 'ledger', 'nope', 3, 'letter'] });
     assert(J(c) === J({ script: 'winter', seats: 1, code: 'abcdefghijkl', at: 'morning', docs: ['ledger', 'letter'] }), J(c));
     for (const bad of [null, 3, 'x', [], { docs: {} }, { code: 5, seats: '2' }]) assert(cleanOptions(bad).seats === 1, J(bad));
@@ -407,11 +405,11 @@ function flood(map, x0, y0) {
   await test('第二個人中途離開：由演員從他站的地方接著演，第一個人照樣玩得完；第一個人離開：另一個人收到結束', () => {
     const out = [];
     for (const at of DEF.scenes) {
-      const g = start(2, at); until(g, () => g.a.sy.sc === (at === 'morning' ? 'chores' : at) && (!g.a.sy.lk || g.a.sy.as || at === 'wake'), 60, at); wait(g, 1);
+      const g = start(2, at); until(g, () => g.a.sy.sc === (at === 'morning' ? 'chores' : at) && (!g.a.sy.lk || g.a.sy.as || at === 'wake' || at === 'day3' || at === 'bowl'), 60, at); wait(g, 1);
       const x = g.b.p.x, y = g.b.p.y; g.room.removePlayer(g.b.sock.id); g.v.pop(); wait(g, 0.1);
       const n = g.st.actors.get('recruit');
       if (['morning', 'patrol', 'supper', 'day2', 'post', 'third', 'wall'].indexOf(at) >= 0) assert(n && n.p.alive && near2(n.p, x, y, 40), at + ' 沒有人接手：' + (n && [n.p.x - x, n.p.y - y]));
-      until(g, () => ended(g.a), 900, at + ' 一個人演完'); assert(g.a.sy.nd[0] === 'more', at + J(g.a.sy.nd)); out.push(at);
+      until(g, () => ended(g.a), 900, at + ' 一個人演完'); assert(g.a.sy.nd[0] === 'done', at + J(g.a.sy.nd)); out.push(at);
     }
     const g = start(2, 'patrol'); wait(g, 2); g.room.removePlayer(g.a.sock.id); g.v.shift(); wait({ room: g.room, v: g.v, st: g.st }, 0.2);
     assert(g.b.sy.nd && g.b.sy.nd[0] === 'left' && g.b.sy.lk, J(g.b.sy.nd));

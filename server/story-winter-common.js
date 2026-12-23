@@ -23,9 +23,28 @@ module.exports = kit => {
     s.mem.take = (x, y, a) => { at(s, 'recruit', [x, y, a * 180 / Math.PI, 0]); s.shy('recruit', { r: 70, speed: 50 }); };
     become(s, o.ate); tally(s, o.k, o.ate); s.panel('mate', '新兵', o.on, undefined, 1);
     kit.mood(s, o.day);
-    if (o.day > 2) { s.mark(null, 'gate0', MARK.SCRAPE, 7.5, 32.95); s.mark(null, 'gate1', MARK.SCRAPE, 7.5, 35.05); }      // 西牆的小門：前一次撞到的地方
+    scars(s, o.day);
     for (const k of Object.keys(o.folk)) at(s, k, o.folk[k]);
     for (const k of o.shy) s.shy(k, { r: 62, speed: 46 });
+  }
+  // 門框、床板：前幾天撞到的地方
+  function scars(s, day) {
+    if (day > 2) { s.mark(null, 'gate0', MARK.SCRAPE, 7.5, 32.95); s.mark(null, 'gate1', MARK.SCRAPE, 7.5, 35.05); }
+    if (day > 3) { s.mark(null, 'post0', MARK.SCRAPE, 17.1, 36.75); s.mark(null, 'post1', MARK.SCRAPE, 17.1, 39.35); s.mark(null, 'split', MARK.SPLIT, 12, 36.5); s.run(stare(s)); }
+  }
+  // 只有先來的那位看得到的人：不管他走到哪裡，都面向他（在走路、在對打的除外）
+  function* stare(s) {
+    for (;;) {
+      const p = lead(s); if (!p) return;
+      for (const a of s.actors.values()) if (a.p.alive && !a.path && !a.ai && a.only === 'lead' && !a.foe && MOBS.indexOf(a.key) < 0) a.want = Math.atan2(p.y - a.p.y, p.x - a.p.x);
+      yield 0.1;
+    }
+  }
+  // 從很遠的地方傳來的聲音：不管多遠都還聽得到一點
+  function afar(s, to, name, x, y, max) {
+    const p = s.person(to); if (!p) return;
+    const dx = x * T - p.x, dy = y * T - p.y, g = Math.hypot(dx, dy) || 1, d = Math.min(g, max);
+    s.sfx(to, name, (p.x + dx / g * d) / T, (p.y + dy / g * d) / T);
   }
   // 其他人小聲說的話：先來的那位走近了就不說了。ok() 不成立就停
   function* whispers(s, table, ok) {
@@ -129,5 +148,5 @@ module.exports = kit => {
     at(s, 'shield', [12, 36.3, -90, P.LIE]); s.sfx('lead', 'cloth', 13, 37);
   }
 
-  return { OPEN, dress, whispers, raid, retreat, indoors, hints, blower, tread, walkabout };
+  return { OPEN, dress, scars, afar, whispers, raid, retreat, indoors, hints, blower, tread, walkabout };
 };

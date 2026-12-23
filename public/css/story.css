@@ -107,6 +107,13 @@ body.story:not(.story-fire) #touch-use { left: auto !important; top: auto !impor
 #st-pick button.grey:hover { background: #171b26; }
 #st-pick button.grey i { opacity: 0.35; }
 #st-pick button.on { background: #d9dfe9; color: #171b26; transition: none; }
+/* 很多個：一張名單，直排五欄 */
+#st-pick.list { bottom: auto; top: 50%; transform: translate(-50%, -50%); gap: calc(var(--u) * 0.9); padding: calc(var(--u) * 1.5) calc(var(--u) * 1.8) calc(var(--u) * 1.7); background: linear-gradient(90deg, #3a2a20 0 1.4%, transparent 1.4%), #ddd3b8; border: calc(var(--u) * 0.5) solid #4b3a29; box-shadow: 0 6px 0 rgba(0, 0, 0, 0.45); }
+#st-pick.list p { background: none; color: var(--st-ink); font: 700 calc(var(--u) * 1.9)/1.2 var(--st-hand); letter-spacing: 0.5em; padding: 0 0 0 0.5em; }
+#st-pick.list .row { display: grid; grid-template-columns: repeat(5, 1fr); gap: calc(var(--u) * 0.6); }
+#st-pick.list button { justify-content: center; min-width: calc(var(--u) * 7.4); padding: 0.5em 0.6em; background: rgba(255, 250, 232, 0.42); color: var(--st-ink); border: 0; outline: 1px solid rgba(75, 58, 41, 0.45); outline-offset: 0; box-shadow: none; font: 700 calc(var(--u) * 1.6)/1.3 var(--st-hand); }
+#st-pick.list button:hover { background: rgba(255, 250, 232, 0.95); }
+#st-pick.list button.on { background: #4b3a29; color: #f3ead2; }
 #st-pick.in { animation: st-title 0.4s ease-out both; }
 
 /* ---------- 中上：找到了什麼、有人斷線 ---------- */
@@ -164,6 +171,11 @@ body.story:not(.story-fire) #touch-use { left: auto !important; top: auto !impor
 #st-doc .report { background: linear-gradient(90deg, #4a2f22 0 2.4%, rgba(40, 26, 18, 0.45) 2.4%, transparent 7%), linear-gradient(90deg, transparent 13%, rgba(150, 76, 66, 0.5) 13% 13.3%, transparent 13.3%), repeating-linear-gradient(180deg, transparent 0 calc(2.05em - 1px), rgba(70, 82, 104, 0.3) calc(2.05em - 1px) 2.05em) 0 calc(var(--u) * 2.6), #ece4cf; padding-left: calc(var(--u) * 5.2); min-height: calc(var(--u) * 11); letter-spacing: 0.05em; }
 #st-doc .date { position: relative; z-index: 1; font-size: 1em; letter-spacing: 0.12em; }
 /* 輪值表：釘在木板上的一張 */
+/* 藥櫃的紀錄：印好的表格 */
+#st-doc .meds { padding: calc(var(--u) * 1.5) calc(var(--u) * 2) calc(var(--u) * 1.6); background: linear-gradient(#7d8b86, #7d8b86) 0 0/100% calc(var(--u) * 0.6) no-repeat, #e5e7dc; font-size: calc(var(--u) * 1.42); line-height: 1.95; }
+#st-doc .meds .row { display: flex; border-bottom: 1px solid rgba(74, 100, 96, 0.45); letter-spacing: 0.06em; }
+#st-doc .meds .row.first { letter-spacing: -0.03em; color: #4a3f3a; font-style: italic; }
+#st-doc .meds .no { width: 2.6em; margin-right: 0.9em; border-right: 1px solid rgba(74, 100, 96, 0.45); font-family: var(--st-print); font-style: normal; font-size: 0.8em; color: #5d6f6a; }
 #st-doc .duty { width: max-content; min-width: calc(var(--u) * 20); max-width: 86vw; text-align: center; font-size: calc(var(--u) * 1.9); background: radial-gradient(circle at 50% calc(var(--u) * 1.1), #3a3f4c 0 calc(var(--u) * 0.28), transparent calc(var(--u) * 0.32)), #ddd3b8; border: calc(var(--u) * 0.8) solid #4b3a29; }
 #st-doc .cut { position: relative; }
 #st-doc .cut::after { content: ''; position: absolute; left: -8%; right: -8%; top: 46%; height: 0.13em; background: #2b2a33; transform: rotate(-3deg); }
@@ -199,6 +211,7 @@ body.touch #st-bag { min-height: 40px; }
 body.touch #st-line { bottom: max(8px, env(safe-area-inset-bottom, 0px)); width: min(calc(var(--u) * 40), 60vw); }
 body.touch.story:not(.story-lock) #st-line { width: min(calc(var(--u) * 34), 46vw); min-height: 0; }
 body.touch #story .box button { min-height: 44px; }
-body.touch #st-pick button { min-height: 48px; min-width: 124px; justify-content: center; }
+body.touch #st-pick.list button { min-width: calc(var(--u) * 9.4); }
+body.touch #st-pick:not(.list) button { min-height: 48px; min-width: 124px; justify-content: center; }
 
 @media (prefers-reduced-motion: reduce) { #st-line .more, #st-task.in, .st-panel.born, #st-doc .pp { animation-duration: 0.01s; } }

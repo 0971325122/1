@@ -37,6 +37,8 @@ const WHO = { 指揮官: 'commander', 老兵: 'veteran', 盾衛: 'shield', 新�
  *   narr 「（……）」        → { text }（括號照留）
  *   page 「……」（引號裡的字） → 字串；一行有好幾個引號的時候，最後那個數字說要第幾個（從 0 起，不寫 = 第一個）
  *   corner 「（頁角：……）」  → 字串（冒號後面的字）
+ *   date 「第 n 日」           → 字串（引號前面的日期）
+ *   tail 一行中間才開口的「某人：……。」 → { who, text }（到第一個句號為止，後面的說明不要）
  */
 const PLAN = [
   ['say', 'morning0', '第一天', '早晨，廣場', 0], ['say', 'morning1', '第一天', '早晨，廣場', 1],
@@ -71,6 +73,12 @@ const PLAN = [
   ['page', 'duskTask', '第三天', '入夜', -1],
   ['page', 'rosterC', '文件', '- 輪值表', 2], ['date', 'report16d', '指揮官日誌', '第二天起，改放在', 1], ['page', 'report16', '指揮官日誌', '第二天起，改放在', 1], ['page', 'ledgerNew', '文件', '- 廚子帳本新', -1],
   ['page', 'legend', '文件', '- 冰心', 0], ['page', 'legendNote', '文件', '- 冰心', 1],
+
+  ['say', 'find0', '第四天', '【第四天】', 0], ['tail', 'find1', '第四天', '找完後從', 0], ['tail', 'find2', '第四天', '找完後從', 1],
+  ['say', 'shut0', '第四天', '傍晚，食堂的門關著', 0], ['say', 'shut1', '第四天', '傍晚，食堂的門關著', 1], ['say', 'shut2', '第四天', '傍晚，食堂的門關著', 2], ['say', 'shut3', '第四天', '傍晚，食堂的門關著', 3],
+  ['page', 'rosterD', '文件', '- 輪值表', 3], ['page', 'meds', '文件', '- 用藥紀錄', -1], ['page', 'diary', '文件', '- 新兵的日誌', -1], ['page', 'slip4', '文件', '- 食堂門縫下', -1],
+  ['date', 'report24d', '指揮官日誌', '第二天起，改放在', 2], ['page', 'report24', '指揮官日誌', '第二天起，改放在', 2],
+  ['date', 'report31d', '指揮官日誌', '第二天起，改放在', 3], ['page', 'report31', '指揮官日誌', '第二天起，改放在', 3],
 
   ['say', 'roll0', '第五天', '清晨，廣場點名', 0], ['say', 'roll1', '第五天', '清晨，廣場點名', 1], ['say', 'roll2', '第五天', '清晨，廣場點名', 2], ['say', 'roll3', '第五天', '清晨，廣場點名', 3], ['say', 'roll4', '第五天', '清晨，廣場點名', 4],
   ['page', 'knockTask', '第五天', '上午', -1],
@@ -126,6 +134,10 @@ function build(plan) {
     const l = pick(sec[s], head, n).replace(/^\[[^\]]+\]\s*/, '');      // 句子前面給製作端看的記號不要
     if (kind === 'say') {
       const m = /^(?:（[^）]*）)?([^：（]+)(?:（[^）]*）)?：(.+)$/.exec(l), who = m && WHO[m[1]];
+      if (!who) throw new Error('看不出是誰說的：' + l);
+      out[key] = { who, text: clean(m[2], l) };
+    } else if (kind === 'tail') {
+      const m = /(?:^|[\s\]」])([^\s：\]]+)：([^。]+。)/.exec(l), who = m && WHO[m[1]];
       if (!who) throw new Error('看不出是誰說的：' + l);
       out[key] = { who, text: clean(m[2], l) };
     } else if (kind === 'narr') {

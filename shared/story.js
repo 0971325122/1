@@ -30,7 +30,14 @@
         { id: 'third', name: '第三天早晨' },
         { id: 'wall', name: '第三天下午' },
         { id: 'watch', name: '第三天入夜' },
-        { id: 'late', name: '第三天深夜' }
+        { id: 'late', name: '第三天深夜' },
+        { id: 'fourth', name: '第四天早晨' },
+        { id: 'shut', name: '第四天傍晚' },
+        { id: 'listen', name: '第四天深夜' },
+        { id: 'day3', name: '第五天清晨' },
+        { id: 'knock', name: '第五天上午' },
+        { id: 'gate', name: '第五天傍晚' },
+        { id: 'bowl', name: '第五天夜裡' }
       ]
     }
   };
@@ -47,11 +54,14 @@
   var MARK = { BOWL: 1, DENT: 2, BOOK: 3, SCRAPE: 4, BLOOD: 5, TABLE: 6, STOOL: 7, PLANKS: 8, EMPTY: 9, GEAR: 10,
     GLASS: 11, STAND: 12, NOTE: 13, STEAM: 14, BROTH: 15, COT: 16, SPLIT: 17 };      // 牆上的鏡子、小桌和本子、門邊的紙條、冒著熱氣的鍋、打開的鍋、掀開的被子、斷掉的床板
   var ACT = { STRIKE: 1, KNOCK: 2, SHOVE: 3 };
+  // 收尾時蓋住整個畫面的圖（快照 sy.vs，第幾種）；SHOW = 每一種伺服器等幾秒（要比 public/js/vista.js 的 LENGTH 長一點）
+  var VISTA = { ROAD: 1, CLOSE: 2, GLASS: 3, GLASS_EVEN: 4, COVER: 5, COVER_EVEN: 6, FEAST: 7 };
+  var SHOW = [0, 9.2, 13.4, 15, 11, 19, 14, 34];
   // 結尾過場的選項：每個人各用自己的（存在瀏覽器的設定 ending，大廳和設定視窗都改得到；進場後送給伺服器）。第一個是預設；tips = 選了那一個才多顯示的一句
   var CLOSING = {
     name: '結尾過場', list: [['full', '完整'], ['mild', '溫和']], note: '溫和：適合不想被嚇到的人',
     tips: { mild: '在特殊橋段時請依據引導進行選擇' }
   };
   var ORDER = ['winter'];
-  return { SCRIPTS: SCRIPTS, ORDER: ORDER, POSE: POSE, ITEM: ITEM, MARK: MARK, ACT: ACT, CLOSING: CLOSING, get: function (id) { return SCRIPTS.hasOwnProperty(id) ? SCRIPTS[id] : null; } };
+  return { SCRIPTS: SCRIPTS, ORDER: ORDER, POSE: POSE, ITEM: ITEM, MARK: MARK, ACT: ACT, VISTA: VISTA, SHOW: SHOW, CLOSING: CLOSING, get: function (id) { return SCRIPTS.hasOwnProperty(id) ? SCRIPTS[id] : null; } };
 });

@@ -5,14 +5,15 @@
  *
  * 畫法：景分成幾層（天和遠山、近的坡和路、最近的樹），每一層先算成「有多亮」存起來（畫面的兩倍大），推近的時候各自放大一點點，
  * 疊好之後照 4×4 的網點換成一條冷色的色階；雪和細小的亮點最後才點上去。不碰 canvas，瀏覽器和 Node 都能載入：
+ * 第 3 種以後（鏡子前面、一桌人）由 public/js/tableau.js 畫，這裡只是轉過去。
  *   at(kind, t)            這一刻是哪一個鏡頭 { shot: 'road'|'empty'|'near'|'dark', k 推近多少, wind 0～1, fade 0～1, since 這個鏡頭開始多久 }
  *   warm(ms)               一次先算一點（每一幀叫一次，不會卡住），算完了回傳 true
  *   draw(kind, t, out)     畫一格到 Uint32Array（480×270，RGBA）
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory();
-  else { root.PA = root.PA || {}; root.PA.Vista = factory(); }
-})(typeof self !== 'undefined' ? self : this, function () {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./tableau.js'));
+  else { root.PA = root.PA || {}; root.PA.Vista = factory(root.PA.Tableau); }
+})(typeof self !== 'undefined' ? self : this, function (TB) {
   'use strict';
   var W = 480, H = 270, CX = 240, CY = 131;           // 畫面多大；往哪裡推近（路的盡頭）
   var S = 2, SW = W * S, SH = H * S;                  // 存起來的那一份比畫面大幾倍
@@ -21,6 +22,7 @@
 
   // ================================================================ 時間表
   function at(kind, t) {
+    if (kind > 2) return TB.at(kind, t);
     var o = { shot: 'dark', k: 1, wind: 0, fade: 1, since: 0 };
     if (t < 0) return o;
     if (t < CUT) { o.shot = 'road'; o.since = t; o.fade = Math.min(1, t / FADE); o.k = zoom(t); o.wind = gust(t); return o; }
@@ -203,7 +205,7 @@
       if (row >= jobs[job][0]) { job++; row = 0; }
       if (ms !== undefined && Date.now() - t0 >= ms) break;
     }
-    return job >= jobs.length;
+    return job >= jobs.length && TB.warm(ms === undefined ? ms : Math.max(1, ms - (Date.now() - t0)));
   }
 
   // ================================================================ 顏色
@@ -264,6 +266,7 @@
     }
   }
   function draw(kind, t, out) {
+    if (kind > 2) return TB.draw(kind, t, out);
     var o = at(kind, t); warm();
     if (o.shot === 'road' || o.shot === 'empty') road(o.shot === 'road' ? t : CUT + o.since, o, o.shot === 'road', out);
     else if (o.shot === 'near') close(o, out);
@@ -271,5 +274,5 @@
     return o;
   }
 
-  return { W: W, H: H, at: at, warm: warm, draw: draw, LENGTH: [0, CUT, CUT + GAP + STILL + NEAR] };
+  return { W: W, H: H, at: at, warm: warm, draw: draw, LENGTH: [0, CUT, CUT + GAP + STILL + NEAR, TB.LENGTH[3], TB.LENGTH[4], TB.LENGTH[5], TB.LENGTH[6], TB.LENGTH[7]], CUES: TB.CUES };
 });

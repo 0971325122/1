@@ -4,7 +4,7 @@
  *
  * 其餘的場景兩個人一起演（server/story-winter.js、story-winter-day2.js、story-winter-day3.js…）。單機模式只有一個人，用不到這個檔案，
  * 所以 tools/solo-bundle.js 不打包它（story-winter.js 找得到才載入）。
- * 匯出一個函式：把 kit（story-winter.js 的小工具）傳進來，回傳 { talk, cry, asleep, door, day, hide, cover, pact, night, late, barricade, dawn, whisper, dusk }。
+ * 匯出一個函式：把 kit（story-winter.js 的小工具）傳進來，回傳 { talk, cry, asleep, door, day, hide, cover, pact, night, late, notes, barricade, dawn, whisper, dusk }。
  * talk = 後來的那位找別人搭話時聽到的（第幾天 → 誰 → 一句一句）；cry = 他看到的短句；其餘每一段都是 generator，和先來的那一位的場景同時演；他中途離開的話，每一個等待都要能自己結束（!mate(s)）。
  */
 const T = require('../shared/config.js').TILE;
@@ -37,6 +37,16 @@ const TALK = {
     g7: ['我寫的。「不用排了」。', '老兵還坐在上面。叫他，他不下來。'],
     g8: ['別留我一個人在這裡。']
   },
+  4: {
+    commander: ['我、我沒事。我數過了，外面剩他一個。', '……不是，外面、外面都沒有人。'],
+    g7: ['他剛剛站在窗戶外面。', '……站了好久。'],
+    g8: ['別開門。拜託。'],
+    cook: ['水燒了，沒東西下鍋。', '他昨天跟我說湯很好喝。我昨天沒煮湯。'],
+    g3: ['兩個人一起，不要單獨。表上寫的。'],
+    g4: ['他走路整條路都在響。'],
+    g5: ['馬廄很冷，可是他不進來。'],
+    g6: ['我聽到他在外面跟人講話。', '……外面沒有人。']
+  },
   5: {
     commander: ['援、援軍已經過河了。', '……再撐一下就好。'],
     cook: ['鍋子都刷乾淨了。沒東西好煮。', '別看我，看門。'],
@@ -51,7 +61,7 @@ const TALK = {
 // 頭上的短句
 const CRY = { rope: ['結冰了，抓不住！', '再、再一次。', '換那邊！', '快點，他來了！'], last: '別打。我是新兵。' };
 
-module.exports = ({ at, lead, mate, isMate, dist, up, inside, GUARDS }) => ({
+module.exports = ({ at, lead, mate, isMate, dist, up, inside, afar, GUARDS }) => ({
   talk: TALK, cry: CRY,
   // 大家都睡著了
   asleep(s) {
@@ -287,34 +297,81 @@ module.exports = ({ at, lead, mate, isMate, dist, up, inside, GUARDS }) => ({
     yield 9; if (!M()) return;
     s.hold('mate'); s.black('mate', 1, 1.6); yield 1.9;
   },
-  // 食堂裡搬桌子（還沒接上）
-  *barricade(s) {
-    const M = () => mate(s);
-    yield* s.say({ who: 'commander', text: '桌子。把、把桌子搬到門口。' }, { to: 'mate' });
-    yield* s.say({ who: 'cook', text: '輕一點。別吵醒他。' }, { to: 'mate' });
-    if (!M()) return;
-    // ---- 搬桌子 ----
-    let n = 0;
-    const put = [[48.9, 15.1, 90], [48.9, 17.9, 90], [49.4, 16.5, 90]], count = () => s.task('mate', [['把桌子搬到門口', n >= put.length, n >= put.length ? '' : n + '／' + put.length]]);
-    count(); s.camera('mate'); s.free('mate', 0);
-    s.set('mate', { goal: () => [[50.4 * T, 16.9 * T]] });
-    s.prop('two:push', {
-      x: 48.9, y: 16.7, r: 50, text: '推桌子', show: p => isMate(p) && n < put.length,
-      use: p => {
-        s.face('commander', 49, 16.5); p.aim = Math.PI;
-        for (const k of ['g6', 'g7', 'g3']) { s.look(k, 180); s.pose(k, P.PUSH); }
-        s.sfx('mate', 'drag', 49.4, 16.5); s.sfx('lead', 'drag', lead(s) && lead(s).sy.pose === P.LIE ? 21 : 50, lead(s) && lead(s).sy.pose === P.LIE ? 36 : 16.5);
-        s.work(p, 1.7, P.PUSH, () => { s.mark('mate', 'table' + n, MARK.TABLE, put[n][0], put[n][1], put[n][2]); n++; s.sfx('mate', 'drop', 49, 16.5); for (const k of ['g6', 'g7', 'g3']) s.pose(k, 0); count(); });
-      }
-    });
-    yield s.until(() => !M() || n >= put.length, 60);
-    s.drop('two:push');
-    if (!M()) return;
-    yield 0.8;
-    s.hold('mate'); s.set('mate', { goal: null }); s.black('mate', 1, 1.6); yield 1.9;
+  // ================================================================ 第四天，白天：把一張紙條塞進每一扇門底下
+  *notes(s) {
+    const M = () => mate(s), free = p => !p.sy.chat || p.sy.chat.done, near = () => { const p = lead(s), m = M(); return !!p && !!m && Math.hypot(p.x - m.x, p.y - m.y) < 118; };
+    let got = false, told = null;
+    yield 5.4; if (!M()) return;
+    s.camera('mate'); s.free('mate', 0); s.task('mate', [['跟指揮官說話']]);
+    s.set('mate', { goal: () => { const q = s.body('commander'); return q ? [[q.id]] : []; } });
+    s.prop('two:cmd', { at: 'commander', r: 34, pri: 2, text: '說話', show: p => isMate(p) && !got && free(p), use: p => s.chat(p, 'commander', ['這、這張你看一下。每一扇門底下都塞一張。', '天黑以前，大、大家都到食堂。', ['recruit', '他呢？'], '別、別讓他知道。'], () => s.read(p, 'slip4', () => { got = true; })) });
+    yield () => !M() || got;
+    s.drop('two:cmd'); if (!M()) return;
+    const TO = [['食堂', 46.4, 16.5, 'cook', '……收到了。'], ['馬廄', 51.3, 36, 'g5', '知道了。你快走。'], ['宿舍', 23, 31.5, '', '']], ok = [0, 0, 0], rest = () => TO.filter((q, i) => !ok[i]);
+    const list = () => { const w = near() ? '等盾衛走開' : (rest().length ? '還差' + rest().map(q => q[0]).join('、') : ''); if (w === told) return; told = w; s.task('mate', [['把紙條塞進門縫', !rest().length, w]]); };
+    list(); s.set('mate', { goal: p => nearest(p, rest().map(q => [q[1], q[2]])) });
+    TO.forEach((q, i) => s.prop('two:slip' + i, {
+      x: q[1], y: q[2], r: 28, pri: 2, text: '塞紙條', show: p => isMate(p) && !ok[i] && !near(),
+      use: p => s.work(p, 0.9, P.KNEEL, () => { ok[i] = 1; s.sfx('mate', 'paper', q[1], q[2]); s.mark('mate', 'slip' + i, MARK.NOTE, q[1] + (i ? 0.3 : 0.5), q[2] + 0.4, 70); list(); if (q[3]) s.bubble(q[3], q[4], 2.4, 'mate'); })
+    }));
+    yield () => { list(); return !M() || !rest().length; };
+    TO.forEach((q, i) => s.drop('two:slip' + i)); s.mem.sent = true; if (!M()) return;
+    yield 1.4; if (!M()) return;
+    s.task('mate', [['天黑以前到食堂']]); s.set('mate', { goal: null });
   },
 
-  // ================================================================ 後面的一天，清晨到上午：食堂裡。peek = 從門縫看得到廣場
+  // ================================================================ 第四天，傍晚（part 0）和深夜（part 1）：把桌子搬到食堂的門口
+  *barricade(s, part) {
+    const M = () => mate(s), ear = s.mem.ear || {};
+    if (!M()) return;
+    at(s, 'recruit', [52.2, 17.9, 180, 0]); s.camera('mate', 51.6, 16.6); s.hold('mate');
+    let n = part ? 3 : 0;
+    const put = [[48.9, 15.1, 90], [48.9, 17.9, 90], [49.4, 16.5, 90], [50, 15.3, 90], [50, 17.7, 90]], end = part ? put.length : 3;
+    for (let i = 0; i < n; i++) s.mark('mate', 'table' + i, MARK.TABLE, put[i][0], put[i][1], put[i][2]);
+    if (part) { yield 0.6; s.black('mate', 0, 1.4); yield 1.2; } else {
+      yield 2.4;
+      yield* s.say({ who: 'commander', text: '桌子。把、把桌子搬到門口。' }, { to: 'mate' });
+      yield* s.say({ who: 'cook', text: '輕一點。' }, { to: 'mate' });
+    }
+    if (!M()) return;
+    // ---- 搬桌子：他在門外的時候全部停下來 ----
+    const HANDS = ['g3', 'g4', 'cook'];
+    let still = false, last = -9;
+    const outside = () => !!s.mem.door || (!!part && !s.mem.bed && dist(lead(s), 47.6, 16.5) < 120);
+    const count = () => s.task('mate', [still ? ['別出聲'] : ['把桌子搬到門口', n >= end, n >= end ? '' : (n - (part ? 3 : 0)) + '／' + (end - (part ? 3 : 0))]]);
+    count(); s.camera('mate'); s.free('mate', 0);
+    s.set('mate', { goal: () => (still || n >= end ? [] : [[51.2 * T, 16.7 * T]]) });
+    s.prop('two:push', {
+      x: 50.6, y: 16.6, r: 44, text: '推桌子', show: p => isMate(p) && n < end && !outside() && !still && s.clock > last + 1.4,
+      use: p => {
+        s.face('commander', 49, 16.5); p.aim = Math.PI;
+        for (const k of HANDS) { s.look(k, 180); s.pose(k, P.PUSH); }
+        s.sfx('mate', 'drag', 49.4, 16.5); afar(s, 'lead', 'drag', 50, 16.5, 250);
+        s.work(p, 1.7, P.PUSH, () => { last = s.clock; s.mark('mate', 'table' + n, MARK.TABLE, put[n][0], put[n][1], put[n][2]); n++; s.sfx('mate', 'drop', 49, 16.5); for (const k of HANDS) s.pose(k, 0); count(); });
+      }
+    });
+    const t0 = s.clock;
+    for (;;) {
+      yield 0.2; if (!M()) return;
+      const o = outside();
+      if (o && !still) { still = true; count(); if (part) { s.bubble('cook', '噓。', 1.6, 'mate'); s.sfx('mate', 'hush', 50.9, 16.5); } for (const k of HANDS) { s.look(k, 180); s.pose(k, 0); } }
+      if (!o && still) { still = false; count(); s.bubble('g4', part ? '……走了。' : '走了沒？', 1.8, 'mate'); }
+      if (n >= end || (part && s.mem.bed && s.clock > t0 + 90)) break;
+      if (!part && s.world.scene !== 'shut') return;
+    }
+    s.drop('two:push'); s.mem.piled = true; s.set('mate', { goal: null });
+    if (!part) return;
+    // 堆好了：整扇門後面都是東西
+    yield 0.6; if (!M()) return;
+    if (M().x < 51.6 * T) yield* s.slide('recruit', 51.9, Math.max(14.9, Math.min(18.3, M().y / T)), 0.5);
+    s.door('block', false); for (let i = 0; i < put.length; i++) s.mark('mate', 'table' + i);
+    s.sfx('mate', 'drop', 49, 16.5); s.task('mate', [['別出聲']]);
+    yield () => !M() || s.mem.bed;
+    yield 2; if (!M()) return;
+    s.hold('mate'); s.task('mate'); s.black('mate', 1, 2.6); yield 3;
+  },
+
+  // ================================================================ 第五天，清晨到上午：食堂裡。peek = 從門縫看得到廣場
   *dawn(s, peek) {
     const M = () => mate(s);
     at(s, 'recruit', [50.6, 15.9, 180, 0]); s.hold('mate'); s.camera('mate', 52.4, 16.4);
@@ -365,7 +422,7 @@ module.exports = ({ at, lead, mate, isMate, dist, up, inside, GUARDS }) => ({
     for (const l of [X.in0, X.in1, X.in2]) { if (!mate(s)) return; yield* s.say(l, { to: 'mate', gap: 0.3 }); }
   },
 
-  // ================================================================ 後面的一天，傍晚：門一直在震；門破了之後
+  // ================================================================ 第五天，傍晚：門一直在震；門破了之後
   *dusk(s, st) {
     const M = () => mate(s);
     at(s, 'recruit', [52.2, 16.05, 180, 0]); s.hold('mate'); s.camera('mate', 51.6, 16.6);

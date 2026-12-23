@@ -243,7 +243,7 @@
     if (typed()) cls(el.line, 'full', true);
   }
 
-  // ================================================================ 選一個：點按鈕，或按 1、2。灰的也點得到（點了怎樣由演出決定）；沒有時限，F 不會幫忙選
+  // ================================================================ 選一個：點按鈕，或按 1、2（很多個的時候排成一張名單，只能用點的）。灰的也點得到（點了怎樣由演出決定）；沒有時限，F 不會幫忙選
   function setPick(op) {
     if (!op) { if (pick) { pick = null; show(el.pick, false); } return; }
     if (pick && pick.n === op[0]) return;
@@ -252,11 +252,12 @@
       el.pick.textContent = ''; pick = { btns: [], ask: mk('p', '', el.pick) };
       var row = mk('div', 'row', el.pick);
       op[2].forEach(function (o, j) {
-        var b = mk('button', '', row); b.type = 'button'; if (!touch()) mk('i', '', b, String(j + 1)); mk('span', '', b, o[0]);
+        var b = mk('button', '', row); b.type = 'button'; if (!touch() && op[3] !== 'list') mk('i', '', b, String(j + 1)); mk('span', '', b, o[0]);
         b.addEventListener('pointerdown', function (e) { e.preventDefault(); e.stopPropagation(); if (PA.Audio) PA.Audio.init(); choose(j); });
         pick.btns.push({ t: o[0], node: b, grey: false });
       });
     }
+    pick.list = op[3] === 'list'; cls(el.pick, 'list', pick.list);
     pick.n = op[0]; pick.q = op[1]; pick.sentT = -9; if (again) pick.t0 = nowT;
     pick.ask.textContent = op[1]; show(pick.ask, !!op[1]);
     for (i = 0; i < op[2].length; i++) { var b = pick.btns[i]; b.grey = !!op[2][i][1]; cls(b.node, 'grey', b.grey); cls(b.node, 'on', false); b.node.setAttribute('aria-disabled', b.grey ? 'true' : 'false'); }
@@ -269,7 +270,7 @@
     if (!b.grey) { pick.sentT = nowT; cls(b.node, 'on', true); }
     PA.Net.sendStory(['pick', pick.n, i]);
   }
-  function number(i) { if (pick && !listOpen() && !doc) choose(i); }
+  function number(i) { if (pick && !pick.list && !listOpen() && !doc) choose(i); }
 
   // ================================================================ 文件：每一種紙長得不一樣，字都是手寫的
   function openDoc(d, mine) { doc = d; own = !!mine; page = 0; drawDoc(); show(el.doc, true); play('paper', undefined, undefined, 1); }
@@ -285,9 +286,11 @@
     var p = mk('div', 'pp ' + st, el.doc), b;
     if (typeof pg !== 'string' && pg[2]) { mk('div', 'print', p, tx); tx = pg[2]; }      // 上面是印的，下面是有人用手寫的
     if (typeof pg !== 'string' && pg[5]) ink(mk('div', 'date', p), pg[5], 0.12);
-    b = mk('div', 'w', p); ink(b, tx, st === 'carving' ? 0.8 : (st === 'report' ? 0.12 : (st === 'journal' ? 1.5 : 1)), typeof pg === 'string' ? '' : pg[4]);
+    b = mk('div', 'w', p);
+    if (st === 'meds') { var r = pg[3].split('-'); for (var d = +r[0]; d <= +r[1]; d++) { var row = mk('div', 'row' + (d === 1 ? ' first' : ''), b); mk('span', 'no', row, String(d)); ink(mk('span', '', row), tx, d === 1 ? 1.6 : 0.12); } }      // 一天一格
+    else ink(b, tx, st === 'carving' ? 0.8 : (st === 'report' ? 0.12 : (st === 'journal' ? 1.5 : 1)), typeof pg === 'string' ? '' : pg[4]);
     if (st === 'journal') blots(b, tx);
-    if (typeof pg !== 'string' && pg[3]) mk('div', 'corner', p, pg[3]);
+    if (typeof pg !== 'string' && pg[3] && st !== 'meds') mk('div', 'corner', p, pg[3]);
     if (st === 'back') { var prev = doc[3][page - 1]; if (typeof prev === 'string') { var gh = mk('div', 'ghost', p, prev); gh.setAttribute('aria-hidden', 'true'); } }      // 紙背透過來的字
     var c = mk('div', 'cap', el.doc); mk('b', '', c, doc[1]);
     if (n > 1) mk('span', '', c, (page + 1) + '／' + n);
@@ -341,7 +344,7 @@
       mk('h3', '', b, '等另一位玩家'); mk('p', '', b, s.wt[0] ? '暗號「' + s.wt[0] + '」。請對方選一樣的劇本、選兩個人、填一樣的暗號。' : '沒有填暗號：會和下一位也選兩個人的玩家一起。');
       btn('不等了，一個人開始', function () { PA.Net.sendStory(['alone']); }); btn('回到大廳', leaveNow, true);
     } else {
-      var told2 = k === 'done' || k === 'more';
+      var told2 = k === 'done';
       mk('h3', '', b, told2 ? s.nd[1] : (k === 'left' ? '另一位玩家離開了' : '演到一半出了問題')); if (!told2 || s.nd[2]) mk('p', '', b, told2 ? s.nd[2] : '先回到大廳吧，可以從剛才那一場接著玩。');
       btn('回到大廳', leaveNow);
     }
@@ -354,15 +357,20 @@
   function standing() { var t = sy.ps ? '另一位玩家斷線了，等他回來…' : sy.nt; if (t) note(t, 0); else if (noteT === 0) show(el.note, false); }
 
   // ---------------------------------------------------------------- 收尾的整片畫面（sy.vs）：什麼時候是哪個鏡頭由 PA.Vista.at 決定，這裡只管照著畫、放聲音
+  var JIG = 1.41;      // 一小節幾秒（和 public/js/audio.js 的 jig 一樣）
   function setPicture(kind) {
     if (!kind) { if (pic) { pic = null; show(el.vista, false); } return; }
-    if (!pic || pic.kind !== kind) pic = { kind: kind, t0: nowT, shot: '', n: -1 };
+    if (!pic || pic.kind !== kind) pic = { kind: kind, t0: nowT, shot: '', n: -1, cue: 0, bar: 0 };
   }
   function picture(now) {
     var t = now - pic.t0, V = PA.Vista, o = V.at(pic.kind, t), n = Math.floor(t * 24), cut = o.shot !== pic.shot;
     if (o.shot !== 'dark' && (cut || n !== pic.n)) {
       var c = el.vista; if (!c.px) { c.g = c.getContext('2d'); c.im = c.g.createImageData(V.W, V.H); c.px = new Uint32Array(c.im.data.buffer); }
       pic.n = n; V.draw(pic.kind, t, c.px); c.g.putImageData(c.im, 0, 0);
+    }
+    var Q = V.CUES[pic.kind]; if (Q && !hush) {
+      for (; pic.cue < Q.length && t >= Q[pic.cue][0]; pic.cue++) if (t - Q[pic.cue][0] < 0.5) play(Q[pic.cue][1], undefined, undefined, undefined, Q[pic.cue][2]);
+      if (t + 0.12 >= pic.bar * JIG && t < V.LENGTH[pic.kind] - 2.4) { if (t < pic.bar * JIG + 0.4) play('jig', undefined, undefined, pic.bar, 0.8 * (o.shot === 'photo' ? Math.max(0.15, 1 - o.since / 3) : 1)); pic.bar++; }      // 一小節一小節放
     }
     if (!cut) return;
     pic.shot = o.shot; show(el.vista, o.shot !== 'dark'); if (o.shot === 'near') play('breath');
@@ -416,7 +424,7 @@
     else if (k === 'puff' && PA.Frontier) PA.Frontier.puff(e[3], e[4]);
     else if (k === 'flare' && PA.Frontier) PA.Frontier.flare(e[3], e[4]);
     else if (k === 'splinter' && PA.Frontier) PA.Frontier.splinter(e[3], e[4], e[5]);
-    else if (k === 'trail' && PA.Frontier) PA.Frontier.trail(e[3], e[4]);
+    else if (k === 'trail' && PA.Frontier) PA.Frontier.trail(e[3], e[4], e[5]);
     else if (k === 'act') acts[e[3]] = { kind: e[4], t0: nowT, sec: e[5] || 0.4, cut: 0 };
     else if (k === 'fall') falls.push({ c: e[3], x: e[4], y: e[5], a: e[6], t0: nowT });
     else if (k === 'grow') { var q = entOf(e[3]); if (q && PA.FX) { PA.FX.hungerUp(q.x, q.y, e[4]); play('growl', q.x, q.y, e[4], 0.8); } }
@@ -548,7 +556,7 @@
   function sounds(dt, now, me, cam) {
     var A = PA.Audio, i, e, k = 1 - dark * 0.75;
     if (!A || !A.ambient || document.hidden) return;
-    if (pic) { A.ambient({ wind: 0.7 * PA.Vista.at(pic.kind, now - pic.t0).wind, fire: 0, crowd: 0 }); return; }
+    if (pic) { var pv = PA.Vista.at(pic.kind, now - pic.t0); A.ambient({ wind: 0.7 * pv.wind, fire: 0, crowd: pv.crowd || 0 }); return; }
     var ex = eyeO.x, ey = eyeO.y, t = tileAt(ex, ey), indoor = t === '_' || t === 'c' || t === 'h', fire = 0, lamps = PA.MAP.lamps || NONE;
     for (i = 0; i < lamps.length; i++) { var l = lamps[i]; if (!(l.r > 60) || PA.Frontier.isOut(i)) continue; fire = Math.max(fire, 1 - Math.hypot(l.x - ex, l.y - ey) / 130); }
     var crowd = 0; for (i = 0; i < EN.length; i++) { e = EN[i]; if (talks(e)) crowd += Math.max(0, 1 - Math.hypot(e.x - ex, e.y - ey) / 170); }

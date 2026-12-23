@@ -11,7 +11,7 @@ const fs = require('fs');
 const H = require('./harness.js');
 const { test, skip, group, assert, finish, CFG, IN } = H;
 const CH = require('../shared/characters.js');
-const { POSE, CLOSING } = require('../shared/story.js');
+const { POSE, CLOSING, VISTA } = require('../shared/story.js');
 const { SCRIPTS } = require('../server/story.js');
 const TX = require('../server/story-winter-text.js');
 const TEXT = require('../tools/story-text.js');
@@ -121,7 +121,7 @@ for (const seats of [1, 2]) for (const end of [0, 1]) for (const a of SETS) for 
     return who.length + ' 個';
   });
   await testIf('第一個隨時都能選：還沒有人說話、說到一半、都說完之後、再問一次的時候', () => {
-    const out = [], go = (what, f) => { const g = ask(1, [MILD]), v = g.a; f(g, v); assert(v.sy.op, what + '：不能選'); pick(g, 0); wait(g, 0.2); assert(!v.sy.op && !v.kills.length, what); const s = until(g, () => over(g), 120, what); assert(same(last(v), W.end) && !v.kills.length && !v.shows.length && !v.sy.hu === false, what + J(last(v))); out.push(what + ' ' + s.toFixed(0)); };
+    const out = [], go = (what, f) => { const g = ask(1, [MILD]), v = g.a; f(g, v); assert(v.sy.op, what + '：不能選'); pick(g, 0); wait(g, 0.2); assert(!v.sy.op && !v.kills.length, what); const s = until(g, () => over(g), 120, what); assert(same(last(v), W.end) && !v.kills.length && !v.sy.hu === false, what + J(last(v))); out.push(what + ' ' + s.toFixed(0)); };
     go('還沒有人說話', () => {});
     go('說到一半', (g, v) => { const n = v.lines.length; until(g, () => v.lines.length === n + 2, 20, '第二句'); });
     go('都說完', (g, v) => until(g, () => !v.sy.op[2][1][1], 60, '說完'));
@@ -194,15 +194,15 @@ for (const seats of [1, 2]) for (const end of [0, 1]) for (const a of SETS) for 
     return [run('走過去', () => {}), run('不動', (g, v) => { v.idle = true; }), run('走別的地方', (g, v) => { v.idle = true; v.go(30 * T, 26 * T); })].join('、') + ' 秒';
   });
   await testIf('設定在最後才改：第二種圖只給從頭到尾都是那個設定的人；第一個選項照那時候的設定', () => {
-    const go = (from, to, end) => { const g = start(1, 'bowl', { ending: [from] }); g.a.want = end; until(g, () => over(g), 160, from + '→' + to, () => { if (g.a.picks.some(p => !p.grey) && !g.a.sy.op) g.st.onMessage(g.a.p, ['ending', to]); }); return g.a.shows.map(q => q.vs).filter(Boolean); }, w = W.shows;
-    assert(same(go(FULL, MILD, 1), w.two.full) && same(go(MILD, FULL, 1), w.two.full), '第二個'); assert(same(go(FULL, MILD, 0), w.one.mild) && same(go(MILD, FULL, 0), w.one.full), '第一個'); return '';
+    const go = (from, to, end) => { const g = start(1, 'bowl', { ending: [from] }); g.a.want = end; until(g, () => over(g), 160, from + '→' + to, () => { if (g.a.picks.some(p => !p.grey) && !g.a.sy.op && !g.a.shows.length) g.st.onMessage(g.a.p, ['ending', to]); }); return g.a.shows.map(q => q.vs).filter(Boolean); }, w = W.shows;
+    assert(same(go(FULL, MILD, 1), w.two.mate) && same(go(MILD, FULL, 1), w.two.full), '第二個'); assert(same(go(FULL, MILD, 0), w.one.mild) && same(go(MILD, FULL, 0), w.one.full), '第一個'); return '';
   });
 
   // ================================================================== 有人離開、斷線
   group('有人離開、斷線');
   await testIf('後來的那位什麼時候離開，先來的那位都演得完；先來的那位在收尾之後離開，後來的那位也演得完，之前離開就收到結束', () => {
     let n = 0; const out = [];
-    for (const end of [0, 1]) for (const set of [[FULL, FULL], [MILD, MILD]]) for (const at of [0.5, 5, 12, 20, 28, 36, 44]) for (const who of [1, 0]) {
+    for (const end of [0, 1]) for (const set of [[FULL, FULL], [MILD, MILD]]) for (const at of [0.5, 5, 12, 20, 28, 36, 44, 58]) for (const who of [1, 0]) {
       const g = start(2, 'bowl', { ending: set }), what = ['先來的', '後來的'][who] + ' ' + at + ' 秒 第 ' + (end + 1) + ' 個 ' + set[0]; g.a.want = end; g.a.hasty = true; let gone = false;
       for (let i = 0; i < at * TICK && !over(g); i++) tick(g); if (over(g)) continue;
       const closing = g.st.closing, stay = g.v[1 - who], had = stay.sy.nd; g.room.removePlayer(g.v[who].sock.id); gone = true; g.v.splice(who, 1); const h = { room: g.room, st: g.st, v: g.v, a: stay };
@@ -227,7 +227,8 @@ for (const seats of [1, 2]) for (const end of [0, 1]) for (const a of SETS) for 
     const near = (a, b, d) => Math.abs(a - b) <= d, one = cut(1), two = cut(2);
     assert(same(one.map(q => q[0]), ['road', 'dark']) && near(one[0][1], 8, 0.5), J(one)); assert(same(two.map(q => q[0]), ['road', 'dark', 'empty', 'near', 'dark']) && near(two[0][1], 8, 0.5) && near(two[1][1], 0.45, 0.2) && near(two[2][1], 2, 0.1) && near(two[3][1], 1, 0.1), J(two));
     assert(V.at(1, 6.5).wind === 0 && V.at(1, 1).wind > 0.6, '風聲'); assert(V.at(1, -1).shot === 'dark' && V.at(2, 99).shot === 'dark', '前後都是黑的');
-    for (const [set, kind] of [[FULL, 1], [MILD, 2]]) { const g = start(1, 'bowl', { ending: [set] }); g.a.want = 1; until(g, () => g.a.sy.vs, 120, '圖'); const t = until(g, () => over(g), 30, '演完'); assert(t > V.LENGTH[kind] + 0.5 && t < V.LENGTH[kind] + 3, kind + ' 等了 ' + t); }
+    const used = new Set(); for (const set of SETS) for (const end of [0, 1]) { const g = start(1, 'bowl', { ending: [set] }), at = []; g.a.want = end; until(g, () => over(g), 200, '演完', () => { const k = g.a.sy.vs || 0; if (k !== (at.length ? at[at.length - 1][0] : 0)) at.push([k, g.st.clock]); }); for (let i = 0; i < at.length; i++) if (at[i][0]) { const t = (at[i + 1] ? at[i + 1][1] : g.st.clock) - at[i][1], k = at[i][0]; used.add(k); assert(t > V.LENGTH[k] && t < V.LENGTH[k] + 3, k + ' 等了 ' + t); } }
+    assert(used.size === V.LENGTH.length - 1, Array.from(used).join());
     return V.LENGTH.slice(1).join('、') + ' 秒';
   });
   await test('畫得出來；同一個鏡頭裡一格接一格不會忽亮忽暗，整段下來亮暗大變的次數很少、不會連著來', () => {
@@ -240,6 +241,22 @@ for (const seats of [1, 2]) for (const end of [0, 1]) for (const a of SETS) for 
     }
     assert(worst < 0.03, '同一個鏡頭裡變了 ' + worst); assert(jumps.length === 5 && jumps.every((t, i) => !i || t - jumps[i - 1] > 0.35), J(jumps)); assert(Object.keys(used).length === 3 && Object.keys(used).every(k => used[k] < 0.5), '太亮：' + J(used)); assert(ms / n < 30, '一格 ' + (ms / n).toFixed(1) + ' 毫秒');
     return '一格 ' + (ms / n).toFixed(1) + ' 毫秒、最亮 ' + Math.max(...Object.keys(used).map(k => used[k])).toFixed(2);
+  });
+
+  await test('後面幾種圖：鏡頭照順序、每一格都畫得出來、不會太亮也不會一閃一閃；放聲音的時間都在圖的長度裡', () => {
+    const buf = new Uint32Array(V.W * V.H), keep = new Uint32Array(V.W * V.H), mean = () => { let s = 0; for (let i = 0; i < buf.length; i += 7) { const c = buf[i]; s += 0.3 * (c & 255) + 0.59 * (c >> 8 & 255) + 0.11 * (c >> 16 & 255); } return s / (buf.length / 7) / 255; };
+    const out = [], order = {};
+    for (const kind of [VISTA.GLASS, VISTA.GLASS_EVEN, VISTA.COVER, VISTA.COVER_EVEN, VISTA.FEAST]) {
+      let was = null, shot = '', ms = 0, n = 0, still = 0; order[kind] = [];
+      for (let t = 0; t < V.LENGTH[kind]; t += 1 / 4) {
+        const o = V.at(kind, t); assert(o.fade >= 0 && o.fade <= 1 && o.wind >= 0, kind + '：' + t); if (o.shot === 'dark') { was = null; shot = 'dark'; continue; } if (o.shot !== shot) { order[kind].push(o.shot); was = null; }
+        const t0 = process.hrtime.bigint(); V.draw(kind, t, buf); ms += Number(process.hrtime.bigint() - t0) / 1e6; n++; const m = mean(); assert(m < 0.62, kind + ' 太亮：' + t + ' ' + m); assert(was === null || Math.abs(m - was) < 0.14, kind + ' 忽亮忽暗：' + t + ' ' + [was, m]);
+        if (o.shot === 'photo' && buf.every((c, i) => c === keep[i])) still++; keep.set(buf); was = m; shot = o.shot;
+      }
+      assert(V.at(kind, -1).shot === 'dark' && V.at(kind, V.LENGTH[kind] + 1).shot === 'dark', kind + ' 前後'); assert(ms / n < 40, kind + ' 一格 ' + (ms / n).toFixed(1) + ' 毫秒'); out.push((ms / n).toFixed(0)); if (kind === VISTA.FEAST) assert(still > 2, '最後要停住：' + still);
+    }
+    assert(order[VISTA.FEAST].length === 7 && order[VISTA.FEAST][6] === 'photo', J(order)); assert([VISTA.GLASS, VISTA.GLASS_EVEN, VISTA.COVER, VISTA.COVER_EVEN].every(k => same(order[k], ['glass'])), J(order));
+    for (const q of V.CUES[VISTA.FEAST]) assert(q[0] >= 0 && q[0] < V.LENGTH[VISTA.FEAST], J(q)); return '一格 ' + out.join('、') + ' 毫秒';
   });
 
   finish();

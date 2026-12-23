@@ -9,7 +9,7 @@
  *   setLight(光線, 幾秒)      LIGHTS 裡的代號
  *   setFaces([門的代號, …])   這幾扇門現在換一個樣子（GATED）
  *   puff(x, y)、flare(x, y)、splinter(x, y)   鏟雪揚起的雪、添柴時竄起來的火星、木頭碎開
- *   trail([x, y, x, y, …])    沿著這條線留下一串腳印（一直留著，reset 才清掉）
+ *   trail([x, y, x, y, …], 多大, 接著加)    沿著這條線留下一串腳印（一直留著；沒說接著加就先清掉原本的）
  *   mark(g, 種類, x, y, 角度, now)   地上的一樣東西（shared/story.js 的 MARK）
  *
  * 繪圖量（V0.9.6 的教訓）：大的東西都畫一次存成離屏圖再貼；每一幀畫的只有看得到的門、火、光圈和一百多片雪。
@@ -609,7 +609,11 @@
 
   // ================================================================ 每一張地圖準備一次的東西
   var layers = {}, stage = 1, set = null, faces = [], out = {}, feet = null;      // out = 提早熄掉的燈 { 第幾盞: 1 }；feet = 腳印特別大的那個人 [編號, 大小]
-  function step(g, o) { var n = o.big || 0, a = 3 + n, b = 2 + ((n + 1) >> 1); if (o.h) g.fillRect(o.x - (a >> 1), o.y - (n >> 2), a, b); else g.fillRect(o.x - (n >> 2), o.y - (a >> 1), b, a); }      // 一個腳印：平常 3×2
+  function step(g, o) { var n = o.big || 0, a = 3 + n, b = 2 + ((n + 1) >> 1); if (o.h) g.fillRect(o.x - (a >> 1), o.y - (n >> 2), a, b); else g.fillRect(o.x - (n >> 2), o.y - (a >> 1), b, a);
+    if (!o.d) return;      // 看得出往哪邊走的：小的後面多一點腳跟，大的前面多幾個尖
+    var f = o.h ? o.d : 0, s = o.h ? 0 : o.d, i;
+    if (n) { for (i = -1; i <= 1; i++) g.fillRect(Math.round(o.x + f * ((a >> 1) + 2) + (f ? 0 : i * 2)), Math.round(o.y + s * ((a >> 1) + 2) + (f ? i * 2 : 0)), 1, 1); } else g.fillRect(o.x - f * 3 - (f ? 0 : 0), o.y - s * 3, f ? 1 : b, f ? b : 1);
+  }      // 一個腳印：平常 3×2
   function dead(i, o) { return o.till < stage || out[i] === 1; }
   // 房子南面牆上的窗 [x, y（牆的那一排）, 哪一間]：屋裡有燈就是亮的
   var WINDOWS = [[12.3, 17, 'cmd'], [18.9, 17, 'cmd'], [49.8, 22, 'mess'], [53.2, 22, 'mess'], [57.6, 22, 'mess'], [62.6, 22, 'store']];
@@ -865,10 +869,10 @@
     setOut: function (l) { out = {}; (l || []).forEach(function (i) { out[i] = 1; }); }, isOut: function (i) { return !!PA.MAP.lamps[i] && dead(i, PA.MAP.lamps[i]); },
     setFeet: function (q) { feet = q || null; },
     lampAt: function (i) { return PA.MAP.lamps[i]; },
-    trail: function (pts, big) {
+    trail: function (pts, big, more) {
       var q = PA.MAP && PA.MAP.theme === 'pass' ? prepare(PA.MAP) : null, i, k, side = 1; if (!q) return;
-      q.trails = [];
-      for (i = 0; i + 3 < pts.length; i += 2) { var dx = pts[i + 2] - pts[i], dy = pts[i + 3] - pts[i + 1], d = Math.hypot(dx, dy), a = Math.atan2(dy, dx); for (k = 0; k < d; k += 7) { side = -side; q.trails.push({ x: Math.round(pts[i] + dx * k / d - Math.sin(a) * 2.6 * side), y: Math.round(pts[i + 1] + dy * k / d + Math.cos(a) * 2.6 * side + 4), h: Math.abs(Math.cos(a)) > 0.7, big: big || 0 }); } }
+      if (!more) q.trails = [];
+      for (i = 0; i + 3 < pts.length; i += 2) { var dx = pts[i + 2] - pts[i], dy = pts[i + 3] - pts[i + 1], d = Math.hypot(dx, dy), a = Math.atan2(dy, dx); for (k = 0; k < d; k += big ? 7 + big * 2 : 7) { side = -side; q.trails.push({ x: Math.round(pts[i] + dx * k / d - Math.sin(a) * 2.6 * side), y: Math.round(pts[i + 1] + dy * k / d + Math.cos(a) * 2.6 * side + 4), h: Math.abs(Math.cos(a)) > 0.7, d: Math.abs(Math.cos(a)) > 0.7 ? (dx > 0 ? 1 : -1) : (dy > 0 ? 1 : -1), big: big || 0 }); } }
     },
     mark: mark,
     reset: function () { faces = []; out = {}; feet = null; eyeAt = null; if (set) { set.prints = []; set.trails = []; set.pn = 0; set.bits = []; set.gait = {}; } },

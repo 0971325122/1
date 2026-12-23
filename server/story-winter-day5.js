@@ -1,6 +1,6 @@
 'use strict';
 /*
- * PIXEL ARENA V0.13 - 劇本《長冬》：後面的一天，還沒接上（清晨 day3、上午 knock、傍晚 gate；夜裡在 server/story-winter-end.js）
+ * PIXEL ARENA V0.13 - 劇本《長冬》：第五天（清晨 day3、上午 knock、傍晚 gate；夜裡在 server/story-winter-end.js）
  *
  * 角色、文件、共用的小工具（kit）在 server/story-winter.js；後進來的那一位自己的部分在 server/story-winter-two.js；
  * 對打在 server/story-fight.js。對白的字都從 server/story-winter-text.js 拿，這裡寫死的只有閒聊、任務紙條和按鍵提示。
@@ -60,11 +60,14 @@ module.exports = kit => {
     s.settle(); s.clearProps(); clear(s); s.fresh(); doors(s, OPEN, ['block']); s.task(null);
     Object.assign(s.mem, { act: null, quiet: false, said: {}, day: 31, door: false, still: false, rolled: false, reapAt: 0 });
     s.mem.take = (x, y, a) => at(s, 'recruit', [x, y, a * 180 / Math.PI, P.COWER]);
+    kit.mood(s, 5); kit.scars(s, 5);
     become(s, 5); tally(s, 3, 5); s.mem.list = ['medic', 'g1', 'g2']; s.panel('mate', '新兵', 31, undefined, 1);
     for (const k of Object.keys(table)) at(s, k, table[k]);
   }
   kit.dress = dress;                                          // 夜裡那一場從選單直接開始的時候也用
-  const tracks = s => s.emit(null, 'trail', [22.9, 31.6, 24.2, 30.4, 27.4, 26.6, 30.6, 22.4, 32.5, 19.6, 32.8, 18.4].map(v => Math.round(v * T)));
+  const tracks = s => s.emit(null, 'trail', [22.9, 31.6, 24.2, 30.4, 27.4, 26.6, 30.6, 22.4, 32.5, 19.6, 32.8, 18.4].map(v => Math.round(v * T)), 4);
+  // 其他人的腳印：都是往食堂去的，離他越來越遠
+  const leaving = s => { for (const g of [[39.6, 20.6, 43, 18.8, 46.4, 17], [40.2, 29.2, 44.6, 26.4, 46.2, 18.4], [51.4, 34.6, 47.4, 30.4, 46.8, 18.8]]) s.emit(null, 'trail', g.map(v => Math.round(v * T)), 0, 1); };
   function around(s) {
     papers(s, 5); chatter(s, {}, 5);
   }
@@ -194,6 +197,7 @@ module.exports = kit => {
     *knock(s) {
       const cold = s.world.scene !== 'day3', L = () => lead(s);
       if (cold) { yield* cut(s, 0.6); dress(s, INSIDE); at(s, 'shield', PLACE); tracks(s); }
+      leaving(s);
       s.scene('knock', 5, 'bleak');
       if (cold && mate(s) && kit.two) s.mem.two = s.run(kit.two.dawn(s, false));
       s.look('shield', 0); s.camera('lead'); s.free('lead', 0); s.black(cold ? null : 'lead', 0, 1.6);
@@ -266,10 +270,14 @@ module.exports = kit => {
         s.hold('lead'); yield* s.walk('shield', 46.7, 16.5, 66); yield* brace(s, st);      // 沒有過去頂：自己走過去
       }
       st.open = true; s.drop('brace'); s.stop(noise);
-      s.hold('lead'); s.door('mess', true); s.sfx(null, 'smash', DOOR[0], DOOR[1]); s.emit(null, 'shake', 8);
+      // 那一刻先來的那位什麼都聽不到：面板換掉，他自己也換了樣子
+      s.hold('lead'); s.set('lead', { hush: true, goal: null }); s.task('lead');
+      s.door('mess', true); s.sfx('mate', 'smash', DOOR[0], DOOR[1]); s.emit(null, 'shake', 8);
       s.emit(null, 'splinter', Math.round(DOOR[0] * T), Math.round(DOOR[1] * T), 40);
       s.pose('shield', 0); yield* s.slide('shield', 42.9, 16.5, 0.46);
-      s.sfx('lead', 'roar', 49, 16.5); yield 0.5;
+      s.mem.shown = true; s.guise('shield', 'lead', null); tally(s, s.mem.k, s.mem.ate);
+      yield 3.8;
+      s.task('lead', [[TX.gateTask]]); s.set('lead', { hush: false }); s.sfx('lead', 'roar', 49, 16.5); yield 0.5;
       const foes = () => MOBS.map(k => s.actors.get(k)).filter(a => a && a.p.alive && a.ai).map(a => a.p);
       POSTS.forEach(([k], i) => s.guard(k, { post: FAN[k], face: Math.atan2(DOOR[1] - FAN[k][1], DOOR[0] - FAN[k][0]) * 180 / Math.PI, who: foes, dmg: 18, take: 15, rest: 1.9, reach: 23, speed: 56 + i % 3 * 4 }));
       s.free('lead', ALL);
