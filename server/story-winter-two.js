@@ -191,7 +191,7 @@ module.exports = ({ at, lead, mate, isMate, dist, up, inside, GUARDS }) => ({
 
   // ================================================================ 第三天，早晨：把鏡子蓋起來
   *cover(s) {
-    const M = () => mate(s), G = [['g0', 22.98, 33.15, 22.9, 34.4], ['g1', 14.98, 35.2, 14.6, 36.5], ['g2', 36.08, 33.2, 35.7, 34.3]], ok = [0, 0, 0], n = () => ok.reduce((a, b) => a + b, 0);
+    const M = () => mate(s), G = [['g0', 27.4, 32.75, 27.4, 35.5], ['g1', 14.6, 34.75, 14.6, 36.5], ['g2', 35.7, 32.75, 35.7, 34.3]], ok = [0, 0, 0], n = () => ok.reduce((a, b) => a + b, 0);
     at(s, 'recruit', [21.4, 36, -90, 0]); s.camera('mate'); s.hold('mate');
     G.forEach(q => s.mark('mate', q[0], MARK.GLASS, q[1], q[2]));
     yield 3.4; if (!M()) return;

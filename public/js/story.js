@@ -284,7 +284,7 @@
     el.doc.textContent = '';
     var p = mk('div', 'pp ' + st, el.doc), b;
     if (typeof pg !== 'string' && pg[2]) { mk('div', 'print', p, tx); tx = pg[2]; }      // 上面是印的，下面是有人用手寫的
-    b = mk('div', 'w', p); ink(b, tx, st === 'carving' ? 0.8 : (st === 'report' ? 0.12 : (st === 'journal' ? 1.5 : 1)), pg[4]);
+    b = mk('div', 'w', p); ink(b, tx, st === 'carving' ? 0.8 : (st === 'report' ? 0.12 : (st === 'journal' ? 1.5 : 1)), typeof pg === 'string' ? '' : pg[4]);
     if (st === 'journal') blots(b, tx);
     if (typeof pg !== 'string' && pg[3]) mk('div', 'corner', p, pg[3]);
     if (st === 'back') { var prev = doc[3][page - 1]; if (typeof prev === 'string') { var gh = mk('div', 'ghost', p, prev); gh.setAttribute('aria-hidden', 'true'); } }      // 紙背透過來的字
@@ -384,6 +384,7 @@
     (s.nm || NONE).forEach(function (q) { called[q[0]] = q[1]; });
     items = {}; light = {}; (s.it || NONE).forEach(function (q) { items[q[0]] = q[1]; }); (s.nf || NONE).forEach(function (n) { light[n] = 1; });
     var F = PA.Frontier;
+    if (s.lt === 'hearth' && lit !== 'hearth' && PA.FX) PA.FX.reset();      // 這一刻地上什麼都沒有
     if (F) { F.setStage(s.sg); F.setFaces(s.fc); F.setOut(s.lo); F.setFeet(s.ft); if (s.lt !== lit) { F.setLight(s.lt, first || s.sg !== stageNow || (dark > 0.98 && darkTo === 1) ? 0 : 2.6); lit = s.lt; } stageNow = s.sg; }      // 連地圖的階段一起換：直接切過去
     setBlack(s.bg || [0, 0, '', '']);
     setPanel(s.pn || null); setKills(s.kl); setTask(s.tk || null); setLine(s.ln || null); setPick(s.op); setDoc(s.dc || null); setBag(s.dl || NONE); setCard(s); setPicture(s.vs);

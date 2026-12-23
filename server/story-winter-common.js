@@ -6,7 +6,7 @@
  * 角色、文件、更小的工具在 server/story-winter.js；這裡匯出一個函式：把 kit 傳進來，回傳要加進 kit 的東西。
  */
 const CFG = require('../shared/config.js');
-const { POSE: P, ITEM } = require('../shared/story.js');
+const { POSE: P, ITEM, MARK } = require('../shared/story.js');
 
 const T = CFG.TILE;
 const SWEPT = ['pile0', 'pile1', 'pile2', 'pile3', 'pile4', 'pile5'];
@@ -23,6 +23,7 @@ module.exports = kit => {
     s.mem.take = (x, y, a) => { at(s, 'recruit', [x, y, a * 180 / Math.PI, 0]); s.shy('recruit', { r: 70, speed: 50 }); };
     become(s, o.ate); tally(s, o.k, o.ate); s.panel('mate', '新兵', o.on, undefined, 1);
     kit.mood(s, o.day);
+    if (o.day > 2) { s.mark(null, 'gate0', MARK.SCRAPE, 7.5, 32.95); s.mark(null, 'gate1', MARK.SCRAPE, 7.5, 35.05); }      // 西牆的小門：前一次撞到的地方
     for (const k of Object.keys(o.folk)) at(s, k, o.folk[k]);
     for (const k of o.shy) s.shy(k, { r: 62, speed: 46 });
   }
