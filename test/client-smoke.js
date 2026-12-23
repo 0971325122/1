@@ -253,7 +253,7 @@ function makePage(opts) {
   const timers = [], micro = []; let timerId = 0, rafs = [];
   function drain() { let n = 0; while (micro.length && n++ < 10000) { const f = micro.shift(); try { f(); } catch (e) { fail('微任務裡出錯：' + (e.stack || e.message)); } } }
   const sounds = { n: 0 };
-  const store = new Map();
+  const store = opts.store || new Map();      // 給同一份 = 重新整理之後的頁面
   const win = { __l: {} };
   const doc = {
     nodeType: 9, __l: {}, readyState: 'complete', hidden: false, visibilityState: 'visible', activeElement: null, fullscreenElement: null, cookie: '', title: '',
@@ -332,7 +332,7 @@ function makePage(opts) {
 
   const $ = (id) => doc.getElementById(id);
   const P = {
-    win, doc, $, PA: win.PA, sounds,
+    win, doc, $, PA: win.PA, sounds, store,
     get now() { return now; },
     // 推進 n 幀（每幀 1/60 秒）：到期的計時器、然後這一幀的畫面更新
     run(n, each) {
@@ -1233,6 +1233,12 @@ function runStory(touch) {
   const CL = PA.STORY.CLOSING, C1 = () => P.$('lobby-closing').querySelectorAll('button'), inSet = () => P.doc.querySelector('select[data-key="ending"]'), end0 = PA.Settings.data.ending, words = CL.list.every((q, i) => C1()[i].textContent.indexOf(q[1]) >= 0) && lobby.indexOf(CL.note) >= 0 && lobby.indexOf('已完成') < 0;
   P.click(C1()[1]); P.run(2); const end1 = PA.Settings.data.ending, in1 = inSet().value; if (!touch) { inSet().value = 'full'; inSet().dispatchEvent(makeEvent('change', {})); P.run(2); }
   check(tag + '：大廳有「結尾過場」，預設是第一個；和設定視窗裡的是同一個設定，改一邊另一邊跟著變', words && end0 === 'full' && end1 === 'mild' && in1 === 'mild' && PA.Settings.data.ending === (touch ? 'mild' : 'full') && (touch || (C1()[0].classList.contains('on') && !C1()[1].classList.contains('on'))) && errors.length === errs0, err() || J([words, end0, end1, in1, PA.Settings.data.ending, C1().map((b) => b.className)]));
+  // 選了「溫和」才多一句提示：大廳、設定視窗各切一輪，再用同一份 localStorage 開一個新的頁面（重新整理）
+  const SAY = '在特殊橋段時請依據引導進行選擇', tips = (q) => (q.$('lobby-closing-tip') ? q.text('lobby-closing-tip') : '') + '|' + (q.$('closing-tip').classList.contains('hidden') ? '' : q.text('closing-tip')), log = [];
+  const turn = (inWindow, i) => { if (inWindow) { inSet().value = CL.list[i][0]; inSet().dispatchEvent(makeEvent('change', {})); } else P.click(C1()[i]); P.run(2); log.push(tips(P)); };
+  turn(false, 0); turn(false, 1); turn(true, 0); turn(true, 1);
+  const again = makePage({ seed: SEED + 12, touch, store: P.store }); again.run(5); log.push(tips(again)); if (!touch) turn(true, 0);      // 鍵盤滑鼠這一輪演的是「完整」
+  check(tag + '：選了「溫和」才多一句提示，大廳和設定視窗都有，切換馬上出現或消失，重新整理之後也在', log.join(' ') === ['|', SAY + '|' + SAY, '|', SAY + '|' + SAY, SAY + '|' + SAY].concat(touch ? [] : ['|']).join(' ') && again.PA.Settings.data.ending === 'mild' && again.text('pane-play').indexOf(CL.note) >= 0 && errors.length === errs0, err() || J(log));
   P.$('join-form').dispatchEvent(makeEvent('submit', {}));
   P.run(40);
   check(tag + '：加入之後直接開演，畫面換成劇本的（平常的 HUD 收起來）', Net.joined && S.on && !!S.sy && body().contains('story') && body().contains('story-lock') && PA.MAP.id === 'pass' && errors.length === errs0, err() || (S.sy && S.sy.sc));

@@ -40,6 +40,7 @@ for (const seats of [1, 2]) for (const end of [0, 1]) for (const a of SETS) for 
   group('結尾過場的設定');
   await test('兩種，第一種是預設；每個人各自一份，亂填的當作預設，換場、重新開始都不會變', () => {
     assert(CLOSING.list.length === 2 && CLOSING.list.every(q => q.length === 2 && q[0] && q[1]) && CLOSING.note, J(CLOSING));
+    assert(J(CLOSING.tips) === J({ [MILD]: '在特殊橋段時請依據引導進行選擇' }), '選了溫和才多的那一句：' + J(CLOSING.tips));
     const g = start(2, 'patrol', { ending: [FULL, MILD] }), is = () => [g.a.p.ending, g.b.p.ending].join();
     assert(is() === FULL + ',' + MILD, is());
     for (const bad of ['x', '', null, undefined, 5, {}, ['mild'], '__proto__']) { g.st.onMessage(g.b.p, ['ending', bad]); assert(g.b.p.ending === undefined && g.a.p.ending === FULL, J(bad) + ' → ' + is()); }

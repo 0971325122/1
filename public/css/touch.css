@@ -127,7 +127,7 @@ body.touch #settings .set select { min-height: 2.2em; }
   #join { position: sticky; bottom: 0; z-index: 3; margin-top: 0.2em; padding: 0.5em 1em; font-size: 1.1em; }
   #conn { margin-top: 0.5em; }
   .help { margin-top: 0.4em; padding-top: 0.5em; line-height: 1.8; }
-  #settings .menu-box { max-height: 100vh; max-height: 100dvh; padding: 0.8em 1.2em; }
+  #settings .menu-box { max-height: 100vh; max-height: 100dvh; padding: 0.8em 1.2em; scroll-padding-bottom: 5.4em; }
   #settings h2 { margin-bottom: 0.2em; }
   /* 設定很長：「返回／離開戰場」固定在面板底部，不用捲到最下面才回得去 */
   #settings .set-buttons { position: sticky; bottom: -0.8em; z-index: 2; margin: 0.6em -1.2em -0.8em; padding: 0.55em 1.2em 0.7em; background: #14121c; border-top: 2px solid var(--line); }

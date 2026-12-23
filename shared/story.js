@@ -44,8 +44,11 @@
   };
   var MARK = { BOWL: 1, DENT: 2, BOOK: 3, SCRAPE: 4, BLOOD: 5, TABLE: 6, STOOL: 7, PLANKS: 8, EMPTY: 9, GEAR: 10 };
   var ACT = { STRIKE: 1, KNOCK: 2, SHOVE: 3 };
-  // 結尾過場的選項：每個人各用自己的（存在瀏覽器的設定 ending，大廳和設定視窗都改得到；進場後送給伺服器）。第一個是預設
-  var CLOSING = { name: '結尾過場', list: [['full', '完整'], ['mild', '溫和']], note: '溫和：適合不想被嚇到的人' };
+  // 結尾過場的選項：每個人各用自己的（存在瀏覽器的設定 ending，大廳和設定視窗都改得到；進場後送給伺服器）。第一個是預設；tips = 選了那一個才多顯示的一句
+  var CLOSING = {
+    name: '結尾過場', list: [['full', '完整'], ['mild', '溫和']], note: '溫和：適合不想被嚇到的人',
+    tips: { mild: '在特殊橋段時請依據引導進行選擇' }
+  };
   var ORDER = ['winter'];
   return { SCRIPTS: SCRIPTS, ORDER: ORDER, POSE: POSE, ITEM: ITEM, MARK: MARK, ACT: ACT, CLOSING: CLOSING, get: function (id) { return SCRIPTS.hasOwnProperty(id) ? SCRIPTS[id] : null; } };
 });

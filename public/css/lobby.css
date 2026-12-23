@@ -148,6 +148,7 @@
 }
 .lb-info { margin-top: .4em; color: var(--text); }
 .lb-facts { color: var(--gold); }
+.lb-tip { font-size: .82em; margin-left: .35em; }
 .lb-note {
   margin-top: .45em;
   padding: .4em .6em;

@@ -148,7 +148,7 @@
         'hud-mount', 'hud-mount-icon', 'hud-mount-cd', 'hud-mount-num', 'hud-mount-name',
         // V0.12（魅魔這一類）：階段面板、升階的大提示、鎖著的武器的說明、任何角色都可能有的狀態那幾行
         'hud-crave', 'hud-crave-icon', 'hud-crave-name', 'hud-crave-stage', 'hud-crave-pips', 'hud-crave-next', 'hud-crave-bar', 'hud-crave-note', 'hud-crave-chips', 'hud-crave-noble', 'hud-crave-envy',
-        'hud-stageup', 'hud-stageup-title', 'hud-stageup-note', 'hud-stageup-got', 'hud-slot-lock', 'hud-lure'].forEach(function (id) { el[id] = $(id); });
+        'hud-stageup', 'hud-stageup-title', 'hud-stageup-note', 'hud-stageup-got', 'hud-slot-lock', 'hud-lure', 'closing-tip'].forEach(function (id) { el[id] = $(id); });
       LURE_ROWS.forEach(function (k) { ['', '-n', '-m', '-t'].forEach(function (p) { el['hud-lure-' + k + p] = $('hud-lure-' + k + p); }); });
       for (var i = 0; i < 3; i++) ['hud-skill-', 'hud-skill-icon-', 'hud-skill-cd-', 'hud-skill-num-', 'hud-skill-name-'].forEach(function (p) { el[p + i] = $(p + i); });
 
@@ -183,6 +183,9 @@
       });
       // 別的地方也改得到的（V0.13：大廳的「結尾過場」）：這裡跟著變
       PA.Settings.on(function (key, v) { Array.prototype.forEach.call(inputs, function (inp) { if (inp.tagName === 'SELECT' && inp.getAttribute('data-key') === key) inp.value = String(v); }); });
+      // 「結尾過場」選了某一個才多一句（字在 shared/story.js 的 CLOSING.tips）：一開始就看一次，改了馬上跟著變（手機上可能在底部按鈕的後面，捲到看得見）
+      var closingTip = function (show) { var n = el['closing-tip'], t = PA.STORY.CLOSING.tips[PA.Settings.data.ending] || ''; n.textContent = t; cls(n, 'hidden', !t); if (t && show && n.scrollIntoView) n.scrollIntoView({ block: 'nearest' }); };
+      PA.Settings.on(function (key) { if (key === 'ending') closingTip(true); }); closingTip();
       el['stain-val'].textContent = PA.Settings.data.stainTime + ' 秒';
     },
 

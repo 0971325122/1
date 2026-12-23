@@ -1049,6 +1049,7 @@
       add(f, h('div', 'lb-info', '玩到過的地方都可以接著玩，找到的文件會帶著。從頭開始的話，文件要重新找。' + (two ? '兩個人玩的時候，從先進去的那一位選的地方開始。' : ''))); add(root, f);
     }
     var C = D.CLOSING; f = storyRow(C.name, 'lobby-closing', C.list, PA.Settings.data.ending, function (v) { PA.Settings.set('ending', v); });
+    if (C.tips[PA.Settings.data.ending]) { var tip = h('span', 'lb-facts lb-tip', C.tips[PA.Settings.data.ending]); tip.id = 'lobby-closing-tip'; add(f.lastChild, tip); }      // 放在按鈕旁邊：手機上下面那行可能被固定在底部的「開始」蓋住
     add(f, h('div', 'lb-info', C.note)); add(root, f);
   }
   // Boss 模式（V0.10）打哪一隻：'' = 每一場隨機
