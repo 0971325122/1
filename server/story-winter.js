@@ -518,15 +518,16 @@ const SCENES = {
 };
 
 // ------------------------------------------------------------------ 第二天、第三天用的小工具
-// 還在的人（keep：先來的那位眼裡和別人一樣的那一份）說話：table[誰] = { a: [先來的找他說話時…], b: [後來的…] }，沒寫的就不能搭話
-function chatter(s, table) {
+// 搭話：table[誰] = [先來的找他說話時…]；後來的找他們說話時，照 story-winter-two.js 的 talk[第幾天]。沒寫的就不能搭話
+function chatter(s, table, day) {
+  const other = (two && two.talk[day]) || {}, words = (k, p) => (p.sy.role === 'lead' ? table : other)[k];
   s.mem.said = s.mem.said || {};
-  for (const k of Object.keys(table)) {
+  for (const k of new Set(Object.keys(table).concat(Object.keys(other)))) {
     s.prop('talk:' + k, {
       at: k, r: 28, pri: 0, text: '說話',
-      show: p => { const a = s.actors.get(k), L = table[k][p.sy.role === 'lead' ? 'a' : 'b']; return !!L && !!a && a.p.alive && !a.talk && s.visible(p, a.p) && (!p.sy.chat || p.sy.chat.done) && !s.mem.quiet; },
+      show: p => { const a = s.actors.get(k); return !!words(k, p) && !!a && a.p.alive && !a.talk && s.visible(p, a.p) && (!p.sy.chat || p.sy.chat.done) && !s.mem.quiet; },
       use: p => {
-        const id = k + ':' + p.sy.role + ':' + s.world.scene, L = table[k][p.sy.role === 'lead' ? 'a' : 'b'], again = s.mem.said[id];
+        const id = k + ':' + p.sy.role + ':' + s.world.scene, L = words(k, p), again = s.mem.said[id];
         s.mem.said[id] = 1;
         s.chat(p, k, again ? L.slice(-1) : L);
       }

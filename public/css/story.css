@@ -161,7 +161,8 @@ body.story:not(.story-fire) #touch-use { left: auto !important; top: auto !impor
 
 /* ---------- 觸控：設定鈕在右上角、任務紙條往左讓；台詞框放中間，左邊留給搖桿、右下角留給按鈕 ---------- */
 body.touch #st-menu { display: block; right: max(6px, env(safe-area-inset-right, 0px)); top: max(6px, env(safe-area-inset-top, 0px)); width: 42px; height: 42px; font-size: 15px; padding: 0; }
-body.touch #st-task { right: calc(max(6px, env(safe-area-inset-right, 0px)) + 52px); top: 8px; }
+body.touch #st-task { right: calc(max(6px, env(safe-area-inset-right, 0px)) + 52px); top: 8px; max-width: calc(var(--u) * 21); }
+body.touch #st-task .sm { font-size: 0.82em; opacity: 0.9; }
 body.touch #st-bag { min-height: 40px; }
 body.touch #st-line { bottom: max(8px, env(safe-area-inset-bottom, 0px)); width: min(calc(var(--u) * 40), 60vw); }
 body.touch.story:not(.story-lock) #st-line { width: min(calc(var(--u) * 34), 46vw); min-height: 0; }

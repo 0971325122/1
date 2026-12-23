@@ -31,19 +31,19 @@ const FIRESIDE = { 'by:g5': [36.6, 21.4, 180, P.WARM], 'by:g6': [31.4, 21.4, 0, 
 module.exports = kit => {
   const { at, place, clear, doors, goTo, lead, mate, noDoc, cut, papers, chatter, become, tally, reap, dist, isLead, inside, seen, aside, near, up, quit, knock, MOBS, SEATS, TALK, MURMUR } = kit;
 
-  // ------------------------------------------------------------------ 閒聊。a = 先來的找他說話時，b = 後來的找他說話時
+  // ------------------------------------------------------------------ 閒聊（先來的找他們說話時）
   const WORDS = {
-    g1: { a: ['我、我們只是在收東西。', '你、你去忙吧。'], b: ['包袱不能太大，不然爬不上去。', '別跟他們說我手在抖。'] },
-    g2: { a: ['沒、沒什麼。今天風大，是吧。'], b: ['下山的路都埋掉了。', '……總比待在這裡強。'] },
-    g3: { a: ['早、早啊……我正要走。'], b: ['我每天都練兩百下。', '……你說，練了有用嗎？'] },
-    g4: { a: ['班、班表改了。你、你去休息就好。'], b: ['這張表早就沒有人在排了。'] },
-    g7: { a: ['你、你先過，你先過。'], b: ['我鏟給自己看的。手一停下來就會亂想。'] },
-    g8: { a: ['裡、裡面沒人。你要睡就、就去睡。'], b: ['昨天晚上的聲音，你也聽到了吧。', '我把床搬去跟他們擠了。'] },
-    cook: { a: ['你、你坐外面就好。這裡油，會滑。'], b: ['火我顧著。你去看看別人。'] },
-    veteran: { a: ['你、你怎麼上來了……指揮官好像在找你。'], b: ['風大，站裡面一點。'] },
-    recruit: { a: ['我、我去鏟雪。'] },
-    'by:g5': { a: TALK.g1 }, 'by:g6': { a: [MURMUR[0][1][1], TALK.veteran[2]] },
-    'by:medic': { a: TALK.medic.slice(1) }, 'by:cook': { a: TALK.cook.slice(2) }
+    g1: ['我、我們只是在收東西。', '你、你去忙吧。'],
+    g2: ['沒、沒什麼。今天風大，是吧。'],
+    g3: ['早、早啊……我正要走。'],
+    g4: ['班、班表改了。你、你去休息就好。'],
+    g7: ['你、你先過，你先過。'],
+    g8: ['裡、裡面沒人。你要睡就、就去睡。'],
+    cook: ['你、你坐外面就好。這裡油，會滑。'],
+    veteran: ['你、你怎麼上來了……指揮官好像在找你。'],
+    recruit: ['我、我去鏟雪。'],
+    'by:g5': TALK.g1, 'by:g6': [MURMUR[0][1][1], TALK.veteran[2]],
+    'by:medic': TALK.medic.slice(1), 'by:cook': TALK.cook.slice(2)
   };
   const WHISPER = [[['g1', '……今晚？'], ['g2', '噓。']], [['g3', '……一百九十九。']], [['g7', '還在下。']], [['g8', '別往那邊看。']], [['g4', '……']]];
 
@@ -59,11 +59,13 @@ module.exports = kit => {
     for (const k of SHY) s.shy(k, { r: 62, speed: 46 });
   }
   function company(s) { place(s, FIRESIDE); s.run(oldWords(s)); s.run(whispers(s)); }
+  const daytime = s => s.world.scene === 'day2' || s.world.scene === 'wall';      // 這兩段閒聊只在白天；天一黑就停
   // 營火邊的兩位自己聊自己的
   function* oldWords(s) {
     for (;;) {
       yield 6.5;
-      for (const [k, t] of MURMUR[0]) { const a = s.actors.get('by:' + (k === 'g1' ? 'g5' : 'g6')); if (!a || !a.p.alive || a.talk) break; s.bubble(a.key, t, 2.6); yield 2.1; }
+      if (!daytime(s)) return;
+      for (const [k, t] of MURMUR[0]) { const a = s.actors.get('by:' + (k === 'g1' ? 'g5' : 'g6')); if (!a || !a.p.alive || a.talk || !daytime(s)) break; s.bubble(a.key, t, 2.6); yield 2.1; }
     }
   }
   // 其他人小聲說的話：先來的那位走近了就不說了
@@ -71,6 +73,7 @@ module.exports = kit => {
     for (let i = 0; ; i++) {
       yield 4 + (i * 5 % 4);
       for (const [k, t] of WHISPER[i % WHISPER.length]) {
+        if (!daytime(s)) return;
         const a = s.actors.get(k); if (!a || !a.p.alive || a.talk || s.close(lead(s), a.p, 84)) break;
         s.bubble(k, t, 2.4); yield 1.9;
       }
@@ -134,10 +137,10 @@ module.exports = kit => {
       a.onDown = (v, by) => { st.run[k] = 'down'; st.two++; reap(s, k, 'mob' + i, by); };
     });
   }
-  const TRY = [['結冰了，抓不住！', [3]], ['再、再一次。', [2, 2]], ['換那邊！', [2]], ['快點，他來了！', [2, 3]]];
+  const TRY = [[3], [2, 2], [2], [2, 3]];                     // 先來的那位聽到的（幾個字）；後來的那位看到的是 story-winter-two.js 的 cry
   function* escape(s, st, k, i) {
     const a = s.actors.get(k), alive = () => a.p.alive && st.run[k] !== 'down';
-    const shout = () => { const t = TRY[(st.cry = (st.cry || 0) + 1) % TRY.length]; s.bubble(k, t[0], 1.8, 'mate'); s.emit('lead', 'glyph', a.p.id, t[1], 1.7); s.sfx('lead', 'voice', a.p.x / T, a.p.y / T); };
+    const shout = () => { const n = (st.cry = (st.cry || 0) + 1) % TRY.length; if (kit.two) s.bubble(k, kit.two.cry.rope[n], 1.8, 'mate'); s.emit('lead', 'glyph', a.p.id, TRY[n], 1.7); s.sfx('lead', 'voice', a.p.x / T, a.p.y / T); };
     // 上繩子
     s.stand(k); s.pose(k, P.CLIMB); s.look(k, 180); s.sfx(null, 'cloth', 8, 22);
     yield* s.slide(k, 6.05, 22 + (i ? 0.5 : -0.5), 1.7);
@@ -230,7 +233,7 @@ module.exports = kit => {
       s.face('shield', 'by:cook');
       yield* s.say(TX.mess6, { by: 'by:cook', gap: 0.5 });
       s.pose('shield', 0); s.camera('lead'); s.free('lead', 0);
-      company(s); papers(s); chatter(s, WORDS); s.run(settled(s));
+      company(s); papers(s); chatter(s, WORDS, 2); s.run(settled(s));
 
       // ---------------------------------------------------------------- 上午，隔著門說話
       let asked = false;
@@ -265,7 +268,7 @@ module.exports = kit => {
         at(s, 'by:medic', [35.7, 35.8, -90, P.WRITE]);
       }
       s.scene('wall', 2, 'ashen');
-      if (cold) { company(s); papers(s); chatter(s, WORDS); s.free('lead', 0); s.black(null, 0, 1.4); if (mate(s) && kit.two) s.mem.two = s.run(kit.two.day(s)); }
+      if (cold) { company(s); papers(s); chatter(s, WORDS, 2); s.free('lead', 0); s.black(null, 0, 1.4); if (mate(s) && kit.two) s.mem.two = s.run(kit.two.day(s)); }
       s.task('lead', [[TX.doorTask]]);
       s.set('lead', { goal: () => [[(OLD[0] + 0.9) * T, OLD[1] * T]] });
       // 牆上那一位

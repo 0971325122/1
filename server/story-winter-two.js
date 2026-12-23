@@ -4,8 +4,8 @@
  *
  * 其餘的場景兩個人一起演（server/story-winter.js、story-winter-day2.js、story-winter-day3.js）。單機模式只有一個人，用不到這個檔案，
  * 所以 tools/solo-bundle.js 不打包它（story-winter.js 找得到才載入）。
- * 匯出一個函式：把 kit（story-winter.js 的小工具）傳進來，回傳 { asleep, door, day, night, late, dawn, whisper, dusk }。
- * 每一段都是 generator，和先來的那一位的場景同時演；他中途離開的話，每一個等待都要能自己結束（!mate(s)）。
+ * 匯出一個函式：把 kit（story-winter.js 的小工具）傳進來，回傳 { talk, cry, asleep, door, day, night, late, dawn, whisper, dusk }。
+ * talk = 後來的那位找別人搭話時聽到的（第幾天 → 誰 → 一句一句）；cry = 他看到的短句；其餘每一段都是 generator，和先來的那一位的場景同時演；他中途離開的話，每一個等待都要能自己結束（!mate(s)）。
  */
 const T = require('../shared/config.js').TILE;
 const { POSE: P, ITEM, MARK, ACT } = require('../shared/story.js');
@@ -15,7 +15,34 @@ const X = require('./story-winter-text-two.js');
 const BEDS = [[18.6, 34, -90], [20.2, 34, -90], [24.6, 34, -90], [26.15, 34, -90], [27.7, 34, -90], [29.25, 34, -90],
   [18.55, 41.05, 90], [20.05, 41.05, 90], [21.55, 41.05, 90], [23.05, 41.05, 90], [24.55, 41.05, 90], [26.05, 41.05, 90], [27.55, 41.05, 90], [29.05, 41.05, 90]];
 
+// 後來的那位找他們說話時
+const TALK = {
+  2: {
+    g1: ['包袱不能太大，不然爬不上去。', '別跟他們說我手在抖。'],
+    g2: ['下山的路都埋掉了。', '……總比待在這裡強。'],
+    g3: ['我每天都練兩百下。', '……你說，練了有用嗎？'],
+    g4: ['這張表早就沒有人在排了。'],
+    g7: ['我鏟給自己看的。手一停下來就會亂想。'],
+    g8: ['昨天晚上的聲音，你也聽到了吧。', '我把床搬去跟他們擠了。'],
+    cook: ['火我顧著。你去看看別人。'],
+    veteran: ['風大，站裡面一點。']
+  },
+  3: {
+    commander: ['援、援軍已經過河了。', '……再撐一下就好。'],
+    cook: ['鍋子都刷乾淨了。沒東西好煮。', '別看我，看門。'],
+    g3: ['我每天練兩百下，結果在這裡頂桌子。'],
+    g4: ['照班表，今天是我守門。', '……還真的在守門。'],
+    g5: ['這條縫我看了一早上。', '看不到他的時候，更怕。'],
+    g6: ['這樣夠不夠重？再搬一張吧。'],
+    g7: ['柴剩最後幾根了，省著燒。'],
+    g8: ['床也搬過來了。反正沒有人睡得著。']
+  }
+};
+// 頭上的短句
+const CRY = { rope: ['結冰了，抓不住！', '再、再一次。', '換那邊！', '快點，他來了！'], last: '別打。我是新兵。' };
+
 module.exports = ({ at, lead, mate, isMate, dist, up, inside, GUARDS }) => ({
+  talk: TALK, cry: CRY,
   // 大家都睡著了
   asleep(s) {
     const all = ['recruit', 'veteran', 'cook'].concat(GUARDS), bed = [1, 0, 6, 2, 3, 4, 8, 9, 10, 12, 13];
@@ -150,7 +177,7 @@ module.exports = ({ at, lead, mate, isMate, dist, up, inside, GUARDS }) => ({
     s.task('mate', [['去西牆看看老兵']]);
     s.set('mate', { goal: () => [[OLD[0] * T, OLD[1] * T]] });
     let got = false;
-    s.prop('two:legend', { x: OLD[0], y: OLD[1], r: 32, text: '撿起冊子', show: p => isMate(p) && !got, use: p => { s.mark(null, 'legend'); s.read(p, 'legend', () => { got = true; }); } });
+    s.prop('two:legend', { x: OLD[0], y: OLD[1], r: 32, pri: 2, text: '撿起冊子', show: p => isMate(p) && !got, use: p => { s.mark(null, 'legend'); s.read(p, 'legend', () => { got = true; }); } });
     yield s.until(() => !M() || got, 55);
     s.drop('two:legend'); s.mark(null, 'legend');
     if (!M()) return;
@@ -182,7 +209,7 @@ module.exports = ({ at, lead, mate, isMate, dist, up, inside, GUARDS }) => ({
     count(); s.camera('mate'); s.free('mate', 0);
     s.set('mate', { goal: () => [[50.4 * T, 16.9 * T]] });
     s.prop('two:push', {
-      x: 50.35, y: 16.9, r: 36, text: '推桌子', show: p => isMate(p) && n < put.length,
+      x: 48.9, y: 16.7, r: 50, text: '推桌子', show: p => isMate(p) && n < put.length,
       use: p => {
         s.face('commander', 49, 16.5); p.aim = Math.PI;
         for (const k of ['g6', 'g7', 'g3']) { s.look(k, 180); s.pose(k, P.PUSH); }

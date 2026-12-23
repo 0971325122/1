@@ -146,6 +146,7 @@ function flood(map, x0, y0) {
     for (const f of files) look(f, fs.readFileSync(path.join(ROOT, f), 'utf8'));
     look('/solo/sim.js', SIM());
     assert(SIM().indexOf('story-winter.js') > 0 && !/story-winter(-text)?-two\.js['"]\] = /.test(SIM()), '兩個人玩才用得到的那一段不要打包進單機版');
+    for (const f of ['server/story-winter-two.js', 'server/story-winter-text-two.js']) for (const m of fs.readFileSync(path.join(ROOT, f), 'utf8').match(/'[^'\n]{5,}'|"[^"\n]{5,}"/g) || []) if (/[\u4e00-\u9fa5]{2}/.test(m) && SIM().indexOf(m.slice(1, -1)) >= 0) bad.push('打包檔有 ' + f + ' 的字：' + m);
     assert(!bad.length, bad.slice(0, 12).join('；'));
     return bits.size + ' 個片段、' + files.length + ' 個檔案';
   });

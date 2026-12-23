@@ -57,18 +57,6 @@ const ROUND = [[-1.6, 16.1, 90], [1.7, 16.1, 90], [-2.2, 17.73, -90], [2.2, 17.7
 module.exports = kit => {
   const { at, clear, doors, lead, mate, cut, papers, chatter, become, tally, reap, dist, isLead, inside, up, knock, MOBS } = kit;
 
-  // ------------------------------------------------------------------ 閒聊（b = 後來的找他們說話時）
-  const WORDS = {
-    commander: { b: ['援、援軍已經過河了。', '……再撐一下就好。'] },
-    cook: { b: ['鍋子都刷乾淨了。沒東西好煮。', '別看我，看門。'] },
-    g3: { b: ['我每天練兩百下，結果在這裡頂桌子。'] },
-    g4: { b: ['照班表，今天是我守門。', '……還真的在守門。'] },
-    g5: { b: ['這條縫我看了一早上。', '看不到他的時候，更怕。'] },
-    g6: { b: ['這樣夠不夠重？再搬一張吧。'] },
-    g7: { b: ['柴剩最後幾根了，省著燒。'] },
-    g8: { b: ['床也搬過來了。反正沒有人睡得著。'] }
-  };
-
   // ------------------------------------------------------------------ 這一天的樣子
   function dress(s, table) {
     s.settle(); s.clearProps(); clear(s); s.fresh(); doors(s, OPEN, ['block']); s.task(null);
@@ -79,7 +67,7 @@ module.exports = kit => {
   }
   const tracks = s => s.emit(null, 'trail', [22.9, 31.6, 24.2, 30.4, 27.4, 26.6, 30.6, 22.4, 32.5, 19.6, 32.8, 18.4].map(v => Math.round(v * T)));
   function around(s) {
-    papers(s); chatter(s, WORDS);
+    papers(s); chatter(s, {}, 3);
     s.prop('journal', { x: 15.5, y: 13.75, r: 28, text: '翻日誌', use: p => s.read(p, 'journal') });
   }
   // 食堂裡有人在敲東西；先來的那位走近了就停
@@ -321,7 +309,7 @@ module.exports = kit => {
       const voice = s.run((function* () {
         for (;;) {
           yield 0.6; const q = r(); if (!q || !q.alive) return;
-          s.emit('lead', 'glyph', q.id, [2, 4], 2.6); s.sfx('lead', 'voice', q.x / T, q.y / T); s.bubble('recruit', '別打。我是新兵。', 2.6, 'mate');
+          s.emit('lead', 'glyph', q.id, [2, 4], 2.6); s.sfx('lead', 'voice', q.x / T, q.y / T); if (kit.two) s.bubble('recruit', kit.two.cry.last, 2.6, 'mate');
           yield 3.8;
         }
       })());

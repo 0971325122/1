@@ -1265,10 +1265,16 @@ function runStory(touch) {
     for (const a of st.actors.values()) { if (!a.foe || !a.p.alive || !st.visible(m, a.p)) continue; const q = Net.entities(0).find((z) => z.id === a.p.id); if (!q || !e) continue; const d = Math.hypot(q.x - e.x, q.y - e.y); if (d < bd) { bd = d; best = q; } }
     return best;
   };
+  const aimed = [];      // 觸控：按著攻擊鈕的時候，自動瞄準對到了誰（角色代號）
   let holding = false; const trigger = (on) => { if (on !== holding) { holding = on; if (on) P.mouseDown(0); else P.mouseUp(0); } };
   const strike = (q) => {
     const e = ent(), r = P.room(), v = r.byId.get(q.id);
-    if (touch) { if (n % 20 === 0) { P.dbg({ cmd: 'story', put: [q.x / 16 + 1.2, q.y / 16] }); if (v && v.alive) r.damage(v, P.me(), 40, { kind: 'melee', w: 0, dir: 0, kb: 0, stun: 0, x: v.x, y: v.y, nocrit: true }); } return; }
+    if (touch) {
+      if (n % 30 === 0) P.pointer(P.$('touch-fire'), 'pointerdown', 21, 700, 330);
+      if (n % 30 === 4) { const t = Net.entities(0).find((z) => z.id === PA.Touch.debug().target); if (t) aimed.push(PA.CHARACTERS.at(t.ch || 0)); P.pointer(P.$('touch-fire'), 'pointerup', 21, 700, 330); }
+      if (n % 20 === 0) { P.dbg({ cmd: 'story', put: [q.x / 16 + 1.2, q.y / 16] }); if (v && v.alive) r.damage(v, P.me(), 40, { kind: 'melee', w: 0, dir: 0, kb: 0, stun: 0, x: v.x, y: v.y, nocrit: true }); }
+      return;
+    }
     aim(q); trigger(true); if (Math.hypot(q.x - e.x, q.y - e.y) > 34) walk(q.x, q.y); else put([]);
   };
   // 照任務、箭頭、提示往前走，直到 stop() 成立
@@ -1332,6 +1338,7 @@ function runStory(touch) {
     const m = P.me(); for (let i = 0; i < 90; i++) { m.bits = IN.ALT; m.blocking = true; tickOne(); }
     for (let i = 0; i < 900 && !S.sy.hu; i++) { if (S.allows(IN.FIRE) && v.alive) r.damage(v, m, 40, { kind: 'melee', w: 0, dir: 0, kb: 0, stun: 0, x: v.x, y: v.y, nocrit: true }); else if (i % 30 === 0 && v.alive) P.dbg({ cmd: 'story', put: [v.x / 16 - 0.9, v.y / 16] }); m.blocking = !S.allows(IN.FIRE); tickOne(); }
     const k2 = play(() => !!S.sy.nd, 60 * 900); for (let i = 0; i < 60; i++) tickOne();
+    check('觸控：按住攻擊鈕的時候，自動瞄準只對準打得到的人，不會對準旁邊的同伴', aimed.length > 10 && aimed.every((c) => c.look.foe), J([aimed.length, aimed.filter((c) => !c.look.foe).map((c) => c.id).slice(0, 6)]));
     check('觸控：第二天起也走得到最後的卡片', k2 >= 0 && S.sy.nd && S.sy.nd[0] === 'done' && errors.length === errs0, err() || J([!!S.sy.hu, S.sy.nd]));
   }
   check(tag + '：最後的卡片有「回到大廳」；進度記在這台裝置上', !hidden('st-card') && P.text('st-card').indexOf('長冬') >= 0 && S.progress('winter').sc.indexOf('wake') >= 0 && /winter/.test(P.win.localStorage.getItem('pa-story') || ''), P.text('st-card'));

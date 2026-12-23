@@ -431,6 +431,7 @@
   }
   function valid(e, me, r2, cam) {
     if (!e || e.me || !e.alive) return false;
+    if (PA.Story && PA.Story.on && !PA.Story.target(e)) return false;      // 劇本（V0.13）：只對準打得到的人，不對準旁邊的同伴
     var VW = PA.View ? PA.View.w : CFG.VIEW_W, VH = PA.View ? PA.View.h : CFG.VIEW_H;
     if (e.x < cam.x - 6 || e.x > cam.x + VW + 6 || e.y < cam.y - 6 || e.y > cam.y + VH + 6) return false;
     var dx = e.x - me.x, dy = e.y - me.y;

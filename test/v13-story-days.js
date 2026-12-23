@@ -71,6 +71,19 @@ function goTo(g, v, x, y, sec) { until(g, () => Math.hypot(v.p.x - x, v.p.y - y)
     for (const k of W.must) assert(heard.indexOf(k) >= 0, '沒聽到 ' + k);
     return heard.length + ' 句';
   });
+  await test('閒聊的泡泡只出現在該說話的人頭上（一個人、兩個人各從第二天演到最後）', () => {
+    const out = [];
+    for (const seats of [1, 2]) {
+      const g = start(seats, 'day2'); let i = 0, n = 0;
+      const foe = id => { const q = Array.from(g.room.players.values()).find(r => r.id === id), a = q && (q.sa || q.sy); return !!a && !!CH.get((a.looks && a.looks.lead) || q.chr.id).look.foe; };
+      until(g, () => ended(g.a) && (!g.b || ended(g.b)), 900, '演完', () => {
+        for (; i < g.a.ev.length; i++) { const e = g.a.ev[i]; if (e[2] === 'bub') { n++; assert(!foe(e[3]), g.st.world.scene + ' 的泡泡：' + J(e)); } }
+        const l = g.a.sy && g.a.sy.ln; if (l && l[3]) assert(!foe(l[3]), g.st.world.scene + ' 的對白：' + J(l));
+      });
+      assert(n > 3, '泡泡只有 ' + n + ' 個'); out.push(n);
+    }
+    return out.join('、') + ' 句';
+  });
   await testIf('後進來的那位的面板：每一場都照對照表', () => {
     const g = start(2, 'day2'), seen = {};
     until(g, () => ended(g.a) && ended(g.b), 900, '演完', () => { if (g.b.sy && g.b.sy.pn) seen[g.b.sy.sc] = seen[g.b.sy.sc] || pn(g.b); });

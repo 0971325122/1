@@ -28,6 +28,7 @@
 
   var on = false, sy = null, el = null, first = true;
   var EN = NONE, ME = null, nowT = 0;                    // 這一幀的人、自己、時間（秒）
+  var freeT = -99, wasLk = false;                         // 什麼時候開始可以自己走（身邊很多人的時候，把自己圈起來一下）
   var poses = {}, called = {}, items = {}, light = {};   // 編號 → 姿勢、名牌上的稱呼、手上的東西、走過去不留腳印
   var acts = {}, falls = [];                             // 做一下就過去的動作 編號 → { kind, t0, sec }；倒下、過一會兒就不見的人
   var panel = null, panelSig = '', hpSig = '', taskSig = '', bagSig = '', cardSig = '';
@@ -174,8 +175,8 @@
   function hintOf(c) {
     if (c === '{alt}') return touch() ? '點右邊的「舉盾」' : '按住滑鼠右鍵';
     if (c === '{fire}') return touch() ? '按右下的大圓' : '';
-    if (c === '{q}') return touch() ? '點右邊的「Q」：把長戟擲出去' : '按 Q 把長戟擲出去';
-    if (c === '{c}') return touch() ? '點右邊的「C」：舉著盾往前衝' : '按 C 舉著盾往前衝';
+    if (c === '{q}') return touch() ? '點大圓旁邊的長戟，擲出去' : '按 Q 把長戟擲出去';
+    if (c === '{c}') return touch() ? '點「舉盾」下面的盾牌，往前衝' : '按 C 舉著盾往前衝';
     return c;
   }
   function setTask(tk) {
@@ -431,6 +432,7 @@
       upO.ents = EN; upO.light = light; upO.snap = snapN > 0 || dark > 0.98; F.update(dt, now, upO);
     }
     if (!sy) return;
+    if (wasLk && !sy.lk) freeT = now; wasLk = !!sy.lk;
     type(dt);
     var h = myHp(), hs = h.join(); if (hs !== hpSig) { hpSig = hs; drawHp(hpNode, h); }
     if (noteT && now > noteT) { noteT = 0; show(el.note, false); }
@@ -617,6 +619,14 @@
     for (i = 0; i < P.length; i++) og[i ? 'lineTo' : 'moveTo'](P[i][0] * s, P[i][1] * s);
     og.closePath(); og.lineJoin = 'round'; og.lineWidth = Math.max(2, s * 0.34); og.strokeStyle = 'rgba(24,20,18,0.92)'; og.stroke(); og.fillStyle = '#efe3c2'; og.fill(); og.restore();
   }
+  // 手畫的圈：把一個人圈起來
+  function circle(og, x, y, r, lw) {
+    for (var pass = 0; pass < 2; pass++) {
+      og.beginPath();
+      for (var i = 0; i < 30; i++) { var a = i * 0.2417 - 2.2, q = r * (0.97 + 0.045 * Math.sin(a * 2 + 0.7) + i * 0.0025); og[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * q, y + Math.sin(a) * q); }
+      og.lineCap = og.lineJoin = 'round'; og.lineWidth = pass ? lw : lw * 2.2; og.strokeStyle = pass ? '#efe3c2' : 'rgba(24,20,18,0.8)'; og.stroke();
+    }
+  }
   function overlay(og, k, cam, w, h) {
     if (!on || !sy) return;
     var i, e, b, n, sx = function (x) { return (x - cam.x) * k; }, syy = function (y) { return (y - cam.y) * k; };
@@ -630,11 +640,16 @@
     }
     // 要去的地方
     if (sy.go && !still() && !own) for (i = 0; i < sy.go.length; i++) {
-      var q = sy.go[i], gx = q[0], gy = q[1], up = 0; if (q.length === 1) { e = entOf(q[0]); if (!e) continue; gx = e.x; gy = e.y; up = 10; }
+      var q = sy.go[i], gx = q[0], gy = q[1], up = 0; if (q.length === 1) { e = entOf(q[0]); if (!e) continue; gx = e.x; gy = e.y; up = sy.ar && CH.at(e.ch || 0).id === 'st_foe' ? 19 : 10; }      // 頭上有字的：箭頭畫在字的上面
       var px = sx(gx), py = syy(gy - 12 - up), m = 13 * k, bob = Math.sin(nowT * 4 + i) * k * 1.6;
       if (ME && Math.hypot(gx - ME.x, gy - ME.y) < 40) continue;
       if (px > m && py > m && px < w - m && py < h - m) arrow(og, px, py - k * 5 + bob, Math.PI / 2, k * 4.2);
       else { var cx = w / 2, cy = h / 2, a = Math.atan2(syy(gy) - cy, px - cx), f = Math.min((cx - m) / Math.max(1e-6, Math.abs(Math.cos(a))), (cy - m) / Math.max(1e-6, Math.abs(Math.sin(a)))); arrow(og, cx + Math.cos(a) * (f + bob), cy + Math.sin(a) * (f + bob), a, k * 5); }
+    }
+    // 剛輪到自己走、旁邊又擠著很多人：把自己圈起來一下
+    if (ME && nowT - freeT < 2.6 && !still()) {
+      for (i = 0, b = 0; i < EN.length; i++) if (!EN[i].me && EN[i].alive && Math.abs(EN[i].x - ME.x) < 96 && Math.abs(EN[i].y - ME.y) < 70) b++;
+      if (b > 3) { og.globalAlpha = Math.min(1, (2.6 - (nowT - freeT)) / 0.5); circle(og, sx(ME.x), syy(ME.y), k * (sy.ar ? 15 : 11.5) * (1 + 0.5 * Math.pow(Math.max(0, 1 - (nowT - freeT) / 0.3), 2)), k * 0.8); og.globalAlpha = 1; }
     }
     for (i = 0; i < bubs.length; i++) { b = bubs[i]; e = entOf(b.id); if (e && e.alive && !PA.Frontier.covered(e.x, e.y) && sx(e.x) > -k * 14 && sx(e.x) < w + k * 14 && syy(e.y) > -k * 8 && syy(e.y) < h + k * 14) bubble(og, k, b, sx(e.x), Math.max(k * 16, syy(e.y - (sy.ar && CH.at(e.ch || 0).look.foe ? 24 : 13))), w); }
     // 按 F 做什麼
@@ -656,6 +671,7 @@
     enter: enter, leave: leave, sync: sync, event: event, gate: gate, frozen: frozen, speed: speed,
     use: use, back: back, board: board, update: update, camera: camera, look: look, prompt: prompt,
     armed: function () { return !!(sy && sy.ar && (sy.al || 0) & (IN.FIRE | IN.ALT)) && !still(); }, allows: function (bit) { return !!(sy && (sy.al || 0) & bit); },
+    target: function (e) { return !!CH.at(e.ch || 0).look.foe && !PA.Frontier.covered(e.x, e.y); },      // 觸控的自動瞄準可以對準誰
     actor: actor, posed: posed, nudge: nudge, legs: legs, ground: ground, over: over, overlay: overlay,
     // 大廳
     setup: saved, store: store, progress: progress,
