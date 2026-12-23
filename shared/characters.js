@@ -2144,6 +2144,17 @@
       id: 'st_raider3', name: '敵人', en: 'Enemy', npc: true, desc: '',
       stats: { hp: 76, speed: 72 }, weapons: ['fists'],
       look: { cast: 'foe3', head: 'mask', coat: '#4a3a2e', skin: '#4a3c36', hair: '#231b17', boots: '#1b1613', pack: '#5a4836', accent: '#d8433a', build: 1.1, foe: true }
+    },
+    // 山下來的隊伍：同一套畫法，換一個顏色的大衣
+    {
+      id: 'st_relief1', name: '援軍', en: 'Relief', npc: true, desc: '從山下來的隊伍。',
+      stats: { hp: 100, speed: 76 }, weapons: ['fists'],
+      look: { cast: 'guard1', head: 'helmet', coat: '#8c4236', skin: '#dcab86', hair: '#4a3322', boots: '#2b2320', pack: '#6b3a2e', accent: '#d0a650' }
+    },
+    {
+      id: 'st_relief2', name: '援軍', en: 'Relief', npc: true, desc: '從山下來的隊伍。',
+      stats: { hp: 100, speed: 76 }, weapons: ['fists'],
+      look: { cast: 'guard3', head: 'cap', coat: '#9a5a3c', skin: '#e3b896', hair: '#6d4527', boots: '#2b2320', pack: '#6b3a2e', accent: '#d0a650', build: 0.95 }
     }
   );
   // ==================================================================

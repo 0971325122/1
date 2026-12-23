@@ -1229,6 +1229,10 @@ function runStory(touch) {
   const lobby = P.doc.body.textContent;
   if (!touch) check('大廳：可以選「劇本」和《長冬》；沒有先講出後面的事', P.$('lobby-scripts').textContent.indexOf('長冬') >= 0 && (!WANT || lobby.indexOf(WANT.panel.lead[1][2]) < 0) && lobby.indexOf('從哪裡開始') < 0 && errors.length === errs0, err());
   else check('大廳：玩到過的地方可以接著玩', P.$('lobby-scenes').textContent.indexOf('晚飯') >= 0 && P.$('lobby-scenes').textContent.indexOf('深夜') < 0 && S.setup.at === 'supper' && errors.length === errs0, err() || P.text('lobby-scenes'));
+  // 結尾過場：大廳和設定視窗改的是同一個
+  const CL = PA.STORY.CLOSING, C1 = () => P.$('lobby-closing').querySelectorAll('button'), inSet = () => P.doc.querySelector('select[data-key="ending"]'), end0 = PA.Settings.data.ending, words = CL.list.every((q, i) => C1()[i].textContent.indexOf(q[1]) >= 0) && lobby.indexOf(CL.note) >= 0 && lobby.indexOf('已完成') < 0;
+  P.click(C1()[1]); P.run(2); const end1 = PA.Settings.data.ending, in1 = inSet().value; if (!touch) { inSet().value = 'full'; inSet().dispatchEvent(makeEvent('change', {})); P.run(2); }
+  check(tag + '：大廳有「結尾過場」，預設是第一個；和設定視窗裡的是同一個設定，改一邊另一邊跟著變', words && end0 === 'full' && end1 === 'mild' && in1 === 'mild' && PA.Settings.data.ending === (touch ? 'mild' : 'full') && (touch || (C1()[0].classList.contains('on') && !C1()[1].classList.contains('on'))) && errors.length === errs0, err() || J([words, end0, end1, in1, PA.Settings.data.ending, C1().map((b) => b.className)]));
   P.$('join-form').dispatchEvent(makeEvent('submit', {}));
   P.run(40);
   check(tag + '：加入之後直接開演，畫面換成劇本的（平常的 HUD 收起來）', Net.joined && S.on && !!S.sy && body().contains('story') && body().contains('story-lock') && PA.MAP.id === 'pass' && errors.length === errs0, err() || (S.sy && S.sy.sc));
@@ -1250,12 +1254,16 @@ function runStory(touch) {
   const cv = P.$('game'), ov = P.$('overlay'), st = () => cv.__stats.calls + cv.__stats.draws + (ov ? ov.__stats.calls + ov.__stats.draws : 0);
   let cur = 0, sum = 0, peak = 0, frames = 0; const seenLines = [], tasks = [], panels = [], docs = [];
   for (const [o, ks] of [[PA.Frontier, ['ground', 'over']], [S, ['ground', 'over', 'overlay', 'actor']]]) for (const k of ks) { const f0 = o[k]; o[k] = function () { const a = st(), r = f0.apply(this, arguments); cur += st() - a; return r; }; }
+  const names = [], shots = []; let cue = 0, soup = 0, before = null;      // 名單每次多一行時的樣子；收尾的圖依序是哪幾個鏡頭；最後那個鏡頭出現的時候排進幾個聲音；選了之後面板上最後那個數字變的時候第幾幀、選的時候是多少
   const tickOne = () => {
-    cur = 0; P.run(1); n++; frames++; sum += cur; if (cur > peak) peak = cur;
+    const heard = P.sounds.n; cur = 0; P.run(1); n++; frames++; sum += cur; if (cur > peak) peak = cur;
     const s = S.sy; if (!s) return;
+    const li = P.$('st-panel').querySelector('.list'), rows = li ? li.querySelectorAll('b').map((b) => b.textContent) : []; if (rows.length && rows.length !== (names[names.length - 1] || []).length) names.push(rows);
+    const shot = S.picture ? S.picture.shot : ''; if (shot && shots[shots.length - 1] !== shot) { shots.push(shot); if (shot === 'near') cue = P.sounds.n - heard; }
+    if (s.pn && s.op) before = s.pn[3]; else if (s.pn && !soup && before !== null && s.pn[3] !== before) soup = n;
     const l = P.text('st-line'); if (!hidden('st-line') && s.ln && (!seenLines.length || seenLines[seenLines.length - 1][0] !== s.ln[0])) seenLines.push([s.ln[0], l]); if (seenLines.length && s.ln && seenLines[seenLines.length - 1][0] === s.ln[0]) seenLines[seenLines.length - 1][1] = l;
     const t = hidden('st-task') ? '' : P.text('st-task'); if (t && tasks[tasks.length - 1] !== t) tasks.push(t);
-    const p = hidden('st-panel') ? '' : P.text('st-panel').replace(/\d+／\d+/, ''); if (p && panels[panels.length - 1] !== p) panels.push(p);
+    const p = hidden('st-panel') ? '' : P.text('st-panel').replace(li ? li.textContent.replace(/\s+/g, ' ').trim() : '\u0000', '').replace(/\d+／\d+/, ''); if (p && panels[panels.length - 1] !== p) panels.push(p);
     if (S.doc && docs[docs.length - 1] !== P.text('st-doc')) docs.push(P.text('st-doc'));
   };
   // 場上看得到、打得到的對手裡最近的一個；動手：電腦用滑鼠瞄準、按著左鍵走過去，觸控直接站到旁邊結算（觸控的攻擊鈕另外測）
@@ -1277,11 +1285,15 @@ function runStory(touch) {
     }
     aim(q); trigger(true); if (Math.hypot(q.x - e.x, q.y - e.y) > 34) walk(q.x, q.y); else put([]);
   };
+  // 要選一個的時候選第二個：電腦按數字鍵 2，觸控點按鈕（灰的也照樣點）
+  const btns = () => P.$('st-pick').querySelectorAll('button'), asked = []; let greys = 0;
+  const select = () => { const b = btns()[1], q = P.text('st-pick'); if (asked[asked.length - 1] !== q) asked.push(q); if (n % 40) return; if (b.classList.contains('grey')) greys++; if (touch) P.pointer(b, 'pointerdown', 9, 500, 300); else { P.key('keydown', 'Digit2'); P.key('keyup', 'Digit2'); } };
   // 照任務、箭頭、提示往前走，直到 stop() 成立
   const play = (stop, max, each) => {
     for (let i = 0; i < max; i++) {
       if (stop()) { put([]); trigger(false); return i; }
       const s = S.sy, e = ent(); if (each && each()) continue;      // each 回傳 true = 這一幀它自己走完了
+      if (s && s.op && !s.nd) { put([]); trigger(false); select(); tickOne(); continue; }
       const q0 = s && e && !s.lk && !s.dc && !s.wk && s.sc !== 'wake' ? rival() : null; if (q0) { strike(q0); tickOne(); continue; } trigger(false);
       if (!s || !e || s.nd) { tickOne(); if (s && s.nd) return i; continue; }
       if (s.dc || (s.ln && s.lk) || s.as) { put([]); if (n % 14 === 0) { F(); n++; } tickOne(); continue; }
@@ -1315,21 +1327,26 @@ function runStory(touch) {
     if (!hidden('st-list')) { P.key('keydown', 'Tab'); P.key('keyup', 'Tab'); P.run(3); }
     check('文件：按 F 翻開，字和原文一樣；放下之後按 Tab 可以從清單再翻出來，看的時候不會走動', open1 && d1.replace(/\s/g, '').indexOf(TX.ledger.replace(/\s/g, '')) >= 0 && d2.indexOf(TX.ledgerNote) >= 0 && shut && listed && again.indexOf(TX.ledger) >= 0 && locked && hidden('st-list') && !S.frozen() && errors.length === errs0, err() || J([open1, d1, d2, shut, listed, again, locked]));
     const k = play(() => S.sy.sc === 'wake' && !!S.sy.al, 60 * 330);
-    check('從白天一路走到最後一場：雜事、巡牆、晚飯、深夜都是用鍵盤走完的，沒有出錯', k > 0 && errors.length === errs0 && ['鏟', '老兵', '軍醫'].every((w) => tasks.some((t) => t.indexOf(w) >= 0)), err() || (k < 0 ? '卡在 ' + S.sy.sc + ' ' + P.text('st-task') : (frames / 60).toFixed(0) + ' 秒'));
+    check('從白天一路走到醒來那一場：雜事、巡牆、晚飯、深夜都是用鍵盤走完的，沒有出錯', k > 0 && errors.length === errs0 && ['鏟', '老兵', '軍醫'].every((w) => tasks.some((t) => t.indexOf(w) >= 0)), err() || (k < 0 ? '卡在 ' + S.sy.sc + ' ' + P.text('st-task') : (frames / 60).toFixed(0) + ' 秒'));
     check('一路上的對白都顯示過，字和原文一樣（一共 12 句）', ['patrol0', 'patrol1', 'patrol2', 'patrol3', 'supper0', 'supper1', 'supper2', 'supper3', 'night0', 'night1'].every((id) => seenLines.some((l) => l[1].indexOf(TX[id].text) >= 0)), J(seenLines.map((l) => l[1]).slice(-3)));
     check('病歷每一頁都翻得到', ['record0', 'record1', 'record2', 'record3', 'recordBack'].every((id) => docs.some((d) => d.indexOf(TX[id]) >= 0)), docs.length + ' 頁');
     check('第一天的面板從頭到尾沒有變', panels.length === 1, J(panels));
-    // 最後一場：照指示做
+    // 醒來那一場：照指示做
     P.mouseMove(700, 360); aim(foe()); P.mouseDown(2); for (let i = 0; i < 60; i++) tickOne(); const two = tasks[tasks.length - 1]; P.mouseUp(2);
     const go = play(() => S.allows(IN.FIRE), 900, () => { const f = foe(); if (f) aim(f); const e = ent(); if (f && e) walk(f.x, f.y); tickOne(); return true; });
     for (let i = 0; i < 3; i++) tickOne(); const three = P.text('st-task');
     P.mouseDown(0); let g = 0; while (!S.sy.hu && g++ < 1500) { const f = foe(); if (f) { aim(f); const e = ent(); if (Math.hypot(f.x - e.x, f.y - e.y) > 24) walk(f.x, f.y); else put([]); } tickOne(); } P.mouseUp(0); put([]);
-    compare('最後一場：指示一條一條出現（寫著要按哪個鍵），舉盾、走近、攻擊都有反應', () => go >= 0 && !!S.sy.hu && WANT.steps.slice(0, 3).every((w) => three.indexOf(w) >= 0) && two.indexOf(WANT.steps[1]) >= 0 && errors.length === errs0, () => err() || J([two, three, go, g]));
+    compare('醒來那一場：指示一條一條出現（寫著要按哪個鍵），舉盾、走近、攻擊都有反應', () => go >= 0 && !!S.sy.hu && WANT.steps.slice(0, 3).every((w) => three.indexOf(w) >= 0) && two.indexOf(WANT.steps[1]) >= 0 && errors.length === errs0, () => err() || J([two, three, go, g]));
     const quiet = P.sounds.n, k2 = play(() => S.sy.sc === 'day2', 60 * 40), after = P.sounds.n - quiet;
     compare('安靜下來之後一個聲音都沒有；面板照對照表換', () => k2 >= 0 && after === 0 && panels.length === 3 && panels.every((t, i) => panelOk(t, WANT.panel.lead[i])) && errors.length === errs0, () => err() || J([after, panels.slice(1)]));
-    const at = seenLines.length, k3 = play(() => !!S.sy.nd, 60 * 900); for (let i = 0; i < 60; i++) tickOne();
-    check('第二天起：照任務、箭頭一路走到最後的卡片，沒有出錯', k3 >= 0 && errors.length === errs0, err() || (k3 < 0 ? '卡在 ' + S.sy.sc + ' ' + P.text('st-task') : (frames / 60).toFixed(0) + ' 秒'));
-    compare('第二天起的面板和對白：順序、字都和對照表一樣', () => panels.length === WANT.panel.lead.length && panels.every((t, i) => panelOk(t, WANT.panel.lead[i])) && seenLines.length === WANT.lines.lead.length && WANT.lines.lead.every((id, i) => seenLines[i][1].indexOf(typeof TX[id] === 'string' ? TX[id] : TX[id].text) >= 0), () => J([panels.slice(3), seenLines.slice(at).map((l) => l[1])]).slice(0, 900));
+    const at = seenLines.length, k3 = play(() => !!S.sy.op, 60 * 900); for (let i = 0; i < 90; i++) tickOne();
+    const b2 = btns(), op1 = J(S.sy.op), shown = !hidden('st-pick') && b2.length === 2 && b2.every((b, i) => b.textContent.indexOf(String(i + 1)) >= 0 && b.textContent.indexOf(TX['choice' + i]) >= 0 && !b.classList.contains('grey')); for (let i = 0; i < 5; i++) { F(); for (let j = 0; j < 12; j++) tickOne(); }
+    check('第二天起：照任務、箭頭一路走到要選一個的地方，沒有出錯；兩個按鈕寫著 1、2，按 F 不會選到', k3 >= 0 && shown && J(S.sy.op) === op1 && errors.length === errs0, err() || (k3 < 0 ? '卡在 ' + S.sy.sc + ' ' + P.text('st-task') : (frames / 60).toFixed(0) + ' 秒 ' + P.text('st-pick')));
+    play(() => !S.sy.op, 600); for (let i = 0; i < 90; i++) tickOne(); const mute = P.sounds.n; play(() => !!soup, 60 * 60); for (let i = 0; i < 90; i++) tickOne(); const loud = P.sounds.n - mute;
+    compare('按 2 之後：名單一行一行加在面板上，數字變的前後一個聲音都沒有', () => names.length === +WANT.bowl.end[2].slice(3) && names.every((q, i) => q.length === i + 1) && names[names.length - 1][0] === WANT.bowl.names.first && names[names.length - 1].slice(-1)[0] === WANT.bowl.names.last && soup > 0 && loud === 0 && errors.length === errs0, () => err() || J([names.slice(-1), soup, loud]));
+    const k4 = play(() => !!S.sy.nd, 60 * 120); for (let i = 0; i < 60; i++) tickOne();
+    check('接著走到最後的卡片：收尾的圖出現過、演完就收起來，沒有出錯', k4 >= 0 && shots.join() === 'road,dark' && hidden('st-vista') && !S.picture && errors.length === errs0, err() || J([k4, shots]));
+    compare('第二天起的面板和對白：順序、字都和對照表一樣', () => { const w = WANT.lines.lead.concat([WANT.bowl.words]); return panels.length === WANT.panel.lead.length && panels.every((t, i) => panelOk(t, WANT.panel.lead[i])) && seenLines.length === w.length && w.every((id, i) => seenLines[i][1].indexOf(typeof TX[id] === 'string' ? TX[id] : TX[id].text) >= 0); }, () => J([panels.slice(3), seenLines.slice(at).map((l) => l[1])]).slice(0, 900));
   } else {
     const k = play(() => S.sy.sc === 'wake' && !!S.sy.al, 60 * 200);
     check('觸控：用點的走過晚飯和深夜（點畫面往下、喝湯、翻病歷、右下角的按鈕）', k > 0 && docs.length >= 5 && seenLines.length === 6 && errors.length === errs0, err() || J([k, S.sy.sc, docs.length, seenLines.length]));
@@ -1340,15 +1357,16 @@ function runStory(touch) {
     const k2 = play(() => !!S.sy.nd, 60 * 900); for (let i = 0; i < 60; i++) tickOne();
     check('觸控：按住攻擊鈕的時候，自動瞄準只對準打得到的人，不會對準旁邊的同伴', aimed.length > 10 && aimed.every((c) => c.look.foe), J([aimed.length, aimed.filter((c) => !c.look.foe).map((c) => c.id).slice(0, 6)]));
     check('觸控：第二天起也走得到最後的卡片', k2 >= 0 && S.sy.nd && S.sy.nd[0] === 'done' && errors.length === errs0, err() || J([!!S.sy.hu, S.sy.nd]));
+    compare('觸控、另一種「結尾過場」：點灰的按鈕會換下一句，四句都說完才選得到，選了再問一次；收尾的圖是另一種，最後那個鏡頭有聲音', () => greys >= 2 && WANT.bowl.urge.every((id) => seenLines.some((l) => l[1].indexOf(TX[id].text) >= 0)) && asked.length === 2 && asked[1].indexOf(TX.sure) === 0 && !/\d/.test(asked[0]) && shots.join() === 'road,dark,empty,near,dark' && cue > 0 && errors.length === errs0, () => err() || J([greys, asked, shots, cue]));
   }
-  check(tag + '：最後的卡片有「回到大廳」；進度記在這台裝置上', !hidden('st-card') && P.text('st-card').indexOf('長冬') >= 0 && S.progress('winter').sc.indexOf('wake') >= 0 && /winter/.test(P.win.localStorage.getItem('pa-story') || ''), P.text('st-card'));
+  check(tag + '：最後的卡片有「回到大廳」；進度和「演完了」都記在這台裝置上', !hidden('st-card') && P.text('st-card').indexOf('長冬') >= 0 && S.progress('winter').sc.indexOf('wake') >= 0 && S.progress('winter').whole === 1 && /winter/.test(P.win.localStorage.getItem('pa-story') || ''), P.text('st-card'));
   const avg = Math.round(sum / Math.max(1, frames));
   check(tag + '：這個模式自己的畫面一幀的繪圖呼叫平均不到 800 次、最多不到 4000 次', avg < 800 && peak < 4000, '平均 ' + avg + '、最多 ' + peak + '（' + frames + ' 幀）');
   const home = Array.from(P.$('st-card').querySelectorAll('button')).find((b) => /回到大廳/.test(b.textContent));
-  P.click(home); P.run(20);
+  P.click(home); P.run(20); const again2 = P.doc.body.textContent.indexOf('已完成') >= 0;
   const clean = !S.on && !body().contains('story') && !body().contains('story-lock') && !Net.joined;
   P.click(P.doc.querySelector('[data-mode="ffa"]')); P.run(2); P.$('join-form').dispatchEvent(makeEvent('submit', {})); P.run(60);
-  check(tag + '：回到大廳之後畫面都還原，接著打一般的對戰沒有問題', clean && Net.joined && !S.on && PA.MAP.id !== 'pass' && P.bots().length > 0 && !body().contains('story') && errors.length === errs0, err() || J([clean, Net.joined, PA.MAP.id]));
+  check(tag + '：回到大廳之後畫面都還原（劇本那一頁寫著「已完成」），接著打一般的對戰沒有問題', again2 && clean && Net.joined && !S.on && PA.MAP.id !== 'pass' && P.bots().length > 0 && !body().contains('story') && errors.length === errs0, err() || J([clean, Net.joined, PA.MAP.id]));
   return P;
 }
 

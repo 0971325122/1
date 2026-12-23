@@ -40,6 +40,10 @@ body.story:not(.story-fire) #touch-use { left: auto !important; top: auto !impor
 .st-panel .hp span, .st-panel .row span { color: #a9b3c5; }
 .st-panel .row { margin-top: calc(var(--u) * 0.28); }
 .st-panel .state { justify-content: flex-end; border-top: 1px solid #4a5264; padding-top: calc(var(--u) * 0.3); margin-top: calc(var(--u) * 0.45); }
+/* 「擊殺」底下一行一行加上去的名單 */
+.st-panel > .list { display: block; margin: calc(var(--u) * 0.3) 0 calc(var(--u) * 0.1); padding-left: calc(var(--u) * 0.75); border-left: 1px solid #4a5264; font-size: calc(var(--u) * 0.95); line-height: 1.42; }
+.st-panel .list b { display: block; }
+.st-panel .list .new { animation: st-title 0.35s ease-out both; }
 .st-panel.born { animation: st-born 0.9s 0.55s cubic-bezier(0.2, 0.8, 0.3, 1) both; }
 @keyframes st-born { from { opacity: 0; transform: scale(1.12); } 40% { opacity: 1; } to { opacity: 1; transform: none; } }
 #st-shards { position: absolute; left: 0; top: 0; z-index: 2; }
@@ -91,6 +95,20 @@ body.story:not(.story-fire) #touch-use { left: auto !important; top: auto !impor
 #st-line.narr .more { right: 0; left: 0; bottom: calc(var(--u) * 1.4); color: #dfe6f2; text-shadow: 0 0 5px #05060a, 0 1px 2px #05060a; }
 #st-line.narr p { text-shadow: 0 0 6px #05060a, 0 2px 2px #05060a, 0 0 2px #05060a; }
 
+/* ---------- 選一個：兩個按鈕並排，在台詞框上面。灰的也點得到 ---------- */
+#st-pick { position: absolute; left: 50%; bottom: calc(var(--u) * 10.2); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 0.8); }
+#st-pick p { margin: 0; padding: 0.35em 1em; background: rgba(16, 19, 28, 0.93); color: var(--st-snow); font-size: calc(var(--u) * 1.32); font-weight: 700; }
+#st-pick .row { display: flex; gap: calc(var(--u) * 1.3); }
+#st-pick button { display: flex; align-items: center; gap: 0.7em; margin: 0; padding: 0.62em 1.35em; width: auto; white-space: nowrap; pointer-events: auto; touch-action: none; cursor: pointer; background: #171b26; color: #f3f6fb; border: 2px solid #0a0c12; outline: 1px solid #8a94a8; outline-offset: -5px; box-shadow: 0 3px 0 rgba(5, 6, 10, 0.6);
+  font-size: calc(var(--u) * 1.4); font-weight: 700; transition: color 0.6s, background-color 0.15s, outline-color 0.6s; }
+#st-pick button i { width: 1.5em; height: 1.5em; display: grid; place-items: center; background: #eef2f8; color: #1b1f2b; box-shadow: inset 0 -2px 0 #8f98ab; font-style: normal; font-size: 0.72em; transition: opacity 0.6s; }
+#st-pick button:hover { background: #2a3142; }
+#st-pick button.grey { color: #6c7587; outline-color: #363e4f; }
+#st-pick button.grey:hover { background: #171b26; }
+#st-pick button.grey i { opacity: 0.35; }
+#st-pick button.on { background: #d9dfe9; color: #171b26; transition: none; }
+#st-pick.in { animation: st-title 0.4s ease-out both; }
+
 /* ---------- 中上：找到了什麼、有人斷線 ---------- */
 #st-note { position: absolute; left: 50%; top: 13%; transform: translateX(-50%); padding: 0.4em 1em; background: rgba(16, 19, 28, 0.88); color: var(--st-snow); font-size: calc(var(--u) * 1.05); font-weight: 700; white-space: nowrap; }
 
@@ -98,9 +116,13 @@ body.story:not(.story-fire) #touch-use { left: auto !important; top: auto !impor
 #st-black { position: absolute; inset: 0; background: #05060a; opacity: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #e8edf5; font-family: var(--st-song); text-align: center; }
 #st-black .ttl { font-size: calc(var(--u) * 4.4); font-weight: 500; letter-spacing: 0.5em; margin-right: -0.5em; line-height: 1.3; }
 #st-black .sub { font-size: calc(var(--u) * 1.5); font-weight: 400; letter-spacing: 0.35em; margin: 0.9em -0.35em 0 0; color: #aeb9cc; }
+#st-black.white { background: #f3efe6; }
+#st-black.said .ttl { font-size: calc(var(--u) * 2); font-weight: 400; letter-spacing: 0.12em; margin: 0 6vw; line-height: 1.9; text-wrap: balance; }
 #st-black.st-named .ttl, #st-black.st-named .sub { animation: st-title 2.4s ease-out both; }
 #st-black.st-named .sub { animation-delay: 0.9s; }
 @keyframes st-title { from { opacity: 0; } to { opacity: 1; } }
+/* 收尾的整片畫面：畫布 480×270，照比例放大到蓋滿 */
+#st-vista { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; background: #05060a; }
 
 /* ---------- 文件：每一種紙 ---------- */
 #st-doc { position: absolute; inset: 0; pointer-events: auto; cursor: pointer; touch-action: pan-y; background: rgba(6, 8, 13, 0.74); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 1.1); padding: calc(var(--u) * 1); }
@@ -167,5 +189,6 @@ body.touch #st-bag { min-height: 40px; }
 body.touch #st-line { bottom: max(8px, env(safe-area-inset-bottom, 0px)); width: min(calc(var(--u) * 40), 60vw); }
 body.touch.story:not(.story-lock) #st-line { width: min(calc(var(--u) * 34), 46vw); min-height: 0; }
 body.touch #story .box button { min-height: 44px; }
+body.touch #st-pick button { min-height: 48px; min-width: 124px; justify-content: center; }
 
 @media (prefers-reduced-motion: reduce) { #st-line .more, #st-task.in, .st-panel.born, #st-doc .pp { animation-duration: 0.01s; } }

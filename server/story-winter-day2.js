@@ -55,7 +55,7 @@ module.exports = kit => {
     s.mem.take = (x, y, a) => { at(s, 'recruit', [x, y, a * 180 / Math.PI, 0]); s.shy('recruit', { r: 70, speed: 50 }); };
     become(s, ate); tally(s, 1, ate); s.panel('mate', '新兵', 9, undefined, 1);
     for (const k of Object.keys(FOLK)) at(s, k, FOLK[k]);
-    s.actors.get('cook').only = 'mate';                       // 先來的那位還在食堂裡的時候，廚房先不看
+    s.show('cook', 'mate');                                   // 先來的那位還在食堂裡的時候，廚房先不看
     for (const k of SHY) s.shy(k, { r: 62, speed: 46 });
   }
   function company(s) { place(s, FIRESIDE); s.run(oldWords(s)); s.run(whispers(s)); }
@@ -83,7 +83,7 @@ module.exports = kit => {
   function* settled(s) {
     yield () => { const p = lead(s); return !p || (!inside(s, p, 'mess') && dist(p, 54, 16.5) > 210); };
     s.hide('by:cook'); s.hide('by:medic');
-    const c = s.actors.get('cook'); if (c) c.only = null;
+    s.show('cook');
     yield () => dist(lead(s), 35.7, 36) > 270;
     at(s, 'by:medic', [35.7, 35.8, -90, P.WRITE]);
   }
@@ -262,7 +262,7 @@ module.exports = kit => {
       const cold = s.world.scene !== 'day2', L = () => lead(s);
       if (cold) {
         yield* cut(s, 0.6);
-        dress(s, 2); s.actors.get('cook').only = null;
+        dress(s, 2); s.show('cook');
         s.put('shield', KNOCK[0], 19.4, 90); s.mark(null, 'bowl', MARK.BOWL, BOWL_AT.door[0], BOWL_AT.door[1]);
         if (mate(s)) s.put('recruit', 44.6, 24.4, 90); else { at(s, 'recruit', [44.6, 27.4, 90, 0]); s.shy('recruit', { r: 74, speed: 52 }); }
         at(s, 'by:medic', [35.7, 35.8, -90, P.WRITE]);
@@ -274,7 +274,7 @@ module.exports = kit => {
       // 牆上那一位
       s.drop('talk:veteran');
       const old = s.actors.get('veteran');
-      at(s, 'by:veteran', [OLD[0], OLD[1], 0, P.SNOWED]); old.only = 'mate'; s.stand('veteran');
+      at(s, 'by:veteran', [OLD[0], OLD[1], 0, P.SNOWED]); s.show('veteran', 'mate'); s.stand('veteran');
       const settle = () => { s.hush(old.talk); at(s, 'veteran', [OLD[0], OLD[1], 0, P.SNOWED]); s.mem.still = true; };
       const still = s.run((function* () {
         yield () => !old.talk;

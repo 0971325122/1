@@ -1,6 +1,6 @@
 'use strict';
 /*
- * PIXEL ARENA V0.13 - 劇本《長冬》：第三天（清晨 day3、上午 knock、傍晚 gate）
+ * PIXEL ARENA V0.13 - 劇本《長冬》：第三天（清晨 day3、上午 knock、傍晚 gate；夜裡在 server/story-winter-end.js）
  *
  * 角色、文件、共用的小工具（kit）在 server/story-winter.js；後進來的那一位自己的部分在 server/story-winter-two.js；
  * 對打在 server/story-fight.js。對白的字都從 server/story-winter-text.js 拿，這裡寫死的只有閒聊、任務紙條和按鍵提示。
@@ -9,7 +9,7 @@
  * 匯出一個函式：把 kit 傳進來，回傳 { day3, knock, gate }（每一場一個 generator）。每一場都可以從選單直接開始（cold）。
  */
 const CFG = require('../shared/config.js');
-const { POSE: P, ITEM, MARK, ACT } = require('../shared/story.js');
+const { POSE: P, ITEM, ACT } = require('../shared/story.js');
 const TX = require('./story-winter-text.js');
 
 const T = CFG.TILE, IN = CFG.IN, ALL = IN.FIRE | IN.ALT | IN.SKILL | IN.SKILL3;
@@ -49,10 +49,8 @@ const SPILL = [[43.2, 18.5], [42.8, 15.2], [45.2, 19.6], [41.9, 16.9], [45.4, 13
 const TOOL = { g3: [ITEM.BAR, 12], g4: [ITEM.CLEAVER, 14], g5: [ITEM.STOOL, 10], g6: [ITEM.BAR, 12], g7: [ITEM.CLEAVER, 14], g8: [ITEM.STOOL, 10], cook: [ITEM.LADLE, 5] };
 const GROUPS = [['g3', 'g4'], ['g5', 'g6'], ['g7', 'g8'], ['cook']], SEVEN = Object.keys(TOOL);
 const ARMS = [ITEM.AXE, ITEM.SWORD, ITEM.SPEAR];
-// 最後坐的位子（x；長桌南邊那一排）、碗放在哪裡（y）
-const SEAT = [55, 53.4, 56.4, 52], BENCH = 17.73, BOWL = 16.95;
-// 還站著的人坐在哪裡：[離他多遠, y, 方向]
-const ROUND = [[-1.6, 16.1, 90], [1.7, 16.1, 90], [-2.2, 17.73, -90], [2.2, 17.73, -90], [0.6, 14.98, -90], [-1.1, 18.85, 90], [-3.3, 16.1, 90], [-1.4, 14.98, -90], [1.3, 18.85, 90], [2.6, 14.98, -90], [-3.9, 17.73, -90]];
+// 最後坐的位子（x；長桌南邊那一排）：先挑平常坐的那個，旁邊躺著人就換一個
+const SEAT = [56.4, 55, 53.4, 52], BENCH = 17.73;
 
 module.exports = kit => {
   const { at, clear, doors, lead, mate, cut, papers, chatter, become, tally, reap, dist, isLead, inside, up, knock, MOBS } = kit;
@@ -62,9 +60,10 @@ module.exports = kit => {
     s.settle(); s.clearProps(); clear(s); s.fresh(); doors(s, OPEN, ['block']); s.task(null);
     Object.assign(s.mem, { act: null, quiet: false, said: {}, day: 31, door: false, still: false, rolled: false, reapAt: 0 });
     s.mem.take = (x, y, a) => at(s, 'recruit', [x, y, a * 180 / Math.PI, P.COWER]);
-    become(s, 5); tally(s, 3, 5); s.panel('mate', '新兵', 31, undefined, 1);
+    become(s, 5); tally(s, 3, 5); s.mem.list = ['medic', 'g1', 'g2']; s.panel('mate', '新兵', 31, undefined, 1);
     for (const k of Object.keys(table)) at(s, k, table[k]);
   }
+  kit.dress = dress;                                          // 夜裡那一場從選單直接開始的時候也用
   const tracks = s => s.emit(null, 'trail', [22.9, 31.6, 24.2, 30.4, 27.4, 26.6, 30.6, 22.4, 32.5, 19.6, 32.8, 18.4].map(v => Math.round(v * T)));
   function around(s) {
     papers(s); chatter(s, {}, 3);
@@ -355,13 +354,9 @@ module.exports = kit => {
       const room = (x, y) => Math.min.apply(null, lying.map(q => Math.hypot(q[0] - x, q[1] - y)));
       const x = SEAT.slice().sort((m, n) => Math.min(3, room(n, BENCH)) - Math.min(3, room(m, BENCH)))[0];
       yield* s.walk('shield', x, 18.4, 46);
-      yield* s.slide('shield', x, BENCH, 0.5); s.look('shield', -90); s.pose('shield', P.SIT); s.camera('lead', x, 16.6);
+      yield* s.slide('shield', x, BENCH, 0.5); s.look('shield', -90); s.pose('shield', P.SIT); s.camera('lead', x, 16.4);
       yield 2.2;
       s.black('lead', 1, 0.7); yield 1.2;
-      const free = ROUND.filter(q => x + q[0] > 50.9 && x + q[0] < 57.2 && room(x + q[0], q[1]) > 1.4);
-      POSTS.filter(([k]) => up(s, k)).forEach(([k], i) => { const q = free[i]; if (!q) { s.hide(k); return; } s.stand(k); s.item(k, 0); at(s, k, [x + q[0], q[1], q[2], P.SIT]); });
-      s.mark('lead', 'soup', MARK.BOWL, x, BOWL); yield 0.5;
-      s.black('lead', 0, 1.6); yield 5.6;
     }
   };
 

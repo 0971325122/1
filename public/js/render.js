@@ -793,7 +793,7 @@
 
   function drawPlayer(e, v, now) {
     var x = Math.round(e.x), y = Math.round(e.y), fl = e.fl;
-    var ST = PA.Story && PA.Story.on ? PA.Story : null, stp = ST ? ST.posed(e.id) : 0, low = !!stp && (stp === SPOSE.SIT || stp === SPOSE.EAT || stp === SPOSE.DRINK || stp === SPOSE.GROUND), bare = !!ST && (!(ST.sy && ST.sy.ar) || low || stp === SPOSE.KNEEL);      // 劇本（V0.13）：沒有要打、或蹲著坐著的時候，武器不拿在手上
+    var ST = PA.Story && PA.Story.on ? PA.Story : null, stp = ST ? ST.posed(e.id) : 0, low = !!stp && (stp === SPOSE.SIT || stp === SPOSE.EAT || stp === SPOSE.DRINK || stp === SPOSE.GROUND || stp === SPOSE.GULP), bare = !!ST && (!(ST.sy && ST.sy.ar) || low || stp === SPOSE.KNEEL);      // 劇本（V0.13）：沒有要打、或蹲著坐著的時候，武器不拿在手上
     if (ST && charOf(e).look.cast) { ST.actor(g, e, v, now, function (wx, wy) { drawWeapon(e, v, now, wx, wy); }); return; }      // 劇本裡的人：姿勢很多，自己一套圖
     if (e.act === ACT.BAT) { if (charOf(e).flight && charOf(e).flight.burstRadius > 0) drawWings(e, now); else drawBat(e, now); return; }      // V0.9.4：落地會炸開的飛行（夜翼君臨）是一片大紅翼
     var bossCk = null;
@@ -841,6 +841,7 @@
     if (cbits & 4) { pose = 0; ox += Math.round(Math.cos(e.aim) * 1.5); oy += Math.round(Math.sin(e.aim) * 1.5) + (Math.floor(now * 9) & 1); }      // 進食：整個人往前趴下去，一口一口咬
     if (ST && (stp === SPOSE.KNEEL || stp === SPOSE.EAT || stp === SPOSE.DRINK)) { pose = 0; ox += Math.round(Math.cos(e.aim) * 1.5); oy += Math.round(Math.sin(e.aim) * 1.5) + (stp === SPOSE.KNEEL || (now % 1.3) < 0.7 ? Math.floor(now * 9) & 1 : 0); }      // 劇本（V0.13）：蹲在那裡、坐著吃東西，身體微微地動
     if (low) pose = 0;
+    if (ST && stp === SPOSE.GULP) { ox -= Math.round(Math.cos(e.aim) * 1.5); oy -= Math.round(Math.sin(e.aim) * 1.5); }      // 仰頭喝：身體往後靠
     if (ST) { k = ST.nudge(e.id, now); ox += Math.round(Math.cos(e.aim) * k); oy += Math.round(Math.sin(e.aim) * k); }      // 敲門、撞門：整個人往前一頓
     if (act === ACT.OPENING) {                             // 開幕（V0.8.1）：整個人壓在對方身上，每砍一刀往前一頓
       var ot = now - v.punchT, ok2 = ot >= 0 && ot < 0.16 ? 1 - ot / 0.16 : 0;
@@ -997,6 +998,7 @@
     }
     else g.drawImage(sheet, pose * cell, dir * cell, cell, cell, x - half + ox, y - half + oy, cell, cell);
     if (!behind && rise >= 1 && !bare) drawWeapon(e, v, now, x + ox, y + oy - up);
+    if (ST && stp === SPOSE.GULP) ST.hands(g, e, x + ox, y + oy, half);      // 劇本：兩隻手捧著的碗
     g.globalAlpha = 1;
     if (ch.knight && PA.Gilded) PA.Gilded.over(g, e, v, now, x + ox, y + oy, ch, pose, dir);
     if (ch.rider && WH) WH.over(g, e, v, now, x + ox, y + oy, ch, pose, dir);      // 無頭騎士（V0.11）：頸部斷口、鬃毛、尾巴會動的藍火

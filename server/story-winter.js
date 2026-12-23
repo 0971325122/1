@@ -6,9 +6,9 @@
  * 這個檔案裡寫死的句子只有白天的閒聊、路過聽到的話、任務紙條和按鍵提示。
  * 座標一律是「格」，方向是度數（0 = 右、90 = 下、180 = 左、-90 = 上）。
  *
- * 這個檔案是共用的小工具和第一天到醒來；第二天、第三天在 server/story-winter-day2.js、server/story-winter-day3.js。
+ * 這個檔案是共用的小工具和第一天到醒來；第二天、第三天、收尾在 server/story-winter-day2.js、story-winter-day3.js、story-winter-end.js。
  * 兩個人玩的時候，後進來的那一位自己的那幾段在 server/story-winter-two.js。
- * 要接後面的部分：在 shared/story.js 的 scenes 加一筆、在 SCENES 加一個同名的 generator、在 ORDER 加上去，照順序就會接著演。
+ * 要多一場：在 shared/story.js 的 scenes 加一筆、在 SCENES 加一個同名的 generator、在 ORDER 加上去，照順序就會接著演。
  */
 const fs = require('fs');
 const path = require('path');
@@ -37,6 +37,8 @@ const MOBS = [];
 for (let i = 0; i < 24; i++) { const k = 'mob' + i; MOBS.push(k); cast[k] = { name: '敵人', char: 'st_raider' + (i % 3 + 1), only: 'lead', melt: true }; }
 // 同一個人在先來的那一位眼裡站在別的地方時，用另外一位演員
 for (const k of ['commander', 'veteran', 'recruit', 'cook', 'medic', 'g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8']) cast['by:' + k] = { name: cast[k].name, char: cast[k].char, only: 'lead' };
+// 從山下來的隊伍（兩種樣子）
+for (let i = 0; i < 7; i++) cast['relief' + i] = { name: '援軍', char: 'st_relief' + (i % 2 + 1) };
 const roles = { lead: 'shield', mate: 'recruit' };         // 先進來的人演誰、後進來的人演誰
 const roleOf = { shield: 'lead', recruit: 'mate' };
 const GUARDS = ['g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8'];
@@ -585,6 +587,7 @@ function tally(s, k, ate) {
 function reap(s, key, look, by) {
   const p = s.body(key), ang = by ? Math.atan2(p.y - by.y, p.x - by.x) : p.aim;
   s.lay('lead', look, p.x, p.y, ang); s.lay('mate', key, p.x, p.y, ang); s.sfx(null, 'drop', p.x / T, p.y / T);
+  if (s.mem.list) s.mem.list.push(key);                                                               // 倒下的順序（dress 先填好之前的）
   const wait = Math.max(0, (s.mem.reapAt || 0) + 0.45 - s.clock); s.mem.reapAt = s.clock + wait;      // 一下打倒兩個：數字一個一個跳
   s.run((function* () {
     if (wait) yield wait;
@@ -600,17 +603,11 @@ const kit = {
 };
 // 單機版沒有打包這個檔案（只有一個人，用不到）
 const two = kit.two = fs.existsSync(path.join(__dirname, 'story-winter-two.js')) ? require('./story-winter-two.js')(kit) : null;
-Object.assign(SCENES, require('./story-winter-day2.js')(kit), require('./story-winter-day3.js')(kit));
+Object.assign(SCENES, require('./story-winter-day2.js')(kit), require('./story-winter-day3.js')(kit), require('./story-winter-end.js')(kit));
 
-const ORDER = ['morning', 'chores', 'patrol', 'supper', 'night', 'wake', 'day2', 'wall', 'watch', 'late', 'day3', 'knock', 'gate'];
-function* main(s) {
-  // 從選單接著玩：直接從那一場開始；白天的雜事接在早晨後面，不單獨列出來
-  const order = ORDER;
-  for (let i = Math.max(0, order.indexOf(s.at)); i < order.length; i++) yield* SCENES[order[i]](s);
-  s.black(null, 1, 2.4); s.hold(); s.set(null, { hush: true });
-  yield 3.4;
-  s.set(null, { end: ['done', '長冬', '後面還沒有寫完。'], panel: null });
-}
+const ORDER = ['morning', 'chores', 'patrol', 'supper', 'night', 'wake', 'day2', 'wall', 'watch', 'late', 'day3', 'knock', 'gate', 'bowl'];
+// 從選單接著玩：直接從那一場開始；白天的雜事接在早晨後面，不單獨列出來。最後一場自己收尾（每個人各演各的）
+function* main(s) { for (let i = Math.max(0, ORDER.indexOf(s.at)); i < ORDER.length; i++) yield* SCENES[ORDER[i]](s); }
 
 module.exports = {
   id: 'winter', scenes, cast, roles, roleOf, main,
@@ -618,13 +615,14 @@ module.exports = {
   waitAt: [32.8, 18.2],
   // 每次從頭（或從某一場）開始之前
   setup(s) {
-    s.world.scene = 'wait'; s.mem = {}; s.clearProps(); clear(s); s.fresh(); s.set(null, { panel: null, end: null, tasks: null, down: false });
+    s.world.scene = 'wait'; s.mem = {}; s.clearProps(); clear(s); s.fresh(); s.set(null, { panel: null, kills: null, end: null, tasks: null, down: false, spent: false });
     for (const p of s.people()) { const c = cast[roles[p.sy.role]].char; if (p.chr.id !== c) s.turn(roles[p.sy.role], c); p.regen = null; p.hp = p.maxHp; if (!p.alive) { p.alive = true; p.respawnAt = 0; } }
   },
-  // 第二個人中途離開：演員從他站的地方接著演
+  // 第二個人中途離開：演員從他站的地方接著演。收尾的時候兩個人都可能走
   takeOver(s, p) {
-    const x = p.x / T, y = p.y / T, a = p.aim, pose = p.sy.pose;
+    const x = p.x / T, y = p.y / T, a = p.aim, pose = p.sy.pose, first = isLead(p);
     p.sy = null;
+    if (first) { if (s.mem.stand) s.mem.stand(x, y, a); return; }
     if (s.mem.act) return;                                  // 醒來之後的那一段不用補人
     if (s.mem.take) { s.mem.take(x, y, a, pose); return; }  // 第二天起：那一場自己決定
     const n = s.actor('recruit', x, y); n.p.aim = n.want = a; s.pose('recruit', s.world.scene === 'supper' ? P.EAT : (s.world.scene === 'chores' ? 0 : pose));

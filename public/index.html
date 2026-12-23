@@ -221,6 +221,10 @@
         <label class="set"><span>音量</span><input type="range" min="0" max="1" step="0.05" data-key="volume" data-type="number"></label>
         <label class="set"><span>顯示玩家暱稱</span><input type="checkbox" data-key="showNames"></label>
         <label class="set"><span>整數倍放大（像素最銳利）</span><input type="checkbox" data-key="pixelPerfect"></label>
+        <div class="set-group">劇本</div>
+        <label class="set"><span>結尾過場</span>
+          <select data-key="ending"><option value="full">完整</option><option value="mild">溫和</option></select></label>
+        <div class="set-note">溫和：適合不想被嚇到的人</div>
         <div class="set-group">操作方式（手機觸控）</div>
         <label class="set"><span>操作方式</span>
           <select data-key="controls"><option value="auto">自動判斷</option><option value="touch">觸控按鈕</option><option value="mouse">鍵盤滑鼠</option></select></label>
@@ -276,6 +280,7 @@
   <script src="js/allure.js"></script>
   <script src="js/bossview.js"></script>
   <script src="js/frontier.js"></script>
+  <script src="js/vista.js"></script>
   <script src="js/story.js"></script>
   <script src="js/render.js"></script>
   <script src="js/game.js"></script>

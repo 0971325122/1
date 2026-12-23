@@ -14,7 +14,7 @@
     winter: {
       id: 'winter', name: '長冬', en: 'The Long Winter', map: 'pass',
       blurb: '大雪封山，北境的關隘裡，一小隊守軍等著冬天過去。',
-      note: '可以一個人玩，也可以兩個人一起：先進去的是盾衛，後進去的是新兵。目前可以玩到第三天，結局還沒寫完。',
+      note: '可以一個人玩，也可以兩個人一起：先進去的是盾衛，後進去的是新兵。',
       scenes: [
         { id: 'morning', name: '第一天早晨' },
         { id: 'patrol', name: '巡牆' },
@@ -27,21 +27,25 @@
         { id: 'late', name: '第二天深夜' },
         { id: 'day3', name: '第三天清晨' },
         { id: 'knock', name: '第三天上午' },
-        { id: 'gate', name: '第三天傍晚' }
+        { id: 'gate', name: '第三天傍晚' },
+        { id: 'bowl', name: '第三天夜裡' }
       ]
     }
   };
   var POSE = {
     NONE: 0, SIT: 1, EAT: 2, CARRY: 3, SHOVEL: 4, LIE: 5, KNEEL: 6, WARM: 7,
     POUR: 8, STIR: 9, CUP: 10, HANDS: 11, WRITE: 12, HIT: 13, DRINK: 14,
-    SNOWED: 15, CLIMB: 16, PUSH: 17, COWER: 18, READ: 19, GROUND: 20
+    SNOWED: 15, CLIMB: 16, PUSH: 17, COWER: 18, READ: 19, GROUND: 20,
+    TOAST: 21, CHEER: 22, GULP: 23
   };
   var ITEM = {
     NONE: 0, SWORD: 1, SPEAR: 2, AXE: 3, CLEAVER: 4, LADLE: 5, STOOL: 6, BAR: 7,
-    PACK: 8, PLANK: 9, BOWL: 10, BOOK: 11, JERKY: 12
+    PACK: 8, PLANK: 9, BOWL: 10, BOOK: 11, JERKY: 12, MUG: 13
   };
-  var MARK = { BOWL: 1, DENT: 2, BOOK: 3, SCRAPE: 4, BLOOD: 5, TABLE: 6, STOOL: 7, PLANKS: 8 };
+  var MARK = { BOWL: 1, DENT: 2, BOOK: 3, SCRAPE: 4, BLOOD: 5, TABLE: 6, STOOL: 7, PLANKS: 8, EMPTY: 9, GEAR: 10 };
   var ACT = { STRIKE: 1, KNOCK: 2, SHOVE: 3 };
+  // 結尾過場的選項：每個人各用自己的（存在瀏覽器的設定 ending，大廳和設定視窗都改得到；進場後送給伺服器）。第一個是預設
+  var CLOSING = { name: '結尾過場', list: [['full', '完整'], ['mild', '溫和']], note: '溫和：適合不想被嚇到的人' };
   var ORDER = ['winter'];
-  return { SCRIPTS: SCRIPTS, ORDER: ORDER, POSE: POSE, ITEM: ITEM, MARK: MARK, ACT: ACT, get: function (id) { return SCRIPTS.hasOwnProperty(id) ? SCRIPTS[id] : null; } };
+  return { SCRIPTS: SCRIPTS, ORDER: ORDER, POSE: POSE, ITEM: ITEM, MARK: MARK, ACT: ACT, CLOSING: CLOSING, get: function (id) { return SCRIPTS.hasOwnProperty(id) ? SCRIPTS[id] : null; } };
 });

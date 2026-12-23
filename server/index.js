@@ -363,6 +363,7 @@ io.on('connection', (socket) => {
     const p = r.addPlayer(socket, name, { loadout, pid: ident ? ident.id : null, rk });
     if (!p) { cb({ ok: false, error: '房間滿了，請再試一次' }); return; }
     room = r; player = p;
+    if (r.story) r.story.onMessage(p, ['ending', data.story && data.story.ending]);      // V0.13：結尾過場的設定，每個人各自一份（之後改了再送一次）
     if (store.enabled && ident) {
       try { store.touchName(ident.id, name); if (Number.isInteger(data.slot)) store.useLoadout(ident.id, data.slot); } catch (e) { /* 不影響加入 */ }
     }

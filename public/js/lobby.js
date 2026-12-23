@@ -1029,7 +1029,7 @@
   function storyFields(root) {
     var D = PA.STORY, U = PA.Story.setup, s = D.get(S.script), g = PA.Story.progress(s.id), two = storySeats() === 2, f;
     f = storyRow('劇本', 'lobby-scripts', D.ORDER.map(function (id) { return [id, D.get(id).name]; }), S.script, function (id) { S.script = id; U.at = ''; });
-    add(f, add(h('div', 'lb-info'), h('div', null, s.blurb), h('div', 'lb-facts', s.note))); add(root, f);
+    add(f, add(h('div', 'lb-info'), h('div', null, s.blurb), h('div', 'lb-facts', s.note), g.whole ? h('div', 'lb-facts', '已完成') : null)); add(root, f);
 
     if (!PA.SOLO) {
       f = storyRow('人數', 'lobby-seats', [[1, '一個人'], [2, '兩個人']], U.seats, function (n) { U.seats = n; });
@@ -1048,6 +1048,8 @@
       f = storyRow('從哪裡開始', 'lobby-scenes', [['', '從頭開始']].concat(seen), U.at, function (id) { U.at = id; });
       add(f, h('div', 'lb-info', '玩到過的地方都可以接著玩，找到的文件會帶著。從頭開始的話，文件要重新找。' + (two ? '兩個人玩的時候，從先進去的那一位選的地方開始。' : ''))); add(root, f);
     }
+    var C = D.CLOSING; f = storyRow(C.name, 'lobby-closing', C.list, PA.Settings.data.ending, function (v) { PA.Settings.set('ending', v); });
+    add(f, h('div', 'lb-info', C.note)); add(root, f);
   }
   // Boss 模式（V0.10）打哪一隻：'' = 每一場隨機
   function setBoss(id) {
@@ -1622,6 +1624,8 @@
           else refreshPanes();
         });
       }
+      // 在設定視窗改了「結尾過場」（V0.13）：劇本的選項跟著變
+      if (PA.Settings && PA.Settings.on) PA.Settings.on(function (key) { if (key === 'ending' && S.tab === 'play' && isStory()) renderPlay(); });
       S.netKey = N ? N.status + '|' + N.db : '';
       if (N && N.profile) onProfile(N.profile);
       showTab('play');

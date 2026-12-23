@@ -56,5 +56,14 @@ module.exports = {
   gate0: { who: "commander", text: "別讓他們過來！" },
   after0: { who: "commander", text: "守住了。" },
   journal: "對外一律說援軍已過河。老兵問是哪條河，我答不出來。",
-  journalLast: "軍醫上個月就病死了，藥是誰在發？"
+  journalLast: "軍醫上個月就病死了，藥是誰在發？",
+  choice0: "喝完，走吧",
+  choice1: "看看四周",
+  urge0: { who: "cook", text: "發什麼呆，湯要涼了。" },
+  urge1: { who: "recruit", text: "支援都到了，走啊，外面太陽好大。" },
+  urge2: { who: "veteran", text: "別看了，沒什麼好看的。" },
+  urge3: { who: "medic", text: "喝了去睡。" },
+  sure: "真的要看？",
+  firstWords: "是我。把盾放下。",
+  epilogue: "三天後，傳說中的冰心食人魔離開了那座山。"
 };

@@ -501,6 +501,30 @@
     },
     chew: function (d) { [0, 0.3, 0.62].forEach(function (at) { noise(d, { dur: 0.07, f0: 900 + Math.random() * 500, f1: 500, type: 'bandpass', q: 1.8, vol: 0.34 }, at); noise(d, { dur: 0.05, f0: 1700, f1: 1100, type: 'bandpass', q: 2.4, vol: 0.18 }, at + 0.07); }); },      // 嚼很硬的東西
     hush: function (d) { noise(d, { dur: 0.42, f0: 3600, f1: 4300, type: 'bandpass', q: 1.1, vol: 0.24, attack: 0.07 }); },      // 噓
+    // 有人笑了：一聲一聲往下掉、越來越小，後面跟著換氣
+    laugh: function (d) {
+      var f = ctx.createBiquadFilter(), n = 4 + (Math.random() * 4 | 0), b = 150 + Math.random() * 120, at = 0, i; f.type = 'bandpass'; f.frequency.value = 780; f.Q.value = 0.9; f.connect(d);
+      for (i = 0; i < n; i++) { var k = 1 - i / n * 0.6; tone(f, { dur: 0.1, f0: b * (1.18 - i * 0.045), f1: b * (0.86 - i * 0.03), wave: 'sawtooth', vol: 0.3 * k, attack: 0.014 }, at); noise(f, { dur: 0.08, f0: 1500, f1: 900, type: 'bandpass', q: 0.8, vol: 0.2 * k, attack: 0.012 }, at); at += 0.125 + Math.random() * 0.03; }
+      noise(d, { dur: 0.2, f0: 1200, f1: 1900, type: 'bandpass', q: 1.2, vol: 0.05, attack: 0.08 }, at + 0.05);
+    },
+    clink: function (d) { [0, 0.045 + Math.random() * 0.03].forEach(function (at) { var f = 330 + Math.random() * 130; tone(d, { dur: 0.09, f0: f, f1: f * 0.7, wave: 'triangle', vol: 0.4 }, at); clickAt(d, at, f * 4.6, 4, 0.32); }); noise(d, { dur: 0.1, f0: 1500, f1: 700, vol: 0.08, attack: 0.02 }, 0.06); },      // 兩個木杯碰在一起
+    // 一桌人一起喊了一聲，杯子跟著碰
+    cheer: function (d) {
+      var f = ctx.createBiquadFilter(), i; f.type = 'bandpass'; f.frequency.setValueAtTime(560, ctx.currentTime); f.frequency.linearRampToValueAtTime(980, ctx.currentTime + 0.35); f.Q.value = 0.7; f.connect(d);
+      for (i = 0; i < 8; i++) { var b = 118 + Math.random() * 150; tone(f, { dur: 0.5 + Math.random() * 0.35, f0: b * 0.86, f1: b * (1.06 + Math.random() * 0.1), wave: 'sawtooth', vol: 0.2, attack: 0.07 }, Math.random() * 0.12); }
+      noise(f, { dur: 0.6, f0: 900, f1: 1300, type: 'bandpass', q: 0.7, vol: 0.2, attack: 0.09 });
+      for (i = 0; i < 6; i++) { var at = 0.2 + Math.random() * 0.4, p = 320 + Math.random() * 180; tone(d, { dur: 0.08, f0: p, f1: p * 0.7, wave: 'triangle', vol: 0.2 }, at); clickAt(d, at, p * 4.6, 4, 0.16); }
+    },
+    // 很近的一口氣，喉嚨裡跟著低低的震動；一秒整就停
+    breath: function (d) {
+      var t = ctx.currentTime, g = ctx.createGain(), osc = ctx.createOscillator(), sub = ctx.createOscillator(), lp = ctx.createBiquadFilter(), am = ctx.createGain(), lfo = ctx.createOscillator(), dep = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.78, t + 0.05); g.gain.setValueAtTime(0.78, t + 0.93); g.gain.linearRampToValueAtTime(0.0001, t + 1); g.connect(d);
+      noise(g, { dur: 1.3, f0: 1500, f1: 420, type: 'bandpass', q: 0.6, vol: 0.75, attack: 0.06 }); noise(g, { dur: 1.2, f0: 420, f1: 190, vol: 0.6, attack: 0.08 });
+      osc.type = 'sawtooth'; osc.frequency.setValueAtTime(66, t); osc.frequency.linearRampToValueAtTime(47, t + 1); sub.type = 'sawtooth'; sub.frequency.setValueAtTime(99.5, t); sub.frequency.linearRampToValueAtTime(68, t + 1);
+      lp.type = 'lowpass'; lp.frequency.setValueAtTime(420, t); lp.frequency.linearRampToValueAtTime(760, t + 0.4); lp.frequency.linearRampToValueAtTime(360, t + 1); lp.Q.value = 1.2;
+      am.gain.value = 0.42; lfo.type = 'triangle'; lfo.frequency.setValueAtTime(27, t); lfo.frequency.linearRampToValueAtTime(19, t + 1); dep.gain.value = 0.3; lfo.connect(dep); dep.connect(am.gain);
+      osc.connect(lp); sub.connect(lp); lp.connect(am); am.connect(g); [osc, sub, lfo].forEach(function (o) { o.start(t); o.stop(t + 1.02); });
+    },
     paper: function (d) { noise(d, { dur: 0.12, f0: 3600, f1: 5200, type: 'bandpass', q: 1.1, vol: 0.26, attack: 0.03 }); noise(d, { dur: 0.1, f0: 2500, f1: 3900, type: 'bandpass', q: 1.4, vol: 0.18, attack: 0.02 }, 0.1); }
   };
 

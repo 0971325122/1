@@ -425,7 +425,7 @@
     },
     reload: function () { if (Net.joined && online()) socket.emit('r'); },
     use: function () { if (Net.joined && online()) socket.emit('u'); },
-    sendStory: function (d) { if (Net.joined && online()) socket.emit('y', d); },          // 劇本（V0.13）：['next', 第幾句]、['close']、['alone']
+    sendStory: function (d) { if (Net.joined && online()) socket.emit('y', d); },          // 劇本（V0.13）：['next', 第幾句]、['close']、['alone']、['pick', 第幾次問, 第幾個]、['ending', 'full' | 'mild']
 
     // 每個固定步長呼叫一次：送出輸入，並立刻在本機預測移動（規則和伺服器的 modsOf / stepPlayer 一樣）
     // dist：準心離自己多遠（像素）。全員——處刑！的落點用，其他時候伺服器不看。

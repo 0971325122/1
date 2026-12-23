@@ -2,7 +2,7 @@
 /*
  * PIXEL ARENA - 劇本模式（V0.13）的測試：第二天起
  *
- * 直接在這個行程裡開房間，用假玩家（test/story-player.js）去玩；第一天到醒來、連線、打包檔在 test/v13-story.js。
+ * 直接在這個行程裡開房間，用假玩家（test/story-player.js）去玩；第一天到醒來、連線、打包檔在 test/v13-story.js，第三天夜裡到收尾在 test/v13-story-end.js。
  * 演到某一刻誰該看到什麼，只寫在本機的 docs/private/ 的對照表（不進 git），這個檔案不寫劇情；沒有那份資料的電腦會略過要比對的項目。
  *
  *   執行： npm run test:story2
@@ -21,11 +21,11 @@ const T = CFG.TILE, TICK = CFG.TICK_RATE, J = JSON.stringify;
 const wantFile = TEXT.local('劇本-長冬-測試對照表.json'), ALL = wantFile && JSON.parse(fs.readFileSync(wantFile, 'utf8')), W = ALL && ALL.days;
 const testIf = (name, fn) => (W ? test(name, fn) : skip(name, '這台電腦沒有 docs/private/ 的資料'));
 const DEF = SCRIPTS.winter;
-const ended = v => v.sy && v.sy.nd;
+const ended = v => v.sy && (v.sy.nd || v.sy.sc === 'bowl');      // 第三天演完了：夜裡那一場在 test/v13-story-end.js
 const pn = v => (v.sy && v.sy.pn ? v.sy.pn.slice(0, 4) : null), last = v => v.panels[v.panels.length - 1].pn.slice(0, 4);
 const same = (a, b) => J(a) === J(b);
 const say = k => (typeof TX[k] === 'string' ? TX[k] : TX[k].text);
-const LATER = DEF.scenes.slice(DEF.scenes.indexOf('day2'));
+const LATER = DEF.scenes.slice(DEF.scenes.indexOf('day2'), DEF.scenes.indexOf('bowl'));
 // 直接玩到某一場、可以走動了
 function open(seats, at) { const g = start(seats, at); until(g, () => g.a.sy.sc === at && !g.a.sy.lk, 60, at + ' 開始'); return g; }
 const actor = (g, k) => g.st.actors.get(k), up = (g, k) => { const a = actor(g, k); return !!a && a.p.alive; };
@@ -245,11 +245,11 @@ function goTo(g, v, x, y, sec) { until(g, () => Math.hypot(v.p.x - x, v.p.y - y)
     for (const at of [6, 22, 33, 41]) play('另一位第 ' + at + ' 秒離開', 2, (g, n, t) => { if (t > at && g.v.length > 1) { g.room.removePlayer(g.b.sock.id); g.v.pop(); } });
     return out.join('、') + ' 秒';
   });
-  await testIf('結尾：姿勢、多出來的東西、聲音都照對照表；另一位那邊沒有', () => {
-    const g = open(2, 'gate'); let sat = 0, n = 0; g.a.skills = true;
-    until(g, () => ended(g.a), 400, '演完', () => { if ((g.a.sy.mk || []).some(m => m[0] === W.ending.mark)) { n++; if (g.a.p.sy.pose === W.ending.pose) sat++; assert(g.a.sy.hu, '聲音'); assert(!(g.b.sy.mk || []).some(m => m[0] === W.ending.mark), '另一位也看到了'); } });
-    assert(n > TICK * 3 && sat === n, n + '、' + sat); assert(g.a.lines[g.a.lines.length - 1][4] === say('after0'), J(g.a.lines[g.a.lines.length - 1]));
-    return (n / TICK).toFixed(1) + ' 秒';
+  await testIf('這一天的最後：安靜下來、坐好、說完最後一句，接著就是夜裡那一場', () => {
+    const g = open(2, 'gate'); let sat = 0; g.a.skills = true;
+    until(g, () => ended(g.a) && ended(g.b), 400, '演完', () => { if (g.a.sy.sc === 'gate' && g.a.p.sy.pose === ALL.bowl.pose) { sat++; assert(g.a.sy.hu, '聲音'); } });
+    assert(sat > TICK * 2 && g.a.sy.sc === 'bowl' && !g.a.sy.nd, sat + '、' + g.a.sy.sc); assert(g.a.lines[g.a.lines.length - 1][4] === say('after0'), J(g.a.lines[g.a.lines.length - 1]));
+    return (sat / TICK).toFixed(1) + ' 秒';
   });
   await testIf('文件：這一天多了一份，字和原文一樣', () => {
     const g = open(1, 'knock'); g.a.idle = true; const o = g.st.props.get('journal'); g.st.debug(g.a.p, { put: [o.x, o.y + 1] }); wait(g, 0.2); o.use(g.a.p); wait(g, 0.15);

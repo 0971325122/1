@@ -5,8 +5,9 @@
  * 直接在這個行程裡開房間（server/room.js），看著伺服器送給自己的那一份 sy，照任務、箭頭、提示、對手去做，把整段劇本玩完。
  * 不看劇本的程式裡記了什麼：真的玩家看不到的東西，這裡也不用（對手和其他人的位置例外，那是畫面上看得到的）。
  *
- *   start(幾個人, 從哪一場, { story, room }) → { room, v: [View, …], a: 先進來的, b: 後進來的, st: room.story }
+ *   start(幾個人, 從哪一場, { story, room, ending: ['full' | 'mild', …] 每個人的結尾過場 }) → { room, v: [View, …], a: 先進來的, b: 後進來的, st: room.story }
  *   until(g, 條件, 最多幾秒, 說明, 每一格要做的事)、wait(g, 幾秒)、tick(g)；View.idle = true = 站著什麼都不做
+ *   要他選一個的時候選 View.want（第幾個，預設 0；null = 不選）；還是灰的就等，hasty = true = 灰的也一直點
  */
 const CFG = require('../shared/config.js');
 const { Room } = require('../server/room.js');
@@ -21,6 +22,7 @@ class View {
     this.room = room; this.name = name; this.sy = null; this.seq = 0;
     this.lines = []; this.panels = []; this.tasks = []; this.scenes = []; this.ev = []; this.other = []; this.fulls = this.packs = 0; this.ro = null; this.docs = [];
     this.blacks = []; this.used = {}; this.path = null; this.pi = 0; this.tx = 0; this.ty = 0; this.at = 0; this.idle = false; this.skip = true; this.skills = false; this.rows = [];
+    this.want = 0; this.hasty = false; this.offers = []; this.picks = []; this.kills = []; this.shows = []; this.notes = [];
     const me = this;
     this.sock = { id: 'sock-' + name + (o && o.tag || ''), emit(k, m) { if (k === 's') me.got(m); } };
     this.p = room.addPlayer(this.sock, name, Object.assign({ rk: 'rk-' + name, loadout: EMPTY }, o || {}));
@@ -37,6 +39,10 @@ class View {
       if (s.tk && J(s.tk) !== J(o.tk)) this.tasks.push(s.tk);
       if (s.dc && J(s.dc) !== J(o.dc)) this.docs.push(s.dc);
       if (s.bg && J(s.bg) !== J(o.bg)) this.blacks.push({ bg: s.bg, t: this.room.story.clock });
+      if (s.op && J(s.op) !== J(o.op)) this.offers.push({ op: s.op, t: this.room.story.clock });
+      if (s.kl && J(s.kl) !== J(o.kl)) this.kills.push({ kl: s.kl, t: this.room.story.clock });
+      if (s.vs !== o.vs) this.shows.push({ vs: s.vs || 0, t: this.room.story.clock });
+      if (s.nt && s.nt !== o.nt) this.notes.push(s.nt);
     }
     if (m.e) for (const e of m.e) (e[0] === 'sy' ? this.ev : this.other).push(e[0] === 'sy' ? Object.assign(e.slice(), { t: this.room.story.clock, hu: this.sy && this.sy.hu }) : e);
   }
@@ -64,6 +70,8 @@ class View {
   act() {
     const s = this.sy, room = this.room, tick = room.tick, p = this.p, press = () => { if (tick % 20 === 0) room.onUse(p); this.input(0); };
     if (!s || this.idle) { this.input(0); return; }
+    const pick = s.op && this.want !== null ? s.op[2][this.want] : null;
+    if (pick && tick % 15 === 0 && (!pick[1] || this.hasty)) { this.picks.push({ q: s.op[1], text: pick[0], grey: pick[1], t: room.story.clock }); room.story.onMessage(p, ['pick', s.op[0], this.want]); this.input(0); return; }
     if ((this.skip && s.ln && s.lk) || s.dc || s.as) { press(); return; }
     if (s.lk || s.wk) { this.input(0); return; }
     const pr = this.spots(), hit = pr.find(q => Math.hypot(q[1] - p.x, q[2] - p.y) <= q[3] - 2);
@@ -89,6 +97,7 @@ function mk(seats, at, o) { return new Room('t', Object.assign({ mode: 'story', 
 function start(seats, at, o) {
   const room = mk(seats, at, o), v = [new View(room, '甲')];
   if (seats > 1) v.push(new View(room, '乙'));
+  v.forEach((q, i) => { if (o && o.ending && o.ending[i]) room.story.onMessage(q.p, ['ending', o.ending[i]]); });
   room.step(); room.broadcast();
   return { room, v, a: v[0], b: v[1], st: room.story };
 }

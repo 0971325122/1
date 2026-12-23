@@ -1925,7 +1925,8 @@
     }
     updateCamera(dt, me);
     FX.view(cam);
-    if (me) Audio.setEar(me.x, me.y); else Audio.setEar(cam.x + View.w / 2, cam.y + View.h / 2);
+    var ear = drama() ? ST.ear() : me;
+    if (ear) Audio.setEar(ear.x, ear.y); else Audio.setEar(cam.x + View.w / 2, cam.y + View.h / 2);
 
     state.now = t; state.supplies = Net.joined ? Net.supplies : 0x7fffffff; state.me = Net.joined ? Net.me : null;
     state.items = Net.joined ? (Net.items || EMPTY) : EMPTY;
@@ -2089,6 +2090,7 @@
       Audio.play('dry');
     }
     Input.on('weapon', function (i) {
+      if (drama()) { ST.number(i); return; }            // 劇本（V0.13）：數字鍵 = 選一個
       var l = slotList();
       if (i >= l.length) return;
       if (!Net.weaponOpen(l[i])) { if (l[i] !== Net.weapon) lockedTip(l[i]); return; }

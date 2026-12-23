@@ -184,6 +184,29 @@
   function logEnd(g, x, y, r) { disc(g, C.out, x, y, r + 1); disc(g, C.tim[2], x, y, r); disc(g, C.straw[2], x, y, r - 1); B(g, C.tim[2], x, y, 1, 1); }
   function crate(g, o, snow) { shadow(g, o.x, o.y, o.w, o.h); box(g, o.x, o.y, o.w, o.h, [C.tim[1], C.tim[2], C.tim[3]]); B(g, C.tim[1], o.x + 3, o.y + 2, 1, o.h - 4); B(g, C.tim[1], o.x + o.w - 4, o.y + 2, 1, o.h - 4); B(g, C.iron[2], o.x + 1, o.y + 1, 2, 2); B(g, C.iron[2], o.x + o.w - 3, o.y + 1, 2, 2); if (snow) cap(g, o.x + 1, o.y + 1, o.w - 2, 5 + (o.v & 1) * 2, o.x); }
   function barrel(g, o, snow) { var cx = o.x + o.w / 2, cy = o.y + o.h / 2; shadow(g, o.x + 1, o.y + 1, o.w, o.h); disc(g, C.out, cx, cy, 5.4); disc(g, C.tim[1], cx, cy, 4.6); disc(g, C.iron[1], cx, cy, 3.6); disc(g, C.tim[2], cx, cy, 3); B(g, C.tim[1], cx - 1, cy - 2, 1, 5); B(g, C.tim[1], cx + 1, cy - 2, 1, 5); if (snow) { disc(g, C.snow[3], cx, cy - 0.5, 3.8); disc(g, C.snow[5], cx - 1, cy - 1, 2); } }
+  // 側躺在地上的長桌、長凳：從上面看到的是板子的邊、伸出來的腳。斜的一欄一欄錯開（不轉畫布），還是一格一格的像素
+  //   cx、cy 板子中間；w 多長、th 板子多厚、leg 腳多長；slope 每往右一格往下幾格；up = 腳朝畫面上方
+  function onSide(g, cx, cy, w, th, leg, slope, up) {
+    var i, k, x0 = Math.round(cx - w / 2), legs = w > 60 ? [7, w - 10] : [4, w - 7];
+    var col = function (c, i, a, b) { var y = Math.round(cy + (i - w / 2) * slope); g.fillStyle = c; g.fillRect(x0 + i, up ? y - b : y + a, 1, b - a); };
+    for (i = 0; i < w; i++) { var q = Math.round(cy + (i - w / 2) * slope); g.fillStyle = 'rgba(24,32,54,0.3)'; g.fillRect(x0 + i + 2, up ? q - th + 3 : q + 3, 1, th); }
+    for (k = 0; k < 2; k++) for (i = -1; i < 4; i++) col(C.out, legs[k] + i, th, th + leg + 1);
+    for (i = legs[0]; i < legs[1]; i++) col(C.out, i, th + (leg >> 1) - 1, th + (leg >> 1) + 2);
+    for (i = legs[0]; i < legs[1]; i++) col(C.tim[1], i, th + (leg >> 1), th + (leg >> 1) + 1);      // 兩隻腳中間的橫木
+    for (k = 0; k < 2; k++) for (i = 0; i < 3; i++) { col(C.tim[i ? 1 : 2], legs[k] + i, th, th + leg); col(C.tim[3], legs[k] + i, th + leg - 1, th + leg); }
+    for (i = -1; i <= w; i++) col(C.out, i, -1, th + 1);
+    for (i = 0; i < w; i++) { col(i % 18 === 17 ? C.tim[1] : C.tim[2], i, 0, th); col(C.tim[3], i, up ? th - 1 : 0, up ? th : 1); if (th > 2) col(C.tim[1], i, up ? 0 : th - 1, up ? 1 : th); }
+  }
+  // 翻倒之後散在地上的碗、杯子、碎掉的木板
+  var STREWN = [[50.4, 13.9, 0], [52.1, 15.5, 1], [56.6, 15.7, 0], [57.9, 13.2, 1], [58.3, 16.4, 0], [50.1, 18.4, 1], [51.9, 19.2, 0], [55.7, 18.9, 1], [57.2, 20.9, 0], [53.1, 21.1, 1], [49.5, 20.5, 0], [55.1, 15.4, 2], [58.2, 18.0, 2], [50.8, 21.0, 2], [49.7, 15.0, 2]];
+  function strewn(g) {
+    STREWN.forEach(function (q, n) {
+      var x = Math.round(q[0] * T), y = Math.round(q[1] * T);
+      if (q[2] === 0) { B(g, 'rgba(24,32,54,0.3)', x - 1, y, 7, 5); disc(g, C.out, x + 1, y + 1, 3.6, 3.2); disc(g, C.clay, x + 1, y + 1, 2.6, 2.2); if (n % 4) { B(g, C.tim[0], x, y, 3, 2); } else B(g, C.road[3], x, y + 1, 3, 1); }      // 碗：有的翻過來
+      else if (q[2] === 1) { B(g, C.out, x - 1, y - 1, 8, 6); B(g, C.tim[2], x, y, 5, 4); B(g, C.tim[3], x, y, 5, 1); B(g, C.iron[2], x + 1, y, 1, 4); B(g, C.tim[0], x + 5, y, 1, 4); }      // 倒著的木杯
+      else { g.save(); g.translate(x, y); g.rotate(0.5 + n); B(g, C.out, -7, -2, 14, 5); B(g, C.tim[2], -6, -1, 12, 3); B(g, C.tim[3], -6, -1, 12, 1); g.restore(); }
+    });
+  }
   function flat(g, o, p, h) { shadow(g, o.x, o.y, o.w, o.h, 3); box(g, o.x, o.y, o.w, o.h, p); if (h) B(g, p[0], o.x + 1, o.y + o.h - 1 - h, o.w - 2, h); }
   function paper(g, x, y, w, h) { B(g, C.paper[0], x, y, w, h); B(g, C.paper[2], x, y, w - 1, h - 1); for (var i = 2; i < h - 1; i += 2) B(g, '#8f8468', x + 1, y + i, Math.max(1, w - 3 - (i % 3)), 1); }
   function bed(g, o) {
@@ -223,7 +246,8 @@
     trunk: function (g, o) { shadow(g, o.x, o.y, o.w, o.h); box(g, o.x, o.y, o.w, o.h, [C.tim[0], C.tim[1], C.tim[2]]); B(g, C.iron[2], o.x + 3, o.y + 1, 1, o.h - 2); B(g, C.iron[2], o.x + o.w - 4, o.y + 1, 1, o.h - 2); B(g, C.gold[1], o.x + (o.w >> 1) - 1, o.y + (o.h >> 1), 2, 2); },
     stove: function (g, o) { shadow(g, o.x, o.y, o.w, o.h, 3); box(g, o.x, o.y, o.w, o.h, [C.iron[0], C.iron[1], C.iron[2]]); disc(g, C.iron[0], o.x + o.w / 2, o.y + 5, 3.4); disc(g, C.iron[3], o.x + o.w / 2, o.y + 5, 2.4); disc(g, C.iron[1], o.x + o.w / 2, o.y + 5, 1.6); B(g, '#ff9a3c', o.x + 4, o.y + o.h - 3, o.w - 8, 2); B(g, '#ffd27a', o.x + 5, o.y + o.h - 3, o.w - 10, 1); },
     hearth: function (g, o) { stones(g, o.x - 3, o.y - 9, o.w + 6, o.h + 9, 3); B(g, C.out, o.x - 4, o.y - 10, o.w + 8, 1); B(g, C.out, o.x - 4, o.y - 9, 1, o.h + 9); B(g, C.out, o.x + o.w + 3, o.y - 9, 1, o.h + 9); B(g, C.tim[1], o.x - 4, o.y - 7, o.w + 8, 3); B(g, C.tim[2], o.x - 4, o.y - 7, o.w + 8, 1); B(g, '#120d10', o.x + 6, o.y - 3, o.w - 12, o.h + 2); B(g, C.face[0], o.x + 2, o.y + o.h - 1, o.w - 4, 3); B(g, C.tim[1], o.x + 11, o.y + 4, o.w - 22, 3); B(g, C.tim[0], o.x + 13, o.y + 2, 9, 2); B(g, C.gold[1], o.x + 4, o.y - 10, 2, 3); B(g, C.clay, o.x + o.w - 8, o.y - 10, 4, 3); },
-    table: function (g, o, out, st) {                       // 桌上的東西一天比一天少，第三天什麼都沒有
+    table: function (g, o, out, st) {                       // 桌上的東西一天比一天少，第三天什麼都沒有；最後一個樣子：中間那張還好好的，另外兩張翻倒了
+      if (st > 3 && o.v !== 1) { onSide(g, o.x + o.w / 2 + (o.v ? 5 : -4), o.y + (o.v ? 11 : 1), o.w, 4, 8, o.v ? -0.035 : 0.045, !!o.v); return; }
       flat(g, o, [C.tim[1], C.tim[2], C.tim[3]], 2); var i, x; for (i = 1; i < 6; i++) B(g, C.tim[1], o.x + i * 18, o.y + 1, 1, o.h - 3);
       for (i = 0; i < 6; i++) { x = o.x + 8 + i * 17 + (o.v * 5 % 7); if (st > 2 || (st > 1 && (i + o.v) % 3)) { B(g, C.tim[1], x, o.y + 4, 4, 1); B(g, C.tim[1], x + (i & 1) * 3, o.y + 3, 1, 3); continue; } if ((i * 3 + o.v) % 4 === 3) { B(g, C.tim[0], x, o.y + 4, 4, 3); B(g, C.straw[1], x, o.y + 3, 4, 2); } else { B(g, C.tim[0], x, o.y + 3, 5, 5); B(g, C.clay, x, o.y + 3, 4, 3); B(g, C.clay, x + 1, o.y + 2, 2, 5); B(g, '#8a5a34', x + 1, o.y + 3, 2, 2); } }
     },
@@ -250,6 +274,7 @@
     sled: function (g, o) { shadow(g, o.x, o.y, o.w, o.h, 3); for (var i = 0; i < 2; i++) { B(g, C.out, o.x, o.y + 1 + i * 10, o.w, 3); B(g, C.tim[3], o.x + 1, o.y + 2 + i * 10, o.w - 2, 1); } for (i = 0; i < 6; i++) { B(g, C.out, o.x + 5 + i * 5, o.y, 4, o.h); B(g, C.tim[2], o.x + 6 + i * 5, o.y + 1, 2, o.h - 2); } cap(g, o.x + 8, o.y + 3, 20, 7, 6); },
     cart: function (g, o) { shadow(g, o.x, o.y, o.w, o.h, 4); B(g, C.out, o.x - 3, o.y + 5, 4, 9); B(g, C.out, o.x + o.w - 1, o.y + 5, 4, 9); B(g, C.tim[0], o.x - 2, o.y + 6, 2, 7); B(g, C.tim[0], o.x + o.w, o.y + 6, 2, 7); box(g, o.x, o.y, o.w, o.h, [C.tim[1], C.tim[2], C.tim[3]]); for (var i = 4; i < o.w - 2; i += 4) B(g, C.tim[1], o.x + i, o.y + 1, 1, o.h - 2); cap(g, o.x + 2, o.y + 2, o.w - 4, 16, 8); B(g, C.tim[2], o.x + 4, o.y + o.h, 2, 8); B(g, C.tim[2], o.x + o.w - 6, o.y + o.h, 2, 8); }
   };
+  var KEPT = Math.round(17.73 * T - 2.5);                    // 最後還站著的那條長凳（shared/pass.js）
   var DECO = {
     axe: function (g, o) { B(g, C.tim[3], o.x + 2, o.y + 1, 1, 7); B(g, C.iron[3], o.x, o.y, 4, 3); B(g, '#e6edf6', o.x, o.y, 1, 3); },
     chips: function (g, o) { var r = rng(5); for (var i = 0; i < 26; i++) B(g, i % 3 ? C.straw[2] : C.tim[3], o.x + r() * o.w, o.y + r() * o.h, 1 + (i & 1), 1); },
@@ -261,7 +286,9 @@
       for (i = 0; i < h; i += 2) { B(g, p[2], x - 1, y + i, 1, 1); B(g, p[2], x + w, y + i, 1, 1); }
     },
     banner: function (g, o) { B(g, C.out, o.x - 1, o.y - 1, o.w + 2, o.h + 1); B(g, '#27365a', o.x, o.y, o.w, o.h - 2); B(g, '#34476f', o.x, o.y, 2, o.h - 2); B(g, C.cloth[3], o.x + 5, o.y + 2, 4, 1); B(g, C.cloth[3], o.x + 4, o.y + 3, 6, 3); B(g, C.cloth[3], o.x + 6, o.y + 6, 2, 2); for (var i = 0; i < o.w; i += 4) B(g, '#27365a', o.x + i, o.y + o.h - 2, 2, 2); },
-    benchH: function (g, o) { shadow(g, o.x, o.y, o.w, o.h, 2); B(g, C.out, o.x, o.y, o.w, o.h); B(g, C.tim[2], o.x + 1, o.y + 1, o.w - 2, o.h - 2); B(g, C.tim[3], o.x + 1, o.y + 1, o.w - 2, 1); for (var i = 26; i < o.w; i += 26) B(g, C.tim[0], o.x + i, o.y + 1, 1, o.h - 2); },
+    benchH: function (g, o, st) {
+      if (st > 3 && o.y !== KEPT) { var n = Math.round((o.y / T - 13) / 1.4); onSide(g, o.x + o.w / 2 + [-6, 9, 17, 0, -11, 8, 0][n], o.y + [0, 3, 0, 0, 5, 2, 0][n], o.w - 4, 3, 5, [0.09, -0.07, 0.05, 0, 0.1, -0.05, 0][n], n % 2 === 0); return; }
+      shadow(g, o.x, o.y, o.w, o.h, 2); B(g, C.out, o.x, o.y, o.w, o.h); B(g, C.tim[2], o.x + 1, o.y + 1, o.w - 2, o.h - 2); B(g, C.tim[3], o.x + 1, o.y + 1, o.w - 2, 1); for (var i = 26; i < o.w; i += 26) B(g, C.tim[0], o.x + i, o.y + 1, 1, o.h - 2); },
     hang: function (g, o) { var i, x = o.x, y = o.y; if (o.v) { x -= 12; y -= 2; } B(g, C.iron[1], x, y, 24, 1); for (i = 0; i < 5; i++) { var k = x + 2 + i * 5; if (i % 2) { B(g, C.iron[2], k, y + 1, 3, 3); B(g, C.iron[3], k, y + 1, 3, 1); } else { B(g, C.leaf[2], k, y + 1, 2, 4); B(g, '#8a9a52', k, y + 1, 1, 2); } } },
     curtain: function (g, o) { B(g, C.out, o.x - 1, o.y - 1, o.w + 2, o.h + 2); B(g, C.cloth[2], o.x, o.y, o.w, o.h); for (var i = 0; i < o.h; i += 4) B(g, C.cloth[1], o.x, o.y + i, o.w, 1); },
     straw: function (g, o) { var r = rng(31); for (var i = 0; i < 90; i++) B(g, C.straw[i % 3], o.x + r() * o.w, o.y + r() * o.h, 2 + (i & 1), 1); },
@@ -552,7 +579,8 @@
     pale: { out: [176, 186, 212], inn: [92, 92, 108], lamp: 0.7, glow: 0.45, snow: 0.7 },
     bleak: { out: [204, 210, 222], inn: [112, 108, 114], lamp: 0.55, glow: 0.35, snow: 0.9 },
     storm: { out: [96, 100, 134], inn: [104, 92, 100], lamp: 1, glow: 0.8, snow: 1.55 },
-    hollow: { out: [78, 86, 116], inn: [100, 90, 96], lamp: 0.95, glow: 0.7, snow: 0.45 }
+    hollow: { out: [104, 114, 150], inn: [128, 134, 160], lamp: 0.5, glow: 0.3, snow: 0.45 },
+    sunny: { out: [255, 250, 238], inn: [236, 208, 174], lamp: 0.85, glow: 0.45, snow: 0 }
   };
   var TINT = { fire: '#ffc07a', torch: '#ffc384', post: '#ffcd92', brazier: '#ffbb76', hearth: '#ffbf7c', candle: '#ffd19a', stove: '#ffb06a' };
   var light = null, want = LIGHTS.day, lerpT = 0;
@@ -572,10 +600,10 @@
   function build(map, st) {
     var cv = terrain(map, st), g = ctxOf(cv), i, o;
     walls(g, map); windows(g, st);
-    for (i = 0; i < map.decos.length; i++) { o = map.decos[i]; if (DECO[o.type]) DECO[o.type](g, o); }
+    for (i = 0; i < map.decos.length; i++) { o = map.decos[i]; if (DECO[o.type]) DECO[o.type](g, o, st); }
     for (i = 0; i < map.objects.length; i++) { o = map.objects[i]; if (DRAW[o.type]) DRAW[o.type](g, o, isOut(map, o), st); }
     for (i = 0; i < map.lamps.length; i++) lampBody(g, map.lamps[i]);
-    dust(g, map); if (st > 1) rope(g); if (st > 2) drags(g);
+    dust(g, map); if (st > 1) rope(g); if (st > 2) drags(g); if (st > 3) strewn(g);
     return cv;
   }
   function prepare(map) {
@@ -675,7 +703,7 @@
     // 炊煙：鍋爐、壁爐、火爐還燒著才有
     for (i = -1; i < q.roofs.length; i++) {
       r = i < 0 ? null : q.roofs[i]; if (r && (!r.ch || r.a < 0.5)) continue;
-      x = r ? r.ch[0] * T : 34 * T; y = r ? r.ch[1] * T - 6 : 20.4 * T; if (!view(cam, vw, vh, x, y - 20, 60) || (stage > 2 && r && r.z.id !== 'mess')) continue;
+      x = r ? r.ch[0] * T : 34 * T; y = r ? r.ch[1] * T - 6 : 20.4 * T; if (!view(cam, vw, vh, x, y - 20, 60) || stage > 3 || (stage > 2 && r && r.z.id !== 'mess')) continue;
       for (j = 0; j < 5; j++) { var ag = (now * 0.16 + j / 5 + (i + 1) * 0.13) % 1; g.globalAlpha = (1 - ag) * 0.3; o = q.smoke[ag < 0.3 ? 0 : (ag < 0.65 ? 1 : 2)]; g.drawImage(o, Math.round(x + Math.sin(now * 0.7 + j * 2 + ag * 3) * 3 + ag * 22) - (o.width >> 1), Math.round(y - ag * 46) - (o.height >> 1)); }
     }
     g.globalAlpha = 1;
@@ -742,6 +770,14 @@
     if (arts[kind]) return arts[kind];
     var cv, g, i, r, x, y;
     if (kind === MARK.BOWL) { cv = mk(12, 12); g = ctxOf(cv); B(g, 'rgba(24,32,54,0.3)', 3, 8, 9, 3); disc(g, C.out, 5, 5, 5.2); disc(g, C.clay, 5, 5, 4.2); disc(g, '#8a5a34', 5, 5, 3); B(g, '#c08a4e', 3, 4, 2, 1); B(g, '#c08a4e', 6, 6, 1, 1); }
+    else if (kind === MARK.EMPTY) { cv = mk(12, 12); g = ctxOf(cv); B(g, 'rgba(24,32,54,0.3)', 3, 8, 9, 3); disc(g, C.out, 5, 5, 5.2); disc(g, C.clay, 5, 5, 4.2); disc(g, C.tim[0], 5, 5, 3); B(g, '#8f7350', 3, 6, 5, 1); B(g, '#8f7350', 4, 7, 3, 1); }
+    else if (kind === MARK.GEAR) {                          // 靠在一起放著的大盾和長戟
+      cv = mk(66, 34); g = ctxOf(cv); B(g, 'rgba(24,32,54,0.34)', 8, 7, 27, 22);
+      for (y = 0; y < 22; y++) { i = y < 3 ? 3 - y : (y > 15 ? Math.round((y - 15) * 1.3) : 0); B(g, C.out, 5 + i, 4 + y, 26 - i * 2, 1); if (y && y < 21) { B(g, C.iron[2], 6 + i, 4 + y, 24 - i * 2, 1); if (y > 2 && 20 - i * 2 > 4) B(g, y % 5 === 4 ? C.tim[0] : C.tim[2], 8 + i, 4 + y, 20 - i * 2, 1); B(g, C.iron[3], 6 + i, 4 + y, 1, 1); } }
+      B(g, C.iron[2], 17, 5, 3, 19); B(g, C.iron[3], 17, 5, 1, 19); disc(g, C.out, 18, 13, 4.6); disc(g, C.iron[2], 18, 13, 3.6); B(g, C.iron[3], 16, 11, 3, 2);
+      B(g, 'rgba(24,32,54,0.34)', 5, 29, 58, 3); B(g, C.out, 3, 26, 50, 4); B(g, C.tim[1], 4, 27, 48, 2); B(g, C.tim[3], 4, 27, 48, 1); B(g, C.iron[2], 22, 27, 4, 2); B(g, C.iron[2], 38, 27, 3, 2);
+      B(g, C.out, 49, 25, 16, 6); B(g, C.iron[3], 50, 26, 11, 4); B(g, '#e6edf6', 50, 26, 11, 1); B(g, C.iron[3], 61, 27, 3, 2); B(g, C.out, 49, 18, 9, 8); B(g, C.iron[2], 50, 19, 7, 7); B(g, '#e6edf6', 50, 19, 7, 1);
+    }
     else if (kind === MARK.DENT) {                          // 雪上坐出來的凹痕：靠牆的背、兩條腿往前伸
       cv = mk(34, 26); g = ctxOf(cv); disc(g, C.snow[1], 10, 12, 9.4, 8.4); disc(g, C.snow[0], 9, 11, 7.6, 6.6); B(g, C.snow[1], 15, 6, 13, 5); B(g, C.snow[0], 15, 6, 12, 3); B(g, C.snow[1], 15, 14, 12, 5); B(g, C.snow[0], 15, 14, 11, 3);
       for (i = 0; i < 22; i++) { var a = i / 22 * 6.28; B(g, C.snow[5], 10 + Math.cos(a) * 10.2, 12 + Math.sin(a) * 9.2, 2, 1); } B(g, C.snow[5], 28, 6, 1, 5); B(g, C.snow[5], 27, 14, 1, 5); B(g, C.slush[0], 6, 9, 5, 4);
@@ -765,7 +801,7 @@
     C: C, LIGHTS: LIGHTS,
     layer: function (map, st) { var k = st || stage, L = layers[k]; if (!L || L.src !== map) L = layers[k] = { src: map, canvas: build(map, k) }; return L.canvas; },
     prepare: prepare,
-    setStage: function (n) { stage = Math.max(1, Math.min(3, n || 1)); },
+    setStage: function (n) { stage = Math.max(1, Math.min(4, n || 1)); },
     stage: function () { return stage; },
     setLight: setLight, light: function () { return light; },
     update: update, ground: ground, over: over,

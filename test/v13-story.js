@@ -3,7 +3,7 @@
  * PIXEL ARENA - 劇本模式（V0.13）的測試
  *
  * 大部分直接在這個行程裡開房間（server/room.js），用「會自己照著任務走的假玩家」（test/story-player.js）把整段劇本從頭玩到尾；
- * 分房間、暗號、斷線重連那幾項另外開真的伺服器、用真的連線。第二天起的細節在 test/v13-story-days.js。
+ * 分房間、暗號、斷線重連那幾項另外開真的伺服器、用真的連線。第二天起的細節在 test/v13-story-days.js，最後一場和收尾在 test/v13-story-end.js。
  *
  * 需求原文、演到某一刻每個人該看到什麼的對照表，都只留在本機的 docs/private/（不進 git；tools/story-text.js 的 local() 負責找）。
  * 這個檔案不寫劇情（它在公開的 repo 裡），對不上的時候請去看那兩個檔案。這台電腦沒有那些資料的話，要拿來比對的幾項會略過，其他照跑。
@@ -68,9 +68,9 @@ function flood(map, x0, y0) {
     assert(s.scenes.map(x => x.id).join().indexOf('morning,patrol,supper,night,wake,day2') === 0 && DEF.scenes.join() === s.scenes.map(x => x.id).join() && s.scenes.every(x => x.name), '場景：' + J(s.scenes));
     return s.scenes.map(x => x.name).join('、');
   });
-  await test('劇本的角色加在清單最後（編號 18 ~ 31），選單、圖鑑、配置都選不到；前面的編號沒動', () => {
+  await test('劇本的角色加在清單最後（編號 18 ~ 33），選單、圖鑑、配置都選不到；前面的編號沒動', () => {
     const ids = CH.list.slice(18).map(c => c.id);
-    assert(ids.join() === 'st_shield,st_recruit,st_commander,st_veteran,st_cook,st_medic,st_guard1,st_guard2,st_guard3,st_foe,st_sentry,st_raider1,st_raider2,st_raider3', ids.join());
+    assert(ids.join() === 'st_shield,st_recruit,st_commander,st_veteran,st_cook,st_medic,st_guard1,st_guard2,st_guard3,st_foe,st_sentry,st_raider1,st_raider2,st_raider3,st_relief1,st_relief2', ids.join());
     assert(CH.at(17).id === 'succubus' && CH.at(16).id === 'dullahan' && CH.at(3).id === 'wendigo', '前面的編號');
     for (const id of ids) { const c = CH.get(id); assert(c.npc && !CH.allowed(id) && !CH.allowed(id, true) && !CH.visible(true).includes(c), id + ' 不應該選得到'); assert(Loadout.normalize({ c: id }, { testChars: true }).c !== id, id + ' 配置裡拿得到'); assert(!c.skills || c.skills.every(k => !k), id + ' 有技能'); }
     const a = CH.get('st_shield'), w = CH.get('wendigo');
@@ -134,7 +134,7 @@ function flood(map, x0, y0) {
     const sec = {}; let cur = null;
     for (const l of src.split('\n')) { const m = /^【([^】]+)】/.exec(l); if (m) { cur = m[1]; sec[cur] = l.slice(m[0].length) + '\n'; } else if (/^━+$/.test(l)) cur = null; else if (cur) sec[cur] += l + '\n'; }
     const hidden = Object.keys(sec).filter(k => !/^(地圖|第一天|醒來)/.test(k)); let fine = Object.keys(sec).filter(k => /^(第一天|醒來)/.test(k)).map(k => sec[k]).join('\n') + TEXT.FILES.map(f => { const tx = require(f.out); return Object.keys(tx).map(k => typeof tx[k] === 'string' ? tx[k] : tx[k].text).join('\n'); }).join('\n');
-    fine += src.trim().split('\n').pop();                      // 原文最後那一句是交代怎麼交件的，不是劇情
+    fine += src.trim().split('\n').pop() + DATA.CLOSING.note;      // 原文最後那一句是交代怎麼交件的、設定的說明本來就是要給玩家看的，都不是劇情
     const bits = new Set();
     for (const k of hidden) for (const s of sec[k].split(/[\s，。：；、｜「」『』（）()[\]…？！,.:=＝~～—\-／/]+/)) if (s.length >= 7 && fine.indexOf(s) < 0) bits.add(s);
     for (const m of src.match(/\[[^\]\s]\]/g) || []) bits.add(m);
@@ -395,7 +395,7 @@ function flood(map, x0, y0) {
   await test('第二個人中途離開：由演員從他站的地方接著演，第一個人照樣玩得完；第一個人離開：另一個人收到結束', () => {
     const out = [];
     for (const at of DEF.scenes) {
-      const g = start(2, at); until(g, () => g.a.sy.sc === (at === 'morning' ? 'chores' : at) && (!g.a.sy.lk || g.a.sy.as || at === 'wake' || at === 'day3'), 60, at); wait(g, 1);
+      const g = start(2, at); until(g, () => g.a.sy.sc === (at === 'morning' ? 'chores' : at) && (!g.a.sy.lk || g.a.sy.as || ['wake', 'day3', 'bowl'].indexOf(at) >= 0), 60, at); wait(g, 1);
       const x = g.b.p.x, y = g.b.p.y; g.room.removePlayer(g.b.sock.id); g.v.pop(); wait(g, 0.1);
       const n = g.st.actors.get('recruit');
       if (['morning', 'patrol', 'supper', 'day2', 'wall', 'day3', 'knock', 'gate'].indexOf(at) >= 0) assert(n && n.p.alive && near2(n.p, x, y, 40), at + ' 沒有人接手：' + (n && [n.p.x - x, n.p.y - y]));

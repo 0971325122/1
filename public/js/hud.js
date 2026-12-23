@@ -181,6 +181,8 @@
           if (key === 'volume') { PA.Audio.init(); PA.Audio.play('ui'); }
         });
       });
+      // 別的地方也改得到的（V0.13：大廳的「結尾過場」）：這裡跟著變
+      PA.Settings.on(function (key, v) { Array.prototype.forEach.call(inputs, function (inp) { if (inp.tagName === 'SELECT' && inp.getAttribute('data-key') === key) inp.value = String(v); }); });
       el['stain-val'].textContent = PA.Settings.data.stainTime + ' 秒';
     },
 

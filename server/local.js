@@ -234,6 +234,7 @@ class LocalServer {
     const p = room.addPlayer(c.sock.peer, name, { loadout, pid: null, rk });
     if (!p) { this.closeRoom(); fn({ ok: false, error: '建立對戰失敗' }); return; }
     c.player = p;
+    if (story) room.story.onMessage(p, ['ending', data.story && data.story.ending]);      // 結尾過場的設定（同 server/index.js）
     if (!story) this.addBots(this.botCount);
     fn(Object.assign({ ok: true, id: p.id, room: room.id, name, max: room.maxPlayers, tick: room.tick, tickRate: CFG.TICK_RATE,
       version: CFG.VERSION, rk, solo: { bots: this.brains.length, level: this.level } }, room.info(p)));

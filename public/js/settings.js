@@ -22,6 +22,7 @@
     showNames: true,
     mode: 'ffa',          // 大廳上次選的遊戲模式（V0.2）
     boss: '',             // Boss 模式上次選的 Boss；'' = 隨機（V0.10）
+    ending: 'full',       // 劇本的「結尾過場」：full 完整 / mild 溫和（V0.13；選項在 shared/story.js 的 CLOSING）
     map: '',              // 大廳上次選的地圖；'' = 不指定（V0.2）
     controls: 'auto',     // 操作方式：auto 自動判斷 / touch 觸控 / mouse 鍵盤滑鼠（V0.2.1）
     touchSize: 1,         // 觸控按鈕大小倍率：0.85 小 / 1 普通 / 1.2 大（V0.2.1）
@@ -35,6 +36,7 @@
     for (k in DEFAULTS) if (typeof saved[k] === typeof DEFAULTS[k]) data[k] = saved[k];
   } catch (e) { /* 無痕模式之類讀不到就用預設 */ }
   if (['auto', 'touch', 'mouse'].indexOf(data.controls) < 0) data.controls = DEFAULTS.controls;
+  if (['full', 'mild'].indexOf(data.ending) < 0) data.ending = DEFAULTS.ending;
   if (!(data.touchSize >= 0.7 && data.touchSize <= 1.5)) data.touchSize = DEFAULTS.touchSize;
   PA.Settings = {
     data: data, defaults: DEFAULTS,

@@ -353,6 +353,7 @@ button.ghost:hover:not(:disabled) { background: #2b2e3a; color: var(--text); }
 .set em { font-style: normal; color: var(--gold); margin-left: 0.5em; }
 .set select, .set input[type=range] { font: inherit; width: 9em; background: #0f0e15; color: var(--text); border: 2px solid var(--line); }
 .set input[type=checkbox] { width: 1.3em; height: 1.3em; accent-color: var(--gold); }
+.set-note { text-align: left; font-size: 0.82em; opacity: 0.75; padding-bottom: 0.3em; }
 .owner-in { display: flex; gap: 0.4em; align-items: center; }
 .owner-in input { width: 9em; padding: 0.25em 0.4em; background: #14121c; color: var(--text, #f4f4ec); border: 2px solid var(--line); font: inherit; }
 .owner-in button { padding: 0.2em 0.6em; font-size: 0.85em; }
