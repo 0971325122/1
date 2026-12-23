@@ -63,13 +63,13 @@ const PLAN = [
   ['say', 'door0', '第二天', '上午，指揮官室', 0], ['say', 'door1', '第二天', '上午，指揮官室', 1], ['say', 'door2', '第二天', '上午，指揮官室', 2], ['page', 'doorTask', '第二天', '上午，指揮官室', 3],
   ['say', 'post0', '第二天', '下午，西牆', 0], ['say', 'post1', '第二天', '下午，西牆', 1], ['say', 'post2', '第二天', '下午，西牆', 2], ['say', 'post3', '第二天', '下午，西牆', 3],
   ['say', 'post4', '第二天', '下午，西牆', 4], ['say', 'post5', '第二天', '下午，西牆', 5], ['say', 'post6', '第二天', '下午，西牆', 6],
-  ['page', 'roomNote', '文件', '- 宿舍門外', -1], ['page', 'report9', '指揮官日誌', '第二天起，改放在', 0],
+  ['page', 'roomNote', '文件', '- 宿舍門外', -1], ['date', 'report9d', '指揮官日誌', '第二天起，改放在', 0], ['page', 'report9', '指揮官日誌', '第二天起，改放在', 0],
   ['page', 'burnt', '文件', '- 燒剩的信', -1], ['page', 'letterB', '文件', '- 未寄出', 1],
 
   ['say', 'glass0', '第三天', '早晨，關隘裡的鏡子', 0], ['say', 'glass1', '第三天', '早晨，關隘裡的鏡子', 1],
   ['say', 'wall0', '第三天', '下午，西牆', 0], ['say', 'wall1', '第三天', '下午，西牆', 1], ['say', 'wall2', '第三天', '下午，西牆', 2],
   ['page', 'duskTask', '第三天', '入夜', -1],
-  ['page', 'rosterC', '文件', '- 輪值表', 2], ['page', 'report16', '指揮官日誌', '第二天起，改放在', 1], ['page', 'ledgerNew', '文件', '- 廚子帳本新', -1],
+  ['page', 'rosterC', '文件', '- 輪值表', 2], ['date', 'report16d', '指揮官日誌', '第二天起，改放在', 1], ['page', 'report16', '指揮官日誌', '第二天起，改放在', 1], ['page', 'ledgerNew', '文件', '- 廚子帳本新', -1],
   ['page', 'legend', '文件', '- 冰心', 0], ['page', 'legendNote', '文件', '- 冰心', 1],
 
   ['say', 'roll0', '第五天', '清晨，廣場點名', 0], ['say', 'roll1', '第五天', '清晨，廣場點名', 1], ['say', 'roll2', '第五天', '清晨，廣場點名', 2], ['say', 'roll3', '第五天', '清晨，廣場點名', 3], ['say', 'roll4', '第五天', '清晨，廣場點名', 4],
@@ -135,6 +135,10 @@ function build(plan) {
       const m = /（頁角：([^）]+)）/.exec(l);
       if (!m) throw new Error('沒有頁角：' + l);
       out[key] = clean(m[1], l);
+    } else if (kind === 'date') {                                       // 引號前面的日期
+      const m = /^(第 \d+ 日)「/.exec(l);
+      if (!m) throw new Error('沒有日期：' + l);
+      out[key] = m[1];
     } else out[key] = clean(quoted(l, q), l);
   }
   return out;

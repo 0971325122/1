@@ -284,6 +284,7 @@
     el.doc.textContent = '';
     var p = mk('div', 'pp ' + st, el.doc), b;
     if (typeof pg !== 'string' && pg[2]) { mk('div', 'print', p, tx); tx = pg[2]; }      // 上面是印的，下面是有人用手寫的
+    if (typeof pg !== 'string' && pg[5]) ink(mk('div', 'date', p), pg[5], 0.12);
     b = mk('div', 'w', p); ink(b, tx, st === 'carving' ? 0.8 : (st === 'report' ? 0.12 : (st === 'journal' ? 1.5 : 1)), typeof pg === 'string' ? '' : pg[4]);
     if (st === 'journal') blots(b, tx);
     if (typeof pg !== 'string' && pg[3]) mk('div', 'corner', p, pg[3]);

@@ -45,9 +45,10 @@ const roleOf = { shield: 'lead', recruit: 'mate' };
 const GUARDS = ['g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8'];
 const CREW = ['commander', 'veteran', 'recruit', 'cook', 'medic'].concat(GUARDS);
 
-// ------------------------------------------------------------------ 文件：[代號, 標題, 樣式, [頁…]]；一頁是一句字，或 [樣式, 字, 底下手寫的, 頁角的小字, 被劃掉的那幾個字]
+// ------------------------------------------------------------------ 文件：[代號, 標題, 樣式, [頁…]]；一頁是一句字，或 [樣式, 字, 底下手寫的, 頁角的小字, 被劃掉的那幾個字, 最上面一行的日期]
 const TWO = path.join(__dirname, 'story-winter-text-two.js'), two0 = fs.existsSync(TWO) ? require('./story-winter-text-two.js') : null;      // 單機版沒有打包
 const DESK = [[[TX.desk0], TX.desk0c], [[TX.desk1, TX.desk2], TX.desk1c], [[TX.desk3, TX.desk4], TX.desk3c], [[TX.desk5, TX.desk6, TX.desk7, TX.desk8, TX.desk9], TX.desk5c]].map(q => ['journal', q[0].join('\n'), '', q[1]]);
+const REPORT = [9, 16].map(n => ['report', TX['report' + n], '', '', '', TX['report' + n + 'd']]);      // 每一頁最上面有日期
 const DOCS = {
   ledger: ['ledger', '廚房的帳本', 'ledger', [TX.ledger]],
   'ledger:2': ['ledger:2', '廚房的帳本', 'ledger', [TX.ledger, TX.ledgerNew]],
@@ -59,8 +60,8 @@ const DOCS = {
   burnt: ['burnt', '燒剩的信', 'burnt', [TX.burnt]],
   legend: ['legend', '舊冊子', 'booklet', [['booklet', TX.legend, TX.legendNote]]],
   desk: ['desk', '指揮官的日誌', 'journal', DESK],
-  'desk:9': ['desk:9', '指揮官的日誌', 'report', [TX.report9]],
-  'desk:16': ['desk:16', '指揮官的日誌', 'report', [TX.report9, TX.report16]],
+  'desk:9': ['desk:9', '指揮官的日誌', 'report', REPORT.slice(0, 1)],
+  'desk:16': ['desk:16', '指揮官的日誌', 'report', REPORT.slice(0, 2)],
   'desk:own': ['desk:own', '指揮官的日誌', 'journal', DESK.concat(two0 ? [two0.realNote] : [])],
   roster: ['roster', '輪值表', 'duty', [TX.roster]],
   'roster:2': ['roster:2', '輪值表', 'duty', [['duty', TX.roster, '', '', '盾衛']]],

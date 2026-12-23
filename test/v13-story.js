@@ -214,7 +214,7 @@ function flood(map, x0, y0) {
     at('carving'); assert(g.a.sy.dc[3][0] === TX.carving && g.a.sy.dl.length === 3, J(g.a.sy.dc));
     assert(g.a.ev.filter(e => e[2] === 'got').map(e => e[3]).join() === 'ledger,slip,carving', '撿到的提示：' + J(g.a.ev.filter(e => e[2] === 'got')));
     on(g.a); wait(g, 0.15); at('roster'); assert(J(g.a.sy.dc[3]).indexOf(TX.roster) > 0 && g.a.sy.dl.length === 3, '牆上的表看完不收進清單：' + J(g.a.sy.dc)); on(g.a); wait(g, 0.15);
-    at('journal'); const desk = J(g.a.sy.dc[3]); assert(g.a.sy.dc[3].length === 4 && g.a.sy.dc[2] === 'journal' && Object.keys(TX).filter(k => /^desk\d/.test(k)).every(k => desk.indexOf(TX[k]) >= 0), desk); on(g.a); wait(g, 0.15);
+    at('journal'); const desk = J(g.a.sy.dc[3]); assert(g.a.sy.dc[3].length === 4 && g.a.sy.dc[2] === 'journal' && Object.keys(TX).filter(k => /^desk\d/.test(k)).every(k => desk.indexOf(TX[k]) >= 0) && !/第 \d+ 日/.test(desk) && g.a.sy.dc[3].every(q => !q[5]), desk); on(g.a); wait(g, 0.15);
     at('cot'); wait(g, 1.2); assert((g.a.sy.mk || []).some(m => m[0] === DATA.MARK.COT), '掀開之後：' + J(g.a.sy.mk));
     return g.a.sy.dl.map(d => d[1]).join('、');
   });

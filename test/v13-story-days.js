@@ -133,12 +133,14 @@ function goTo(g, v, x, y, sec) { until(g, () => Math.hypot(v.p.x - x, v.p.y - y)
     s = get([], 'day2', 'note'); assert(J(s.dc[3]).indexOf(TX.roomNote) > 0, J(s.dc)); s = get([], 'wall', 'roster'); assert(J(s.dc[3]).indexOf(TX.rosterC) > 0, J(s.dc)); s = get([], 'day2', 'roster'); assert(s.dc[3][0][1] === TX.roster && s.dc[3][0][4] === '盾衛', J(s.dc));
     return '';
   });
-  await testIf('同一本日誌：先來的那位翻開是整齊的、一天多一頁，身上那一份也跟著換；另一位看到的還是原本的字；兩個人的紙張不一樣', () => {
+  await testIf('同一本日誌：先來的那位翻開是整齊的、一天多一頁、每一頁最上面有日期，身上那一份也跟著換；另一位看到的還是原本的字、沒有日期；兩個人的紙張不一樣', () => {
     const D = W.desk, has = (doc, keys) => keys.every(k => J(doc[3]).indexOf(say(k)) > 0), read = (g, v) => { v.idle = true; const o = g.st.props.get('journal'); g.st.debug(v.p, { put: [o.x, o.y + 0.7] }); wait(g, 0.2); o.use(v.p); wait(g, 0.2); return v.sy.dc; };
+    const dated = doc => doc[3].map(q => q[5] || '').join(), days = { day2: '第 9 日', wall: '第 9 日,第 16 日' };
     for (const at of ['day2', 'wall']) {
       const g = start(2, at, { story: { docs: ['desk'] } }); until(g, () => g.a.sy.sc === at && !g.a.sy.lk && !g.b.sy.lk && g.st.props.has('journal'), 60, at);
       const a0 = g.a.sy.dl.find(d => /^desk/.test(d[0])); assert(a0 && has(a0, D[at]) && !has(a0, D.first.slice(0, 1)), at + ' 身上那一份：' + J(a0));
       const a = read(g, g.a), b = read(g, g.b); assert(a[2] === 'report' && a[3].length === D[at].length && has(a, D[at]), J(a)); assert(b[2] === 'journal' && has(b, D.first) && J(b[3]).indexOf(TX[D.mate]) > 0 && !D[at].some(k => has(b, [k])), J(b)); assert(a[1] === b[1], '標題');
+      const a1 = g.a.sy.dl.find(d => /^desk/.test(d[0])), b1 = g.b.sy.dl.find(d => /^desk/.test(d[0])); assert(dated(a) === days[at] && dated(a1) === days[at] && a[3].every(q => q[0] === 'report') && !/第 \d+ 日/.test(J([b[3], b1[3]])), '日期：' + J([dated(a), dated(a1), dated(b), dated(b1)]));
       assert(g.a.sy.dl.filter(d => /^desk/.test(d[0])).length === 1, '重複收了');
     }
     return '';
