@@ -235,12 +235,13 @@ class LocalServer {
     if (!p) { this.closeRoom(); fn({ ok: false, error: '建立對戰失敗' }); return; }
     c.player = p;
     if (story) room.story.onMessage(p, ['ending', data.story && data.story.ending]);      // 結尾過場的設定（同 server/index.js）
-    if (!story) this.addBots(this.botCount);
+    if (!story) this.addBots(this.botCount, !!data.tk);
     fn(Object.assign({ ok: true, id: p.id, room: room.id, name, max: room.maxPlayers, tick: room.tick, tickRate: CFG.TICK_RATE,
       version: CFG.VERSION, rk, solo: { bots: this.brains.length, level: this.level } }, room.info(p)));
   }
 
-  addBots(n) {
+  // test：開了測試開關（網址有 test）——每 5 名電腦有 1 名用測試用角色（V0.16 魔彈射手），看得到電腦怎麼用它
+  addBots(n, test) {
     const room = this.room;
     const names = Bots.NAMES.slice();
     for (let i = names.length - 1; i > 0; i--) { const j = Math.floor(this.rnd() * (i + 1)); const t = names[i]; names[i] = names[j]; names[j] = t; }
@@ -248,7 +249,7 @@ class LocalServer {
     for (let i = 0; i < n && !room.full; i++) {
       const sock = { id: 'bot-' + (i + 1), emit() {} };
       const name = Bots.NAME_PREFIX + (names[i % names.length] || ('電腦' + (i + 1)));
-      const p = room.addPlayer(sock, name, { loadout: Bots.pickLoadout(this.rnd, start + i), pid: null, rk: null });
+      const p = room.addPlayer(sock, name, { loadout: test && i % 5 === 1 ? Bots.pickTestLoadout(Math.floor(i / 5)) : Bots.pickLoadout(this.rnd, start + i), pid: null, rk: null });
       if (!p) break;
       p.socket = null;                 // 電腦對手不需要快照
       p.bot = true;

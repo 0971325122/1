@@ -14,6 +14,8 @@ const CH = require('../shared/characters.js');
 const W = require('../shared/weapons.js');
 const Bots = require('../server/bots.js');
 const { Room } = require('../server/room.js');
+const { LocalServer } = require('../server/local.js');
+const Sheet = require('../public/js/marksman.js');
 const { WEAPONS, Loadout, ACT } = W;
 const WC = W.weaponConfig, WI = WC.index;
 const TICK = CFG.TICK_RATE;
@@ -464,6 +466,104 @@ function shoot(room, p, x, y, x2, y2, wait) { p.nextFire[p.w] = 0; draw(room, p,
     r2.damage(b, a, 99999, { kind: 'melee', w: WI.fists, dir: 0, kb: 0, stun: 0, x: b.x, y: b.y, pure: true });
     assert(!b.alive && r2.pactOpen(a), '解鎖');
     return '拳頭也算親手';
+  });
+
+  // ================================================================== 電腦對手
+  group('電腦對手');
+  // 一個電腦操作的魔彈射手 ＋ 幾個站著（或照 walk 走動）的靶；亂數有種子，每次結果一樣
+  function botRoom(level, foes, seed) {
+    let s = seed || 7; const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+    const r2 = mkRoom({ map: 'base' }), p = r2.addPlayer({ id: 's-bot', emit() {} }, '電腦', { loadout: Bots.pickTestLoadout(0) });
+    p.socket = null; p.bot = true;
+    const brain = new Bots.Bot(r2, p, level, rnd), qs = foes.map((f, i) => { const q = join(r2, '靶' + i); r2.debug(q, { cmd: 'char', id: 't_tank16' }); return q; });
+    const go = (n, each) => { for (let i = 0; i < n; i++) { brain.tick(); for (const q of qs) if (each && each.keep) each.keep(q); run(r2, 1); if (each && each(i)) return i; } return n; };
+    run(r2, 2); foes.forEach((f, i) => { r2.debug(qs[i], { cmd: 'tp', x: f[0], y: f[1] }); qs[i].invulnUntil = 0; });
+    r2.debug(p, { cmd: 'tp', x: far.x, y: far.y }); p.invulnUntil = 0;
+    return { r2, p, brain, qs, go };
+  }
+  await test('自己進入瞄準、視線飛到地圖另一頭、在目標旁邊畫法陣打中愛人（別人站得再近也只打愛人）；六發用完會開第七槍重來', () => {
+    const { r2, p, qs, go } = botRoom('normal', [[OX + 60, OY], [OX + 200, OY + 30]]), [b, d] = qs;
+    r2.debug(p, { cmd: 'pact', lover: b.id, n: 0 }); clearAll(r2);
+    go(sec(45), () => { b.hp = b.maxHp; d.hp = d.maxHp; return !p.alive; });
+    const shots = ev(b, 'hxf', (e) => e[1] === p.id).length, hits = hitsOn(b, b.id, (e) => e[7] === WI.magicbullet).length;
+    assert(hits >= 4, '六發至少打中四發：' + hits);
+    assert(!p.alive && ev(b, 'hxr').length === 1 && shots === 6, '第七發射死自己：' + JSON.stringify([p.alive, shots, ev(b, 'hxr').length]));
+    return '6 發中 ' + hits + ' 發，然後重新來過';
+  });
+  await test('解除詛咒之後三個主動技能都會用（瞄準中就放得到遠處的人）；有人走到身邊會離開瞄準、拉開距離', () => {
+    const { r2, p, qs, go } = botRoom('hard', [[OX + 60, OY], [OX + 120, OY]]), [b, d] = qs;
+    r2.debug(p, { cmd: 'pact', free: 1 }); clearAll(r2);
+    go(sec(60), () => { b.hp = b.maxHp; d.hp = d.maxHp; });
+    const used = [0, 1, 2].map((i) => ev(b, 'cs', (e) => e[1] === p.id && e[2] === 1 && e[4] === i).length);
+    assert(used.every((n) => n >= 1), '三招各放了幾次：' + used);
+    const near1 = Fd.area(140, 60);
+    r2.debug(p, { cmd: 'reset' }); r2.debug(p, { cmd: 'tp', x: OX + 160, y: OY }); r2.debug(b, { cmd: 'tp', x: OX, y: OY - 30 }); r2.debug(d, { cmd: 'tp', x: far.x, y: far.y });
+    go(sec(6), () => !!p.mz); assert(p.mz, '進入瞄準');
+    r2.debug(b, { cmd: 'tp', x: p.x - 40, y: p.y });
+    go(sec(4), () => !p.mz); assert(!p.mz, '離開瞄準');
+    const x0 = p.x, y0 = p.y; go(sec(1));
+    assert(Math.hypot(p.x - b.x, p.y - b.y) > Math.hypot(x0 - b.x, y0 - b.y) + 30 && near1, '拉開距離');
+    return '三招各 ' + used.join('／') + ' 次；有人靠近就跑';
+  });
+  await test('別的電腦對手會躲：站在法陣的路徑上、傾洩魔彈的範圍裡就往旁邊走（困難一定躲）', () => {
+    const r2 = mkRoom({ map: 'base' }), a = join(r2, '射'), q = r2.addPlayer({ id: 's-q', emit() {} }, '電腦', { loadout: Bots.ARCHETYPES[0] });
+    q.socket = null; q.bot = true;
+    r2.debug(a, { cmd: 'char', id: 'marksman' }); run(r2, 2); r2.debug(a, { cmd: 'pact', free: 1 }); r2.debug(a, { cmd: 'tp', x: far.x, y: far.y });
+    const brain = new Bots.Bot(r2, q, 'hard', () => 0.5), put = () => { r2.debug(q, { cmd: 'tp', x: OX + 100, y: OY }); q.invulnUntil = 0; q.hp = q.maxHp; a.invulnUntil = 0; };
+    put(); assert(r2.hexDanger(q, r2.time) === null, '平常沒有危險');
+    draw(r2, a, OX + 20, OY, OX + 60, OY); put();
+    assert(r2.hexDanger(q, r2.time), '站在路徑上');
+    const y0 = q.y; let off = 0;
+    for (let i = 0; i < sec(C.windup) + 6; i++) { brain.tick(); run(r2, 1); if (a.mz.ph === 3) off = Math.abs(q.y - y0); }      // off：射出來的那一刻離彈道多遠
+    assert(q.hp === q.maxHp && off > C.hitRadius + CFG.HIT_R, '躲開了：' + q.hp + '、偏了 ' + off.toFixed(0));
+    put(); r2.debug(a, { cmd: 'cd0' }); point(a, OX + 100, OY); tap(r2, a, IN.SKILL2); put();
+    assert(r2.hexDanger(q, r2.time), '在範圍裡');
+    for (let i = 0; i < sec(POUR.delay + POUR.duration) + 6; i++) { brain.tick(); run(r2, 1); }
+    assert(q.maxHp - q.hp <= 45, '跑出去了，只受輕傷：' + (q.maxHp - q.hp));
+    return '法陣完全躲開、傾洩魔彈受傷 ' + (q.maxHp - q.hp);
+  });
+  await test('單機模式：開了測試開關，五個電腦裡有一個是魔彈射手；沒開就一個都沒有（平常的電腦配置沒有它）', () => {
+    assert(Bots.ARCHETYPES.every((a) => !CH.get(a.c).test), '平常的配置');
+    const solo = (tk) => {
+      const srv = new LocalServer({ defer: (f) => f(), bots: 5 });
+      srv.room = new Room('s', { maxPlayers: 16, mode: 'ffa', map: 'base', hooks: {} }); srv.brains = [];
+      srv.addBots(5, tk);
+      for (let i = 0; i < 20; i++) srv.step();
+      return srv.brains.filter((b) => b.p.chr.id === 'marksman').length;
+    };
+    assert(solo(true) === 1 && solo(false) === 0, '有測試開關 ' + solo(true) + '、沒有 ' + solo(false));
+    return '1／0';
+  });
+
+  // ================================================================== 角色圖
+  group('角色圖（public/js/marksman.js）');
+  await test('48×48、俯視：位置在格子正中間；30 個姿勢 × 8 個方向都有畫、沒有碰到格子的邊、每一格都不一樣（逐格畫的，不是同一張圖搬來搬去）', () => {
+    const T = Sheet.build(MM.look), n = T.cell, P = Sheet.POSE;
+    assert(n === 48 && T.ax === 24 && T.ay === 24 && T.poses === 30 && T.dirs === 8 && T.w === 30 * 48 && T.h === 8 * 48, '格式');
+    assert(Sheet.UP === 0 && Sheet.LIFT > 0 && Sheet.RING > 0, '給畫面用的數字');
+    // 每一格先移到左上角再比：只是平移過的也算一樣
+    const seen = new Set(); let edge = 0, least = 1e9;
+    for (let d = 0; d < 8; d++) for (let p = 0; p < T.poses; p++) {
+      let c = 0, x0 = n, y0 = n; const at = (x, y) => (d * n + y) * T.w + p * n + x;
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (T.solid[at(x, y)]) { c++; x0 = Math.min(x0, x); y0 = Math.min(y0, y); if (!x || !y || x === n - 1 || y === n - 1) edge++; }
+      let s = ''; for (let y = y0; y < n; y++) for (let x = x0; x < n; x++) { const i = at(x, y); s += T.solid[i] ? T.data[i * 4] + ',' + T.data[i * 4 + 1] + ',' + T.data[i * 4 + 2] + ';' : '-'; } 
+      seen.add(s); least = Math.min(least, c);
+    }
+    assert(least > 200 && edge === 0 && seen.size === 240, '最少 ' + least + ' 像素、碰到邊 ' + edge + '、不一樣的 ' + seen.size);
+    // 朝右和朝下是同一個輪廓轉 90 度（真的是從正上方看）
+    let same = 0, all = 0;
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const a = T.solid[y * T.w + P.IDLE * n + x], b = T.solid[(2 * n + x) * T.w + P.IDLE * n + (n - 1 - y)]; if (a || b) { all++; if (a && b) same++; } }
+    assert(same / all > 0.98, '轉 90 度：' + (same / all).toFixed(2));
+    return '240 格都不一樣，最少 ' + least + ' 像素，轉 90 度重疊 ' + Math.round(same / all * 100) + '%';
+  });
+  await test('姿勢怎麼挑（pick）：站、走、瞄準、畫法陣、前搖、開槍、凝聚、掉頭、倒下各有自己的格子；每一格都有槍口、帽子的位置', () => {
+    const T = Sheet.build(MM.look), P = Sheet.POSE, pk = Sheet.pick, within = (v, a, b) => v >= a && v < b;
+    assert(within(pk({ t: 0.5 }), 0, 4) && within(pk({ moving: true, t: 0.5 }), P.WALK, P.AIM) && within(pk({ act: 'aim', t: 0.5 }), P.AIM, P.DRAW), '站、走、瞄準');
+    assert(within(pk({ act: 'draw' }), P.DRAW, P.CAST) && pk({ act: 'cast', k: 0.1 }) === P.CAST && within(pk({ act: 'cast', k: 0.8 }), P.CAST + 1, P.FIRE), '畫、前搖');
+    assert(pk({ fire: 0.05 }) === P.FIRE && pk({ fire: 0.2 }) === P.FIRE + 1 && within(pk({ act: 'skill' }), P.SKILL, P.DOOM) && within(pk({ act: 'doom' }), P.DOOM, P.FALL), '開槍、凝聚、掉頭');
+    assert(pk({ fall: 0 }) === P.FALL && pk({ fall: 9 }) === P.FALL + 4, '倒下');
+    for (let d = 0; d < 8; d++) for (let p = 0; p < 30; p++) { const I = T.info[d][p]; assert(I && I.hat && I.muzzle && (p >= P.FALL + 2 || I.eyes.length === 2) && I.muzzle[0] >= 0 && I.muzzle[0] < 48 && I.muzzle[1] >= 0 && I.muzzle[1] < 48, '位置：' + d + '/' + p); }
+    return '30 個姿勢';
   });
 
   finish();

@@ -17,6 +17,7 @@
  */
 const CFG = require('../shared/config.js');
 const W = require('../shared/weapons.js');
+const HexBot = require('./hexbot.js');      // V0.16：瞄準 → 畫法陣 → 射擊的武器（魔彈射手）
 
 const { WEAPONS, SKILLS, THROWABLES, Loadout } = W;
 const FISTS = W.weaponConfig.fists;
@@ -69,6 +70,7 @@ const BAND = {
   rifle: [130, 250], lmg: [140, 270], sniper: [190, 380],
   nightfeast: [70, 170],          // 吸血鬼的夜宴（V0.7.1）：射程短，貼近一點打
   scroll: [110, 200],             // 巫妖的卷軸（V0.8）：血薄，保持距離
+  magicbullet: [170, 320],        // 魔彈射手的魔彈（V0.16）：怎麼用在 hexbot.js，這裡只給沒辦法瞄準的時候走位用
   gluttony: [70, 160]             // 魅魔的暴食的渴望（V0.12）：射程 200，中距離邊打邊回血
 };
 
@@ -90,6 +92,8 @@ const ARCHETYPES = [
   { c: 'succubus', t: 'flash', e: { h: null, b: 'light_vest', x: 'mobility' } },
   { c: 'succubus', t: 'smoke', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } }
 ];
+// 測試用角色的配置（V0.16）：開了測試開關的單機模式才會有電腦用，每 5 名有 1 名（server/local.js）
+const TEST_ARCHETYPES = [{ c: 'marksman', t: 'frag', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } }];
 const NAMES = ['鐵鴉', '灰狼', '赤狐', '黑熊', '夜梟', '石蜥', '鋼蠍', '野豬', '雪豹', '毒蛇', '獵鷹', '狂牛', '銀蛛', '鐵鯊', '刺蝟'];
 const NAME_PREFIX = '電腦·';
 
@@ -269,6 +273,7 @@ class Bot {
     this.lookAwayUntil = -1e9; this.lookAwayAng = 0;
     this.flee = null; this.fleeUntil = 0; this.dodged = new Set();
     this.useAt = 0; this.retreatUntil = 0;
+    this.hx = null; this.hxKey = ''; this.hxOk = false; // V0.16：魔彈射手的瞄準（hexbot.js）；別人的法陣要不要躲
     this.swapAt = 0;                                    // 下一次換技能組的時間（V0.8，有兩套技能的角色）
     this.wasAlive = false;
     this.visible = [];
@@ -381,13 +386,29 @@ class Bot {
 
     // 1) 躲手榴彈（優先）
     // V0.10：Boss 亮出來的預警也躲（照難度的 dodge 決定這一次躲不躲）
-    const flee = this.grenadeThreat(now) || (room.boss && !p.zb ? this.dodgeWarn(now) : null);
+    const flee = this.grenadeThreat(now) || (room.boss && !p.zb ? this.dodgeWarn(now) : null) || this.dodgeHex(now);
 
     // 2) 武器選擇
     this.chooseWeapon(tgt, now);
 
     let move = null;          // { x, y }：要走到哪；或 { dir }：往哪個方向走
     let sprint = false;
+
+    if (w.circle && p.w >= 0 && (room.mode.guns !== false || w.type !== 'gun')) {      // V0.16：魔彈——站定、視線飛出去、畫法陣（全部在 hexbot.js）
+      const o = HexBot.think(this, now);
+      let go = o.move, run = o.sprint;
+      if (flee && !p.mz) { go = { dir: flee }; run = true; }
+      let mb = 0;
+      if (!p.mz) {
+        if (now < this.unstickUntil) mb = this.steerDir(this.unstickDir);
+        else if (go) mb = go.dir !== undefined ? this.steerDir(go.dir) : this.follow(go.x, go.y, now);
+        this.checkStuck(mb, now);
+      }
+      this.aimD = o.aimD;
+      const mx = this.L.turn * (p.flashUntil > now ? 0.5 : 1);
+      this.send(o.bits | mb | (mb && run && !p.ex && p.st > 20 ? IN.SPRINT : 0), o.turn ? this.aim + clamp(angDiff(o.aim, this.aim), -mx, mx) : o.aim);
+      return;
+    }
 
     if (tgt) {
       const dx = tgt.x - p.x, dy = tgt.y - p.y, dist = Math.hypot(dx, dy);
@@ -721,6 +742,10 @@ class Bot {
       case 'pride': case 'envy':
         return dist <= k.range * room.lureRange(p) - 8 && aimErr < 0.4 && !q.air && now >= q.invulnUntil && now >= (q.wuUntil || 0) &&
           (k.kind !== 'pride' || !q.bow) && (!k.walls || room.map.lineOfSight(p.x, p.y, q.x, q.y)) ? { move: null } : null;
+      // V0.16（魔彈射手；瞄準中的在 hexbot.js）：契約解除之後才放得出來。貫穿魔彈——準心對著目標就放；傾洩魔彈——他沒在跑（或貼得很近，逼他走開）；第七發魔彈——對準了
+      case 'seeker': return room.pactOpen(p) && aimErr < 0.5 && !q.air ? { move: null } : null;
+      case 'downpour': return room.pactOpen(p) && aimErr < 0.5 && (dist < 90 || Math.hypot(this.tvx, this.tvy) < 45) ? { move: { dir: this.awayDir(Math.atan2(q.y - p.y, q.x - p.x)) } } : null;
+      case 'seventh': return room.pactOpen(p) && aimErr < 0.05 ? { move: null } : null;
       case 'wrath': {
         const rm = room.lureRange(p), mine = !!q.bow && q.bow.by === p.id && q.bow.bysid === p.sid;
         return dist >= 20 && dist <= (mine ? k.markRange : k.range) * rm + k.radius * rm * 0.5 && aimErr < 0.5 && !q.air ? { move: null } : null;
@@ -897,6 +922,17 @@ class Bot {
     return a || 1e-6;
   }
 
+  // V0.16：站在別人的魔彈法陣的路徑上、或傾洩魔彈的範圍裡，就往旁邊走出去。同一個法陣只擲一次骰子決定躲不躲（照難度的 dodge）
+  dodgeHex(now) {
+    const o = this.room.hexDanger ? this.room.hexDanger(this.p, now) : null;
+    if (!o) return null;
+    if (o.key !== this.hxKey) { this.hxKey = o.key; this.hxOk = this.rnd() < this.L.dodge; }
+    if (!this.hxOk) return null;
+    const p = this.p, map = this.room.map;
+    for (const off of [0, 0.5, -0.5, Math.PI, 1.1, -1.1]) if (!map.circleBlocked(p.x + Math.cos(o.ang + off) * 9, p.y + Math.sin(o.ang + off) * 9, PR)) return normAngle(o.ang + off) || 1e-6;
+    return o.ang || 1e-6;
+  }
+
   // ---------------------------------------------------------------- 移動
   steerDir(ang) {
     const p = this.p, map = this.room.map;
@@ -963,4 +999,6 @@ function pickLoadout(rnd, i) {
   return Loadout.normalize(JSON.parse(JSON.stringify(a)));
 }
 
-module.exports = { Bot, Nav, CELL, LEVELS, LEVEL_IDS, ARCHETYPES, NAMES, NAME_PREFIX, BAND, pickLoadout, segClear };
+function pickTestLoadout(i) { return Loadout.normalize(JSON.parse(JSON.stringify(TEST_ARCHETYPES[(i || 0) % TEST_ARCHETYPES.length])), { testChars: true }); }
+
+module.exports = { Bot, Nav, CELL, LEVELS, LEVEL_IDS, ARCHETYPES, TEST_ARCHETYPES, pickTestLoadout, NAMES, NAME_PREFIX, BAND, pickLoadout, segClear };

@@ -435,6 +435,23 @@ function install(Room, T) {
     }
   };
 
+  // 給電腦對手用：q 站在誰的法陣的路徑上、第七發魔彈的彈道上、或傾洩魔彈的範圍裡 → { ang 往哪邊走最快離開, key 是哪一個 }；沒有 = null
+  P.hexDanger = function (q, now) {
+    for (const z of this.pours) {
+      const own = ownerOf(this, z.o, z.osid), dx = q.x - z.x, dy = q.y - z.y, d = Math.hypot(dx, dy);
+      if (own && own !== q && !this.ally(own, q) && d < z.r + 6) return { ang: d > 1 ? Math.atan2(dy, dx) : 0, key: 'p' + z.id };
+    }
+    for (const a of this.players.values()) {
+      const shot = a.mz && a.mz.ph === 3 ? a.mz : null, line = !shot && a.mc && a.mc.k.kind === 'seventh' ? a.mc : null;
+      if (a === q || (!shot && !line) || this.ally(a, q)) continue;
+      const ox = shot ? shot.x : a.x, oy = shot ? shot.y : a.y, ux = Math.cos((shot || line).ang), uy = Math.sin((shot || line).ang);
+      const dx = q.x - ox, dy = q.y - oy, f = dx * ux + dy * uy, s = dy * ux - dx * uy;      // f：在前面多遠；s：偏右（+）還是偏左（-）
+      if (Math.abs(s) > (shot ? WEAPONS[a.w].circle.hitRadius : line.k.hitRadius) + PR + 7 || (shot && (f < -4 || !this.map.lineOfSight(ox, oy, q.x, q.y)))) continue;
+      return { ang: Math.atan2(uy, ux) + (s >= 0 ? Math.PI / 2 : -Math.PI / 2), key: (shot ? 'c' : 's') + a.id + ':' + Math.round((shot || line).at * 10) };
+    }
+    return null;
+  };
+
   // 新的一局、結算：場上的魔彈、法陣、火全部收掉（who：只收這個人的，測試指令 reset 用）
   P.hexSweep = function (who) {
     const f = (x) => !!who && x.o !== who.id;
