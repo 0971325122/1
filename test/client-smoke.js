@@ -1294,7 +1294,7 @@ function runStory(touch) {
   };
   // 要選一個的時候選第二個：電腦按數字鍵 2，觸控點按鈕（灰的也照樣點）
   const btns = () => P.$('st-pick').querySelectorAll('button'), asked = [], rolls = []; let greys = 0;
-  const select = () => { const b = btns()[1], q = P.text('st-pick'); if (S.sy.op[3] === 'list') { rolls.push(btns().length + (/\d/.test(q) ? '!' : '')); if (n % 40 === 0) { if (touch) P.pointer(b, 'pointerdown', 9, 500, 300); else P.click(b); } return; } if (asked[asked.length - 1] !== q) asked.push(q); if (n % 40) return; if (b.classList.contains('grey')) greys++; if (touch) P.pointer(b, 'pointerdown', 9, 500, 300); else { P.key('keydown', 'Digit2'); P.key('keyup', 'Digit2'); } };
+  const select = () => { const b = btns()[1], q = P.text('st-pick'); if (S.sy.op[3] === 'list') { rolls.push(btns().length + (/\d/.test(q) ? '!' : '')); if (n % 40 === 0) P.pointer(b, 'pointerdown', 9, 500, 300); return; } if (asked[asked.length - 1] !== q) asked.push(q); if (n % 40) return; if (b.classList.contains('grey')) greys++; if (touch) P.pointer(b, 'pointerdown', 9, 500, 300); else { P.key('keydown', 'Digit2'); P.key('keyup', 'Digit2'); } };
   // 照任務、箭頭、提示往前走，直到 stop() 成立
   const play = (stop, max, each) => {
     for (let i = 0; i < max; i++) {

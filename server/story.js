@@ -703,7 +703,7 @@ class Story {
   // 測試指令（testHooks）：{ cmd: 'story', … }
   debug(p, d) {
     if (d.jump) { this.jump(d.jump); }
-    if (d.put) { p.x = d.put[0] * T; p.y = d.put[1] * T; p.hFrom = this.room.tick; }
+    if (d.put) { const q = d.key ? this.body(d.key) : p; if (q) { q.x = d.put[0] * T; q.y = d.put[1] * T; q.hFrom = this.room.tick; } }
     if (d.warp) this.clock += d.warp;
     const s = p.sy || {};
     return {

@@ -7,7 +7,7 @@
  *
  * 匯出一個函式：把 kit 傳進來，回傳 { bowl }。照順序是：
  *   桌邊（table）→ 選一個（choose）→ 兩條路其中一條（together / alone）→ 收尾（close）。
- * 選的是先來的那一位。收尾（先一面鏡子，再接最後的畫面）都是蓋住整個畫面的圖（public/js/vista.js），各演各的：每個人照自己的「結尾過場」設定（p.ending，見 shared/story.js 的 CLOSING），誰先演完、先離開都不影響另一位。
+ * 選的是先來的那一位。收尾（兩段）都是蓋住整個畫面的圖（public/js/vista.js），各演各的：每個人照自己的「結尾過場」設定（p.ending，見 shared/story.js 的 CLOSING），誰先演完、先離開都不影響另一位。
  * 兩條路走到最後都一樣算演完。
  */
 const CFG = require('../shared/config.js');

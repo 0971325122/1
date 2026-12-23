@@ -43,8 +43,8 @@ const CLUES = [
   ['board', 13.1, 37.1, 22, '看床板', '床板斷了。誰這麼重？'],
   ['meds', 36.4, 35.6, 24, '看用藥紀錄', '……每天都有人來拿。']
 ];
-const PRINTS = [46.4, 16.8, 45.6, 23.6, 41, 26, 31.4, 26.4, 27, 28.6, 23, 31.4, 23, 34.2, 22.6, 37.6, 17.6, 38, 14.4, 37.6, 13, 37.1];      // 他自己的：從食堂門口一路到床邊
-const GONE = [[24.4, 30.9, 33, 30.8, 41, 30.4, 45.4, 28.6, 46.6, 18.6], [21.4, 30.8, 16.6, 28.6, 16.2, 19.4], [25, 31, 38, 31.6, 47, 34.6, 51.6, 36.2]];      // 其他人的
+const PRINTS = [46.4, 16.8, 45.6, 23.6, 41, 26, 31.4, 26.4, 27, 28.6, 23, 31.4, 23, 34.2, 22.6, 37.6, 17.6, 38, 14.4, 37.6, 13, 37.1];      // 地上的腳印：大的一道
+const GONE = [[24.4, 30.9, 33, 30.8, 41, 30.4, 45.4, 28.6, 46.6, 18.6], [21.4, 30.8, 16.6, 28.6, 16.2, 19.4], [25, 31, 38, 31.6, 47, 34.6, 51.6, 36.2]];      // 小的三道
 
 module.exports = kit => {
   const { at, place, lead, mate, isLead, noDoc, cut, papers, chatter, dist, doors, dress, scars, afar, walkabout, knock, OPEN, TALK } = kit;
@@ -144,12 +144,12 @@ module.exports = kit => {
       s.set('lead', { goal: p => { if (s.clock < last + 45) return []; const q = left().sort((a, b) => dist(p, a[1], a[2]) - dist(p, b[1], b[2]))[0]; return q ? [[q[1] * T, q[2] * T]] : []; } });
       yield () => !left().length && !L().sy.doc;
       for (const q of CLUES) s.drop('clue:' + q[0]);
+      s.drop('talk:by:commander');
       yield 1.6;
 
       // ---------------------------------------------------------------- 名冊
       s.task('lead', [['找出混進來的人', 0, '去跟指揮官說']]);
       s.set('lead', { goal: () => { const q = s.body('by:commander'); return q ? [[q.id]] : []; } });
-      s.drop('talk:by:commander');
       let told = false;
       s.prop('report', { at: 'by:commander', r: 34, pri: 4, text: '說話', show: p => isLead(p) && !told, use: () => { told = true; } });
       yield () => told;

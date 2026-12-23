@@ -130,6 +130,7 @@ body.story:not(.story-fire) #touch-use { left: auto !important; top: auto !impor
 @keyframes st-title { from { opacity: 0; } to { opacity: 1; } }
 /* 收尾的整片畫面：畫布 480×270，照比例放大到蓋滿 */
 #st-vista { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; background: #05060a; }
+#st-vista.whole { object-fit: contain; }      /* 第 3 種以後的圖：整張看得到，不裁切 */
 
 /* ---------- 文件：每一種紙 ---------- */
 #st-doc { position: absolute; inset: 0; pointer-events: auto; cursor: pointer; touch-action: pan-y; background: rgba(6, 8, 13, 0.74); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 1.1); padding: calc(var(--u) * 1); }

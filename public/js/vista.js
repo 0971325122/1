@@ -5,7 +5,7 @@
  *
  * 畫法：景分成幾層（天和遠山、近的坡和路、最近的樹），每一層先算成「有多亮」存起來（畫面的兩倍大），推近的時候各自放大一點點，
  * 疊好之後照 4×4 的網點換成一條冷色的色階；雪和細小的亮點最後才點上去。不碰 canvas，瀏覽器和 Node 都能載入：
- * 第 3 種以後（鏡子前面、一桌人）由 public/js/tableau.js 畫，這裡只是轉過去。
+ * 第 3 種以後由 public/js/tableau.js 畫，這裡只是轉過去。
  *   at(kind, t)            這一刻是哪一個鏡頭 { shot: 'road'|'empty'|'near'|'dark', k 推近多少, wind 0～1, fade 0～1, since 這個鏡頭開始多久 }
  *   warm(ms)               一次先算一點（每一幀叫一次，不會卡住），算完了回傳 true
  *   draw(kind, t, out)     畫一格到 Uint32Array（480×270，RGBA）

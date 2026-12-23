@@ -361,6 +361,7 @@
   function setPicture(kind) {
     if (!kind) { if (pic) { pic = null; show(el.vista, false); } return; }
     if (!pic || pic.kind !== kind) pic = { kind: kind, t0: nowT, shot: '', n: -1, cue: 0, bar: 0 };
+    cls(el.vista, 'whole', kind > 2);
   }
   function picture(now) {
     var t = now - pic.t0, V = PA.Vista, o = V.at(pic.kind, t), n = Math.floor(t * 24), cut = o.shot !== pic.shot;

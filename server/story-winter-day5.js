@@ -66,7 +66,7 @@ module.exports = kit => {
   }
   kit.dress = dress;                                          // 夜裡那一場從選單直接開始的時候也用
   const tracks = s => s.emit(null, 'trail', [22.9, 31.6, 24.2, 30.4, 27.4, 26.6, 30.6, 22.4, 32.5, 19.6, 32.8, 18.4].map(v => Math.round(v * T)), 4);
-  // 其他人的腳印：都是往食堂去的，離他越來越遠
+  // 地上的腳印
   const leaving = s => { for (const g of [[39.6, 20.6, 43, 18.8, 46.4, 17], [40.2, 29.2, 44.6, 26.4, 46.2, 18.4], [51.4, 34.6, 47.4, 30.4, 46.8, 18.8]]) s.emit(null, 'trail', g.map(v => Math.round(v * T)), 0, 1); };
   function around(s) {
     papers(s, 5); chatter(s, {}, 5);
@@ -274,7 +274,13 @@ module.exports = kit => {
       s.hold('lead'); s.set('lead', { hush: true, goal: null }); s.task('lead');
       s.door('mess', true); s.sfx('mate', 'smash', DOOR[0], DOOR[1]); s.emit(null, 'shake', 8);
       s.emit(null, 'splinter', Math.round(DOOR[0] * T), Math.round(DOOR[1] * T), 40);
-      s.pose('shield', 0); yield* s.slide('shield', 42.9, 16.5, 0.46);
+      s.pose('shield', 0);
+      for (const [k] of POSTS) {                              // 摔過來的那一塊地方空出來：旁邊的人都往外退
+        const q = s.body(k); if (!q || !q.alive) continue;
+        const dx = q.x / T - 42.9, dy = q.y / T - 16.5, d = Math.hypot(dx, dy) || 1; if (d > 2.9) continue;
+        const x = 42.9 + dx / d * 3, y = 16.5 + dy / d * 3; if (!s.map.circleBlocked(x * T, y * T, CFG.PLAYER_R)) s.run(s.slide(k, x, y, 0.42));
+      }
+      yield* s.slide('shield', 42.9, 16.5, 0.46);
       s.mem.shown = true; s.guise('shield', 'lead', null); tally(s, s.mem.k, s.mem.ate);
       yield 3.8;
       s.task('lead', [[TX.gateTask]]); s.set('lead', { hush: false }); s.sfx('lead', 'roar', 49, 16.5); yield 0.5;

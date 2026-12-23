@@ -1,5 +1,5 @@
 /*
- * PIXEL ARENA - 劇本模式收尾用的平視畫面（V0.15）：鏡子前面、食堂裡的一桌人
+ * PIXEL ARENA - 劇本模式收尾用的平視畫面（V0.15）
  *
  * 和 public/js/vista.js 一樣是 480×270、程式產生、沒有外部圖片，不碰 canvas，瀏覽器和 Node 都能載入。
  * public/js/vista.js 的第 3 種以後都交給這裡畫；什麼時候演到哪裡寫在 at()，聲音照 CUES 的時間表（public/js/story.js 放）。
@@ -328,7 +328,7 @@
       b.m[y * W + x] = m; b.l[y * W + x] = Math.round(clamp(v) * 255);
     }
   }
-  // 鏡子那面牆；night = 晚上。鏡子裡看到的是對面的房間
+  // glass 用的牆；night = 晚上。框裡是對面的房間
   var GL = { x0: 170, y0: 24, x1: 310, y1: 206, f: 9, fy: 216 };
   function glassRow(name, y) {
     var b = keep(name), night = name === 'night', x, m, v, i;
@@ -356,7 +356,7 @@
   }
   function ready(name) { while (!BG[name] || job < jobs.length && jobs.map(function (q) { return q[0]; }).indexOf(name) >= job) { if (warm(50)) break; } }
 
-  // ================================================================ 鏡子裡的那一個。o = { x, y, s, yaw, hy, walk, arms 舉多高 0～1, nod }
+  // ================================================================ 另一種身體（框裡的）。o = { x, y, s, yaw, hy, walk, arms 舉多高 0～1, nod }
   var HORN = [[5, 85, 1, 15, 94, -3], [15, 94, -3, 25, 107, -7], [25, 107, -7, 24, 122, -4], [15, 94, -3, 9, 110, 3], [25, 107, -7, 37, 114, -13], [20, 100, -5, 33, 101, 3], [24, 115, -5, 16, 125, 1]], HR = [3.2, 2.6, 2.6, 2.1, 2.1, 1.2, 2, 1.1, 2, 1.1, 1.9, 1.1, 1.5, 0.9];
   function beast(o) {
     var S = o.s, yaw = o.yaw * PI / 180, c = Math.cos(yaw), s = Math.sin(yaw), base = (grp = (grp + 24) % 220) + 1, list = [], step = o.walk === undefined ? null : o.walk * PI * 2, bob = step === null ? 0 : Math.abs(Math.cos(step)) * 1.8, i, sd;
@@ -395,8 +395,8 @@
     for (i = 0; i < list.length; i++) list[i][2](true); for (i = 0; i < list.length; i++) list[i][2](false);
   }
 
-  // ================================================================ 鏡子前面
-  // 蓋著鏡子的布：top(u) = 上緣在哪裡（u = 0 左邊、1 右邊）
+  // ================================================================ glass
+  // 一塊布：top(u) = 上緣在哪裡（u = 0 左邊、1 右邊）
   function sheet(top, t) {
     var x0 = GL.x0 - GL.f - 6, x1 = GL.x1 + GL.f + 6, x, y;
     for (x = x0; x < x1; x++) {
@@ -412,21 +412,21 @@
     var cover = kind >= 5, calm = kind === 4 || kind === 6, bg = cover ? 'night' : 'day', lag = calm ? 0 : 0.55, i, c = clamp((t - 0.9) / 1.15); ready(bg); load(bg);
     var X, me, him, spd = 84;
     if (!cover) {
-      var T0 = calm ? 1.4 : 1.6; X = function (q) { return -110 + (q - T0) * spd; };      // 一直走過去；鏡子裡的走到中間停下來
+      var T0 = calm ? 1.4 : 1.6; X = function (q) { return -110 + (q - T0) * spd; };      // 一直走過去
       me = { x: X(t), yaw: 90, walk: t * 0.95 };
       if (calm) him = { x: X(t), yaw: 90, walk: t * 0.95 };
       else { var stopAt = T0 + (110 + 236) / spd + lag, go = 12; him = t < stopAt ? { x: X(t - lag), yaw: 90, walk: (t - lag) * 0.95 } : (t < go ? { x: X(stopAt - lag), yaw: 90, hy: -90 * smooth(10, 11, t) } : { x: X(stopAt - lag) + (t - go) * spd * smooth(go, go + 0.5, t), yaw: 90, hy: -90 * (1 - smooth(go, go + 0.45, t)), walk: (t - go) * 0.95 }); }
     } else {
-      var pos = function (q) {                                     // 走到鏡子前面 → 轉過去 → 彎腰拉起布 → 走開
+      var pos = function (q) {                                     // 第幾秒在哪裡、朝哪邊、手舉多高
         var out = calm ? 9.5 : 10.4, a = { x: 238, yaw: 90, arms: 0, nod: 0 };
         if (q < 4.6) { a.x = 238 - (4.6 - q) * 72; a.walk = q * 0.95; return a; }
         if (q > out) { a.x = 238 + (q - out) * 76 * smooth(out, out + 0.4, q); a.walk = q * 0.95; return a; }
         a.yaw = 90 + 90 * (smooth(4.7, 5.3, q) - smooth(out - 0.7, out - 0.1, q)); a.arms = smooth(7.7, 9, q) - smooth(out - 1, out - 0.5, q); a.nod = smooth(6.8, 7.4, q) - smooth(7.6, 8.4, q); return a;
       };
-      me = pos(t); him = pos(t - lag); him.yaw = 180 - him.yaw;    // 他面向鏡子，鏡子裡的就面向這邊
+      me = pos(t); him = pos(t - lag); him.yaw = 180 - him.yaw;    // 左右相反
       if (!calm && t - lag > 10.4) { var stay = t < 15.6; him = stay ? { x: 238, yaw: 90, hy: -90 * smooth(13.4, 14.5, t) } : { x: 238 + (t - 15.6) * 76 * smooth(15.6, 16, t), yaw: 90, hy: -90 * (1 - smooth(15.6, 16.1, t)), walk: t * 0.95 }; }
     }
-    // 鏡子裡
+    // 框裡
     clip(GL.x0, GL.y0, GL.x1, GL.y1); light(-0.5, -0.6, 0.6, cover ? 0.2 : 0.23, cover ? 0.42 : 0.5);
     beast({ x: him.x, y: 231, s: 1.42, yaw: him.yaw, hy: him.hy, walk: him.walk, arms: him.arms, nod: him.nod });
     clip();
@@ -434,7 +434,7 @@
     light(-0.45, -0.6, 0.66, cover ? 0.2 : 0.32, cover ? 0.5 : 0.6);
     if (!cover || t < 7.2) sheet(function (u) { return drop(c, u); }, t);
     else { var up = smooth(7.6, 9.1, t), slip = calm ? 0 : smooth(10.7, 11.4, t); sheet(function (u) { return mix(drop(1, u), GL.y0 - GL.f - 5 + slip * (132 * smooth(0.06, 0.5, u) + 16 * u), up); }, t); }
-    // 鏡子前
+    // 框前面
     if (!cover) { var all = PARTY.concat([['shield', 0, 5]]).sort(function (a, b) { return a[2] - b[2]; }); for (i = 0; i < all.length; i++) { var q = all[i], px = me.x + q[1]; if (px < -50 || px > W + 50) continue; person({ who: q[0], x: px, y: 250 + q[2], s: 1.32, yaw: 90, hy: i % 3 === 0 ? -34 : (i % 3 === 1 ? 24 : 0), walk: t * 0.95 + i * 0.31, mouth: i % 4 === 1 ? 1 : 0, eyes: i % 3 === 1 ? 1 : 0, nod: 0.05, lh: i % 5 === 2 ? [15, 62, 12] : null }); } }
     else if (me.x > -60 && me.x < W + 60) {
       var ra = me.arms || 0, low = me.nod || 0, hy2 = mix(mix(44, 34, low), 103, ra), wd = mix(15, 19, ra);
