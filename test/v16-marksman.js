@@ -412,7 +412,7 @@ function shoot(room, p, x, y, x2, y2, wait) { p.nextFire[p.w] = 0; draw(room, p,
       const s = sum(hitsOn(A, B.id, (e) => e[7] === WS[1])); as(B, 't_tank16'); return s;
     };
     const early = go(6), late = go(sec(POUR.delay));
-    assert(early === 0 && late > 0 && late < 90, '傷害：' + [early, late]);
+    assert(early === 0 && late > 0 && late <= 40, '傷害：' + [early, late]);
     return '一開始就跑 ' + early + '、開始掃射才跑 ' + late;
   });
 

@@ -104,8 +104,8 @@
 
 - 使用者的原話在下面的「V0.16 需求」。和利刃同一個開關、預設關閉；**調好平衡要轉成正式角色**：拿掉 `marksman` 的 `test: true`，再把 `server/bots.js` 的 `TEST_ARCHETYPES` 併進 `ARCHETYPES`（不然平常的電腦不會選它），既有測試裡寫死「正式角色 5 個」的清單要跟著改。
 - 需求沒寫的細節是製作端定的，26 條在 `CHANGELOG.md` 的 V0.16 最後，**還沒跟使用者確認**。比較大的幾個決定：被火燒死、用技能或投擲物殺死愛人都算親手；第七發一定死、什麼能力都擋不住；射完還留在瞄準；沒拖曳就照「本體 → 法陣」的方向；喪屍、Boss、劇本模式直接解鎖；開了測試開關的單機每 5 名電腦有 1 名是魔彈射手。
-- 用掉的編號（合併時可能撞到的）：`VERSION` 0.16.0；角色 34（`marksman`，接在劇本的 `st_*` 後面，之後從 35 起）；武器代號 63 `magicbullet`、64 `hexfire`、65 `recoil_bullet`（**程式一律用 id 找**：`weaponConfig.index.magicbullet`、`hexfireW`、`recoilW`）；動作代號 `ACT.HEXAIM` 42／`HEXCAST` 43／`HEXSKILL` 44／`HEXDOOM` 45；外觀的 `HEADS` 最後 `'marksman'`、`look.flame`；`sx` 的位元 `LURE.HEXFIRE` 2048（下一個從 4096 起）；事件 `hxa`／`hxn`／`hxf`／`hxr`／`hxe`／`hx7`／`pct`；快照 `hc`／`hb`／`hp`、`me.pt`／`hr`／`lf`／`hf`；玩家欄位 `mz`／`mc`／`md`／`pt`／`hxf`；房間 `bolts`／`pours`／`trails`；測試指令 `pact`／`hexfire`／`hexload`；音效 `hex*` 十六種。**沒有新的 `FL` 旗標、輸入位元、角色狀態位元。**`index.html` 多載入 `marksman.js`（`sprites.js` 前）、`hexart.js`、`devilshot.js`（`allure.js` 後、`render.js` 前）。
-- 資料：`shared/characters.js` 最後的 `marksman`——被動 `pierce` 多 `burnDamage`／`burnTime`／`burnTick`（真的打到人就點火）、被動 `pact`、技能 kind `seeker`／`downpour`（`build()` 照 `ramp` 算好每一次多少在 `shares`）／`seventh`；`shared/weapons.js` 的武器欄位 `circle`（瞄準、畫法陣才射得出去）。
+- 用掉的編號（合併時可能撞到的）：`VERSION` 0.16.0；角色 34（`marksman`，接在劇本的 `st_*` 後面，之後從 35 起）；武器代號 63 `magicbullet`、64 `hexfire`、65 `recoil_bullet`（**程式一律用 id 找**：`weaponConfig.index.magicbullet`、`hexfireW`、`recoilW`）；動作代號 `ACT.HEXAIM` 42／`HEXCAST` 43／`HEXSKILL` 44／`HEXDOOM` 45；外觀的 `HEADS` 最後 `'marksman'`、`look.flame`；`sx` 的位元 `LURE.HEXFIRE` 2048（下一個從 4096 起）；事件 `hxa`／`hxn`／`hxf`／`hxr`／`hxe`／`hx7`／`pct`；快照 `hc`／`hb`／`hp`、`me.pt`／`hr`／`lf`／`hf`；玩家欄位 `mz`／`mc`／`md`／`pt`／`hxf`；房間 `bolts`／`pours`／`trails`；測試指令 `pact`／`hexfire`／`hexload`；音效 `hex*` 十五種。**沒有新的 `FL` 旗標、輸入位元、角色狀態位元。**`index.html` 多載入 `marksman.js`（`sprites.js` 前）、`hexart.js`、`devilshot.js`（`allure.js` 後、`render.js` 前）。
+- 資料：`shared/characters.js` 最後的 `marksman`——被動 `pierce` 多 `burnDamage`／`burnTime`／`burnTick`（真的打到人就點火）、被動 `pact`、技能 kind `seeker`／`downpour`（`build()` 照 `curve` 算好每一次多少在 `shares`）／`seventh`；`shared/weapons.js` 的武器欄位 `circle`（瞄準、畫法陣才射得出去）。
 - 伺服器：**`server/marksman.js`**（新；`install(Room, 工具)`，機制、事件、快照格式寫在檔案開頭），`room.js` 只有接點（找「V0.16」）。
   - 瞄準不用新的輸入：瀏覽器照樣送準心相對於身體的角度和距離，本體不動，`hexPoint()` 還原出世界座標。按下、放開左鍵的那一筆輸入直接在 `applyInput` 裡處理（`hexInput`）。`p.mz.ph`：1 瞄準、2 按著畫、3 前搖。
   - 契約 `p.pt.st`：0 沒有對象、1 詛咒中、2 解除、3 不觸發。抽 `pactDraw`、解除 `pactKill`（在 `kill()`）、第七發 `hexFire` → `p.md` → `recoilHit`（直接 `hp = 0`，不走 `damage()`）。
@@ -421,8 +421,8 @@
 
 ## 測試
 
-- V0.16 起**二十七套**加地圖檢查，多的是 `test/v16-marksman.js`（`npm run test:marksman`，35 項；最後兩項直接載入 `public/js/marksman.js` 檢查角色圖）；前端煙霧測試多 `runMarksman()`（14 項），一共 172 項，`SMOKE_ONLY` 多一個 `marksman`。測試指令多 `pact`（`{ n: 射了幾發, lover: 編號, free: 1 解鎖, redraw: 1 重抽 }`）、`hexfire`（`{ t: 幾秒（0 = 熄滅）, by }`）、`hexload`（下一發馬上好）。寫這一套測試時要注意：`reset` 會把契約清掉、下一個 tick 重新抽，所以 `pact` 要在 `reset` 之後下；愛人抽到誰是隨機的，要指定就用 `lover`。
-- V0.16 整套（2026-12-24，Windows，併入 V0.15 之後的程式；28 個檔案分四組、不同 `TEST_PORT` 同時跑，約 4 分鐘）：不過的有已知的 3 項（SIGTERM 正常關閉、重啟後資料還在、stderr 是空的）、`v071-vampire.js` 偶發的「電腦吸血鬼」（單獨重跑 16 次有 3 次不過，和以前一樣），和 `v13-story.js` 的角色清單（寫死「劇本角色是清單最後」，後面多了魔彈射手；只改清單，重跑 36 項全過）。其餘都過：劇本 36、30、21，client-smoke 172，其他各套的項數不變。改過的既有測試只有清單：`v094-sovereign.js`、`v095-brandmgr.js`、`v11-dullahan.js`、`v12-succubus.js`、`v13-story.js`。
+- V0.16 起**二十七套**加地圖檢查，多的是 `test/v16-marksman.js`（`npm run test:marksman`，35 項；最後兩項直接載入 `public/js/marksman.js` 檢查角色圖）；前端煙霧測試多 `runMarksman()`（15 項），一共 173 項，`SMOKE_ONLY` 多一個 `marksman`。測試指令多 `pact`（`{ n: 射了幾發, lover: 編號, free: 1 解鎖, redraw: 1 重抽 }`）、`hexfire`（`{ t: 幾秒（0 = 熄滅）, by }`）、`hexload`（下一發馬上好）。寫這一套測試時要注意：`reset` 會把契約清掉、下一個 tick 重新抽，所以 `pact` 要在 `reset` 之後下；愛人抽到誰是隨機的，要指定就用 `lover`。
+- V0.16 整套（2026-12-24，Windows，併入 V0.15 之後的程式；28 個檔案分四組、不同 `TEST_PORT` 同時跑，約 4 分鐘）：不過的有已知的 3 項（SIGTERM 正常關閉、重啟後資料還在、stderr 是空的）、`v071-vampire.js` 偶發的「電腦吸血鬼」（單獨重跑 16 次有 3 次不過，和以前一樣），和 `v13-story.js` 的角色清單（寫死「劇本角色是清單最後」，後面多了魔彈射手；只改清單，重跑 36 項全過）。其餘都過：劇本 36、30、21，client-smoke 172，其他各套的項數不變。整套跑完之後只改了屍體的畫法（`devilshot.js` 一行：不吃 `render.js` 的淡出）、傾洩魔彈的傷害曲線（`curve`）和兩項測試，重跑 `client-smoke.js`（173）、`v16-marksman.js`（35）、`v13-story.js`（36）、`solo-sim.js`（23）；`client-smoke.js` 有一次遇到「開著技能開槍…射中是暴擊」那一項偶發（下面記過），整套沒有再重跑。改過的既有測試只有清單：`v094-sovereign.js`、`v095-brandmgr.js`、`v11-dullahan.js`、`v12-succubus.js`、`v13-story.js`。
 - V0.15：劇本三套的項數是 36、30、21，前端煙霧測試 158 項。推上去之前的整套（2026-12-24，Windows，27 個檔案分四組、不同 `TEST_PORT` 同時跑）：不過的有已知的 3 項（SIGTERM 正常關閉、重啟後資料還在、stderr 是空的），另外 3 項是下面記過的偶發：`v071-vampire.js` 的「電腦吸血鬼」、`v101-brandmgr.js` 的「神域裡的敵人減速…」（各單獨重跑 3 次，都有 2 次過）、前端煙霧測試的「開著技能開槍…射中是暴擊」（單獨重跑 2 次都過）。
 - V0.14 整套（2026-12-23，Windows，27 個檔案分四組、不同 `TEST_PORT` 同時跑，約 5 分鐘）：不過的只有已知的 3 項（SIGTERM 正常關閉、重啟後資料還在、stderr 是空的）。那一次另外有 2 項：保密檢查抓到文件裡兩句和需求原文一樣的話（改寫後 36 項全過）；`v02-systems.js` 的「16 個人…混戰 8 秒」（擊殺 14、擊倒事件 13，單獨重跑就過）。劇本三套的項數改成 36、24、19；`SMOKE_ONLY` 多 `storykeys`、`storytouch`。
 - V0.13 起**二十六套**加地圖檢查，多的是劇本模式的三套，都用會照著任務走的假玩家去玩（`test/story-player.js`，只看伺服器送給自己的東西）：`test/v13-story.js`（`npm run test:story`，35 項：一個人、兩個人各從頭玩到尾，加上地圖、對白逐字比對、斷線重連、暗號配對、打包檔、角色圖、保密檢查）、`test/v13-story-days.js`（`npm run test:story2`，21 項：第二天起）、`test/v13-story-end.js`（`npm run test:story3`，19 項：最後一場到收尾；一個人、兩個人 × 每個選項 × 每個人的「結尾過場」設定，12 種組合都走到最後）。前端煙霧測試多 `runStory()`（鍵盤滑鼠、觸控各一遍，33 項），一共 155 項，`SMOKE_ONLY` 多一個 `story`。演到哪一刻該看到什麼的對照表在本機的 `docs/private/`，**測試檔和測試名稱不寫劇情**；沒有那份資料的電腦上，要拿來比對的項目會略過（照上面的順序是 10、20、14、5 項；`test/harness.js` 的 `skip`）。改過的既有測試只有清單：`v02-systems.js`（模式）、`v05-vampire.js`、`v11-dullahan.js`、`solo-sim.js`。
@@ -1061,10 +1061,10 @@
 
 ## 還沒驗證
 
-- V0.16（魔彈射手）：自動測試新的 35 項、前端煙霧測試新的 14 項都過。製作端在瀏覽器看過，沒有錯誤：
-  - 單機：大廳的角色卡、瞄準飛過地圖、畫法陣、打中、鎖著時的提示、三個技能、契約的每一種結果（解鎖、第七發反噬、愛人離開）、HUD 的子彈和鎖鏈、愛人的畫面邊緣 0 ~ 6 級、倒下的動畫、電腦操作的魔彈射手實戰約一分鐘；觸控（電腦上用手機橫向尺寸）。狀態多半用測試指令 `pact`、`hexload` 設。
+- V0.16（魔彈射手）：自動測試新的 35 項、前端煙霧測試新的 15 項都過。製作端在瀏覽器看過，沒有錯誤：
+  - 單機：大廳的角色卡、瞄準飛過地圖、畫法陣、打中、鎖著時的提示、三個技能、契約的每一種結果（解鎖、第七發反噬、愛人離開）、HUD 的子彈和鎖鏈、愛人的畫面邊緣 0 ~ 6 級、倒下的動畫、屍體燒成灰、電腦操作的魔彈射手實戰約一分鐘；觸控（電腦上用手機橫向尺寸）。狀態多半用測試指令 `pact`、`hexload` 設。
   - 連線：另一位是程式操作的真連線玩家——我當愛人時火焰跟著他的發數變旺、法陣和前搖看得到、第七發射死他自己；我用滑鼠飛過整張地圖打中他。連線時親手殺死愛人那一刻只有自動測試。
-  - **沒試過的**：沒有人實際玩過、平衡沒驗證；真手機和低階手機（只模擬過慢 10 倍）；兩個以上的真人；有延遲的網路；16 種音效沒有人聽過。
+  - **沒試過的**：沒有人實際玩過、平衡沒驗證；真手機和低階手機（只模擬過慢 10 倍）；兩個以上的真人；有延遲的網路；15 種音效沒有人聽過。
 - V0.14、V0.15（《長冬》五天版）：製作端在瀏覽器一場一場看過；一個人時每一種收尾組合都走到最後，兩個人時兩邊各看過（另一位是程式操作的真連線玩家），手機橫向尺寸看過幾場，沒有錯誤。收尾重畫之後，單機版的四種組合又各走過一遍（用假的時鐘加快跑，看的是抽出來的畫面；兩個人和手機尺寸沒有重看）。聲音沒有人聽過；真手機、兩個真人、有延遲的網路沒試過；**使用者還沒回報玩過五天版**。
 - V0.13（劇本《長冬》，整部）：自動測試新的 35 ＋ 21 ＋ 19 項、前端煙霧測試新的 33 項都過。製作端在瀏覽器分段從第一天看到最後，console 沒有遊戲的錯誤：一個人、兩個人（兩邊各看過一遍，另一位是程式操作的真連線玩家；兩個人的「結尾過場」設成不一樣的也看過）、觸控（電腦上用手機橫向尺寸，一個人），斷線、等人、改成一個人先開始也看過；另外用程式自動按鍵，一個人從第一天早晨一口氣走到最後一遍（9 分鐘，中間沒有卡住）。選「溫和」多的那一句在電腦和手機尺寸（667×375、568×320、375×812、320×568）都看過。部署之後在線上只看過大廳和第一天早晨的開頭。**沒試過的**：真手機（包括 iPhone 的 Safari）、用觸控當後進去的那一位、兩個真人一起玩、有延遲的網路、聲音（31 個新音效和環境音都沒有人聽過，只離線算過新的不比原本最大聲的大）、沒有標楷體的裝置上紙條的樣子。**沒有人實際玩過**，節奏等使用者試玩。
 - V0.12（魅魔）：自動測試新的 30 項、前端煙霧測試新的 12 項都過。角色圖、特效、介面是三個 subagent 平行做的，各自在瀏覽器開單機模式看過自己那一塊（電腦對手停住、狀態用測試指令 `lure` 設），console 沒有錯誤；合起來之後製作端再開單機模式（`/?solo`，即時跑、沒有一格一格推）看過一輪：

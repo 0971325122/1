@@ -1219,6 +1219,10 @@ function runMarksman() {
   try { ret = DS.onSkill(null, 1, null, 0, null); DS.onSkill(null, 1, null, 0, null); DS.over(null, null); DS.over(null, null); } catch (e) { threw = true; }
   check('魔彈射手的特效函式自己出錯：不會把例外丟給畫面迴圈，主控台只記一次', !threw && ret === true && errors.length === e1 + 2 && /DevilShot/.test(errors[e1] || ''), threw ? '丟出來了' : (errors.length - e1) + ' 筆紀錄');
   errors.length = e1;
+  // ---- 倒下：最後是逐格燒掉的影格，不吃 render.js 對舊屍體的整張淡出
+  const seenA = [], ga = { globalAlpha: 0.3, save() {}, restore() {}, drawImage() { seenA.push(ga.globalAlpha); } }, sheet = PA.Sprites.char(0, PA.CHARACTERS.get('marksman').idx);
+  for (const age of [0.5, 5, 6.3, 6.7, 7.2, 7.8]) { ga.globalAlpha = 0.3; DS.corpse(ga, { x: 100, y: 100, ang: 0, t: 0, face: 2 }, age, sheet); }
+  check('魔彈射手倒下、燒成灰都是逐格的影格，不是整張圖淡出', seenA.length === 6 && seenA.every((a) => a === 1), JSON.stringify(seenA));
   check('慢的裝置（算一格要 14 毫秒）：八個法陣一起轉，一幀最多只多算幾格，其他的先沿用上一格', DS.debug.stat.late > late0 && most >= 1 && most <= 6, '一幀最多算 ' + most + ' 格，沿用 ' + (DS.debug.stat.late - late0) + ' 次');
   check('魔彈射手這一段全程沒有出錯', errors.length === before, err());
   calm(P, false);

@@ -421,7 +421,7 @@
  *           damage、knockback、through 打中鎖定的目標之後再往前飛幾秒才散掉、cancelCooldown 凝聚中被打斷的冷卻、recover
  *   技能 kind: 'downpour'  一片範圍的上空浮現好幾個法陣，延遲之後一起往下掃射（傾洩魔彈）。不受牆壁影響
  *           radius 範圍半徑、circles 幾個法陣（只影響畫面）、delay 浮現之後幾秒才開始掃射、duration 掃射幾秒、tick 每隔幾秒結算一次、
- *           damage 站著不動吃滿一共多少、ramp 最後一次結算是第一次的幾倍（越到後面越密，1 = 平均）、knockback、recover 施放的硬直
+ *           damage 站著不動吃滿一共多少、curve 傷害往後面集中的程度（0 = 每一次一樣、1 = 等差變大、2 = 前面很輕後面很重）、knockback、recover 施放的硬直
  *   技能 kind: 'seventh'  一發從地圖一端貫穿到另一端的魔彈，路徑一定穿過自己（第七發魔彈）。無視所有障礙物、不會傷到自己
  *           cast 前搖幾秒（不能動）、speed 飛行速度、hitRadius 彈道的半寬、damage、knockback、trailTime 彈道上的火留幾秒（碰到就被點著）、trailWidth 火的半寬、
  *           cancelCooldown、recover
@@ -522,7 +522,7 @@
     envy: { range: 120, pick: 60, walls: true, damage: 20, duration: 6, weaken: 0.2, boost: 0.2, mute: 3, stealBonus: 0.1, stealMax: 2, recover: 0.2 },
     // V0.16（魔彈射手；伺服器邏輯在 server/marksman.js）
     seeker: { cast: 0.8, pick: 120, speed: 210, turn: 260, life: 5, hitRadius: 7, damage: 40, knockback: 40, through: 0.35, cancelCooldown: 2, recover: 0.1 },
-    downpour: { radius: 110, circles: 8, delay: 2.5, duration: 2, tick: 0.2, damage: 240, ramp: 4, knockback: 0, recover: 0.3 },
+    downpour: { radius: 110, circles: 8, delay: 2.5, duration: 2, tick: 0.2, damage: 240, curve: 2, knockback: 0, recover: 0.3 },
     seventh: { cast: 0.6, speed: 4200, hitRadius: 10, damage: 150, knockback: 140, trailTime: 2, trailWidth: 9, cancelCooldown: 3, recover: 0.3 }
   };
   var KIND_NAMES = {
@@ -2246,7 +2246,7 @@
       duration: 2,              // 掃射 2 秒
       tick: 0.2,                // 每 0.2 秒結算一次（一共 10 次）
       damage: 240,              // 吃滿共 240
-      ramp: 4,                  // 最後一次是第一次的 4 倍（一開始就往外跑只會受輕傷）
+      curve: 2,                 // 前面很輕、後面很重（每一次 1、2、5、9、15、23、31、40、51、63）：一開始就往外跑只會受輕傷
       knockback: 0,
       recover: 0.3              // 施放的動作 0.3 秒
     }, {
@@ -2308,12 +2308,13 @@
     return out;
   }
 
-  // 傾洩魔彈（V0.16）每一次結算各打多少：從第一次到最後一次等差變大（最後一次是第一次的 ramp 倍），四捨五入之後把零頭補在最後幾次，加起來剛好 = damage
+  // 傾洩魔彈（V0.16）每一次結算各打多少：第 i 次（從 1 起）的份量是 i 的 curve 次方，每一次最少 1，四捨五入之後把零頭補在最後幾次，加起來剛好 = damage
   function downpourShares(k) {
     var n = Math.max(1, Math.round(k.duration / k.tick)), out = [], w = [], sum = 0, got = 0, i;
-    for (i = 0; i < n; i++) { var v = 1 + (n > 1 ? (k.ramp - 1) * i / (n - 1) : 0); w.push(v); sum += v; }
-    for (i = 0; i < n; i++) { var d = Math.floor(k.damage * w[i] / sum); out.push(d); got += d; }
+    for (i = 0; i < n; i++) { var v = Math.pow((i + 1) / n, k.curve); w.push(v); sum += v; }
+    for (i = 0; i < n; i++) { var d = Math.floor(k.damage * w[i] / sum); if (!d && k.damage >= n) d = 1; out.push(d); got += d; }
     for (i = n - 1; got < Math.round(k.damage); i = (i + n - 1) % n) { out[i]++; got++; }
+    if (got > Math.round(k.damage)) out[n - 1] -= got - Math.round(k.damage);
     return out;
   }
 
@@ -2842,7 +2843,7 @@
         }
         if (k.kind === 'downpour') {
           out.radius = Math.max(8, out.radius); out.circles = Math.max(1, Math.min(16, Math.round(out.circles))); out.delay = Math.min(30, out.delay);
-          out.tick = Math.max(0.05, out.tick); out.duration = Math.max(out.tick, Math.min(60, out.duration)); out.ramp = Math.max(1, Math.min(100, out.ramp));
+          out.tick = Math.max(0.05, out.tick); out.duration = Math.max(out.tick, Math.min(60, out.duration)); out.curve = Math.max(0, Math.min(6, out.curve));
           out.shares = downpourShares(out);      // 每一次結算各打多少（整數，加起來剛好 = damage）
         }
         if (k.kind === 'seventh') { out.cast = Math.min(5, out.cast); out.speed = Math.max(200, out.speed); out.hitRadius = Math.max(1, out.hitRadius); out.trailTime = Math.min(60, out.trailTime); }

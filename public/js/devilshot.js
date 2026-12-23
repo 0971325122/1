@@ -413,6 +413,7 @@
   // ---------------------------------------------------------------- 倒下：五格逐格播完，最後一格留在地上；最後被自己的藍火一片一片燒掉（不是淡出）
   function corpse(g, c, now, ch) {
     if (!ch || !ch.marksman) return false;
+    g.globalAlpha = 1;                                     // render.js 對 6 秒以上的屍體會整張淡出：這裡改成逐格燒掉，所以不要
     var age = now - c.t, dir = c.face === undefined ? ((Math.round((c.ang + Math.PI) / (Math.PI / 4)) % 8) + 8) % 8 : c.face, n = ch.cell, p = MM.pick({ fall: age }), k = Math.min(1, age / 0.25), sl = Math.min(6, c.push || 6) * k * (2 - k), x = Math.round(c.x + Math.cos(c.ang) * sl) - ch.ax, y = Math.round(c.y + Math.sin(c.ang) * sl) - ch.ay, f;
     if (age < 6.6) { g.drawImage(ch.sheet, p * n, dir * n, n, n, x, y, n, n); return true; }
     f = Math.floor((age - 6.6) / 0.17); if (f > 7) return true;
