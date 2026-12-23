@@ -9,7 +9,7 @@
  * 匯出一個函式：把 kit 傳進來，回傳 { day2, wall, watch, late }（每一場一個 generator）。每一場都可以從選單直接開始（cold）。
  */
 const CFG = require('../shared/config.js');
-const { POSE: P, ITEM, MARK, ACT } = require('../shared/story.js');
+const { POSE: P, ITEM, MARK } = require('../shared/story.js');
 const TX = require('./story-winter-text.js');
 
 const T = CFG.TILE, IN = CFG.IN;
@@ -29,7 +29,7 @@ const SHY = ['veteran', 'cook', 'g1', 'g2', 'g3', 'g4', 'g7', 'g8'];
 const FIRESIDE = { 'by:g5': [36.6, 21.4, 180, P.WARM], 'by:g6': [31.4, 21.4, 0, P.SIT] };
 
 module.exports = kit => {
-  const { at, place, clear, doors, goTo, lead, mate, noDoc, cut, readables, chatter, become, tally, reap, dist, isLead, inside, seen, aside, near, up, quit, MOBS, SEATS, TALK, MURMUR } = kit;
+  const { at, place, clear, doors, goTo, lead, mate, noDoc, cut, papers, chatter, become, tally, reap, dist, isLead, inside, seen, aside, near, up, quit, knock, MOBS, SEATS, TALK, MURMUR } = kit;
 
   // ------------------------------------------------------------------ 閒聊。a = 先來的找他說話時，b = 後來的找他說話時
   const WORDS = {
@@ -83,17 +83,6 @@ module.exports = kit => {
     const c = s.actors.get('cook'); if (c) c.only = null;
     yield () => dist(lead(s), 35.7, 36) > 270;
     at(s, 'by:medic', [35.7, 35.8, -90, P.WRITE]);
-  }
-  function papers(s) {
-    readables(s);
-    s.prop('ashes', { x: 65.7, y: 12.55, r: 24, text: '翻爐灰', use: p => s.read(p, 'burnt') });
-    s.prop('desk', { x: 35.7, y: 34.9, r: 28, text: '翻看', use: p => s.read(p, 'records') });
-    s.prop('drawer', { x: 31.75, y: 35.2, r: 26, text: '打開抽屜', use: p => s.read(p, 'letter:2') });
-  }
-
-  // 敲門：身體往前一頓，兩下
-  function* knock(s, key, x, y, n) {
-    for (let i = 0; i < n; i++) { const p = s.body(key); if (!p) return; s.emit(null, 'act', p.id, ACT.KNOCK, 0.42); yield 0.2; s.sfx(null, 'knock', x, y); yield 0.32; }
   }
 
   // ------------------------------------------------------------------ 入夜：翻牆進來的人

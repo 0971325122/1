@@ -10,7 +10,7 @@
  */
 const CFG = require('../shared/config.js');
 const { Room } = require('../server/room.js');
-const { Nav } = require('../server/bots.js');
+const { Nav, segClear } = require('../server/bots.js');
 
 const TICK = CFG.TICK_RATE, IN = CFG.IN, J = JSON.stringify;
 const EMPTY = { c: 'vampire' };
@@ -71,7 +71,7 @@ class View {
       const q = this.foe();
       if (q) {
         const a = Math.atan2(q.y - p.y, q.x - p.x), d = Math.hypot(q.x - p.x, q.y - p.y);
-        if (d > 46 && !room.map.lineOfSight(p.x, p.y, q.x, q.y)) { this.go(q.x, q.y); return; }
+        if (d > 46 && !segClear(room.map, p.x, p.y, q.x, q.y, CFG.PLAYER_R)) { this.go(q.x, q.y); return; }      // 中間隔著牆、桌子：繞過去
         let b = (s.al & IN.FIRE ? IN.FIRE : IN.ALT) | (d > 30 ? this.dirBits(a) : 0);
         if (this.skills && tick % 90 < 3) b |= s.al & (tick % 180 < 90 ? IN.SKILL : IN.SKILL3);
         this.input(b, a); return;

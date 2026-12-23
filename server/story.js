@@ -17,7 +17,7 @@
  * 快照多一欄 sy（每個人各自一份）：只送有變的那幾項；x = 不見了的項目 [名稱, …]，f = 1 表示這是完整的一份（剛加入、重新連上）。有這些：
  *   sc 場景代號, ro 角色（'lead' / 'mate'）, lt 光線, sg 地圖的階段（燈、雪）, dr 開著的門（位元）,
  *   pn 角色面板 [身分, 第幾天, 擊殺（文字或 null）, 另一個數字或 null, 第幾版, 最下面多一行字（有才有）], tk 任務 [[文字, 做完了嗎, 小字], …],
- *   ln 現在這句話 [序號, 名字, 角色編號, 說話的人, 文字, 0 說話 / 1 敘述, 幾秒], pr 可以按 F 的地方 [[代號, x, y, 半徑, 文字, 優先], …]（跟著人走的：x = 那個人的編號、y = null）, as 坐著就能按 F 做的事 [文字],
+ *   ln 現在這句話 [序號, 名字, 角色編號, 說話的人, 文字, 0 說話 / 1 敘述 / 2 敘述而且按了也不會消失, 幾秒], pr 可以按 F 的地方 [[代號, x, y, 半徑, 文字, 優先], …]（跟著人走的：x = 那個人的編號、y = null）, as 坐著就能按 F 做的事 [文字],
  *   go 小箭頭指的地方 [[x, y] 或 [那個人的編號], …], ar 武器拿在手上, nm 名牌上的稱呼 [[編號, 稱呼], …]（和角色資料不一樣的才有）,
  *   dc 打開的文件 [代號, 標題, 樣式, [頁…]], dl 找到的文件 [[代號, 標題, 樣式, [頁…]], …], bg 黑幕 [0～1, 幾秒, 標題, 小標],
  *   lk 鎖住移動, al 開放的按鍵（位元）, mv 移動速度倍率（不是 1 才有）, hd 姿勢 [[編號, 姿勢], …], bd 地上的人 [[x, y, 角色編號, 角度], …],
@@ -470,10 +470,10 @@ class Story {
     const to = this.to(o.to || (who && who.sa && who.sa.only)), n = ++this.lineSeq;
     if (!to.length) return;
     const time = o.time || Math.max(2.1, 1.2 + l.text.length * 0.135);
-    const L = [n, c ? c.name : '', c ? (who && who.sy ? who.chr.idx : this.charOf(key).idx) : 0, who ? who.id : 0, l.text, key ? 0 : 1, r1(time)];
+    const L = [n, c ? c.name : '', c ? (who && who.sy ? who.chr.idx : this.charOf(key).idx) : 0, who ? who.id : 0, l.text, key ? 0 : (o.stay ? 2 : 1), r1(time)];      // stay：一直留著，到它回傳 true 為止
     for (const p of to) { p.sy.line = L; p.sy.next = 0; }
     const seen = () => to.filter(p => p.sy && !p.gone && this.room.players.get(p.sid) === p);
-    yield this.until(() => { const s = seen().filter(p => !o.wait || p.sy.role === o.wait); return s.length > 0 && s.every(p => p.sy.next === n); }, time);
+    yield this.until(() => { if (o.stay) return !seen().length || o.stay(); const s = seen().filter(p => !o.wait || p.sy.role === o.wait); return s.length > 0 && s.every(p => p.sy.next === n); }, time);
     for (const p of seen()) if (p.sy.line === L) p.sy.line = null;
     yield o.gap === undefined ? 0.18 : o.gap;
   }

@@ -198,12 +198,12 @@
     if (!L) { if (line) { line = null; show(el.line, false); } return; }
     if (line && line.seq === L[0]) return;
     var c = CH.at(L[2]);
-    line = { seq: L[0], text: L[4], k: 0, sent: false, narr: !!L[5], pitch: 0.75 + rnd(hash(L[1] || '')) * 0.6 };
+    line = { seq: L[0], text: L[4], k: 0, sent: false, narr: !!L[5], stay: L[5] === 2, pitch: 0.75 + rnd(hash(L[1] || '')) * 0.6 };
     el.line.className = L[5] ? 'narr' : '';
     el.who.textContent = L[5] ? '' : L[1];
     if (!L[5]) face(el.face, c);
     el.said.textContent = ''; el.rest.textContent = L[4]; el.sr.textContent = (L[5] ? '' : L[1] + '：') + L[4];
-    el.more.textContent = touch() ? '▼' : 'F ▼';
+    el.more.textContent = L[5] === 2 ? '' : (touch() ? '▼' : 'F ▼');
   }
   // 說話的人：俯視的小圖，臉朝下
   function face(cv, c) {
@@ -216,7 +216,7 @@
   function nextLine() {
     if (!line) return;
     if (!typed()) { finish(); return; }
-    if (!line.sent) { line.sent = true; PA.Net.sendStory(['next', line.seq]); cls(el.line, 'sent', true); }
+    if (!line.sent && !line.stay) { line.sent = true; PA.Net.sendStory(['next', line.seq]); cls(el.line, 'sent', true); }
   }
   function type(dt) {
     if (!line || typed()) return;
@@ -624,7 +624,7 @@
     // 另一位玩家的名牌；st_foe 這個角色頭上寫自己的名字
     for (i = 0; i < EN.length; i++) {
       e = EN[i]; if (!e.alive || e.me) continue;
-      var r = PA.Net.roster[e.id], c = CH.at(e.ch || 0), foe = sy.ar && c.id === 'st_foe';
+      var r = PA.Net.roster[e.id], c = CH.at(e.ch || 0), foe = sy.ar && c.id === 'st_foe' && !PA.Frontier.covered(e.x, e.y);
       if (foe) words(og, c.name, sx(e.x), syy(e.y - 19), Math.max(11, Math.round(k * 3.8)), '#ffd9d6');
       else if (r && !r.npc && !c.look.foe && PA.Settings.data.showNames && !PA.Frontier.covered(e.x, e.y)) words(og, (called[e.id] || c.name) + '　' + r.name, sx(e.x), syy(e.y - 21), Math.max(10, Math.round(k * 3.4)), '#c9d6ea');
     }

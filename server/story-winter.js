@@ -13,7 +13,7 @@
 const fs = require('fs');
 const path = require('path');
 const CFG = require('../shared/config.js');
-const { POSE: P, ITEM, get: scriptOf } = require('../shared/story.js');
+const { POSE: P, ITEM, ACT, get: scriptOf } = require('../shared/story.js');
 const TX = require('./story-winter-text.js');
 
 const T = CFG.TILE, IN = CFG.IN;
@@ -563,6 +563,17 @@ function* quit(s, key, x, y) {
 }
 // 說出口的話：先來的那位，加上在旁邊、手上沒事的人（座標是格，d 是像素）
 function near(s, x, y, d) { return s.people().filter(p => isLead(p) || (dist(p, x, y) < d && !p.sy.line && !p.sy.doc && !p.sy.work && !(p.sy.chat && !p.sy.chat.done))); }
+// 敲門：身體往前一頓，n 下
+function* knock(s, key, x, y, n) {
+  for (let i = 0; i < n; i++) { const p = s.body(key); if (!p) return; s.emit(null, 'act', p.id, ACT.KNOCK, 0.42); yield 0.2; s.sfx(null, 'knock', x, y); yield 0.32; }
+}
+// 第二天起翻得到的東西
+function papers(s) {
+  readables(s);
+  s.prop('ashes', { x: 65.7, y: 12.55, r: 24, text: '翻爐灰', use: p => s.read(p, 'burnt') });
+  s.prop('desk', { x: 35.7, y: 34.9, r: 28, text: '翻看', use: p => s.read(p, 'records') });
+  s.prop('drawer', { x: 31.75, y: 35.2, r: 26, text: '打開抽屜', use: p => s.read(p, 'letter:2') });
+}
 // 面板上那兩個數字、和跟著它變的等級，直接設成這樣。這一次升到第幾級就回傳幾（沒有升 = 0）
 function tally(s, k, ate) {
   Object.assign(s.mem, { k, ate });
@@ -571,7 +582,7 @@ function tally(s, k, ate) {
 }
 // 要記的人倒下：兩個數字各加一，回復一點生命。look = 躺在地上的人在先來的那位眼裡是哪一位演員的樣子
 function reap(s, key, look, by) {
-  const p = s.actors.get(key).p, ang = by ? Math.atan2(p.y - by.y, p.x - by.x) : p.aim;
+  const p = s.body(key), ang = by ? Math.atan2(p.y - by.y, p.x - by.x) : p.aim;
   s.lay('lead', look, p.x, p.y, ang); s.lay('mate', key, p.x, p.y, ang); s.sfx(null, 'drop', p.x / T, p.y / T);
   const wait = Math.max(0, (s.mem.reapAt || 0) + 0.45 - s.clock); s.mem.reapAt = s.clock + wait;      // 一下打倒兩個：數字一個一個跳
   s.run((function* () {
@@ -583,14 +594,14 @@ function reap(s, key, look, by) {
 }
 
 const kit = {
-  at, place, clear, doors, goTo, guide, lead, mate, eachOf, noDoc, beside, cut, readables, chatter, become, dist, isLead, isMate, inside, seen, aside, up, quit, near, tally, reap, two: null,
+  at, place, clear, doors, goTo, guide, lead, mate, eachOf, noDoc, beside, cut, readables, papers, chatter, become, dist, isLead, isMate, inside, seen, aside, up, quit, near, knock, tally, reap, two: null,
   GUARDS, CREW, MOBS, SEATS, LINEUP, TALK, MURMUR, PILES, cast
 };
 // 單機版沒有打包這個檔案（只有一個人，用不到）
 const two = kit.two = fs.existsSync(path.join(__dirname, 'story-winter-two.js')) ? require('./story-winter-two.js')(kit) : null;
-Object.assign(SCENES, require('./story-winter-day2.js')(kit));
+Object.assign(SCENES, require('./story-winter-day2.js')(kit), require('./story-winter-day3.js')(kit));
 
-const ORDER = ['morning', 'chores', 'patrol', 'supper', 'night', 'wake', 'day2', 'wall', 'watch', 'late'];
+const ORDER = ['morning', 'chores', 'patrol', 'supper', 'night', 'wake', 'day2', 'wall', 'watch', 'late', 'day3', 'knock', 'gate'];
 function* main(s) {
   // 從選單接著玩：直接從那一場開始；白天的雜事接在早晨後面，不單獨列出來
   const order = ORDER;

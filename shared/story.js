@@ -14,7 +14,7 @@
     winter: {
       id: 'winter', name: '長冬', en: 'The Long Winter', map: 'pass',
       blurb: '大雪封山，北境的關隘裡，一小隊守軍等著冬天過去。',
-      note: '可以一個人玩，也可以兩個人一起：先進去的是盾衛，後進去的是新兵。目前可以玩到第二天，後面還沒寫完。',
+      note: '可以一個人玩，也可以兩個人一起：先進去的是盾衛，後進去的是新兵。目前可以玩到第三天，結局還沒寫完。',
       scenes: [
         { id: 'morning', name: '第一天早晨' },
         { id: 'patrol', name: '巡牆' },
@@ -24,7 +24,10 @@
         { id: 'day2', name: '第二天早晨' },
         { id: 'wall', name: '第二天下午' },
         { id: 'watch', name: '第二天入夜' },
-        { id: 'late', name: '第二天深夜' }
+        { id: 'late', name: '第二天深夜' },
+        { id: 'day3', name: '第三天清晨' },
+        { id: 'knock', name: '第三天上午' },
+        { id: 'gate', name: '第三天傍晚' }
       ]
     }
   };

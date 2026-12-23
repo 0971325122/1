@@ -223,18 +223,19 @@
     trunk: function (g, o) { shadow(g, o.x, o.y, o.w, o.h); box(g, o.x, o.y, o.w, o.h, [C.tim[0], C.tim[1], C.tim[2]]); B(g, C.iron[2], o.x + 3, o.y + 1, 1, o.h - 2); B(g, C.iron[2], o.x + o.w - 4, o.y + 1, 1, o.h - 2); B(g, C.gold[1], o.x + (o.w >> 1) - 1, o.y + (o.h >> 1), 2, 2); },
     stove: function (g, o) { shadow(g, o.x, o.y, o.w, o.h, 3); box(g, o.x, o.y, o.w, o.h, [C.iron[0], C.iron[1], C.iron[2]]); disc(g, C.iron[0], o.x + o.w / 2, o.y + 5, 3.4); disc(g, C.iron[3], o.x + o.w / 2, o.y + 5, 2.4); disc(g, C.iron[1], o.x + o.w / 2, o.y + 5, 1.6); B(g, '#ff9a3c', o.x + 4, o.y + o.h - 3, o.w - 8, 2); B(g, '#ffd27a', o.x + 5, o.y + o.h - 3, o.w - 10, 1); },
     hearth: function (g, o) { stones(g, o.x - 3, o.y - 9, o.w + 6, o.h + 9, 3); B(g, C.out, o.x - 4, o.y - 10, o.w + 8, 1); B(g, C.out, o.x - 4, o.y - 9, 1, o.h + 9); B(g, C.out, o.x + o.w + 3, o.y - 9, 1, o.h + 9); B(g, C.tim[1], o.x - 4, o.y - 7, o.w + 8, 3); B(g, C.tim[2], o.x - 4, o.y - 7, o.w + 8, 1); B(g, '#120d10', o.x + 6, o.y - 3, o.w - 12, o.h + 2); B(g, C.face[0], o.x + 2, o.y + o.h - 1, o.w - 4, 3); B(g, C.tim[1], o.x + 11, o.y + 4, o.w - 22, 3); B(g, C.tim[0], o.x + 13, o.y + 2, 9, 2); B(g, C.gold[1], o.x + 4, o.y - 10, 2, 3); B(g, C.clay, o.x + o.w - 8, o.y - 10, 4, 3); },
-    table: function (g, o) {
+    table: function (g, o, out, st) {                       // 桌上的東西一天比一天少，第三天什麼都沒有
       flat(g, o, [C.tim[1], C.tim[2], C.tim[3]], 2); var i, x; for (i = 1; i < 6; i++) B(g, C.tim[1], o.x + i * 18, o.y + 1, 1, o.h - 3);
-      for (i = 0; i < 6; i++) { x = o.x + 8 + i * 17 + (o.v * 5 % 7); if ((i * 3 + o.v) % 4 === 3) { B(g, C.tim[0], x, o.y + 4, 4, 3); B(g, C.straw[1], x, o.y + 3, 4, 2); } else { B(g, C.tim[0], x, o.y + 3, 5, 5); B(g, C.clay, x, o.y + 3, 4, 3); B(g, C.clay, x + 1, o.y + 2, 2, 5); B(g, '#8a5a34', x + 1, o.y + 3, 2, 2); } }
+      for (i = 0; i < 6; i++) { x = o.x + 8 + i * 17 + (o.v * 5 % 7); if (st > 2 || (st > 1 && (i + o.v) % 3)) { B(g, C.tim[1], x, o.y + 4, 4, 1); B(g, C.tim[1], x + (i & 1) * 3, o.y + 3, 1, 3); continue; } if ((i * 3 + o.v) % 4 === 3) { B(g, C.tim[0], x, o.y + 4, 4, 3); B(g, C.straw[1], x, o.y + 3, 4, 2); } else { B(g, C.tim[0], x, o.y + 3, 5, 5); B(g, C.clay, x, o.y + 3, 4, 3); B(g, C.clay, x + 1, o.y + 2, 2, 5); B(g, '#8a5a34', x + 1, o.y + 3, 2, 2); } }
     },
     logs: function (g, o) { shadow(g, o.x, o.y, o.w, o.h); B(g, C.out, o.x, o.y - 1, o.w, o.h + 1); for (var i = 0; i < 3; i++) logEnd(g, o.x + 4 + i * 6, o.y + 5, 2); logEnd(g, o.x + 7, o.y + 1, 2); logEnd(g, o.x + 13, o.y + 1, 2); },
-    range: function (g, o) {
+    range: function (g, o, out, st) {
       stones(g, o.x - 2, o.y - 6, o.w + 4, o.h + 6, 7); B(g, C.out, o.x - 3, o.y - 7, o.w + 6, 1); B(g, C.out, o.x - 3, o.y - 6, 1, o.h + 6); B(g, C.out, o.x + o.w + 2, o.y - 6, 1, o.h + 6);
-      for (var i = 0; i < 2; i++) { var cx = o.x + 14 + i * 24, cy = o.y + 1; disc(g, C.out, cx, cy, 8.6, 6.6); disc(g, C.iron[1], cx, cy, 7.6, 5.6); disc(g, C.iron[2], cx, cy - 1, 6.8, 4.8); disc(g, i ? '#9a6a3a' : '#8a5a34', cx, cy, 5.8, 3.8); B(g, '#c08a4e', cx - 3, cy - 1, 3, 1); B(g, '#c08a4e', cx + 1, cy + 1, 2, 1); B(g, '#120d10', cx - 5, o.y + o.h - 3, 10, 4); B(g, '#ff9a3c', cx - 4, o.y + o.h - 1, 8, 2); }
+      for (var i = 0; i < 2; i++) { var cx = o.x + 14 + i * 24, cy = o.y + 1; disc(g, C.out, cx, cy, 8.6, 6.6); disc(g, C.iron[1], cx, cy, 7.6, 5.6); disc(g, C.iron[2], cx, cy - 1, 6.8, 4.8); if (st > 2) { disc(g, '#14151f', cx, cy, 5.8, 3.8); B(g, C.iron[2], cx - 3, cy + 1, 4, 1); B(g, '#120d10', cx - 5, o.y + o.h - 3, 10, 4); continue; }      // 第三天：鍋子是空的、火也熄了
+        disc(g, i ? '#9a6a3a' : '#8a5a34', cx, cy, 5.8, 3.8); B(g, '#c08a4e', cx - 3, cy - 1, 3, 1); B(g, '#c08a4e', cx + 1, cy + 1, 2, 1); B(g, '#120d10', cx - 5, o.y + o.h - 3, 10, 4); B(g, '#ff9a3c', cx - 4, o.y + o.h - 1, 8, 2); }
     },
-    counter: function (g, o) {
+    counter: function (g, o, out, st) {
       flat(g, o, [C.tim[1], C.tim[2], C.tim[3]], 2);
-      if (o.v) { for (var i = 0; i < 3; i++) { disc(g, C.leaf[2], o.x + 5, o.y + 6 + i * 11, 2.6); disc(g, '#6f9a6a', o.x + 4, o.y + 5 + i * 11, 1.4); } B(g, C.iron[3], o.x + 3, o.y + 12, 5, 1); B(g, C.tim[0], o.x + 8, o.y + 12, 1, 1); return; }
+      if (o.v) { for (var i = 0; i < 4 - st; i++) { disc(g, C.leaf[2], o.x + 5, o.y + 6 + i * 11, 2.6); disc(g, '#6f9a6a', o.x + 4, o.y + 5 + i * 11, 1.4); } B(g, C.iron[3], o.x + 3, o.y + 12, 5, 1); B(g, C.tim[0], o.x + 8, o.y + 12, 1, 1); return; }
       B(g, C.red[0], o.x + 3, o.y + 8, 9, 8); B(g, C.paper[2], o.x + 4, o.y + 9, 3, 6); B(g, C.paper[1], o.x + 8, o.y + 9, 3, 6); B(g, '#8f8468', o.x + 4, o.y + 10, 3, 1); B(g, '#8f8468', o.x + 8, o.y + 12, 3, 1);      // 攤開的帳本
       B(g, C.clay, o.x + 4, o.y + 20, 4, 3); B(g, '#1b1d2a', o.x + 10, o.y + 5, 2, 2);
     },
@@ -364,7 +365,19 @@
     return cv;
   }
   // 左邊牆上的門換成關隘大門的樣子：和北門同一張圖，轉過來立著
+  var EAVE = 750, SILL = 763;                               // 食堂屋簷的左邊；屋簷在門口留的缺口到哪裡
   function turned(src) { var c = mk(src.height, src.width), g = ctxOf(c); g.translate(src.height, 0); g.rotate(Math.PI / 2); g.drawImage(src, 0, 0); return c; }
+  // 那扇大門被撞開之後：門柱還在，中間只剩參差的斷木，幾塊帶鐵條的門板倒在外面
+  function torn(src, gap) {
+    var pad = 34, w = src.width, h = src.height, cv = mk(w + pad, h), g = ctxOf(cv), y0 = (h - gap) >> 1, i, k, l;
+    g.drawImage(src, pad, 0);
+    for (i = 0; i < w; i++) { k = 5 + Math.round(h2(i * 3, 5) * 7); l = 5 + Math.round(h2(i * 5, 9) * 7); g.clearRect(pad + i, y0 + k, 1, gap - k - l); B(g, C.tim[3], pad + i, y0 + k - 1, 1, 1); B(g, C.tim[0], pad + i, h - y0 - l, 1, 1); }
+    [[13, y0 + 13, 26, 13, 0.5], [21, y0 + 34, 28, 11, -0.36], [40, y0 + 25, 17, 8, 1.15]].forEach(function (q) {
+      g.save(); g.translate(q[0], q[1]); g.rotate(q[4]); B(g, 'rgba(24,32,54,0.34)', -q[2] / 2 + 2, -q[3] / 2 + 3, q[2], q[3]); planks(g, -q[2] / 2, -q[3] / 2, q[2], q[3], false);
+      B(g, C.iron[0], -q[2] / 2 + 5, -q[3] / 2, 3, q[3]); B(g, C.iron[2], -q[2] / 2 + 5, -q[3] / 2, 1, q[3]); B(g, C.iron[3], -q[2] / 2 + 6, -q[3] / 2 + 3, 1, 1); g.restore();
+    });
+    return cv;
+  }
   function doorArt(map, d) {
     var up = false, left = false, z = null, i, cv, g;
     for (i = 0; i < map.zones.length; i++) if (map.zones[i].doors.indexOf(d.id) >= 0) z = map.zones[i];
@@ -389,7 +402,8 @@
       open = { img: cv, dx: left ? -12 : 2, dy: 0 };
       if (d.id === 'mess') {
         var big = doorArt(map, map.door('gateN')).shut.img, tn = turned(big);
-        return { shut: shut, open: open, gated: { img: tn, dx: 14 - tn.width + 750 - d.x, dy: (d.h - tn.height) >> 1 }, broke: { img: splinters(), dx: -24, dy: -6 } };
+        var gx = EAVE - 7 - d.x, gy = (d.h - tn.height) >> 1;                        // 門板的底貼著牆（和北門一樣，人站在門前面，不會踩在門上）
+        return { shut: shut, open: open, gated: { img: tn, dx: gx, dy: gy }, broke: { img: splinters(), dx: -24, dy: -6 }, ruin: { img: torn(tn, d.h), dx: gx - 34, dy: gy } };
       }
     } else {
       cv = mk(d.w, 14); g = ctxOf(cv); planks(g, 0, 0, d.w >> 1, 14, true); planks(g, d.w >> 1, 0, d.w - (d.w >> 1), 14, true); B(g, C.iron[1], 0, 3, d.w, 2); B(g, C.iron[3], 0, 3, d.w, 1); B(g, C.iron[1], 0, 10, d.w, 1); B(g, C.gold[1], (d.w >> 1) - 4, 6, 2, 2); B(g, C.gold[1], (d.w >> 1) + 2, 6, 2, 2);
@@ -559,7 +573,7 @@
     var cv = terrain(map, st), g = ctxOf(cv), i, o;
     walls(g, map); windows(g, st);
     for (i = 0; i < map.decos.length; i++) { o = map.decos[i]; if (DECO[o.type]) DECO[o.type](g, o); }
-    for (i = 0; i < map.objects.length; i++) { o = map.objects[i]; if (DRAW[o.type]) DRAW[o.type](g, o, isOut(map, o)); }
+    for (i = 0; i < map.objects.length; i++) { o = map.objects[i]; if (DRAW[o.type]) DRAW[o.type](g, o, isOut(map, o), st); }
     for (i = 0; i < map.lamps.length; i++) lampBody(g, map.lamps[i]);
     dust(g, map); if (st > 1) rope(g); if (st > 2) drags(g);
     return cv;
@@ -582,6 +596,7 @@
   function inZone(z, x, y) { return x > z.x + 5 && x < z.x + z.w - 5 && y > z.y + 5 && y < z.y + z.h - 5; }
   function opened(map, z, x, y) {
     if (inZone(z, x, y)) return true;
+    var pile = z.id === 'mess' ? map.door('block') : null; if (pile && !pile.open) return false;      // 門後堆著東西：門破了也看不進去
     for (var i = 0; i < z.doors.length; i++) { var d = map.door(z.doors[i]); if (d && d.open && Math.abs(x - (d.x + d.w / 2)) < d.w / 2 + 14 && Math.abs(y - (d.y + d.h / 2)) < d.h / 2 + 14) return true; }
     return false;
   }
@@ -612,6 +627,8 @@
   }
   function view(cam, w, h, x, y, m) { return x > cam.x - m && y > cam.y - m && x < cam.x + w + m && y < cam.y + h + m; }
 
+  var HOLE = '#0a0b13';
+  function roofed(q, id) { for (var j = 0; j < q.roofs.length; j++) if (q.roofs[j].z.doors.indexOf(id) >= 0) return q.roofs[j].a; return 0; }
   function ground(g, cam, vw, vh, now) {
     var map = PA.MAP; if (!map || map.theme !== 'pass') return;
     var q = prepare(map), i, o, d, a, r;
@@ -620,7 +637,14 @@
     var stay = stage > 2 ? 150 : 42;
     for (i = 0; i < q.prints.length; i++) { o = q.prints[i]; var age = now - o.t; if (age > stay || !view(cam, vw, vh, o.x, o.y, 2)) continue; g.globalAlpha = age > stay - 18 ? Math.max(0, (stay - age) / 18) * 0.75 : 0.75; g.fillStyle = '#7f92b4'; if (o.h) g.fillRect(o.x - 1, o.y, 3, 2); else g.fillRect(o.x, o.y - 1, 2, 3); }
     g.globalAlpha = 1;
-    for (i = 0; i < q.doors.length; i++) { d = q.doors[i].d; r = q.doors[i].art; a = d.open ? (stage > 2 && r.broke ? r.broke : r.open) : (r.gated && faces.indexOf(d.id) >= 0 ? r.gated : r.shut); if (a && view(cam, vw, vh, d.x + d.w / 2, d.y + d.h / 2, 60)) g.drawImage(a.img, d.x + a.dx, d.y + a.dy); }
+    for (i = 0; i < q.doors.length; i++) {
+      d = q.doors[i].d; r = q.doors[i].art; var as = r.gated && faces.indexOf(d.id) >= 0;
+      a = d.open ? (stage > 2 && r.broke ? (as ? r.ruin : r.broke) : r.open) : (as ? r.gated : r.shut);
+      if (!a || !view(cam, vw, vh, d.x + d.w / 2, d.y + d.h / 2, 60)) continue;
+      if (a !== r.gated && a !== r.ruin) { g.drawImage(a.img, d.x + a.dx, d.y + a.dy); continue; }
+      if (d.open) { g.globalAlpha = roofed(q, d.id); g.fillStyle = HOLE; g.fillRect(EAVE + 2, d.y, SILL - EAVE - 2, d.h); g.globalAlpha = 1; }
+      var wide = SILL - d.x - a.dx; g.drawImage(a.img, 0, 0, wide, a.img.height, d.x + a.dx, d.y + a.dy, wide, a.img.height);      // 缺口右邊的蓋在屋頂上，over() 再畫
+    }
     for (i = 0; i < q.lamps.length; i++) {                   // 火焰
       o = q.lamps[i]; if (o.till < stage || !view(cam, vw, vh, o.x, o.y, 24)) continue;
       var f = q.flame[o.kind], n = Math.floor(now * (o.kind === 'candle' || o.kind === 'post' ? 5 : 9) + o.k) % f.n, up = o.kind === 'fire' ? 4 : (o.kind === 'hearth' ? 5 : (o.kind === 'brazier' ? 2 : (o.kind === 'stove' ? 7 : (o.kind === 'post' ? 2 : -1))));
@@ -638,12 +662,14 @@
       r = q.roofs[i]; a = r.art; if (r.a <= 0.01 || a.x > cam.x + vw || a.y > cam.y + vh || a.x + a.w < cam.x || a.y + a.h + 6 < cam.y) continue;
       g.globalAlpha = r.a; g.drawImage(a.img, a.x, a.y);
     }
-    // 換了樣子的門比屋簷高：蓋在屋頂上的那幾塊（門柱）再畫一次
+    // 換了樣子的門比屋簷高：門柱、屋簷缺口右邊的那一塊蓋在屋頂上；破了以後中間是黑的
     for (i = 0; i < q.doors.length; i++) {
-      o = q.doors[i]; a = o.art.gated; if (!a || o.d.open || faces.indexOf(o.d.id) < 0) continue;
-      for (j = 0; j < q.roofs.length; j++) if (q.roofs[j].z.doors.indexOf(o.d.id) >= 0) g.globalAlpha = q.roofs[j].a;
-      x = o.d.x + a.dx; y = o.d.y + a.dy; var cut = 750 - x, end = (a.img.height - o.d.h) >> 1; if (!view(cam, vw, vh, x + 20, y + 38, 50)) continue;
-      g.drawImage(a.img, cut, 0, a.img.width - cut, end, 750, y, a.img.width - cut, end); g.drawImage(a.img, cut, a.img.height - end, a.img.width - cut, end, 750, y + a.img.height - end, a.img.width - cut, end);
+      o = q.doors[i]; a = o.d.open ? o.art.ruin : o.art.gated; if (!a || (o.d.open && stage < 3) || faces.indexOf(o.d.id) < 0) continue;
+      x = o.d.x + a.dx; y = o.d.y + a.dy; r = roofed(q, o.d.id); if (r <= 0.01 || !view(cam, vw, vh, EAVE + 20, y + 38, 50)) continue;
+      var cut = EAVE - x, end = (a.img.height - o.d.h) >> 1, rest = a.img.width - cut, in2 = SILL - x, w2 = a.img.width - in2; g.globalAlpha = r;
+      if (o.d.open) { g.fillStyle = HOLE; g.fillRect(SILL, o.d.y, w2 - 4, o.d.h); }
+      g.drawImage(a.img, cut, 0, rest, end, EAVE, y, rest, end); g.drawImage(a.img, cut, a.img.height - end, rest, end, EAVE, y + a.img.height - end, rest, end);
+      g.drawImage(a.img, in2, end, w2, o.d.h, SILL, o.d.y, w2, o.d.h);
     }
     g.globalAlpha = 1;
     // 炊煙：鍋爐、壁爐、火爐還燒著才有

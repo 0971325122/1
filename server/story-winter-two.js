@@ -4,11 +4,12 @@
  *
  * 其餘的場景兩個人一起演（server/story-winter.js、story-winter-day2.js、story-winter-day3.js）。單機模式只有一個人，用不到這個檔案，
  * 所以 tools/solo-bundle.js 不打包它（story-winter.js 找得到才載入）。
- * 匯出一個函式：把 kit（story-winter.js 的小工具）傳進來，回傳 { asleep, door, day, night, late }。
+ * 匯出一個函式：把 kit（story-winter.js 的小工具）傳進來，回傳 { asleep, door, day, night, late, dawn, whisper, dusk }。
  * 每一段都是 generator，和先來的那一位的場景同時演；他中途離開的話，每一個等待都要能自己結束（!mate(s)）。
  */
 const T = require('../shared/config.js').TILE;
 const { POSE: P, ITEM, MARK, ACT } = require('../shared/story.js');
+const X = require('./story-winter-text-two.js');
 
 // 大間的床：[x, y, 方向]（頭朝牆）
 const BEDS = [[18.6, 34, -90], [20.2, 34, -90], [24.6, 34, -90], [26.15, 34, -90], [27.7, 34, -90], [29.25, 34, -90],
@@ -194,5 +195,112 @@ module.exports = ({ at, lead, mate, isMate, dist, up, inside, GUARDS }) => ({
     if (!M()) return;
     yield 0.8;
     s.hold('mate'); s.set('mate', { goal: null }); s.black('mate', 1, 1.6); yield 1.9;
+  },
+
+  // ================================================================ 第三天，清晨到上午：食堂裡。peek = 從門縫看得到廣場
+  *dawn(s, peek) {
+    const M = () => mate(s);
+    at(s, 'recruit', [50.6, 15.9, 180, 0]); s.hold('mate'); s.camera('mate', 52.4, 16.4);
+    if (peek) {
+      yield 3.7;
+      s.bubble('g5', '他一個人站在廣場上。', 2.4, 'mate');
+      yield 1.9; if (!M()) return;
+      s.camera('mate', 34, 18);
+      yield s.until(() => !M() || s.mem.rolled, 18);
+      yield 2.3; if (!M()) return;
+      s.camera('mate', 52.4, 16.4); yield 1.3;
+    }
+    if (!M()) return;
+    s.camera('mate'); s.free('mate', 0);
+    // ---- 釘木板 ----
+    const up3 = [0, 0, 0], n = () => up3.reduce((a, b) => a + b, 0), tell = () => s.task('mate', [['加固門板', n() >= 3, n() >= 3 ? '' : n() + '／3']]);
+    boards(s, up3, () => !s.mem.door, tell); tell();
+    s.set('mate', { goal: p => nearest(p, SLOT.filter((q, i) => !up3[i])) });
+    yield () => !M() || n() >= 3 || s.mem.door;
+    if (!M()) return;
+    if (n() >= 3) yield s.until(() => s.mem.door, 1);
+    for (let i = 0; i < 3; i++) s.drop('two:nail' + i);
+    // ---- 讓大家安靜 ----
+    const LOUD = { g4: '他會進來的。他會進來的。', g6: '（咳、咳……）', g8: '我不要死在這裡。' }, keys = Object.keys(LOUD), left = keys.slice();
+    const list = () => s.task('mate', [['讓大家安靜', !left.length, left.length ? (keys.length - left.length) + '／' + keys.length : '']]);
+    const calm = k => { left.splice(left.indexOf(k), 1); s.hush(M()); s.look(k, 180); s.pose(k, P.COWER); };
+    list();
+    s.set('mate', { goal: p => { const q = nearest(p, left.map(k => s.body(k)).filter(b => b && b.alive).map(b => [b.x / T, b.y / T, b.id])); return q.length ? [[q[0][2]]] : []; } });
+    for (const k of keys) {
+      s.run((function* () { yield keys.indexOf(k) * 0.9; while (left.indexOf(k) >= 0 && !s.mem.still) { s.bubble(k, LOUD[k], 2.3, 'mate'); const b = s.body(k); if (b) s.sfx('mate', 'mutter', b.x / T, b.y / T); yield 3.1; } })());
+      s.prop('two:hush:' + k, {
+        at: k, r: 34, pri: 2, text: '噓', show: p => isMate(p) && left.indexOf(k) >= 0 && !s.mem.still,
+        use: p => { s.face(k, 'recruit'); s.sfx('mate', 'hush', p.x / T, p.y / T); s.bubble('recruit', '噓。', 1.2, 'mate'); calm(k); list(); }
+      });
+    }
+    yield () => !M() || !left.length || s.mem.still;
+    for (const k of keys) s.drop('two:hush:' + k);
+    if (!M()) return;
+    for (const k of left.slice()) calm(k);
+    s.mem.still = true; s.set('mate', { goal: null });
+    s.task('mate', [['別出聲']]);
+  },
+
+  // 門裡的人小聲講話
+  *whisper(s) {
+    for (const k of ['cook', 'commander']) { const a = s.actors.get(k); if (a) a.pose = 0; }
+    s.face('cook', 'commander'); s.face('commander', 47.6, 16.5);
+    for (const l of [X.in0, X.in1, X.in2]) { if (!mate(s)) return; yield* s.say(l, { to: 'mate', gap: 0.3 }); }
+  },
+
+  // ================================================================ 第三天，傍晚：門一直在震；門破了之後
+  *dusk(s, st) {
+    const M = () => mate(s);
+    at(s, 'recruit', [52.2, 16.05, 180, 0]); s.hold('mate'); s.camera('mate', 51.6, 16.6);
+    const up3 = [1, 1, 1];
+    for (let i = 0; i < 3; i++) board(s, i, true);
+    yield 2.3;
+    s.bubble('cook', '他坐在那裡一整天了。', 2.5, 'mate');
+    yield () => { const p = lead(s); return !M() || !p || p.sy.pose !== P.GROUND; };
+    yield 0.9;
+    if (!M()) return;
+    s.bubble('g5', '他站起來了。', 2, 'mate'); s.camera('mate'); s.free('mate', 0);
+    const tell = () => { const n = up3.reduce((a, b) => a + b, 0); s.task('mate', [['加固門板', 0, n >= 3 ? '' : n + '／3']]); };
+    boards(s, up3, () => !st.open, () => { if (st.open) { for (let i = 0; i < 3; i++) board(s, i, false); return; } st.nailed++; tell(); }); tell();
+    s.set('mate', { goal: p => nearest(p, SLOT.filter((q, i) => !up3[i])) });
+    const CRY = [['g3', '他在撞門！'], ['g6', '頂住！'], ['g4', '木板！快！'], ['g8', '桌子、桌子要倒了！'], ['g7', '再來一下就要破了……']];
+    let seen = 0;
+    for (;;) {
+      yield () => !M() || st.open || st.rams > seen;
+      if (!M()) return;
+      if (st.open) break;
+      seen = st.rams;
+      const c = CRY[(seen - 1) % CRY.length]; s.bubble(c[0], c[1], 1.7, 'mate');
+      const k = [0, 1, 2].map(i => (i + seen) % 3).find(i => up3[i]);      // 震掉一塊
+      if (k !== undefined) { up3[k] = 0; board(s, k, false); tell(); }
+    }
+    // ---- 門破了 ----
+    for (let i = 0; i < 3; i++) { s.drop('two:nail' + i); board(s, i, false); }
+    s.bubble('g3', '別讓他進來！', 2, 'mate');
+    s.task('mate', [['躲起來']]);
+    s.set('mate', { goal: p => (dist(p, 58.6, 20.6) < 40 ? [] : [[58.6 * T, 20.6 * T]]) });
+    let said = false;
+    yield () => {
+      if (!said && st.out.cook) { said = true; s.bubble('cook', '操，你待在後面。', 2.2, 'mate'); }
+      return !M() || st.last;
+    };
+    if (!M()) return;
+    s.task('mate', [['別出聲']]);
   }
 });
+
+// 釘木板的三個地方：站在哪裡；木板釘在哪裡 [x, y, 角度]
+const SLOT = [[50.6, 15.6], [50.6, 18.1], [49.3, 19.25]], NAILED = [[49.8, 15.4, 7], [49.8, 17.7, -9], [49.2, 18.35, 84]];
+function board(s, i, on) { s.mark('mate', 'board' + i, on ? MARK.PLANKS : 0, NAILED[i][0], NAILED[i][1], NAILED[i][2]); }
+function nearest(p, list) { let b = null, bd = Infinity; for (const q of list) { const d = Math.hypot(q[0] * T - p.x, q[1] * T - p.y); if (d < bd) { bd = d; b = q; } } return !b ? [] : [b.length > 2 ? b : [b[0] * T, b[1] * T]]; }
+// up3 = 三塊各自釘著沒有；done() = 多釘好一塊
+function boards(s, up3, ok, done) {
+  SLOT.forEach((q, i) => s.prop('two:nail' + i, {
+    x: q[0], y: q[1], r: 25, pri: 2, text: '釘木板', show: p => p.sy.role === 'mate' && !up3[i] && ok(),
+    use: p => {
+      s.hush(p); p.aim = Math.atan2(NAILED[i][1] * T - p.y, NAILED[i][0] * T - p.x);
+      s.run((function* () { for (let k = 0; k < 3; k++) { yield 0.26; s.sfx(null, 'knock', NAILED[i][0], NAILED[i][1]); yield 0.14; } })());
+      s.work(p, 1.3, P.HIT, () => { if (up3[i]) return; up3[i] = 1; board(s, i, true); done(); });
+    }
+  }));
+}

@@ -12,7 +12,8 @@ const H = require('./harness.js');
 const { test, skip, group, assert, finish, CFG, IN } = H;
 const CH = require('../shared/characters.js');
 const { SCRIPTS } = require('../server/story.js');
-const TX = require('../server/story-winter-text.js');
+const TX = Object.assign({}, require('../server/story-winter-text.js'), require('../server/story-winter-text-two.js'));
+const { ACT } = require('../shared/story.js');
 const TEXT = require('../tools/story-text.js');
 const { start, tick, until, wait } = require('./story-player.js');
 
@@ -27,7 +28,7 @@ const say = k => (typeof TX[k] === 'string' ? TX[k] : TX[k].text);
 const LATER = DEF.scenes.slice(DEF.scenes.indexOf('day2'));
 // 直接玩到某一場、可以走動了
 function open(seats, at) { const g = start(seats, at); until(g, () => g.a.sy.sc === at && !g.a.sy.lk, 60, at + ' 開始'); return g; }
-const actor = (g, k) => g.st.actors.get(k);
+const actor = (g, k) => g.st.actors.get(k), up = (g, k) => { const a = actor(g, k); return !!a && a.p.alive; };
 function goTo(g, v, x, y, sec) { until(g, () => Math.hypot(v.p.x - x, v.p.y - y) < 12, sec || 40, '走到 ' + [x, y].map(q => (q / T).toFixed(1)), () => { if (!v.sy.lk) v.go(x, y); }); }
 
 (async () => {
@@ -157,6 +158,90 @@ function goTo(g, v, x, y, sec) { until(g, () => Math.hypot(v.p.x - x, v.p.y - y)
     assert(g.a.ev.some(e => e[2] === 'splinter') && g.a.ev.filter(e => e[2] === 'sfx' && e[3] === 'drag').length >= 2, '聲音');
     const h = open(2, 'late'); h.b.idle = true; const sec = until(h, () => h.a.sy.sc !== 'late' || ended(h.a), 260, '另一位不動');
     return sec.toFixed(0) + ' 秒';
+  });
+
+  // ================================================================== 第三天
+  group('第三天');
+  const some = v => Array.from(v.g.room.players.values()).filter(q => q.alive && v.g.st.visible(v.p, q));
+  const sfx = (v, name) => v.ev.filter(e => e[2] === 'sfx' && e[3] === name).length, acts = (v, k) => v.ev.filter(e => e[2] === 'act' && e[4] === k && e[3] === v.p.id).length;
+  await testIf('清晨：兩位玩家各自看到哪些人，照對照表；關著的門一直關著', () => {
+    const w = W.scenes.day3, g = start(2, 'day3'); g.a.g = g.b.g = g; until(g, () => g.a.sy.sc === 'day3' && g.a.sy.bg && g.a.sy.bg[0] === 0, 20, '清晨'); wait(g, 0.5);
+    const n = [some(g.b).length, some(g.a).length]; assert(n[0] === w.alive, '另一位看到 ' + n[0] + ' 個');
+    const more = () => some(g.a).filter(q => q.sa && !g.st.visible(g.b.p, q)).map(q => q.sa.key).sort(); assert(same(more(), w.extra.slice().sort()), '多出來的：' + more());
+    assert(g.a.ev.filter(e => e[2] === 'trail').length === 1 && g.b.ev.filter(e => e[2] === 'trail').length === 1, '雪地');
+    const shut = at => W.shut[at].forEach(id => assert(!g.st.map.door(id).open, at + '：' + id + ' 開著')); shut('day3');
+    until(g, () => g.a.sy.sc === 'knock' && !g.a.sy.lk, 40, '可以走動了'); assert(!more().length, '還有：' + more()); shut('knock');
+    until(g, () => g.a.sy.sc === 'gate', 90, '傍晚'); wait(g, 0.2); shut('gate');
+    until(g, () => ended(g.a), 300, '演完', () => { for (const id of ['store']) assert(!g.st.map.door(id).open, id + ' 開了'); });
+    return n.join(' 個、') + ' 個';
+  });
+  await testIf('上午：兩位玩家同時各自看到的字照對照表；另一位一直不做事也只會多等一下', () => {
+    const g = open(2, 'knock'); let at = 0, seen = new Set(); const mine = say(W.whisper.lead), theirs = W.whisper.mate.map(say);
+    until(g, () => g.a.sy.sc === 'gate', 90, '傍晚', () => { const p = g.a.sy.ln, q = g.b.sy.ln; if (q && theirs.indexOf(q[4]) >= 0) { seen.add(q[4]); assert(p && p[4] === mine, '先來的那位這時候看到：' + J(p)); at++; } if (p && theirs.indexOf(p[4]) >= 0) assert(false, '先來的那位聽到了 ' + p[4]); });
+    assert(seen.size === theirs.length && at > 0, '另一位聽到 ' + seen.size + ' 句');
+    assert(g.b.tasks.length >= 3, '另一位的任務紙條：' + J(g.b.tasks));
+    const h = open(2, 'knock'); h.b.idle = true; h.b.skip = false; const sec = until(h, () => h.a.sy.sc === 'gate', 120, '另一位不動');
+    return sec.toFixed(0) + ' 秒';
+  });
+  await testIf('傍晚：門的聲音和動作一次對一次，次數照對照表；另一位做的事只會讓它晚一點；一直不動也走得下去', () => {
+    const w = W.scenes.gate, out = [], rams = (g, what) => { until(g, () => g.st.map.door('mess').open, 150, what); const n = sfx(g.a, 'ram'); assert(n === acts(g.a, ACT.SHOVE), what + '：聲音 ' + n + ' 次、動作 ' + acts(g.a, ACT.SHOVE) + ' 次'); assert(n >= w.ram[0] && n <= w.ram[1], what + '：' + n + ' 下'); assert(g.a.p.hp === g.a.p.maxHp, what + '：生命 ' + g.a.p.hp); out.push(what + ' ' + n); return n; };
+    let g = open(1, 'gate'); assert(rams(g, '一個人') === w.ram[0], '一個人的次數'); assert(!g.st.map.door('block').open, '門後');
+    g = open(1, 'gate'); g.a.idle = true; rams(g, '不動');
+    g = open(2, 'gate'); const n = rams(g, '兩個人'); assert(n > w.ram[0], '次數沒有變多'); assert(sfx(g.b, 'ram') === n, '另一位聽到 ' + sfx(g.b, 'ram') + ' 次');
+    g = open(2, 'gate'); g.b.idle = true; assert(rams(g, '另一位不動') === w.ram[0], '另一位不動的次數');
+    return out.join('、') + ' 下';
+  });
+  await testIf('傍晚：數字什麼時候變、一起變的有哪些、順序、升級的時間，都照對照表；生命什麼時候會少也照對照表，不會低於 1', () => {
+    const w = W.scenes.gate, g = open(1, 'gate'); g.a.g = g; const L = g.a, key = id => { const a = Array.from(g.st.actors.values()).find(q => q.p.id === id); return a && a.key; };
+    const side = Object.keys(DEF.cast).filter(k => w.extra.indexOf(k) >= 0 && up(g, k)); assert(side.length === w.side && side.every(k => g.st.visible(L.p, actor(g, k).p)), '身邊 ' + side.length + ' 個');
+    const order = [], base = w.panel; let hp = L.p.hp, seen = 0, low = 0;
+    until(g, () => ended(L), 400, '演完', () => {
+      for (const k of w.counted) if (g.st.map.door('mess').open && order.indexOf(k) < 0 && !up(g, k)) { order.push(k); assert(!up(g, w.pairs[k]), k + '：' + w.pairs[k] + ' 沒有跟著變'); }
+      for (const k of w.counted) if (order.indexOf(k) < 0) assert(up(g, w.pairs[k]), w.pairs[k] + ' 太早了');
+      if (L.sy.pn) { const ate = L.sy.pn[3] - base[3], kill = +L.sy.pn[2].slice(3) - +base[2].slice(3); assert(ate === kill && ate <= order.length && ate >= order.length - 2, '倒下 ' + order.length + '、數字 ' + kill + '／' + ate); assert((L.p.hl >= w.endLevel) === (L.p.dk >= w.levelAt), '第 ' + L.p.hl + ' 級、' + L.p.dk); }
+      const hits = L.other.slice(seen).filter(e => e[0] === 'hit' && e[1] === L.p.id); seen = L.other.length;
+      if (L.p.hp < hp) { low += hp - L.p.hp; assert(hits.some(e => w.counted.indexOf(key(e[2])) >= 0), '生命少了 ' + (hp - L.p.hp) + '，打到他的是 ' + hits.map(e => key(e[2]))); } hp = L.p.hp; assert(hp >= 1, '生命 ' + hp);
+    });
+    assert(order.length === w.counted.length && order[order.length - 1] === w.lastOne, order.join()); assert(same(last(L), w.end), J(last(L)));
+    assert(L.ev.filter(e => e[2] === 'grow').length === 1 && L.p.kills === 0 && !L.other.some(e => e[0] === 'die'), '升級、戰績');
+    return order.length + ' 個，生命一共少了 ' + low;
+  });
+  await testIf('傍晚的最後一段：兩位玩家各自能做什麼、面板最後的樣子，照對照表', () => {
+    const w = W.scenes.gate, k = w.lastOne, g = open(1, 'gate'); until(g, () => g.st.map.door('block').open && !g.a.sy.lk && actor(g, k).foe, 260, '最後一位'); g.a.idle = true;
+    const a = actor(g, k), id = a.p.id; assert(!a.item && !a.ai, '手上：' + a.item); assert((g.a.ro || []).some(r => r[0] === id && CH.at(r[6]).id === w.faces.lead), '樣子');
+    g.st.debug(g.a.p, { put: [a.p.x / T - 2, a.p.y / T] }); const x = a.p.x, y = a.p.y; wait(g, 1.6); assert(Math.hypot(a.p.x - x, a.p.y - y) > 14, '沒有動');
+    g.a.idle = false; until(g, () => ended(g.a), 200, '演完'); assert(!g.a.other.some(e => (e[0] === 'sw' && e[1] === id) || (e[0] === 'hit' && e[2] === id)), '不應該有的動作');
+    const h = open(2, 'gate'), M = h.b; let hurt = 0;
+    until(h, () => ended(h.a) && ended(M), 400, '兩個人演完', () => { const n = h.st.mem.night; if (!n.last) { assert(!h.st.canHurt(h.a.p, M.p) && M.p.hp === M.p.maxHp, '太早了'); } else if (M.p.hp < M.p.maxHp) hurt++; if (M.sy.al) assert(false, '另一位可以攻擊'); });
+    assert(hurt && !M.p.alive && M.p.hp === 0, '另一位：' + [hurt, M.p.alive, M.p.hp]); const f = M.panels[M.panels.length - 1].pn; assert(f[5] === W.mateEnd && same(f.slice(0, 4), W.matePanel.gate), J(f));
+    assert(same(last(h.a), w.end) && !M.other.some(e => (e[0] === 'sw' || e[0] === 'hit') && (e[1] === M.p.id && e[0] === 'sw' || e[2] === M.p.id)), J(last(h.a)));
+    return '';
+  });
+  await testIf('傍晚的各種玩法都走得到結束，面板和最後一位都照對照表', () => {
+    const w = W.scenes.gate, out = [];
+    const play = (what, seats, each, sec) => {
+      const g = open(seats, 'gate'), fell = []; let t = 0;
+      const s = until(g, () => ended(g.a), sec || 400, what, () => { t += 1 / TICK; const n = g.st.mem.night; each(g, n, t); if (n.open) for (const k of w.counted) { const q = g.st.body(k); if (fell.indexOf(k) < 0 && (!q || !q.alive)) fell.push(k); } });
+      assert(same(last(g.a), w.end) && fell.length === w.counted.length && fell[fell.length - 1] === w.lastOne, what + '：' + J(last(g.a)) + fell.join()); out.push(what + ' ' + s.toFixed(0));
+    };
+    play('一直用技能', 1, g => { g.a.skills = true; });
+    play('後半不動', 1, (g, n) => { g.a.idle = n.open; });
+    play('跑到院子去', 1, (g, n) => { g.a.idle = n.open && !n.last; if (g.a.idle && !g.a.sy.lk) g.a.go(30 * T, 26 * T); });
+    play('最後不動', 1, (g, n) => { g.a.idle = n.last; });
+    play('另一位不動', 2, g => { g.b.idle = true; });
+    for (const at of [6, 22, 33, 41]) play('另一位第 ' + at + ' 秒離開', 2, (g, n, t) => { if (t > at && g.v.length > 1) { g.room.removePlayer(g.b.sock.id); g.v.pop(); } });
+    return out.join('、') + ' 秒';
+  });
+  await testIf('結尾：姿勢、多出來的東西、聲音都照對照表；另一位那邊沒有', () => {
+    const g = open(2, 'gate'); let sat = 0, n = 0; g.a.skills = true;
+    until(g, () => ended(g.a), 400, '演完', () => { if ((g.a.sy.mk || []).some(m => m[0] === W.ending.mark)) { n++; if (g.a.p.sy.pose === W.ending.pose) sat++; assert(g.a.sy.hu, '聲音'); assert(!(g.b.sy.mk || []).some(m => m[0] === W.ending.mark), '另一位也看到了'); } });
+    assert(n > TICK * 3 && sat === n, n + '、' + sat); assert(g.a.lines[g.a.lines.length - 1][4] === say('after0'), J(g.a.lines[g.a.lines.length - 1]));
+    return (n / TICK).toFixed(1) + ' 秒';
+  });
+  await testIf('文件：這一天多了一份，字和原文一樣', () => {
+    const g = open(1, 'knock'); g.a.idle = true; const o = g.st.props.get('journal'); g.st.debug(g.a.p, { put: [o.x, o.y + 1] }); wait(g, 0.2); o.use(g.a.p); wait(g, 0.15);
+    const s = J(g.a.sy.dc); for (const k of W.journal) assert(s.indexOf(say(k)) > 0, k + '：' + s); assert(!open(1, 'day2').st.props.has('journal'), '前一天就有了');
+    return '';
   });
 
   finish();

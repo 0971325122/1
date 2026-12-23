@@ -236,7 +236,7 @@ function flood(map, x0, y0) {
   });
   await testIf(WANT, '對白：說話的人、順序、字，和原文完全一樣', () => {
     const want = WANT.lines.lead, got = solo.a.lines;
-    want.forEach((k, i) => { const w = typeof TX[k] === 'string' ? { text: TX[k] } : TX[k], l = got[i]; assert(l && l[4] === w.text && l[1] === (w.who ? DEF.cast[w.who].name : '') && l[5] === (w.who ? 0 : 1), '第 ' + (i + 1) + ' 句 ' + k + '：' + J(l)); });
+    want.forEach((k, i) => { const w = typeof TX[k] === 'string' ? { text: TX[k] } : TX[k], l = got[i]; assert(l && l[4] === w.text && l[1] === (w.who ? DEF.cast[w.who].name : '') && !!l[5] === !w.who, '第 ' + (i + 1) + ' 句 ' + k + '：' + J(l)); });
     assert(got.length === want.length, '一共 ' + got.length + ' 句：' + J(got.slice(want.length)));
     const doc = solo.a.docs.find(d => d[0] === 'records'), pg = doc[3].map(x => (typeof x === 'string' ? x : x[1]));
     assert(J(pg) === J([TX.record0, TX.record1, TX.record2, TX.record3, TX.recordBack]), '病歷：' + J(pg));
@@ -394,10 +394,10 @@ function flood(map, x0, y0) {
   await test('第二個人中途離開：由演員從他站的地方接著演，第一個人照樣玩得完；第一個人離開：另一個人收到結束', () => {
     const out = [];
     for (const at of DEF.scenes) {
-      const g = start(2, at); until(g, () => g.a.sy.sc === (at === 'morning' ? 'chores' : at) && (!g.a.sy.lk || g.a.sy.as || at === 'wake'), 60, at); wait(g, 1);
+      const g = start(2, at); until(g, () => g.a.sy.sc === (at === 'morning' ? 'chores' : at) && (!g.a.sy.lk || g.a.sy.as || at === 'wake' || at === 'day3'), 60, at); wait(g, 1);
       const x = g.b.p.x, y = g.b.p.y; g.room.removePlayer(g.b.sock.id); g.v.pop(); wait(g, 0.1);
       const n = g.st.actors.get('recruit');
-      if (['morning', 'patrol', 'supper', 'day2', 'wall'].indexOf(at) >= 0) assert(n && n.p.alive && near2(n.p, x, y, 40), at + ' 沒有人接手：' + (n && [n.p.x - x, n.p.y - y]));
+      if (['morning', 'patrol', 'supper', 'day2', 'wall', 'day3', 'knock', 'gate'].indexOf(at) >= 0) assert(n && n.p.alive && near2(n.p, x, y, 40), at + ' 沒有人接手：' + (n && [n.p.x - x, n.p.y - y]));
       until(g, () => ended(g.a), 900, at + ' 一個人演完'); assert(g.a.sy.nd[0] === 'done', at + J(g.a.sy.nd)); out.push(at);
     }
     const g = start(2, 'patrol'); wait(g, 2); g.room.removePlayer(g.a.sock.id); g.v.shift(); wait({ room: g.room, v: g.v, st: g.st }, 0.2);

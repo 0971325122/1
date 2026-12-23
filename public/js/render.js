@@ -1220,7 +1220,7 @@
 
   function drawBars(e, v, now, me) {
     if (charOf(e).boss) return;                           // Boss（V0.10）的血條在畫面上方（hud.js）
-    if (PA.Story && PA.Story.on && (!PA.Story.armed() || !charOf(e).look.foe)) return;      // 劇本（V0.13）：拿著武器的時候才畫，而且只畫對面那一邊的
+    if (PA.Story && PA.Story.on && (!PA.Story.armed() || !charOf(e).look.foe || PA.Frontier.covered(e.x, e.y))) return;      // 劇本（V0.13）：拿著武器的時候才畫，只畫對面那一邊的；蓋在屋頂底下的不畫
     var lift = liftOf(e), x = Math.round(e.x), y = Math.round(e.y) - riseOf(e, v, now) - lift;      // 處刑的滯空、升空（V0.9.4）：血條跟著往上
     // 生命條（低血量時閃爍）
     g.fillStyle = '#14121c'; g.fillRect(x - 7, y - 14, 14, 4);
