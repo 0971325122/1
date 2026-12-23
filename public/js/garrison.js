@@ -38,6 +38,7 @@
   anim('drink', 2, 0.6, [0, 1, 1, 1]); anim('dead', 1, 1);
   anim('snowed', 1, 1); anim('climb', 4, 0.16); anim('push', 2, 0.5); anim('pushwalk', 4, 0); anim('cower', 2, 0.18); anim('read', 2, 1.1, [0, 0, 0, 1, 0, 0]); anim('strike', 4, 1); anim('ground', 2, 1.3);
   anim('toast', 2, 0.55); anim('cheer', 2, 0.4); anim('gulp', 2, 0.7);
+  anim('shove', 5, 1); anim('knock', 4, 1);                 // 撞一下、敲一下：第幾格看做到幾成
   var COLS = FRAMES.length;
   var OF = {}; OF[P.SIT] = 'sit'; OF[P.EAT] = 'eat'; OF[P.CARRY] = 'hold'; OF[P.SHOVEL] = 'shovel'; OF[P.LIE] = 'lie'; OF[P.KNEEL] = 'kneel'; OF[P.WARM] = 'warm';
   OF[P.POUR] = 'pour'; OF[P.STIR] = 'stir'; OF[P.CUP] = 'cup'; OF[P.HANDS] = 'hands'; OF[P.WRITE] = 'write'; OF[P.HIT] = 'hit'; OF[P.DRINK] = 'drink';
@@ -48,6 +49,8 @@
   // 這一刻是第幾格。o: { pose 代號, moving, walk 走了多遠（步）, now, id（讓每個人的節奏錯開）, act 做一下就過去的動作 [哪一種（ACT）, 做到幾成] }
   function pick(o) {
     if (o.act && o.act[0] === STORY.ACT.STRIKE) return ANIM.strike.at + (o.act[1] < 0.4 ? 0 : (o.act[1] < 1 ? 1 : (o.act[1] < 1.35 ? 2 : 3)));      // 舉起來 → 停在最高 → 打下去 → 收回來
+    if (o.act && o.act[0] === STORY.ACT.SHOVE && o.act[1] >= 0 && o.act[1] < 1) return ANIM.shove.at + Math.floor(o.act[1] * 10 / 2);      // 站穩、往後收、肩膀頂上去、壓著、鬆開
+    if (o.act && o.act[0] === STORY.ACT.KNOCK && o.act[1] >= 0 && o.act[1] < 1) return ANIM.knock.at + Math.floor(o.act[1] * 4);
     var n = o.moving ? (MOVING[o.pose] || 'walk') : (OF[o.pose] || 'idle'), a = ANIM[n];
     if (o.moving && n !== 'climb') return a.at + (Math.floor(o.walk || 0) & 3);
     var k = Math.floor((o.now || 0) / a.sec + ((o.id || 0) * 0.37) % 7), L = a.order ? a.order.length : a.n;
@@ -368,6 +371,14 @@
     else if (name === 'push' || name === 'pushwalk') {       // 兩手抵著、整個人往前傾
       if (name === 'pushwalk') gait(); else Z.legs = [{ k: [2.8, -2.6, 5.4], a: [3.4, -2.9, 1.4] }, { k: [-1.6, 2.6, 5.2], a: [-4.8, 2.9, 1.8] }];
       Z.twist = 0; Z.lean = 2.4 + (name === 'push' ? i * 0.9 : 0); Z.low = 1; Z.nod = 0.6; Z.arm = [[8.6 + (name === 'push' ? i * 0.5 : 0), -3.6, 13], [8.6 + (name === 'push' ? i * 0.5 : 0), 3.6, 13]];
+    }
+    else if (name === 'shove') {                             // 腿一前一後踩住，收回來再用肩膀頂上去
+      Z.legs = [{ k: [[2.6, 1.4, 4.6, 4.4, 3.2][i], -2.6, 5.2], a: [3.4, -2.9, 1.4] }, { k: [-1.6, 2.6, [5.2, 4.4, 5.8, 5.6, 5.2][i]], a: [[-4.8, -4.8, -5.8, -5.8, -5][i], 2.9, 1.8] }];
+      Z.lean = [1.6, -1.4, 5.4, 4.6, 2.4][i]; Z.low = [1, 2, 2, 2, 1][i]; Z.nod = [0.5, 0.1, 1.5, 1.3, 0.6][i]; Z.bow = i === 2 || i === 3 ? 0.8 : 0; Z.twist = [0, 0.34, -0.5, -0.4, 0][i];
+      Z.arm = [[[8.2, 5.2, 10.6, 10.2, 8.8][i], [-3.6, -4.2, -3.0, -3.0, -3.6][i], 13], [[8.2, 4.4, 9.8, 9.6, 8.6][i], [3.6, 4.6, 2.4, 2.6, 3.6][i], 13]];
+    }
+    else if (name === 'knock') {                             // 右手舉起來、往前敲、彈回來
+      Z.lean = [0.4, 0.1, 1.2, 0.7][i]; Z.sway = [0, 0.3, -0.3, 0][i]; Z.arm = [[1.6, -5.2 * w, 10.5], [[4.6, 3.4, 8.4, 6.2][i], [3.4, 4.2, 2.0, 2.8][i], [15, 18, 16, 16][i]]];
     }
     else if (name === 'cower') {                             // 縮成一團，兩手抱著頭
       Z.legs = [{ k: [4.0, -2.8, 5.6], a: [1.6, -3.0, 1.4] }, { k: [4.0, 2.8, 5.6], a: [1.6, 3.0, 1.4] }]; Z.low = 6; Z.lean = 1.4; Z.nod = 1.3; Z.bow = 1.2; Z.sway = i; Z.turn = i ? 0.35 : -0.2;

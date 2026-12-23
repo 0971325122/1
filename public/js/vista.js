@@ -4,7 +4,7 @@
  * 平視、從很遠的地方慢慢推近，480×270，程式產生、沒有外部圖片。什麼時候演到哪裡都寫在 at()，風聲、音效照同一份時間表放（public/js/story.js）。
  *
  * 畫法：景分成幾層（天和遠山、近的坡和路、最近的樹），每一層先算成「有多亮」存起來（畫面的兩倍大），推近的時候各自放大一點點，
- * 疊好之後照 4×4 的網點換成一條冷色的色階；雪和細小的亮點最後才點上去。不碰 canvas，瀏覽器和 Node 都能載入：
+ * 疊好之後照 4×4 的網點換成一條冷色的色階；雪和細小的亮點最後才點上去。每秒 8 格；推近是一步一步的（半秒一步），中間的那個輪廓每一步照那時候的大小重新畫。不碰 canvas，瀏覽器和 Node 都能載入：
  * 第 3 種以後由 public/js/tableau.js 畫，這裡只是轉過去。
  *   at(kind, t)            這一刻是哪一個鏡頭 { shot: 'road'|'empty'|'near'|'dark', k 推近多少, wind 0～1, fade 0～1, since 這個鏡頭開始多久 }
  *   warm(ms)               一次先算一點（每一幀叫一次，不會卡住），算完了回傳 true
@@ -17,7 +17,7 @@
   'use strict';
   var W = 480, H = 270, CX = 240, CY = 131;           // 畫面多大；往哪裡推近（路的盡頭）
   var S = 2, SW = W * S, SH = H * S;                  // 存起來的那一份比畫面大幾倍
-  var FADE = 0.9, CUT = 8, GAP = 0.45, STILL = 2, NEAR = 1;      // 淡入、推近到第幾秒、黑多久、空著多久、最後那一格多久
+  var CUT = 8, GAP = 0.45, STILL = 2, NEAR = 1;      // 推近到第幾秒、黑多久、空著多久、最後那一格多久
   var CALM = 6.4;                                     // 風在第幾秒完全停下來
 
   // ================================================================ 時間表
@@ -25,14 +25,15 @@
     if (kind > 2) return TB.at(kind, t);
     var o = { shot: 'dark', k: 1, wind: 0, fade: 1, since: 0 };
     if (t < 0) return o;
-    if (t < CUT) { o.shot = 'road'; o.since = t; o.fade = Math.min(1, t / FADE); o.k = zoom(t); o.wind = gust(t); return o; }
+    if (t < CUT) { o.shot = 'road'; o.since = t; o.fade = Math.min(1, (Math.floor(t * FPS + 1e-4) + 1) / 10); o.k = zoom(t); o.wind = gust(t); return o; }
     if (kind !== 2) { o.since = t - CUT; return o; }
     t -= CUT; if (t < GAP) { o.since = t; return o; }
-    t -= GAP; if (t < STILL) { o.shot = 'empty'; o.since = t; o.k = zoom(CUT) + t * 0.004; return o; }
-    t -= STILL; if (t < NEAR) { o.shot = 'near'; o.since = t; o.k = 1 + t * 0.05; return o; }
+    t -= GAP; if (t < STILL) { o.shot = 'empty'; o.since = t; o.k = zoom(CUT); return o; }
+    t -= STILL; if (t < NEAR) { o.shot = 'near'; o.since = t; o.k = 1; return o; }
     o.since = t - NEAR; return o;
   }
-  function zoom(t) { var a = t / CUT; return 1 + 0.66 * a * (0.62 + 0.38 * a); }
+  var FPS = 8;
+  function zoom(t) { var a = Math.floor(t * 2 + 1e-4) / 2 / CUT; return 1 + 0.66 * a * (0.62 + 0.38 * a); }
   function gust(t) { return t >= CALM ? 0 : Math.pow(1 - t / CALM, 1.4); }
   function blown(t) { t = Math.min(t, CALM); return CALM / 2.4 * (1 - Math.pow(1 - t / CALM, 2.4)); }      // 風到現在一共吹了多遠
 
@@ -57,7 +58,7 @@
   function oval(x, y, cx, cy, rx, ry) { var a = (x - cx) / rx, b = (y - cy) / ry; return (Math.sqrt(a * a + b * b) - 1) * Math.min(rx, ry); }
 
   // ================================================================ 景：每一層一份 { l 亮度 × 蓋住多少, a 蓋住多少 }（0～255）
-  var air = new Uint8Array(SW * SH), land = layer(SW, SH), wood = layer(SW, SH), FW = 96, FH = 128, man = layer(FW, FH), mist = new Uint8Array(512 * H), dim = new Uint8Array(W * H);
+  var air = new Uint8Array(SW * SH), land = layer(SW, SH), wood = layer(SW, SH), mist = new Uint8Array(512 * H), dim = new Uint8Array(W * H);
   function layer(w, h) { return { w: w, h: h, l: new Uint8Array(w * h), a: new Uint8Array(w * h) }; }
   function put(o, i, l, a) { o.l[i] = Math.round(clamp(l) * clamp(a) * 255); o.a[i] = Math.round(clamp(a) * 255); }
 
@@ -119,23 +120,23 @@
   }
   // 路中間的那個輪廓：一整片黑，上緣壓著一點雪。單位：高 100，底下是 0
   var BRANCH = [[5, 85, 15, 94, 3.4, 2.8], [15, 94, 25, 107, 2.7, 2.2], [25, 107, 25, 122, 2.2, 1.3], [15, 94, 8, 110, 2.1, 1.2], [25, 107, 37, 114, 2.0, 1.1], [20, 100, 34, 100, 2.0, 1.1], [25, 115, 17, 125, 1.6, 1]];
-  function shape(x, y) {
+  function shape(x, y, ph) {      // ph = 垂下來的破邊飄到第幾格
     var a = Math.abs(x), d = Math.min(capsule(a, y, 9.5, 7, 9, 34, 7.4, 9), oval(a, y, 11, 4.5, 9.5, 5)), i, e;      // 下半
     d = Math.min(d, oval(a, y, 0, 56, 21, 19), oval(a, y, 23, 66, 14.5, 11.5), oval(a, y, 9, 74, 11, 7), oval(a, y, 0, 79, 9.6, 11.5));      // 上半
     d = Math.min(d, capsule(a, y, 31, 60, 35.5, 45, 7.6, 6.2), capsule(a, y, 35.5, 45, 32, 31, 6.4, 5.4));      // 兩側
     for (i = 0; i < 3; i++) d = Math.min(d, capsule(a, y, 29.5 + i * 2.6, 29, 28 + i * 3.4, 17.5 + (i & 1) * 1.5, 2.3, 1.2));
-    e = y < 48 ? Math.max(a - (15.5 + (48 - y) * 0.14), 13 + 9 * vn(x / 4.2 + 40, 2) - y) : 99; d = Math.min(d, e);      // 中間往下垂的破邊
+    e = y < 48 ? Math.max(a - (15.5 + (48 - y) * 0.14), 13 + 9 * vn(x / 4.2 + 40 - (ph || 0) * 0.35, 2 + (ph || 0) * 0.5) - y) : 99; d = Math.min(d, e);      // 中間往下垂的破邊
     for (i = 0; i < BRANCH.length; i++) d = Math.min(d, capsule(a, y, BRANCH[i][0], BRANCH[i][1], BRANCH[i][2], BRANCH[i][3], BRANCH[i][4], BRANCH[i][5]));
     return d;
   }
   var TALL = 42;                                      // 還沒推近的時候，高幾個像素
-  function manRow(y) {
-    var un = 100 / TALL / S, v = (FH - 6 - y - 0.5) * un, x;
-    for (x = 0; x < FW; x++) {
-      var u = (x + 0.5 - FW / 2) * un, d = shape(u, v), a = clamp(0.5 - d / un), l = 0.035; if (a <= 0) { put(man, y * FW + x, 0, 0); continue; }
-      l += 0.13 * clamp((shape(u - 1.6, v + 2.6) - d) / 3) * smooth(-9, 0, d);      // 上緣的一點光
-      if (shape(u, v + 2.7) > 0.2 && v > 58) l = 0.4;                               // 積在上緣的雪
-      put(man, y * FW + x, l, a);
+  // 畫在 (mx, my)，高 tall 個像素。每一點不是有就是沒有，沒有半透明的邊
+  function figure(out, mx, my, tall, ph, veil, lum) {
+    var un = 100 / tall, hw = Math.ceil(tall * 0.42), top = Math.ceil(tall * 1.28), x, y;
+    for (y = -top; y < 0; y++) for (x = -hw; x <= hw; x++) {
+      var u = x * un, v = -(y + 0.5) * un, d = shape(u, v, ph); if (d >= 0) continue;
+      var l = shape(u - un, v + un, ph) > 0 ? 0.17 : 0.035; if (v > 58 && shape(u, v + un * 1.1, ph) > 0) l = 0.4;      // 上緣的一點光、積在上緣的雪
+      lum[(my + y) * W + mx + x] = Math.round((l + (0.58 - l) * veil) * 255) + 1;
     }
   }
   function mistRow(y) { for (var x = 0; x < 512; x++) { var k = x / 512, n = fbm(x / 64, y / 22) * (1 - k) + fbm((x - 512) / 64, y / 22) * k; mist[y * 512 + x] = Math.round(clamp((n - 0.36) * 2.6) * 255); } }
@@ -160,10 +161,16 @@
   var UP = [], LOW = [];
   (function () { var r = rng(29), x; for (x = -112; x < 112; x += 11 + r() * 8) UP.push([x + r() * 3, 6.5 + r() * 4, 26 + r() * 32 * (1 - Math.abs(x) / 190), (r() - 0.5) * 9]); for (x = -100; x < 104; x += 12 + r() * 9) LOW.push([x + r() * 3, 7 + r() * 4, 24 + r() * 34, (r() - 0.5) * 9]); })();
   var CRACK = [[[-66, 124], [-74, 141], [-60, 153], [-70, 172]], [[44, 122], [52, 136], [41, 149], [50, 178]], [[84, 92], [96, 70], [88, 52], [106, 28], [98, 4]], [[-30, 92], [-22, 66], [-34, 44], [-26, 18]], [[-104, 128], [-122, 140], [-116, 158]]];
-  function nearRow(y) {
-    var x, i, k, v = MY + (y + 0.5 - MY) / BIG;
+  // 張開：下排往下掉 GAPE[n] 個像素，每一格各畫一張（只有下半截不一樣，上面照抄）
+  var GAPE = [0, 9, 20, 30], jaws = [near];
+  function jawRow(r) {
+    var n = 1 + Math.floor(r / H), y = r % H, a = y * W, b = a + W; if (!jaws[n]) jaws[n] = { m: new Uint8Array(W * H), l: new Uint8Array(W * H) };
+    if (y < 150) { jaws[n].m.set(near.m.subarray(a, b), a); jaws[n].l.set(near.l.subarray(a, b), a); } else nearRow(y, jaws[n], GAPE[n]);
+  }
+  function nearRow(y, to, gape) {
+    to = to || near; gape = gape || 0; var x, i, k, v = MY + (y + 0.5 - MY) / BIG;
     for (x = 0; x < W; x++) {
-      var u = (x + 0.5 - CX) / BIG, a = Math.abs(u), p = y * W + x, s = v - slitY(a), lip = lipY(u), m = STEEL, l, q = a / 176;
+      var u = (x + 0.5 - CX) / BIG, a = Math.abs(u), p = y * W + x, s = v - slitY(a), lip = lipY(u) - gape * 0.3 * Math.exp(-Math.pow(u / 90, 2)), m = STEEL, l, q = a / 176;
       var x1 = Math.min(W - 1, x + 1), x0 = Math.max(0, x - 1), y1 = Math.min(H - 1, y + 1), y0 = Math.max(0, y - 1), nx = (tallN[y * W + x0] - tallN[y * W + x1]) / 2, ny = (tallN[y0 * W + x] - tallN[y1 * W + x]) / 2, nl = 1 / Math.sqrt(nx * nx + ny * ny + 1);
       l = 0.15 + 0.6 * Math.max(0, (nx * -0.46 + ny * -0.62 + 0.64) * nl); l += 0.3 * Math.pow(Math.max(0, (nx * -0.3 + ny * -0.5 + 0.82) * nl), 14);
       l *= 0.74 + 0.4 * fbm(u / 26 + 9, v / 20) - (vn(u / 5 + 80, v / 13) > 0.8 ? 0.13 : 0);      // 粗糙的表面
@@ -182,7 +189,7 @@
       if (v > lip && a < 128 + (v - 176) * 0.1) {
         m = RED; l = 0.05 + 0.1 * smooth(lip + 40, lip, v) + 0.06 * vn(u / 9, v / 9);
         for (i = 0; i < UP.length; i++) { var t = UP[i], z = (v - lip + 6) / t[2]; if (z > 1) continue; var cx = t[0] + t[3] * z * z, w = t[1] * Math.pow(1 - z, 0.72); if (Math.abs(u - cx) < w) { m = BONE; l = 0.86 - 0.5 * z * 0.4 - 0.42 * Math.pow((u - cx) / w * 0.5 + 0.5, 1.6) - 0.34 * smooth(9, 0, v - lip) - 0.1 * vn(u / 2, v / 7); break; } }
-        for (i = 0; i < LOW.length; i++) { t = LOW[i]; z = (264 - v) / (t[2] + 14); if (z > 1 || z < 0) continue; cx = t[0] - t[3] * z * z; w = t[1] * Math.pow(1 - z, 0.72); if (Math.abs(u - cx) < w) { m = BONE; l = 0.74 - 0.42 * Math.pow((u - cx) / w * 0.5 + 0.5, 1.6) - 0.12 * vn(u / 2, v / 7) - 0.2 * smooth(228, 250, v); break; } }
+        for (i = 0; i < LOW.length; i++) { t = LOW[i]; z = (264 + gape - v) / (t[2] + 14); if (z > 1 || z < 0) continue; cx = t[0] - t[3] * z * z; w = t[1] * Math.pow(1 - z, 0.72); if (Math.abs(u - cx) < w) { m = BONE; l = 0.74 - 0.42 * Math.pow((u - cx) / w * 0.5 + 0.5, 1.6) - 0.12 * vn(u / 2, v / 7) - 0.2 * smooth(228, 250, v); break; } }
       } else if (v > lip - 5 && a < 128 && m === STEEL) l = Math.min(1, l * 1.3 + 0.1);
       else if (m === STEEL && q < 0.95 && v > 146 && vn(u / 8 + 5, v / 24 + 60) * smooth(142, 190, v) > 0.47) { m = RED; l = 0.14 + l * 0.34; }      // 邊緣旁邊的顏色
       // 上面兩邊往外伸的
@@ -192,12 +199,12 @@
         else if (h3 < 0) { m = BONE; l = 0.3 + 0.42 * clamp(-h3 / 13) + 0.2 * (vn((a + v) / 4, (a - v) / 26) - 0.5) - (u > 0 ? 0.13 : 0); if (h3 > -2) l *= 0.5; }
         else if (h3 < 5 && m === STEEL && q < 1) l *= 0.62;
       }
-      near.m[p] = m; near.l[p] = Math.round(clamp(l) * 255);
+      to.m[p] = m; to.l[p] = Math.round(clamp(l) * 255);
     }
   }
 
   // ================================================================ 先算好：一次一列，時間到了就先停
-  var jobs = [[SH, airRow], [SH, landRow], [1, firs], [FH, manRow], [H, mistRow], [H, dimRow], [H, tallRow], [H, nearRow]], job = 0, row = 0;
+  var jobs = [[SH, airRow], [SH, landRow], [1, firs], [H, mistRow], [H, dimRow], [H, tallRow], [H, nearRow], [H * 3, jawRow]], job = 0, row = 0;
   function warm(ms) {
     var t0 = Date.now();
     while (job < jobs.length) {
@@ -218,32 +225,29 @@
   var EYE = pack('#d8402e'), EYE2 = pack('#7c1c1c'), FLAKE = [COLD[8], COLD[10], COLD[11]];
 
   // ================================================================ 一格
-  var flakes = [];
+  var flakes = [], manL = new Uint16Array(W * H);
   (function () { var r = rng(303), i; for (i = 0; i < 330; i++) { var d = i < 180 ? 0 : (i < 302 ? 1 : 2); flakes.push({ x: r() * 560, y: r() * 320, d: d, v: 9 + d * 9 + r() * 8, w: r() * 6.28, s: 54 + d * 74 + r() * 26, n: 0.4 + r() * 0.9 }); } })();
   function table(n, c, k, size) { var o = new Int32Array(n * 2), i; for (i = 0; i < n; i++) { o[i * 2] = Math.max(0, Math.min(size - 1, Math.floor((c + (i + 0.25 - c) / k) * S))); o[i * 2 + 1] = Math.max(0, Math.min(size - 1, Math.floor((c + (i + 0.75 - c) / k) * S))); } return o; }
   function road(t, o, who, out) {
     var k = o.k, ka = 1 + (k - 1) * 0.3, kw = 1 + (k - 1) * 1.75, ax = table(W, CX, ka, SW), ay = table(H, CY, ka, SH), bx = table(W, CX, k, SW), by = table(H, CY, k, SH), wx = table(W, CX, kw, SW), wy = table(H, CY, kw, SH);
-    var x, y, i, off = blown(t), m0 = Math.floor(off * 62), m1 = Math.floor(off * 118 + t * 3), thick = 0.16 + 1.0 * o.wind, lut = LUT[0], fade = o.fade, unit = k / S;
+    var x, y, i, off = blown(t), n8 = Math.floor(t * FPS + 1e-4), m0 = Math.floor(off * 62), m1 = Math.floor(off * 118 + t * 3), thick = 0.16 + 1.0 * o.wind, lut = LUT[0], fade = o.fade;
     // 路中間的那個輪廓：底下在 (CX + 1, CY + 20)，跟著地面一起放大
-    var mx = CX + 1 * k, my = CY + 20 * k, mw = FW * unit, mh = FH * unit, fx0 = Math.floor(mx - mw / 2), fx1 = Math.ceil(mx + mw / 2), fy0 = Math.floor(my - (FH - 6) * unit), fy1 = Math.ceil(fy0 + mh);
+    var mx = Math.round(CX + 1 * k), my = Math.round(CY + 20 * k), tall = Math.round(TALL * k); manL.fill(0); if (who) figure(out, mx, my, tall, o.wind > 0 ? n8 % 6 : 0, 0, manL);
     for (y = 0; y < H; y++) {
-      var a0 = ay[y * 2] * SW, a1 = ay[y * 2 + 1] * SW, b0 = by[y * 2] * SW, b1 = by[y * 2 + 1] * SW, w0 = wy[y * 2] * SW, w1 = wy[y * 2 + 1] * SW, my0 = y * 512, inY = who && y >= fy0 && y < fy1;
+      var a0 = ay[y * 2] * SW, a1 = ay[y * 2 + 1] * SW, b0 = by[y * 2] * SW, b1 = by[y * 2 + 1] * SW, w0 = wy[y * 2] * SW, w1 = wy[y * 2 + 1] * SW, my0 = y * 512;
       for (x = 0; x < W; x++) {
         var p = y * W + x, l = (air[a0 + ax[x * 2]] + air[a1 + ax[x * 2 + 1]]) / 2, al;
-        i = b0 + bx[x * 2]; var j = b1 + bx[x * 2 + 1]; al = (land.a[i] + land.a[j]) / 510; if (al > 0) l = l * (1 - al) + (land.l[i] + land.l[j]) / 2;
-        if (inY && x >= fx0 && x < fx1) {
-          var qx = (x + 0.25 - mx) / unit + FW / 2, qy = (y + 0.25 - my) / unit + FH - 6, rx = qx + 0.5 / unit, ry = qy + 0.5 / unit;
-          if (qx >= 0 && qy >= 0 && rx < FW && ry < FH) { var e0 = (qy | 0) * FW + (qx | 0), e1 = (ry | 0) * FW + (rx | 0); al = (man.a[e0] + man.a[e1]) / 510; if (al > 0) l = l * (1 - al) + (man.l[e0] + man.l[e1]) / 2; }
-        }
+        i = b0 + bx[x * 2]; var j = b1 + bx[x * 2 + 1]; al = (land.a[i] + land.a[j]) / 2; if (al > 127) l = (land.l[i] + land.l[j]) / 2 * 255 / al;
+        if (manL[p]) l = manL[p] - 1;
         var f = (mist[my0 + ((x + m0) & 511)] * 0.6 + mist[my0 + ((x * 0.7 + m1 | 0) & 511)] * 0.5) / 255 * thick; if (f > 0.82) f = 0.82;
         l += (148 - l) * f;
-        i = w0 + wx[x * 2]; j = w1 + wx[x * 2 + 1]; al = (wood.a[i] + wood.a[j]) / 510; if (al > 0) l = l * (1 - al) + (wood.l[i] + wood.l[j]) / 2;
+        i = w0 + wx[x * 2]; j = w1 + wx[x * 2 + 1]; al = (wood.a[i] + wood.a[j]) / 2; if (al > 127) l = (wood.l[i] + wood.l[j]) / 2 * 255 / al;
         l = l * dim[p] / 255 * fade;
         out[p] = lut[(l | 0) * 16 + (y & 3) * 4 + (x & 3)];
       }
     }
     if (who && fade > 0.6) {                               // 兩點很淡的光
-      var s = Math.max(1, Math.round(k * 1.0)), ey = Math.round(my - 80.5 * TALL / 100 * k), ex = 3.6 * TALL / 100 * k, vis = clamp(1.15 - o.wind);
+      var s = Math.max(1, Math.round(k * 1.0)), ey = Math.round(my - 80.5 * tall / 100), ex = Math.max(1.5, 3.6 * tall / 100), vis = clamp(1.15 - o.wind);
       for (i = -1; i <= 1; i += 2) { x = Math.round(mx + i * ex - s / 2); for (y = 0; y < s; y++) for (j = 0; j < s; j++) out[(ey + y) * W + x + j] = vis > 0.55 ? EYE : EYE2; }
     }
     for (i = 0; i < flakes.length; i++) {
@@ -253,12 +257,11 @@
     }
   }
   function dot(out, x, y, w, h, c, fade) { for (var j = 0; j < h; j++) for (var i = 0; i < w; i++) { var px = x + i, py = y + j; if (px >= 0 && py >= 0 && px < W && py < H && fade > BAYER[(py & 3) * 4 + (px & 3)]) out[py * W + px] = c; } }
-  function close(o, out) {                                // 慢慢再近一點，中間下面一團往外散的白氣
-    var x, y, t = o.since, k = o.k;
+  function close(o, out) {                                // 中間下面一團往外散的白氣
+    var x, y, t = o.since, f8 = Math.floor(t * FPS + 1e-4), src = jaws[[0, 0, 1, 2, 3, 3, 2, 3][f8] || 0];
     for (y = 0; y < H; y++) {
-      var sy = Math.min(H - 1, Math.max(0, Math.floor(138 + (y + 0.5 - 138) / k)));
       for (x = 0; x < W; x++) {
-        var sx = Math.min(W - 1, Math.max(0, Math.floor(CX + (x + 0.5 - CX) / k))), p = sy * W + sx, m = near.m[p], l = near.l[p], b = (y & 3) * 4 + (x & 3);
+        var p = y * W + x, m = src.m[p], l = src.l[p], b = (y & 3) * 4 + (x & 3);
         var dx = (x - CX) / (70 + t * 190), dy = (y - 236 + t * 26) / (30 + t * 66), f = (1 - dx * dx - dy * dy) * (0.3 + 0.9 * mist[y * 512 + ((x + 90 + (t * 46 | 0)) & 511)] / 255) * Math.min(1, t * 5) * (0.72 - 0.4 * t);
         if (f > BAYER[b] * 1.15 && m !== LIT) { out[y * W + x] = COLD[f > 0.72 ? 8 : (f > 0.45 ? 7 : 6)]; continue; }
         out[y * W + x] = LUT[m][l * 16 + b];
@@ -267,12 +270,12 @@
   }
   function draw(kind, t, out) {
     if (kind > 2) return TB.draw(kind, t, out);
-    var o = at(kind, t); warm();
+    var o = at(kind, t); t += Math.floor(o.since * FPS + 1e-4) / FPS - o.since + 1e-6; o = at(kind, t); warm();      // 從這個鏡頭開始算第幾格
     if (o.shot === 'road' || o.shot === 'empty') road(o.shot === 'road' ? t : CUT + o.since, o, o.shot === 'road', out);
     else if (o.shot === 'near') close(o, out);
     else out.fill(COLD[0]);
     return o;
   }
 
-  return { W: W, H: H, at: at, warm: warm, draw: draw, LENGTH: [0, CUT, CUT + GAP + STILL + NEAR, TB.LENGTH[3], TB.LENGTH[4], TB.LENGTH[5], TB.LENGTH[6], TB.LENGTH[7]], CUES: TB.CUES };
+  return { W: W, H: H, fps: function (kind) { return kind > 2 ? TB.FPS : FPS; }, at: at, warm: warm, draw: draw, LENGTH: [0, CUT, CUT + GAP + STILL + NEAR, TB.LENGTH[3], TB.LENGTH[4], TB.LENGTH[5], TB.LENGTH[6], TB.LENGTH[7]], CUES: TB.CUES };
 });

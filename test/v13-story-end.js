@@ -259,5 +259,24 @@ for (const seats of [1, 2]) for (const end of [0, 1]) for (const a of SETS) for 
     for (const q of V.CUES[VISTA.FEAST]) assert(q[0] >= 0 && q[0] < V.LENGTH[VISTA.FEAST], J(q)); return '一格 ' + out.join('、') + ' 毫秒';
   });
 
+  await test('逐格的像素圖：同一格裡畫面不動、換格才動；沒有半透明的點；裂開的那幾種從頭到尾每一格都不一樣，最後收得乾淨', () => {
+    const a = new Uint32Array(V.W * V.H), b = new Uint32Array(V.W * V.H), M = require('../public/js/molt.js'), solid = u => u.every(c => c === 0 || c >>> 24 === 255), out = [];
+    for (const kind of [VISTA.GLASS, VISTA.GLASS_EVEN, VISTA.COVER, VISTA.COVER_EVEN, VISTA.FEAST]) {
+      const f = V.fps(kind); let same2 = 0, moved = 0, n = 0;
+      for (let t = 0.5; t < V.LENGTH[kind] - 1; t += 0.9) {
+        const o = V.at(kind, t); if (o.shot === 'dark' || o.fade < 1) continue; const at = t - o.since + (Math.floor(o.since * f) + 0.15) / f, z = V.at(kind, at + 0.7 / f); if (z.shot !== o.shot || V.at(kind, at).shot !== o.shot) continue;
+        V.draw(kind, at, a); assert(solid(a), kind + '：有半透明的點'); V.draw(kind, at + 0.7 / f, b); n++; if (a.every((c, i) => c === b[i])) same2++; V.draw(kind, at + 2 / f, b); if (!a.every((c, i) => c === b[i])) moved++;
+      }
+      assert(same2 === n && n > 5, kind + '：同一格裡會動 ' + same2 + '／' + n); if (kind === VISTA.FEAST) assert(moved > n * 0.6, '人都不動：' + moved + '／' + n); out.push(n);
+    }
+    const w = 90, h = 44, src = new Uint32Array(w * h).fill(0xff302018), px = new Uint32Array(160 * 170), seen = new Set(); let f = 0;
+    while (M.pane(src, w, h, f, px, 160, 170, 16, 10)) { assert(solid(px), '板子 ' + f); seen.add(px.join().length + ':' + px.reduce((q, c, i) => (q * 31 + (c ? i : 0)) >>> 0, 7)); assert(++f < 60, '不會停'); }
+    assert(f === M.LAST && seen.size >= f - 1 && px.every(c => !c), '板子 ' + f + ' ' + seen.size);
+    const S = 64, one = new Uint32Array(S * S), two = new Uint32Array(S * S); for (let y = 20; y < 44; y++) for (let x = 22; x < 42; x++) { one[y * S + x] = 0xff808080; two[y * S + x + 2] = 0xff203040; }
+    const g0 = []; for (let i = 0; i < M.SHELL; i++) { const q = M.shell(one, two, S, i); assert(solid(q), '外層 ' + i); g0.push(q.join()); }
+    assert(g0[0] === one.join() && new Set(g0).size >= M.SHELL - 5, '外層 ' + new Set(g0).size); assert(M.reach(0) && M.reach(M.REACH - 1) && !M.reach(M.REACH) && !M.reach(-1), '手');
+    return '裂開 ' + f + ' 格、剝落 ' + M.SHELL + ' 格、手 ' + M.REACH + ' 格';
+  });
+
   finish();
 })().catch((e) => { console.error(e); process.exit(1); });

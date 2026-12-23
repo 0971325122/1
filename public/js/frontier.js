@@ -389,37 +389,51 @@
     slabAt(12, h * 0.48, 46, 5, Math.PI / 2 - 0.5); slabAt(13, h * 0.52, 44, 5, Math.PI / 2 + 0.52);
     return { img: cv, dx: -2, dy: -4 };
   }
+  // 轉過角度畫的東西邊緣是糊的：每一點改成有、沒有、或影子
+  function crisp(cv) {
+    var g = ctxOf(cv), im = g.getImageData(0, 0, cv.width, cv.height), d = im.data, i;
+    for (i = 3; i < d.length; i += 4) { if (d[i] > 150) d[i] = 255; else if (d[i] > 45) { d[i - 3] = 24; d[i - 2] = 32; d[i - 1] = 54; d[i] = 84; } else d[i] = 0; }
+    g.putImageData(im, 0, 0); return cv;
+  }
   // 撞開之後：散了一地
-  function wreck(d) {
+  function wreck(d, k) {                                    // k：散開到幾成（每一格各畫一張）
+    k = k === undefined ? 1 : k;
     var W = 104, H = 104, cv = mk(W, H), g = ctxOf(cv), r = rng(612), i, a, x, y;
     var bit = function (x, y, bw, bh, a) { g.save(); g.translate(Math.round(x), Math.round(y)); g.rotate(a); B(g, 'rgba(24,32,54,0.3)', -bw / 2 + 2, -bh / 2 + 2, bw, bh); B(g, C.out, -bw / 2, -bh / 2, bw, bh); B(g, C.tim[2], -bw / 2 + 1, -bh / 2 + 1, bw - 2, bh - 2); B(g, C.tim[3], -bw / 2 + 1, -bh / 2 + 1, bw - 2, 1); g.restore(); };
-    [[18, 30, 34, 9, 0.5], [22, 78, 36, 10, -0.4], [50, 24, 30, 9, 1.2], [60, 80, 38, 10, 0.25], [80, 40, 26, 8, -0.9], [40, 88, 24, 6, 0.9], [12, 52, 26, 6, 1.4], [84, 70, 22, 6, 0.6]].forEach(function (q) { bit(q[0], q[1], q[2], q[3], q[4]); });
-    for (i = 0; i < 60; i++) { a = r() * 6.28; x = W / 2 + Math.cos(a) * (12 + r() * 38); y = H / 2 + Math.sin(a) * (14 + r() * 36); B(g, i % 3 ? C.tim[3] : C.straw[1], x, y, 1 + (i % 4), 1); }
-    barrel(g, { x: 70, y: 16, w: 9, h: 9 }); barrel(g, { x: 28, y: 90, w: 9, h: 9 });
-    return { img: cv, dx: d.w / 2 - W / 2 - 6, dy: d.h / 2 - H / 2 };
+    [[18, 30, 34, 9, 0.5], [22, 78, 36, 10, -0.4], [50, 24, 30, 9, 1.2], [60, 80, 38, 10, 0.25], [80, 40, 26, 8, -0.9], [40, 88, 24, 6, 0.9], [12, 52, 26, 6, 1.4], [84, 70, 22, 6, 0.6]].forEach(function (q) { bit(W / 2 + (q[0] - W / 2) * k, H / 2 + (q[1] - H / 2) * k, q[2], q[3], Math.PI / 2 + (q[4] - Math.PI / 2) * k); });
+    for (i = 0; i < 60; i++) { a = r() * 6.28; x = W / 2 + Math.cos(a) * (12 + r() * 38) * k; y = H / 2 + Math.sin(a) * (14 + r() * 36) * k; B(g, i % 3 ? C.tim[3] : C.straw[1], x, y, 1 + (i % 4), 1); }
+    barrel(g, { x: Math.round(48 + 22 * k), y: Math.round(48 - 32 * k), w: 9, h: 9 }); barrel(g, { x: Math.round(48 - 20 * k), y: Math.round(48 + 42 * k), w: 9, h: 9 });
+    return { img: crisp(cv), dx: d.w / 2 - W / 2 - 6, dy: d.h / 2 - H / 2 };
   }
   // 門框上剩下的碎木、倒在門口的門板
-  function splinters() {
-    var cv = mk(48, 60), g = ctxOf(cv), i;
+  function splinters(k) {
+    k = k === undefined ? 1 : k; var cv = mk(48, 60), g = ctxOf(cv), i;
     planks(g, 20, 0, 9, 9, false); planks(g, 20, 51, 9, 9, false);
     for (i = 0; i < 5; i++) { B(g, C.tim[3], 21 + i * 2, 9, 1, 2 + ((i * 3) % 5)); B(g, C.tim[3], 20 + i * 2, 51 - 2 - ((i * 2) % 5), 1, 3); }
-    g.save(); g.translate(12, 20); g.rotate(-0.34); B(g, 'rgba(24,32,54,0.3)', -9, -9, 22, 22); planks(g, -11, -11, 20, 21, true); B(g, C.iron[1], -11, -5, 20, 2); B(g, C.iron[3], -11, -5, 20, 1); g.restore();
-    g.save(); g.translate(17, 43); g.rotate(0.6); planks(g, -9, -5, 19, 10, true); B(g, C.iron[1], -9, -1, 19, 2); g.restore();
-    return cv;
+    g.save(); g.translate(Math.round(24 - 12 * k), 20); g.rotate(-0.34 * k); B(g, 'rgba(24,32,54,0.3)', -9, -9, 22, 22); planks(g, -11, -11, 20, 21, true); B(g, C.iron[1], -11, -5, 20, 2); B(g, C.iron[3], -11, -5, 20, 1); g.restore();
+    g.save(); g.translate(Math.round(24 - 7 * k), Math.round(38 + 5 * k)); g.rotate(1.57 - 0.97 * k); planks(g, -9, -5, 19, 10, true); B(g, C.iron[1], -9, -1, 19, 2); g.restore();
+    return crisp(cv);
   }
   // 左邊牆上的門換成關隘大門的樣子：和北門同一張圖，轉過來立著
   var EAVE = 750, SILL = 763;                               // 食堂屋簷的左邊；屋簷在門口留的缺口到哪裡
   function turned(src) { var c = mk(src.height, src.width), g = ctxOf(c); g.translate(src.height, 0); g.rotate(Math.PI / 2); g.drawImage(src, 0, 0); return c; }
   // 那扇大門被撞開之後：門柱還在，中間只剩參差的斷木，幾塊帶鐵條的門板倒在外面
-  function torn(src, gap) {
+  function torn(src, gap, n) {      // n：第 0 格整扇門往外鼓、裂開；1～3 門板往外飛；沒給 = 最後的樣子
+    var F = n === undefined ? 1 : [0, 0.3, 0.62, 0.88][n], high = n === undefined ? 0 : [0, 7, 9, 4][n];
     var pad = 34, w = src.width, h = src.height, cv = mk(w + pad, h), g = ctxOf(cv), y0 = (h - gap) >> 1, i, k, l;
     g.drawImage(src, pad, 0);
+    if (n === 0) {                                       // 中間往外鼓 3 點，一道道裂縫
+      for (i = 0; i < gap; i++) { k = Math.round(Math.sin(i / gap * Math.PI) * 3); g.clearRect(pad, y0 + i, w, 1); g.drawImage(src, 0, y0 + i, w, 1, pad - k, y0 + i, w, 1); }
+      for (l = 0; l < 5; l++) { var cx = pad + 2, cy = y0 + 6 + l * (gap - 12) / 4; for (i = 0; i < w - 6; i += 2) { B(g, C.out, cx + i, cy, 3, 1); B(g, C.tim[3], cx + i, cy + 1, 2, 1); cy += Math.round((h2(i, l) - 0.5) * 3); } }
+      return crisp(cv);
+    }
     for (i = 0; i < w; i++) { k = 5 + Math.round(h2(i * 3, 5) * 7); l = 5 + Math.round(h2(i * 5, 9) * 7); g.clearRect(pad + i, y0 + k, 1, gap - k - l); B(g, C.tim[3], pad + i, y0 + k - 1, 1, 1); B(g, C.tim[0], pad + i, h - y0 - l, 1, 1); }
     [[13, y0 + 13, 26, 13, 0.5], [21, y0 + 34, 28, 11, -0.36], [40, y0 + 25, 17, 8, 1.15]].forEach(function (q) {
-      g.save(); g.translate(q[0], q[1]); g.rotate(q[4]); B(g, 'rgba(24,32,54,0.34)', -q[2] / 2 + 2, -q[3] / 2 + 3, q[2], q[3]); planks(g, -q[2] / 2, -q[3] / 2, q[2], q[3], false);
+      g.save(); g.translate(Math.round(pad + 10 + (q[0] - pad - 10) * F), Math.round(y0 + gap / 2 + (q[1] - y0 - gap / 2) * (0.5 + F / 2))); g.rotate(Math.PI / 2 * (1 - F) + q[4] * F); B(g, 'rgba(24,32,54,0.34)', -q[2] / 2 + 2 + high, -q[3] / 2 + 3 + high, q[2], q[3]); planks(g, -q[2] / 2, -q[3] / 2, q[2], q[3], false);
       B(g, C.iron[0], -q[2] / 2 + 5, -q[3] / 2, 3, q[3]); B(g, C.iron[2], -q[2] / 2 + 5, -q[3] / 2, 1, q[3]); B(g, C.iron[3], -q[2] / 2 + 6, -q[3] / 2 + 3, 1, 1); g.restore();
     });
-    return cv;
+    if (n) for (i = 0; i < 26; i++) B(g, i % 3 ? C.tim[3] : C.tim[2], pad + 8 - h2(i, 3) * 44 * F, h / 2 + (h2(i, 7) - 0.5) * h * (0.4 + F * 0.6), 2 + (i % 3), 2);
+    return crisp(cv);
   }
   function doorArt(map, d) {
     var up = false, left = false, z = null, i, cv, g;
@@ -427,7 +441,7 @@
     if (z) { up = d.y + d.h / 2 > z.y + z.h / 2; left = d.x + d.w / 2 > z.x + z.w / 2; }      // 房間在門的哪一邊：門往裡面開
     if (d.type === 'pile') return { shut: mound(d.w, d.h, d.v + 1), open: sweepings(d.w, d.h, d.v + 1) };
     if (d.type === 'drift') return { shut: mound(d.w, d.h, 9), open: sweepings(d.w, d.h, 9) };
-    if (d.type === 'block') return { shut: heap(d), open: null, broke: wreck(d) };
+    if (d.type === 'block') return { shut: heap(d), open: null, broke: wreck(d), burst: [0.15, 0.45, 0.75, 0.93].map(function (k) { return wreck(d, k); }) };
     if (d.type === 'gate') {                                // 關隘的大門：兩扇包鐵的厚木門，門下積著雪
       cv = mk(d.w + 12, 40); g = ctxOf(cv);
       B(g, C.out, 0, 2, d.w + 12, 9); B(g, C.tim[1], 1, 3, d.w + 10, 7); B(g, C.tim[3], 1, 3, d.w + 10, 1); cap(g, 0, 0, d.w + 12, 6, 5);
@@ -446,7 +460,8 @@
       if (d.id === 'mess') {
         var big = doorArt(map, map.door('gateN')).shut.img, tn = turned(big);
         var gx = EAVE - 7 - d.x, gy = (d.h - tn.height) >> 1;                        // 門板的底貼著牆（和北門一樣，人站在門前面，不會踩在門上）
-        return { shut: shut, open: open, gated: { img: tn, dx: gx, dy: gy }, broke: { img: splinters(), dx: -24, dy: -6 }, ruin: { img: torn(tn, d.h), dx: gx - 34, dy: gy } };
+        return { shut: shut, open: open, gated: { img: tn, dx: gx, dy: gy }, broke: { img: splinters(), dx: -24, dy: -6 }, ruin: { img: torn(tn, d.h), dx: gx - 34, dy: gy },
+          burst: [0.1, 0.4, 0.7, 0.92].map(function (k) { return { img: splinters(k), dx: -24, dy: -6 }; }), fall: [0, 1, 2, 3].map(function (n) { return { img: torn(tn, d.h, n), dx: gx - 34, dy: gy }; }) };
       }
     } else {
       cv = mk(d.w, 14); g = ctxOf(cv); planks(g, 0, 0, d.w >> 1, 14, true); planks(g, d.w >> 1, 0, d.w - (d.w >> 1), 14, true); B(g, C.iron[1], 0, 3, d.w, 2); B(g, C.iron[3], 0, 3, d.w, 1); B(g, C.iron[1], 0, 10, d.w, 1); B(g, C.gold[1], (d.w >> 1) - 4, 6, 2, 2); B(g, C.gold[1], (d.w >> 1) + 2, 6, 2, 2);
@@ -680,6 +695,12 @@
 
   var HOLE = '#0a0b13';
   function roofed(q, id) { for (var j = 0; j < q.roofs.length; j++) if (q.roofs[j].z.doors.indexOf(id) >= 0) return q.roofs[j].a; return 0; }
+  // 門現在是哪一張圖；剛被撞開的時候先演 4 格（每秒 10 格）。as = 換了樣子的那一種
+  function doorNow(o, as, now) {
+    var d = o.d, r = o.art; if (!d.open) { o.t = null; return as ? r.gated : r.shut; }
+    if (stage < 5 || !r.broke) return r.open; if (o.t === null) o.t = now; else if (o.t === undefined) o.t = -9;      // 一開始就開著的不演
+    var f = Math.floor((now - o.t) * 10 + 1e-4), L = as ? r.fall : r.burst; return L && f >= 0 && f < L.length ? L[f] : (as ? r.ruin : r.broke);
+  }
   function ground(g, cam, vw, vh, now) {
     var map = PA.MAP; if (!map || map.theme !== 'pass') return;
     var q = prepare(map), i, o, d, a, r;
@@ -690,9 +711,9 @@
     g.globalAlpha = 1;
     for (i = 0; i < q.doors.length; i++) {
       d = q.doors[i].d; r = q.doors[i].art; var as = r.gated && faces.indexOf(d.id) >= 0;
-      a = d.open ? (stage > 4 && r.broke ? (as ? r.ruin : r.broke) : r.open) : (as ? r.gated : r.shut);
+      a = doorNow(q.doors[i], as, now);
       if (!a || !view(cam, vw, vh, d.x + d.w / 2, d.y + d.h / 2, 60)) continue;
-      if (a !== r.gated && a !== r.ruin) { g.drawImage(a.img, d.x + a.dx, d.y + a.dy); continue; }
+      if (!as || (d.open && stage < 5)) { g.drawImage(a.img, d.x + a.dx, d.y + a.dy); continue; }
       if (d.open) { g.globalAlpha = roofed(q, d.id); g.fillStyle = HOLE; g.fillRect(EAVE + 2, d.y, SILL - EAVE - 2, d.h); g.globalAlpha = 1; }
       var wide = SILL - d.x - a.dx; g.drawImage(a.img, 0, 0, wide, a.img.height, d.x + a.dx, d.y + a.dy, wide, a.img.height);      // 缺口右邊的蓋在屋頂上，over() 再畫
     }
@@ -715,7 +736,7 @@
     }
     // 換了樣子的門比屋簷高：門柱、屋簷缺口右邊的那一塊蓋在屋頂上；破了以後中間是黑的
     for (i = 0; i < q.doors.length; i++) {
-      o = q.doors[i]; a = o.d.open ? o.art.ruin : o.art.gated; if (!a || (o.d.open && stage < 5) || faces.indexOf(o.d.id) < 0) continue;
+      o = q.doors[i]; if (!o.art.gated) continue; a = doorNow(o, true, now); if (!a || (o.d.open && stage < 5) || faces.indexOf(o.d.id) < 0) continue;
       x = o.d.x + a.dx; y = o.d.y + a.dy; r = roofed(q, o.d.id); if (r <= 0.01 || !view(cam, vw, vh, EAVE + 20, y + 38, 50)) continue;
       var cut = EAVE - x, end = (a.img.height - o.d.h) >> 1, rest = a.img.width - cut, in2 = SILL - x, w2 = a.img.width - in2; g.globalAlpha = r;
       if (o.d.open) { g.fillStyle = HOLE; g.fillRect(SILL, o.d.y, w2 - 4, o.d.h); }
