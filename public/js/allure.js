@@ -231,7 +231,7 @@
   function pose(e, v, now, fl, cdef) {
     var L = PA.Lilim, s = PS, sw, st, tot, ct, cd, k, p, sh;
     if (!L || typeof L.pick !== 'function') return -1;
-    sh = PA.Sprites && PA.Sprites.char ? PA.Sprites.char((e.id - 1) % 16, e.ch) : null;
+    sh = PA.Sprites && PA.Sprites.char ? PA.Sprites.char(((e.cid || e.id) - 1) % 16, e.ch) : null;
     if (!sh || !sh.info) return -1;                        // 這個人的圖集不是 PA.Lilim 畫的那一張（沒有帶 info）：姿勢編號對不上，照一般高個子的
     cdef = cdef || C.at(e.ch);
     s.form = form2(e, cdef) ? 2 : 1; s.set = C.setOfBits(cdef, e.ps || 0) ? 1 : 0; s.t = now + (v.idle || 0); s.moving = mvOf(v, now);
@@ -827,7 +827,7 @@
         if (A) A.play('charm', p.x, p.y, undefined, me || e[3] === ctx.me ? 1 : 0.5);
         return;
       }
-      case 'chx': v.charmBy = 0; if (p && !q) { addWave(p.x, p.y - 6, 3, 12, 0.2, PK[4], 1); hearts(p.x, p.y - 10, 2, 30, 3, 'd'); } return;
+      case 'chx': v.charmBy = 0; if (v.fled) { v.fled = false; return; } if (p && !q) { addWave(p.x, p.y - 6, 3, 12, 0.2, PK[4], 1); hearts(p.x, p.y - 10, 2, 30, 3, 'd'); } return;
       case 'lch': {                                       // ['lch', 回復的人, 回復多少, 從誰身上, 來源（0 魅惑期間的傷害、1 武器的 hitHeal）]
         o = ctx.entOf(e[3]);
         if (!p || q) return;

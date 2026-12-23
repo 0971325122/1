@@ -43,6 +43,7 @@
   // 按住角色技能瞄準（坍縮）、持續施放（永恆血夜）或蓄力（毀滅之戟）時的移動速度倍率
   // （是哪一格的技能看伺服器送的 cfs；還沒送到的那一瞬間照動作找角色身上那一種技能）
   function holdMove(act) {
+    if (act === ACT.DON) return Net.char && Net.char.guise ? Net.char.guise.donMoveMult : 1;      // V0.17（皮行者）：正在穿皮
     var C = PA.CHARACTERS, ch = Net.char, mm = Net.me, k = !ch || !mm ? null : (mm.cfu >= 0 ? C.skillByUid(ch, mm.cfu) : (mm.cfs >= 0 ? C.skillAt(ch, mm.cfs) : null));
     if (!ch) return 1;
     var chan = act === ACT.SPRAY || act === ACT.ALOFT;      // V0.9.4：噴出血流、升空中（倍率是那個技能的 moveMult）
@@ -104,6 +105,14 @@
   function emit(name, a, b) { var L = listeners[name]; if (L) for (var i = 0; i < L.length; i++) L[i](a, b); }
   function now() { return performance.now(); }
   function lerpAngle(a, b, t) { var d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return a + d * t; }
+  // V0.17（皮行者）：穿著皮的自己、隊友——外觀、手上的武器、看得出來的狀態換成皮的主人；rw = 真的拿著的武器、cid = 外套顏色照哪個編號、skin = 皮的主人叫什麼
+  function dress(o) {
+    var k = Net.wr && Net.wr[o.id];
+    if (!k || !o.alive) return o;
+    o.rw = o.w; o.ch = k.ch; o.w = k.w; o.ps = k.ps; o.lx = o.lx | k.lx; o.cid = k.cid; o.skin = k.name;
+    if (!o.me) o.hp = k.hp;                                // 自己的血條照自己的上限畫（me.mh）
+    return o;
+  }
   function online() { return !!socket && socket.connected; }
 
   // ------------------------------------------------------------------ 玩家身分（localStorage）
@@ -141,6 +150,7 @@
     Net.zones = []; Net.links = []; Net.stains = []; Net.bo = null; Net.bd = null;
     Net.gf = null;
     Net.sx = {}; Net.pits = [];                           // V0.12：魅魔這一類的狀態位元、場上的深淵
+    Net.wr = {};                                          // V0.17（皮行者）：自己和隊友現在穿著誰的皮
     Net.hc = null; Net.hb = null; Net.hp = null;          // V0.16：射擊法陣、會轉彎的魔彈、傾洩魔彈
     Net.sy = null;                                        // V0.13：劇本給自己的那一份
     snaps = []; base = null; pending = []; seq = 0; errX = errY = 0; switchAt = -1e9; wInit = false;
@@ -476,8 +486,8 @@
         if (id === Net.myId) {
           var dm = drama(), lock = aimLocked(L) || (!!dm && dm.frozen());                  // 伺服器鎖定方向的期間用伺服器的角度
           // sx / sy：陰影的位置（V0.8；陰影不在就是 null）
-          out.push({ id: id, x: pred.x + errX, y: pred.y + errY, aim: lock ? L[3] : localAim, hp: L[4], w: localW, fl: L[6], act: actOf(L), alive: !!(L[6] & FL.ALIVE), me: true, ch: charIdx(id), ps: L[8] || 0,
-            sx: L.length > 10 ? L[9] : null, sy: L.length > 10 ? L[10] : null, lx: Net.sx[id] || 0 });      // lx：魅魔這一類的狀態位元（V0.12）
+          out.push(dress({ id: id, x: pred.x + errX, y: pred.y + errY, aim: lock ? L[3] : localAim, hp: L[4], w: localW, fl: L[6], act: actOf(L), alive: !!(L[6] & FL.ALIVE), me: true, ch: charIdx(id), ps: L[8] || 0,
+            sx: L.length > 10 ? L[9] : null, sy: L.length > 10 ? L[10] : null, lx: Net.sx[id] || 0 }));      // lx：魅魔這一類的狀態位元（V0.12）
           continue;
         }
         var A = a.map[id], B = b ? b.map[id] : null, x, y, aim, S;
@@ -491,7 +501,7 @@
           shx = S[9]; shy = S[10];
           if (A && B && A.length > 10 && B.length > 10 && Math.abs(B[9] - A[9]) < 60 && Math.abs(B[10] - A[10]) < 60) { shx = A[9] + (B[9] - A[9]) * k; shy = A[10] + (B[10] - A[10]) * k; }
         }
-        out.push({ id: id, x: x, y: y, aim: aim, hp: L[4], w: S[5], fl: S[6], act: actOf(S), alive: !!(S[6] & FL.ALIVE), me: false, ch: charIdx(id), ps: S[8] || 0, sx: shx, sy: shy, lx: Net.sx[id] || 0 });
+        out.push(dress({ id: id, x: x, y: y, aim: aim, hp: L[4], w: S[5], fl: S[6], act: actOf(S), alive: !!(S[6] & FL.ALIVE), me: false, ch: charIdx(id), ps: S[8] || 0, sx: shx, sy: shy, lx: Net.sx[id] || 0 }));
       }
       return out;
     },
@@ -563,7 +573,7 @@
 
     // --- 換地圖（下一回合）：這個快照的位置已經是新地圖上的，先換圖、丟掉舊的快照與預測 ---
     if (s.e) for (i = 0; i < s.e.length; i++) if (s.e[i][0] === 'map') {
-      snaps = []; pending = []; errX = errY = 0; Net.mine = null; Net.items = []; Net.smokes = []; Net.fogs = []; Net.frosts = []; Net.zones = []; Net.links = []; Net.mists = []; Net.stains = []; Net.sx = {}; Net.pits = []; Net.hc = Net.hb = Net.hp = null;
+      snaps = []; pending = []; errX = errY = 0; Net.mine = null; Net.items = []; Net.smokes = []; Net.fogs = []; Net.frosts = []; Net.zones = []; Net.links = []; Net.mists = []; Net.stains = []; Net.sx = {}; Net.pits = []; Net.wr = {}; Net.hc = Net.hb = Net.hp = null;
       setMap(s.e[i][1], true);
     }
 
@@ -596,6 +606,10 @@
     var sxm = {};
     if (Array.isArray(s.sx)) for (i = 0; i < s.sx.length; i++) sxm[s.sx[i][0]] = s.sx[i][1] | 0;
     Net.sx = sxm;
+    // V0.17（皮行者）：偽裝中的自己和隊友要畫成誰（伺服器每一包都送；沒有 = 沒有人穿著）。敵人穿著的時候收到的直接就是另一個人的列，這裡不會知道
+    var wrm = {};
+    for (i = 0; s.wr && i < s.wr.length; i++) { var wq = s.wr[i]; wrm[wq[0]] = { ch: wq[1], w: wq[2], ps: wq[3], name: wq[4] || PA.CHARACTERS.at(wq[1]).name, maxHp: wq[5], lx: wq[6] || 0, cid: wq[7], hp: wq[8] }; }
+    Net.wr = wrm;
     if (Array.isArray(s.ab) && s.ab.length) {
       var pits = [], tp = t / 1000, oldp = Net.pits || [], pj;
       for (i = 0; i < s.ab.length; i++) {
@@ -676,8 +690,8 @@
       var old = Net.roster, r = {}, joinedIds = [];
       for (i = 0; i < s.ro.length; i++) {
         var e = s.ro[i];
-        r[e[0]] = { id: e[0], name: e[1], kills: e[2], deaths: e[3], gone: !!e[4], ch: e[6] || 0, npc: !!e[7], mo: e[8] || 0, lord: e[9] || 0 };    // npc：喪屍（V0.9，第 8 個 = 1）；mo：召喚物的主人（V0.9.1，第 9 個）；lord：眷屬的君王（V0.9.4，第 10 個）
-        if (!old[e[0]] && !e[7]) joinedIds.push(e[0]);
+        r[e[0]] = { id: e[0], name: e[1], kills: e[2], deaths: e[3], gone: !!e[4], ch: e[6] || 0, npc: !!e[7], mo: e[8] || 0, lord: e[9] || 0, alias: !!e[10] };    // npc：喪屍（V0.9，第 8 個 = 1）；mo：召喚物的主人（V0.9.1，第 9 個）；lord：眷屬的君王（V0.9.4，第 10 個）
+        if (!old[e[0]] && !e[7] && !e[10]) joinedIds.push(e[0]);      // alias（V0.17，第 11 個 = 1）：偽裝用的化名，不是真的有人加入
       }
       var first = !Object.keys(old).length;
       Net.roster = r;

@@ -100,6 +100,8 @@
           <div class="row ds hidden" id="hud-lure-ds"><span class="lbl" id="hud-lure-ds-n">慾望</span><span class="more" id="hud-lure-ds-m"></span><b id="hud-lure-ds-t"></b></div>
           <div class="row aj hidden" id="hud-lure-aj"><span class="lbl" id="hud-lure-aj-n">卑賤之物</span><span class="more" id="hud-lure-aj-m"></span><b id="hud-lure-aj-t"></b></div>
           <div class="row bw hidden" id="hud-lure-bw"><span class="lbl" id="hud-lure-bw-n">俯首</span><span class="more" id="hud-lure-bw-m"></span><b id="hud-lure-bw-t"></b></div>
+          <!-- V0.17：被撕皮嚇到 -->
+          <div class="row fl hidden" id="hud-lure-fl"><span class="lbl" id="hud-lure-fl-n">恐懼</span><span class="more" id="hud-lure-fl-m"></span><b id="hud-lure-fl-t"></b></div>
           <!-- V0.16：身上燒著魔彈的藍黑色火焰 -->
           <div class="row hx hidden" id="hud-lure-hx"><span class="lbl" id="hud-lure-hx-n">魔彈之火</span><span class="more" id="hud-lure-hx-m"></span><b id="hud-lure-hx-t"></b></div>
           <div class="row ed hidden" id="hud-lure-ed"><span class="lbl" id="hud-lure-ed-n">被奪取</span><span class="more" id="hud-lure-ed-m"></span><b id="hud-lure-ed-t"></b></div>
@@ -109,6 +111,11 @@
           <div class="row"><canvas id="hud-pact-icon" width="12" height="12"></canvas><span class="lbl" id="hud-pact-name">契約漏洞</span><span id="hud-pact-left"></span></div>
           <canvas id="hud-pact-ammo" width="53" height="12"></canvas>
           <div id="hud-pact-note"></div>
+        </div>
+        <!-- V0.17（皮行者）：剝來的皮——是誰的、收著或穿著、還剩幾秒 -->
+        <div id="hud-skin" class="hidden">
+          <div class="row"><canvas id="hud-skin-icon" width="24" height="24"></canvas><span class="lbl" id="hud-skin-name">剝皮</span><span id="hud-skin-note"></span></div>
+          <div class="bar thin"><i id="hud-skin-bar"></i></div>
         </div>
         <div id="hud-wither" class="hidden">
           <div class="row"><canvas id="hud-wither-icon" width="12" height="12"></canvas><span class="lbl">凋零</span><b id="hud-wither-n">0</b><span id="hud-wither-note"></span></div>
@@ -275,6 +282,7 @@
   <script src="js/rider.js"></script>
   <script src="js/lilim.js"></script>
   <script src="js/marksman.js"></script>
+  <script src="js/skinwalker.js"></script>
   <script src="js/garrison.js"></script>
   <script src="js/sprites.js"></script>
   <script src="js/effects.js"></script>
@@ -291,6 +299,7 @@
   <script src="js/allure.js"></script>
   <script src="js/hexart.js"></script>
   <script src="js/devilshot.js"></script>
+  <script src="js/guise.js"></script>
   <script src="js/bossview.js"></script>
   <script src="js/frontier.js"></script>
   <script src="js/tableau.js"></script>

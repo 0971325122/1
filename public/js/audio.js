@@ -31,11 +31,12 @@
   PA.Settings.on(function (k, v) { if (k === 'volume' && master) master.gain.value = v; });
 
   // 依世界座標算音量與左右偏移；x 為 undefined 表示介面音（不衰減）
-  function out(x, y, vol) {
+  // range（V0.17）：聽得到多遠，不給就是 520
+  function out(x, y, vol, range) {
     var g = ctx.createGain(), pan = 0, k = 1;
     if (x !== undefined) {
       var dx = x - ear.x, dy = y - ear.y, d = Math.sqrt(dx * dx + dy * dy);
-      k = Math.max(0, 1 - d / 520); k = k * k;
+      k = Math.max(0, 1 - d / (range || 520)); k = k * k;
       pan = Math.max(-1, Math.min(1, dx / 260));
     }
     g.gain.value = vol * k;
@@ -426,6 +427,26 @@
     // 魔彈射出：一聲又尖又重的槍響，後面拖著火焰劃過空氣的聲音
     hexshot: function (d) { noise(d, { dur: 0.3, f0: 5600, f1: 260, vol: 0.95 }); tone(d, { dur: 0.24, f0: 230, f1: 44, wave: 'sine', vol: 0.8 }); tone(d, { dur: 0.16, f0: 1900, f1: 420, wave: 'triangle', vol: 0.2 }); noise(d, { dur: 0.75, f0: 2600, f1: 500, type: 'bandpass', q: 1.2, vol: 0.28, attack: 0.05 }, 0.06); },
     // 有人靠近本體：一聲靴子踩在地上（只有這個，沒有別的提示）
+    // ---- V0.17：所有人的腳步聲（a = 0 一般、1 沉重、2 離地漂浮：衣襬拖過地面）。短而悶，低頻為主，走在一起也不會吵
+    foot: function (d, a) {
+      var r = 0.9 + Math.random() * 0.2;
+      if (a === 2) { noise(d, { dur: 0.13, f0: 900 * r, f1: 500, type: 'bandpass', q: 1.2, vol: 0.3, attack: 0.045 }); return; }
+      if (a === 1) { tone(d, { dur: 0.1, f0: 92 * r, f1: 40, wave: 'sine', vol: 1.0 }); noise(d, { dur: 0.06, f0: 620 * r, f1: 200, vol: 0.6 }); return; }
+      tone(d, { dur: 0.06, f0: 140 * r, f1: 64, wave: 'sine', vol: 0.75 }); noise(d, { dur: 0.045, f0: 1050 * r, f1: 340, vol: 0.55 });
+    },
+    // ---- V0.17（皮行者）
+    clawrip: function (d, a) { noise(d, { dur: a ? 0.15 : 0.09, f0: 3400, f1: 700, type: 'bandpass', q: 1.4, vol: 0.8 }); tone(d, { dur: 0.08, f0: 210, f1: 80, wave: 'triangle', vol: 0.6 }); if (a) noise(d, { dur: 0.12, f0: 1500, f1: 300, vol: 0.6 }, 0.05); },
+    beastrun: function (d) { [0, 0.05, 0.13, 0.18, 0.26, 0.31].forEach(function (at) { tone(d, { dur: 0.05, f0: 150, f1: 60, wave: 'sine', vol: 0.7 }, at); noise(d, { dur: 0.04, f0: 2600, f1: 900, vol: 0.3 }, at); }); tone(d, { dur: 0.35, f0: 120, f1: 74, wave: 'sawtooth', vol: 0.28, attack: 0.05 }); },
+    pounce: function (d) { tone(d, { dur: 0.2, f0: 130, f1: 38, wave: 'sine', vol: 1.1 }); noise(d, { dur: 0.16, f0: 2000, f1: 260, vol: 0.7 }); noise(d, { dur: 0.1, f0: 3800, f1: 1200, type: 'bandpass', q: 2, vol: 0.4 }, 0.03); },
+    skingain: function (d) { noise(d, { dur: 0.3, f0: 600, f1: 2600, type: 'bandpass', q: 2.4, vol: 0.5, attack: 0.08 }); tone(d, { dur: 0.3, f0: 196, f1: 233, wave: 'triangle', vol: 0.3, attack: 0.05 }, 0.12); },
+    skinwear: function (d) { [0, 0.11, 0.2, 0.31].forEach(function (at, i) { noise(d, { dur: 0.1, f0: 700 + i * 260, f1: 1500 + i * 200, type: 'bandpass', q: 2.2, vol: 0.5, attack: 0.03 }, at); }); tone(d, { dur: 0.45, f0: 82, f1: 98, wave: 'sine', vol: 0.4, attack: 0.1 }); },
+    skindone: function (d) { tone(d, { dur: 0.1, f0: 311, wave: 'triangle', vol: 0.22 }); tone(d, { dur: 0.22, f0: 294, wave: 'triangle', vol: 0.22 }, 0.09); },
+    skintear: function (d, a) { noise(d, { dur: 0.22, f0: 2800, f1: 420, type: 'bandpass', q: 1.1, vol: 0.9 }); noise(d, { dur: 0.09, f0: 1200, f1: 3200, type: 'bandpass', q: 2, vol: 0.5 }, 0.08); if (a) tone(d, { dur: 0.3, f0: 280, f1: 90, wave: 'sawtooth', vol: 0.35 }, 0.03); },
+    mimiccast: function (d) { [262, 247, 277].forEach(function (f, i) { tone(d, { dur: 0.07, f0: f, f1: f * 0.94, wave: 'triangle', vol: 0.24 }, i * 0.07); }); noise(d, { dur: 0.2, f0: 900, f1: 1900, type: 'bandpass', q: 3, vol: 0.2, attack: 0.05 }); },
+    shedscream: function (d) {
+      tone(d, { dur: 0.6, f0: 520, f1: 1150, wave: 'sawtooth', vol: 0.34, attack: 0.03 }); tone(d, { dur: 0.6, f0: 554, f1: 1010, wave: 'sawtooth', vol: 0.3, attack: 0.03 });
+      noise(d, { dur: 0.55, f0: 3600, f1: 900, type: 'bandpass', q: 1.2, vol: 0.7, attack: 0.02 }); noise(d, { dur: 0.25, f0: 2400, f1: 300, vol: 0.8 }); tone(d, { dur: 0.35, f0: 96, f1: 36, wave: 'sine', vol: 0.9 });
+    },
     hexstep: function (d) { [0, 0.17].forEach(function (at) { tone(d, { dur: 0.09, f0: 118, f1: 52, wave: 'sine', vol: 0.75 }, at); noise(d, { dur: 0.06, f0: 1300, f1: 380, vol: 0.42 }, at); clickAt(d, at + 0.012, 2300, 3, 0.16); }); },
     // 第七發魔彈（C）：全場都聽得到的一聲槍響——又重又遠，拖著長長的回音
     hexboom: function (d) {
@@ -633,13 +654,13 @@
     setEar: function (x, y) { ear.x = x; ear.y = y; },
     ambient: ambient, hush: hush,
     // name: 音效名稱；x, y: 世界座標（省略 = 介面音）；arg: 該音效的參數；vol: 額外音量倍率
-    play: function (name, x, y, arg, vol) {
+    play: function (name, x, y, arg, vol, range) {
       if (!ctx || ctx.state !== 'running' || !S[name] || PA.Settings.data.volume <= 0 || silent) return;
       // 同一種聲音太密集時略過，避免 16 人混戰爆音
       var key = name + (arg === undefined ? '' : arg), now = ctx.currentTime;
       if (lastPlay[key] && now - lastPlay[key] < 0.018) return;
       lastPlay[key] = now;
-      try { var d = out(x, y, vol === undefined ? 1 : vol); if (d) S[name](d, arg); } catch (e) { /* 聲音失敗不影響遊戲 */ }
+      try { var d = out(x, y, vol === undefined ? 1 : vol, range); if (d) S[name](d, arg); } catch (e) { /* 聲音失敗不影響遊戲 */ }
     }
   };
 })();

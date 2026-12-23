@@ -43,7 +43,7 @@
   var fy = -1;                                                                // 飛行鈕目前按著的手指
   var ax = { id: -1, sx: 0, sy: 0, dx: 0, dy: 0, drag: false };               // 附屬技能鈕（V0.8）
   var defer = [false, false, false];                                          // 這一格的技能是「放開才施放」（巫妖的技能）：按住時先不送按鍵
-  var LICHK = { firewave: 1, whisper: 1, gravearms: 1, vortex: 1, dread: 1, tether: 1, rite: 1, blight: 1, doom: 1, assault: 1, cocoon: 1, verdict: 1, impale: 1, crusade: 1, sever: 1, kiss: 1, abyss: 1, pride: 1, wrath: 1, envy: 1, seeker: 1, downpour: 1, seventh: 1 };   // V0.9.2：暗黑強襲也是（拖曳決定準心指著誰；沒拖就自動挑搆得到的敵人）；V0.9.4：繭中謁見也是（拖曳決定血絲往哪裡甩）      // V0.9.5：品牌經理的四招也是（拖曳決定落點、目標、衝鋒的方向）
+  var LICHK = { firewave: 1, whisper: 1, gravearms: 1, vortex: 1, dread: 1, tether: 1, rite: 1, blight: 1, doom: 1, assault: 1, cocoon: 1, verdict: 1, impale: 1, crusade: 1, sever: 1, kiss: 1, abyss: 1, pride: 1, wrath: 1, envy: 1, mimic: 1, seeker: 1, downpour: 1, seventh: 1 };   // V0.9.2：暗黑強襲也是（拖曳決定準心指著誰；沒拖就自動挑搆得到的敵人）；V0.9.4：繭中謁見也是（拖曳決定血絲往哪裡甩）      // V0.9.5：品牌經理的四招也是（拖曳決定落點、目標、衝鋒的方向）
   // V0.9.1：食腐者之王的三個技能也是放開才施放（拖曳決定落點）
   // V0.12（魅魔這一類）：飛吻（方向）、深淵（落點）、烙印／奪取（準心要指在敵人附近）、躍起砸地（準心的距離 = 跳多遠）也是放開才施放；
   //   香霧（haze）是按一下就開始蓄力，蓄力中的「取消」沿用 V0.9.4 那一顆（altUsable 的 winding）。
@@ -651,6 +651,7 @@
       if (last['cd' + i] !== ch) { last['cd' + i] = ch; b.cd.style.height = ch + '%'; }
       var need = !kk ? 0 : (kk.kind === 'transfuse' ? kk.minCost : (kk.cost || 0));
       var lack = need ? Math.max(0, need - (kk.kind === 'vow' ? Math.max(0, h.ob || 0) : (h.bl || 0))) : 0;      // V0.10.1：誓約消耗的是被動 oath 的層數
+      if (kk && kk.kind === 'shed' && h.wr && h.wr[0] === 0) lack = -1;                          // V0.17：撕皮要身上有皮（-1 = 不亮，不寫數字）
                                         // 要消耗層數的技能（永恆血夜、體液循環）：層數不夠就不亮，按鈕上寫還差幾層
       if (kk && kk.kind === 'gnaw' && kk.level > 0 && h.char && h.char.hunger) {               // 主動的食人巫術（V0.7.2）：飢餓的等級不夠，按鈕上寫還要再吃幾人
         var gtier = h.char.hunger.tiers[kk.level - 1];
@@ -673,7 +674,7 @@
         if (b.chain) { cls(b.chain, 'hidden', chf === null); if (chf !== null) PA.HUD.putChain(b.chain, chf); }
         cls(b, 'chained', chf === 0);
       }
-      cls(b, 'ready', !!def && cd <= 0.05 && h.sk === 0 && h.alive && lack <= 0 && !mine && chf !== 0);
+      cls(b, 'ready', !!def && cd <= 0.05 && h.sk === 0 && h.alive && lack === 0 && !mine && chf !== 0);
       if (def && def.k) { cls(b, 'held', mine); cls(b, 'charged', false); }
       else {
         cls(b, 'held', !!def && ((!!def.hold && charging && (ss < 0 || ss === i)) || (!!def.toggle && fo > 0)));
@@ -736,14 +737,15 @@
     }
     // 換技能組（V0.8）：圖示是現在這一套，右下角寫第幾套
     // V0.11：會騎乘的角色（杜拉罕）沒有兩套技能組，同一顆 X 鈕是上馬／下馬——圖示是騎乘，騎著的時候寫還剩幾秒，下馬之後是冷卻
-    var sets = (h.char && h.char.sets) || null, gi = sets ? (h.gi ? 1 : 0) : 0, mnt = !sets && h.char && h.char.mount && h.mt ? h.char.mount : null;
+    var sets = (h.char && h.char.sets) || null, gi = sets ? (h.gi ? 1 : 0) : 0, gsk = !!(h.char && h.char.guise && h.wr), mnt = gsk ? h.char.guise : (!sets && h.char && h.char.mount && h.mt ? h.char.mount : null);      // V0.17（皮行者）：同一顆 X 鈕是穿上／脫下剝來的皮
+    var mtv = gsk ? [h.wr[0] === 2 ? h.wr[1] : 0, h.wr[4] || 0] : h.mt;
     // V0.12：第二套要被動 craving 升到某一階才換得過去（sets.lockStage）——還鎖著的時候畫第二套的圖示、變暗、打上鎖
     var gLock = !!sets && gi === 0 && sets.lockStage > 0 && (PA.Net && typeof PA.Net.setOpen === 'function' ? !PA.Net.setOpen() : !PA.CHARACTERS.setOpen(h.char, stg));
     var gsig = sets ? h.char.id + ':' + gi + (gLock ? ':L' : '') : (mnt ? 'm:' + h.char.id : '');
     view.sets = sets || mnt;
     if (last.set !== gsig) {
       last.set = gsig;
-      cls(el.set, 'hidden', !sets && !mnt); cls(el.set, 'mount', !!mnt); if (!mnt) { cls(el.set, 'held', false); cls(el.set, 'ready', false); }
+      cls(el.set, 'hidden', !sets && !mnt); cls(el.set, 'mount', !!mnt); if (!mnt) { cls(el.set, 'held', false); cls(el.set, 'ready', false); cls(el.set, 'skin', false); cls(el.set, 'lack', false); }
       cls(el.set, 'locked', gLock);
       if (sets) {
         var gshow = gLock ? 1 : gi, gown = PA.Sprites && PA.Sprites.hasIcon && PA.Sprites.hasIcon('cset', h.char.id + ':' + gshow);      // 角色有自己的技能組圖示就用它
@@ -754,12 +756,13 @@
       layout();                                            // 騎乘鈕放哪裡看 C 那一格有沒有技能（換成別的角色時也要排回去）
     }
     if (mnt) {
-      var mOn = h.mt[0] > 0, mcd = Math.max(0, h.mt[1] || 0), mhh = mOn ? Math.round(Math.min(1, h.mt[0] / mnt.duration) * 100) : (mnt.cooldown > 0 ? Math.round(Math.min(1, mcd / mnt.cooldown) * 100) : 0);
-      var mnt2 = mOn ? h.mt[0].toFixed(1) : (mcd > 0.05 ? (mcd >= 1 ? String(Math.ceil(mcd)) : mcd.toFixed(1)) : '');
+      cls(el.set, 'skin', gsk); cls(el.set, 'lack', gsk && h.wr[0] === 0);
+      var mOn = mtv[0] > 0, mcd = Math.max(0, mtv[1] || 0), mhh = mOn ? Math.round(Math.min(1, mtv[0] / mnt.duration) * 100) : (mnt.cooldown > 0 ? Math.round(Math.min(1, mcd / mnt.cooldown) * 100) : 0);
+      var mnt2 = mOn ? mtv[0].toFixed(1) : (mcd > 0.05 ? (mcd >= 1 ? String(Math.ceil(mcd)) : mcd.toFixed(1)) : '');
       if (last.mntCd !== mhh) { last.mntCd = mhh; el.set.cd.style.height = mhh + '%'; }
       if (last.mntN !== mnt2) { last.mntN = mnt2; el.set.num.textContent = mnt2; }
       cls(el.set, 'held', mOn);
-      cls(el.set, 'ready', !mOn && mcd <= 0.05 && h.sk === 0 && h.alive && !(h.fe > 0));
+      cls(el.set, 'ready', !mOn && !(gsk && h.wr[0] === 0) && mcd <= 0.05 && h.sk === 0 && h.alive && !(h.fe > 0));
     }
     cls(el.layer, 'mute', (h.fe || 0) > 0 && h.alive);       // 混亂中：技能鈕變灰
     cls(el.layer, 'charm', !!(czv && czv[0] > 0));           // 被魅惑（V0.12）：什麼都不能按，按鈕全部變灰

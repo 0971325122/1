@@ -179,3 +179,9 @@ body.touch #hud-pact { margin-bottom: calc(var(--u) * 0.3); padding-bottom: calc
 body.touch #hud-pact-name { display: none; }
 body.touch #hud-pact-ammo { height: calc(var(--u) * 1.4); margin-top: calc(var(--u) * 0.2); }
 body.touch #hud-aim { display: none; }
+
+/* ---------- V0.17（皮行者）：X 鈕是穿上／脫下皮；沒有皮就變暗 ---------- */
+#touch-set.mount.skin { background: rgba(84, 52, 42, 0.82); }
+#touch-set.mount.skin.held { box-shadow: 0 0 0 2px #ffd9a0; }
+#touch-set.mount.lack canvas { opacity: 0.35; }
+body.touch #hud-skin { margin-bottom: calc(var(--u) * 0.3); padding-bottom: calc(var(--u) * 0.3); }

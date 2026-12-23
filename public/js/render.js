@@ -58,7 +58,7 @@
   // 食腐者之王（64×64、漂浮）：抬 PA.Carrion.LIFT
   // 君王（V0.9.4，head 'regal'）的圖也是 48×48：抬 14
   // 半人馬重甲騎士（V0.9.5，俯視的 48×48）：身體和巨錘往四周伸出去 20 個像素左右，抬 12
-  function liftOf(e) { var c = charOf(e), sz = sizeOf(e); if (c.look.knight) return 12; if (c.look.head === 'marksman' && PA.DevilShot) return PA.DevilShot.lift();      /* 魔彈射手（V0.16） */ if (c.look.head === 'succubus' && c.look.tall && PA.Allure) return PA.Allure.lift(e);      /* 魅魔（V0.12）：第二型態離地漂浮，血條再抬高一點 */ if (c.look.tall) return c.look.head === 'veil' && PA.Carrion ? PA.Carrion.LIFT : (c.look.head === 'headless' && PA.Rider ? (PA.CHARACTERS.mountedOfBits(e.ps || 0) ? PA.Rider.LIFT_RIDE : PA.Rider.LIFT) : (PA.Tall ? PA.Tall.LIFT : 8));      /* 無頭騎士（V0.11）：騎在馬上時再抬高一點 */ if (c.look.head === 'regal') return 14; return (sz <= 1 ? 0 : (sz < 1.45 ? 4 : 8)) + (c.look.float ? 3 : 0); }
+  function liftOf(e) { var c = charOf(e), sz = sizeOf(e); if (c.look.knight) return 12; if (c.look.head === 'marksman' && PA.DevilShot) return PA.DevilShot.lift(); if (c.look.head === 'skinwalker' && PA.Guise) return PA.Guise.lift();      /* 皮行者（V0.17） */      /* 魔彈射手（V0.16） */ if (c.look.head === 'succubus' && c.look.tall && PA.Allure) return PA.Allure.lift(e);      /* 魅魔（V0.12）：第二型態離地漂浮，血條再抬高一點 */ if (c.look.tall) return c.look.head === 'veil' && PA.Carrion ? PA.Carrion.LIFT : (c.look.head === 'headless' && PA.Rider ? (PA.CHARACTERS.mountedOfBits(e.ps || 0) ? PA.Rider.LIFT_RIDE : PA.Rider.LIFT) : (PA.Tall ? PA.Tall.LIFT : 8));      /* 無頭騎士（V0.11）：騎在馬上時再抬高一點 */ if (c.look.head === 'regal') return 14; return (sz <= 1 ? 0 : (sz < 1.45 ? 4 : 8)) + (c.look.float ? 3 : 0); }
   /*
    * 高個子角色（V0.9.2）現在是哪一個姿勢（public/js/tall.js 的 POSE）：出拳、踢腿、衝刺、吼這些動作直接畫在角色圖裡。
    *   暗黑強襲：每打一下換一個出拳的姿勢，最後一下是踢；衝刺：整個人往前撲；剛放恐嚇：仰頭吼；
@@ -69,7 +69,8 @@
     if (charOf(e).look.head === 'headless' && PA.WildHunt) return PA.WildHunt.pose(e, v, now, fl);      // 無頭騎士（V0.11）：走路和騎馬兩組姿勢，在 public/js/wildhunt.js
     if (charOf(e).look.head === 'veil' && PA.Carrion) return kingPose(e, v, now);
     if (charOf(e).look.head === 'succubus' && PA.Allure) { var lp0 = PA.Allure.pose(e, v, now, fl, charOf(e)); if (lp0 >= 0) return lp0; }      // 魅魔（V0.12）：姿勢表在 public/js/lilim.js（還沒有那個檔就照下面一般高個子的）
-    if (charOf(e).look.head === 'marksman' && PA.DevilShot) { var mp0 = PA.DevilShot.pose(e, v, now, fl, charOf(e), S.char((e.id - 1) % 16, e.ch)); if (mp0 >= 0) return mp0; }      // 魔彈射手（V0.16）：姿勢表在 public/js/marksman.js
+    if (charOf(e).look.head === 'marksman' && PA.DevilShot) { var mp0 = PA.DevilShot.pose(e, v, now, fl, charOf(e), S.char(((e.cid || e.id) - 1) % 16, e.ch)); if (mp0 >= 0) return mp0; }      // 魔彈射手（V0.16）：姿勢表在 public/js/marksman.js
+    if (charOf(e).look.head === 'skinwalker' && PA.Guise) { var gp0 = PA.Guise.pose(e, v, now, fl, charOf(e)); if (gp0 >= 0) return gp0; }      // 皮行者（V0.17）：姿勢表在 public/js/skinwalker.js
     var TP = PA.Tall.POSE, sw = W[v.swingW], st = now - v.swingT, step, pt;
     if (e.act === ACT.ASSAULT) {
       pt = now - v.punchT;
@@ -166,6 +167,7 @@
       case ACT.BAT: return charOf(e).flight;
       case ACT.GNAW: return charSkillOf(e, 'gnaw');        // 主動的食人巫術（V0.7.2）
       case ACT.OPENING: return charOf(e).ult;              // 終結技「開幕」（V0.8.1）
+      case ACT.DON: return charOf(e).guise;                // 正在穿皮（V0.17）
       case ACT.ASSAULT: return charSkillOf(e, 'assault');  // 暗黑強襲（V0.9.2）
     }
     if (e.fl & FL.ONSLAUGHT) return charSkillOf(e, 'onslaught');      // 超速進擊中（V0.7.2）
@@ -753,7 +755,7 @@
 
   // 被抓住壓在地上的人：畫倒地的圖，挨揍時彈一下、閃白
   function drawDowned(e, v, now) {
-    var x = Math.round(e.x), y = Math.round(e.y), color = (e.id - 1) % 16, ht = now - v.hurtT;
+    var x = Math.round(e.x), y = Math.round(e.y), color = ((e.cid || e.id) - 1) % 16, ht = now - v.hurtT;
     var img = S.downed ? S.downed(color, e.ch) : S.corpse(color, e.ch), jx = 0, jy = 0;
     if (ht >= 0 && ht < 0.16) {
       var k = (1 - ht / 0.16) * (1.5 + (v.hurtPow || 1));
@@ -805,7 +807,8 @@
       return;
     }
     if (fl & FL.DOWN) { if (inCocoon(v)) return; drawDowned(e, v, now); return; }
-    var hlv = hungerLv(e), ch = S.char((e.id - 1) % 16, e.ch, hlv);      // 外套顏色看玩家編號，造型看角色；溫迪戈再看飢餓的等級（V0.7.2：越高越大、越猙獰）
+    if (PA.Guise && PA.Guise.toppled(e)) { drawDowned(e, v, now); return; }      // 被四足奔行撲倒（V0.17，任何角色）：倒在地上
+    var hlv = hungerLv(e), ch = S.char(((e.cid || e.id) - 1) % 16, e.ch, hlv);      // 外套顏色看玩家編號，造型看角色；溫迪戈再看飢餓的等級（V0.7.2：越高越大、越猙獰）
     var cell = ch.cell || 16, half = cell >> 1, tall = !!ch.tall, big = cell > 16 && !tall, huge = cell > 24 && !tall, cdef = charOf(e), cbits = charBits(e), lift = liftOf(e);      // 體型大的角色（溫迪戈）：圖是 24×24，飢餓第 2 級起 32×32
     var up = tall ? (ch.up || 0) : 0;                      // 高個子角色的圖如果不是俯視（位置在腳底）：身上的東西（流血、寒氣、血晶）要往上移到胸口。V0.9.3 起是俯視，0      // 俯視的半人馬（V0.9.5）也是 0
     var dir = ((Math.round(e.aim / (Math.PI / 4)) % 8) + 8) % 8;
@@ -858,7 +861,7 @@
       if (now - v.ghostT > (ch.rider ? 0.07 : 0.03)) {                                                          // 殘影（騎馬衝撞的圖很大，殘影少留幾張、才不會把路上的人蓋住）
         v.ghostT = now;
         if (ch.lazy) FX.ghost(ch.frame(dir, PA.Carrion.POSE.MOVE).img, 0, 0, x, y, cell, ch.ax, ch.ay, 0.3);
-        else if (tall) FX.ghost(ch.dark || ch.white, (ch.rider ? PA.Rider.POSE.CHARGE : PA.Tall.POSE.DASH) * cell, dir * cell, x, y, cell, ch.ax, ch.ay, ch.rider ? 0.18 : 0.3); else FX.ghost(ch.white, pose * 16, dir * 16, x, y);      // 無頭騎士（V0.11）：殘影是騎馬衝撞的那一格
+        else if (tall) FX.ghost(ch.dark || ch.white, (ch.rider ? PA.Rider.POSE.CHARGE : (ch.skinwalker ? PA.Skinwalker.POSE.RUN : PA.Tall.POSE.DASH)) * cell, dir * cell, x, y, cell, ch.ax, ch.ay, ch.rider ? 0.18 : 0.3); else FX.ghost(ch.white, pose * 16, dir * 16, x, y);      // 無頭騎士（V0.11）：殘影是騎馬衝撞的那一格
       }
     }
 
@@ -1009,6 +1012,8 @@
     if (ch.rider && WH) WH.over(g, e, v, now, x + ox, y + oy, ch, pose, dir);      // 無頭騎士（V0.11）：頸部斷口、鬃毛、尾巴會動的藍火
     if (WH && PA.CHARACTERS.brokenOfBits(e.ps || 0) && W[e.w] && W[e.w].shield) WH.drawBroken(g, e, x + ox, y + oy, now, lift);      // 被破防（V0.11，任何拿盾的角色）：頭上一面裂開的盾
     if (lured) AL.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift, cdef, ents);      // V0.12：心形的眼睛、頭上的愛心與慾望層數、俯首的王冠、卑賤之物的荊棘、唇印
+    var GZ = PA.Guise;
+    if (GZ && GZ.marked(e, ch)) GZ.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.17：皮行者眼洞的光、恐懼中的人頭上扭曲的臉（任何角色）
     if (hexed) DS.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift, cdef);      // V0.16：獵槍上的火、槍口的光、身上的火
     if (PA.Gilded && PA.CHARACTERS.nailedOfBits(e.ps || 0)) PA.Gilded.drawNailed(g, e, x + ox, y + oy, now, e.me && PA.Net && PA.Net.me ? PA.Net.me.nd : undefined);      // 被金釘釘住（V0.9.5，任何角色）
     if (PA.Gilded && (PA.CHARACTERS.markOfBits(e.ps || 0) || PA.Gilded.slowed(v, now))) PA.Gilded.drawMarked(g, e, v, x + ox, y + oy, now);      // 釘的標記、啟示的緩速（V0.10.1，任何角色）
@@ -1108,7 +1113,7 @@
       v = st.vis[e.id];
       var sx = Math.round(v && v.shOk ? v.shx : e.sx), sy = Math.round(v && v.shOk ? v.shy : e.sy);
       if (sx < cam.x - 20 || sy < cam.y - 20 || sx > cam.x + View.w + 20 || sy > cam.y + View.h + 20) continue;
-      var ch = S.char((e.id - 1) % 16, e.ch, 0), cell = ch.cell || 16, half = cell >> 1, sheet = S.shadeSheet ? S.shadeSheet((e.id - 1) % 16, e.ch) : ch.white;
+      var ch = S.char(((e.cid || e.id) - 1) % 16, e.ch, 0), cell = ch.cell || 16, half = cell >> 1, sheet = S.shadeSheet ? S.shadeSheet(((e.cid || e.id) - 1) % 16, e.ch) : ch.white;
       var dir = ((Math.round(e.aim / (Math.PI / 4)) % 8) + 8) % 8, pose = v && v.moving ? 2 + (Math.floor(v.walk) & 3) : (((now * 1.6 + 0.7) % 2) < 1 ? 0 : 1);
       var bob = 3 + Math.round(Math.sin(now * 2.3 + 1.9 + (v ? v.idle : 0) * 3) * 1.2), ht = v ? now - (v.shHurtT === undefined ? -9 : v.shHurtT) : 9, hurt = ht >= 0 && ht < 0.18;
       var jx = hurt ? ((Math.floor(now * 40) & 1) ? 1 : -1) : 0;
@@ -1493,6 +1498,7 @@
       if (PA.Gilded) PA.Gilded.drawGround(g, cam, now, st.ents);       // 金色預警、地裂（V0.9.5）
       if (PA.WildHunt) PA.WildHunt.drawGround(g, cam, now);            // 馬蹄印、荊棘形的斬痕（V0.11）
       if (PA.DevilShot) PA.DevilShot.drawGround(g, cam, now, st.ents);      // 射擊法陣和路徑、傾洩魔彈的影子、燒焦的彈道（V0.16）
+      if (PA.Guise) PA.Guise.drawGround(g, cam, now);                  // 四足奔行的抓痕、丟在地上的皮、學舌的腳印（V0.17）
       if (PA.Allure) PA.Allure.drawGround(g, cam, now, st.ents);       // 深淵、香霧、地面的龜裂、落點的預警（V0.12）
 
       // 補給箱
@@ -1528,6 +1534,7 @@
         if (c.x < cam.x - 30 || c.y < cam.y - 30 || c.x > cam.x + View.w + 30 || c.y > cam.y + View.h + 30) continue;
         g.globalAlpha = age > 6 ? Math.max(0, 1 - (age - 6) / 2) : 1;
         var cimg = S.corpse(c.color, c.ch);
+        if (PA.Guise && PA.CHARACTERS.at(c.ch || 0).look.head === 'skinwalker' && PA.Guise.corpse(g, c, now, S.char(c.color, c.ch))) continue;      // 皮行者（V0.17）：逐格倒下
         if (PA.DevilShot && PA.CHARACTERS.at(c.ch || 0).look.head === 'marksman' && PA.DevilShot.corpse(g, c, now, S.char(c.color, c.ch))) continue;      // 魔彈射手（V0.16）：逐格倒下
         if (PA.Requiem && PA.Requiem.corpse(g, c, now, PA.CHARACTERS.at(c.ch || 0).look.souls ? S.char(c.color, c.ch) : null, cimg)) continue;      // 食腐者之王塌落的長袍、被即死年化成灰的人
         g.save(); g.translate(Math.round(c.x + Math.cos(c.ang) * slide), Math.round(c.y + Math.sin(c.ang) * slide)); g.rotate(c.ang);
@@ -1556,6 +1563,7 @@
       if (PA.Gilded) PA.Gilded.drawTop(g, cam, now, st.ents);          // 金釘、釘子追擊、黑金的粒子（V0.9.5）
       if (PA.WildHunt) PA.WildHunt.drawTop(g, cam, now);               // 刀光、速度線、幽藍的火星（V0.11）
       if (PA.DevilShot) PA.DevilShot.drawTop(g, cam, now, st.ents);    // 魔彈、光束、空中的立體法陣（V0.16）
+      if (PA.Guise) PA.Guise.drawTop(g, cam, now, st.ents);            // 爪痕、飛散和收攏的皮、撕皮的一圈（V0.17）
       if (PA.Allure) PA.Allure.drawTop(g, cam, now, st.ents);          // 飛吻、鞭痕、愛心與黑羽、影手、光束（V0.12）
       if (MAP.theme === 'pass' && PA.Story) PA.Story.over(g, cam, View.w, View.h, now);        // 關隘（V0.13）：屋頂、煙、霧、光、飄雪
       if (st.fogs && st.fogs.length) FX.drawFog(g, cam, st.fogs, st.fogNow);       // 死亡黑霧：蓋在人身上（半透明），血條和名字還看得到
@@ -1585,10 +1593,11 @@
         var px = Math.max(10, Math.round(k * 3.5));
         og.font = '700 ' + px + 'px "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif';
         for (i = 0; i < st.ents.length; i++) {
-          var e = st.ents[i]; if (!e.alive || charOf(e).npc) continue;          // 喪屍（V0.9）不標名字
+          var e = st.ents[i]; if (!e.alive || (charOf(e).npc && !e.skin)) continue;          // 喪屍（V0.9）不標名字
           var v = st.vis[e.id], sxp = (e.x - cam.x) * k, syp = (e.y - 16 - liftOf(e) - (v ? riseOf(e, v, now) : 0) - (charOf(e).overflow && PA.CHARACTERS.overflowOfBits(charOf(e), e.ps || 0) ? 3 : 0) - cam.y) * k;
           if (sxp < -80 || syp < -20 || sxp > o.w + 80 || syp > o.h + 40) continue;
           var name = o.names[e.id] || '', doing;
+          if (e.skin) name = e.me ? '偽裝：' + e.skin : name + '（偽裝成 ' + e.skin + '）';      // V0.17（皮行者）：只有自己和隊友的這一欄有東西；敵人收到的本來就是另一個名字
           var ask = actSkill(e, v);
           if (ask) doing = ask.name;
           else if (PA.CHARACTERS.pinOfBits(e.ps)) doing = '被釘住';          // V0.9.4：血之冊封的處決演出

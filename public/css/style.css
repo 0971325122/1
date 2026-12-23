@@ -468,4 +468,20 @@ button.ghost:hover:not(:disabled) { background: #2b2e3a; color: var(--text); }
 .skill.chained .skill-icon { border-color: #3a3f55; }
 .skill.chained .skill-icon canvas:not(.chain) { opacity: 0.45; filter: grayscale(0.7); }
 .skill.chained .skill-text { color: var(--dim); }
+/* ---------------------------------------------------------------- V0.17（皮行者）：剝來的皮、恐懼 */
+#hud-skin { margin-bottom: calc(var(--u) * 0.55); padding-bottom: calc(var(--u) * 0.5); border-bottom: 2px dashed var(--line); }
+#hud-skin .row { flex-wrap: nowrap; white-space: nowrap; align-items: center; }
+#hud-skin-icon { width: calc(var(--u) * 1.7); height: calc(var(--u) * 1.7); image-rendering: pixelated; margin-right: 0.4em; flex: none; }
+#hud-skin .lbl { margin-right: 0.4em; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: #e3c4a4; }
+#hud-skin-note { margin-left: auto; padding-left: 0.4em; flex: none; font-size: calc(var(--u) * 0.72); color: var(--dim); }
+#hud-skin .bar { margin-top: calc(var(--u) * 0.3); }
+#hud-skin-bar { background: #a8806a; width: 0; }
+#hud-skin.on .lbl { color: #ffd9a0; } #hud-skin.on #hud-skin-note { color: #ffd9a0; font-weight: 700; font-size: calc(var(--u) * 0.85); } #hud-skin.on #hud-skin-bar { background: #ffd9a0; }
+#hud-skin.low #hud-skin-note { color: #ff6b70; } #hud-skin.low #hud-skin-bar { background: #e5484d; }
+#hud-skin.none .lbl { color: var(--dim); } #hud-skin.none #hud-skin-icon { opacity: 0.4; }
+#hud-mount.skin.held .skill-icon { border-color: #ffd9a0; box-shadow: 0 0 0 2px #ffd9a0; }
+#hud-mount.lack .skill-icon canvas { opacity: 0.35; }
+#hud-lure .row.fl { margin: 0 calc(var(--u) * -0.3) 0.15em; padding: 0.05em calc(var(--u) * 0.3); background: rgba(168, 67, 58, 0.32); outline: 1px solid #d9695a; animation: blink 0.6s steps(2) infinite; }
+#hud-lure .row.fl .lbl, #hud-lure .row.fl b { color: #fff; }
+#hud-lure .row.fl .more { color: #f2d3c8; }
 #hud-aim { margin-top: calc(var(--u) * 0.3); font-size: calc(var(--u) * 0.68); font-weight: normal; color: #b9c6e6; white-space: nowrap; }

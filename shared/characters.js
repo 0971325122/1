@@ -2329,6 +2329,7 @@
     }, {
       // E：「四足奔行」
       kind: 'dash', name: '四足奔行', en: 'On All Fours', color: '#e8dcc0', quad: true, topple: true,
+      icon: ['..........ww', 'R...RR..RRw.', '.R..RRRRR...', '..RRRssR....', '...RsssssR..', 'g.R.ssssssR.', '..R.ssssssyk', 'g..RsssssR..', '..RRRssR....', '.R..RRRRR...', 'R...RR..RRw.', '..........ww'],
       desc: '趴下來用四肢朝準心方向狂奔，撞到的第一個人被撲倒 0.5 秒。穿著皮時會露餡。',
       cooldown: 9,
       speed: 400, distance: 150, // 一般人衝刺是每秒 124

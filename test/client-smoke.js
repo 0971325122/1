@@ -1229,6 +1229,97 @@ function runMarksman() {
   return P;
 }
 
+// ====================================================================== 皮行者（V0.17）
+function runSkinwalker() {
+  console.log('\n── 皮行者（V0.17）：骨爪、剝皮、穿上與露餡、學舌、四足奔行、撕皮、腳步聲、從敵人的畫面看、每一幀畫多少東西 ──');
+  const before = errors.length, err = () => (errors[before] || '').split('\n')[0];
+  const P = makePage({ seed: SEED + 10 }), PA = P.PA, Net = PA.Net, CH = PA.CHARACTERS, GS = PA.Guise, hidden = (id) => P.$(id).classList.contains('hidden');
+  P.run(5);
+  P.$('join-form').dispatchEvent(makeEvent('submit', {}));
+  P.run(40);
+  check('皮行者：加入單機對戰', Net.joined && !!P.me() && !!GS && errors.length === before, err());
+  if (!Net.joined || !GS) return P;
+  calm(P, true);
+  const bots = P.bots(), a = bots[0], b = bots[1], me = P.me(), WI = PA.weaponConfig.index, snd = [];
+  const pl = PA.Audio.play; PA.Audio.play = function (n, x, y, arg, vol) { snd.push({ n, x, y, arg, vol }); return pl.apply(PA.Audio, arguments); };
+  const heard = (n) => snd.filter((s) => s.n === n);
+  P.dbg({ cmd: 'char', id: 'vampire' }, a); P.dbg({ cmd: 'kit', w: null }, a); P.dbg({ cmd: 'char', id: 'wendigo' }, b); P.dbg({ cmd: 'kit', w: null }, b);
+  P.dbg({ cmd: 'char', id: 'skinwalker' }); P.dbg({ cmd: 'kit', w: null }); P.dbg({ cmd: 'reset' });
+  openSpot(P); P.secs(0.5);
+  const cv = P.$('game'), st = () => cv.__stats.calls + cv.__stats.draws; let cur = 0, sum = 0, peak = 0, n = 0;
+  for (const k of ['drawGround', 'drawTop', 'over', 'corpse']) { const f0 = GS[k]; GS[k] = function () { const c0 = st(), r = f0.apply(this, arguments); cur += st() - c0; return r; }; }
+  const run = (k, each) => P.run(k, (i) => {
+    for (const q of bots) { q.bits = 0; q.queue = []; q.invulnUntil = 0; } me.invulnUntil = 0; if (me.alive) me.hp = me.maxHp; if (each) each(i);
+    sum += cur; peak = Math.max(peak, cur); cur = 0; n++;
+  });
+  const at = (x, y) => { const d = PA.Game.debug(); P.mouseMove((x - d.cam.x) * d.scale, (y - d.cam.y) * d.scale); }, tap = (k) => { P.key('keydown', k); run(4); P.key('keyup', k); };
+  const cnt = (t, f) => P.evlog.filter((e) => e[0] === t && (!f || f(e))).length, mine = (e) => e[1] === Net.myId, self = () => Net.entities(0).find((e) => e.me);
+  const put = (q, dx, dy) => P.dbg({ cmd: 'tp', x: me.x + dx, y: me.y + dy }, q);
+  run(6);
+  check('HUD：皮的面板（沒有皮）、X 那一格是穿上而且不亮', !hidden('hud-skin') && P.text('hud-skin-name') === '沒有皮' && !hidden('hud-mount') && P.$('hud-mount').classList.contains('lack') && errors.length === before, err() || P.text('hud-skin-name'));
+  tap('KeyC'); tap('KeyX'); run(4);
+  check('沒有皮：撕皮、穿上都只有提示', cnt('wr', (e) => e[2] === 0) === 1 && cnt('cs', (e) => mine(e) && e[2] === 0) === 1 && errors.length === before, err() || JSON.stringify([cnt('wr'), cnt('cs', mine)]));
+
+  // ---- 腳步聲：自己走、敵人走
+  snd.length = 0; P.key('keydown', 'KeyD'); run(50); P.key('keyup', 'KeyD'); const own = heard('foot').length, x0 = me.x;
+  P.key('keydown', 'KeyA'); run(50); P.key('keyup', 'KeyA'); run(4);
+  check('平常走路聽得到自己的腳步聲（音量比別人的小）', own >= 2 && own <= 6 && heard('foot').every((s) => s.vol < 0.3) && me.x < x0, own + ' 聲');
+
+  // ---- 骨爪、剝皮
+  for (const q of bots) P.dbg({ cmd: 'tp', x: 40, y: 40 }, q);
+  put(a, 20, 0); run(6); at(a.x, a.y); P.mouseDown(0); run(100, () => { if (a.alive) { if (a.hp > 25) a.hp = 25; put(a, 20, 0); } at(me.x + 60, me.y); }); P.mouseUp(0); run(10);
+  const nm = a.name;
+  check('骨爪打死人、剝下他的皮：面板寫是誰的、爪痕和聲音都有', !a.alive && cnt('wr', (e) => mine(e) && e[2] === 5) === 1 && P.text('hud-skin-name') === nm && heard('clawrip').length >= 2 && !P.$('hud-mount').classList.contains('lack') && errors.length === before,
+    err() || JSON.stringify([a.alive, P.text('hud-skin-name'), heard('clawrip').length]));
+  // ---- 穿上
+  put(b, 200, 0); run(20); snd.length = 0; tap('KeyX'); let don = 0; run(40, () => { const e = self(); if (e && e.act === PA.ACT.DON) don++; });
+  const e1 = self(), V1 = PA.CHARACTERS.get('vampire').idx;
+  check('穿上：先穿 0.5 秒，畫面上的自己變成吸血鬼、頭上寫皮的名字，HUD 倒數；技能列還是自己的', don > 15 && e1.ch === V1 && e1.skin === nm && P.$('hud-skin').classList.contains('on') && /秒/.test(P.text('hud-skin-note')) && /學舌/.test(P.$('hud-skill-0').title || '學舌') && errors.length === before,
+    err() || JSON.stringify([don, e1.ch, e1.skin, P.text('hud-skin-note')]));
+  snd.length = 0; P.key('keydown', 'KeyD'); run(50); P.key('keyup', 'KeyD'); run(3);
+  check('穿著的時候走路沒有腳步聲', heard('foot').length === 0 && self().ch === V1, heard('foot').length + ' 聲');
+  // ---- 學舌：偽裝中放，不露餡；假的腳步聲、槍聲
+  snd.length = 0; at(me.x - 90, me.y + 10); run(2); tap('KeyQ'); run(200);
+  const ft = heard('foot'), sh = heard('shot');
+  check('學舌：指定的位置傳出假的腳步聲和槍聲，偽裝還在；自己看得到提示', ft.length >= 3 && ft.every((s) => s.vol > 0.4) && sh.length >= 3 && self().ch === V1 && cnt('mi') === 1 && errors.length === before, err() || JSON.stringify([ft.length, sh.length, self().ch, cnt('mi')]));
+  // ---- 露餡
+  put(b, 22, 0); run(12, () => at(b.x, b.y)); P.mouseDown(0); run(3); P.mouseUp(0); run(20);
+  check('一出手就露餡：變回皮行者、皮沒了、有撕開的聲音', self().ch === me.chr.idx && !self().skin && P.text('hud-skin-name') === '沒有皮' && heard('skintear').length === 1 && errors.length === before, err() || JSON.stringify([self().ch, P.text('hud-skin-name'), heard('skintear').length]));
+  // ---- 四足奔行
+  P.dbg({ cmd: 'cd0' }); const g = bots[2]; P.dbg({ cmd: 'char', id: 'vampire' }, g); for (const q of bots) P.dbg({ cmd: 'tp', x: 40, y: 40 }, q); put(g, 80, 0); run(6); at(g.x, g.y); run(20, () => at(g.x, g.y)); let lay = 0; tap('KeyE'); run(40, () => { const e = Net.entities(0).find((q) => q.id === g.id); if (e && GS.toppled(e)) lay++; });
+  check('四足奔行：撞到的人倒在地上半秒', lay > 15 && heard('pounce').length === 1 && heard('beastrun').length === 1 && errors.length === before, err() || JSON.stringify([lay, heard('pounce').length]));
+  // ---- 撕皮：周圍的人恐懼
+  P.dbg({ cmd: 'skin', of: b.id }); for (const q of bots) P.dbg({ cmd: 'tp', x: 40, y: 40 }, q); put(b, 50, 20); put(g, -40, 10); run(20); let flee = 0; tap('KeyC');
+  run(120, () => { const e = Net.entities(0).find((q) => q.id === b.id); if (e && (e.lx & CH.lure.FLEE)) flee++; });
+  check('撕皮：兩個人恐懼、往外逃，頭上不會冒魅惑的愛心', cnt('fle') === 2 && flee > 25 && cnt('chx') === 2 && !me.charm && heard('shedscream').length === 1 && errors.length === before, err() || JSON.stringify([cnt('fle'), flee, cnt('chx')]));
+  // ---- 換過來：敵人是皮行者，穿著我隔壁那一位的皮
+  P.dbg({ cmd: 'flee', t: 1, by: b.id }); run(8);
+  const fr = [hidden('hud-lure-fl'), P.text('hud-lure-fl-m')]; run(80);
+  check('自己被嚇到：HUD 有恐懼那一行', !fr[0] && /逃/.test(fr[1]) && hidden('hud-lure-fl') && errors.length === before, err() || fr.join());
+  P.dbg({ cmd: 'char', id: 'skinwalker' }, b); P.dbg({ cmd: 'kit', w: null }, b); P.dbg({ cmd: 'reset' }, b); put(b, 60, 0); run(20); P.dbg({ cmd: 'skin', of: g.id, wear: 1 }, b); run(20);
+  const ents = Net.entities(0), fake = ents.find((e) => !e.me && e.ch === V1 && e.id !== g.id && Net.roster[e.id] && Net.roster[e.id].alias), rows = PA.HUD ? 1 : 0;
+  check('從敵人的畫面看：場上沒有皮行者，多了一位名字、外觀、外套顏色都和皮的主人一樣的人', !!fake && rows && !ents.some((e) => e.id === b.id) && Net.roster[fake.id].name === g.name && (fake.id - 1) % 16 === (g.id - 1) % 16 && !fake.skin && errors.length === before, err() || JSON.stringify(ents.map((e) => [e.id, e.ch])));
+  snd.length = 0; run(60, () => { b.bits = 0; P.dbg({ cmd: 'tp', x: b.x + 1.2, y: b.y }, b); });
+  const quietOne = heard('foot').length; run(60, () => P.dbg({ cmd: 'tp', x: g.x + 1.2, y: g.y }, g));
+  check('唯一的破綻：偽裝的那一位走過去沒有腳步聲，真的那一位有', quietOne === 0 && heard('foot').length >= 1, quietOne + '／' + heard('foot').length);
+  P.dbg({ cmd: 'skin', clear: 1 }, b); run(10);
+  // ---- 自己倒下
+  P.dbg({ cmd: 'char', id: 'default' }, b); P.dbg({ cmd: 'kit', w: ['deagle'] }, b); P.dbg({ cmd: 'hurt', dmg: 9999, by: b.id }); run(3); if (me.alive) { me.hp = 1; P.dbg({ cmd: 'dmg', n: 9999, by: b.id }); } run(120);
+  const seenA = [], ga = { globalAlpha: 0.3, save() {}, restore() {}, drawImage() { seenA.push(ga.globalAlpha); } }, sheet = PA.Sprites.char(0, CH.get('skinwalker').idx);
+  for (const age of [0.05, 0.5, 5, 6.7, 7.2, 7.8]) { ga.globalAlpha = 0.3; GS.corpse(ga, { x: 100, y: 100, ang: 0, t: 0, face: 2 }, age, sheet); }
+  check('倒下、爛掉都是逐格的影格，不是整張圖淡出', seenA.length === 6 && seenA.every((q) => q === 1), JSON.stringify(seenA));
+  const C0 = GS.debug.calls, miss = ['pose', 'over', 'drawGround', 'drawTop', 'update', 'ambient', 'swing', 'onHit', 'onSkill', 'onEvent', 'corpse'].filter((k) => !(C0[k] > 0));
+  check('皮行者的畫面函式都有被叫到', miss.length === 0, miss.join('、'));
+  const avg = Math.round(sum / n);
+  check('皮行者自己的特效一幀的繪圖呼叫：平均不到 200 次、最多不到 1200 次', avg < 200 && peak < 1200, '平均 ' + avg + '、最多 ' + peak + '；影格 ' + GS.debug.made + ' 張');
+  const e9 = errors.length; let threw = false; try { GS.onSkill(null, 1, null, 0, null); GS.onSkill(null, 1, null, 0, null); } catch (e) { threw = true; }
+  check('特效函式自己出錯：不會把例外丟給畫面迴圈，主控台只記一次', !threw && errors.length === e9 + 1, (errors.length - e9) + ' 筆');
+  errors.length = e9;
+  check('皮行者這一段全程沒有出錯', errors.length === before, err());
+  calm(P, false);
+  return P;
+}
+
 // ====================================================================== 食腐者之王的 64×64 角色圖：動作接得上、慢的裝置上第一次看到也不會卡住
 function runKing() {
   console.log('\n── 食腐者之王（64×64 的角色圖）：每個動作的影格、第一次看到時一幀算幾格 ──');
@@ -1496,6 +1587,7 @@ if (want('brand2')) try { runBrand2(); } catch (e) { fail('測試流程中斷（
 if (want('dullahan')) try { runDullahan(); } catch (e) { fail('測試流程中斷（杜拉罕）：' + (e.stack || e.message)); }
 if (want('succubus')) try { runSuccubus(); } catch (e) { fail('測試流程中斷（魅魔）：' + (e.stack || e.message)); }
 if (want('marksman')) try { runMarksman(); } catch (e) { fail('測試流程中斷（魔彈射手）：' + (e.stack || e.message)); }
+if (want('skin')) try { runSkinwalker(); } catch (e) { fail('測試流程中斷（皮行者）：' + (e.stack || e.message)); }
 if (want('king')) try { runKing(); } catch (e) { fail('測試流程中斷（食腐者之王）：' + (e.stack || e.message)); }
 if (want('boss')) for (const id of ['boss_sovereign', 'boss_brandmgr']) try { runBoss(id); } catch (e) { fail('測試流程中斷（Boss 模式）：' + (e.stack || e.message)); }
 if (want('story') || want('storykeys') || want('storytouch')) for (const t of [false, true].filter((q) => want('story') || want(q ? 'storytouch' : 'storykeys'))) try { runStory(t); } catch (e) { fail('測試流程中斷（劇本）：' + (e.stack || e.message)); }

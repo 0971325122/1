@@ -85,7 +85,7 @@
    * game.js 有放進 s 就用 s 的，沒有就直接讀 Net.me（兩邊是同一份伺服器資料）。
    * 對戰畫面只顯示被動 noble 的「狀態名」（noble.state），不顯示它的名稱（noble.name）——使用者指定的。
    */
-  var LURE_ROWS = ['cz', 'ds', 'aj', 'bw', 'ed', 'hx'], STAGE_NUM = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ'], stageUpTimer = null, lureSrcN = -1, lureSrcC = null;
+  var LURE_ROWS = ['cz', 'fl', 'ds', 'aj', 'bw', 'ed', 'hx'], STAGE_NUM = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ'], stageUpTimer = null, lureSrcN = -1, lureSrcC = null;
   function lureF(s, key) { if (s && s[key] !== undefined && s[key] !== null) return s[key]; var mm = PA.Net && PA.Net.me; return mm && mm[key] !== undefined ? mm[key] : null; }
   function secs(v) { return (Math.round(Math.max(0, v) * 10) / 10).toFixed(1) + ' 秒'; }
   function pctOf(v) { return Math.round(v * 100) + '%'; }
@@ -132,6 +132,22 @@
     if (f === null) { if (cv) cls(cv, 'hidden', true); return; }
     if (!cv) { cv = el['chain' + i] = document.createElement('canvas'); cv.width = cv.height = 28; cv.className = 'chain'; box.appendChild(cv); }
     cls(cv, 'hidden', false); putPix(cv, [[PA.HexArt.chains(f), 0]]);
+  }
+  // ---- V0.17（皮行者這一類）：剝來的皮。s.wr = [狀態（0 沒有、1 收著、2 穿著、3 正在穿）, 還剩幾秒, 角色編號, 名字, 冷卻]
+  function skinHud(s, width) {
+    if (!el['hud-skin']) return;
+    var K = (s.char && s.char.guise && s.wr) ? s.char.guise : null, w = s.wr, key = K ? s.char.id : '', sig, st, c;
+    if (last.skC !== key) { last.skC = key; last.skS = ''; cls(el['hud-skin'], 'hidden', !K); if (K) el['hud-skin'].title = s.char.flay.name + '：' + s.char.flay.desc; }
+    if (!K) return;
+    st = s.alive ? w[0] : 0; sig = st + '|' + w[2] + '|' + w[3] + '|' + (st === 2 ? w[1].toFixed(1) : (st === 1 ? Math.round(w[1]) : ''));
+    if (last.skS !== sig) {
+      last.skS = sig; c = st ? PA.CHARACTERS.at(w[2]) : null;
+      if (last.skI !== (c ? c.id : '-')) { last.skI = c ? c.id : '-'; if (c) drawIcon(el['hud-skin-icon'], 'char', c.id); else drawIcon(el['hud-skin-icon'], 'passive', 'flay'); }
+      el['hud-skin-name'].textContent = c ? (w[3] || c.name) : '沒有皮';
+      el['hud-skin-note'].textContent = st === 2 ? w[1].toFixed(1) + ' 秒' : (st === 3 ? '穿上中…' : (st === 1 ? '收著・' + Math.round(w[1]) + ' 秒' : (s.alive ? '擊殺就能剝下' : '')));
+      cls(el['hud-skin'], 'on', st === 2); cls(el['hud-skin'], 'low', st === 2 && w[1] <= 5); cls(el['hud-skin'], 'none', !st);
+    }
+    width('hud-skin-bar', st ? Math.min(1, (st === 3 ? K.duration : w[1]) / K.duration) : 0);
   }
   // 契約的面板、鎖鏈、瞄準的提示。快照的 me.pt = [狀態 0 還沒有對象 1 詛咒中 2 解除 3 這個模式不觸發, 射了幾發, 愛人]
   function pactHud(s) {
@@ -198,7 +214,8 @@
         // V0.12（魅魔這一類）：階段面板、升階的大提示、鎖著的武器的說明、任何角色都可能有的狀態那幾行
         'hud-crave', 'hud-crave-icon', 'hud-crave-name', 'hud-crave-stage', 'hud-crave-pips', 'hud-crave-next', 'hud-crave-bar', 'hud-crave-note', 'hud-crave-chips', 'hud-crave-noble', 'hud-crave-envy',
         'hud-stageup', 'hud-stageup-title', 'hud-stageup-note', 'hud-stageup-got', 'hud-slot-lock', 'hud-lure', 'closing-tip',
-        'hud-pact', 'hud-pact-icon', 'hud-pact-name', 'hud-pact-left', 'hud-pact-ammo', 'hud-pact-note', 'hud-aim'].forEach(function (id) { el[id] = $(id); });
+        'hud-pact', 'hud-pact-icon', 'hud-pact-name', 'hud-pact-left', 'hud-pact-ammo', 'hud-pact-note', 'hud-aim',
+        'hud-skin', 'hud-skin-icon', 'hud-skin-name', 'hud-skin-note', 'hud-skin-bar'].forEach(function (id) { el[id] = $(id); });
       LURE_ROWS.forEach(function (k) { ['', '-n', '-m', '-t'].forEach(function (p) { el['hud-lure-' + k + p] = $('hud-lure-' + k + p); }); });
       for (var i = 0; i < 3; i++) ['hud-skill-', 'hud-skill-icon-', 'hud-skill-cd-', 'hud-skill-num-', 'hud-skill-name-'].forEach(function (p) { el[p + i] = $(p + i); });
 
@@ -568,13 +585,14 @@
       var czv = s.alive ? lureF(s, 'cz') : null, charmed = !!(czv && czv[0] > 0);
       if (el['hud-lure']) {
         var ajv = s.alive ? (lureF(s, 'aj') || 0) : 0, bwv = s.alive ? (lureF(s, 'bw') || 0) : 0, edv = s.alive ? (lureF(s, 'ed') || 0) : 0, dsv = s.alive ? (lureF(s, 'ds') || 0) : 0;
-        var hxv = s.alive ? s.hf || 0 : 0, anyL = charmed || ajv > 0 || bwv > 0 || edv > 0 || dsv > 0 || hxv > 0;
+        var hxv = s.alive ? s.hf || 0 : 0, flv = s.alive ? s.fl || 0 : 0, anyL = charmed || flv > 0 || ajv > 0 || bwv > 0 || edv > 0 || dsv > 0 || hxv > 0;
         if (last.lureOn !== anyL) { last.lureOn = anyL; cls(el['hud-lure'], 'hidden', !anyL); }
         if (anyL || last.lureWas) {
           last.lureWas = anyL;
           var LS = lureSrc(charmed ? czv[1] : 0), CHS = PA.CHARACTERS;
           var lcm = LS && LS.charm, lab = LS && LS.abject, lhz = LS ? CHS.skillOfKind(LS, 'haze') : null, lpr = LS ? CHS.skillOfKind(LS, 'pride') : null, len = LS ? CHS.skillOfKind(LS, 'envy') : null;
           lureRow('cz', charmed, '被' + (lcm ? lcm.name : '魅惑'), '不能操作', charmed ? secs(czv[0]) : '', lcm ? lcm.name + '：' + lcm.desc : '被魅惑：不能操作，不由自主走向對方');
+          lureRow('fl', flv > 0, '恐懼', '不能操作，往反方向逃', flv > 0 ? secs(flv) : '', '恐懼：不能操作，不由自主往反方向逃');      // V0.17
           lureRow('ds', dsv > 0, '慾望', '滿了會被' + (lcm ? lcm.name : '魅惑'), dsv + '／' + (lhz ? lhz.stacks : 3), lhz ? lhz.name + '：' + lhz.desc : '慾望');
           lureRow('aj', ajv > 0, lab ? lab.state : '卑賤之物', '流血・移速 −' + pctOf(lab ? lab.slow : 0.25), ajv > 0 ? secs(ajv) : '', lab ? lab.state + '：' + lab.desc : '卑賤之物：流血、移動速度降低');
           lureRow('bw', bwv > 0, '俯首', '對方對你的傷害 +' + pctOf(lpr ? lpr.bonus : 0.2), bwv > 0 ? secs(bwv) : '', lpr ? lpr.name + '：' + lpr.desc : '俯首');
@@ -583,6 +601,7 @@
         }
       }
       pactHud(s);                                           // V0.16（魔彈射手）
+      skinHud(s, width);                                    // V0.17（皮行者）
       width('hud-st-bar', s.st / (s.stMax || CFG.STAMINA_MAX));
       var sc = s.ex ? '#7a5d6a' : '#3e9be6';
       if (last.sc !== sc) { last.sc = sc; el['hud-st-bar'].style.background = sc; }
@@ -667,8 +686,9 @@
         if (again && bar < 0) bar = Math.min(1, again[1] / (kk.againWindow || 1));
         cls(el['hud-skill-' + i], 'again', !!again);
         set('hud-skill-num-' + i, again ? '×' + again[2] : (cn > 0.05 ? (cn >= 1 ? String(Math.ceil(cn)) : cn.toFixed(1)) : (lack > 0 && !mine ? '-' + lack : '')));
-        cls(el['hud-skill-' + i], 'lack', lack > 0 && !mine);
-        cls(el['hud-skill-' + i], 'ready', !!def && cd <= 0.05 && s.sk === 0 && s.alive && lack <= 0 && !mine && !last.pactSt);      // V0.16：被鎖鏈纏住的不亮
+        var bare = !!kk && kk.kind === 'shed' && !!s.wr && s.wr[0] === 0;                        // V0.17：撕皮要身上有皮
+        cls(el['hud-skill-' + i], 'lack', (lack > 0 || bare) && !mine);
+        cls(el['hud-skill-' + i], 'ready', !!def && cd <= 0.05 && s.sk === 0 && s.alive && lack <= 0 && !bare && !mine && !last.pactSt);      // V0.16：被鎖鏈纏住的不亮
         if (def && def.k) {
           held = mine;
           var windK = PA.CHARACTERS.windKinds && PA.CHARACTERS.windKinds[def.k.kind];      // V0.9.4：先蓄力、再持續施放的技能——蓄力時條往右長，施放時顯示還剩多久
@@ -725,7 +745,9 @@
         cls(el['hud-aux'], 'ready', acd <= 0.05 && s.sk === 0 && s.alive && !(s.fe > 0));
       }
       // ---- 騎乘（X，V0.11）：會騎乘的角色才顯示。騎著的時候那一格寫還剩幾秒（再按一次下馬），下馬之後才是冷卻
-      var mdef = (s.char && s.char.mount && s.mt) ? s.char.mount : null, mid = mdef ? s.char.id : '';
+      // V0.17（皮行者）：X 是穿上／脫下剝來的皮，用同一格——穿著的時候寫還剩幾秒，沒有皮就不亮
+      var gsk = !!(s.char && s.char.guise && s.wr), mtv = gsk ? [s.wr[0] === 2 ? s.wr[1] : 0, s.wr[4] || 0] : s.mt;
+      var mdef = gsk ? s.char.guise : ((s.char && s.char.mount && s.mt) ? s.char.mount : null), mid = mdef ? s.char.id : '';
       if (last.mnt !== mid && el['hud-mount']) {
         last.mnt = mid;
         cls(el['hud-mount'], 'hidden', !mdef);
@@ -734,12 +756,13 @@
         if (mdef) drawIcon(el['hud-mount-icon'], 'cskill', s.char.id + ':' + mdef.uid);
       }
       if (mdef && el['hud-mount']) {
-        var mOn = s.mt[0] > 0, mcd = Math.max(0, s.mt[1] || 0);
-        var mh = mOn ? Math.round(Math.min(1, s.mt[0] / mdef.duration) * 100) : (mdef.cooldown > 0 ? Math.round(Math.min(1, mcd / mdef.cooldown) * 100) : 0);
+        var mOn = mtv[0] > 0, mcd = Math.max(0, mtv[1] || 0), mNo = gsk && s.wr[0] === 0;
+        var mh = mOn ? Math.round(Math.min(1, mtv[0] / mdef.duration) * 100) : (mdef.cooldown > 0 ? Math.round(Math.min(1, mcd / mdef.cooldown) * 100) : 0);
         if (last.mcdh !== mh) { last.mcdh = mh; el['hud-mount-cd'].style.height = mh + '%'; }
-        set('hud-mount-num', mOn ? s.mt[0].toFixed(1) : (mcd > 0.05 ? (mcd >= 1 ? String(Math.ceil(mcd)) : mcd.toFixed(1)) : ''));
+        set('hud-mount-num', mOn ? mtv[0].toFixed(1) : (mcd > 0.05 ? (mcd >= 1 ? String(Math.ceil(mcd)) : mcd.toFixed(1)) : ''));
         cls(el['hud-mount'], 'held', mOn);
-        cls(el['hud-mount'], 'ready', !mOn && mcd <= 0.05 && s.sk === 0 && s.alive && !(s.fe > 0));
+        cls(el['hud-mount'], 'lack', mNo); cls(el['hud-mount'], 'skin', gsk);
+        cls(el['hud-mount'], 'ready', !mOn && !mNo && mcd <= 0.05 && s.sk === 0 && s.alive && !(s.fe > 0));
       }
       // ---- 技能組（X，V0.8）：有兩套技能的角色才顯示；寫現在是哪一套
       // V0.12：第二套要被動 craving 升到某一階才換得過去（sets.lockStage）——還鎖著的時候那一格畫第二套的圖示、打上鎖，下面寫第幾階段解鎖
@@ -912,7 +935,7 @@
     // dmg：Boss 模式（V0.10）每個人打了 Boss 多少傷害 { 編號: 傷害 }；有給就照傷害排、右邊寫傷害
     board: function (roster, myId, dmg) {
       function dm(p) { return dmg ? dmg[p.id] || 0 : 0; }
-      var arr = Object.keys(roster || {}).map(function (k) { return roster[k]; }).filter(function (p) { return !p.npc; });   // 喪屍（V0.9）不上排行榜
+      var arr = Object.keys(roster || {}).map(function (k) { return roster[k]; }).filter(function (p) { return !p.npc && !p.alias; });   // 喪屍（V0.9）不上排行榜
       arr.sort(function (a, b) { return dm(b) - dm(a) || b.kills - a.kills || a.deaths - b.deaths || a.id - b.id; });
       var list = el['hud-board-list']; list.textContent = '';
       var shown = arr.slice(0, 8), myRank = -1, i, online = 0;

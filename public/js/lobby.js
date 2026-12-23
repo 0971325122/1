@@ -378,8 +378,9 @@
     if (k.kind === 'dash') {
       out.push(['衝刺距離', num(k.distance) + ' px']); out.push(['衝刺速度', num(k.speed) + ' px/秒']);
       out.push(['傷害', k.damage ? num(k.damage) + (k.pierce ? '（貫穿）' : '') : '不造成傷害']);
-      if (k.damage && k.stun) out.push(['暈眩', num(k.stun, 2) + ' 秒']);
+      if (k.damage && k.stun && !k.topple) out.push(['暈眩', num(k.stun, 2) + ' 秒']);
       if (k.again > 0) out.push(['連續衝刺', '衝完 ' + num(k.againWindow) + ' 秒內可以再按一次，一共 ' + (k.again + 1) + ' 次（再衝的那幾次不用等冷卻）；冷卻從最後一次衝刺開始算']);      // V0.9.2
+      if (k.topple) out.push(['撲倒', '撞到的第一個人倒在地上 ' + num(k.stun, 2) + ' 秒（一種暈眩：不會被暈眩的人不會倒，「不屈」時間減半）']);      // V0.17
       if (k.mounted) {                                              // 騎著坐騎衝撞（V0.11 狂野狩獵）
         out.push(['騎馬衝撞', '衝刺期間騎在馬上' + (c && c.rider ? '；無視護甲和盾牌（被動「' + c.rider.name + '」）' : '') + (c && c.mount ? '。騎乘中（' + c.mount.name + '）可以直接放，放完還在馬上' : '')]);
         if (k.force) out.push(['強制擊飛', '撞到的人往兩旁飛出去' + (k.stun ? '、暈眩 ' + num(k.stun, 2) + ' 秒' : '') + '；「不屈」「不會被暈眩」這一類的減免不算']);
@@ -391,6 +392,23 @@
       out.push(['連斬', num(k.total, 2) + ' 秒內砍 ' + k.hits + ' 下：前 ' + (k.hits - 1) + ' 下各 ' + num(k.damage) + '，最後一下重斬 ' + num(k.finishDamage) + '（一共 ' + num(k.damage * (k.hits - 1) + k.finishDamage) + '）並把人劈退']);
       out.push(['施放中', '按下去方向就鎖住，不能自己走（每一下往前踏 ' + num(k.step) + ' px）；每一下各自判定，走出扇形就砍不到']);
       out.push(['會被打斷', '被暈眩、被抓住就中斷（冷卻照算）。算技能傷害，不暴擊' + (c && c.mount ? '；騎在馬上時會先下馬' : '')]);
+    } else if (k.kind === 'mimic') {                              // ---- V0.17（皮行者）----
+      out.push(['位置', '準心的位置，最遠 ' + num(k.range) + ' px（隔著牆也可以；指在牆裡就退到最近站得下人的地方）']);
+      out.push(['腳步聲', '從那裡走 ' + num(k.steps, 2) + ' 秒，和真的人走路一模一樣']);
+      out.push(['槍聲', '停下 ' + num(k.gap, 2) + ' 秒後開 ' + k.shots + ' 槍（射得很快的槍多幾聲）：先用身上那張皮的槍，沒有就用場上別人帶著的']);
+      out.push(['電腦對手', num(k.lure) + ' px 內沒在打架的電腦會過去看']);
+      out.push(['偽裝中', '可以用，不會露餡；別人看不出是誰放的']);
+    } else if (k.kind === 'shed') {
+      out.push(['需要', '身上有皮（穿著或收著都可以），撕掉就沒了；沒有皮不發動、不進冷卻']);
+      out.push(['恐懼', '半徑 ' + num(k.radius) + ' px 內的敵人 ' + num(k.fear, 2) + ' 秒不能操作、拔腿往反方向逃（隔著牆也算）；Boss、無敵中的人不受影響，「不屈」時間減半']);
+      out.push(['回復', num(k.heal) + ' 生命']);
+    } else if (k.kind === 'guise') {
+      out.push(['穿上', '要 ' + num(k.don, 2) + ' 秒（走得慢、不能攻擊；受傷或被控制會中斷，皮還在）']);
+      out.push(['變成他', '外觀、名字、手上的武器、走路的速度、血條的長度都照皮的主人；排行榜和擊殺訊息照舊寫真的名字']);
+      out.push(['最多', num(k.duration) + ' 秒。再按一次 X 自己脫下，剩下的秒數留著，' + num(k.cooldown, 2) + ' 秒後可以再穿']);
+      out.push(['露餡', '攻擊、丟投擲物、四足奔行、受傷、被暈眩或抓住：馬上變回原樣，皮也沒了']);
+      out.push(['破綻', '走路沒有腳步聲']);
+      out.push(['沒有用的對手', 'Boss 認得出來；喪屍、Boss 的小怪、召喚物會被騙']);
     } else if (k.kind === 'mount') {                              // 騎乘（V0.11 奔馳吧）
       out.push(['持續', '最多 ' + num(k.duration) + ' 秒；再按一次 X 提前下馬。冷卻從下馬的那一刻開始算']);
       out.push(['移動速度', '×' + num(k.moveMult, 2) + '（照樣可以衝刺）']);
@@ -744,6 +762,14 @@
     if (c.aux) { anyK = true; add(info, charSkillCard(c, c.aux, CH.auxKey || 'V')); }      // 附屬技能（V0.8）
     if (c.ult) { anyK = true; add(info, charSkillCard(c, c.ult, CH.ultKey || 'R')); }      // 終結技（V0.8.1）
     if (c.mount) { anyK = true; add(info, charSkillCard(c, c.mount, CH.mountKey || 'X')); }      // 騎乘（V0.11）
+    if (c.guise) { anyK = true; add(info, charSkillCard(c, c.guise, CH.mountKey || 'X')); }      // 穿上剝來的皮（V0.17）
+    if (c.flay) {                                              // 被動「剝皮」這一類（V0.17）
+      var fy = c.flay, fyb = h('div', 'lb-char-skill');
+      add(fyb, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', 'flay', 24), h('b', null, fy.name), fy.en ? h('span', 'dim', fy.en) : null));
+      if (fy.desc) add(fyb, h('div', 'lb-desc', fy.desc));
+      add(fyb, statLine([['剝得到', '玩家、電腦對手、喪屍、Boss 的小怪'], ['剝不到', '召喚物、Boss 本人'], ['存幾張', '一張；新的蓋掉舊的。已經穿著的時候擊殺不會換'], ['留多久', '到自己死亡為止']]));
+      add(info, fyb);
+    }
     if (!anyK) add(info, h('div', 'lb-desc dim', '這個角色沒有主動技能（Q／E／C 沒有作用）。'));
     // ---- V0.12（魅魔這一類）：被動 craving（階段）、noble（升到某一階獲得的狀態）、abject（命中時有機率讓對方流血、減速）、共通狀態「魅惑」
     if (c.craving) {
@@ -1139,6 +1165,7 @@
       if (cc.sets) cc.sets.list.forEach(function (gs) { gs.own.forEach(function (k, i) { if (k) add(box, skillChip(cc, k, i)); }); });      // 兩套技能組（V0.8）
       if (cc.aux) add(box, chip('cskill', cc.id + ':' + cc.aux.uid, cc.aux.name, CH.auxKey || 'V'));
       if (cc.ult) add(box, chip('cskill', cc.id + ':' + cc.ult.uid, cc.ult.name, CH.ultKey || 'R'));
+      if (cc.guise) add(box, chip('cskill', cc.id + ':' + cc.guise.uid, cc.guise.name, CH.mountKey || 'X'));      // 穿上（V0.17）
       if (cc.mount) add(box, chip('cskill', cc.id + ':' + cc.mount.uid, cc.mount.name, CH.mountKey || 'X'));      // 騎乘（V0.11）
     }
     add(box, chip('throw', d.t, d.t && TH[d.t] ? TH[d.t].name : '不帶投擲物'));
@@ -1327,11 +1354,12 @@
       });
       if (c.aux) wl.push((CH.auxKey || 'V') + '：' + c.aux.name);
       if (c.ult) wl.push((CH.ultKey || 'R') + '：' + c.ult.name);
+      if (c.guise) wl.push((CH.mountKey || 'X') + '：' + c.guise.name);      // 穿上（V0.17）
       if (c.mount) wl.push((CH.mountKey || 'X') + '：' + c.mount.name);      // 騎乘（V0.11）
       wl.forEach(function (line) { add(b, h('span', 'lb-card-sub', line)); });
       // V0.12：有註解的被動（角色資料的 note）自己一行，註解直接放在名稱正下方（字比較大、粗體、有底色）；其他的照舊列在同一行
       var lp = lurePassives(c), noted = lp.filter(function (x) { return !!x.note; });
-      var pas = [c.passive, c.resist, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim, c.pierce, c.rally, c.domain, c.oath, c.relic, c.laststand, c.rider, c.headless, c.pact].concat(lp.filter(function (x) { return !x.note; })).filter(Boolean).map(function (x) { return x.name; });
+      var pas = [c.passive, c.resist, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim, c.pierce, c.rally, c.domain, c.oath, c.relic, c.laststand, c.rider, c.headless, c.pact, c.flay].concat(lp.filter(function (x) { return !x.note; })).filter(Boolean).map(function (x) { return x.name; });
       add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : '沒有主動技能')), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (pas.length && (lp.length || c.curse || c.shade || c.wither || c.reclaim || c.pierce || c.rally || c.domain || c.oath || c.relic || c.laststand || c.rider || c.headless || c.pact) ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
       noted.forEach(function (x) { add(b, h('span', 'lb-card-sub', '被動：' + x.name), nameNote(x, 'card')); });
       add(r0, b);

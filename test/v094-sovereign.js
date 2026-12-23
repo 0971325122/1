@@ -87,7 +87,7 @@ function become(room, p, id) { room.debug(p, { cmd: 'char', id }); room.debug(p,
   group('設定檔與開關');
   await test('血宴君王是測試用角色：編號固定（10，排在狼之時刻後面）、預設不出現、不能放進配置；打開開關才選得到', () => {
     // V0.9.5：後面多了品牌經理（11）；再後面只有這支測試自己加的角色
-    assert(SV.idx === 10 && CH.at(10) === SV && CH.at(9).id === 'wolf' && CH.at(11).id === 'brandmgr' && CH.list.slice(12).every((c) => c.npc || c.id === 'dullahan' || c.id === 'succubus' || c.id === 'marksman' || c.id.indexOf("t_") === 0), "編號：" + SV.idx + "（後面是品牌經理、V0.10 的 Boss 和小怪、V0.11 的杜拉罕、V0.12 的魅魔、V0.16 的魔彈射手、這支測試自己加的角色）");
+    assert(SV.idx === 10 && CH.at(10) === SV && CH.at(9).id === 'wolf' && CH.at(11).id === 'brandmgr' && CH.list.slice(12).every((c) => c.npc || c.id === 'dullahan' || c.id === 'succubus' || c.id === 'marksman' || c.id === 'skinwalker' || c.id.indexOf("t_") === 0), "編號：" + SV.idx + "（後面是品牌經理、V0.10 的 Boss 和小怪、V0.11 的杜拉罕、V0.12 的魅魔、V0.16 的魔彈射手、V0.17 的皮行者、這支測試自己加的角色）");
     assert(SV.test === true && SV.name === '血宴君王' && SV.title, '測試用、名字、稱號：' + JSON.stringify([SV.test, SV.name, SV.title]));
     assert(['default', 'blade', 'vampire', 'wendigo', 'lich', 'zombie', 'infected', 'carrion', 'scavenger', 'wolf', 'sovereign'].every((id, i) => CH.at(i).id === id), '清單的順序不能動');
     assert(CH.testEnabled === false && !CH.visible().some((c) => c.id === 'sovereign') && !CH.allowed('sovereign'), '開關預設關閉');

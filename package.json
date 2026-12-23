@@ -32,6 +32,7 @@
     "test:dullahan": "node test/v11-dullahan.js",
     "test:succubus": "node test/v12-succubus.js",
     "test:marksman": "node test/v16-marksman.js",
+    "test:skinwalker": "node test/v17-skinwalker.js",
     "test:story": "node test/v13-story.js",
     "test:story2": "node test/v13-story-days.js",
     "test:story3": "node test/v13-story-end.js",

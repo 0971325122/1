@@ -346,7 +346,7 @@
         if (me && e[3] !== 4) ctx.HUD.toast(e[3] === 3 ? '被打下馬了' : (e[3] === 0 ? ck.name + '結束' : '下馬'), '#aab4c4');
         if (!p || q) return true;
         fireBloom(p.x, p.y + 2, 18, 14); F.ring(p.x, p.y + 3, 18, 4, 0.25, B[2]);
-        var ch = PA.Sprites.char((id - 1) % 16, p.ch), dir = ((Math.round(p.aim / (Math.PI / 4)) % 8) + 8) % 8;
+        var ch = PA.Sprites.char(((p.cid || id) - 1) % 16, p.ch), dir = ((Math.round(p.aim / (Math.PI / 4)) % 8) + 8) % 8;
         if (ch && ch.dark && ghosts.length < 6) ghosts.push({ img: ch.dark, sx: PA.Rider.POSE.RIDE_IDLE * ch.cell, sy: dir * ch.cell, n: ch.cell, ax: ch.ax, ay: ch.ay, x: p.x, y: p.y, age: 0, dur: 0.35 });
         if (A) A.play('ghostfire', p.x, p.y, undefined, me ? 0.6 : 0.35);
         return true;

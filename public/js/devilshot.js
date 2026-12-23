@@ -130,7 +130,7 @@
    * 規則和伺服器的 hexInput 一樣：進入瞄準的那一下要先放開；按下 = 法陣的位置，拖過 drag 像素 = 方向，放開 = 射出，右鍵 = 取消
    */
   function aim(t, me, pt, left, right, on) {
-    var N = Net(), act = me && me.alive ? me.act : 0, was = eye.on, w = me ? W[me.w] : null, cc = w && w.circle, hr = N.me ? N.me.hr || 0 : 0, h, dx, dy;
+    var N = Net(), act = me && me.alive ? me.act : 0, was = eye.on, w = me ? W[me.rw === undefined ? me.w : me.rw] : null, cc = w && w.circle, hr = N.me ? N.me.hr || 0 : 0, h, dx, dy;
     eye.on = !!(on && me && me.alive && cc && (act === ACT.HEXAIM || act === ACT.HEXCAST || (act === ACT.HEXSKILL && was)));
     if (!eye.on) { loc = null; eye.set = false; relArm = false; wasLeft = left; wasRight = right; return; }
     h = myHc();

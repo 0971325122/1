@@ -411,14 +411,14 @@
         arc(cx + Math.cos(a0) * r0, cy + Math.sin(a0) * r0, cx + Math.cos(a1) * r1, cy + Math.sin(a1) * r1, 0.08, 2);
       }
       if ((n >= 2 || relicOf(e) >= 3) && Math.random() < (relicOf(e) >= 3 ? 0.7 : 0.3)) {                // 錘頭也在放電（V0.10.1：約定之錘第 3 階放得更兇）
-        ch = PA.Sprites.char((e.id - 1) % 16, e.ch); dir = ((Math.round(e.aim / (Math.PI / 4)) % 8) + 8) % 8; p = pose(e, v, t, e.fl); c0 = spot(ch, dir, p, Math.round(e.x), Math.round(e.y) - (v.airH || 0), 'hammer');
+        ch = PA.Sprites.char(((e.cid || e.id) - 1) % 16, e.ch); dir = ((Math.round(e.aim / (Math.PI / 4)) % 8) + 8) % 8; p = pose(e, v, t, e.fl); c0 = spot(ch, dir, p, Math.round(e.x), Math.round(e.y) - (v.airH || 0), 'hammer');
         arc(c0[0], c0[1], c0[0] + rnd(-9, 9), c0[1] + rnd(-9, 9), 0.08, 2);
       }
     }
     if (t - s.moteT > 0.11) { s.moteT = t; if (Math.random() < 0.35 + 0.2 * n) motes(e.x - Math.cos(e.aim) * rnd(0, 12), e.y - Math.sin(e.aim) * rnd(0, 12), 1, 8 + 2 * n); if (n >= 3 && Math.random() < 0.3) pillar(e.x + rnd(-14, 14), e.y + rnd(-3, 5), rnd(10, 22), 0.4); }
     if ((e.act === ACT.CRUSADE && s.charge) || e.act === ACT.VAULT) {
       if (t - s.ghostT > 0.035) {
-        s.ghostT = t; ch = PA.Sprites.char((e.id - 1) % 16, e.ch); dir = ((Math.round(e.aim / (Math.PI / 4)) % 8) + 8) % 8; p = pose(e, v, t, e.fl);
+        s.ghostT = t; ch = PA.Sprites.char(((e.cid || e.id) - 1) % 16, e.ch); dir = ((Math.round(e.aim / (Math.PI / 4)) % 8) + 8) % 8; p = pose(e, v, t, e.fl);
         fx().ghost(ch.halo || ch.white, p * ch.cell, dir * ch.cell, e.x, e.y - (v.airH || 0), ch.cell, ch.ax, ch.ay, 0.26);
         for (i = 0; i < 2; i++) spawn(0, e.x + rnd(-8, 8), e.y + rnd(-8, 8) - (v.airH || 0), -Math.cos(e.aim) * rnd(20, 70), -Math.sin(e.aim) * rnd(20, 70), rnd(0.15, 0.35), GOLD[1 + ((Math.random() * 3) | 0)], 1);
       }
