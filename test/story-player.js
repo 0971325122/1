@@ -16,7 +16,9 @@ const { Nav, segClear } = require('../server/bots.js');
 const TICK = CFG.TICK_RATE, IN = CFG.IN, J = JSON.stringify;
 const EMPTY = { c: 'vampire' };
 const SKILL_EVERY = 97;      // 幾格按一次技能（Q、C 輪流）。不要是揮擊間隔（22.5 格）的倍數：揮擊中按了不算，成倍數的話會每次都剛好按在揮擊途中，整場放不出來
-const READING = ['ledger', 'carving', 'ashes', 'desk', 'drawer', 'journal'];      // 想看才看的：照任務走的時候先略過（第一天深夜的任務就是看，例外）
+const READING = ['ledger', 'carving', 'ashes', 'desk', 'drawer', 'journal', 'roster', 'cot', 'note', 'pot'];      // 想看才看的：照任務走的時候先略過（第一天深夜的任務就是看，例外）
+
+const BED = [13 * CFG.TILE, 37.3 * CFG.TILE];
 
 class View {
   constructor(room, name, o) {
@@ -69,7 +71,7 @@ class View {
   }
   // 這一刻要做什麼
   act() {
-    const s = this.sy, room = this.room, tick = room.tick, p = this.p, press = () => { if (tick % 20 === 0) room.onUse(p); this.input(0); };
+    const s = this.sy, room = this.room, tick = room.tick, p = this.p, press = () => { if (tick % 20 === 0) { if (s.dc) room.story.onMessage(p, ['close']); else if (s.as && !s.ln) room.onUse(p); else if (s.ln) room.story.onMessage(p, ['next', s.ln[0]]); } this.input(0); };
     if (!s || this.idle) { this.input(0); return; }
     const pick = s.op && this.want !== null ? s.op[2][this.want] : null;
     if (pick && tick % 15 === 0 && (!pick[1] || this.hasty)) { this.picks.push({ q: s.op[1], text: pick[0], grey: pick[1], t: room.story.clock }); room.story.onMessage(p, ['pick', s.op[0], this.want]); this.input(0); return; }
@@ -90,6 +92,7 @@ class View {
     let to = null, bd = Infinity;
     for (const q of pr) { const d = Math.hypot(q[1] - p.x, q[2] - p.y); if (d < bd) { bd = d; to = [q[1], q[2]]; } }
     if (!to && s.go && s.go.length) { const q = s.go[0], e = q.length === 1 ? room.byId.get(q[0]) : null; to = e ? [e.x, e.y] : q; if (Math.hypot(to[0] - p.x, to[1] - p.y) < 26) to = null; }
+    if (!to && (s.sc === 'pot' || s.sc === 'late') && s.ro === 'lead' && !s.al) to = BED;      // 深夜沒有紙條也沒有箭頭：自己走回房間
     if (to) this.go(to[0], to[1]); else this.input(0);
   }
 }

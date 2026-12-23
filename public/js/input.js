@@ -27,7 +27,7 @@
 
   var GAME_KEYS = {
     KeyW: 1, ArrowUp: 1, KeyS: 1, ArrowDown: 1, KeyA: 1, ArrowLeft: 1, KeyD: 1, ArrowRight: 1, ShiftLeft: 1, ShiftRight: 1,
-    KeyQ: 1, KeyF: 1, KeyC: 1, KeyG: 1, KeyE: 1, KeyR: 1, Tab: 1, Space: 1, KeyV: 1, KeyX: 1
+    KeyQ: 1, KeyF: 1, KeyC: 1, KeyG: 1, KeyE: 1, KeyR: 1, Tab: 1, Space: 1, KeyV: 1, KeyX: 1, Enter: 1, NumpadEnter: 1
   };
 
   function onKeyDown(e) {
@@ -39,7 +39,8 @@
     if (e.code === 'KeyQ') latch.k1 = true;
     else if (e.code === 'KeyE') latch.k2 = true;
     else if (e.code === 'KeyC') latch.k3 = true;
-    else if (e.code === 'Space') latch.k5 = true;
+    else if (e.code === 'Space') { latch.k5 = true; emit('next'); }
+    else if (e.code === 'Enter' || e.code === 'NumpadEnter') emit('next');      // 劇本：空白鍵、Enter = 台詞往下、翻頁
     else if (e.code === 'KeyV') latch.k4 = true;
     else if (e.code === 'KeyX') latch.kx = true;
     else if (e.code === 'KeyG') latch.thr = true;
@@ -78,7 +79,7 @@
         if (!enabled || fromTouch(e)) return;
         e.preventDefault();
         if (PA.Audio) PA.Audio.init();
-        if (e.button === 0) { mouse.left = true; latch.fire = true; }
+        if (e.button === 0) { mouse.left = true; latch.fire = true; emit('click'); }
         else if (e.button === 2) { mouse.right = true; latch.alt = true; }
       });
       window.addEventListener('mouseup', function (e) {

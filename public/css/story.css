@@ -157,6 +157,15 @@ body.story:not(.story-fire) #touch-use { left: auto !important; top: auto !impor
 #st-doc .booklet .w { color: #29324a; font-size: 0.94em; line-height: 1.85; }
 /* 日誌：裝訂好的本子，紙很平整，左邊有裝訂線 */
 #st-doc .journal { background: linear-gradient(90deg, #4a2f22 0 2.4%, rgba(40, 26, 18, 0.45) 2.4%, transparent 7%), linear-gradient(90deg, transparent 13%, rgba(150, 76, 66, 0.5) 13% 13.3%, transparent 13.3%), repeating-linear-gradient(180deg, transparent 0 calc(2.05em - 1px), rgba(70, 82, 104, 0.3) calc(2.05em - 1px) 2.05em) 0 calc(var(--u) * 2.6), #ece4cf; padding-left: calc(var(--u) * 5.2); min-height: calc(var(--u) * 11); }
+#st-doc .journal .w { font-size: 0.94em; }
+#st-doc .journal .blot { display: inline-block; height: 0.62em; margin: 0 0.12em; vertical-align: -0.02em; background: repeating-linear-gradient(12deg, #2b2a33 0 2px, transparent 2px 3px), repeating-linear-gradient(-9deg, rgba(43, 42, 51, 0.8) 0 2px, transparent 2px 4px); border-radius: 40% 55% 45% 60%; }
+#st-doc .corner { position: absolute; right: calc(var(--u) * 1.3); bottom: calc(var(--u) * 0.7); font-size: 0.62em; line-height: 1.4; opacity: 0.62; }
+/* 戰報：同一本冊子，字一筆一畫都很整齊 */
+#st-doc .report { background: linear-gradient(90deg, #4a2f22 0 2.4%, rgba(40, 26, 18, 0.45) 2.4%, transparent 7%), linear-gradient(90deg, transparent 13%, rgba(150, 76, 66, 0.5) 13% 13.3%, transparent 13.3%), repeating-linear-gradient(180deg, transparent 0 calc(2.05em - 1px), rgba(70, 82, 104, 0.3) calc(2.05em - 1px) 2.05em) 0 calc(var(--u) * 2.6), #ece4cf; padding-left: calc(var(--u) * 5.2); min-height: calc(var(--u) * 11); letter-spacing: 0.05em; }
+/* 輪值表：釘在木板上的一張 */
+#st-doc .duty { width: min(calc(var(--u) * 22), 80vw); text-align: center; font-size: calc(var(--u) * 1.9); background: radial-gradient(circle at 50% calc(var(--u) * 1.1), #3a3f4c 0 calc(var(--u) * 0.28), transparent calc(var(--u) * 0.32)), #ddd3b8; border: calc(var(--u) * 0.8) solid #4b3a29; }
+#st-doc .cut { position: relative; }
+#st-doc .cut::after { content: ''; position: absolute; left: -8%; right: -8%; top: 46%; height: 0.13em; background: #2b2a33; transform: rotate(-3deg); }
 /* 牆上的字：刻在石頭裡 */
 #st-doc .carving { background: linear-gradient(180deg, transparent 48%, rgba(20, 24, 34, 0.55) 48% 49.4%, rgba(170, 182, 202, 0.2) 49.4% 50.2%, transparent 50.2%), linear-gradient(90deg, transparent 37%, rgba(20, 24, 34, 0.55) 37% 37.7%, transparent 37.7%) 0 0/100% 48% no-repeat, linear-gradient(90deg, transparent 66%, rgba(20, 24, 34, 0.55) 66% 66.7%, transparent 66.7%) 0 100%/100% 50% no-repeat, #59627a;
   color: #232938; text-shadow: 1px 2px 0 rgba(196, 208, 228, 0.5); font-size: calc(var(--u) * 2.3); text-align: center; border-top: calc(var(--u) * 0.8) solid #e6edf6; }

@@ -2,9 +2,9 @@
 /*
  * PIXEL ARENA V0.13 - 劇本《長冬》：兩個人玩的時候，後進來的那一位自己的那幾段
  *
- * 其餘的場景兩個人一起演（server/story-winter.js、story-winter-day2.js、story-winter-day3.js）。單機模式只有一個人，用不到這個檔案，
+ * 其餘的場景兩個人一起演（server/story-winter.js、story-winter-day2.js、story-winter-day3.js…）。單機模式只有一個人，用不到這個檔案，
  * 所以 tools/solo-bundle.js 不打包它（story-winter.js 找得到才載入）。
- * 匯出一個函式：把 kit（story-winter.js 的小工具）傳進來，回傳 { talk, cry, asleep, door, day, night, late, dawn, whisper, dusk }。
+ * 匯出一個函式：把 kit（story-winter.js 的小工具）傳進來，回傳 { talk, cry, asleep, door, day, hide, cover, pact, night, late, barricade, dawn, whisper, dusk }。
  * talk = 後來的那位找別人搭話時聽到的（第幾天 → 誰 → 一句一句）；cry = 他看到的短句；其餘每一段都是 generator，和先來的那一位的場景同時演；他中途離開的話，每一個等待都要能自己結束（!mate(s)）。
  */
 const T = require('../shared/config.js').TILE;
@@ -20,14 +20,24 @@ const TALK = {
   2: {
     g1: ['包袱不能太大，不然爬不上去。', '別跟他們說我手在抖。'],
     g2: ['下山的路都埋掉了。', '……總比待在這裡強。'],
-    g3: ['我每天都練兩百下。', '……你說，練了有用嗎？'],
-    g4: ['這張表早就沒有人在排了。'],
-    g7: ['我鏟給自己看的。手一停下來就會亂想。'],
+    g3: ['我問過他了。', '……他說剛剛還在跟軍醫說話。'],
+    g4: ['他的名字是我劃掉的。'],
+    g5: ['馬廄裡什麼都沒有。連馬都沒有。'],
+    g6: ['我不要自己一個人去找。'],
+    g7: ['手一停下來就會亂想。'],
     g8: ['昨天晚上的聲音，你也聽到了吧。', '我把床搬去跟他們擠了。'],
     cook: ['火我顧著。你去看看別人。'],
-    veteran: ['風大，站裡面一點。']
+    veteran: ['他又沒對我怎麼樣。', '你們怕你們的，我陪他走一段。']
   },
   3: {
+    commander: ['……你、你有睡嗎？'],
+    cook: ['他的碗丟出去了。', '我知道碗不夠。丟出去。'],
+    g3: ['我去上個茅房，他也要跟。', '……是我叫他跟的。'],
+    g4: ['兩個人比較不會亂想。'],
+    g7: ['我寫的。「不用排了」。', '老兵還坐在上面。叫他，他不下來。'],
+    g8: ['別留我一個人在這裡。']
+  },
+  5: {
     commander: ['援、援軍已經過河了。', '……再撐一下就好。'],
     cook: ['鍋子都刷乾淨了。沒東西好煮。', '別看我，看門。'],
     g3: ['我每天練兩百下，結果在這裡頂桌子。'],
@@ -50,14 +60,13 @@ module.exports = ({ at, lead, mate, isMate, dist, up, inside, GUARDS }) => ({
     s.black('mate', 1, 0);
   },
 
-  // 被聲響吵醒，走到隔壁門口，推開門。門推開的那一刻先來的那一位畫面就暗了；一直不去推，過一陣子也會結束
+  // 被聲響吵醒，走到隔壁門口，推開門（先來的那一位這時候已經閉上眼睛了）
   *door(s, bx, by, ba) {
     s.lay('mate', 'medic', bx, by, ba);
     s.sfx('mate', 'thud', 14, 38);
     yield 1.4;
     s.sfx('mate', 'thud', 14, 38);
     s.camera('mate', 20.6, 36.4);
-    s.panel('mate', '新兵', 9);
     s.black('mate', 0, 1.8);
     yield 1.9;
     if (!mate(s)) return;
@@ -69,9 +78,8 @@ module.exports = ({ at, lead, mate, isMate, dist, up, inside, GUARDS }) => ({
     let pushed = false;
     s.prop('push', { x: 18.5, y: 38, r: 22, text: '推門', show: p => p.sy.role === 'mate' && s.mem.act === 'after', use: () => { pushed = true; } });
     yield () => !mate(s) || s.mem.act === 'after';
-    yield s.until(() => !mate(s) || pushed, 60);
+    yield s.until(() => !mate(s) || pushed, 16);            // 一直不去推，過一陣子門也會自己開
     s.drop('push');
-    s.black('lead', 1, 0.25);
     if (!mate(s)) return;
     s.task('mate'); s.set('mate', { goal: null }); s.hold('mate');
     s.put('recruit', 18.1, 38, 180);
@@ -80,11 +88,12 @@ module.exports = ({ at, lead, mate, isMate, dist, up, inside, GUARDS }) => ({
     yield 1.5;
     s.face('shield', 'recruit');
     yield 0.9;
-    s.panel('mate', '新兵', 9, undefined, 1);
+    s.panel('mate', '新兵', 1, undefined, 1);
     yield 3.4;
+    s.black('mate', 1, 1.2); yield 1.3;
   },
 
-  // ================================================================ 第二天，白天：替指揮官傳話
+  // ================================================================ 第二天，白天：替指揮官傳話，跟大家一起找人
   *day(s) {
     const M = () => mate(s), CMD = [16, 18.2], free = p => !p.sy.chat || p.sy.chat.done;
     const busy = () => !!s.mem.door || s.close(lead(s), { x: CMD[0] * T, y: CMD[1] * T }, 104);
@@ -96,7 +105,7 @@ module.exports = ({ at, lead, mate, isMate, dist, up, inside, GUARDS }) => ({
       use: p => {
         s.emit(null, 'act', p.id, ACT.KNOCK, 0.4); s.sfx(null, 'knock', CMD[0], 17.6); inn = true;
         const L = lead(s), hi = s.world.scene !== 'day2' ? ['……他、他走了？', ['recruit', '往西牆去了。']] : ['誰？……是、是你啊。他沒、沒跟過來吧？', ['recruit', inside(s, L, 'mess') ? '他還在食堂。' : '沒有。']];
-        s.chat(p, 'commander', hi.concat(['去跟大家說，今天離他遠一點。別、別一個人走動。', '還有後院那兩個……天黑以後要從西牆走。你去送他們。']), () => { heard = true; });
+        s.chat(p, 'commander', hi.concat(['去跟大家說，今天離他遠一點。別、別一個人走動。', '還、還有軍醫……從昨晚就沒看到人。你也幫忙找找。']), () => { heard = true; });
       }
     });
     yield () => {
@@ -107,33 +116,107 @@ module.exports = ({ at, lead, mate, isMate, dist, up, inside, GUARDS }) => ({
     };
     s.drop('two:cmd');
     if (!M()) return;
-    // 三個地方都要跑一趟
+    // 兩件事一起做：兩個地方要傳話；三個地方要找
     const TO = {
       cook: ['廚子', [['recruit', '指揮官說，今天離他遠一點。'], '操，用得著他說？', '湯我照煮。他要喝就給他喝，別讓他進來就好。']],
-      veteran: ['老兵', [['recruit', '指揮官說，今天離他遠一點。'], '知道了。', '我在這裡看著。坐一會兒就下去。']],
-      g1: ['後院的兩個人', [['recruit', '指揮官說，天黑以後走西牆。'], '繩子綁好了，在牆的內側。', ['g2', '……他呢？'], ['recruit', '我會想辦法。']]]
+      g1: ['後院的兩個人', [['recruit', '指揮官說，今天離他遠一點。'], '不用他說。', ['g2', '軍醫呢？你有沒有看到他？'], ['recruit', '……沒有。']]]
     };
-    const keys = Object.keys(TO), left = { cook: 1, veteran: 1, g1: 1 }, togo = () => keys.filter(k => left[k]);
-    const list = () => { const n = togo().map(k => TO[k][0]); s.task('mate', [['替指揮官傳話', !n.length, n.length ? '還差' + n.join('、') : '']]); };
-    const done = k => { if (left[k]) { left[k] = 0; list(); s.mem.sent = !togo().length; } }, wait = k => k === 'veteran' && s.close(lead(s), s.body(k), 110);
+    const SPOT = [['醫務室', 33.6, 36.4, 'g8', [32.6, 37.4, 90, 0], '床是涼的。'], ['馬廄', 57, 36, 'g6', [58.4, 35.4, 90, 0], '這裡也沒有。'], ['儲藏室', 63.4, 19.6, 'g5', null, '裡面沒有人。']], seen = [0, 0, 0];
+    const keys = Object.keys(TO), left = { cook: 1, g1: 1 }, togo = () => keys.filter(k => left[k]), rest = () => SPOT.filter((q, i) => !seen[i]);
+    const list = () => { const a = togo().map(k => TO[k][0]), b = rest().map(q => q[0]); s.task('mate', [['替指揮官傳話', !a.length, a.length ? '還差' + a.join('、') : ''], ['跟大家找軍醫', !b.length, b.length ? '還沒找過' + b.join('、') : '']]); };
     for (const k of keys) s.prop('two:' + k, {
-      at: k, r: 32, pri: 2, text: () => (k === 'veteran' && s.mem.still ? '叫他' : '傳話'), show: p => isMate(p) && !!left[k] && free(p) && !wait(k),
-      use: p => {
-        if (k !== 'veteran' || !s.mem.still) { s.chat(p, k, TO[k][1], () => done(k)); return; }
-        s.run((function* () { yield* s.say({ who: 'recruit', text: '老兵？' }, { to: 'mate', gap: 1 }); yield* s.say({ who: 'recruit', text: '……老兵？' }, { to: 'mate' }); done(k); })());
-      }
+      at: k, r: 32, pri: 2, text: '傳話', show: p => isMate(p) && !!left[k] && free(p),
+      use: p => s.chat(p, k, TO[k][1], () => { left[k] = 0; list(); })
+    });
+    SPOT.forEach((q, i) => {
+      if (q[4] && up(s, q[3])) { s.stand(q[3]); s.run((function* () { yield* s.walk(q[3], q[4][0], q[4][1], 60); const a = s.actors.get(q[3]); if (a && a.p.alive && !s.mem.leaving) { s.look(q[3], q[4][2]); s.shy(q[3], { r: 72, speed: 50 }); } })()); }
+      s.prop('two:look' + i, { x: q[1], y: q[2], r: 30, pri: 2, text: '找找看', show: p => isMate(p) && !seen[i] && free(p), use: p => s.work(p, 1.2, P.KNEEL, () => { seen[i] = 1; list(); if (up(s, q[3]) && s.close(p, s.body(q[3]), 150)) s.bubble(q[3], q[5], 2.4, 'mate'); }) });
     });
     list();
-    s.set('mate', { goal: p => { let b = null, bd = Infinity; for (const k of togo()) { const q = s.body(k); if (!q || !q.alive || wait(k)) continue; const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < bd) { bd = d; b = q; } } return b ? [[b.id]] : []; } });
-    yield () => { if (!M()) return true; if (left.veteran && !up(s, 'veteran')) done('veteran'); return !togo().length; };
+    s.run((function* () { for (;;) { yield 6.5; if (!rest().length || s.world.scene === 'horn' || !M()) return; const k = ['g8', 'g6', 'g5'][Math.floor(Math.random() * 3)]; if (up(s, k) && !s.close(lead(s), s.body(k), 150)) s.bubble(k, '軍醫——', 1.8, 'mate'); } })());
+    s.set('mate', { goal: p => nearest(p, rest().map(q => [q[1], q[2]]).concat(togo().map(k => s.body(k)).filter(q => q && q.alive).map(q => [q.x / T, q.y / T, q.id]))).map(q => (q.length > 2 ? [q[2]] : q)) });
+    yield () => !M() || (!togo().length && !rest().length);
+    s.mem.sent = true; if (!M()) return;
+    yield 2;
+    s.task('mate', [['回去跟指揮官說']]);
+    s.set('mate', { goal: () => [[CMD[0] * T, CMD[1] * T]] });
+    let back = false;
+    s.prop('two:cmd', { x: CMD[0], y: CMD[1], r: 28, text: '敲門', pri: 2, show: p => isMate(p) && !back && free(p) && !busy(), use: p => { s.emit(null, 'act', p.id, ACT.KNOCK, 0.4); s.sfx(null, 'knock', CMD[0], 17.6); s.chat(p, 'commander', [['recruit', '都找過了。沒有。'], '……知、知道了。', '天、天黑以後都過來這裡睡。別讓他知道。'], () => { back = true; }); } });
+    yield () => !M() || back;
     if (!M()) return;
-    yield 1.6;
-    s.task('mate', [['天黑以後送他們兩個出去', 0, '先回後院等']]);
+    s.drop('two:cmd'); s.task('mate', [['天黑以後到指揮官室']]); s.set('mate', { goal: null });
+    yield () => !M() || s.world.scene === 'horn';
+  },
+
+  // ================================================================ 第二天，入夜到深夜：大家擠在指揮官室；等他回房，去把門閂上。now = 直接從裡面開始
+  *hide(s, now) {
+    const M = () => mate(s), DOOR = [16, 18.2];
+    let inn = false;
+    if (!now) {
+      s.hush(M()); s.free('mate', 0);
+      s.task('mate', [['到指揮官室']]); s.set('mate', { goal: () => [[DOOR[0] * T, DOOR[1] * T]] });
+      s.prop('two:in', { x: DOOR[0], y: DOOR[1], r: 28, text: '進去', pri: 2, show: p => isMate(p) && !inn, use: () => { inn = true; } });
+      yield () => !M() || inn || s.world.scene === 'pot';
+      s.drop('two:in');
+      if (!M()) return;
+      s.hold('mate'); s.task('mate'); s.set('mate', { goal: null }); s.sfx('mate', 'door', 16, 17.6); s.black('mate', 1, 0.6); yield 0.8;
+    }
+    if (!M()) return;
+    for (const h of s.mem.leaving || []) s.stop(h);
+    // ---- 屋子裡 ----
+    const SIT = { commander: [15.6, 14.4, 90, P.SIT], cook: [13, 14.2, 0, P.GROUND], veteran: [18.6, 15.8, 200, P.GROUND], g1: [12.6, 15.2, 0, P.LIE], g2: [14, 15.6, 180, P.GROUND], g3: [17.4, 14.2, 90, P.GROUND], g4: [18, 13, 180, P.LIE], g5: [13.2, 12.8, 0, P.GROUND], g6: [14.4, 16.3, -90, P.COWER], g7: [16.9, 15.9, 180, P.GROUND], g8: [12.2, 13.4, 0, P.LIE] };
+    for (const k of Object.keys(SIT)) { at(s, k, SIT[k]); s.show(k); }
+    at(s, 'recruit', [15.9, 15.7, 90, 0]); s.camera('mate'); s.free('mate', 0);
+    yield 0.4; s.black('mate', 0, 1.2); s.task('mate', [['別出聲']]);
+    const SAY = [['g6', '他在外面走。'], ['g3', '噓。'], ['cook', '我火沒關。……操。'], ['veteran', '讓他走。走累了就會睡。'], ['g5', '他停下來了。'], ['commander', '別、別看窗戶。']];
+    for (let i = 0; M() && !s.mem.bed; i++) {
+      yield s.until(() => !M() || !!s.mem.bed, 7.5);
+      if (!M() || s.mem.bed) break;
+      if (s.world.scene === 'pot') { const q = SAY[i % SAY.length]; s.bubble(q[0], q[1], 2.6, 'mate'); }
+    }
+    if (!M()) return;
+    // ---- 他睡了：去把宿舍的門從外面閂上 ----
+    s.bubble('commander', '他、他回房了。去。', 2.6, 'mate');
+    yield 1.6; if (!M()) return;
+    s.hold('mate'); s.black('mate', 1, 0.6); yield 0.8; if (!M()) return;
+    s.put('recruit', 21.6, 29.4, 60); s.door('dorm', false); s.free('mate', 0); s.black('mate', 0, 0.8);
+    s.task('mate', [['把宿舍的門閂上', 0, '輕一點']]); s.set('mate', { goal: () => [[23 * T, 31.8 * T]] });
+    let shut = false;
+    s.prop('two:bolt', { x: 23, y: 31.6, r: 28, text: '閂門', pri: 3, show: p => isMate(p) && !shut, use: p => { shut = true; p.aim = Math.PI / 2; s.work(p, 1.4, P.PUSH, () => { s.sfx(null, 'bolt', 23, 32.6); s.mem.bolted = true; }); } });
+    yield s.until(() => !M() || s.mem.bolted, 40);
+    s.drop('two:bolt'); if (!M()) return;
+    s.task('mate'); s.set('mate', { goal: null }); yield 1.2;
+    s.hold('mate'); s.black('mate', 1, 1.4); yield 1.6;
+  },
+
+  // ================================================================ 第三天，早晨：把鏡子蓋起來
+  *cover(s) {
+    const M = () => mate(s), G = [['g0', 22.98, 33.15, 22.9, 34.4], ['g1', 14.98, 35.2, 14.6, 36.5], ['g2', 36.08, 33.2, 35.7, 34.3]], ok = [0, 0, 0], n = () => ok.reduce((a, b) => a + b, 0);
+    at(s, 'recruit', [21.4, 36, -90, 0]); s.camera('mate'); s.hold('mate');
+    G.forEach(q => s.mark('mate', q[0], MARK.GLASS, q[1], q[2]));
+    yield 3.4; if (!M()) return;
+    s.free('mate', 0);
+    const list = () => s.task('mate', [['把鏡子蓋起來', n() >= 3, n() >= 3 ? '' : n() + '／3']]);
+    list(); s.set('mate', { goal: p => nearest(p, G.filter((q, i) => !ok[i]).map(q => [q[3], q[4]])) });
+    G.forEach((q, i) => s.prop('two:' + q[0], { x: q[3], y: q[4], r: 26, pri: 2, text: '蓋上', show: p => isMate(p) && !ok[i], use: p => { p.aim = -Math.PI / 2; s.sfx(null, 'cloth', q[3], q[4]); s.work(p, 0.9, P.HIT, () => { ok[i] = 1; s.mark('mate', q[0]); list(); }); } }));
+    yield () => !M() || n() >= 3;
+    if (!M()) return;
+    yield 1.2;
+    yield* this.pact(s);
+  },
+  // 第三天，白天：後院的兩個人今天晚上要走
+  *pact(s) {
+    const M = () => mate(s); let told = false;
+    s.free('mate', 0); s.task('mate', [['去後院找他們兩個']]);
     s.set('mate', { goal: () => { const q = s.body('g1'); return q && q.alive ? [[q.id]] : []; } });
+    s.prop('two:g1', { at: 'g1', r: 32, pri: 2, text: '說話', show: p => isMate(p) && !told && (!p.sy.chat || p.sy.chat.done) && !s.close(lead(s), s.body('g1'), 110), use: p => s.chat(p, 'g1', ['今天晚上走。', '繩子綁好了，在西牆的內側。', ['g2', '……他呢？'], ['recruit', '我會想辦法。']], () => { told = true; s.mem.sent = true; }) });
+    yield () => !M() || told || s.world.scene === 'watch';
+    s.drop('two:g1'); if (!M()) return;
+    s.task('mate', [['天黑以後送他們兩個出去', 0, '先在後院等']]);
     yield () => !M() || s.world.scene === 'watch';
   },
 
-  // ================================================================ 第二天，入夜：送兩個人到西牆的繩子；敲鐘
+  // ================================================================ 第三天，入夜：送兩個人到西牆的繩子；敲鐘
   *night(s, st, o) {
     const M = () => mate(s), ROPE = [9.1, 22], BELL = [34, 15.7], two = ['g1', 'g2'], me = M();
     s.stop(s.mem.two); for (const k of Array.from(s.props.keys())) if (k.indexOf('two:') === 0) s.drop(k);
@@ -168,7 +251,7 @@ module.exports = ({ at, lead, mate, isMate, dist, up, inside, GUARDS }) => ({
     s.task('mate'); s.set('mate', { goal: null });
   },
 
-  // ================================================================ 第二天，深夜：西牆的冊子；食堂裡搬桌子
+  // ================================================================ 第三天，深夜：西牆的冊子，在食堂裡傳看
   *late(s) {
     const M = () => mate(s), OLD = [4.55, 31.4];
     s.hush(M()); s.hold('mate'); s.task('mate'); s.black('mate', 1, 1.1); yield 1.3;
@@ -184,7 +267,7 @@ module.exports = ({ at, lead, mate, isMate, dist, up, inside, GUARDS }) => ({
     s.hold('mate'); s.task('mate'); s.set('mate', { goal: null }); s.black('mate', 1, 0.9); yield 1.2;
     if (!M()) return;
     // ---- 大家都在食堂 ----
-    const SIT = { commander: [50.8, 15, 40], recruit: [50.7, 16.1, -40], cook: [52, 15, 150], g3: [52, 16.1, 200], g4: [53.2, 15.05, 180], g5: [53.2, 16.1, 190], g6: [50.7, 17.9, -70], g7: [51.9, 18.1, -100], g8: [53.1, 18.1, -120] };
+    const SIT = { commander: [50.8, 15, 40], recruit: [50.7, 16.1, -40], cook: [52, 15, 150], g3: [52, 16.1, 200], g4: [53.2, 15.05, 180], g5: [53.2, 16.1, 190], g6: [50.7, 17.9, -70], g7: [51.9, 18.1, -100] };
     for (const k of Object.keys(SIT)) at(s, k, SIT[k]);
     s.camera('mate', 52, 16.5); s.sfx('mate', 'door', 47.6, 16.5);
     yield 0.4; s.black('mate', 0, 1.1); yield 1.4;
@@ -199,7 +282,14 @@ module.exports = ({ at, lead, mate, isMate, dist, up, inside, GUARDS }) => ({
       if (!M()) return;
     }
     s.item('g3', 0); s.pose('g3', 0);
-    for (const k of GUARDS.slice(2).concat(['cook'])) s.face(k, 'commander');
+    for (const k of GUARDS.slice(2, 7).concat(['cook'])) s.face(k, 'commander');
+    s.camera('mate'); s.free('mate', 0); s.task('mate', [['別出聲']]);
+    yield 9; if (!M()) return;
+    s.hold('mate'); s.black('mate', 1, 1.6); yield 1.9;
+  },
+  // 食堂裡搬桌子（還沒接上）
+  *barricade(s) {
+    const M = () => mate(s);
     yield* s.say({ who: 'commander', text: '桌子。把、把桌子搬到門口。' }, { to: 'mate' });
     yield* s.say({ who: 'cook', text: '輕一點。別吵醒他。' }, { to: 'mate' });
     if (!M()) return;
@@ -224,7 +314,7 @@ module.exports = ({ at, lead, mate, isMate, dist, up, inside, GUARDS }) => ({
     s.hold('mate'); s.set('mate', { goal: null }); s.black('mate', 1, 1.6); yield 1.9;
   },
 
-  // ================================================================ 第三天，清晨到上午：食堂裡。peek = 從門縫看得到廣場
+  // ================================================================ 後面的一天，清晨到上午：食堂裡。peek = 從門縫看得到廣場
   *dawn(s, peek) {
     const M = () => mate(s);
     at(s, 'recruit', [50.6, 15.9, 180, 0]); s.hold('mate'); s.camera('mate', 52.4, 16.4);
@@ -275,7 +365,7 @@ module.exports = ({ at, lead, mate, isMate, dist, up, inside, GUARDS }) => ({
     for (const l of [X.in0, X.in1, X.in2]) { if (!mate(s)) return; yield* s.say(l, { to: 'mate', gap: 0.3 }); }
   },
 
-  // ================================================================ 第三天，傍晚：門一直在震；門破了之後
+  // ================================================================ 後面的一天，傍晚：門一直在震；門破了之後
   *dusk(s, st) {
     const M = () => mate(s);
     at(s, 'recruit', [52.2, 16.05, 180, 0]); s.hold('mate'); s.camera('mate', 51.6, 16.6);

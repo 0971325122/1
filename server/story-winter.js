@@ -6,14 +6,15 @@
  * 這個檔案裡寫死的句子只有白天的閒聊、路過聽到的話、任務紙條和按鍵提示。
  * 座標一律是「格」，方向是度數（0 = 右、90 = 下、180 = 左、-90 = 上）。
  *
- * 這個檔案是共用的小工具和第一天到醒來；第二天、第三天、收尾在 server/story-winter-day2.js、story-winter-day3.js、story-winter-end.js。
+ * 這個檔案是共用的小工具和第一天到醒來；第二天、第三天在 server/story-winter-day2.js、story-winter-day3.js（每天都會用到的在 story-winter-common.js）。
+ * server/story-winter-day5.js、story-winter-end.js 是後面的，還沒接上：大廳不列、只有測試進得去（LATER）。
  * 兩個人玩的時候，後進來的那一位自己的那幾段在 server/story-winter-two.js。
  * 要多一場：在 shared/story.js 的 scenes 加一筆、在 SCENES 加一個同名的 generator、在 ORDER 加上去，照順序就會接著演。
  */
 const fs = require('fs');
 const path = require('path');
 const CFG = require('../shared/config.js');
-const { POSE: P, ITEM, ACT, get: scriptOf } = require('../shared/story.js');
+const { POSE: P, ACT, MARK, get: scriptOf } = require('../shared/story.js');
 const TX = require('./story-winter-text.js');
 
 const T = CFG.TILE, IN = CFG.IN;
@@ -44,9 +45,12 @@ const roleOf = { shield: 'lead', recruit: 'mate' };
 const GUARDS = ['g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8'];
 const CREW = ['commander', 'veteran', 'recruit', 'cook', 'medic'].concat(GUARDS);
 
-// ------------------------------------------------------------------ 文件：[代號, 標題, 樣式, [頁…]]；一頁是一句字，或 [樣式, 字]
+// ------------------------------------------------------------------ 文件：[代號, 標題, 樣式, [頁…]]；一頁是一句字，或 [樣式, 字, 底下手寫的, 頁角的小字, 被劃掉的那幾個字]
+const TWO = path.join(__dirname, 'story-winter-text-two.js'), two0 = fs.existsSync(TWO) ? require('./story-winter-text-two.js') : null;      // 單機版沒有打包
+const DESK = [[[TX.desk0], TX.desk0c], [[TX.desk1, TX.desk2], TX.desk1c], [[TX.desk3, TX.desk4], TX.desk3c], [[TX.desk5, TX.desk6, TX.desk7, TX.desk8, TX.desk9], TX.desk5c]].map(q => ['journal', q[0].join('\n'), '', q[1]]);
 const DOCS = {
   ledger: ['ledger', '廚房的帳本', 'ledger', [TX.ledger]],
+  'ledger:2': ['ledger:2', '廚房的帳本', 'ledger', [TX.ledger, TX.ledgerNew]],
   slip: ['slip', '帳本裡夾的紙條', 'slip', [TX.ledgerNote]],
   carving: ['carving', '西牆上的刻字', 'carving', [TX.carving]],
   records: ['records', '病歷', 'record', [TX.record0, TX.record1, TX.record2, TX.record3, ['back', TX.recordBack]]],
@@ -54,8 +58,16 @@ const DOCS = {
   'letter:2': ['letter:2', '沒寄出的信', 'letter', [TX.letterB]],
   burnt: ['burnt', '燒剩的信', 'burnt', [TX.burnt]],
   legend: ['legend', '舊冊子', 'booklet', [['booklet', TX.legend, TX.legendNote]]],
-  journal: ['journal', '指揮官的日誌', 'journal', [TX.journal, TX.journalLast]]
+  desk: ['desk', '指揮官的日誌', 'journal', DESK],
+  'desk:9': ['desk:9', '指揮官的日誌', 'report', [TX.report9]],
+  'desk:16': ['desk:16', '指揮官的日誌', 'report', [TX.report9, TX.report16]],
+  'desk:own': ['desk:own', '指揮官的日誌', 'journal', DESK.concat(two0 ? [two0.realNote] : [])],
+  roster: ['roster', '輪值表', 'duty', [TX.roster]],
+  'roster:2': ['roster:2', '輪值表', 'duty', [['duty', TX.roster, '', '', '盾衛']]],
+  'roster:3': ['roster:3', '輪值表', 'duty', [TX.rosterC]],
+  roomnote: ['roomnote', '門上的紙條', 'slip', [TX.roomNote]]
 };
+const FIXED = ['letter'];                                 // 撿起來之後就不再換的；其他的再翻一次會換成當時的樣子
 
 // ------------------------------------------------------------------ 站位
 const LINEUP = {
@@ -151,6 +163,11 @@ function* cut(s, sec) {
 }
 
 function panels(s) { s.panel('lead', '盾衛', 1); s.panel('mate', '新兵', 1); }
+// 一天比一天：第三天起有些人沒有影子、他的腳印越來越大、呼吸越來越重；前一夜熄掉的燈重新算
+function mood(s, day) {
+  Object.assign(s.world, { thin: day >= 3, feet: [0, 0, 1, 2, 3, 4][day] || 0 }); s.outs([]);
+  s.set('lead', { breath: [0, 0, 1, 2, 3, 4][day] || null }); s.set('mate', { breath: null });
+}
 // 白天的門：醫務室關著、馬廄被雪堵住，其餘都開著
 const DAY_DOORS = ['cmd', 'mess', 'store', 'dorm', 'room'];
 function dayDoors(s) {
@@ -160,9 +177,15 @@ function dayDoors(s) {
 }
 function allSwept(s) { s.mem.piles = []; for (let i = 0; i < PILES; i++) s.mem.piles.push(1); }
 
-function readables(s) {
-  s.prop('ledger', { x: 61.45, y: 14.95, r: 26, text: '翻帳本', use: p => s.read(p, 'ledger', q => s.read(q, 'slip')) });
+// day = 第幾天：帳本、日誌、輪值表每天不一樣
+function readables(s, day) {
+  s.prop('ledger', { x: 61.45, y: 14.95, r: 26, text: '翻帳本', use: p => s.read(p, day >= 3 ? 'ledger:2' : 'ledger', q => s.read(q, 'slip')) });
   s.prop('carving', { x: 4.3, y: 29, r: 24, text: '看牆上的字', use: p => s.read(p, 'carving') });
+  s.prop('roster', { x: 25.4, y: 14.1, r: 24, text: '看輪值表', use: p => s.peek(p, day === 1 ? 'roster' : 'roster:' + Math.min(3, day)) });
+  if (day === 1) {
+    s.prop('journal', { x: 15.5, y: 13.75, r: 28, text: '翻日誌', use: p => s.read(p, 'desk') });
+    s.prop('cot', { x: 20.05, y: 39.9, r: 20, text: '哨兵的床', show: () => !s.mem.cot, use: p => { s.mem.cot = 1; p.aim = Math.PI / 2; s.sfx(null, 'cloth', 20.05, 40.6); s.work(p, 0.8, P.KNEEL, () => s.mark(null, 'cot', MARK.COT, 20.05, 41.05)); } });
+  }
 }
 function talkers(s) {
   s.mem.said = s.mem.said || {};
@@ -278,7 +301,7 @@ const SCENES = {
     for (const k of CREW) { if (k === 'recruit' && mate(s)) continue; s.run(goTo(s, k, DAY[k], 0.2 + (i++ * 5 % 7) * 0.22)); }
     const extra = [s.run((function* () { yield 14; yield* beat(s, 'g4', 5, 17, 31); })()), s.run((function* () { yield 14; yield* haul(s, 'g7'); })()), s.run(murmurs(s))];
     if (!mate(s)) extra.push(s.run(helper(s)));
-    chores(s); talkers(s); readables(s);
+    chores(s); talkers(s); readables(s, 1);
     s.set(null, { goal: p => choreGoals(s, p) });
     s.free(null, 0);
     for (let n = 0; n < PILES; n++) {
@@ -320,7 +343,7 @@ const SCENES = {
     if (cold) {
       s.fresh(); allSwept(s); dayDoors(s); panels(s);
       place(s, DAY); s.put('shield', 12.5, 20, 180); if (mate(s)) s.put('recruit', 13.4, 20.8, 180);
-      talkers(s); readables(s);
+      talkers(s); readables(s, 1);
       s.free(null, 0); s.black(null, 0, 1.4);
       s.run(beat(s, 'g4', 5, 17, 31));
     }
@@ -449,9 +472,10 @@ const SCENES = {
   // ================================================================ 醒來，宿舍的小間
   *wake(s) {
     yield* cut(s, 1.8);
-    s.scene('wake', 2, 'wake', true);
+    s.scene('wake', 1, 'wake', true);
     s.clearProps(); clear(s); doors(s, []); s.task(null);
     if (!lead(s).sy.panel) panels(s);
+    s.mem.day = 1; mood(s, 1);
     s.mem.quiet = true; s.mem.act = 'sleep';
     at(s, 'shield', [12, 36.3, -90, P.LIE]);
     const foe = s.actor('foe', 14.7, 37.3, 190);
@@ -494,27 +518,29 @@ const SCENES = {
     const back = Math.hypot(lead(s).x - bx, lead(s).y - by) < 21 ? beside(s, bx, by, ba, 22) : null;
     if (back) { s.face('shield', bx / T, by / T); s.run(s.slide('shield', back[0] / T, back[1] / T, 0.5)); }
     const other = pair && mate(s) ? s.run(pair.door(s, bx, by, ba)) : { done: true };
-    yield 1.9;
-    s.panel('lead', '溫迪戈', 9, '守軍 1', 1); s.turn('shield', 'wendigo');
-    yield 3.4;
-    s.free('lead', 0);
-    let near = false;
-    s.prop('body', { x: bx / T, y: by / T, r: 30, text: '', show: p => p.sy.role === 'lead', use: () => { near = true; } });
-    s.task('lead', [['按 F', 0, '']]);
-    s.set('lead', { goal: () => [[bx, by]] });
-    yield () => near;
-    s.drop('body'); s.task('lead'); s.set('lead', { goal: null });
-    s.hold('lead');
+    yield 1.7;
+    s.black('lead', 1, 0.5); yield 0.8;
+    s.set('lead', { bodies: [] }); s.light('hearth', 'lead'); s.panel('lead', '', 1, '1');
+    become(s, 1);
+    at(s, 'by:medic', [16.1, 38, 180, P.CUP]);
+    if (dist(lead(s), 16.1, 38) < 30) s.put('shield', 13.6, 38.2, 0);
+    s.black('lead', 0, 1.8); yield 1.9;
+    s.face('shield', 'by:medic'); yield 0.8;
+    yield* s.say(TX.calm0, { by: 'by:medic', wait: 'lead', gap: 0.9 });
+    // ---- 自己走回去躺下 ----
+    if (dist(lead(s), 13.1, 37) > 12) yield* s.walk('shield', 13.1, 37, 38);
+    at(s, 'shield', [12, 36.3, -90, P.LIE]); s.camera('lead', 13.6, 38);
+    yield 1.6;
+    s.black('lead', 1, 2.2); yield 2.5;
+    s.hide('by:medic'); s.set('lead', { light: null });
     // 蹲在腳那一邊
-    const spot = beside(s, bx, by, ba, 10) || [lead(s).x, lead(s).y];
-    s.face('shield', bx / T, by / T);
-    yield* s.slide('shield', spot[0] / T, spot[1] / T, 0.35);
-    s.pose('shield', P.KNEEL);
-    yield 1.3;
-    s.panel('lead', '溫迪戈', 9, '守軍 1', 2);
-    yield 2.8;                                             // 先看清楚面板，門外那一位才推得開門
+    const spot = beside(s, bx, by, ba, 10) || [bx, by];
+    s.put('shield', spot[0] / T, spot[1] / T); s.face('shield', bx / T, by / T); s.pose('shield', P.KNEEL);
     s.mem.act = 'after';
-    yield 0.8;
+    yield 3;
+    if (lead(s).ending !== 'mild') s.run((function* () { s.set('lead', { hush: false }); for (;;) { const p = lead(s); if (!p) return; s.sfx(p, 'chew', p.x / T + 19, p.y / T); yield 1.05 + Math.random() * 0.75; } })());      // 一直到下一場的字卡出現才停
+    become(s, 2);
+    yield 6;
     yield () => other.done;
   }
 };
@@ -540,6 +566,7 @@ function chatter(s, table, day) {
 function become(s, ate) {
   const p = lead(s); if (!p) return;
   if (p.chr.id !== 'wendigo') s.turn('shield', 'wendigo');
+  if (!s.mem.shown) s.guise('shield', 'lead', 'st_shield');
   s.feed('shield', ate); p.regen = null; p.hp = p.maxHp;
 }
 function dist(p, x, y) { return p ? Math.hypot(p.x - x * T, p.y - y * T) : Infinity; }
@@ -571,18 +598,27 @@ function* knock(s, key, x, y, n) {
   for (let i = 0; i < n; i++) { const p = s.body(key); if (!p) return; s.emit(null, 'act', p.id, ACT.KNOCK, 0.42); yield 0.2; s.sfx(null, 'knock', x, y); yield 0.32; }
 }
 // 第二天起翻得到的東西
-function papers(s) {
-  readables(s);
+function papers(s, day) {
+  readables(s, day);
+  if (day < 4) {
+    // 指揮官室門外多了一張小桌：兩個人翻開看到的不一樣。身上那一份也跟著換
+    s.mark(null, 'stand', MARK.STAND, 20.2, 18.45);
+    for (const p of s.people()) s.swap(p, isLead(p) ? 'desk:' + s.mem.day : 'desk:own');
+    s.prop('journal', { x: 20.2, y: 18.9, r: 22, text: '翻日誌', use: p => s.read(p, isLead(p) ? 'desk:' + s.mem.day : 'desk:own') });
+  }
+  if (day === 2) { s.mark(null, 'note', MARK.NOTE, 24.6, 32.3); s.prop('note', { x: 24.6, y: 31.7, r: 20, text: '看紙條', use: p => s.read(p, 'roomnote') }); }
   s.prop('ashes', { x: 65.7, y: 12.55, r: 24, text: '翻爐灰', use: p => s.read(p, 'burnt') });
   s.prop('desk', { x: 35.7, y: 34.9, r: 28, text: '翻看', use: p => s.read(p, 'records') });
   s.prop('drawer', { x: 31.75, y: 35.2, r: 26, text: '打開抽屜', use: p => s.read(p, 'letter:2') });
 }
-// 面板上那兩個數字、和跟著它變的等級，直接設成這樣。這一次升到第幾級就回傳幾（沒有升 = 0）
+// 兩個數字、和跟著它變的等級，直接設成這樣（面板寫到哪裡看 s.mem.shown）。這一次升到第幾級就回傳幾（沒有升 = 0）
 function tally(s, k, ate) {
   Object.assign(s.mem, { k, ate });
-  s.panel('lead', '溫迪戈', s.mem.day, '守軍 ' + k, ate);
+  if (s.mem.shown) s.panel('lead', '溫迪戈', s.mem.day, '守軍 ' + k, ate); else s.panel('lead', '', s.mem.day, String(k));
   return s.feed('shield', ate);
 }
+// 升了一級：面板還沒寫的時候，只有另外一位看得到
+function grew(s, id, n) { s.emit(s.mem.shown ? null : 'mate', 'grow', id, n); }
 // 要記的人倒下：兩個數字各加一，回復一點生命。look = 躺在地上的人在先來的那位眼裡是哪一位演員的樣子
 function reap(s, key, look, by) {
   const p = s.body(key), ang = by ? Math.atan2(p.y - by.y, p.x - by.x) : p.aim;
@@ -593,29 +629,41 @@ function reap(s, key, look, by) {
     if (wait) yield wait;
     const L = lead(s), grown = tally(s, s.mem.k + 1, s.mem.ate + 1); if (!L) return;
     s.mend('shield', L.maxHp * 0.35, 1.6);
-    if (grown) { yield 0.7; s.emit(null, 'grow', L.id, grown); }
+    if (grown) { yield 0.7; grew(s, L.id, grown); }
   })());
 }
 
 const kit = {
+  mood, grew,
   at, place, clear, doors, goTo, guide, lead, mate, eachOf, noDoc, beside, cut, readables, papers, chatter, become, dist, isLead, isMate, inside, seen, aside, up, quit, near, knock, tally, reap, two: null,
   GUARDS, CREW, MOBS, SEATS, LINEUP, TALK, MURMUR, PILES, cast
 };
 // 單機版沒有打包這個檔案（只有一個人，用不到）
+Object.assign(kit, require('./story-winter-common.js')(kit));
 const two = kit.two = fs.existsSync(path.join(__dirname, 'story-winter-two.js')) ? require('./story-winter-two.js')(kit) : null;
-Object.assign(SCENES, require('./story-winter-day2.js')(kit), require('./story-winter-day3.js')(kit), require('./story-winter-end.js')(kit));
+Object.assign(SCENES, require('./story-winter-day2.js')(kit), require('./story-winter-day3.js')(kit), require('./story-winter-day5.js')(kit), require('./story-winter-end.js')(kit));
 
-const ORDER = ['morning', 'chores', 'patrol', 'supper', 'night', 'wake', 'day2', 'wall', 'watch', 'late', 'day3', 'knock', 'gate', 'bowl'];
-// 從選單接著玩：直接從那一場開始；白天的雜事接在早晨後面，不單獨列出來。最後一場自己收尾（每個人各演各的）
-function* main(s) { for (let i = Math.max(0, ORDER.indexOf(s.at)); i < ORDER.length; i++) yield* SCENES[ORDER[i]](s); }
+const ORDER = ['morning', 'chores', 'patrol', 'supper', 'night', 'wake', 'day2', 'post', 'horn', 'pot', 'third', 'wall', 'watch', 'late'];
+const LATER = ['day3', 'knock', 'gate', 'bowl'];            // 還沒接上的：只有測試進得去
+// 從選單接著玩：直接從那一場開始；白天的雜事接在早晨後面，不單獨列出來
+function* main(s) {
+  const late = LATER.indexOf(s.at) >= 0, list = late ? LATER : ORDER;
+  if (late) s.mem.shown = true;
+  for (let i = Math.max(0, list.indexOf(s.at)); i < list.length; i++) yield* SCENES[list[i]](s);
+  if (late) return;                                         // 最後一場自己收尾（每個人各演各的）
+  s.settle(); s.clearProps(); s.fresh(); s.hold();
+  for (const p of s.people()) s.set(p, { panel: null, tasks: null, breath: null, hush: true, black: [1, 0, '', ''], end: ['more', '第三天結束', '目前做到這裡。後面的還沒接上，做好之後會從第四天繼續。'] });
+  s.closing = true;
+}
 
 module.exports = {
   id: 'winter', scenes, cast, roles, roleOf, main,
+  later: LATER, fixed: FIXED,
   docIds: Object.keys(DOCS), doc: id => DOCS[id] || null,
   waitAt: [32.8, 18.2],
   // 每次從頭（或從某一場）開始之前
   setup(s) {
-    s.world.scene = 'wait'; s.mem = {}; s.clearProps(); clear(s); s.fresh(); s.set(null, { panel: null, kills: null, end: null, tasks: null, down: false, spent: false });
+    s.world.scene = 'wait'; s.mem = {}; s.clearProps(); clear(s); s.fresh(); s.set(null, { panel: null, kills: null, end: null, tasks: null, down: false, spent: false, breath: null }); mood(s, 1);
     for (const p of s.people()) { const c = cast[roles[p.sy.role]].char; if (p.chr.id !== c) s.turn(roles[p.sy.role], c); p.regen = null; p.hp = p.maxHp; if (!p.alive) { p.alive = true; p.respawnAt = 0; } }
   },
   // 第二個人中途離開：演員從他站的地方接著演。收尾的時候兩個人都可能走

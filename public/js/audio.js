@@ -525,6 +525,20 @@
       am.gain.value = 0.42; lfo.type = 'triangle'; lfo.frequency.setValueAtTime(27, t); lfo.frequency.linearRampToValueAtTime(19, t + 1); dep.gain.value = 0.3; lfo.connect(dep); dep.connect(am.gain);
       osc.connect(lp); sub.connect(lp); lp.connect(am); am.connect(g); [osc, sub, lfo].forEach(function (o) { o.start(t); o.stop(t + 1.02); });
     },
+    blow: function (d) { noise(d, { dur: 0.22, f0: 2600, f1: 700, type: 'bandpass', q: 0.8, vol: 0.22, attack: 0.05 }); },      // 吹熄一盞燈
+    boil: function (d) { for (var i = 0; i < 7; i++) tone(d, { dur: 0.06, f0: 170 + Math.random() * 130, f1: 300 + Math.random() * 180, wave: 'sine', vol: 0.2 }, Math.random() * 0.9); noise(d, { dur: 1, f0: 700, f1: 760, type: 'bandpass', q: 1.4, vol: 0.07, attack: 0.3 }); },      // 水滾著
+    snap: function (d) { noise(d, { dur: 0.05, f0: 2600, f1: 700, vol: 0.7 }); [[0, 240], [0.05, 170], [0.13, 205]].forEach(function (p) { tone(d, { dur: 0.09, f0: p[1], f1: p[1] * 0.5, wave: 'triangle', vol: 0.5 }, p[0]); clickAt(d, p[0], p[1] * 6, 3, 0.4); }); tone(d, { dur: 0.3, f0: 90, f1: 38, wave: 'sine', vol: 0.8 }, 0.06); },      // 木板斷掉
+    bump: function (d) { tone(d, { dur: 0.16, f0: 150, f1: 62, wave: 'sine', vol: 0.8 }); noise(d, { dur: 0.05, f0: 900, f1: 300, vol: 0.4 }); },      // 頭撞到門框
+    bolt: function (d) { noise(d, { dur: 0.3, f0: 900, f1: 1300, type: 'bandpass', q: 4, vol: 0.2, attack: 0.08 }); tone(d, { dur: 0.1, f0: 190, f1: 90, wave: 'triangle', vol: 0.5 }, 0.3); clickAt(d, 0.3, 1100, 4, 0.3); },      // 木閂推進去
+    // 自己的呼吸：吸進去、吐出來；a = 多重（1～5），越重越低、越粗
+    gasp: function (d, a) {
+      var k = Math.max(1, Math.min(5, a || 1)), v = 0.035 + k * 0.03, f = 1000 - k * 110;
+      noise(d, { dur: 0.85, f0: f * 0.8, f1: f * 1.35, type: 'bandpass', q: 0.8, vol: v * 0.7, attack: 0.45 }); noise(d, { dur: 1.25, f0: f * 1.1, f1: f * 0.55, type: 'bandpass', q: 0.7, vol: v, attack: 0.3 }, 0.95);
+      if (k > 2) tone(d, { dur: 1, f0: 82 - k * 5, f1: 58 - k * 3, wave: 'triangle', vol: (k - 2) * 0.05, attack: 0.3 }, 1);
+    },
+    tread: function (d) { tone(d, { dur: 0.17, f0: 74, f1: 40, wave: 'sine', vol: 0.75 }); noise(d, { dur: 0.09, f0: 300, f1: 140, vol: 0.2 }); },      // 隔著牆聽到的腳步
+    run: function (d) { noise(d, { dur: 0.05, f0: 620, f1: 240, vol: 0.34 }); tone(d, { dur: 0.06, f0: 130, f1: 70, wave: 'sine', vol: 0.4 }); },      // 跑起來的腳步
+    held: function (d) { noise(d, { dur: 0.12, f0: 1500, f1: 1100, type: 'bandpass', q: 3, vol: 0.09, attack: 0.02 }); tone(d, { dur: 0.1, f0: 190, f1: 150, wave: 'sine', vol: 0.06 }, 0.05); noise(d, { dur: 0.3, f0: 800, f1: 1000, type: 'bandpass', q: 3, vol: 0.04, attack: 0.12 }, 0.55); },      // 憋著氣
     paper: function (d) { noise(d, { dur: 0.12, f0: 3600, f1: 5200, type: 'bandpass', q: 1.1, vol: 0.26, attack: 0.03 }); noise(d, { dur: 0.1, f0: 2500, f1: 3900, type: 'bandpass', q: 1.4, vol: 0.18, attack: 0.02 }, 0.1); }
   };
 

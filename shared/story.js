@@ -14,6 +14,8 @@
     winter: {
       id: 'winter', name: '長冬', en: 'The Long Winter', map: 'pass',
       blurb: '大雪封山，北境的關隘裡，一小隊守軍等著冬天過去。',
+      rev: 2,                                                // 場景重新排過就加一：瀏覽器裡照舊的排法記的進度不再用
+      finale: 'bowl',                                        // 會用到收尾畫面的那一場（先把圖準備好）
       note: '可以一個人玩，也可以兩個人一起：先進去的是盾衛，後進去的是新兵。',
       scenes: [
         { id: 'morning', name: '第一天早晨' },
@@ -22,13 +24,13 @@
         { id: 'night', name: '深夜' },
         { id: 'wake', name: '醒來' },
         { id: 'day2', name: '第二天早晨' },
-        { id: 'wall', name: '第二天下午' },
-        { id: 'watch', name: '第二天入夜' },
-        { id: 'late', name: '第二天深夜' },
-        { id: 'day3', name: '第三天清晨' },
-        { id: 'knock', name: '第三天上午' },
-        { id: 'gate', name: '第三天傍晚' },
-        { id: 'bowl', name: '第三天夜裡' }
+        { id: 'post', name: '第二天下午' },
+        { id: 'horn', name: '第二天入夜' },
+        { id: 'pot', name: '第二天深夜' },
+        { id: 'third', name: '第三天早晨' },
+        { id: 'wall', name: '第三天下午' },
+        { id: 'watch', name: '第三天入夜' },
+        { id: 'late', name: '第三天深夜' }
       ]
     }
   };
@@ -42,7 +44,8 @@
     NONE: 0, SWORD: 1, SPEAR: 2, AXE: 3, CLEAVER: 4, LADLE: 5, STOOL: 6, BAR: 7,
     PACK: 8, PLANK: 9, BOWL: 10, BOOK: 11, JERKY: 12, MUG: 13
   };
-  var MARK = { BOWL: 1, DENT: 2, BOOK: 3, SCRAPE: 4, BLOOD: 5, TABLE: 6, STOOL: 7, PLANKS: 8, EMPTY: 9, GEAR: 10 };
+  var MARK = { BOWL: 1, DENT: 2, BOOK: 3, SCRAPE: 4, BLOOD: 5, TABLE: 6, STOOL: 7, PLANKS: 8, EMPTY: 9, GEAR: 10,
+    GLASS: 11, STAND: 12, NOTE: 13, STEAM: 14, BROTH: 15, COT: 16, SPLIT: 17 };      // 牆上的鏡子、小桌和本子、門邊的紙條、冒著熱氣的鍋、打開的鍋、掀開的被子、斷掉的床板
   var ACT = { STRIKE: 1, KNOCK: 2, SHOVE: 3 };
   // 結尾過場的選項：每個人各用自己的（存在瀏覽器的設定 ending，大廳和設定視窗都改得到；進場後送給伺服器）。第一個是預設；tips = 選了那一個才多顯示的一句
   var CLOSING = {

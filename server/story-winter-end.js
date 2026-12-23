@@ -94,8 +94,8 @@ module.exports = kit => {
     if (mild) at(s, 'shield', [SEATS.shield[0], BENCH, -90, P.SIT]);
     const x = L.x / T, down = mild ? [] : L.sy.bodies;
     s.look('shield', -90);
-    s.scene('bowl', 4, 'hollow');
-    s.set('lead', { stage: mild ? 1 : 3, light: mild ? 'evening' : 'storm', hush: !mild, faces: ['mess'], bodies: down, marks: [] });
+    s.scene('bowl', 6, 'hollow');
+    s.set('lead', { stage: mild ? 1 : 5, light: mild ? 'evening' : 'storm', hush: !mild, faces: ['mess'], bodies: down, marks: [] });
     s.set('mate', { hush: false, bodies: [], marks: [], faces: null, note: '等盾衛決定…' });
     s.mark(null, 'soup', MARK.BOWL, x, BOWL); s.mark(null, 'gear', MARK.GEAR, 58.7, 18.75, 24);
     s.camera(null, x, LOW);
@@ -206,7 +206,7 @@ module.exports = kit => {
   // ------------------------------------------------------------------ 一個人走出去
   function* alone(s, x) {
     s.settle(); clear(s); doors(s, ROOMS);
-    s.scene('bowl', 4, 'hollow');
+    s.scene('bowl', 6, 'hollow');
     s.set('lead', { hush: true, faces: null, bodies: [] }); s.set('mate', { note: '' });
     s.look('shield', -90);
     yield 2.3;

@@ -13,7 +13,8 @@
  *   sync(sy)                         收到新的一份（net.js）
  *   event(e)                         事件 'sy'（game.js 的 onEvent）
  *   gate(bits) / frozen() / speed()  按鍵過濾、現在能不能動、移動速度倍率（net.js 的移動預測，規則和 server/story.js 的 gate、moveMult 一樣）
- *   use() / back() / board()         F、Esc、Tab；number(第幾個) 數字鍵 = 選一個
+ *   next() / click()                 空白鍵或 Enter、滑鼠左鍵：台詞往下、翻頁、放下文件
+ *   use() / back() / board()         F（只用來和人、東西互動）、Esc、Tab；number(第幾個) 數字鍵 = 選一個
  *   posed(id)                        這個人現在的姿勢（render.js 畫玩家自己的角色時用：坐著、蹲著的時候武器不拿在手上）
  *   update(dt, now, 自己, 所有人, 鏡頭)、camera(自己)、look()、prompt()
  *   actor(g, e, v, now, 畫武器)、legs(…)、hands(…)、ground(…)、over(…)、overlay(…)；ear() 耳朵在哪裡（鏡頭跟著別人的時候跟著他）
@@ -53,7 +54,7 @@
   var saved = { seats: 1, code: '', at: '', got: {} };
   (function () { try { var o = JSON.parse(window.localStorage.getItem(KEY) || 'null'); if (o && typeof o === 'object') { saved.seats = o.seats === 2 ? 2 : 1; saved.code = String(o.code || '').slice(0, 12); saved.at = String(o.at || ''); saved.got = o.got && typeof o.got === 'object' ? o.got : {}; } } catch (e) { /* 讀不到就從頭開始 */ } })();
   function store() { try { window.localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) { /* 存不了就算了 */ } }
-  function progress(id) { var g = saved.got[id]; if (!g || !Array.isArray(g.sc) || !Array.isArray(g.dc)) g = saved.got[id] = { sc: [], dc: [] }; return g; }
+  function progress(id) { var g = saved.got[id]; var rev = (DATA.get(id) || {}).rev || 1; if (!g || !Array.isArray(g.sc) || !Array.isArray(g.dc) || (g.rev || 1) !== rev) g = saved.got[id] = { rev: rev, sc: [], dc: [] }; return g; }
   // 到了哪一場、手上有哪些文件（只記先進來的那一位的：另一位是跟著他的進度走）
   function remember(s) {
     var st = PA.Net.story, id = st ? st.script : DATA.ORDER[0], S = DATA.get(id), g = progress(id), ch = false;
@@ -103,7 +104,7 @@
     el.card = mk('div', 'hidden', root); el.card.id = 'st-card';
 
     var stop = function (f) { return function (e) { e.preventDefault(); e.stopPropagation(); if (PA.Audio) PA.Audio.init(); f(e); }; };
-    el.tap.addEventListener('pointerdown', stop(function () { use(); }));
+    el.tap.addEventListener('pointerdown', stop(function () { next(); }));
     el.line.addEventListener('pointerdown', stop(function () { nextLine(); }));
     el.doc.addEventListener('pointerdown', stop(function () { nextPage(); }));
     el.bag.addEventListener('click', stop(function () { board(true); }));
@@ -113,14 +114,15 @@
   function handle() { return on && !!el; }
 
   // ---------------------------------------------------------------- 手寫：一個字一格，各自歪一點、高低差一點
-  function ink(node, text, k) {
-    var seed = hash(text), i, s = null;
+  // cut = 被劃掉的那幾個字
+  function ink(node, text, k, cut) {
+    var seed = hash(text), i, s = null, c0 = cut && cut.length < text.length ? text.indexOf(cut) : -1;
     node.textContent = ''; node.setAttribute('aria-label', text);
     for (i = 0; i < text.length; i++) {
       var c = text.charAt(i);
       if (c === '\n') { mk('br', '', node); s = null; continue; }
       if (s && STICKY.indexOf(c) >= 0) { s.textContent += c; continue; }
-      s = mk('i', 'ch', node, c); s.setAttribute('aria-hidden', 'true');
+      s = mk('i', c0 >= 0 && i >= c0 && i < c0 + cut.length ? 'ch cut' : 'ch', node, c); s.setAttribute('aria-hidden', 'true');
       s.style.transform = 'rotate(' + ((rnd(seed + i * 7) - 0.5) * 8 * k).toFixed(1) + 'deg) translateY(' + ((rnd(seed + i * 13 + 5) - 0.5) * 0.16 * k).toFixed(3) + 'em) scale(' + (1 + (rnd(seed + i * 5 + 9) - 0.5) * 0.12 * k).toFixed(3) + ')';
     }
   }
@@ -128,7 +130,7 @@
   // ================================================================ 角色面板：印刷的字、方正的格子
   function fillPanel(node, pn) {
     node.textContent = '';
-    var top = mk('div', 'top', node); mk('b', '', top, pn[0]); mk('span', '', top, '第 ' + pn[1] + ' 天');
+    var top = mk('div', 'top', node); mk('b', '', top, pn[0] || '\u00a0'); mk('span', '', top, '第 ' + pn[1] + ' 天');
     var hp = mk('div', 'hp', node); mk('span', '', hp, '生命'); var bar = mk('i', '', hp), fill = mk('u', '', bar), num = mk('b', '', hp);
     var a = null; if (pn[2] !== null) { a = mk('div', 'row', node); mk('span', '', a, '擊殺'); mk('b', '', a, pn[2]); }
     if (pn[3] !== null) { var b = mk('div', 'row', node); mk('span', '', b, '食用人數'); mk('b', '', b, String(pn[3])); }
@@ -216,7 +218,7 @@
     el.who.textContent = L[5] ? '' : L[1];
     if (!L[5]) face(el.face, c);
     el.said.textContent = ''; el.rest.textContent = L[4]; el.sr.textContent = (L[5] ? '' : L[1] + '：') + L[4];
-    el.more.textContent = L[5] === 2 ? '' : (touch() ? '▼' : 'F ▼');
+    el.more.textContent = L[5] === 2 ? '' : (touch() ? '▼' : '空白鍵 ▼');
   }
   // 說話的人：俯視的小圖，臉朝下
   function face(cv, c) {
@@ -272,16 +274,23 @@
   // ================================================================ 文件：每一種紙長得不一樣，字都是手寫的
   function openDoc(d, mine) { doc = d; own = !!mine; page = 0; drawDoc(); show(el.doc, true); play('paper', undefined, undefined, 1); }
   function closeDoc() { doc = null; own = false; show(el.doc, false); }
+  // 潦草的本子：有幾個字寫壞了、整團塗掉
+  function blots(node, text) {
+    var seed = hash(text), kids = node.childNodes, n = 1 + Math.floor(rnd(seed) * 2.4);
+    for (var i = 0; i < n; i++) { var b = document.createElement('i'), at = kids[Math.floor(rnd(seed + i * 31 + 3) * (kids.length - 2)) + 1]; b.className = 'blot'; b.setAttribute('aria-hidden', 'true'); b.style.width = (1 + rnd(seed + i * 17) * 1.4).toFixed(2) + 'em'; node.insertBefore(b, at || null); }
+  }
   function drawDoc() {
     var pg = doc[3][page], n = doc[3].length, st = typeof pg === 'string' ? doc[2] : pg[0], tx = typeof pg === 'string' ? pg : pg[1];
     el.doc.textContent = '';
     var p = mk('div', 'pp ' + st, el.doc), b;
     if (typeof pg !== 'string' && pg[2]) { mk('div', 'print', p, tx); tx = pg[2]; }      // 上面是印的，下面是有人用手寫的
-    b = mk('div', 'w', p); ink(b, tx, st === 'carving' ? 0.8 : 1);
+    b = mk('div', 'w', p); ink(b, tx, st === 'carving' ? 0.8 : (st === 'report' ? 0.12 : (st === 'journal' ? 1.5 : 1)), pg[4]);
+    if (st === 'journal') blots(b, tx);
+    if (typeof pg !== 'string' && pg[3]) mk('div', 'corner', p, pg[3]);
     if (st === 'back') { var prev = doc[3][page - 1]; if (typeof prev === 'string') { var gh = mk('div', 'ghost', p, prev); gh.setAttribute('aria-hidden', 'true'); } }      // 紙背透過來的字
     var c = mk('div', 'cap', el.doc); mk('b', '', c, doc[1]);
     if (n > 1) mk('span', '', c, (page + 1) + '／' + n);
-    mk('em', '', c, (touch() ? '點一下' : 'F') + '　' + (page < n - 1 ? '翻頁' : (doc[2] === 'carving' ? '走開' : '放下')));
+    mk('em', '', c, (touch() ? '點一下' : '空白鍵') + '　' + (page < n - 1 ? '翻頁' : (doc[2] === 'carving' ? '走開' : '放下')));
   }
   function nextPage() {
     if (!doc) return;
@@ -291,11 +300,11 @@
   }
   function setDoc(d) {
     if (own && !d && sy.bg && sy.bg[0] >= 1) closeDoc();      // 換場了：自己翻出來看的那一份收起來
-    if (d) { if (own || !doc || doc[0] !== d[0]) openDoc(d, false); } else if (doc && !own) closeDoc();
+    if (d) { if (own || !doc || doc[0] !== d[0] || (doc !== d && JSON.stringify(doc[3]) !== JSON.stringify(d[3]))) openDoc(d, false); } else if (doc && !own) closeDoc();
   }
   // 找到的文件：Tab（觸控點左邊的小紙疊）翻出來再看
   function setBag(dl) {
-    var sig = dl.map(function (d) { return d[0]; }).join() + touch();
+    var sig = JSON.stringify(dl) + touch();
     if (sig === bagSig) return;
     bagSig = sig; show(el.bag, dl.length > 0); if (!dl.length) openList(false);
     el.bag.textContent = '文件 ' + dl.length + (touch() ? '' : '　Tab');
@@ -331,7 +340,8 @@
       mk('h3', '', b, '等另一位玩家'); mk('p', '', b, s.wt[0] ? '暗號「' + s.wt[0] + '」。請對方選一樣的劇本、選兩個人、填一樣的暗號。' : '沒有填暗號：會和下一位也選兩個人的玩家一起。');
       btn('不等了，一個人開始', function () { PA.Net.sendStory(['alone']); }); btn('回到大廳', leaveNow, true);
     } else {
-      mk('h3', '', b, k === 'done' ? s.nd[1] : (k === 'left' ? '另一位玩家離開了' : '演到一半出了問題')); if (k !== 'done' || s.nd[2]) mk('p', '', b, k === 'done' ? s.nd[2] : '先回到大廳吧，可以從剛才那一場接著玩。');
+      var told2 = k === 'done' || k === 'more';
+      mk('h3', '', b, told2 ? s.nd[1] : (k === 'left' ? '另一位玩家離開了' : '演到一半出了問題')); if (!told2 || s.nd[2]) mk('p', '', b, told2 ? s.nd[2] : '先回到大廳吧，可以從剛才那一場接著玩。');
       btn('回到大廳', leaveNow);
     }
   }
@@ -359,7 +369,7 @@
   // 最後一場：趁著畫面是黑的，把等一下會直接切過去的地圖、收尾的圖先一點一點畫好
   function prepare() {
     if (!last) return;
-    if (ready < 2 && dark > 0.98 && PA.Frontier) { PA.Frontier.layer(PA.MAP, ready ? 1 : 4); ready++; } else if (PA.Vista) PA.Vista.warm(3);
+    if (ready < 2 && dark > 0.98 && PA.Frontier) { PA.Frontier.layer(PA.MAP, ready ? 1 : 6); ready++; } else if (PA.Vista) PA.Vista.warm(3);
   }
   // 結尾過場的設定：改了就告訴伺服器（斷線的時候改的，連回來再送）
   function tell() { var v = PA.Settings.data.ending; if (sy && v !== told) { told = v; PA.Net.sendStory(['ending', v]); } }
@@ -374,7 +384,7 @@
     (s.nm || NONE).forEach(function (q) { called[q[0]] = q[1]; });
     items = {}; light = {}; (s.it || NONE).forEach(function (q) { items[q[0]] = q[1]; }); (s.nf || NONE).forEach(function (n) { light[n] = 1; });
     var F = PA.Frontier;
-    if (F) { F.setStage(s.sg); F.setFaces(s.fc); if (s.lt !== lit) { F.setLight(s.lt, first || s.sg !== stageNow || (dark > 0.98 && darkTo === 1) ? 0 : 2.6); lit = s.lt; } stageNow = s.sg; }      // 連地圖的階段一起換：直接切過去
+    if (F) { F.setStage(s.sg); F.setFaces(s.fc); F.setOut(s.lo); F.setFeet(s.ft); if (s.lt !== lit) { F.setLight(s.lt, first || s.sg !== stageNow || (dark > 0.98 && darkTo === 1) ? 0 : 2.6); lit = s.lt; } stageNow = s.sg; }      // 連地圖的階段一起換：直接切過去
     setBlack(s.bg || [0, 0, '', '']);
     setPanel(s.pn || null); setKills(s.kl); setTask(s.tk || null); setLine(s.ln || null); setPick(s.op); setDoc(s.dc || null); setBag(s.dl || NONE); setCard(s); setPicture(s.vs);
     if (!s.wk) work = null; else if (!work || work.key !== s.wk[1]) work = { key: s.wk[1], t0: nowT, sec: s.wk[0] };
@@ -386,7 +396,7 @@
     setKeys(s);
     show(el.tap, still() && !s.nd && !s.wt);
     if (first) { snapN = 3; first = false; }
-    var S = DATA.get(PA.Net.story ? PA.Net.story.script : DATA.ORDER[0]), q = S && S.scenes[S.scenes.length - 1]; last = !!q && q.id === s.sc;
+    var S = DATA.get(PA.Net.story ? PA.Net.story.script : DATA.ORDER[0]), last = !!S && S.finale === s.sc;
     remember(s); tell();
   }
   function still() { return !!sy && !!(sy.lk || sy.wk || sy.dc || sy.nd || sy.wt); }
@@ -404,7 +414,7 @@
     else if (k === 'puff' && PA.Frontier) PA.Frontier.puff(e[3], e[4]);
     else if (k === 'flare' && PA.Frontier) PA.Frontier.flare(e[3], e[4]);
     else if (k === 'splinter' && PA.Frontier) PA.Frontier.splinter(e[3], e[4], e[5]);
-    else if (k === 'trail' && PA.Frontier) PA.Frontier.trail(e[3]);
+    else if (k === 'trail' && PA.Frontier) PA.Frontier.trail(e[3], e[4]);
     else if (k === 'act') acts[e[3]] = { kind: e[4], t0: nowT, sec: e[5] || 0.4, cut: 0 };
     else if (k === 'fall') falls.push({ c: e[3], x: e[4], y: e[5], a: e[6], t0: nowT });
     else if (k === 'grow') { var q = entOf(e[3]); if (q && PA.FX) { PA.FX.hungerUp(q.x, q.y, e[4]); play('growl', q.x, q.y, e[4], 0.8); } }
@@ -446,12 +456,19 @@
   }
   function use() {
     if (!handle() || !sy) return;
+    if (listOpen() || doc || sy.nd || sy.wt || sy.wk) return;
+    PA.Net.use();
+  }
+  // 空白鍵、Enter、點畫面：手上有文件就翻頁，沒有就讓台詞往下
+  function next() {
+    if (!handle() || !sy) return;
     if (listOpen()) { openList(false); return; }
     if (doc) { nextPage(); return; }
     if (sy.nd || sy.wt || sy.wk) return;
-    if (line && (sy.lk || !near())) { nextLine(); return; }
-    PA.Net.use();
+    if (line) nextLine();
   }
+  // 滑鼠左鍵點在場上：要用左鍵出手的時候不算
+  function click() { if (sy && !((sy.al || 0) & IN.FIRE)) next(); }
   // Esc：先關掉自己翻出來的東西，沒有就開設定
   function back() {
     if (handle() && listOpen()) openList(false); else if (own) closeDoc(); else PA.HUD.toggleSettings();
@@ -531,10 +548,13 @@
     if (!A || !A.ambient || document.hidden) return;
     if (pic) { A.ambient({ wind: 0.7 * PA.Vista.at(pic.kind, now - pic.t0).wind, fire: 0, crowd: 0 }); return; }
     var ex = eyeO.x, ey = eyeO.y, t = tileAt(ex, ey), indoor = t === '_' || t === 'c' || t === 'h', fire = 0, lamps = PA.MAP.lamps || NONE;
-    for (i = 0; i < lamps.length; i++) { var l = lamps[i]; if (l.till < (sy.sg || 1) || !(l.r > 60)) continue; fire = Math.max(fire, 1 - Math.hypot(l.x - ex, l.y - ey) / 130); }
+    for (i = 0; i < lamps.length; i++) { var l = lamps[i]; if (!(l.r > 60) || PA.Frontier.isOut(i)) continue; fire = Math.max(fire, 1 - Math.hypot(l.x - ex, l.y - ey) / 130); }
     var crowd = 0; for (i = 0; i < EN.length; i++) { e = EN[i]; if (talks(e)) crowd += Math.max(0, 1 - Math.hypot(e.x - ex, e.y - ey) / 170); }
-    A.ambient({ wind: (indoor ? 0.1 : 0.34) * k * (sy.sc === 'wake' || sy.sc === 'night' ? 1.3 : (GUST[sy.lt] || 1)), fire: Math.max(0, fire) * 0.3 * k, crowd: Math.min(1, crowd / 7) * 0.5 * k });
+    crowd *= CROWD[stageNow] === undefined ? 1 : CROWD[stageNow];
+    A.ambient({ wind: (indoor ? 0.1 : 0.34) * k * (sy.lt === 'wake' || sy.lt === 'night' ? 1.3 : (GUST[sy.lt] || 1)), fire: Math.max(0, fire) * 0.3 * k, crowd: Math.min(1, crowd / 7) * 0.5 * k });
+    gasp(now);
     if (dark > 0.5) return;
+    chore(now, ex, ey);
     if (crowd > 1.4 && now > muT) {                          // 聽不清楚的閒話
       muT = now + 0.5 + Math.random() * 2.4 / Math.min(2, crowd / 3);
       var c = EN.filter(talks), w = c[(Math.random() * c.length) | 0]; if (w) play('mutter', w.x, w.y, 0.8 + rnd(w.id * 7) * 0.5, 0.5);
@@ -546,6 +566,24 @@
       g.d += d; if (g.d < ST) continue; g.d = 0;
       t = tileAt(e.x, e.y); play('step', e.me ? undefined : e.x, e.me ? undefined : e.y, t === 's' || t === 'h' ? 0 : (t === '_' ? 1 : 2), e.me ? 0.5 : 0.4);
     }
+  }
+  // 有人在做事的聲音（鏟雪、劈柴、鍋子）：一個階段比一個階段少；聽得到的人聲也是
+  var CROWD = [1, 1, 0.55, 0.3, 0, 0, 1], CHORES = [[POSE.SHOVEL, 'shovel', 1, 2.6], [POSE.HIT, 'wood', 2, 2.2], [POSE.STIR, 'clink', 2, 1.7]], choreT = [0, 0, 0];
+  function chore(now, ex, ey) {
+    for (var n = 0; n < CHORES.length; n++) {
+      var c = CHORES[n], b = null, bd = 260; if (stageNow > c[2] || now < choreT[n]) continue;
+      for (var i = 0; i < EN.length; i++) { var e = EN[i], d = Math.hypot(e.x - ex, e.y - ey); if (e.alive && !e.me && poses[e.id] === c[0] && d < bd) { b = e; bd = d; } }
+      if (b) { choreT[n] = now + c[3] * (0.8 + Math.random() * 0.9); play(c[1], b.x, b.y, undefined, 0.5); }
+    }
+  }
+  // 自己的呼吸：伺服器說多重（sy.br）；偶爾在後面多一聲
+  var gaspT = 0, lagT = 0;
+  function gasp(now) {
+    var q = sy.br; if (!q || dark > 0.98 && sy.nd) return;
+    if (lagT && now > lagT) { lagT = 0; play('gasp', undefined, undefined, q[0], 0.55); }
+    if (now < gaspT) return;
+    if (gaspT && now - gaspT < 2) { play('gasp', undefined, undefined, q[0]); if (q[1] && Math.random() < 0.14) lagT = now + 0.75 + Math.random() * 0.2; }
+    gaspT = now + 3.9 - q[0] * 0.28 + Math.random() * 0.3;
   }
   // 天冷：在外面的人嘴邊不時一口白氣
   function breathing(dt, now) {
@@ -569,7 +607,7 @@
   // 觸控的情境按鈕要寫什麼（沒有就 null）
   function prompt() {
     if (!on || !sy) return null;
-    if (sy.as && !line) return { text: sy.as[0] };
+    if (sy.as) return line ? null : { text: sy.as[0] };
     var n = near(); return n ? { text: n.text || 'F' } : null;
   }
 
@@ -581,7 +619,7 @@
     var col = G.pick({ pose: pose, moving: v.moving, walk: v.walk, now: now, id: e.id, act: act }), white = ht >= 0 && ht < 0.08, f = sh.at(dir, col, white);
     if (a && a.kind !== DATA.ACT.STRIKE) { k = lunge(a, now); ox = Math.round(Math.cos(e.aim) * k); oy = Math.round(Math.sin(e.aim) * k); }
     if (ht >= 0 && ht < 0.14) { k = (1 - ht / 0.14) * (1.6 + (v.hurtPow || 1) * 0.9); ox = Math.round(Math.cos(v.hurtDir) * k); oy = Math.round(Math.sin(v.hurtDir) * k); }
-    if (pose !== POSE.LIE) { g.fillStyle = 'rgba(10,8,16,0.36)'; g.fillRect(x - 6, y + 4, 13, 4); g.fillRect(x - 5, y + 8, 11, 1); }
+    if (pose !== POSE.LIE && !(sy && sy.ns && light[e.id])) { g.fillStyle = 'rgba(10,8,16,0.36)'; g.fillRect(x - 6, y + 4, 13, 4); g.fillRect(x - 5, y + 8, 11, 1); }
     var behind = Math.sin(e.aim) < -0.35;
     if (armed && behind) weapon(x + ox, y + oy);
     g.drawImage(sh.img, f.x, f.y, sh.cell, sh.cell, x - sh.half + ox, y - sh.half + oy, sh.cell, sh.cell);
@@ -756,7 +794,7 @@
     get on() { return on; }, get sy() { return sy; }, get line() { return line; }, get doc() { return doc; }, get dark() { return dark; },
     enter: enter, leave: leave, sync: sync, event: event, gate: gate, frozen: frozen, speed: speed,
     ear: function () { return on && sy && sy.cm && sy.cm.length === 1 ? eyeO : ME; }, get pick() { return pick; }, get picture() { return pic; },
-    use: use, back: back, board: board, number: number, update: update, camera: camera, look: look, prompt: prompt,
+    use: use, next: next, click: click, back: back, board: board, number: number, update: update, camera: camera, look: look, prompt: prompt,
     armed: function () { return !!(sy && sy.ar && (sy.al || 0) & (IN.FIRE | IN.ALT)) && !still(); }, allows: function (bit) { return !!(sy && (sy.al || 0) & bit); },
     target: function (e) { return !!CH.at(e.ch || 0).look.foe && !PA.Frontier.covered(e.x, e.y); },      // 觸控的自動瞄準可以對準誰
     actor: actor, posed: posed, nudge: nudge, legs: legs, hands: hands, ground: ground, over: over, overlay: overlay,
