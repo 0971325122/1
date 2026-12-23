@@ -1258,24 +1258,39 @@ function runStory(touch) {
     const p = hidden('st-panel') ? '' : P.text('st-panel').replace(/\d+／\d+/, ''); if (p && panels[panels.length - 1] !== p) panels.push(p);
     if (S.doc && docs[docs.length - 1] !== P.text('st-doc')) docs.push(P.text('st-doc'));
   };
+  // 場上看得到、打得到的對手裡最近的一個；動手：電腦用滑鼠瞄準、按著左鍵走過去，觸控直接站到旁邊結算（觸控的攻擊鈕另外測）
+  const rival = () => {
+    if (!S.allows(IN.FIRE)) return null;
+    const st = P.room().story, m = P.me(), e = ent(); let best = null, bd = Infinity;
+    for (const a of st.actors.values()) { if (!a.foe || !a.p.alive || !st.visible(m, a.p)) continue; const q = Net.entities(0).find((z) => z.id === a.p.id); if (!q || !e) continue; const d = Math.hypot(q.x - e.x, q.y - e.y); if (d < bd) { bd = d; best = q; } }
+    return best;
+  };
+  let holding = false; const trigger = (on) => { if (on !== holding) { holding = on; if (on) P.mouseDown(0); else P.mouseUp(0); } };
+  const strike = (q) => {
+    const e = ent(), r = P.room(), v = r.byId.get(q.id);
+    if (touch) { if (n % 20 === 0) { P.dbg({ cmd: 'story', put: [q.x / 16 + 1.2, q.y / 16] }); if (v && v.alive) r.damage(v, P.me(), 40, { kind: 'melee', w: 0, dir: 0, kb: 0, stun: 0, x: v.x, y: v.y, nocrit: true }); } return; }
+    aim(q); trigger(true); if (Math.hypot(q.x - e.x, q.y - e.y) > 34) walk(q.x, q.y); else put([]);
+  };
   // 照任務、箭頭、提示往前走，直到 stop() 成立
   const play = (stop, max, each) => {
     for (let i = 0; i < max; i++) {
-      if (stop()) { put([]); return i; }
-      const s = S.sy, e = ent(); if (each) each();
+      if (stop()) { put([]); trigger(false); return i; }
+      const s = S.sy, e = ent(); if (each && each()) continue;      // each 回傳 true = 這一幀它自己走完了
+      const q0 = s && e && !s.lk && !s.dc && !s.wk && s.sc !== 'wake' ? rival() : null; if (q0) { strike(q0); tickOne(); continue; } trigger(false);
       if (!s || !e || s.nd) { tickOne(); if (s && s.nd) return i; continue; }
       if (s.dc || (s.ln && s.lk) || s.as) { put([]); if (n % 14 === 0) { F(); n++; } tickOne(); continue; }
       if (s.lk || s.wk) { put([]); tickOne(); continue; }
-      const again = (q) => q[4] === '添柴' || q[4] === '搬柴', pr = (s.pr || []).filter((q) => q[2] !== null && q[0] !== 'ledger' && q[0] !== 'carving' && (again(q) || !done[q[0]]));
+      const again = (q) => q[4] === '添柴' || q[4] === '搬柴', pr = (s.pr || []).filter((q) => q[2] !== null && ['ledger', 'carving', 'ashes', 'journal'].indexOf(q[0]) < 0 && (s.sc === 'night' || (q[0] !== 'desk' && q[0] !== 'drawer')) && (again(q) || !(done[q[0]] > n - 90)));
       const hit = pr.find((q) => Math.hypot(q[1] - e.x, q[2] - e.y) <= q[3] - 4);
-      if (hit) { put([]); if (n % 10 === 0) { F(); n++; done[hit[0]] = 1; } tickOne(); continue; }
+      if (hit) { put([]); if (n % 10 === 0) { F(); n++; done[hit[0]] = n; } tickOne(); continue; }
       let to = null, bd = Infinity; for (const q of pr) { const d = Math.hypot(q[1] - e.x, q[2] - e.y); if (d < bd) { bd = d; to = [q[1], q[2]]; } }
       if (!to && s.go && s.go.length) { const q = s.go[0], w = q.length === 1 ? Net.entities(0).find((z) => z.id === q[0]) : null; to = w ? [w.x, w.y] : q; if (Math.hypot(to[0] - e.x, to[1] - e.y) < 24) to = null; }
       if (touch && to) { P.dbg({ cmd: 'story', put: [to[0] / 16, to[1] / 16 + 0.7] }); put([]); } else if (to) walk(to[0], to[1]); else put([]);
       tickOne();
     }
-    put([]); return -1;
+    put([]); trigger(false); return -1;
   };
+  const plain = (t) => t.replace(/\s/g, ''), panelOk = (t, w) => t.indexOf(w[0]) >= 0 && new RegExp('第' + w[1] + '天').test(plain(t)) && (w[2] === null || plain(t).indexOf(plain(w[2])) >= 0) && (w[3] === null || plain(t).indexOf('食用人數' + w[3]) >= 0);
   const foe = () => { const b = P.room().story.body('foe'); return b && b.alive ? Net.entities(0).find((e) => e.id === b.id) : null; };
   const aim = (e) => { const d = PA.Game.debug(); P.mouseMove((e.x - d.cam.x) * d.scale, (e.y - d.cam.y) * d.scale); };
   if (!touch) {
@@ -1300,13 +1315,15 @@ function runStory(touch) {
     check('第一天的面板從頭到尾沒有變', panels.length === 1, J(panels));
     // 最後一場：照指示做
     P.mouseMove(700, 360); aim(foe()); P.mouseDown(2); for (let i = 0; i < 60; i++) tickOne(); const two = tasks[tasks.length - 1]; P.mouseUp(2);
-    const go = play(() => S.allows(IN.FIRE), 900, () => { const f = foe(); if (f) aim(f); const e = ent(); if (f && e) walk(f.x, f.y); tickOne(); });
-    const three = P.text('st-task');
+    const go = play(() => S.allows(IN.FIRE), 900, () => { const f = foe(); if (f) aim(f); const e = ent(); if (f && e) walk(f.x, f.y); tickOne(); return true; });
+    for (let i = 0; i < 3; i++) tickOne(); const three = P.text('st-task');
     P.mouseDown(0); let g = 0; while (!S.sy.hu && g++ < 1500) { const f = foe(); if (f) { aim(f); const e = ent(); if (Math.hypot(f.x - e.x, f.y - e.y) > 24) walk(f.x, f.y); else put([]); } tickOne(); } P.mouseUp(0); put([]);
-    compare('最後一場：指示一條一條出現（寫著要按哪個鍵），舉盾、走近、攻擊都有反應', () => go >= 0 && !!S.sy.hu && WANT.steps.slice(0, 3).every((w) => three.indexOf(w) >= 0) && two.indexOf(WANT.steps[1]) >= 0 && errors.length === errs0, () => err() || J([two, three, g]));
-    const quiet = P.sounds.n, k2 = play(() => !!S.sy.nd, 60 * 40);
-    for (let i = 0; i < 60; i++) tickOne();
-    compare('安靜下來之後一個聲音都沒有；面板照對照表換', () => k2 >= 0 && P.sounds.n === quiet && panels.length === 3 && WANT.panel.lead.slice(1).every((w, i) => { const t = panels[i + 1]; return t.indexOf(w[0]) >= 0 && t.replace(/\s/g, '').indexOf(w[2].replace(/\s/g, '')) >= 0 && new RegExp('第\\s*' + w[1] + '\\s*天').test(t) && t.replace(/\s/g, '').indexOf('食用人數' + w[3]) >= 0; }) && errors.length === errs0, () => err() || J([P.sounds.n - quiet, panels.slice(1)]));
+    compare('最後一場：指示一條一條出現（寫著要按哪個鍵），舉盾、走近、攻擊都有反應', () => go >= 0 && !!S.sy.hu && WANT.steps.slice(0, 3).every((w) => three.indexOf(w) >= 0) && two.indexOf(WANT.steps[1]) >= 0 && errors.length === errs0, () => err() || J([two, three, go, g]));
+    const quiet = P.sounds.n, k2 = play(() => S.sy.sc === 'day2', 60 * 40), after = P.sounds.n - quiet;
+    compare('安靜下來之後一個聲音都沒有；面板照對照表換', () => k2 >= 0 && after === 0 && panels.length === 3 && panels.every((t, i) => panelOk(t, WANT.panel.lead[i])) && errors.length === errs0, () => err() || J([after, panels.slice(1)]));
+    const at = seenLines.length, k3 = play(() => !!S.sy.nd, 60 * 900); for (let i = 0; i < 60; i++) tickOne();
+    check('第二天起：照任務、箭頭一路走到最後的卡片，沒有出錯', k3 >= 0 && errors.length === errs0, err() || (k3 < 0 ? '卡在 ' + S.sy.sc + ' ' + P.text('st-task') : (frames / 60).toFixed(0) + ' 秒'));
+    compare('第二天起的面板和對白：順序、字都和對照表一樣', () => panels.length === WANT.panel.lead.length && panels.every((t, i) => panelOk(t, WANT.panel.lead[i])) && seenLines.length === WANT.lines.lead.length && WANT.lines.lead.every((id, i) => seenLines[i][1].indexOf(typeof TX[id] === 'string' ? TX[id] : TX[id].text) >= 0), () => J([panels.slice(3), seenLines.slice(at).map((l) => l[1])]).slice(0, 900));
   } else {
     const k = play(() => S.sy.sc === 'wake' && !!S.sy.al, 60 * 200);
     check('觸控：用點的走過晚飯和深夜（點畫面往下、喝湯、翻病歷、右下角的按鈕）', k > 0 && docs.length >= 5 && seenLines.length === 6 && errors.length === errs0, err() || J([k, S.sy.sc, docs.length, seenLines.length]));
@@ -1314,8 +1331,8 @@ function runStory(touch) {
     const r = P.room(), v = r.story.body('foe'); P.dbg({ cmd: 'story', put: [v.x / 16 - 1.2, v.y / 16] });
     const m = P.me(); for (let i = 0; i < 90; i++) { m.bits = IN.ALT; m.blocking = true; tickOne(); }
     for (let i = 0; i < 900 && !S.sy.hu; i++) { if (S.allows(IN.FIRE) && v.alive) r.damage(v, m, 40, { kind: 'melee', w: 0, dir: 0, kb: 0, stun: 0, x: v.x, y: v.y, nocrit: true }); else if (i % 30 === 0 && v.alive) P.dbg({ cmd: 'story', put: [v.x / 16 - 0.9, v.y / 16] }); m.blocking = !S.allows(IN.FIRE); tickOne(); }
-    const k2 = play(() => !!S.sy.nd, 60 * 40); for (let i = 0; i < 60; i++) tickOne();
-    check('觸控：走得到最後的卡片', k2 >= 0 && S.sy.nd && S.sy.nd[0] === 'done' && errors.length === errs0, err() || J([!!S.sy.hu, S.sy.nd]));
+    const k2 = play(() => !!S.sy.nd, 60 * 900); for (let i = 0; i < 60; i++) tickOne();
+    check('觸控：第二天起也走得到最後的卡片', k2 >= 0 && S.sy.nd && S.sy.nd[0] === 'done' && errors.length === errs0, err() || J([!!S.sy.hu, S.sy.nd]));
   }
   check(tag + '：最後的卡片有「回到大廳」；進度記在這台裝置上', !hidden('st-card') && P.text('st-card').indexOf('長冬') >= 0 && S.progress('winter').sc.indexOf('wake') >= 0 && /winter/.test(P.win.localStorage.getItem('pa-story') || ''), P.text('st-card'));
   const avg = Math.round(sum / Math.max(1, frames));

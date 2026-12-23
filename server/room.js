@@ -232,6 +232,7 @@ class Room {
    */
   ally(a, b) {
     if (!a || !b || a === b) return false;
+    if (this.story) return this.story.ally(a, b);      // V0.13：劇本裡打得到誰由演出決定
     if (this.coop) return (a.zb === 1) === (b.zb === 1);
     if (a.zb !== 2 && b.zb !== 2 && !a.thrall && !b.thrall) return false;
     return this.teamOf(a) === this.teamOf(b);
@@ -244,6 +245,7 @@ class Room {
   // 留在場上的東西（寒氣、血霧、火、手榴彈、子彈…）記的是主人的編號：主人還在就照主人那一隊；主人離開了就當作玩家那一隊（喪屍不會留下這些東西）
   allyOwner(oid, osid, q) {
     const o = this.byId.get(oid), own = o && o.sid === osid ? o : null;
+    if (this.story) return !own || this.story.ally(own, q);      // V0.13
     if (this.coop) return (own ? own.zb === 1 : false) === (q.zb === 1);
     return own ? this.ally(own, q) : (q.zb === 2 && q.mo === oid && q.mos === osid);
   }
@@ -3600,7 +3602,7 @@ class Room {
 
   kill(v, a, o) {
     const now = this.time;
-    if (this.story && v.sa) { v.alive = false; v.hp = 0; v.respawnAt = Infinity; v.swing = null; v.moving = false; v.kvx = 0; v.kvy = 0; this.story.killed(v, a); return; }      // V0.13：演員倒下，之後怎麼演交給劇本
+    if (this.story) { v.alive = false; v.hp = 0; v.respawnAt = Infinity; v.swing = null; v.moving = false; v.kvx = 0; v.kvy = 0; this.story.killed(v, a); return; }      // V0.13：倒下之後怎麼演交給劇本（不記擊殺、不重生）
     if (v.zb === 2) { if (this.brood) this.brood.crumble(v, 1); else { v.alive = false; v.hp = 0; v.respawnAt = Infinity; } return; }    // 召喚物（V0.9.1）：崩散，不算擊殺、不留屍體
     if (a && a.zb === 2) { const ow = this.byId.get(a.mo); a = ow && ow.sid === a.mos ? ow : null; }       // 召喚物打死的：算主人的
     v.alive = false; v.hp = 0; v.deaths++; v.acc.deaths++;
@@ -4006,6 +4008,7 @@ class Room {
           rows.push(ps[i]);
         }
       }
+      if (this.story) rows = this.story.rows(p, rows);      // V0.13：這個人看不到的人不送
       const a = p.ammo[p.w], w = WEAPONS[p.w], ks = this.kOf(p), cs = this.cOf(p);
       const msg = {
         t: this.tick, p: rows, sp, m: mm, zw: zw || undefined, bo, bd: bdm,

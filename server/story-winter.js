@@ -6,13 +6,14 @@
  * 這個檔案裡寫死的句子只有白天的閒聊、路過聽到的話、任務紙條和按鍵提示。
  * 座標一律是「格」，方向是度數（0 = 右、90 = 下、180 = 左、-90 = 上）。
  *
- * 兩個人玩的時候，後進來的那一位在最後一場的那一段在 server/story-winter-two.js。
- * 要接後面的部分：在 shared/story.js 的 scenes 加一筆、在 SCENES 加一個同名的 generator，照順序就會接著演。
+ * 這個檔案是共用的小工具和第一天到醒來；第二天、第三天在 server/story-winter-day2.js、server/story-winter-day3.js。
+ * 兩個人玩的時候，後進來的那一位自己的那幾段在 server/story-winter-two.js。
+ * 要接後面的部分：在 shared/story.js 的 scenes 加一筆、在 SCENES 加一個同名的 generator、在 ORDER 加上去，照順序就會接著演。
  */
 const fs = require('fs');
 const path = require('path');
 const CFG = require('../shared/config.js');
-const { POSE: P, get: scriptOf } = require('../shared/story.js');
+const { POSE: P, ITEM, get: scriptOf } = require('../shared/story.js');
 const TX = require('./story-winter-text.js');
 
 const T = CFG.TILE, IN = CFG.IN;
@@ -28,8 +29,14 @@ const cast = {
   medic: { name: '軍醫', char: 'st_medic' },
   g1: { name: '守軍', char: 'st_guard1' }, g2: { name: '守軍', char: 'st_guard2' }, g3: { name: '守軍', char: 'st_guard3' }, g4: { name: '守軍', char: 'st_guard2' },
   g5: { name: '守軍', char: 'st_guard1' }, g6: { name: '守軍', char: 'st_guard3' }, g7: { name: '守軍', char: 'st_guard2' }, g8: { name: '守軍', char: 'st_guard1' },
-  foe: { name: '敵人', char: 'st_foe' }
+  foe: { name: '敵人', char: 'st_foe' },
+  sentry: { name: '哨兵', char: 'st_sentry', only: 'lead' }
 };
+// 翻牆進來的、從門裡衝出來的：一大群輪著用（三種樣子）；倒下之後過一會兒就不見
+const MOBS = [];
+for (let i = 0; i < 24; i++) { const k = 'mob' + i; MOBS.push(k); cast[k] = { name: '敵人', char: 'st_raider' + (i % 3 + 1), only: 'lead', melt: true }; }
+// 同一個人在先來的那一位眼裡站在別的地方時，用另外一位演員
+for (const k of ['commander', 'veteran', 'recruit', 'cook', 'medic', 'g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8']) cast['by:' + k] = { name: cast[k].name, char: cast[k].char, only: 'lead' };
 const roles = { lead: 'shield', mate: 'recruit' };         // 先進來的人演誰、後進來的人演誰
 const roleOf = { shield: 'lead', recruit: 'mate' };
 const GUARDS = ['g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8'];
@@ -41,7 +48,11 @@ const DOCS = {
   slip: ['slip', '帳本裡夾的紙條', 'slip', [TX.ledgerNote]],
   carving: ['carving', '西牆上的刻字', 'carving', [TX.carving]],
   records: ['records', '病歷', 'record', [TX.record0, TX.record1, TX.record2, TX.record3, ['back', TX.recordBack]]],
-  letter: ['letter', '沒寄出的信', 'letter', [TX.letterA]]
+  letter: ['letter', '沒寄出的信', 'letter', [TX.letterA]],
+  'letter:2': ['letter:2', '沒寄出的信', 'letter', [TX.letterB]],
+  burnt: ['burnt', '燒剩的信', 'burnt', [TX.burnt]],
+  legend: ['legend', '舊冊子', 'booklet', [['booklet', TX.legend, TX.legendNote]]],
+  journal: ['journal', '指揮官的日誌', 'journal', [TX.journal, TX.journalLast]]
 };
 
 // ------------------------------------------------------------------ 站位
@@ -103,7 +114,8 @@ function at(s, key, t) {
 }
 function place(s, table) { for (const k of Object.keys(table)) at(s, k, table[k]); }
 function clear(s, keep) { for (const k of s.actors.keys()) if (!keep || keep.indexOf(k) < 0) s.hide(k); }
-function doors(s, open) { for (const d of s.map.doors) s.door(d.id, open.indexOf(d.id) >= 0); }
+// 只有列出來的門開著；食堂門後堆的東西（block）平常沒有，shut 裡寫了才有
+function doors(s, open, shut) { for (const d of s.map.doors) s.door(d.id, d.id === 'block' ? !(shut && shut.indexOf('block') >= 0) : open.indexOf(d.id) >= 0); }
 // 演員走到定位，到了就擺好姿勢
 function* goTo(s, key, t, wait) {
   if (wait) yield wait;
@@ -129,8 +141,6 @@ function noDoc(s) { return eachOf(s, p => !p.sy.doc); }
 function beside(s, x, y, a, d) {
   return [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, 3.14].map(t => [x - Math.cos(a + t) * d, y - Math.sin(a + t) * d]).find(q => !s.map.circleBlocked(q[0], q[1], 5)) || null;
 }
-// 單機版沒有打包這個檔案（只有一個人，用不到）
-const two = fs.existsSync(path.join(__dirname, 'story-winter-two.js')) ? require('./story-winter-two.js')({ at, mate, GUARDS }) : null;
 // 換場：收掉每個人手上的事，畫面變暗之後才擺下一場
 function* cut(s, sec) {
   s.black(null, 1, sec || 0.9); s.hold();
@@ -507,9 +517,83 @@ const SCENES = {
   }
 };
 
+// ------------------------------------------------------------------ 第二天、第三天用的小工具
+// 還在的人（keep：先來的那位眼裡和別人一樣的那一份）說話：table[誰] = { a: [先來的找他說話時…], b: [後來的…] }，沒寫的就不能搭話
+function chatter(s, table) {
+  s.mem.said = s.mem.said || {};
+  for (const k of Object.keys(table)) {
+    s.prop('talk:' + k, {
+      at: k, r: 28, pri: 0, text: '說話',
+      show: p => { const a = s.actors.get(k), L = table[k][p.sy.role === 'lead' ? 'a' : 'b']; return !!L && !!a && a.p.alive && !a.talk && s.visible(p, a.p) && (!p.sy.chat || p.sy.chat.done) && !s.mem.quiet; },
+      use: p => {
+        const id = k + ':' + p.sy.role + ':' + s.world.scene, L = table[k][p.sy.role === 'lead' ? 'a' : 'b'], again = s.mem.said[id];
+        s.mem.said[id] = 1;
+        s.chat(p, k, again ? L.slice(-1) : L);
+      }
+    });
+  }
+}
+// 先來的那一位換成現在的樣子，直接設到吃了幾個（從選單接著玩的時候也用）
+function become(s, ate) {
+  const p = lead(s); if (!p) return;
+  if (p.chr.id !== 'wendigo') s.turn('shield', 'wendigo');
+  s.feed('shield', ate); p.regen = null; p.hp = p.maxHp;
+}
+function dist(p, x, y) { return p ? Math.hypot(p.x - x * T, p.y - y * T) : Infinity; }
+const isLead = p => p.sy.role === 'lead', isMate = p => p.sy.role === 'mate';
+// 在不在某一間（shared/pass.js 的 zone）、頭上是哪一間的屋頂（食堂和廚房是通的，算同一間；在外面 = ''）
+function inside(s, p, id) { const z = s.map.zones.find(q => q.id === id); return !!p && !!z && p.x >= z.x && p.x < z.x + z.w && p.y >= z.y && p.y < z.y + z.h; }
+function roofOf(s, p) { const z = s.map.zones.find(q => q.roof && inside(s, p, q.id)); return z ? (z.id === 'kitchen' ? 'mess' : z.id) : ''; }
+// 有沒有哪一位正看著他：換位置、收掉之前先問
+function seen(s, q) { const r = roofOf(s, q); return s.people().some(p => p !== q && s.visible(p, q) && s.close(p, q, 310) && !(p.sy.black && p.sy.black[0] >= 1) && (!r || roofOf(s, p) === r)); }
+// 演出要站到 (x, y)（格），另一位剛好擋在那裡：請他往旁邊讓一步
+function aside(s, x, y) {
+  const m = mate(s); if (!m || !s.close(m, { x: x * T, y: y * T }, 17)) return;
+  const q = beside(s, x * T, y * T, Math.atan2(y * T - m.y, x * T - m.x), 24);
+  if (q) s.run(s.slide('recruit', q[0] / T, q[1] / T, 0.3));
+}
+// 還站著嗎；給一串代號 = 還有幾個站著
+function up(s, k) { if (Array.isArray(k)) return k.reduce((n, q) => n + (up(s, q) ? 1 : 0), 0); const a = s.actors.get(k); return !!a && a.p.alive; }
+// 收掉一位演員：有人看著就讓他自己走到 (x, y)，走到了、或沒有人看著了才收
+function* quit(s, key, x, y) {
+  if (!up(s, key)) return;
+  const a = s.stand(key);
+  if (seen(s, a.p) && !roofOf(s, a.p)) { s.pose(key, 0); s.item(key, 0); s.go(key, x, y, 60); yield s.until(() => !a.path || !seen(s, a.p), 25); }
+  s.hide(key);
+}
+// 說出口的話：先來的那位，加上在旁邊、手上沒事的人（座標是格，d 是像素）
+function near(s, x, y, d) { return s.people().filter(p => isLead(p) || (dist(p, x, y) < d && !p.sy.line && !p.sy.doc && !p.sy.work && !(p.sy.chat && !p.sy.chat.done))); }
+// 面板上那兩個數字、和跟著它變的等級，直接設成這樣。這一次升到第幾級就回傳幾（沒有升 = 0）
+function tally(s, k, ate) {
+  Object.assign(s.mem, { k, ate });
+  s.panel('lead', '溫迪戈', s.mem.day, '守軍 ' + k, ate);
+  return s.feed('shield', ate);
+}
+// 要記的人倒下：兩個數字各加一，回復一點生命。look = 躺在地上的人在先來的那位眼裡是哪一位演員的樣子
+function reap(s, key, look, by) {
+  const p = s.actors.get(key).p, ang = by ? Math.atan2(p.y - by.y, p.x - by.x) : p.aim;
+  s.lay('lead', look, p.x, p.y, ang); s.lay('mate', key, p.x, p.y, ang); s.sfx(null, 'drop', p.x / T, p.y / T);
+  const wait = Math.max(0, (s.mem.reapAt || 0) + 0.45 - s.clock); s.mem.reapAt = s.clock + wait;      // 一下打倒兩個：數字一個一個跳
+  s.run((function* () {
+    if (wait) yield wait;
+    const L = lead(s), grown = tally(s, s.mem.k + 1, s.mem.ate + 1); if (!L) return;
+    s.mend('shield', L.maxHp * 0.35, 1.6);
+    if (grown) { yield 0.7; s.emit(null, 'grow', L.id, grown); }
+  })());
+}
+
+const kit = {
+  at, place, clear, doors, goTo, guide, lead, mate, eachOf, noDoc, beside, cut, readables, chatter, become, dist, isLead, isMate, inside, seen, aside, up, quit, near, tally, reap, two: null,
+  GUARDS, CREW, MOBS, SEATS, LINEUP, TALK, MURMUR, PILES, cast
+};
+// 單機版沒有打包這個檔案（只有一個人，用不到）
+const two = kit.two = fs.existsSync(path.join(__dirname, 'story-winter-two.js')) ? require('./story-winter-two.js')(kit) : null;
+Object.assign(SCENES, require('./story-winter-day2.js')(kit));
+
+const ORDER = ['morning', 'chores', 'patrol', 'supper', 'night', 'wake', 'day2', 'wall', 'watch', 'late'];
 function* main(s) {
   // 從選單接著玩：直接從那一場開始；白天的雜事接在早晨後面，不單獨列出來
-  const order = ['morning', 'chores', 'patrol', 'supper', 'night', 'wake'];
+  const order = ORDER;
   for (let i = Math.max(0, order.indexOf(s.at)); i < order.length; i++) yield* SCENES[order[i]](s);
   s.black(null, 1, 2.4); s.hold(); s.set(null, { hush: true });
   yield 3.4;
@@ -521,15 +605,19 @@ module.exports = {
   docIds: Object.keys(DOCS), doc: id => DOCS[id] || null,
   waitAt: [32.8, 18.2],
   // 每次從頭（或從某一場）開始之前
-  setup(s) { s.world.scene = 'wait'; s.mem = {}; s.clearProps(); clear(s); s.fresh(); s.set(null, { panel: null, end: null, tasks: null }); },
+  setup(s) {
+    s.world.scene = 'wait'; s.mem = {}; s.clearProps(); clear(s); s.fresh(); s.set(null, { panel: null, end: null, tasks: null, down: false });
+    for (const p of s.people()) { const c = cast[roles[p.sy.role]].char; if (p.chr.id !== c) s.turn(roles[p.sy.role], c); p.regen = null; p.hp = p.maxHp; if (!p.alive) { p.alive = true; p.respawnAt = 0; } }
+  },
   // 第二個人中途離開：演員從他站的地方接著演
   takeOver(s, p) {
     const x = p.x / T, y = p.y / T, a = p.aim, pose = p.sy.pose;
     p.sy = null;
     if (s.mem.act) return;                                  // 醒來之後的那一段不用補人
+    if (s.mem.take) { s.mem.take(x, y, a, pose); return; }  // 第二天起：那一場自己決定
     const n = s.actor('recruit', x, y); n.p.aim = n.want = a; s.pose('recruit', s.world.scene === 'supper' ? P.EAT : (s.world.scene === 'chores' ? 0 : pose));
     if (s.world.scene === 'night') s.hide('recruit');
   },
   // 名牌上的稱呼：照他演的是誰
-  nameFor(s, viewer, q) { return q.sy && q !== viewer ? cast[roles[q.sy.role]].name : null; }
+  nameFor(s, viewer, q) { return q.sy && q !== viewer && !(q.sy.looks && q.sy.looks[viewer.sy.role]) ? cast[roles[q.sy.role]].name : null; }
 };

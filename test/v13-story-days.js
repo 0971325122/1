@@ -1,0 +1,163 @@
+'use strict';
+/*
+ * PIXEL ARENA - 劇本模式（V0.13）的測試：第二天起
+ *
+ * 直接在這個行程裡開房間，用假玩家（test/story-player.js）去玩；第一天到醒來、連線、打包檔在 test/v13-story.js。
+ * 演到某一刻誰該看到什麼，只寫在本機的 docs/private/ 的對照表（不進 git），這個檔案不寫劇情；沒有那份資料的電腦會略過要比對的項目。
+ *
+ *   執行： npm run test:story2
+ */
+const fs = require('fs');
+const H = require('./harness.js');
+const { test, skip, group, assert, finish, CFG, IN } = H;
+const CH = require('../shared/characters.js');
+const { SCRIPTS } = require('../server/story.js');
+const TX = require('../server/story-winter-text.js');
+const TEXT = require('../tools/story-text.js');
+const { start, tick, until, wait } = require('./story-player.js');
+
+const T = CFG.TILE, TICK = CFG.TICK_RATE, J = JSON.stringify;
+const wantFile = TEXT.local('劇本-長冬-測試對照表.json'), ALL = wantFile && JSON.parse(fs.readFileSync(wantFile, 'utf8')), W = ALL && ALL.days;
+const testIf = (name, fn) => (W ? test(name, fn) : skip(name, '這台電腦沒有 docs/private/ 的資料'));
+const DEF = SCRIPTS.winter;
+const ended = v => v.sy && v.sy.nd;
+const pn = v => (v.sy && v.sy.pn ? v.sy.pn.slice(0, 4) : null), last = v => v.panels[v.panels.length - 1].pn.slice(0, 4);
+const same = (a, b) => J(a) === J(b);
+const say = k => (typeof TX[k] === 'string' ? TX[k] : TX[k].text);
+const LATER = DEF.scenes.slice(DEF.scenes.indexOf('day2'));
+// 直接玩到某一場、可以走動了
+function open(seats, at) { const g = start(seats, at); until(g, () => g.a.sy.sc === at && !g.a.sy.lk, 60, at + ' 開始'); return g; }
+const actor = (g, k) => g.st.actors.get(k);
+function goTo(g, v, x, y, sec) { until(g, () => Math.hypot(v.p.x - x, v.p.y - y) < 12, sec || 40, '走到 ' + [x, y].map(q => (q / T).toFixed(1)), () => { if (!v.sy.lk) v.go(x, y); }); }
+
+(async () => {
+  console.log('PIXEL ARENA 劇本模式測試（第二天起）');
+
+  // ================================================================== 每一場
+  group('每一場開始的樣子');
+  await testIf('從每一場直接開始：面板、升到第幾級、任務紙條照對照表；生命是滿的', () => {
+    for (const at of LATER) {
+      const w = W.scenes[at], g = start(1, at); assert(w, '對照表少了 ' + at);
+      until(g, () => g.a.sy.sc === at && g.a.sy.pn, 20, at);
+      assert(same(pn(g.a), w.panel), at + ' 的面板：' + J(pn(g.a)));
+      assert(g.a.p.chr.id === ALL.turnedInto && g.a.p.dk === w.panel[3] && g.a.p.hp === g.a.p.maxHp, at + '：' + [g.a.p.chr.id, g.a.p.dk, g.a.p.hp, g.a.p.maxHp]);
+      if (W.level[at] !== undefined) assert(g.a.p.hl === W.level[at], at + ' 第 ' + g.a.p.hl + ' 級');
+    }
+    return LATER.join('、');
+  });
+  await testIf('兩位玩家各看各的：對一位玩家不在場的演員，他收到的位置、名單、姿勢、手上的東西、說的話、動作、受傷裡都沒有', () => {
+    let n = 0; const ids = new Set();
+    for (const at of LATER) {
+      const g = start(2, at); g.a.skip = g.b.skip = true;
+      until(g, () => { const end = ended(g.a) && ended(g.b); return end; }, 900, at + ' 演完', () => {
+        const hid = []; for (const a of g.st.actors.values()) if (a.only === 'lead' && a.p.alive) { hid.push(a.p.id); ids.add(a.key); }
+        if (!hid.length || !g.b.sy) return;
+        const s = g.b.sy, out = [].concat(g.b.rows.map(r => r[0]), (g.b.ro || []).map(r => r[0]), (s.hd || []).map(r => r[0]), (s.it || []).map(r => r[0]), s.nf || [], s.ln ? [s.ln[3]] : [], (s.pr || []).filter(r => r[2] === null).map(r => r[1]));
+        for (const id of hid) assert(out.indexOf(id) < 0, at + '：另一位收到了 ' + g.st.world.scene + ' 的 ' + id); n++;
+      });
+      const only = new Set(Array.from(g.st.actors.values()).filter(a => (DEF.cast[a.key].only === 'lead')).map(a => a.p.id));
+      const bad = g.b.ev.find(e => ['act', 'bub', 'glyph', 'grow'].indexOf(e[2]) >= 0 && only.has(e[3])) || g.b.ev.find(e => e[2] === 'fall') || g.b.other.find(e => (e[0] === 'hit' && (only.has(e[1]) || only.has(e[2]))) || (e[0] === 'sw' && only.has(e[1])));
+      assert(!bad, at + '：另一位收到了事件 ' + J(bad));
+    }
+    for (const at of LATER) for (const k of W.scenes[at].extra || []) assert(ids.has(k), '沒有出現過 ' + k);
+    return ids.size + ' 個演員、檢查了 ' + n + ' 次';
+  });
+  await testIf('正式的對白：後進來的那位聽得到哪幾句，照對照表', () => {
+    const g = start(2, 'day2'); until(g, () => ended(g.a) && ended(g.b), 900, '演完');
+    const all = {}; for (const k of Object.keys(TX)) all[say(k)] = k;
+    const heard = Array.from(new Set(g.b.lines.map(l => all[l[4]]).filter(Boolean)));
+    const no = heard.filter(k => W.must.concat(W.may).indexOf(k) < 0); assert(!no.length, '不應該聽到：' + no);
+    for (const k of W.must) assert(heard.indexOf(k) >= 0, '沒聽到 ' + k);
+    return heard.length + ' 句';
+  });
+  await testIf('後進來的那位的面板：每一場都照對照表', () => {
+    const g = start(2, 'day2'), seen = {};
+    until(g, () => ended(g.a) && ended(g.b), 900, '演完', () => { if (g.b.sy && g.b.sy.pn) seen[g.b.sy.sc] = seen[g.b.sy.sc] || pn(g.b); });
+    for (const at of LATER) assert(same(seen[at], W.matePanel[at]), at + '：' + J(seen[at]));
+    return '';
+  });
+
+  // ================================================================== 第二天
+  group('第二天');
+  await testIf('早晨：兩位玩家各自看到哪些人，照對照表', () => {
+    const g = start(2, 'day2'); until(g, () => g.a.sy.sc === 'day2' && g.a.sy.bg[0] === 0, 20, '早晨'); wait(g, 0.5);
+    const see = v => Array.from(g.room.players.values()).filter(q => q.alive && g.st.visible(v.p, q));
+    assert(see(g.b).length === W.scenes.day2.alive, '另一位看到 ' + see(g.b).length + ' 個');
+    const more = see(g.a).filter(q => q.sa && !g.st.visible(g.b.p, q)).map(q => q.sa.key).sort();
+    assert(same(more, W.scenes.day2.extra.slice().sort()), '多出來的：' + more);
+    return see(g.b).length + ' 個、' + see(g.a).length + ' 個';
+  });
+  await testIf('任務紙條一張接一張；搭話的第一句照對照表；路上的人會讓開，走遠了再回來做事', () => {
+    const g = start(1, 'day2'), got = [];
+    until(g, () => ended(g.a), 900, '演完', () => { const k = g.a.sy && g.a.sy.tk ? g.a.sy.tk[0][0] : null; if (k && got.indexOf(k) < 0) got.push(k); });
+    assert(same(got.slice(0, W.tasks.length), W.tasks), J(got));
+    const h = open(1, 'day2'); h.a.idle = true; let n = 0;
+    for (const re of Object.keys(W.talk)) for (const k of W.talk[re]) {
+      const a = actor(h, k); if (!a || !a.p.alive) { if (!/^by:/.test(k)) assert(false, '沒有 ' + k); continue; }
+      h.st.debug(h.a.p, { put: [a.p.x / T, a.p.y / T + 1.3] }); tick(h);
+      const o = h.st.props.get('talk:' + k); if (!o || !h.st.visible(h.a.p, a.p)) continue;
+      const at = h.a.lines.length; o.use(h.a.p); wait(h, 0.1); const l = h.a.lines[at]; assert(l && new RegExp(re).test(l[4]), k + '：' + J(l)); h.st.hush(h.a.p); n++;
+    }
+    const g3 = actor(h, 'g3'), x = g3.p.x, y = g3.p.y; h.st.debug(h.a.p, { put: [x / T, y / T + 1.4] }); wait(h, 1.2);
+    const moved = Math.hypot(g3.p.x - x, g3.p.y - y); assert(moved > 8, '沒有往後退：' + moved);
+    h.st.debug(h.a.p, { put: [34, 20] }); wait(h, 7); assert(Math.hypot(g3.p.x - x, g3.p.y - y) < 4 && g3.pose > 0, '沒有回來做事');
+    return got.length + ' 張、' + n + ' 個人搭話';
+  });
+  await testIf('文件：這一天找得到的字和原文一樣；同一封信看找到的時間不同字也不同，拿到之後不會再變', () => {
+    const get = (docs, at, prop) => { const g = start(1, at, { story: { docs } }); until(g, () => g.a.sy.sc === at && !g.a.sy.lk && g.st.props.has(prop), 60, at); g.a.idle = true; const o = g.st.props.get(prop); g.st.debug(g.a.p, { put: [o.x, o.y + 0.9] }); wait(g, 0.2); o.use(g.a.p); wait(g, 0.15); return g.a.sy; };
+    let s = get([], 'day2', 'drawer'); assert(s.dc[3][0] === TX[W.letter.late], '這時候找到的：' + J(s.dc)); const second = s.dc;
+    s = get(['letter'], 'day2', 'drawer'); assert(s.dc[3][0] === TX[W.letter.early] && s.dl.filter(d => /^letter/.test(d[0])).length === 1, '之前就拿到的不能變：' + J(s.dl));
+    s = get([], 'night', 'drawer'); assert(s.dc[3][0] === TX[W.letter.early] && s.dc[1] === second[1] && s.dc[2] === second[2], '標題和樣式要完全一樣：' + J([s.dc, second]));
+    s = get([], 'day2', 'ashes'); assert(s.dc[3][0] === TX.burnt, J(s.dc));
+    const g = start(1, 'wall'); until(g, () => g.a.docs.some(d => d[0] === 'legend'), 200, '冊子'); const d = g.a.docs.find(q => q[0] === 'legend'); assert(J(d[3]).indexOf(TX.legend) > 0 && J(d[3]).indexOf(TX.legendNote) > 0, J(d));
+    return '';
+  });
+  await testIf('進得去的地方照對照表；兩位玩家在同一個地方，同一個人不會同時說兩種話', () => {
+    const g = open(1, 'day2'); const z = g.st.map.zones.find(q => q.id === 'stable'); g.a.idle = true;
+    goTo(g, g.a, z.x + z.w / 2, z.y + z.h / 2, 60);
+    for (const a of g.st.actors.values()) assert(!a.p.alive || a.p.x < z.x || a.p.x > z.x + z.w || a.p.y < z.y || a.p.y > z.y + z.h, a.key + ' 在馬廄裡');
+    // 兩個人都在門口：同一個人不會同時對兩個人說不同的話
+    const h = start(2, 'day2'); until(h, () => h.st.world.scene === 'watch', 400, '入夜', () => {
+      const p = h.a.sy && h.a.sy.ln, q = h.b.sy && h.b.sy.ln; if (p && q && p[3] === q[3] && p[3] !== h.a.p.id && p[3] !== h.b.p.id) assert(p[0] === q[0], '同時說兩句：' + J([p, q]));
+    });
+    return '';
+  });
+  await testIf('入夜：生命和面板上的數字什麼時候變，照對照表；不記戰績', () => {
+    const w = W.scenes.watch, g = open(1, 'watch'), hp = g.a.p.maxHp; let down = 0, panels = g.a.panels.length;
+    g.a.idle = true; until(g, () => g.a.other.filter(e => e[0] === 'hit' && e[1] === g.a.p.id && e[8] === 1).length >= 6, 60, '被打中');
+    assert(g.a.p.hp === hp && hp > 0, '生命少了：' + g.a.p.hp + '／' + hp); assert(!g.a.p.kills, ''); g.a.idle = false;
+    until(g, () => g.a.sy.sc !== 'watch', 260, '這一夜過去', () => {
+      const n = w.counted.filter(k => !actor(g, k).p.alive).length, k = g.a.panels.length - panels; if (g.a.sy.sc !== 'watch') return;
+      if (n !== down) { down = n; } assert(k <= down, '還沒有人倒下，數字就變了：' + k + '、' + down); assert(g.a.p.hp >= hp, '生命少了');
+    });
+    assert(g.a.ev.filter(e => e[2] === 'fall').length >= 5, '倒下的只有 ' + g.a.ev.filter(e => e[2] === 'fall').length); assert(same(last(g.a), w.end), J(last(g.a)));
+    assert(!g.a.other.some(e => e[0] === 'die' || e[0] === 'combo') && g.a.p.kills === 0, '不記戰績');
+    return g.a.ev.filter(e => e[2] === 'fall').length + ' 個倒下，面板換了 ' + (g.a.panels.length - panels) + ' 次';
+  });
+  await testIf('六種玩法都走得到下一場，面板照對照表：站著不動、一直用技能、跑到院子去、另一位敲鐘／不動／中途離開', () => {
+    const w = W.scenes.watch, out = [], done = (g, what) => { const sec = until(g, () => g.a.sy.sc !== 'watch', 330, what); assert(same(last(g.a), w.end) && g.a.p.dk === w.end[3], what + '：' + J(last(g.a))); out.push(what + ' ' + sec.toFixed(0)); };
+    let g = open(1, 'watch'); g.a.idle = true; done(g, '不動');
+    g = open(1, 'watch'); g.a.skills = true; done(g, '用技能'); assert(g.a.other.some(e => e[0] === 'hl') && g.a.other.some(e => e[0] === 'cs'), '技能沒有放出來');
+    g = open(1, 'watch'); g.a.idle = true; const y = actor(g, w.counted[0]).p; goTo(g, g.a, y.x, y.y - 40, 60); g.a.idle = false; done(g, '去院子');
+    g = open(2, 'watch'); done(g, '兩個人'); assert(g.b.ev.some(e => e[2] === 'sfx' && e[3] === 'bell'), '鐘沒有響');
+    g = open(2, 'watch'); g.b.idle = true; done(g, '另一位不動');
+    g = open(2, 'watch'); wait(g, 12); g.room.removePlayer(g.b.sock.id); g.v.pop(); done(g, '另一位離開');
+    return out.join('、') + ' 秒';
+  });
+  await testIf('入夜開放的按鍵：攻擊、舉盾、兩個技能；另一位什麼都不能用，打不到任何人', () => {
+    const g = open(2, 'watch'); assert(g.a.sy.al === (IN.FIRE | IN.ALT | IN.SKILL | IN.SKILL3) && g.a.sy.ar === 1, '開放的：' + g.a.sy.al);
+    assert(!g.b.sy.al, '另一位：' + g.b.sy.al); wait(g, 10);
+    for (const x of g.st.actors.values()) { assert(!g.st.canHurt(x.p, g.b.p), x.key); assert(!g.st.canHurt(g.b.p, x.p), '另一位會被打到'); }
+    assert(!g.st.canHurt(g.a.p, g.b.p) && !g.st.canHurt(g.b.p, g.a.p), '兩位玩家');
+    return '';
+  });
+  await testIf('深夜：躺下之後才換下一天；另一位那邊的事一直不做也不會卡住', () => {
+    const g = open(1, 'late'); g.a.idle = true; assert(g.a.p.hl === W.level.late, ''); wait(g, 6); assert(g.a.sy.sc === 'late' && !ended(g.a), '沒有躺下就過去了');
+    g.a.idle = false; until(g, () => g.a.sy.sc !== 'late' || ended(g.a), 60, '躺下');
+    assert(g.a.ev.some(e => e[2] === 'splinter') && g.a.ev.filter(e => e[2] === 'sfx' && e[3] === 'drag').length >= 2, '聲音');
+    const h = open(2, 'late'); h.b.idle = true; const sec = until(h, () => h.a.sy.sc !== 'late' || ended(h.a), 260, '另一位不動');
+    return sec.toFixed(0) + ' 秒';
+  });
+
+  finish();
+})().catch((e) => { console.error(e); process.exit(1); });

@@ -18,7 +18,7 @@
 body.story #hud > div:not(#hud-net) { display: none !important; }
 body.story #touch .tbtn, body.story #touch-fire { display: none !important; }
 body.story.story-fire #touch-fire { display: flex !important; }
-body.story.story-alt #touch-alt { display: flex !important; }
+body.story.story-alt #touch-alt, body.story.story-q #touch-k0, body.story.story-c #touch-k2 { display: flex !important; }
 body.story-lock #touch { display: none !important; }
 /* 右下角平常是攻擊鈕的地方：沒有要打的時候放「做這件事」的按鈕，大一點、拇指搆得到 */
 body.story:not(.story-fire) #touch-use { left: auto !important; top: auto !important; right: max(22px, env(safe-area-inset-right, 0px)); bottom: max(22px, env(safe-area-inset-bottom, 0px)); min-width: 104px; height: 60px !important; font-size: 18px; }
@@ -39,6 +39,7 @@ body.story:not(.story-fire) #touch-use { left: auto !important; top: auto !impor
 .st-panel .hp b { min-width: 4.6em; text-align: right; }
 .st-panel .hp span, .st-panel .row span { color: #a9b3c5; }
 .st-panel .row { margin-top: calc(var(--u) * 0.28); }
+.st-panel .state { justify-content: flex-end; border-top: 1px solid #4a5264; padding-top: calc(var(--u) * 0.3); margin-top: calc(var(--u) * 0.45); }
 .st-panel.born { animation: st-born 0.9s 0.55s cubic-bezier(0.2, 0.8, 0.3, 1) both; }
 @keyframes st-born { from { opacity: 0; transform: scale(1.12); } 40% { opacity: 1; } to { opacity: 1; transform: none; } }
 #st-shards { position: absolute; left: 0; top: 0; z-index: 2; }
@@ -57,13 +58,21 @@ body.story:not(.story-fire) #touch-use { left: auto !important; top: auto !impor
 #st-task::before { content: ''; position: absolute; left: 50%; top: calc(var(--u) * 0.32); width: calc(var(--u) * 0.5); height: calc(var(--u) * 0.5); border-radius: 50%; background: #6b6f78; box-shadow: inset -1px -1px 0 #3c4048, 1px 2px 0 rgba(60, 46, 30, 0.45); }
 #st-task .it { position: relative; font: 700 calc(var(--u) * 1.5)/1.45 var(--st-hand); }
 #st-task .it + .it { margin-top: calc(var(--u) * 0.25); }
-#st-task .tx, #st-task .sm { display: block; filter: url(#st-ink); }
+#st-task .tx, #st-task .sm { display: block; text-wrap: balance; filter: url(#st-ink); }
 #st-task .sm { font-size: 0.74em; opacity: 0.78; }
 #st-task .ch, #st-doc .ch { display: inline-block; font-style: normal; white-space: pre; }
 #st-task .done .tx { opacity: 0.5; }
 #st-task .done::after { content: ''; position: absolute; left: -3%; right: 4%; top: calc(var(--u) * 1.05); height: calc(var(--u) * 0.16); background: #4a3b30; transform: rotate(-1.4deg); border-radius: 50% 30% 60% 40%; filter: url(#st-ink); }
 #st-task.in { animation: st-pin 0.45s cubic-bezier(0.2, 1.3, 0.4, 1) both; }
 @keyframes st-pin { from { transform: translateY(-30%) rotate(-3deg); opacity: 0; } to { transform: rotate(1.3deg); opacity: 1; } }
+
+/* ---------- 左下：技能鍵（觸控的按鈕上本來就有圖和冷卻） ---------- */
+#st-keys { position: absolute; left: max(calc(var(--u) * 1.4), env(safe-area-inset-left, 0px)); bottom: calc(var(--u) * 1.8); display: flex; flex-direction: column; gap: calc(var(--u) * 0.6); }
+#st-keys .k { display: flex; align-items: center; gap: calc(var(--u) * 0.6); color: var(--st-snow); font-size: calc(var(--u) * 1.05); font-weight: 700; text-shadow: 0 0 4px #05060a, 0 1px 2px #05060a; }
+#st-keys b { position: relative; width: calc(var(--u) * 2.2); height: calc(var(--u) * 2.2); display: grid; place-items: center; background: #eef2f8; color: #1b1f2b; border: 2px solid #12141e; box-shadow: inset 0 -3px 0 #8f98ab; font-size: calc(var(--u) * 1.15); text-shadow: none; overflow: hidden; }
+#st-keys i { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: rgba(18, 20, 30, 0.72); }
+#st-keys em { order: 3; font-style: normal; color: #e9c987; font-variant-numeric: tabular-nums; min-width: 1.4em; }
+#st-keys .wait span { opacity: 0.62; }
 
 /* ---------- 下方：台詞 ---------- */
 #st-line { position: absolute; left: 50%; bottom: calc(var(--u) * 1.8); transform: translateX(-50%); width: min(calc(var(--u) * 46), 94vw); min-height: calc(var(--u) * 6.8); display: flex; align-items: flex-start; gap: calc(var(--u) * 1);
@@ -115,6 +124,17 @@ body.story:not(.story-fire) #touch-use { left: auto !important; top: auto !impor
 #st-doc .ghost { position: absolute; inset: calc(var(--u) * 3.6) calc(var(--u) * 2.8) auto; transform: scaleX(-1); opacity: 0.07; overflow: hidden; }
 /* 家書：折過三折，折線的地方磨白了 */
 #st-doc .letter { background: linear-gradient(180deg, transparent 33%, rgba(98, 82, 58, 0.34) 33% 33.3%, rgba(255, 255, 255, 0.4) 33.3% 33.7%, transparent 33.7% 66%, rgba(98, 82, 58, 0.34) 66% 66.3%, rgba(255, 255, 255, 0.4) 66.3% 66.7%, transparent 66.7%), radial-gradient(ellipse at 14% 90%, rgba(120, 96, 60, 0.2) 0 6%, transparent 7%), #e8dfc6; }
+/* 從爐灰裡撿出來的一張：燒掉了一大圈，沾過血 */
+#st-doc .burnt { width: min(calc(var(--u) * 26), 84vw); padding: calc(var(--u) * 3.4) calc(var(--u) * 3.6) calc(var(--u) * 3.8); box-shadow: none; transform: rotate(1.4deg);
+  background: radial-gradient(ellipse 20% 26% at 79% 72%, rgba(112, 20, 22, 0.62) 0 40%, rgba(112, 20, 22, 0.32) 62%, transparent 74%), radial-gradient(ellipse 8% 9% at 60% 86%, rgba(112, 20, 22, 0.5) 0 55%, transparent 72%), radial-gradient(ellipse 5% 6% at 91% 47%, rgba(112, 20, 22, 0.42) 0 55%, transparent 72%),
+    radial-gradient(ellipse 62% 66% at 47% 48%, transparent 62%, rgba(92, 58, 26, 0.6) 82%, rgba(28, 18, 12, 0.96) 98%), #ddcba4;
+  clip-path: polygon(4% 13%, 9% 5%, 17% 9%, 24% 2%, 35% 6%, 47% 1%, 58% 6%, 66% 3%, 71% 11%, 80% 8%, 88% 14%, 92% 25%, 98% 33%, 95% 46%, 99% 60%, 94% 72%, 96% 83%, 87% 88%, 82% 97%, 71% 92%, 60% 98%, 50% 93%, 37% 99%, 27% 92%, 17% 96%, 11% 87%, 3% 82%, 6% 68%, 1% 55%, 5% 41%, 0 28%); }
+/* 舊冊子：上面是印的，下面有人用手寫了一段 */
+#st-doc .booklet { background: linear-gradient(90deg, rgba(70, 46, 24, 0.5) 0, transparent 7%), radial-gradient(ellipse at 88% 12%, rgba(120, 88, 44, 0.32) 0 10%, transparent 22%), radial-gradient(ellipse at 16% 94%, rgba(90, 110, 130, 0.24) 0 14%, transparent 26%), #d9c69a; }
+#st-doc .booklet .print { font: 600 calc(var(--u) * 1.5)/2 var(--st-song); letter-spacing: 0.06em; color: #2a2019; border: 1px solid rgba(60, 42, 26, 0.7); outline: 1px solid rgba(60, 42, 26, 0.45); outline-offset: 3px; padding: calc(var(--u) * 1) calc(var(--u) * 1.3); margin-bottom: calc(var(--u) * 1.7); text-align: justify; }
+#st-doc .booklet .w { color: #29324a; font-size: 0.94em; line-height: 1.85; }
+/* 日誌：裝訂好的本子，紙很平整，左邊有裝訂線 */
+#st-doc .journal { background: linear-gradient(90deg, #4a2f22 0 2.4%, rgba(40, 26, 18, 0.45) 2.4%, transparent 7%), linear-gradient(90deg, transparent 13%, rgba(150, 76, 66, 0.5) 13% 13.3%, transparent 13.3%), repeating-linear-gradient(180deg, transparent 0 calc(2.05em - 1px), rgba(70, 82, 104, 0.3) calc(2.05em - 1px) 2.05em) 0 calc(var(--u) * 2.6), #ece4cf; padding-left: calc(var(--u) * 5.2); min-height: calc(var(--u) * 11); }
 /* 牆上的字：刻在石頭裡 */
 #st-doc .carving { background: linear-gradient(180deg, transparent 48%, rgba(20, 24, 34, 0.55) 48% 49.4%, rgba(170, 182, 202, 0.2) 49.4% 50.2%, transparent 50.2%), linear-gradient(90deg, transparent 37%, rgba(20, 24, 34, 0.55) 37% 37.7%, transparent 37.7%) 0 0/100% 48% no-repeat, linear-gradient(90deg, transparent 66%, rgba(20, 24, 34, 0.55) 66% 66.7%, transparent 66.7%) 0 100%/100% 50% no-repeat, #59627a;
   color: #232938; text-shadow: 1px 2px 0 rgba(196, 208, 228, 0.5); font-size: calc(var(--u) * 2.3); text-align: center; border-top: calc(var(--u) * 0.8) solid #e6edf6; }

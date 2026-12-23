@@ -25,7 +25,7 @@
 (function () {
   'use strict';
   var PA = window.PA, CFG = PA.CFG, FL = CFG.FL, W = PA.WEAPONS, FX = PA.FX;
-  var SK = PA.SKILLS || {}, SKC = PA.SKILL_BY_CODE || {}, ACT = PA.ACT || {}, View = PA.View;
+  var SK = PA.SKILLS || {}, SKC = PA.SKILL_BY_CODE || {}, ACT = PA.ACT || {}, View = PA.View, SPOSE = PA.STORY.POSE;
   var g = null, S = null;
   var SKIN = '#e9b98c', handCol = SKIN;                  // handCol：正在畫的這個人握武器的手是什麼顏色（角色有指定膚色就用它，例如戴手套）
   var list = [];                                         // 每幀重複使用的排序清單
@@ -793,7 +793,7 @@
 
   function drawPlayer(e, v, now) {
     var x = Math.round(e.x), y = Math.round(e.y), fl = e.fl;
-    var ST = PA.Story && PA.Story.on ? PA.Story : null, bare = !!ST && (!(ST.sy && ST.sy.ar) || ST.kneeling(e.id));      // 劇本（V0.13）：沒有要打、或蹲下來的時候，武器不拿在手上
+    var ST = PA.Story && PA.Story.on ? PA.Story : null, stp = ST ? ST.posed(e.id) : 0, low = !!stp && (stp === SPOSE.SIT || stp === SPOSE.EAT || stp === SPOSE.DRINK || stp === SPOSE.GROUND), bare = !!ST && (!(ST.sy && ST.sy.ar) || low || stp === SPOSE.KNEEL);      // 劇本（V0.13）：沒有要打、或蹲著坐著的時候，武器不拿在手上
     if (ST && charOf(e).look.cast) { ST.actor(g, e, v, now, function (wx, wy) { drawWeapon(e, v, now, wx, wy); }); return; }      // 劇本裡的人：姿勢很多，自己一套圖
     if (e.act === ACT.BAT) { if (charOf(e).flight && charOf(e).flight.burstRadius > 0) drawWings(e, now); else drawBat(e, now); return; }      // V0.9.4：落地會炸開的飛行（夜翼君臨）是一片大紅翼
     var bossCk = null;
@@ -839,7 +839,9 @@
     if (PA.CHARACTERS.pinOfBits(e.ps)) { pose = 0; oy -= 3; ox += (Math.floor(now * 22) & 1) ? 1 : -1; }
     if ((fl & FL.FEAR) && (Math.floor(now * 16) % 3 === 0)) ox += (Math.floor(now * 8) & 1) ? 1 : -1;      // 混亂：整個人不時抖一下
     if (cbits & 4) { pose = 0; ox += Math.round(Math.cos(e.aim) * 1.5); oy += Math.round(Math.sin(e.aim) * 1.5) + (Math.floor(now * 9) & 1); }      // 進食：整個人往前趴下去，一口一口咬
-    if (ST && ST.kneeling(e.id)) { pose = 0; ox += Math.round(Math.cos(e.aim) * 1.5); oy += Math.round(Math.sin(e.aim) * 1.5) + (Math.floor(now * 9) & 1); }      // 劇本（V0.13）：蹲在那裡，身體微微地動
+    if (ST && (stp === SPOSE.KNEEL || stp === SPOSE.EAT || stp === SPOSE.DRINK)) { pose = 0; ox += Math.round(Math.cos(e.aim) * 1.5); oy += Math.round(Math.sin(e.aim) * 1.5) + (stp === SPOSE.KNEEL || (now % 1.3) < 0.7 ? Math.floor(now * 9) & 1 : 0); }      // 劇本（V0.13）：蹲在那裡、坐著吃東西，身體微微地動
+    if (low) pose = 0;
+    if (ST) { k = ST.nudge(e.id, now); ox += Math.round(Math.cos(e.aim) * k); oy += Math.round(Math.sin(e.aim) * k); }      // 敲門、撞門：整個人往前一頓
     if (act === ACT.OPENING) {                             // 開幕（V0.8.1）：整個人壓在對方身上，每砍一刀往前一頓
       var ot = now - v.punchT, ok2 = ot >= 0 && ot < 0.16 ? 1 - ot / 0.16 : 0;
       pose = 0; ox += Math.round(Math.cos(e.aim) * (1 + 2 * ok2)); oy += Math.round(Math.sin(e.aim) * (1 + 2 * ok2));
@@ -975,6 +977,7 @@
     else { g.fillStyle = 'rgba(10,8,16,0.38)'; g.fillRect(x - 4, y + 4, 9, 3); g.fillRect(x - 3, y + 7, 7, 1); }
 
     var behind = Math.sin(e.aim) < -0.35;
+    if (low) ST.legs(g, e, x + ox, y + oy, half + 4);      // 劇本（V0.13）：坐在地上，兩條腿伸在前面
     if (ch.knight && PA.Gilded) PA.Gilded.under(g, e, v, now, x + ox, y + oy, ch, pose, dir, x, y);      // 重甲騎士（V0.9.5）：腳下的神域光圈、輪廓的金光、背後的釘子
     if (ch.rider && WH) WH.under(g, e, v, now, x + ox, y + oy, ch, pose, dir);      // 無頭騎士（V0.11）：騎馬時腳下的幽藍光暈
     var AL = PA.Allure, lured = !!AL && (!!e.lx || !!cdef.craving);      // V0.12：魅魔，或身上有魅惑、卑賤之物、俯首、慾望、被奪取的人（任何角色）
@@ -1217,7 +1220,7 @@
 
   function drawBars(e, v, now, me) {
     if (charOf(e).boss) return;                           // Boss（V0.10）的血條在畫面上方（hud.js）
-    if (PA.Story && PA.Story.on && (!PA.Story.armed() || charOf(e).look.cast !== 'foe')) return;      // 劇本（V0.13）：拿著武器的時候才畫，而且只畫對面那一個
+    if (PA.Story && PA.Story.on && (!PA.Story.armed() || !charOf(e).look.foe)) return;      // 劇本（V0.13）：拿著武器的時候才畫，而且只畫對面那一邊的
     var lift = liftOf(e), x = Math.round(e.x), y = Math.round(e.y) - riseOf(e, v, now) - lift;      // 處刑的滯空、升空（V0.9.4）：血條跟著往上
     // 生命條（低血量時閃爍）
     g.fillStyle = '#14121c'; g.fillRect(x - 7, y - 14, 14, 4);

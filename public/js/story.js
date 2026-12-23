@@ -14,6 +14,7 @@
  *   event(e)                         事件 'sy'（game.js 的 onEvent）
  *   gate(bits) / frozen() / speed()  按鍵過濾、現在能不能動、移動速度倍率（net.js 的移動預測，規則和 server/story.js 的 gate、moveMult 一樣）
  *   use() / back() / board()         F、Esc、Tab
+ *   posed(id)                        這個人現在的姿勢（render.js 畫玩家自己的角色時用：坐著、蹲著的時候武器不拿在手上）
  *   update(dt, now, 自己, 所有人, 鏡頭)、camera(自己)、look()、prompt()
  *   actor(g, e, v, now, 畫武器)、ground(…)、over(…)、overlay(…)
  *   setup                            大廳的選項 { seats, code, at }；join(id) 給加入用的 story 欄位；progress(id) 玩到哪
@@ -27,7 +28,8 @@
 
   var on = false, sy = null, el = null, first = true;
   var EN = NONE, ME = null, nowT = 0;                    // 這一幀的人、自己、時間（秒）
-  var poses = {}, called = {};                           // 編號 → 姿勢、名牌上的稱呼
+  var poses = {}, called = {}, items = {}, light = {};   // 編號 → 姿勢、名牌上的稱呼、手上的東西、走過去不留腳印
+  var acts = {}, falls = [];                             // 做一下就過去的動作 編號 → { kind, t0, sec }；倒下、過一會兒就不見的人
   var panel = null, panelSig = '', hpSig = '', taskSig = '', bagSig = '', cardSig = '';
   var line = null;                                       // 正在演的這句 { seq, text, k 打了幾個字, sent 按過了, pitch }
   var doc = null, page = 0, own = false;                 // 打開的文件；own = 自己翻出來看的（伺服器不知道）
@@ -91,6 +93,7 @@
     el.note = mk('div', 'hidden', root); el.note.id = 'st-note';                 // 「找到了什麼」「另一位玩家斷線了」
     el.doc = mk('div', 'hidden', root); el.doc.id = 'st-doc';
     el.list = mk('div', 'hidden', root); el.list.id = 'st-list';
+    el.keys = mk('div', 'hidden', root); el.keys.id = 'st-keys';
     el.card = mk('div', 'hidden', root); el.card.id = 'st-card';
 
     var stop = function (f) { return function (e) { e.preventDefault(); e.stopPropagation(); if (PA.Audio) PA.Audio.init(); f(e); }; };
@@ -123,6 +126,7 @@
     var hp = mk('div', 'hp', node); mk('span', '', hp, '生命'); var bar = mk('i', '', hp), fill = mk('u', '', bar), num = mk('b', '', hp);
     if (pn[2] !== null) { var a = mk('div', 'row', node); mk('span', '', a, '擊殺'); mk('b', '', a, pn[2]); }
     if (pn[3] !== null) { var b = mk('div', 'row', node); mk('span', '', b, '食用人數'); mk('b', '', b, String(pn[3])); }
+    if (pn[5]) mk('b', '', mk('div', 'row state', node), pn[5]);
     return { fill: fill, num: num };
   }
   function myHp() {
@@ -170,6 +174,8 @@
   function hintOf(c) {
     if (c === '{alt}') return touch() ? '點右邊的「舉盾」' : '按住滑鼠右鍵';
     if (c === '{fire}') return touch() ? '按右下的大圓' : '';
+    if (c === '{q}') return touch() ? '點右邊的「Q」：把長戟擲出去' : '按 Q 把長戟擲出去';
+    if (c === '{c}') return touch() ? '點右邊的「C」：舉著盾往前衝' : '按 C 舉著盾往前衝';
     return c;
   }
   function setTask(tk) {
@@ -202,7 +208,7 @@
   // 說話的人：俯視的小圖，臉朝下
   function face(cv, c) {
     var g = cv.getContext('2d'), n = cv.width; g.clearRect(0, 0, n, n); g.imageSmoothingEnabled = false;
-    if (c.look.cast && PA.Garrison) { var sh = PA.Garrison.sheet(c.look), col = PA.Garrison.ANIM.idle.at; sh.need(2, col); g.drawImage(sh.sheet, col * 32 + 16 - (n >> 1), 2 * 32 + 17 - (n >> 1), n, n, 0, 0, n, n); }
+    if (c.look.cast && PA.Garrison) { var sh = PA.Garrison.sheet(c.look), f = sh.at(2, PA.Garrison.ANIM.idle.at); g.drawImage(sh.img, f.x + sh.half - (n >> 1), f.y + sh.half + 1 - (n >> 1), n, n, 0, 0, n, n); }
     else PA.Sprites.drawChar(cv, c.id, 0, 0, 2);
   }
   function typed() { return !line || line.k >= line.text.length; }
@@ -228,7 +234,9 @@
   function drawDoc() {
     var pg = doc[3][page], n = doc[3].length, st = typeof pg === 'string' ? doc[2] : pg[0], tx = typeof pg === 'string' ? pg : pg[1];
     el.doc.textContent = '';
-    var p = mk('div', 'pp ' + st, el.doc), b = mk('div', 'w', p); ink(b, tx, st === 'carving' ? 0.8 : 1);
+    var p = mk('div', 'pp ' + st, el.doc), b;
+    if (typeof pg !== 'string' && pg[2]) { mk('div', 'print', p, tx); tx = pg[2]; }      // 上面是印的，下面是有人用手寫的
+    b = mk('div', 'w', p); ink(b, tx, st === 'carving' ? 0.8 : 1);
     if (st === 'back') { var prev = doc[3][page - 1]; if (typeof prev === 'string') { var gh = mk('div', 'ghost', p, prev); gh.setAttribute('aria-hidden', 'true'); } }      // 紙背透過來的字
     var c = mk('div', 'cap', el.doc); mk('b', '', c, doc[1]);
     if (n > 1) mk('span', '', c, (page + 1) + '／' + n);
@@ -294,8 +302,9 @@
     poses = {}; called = {};
     (s.hd || NONE).forEach(function (q) { poses[q[0]] = q[1]; });
     (s.nm || NONE).forEach(function (q) { called[q[0]] = q[1]; });
+    items = {}; light = {}; (s.it || NONE).forEach(function (q) { items[q[0]] = q[1]; }); (s.nf || NONE).forEach(function (n) { light[n] = 1; });
     var F = PA.Frontier;
-    if (F) { F.setStage(s.sg); if (s.lt !== lit) { F.setLight(s.lt, first || (dark > 0.98 && darkTo === 1) ? 0 : 2.6); lit = s.lt; } }
+    if (F) { F.setStage(s.sg); F.setFaces(s.fc); if (s.lt !== lit) { F.setLight(s.lt, first || (dark > 0.98 && darkTo === 1) ? 0 : 2.6); lit = s.lt; } }
     setBlack(s.bg || [0, 0, '', '']);
     setPanel(s.pn || null); setTask(s.tk || null); setLine(s.ln || null); setDoc(s.dc || null); setBag(s.dl || NONE); setCard(s);
     if (!s.wk) work = null; else if (!work || work.key !== s.wk[1]) work = { key: s.wk[1], t0: nowT, sec: s.wk[0] };
@@ -303,7 +312,8 @@
     if (!!s.hu !== hush) { hush = !!s.hu; if (PA.Audio && PA.Audio.hush) PA.Audio.hush(hush); }
     if (s.ps) note('另一位玩家斷線了，等他回來…', 0); else if (noteT === 0) show(el.note, false);
     var b = document.body;
-    cls(b, 'story-lock', still()); cls(b, 'story-fire', (s.al || 0) & IN.FIRE); cls(b, 'story-alt', (s.al || 0) & IN.ALT); cls(b, 'story-arms', s.ar);
+    cls(b, 'story-lock', still()); cls(b, 'story-fire', (s.al || 0) & IN.FIRE); cls(b, 'story-alt', (s.al || 0) & IN.ALT); cls(b, 'story-q', (s.al || 0) & IN.SKILL); cls(b, 'story-c', (s.al || 0) & IN.SKILL3); cls(b, 'story-arms', s.ar);
+    setKeys(s);
     show(el.tap, still() && !s.nd && !s.wt);
     if (first) { snapN = 3; first = false; }
     remember(s);
@@ -322,6 +332,31 @@
     else if (k === 'got') note('找到：' + e[4] + (touch() ? '' : '（按 Tab 可以再看）'));
     else if (k === 'puff' && PA.Frontier) PA.Frontier.puff(e[3], e[4]);
     else if (k === 'flare' && PA.Frontier) PA.Frontier.flare(e[3], e[4]);
+    else if (k === 'splinter' && PA.Frontier) PA.Frontier.splinter(e[3], e[4], e[5]);
+    else if (k === 'trail' && PA.Frontier) PA.Frontier.trail(e[3]);
+    else if (k === 'act') acts[e[3]] = { kind: e[4], t0: nowT, sec: e[5] || 0.4, cut: 0 };
+    else if (k === 'fall') falls.push({ c: e[3], x: e[4], y: e[5], a: e[6], t0: nowT });
+    else if (k === 'grow') { var q = entOf(e[3]); if (q && PA.FX) { PA.FX.hungerUp(q.x, q.y, e[4]); play('growl', q.x, q.y, e[4], 0.8); } }
+  }
+
+  // ================================================================ 技能鍵：左下角兩顆鍵帽，寫名字、還要多久（觸控的按鈕上本來就有）
+  var KEYS = [['Q', IN.SKILL, 0], ['E', IN.SKILL2, 1], ['C', IN.SKILL3, 2]], keySig = '', caps = [];
+  function setKeys(s) {
+    var on2 = s.ar && !still() && !touch() ? KEYS.filter(function (q) { return (s.al || 0) & q[1]; }) : NONE, sk = on2.length ? PA.Net.skillsNow() : NONE;
+    var sig = on2.map(function (q) { var d = sk[q[2]]; return d ? q[0] + d.name : ''; }).join('|');
+    if (sig === keySig) return;
+    keySig = sig; caps = []; el.keys.textContent = '';
+    on2.forEach(function (q) {
+      var d = sk[q[2]]; if (!d) return;
+      var r = mk('div', 'k', el.keys), c = mk('b', '', r, q[0]), f = mk('i', '', c);
+      caps.push({ i: q[2], fill: f, num: mk('em', '', r), node: r, cd: d.cooldown || 0, sig: '' }); mk('span', '', r, d.name);
+    });
+    show(el.keys, caps.length > 0);
+  }
+  function drawKeys() {
+    if (!caps.length) return;
+    var cds = PA.Net.cdsNow(), i, o, t, pct, sig;
+    for (i = 0; i < caps.length; i++) { o = caps[i]; t = Math.max(0, cds[o.i] || 0); pct = o.cd ? Math.ceil(Math.min(1, t / o.cd) * 20) * 5 : 0; sig = pct + '/' + Math.ceil(t); if (sig === o.sig) continue; o.sig = sig; o.fill.style.height = pct + '%'; o.num.textContent = t > 0.05 ? String(Math.ceil(t)) : ''; cls(o.node, 'wait', t > 0.05); }
   }
 
   // ================================================================ F、Esc、Tab
@@ -359,8 +394,8 @@
   function enter() {
     if (!el) build();
     on = true; sy = null; first = true; EN = NONE; ME = null;
-    poses = {}; called = {}; panel = null; panelSig = taskSig = bagSig = cardSig = hpSig = ''; line = null; doc = null; own = false; work = null; bubs = []; breaths = []; gait = {}; camKey = ''; relT = -9; lit = ''; dark = darkTo = 1; noteT = 0;
-    ['panel', 'shards', 'task', 'bag', 'line', 'note', 'doc', 'list', 'card'].forEach(function (k) { show(el[k], false); });
+    poses = {}; called = {}; items = {}; light = {}; acts = {}; falls = []; caps = []; panel = null; panelSig = taskSig = bagSig = cardSig = hpSig = keySig = ''; line = null; doc = null; own = false; work = null; bubs = []; breaths = []; gait = {}; camKey = ''; relT = -9; lit = ''; dark = darkTo = 1; noteT = 0;
+    ['panel', 'shards', 'task', 'bag', 'line', 'note', 'doc', 'list', 'keys', 'card'].forEach(function (k) { show(el[k], false); });
     el.black.style.transition = 'none'; el.black.style.opacity = '1'; el.ttl.textContent = el.sub.textContent = '';
     cls(document.body, 'story', true); show(el.root, true);
     if (PA.Audio && PA.Audio.hush) PA.Audio.hush(false); hush = false;
@@ -371,7 +406,7 @@
   function leave() {
     if (!on) return;
     on = false; sy = null; line = null; doc = null; own = false; bubs = []; EN = NONE; ME = null; hush = false;
-    var b = document.body; ['story', 'story-lock', 'story-fire', 'story-alt', 'story-arms'].forEach(function (c) { cls(b, c, false); });
+    var b = document.body; ['story', 'story-lock', 'story-fire', 'story-alt', 'story-q', 'story-c', 'story-arms'].forEach(function (c) { cls(b, c, false); });
     if (el) show(el.root, false);
     if (PA.Audio) { if (PA.Audio.hush) PA.Audio.hush(false); if (PA.Audio.ambient) PA.Audio.ambient(null); }
     if (PA.Frontier) PA.Frontier.reset();
@@ -380,7 +415,7 @@
   }
 
   // ================================================================ 每一幀
-  var eyeO = { x: 0, y: 0 }, upO = { eye: null, self: null, ents: NONE, snap: false };
+  var eyeO = { x: 0, y: 0 }, upO = { eye: null, self: null, ents: NONE, light: null, snap: false };
   function update(dt, now, me, ents, cam) {
     nowT = now; EN = ents || NONE; ME = me || null;
     var F = PA.Frontier;
@@ -393,30 +428,42 @@
     if (F) {
       upO.self = me || null;
       var cm = sy && sy.cm; if (cm) { eyeO.x = cm[0]; eyeO.y = cm[1]; upO.eye = eyeO; } else if (me) { eyeO.x = me.x; eyeO.y = me.y; upO.eye = eyeO; } else upO.eye = null;
-      upO.ents = EN; upO.snap = snapN > 0 || dark > 0.98; F.update(dt, now, upO);
+      upO.ents = EN; upO.light = light; upO.snap = snapN > 0 || dark > 0.98; F.update(dt, now, upO);
     }
     if (!sy) return;
     type(dt);
     var h = myHp(), hs = h.join(); if (hs !== hpSig) { hpSig = hs; drawHp(hpNode, h); }
     if (noteT && now > noteT) { noteT = 0; show(el.note, false); }
+    drawKeys();
     for (var i = bubs.length - 1; i >= 0; i--) if (now > bubs[i].t1) bubs.splice(i, 1);
+    for (i = falls.length - 1; i >= 0; i--) if (now > falls[i].t0 + LAST) falls.splice(i, 1);
+    for (i in acts) swish(acts[i], +i, now);
     sounds(dt, now, me, cam);
     breathing(dt, now);
   }
+  // 出手的那一下：打下去的時候有風聲，做完了就收掉
+  function swish(o, id, now) {
+    var t = now - o.t0;
+    if (!o.cut && t > o.sec) { o.cut = 1; var e = entOf(id); if (e && o.kind === DATA.ACT.STRIKE) play('swish', e.x, e.y, undefined, 0.5); }
+    if (t > o.sec * 1.9) delete acts[id];
+  }
   // 環境音：風（屋裡小一點）、最近的火、人多的地方嗡嗡的說話聲、腳步
+  var GUST = { storm: 1.6, bleak: 1.1, hollow: 0.55 };
   var ST = 16;
   function tileAt(x, y) { var r = PA.MAP.tiles && PA.MAP.tiles[y >> 4]; return r ? r[x >> 4] || 'X' : 'X'; }
+  // 會閒聊的人：站著或坐著、不是對面那一邊的、手上沒有武器要打
+  function talks(e) { var p = poses[e.id]; return e.alive && !e.me && p !== POSE.LIE && p !== POSE.SNOWED && p !== POSE.COWER && !CH.at(e.ch || 0).look.foe && !(sy.ar && items[e.id]); }
   function sounds(dt, now, me, cam) {
     var A = PA.Audio, i, e, k = 1 - dark * 0.75;
     if (!A || !A.ambient || document.hidden) return;
     var ex = eyeO.x, ey = eyeO.y, t = tileAt(ex, ey), indoor = t === '_' || t === 'c' || t === 'h', fire = 0, lamps = PA.MAP.lamps || NONE;
     for (i = 0; i < lamps.length; i++) { var l = lamps[i]; if (l.till < (sy.sg || 1) || !(l.r > 60)) continue; fire = Math.max(fire, 1 - Math.hypot(l.x - ex, l.y - ey) / 130); }
-    var crowd = 0; for (i = 0; i < EN.length; i++) { e = EN[i]; if (e.alive && !e.me && poses[e.id] !== POSE.LIE) crowd += Math.max(0, 1 - Math.hypot(e.x - ex, e.y - ey) / 170); }
-    A.ambient({ wind: (indoor ? 0.1 : 0.34) * k * (sy.sc === 'wake' || sy.sc === 'night' ? 1.3 : 1), fire: Math.max(0, fire) * 0.3 * k, crowd: Math.min(1, crowd / 7) * 0.5 * k });
+    var crowd = 0; for (i = 0; i < EN.length; i++) { e = EN[i]; if (talks(e)) crowd += Math.max(0, 1 - Math.hypot(e.x - ex, e.y - ey) / 170); }
+    A.ambient({ wind: (indoor ? 0.1 : 0.34) * k * (sy.sc === 'wake' || sy.sc === 'night' ? 1.3 : (GUST[sy.lt] || 1)), fire: Math.max(0, fire) * 0.3 * k, crowd: Math.min(1, crowd / 7) * 0.5 * k });
     if (dark > 0.5) return;
     if (crowd > 1.4 && now > muT) {                          // 聽不清楚的閒話
       muT = now + 0.5 + Math.random() * 2.4 / Math.min(2, crowd / 3);
-      var c = EN.filter(function (q) { return q.alive && !q.me && poses[q.id] !== POSE.LIE; }), w = c[(Math.random() * c.length) | 0]; if (w) play('mutter', w.x, w.y, 0.8 + rnd(w.id * 7) * 0.5, 0.5);
+      var c = EN.filter(talks), w = c[(Math.random() * c.length) | 0]; if (w) play('mutter', w.x, w.y, 0.8 + rnd(w.id * 7) * 0.5, 0.5);
     }
     for (i = 0; i < EN.length; i++) {
       e = EN[i]; if (!e.alive) continue;
@@ -455,20 +502,34 @@
   // ================================================================ 演員
   function actor(g, e, v, now, weapon) {
     var c = CH.at(e.ch || 0), G = PA.Garrison, pose = poses[e.id] || 0, x = Math.round(e.x), y = Math.round(e.y), dir = ((Math.round(e.aim / (Math.PI / 4)) % 8) + 8) % 8;
-    var armed = c.look.cast === 'shield' && !!(sy && sy.ar) && pose !== POSE.LIE && pose !== POSE.KNEEL, sh = G.sheet(c.look, armed), ht = now - v.hurtT, ox = 0, oy = 0, k;
-    var col = G.pick({ pose: pose, moving: v.moving, walk: v.walk, now: now, id: e.id }), white = ht >= 0 && ht < 0.08;
+    var armed = c.look.cast === 'shield' && !!(sy && sy.ar) && pose !== POSE.LIE && pose !== POSE.KNEEL, item = items[e.id] || 0, sh = G.sheet(c.look, armed, item), ht = now - v.hurtT, ox = 0, oy = 0, k, a = acts[e.id];
+    var act = a && (!a.kind || a.kind === DATA.ACT.STRIKE) ? [a.kind, (now - a.t0) / a.sec] : null;
+    var col = G.pick({ pose: pose, moving: v.moving, walk: v.walk, now: now, id: e.id, act: act }), white = ht >= 0 && ht < 0.08, f = sh.at(dir, col, white);
+    if (a && a.kind !== DATA.ACT.STRIKE) { k = lunge(a, now); ox = Math.round(Math.cos(e.aim) * k); oy = Math.round(Math.sin(e.aim) * k); }
     if (ht >= 0 && ht < 0.14) { k = (1 - ht / 0.14) * (1.6 + (v.hurtPow || 1) * 0.9); ox = Math.round(Math.cos(v.hurtDir) * k); oy = Math.round(Math.sin(v.hurtDir) * k); }
     if (pose !== POSE.LIE) { g.fillStyle = 'rgba(10,8,16,0.36)'; g.fillRect(x - 6, y + 4, 13, 4); g.fillRect(x - 5, y + 8, 11, 1); }
-    sh.need(dir, col, white);
     var behind = Math.sin(e.aim) < -0.35;
     if (armed && behind) weapon(x + ox, y + oy);
-    g.drawImage(white ? sh.white : sh.sheet, col * sh.cell, dir * sh.cell, sh.cell, sh.cell, x - sh.ax + ox, y - sh.ay + oy, sh.cell, sh.cell);
+    g.drawImage(sh.img, f.x, f.y, sh.cell, sh.cell, x - sh.half + ox, y - sh.half + oy, sh.cell, sh.cell);
     if (armed && !behind) weapon(x + ox, y + oy);
   }
-  function kneeling(id) { return on && poses[id] === POSE.KNEEL; }
+  // 敲門、撞門：整個人往前一頓
+  function lunge(a, now) { var t = (now - a.t0) / a.sec; return t < 0 || t > 1 ? 0 : (t < 0.35 ? -t / 0.35 * 2 : (t < 0.55 ? -2 + (t - 0.35) / 0.2 * 7 : 5 * (1 - (t - 0.55) / 0.45))); }
+  function posed(id) { return on ? poses[id] || 0 : 0; }
+  // 玩家自己的角色（大的那一種，圖不在 garrison.js）：做事的時候身體往前頓多少、坐在地上的時候伸在前面的腿
+  function nudge(id, now) { var a = acts[id]; return on && a ? lunge(a, now) : 0; }
+  function legs(g, e, x, y, len) {
+    var c = Math.cos(e.aim), s = Math.sin(e.aim), i, k, w, n, it = items[e.id];
+    if (poses[e.id] !== POSE.GROUND && it !== DATA.ITEM.JERKY) return;      // 坐在椅子上的：腿在桌子底下
+    for (n = 0; n < 2; n++) for (i = -1; i <= 1; i += 2) for (k = 4; k <= len; k++) {      // 先畫黑邊、再畫裡面
+      w = (k > len - 4 ? 5 : 4) + (n ? 0 : 2); g.fillStyle = n ? (k > len - 4 ? '#24222c' : (k % 4 === 0 ? '#4a4a58' : '#363641')) : '#0d0c12';
+      g.fillRect(Math.round(x + c * k - s * i * (3.4 + k * 0.1) - w / 2), Math.round(y + 2 + s * k * 0.94 + c * i * (3.4 + k * 0.1) - w / 2), w, w);
+    }
+    if (it === DATA.ITEM.JERKY) { k = len - 5 + (poses[e.id] === POSE.EAT ? Math.round(Math.sin(nowT * 5) * 1.5) : 0); i = Math.round(x + c * k); n = Math.round(y + s * k); g.fillStyle = '#0d0c12'; g.fillRect(i - 3, n - 2, 7, 5); g.fillStyle = '#7a3e2c'; g.fillRect(i - 2, n - 1, 5, 3); g.fillStyle = '#a35c42'; g.fillRect(i - 2, n - 1, 3, 1); }
+  }
 
   // 地上的人：底下一灘慢慢擴大的血
-  var bodyT = {};
+  var bodyT = {}, LAST = 5.2;
   function poolArt() {
     if (pool) return pool;
     pool = document.createElement('canvas'); pool.width = 34; pool.height = 26; var g = pool.getContext('2d'), x, y;
@@ -478,16 +539,22 @@
     }
     return pool;
   }
+  // 躺在地上的一個人；t = 躺了多久、a = 多淡
+  function lying(g, idx, x, y, ang, t, a) {
+    var c = CH.at(idx); if (!c.look.cast) return;
+    if (PA.Settings.data.blood) { var k = Math.min(1, 0.25 + t / 5), p = poolArt(); g.globalAlpha = 0.85 * a; g.drawImage(p, x - p.width * k / 2, y + 2 - p.height * k / 2, p.width * k, p.height * k); }
+    var sh = PA.Garrison.sheet(c.look), f = sh.at(((Math.round(ang / (Math.PI / 4)) % 8) + 8) % 8, PA.Garrison.ANIM.dead.at);
+    g.globalAlpha = a; g.drawImage(sh.img, f.x, f.y, sh.cell, sh.cell, x - sh.half, y - sh.half, sh.cell, sh.cell); g.globalAlpha = 1;
+  }
   function ground(g, cam, vw, vh, now) {
     if (PA.Frontier) PA.Frontier.ground(g, cam, vw, vh, now);
-    if (!on || !sy || !sy.bd) { bodyT = {}; return; }
-    for (var i = 0; i < sy.bd.length; i++) {
-      var b = sy.bd[i], c = CH.at(b[2]), id = b[0] + ':' + b[1]; if (!c.look.cast) continue;
-      if (bodyT[id] === undefined) bodyT[id] = now;
-      if (PA.Settings.data.blood) { var k = Math.min(1, 0.25 + (now - bodyT[id]) / 5), p = poolArt(); g.globalAlpha = 0.85; g.drawImage(p, b[0] - p.width * k / 2, b[1] + 2 - p.height * k / 2, p.width * k, p.height * k); g.globalAlpha = 1; }
-      var sh = PA.Garrison.sheet(c.look), col = PA.Garrison.ANIM.dead.at, dir = ((Math.round(b[3] / (Math.PI / 4)) % 8) + 8) % 8; sh.need(dir, col);
-      g.drawImage(sh.sheet, col * 32, dir * 32, 32, 32, b[0] - 16, b[1] - 16, 32, 32);
-    }
+    var i, b, l;
+    if (!on || !sy) { bodyT = {}; return; }
+    l = sy.mk || NONE; for (i = 0; i < l.length; i++) { b = l[i]; if (PA.Frontier && !PA.Frontier.covered(b[1], b[2])) PA.Frontier.mark(g, b[0], b[1], b[2], b[3], now); }
+    if (!sy.bd) bodyT = {};
+    l = sy.bd || NONE;
+    for (i = 0; i < l.length; i++) { b = l[i]; var id = b[0] + ':' + b[1]; if (bodyT[id] === undefined) bodyT[id] = now; lying(g, b[2], b[0], b[1], b[3], now - bodyT[id], 1); }
+    for (i = 0; i < falls.length; i++) { b = falls[i]; var t = now - b.t0; lying(g, b.c, b.x, b.y, b.a, t, Math.max(0, Math.min(1, (LAST - t) / 1.6))); }
   }
   function over(g, cam, vw, vh, now) {
     for (var i = 0; i < breaths.length; i++) { var b = breaths[i], q = b.t / 1.1, r = q < 0.35 ? 1 : 2; g.globalAlpha = 0.34 * (1 - q); g.fillStyle = '#eef4fb'; g.fillRect(Math.round(b.x) - (r >> 1), Math.round(b.y) - (r >> 1), r + 1, r + 1); }
@@ -554,12 +621,12 @@
     if (!on || !sy) return;
     var i, e, b, n, sx = function (x) { return (x - cam.x) * k; }, syy = function (y) { return (y - cam.y) * k; };
     if (dark > 0.6) return;
-    // 另一位玩家的名牌、拿著武器的時候對面那一位的名字
+    // 另一位玩家的名牌；st_foe 這個角色頭上寫自己的名字
     for (i = 0; i < EN.length; i++) {
       e = EN[i]; if (!e.alive || e.me) continue;
-      var r = PA.Net.roster[e.id], c = CH.at(e.ch || 0), foe = sy.ar && c.look.cast === 'foe';
+      var r = PA.Net.roster[e.id], c = CH.at(e.ch || 0), foe = sy.ar && c.id === 'st_foe';
       if (foe) words(og, c.name, sx(e.x), syy(e.y - 19), Math.max(11, Math.round(k * 3.8)), '#ffd9d6');
-      else if (r && !r.npc && PA.Settings.data.showNames && !PA.Frontier.covered(e.x, e.y)) words(og, (called[e.id] || c.name) + '　' + r.name, sx(e.x), syy(e.y - 21), Math.max(10, Math.round(k * 3.4)), '#c9d6ea');
+      else if (r && !r.npc && !c.look.foe && PA.Settings.data.showNames && !PA.Frontier.covered(e.x, e.y)) words(og, (called[e.id] || c.name) + '　' + r.name, sx(e.x), syy(e.y - 21), Math.max(10, Math.round(k * 3.4)), '#c9d6ea');
     }
     // 要去的地方
     if (sy.go && !still() && !own) for (i = 0; i < sy.go.length; i++) {
@@ -569,7 +636,7 @@
       if (px > m && py > m && px < w - m && py < h - m) arrow(og, px, py - k * 5 + bob, Math.PI / 2, k * 4.2);
       else { var cx = w / 2, cy = h / 2, a = Math.atan2(syy(gy) - cy, px - cx), f = Math.min((cx - m) / Math.max(1e-6, Math.abs(Math.cos(a))), (cy - m) / Math.max(1e-6, Math.abs(Math.sin(a)))); arrow(og, cx + Math.cos(a) * (f + bob), cy + Math.sin(a) * (f + bob), a, k * 5); }
     }
-    for (i = 0; i < bubs.length; i++) { b = bubs[i]; e = entOf(b.id); if (e && e.alive && !PA.Frontier.covered(e.x, e.y) && sx(e.x) > -k * 14 && sx(e.x) < w + k * 14 && syy(e.y) > -k * 8 && syy(e.y) < h + k * 14) bubble(og, k, b, sx(e.x), Math.max(k * 16, syy(e.y - (sy.ar && CH.at(e.ch || 0).look.cast === 'foe' ? 24 : 13))), w); }
+    for (i = 0; i < bubs.length; i++) { b = bubs[i]; e = entOf(b.id); if (e && e.alive && !PA.Frontier.covered(e.x, e.y) && sx(e.x) > -k * 14 && sx(e.x) < w + k * 14 && syy(e.y) > -k * 8 && syy(e.y) < h + k * 14) bubble(og, k, b, sx(e.x), Math.max(k * 16, syy(e.y - (sy.ar && CH.at(e.ch || 0).look.foe ? 24 : 13))), w); }
     // 按 F 做什麼
     if (ME) {
       if (sy.as && !line) ask(og, k, sx(ME.x), syy(ME.y - 20), touch() ? '點一下　' + sy.as[0] : sy.as[0]);
@@ -580,7 +647,7 @@
       }
     }
     // 沒拿武器的時候，準心只是一個小點
-    if (!sy.ar && !still() && !touch() && PA.Input.enabled) { var M = PA.Game.mouse ? PA.Game.mouse() : null; if (M) { og.fillStyle = 'rgba(18,20,30,0.85)'; og.beginPath(); og.arc(M.x, M.y, k * 1.25, 0, 6.2832); og.fill(); og.fillStyle = '#efe3c2'; og.beginPath(); og.arc(M.x, M.y, k * 0.7, 0, 6.2832); og.fill(); } }
+    if (!PA.Story.armed() && !still() && !touch() && PA.Input.enabled) { var M = PA.Game.mouse ? PA.Game.mouse() : null; if (M) { og.fillStyle = 'rgba(18,20,30,0.85)'; og.beginPath(); og.arc(M.x, M.y, k * 1.25, 0, 6.2832); og.fill(); og.fillStyle = '#efe3c2'; og.beginPath(); og.arc(M.x, M.y, k * 0.7, 0, 6.2832); og.fill(); } }
   }
 
   // ================================================================ 對外
@@ -588,8 +655,8 @@
     get on() { return on; }, get sy() { return sy; }, get line() { return line; }, get doc() { return doc; }, get dark() { return dark; },
     enter: enter, leave: leave, sync: sync, event: event, gate: gate, frozen: frozen, speed: speed,
     use: use, back: back, board: board, update: update, camera: camera, look: look, prompt: prompt,
-    armed: function () { return !!(sy && sy.ar) && !still(); }, allows: function (bit) { return !!(sy && (sy.al || 0) & bit); },
-    actor: actor, kneeling: kneeling, ground: ground, over: over, overlay: overlay,
+    armed: function () { return !!(sy && sy.ar && (sy.al || 0) & (IN.FIRE | IN.ALT)) && !still(); }, allows: function (bit) { return !!(sy && (sy.al || 0) & bit); },
+    actor: actor, posed: posed, nudge: nudge, legs: legs, ground: ground, over: over, overlay: overlay,
     // 大廳
     setup: saved, store: store, progress: progress,
     join: function (id, seats) {

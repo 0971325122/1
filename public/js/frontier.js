@@ -6,15 +6,19 @@
  *   ground(g, cam, 寬, 高, now)   底圖上面、人的下面：門、雪堆、火、腳印
  *   over(g, cam, 寬, 高, now)     人的上面：樹梢、屋頂、炊煙、光線、飄雪、山口的霧
  *   update(dt, now, { eye, self, ents, snap })   屋頂淡入淡出、腳印、雪花（eye = 從哪裡看、self = 自己，snap = 這一格直接跳過去、不淡）
- *   setLight(光線, 幾秒)      dawn / day / dusk / evening / night / wake（之後的部分要別的時段就在 LIGHTS 加一筆）
- *   puff(x, y)、flare(x, y)   鏟雪揚起的雪、添柴時竄起來的火星
+ *   setLight(光線, 幾秒)      LIGHTS 裡的代號
+ *   setFaces([門的代號, …])   這幾扇門現在換一個樣子（GATED）
+ *   puff(x, y)、flare(x, y)、splinter(x, y)   鏟雪揚起的雪、添柴時竄起來的火星、木頭碎開
+ *   trail([x, y, x, y, …])    沿著這條線留下一串腳印（一直留著，reset 才清掉）
+ *   mark(g, 種類, x, y, 角度, now)   地上的一樣東西（shared/story.js 的 MARK）
  *
  * 繪圖量（V0.9.6 的教訓）：大的東西都畫一次存成離屏圖再貼；每一幀畫的只有看得到的門、火、光圈和一百多片雪。
  */
 (function () {
   'use strict';
   var PA = window.PA, T = 16, S = PA.Sprites, mk = S.mk, ctxOf = S.ctxOf, rng = S.rng;
-  var FLAKES = 130, PRINTS = 220;
+  var FLAKES = 130, STORM = 210, PRINTS = 360;
+  var MARK = PA.STORY.MARK;
 
   // ================================================================ 顏色
   var C = {
@@ -52,10 +56,12 @@
   // 每一種地磚有多少雪（0～1）。室內不看雪
   var DEEP = { s: 1, ':': 0.06, '+': 0.04, w: 0.3, t: 0.2, o: 1, X: 1, '#': 0.52, '~': 0.8 };
   function indoor(c) { return c === '_' || c === 'c' || c === 'h'; }
+  function pileUp(st) { return (st - 1) * 0.34; }            // 階段越後面，路上積回來的雪越多
+  function snowy(c, st) { return !indoor(c) && c !== '#' && c !== 'X' && c !== 'o' && (DEEP[c] || 0) + (c === 's' ? 0 : pileUp(st)) > 0.6; }
 
   function terrain(map, stage) {
     var W = map.PW, H = map.PH, tw = map.W, th = map.H, cv = mk(W, H), g = ctxOf(cv), im = g.createImageData(W, H), d = im.data, x, y, tx, ty, c, o;
-    var add = (stage - 1) * 0.34;                          // 階段越後面，路上積回來的雪越多
+    var add = pileUp(stage);
     var depth = new Float32Array(tw * th);
     for (ty = 0; ty < th; ty++) for (tx = 0; tx < tw; tx++) { c = map.tiles[ty][tx]; depth[ty * tw + tx] = indoor(c) ? 0.12 : Math.min(1, (DEEP[c] === undefined ? 1 : DEEP[c]) + (c === ':' || c === '+' || c === 'w' || c === 't' ? add : 0)); }
     function at(x, y) { return depth[Math.max(0, Math.min(th - 1, y)) * tw + Math.max(0, Math.min(tw - 1, x))]; }
@@ -262,6 +268,43 @@
   };
   function isOut(map, o) { var c = map.tiles[Math.floor((o.y + o.h / 2) / T)][Math.floor((o.x + o.w / 2) / T)]; return !indoor(c); }
 
+  // ================================================================ 某個階段才有的
+  // 馬廄：欄位、水槽蒙著一層灰，角落結了蜘蛛網
+  function dust(g, map) {
+    var r = rng(404), i, z = null, x, y;
+    for (i = 0; i < map.zones.length; i++) if (map.zones[i].id === 'stable') z = map.zones[i];
+    if (!z) return;
+    for (i = 0; i < 520; i++) { x = z.x + 18 + r() * (z.w - 38); y = z.y + 18 + r() * (z.h - 38); var v = vn(x / 23, y / 17); if (v < 0.42) continue; B(g, v > 0.66 ? 'rgba(176,172,164,0.34)' : 'rgba(150,146,140,0.24)', x, y, 2 + (i % 4), 1); }
+    for (i = 0; i < map.objects.length; i++) { var o = map.objects[i]; if (o.type !== 'stall' && o.type !== 'trough') continue; for (y = 1; y < o.h - 1; y += 2) if (h2(o.x + y, o.y) > 0.3) B(g, 'rgba(196,192,184,0.5)', o.x, o.y + y, o.w, 1); }
+    [[z.x + T, z.y + T, 1, 1], [z.x + z.w - T, z.y + T, -1, 1], [z.x + z.w - T, z.y + z.h - T, -1, -1]].forEach(function (c) {
+      for (var k = 5; k <= 15; k += 5) for (var j = 0; j <= k; j++) B(g, 'rgba(222,226,234,0.42)', c[0] + c[2] * j - (c[2] < 0 ? 1 : 0), c[1] + c[3] * (k - j) - (c[3] < 0 ? 1 : 0), 1, 1);
+      for (k = 1; k < 16; k++) { B(g, 'rgba(222,226,234,0.34)', c[0] + c[2] * k, c[1] + c[3] * Math.round(k * 0.4), 1, 1); B(g, 'rgba(222,226,234,0.34)', c[0] + c[2] * Math.round(k * 0.4), c[1] + c[3] * k, 1, 1); }
+    });
+  }
+  // 西牆內側的繩子：一頭綁在走道上的鐵環，越過矮牆垂到牆腳
+  function rope(g) {
+    var y0 = 22 * T, pts = [], i, x, y;
+    for (i = 0; i <= 44; i++) { x = 6.15 * T + i; y = y0 + Math.sin(i * 0.17) * 1.6 + (i > 26 ? (i - 26) * 0.24 : 0); pts.push([x, y]); }
+    pts.forEach(function (p, n) { B(g, 'rgba(24,32,54,0.35)', p[0] + 1, p[1] + 2, 1, 2); B(g, C.tim[0], p[0], p[1] - 1, 1, 4); B(g, n % 4 < 2 ? C.straw[2] : C.straw[0], p[0], p[1], 1, 2); });
+    [12, 25, 37].forEach(function (n) { disc(g, C.tim[0], pts[n][0], pts[n][1] + 0.5, 2.6); disc(g, C.straw[1], pts[n][0], pts[n][1] + 0.5, 1.7); });      // 打的結
+    disc(g, C.out, pts[0][0] - 1, y0 + 0.5, 4.4); disc(g, C.iron[2], pts[0][0] - 1, y0 + 0.5, 3.4); disc(g, C.walk[1], pts[0][0] - 1, y0 + 0.5, 1.8);
+    x = pts[44][0]; y = pts[44][1]; for (i = 0; i < 26; i++) { var a = i * 0.55, k = 5.4 - i * 0.12; B(g, C.tim[0], x + Math.cos(a) * k, y + 2 + Math.sin(a) * k * 0.7, 2, 2); B(g, C.straw[1 + (i & 1)], x + Math.cos(a) * k, y + 2 + Math.sin(a) * k * 0.7, 1, 1); }      // 多出來的一圈堆在雪上
+  }
+  // 桌子拖過的痕跡：兩道平行的溝，從各間屋子一路通到食堂門口
+  var DRAGS = [[16, 18.5, 17.2, 20.3, 24, 19.6, 33, 17.8, 41, 16.9, 46.6, 16.1], [23, 31.2, 25, 30.2, 31.4, 25, 39.4, 19.6, 46.6, 17.1], [34, 31.2, 36.4, 30.4, 43, 25.6, 45.6, 20.4, 46.7, 16.9]];
+  function drags(g) {
+    DRAGS.forEach(function (L, n) {
+      for (var i = 0; i + 3 < L.length; i += 2) {
+        var x0 = L[i] * T, y0 = L[i + 1] * T, x1 = L[i + 2] * T, y1 = L[i + 3] * T, d = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / d, uy = (y1 - y0) / d, k, s, x, y;
+        for (k = 0; k < d; k += 0.7) for (s = -1; s <= 1; s += 2) {
+          if (h2(k | 0, n * 9 + s + 3) < 0.07) continue;      // 斷斷續續
+          var wob = Math.sin((k + i * 40) / 19 + n) * 1.8; x = x0 + ux * k - uy * (s * 7 + wob); y = y0 + uy * k + ux * (s * 7 + wob);
+          B(g, C.snow[0], x, y, 2, 2); B(g, C.snow[5], x + (uy > 0.5 ? 2 : 0), y + 2, 1, 1); if (h2(k * 3 | 0, n) > 0.94) B(g, C.tim[2], x + s * 3, y, 2, 1);
+        }
+      }
+    });
+  }
+
   // 燈的本體（火焰是動的，在 ground 畫）
   function lampBody(g, l) {
     var x = Math.round(l.x), y = Math.round(l.y);
@@ -292,12 +335,43 @@
     B(g, C.out, x, y, w, h); B(g, C.tim[1], x + 1, y + 1, w - 2, h - 2);
     if (vertical) { for (var i = 1; i < w - 1; i += 4) { B(g, C.tim[2], x + i, y + 1, 3, h - 2); B(g, C.tim[3], x + i, y + 1, 1, h - 2); } } else for (i = 1; i < h - 1; i += 4) { B(g, C.tim[2], x + 1, y + i, w - 2, 3); B(g, C.tim[3], x + 1, y + i, w - 2, 1); }
   }
+  // 桌子、長凳、木板、桶子疊成一堆，從裡面頂住門
+  function heap(d) {
+    var w = d.w + 8, h = d.h + 8, cv = mk(w, h), g = ctxOf(cv), i;
+    var slabAt = function (x, y, bw, bh, a) { g.save(); g.translate(x, y); g.rotate(a); shadow(g, -bw / 2, -bh / 2, bw, bh, 2); box(g, -bw / 2, -bh / 2, bw, bh, [C.tim[1], C.tim[2], C.tim[3]]); for (var k = -bw / 2 + 9; k < bw / 2 - 3; k += 9) B(g, C.tim[1], k, -bh / 2 + 1, 1, bh - 2); g.restore(); };
+    slabAt(9, h / 2, h - 10, 11, Math.PI / 2 + 0.03); slabAt(19, h * 0.3, 40, 10, Math.PI / 2 - 0.2); slabAt(21, h * 0.72, 38, 10, Math.PI / 2 + 0.24);
+    for (i = 0; i < 4; i++) { B(g, C.out, 25 + (i & 1) * 3, 8 + i * 15, 7, 4); B(g, C.tim[3], 26 + (i & 1) * 3, 9 + i * 15, 5, 2); }      // 翻過來的桌腳
+    barrel(g, { x: 18, y: 3, w: 9, h: 9 }); barrel(g, { x: 22, y: h - 15, w: 9, h: 9 }); crate(g, { x: 14, y: h / 2 - 6, w: 13, h: 12, v: 0 });
+    slabAt(12, h * 0.48, 46, 5, Math.PI / 2 - 0.5); slabAt(13, h * 0.52, 44, 5, Math.PI / 2 + 0.52);
+    return { img: cv, dx: -2, dy: -4 };
+  }
+  // 撞開之後：散了一地
+  function wreck(d) {
+    var W = 104, H = 104, cv = mk(W, H), g = ctxOf(cv), r = rng(612), i, a, x, y;
+    var bit = function (x, y, bw, bh, a) { g.save(); g.translate(Math.round(x), Math.round(y)); g.rotate(a); B(g, 'rgba(24,32,54,0.3)', -bw / 2 + 2, -bh / 2 + 2, bw, bh); B(g, C.out, -bw / 2, -bh / 2, bw, bh); B(g, C.tim[2], -bw / 2 + 1, -bh / 2 + 1, bw - 2, bh - 2); B(g, C.tim[3], -bw / 2 + 1, -bh / 2 + 1, bw - 2, 1); g.restore(); };
+    [[18, 30, 34, 9, 0.5], [22, 78, 36, 10, -0.4], [50, 24, 30, 9, 1.2], [60, 80, 38, 10, 0.25], [80, 40, 26, 8, -0.9], [40, 88, 24, 6, 0.9], [12, 52, 26, 6, 1.4], [84, 70, 22, 6, 0.6]].forEach(function (q) { bit(q[0], q[1], q[2], q[3], q[4]); });
+    for (i = 0; i < 60; i++) { a = r() * 6.28; x = W / 2 + Math.cos(a) * (12 + r() * 38); y = H / 2 + Math.sin(a) * (14 + r() * 36); B(g, i % 3 ? C.tim[3] : C.straw[1], x, y, 1 + (i % 4), 1); }
+    barrel(g, { x: 70, y: 16, w: 9, h: 9 }); barrel(g, { x: 28, y: 90, w: 9, h: 9 });
+    return { img: cv, dx: d.w / 2 - W / 2 - 6, dy: d.h / 2 - H / 2 };
+  }
+  // 門框上剩下的碎木、倒在門口的門板
+  function splinters() {
+    var cv = mk(48, 60), g = ctxOf(cv), i;
+    planks(g, 20, 0, 9, 9, false); planks(g, 20, 51, 9, 9, false);
+    for (i = 0; i < 5; i++) { B(g, C.tim[3], 21 + i * 2, 9, 1, 2 + ((i * 3) % 5)); B(g, C.tim[3], 20 + i * 2, 51 - 2 - ((i * 2) % 5), 1, 3); }
+    g.save(); g.translate(12, 20); g.rotate(-0.34); B(g, 'rgba(24,32,54,0.3)', -9, -9, 22, 22); planks(g, -11, -11, 20, 21, true); B(g, C.iron[1], -11, -5, 20, 2); B(g, C.iron[3], -11, -5, 20, 1); g.restore();
+    g.save(); g.translate(17, 43); g.rotate(0.6); planks(g, -9, -5, 19, 10, true); B(g, C.iron[1], -9, -1, 19, 2); g.restore();
+    return cv;
+  }
+  // 左邊牆上的門換成關隘大門的樣子：和北門同一張圖，轉過來立著
+  function turned(src) { var c = mk(src.height, src.width), g = ctxOf(c); g.translate(src.height, 0); g.rotate(Math.PI / 2); g.drawImage(src, 0, 0); return c; }
   function doorArt(map, d) {
     var up = false, left = false, z = null, i, cv, g;
     for (i = 0; i < map.zones.length; i++) if (map.zones[i].doors.indexOf(d.id) >= 0) z = map.zones[i];
     if (z) { up = d.y + d.h / 2 > z.y + z.h / 2; left = d.x + d.w / 2 > z.x + z.w / 2; }      // 房間在門的哪一邊：門往裡面開
     if (d.type === 'pile') return { shut: mound(d.w, d.h, d.v + 1), open: sweepings(d.w, d.h, d.v + 1) };
     if (d.type === 'drift') return { shut: mound(d.w, d.h, 9), open: sweepings(d.w, d.h, 9) };
+    if (d.type === 'block') return { shut: heap(d), open: null, broke: wreck(d) };
     if (d.type === 'gate') {                                // 關隘的大門：兩扇包鐵的厚木門，門下積著雪
       cv = mk(d.w + 12, 40); g = ctxOf(cv);
       B(g, C.out, 0, 2, d.w + 12, 9); B(g, C.tim[1], 1, 3, d.w + 10, 7); B(g, C.tim[3], 1, 3, d.w + 10, 1); cap(g, 0, 0, d.w + 12, 6, 5);
@@ -313,6 +387,10 @@
       shut = { img: cv, dx: -1, dy: 0 };
       cv = mk(18, d.h); g = ctxOf(cv); planks(g, 0, 0, 17, 4, false); planks(g, 0, d.h - 4, 17, 4, false); B(g, C.iron[2], 3, 1, 1, 2); B(g, C.iron[2], 12, 1, 1, 2); B(g, C.iron[2], 3, d.h - 3, 1, 2); B(g, C.iron[2], 12, d.h - 3, 1, 2);
       open = { img: cv, dx: left ? -12 : 2, dy: 0 };
+      if (d.id === 'mess') {
+        var big = doorArt(map, map.door('gateN')).shut.img, tn = turned(big);
+        return { shut: shut, open: open, gated: { img: tn, dx: 14 - tn.width + 750 - d.x, dy: (d.h - tn.height) >> 1 }, broke: { img: splinters(), dx: -24, dy: -6 } };
+      }
     } else {
       cv = mk(d.w, 14); g = ctxOf(cv); planks(g, 0, 0, d.w >> 1, 14, true); planks(g, d.w >> 1, 0, d.w - (d.w >> 1), 14, true); B(g, C.iron[1], 0, 3, d.w, 2); B(g, C.iron[3], 0, 3, d.w, 1); B(g, C.iron[1], 0, 10, d.w, 1); B(g, C.gold[1], (d.w >> 1) - 4, 6, 2, 2); B(g, C.gold[1], (d.w >> 1) + 2, 6, 2, 2);
       shut = { img: cv, dx: 0, dy: -4 };
@@ -454,7 +532,13 @@
     dusk: { out: [226, 182, 172], inn: [142, 122, 120], lamp: 0.8, glow: 0.5, snow: 0.8 },
     evening: { out: [82, 94, 136], inn: [104, 90, 98], lamp: 1, glow: 0.8, snow: 1 },
     night: { out: [62, 73, 114], inn: [66, 68, 98], lamp: 1, glow: 0.75, snow: 1 },
-    wake: { out: [58, 68, 106], inn: [118, 122, 152], lamp: 1, glow: 0.8, snow: 1 }
+    wake: { out: [58, 68, 106], inn: [118, 122, 152], lamp: 1, glow: 0.8, snow: 1 },
+    murk: { out: [186, 196, 218], inn: [128, 124, 130], lamp: 0.62, glow: 0.4, snow: 0.95 },      // 天亮了，但是雲很厚
+    ashen: { out: [170, 160, 178], inn: [122, 112, 118], lamp: 0.75, glow: 0.5, snow: 1 },
+    pale: { out: [176, 186, 212], inn: [92, 92, 108], lamp: 0.7, glow: 0.45, snow: 0.7 },
+    bleak: { out: [204, 210, 222], inn: [112, 108, 114], lamp: 0.55, glow: 0.35, snow: 0.9 },
+    storm: { out: [96, 100, 134], inn: [104, 92, 100], lamp: 1, glow: 0.8, snow: 1.55 },
+    hollow: { out: [78, 86, 116], inn: [100, 90, 96], lamp: 0.95, glow: 0.7, snow: 0.45 }
   };
   var TINT = { fire: '#ffc07a', torch: '#ffc384', post: '#ffcd92', brazier: '#ffbb76', hearth: '#ffbf7c', candle: '#ffd19a', stove: '#ffb06a' };
   var light = null, want = LIGHTS.day, lerpT = 0;
@@ -465,11 +549,11 @@
   }
 
   // ================================================================ 每一張地圖準備一次的東西
-  var layers = {}, stage = 1, set = null;
+  var layers = {}, stage = 1, set = null, faces = [];
   // 房子南面牆上的窗 [x, y（牆的那一排）, 哪一間]：屋裡有燈就是亮的
   var WINDOWS = [[12.3, 17, 'cmd'], [18.9, 17, 'cmd'], [49.8, 22, 'mess'], [53.2, 22, 'mess'], [57.6, 22, 'mess'], [62.6, 22, 'store']];
   function windows(g, st) {
-    for (var i = 0; i < WINDOWS.length; i++) { var w = WINDOWS[i], x = Math.round(w[0] * T), y = w[1] * T + 8, on = w[2] === 'store' ? 0 : (w[2] === 'cmd' ? st <= 3 : st <= 2); B(g, C.out, x - 1, y, 10, 7); B(g, on ? '#ffcf7a' : '#1b2230', x, y + 1, 8, 5); if (on) B(g, '#fff0bf', x + 1, y + 2, 3, 2); else B(g, '#33405a', x + 1, y + 1, 2, 1); B(g, C.tim[1], x + 4, y + 1, 1, 5); B(g, C.snow[4], x - 1, y + 6, 10, 1); }
+    for (var i = 0; i < WINDOWS.length; i++) { var w = WINDOWS[i], x = Math.round(w[0] * T), y = w[1] * T + 8, on = w[2] === 'store' ? 0 : (w[2] === 'cmd' ? st <= 2 : st <= 3); B(g, C.out, x - 1, y, 10, 7); B(g, on ? '#ffcf7a' : '#1b2230', x, y + 1, 8, 5); if (on) B(g, '#fff0bf', x + 1, y + 2, 3, 2); else B(g, '#33405a', x + 1, y + 1, 2, 1); B(g, C.tim[1], x + 4, y + 1, 1, 5); B(g, C.snow[4], x - 1, y + 6, 10, 1); }
   }
   function build(map, st) {
     var cv = terrain(map, st), g = ctxOf(cv), i, o;
@@ -477,17 +561,18 @@
     for (i = 0; i < map.decos.length; i++) { o = map.decos[i]; if (DECO[o.type]) DECO[o.type](g, o); }
     for (i = 0; i < map.objects.length; i++) { o = map.objects[i]; if (DRAW[o.type]) DRAW[o.type](g, o, isOut(map, o)); }
     for (i = 0; i < map.lamps.length; i++) lampBody(g, map.lamps[i]);
+    dust(g, map); if (st > 1) rope(g); if (st > 2) drags(g);
     return cv;
   }
   function prepare(map) {
     if (set && set.map === map) return set;
     var i, z;
-    set = { map: map, doors: [], roofs: [], lamps: [], tops: topsOf(map), fog: fogArt(), mask: fogMask(), smoke: [puffArt(3, '#8d97a8'), puffArt(5, '#8d97a8'), puffArt(7, '#8d97a8')], prints: [], pn: 0, flakes: [], bits: [], lm: null, gait: {} };
+    set = { map: map, trails: [], doors: [], roofs: [], lamps: [], tops: topsOf(map), fog: fogArt(), mask: fogMask(), smoke: [puffArt(3, '#8d97a8'), puffArt(5, '#8d97a8'), puffArt(7, '#8d97a8')], prints: [], pn: 0, flakes: [], bits: [], lm: null, gait: {} };
     set.flame = { fire: flameStrip(20, 24, 6, 1), torch: flameStrip(5, 8, 5, 2), post: flameStrip(3, 5, 5, 6), brazier: flameStrip(9, 11, 5, 3), hearth: flameStrip(26, 9, 6, 4), candle: flameStrip(3, 5, 4, 5), stove: flameStrip(6, 3, 4, 7) };
     for (i = 0; i < map.doors.length; i++) set.doors.push({ d: map.doors[i], art: doorArt(map, map.doors[i]) });
     for (i = 0; i < map.zones.length; i++) { z = map.zones[i]; if (z.roof) set.roofs.push({ z: z, lit: litRect(map, z), art: roofArt(map, z), a: 1, ch: CHIMNEY[z.id] || null }); }
     for (i = 0; i < map.lamps.length; i++) { var l = map.lamps[i], q = { x: Math.round(l.x), y: Math.round(l.y), r: Math.round(l.r), kind: l.kind, till: l.till, roof: null, k: i * 1.7 }; for (var j = 0; j < set.roofs.length; j++) { z = set.roofs[j].z; if (l.x > z.x + 4 && l.x < z.x + z.w - 4 && l.y > z.y + 4 && l.y < z.y + z.h - 4) q.roof = set.roofs[j]; } set.lamps.push(q); }
-    var r = rng(99); for (i = 0; i < FLAKES; i++) set.flakes.push({ x: r() * 640, y: r() * 400, v: 16 + r() * 26, w: r() * 6.28, s: r() < 0.2 ? 2 : 1, p: 0.75 + r() * 0.4, a: 0.5 + r() * 0.5 });
+    var r = rng(99); for (i = 0; i < STORM; i++) set.flakes.push({ x: r() * 640, y: r() * 400, v: 16 + r() * 26, w: r() * 6.28, s: r() < 0.2 ? 2 : 1, p: 0.75 + r() * 0.4, a: 0.5 + r() * 0.5 });
     return set;
   }
 
@@ -511,28 +596,31 @@
     for (i = 0; i < q.roofs.length; i++) { o = q.roofs[i]; var to = seen[o.z.id] ? 0 : 1; o.a += Math.max(-dt * 5, Math.min(dt * 4, to - o.a)); if (st.snap) o.a = to; }
     // 腳印：踩在厚雪上才有，一步一個，左右錯開
     for (i = 0; i < (st.ents || []).length; i++) {
-      e = st.ents[i]; if (!e.alive) continue;
+      e = st.ents[i]; if (!e.alive || (st.light && st.light[e.id])) continue;      // 有幾個人不留腳印
       var g0 = q.gait[e.id] || (q.gait[e.id] = { x: e.x, y: e.y, s: 1 }), dx = e.x - g0.x, dy = e.y - g0.y, dd = dx * dx + dy * dy;
       if (dd > 1600) { g0.x = e.x; g0.y = e.y; continue; }
       if (dd < 42) continue;
       var a = Math.atan2(dy, dx), row = map.tiles[e.y >> 4], c = row ? row[e.x >> 4] : 'X'; g0.x = e.x; g0.y = e.y; g0.s = -g0.s;
-      if (c === 's') { j = q.pn++ % PRINTS; q.prints[j] = { x: Math.round(e.x - Math.sin(a) * 2.4 * g0.s), y: Math.round(e.y + 4 + Math.cos(a) * 2.4 * g0.s), h: Math.abs(Math.cos(a)) > 0.7, t: now }; }
+      if (snowy(c, stage)) { j = q.pn++ % PRINTS; q.prints[j] = { x: Math.round(e.x - Math.sin(a) * 2.4 * g0.s), y: Math.round(e.y + 4 + Math.cos(a) * 2.4 * g0.s), h: Math.abs(Math.cos(a)) > 0.7, t: now }; }
     }
     // 飛起來的碎雪、火星
     for (i = q.bits.length - 1; i >= 0; i--) { o = q.bits[i]; o.t += dt; if (o.t > o.life) { q.bits.splice(i, 1); continue; } o.x += o.vx * dt; o.y += o.vy * dt; o.vy += o.g * dt; }
   }
   function burst(x, y, n, kind) {
     if (!set) return;
-    for (var i = 0; i < n && set.bits.length < 160; i++) { var a = Math.random() * 6.28, v = 10 + Math.random() * 34; set.bits.push(kind === 'spark' ? { x: x + (Math.random() - 0.5) * 12, y: y, vx: Math.cos(a) * 12, vy: -20 - Math.random() * 46, g: -6, t: 0, life: 0.6 + Math.random() * 0.9, c: ['#ffe08a', '#ffab3e', '#e8622a'][i % 3], s: 1 } : { x: x + Math.cos(a) * 5, y: y + Math.sin(a) * 3, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.6 - 18, g: 90, t: 0, life: 0.35 + Math.random() * 0.45, c: C.snow[3 + (i % 3)], s: 1 + (i & 1) }); }
+    for (var i = 0; i < n && set.bits.length < 160; i++) { var a = Math.random() * 6.28, v = 10 + Math.random() * 34; set.bits.push(kind === 'chip' ? { x: x + (Math.random() - 0.5) * 10, y: y + (Math.random() - 0.5) * 30, vx: Math.cos(a) * v * 1.5, vy: Math.sin(a) * v - 14, g: 60, t: 0, life: 0.3 + Math.random() * 0.4, c: [C.tim[3], C.tim[2], C.straw[1]][i % 3], s: 1 + (i & 1) } : kind === 'spark' ? { x: x + (Math.random() - 0.5) * 12, y: y, vx: Math.cos(a) * 12, vy: -20 - Math.random() * 46, g: -6, t: 0, life: 0.6 + Math.random() * 0.9, c: ['#ffe08a', '#ffab3e', '#e8622a'][i % 3], s: 1 } : { x: x + Math.cos(a) * 5, y: y + Math.sin(a) * 3, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.6 - 18, g: 90, t: 0, life: 0.35 + Math.random() * 0.45, c: C.snow[3 + (i % 3)], s: 1 + (i & 1) }); }
   }
   function view(cam, w, h, x, y, m) { return x > cam.x - m && y > cam.y - m && x < cam.x + w + m && y < cam.y + h + m; }
 
   function ground(g, cam, vw, vh, now) {
     var map = PA.MAP; if (!map || map.theme !== 'pass') return;
-    var q = prepare(map), i, o, d, a;
-    for (i = 0; i < q.prints.length; i++) { o = q.prints[i]; var age = now - o.t; if (age > 42 || !view(cam, vw, vh, o.x, o.y, 2)) continue; g.globalAlpha = age > 24 ? Math.max(0, 1 - (age - 24) / 18) * 0.75 : 0.75; g.fillStyle = '#7f92b4'; if (o.h) g.fillRect(o.x - 1, o.y, 3, 2); else g.fillRect(o.x, o.y - 1, 2, 3); }
+    var q = prepare(map), i, o, d, a, r;
+    g.globalAlpha = 0.8; g.fillStyle = '#7488ad';
+    for (i = 0; i < q.trails.length; i++) { o = q.trails[i]; if (!view(cam, vw, vh, o.x, o.y, 2)) continue; if (o.h) g.fillRect(o.x - 1, o.y, 3, 2); else g.fillRect(o.x, o.y - 1, 2, 3); }
+    var stay = stage > 2 ? 150 : 42;
+    for (i = 0; i < q.prints.length; i++) { o = q.prints[i]; var age = now - o.t; if (age > stay || !view(cam, vw, vh, o.x, o.y, 2)) continue; g.globalAlpha = age > stay - 18 ? Math.max(0, (stay - age) / 18) * 0.75 : 0.75; g.fillStyle = '#7f92b4'; if (o.h) g.fillRect(o.x - 1, o.y, 3, 2); else g.fillRect(o.x, o.y - 1, 2, 3); }
     g.globalAlpha = 1;
-    for (i = 0; i < q.doors.length; i++) { d = q.doors[i].d; a = d.open ? q.doors[i].art.open : q.doors[i].art.shut; if (a && view(cam, vw, vh, d.x + d.w / 2, d.y + d.h / 2, 60)) g.drawImage(a.img, d.x + a.dx, d.y + a.dy); }
+    for (i = 0; i < q.doors.length; i++) { d = q.doors[i].d; r = q.doors[i].art; a = d.open ? (stage > 2 && r.broke ? r.broke : r.open) : (r.gated && faces.indexOf(d.id) >= 0 ? r.gated : r.shut); if (a && view(cam, vw, vh, d.x + d.w / 2, d.y + d.h / 2, 60)) g.drawImage(a.img, d.x + a.dx, d.y + a.dy); }
     for (i = 0; i < q.lamps.length; i++) {                   // 火焰
       o = q.lamps[i]; if (o.till < stage || !view(cam, vw, vh, o.x, o.y, 24)) continue;
       var f = q.flame[o.kind], n = Math.floor(now * (o.kind === 'candle' || o.kind === 'post' ? 5 : 9) + o.k) % f.n, up = o.kind === 'fire' ? 4 : (o.kind === 'hearth' ? 5 : (o.kind === 'brazier' ? 2 : (o.kind === 'stove' ? 7 : (o.kind === 'post' ? 2 : -1))));
@@ -549,6 +637,13 @@
     for (i = 0; i < q.roofs.length; i++) {
       r = q.roofs[i]; a = r.art; if (r.a <= 0.01 || a.x > cam.x + vw || a.y > cam.y + vh || a.x + a.w < cam.x || a.y + a.h + 6 < cam.y) continue;
       g.globalAlpha = r.a; g.drawImage(a.img, a.x, a.y);
+    }
+    // 換了樣子的門比屋簷高：蓋在屋頂上的那幾塊（門柱）再畫一次
+    for (i = 0; i < q.doors.length; i++) {
+      o = q.doors[i]; a = o.art.gated; if (!a || o.d.open || faces.indexOf(o.d.id) < 0) continue;
+      for (j = 0; j < q.roofs.length; j++) if (q.roofs[j].z.doors.indexOf(o.d.id) >= 0) g.globalAlpha = q.roofs[j].a;
+      x = o.d.x + a.dx; y = o.d.y + a.dy; var cut = 750 - x, end = (a.img.height - o.d.h) >> 1; if (!view(cam, vw, vh, x + 20, y + 38, 50)) continue;
+      g.drawImage(a.img, cut, 0, a.img.width - cut, end, 750, y, a.img.width - cut, end); g.drawImage(a.img, cut, a.img.height - end, a.img.width - cut, end, 750, y + a.img.height - end, a.img.width - cut, end);
     }
     g.globalAlpha = 1;
     // 炊煙：鍋爐、壁爐、火爐還燒著才有
@@ -588,7 +683,7 @@
     for (i = 0; i < q.roofs.length; i++) { r = q.roofs[i]; if (r.a > 0.98) continue; z = r.lit; G.globalAlpha = 1 - r.a; G.fillStyle = css(light.inn); G.fillRect(z.x - cam.x, z.y - cam.y, z.w, z.h); }
     for (i = 0; i < q.lamps.length; i++) { o = q.lamps[i]; if (o.roof && o.roof.a < 0.98 && o.till >= stage && view(cam, vw, vh, o.x, o.y, o.r)) lampAt(o, o.roof); }
     // 從屋裡透出來的光：南邊牆上的窗、開著的門口
-    if (light.lamp > 0.6) for (i = 0; i < WINDOWS.length; i++) { o = WINDOWS[i]; if (o[2] === 'store' || (stage > 2 && o[2] !== 'cmd') || !view(cam, vw, vh, o[0] * T, o[1] * T, 50)) continue; G.globalAlpha = light.lamp * 0.5; G.drawImage(glow(34, TINT.hearth), 0, 26, 68, 42, o[0] * T + 4 - 34 - cam.x, o[1] * T + 9 - cam.y, 68, 42); }
+    if (light.lamp > 0.6) for (i = 0; i < WINDOWS.length; i++) { o = WINDOWS[i]; if (o[2] === 'store' || (stage > 2 && o[2] !== 'mess') || !view(cam, vw, vh, o[0] * T, o[1] * T, 50)) continue; G.globalAlpha = light.lamp * 0.5; G.drawImage(glow(34, TINT.hearth), 0, 26, 68, 42, o[0] * T + 4 - 34 - cam.x, o[1] * T + 9 - cam.y, 68, 42); }
     if (light.lamp > 0.6) for (i = 0; i < q.doors.length; i++) { var d = q.doors[i].d, own = null, j; if (!d.open || d.type === 'pile' || d.type === 'drift' || d.type === 'gate') continue; for (j = 0; j < q.roofs.length; j++) if (q.roofs[j].z.doors.indexOf(d.id) >= 0) own = q.roofs[j]; if (!own || !view(cam, vw, vh, d.x, d.y, 60)) continue; G.globalAlpha = light.lamp * 0.55 * own.a; G.drawImage(glow(44, TINT.hearth), d.x + d.w / 2 - 44 - cam.x, d.y + d.h / 2 - 44 - cam.y); }
     G.globalAlpha = 1;
     g.save(); g.globalCompositeOperation = 'multiply'; g.drawImage(L, cam.x, cam.y);
@@ -599,7 +694,7 @@
 
   // 雪：跟著鏡頭繞回來的一百多片；看得到屋裡的地方不下
   function snowfall(g, cam, vw, vh, now, q) {
-    var W = vw + 40, H = vh + 40, i, j, f, n = Math.round(FLAKES * light.snow), ins = [], z;
+    var W = vw + 40, H = vh + 40, i, j, f, n = Math.min(STORM, Math.round(FLAKES * light.snow)), ins = [], z;
     for (i = 0; i < q.roofs.length; i++) if (q.roofs[i].a < 0.5) ins.push(q.roofs[i].z);
     var wind = Math.sin(now * 0.21) * 9 + Math.sin(now * 0.53 + 1) * 5 - 12;
     g.fillStyle = '#f4f8fd';
@@ -615,6 +710,31 @@
     g.globalAlpha = 1;
   }
 
+  // ================================================================ 地上的東西（劇本放的）：畫一次存起來，會動的只有熱氣
+  var arts = {};
+  function markArt(kind) {
+    if (arts[kind]) return arts[kind];
+    var cv, g, i, r, x, y;
+    if (kind === MARK.BOWL) { cv = mk(12, 12); g = ctxOf(cv); B(g, 'rgba(24,32,54,0.3)', 3, 8, 9, 3); disc(g, C.out, 5, 5, 5.2); disc(g, C.clay, 5, 5, 4.2); disc(g, '#8a5a34', 5, 5, 3); B(g, '#c08a4e', 3, 4, 2, 1); B(g, '#c08a4e', 6, 6, 1, 1); }
+    else if (kind === MARK.DENT) {                          // 雪上坐出來的凹痕：靠牆的背、兩條腿往前伸
+      cv = mk(34, 26); g = ctxOf(cv); disc(g, C.snow[1], 10, 12, 9.4, 8.4); disc(g, C.snow[0], 9, 11, 7.6, 6.6); B(g, C.snow[1], 15, 6, 13, 5); B(g, C.snow[0], 15, 6, 12, 3); B(g, C.snow[1], 15, 14, 12, 5); B(g, C.snow[0], 15, 14, 11, 3);
+      for (i = 0; i < 22; i++) { var a = i / 22 * 6.28; B(g, C.snow[5], 10 + Math.cos(a) * 10.2, 12 + Math.sin(a) * 9.2, 2, 1); } B(g, C.snow[5], 28, 6, 1, 5); B(g, C.snow[5], 27, 14, 1, 5); B(g, C.slush[0], 6, 9, 5, 4);
+    } else if (kind === MARK.BOOK) { cv = mk(13, 11); g = ctxOf(cv); B(g, 'rgba(24,32,54,0.35)', 2, 3, 11, 8); B(g, C.out, 0, 0, 11, 9); B(g, '#5b3324', 1, 1, 9, 7); B(g, '#7a4a33', 1, 1, 9, 1); B(g, C.paper[1], 2, 7, 8, 1); B(g, C.gold[1], 4, 3, 3, 1); B(g, C.gold[1], 5, 4, 1, 2); }
+    else if (kind === MARK.SCRAPE) { cv = mk(16, 9); g = ctxOf(cv); for (i = 0; i < 4; i++) { x = 1 + i * 3; for (y = 0; y < 8; y++) { B(g, C.straw[2], x + (y >> 1), y, 1, 1); B(g, C.tim[0], x + (y >> 1) + 1, y, 1, 1); } } }      // 木頭被刮掉一層
+    else if (kind === MARK.BLOOD) { cv = mk(40, 30); g = ctxOf(cv); r = rng(66); for (y = 0; y < 30; y++) for (x = 0; x < 40; x++) { var q = Math.hypot((x - 20) / 19, (y - 15) / 14), l = 0.62 + (vn(x / 5, y / 4) - 0.5) * 0.7; if (q < l) B(g, q < l - 0.2 ? C.blood[0] : C.blood[1], x, y, 1, 1); } for (i = 0; i < 14; i++) B(g, C.blood[1], r() * 38, r() * 28, 1 + (i & 1), 1); }
+    else if (kind === MARK.TABLE) { cv = mk(56, 20); g = ctxOf(cv); shadow(g, 1, 3, 52, 14, 3); box(g, 0, 2, 52, 13, [C.tim[1], C.tim[2], C.tim[3]]); for (i = 1; i < 4; i++) B(g, C.tim[1], i * 13, 3, 1, 10); B(g, C.tim[0], 1, 13, 50, 1); }
+    else if (kind === MARK.STOOL) { cv = mk(18, 14); g = ctxOf(cv); shadow(g, 1, 2, 13, 9, 2); box(g, 0, 1, 13, 9, [C.tim[1], C.tim[2], C.tim[3]]); B(g, C.tim[2], 13, 2, 4, 2); B(g, C.tim[2], 13, 7, 4, 2); }
+    else if (kind === MARK.PLANKS) { cv = mk(12, 52); g = ctxOf(cv); planks(g, 1, 0, 9, 52, true); for (i = 0; i < 3; i++) { B(g, C.iron[3], 3, 4 + i * 21, 1, 1); B(g, C.iron[3], 7, 4 + i * 21, 1, 1); } }
+    else return null;
+    return (arts[kind] = cv);
+  }
+  function mark(g, kind, x, y, ang, now) {
+    var cv = markArt(kind), i; if (!cv) return;
+    if (ang) { g.save(); g.translate(x, y); g.rotate(ang); g.drawImage(cv, -(cv.width >> 1), -(cv.height >> 1)); g.restore(); } else g.drawImage(cv, x - (cv.width >> 1), y - (cv.height >> 1));
+    if (kind === MARK.BOWL) for (i = 0; i < 3; i++) { var k = (now * 0.42 + i / 3) % 1; g.globalAlpha = (1 - k) * 0.5; g.fillStyle = '#eef4fb'; g.fillRect(Math.round(x - 1 + Math.sin(now * 2 + i * 2.4) * 1.8 * k + i - 1), Math.round(y - 3 - k * 11), 1 + (k > 0.4 ? 1 : 0), 2); }
+    g.globalAlpha = 1;
+  }
+
   PA.Frontier = {
     C: C, LIGHTS: LIGHTS,
     layer: function (map, st) { var k = st || stage, L = layers[k]; if (!L || L.src !== map) L = layers[k] = { src: map, canvas: build(map, k) }; return L.canvas; },
@@ -625,8 +745,15 @@
     update: update, ground: ground, over: over,
     // 這個位置現在蓋在屋頂底下、看不到
     covered: function (x, y) { for (var i = 0; set && i < set.roofs.length; i++) { var r = set.roofs[i], z = r.z; if (r.a > 0.5 && x >= z.x && x < z.x + z.w && y >= z.y && y < z.y + z.h) return true; } return false; },
-    puff: function (x, y) { burst(x, y, 26, 'snow'); }, flare: function (x, y) { burst(x, y, 24, 'spark'); },
-    reset: function () { if (set) { set.prints = []; set.pn = 0; set.bits = []; set.gait = {}; } },
+    puff: function (x, y) { burst(x, y, 26, 'snow'); }, flare: function (x, y) { burst(x, y, 24, 'spark'); }, splinter: function (x, y, n) { burst(x, y, n || 22, 'chip'); },
+    setFaces: function (l) { faces = l || []; },
+    trail: function (pts) {
+      var q = PA.MAP && PA.MAP.theme === 'pass' ? prepare(PA.MAP) : null, i, k, side = 1; if (!q) return;
+      q.trails = [];
+      for (i = 0; i + 3 < pts.length; i += 2) { var dx = pts[i + 2] - pts[i], dy = pts[i + 3] - pts[i + 1], d = Math.hypot(dx, dy), a = Math.atan2(dy, dx); for (k = 0; k < d; k += 7) { side = -side; q.trails.push({ x: Math.round(pts[i] + dx * k / d - Math.sin(a) * 2.6 * side), y: Math.round(pts[i + 1] + dy * k / d + Math.cos(a) * 2.6 * side + 4), h: Math.abs(Math.cos(a)) > 0.7 }); } }
+    },
+    mark: mark,
+    reset: function () { faces = []; if (set) { set.prints = []; set.trails = []; set.pn = 0; set.bits = []; set.gait = {}; } },
     // 測試、除錯用：每間屋頂現在多透明
     debug: function () { var o = {}; if (set) set.roofs.forEach(function (r) { o[r.z.id] = Math.round(r.a * 100) / 100; }); return { roofs: o, prints: set ? set.prints.length : 0, stage: stage, light: light }; }
   };

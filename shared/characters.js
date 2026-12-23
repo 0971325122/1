@@ -2070,7 +2070,7 @@
   /*
    * ================================================================== 劇本《長冬》的角色（V0.13）
    * 只在劇本模式出現（npc：角色選單、圖鑑、電腦對手都選不到）。兩位玩家扮演盾衛、新兵，其餘由 server/story.js 帶著走。
-   * 盾衛沿用既有角色的數值和武器，沒有主動技能；其他人空手、不會攻擊。
+   * 盾衛沿用既有角色的數值和武器，沒有主動技能；其他人空手，要不要動手由演出決定（server/story-fight.js）。
    * look.cast = 扮相的代號：畫法在 public/js/garrison.js（同一張圖裡有坐下、端碗、搬東西、鏟雪…這些姿勢）。
    */
   CHARACTERS.push(
@@ -2122,7 +2122,28 @@
     {
       id: 'st_foe', name: '敵人', en: 'Enemy', npc: true, desc: '',
       stats: { hp: 140, speed: 72 }, weapons: ['fists'],
-      look: { cast: 'foe', head: 'mask', coat: '#3a2f33', skin: '#4a3c40', hair: '#1c171b', boots: '#19151a', pack: '#2a2226', accent: '#d8433a' }
+      look: { cast: 'foe', head: 'mask', coat: '#3a2f33', skin: '#4a3c40', hair: '#1c171b', boots: '#19151a', pack: '#2a2226', accent: '#d8433a', foe: true }
+    },
+    {
+      id: 'st_sentry', name: '哨兵', en: 'Sentry', npc: true, desc: '北境關隘的守軍，守在最北邊的那座哨塔。',
+      stats: { hp: 100, speed: 76 }, weapons: ['fists'],
+      look: { cast: 'sentry', head: 'cap', coat: '#46584f', skin: '#dbb091', hair: '#27211d', boots: '#25232a', pack: '#39463f', accent: '#b08a4a' }
+    },
+    // 敵人的三種樣子（look.foe = 打得到的時候頭上有血條）
+    {
+      id: 'st_raider1', name: '敵人', en: 'Enemy', npc: true, desc: '',
+      stats: { hp: 76, speed: 72 }, weapons: ['fists'],
+      look: { cast: 'foe', head: 'mask', coat: '#3f3233', skin: '#4a3c40', hair: '#1c171b', boots: '#19151a', pack: '#54463a', accent: '#d8433a', foe: true }
+    },
+    {
+      id: 'st_raider2', name: '敵人', en: 'Enemy', npc: true, desc: '',
+      stats: { hp: 76, speed: 72 }, weapons: ['fists'],
+      look: { cast: 'foe2', head: 'mask', coat: '#31343b', skin: '#4a4448', hair: '#1a1c22', boots: '#17171c', pack: '#4c4a40', accent: '#d8433a', build: 0.95, foe: true }
+    },
+    {
+      id: 'st_raider3', name: '敵人', en: 'Enemy', npc: true, desc: '',
+      stats: { hp: 76, speed: 72 }, weapons: ['fists'],
+      look: { cast: 'foe3', head: 'mask', coat: '#4a3a2e', skin: '#4a3c36', hair: '#231b17', boots: '#1b1613', pack: '#5a4836', accent: '#d8433a', build: 1.1, foe: true }
     }
   );
   // ==================================================================
@@ -2203,7 +2224,7 @@
         cig: l.cig ? true : null, pockets: l.pockets ? true : null,
         trim: color(l.trim),                               // 鑲邊的顏色（V0.9.4，head 'regal'）
         knight: l.knight ? true : null, glow: color(l.glow),                             // V0.9.5
-        cast: idStr(l.cast) ? l.cast : null                                              // V0.13：劇本角色的扮相
+        cast: idStr(l.cast) ? l.cast : null, foe: l.foe ? true : null                    // V0.13：劇本角色的扮相；foe = 頭上有血條的那一邊
       },
       test: !!raw.test, retired: !!raw.retired, npc: !!raw.npc,
       title: str(raw.title, ''), phase: !!raw.phase, summon: !!raw.summon && !!raw.npc,      // V0.9.1

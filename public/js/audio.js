@@ -463,6 +463,44 @@
       else if (a === 1) { tone(d, { dur: 0.07, f0: 118 + Math.random() * 18, f1: 62, wave: 'sine', vol: 0.34 }); noise(d, { dur: 0.03, f0: 760, f1: 300, vol: 0.16 }); }
       else { noise(d, { dur: 0.05, f0: 1050 + Math.random() * 260, f1: 420, vol: 0.2 }); tone(d, { dur: 0.045, f0: 150, f1: 80, wave: 'sine', vol: 0.14 }); }
     },
+    swish: function (d) { noise(d, { dur: 0.13, f0: 700, f1: 2100, type: 'bandpass', q: 1.3, vol: 0.4, attack: 0.03 }); },      // 東西揮過去
+    drop: function (d) { tone(d, { dur: 0.2, f0: 104, f1: 40, wave: 'sine', vol: 0.8 }); noise(d, { dur: 0.22, f0: 1500, f1: 340, vol: 0.4, attack: 0.015 }); clickAt(d, 0.12, 1300, 4, 0.18); },      // 人倒在雪上
+    knock: function (d) { [0, 0.2, 0.41].forEach(function (at) { tone(d, { dur: 0.1, f0: 208, f1: 96, wave: 'sine', vol: 0.9 }, at); noise(d, { dur: 0.035, f0: 1500, f1: 480, vol: 0.45 }, at); }); },      // 敲門，三下
+    // 整扇門被撞了一下：很低的一聲，木頭跟著震，門上的鐵片喀啦響
+    ram: function (d) {
+      tone(d, { dur: 0.42, f0: 82, f1: 30, wave: 'sine', vol: 1.1 }); noise(d, { dur: 0.13, f0: 900, f1: 170, vol: 0.8 });
+      [[0.03, 190], [0.09, 152], [0.17, 171]].forEach(function (p) { tone(d, { dur: 0.09, f0: p[1], f1: p[1] * 0.7, wave: 'triangle', vol: 0.4 }, p[0]); });
+      for (var i = 0; i < 4; i++) clickAt(d, 0.06 + i * 0.055, 2100 + Math.random() * 1500, 6, 0.18);
+    },
+    // 門破掉：一聲悶的、一片裂開的，碎木頭掉一地
+    smash: function (d) {
+      tone(d, { dur: 0.6, f0: 96, f1: 26, wave: 'sine', vol: 1.2 }); noise(d, { dur: 0.5, f0: 3200, f1: 240, vol: 0.95 });
+      for (var i = 0; i < 12; i++) { var at = 0.04 + Math.random() * 0.75, f = 210 + Math.random() * 380; tone(d, { dur: 0.06, f0: f, f1: f * 0.55, wave: 'triangle', vol: 0.34 }, at); clickAt(d, at, f * 6, 3, 0.26); }
+    },
+    // 很重的木頭家具在石板上拖：一格一格地顫，中間停一下
+    drag: function (d) {
+      [[0, 0.95], [1.25, 0.6]].forEach(function (p) {
+        noise(d, { dur: p[1], f0: 420, f1: 560, type: 'bandpass', q: 3.2, vol: 0.5, attack: 0.08 }, p[0]); noise(d, { dur: p[1], f0: 170, f1: 210, type: 'bandpass', q: 2, vol: 0.5, attack: 0.08 }, p[0]);
+        for (var t = 0; t < p[1]; t += 0.043) tone(d, { dur: 0.03, f0: 128 + Math.random() * 34, f1: 92, wave: 'sawtooth', vol: 0.12 }, p[0] + t);
+        tone(d, { dur: 0.12, f0: 150, f1: 62, wave: 'sine', vol: 0.6 }, p[0] + p[1]);
+      });
+    },
+    scrape: function (d) {      // 硬的東西刮過門框的木頭
+      noise(d, { dur: 0.5, f0: 1500, f1: 2700, type: 'bandpass', q: 5, vol: 0.4, attack: 0.06 }); noise(d, { dur: 0.42, f0: 800, f1: 1250, type: 'bandpass', q: 6, vol: 0.4, attack: 0.05 }, 0.06);
+      for (var i = 0; i < 7; i++) clickAt(d, 0.05 + i * 0.062 + Math.random() * 0.02, 1500 + Math.random() * 900, 5, 0.22);
+    },
+    // 很多人一起喊，隔著風
+    roar: function (d) {
+      var f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 520; f.Q.value = 0.8; f.connect(d);
+      noise(d, { dur: 2.2, f0: 380, f1: 300, type: 'bandpass', q: 0.9, vol: 0.5, attack: 0.5 });
+      for (var i = 0; i < 9; i++) { var b = 98 + Math.random() * 96, at = Math.random() * 0.7; tone(f, { dur: 0.9 + Math.random() * 0.8, f0: b * 0.9, f1: b * (1.05 + Math.random() * 0.2), wave: 'sawtooth', vol: 0.2, attack: 0.3 }, at); }
+    },
+    growl: function (d, a) {      // 喉嚨深處低低的一聲，越後面越沉（a = 第幾級）
+      var b = 74 - (a || 1) * 7, f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 520; f.connect(d);
+      tone(f, { dur: 1.3, f0: b, f1: b * 0.7, wave: 'sawtooth', vol: 0.6, attack: 0.25 }); tone(f, { dur: 1.2, f0: b * 1.51, f1: b * 0.98, wave: 'sawtooth', vol: 0.3, attack: 0.3 }); noise(d, { dur: 1.1, f0: 300, f1: 190, type: 'bandpass', q: 1.2, vol: 0.4, attack: 0.3 });
+    },
+    chew: function (d) { [0, 0.3, 0.62].forEach(function (at) { noise(d, { dur: 0.07, f0: 900 + Math.random() * 500, f1: 500, type: 'bandpass', q: 1.8, vol: 0.34 }, at); noise(d, { dur: 0.05, f0: 1700, f1: 1100, type: 'bandpass', q: 2.4, vol: 0.18 }, at + 0.07); }); },      // 嚼很硬的東西
+    hush: function (d) { noise(d, { dur: 0.42, f0: 3600, f1: 4300, type: 'bandpass', q: 1.1, vol: 0.24, attack: 0.07 }); },      // 噓
     paper: function (d) { noise(d, { dur: 0.12, f0: 3600, f1: 5200, type: 'bandpass', q: 1.1, vol: 0.26, attack: 0.03 }); noise(d, { dur: 0.1, f0: 2500, f1: 3900, type: 'bandpass', q: 1.4, vol: 0.18, attack: 0.02 }, 0.1); }
   };
 

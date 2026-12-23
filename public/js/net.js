@@ -564,9 +564,12 @@
     Net.zw = Array.isArray(s.zw) ? s.zw : null;
     Net.gf = Array.isArray(s.gf) ? s.gf : null;            // V0.10.1：場上的神域（保存神域的宣告）[[主人, x, y, 半徑, 還剩幾秒], …]；有才送
     Net.bo = Array.isArray(s.bo) ? s.bo : null;
-    if (s.sy && typeof s.sy === 'object') {                // V0.13：劇本給自己的那一份（有變才送；格式見 server/story.js 開頭）。門開關了，移動預測用的地圖要跟著換
-      Net.sy = s.sy; if (PA.MAP.setDoorBits) PA.MAP.setDoorBits(s.sy.dr || 0);
-      if (drama()) PA.Story.sync(s.sy);
+    if (s.sy && typeof s.sy === 'object') {                // V0.13：劇本給自己的那一份（格式見 server/story.js 開頭）：只送有變的，接在原本那一份上。門開關了，移動預測用的地圖要跟著換
+      var syn = {}, syk; if (!s.sy.f && Net.sy) for (syk in Net.sy) syn[syk] = Net.sy[syk];
+      for (syk in s.sy) if (syk !== 'x' && syk !== 'f') syn[syk] = s.sy[syk];
+      (s.sy.x || []).forEach(function (q) { delete syn[q]; });
+      Net.sy = syn; if (PA.MAP.setDoorBits) PA.MAP.setDoorBits(syn.dr || 0);
+      if (drama()) PA.Story.sync(syn);
     }
     // V0.12：sx = 每個人身上魅魔這一類的狀態位元（只列不是 0 的人，每一次都送；沒送 = 大家都是 0）、ab = 場上的深淵（有才送，每一次都送）
     var sxm = {};

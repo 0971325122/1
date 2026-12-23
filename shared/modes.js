@@ -130,7 +130,7 @@
   MODES.story = {
     id: 'story', name: '劇本', desc: '一到兩個人照著故事走：有自己的地圖、角色和對白，沒有勝負，也不記戰績。角色由劇本決定，自己的配置在這裡用不到。',
     timeLimit: 0, scoreLimit: 0, damageMult: 1,
-    guns: true, melee: true, skills: false, throwables: false, pickups: false,
+    guns: true, melee: true, throwables: false, pickups: false,      // 這一刻能用哪些按鍵（攻擊、技能…）由演出決定
     intermission: 0, rotateMap: false,
     coop: true, respawn: 5, minPlayers: 1, seats: 2,
     story: true

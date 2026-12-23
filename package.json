@@ -32,6 +32,7 @@
     "test:dullahan": "node test/v11-dullahan.js",
     "test:succubus": "node test/v12-succubus.js",
     "test:story": "node test/v13-story.js",
+    "test:story2": "node test/v13-story-days.js",
     "test:smoke": "node test/client-smoke.js",
     "test:v01": "node test/run-tests.js",
     "test:combat": "node test/v02-combat.js",
