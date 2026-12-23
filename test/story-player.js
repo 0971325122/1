@@ -15,6 +15,7 @@ const { Nav, segClear } = require('../server/bots.js');
 
 const TICK = CFG.TICK_RATE, IN = CFG.IN, J = JSON.stringify;
 const EMPTY = { c: 'vampire' };
+const SKILL_EVERY = 97;      // 幾格按一次技能（Q、C 輪流）。不要是揮擊間隔（22.5 格）的倍數：揮擊中按了不算，成倍數的話會每次都剛好按在揮擊途中，整場放不出來
 const READING = ['ledger', 'carving', 'ashes', 'desk', 'drawer', 'journal'];      // 想看才看的：照任務走的時候先略過（第一天深夜的任務就是看，例外）
 
 class View {
@@ -81,7 +82,7 @@ class View {
         const a = Math.atan2(q.y - p.y, q.x - p.x), d = Math.hypot(q.x - p.x, q.y - p.y);
         if (d > 46 && !segClear(room.map, p.x, p.y, q.x, q.y, CFG.PLAYER_R)) { this.go(q.x, q.y); return; }      // 中間隔著牆、桌子：繞過去
         let b = (s.al & IN.FIRE ? IN.FIRE : IN.ALT) | (d > 30 ? this.dirBits(a) : 0);
-        if (this.skills && tick % 90 < 3) b |= s.al & (tick % 180 < 90 ? IN.SKILL : IN.SKILL3);
+        if (this.skills && tick % SKILL_EVERY < 3) b |= s.al & (tick % (2 * SKILL_EVERY) < SKILL_EVERY ? IN.SKILL : IN.SKILL3);
         this.input(b, a); return;
       }
     }
