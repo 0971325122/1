@@ -4,8 +4,8 @@
  * 和 public/js/vista.js 一樣是 480×270、程式產生、沒有外部圖片，不碰 canvas，瀏覽器和 Node 都能載入。
  * public/js/vista.js 的第 3 種以後都交給這裡畫；什麼時候演到哪裡寫在 at()，聲音照 CUES 的時間表（public/js/story.js 放）。
  *
- * 畫法：背景（牆、地板、窗）先算好存著；人每一格現畫——用幾十節圓頭的管子和橢圓拼起來，每一點記「是什麼料子（M）、多亮（L）」，
- *       最後照料子的色階換成顏色（人和東西只有五階、不用網點，邊緣是硬的；牆和地板才用網點）。
+ * 畫法和 vista.js 同一套（使用者指定）：整個畫面共用一條 12 階的色階（食堂是暖的、玻璃那一段是冷的），料子只偏一點自己的顏色，明暗全部用 4×4 的網點，沒有描邊，四周壓暗。
+ *       背景（牆、地板、窗）先算好存著；人和東西每一格現畫——管子、橢圓、一圈一圈的衣服疊出「每一點離鏡頭多近（Z）」，再從 Z 打光（shade：主光、影子、凹處、背後的光、鐵的反光），布、毛、鐵、木頭各有自己的紋路。
  *       動畫是一格一格的：每秒 FPS 格，時間先換成第幾格（fr）才擺姿勢，循環的動作剛好整數格（走路 8 格、一拍 6 格），位置都是整數像素。
  *      人的座標：x 左右、y 往上（腳底 0、頭頂 100）、z 往前；yaw = 面向哪裡（0 = 看著鏡頭、90 = 往右、180 = 背對）。
  *   at(kind, t)          這一刻 { shot, since 這個鏡頭開始多久, fade 0～1, wind, crowd 人聲 }
@@ -58,100 +58,144 @@
     return o;
   }
 
-  // ================================================================ 料子：一個底色變成一條從暗到亮的色階
+  // ================================================================ 料子：[顏色, 多亮]。每個場景一條從暗到亮的色階，料子只把色階往自己的顏色帶一點，整個畫面才是同一種光
   var HEX = [], ID = {};
-  function mat(name, hex, dith) { ID[name] = HEX.length; HEX.push([parseInt(hex.substr(1, 2), 16) / 255, parseInt(hex.substr(3, 2), 16) / 255, parseInt(hex.substr(5, 2), 16) / 255, dith || 0]); return ID[name]; }
-  mat('out', '#0b0910'); mat('wall', '#7d5636', 1); mat('floor', '#6d4b34', 1); mat('beam', '#5a3d2b', 1); mat('sky', '#a9cfee', 1); mat('snow', '#eef5ff', 1); mat('hill', '#8199b8', 1); mat('glass', '#ffe3a0', 1);
-  mat('table', '#a06b3d', 1); mat('cloth', '#b9b5aa'); mat('steel', '#8b93a3'); mat('iron', '#5b6070'); mat('bone', '#cbb894'); mat('gold', '#d6a743'); mat('foam', '#fff4d8'); mat('ale', '#d98f2e'); mat('mug', '#a8794c');
-  mat('bread', '#c98a45'); mat('meat', '#9c4e2e'); mat('green', '#6f8f4a'); mat('red', '#b8402f'); mat('white', '#e9e3d3'); mat('dark', '#241c20'); mat('mouth', '#5c1f22'); mat('lip', '#7d3b32'); mat('eye', '#19151c'); mat('ember', '#ff5a34'); mat('cloak', '#2f2b38'); mat('plate', '#474a5a'); mat('fur', '#6f6459'); mat('grey', '#b9b4aa'); mat('paper', '#f4ecd8');
-  mat('blush', '#d9826a'); mat('steam', '#fff3dd'); mat('room', '#59627c', 1); mat('frame', '#6b4a2c', 1);
+  function mat(name, hex, own, alb) { var c = [parseInt(hex.substr(1, 2), 16) / 255, parseInt(hex.substr(3, 2), 16) / 255, parseInt(hex.substr(5, 2), 16) / 255], y = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11; ID[name] = HEX.length; HEX.push([c[0] / y, c[1] / y, c[2] / y, own === undefined ? 0.5 : own, alb || Math.min(1.12, 0.42 + y * 0.95)]); return ID[name]; }
+  mat('out', '#0b0910', 0, 0.12); mat('wall', '#7d5636', 0.2, 1); mat('floor', '#6d4b34', 0.2, 0.92); mat('beam', '#5a3d2b', 0.2, 1); mat('sky', '#8fc0ea', 0.95, 1); mat('snow', '#e8f0fa', 0.7, 1); mat('hill', '#7f9cc4', 0.9, 1); mat('glass', '#ffe9b4', 0.1, 1);
+  mat('table', '#a06b3d', 0.3, 0.95); mat('cloth', '#a9aeb8', 0.3, 0.92); mat('steel', '#8b93a3', 0.6, 0.92); mat('iron', '#5b6070', 0.55, 0.62); mat('bone', '#cbb894', 0.75, 0.95); mat('gold', '#d6a743', 0.6, 1); mat('foam', '#fff4d8', 0.2, 1.12); mat('ale', '#d98f2e', 0.6, 0.9); mat('mug', '#a8794c', 0.35, 0.85);
+  mat('bread', '#c98a45', 0.5, 0.95); mat('meat', '#9c4e2e', 0.6, 0.8); mat('green', '#6f8f4a', 0.5, 0.75); mat('red', '#b8402f', 0.65, 0.78); mat('white', '#e9e3d3', 0.25, 1.02); mat('dark', '#2a2024', 0.3, 0.36); mat('mouth', '#5c1f22', 0.6, 0.3); mat('lip', '#94503f', 0.6, 0.62); mat('eye', '#19151c', 0.2, 0.16); mat('ember', '#ff5a34', 1, 1); mat('cloak', '#2f2b38', 0.3, 0.42); mat('plate', '#5a6274', 0.3, 0.74); mat('fur', '#6f6459', 0.35, 0.66); mat('paper', '#f4ecd8', 0.3, 1);
+  mat('blush', '#dc8468', 0.6, 0.9); mat('room', '#59627c', 0.2, 1); mat('frame', '#6b4a2c', 0.35, 1); mat('gore', '#69121a', 1, 0.3); mat('steam', '#fff3dd', 0.1, 1);
   // 出場的人。w 多寬、h 多高、hat 頭上戴什麼
   var WHO = {
-    shield: { coat: '#6d6a52', trim: '#7f8797', skin: '#d3a37c', hair: '#4a3626', boots: '#2b2724', w: 1.28, h: 1.07, hat: 'iron', armor: 1, mantle: 1 },
-    recruit: { coat: '#7d7a5c', trim: '#a4513d', skin: '#e8bb95', hair: '#6b4326', boots: '#3a3029', w: 0.88, h: 0.95, hat: 'knit', scarf: 1, young: 1 },
-    commander: { coat: '#445a86', trim: '#d6a743', skin: '#dcae88', hair: '#2f2a28', boots: '#242128', w: 0.98, h: 1, hat: 'part', epaulet: 1 },
-    veteran: { coat: '#6d6253', trim: '#8f7a55', skin: '#cc9a7c', hair: '#c6c1b6', boots: '#2f2823', w: 1.03, h: 0.98, hat: 'grey', beard: 1, mantle: 1 },
-    cook: { coat: '#8c5a43', trim: '#e6dfcb', skin: '#dfa586', hair: '#3a2a22', boots: '#2e2523', w: 1.24, h: 0.97, hat: 'cook', apron: 1, tash: 1 },
-    medic: { coat: '#9aa094', trim: '#b8402f', skin: '#dfb799', hair: '#857d72', boots: '#33302f', w: 0.93, h: 0.99, hat: 'tied', strap: 1, band: 1 },
-    sentry: { coat: '#4f6a5c', trim: '#b98f4a', skin: '#dfb394', hair: '#27211d', boots: '#6b4a30', w: 0.96, h: 1, hat: 'fur', scarf: 1 },
-    guard1: { coat: '#566479', trim: '#7d8796', skin: '#d8a782', hair: '#3a2c22', boots: '#2b2830', w: 1, h: 1, hat: 'pot' },
-    guard2: { coat: '#69655a', trim: '#6b7d64', skin: '#cf9b78', hair: '#5a3a22', boots: '#2e2925', w: 1.05, h: 1.01, hat: 'hood' },
-    guard3: { coat: '#5f7080', trim: '#8f6a45', skin: '#e0b594', hair: '#8a5a30', boots: '#2b2a30', w: 0.95, h: 0.97, hat: 'cap' },
-    relief1: { coat: '#a34a3a', trim: '#d9ad52', skin: '#dcab86', hair: '#4a3322', boots: '#332923', w: 1.04, h: 1.02, hat: 'pot' },
-    relief2: { coat: '#b0663f', trim: '#d9ad52', skin: '#e3b896', hair: '#6d4527', boots: '#332923', w: 0.98, h: 0.99, hat: 'cap' }
+    shield: { coat: '#6d6a52', trim: '#7f8797', skin: '#c99a76', hair: '#3a2a20', boots: '#2b2724', w: 1.26, h: 1.07, hat: 'iron', armor: 1, mantle: 1, jaw: 1.1 },
+    recruit: { coat: '#7d7a5c', trim: '#a4413a', skin: '#e0b28e', hair: '#5b3a22', boots: '#3a3029', w: 0.86, h: 0.95, hat: 'knit', scarf: 1, young: 1, jaw: 0.9 },
+    commander: { coat: '#3f5688', trim: '#d6a743', skin: '#d6a784', hair: '#241f1e', boots: '#242128', w: 0.98, h: 1, hat: 'part', epaulet: 1, jaw: 1 },
+    veteran: { coat: '#6d5a48', trim: '#8f7a55', skin: '#c08f70', hair: '#cfcabf', boots: '#2f2823', w: 1.03, h: 0.98, hat: 'grey', beard: 1, mantle: 1, jaw: 1 },
+    cook: { coat: '#8c5a43', trim: '#e6dfcb', skin: '#d59a7a', hair: '#30221c', boots: '#2e2523', w: 1.24, h: 0.97, hat: 'cook', apron: 1, tash: 1, jaw: 1.16 },
+    medic: { coat: '#b4b3a2', trim: '#a83a30', skin: '#d8ae8d', hair: '#8b8378', boots: '#33302f', w: 0.92, h: 0.99, hat: 'tied', strap: 1, band: 1, jaw: 0.95 },
+    sentry: { coat: '#47695a', trim: '#b98f4a', skin: '#d8aa88', hair: '#27211d', boots: '#6b4a30', w: 0.96, h: 1, hat: 'fur', scarf: 1, jaw: 0.96 },
+    guard1: { coat: '#505f78', trim: '#7d8796', skin: '#cf9d78', hair: '#3a2c22', boots: '#2b2830', w: 1, h: 1, hat: 'pot', jaw: 1.02 },
+    guard2: { coat: '#69655a', trim: '#6b7d64', skin: '#c6926f', hair: '#4a3020', boots: '#2e2925', w: 1.05, h: 1.01, hat: 'hood', stubble: 1, jaw: 1.06 },
+    guard3: { coat: '#5f6c74', trim: '#8f6a45', skin: '#dcae8c', hair: '#8a5a30', boots: '#2b2a30', w: 0.95, h: 0.97, hat: 'cap', jaw: 0.95 },
+    relief1: { coat: '#a3483a', trim: '#d9ad52', skin: '#d2a07a', hair: '#4a3322', boots: '#332923', w: 1.04, h: 1.02, hat: 'pot', stubble: 1, jaw: 1.04 },
+    relief2: { coat: '#a8623c', trim: '#d9ad52', skin: '#d8ab88', hair: '#6d4527', boots: '#332923', w: 0.98, h: 0.99, hat: 'cap', jaw: 1 }
   };
-  Object.keys(WHO).forEach(function (k) { var q = WHO[k]; ['coat', 'trim', 'skin', 'hair', 'boots'].forEach(function (c) { q['_' + c] = mat(k + c, q[c]); }); });
+  var SOFT = {}; SOFT[ID.blush] = 1;                                      // 皮膚：影子不要那麼硬
+  Object.keys(WHO).forEach(function (k) { var q = WHO[k]; ['coat', 'trim', 'skin', 'hair', 'boots'].forEach(function (c) { q['_' + c] = mat(k + c, q[c], c === 'skin' ? 0.4 : 0.6, c === 'skin' ? 0.93 : 0); if (c === 'skin') SOFT[q._skin] = 1; }); });
 
-  var BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(function (v) { return (v + 0.5) / 16 - 0.5; }), LUTS = {};
-  function tint(mood, c) {
-    var y = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
-    if (mood === 'cold') return [mix(c[0], y, 0.5) * 0.66, mix(c[1], y, 0.5) * 0.78, Math.min(1, mix(c[2], y, 0.4) * 1.02 + 0.012)];
-    if (mood === 'photo') return [Math.min(1, y * 1.08 + 0.02), y * 0.92 + 0.01, y * 0.7];
-    if (mood === 'day') return [Math.min(1, c[0] * 0.94), c[1] * 0.94, c[2] * 0.94];
-    return [Math.min(1, c[0] * 1.05), c[1] * 0.97, c[2] * 0.86];
-  }
+  // 色階：和 vista.js 一樣 12 階、4×4 網點
+  function rgb(h) { return [parseInt(h.substr(1, 2), 16) / 255, parseInt(h.substr(3, 2), 16) / 255, parseInt(h.substr(5, 2), 16) / 255]; }
+  var RAMP = {
+    warm: ['#070405', '#120a0a', '#20120f', '#321c14', '#482a1b', '#623a22', '#80502d', '#a06a3a', '#bf8a4d', '#d9ae6c', '#edd095', '#fbeec6'].map(rgb),
+    cold: ['#05060a', '#0a0d16', '#121726', '#1c2437', '#29344b', '#3a4861', '#50617b', '#6b7d97', '#8b9cb3', '#afbdcf', '#d3deea', '#eef4fa'].map(rgb),
+    photo: ['#0c0806', '#1a120d', '#2a1f17', '#3d2f23', '#524131', '#695541', '#826b53', '#9c8468', '#b59d80', '#cdb79a', '#e2d0b6', '#f3e6cf'].map(rgb),
+    ember: ['#050406', '#12060a', '#26080e', '#430c14', '#69121a', '#96201f', '#c93a28', '#f06a3a', '#ff9a56', '#ffcf8e', '#fff1cf', '#fff1cf'].map(rgb)
+  }, STEPS = 11, OWN = { warm: 1, cold: 0.42, photo: 0 };
+  var BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(function (v) { return (v + 0.5) / 16; }), LUTS = {};
   function lut(mood) {
     if (LUTS[mood]) return LUTS[mood];
-    var o = new Uint32Array(HEX.length * 64 * 16), n, i, b, k, q;
+    var o = new Uint32Array(HEX.length * 64 * 16), R = RAMP[mood], n, i, b, k;
     for (n = 0; n < HEX.length; n++) {
-      var h = HEX[n], tone = [], TONES = h[3] ? 7 : 5;
-      for (k = 0; k < TONES; k++) {
-        var v = k / (TONES - 1), c = [0, 1, 2].map(function (j) {      // 暗的偏紫、亮的偏黃
-          var d = [0.035, 0.03, 0.06][j], hi = Math.min(1, h[j] * 1.12 + [0.24, 0.2, 0.1][j]);
-          return v < 0.55 ? mix(h[j] * 0.1 + d * 0.8, h[j], Math.pow(v / 0.55, 1.15)) : mix(h[j], hi, (v - 0.55) / 0.45);
-        }); c = tint(mood, c);
-        if (n === ID.ember) c = [v, v * v * 0.42, v * v * v * 0.24];
-        tone.push((255 << 24 | Math.round(clamp(c[2]) * 255) << 16 | Math.round(clamp(c[1]) * 255) << 8 | Math.round(clamp(c[0]) * 255)) >>> 0);
-      }
-      for (i = 0; i < 64; i++) for (b = 0; b < 16; b++) { q = Math.round(i / 63 * (TONES - 1) + BAYER[b] * (h[3] ? 0.42 : 0)); o[(n * 64 + i) * 16 + b] = tone[Math.max(0, Math.min(TONES - 1, q))]; }
+      var h = HEX[n], tone = [], hot = (n === ID.ember || n === ID.gore) && mood !== 'photo', own = n === ID.bone && mood === 'cold' ? 0.7 : h[3] * OWN[mood];
+      for (k = 0; k <= STEPS; k++) { var c = hot ? RAMP.ember[k] : R[k], y = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11, w = hot ? 0 : own * (k > 9 ? 0.7 : 1); tone.push((255 << 24 | byte(mix(c[2], y * h[2], w)) << 16 | byte(mix(c[1], y * h[1], w)) << 8 | byte(mix(c[0], y * h[0], w))) >>> 0); }
+      for (i = 0; i < 64; i++) for (b = 0; b < 16; b++) o[(n * 64 + i) * 16 + b] = tone[Math.min(STEPS, Math.floor(Math.min(1, i / 63 * h[4]) * STEPS + BAYER[b]))];
     }
     return (LUTS[mood] = o);
   }
+  function byte(v) { return Math.round(clamp(v) * 255); }
 
-  // ================================================================ 畫在哪裡、怎麼打光
-  var M = new Uint8Array(N), L = new Uint8Array(N), G = new Uint8Array(N), cx0 = 0, cy0 = 0, cx1 = W, cy1 = H, grp = 0;
-  var lx = -0.42, ly = -0.62, lz = 0.66, amb = 0.3, dif = 0.58, gain = 1;
+  // ================================================================ 畫面的每一點：料子 M、多亮 L、離鏡頭多近 Z、哪一個東西 I、打過光沒有 F（0 不用打、1 還沒、2 打好了）
+  var M = new Uint8Array(N), L = new Uint8Array(N), Z = new Float32Array(N), I = new Uint16Array(N), F = new Uint8Array(N), B = new Float32Array(N), DIM = new Float32Array(N);
+  (function () { for (var i = 0; i < N; i++) { var a = (i % W - 240) / 300, b = ((i / W | 0) - 128) / 190; DIM[i] = clamp(1.12 - (a * a + b * b) * 0.62); } })();
+  var cx0 = 0, cy0 = 0, cx1 = W, cy1 = H, cur = 0, lay = 0, bx0 = W, by0 = H, bx1 = 0, by1 = 0, BLEND = 2.6;
+  var lx = -0.42, ly = -0.62, lz = 0.66, amb = 0.2, dif = 0.7, rx = 0.6, ry = -0.5, rim = 0.35;
   function clip(a, b, c, d) { cx0 = a === undefined ? 0 : Math.max(0, Math.round(a)); cy0 = b === undefined ? 0 : Math.max(0, Math.round(b)); cx1 = c === undefined ? W : Math.min(W, Math.round(c)); cy1 = d === undefined ? H : Math.min(H, Math.round(d)); }
-  function light(x, y, z, a, d, g) { var n = Math.sqrt(x * x + y * y + z * z); lx = x / n; ly = y / n; lz = z / n; amb = a; dif = d; gain = g === undefined ? 1 : g; }
-  function setp(p, m, v, g) { M[p] = m; v *= gain; L[p] = v <= 0 ? 0 : (v >= 1 ? 255 : v * 255); G[p] = g; }
-  // 圓頭的管子（兩頭可以不一樣粗）；兩頭在同一點就是一顆球
-  function cap(ax, ay, bx, by, ra, rb, m, g, k, out) {
-    if (out) { ra += 1.05; rb += 1.05; }
-    var r = Math.max(ra, rb), x0 = Math.max(cx0, Math.floor(Math.min(ax, bx) - r)), x1 = Math.min(cx1 - 1, Math.ceil(Math.max(ax, bx) + r)), y0 = Math.max(cy0, Math.floor(Math.min(ay, by) - r)), y1 = Math.min(cy1 - 1, Math.ceil(Math.max(ay, by) + r)), dx = bx - ax, dy = by - ay, q = dx * dx + dy * dy, x, y;
+  // 主光從哪裡來、暗的地方多亮、主光多強；後面打過來的光從哪一邊、多強
+  function light(x, y, z, a, d, X, Y, r) { shade(); var n = Math.sqrt(x * x + y * y + z * z); lx = x / n; ly = y / n; lz = z / n; amb = a; dif = d; if (X !== undefined) { n = Math.sqrt(X * X + Y * Y); rx = X / n; ry = Y / n; rim = r; } }
+  function thing() { cur++; lay += 16; }                // 開始畫下一樣東西：蓋在前面畫的上面
+  function setp(p, m, v) { M[p] = m; L[p] = v <= 0 ? 0 : (v >= 1 ? 255 : v * 255); F[p] = 0; I[p] = 0; Z[p] = lay; }
+  function rect(x, y, w, h, m, v) { x = Math.round(x); y = Math.round(y); for (var j = Math.max(cy0, y); j < Math.min(cy1, y + h); j++) for (var i = Math.max(cx0, x); i < Math.min(cx1, x + w); i++) setp(j * W + i, m, v); }
+  // 一點表面：同一樣東西裡面近的蓋住遠的，同一種料子接起來的地方抹圓
+  function plot(p, z, m, b) {
+    if (I[p] === cur && F[p] === 1) { var d = z - Z[p]; if (M[p] === m && d < BLEND && d > -BLEND) { var k = BLEND - Math.abs(d); z = Math.max(z, Z[p]) + k * k / (4 * BLEND); if (d < 0) b = B[p]; } else if (d <= 0) return; }
+    M[p] = m; Z[p] = z; I[p] = cur; F[p] = 1; B[p] = b;
+  }
+  function touch(x0, y0, x1, y1) { if (x0 < bx0) bx0 = x0; if (y0 < by0) by0 = y0; if (x1 > bx1) bx1 = x1; if (y1 > by1) by1 = y1; }
+  // 表面的樣子：u 沿著、v 橫著（跟著東西走，不是跟著畫面走），s = 哪一件；回傳凸出來多少個像素
+  var SKIN = 0, WOOL = 1, STEEL = 2, FUR = 3, HIDE = 4, WOOD = 5, LUMP = 6, SLEEVE = 7;
+  function grain(k, u, v, s) {
+    if (!k) return 0;
+    if (k === WOOL) return (vn(u / 7 + s, v / 3.4) - 0.5) * 1.7 + (vn(u / 2 + s, v / 1.7 + 9) - 0.5) * 0.7;
+    if (k === SLEEVE) return Math.sin(u * 0.62 + vn(v / 4 + s, u / 9) * 5) * 0.55 + (vn(u / 3 + s, v / 2.4) - 0.5) * 1.1;
+    if (k === STEEL) return (vn(u / 6 + s, v / 6) - 0.5) * 1.3 + (vn(u / 2 + s, v / 2 + 5) - 0.5) * 0.6;
+    if (k === FUR) return (vn(u / 5 + s, v / 1.5) - 0.5) * 2.6 + (vn(u / 2.4 + s, v / 1.1 + 4) - 0.5) * 1.5;
+    if (k === HIDE) return (vn(u / 5 + s, v / 4) - 0.5) * 1.2;
+    if (k === WOOD) return (vn(u / 14 + s, v / 1.4) - 0.5) * 1.1;
+    if (k === LUMP) return (vn(u / 3.4 + s, v / 3.4) - 0.5) * 2.2;
+    return 0;
+  }
+  // 一節圓頭的管子，a、b = [x, y, 近]
+  function tube(a, b, ra, rb, m, tex, seed, bias) {
+    var r = Math.max(ra, rb), hairy = tex === FUR ? 1.6 : 0, x0 = Math.max(cx0, Math.floor(Math.min(a[0], b[0]) - r - hairy)), x1 = Math.min(cx1 - 1, Math.ceil(Math.max(a[0], b[0]) + r + hairy)), y0 = Math.max(cy0, Math.floor(Math.min(a[1], b[1]) - r - hairy)), y1 = Math.min(cy1 - 1, Math.ceil(Math.max(a[1], b[1]) + r + hairy)), dx = b[0] - a[0], dy = b[1] - a[1], q = dx * dx + dy * dy, len = Math.sqrt(q), x, y; if (x0 > x1 || y0 > y1) return; touch(x0, y0, x1, y1); seed = seed || 0; bias = bias || 0;
     for (y = y0; y <= y1; y++) for (x = x0; x <= x1; x++) {
-      var px = x + 0.5 - ax, py = y + 0.5 - ay, t = q > 0 ? (px * dx + py * dy) / q : 0; t = t < 0 ? 0 : (t > 1 ? 1 : t);
-      var ex = px - dx * t, ey = py - dy * t, rr = ra + (rb - ra) * t, d = ex * ex + ey * ey; if (d >= rr * rr) continue;
-      paint(y * W + x, ex / rr, ey / rr, rr - Math.sqrt(d), m, g, k, out);
+      var px = x + 0.5 - a[0], py = y + 0.5 - a[1], t = q > 0.5 ? (px * dx + py * dy) / q : 0, tt = t; t = t < 0 ? 0 : (t > 1 ? 1 : t);
+      var ex = px - dx * t, ey = py - dy * t, rr = ra + (rb - ra) * t, d = ex * ex + ey * ey, side = len > 0.7 ? (px * dy - py * dx) / len : px, up = len > 0.7 ? tt * len : py; if (hairy) rr += (vn(up / 1.6 + seed, side / 1.6) - 0.45) * 3; if (rr <= 0 || d >= rr * rr) continue;
+      plot(y * W + x, a[2] + (b[2] - a[2]) * t + Math.sqrt(rr * rr - d) + grain(tex, up, side, seed), m, bias);
     }
   }
-  // 橢圓；cut = 只畫這一條線以上（畫面的 y）、low = 只畫這條線以下
-  function ell(cx, cy, rx, ry, m, g, k, out, cut, low) {
-    if (out) { rx += 1.05; ry += 1.05; if (cut !== undefined && cut !== null) cut += 1; }
-    var x0 = Math.max(cx0, Math.floor(cx - rx)), x1 = Math.min(cx1 - 1, Math.ceil(cx + rx)), y0 = Math.max(cy0, Math.floor(cy - ry)), y1 = Math.min(cy1 - 1, Math.ceil(cy + ry)), x, y;
-    if (cut !== undefined && cut !== null) y1 = Math.min(y1, Math.floor(cut)); if (low !== undefined) y0 = Math.max(y0, Math.floor(low));
-    for (y = y0; y <= y1; y++) for (x = x0; x <= x1; x++) { var a = (x + 0.5 - cx) / rx, b = (y + 0.5 - cy) / ry, d = a * a + b * b; if (d >= 1) continue; paint(y * W + x, a, b, (1 - Math.sqrt(d)) * Math.min(rx, ry), m, g, k, out); }
+  // 一顆橢圓的球；cut = 只畫這條線以上、low = 只畫這條線以下、ang = 歪多少
+  function ball(c, ax, ay, az, m, tex, seed, bias, cut, low, ang) {
+    var hairy = tex === FUR ? 1.2 : 0, R = ang ? Math.max(ax, ay) : 0, wx = R || ax, wy = R || ay, x0 = Math.max(cx0, Math.floor(c[0] - wx - hairy)), x1 = Math.min(cx1 - 1, Math.ceil(c[0] + wx + hairy)), y0 = Math.max(cy0, Math.floor(c[1] - wy - hairy)), y1 = Math.min(cy1 - 1, Math.ceil(c[1] + wy + hairy)), x, y, ca = Math.cos(ang || 0), sa = Math.sin(ang || 0); if (cut !== undefined && cut !== null) y1 = Math.min(y1, Math.floor(cut)); if (low !== undefined) y0 = Math.max(y0, Math.floor(low)); if (x0 > x1 || y0 > y1) return; touch(x0, y0, x1, y1); seed = seed || 0; bias = bias || 0;
+    for (y = y0; y <= y1; y++) for (x = x0; x <= x1; x++) {
+      var u = x + 0.5 - c[0], v = y + 0.5 - c[1], a = (u * ca + v * sa) / ax, b = (v * ca - u * sa) / ay, d = a * a + b * b; if (hairy) d *= 1 - (vn(u / 1.7 + seed, v / 1.7) - 0.5) * 0.42; if (d >= 1) continue;
+      plot(y * W + x, c[2] + az * Math.sqrt(1 - d) + grain(tex, v, u, seed), m, bias);
+    }
   }
-  // 上下兩頭寬度不同的一段布：身體、裙襬、桶子。belly = 中間鼓出來、rag = 下緣破破的、rt = 上面的角多圓
-  function trunk(ax, ay, bx, by, wa, wb, m, g, k, out, belly, rag, rt) {
-    if (out) { wa += 1; wb += 1; ay -= 1; by += 1; }
-    var y0 = Math.max(cy0, Math.round(ay)), y1 = Math.min(cy1 - 1, Math.round(by + (rag || 0))), h = by - ay, x, y;
+  // 一圈一圈疊起來的東西：衣服、斗篷、桶子。prof = 由上到下 [x, y, 近, 半寬, 半深]
+  // o: yaw 轉到哪一邊（弧度）、fold 皺褶多深（上、下）、nf 幾道、rag 下緣多破、span 只有前面這麼寬、stave 一片一片拼的、slit 中間一條縫、sway 皺褶往旁邊盪多少
+  function robe(prof, m, tex, seed, o, bias) {
+    o = o || {}; seed = seed || 0; bias = bias || 0; var n = prof.length, top = prof[0][1], end = prof[n - 1][1], y0 = Math.max(cy0, Math.floor(top)), y1 = Math.min(cy1 - 1, Math.ceil(end + (o.rag || 0))), j = 0, y, x, yaw = o.yaw || 0, nf = o.nf || 9; if (y0 > y1) return;
     for (y = y0; y <= y1; y++) {
-      var t = (y + 0.5 - ay) / h, c = mix(ax, bx, Math.min(1.2, t)), w = mix(wa, wb, Math.min(1.1, t)) + (belly ? belly * 4 * t * (1 - t) : 0);
-      if (rt && y - ay < rt) w -= rt - Math.sqrt(Math.max(0, rt * rt - (rt - (y + 0.5 - ay)) * (rt - (y + 0.5 - ay))));
-      for (x = Math.max(cx0, Math.floor(c - w)); x <= Math.min(cx1 - 1, Math.ceil(c + w)); x++) {
-        var a = (x + 0.5 - c) / w; if (a <= -1 || a >= 1) continue;
-        if (rag && y + 0.5 > by - rag + rag * 2 * vn(x / 3.1 + 5, g) ) continue;
-        paint(y * W + x, a * 0.92, -0.12, Math.min((1 - Math.abs(a)) * w, 9), m, g, k + (t > 0.55 ? -0.06 : 0), out);
+      var yy = y + 0.5; while (j < n - 2 && yy > prof[j + 1][1]) j++;
+      var A = prof[j], C = prof[j + 1], t = clamp((yy - A[1]) / Math.max(0.01, C[1] - A[1])), k = t * t * (3 - 2 * t) * 0.6 + t * 0.4, cx = mix(A[0], C[0], t), cz = mix(A[2], C[2], t), hw = mix(A[3], C[3], k), hd = mix(A[4], C[4], k), T = (yy - top) / (end - top), fo = o.fold ? mix(o.fold[0], o.fold[1], T) : 0, X0 = Math.max(cx0, Math.floor(cx - hw - 1)), X1 = Math.min(cx1 - 1, Math.ceil(cx + hw + 1)); if (X0 > X1) continue; touch(X0, y, X1, y);
+      for (x = X0; x <= X1; x++) {
+        var a = (x + 0.5 - cx) / hw; if (tex === FUR) a *= 1 - (vn(yy / 1.7 + seed, x > cx ? 3 : 8) - 0.5) * 0.16; if (a <= -1 || a >= 1) continue;
+        var th = Math.asin(a) - yaw, z = cz + hd * Math.sqrt(1 - a * a); if (th < -PI) th += 2 * PI; else if (th > PI) th -= 2 * PI; if (o.span && Math.abs(th) > o.span) continue;
+        if (o.rag && yy > end - o.rag + o.rag * 2 * vn(th * 5 + seed, 2)) continue;
+        if (fo) z += fo * Math.sin(th * nf + (o.sway || 0) * T + vn(th * 2 + seed, T * 3) * 4) * (0.7 + 0.6 * vn(th * 3 + seed, 7));
+        if (o.stave) { var f = th * o.stave - Math.floor(th * o.stave); if (f < 0.13) z -= 1.3; }
+        if (o.slit && Math.abs(th) < 0.07) z -= 1.5;
+        if (o.ridge) z += o.ridge * Math.max(0, 1 - Math.abs(th) / 0.3);
+        if (o.lame) { f = (yy - top) / o.lame; f -= Math.floor(f); if (f < 0.16) z -= 1; else if (f < 0.4) z += 0.5; }
+        plot(y * W + x, z + grain(tex, yy - top, th * hw * 0.8, seed), m, bias);
       }
     }
   }
-  function paint(p, nx, ny, d, m, g, k, out) {
-    if (out) { M[p] = 0; L[p] = 0; G[p] = 255; return; }
-    var z = 1 - nx * nx - ny * ny, v = nx * lx + ny * ly + (z > 0 ? Math.sqrt(z) : 0) * lz; v = amb + (v > 0 ? v * dif : 0) + k;
-    if (d < 1 && G[p] !== g && G[p] !== 255) v *= 0.5;
-    setp(p, m, v, g);
+  // 直接改表面的料子（眼睛、嘴）：只改得到這樣東西看得見的那一面
+  function dab(p, w, h, m, b) { var X = Math.round(p[0] - w / 2), Y = Math.round(p[1] - h / 2), x, y, i; for (y = Math.max(cy0, Y); y < Math.min(cy1, Y + h); y++) for (x = Math.max(cx0, X); x < Math.min(cx1, X + w); x++) { i = y * W + x; if (I[i] === cur && F[i] === 1 && Z[i] < p[2] + 4) { M[i] = m; B[i] = b || 0; } } }
+  function pit(p, ax, ay, m, b, deep) { for (var y = Math.max(cy0, Math.floor(p[1] - ay)); y <= Math.min(cy1 - 1, p[1] + ay); y++) for (var x = Math.max(cx0, Math.floor(p[0] - ax)); x <= Math.min(cx1 - 1, p[0] + ax); x++) { var u = (x + 0.5 - p[0]) / ax, v = (y + 0.5 - p[1]) / ay, i = y * W + x; if (u * u + v * v < 1 && I[i] === cur && F[i] === 1 && Z[i] < p[2] + 5) { M[i] = m; B[i] = b; Z[i] -= deep || 0; } } }
+
+  // 打光：從 Z 算出每一點朝哪裡，再看往光的那一邊有沒有東西擋著
+  var RAY = [2, 4, 7, 11, 16, 23];
+  function shade() {
+    if (bx1 < bx0) return;
+    var x, y, p, i, k, h = Math.sqrt(lx * lx + ly * ly) || 1e-3, ux = lx / h, uy = ly / h, rise = lz / h, ox = [], oy = []; for (i = 0; i < RAY.length; i++) { ox[i] = Math.round(ux * RAY[i]); oy[i] = Math.round(uy * RAY[i]); }
+    for (y = by0; y <= by1; y++) for (x = bx0; x <= bx1; x++) {
+      p = y * W + x; if (F[p] !== 1) continue;
+      var z = Z[p], c = I[p], a = x > 0 && I[p - 1] === c ? Z[p - 1] : z - 2.2, b = x < W - 1 && I[p + 1] === c ? Z[p + 1] : z - 2.2, d = y > 0 && I[p - W] === c ? Z[p - W] : z - 2.2, e = y < H - 1 && I[p + W] === c ? Z[p + W] : z - 2.2;
+      var nx = (a - b) / 2, ny = (d - e) / 2; nx = nx > 3 ? 3 : (nx < -3 ? -3 : nx); ny = ny > 3 ? 3 : (ny < -3 ? -3 : ny);
+      var nl = 1 / Math.sqrt(nx * nx + ny * ny + 1), dot = (nx * lx + ny * ly + lz) * nl, sh = 1, occ = 0;
+      if (dot > 0) for (i = 0; i < RAY.length; i++) { var X = x + ox[i], Y = y + oy[i]; if (X < 0 || Y < 0 || X >= W || Y >= H) break; k = Z[Y * W + X] - z - RAY[i] * rise; if (k > 0.8 && k < 60 && F[Y * W + X]) { if (k > 3) { sh = 0.18; break; } sh = 0.55; } }
+      // 旁邊有比較近的東西：凹下去的地方暗一點
+      if (y > 3 && x > 3 && x < W - 4 && y < H - 4) { k = Z[p - 3] - z; if (k > 1.5) occ += k > 5 ? 1 : 0.6; k = Z[p + 3] - z; if (k > 1.5) occ += k > 5 ? 1 : 0.6; k = Z[p - 3 * W] - z; if (k > 1.5) occ += k > 5 ? 1 : 0.6; k = Z[p + 3 * W] - z; if (k > 1.5) occ += k > 5 ? 0.7 : 0.4; }
+      var m = M[p], v = amb * (0.72 + 0.4 * nl - ny * nl * 0.25) + (dot > 0 ? dot * dif * sh : 0), back = (nx * rx + ny * ry) * nl; if (back > 0.45) v += (back - 0.45) * 1.8 * rim;
+      if ((m === ID.steel || m === ID.plate || m === ID.iron || m === ID.gold) && dot > 0) v += Math.pow(Math.max(0, (nx * lx * 0.7 + ny * ly * 0.7 + 0.86) * nl), 16) * 0.3 * sh;
+      if (SOFT[m]) v = 0.16 + 0.8 * (amb * 0.9 + dif * (0.35 + 0.65 * Math.max(0, dot) * Math.max(0.6, sh))) * (1 - 0.06 * occ) + B[p] + (back > 0.45 ? (back - 0.45) * rim : 0); else v = v * (1 - 0.17 * occ) + B[p]; L[p] = v <= 0 ? 0 : (v >= 1 ? 255 : v * 255); F[p] = 2;
+    }
+    bx0 = W; by0 = H; bx1 = 0; by1 = 0;
   }
-  function rect(x, y, w, h, m, v) { x = Math.round(x); y = Math.round(y); for (var j = Math.max(cy0, y); j < Math.min(cy1, y + h); j++) for (var i = Math.max(cx0, x); i < Math.min(cx1, x + w); i++) setp(j * W + i, m, v, 254); }
+  // 地上的影子
+  function under(cx, cy, ax, ay, k) { for (var y = Math.max(0, Math.floor(cy - ay)); y < Math.min(H, cy + ay); y++) for (var x = Math.max(0, Math.floor(cx - ax)); x < Math.min(W, cx + ax); x++) { var u = (x - cx) / ax, v = (y - cy) / ay, d = 1 - u * u - v * v; if (d > 0 && !F[y * W + x]) L[y * W + x] *= 1 - k * Math.min(1, d * 1.6); } }
 
   // ================================================================ 一個人
   // 兩節的手腳：從 s 到 h，中間那一節往 p 的方向彎
@@ -162,142 +206,149 @@
   }
   /*
    * o: { who, x, y 腳底在畫面的哪裡, s 一單位幾個像素, yaw, hy 頭再轉多少, nod 低頭, tilt 頭歪, lean 身體往前傾, roll 身體往旁邊歪, up 整個人離地多高, sit 坐著（屁股多高）,
-   *      walk 走到第幾步, lh / rh 左右手在哪裡 [x, y, z], lf / rf 腳, li / ri 手上拿什麼, mouth 0 微笑 1 大笑 2 嚼 3 平 4 咬牙, eyes 0 張開 1 笑瞇 2 閉著, noLegs }
+   *      walk 走到第幾步, lf rf 腳（左右是畫面看著他正面時的右左）, lh rh 手 [x, y, z], li ri 手上的東西, la ra 東西往哪邊歪, mouth 1 笑開 2 嚼 3 閉著 4 咬牙, eyes 1 笑瞇 2 眨, chew, swing 衣襬盪多少, br 呼吸, noLegs }
    */
   function person(o) {
-    var q = WHO[o.who], S = o.s * q.h, wd = q.w, base = (grp = (grp + 24) % 220) + 1, list = [], yaw = (o.yaw || 0) * PI / 180, c = Math.cos(yaw), s = Math.sin(yaw), up = o.up || 0, lean = o.lean || 0, roll = o.roll || 0, step = o.walk === undefined ? null : o.walk * PI * 2;
+    thing(); var q = WHO[o.who], S = o.s * q.h, wd = q.w, sd0 = q._coat * 1.7, base = lay, yaw = (o.yaw || 0) * PI / 180, c = Math.cos(yaw), s = Math.sin(yaw), up = o.up || 0, lean = o.lean || 0, roll = o.roll || 0, step = o.walk === undefined ? null : o.walk * PI * 2; BLEND = 1.7 * S;
     var hip = o.sit ? o.sit : 46 + (step === null ? 0 : Math.abs(Math.cos(step)) * 1.4 - 0.7), dh = hip - 46;
-    var pt = function (p, body) {      // 身體的座標 → [畫面 x, 畫面 y, 前後]
+    var pt = function (p, body) {      // 身體的座標 → [畫面 x, 畫面 y, 近]
       var x = p[0], y = p[1], z = p[2], a, b;
       if (body) { y += dh; a = y - hip; z += Math.sin(lean) * a; b = Math.cos(lean) * a; x += Math.sin(roll) * b; y = hip + Math.cos(roll) * b; }
-      return [Math.round(o.x + (x * c + z * s) * S), Math.round(o.y - (y + up) * S) - (body && p[1] > 60 ? o.br || 0 : 0), z * c - x * s];
+      return [Math.round(o.x + (x * c + z * s) * S), Math.round(o.y - (y + up) * S) - (body && p[1] > 60 ? o.br || 0 : 0), base + (z * c - x * s) * S];
     };
-    var add = function (z, f) { list.push([z, list.length, f]); };
-    var limb = function (a, b, ra, rb, m, g, k, bias) { add((a[2] + b[2]) / 2 + (bias || 0), function (out) { cap(a[0], a[1], b[0], b[1], ra * S, rb * S, m, base + g, k || 0, out); }); };
     var wide = function (x, z) { return Math.sqrt(x * x * c * c + z * z * s * s) * S; };
-    var ball = function (p, rx, ry, rz, m, g, k, bias, cut, low) { add(p[2] + (bias || 0), function (out) { ell(p[0], p[1], wide(rx, rz), ry * S, m, base + g, k || 0, out, cut, low); }); };
-    var slab = function (a, b, wa, za, wb, zb, m, g, k, bias, belly, rag, rt) { add((a[2] + b[2]) / 2 + (bias || 0), function (out) { trunk(a[0], a[1], b[0], b[1], wide(wa, za), wide(wb, zb), m, base + g, k || 0, out, belly, rag, rt); }); };
-    var i, p, r, sd;
+    var ring = function (y, x, z, ox, oz) { var p = pt([ox || 0, y, oz || 0], 1); return [p[0], p[1], p[2], wide(x, z), wide(z, x)]; };
+    var i, p, r, sd, swing = o.swing || (step === null ? 0 : Math.sin(step * 2) * 1.6);
 
     // ---- 腳
     if (!o.noLegs) for (i = 0; i < 2; i++) {
       sd = i ? 1 : -1; p = i ? o.lf : o.rf;
-      if (!p) p = o.sit ? [sd * 6, 0, 17] : (step === null ? [sd * 6, 0, 0] : [sd * 4.6, Math.max(0, Math.sin(step + i * PI + 1.2)) * 6, Math.sin(step + i * PI) * 15]);
+      if (!p) p = o.sit ? [sd * 6, 0, 17] : (step === null ? [sd * 6, 0, sd * 1.5] : [sd * 4.6, Math.max(0, Math.sin(step + i * PI + 1.2)) * 6, Math.sin(step + i * PI) * 15]);
       var hp = [sd * 5 * wd, hip - 2, 0], an = [p[0], p[1] + 5, p[2]], kn = bend(hp, an, 22, 21, [sd * 0.25, 0.1, 1]);
-      var A = pt(hp), K = pt(kn[0]), F = pt(kn[1]), B = pt([(kn[0][0] + kn[1][0]) / 2, (kn[0][1] + kn[1][1]) / 2, (kn[0][2] + kn[1][2]) / 2]), T = pt([kn[1][0] + sd, kn[1][1] - 1.6, kn[1][2] + 6.5]);
-      limb(A, K, 5.6 * wd, 4.6, q._boots, 1 + i, 0.05, -1); limb(K, F, 4.5, 3.7, q._boots, 1 + i, 0.05, -1); limb(B, F, 4.7, 4.3, q._boots, 3 + i, -0.06, -0.6); limb(F, T, 3.9, 3.1, q._boots, 3 + i, -0.02, -0.4);
+      var A = pt(hp), K = pt(kn[0]), E = pt(kn[1]), T = pt([kn[1][0] + sd * 1.4, kn[1][1] - 2.2, kn[1][2] + 7]), bt = [(kn[0][0] + kn[1][0]) / 2, (kn[0][1] + kn[1][1]) / 2 + 2, (kn[0][2] + kn[1][2]) / 2], U = pt(bt);
+      tube(A, K, 6 * wd * S, 4.6 * S, q._boots, SLEEVE, sd0 + i * 9, 0.05); tube(K, U, 4.7 * S, 4.2 * S, q._boots, SLEEVE, sd0 + i * 9 + 3, 0.05);
+      tube(U, E, 4.4 * S, 3.5 * S, ID.dark, HIDE, i, 0.02); ball(U, 5 * S, 1.8 * S, 5 * S, ID.fur, FUR, i); tube(E, T, 3.4 * S, 2.7 * S, ID.dark, HIDE, i + 4, 0.03);
     }
-    // ---- 身體：一件到大腿的大衣
-    var sh = pt([0, 79, 0], 1), swing = o.swing || (step === null ? 0 : Math.sin(step * 2) * 1.6), hem = pt([swing * 0.6, o.sit ? 43 : 32, o.sit ? 3 : -Math.abs(swing)], 1), waist = pt([0, 51, 0], 1), wa2 = pt([0, 54.5, 0], 1), chest = pt([0, 68, 0], 1);
-    slab(sh, hem, 12.4 * wd, 8 * wd, 12.4 * wd, 10 * wd, q._coat, 5, 0, 0, 0, 0, 5 * S);
-    if (!q.apron) slab(wa2, waist, 12.6 * wd, 9.4 * wd, 12.8 * wd, 9.6 * wd, ID.dark, 6, 0.24, 0.2);
-    if (c > 0.15 && !q.armor && !q.apron) { p = pt([0, 75, 8.6 * wd], 1); r = pt([0, 34, 10 * wd], 1); limb(p, r, 0.45, 0.45, q._trim, 6, 0.1, 1); }      // 前襟
-    if (q.armor) { slab(pt([0, 78, 0], 1), pt([0, 56, 0], 1), 12.8 * wd, 9 * wd, 11 * wd, 9.6 * wd, ID.steel, 7, 0, 0.4, 0, 0, 5 * S); if (c > 0.1) limb(pt([0, 76, 9.4 * wd], 1), pt([0, 57, 10 * wd], 1), 0.5, 0.5, ID.iron, 7, -0.12, 1); }
-    if (q.apron && c > -0.4) slab(pt([0, 70, 8.6 * wd], 1), pt([0, 29, 10 * wd], 1), 7.4 * wd, 2, 9.6 * wd, 2.4, q._trim, 7, 0.03, 1);
-    if (q.strap) { limb(pt([-9, 78, 6], 1), pt([9.6, 52, 8.6], 1), 1.3, 1.3, ID.mug, 7, 0, c > 0 ? 2 : -2); ball(pt([12, 48, 3], 1), 5, 5, 4, ID.mug, 8, 0, 2); }
-    if (q.mantle) { ball(pt([0, 77, -0.6], 1), 15.5 * wd, 7, 10.4 * wd, ID.fur, 9, 0.02, 0.6); }
-    if (q.epaulet) for (sd = -1; sd <= 1; sd += 2) ball(pt([sd * 12.4, 77.5, 0], 1), 4.4, 2.5, 4.4, q._trim, 9, 0.1, 4);
-    if (q.scarf) { ball(pt([0, 79.5, 1], 1), 8.2, 4, 7.6, q._trim, 9, 0.02, 1.2); limb(pt([4, 78, 7.6], 1), pt([5.4 + swing * 2, 64 + Math.abs(swing) * 1.5, 9 - swing * 2], 1), 2.4, 2.9, q._trim, 10, 0, 1.6); }
+    // ---- 大衣：肩膀窄、腰收起來、下襬張開，皺褶越往下越深
+    var hem = o.sit ? 41 : 30, hz = o.sit ? 4 : -Math.abs(swing) * 0.7, fat = q.apron || q.armor ? 1.05 : 1;
+    robe([ring(83, 5, 5), ring(80, 9.4 * wd, 6.4), ring(76, 12 * wd, 7.6 * wd), ring(68, 11.8 * wd, 8.6 * wd), ring(56, 10.2 * wd * fat, 8 * wd * fat), ring(50, 11.4 * wd * fat, 9 * wd * fat), ring(hem, 13.6 * wd, 11 * wd, swing * 0.8, hz)], q._coat, WOOL, sd0, { yaw: yaw, fold: [0.12 * S, 1.5 * S], nf: 10, rag: 1.4 * S, slit: !q.armor && !q.apron, sway: swing * 0.5 });
+    robe([ring(85.5, 5.6, 5.8, 0, 0.6), ring(80, 7.4, 6.8, 0, 0.6)], q._coat, WOOL, sd0 + 5, { yaw: yaw, slit: 1 }, 0.05);      // 立起來的領子
+    if (!q.apron) { robe([ring(55.4, 10.9 * wd * fat, 8.8 * wd * fat), ring(51.6, 11.1 * wd * fat, 9 * wd * fat)], ID.dark, HIDE, 2, { yaw: yaw }, 0.07); if (c > 0.3) { p = pt([0, 53.5, 9.6 * wd], 1); ball(p, 2.2 * S * c, 1.9 * S, 1.6 * S, ID.gold, SKIN); } }
+    if (!q.armor && !q.apron) for (i = 0; i < 3; i++) if (c > 0.35) { p = pt([2.4, 74 - i * 6, 8.7 * wd - (i ? 0 : 0.6)], 1); ball(p, 0.95 * S, 0.95 * S, S, q._trim, SKIN, 0, 0.12); }
+    if (q.armor) { robe([ring(80, 8 * wd, 6.6), ring(75, 12.2 * wd, 9.8 * wd), ring(68, 12.6 * wd, 11 * wd), ring(56, 11.4 * wd, 10.4 * wd)], ID.steel, STEEL, 7, { yaw: yaw, ridge: 2.2 * S, lame: 7 * S }); robe([ring(54, 11.8 * wd, 10.6 * wd), ring(40, 13.8 * wd, 13 * wd, 0, o.sit ? 3 : 0)], ID.iron, STEEL, 17, { yaw: yaw, lame: 4.4 * S, span: 1.25 }); }
+    if (q.apron) robe([ring(73, 10 * wd, 10.4 * wd), ring(56, 11.4 * wd, 10.8 * wd), ring(50, 12.6 * wd, 11.8 * wd), ring(hem + 1, 14.4 * wd, 14 * wd, 0, hz)], q._trim, WOOL, 21, { yaw: yaw, span: 0.92, fold: [0.1, 0.9 * S], nf: 7 });
+    if (q.strap) { p = [pt([-8, 80, 4.5], 1), pt([-3.5, 71, 9.2], 1), pt([4, 60, 9.6], 1), pt([10, 52, 7.5], 1)]; for (i = 0; i < 3; i++) if (c > 0) tube(p[i], p[i + 1], 1.2 * S, 1.2 * S, ID.dark, HIDE, 3, 0.1); r = pt([12.6, 46, 2.5], 1); robe([[r[0], r[1] - 5 * S, r[2], wide(4.4, 3), 3.4 * S], [r[0], r[1] + 5 * S, r[2], wide(5, 3.2), 3.8 * S]], ID.mug, HIDE, 4, { yaw: yaw }); }
+    if (q.mantle) robe([ring(86, 5.6, 6, 0, 0.4), ring(82, 9.6 * wd, 8.4 * wd), ring(76, 14.8 * wd, 11 * wd), ring(70, 15.2 * wd, 11.6 * wd)], ID.fur, FUR, 9, { yaw: yaw, rag: 2.4 * S, fold: [0.3, 1.1 * S], nf: 12 }, q.armor ? -0.03 : 0.03);
+    if (q.epaulet) for (sd = -1; sd <= 1; sd += 2) { p = pt([sd * 11.6, 78.6, 0], 1); ball(p, wide(4.6, 4), 1.9 * S, 4 * S, ID.gold, LUMP, 1); robe([[p[0], p[1], p[2], wide(4.6, 4), 4 * S], [p[0], p[1] + 3.4 * S, p[2], wide(4.9, 4.2), 4.2 * S]], ID.gold, SKIN, 2, { stave: 5, yaw: yaw }); }
+    if (q.scarf) { robe([ring(86.6, 5.8, 6, 0, 1), ring(83, 8.2, 8, 0, 1), ring(79, 7.6, 7.6, 0, 1.4)], q._trim, WOOL, 11, { yaw: yaw, fold: [0.5 * S, 0.8 * S], nf: 3 }, 0.03); p = pt([3.4, 80, 8.4], 1); r = pt([4.6 + swing * 1.6, 70, 10.4], 1); var r2 = pt([5 + swing * 3, 61 + Math.abs(swing) * 1.5, 10.6], 1); tube(p, r, 2.2 * S, 2.6 * S, q._trim, WOOL, 12, 0.02); tube(r, r2, 2.6 * S, 2.8 * S, q._trim, WOOL, 12, 0.02); }
     // ---- 手
-    var hand = function (n, h, item) {
-      sd = n ? 1 : -1; if (!h) h = step === null ? [sd * 16 * wd, 44, 3] : [sd * 14.5 * wd, 46 + Math.abs(Math.sin(step)) * 2, Math.sin(step + (n ? 0 : PI)) * 12];
-      var a = [sd * 12 * wd, 74.5, 0], e = bend(a, h, 17, 16, [sd * 0.75, -0.8, -0.35]), P = pt(a, 1), E = pt(e[0], 1), Q = pt(e[1], 1), z = (n ? 0.6 : 0.5);
-      limb(P, E, 4.7, 4, q._coat, 11 + n * 2, 0.02, z); limb(E, Q, 4, 3.3, q._coat, 11 + n * 2, 0.02, z + 0.8);
-      if (q.band && n) ball(pt([(a[0] + e[0][0]) / 2, (a[1] + e[0][1]) / 2, (a[2] + e[0][2]) / 2], 1), 4.9, 2.4, 4.9, ID.white, 12, 0.08, z + 0.9);
-      if (q.armor) ball(P, 7.6, 6, 7, ID.steel, 12, 0.02, 3);
-      limb(Q, Q, 3.5, 3.5, q._skin, 15 + n, 0.03, z + 2);
-      if (item) add(Q[2] + z + (item === 'spoon' ? 3 : 1.6), function (out) { hold(item, Q, S, base + 17 + n, out, n, n ? o.la : o.ra); });
+    var arm = function (n, h, item) {
+      sd = n ? 1 : -1; if (!h) h = step === null ? [sd * 15.5 * wd, 45, 4] : [sd * 14.5 * wd, 46 + Math.abs(Math.sin(step)) * 2, Math.sin(step + (n ? 0 : PI)) * 12];
+      var a = [sd * 11.4 * wd, 75, 0], e = bend(a, h, 17, 16, [sd * 0.75, -0.8, -0.35]), P = pt(a, 1), E = pt(e[0], 1), Q = pt(e[1], 1), k, V = [Q[0] - E[0], Q[1] - E[1], Q[2] - E[2]], vl = Math.sqrt(V[0] * V[0] + V[1] * V[1] + V[2] * V[2]) || 1, C = [Q[0] - V[0] / vl * 2.6 * S, Q[1] - V[1] / vl * 2.6 * S, Q[2] - V[2] / vl * 2.6 * S];
+      tube(P, E, 5.1 * S, 4.1 * S, q._coat, SLEEVE, sd0 + 20 + n * 7, 0.01); tube(E, C, 4.2 * S, 3.3 * S, q._coat, SLEEVE, sd0 + 40 + n * 7, 0.01); tube([(E[0] + C[0] * 5) / 6, (E[1] + C[1] * 5) / 6, (E[2] + C[2] * 5) / 6], C, 3.9 * S, 3.9 * S, q._coat, WOOL, sd0 + 3, 0.06);
+      if (q.band && n) { k = [(P[0] + E[0]) / 2, (P[1] + E[1]) / 2, (P[2] + E[2]) / 2]; ball(k, 5.4 * S, 2.6 * S, 5.4 * S, ID.white, WOOL, 2); dab([k[0], k[1], k[2] + 6 * S], Math.round(3 * S), Math.max(1, Math.round(S)), ID.red); dab([k[0], k[1], k[2] + 6 * S], Math.max(1, Math.round(S)), Math.round(3 * S), ID.red); }
+      if (q.armor) { ball([P[0], P[1] - S, P[2]], 7.4 * S, 5.6 * S, 7 * S, ID.steel, STEEL, 30 + n); ball([P[0] + V[0] * 0, P[1] + 3.4 * S, P[2]], 6.6 * S, 4.4 * S, 6.6 * S, ID.steel, STEEL, 34 + n, -0.03); tube([(E[0] * 2 + C[0]) / 3, (E[1] * 2 + C[1]) / 3, (E[2] * 2 + C[2]) / 3], C, 4.6 * S, 4 * S, ID.iron, STEEL, 38 + n, 0.04); }
+      ball([Q[0] + V[0] / vl * 1.4 * S, Q[1] + V[1] / vl * 1.4 * S, Q[2] + V[2] / vl * 1.4 * S], 2.9 * S, 3.2 * S, 2.9 * S, q._skin, SKIN, 0, 0.02);
+      if (item) hold(item, Q, S, n, n ? o.la : o.ra);
+      for (k = 0; k < 3; k++) ball([Q[0] - sd * 0.4 * S, Q[1] + (k * 1.9 - 1.9) * S, Q[2] + 2 * S + (item ? 4 * S : 0)], 2.5 * S, 1.1 * S, 1.8 * S, q._skin, SKIN, 0, 0.03);      // 手指
     };
-    hand(0, o.rh, o.ri); hand(1, o.lh, o.li);
+    arm(0, o.rh, o.ri); arm(1, o.lh, o.li);
     // ---- 頭
-    var nk = pt([0, 80, 0.5], 1), hy = yaw + (o.hy || 0) * PI / 180, hc = Math.cos(hy), hs = Math.sin(hy), tl = (o.tilt || 0) + roll * 0.6, nod = o.nod || 0, C = pt([0, 90.5, 1.6 + nod * 5], 1); C[1] = Math.round(C[1] + nod * 2.4 * S);
-    var hw = function (x, z) { return Math.sqrt(x * x * hc * hc + z * z * hs * hs) * S; };
-    var hp3 = function (x, y, z) { var a = y * Math.cos(nod) - z * Math.sin(nod), b = y * Math.sin(nod) + z * Math.cos(nod), u = x * hc + b * hs; return [C[0] + (u * Math.cos(tl) + a * Math.sin(tl)) * S, C[1] - (a * Math.cos(tl) - u * Math.sin(tl)) * S, C[2] + b * hc - x * hs]; };
-    var hb = function (x, y, z, rx, ry, rz, m, g, k, bias, cut) { var w = hp3(x, y, z); add(w[2] + bias, function (out) { ell(w[0], w[1], hw(rx, rz), ry * S, m, base + g, k, out, cut === undefined ? undefined : hp3(0, cut, z)[1]); }); };
-    limb(nk, C, 4, 4, q._skin, 18, -0.08, 0.5);
-    hb(0, 0, 0.7, 7.7, 9, 8, q._skin, 19, 0.02, 6);
-    for (sd = -1; sd <= 1; sd += 2) hb(sd * 7.6, -0.6, -0.4, 1.5, 2.4, 2, q._skin, 20, -0.05, 6.5);
-    var hair = q._hair, hat = q.hat;
-    hb(0, 1.6, -1.8, 8.4, 9.2, 8.4, hat === 'hood' ? q._coat : hair, 21, 0, hc > 0 ? 2 : 9);
-    if (hat === 'part' || hat === 'tied') { hb(-1.6, 3.4, 0.6, 8.3, 7.8, 8.6, hair, 21, 0.05, 9, 5.2); hb(3, 5.6, 4.6, 5, 2.8, 4, hair, 21, 0.03, 9.4); if (hat === 'tied') hb(0, 2, -10, 3.6, 3.8, 3.6, hair, 22, 0, 3); }
-    if (hat === 'grey') { hb(0, 3, 0.4, 8.5, 8, 8.7, hair, 21, 0.05, 9, 5.6); for (sd = -1; sd <= 1; sd += 2) hb(sd * 7.4, 1, 0.6, 1.8, 5, 3, hair, 21, 0, 8); }
-    if (hat === 'iron') { hb(0, 2.8, 0.2, 9.1, 9.4, 9.4, ID.steel, 22, 0.03, 9.6, 3.6); hb(0, 3.4, 0.2, 9.8, 1.5, 10, ID.iron, 23, 0.05, 10); if (hc > -0.3) { var n0 = hp3(0, 4, 9.6), n1 = hp3(0, -1.4, 9.4); add(C[2] + 17, function (out) { cap(n0[0], n0[1], n1[0], n1[1], 1.05 * S, 0.85 * S, ID.iron, base + 23, 0.12, out); }); } }
-    if (hat === 'pot') { hb(0, 3, 0.2, 9, 9, 9.2, ID.steel, 22, 0, 9.6, 4.2); hb(0, 4.2, 0.4, 11, 1.5, 11.4, ID.steel, 23, 0.03, 10); }
-    if (hat === 'knit') { hb(0, 3.4, -0.4, 8.7, 9, 8.8, q._trim, 22, 0.02, 9.6, 4); hb(0, 4.6, 0, 9.1, 2.2, 9.2, q._trim, 23, 0.14, 10); hb(0, 13, -1, 2.6, 2.6, 2.6, ID.white, 23, 0, 10.2); }
-    if (hat === 'cap') { hb(0, 3.6, -0.6, 8.9, 7, 9, q._trim, 22, 0.02, 9.6, 4.2); hb(0, 4.6, 7.2, 6.8, 1.4, 5, q._trim, 23, -0.08, 10.4); }
-    if (hat === 'fur') { hb(0, 8, 0, 8.6, 5.4, 8.8, q._trim, 22, 0, 9.4); hb(0, 5, 0, 9.9, 3.4, 10, ID.fur, 23, 0.06, 10); for (sd = -1; sd <= 1; sd += 2) hb(sd * 8.2, -2, -0.6, 2.4, 5.4, 3.4, ID.fur, 23, 0.02, 8.6); }
-    if (hat === 'cook') { hb(0, 5.8, 0, 8.6, 2.6, 8.8, ID.white, 22, -0.06, 9.8); hb(-3.4, 11, 0, 6.4, 5.4, 6.4, ID.white, 23, 0.02, 9.9); hb(4, 11.6, 0, 6, 5.2, 6.2, ID.white, 23, 0.04, 10); }
-    if (hat === 'hood') { hb(0, 4.6, 0.2, 9.4, 8.6, 9.2, q._coat, 22, 0.03, 9.6, 5); for (sd = -1; sd <= 1; sd += 2) hb(sd * 8, -2.4, 0, 2.6, 8, 5.4, q._coat, 22, 0, 9); hb(0, -10, 2, 8, 3.4, 7.4, q._coat, 22, -0.04, 7.4); }
+    var HS = S * 0.9, hy = yaw + (o.hy || 0) * PI / 180, hc = Math.cos(hy), hs = Math.sin(hy), tl = (o.tilt || 0) + roll * 0.6, nod = o.nod || 0, nk = pt([0, 79, 0.5], 1), C = pt([0, 91.5, 1.8 + nod * 5], 1); C[1] = Math.round(C[1] + nod * 2.4 * S);
+    var hp3 = function (x, y, z) { var a = y * Math.cos(nod) - z * Math.sin(nod), b = y * Math.sin(nod) + z * Math.cos(nod), u = x * hc + b * hs; return [C[0] + (u * Math.cos(tl) + a * Math.sin(tl)) * HS, C[1] - (a * Math.cos(tl) - u * Math.sin(tl)) * HS, C[2] + (b * hc - x * hs) * HS]; };
+    var hb = function (x, y, z, ax, ay, az, m, tex, seed, bias, cut) { ball(hp3(x, y, z), Math.sqrt(ax * ax * hc * hc + az * az * hs * hs) * HS, ay * HS, Math.sqrt(az * az * hc * hc + ax * ax * hs * hs) * HS, m, tex, seed, bias, cut === undefined ? undefined : hp3(0, cut, z)[1]); };
+    var ht = function (a, b, ra, rb, m, tex, seed, bias) { tube(hp3(a[0], a[1], a[2]), hp3(b[0], b[1], b[2]), ra * HS, rb * HS, m, tex, seed, bias); };
+    var sk = q._skin, hair = q._hair, hat = q.hat, J = q.jaw, open = o.mouth === 1 ? 1.6 : 0; BLEND = 1.3 * HS;
+    tube(nk, hp3(0, -4, -1), 4 * S, 3.8 * S, sk, SKIN, 0, -0.05);
+    hb(0, 2.2, -0.6, 7, 8.4, 8, sk, SKIN);
+    hb(0, -4 - open * 0.4, 2.2, 5.6 * J, 5.4 + open * 0.4, 5.6, sk, SKIN); hb(0, -8 - open, 4.8, 2.6 * J, 2, 2.6, sk, SKIN);      // 下巴
+    for (sd = -1; sd <= 1; sd += 2) { hb(sd * 7.1, 0, -0.8, 1.2, 2.3, 1.8, sk, SKIN, 0, -0.04); hb(sd * 4.1, -1.6 + open * 0.3, 4.6, 2.4 + (o.mouth === 2 ? 0.7 : 0), 2 + (o.mouth === 2 ? 0.8 : 0), 2.6, sk, SKIN, 0, q.young || open ? 0.03 : 0); ht([sd * 1.2, 3.2, 7], [sd * 5, 3.4, 5], 1.05, 0.9, sk, SKIN, 0, 0.02); }
+    ht([0, 2.6, 7.2], [0, -1.2, 9], 0.8, 1.3, sk, SKIN, 0, 0.03);
+    if (hat === 'hood') hb(0, 2, -1.6, 8, 9.2, 8.2, q._coat, WOOL, 3); else if (hat === 'part' || hat === 'tied' || hat === 'grey') hb(0, 3.4, -2.6, 7.8, 8.2, 7.6, hair, FUR, sd0); else hb(0, 0.4, -2.2, 7.5, 6.8, 6.6, hair, FUR, sd0);
+    if (hat === 'part' || hat === 'tied') { hb(-1, 7.4, 0.8, 7.6, 4.2, 7.4, hair, FUR, sd0 + 2, 0.02, 4.6); hb(3.2, 7.2, 4.6, 4, 2.4, 3.2, hair, FUR, sd0 + 4, 0.04); if (hat === 'tied') hb(0, 2, -10, 3, 3.4, 3.4, hair, FUR, 5); }
+    if (hat === 'grey') { hb(0, 7.2, 0, 7.8, 4.4, 7.6, hair, FUR, sd0 + 2, 0.02, 5); for (sd = -1; sd <= 1; sd += 2) hb(sd * 6.8, 0, 0.2, 1.6, 5, 2.8, hair, FUR, sd0 + 3); }
+    if (hat === 'iron') { hb(0, 4, 0, 8.7, 8.8, 9, ID.steel, STEEL, 40, 0, 3.4); if (hc < 0.5) hb(0, 0.6, -3, 8.8, 7.4, 8, ID.steel, STEEL, 41, 0.02); robeHat(hp3(0, 3.2, hc < 0 ? -1.6 : 0), 9.6, 10.6, 1.7, ID.iron); if (hc < 0) ht([0, 12.4, -2], [0, 4, -10.4], 1, 1, ID.iron, STEEL, 6, 0.04); ht([0, 4.6, 9], [0, -1, 9.8], 1.1, 0.9, ID.iron, STEEL, 4, 0.05); ht([0, 12.4, -2], [0, 6, 8.4], 0.9, 0.9, ID.iron, STEEL, 5, 0.04); }
+    if (hat === 'pot') { hb(0, 4.4, 0, 8.4, 8, 8.8, ID.steel, STEEL, 44, -0.02, 4.4); robeHat(hp3(0, 4.4, 0.3), 11, 11.4, 1.3, ID.steel); }
+    if (hat === 'knit') { hb(0, 6, -0.6, 8, 7.4, 8, q._trim, WOOL, 46, 0, 5); robeHat(hp3(0, 5.4, -0.2), 8.6, 8.8, 2.3, q._trim, WOOL); hb(0, 14, -1, 2.4, 2.3, 2.4, ID.white, FUR, 6); }
+    if (hat === 'cap') { hb(0, 6.2, -0.8, 8.4, 5.2, 8.6, q._trim, WOOL, 48, 0, 5); hb(0, 4.8, 7.4, 5.8, 0.9, 4.4, q._trim, HIDE, 3, -0.04); }
+    if (hat === 'fur') { hb(0, 9, -0.4, 7.8, 4.6, 8, q._trim, WOOL, 50); robeHat(hp3(0, 6, 0), 9, 9.2, 3, ID.fur, FUR); for (sd = -1; sd <= 1; sd += 2) hb(sd * 7.6, -1.6, -0.8, 2, 5.4, 3, ID.fur, FUR, 8); }
+    if (hat === 'cook') { robeHat(hp3(0, 6.6, -0.4), 7.9, 8.1, 2.6, ID.white, WOOL); hb(-2.6, 11.4, -0.6, 6, 4.8, 6.4, ID.white, LUMP, 3); hb(3.6, 11.8, -0.4, 5.6, 4.6, 6, ID.white, LUMP, 9); }
+    if (hat === 'hood') { hb(0, 6, -0.4, 8.6, 6.4, 8.6, q._coat, WOOL, 52, 0.02, 5.4); for (sd = -1; sd <= 1; sd += 2) ht([sd * 7.4, 5, 2.4], [sd * 5.4, -9, 2.6], 2, 2.4, q._coat, WOOL, 54, 0.02); }
+    function robeHat(p, x, z, h, m, tex) { var w = Math.sqrt(x * x * hc * hc + z * z * hs * hs) * HS, d = Math.sqrt(z * z * hc * hc + x * x * hs * hs) * HS; ball([p[0], p[1], p[2]], w, h * HS, d, m, tex === undefined ? STEEL : tex, 60, 0.03, undefined, undefined, -tl); }
     // ---- 臉
-    if (hc > -0.3) {
-      if (q.beard) { hb(0, -6.2, 3.4, 6.6, 6, 5.6, hair, 22, 0.02, 9.4); hb(0, -2.8, 7.4, 4.6, 1.6, 2, hair, 23, 0.1, 11.5); }
-      if (q.tash) hb(0, -2.9, 7.6, 4.6, 1.5, 1.8, hair, 23, 0.1, 11);
-      add(C[2] + 20, function (out) { if (!out) face(o, q, S, hp3, C[2]); });
-    }
-    list.sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
-    for (i = 0; i < list.length; i++) list[i][2](true);
-    for (i = 0; i < list.length; i++) list[i][2](false);
+    if (hc > -0.3) face(o, q, HS, hp3);
+    if (q.beard) { hb(0, -7, 3.6, 5.8, 5.4, 5.2, hair, FUR, 70, 0.02); hb(0, -11.4, 4, 3.8, 4, 3.8, hair, FUR, 72); }
+    if (q.beard || q.tash) for (sd = -1; sd <= 1; sd += 2) ht([sd * 0.6, -3.2, 8.4], [sd * 4.2, -4.4 + (o.mouth === 1 ? 0.8 : 0), 6.4], 1.2, 0.7, hair, FUR, 74, 0.03);
+    if (hc > -0.3 && q.beard && o.mouth === 1) smile(hp3(0, -5, 9.6), 2.2 * HS, 1.9 * HS);
   }
-  function dab(p, w, h, m, v, z) { if (p[2] < z + 1.4) return; rect(Math.round(p[0] - w / 2), Math.round(p[1] - h / 2), w, h, m, v); }
-  function face(o, q, S, P, z) {
-    var u = Math.max(1, Math.round(S * 1.15)), sd, i, e = o.eyes || 0, mo = o.mouth || 0, a;
+  function face(o, q, S, P) {
+    var u = Math.max(1, Math.round(S)), sd, a, e = o.eyes || 0, mo = o.mouth || 0, i, w, h, x;
     for (sd = -1; sd <= 1; sd += 2) {
-      a = P(sd * 3.3, 0.7, 7.2);
-      if (e === 1) { dab([a[0], a[1], a[2]], u * 2, u, ID.eye, 0.1, z); dab([a[0] - u * 1.5, a[1] + u, a[2]], u, u, ID.eye, 0.1, z); dab([a[0] + u * 1.5, a[1] + u, a[2]], u, u, ID.eye, 0.1, z); }
-      else if (e === 2) dab(a, u * 2 + 1, Math.max(1, u >> 1), ID.eye, 0.15, z);
-      else { dab(a, u + (S > 1.3 ? 1 : 0), u + Math.round(S * 0.9), ID.eye, 0.1, z); if (S > 1.25) dab([a[0] - 0.5, a[1] - u, a[2]], 1, 1, ID.white, 0.9, z); }
-      if (S > 0.9) { a = P(sd * 3.5, 3.4 + (mo === 1 ? 0.7 : (mo === 4 ? -0.9 : 0)), 7.4); dab(a, Math.round(3.4 * S), Math.max(1, Math.round(S * 0.8)), q._hair, 0.4, z); }
-      if (S > 0.8 && (q.young || mo === 1)) { a = P(sd * 5, -2.6, 6); dab(a, Math.round(2.2 * S), Math.max(1, Math.round(1.2 * S)), ID.blush, 0.56, z); }
+      a = P(sd * 3.1, 1.2, 6.4); pit(a, 1.9 * S, S, q._skin, -0.03, 0);      // 眼窩
+      if (e === 1) { w = Math.max(1, Math.round(1.5 * S)); for (x = -w; x <= w; x++) dab([a[0] + x, a[1] + (Math.abs(x) > w * 0.55 ? 1 : 0) - 0.5, a[2]], 1, S > 1.6 ? 2 : 1, ID.eye); }
+      else if (e === 2) dab(a, Math.round(2.6 * S), 1, ID.eye);
+      else if (S > 1.6) { dab(a, Math.round(2.8 * S), Math.round(1.2 * S), ID.white, -0.1); dab([a[0] + 0.5, a[1], a[2]], u + 1, Math.round(1.4 * S), ID.eye); dab([a[0], a[1] - S * 0.9, a[2]], Math.round(3.1 * S), 1, ID.eye); dab([a[0], a[1] - 1, a[2]], 1, 1, ID.white, 0.1); }
+      else dab(a, 2, 2, ID.eye);
+      i = mo === 4 ? [2.9, 4] : (e === 1 || mo === 1 ? [5.2, 4] : [4.6, 4]); a = P(sd * 1.9, i[0], 7.4); h = P(sd * 4.9, i[1], 5.8);      // 眉毛：開心的時候中間往上抬
+      tube(a, h, 0.5 * S, 0.4 * S, q._hair, SKIN, 0, 0.02);
+      if (q.young || mo === 1) pit(P(sd * 4.6, -2, 5.6), 1.4 * S, 0.9 * S, ID.blush, 0, 0);
     }
-    a = P(0, -1.2, 9); ell(a[0], a[1], 1.6 * S, 1.7 * S, q._skin, 250, 0.1);
-    a = P(0, -5, 7.6); if (a[2] < z + 1) return;
-    if (mo === 1) { ell(a[0], a[1], 3 * S, 2.4 * S, ID.mouth, 251, 0); rect(a[0] - 2 * S, a[1] - 2 * S, Math.round(4 * S), Math.max(1, Math.round(0.9 * S)), ID.white, 0.7); }
-    else if (mo === 2) { ell(a[0], a[1], 1.7 * S, (0.7 + 0.7 * Math.abs(Math.sin((o.chew || 0) * PI))) * S, ID.mouth, 251, 0.05); for (sd = -1; sd <= 1; sd += 2) { a = P(sd * 5, -4, 6); if (a[2] > z + 1) ell(a[0], a[1], 2.9 * S, 2.6 * S, q._skin, 252, 0.08); } }
-    else if (mo === 4) { rect(a[0] - 2.4 * S, a[1] - 0.8 * S, Math.round(4.8 * S), Math.max(2, Math.round(1.7 * S)), ID.white, 0.6); rect(a[0] - 2.4 * S, a[1], Math.round(4.8 * S), 1, ID.lip, 0.4); }
-    else for (i = -2; i <= 2; i++) dab(P(i * 1.25, -5 - (mo === 3 ? 0 : (2 - Math.abs(i)) * 0.55), 7.6), Math.max(1, Math.round(1.3 * S)), Math.max(1, Math.round(0.8 * S)), ID.lip, 0.35, z);
+    dab(P(0, -2, 9.6), Math.max(2, Math.round(1.8 * S)), 1, q._skin, -0.13);      // 鼻子底下
+    if (q.stubble) pit(P(0, -6.4, 6.4), 4.4 * S, 3 * S, q._skin, -0.06, 0);
+    if (q.beard) return; a = P(0, -4.4, 7.6);
+    if (mo === 1) smile(a, 2.7 * S, 2.6 * S);
+    else if (mo === 2) { i = 0.6 + 0.6 * Math.abs(Math.sin((o.chew || 0) * PI)); pit(a, 1.4 * S, i * S, ID.mouth, 0.1, 0.4); dab([a[0], a[1] + (i + 0.6) * S, a[2]], Math.round(2 * S), 1, ID.lip); }
+    else if (mo === 4) { dab(a, Math.round(3.8 * S), Math.max(1, Math.round(1.2 * S)), ID.white, -0.1); dab([a[0], a[1] + S, a[2]], Math.round(3.4 * S), 1, ID.lip); }
+    else { w = Math.max(2, Math.round(1.7 * S)); for (x = -w; x <= w; x++) dab([a[0] + x, a[1] - (mo !== 3 && Math.abs(x) > w * 0.6 ? 1 : 0), a[2]], 1, 1, ID.mouth, 0.22); dab([a[0], a[1] + S, a[2]], Math.round(2 * S), 1, ID.lip, 0.02); }
   }
+  // 笑開的嘴：兩邊往上翹，上面一排牙
+  function smile(p, w, h) { for (var x = -Math.round(w); x <= w; x++) { var k = x / (w + 0.5), top = Math.round(p[1] - k * k * h * 0.42), low = Math.round(p[1] + h * (0.75 * Math.sqrt(1 - k * k)) - k * k * h * 0.2), y; for (y = top; y <= low; y++) dab([p[0] + x + 0.5, y + 0.5, p[2] + 2], 1, 1, y === top || (y === top + 1 && h > 4) ? ID.white : (y > low - h * 0.3 && h > 3 ? ID.lip : ID.mouth), y === top ? 0.1 : 0.14); } }
   // 手上的東西
-  function hold(k, p, S, g, out, n, turn) {      // turn = 拿著的東西往哪邊歪（度；0 = 直的）
-    var x = p[0], y = p[1], r = 4.2 * S, a = (turn === undefined ? -16 : turn) * PI / 180, dx = Math.sin(a), dy = -Math.cos(a);
-    if (k === 'mug') { cap(x + (n ? 1 : -1) * r * 1.35, y - 3 * S, x + (n ? 1 : -1) * r * 1.35, y + 2 * S, 1.1 * S, 1.1 * S, ID.iron, g, 0, out); trunk(x, y - 6 * S, x, y + 4.4 * S, r, r * 0.92, ID.mug, g, 0.04, out); if (!out) { rect(x - r + 1, y - 2.8 * S, Math.round(r * 2 - 2), 1, ID.iron, 0.6); rect(x - r + 1, y + 2 * S, Math.round(r * 2 - 2), 1, ID.iron, 0.6); } ell(x - 1.4 * S, y - 6.6 * S, 2.8 * S, 2.3 * S, ID.foam, g + 1, 0.05, out); ell(x + 1.8 * S, y - 6.8 * S, 2.6 * S, 2 * S, ID.foam, g + 1, 0.05, out); }
-    else if (k === 'ladle') { cap(x - dx * 3 * S, y - dy * 3 * S, x + dx * 17 * S, y + dy * 17 * S, 0.95 * S, 0.95 * S, ID.steel, g, 0.05, out); ell(Math.round(x + dx * 19 * S), Math.round(y + dy * 19 * S), 4.4 * S, 3.5 * S, ID.steel, g, 0.05, out); }
-    else if (k === 'spoon') { cap(x, y, x, y - 7 * S, 0.8 * S, 0.8 * S, ID.steel, g, 0.1, out); ell(x, y - 8 * S, 2 * S, 1.7 * S, ID.steel, g, 0.1, out); }
-    else if (k === 'bread') { ell(x, y - 3 * S, 5 * S, 3.4 * S, ID.bread, g, 0.06, out); }
-    else if (k === 'dish') { feast.roast(x, y - 3 * S, S * 1.15, out, g); }
+  function hold(k, p, S, n, turn) {      // turn = 拿著的東西往哪邊歪（度；0 = 直的）
+    var x = p[0], y = p[1], z = p[2] + 1.5 * S, a = (turn === undefined ? -16 : turn) * PI / 180, dx = Math.sin(a), dy = -Math.cos(a), sd = n ? 1 : -1;
+    if (k === 'mug') tankard(x, y + 4.6 * S, z, S, sd);
+    else if (k === 'ladle') { tube([x - dx * 3 * S, y - dy * 3 * S, z], [x + dx * 17 * S, y + dy * 17 * S, z], 0.9 * S, 0.8 * S, ID.steel, SKIN); ball([Math.round(x + dx * 19 * S), Math.round(y + dy * 19 * S), z], 4.2 * S, 3.4 * S, 3 * S, ID.steel, STEEL, 2); ball([Math.round(x + dx * 19 * S), Math.round(y + dy * 19 * S) - S, z + 1.4 * S], 2.8 * S, 1.6 * S, 1.8 * S, ID.iron, SKIN); }
+    else if (k === 'spoon') { tube([x, y, z], [x, y - 7 * S, z], 0.7 * S, 0.6 * S, ID.steel, SKIN); ball([x, y - 8 * S, z], 1.9 * S, 1.6 * S, 1.4 * S, ID.steel, SKIN); }
+    else if (k === 'bread') { ball([x, y - 3 * S, z], 5 * S, 3.4 * S, 3 * S, ID.bread, LUMP, 5); }
+    else if (k === 'dish') { feast.roast(x, y - 3 * S, S * 1.15, z); }
+  }
+  function tankard(x, y, z, S, sd) {      // y = 杯底
+    var r = 4.1 * S; tube([x + sd * r * 1.05, y - 7.4 * S, z], [x + sd * r * 1.62, y - 5 * S, z], 0.8 * S, 0.8 * S, ID.iron, SKIN); tube([x + sd * r * 1.62, y - 5 * S, z], [x + sd * r * 1.05, y - 2 * S, z], 0.8 * S, 0.8 * S, ID.iron, SKIN);
+    robe([[x, y - 10 * S, z, r * 0.92, r], [x, y, z, r, r * 1.06]], ID.mug, WOOD, 3, { stave: 2.6 });
+    [8.4, 2.6].forEach(function (h) { robe([[x, y - h * S, z, r * 1.04, r * 1.14], [x, y - (h - 1.2) * S, z, r * 1.05, r * 1.15]], ID.iron, SKIN, 0, null, 0.08); });
+    ball([x - 1.6 * S, y - 10.4 * S, z + S], 2.8 * S, 1.9 * S, 2.8 * S, ID.foam, LUMP, 2); ball([x + 1.7 * S, y - 10.8 * S, z + S], 2.6 * S, 1.8 * S, 2.6 * S, ID.foam, LUMP, 6); ball([x - 2.4 * S, y - 8.6 * S, z + 3 * S], 1 * S, 1.9 * S, 1.6 * S, ID.foam, SKIN);
   }
 
-  // ================================================================ 桌上的東西（out = 描邊的那一遍）
+  // ================================================================ 桌上的東西
   var feast = {
-    roast: function (x, y, s, out, g) { g = g || 230; ell(x, y, 17 * s, 3.6 * s, ID.white, g, 0, out); ell(x, y - 6 * s, 11.5 * s, 7.6 * s, ID.meat, g + 1, 0.06, out); cap(x + 9 * s, y - 6 * s, x + 16 * s, y - 11 * s, 2.6 * s, 1.5 * s, ID.meat, g + 2, 0.08, out); ell(x + 17 * s, y - 12 * s, 2.2 * s, 2 * s, ID.bone, g + 2, 0.1, out); ell(x - 12 * s, y - 3 * s, 4 * s, 2.6 * s, ID.green, g + 3, 0, out); },
-    loaf: function (x, y, s, out) { ell(x, y - 4 * s, 11 * s, 5.2 * s, ID.bread, 231, 0.04, out, y); if (!out) for (var i = -1; i <= 1; i++) cap(x + i * 5 * s - 1, y - 7 * s, x + i * 5 * s + 2 * s, y - 4 * s, 0.7 * s, 0.7 * s, ID.white, 231, 0); },
-    pie: function (x, y, s, out) { trunk(x, y - 5 * s, x, y, 13 * s, 10 * s, ID.iron, 232, 0, out); ell(x, y - 5.5 * s, 13 * s, 3.4 * s, ID.bread, 233, 0.12, out); if (!out) { rect(x - 6 * s, y - 6 * s, Math.round(4 * s), 1, ID.meat, 0.4); rect(x + 2 * s, y - 6 * s, Math.round(4 * s), 1, ID.meat, 0.4); } },
-    apples: function (x, y, s, out) { trunk(x, y - 5 * s, x, y, 10 * s, 6 * s, ID.mug, 234, 0, out); [[-5, -7], [4, -7.4], [0, -11]].forEach(function (q, i) { ell(x + q[0] * s, y + q[1] * s, 4 * s, 4 * s, ID.red, 235 + i, 0.05, out); }); },
-    bowl: function (x, y, s, out) { ell(x, y - 4 * s, 8 * s, 6 * s, ID.mug, 238, 0.02, out, null, y - 5 * s); ell(x, y - 5 * s, 8 * s, 2 * s, ID.ale, 239, 0.05, out); },
-    mug: function (x, y, s, out) { hold('mug', [x, y - 4.4 * s], s, 240, out, 1); },
-    pot: function (x, y, s, out) { ell(x, y - 9 * s, 15 * s, 11 * s, ID.iron, 242, 0, out, null, y - 14 * s); trunk(x, y - 15 * s, x, y - 12 * s, 16 * s, 16 * s, ID.iron, 243, 0.12, out); if (!out) ell(x, y - 15 * s, 13.6 * s, 2.2 * s, ID.ale, 244, 0.05); },
-    barrel: function (x, y, s, out) { trunk(x, y - 34 * s, x, y, 12 * s, 12 * s, ID.table, 245, 0, out, 3.4 * s); if (out) return; ell(x, y - 34 * s, 11.4 * s, 2.6 * s, ID.bread, 246, 0.06); [0.16, 0.36, 0.66, 0.86].forEach(function (k) { trunk(x, y - 34 * s * (1 - k), x, y - 34 * s * (1 - k) + 2.4 * s, (12 + 13.6 * k * (1 - k)) * s, (12 + 13.6 * k * (1 - k)) * s, ID.iron, 247, 0.14); }); }
+    roast: function (x, y, s, z) { z = z || lay; ball([x, y - s, z], 17 * s, 3.6 * s, 6 * s, ID.steel, STEEL, 3); ball([x - 1.5 * s, y - 6.6 * s, z + 3 * s], 11 * s, 7 * s, 8 * s, ID.meat, LUMP, 4, 0.05); ball([x + 5 * s, y - 5 * s, z + 6 * s], 6 * s, 4.4 * s, 5 * s, ID.meat, LUMP, 8, 0.05); tube([x + 8 * s, y - 5.6 * s, z + 7 * s], [x + 14 * s, y - 10 * s, z + 6 * s], 2.6 * s, 1.1 * s, ID.meat, LUMP, 9, 0.04); tube([x + 14 * s, y - 10 * s, z + 6 * s], [x + 17 * s, y - 12 * s, z + 6 * s], 0.9 * s, 1.3 * s, ID.bone, SKIN); for (var i = 0; i < 4; i++) ball([x - (13 - i * 1.6) * s, y - (2.6 + i % 2 * 1.6) * s, z + 7 * s], 2.6 * s, 1.9 * s, 2 * s, ID.green, LUMP, i); },
+    loaf: function (x, y, s) { ball([x, y - 4 * s, lay], 11 * s, 5 * s, 7 * s, ID.bread, LUMP, 3, 0, y); for (var i = -1; i <= 1; i++) tube([x + i * 5 * s - 1, y - 7.4 * s, lay + 6 * s], [x + i * 5 * s + 2 * s, y - 4 * s, lay + 7 * s], 0.7 * s, 0.7 * s, ID.white, SKIN, 0, -0.02); },
+    pie: function (x, y, s) { robe([[x, y - 5 * s, lay, 12.6 * s, 8 * s], [x, y, lay, 10 * s, 7 * s]], ID.iron, STEEL, 2, { stave: 5 }); ball([x, y - 5.6 * s, lay + 2 * s], 12.8 * s, 3.4 * s, 8 * s, ID.bread, LUMP, 7, 0.04); for (var i = -1; i <= 1; i++) tube([x + i * 5 * s - 1.4 * s, y - 6.8 * s, lay + 9 * s], [x + i * 5 * s + 1.4 * s, y - 5 * s, lay + 10 * s], 0.7 * s, 0.7 * s, ID.meat, SKIN, 0, -0.05); },
+    apples: function (x, y, s) { [[-5, -7], [4, -7.4], [0, -11]].forEach(function (q, i) { ball([x + q[0] * s, y + q[1] * s, lay - i], 3.9 * s, 3.8 * s, 3.9 * s, ID.red, SKIN); }); robe([[x, y - 5 * s, lay, 10 * s, 6 * s], [x, y, lay, 6 * s, 5 * s]], ID.mug, WOOD, 4); },
+    bowl: function (x, y, s) { ball([x, y - 4 * s, lay], 8 * s, 5 * s, 6 * s, ID.mug, WOOD, 2, 0, y, y - 4.6 * s); ball([x, y - 4.8 * s, lay], 8 * s, 1.9 * s, 3 * s, ID.ale, LUMP, 5, 0.03); },
+    mug: function (x, y, s) { tankard(x, y, lay, s, 1); },
+    pot: function (x, y, s) { ball([x, y - 9 * s, lay], 15 * s, 10 * s, 11 * s, ID.iron, STEEL, 6, 0.02, y, y - 14 * s); ball([x, y - 14.4 * s, lay], 15.8 * s, 2.8 * s, 6 * s, ID.iron, STEEL, 8, 0.1); ball([x, y - 14.8 * s, lay + 5 * s], 13 * s, 1.8 * s, 3 * s, ID.ale, LUMP, 5); },
+    barrel: function (x, y, s) { robe([[x, y - 34 * s, lay, 11 * s, 9 * s], [x, y - 26 * s, lay, 13.6 * s, 11 * s], [x, y - 17 * s, lay, 14.8 * s, 12 * s], [x, y - 8 * s, lay, 13.6 * s, 11 * s], [x, y, lay, 11 * s, 9 * s]], ID.table, WOOD, 6, { stave: 3.4 }); ball([x, y - 34 * s, lay], 10.6 * s, 2.6 * s, 4 * s, ID.table, WOOD, 7, 0.08); [[32, 11.8], [25, 14], [11, 14.4], [4, 12.4]].forEach(function (q) { robe([[x, y - q[0] * s, lay, q[1] * s, q[1] * 0.88 * s], [x, y - (q[0] - 2.4) * s, lay, (q[1] + (q[0] > 17 ? 0.5 : -0.5)) * s, q[1] * 0.88 * s]], ID.iron, STEEL, 9, null, 0.06); }); }
   };
-  function put(k, x, y, s) { x = Math.round(x); y = Math.round(y); feast[k](x, y, s, true); feast[k](x, y, s, false); }
-  // 冒上來的熱氣：兩點寬、彎彎的一縷，8 格一個循環，每一格的彎法和長短都不一樣
-  var WISP = [[0], [0, 1], [0, 1, 1], [1, 1, 0, 0], [1, 0, 0, 1], [0, 0, 1], [1, 1], [0]];
-  function steam(x, y, t, n) { for (var i = 0; i < n; i++) { var f = (fr + i * 3) % 8, X = Math.round(x + (i - (n - 1) / 2) * 9), Y = Math.round(y - f * 3); WISP[f].forEach(function (d, j) { rect(X + d * 2, Y - j * 3, 2, 3, ID.steam, f > 5 ? 0.42 : 0.6); }); } }
+  function put(k, x, y, s) { thing(); BLEND = 1; under(x, y, 15 * s, 3.4 * s, 0.5); feast[k](Math.round(x), Math.round(y), s); }
+  // 冒上來的熱氣：8 格一個循環，一點一點散開
+  function steam(x, y, t, n) { shade(); for (var i = 0; i < n; i++) { var f = (fr + i * 3) % 8, X = Math.round(x + (i - (n - 1) / 2) * 9), Y = Math.round(y - f * 3); for (var j = 0; j < 9; j++) { var w = 1 + j * 0.45, c = X + Math.sin(j * 0.7 + f * 0.8 + i) * (1 + j * 0.3); for (var a = Math.floor(c - w); a <= c + w; a++) { var b = Y - j * 2, k; for (k = 0; k < 2; k++) { var p = (b - k) * W + a; if (b - k < 0 || a < 0 || a >= W) continue; var v = L[p] + 62 * (1 - Math.abs(a - c) / (w + 0.5)) * (1 - f / 9) * (1 - j / 10); L[p] = v > 255 ? 255 : v; } } } } }
   // 碰一下：往外的短線，3 格
-  function knock(x, y, f, r) { if (f < 0 || f > 2) return; for (var i = 0; i < 6; i++) { var a = (i / 6 + 0.04) * PI * 2, d = (r || 8) + f * 4, L = 3 - f; for (var j = 0; j <= L; j++) rect(x + Math.cos(a) * (d + j * 2), y + Math.sin(a) * (d + j * 2) * 0.8, 2, 2, ID.foam, 0.95); } }
-  function glow(cx, cy, rx, ry, k) { var x0 = Math.max(cx0, Math.floor(cx - rx)), x1 = Math.min(cx1 - 1, Math.ceil(cx + rx)), y0 = Math.max(cy0, Math.floor(cy - ry)), y1 = Math.min(cy1 - 1, Math.ceil(cy + ry)), x, y; for (y = y0; y <= y1; y++) for (x = x0; x <= x1; x++) { var a = (x - cx) / rx, b = (y - cy) / ry, d = 1 - a * a - b * b; if (d > 0) { var p = y * W + x, v = L[p] + d * k * 255; L[p] = v > 255 ? 255 : v; } } }
+  function knock(x, y, f, r) { if (f < 0 || f > 2) return; shade(); for (var i = 0; i < 7; i++) { var a = (i / 7 + 0.04) * PI * 2, d = (r || 8) + f * 4, n = 3 - f; for (var j = 0; j <= n; j++) rect(x + Math.cos(a) * (d + j * 2), y + Math.sin(a) * (d + j * 2) * 0.8, 1 + (j < 2 ? 1 : 0), 1, ID.foam, 0.95 - j * 0.12); } }
   // 一張桌子：y = 桌面前緣
   function table(x0, x1, y, h, legs, deep) {      // deep = 桌面看得到多深
-    var x, j, D = deep || 9;
+    shade(); lay += 16; var x, j, D = deep || 9;
     for (j = -D; j < h; j++) for (x = Math.max(0, x0 + (j < 0 ? -j * 0.5 | 0 : 0)); x < Math.min(W, x1 - (j < 0 ? -j * 0.5 | 0 : 0)); x++) {
-      var p = (y + j) * W + x, g = vn(x / 23, j / 2 + 4) * 0.5 + vn(x / 5, j + 9) * 0.5, v = j < 0 ? 0.6 + g * 0.2 - (deep ? 0.1 * (-j / D) + ((j + 99) % 15 < 1 ? 0.12 : 0) : 0) : (j < 8 ? 0.4 + g * 0.14 : 0.2 + g * 0.1); if (y + j >= H || y + j < 0) continue;
+      var p = (y + j) * W + x, g = vn(x / 23, j / 2 + 4) * 0.5 + vn(x / 5, j + 9) * 0.5, v = j < 0 ? 0.42 + g * 0.24 - (deep ? 0.12 * (-j / D) + ((j + 99) % 15 < 1 ? 0.14 : 0) : 0) : (j < 8 ? 0.27 + g * 0.16 : 0.12 + g * 0.1); if (y + j >= H || y + j < 0) continue;
       if (j >= 8 && legs) { if (x - x0 < 8 || x1 - x > 8) { if (!(x - x0 > 5 && x - x0 < 17) && !(x1 - x > 5 && x1 - x < 17)) continue; } }
-      if (j === 0) v = 0.78; if (j === 8 || j === -D) v = 0.1; setp(p, ID.table, v, 253);
+      if (j < 0 && vn(x / 40 + 9, j / 9) > 0.72) v -= 0.06; if (j === 0) v = 0.58 + g * 0.12; if (j === 8) v = 0.06; if (j > 8 && j < 13) v *= 0.55; setp(p, ID.table, v);
     }
   }
 
   // ================================================================ 背景：先算好存著
   var BG = {};
   function keep(name) { return BG[name] || (BG[name] = { m: new Uint8Array(N), l: new Uint8Array(N) }); }
-  function load(name) { M.set(BG[name].m); L.set(BG[name].l); G.fill(0); clip(); }
+  function load(name) { M.set(BG[name].m); L.set(BG[name].l); Z.fill(0); I.fill(0); F.fill(0); cur = 0; lay = 40; clip(); }
   function logs(x, y, tall) {      // 一根一根疊起來的木頭
     var n = Math.floor(y / tall), f = y / tall - n, v = 0.46 + 0.2 * Math.sin((f + 0.1) * PI) - (f < 0.1 ? 0.3 : 0) - (f > 0.82 ? 0.1 : 0);
     v += (vn(x / 34 + n * 7, y / 2.2) - 0.5) * 0.16 + (vn(x / 6 + n * 3, y / 1.3) - 0.5) * 0.08; if (Math.hypot((x - (n * 97 % 480)) / 5, (f - 0.5) * 4) < 1) v -= 0.14; return v;
@@ -323,11 +374,11 @@
     var o = HALL[name], b = keep(name), x, i, m, v, q;
     for (x = 0; x < W; x++) {
       var far = Math.hypot(x - o.glow[0], (y - o.glow[1]) * 1.1) / o.glow[2], k = o.base + 0.55 * clamp(1 - far);
-      if (y >= o.fy) { m = ID.floor; v = planks(x, y, o.fy) * (y < o.fy + 5 ? 0.6 : 1); } else { m = ID.wall; v = logs(x, y, 17); if ((x + 60) % 160 < 11) { m = ID.beam; v = 0.42 + 0.2 * Math.sin((x + 60) % 160 / 11 * PI) + (vn(x / 2, y / 15) - 0.5) * 0.14; if ((x + 60) % 160 === 0) v = 0.1; } if (y < 16) { m = ID.beam; v = 0.32 + (vn(x / 30, y / 2) - 0.5) * 0.12 - (y > 12 ? 0.2 : 0); } }
+      if (y >= o.fy) { m = ID.floor; v = planks(x, y, o.fy) * (y < o.fy + 5 ? 0.6 : 1.15); } else { m = ID.wall; v = logs(x, y, 17); if ((x + 60) % 160 < 11) { m = ID.beam; v = 0.42 + 0.2 * Math.sin((x + 60) % 160 / 11 * PI) + (vn(x / 2, y / 15) - 0.5) * 0.14; if ((x + 60) % 160 === 0) v = 0.1; } if (y < 16) { m = ID.beam; v = 0.32 + (vn(x / 30, y / 2) - 0.5) * 0.12 - (y > 12 ? 0.2 : 0); } }
       v *= k;
       for (i = 0; i < (o.win || []).length; i++) {
         q = o.win[i]; if (x < q[0] - 5 || x > q[2] + 5 || y < q[1] - 5 || y > q[3] + 7) continue;
-        if (x < q[0] || x > q[2] || y < q[1] || y > q[3]) { m = ID.beam; v = y > q[3] ? 0.75 : 0.45; } else { var cw = (q[2] - q[0]) / 3, ch = (q[3] - q[1]) / 2, e = ((x - q[0]) % cw) < 2 || ((y - q[1]) % ch) < 2; m = e ? ID.beam : ID.glass; v = e ? 0.4 : 0.86 + 0.14 * vn(x / 9, y / 9) - 0.12 * (y - q[1]) / (q[3] - q[1]); }
+        if (x < q[0] || x > q[2] || y < q[1] || y > q[3]) { m = ID.beam; v = y > q[3] ? 0.75 : 0.45; } else { var cw = (q[2] - q[0]) / 3, ch = (q[3] - q[1]) / 2, e = ((x - q[0]) % cw) < 2 || ((y - q[1]) % ch) < 2; m = e ? ID.beam : ID.glass; v = e ? 0.34 : 1 + 0.16 * vn(x / 9, y / 9) - 0.14 * (y - q[1]) / (q[3] - q[1]); }
       }
       if (o.door && x >= o.door[0] - 8 && x <= o.door[2] + 8 && y >= o.door[1] - 8 && y < o.fy) {
         if (x < o.door[0] || x > o.door[2] || y < o.door[1]) { m = ID.beam; v = 0.5 + (vn(x / 3, y / 12) - 0.5) * 0.14; } else { q = outside(x, y, 146); m = q[0]; v = q[1]; }
@@ -359,7 +410,7 @@
       b.m[y * W + x] = m; b.l[y * W + x] = Math.round(clamp(v) * 255);
     }
   }
-  var jobs = [['', function (n, y) { if (y < 4) lut(['warm', 'day', 'cold', 'photo'][y]); }], ['day', glassRow], ['night', glassRow]].concat(Object.keys(HALL).map(function (k) { return [k, hallRow]; })), job = 0, row = 0;
+  var jobs = [['', function (n, y) { if (y < 3) lut(['warm', 'cold', 'photo'][y]); }], ['day', glassRow], ['night', glassRow]].concat(Object.keys(HALL).map(function (k) { return [k, hallRow]; })), job = 0, row = 0;
   function warm(ms) {
     var t0 = Date.now();
     while (job < jobs.length) { jobs[job][1](jobs[job][0], row++); if (row >= H) { row = 0; job++; } if (ms !== undefined && Date.now() - t0 >= ms) break; }
@@ -367,43 +418,44 @@
   }
   function ready(name) { while (!BG[name] || job < jobs.length && jobs.map(function (q) { return q[0]; }).indexOf(name) >= job) { if (warm(50)) break; } }
 
-  // ================================================================ 另一種身體（框裡的）。o = { x, y, s, yaw, hy, walk, arms 舉多高 0～1, nod }
-  var HORN = [[5, 85, 1, 15, 94, -3], [15, 94, -3, 25, 107, -7], [25, 107, -7, 24, 122, -4], [15, 94, -3, 9, 110, 3], [25, 107, -7, 37, 114, -13], [20, 100, -5, 33, 101, 3], [24, 115, -5, 16, 125, 1]], HR = [3.2, 2.6, 2.6, 2.1, 2.1, 1.2, 2, 1.1, 2, 1.1, 1.9, 1.1, 1.5, 0.9];
+  // ================================================================ 另一種身體（框裡的）。o = { x, y, s, yaw, hy, walk, arms 舉多高 0～1, nod }；比例照 vista.js 路中間的那個輪廓
+  var HORN = [[5, 85, 1, 15, 94, -3], [15, 94, -3, 25, 107, -7], [25, 107, -7, 24, 122, -4], [15, 94, -3, 9, 110, 3], [25, 107, -7, 37, 114, -13], [20, 100, -5, 33, 101, 3], [24, 115, -5, 16, 125, 1]], HR = [3.2, 2.6, 2.6, 2.1, 2.1, 0.8, 2, 0.7, 2, 0.7, 1.9, 0.7, 1.5, 0.6];
   function beast(o) {
-    var S = o.s, yaw = o.yaw * PI / 180, c = Math.cos(yaw), s = Math.sin(yaw), base = (grp = (grp + 24) % 220) + 1, list = [], step = o.walk === undefined ? null : o.walk * PI * 2, bob = step === null ? 0 : Math.abs(Math.cos(step)) * 1.8, i, sd;
+    thing(); var S = o.s, base = lay, yaw = o.yaw * PI / 180, c = Math.cos(yaw), s = Math.sin(yaw), step = o.walk === undefined ? null : o.walk * PI * 2, bob = step === null ? 0 : Math.abs(Math.cos(step)) * 1.8, i, j, sd; BLEND = 2 * S;
     var hy = yaw + (o.hy || 0) * PI / 180, hc = Math.cos(hy), hs = Math.sin(hy), a = o.arms || 0;
-    var pt = function (x, y, z) { return [Math.round(o.x + (x * c + z * s) * S), Math.round(o.y - (y + (y > 20 ? bob : 0)) * S) - (y > 54 ? o.br || 0 : 0), z * c - x * s]; };
-    var hd = function (x, y, z) { y -= 79; var q = pt(0, 79 - (o.nod || 0) * 4, 8 + (o.nod || 0) * 4); return [q[0] + (x * hc + z * hs) * S, q[1] - y * S, q[2] + z * hc - x * hs]; };
-    var add = function (z, f) { list.push([z, list.length, f]); };
-    var limb = function (p, q, ra, rb, m, g, k, b) { add((p[2] + q[2]) / 2 + (b || 0), function (out) { cap(p[0], p[1], q[0], q[1], ra * S, rb * S, m, base + g, k || 0, out); }); };
+    var pt = function (x, y, z) { return [Math.round(o.x + (x * c + z * s) * S), Math.round(o.y - (y + (y > 20 ? bob : 0)) * S) - (y > 54 ? o.br || 0 : 0), base + (z * c - x * s) * S]; };
+    var hd = function (x, y, z) { y -= 79; var q = pt(0, 79 + 6 * Math.abs(s) - (o.nod || 0) * 4, 8 + 7 * Math.abs(s) + (o.nod || 0) * 4);      // 側著站的時候頭往前伸，不會被肩膀擋住
+      return [q[0] + (x * hc + z * hs) * S, q[1] - y * S, q[2] + (z * hc - x * hs) * S]; };
     var W2 = function (x, z) { return Math.sqrt(x * x * c * c + z * z * s * s) * S; }, H2 = function (x, z) { return Math.sqrt(x * x * hc * hc + z * z * hs * hs) * S; };
-    var ball = function (p, rx, ry, rz, m, g, k, b, cut, low) { add(p[2] + (b || 0), function (out) { ell(p[0], p[1], W2(rx, rz), ry * S, m, base + g, k || 0, out, cut, low); }); };
-    var hb = function (p, rx, ry, rz, m, g, k, b, cut, low) { add(p[2] + (b || 0), function (out) { ell(p[0], p[1], H2(rx, rz), ry * S, m, base + g, k || 0, out, cut, low); }); };
+    var ring = function (y, x, z, oz) { var p = pt(0, y, oz || 0); return [p[0], p[1], p[2], W2(x, z), W2(z, x)]; };
     // 腳、破披風
-    for (i = 0; i < 2; i++) { sd = i ? 1 : -1; var fz = step === null ? 0 : Math.sin(step + i * PI) * 13, fy = step === null ? 0 : Math.max(0, Math.sin(step + i * PI + 1.2)) * 5, hp = [sd * 9, 40, 0], f = [sd * 10, 5 + fy, fz], k = bend(hp, f, 19, 18, [sd * 0.4, 0, 1]); limb(pt.apply(0, hp), pt.apply(0, k[0]), 9, 8, ID.cloak, 1 + i, 0.04, -1); limb(pt.apply(0, k[0]), pt.apply(0, f), 7.6, 6.6, ID.plate, 3 + i, 0, -0.6); limb(pt.apply(0, f), pt(sd * 11, 3 + fy, fz + 8), 6, 4.6, ID.plate, 3 + i, 0.02, -0.4); }
-    add(pt(0, 50, -9)[2] - 2, function (out) { var p = pt(0, 72, -9), q = pt(0, 14, -13); trunk(p[0], p[1], q[0], q[1], W2(20, 5), W2(25, 9), ID.cloak, base + 5, -0.02, out, 0, 9 * S); });
+    for (i = 0; i < 2; i++) {
+      sd = i ? 1 : -1; var fz = step === null ? 0 : Math.sin(step + i * PI) * 13, fy = step === null ? 0 : Math.max(0, Math.sin(step + i * PI + 1.2)) * 5, f = [sd * 10, 5 + fy, fz], k = bend([sd * 9, 40, 0], f, 19, 18, [sd * 0.4, 0, 1]), K = pt.apply(0, k[0]), A = pt.apply(0, f);
+      tube(pt(sd * 9, 40, 0), K, 9 * S, 7.6 * S, ID.cloak, FUR, 1 + i); tube(K, A, 7 * S, 6 * S, ID.plate, STEEL, 3 + i); ball(K, 7.4 * S, 6 * S, 8 * S, ID.plate, STEEL, 5 + i, 0.03); tube(A, pt(sd * 11, 3 + fy, fz + 9), 6 * S, 4.4 * S, ID.plate, STEEL, 7 + i);
+    }
+    robe([ring(78, 14, 6, -8), ring(62, 21, 7, -10), ring(36, 23, 8, -12), ring(15, 26, 10, -14)], ID.cloak, WOOL, 5, { yaw: yaw, rag: 9 * S, fold: [0.6 * S, 2.6 * S], nf: 8, sway: step === null ? 0 : Math.sin(step) * 0.8 });
     // 身體
-    ball(pt(0, 52, 0), 18, 16, 15, ID.plate, 6, 0, 0); ball(pt(0, 64, 1), 21, 15, 17, ID.plate, 7, 0.02, 0.4);
-    add(pt(0, 40, 6)[2] + 1, function (out) { var p = pt(0, 48, 3), q = pt(0, 24, 5); trunk(p[0], p[1], q[0], q[1], W2(13, 13), W2(15, 12), ID.cloak, base + 8, 0.03, out, 0, 6 * S); });
-    for (i = 0; i < 3; i++) if (c > 0.1) limb(pt(-13 + i, 58 - i * 6, 15), pt(13 - i, 58 - i * 6, 15), 0.7, 0.7, ID.out, 7, 0.1, 2);
-    ball(pt(0, 75, -2), 21, 8, 15, ID.fur, 9, -0.05, 1.4);
+    robe([ring(80, 13, 10), ring(72, 21, 15, 1), ring(62, 21.5, 17, 2), ring(50, 16.5, 14, 1), ring(38, 16, 13)], ID.plate, STEEL, 6, { yaw: yaw, ridge: 3 * S, lame: 9 * S });
+    robe([ring(47, 17, 14.4, 0.5), ring(42, 17.4, 14.8, 0.5)], ID.dark, HIDE, 3, { yaw: yaw }, 0.06); robe([ring(43, 15.6, 14.4, 1), ring(22, 17, 15, 3)], ID.cloak, FUR, 8, { yaw: yaw, rag: 7 * S, fold: [0.6 * S, 2 * S], nf: 9 });
+    robe([ring(86, 11, 9, -3), ring(80, 20, 15, -2), ring(71, 23, 17, -1)], ID.fur, FUR, 9, { yaw: yaw, rag: 5 * S, fold: [0.5 * S, 1.8 * S], nf: 11 }, -0.04);
     // 手：垂著，或舉起來
     for (i = 0; i < 2; i++) {
       sd = i ? 1 : -1; var sw = step === null ? 0 : Math.sin(step + (i ? 0 : PI)) * 9, h = [sd * mix(31, 23, a), mix(31, 92, a), mix(4 + sw, 13, a)], S0 = [sd * 25, 66, 0], e = bend(S0, h, 21, 19, [sd, -0.5, -0.4]), E = pt.apply(0, e[0]), Q = pt.apply(0, e[1]);
-      limb(pt.apply(0, S0), E, 7.6, 6.4, ID.plate, 10 + i, 0, 1); limb(E, Q, 6.4, 5.2, ID.plate, 12 + i, 0.03, 1.5); ball(pt(sd * 24.5, 69, 0), 13, 10.4, 12, ID.plate, 14 + i, 0.05, 3);
-      for (var j = -1; j <= 1; j++) { var cl = [e[1][0] + j * 2.6, e[1][1] + (a > 0.5 ? 12 : -12), e[1][2] + 4 + Math.abs(j)]; limb(Q, pt.apply(0, cl), 2.2, 0.9, ID.bone, 16 + i, -0.02, 2.4); }
+      tube(pt.apply(0, S0), E, 7.8 * S, 6.2 * S, ID.cloak, FUR, 10 + i, 0.03); tube(E, Q, 6.8 * S, 5.4 * S, ID.plate, STEEL, 12 + i, 0.02); ball(E, 6.8 * S, 5.6 * S, 7 * S, ID.plate, STEEL, 22 + i, 0.02);
+      ball(pt(sd * 25, 70 - 2 * Math.abs(s), 0), W2(13, 12), 9.2 * S, W2(12, 13), ID.plate, STEEL, 14 + i, 0.04); ball(pt(sd * 27, 62, 0), W2(10.6, 11), 6.4 * S, W2(11, 10.6), ID.plate, STEEL, 24 + i); tube(pt(sd * 30, 76, 0), pt(sd * 35, 86, -1), 2.4 * S, 0.7 * S, ID.bone, WOOD, 2);
+      ball(Q, 5 * S, 5 * S, 5 * S, ID.cloak, FUR, 26 + i, 0.04);
+      for (j = -1; j <= 1; j++) { var up = a > 0.5 ? 1 : -1, m1 = [e[1][0] + j * 2.8, e[1][1] + up * 6, e[1][2] + 5]; tube(Q, pt.apply(0, m1), 2 * S, 1.7 * S, ID.cloak, HIDE, 3, 0.06); tube(pt.apply(0, m1), pt(e[1][0] + j * 3.6, e[1][1] + up * 14, e[1][2] + 5 + (a > 0.5 ? 0 : 1)), 1.6 * S, 0.5 * S, ID.bone, WOOD, 16 + i); }
     }
-    // 頭：鐵盔、破開的下半截、角
-    hb(hd(0, 80, 0), 10, 11.6, 10.6, ID.plate, 18, 0.03, 9);
-    hb(hd(0, 73, 4), 7.4, 6, 7.8, ID.out, 19, 0.05, 11, null, hd(0, 74, 4)[1]);
-    for (i = 0; i < HORN.length; i++) for (sd = -1; sd <= 1; sd += 2) { var n = HORN[i]; limb(hd(sd * n[0], n[1], n[2]), hd(sd * n[3], n[4], n[5]), HR[i * 2], HR[i * 2 + 1], ID.bone, 20, 0.02, 8 + (sd * hs < 0 ? 3 : -3)); }
-    add(60, function (out) {
-      if (out) return; var u = Math.max(1, Math.round(S)), z0 = hd(0, 80, 0)[2], p;
-      for (var j = -2; j <= 2; j++) { p = hd(j * 2.4, 74, 9.4 - Math.abs(j)); if (p[2] > z0 + 1) cap(p[0], p[1] - 1.5 * S, p[0], p[1] + (3.4 - Math.abs(j) * 0.5) * S, 1.1 * S, 0.45 * S, ID.bone, base + 21, 0.1); }
-      for (sd = -1; sd <= 1; sd += 2) { p = hd(sd * 3.9, 80.6, 9.6); if (p[2] < z0 + 1.2) continue; rect(p[0] - 1.9 * S, p[1] - 0.9 * S, Math.round(3.8 * S), Math.max(2, Math.round(1.9 * S)), ID.ember, 0.25); rect(p[0] - u / 2, p[1] - u / 2, u + 1, u, ID.ember, 1); }
-    });
-    list.sort(function (p, q) { return p[0] - q[0] || p[1] - q[1]; });
-    for (i = 0; i < list.length; i++) list[i][2](true); for (i = 0; i < list.length; i++) list[i][2](false);
+    // 頭：鐵盔（中間一道稜、兩道縫、釘子），下半截破開，上下兩排牙，角的根部套著鐵圈
+    BLEND = 1.2 * S;
+    var hb = function (x, y, z, rx, ry, rz, m, t, g, b, cut, low) { ball(hd(x, y, z), H2(rx, rz), ry * S, H2(rz, rx), m, t, g, b, cut === undefined ? undefined : hd(0, cut, z)[1], low === undefined ? undefined : hd(0, low, z)[1]); };
+    for (i = 0; i < HORN.length; i++) for (sd = -1; sd <= 1; sd += 2) { var n = HORN[i]; tube(hd(sd * n[0], n[1], n[2]), hd(sd * n[3], n[4], n[5]), HR[i * 2] * S, HR[i * 2 + 1] * S, ID.bone, WOOD, 20 + i); }
+    hb(0, 71, 1, 7, 6.4, 8, ID.gore, LUMP, 3, 0.06); tube(hd(0, 76, -2), pt(0, 74, 0), 7 * S, 9 * S, ID.fur, FUR, 31, -0.03);
+    hb(0, 81, 0, 9.8, 11.4, 10.6, ID.plate, STEEL, 18, 0.04, 73.6); if (hc > -0.2) tube(hd(0, 92, 2), hd(0, 74, 11), 1.5 * S, 1.2 * S, ID.plate, STEEL, 19, 0.08);
+    for (sd = -1; sd <= 1; sd += 2) { tube(hd(sd * 5, 86, -0.5), hd(sd * 8, 88.4, -1.2), 3.9 * S, 3.6 * S, ID.iron, STEEL, 21, 0.06); tube(hd(sd * 1.4, 82.6, 10.4), hd(sd * 8, 85, 6.4), 1.1 * S, S, ID.plate, STEEL, 23, 0.06); }
+    if (hc < -0.1) return;
+    for (j = -3; j <= 3; j++) { var tz = 10.4 - Math.abs(j) * 0.9; tube(hd(j * 2.1, 74.6, tz), hd(j * 2.1 + (j & 1 ? 0.4 : -0.3), 74.6 - (j & 1 ? 5.4 : 3.6), tz - 0.6), 1.1 * S, 0.3 * S, ID.bone, SKIN, 0, 0.1); if (j > -3 && j < 3) tube(hd(j * 2.3 + 0.8, 65.8, 8.4 - Math.abs(j) * 0.6), hd(j * 2.3 + 0.6, 69.6 + (j & 1), 8.8 - Math.abs(j) * 0.6), 0.9 * S, 0.3 * S, ID.bone, SKIN); }
+    for (sd = -1; sd <= 1; sd += 2) for (j = 0; j < 5; j++) { var p = hd(sd * (2 + j * 1.35), 80.2 + j * 0.42, 10.6 - j * 0.62), hot = j === 1 || j === 2; pit(p, 1.1 * S, 1.25 * S, ID.gore, -0.12, 1.5); if (hot) dab(p, Math.max(2, Math.round(1.2 * S)), Math.max(2, Math.round(1.1 * S)), ID.ember, j === 1 ? 0.75 : 0.5); }
   }
 
   // ================================================================ glass
@@ -413,7 +465,7 @@
     for (x = x0; x < x1; x++) {
       var u = (x - x0) / (x1 - x0), y0 = top(u), low = GL.fy + 7 - 3 * Math.sin(u * 17), heap = clamp((y0 - 120) / 80), n = vn(u * 13, 3), f = Math.sin(u * 46 + vn(u * 9, 8) * 5 + (y0 < 60 ? 0 : 1) + (t ? Math.sin(t * 1.3 + u * 7) * 1.5 : 0)) * 0.5 + 0.5;
       if (t) low += Math.round(Math.sin(t * 1.7 + u * 15) * 2); if (heap > 0) low += 7 * heap;
-      for (y = Math.max(0, Math.round(y0)); y < low && y < H; y++) { var d = y - y0, v = 0.34 + 0.34 * f + (n - 0.5) * 0.14 + (vn(u * 30, y / 26 + 7) - 0.5) * 0.16 - (d < 1.5 ? 0.3 : 0) - 0.1 * clamp((y - 120) / 110); if (heap > 0.3) v = mix(v, 0.44 + 0.3 * Math.sin(u * 27 + vn(u * 7, 4) * 5 + d * (Math.sin(u * 9) > 0 ? 0.17 : -0.17)) - 0.24 * clamp((y - low + 9) / 9) + (d < 3 ? 0.14 : 0), clamp(heap * 1.6 - 0.4)); setp(y * W + x, ID.cloth, v, 249); }
+      for (y = Math.max(0, Math.round(y0)); y < low && y < H; y++) { var d = y - y0, v = 0.34 + 0.34 * f + (n - 0.5) * 0.14 + (vn(u * 30, y / 26 + 7) - 0.5) * 0.16 - (d < 1.5 ? 0.3 : 0) - 0.1 * clamp((y - 120) / 110); if (heap > 0.3) v = mix(v, 0.46 + 0.17 * Math.sin(u * 27 + vn(u * 7, 4) * 5 + d * (Math.sin(u * 9) > 0 ? 0.17 : -0.17)) - 0.24 * clamp((y - low + 9) / 9) + (d < 3 ? 0.14 : 0), clamp(heap * 1.6 - 0.4)); setp(y * W + x, ID.cloth, v, 249); }
     }
   }
   function drop(c, u) { var k = clamp(c * 1.45 - 0.45 * u); return mix(GL.y0 - GL.f - 5, GL.fy - 7 - 7 * Math.sin(u * PI), k * k); }
@@ -438,11 +490,11 @@
       if (!calm && t - lag > 10.4) { var stay = t < 15.6; him = stay ? { x: 238, yaw: 90, hy: -90 * smooth(13.4, 14.5, t) } : { x: 238 + (t - 15.6) * spd, yaw: 90, hy: -90 * (1 - smooth(15.6, 16.1, t)), walk: t * pace }; }
     }
     // 框裡
-    clip(GL.x0, GL.y0, GL.x1, GL.y1); light(-0.5, -0.6, 0.6, cover ? 0.2 : 0.23, cover ? 0.42 : 0.5);
+    clip(GL.x0, GL.y0, GL.x1, GL.y1); light(-0.5, -0.6, 0.6, cover ? 0.2 : 0.22, cover ? 0.62 : 0.68, 0.9, -0.4, 0.42);
     beast({ x: him.x, y: 231, s: 1.42, yaw: him.yaw, hy: him.hy, walk: him.walk, arms: him.arms, nod: him.nod, br: him.walk === undefined ? loop([0, 0, 0, 0, 1, 1, 1, 1], (fr - Math.round(lag * FPS)) >> 1) : 0 });
-    clip();
+    clip(); shade(); F.fill(0);      // 框裡的東西不替框外面的擋光
     // 布
-    light(-0.45, -0.6, 0.66, cover ? 0.2 : 0.32, cover ? 0.5 : 0.6);
+    light(-0.5, -0.6, 0.6, cover ? 0.17 : 0.22, cover ? 0.6 : 0.68, 0.8, -0.5, 0.3);
     var br = loop([0, 0, 0, 0, 1, 1, 1, 1], fr >> 1);
     if (!cover || t < 7.2) { var land = key([5, -3, 2, 0], fr - frame(2.05)); sheet(function (u) { return drop(c, u) + (c >= 1 ? land * Math.sin(u * PI) : 0); }, t > 0.9 && t < 2.5 ? fr : 0); }
     else { var up = smooth(7.6, 9.1, t), slip = calm ? 0 : smooth(10.7, 11.4, t); sheet(function (u) { return mix(drop(1, u), GL.y0 - GL.f - 5 + slip * (132 * smooth(0.06, 0.5, u) + 16 * u), up); }, (up > 0 && up < 1) || (slip > 0 && t < 11.8) ? fr : 0); }
@@ -452,14 +504,14 @@
       var ra = me.arms || 0, low = me.nod || 0, hy2 = mix(mix(44, 34, low), 103, ra), wd = mix(15, 19, ra);
       person({ who: 'shield', x: me.x, y: 254, s: 1.36, br: me.walk === undefined ? br : 0, yaw: me.yaw, walk: me.walk, lean: low * 0.5, nod: low * 0.3, mouth: 3, rh: me.walk === undefined ? [-wd, hy2, 9] : null, lh: me.walk === undefined ? [wd, hy2, 9] : null });
     }
-    return cover ? 'cold' : 'day';
+    return 'cold';
   }
 
   // ================================================================ 食堂的六個鏡頭
-  var SUN = [-0.4, -0.66, 0.62, 0.34, 0.6];
-  function beams(list, k, t) {      // 從窗戶斜斜照進來的光
-    for (var y = 0; y < H; y++) for (var i = 0; i < list.length; i++) { var q = list[i]; if (y < q[1]) continue; var a = Math.round(q[0] + (y - q[1]) * q[4]), b = Math.round(q[2] + (y - q[1]) * q[5]), v = k * 255 * clamp(1 - (y - q[1]) / q[3]); if (v < 1) continue; for (var x = Math.max(0, a); x < Math.min(W, b); x++) { var p = y * W + x, l = L[p] + (Math.min(x - a, b - x) < 5 ? v * 0.5 : v); L[p] = l > 255 ? 255 : l; } }
-    for (i = 0; i < 34; i++) { var X = (i * 71 + (fr >> 1) * (1 + i % 2)) % W, Y = (i * 47 + 300 - (fr >> 1) * (1 + i % 2) % 300) % 210; if (((fr >> 2) + i) % 3) { p = (Y | 0) * W + (X | 0); if (L[p] > 80) { M[p] = ID.foam; L[p] = 210; } } }
+  var SUN = [-0.4, -0.66, 0.62, 0.3, 0.72, 0.6, -0.5, 0.5];
+  function beams(list, k, t) {      // 從窗戶斜斜照進來的光，裡面有慢慢飄的煙
+    shade(); for (var y = 0; y < H; y++) for (var i = 0; i < list.length; i++) { var q = list[i]; if (y < q[1]) continue; var a = Math.round(q[0] + (y - q[1]) * q[4]), b = Math.round(q[2] + (y - q[1]) * q[5]), v = k * 255 * clamp(1 - (y - q[1]) / q[3]); if (v < 1) continue; for (var x = Math.max(0, a); x < Math.min(W, b); x++) { var p = y * W + x, l = L[p] + Math.min(1, (Math.min(x - a, b - x) + 1) / 9) * v * (0.35 + 1.5 * vn((x - fr) / 26, (y + fr * 0.5) / 15)); L[p] = l > 255 ? 255 : l; } }
+    for (i = 0; i < 34; i++) { var X = (i * 71 + (fr >> 1) * (1 + i % 2)) % W, Y = (i * 47 + 300 - (fr >> 1) * (1 + i % 2) % 300) % 210; if (((fr >> 2) + i) % 3) { p = (Y | 0) * W + (X | 0); if (L[p] > 50) { M[p] = ID.foam; L[p] = 190; } } }
   }
   function hop(t, hz, ph) { var n = Math.max(3, Math.round(FPS / hz)); return Math.sin(((fr + Math.round((ph || 0) * n)) % n) / n * PI); }      // 一次 n 格：0 → 1 → 0
   function cheerer(who, x, y, s, t, ph, o) { var a = hop(t, 1.3, ph), q = { who: who, x: x, y: y, s: s, yaw: 0, up: a * 1.5, mouth: 1, eyes: ph * 7 % 2 < 1 ? 1 : 0, rh: [-19, 88 + a * 8, 8], ri: 'mug', tilt: loop([-0.08, -0.08, 0, 0.08, 0.08, 0], Math.floor(fr / 2) + Math.round(ph * 6)), noLegs: true }; if ((fr + Math.round(ph * 40)) % 26 === 0) q.eyes = 2; for (var k in o) q[k] = o[k]; person(q); }
@@ -517,12 +569,12 @@
       // 老兵（左）：輸了之後揉膝蓋
       var vx = 178, vy = 246, a = rel(vx, vy, cx, cy, 1, 0.98), sit = 34;
       var bx = 302, b = rel(bx, vy, cx, cy, -1, 0.95), dh = sit - 46;
-      rect(150, 199, 56, 7, ID.table, 0.5); rect(154, 206, 5, 42, ID.table, 0.3); rect(196, 206, 5, 42, ID.table, 0.3); rect(274, 201, 56, 7, ID.table, 0.5); rect(278, 208, 5, 40, ID.table, 0.3); rect(320, 208, 5, 40, ID.table, 0.3);
+      under(178, 246, 40, 6, 0.5); under(302, 246, 40, 6, 0.5); under(240, 248, 34, 5, 0.6); [[150, 199], [274, 201]].forEach(function (q) { rect(q[0] + 4, q[1] + 6, 5, 42, ID.table, 0.26); rect(q[0] + 46, q[1] + 6, 5, 42, ID.table, 0.26); rect(q[0] + 4, q[1] + 6, 1, 42, ID.table, 0.44); rect(q[0] + 46, q[1] + 6, 1, 42, ID.table, 0.44); table(q[0], q[0] + 56, q[1], 6, false, 3); });
       person({ who: 'veteran', x: vx, y: vy, s: S, yaw: 90 - rub * 28, sit: sit, br: tug, lean: mix(0.22 + ang * 0.12, 0.42, rub), nod: rub * 0.25, hy: -rub * 26, mouth: win > 0.5 ? (rub > 0.6 ? 0 : 1) : 4, eyes: win > 0.5 ? 1 : 0, rh: rub > 0 ? [-7, mix(a[4] - dh, 48, rub) + loop([0, 1, 0, -1], fr) * rub, mix(a[3], 17, rub) + loop([-4, 0, 4, 0], fr) * rub] : [-6, a[4] - dh, a[3]], lh: [12, 60 - 8 * rub, 17] });
       person({ who: 'recruit', x: bx, y: vy, s: S, yaw: -90 + win * 62, br: tug, sit: sit + 1 + Math.min(1, win) * hop(t, 2) * 5, lean: (0.24 + ang * 0.12) * (1 - win), mouth: win > 0.3 ? 1 : 4, eyes: win > 0.3 ? 1 : 0, lh: win > 0 ? [mix(6, 20, win), mix(b[4] - dh, 104, win), mix(b[3], 4, win)] : [6, b[4] - dh - 1, b[3]], rh: win > 0 ? [-20, mix(60, 102, win), 6] : [-12, 60, 17] });
-      table(198, 284, 176, 14); rect(236, 190, 10, 56, ID.table, 0.32); rect(222, 244, 38, 5, ID.table, 0.4); put('mug', 214, 173 - thud * 2, 1.1); put('mug', 270, 173 - thud, 1.1); knock(cx - 2, cy + 4, fr - 26, 7);
+      table(198, 284, 176, 14); rect(236, 190, 10, 56, ID.table, 0.24); rect(236, 190, 2, 56, ID.table, 0.46); rect(222, 244, 38, 5, ID.table, 0.22); rect(222, 244, 38, 1, ID.table, 0.5); put('mug', 214, 173 - thud * 2, 1.1); put('mug', 270, 173 - thud, 1.1); knock(cx - 2, cy + 4, fr - 26, 7);
       if (fr < 26) for (i = 0; i < 2; i++) { var dr = (fr + i * 3) % 6; if (dr < 4) { rect(i ? 296 + dr * 2 : 184 - dr * 2, 118 + dr * dr, 2, 3, ID.sky, 0.95); } }      // 冒汗
-      if (win <= 0) { var g = 200; light.apply(0, SUN); cap(cx - 3, cy, cx + 3, cy - 1, 5, 5, WHO.recruit._skin, g, 0.02, true); cap(cx - 3, cy + 1, cx - 1, cy + 2, 4.6, 4.6, WHO.veteran._skin, g, 0); cap(cx + 2, cy - 1, cx + 3, cy - 1, 4.6, 4.6, WHO.recruit._skin, g + 1, 0.04); }
+      if (win <= 0) { thing(); BLEND = 1; tube([cx - 4, cy + 1, lay], [cx + 1, cy + 1, lay], 4.4, 4.2, WHO.veteran._skin, SKIN); tube([cx, cy - 2, lay + 1], [cx + 4, cy - 1, lay + 1], 3.8, 4, WHO.recruit._skin, SKIN, 0, 0.04); for (i = 0; i < 4; i++) tube([cx - 3, cy - 3 + i * 2, lay + 4], [cx + 2, cy - 4 + i * 2, lay + 4], 1.2, 1, i & 1 ? WHO.recruit._skin : WHO.veteran._skin, SKIN, 0, i & 1 ? 0.04 : -0.02); }
       beams([[204, 34, 276, 250, -0.9, 0.3]], 0.13, t);
     },
     // 在桌上跳舞
@@ -531,7 +583,7 @@
       [['guard1', 44, 0.1], ['commander', 104, 0.45], ['medic', 372, 0.7], ['relief1', 434, 0.25]].forEach(function (q) { var c = 6 * hop(t, 1.42, q[2]); cheerer(q[0], q[1], 268, 1.3, t, q[2], { yaw: (240 - q[1]) * 0.12, rh: [-3 - c, 70, 15], lh: [3 + c, 70, 15], ri: null }); });
       var up = 47 / 1.36 + a * 6 - thud;
       table(136, 344, 206, 60, true);
-      ell(240, 200, 24 - a * 5, 3.4, ID.out, 1, 0.12);
+      under(240, 201, 30 - a * 6, 4.5, 0.75);
       person({ who: 'sentry', x: 240 + Math.sin(b * PI / 2) * 12, y: 246, s: 1.36, up: up, yaw: Math.sin(b * PI / 2) * 26, roll: Math.sin(b * PI) * 0.09, mouth: 1, eyes: 1, swing: loop([0, 1.5, 3, 2, 0, -1, 0, -1.5, -3, -2, 0, 1], fr), br: thud ? -2 : 0, tilt: Math.sin(b * PI) * 0.12, lf: L1 ? [16, 6 + a * 15, 8 + a * 8] : [6, 0, 0], rf: L1 ? [-6, 0, 0] : [-16, 6 + a * 15, 8 + a * 8], lh: [24, 70 + 14 * Math.sin(b * PI), 6], rh: [-22, 92 + a * 5, 4], ri: 'mug' });
       put('mug', 160, 203 - thud * 2, 1.2); put('bowl', 318, 203 - thud, 1.1); if (fr % 6 < 2) for (i = 0; i < 4; i++) rect(240 + [-26, -20, 20, 26][i] * (1 + fr % 6 * 0.25), 200 - (i % 2) * 2 - fr % 6 * 2, 2, 2, ID.foam, 0.6); if (a > 0.7) put('loaf', 186, 200 - a * 2, 1); else put('loaf', 186, 202, 1);
       light(0, -0.6, 0.25, 0.22, 0.5); [['veteran', 96, 0], ['guard2', 196, 0.4], ['recruit', 292, 0.7], ['cook', 392, 0.2]].forEach(function (q) { person({ who: q[0], x: q[1], y: 392, s: 1.62, yaw: 180, noLegs: true, up: hop(t, 1.42, q[2]) * 2, rh: [-10 + 8 * hop(t, 1.42, q[2]), 118, 9], lh: [10 - 8 * hop(t, 1.42, q[2]), 118, 9] }); });
@@ -541,7 +593,7 @@
     medic: function (t) {
       load('medic'); light(0.45, -0.6, 0.66, 0.32, 0.6); var sit = key([0, 0, 0.1, 0.5, 1.08, 0.97, 1], fr), e = Math.max(0, fr - 11), k = e % 6, inn = fr < 11 ? 0 : [0, 0.4, 0.9, 1, 0.55, 0.1][k], alt = Math.floor(e / 6) % 3 === 2;      // 一口 6 格：舀、舉、張嘴、放進去、嚼、放下
       cheerer('guard3', 78, 330, 1.86, t, 0.4, { yaw: 34, hy: 12, mouth: 1, rh: [-14, 62, 15] }); cheerer('commander', 404, 326, 1.8, t, 0.8, { yaw: -30, hy: -14, lh: [16, 74 + hop(t, 0.8) * 5, 13], li: 'mug', rh: [-12, 58, 14], ri: null });
-      person({ who: 'medic', x: 238, y: 356 - 26 * (1 - sit), s: 2.34, yaw: -6, noLegs: true, lean: 0.1 + 0.08 * inn, nod: 0.1 + inn * 0.1, mouth: fr < 11 ? 0 : (k === 2 ? 1 : 2), chew: fr / 2, br: fr & 1 && fr > 11 ? 1 : 0, eyes: t > 1.5 && Math.floor(t * 0.7) % 2 ? 1 : 0, rh: alt ? [-15, 54, 15] : [mix(-13, -3, inn), mix(53, 79, inn), mix(17, 13.5, inn)], ri: 'spoon', lh: alt ? [mix(14, 3, inn), mix(55, 79, inn), mix(16, 13.5, inn)] : [14, 55, 16], li: 'bread' });
+      person({ who: 'medic', x: 238, y: 356 - 26 * (1 - sit), s: 2.34, yaw: -6, noLegs: true, lean: 0.1 + 0.08 * inn, nod: 0.1 + inn * 0.1, mouth: fr < 11 ? 0 : (k === 2 ? 1 : 2), chew: fr / 2, br: fr & 1 && fr > 11 ? 1 : 0, eyes: fr > 13 ? 1 : 0, rh: alt ? [-15, 54, 15] : [mix(-13, -3, inn), mix(53, 79, inn), mix(17, 13.5, inn)], ri: 'spoon', lh: alt ? [mix(14, 3, inn), mix(55, 79, inn), mix(16, 13.5, inn)] : [14, 55, 16], li: 'bread' });
       table(0, W, 238, 40);
       put('bowl', 216, 240, 2.2); put('roast', 344, 238, 1.9); put('loaf', 128, 240, 2); put('mug', 288, 243, 2); put('pie', 52, 242, 1.9); put('apples', 432, 242, 1.9); steam(216, 220, t, 3); steam(344, 210, t, 3); if (fr > 13 && (k === 4 || k === 5)) for (var j = 0; j < 4; j++) rect(232 + j * 5 - (j & 1) * 3, 172 + (k - 3) * 9 + j * 3, 2, 2, ID.bread, 0.7);      // 麵包屑
       beams([[330, 26, 440, 270, -1.25, -0.7]], 0.12, t);
@@ -549,7 +601,7 @@
     // 大家靠攏
     group: function (t) {
       load('group'); light(-0.2, -0.6, 0.76, 0.36, 0.58); var inn = smooth(0, 1.4, t), up = key([0, -0.1, -0.16, 0.35, 0.9, 1.07, 1], fr - 13);
-      var rows = [[['guard1', 74], ['guard2', 146], ['commander', 214], ['guard3', 282], ['guard1', 350], ['guard2', 414]], [['cook', 106], ['medic', 176], ['shield', 246], ['sentry', 320], ['guard3', 388]], [['guard3', 134], ['recruit', 206], ['veteran', 280], ['guard1', 354]]], y = [222, 246, 298], s = [1.24, 1.3, 1.34], n = 0;
+      var rows = [[['guard1', 74], ['guard2', 146], ['commander', 214], ['guard3', 282], ['guard1', 350], ['guard2', 414]], [['cook', 106], ['medic', 176], ['shield', 246], ['sentry', 320], ['guard3', 388]], [['guard3', 134], ['recruit', 206], ['veteran', 280], ['guard1', 354]]], y = [220, 246, 316], s = [1.24, 1.3, 1.4], n = 0;
       rows.forEach(function (r, j) { r.forEach(function (q, i) {
         var ph = (n++ * 0.37) % 1, side = q[1] < 240 ? -1 : 1, late = smooth(0, 1, inn * 1.6 - ph * 0.6), x = Math.round(q[1] + side * (1 - late) * 70), lift = up * (0.86 + 0.14 * hop(t, 1.5, ph)), r2 = n % 2;
         var hi = [14, mix(58, 103, lift), 12], hn = [-13, 57, 13];
@@ -563,7 +615,7 @@
     var B = 13, x, y, p, a;
     for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
       p = y * W + x; a = Math.min(x, W - 1 - x, y * 1, H - 1 - y - 8);
-      if (a < B * k) { M[p] = ID.paper; L[p] = a > B * k - 2 ? 140 : 214 + (vn(x / 7, y / 7) - 0.5) * 18; } else { var u = (x - 240) / 300, v = (y - 130) / 190; L[p] = L[p] * (1 - k * 0.5 * clamp((u * u + v * v) - 0.25)); }
+      if (a < B * k) { M[p] = ID.paper; L[p] = Math.min(255, (a > B * k - 2 ? 120 : 226 + (vn(x / 7, y / 7) - 0.5) * 18) / DIM[p]); } else { var u = (x - 240) / 300, v = (y - 130) / 190; L[p] = L[p] * (1 - k * 0.5 * clamp((u * u + v * v) - 0.25)); }
     }
   }
 
@@ -572,11 +624,11 @@
     var o = at(kind, t); t += Math.floor(o.since * FPS + 1e-4) / FPS - o.since + 1e-6; o = at(kind, t);      // 從這個鏡頭開始算第幾格
     var mood = 'warm', i, T, f, tb;
     if (o.shot === 'dark') { out.fill(0xff000000 >>> 0); return o; }
-    grp = 0; clip(); fr = frame(o.since);
+    clip(); fr = frame(o.since);
     if (kind !== 7) mood = glass(kind, t);
-    else { var name = o.shot === 'photo' ? 'group' : o.shot; ready(name); if (o.shot === 'photo') fr = frame(SNAP - CUTS[5][0]); SHOT[name](o.shot === 'photo' ? SNAP - CUTS[5][0] : o.since); if (o.shot === 'photo') { fr = frame(o.since); photo(key([0.35, 0.8, 1.15, 1], fr)); if (fr > 1) mood = 'photo'; } }
+    else { var name = o.shot === 'photo' ? 'group' : o.shot; ready(name); if (o.shot === 'photo') fr = frame(SNAP - CUTS[5][0]); if (o.shot === 'photo' && BG.still) load('still'); else SHOT[name](o.shot === 'photo' ? SNAP - CUTS[5][0] : o.since); if (o.shot === 'photo') { if (!BG.still) { shade(); keep('still').m.set(M); BG.still.l.set(L); } fr = frame(o.since); photo(key([0.35, 0.8, 1.15, 1], fr)); if (fr > 1) mood = 'photo'; } }
     clip(); tb = lut(mood); f = Math.round(o.fade * 256);
-    for (i = 0; i < N; i++) { T = L[i] * f >> 10; out[i] = tb[(M[i] * 64 + T) * 16 + ((i / W | 0) & 3) * 4 + (i % W & 3)]; }
+    shade(); for (i = 0; i < N; i++) { T = Math.min(255, L[i] * DIM[i]) * f >> 10; out[i] = tb[(M[i] * 64 + T) * 16 + ((i / W | 0) & 3) * 4 + (i % W & 3)]; }
     return o;
   }
   return { W: W, H: H, FPS: FPS, at: at, warm: warm, draw: draw, LENGTH: LENGTH, CUES: CUES };
