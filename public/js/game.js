@@ -1928,7 +1928,7 @@
       aimPt.x = m.x + cam.x; aimPt.y = m.y + cam.y;
       aim = Math.atan2(aimPt.y - mp.y, aimPt.x - mp.x);
       aimDist = Math.max(0, Math.min(2000, Math.round(Math.hypot(aimPt.x - mp.x, aimPt.y - mp.y))));   // 準心離自己多遠：全員——處刑！的落點用
-      if (DS) DS.aim(t, entOf(Net.myId), aimPt, Input.mouse.left || !!(Touch && Touch.active && Touch.firing), Input.alt() || Input.mouse.right, Input.enabled);      // V0.16：瞄準中準心在哪裡、法陣畫到哪了
+      if (DS) DS.aim(t, entOf(Net.myId), aimPt, Input.mouse.left || !!(Touch && Touch.active && Touch.firing), Input.alt() || Input.mouse.right || !!(Touch && Touch.canceling), Input.enabled);      // V0.16：瞄準中準心在哪裡、法陣畫到哪了
       acc += dt;
       var n = 0;
       while (acc >= CFG.DT && n < 4) { Net.step(Input.sample(), aim, aimDist); acc -= CFG.DT; n++; }
@@ -2199,6 +2199,7 @@
       return { fps: fps, cam: { x: cam.x, y: cam.y }, scale: scale, view: { w: View.w, h: View.h, z: viewZ }, ents: state.ents.length, corpses: state.corpseN, fx: FX.counts(),
         input: Input.enabled, slots: slotList().slice(), net: Net.debugState ? Net.debugState() : null, touch: Touch ? Touch.debug() : null };
     },
+    aimPoint: function () { return aimPt; },              // 準心在世界的哪裡（V0.16，觸控畫目標的圈用）
     // 滑鼠在覆蓋層上的位置（劇本自己畫準心用）
     mouse: function () { mouseO.x = (Input.mouse.x - rect.x) * dpr; mouseO.y = (Input.mouse.y - rect.y) * dpr; return mouseO; },
     // 給測試用：直接餵事件、跑一幀

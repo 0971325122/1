@@ -170,3 +170,12 @@ body.touch #hud-stageup { top: calc(var(--touch-t, 6px) + var(--u) * 4.6); }
 body.touch #hud.bossmode #hud-stageup { top: calc(var(--touch-t, 6px) + var(--u) * 6.4); }
 body.touch #hud-stageup.show ~ #hud-toast { top: 40%; }
 body.touch #hud-slot-lock { font-size: calc(var(--u) * 0.7); }
+
+/* ---------- V0.16（魔彈射手）：契約還沒解除時，技能鈕纏著鎖鏈；契約面板縮小 ---------- */
+.tbtn > canvas.chain { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 2; }
+.tbtn > canvas.chain.hidden { display: none; }
+.tbtn.chained canvas:not(.chain) { opacity: 0.45; filter: grayscale(0.7); }
+body.touch #hud-pact { margin-bottom: calc(var(--u) * 0.3); padding-bottom: calc(var(--u) * 0.3); }
+body.touch #hud-pact-name { display: none; }
+body.touch #hud-pact-ammo { height: calc(var(--u) * 1.4); margin-top: calc(var(--u) * 0.2); }
+body.touch #hud-aim { display: none; }

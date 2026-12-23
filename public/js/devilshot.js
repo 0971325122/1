@@ -161,6 +161,7 @@
       if (d > 0.3) { k = Math.min(1, (d - 0.3) / 0.62); k = k * k * 720 * dt / d; eye.x += nx * k; eye.y += ny * k; }
       kx = (bits & IN.RIGHT ? 1 : 0) - (bits & IN.LEFT ? 1 : 0); ky = (bits & IN.DOWN ? 1 : 0) - (bits & IN.UP ? 1 : 0);
       if (kx || ky) { k = (kx && ky ? 0.71 : 1) * 460 * dt; eye.x += kx * k; eye.y += ky * k; }
+      if (PA.Touch && PA.Touch.active) { k = PA.Touch.stick; eye.x += k.x * 620 * dt; eye.y += k.y * 620 * dt; }      // 觸控：左邊的搖桿推視角
     }
     eye.x = Math.max(Math.min(View.w / 2, M.PW / 2), Math.min(Math.max(M.PW - View.w / 2, M.PW / 2), eye.x));
     eye.y = Math.max(Math.min(View.h / 2, M.PH / 2), Math.min(Math.max(M.PH - View.h / 2, M.PH / 2), eye.y));
@@ -519,7 +520,7 @@
         p = ctx.entOf(id);
         if (e[2] === 1) {
           if (p && A) A.play('hexaim', p.x, p.y, undefined, me ? 1 : 0.6);
-          if (me && aimTold < 3) { aimTold++; ctx.HUD.toast(PA.Touch && PA.Touch.active ? '瞄準：推瞄準圈移動視角，按住開火鈕畫法陣、拖曳決定方向，放開射出' : '瞄準：滑鼠推向邊緣移動視角，按住左鍵畫法陣、拖曳決定方向，放開射出；右鍵取消', GOLD[0]); }
+          if (me && aimTold < 3) { aimTold++; ctx.HUD.toast(PA.Touch && PA.Touch.active ? '搖桿移動視角，按住攻擊鈕畫法陣' : '瞄準：滑鼠推向邊緣移動視角，按住左鍵畫法陣、拖曳決定方向，放開射出；右鍵取消', GOLD[0]); }
         } else if (e[2] === 3) { if (A && p && !me) { k = hcOf(id); A.play('hexdraw', k ? k.x : p.x, k ? k.y : p.y, 0, 0.9); } }
         else if (e[2] === 4) { k = hcOf(id) || (me ? loc : null); if (A) A.play('hexcharge', k ? k.x : undefined, k ? k.y : undefined, 0, 1); }
         else if (e[2] === 5) { k = hcOf(id); if (k) poof(k.x, k.y, t); }
@@ -607,6 +608,7 @@
   PA.DevilShot = {
     kinds: KINDS, isMine: isMine, isShooter: isShooter, colorOf: function (k) { return KIND_COL[k] || FIRE[4]; }, FIRE: FIRE, ST: ST,
     get aiming() { return eye.on; }, get drawing() { return !!loc || !!myHc(); },
+    get at() { var h = loc ? null : myHc(); return loc && !loc.sent ? { x: loc.px, y: loc.py } : (h && h.k === 2 ? { x: h.x, y: h.y } : null); },      // 正在畫的法陣在哪裡（觸控用）
     burning: function (e) { return !!((e.lx || 0) & LB.HEXFIRE); },
     pose: guard('pose', pose, false, -1), lift: lift,
     aim: guard('aim', function (t, me, pt, left, right, on) { aimAt = pt; aim(t, me, pt, left, right, on); }, false), camera: guard('camera', camera, false, null),

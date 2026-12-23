@@ -265,12 +265,20 @@
 
   // ------------------------------------------------------------------ 數值說明（全部從設定檔讀）
   function critOf(w) { return w.crit !== undefined ? w.crit : (CFG.CRIT_CHANCE || 0); }
+  // 「瞄準 → 畫法陣 → 射擊」的武器（V0.16 魔彈）
+  function circleStats(k) {
+    var t = !!(PA.Touch && PA.Touch.active);
+    return [['瞄準', (t ? '點一下攻擊鈕' : '左鍵') + '進入：本體站定不動，視角離開身體，' + (t ? '用左邊的搖桿移動' : '跟著滑鼠（或 WASD）飛') + '到地圖任何地方；' + (t ? '「離開」鈕' : '右鍵') + '離開。瞄準時有人靠近本體 ' + num(k.near) + ' px，只會聽到一聲腳步聲'],
+      ['射擊', (t ? '按住攻擊鈕，在畫面中央' : '在目標處按住左鍵') + '畫出法陣，拖曳決定方向，放開後前搖 ' + num(k.windup) + ' 秒射出；法陣和路徑所有人都看得到。沒拖曳就照「自己 → 法陣」的方向'],
+      ['取消', (t ? '拖到「取消」再放開' : '畫到一半按右鍵') + '：法陣收掉、不算射出；被暈眩、抓住也會中斷']];
+  }
   function weaponStats(w) {
     var out = [];
     if (w.type === 'gun') {
       out.push(['傷害', w.pellets > 1 ? w.damage + ' × ' + w.pellets : String(w.damage)]);
       out.push(['攻擊速度', num(1 / w.cooldown) + ' 發/秒（' + (w.auto ? '全自動' : '半自動') + '）']);
-      out.push(['攻擊距離', w.range + ' px']);
+      out.push(['攻擊距離', w.circle ? '全地圖（從法陣射出去，被牆擋下）' : w.range + ' px']);
+      if (w.circle) circleStats(w.circle).forEach(function (r) { out.push(r); });      // V0.16 魔彈：瞄準、畫法陣、射擊
       if (w.jump) out.push(['群攻', '打中之後霧再蔓延到附近的敵人身上，最多 ' + w.jump.n + ' 人：每一跳 ' + num(w.jump.range) + ' px 內最近的、中間沒有牆，傷害每跳 ×' + num(w.jump.falloff, 2)]);      // 法術（V0.9.1）
       if (w.pierce) out.push(['貫穿', '打中人不會消失，路上每個敵人各打一次；牆擋得住']);      // 凝血矛（V0.9.4）
       if (w.maw) out.push(['巨口', '射出去的是一張長滿利齒的巨口（' + num(w.bulletSpeed) + ' px/秒），咬到第一個敵人就消失；牆擋得住']);      // 暴食的渴望（V0.12）
@@ -601,6 +609,19 @@
       if (k.mute > 0) out.push(['封鎖', '對方 ' + num(k.mute) + ' 秒內不能使用技能']);
       out.push(['搶走增益', '他身上的限時增益馬上結束；每搶到一個，自己的加成再 +' + num(k.stealBonus * 100) + '%，最多算 ' + k.stealMax + ' 個（+' + num((k.boost + k.stealBonus * k.stealMax) * 100) + '%）。角色被動累積的層數和階段不會被搶']);
       out.push(['沒有目標', '不發動、不進冷卻']);
+    } else if (k.kind === 'seeker') {                       // ---- V0.16（魔彈射手）----
+      out.push(['目標', '準心附近 ' + num(k.pick) + ' px 內離準心最近的敵人；不看距離和牆，瞄準飛到遠處時也能用。沒有目標就不發動、不進冷卻']);
+      out.push(['凝聚', '站在原地 ' + num(k.cast, 2) + ' 秒，頭上的法陣成形（被選中的人看得到自己被鎖定）；被打斷冷卻 ' + num(k.cancelCooldown) + ' 秒']);
+      out.push(['魔彈', num(k.damage) + ' 傷害；' + num(k.speed) + ' px/秒，自動追蹤最多 ' + num(k.life) + ' 秒，每秒最多轉 ' + num(k.turn) + '°；無視所有障礙物，沿路的其他敵人也會被貫穿']);
+    } else if (k.kind === 'downpour') {
+      out.push(['位置', '準心的位置，不看距離和牆（瞄準飛到遠處時也能用）']);
+      out.push(['範圍', '半徑 ' + num(k.radius) + ' px，上空 ' + k.circles + ' 個立體法陣，地面的影子標出範圍']);
+      out.push(['掃射', num(k.delay, 2) + ' 秒後開始，持續 ' + num(k.duration, 2) + ' 秒：每 ' + num(k.tick, 2) + ' 秒打一次，' + k.shares[0] + ' 傷害起、越來越痛，最後一次 ' + k.shares[k.shares.length - 1] + '；吃滿一共 ' + num(k.damage)]);
+    } else if (k.kind === 'seventh') {
+      out.push(['方向', '準心的方向，路徑一定穿過自己；不會傷到自己']);
+      out.push(['前搖', num(k.cast, 2) + ' 秒（不能動，路徑先顯示出來）；被打斷冷卻 ' + num(k.cancelCooldown) + ' 秒']);
+      out.push(['魔彈', num(k.damage) + ' 傷害；從地圖一端貫穿到另一端，無視所有障礙物，半寬 ' + num(k.hitRadius) + ' px']);
+      out.push(['彈道', '留下藍黑色火焰 ' + num(k.trailTime) + ' 秒，碰到就被點著；發射時全場聽得到槍響']);
     } else if (k.kind === 'blink') {
       out.push(['距離', '最遠 ' + num(k.range) + ' px（無視牆與掩體）']);
       out.push(['落點', '準星的位置；指在牆裡就退到最近站得下人的地方']);
@@ -825,11 +846,12 @@
     }
     if (c.pierce) {                                            // 被動「狼之時刻」這一類（V0.9.2）：攻擊無視防禦、自己不會被暈眩
       var pc2 = c.pierce, pb2 = h('div', 'lb-char-skill'), pl2 = [];
-      add(pb2, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', 'pierce', 24), h('b', null, pc2.name), pc2.en ? h('span', 'dim', pc2.en) : null));
+      add(pb2, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', pc2.burnDamage > 0 ? 'hexfire' : 'pierce', 24), h('b', null, pc2.name), pc2.en ? h('span', 'dim', pc2.en) : null));
       if (pc2.desc) add(pb2, h('div', 'lb-desc', pc2.desc));
       if (pc2.armor) pl2.push(['無視護甲', '造成的傷害不會被護甲吸收（一般護甲和硬血甲冑這種特殊護甲條都一樣）']);
       if (pc2.shield) pl2.push(['無視盾牌', '拿在手上的減傷、正面舉盾的減傷與免疫都不算；抓取技能也擋不住']);
       if (pc2.noStun) pl2.push(['不會被暈眩', '任何來源的暈眩都無效（擊退、受擊硬直、被抓住照舊）']);
+      if (pc2.burnDamage > 0) pl2.push(['藍黑色火焰', '真的打到人就點著他：' + num(pc2.burnTime) + ' 秒共 ' + num(pc2.burnDamage) + ' 傷害，每 ' + num(pc2.burnTick, 2) + ' 秒燒一次，不看護甲和盾；重複命中只重新計時，不疊加']);      // V0.16
       add(pb2, statLine(pl2));
       add(info, pb2);
     }
@@ -850,6 +872,17 @@
       rl2.push(['只有衝撞', '普攻和其他技能照一般規則（護甲照吸收、盾照擋）']);
       add(rb2, statLine(rl2));
       add(info, rb2);
+    }
+    if (c.pact) {                                              // 被動「契約漏洞」這一類（V0.16）：幾發以內親手殺死抽到的人才解鎖技能
+      var pk2 = c.pact, kb2 = h('div', 'lb-char-skill'), lv = pk2.lover;
+      add(kb2, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', 'pact', 24), h('b', null, pk2.name), pk2.en ? h('span', 'dim', pk2.en) : null));
+      if (pk2.desc) add(kb2, h('div', 'lb-desc', pk2.desc));
+      add(kb2, statLine([['親手殺死', '魔彈、投擲物、魔彈的火都算自己殺的；別人補掉最後一下不算'],
+        ['算一發', '魔彈真的從法陣射出去才算；畫到一半取消、前搖被打斷都不算。主動技能不算發數'],
+        ['第 ' + (pk2.shots + 1) + ' 發', '從法陣射出去之後掉頭，穿過所有障礙物追到自己為止：無敵、護甲、不會死的能力都擋不住，也不算任何人的擊殺'],
+        [lv + '離開遊戲、被永久淘汰', '重新抽，發數歸零'],
+        ['沒有敵方玩家的模式', '喪屍、Boss 模式不觸發詛咒，技能直接解鎖']]));
+      add(info, kb2);
     }
     if (c.headless) {                                          // 被動「無頭騎士」這一類（V0.11）：不會被暴擊
       var hd2 = c.headless, hb2 = h('div', 'lb-char-skill');
@@ -1298,8 +1331,8 @@
       wl.forEach(function (line) { add(b, h('span', 'lb-card-sub', line)); });
       // V0.12：有註解的被動（角色資料的 note）自己一行，註解直接放在名稱正下方（字比較大、粗體、有底色）；其他的照舊列在同一行
       var lp = lurePassives(c), noted = lp.filter(function (x) { return !!x.note; });
-      var pas = [c.passive, c.resist, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim, c.pierce, c.rally, c.domain, c.oath, c.relic, c.laststand, c.rider, c.headless].concat(lp.filter(function (x) { return !x.note; })).filter(Boolean).map(function (x) { return x.name; });
-      add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : '沒有主動技能')), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (pas.length && (lp.length || c.curse || c.shade || c.wither || c.reclaim || c.pierce || c.rally || c.domain || c.oath || c.relic || c.laststand || c.rider || c.headless) ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
+      var pas = [c.passive, c.resist, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim, c.pierce, c.rally, c.domain, c.oath, c.relic, c.laststand, c.rider, c.headless, c.pact].concat(lp.filter(function (x) { return !x.note; })).filter(Boolean).map(function (x) { return x.name; });
+      add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : '沒有主動技能')), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (pas.length && (lp.length || c.curse || c.shade || c.wither || c.reclaim || c.pierce || c.rally || c.domain || c.oath || c.relic || c.laststand || c.rider || c.headless || c.pact) ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
       noted.forEach(function (x) { add(b, h('span', 'lb-card-sub', '被動：' + x.name), nameNote(x, 'card')); });
       add(r0, b);
     });

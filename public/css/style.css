@@ -449,3 +449,23 @@ button.ghost:hover:not(:disabled) { background: #2b2e3a; color: var(--text); }
 #hud-set.up .skill-icon { animation: crave-up 0.3s steps(2) 6; }
 /* 要升階才能用的武器（stageLocks）：武器欄下面多一行寫哪一格、第幾階段解鎖 */
 #hud-slot-lock { margin-top: calc(var(--u) * 0.3); font-size: calc(var(--u) * 0.68); font-weight: normal; color: #ff9ccf; white-space: nowrap; }
+
+/* ---------------------------------------------------------------- V0.16（魔彈射手）：契約的面板、纏住技能圖示的鎖鏈、瞄準的提示 */
+#hud-pact { margin-bottom: calc(var(--u) * 0.55); padding-bottom: calc(var(--u) * 0.5); border-bottom: 2px dashed var(--line); }
+#hud-pact .row { flex-wrap: nowrap; white-space: nowrap; align-items: center; }
+#hud-pact .lbl { margin-right: 0.4em; flex: none; color: #94b8ff; }
+#hud-pact-icon { width: calc(var(--u) * 1.1); height: calc(var(--u) * 1.1); image-rendering: pixelated; margin-right: 0.3em; flex: none; }
+#hud-pact-left { margin-left: auto; padding-left: 0.4em; font-size: calc(var(--u) * 0.85); color: var(--text); }
+#hud-pact-ammo { display: block; height: calc(var(--u) * 1.75); image-rendering: pixelated; margin-top: calc(var(--u) * 0.35); }
+#hud-pact-note { margin-top: calc(var(--u) * 0.3); font-size: calc(var(--u) * 0.72); line-height: 1.35; color: #b9c6e6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#hud-pact.low #hud-pact-left { color: #ff6b70; }
+#hud-pact.dead #hud-pact-left { color: #ff5a5f; animation: blink 0.5s steps(2) infinite; }
+#hud-pact.free .lbl, #hud-pact.free #hud-pact-note { color: #ffe9a0; }
+#hud-lure .row.hx .lbl { color: #94b8ff; }
+#hud-lure .row.hx b { color: #dbe6ff; }
+.skill-icon > canvas.chain { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.skill-icon > canvas.chain.hidden { display: none; }
+.skill.chained .skill-icon { border-color: #3a3f55; }
+.skill.chained .skill-icon canvas:not(.chain) { opacity: 0.45; filter: grayscale(0.7); }
+.skill.chained .skill-text { color: var(--dim); }
+#hud-aim { margin-top: calc(var(--u) * 0.3); font-size: calc(var(--u) * 0.68); font-weight: normal; color: #b9c6e6; white-space: nowrap; }

@@ -85,7 +85,7 @@
    * game.js 有放進 s 就用 s 的，沒有就直接讀 Net.me（兩邊是同一份伺服器資料）。
    * 對戰畫面只顯示被動 noble 的「狀態名」（noble.state），不顯示它的名稱（noble.name）——使用者指定的。
    */
-  var LURE_ROWS = ['cz', 'ds', 'aj', 'bw', 'ed'], STAGE_NUM = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ'], stageUpTimer = null, lureSrcN = -1, lureSrcC = null;
+  var LURE_ROWS = ['cz', 'ds', 'aj', 'bw', 'ed', 'hx'], STAGE_NUM = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ'], stageUpTimer = null, lureSrcN = -1, lureSrcC = null;
   function lureF(s, key) { if (s && s[key] !== undefined && s[key] !== null) return s[key]; var mm = PA.Net && PA.Net.me; return mm && mm[key] !== undefined ? mm[key] : null; }
   function secs(v) { return (Math.round(Math.max(0, v) * 10) / 10).toFixed(1) + ' 秒'; }
   function pctOf(v) { return Math.round(v * 100) + '%'; }
@@ -121,6 +121,55 @@
     if (on) { el['hud-lure-' + key + '-n'].textContent = name; el['hud-lure-' + key + '-m'].textContent = more; el['hud-lure-' + key + '-t'].textContent = time; row.title = title || name; }
   }
 
+  // ---- V0.16（魔彈射手這一類）：像素圖在 hexart.js。鎖鏈蓋在技能圖示上（第一次要用才加一層 canvas）；f 見 PA.HexArt.chains
+  function putPix(cv, list) {                             // list = [[圖, x], …]
+    var g = cv.getContext('2d'), i, im;
+    g.clearRect(0, 0, cv.width, cv.height);
+    for (i = 0; i < list.length; i++) { im = g.createImageData(list[i][0].w, list[i][0].h); im.data.set(list[i][0].d); g.putImageData(im, list[i][1], 0); }
+  }
+  function chainOn(i, f) {
+    var box = el['hud-skill-icon-' + i].parentNode, cv = el['chain' + i];
+    if (f === null) { if (cv) cls(cv, 'hidden', true); return; }
+    if (!cv) { cv = el['chain' + i] = document.createElement('canvas'); cv.width = cv.height = 28; cv.className = 'chain'; box.appendChild(cv); }
+    cls(cv, 'hidden', false); putPix(cv, [[PA.HexArt.chains(f), 0]]);
+  }
+  // 契約的面板、鎖鏈、瞄準的提示。快照的 me.pt = [狀態 0 還沒有對象 1 詛咒中 2 解除 3 這個模式不觸發, 射了幾發, 愛人]
+  function pactHud(s) {
+    if (!el['hud-pact']) return;
+    var K = (s.char && s.char.pact) || null, pt = K ? s.pt || [0, 0, 0] : null, key = K ? s.char.id : '', i, left, sig, note, locked, w, hint = '';
+    if (last.pactC !== key) {
+      last.pactC = key; last.pactS = ''; last.chF = undefined; last.pactSt = undefined;
+      cls(el['hud-pact'], 'hidden', !K);
+      if (K) { el['hud-pact-name'].textContent = K.name; el['hud-pact'].title = K.name + '：' + K.desc; drawIcon(el['hud-pact-icon'], 'passive', 'pact'); }
+    }
+    if (K) {
+      left = Math.max(0, K.shots - pt[1]); sig = s.alive ? pt.join(',') + s.ptName : 'x';
+      if (last.pactS !== sig) {
+        last.pactS = sig;
+        note = !s.alive ? '重生時重新抽' + K.lover : (pt[0] === 1 ? K.lover + '：' + (s.ptName || '—') : (pt[0] === 2 ? '詛咒結束，技能解鎖到倒下為止' : (pt[0] === 3 ? '沒有敵方玩家：技能直接解鎖' : '等待敵人出現')));
+        el['hud-pact-left'].textContent = pt[0] !== 1 || !s.alive ? '' : (left > 1 ? '剩 ' + left + ' 發' : (left === 1 ? '最後一發' : '再開槍會射死自己'));
+        el['hud-pact-note'].textContent = note;
+        cls(el['hud-pact'], 'low', s.alive && pt[0] === 1 && left === 1); cls(el['hud-pact'], 'dead', s.alive && pt[0] === 1 && left === 0); cls(el['hud-pact'], 'free', s.alive && pt[0] === 2);
+        cls(el['hud-pact-ammo'], 'hidden', pt[0] > 1);
+        var L = []; for (i = 0; i < K.shots; i++) L.push([PA.HexArt.bullet(s.alive && pt[0] === 1 && i < pt[1] ? 0 : (i === K.shots - 1 ? 2 : 1)), i * 9]);
+        el['hud-pact-ammo'].width = K.shots * 9 - 1; putPix(el['hud-pact-ammo'], L);
+      }
+    }
+    // 技能圖示上的鎖鏈：鎖著 = 纏住；剛解鎖 = 碎開的五格（每格 0.07 秒）
+    locked = !!K && (!s.alive || pt[0] < 2);
+    if (last.pactSt !== undefined && last.pactSt && !locked) last.chT = 0.0001;
+    if (locked) last.chT = 0;
+    last.pactSt = locked;
+    if (last.chT > 0) { last.chT += s.dt || 0; if (last.chT > 0.35) last.chT = 0; }
+    var f = locked ? 0 : (last.chT > 0 ? 1 + Math.min(4, Math.floor(last.chT / 0.07)) : null);
+    HUD.chainF = f;
+    if (last.chF !== f) { last.chF = f; for (i = 0; i < 3; i++) { chainOn(i, f); cls(el['hud-skill-' + i], 'chained', locked); } }
+    // 武器欄下面一行：現在滑鼠按下去會怎樣（觸控的說明在按鈕上）
+    w = W[s.w];
+    if (w && w.circle && s.alive && !(PA.Touch && PA.Touch.active)) hint = !s.hxAim ? '左鍵：進入瞄準' : (s.hxDraw ? '拖曳決定方向，放開射出' : (s.hr > 0 ? '下一發魔彈生成中' : '按住左鍵畫法陣，右鍵離開'));
+    if (last.hxHint !== hint) { last.hxHint = hint; el['hud-aim'].textContent = hint; cls(el['hud-aim'], 'hidden', !hint); }
+  }
+
   var HUD = PA.HUD = {
     on: function (name, f) { handlers[name] = f; },
 
@@ -148,7 +197,8 @@
         'hud-mount', 'hud-mount-icon', 'hud-mount-cd', 'hud-mount-num', 'hud-mount-name',
         // V0.12（魅魔這一類）：階段面板、升階的大提示、鎖著的武器的說明、任何角色都可能有的狀態那幾行
         'hud-crave', 'hud-crave-icon', 'hud-crave-name', 'hud-crave-stage', 'hud-crave-pips', 'hud-crave-next', 'hud-crave-bar', 'hud-crave-note', 'hud-crave-chips', 'hud-crave-noble', 'hud-crave-envy',
-        'hud-stageup', 'hud-stageup-title', 'hud-stageup-note', 'hud-stageup-got', 'hud-slot-lock', 'hud-lure', 'closing-tip'].forEach(function (id) { el[id] = $(id); });
+        'hud-stageup', 'hud-stageup-title', 'hud-stageup-note', 'hud-stageup-got', 'hud-slot-lock', 'hud-lure', 'closing-tip',
+        'hud-pact', 'hud-pact-icon', 'hud-pact-name', 'hud-pact-left', 'hud-pact-ammo', 'hud-pact-note', 'hud-aim'].forEach(function (id) { el[id] = $(id); });
       LURE_ROWS.forEach(function (k) { ['', '-n', '-m', '-t'].forEach(function (p) { el['hud-lure-' + k + p] = $('hud-lure-' + k + p); }); });
       for (var i = 0; i < 3; i++) ['hud-skill-', 'hud-skill-icon-', 'hud-skill-cd-', 'hud-skill-num-', 'hud-skill-name-'].forEach(function (p) { el[p + i] = $(p + i); });
 
@@ -518,7 +568,7 @@
       var czv = s.alive ? lureF(s, 'cz') : null, charmed = !!(czv && czv[0] > 0);
       if (el['hud-lure']) {
         var ajv = s.alive ? (lureF(s, 'aj') || 0) : 0, bwv = s.alive ? (lureF(s, 'bw') || 0) : 0, edv = s.alive ? (lureF(s, 'ed') || 0) : 0, dsv = s.alive ? (lureF(s, 'ds') || 0) : 0;
-        var anyL = charmed || ajv > 0 || bwv > 0 || edv > 0 || dsv > 0;
+        var hxv = s.alive ? s.hf || 0 : 0, anyL = charmed || ajv > 0 || bwv > 0 || edv > 0 || dsv > 0 || hxv > 0;
         if (last.lureOn !== anyL) { last.lureOn = anyL; cls(el['hud-lure'], 'hidden', !anyL); }
         if (anyL || last.lureWas) {
           last.lureWas = anyL;
@@ -528,9 +578,11 @@
           lureRow('ds', dsv > 0, '慾望', '滿了會被' + (lcm ? lcm.name : '魅惑'), dsv + '／' + (lhz ? lhz.stacks : 3), lhz ? lhz.name + '：' + lhz.desc : '慾望');
           lureRow('aj', ajv > 0, lab ? lab.state : '卑賤之物', '流血・移速 −' + pctOf(lab ? lab.slow : 0.25), ajv > 0 ? secs(ajv) : '', lab ? lab.state + '：' + lab.desc : '卑賤之物：流血、移動速度降低');
           lureRow('bw', bwv > 0, '俯首', '對方對你的傷害 +' + pctOf(lpr ? lpr.bonus : 0.2), bwv > 0 ? secs(bwv) : '', lpr ? lpr.name + '：' + lpr.desc : '俯首');
+          lureRow('hx', hxv > 0, '魔彈之火', '持續燒傷', hxv > 0 ? secs(hxv) : '', '魔彈之火：藍黑色的火持續燒傷，再被打中只會重新計時');      // V0.16
           lureRow('ed', edv > 0, '被奪取', '傷害與移速 −' + pctOf(len ? len.weaken : 0.2), edv > 0 ? secs(edv) : '', len ? len.name + '：' + len.desc : '被奪取');
         }
       }
+      pactHud(s);                                           // V0.16（魔彈射手）
       width('hud-st-bar', s.st / (s.stMax || CFG.STAMINA_MAX));
       var sc = s.ex ? '#7a5d6a' : '#3e9be6';
       if (last.sc !== sc) { last.sc = sc; el['hud-st-bar'].style.background = sc; }
@@ -541,14 +593,15 @@
       set('hud-weapon-name', (pos >= 0 && pos < 9 ? (pos + 1) + ' · ' : '') + weaponName(s.w));
       if (Wp && Wp.type === 'gun' && Wp.noAmmo) {          // 不耗彈藥的槍（夜宴）：彈匣顯示 ∞，沒有備彈
         set('hud-mag', '∞'); set('hud-res', '');
-        cls(el['hud-mag'], 'low', false); cls(el['hud-ammo'], 'inf', true);      // 不顯示「/」
+        if (Wp.circle) set('hud-mag', s.hr > 0.02 ? s.hr.toFixed(1) : '∞');      // V0.16 魔彈：下一發還要幾秒
+        cls(el['hud-mag'], 'low', !!Wp.circle && s.hr > 0.02); cls(el['hud-ammo'], 'inf', true);      // 不顯示「/」
         if (last.ammoHidden !== false) { last.ammoHidden = false; el['hud-ammo'].style.visibility = 'visible'; }
       } else if (Wp && Wp.type === 'gun') {
         set('hud-mag', String(s.mag)); set('hud-res', String(s.res));
         cls(el['hud-mag'], 'low', s.mag <= Math.ceil(Wp.mag * 0.25)); cls(el['hud-ammo'], 'inf', false);
         if (last.ammoHidden !== false) { last.ammoHidden = false; el['hud-ammo'].style.visibility = 'visible'; }
       } else if (last.ammoHidden !== true) { last.ammoHidden = true; el['hud-ammo'].style.visibility = 'hidden'; }
-      width('hud-reload-bar', s.rl > 0 ? 1 - s.rl : 0);
+      width('hud-reload-bar', Wp && Wp.circle ? (s.hr > 0.02 ? 1 - s.hr / Wp.cooldown : 1) : (s.rl > 0 ? 1 - s.rl : 0));
       if (last.slot !== pos) {
         var kids = el['hud-slots'].children;
         for (i = 0; i < kids.length; i++) cls(kids[i], 'on', i === pos);
@@ -615,7 +668,7 @@
         cls(el['hud-skill-' + i], 'again', !!again);
         set('hud-skill-num-' + i, again ? '×' + again[2] : (cn > 0.05 ? (cn >= 1 ? String(Math.ceil(cn)) : cn.toFixed(1)) : (lack > 0 && !mine ? '-' + lack : '')));
         cls(el['hud-skill-' + i], 'lack', lack > 0 && !mine);
-        cls(el['hud-skill-' + i], 'ready', !!def && cd <= 0.05 && s.sk === 0 && s.alive && lack <= 0 && !mine);
+        cls(el['hud-skill-' + i], 'ready', !!def && cd <= 0.05 && s.sk === 0 && s.alive && lack <= 0 && !mine && !last.pactSt);      // V0.16：被鎖鏈纏住的不亮
         if (def && def.k) {
           held = mine;
           var windK = PA.CHARACTERS.windKinds && PA.CHARACTERS.windKinds[def.k.kind];      // V0.9.4：先蓄力、再持續施放的技能——蓄力時條往右長，施放時顯示還剩多久
@@ -950,6 +1003,7 @@
     // out：Boss 模式（V0.10）全隊的復活次數用完了，等隊友打完
     deathCount: function (sec, out) { set('hud-death-count', out ? '復活次數用完了，看隊友打完這一場' : sec > 0 ? (sec.toFixed(1) + ' 秒後重生') : '重生中…'); },
     weaponName: weaponName,
-    drawIcon: drawIcon                     // 觸控按鈕用同一套圖示
+    drawIcon: drawIcon,                    // 觸控按鈕用同一套圖示
+    chainF: null, putChain: function (cv, f) { putPix(cv, [[PA.HexArt.chains(f), 0]]); }      // V0.16：纏住技能的鎖鏈現在是第幾格（觸控按鈕用同一套）
   };
 })();

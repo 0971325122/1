@@ -9,6 +9,9 @@
  *                     角色的飛行（V0.5.4；角色會飛才出現）。V0.4 ~ V0.6 另外有一顆角色技能鈕（V），V0.7 併進三個技能欄
  *                     V0.8：附屬技能鈕（鍵盤的 V，巫妖的空間巫術；拖曳 = 決定瞬移的方向和距離，點一下 = 往移動方向瞬移到最遠）、
  *                     換技能組鈕（鍵盤的 X）。巫妖的六個技能是「放開才施放」：按住往外拖決定方向與落點，直接點 = 自動對準最近的敵人
+ *                     V0.16：魔彈射手（手上的武器有 circle）——點一下攻擊搖桿進入瞄準，準心固定在畫面中央、左邊的搖桿改成移動視角（本體站著不動）；
+ *                     按住攻擊搖桿 = 在準心的位置畫法陣，拖曳決定方向，放開射出（拖到「取消」放開 = 不射）；舉盾／瞄準那一顆變成「離開」。
+ *                     三個技能放開才施放：瞄準中從準心往外拖、平常從自己往外拖，直接點 = 對準畫面上最近的敵人（牆後面的也算）
  *   走到補給箱旁邊會出現「補給」按鈕（V0.7 起地上沒有武器可以撿）；左上角是設定，點上方比分看完整排行，點武器欄直接換武器
  *
  * 觸控和鍵盤滑鼠一樣，只把「這一步按了什麼」與瞄準角度交給 PA.Input → PA.Net，命中、傷害、技能全部仍由伺服器判定。
@@ -40,12 +43,42 @@
   var fy = -1;                                                                // 飛行鈕目前按著的手指
   var ax = { id: -1, sx: 0, sy: 0, dx: 0, dy: 0, drag: false };               // 附屬技能鈕（V0.8）
   var defer = [false, false, false];                                          // 這一格的技能是「放開才施放」（巫妖的技能）：按住時先不送按鍵
-  var LICHK = { firewave: 1, whisper: 1, gravearms: 1, vortex: 1, dread: 1, tether: 1, rite: 1, blight: 1, doom: 1, assault: 1, cocoon: 1, verdict: 1, impale: 1, crusade: 1, sever: 1, kiss: 1, abyss: 1, pride: 1, wrath: 1, envy: 1 };   // V0.9.2：暗黑強襲也是（拖曳決定準心指著誰；沒拖就自動挑搆得到的敵人）；V0.9.4：繭中謁見也是（拖曳決定血絲往哪裡甩）      // V0.9.5：品牌經理的四招也是（拖曳決定落點、目標、衝鋒的方向）
+  var LICHK = { firewave: 1, whisper: 1, gravearms: 1, vortex: 1, dread: 1, tether: 1, rite: 1, blight: 1, doom: 1, assault: 1, cocoon: 1, verdict: 1, impale: 1, crusade: 1, sever: 1, kiss: 1, abyss: 1, pride: 1, wrath: 1, envy: 1, seeker: 1, downpour: 1, seventh: 1 };   // V0.9.2：暗黑強襲也是（拖曳決定準心指著誰；沒拖就自動挑搆得到的敵人）；V0.9.4：繭中謁見也是（拖曳決定血絲往哪裡甩）      // V0.9.5：品牌經理的四招也是（拖曳決定落點、目標、衝鋒的方向）
   // V0.9.1：食腐者之王的三個技能也是放開才施放（拖曳決定落點）
   // V0.12（魅魔這一類）：飛吻（方向）、深淵（落點）、烙印／奪取（準心要指在敵人附近）、躍起砸地（準心的距離 = 跳多遠）也是放開才施放；
   //   香霧（haze）是按一下就開始蓄力，蓄力中的「取消」沿用 V0.9.4 那一顆（altUsable 的 winding）。
   //   LUREK：這幾種的施放距離會被被動 noble 放大（CHARACTERS.skillRangeMult），拖曳的落點和自動瞄準的距離要跟著算
   var LUREK = { kiss: 1, abyss: 1, pride: 1, wrath: 1, envy: 1 };
+  // ---- V0.16（魔彈射手）：這三招不看視線（牆後面的也能指）；瞄準中「準心」不在自己身上，在畫面正中央
+  var HEXK = { seeker: 1, downpour: 1, seventh: 1 }, HEX_REACH = 215;
+  function hexing() { return !!PA.DevilShot && !!PA.DevilShot.aiming; }
+  function hexKey() { for (var i = 0; i < 3; i++) { var d = curSkills[i]; if ((sk[i] >= 0 || latch.k[i]) && d && d.k && HEXK[d.k.kind]) return i; } return -1; }
+  // 瞄準中的準心（世界座標）：平常是畫面中央；正在畫法陣就是法陣加上拖曳的方向；按著技能鈕往外拖就從中央往外
+  function hexPoint(cam) {
+    var VW = PA.View.w, VH = PA.View.h, o = { x: cam.x + VW / 2, y: cam.y + VH / 2 }, at = PA.DevilShot.at, i = draggedSkill(), k, tg;
+    if (i >= 0) { k = skillAim(i); return { x: o.x + Math.cos(k.a) * k.L, y: o.y + Math.sin(k.a) * k.L }; }
+    if (hexKey() >= 0) { tg = Settings.data.autoAim ? pickThrough(o.x, o.y) : null; if (tg) return { x: tg.x, y: tg.y }; return o; }
+    if (at && fs.id >= 0) return fs.drag ? { x: at.x + Math.cos(fs.ang) * 60, y: at.y + Math.sin(fs.ang) * 60 } : { x: at.x, y: at.y };
+    return o;
+  }
+  // 這個人是不是自己人：合作模式的其他玩家、自己召喚的、同一個君王的眷屬
+  function mateOf(e) {
+    var N = PA.Net, r = N && N.roster ? N.roster[e.id] : null, m = N && N.roster ? N.roster[N.myId] : null;
+    if (PA.Story && PA.Story.on && !PA.Story.target(e)) return true;
+    if (!r) return false;
+    return !!(N.mode && N.mode.coop && !r.npc) || (r.mo > 0 && r.mo === N.myId) || (r.lord > 0 && (r.lord === N.myId || (m && r.lord === m.lord))) || (!!m && m.lord > 0 && m.lord === e.id);
+  }
+  // 畫面上離 (x, y) 最近的敵人，牆擋著也算
+  function pickThrough(x, y) {
+    var es = view.ents, cam = view.cam, best = null, bd = 1e9, i, e, d;
+    for (i = 0; es && cam && i < es.length; i++) {
+      e = es[i];
+      if (e.me || !e.alive || mateOf(e)) continue;
+      if (e.x < cam.x || e.x > cam.x + PA.View.w || e.y < cam.y || e.y > cam.y + PA.View.h) continue;
+      d = (e.x - x) * (e.x - x) + (e.y - y) * (e.y - y); if (d < bd) { bd = d; best = e; }
+    }
+    return best;
+  }
   function lureF(h, key) { if (h && h[key] !== undefined && h[key] !== null) return h[key]; var mm = PA.Net && PA.Net.me; return mm && mm[key] !== undefined ? mm[key] : null; }
   // 被動 craving 現在第幾階（沒有這個被動 = 0）
   function stageOf(h) { var cv = h && h.char && h.char.craving ? lureF(h, 'cv') : null; return cv ? (cv[0] | 0) : 0; }
@@ -92,7 +125,7 @@
   }
   // V0.9.4：先蓄力、時間到自己放出去的技能（傾杯成河、苛政…）蓄力中，沒有盾的角色也要有地方按取消——借用舉盾／瞄準那一顆，字換成「取消」
   var winding = false;
-  function altUsable() { var wp = W[curW]; return winding || (!!wp && (!!wp.shield || !!wp.sniper)); }
+  function altUsable() { var wp = W[curW]; return winding || hexing() || (!!wp && (!!wp.shield || !!wp.sniper)); }
 
   // ------------------------------------------------------------------ 什麼時候用觸控介面
   function coarsePointer() {
@@ -253,6 +286,7 @@
       fs.id = e.pointerId; fs.sx = e.clientX; fs.sy = e.clientY; fs.dx = fs.dy = 0; fs.drag = false;
       latch.fire = true; targetId = 0;
       cls(el.fire, 'down', true);
+      overCancel = false; if (hexing()) showCancel(true);      // V0.16：畫法陣的時候也可以拖到「取消」
       return true;
     }, function (e) {
       if (e.pointerId !== fs.id) return;
@@ -262,8 +296,10 @@
       if (fs.drag) fs.ang = Math.atan2(fs.dy, fs.dx);
       var k = d > R * 0.62 ? R * 0.62 / d : 1;
       knob(el.fireKnob, fs.dx * k, fs.dy * k);
+      if (cancelShown && hexing()) { overCancel = insideCancel(e.clientX, e.clientY); cls(el.cancel, 'hot', overCancel); }
     }, function (e) {
       if (e.pointerId !== fs.id) return;
+      if (cancelShown && hexing()) { if (overCancel || e.type !== 'pointerup') latch.cancel = true; overCancel = false; showCancel(false); }
       if (fs.drag) aimA = fs.ang;
       fs.id = -1; fs.drag = false;
       knob(el.fireKnob, 0, 0); cls(el.fire, 'down', false);
@@ -291,7 +327,11 @@
           return;
         }
         showCancel(false);
-        if (kd[i].drag) { var kl = skillAim(i); hold.until = nowS() + THROW_HOLD; hold.a = kl.a; hold.L = kl.L; hold.lob = false; hold.skill = true; aimA = kl.a; }   // 放開那一刻的方向和距離多留一下，伺服器才讀得到
+        if (kd[i].drag) {
+          var kl = skillAim(i), hp = hexing() && view.mp && view.cam ? hexPoint(view.cam) : null;      // V0.16：瞄準中從畫面中央往外拖，換算回從身體看過去的方向和距離
+          if (hp) kl = { a: Math.atan2(hp.y - view.mp.y, hp.x - view.mp.x), L: Math.hypot(hp.x - view.mp.x, hp.y - view.mp.y) };
+          hold.until = nowS() + THROW_HOLD; hold.a = kl.a; hold.L = kl.L; hold.lob = false; hold.skill = true; aimA = kl.a;
+        }   // 放開那一刻的方向和距離多留一下，伺服器才讀得到
         if (defer[i]) { defer[i] = false; if (e.type === 'pointerup' && enabled) latch.k[i] = true; }      // 放開才施放的技能：現在才送出按鍵（被系統打斷就不放）
         sk[i] = -1; kd[i].drag = false; cls(b, 'down', false);
       });
@@ -369,7 +409,7 @@
     });
     tap(el.swap, function () { emit('cycle', 1); });
     tap(el.reload, function () { emit('reload'); });
-    tap(el.alt, function () { if (altUsable()) alt = !alt; });
+    tap(el.alt, function () { if (hexing()) latch.cancel = true; else if (altUsable()) alt = !alt; });      // V0.16：瞄準中這一顆是「離開」
     tap(el.use, function () { emit('use'); });
     tap(el.menu, function () { emit('menu'); });
 
@@ -400,6 +440,7 @@
   function showCancel(on) {
     on = !!on; cancelShown = on;
     if (!el.cancel) return;
+    if (on && S.cc) { var cp = hexing() ? S.ch : S.cc; el.cancel.style.left = cp[0] + 'px'; el.cancel.style.top = cp[1] + 'px'; }      // V0.16：瞄準中放在左上（正上方是「離開」）
     cls(el.cancel, 'hidden', !on); if (!on) cls(el.cancel, 'hot', false);
   }
   function insideCancel(x, y) {
@@ -460,6 +501,7 @@
     var d = kd[i], len = Math.sqrt(d.dx * d.dx + d.dy * d.dy), ex = PA.SKILLS && PA.SKILLS.execute, L = 90, cur = curSkills[i];
     var f = clamp((len - S.B * SKILL_DEAD) / (S.B * 2.2), 0, 1), K = cur && cur.k;
     if (ex && cur && cur.id === 'execute') L = ex.rangeMin + (ex.rangeMax - ex.rangeMin) * f;
+    else if (K && HEXK[K.kind]) L = 24 + (HEX_REACH - 24) * f;                                     // V0.16：沒有距離限制的技能——拖到底大約到畫面邊緣
     else if (K && K.range > 0) L = (K.minRange || 0) + (reachOf(K) - (K.minRange || 0)) * f;      // V0.12：reachOf = 被動 noble 放大之後的最遠距離（其他角色就是 K.range）
     return { a: Math.atan2(d.dy, d.dx), L: L };
   }
@@ -476,7 +518,9 @@
     var axd = ax.id >= 0 && ax.drag && view.aux ? auxAim() : null;                // 正在拖附屬技能鈕：準星就是瞬移的落點
     var ds = draggedSkill(), ACT = PA.ACT || {}, exe = PA.SKILLS && PA.SKILLS.execute;
     var leaping = !!(me && exe && me.act === ACT.CHARGE_EXECUTE);
+    var hx = t < hold.until ? null : (hexing() && enabled ? hexPoint(cam) : (ds < 0 && hexKey() >= 0 && me && enabled && Settings.data.autoAim ? pickThrough(me.x, me.y) : null));      // V0.16
     if (t < hold.until) { a = hold.a; L = hold.L; }
+    else if (hx) { a = Math.atan2(hx.y - mp.y, hx.x - mp.x); L = Math.hypot(hx.x - mp.x, hx.y - mp.y); targetId = 0; }
     else if (axd) { a = axd.a; L = axd.L; targetId = 0; }
     else if (ds >= 0) { var ka = skillAim(ds); a = ka.a; L = ka.L; targetId = 0; }
     else if (leaping && enabled && Settings.data.autoAim && (tg = pickTarget(exe.rangeMax + 10))) {   // 蓄力中沒拖曳：落點自動對準最近的敵人
@@ -531,6 +575,15 @@
 
   // ------------------------------------------------------------------ 投擲瞄準時在畫面上畫落點
   function drawOverlay(og, k, cam, mp) {
+    // V0.16：按著貫穿魔彈——圈出現在會選到誰（和伺服器一樣：離準心最近、pick 以內）
+    var hi = active && mp ? hexKey() : -1, hk = hi >= 0 ? curSkills[hi].k : null, ap, he;
+    if (hk && hk.kind === 'seeker') {
+      ap = PA.Game && PA.Game.aimPoint ? PA.Game.aimPoint() : null; he = ap ? pickThrough(ap.x, ap.y) : null;
+      if (he && Math.hypot(he.x - ap.x, he.y - ap.y) <= hk.pick) {
+        og.save(); og.strokeStyle = '#e9c25c'; og.lineWidth = Math.max(1, k); og.setLineDash([k * 4, k * 3]);
+        og.beginPath(); og.arc((he.x - cam.x) * k, (he.y - cam.y) * k, 16 * k, 0, Math.PI * 2); og.stroke(); og.restore();
+      }
+    }
     if (!active || !mp || th.id < 0 || !th.drag) return;
     var a = Math.atan2(th.dy, th.dx), L = throwDist(thCode, th.lob);
     var x0 = (mp.x - cam.x) * k, y0 = (mp.y - cam.y) * k, x1 = (mp.x + Math.cos(a) * L - cam.x) * k, y1 = (mp.y + Math.sin(a) * L - cam.y) * k;
@@ -563,7 +616,7 @@
     var altOk = altUsable();
     if (last.altOk !== altOk) { last.altOk = altOk; cls(el.alt, 'hidden', !altOk); }
     if (altOk) {
-      var at = winding ? '取消' : (wp.shield ? '舉盾' : '瞄準');
+      var at = hexing() ? '離開' : (winding ? '取消' : (wp.shield ? '舉盾' : '瞄準'));
       if (last.altText !== at) { last.altText = at; el.altText.textContent = at; }
     }
     cls(el.alt, 'on', alt && altOk);
@@ -612,7 +665,15 @@
       cls(b, 'again', !!again);
       var nt = again ? '×' + again[2] : (cn > 0.05 ? (cn >= 1 ? String(Math.ceil(cn)) : cn.toFixed(1)) : (lack > 0 && !mine ? '-' + lack : ''));
       if (last['n' + i] !== nt) { last['n' + i] = nt; b.num.textContent = nt; }
-      cls(b, 'ready', !!def && cd <= 0.05 && h.sk === 0 && h.alive && lack <= 0 && !mine);
+      // V0.16：契約還沒解除——鎖鏈纏著（和 HUD 同一套影格，HUD.chainF：null 沒有、0 纏住、1 ~ 5 碎開）
+      var chf = PA.HUD && PA.HUD.chainF !== undefined ? PA.HUD.chainF : null;
+      if (last['ch' + i] !== chf) {
+        last['ch' + i] = chf;
+        if (chf !== null && !b.chain) { b.chain = mk('canvas', null, 'chain', b); b.chain.width = b.chain.height = 28; }
+        if (b.chain) { cls(b.chain, 'hidden', chf === null); if (chf !== null) PA.HUD.putChain(b.chain, chf); }
+        cls(b, 'chained', chf === 0);
+      }
+      cls(b, 'ready', !!def && cd <= 0.05 && h.sk === 0 && h.alive && lack <= 0 && !mine && chf !== 0);
       if (def && def.k) { cls(b, 'held', mine); cls(b, 'charged', false); }
       else {
         cls(b, 'held', !!def && ((!!def.hold && charging && (ss < 0 || ss === i)) || (!!def.toggle && fo > 0)));
@@ -779,6 +840,8 @@
     var a7 = (view.aux ? (view.sets ? 166 : 252) : 226) * Math.PI / 180;
     place(el.ult, cx + Math.cos(a7) * d3, cy + Math.sin(a7) * d3, B, B);
     place(el.cancel, Math.min(cx, w - S.r - pad - cw / 2), Math.max(S.t + pad + chh / 2, cy - d3 - chh * 0.2), cw, chh);
+    S.cc = [parseFloat(el.cancel.style.left) || 0, parseFloat(el.cancel.style.top) || 0];
+    S.ch = [Math.round(cx - d3 * 0.62 - cw / 2), Math.round(cy - d3 * 0.8 - chh / 2)];
     S.useX = cx - d2 - B * 0.5 - 8; S.useY = cy - d1;
     layoutUse();
     var mb = Math.round(B * 0.8);
@@ -876,6 +939,10 @@
     recentTouch: function () { return performance.now() - lastTouchT < TOUCH_MEMORY; },
     owns: function (node) { return built && !!node && node.nodeType === 1 && (el.layer.contains(node) || el.rotate.contains(node)); },
     get alt() { return active && alt && altUsable(); },
+    // V0.16（魔彈射手的瞄準）：攻擊搖桿按著沒有、這一步有沒有按取消、左邊搖桿推多少（-1 ~ 1；推視角用）
+    get firing() { return active && (fs.id >= 0 || latch.fire); },
+    get canceling() { return active && latch.cancel; },
+    get stick() { var m = active && enabled && mv.id >= 0 && mv.mag > MOVE_DEAD ? (mv.mag - MOVE_DEAD) / (1 - MOVE_DEAD) : 0; return { x: Math.cos(mv.ang || 0) * m, y: Math.sin(mv.ang || 0) * m }; },
     aim: aim, bits: bits, hud: hud, drawOverlay: drawOverlay,
     debug: function () {
       return {

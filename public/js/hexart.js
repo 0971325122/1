@@ -11,7 +11,8 @@
  *   bolt(o)       飛行中的魔彈。o = { ang, f, tone }
  *   burst(o)      爆開的一格。o = { r, f, n, tone, seed }
  *   heart(f)      愛人的標記
- *   links(f)      碎掉的鎖鏈環
+ *   link(f)       碎掉的鎖鏈環
+ *   bullet(kind)、chains(f)   HUD 用的子彈、纏住技能圖示的鎖鏈
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -361,6 +362,35 @@
     return P;
   }
 
-  return { circle: circle, shadow: shadow, strip: strip, STRIP: STRIP, fire: fire, turn: turn, bolt: bolt, burst: burst, heart: heart, heartSmall: heartSmall, hatSmall: hatSmall, arrow: arrow, link: link, splash: splash,
+  // ---------------------------------------------------------------- HUD：剩幾發的子彈、纏住技能圖示的鎖鏈
+  var STEEL = ['#0c0a12', '#3a3f55', '#6d748c', '#aab4c4', '#eef2f8'].map(hex);
+  // 一顆子彈（7×12）。kind：0 射掉了（只剩空殼的輪廓）、1 魔彈（藍）、2 最後一發（紅）
+  function bullet(kind) {
+    var R = ['..ooo..', '..oWo..', '.oqWqo.', '.oaqqo.', '.oaaqo.', '.oAaao.', '.oyyYo.', '.oYYVo.', '.oyyYo.', '.oyyYo.', '.oYYVo.', '..ooo..'], F = kind === 2 ? REDC : FIREC, P = new Pix(7, 12, 0, 0), x, y, c;
+    var M = kind ? { o: INK, W: F[5], q: F[4], a: F[3], A: F[2], y: hex('#e9c25c'), Y: hex('#9a7428'), V: hex('#6a5020') } : { o: STEEL[1], W: hex('#1b1e2b'), q: hex('#1b1e2b'), a: hex('#161822'), A: hex('#161822'), y: hex('#1b1e2b'), Y: hex('#161822'), V: hex('#161822') };
+    for (y = 0; y < 12; y++) for (x = 0; x < 7; x++) { c = M[R[y].charAt(x)]; if (c) P.put(x, y, c); }
+    return P;
+  }
+  // 纏在技能圖示上的鎖鏈（28×28）。f = 0 纏得緊緊的、-1 扯了一下（整條偏一格）、1 ~ 5 碎開飛散的五格
+  function chains(f) {
+    var n = 28, P = new Pix(n, n, 0, 0), L = [[-2, 5, 30, 23], [30, 5, -2, 23]], b, i, k, x, y, a, dx, dy, q, sh = f < 0 ? 1 : 0, br = f > 0 ? f : 0;
+    for (b = 0; b < 2; b++) for (i = 0; i <= 11; i++) {
+      k = i / 11; x = L[b][0] + (L[b][2] - L[b][0]) * k; y = L[b][1] + (L[b][3] - L[b][1]) * k + (b ? -sh : sh);
+      if (br) {                                             // 一環一環往外飛，先飛的先不見
+        if (hash(i, b, 41) < (br - 2) * 0.33) continue;
+        dx = x - 14; dy = y - 14; a = Math.atan2(dy, dx) + (hash(i, b, 42) - 0.5) * 1.6; q = br * (1.6 + 2.6 * hash(i, b, 43)); x += Math.cos(a) * q; y += Math.sin(a) * q + br * br * 0.45;
+      }
+      x = Math.round(x); y = Math.round(y);
+      if ((i + br) & 1) { P.put(x - 1, y, STEEL[2]); P.put(x, y, STEEL[3]); P.put(x + 1, y, STEEL[2]); P.put(x, y + 1, STEEL[1]); }                       // 側面的一環
+      else { [[-1, -1, 3], [0, -1, 4], [1, -1, 3], [-2, 0, 3], [2, 0, 2], [-1, 1, 2], [0, 1, 1], [1, 1, 1]].forEach(function (o) { P.put(x + o[0], y + o[1], STEEL[o[2]]); }); }      // 正面的一環（中間是空的）
+    }
+    if (!br) {                                              // 中間的鎖
+      var LK = ['..ggg..', '.g...g.', '.g...g.', 'yyyyyyy', 'yYYoYYy', 'yYYoYYy', 'yYYYYYy', 'VVVVVVV'], LM = { g: STEEL[3], y: hex('#fff6d8'), Y: hex('#e9c25c'), o: INK, V: hex('#9a7428') };
+      for (y = 0; y < 8; y++) for (x = 0; x < 7; x++) { k = LM[LK[y].charAt(x)]; if (k) P.put(10 + x + 1, 10 + y + sh, k); }
+    }
+    return P.outline(255);
+  }
+
+  return { bullet: bullet, chains: chains, circle: circle, shadow: shadow, strip: strip, STRIP: STRIP, fire: fire, turn: turn, bolt: bolt, burst: burst, heart: heart, heartSmall: heartSmall, hatSmall: hatSmall, arrow: arrow, link: link, splash: splash,
     FIRE: FIRE, RED: RED, TONES: TONES, EDGE_H: EDGE_H, hash: hash };
 });
