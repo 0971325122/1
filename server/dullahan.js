@@ -151,8 +151,8 @@ function install(Room, T) {
       if (now < q.invulnUntil || now < q.wuUntil || this.shellOf(q)) continue;
       const until = r.hit.get(q.id);
       if (until !== undefined && now < until - EPS) continue;                          // 同一個人 ramEvery 秒內只算一次
-      const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy);
-      if (d > k.ramRadius + this.bodyR(q) - PR || !map.lineOfSight(p.x, p.y, q.x, q.y)) continue;
+      const qn = this.closest(q, p.x, p.y), dx = qn.x - p.x, dy = qn.y - p.y, d = Math.hypot(dx, dy);
+      if (d > k.ramRadius + this.bodyR(q) - PR || !this.losTo(p.x, p.y, q)) continue;
       r.hit.set(q.id, now + k.ramEvery);
       const dir = d > 0.5 ? Math.atan2(dy, dx) : p.aim;
       const blocked = this.ramHit(p, q, { damage: k.ramDamage, kb: k.ramKnockback, stun: 0, dir, w: MOUNT_W, force: true, guardBreak: k.guardBreak, fin: false, launch: false }, now);

@@ -222,7 +222,7 @@
   function expire(a, dt, done) { var w = 0, i, o; for (i = 0; i < a.length; i++) { o = a[i]; o.age += dt; if (o.age < o.dur) a[w++] = o; else if (done) done(o); } a.length = w; }
 
   // ---------------------------------------------------------------- 姿勢與型態
-  function infoOf(ch, dir, p) { return ch && ch.info && ch.info[dir] ? ch.info[dir][p] : null; }
+  function infoOf(ch, dir, p) { if (ch && ch.stand) return ch.frame(dir, p).info || null; return ch && ch.info && ch.info[dir] ? ch.info[dir][p] : null; }
   // info 裡的一個點：[x, y] 或 [[x, y], …] 都接受
   function pt(a, i) { if (!a) return null; if (typeof a[0] === 'number') return i ? null : a; return a[i || 0] && typeof a[i || 0][0] === 'number' ? a[i || 0] : null; }
   function setCast(v, kind, t) { v.alCast = kind; v.alCastT = t; }
@@ -294,9 +294,9 @@
         g.beginPath(); g.moveTo(hx, hy); g.quadraticCurveTo((hx + q.x) / 2, (hy + q.y) / 2 - 10 + Math.sin(now * 3) * 4, q.x, q.y - 4); g.stroke();
         g.globalAlpha = 1;
       }
-      var hg = glyph('h3', (Math.floor(now * 6) & 1) ? 'p' : 'r');
-      if (I && I.eyes && pt(I.eyes, 0)) { for (i = 0; i < 2; i++) { k = pt(I.eyes, i); if (k) g.drawImage(hg, x0 + k[0] - 1, y0 + k[1] - 1); } }
-      else if (Math.sin(e.aim) > -0.5) {                   // 沒有 info 的角色：頭的前面、左右各一顆
+      var big = ch.stand, hg = glyph('h3', (Math.floor(now * 6) & 1) ? 'p' : 'r');
+      if (I && I.eyes && pt(I.eyes, 0)) { for (i = 0; i < 2; i++) { k = pt(I.eyes, i); if (k) g.drawImage(hg, x0 + k[0] - (big ? 1.5 : 1), y0 + k[1] - (big ? 1.5 : 1)); } }
+      else if (!big && Math.sin(e.aim) > -0.5) {                   // 沒有 info 的角色：頭的前面、左右各一顆
         ex = Math.cos(e.aim) * 2.4; ey = Math.sin(e.aim) * 2.4;
         g.drawImage(hg, Math.round(hx + ex - Math.sin(e.aim) * 2.2) - 1, Math.round(hy + ey + Math.cos(e.aim) * 2.2) - 2);
         g.drawImage(hg, Math.round(hx + ex + Math.sin(e.aim) * 2.2) - 1, Math.round(hy + ey - Math.cos(e.aim) * 2.2) - 2);

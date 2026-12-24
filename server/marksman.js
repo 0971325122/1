@@ -198,7 +198,7 @@ function install(Room, T) {
       if (!q.alive || q.id === b.o || this.allyOwner(b.o, b.osid, q)) continue;
       if (q.sh && q.sh.up && !b.hit.has('s' + q.id) && segT(b.x, b.y, ux, uy, len, q.sh.x, q.sh.y, CFG.HIT_R + b.r) >= 0) { b.hit.add('s' + q.id); this.hitShade(q, own, b.dmg); }      // 別人的陰影（巫妖）
       if (q.air || b.hit.has(q.id)) continue;
-      const t = segT(b.x, b.y, ux, uy, len, q.x, q.y, this.hitROf(q) + b.r);
+      const t = this.sweep(q, this.hitROf(q) + b.r, (cx, cy, r) => segT(b.x, b.y, ux, uy, len, cx, cy, r));
       if (t < 0) continue;
       b.hit.add(q.id);
       if (b.tid === q.id && b.tsid === q.sid) got = true;
@@ -337,7 +337,7 @@ function install(Room, T) {
       if (q === p || this.ally(p, q) || !q.alive || q.air || q.gone) continue;
       if (now < q.invulnUntil || now < q.wuUntil || this.aloft(q) || this.shellOf(q)) continue;
       if (p.dim && Math.hypot(q.x - p.x, q.y - p.y) > p.dim.sight) continue;
-      const d = Math.hypot(q.x - o.x, q.y - o.y);
+      const d = this.distTo(q, o.x, o.y);
       if (d <= bs) { bs = d; best = q; }
     }
     return best;
@@ -406,7 +406,7 @@ function install(Room, T) {
         const dmg = k.shares[z.n++];
         for (const q of Array.from(this.players.values())) {
           if (q === own || !q.alive || q.air || this.ally(own, q)) continue;
-          const dx = q.x - z.x, dy = q.y - z.y;
+          const qn = this.closest(q, z.x, z.y), dx = qn.x - z.x, dy = qn.y - z.y;
           if (dx * dx + dy * dy > z.r * z.r) continue;
           this.damage(q, own, dmg, { kind: 'skill', w: z.w, dir: Math.PI / 2, kb: k.knockback, stun: 0, x: q.x, y: q.y, nocrit: true, noflinch: true, act: true });
         }
@@ -427,7 +427,7 @@ function install(Room, T) {
       for (const q of this.players.values()) {
         if (q === own || !q.alive || q.air || this.ally(own, q) || now < q.invulnUntil || now < q.wuUntil || this.aloft(q) || this.shellOf(q)) continue;
         if (now < (t.next.get(q.id) || 0)) continue;
-        const dx = q.x - t.x, dy = q.y - t.y, a = Math.max(0, Math.min(t.len, dx * t.ux + dy * t.uy));
+        const qn = this.nearLine(q, t.x, t.y, t.ux, t.uy, t.len), dx = qn.x - t.x, dy = qn.y - t.y, a = Math.max(0, Math.min(t.len, dx * t.ux + dy * t.uy));
         if (Math.hypot(dx - t.ux * a, dy - t.uy * a) > t.r + PR) continue;
         t.next.set(q.id, now + 0.5);
         this.applyHexfire(q, own, now);

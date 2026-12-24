@@ -142,9 +142,9 @@ function install(Room, T) {
         let got = 0;
         for (const q of this.players.values()) {
           if (q === p || !q.alive || q.air || this.ally(p, q)) continue;
-          const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy);
+          const qn = this.closest(q, p.x, p.y), dx = qn.x - p.x, dy = qn.y - p.y, d = Math.hypot(dx, dy);
           if (d > U.radius + PR) continue;
-          if (U.walls && !this.map.lineOfSight(p.x, p.y, q.x, q.y)) continue;
+          if (U.walls && !this.losTo(p.x, p.y, q)) continue;
           this.damage(q, p, dmg, {
             kind: 'skill', w: UNDYING_W, dir: d > 0.5 ? Math.atan2(-dy, -dx) : 0, kb: 0, stun: 0, x: q.x, y: q.y,
             nocrit: true, noflinch: true, nocombo: true, nobonus: true, pierce: true, pure: !!U.pure
@@ -227,9 +227,9 @@ function install(Room, T) {
     let best = null, bd = I.radius + PR;
     for (const q of this.players.values()) {
       if (!this.seizable(p, q, now) || (q.zb && !this.coop) || q.bo) continue;      // V0.10：Boss 不能被處決
-      const d = Math.hypot(q.x - p.x, q.y - p.y);
+      const d = this.distTo(q, p.x, p.y);
       if (d >= bd) continue;
-      if (I.walls && !this.map.lineOfSight(p.x, p.y, q.x, q.y)) continue;
+      if (I.walls && !this.losTo(p.x, p.y, q)) continue;
       bd = d; best = q;
     }
     if (!best) return false;
@@ -312,8 +312,8 @@ function install(Room, T) {
     let n = 0;
     for (const q of this.players.values()) {
       if (q === p || !q.alive || q.air || this.ally(p, q)) continue;
-      const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy);
-      if (d > f.burstRadius + PR || !map.lineOfSight(p.x, p.y, q.x, q.y)) continue;
+      const qn = this.closest(q, p.x, p.y), dx = qn.x - p.x, dy = qn.y - p.y, d = Math.hypot(dx, dy);
+      if (d > f.burstRadius + PR || !this.losTo(p.x, p.y, q)) continue;
       n++;
       this.damage(q, p, f.burstDamage, {
         kind: 'skill', w: BURST_W, dir: d > 0.5 ? Math.atan2(dy, dx) : p.aim, kb: f.burstKnockback, stun: f.burstStun, x: q.x, y: q.y, nocrit: true, fin: true
@@ -378,8 +378,8 @@ function install(Room, T) {
     let best = null, bd = range + PR;
     for (const q of this.players.values()) {
       if (!this.seizable(p, q, now) || now < q.grabImmuneUntil) continue;
-      const d = Math.hypot(q.x - p.x, q.y - p.y);
-      if (d >= bd || !this.map.lineOfSight(p.x, p.y, q.x, q.y)) continue;
+      const d = this.distTo(q, p.x, p.y);
+      if (d >= bd || !this.losTo(p.x, p.y, q)) continue;
       bd = d; best = q;
     }
     return best;
@@ -401,10 +401,10 @@ function install(Room, T) {
     let best = null, ba = 1e9, blocked = null;
     for (const q of this.players.values()) {
       if (!this.seizable(p, q, now) || now < q.grabImmuneUntil) continue;
-      const dx = q.x - p.x, dy = q.y - p.y, along = dx * ux + dy * uy, br = this.bodyR(q);
+      const qn = this.nearLine(q, p.x, p.y, ux, uy, len), dx = qn.x - p.x, dy = qn.y - p.y, along = dx * ux + dy * uy, br = this.bodyR(q);
       if (along < -br || along > len + br || along >= ba) continue;
       if (Math.abs(dx * uy - dy * ux) > k.width + br) continue;
-      if (!map.lineOfSight(p.x, p.y, q.x, q.y)) continue;
+      if (!this.losTo(p.x, p.y, q)) continue;
       if (this.grabGuarded(q, Math.atan2(dy, dx))) { blocked = q; continue; }
       ba = along; best = q;
     }
@@ -431,7 +431,7 @@ function install(Room, T) {
     p.kvx = 0; p.kvy = 0;
     const dx = q.x - p.x, dy = q.y - p.y;
     if (Math.hypot(dx, dy) > reach + 0.5) return;
-    if (now < q.grabImmuneUntil || this.grabGuarded(q, Math.atan2(dy, dx)) || !map.lineOfSight(p.x, p.y, q.x, q.y)) { this.endPounce(p, now, 2); return; }
+    if (now < q.grabImmuneUntil || this.grabGuarded(q, Math.atan2(dy, dx)) || !this.losTo(p.x, p.y, q)) { this.endPounce(p, now, 2); return; }
     // 咬住：和啃食同一套抓取。分 bites 口、一共 damage，每一口造成多少就回復多少（cfg.leech），咬完得到血稅（cfg.gain）
     p.pn = null;
     p.aim = Math.atan2(dy, dx) || p.aim;
@@ -495,11 +495,11 @@ function install(Room, T) {
     const half = k.width / 2;
     for (const q of this.players.values()) {
       if (q === p || !q.alive || q.air || this.ally(p, q)) continue;
-      const dx = q.x - p.x, dy = q.y - p.y, along = dx * ux + dy * uy, br = this.bodyR(q);
+      const qn = this.nearLine(q, p.x, p.y, ux, uy, len), dx = qn.x - p.x, dy = qn.y - p.y, along = dx * ux + dy * uy, br = this.bodyR(q);
       if (along < -br || along > len + br || Math.abs(dx * uy - dy * ux) > half + br) continue;
-      if (!map.lineOfSight(p.x, p.y, q.x, q.y)) continue;
+      if (!this.losTo(p.x, p.y, q)) continue;
       const step = k.push * DT * (q.chr.resist ? q.chr.resist.knockback : 1);
-      if (step > 0.01 && !q.grabbedBy && !q.fs && !q.pin && !this.aloft(q)) { const m = map.moveCircle(q.x, q.y, ux * step, uy * step, PR); q.x = m.x; q.y = m.y; }
+      if (step > 0.01 && !q.grabbedBy && !q.fs && !q.pin && !this.aloft(q)) { const m = map.moveCircle(q.x, q.y, ux * step, uy * step, this.walkR(q)); q.x = m.x; q.y = m.y; }
       if (dmg > 0) {
         s.n++;
         this.damage(q, p, dmg, { kind: 'skill', w: s.w, dir: s.ang, kb: 0, stun: 0, x: q.x, y: q.y, nocrit: true, noflinch: true, nocombo: true });
@@ -519,7 +519,7 @@ function install(Room, T) {
     const cand = [];
     for (const q of this.players.values()) {
       if (q === p || !q.alive || q.air || this.ally(p, q)) continue;
-      if (Math.hypot(q.x - p.x, q.y - p.y) <= k.radius + PR) cand.push(q);
+      if (this.distTo(q, p.x, p.y) <= k.radius + PR) cand.push(q);
     }
     for (let i = cand.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)), t = cand[i]; cand[i] = cand[j]; cand[j] = t; }
     const pts = [];

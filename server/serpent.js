@@ -101,7 +101,7 @@ function install(Room, T) {
       this.aoeShades(own, t.x, t.y, k.radius, k.outer, false);
       for (const q of [...this.players.values()]) {
         if (q === own || !q.alive || q.air || this.ally(own, q)) continue;
-        const dx = q.x - t.x, dy = q.y - t.y, d2 = dx * dx + dy * dy;
+        const qn = this.closest(q, t.x, t.y), dx = qn.x - t.x, dy = qn.y - t.y, d2 = dx * dx + dy * dy;
         if (d2 > R2) continue;
         const inner = d2 <= in2, d = Math.sqrt(d2), dir = d > 1 ? Math.atan2(dy, dx) : t.ang + Math.PI;
         const heavy = this.unmovable(q), free = !q.grabbedBy && !q.pin && !q.nl && !this.aloft(q);

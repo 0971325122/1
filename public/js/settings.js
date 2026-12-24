@@ -23,7 +23,7 @@
     mode: 'ffa',          // 大廳上次選的遊戲模式（V0.2）
     boss: '',             // Boss 模式上次選的 Boss；'' = 隨機（V0.10）
     ending: 'full',       // 劇本的「結尾過場」：full 完整 / mild 溫和（V0.13；選項在 shared/story.js 的 CLOSING）
-    serpentView: 'side',  // 環繞世界之蛇的角色圖：side 側視（試做）/ top 俯視
+    serpentView: 'side',  // 環繞世界之蛇的角色圖：side 站立：正面、背面、側面（試做）/ top 俯視
     map: '',              // 大廳上次選的地圖；'' = 不指定（V0.2）
     controls: 'auto',     // 操作方式：auto 自動判斷 / touch 觸控 / mouse 鍵盤滑鼠（V0.2.1）
     touchSize: 1,         // 觸控按鈕大小倍率：0.85 小 / 1 普通 / 1.2 大（V0.2.1）

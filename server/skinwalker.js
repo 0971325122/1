@@ -78,7 +78,7 @@ function install(Room, T) {
     const c = v.chr;
     return {
       id: v.id, name: v.zb ? '' : v.name, ch: c.idx, w: v.w, bits: CHARS.skinBits(c, this.charBits(v)), lx: CHARS.skinLure(this.lureBits(v)),
-      maxHp: v.maxHp, hitR: this.hitROf(v), mult: c.stats.speed / a.chr.stats.speed, foe: v.zb ? 1 : 0, left: a.chr.guise ? a.chr.guise.duration : 0
+      maxHp: v.maxHp, hitR: this.hitROf(v), body: this.bodyOf(v) || null, mult: c.stats.speed / a.chr.stats.speed, foe: v.zb ? 1 : 0, left: a.chr.guise ? a.chr.guise.duration : 0
     };
   };
   P.gainSkin = function (p, skin) {
@@ -117,6 +117,7 @@ function install(Room, T) {
     if (!s) return;
     this.aliasN = ((this.aliasN || 0) + 1) % 30000;
     p.wr = { skin: s, until: now + s.left, alias: s.id + ALIAS_STEP * (this.aliasN + 1), sx: p.x, sy: p.y };
+    if (this.map.circleBlocked(p.x, p.y, this.walkR(p))) { const sp = this.freeSpot(p.x, p.y, this.walkR(p)); p.x = sp.x; p.y = sp.y; p.hFrom = this.tick; }      // 皮的主人比較寬（環繞世界之蛇）：貼著牆就推出來一點
     if (p.invulnUntil > now) p.invulnUntil = now;        // 閃爍的重生無敵會一起露出來：穿上就沒了
     this.breakCombo(p);
     this.rosterDirty = true; this.fxVer++; this.stVer++;      // 名單多一列化名；場上那些記著主人編號的東西重送一次（換成化名）
@@ -286,7 +287,7 @@ function install(Room, T) {
     const e = ev(1, 0);
     let n = 0;
     for (const q of this.players.values()) {
-      if (q === p || this.ally(p, q) || Math.hypot(q.x - p.x, q.y - p.y) > k.radius + this.bodyR(q)) continue;
+      if (q === p || this.ally(p, q) || this.distTo(q, p.x, p.y) > k.radius + this.bodyR(q)) continue;
       if (this.applyFlee(q, p, k.fear, k.fleeSpeed, now)) n++;
     }
     e[3] = n;

@@ -198,7 +198,7 @@ function install(Room, T) {
     const sp = Math.min(c.flee ? 1e9 : d - c.stop, CFG.BASE_SPEED * p.eq.moveMult * c.speed * this.slowOf(p) * DT);
     if (sp <= 0) return;
     const mx = dx / d * sp, my = dy / d * sp;
-    const s = p.eq.phase ? this.map.movePhase(p.x, p.y, mx, my, PR) : this.map.moveCircle(p.x, p.y, mx, my, PR);
+    const s = p.eq.phase ? this.map.movePhase(p.x, p.y, mx, my, this.walkR(p)) : this.map.moveCircle(p.x, p.y, mx, my, this.walkR(p));
     p.x = s.x; p.y = s.y; p.moving = true;
   };
   // 被魅惑的人受到傷害（room.js 的 damage()）：一部分轉成魅惑他的人的生命
@@ -258,13 +258,13 @@ function install(Room, T) {
     for (const q of this.players.values()) {
       if (q === p || this.ally(p, q) || !q.alive || q.air || q.gone) continue;
       if (now < q.invulnUntil || now < q.wuUntil || this.aloft(q) || this.shellOf(q)) continue;
-      const dx = q.x - p.x, dy = q.y - p.y;
+      const qn = ad > 0 ? this.closest(q, cx, cy) : this.nearLine(q, p.x, p.y, ux, uy, range), dx = qn.x - p.x, dy = qn.y - p.y;
       if (Math.hypot(dx, dy) > range + PR) continue;
       let sc;
-      if (ad > 0) sc = Math.hypot(q.x - cx, q.y - cy);
+      if (ad > 0) sc = Math.hypot(qn.x - cx, qn.y - cy);
       else { const along = Math.max(0, Math.min(range, dx * ux + dy * uy)); sc = Math.hypot(dx - ux * along, dy - uy * along); }
       if (sc > pick + PR || sc >= bestS) continue;
-      if (walls && !map.lineOfSight(p.x, p.y, q.x, q.y)) continue;
+      if (walls && !this.losTo(p.x, p.y, q)) continue;
       best = q; bestS = sc;
     }
     return best;
@@ -338,7 +338,7 @@ function install(Room, T) {
       let tgt = null, td = 1e9;
       for (const q of this.players.values()) {
         if (q === p || !q.alive || q.air || !q.bow || q.bow.by !== p.id || q.bow.bysid !== p.sid || now >= q.bow.until || this.ally(p, q)) continue;
-        const d = Math.hypot(q.x - p.x, q.y - p.y);
+        const d = this.distTo(q, p.x, p.y);
         if (d <= k.markRange * rm + PR && d < td) { tgt = q; td = d; }
       }
       begin();
@@ -386,7 +386,7 @@ function install(Room, T) {
     if (now >= z.until - EPS) { this.endHaze(p, 0); return; }
     for (const q of this.players.values()) {
       if (q === p || !q.alive || q.air || q.gone || this.ally(p, q) || z.done.has(q.id)) continue;
-      if (Math.hypot(q.x - p.x, q.y - p.y) > z.r + PR) continue;
+      if (this.distTo(q, p.x, p.y) > z.r + PR) continue;
       let t = (z.t.get(q.id) || 0) + DT, n = z.n.get(q.id) || 0, up = false;
       while (t >= k.every - EPS && n < k.stacks) { t -= k.every; n++; up = true; }
       z.t.set(q.id, t);
@@ -415,8 +415,8 @@ function install(Room, T) {
     let n = 0;
     for (const q of this.players.values()) {
       if (q === p || !q.alive || q.air || this.ally(p, q)) continue;
-      const d = Math.hypot(q.x - p.x, q.y - p.y);
-      if (d > m.r + PR || !map.lineOfSight(p.x, p.y, q.x, q.y)) continue;
+      const d = this.distTo(q, p.x, p.y);
+      if (d > m.r + PR || !this.losTo(p.x, p.y, q)) continue;
       const dir = d > 0.5 ? Math.atan2(q.y - p.y, q.x - p.x) : p.aim;
       const free = !q.grabbedBy && !q.pin && !q.nl && !q.vow && !this.aloft(q) && !this.unmovable(q);
       const res = this.damage(q, p, dmg, { kind: 'skill', w: m.w, dir, kb: k.knockback, stun: k.stun, x: q.x, y: q.y, nocrit: true, fin: true, act: true });
@@ -444,7 +444,7 @@ function install(Room, T) {
         b.x = nx; b.y = ny; b.left -= st; go -= st;
         for (const q of this.players.values()) {
           if (!q.alive || q.air || q.gone || q.id === b.o || this.allyOwner(b.o, b.osid, q)) continue;
-          if (Math.hypot(q.x - b.x, q.y - b.y) <= k.hitRadius + this.hitROf(q)) { hit = q; break; }
+          if (this.distTo(q, b.x, b.y) <= k.hitRadius + this.hitROf(q)) { hit = q; break; }
         }
         if (hit) end = 2;
       }
@@ -478,12 +478,12 @@ function install(Room, T) {
       for (const q of this.players.values()) {
         if (!q.alive || q.air || q.gone || q.id === z.o || this.allyOwner(z.o, z.osid, q)) continue;
         const dx = z.x - q.x, dy = z.y - q.y, d = Math.hypot(dx, dy);
-        if (d > z.r + PR) continue;
+        if (this.distTo(q, z.x, z.y) > z.r + PR) continue;
         if (k.slow > 0) q.pitS = { until: now + PIT_HOLD, slow: k.slow };
         // 緩緩拉向中心（「不屈」這一類照擊退的倍率；被抓住、被釘住、Boss 拉不動）
         const rs = q.chr.resist, pull = k.pull * (rs ? rs.knockback : 1) * DT;
         if (pull > 0 && d > 1.5 && !q.grabbedBy && !q.pin && !q.nl && !q.bo && !q.seq) {
-          const st = Math.min(pull, d - 1), s = q.eq.phase ? map.movePhase(q.x, q.y, dx / d * st, dy / d * st, PR) : map.moveCircle(q.x, q.y, dx / d * st, dy / d * st, PR);
+          const st = Math.min(pull, d - 1), s = q.eq.phase ? map.movePhase(q.x, q.y, dx / d * st, dy / d * st, this.walkR(q)) : map.moveCircle(q.x, q.y, dx / d * st, dy / d * st, this.walkR(q));
           q.x = s.x; q.y = s.y;
         }
         // 待滿 stay 秒：魅惑（魅惑不了就留著，等免疫過了再算）

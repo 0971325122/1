@@ -96,7 +96,7 @@
   }
   function blunt(Wp) { return !!Wp && Wp.type === 'melee' && Wp.knockback >= 200; }     // 鈍器：打中時多一圈白色衝擊
   // 高個子角色（48×48 的圖）：打在身上的特效要往上移幾個像素。V0.9.2 的圖是斜上方看的（位置在腳底，15）；V0.9.3 起是俯視（位置在身體正中間，PA.Tall.UP = 0）
-  function chestUp(id) { return LV && LV.sideOf(id && charOfId(id)) ? PA.SerpentSide.UP : charOfId(id).look.tall && PA.Tall ? PA.Tall.UP : 0; }
+  function chestUp(id) { return LV && LV.standOf(id && charOfId(id)) ? PA.SerpentStand.UP : charOfId(id).look.tall && PA.Tall ? PA.Tall.UP : 0; }
   var GD = PA.Gilded, GK = GD ? GD.kinds : {}, GCTX = { V: V, entOf: entOf, charOfId: charOfId, nameOf: nameOf, HUD: HUD, me: 0, quiet: false };
   // V0.11（杜拉罕）：畫面在 public/js/wildhunt.js
   var WH = PA.WildHunt, WCTX = { V: V, entOf: entOf, charOfId: charOfId, nameOf: nameOf, HUD: HUD, near: nearCam, me: 0, quiet: false };
@@ -181,6 +181,7 @@
   function vscale() { return rect.w / View.w; }
   function mouseView() { var k = vscale(); mv.x = (Input.mouse.x - rect.x) / k; mv.y = (Input.mouse.y - rect.y) / k; return mv; }
   // 視野倍率：看自己正在做什麼。放大就是把畫布的內部解析度調大，螢幕上的大小不變。
+  var hiHold = -1;
   function updateZoom(dt, t) {
     var act = Net.joined ? Net.myAct() : 0, want = 1;
     if (act === ACT.CHARGE_EXECUTE || act === ACT.AIR || act === ACT.LAND) { want = (SK.execute && SK.execute.viewZoom) || 1.5; zoomHold = t + 0.35; }
@@ -192,7 +193,10 @@
     if (Math.abs(want - viewZ) < 0.004) viewZ = want;
     var w = Math.round(CFG.VIEW_W * viewZ / 2) * 2, h = Math.round(w * CFG.VIEW_H / CFG.VIEW_W);
     View.z = viewZ;
-    if (w !== View.w || h !== View.h || canvas.width !== w || canvas.height !== h) { View.w = w; View.h = h; canvas.width = w; canvas.height = h; }
+    // 場上有站立圖的角色（環繞世界之蛇）：畫布的解析度照螢幕提高到 2 ~ 4 倍，256×256 的細節才看得到；其他東西照樣一格一格放大，樣子不變
+    var res = 1; if (LV && LV.wantHi(state.ents, state.corpses, state.corpseN)) hiHold = t + 6;
+    if (t < hiHold) res = Math.max(2, Math.min(4, Math.ceil(rect.w * dpr / w - 0.05)));
+    if (w !== View.w || h !== View.h || res !== View.res || canvas.width !== w * res || canvas.height !== h * res) { View.w = w; View.h = h; View.res = res; canvas.width = w * res; canvas.height = h * res; canvas.classList.toggle('hires', res > 1 && w * res > rect.w * dpr * 1.01); }
   }
 
   // ------------------------------------------------------------------ 傷害數字（霰彈同時多發命中時合併成一個數字）
@@ -1459,7 +1463,7 @@
         var killer = e[2], dw = e[3], dx = e[4], dy = e[5], ddir = e[6], streak = e[7] || 0, dW = W[dw];
         var heavy = !!dW && (dW.type === 'skill' || dW.type === 'throw' || dW.damage >= 45);
         addCorpse(dx, dy, ddir, t, (id - 1) % 16, heavy ? 14 : 7, Net.roster[id] ? Net.roster[id].ch : 0, id);
-        if (((DS && DS.isShooter(charOfId(id))) || (GS && GS.isWalker(charOfId(id))) || (LV && LV.isSerpent(charOfId(id)))) && (ent = entOf(id))) corpses[state.corpseN - 1].face = LV && LV.sideOf(charOfId(id)) ? LV.row(ent, V(id)) : ((Math.round(ent.aim / (Math.PI / 4)) % 8) + 8) % 8;      // 魔彈射手（V0.16）：照倒下時的方向播倒下的動畫
+        if (((DS && DS.isShooter(charOfId(id))) || (GS && GS.isWalker(charOfId(id))) || (LV && LV.isSerpent(charOfId(id)))) && (ent = entOf(id))) corpses[state.corpseN - 1].face = LV && LV.standOf(charOfId(id)) ? LV.row(ent, V(id)) : ((Math.round(ent.aim / (Math.PI / 4)) % 8) + 8) % 8;      // 魔彈射手（V0.16）：照倒下時的方向播倒下的動畫
         v = vis[id]; if (v) { v.downBy = 0; v.grabTarget = 0; v.leap = null; v.airH = 0; v.chargeCode = 0; }
         dropSpear(id); if (AL) AL.onDeath(id, v);
         if (!quiet) {

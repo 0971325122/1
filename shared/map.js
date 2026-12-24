@@ -273,7 +273,7 @@
     if (moving) {
       var k = (mx !== 0 && my !== 0) ? 0.7071067811865476 : 1;
       var sp = CFG.BASE_SPEED * speedMult * (sprint ? CFG.SPRINT_MULT : 1) * DT * k;
-      var o = eq && eq.phase ? movePhase(p.x, p.y, mx * sp, my * sp, CFG.PLAYER_R) : moveCircle(p.x, p.y, mx * sp, my * sp, CFG.PLAYER_R);   // phase（V0.9.1）：穿牆
+      var pr = (eq && eq.r) || CFG.PLAYER_R, o = eq && eq.phase ? movePhase(p.x, p.y, mx * sp, my * sp, pr) : moveCircle(p.x, p.y, mx * sp, my * sp, pr);   // phase（V0.9.1）：穿牆
       p.x = o.x; p.y = o.y;
     }
     p.moving = moving; p.sprinting = sprint;

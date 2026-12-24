@@ -873,7 +873,7 @@
   function equipMods(lo) {
     var cm = CHARS.mods(lo && lo.c);
     // phase（V0.9.1）：角色可以穿過牆和掩體（map.stepPlayer 看它；伺服器與瀏覽器的移動預測共用）
-    var m = { armor: 0, absorb: 0, moveMult: cm.moveMult, critTaken: 1, flashMult: 1, reserveMult: 1, throwBonus: 0, drainMult: cm.drainMult, regenMult: cm.regenMult, maxHp: cm.maxHp, stMax: cm.stMax, phase: !!cm.phase };
+    var m = { armor: 0, absorb: 0, moveMult: cm.moveMult, critTaken: 1, flashMult: 1, reserveMult: 1, throwBonus: 0, drainMult: cm.drainMult, regenMult: cm.regenMult, maxHp: cm.maxHp, stMax: cm.stMax, phase: !!cm.phase, r: cm.r || 0 };      // r = 走路撞牆的半徑（0 = 一般的 PLAYER_R）
     if (!lo || !lo.e) return m;
     ['h', 'b', 'x'].forEach(function (slot) {
       var q = EQUIPMENT[lo.e[slot]]; if (!q) return;

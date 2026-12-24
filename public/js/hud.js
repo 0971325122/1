@@ -255,7 +255,7 @@
       var closingTip = function (show) { var n = el['closing-tip'], t = PA.STORY.CLOSING.tips[PA.Settings.data.ending] || ''; n.textContent = t; cls(n, 'hidden', !t); if (t && show && n.scrollIntoView) n.scrollIntoView({ block: 'nearest' }); };
       PA.Settings.on(function (key) { if (key === 'ending') closingTip(true); }); closingTip();
       el['stain-val'].textContent = PA.Settings.data.stainTime + ' 秒';
-      // 側視角試做的切換：看得到測試用角色的人才看得到這一項
+      // 站立角色圖試做的切換：看得到測試用角色的人才看得到這一項
       var trial = function () { cls(document.getElementById('set-serpent'), 'hidden', !PA.Net.testChars); }; PA.Net.on('caps', trial); trial();
     },
 

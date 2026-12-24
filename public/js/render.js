@@ -58,7 +58,7 @@
   // 食腐者之王（64×64、漂浮）：抬 PA.Carrion.LIFT
   // 君王（V0.9.4，head 'regal'）的圖也是 48×48：抬 14
   // 半人馬重甲騎士（V0.9.5，俯視的 48×48）：身體和巨錘往四周伸出去 20 個像素左右，抬 12
-  function liftOf(e) { var c = charOf(e), sz = sizeOf(e); if (c.look.knight) return 12; if (c.look.head === 'marksman' && PA.DevilShot) return PA.DevilShot.lift(); if (c.look.head === 'serpent' && PA.Leviathan) return PA.Leviathan.lift();      /* 環繞世界之蛇（V0.19） */
+  function liftOf(e) { var c = charOf(e), sz = sizeOf(e); if (c.look.knight) return 12; if (c.look.head === 'marksman' && PA.DevilShot) return PA.DevilShot.lift(); if (c.look.head === 'serpent' && PA.Leviathan) return PA.Leviathan.lift(e);      /* 環繞世界之蛇（V0.19） */
     if (c.look.head === 'skinwalker' && PA.Guise) return PA.Guise.lift();      /* 皮行者（V0.17） */      /* 魔彈射手（V0.16） */ if (c.look.head === 'succubus' && c.look.tall && PA.Allure) return PA.Allure.lift(e);      /* 魅魔（V0.12）：第二型態離地漂浮，血條再抬高一點 */ if (c.look.tall) return c.look.head === 'veil' && PA.Carrion ? PA.Carrion.LIFT : (c.look.head === 'headless' && PA.Rider ? (PA.CHARACTERS.mountedOfBits(e.ps || 0) ? PA.Rider.LIFT_RIDE : PA.Rider.LIFT) : (PA.Tall ? PA.Tall.LIFT : 8));      /* 無頭騎士（V0.11）：騎在馬上時再抬高一點 */ if (c.look.head === 'regal') return 14; return (sz <= 1 ? 0 : (sz < 1.45 ? 4 : 8)) + (c.look.float ? 3 : 0); }
   /*
    * 高個子角色（V0.9.2）現在是哪一個姿勢（public/js/tall.js 的 POSE）：出拳、踢腿、衝刺、吼這些動作直接畫在角色圖裡。
@@ -758,7 +758,7 @@
   // 被抓住壓在地上的人：畫倒地的圖，挨揍時彈一下、閃白
   function drawDowned(e, v, now) {
     var x = Math.round(e.x), y = Math.round(e.y), color = ((e.cid || e.id) - 1) % 16, ht = now - v.hurtT;
-    if (PA.Leviathan && PA.Leviathan.downed(g, e, v, now, x, y, S.char(color, e.ch))) return;      // 側視圖（試做）：躺在地上的那一格，不旋轉
+    if (PA.Leviathan && PA.Leviathan.downed(g, e, v, now, x, y, S.char(color, e.ch))) return;      // 站立圖（試做）：躺在地上的那一格，不旋轉
     var img = S.downed ? S.downed(color, e.ch) : S.corpse(color, e.ch), jx = 0, jy = 0;
     if (ht >= 0 && ht < 0.16) {
       var k = (1 - ht / 0.16) * (1.5 + (v.hurtPow || 1));
@@ -815,7 +815,7 @@
     var cell = ch.cell || 16, half = cell >> 1, tall = !!ch.tall, big = cell > 16 && !tall, huge = cell > 24 && !tall, cdef = charOf(e), cbits = charBits(e), lift = liftOf(e);      // 體型大的角色（溫迪戈）：圖是 24×24，飢餓第 2 級起 32×32
     var up = tall ? (ch.up || 0) : 0;                      // 高個子角色的圖如果不是俯視（位置在腳底）：身上的東西（流血、寒氣、血晶）要往上移到胸口。V0.9.3 起是俯視，0      // 俯視的半人馬（V0.9.5）也是 0
     var dir = ((Math.round(e.aim / (Math.PI / 4)) % 8) + 8) % 8;
-    if (ch.side) dir = PA.Leviathan.row(e, v);             // 側視圖（試做）：只分左右兩面，上下用抬頭低頭表現
+    if (ch.stand) dir = PA.Leviathan.row(e, v);            // 站立圖（試做）：正面、背面、側面
     var pose = v.moving ? 2 + (Math.floor(v.walk) & 3) : (((now * 1.6 + v.idle) % 2) < 1 ? 0 : 1);
     if (ST && !tall && ST.shed(g, e, x, y, now, ch, dir, pose)) return;      // 劇本（V0.15）：外層剝落的那幾秒
     var ht = now - v.hurtT, ox = 0, oy = 0, k;
@@ -864,7 +864,7 @@
       pose = 2 + (Math.floor(now * 30) & 3);
       if (now - v.ghostT > (ch.rider || ch.skinwalker || ch.serpent ? 0.07 : 0.03)) {                                                          // 殘影（騎馬衝撞的圖很大，殘影少留幾張、才不會把路上的人蓋住）
         v.ghostT = now;
-        if (ch.lazy) FX.ghost(ch.frame(dir, PA.Carrion.POSE.MOVE).img, 0, 0, x, y, cell, ch.ax, ch.ay, 0.3);
+        if (ch.stand) { /* 站立圖不留殘影 */ } else if (ch.lazy) FX.ghost(ch.frame(dir, PA.Carrion.POSE.MOVE).img, 0, 0, x, y, cell, ch.ax, ch.ay, 0.3);
         else if (tall) FX.ghost(ch.dark || ch.white, (ch.rider ? PA.Rider.POSE.CHARGE : (ch.skinwalker ? PA.Skinwalker.POSE.RUN : (ch.serpent ? PA.Serpent.POSE.WALK + 2 : PA.Tall.POSE.DASH))) * cell, dir * cell, x, y, cell, ch.ax, ch.ay, ch.rider ? 0.18 : 0.3); else FX.ghost(ch.white, pose * 16, dir * 16, x, y);      // 無頭騎士（V0.11）：殘影是騎馬衝撞的那一格
       }
     }
@@ -1002,7 +1002,8 @@
     if (ch.lazy) { kf = ch.frame(dir, pose); ch.ahead(dir, pose); }
     var sheet = kf ? (white ? ch.white(kf) : (wlv && RQ ? RQ.witheredFrame(kf, cell, wlv) : kf.img)) : white ? ch.white : (shadowForm && ch.dark ? ch.dark : (wlv && RQ ? RQ.withered(ch, wlv) : ch.sheet));      // 凋零的人：褪成灰色、爬滿枯萎的紋路
     var rise = cdef.summon && RQ ? RQ.riseK(now - v.spawnT) : 1;
-    if (kf) g.drawImage(sheet, x - ch.ax + ox, y - ch.ay + oy);
+    if (kf && ch.stand) ch.blit(g, kf, x + ox, y + oy, sheet);
+    else if (kf) g.drawImage(sheet, x - ch.ax + ox, y - ch.ay + oy);
     else if (tall) g.drawImage(sheet, pose * cell, dir * cell, cell, cell, x - ch.ax + ox, y - ch.ay + oy, cell, cell);      // 玩家的位置在格子裡的 (ax, ay)：俯視 = 正中間
     else if (rise < 1) {                                   // 食腐者剛從地裡爬出來：只露出地面上的那一截，旁邊一雙撐著地的骨手
       var rh = Math.max(1, Math.round(cell * rise)); RQ.riseHands(g, x, y, rise);
@@ -1464,6 +1465,8 @@
         o = st.ents[j]; if (o === e || !o.alive || o.act === ACT.AIR) continue;
         var rx = o.x - e.x, ry = o.y - e.y, along = rx * ux + ry * uy, perp = Math.abs(rx * uy - ry * ux);
         if (along > 12 && along < end && perp <= CFG.PLAYER_R + 1) { end = along; onMan = true; }
+        var bd = charOf(o).stats.body;                       // 站著的大圖（環繞世界之蛇）：照她的受擊形狀，照到頭也停
+        if (bd) for (var bk = 0; bk <= 10; bk++) { var by = ry - bd.from - (bd.to - bd.from) * bk / 10; along = rx * ux + by * uy; if (along > 12 && along < end && Math.abs(rx * uy - by * ux) <= bd.r) { end = along; onMan = true; } }
       }
       if (end <= 12) continue;
       x1 = e.x + ux * end; y1 = e.y + uy * end;
@@ -1488,7 +1491,7 @@
 
     draw: function (st) {
       var cam = st.cam, now = st.now, i, e, v, MAP = PA.MAP, n = 0;
-      g.setTransform(1, 0, 0, 1, 0, 0);
+      var RES = View.res || 1; g.setTransform(RES, 0, 0, RES, 0, 0);
       g.imageSmoothingEnabled = false;
       g.globalAlpha = 1;
       g.fillStyle = '#14121c'; g.fillRect(0, 0, View.w, View.h);
@@ -1538,7 +1541,7 @@
       var cn = st.corpseN === undefined ? st.corpses.length : st.corpseN;
       for (i = 0; i < cn; i++) {
         var c = st.corpses[i], age = now - c.t, k = Math.min(1, age / 0.25), slide = (c.push || 7) * k * (2 - k);
-        if (c.x < cam.x - 30 || c.y < cam.y - 30 || c.x > cam.x + View.w + 30 || c.y > cam.y + View.h + 30) continue;
+        if (c.x < cam.x - 66 || c.y < cam.y - 30 || c.x > cam.x + View.w + 66 || c.y > cam.y + View.h + 66) continue;
         g.globalAlpha = age > 6 ? Math.max(0, 1 - (age - 6) / 2) : 1;
         var cimg = S.corpse(c.color, c.ch);
         if (PA.Guise && PA.CHARACTERS.at(c.ch || 0).look.head === 'skinwalker' && PA.Guise.corpse(g, c, now, S.char(c.color, c.ch))) continue;      // 皮行者（V0.17）：逐格倒下
@@ -1554,7 +1557,7 @@
       for (i = 0; i < st.ents.length; i++) {
         e = st.ents[i];
         if (!e.alive) continue;
-        if (e.x < cam.x - 48 || e.y < cam.y - 36 || e.x > cam.x + View.w + 48 || e.y > cam.y + View.h + 70) continue;      // 四周多留一點：48×48 的角色（狼之時刻、血宴君王、品牌經理）露出半個身體也要畫；下緣再多一點：品牌經理躍起時（V0.9.5）人畫在位置上面好幾十個像素
+        if (e.x < cam.x - 64 || e.y < cam.y - 36 || e.x > cam.x + View.w + 64 || e.y > cam.y + View.h + 96) continue;      // 四周多留一點：48×48 的角色（狼之時刻、血宴君王、品牌經理）露出半個身體也要畫；下緣再多一點：品牌經理躍起時（V0.9.5）人畫在位置上面好幾十個像素
         list[n++] = e;
       }
       list.length = n;
@@ -1582,7 +1585,7 @@
       // 煙霧蓋在最上面，裡面的東西看不到
       if (st.smokes && st.smokes.length) FX.drawSmoke(g, cam, st.smokes, st.smokeNow, st.peek);
       if (st.dim) FX.drawDim(g, cam, st.dim.x, st.dim.y, st.dim.sight, st.dim.k, now);         // 自己被「古老的窸窣」罩住（V0.8）：身邊以外全部暗下來
-      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.setTransform(RES, 0, 0, RES, 0, 0);
       if (PA.DevilShot) PA.DevilShot.drawScreen(g, cam, View.w, View.h, now, st.ents);      // 愛人的畫面邊緣、瞄準時的方向提示（V0.16）
     },
 

@@ -34,6 +34,7 @@
     "test:marksman": "node test/v16-marksman.js",
     "test:skinwalker": "node test/v17-skinwalker.js",
     "test:serpent": "node test/v19-serpent.js",
+    "test:body": "node test/v19-body.js",
     "test:story": "node test/v13-story.js",
     "test:story2": "node test/v13-story-days.js",
     "test:story3": "node test/v13-story-end.js",

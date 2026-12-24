@@ -717,7 +717,7 @@
     var big48 = !!(c.look && c.look.head === 'regal');  // 48×48 的君王（V0.9.4）：預覽的框一樣要放大才裝得下
     var knC = !!(c.look && c.look.knight);              // 半人馬重甲騎士（V0.9.5，俯視的 48 格、連巨錘一起畫）：框要放大才裝得下
     var cell64 = !!(tallC && c.look.head === 'veil');   // 食腐者之王（64 格、枯枝伸到格子邊上）：大的 2 倍、小的 1 倍，剛好整格都放得下
-    if (PA.Sprites.sideOn && PA.Sprites.sideOn(c.look)) [0, 6, 2, 4].forEach(function (dir, i) { add(looks, charPreview(c.id, i ? 76 : 114, i ? 8 : 0, dir)); });      // 側視圖（試做）：右、抬頭、低頭、左
+    if (PA.Sprites.standOn && PA.Sprites.standOn(c.look)) [2, 0, 6, 4].forEach(function (dir, i) { add(looks, charPreview(c.id, i ? 104 : 208, i ? 8 : 0, dir)); });      // 站立圖（試做）：正面 1:1，右、背面、左縮一半
     else [2, 0, 6, 4].forEach(function (dir, i) { add(looks, charPreview(c.id, cell64 ? (i === 0 ? 128 : 64) : i === 0 ? (tallC || big48 || knC ? 96 : 64) : (tallC ? 56 : (big48 || knC ? 48 : 32)), i === 0 ? 0 : 2, dir, knC && i ? 1 : undefined)); });
     add(info, add(h('div', 'lb-codex-head'), h('b', null, c.name), c.title ? h('span', 'lb-title', '「' + c.title + '」') : null, c.en ? h('span', 'dim', c.en) : null, c.test ? h('span', 'lb-badge', '測試用') : null));      // 稱號（V0.9.1）
     if (c.desc) add(info, h('div', 'lb-desc', c.desc));

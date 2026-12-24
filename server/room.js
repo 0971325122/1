@@ -773,7 +773,7 @@ class Room {
     if (!p.chr.allSkills.some(k => own(k) && k.kind === 'hurl')) p.thrown = false;
     if (p.hw && !own(p.hw.k)) p.hw = null;                       // 蓄力中的技能（毀滅之戟、V0.9.1 莊嚴儀式）不是這個角色的了
     // 不能穿牆的角色（V0.9.1：從食腐者之王換過來）人在牆裡面：推到最近站得下的地方
-    if (!p.eq.phase && p.alive && this.map.circleBlocked(p.x, p.y, CFG.PLAYER_R)) { const sp = this.freeSpot(p.x, p.y); p.x = sp.x; p.y = sp.y; p.hFrom = this.tick; }
+    if (!p.eq.phase && p.alive && this.map.circleBlocked(p.x, p.y, this.walkR(p))) { const sp = this.freeSpot(p.x, p.y, this.walkR(p)); p.x = sp.x; p.y = sp.y; p.hFrom = this.tick; }
     if (p.chold && cs[p.chold.slot] !== p.chold.k) p.chold = null;
     if (p.bn && cs[p.bn.slot] !== p.bn.k) p.bn = null;
     if (p.emp && !own(p.emp.k)) p.emp = null;
@@ -989,7 +989,7 @@ class Room {
     if (p.chan && p.chan.kind === 'torrent') { p.chan.want = inp[2]; p.aimD = inp[3] || 0; }      // 噴出血流中（V0.9.4）：準心只是「想轉去哪」，實際的方向由伺服器慢慢轉（tickTorrent）
     else if (!locked) { p.aim = inp[2]; p.aimD = inp[3] || 0; }     // 抓取、衝刺、滯空與落地硬直期間鎖定方向
     const m = this.modsOf(p, now);
-    this.map.stepPlayer(p, bits, m.mult, m.canSprint, p.eq);
+    this.map.stepPlayer(p, bits, m.mult, m.canSprint, this.stepEq(p));
   }
 
   updatePlayer(p, now) {
@@ -1055,7 +1055,7 @@ class Room {
 
     // --- 擊退位移（不靠輸入，每個 tick 都算）。牆壁擋得住，不會被打進牆裡 ---
     if (p.kvx !== 0 || p.kvy !== 0) {
-      const o = p.eq.phase ? map.movePhase(p.x, p.y, p.kvx * DT, p.kvy * DT, CFG.PLAYER_R) : map.moveCircle(p.x, p.y, p.kvx * DT, p.kvy * DT, CFG.PLAYER_R);   // 穿牆的角色（V0.9.1）擊退也穿牆
+      const o = p.eq.phase ? map.movePhase(p.x, p.y, p.kvx * DT, p.kvy * DT, this.walkR(p)) : map.moveCircle(p.x, p.y, p.kvx * DT, p.kvy * DT, this.walkR(p));   // 穿牆的角色（V0.9.1）擊退也穿牆
       const x0 = p.x, y0 = p.y;
       p.x = o.x; p.y = o.y;
       if (p.slam) { this.checkSlam(p, x0, y0, p.kvx, p.kvy, now); if (!p.alive) return; }      // V0.19：被踹到牆上
@@ -1315,7 +1315,7 @@ class Room {
   // ------------------------------------------------------------------ 全員——處刑！：超級跳躍到準心的圓圈，落地大範圍傷害
   // 落點：沿著瞄準方向找離準心最近、站得下一個人的位置（準心指在牆裡就往回退）
   landSpot(p, ang, dist) {
-    const map = this.map, R = CFG.PLAYER_R, ux = Math.cos(ang), uy = Math.sin(ang);
+    const map = this.map, R = this.walkR(p), ux = Math.cos(ang), uy = Math.sin(ang);
     for (let d = dist; d > 0; d -= 4) {
       const x = Math.max(R + 1, Math.min(map.PW - R - 1, p.x + ux * d)), y = Math.max(R + 1, Math.min(map.PH - R - 1, p.y + uy * d));
       if (!map.circleBlocked(x, y, R)) return { x, y };
@@ -1359,9 +1359,9 @@ class Room {
     let n = 0;
     for (const q of this.players.values()) {
       if (q === p || !q.alive || q.air || this.ally(p, q)) continue;
-      const d = Math.hypot(q.x - p.x, q.y - p.y);
+      const d = this.distTo(q, p.x, p.y);
       if (d > X.radius + CFG.PLAYER_R) continue;
-      if (!map.lineOfSight(p.x, p.y, q.x, q.y)) continue;
+      if (!this.losTo(p.x, p.y, q)) continue;
       let dmg = X.damageMax;
       if (d > X.fullRadius) dmg = X.damageMax + (X.damageMin - X.damageMax) * Math.min(1, (d - X.fullRadius) / (X.radius - X.fullRadius));
       const dir = d > 0.5 ? Math.atan2(q.y - p.y, q.x - p.x) : p.aim;
@@ -1448,11 +1448,11 @@ class Room {
       if (q.grabbedBy || now < q.invulnUntil || now < q.wuUntil || now < q.grabImmuneUntil) continue;   // 已經被別人抓住、無敵或剛被放開的人不能抓
       if (q.pin || this.aloft(q) || this.shellOf(q)) continue;                        // V0.9.4：被釘住、升空中、在血繭裡的人也抓不到
       const qp = rw ? this.posAt(q, this.tick - rw) : q;
-      const dx = qp.x - p.x, dy = qp.y - p.y, d = Math.hypot(dx, dy);
+      const qn = this.nearArc(q, p.x, p.y, p.aim, half, cfg.range + this.bodyR(q), qp), dx = qn.x - p.x, dy = qn.y - p.y, d = Math.hypot(dx, dy);
       if (d > cfg.range + this.bodyR(q)) continue;
       const dir = Math.atan2(dy, dx);
       if (d > CFG.PLAYER_R && Math.abs(angDiff(dir, p.aim)) > half) continue;
-      if (!map.lineOfSight(p.x, p.y, q.x, q.y)) continue;
+      if (!this.losTo(p.x, p.y, q)) continue;
       // 正面舉盾擋得住抓取
       const qw = WEAPONS[q.w];
       if (!through && qw.shield && q.blocking && (!qw.guards || qw.guards.indexOf('grab') >= 0) && Math.abs(angDiff(dir + Math.PI, q.aim)) <= qw.braceArc * D2R / 2) { blocked = q; continue; }
@@ -1629,7 +1629,7 @@ class Room {
         const dmg = d.chr ? cfg.damage : cfg.damageMin + (cfg.damageMax - cfg.damageMin) * d.power;
         for (const q of this.players.values()) {
           if (q === p || !q.alive || q.air || d.hit.has(q.id) || this.ally(p, q)) continue;
-          if (Math.hypot(q.x - p.x, q.y - p.y) > cfg.hitRadius || !map.lineOfSight(p.x, p.y, q.x, q.y)) continue;
+          if (this.distTo(q, p.x, p.y) > cfg.hitRadius || !this.losTo(p.x, p.y, q)) continue;
           d.hit.add(q.id); d.n++;
           if (d.chr && cfg.mounted) {                    // V0.11：騎著坐騎衝撞——強制擊飛、破防；撞上不動的目標就停在他面前
             if (this.dashRam(p, q, d, now)) { if (p.dash === d && p.alive) { this.endDash(p, 0); this.dashBlocked(p, q, d, now); } return; }
@@ -1641,8 +1641,8 @@ class Room {
         let hit = null, hd = 1e9;
         for (const q of this.players.values()) {
           if (q === p || !q.alive || q.air || this.ally(p, q)) continue;
-          const dd = Math.hypot(q.x - p.x, q.y - p.y);
-          if (dd <= cfg.hitRadius && dd < hd && map.lineOfSight(p.x, p.y, q.x, q.y)) { hd = dd; hit = q; }
+          const dd = this.distTo(q, p.x, p.y);
+          if (dd <= cfg.hitRadius && dd < hd && this.losTo(p.x, p.y, q)) { hd = dd; hit = q; }
         }
         if (hit) {
           p.dash = null;                                 // 先關掉判定：一次衝刺只會造成一次傷害
@@ -1800,8 +1800,8 @@ class Room {
       p.lockUntil = Math.max(p.lockUntil, now + CFG.ACT_LOCK);
       for (const q of this.players.values()) {
         if (q === p || !q.alive || q.air || this.ally(p, q)) continue;
-        const d = Math.hypot(q.x - p.x, q.y - p.y);
-        if (d > k.radius + CFG.PLAYER_R || !map.lineOfSight(p.x, p.y, q.x, q.y)) continue;   // 牆與掩體擋得住
+        const d = this.distTo(q, p.x, p.y);
+        if (d > k.radius + CFG.PLAYER_R || !this.losTo(p.x, p.y, q)) continue;   // 牆與掩體擋得住
         e[3]++;
         this.damage(q, p, k.damage, {
           kind: 'skill', w: charW(slot), dir: d > 0.5 ? Math.atan2(q.y - p.y, q.x - p.x) : p.aim,
@@ -1817,8 +1817,8 @@ class Room {
       if (k.recover > 0) p.lockUntil = Math.max(p.lockUntil, now + k.recover);
       for (const q of this.players.values()) {
         if (q === p || !q.alive || q.air || this.ally(p, q) || now < q.invulnUntil || now < q.wuUntil) continue;      // 無敵中、滯空中的人不受影響
-        const d = Math.hypot(q.x - p.x, q.y - p.y);
-        if (d > k.radius + CFG.PLAYER_R || (k.walls && !map.lineOfSight(p.x, p.y, q.x, q.y))) continue;
+        const d = this.distTo(q, p.x, p.y);
+        if (d > k.radius + CFG.PLAYER_R || (k.walls && !this.losTo(p.x, p.y, q))) continue;
         e[3]++;
         this.applyMute(q, p, k.duration, now);
       }
@@ -1908,7 +1908,7 @@ class Room {
   spearHits(s, own, dmg, kb) {
     for (const q of this.players.values()) {
       if (q === own || !q.alive || q.air || s.hit.has(q.id) || this.ally(own, q)) continue;
-      if (Math.hypot(q.x - s.x, q.y - s.y) > s.k.hitRadius) continue;
+      if (this.distTo(q, s.x, s.y) > s.k.hitRadius) continue;
       s.hit.add(q.id);
       this.damage(q, own, dmg, { kind: 'skill', w: s.w, dir: s.ang, kb, stun: 0, x: q.x, y: q.y, nocrit: true, fin: true });
     }
@@ -1973,8 +1973,8 @@ class Room {
     let n = 0;
     for (const q of this.players.values()) {
       if (q === own || !q.alive || q.air || this.ally(own, q)) continue;
-      const dx = q.x - s.x, dy = q.y - s.y, d = Math.hypot(dx, dy);
-      if (d > k.blastRadius + CFG.PLAYER_R || !map.lineOfSight(s.x, s.y, q.x, q.y)) continue;
+      const qn = this.closest(q, s.x, s.y), dx = qn.x - s.x, dy = qn.y - s.y, d = Math.hypot(dx, dy);
+      if (d > k.blastRadius + CFG.PLAYER_R || !this.losTo(s.x, s.y, q)) continue;
       n++;
       this.damage(q, own, Math.round(k.blastDamage * s.dm), {
         kind: 'skill', w: s.w, dir: d > 0.5 ? Math.atan2(dy, dx) : s.ang, kb: k.blastKnockback, stun: k.blastStun, x: q.x, y: q.y, nocrit: true, fin: true
@@ -2001,13 +2001,13 @@ class Room {
       if (q.alive && !q.gone && !q.air) {
         for (const f of fs) {
           if ((f.o === q.id && f.osid === q.sid) || this.allyOwner(f.o, f.osid, q)) continue;
-          const dx = q.x - f.x, dy = q.y - f.y;
+          const qn = this.closest(q, f.x, f.y), dx = qn.x - f.x, dy = qn.y - f.y;
           if (dx * dx + dy * dy <= (f.r + CFG.PLAYER_R) * (f.r + CFG.PLAYER_R)) m = Math.min(m, 1 - f.slow);
         }
         for (const f of ms) {
           if ((f.o === q.id && f.osid === q.sid) || 1 - f.slow >= m || this.allyOwner(f.o, f.osid, q)) continue;
-          const dx = q.x - f.x, dy = q.y - f.y;
-          if (dx * dx + dy * dy <= (f.r + CFG.PLAYER_R) * (f.r + CFG.PLAYER_R) && (!f.walls || this.map.lineOfSight(f.x, f.y, q.x, q.y))) m = 1 - f.slow;
+          const qn = this.closest(q, f.x, f.y), dx = qn.x - f.x, dy = qn.y - f.y;
+          if (dx * dx + dy * dy <= (f.r + CFG.PLAYER_R) * (f.r + CFG.PLAYER_R) && (!f.walls || this.losTo(f.x, f.y, q))) m = 1 - f.slow;
         }
       }
       q.chill = m;
@@ -2035,9 +2035,9 @@ class Room {
       let n = 0;
       for (const q of this.players.values()) {
         if (!q.alive || q === a || q.air || this.allyOwner(c.o, c.osid, q)) continue;              // 滯空中的人打不到
-        const dx = q.x - c.x, dy = q.y - c.y, d = Math.hypot(dx, dy);
+        const qn = this.closest(q, c.x, c.y), dx = qn.x - c.x, dy = qn.y - c.y, d = Math.hypot(dx, dy);
         if (d > c.r + CFG.PLAYER_R) continue;
-        if (k.walls && !this.map.lineOfSight(c.x, c.y, q.x, q.y)) continue;
+        if (k.walls && !this.losTo(c.x, c.y, q)) continue;
         n++;
         this.damage(q, a, q.maxHp * k.hpFrac, {
           kind: 'skill', w: c.w, dir: d > 0.5 ? Math.atan2(-dy, -dx) : 0, kb: k.pull * Math.min(1, d / Math.max(1, c.r)), stun: 0,
@@ -2064,7 +2064,7 @@ class Room {
           const own = this.byId.get(f.o), a = own && own.sid === f.osid ? own : null;
           for (const q of this.players.values()) {
             if (!q.alive || q === a || q.air || this.allyOwner(f.o, f.osid, q)) continue;
-            const dx = q.x - f.x, dy = q.y - f.y, d = Math.hypot(dx, dy);
+            const qn = this.closest(q, f.x, f.y), dx = qn.x - f.x, dy = qn.y - f.y, d = Math.hypot(dx, dy);
             if (d > f.r + CFG.PLAYER_R) continue;
             this.damage(q, a, dmg, { kind: 'skill', w: FOG_W, dir: d > 0.5 ? Math.atan2(dy, dx) : 0, kb: 0, stun: 0, x: q.x, y: q.y, nocrit: true, noflinch: true, pierce: true });
           }
@@ -2345,9 +2345,9 @@ class Room {
       if (dmg > 0) {
         for (const q of this.players.values()) {
           if (q === p || !q.alive || q.air || this.ally(p, q)) continue;                // 滯空中的人碰不到
-          const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy);
+          const qn = this.closest(q, p.x, p.y), dx = qn.x - p.x, dy = qn.y - p.y, d = Math.hypot(dx, dy);
           if (d > k.radius + CFG.PLAYER_R) continue;
-          if (k.walls && !this.map.lineOfSight(p.x, p.y, q.x, q.y)) continue;
+          if (k.walls && !this.losTo(p.x, p.y, q)) continue;
           s.n++;
           this.damage(q, p, dmg, {
             kind: 'skill', w: charW(s.slot), dir: d > 0.5 ? Math.atan2(dy, dx) : p.aim, kb: 0, stun: 0, x: q.x, y: q.y,
@@ -2391,7 +2391,7 @@ class Room {
     const r = g.k.hitRadius + CFG.PLAYER_R;
     for (const q of this.players.values()) {
       if (q === own || !q.alive || q.air || this.ally(own, q)) continue;
-      if (Math.hypot(q.x - g.x, q.y - g.y) <= r) return true;
+      if (this.distTo(q, g.x, g.y) <= r) return true;
       const sh = q.sh;
       if (sh && sh.up && Math.hypot(sh.x - g.x, sh.y - g.y) <= r) return true;
     }
@@ -2423,9 +2423,9 @@ class Room {
     let n = 0;
     for (const q of this.players.values()) {
       if (q === own || !q.alive || q.air || this.ally(own, q)) continue;
-      const dx = q.x - g.x, dy = q.y - g.y, d = Math.hypot(dx, dy);
+      const qn = this.closest(q, g.x, g.y), dx = qn.x - g.x, dy = qn.y - g.y, d = Math.hypot(dx, dy);
       if (d > k.radius + CFG.PLAYER_R) continue;
-      if (k.walls && !map.lineOfSight(g.x, g.y, q.x, q.y)) continue;
+      if (k.walls && !this.losTo(g.x, g.y, q)) continue;
       n++;
       const res = this.damage(q, own, k.damage, { kind: 'skill', w: DIFFUSE_W, dir: d > 0.5 ? Math.atan2(dy, dx) : g.ang, kb: k.knockback, stun: 0, x: q.x, y: q.y, nocrit: true, fin: true });
       if (res !== 3 && q.alive && k.bleedDps > 0 && k.bleedTime > 0) this.applyBleed(q, own, k, now);     // 無敵的人不流血
@@ -2451,9 +2451,9 @@ class Room {
           const o = this.byId.get(m.o), own = o && o.sid === m.osid ? o : null;    // 主人離開了就不算任何人的
           for (const q of this.players.values()) {
             if (!q.alive || q.air || (q.id === m.o && q.sid === m.osid) || this.allyOwner(m.o, m.osid, q)) continue;
-            const dx = q.x - m.x, dy = q.y - m.y, d = Math.hypot(dx, dy);
+            const qn = this.closest(q, m.x, m.y), dx = qn.x - m.x, dy = qn.y - m.y, d = Math.hypot(dx, dy);
             if (d > m.r + CFG.PLAYER_R) continue;
-            if (m.walls && !this.map.lineOfSight(m.x, m.y, q.x, q.y)) continue;
+            if (m.walls && !this.losTo(m.x, m.y, q)) continue;
             this.damage(q, own, dmg, {
               kind: 'skill', w: DIFFUSE_W, dir: d > 0.5 ? Math.atan2(dy, dx) : 0, kb: 0, stun: 0, x: q.x, y: q.y,
               nocrit: true, noflinch: true, pierce: true, nobonus: true, nocombo: true
@@ -2493,14 +2493,14 @@ class Room {
     for (const q of this.players.values()) {
       if (q === p || this.ally(p, q) || !q.alive || q.air || q.gone || q.grabbedBy || now < q.invulnUntil || now < q.wuUntil || now < q.grabImmuneUntil) continue;
       if (q.pin || this.aloft(q) || this.shellOf(q)) continue;                        // V0.9.4
-      const dx = q.x - p.x, dy = q.y - p.y;
+      const qn = this.nearLine(q, p.x, p.y, ux, uy, ad), dx = qn.x - p.x, dy = qn.y - p.y;
       if (Math.hypot(dx, dy) > k.range + CFG.PLAYER_R) continue;
       const along = Math.max(0, Math.min(ad, dx * ux + dy * uy));
       const sd = Math.hypot(dx - ux * along, dy - uy * along);
       if (sd > k.pick + CFG.PLAYER_R) continue;
-      const sc = sd + Math.hypot(q.x - ax, q.y - ay) * 0.25;
+      const sc = sd + this.distTo(q, ax, ay) * 0.25;
       if (sc >= bestS) continue;
-      if (!map.lineOfSight(p.x, p.y, q.x, q.y)) continue;
+      if (!this.losTo(p.x, p.y, q)) continue;
       const qw = WEAPONS[q.w];                           // 正面舉著擋得住抓取的盾（戟與盾擋不住）
       if (!(p.chr.pierce && p.chr.pierce.shield) && qw.shield && q.blocking && (!qw.guards || qw.guards.indexOf('grab') >= 0) && Math.abs(angDiff(Math.atan2(dy, dx) + Math.PI, q.aim)) <= qw.braceArc * D2R / 2) continue;
       best = q; bestS = sc;
@@ -2764,8 +2764,8 @@ class Room {
       let n = 0;
       for (const q of this.players.values()) {
         if (q === p || !q.alive || q.air || this.ally(p, q)) continue;
-        const dx = q.x - o.x, dy = q.y - o.y, d = Math.hypot(dx, dy);
-        if (d > k.radius + PR || (k.walls && !map.lineOfSight(o.x, o.y, q.x, q.y))) continue;
+        const qn = this.closest(q, o.x, o.y), dx = qn.x - o.x, dy = qn.y - o.y, d = Math.hypot(dx, dy);
+        if (d > k.radius + PR || (k.walls && !this.losTo(o.x, o.y, q))) continue;
         if (!this.lichHit(q, p, dmg1(k.damage), ctx, { dir: d > 0.5 ? Math.atan2(dy, dx) : o.ang, fin: true })) continue;
         n++;
         if (q.alive) this.applyFear(q, p, k, pw, now);
@@ -2799,7 +2799,7 @@ class Room {
     const PR = CFG.PLAYER_R, cand = [];
     for (const q of this.players.values()) {
       if (q === p || !q.alive || q.air || this.ally(p, q)) continue;
-      const d = Math.hypot(q.x - o.tx, q.y - o.ty);
+      const d = this.distTo(q, o.tx, o.ty);
       if (d <= k.radius + PR) cand.push({ q, d });
     }
     cand.sort((a, b) => a.d - b.d);
@@ -2886,10 +2886,11 @@ class Room {
           if (d > pad && Math.abs(angDiff(Math.atan2(dy, dx), z.ang)) > half) return false;
           return !k.walls || map.lineOfSight(z.x, z.y, x, y);
         };
+        const insideQ = (q) => { const o = this.nearArc(q, z.x, z.y, z.ang, half, front + PR); return inside(o.x, o.y, PR); };
         const dirOf = (q) => Math.atan2(q.y - z.y, q.x - z.x) || z.ang;
         for (const q of this.players.values()) {           // 火浪掃過：每人一次
           if (!foe(q)) continue;
-          if (!z.hit.has(q.id) && inside(q.x, q.y, PR)) { z.hit.add(q.id); this.lichHit(q, a, Math.max(1, Math.round(k.damage * pw)), ctx, { dir: dirOf(q), fin: true }); }
+          if (!z.hit.has(q.id) && insideQ(q)) { z.hit.add(q.id); this.lichHit(q, a, Math.max(1, Math.round(k.damage * pw)), ctx, { dir: dirOf(q), fin: true }); }
           const s = q.sh;
           if (s && s.up && !z.hit.has('s' + q.id) && inside(s.x, s.y, CFG.HIT_R)) { z.hit.add('s' + q.id); this.hitShade(q, a, k.damage * pw); }
         }
@@ -2899,7 +2900,7 @@ class Room {
           z.acc -= dmg;
           if (dmg > 0) for (const q of this.players.values()) {
             if (!foe(q)) continue;
-            if (inside(q.x, q.y, PR)) this.lichHit(q, a, dmg, ctx, { dir: dirOf(q), noflinch: true, nocombo: true, nobonus: true });
+            if (insideQ(q)) this.lichHit(q, a, dmg, ctx, { dir: dirOf(q), noflinch: true, nocombo: true, nobonus: true });
             const s = q.sh;
             if (s && s.up && inside(s.x, s.y, CFG.HIT_R)) this.hitShade(q, a, dmg);
           }
@@ -2909,8 +2910,8 @@ class Room {
           const front = z.r * Math.min(1, (now - z.born) / k.spread);
           for (const q of this.players.values()) {
             if (!foe(q) || z.hit.has(q.id)) continue;
-            const dx = q.x - z.x, dy = q.y - z.y, d = Math.hypot(dx, dy);
-            if (d > front + PR || (k.walls && !map.lineOfSight(z.x, z.y, q.x, q.y))) continue;
+            const qn = this.closest(q, z.x, z.y), dx = qn.x - z.x, dy = qn.y - z.y, d = Math.hypot(dx, dy);
+            if (d > front + PR || (k.walls && !this.losTo(z.x, z.y, q))) continue;
             z.hit.add(q.id);
             if (this.lichHit(q, a, Math.max(1, Math.round(k.damage * pw)), ctx, { dir: d > 0.5 ? Math.atan2(dy, dx) : 0 }) && q.alive && a) this.applyDim(q, a, k, pw, now);
           }
@@ -2930,7 +2931,7 @@ class Room {
           const dmg = Math.max(1, Math.round(k.damage * pw));
           for (const q of this.players.values()) {         // 捶下來：手掌範圍裡的人
             if (!foe(q)) continue;
-            const dx = q.x - h.x, dy = q.y - h.y, d = Math.hypot(dx, dy);
+            const qn = this.closest(q, h.x, h.y), dx = qn.x - h.x, dy = qn.y - h.y, d = Math.hypot(dx, dy);
             if (d > k.handRadius + PR) continue;
             this.lichHit(q, a, dmg, ctx, { dir: d > 0.5 ? Math.atan2(dy, dx) : 0, stun: k.stun * pw, fin: true });
           }
@@ -2944,10 +2945,10 @@ class Room {
           for (const q of this.players.values()) {
             if (!foe(q)) continue;
             const dx = q.x - z.x, dy = q.y - z.y, d = Math.hypot(dx, dy);
-            if (d > z.r + PR || (k.walls && !map.lineOfSight(z.x, z.y, q.x, q.y))) continue;
+            if (this.distTo(q, z.x, z.y) > z.r + PR || (k.walls && !this.losTo(z.x, z.y, q))) continue;
             // 往中心吸：直接推位置（被壓制的人位置由壓制他的人決定；被動「不屈」的擊退倍率照樣打折，0 = 吸不動）
-            const step = Math.min(d - 2, k.pull * pw * DT * (q.chr.resist ? q.chr.resist.knockback : 1));
-            if (step > 0.01 && !q.grabbedBy && !q.fs) { const m = map.moveCircle(q.x, q.y, -dx / d * step, -dy / d * step, PR); q.x = m.x; q.y = m.y; }
+            const step = Math.min(Math.max(0, d - 2), k.pull * pw * DT * (q.chr.resist ? q.chr.resist.knockback : 1));
+            if (step > 0.01 && !q.grabbedBy && !q.fs) { const m = map.moveCircle(q.x, q.y, -dx / d * step, -dy / d * step, this.walkR(q)); q.x = m.x; q.y = m.y; }
             if (dmg > 0) this.lichHit(q, a, dmg, ctx, { dir: d > 0.5 ? Math.atan2(-dy, -dx) : 0, noflinch: true, nocombo: true, nobonus: true });
           }
           if (dmg > 0) this.aoeShades(a || this.byId.get(ctx.o), z.x, z.y, z.r, dmg, !!k.walls);
@@ -2965,7 +2966,7 @@ class Room {
   armSpot(z, k, foe) {
     if (Math.random() < k.seek) {
       const cand = [];
-      for (const q of this.players.values()) if (foe(q) && Math.hypot(q.x - z.x, q.y - z.y) <= z.r + CFG.PLAYER_R) cand.push(q);
+      for (const q of this.players.values()) if (foe(q) && this.distTo(q, z.x, z.y) <= z.r + CFG.PLAYER_R) cand.push(q);
       if (cand.length) {
         const q = cand[Math.floor(Math.random() * cand.length)];
         return { x: q.x + (Math.random() - 0.5) * 8, y: q.y + (Math.random() - 0.5) * 8 };
@@ -2987,8 +2988,8 @@ class Room {
    * 開始蓄力莊嚴儀式的 cs 事件（階段 5）後面多兩個數字：祭壇的位置 x、y。
    */
   // 站得下一個人、離 (x, y) 最近的地方（一圈一圈往外找；人在牆裡面時用）
-  freeSpot(x, y) {
-    const map = this.map, R = CFG.PLAYER_R;
+  freeSpot(x, y, r) {
+    const map = this.map, R = r || CFG.PLAYER_R;
     if (!map.circleBlocked(x, y, R)) return { x, y };
     for (let d = 4; d <= 200; d += 4) {
       const n = Math.max(8, Math.round(d / 2));
@@ -3018,8 +3019,8 @@ class Room {
       let best = null, bd = J.range + CFG.HIT_R;
       for (const q of this.players.values()) {
         if (!q.alive || q.air || q === a || hit.has(q.id) || this.ally(a, q)) continue;
-        const dd = Math.hypot(q.x - fx, q.y - fy);
-        if (dd < bd && this.map.lineOfSight(fx, fy, q.x, q.y)) { bd = dd; best = q; }
+        const dd = this.distTo(q, fx, fy);
+        if (dd < bd && this.losTo(fx, fy, q)) { bd = dd; best = q; }
       }
       if (!best) break;
       hit.add(best.id); d *= J.falloff;
@@ -3134,8 +3135,8 @@ class Room {
         z.next += k.tick;
         for (const q of this.players.values()) {
           if (!foe(q)) continue;
-          const dx = q.x - z.x, dy = q.y - z.y, d = Math.hypot(dx, dy);
-          if (d > z.r + PR || (k.walls && !map.lineOfSight(z.x, z.y, q.x, q.y))) continue;
+          const qn = this.closest(q, z.x, z.y), dx = qn.x - z.x, dy = qn.y - z.y, d = Math.hypot(dx, dy);
+          if (d > z.r + PR || (k.walls && !this.losTo(z.x, z.y, q))) continue;
           this.damage(q, a, k.damage, { kind: 'skill', w: ctx.w, dir: d > 0.5 ? Math.atan2(dy, dx) : 0, kb: 0, stun: 0, x: q.x, y: q.y, nocrit: true, noflinch: true, nocombo: true, nobonus: true, wither: k.stacks });
         }
         this.aoeShades(a || this.byId.get(ctx.o), z.x, z.y, z.r, k.damage, !!k.walls);
@@ -3147,7 +3148,7 @@ class Room {
     const ex = [], hit = [];
     for (const q of this.players.values()) {
       if (!foe(q)) continue;
-      const dx = q.x - z.x, dy = q.y - z.y, d = Math.hypot(dx, dy);
+      const qn = this.closest(q, z.x, z.y), dx = qn.x - z.x, dy = qn.y - z.y, d = Math.hypot(dx, dy);
       if (d > z.r + PR) continue;
       const dir = d > 0.5 ? Math.atan2(dy, dx) : 0, kill = q.hp < q.maxHp * k.execute;
       const o = { kind: 'skill', w: ctx.w, dir, kb: kill ? 0 : 120, stun: 0, x: q.x, y: q.y, nocrit: true, pierce: true, nodoom: true, fin: true };
@@ -3164,7 +3165,7 @@ class Room {
   doomCut(a, v, now) {
     for (const z of this.zones) {
       if (z.kind !== ZONE.DOOM || z.ctx.o !== a.id || z.ctx.osid !== a.sid || now >= z.until - EPS) continue;
-      if (Math.hypot(v.x - z.x, v.y - z.y) > z.r + CFG.PLAYER_R) continue;
+      if (this.distTo(v, z.x, z.y) > z.r + CFG.PLAYER_R) continue;
       const k = z.ctx.k, until = Math.max(z.born + k.minDelay, z.until - k.cut);
       if (until >= z.until - EPS) continue;
       z.until = until; this.fxVer++;
@@ -3205,13 +3206,13 @@ class Room {
       if (q === p || this.ally(p, q) || !q.alive || q.air || q.gone || q.grabbedBy) continue;
       if (now < q.invulnUntil || now < q.wuUntil || now < q.grabImmuneUntil) continue;
       if (q.pin || this.aloft(q) || this.shellOf(q)) continue;                        // V0.9.4：被釘住、升空中、在血繭裡的人也抓不到
-      const dx = q.x - p.x, dy = q.y - p.y;
+      const qn = ad > 0 ? this.closest(q, cx, cy) : this.nearLine(q, p.x, p.y, ux, uy, k.range), dx = qn.x - p.x, dy = qn.y - p.y;
       if (Math.hypot(dx, dy) > k.range + PR) continue;
       let sc;
-      if (ad > 0) sc = Math.hypot(q.x - cx, q.y - cy);
+      if (ad > 0) sc = Math.hypot(qn.x - cx, qn.y - cy);
       else { const along = Math.max(0, Math.min(k.range, dx * ux + dy * uy)); sc = Math.hypot(dx - ux * along, dy - uy * along); }
       if (sc > k.pick + PR || sc >= bestS) continue;
-      if (k.walls && !map.lineOfSight(p.x, p.y, q.x, q.y)) continue;
+      if (k.walls && !this.losTo(p.x, p.y, q)) continue;
       best = q; bestS = sc;
     }
     return best;
@@ -3305,9 +3306,9 @@ class Room {
     if (T.id === 'frag') {
       for (const q of this.players.values()) {
         if (!q.alive || q.air || (q !== a && this.allyOwner(g.o, g.osid, q))) continue;                         // 滯空中的人炸不到
-        const d = Math.hypot(q.x - g.x, q.y - g.y);
+        const d = this.distTo(q, g.x, g.y);
         if (d > T.radius) continue;
-        if (!map.lineOfSight(g.x, g.y, q.x, q.y)) continue;      // 牆與掩體擋得住爆炸
+        if (!this.losTo(g.x, g.y, q)) continue;      // 牆與掩體擋得住爆炸
         let dmg = T.damageMax;
         if (d > T.fullRadius) dmg = T.damageMax + (T.damageMin - T.damageMax) * ((d - T.fullRadius) / (T.radius - T.fullRadius));
         const dir = d > 0.5 ? Math.atan2(q.y - g.y, q.x - g.x) : 0;
@@ -3317,9 +3318,9 @@ class Room {
     } else if (T.id === 'flash') {
       for (const q of this.players.values()) {
         if (!q.alive || (q !== a && this.allyOwner(g.o, g.osid, q))) continue;
-        const d = Math.hypot(q.x - g.x, q.y - g.y);
+        const d = this.distTo(q, g.x, g.y);
         if (d > T.radius) continue;
-        if (!map.lineOfSight(g.x, g.y, q.x, q.y)) continue;
+        if (!this.losTo(g.x, g.y, q)) continue;
         let dur = T.blindMax + (T.blindMin - T.blindMax) * (d / T.radius);
         const toFlash = Math.atan2(g.y - q.y, g.x - q.x);
         if (d > 4 && Math.abs(angDiff(toFlash, q.aim)) > 100 * D2R) dur *= T.backFactor;   // 背對著的人影響小很多
@@ -3358,11 +3359,11 @@ class Room {
     for (const q of this.players.values()) {
       if (q === p || !q.alive || q.air || hitSet.has(q.id) || this.ally(p, q)) continue;
       const qp = rw ? this.posAt(q, this.tick - rw) : q;
-      const dx = qp.x - p.x, dy = qp.y - p.y, d = Math.hypot(dx, dy);
+      const qn = this.nearArc(q, p.x, p.y, aim, half, range + this.bodyR(q), qp), dx = qn.x - p.x, dy = qn.y - p.y, d = Math.hypot(dx, dy);
       if (d > range + this.bodyR(q)) continue;                   // V0.9.4：身體大的角色（stats.hitR）比較容易被近戰打到
       const dir = Math.atan2(dy, dx);
       if (d > CFG.PLAYER_R && Math.abs(angDiff(dir, aim)) > half) continue;
-      if (!map.lineOfSight(p.x, p.y, qp.x, qp.y)) continue;      // 隔著牆或掩體打不到
+      if (!this.losTo(p.x, p.y, q, qp)) continue;      // 隔著牆或掩體打不到
       hitSet.add(q.id);
       onHit(q, d > 0.01 ? dir : aim);
     }
@@ -3440,7 +3441,7 @@ class Room {
           }
           if (q.air || (b.hit && b.hit.has(q.id))) continue;
           const qp = b.rw ? this.posAt(q, at) : q;
-          const t = segT(qp.x, qp.y, this.hitROf(q));
+          const t = this.sweep(q, this.hitROf(q), segT, qp);
           if (t >= 0 && t < tHit) { tHit = t; hitP = q; hitS = null; }
         }
         if (hitS) {                                            // 打在陰影上：扣陰影的血，子彈消失（貫穿的繼續飛）
@@ -4531,5 +4532,6 @@ Skin.install(Room, { EPS, r1, r2, uidOf, cdKey });
 Serpent.install(Room, { EPS, r1, r2, nextAttackAt });
 // V0.16：把 server/marksman.js 的函式加到 Room.prototype 上（魔彈射手這一類角色的瞄準、契約、三種技能）
 Hex.install(Room, { EPS, r1, r2, uidOf, cdKey, skillW, normAngle, angDiff });
+require('./body').install(Room, { angDiff });      // 不是小圓的受擊形狀（環繞世界之蛇的站立圖）
 
 module.exports = { Room, STATE, KIND };

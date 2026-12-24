@@ -28,7 +28,7 @@
   var VOID = ['#07060b', '#14121c', '#2a1a26', '#5a0c18', '#8c1220', '#e5484d'];
   // 目前畫面看得到多大的世界範圍（像素）。平常就是 CFG.VIEW_W × VIEW_H；
   // 全員——處刑！蓄力、瞄準眉心開啟時 game.js 會把它放大（視野擴大），畫面、特效、觸控都讀這裡。
-  var View = PA.View = { w: CFG.VIEW_W, h: CFG.VIEW_H, z: 1 };
+  var View = PA.View = { w: CFG.VIEW_W, h: CFG.VIEW_H, z: 1, res: 1 };      // res = 畫布的一個世界像素用幾個像素畫（平常 1；場上有站立圖的角色時 2 ~ 4，見 game.js 的 updateZoom）
   var CRIMSON = ['#ffd0d6', '#ff6b7a', '#e5484d', '#c8102e', '#8c1220', '#5a0c18'];      // 吸血鬼：血紅色，由亮到暗
   var ICE = ['#ffffff', '#dff4ff', '#9fd8ff', '#5fb0e8', '#3a78b8', '#24486e'];              // 溫迪戈：冰藍色，由亮到暗
   var FIRE = ['#ffffff', '#fff6d0', '#ffe9a0', '#ffc94a', '#ff9a2e', '#f0621e', '#c9341a', '#6b2b1f', '#3a2a2a'];

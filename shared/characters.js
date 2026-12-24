@@ -2358,7 +2358,8 @@
   CHARACTERS.push({
     id: 'serpent', name: '環繞世界之蛇', en: 'The World Serpent', test: true,
     desc: '嬌小的少女，披著過大的深藍披風。腳下的影子是一條盤繞的巨蛇——她只要抬手往下一指，環繞世界的那條尾巴就會從地底揚起。',
-    stats: { hp: 250, speed: 80 },
+    // body = 受擊形狀（server/body.js）：站著是一根直立的膠囊（腳底到頭頂），躺著是橫的；walk = 走路撞牆的半徑
+    stats: { hp: 250, speed: 80, body: { r: 9, from: 3, to: 34, half: 15, flatR: 8, walk: 7 } },
     weapons: ['stomp', 'worldtail'],                     // 1 踹、2 巨尾（數值在 shared/weapons.js）
     look: {
       head: 'serpent', tall: true,
@@ -2450,7 +2451,8 @@
         stamina: num(s.stamina, BASE_STATS.stamina, 1, 1000),
         staminaRegen: num(s.staminaRegen, BASE_STATS.staminaRegen, 0, 1000),
         staminaDrain: num(s.staminaDrain, BASE_STATS.staminaDrain, 0, 1000),
-        hitR: num(s.hitR, BASE_STATS.hitR, 2, 40)          // 受擊半徑（V0.9.4）
+        hitR: num(s.hitR, BASE_STATS.hitR, 2, 40),         // 受擊半徑（V0.9.4）
+        body: s.body || null                              // 不是小圓的受擊形狀（server/body.js）；沒寫 = 照 hitR 的圓
       },
       look: {
         head: HEADS.indexOf(l.head) >= 0 ? l.head : null,
@@ -3262,7 +3264,7 @@
   function mods(id) {
     var c = get(id), s = c.stats;
     return {
-      maxHp: s.hp, stMax: s.stamina, phase: !!c.phase,
+      maxHp: s.hp, stMax: s.stamina, phase: !!c.phase, r: s.body ? s.body.walk : 0,
       moveMult: s.speed / BASE_STATS.speed,
       drainMult: s.staminaDrain / BASE_STATS.staminaDrain,
       regenMult: s.staminaRegen / BASE_STATS.staminaRegen

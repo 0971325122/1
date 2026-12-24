@@ -138,13 +138,13 @@ function install(Room, T) {
     let best = null, bestS = 1e9;
     for (const q of this.players.values()) {
       if (!this.nailable(p, q, now)) continue;
-      const dx = q.x - p.x, dy = q.y - p.y;
+      const qn = ad > 0 ? this.closest(q, cx, cy) : this.nearLine(q, p.x, p.y, ux, uy, k.range), dx = qn.x - p.x, dy = qn.y - p.y;
       if (Math.hypot(dx, dy) > k.range + PR) continue;
       let sc;
-      if (ad > 0) sc = Math.hypot(q.x - cx, q.y - cy);
+      if (ad > 0) sc = Math.hypot(qn.x - cx, qn.y - cy);
       else { const along = Math.max(0, Math.min(k.range, dx * ux + dy * uy)); sc = Math.hypot(dx - ux * along, dy - uy * along); }
       if (sc > k.pick + PR || sc >= bestS) continue;
-      if (k.walls && !map.lineOfSight(p.x, p.y, q.x, q.y)) continue;
+      if (k.walls && !this.losTo(p.x, p.y, q)) continue;
       best = q; bestS = sc;
     }
     return best;
@@ -341,9 +341,9 @@ function install(Room, T) {
           if (sa >= d0 && sa <= r.d + PR && Math.abs(sx * r.uy - sy * r.ux) <= r.hw + CFG.HIT_R) { r.hit.add('s' + q.id); this.hitShade(q, own, r.dmg); }
         }
         if (!q.alive || q.air || r.hit.has(q.id)) continue;
-        const dx = q.x - r.x, dy = q.y - r.y, along = dx * r.ux + dy * r.uy;
+        const qn = this.nearLine(q, r.x, r.y, r.ux, r.uy, r.d), dx = qn.x - r.x, dy = qn.y - r.y, along = dx * r.ux + dy * r.uy;
         if (along < d0 || along > r.d + PR || Math.abs(dx * r.uy - dy * r.ux) > r.hw + PR) continue;
-        if (!this.map.lineOfSight(r.x, r.y, q.x, q.y)) continue;
+        if (!this.losTo(r.x, r.y, q)) continue;
         r.hit.add(q.id);
         this.damage(q, own, r.dmg, { kind: 'melee', w: r.w, dir: r.ang, kb: r.kb, stun: r.stun, x: q.x, y: q.y, nocrit: true, chase: r.tok });
       }
@@ -364,9 +364,9 @@ function install(Room, T) {
         h.next += h.every; h.left--;
         for (const q of this.players.values()) {
           if (q === own || !q.alive || q.air || this.ally(own, q)) continue;
-          const dx = q.x - h.x, dy = q.y - h.y, d = Math.hypot(dx, dy);
+          const qn = this.closest(q, h.x, h.y), dx = qn.x - h.x, dy = qn.y - h.y, d = Math.hypot(dx, dy);
           if (d > h.r + PR) continue;
-          if (h.walls && !this.map.lineOfSight(h.x, h.y, q.x, q.y)) continue;
+          if (h.walls && !this.losTo(h.x, h.y, q)) continue;
           this.damage(q, own, h.dmg, { kind: 'skill', w: h.w, dir: DOWN, kb: 0, stun: h.stun, x: q.x, y: q.y, nocrit: true, pierce: true, chase: h.tok });
         }
         this.aoeShades(own, h.x, h.y, h.r, h.dmg, false);
@@ -485,8 +485,8 @@ function install(Room, T) {
     let n = 0;
     for (const q of this.players.values()) {
       if (q === p || !q.alive || q.air || this.ally(p, q)) continue;
-      const d = Math.hypot(q.x - p.x, q.y - p.y);
-      if (d > m.radius + PR || !map.lineOfSight(p.x, p.y, q.x, q.y)) continue;
+      const d = this.distTo(q, p.x, p.y);
+      if (d > m.radius + PR || !this.losTo(p.x, p.y, q)) continue;
       let dmg = m.dmg;
       if (d > m.full) dmg = m.dmg + (m.dmgMin - m.dmg) * Math.min(1, (d - m.full) / Math.max(1, m.radius - m.full));
       n++;
@@ -559,12 +559,12 @@ function install(Room, T) {
       let hit = null;
       if (k.track) {
         const q = this.byId.get(s.target);
-        if (q && q.sid === s.tsid && this.nailable(p, q, now) && Math.hypot(q.x - p.x, q.y - p.y) <= k.range * NAIL_TRACK + PR) { hit = q; s.tx = q.x; s.ty = q.y; }
+        if (q && q.sid === s.tsid && this.nailable(p, q, now) && this.distTo(q, p.x, p.y) <= k.range * NAIL_TRACK + PR) { hit = q; s.tx = q.x; s.ty = q.y; }
       } else {
         let bd = k.nailRadius + PR;
         for (const q of this.players.values()) {
           if (!this.nailable(p, q, now)) continue;
-          const d = Math.hypot(q.x - s.tx, q.y - s.ty);
+          const d = this.distTo(q, s.tx, s.ty);
           if (d < bd) { bd = d; hit = q; }
         }
       }
@@ -586,10 +586,10 @@ function install(Room, T) {
       let n = 0;
       for (const q of this.players.values()) {
         if (!this.nailable(p, q, now)) continue;
-        const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy);
+        const qn = this.nearArc(q, p.x, p.y, s.ang, half, k.pinRange + PR), dx = qn.x - p.x, dy = qn.y - p.y, d = Math.hypot(dx, dy);
         if (d > k.pinRange + PR) continue;
         if (d > PR && Math.abs(T.angDiff(Math.atan2(dy, dx), s.ang)) > half) continue;
-        if (!map.lineOfSight(p.x, p.y, q.x, q.y)) continue;
+        if (!this.losTo(p.x, p.y, q)) continue;
         this.damage(q, p, k.pinDamage, { kind: 'skill', w: s.w, dir: DOWN, kb: 0, stun: 0, x: q.x, y: q.y, nocrit: true, pierce: true, chase: s.tok });
         if (!p.alive || p.seq !== s) return;
         if (q.alive && this.nailDown(q, p, k.pinTime, now)) n++;
@@ -622,9 +622,9 @@ function install(Room, T) {
       h.d = Math.min(h.max, h.d + h.sp * DT);
       for (const q of this.players.values()) {
         if (q === own || !q.alive || q.air || h.hit.has(q.id) || this.ally(own, q)) continue;
-        const dx = q.x - h.x, dy = q.y - h.y, d = Math.hypot(dx, dy);
+        const qn = this.closest(q, h.x, h.y), dx = qn.x - h.x, dy = qn.y - h.y, d = Math.hypot(dx, dy);
         if (d > h.d + PR) continue;
-        if (k.walls && !this.map.lineOfSight(h.x, h.y, q.x, q.y)) continue;      // 之後繞出來也不補打：圈已經過去了
+        if (k.walls && !this.losTo(h.x, h.y, q)) continue;      // 之後繞出來也不補打：圈已經過去了
         h.hit.add(q.id);
         this.lastDealt = 0;
         const res = this.damage(q, own, k.damage, { kind: 'skill', w: h.w, dir: d > 0.5 ? Math.atan2(dy, dx) : 0, kb: 0, stun: 0, x: q.x, y: q.y, nocrit: true, chase: h.tok });
@@ -658,7 +658,7 @@ function install(Room, T) {
     if (how === 2 && own && own.alive) {
       for (const q of Array.from(this.players.values())) {
         if (q === own || !q.alive || q.air || this.ally(own, q)) continue;
-        const dx = q.x - f.x, dy = q.y - f.y, d = Math.hypot(dx, dy), inside = d <= f.r + PR, marked = this.markedBy(own, q, now);
+        const qn = this.closest(q, f.x, f.y), dx = qn.x - f.x, dy = qn.y - f.y, d = Math.hypot(dx, dy), inside = d <= f.r + PR, marked = this.markedBy(own, q, now);
         if (!inside && !marked) continue;
         if (marked) { q.nmk = null; this.events.push(['nmx', q.id, own.id]); }
         n++;
@@ -690,13 +690,13 @@ function install(Room, T) {
       const inside = [];
       for (const q of this.players.values()) {
         if (q === own || !q.alive || q.air || this.ally(own, q)) continue;
-        if (Math.hypot(q.x - f.x, q.y - f.y) > f.r + PR) continue;
+        if (this.distTo(q, f.x, f.y) > f.r + PR) continue;
         inside.push(q);
         if (k.slow > 0) q.fsl = { until: now + FIELD_SLOW_HOLD, mult: 1 - k.slow };
       }
       if (due) for (const nl of due) {
         for (const q of inside) {
-          if (!q.alive || q.air || Math.hypot(q.x - nl.x, q.y - nl.y) > k.nailRadius + PR) continue;
+          if (!q.alive || q.air || this.distTo(q, nl.x, nl.y) > k.nailRadius + PR) continue;
           this.damage(q, own, k.nailDamage, { kind: 'skill', w: f.w, dir: DOWN, kb: 0, stun: 0, x: q.x, y: q.y, nocrit: true, pierce: true, chase: f.tok });
           if (!own.alive) break;
         }

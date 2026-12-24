@@ -560,6 +560,10 @@
     // 用到哪一格才算哪一格的角色圖（食腐者之王自己被凋零）：只褪那一格。f = lazySheet 的一格、n 格子邊長
     witheredFrame: function (f, n, lv) {
       var w = f.wt || (f.wt = []); if (w[lv]) return w[lv];
+      if (!f.data) {                                       // 裁過的大圖（站立圖）：像素從它自己的畫布拿
+        var W = f.img.width, H = f.img.height, c2 = mk(W, H), g2 = ctxOf(c2), im2 = f.img.getContext('2d').getImageData(0, 0, W, H); fade(im2.data, W, 64, once('vein64:' + lv, function () { return veinOf(64, lv); }), lv); g2.putImageData(im2, 0, 0);
+        return (w[lv] = c2);
+      }
       var c = mk(n, n), g = ctxOf(c), img = g.createImageData(n, n);
       img.data.set(f.data); fade(img.data, n, n, once('vein' + n + ':' + lv, function () { return veinOf(n, lv); }), lv); g.putImageData(img, 0, 0);
       return (w[lv] = c);

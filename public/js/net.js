@@ -74,6 +74,12 @@
   function nailed(row) { return !!row && PA.CHARACTERS.nailedOfBits(row[8] || 0); }
   // V0.11（杜拉罕）：騎在馬上（自己那一列的第 9 欄）移動速度乘上騎乘的倍率；被破防的期間盾舉不起來（伺服器在 me.gk 送還剩幾秒）
   function rideMove() { var ch = Net.char; return ch && ch.mount && Net.mine && PA.CHARACTERS.mountedOfBits(Net.mine[8] || 0) ? ch.mount.moveMult : 1; }
+  // 走路撞牆的半徑（eq.r）：穿著皮的時候照皮的主人（server/body.js 的 stepEq）
+  function stepEq() {
+    var w = Net.wr && Net.wr[Net.myId], eq = Net.eq, b = w && PA.CHARACTERS.at(w.ch).stats.body, r = w ? (b ? b.walk : 0) : eq.r;
+    if (r === eq.r) return eq;
+    var o = {}; for (var k in eq) o[k] = eq[k]; o.r = r; return o;
+  }
   function guardBroken() { return !!(Net.me && Net.me.gk > 0); }
   // V0.13（劇本）：按鍵過濾、能不能動、移動速度的倍率由 public/js/story.js 照伺服器給的 sy 算（和 server/story.js 的 gate、moveMult 同一套規則）
   function drama() { var D = PA.Story; return D && D.on ? D : null; }
@@ -464,7 +470,7 @@
           holdMove: holdMove(actOf(Net.mine)),
           rush: rush
         });
-        PA.MAP.stepPlayer(pred, bits, m.mult, m.canSprint, Net.eq);
+        PA.MAP.stepPlayer(pred, bits, m.mult, m.canSprint, stepEq());
       }
       pending.push({ seq: seq, bits: bits, mult: m.mult, cs: m.canSprint, alive: alive });
       if (pending.length > 60) pending.shift();
@@ -707,7 +713,7 @@
 
     // --- 自己：伺服器校正 ---
     if (mine) {
-      var alive = !!(mine[6] & FL.ALIVE), map0 = PA.MAP, eq = Net.eq;
+      var alive = !!(mine[6] & FL.ALIVE), map0 = PA.MAP, eq = stepEq();
       while (pending.length && pending[0].seq <= s.me.a) pending.shift();
       var ox = pred.x, oy = pred.y;
       pred.x = mine[1]; pred.y = mine[2]; pred.st = s.me.st; pred.ex = s.me.ex;

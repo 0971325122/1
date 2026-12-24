@@ -281,7 +281,9 @@
    * 每一格都是重新算的剪影。身體中間隔著空隙，才看得出一圈一圈。
    */
   var COIL = 12, CN = 100;
-  function coil(dir, fr) {
+  // z = 放大幾倍、sq = 上下壓扁成幾成（站立的角色圖用；不給就是原本的樣子）
+  function coil(dir, fr, z, sq) {
+    if (z) return coilBig(dir, fr, z, sq || 1);
     var a = new Uint8Array(CN * CN), c = CN / 2, th = dir * Math.PI / 4, ph = fr / COIL * 6.2832, i, j, x, y, TURN = 2.15 * 6.2832, n = 620, tongue = fr === 7 || fr === 8 || fr === 10;
     function blob(px, py, r, v) {
       var r2 = r * r; for (y = Math.max(0, Math.floor(py - r)); y <= Math.min(CN - 1, py + r); y++) for (x = Math.max(0, Math.floor(px - r)); x <= Math.min(CN - 1, px + r); x++) {
@@ -302,6 +304,19 @@
     for (j = -1; j <= 1; j += 2) { var ex = hx + cf * 1.6 - sf * j * 2.6, ey = hy + sf * 1.6 + cf * j * 2.6; if (ex > 0 && ey > 0 && ex < CN && ey < CN) a[(ey | 0) * CN + (ex | 0)] = 3; }      // 兩隻眼睛（3）
     if (tongue) for (i = 0; i < 5; i++) for (j = -1; j <= 1; j += 2) { var tw = i > 2 ? (i - 2) * 0.8 * j : 0, tx = hx + cf * (7 + i) - sf * tw, ty = hy + sf * (7 + i) + cf * tw; if (tx >= 0 && ty >= 0 && tx < CN && ty < CN) a[(ty | 0) * CN + (tx | 0)] = 2; }
     return { n: CN, a: a };
+  }
+
+  // 同一條蛇畫大一點：邊緣重新算過，不是把小圖拉大
+  function coilBig(dir, fr, z, sq) {
+    var s = coil(dir, fr), n = Math.ceil(CN * z), a = new Uint8Array(n * n), c = CN / 2, x, y, i, j;
+    for (y = 0; y < n; y++) for (x = 0; x < n; x++) {
+      var u = (x + 0.5 - n / 2) / z + c - 0.5, v = (y + 0.5 - n / 2) / z / sq + c - 0.5, x0 = Math.floor(u), y0 = Math.floor(v), fx = u - x0, fy = v - y0, on = 0, dk = 0;
+      if (x0 < 0 || y0 < 0 || x0 >= CN - 1 || y0 >= CN - 1) continue;
+      for (j = 0; j < 2; j++) for (i = 0; i < 2; i++) { var q = s.a[(y0 + j) * CN + x0 + i], w = (i ? fx : 1 - fx) * (j ? fy : 1 - fy); if (q) on += w; if (q > 1) dk += w; }
+      if (on > 0.5) a[y * n + x] = dk > 0.5 ? 2 : 1;
+    }
+    for (i = 0; i < CN * CN; i++) if (s.a[i] === 3) { x = Math.round((i % CN + 0.5 - c) * z + n / 2); y = Math.round((Math.floor(i / CN) + 0.5 - c) * z * sq + n / 2); for (j = 0; j < 4; j++) if (x + (j & 1) < n && y + (j >> 1) < n) a[(y + (j >> 1)) * n + x + (j & 1)] = 3; }
+    return { n: n, a: a };
   }
 
   /*

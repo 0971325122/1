@@ -199,25 +199,38 @@ const hold = (room, p, id) => { room.onSwitch(p, WI[id]); p.swapUntil = 0; };
     const a = cell(0, 0), b = cell(2, 0); let diff = 0; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (a[y * n + x] !== b[x * n + (n - 1 - y)]) diff++;
     assert(dup === 0 && diff < 120, '重複 ' + dup + '、轉 90 度差 ' + diff); return SA.POSES + ' 個姿勢 × 8 個方向';
   });
-  await test('側視圖（試做）：10 列 × 36 個姿勢都有東西、不碰到格子的邊、同一面每一格都不一樣；站著走路踹人都看得到臉、豎瞳和長靴；和俯視圖共用同一套姿勢編號', () => {
-    const TA = require('../public/js/serpent.js'), SA = require('../public/js/serpentside.js'), T = SA.build(SP.look), n = T.cell; let area = 0;
-    for (const k in TA.POSE) assert(SA.POSE[k] === TA.POSE[k], '姿勢編號 ' + k); assert(T.side && n === 48 && T.w === n * SA.POSES && T.h === n * SA.ROWS && SA.ROWS === 10 && SA.POSES === 36, '大小');
-    const on = (r, p, x, y) => T.solid[(r * n + y) * T.w + p * n + x], hash = (r, p) => { let h = ''; for (let y = 0; y < n; y++) h += Buffer.from(T.data.buffer, T.data.byteOffset + ((r * n + y) * T.w + p * n) * 4, n * 4).toString('latin1'); return h; };
-    for (let r = 0; r < 10; r++) { const seen = {};
+  await test('站立圖（試做）：256×256、8 個方向 × 36 個姿勢都有東西、不碰到格子的邊、同一面每一格都不一樣；正面兩隻豎瞳、側面一隻、背面看不到臉；腳踩在地上；和俯視圖共用同一套姿勢編號', () => {
+    const TA = require('../public/js/serpent.js'), SA = require('../public/js/serpentstand.js'), n = SA.CELL, cv = (d) => Buffer.from(d.buffer, d.byteOffset, d.length).toString('latin1');
+    for (const k in TA.POSE) assert(SA.POSE[k] === TA.POSE[k], '姿勢編號 ' + k); assert(n === 256 && SA.SCALE === 4 && SA.POSES === 36 && SA.DIRS === 8, '大小');
+    const front = [];
+    for (let r = 0; r < 8; r++) { const seen = {};
       for (let p = 0; p < SA.POSES; p++) {
-        area = 0; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) area += on(r, p, x, y); assert(area > 250 && area < 1400, r + '/' + p + ' 面積 ' + area);
-        for (let i = 0; i < n; i++) assert(!on(r, p, i, 0) && !on(r, p, i, n - 1) && !on(r, p, 0, i) && !on(r, p, n - 1, i), r + '/' + p + ' 碰到邊');
-        const h = hash(r, p); assert(seen[h] === undefined, r + '/' + p + ' 和 ' + seen[h] + ' 一樣'); seen[h] = p;
+        const T0 = SA.frame(SP.look, r, p), T = { data: new Uint8Array(n * n * 4), solid: new Uint8Array(n * n), info: T0.info };      // 圖是裁過的：放回 256×256 再檢查
+        for (let y = 0; y < T0.h; y++) for (let x = 0; x < T0.w; x++) { const o = ((y + T0.y) * n + x + T0.x), i = (y * T0.w + x) * 4; for (let c = 0; c < 4; c++) T.data[o * 4 + c] = T0.data[i + c]; T.solid[o] = T0.data[i + 3] ? 1 : 0; }
+        let area = 0; for (let i = 0; i < n * n; i++) area += T.solid[i] ? 1 : 0; assert(T.data.length === n * n * 4 && area > 4500 && area < 26000, r + '/' + p + ' 面積 ' + area);
+        for (let i = 0; i < n; i++) assert(!T.solid[i] && !T.solid[(n - 1) * n + i] && !T.solid[i * n] && !T.solid[i * n + n - 1], r + '/' + p + ' 碰到邊');
+        const h = cv(T.data); assert(seen[h] === undefined, r + '/' + p + ' 和 ' + seen[h] + ' 一樣'); seen[h] = p; if (r === 2) front[p] = h; if (r === 6 && !(p > SA.POSE.FALL + 1 && p < SA.POSE.HURT)) assert(h !== front[p], '背面和正面一樣 ' + p);
         if (p >= SA.POSE.FALL || p >= SA.POSE.POINT && p < SA.POSE.POINT + 2 || p === 5) continue;      // 倒下、受傷、眨眼是閉著眼的；抬手的那兩格手在臉前面
-        const I = T.info[r][p], e = I.eyes[0], px = (x, y) => { const o = ((r * n + y) * T.w + p * n + x) * 4; return [T.data[o], T.data[o + 1], T.data[o + 2]]; }; let glow = 0, slit = 0;
-        for (let y = e[1] - 2; y <= e[1] + 2; y++) for (let x = e[0] - 2; x <= e[0] + 2; x++) { const c = px(x, y); if (c[0] > 120 && c[1] > c[0] + 12 && c[1] > c[2] + 40) glow++; if (c[0] < 20 && c[1] < 30 && c[2] < 40) slit++; }
-        assert(glow >= 3 && slit >= 2, r + '/' + p + ' 看不到豎瞳：' + glow + '、' + slit); assert((e[0] - I.head[0]) * SA.SIDE[r] > 0, r + '/' + p + ' 臉朝錯邊');
-        let foot = 0; for (let x = 0; x < n; x++) foot += on(r, p, x, T.ay + SA.FOOT - 1); assert(foot >= 4, r + '/' + p + ' 腳沒踩在地上');
+        const E = T.info.eyes; assert(E.length === (r === 6 ? 0 : r === 2 ? 2 : 1), r + '/' + p + ' 眼睛 ' + E.length);
+        for (const e of E) { let glow = 0, slit = 0;
+          for (let y = e[1] - 9; y <= e[1] + 9; y++) for (let x = e[0] - 9; x <= e[0] + 9; x++) { const o = (y * n + x) * 4, a = T.data[o], b = T.data[o + 1], c = T.data[o + 2]; if (a > 110 && b > a + 12 && b > c + 40) glow++; if (a < 24 && b < 34 && c < 44) slit++; }
+          assert(glow >= 24 && slit >= 14, r + '/' + p + ' 看不到豎瞳：' + glow + '、' + slit); if (SA.SIDE[r]) assert((e[0] - T.info.head[0]) * SA.SIDE[r] > 0, r + '/' + p + ' 臉朝錯邊'); }
+        let foot = 0; for (let y = SA.AY + SA.FOOT * 4 - 8; y <= SA.AY + SA.FOOT * 4 + 6; y++) for (let x = 0; x < n; x++) foot += T.solid[y * n + x] ? 1 : 0; assert(foot >= 40, r + '/' + p + ' 腳沒踩在地上 ' + foot);
       } }
-    const eye = (r) => T.info[r][0].eyes[0][1]; assert(eye(6) < eye(0) && eye(0) < eye(2) && eye(9) < eye(4) && eye(4) < eye(8), '往上瞄要抬頭、往下瞄要低頭');
+    const q = Math.PI / 4; let d; for (let i = -8; i < 16; i++) assert(SA.turn(i * q) === ((i % 8) + 8) % 8, '方向 ' + i);
+    d = SA.turn(0.55 * q, 0); assert(d === 0 && SA.turn(0.7 * q, 0) === 1 && SA.turn(0.45 * q, 1) === 1 && SA.turn(-0.55 * q, 0) === 0 && SA.turn(-0.7 * q, 0) === 7, '在交界附近不會一直換面');
     assert(SA.pick({ t: 0, moving: true, phase: 3 }) === SA.POSE.WALK + 3 && SA.pick({ t: 0, moving: true, phase: 3, back: true }) === SA.POSE.WALK + 5, '倒退走要倒著播');
     assert(SA.pick({ t: 0, hurt: 0.05 }) === SA.POSE.HURT && SA.pick({ t: 0, hurt: 0.05, kick: { left: false, k: 0.5 } }) === SA.POSE.KICKR + 2 && SA.pick({ t: 0, hurt: 0.05, fall: 1 }) === SA.POSE.FALL + 5, '優先順序');
-    return SA.POSES + ' 個姿勢 × 10 列';
+    return SA.POSES + ' 個姿勢 × 8 個方向';
+  });
+  await test('受擊形狀和站立圖對得上：站著的臉和鞋子都在形狀裡，寬度不超過披風；躺著也包得住頭和腿', () => {
+    const SA = require('../public/js/serpentstand.js'), k = SP.stats.body, W4 = (v, a) => v / 4 - a / 4;
+    for (let r = 0; r < 8; r++) for (const p of [0, SA.POSE.WALK, SA.POSE.WALK + 4]) {
+      const T = SA.frame(SP.look, r, p), hx = W4(T.info.head[0], SA.AX), hy = W4(T.info.head[1], SA.AY), top = W4(T.y, SA.AY), bot = W4(T.y + T.h, SA.AY);
+      assert(Math.abs(hx) <= k.r && hy < -k.from && hy > -k.to - k.r, r + '/' + p + ' 頭在形狀外面 ' + [hx, hy]);
+      assert(Math.abs(top - (-k.to - k.r)) < 5 && Math.abs(bot - (k.r - k.from)) < 3, r + '/' + p + ' 上下對不上 ' + [top, bot]); assert(T.w / 4 >= k.r * 2, r + '/' + p + ' 形狀比人還寬');
+    }
+    const T = SA.frame(SP.look, 0, SA.POSE.FALL + 5), top = W4(T.y, SA.AY), bot = W4(T.y + T.h, SA.AY); assert(T.w / 4 >= (k.half + k.flatR) * 2 - 2 && top > -2 - k.flatR - 3 && bot < -2 + k.flatR + 3, '躺著 ' + [T.w / 4, top, bot]);
   });
   await test('腳下的影子是一條盤起來的蛇：12 格都不一樣、有兩隻眼睛、圈與圈之間有空隙', () => {
     const SA = require('../public/js/serpent.js');

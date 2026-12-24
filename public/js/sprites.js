@@ -908,16 +908,17 @@
    * 48×48 的高個子角色圖（V0.9.2，look.tall）：像素是 PA.Tall.build() 算好的，這裡貼到 canvas 上。
    * white = 全白的剪影（受擊閃白）；dark = 黑影的樣子（整個人塗黑、邊緣一圈紫光：衝刺的殘影、暗黑強襲的連擊）。
    */
-  // 環繞世界之蛇的側視圖（試做，public/js/serpentside.js）：設定選「側視」時用它，選「俯視」用原本的 serpent.js
-  function sideOn(look) { return !!look && look.head === 'serpent' && !!look.tall && !!PA.SerpentSide && PA.Settings.data.serpentView !== 'top'; }
+  // 環繞世界之蛇的站立圖（試做，正面／背面／側面 256×256，public/js/serpentstand.js）：設定選「站立」時用它，選「俯視」用原本的 serpent.js
+  function standOn(look) { return !!look && look.head === 'serpent' && !!look.tall && !!PA.SerpentStand && PA.Settings.data.serpentView !== 'top'; }
   function genTallSheet(look) {
-    if (look.head === 'veil' && PA.Carrion) return lazySheet(look);
+    if (look.head === 'veil' && PA.Carrion) return lazySheet(look, PA.Carrion);
+    if (standOn(look)) return lazySheet(look, PA.SerpentStand, '/js/serpentstand.js');
     var hl = look.head === 'headless' && !!PA.Rider;      // 無頭騎士（V0.11，public/js/rider.js）：同一張圖集裡有走路和騎馬兩組姿勢；黑影的邊是幽藍的
     var li = look.head === 'succubus' && !!PA.Lilim;      // 魅魔（V0.12，public/js/lilim.js）：同一張圖集裡有兩個型態的姿勢；黑影的邊是粉紅的
     var mm = look.head === 'marksman' && !!PA.Marksman;   // 魔彈射手（V0.16，public/js/marksman.js）：黑影的邊是藍的
     var sw = look.head === 'skinwalker' && !!PA.Skinwalker;      // 皮行者（V0.17，public/js/skinwalker.js）：黑影的邊是乾掉的血
     var sp = look.head === 'serpent' && !!PA.Serpent;     // 環繞世界之蛇（V0.19，public/js/serpent.js）：黑影的邊是青綠的
-    var T = (hl ? PA.Rider : (li ? PA.Lilim : (mm ? PA.Marksman : (sw ? PA.Skinwalker : (sp ? (sideOn(look) ? PA.SerpentSide : PA.Serpent) : PA.Tall))))).build(look), n = T.cell, total = T.w * T.h, i, x, y, k;
+    var T = (hl ? PA.Rider : (li ? PA.Lilim : (mm ? PA.Marksman : (sw ? PA.Skinwalker : (sp ? PA.Serpent : PA.Tall))))).build(look), n = T.cell, total = T.w * T.h, i, x, y, k;
     var sheet = mk(T.w, T.h), g = ctxOf(sheet), img = g.createImageData(T.w, T.h), d = img.data;
     var white = mk(T.w, T.h), gw = ctxOf(white), wimg = gw.createImageData(T.w, T.h), wd = wimg.data;
     var dark = mk(T.w, T.h), gd = ctxOf(dark), dimg = gd.createImageData(T.w, T.h), dd = dimg.data;
@@ -935,7 +936,7 @@
       else { dd[k] = edge ? 138 : 14; dd[k + 1] = edge ? 92 : 10; dd[k + 2] = edge ? 200 : 24; dd[k + 3] = 255; }
     }
     g.putImageData(img, 0, 0); gw.putImageData(wimg, 0, 0); gd.putImageData(dimg, 0, 0);
-    return { sheet: sheet, white: white, dark: dark, cell: n, tall: true, ax: T.ax, ay: T.ay, up: T.up || 0, ring: T.ring || 15, cig: T.cig, head: T.head, poses: T.poses, info: T.info || null, rider: hl, lilim: li, marksman: mm, skinwalker: sw, serpent: sp, side: !!T.side, float: T.float || 0 };      // lilim（V0.12）：info[方向][姿勢] = 頭、眼睛、手、尾巴尖、翼尖的位置；float = 第二型態離地漂浮抬高幾個像素
+    return { sheet: sheet, white: white, dark: dark, cell: n, tall: true, ax: T.ax, ay: T.ay, up: T.up || 0, ring: T.ring || 15, cig: T.cig, head: T.head, poses: T.poses, info: T.info || null, rider: hl, lilim: li, marksman: mm, skinwalker: sw, serpent: sp, float: T.float || 0 };      // lilim（V0.12）：info[方向][姿勢] = 頭、眼睛、手、尾巴尖、翼尖的位置；float = 第二型態離地漂浮抬高幾個像素
   }
 
   /*
@@ -1084,12 +1085,22 @@
    * 最多留 KEEP 格（一格 16 KB），太久沒用到的丟掉、畫布拿去重用。
    */
   var lazies = [];
-  function lazySheet(look) {
-    var T = PA.Carrion, n = T.CELL, PN = T.POSES, KEEP = 560, SPEND = 1.5, slot = [], count = 0, clock = 0, debt = 0, queue = [], pool = [], wc = null, wg = null, wi = null;
+  // T = 哪一套圖（PA.Carrion、PA.SerpentStand）；file = 那個檔案也能當 Web Worker：整套交給背景執行緒先算，畫面不會頓（沒有 Worker 就照舊一幀算一格）
+  function lazySheet(look, T, file) {
+    var n = T.CELL, PN = T.POSES, KEEP = file ? 8 * PN : 560, SPEND = T.SPEND || 1.5, SC = T.SCALE || 1, wk = null, fly = 0, busy = {}, slot = [], count = 0, clock = 0, debt = 0, queue = [], pool = [], wc = null, wg = null, wi = null;
     var stat = { made: 0, ms: 0, max: 0, near: 0, drop: 0 };
     function ms() { return typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now(); }
-    function make(k) {
-      var t0 = ms(), dir = Math.floor(k / PN), pose = k % PN, f = T.frame(look, dir, pose), an = T.anchors(dir, pose), c = pool.pop() || mk(n, n), g = ctxOf(c), im = g.createImageData(n, n), t;
+    function make(k, got) {
+      var t0 = ms(), dir = Math.floor(k / PN), pose = k % PN, f = got || T.frame(look, dir, pose), an, c, g, im, t;
+      if (file) {                                        // 裁過的圖（PA.SerpentStand）：x、y、w、h 和 info 都換成世界像素（SC 個圖的像素 = 1 個世界像素）；像素資料不留，省一半記憶體
+        var one = function (p) { return p && [p[0] / SC, p[1] / SC]; }, I = f.info;
+        c = mk(f.w, f.h); g = ctxOf(c); im = g.createImageData(f.w, f.h); im.data.set(f.data); g.putImageData(im, 0, 0);
+        I = { head: one(I.head), eyes: I.eyes.map(one), hands: I.hands.map(one), foot: one(I.foot) };
+        slot[k] = { img: c, x: f.x / SC, y: f.y / SC, w: f.w / SC, h: f.h / SC, head: I.head, eyes: I.eyes, info: I, dir: dir, pose: pose, used: clock }; count++; stat.bytes = (stat.bytes || 0) + f.w * f.h * 4;
+        t = ms() - t0; debt += t; stat.made++; stat.ms += t; if (t > stat.max) stat.max = t;
+        return slot[k];
+      }
+      an = T.anchors(dir, pose); c = pool.pop() || mk(n, n); g = ctxOf(c); im = g.createImageData(n, n);
       im.data.set(f.data); g.putImageData(im, 0, 0);
       if (count >= KEEP) evict();
       slot[k] = { img: c, data: f.data, solid: f.solid, tip: an.tip, eyes: an.eyes, head: an.head, lh: an.lh, rh: an.rh, dir: dir, pose: pose, used: clock }; count++;
@@ -1108,30 +1119,58 @@
       var a = act(pose), i, f; for (i = 1; i < a.n; i++) { f = slot[dir * PN + a.at + (pose - a.at + a.n - i) % a.n]; if (f) return f; }
       return slot[dir * PN + T.POSE.IDLE] || slot[dir * PN + T.POSE.MOVE] || null;
     }
+    // 背景執行緒連第一格都還沒算好（剛載入的那一小段）：先用任何一個方向站著的，再沒有就是空的一格（名字、血條、影子照畫），不要讓畫面停下來等
+    var none = null;
+    function blank() {
+      for (var d = 0; d < 8; d++) if (slot[d * PN + T.POSE.IDLE]) return slot[d * PN + T.POSE.IDLE];
+      if (!none) { var h = [T.AX / SC, T.AY / SC - 32]; none = { img: mk(1, 1), x: h[0], y: h[1], w: 1 / SC, h: 1 / SC, head: h, eyes: [], info: { head: h, eyes: [], hands: [], foot: null }, dir: 2, pose: 0 }; }
+      return none;
+    }
+    // 交給背景執行緒：一次請它算兩格，畫面正需要的插到最前面；出錯或 8 秒沒回應就改回一幀算一格
+    function pump() {
+      while (wk && fly < 2 && queue.length) { var k = queue.shift(); if (slot[k] || busy[k]) continue; busy[k] = 1; fly++; wk.postMessage({ look: look, list: [[Math.floor(k / PN), k % PN]] }); }
+      if (wk && !fly) { wk.terminate(); wk = null; }
+    }
+    function help(src) {
+      if (typeof window.Worker !== 'function') return;
+      try {
+        wk = new window.Worker(src); var got = 0, stop = function () { if (!wk) return; wk.terminate(); wk = null; fly = 0; for (var k in busy) if (!slot[k]) queue.unshift(+k); busy = {}; };
+        wk.onmessage = function (m) { var k = m.data.dir * PN + m.data.pose; got++; fly--; delete busy[k]; if (!slot[k]) { make(k, m.data.f); debt = 0; } pump(); };
+        wk.onerror = stop; setTimeout(function () { if (!got) stop(); }, 8000);
+        pump();
+      } catch (e) { wk = null; }
+    }
     var sh = {
-      cell: n, tall: true, lazy: true, ax: T.AX, ay: T.AY, up: T.UP, ring: T.RING, poses: PN, stat: stat,
+      cell: n / SC, tall: true, lazy: true, ax: T.AX / SC, ay: T.AY / SC, up: T.UP, ring: T.RING, poses: PN, stat: stat, stand: !!file, serpent: !!file,
       frame: function (dir, pose, must) {
         var k = dir * PN + pose, f = slot[k];
-        if (!f) { if (!must && debt > 0 && (f = near(dir, pose))) stat.near++; else f = make(k); }
+        if (!f) { if (!must && (debt > 0 || wk) && (f = near(dir, pose) || (file && wk ? blank() : null))) { stat.near++; if (file) { var q = queue.indexOf(k); if (q > 0) { queue.splice(q, 1); queue.unshift(k); } } } else f = make(k); }
         f.used = clock; return f;
       },
       ahead: function (dir, pose) {
-        var a = act(pose), i, k; if (queue.length > 40) return;
+        var a = act(pose), i, k; if (wk || queue.length > 40) return;
         for (i = 1; i <= 3; i++) { k = dir * PN + a.at + (pose - a.at + i) % a.n; if (!slot[k] && queue.indexOf(k) < 0) queue.unshift(k); }
       },
       tick: function () {
         clock++; debt = Math.max(0, debt - SPEND);
         while (!debt && queue.length) { var k = queue.shift(); if (!slot[k]) { make(k); break; } }
       },
+      // 裁過的圖畫到世界座標 (x, y)（玩家的位置）；img = 換成別的版本（全白、褪色），大小和那一格一樣
+      blit: function (g, f, x, y, img) {
+        g.imageSmoothingEnabled = PA.View.res !== SC; g.imageSmoothingQuality = 'high'; g.drawImage(img || f.img, x - sh.ax + f.x, y - sh.ay + f.y, f.w, f.h); g.imageSmoothingEnabled = false;
+      },
       white: function (f) {
+        if (file) { if (!wc) wc = mk(1, 1); wc.width = f.img.width; wc.height = f.img.height; wg = ctxOf(wc); wg.drawImage(f.img, 0, 0); wg.globalCompositeOperation = 'source-in'; wg.fillStyle = '#fff'; wg.fillRect(0, 0, wc.width, wc.height); return wc; }
         if (!wc) { wc = mk(n, n); wg = ctxOf(wc); wi = wg.createImageData(n, n); wi.data.fill(255); }
         for (var i = 0, d = wi.data; i < n * n; i++) d[i * 4 + 3] = f.solid[i] ? 255 : 0;
         wg.putImageData(wi, 0, 0); return wc;
       }
     };
     // 場上一出現就先排：每個方向各一格站著、移動、普攻（轉身、出手時至少有一格可以頂）
-    ['BOLT_MOVE', 'BOLT', 'MOVE', 'IDLE'].forEach(function (a) { for (var d = 0; d < 8; d++) queue.push(d * PN + T.POSE[a]); });
-    queue.reverse();
+    if (file) {                                          // 整套都排：每個方向先一格站著，再走路、踹、指，最後才是受傷和倒下
+      var A = T.ACTS, d, j; ['IDLE', 'WALK', 'KICKR', 'KICKL', 'POINT', 'HURT', 'FALL'].forEach(function (a) { for (j = 0; j < A[a].n; j++) for (d = 0; d < 8; d++) queue.push(d * PN + A[a].at + j); });
+      help(file);
+    } else { ['BOLT_MOVE', 'BOLT', 'MOVE', 'IDLE'].forEach(function (a) { for (var d = 0; d < 8; d++) queue.push(d * PN + T.POSE[a]); }); queue.reverse(); }
     lazies.push(sh);
     return sh;
   }
@@ -1658,11 +1697,16 @@
   function stillBlue(g, x, y, k) {
     [[-1, -2, 3, 3, '#5fb4ff'], [-1, -5, 2, 3, '#2f66c8'], [0, -7, 1, 3, '#5fb4ff'], [0, -1, 2, 2, '#bfe6ff'], [0, 0, 1, 1, '#f5fcff']].forEach(function (r) { g.fillStyle = r[4]; g.fillRect(x + r[0] * k, y + r[1] * k, r[2] * k, r[3] * k); });
   }
-  function sidePortrait(idx) {                          // 側視圖（試做）：取頭那一塊
-    var sh = PA.Sprites.char(0, idx), h = sh.head[0][0], c = mk(24, 24); ctxOf(c).drawImage(sh.sheet, h[0] - 12, h[1] - 10, 24, 24, 0, 0, 24, 24); return c;
+  function standPortrait(idx) {                         // 站立圖（試做）：取正面的頭那一塊，四個像素併成一個（平均），小圖示才不會破碎
+    var f = PA.Sprites.char(0, idx).frame(2, 0, true), M = 24, z = 4, W = f.img.width, H = f.img.height, X = Math.round((f.head[0] - f.x) * 4) - 48, Y = Math.round((f.head[1] - f.y) * 4) - 46, d = f.img.getContext('2d').getImageData(0, 0, W, H).data, c = mk(M, M), g = ctxOf(c), im = g.createImageData(M, M), x, y, i, k, j;
+    for (y = 0; y < M; y++) for (x = 0; x < M; x++) {
+      var s = [0, 0, 0], q = 0; for (k = 0; k < z; k++) for (i = 0; i < z; i++) { var u = X + x * z + i, v = Y + y * z + k; if (u < 0 || v < 0 || u >= W || v >= H) continue; j = (v * W + u) * 4; if (d[j + 3]) { q++; s[0] += d[j]; s[1] += d[j + 1]; s[2] += d[j + 2]; } }
+      j = (y * M + x) * 4; if (q > 7) { im.data[j] = s[0] / q; im.data[j + 1] = s[1] / q; im.data[j + 2] = s[2] / q; im.data[j + 3] = 255; }
+    }
+    g.putImageData(im, 0, 0); return c;
   }
   function charPortrait(charId) {
-    var C = PA.CHARACTERS, ch = C ? C.get(charId) : null; if (ch && sideOn(ch.look)) return portraitCache[charId + ':side'] || (portraitCache[charId + ':side'] = sidePortrait(ch.idx));
+    var C = PA.CHARACTERS, ch = C ? C.get(charId) : null; if (ch && standOn(ch.look)) return portraitCache[charId + ':stand'] || (portraitCache[charId + ':stand'] = standPortrait(ch.idx));
     if (portraitCache[charId]) return portraitCache[charId];
     var sh = PA.Sprites.char(0, ch ? ch.idx : 0), n = sh.cell || S, c, g;
     if (sh.tall) {                                       // 高個子角色（48 格）：只取中間那一塊（24×24：頭、肩膀、鼻子），整格縮進小圖示會糊掉
@@ -1715,17 +1759,17 @@
     var g = canvas.getContext('2d'), Wc = canvas.width, Hc = canvas.height, C = PA.CHARACTERS;
     var ch = C ? C.get(charId) : null, sh = PA.Sprites.char(colorIdx || 0, ch ? ch.idx : 0, lv || 0), sheet = sh.sheet, n = sh.cell || S;
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, Wc, Hc); g.imageSmoothingEnabled = false;
+    if (sh.stand) {                                      // 站立圖（試做）：zs = 一個圖的像素畫成幾個；框比人矮（角色卡）就只畫頭和肩膀
+      var df = sh.frame(dir === undefined ? 2 : dir, pose || 0, true), card = Hc < 90, zs = scale || (card ? Hc / 104 : Hc / 208), px = zs * 4;
+      g.imageSmoothingEnabled = zs !== 1; g.imageSmoothingQuality = 'high';
+      if (!card) { g.fillStyle = 'rgba(10,8,16,0.38)'; g.fillRect(Wc / 2 - 36 * zs, Hc - 13 * zs, 72 * zs, 9 * zs); }
+      g.drawImage(df.img, (card ? Wc / 2 - df.head[0] * px : Wc / 2 - sh.ax * px) + df.x * px, (card ? Hc * 0.5 - df.head[1] * px : Hc - 6 * zs - (244 * zs)) + df.y * px, df.w * px, df.h * px);
+      g.imageSmoothingEnabled = false; return;
+    }
     if (sh.lazy) {                                       // 食腐者之王（64 格）：整格都有東西（枯枝伸到邊上），照整格算倍率才不會被框切掉
       var ks = scale || Math.max(1, Math.floor(Math.min(Wc, Hc) / n)), sf = sh.frame(dir === undefined ? 2 : dir, pose || 0, true), sx = (Wc - n * ks) >> 1, sy0 = (Hc - n * ks) >> 1;
       g.fillStyle = 'rgba(10,8,16,0.3)'; g.fillRect((Wc >> 1) - 14 * ks, (Hc >> 1) + 9 * ks, 28 * ks, 6 * ks);
       g.drawImage(sf.img, 0, 0, n, n, sx, sy0, n * ks, n * ks); stillKing(g, sf, sx, sy0, ks);
-      return;
-    }
-    if (sh.side) {                                       // 側視圖（試做）：整個人 36 px 高；框太小（角色卡的 48 px）就放大 2 倍只畫頭和上半身
-      var ds = dir === undefined ? 0 : dir, ps = pose || 0, zs = scale || Math.floor((Hc + 4) / 38), bs = Math.min(n, Wc >> 1), hs = sh.head[ds][ps];
-      if (zs < 2) { g.drawImage(sheet, ps * n + Math.max(0, Math.min(n - bs, hs[0] - (bs >> 1))), ds * n + Math.max(0, hs[1] - 9), bs, Hc >> 1, 0, 0, bs * 2, (Hc >> 1) * 2); return; }
-      g.fillStyle = 'rgba(10,8,16,0.38)'; g.fillRect((Wc - 24 * zs) >> 1, Hc - 5 * zs, 24 * zs, 4 * zs);
-      g.drawImage(sheet, ps * n, ds * n, n, n, Math.round(Wc / 2 - sh.ax * zs), Hc - (n - 2) * zs, n * zs, n * zs);
       return;
     }
     if (sh.tall) {                                       // 高個子角色（48 格，俯視）：站著大約是 20×29（連鬃毛），照框的大小挑整數倍，身體正中間對著框的正中間
@@ -1901,14 +1945,14 @@
     char: function (colorIdx, chIdx, lv) {
       var C = PA.CHARACTERS, ch = C ? C.at(chIdx || 0) : null;
       if (ch && ch.look && ch.look.knight && PA.Knight) { var kk = 'k:' + (chIdx || 0); return charCache[kk] || (charCache[kk] = genKnightSheet(ch.look, knightJobs[kk])); }      // 重甲騎士（V0.9.5）
-      if (ch && ch.look && ch.look.tall && PA.Tall) { var tk = 't:' + (chIdx || 0) + (sideOn(ch.look) ? ':side' : ''); return charCache[tk] || (charCache[tk] = genTallSheet(ch.look)); }      // 高個子角色（V0.9.2）：外套顏色固定，不分玩家顏色
+      if (ch && ch.look && ch.look.tall && PA.Tall) { var tk = 't:' + (chIdx || 0) + (standOn(ch.look) ? ':stand' : ''); return charCache[tk] || (charCache[tk] = genTallSheet(ch.look)); }      // 高個子角色（V0.9.2）：外套顏色固定，不分玩家顏色
       lv = ch && ch.hunger ? Math.max(0, Math.min(ch.hunger.tiers.length, lv || 0)) : 0;
       var k = colorIdx + ':' + (chIdx || 0) + ':' + lv;
       return charCache[k] || (charCache[k] = genCharSheet(colorIdx, lookOf(chIdx), lv, lv ? C.hungerMods(ch.hunger, lv).sizeMult : 1));
     },
     corpse: function (colorIdx, chIdx) { var k = colorIdx + ':' + (chIdx || 0); return corpseCache[k] || (corpseCache[k] = genCorpse(colorIdx, lookOf(chIdx))); },
     downed: function (colorIdx, chIdx) { var k = colorIdx + ':' + (chIdx || 0); return downedCache[k] || (downedCache[k] = genDowned(colorIdx, lookOf(chIdx))); },
-    drawChar: drawChar, sideOn: sideOn,
+    drawChar: drawChar, standOn: standOn,
     // 每一幀畫面叫一次（render.js）：用到才算的角色圖（食腐者之王）排隊的那幾格，一次算一格
     tick: function () { for (var i = 0; i < lazies.length; i++) lazies[i].tick(); },
     bats: bats, wings: wings, wingsBig: wingsBig,
