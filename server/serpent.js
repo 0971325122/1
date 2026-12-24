@@ -13,7 +13,6 @@
  *   this.tails = [{ id, o, osid, x, y, ang, at, w, k }]   還沒砸下來的尾巴；at = 砸下的時間（delay + rise + fall 秒之後）
  *   updateTails()  時間到 → 圓心 k.radius × k.inner 以內 k.damage 傷害、暈眩 k.stun 秒；外圈 k.outer 傷害、往外擊飛。無視牆和掩體
  *   使用者死了照樣砸下來（擊殺算他的）；離開房間就只剩畫面，沒有傷害
- *   tailDanger(q)  給電腦對手用：站在誰的巨尾底下、往哪邊走最快離開
  * ── 巨獸鱗片（角色資料的 scales）───────────────────────────────
  *   護甲（p.armor）照原本的規則吸收，只是數值換算：scaleBase(p) 長得回來的量 = max(base, 裝備的護甲 × mult)、
  *   scaleCap(p) 撿護甲片最多撿到多少、scaleGain(p, n) 撿一片加多少。p.hurtT 最後一次受傷的時間，過 delay 秒之後每秒長回 regen
@@ -116,16 +115,6 @@ function install(Room, T) {
       }
       this.events.splice(at, 0, ['wt', t.o, 2, t.id, r1(t.x), r1(t.y), r2(t.ang), n]);
     } else this.events.push(['wt', t.o, 2, t.id, r1(t.x), r1(t.y), r2(t.ang), 0]);
-  };
-
-  P.tailDanger = function (q, now) {
-    for (const t of this.tails) {
-      const own = this.byId.get(t.o);
-      if (!own || own.sid !== t.osid || own === q || this.ally(own, q)) continue;
-      const dx = q.x - t.x, dy = q.y - t.y, d = Math.hypot(dx, dy);
-      if (d < t.k.radius + 8) return { ang: d > 1 ? Math.atan2(dy, dx) : 0, key: 't' + t.id };
-    }
-    return null;
   };
 
   // 收掉還沒砸下來的巨尾（不給 = 全部：換地圖、新的一局）

@@ -163,30 +163,27 @@ const hold = (room, p, id) => { room.onSwitch(p, WI[id]); p.swapUntil = 0; };
     run(room, sec(4)); assert(A.armor === 90, '長滿 ' + A.armor); assert(B.snap.me.arm === undefined, '別的角色沒有');
   });
 
-  group('電腦對手');
-  function duel(id, level, secs, foe) {
-    const r = mkRoom({ map: 'base' }); let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    const p = r.addPlayer({ id: 's-bot', emit() {} }, '電腦', { loadout: Loadout.normalize({ c: id }, { testChars: true }) });
-    const q = join(r, '靶'); r.debug(q, { cmd: 'char', id: foe || 't_tank19' }); r.debug(q, { cmd: 'kit', w: ['dagger'] });
-    const b = new Bots.Bot(r, p, level || 'normal', rnd), out = { tail: 0, kick: 0, hit: 0 };
-    r.debug(p, { cmd: 'tp', x: OX + 30, y: OY }); r.debug(q, { cmd: 'tp', x: OX + 200, y: OY });
-    run(r, sec(secs), (i) => {
-      b.tick(); if (q.hp < 300) q.hp = 900; q.invulnUntil = 0; p.hp = p.maxHp;
-      for (const e of q.evs) { if (e[0] === 'wt' && e[2] === 1) out.tail++; if (e[0] === 'sw' && e[2] === WI.stomp) out.kick++; if (e[0] === 'hit' && e[2] === p.id && e[3] > 0) out.hit++; } q.evs.length = 0;
-      if (i === sec(secs / 2)) r.debug(q, { cmd: 'tp', x: p.x + 20 < map.PW ? p.x + 20 : p.x, y: p.y });
-    });
-    return out;
-  }
-  await test('兩把武器都會用：遠的揮巨尾、貼身換踹，打得到人', () => { const o = duel('serpent', 'normal', 30); assert(o.tail >= 5 && o.kick >= 1 && o.hit >= 4, JSON.stringify(o)); return JSON.stringify(o); });
-  await test('會躲巨尾：站在影子裡就往外跑（困難一定躲），跑得出中心', () => {
-    const r = mkRoom({ map: 'base' }), a = join(r, 'a'), q = r.addPlayer({ id: 's-q', emit() {} }, '電腦', { loadout: Bots.ARCHETYPES[0] });
-    r.debug(a, { cmd: 'char', id: 'serpent' }); const b = new Bots.Bot(r, q, 'hard', () => 0.4);
-    r.debug(a, { cmd: 'tp', x: OX, y: OY }); r.debug(q, { cmd: 'tp', x: OX + 170, y: OY }); run(r, 1); q.invulnUntil = 0; a.invulnUntil = 1e9;
-    r.debug(a, { cmd: 'tail', x: OX + 150, y: OY }); const x0 = Math.hypot(q.x - OX - 150, q.y - OY); let d = 0;
-    run(r, sec(LAND) - 1, () => { b.tick(); d = Math.hypot(q.x - OX - 150, q.y - OY); });
-    assert(d > x0 + 40, '離中心 ' + x0.toFixed() + ' → ' + d.toFixed()); return '離中心 ' + x0.toFixed() + ' → ' + d.toFixed() + ' px';
+  group('電腦對手（使用者：「電腦對手目前不需要會用」）');
+  await test('開了測試開關，電腦也選不到她（一般的和 Boss 模式的清單都一樣）', () => {
+    const was = CH.testEnabled; CH.enableTest(true);
+    try {
+      assert(!Bots.ARCHETYPES.some((a) => a.c === 'serpent'), '配置清單裡有她');
+      for (const mode of [undefined, 'boss']) { for (let i = 0; i < 64; i++) assert(Bots.pickLoadout(Math.random, i, mode).c !== 'serpent', '照順序選到'); for (let i = 0; i < 500; i++) assert(Bots.pickLoadout(Math.random, undefined, mode).c !== 'serpent', '隨機選到'); }
+    } finally { CH.enableTest(was); }
   });
-
+  await test('電腦操作的對手照樣會被打中：巨尾中心暈眩、外圈擊飛，踹會被踢飛', () => {
+    const r = mkRoom({ map: 'base' }), a = join(r, 'a'), mk = (n) => { const q = r.addPlayer({ id: 's-' + n, emit() {} }, n, { loadout: Bots.ARCHETYPES[0] }); r.debug(q, { cmd: 'char', id: 't_tank19' }); r.debug(q, { cmd: 'kit', w: ['dagger'] }); return q; };
+    r.debug(a, { cmd: 'char', id: 'serpent' }); r.debug(a, { cmd: 'kit', w: null });
+    const q1 = mk('中心'), q2 = mk('外圈'), brains = [q1, q2].map((q) => new Bots.Bot(r, q, 'normal', () => 0.4));
+    r.debug(a, { cmd: 'tp', x: OX, y: OY }); r.debug(q1, { cmd: 'tp', x: OX + 150, y: OY }); r.debug(q2, { cmd: 'tp', x: OX + 225, y: OY }); run(r, 1); q1.hp = q2.hp = 900; q1.invulnUntil = q2.invulnUntil = 0; a.invulnUntil = 1e9;
+    r.debug(a, { cmd: 'tail', x: OX + 150, y: OY, in: 0.1 }); a.evs.length = 0; const h1 = q1.hp + q1.armor, h2 = q2.hp + q2.armor;
+    run(r, 6, () => brains.forEach((b) => b.tick()));
+    assert(h1 - q1.hp - q1.armor === 200 && h2 - q2.hp - q2.armor === 100, '傷害 ' + [h1 - q1.hp - q1.armor, h2 - q2.hp - q2.armor]);
+    assert(q1.stunUntil - r.time > 0.8 && a.evs.some((e) => e[0] === 'la' && e[1] === q2.id), '暈眩 ' + (q1.stunUntil - r.time));
+    run(r, sec(1.5)); r.debug(a, { cmd: 'tp', x: OX, y: OY, aim: 0 }); r.debug(q1, { cmd: 'tp', x: OX + 24, y: OY }); r.debug(q2, { cmd: 'tp', x: OX, y: OY + 160 }); q1.hp = 900; q1.armor = 0; q1.invulnUntil = 0; a.in.aim = 0;
+    a.in.bits = IN.FIRE; run(r, 8, () => brains.forEach((b) => b.tick())); a.in.bits = 0; const far = q1.x - OX;
+    assert(900 - q1.hp === 40 && far > 50, '踹 ' + (900 - q1.hp) + '、' + far);
+  });
 
   group('角色圖與巨尾的影格（直接載入前端的檔）');
   const same = (a, b) => a.length === b.length && Buffer.from(a.buffer, a.byteOffset, a.byteLength).equals(Buffer.from(b.buffer, b.byteOffset, b.byteLength));
