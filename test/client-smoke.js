@@ -1608,6 +1608,14 @@ function runSerpent() {
   P.dbg({ cmd: 'tp', x: w.x, y: w.y, aim: 0 }); P.dbg({ cmd: 'char', id: 'default' }, a); P.dbg({ cmd: 'tp', x: w.x + 24, y: w.y }, a); run(20, () => at(w.x + 80, w.y)); snd.length = 0;
   P.mouseDown(0); run(5, () => at(w.x + 80, w.y)); P.mouseUp(0); run(60, () => at(w.x + 80, w.y));
   check('踹：踹到人、撞上牆，聲音都有', cnt('sw', (e) => e[1] === Net.myId && e[2] === WI.stomp) >= 1 && cnt('wk') === 1 && snd.includes('stompkick') && snd.includes('wallslam') && errors.length === before, err() || JSON.stringify([cnt('wk'), snd.filter((s) => /stomp|wall/.test(s))]));
+  // ---- 別的近戰武器打中人的聲音（加「踹」的時候曾經被行中間的註解蓋掉）：一般的 melee、拳腳 punch、踹和骨爪用自己的
+  const heard = [['wendigo', null, 'melee'], ['vampire', null, 'melee'], ['wolf', null, 'punch'], ['default', 'fists', 'punch'], ['serpent', null, 'stompkick'], ['skinwalker', null, 'clawrip']].map(([id, wp, want]) => {
+    P.dbg({ cmd: 'char', id }); P.dbg({ cmd: 'kit', w: wp ? [wp] : null }); P.dbg({ cmd: 'reset' }); P.dbg({ cmd: 'tp', x: spot.x, y: spot.y, aim: 0 }); P.dbg({ cmd: 'tp', x: spot.x + 14, y: spot.y }, a); run(20, () => at(spot.x + 80, spot.y));
+    snd.length = 0; const h0 = cnt('hit', (e) => e[1] === a.id && e[2] === Net.myId); P.mouseDown(0); run(5, () => at(spot.x + 80, spot.y)); P.mouseUp(0); run(30, () => at(spot.x + 80, spot.y));
+    const got = ['melee', 'punch', 'stompkick', 'clawrip'].filter((s) => snd.includes(s)); return { id, hit: cnt('hit', (e) => e[1] === a.id && e[2] === Net.myId) > h0, ok: got.length === 1 && got[0] === want, got };
+  });
+  check('近戰打中人都有命中聲：長戟、利爪是 melee，拳腳、拳頭是 punch，踹和骨爪用自己的', heard.every((h) => h.hit && h.ok) && errors.length === before, err() || JSON.stringify(heard));
+  P.dbg({ cmd: 'char', id: 'serpent' }); P.dbg({ cmd: 'kit', w: null }); P.dbg({ cmd: 'reset' });
   // ---- 巨尾
   far(); P.dbg({ cmd: 'tp', x: spot.x, y: spot.y, aim: 0 }); run(20); tap('Digit2'); run(60, () => at(spot.x + 150, spot.y));
   const z = PA.Game.debug().view, aim = PA.Game.aimPoint();

@@ -526,7 +526,8 @@
       if (Wd.arcColor2) FX.kingSlash(hx, hy, dir, finisher);                            // 君主之刃（V0.9.4）：多一道猩紅的斬痕和金屑
       if (blunt(Wd)) FX.ring(hx, hy, 2, 10, 0.14, '#ffffff');
       if (dmg >= 40 || finisher) FX.impact(hx, hy, dir, Math.min(2, dmg / 40));          // 重擊
-      if (Wd.id === 'boneclaw') { /* 聲音在 guise.js */ } else if (LV && Wd.wallSlam) LV.onHit('stomp', hx, hy, dir, dmg, finisher, mine, id === me);      // 踹（V0.19） else if (Wd.fists || Wd.body) Audio.play('punch', hx, hy, finisher ? 2 : (av && av.swingSide > 0 ? 1 : 0)); else Audio.play('melee', hx, hy, hw);      // 空手（拳頭、V0.9.2 拳腳）
+      if (Wd.id === 'boneclaw') { /* 聲音在 guise.js */ } else if (LV && Wd.wallSlam) LV.onHit('stomp', hx, hy, dir, dmg, finisher, mine, id === me);      // 踹（V0.19）
+      else if (Wd.fists || Wd.body) Audio.play('punch', hx, hy, finisher ? 2 : (av && av.swingSide > 0 ? 1 : 0)); else Audio.play('melee', hx, hy, hw);      // 空手（拳頭、V0.9.2 拳腳）
       if (Wd.body && finisher) { FX.ring(hx, hy, 2, 16, 0.2, Wd.arcColor || '#ffffff'); Audio.play('dashhit', hx, hy, undefined, mine ? 0.6 : 0.35); }      // 踢擊：多一圈衝擊
       if (att === me) FX.shake(1.5 + dmg / 18 + (finisher ? 1.5 : 0), finisher ? 0.18 : 0.12);
       if (finisher && mine) FX.hitstop(0.05);
