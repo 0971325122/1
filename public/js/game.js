@@ -1721,11 +1721,13 @@
    * 另外不出聲的：被抱著走、在空中、衝刺技能、騎在馬上（有馬蹄聲）、喪屍和 Boss 這些 npc、劇本模式（有自己的腳步聲）。
    * 學舌（事件 'mi'）的假腳步用同一個 foot()、同一套步距和音量，所以聽起來和真的一樣。
    */
-  var STRIDE = 25, STRIDE_RUN = 32, HEAR = 300, STEP_MAX = 14, stepPool = STEP_MAX, fakes = [];
+  var STRIDE = 25, STRIDE_RUN = 32, HEAR = 300, NEAR = 170, STEP_MAX = 14, stepPool = STEP_MAX, fakes = [];
   var MUTE_ACT = {}; [ACT.AIR, ACT.LAND, ACT.BAT, ACT.POUNCE, ACT.ALOFT, ACT.VAULT, ACT.WRATH, ACT.ASSAULT, ACT.COCOON, ACT.CRUSADE].forEach(function (a) { MUTE_ACT[a] = 1; });
   function foot(x, y, run, kind, vol) {                   // kind：0 一般、1 沉重（體型大的）、2 離地漂浮（衣襬拖過去的聲音）
-    if (stepPool < 1) return;                             // 16 個人一起跑的時候：每秒最多這麼多聲
-    stepPool--;
+    // V0.17.1：聽不到的不算；上限只管遠處的（NEAR 以外）——身邊的每一步都要響，不然真人會被誤認成偽裝的皮行者
+    var far = Audio.earDist(x, y);
+    if (far >= HEAR || (far > NEAR && stepPool < 1)) return;
+    stepPool = Math.max(0, stepPool - 1);
     Audio.play('foot', x, y, kind || 0, (run ? 1.0 : 0.8) * (vol === undefined ? 1 : vol), HEAR);
   }
   function footsteps(e, v, d) {

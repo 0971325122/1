@@ -1303,6 +1303,12 @@ function runSkinwalker() {
   const quietOne = heard('foot').length; run(60, () => P.dbg({ cmd: 'tp', x: g.x + 1.2, y: g.y }, g));
   check('唯一的破綻：偽裝的那一位走過去沒有腳步聲，真的那一位有', quietOne === 0 && heard('foot').length >= 1, quietOne + '／' + heard('foot').length);
   P.dbg({ cmd: 'skin', clear: 1 }, b); run(10);
+  // V0.17.1：很多人一起走——遠到聽不見的不能占掉名額，身邊的每一步都要響（不然真人會被誤認成偽裝的）
+  const four = bots.filter((q) => q.alive).slice(0, 4), base = four.map((q, i) => [me.x + (i % 2 ? 60 : -60), me.y + (i < 2 ? 30 : -30)]); four.forEach((q, i) => P.dbg({ cmd: 'tp', x: base[i][0], y: base[i][1] }, q)); run(20); snd.length = 0;
+  run(240, (i) => { const u = i % 60, o = u < 30 ? u : 60 - u; four.forEach((q, j) => P.dbg({ cmd: 'tp', x: base[j][0] + o * 2, y: base[j][1] }, q)); });
+  const crowd = heard('foot').length; for (const q of bots) P.dbg({ cmd: 'tp', x: me.x < 500 ? 900 : 40, y: me.y }, q); run(20); snd.length = 0;
+  run(120, (i) => { const u = i % 60, o = u < 30 ? u : 60 - u; bots.forEach((q) => P.dbg({ cmd: 'tp', x: (me.x < 500 ? 900 : 40) + o * 2, y: me.y }, q)); });
+  check('四個人在身邊一起走：每一步都聽得到（不會因為每秒的上限漏掉）；聽不到的遠處不播', crowd >= 74 && heard('foot').length === 0, crowd + '／' + heard('foot').length);
   // ---- 自己倒下
   P.dbg({ cmd: 'char', id: 'default' }, b); P.dbg({ cmd: 'kit', w: ['deagle'] }, b); P.dbg({ cmd: 'hurt', dmg: 9999, by: b.id }); run(3); if (me.alive) { me.hp = 1; P.dbg({ cmd: 'dmg', n: 9999, by: b.id }); } run(120);
   const seenA = [], ga = { globalAlpha: 0.3, save() {}, restore() {}, drawImage() { seenA.push(ga.globalAlpha); } }, sheet = PA.Sprites.char(0, CH.get('skinwalker').idx);

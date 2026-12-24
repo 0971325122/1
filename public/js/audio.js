@@ -652,6 +652,7 @@
     get ready() { return !!ctx; },
     names: function () { return Object.keys(S); },
     setEar: function (x, y) { ear.x = x; ear.y = y; },
+    earDist: function (x, y) { return Math.hypot(x - ear.x, y - ear.y); },      // V0.17.1：離聽的位置多遠
     ambient: ambient, hush: hush,
     // name: 音效名稱；x, y: 世界座標（省略 = 介面音）；arg: 該音效的參數；vol: 額外音量倍率
     play: function (name, x, y, arg, vol, range) {
