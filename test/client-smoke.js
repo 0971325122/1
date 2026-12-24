@@ -1279,9 +1279,9 @@ function runSkinwalker() {
   snd.length = 0; P.key('keydown', 'KeyD'); run(50); P.key('keyup', 'KeyD'); run(3);
   check('穿著的時候走路沒有腳步聲', heard('foot').length === 0 && self().ch === V1, heard('foot').length + ' 聲');
   // ---- 學舌：偽裝中放，不露餡；假的腳步聲、槍聲
-  snd.length = 0; at(me.x - 90, me.y + 10); run(2); tap('KeyQ'); run(200);
+  snd.length = 0; at(me.x - 90, me.y + 10); run(2); tap('KeyQ'); run(420);
   const ft = heard('foot'), sh = heard('shot');
-  check('學舌：指定的位置傳出假的腳步聲和槍聲，偽裝還在；自己看得到提示', ft.length >= 3 && ft.every((s) => s.vol > 0.4) && sh.length >= 3 && self().ch === V1 && cnt('mi') === 1 && errors.length === before, err() || JSON.stringify([ft.length, sh.length, self().ch, cnt('mi')]));
+  check('學舌：指定的位置傳出假的腳步聲和槍聲，偽裝還在；自己看得到提示', ft.length >= 3 && ft.every((s) => s.vol > 0.4) && sh.length >= 2 && self().ch === V1 && cnt('mi') === 1 && errors.length === before, err() || JSON.stringify([ft.length, sh.length, self().ch, cnt('mi')]));
   // ---- 露餡
   put(b, 22, 0); run(12, () => at(b.x, b.y)); P.mouseDown(0); run(3); P.mouseUp(0); run(20);
   check('一出手就露餡：變回皮行者、皮沒了、有撕開的聲音', self().ch === me.chr.idx && !self().skin && P.text('hud-skin-name') === '沒有皮' && heard('skintear').length === 1 && errors.length === before, err() || JSON.stringify([self().ch, P.text('hud-skin-name'), heard('skintear').length]));

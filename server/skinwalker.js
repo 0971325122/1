@@ -253,11 +253,11 @@ function install(Room, T) {
     const s = map.circleBlocked(at.x, at.y, PR) ? this.freeSpot(at.x, at.y) : at;
     p.ccd[cdKey(k, slot)] = now + k.cooldown;
     p.acc.wu.charskill = (p.acc.wu.charskill || 0) + 1;
-    // 假的人往哪裡走：試八個方向，走得最遠的那一條（有牆就停在牆邊）
+    // 假的人往哪裡走：先試背對自己的方向（帶一點隨機），被牆擋住再往兩邊試，最後才是朝自己走；都走不完就挑走得最遠的那一條（停在牆邊）
     let best = { x: s.x, y: s.y, d: 0 };
-    const a0 = Math.random() * Math.PI * 2, len = k.steps * k.stepSpeed;
+    const a0 = Math.atan2(s.y - p.y, s.x - p.x) + (Math.random() - 0.5) * 1.2, flip = Math.random() < 0.5 ? 1 : -1, len = k.steps * k.stepSpeed;
     for (let i = 0; i < 8; i++) {
-      const an = a0 + i * Math.PI / 4;
+      const an = a0 + ((i + 1) >> 1) * (i & 1 ? flip : -flip) * Math.PI / 4;
       let x = s.x, y = s.y, d = 0;
       while (d < len) {
         const o = map.moveCircle(x, y, Math.cos(an) * 4, Math.sin(an) * 4, PR);

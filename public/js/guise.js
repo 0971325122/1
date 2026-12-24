@@ -274,7 +274,7 @@
       var x = e[6] === undefined ? (p ? p.x : 0) : e[6], y = e[7] === undefined ? (p ? p.y : 0) : e[7], R = e[8] || ck.radius;
       if (q) return true;
       burst('scream', x, y, R, 0.5); burst('torn', x, y, 34, 0.45); spray(x, y, 22, 150, FLESH); spray(x, y, 12, 130, SKIN);
-      if (rags.length > 6) rags.shift(); rags.push({ x: x + rnd(-6, 6), y: y + 10, t: 0, s: 1 + ((Math.random() * 3) | 0) });
+      if (rags.length > 6) rags.shift(); rags.push({ x: x + (Math.random() < 0.5 ? -1 : 1) * rnd(15, 21), y: y + rnd(6, 14), t: 0, s: 1 + ((Math.random() * 3) | 0) });
       if (A) A.play('shedscream', x, y, undefined, me ? 1 : 0.9);
       if (me) { F.shake(7, 0.4); ctx.HUD.toast(ck.name + (e[3] ? '：嚇退 ' + e[3] + ' 人' : ''), KIND_COL.shed); } else if (seen(x, y)) F.shake(3.5, 0.3);
       return true;
@@ -290,7 +290,7 @@
     if (e[0] === 'fle') {                                  // ['fle', 被嚇到的人, 幾秒, 誰]
       v.fled = true;
       if (me) { ctx.HUD.toast('恐懼：' + (Math.round(e[2] * 10) / 10) + ' 秒內不能操作', KIND_COL.shed); if (!q) { if (A) A.play('warn'); F.shake(4, 0.25); } }
-      if (p && !q) { spray(p.x, p.y - 8, 6, 60, BONE); if (seen(p.x, p.y)) F.number(p.x, p.y - 22, '恐懼', '#d9695a', 1.1); }
+      if (p && !q) { spray(p.x, p.y - 8, 6, 60, BONE); if (!me && seen(p.x, p.y)) F.number(p.x, p.y - 22, '恐懼', '#d9695a', 1.1); }
       return;
     }
     switch (ph) {

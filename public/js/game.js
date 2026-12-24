@@ -1726,7 +1726,7 @@
   function foot(x, y, run, kind, vol) {                   // kind：0 一般、1 沉重（體型大的）、2 離地漂浮（衣襬拖過去的聲音）
     if (stepPool < 1) return;                             // 16 個人一起跑的時候：每秒最多這麼多聲
     stepPool--;
-    Audio.play('foot', x, y, kind || 0, (run ? 0.62 : 0.46) * (vol === undefined ? 1 : vol), HEAR);
+    Audio.play('foot', x, y, kind || 0, (run ? 1.0 : 0.8) * (vol === undefined ? 1 : vol), HEAR);
   }
   function footsteps(e, v, d) {
     if (!d) { v.stepD = Math.max(v.stepD || 0, STRIDE * 0.55); return; }      // 停下來再走：第一步很快就踩下去
@@ -1736,7 +1736,7 @@
     var run = !!(e.fl & FL.SPRINT), len = run ? STRIDE_RUN : STRIDE;
     if (v.stepD < len) return;
     v.stepD = Math.min(len, v.stepD - len); c = charOfId(e.id);
-    foot(e.x, e.y, run, c.look.float || c.phase || (c.craving && AL && PA.Sprites.char(0, e.ch).float && PA.CHARACTERS.cravingMods(c.craving, PA.CHARACTERS.lureOf(e.lx).stage).form) ? 2 : (c.look.size > 1 || c.look.knight ? 1 : 0), e.me ? 0.45 : 1);
+    foot(e.x, e.y, run, c.look.float || c.phase || (c.craving && AL && PA.Sprites.char(0, e.ch).float && PA.CHARACTERS.cravingMods(c.craving, PA.CHARACTERS.lureOf(e.lx).stage).form) ? 2 : (c.look.size > 1 || c.look.knight ? 1 : 0), e.me ? 0.35 : 1);
   }
   // 學舌：['mi', 0, 起點 x, y, 終點 x, y, 走幾秒, 槍的武器代號, 幾槍, 每槍間隔, 停下之後隔幾秒開槍]
   function addFake(e, t) {
