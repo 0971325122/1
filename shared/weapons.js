@@ -485,7 +485,7 @@
       arcColor: '#2aa79b',
       tail: {
         min: 40, max: 320, radius: 100, inner: 0.5, damage: 200, outer: 100, stun: 1, knockback: 420, launch: 0.45,
-        delay: 0.5, rise: 0.42, fall: 0.18, point: 0.45, crack: 4,
+        delay: 0.5, rise: 0.34, fall: 0.26, point: 0.45, crack: 4,
         viewZoom: 1.3, look: 0.85              // 拿著的時候視野放大幾倍、鏡頭往準心靠多少（最遠的落點要指得到、看得到尾巴揚起來）
       }
     }

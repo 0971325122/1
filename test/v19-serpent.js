@@ -207,22 +207,30 @@ const hold = (room, p, id) => { room.onSwitch(p, WI[id]); p.swapUntil = 0; };
       let turns = 0; for (let x = 1; x < k.n; x++) if (k.a[(k.n >> 1) * k.n + x] && !k.a[(k.n >> 1) * k.n + x - 1]) turns++; assert(turns >= 3, d + '/' + f + ' 只看到 ' + turns + ' 段');
     }
   });
-  await test('巨尾：破土、揚起、砸下、沉回去每一格都是重畫的；粗度約是落點範圍的一半；影格不會被畫布切掉', () => {
+  await test('巨尾：破土、舉到落點上方、從上面砸在自己的影子上、沉回去，每一格都是重畫的；粗度約是落點範圍的一半；影格不會被畫布切掉', () => {
     const TA = require('../public/js/tailart.js'); let widest = 0;
     assert(TA.R === K.radius && TA.FAT * 2 >= K.radius * 0.85 && TA.FAT * 2 <= K.radius * 1.15, '直徑 ' + TA.FAT * 2);
     for (const d of [0, 3, 4, 7, 8, 12, 13]) {
       let prev = null;
       for (let f = 0; f < TA.F.N; f++) {
         const t = TA.tail(d, f); assert(t.data.length === t.w * t.h * 4 && t.ground.length === t.gw * t.gh * 4, '格式');
-        assert(t.x > -249 && t.y > -339 && t.x + t.w < 249 && t.y + t.h < 219, d + '/' + f + ' 碰到畫布的邊：' + [t.x, t.y, t.x + t.w, t.y + t.h]);
+        assert(t.x > TA.BOX[0] + 1 && t.y > TA.BOX[1] + 1 && t.x + t.w < TA.BOX[2] - 1 && t.y + t.h < TA.BOX[3] - 1, d + '/' + f + ' 碰到畫布的邊：' + [t.x, t.y, t.x + t.w, t.y + t.h]);
         if (prev) assert(prev.w !== t.w || prev.h !== t.h || !same(prev.data, t.data), d + '/' + f + ' 跟上一格一樣'); prev = t;
       }
     }
-    const flat = TA.tail(0, TA.F.FALL + 4), c0 = -flat.x; let top = 1e9, bot = -1e9;      // 躺平時在落點靠洞口那一邊量寬度
+    const flat = TA.tail(0, TA.F.HOLD - 1), c0 = -flat.x; let top = 1e9, bot = -1e9;      // 躺平時在落點靠洞口那一邊量寬度
     for (let y = 0; y < flat.h; y++) if (flat.data[(y * flat.w + c0 + 40) * 4 + 3]) { top = Math.min(top, y); bot = Math.max(bot, y); } widest = bot - top;
-    assert(widest > K.radius * 0.7 && widest < K.radius * 1.35, '寬 ' + widest); assert(flat.x < -70, '尾巴尖有越過中心：' + flat.x);
+    assert(widest > K.radius * 0.7 && widest < K.radius * 1.35, '寬 ' + widest); assert(flat.x < -80 && flat.x + flat.w > 240, '尾巴要蓋過整個落點、一直到洞口：' + flat.x);
+    // 從上面落下：舉到最高時整條懸在落點上方（畫面上比躺平時高很多），接著一格比一格低
+    const topAt = (f) => { const t = TA.tail(0, f), cx = Math.round(-t.x + 60); for (let y = 0; y < t.h; y++) if (t.data[(y * t.w + cx) * 4 + 3]) return t.y + y; return 999; }; let lastTop = -1e9;
+    assert(topAt(TA.F.FALL - 1) < topAt(TA.F.HOLD - 1) - 50, '舉起來不夠高：' + [topAt(TA.F.FALL - 1), topAt(TA.F.HOLD - 1)]);
+    for (let f = TA.F.FALL + 1; f < TA.F.HOLD; f++) { const y = topAt(f); assert(y >= lastTop, '第 ' + f + ' 格沒有往下'); lastTop = y; }
+    // 落點的影子：尾巴的形狀，越來越大越來越黑；砸下的那一格尾巴正好壓在影子上
+    const shade = (d, f) => { const o = TA.omen(d, f), a = []; for (let p = 0; p < o.w * o.h; p++) a.push(o.data[p * 4 + 3] > 115 && Math.hypot(p % o.w + o.x, Math.floor(p / o.w) + o.y) < 95 ? o.data[p * 4 + 3] : 0); return { o, n: a.filter(Boolean).length, max: a.reduce((m, v) => Math.max(m, v), 0), a }; };
+    for (const d of [0, 3, 8]) { let pv = null; for (let f = 0; f < TA.OMEN; f++) { const q = shade(d, f); if (pv) assert(q.n > pv.n && q.max > pv.max, '影子第 ' + f + ' 格'); pv = q; }
+      const t = TA.tail(d, TA.F.HOLD - 1); let on = 0; for (let p = 0; p < pv.a.length; p++) if (pv.a[p]) { const x = p % pv.o.w + pv.o.x - t.x, y = Math.floor(p / pv.o.w) + pv.o.y - t.y - 8; if (x >= 0 && y >= 0 && x < t.w && y < t.h && t.data[(y * t.w + x) * 4 + 3]) on++; } assert(on / pv.n > 0.85, '壓在影子上 ' + (on / pv.n).toFixed(2)); }
     let i, last = null; for (i = 0; i < 10; i++) { const c = TA.cracks(0, 0, i); if (last) assert(!same(last, c.data), '地裂 ' + i); last = c.data; }
-    for (const [fn, n] of [['omen', TA.OMEN], ['erupt', TA.ERUPT]]) for (i = 1; i < n; i++) assert(!same(TA[fn](i).data, TA[fn](i - 1).data), fn + ' ' + i);
+    for (const [fn, n] of [['erupt', TA.ERUPT]]) for (i = 1; i < n; i++) assert(!same(TA[fn](i).data, TA[fn](i - 1).data), fn + ' ' + i);
     for (i = 1; i < TA.SPLASH; i++) assert(!same(TA.splash(0, i).data, TA.splash(0, i - 1).data), 'splash ' + i);
     return '直徑 ' + TA.FAT * 2 + ' px、躺平時寬 ' + widest;
   });

@@ -4,11 +4,12 @@
  * 只算像素（不碰 canvas），瀏覽器和 Node 都能載入；畫到畫面上、存起來重複用、粒子和聲音在 public/js/leviathan.js。
  * 每一格都是把尾巴當成一條立體的管子重新擺、重新畫的（不是把同一張圖平移、縮放、淡入淡出）：
  *   尾巴躺在一個直立的平面裡，從洞口開始，每一小段照「仰角」往前接；揚起、砸下、沉回去都是改仰角和露出地面多長。
+ *   破土之後先往上竄，再整條彎到落點的正上方（高高懸著），然後從上往下砸在自己的影子上。
  *   從高處的斜上方看（高度會往畫面上方推），表面有青綠的菱形鱗片、深藍的背脊和背棘、淺色的腹甲。
  *
  * PA.TailArt.tail(方向 0 ~ 15, 第幾格)  → { x, y, w, h, data（RGBA）, gx, gy, gw, gh, ground（RGBA：地上的洞和影子） }，x / y / gx / gy 是左上角離落點多遠
  *   方向：洞在落點的哪一邊（× 22.5°，0 = 右邊，順時針）。格數見 F：RISE 破土揚起、FALL 砸下、HOLD 砸在地上（鱗片一陣波動）、SINK 沉回地底
- * PA.TailArt.omen(第幾格)           → 砸下之前落點的影子（OMEN 格，越來越大越來越黑）
+ * PA.TailArt.omen(方向, 第幾格)      → 砸下之前落點的影子（OMEN 格）：一條躺在地上的巨尾，尾巴越靠近地面、影子越大越黑；外面淡淡一圈是打得到的範圍
  * PA.TailArt.cracks(方向, 款式, 階段)   → 地裂：階段 0 ~ 3 砸下前慢慢裂開、4 砸下後的樣子、5 ~ 9 一塊一塊補平
  * PA.TailArt.splash(款式, 第幾格)      → 砸下時往外炸開的塵土和水花（SPLASH 格）
  * PA.TailArt.erupt(第幾格)          → 洞口破土時往上噴的土塊和水（ERUPT 格，中心是洞口）
@@ -19,12 +20,12 @@
   else { root.PA = root.PA || {}; root.PA.TailArt = factory(); }
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-  var R = 100, HOLE = 112;                           // 落點的半徑、洞口離落點多遠
-  var LEN = 218, FAT = 47;                           // 露出地面的長度、最粗的地方的半徑（直徑約是落點範圍的一半）
+  var R = 100, HOLE = 236;                           // 落點的半徑、洞口離落點多遠
+  var LEN = 480, FAT = 47;                           // 舉到最高時露出地面的長度（躺平時大約 360）、最粗的地方的半徑（直徑約是落點範圍的一半）
   var KZ = 0.56, VN = Math.sqrt(1 + KZ * KZ);        // 高度往畫面上方推幾成
-  var F = { RISE: 0, FALL: 8, HOLD: 13, SINK: 17, N: 27 };
-  var OMEN = 8, SPLASH = 12, ERUPT = 9, DIRS = 16;
-  var BX = 500, BY = 560, OX = 250, OY = 340;        // 共用的大畫布、落點在哪裡
+  var F = { RISE: 0, FALL: 9, HOLD: 16, SINK: 20, N: 30 };      // FALL 的最後一格（HOLD - 1）= 砸到地上的那一格
+  var OMEN = 10, SPLASH = 12, ERUPT = 9, DIRS = 16;
+  var BX = 660, BY = 780, OX = 330, OY = 480;        // 共用的大畫布、落點在哪裡
   var depth = null, buf = null, gmask = null;
 
   function hex(s) { return [parseInt(s.substr(1, 2), 16), parseInt(s.substr(3, 2), 16), parseInt(s.substr(5, 2), 16)]; }
@@ -39,25 +40,28 @@
   function init() { if (!depth) { depth = new Float32Array(BX * BY).fill(-1e9); buf = new Uint8Array(BX * BY * 3); gmask = new Uint8Array(BX * BY); } wipe(depth, -1e9, bb); wipe(gmask, 0, gb); }
 
   // ---------------------------------------------------------------- 尾巴的姿勢
-  // vis 露出地面幾成、up 揚起幾成（1 = 高高舉著）、lean 往後仰多少、wave 砸在地上之後的波動、curl 尾尖捲多少
+  // vis 露出地面幾成、up 揚起幾成（0 = 躺在地上）、arch 彎到落點上方幾成（0 = 直直往上、1 = 橫在正上方）、lag 尾尖慢多少、wave 砸在地上之後的波動、curl 尾尖往上翹多少
   function poseOf(f) {
     var i;
-    if (f < F.FALL) { i = f; return { vis: [0.17, 0.36, 0.56, 0.75, 0.9, 0.98, 1, 1][i], up: 1, lean: [0, 0.02, 0.04, 0.06, 0.1, 0.16, 0.24, 0.3][i], curl: [0.2, 0.5, 0.9, 1.2, 1.3, 1.1, 0.7, 0.3][i], lag: 0, wave: 0, hole: [0.45, 0.72, 0.9, 1, 1, 1, 1, 1][i] }; }
-    if (f < F.HOLD) { i = f - F.FALL; return { vis: 1, up: [0.9, 0.66, 0.36, 0.12, 0][i], lean: [0.3, 0.1, 0, 0, 0][i], curl: [-0.6, -1.1, -1, -0.4, 0][i], lag: [0.5, 0.7, 0.6, 0.3, 0][i], wave: 0, hole: 1 }; }
-    if (f < F.SINK) { i = f - F.HOLD; return { vis: 1, up: 0, lean: 0, curl: 0, lag: 0, wave: [1, 2.1, 3.2, 4.3][i], hole: 1 }; }
-    i = f - F.SINK; return { vis: [0.97, 0.9, 0.81, 0.71, 0.6, 0.48, 0.36, 0.24, 0.13, 0.04][i], up: [0.02, 0.05, 0.09, 0.14, 0.2, 0.28, 0.38, 0.5, 0.65, 0.8][i], lean: 0, curl: [0, 0.1, 0.2, 0.3, 0.45, 0.6, 0.7, 0.8, 0.8, 0.8][i], lag: 0, wave: 0, hole: [1, 1, 1, 1, 0.98, 0.94, 0.88, 0.78, 0.6, 0.36][i] };
+    if (f < F.FALL) { i = f; return { vis: [0.1, 0.2, 0.32, 0.45, 0.59, 0.73, 0.86, 0.95, 1][i], up: 1, arch: [0, 0, 0.05, 0.16, 0.36, 0.6, 0.82, 0.96, 1][i], curl: [0, 0.1, 0.2, 0.35, 0.5, 0.6, 0.55, 0.45, 0.35][i], lag: 0, wave: 0, hole: [0.45, 0.72, 0.9, 1, 1, 1, 1, 1, 1][i] }; }
+    if (f < F.HOLD) { i = f - F.FALL; return { vis: VIS[i], up: [0.93, 0.82, 0.68, 0.5, 0.3, 0.11, 0][i], arch: 1, curl: [0.4, 0.55, 0.7, 0.75, 0.6, 0.3, 0][i], lag: [0, 0.04, 0.08, 0.12, 0.12, 0.06, 0][i], wave: 0, hole: 1 }; }
+    if (f < F.SINK) { i = f - F.HOLD; return { vis: LIE, up: 0, arch: 0, curl: 0, lag: 0, wave: [1.4, 2.5, 3.6, 4.7][i], hole: 1 }; }
+    i = f - F.SINK; return { vis: LIE * [0.97, 0.9, 0.81, 0.71, 0.6, 0.48, 0.36, 0.24, 0.13, 0.04][i], up: [0.02, 0.04, 0.07, 0.11, 0.17, 0.25, 0.36, 0.5, 0.65, 0.8][i], arch: 0, curl: [0, 0.1, 0.2, 0.3, 0.45, 0.6, 0.7, 0.8, 0.8, 0.8][i], lag: 0, wave: 0, hole: [1, 1, 1, 1, 0.98, 0.94, 0.88, 0.78, 0.6, 0.36][i] };
   }
+  // 砸下的每一格露出地面幾成：一邊往下落、一邊縮回洞裡一點，尾尖就會一直停在落點的正上方，不會往前伸
+  var LIE = 0.75, VIS = [0.97, 0.96, 0.891, 0.805, 0.759, 0.752, LIE];
   // 身體在 s（0 = 洞口那一頭、1 = 尾尖）的半徑
-  function fat(s) { return s < 0.44 ? FAT - s * 6 : (FAT - 2.64) * Math.pow(Math.max(0, 1 - (s - 0.44) / 0.565), 0.9) + 1.2; }
+  function fat(s) { return s < 0.655 ? FAT - s * 3 : (FAT - 3.2) * Math.pow(Math.max(0, 1 - Math.pow((s - 0.655) / 0.346, 1.55)), 0.85) + 1.2; }
 
   // 中心線：一串 { q 離洞口多遠（往落點那邊）, z 高度, a 仰角, s, r }
   function spine(P) {
     var out = [], ds = 0.5, s0 = 1 - P.vis, q = 0, z = -6, end = LEN * P.vis, pa = null;
     for (var u = 0; u <= end; u += ds) {
       var s = s0 + u / LEN, k = u / LEN, r = fat(s);
-      var flat = k < 0.2 ? 1.25 * (1 - k / 0.2) : (k < 0.46 ? -0.2 * Math.sin((k - 0.2) / 0.26 * 3.1416) : 0);
-      var raised = 1.5 + P.lean * (0.5 + k) + P.curl * Math.max(0, k - 0.35) * 1.5 + Math.sin(k * 5) * 0.12;
-      var up = P.lag ? ease(P.up + (k - 0.45) * P.lag) : P.up, a = flat + (raised - flat) * up;
+      var kl = u / 360, flat = kl < 0.165 ? 1.3 * (1 - kl / 0.165) : (kl < 0.38 ? -0.36 * Math.sin((kl - 0.165) / 0.215 * 3.1416) : 0);
+      var raised = 1.5 + Math.sin(k * 5) * 0.1, over = 1.52 - 1.52 * ease((u - 70) / 175) + P.curl * Math.max(0, k - 0.66) * 1.5;
+      raised += (over - raised) * P.arch; if (!P.arch) raised += P.curl * Math.max(0, k - 0.35) * 1.5;
+      var up = P.lag ? ease(P.up + (k - 0.45) * P.lag) : P.up, a = flat + (raised - flat) * up; if (a > 1.52 && P.arch > 0.9) a = 1.52;
       if (P.lag && k > 0.5) a -= (k - 0.5) * P.lag * 0.5;
       q += Math.cos(a) * ds; z += Math.sin(a) * ds;
       var bend = pa === null ? 0 : Math.abs(a - pa) / ds; pa = a; ds = 0.95 / (1 + r * bend);      // 彎得越厲害、切得越細，外側才不會有縫
@@ -92,7 +96,7 @@
   function drawTail(P, dx, dy, seed) {
     var pts = spine(P), sx = -dy, sy = dx, i, j, hx = -dx * HOLE, hy = -dy * HOLE, vy = KZ / VN, vz = 1 / VN;
     for (i = 0; i < pts.length; i++) {
-      var p = pts[i], ca = Math.cos(p.a), sa = Math.sin(p.a), big = 1 + Math.max(0, p.z) / 620, r = p.r * big;
+      var p = pts[i], ca = Math.cos(p.a), sa = Math.sin(p.a), big = 1 + Math.max(0, p.z) / 400, r = p.r * big;
       var X = hx + dx * p.q, Y = hy + dy * p.q, Z = p.z, tx = dx * ca, ty = dy * ca, tz = sa, nx = -dx * sa, ny = -dy * sa, nz = ca;      // T 往尾尖、N 背脊那一邊
       if (Z + r < 0) continue;
       var vt = vy * ty + vz * tz, ax = -vt * tx, ay = vy - vt * ty, az = vz - vt * tz, al = Math.sqrt(ax * ax + ay * ay + az * az);                    // A：朝向鏡頭的那一面
@@ -134,8 +138,8 @@
           }
         }
       }
-      // 影子（光從左上來，影子往右下偏）
-      if (i % 9 === 0 && Z > -r) shadowDisc(X + Math.max(0, Z) * 0.3, Y + Math.max(0, Z) * 0.16, r * (Z < 0 ? Math.max(0.2, 1 + Z / r) : 1));
+      // 影子：只畫靠近地面的那一段（懸在空中的影子就是落點的影子，另外由 omen 畫）
+      if (i % 9 === 0 && Z > -r && Z < 60) shadowDisc(X + Math.max(0, Z) * 0.3, Y + Math.max(0, Z) * 0.16, r * (Z < 0 ? Math.max(0.2, 1 + Z / r) : 1));
     }
     // 洞口一圈翻起來的土塊
     if (P.hole > 0.1) for (i = 0; i < 26; i++) {
@@ -190,25 +194,33 @@
   Sq.prototype.blob = function (x, y, r, c, a) { for (var j = Math.ceil(-r); j <= r; j++) for (var i = Math.ceil(-r); i <= r; i++) if (i * i + j * j <= r * r + 0.3) this.set(x + i, y + j, c, a); };
   Sq.prototype.out = function () { return { x: -this.n / 2, y: -this.n / 2, w: this.n, h: this.n, data: this.d }; };
 
-  // 砸下之前的影子：從一小塊慢慢張開到整個範圍，邊緣是一節一節的蛇腹形；中心一半的範圍更黑
-  function omen(f) {
-    var S = new Sq(212), k = (f + 1) / OMEN, r = 26 + (R - 26) * ease(k * 1.15), x, y, c = [4, 9, 22];
-    for (y = -104; y < 104; y++) for (x = -104; x < 104; x++) {
-      var d = Math.sqrt(x * x + y * y), a = Math.atan2(y, x), e = r + Math.sin(a * 11 + f * 0.8) * 2.4 * (1 - k) + (hash(Math.floor((a + 3.2) * 9), f, 3) - 0.5) * 4 * (1 - k);
-      if (d > e) continue;
-      var edge = d > e - 5, inn = d < r * 0.5;
-      if (edge && (x + y + f & 1)) continue;
-      S.set(x, y, c, inn ? 92 + 70 * k : 58 + 46 * k);
+  // 砸下之前的影子：一條躺在落點上的巨尾。剛開始尾巴還高，影子小、邊緣散；越接近砸下越大、越黑、邊緣越清楚。
+  // 外面淡淡的一圈 = 打得到的範圍，從中心張開
+  function omen(dir, f) {
+    var S = new Sq(420), k = (f + 1) / OMEN, th = dir / DIRS * 6.2832, ct = Math.cos(th), st = Math.sin(th), rr = 34 + (R - 34) * ease(k * 1.7), x, y, c = [4, 8, 20];
+    var P = spine(poseOf(F.HOLD - 1)), len = P[P.length - 1].q, wide = 0.5 + 0.5 * k, soft = 15 * (1 - k) + 1.5, prof = [], i, from = HOLE - 118 * ease(0.35 + k * 0.65) - 18;
+    for (i = 0; i < P.length; i++) prof[Math.max(0, Math.round(P[i].q))] = P[i].r;
+    for (i = 1; i < prof.length; i++) if (prof[i] === undefined) prof[i] = prof[i - 1];
+    for (y = -209; y < 209; y++) for (x = -209; x < 209; x++) {
+      var d = Math.sqrt(x * x + y * y), q = HOLE - (x * ct + y * st), v = Math.abs(-x * st + y * ct), al = 0;
+      if (d < rr) { al = 44 + 30 * k; if (d > rr - 3) al = (Math.floor(Math.atan2(y, x) * 14) & 1) ? 150 : 90; }
+      if (q > from && q < len + 2) {
+        // 頭尾兩端收圓；邊緣用網點散開
+        var w = (prof[Math.max(0, Math.min(prof.length - 1, Math.round(q)))] || 1) * wide, e = w - v; if (q < from + 40) e = Math.min(e, w - Math.sqrt(v * v + (from + 40 - q) * (from + 40 - q)));
+        if (e > soft || (e > 0 && e / soft > BAYER[(y & 3) * 4 + (x & 3)])) al = 158 + 76 * k;
+      }
+      if (al) S.set(x, y, c, al);
     }
     return S.out();
   }
+  var BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(function (v) { return (v + 0.5) / 16; });
 
   // 地裂：以落點為中心往外裂的主縫和岔縫，加上一條尾巴砸出來的凹痕（最粗的一道）
   function cracks(dir, v, stage) {
-    var S = new Sq(236), th = dir / DIRS * 6.2832, grow = stage < 4 ? [0.22, 0.4, 0.58, 0.74][stage] : 1, gone = stage > 4 ? (stage - 4) / 6 : 0, seed = v * 97 + 11, i, j;
+    var S = new Sq(320), th = dir / DIRS * 6.2832, grow = stage < 4 ? [0.22, 0.4, 0.58, 0.74][stage] : 1, gone = stage > 4 ? (stage - 4) / 6 : 0, seed = v * 97 + 11, i, j;
     var dark = [14, 14, 22], lip = [150, 138, 118], wet = [42, 150, 140];
-    if (stage >= 4) for (i = -92; i < 104; i++) {       // 尾巴壓出來的淺溝，印著一排排鱗片
-      var hw = FAT * 0.82 * Math.min(1, (i + 96) / 60);
+    if (stage >= 4) for (i = -106; i < 124; i++) {      // 尾巴壓出來的淺溝，印著一排排鱗片
+      var hw = FAT * 0.84 * Math.pow(Math.min(1, (i + 108) / 96), 0.78) * Math.min(1, (128 - i) / 24);
       for (j = -Math.floor(hw); j <= hw; j++) {
         var row = Math.floor(i / 9), fu = i / 9 - row, fv = Math.abs(((j / 11 + (row & 1) * 0.5) % 1 + 1) % 1 - 0.5) * 2, X = Math.cos(th) * i - Math.sin(th) * j, Y = Math.sin(th) * i + Math.cos(th) * j;
         if (Math.abs(j) > hw - 2) S.set(X, Y, dark, 150); else S.set(X, Y, dark, fu < 0.2 + fv * 0.3 ? 120 : 58);
@@ -227,7 +239,7 @@
     for (i = 0; i < n; i++) { var a0 = i / n * 6.2832 + hash(i, 1, seed) * 0.4, L = (58 + hash(i, 2, seed) * 52) * grow; crack(Math.cos(a0) * 4, Math.sin(a0) * 4, a0, L, (1.9 + hash(i, 3, seed) * 2.6) * (0.5 + grow * 0.5), 0); }
     if (stage >= 4) for (i = 0; i < 40; i++) { var ra = hash(i, 7, seed) * 6.2832, rd = 24 + hash(i, 8, seed) * 82, rr = 1 + hash(i, 9, seed) * 2.2; S.blob(Math.cos(ra) * rd + 1, Math.sin(ra) * rd + 1.4, rr, dark, 150); S.blob(Math.cos(ra) * rd, Math.sin(ra) * rd, rr, DIRT[3], 255); S.set(Math.cos(ra) * rd - rr * 0.4, Math.sin(ra) * rd - rr * 0.5, DIRT[5]); }
     // 補平：從外圈開始，一小塊一小塊不見
-    if (gone) for (var y = 0; y < S.n; y++) for (var x = 0; x < S.n; x++) { var ddx = x - S.n / 2, ddy = y - S.n / 2; if (hash(x >> 2, y >> 2, seed) * 0.75 + Math.min(1, Math.sqrt(ddx * ddx + ddy * ddy) / 110) * 0.35 > 1.05 - gone * 1.05) S.d[(y * S.n + x) * 4 + 3] = 0; }
+    if (gone) for (var y = 0; y < S.n; y++) for (var x = 0; x < S.n; x++) { var ddx = x - S.n / 2, ddy = y - S.n / 2; if (hash(x >> 2, y >> 2, seed) * 0.75 + Math.min(1, Math.sqrt(ddx * ddx + ddy * ddy) / 130) * 0.35 > 1.05 - gone * 1.05) S.d[(y * S.n + x) * 4 + 3] = 0; }
     return S.out();
   }
 
@@ -275,7 +287,7 @@
     return S.out();
   }
 
-  return { tail: tail, omen: omen, cracks: cracks, splash: splash, erupt: erupt, ring: ring, F: F, OMEN: OMEN, SPLASH: SPLASH, ERUPT: ERUPT, DIRS: DIRS, HOLE: HOLE, R: R, FAT: FAT, hash: hash };
+  return { tail: tail, omen: omen, cracks: cracks, splash: splash, erupt: erupt, ring: ring, F: F, OMEN: OMEN, SPLASH: SPLASH, ERUPT: ERUPT, DIRS: DIRS, HOLE: HOLE, R: R, FAT: FAT, LEN: LEN, spine: spine, poseOf: poseOf, BOX: [-OX, -OY, BX - OX, BY - OY], hash: hash };
 });
 // 在瀏覽器的背景執行緒裡跑的時候（leviathan.js 用 Worker 載入同一個檔）：收到要哪一格就算好送回去，不佔畫面的時間
 if (typeof importScripts === 'function' && typeof self !== 'undefined' && typeof window === 'undefined') {

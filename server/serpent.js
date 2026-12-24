@@ -28,7 +28,7 @@ const CFG = require('../shared/config.js');
 const { WEAPONS } = require('../shared/weapons.js');
 
 const SLAM_SPEED = 130;          // 撞上牆的那一刻還要這麼快（px/秒）才算「踹到牆上」
-const BASE_DIST = 1.12;          // 破土的洞離落點多遠（半徑的倍數）：找方向時確認洞在地圖裡面用
+const BASE_DIST = 2.36;          // 破土的洞離落點多遠（半徑的倍數）：找方向時確認洞在地圖裡面用
 
 function install(Room, T) {
   const P = Room.prototype;

@@ -21,7 +21,7 @@
   function Audio() { return PA.Audio; }
   var TAU = Math.PI * 2, F = TA.F, IX = PA.weaponConfig.index, TAIL = W[IX.worldtail], K = TAIL.tail, LEAD = K.delay + K.rise + K.fall;
   var TEAL = ['#0f4a50', '#187a74', '#2bab98', '#62dcbf', '#b8f8e0'], NAVY = ['#0b1534', '#1b3672', '#2d549c', '#6f9ad8'], DUST = ['#544840', '#776655', '#9c8871', '#c4b092'];
-  var HOLD_T = 0.07, SINK_T = 0.07, KEEP = 70, SPEND = 4, BITS = 220;
+  var DROP = F.HOLD - 1 - F.FALL, HOLD_T = 0.07, SINK_T = 0.07, KEEP = 84, SPEND = 4, BITS = 220;
 
   var errSeen = {}, calls = {}, tails = [], bits = [], kicks = [], bangs = [], nowT = 0, myShot = -9, spent = 0, stat = { made: 0, late: 0, slow: 0, worker: false };
   function rnd(a, b) { return a + Math.random() * (b - a); }
@@ -137,19 +137,21 @@
   function tailFrame(t) {
     var a = t - LEAD;
     if (t < K.delay) return -1;
-    if (a < 0) return t < K.delay + K.rise ? Math.min(F.FALL - 1, Math.floor((t - K.delay) / K.rise * F.FALL)) : F.FALL + Math.min(3, Math.floor((t - K.delay - K.rise) / K.fall * 4));
-    if (a < 0.05) return F.FALL + 4;
+    if (a < 0) return t < K.delay + K.rise ? Math.min(F.FALL - 1, Math.floor((t - K.delay) / K.rise * F.FALL)) : F.FALL + Math.min(DROP - 1, Math.floor((t - K.delay - K.rise) / K.fall * DROP));
+    if (a < 0.05) return F.HOLD - 1;
     a -= 0.05; if (a < 4 * HOLD_T) return F.HOLD + Math.floor(a / HOLD_T);
     a = Math.floor((a - 4 * HOLD_T) / SINK_T); return a < F.N - F.SINK ? F.SINK + a : 99;
   }
   function stride() { return !worker && avg > 11 ? 2 : 1; }      // 沒有背景執行緒、裝置又慢：隔一格算一格
-  function tailImg(o, f) { var s = stride(), I; if (s > 1 && f !== F.FALL + 4) f -= f % s; I = frame('tail', [o.d, f]); if (I) o.last = I; else if (o.last) stat.late++; return I || o.last || null; }
+  function tailImg(o, f) { var s = stride(), I; if (s > 1 && f !== F.HOLD - 1) f -= f % s; I = frame('tail', [o.d, f]); if (I) o.last = I; else if (o.last) stat.late++; return I || o.last || null; }
   // 趁影子出現的那段時間把整條尾巴先算好
   function ahead(o) {
     if (o.next >= F.N) return;
     if (worker) { while (o.next < F.N) frame('tail', [o.d, o.next++]); return; }
     while (o.next < F.N && spent < SPEND) { frame('tail', [o.d, o.next]); o.next += stride(); }
   }
+  // 落點的影子第幾格：出現時先張開到一半，之後跟著尾巴落下越來越大越黑
+  function shadeOf(t) { var n = TA.OMEN, h = n >> 1, u = K.delay * 0.7, v = K.delay + K.rise * 0.75; return t < u ? Math.floor(t / u * h) : (t < v ? h : Math.min(n - 1, h + Math.floor((t - v) / (LEAD - v) * (n - h)))); }
   function near(x, y) { var v = PA.Game && PA.Game.earAt ? PA.Game.earAt() : null; return v ? Math.hypot(v.x - x, v.y - y) : 999; }
   function quake(x, y, mag, reach, dur) { var d = near(x, y), m = mag * (1 - d / reach); if (m > 0.4) FX().shake(m, dur * (0.6 + 0.4 * m / mag)); return d; }
 
@@ -163,10 +165,10 @@
     var i, o, f, I, a, e;
     for (i = 0; i < tails.length; i++) {
       o = tails[i]; a = o.t - LEAD;
-      if (o.x < cam.x - 260 || o.y < cam.y - 260 || o.x > cam.x + View.w + 260 || o.y > cam.y + View.h + 320) continue;
+      if (o.x < cam.x - 330 || o.y < cam.y - 330 || o.x > cam.x + View.w + 330 || o.y > cam.y + View.h + 330) continue;
       f = a < 0 ? Math.min(3, Math.floor(o.t / K.delay * 4)) : (a < K.crack - 0.75 ? 4 : Math.min(9, 5 + Math.floor((a - K.crack + 0.75) / 0.15)));
       I = frame('cracks', [o.d, o.v, f]); if (I) o.lc = I; if (o.lc) blit(g, o.lc, o.x, o.y);
-      if (a < 0) { I = frame('omen', [Math.min(TA.OMEN - 1, Math.floor(o.t / (K.delay * 0.92) * TA.OMEN))]); if (I) o.lo = I; if (o.lo) blit(g, o.lo, o.x, o.y); }
+      if (a < 0) { I = frame('omen', [o.d, shadeOf(o.t)]); if (I) o.lo = I; if (o.lo) blit(g, o.lo, o.x, o.y); }
       f = tailFrame(o.t); if (f >= 0 && f < 99) { I = tailImg(o, f); if (I && I.gc) g.drawImage(I.gc, Math.round(o.x + I.gx), Math.round(o.y + I.gy)); }
     }
     for (i = 0; i < bangs.length; i++) { o = bangs[i]; mid(g, bangImg(o.q, o.t < 0.07 ? 0 : (o.t < 0.16 ? 1 : (o.t < 1.4 ? 2 : 3))), o.x, o.y); }
@@ -178,7 +180,7 @@
     for (i = 0; i < kicks.length; i++) { o = kicks[i]; mid(g, kickImg(o.q, Math.min(4, Math.floor(o.t / o.dur * 5))), o.x, o.y); }
     for (i = 0; i < tails.length; i++) {
       o = tails[i]; f = tailFrame(o.t); a = o.t - LEAD;
-      if (o.x < cam.x - 300 || o.y < cam.y - 300 || o.x > cam.x + View.w + 300 || o.y > cam.y + View.h + 400) continue;
+      if (o.x < cam.x - 330 || o.y < cam.y - 330 || o.x > cam.x + View.w + 330 || o.y > cam.y + View.h + 460) continue;
       if (f >= 0 && f < 99) { I = tailImg(o, f); if (I) blit(g, I, o.x, o.y); }
       b = o.t - K.delay; if (b >= 0 && b < 0.5) { I = frame('erupt', [Math.floor(b / 0.5 * TA.ERUPT)]); if (I) blit(g, I, o.x + Math.cos(o.d * TAU / TA.DIRS) * TA.HOLE, o.y + Math.sin(o.d * TAU / TA.DIRS) * TA.HOLE); }
       if (a >= 0 && a < 0.66) { I = frame('splash', [o.v % 2, Math.floor(a / 0.66 * TA.SPLASH)]); if (I) blit(g, I, o.x, o.y); }
