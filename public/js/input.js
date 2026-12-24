@@ -41,7 +41,7 @@
     else if (e.code === 'KeyC') latch.k3 = true;
     else if (e.code === 'Space') { latch.k5 = true; emit('next'); }
     else if (e.code === 'Enter' || e.code === 'NumpadEnter') emit('next');      // 劇本：空白鍵、Enter = 台詞往下、翻頁
-    else if (e.code === 'KeyV') latch.k4 = true;
+    else if (e.code === 'KeyV') { latch.k4 = true; emit('aux'); }      // V0.21：會叫出選單的附屬技能（鑽煙囪）看這個事件
     else if (e.code === 'KeyX') latch.kx = true;
     else if (e.code === 'KeyG') latch.thr = true;
     else if (e.code === 'KeyR') { latch.kr = true; emit('reload'); }    // R：裝填，也是終結技（V0.8.1；兩個都送，伺服器看角色有沒有）

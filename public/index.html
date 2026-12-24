@@ -100,6 +100,13 @@
           <div class="row ds hidden" id="hud-lure-ds"><span class="lbl" id="hud-lure-ds-n">慾望</span><span class="more" id="hud-lure-ds-m"></span><b id="hud-lure-ds-t"></b></div>
           <div class="row aj hidden" id="hud-lure-aj"><span class="lbl" id="hud-lure-aj-n">卑賤之物</span><span class="more" id="hud-lure-aj-m"></span><b id="hud-lure-aj-t"></b></div>
           <div class="row bw hidden" id="hud-lure-bw"><span class="lbl" id="hud-lure-bw-n">俯首</span><span class="more" id="hud-lure-bw-m"></span><b id="hud-lure-bw-t"></b></div>
+          <!-- V0.21（聖誕魔人）：驚惶，和打開禮物得到的五種效果 -->
+          <div class="row pn hidden" id="hud-lure-pn"><span class="lbl" id="hud-lure-pn-n">驚惶</span><span class="more" id="hud-lure-pn-m"></span><b id="hud-lure-pn-t"></b></div>
+          <div class="row tg hidden" id="hud-lure-tg"><span class="lbl" id="hud-lure-tg-n">彩燈</span><span class="more" id="hud-lure-tg-m"></span><b id="hud-lure-tg-t"></b></div>
+          <div class="row cl hidden" id="hud-lure-cl"><span class="lbl" id="hud-lure-cl-n">煤炭</span><span class="more" id="hud-lure-cl-m"></span><b id="hud-lure-cl-t"></b></div>
+          <div class="row eb hidden" id="hud-lure-eb"><span class="lbl" id="hud-lure-eb-n">空盒子</span><span class="more" id="hud-lure-eb-m"></span><b id="hud-lure-eb-t"></b></div>
+          <div class="row sd hidden" id="hud-lure-sd"><span class="lbl" id="hud-lure-sd-n">新雪橇</span><span class="more" id="hud-lure-sd-m"></span><b id="hud-lure-sd-t"></b></div>
+          <div class="row ty hidden" id="hud-lure-ty"><span class="lbl" id="hud-lure-ty-n">玩具劍</span><span class="more" id="hud-lure-ty-m"></span><b id="hud-lure-ty-t"></b></div>
           <!-- V0.17：被撕皮嚇到 -->
           <div class="row fl hidden" id="hud-lure-fl"><span class="lbl" id="hud-lure-fl-n">恐懼</span><span class="more" id="hud-lure-fl-m"></span><b id="hud-lure-fl-t"></b></div>
           <!-- V0.16：身上燒著魔彈的藍黑色火焰 -->
@@ -116,6 +123,12 @@
         <div id="hud-skin" class="hidden">
           <div class="row"><canvas id="hud-skin-icon" width="34" height="34"></canvas><span class="lbl" id="hud-skin-name">剝皮</span><span id="hud-skin-note"></span></div>
           <div class="bar thin"><i id="hud-skin-bar"></i></div>
+        </div>
+        <!-- V0.21（聖誕魔人）：存了幾個禮物（看不出好壞）、拆到哪裡 -->
+        <div id="hud-gifts" class="hidden">
+          <div class="row"><span class="lbl" id="hud-gifts-name">禮物</span><canvas id="hud-gifts-pips" width="67" height="15"></canvas></div>
+          <div id="hud-gifts-note"></div>
+          <div class="bar thin"><i id="hud-gifts-bar"></i></div>
         </div>
         <div id="hud-wither" class="hidden">
           <div class="row"><canvas id="hud-wither-icon" width="12" height="12"></canvas><span class="lbl">凋零</span><b id="hud-wither-n">0</b><span id="hud-wither-note"></span></div>
@@ -152,6 +165,17 @@
         <div id="hud-slots"></div>
         <div id="hud-slot-lock" class="hidden"></div>
         <div id="hud-aim" class="hidden"></div>
+      </div>
+
+      <!-- V0.21（聖誕魔人）：鑽煙囪的選單——點地圖上的煙囪、點按鈕或按 1、2、3（public/js/yulenight.js） -->
+      <div id="flue-menu" class="panel hidden">
+        <div class="flue-head"><b>鑽煙囪</b><span id="flue-note">點一座，或按 1、2、3</span><button type="button" id="flue-x" title="關掉（V）">✕</button></div>
+        <canvas id="flue-map" width="176" height="110"></canvas>
+        <div class="flue-row">
+          <button type="button" id="flue-1"><span class="key">1</span><span class="go"></span><span class="hp"></span></button>
+          <button type="button" id="flue-2"><span class="key">2</span><span class="go"></span><span class="hp"></span></button>
+          <button type="button" id="flue-3"><span class="key">3</span><span class="go"></span><span class="hp"></span></button>
+        </div>
       </div>
 
       <div id="hud-death" class="hidden">
@@ -289,6 +313,7 @@
   <script src="js/lilim.js"></script>
   <script src="js/marksman.js"></script>
   <script src="js/skinwalker.js"></script>
+  <script src="js/yulefiend.js"></script>
   <script src="js/serpent.js"></script>
   <script src="js/serpentstand.js"></script>
   <script src="js/garrison.js"></script>
@@ -310,6 +335,8 @@
   <script src="js/guise.js"></script>
   <script src="js/tailart.js"></script>
   <script src="js/leviathan.js"></script>
+  <script src="js/yuleart.js"></script>
+  <script src="js/yulenight.js"></script>
   <script src="js/bossview.js"></script>
   <script src="js/frontier.js"></script>
   <script src="js/tableau.js"></script>

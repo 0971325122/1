@@ -60,6 +60,8 @@ const EV = {
   fs: [1, 4], nl: [1, 2], np: [1, 3], nm: [1, 3], nmx: [1, 2], tg: [1, 9], mk: [1, 2], mkx: [1, 2], iv: [1, 3], env: [1, 2], dsr: [1, 3], dsx: [1, 2],
   bow: [1, 3], abj: [1, 3], lch: [1, 3], chm: [1, 3], fle: [1, 3], gk: [1, 3], mu: [1, 3], fr: [1, 3], dm: [1, 3], dk: [1, 3], tl: [1, 3], la: [1, 4], sl: [1, 4], ry: [1, 4],
   wt: [1], wk: [1, 5], eat: [1, 2], kis: [1, 6], sd: [1, 5], zh: [5], dr: [4], lk: [4], cx: [6],
+  // V0.21（聖誕魔人）：沒寫的都是第 1 格
+  ymw: [2], ynt: [2], ycx: null, yp: null, yfr: null, ycl: null,
   die: null, left: null, gone: null, back: null, start: null, map: null, end: null, bo: null, zw: null, be: null, ex: null, hxe: null, mi: null
 };
 const DEF = [1];
@@ -224,6 +226,8 @@ function install(Room, T) {
     if (msg.fz) msg.fz = cols(msg.fz, [6]);
     if (msg.gf) msg.gf = cols(msg.gf, [0]);
     if (msg.ab) msg.ab = cols(msg.ab, [1]);
+    if (msg.yc) msg.yc = cols(msg.yc, [3]);
+    if (msg.yn) msg.yn = cols(msg.yn, [0]);
   };
   // 給自己的欄位
   P.skinMe = function (p, me, now) {

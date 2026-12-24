@@ -195,6 +195,7 @@ class LocalServer {
         case 'w': if (c.player && this.room) this.room.onSwitch(c.player, data); return;
         case 'r': if (c.player && this.room) this.room.onReload(c.player); return;
         case 'u': if (c.player && this.room) this.room.onUse(c.player); return;
+        case 'k': if (c.player && this.room) this.room.onPick(c.player, data); return;      // V0.21 煙囪選單
         case 'y': if (c.player && this.room && this.room.story) this.room.story.onMessage(c.player, data); return;      // V0.13 劇本
         case 'pg': return;                    // 不回應延遲測量：單機沒有網路延遲，畫面也就不顯示延遲
         default: return;

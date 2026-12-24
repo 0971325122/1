@@ -492,3 +492,31 @@ button.ghost:hover:not(:disabled) { background: #2b2e3a; color: var(--text); }
 #hud-lure .row.fl .lbl, #hud-lure .row.fl b { color: #fff; }
 #hud-lure .row.fl .more { color: #f2d3c8; }
 #hud-aim { margin-top: calc(var(--u) * 0.3); font-size: calc(var(--u) * 0.68); font-weight: normal; color: #b9c6e6; white-space: nowrap; }
+
+/* ---- V0.21（聖誕魔人）：禮物、驚惶和禮物的效果、鑽煙囪的選單 ---- */
+#hud-gifts { margin-bottom: calc(var(--u) * 0.55); padding-bottom: calc(var(--u) * 0.5); border-bottom: 2px dashed var(--line); }
+#hud-gifts .row { flex-wrap: nowrap; white-space: nowrap; align-items: center; }
+#hud-gifts .lbl { flex: none; color: #ff9a8a; }
+#hud-gifts-pips { height: calc(var(--u) * 1.5); image-rendering: pixelated; margin-left: auto; flex: none; }
+#hud-gifts-note { margin-top: calc(var(--u) * 0.2); font-size: calc(var(--u) * 0.72); line-height: 1.35; color: var(--dim); white-space: nowrap; }
+#hud-gifts.has #hud-gifts-note { color: #ffd9a0; }
+#hud-gifts .bar { margin-top: calc(var(--u) * 0.25); }
+#hud-gifts-bar { background: #57a273; width: 0; }
+#hud-lure .row.pn .lbl, #hud-lure .row.pn b { color: #ff6b70; }
+#hud-lure .row.tg { margin: 0 calc(var(--u) * -0.3) 0.15em; padding: 0.05em calc(var(--u) * 0.3); background: rgba(47, 107, 77, 0.45); outline: 1px solid #57a273; }
+#hud-lure .row.tg .lbl, #hud-lure .row.tg b { color: #fff; }
+#hud-lure .row.cl .lbl, #hud-lure .row.cl b { color: #ff9a5c; }
+#hud-lure .row.eb .lbl, #hud-lure .row.eb b { color: #b9b4c4; }
+#hud-lure .row.sd .lbl, #hud-lure .row.sd b { color: #9fd8ff; }
+#hud-lure .row.ty .lbl, #hud-lure .row.ty b { color: #ffe9a0; }
+#flue-menu { left: 50%; bottom: calc(var(--u) * 7.2); transform: translateX(-50%); pointer-events: auto; z-index: 3; width: calc(var(--u) * 21); max-width: 94vw; box-sizing: border-box; outline-color: #7c3a2c; }
+#flue-menu .flue-head { display: flex; align-items: center; gap: 0.6em; font-size: calc(var(--u) * 0.8); color: var(--dim); }
+#flue-menu .flue-head b { color: #ffb08a; font-size: 1.25em; }
+#flue-menu button { font: inherit; color: var(--text); background: #2b2230; border: 2px solid var(--ink); outline: 2px solid #7c3a2c; cursor: pointer; box-shadow: none; margin: 0; }
+#flue-menu button:hover { background: #5a2a22; }
+#flue-x { margin-left: auto !important; width: 2em; height: 2em; padding: 0; line-height: 1; }
+#flue-map { display: block; width: 100%; margin: calc(var(--u) * 0.45) 0; image-rendering: pixelated; cursor: pointer; border: 2px solid var(--ink); box-sizing: border-box; }
+#flue-menu .flue-row { display: flex; gap: calc(var(--u) * 0.45); }
+#flue-menu .flue-row button { flex: 1 1 0; min-width: 0; padding: calc(var(--u) * 0.4) 0.2em; display: flex; flex-direction: column; align-items: center; gap: 0.15em; font-size: calc(var(--u) * 0.85); white-space: nowrap; }
+#flue-menu .flue-row .hp { font-size: 0.8em; color: var(--dim); min-height: 1.2em; }
+#flue-menu .flue-row button.none { opacity: 0.35; pointer-events: none; }

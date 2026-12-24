@@ -59,6 +59,7 @@
   // 君王（V0.9.4，head 'regal'）的圖也是 48×48：抬 14
   // 半人馬重甲騎士（V0.9.5，俯視的 48×48）：身體和巨錘往四周伸出去 20 個像素左右，抬 12
   function liftOf(e) { var c = charOf(e), sz = sizeOf(e); if (c.look.knight) return 12; if (c.look.head === 'marksman' && PA.DevilShot) return PA.DevilShot.lift(); if (c.look.head === 'serpent' && PA.Leviathan) return PA.Leviathan.lift(e);      /* 環繞世界之蛇（V0.19） */
+    if (c.look.head === 'yulefiend' && PA.Yule) return PA.Yule.lift();      /* 聖誕魔人（V0.21） */
     if (c.look.head === 'skinwalker' && PA.Guise) return PA.Guise.lift();      /* 皮行者（V0.17） */      /* 魔彈射手（V0.16） */ if (c.look.head === 'succubus' && c.look.tall && PA.Allure) return PA.Allure.lift(e);      /* 魅魔（V0.12）：第二型態離地漂浮，血條再抬高一點 */ if (c.look.tall) return c.look.head === 'veil' && PA.Carrion ? PA.Carrion.LIFT : (c.look.head === 'headless' && PA.Rider ? (PA.CHARACTERS.mountedOfBits(e.ps || 0) ? PA.Rider.LIFT_RIDE : PA.Rider.LIFT) : (PA.Tall ? PA.Tall.LIFT : 8));      /* 無頭騎士（V0.11）：騎在馬上時再抬高一點 */ if (c.look.head === 'regal') return 14; return (sz <= 1 ? 0 : (sz < 1.45 ? 4 : 8)) + (c.look.float ? 3 : 0); }
   /*
    * 高個子角色（V0.9.2）現在是哪一個姿勢（public/js/tall.js 的 POSE）：出拳、踢腿、衝刺、吼這些動作直接畫在角色圖裡。
@@ -72,6 +73,7 @@
     if (charOf(e).look.head === 'succubus' && PA.Allure) { var lp0 = PA.Allure.pose(e, v, now, fl, charOf(e)); if (lp0 >= 0) return lp0; }      // 魅魔（V0.12）：姿勢表在 public/js/lilim.js（還沒有那個檔就照下面一般高個子的）
     if (charOf(e).look.head === 'marksman' && PA.DevilShot) { var mp0 = PA.DevilShot.pose(e, v, now, fl, charOf(e), S.char(((e.cid || e.id) - 1) % 16, e.ch)); if (mp0 >= 0) return mp0; }      // 魔彈射手（V0.16）：姿勢表在 public/js/marksman.js
     if (charOf(e).look.head === 'skinwalker' && PA.Guise) { var gp0 = PA.Guise.pose(e, v, now, fl, charOf(e)); if (gp0 >= 0) return gp0; }      // 皮行者（V0.17）：姿勢表在 public/js/skinwalker.js
+    if (charOf(e).look.head === 'yulefiend' && PA.Yule) { var yp1 = PA.Yule.pose(e, v, now, fl, charOf(e)); if (yp1 >= 0) return yp1; }      // 聖誕魔人（V0.21）：姿勢表在 public/js/yulefiend.js
     if (charOf(e).look.head === 'serpent' && PA.Leviathan) { var vp1 = PA.Leviathan.pose(e, v, now); if (vp1 >= 0) return vp1; }      // 環繞世界之蛇（V0.19）：姿勢表在 public/js/serpent.js
     var TP = PA.Tall.POSE, sw = W[v.swingW], st = now - v.swingT, step, pt;
     if (e.act === ACT.ASSAULT) {
@@ -802,6 +804,7 @@
     var ST = PA.Story && PA.Story.on ? PA.Story : null, stp = ST ? ST.posed(e.id) : 0, low = !!stp && (stp === SPOSE.SIT || stp === SPOSE.EAT || stp === SPOSE.DRINK || stp === SPOSE.GROUND || stp === SPOSE.GULP), bare = !!ST && (!(ST.sy && ST.sy.ar) || low || stp === SPOSE.KNEEL);      // 劇本（V0.13）：沒有要打、或蹲著坐著的時候，武器不拿在手上
     if (ST && charOf(e).look.cast) { ST.actor(g, e, v, now, function (wx, wy) { drawWeapon(e, v, now, wx, wy); }); return; }      // 劇本裡的人：姿勢很多，自己一套圖
     if (e.act === ACT.BAT) { if (charOf(e).flight && charOf(e).flight.burstRadius > 0) drawWings(e, now); else drawBat(e, now); return; }      // V0.9.4：落地會炸開的飛行（夜翼君臨）是一片大紅翼
+    if (PA.Yule && PA.Yule.hidden(e)) return;              // 被禮物盒吞進去了（V0.21，任何角色）：只看得到盒子
     var bossCk = null;
     if (e.act === ACT.COCOON && charOf(e).boss) { bossCk = charSkillOf(e, 'cocoon'); }      // Boss（V0.10）：牠站在繭的旁邊（打得到），只有被抓的人包在裡面
     else if (e.act === ACT.COCOON) {                       // 血繭（V0.9.4）：兩個人都包在裡面，只畫繭
@@ -1020,6 +1023,7 @@
     if (lured) AL.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift, cdef, ents);      // V0.12：心形的眼睛、頭上的愛心與慾望層數、俯首的王冠、卑賤之物的荊棘、唇印
     var GZ = PA.Guise;
     if (GZ && GZ.marked(e, ch)) GZ.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.17：皮行者眼洞的光、恐懼中的人頭上扭曲的臉（任何角色）
+    if (PA.Yule && PA.Yule.marked(e, ch)) PA.Yule.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.21：角上的燈泡；驚惶、彩燈、煤炭的火、玩具劍（任何角色）
     if (hexed) DS.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift, cdef);      // V0.16：獵槍上的火、槍口的光、身上的火
     if (PA.Gilded && PA.CHARACTERS.nailedOfBits(e.ps || 0)) PA.Gilded.drawNailed(g, e, x + ox, y + oy, now, e.me && PA.Net && PA.Net.me ? PA.Net.me.nd : undefined);      // 被金釘釘住（V0.9.5，任何角色）
     if (PA.Gilded && (PA.CHARACTERS.markOfBits(e.ps || 0) || PA.Gilded.slowed(v, now))) PA.Gilded.drawMarked(g, e, v, x + ox, y + oy, now);      // 釘的標記、啟示的緩速（V0.10.1，任何角色）
@@ -1528,6 +1532,7 @@
       if (st.zones && st.zones.length) FX.drawZones(g, cam, st.zones, st.zoneNow, false);      // 巫妖留在場上的法術（V0.8）：地上那一層
       if (st.links && st.links.length) FX.drawLinks(g, st.links, function (id) { for (var q = 0; q < st.ents.length; q++) if (st.ents[q].id === id) return st.ents[q].alive ? st.ents[q] : null; return null; }, st.zoneNow);
       drawItems(st);
+      if (PA.Yule) PA.Yule.drawItems(g, cam, now);         // 煙囪、地上的禮物盒、咬著人的盒子（V0.21）
       drawSkillGround(st);
       drawBloodNight(st);
       ents = st.ents;
@@ -1544,6 +1549,7 @@
         if (c.x < cam.x - 66 || c.y < cam.y - 30 || c.x > cam.x + View.w + 66 || c.y > cam.y + View.h + 66) continue;
         g.globalAlpha = age > 6 ? Math.max(0, 1 - (age - 6) / 2) : 1;
         var cimg = S.corpse(c.color, c.ch);
+        if (PA.Yule && PA.CHARACTERS.at(c.ch || 0).look.head === 'yulefiend' && PA.Yule.corpse(g, c, now, S.char(c.color, c.ch))) continue;      // 聖誕魔人（V0.21）：逐格倒下
         if (PA.Guise && PA.CHARACTERS.at(c.ch || 0).look.head === 'skinwalker' && PA.Guise.corpse(g, c, now, S.char(c.color, c.ch))) continue;      // 皮行者（V0.17）：逐格倒下
         if (PA.Leviathan && PA.CHARACTERS.at(c.ch || 0).look.head === 'serpent' && PA.Leviathan.corpse(g, c, now, S.char(c.color, c.ch))) continue;      // 環繞世界之蛇（V0.19）：逐格倒下
         if (PA.DevilShot && PA.CHARACTERS.at(c.ch || 0).look.head === 'marksman' && PA.DevilShot.corpse(g, c, now, S.char(c.color, c.ch))) continue;      // 魔彈射手（V0.16）：逐格倒下
@@ -1576,6 +1582,7 @@
       if (PA.DevilShot) PA.DevilShot.drawTop(g, cam, now, st.ents);    // 魔彈、光束、空中的立體法陣（V0.16）
       if (PA.Guise) PA.Guise.drawTop(g, cam, now, st.ents);            // 爪痕、飛散和收攏的皮、撕皮的一圈（V0.17）
       if (PA.Leviathan) PA.Leviathan.drawTop(g, cam, now);             // 巨尾、水花、鱗片碎片（V0.19）
+      if (PA.Yule) PA.Yule.drawTop(g, cam, now, st.ents);              // 樺樹枝、長爪、煤灰、整人玩具、打開的禮物（V0.21）
       if (PA.Allure) PA.Allure.drawTop(g, cam, now, st.ents);          // 飛吻、鞭痕、愛心與黑羽、影手、光束（V0.12）
       if (MAP.theme === 'pass' && PA.Story) PA.Story.over(g, cam, View.w, View.h, now);        // 關隘（V0.13）：屋頂、煙、霧、光、飄雪
       if (st.fogs && st.fogs.length) FX.drawFog(g, cam, st.fogs, st.fogNow);       // 死亡黑霧：蓋在人身上（半透明），血條和名字還看得到
@@ -1585,6 +1592,7 @@
       // 煙霧蓋在最上面，裡面的東西看不到
       if (st.smokes && st.smokes.length) FX.drawSmoke(g, cam, st.smokes, st.smokeNow, st.peek);
       if (st.dim) FX.drawDim(g, cam, st.dim.x, st.dim.y, st.dim.sight, st.dim.k, now);         // 自己被「古老的窸窣」罩住（V0.8）：身邊以外全部暗下來
+      if (PA.Yule) PA.Yule.drawNight(g, cam, now, st.selfEnt);      // 聖誕驚魂夜（V0.21）：燈滅了、黑雪；敵人只看得到身邊
       g.setTransform(RES, 0, 0, RES, 0, 0);
       if (PA.DevilShot) PA.DevilShot.drawScreen(g, cam, View.w, View.h, now, st.ents);      // 愛人的畫面邊緣、瞄準時的方向提示（V0.16）
     },

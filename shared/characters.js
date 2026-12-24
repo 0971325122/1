@@ -460,7 +460,7 @@
   // 預設數值：和 shared/config.js 的 MAX_HP、BASE_SPEED、STAMINA_* 相同（V0.3 以前每個人都是這組）
   var BASE_STATS = { hp: 100, speed: 80, stamina: 100, staminaRegen: 24, staminaDrain: 36, hitR: 6 };      // hitR（V0.9.4）= shared/config.js 的 HIT_R
   var BASE_LOOK = { head: null, skin: null, hair: null, boots: null, pack: null, accent: null, build: 1, coat: null, longCoat: null, hoses: null, sheath: null, cape: null, lining: null, size: 1, plate: null, robe: null, float: null, rags: null, reach: null, souls: null, tall: null, shirt: null, vest: null, vestTrim: null, pants: null, cig: null, pockets: null, trim: null, knight: null, glow: null, flame: null };      // flame（V0.16）：槍身上火焰的顏色
-  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak', 'wolf', 'regal', 'headless', 'succubus', 'marksman', 'skinwalker', 'serpent'];      // 'headless'（V0.11 杜拉罕）：沒有頭，頸部的斷口冒著火（48×48 的圖，public/js/rider.js）；'succubus'（V0.12 魅魔，public/js/lilim.js）；'marksman'（V0.16 魔彈射手，public/js/marksman.js）
+  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak', 'wolf', 'regal', 'headless', 'succubus', 'marksman', 'skinwalker', 'serpent', 'yulefiend'];      // 'headless'（V0.11 杜拉罕）：沒有頭，頸部的斷口冒著火（48×48 的圖，public/js/rider.js）；'succubus'（V0.12 魅魔，public/js/lilim.js）；'marksman'（V0.16 魔彈射手，public/js/marksman.js）
   // 每一種技能的欄位與預設值
   // V0.9.5：'crusade'（衝鋒連錘）和 'sever'（它的強化版）欄位一樣；pin* / leap* / slam* 填 0 就沒有那一段
   var CRUSADE_DEF = {
@@ -542,7 +542,11 @@
     seventh: { cast: 0.6, speed: 4200, hitRadius: 10, damage: 150, knockback: 140, trailTime: 2, trailWidth: 9, cancelCooldown: 3, recover: 0.3 },
     // V0.17（皮行者；伺服器邏輯在 server/skinwalker.js）
     mimic: { range: 260, steps: 1.6, stepSpeed: 80, shots: 3, gap: 0.25, lure: 380 },
-    shed: { radius: 90, fear: 1.5, fleeSpeed: 0.9, heal: 30, recover: 0.25 }
+    shed: { radius: 90, fear: 1.5, fleeSpeed: 0.9, heal: 30, recover: 0.25 },
+    // V0.21（聖誕魔人；伺服器邏輯在 server/yulefiend.js）
+    chimney: { max: 3, hp: 60, recover: 0.15 },
+    maw: { max: 2, arm: 1, radius: 28, duration: 2, bites: 4, damage: 60, hp: 40, spit: 150, recover: 0.15 },
+    yulenight: { duration: 8, sight: 110, speed: 0.2, clawEvery: 2, clawFirst: 0.6, clawRadius: 60, clawDamage: 25, clawPull: 40, clawStop: 12, recover: 0.3 }
   };
   var KIND_NAMES = {
     dash: '衝刺', heal: '回復', buff: '強化', blast: '範圍', collapse: '坍縮', bloodnight: '血河', hurl: '投擲', empower: '武器強化', transfuse: '換血', frenzy: '狂暴', gnaw: '啃食', onslaught: '進擊',
@@ -556,7 +560,8 @@
     behead: '連斬', mount: '騎乘',
     kiss: '飛吻', abyss: '深淵', haze: '香霧', pride: '烙印', wrath: '砸地', envy: '奪取',
     seeker: '追蹤', downpour: '掃射', seventh: '貫穿',
-    mimic: '學舌', shed: '撕皮', guise: '偽裝'
+    mimic: '學舌', shed: '撕皮', guise: '偽裝',
+    chimney: '煙囪', maw: '陷阱', yulenight: '黑夜', flue: '瞬移'
   };
   var KIND_COLORS = {
     dash: '#9fe8ff', heal: '#8fffb0', buff: '#f2c037', blast: '#ff8a3c', collapse: '#8c1220', bloodnight: '#c8102e', hurl: '#9fd8ff', empower: '#ff2a3c', transfuse: '#ff6b7a', frenzy: '#ff1f3d', gnaw: '#c8102e', onslaught: '#9fd8ff',
@@ -570,10 +575,12 @@
     behead: '#9fd8ff', mount: '#5fb4ff',
     kiss: '#ff6fb5', abyss: '#c85cff', haze: '#ff8fc8', pride: '#c9a23a', wrath: '#e0182d', envy: '#1f6b4a',
     seeker: '#5f8dff', downpour: '#e8c86a', seventh: '#9fb8ff',
-    mimic: '#c9b38a', shed: '#c8433a', guise: '#e3c4a4'
+    mimic: '#c9b38a', shed: '#c8433a', guise: '#e3c4a4',
+    chimney: '#b5482f', maw: '#c0202c', yulenight: '#1f4a38', flue: '#8d8a94'
   };
   // 附屬技能（aux，按 V）的種類與預設值；被動「古老巫術」「陰影」的預設值
-  var AUX_KINDS = { blink: { range: 260, minRange: 0, recover: 0.2 } };
+  // flue（V0.21）：鑽到自己放的煙囪（目的地由瀏覽器的選單送來，見 server/yulefiend.js 的 pickFlue）
+  var AUX_KINDS = { blink: { range: 260, minRange: 0, recover: 0.2 }, flue: { travel: 0.4, radius: 60, recover: 0.15 } };
   // 終結技（ult，按 R；V0.8.1）的種類與預設值
   var ULT_KINDS = {
     opening: {
@@ -628,13 +635,33 @@
   var CRAVING_TIER = { hpAdd: 0, attackSpeed: 1, moveAdd: 0, cooldown: 1, range: 1, damage: 1, abject: 1 };
   var CRAVING_MAX = 3;
   var ABJECT_DEF = { chance: 0.25, time: 3, damage: 15, tick: 0.5, slow: 0.25, lock: 4 };
-  var LURE = { CHARM: 1, ABJECT: 2, BOW: 4, ENVIED: 8, DESIRE_SHIFT: 4, DESIRE_MASK: 3, STAGE_SHIFT: 6, STAGE_MASK: 3, NOBLE: 256, ENVY: 512, HAZE: 1024, HEXFIRE: 2048, TOPPLE: 4096, FLEE: 8192 };      // HEXFIRE（V0.16）：身上燒著魔彈的藍黑色火焰（任何角色）
+  var LURE = { CHARM: 1, ABJECT: 2, BOW: 4, ENVIED: 8, DESIRE_SHIFT: 4, DESIRE_MASK: 3, STAGE_SHIFT: 6, STAGE_MASK: 3, NOBLE: 256, ENVY: 512, HAZE: 1024, HEXFIRE: 2048, TOPPLE: 4096, FLEE: 8192,
+    PANIC: 16384, EMBER: 32768, TANGLE: 65536, SLED: 131072, TOY: 262144, EMPTY: 524288 };      // V0.21：驚惶、煤炭燒著、被彩燈纏住、坐著雪橇、拿著玩具劍、空盒子的減速（任何角色）
+  // HEXFIRE（V0.16）：身上燒著魔彈的藍黑色火焰（任何角色）
   // V0.16：被動「契約漏洞」這一類（pact）的預設值
   var PACT_DEF = { shots: 6, turn: 0.3, turnSpeed: 560 };
   // V0.17：穿上皮（guise，按 X）的預設值
   var GUISE_DEF = { duration: 20, don: 0.5, donMoveMult: 0.5 };
   // V0.19：被動「巨獸之軀」這一類（scales）的預設值
   var SCALES_DEF = { mult: 3, base: 0, delay: 5, regen: 15 };
+  // V0.21：被動 terror、gifts 的預設值。GIFTS 的順序就是代號（快照、事件用：第幾個 + 1），只能往後加
+  var TERROR_DEF = { radius: 90, slow: 0.1, taken: 5, dealt: 5, linger: 1, hear: 380 };
+  var GIFT_DEF = { max: 4, open: 0.6, openMoveMult: 0.5, badChance: 0.5, reach: 13, life: 60 };
+  var GIFTS = [
+    { id: 'cocoa', name: '熱可可', note: '回復 {heal} 生命', bad: false, color: '#c98a5a', def: { heal: 40 } },
+    { id: 'sled', name: '新雪橇', note: '移速 +{speed%}%，{time} 秒', bad: false, color: '#8fd8ff', def: { speed: 0.4, time: 6 } },
+    { id: 'sweater', name: '毛衣', note: '護甲 +{armor}', bad: false, color: '#5fae7a', def: { armor: 40 } },
+    { id: 'sword', name: '玩具劍', note: '下一擊傷害 ×{mult}', bad: false, color: '#ffd24a', def: { mult: 2 } },
+    { id: 'coal', name: '煤炭', note: '{damage} 傷害並燃燒', bad: true, color: '#ff8a3c', def: { damage: 25, burn: 12, burnTime: 3, burnTick: 0.5 } },
+    { id: 'lights', name: '彩燈', note: '定身 {root} 秒', bad: true, color: '#6fe08a', def: { root: 1 } },
+    { id: 'empty', name: '空盒子', note: '移速 −{slow%}%，{time} 秒', bad: true, color: '#9a93a0', def: { slow: 0.2, time: 4 } },
+    { id: 'prank', name: '整人玩具', note: '爆炸，周圍的人各受 {damage} 傷害', bad: true, color: '#ff4a5a', def: { damage: 40, radius: 60, knockback: 220 } }
+  ];
+  // 一種禮物的說明（數字照角色資料）；c 是有 gifts 的角色
+  function giftNote(c, g) {
+    var o = c && c.gifts ? c.gifts[g.bad ? 'bad' : 'good'][g.id] : g.def;
+    return g.note.replace(/\{(\w+)(%?)\}/g, function (m, k, pct) { return pct ? Math.round(o[k] * 100) : o[k]; });
+  }
   var KIND_HOLD = { collapse: true };      // 這幾種是「按住瞄準、放開施放」
   var DEATHS = { fog: { radius: 52, duration: 5, dps: 40, tick: 0.25 } };
   var DEATH_COLORS = { fog: '#0c0b12' };
@@ -2379,6 +2406,77 @@
       desc: '巨尾的落點由準心決定，最近 40 px、最遠 320 px，牆壁和掩體都擋不住。拿著巨尾時，地上會顯示這一擊的範圍。'
     }
   });
+  /*
+   * ================================================================== 聖誕魔人（V0.21，正式角色）
+   * 近戰、陷阱。使用者指定的：生命 140、移速 −5%、樺樹枝、兩個被動、八種禮物、四個主動技能的效果與數字；
+   * 其餘（製作端定的）列在 CHANGELOG.md 的 V0.21。驚惶、禮物、煙囪、禮物盒陷阱、聖誕驚魂夜的伺服器邏輯在 server/yulefiend.js。
+   */
+  CHARACTERS.push({
+    id: 'yulefiend', name: '聖誕魔人', en: 'The Yule Fiend',
+    desc: '高大的山羊角惡魔，披著破爛的紅色聖誕袍，背上的大麻袋一直在蠕動。聽見鈴鐺聲的時候，他已經在附近了；至於地上那個禮物盒，最好先想想是誰放的。',
+    stats: { hp: 140, speed: 76 },                       // 生命 140；移速 = 80 × 0.95
+    weapons: ['birch'],                                  // 樺樹枝（數值在 shared/weapons.js）
+    look: {
+      head: 'yulefiend', tall: true,
+      skin: '#6b5a55', hair: '#2a2326',                  // 毛皮；鬃毛
+      coat: '#a3212b', lining: '#d9d2c4',                // 破爛的紅色聖誕袍；髒掉的白毛邊
+      boots: '#1d181b', pack: '#6d5638',                 // 羊蹄；大麻袋
+      trim: '#1f4a38', accent: '#b9823a',                // 墨綠的腰帶與補丁；生鏽的鈴鐺
+      sheath: '#c9b9a0', glow: '#ffd24a'                 // 角；眼睛的光
+    },
+    // 被動「恐怖至極」
+    terror: {
+      name: '恐怖至極', en: 'Dread Presence', color: '#c0202c',
+      desc: '半徑 90 px 內的敵人「驚惶」：移速 −10%，每次受到的傷害 +5，每次造成的傷害 −5（最低剩 1），離開 1 秒後消失。流血、燃燒這種持續傷害不受影響。附近的人聽得到他的鈴鐺聲，越近越響。',
+      radius: 90, slow: 0.1, taken: 5, dealt: 5, linger: 1,
+      hear: 380                 // 鈴鐺聲多遠聽得到
+    },
+    // 被動「禮物」；X 自己打開、R 放在地上
+    gifts: {
+      name: '禮物', en: 'Naughty or Nice', color: '#c0202c',
+      desc: '擊殺得到一個禮物，最多存 4 個，看不出好壞：對方這場的擊殺數比自己多，是壞孩子禮物；否則是好孩子禮物。按 X 自己打開（0.6 秒）；按 R 放在地上，看起來像補給，任何人碰到就會打開。',
+      max: 4,
+      open: 0.6, openMoveMult: 0.5,
+      badChance: 0.5,           // 沒有擊殺數可比的模式（喪屍、Boss）：壞孩子禮物的機率
+      reach: 13,                // 碰到地上的盒子多近會打開（和撿補給一樣）
+      life: 60,                 // 地上的盒子（禮物和陷阱都是）放幾秒會消失
+      good: {
+        cocoa: { heal: 40 },                             // 熱可可
+        sled: { speed: 0.4, time: 6 },                   // 新雪橇
+        sweater: { armor: 40 },                          // 毛衣
+        sword: { mult: 2 }                               // 玩具劍：下一擊傷害 × 2
+      },
+      bad: {
+        coal: { damage: 25, burn: 12, burnTime: 3, burnTick: 0.5 },      // 煤炭：25 傷害並燃燒
+        lights: { root: 1 },                             // 彩燈：定身
+        empty: { slow: 0.2, time: 4 },                   // 空盒子
+        prank: { damage: 40, radius: 60, knockback: 220 }      // 整人玩具
+      }
+    },
+    skills: [{
+      // Q：「煙囪」
+      kind: 'chimney', name: '煙囪', en: 'Chimney', color: '#b5482f',
+      desc: '在腳邊放一座煙囪，最多三座，放第四座時最舊的消失。敵人看得到，打 60 傷害可以拆掉。',
+      cooldown: 6, max: 3, hp: 60, recover: 0.15
+    }, {
+      // E：「驚喜禮物」
+      kind: 'maw', name: '驚喜禮物', en: 'Surprise!', color: '#c0202c',
+      desc: '放一個禮物盒陷阱，最多兩個，1 秒後生效，外觀和地上的禮物一樣。敵人踏進半徑 28 px，盒子就張開長滿牙齒的嘴把他吞進去：2 秒共 60 傷害，期間不能行動，最後吐出來。打盒子 40 傷害可以提早救人。',
+      cooldown: 10, max: 2, arm: 1, radius: 28, duration: 2, bites: 4, damage: 60, hp: 40, spit: 150, recover: 0.15
+    }, {
+      // C：「聖誕驚魂夜」
+      kind: 'yulenight', name: '聖誕驚魂夜', en: 'Fright Before Christmas', color: '#1f4a38',
+      desc: '全場燈光熄滅、下起黑雪 8 秒：敵人的視野縮小到 110 px，不論距離全部驚惶；自己移速 +20%，鑽煙囪沒有冷卻；每座煙囪伸出長爪，每 2 秒抓一次身邊 60 px 內的敵人，25 傷害並拖近。結束時傳來一聲長長的笑聲。',
+      cooldown: 60, duration: 8, sight: 110, speed: 0.2,
+      clawEvery: 2, clawFirst: 0.6, clawRadius: 60, clawDamage: 25, clawPull: 40, clawStop: 12, recover: 0.3
+    }],
+    // V：「鑽煙囪」
+    aux: {
+      kind: 'flue', name: '鑽煙囪', en: 'Down the Flue', color: '#8d8a94',
+      desc: '按 V 叫出選單，滑鼠點選或按 1、2、3，瞬移到那座煙囪：化成黑煙 0.4 秒後鑽出來，噴出一圈煤灰，旁邊的敵人立刻驚惶。',
+      cooldown: 24, travel: 0.4, radius: 60, recover: 0.15
+    }
+  });
   // ==================================================================
 
   var list = [], byId = {};
@@ -2386,7 +2484,7 @@
   var AUX_KEY = 'V', SET_KEY = 'X';         // 附屬技能的鍵、換技能組的鍵（V0.8）
   var ULT_KEY = 'R';                        // 終結技的鍵（V0.8.1）
   var WEAPON_MAX = 3;                       // 一個角色最多幾把專屬武器（按 1 / 2 / 3 切換）
-  var ONE_PER_CHAR = { behead: true, hurl: true, bloodnight: true, onslaught: true, rite: true, doom: true, assault: true, vow: true, proclaim: true, haze: true, wrath: true, envy: true, seeker: true, downpour: true, seventh: true, mimic: true, shed: true };      // 這幾種技能一個角色最多一個（狀態只有一份）
+  var ONE_PER_CHAR = { behead: true, hurl: true, bloodnight: true, onslaught: true, rite: true, doom: true, assault: true, vow: true, proclaim: true, haze: true, wrath: true, envy: true, seeker: true, downpour: true, seventh: true, mimic: true, shed: true, chimney: true, maw: true, yulenight: true };      // 這幾種技能一個角色最多一個（狀態只有一份）
   function num(v, d, lo, hi) { v = typeof v === 'number' && isFinite(v) ? v : d; return Math.max(lo, Math.min(hi, v)); }
   function str(v, d) { return typeof v === 'string' && v ? v : d; }
   function color(v) { return typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : null; }
@@ -2813,6 +2911,24 @@
         delay: num(scl.delay, SCALES_DEF.delay, 0, 600), regen: num(scl.regen, SCALES_DEF.regen, 0, 1000)
       };
     }
+    // V0.21（聖誕魔人這一類）：被動 terror（驚惶）、gifts（禮物；X 打開、R 放下）
+    var ter = raw.terror, gif = raw.gifts;
+    if (ter && typeof ter === 'object') {
+      c.terror = {
+        name: str(ter.name, '恐怖'), en: str(ter.en, ''), desc: str(ter.desc, ''), color: color(ter.color) || '#c0202c',
+        radius: num(ter.radius, TERROR_DEF.radius, 0, 2000), slow: num(ter.slow, TERROR_DEF.slow, 0, 0.95), taken: num(ter.taken, TERROR_DEF.taken, 0, 1000),
+        dealt: num(ter.dealt, TERROR_DEF.dealt, 0, 1000), linger: num(ter.linger, TERROR_DEF.linger, 0, 60), hear: num(ter.hear, TERROR_DEF.hear, 0, 2000)
+      };
+    }
+    if (gif && typeof gif === 'object') {
+      if (raw.sets || raw.mount || raw.guise || raw.ult) throw new Error('角色「' + raw.id + '」的 gifts 用到 X 和 R，不能和 sets、mount、guise、ult 一起用');
+      c.gifts = {
+        name: str(gif.name, '禮物'), en: str(gif.en, ''), desc: str(gif.desc, ''), color: color(gif.color) || '#c0202c',
+        max: Math.round(num(gif.max, GIFT_DEF.max, 1, 9)), open: num(gif.open, GIFT_DEF.open, 0.05, 10), openMoveMult: num(gif.openMoveMult, GIFT_DEF.openMoveMult, 0, 5),
+        badChance: num(gif.badChance, GIFT_DEF.badChance, 0, 1), reach: num(gif.reach, GIFT_DEF.reach, 4, 100), life: num(gif.life, GIFT_DEF.life, 1, 600), good: {}, bad: {}
+      };
+      GIFTS.forEach(function (g) { var side = g.bad ? 'bad' : 'good', src = (gif[side] || {})[g.id] || {}, o = {}; for (var gk in g.def) o[gk] = num(src[gk], g.def[gk], 0, 100000); c.gifts[side][g.id] = o; });
+    }
     if (omn && typeof omn === 'object') c.omen = { name: str(omn.name, ''), en: str(omn.en, ''), desc: str(omn.desc, ''), color: color(omn.color) || '#4fd6bd' };
     var rs0 = raw.skills;
     if (rs0 !== undefined && rs0 !== null && !Array.isArray(rs0)) throw new Error('角色「' + raw.id + '」的 skills 要是清單（照順序放進 Q / E / C）');
@@ -2987,6 +3103,17 @@
           if (!c.flay) throw new Error('角色「' + raw.id + "」的技能 'shed' 要搭配被動 flay（丟掉的是剝來的皮）");
           out.radius = Math.max(8, out.radius); out.fear = Math.max(0.1, Math.min(30, out.fear)); out.fleeSpeed = Math.min(5, out.fleeSpeed);
         }
+        // V0.21（聖誕魔人）
+        if (k.kind === 'chimney') { out.max = Math.max(1, Math.min(9, Math.round(out.max))); out.hp = Math.max(1, out.hp); }
+        if (k.kind === 'maw') {
+          if (!c.gifts) throw new Error('角色「' + raw.id + "」的技能 'maw' 要搭配被動 gifts（陷阱和地上的禮物長一樣）");
+          out.max = Math.max(1, Math.min(9, Math.round(out.max))); out.radius = Math.max(4, out.radius); out.duration = Math.max(0.2, Math.min(20, out.duration));
+          out.bites = Math.max(1, Math.min(20, Math.round(out.bites))); out.hp = Math.max(1, out.hp);
+        }
+        if (k.kind === 'yulenight') {
+          if (!c.terror) throw new Error('角色「' + raw.id + "」的技能 'yulenight' 要搭配被動 terror（讓全場的敵人驚惶）");
+          out.duration = Math.max(0.5, Math.min(120, out.duration)); out.sight = Math.max(16, out.sight); out.clawEvery = Math.max(0.2, out.clawEvery);
+        }
         if ((k.kind === 'kiss' || k.kind === 'abyss' || k.kind === 'haze') && (out.charm > 0) && !c.charm) throw new Error('角色「' + raw.id + "」的技能 '" + k.kind + "' 會魅惑，要寫 charm（魅惑的數字）");
       } else throw new Error('角色「' + raw.id + '」的' + where + '格式不對');
       out.slot = slot; out.key = SLOT_KEYS[slot]; out.weapon = weapon || null;
@@ -3081,7 +3208,11 @@
         slot: 3, key: AUX_KEY, weapon: null, set: -1
       };
       for (var af in ad) if (ad.hasOwnProperty(af)) ao[af] = num(ax[af], ad[af], 0, 100000);
-      ao.range = Math.max(8, ao.range); ao.minRange = Math.min(ao.minRange, ao.range);
+      if (ax.kind === 'blink') { ao.range = Math.max(8, ao.range); ao.minRange = Math.min(ao.minRange, ao.range); }
+      if (ax.kind === 'flue') {
+        if (!c.allSkills.some(function (k) { return k && k.kind === 'chimney'; })) throw new Error('角色「' + raw.id + "」的 aux 'flue' 要搭配技能 'chimney'（鑽的是自己放的煙囪）");
+        ao.travel = Math.max(0.05, Math.min(5, ao.travel));
+      }
       ao.uid = c.allSkills.length; c.allSkills.push(ao);
       c.aux = ao;
     }
@@ -3430,6 +3561,7 @@
     return (o.charm ? LURE.CHARM : 0) | (o.abject ? LURE.ABJECT : 0) | (o.bow ? LURE.BOW : 0) | (o.envied ? LURE.ENVIED : 0) |
       (Math.max(0, Math.min(LURE.DESIRE_MASK, o.desire | 0)) << LURE.DESIRE_SHIFT) | (Math.max(0, Math.min(LURE.STAGE_MASK, o.stage | 0)) << LURE.STAGE_SHIFT) |
       (o.noble ? LURE.NOBLE : 0) | (o.envy ? LURE.ENVY : 0) | (o.haze ? LURE.HAZE : 0) | (o.hexfire ? LURE.HEXFIRE : 0) |
+      (o.panic ? LURE.PANIC : 0) | (o.ember ? LURE.EMBER : 0) | (o.tangle ? LURE.TANGLE : 0) | (o.sled ? LURE.SLED : 0) | (o.toy ? LURE.TOY : 0) | (o.empty ? LURE.EMPTY : 0) |      // V0.21
       (o.topple ? LURE.TOPPLE : 0) | (o.flee ? LURE.FLEE : 0);      // V0.17：被撲倒、被嚇得逃跑（任何角色）
   }
   function lureOf(bits) {
@@ -3438,7 +3570,8 @@
       charm: !!(bits & LURE.CHARM), abject: !!(bits & LURE.ABJECT), bow: !!(bits & LURE.BOW), envied: !!(bits & LURE.ENVIED),
       desire: (bits >> LURE.DESIRE_SHIFT) & LURE.DESIRE_MASK, stage: (bits >> LURE.STAGE_SHIFT) & LURE.STAGE_MASK,
       noble: !!(bits & LURE.NOBLE), envy: !!(bits & LURE.ENVY), haze: !!(bits & LURE.HAZE), hexfire: !!(bits & LURE.HEXFIRE),
-      topple: !!(bits & LURE.TOPPLE), flee: !!(bits & LURE.FLEE)
+      topple: !!(bits & LURE.TOPPLE), flee: !!(bits & LURE.FLEE),
+      panic: !!(bits & LURE.PANIC), ember: !!(bits & LURE.EMBER), tangle: !!(bits & LURE.TANGLE), sled: !!(bits & LURE.SLED), toy: !!(bits & LURE.TOY), empty: !!(bits & LURE.EMPTY)
     };
   }
 
@@ -3457,6 +3590,7 @@
 
   return {
     skinBits: skinBits, skinLure: skinLure,      // V0.17
+    gifts: GIFTS, giftNote: giftNote,            // V0.21
     list: list, byId: byId, defaultId: DEFAULT_ID, baseId: 'default', base: BASE_STATS, baseLook: BASE_LOOK,
     kinds: KINDS, kindNames: KIND_NAMES, tierMax: TIER_MAX, slotKeys: SLOT_KEYS, weaponMax: WEAPON_MAX,
     has: has, get: get, at: at, mods: mods,

@@ -488,8 +488,23 @@
         delay: 0.5, rise: 0.34, fall: 0.26, point: 0.45, crack: 4,
         viewZoom: 1.3, look: 0.85              // 拿著的時候視野放大幾倍、鏡頭往準心靠多少（最遠的落點要指得到、看得到尾巴揚起來）
       }
-    }
+    },
+    // ------------------------------------------------------------ 69：樺樹枝（V0.21）——角色「聖誕魔人」的專屬武器。
+    // 使用者指定：傷害 22、0.6 秒一下、距離 46 px、命中流血 3 秒共 9 傷害。角度、擊退、連段是製作端定的。
+    {
+      id: 'birch', name: '樺樹枝', type: 'melee', key: 0, charOnly: 'yulefiend', body: true, trait: '聖誕魔人專屬・抽打會流血',
+      damage: 22, range: 46, arc: 95, cooldown: 0.6, windup: 0.13, active: 0.08,
+      knockback: 70, stun: 0, moveMult: 1.0, swingMoveMult: 0.85,
+      arcColor: '#d9c3a0', arcColor2: '#c0202c',
+      bleed: { damage: 9, time: 3, tick: 0.5 },      // 真的打到人就讓他流血（同一個人再打中只重新計時）
+      chain: [{}, {}, { kb: 1.8, fin: true }]
+    },
+    // 70、71：禮物裡的煤炭（和它的燃燒）、整人玩具——別人打開之後造成的傷害與擊殺算放禮物的人
+    { id: 'gift_coal', name: '煤炭', type: 'skill', skill: 'giftcoal' },
+    { id: 'gift_prank', name: '整人玩具', type: 'skill', skill: 'giftprank' }
   ];
+  // 武器的 bleed 換算成流血那一套用的欄位（server/room.js 的 applyBleed）
+  WEAPONS.forEach(function (w) { if (w.bleed) { w.bleed.bleedDps = w.bleed.damage / w.bleed.time; w.bleed.bleedTime = w.bleed.time; w.bleed.bleedTick = w.bleed.tick; } });
   var WIDX = {};
   WEAPONS.forEach(function (w, i) { w.idx = i; WIDX[w.id] = i; });
   var FISTS = WIDX.fists;
@@ -675,6 +690,10 @@
     DON: 46,           // 正在把皮穿上（可以慢慢走，不能攻擊）
     // ---- V0.19（環繞世界之蛇）----
     POINT: 47,         // 揮動巨尾：抬手往下一指（照常走動，只影響畫面）
+    // ---- V0.21（聖誕魔人）----
+    UNWRAP: 48,        // 正在拆禮物（可以慢慢走，不能攻擊）
+    GULP: 49,          // 被禮物盒吞進去了（任何角色）：不能動、畫面上看不到人，打盒子才救得出來
+    FLUE: 50,          // 化成黑煙鑽煙囪中：打不到、也抓不到
     BAT: 14,           // 角色的飛行（紅翼蝠王）：飛行途中位置由伺服器決定，打不到也抓不到
     AIR: 4,            // 全員——處刑！的滯空
     DRAGON: 5,         // 炎龍貫拳衝出去
@@ -810,7 +829,8 @@
       { name: '狂獵', loadout: { c: 'dullahan', t: 'flash', e: { h: null, b: 'light_vest', x: 'mobility' } } },
       { name: '夜之女王', loadout: { c: 'succubus', t: 'flash', e: { h: null, b: 'light_vest', x: 'mobility' } } },
       { name: '第七發', loadout: { c: 'marksman', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } },
-      { name: '借來的臉', loadout: { c: 'skinwalker', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } }
+      { name: '借來的臉', loadout: { c: 'skinwalker', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } },
+      { name: '平安夜', loadout: { c: 'yulefiend', t: 'smoke', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } } }
     ],
     /*
      * 舊配置（V0.6 以前：自己搭配主武器 p、副武器 s、拳頭技能 k，角色 c 可能是已經退役的「預設角色」）自動換成一個正式角色：
@@ -913,7 +933,8 @@
       if (s.act === ACT.BEHEAD) return { mult: 0, canSprint: false };                                                       // V0.11：連斬中不能自己走
       if (s.act >= ACT.HEXAIM && s.act <= ACT.HEXDOOM) return { mult: 0, canSprint: false };                                // V0.16：瞄準、前搖、凝聚技能、第七發掉頭
       if (s.act === ACT.WRATH || s.act === ACT.LURE) return { mult: 0, canSprint: false };                                  // V0.12：躍起俯衝中、被魅惑（位置由伺服器決定）
-      if (s.act === ACT.DON) { m *= s.holdMove || 1; sprint = false; }                                                      // V0.17：正在穿皮（倍率是 guise 的 donMoveMult）
+      if (s.act === ACT.GULP || s.act === ACT.FLUE) return { mult: 0, canSprint: false };                                   // V0.21：被盒子吞著、鑽煙囪中
+      if (s.act === ACT.DON || s.act === ACT.UNWRAP) { m *= s.holdMove || 1; sprint = false; }                                                      // V0.17：正在穿皮（倍率是 guise 的 donMoveMult）
       else if (ACT_CHARGE[s.act]) { m *= ACT_CHARGE[s.act].chargeMoveMult; sprint = false; }
       else if (s.act === ACT.FOCUS) { m *= SKILLS.headshot.moveMult; sprint = false; }
       else if (s.act === ACT.CHAR_HOLD) { m *= s.holdMove || 1; sprint = false; }      // 按住角色技能瞄準：倍率是角色技能的 holdMoveMult
@@ -922,7 +943,7 @@
       else if (s.act === ACT.SPRAY || s.act === ACT.ALOFT) { m *= s.holdMove || 1; sprint = false; }   // 噴出血流、升空中（V0.9.4）：倍率是角色技能的 moveMult
     }
     if (s.flinch) { m *= s.flinch; sprint = false; }      // s.flinch 傳 CFG.FLINCH_MULT
-    if (s.eqMove) m *= s.eqMove;
+    if (typeof s.eqMove === 'number') m *= s.eqMove;      // 0 = 走不動（V0.21 被彩燈纏住）
     return { mult: m, canSprint: sprint };
   }
 
@@ -935,6 +956,7 @@
     pikesW: WIDX.char_skill_pikes, undyingW: WIDX.undying_drain, flightBurstW: WIDX.flight_burst, investitureW: WIDX.investiture,      // V0.9.4
     nailW: WIDX.nail_pursuit, severW: WIDX.char_skill_sever,      // V0.9.5：釘子追擊、C 的強化版
     mountW: WIDX.char_skill_mount,                                // V0.11：騎在馬上撞到人
+    coalW: WIDX.gift_coal, prankW: WIDX.gift_prank,               // V0.21：禮物裡的煤炭、整人玩具
     hexfireW: WIDX.hexfire, recoilW: WIDX.recoil_bullet,          // V0.16：魔彈的火、第七發掉頭射死自己
     throwables: THROWABLES, throwIds: THROW_IDS,
     equipment: EQUIPMENT, equipSlots: EQUIP_SLOTS,

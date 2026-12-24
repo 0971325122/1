@@ -401,7 +401,8 @@
     }, function (e) {
       if (e.pointerId !== ax.id) return;
       var K = view.aux;
-      if (K && e.type === 'pointerup' && enabled) {
+      if (K && K.kind === 'flue') { if (e.type === 'pointerup' && enabled) emit('aux'); }      // V0.21：鑽煙囪——叫出選單，用手指點煙囪
+      else if (K && e.type === 'pointerup' && enabled) {
         var al = ax.drag ? auxAim() : { a: (mv.id >= 0 && mv.mag > MOVE_DEAD ? mv.ang : aimA), L: K.range };
         hold.until = nowS() + THROW_HOLD; hold.a = al.a; hold.L = al.L; hold.lob = false; hold.skill = true; aimA = al.a;
         latch.aux = true;
@@ -730,13 +731,15 @@
       cls(el.aux, 'ready', acd <= 0.05 && h.sk === 0 && h.alive && !(h.fe > 0));
     }
     // 終結技（R，V0.8.1）：有的角色才顯示；要被動的某一項增益才能用，還沒解鎖就不亮、寫還差幾層
-    var udef = (h.char && h.char.ult && h.uc >= 0) ? h.char.ult : null, uidk = udef ? h.char.id : '';
-    view.ult = udef;
+    var gft = h.char && h.char.gifts && h.yu ? h.char.gifts : null;      // V0.21（聖誕魔人）：R 那一顆是把禮物放在地上，X 那一顆是自己打開
+    var udef = (h.char && h.char.ult && h.uc >= 0) ? h.char.ult : null, uidk = udef ? h.char.id : (gft ? 'g:' + h.char.id : '');
+    view.ult = udef; view.gifts = gft;
     if (last.ult !== uidk) {
       last.ult = uidk;
-      cls(el.ult, 'hidden', !udef);
-      if (udef) drawIcon(el.ult.cv, 'cskill', h.char.id + ':' + udef.uid); else clearIcon(el.ult.cv);
-      el.ult.title = udef ? udef.name : '';
+      cls(el.ult, 'hidden', !udef && !gft); cls(el.ult, 'gift', !!gft);
+      if (gft) { drawIcon(el.ult.cv, 'ckind', 'putgift'); el.ult.num.textContent = ''; el.ult.cd.style.height = '0%'; last.ultN = null; last.ultCd = -1; }
+      else if (udef) drawIcon(el.ult.cv, 'cskill', h.char.id + ':' + udef.uid); else clearIcon(el.ult.cv);
+      el.ult.title = udef ? udef.name : (gft ? '把禮物放在地上' : '');
       layout();                                            // 有沒有附屬技能決定 R 鈕放哪裡
     }
     if (udef) {
@@ -755,17 +758,18 @@
     var mtv = gsk ? [h.wr[0] === 2 ? h.wr[1] : 0, h.wr[4] || 0] : h.mt;
     // V0.12：第二套要被動 craving 升到某一階才換得過去（sets.lockStage）——還鎖著的時候畫第二套的圖示、變暗、打上鎖
     var gLock = !!sets && gi === 0 && sets.lockStage > 0 && (PA.Net && typeof PA.Net.setOpen === 'function' ? !PA.Net.setOpen() : !PA.CHARACTERS.setOpen(h.char, stg));
-    var gsig = sets ? h.char.id + ':' + gi + (gLock ? ':L' : '') : (mnt ? 'm:' + h.char.id : '');
-    view.sets = sets || mnt;
+    var gsig = gft ? 'g:' + h.char.id : sets ? h.char.id + ':' + gi + (gLock ? ':L' : '') : (mnt ? 'm:' + h.char.id : '');
+    view.sets = sets || mnt || gft;
     if (last.set !== gsig) {
       last.set = gsig;
-      cls(el.set, 'hidden', !sets && !mnt); cls(el.set, 'mount', !!mnt); if (!mnt) { cls(el.set, 'held', false); cls(el.set, 'ready', false); cls(el.set, 'skin', false); cls(el.set, 'lack', false); }
+      cls(el.set, 'hidden', !sets && !mnt && !gft); cls(el.set, 'gift', !!gft); cls(el.set, 'mount', !!mnt); if (!mnt) { cls(el.set, 'held', false); cls(el.set, 'ready', false); cls(el.set, 'skin', false); cls(el.set, 'lack', false); }
       cls(el.set, 'locked', gLock);
       if (sets) {
         var gshow = gLock ? 1 : gi, gown = PA.Sprites && PA.Sprites.hasIcon && PA.Sprites.hasIcon('cset', h.char.id + ':' + gshow);      // 角色有自己的技能組圖示就用它
         drawIcon(el.set.cv, 'cset', gown ? h.char.id + ':' + gshow : gshow); el.set.num.textContent = gLock ? '🔒' : String(gi + 1);
         el.set.title = gLock ? sets.list[1].name + '（' + stageName(h.char.craving, sets.lockStage) + '解鎖）' : sets.list[gi].name; cls(el.set, 'two', gi === 1); el.set.cd.style.height = '0%';
       }
+      else if (gft) { drawIcon(el.set.cv, 'ckind', 'unwrap'); el.set.num.textContent = ''; el.set.title = '打開禮物'; cls(el.set, 'two', false); el.set.cd.style.height = '0%'; last.giftN = -1; }
       else if (mnt) { drawIcon(el.set.cv, 'cskill', h.char.id + ':' + mnt.uid); el.set.num.textContent = ''; el.set.title = mnt.name; cls(el.set, 'two', false); last.mntN = null; last.mntCd = -1; }
       layout();                                            // 騎乘鈕放哪裡看 C 那一格有沒有技能（換成別的角色時也要排回去）
     }
@@ -777,6 +781,12 @@
       if (last.mntN !== mnt2) { last.mntN = mnt2; el.set.num.textContent = mnt2; }
       cls(el.set, 'held', mOn);
       cls(el.set, 'ready', !mOn && !(gsk && h.wr[0] === 0) && mcd <= 0.05 && h.sk === 0 && h.alive && !(h.fe > 0));
+    }
+    if (gft) {
+      var gn = h.alive ? h.yu[0] : 0, gp = h.yu[1] > 0 ? Math.round(h.yu[1] / gft.open * 100) : 0;
+      if (last.giftN !== gn) { last.giftN = gn; el.set.num.textContent = gn ? '×' + gn : ''; }
+      if (last.giftP !== gp) { last.giftP = gp; el.set.cd.style.height = gp + '%'; }
+      cls(el.set, 'lack', !gn); cls(el.ult, 'lack', !gn); cls(el.set, 'ready', gn > 0 && !gp && h.alive); cls(el.ult, 'ready', gn > 0 && !gp && h.alive);
     }
     cls(el.layer, 'mute', (h.fe || 0) > 0 && h.alive);       // 混亂中：技能鈕變灰
     cls(el.layer, 'charm', !!(czv && czv[0] > 0));           // 被魅惑（V0.12）：什麼都不能按，按鈕全部變灰
@@ -854,7 +864,7 @@
     if (isMount && k2Empty) { var a2 = ang1[2] * Math.PI / 180; place(el.set, cx + Math.cos(a2) * d1, cy + Math.sin(a2) * d1, B, B); }
     else place(el.set, cx + Math.cos(a6) * d3, cy + Math.sin(a6) * d3, isMount ? B : B * 0.86, isMount ? B : B * 0.86);
     // 終結技（R，V0.8.1）：沒有附屬技能的角色放在附屬技能的位置；兩個都有的話放在換技能組的位置（沒有換技能組時）或飛行鈕下面
-    var a7 = (view.aux ? (view.sets ? 166 : 252) : 226) * Math.PI / 180;
+    var a7 = (view.gifts ? 196 : view.aux ? (view.sets ? 166 : 252) : 226) * Math.PI / 180;
     place(el.ult, cx + Math.cos(a7) * d3, cy + Math.sin(a7) * d3, B, B);
     place(el.cancel, Math.min(cx, w - S.r - pad - cw / 2), Math.max(S.t + pad + chh / 2, cy - d3 - chh * 0.2), cw, chh);
     S.cc = [parseFloat(el.cancel.style.left) || 0, parseFloat(el.cancel.style.top) || 0];

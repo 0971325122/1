@@ -74,6 +74,7 @@ const { Story } = require('./story.js');            // V0.13：劇本模式（�
 const { Brood } = require('./brood.js');
 const Monarch = require('./monarch.js');           // V0.9.4：測試用角色「血宴君王」的機制（檔案最後 install 到 Room.prototype 上）
 const Hex = require('./marksman.js');              // V0.16：角色「魔彈射手」的機制（瞄準與法陣、契約、三種技能；檔案最後 install 到 Room.prototype）
+const Yule = require('./yulefiend.js');          // V0.21
 const Skin = require('./skinwalker.js');         // V0.17
 const Serpent = require('./serpent.js');         // V0.19
 const Lure = require('./succubus.js');             // V0.12：角色「魅魔」的機制（貪求的階段、魅惑、六種技能；檔案最後 install 到 Room.prototype）
@@ -182,6 +183,7 @@ class Room {
     this.kisses = []; this.pits = []; this.nextKiss = 1; this.nextPit = 1; this.abjRoll = null;
     this.decoys = [];                                     // V0.17：學舌放出去的假聲音（給電腦對手聽）
     // V0.16（server/marksman.js）：bolts 飛行中的魔彈、pours 傾洩魔彈的範圍、trails 第七發魔彈留在彈道上的火
+    this.stacks = []; this.boxes = []; this.nights = []; this.nextYule = 1;      // V0.21：煙囪、地上的盒子（禮物和陷阱）、聖誕驚魂夜
     this.tails = []; this.nextTail = 1;                   // V0.19：還沒砸下來的巨尾
     this.bolts = []; this.pours = []; this.trails = []; this.nextBolt = 1; this.nextPour = 1;
 
@@ -439,6 +441,7 @@ class Room {
       itVer: 0, fxVer: 0, stVer: 0,
       joinedAt: this.time
     };
+    this.yuleInit(p);                                    // V0.21：pan 驚惶、gf 禮物、unw 拆禮物中、sled／empt／tangle／toy／ember 禮物的效果、fw 選好的煙囪、bellAt 下一聲鈴鐺
     this.resetAcc(p);
     this.players.set(socket.id, p);
     this.byId.set(id, p);
@@ -476,6 +479,7 @@ class Room {
     const p = this.players.get(sid);
     if (!p) return;
     this.releaseAll(p);
+    this.yuleClear(p); this.yuleSweep(p);                // V0.21
     if (p.link) this.unlink(p);
     if (!p.gone) this.flushStats(p, false, false);
     this.players.delete(sid);
@@ -503,6 +507,7 @@ class Room {
     p.sh = null; p.mk = null; p.dim = null; p.fear = null; p.wt = null;
     this.clearMonarch(p, true);                          // V0.9.4
     this.clearSkin(p);                                   // V0.17
+    this.yuleClear(p);                                   // V0.21
     this.events.push(['gone', p.id]);
     this.rosterDirty = true;
   }
@@ -551,7 +556,7 @@ class Room {
     return true;
   }
 
-  busy(p) { return p.sk !== 0 || !!p.fs || !!p.dash || !!p.grabbedBy || !!p.air || !!p.chold || !!p.hw || !!p.pn || !!p.chan || !!p.pin || !!p.seq || !!p.bh || !!p.mz || !!p.mc || !!p.md || !!p.don || this.time < p.landUntil; }
+  busy(p) { return p.sk !== 0 || !!p.fs || !!p.dash || !!p.grabbedBy || !!p.air || !!p.chold || !!p.hw || !!p.pn || !!p.chan || !!p.pin || !!p.seq || !!p.bh || !!p.mz || !!p.mc || !!p.md || !!p.don || !!p.unw || this.time < p.landUntil; }
 
   /*
    * Q / E / C 三格現在的技能（V0.7 起由角色決定；V0.7.1 起有些角色的技能跟著手上的武器變。syncSkills() 算好放在 p.ks / p.cs）：
@@ -565,11 +570,13 @@ class Room {
   // 這位玩家正在做的動作代號（見 shared/weapons.js 的 ACT）
   actOf(p, now) {
     if (p.charm) return ACT.LURE;                                                      // V0.12：被魅惑（不能操作，位置由伺服器帶著走）
+    if (p.air && (p.air.gulp || p.air.flue)) return p.air.gulp ? ACT.GULP : ACT.FLUE;  // V0.21：被盒子吞著、化成黑煙
     if (p.air) return p.air.ghost ? ACT.ASSAULT : (p.air.vault ? ACT.VAULT : (p.air.wrath ? ACT.WRATH : (p.air.fly ? ACT.BAT : ACT.AIR)));      // ghost：暗黑強襲（V0.9.2）、vault：高舉巨錘躍起（V0.9.5），用的都是滯空的狀態
     if (p.seq) return this.brandAct(p);                                                // V0.9.5：伸手施放、舉錘、衝鋒連錘中
     if (p.bh) return ACT.BEHEAD;                                                       // V0.11：連斬中
     if (p.mz || p.mc || p.md) return this.hexAct(p);                                   // V0.16：瞄準、前搖、凝聚技能、第七發掉頭
     if (p.don) return ACT.DON;                                                         // V0.17：正在穿皮
+    if (p.unw) return ACT.UNWRAP;                                                      // V0.21：正在拆禮物
     if (now < p.landUntil) return ACT.LAND;
     if (p.sk === 1) return CHARGE_ACT[p.skId] || 0;
     if (p.chold) return ACT.CHAR_HOLD;
@@ -747,6 +754,7 @@ class Room {
     if (!p.chr.relic) p.pv = 0;                           // V0.10.1
     if (!p.chr.laststand) p.lsUntil = 0;
     this.lureEquip(p);                                    // V0.12：被動 craving 的階段（生命上限、鎖住的技能組）
+    if (!p.chr.gifts && (p.gf.length || p.unw)) { p.gf = []; p.unw = null; }           // V0.21
     if (!p.chr.mount) p.ride = null;                      // V0.11：換成不會騎乘的角色
     if (!p.chr.pact) p.pt = null;                         // V0.16：沒有契約的角色
     // 武器：角色的專屬武器（近戰競技這種不能用槍的模式，槍不帶；一把都不剩就拿拳頭）。
@@ -833,6 +841,7 @@ class Room {
     this.hexClear(p, true);                              // V0.16：契約從頭來（愛人下一個 tick 重新抽、發數歸零、技能重新鎖上），身上的火熄滅
     this.clearSkin(p);                                   // V0.17：皮沒了
     this.serpentClear(p);                                // V0.19
+    this.yuleClear(p);                                   // V0.21：禮物、驚惶、禮物的效果
     p.seq = null; p.nl = null; p.gd = 0; p.gdb = 0; p.gdx = 0; p.ob = 0; p.pv = 0;        // V0.9.5：層數從頭來（equip 之後由 brandSpawn 給出生的那幾層）
     if (p.bf) { p.bf.n = 0; p.bf.acc = 0; p.bf.stage = 0; p.bf.force = 0; p.bf.keep = 0; p.bf.last = this.time; p.bf.dec = p.bf.rg = p.bf.dr = 0; }   // 被動的層數與飢餓計時從頭開始
     p.chainStep = -1; p.bloom = 0;
@@ -921,6 +930,7 @@ class Room {
       this.updateBolts(now); this.updatePours(now); this.updateTrails(now);      // V0.16：飛行中的魔彈、傾洩魔彈、第七發魔彈留下的火
       this.tickDecoys(now);                                // V0.17
       this.updateTails(now);                               // V0.19：巨尾砸下
+      this.updateYule(now);                                // V0.21：地上的盒子、聖誕驚魂夜
       this.updateItems(now);
     }
     this.updateMatch(now);
@@ -940,7 +950,7 @@ class Room {
       frozen: !!p.fs || !!p.grabbedBy || !!p.dash || !!p.air || !!p.pn || !!p.pin || !!p.seq || !!p.nl || !!p.bh,      // V0.9.5：技能施放中、被釘子釘住；V0.11：連斬中
       flinch: now < p.flinchUntil ? CFG.FLINCH_MULT : 0,
       eqMove: p.eq.moveMult * (p.buff ? p.buff.moveMult : 1) * (p.pm ? p.pm.moveMult : 1) * this.slowOf(p) * p.hg.moveMult * p.zsp * (p.gd ? this.brandMods(p).move : 1) * (p.ride ? p.ride.k.moveMult : 1) * this.lureMove(p) * (this.story ? this.story.moveMult(p) : 1),      // V0.9.5：「保存神域」的移動速度；V0.11：騎乘中；V0.12：craving 的階段、奪取的加成
-      holdMove: p.chold ? p.chold.k.holdMoveMult : (p.hw ? p.hw.k.chargeMoveMult : (p.bn ? p.bn.k.moveMult : (p.chan ? p.chan.k.moveMult : (p.don ? p.don.k.donMoveMult : 1)))),
+      holdMove: p.chold ? p.chold.k.holdMoveMult : (p.hw ? p.hw.k.chargeMoveMult : (p.bn ? p.bn.k.moveMult : (p.chan ? p.chan.k.moveMult : (p.don ? p.don.k.donMoveMult : (p.unw ? p.unw.k.openMoveMult : 1))))),
       rush: p.od ? p.od.k.moveMult : 0                 // 超速進擊（V0.7.2）：舉盾、盾擊都不減速，改成基礎速度 × 這個倍率
     });
   }
@@ -997,6 +1007,7 @@ class Room {
     // --- V0.12：身上的魅惑、卑賤之物、俯首、奪取到期；香霧；被魅惑的人由伺服器帶著走向對方 ---
     if (p.charm || p.abj || p.bow || p.envd || p.envy || p.hz || p.des || p.pitS) { this.tickLure(p, now); if (!p.alive) return; }
     if (p.don || p.wr || p.topUntil) this.tickSkin(p, now, now < p.stunUntil || !!p.charm);      // V0.17：穿皮、偽裝到期或露餡
+    if (this.yuleOn(p)) { this.tickYule(p, now, now < p.stunUntil || !!p.charm); if (!p.alive) return; }      // V0.21：驚惶、禮物的效果、拆禮物、鑽煙囪
     const stunned = now < p.stunUntil || !!p.charm;      // 被魅惑（V0.12）：不能操作，下面每一段都當成被暈眩處理
     const bits = p.bits;
 
@@ -1048,6 +1059,7 @@ class Room {
 
     // --- 全員——處刑！滯空中：位置由伺服器沿著拋物線推進，落地才結算 ---
     // 暗黑強襲（V0.9.2）用同一個狀態（p.air.ghost：不會被選中），連擊照抓取技能的那一套跑
+    if (p.air && (p.air.gulp || p.air.flue)) { this.tickYuleAir(p, now); return; }      // V0.21：被盒子吞著、化成黑煙
     if (p.air) { if (!p.air.ghost) this.updateAir(p, now); else if (p.fs) this.updateGrab(p, now, false); else p.air = null; return; }
 
     // --- V0.9.5（品牌經理）：技能施放中（伸手、舉錘、衝鋒連錘、落地後的硬直）：位置由伺服器決定，不會被擊退；被暈眩就中斷 ---
@@ -1093,6 +1105,7 @@ class Room {
               x: q.x, y: q.y, fin: !!s.st.fin, chase: s
             });
             if (sw.wallSlam && q.alive && this.lastDealt > 0) q.slam = { o: p.id, osid: p.sid, w: s.w, k: sw.wallSlam, until: now + 0.7 };      // V0.19：踹飛的途中撞到牆再加傷害（checkSlam）
+            if (sw.bleed && q.alive && this.lastDealt > 0) this.applyBleed(q, p, sw.bleed, now);      // V0.21：打到人就流血的武器（樺樹枝）
             if (ek && q.hp + q.armor < before) this.empowerHit(p, q, ek, now);    // 真的打到了（沒被無敵或盾完全擋掉）
           }, sw.damage * (s.st.dmg || 1) + (ek ? ek.damageAdd : 0));
         }
@@ -1129,7 +1142,7 @@ class Room {
       }
     }
 
-    if (stunned || p.sk !== 0 || p.chold || p.bn || p.hw || p.chan || p.mz || p.mc || p.md || p.don || now < p.lockUntil) return;      // V0.16：瞄準、凝聚中也是；按住角色技能瞄準、永恆血夜施放中、毀滅之戟蓄力中、噴血流和升空中（V0.9.4）都不能攻擊、不能丟東西
+    if (stunned || p.sk !== 0 || p.chold || p.bn || p.hw || p.chan || p.mz || p.mc || p.md || p.don || p.unw || now < p.lockUntil) return;      // V0.16：瞄準、凝聚中也是；按住角色技能瞄準、永恆血夜施放中、毀滅之戟蓄力中、噴血流和升空中（V0.9.4）都不能攻擊、不能丟東西
 
     // --- 投擲物 ---
     this.tryThrow(p, now);
@@ -1237,6 +1250,7 @@ class Room {
     if (p.mc || p.md || (p.mz && p.mz.ph > 1)) { p.kPressT[0] = p.kPressT[1] = p.kPressT[2] = -1; return; }      // V0.16：正在畫法陣、前搖、凝聚中不能放技能（只是瞄準的話可以）
     if (p.chold) { this.updateCharHold(p, now, stunned); return; }
     if (p.hw) { this.updateHurlWind(p, now, stunned); return; }
+    if (p.unw) { p.kPressT[0] = p.kPressT[1] = p.kPressT[2] = -1; p.xPressT = -1; p.rPressT = -1; p.vPressT = -1; return; }      // V0.21：正在拆禮物
     if (p.don) { p.kPressT[0] = p.kPressT[1] = p.kPressT[2] = -1; p.xPressT = -1; return; }      // V0.17：正在穿皮，不能放技能
     if (p.chan) { p.kPressT[0] = p.kPressT[1] = p.kPressT[2] = -1; p.xPressT = -1; return; }      // 噴血流、升空中（V0.9.4）：不能放別的技能、不能換技能組
     this.trySwap(p, now, stunned);                       // X：換技能組（V0.8）
@@ -1424,6 +1438,7 @@ class Room {
 
   // 打斷別人正在做的事（被抓住時用）
   interrupt(q, now) {
+    if (q.unw) this.dropUnwrap(q);                       // V0.21
     if (q.don || q.wr) this.exposeSkin(q, 3);            // V0.17：被控制就露餡
     if (q.sk === 1) this.cancelCharge(q, now);
     q.sk = 0;
@@ -1715,6 +1730,7 @@ class Room {
     if (p.chr.pact && !this.pactOpen(p)) { this.events.push(['pct', p.id, 0, 0, 0]); return true; }      // V0.16：契約還沒解除，主動技能鎖著
     if (Skin.SKIN_KINDS[k.kind]) return this.startSkinSkill(p, slot, k, now, ev);      // 皮行者的學舌、撕皮（V0.17，server/skinwalker.js）
     if (p.wr) this.exposeSkin(p, 1);                     // V0.17：偽裝中放其他技能（四足奔行）就露餡
+    if (Yule.YULE_KINDS[k.kind]) return this.startYule(p, slot, k, now, ev); // 聖誕魔人的三種技能（V0.21，server/yulefiend.js）
     if (Hex.HEX_KINDS[k.kind]) return this.startHex(p, slot, k, now, ev);    // 魔彈射手的三種技能（V0.16，server/marksman.js）
     if (LICH_KINDS[k.kind]) return this.startLich(p, slot, k, now, ev);      // 巫妖的六種技能（V0.8）
     if (CARRION_KINDS[k.kind]) return this.startCarrion(p, slot, k, now, ev);  // 食腐者之王的侵蝕風暴、即死年（V0.9.1）
@@ -2469,6 +2485,7 @@ class Room {
   tryUlt(p, now, stunned) {
     if (p.rPressT < 0) return false;
     const k = p.chr.ult;
+    if (!k && p.chr.gifts && this.mode.skills !== false) return this.tryPlaceGift(p, now, stunned);      // V0.21：R 是把禮物放在地上
     if (!k || this.mode.skills === false || now - p.rPressT > CFG.SKILL_BUFFER) { p.rPressT = -1; return false; }
     if (stunned || p.bn || p.od || p.swing || now < p.lockUntil || now < p.ccd[k.cdUid]) return false;      // 冷卻由伺服器計時；揮擊中先留著
     p.rPressT = -1;
@@ -2554,6 +2571,7 @@ class Room {
   trySwap(p, now, stunned) {
     if (p.xPressT < 0) return;
     const S = p.chr.sets;
+    if (!S && p.chr.gifts) { this.tryUnwrap(p, now, stunned); return; }     // V0.21：X 是自己打開禮物
     if (!S && p.chr.guise) { this.trySkin(p, now, stunned); return; }       // V0.17：X 是穿上／脫下剝來的皮
     if (!S && p.chr.mount) { this.tryMount(p, now, stunned); return; }      // V0.11：沒有兩套技能組、會騎乘的角色——X 是上馬／下馬
     if (!S || now - p.xPressT > CFG.SKILL_BUFFER) { p.xPressT = -1; return; }
@@ -2569,6 +2587,7 @@ class Room {
   tryAux(p, now, stunned) {
     if (p.vPressT < 0) return false;
     const k = p.chr.aux;
+    if (k && k.kind === 'flue') { p.vPressT = -1; return false; }      // V0.21：V 只是在畫面上叫出選單，選好之後另外送訊息（onPick）
     if (!k || now - p.vPressT > CFG.SKILL_BUFFER) { p.vPressT = -1; return false; }
     if (stunned || p.bn || p.od || now < p.lockUntil || now < p.ccd[k.cdUid]) return false;      // 冷卻由伺服器計時
     p.vPressT = -1;
@@ -2696,7 +2715,9 @@ class Room {
     this.events.push(['sd', own.id, 0, r1(s.x), r1(s.y), byId || 0]);
   }
   // 範圍攻擊掃到的陰影（a 自己的不算；walls = 牆擋不擋得住）
+  // V0.21：煙囪、咬著人的盒子也在這裡一起掃
   aoeShades(a, x, y, r, dmg, walls) {
+    this.aoeProps(a, x, y, r, dmg, walls);
     for (const q of this.players.values()) {
       const s = q.sh;
       if (!s || !s.up || q === a || !q.alive || this.ally(a, q)) continue;
@@ -3346,6 +3367,7 @@ class Room {
   // shadeDmg：這一下打到別人的陰影（V0.8，巫妖）時扣陰影多少（不給 = 不打陰影）
   meleeArc(p, aim, range, arcDeg, hitSet, rw, onHit, shadeDmg) {
     const half = arcDeg * D2R / 2, map = this.map;
+    if (shadeDmg > 0) this.arcProps(p, aim, range, half, hitSet, shadeDmg);      // V0.21：煙囪、咬著人的盒子
     if (shadeDmg > 0) for (const q of this.players.values()) {
       const s = q.sh;
       if (!s || !s.up || q === p || !q.alive || hitSet.has('s' + q.id) || this.ally(p, q)) continue;
@@ -3444,7 +3466,21 @@ class Room {
           const t = this.sweep(q, this.hitROf(q), segT, qp);
           if (t >= 0 && t < tHit) { tHit = t; hitP = q; hitS = null; }
         }
-        if (hitS) {                                            // 打在陰影上：扣陰影的血，子彈消失（貫穿的繼續飛）
+        let hitO = null, hitK = 0;                             // V0.21：煙囪、咬著人的盒子也擋得到子彈
+        if (this.stacks.length || this.boxes.length) {
+          const po = this.byId.get(b.o);
+          this.eachProp(po && po.sid === b.osid ? po : null, (o, R, kind) => {
+            if (b.hit && b.hit.has((kind === 1 ? 'c' : 'b') + o.id)) return;
+            const ts = segT(o.x, o.y, R);
+            if (ts >= 0 && ts < tHit) { tHit = ts; hitP = null; hitS = null; hitO = o; hitK = kind; }
+          });
+        }
+        if (hitO) {
+          this.hitProp(hitO, hitK, (b.dmg !== undefined ? b.dmg : w.damage) * (b.pw || 1));
+          if (w.pierce) { (b.hit || (b.hit = new Set())).add((hitK === 1 ? 'c' : 'b') + hitO.id); continue; }
+          this.events.push(['be', b.id, Math.round(b.x + ux * len * tHit), Math.round(b.y + uy * len * tHit), 0]);
+          ended = true;
+        } else if (hitS) {                                     // 打在陰影上：扣陰影的血，子彈消失（貫穿的繼續飛）
           const sx = b.x + ux * len * tHit, sy = b.y + uy * len * tHit, so = this.byId.get(b.o);
           this.hitShade(hitS, so && so.sid === b.osid ? so : null, (b.dmg !== undefined ? b.dmg : w.damage) * (b.pw || 1));
           if (w.pierce) { (b.hit || (b.hit = new Set())).add('s' + hitS.id); continue; }
@@ -3513,6 +3549,7 @@ class Room {
     if (a && a !== v && a.pm && a.pm.damageAdd && !o.nobonus) amount += a.pm.damageAdd;      // 攻擊者的被動：每一次攻擊多幾點傷害
     if (a && a !== v && a.hg && a.hg.damageAdd && !o.nobonus) amount += a.hg.damageAdd;      // 「無止境的飢餓」（V0.7.2）：一樣是每一次攻擊多幾點
     if (a && a !== v && a.zb) amount *= a.zdm;                                              // 喪屍（V0.9）：這一波的傷害成長
+    if (a && a !== v && (a.toy || a.pan || v.pan)) amount = this.yuleAmount(v, a, amount, o, now);      // V0.21：驚惶（多受、少打幾點）、玩具劍
     let mult = o.pure ? 1 : (this.mode.damageMult || 1), kb = o.kb || 0, stun = o.stun || 0, res = 1, crit = 0;
     if (v.fear && !o.pure) mult *= v.fear.taken;                          // 混亂中（V0.8，響徹雲霄的恐懼）：受到的傷害增加
     if (v.buff && !o.pure) mult *= v.buff.taken;                          // 角色技能的強化：受到的傷害倍率
@@ -3642,6 +3679,7 @@ class Room {
       if (F && !o.nocombo && a.alive) a.fu = { n: Math.min(F.max, (a.fu ? a.fu.n : 0) + 1), until: now + F.time };
       if (O && a.ov > 0 && O.bleedDps > 0 && v.hp > 0 && (o.kind === 'melee' || o.kind === 'bullet') && !WEAPONS[o.w].proj) this.applyBleed(v, a, O, now);
     }
+    if (dealt > 0 && a && a !== v && a.toy > 0 && !o.nocombo && !o.notoy) this.toyUsed(a);      // V0.21
     if (dealt > 0 && this.anyHarvest) this.leaveStain(v, dealt, now);
     // V0.12：攻擊者的被動 abject（自我卑賤化）——真的打到人的那一下（持續傷害的每一跳不算）有機率施加「卑賤之物」
     if (dealt > 0 && a && a !== v && a.chr.abject && v.hp > 0 && !o.nocombo) this.tryAbject(v, a, now);
@@ -3668,6 +3706,7 @@ class Room {
     v.alive = false; v.hp = 0; v.deaths++; v.acc.deaths++;
     v.respawnAt = v.zb ? Infinity : (this.boss ? this.boss.onDown(v, now) : now + this.respawnTime);      // V0.10：Boss 模式用掉全隊共用的復活次數
     if (v.bo && this.boss) this.boss.onSlain(v, a, now);
+    this.yuleClear(v);                                   // V0.21：驚惶、禮物、盒子裡的人；自己的驚魂夜提早結束
     // 喪屍倒下就不再起來（名額留給下一隻）；喪屍模式的玩家 15 秒復活
     v.grip = null;
     v.swing = null; v.blocking = false; v.reloadEnd = 0; v.sk = 0; v.air = null; v.landUntil = 0;
@@ -3727,6 +3766,7 @@ class Room {
       if (a.alive && a.chr.devour) this.devourKill(a, v, now);      // 擊殺者的被動：把對方吃掉
       if (a.alive && a.chr.harvest && a.chr.harvest.kill > 0) this.addHarvest(a, a.chr.harvest.kill, 2, v.x, v.y);      // 血稅（V0.9.4）：擊殺直接多幾層
       if (a.alive && a.chr.domain && a.chr.domain.kill > 0) this.brandGain(a, a.chr.domain.kill, 2);      // 擊殺者的被動 domain（V0.9.5）：多一層「保存神域」
+      if (a.alive && a.chr.gifts) this.giftKill(a, v);            // V0.21：擊殺得到一個禮物
       if (skin) this.gainSkin(a, skin);                           // V0.17
       if (a.pt && a.alive) this.pactKill(a, v);                   // V0.16：親手殺死「愛人」——詛咒結束，解鎖主動技能
       if (a.chr.craving && o.act && !v.zb) this.lureKill(a);      // 擊殺者的被動 craving（V0.12）：用主動技能擊殺才算，喪屍、召喚物、小怪不算
@@ -3803,7 +3843,7 @@ class Room {
     if (!winner && !this.coop) winner = rank.length && rank[0].kills > 0 ? rank[0] : null;   // 沒有人拿到任何擊殺就沒有贏家（喪屍模式沒有贏家）
     m.state = STATE.ENDED; m.nextAt = now + this.intermission;
     this.bullets.length = 0; this.grenades.length = 0;
-    this.hexSweep(); this.serpentSweep();                // V0.16、V0.19
+    this.hexSweep(); this.serpentSweep(); this.yuleSweep();      // V0.16、V0.19、V0.21
     for (const p of this.players.values()) {
       this.releaseAll(p);
       p.swing = null; p.sk = 0; p.air = null; p.focus = null; p.bn = null; p.hw = null; p.kvx = 0; p.kvy = 0; p.moving = false; p.sprinting = false;
@@ -3844,6 +3884,7 @@ class Room {
     this.globs.length = 0; this.mists.length = 0;
     this.brandClear();                        // 釘雨、衝擊波、釘子追擊（V0.9.5）
     this.serpentSweep();                      // 還沒砸下來的巨尾（V0.19）
+    this.yuleSweep();                         // 煙囪、盒子、驚魂夜（V0.21）
     this.hexSweep();                          // 魔彈、傾洩魔彈、彈道上的火（V0.16）
     if (this.horde) this.horde.reset();       // 場上的喪屍清掉（V0.9）
     if (this.boss) this.boss.reset();         // Boss 和小怪（V0.10）
@@ -3918,6 +3959,7 @@ class Room {
   evNear(p, e) {
     const R = CFG.EVENT_RANGE;
     if (this.story) { const v = this.story.sees(p, e); if (v !== undefined) return v; }      // V0.13
+    if (e[0][0] === 'y') { const v = this.yuleSees(p, e); if (v !== undefined) return v; }   // V0.21
     switch (e[0]) {
       case 'die': {                                       // 喪屍倒下（V0.9）只送給擊殺者和附近的人；玩家倒下大家都看得到
         const dq = this.byId.get(e[1]);
@@ -4079,7 +4121,7 @@ class Room {
       // 閃光與煙霧：伺服器直接不送看不到的人，客戶端想偷看也沒有資料
       // V0.8：被「古老的窸窣」罩住的人視野變暗，只送身邊 sight 像素內的人
       let rows = ps;
-      const blind = p.alive && now < p.flashUntil, dimR = p.alive && p.dim ? p.dim.sight : 0;
+      const blind = p.alive && now < p.flashUntil, dimR = p.alive ? this.sightOf(p) : 0;      // V0.21：聖誕驚魂夜也縮小視野（sightOf 取短的）
       if (p.alive && (blind || dimR || this.smokes.length)) {
         rows = [];
         const eye = p.mz ? this.hexEye(p) : p;            // V0.16：瞄準中從準心那裡看，煙擋住的是準心到那個人的連線
@@ -4210,6 +4252,7 @@ class Room {
       if (hex.hp) msg.hp = hex.hp;
       if (sx) msg.sx = sx;
       if (ab) msg.ab = ab;
+      if (this.stacks.length || this.boxes.length || this.nights.length || this.yuleOn(p) || p.toy) this.yuleSnap(p, msg, dimR, now);      // V0.21：yc / yb / yx / yn / me.yu / yt / yd / yl
       this.skinMe(p, msg.me, now);                                // V0.17：wr / fl
       if (anyMask) this.maskFor(p, msg);                          // V0.17：偽裝中的人換成化名——一定要是送出前的最後一步
       p.socket.emit('s', msg);
@@ -4244,6 +4287,7 @@ class Room {
         if (Number.isFinite(d.aim)) p.aim = d.aim;
         break;
       case 'hp': if (Number.isFinite(d.hp)) p.hp = d.hp; break;
+      case 'yule': { const r = this.debugYule(p, d); if (r) return r; break; }      // V0.21（server/yulefiend.js）
       case 'boss': return this.boss ? this.boss.debug(d) : null;      // V0.10 Boss 模式（server/boss.js）
       case 'story': return this.story ? this.story.debug(p, d) : null;      // V0.13 劇本模式（server/story.js）
       // ---- V0.9 喪屍模式 ----
@@ -4356,7 +4400,7 @@ class Room {
         this.brandClear(p); this.brandSpawn(p);           // V0.9.5：自己放的釘雨、衝擊波、釘子收掉；兩個被動回到剛出生的層數
         this.clearRider(p);                               // V0.11：下馬、連斬、破防
         this.lureReset(p);                                // V0.12：自己的飛吻、深淵、香霧收掉；階段回到剛出生、身上的魅惑等狀態清掉
-        this.hexClear(p, true); this.hexSweep(p); this.clearSkin(p); this.serpentClear(p); this.serpentSweep(p);         // V0.17；V0.16：自己的魔彈、傾洩魔彈、彈道上的火收掉；契約重新抽、身上的火熄滅
+        this.hexClear(p, true); this.hexSweep(p); this.clearSkin(p); this.serpentClear(p); this.serpentSweep(p); this.yuleClear(p); this.yuleSweep(p);         // V0.17；V0.16：自己的魔彈、傾洩魔彈、彈道上的火收掉；契約重新抽、身上的火熄滅
         if (this.brood) for (const z of this.brood.pool) if (z.alive && z.mo === p.id) this.brood.crumble(z, 0);
         if (p.gi) { p.gi = 0; this.syncSkills(p); }
         p.sh = p.chr.shade && p.alive ? this.newShade(p) : null;
@@ -4513,7 +4557,9 @@ class Room {
       // V0.17（皮行者）：skin、wr、don、top、flee、decoys
       ...this.debugSkinState(p),
       // V0.19（環繞世界之蛇）：scales、slam、point、tails
-      ...this.debugSerpentState(p)
+      ...this.debugSerpentState(p),
+      // V0.21（聖誕魔人）：yule
+      ...this.debugYuleState(p)
     };
   }
 }
@@ -4528,6 +4574,8 @@ Rider.install(Room, { EPS, r1, r2, uidOf, skillW, charW });
 Lure.install(Room, { EPS, r1, r2, uidOf, cdKey, skillW });
 // V0.17：把 server/skinwalker.js 的函式加到 Room.prototype 上（皮行者這一類角色的剝皮、偽裝、學舌、撕皮）
 Skin.install(Room, { EPS, r1, r2, uidOf, cdKey });
+// V0.21：把 server/yulefiend.js 的函式加到 Room.prototype 上（聖誕魔人這一類角色的驚惶、禮物、煙囪、陷阱、驚魂夜）
+Yule.install(Room, { EPS, r1, r2, uidOf, cdKey, charW, angDiff });
 // V0.19：把 server/serpent.js 的函式加到 Room.prototype 上（環繞世界之蛇這一類角色的踹到牆、巨尾、鱗片）
 Serpent.install(Room, { EPS, r1, r2, nextAttackAt });
 // V0.16：把 server/marksman.js 的函式加到 Room.prototype 上（魔彈射手這一類角色的瞄準、契約、三種技能）

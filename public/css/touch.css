@@ -186,3 +186,18 @@ body.touch #hud-aim { display: none; }
 #touch-set.mount.skin.held { box-shadow: 0 0 0 2px #ffd9a0; }
 #touch-set.mount.lack canvas { opacity: 0.35; }
 body.touch #hud-skin { margin-bottom: calc(var(--u) * 0.3); padding-bottom: calc(var(--u) * 0.3); }
+
+/* ---- V0.21（聖誕魔人）：X 拆禮物、R 放在地上、煙囪選單要用手指點得到 ---- */
+body.touch #hud-gifts { margin-bottom: calc(var(--u) * 0.3); padding-bottom: calc(var(--u) * 0.3); }
+body.touch #hud-gifts-note { display: none; }
+#touch-set.gift { background: rgba(47, 107, 77, 0.8); }
+#touch-ult.gift { background: rgba(122, 28, 36, 0.8); }
+#touch-set.gift.lack canvas, #touch-ult.gift.lack canvas { opacity: 0.35; }
+#touch-set.gift > b { align-items: flex-end; justify-content: flex-end; padding: 0 0.2em; font-size: 0.8em; }
+body.touch #flue-menu { bottom: auto; top: 50%; left: 42%; transform: translate(-50%, -50%); width: min(300px, 46vw); padding: 8px; }
+body.touch #flue-menu .flue-head { font-size: 12px; }
+body.touch #flue-menu #flue-note { display: none; }
+body.touch #flue-x { width: 40px; height: 36px; font-size: 16px; }
+body.touch #flue-map { max-height: 42vh; object-fit: contain; margin: 5px 0; }
+body.touch #flue-menu .flue-row { gap: 6px; }
+body.touch #flue-menu .flue-row button { min-height: 48px; font-size: 13px; padding: 4px 2px; justify-content: center; }

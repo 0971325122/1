@@ -362,5 +362,6 @@
     return POSE.IDLE + [0, 0, 1, 0, 1, 2, 3, 2][fr(0.3, 8)];
   }
 
-  return { build: build, pick: pick, CELL: CELL, AX: AX, AY: AY, UP: UP, LIFT: LIFT, RING: RING, POSES: POSES, POSE: POSE };
+  // kit：畫法的工具（V0.21 public/js/yulefiend.js 也用同一套）
+  return { kit: { Frame: Frame, hex: hex, mul: mul, mix: mix, fixed: fixed, along: along, norm: norm, sub: sub, v3: v3, hash: hash }, build: build, pick: pick, CELL: CELL, AX: AX, AY: AY, UP: UP, LIFT: LIFT, RING: RING, POSES: POSES, POSE: POSE };
 });

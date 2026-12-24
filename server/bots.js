@@ -95,7 +95,10 @@ const ARCHETYPES = [
   { c: 'marksman', t: 'frag', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' }, boss: false },
   { c: 'skinwalker', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' }, boss: false },
   { c: 'marksman', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' }, boss: false },
-  { c: 'skinwalker', t: 'flash', e: { h: 'helmet', b: 'light_vest', x: 'mobility' }, boss: false }
+  { c: 'skinwalker', t: 'flash', e: { h: 'helmet', b: 'light_vest', x: 'mobility' }, boss: false },
+  // V0.21：聖誕魔人
+  { c: 'yulefiend', t: 'flash', e: { h: 'helmet', b: 'heavy_vest', x: 'mobility' }, boss: false },
+  { c: 'yulefiend', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' }, boss: false }
 ];
 const NAMES = ['鐵鴉', '灰狼', '赤狐', '黑熊', '夜梟', '石蜥', '鋼蠍', '野豬', '雪豹', '毒蛇', '獵鷹', '狂牛', '銀蛛', '鐵鯊', '刺蝟'];
 const NAME_PREFIX = '電腦·';
@@ -280,6 +283,7 @@ class Bot {
     this.useAt = 0; this.retreatUntil = 0;
     this.hx = null; this.hxKey = ''; this.hxOk = false; // V0.16：魔彈射手的瞄準（hexbot.js）；別人的法陣要不要躲
     this.swapAt = 0;                                    // 下一次換技能組的時間（V0.8，有兩套技能的角色）
+    this.giftAt = 0; this.flueAt = 0; this.boxOk = new Map();      // V0.21（聖誕魔人）：下一次處理禮物、鑽煙囪；每個盒子上不上當
     this.wasAlive = false;
     this.visible = [];
   }
@@ -309,7 +313,7 @@ class Bot {
     if (p.flashUntil > now) {                                         // 被閃到：只看得到很近的人
       const hd = THROWABLES.flash.hideDist;
       if (dx * dx + dy * dy > hd * hd) return false;
-    } else if (p.dim && dx * dx + dy * dy > p.dim.sight * p.dim.sight) {      // 被「古老的窸窣」罩住（V0.8）：只看得到身邊
+    } else if (room.sightOf(p) && dx * dx + dy * dy > room.sightOf(p) ** 2) {      // 被「古老的窸窣」罩住（V0.8）、別人的聖誕驚魂夜（V0.21）：只看得到身邊
       return false;
     } else {
       const sniper = !!WEAPONS[p.w].sniper;
@@ -451,6 +455,7 @@ class Bot {
       bits |= r.bits; move = r.move; sprint = r.sprint;
     } else {
       const goal = this.pickGoal(now);
+      bits |= this.yuleIdle(now);                          // V0.21：趁沒人的時候放煙囪、處理禮物
       if (this.wantSkin(null, 0)) bits |= IN.SWAP;         // V0.17：沒人看到的時候把皮穿上
       move = goal;
       sprint = !!goal && !goal.slow;
@@ -548,7 +553,8 @@ class Bot {
     // --- V0.8：附屬技能（巫妖的空間巫術）——血少而且被貼身的時候，朝對手的方向瞬移到最遠（從他身邊穿過去，拉開距離）；
     //           有兩套技能組的角色每隔幾秒換一套（兩套共用冷卻，換了不會比較快，只是讓兩套都會用到）---
     const aux = skills ? p.chr.aux : null;
-    if (aux && !p.fear && now >= p.ccd[aux.cdUid] && now >= p.lockUntil && now >= p.stunUntil && p.hp < p.maxHp * 0.5 && dist < 70 && this.skillOk && !(this.prevBits & IN.CSKILL)) {
+    if (aux && aux.kind === 'flue') this.yuleFlue(q, dist, now);      // V0.21：鑽煙囪（送訊息，不是按鍵）
+    else if (aux && !p.fear && now >= p.ccd[aux.cdUid] && now >= p.lockUntil && now >= p.stunUntil && p.hp < p.maxHp * 0.5 && dist < 70 && this.skillOk && !(this.prevBits & IN.CSKILL)) {
       this.aimD = aux.range; this.skillOk = false; this.stats.skills++;
       return { bits: bits | IN.CSKILL, move: { dir: this.awayDir(toQ) }, sprint: true };
     }
@@ -566,6 +572,11 @@ class Bot {
         now >= p.lockUntil && now >= p.stunUntil && now >= p.ccd[mt.cdUid] && dist > 110 && dist < 460) {
       this.skillOk = false; this.stats.skills++;
       return { bits: bits | IN.SWAP, move: { x: q.x, y: q.y }, sprint: false };
+    }
+    // V0.21：血少又被貼身的時候把禮物丟在腳邊（對手追上來就會踩到）
+    if (skills && p.chr.gifts && p.gf.length && dist < 70 && p.hp < p.maxHp * 0.45 && now >= this.giftAt && now >= p.lockUntil && !p.swing && !(this.prevBits & IN.ULT)) {
+      this.giftAt = now + 2;
+      return { bits: bits | IN.ULT, move: { dir: this.awayDir(toQ) }, sprint: true };
     }
     // V0.17：剝來的皮——對手還遠就穿上，走到爪子打得到再出手
     if (skills && this.wantSkin(q, dist)) return { bits: bits | IN.SWAP, move: null, sprint: false };
@@ -715,6 +726,10 @@ class Bot {
       // V0.17（皮行者）：學舌——對手還遠的時候把聲音放在他背後那一邊；撕皮——貼身、受傷了，而且手上有皮
       case 'mimic': return dist > 90 && dist < k.range - 20 && aimErr < 0.4 ? { move: { x: q.x, y: q.y } } : null;
       case 'shed': return p.skin && !p.wr && dist < k.radius * 0.8 && p.hp <= p.maxHp - k.heal ? { move: null } : null;
+      // V0.21（聖誕魔人）：煙囪——附近沒有自己的就放一座；驚喜禮物——對手往這裡走的時候放在兩人中間；驚魂夜——附近有煙囪或打得到人
+      case 'chimney': return dist < 170 && !room.stacks.some((s) => s.o === p.id && Math.hypot(s.x - p.x, s.y - p.y) < 90) ? { move: null } : null;
+      case 'maw': return dist < 130 && aimErr < 0.5 && clear() ? { move: null } : null;
+      case 'yulenight': return dist < 200 ? { move: { x: q.x, y: q.y } } : null;
       case 'heal': return p.hp < p.maxHp * 0.5 ? { move: null } : null;
       case 'buff': return dist < 160 ? { move: { x: q.x, y: q.y } } : null;
       case 'blast': return dist <= k.radius * 0.8 && room.map.lineOfSight(p.x, p.y, q.x, q.y) ? { move: null } : null;
@@ -894,6 +909,35 @@ class Bot {
     return this.roam;
   }
 
+  /*
+   * V0.21（聖誕魔人）
+   * yuleIdle：沒有對手的時候——附近沒有自己的煙囪就放一座；有禮物就隨機自己打開或留在路上（電腦也不知道好壞）
+   * yuleFlue：血少又被貼身，鑽到離對手最遠的那一座；驚魂夜裡沒有冷卻，鑽到對手旁邊的那一座
+   */
+  yuleIdle(now) {
+    const p = this.p, room = this.room;
+    if (!p.chr.gifts || room.mode.skills === false || now < this.giftAt || now < p.lockUntil || now < p.stunUntil || p.swing || p.unw || p.fear || p.mute || p.nl) return 0;
+    this.giftAt = now + 1.5 + this.rnd() * 2;
+    if (p.gf.length) return this.rnd() < 0.5 ? IN.SWAP : IN.ULT;
+    const i = room.cOf(p).findIndex((k) => k && k.kind === 'chimney'), mine = room.stacks.filter((s) => s.o === p.id);
+    if (i >= 0 && now >= p.ccd[room.cOf(p)[i].uid] && mine.length < 3 && !mine.some((s) => Math.hypot(s.x - p.x, s.y - p.y) < 220)) return SLOT_BITS[i];
+    return 0;
+  }
+  yuleFlue(q, dist, now) {
+    const p = this.p, room = this.room, k = p.chr.aux, night = !!room.nightOf(p);
+    if (now < this.flueAt || p.fw || p.air || (!night && now < p.ccd[k.cdUid]) || now < p.lockUntil) return;
+    const away = p.hp < p.maxHp * 0.35 && dist < 80, chase = night && dist > 110;
+    if (!away && !chase) return;
+    let best = null, bs = away ? 170 : 70;
+    for (const s of room.stacks) {
+      if (s.o !== p.id) continue;
+      const d = Math.hypot(s.x - q.x, s.y - q.y);
+      if (away ? d > bs : d < bs) { bs = d; best = s; }
+    }
+    this.flueAt = now + 0.5;
+    if (best) { room.onPick(p, best.id); this.stats.skills++; }
+  }
+
   findSupply(now, needHp, needAmmo, needArmor) {
     const p = this.p, room = this.room, map = room.map;
     let best = null, bestD = 520;
@@ -908,6 +952,16 @@ class Bot {
         consider(s.x, s.y, true, needHp ? 0 : 60);
       }
     }
+    // V0.21：地上的禮物盒看起來像補給——照難度的 lure 決定上不上當（每一個盒子只想一次；電腦也看不出哪一個是陷阱）
+    if (room.boxes.length) {
+      const sight = room.sightOf(p);
+      for (const b of room.boxes) {
+        if (b.o === p.id || b.victim || (sight && Math.hypot(b.x - p.x, b.y - p.y) > sight)) continue;
+        if (!this.boxOk.has(b.id)) this.boxOk.set(b.id, this.rnd() < this.L.lure * 0.6);
+        if (this.boxOk.get(b.id)) consider(b.x, b.y, false, 40);
+      }
+    }
+    if (this.boxOk.size > 40) this.boxOk.clear();
     if (room.items.size) {
       for (const it of room.items.values()) {
         if (it.kind === KIND.med && needHp) consider(it.x, it.y, false, 0);

@@ -304,6 +304,7 @@
       out.push(['攻擊距離', w.range + ' px（' + w.arc + '°）']);
       if (w.wallSlam) out.push(['踹到牆上', '被踹飛的人撞上牆或掩體：再受 ' + num(w.wallSlam.damage) + ' 傷害、暈眩 ' + num(w.wallSlam.stun, 2) + ' 秒']);      // 踹（V0.19）
       if (w.slam) out.push(['砸地', '揮擊沒打中人就砸在地上：一道衝擊波沿著揮擊方向往前跑 ' + num(w.slam.range) + ' px（寬 ' + num(w.slam.width) + ' px），路徑上的敵人各受 ' + num(w.slam.damage) + ' 傷害；牆擋得住']);      // 巨錘（V0.9.5）
+      if (w.bleed) out.push(['流血', num(w.bleed.time) + ' 秒共 ' + num(w.bleed.damage) + ' 傷害（再打中只重新計時，不疊加）']);      // 樺樹枝（V0.21）
       if (w.leech) out.push(['吸血', '造成的傷害的 ' + num(w.leech * 100) + '%']);
       out.push(['彈匣容量', '不用彈藥']);
       out.push(['擊退', String(w.knockback)]);
@@ -402,6 +403,27 @@
       out.push(['連斬', num(k.total, 2) + ' 秒內砍 ' + k.hits + ' 下：前 ' + (k.hits - 1) + ' 下各 ' + num(k.damage) + '，最後一下重斬 ' + num(k.finishDamage) + '（一共 ' + num(k.damage * (k.hits - 1) + k.finishDamage) + '）並把人劈退']);
       out.push(['施放中', '按下去方向就鎖住，不能自己走（每一下往前踏 ' + num(k.step) + ' px）；每一下各自判定，走出扇形就砍不到']);
       out.push(['會被打斷', '被暈眩、被抓住就中斷（冷卻照算）。算技能傷害，不暴擊' + (c && c.mount ? '；騎在馬上時會先下馬' : '')]);
+    } else if (k.kind === 'chimney') {                            // ---- V0.21（聖誕魔人）----
+      out.push(['位置', '自己腳邊；不擋路，也不擋子彈']);
+      out.push(['最多', num(k.max) + ' 座，再放就換掉最舊的那一座；自己死了也留著']);
+      out.push(['可以拆', num(k.hp) + ' 生命：子彈、近戰、爆炸都打得到，敵人看得到它']);
+      if (c && c.aux && c.aux.kind === 'flue') out.push(['用途', '按 V 鑽到任何一座；聖誕驚魂夜的時候會伸出長爪']);
+    } else if (k.kind === 'maw') {
+      out.push(['放下', '自己腳邊，' + num(k.arm, 2) + ' 秒後生效；最多 ' + num(k.max) + ' 個，再放就換掉最舊的']);
+      out.push(['觸發', '敵人踏進半徑 ' + num(k.radius) + ' px（中間沒有牆）']);
+      out.push(['吞下去', num(k.duration, 2) + ' 秒內咬 ' + num(k.bites) + ' 口，共 ' + num(k.damage) + ' 傷害（不受驚惶、玩具劍影響）；期間不能行動，外面的人也打不到他；最後吐出來']);
+      out.push(['救人', '隊友打盒子 ' + num(k.hp) + ' 傷害就提早吐出來']);
+      out.push(['Boss', '太大了吞不下去：直接受到 ' + num(k.damage) + ' 傷害']);
+      out.push(['看得出來嗎', '和地上的禮物一模一樣；只有自己和隊友看得到一圈範圍']);
+    } else if (k.kind === 'yulenight') {
+      out.push(['持續', num(k.duration) + ' 秒；自己死亡就提早結束']);
+      out.push(['敵人', '視野縮小到 ' + num(k.sight) + ' px（更遠的人看不到），不論距離全部驚惶']);
+      out.push(['自己', '移速 +' + num(k.speed * 100) + '%，鑽煙囪沒有冷卻']);
+      out.push(['煙囪的長爪', '每 ' + num(k.clawEvery, 2) + ' 秒抓一次半徑 ' + num(k.clawRadius) + ' px 內的敵人（牆擋得住）：' + num(k.clawDamage) + ' 傷害、拖近最多 ' + num(k.clawPull) + ' px']);
+    } else if (k.kind === 'flue') {
+      out.push(['怎麼選', '按 V 叫出選單，點小地圖、點按鈕或按 1、2、3；再按一次 V 或 Esc 關掉']);
+      out.push(['途中', num(k.travel, 2) + ' 秒化成黑煙，打不到；要去的那一座會先冒煙']);
+      out.push(['鑽出來', '半徑 ' + num(k.radius) + ' px 一圈煤灰，裡面的敵人馬上驚惶（沒有傷害）']);
     } else if (k.kind === 'mimic') {                              // ---- V0.17（皮行者）----
       out.push(['位置', '準心的位置，最遠 ' + num(k.range) + ' px（隔著牆也可以；指在牆裡就退到最近站得下人的地方）']);
       out.push(['腳步聲', '從那裡走 ' + num(k.steps, 2) + ' 秒，和真的人走路一模一樣']);
@@ -786,6 +808,23 @@
       add(omb, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', 'omen', 24), h('b', null, c.omen.name), c.omen.en ? h('span', 'dim', c.omen.en) : null));
       if (c.omen.desc) add(omb, h('div', 'lb-desc', c.omen.desc));
       add(info, omb);
+    }
+    if (c.terror) {                                            // 被動「恐怖至極」（V0.21）
+      var tr = c.terror, trb = h('div', 'lb-char-skill');
+      add(trb, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', 'terror', 24), h('b', null, tr.name), tr.en ? h('span', 'dim', tr.en) : null));
+      if (tr.desc) add(trb, h('div', 'lb-desc', tr.desc));
+      add(trb, statLine([['驚惶', '半徑 ' + num(tr.radius) + ' px（隔著牆也算）：移速 −' + num(tr.slow * 100) + '%、每次受到的傷害 +' + num(tr.taken) + '、每次造成的傷害 −' + num(tr.dealt) + '（最低剩 1）；離開 ' + num(tr.linger, 2) + ' 秒後消失，不疊加'],
+        ['對誰有用', '玩家、電腦對手、喪屍、Boss'], ['鈴鐺聲', num(tr.hear) + ' px 內聽得到，越近越響，走路比站著響得勤']]));
+      add(info, trb);
+    }
+    if (c.gifts) {                                             // 被動「禮物」（V0.21）
+      var gf = c.gifts, gfb = h('div', 'lb-char-skill'), gnote = function (bad) { return CH.gifts.filter(function (g) { return !!g.bad === bad; }).map(function (g) { return g.name + '（' + CH.giftNote(c, g) + '）'; }).join('、'); };
+      add(gfb, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', 'gifts', 24), h('b', null, gf.name), gf.en ? h('span', 'dim', gf.en) : null));
+      if (gf.desc) add(gfb, h('div', 'lb-desc', gf.desc));
+      add(gfb, statLine([['好孩子禮物', gnote(false)], ['壞孩子禮物', gnote(true)], ['存幾個', '最多 ' + num(gf.max) + ' 個，先拿到的先開；死亡就清空'],
+        ['X', '自己打開，' + num(gf.open, 2) + ' 秒（可以慢慢走；被控制會中斷，禮物還在）'], ['R', '放在腳邊，偽裝成補給，' + num(gf.life) + ' 秒後消失；自己要先走開一次才會踩到'],
+        ['算誰的', '別人打開受的傷害、擊殺都算放禮物的人'], ['沒有擊殺數可比', '喪屍、Boss 模式：壞孩子禮物的機率 ' + num(gf.badChance * 100) + '%']]));
+      add(info, gfb);
     }
     if (c.flay) {                                              // 被動「剝皮」這一類（V0.17）
       var fy = c.flay, fyb = h('div', 'lb-char-skill');
@@ -1383,8 +1422,8 @@
       wl.forEach(function (line) { add(b, h('span', 'lb-card-sub', line)); });
       // V0.12：有註解的被動（角色資料的 note）自己一行，註解直接放在名稱正下方（字比較大、粗體、有底色）；其他的照舊列在同一行
       var lp = lurePassives(c), noted = lp.filter(function (x) { return !!x.note; });
-      var pas = [c.passive, c.resist, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim, c.pierce, c.rally, c.domain, c.oath, c.relic, c.laststand, c.rider, c.headless, c.pact, c.flay, c.scales, c.omen].concat(lp.filter(function (x) { return !x.note; })).filter(Boolean).map(function (x) { return x.name; });
-      add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : '沒有主動技能')), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (pas.length && (lp.length || c.curse || c.shade || c.wither || c.reclaim || c.pierce || c.rally || c.domain || c.oath || c.relic || c.laststand || c.rider || c.headless || c.pact) ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
+      var pas = [c.passive, c.resist, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim, c.pierce, c.rally, c.domain, c.oath, c.relic, c.laststand, c.rider, c.headless, c.pact, c.flay, c.scales, c.omen, c.terror, c.gifts].concat(lp.filter(function (x) { return !x.note; })).filter(Boolean).map(function (x) { return x.name; });
+      add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : '沒有主動技能')), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (pas.length && (lp.length || c.curse || c.shade || c.wither || c.reclaim || c.pierce || c.rally || c.domain || c.oath || c.relic || c.laststand || c.rider || c.headless || c.pact || c.terror) ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
       noted.forEach(function (x) { add(b, h('span', 'lb-card-sub', '被動：' + x.name), nameNote(x, 'card')); });
       add(r0, b);
     });

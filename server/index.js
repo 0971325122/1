@@ -389,6 +389,7 @@ io.on('connection', (socket) => {
   socket.on('w', (idx) => { if (player && allow(false) && room.onSwitch(player, idx) === false) badPacket(); });
   socket.on('r', () => { if (player && allow(false)) room.onReload(player); });
   socket.on('u', () => { if (player && allow(false)) room.onUse(player); });
+  socket.on('k', (id) => { if (player && allow(false) && room.onPick(player, id) === false) badPacket(); });      // V0.21：聖誕魔人的煙囪選單選了哪一座
   socket.on('y', (d) => { if (player && allow(false) && room.story && room.story.onMessage(player, d) === false) badPacket(); });      // V0.13：劇本裡從畫面上點的（台詞往下、關文件…）
   socket.on('pg', (t, cb) => { if (allow(false) && typeof cb === 'function') cb(t); });
   if (TEST_HOOKS) socket.on('dbg', (d, cb) => { if (player && typeof cb === 'function') cb(room.debug(player, d)); });

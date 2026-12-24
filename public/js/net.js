@@ -43,6 +43,7 @@
   // 按住角色技能瞄準（坍縮）、持續施放（永恆血夜）或蓄力（毀滅之戟）時的移動速度倍率
   // （是哪一格的技能看伺服器送的 cfs；還沒送到的那一瞬間照動作找角色身上那一種技能）
   function holdMove(act) {
+    if (act === ACT.UNWRAP) return Net.char && Net.char.gifts ? Net.char.gifts.openMoveMult : 1;      // V0.21（聖誕魔人）：正在拆禮物
     if (act === ACT.DON) return Net.char && Net.char.guise ? Net.char.guise.donMoveMult : 1;      // V0.17（皮行者）：正在穿皮
     var C = PA.CHARACTERS, ch = Net.char, mm = Net.me, k = !ch || !mm ? null : (mm.cfu >= 0 ? C.skillByUid(ch, mm.cfu) : (mm.cfs >= 0 ? C.skillAt(ch, mm.cfs) : null));
     if (!ch) return 1;
@@ -55,7 +56,7 @@
   // V0.8：被「古老的窸窣」罩住也會變慢，倍率併在同一個 cm 裡
   // V0.12：cm 變成「減速 × 加速」合起來的倍率（卑賤之物、深淵、被奪取、貪求的階段、奪取的加成…），不是 1 伺服器就送——有送就乘上去，不再看旗標
   // （原本要有寒氣或窸窣的旗標才算，品牌經理的啟示、神域的減速就預測不到）
-  function chillMove() { return Net.me && Net.me.cm > 0 ? Net.me.cm : 1; }
+  function chillMove() { return Net.me && typeof Net.me.cm === 'number' ? Net.me.cm : 1; }      // V0.21：被彩燈纏住的時候是 0
   // 「無止境的飢餓」（V0.7.2）的等級在自己那一列的第 9 欄：移動速度倍率照同一個函式算
   function hungerMove() {
     var C = PA.CHARACTERS, ch = Net.char;
@@ -65,7 +66,7 @@
   function rushMove(f) { var k = (f & FL.ONSLAUGHT) && Net.char ? PA.CHARACTERS.skillOfKind(Net.char, 'onslaught') : null; return k ? k.moveMult : 0; }
   function charIdx(id) { var r = Net.roster[id]; return r ? r.ch : 0; }
   // V0.9.5（品牌經理）：技能施放中（伸手、舉錘衝鋒、躍起）位置和方向也由伺服器決定
-  function carried(row) { return !!row && (!!(row[6] & FROZEN) || !!((row[8] || 0) & PIN_BIT) || row[7] === ACT.AIR || row[7] === ACT.LAND || row[7] === ACT.BAT || row[7] === ACT.POUNCE || row[7] === ACT.DECREE || row[7] === ACT.CRUSADE || row[7] === ACT.VAULT || row[7] === ACT.BEHEAD || row[7] === ACT.WRATH || row[7] === ACT.LURE); }      // V0.11：連斬中也是；V0.12：躍起俯衝中、被魅惑（由伺服器帶著走）      // V0.9.4：撲向目標中也是
+  function carried(row) { return !!row && (!!(row[6] & FROZEN) || !!((row[8] || 0) & PIN_BIT) || row[7] === ACT.AIR || row[7] === ACT.LAND || row[7] === ACT.BAT || row[7] === ACT.POUNCE || row[7] === ACT.DECREE || row[7] === ACT.CRUSADE || row[7] === ACT.VAULT || row[7] === ACT.BEHEAD || row[7] === ACT.WRATH || row[7] === ACT.LURE || row[7] === ACT.GULP || row[7] === ACT.FLUE); }      // V0.11：連斬中也是；V0.12：躍起俯衝中、被魅惑（由伺服器帶著走）      // V0.9.4：撲向目標中也是
   // 方向由伺服器決定的期間（畫自己的時候用伺服器的角度）：上面那些，加上噴出血流中（V0.9.4：方向只能慢慢轉）
   function aimLocked(row) { return carried(row) || (!!row && (row[7] === ACT.SPRAY || row[7] === ACT.HEXSKILL || row[7] === ACT.HEXDOOM)); }      // V0.16：凝聚技能、第七發掉頭
   // 「保存神域」（V0.9.5）的層數在自己那一列的第 9 欄：移動速度倍率照同一個函式算；被釘子釘住的人走不動（方向照樣可以轉）
@@ -157,6 +158,7 @@
     Net.gf = null;
     Net.sx = {}; Net.pits = [];                           // V0.12：魅魔這一類的狀態位元、場上的深淵
     Net.wr = {};                                          // V0.17（皮行者）：自己和隊友現在穿著誰的皮
+    Net.yc = []; Net.yb = []; Net.yx = []; Net.yn = []; Net.ytl = {};      // V0.21：煙囪、地上的盒子、咬著人的盒子、聖誕驚魂夜；ytl = 自己和隊友放過的陷阱
     Net.hc = null; Net.hb = null; Net.hp = null;          // V0.16：射擊法陣、會轉彎的魔彈、傾洩魔彈
     Net.sy = null;                                        // V0.13：劇本給自己的那一份
     snaps = []; base = null; pending = []; seq = 0; errX = errY = 0; switchAt = -1e9; wInit = false;
@@ -446,6 +448,7 @@
     },
     reload: function () { if (Net.joined && online()) socket.emit('r'); },
     use: function () { if (Net.joined && online()) socket.emit('u'); },
+    pickFlue: function (id) { if (Net.joined && online()) socket.emit('k', id); },         // V0.21：鑽煙囪，選單選好的那一座的編號
     sendStory: function (d) { if (Net.joined && online()) socket.emit('y', d); },          // 劇本（V0.13）：['next', 第幾句]、['close']、['alone']、['pick', 第幾次問, 第幾個]、['ending', 'full' | 'mild']
 
     // 每個固定步長呼叫一次：送出輸入，並立刻在本機預測移動（規則和伺服器的 modsOf / stepPlayer 一樣）
@@ -579,7 +582,7 @@
 
     // --- 換地圖（下一回合）：這個快照的位置已經是新地圖上的，先換圖、丟掉舊的快照與預測 ---
     if (s.e) for (i = 0; i < s.e.length; i++) if (s.e[i][0] === 'map') {
-      snaps = []; pending = []; errX = errY = 0; Net.mine = null; Net.items = []; Net.smokes = []; Net.fogs = []; Net.frosts = []; Net.zones = []; Net.links = []; Net.mists = []; Net.stains = []; Net.sx = {}; Net.pits = []; Net.wr = {}; Net.hc = Net.hb = Net.hp = null;
+      snaps = []; pending = []; errX = errY = 0; Net.mine = null; Net.items = []; Net.smokes = []; Net.fogs = []; Net.frosts = []; Net.zones = []; Net.links = []; Net.mists = []; Net.stains = []; Net.sx = {}; Net.pits = []; Net.wr = {}; Net.hc = Net.hb = Net.hp = null; Net.yc = []; Net.yb = []; Net.yx = []; Net.yn = []; Net.ytl = {};
       setMap(s.e[i][1], true);
     }
 
@@ -626,6 +629,9 @@
       }
       Net.pits = pits;
     } else if (Net.pits.length) Net.pits = [];
+    // V0.21（聖誕魔人；格式在 server/yulefiend.js 開頭）：有才送，每一次都送
+    Net.yc = s.yc || []; Net.yb = s.yb || []; Net.yx = s.yx || []; Net.yn = s.yn || [];
+    if (s.me && s.me.yt) for (i = 0; i < s.me.yt.length; i++) Net.ytl[s.me.yt[i][0]] = 1;
     onHex(s, t / 1000);                                    // V0.16：法陣、魔彈（有才送，每一次都送）
     if (Array.isArray(s.bd)) { var bdm = {}; for (i = 0; i < s.bd.length; i++) bdm[s.bd[i][0]] = s.bd[i][1]; Net.bd = bdm; emit('damage'); }
     Net.slots = Array.isArray(s.me.sl) ? s.me.sl : null;

@@ -90,8 +90,9 @@ function install(Room, T) {
 
   // 快照 sx 清單裡這個人的狀態位元（0 = 不用列）
   P.lureBits = function (p) {
-    if (!(p.cvS || p.charm || p.abj || p.bow || p.envd || p.des || p.envy || p.hz || p.hxf || p.topUntil)) return 0;
+    if (!(p.cvS || p.charm || p.abj || p.bow || p.envd || p.des || p.envy || p.hz || p.hxf || p.topUntil || p.pan || p.ember || p.tangle || p.sled || p.toy || p.empt)) return 0;
     return CHARS.lureBits({
+      ...this.yuleBits(p),                                // V0.21（server/yulefiend.js）
       topple: this.time < p.topUntil, flee: !!p.charm && !!p.charm.flee,      // V0.17（server/skinwalker.js）
       charm: !!p.charm && !p.charm.flee, abject: !!p.abj, bow: !!p.bow, envied: !!p.envd, desire: p.des ? p.des.n : 0,
       stage: p.cvS, noble: CHARS.nobleOn(p.chr, p.cvS), envy: !!p.envy, haze: !!p.hz, hexfire: !!p.hxf      // hexfire：V0.16 魔彈的火（server/marksman.js）
@@ -99,7 +100,7 @@ function install(Room, T) {
   };
 
   // 移動速度：加速的部分（craving 的階段、奪取的加成）；減速的部分接在 room.js 的 slowOf
-  P.lureMove = function (p) { return (p.cvS ? this.lureMods(p).moveMult : 1) * (p.envy ? 1 + p.envy.boost : 1) * this.skinMove(p); };      // skinMove：V0.17 穿著別人的皮就用他的速度走
+  P.lureMove = function (p) { return (p.cvS ? this.lureMods(p).moveMult : 1) * (p.envy ? 1 + p.envy.boost : 1) * this.skinMove(p) * this.yuleMove(p); };      // skinMove：V0.17 穿著別人的皮就用他的速度走
   P.lureSlow = function (p, now) {
     return (p.abj && now < p.abj.until ? 1 - p.abj.slow : 1) * (p.pitS && now < p.pitS.until ? 1 - p.pitS.slow : 1) * (p.envd && now < p.envd.until ? 1 - p.envd.weaken : 1);
   };

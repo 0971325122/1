@@ -85,7 +85,7 @@
    * game.js 有放進 s 就用 s 的，沒有就直接讀 Net.me（兩邊是同一份伺服器資料）。
    * 對戰畫面只顯示被動 noble 的「狀態名」（noble.state），不顯示它的名稱（noble.name）——使用者指定的。
    */
-  var LURE_ROWS = ['cz', 'fl', 'ds', 'aj', 'bw', 'ed', 'hx'], STAGE_NUM = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ'], stageUpTimer = null, lureSrcN = -1, lureSrcC = null;
+  var LURE_ROWS = ['cz', 'pn', 'tg', 'cl', 'eb', 'sd', 'ty', 'fl', 'ds', 'aj', 'bw', 'ed', 'hx'], STAGE_NUM = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ'], stageUpTimer = null, lureSrcN = -1, lureSrcC = null;
   function lureF(s, key) { if (s && s[key] !== undefined && s[key] !== null) return s[key]; var mm = PA.Net && PA.Net.me; return mm && mm[key] !== undefined ? mm[key] : null; }
   function secs(v) { return (Math.round(Math.max(0, v) * 10) / 10).toFixed(1) + ' 秒'; }
   function pctOf(v) { return Math.round(v * 100) + '%'; }
@@ -112,6 +112,7 @@
     }
     return lureSrcC;
   }
+  var NO_YL = [0, 0, 0, 0, 0, 0];
   function lureRow(key, on, name, more, time, title) {
     var row = el['hud-lure-' + key]; if (!row) return;
     var sig = on ? name + '|' + more + '|' + time : '';
@@ -148,6 +149,23 @@
       cls(el['hud-skin'], 'on', st === 2); cls(el['hud-skin'], 'low', st === 2 && w[1] <= 5); cls(el['hud-skin'], 'none', !st);
     }
     width('hud-skin-bar', st ? Math.min(1, (st === 3 ? K.duration : w[1]) / K.duration) : 0);
+  }
+  // ---- V0.21（聖誕魔人這一類）：存了幾個禮物。s.yu = [幾個, 拆到還剩幾秒]。好壞連伺服器都沒有送過來，畫出來每一個都一樣
+  function giftHud(s, width) {
+    var box = el['hud-gifts'], G = s.char && s.char.gifts && s.yu ? s.char.gifts : null, key = G ? s.char.id : '', n, i, l, tc, sig;
+    if (!box) return;
+    if (last.gfC !== key) { last.gfC = key; last.gfS = ''; cls(box, 'hidden', !G); if (G) { box.title = G.name + '：' + G.desc; el['hud-gifts-name'].textContent = G.name; } }
+    if (!G) return;
+    n = s.alive ? s.yu[0] : 0; tc = !!(PA.Touch && PA.Touch.active); sig = n + '|' + tc + '|' + (s.yu[1] > 0 ? 1 : 0) + '|' + s.alive;
+    if (last.gfS !== sig) {
+      last.gfS = sig;
+      if (PA.YuleArt) {
+        for (l = [], i = 0; i < G.max; i++) { var P = PA.YuleArt.box(0), k; if (i >= n) for (k = 0; k < P.d.length; k += 4) if (P.d[k + 3]) { P.d[k] = P.d[k + 1] = 46; P.d[k + 2] = 58; } l.push([P, i * 17]); }
+        el['hud-gifts-pips'].width = G.max * 17 - 2; putPix(el['hud-gifts-pips'], l);
+      }
+      el['hud-gifts-note'].textContent = s.yu[1] > 0 ? '正在拆…' : (n ? 'X 打開　R 放在地上' : (s.alive ? '擊殺就能得到一個' : '')); cls(box, 'has', n > 0);
+    }
+    width('hud-gifts-bar', s.yu[1] > 0 ? 1 - s.yu[1] / G.open : 0);
   }
   // 契約的面板、鎖鏈、瞄準的提示。快照的 me.pt = [狀態 0 還沒有對象 1 詛咒中 2 解除 3 這個模式不觸發, 射了幾發, 愛人]
   function pactHud(s) {
@@ -216,6 +234,7 @@
         'hud-stageup', 'hud-stageup-title', 'hud-stageup-note', 'hud-stageup-got', 'hud-slot-lock', 'hud-lure', 'closing-tip',
         'hud-scales', 'hud-ar-name',                         // V0.19：巨獸鱗片
         'hud-pact', 'hud-pact-icon', 'hud-pact-name', 'hud-pact-left', 'hud-pact-ammo', 'hud-pact-note', 'hud-aim',
+        'hud-gifts', 'hud-gifts-name', 'hud-gifts-pips', 'hud-gifts-note', 'hud-gifts-bar',
         'hud-skin', 'hud-skin-icon', 'hud-skin-name', 'hud-skin-note', 'hud-skin-bar'].forEach(function (id) { el[id] = $(id); });
       LURE_ROWS.forEach(function (k) { ['', '-n', '-m', '-t'].forEach(function (p) { el['hud-lure-' + k + p] = $('hud-lure-' + k + p); }); });
       for (var i = 0; i < 3; i++) ['hud-skill-', 'hud-skill-icon-', 'hud-skill-cd-', 'hud-skill-num-', 'hud-skill-name-'].forEach(function (p) { el[p + i] = $(p + i); });
@@ -597,13 +616,21 @@
       var czv = s.alive ? lureF(s, 'cz') : null, charmed = !!(czv && czv[0] > 0);
       if (el['hud-lure']) {
         var ajv = s.alive ? (lureF(s, 'aj') || 0) : 0, bwv = s.alive ? (lureF(s, 'bw') || 0) : 0, edv = s.alive ? (lureF(s, 'ed') || 0) : 0, dsv = s.alive ? (lureF(s, 'ds') || 0) : 0;
-        var hxv = s.alive ? s.hf || 0 : 0, flv = s.alive ? s.fl || 0 : 0, anyL = charmed || flv > 0 || ajv > 0 || bwv > 0 || edv > 0 || dsv > 0 || hxv > 0;
+        var hxv = s.alive ? s.hf || 0 : 0, flv = s.alive ? s.fl || 0 : 0, anyL = charmed || flv > 0 || ajv > 0 || bwv > 0 || edv > 0 || dsv > 0 || hxv > 0 || !!(s.alive && s.yl);
         if (last.lureOn !== anyL) { last.lureOn = anyL; cls(el['hud-lure'], 'hidden', !anyL); }
         if (anyL || last.lureWas) {
           last.lureWas = anyL;
           var LS = lureSrc(charmed ? czv[1] : 0), CHS = PA.CHARACTERS;
           var lcm = LS && LS.charm, lab = LS && LS.abject, lhz = LS ? CHS.skillOfKind(LS, 'haze') : null, lpr = LS ? CHS.skillOfKind(LS, 'pride') : null, len = LS ? CHS.skillOfKind(LS, 'envy') : null;
           lureRow('cz', charmed, '被' + (lcm ? lcm.name : '魅惑'), '不能操作', charmed ? secs(czv[0]) : '', lcm ? lcm.name + '：' + lcm.desc : '被魅惑：不能操作，不由自主走向對方');
+          // V0.21：驚惶、禮物的五種效果。s.yl = [驚惶, 新雪橇, 空盒子, 彩燈, 煤炭 還剩幾秒, 玩具劍的倍率]
+          var yl = (s.alive && s.yl) || NO_YL, YC = CHS.get('yulefiend'), YT = YC.terror, YG = YC.gifts;
+          lureRow('pn', yl[0] > 0, '驚惶', '受傷 +' + YT.taken + '・傷害 −' + YT.dealt, yl[0] > 0 ? secs(yl[0]) : '', YT.name + '：' + YT.desc);
+          lureRow('tg', yl[3] > 0, '被彩燈纏住', '走不動', yl[3] > 0 ? secs(yl[3]) : '');
+          lureRow('cl', yl[4] > 0, '煤炭', '燃燒中', yl[4] > 0 ? secs(yl[4]) : '');
+          lureRow('eb', yl[2] > 0, '空盒子', '移速 −' + pctOf(YG.bad.empty.slow), yl[2] > 0 ? secs(yl[2]) : '');
+          lureRow('sd', yl[1] > 0, '新雪橇', '移速 +' + pctOf(YG.good.sled.speed), yl[1] > 0 ? secs(yl[1]) : '');
+          lureRow('ty', yl[5] > 0, '玩具劍', '下一擊傷害 ×' + yl[5], '');
           lureRow('fl', flv > 0, '恐懼', '不能操作，往反方向逃', flv > 0 ? secs(flv) : '', '恐懼：不能操作，不由自主往反方向逃');      // V0.17
           lureRow('ds', dsv > 0, '慾望', '滿了會被' + (lcm ? lcm.name : '魅惑'), dsv + '／' + (lhz ? lhz.stacks : 3), lhz ? lhz.name + '：' + lhz.desc : '慾望');
           lureRow('aj', ajv > 0, lab ? lab.state : '卑賤之物', '流血・移速 −' + pctOf(lab ? lab.slow : 0.25), ajv > 0 ? secs(ajv) : '', lab ? lab.state + '：' + lab.desc : '卑賤之物：流血、移動速度降低');
@@ -613,6 +640,7 @@
         }
       }
       pactHud(s);                                           // V0.16（魔彈射手）
+      giftHud(s, width);                                    // V0.21（聖誕魔人）
       skinHud(s, width);                                    // V0.17（皮行者）
       width('hud-st-bar', s.st / (s.stMax || CFG.STAMINA_MAX));
       var sc = s.ex ? '#7a5d6a' : '#3e9be6';
@@ -754,7 +782,8 @@
         var acd = Math.max(0, s.vc || 0), ach = adef.cooldown > 0 ? Math.round(Math.min(1, acd / adef.cooldown) * 100) : 0;
         if (last.acdh !== ach) { last.acdh = ach; el['hud-aux-cd'].style.height = ach + '%'; }
         set('hud-aux-num', acd > 0.05 ? (acd >= 1 ? String(Math.ceil(acd)) : acd.toFixed(1)) : '');
-        cls(el['hud-aux'], 'ready', acd <= 0.05 && s.sk === 0 && s.alive && !(s.fe > 0));
+        cls(el['hud-aux'], 'lack', adef.kind === 'flue' && !s.stk);      // V0.21：還沒有煙囪可以鑽
+        cls(el['hud-aux'], 'ready', !(adef.kind === 'flue' && !s.stk) && acd <= 0.05 && s.sk === 0 && s.alive && !(s.fe > 0));
       }
       // ---- 騎乘（X，V0.11）：會騎乘的角色才顯示。騎著的時候那一格寫還剩幾秒（再按一次下馬），下馬之後才是冷卻
       // V0.17（皮行者）：X 是穿上／脫下剝來的皮，用同一格——穿著的時候寫還剩幾秒，沒有皮就不亮

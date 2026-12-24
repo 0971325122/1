@@ -336,7 +336,7 @@ function install(Room, T) {
     for (const q of this.players.values()) {
       if (q === p || this.ally(p, q) || !q.alive || q.air || q.gone) continue;
       if (now < q.invulnUntil || now < q.wuUntil || this.aloft(q) || this.shellOf(q)) continue;
-      if (p.dim && Math.hypot(q.x - p.x, q.y - p.y) > p.dim.sight) continue;
+      { const sg = this.sightOf(p); if (sg && Math.hypot(q.x - p.x, q.y - p.y) > sg) continue; }
       const d = this.distTo(q, o.x, o.y);
       if (d <= bs) { bs = d; best = q; }
     }

@@ -94,7 +94,7 @@ const poke = (room, v, a, n, o) => room.damage(v, a, n, Object.assign({ kind: 's
   await test('魅魔是正式角色：加在清單最後（編號 17，排在杜拉罕後面），不用開關就選得到；前面的編號都沒動', () => {
     assert(SU.idx === 17 && CH.at(17) === SU && CH.at(16).id === 'dullahan', '編號：' + SU.idx);
     assert(!SU.test && !SU.npc && !SU.retired && SU.name === '魅魔', '正式角色');
-    assert(CH.allowed('succubus') && CH.visible().map((c) => c.id).filter((id) => !/^t_/.test(id)).join() === 'vampire,wendigo,lich,dullahan,succubus,marksman,skinwalker', '選單：' + CH.visible().map((c) => c.id));
+    assert(CH.allowed('succubus') && CH.visible().map((c) => c.id).filter((id) => !/^t_/.test(id)).join() === 'vampire,wendigo,lich,dullahan,succubus,marksman,skinwalker,yulefiend', '選單：' + CH.visible().map((c) => c.id));
     assert(Loadout.normalize({ c: 'succubus' }, { testChars: false }).c === 'succubus', '配置');
     const order = CH.list.slice(0, 17).map((c) => c.id).join();
     assert(order === 'default,blade,vampire,wendigo,lich,zombie,infected,carrion,scavenger,wolf,sovereign,brandmgr,boss_sovereign,boss_brandmgr,bloodling,nailsworn,dullahan', '前面的編號不能動：' + order);
@@ -137,7 +137,7 @@ const poke = (room, v, a, n, o) => room.damage(v, a, n, Object.assign({ kind: 's
     assert(AB.name === '自我卑賤化' && AB.state === '卑賤之物' && AB.chance === 0.25 && AB.time === 3 && AB.damage === 15 && AB.slow === 0.25 && AB.lock === 4, '自我卑賤化');
     assert(CM.name === '魅惑' && CM.immune === 3 && CM.speed > 0 && CM.speed < 1, '魅惑');
     assert(!CH.setOpen(SU, 1) && CH.setOpen(SU, 2) && !CH.stageWeaponOpen(SU, 'gluttony', 1) && CH.stageWeaponOpen(SU, 'gluttony', 2) && CH.stageWeaponOpen(SU, 'tailwhip', 1), '解鎖');
-    const o = { charm: true, abject: false, bow: true, envied: false, desire: 2, stage: 3, noble: true, envy: false, haze: true, hexfire: false, topple: false, flee: false }, back = CH.lureOf(CH.lureBits(o));
+    const o = { charm: true, abject: false, bow: true, envied: false, desire: 2, stage: 3, noble: true, envy: false, haze: true, hexfire: false, topple: false, flee: false, panic: false, ember: true, tangle: false, sled: false, toy: true, empty: false }, back = CH.lureOf(CH.lureBits(o));
     assert(JSON.stringify(back) === JSON.stringify(o) && CH.lureBits({}) === 0, '位元：' + JSON.stringify(back));
     return '每 ' + CR.per + ' 人升一階';
   });

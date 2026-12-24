@@ -113,6 +113,9 @@
   // V0.19（環繞世界之蛇）：踹、巨尾、盤蛇影子、鱗片都在 public/js/leviathan.js；事件格式在 server/serpent.js 開頭
   var LV = PA.Leviathan, LCTX = { V: V, entOf: entOf, HUD: HUD, me: 0, quiet: false };
   function lctx(quiet) { LCTX.me = Net.myId; LCTX.quiet = !!quiet; return LCTX; }
+  // V0.21（聖誕魔人）：鈴鐺、驚惶、禮物、煙囪與選單、禮物盒陷阱、聖誕驚魂夜都在 public/js/yulenight.js；事件格式在 server/yulefiend.js 開頭
+  var YU = PA.Yule, YCTX = { V: V, entOf: entOf, charOfId: charOfId, nameOf: nameOf, HUD: HUD, me: 0, quiet: false };
+  function yctx(quiet) { YCTX.me = Net.myId; YCTX.quiet = !!quiet; return YCTX; }
   function gctx(quiet) { GCTX.me = Net.myId; GCTX.quiet = !!quiet; return GCTX; }
   // 「無止境的飢餓」（V0.7.2，溫迪戈）：這個人目前第幾級（在快照的角色狀態裡；沒有這個被動的角色是 0）
   function shownAs(e) { return PA.CHARACTERS.at(e.ch || 0); }      // 這個人「看起來」是哪個角色（V0.17：穿著皮的自己、隊友和真的角色不一樣）——畫面上的小特效看這個
@@ -483,6 +486,11 @@
       var hxk = skill === 'hexfire' ? 'burn' : (skill === 'recoilbullet' ? 'recoil' : (ck0 ? ckind : 'bullet'));
       if (hxk !== 'burn' && hxk !== 'downpour') { FX.blood(hx, hy, dir, Math.min(2.4, pow * 1.1), true); if (dmg >= 40) FX.impact(hx, hy, dir, Math.min(2, 0.8 + dmg / 90)); }
       DS.onHit(hxk, hx, hy, dir, dmg, mine, t, id === me);
+    } else if (YU && ((Wd && (Wd.id === 'gift_coal' || Wd.id === 'gift_prank')) || (ck0 && YU.isMine(ck0)))) {      // 聖誕魔人（V0.21）：煤炭、整人玩具、盒子咬人、長爪
+      var yk = ck0 ? (ckind === 'maw' ? 'bite' : 'claw') : (Wd.id === 'gift_coal' ? 'coal' : 'prank');
+      if (yk !== 'coal' || dmg > 10) FX.blood(hx, hy, dir, Math.min(2, pow * (yk === 'bite' ? 1.4 : 1)), true);
+      if (yk === 'claw' || yk === 'prank') FX.impact(hx, hy, dir, 1.1);
+      YU.onHit(yk, hx, hy, dir, dmg, fin, mine, id === me);
     } else if (GS && ck0 && GS.isMine(ck0)) {           // 皮行者的四足奔行（V0.17）：撲倒
       FX.blood(hx, hy, dir, pow * 1.1, true); FX.impact(hx, hy, dir, 1.2); V(id).downAng = dir;
       GS.onHit('pounce', hx, hy, dir, dmg, fin, mine);
@@ -530,7 +538,8 @@
       if (Wd.arcColor2) FX.kingSlash(hx, hy, dir, finisher);                            // 君主之刃（V0.9.4）：多一道猩紅的斬痕和金屑
       if (blunt(Wd)) FX.ring(hx, hy, 2, 10, 0.14, '#ffffff');
       if (dmg >= 40 || finisher) FX.impact(hx, hy, dir, Math.min(2, dmg / 40));          // 重擊
-      if (Wd.id === 'boneclaw') { /* 聲音在 guise.js */ } else if (LV && Wd.wallSlam) LV.onHit('stomp', hx, hy, dir, dmg, finisher, mine, id === me);      // 踹（V0.19）
+      if (YU && Wd.id === 'birch') YU.onHit('birch', hx, hy, dir, dmg, finisher, mine, id === me);      // 樺樹枝（V0.21）：斷掉的細枝和血
+      else if (Wd.id === 'boneclaw') { /* 聲音在 guise.js */ } else if (LV && Wd.wallSlam) LV.onHit('stomp', hx, hy, dir, dmg, finisher, mine, id === me);      // 踹（V0.19）
       else if (Wd.fists || Wd.body) Audio.play('punch', hx, hy, finisher ? 2 : (av && av.swingSide > 0 ? 1 : 0)); else Audio.play('melee', hx, hy, hw);      // 空手（拳頭、V0.9.2 拳腳）
       if (Wd.body && finisher) { FX.ring(hx, hy, 2, 16, 0.2, Wd.arcColor || '#ffffff'); Audio.play('dashhit', hx, hy, undefined, mine ? 0.6 : 0.35); }      // 踢擊：多一圈衝擊
       if (att === me) FX.shake(1.5 + dmg / 18 + (finisher ? 1.5 : 0), finisher ? 0.18 : 0.12);
@@ -1025,6 +1034,7 @@
         if (GD && GK[ck.kind]) { GD.onSkill(e, cph, ck, t, gctx(quiet)); break; }      // 品牌經理的四種技能（V0.9.5）：演出都在 gilded.js
         if (WH && WH.isMine(ck) && WH.onSkill(e, cph, ck, t, wctx(quiet))) break;       // 杜拉罕的騎乘、騎著衝撞、連斬（V0.11）：演出都在 wildhunt.js
         if (AL && AL.isMine(ck) && AL.onSkill(e, cph, ck, t, actx(quiet))) break;       // 魅魔的六種技能（V0.12）：演出都在 allure.js
+        if (YU && YU.isMine(ck) && YU.onSkill(e, cph, ck, t, yctx(quiet))) break;       // 聖誕魔人的煙囪、聖誕驚魂夜（V0.21）
         if (GS && GS.isMine(ck) && GS.onSkill(e, cph, ck, t, sctx(quiet))) break;       // 皮行者的三種技能（V0.17）：演出都在 guise.js
         if (DS && DS.isMine(ck) && DS.onSkill(e, cph, ck, t, dctx(quiet))) break;       // 魔彈射手的三種技能（V0.16）：演出都在 devilshot.js
         if (cph === 3) {                                  // 開始按住瞄準
@@ -1178,6 +1188,11 @@
       // 瞄準與法陣、腳步聲、魔彈射出、第七發掉頭、魔彈消失、第七發魔彈（C）貫穿、契約
       // ---------------------------------------------------------------- 皮行者（V0.17；事件格式在 server/skinwalker.js，畫面在 public/js/guise.js）
       case 'wr': case 'fle': if (GS) GS.onEvent(e, t, sctx(quiet)); break;                 // 剝皮、穿上、露餡、恐懼
+      // ---------------------------------------------------------------- 聖誕魔人（V0.21；事件格式在 server/yulefiend.js，畫面在 public/js/yulenight.js）
+      // 鈴鐺、禮物（拆／打開／玩具劍用掉）、放下盒子、煙囪出現與消失、打在煙囪和盒子上、盒子吞人、鑽煙囪、目的地冒煙、鑽不了、驚魂夜、長爪
+      case 'ybl': case 'ygs': case 'ygf': case 'yts': case 'ybx': case 'ych': case 'ycx': case 'yp': case 'ymw': case 'yfl': case 'yfr': case 'yfn': case 'ynt': case 'ycl':
+        if (YU) YU.onEvent(e, t, yctx(quiet));
+        break;
       case 'wt': case 'wk': if (LV) LV.onEvent(e, t, lctx(quiet)); break;                    // 巨尾、踹到牆上（V0.19）
       case 'mi': if (GS) GS.onEvent(e, t, sctx(quiet)); if (!quiet) addFake(e, t); break;    // 學舌：假的腳步聲和槍聲
       case 'hxa': case 'hxn': case 'hxf': case 'hxr': case 'hxe': case 'hx7': case 'pct':
@@ -1463,7 +1478,7 @@
         var killer = e[2], dw = e[3], dx = e[4], dy = e[5], ddir = e[6], streak = e[7] || 0, dW = W[dw];
         var heavy = !!dW && (dW.type === 'skill' || dW.type === 'throw' || dW.damage >= 45);
         addCorpse(dx, dy, ddir, t, (id - 1) % 16, heavy ? 14 : 7, Net.roster[id] ? Net.roster[id].ch : 0, id);
-        if (((DS && DS.isShooter(charOfId(id))) || (GS && GS.isWalker(charOfId(id))) || (LV && LV.isSerpent(charOfId(id)))) && (ent = entOf(id))) corpses[state.corpseN - 1].face = LV && LV.standOf(charOfId(id)) ? LV.row(ent, V(id)) : ((Math.round(ent.aim / (Math.PI / 4)) % 8) + 8) % 8;      // 魔彈射手（V0.16）：照倒下時的方向播倒下的動畫
+        if (((DS && DS.isShooter(charOfId(id))) || (GS && GS.isWalker(charOfId(id))) || (LV && LV.isSerpent(charOfId(id))) || (YU && YU.isFiend(charOfId(id)))) && (ent = entOf(id))) corpses[state.corpseN - 1].face = LV && LV.standOf(charOfId(id)) ? LV.row(ent, V(id)) : ((Math.round(ent.aim / (Math.PI / 4)) % 8) + 8) % 8;      // 魔彈射手（V0.16）：照倒下時的方向播倒下的動畫
         v = vis[id]; if (v) { v.downBy = 0; v.grabTarget = 0; v.leap = null; v.airH = 0; v.chargeCode = 0; }
         dropSpear(id); if (AL) AL.onDeath(id, v);
         if (!quiet) {
@@ -1695,6 +1710,7 @@
     if (WH && sw.id === 'thornblade') { WH.swing(e, v, r); return; }      // 荊棘大劍（V0.11）：幽藍的刀光，第三下是由上往下的重劈
     if (AL && sw.id === 'tailwhip') { AL.swing(e, v, r * PA.CHARACTERS.cravingMods(charOfId(pid).craving, PA.CHARACTERS.lureOf(e.lx).stage).range); return; }      // 惡魔尾鞭（V0.12）：粉紅的鞭痕，第三下橫掃；攻擊範圍吃貪求的階段
     if (LV && sw.wallSlam) { LV.swing(e, v, r); return; }                 // 踹（V0.19）：一道往前推出去的青綠弧
+    if (YU && sw.id === 'birch') { YU.swing(e, v, r); return; }           // 樺樹枝（V0.21）：五、六根細枝各拖一道弧
     if (GS && sw.id === 'boneclaw') { GS.swing(e, v, r); return; }        // 骨爪（V0.17）：三道平行的爪痕，第三下往前撕開
     if (sw.body) {                                         // 拳腳（V0.9.2）：拳是一道短短的紫光，踢是一大片掃過去的弧、腳尖揚塵
       var kr = r + (step && step.range ? step.range : 0);
@@ -1741,7 +1757,7 @@
    * 學舌（事件 'mi'）的假腳步用同一個 foot()、同一套步距和音量，所以聽起來和真的一樣。
    */
   var STRIDE = 25, STRIDE_RUN = 32, HEAR = 300, NEAR = 170, STEP_MAX = 14, stepPool = STEP_MAX, fakes = [];
-  var MUTE_ACT = {}; [ACT.AIR, ACT.LAND, ACT.BAT, ACT.POUNCE, ACT.ALOFT, ACT.VAULT, ACT.WRATH, ACT.ASSAULT, ACT.COCOON, ACT.CRUSADE].forEach(function (a) { MUTE_ACT[a] = 1; });
+  var MUTE_ACT = {}; [ACT.AIR, ACT.LAND, ACT.BAT, ACT.POUNCE, ACT.ALOFT, ACT.VAULT, ACT.WRATH, ACT.ASSAULT, ACT.COCOON, ACT.CRUSADE, ACT.GULP, ACT.FLUE].forEach(function (a) { MUTE_ACT[a] = 1; });
   function foot(x, y, run, kind, vol) {                   // kind：0 一般、1 沉重（體型大的）、2 離地漂浮（衣襬拖過去的聲音）
     // V0.17.1：聽不到的不算；上限只管遠處的（NEAR 以外）——身邊的每一步都要響，不然真人會被誤認成偽裝的皮行者
     var far = Audio.earDist(x, y);
@@ -1858,6 +1874,7 @@
       if (GD && shownAs(e).look.knight) GD.ambient(e, v, t);                     // 重甲騎士（V0.9.5）：身邊竄出的電弧、往上飄的光點、衝鋒的殘影
       if (WH && shownAs(e).look.head === 'headless') WH.ambient(e, v, t, PA.Sprites.char(((e.cid || e.id) - 1) % 16, e.ch));      // 無頭騎士（V0.11）：往上飄的藍火、馬蹄印和馬蹄聲、衝撞的速度線
       if (DS && (e.lx || DS.isShooter(shownAs(e)))) DS.ambient(e, v, t, shownAs(e));      // V0.16：魔彈射手身邊的藍火星、身上燒著藍黑色火焰的人
+      if (YU && (e.lx || YU.isFiend(shownAs(e)))) YU.ambient(e, v, t, shownAs(e));      // V0.21：麻袋漏的煤渣、化煙、拆禮物的紙屑；煤炭的火星、雪橇的雪、彩燈的火花（任何角色）
       if (GS && (e.lx || GS.isWalker(shownAs(e)))) GS.ambient(e, v, t, shownAs(e));      // V0.17：皮行者沿路的抓痕、恐懼中的人冒冷汗
       if (AL && (e.lx || shownAs(e).craving)) AL.ambient(e, v, t, shownAs(e));      // V0.12：魅魔身邊的愛心與光點、香霧裡飄落的光點；被魅惑的人頭上冒愛心、卑賤之物的滴落
       if ((e.fl & FL.CHILL) && Math.random() < 0.35) FX.frostMote(e.x, e.y);          // 站在寒氣裡：身上飄冰晶
@@ -2019,6 +2036,7 @@
     FX.update(dt, state.ents);
     if (GD) GD.update(dt, t, state.ents);                 // 黑金的特效（V0.9.5）
     if (LV) LV.update(FX.stopped ? 0 : dt, t);            // 巨尾、踹（V0.19）
+    if (YU) YU.update(dt, t, me);                         // 聖誕魔人的特效、驚魂夜、煙囪選單（V0.21）
     if (GS) GS.update(dt);                                // 皮行者的特效（V0.17）
     if (WH) WH.update(dt);                                // 幽藍的特效（V0.11）
     if (AL) AL.update(dt, t, state.ents);                 // 粉紅、暗金、猩紅、墨綠的特效（V0.12）
@@ -2049,6 +2067,7 @@
     if (dimK > 0.01 && me) { dimO.x = me.x; dimO.y = me.y; dimO.sight = dimSight; dimO.k = dimK; state.dim = dimO; } else state.dim = null;
     state.grenades = (Net.joined && Net.grenades && Net.grenades.length) ? Net.grenadeList() : EMPTY;
     if (me && me.alive) { peek.x = me.x; peek.y = me.y; state.peek = peek; } else state.peek = null;
+    state.selfEnt = me && me.alive ? me : null;           // V0.21：聖誕驚魂夜的視野以自己為中心
     state.aimPt = (me && me.alive && Input.enabled) ? aimPt : null;
     state.tailAim = LV && state.aimPt && LV.holds(Net.weapon) && !drama() && !(me.fl & (FL.DOWN | FL.GRAB)) && (!(Touch && Touch.active) || Touch.tailing) ? me : null;      // V0.19：拿著巨尾時畫範圍圈（觸控是按住攻擊鈕的時候）
     Render.draw(state);
@@ -2115,6 +2134,8 @@
       // V0.17（皮行者）：wr 皮 [狀態（0 沒有、1 收著、2 穿著、3 正在穿）, 還剩幾秒, 角色編號, 名字, 冷卻]（null = 沒有這個被動）、fl 自己的恐懼還剩幾秒
       h.wr = mm.wr || null; h.fl = mm.fl || 0; h.fe = Math.max(h.fe, h.fl);
       h.arm = mm.arm || null;                             // V0.19：巨獸鱗片 [自己長得回來的上限, 最多能到多少]（null = 沒有這個被動）
+      // V0.21（聖誕魔人）：yu 禮物 [幾個, 拆到還剩幾秒]（null = 沒有這個被動）、yl 自己身上的 [驚惶, 新雪橇, 空盒子, 彩燈, 煤炭 還剩幾秒, 玩具劍的倍率]、stk 自己有幾座煙囪
+      h.yu = mm.yu || null; h.yl = mm.yl || null; h.stk = YU ? YU.myStacks().length : 0;
       h.hxAim = !!DS && DS.aiming; h.hxDraw = !!DS && DS.drawing;
       h.skills = Net.skillsNow(); h.cds = Net.cdsNow(); h.ch = mm.ch; h.sk = mm.sk; h.ss = mm.ss === undefined ? -1 : mm.ss; h.fo = mm.fo || 0; h.th = mm.th || null; h.fb = mm.fb || 0; h.cb = mm.cb || 0;
       h.slots = slotList(); h.mode = Net.mode; h.mapName = PA.MAP.name; h.mstate = Net.match.state; h.left = Net.match.left; h.round = Net.match.round;
@@ -2133,7 +2154,7 @@
     var k;
     if (full) { for (k in vis) delete vis[k]; nameCache = {}; }
     else for (k in vis) { vis[k].has = false; vis[k].downBy = 0; vis[k].grabTarget = 0; }
-    state.corpseN = 0; lastNum = {}; FX.reset(); if (GD) GD.reset(); if (WH) WH.reset(); if (AL) AL.reset(); if (DS) DS.reset(); if (GS) GS.reset(); if (LV) LV.reset(); fakes.length = 0; if (PA.BossView) PA.BossView.reset(); camSnap = true; acc = 0; hitMark = 0; zoomHold = 0;
+    state.corpseN = 0; lastNum = {}; FX.reset(); if (GD) GD.reset(); if (WH) WH.reset(); if (AL) AL.reset(); if (DS) DS.reset(); if (GS) GS.reset(); if (LV) LV.reset(); if (YU) YU.reset(); fakes.length = 0; if (PA.BossView) PA.BossView.reset(); camSnap = true; acc = 0; hitMark = 0; zoomHold = 0;
     state.ents = EMPTY; state.spears.length = 0; spearOf = {};
     dimK = 0; state.dim = null;
   }
@@ -2203,6 +2224,7 @@
       Audio.play('dry');
     }
     Input.on('weapon', function (i) {
+      if (YU && YU.menuKey(i)) return;                  // V0.21：煙囪選單開著的時候，1、2、3 是選煙囪
       if (drama()) { ST.number(i); return; }            // 劇本（V0.13）：數字鍵 = 選一個
       var l = slotList();
       if (i >= l.length) return;
@@ -2219,7 +2241,8 @@
     Input.on('next', function () { if (drama()) ST.next(); });              // 劇本（V0.14）：空白鍵、Enter、點畫面 = 往下
     Input.on('click', function () { if (drama()) ST.click(); });
     Input.on('board', function (on) { if (drama()) ST.board(on); else HUD.bigBoard(on && Net.joined && Net.match.state !== 2); });
-    Input.on('menu', function () { if (drama()) ST.back(); else HUD.toggleSettings(); });
+    Input.on('aux', function () { if (YU && !drama() && Net.joined && Net.char && Net.char.aux && Net.char.aux.kind === 'flue') YU.openMenu(entOf(Net.myId), HUD); });      // V0.21：V 叫出煙囪選單
+    Input.on('menu', function () { if (YU && YU.menu) { YU.closeMenu(); return; } if (drama()) ST.back(); else HUD.toggleSettings(); });
 
     HUD.on('settings', function (on) { syncInput(); if (Touch) Touch.settings(on); });
     HUD.on('join', function (name) {

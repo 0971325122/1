@@ -429,7 +429,7 @@ function runDesktop() {
   // ---- 角色選擇。正式清單是吸血鬼（V0.5）和溫迪戈（V0.6），V0.7 拿掉了沒有能力的預設角色。
   //      這裡在頁面和頁面裡的對戰程式各加同一筆測試角色，確認「加一筆資料」之後大廳、HUD、觸控按鈕都會自己長出來
   const chars0 = P.$('lo-chars') ? P.$('lo-chars').querySelectorAll('.lb-char') : [];
-  check('配置頁有角色選擇：選單是吸血鬼、溫迪戈、巫妖、杜拉罕、魅魔、魔彈射手、皮行者（V0.18；退役的基礎體格、沒開開關的測試用角色「利刃」都看不到），預設選吸血鬼', chars0.length === PA.CHARACTERS.visible().length && chars0.length === 7 && chars0[4].getAttribute('data-id') === 'succubus' && chars0[5].getAttribute('data-id') === 'marksman' && /契約漏洞/.test(chars0[5].textContent) && chars0[6].getAttribute('data-id') === 'skinwalker' && /四足奔行/.test(chars0[6].textContent) && chars0[2].getAttribute('data-id') === 'lich' && /空間巫術/.test(chars0[2].textContent) && chars0[3].getAttribute('data-id') === 'dullahan' && /奔馳吧/.test(chars0[3].textContent) && /夢魘騎士/.test(chars0[3].textContent) && !lop.includes('利刃') && !lop.includes('基礎體格') && chars0[0].classList.contains('on') && chars0[0].getAttribute('data-id') === 'vampire' && chars0[1].getAttribute('data-id') === 'wendigo' && /永恆血夜/.test(chars0[0].textContent) && /血之歡喜/.test(chars0[0].textContent),
+  check('配置頁有角色選擇：選單是吸血鬼、溫迪戈、巫妖、杜拉罕、魅魔、魔彈射手、皮行者、聖誕魔人（V0.21；退役的基礎體格、沒開開關的測試用角色「利刃」都看不到），預設選吸血鬼', chars0.length === PA.CHARACTERS.visible().length && chars0.length === 8 && chars0[7].getAttribute('data-id') === 'yulefiend' && /聖誕驚魂夜/.test(chars0[7].textContent) && /恐怖至極/.test(chars0[7].textContent) && chars0[4].getAttribute('data-id') === 'succubus' && chars0[5].getAttribute('data-id') === 'marksman' && /契約漏洞/.test(chars0[5].textContent) && chars0[6].getAttribute('data-id') === 'skinwalker' && /四足奔行/.test(chars0[6].textContent) && chars0[2].getAttribute('data-id') === 'lich' && /空間巫術/.test(chars0[2].textContent) && chars0[3].getAttribute('data-id') === 'dullahan' && /奔馳吧/.test(chars0[3].textContent) && /夢魘騎士/.test(chars0[3].textContent) && !lop.includes('利刃') && !lop.includes('基礎體格') && chars0[0].classList.contains('on') && chars0[0].getAttribute('data-id') === 'vampire' && chars0[1].getAttribute('data-id') === 'wendigo' && /永恆血夜/.test(chars0[0].textContent) && /血之歡喜/.test(chars0[0].textContent),
     chars0.length + ' 個角色；說明「' + P.text('lo-char-detail').slice(0, 60) + '…」');
   const vdet = P.text('lo-char-detail');
   check('吸血鬼的說明：生命 100、專屬武器利爪、Q 永恆血夜、紅翼蝠王', /生命\s*100/.test(vdet) && /利爪/.test(vdet) && /永恆血夜/.test(vdet) && /紅翼蝠王/.test(vdet), vdet.slice(0, 120));
@@ -437,7 +437,7 @@ function runDesktop() {
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="play"]')); P.run(2);
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="loadout"]')); P.run(2);
   const chars1 = P.$('lo-chars').querySelectorAll('.lb-char');
-  check('加一筆角色資料：配置頁多一張角色卡（有外觀預覽）', chars1.length === 8 && chars1[7].getAttribute('data-id') === 't_smoke' && !!chars1[7].querySelector('canvas') && /煙霧測試員/.test(chars1[7].textContent), chars1.length + ' 張');
+  check('加一筆角色資料：配置頁多一張角色卡（有外觀預覽）', chars1.length === 9 && chars1[8].getAttribute('data-id') === 't_smoke' && !!chars1[8].querySelector('canvas') && /煙霧測試員/.test(chars1[8].textContent), chars1.length + ' 張');
   P.click(P.doc.querySelector('#lo-chars [data-id="t_smoke"]')); P.run(2);
   const cdet = P.text('lo-char-detail');
   check('選了新角色：顯示它的數值、武器和兩個技能（Q 角色自己的、E 保留下來的武器技能）', P.doc.querySelector('#lo-chars [data-id="t_smoke"]').classList.contains('on') && /生命\s*130/.test(cdet) && /手槍/.test(cdet) && /拳頭/.test(cdet) && /測試強化/.test(cdet) && /冷卻\s*6 秒/.test(cdet) && /移動速度\s*×1\.3/.test(cdet) && /炎龍貫拳/.test(cdet), cdet);
@@ -449,7 +449,7 @@ function runDesktop() {
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="codex"]'));
   P.run(2);
   const codex = P.$('pane-codex').textContent;
-  check('圖鑑有角色一欄（吸血鬼、溫迪戈、巫妖、杜拉罕、魅魔、魔彈射手、皮行者、測試角色）', /角色（8）/.test(codex) && /貫穿魔彈/.test(codex) && /剝皮/.test(codex) && /魅魔/.test(codex) && /杜拉罕/.test(codex) && /狂野狩獵/.test(codex) && /斬首/.test(codex) && /無頭騎士/.test(codex) && /吸血鬼/.test(codex) && /血之歡喜/.test(codex) && /巫妖/.test(codex) && /古老巫術/.test(codex) && /陰影/.test(codex) && /燎原烈火/.test(codex) && /融合之線/.test(codex) && /空間巫術/.test(codex) && !!P.$('codex-chars') && !/基礎體格/.test(codex));
+  check('圖鑑有角色一欄（吸血鬼、溫迪戈、巫妖、杜拉罕、魅魔、魔彈射手、皮行者、聖誕魔人、測試角色）', /角色（9）/.test(codex) && /貫穿魔彈/.test(codex) && /剝皮/.test(codex) && /恐怖至極/.test(codex) && /魅魔/.test(codex) && /杜拉罕/.test(codex) && /狂野狩獵/.test(codex) && /斬首/.test(codex) && /無頭騎士/.test(codex) && /吸血鬼/.test(codex) && /血之歡喜/.test(codex) && /巫妖/.test(codex) && /古老巫術/.test(codex) && /陰影/.test(codex) && /燎原烈火/.test(codex) && /融合之線/.test(codex) && /空間巫術/.test(codex) && !!P.$('codex-chars') && !/基礎體格/.test(codex));
   check('圖鑑的溫迪戈：專屬武器「戟與盾」（V0.8.1 舉盾只擋子彈和近戰普攻）、兩個被動、毀滅之戟的說明都列出來', /溫迪戈/.test(codex) && /戟與盾/.test(codex) && /不屈/.test(codex) && /食人巫術/.test(codex) && /毀滅之戟/.test(codex) && /免疫子彈和近戰普攻/.test(codex) && /技能、爆炸、抓取擋不住/.test(codex));     // V0.8.1：盾只擋子彈和近戰普攻
   check('圖鑑保留武器資料和 7 個武器技能，沒有碎顱猛擊', /武器資料/.test(codex) && /武器技能（7）/.test(codex) && /全員——處刑！/.test(codex) && /炎龍貫拳/.test(codex) && !/碎顱/.test(codex) && !!P.$('codex-skills'));
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="play"]'));
@@ -1660,6 +1660,79 @@ function runSerpent() {
   return P;
 }
 
+// ------------------------------------------------------------------ 聖誕魔人（V0.21，正式角色）：抽打、禮物、煙囪與選單、陷阱、聖誕驚魂夜（自己放、別人放）、觸控、自己的特效一幀畫多少東西
+function runYulefiend() {
+  console.log('\n── 聖誕魔人（V0.21）：抽打、八種禮物、煙囪選單、禮物盒陷阱、聖誕驚魂夜、觸控、每一幀畫多少東西 ──');
+  const before = errors.length, err = () => (errors[before] || '').split('\n')[0];
+  const P = makePage({ seed: SEED + 15 }), PA = P.PA, Net = PA.Net, Y = PA.Yule, CH = PA.CHARACTERS, WI = PA.weaponConfig.index;
+  P.run(5); P.$('join-form').dispatchEvent(makeEvent('submit', {})); P.run(40);
+  check('聖誕魔人：加入單機對戰', Net.joined && !!P.me() && !!Y && errors.length === before, err());
+  if (!Net.joined || !Y) return P;
+  calm(P, true);
+  const bots = P.bots(), a = bots[0], me = P.me(), snd = [], cv = P.$('game'), st = () => cv.__stats.calls + cv.__stats.draws; let cur = 0, sum = 0, peak = 0, n = 0;
+  const pl = PA.Audio.play; PA.Audio.play = function (k) { snd.push(k); return pl.apply(PA.Audio, arguments); };
+  P.dbg({ cmd: 'char', id: 'yulefiend' }); P.dbg({ cmd: 'kit', w: null }); P.dbg({ cmd: 'reset' }); const spot = openSpot(P); P.secs(0.5);
+  for (const k of ['drawItems', 'drawTop', 'drawNight', 'over', 'corpse']) { const f0 = Y[k]; Y[k] = function () { const c0 = st(), r = f0.apply(this, arguments); cur += st() - c0; return r; }; }
+  const run = (k, each) => P.run(k, (i) => { for (const q of bots) { q.bits = 0; q.queue = []; q.invulnUntil = 0; if (q.alive) q.hp = q.maxHp; } if (each) each(i); sum += cur; peak = Math.max(peak, cur); cur = 0; n++; });
+  const at = (x, y) => { const d = PA.Game.debug(), k = d.scale / d.view.z; P.mouseMove((x - d.cam.x) * k, (y - d.cam.y) * k); }, aim = () => at(spot.x + 80, spot.y), tap = (k) => { P.key('keydown', k); run(4, aim); P.key('keyup', k); };
+  const cnt = (t, f) => P.evlog.filter((e) => e[0] === t && (!f || f(e))).length, far = () => bots.forEach((q, i) => P.dbg({ cmd: 'tp', x: 40 + i * 14, y: 40 }, q)), home = () => P.dbg({ cmd: 'tp', x: spot.x, y: spot.y, aim: 0 });
+  const played = (...k) => k.every((s) => snd.includes(s)), ok = (more) => errors.length === before && more;
+  far(); home(); P.dbg({ cmd: 'char', id: 'vampire' }, a); P.dbg({ cmd: 'reset' }, a); run(20, aim);
+  check('HUD：禮物的面板、四個技能格；還沒有煙囪時 V 變暗', ok(!P.$('hud-gifts').classList.contains('hidden') && P.text('hud-gifts-name') === '禮物' && P.$('hud-aux').classList.contains('lack') && me.maxHp === 140), err() || [me.maxHp, P.text('hud-gifts-name')].join());
+  // ---- 抽打、驚惶
+  P.dbg({ cmd: 'tp', x: spot.x + 34, y: spot.y }, a); P.mouseDown(0); run(120, aim); P.mouseUp(0); run(10);
+  const lx = Net.sx && Net.sx[a.id];
+  check('樺樹枝：抽到人、流血、對方驚惶，用自己的聲音', ok(cnt('hit', (e) => e[1] === a.id && e[2] === Net.myId) >= 2 && !!(lx & CH.lure.PANIC) && played('birchhit', 'bell') && !snd.includes('punch')), err() || JSON.stringify([lx, snd.slice(0, 20)]));
+  // ---- 八種禮物：X 自己打開
+  far(); const got = []; CH.gifts.forEach((g) => { P.dbg({ cmd: 'reset' }); me.invulnUntil = 0; P.dbg({ cmd: 'yule', gifts: [g.id] }); home(); run(4, aim); const c0 = cnt('ygf'); tap('KeyX'); run(50, aim); if (cnt('ygf') === c0 + 1) got.push(g.id); run(30, aim); });
+  check('X：八種禮物都拆得開，好壞聲音不一樣', ok(got.length === 8 && played('unwrap', 'giftgood', 'giftbad', 'zapwrap', 'jack')), err() || got.join());
+  // ---- R 放在地上；別人碰到才打開
+  P.dbg({ cmd: 'reset' }); P.dbg({ cmd: 'yule', gifts: ['cocoa', 'coal'] }); run(4, aim); const two = P.text('hud-gifts-note'); tap('KeyR'); run(10, aim); const down = Net.yb.length, left = me.gf.length, yb0 = Net.yb[0] || [0, spot.x, spot.y];
+  P.dbg({ cmd: 'tp', x: spot.x, y: spot.y + 60 }); P.dbg({ cmd: 'tp', x: yb0[1], y: yb0[2] }, a); const o0 = cnt('ygf', (e) => e[1] === a.id); run(12, aim);
+  check('R：放在地上變成一個盒子，別人碰到就打開；面板寫著怎麼用', ok(down === 1 && left === 1 && cnt('ygf', (e) => e[1] === a.id) === o0 + 1 && /X 打開/.test(two)), err() || JSON.stringify([down, left, two]));
+  // ---- 煙囪與選單
+  far(); home(); P.dbg({ cmd: 'yule', clear: 1, cd: 1 }); run(10, aim); tap('KeyV'); const noStack = Y.menu; tap('KeyQ'); run(30, aim); P.dbg({ cmd: 'tp', x: spot.x + 70, y: spot.y }); P.dbg({ cmd: 'yule', cd: 1 }); tap('KeyQ'); run(30, aim);
+  P.dbg({ cmd: 'tp', x: spot.x + 30, y: spot.y + 4 }); run(10, aim); const s1 = Y.myStacks().map((s) => s.slice()); tap('KeyV'); const open = Y.menu && !P.$('flue-menu').classList.contains('hidden'), w0 = Net.weapon; tap('Digit1'); run(50, aim);
+  check('V：沒有煙囪叫不出選單；有煙囪時按 1 就鑽到第一座，不會換武器', ok(!noStack && s1.length === 2 && open && !Y.menu && Net.weapon === w0 && Math.hypot(me.x - s1[0][1], me.y - s1[0][2]) < 6 && played('stackup', 'fluein', 'flueout', 'fluehum')), err() || JSON.stringify([noStack, s1, open, me.x, me.y]));
+  P.dbg({ cmd: 'yule', cd: 1 }); run(6, aim); tap('KeyV'); P.key('keydown', 'Escape'); P.key('keyup', 'Escape'); run(4, aim); const esc = Y.menu, set = P.$('settings').classList.contains('hidden');
+  tap('KeyV'); P.$('flue-2').dispatchEvent(makeEvent('pointerdown', { bubbles: true, cancelable: true })); run(50, aim);
+  check('Esc 只關選單、不會打開設定；點按鈕鑽到第二座', ok(!esc && set && Math.hypot(me.x - s1[1][1], me.y - s1[1][2]) < 6), err() || JSON.stringify([esc, set, me.x, me.y]));
+  // ---- 陷阱
+  home(); P.dbg({ cmd: 'yule', cd: 1 }); tap('KeyE'); run(70, aim); P.dbg({ cmd: 'tp', x: spot.x - 90, y: spot.y }); const h0 = cnt('hit', (e) => e[1] === a.id && e[2] === Net.myId); P.dbg({ cmd: 'tp', x: spot.x + 6, y: spot.y }, a); run(170, aim);
+  check('E：盒子把人吞進去、咬四口、吐出來', ok(cnt('hit', (e) => e[1] === a.id && e[2] === Net.myId) - h0 === 4 && cnt('ymw', (e) => e[1] === 3) === 1 && played('mawopen', 'mawbite', 'mawspit', 'boxput')), err() || JSON.stringify([cnt('ymw'), cnt('hit', (e) => e[1] === a.id && e[2] === Net.myId) - h0]));
+  // ---- 驚魂夜：自己放（長爪、笑聲），所有的東西一起上
+  home(); P.dbg({ cmd: 'yule', cd: 1, stack: { x: spot.x + 40, y: spot.y } }); bots.forEach((q, i) => P.dbg({ cmd: 'tp', x: spot.x + 50 + i * 9, y: spot.y + 6 }, q)); run(4, aim); tap('KeyC'); run(60, aim); const dk = Y.dark; run(460, aim);
+  check('C：燈光熄滅、煙囪伸出長爪抓人、結束時有笑聲、燈回來', ok(dk > 0.9 && Y.dark === 0 && cnt('ycl') >= 3 && played('nightfall', 'clawreach', 'clawgrab', 'yulelaugh')), err() || JSON.stringify([dk, Y.dark, cnt('ycl')]));
+  // ---- 別人放的：視野縮小，遠的人收不到
+  P.dbg({ cmd: 'yule', clear: 1 }); P.dbg({ cmd: 'char', id: 'vampire' }); P.dbg({ cmd: 'kit', w: null }); P.dbg({ cmd: 'reset' }); home(); P.dbg({ cmd: 'char', id: 'yulefiend' }, a); far(); P.dbg({ cmd: 'tp', x: spot.x + 60, y: spot.y }, a); P.dbg({ cmd: 'tp', x: spot.x + 160, y: spot.y }, bots[1]); run(20, aim);
+  const sees = (q) => Net.entities().some((e) => e.id === q.id), s0 = sees(bots[1]); P.dbg({ cmd: 'yule', night: 3 }, a); run(60, aim); const near = sees(a), gone = !sees(bots[1]), pn = !P.$('hud-lure-pn').classList.contains('hidden');
+  check('別人的驚魂夜：110 px 外的人看不到，自己寫著驚惶', ok(s0 && near && gone && pn && Y.debug.lists.flakes.length > 20), err() || JSON.stringify([s0, near, gone, pn])); run(200, aim);
+  // ---- 倒下
+  P.dbg({ cmd: 'char', id: 'yulefiend' }); P.dbg({ cmd: 'reset' }); me.invulnUntil = 0; P.room().damage(me, null, 9999, { kind: 'bullet', w: 0, dir: 0, kb: 0, stun: 0, x: me.x, y: me.y }); run(170);
+  const C0 = Y.debug.calls, miss = ['pose', 'over', 'drawItems', 'drawTop', 'drawNight', 'update', 'ambient', 'swing', 'onHit', 'onSkill', 'onEvent', 'corpse', 'openMenu', 'menuKey'].filter((k) => !(C0[k] > 0));
+  check('聖誕魔人的畫面函式都有被叫到', miss.length === 0, miss.join('、'));
+  const avg = Math.round(sum / n); check('自己的特效一幀的繪圖呼叫：平均不到 300 次、最多不到 1200 次', avg < 300 && peak < 1200, '平均 ' + avg + '、最多 ' + peak);
+  const e9 = errors.length; let threw = false; try { Y.onEvent(null); Y.onEvent(null); } catch (e) { threw = true; }
+  check('特效函式自己出錯：不會把例外丟給畫面迴圈，主控台只記一次', !threw && errors.length === e9 + 1, (errors.length - e9) + ' 筆'); errors.length = e9;
+  calm(P, false);
+
+  // ---- 觸控：X 打開、R 放下、Q／E／C 點一下就放、V 叫出選單用手指點
+  const Q = makePage({ touch: true, seed: SEED + 16 }), N2 = Q.PA.Net; Q.run(5); Q.$('join-form').dispatchEvent(makeEvent('submit', {})); Q.run(40); calm(Q, true);
+  Q.dbg({ cmd: 'char', id: 'yulefiend' }); Q.dbg({ cmd: 'kit', w: null }); Q.dbg({ cmd: 'reset' }); const s2 = openSpot(Q); Q.secs(0.5); const m2 = Q.me(), hold = () => { for (const q of Q.bots()) { q.bits = 0; q.queue = []; } }, C2 = (t, f) => Q.evlog.filter((e) => e[0] === t && (!f || f(e))).length;
+  for (const q of Q.bots()) Q.dbg({ cmd: 'tp', x: 40, y: 40 }, q);
+  Q.dbg({ cmd: 'yule', gifts: ['cocoa', 'cocoa'] }); Q.run(10, hold);
+  let id = 20; const press = (k) => { const b = Q.$(k); b.__rect = [900, 400, 60, 60]; id++; Q.pointer(b, 'pointerdown', id, 930, 430); Q.run(3, hold); Q.pointer(b, 'pointerup', id, 930, 430); Q.run(4, hold); };
+  const shown = ['touch-set', 'touch-ult', 'touch-aux'].every((k) => !Q.$(k).classList.contains('hidden')), num = Q.$('touch-set').textContent;
+  press('touch-set'); Q.run(50, hold); const op = C2('ygf'); press('touch-ult'); Q.run(10, hold); const put = N2.yb.length;
+  check('觸控：X 鈕寫著幾個、點一下打開；R 鈕點一下放在地上', shown && /2/.test(num) && op === 1 && put === 1 && errors.length === before, err() || JSON.stringify([shown, num, op, put]));
+  press('touch-k0'); Q.run(30, hold); Q.dbg({ cmd: 'tp', x: s2.x + 60, y: s2.y }); Q.run(6, hold); press('touch-k1'); Q.run(20, hold); const bx = C2('ybx'); press('touch-aux'); const mo = Q.PA.Yule.menu, S2 = Q.PA.Yule.myStacks()[0];
+  Q.$('flue-1').dispatchEvent(makeEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'touch' })); Q.run(50, hold); const dst = Math.hypot(m2.x - S2[1], m2.y - S2[2]); press('touch-k2'); Q.run(20, hold);
+  check('觸控：Q、E、C 點一下就放；V 叫出選單，手指點煙囪就鑽過去', bx >= 2 && mo && dst < 6 && C2('ynt', (e) => e[1] === 1) === 1 && errors.length === before, err() || JSON.stringify([bx, mo, dst, C2('ynt')]));
+  calm(Q, false);
+  check('聖誕魔人這一段全程沒有出錯', errors.length === before, err());
+  return P;
+}
+
 // SMOKE_ONLY=succubus 這樣可以只跑其中一段（開發時用；不給 = 全部）
 const ONLY = process.env.SMOKE_ONLY || '', want = (k) => !ONLY || ONLY.split(',').indexOf(k) >= 0;
 if (want('desktop')) try { runDesktop(); } catch (e) { fail('測試流程中斷（電腦）：' + (e.stack || e.message)); }
@@ -1671,6 +1744,7 @@ if (want('succubus')) try { runSuccubus(); } catch (e) { fail('測試流程中�
 if (want('marksman')) try { runMarksman(); } catch (e) { fail('測試流程中斷（魔彈射手）：' + (e.stack || e.message)); }
 if (want('skin')) try { runSkinwalker(); } catch (e) { fail('測試流程中斷（皮行者）：' + (e.stack || e.message)); }
 if (want('serpent')) try { runSerpent(); } catch (e) { fail('測試流程中斷（環繞世界之蛇）：' + (e.stack || e.message)); }
+if (want('yule')) try { runYulefiend(); } catch (e) { fail('測試流程中斷（聖誕魔人）：' + (e.stack || e.message)); }
 if (want('king')) try { runKing(); } catch (e) { fail('測試流程中斷（食腐者之王）：' + (e.stack || e.message)); }
 if (want('boss')) for (const id of ['boss_sovereign', 'boss_brandmgr']) try { runBoss(id); } catch (e) { fail('測試流程中斷（Boss 模式）：' + (e.stack || e.message)); }
 if (want('story') || want('storykeys') || want('storytouch')) for (const t of [false, true].filter((q) => want('story') || want(q ? 'storytouch' : 'storykeys'))) try { runStory(t); } catch (e) { fail('測試流程中斷（劇本）：' + (e.stack || e.message)); }
