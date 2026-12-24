@@ -1,6 +1,6 @@
 'use strict';
 /*
- * PIXEL ARENA - 測試用角色「皮行者」（V0.17）的測試
+ * PIXEL ARENA - 角色「皮行者」（V0.17；V0.18 起是正式角色）的測試
  *
  * 和 test/v16-marksman.js 同一套做法：直接在這個行程裡開房間（server/room.js），玩家只送 [序號, 按鍵, 瞄準角度, 準心距離]，不開網路連線。
  * 「有沒有洩漏身分」是看伺服器真的送給另一位玩家的封包：把皮行者的編號改成一個不會跟別的數字撞到的大數字，再到封包裡找它。
@@ -61,7 +61,7 @@ function hunt(o, v, at, out) {
 }
 
 (async () => {
-  console.log('PIXEL ARENA 測試用角色「皮行者」測試');
+  console.log('PIXEL ARENA 正式角色「皮行者」測試');
 
   const room = mkRoom({ map: 'base' });
   const A = join(room, '皮行者本人'), B = join(room, '乙'), D = join(room, '旁觀者');
@@ -80,10 +80,10 @@ function hunt(o, v, at, out) {
   function dressed(o) { setup(o); kill(B, A); B.respawnAt = 1e9; run(room, 1); tap(room, A, IN.SWAP); run(room, sec(G.don) + 1); assert(A.wr, '沒穿上'); clearAll(room); return A.wr.alias; }
 
   group('設定檔');
-  await test('測試用角色：編號 35、武器代號 66、動作代號 46；預設選不到也帶不進場', () => {
+  await test('正式角色（V0.18）：編號 35、武器代號 66、動作代號 46；不用開關就選得到、帶得進場', () => {
     assert(SW.idx === 35 && CH.at(34).id === 'marksman' && WI.boneclaw === 66 && ACT.DON === 46, '編號：' + [SW.idx, WI.boneclaw, ACT.DON]);
-    assert(SW.test && !SW.npc && !CH.allowed('skinwalker', false) && CH.allowed('skinwalker', true), '開關');
-    assert(Loadout.normalize({ c: 'skinwalker' }, { testChars: false }).c !== 'skinwalker' && Loadout.normalize({ c: 'skinwalker' }, { testChars: true }).c === 'skinwalker', '配置');
+    assert(!SW.test && !SW.npc && CH.allowed('skinwalker', false) && CH.visible(false).some((c) => c.id === 'skinwalker') && !/測試/.test(SW.desc), '不用開關');
+    assert(Loadout.normalize({ c: 'skinwalker' }, { testChars: false }).c === 'skinwalker', '配置');
   });
   await test('數值照需求：生命 110、移速 +10%；骨爪 18／0.45 秒；最多穿 20 秒；撲倒 0.5 秒；恐懼 1.5 秒、回復 30', () => {
     assert(SW.stats.hp === 110 && Math.abs(SW.stats.speed / 80 - 1.1) < 1e-9 && CLAW.damage === 18 && CLAW.cooldown === 0.45, '數值');

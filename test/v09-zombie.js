@@ -357,7 +357,7 @@ const hitOf = (p, f) => ev(p, 'hit', f);
     const room = srv.room, me = srv.human;
     for (let i = 0; i < sec(60); i++) { me.invulnUntil = Infinity; srv.step(); }
     const team = new Set([me.id].concat(srv.brains.map((b) => b.p.id)));
-    const friendly = evs.filter((e) => e[0] === 'hit' && team.has(e[1]) && team.has(e[2]) && e[3] > 0);
+    const friendly = evs.filter((e) => e[0] === 'hit' && team.has(e[1]) && team.has(e[2]) && e[1] !== e[2] && e[3] > 0);      // 被自己的手榴彈炸到不算互打
     const zk = evs.filter((e) => e[0] === 'die' && e[1] > room.maxPlayers && team.has(e[2]));
     assert(friendly.length === 0, '隊友互打：' + JSON.stringify(friendly.slice(0, 3)));
     assert(zk.length > 0, '電腦隊友 60 秒沒打倒任何喪屍');

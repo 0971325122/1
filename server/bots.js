@@ -90,11 +90,13 @@ const ARCHETYPES = [
   { c: 'dullahan', t: 'frag', e: { h: null, b: 'heavy_vest', x: 'mobility' } },
   // V0.12：魅魔
   { c: 'succubus', t: 'flash', e: { h: null, b: 'light_vest', x: 'mobility' } },
-  { c: 'succubus', t: 'smoke', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } }
+  { c: 'succubus', t: 'smoke', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } },
+  // V0.18：魔彈射手、皮行者（交錯排）。boss: false = Boss 模式的電腦隊友不用（見 pickLoadout）
+  { c: 'marksman', t: 'frag', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' }, boss: false },
+  { c: 'skinwalker', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' }, boss: false },
+  { c: 'marksman', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' }, boss: false },
+  { c: 'skinwalker', t: 'flash', e: { h: 'helmet', b: 'light_vest', x: 'mobility' }, boss: false }
 ];
-// 測試用角色的配置（V0.16）：開了測試開關的單機模式才會有電腦用，每 5 名有 1 名（server/local.js）
-const TEST_ARCHETYPES = [{ c: 'marksman', t: 'frag', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } },
-  { c: 'skinwalker', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } }];      // V0.17
 const NAMES = ['鐵鴉', '灰狼', '赤狐', '黑熊', '夜梟', '石蜥', '鋼蠍', '野豬', '雪豹', '毒蛇', '獵鷹', '狂牛', '銀蛛', '鐵鯊', '刺蝟'];
 const NAME_PREFIX = '電腦·';
 
@@ -1031,12 +1033,11 @@ class Bot {
 
 function gauss(rnd) { let u = 0, v = 0; while (u === 0) u = rnd(); while (v === 0) v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(TAU * v); }
 
-// 隨機一組電腦對手的配置（經過 normalize，保證合法）
-function pickLoadout(rnd, i) {
-  const a = ARCHETYPES[(i === undefined ? Math.floor((rnd || Math.random)() * ARCHETYPES.length) : i) % ARCHETYPES.length];
-  return Loadout.normalize(JSON.parse(JSON.stringify(a)));
+// 隨機一組電腦對手的配置（經過 normalize，保證合法）。mode：模式的 id——Boss 模式的難度是照原本那幾個角色當隊友量的，所以跳過 boss: false 的（V0.18）
+function pickLoadout(rnd, i, mode) {
+  const list = mode === 'boss' ? ARCHETYPES.filter((x) => x.boss !== false) : ARCHETYPES;
+  const a = list[(i === undefined ? Math.floor((rnd || Math.random)() * list.length) : i) % list.length];
+  return Loadout.normalize({ c: a.c, t: a.t, e: Object.assign({}, a.e) });
 }
 
-function pickTestLoadout(i) { return Loadout.normalize(JSON.parse(JSON.stringify(TEST_ARCHETYPES[(i || 0) % TEST_ARCHETYPES.length])), { testChars: true }); }
-
-module.exports = { Bot, Nav, CELL, LEVELS, LEVEL_IDS, ARCHETYPES, TEST_ARCHETYPES, pickTestLoadout, NAMES, NAME_PREFIX, BAND, pickLoadout, segClear };
+module.exports = { Bot, Nav, CELL, LEVELS, LEVEL_IDS, ARCHETYPES, NAMES, NAME_PREFIX, BAND, pickLoadout, segClear };

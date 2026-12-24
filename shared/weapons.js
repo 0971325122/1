@@ -50,7 +50,7 @@
  *   62    暴食的渴望：魅魔的第二把（V0.12；被動 craving 升到解鎖的那一階才能用）——射出一張長滿利齒的巨口（maw），命中回復生命（hitHeal），不耗彈藥
  *   63    魔彈：角色「魔彈射手」的專屬武器（charOnly；V0.16）——左鍵進入瞄準、在目標處畫法陣射出去（circle）
  *   64    魔彈之火（V0.16，被動 pierce 的 burn*）、65 反噬的魔彈（V0.16，被動 pact：第七發射死自己）——只當作事件代號
- *   66    骨爪：測試用角色「皮行者」的專屬近戰武器（charOnly；V0.17）——從過長的手臂末端長出來的骨頭，動作畫在角色圖裡（body）
+ *   66    骨爪：角色「皮行者」的專屬近戰武器（charOnly；V0.17）——從過長的手臂末端長出來的骨頭，動作畫在角色圖裡（body）
  * （V0.16 的程式一律用 id 找：weaponConfig.index.magicbullet、hexfireW、recoilW）
  * （V0.12 的程式也一律用 id 找：weaponConfig.index.tailwhip / gluttony；合併時代號往後挪不用改別的地方）
  * 技能代號的 ofKind（V0.8.1）：這個代號固定是哪一種角色技能（擊殺訊息、特效照它找技能，不看格子）
@@ -779,7 +779,9 @@
       { name: '堡壘', loadout: { c: 'wendigo', t: 'frag', e: { h: 'helmet', b: 'heavy_vest', x: 'ammo_rig' } } },
       { name: '亡者之書', loadout: { c: 'lich', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } },
       { name: '狂獵', loadout: { c: 'dullahan', t: 'flash', e: { h: null, b: 'light_vest', x: 'mobility' } } },
-      { name: '夜之女王', loadout: { c: 'succubus', t: 'flash', e: { h: null, b: 'light_vest', x: 'mobility' } } }
+      { name: '夜之女王', loadout: { c: 'succubus', t: 'flash', e: { h: null, b: 'light_vest', x: 'mobility' } } },
+      { name: '第七發', loadout: { c: 'marksman', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } },
+      { name: '借來的臉', loadout: { c: 'skinwalker', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } }
     ],
     /*
      * 舊配置（V0.6 以前：自己搭配主武器 p、副武器 s、拳頭技能 k，角色 c 可能是已經退役的「預設角色」）自動換成一個正式角色：

@@ -1,6 +1,6 @@
 'use strict';
 /*
- * PIXEL ARENA - 測試用角色「魔彈射手」（V0.16）的測試
+ * PIXEL ARENA - 角色「魔彈射手」（V0.16；V0.18 起是正式角色）的測試
  *
  * 和 test/v12-succubus.js 同一套做法：直接在這個行程裡開房間（server/room.js），玩家只送
  * [序號, 按鍵, 瞄準角度, 準心距離]，跟瀏覽器走同一個 room.onInput()。不開網路連線。
@@ -69,7 +69,7 @@ function draw(room, p, x, y, x2, y2) {
 function shoot(room, p, x, y, x2, y2, wait) { p.nextFire[p.w] = 0; draw(room, p, x, y, x2, y2); run(room, sec(C.windup) + (wait === undefined ? 20 : wait)); }
 
 (async () => {
-  console.log('PIXEL ARENA 測試用角色「魔彈射手」測試');
+  console.log('PIXEL ARENA 正式角色「魔彈射手」測試');
 
   const room = mkRoom({ map: 'base' });
   const A = join(room, '射'), B = join(room, '乙'), D = join(room, '丙'), E = join(room, '丁');
@@ -100,10 +100,10 @@ function shoot(room, p, x, y, x2, y2, wait) { p.nextFire[p.w] = 0; draw(room, p,
 
   // ================================================================== 設定檔
   group('設定檔');
-  await test('測試用角色：加在清單最後（編號 34），預設不出現在選單、也帶不進場；開了開關才選得到；前面的編號都沒動', () => {
+  await test('正式角色（V0.18）：編號 34，不用開關就選得到、帶得進場；前面的編號都沒動', () => {
     assert(MM.idx === 34 && CH.at(34) === MM && CH.at(33).id === 'st_relief2' && CH.at(17).id === 'succubus', '編號：' + MM.idx);
-    assert(MM.test && !MM.npc && !CH.allowed('marksman', false) && CH.allowed('marksman', true) && !CH.visible(false).some((c) => c.id === 'marksman'), '開關');
-    assert(Loadout.normalize({ c: 'marksman' }, { testChars: false }).c !== 'marksman' && Loadout.normalize({ c: 'marksman' }, { testChars: true }).c === 'marksman', '配置');
+    assert(!MM.test && !MM.npc && CH.testEnabled === false && CH.allowed('marksman', false) && CH.visible(false).some((c) => c.id === 'marksman') && !/測試/.test(MM.desc), '不用開關');
+    assert(Loadout.normalize({ c: 'marksman' }, { testChars: false }).c === 'marksman' && W.LOADOUT.examples.some((x) => x.loadout.c === 'marksman'), '配置');
     assert(WI.magicbullet === 63 && WC.hexfireW === 64 && WC.recoilW === 65 && WI.gluttony === 62, '武器代號：' + [WI.magicbullet, WC.hexfireW, WC.recoilW]);
     const acts = [ACT.HEXAIM, ACT.HEXCAST, ACT.HEXSKILL, ACT.HEXDOOM];
     assert(acts.join() === '42,43,44,45' && Object.keys(ACT).filter((k) => acts.indexOf(ACT[k]) >= 0).length === 4, '動作代號：' + acts);
@@ -473,7 +473,7 @@ function shoot(room, p, x, y, x2, y2, wait) { p.nextFire[p.w] = 0; draw(room, p,
   // 一個電腦操作的魔彈射手 ＋ 幾個站著（或照 walk 走動）的靶；亂數有種子，每次結果一樣
   function botRoom(level, foes, seed) {
     let s = seed || 7; const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
-    const r2 = mkRoom({ map: 'base' }), p = r2.addPlayer({ id: 's-bot', emit() {} }, '電腦', { loadout: Bots.pickTestLoadout(0) });
+    const r2 = mkRoom({ map: 'base' }), p = r2.addPlayer({ id: 's-bot', emit() {} }, '電腦', { loadout: Loadout.normalize({ c: 'marksman', t: 'frag', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } }) });
     p.socket = null; p.bot = true;
     const brain = new Bots.Bot(r2, p, level, rnd), qs = foes.map((f, i) => { const q = join(r2, '靶' + i); r2.debug(q, { cmd: 'char', id: 't_tank16' }); return q; });
     const go = (n, each) => { for (let i = 0; i < n; i++) { brain.tick(); for (const q of qs) if (each && each.keep) each.keep(q); run(r2, 1); if (each && each(i)) return i; } return n; };
@@ -522,17 +522,19 @@ function shoot(room, p, x, y, x2, y2, wait) { p.nextFire[p.w] = 0; draw(room, p,
     assert(q.maxHp - q.hp <= 45, '跑出去了，只受輕傷：' + (q.maxHp - q.hp));
     return '法陣完全躲開、傾洩魔彈受傷 ' + (q.maxHp - q.hp);
   });
-  await test('單機模式：開了測試開關，五個電腦裡有一個是魔彈射手；沒開就一個都沒有（平常的電腦配置沒有它）', () => {
-    assert(Bots.ARCHETYPES.every((a) => !CH.get(a.c).test), '平常的配置');
-    const solo = (tk) => {
+  await test('單機的電腦對手會輪到魔彈射手和皮行者（V0.18 正式角色）；Boss 模式的電腦隊友維持原本那幾個角色（難度不變）', () => {
+    const solo = (mode, start) => {
       const srv = new LocalServer({ defer: (f) => f(), bots: 5 });
-      srv.room = new Room('s', { maxPlayers: 16, mode: 'ffa', map: 'base', hooks: {} }); srv.brains = [];
-      srv.addBots(5, tk);
+      srv.room = new Room('s', Object.assign({ maxPlayers: 16, mode, hooks: {} }, mode === 'boss' ? { boss: 'boss_sovereign' } : { map: 'base' })); srv.brains = [];
+      srv.rnd = () => start; srv.addBots(5);
       for (let i = 0; i < 20; i++) srv.step();
-      return srv.brains.filter((b) => b.p.chr.id === 'marksman').length;
+      return srv.brains.map((x) => x.p.chr.id);
     };
-    assert(solo(true) === 1 && solo(false) === 0, '有測試開關 ' + solo(true) + '、沒有 ' + solo(false));
-    return '1／0';
+    const list = (mode) => { const out = new Set(); for (let i = 0; i < 16; i++) for (const c of solo(mode, i / 16 + 0.001)) out.add(c); return [...out].sort().join(); };
+    assert(list('ffa') === 'dullahan,lich,marksman,skinwalker,succubus,vampire,wendigo', '自由混戰：' + list('ffa'));
+    assert(list('boss') === 'dullahan,lich,succubus,vampire,wendigo', 'Boss：' + list('boss'));
+    assert(Bots.ARCHETYPES.every((x) => !CH.get(x.c).test), '清單裡沒有測試用角色');
+    return '自由混戰 7 種、Boss 5 種';
   });
 
   // ================================================================== 角色圖

@@ -38,6 +38,7 @@
 - V0.16：測試用角色「魔彈射手」（`VERSION` 0.16.0）：視線離開身體、在遠處畫法陣射擊的遠程角色，被動「契約漏洞」。和利刃同一個開關、預設關閉，調好平衡再轉正式。由總指揮對話派工（原話在下面的「V0.16 需求」），在分支 `claude/magic-marksman-5faa18`（worktree，從 `f7cfec5` 切出）製作；做完時把 `origin/main`（`84e75ee`，V0.15）和劇本分支上沒推的部署紀錄（`8592606`）併了進來，所以**這個分支可以直接快轉推到 main**。需求沒寫的細節是製作端定的，26 條在 `CHANGELOG.md` 的 V0.16 最後，**使用者已確認**（2026-12-24，列給使用者後回「照定」）。接著問使用者「要把魔彈射手（V0.16）推到 GitHub 的 main 並部署到 Render 嗎？」，使用者回「部署」（2026-12-24，直接在魔彈射手的對話裡說的）：快轉推到 GitHub 的 main（`84e75ee` → `8678a27`，14 個 commit，連同劇本分支上只改文件的 `8592606`），Render 部署 0.16.0。`/healthz` 回報 0.16.0、資料庫結構版本 8；主頁、`/?solo`、`/solo/sim.js`、`/api/leaderboard?sort=wave` 回 200，線上的 45 個靜態檔（index.html、css、js、shared；比 0.15 多 `marksman.js`、`hexart.js`、`devilshot.js`）和 `8678a27` 裡的一樣，`/solo/sim.js` 和這個 commit 打包出來的一樣，`/docs/private/` 和 `server/` 的原始檔都讀不到（404；用 Node 抓下來比對）；線上問 `caps` 回 `testChars: false`（預設看不到測試角色）、`codeSet: true`。另外用瀏覽器開線上的 `/?solo&test`，選魔彈射手進自由混戰、進入瞄準、畫了一個法陣，沒有錯誤（只試到這裡，沒有在線上打完一場）。推的時候沒有動主資料夾的本機 main 和別的分支。這幾句部署紀錄是部署後才補的，只改文件所以沒有 push，等下一版一起推。
 - V0.17：測試用角色「皮行者」（`VERSION` 0.17.0）：剝皮、穿上變成那個人、學舌、四足奔行、撕皮；為了讓「走路沒有腳步聲」能當破綻，**一般模式裡所有角色走路都有腳步聲了**。和利刃同一個開關、預設關閉。由總指揮對話派工（原話在下面的「V0.17 需求」），在分支 `claude/skinwalker-3d56c3`（worktree，從 `1a6b454` 切出，也就是線上的 V0.16 再加一個只改文件的 commit）製作，**可以直接快轉推到 main**。需求沒寫的細節是製作端定的，19 條在 `CHANGELOG.md` 的 V0.17；把其中影響較大的 10 條和腳步聲的做法列給使用者後，使用者回「照定」（2026-12-24，直接在皮行者的對話裡說的），**已確認**。接著問使用者「要把皮行者和全角色腳步聲（V0.17）推到 GitHub 的 main、部署到 Render 嗎？」，使用者回「推上去並部署」（2026-12-24，直接在皮行者的對話裡說的）：快轉推到 GitHub 的 main（`8678a27` → `3e4a639`，六個 commit），Render 部署 0.17.0。`/healthz` 回報 0.17.0、資料庫結構版本 8；主頁、`/?solo`、`/solo/sim.js`、`/api/leaderboard?sort=wave` 回 200，線上的 47 個靜態檔（index.html、css、js、shared；比 0.16 多 `skinwalker.js`、`guise.js`）和 commit 裡的一樣，`/solo/sim.js` 裡有皮行者的程式，`/docs/private/` 和 `server/` 的原始檔都讀不到（404；用 Node 抓下來比對）；線上問 `caps` 回 `testChars: false`（預設看不到測試角色）、`codeSet: true`。另外用瀏覽器開線上的 `/?solo&test`，選皮行者進自由混戰走了幾步，沒有錯誤（沒有在線上打完一場）。推的時候沒有動主資料夾的本機 main 和別的分支。這幾句是部署後才補的，和 V0.17.1 一起 push。
 - V0.17.1：腳步聲修正（`VERSION` 0.17.1）：V0.17 部署後在線上量到每秒 14 聲的上限被聽不見的遠處玩家占掉，人多時身邊的真人會漏掉腳步聲、像偽裝的皮行者。改成 170 px 以內每一步都響、聽不到的不算。只改前端。問使用者「要把腳步聲修正（V0.17.1）推到 GitHub 的 main 並部署到 Render 嗎？」，使用者回「推上去並部署」（2026-12-24，直接在皮行者的對話裡說的）：快轉推到 GitHub 的 main（`3e4a639` → `0d9aa7d`），Render 部署 0.17.1。`/healthz` 回報 0.17.1；主頁、`/?solo`、`/solo/sim.js`、`/api/leaderboard?sort=wave` 回 200，線上的 47 個靜態檔和 commit 裡的一樣（用 Node 抓下來比對），`caps` 回 `testChars: false`；用瀏覽器開線上的 `/?solo&test` 走了幾步，沒有錯誤。這幾句是部署後才補的，只改文件所以沒有 push，等下一版一起推。
+- V0.18：「魔彈射手」「皮行者」轉成正式角色（`VERSION` 0.18.0）。使用者在皮行者的對話裡要求「把魔彈射手和皮行者都改成正式角色」（2026-12-24），在分支 `claude/skinwalker-3d56c3` 上做，可以直接快轉推到 main。數值、技能、編號都沒動。製作端定的一條——Boss 模式的電腦隊友不用這兩個角色（量過，用了勝率會掉，`CHANGELOG.md` 的 V0.18）——**還沒跟使用者確認**。**還沒 push、還沒部署**。
 
 ## 線上與部署
 
@@ -61,18 +62,18 @@
 - 杜拉罕（V0.11，正式角色）：左鍵荊棘大劍；Q 狂野狩獵（朝準心方向騎馬衝撞）、E 斬首（朝準心方向連斬 5 下，按一下就放）、**C 是空的**；**X** = 奔馳吧（上馬，再按一次下馬）。X 送的還是 `IN.SWAP`——伺服器看角色：有 `sets` 的是換技能組，有 `mount` 的是上馬／下馬（兩個不能同時有）。
 - 魅魔（V0.12，正式角色）：左鍵惡魔尾鞭；1／2 換武器（2「暴食的渴望」要第二階段）；**X** 換技能組（有 `sets`，第二套要第二階段——還鎖著時按了只會提示）。第一套「誘惑」Q 誘惑（飛吻）、E 魅惑的深淵（準心的位置）、C 粉紅慾望（按一下蓄力 1 秒自動放，蓄力中右鍵取消）；第二套「七宗罪」Q 傲慢的指引、C 嫉妒的奪取（準心要指在敵人附近）、E 暴怒的粉碎（躍向準心的位置）。
 - 品牌經理（V0.10.1 追加）：**X** 換技能組——第一套「征伐」是上面那三招，第二套「保存」Q 啟示（敲擊地面的一圈衝擊波）、E 誓約（要 10 層加護）、C 保存神域的宣告（原地展開神域 8 秒）。三招都是按一下就放，不用拖準心。
-- 皮行者（V0.17，測試用）：左鍵骨爪；**X** = 穿上／脫下剝來的皮（送的還是 `IN.SWAP`；角色有 `guise` 就是這個，不能和 `sets`、`mount` 同時有）；Q 學舌（準心的位置）、E 四足奔行（朝準心方向衝）、C 撕皮（要身上有皮）。
-- 魔彈射手（V0.16，測試用）：**左鍵點一下進入瞄準**（本體站定），滑鼠推向畫面邊緣或 WASD 移動視角；在目標處按住左鍵畫法陣、拖曳決定方向、放開射出；右鍵取消法陣、再按離開瞄準。Q 貫穿魔彈（準心要指在敵人附近）、E 傾洩魔彈（準心的位置）、C 第七發魔彈（朝準心方向），瞄準中也能放；契約解除之前鎖著，按了只會提示。
+- 皮行者（V0.17，正式角色）：左鍵骨爪；**X** = 穿上／脫下剝來的皮（送的還是 `IN.SWAP`；角色有 `guise` 就是這個，不能和 `sets`、`mount` 同時有）；Q 學舌（準心的位置）、E 四足奔行（朝準心方向衝）、C 撕皮（要身上有皮）。
+- 魔彈射手（V0.16，正式角色）：**左鍵點一下進入瞄準**（本體站定），滑鼠推向畫面邊緣或 WASD 移動視角；在目標處按住左鍵畫法陣、拖曳決定方向、放開射出；右鍵取消法陣、再按離開瞄準。Q 貫穿魔彈（準心要指在敵人附近）、E 傾洩魔彈（準心的位置）、C 第七發魔彈（朝準心方向），瞄準中也能放；契約解除之前鎖著，按了只會提示。
 - 劇本模式（V0.13；V0.14 改了台詞的按鍵）：WASD 走路；**F** = 說話、翻東西、做事；**空白鍵、Enter、點畫面** = 台詞往下、翻頁、關文件；**Tab** = 看找到的文件；**1／2**（或直接點）= 畫面上出現選項時選哪一個，F 不會選到；Esc = 設定、回到大廳。平常的左鍵、右鍵、Q、C 只有要動手的那幾段才開放（紙條上會寫），觸控的按鈕也是用到才出現。哪些按鍵有用由演出決定（伺服器的 `gate`、前端 `PA.Story.gate`，兩邊同一套規則）。
 
 ## 角色系統（V0.4；V0.7 起以角色為主）
 
 - 角色資料全部在 `shared/characters.js`：加一筆資料就多一個角色（外觀、數值、專屬武器 `weapons`、被動、主動技能 `skills`），其他檔案不用改。
 - V0.7 的資料格式：`weapons` = 武器代號清單（1 ~ 3 把，第一把進場拿在手上）；`skills` = [Q, E, C]，每一格是角色自己的技能物件（kind `dash`／`heal`／`buff`／`blast`／`collapse`／`bloodnight`／`hurl`；V0.7.1 加 `empower`／`transfuse`／`frenzy`，V0.7.2 加 `gnaw`／`onslaught`）、保留下來的武器技能代號字串（例如 `'execute'`），或 `null`。V0.6 以前的 `weapon`／`extraWeapon`／`skill` 合併進這兩個清單。要全新的效果才需要改 `server/room.js` 的 `startCharSkill`／`updateCharSkill` 和 `public/js/game.js` 的 `cs` 事件。
-- 正式角色：「吸血鬼」（V0.5）和「溫迪戈」（V0.6）；之後加了「巫妖」（V0.8）、「杜拉罕」（V0.11）、「魅魔」（V0.12）。V0.7 把沒有能力的「預設角色」退役成「基礎體格」（`retired: true`，選不到、帶不進場；`CHARACTERS.baseId`），`CHARACTERS.defaultId` = `'vampire'`。之後的正式角色要等使用者決定。
+- 正式角色：「吸血鬼」（V0.5）和「溫迪戈」（V0.6）；之後加了「巫妖」（V0.8）、「杜拉罕」（V0.11）、「魅魔」（V0.12）、「魔彈射手」（V0.16）、「皮行者」（V0.17）（後兩個先做成測試用，V0.18 轉正式）。V0.7 把沒有能力的「預設角色」退役成「基礎體格」（`retired: true`，選不到、帶不進場；`CHARACTERS.baseId`），`CHARACTERS.defaultId` = `'vampire'`。之後的正式角色要等使用者決定。
 - 配置 = `{ c, t, e }`（角色、投擲物、裝備）；舊配置（有 `p`／`s`／`k`、或 `c` 是預設角色）照 `LOADOUT.legacyChar` 換成溫迪戈或吸血鬼（`shared/weapons.js` 的 `legacyChar()`、`normalize()`）。
 - 原有的武器資料和七個武器技能（拳頭五招、抽筋剝皮、瞄準眉心）都保留在 `shared/weapons.js`，但不再跟著武器：角色在 `skills` 寫代號才會有。目前沒有正式角色用。`PA.slotSkills(char, ks)` 把一個角色的三格整理成 HUD／觸控用的格式。
-- 角色清單的順序不能動（快照和名單送的是編號）：`default`、`blade`、`vampire`、`wendigo`、`lich`、`zombie`、`infected`、`carrion`、`scavenger`、`wolf`（V0.9.2）、`sovereign`（V0.9.4）、`brandmgr`（V0.9.5）、`boss_sovereign`、`boss_brandmgr`、`bloodling`、`nailsworn`（V0.10，編號 12 ~ 15，都是 `npc`）、`dullahan`（V0.11，編號 16，正式角色——排在 Boss 模式那四筆後面，資料寫在 `derive()` 那一段的後面）、`succubus`（V0.12，編號 17，正式角色，接在杜拉罕後面）、`st_*`（劇本的演員，編號 18 ~ 33，都是 `npc`）、`marksman`（V0.16，編號 34，測試用）、`skinwalker`（V0.17，編號 35，測試用），新角色只能加在最後。
+- 角色清單的順序不能動（快照和名單送的是編號）：`default`、`blade`、`vampire`、`wendigo`、`lich`、`zombie`、`infected`、`carrion`、`scavenger`、`wolf`（V0.9.2）、`sovereign`（V0.9.4）、`brandmgr`（V0.9.5）、`boss_sovereign`、`boss_brandmgr`、`bloodling`、`nailsworn`（V0.10，編號 12 ~ 15，都是 `npc`）、`dullahan`（V0.11，編號 16，正式角色——排在 Boss 模式那四筆後面，資料寫在 `derive()` 那一段的後面）、`succubus`（V0.12，編號 17，正式角色，接在杜拉罕後面）、`st_*`（劇本的演員，編號 18 ~ 33，都是 `npc`）、`marksman`（V0.16，編號 34）、`skinwalker`（V0.17，編號 35），新角色只能加在最後。
 - V0.8：角色可以多寫 `sets`（兩套技能組，X 換；`shared` = 同一格共用冷卻，技能的 `cdUid` 是冷卻記在 `p.ccd` 的哪一格）、`aux`（附屬技能，V）、`curse`、`shade`。`skillsFor(c, 武器, 第幾套)`、`slotSkills(c, ks, 武器, 第幾套)` 多一個參數；現在是第幾套在快照的角色狀態第 6 位元（`CH.setOfBits()`）。
 - V0.8.1：角色可以多寫 `ult`（終結技，R；kind `opening`，`slot` 4，吸血鬼的 uid 7）；被動增益可以多寫 `keep`（到過一次就保留到死亡，`p.bf.keep`）、`guard`／`guardGain`／`absorbMult`（特殊護甲條 `p.hb`、`p.pm`）、`weapon`（解鎖哪一把武器 → `build()` 整理成 `c.locks`）、`ult`（解鎖終結技 → `c.ultTier`）。判斷用 `CHARACTERS.weaponUnlocked(c, 武器, mask)`、`ultUnlocked(c, mask)`；伺服器的 `canCarry`／`weaponOpen`。盾牌武器可以多寫 `guards`（只擋哪幾種傷害）。
 - V0.7.1：角色可以多寫 `weaponSkills: { 武器 id: [Q, E, C] }`，格子裡的技能跟著手上的武器變；和固定的 `skills` 放在同一格會報錯。
@@ -103,9 +104,9 @@
 - 畫面：`public/js/story.js`（`PA.Story`，介面）、`frontier.js`（`PA.Frontier`，地圖與光線）、`garrison.js`（`PA.Garrison`，32×32 俯視的角色圖，Node 也能載入）、`vista.js`（`PA.Vista`，收尾用的單獨一個小場景，Node 也能載入；整個模式只有這一張不是俯視）、`public/css/story.css`；其他檔案只有接點（找「V0.13」）。`PA.Story.on` = 正在演。`net.js` 的移動預測用的地圖會跟著 `sy.dr` 開關門。繪圖量照 V0.9.6 的規矩：從頭走到最後，一幀平均四百多次、最多一千出頭次繪圖呼叫（觸控三百多、七百左右；測試的上限 800／4000）。紙條的手寫字用裝置內建的標楷體（`story.css` 的 `--st-hand`），手機上多半沒有；要不要放一套免費字體進遊戲還沒決定（要下載，先問使用者）。
 - 在瀏覽器看：直接在這個資料夾開伺服器再用瀏覽器開網址就好。改了 `server/`、`shared/` 要重開伺服器（單機的打包檔只在啟動後第一次要的時候打包）；只改 `public/` 重新整理就好。要從某一場開始：大廳的「從哪裡開始」只列玩到過的，在主控台貼 `localStorage.setItem('pa-story', JSON.stringify({ got: { winter: { rev: 2, sc: PA.STORY.SCRIPTS.winter.scenes.map(s => s.id), dc: [] } } })); location.reload()` 就會全部列出來（只改這個瀏覽器的進度）；或 `PA_TEST_HOOKS=1` 時用測試指令 `{ cmd: 'story', jump: 場景代號 }`。
 
-## 測試用角色「皮行者」（V0.17）
+## 角色「皮行者」（V0.17，V0.18 起是正式角色）
 
-- 使用者的原話在下面的「V0.17 需求」。和利刃同一個開關、預設關閉；要轉成正式角色：拿掉 `skinwalker` 的 `test: true`，把 `server/bots.js` 的 `TEST_ARCHETYPES` 併進 `ARCHETYPES`，既有測試寫死的清單跟著改。
+- 使用者的原話在下面的「V0.17 需求」。V0.18 轉成正式角色。電腦對手的配置在 `server/bots.js` 的 `ARCHETYPES` 最後四組（和魔彈射手共用），`boss: false` = Boss 模式的電腦隊友不用（`pickLoadout` 的第三個參數是模式）；`TEST_ARCHETYPES`、`pickTestLoadout` 拿掉了。
 - 用掉的編號（合併時可能撞到的）：`VERSION` 0.17.0；角色 35（之後從 36 起）；武器代號 66 `boneclaw`（之後從 67 起；程式用 `weaponConfig.index.boneclaw` 找）；動作代號 `ACT.DON` 46；外觀的 `HEADS` 最後 `'skinwalker'`；`sx` 的位元 `LURE.TOPPLE` 4096、`LURE.FLEE` 8192（下一個從 16384 起）；事件 `wr`／`mi`／`fle`；快照 `wr`、`me.wr`／`fl`；名單第 11 欄 = 化名；玩家欄位 `skin`／`don`／`wr`／`topUntil`／`sawSkin`；房間 `decoys`；測試指令 `skin`／`flee`；音效 `foot` 和 `clawrip`／`beastrun`／`pounce`／`skingain`／`skinwear`／`skindone`／`skintear`／`mimiccast`／`shedscream`。沒有新的 `FL` 旗標、輸入位元、角色狀態位元。HTML：`#hud-skin`（＋`-icon`／`-name`／`-note`／`-bar`）、`#hud-lure-fl`；`index.html` 多載入 `skinwalker.js`（`sprites.js` 前）、`guise.js`（`devilshot.js` 後、`render.js` 前）。
 - **偽裝是伺服器藏的**（`server/skinwalker.js`，機制、事件、快照格式寫在檔案開頭）：`broadcast()` 送出前的最後一步 `maskFor(觀看者, 封包)` 把偽裝中的人換成化名（皮的主人的編號 + 65536 × 第幾次，所以 `(編號 - 1) % 16` 的顏色一樣）。**之後加新的事件或清單，裡面只要有玩家編號，就要看一下那個檔案開頭的 `EV` 表**；`test/v17-skinwalker.js` 有一項把每個封包整個翻一遍抓漏。
 - 自己和隊友看到的是真的編號，另外收到 `msg.wr`，由 `net.js` 的 `dress()` 換成皮的樣子（`e.rw` 真的武器、`e.cid` 外套顏色照誰、`e.skin` 皮主人的名字）。所以**畫面上判斷「這個人看起來是哪個角色」要用 `e.ch`（`game.js` 的 `shownAs(e)`），顏色用 `e.cid || e.id`**，不要用 `charOfId(e.id)`。
@@ -116,10 +117,10 @@
 - 畫面：`public/js/skinwalker.js`（`PA.Skinwalker`，37 個姿勢在 `POSE`，Node 也能載入）、`guise.js`（`PA.Guise`，影格 `img()` 第一次用到才算）。**不能對「偽裝中的敵人」多畫任何東西**——瀏覽器也沒有資料可以畫。
 - 預覽伺服器：這個 worktree 的 `.claude/launch.json` 有 `pixel-arena-skinwalker`（連接埠 3317，沒有進 git），從 worktree 開的對話 `preview_start` 直接讀得到。
 
-## 測試用角色「魔彈射手」（V0.16）
+## 角色「魔彈射手」（V0.16，V0.18 起是正式角色）
 
-- 使用者的原話在下面的「V0.16 需求」。和利刃同一個開關、預設關閉；**調好平衡要轉成正式角色**：拿掉 `marksman` 的 `test: true`，再把 `server/bots.js` 的 `TEST_ARCHETYPES` 併進 `ARCHETYPES`（不然平常的電腦不會選它），既有測試裡寫死「正式角色 5 個」的清單要跟著改。
-- 需求沒寫的細節是製作端定的，26 條在 `CHANGELOG.md` 的 V0.16 最後，**使用者已確認**（2026-12-24，列給使用者後回「照定」）。比較大的幾個決定：被火燒死、用技能或投擲物殺死愛人都算親手；第七發一定死、什麼能力都擋不住；射完還留在瞄準；沒拖曳就照「本體 → 法陣」的方向；喪屍、Boss、劇本模式直接解鎖；開了測試開關的單機每 5 名電腦有 1 名是魔彈射手。
+- 使用者的原話在下面的「V0.16 需求」。V0.18 轉成正式角色（電腦對手的配置見「皮行者」那一節）。
+- 需求沒寫的細節是製作端定的，26 條在 `CHANGELOG.md` 的 V0.16 最後，**使用者已確認**（2026-12-24，列給使用者後回「照定」）。比較大的幾個決定：被火燒死、用技能或投擲物殺死愛人都算親手；第七發一定死、什麼能力都擋不住；射完還留在瞄準；沒拖曳就照「本體 → 法陣」的方向；喪屍、Boss、劇本模式直接解鎖。
 - 用掉的編號（合併時可能撞到的）：`VERSION` 0.16.0；角色 34（`marksman`，接在劇本的 `st_*` 後面，之後從 35 起）；武器代號 63 `magicbullet`、64 `hexfire`、65 `recoil_bullet`（**程式一律用 id 找**：`weaponConfig.index.magicbullet`、`hexfireW`、`recoilW`）；動作代號 `ACT.HEXAIM` 42／`HEXCAST` 43／`HEXSKILL` 44／`HEXDOOM` 45；外觀的 `HEADS` 最後 `'marksman'`、`look.flame`；`sx` 的位元 `LURE.HEXFIRE` 2048（下一個從 4096 起）；事件 `hxa`／`hxn`／`hxf`／`hxr`／`hxe`／`hx7`／`pct`；快照 `hc`／`hb`／`hp`、`me.pt`／`hr`／`lf`／`hf`；玩家欄位 `mz`／`mc`／`md`／`pt`／`hxf`；房間 `bolts`／`pours`／`trails`；測試指令 `pact`／`hexfire`／`hexload`；音效 `hex*` 十五種。**沒有新的 `FL` 旗標、輸入位元、角色狀態位元。**`index.html` 多載入 `marksman.js`（`sprites.js` 前）、`hexart.js`、`devilshot.js`（`allure.js` 後、`render.js` 前）。
 - 資料：`shared/characters.js` 最後的 `marksman`——被動 `pierce` 多 `burnDamage`／`burnTime`／`burnTick`（真的打到人就點火）、被動 `pact`、技能 kind `seeker`／`downpour`（`build()` 照 `curve` 算好每一次多少在 `shares`）／`seventh`；`shared/weapons.js` 的武器欄位 `circle`（瞄準、畫法陣才射得出去）。
 - 伺服器：**`server/marksman.js`**（新；`install(Room, 工具)`，機制、事件、快照格式寫在檔案開頭），`room.js` 只有接點（找「V0.16」）。
@@ -437,6 +438,7 @@
 
 ## 測試
 
+- V0.18：項數不變（28 套加地圖檢查、前端煙霧 193）。加正式角色時要改清單的測試：`v11-dullahan.js`、`v12-succubus.js`、`client-smoke.js`（配置頁、圖鑑）和新角色自己的那一套。`ARCHETYPES` 的內容和順序會影響 Boss 模式的勝率（主要看隊伍裡有幾個吸血鬼），加角色或重排前後都要量。`v09-zombie.js` 的「不會互相打」不再把被自己手榴彈炸到算進去（以前的偶發）。整套（2026-12-24，Windows，28 套加地圖檢查，分組同時跑）不過的有已知的 3 項（SIGTERM 正常關閉、重啟後資料還在、stderr 是空的），另外 `v11-dullahan.js` 的清單和 `v09-zombie.js` 那一項改好後單獨重跑都過。
 - V0.17 起**二十八套**加地圖檢查，多的是 `test/v17-skinwalker.js`（`npm run test:skinwalker`，13 項）；前端煙霧測試多 `runSkinwalker()`（V0.17.1 起 20 項），一共 193 項，`SMOKE_ONLY` 多一個 `skin`。測試指令多 `skin`（`{ of: 玩家編號 | c: 角色 id, name, wear, left, clear }`）、`flee`（`{ t, by }`）。寫測試時要注意：準心照畫面座標換算，鏡頭還在移動時要每一格重新指一次；其他電腦對手先搬遠，不然四足奔行會先撞到別人。
 - V0.17 整套重跑過（2026-12-24，Windows，28 套加地圖檢查，分四組同時跑約 6 分鐘）：不過的只有已知的 3 項（SIGTERM 正常關閉、重啟後資料還在、stderr 是空的）。跑完之後只調了腳步聲的音量、拿掉一個重複的提示字和文件，重跑 `client-smoke.js`、`v13-story.js`、`v17-skinwalker.js` 都過。改過的既有測試只有清單：`v094-sovereign.js`、`v095-brandmgr.js`、`v11-dullahan.js`、`v12-succubus.js`、`v13-story.js`。
 - V0.16 起**二十七套**加地圖檢查，多的是 `test/v16-marksman.js`（`npm run test:marksman`，35 項；最後兩項直接載入 `public/js/marksman.js` 檢查角色圖）；前端煙霧測試多 `runMarksman()`（15 項），一共 173 項，`SMOKE_ONLY` 多一個 `marksman`。測試指令多 `pact`（`{ n: 射了幾發, lover: 編號, free: 1 解鎖, redraw: 1 重抽 }`）、`hexfire`（`{ t: 幾秒（0 = 熄滅）, by }`）、`hexload`（下一發馬上好）。寫這一套測試時要注意：`reset` 會把契約清掉、下一個 tick 重新抽，所以 `pact` 要在 `reset` 之後下；愛人抽到誰是隨機的，要指定就用 `lover`。
