@@ -1584,6 +1584,69 @@ function runStory(touch) {
   return P;
 }
 
+function runSerpent() {
+  console.log('\n── 環繞世界之蛇（V0.19）：踹與撞牆、巨尾的範圍圈與砸下、鱗片條、沒有技能欄、觸控拖曳、每一幀畫多少東西 ──');
+  const before = errors.length, err = () => (errors[before] || '').split('\n')[0];
+  const P = makePage({ seed: SEED + 13 }), PA = P.PA, Net = PA.Net, LV = PA.Leviathan, WI = PA.weaponConfig.index, K = PA.WEAPONS[WI.worldtail].tail;
+  P.run(5); P.$('join-form').dispatchEvent(makeEvent('submit', {})); P.run(40);
+  check('環繞世界之蛇：加入單機對戰', Net.joined && !!P.me() && !!LV && errors.length === before, err());
+  if (!Net.joined || !LV) return P;
+  calm(P, true);
+  const bots = P.bots(), a = bots[0], me = P.me(), snd = [], cv = P.$('game'), st = () => cv.__stats.calls + cv.__stats.draws; let cur = 0, sum = 0, peak = 0, n = 0;
+  const pl = PA.Audio.play; PA.Audio.play = function (k) { snd.push(k); return pl.apply(PA.Audio, arguments); };
+  P.dbg({ cmd: 'char', id: 'serpent' }); P.dbg({ cmd: 'kit', w: null }); P.dbg({ cmd: 'reset' }); const spot = openSpot(P); P.secs(0.5);
+  for (const k of ['drawGround', 'drawTop', 'drawAim', 'corpse']) { const f0 = LV[k]; LV[k] = function () { const c0 = st(), r = f0.apply(this, arguments); cur += st() - c0; return r; }; }
+  const run = (k, each) => P.run(k, (i) => { for (const q of bots) { q.bits = 0; q.queue = []; q.invulnUntil = 0; if (q.alive) q.hp = q.maxHp; } if (each) each(i); sum += cur; peak = Math.max(peak, cur); cur = 0; n++; });
+  const at = (x, y) => { const d = PA.Game.debug(), k = d.scale / d.view.z; P.mouseMove((x - d.cam.x) * k, (y - d.cam.y) * k); }, tap = (k) => { P.key('keydown', k); run(4); P.key('keyup', k); };
+  const hurtMe = (d) => { me.invulnUntil = 0; P.room().damage(me, null, d, { kind: 'bullet', w: 0, dir: 0, kb: 0, stun: 0, x: me.x, y: me.y }); };
+  const cnt = (t, f) => P.evlog.filter((e) => e[0] === t && (!f || f(e))).length, far = () => { for (const q of bots) P.dbg({ cmd: 'tp', x: 40, y: 40 }, q); };
+  far(); run(10);
+  check('HUD：護甲條換成巨獸鱗片（90 = 9 片），沒有主動技能就收起技能格', me.maxHp === 250 && P.text('hud-ar-name') === '巨獸鱗片' && P.text('hud-ar-num') === '90' && LV.debug.row.length === 9 && P.$('hud-skills').classList.contains('no-skills') && errors.length === before,
+    err() || [me.maxHp, P.text('hud-ar-name'), P.text('hud-ar-num'), LV.debug.row.length].join());
+  // ---- 踹：踹到人、踹到牆上
+  const M = PA.MAP; let w = null; for (let y = 120; y < M.PH - 120 && !w; y += 8) for (let x = 120; x < M.PW - 160 && !w; x += 8) { let ok = true; for (let d = -40; d <= 60; d += 6) for (const o of [-14, 0, 14]) if (M.circleBlocked(x + d, y + o, 8)) ok = false; if (ok && M.circleBlocked(x + 96, y, 8) && M.circleBlocked(x + 96, y + 8, 8) && M.circleBlocked(x + 96, y - 8, 8)) w = { x, y }; }
+  P.dbg({ cmd: 'tp', x: w.x, y: w.y, aim: 0 }); P.dbg({ cmd: 'char', id: 'default' }, a); P.dbg({ cmd: 'tp', x: w.x + 24, y: w.y }, a); run(20, () => at(w.x + 80, w.y)); snd.length = 0;
+  P.mouseDown(0); run(5, () => at(w.x + 80, w.y)); P.mouseUp(0); run(60, () => at(w.x + 80, w.y));
+  check('踹：踹到人、撞上牆，聲音都有', cnt('sw', (e) => e[1] === Net.myId && e[2] === WI.stomp) >= 1 && cnt('wk') === 1 && snd.includes('stompkick') && snd.includes('wallslam') && errors.length === before, err() || JSON.stringify([cnt('wk'), snd.filter((s) => /stomp|wall/.test(s))]));
+  // ---- 巨尾
+  far(); P.dbg({ cmd: 'tp', x: spot.x, y: spot.y, aim: 0 }); run(20); tap('Digit2'); run(60, () => at(spot.x + 150, spot.y));
+  const z = PA.Game.debug().view, aim = PA.Game.aimPoint();
+  check('換到巨尾：視野變大、地上有範圍圈，落點就是準心', Net.weapon === WI.worldtail && z.w > 560 && LV.debug.calls.drawAim > 20 && Math.hypot(aim.x - spot.x - 150, aim.y - spot.y) < 6 && errors.length === before, err() || JSON.stringify([Net.weapon, z, aim]));
+  P.dbg({ cmd: 'tp', x: spot.x + 150, y: spot.y }, a); run(8, () => at(spot.x + 150, spot.y)); snd.length = 0; const made = LV.debug.stat.made;
+  P.mouseDown(0); run(5, () => at(spot.x + 150, spot.y)); P.mouseUp(0); const x0 = me.x; P.key('keydown', 'KeyW'); P.key('keydown', 'KeyA'); run(40); P.key('keyup', 'KeyW'); P.key('keyup', 'KeyA'); const walked = Math.hypot(me.x - x0, me.y - spot.y); run(50);
+  check('巨尾：影子 → 破土 → 砸下，打到人；揮尾時自己照樣走得動；沒有 Worker 也算得出影格', cnt('wt', (e) => e[2] === 1) === 1 && cnt('wt', (e) => e[2] === 2 && e[7] === 1) === 1 && walked > 15 && LV.debug.stat.made > made + 15 && ['tailrumble', 'tailrise', 'tailslam'].every((s) => snd.includes(s)) && errors.length === before,
+    err() || JSON.stringify([cnt('wt'), walked, LV.debug.stat, snd.filter((s) => /tail/.test(s))]));
+  run(70); const left = LV.debug.lists.tails.length; run(300);
+  check('沉回地底以後留著裂痕，4 秒後裂痕也不見', left === 1 && Object.keys(LV.debug.lists).every((k) => !LV.debug.lists[k].length), JSON.stringify([left, Object.keys(LV.debug.lists).map((k) => k + LV.debug.lists[k].length)]));
+  // ---- 鱗片剝落、補上
+  snd.length = 0; hurtMe(100); const ar1 = me.armor; run(4); const drop1 = LV.debug.row.filter((r) => r.n === 0).length; run(60); const drop2 = LV.debug.row.filter((r) => r.n === 0).length;
+  P.dbg({ cmd: 'hurt', ago: 10 }); run(240); const back = LV.debug.row.filter((r) => r.n > 0).length;
+  check('鱗片：掉的時候一片接一片，5 秒沒受傷再長回來', ar1 === 40 && drop1 < drop2 && drop2 === 5 && back === 9 && me.armor === 90 && snd.includes('scaleup') && errors.length === before, err() || JSON.stringify([ar1, drop1, drop2, back, me.armor]));
+  // ---- 自己倒下
+  for (const q of bots) q.hp = q.maxHp; hurtMe(9999); run(150);
+  const C0 = LV.debug.calls, miss = ['pose', 'drawGround', 'drawTop', 'drawAim', 'update', 'swing', 'onHit', 'onEvent', 'corpse', 'bar'].filter((k) => !(C0[k] > 0));
+  check('環繞世界之蛇的畫面函式都有被叫到', miss.length === 0, miss.join('、'));
+  const avg = Math.round(sum / n); check('自己的特效一幀的繪圖呼叫：平均不到 300 次、最多不到 1200 次', avg < 300 && peak < 1200, '平均 ' + avg + '、最多 ' + peak);
+  const e9 = errors.length; let threw = false; try { LV.onEvent(null); LV.onEvent(null); } catch (e) { threw = true; }
+  check('特效函式自己出錯：不會把例外丟給畫面迴圈，主控台只記一次', !threw && errors.length === e9 + 1, (errors.length - e9) + ' 筆'); errors.length = e9;
+  calm(P, false);
+
+  // ---- 觸控：按住攻擊鈕拖曳、放開才砸；拖到取消不砸；點一下砸最近的敵人
+  const Q = makePage({ touch: true, seed: SEED + 14 }), N2 = Q.PA.Net; Q.run(5); Q.$('join-form').dispatchEvent(makeEvent('submit', {})); Q.run(40); calm(Q, true);
+  Q.dbg({ cmd: 'char', id: 'serpent' }); Q.dbg({ cmd: 'kit', w: null }); Q.dbg({ cmd: 'reset' }); const s2 = openSpot(Q); Q.secs(0.5); const m2 = Q.me(), hold = () => { for (const q of Q.bots()) { q.bits = 0; q.queue = []; } };
+  for (const q of Q.bots()) Q.dbg({ cmd: 'tp', x: 40, y: 40 }, q);
+  Q.room().setWeapon(m2, WI.worldtail); Q.run(60, hold); const fire = Q.$('touch-fire'), T1 = () => Q.evlog.filter((e) => e[0] === 'wt' && e[2] === 1); fire.__rect = [1100, 500, 110, 110]; Q.$('touch-cancel').__rect = [1080, 300, 90, 40];
+  Q.pointer(fire, 'pointerdown', 5, 1155, 555); Q.run(4, hold); Q.pointer(fire, 'pointermove', 5, 1105, 555); Q.run(30, hold); const held = T1().length, p1 = Q.PA.Game.aimPoint(), ax = p1.x - m2.x, ay = p1.y - m2.y; Q.pointer(fire, 'pointerup', 5, 1105, 555); Q.run(15, hold);
+  const t1 = T1()[0];
+  check('觸控：按住攻擊鈕往左拖，範圍圈往左、放開才砸在那裡', N2.weapon === WI.worldtail && held === 0 && ax < -K.min && Math.abs(ay) < 12 && !!t1 && Math.hypot(t1[4] - p1.x, t1[5] - p1.y) < 14 && errors.length === before, err() || JSON.stringify([held, ax, ay, t1]));
+  Q.run(110, hold); Q.pointer(fire, 'pointerdown', 6, 1155, 555); Q.run(4, hold); Q.pointer(fire, 'pointermove', 6, 1120, 318); Q.run(6, hold); Q.pointer(fire, 'pointerup', 6, 1120, 318); Q.run(20, hold); const cc = T1().length;
+  const b2 = Q.bots()[0]; Q.dbg({ cmd: 'tp', x: s2.x + 110, y: s2.y }, b2); Q.run(20, hold); Q.pointer(fire, 'pointerdown', 7, 1155, 555); Q.run(3, hold); Q.pointer(fire, 'pointerup', 7, 1155, 555); Q.run(15, hold); const t2 = T1()[1];
+  check('觸控：拖到「取消」放開就不砸；點一下砸最近的敵人；三顆技能鈕收起來', cc === 1 && !!t2 && Math.hypot(t2[4] - b2.x, t2[5] - b2.y) < 14 && ['touch-k0', 'touch-k1', 'touch-k2'].every((k) => Q.$(k).classList.contains('gone')) && errors.length === before, err() || JSON.stringify([cc, t2, b2.x, b2.y]));
+  calm(Q, false);
+  check('環繞世界之蛇這一段全程沒有出錯', errors.length === before, err());
+  return P;
+}
+
 // SMOKE_ONLY=succubus 這樣可以只跑其中一段（開發時用；不給 = 全部）
 const ONLY = process.env.SMOKE_ONLY || '', want = (k) => !ONLY || ONLY.split(',').indexOf(k) >= 0;
 if (want('desktop')) try { runDesktop(); } catch (e) { fail('測試流程中斷（電腦）：' + (e.stack || e.message)); }
@@ -1594,6 +1657,7 @@ if (want('dullahan')) try { runDullahan(); } catch (e) { fail('測試流程中�
 if (want('succubus')) try { runSuccubus(); } catch (e) { fail('測試流程中斷（魅魔）：' + (e.stack || e.message)); }
 if (want('marksman')) try { runMarksman(); } catch (e) { fail('測試流程中斷（魔彈射手）：' + (e.stack || e.message)); }
 if (want('skin')) try { runSkinwalker(); } catch (e) { fail('測試流程中斷（皮行者）：' + (e.stack || e.message)); }
+if (want('serpent')) try { runSerpent(); } catch (e) { fail('測試流程中斷（環繞世界之蛇）：' + (e.stack || e.message)); }
 if (want('king')) try { runKing(); } catch (e) { fail('測試流程中斷（食腐者之王）：' + (e.stack || e.message)); }
 if (want('boss')) for (const id of ['boss_sovereign', 'boss_brandmgr']) try { runBoss(id); } catch (e) { fail('測試流程中斷（Boss 模式）：' + (e.stack || e.message)); }
 if (want('story') || want('storykeys') || want('storytouch')) for (const t of [false, true].filter((q) => want('story') || want(q ? 'storytouch' : 'storykeys'))) try { runStory(t); } catch (e) { fail('測試流程中斷（劇本）：' + (e.stack || e.message)); }

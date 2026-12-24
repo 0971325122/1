@@ -433,6 +433,10 @@
  *           duration 最多穿幾秒（自己脫下會留著剩下的秒數）、don 穿上要幾秒（被打斷皮還在）、donMoveMult 穿的時候的移動速度倍率、
  *           cooldown 脫下或露餡之後幾秒內不能再穿、spot* 電腦對手看穿的條件（見 bots.js）
  *   dash 多兩個欄位：quad true = 四足奔行（只影響畫面）、topple true = 撞到的人被撲倒（stun 的期間倒在地上）
+ *   ---- V0.19（環繞世界之蛇這一類；伺服器邏輯在 server/serpent.js）----
+ *   scales  被動「巨獸之軀」：護甲換成鱗片——裝備給的護甲和撿到的護甲片都 × mult，沒有背心時也有 base；delay 秒沒受傷之後每秒長回 regen。
+ *           吸收的比例照裝備（沒穿背心照 config.js 的 ARMOR_ABSORB）。name、en、desc、color、armorName（護甲改叫什麼）
+ *   omen    被動「名曰耶夢加得」：只有說明文字（巨尾的落點由準心決定，數字在武器的 tail）。name、en、desc、color
  *   技能 kind: 'mimic'  學舌：在準心的位置發出假的腳步聲和槍聲（和真的一模一樣），偽裝中也能用、不會露餡
  *           range 最遠多遠、steps 腳步聲持續幾秒、stepSpeed 假裝的人走多快、shots 幾聲槍響、gap 腳步停下之後隔多久開槍、lure 電腦對手多近會被引過去
  *   技能 kind: 'shed'   撕皮：丟掉身上的皮（穿著、收著都算；沒有皮放不出來），周圍的敵人恐懼、自己回復生命
@@ -456,7 +460,7 @@
   // 預設數值：和 shared/config.js 的 MAX_HP、BASE_SPEED、STAMINA_* 相同（V0.3 以前每個人都是這組）
   var BASE_STATS = { hp: 100, speed: 80, stamina: 100, staminaRegen: 24, staminaDrain: 36, hitR: 6 };      // hitR（V0.9.4）= shared/config.js 的 HIT_R
   var BASE_LOOK = { head: null, skin: null, hair: null, boots: null, pack: null, accent: null, build: 1, coat: null, longCoat: null, hoses: null, sheath: null, cape: null, lining: null, size: 1, plate: null, robe: null, float: null, rags: null, reach: null, souls: null, tall: null, shirt: null, vest: null, vestTrim: null, pants: null, cig: null, pockets: null, trim: null, knight: null, glow: null, flame: null };      // flame（V0.16）：槍身上火焰的顏色
-  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak', 'wolf', 'regal', 'headless', 'succubus', 'marksman', 'skinwalker'];      // 'headless'（V0.11 杜拉罕）：沒有頭，頸部的斷口冒著火（48×48 的圖，public/js/rider.js）；'succubus'（V0.12 魅魔，public/js/lilim.js）；'marksman'（V0.16 魔彈射手，public/js/marksman.js）
+  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak', 'wolf', 'regal', 'headless', 'succubus', 'marksman', 'skinwalker', 'serpent'];      // 'headless'（V0.11 杜拉罕）：沒有頭，頸部的斷口冒著火（48×48 的圖，public/js/rider.js）；'succubus'（V0.12 魅魔，public/js/lilim.js）；'marksman'（V0.16 魔彈射手，public/js/marksman.js）
   // 每一種技能的欄位與預設值
   // V0.9.5：'crusade'（衝鋒連錘）和 'sever'（它的強化版）欄位一樣；pin* / leap* / slam* 填 0 就沒有那一段
   var CRUSADE_DEF = {
@@ -629,6 +633,8 @@
   var PACT_DEF = { shots: 6, turn: 0.3, turnSpeed: 560 };
   // V0.17：穿上皮（guise，按 X）的預設值
   var GUISE_DEF = { duration: 20, don: 0.5, donMoveMult: 0.5 };
+  // V0.19：被動「巨獸之軀」這一類（scales）的預設值
+  var SCALES_DEF = { mult: 3, base: 0, delay: 5, regen: 15 };
   var KIND_HOLD = { collapse: true };      // 這幾種是「按住瞄準、放開施放」
   var DEATHS = { fog: { radius: 52, duration: 5, dps: 40, tick: 0.25 } };
   var DEATH_COLORS = { fog: '#0c0b12' };
@@ -2343,6 +2349,35 @@
       radius: 90, fear: 1.5, fleeSpeed: 0.9, heal: 30, recover: 0.25
     }]
   });
+
+  /*
+   * ================================================================== 環繞世界之蛇（V0.19，測試用角色）
+   * 使用者指定的：生命 250、移速正常、只有人形、沒有主動技能、兩把武器的數字、鱗片的倍率與回復、巨尾的落點距離；
+   * 其餘（製作端定的）列在 CHANGELOG.md 的 V0.19 最後。踹到牆、巨尾、鱗片的伺服器邏輯在 server/serpent.js。
+   */
+  CHARACTERS.push({
+    id: 'serpent', name: '環繞世界之蛇', en: 'The World Serpent', test: true,
+    desc: '嬌小的少女，披著過大的深藍披風。腳下的影子是一條盤繞的巨蛇——她只要抬手往下一指，環繞世界的那條尾巴就會從地底揚起。',
+    stats: { hp: 250, speed: 80 },
+    weapons: ['stomp', 'worldtail'],                     // 1 踹、2 巨尾（數值在 shared/weapons.js）
+    look: {
+      head: 'serpent', tall: true,
+      skin: '#f0d9cc', hair: '#23427e', lining: '#37c2ad',      // 膚色；深藍長髮，髮尾轉青綠
+      coat: '#1c2f66', trim: '#3fb8a8', boots: '#16203f',       // 寬大的深藍披風與鑲邊；長靴
+      accent: '#57d8c0', glow: '#c8f26a'                        // 臉頰和手臂的細鱗；豎瞳
+    },
+    // 被動「巨獸之軀」
+    scales: {
+      name: '巨獸之軀', en: 'Body of the Behemoth', color: '#4fd6bd', armorName: '巨獸鱗片',
+      desc: '護甲換成「巨獸鱗片」：裝備給的護甲和撿到的護甲片都是 3 倍，沒穿背心時也有 90。5 秒沒有受傷，鱗片就每秒長回 15。',
+      mult: 3, base: 90, delay: 5, regen: 15
+    },
+    // 被動「名曰耶夢加得」
+    omen: {
+      name: '名曰耶夢加得', en: 'Its Name Is Jormungandr', color: '#4fd6bd',
+      desc: '巨尾的落點由準心決定，最近 40 px、最遠 320 px，牆壁和掩體都擋不住。拿著巨尾時，地上會顯示這一擊的範圍。'
+    }
+  });
   // ==================================================================
 
   var list = [], byId = {};
@@ -2445,6 +2480,7 @@
       charm: null, craving: null, noble: null, abject: null, stageLocks: null,    // V0.12
       pact: null,                                                                 // V0.16
       flay: null, guise: null,                                                    // V0.17
+      scales: null, omen: null,                                                   // V0.19
       weapons: weapons,
       weapon: weapons[0] || null,          // 第一把（進場時拿在手上；'hurl' 擲出去的就是它）
       skills: [null, null, null],          // Q / E / C；角色自己的技能是物件（kind 見上面），沿用 weapons.js 的技能是 { kind: 'weapon', ref }
@@ -2766,6 +2802,16 @@
     // V0.17（皮行者這一類）：被動 flay（剝皮）
     var fly = raw.flay;
     if (fly && typeof fly === 'object') c.flay = { name: str(fly.name, '剝皮'), en: str(fly.en, ''), desc: str(fly.desc, ''), color: color(fly.color) || '#e3c4a4' };
+    // V0.19（環繞世界之蛇這一類）：被動 scales（護甲換成會長回來的鱗片）、omen（說明用）
+    var scl = raw.scales, omn = raw.omen;
+    if (scl && typeof scl === 'object') {
+      c.scales = {
+        name: str(scl.name, '鱗片'), en: str(scl.en, ''), desc: str(scl.desc, ''), color: color(scl.color) || '#4fd6bd', armorName: str(scl.armorName, '鱗片'),
+        mult: num(scl.mult, SCALES_DEF.mult, 1, 20), base: Math.round(num(scl.base, SCALES_DEF.base, 0, 10000)),
+        delay: num(scl.delay, SCALES_DEF.delay, 0, 600), regen: num(scl.regen, SCALES_DEF.regen, 0, 1000)
+      };
+    }
+    if (omn && typeof omn === 'object') c.omen = { name: str(omn.name, ''), en: str(omn.en, ''), desc: str(omn.desc, ''), color: color(omn.color) || '#4fd6bd' };
     var rs0 = raw.skills;
     if (rs0 !== undefined && rs0 !== null && !Array.isArray(rs0)) throw new Error('角色「' + raw.id + '」的 skills 要是清單（照順序放進 Q / E / C）');
     if (rs0 && rs0.length > SLOT_KEYS.length) throw new Error('角色「' + raw.id + '」的主動技能最多 ' + SLOT_KEYS.length + ' 個（Q / E / C）');

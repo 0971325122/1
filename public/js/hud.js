@@ -214,6 +214,7 @@
         // V0.12（魅魔這一類）：階段面板、升階的大提示、鎖著的武器的說明、任何角色都可能有的狀態那幾行
         'hud-crave', 'hud-crave-icon', 'hud-crave-name', 'hud-crave-stage', 'hud-crave-pips', 'hud-crave-next', 'hud-crave-bar', 'hud-crave-note', 'hud-crave-chips', 'hud-crave-noble', 'hud-crave-envy',
         'hud-stageup', 'hud-stageup-title', 'hud-stageup-note', 'hud-stageup-got', 'hud-slot-lock', 'hud-lure', 'closing-tip',
+        'hud-scales', 'hud-ar-name',                         // V0.19：巨獸鱗片
         'hud-pact', 'hud-pact-icon', 'hud-pact-name', 'hud-pact-left', 'hud-pact-ammo', 'hud-pact-note', 'hud-aim',
         'hud-skin', 'hud-skin-icon', 'hud-skin-name', 'hud-skin-note', 'hud-skin-bar'].forEach(function (id) { el[id] = $(id); });
       LURE_ROWS.forEach(function (k) { ['', '-n', '-m', '-t'].forEach(function (p) { el['hud-lure-' + k + p] = $('hud-lure-' + k + p); }); });
@@ -323,6 +324,15 @@
       set('hud-ar-num', String(Math.ceil(ar)));
       width('hud-ar-bar', ar / amax);
       cls(el['hud-hp'], 'no-armor', ar <= 0);
+      // V0.19（環繞世界之蛇）：護甲條換成一片一片的鱗片，被打中剝落、長回來補上（畫法在 leviathan.js）；沒有主動技能的角色不顯示 Q／E／C 那三格
+      var SCL = s.char && s.char.scales && s.arm ? s.char.scales : null, sid = SCL ? s.char.id : '';
+      if (last.scl !== sid) {
+        last.scl = sid; cls(el['hud-hp'], 'scaled', !!SCL); cls(el['hud-scales'], 'hidden', !SCL);
+        if (el['hud-ar-name']) { el['hud-ar-name'].textContent = SCL ? SCL.armorName : '護甲'; el['hud-ar-name'].title = SCL ? SCL.name + '：' + SCL.desc : ''; }
+      }
+      if (SCL && PA.Leviathan) PA.Leviathan.bar(el['hud-scales'], s.alive ? ar : 0, s.arm[0], s.dt, s.alive);
+      var bareS = !!(s.char && s.char.test && s.char.allSkills && !s.char.allSkills.some(Boolean));
+      if (last.bareS !== bareS) { last.bareS = bareS; cls(el['hud-skills'], 'no-skills', bareS); }
       // 硬血甲冑（V0.8.1，吸血鬼的杯中滿溢）：特殊護甲條，有的時候才顯示
       var hbm = s.hbm || 0, hb = s.hb || 0;
       cls(el['hud-hp'], 'has-hb', hbm > 0);

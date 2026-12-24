@@ -1,0 +1,234 @@
+'use strict';
+/*
+ * PIXEL ARENA V0.19 - 測試用角色「環繞世界之蛇」的測試
+ *
+ * 和 test/v17-skinwalker.js 同一套做法：直接在這個行程裡開房間（server/room.js），玩家只送 [序號, 按鍵, 瞄準角度, 準心距離]，不開網路連線。
+ * 最後一組直接載入 public/js/serpent.js、leviathan.js 檢查角色圖和巨尾的影格。
+ *
+ *   執行： npm run test:serpent
+ */
+const H = require('./harness.js');
+const { test, group, assert, near, finish, CFG, IN } = H;
+const CH = require('../shared/characters.js');
+const W = require('../shared/weapons.js');
+const Bots = require('../server/bots.js');
+const { Room } = require('../server/room.js');
+const { WEAPONS, Loadout, ACT } = W;
+const WI = W.weaponConfig.index;
+const TICK = CFG.TICK_RATE;
+const SP = CH.get('serpent'), KICK = WEAPONS[WI.stomp], TAIL = WEAPONS[WI.worldtail], K = TAIL.tail, S = SP.scales;
+const LAND = K.delay + K.rise + K.fall;
+
+CH.define({ id: 't_tank19', name: '測試厚血', stats: { hp: 900 }, weapons: ['dagger'] });
+
+function mkRoom(opts) { return new Room('t', Object.assign({ testHooks: true, legacy: true, critMode: 'off', maxPlayers: 8 }, opts || {})); }
+function join(room, name, o) {
+  const sock = { id: 's-' + name + '-' + Math.random(), emit(n, m) { if (n !== 's') return; m = JSON.parse(JSON.stringify(m)); p.snap = m; if (m.e) for (const e of m.e) p.evs.push(e); } };
+  const p = room.addPlayer(sock, name, o);
+  p.evs = []; p.snap = null; p.in = { bits: 0, aim: 0, d: 0, seq: 0 };
+  return p;
+}
+function run(room, n, each) {
+  for (let i = 0; i < n; i++) {
+    for (const p of room.players.values()) if (p.in && !p.gone) room.onInput(p, [++p.in.seq, p.in.bits, Math.round(p.in.aim * 1000) / 1000, Math.round(p.in.d)]);
+    room.step(); room.broadcast();
+    if (each && each(i)) return i;
+  }
+  return n;
+}
+const sec = (s) => Math.round(s * TICK);
+function place(room, p, x, y, aim) {
+  if (!p.alive) { p.respawnAt = 0; run(room, 1); }
+  room.debug(p, { cmd: 'reset' }); room.debug(p, { cmd: 'cd0' }); room.debug(p, { cmd: 'tp', x, y, aim: aim || 0 }); room.debug(p, { cmd: 'noinvuln' });
+  p.in.aim = aim || 0; p.in.bits = 0; p.in.d = 0; p.bits = 0; p.hp = p.maxHp;
+}
+const ev = (p, type, f) => p.evs.filter((e) => e[0] === type && (!f || f(e)));
+function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.evs.length = 0; }
+function tap(room, p, bit, n) { p.in.bits |= bit; run(room, n || 2); p.in.bits &= ~bit; run(room, 1); }
+const point = (p, x, y) => { p.in.aim = Math.atan2(y - p.y, x - p.x); p.in.d = Math.hypot(x - p.x, y - p.y); };
+const as = (room, p, id, e) => { room.debug(p, { cmd: 'loadout', loadout: { c: id, t: 'frag', e: e || { h: null, b: null, x: null } } }); };
+const hold = (room, p, id) => { room.onSwitch(p, WI[id]); p.swapUntil = 0; };
+
+(async () => {
+  console.log('PIXEL ARENA V0.19 測試用角色「環繞世界之蛇」測試');
+
+  const room = mkRoom({ map: 'base' });
+  const A = join(room, '少女'), B = join(room, '乙'), C = join(room, '丙');
+  const map = room.map, Fd = H.finder(map), open = Fd.area(320, 100);
+  assert(open, '找不到夠大的空地');
+  const OX = open.x + 20, OY = open.y + 50;
+  as(room, A, 'serpent'); room.debug(B, { cmd: 'char', id: 't_tank19' }); room.debug(C, { cmd: 'char', id: 't_tank19' });
+  room.debug(B, { cmd: 'kit', w: ['dagger'] }); room.debug(C, { cmd: 'kit', w: ['dagger'] });
+  // 一面牆：左邊有 60 px 空地
+  let wall = null;
+  for (const r of map.rects) if (!wall && r.h >= 30 && Fd.boxFree(r.x - 90, r.y + 4, r.x - 1, r.y + r.h - 4)) wall = r;
+  assert(wall, '找不到牆');
+  function setup(bx, cx) {
+    place(room, A, OX + 40, OY, 0); place(room, B, OX + 40 + (bx || 24), OY, Math.PI); place(room, C, OX + 40 + (cx || 235), OY, Math.PI);
+    hold(room, A, 'stomp'); run(room, 1); clearAll(room);
+  }
+  // 對 (x, y) 揮一次巨尾，跑到砸下去為止
+  function slam(x, y, each) { hold(room, A, 'worldtail'); point(A, x, y); A.in.bits = IN.FIRE; run(room, 2); A.in.bits = 0; return run(room, sec(LAND) + 1, each); }
+
+  group('設定檔');
+  await test('測試用角色：編號 36、武器代號 67、68、動作代號 47；預設選不到、打開開關才帶得進場', () => {
+    assert(SP.idx === 36 && CH.at(35).id === 'skinwalker' && WI.stomp === 67 && WI.worldtail === 68 && ACT.POINT === 47, '編號：' + [SP.idx, WI.stomp, WI.worldtail]);
+    assert(SP.test && !SP.npc && !CH.visible(false).some((c) => c.id === 'serpent') && !CH.allowed('serpent', false) && CH.allowed('serpent', true), '開關');
+    assert(Loadout.normalize({ c: 'serpent' }, { testChars: false }).c === CH.defaultId && Loadout.normalize({ c: 'serpent' }, { testChars: true }).c === 'serpent', '配置');
+  });
+  await test('數值照需求', () => {
+    assert(SP.stats.hp === 250 && SP.stats.speed === 80 && !SP.allSkills.some(Boolean) && !SP.flight && !SP.sets && !SP.ult && !SP.aux, '生命、移速、沒有主動技能');
+    assert(SP.weapons.join() === 'stomp,worldtail', '武器順序');
+    assert(KICK.damage === 40 && KICK.cooldown === 0.5 && KICK.range === 30 && KICK.wallSlam.damage === 20 && KICK.wallSlam.stun === 0.5, '踹');
+    assert(TAIL.cooldown === 1.6 && K.delay === 0.5 && K.radius === 100 && K.inner === 0.5 && K.damage === 200 && K.stun === 1 && K.outer === 100 && K.crack === 4 && K.min === 40 && K.max === 320, '巨尾');
+    assert(S.mult === 3 && S.base === 90 && S.delay === 5 && S.regen === 15, '鱗片');
+  });
+
+  group('踹');
+  await test('40 傷害、0.5 秒一下、30 px 以外打不到；空地上被踹飛超過 90 px，不多受傷', () => {
+    setup(24); const x0 = B.x; B.hp = 900;
+    A.in.bits = IN.FIRE; run(room, sec(0.3)); A.in.bits = 0; run(room, sec(1));
+    assert(900 - B.hp === 40, '傷害 ' + (900 - B.hp)); assert(B.x - x0 > 90, '踹飛 ' + (B.x - x0)); assert(!ev(B, 'wk').length, '沒有撞牆');
+    setup(24); A.in.bits = IN.FIRE; const at = [];
+    run(room, 60, (i) => { if (ev(A, 'sw').length > at.length) at.push(i); }); A.in.bits = 0;
+    near((at[at.length - 1] - at[0]) / (at.length - 1) / TICK, 0.5, 0.02, '間隔');
+    setup(40); B.hp = 900; A.in.bits = IN.FIRE; run(room, 10); A.in.bits = 0; run(room, 5); assert(B.hp === 900, '40 px 打不到');
+    return '踹飛約 129 px（算出來的）';
+  });
+  await test('踹到牆上：再加 20 傷害、暈眩 0.5 秒，一次踹擊只算一次；已經貼著牆也算', () => {
+    for (const gap of [40, 6]) {
+      const wy = wall.y + wall.h / 2; setup();
+      place(room, B, wall.x - gap, wy); place(room, A, wall.x - gap - 22, wy); hold(room, A, 'stomp'); run(room, 1); clearAll(room); B.hp = 900;
+      A.in.bits = IN.FIRE; run(room, 3); A.in.bits = 0;
+      let stun = 0; run(room, sec(0.45), () => { if (B.stunUntil > room.time) stun = Math.max(stun, B.stunUntil - room.time); });
+      assert(900 - B.hp === 60, gap + ' px：傷害 ' + (900 - B.hp)); near(stun, 0.5, 0.05, '暈眩'); assert(ev(B, 'wk').length === 1, '事件 ' + ev(B, 'wk').length);
+    }
+  });
+
+  group('巨尾');
+  await test('按下去 0.5 秒後破土、' + LAND.toFixed(1) + ' 秒砸下；中心 200 傷害加暈眩 1 秒，外圈 100 傷害並擊飛，100 px 以外沒事', () => {
+    setup(140, 215);                                     // 落點在 B 身上；C 離落點 75 px
+    const t0 = room.time; B.hp = C.hp = 900; let hitAt = 0;
+    slam(B.x, B.y, () => { if (!hitAt && B.hp < 900) hitAt = room.time - t0; });
+    near(hitAt, LAND, 0.1, '砸下的時間');
+    assert(900 - B.hp === 200 && 900 - C.hp === 100, '傷害 ' + [900 - B.hp, 900 - C.hp]);
+    near(B.stunUntil - room.time, 1, 0.1, '暈眩'); assert(ev(C, 'la', (e) => e[1] === C.id).length === 1 && !ev(C, 'la', (e) => e[1] === B.id).length, '外圈擊飛');
+    const x1 = C.x; run(room, sec(0.8)); assert(C.x - x1 > 25, '往外飛 ' + (C.x - x1));
+    assert(ev(C, 'wt', (e) => e[2] === 1).length === 1 && ev(C, 'wt', (e) => e[2] === 2 && e[7] === 2).length === 1, '事件');
+    setup(140, 250); C.hp = 900; slam(B.x, B.y); assert(C.hp === 900, '110 px 沒事');
+  });
+  await test('落點由準心決定：太近算 40 px、太遠算 320 px；1.6 秒一下；自己站在裡面不受傷', () => {
+    setup(); hold(room, A, 'worldtail');
+    A.in.aim = 0; A.in.d = 5; tap(room, A, IN.FIRE); near(room.tails[0].x - A.x, 40, 0.5, '最近'); const hp = A.hp; run(room, sec(LAND) + 2); assert(A.hp === hp, '自己沒事');
+    setup(); hold(room, A, 'worldtail'); place(room, A, 60, map.PH / 2); hold(room, A, 'worldtail'); A.in.aim = 0; A.in.d = 900; tap(room, A, IN.FIRE); near(room.tails[0].x - A.x, 320, 0.5, '最遠');
+    A.in.d = 200; clearAll(room); A.in.bits = IN.FIRE; const at = []; run(room, 200, (i) => { if (ev(A, 'wt', (e) => e[2] === 1).length > at.length) at.push(i); }); A.in.bits = 0;
+    near((at[at.length - 1] - at[0]) / (at.length - 1) / TICK, 1.6, 0.02, '間隔'); run(room, sec(LAND) + 2);
+  });
+  await test('無視牆：隔著牆照樣砸得到；揮尾時本人照走、動作代號是抬手；換武器或死掉，出現的尾巴照樣砸下來', () => {
+    setup(); const wy = wall.y + wall.h / 2;
+    place(room, B, wall.x + wall.w + 12, wy); if (map.circleBlocked(B.x, B.y, 5)) { const f = room.freeSpot(B.x, B.y); place(room, B, f.x, f.y); }
+    place(room, A, wall.x - 60, wy); hold(room, A, 'worldtail'); B.hp = 900;
+    assert(!map.lineOfSight(A.x, A.y, B.x, B.y), '中間要有牆');
+    slam(B.x, B.y); assert(900 - B.hp === 200, '傷害 ' + (900 - B.hp));
+    setup(140, 260); hold(room, A, 'worldtail'); B.hp = 900; point(A, B.x, B.y); const y0 = A.y; A.in.bits = IN.FIRE | IN.DOWN; run(room, 10);
+    assert(A.y - y0 > 20, '邊走邊揮 ' + (A.y - y0)); assert(C.snap.p.find((r) => r[0] === A.id)[7] === ACT.POINT, '抬手');
+    A.in.bits = 0; hold(room, A, 'stomp'); run(room, 2); room.damage(A, null, 9999, { kind: 'skill', w: 0, dir: 0, pure: true, x: A.x, y: A.y });
+    assert(!A.alive, '死了'); run(room, sec(LAND)); assert(900 - B.hp === 200, '照樣砸下 ' + (900 - B.hp));
+  });
+  await test('打不到的人：隊友、飛在空中的人、無敵的人；Boss 和站穩的溫迪戈不會被擊飛或暈眩', () => {
+    const z = mkRoom({ map: 'base', mode: 'zombie', legacy: false }), a = join(z, 'a', { loadout: Loadout.normalize({ c: 'serpent' }, { testChars: true }) }), b = join(z, 'b');
+    run(z, 2); z.debug(a, { cmd: 'tp', x: OX + 40, y: OY }); z.debug(b, { cmd: 'tp', x: OX + 120, y: OY }); b.invulnUntil = 0; const hp = b.hp;
+    z.debug(a, { cmd: 'tail', x: b.x, y: b.y, in: 0.1 }); run(z, 8); assert(b.hp === hp, '隊友');
+    setup(140, 215); B.invulnUntil = room.time + 99; B.hp = 900; room.debug(A, { cmd: 'tail', x: B.x, y: B.y, in: 0.1 }); run(room, 8); assert(B.hp === 900, '無敵');
+    setup(140, 215); B.hp = 900; B.air = { ghost: true }; B.fs = null; room.debug(A, { cmd: 'tail', x: B.x, y: B.y, in: 0 }); room.updateTails(room.time); assert(B.hp === 900, '空中'); B.air = null;
+    room.debug(C, { cmd: 'char', id: 'wendigo' }); setup(140, 215); room.debug(C, { cmd: 'hunger', n: 5 }); C.hp = C.maxHp; const h1 = C.hp + C.armor; clearAll(room);
+    room.debug(A, { cmd: 'tail', x: B.x, y: B.y, in: 0.1 }); run(room, 5); assert(h1 - C.hp - C.armor === 100 && !ev(C, 'la').length && C.kvx === 0 && C.stunUntil <= room.time, '溫迪戈'); room.debug(C, { cmd: 'char', id: 't_tank19' }); room.debug(C, { cmd: 'kit', w: ['dagger'] });
+  });
+
+  group('巨獸鱗片');
+  await test('沒穿背心 90、輕背心 90、重背心 180；吸收一半；撿護甲片 +90，最多撿到 180', () => {
+    const cap = () => A.snap.me.arm.join();
+    setup(); assert(A.armor === 90 && cap() === '90,180', '沒穿：' + A.armor + '／' + cap());
+    as(room, A, 'serpent', { h: null, b: 'light_vest', x: null }); setup(); assert(A.armor === 90, '輕 ' + A.armor);
+    as(room, A, 'serpent', { h: null, b: 'heavy_vest', x: null }); setup(); assert(A.armor === 180 && cap() === '180,180', '重 ' + A.armor);
+    as(room, A, 'serpent'); setup(); const h = A.hp; room.damage(A, B, 60, { kind: 'skill', w: 0, dir: 0, x: A.x, y: A.y, nocrit: true }); assert(h - A.hp === 30 && A.armor === 60, '吸收 ' + [h - A.hp, A.armor]);
+    const it = () => { const i = { id: 9999, kind: 3, sub: 0, x: A.x, y: A.y }; return i; };
+    const kind = require('../server/room.js').KIND.armor; const give = () => { const i = it(); i.kind = kind; room.items.set(i.id, i); return room.takeItem(A, i); };
+    assert(give() && A.armor === 150, '撿一片 ' + A.armor); assert(give() && A.armor === 180, '到上限 ' + A.armor); assert(!give(), '滿了不撿'); room.items.delete(9999);
+  });
+  await test('5 秒沒受傷才開始長，每秒 15，長到自己的上限；受傷就重新計時；別的角色不會長', () => {
+    setup(); room.damage(A, B, 100, { kind: 'skill', w: 0, dir: 0, x: A.x, y: A.y, nocrit: true }); assert(A.armor === 40, '剩 ' + A.armor);
+    run(room, sec(4.9)); assert(A.armor === 40, '還沒 ' + A.armor); run(room, sec(2.1)); near(A.armor, 70, 2, '兩秒');
+    room.damage(A, B, 10, { kind: 'skill', w: 0, dir: 0, x: A.x, y: A.y, nocrit: true }); const a1 = A.armor; run(room, sec(4.8)); assert(A.armor === a1, '重新計時');
+    run(room, sec(4)); assert(A.armor === 90, '長滿 ' + A.armor); assert(B.snap.me.arm === undefined, '別的角色沒有');
+  });
+
+  group('電腦對手');
+  function duel(id, level, secs, foe) {
+    const r = mkRoom({ map: 'base' }); let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const p = r.addPlayer({ id: 's-bot', emit() {} }, '電腦', { loadout: Loadout.normalize({ c: id }, { testChars: true }) });
+    const q = join(r, '靶'); r.debug(q, { cmd: 'char', id: foe || 't_tank19' }); r.debug(q, { cmd: 'kit', w: ['dagger'] });
+    const b = new Bots.Bot(r, p, level || 'normal', rnd), out = { tail: 0, kick: 0, hit: 0 };
+    r.debug(p, { cmd: 'tp', x: OX + 30, y: OY }); r.debug(q, { cmd: 'tp', x: OX + 200, y: OY });
+    run(r, sec(secs), (i) => {
+      b.tick(); if (q.hp < 300) q.hp = 900; q.invulnUntil = 0; p.hp = p.maxHp;
+      for (const e of q.evs) { if (e[0] === 'wt' && e[2] === 1) out.tail++; if (e[0] === 'sw' && e[2] === WI.stomp) out.kick++; if (e[0] === 'hit' && e[2] === p.id && e[3] > 0) out.hit++; } q.evs.length = 0;
+      if (i === sec(secs / 2)) r.debug(q, { cmd: 'tp', x: p.x + 20 < map.PW ? p.x + 20 : p.x, y: p.y });
+    });
+    return out;
+  }
+  await test('兩把武器都會用：遠的揮巨尾、貼身換踹，打得到人', () => { const o = duel('serpent', 'normal', 30); assert(o.tail >= 5 && o.kick >= 1 && o.hit >= 4, JSON.stringify(o)); return JSON.stringify(o); });
+  await test('會躲巨尾：站在影子裡就往外跑（困難一定躲），跑得出中心', () => {
+    const r = mkRoom({ map: 'base' }), a = join(r, 'a'), q = r.addPlayer({ id: 's-q', emit() {} }, '電腦', { loadout: Bots.ARCHETYPES[0] });
+    r.debug(a, { cmd: 'char', id: 'serpent' }); const b = new Bots.Bot(r, q, 'hard', () => 0.4);
+    r.debug(a, { cmd: 'tp', x: OX, y: OY }); r.debug(q, { cmd: 'tp', x: OX + 170, y: OY }); run(r, 1); q.invulnUntil = 0; a.invulnUntil = 1e9;
+    r.debug(a, { cmd: 'tail', x: OX + 150, y: OY }); const x0 = Math.hypot(q.x - OX - 150, q.y - OY); let d = 0;
+    run(r, sec(LAND) - 1, () => { b.tick(); d = Math.hypot(q.x - OX - 150, q.y - OY); });
+    assert(d > x0 + 40, '離中心 ' + x0.toFixed() + ' → ' + d.toFixed()); return '離中心 ' + x0.toFixed() + ' → ' + d.toFixed() + ' px';
+  });
+
+
+  group('角色圖與巨尾的影格（直接載入前端的檔）');
+  const same = (a, b) => a.length === b.length && Buffer.from(a.buffer, a.byteOffset, a.byteLength).equals(Buffer.from(b.buffer, b.byteOffset, b.byteLength));
+  await test('48×48、從正上方看：8 個方向每一格都有東西、不碰到格子的邊、都不一樣；朝右和朝下是同一個人轉 90 度', () => {
+    const SA = require('../public/js/serpent.js'), T = SA.build(SP.look), n = T.cell, seen = {}; let dup = 0;
+    assert(n === 48 && T.ax === 24 && T.ay === 24 && T.w === n * SA.POSES && T.h === n * 8, '大小');
+    const cell = (d, p) => { const o = []; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) o.push(T.solid[(d * n + y) * T.w + p * n + x] ? 1 : 0); return o; };
+    for (let d = 0; d < 8; d++) for (let p = 0; p < SA.POSES; p++) {
+      const c = cell(d, p), area = c.reduce((a, b) => a + b, 0); assert(area > 250 && area < 1500, d + '/' + p + ' 面積 ' + area);
+      for (let i = 0; i < n; i++) assert(!c[i] && !c[(n - 1) * n + i] && !c[i * n] && !c[i * n + n - 1], d + '/' + p + ' 碰到邊');
+      let h = ''; for (let y = 0; y < n; y++) h += Buffer.from(T.data.buffer, T.data.byteOffset + ((d * n + y) * T.w + p * n) * 4, n * 4).toString('latin1'); if (seen[h]) dup++; seen[h] = 1;
+    }
+    const a = cell(0, 0), b = cell(2, 0); let diff = 0; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (a[y * n + x] !== b[x * n + (n - 1 - y)]) diff++;
+    assert(dup === 0 && diff < 120, '重複 ' + dup + '、轉 90 度差 ' + diff); return SA.POSES + ' 個姿勢 × 8 個方向';
+  });
+  await test('腳下的影子是一條盤起來的蛇：12 格都不一樣、有兩隻眼睛、圈與圈之間有空隙', () => {
+    const SA = require('../public/js/serpent.js');
+    for (let d = 0; d < 8; d++) for (let f = 0; f < 12; f++) {
+      const k = SA.coil(d, f), g = SA.coil(d, (f + 1) % 12); assert(!same(k.a, g.a), d + '/' + f + ' 跟下一格一樣');
+      const eyes = k.a.filter((v) => v === 3).length; assert(eyes >= 2, '眼睛 ' + eyes);
+      let turns = 0; for (let x = 1; x < k.n; x++) if (k.a[(k.n >> 1) * k.n + x] && !k.a[(k.n >> 1) * k.n + x - 1]) turns++; assert(turns >= 3, d + '/' + f + ' 只看到 ' + turns + ' 段');
+    }
+  });
+  await test('巨尾：破土、揚起、砸下、沉回去每一格都是重畫的；粗度約是落點範圍的一半；影格不會被畫布切掉', () => {
+    const TA = require('../public/js/tailart.js'); let widest = 0;
+    assert(TA.R === K.radius && TA.FAT * 2 >= K.radius * 0.85 && TA.FAT * 2 <= K.radius * 1.15, '直徑 ' + TA.FAT * 2);
+    for (const d of [0, 3, 4, 7, 8, 12, 13]) {
+      let prev = null;
+      for (let f = 0; f < TA.F.N; f++) {
+        const t = TA.tail(d, f); assert(t.data.length === t.w * t.h * 4 && t.ground.length === t.gw * t.gh * 4, '格式');
+        assert(t.x > -249 && t.y > -339 && t.x + t.w < 249 && t.y + t.h < 219, d + '/' + f + ' 碰到畫布的邊：' + [t.x, t.y, t.x + t.w, t.y + t.h]);
+        if (prev) assert(prev.w !== t.w || prev.h !== t.h || !same(prev.data, t.data), d + '/' + f + ' 跟上一格一樣'); prev = t;
+      }
+    }
+    const flat = TA.tail(0, TA.F.FALL + 4), c0 = -flat.x; let top = 1e9, bot = -1e9;      // 躺平時在落點靠洞口那一邊量寬度
+    for (let y = 0; y < flat.h; y++) if (flat.data[(y * flat.w + c0 + 40) * 4 + 3]) { top = Math.min(top, y); bot = Math.max(bot, y); } widest = bot - top;
+    assert(widest > K.radius * 0.7 && widest < K.radius * 1.35, '寬 ' + widest); assert(flat.x < -70, '尾巴尖有越過中心：' + flat.x);
+    let i, last = null; for (i = 0; i < 10; i++) { const c = TA.cracks(0, 0, i); if (last) assert(!same(last, c.data), '地裂 ' + i); last = c.data; }
+    for (const [fn, n] of [['omen', TA.OMEN], ['erupt', TA.ERUPT]]) for (i = 1; i < n; i++) assert(!same(TA[fn](i).data, TA[fn](i - 1).data), fn + ' ' + i);
+    for (i = 1; i < TA.SPLASH; i++) assert(!same(TA.splash(0, i).data, TA.splash(0, i - 1).data), 'splash ' + i);
+    return '直徑 ' + TA.FAT * 2 + ' px、躺平時寬 ' + widest;
+  });
+
+  finish();
+})();

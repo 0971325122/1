@@ -37,7 +37,7 @@
   var lastTouchT = -1e9, mouseTravel = 0, lastMX = -1, lastMY = -1;
   var S = { R: 50, B: 45, MR: 54, pad: 12, l: 0, r: 0, t: 0, b: 0, restX: 70, restY: 290, fcx: 0, fcy: 0 };
   var mv = { id: -1, cx: 0, cy: 0, mag: 0, ang: 0 };                          // 移動搖桿
-  var fs = { id: -1, sx: 0, sy: 0, dx: 0, dy: 0, drag: false, ang: 0 };       // 攻擊搖桿
+  var fs = { id: -1, sx: 0, sy: 0, dx: 0, dy: 0, drag: false, ang: 0, tail: false };       // 攻擊搖桿（tail：這一按是在瞄巨尾，V0.19）
   var th = { id: -1, sx: 0, sy: 0, dx: 0, dy: 0, drag: false, lob: false };   // 投擲
   var sk = [-1, -1, -1];                                                      // 三個技能欄目前按著的手指
   var fy = -1;                                                                // 飛行鈕目前按著的手指
@@ -51,6 +51,15 @@
   var LUREK = { kiss: 1, abyss: 1, pride: 1, wrath: 1, envy: 1 };
   // ---- V0.16（魔彈射手）：這三招不看視線（牆後面的也能指）；瞄準中「準心」不在自己身上，在畫面正中央
   var HEXK = { seeker: 1, downpour: 1, seventh: 1 }, HEX_REACH = 215;
+  // V0.19（巨尾）：按住攻擊鈕拖曳決定方向和距離，放開才砸；拖到「取消」放開 = 不砸。沒拖曳就砸向最近的敵人（牆後面的也算）
+  function tailOf() { var w = W[PA.Net && PA.Net.weapon !== undefined ? PA.Net.weapon : curW]; return w && w.tail ? w.tail : null; }
+  function tailAim() {
+    var K = tailOf(), len, f, tg, me = view.me;
+    if (fs.drag) { len = Math.sqrt(fs.dx * fs.dx + fs.dy * fs.dy); f = clamp((len - S.R * AIM_DEAD) / (S.R * 1.9), 0, 1); return { a: fs.ang, L: K.min + (K.max - K.min) * f }; }
+    tg = me && Settings.data.autoAim ? pickThrough(me.x, me.y) : null;
+    if (tg && Math.hypot(tg.x - me.x, tg.y - me.y) <= K.max + K.radius * 0.5) return { a: Math.atan2(tg.y - me.y, tg.x - me.x), L: clamp(Math.hypot(tg.x - me.x, tg.y - me.y), K.min, K.max) };
+    return { a: aimA, L: 130 };
+  }
   function hexing() { return !!PA.DevilShot && !!PA.DevilShot.aiming; }
   function hexKey() { for (var i = 0; i < 3; i++) { var d = curSkills[i]; if ((sk[i] >= 0 || latch.k[i]) && d && d.k && HEXK[d.k.kind]) return i; } return -1; }
   // 瞄準中的準心（世界座標）：平常是畫面中央；正在畫法陣就是法陣加上拖曳的方向；按著技能鈕往外拖就從中央往外
@@ -156,7 +165,7 @@
   }
 
   function resetPointers() {
-    mv.id = -1; mv.mag = 0; fs.id = -1; fs.drag = false; th.id = -1; th.drag = false;
+    mv.id = -1; mv.mag = 0; fs.id = -1; fs.drag = false; fs.tail = false; th.id = -1; th.drag = false;
     sk[0] = sk[1] = sk[2] = -1; fy = -1; overCancel = false; ax.id = -1; ax.drag = false; defer[0] = defer[1] = defer[2] = false;
     latch.fire = latch.thr = latch.fly = latch.cancel = latch.aux = latch.swap = latch.ult = false; latch.k[0] = latch.k[1] = latch.k[2] = false;
     hold.until = 0; targetId = 0;
@@ -284,9 +293,9 @@
     track(el.fire, function (e) {
       if (!enabled || fs.id >= 0) return false;
       fs.id = e.pointerId; fs.sx = e.clientX; fs.sy = e.clientY; fs.dx = fs.dy = 0; fs.drag = false;
-      latch.fire = true; targetId = 0;
+      fs.tail = !!tailOf(); if (!fs.tail) latch.fire = true; targetId = 0;      // V0.19：巨尾放開才砸
       cls(el.fire, 'down', true);
-      overCancel = false; if (hexing()) showCancel(true);      // V0.16：畫法陣的時候也可以拖到「取消」
+      overCancel = false; if (hexing() || fs.tail) showCancel(true);      // V0.16：畫法陣的時候也可以拖到「取消」
       return true;
     }, function (e) {
       if (e.pointerId !== fs.id) return;
@@ -296,10 +305,13 @@
       if (fs.drag) fs.ang = Math.atan2(fs.dy, fs.dx);
       var k = d > R * 0.62 ? R * 0.62 / d : 1;
       knob(el.fireKnob, fs.dx * k, fs.dy * k);
-      if (cancelShown && hexing()) { overCancel = insideCancel(e.clientX, e.clientY); cls(el.cancel, 'hot', overCancel); }
+      if (cancelShown && (hexing() || fs.tail)) { overCancel = insideCancel(e.clientX, e.clientY); cls(el.cancel, 'hot', overCancel); }
     }, function (e) {
       if (e.pointerId !== fs.id) return;
-      if (cancelShown && hexing()) { if (overCancel || e.type !== 'pointerup') latch.cancel = true; overCancel = false; showCancel(false); }
+      if (fs.tail) {                                        // V0.19：放開 = 砸在圈圈的位置
+        if (!overCancel && e.type === 'pointerup' && enabled && tailOf()) { var ta = tailAim(); hold.until = nowS() + THROW_HOLD; hold.a = ta.a; hold.L = ta.L; hold.lob = false; hold.skill = true; aimA = ta.a; latch.fire = true; }
+        overCancel = false; showCancel(false); fs.tail = false; fs.drag = false;
+      } else if (cancelShown && hexing()) { if (overCancel || e.type !== 'pointerup') latch.cancel = true; overCancel = false; showCancel(false); }
       if (fs.drag) aimA = fs.ang;
       fs.id = -1; fs.drag = false;
       knob(el.fireKnob, 0, 0); cls(el.fire, 'down', false);
@@ -537,6 +549,7 @@
       else L = hk.range;
     }
     else if (th.id >= 0 && th.drag) { a = Math.atan2(th.dy, th.dx); L = throwDist(thCode, th.lob); }
+    else if (fs.id >= 0 && fs.tail && tailOf()) { var tl = tailAim(); a = tl.a; L = tl.L; targetId = 0; }      // V0.19：巨尾
     else if (fs.id >= 0 && fs.drag) { a = fs.ang; L = steady ? 200 : 90; targetId = 0; }
     else if (wants && enabled && Settings.data.autoAim && me && (tg = pickTarget(th.id >= 0 ? throwDist(thCode, false) + 20 : Math.max(rangeFor(wp), skillReach())))) {
       var dx = tg.x - me.x, dy = tg.y - me.y;
@@ -558,7 +571,7 @@
       b |= OCT[((o % 8) + 8) % 8];
       if (mv.mag >= SPRINT_AT && fs.id < 0) b |= IN.SPRINT;
     }
-    if (fs.id >= 0 || latch.fire) b |= IN.FIRE;
+    if ((fs.id >= 0 && !fs.tail) || latch.fire) b |= IN.FIRE;
     if (alt && altUsable()) b |= IN.ALT;
     var holding = sk[0] >= 0 || sk[1] >= 0 || sk[2] >= 0;
     for (var i = 0; i < 3; i++) if ((sk[i] >= 0 && !defer[i]) || latch.k[i]) b |= SLOT_BITS[i];
@@ -644,6 +657,7 @@
         cls(b, 'empty', !def);
         b.title = def ? def.name : '';
       }
+      cls(b, 'gone', !def && !!h.char && !!h.char.test && !!h.char.allSkills && !h.char.allSkills.some(Boolean));      // V0.19：沒有主動技能的角色，這三顆整個收起來
       cd = def ? Math.max(0, cds[i] || 0) : 0;
       var kk = def ? def.k : null;
       var hazeOn = !!kk && kk.kind === 'haze' && hzv > 0, hazeWind = !!kk && kk.kind === 'haze' && cfOn && (cfu >= 0 ? kk.uid === cfu : cfs === i);      // V0.12：香霧展開中（冷卻的遮罩先不蓋）、蓄力中
@@ -943,6 +957,7 @@
     owns: function (node) { return built && !!node && node.nodeType === 1 && (el.layer.contains(node) || el.rotate.contains(node)); },
     get alt() { return active && alt && altUsable(); },
     // V0.16（魔彈射手的瞄準）：攻擊搖桿按著沒有、這一步有沒有按取消、左邊搖桿推多少（-1 ~ 1；推視角用）
+    get tailing() { return active && fs.id >= 0 && fs.tail; },      // 正按著攻擊鈕瞄巨尾（V0.19，範圍圈看這個）
     get firing() { return active && (fs.id >= 0 || latch.fire); },
     get canceling() { return active && latch.cancel; },
     get stick() { var m = active && enabled && mv.id >= 0 && mv.mag > MOVE_DEAD ? (mv.mag - MOVE_DEAD) / (1 - MOVE_DEAD) : 0; return { x: Math.cos(mv.ang || 0) * m, y: Math.sin(mv.ang || 0) * m }; },

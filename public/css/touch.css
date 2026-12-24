@@ -53,6 +53,7 @@ body.touch.ingame #touch { display: block; }
 .tbtn.held { outline-color: var(--red); }
 .tbtn.charged { outline-color: #fff; background: rgba(229, 72, 77, 0.45); }
 .tbtn.empty { opacity: 0.3; }
+.tbtn.gone { display: none !important; }      /* V0.19：沒有主動技能的角色 */
 .tbtn.empty canvas { visibility: hidden; }
 #touch-throw > b { align-items: flex-end; justify-content: flex-end; padding: 0 0.2em 0.1em 0; font-size: calc(var(--tb, 45px) * 0.28); color: var(--gold); }
 #touch-throw.empty > b { color: var(--dim); }

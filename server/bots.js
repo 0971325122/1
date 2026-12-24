@@ -441,12 +441,15 @@ class Bot {
       const dx = tgt.x - p.x, dy = tgt.y - p.y, dist = Math.hypot(dx, dy);
       // 預判位置
       let ax = tgt.x, ay = tgt.y;
-      if (w.type === 'gun') {
+      if (w.tail) {                                       // V0.19：巨尾要一秒多才砸下來，預判久一點
+        const tt = (w.tail.delay + w.tail.rise + w.tail.fall) * this.L.lead * 0.7;
+        ax += clamp(this.tvx * tt, -90, 90); ay += clamp(this.tvy * tt, -90, 90);
+      } else if (w.type === 'gun') {
         const tt = dist / (w.bulletSpeed || 500) * this.L.lead;
         ax += this.tvx * tt; ay += this.tvy * tt;
       }
       aimGoal = Math.atan2(ay - p.y, ax - p.x) + this.err;
-      this.aimD = dist;                                   // 準心放在目標身上（全員——處刑！的落點）
+      this.aimD = w.tail ? Math.round(Math.hypot(ax - p.x, ay - p.y)) : dist;                                   // 準心放在目標身上（全員——處刑！的落點）
       const r = this.fight(tgt, dist, aimGoal, now);
       bits |= r.bits; move = r.move; sprint = r.sprint;
     } else {
@@ -671,6 +674,16 @@ class Bot {
           this.semiAt = now + L.semiGap * (0.6 + this.rnd() * 0.8);
         }
       }
+    } else if (w.tail) {
+      // 巨尾（V0.19）：不用對得很準、牆也擋不住；保持距離，揮完照樣走位
+      const k = w.tail;
+      if (dist > k.max * 0.8) { move = { x: q.x, y: q.y }; sprint = dist > k.max; }
+      else if (dist < 90) { move = { dir: this.awayDir(toQ) }; }
+      else move = this.strafe(toQ, now);
+      if (ready && !invuln && !busySwap && dist <= k.max + k.radius * 0.5 && aimErr < 0.5 && now >= p.nextFire[p.w] && now >= this.semiAt) {
+        bits |= IN.FIRE; if (!(this.prevBits & IN.FIRE)) this.stats.shots++;
+        this.semiAt = now + L.semiGap * this.rnd();
+      }
     } else if (p.ride) {
       // 騎乘中（V0.11，杜拉罕）：不能普攻——直直衝過去撞人（破防）；撞到了、或已經貼身，就再按一次 X 下馬開打（E 冷卻好了的話上面那一段會直接放，它自己會下馬）
       move = { x: q.x, y: q.y };
@@ -833,7 +846,15 @@ class Bot {
       else if (w.type === 'melee' && (melee < 0 || w.range > WEAPONS[melee].range)) melee = i;
     }
     let want = p.w;
-    if (q) {
+    // V0.19（環繞世界之蛇）：近身踹、拉開距離揮巨尾
+    const tail = p.slots.find(i => WEAPONS[i].tail), kick = p.slots.find(i => WEAPONS[i].wallSlam);
+    if (tail !== undefined && kick !== undefined) {
+      if (q) {
+        const d = Math.hypot(q.x - p.x, q.y - p.y);
+        if (d < 48) this.preferMelee = true; else if (d > 78) this.preferMelee = false;
+        want = this.preferMelee ? kick : tail;
+      } else { want = tail; this.preferMelee = false; }
+    } else if (q) {
       const dist = Math.hypot(q.x - p.x, q.y - p.y);
       const cur = WEAPONS[p.w];
       if (gun >= 0 && melee >= 0) {
@@ -964,7 +985,7 @@ class Bot {
 
   // V0.16：站在別人的魔彈法陣的路徑上、或傾洩魔彈的範圍裡，就往旁邊走出去。同一個法陣只擲一次骰子決定躲不躲（照難度的 dodge）
   dodgeHex(now) {
-    const o = this.room.hexDanger ? this.room.hexDanger(this.p, now) : null;
+    const o = (this.room.tailDanger && this.room.tailDanger(this.p, now)) || (this.room.hexDanger ? this.room.hexDanger(this.p, now) : null);      // V0.19：巨尾的影子也躲
     if (!o) return null;
     if (o.key !== this.hxKey) { this.hxKey = o.key; this.hxOk = this.rnd() < this.L.dodge; }
     if (!this.hxOk) return null;

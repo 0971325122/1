@@ -75,6 +75,7 @@ const { Brood } = require('./brood.js');
 const Monarch = require('./monarch.js');           // V0.9.4：測試用角色「血宴君王」的機制（檔案最後 install 到 Room.prototype 上）
 const Hex = require('./marksman.js');              // V0.16：角色「魔彈射手」的機制（瞄準與法陣、契約、三種技能；檔案最後 install 到 Room.prototype）
 const Skin = require('./skinwalker.js');         // V0.17
+const Serpent = require('./serpent.js');         // V0.19
 const Lure = require('./succubus.js');             // V0.12：角色「魅魔」的機制（貪求的階段、魅惑、六種技能；檔案最後 install 到 Room.prototype）
 const Rider = require('./dullahan.js');           // V0.11：角色「杜拉罕」的機制（騎乘、衝撞、連斬；檔案最後 install 到 Room.prototype）
 const Brand = require('./brandmgr.js');            // V0.9.5：測試用角色「品牌經理」的機制（檔案最後 install 到 Room.prototype 上）
@@ -181,6 +182,7 @@ class Room {
     this.kisses = []; this.pits = []; this.nextKiss = 1; this.nextPit = 1; this.abjRoll = null;
     this.decoys = [];                                     // V0.17：學舌放出去的假聲音（給電腦對手聽）
     // V0.16（server/marksman.js）：bolts 飛行中的魔彈、pours 傾洩魔彈的範圍、trails 第七發魔彈留在彈道上的火
+    this.tails = []; this.nextTail = 1;                   // V0.19：還沒砸下來的巨尾
     this.bolts = []; this.pours = []; this.trails = []; this.nextBolt = 1; this.nextPour = 1;
 
     this.players = new Map();          // socket.id -> player（斷線保留中的玩家仍用舊的 socket.id）
@@ -420,6 +422,9 @@ class Room {
       // V0.17（皮行者；邏輯在 server/skinwalker.js）：skin 剝來的皮、don 正在穿、wr 穿著 { skin, until, alias }、topUntil 被撲倒在地上到什麼時候（任何角色）
       // sawSkin 電腦對手看穿了哪一次偽裝（化名編號）
       skin: null, don: null, wr: null, topUntil: 0, sawSkin: 0,
+      // V0.19（環繞世界之蛇；邏輯在 server/serpent.js）：slam 剛被踹飛 { o, osid, w, k, until }（任何角色）、pointUntil 抬手指著地面到什麼時候、
+      // hurtT 最後一次受傷的時間、scAcc 鱗片長回來的零頭
+      slam: null, pointUntil: 0, hurtT: -99, scAcc: 0,
       slots: null, armor: 0, thr: { id: null, n: 0 },
       // 測試指令（PA_TEST_HOOKS）才會用到：testW 指定帶哪幾把武器、testK 指定 Q / E / C 放哪些武器技能（測試保留下來的武器與技能）
       testW: null, testK: null,
@@ -576,6 +581,7 @@ class Room {
     if (p.fs && (p.fs.id === 'feed' || p.fs.id === 'cocoon')) return p.fs.id === 'feed' ? ACT.FEED : ACT.COCOON;
     if (p.fs) return p.fs.id === 'gnaw' ? ACT.GNAW : (p.fs.id === 'opening' ? ACT.OPENING : (p.fs.id === 'barrage' ? ACT.BARRAGE : (p.fs.id === 'pound' ? ACT.POUND : ACT.FLAY)));
     if (p.focus) return ACT.FOCUS;
+    if (now < p.pointUntil) return ACT.POINT;                                          // V0.19：揮動巨尾，抬手往下一指
     return ACT.NONE;
   }
 
@@ -680,9 +686,9 @@ class Room {
       if (!any) return false;
     } else if (it.kind === KIND.armor) {
       if (p.pm && p.pm.noArmor) return false;                    // 被動的減益「移除護甲」生效中：撿不了
-      const cap = Math.round(Math.max(p.eq.armor, IT.armor.max) * (p.pm ? p.pm.armorMult : 1));
+      const cap = Math.round(this.scaleCap(p) * (p.pm ? p.pm.armorMult : 1));      // V0.19：有鱗片的角色是 3 倍
       if (p.armor >= cap) return false;
-      p.armor = Math.min(cap, p.armor + IT.armor.amount);
+      p.armor = Math.min(cap, p.armor + this.scaleGain(p, IT.armor.amount));
     } else if (it.kind === KIND['throw']) {
       if (this.mode.throwables === false) return false;
       const tid = THROW_IDS[it.sub - 1], T = THROWABLES[tid];
@@ -785,7 +791,7 @@ class Room {
     if (!p.chr.harvest) p.hv = 0; else this.anyHarvest = true;
     if (!p.chr.fury) p.fu = null;
     if (!p.chr.undying) p.ud = null;
-    p.armor = p.eq.armor;
+    p.armor = this.scaleBase(p);                          // V0.19：有鱗片的角色是 3 倍，沒穿背心也有
     const tid = p.free ? (p.freeT || 'frag') : p.lo.t;
     p.thr = (mode.throwables !== false && tid && THROWABLES[tid]) ? { id: tid, n: THROWABLES[tid].count + p.eq.throwBonus } : { id: null, n: 0 };
     // 角色被動：換成有被動的角色就開一份新的狀態；層數留著的情況（測試指令中途換配置）照目前的層數重新套一次效果
@@ -826,6 +832,7 @@ class Room {
     this.lureClear(p); p.charmFree = 0; p.abjAt = 0;     // V0.12：階段、魅惑、身上的狀態從頭來
     this.hexClear(p, true);                              // V0.16：契約從頭來（愛人下一個 tick 重新抽、發數歸零、技能重新鎖上），身上的火熄滅
     this.clearSkin(p);                                   // V0.17：皮沒了
+    this.serpentClear(p);                                // V0.19
     p.seq = null; p.nl = null; p.gd = 0; p.gdb = 0; p.gdx = 0; p.ob = 0; p.pv = 0;        // V0.9.5：層數從頭來（equip 之後由 brandSpawn 給出生的那幾層）
     if (p.bf) { p.bf.n = 0; p.bf.acc = 0; p.bf.stage = 0; p.bf.force = 0; p.bf.keep = 0; p.bf.last = this.time; p.bf.dec = p.bf.rg = p.bf.dr = 0; }   // 被動的層數與飢餓計時從頭開始
     p.chainStep = -1; p.bloom = 0;
@@ -913,6 +920,7 @@ class Room {
       this.updateKisses(now); this.updatePits(now);        // V0.12：飛行中的飛吻、場上的深淵
       this.updateBolts(now); this.updatePours(now); this.updateTrails(now);      // V0.16：飛行中的魔彈、傾洩魔彈、第七發魔彈留下的火
       this.tickDecoys(now);                                // V0.17
+      this.updateTails(now);                               // V0.19：巨尾砸下
       this.updateItems(now);
     }
     this.updateMatch(now);
@@ -1025,6 +1033,8 @@ class Room {
     if (p.ride) { this.tickRide(p, now); if (!p.alive) return; }
     // --- V0.16（魔彈射手）：契約、瞄準與法陣、凝聚中的技能；身上燒著魔彈的火（任何角色）---
     if (p.chr.pact || p.mz || p.mc || p.md || p.hxf) { this.tickHex(p, now, stunned); if (!p.alive) return; }
+    // --- V0.19（環繞世界之蛇）：鱗片長回來 ---
+    if (p.chr.scales) this.tickScales(p, now);
 
     // --- 被壓制：位置由施放者決定，什麼都不能做 ---
     if (p.grabbedBy) {
@@ -1046,7 +1056,9 @@ class Room {
     // --- 擊退位移（不靠輸入，每個 tick 都算）。牆壁擋得住，不會被打進牆裡 ---
     if (p.kvx !== 0 || p.kvy !== 0) {
       const o = p.eq.phase ? map.movePhase(p.x, p.y, p.kvx * DT, p.kvy * DT, CFG.PLAYER_R) : map.moveCircle(p.x, p.y, p.kvx * DT, p.kvy * DT, CFG.PLAYER_R);   // 穿牆的角色（V0.9.1）擊退也穿牆
+      const x0 = p.x, y0 = p.y;
       p.x = o.x; p.y = o.y;
+      if (p.slam) { this.checkSlam(p, x0, y0, p.kvx, p.kvy, now); if (!p.alive) return; }      // V0.19：被踹到牆上
       const k = Math.exp(-CFG.KNOCKBACK_DECAY * DT);
       p.kvx *= k; p.kvy *= k;
       if (p.kvx * p.kvx + p.kvy * p.kvy < 16) { p.kvx = 0; p.kvy = 0; }
@@ -1080,6 +1092,7 @@ class Room {
               kind: 'melee', w: s.w, dir, kb: sw.knockback * (s.st.kb || 1), stun: sw.stun + (s.st.stun || 0),
               x: q.x, y: q.y, fin: !!s.st.fin, chase: s
             });
+            if (sw.wallSlam && q.alive && this.lastDealt > 0) q.slam = { o: p.id, osid: p.sid, w: s.w, k: sw.wallSlam, until: now + 0.7 };      // V0.19：踹飛的途中撞到牆再加傷害（checkSlam）
             if (ek && q.hp + q.armor < before) this.empowerHit(p, q, ek, now);    // 真的打到了（沒被無敵或盾完全擋掉）
           }, sw.damage * (s.st.dmg || 1) + (ek ? ek.damageAdd : 0));
         }
@@ -1126,6 +1139,7 @@ class Room {
 
     // --- 攻擊 ---
     if (p.od) this.tryBash(p, now);                     // 超速進擊中：攻擊鍵改成盾擊
+    else if (w.tail) this.tailSwing(p, w, now, (bits & IN.FIRE) !== 0 || (p.firePressT >= 0 && now - p.firePressT <= FIRE_BUFFER));      // V0.19：巨尾
     else if (w.circle) this.hexEnter(p, now);           // V0.16：魔彈——左鍵是進入瞄準，在目標處畫法陣才會射出去（hexInput、tickHex）
     else if (w.type === 'gun') {
       const pressed = p.firePressT >= 0 && now - p.firePressT <= FIRE_BUFFER;       // 按下的瞬間有記下來：只點一下也一定算數
@@ -3548,6 +3562,7 @@ class Room {
     if (v.chr.pierce && v.chr.pierce.noStun && !o.force) stun = 0;         // 被動「狼之時刻」（V0.9.2）：自己不會被暈眩
     if (aloft || v.vow) { kb = 0; stun = 0; }                  // 「誓約」生效中（V0.10.1）：不會被擊退、暈眩
     let dmg = Math.max(0, Math.round(amount * mult));
+    if (dmg > 0) v.hurtT = now;                                // V0.19：鱗片要多久沒受傷才長回來
     if (v.bo && this.boss) dmg = this.boss.capHit(v, dmg);     // V0.10：Boss 一次最多受到多少（擋掉「生命上限的幾 %」這一類的招式）
     // 護甲：先吸收一部分傷害，吸完為止。V0.8.1：硬血甲冑（特殊護甲條 v.hb）比一般護甲先吸收；
     // 吸收的比例 × 被動的 absorbMult（杯中滿溢的「護甲的效果 +50%」，最多 90%），兩條加起來一次最多吸收這個比例
@@ -3787,7 +3802,7 @@ class Room {
     if (!winner && !this.coop) winner = rank.length && rank[0].kills > 0 ? rank[0] : null;   // 沒有人拿到任何擊殺就沒有贏家（喪屍模式沒有贏家）
     m.state = STATE.ENDED; m.nextAt = now + this.intermission;
     this.bullets.length = 0; this.grenades.length = 0;
-    this.hexSweep();                                     // V0.16
+    this.hexSweep(); this.serpentSweep();                // V0.16、V0.19
     for (const p of this.players.values()) {
       this.releaseAll(p);
       p.swing = null; p.sk = 0; p.air = null; p.focus = null; p.bn = null; p.hw = null; p.kvx = 0; p.kvy = 0; p.moving = false; p.sprinting = false;
@@ -3827,6 +3842,7 @@ class Room {
     this.zones.length = 0; for (const g of this.links.slice()) this.endLink(g);
     this.globs.length = 0; this.mists.length = 0;
     this.brandClear();                        // 釘雨、衝擊波、釘子追擊（V0.9.5）
+    this.serpentSweep();                      // 還沒砸下來的巨尾（V0.19）
     this.hexSweep();                          // 魔彈、傾洩魔彈、彈道上的火（V0.16）
     if (this.horde) this.horde.reset();       // 場上的喪屍清掉（V0.9）
     if (this.boss) this.boss.reset();         // Boss 和小怪（V0.10）
@@ -3924,6 +3940,7 @@ class Room {
         if (e[2] === 0 || e[2] === 5 || e[2] === 7) return false;
         { const wq = this.byId.get(e[1]); if (e[2] === 2 && (!wq || !this.ally(p, wq))) return false; }
         return this.near(p, e[3], e[4], R);
+      case 'wt': return e[1] === p.id || this.near(p, e[4], e[5], R + 160);      // V0.19：巨尾——以落點為準
       case 'mi': return this.near(p, e[2], e[3], R) || this.near(p, e[4], e[5], R);
       case 'fl': return e[1] === p.id;                    // 閃光只通知本人
       case 'fy': {                                        // 角色的飛行：飛不起來（階段 0）只通知本人，起飛和落地附近的人都看得到
@@ -4101,6 +4118,7 @@ class Room {
           cb: p.combo
         }
       };
+      if (p.chr.scales) msg.me.arm = [this.scaleBase(p), this.scaleCap(p)];      // V0.19：鱗片長得回來的上限、撿護甲片最多到多少
       // 角色被動（血之歡喜）：bl 層數、bh 已經幾秒沒造成傷害、mh 現在的生命上限（增益、減益會改它）
       if (p.bf) { msg.me.bl = p.bf.n; msg.me.bh = r1(Math.max(0, now - p.bf.last)); msg.me.mh = p.maxHp; }
       // 強化武器、飢餓狂暴（V0.7.1）：em / fz 還剩幾秒、emu / fzu 是哪一個技能（uid）。換了武器那一格不在畫面上，計時照樣送
@@ -4292,6 +4310,8 @@ class Room {
       case 'lure': this.debugLure(p, d); break;
       // ---- V0.17（皮行者）：skin / flee，說明在 server/skinwalker.js 的 debugSkin ----
       case 'skin': case 'flee': this.debugSkin(p, d); break;
+      // ---- V0.19（環繞世界之蛇）：tail / hurt，說明在 server/serpent.js 的 debugSerpent ----
+      case 'tail': case 'hurt': this.debugSerpent(p, d); break;
       // ---- V0.16（魔彈射手）：pact / hexfire / hexload，說明在 server/marksman.js 的 debugHex ----
       case 'pact': case 'hexfire': case 'hexload': this.debugHex(p, d); break;
       case 'armor': if (Number.isFinite(d.v)) p.armor = d.v; break;
@@ -4335,7 +4355,7 @@ class Room {
         this.brandClear(p); this.brandSpawn(p);           // V0.9.5：自己放的釘雨、衝擊波、釘子收掉；兩個被動回到剛出生的層數
         this.clearRider(p);                               // V0.11：下馬、連斬、破防
         this.lureReset(p);                                // V0.12：自己的飛吻、深淵、香霧收掉；階段回到剛出生、身上的魅惑等狀態清掉
-        this.hexClear(p, true); this.hexSweep(p); this.clearSkin(p);         // V0.17；V0.16：自己的魔彈、傾洩魔彈、彈道上的火收掉；契約重新抽、身上的火熄滅
+        this.hexClear(p, true); this.hexSweep(p); this.clearSkin(p); this.serpentClear(p); this.serpentSweep(p);         // V0.17；V0.16：自己的魔彈、傾洩魔彈、彈道上的火收掉；契約重新抽、身上的火熄滅
         if (this.brood) for (const z of this.brood.pool) if (z.alive && z.mo === p.id) this.brood.crumble(z, 0);
         if (p.gi) { p.gi = 0; this.syncSkills(p); }
         p.sh = p.chr.shade && p.alive ? this.newShade(p) : null;
@@ -4350,7 +4370,7 @@ class Room {
         p.reloadEnd = 0; p.invulnUntil = 0; p.kvx = 0; p.kvy = 0; p.st = p.eq.stMax; p.ex = 0;
         p.firePressT = -1; p.swapUntil = 0; p.lockUntil = 0; p.flinchUntil = 0; p.flashUntil = 0; p.grabImmuneUntil = 0;
         p.kPressT = [-1, -1, -1]; p.thrPressT = -1; p.thrNext = 0; p.chainStep = -1; p.bloom = 0;
-        p.combo = 0; p.comboShot = 0; p.armor = p.eq.armor; p.hFrom = this.tick;
+        p.combo = 0; p.comboShot = 0; p.armor = this.scaleBase(p); p.hFrom = this.tick;
         for (let i = 0; i < WEAPONS.length; i++) {
           if (p.ammo[i]) { p.ammo[i].mag = WEAPONS[i].mag; p.ammo[i].res = this.resCap(p, i); }
           p.nextFire[i] = 0;
@@ -4490,7 +4510,9 @@ class Room {
       // V0.16（魔彈射手）：mz、mc、md、pt、hxf、reload、bolts、pours、trails
       ...this.debugHexState(p),
       // V0.17（皮行者）：skin、wr、don、top、flee、decoys
-      ...this.debugSkinState(p)
+      ...this.debugSkinState(p),
+      // V0.19（環繞世界之蛇）：scales、slam、point、tails
+      ...this.debugSerpentState(p)
     };
   }
 }
@@ -4505,6 +4527,8 @@ Rider.install(Room, { EPS, r1, r2, uidOf, skillW, charW });
 Lure.install(Room, { EPS, r1, r2, uidOf, cdKey, skillW });
 // V0.17：把 server/skinwalker.js 的函式加到 Room.prototype 上（皮行者這一類角色的剝皮、偽裝、學舌、撕皮）
 Skin.install(Room, { EPS, r1, r2, uidOf, cdKey });
+// V0.19：把 server/serpent.js 的函式加到 Room.prototype 上（環繞世界之蛇這一類角色的踹到牆、巨尾、鱗片）
+Serpent.install(Room, { EPS, r1, r2, nextAttackAt });
 // V0.16：把 server/marksman.js 的函式加到 Room.prototype 上（魔彈射手這一類角色的瞄準、契約、三種技能）
 Hex.install(Room, { EPS, r1, r2, uidOf, cdKey, skillW, normAngle, angDiff });
 

@@ -58,7 +58,8 @@
   // 食腐者之王（64×64、漂浮）：抬 PA.Carrion.LIFT
   // 君王（V0.9.4，head 'regal'）的圖也是 48×48：抬 14
   // 半人馬重甲騎士（V0.9.5，俯視的 48×48）：身體和巨錘往四周伸出去 20 個像素左右，抬 12
-  function liftOf(e) { var c = charOf(e), sz = sizeOf(e); if (c.look.knight) return 12; if (c.look.head === 'marksman' && PA.DevilShot) return PA.DevilShot.lift(); if (c.look.head === 'skinwalker' && PA.Guise) return PA.Guise.lift();      /* 皮行者（V0.17） */      /* 魔彈射手（V0.16） */ if (c.look.head === 'succubus' && c.look.tall && PA.Allure) return PA.Allure.lift(e);      /* 魅魔（V0.12）：第二型態離地漂浮，血條再抬高一點 */ if (c.look.tall) return c.look.head === 'veil' && PA.Carrion ? PA.Carrion.LIFT : (c.look.head === 'headless' && PA.Rider ? (PA.CHARACTERS.mountedOfBits(e.ps || 0) ? PA.Rider.LIFT_RIDE : PA.Rider.LIFT) : (PA.Tall ? PA.Tall.LIFT : 8));      /* 無頭騎士（V0.11）：騎在馬上時再抬高一點 */ if (c.look.head === 'regal') return 14; return (sz <= 1 ? 0 : (sz < 1.45 ? 4 : 8)) + (c.look.float ? 3 : 0); }
+  function liftOf(e) { var c = charOf(e), sz = sizeOf(e); if (c.look.knight) return 12; if (c.look.head === 'marksman' && PA.DevilShot) return PA.DevilShot.lift(); if (c.look.head === 'serpent' && PA.Leviathan) return PA.Leviathan.lift();      /* 環繞世界之蛇（V0.19） */
+    if (c.look.head === 'skinwalker' && PA.Guise) return PA.Guise.lift();      /* 皮行者（V0.17） */      /* 魔彈射手（V0.16） */ if (c.look.head === 'succubus' && c.look.tall && PA.Allure) return PA.Allure.lift(e);      /* 魅魔（V0.12）：第二型態離地漂浮，血條再抬高一點 */ if (c.look.tall) return c.look.head === 'veil' && PA.Carrion ? PA.Carrion.LIFT : (c.look.head === 'headless' && PA.Rider ? (PA.CHARACTERS.mountedOfBits(e.ps || 0) ? PA.Rider.LIFT_RIDE : PA.Rider.LIFT) : (PA.Tall ? PA.Tall.LIFT : 8));      /* 無頭騎士（V0.11）：騎在馬上時再抬高一點 */ if (c.look.head === 'regal') return 14; return (sz <= 1 ? 0 : (sz < 1.45 ? 4 : 8)) + (c.look.float ? 3 : 0); }
   /*
    * 高個子角色（V0.9.2）現在是哪一個姿勢（public/js/tall.js 的 POSE）：出拳、踢腿、衝刺、吼這些動作直接畫在角色圖裡。
    *   暗黑強襲：每打一下換一個出拳的姿勢，最後一下是踢；衝刺：整個人往前撲；剛放恐嚇：仰頭吼；
@@ -71,6 +72,7 @@
     if (charOf(e).look.head === 'succubus' && PA.Allure) { var lp0 = PA.Allure.pose(e, v, now, fl, charOf(e)); if (lp0 >= 0) return lp0; }      // 魅魔（V0.12）：姿勢表在 public/js/lilim.js（還沒有那個檔就照下面一般高個子的）
     if (charOf(e).look.head === 'marksman' && PA.DevilShot) { var mp0 = PA.DevilShot.pose(e, v, now, fl, charOf(e), S.char(((e.cid || e.id) - 1) % 16, e.ch)); if (mp0 >= 0) return mp0; }      // 魔彈射手（V0.16）：姿勢表在 public/js/marksman.js
     if (charOf(e).look.head === 'skinwalker' && PA.Guise) { var gp0 = PA.Guise.pose(e, v, now, fl, charOf(e)); if (gp0 >= 0) return gp0; }      // 皮行者（V0.17）：姿勢表在 public/js/skinwalker.js
+    if (charOf(e).look.head === 'serpent' && PA.Leviathan) { var vp1 = PA.Leviathan.pose(e, v, now); if (vp1 >= 0) return vp1; }      // 環繞世界之蛇（V0.19）：姿勢表在 public/js/serpent.js
     var TP = PA.Tall.POSE, sw = W[v.swingW], st = now - v.swingT, step, pt;
     if (e.act === ACT.ASSAULT) {
       pt = now - v.punchT;
@@ -858,10 +860,10 @@
     }
     if (fl & FL.DASH) {
       pose = 2 + (Math.floor(now * 30) & 3);
-      if (now - v.ghostT > (ch.rider || ch.skinwalker ? 0.07 : 0.03)) {                                                          // 殘影（騎馬衝撞的圖很大，殘影少留幾張、才不會把路上的人蓋住）
+      if (now - v.ghostT > (ch.rider || ch.skinwalker || ch.serpent ? 0.07 : 0.03)) {                                                          // 殘影（騎馬衝撞的圖很大，殘影少留幾張、才不會把路上的人蓋住）
         v.ghostT = now;
         if (ch.lazy) FX.ghost(ch.frame(dir, PA.Carrion.POSE.MOVE).img, 0, 0, x, y, cell, ch.ax, ch.ay, 0.3);
-        else if (tall) FX.ghost(ch.dark || ch.white, (ch.rider ? PA.Rider.POSE.CHARGE : (ch.skinwalker ? PA.Skinwalker.POSE.RUN : PA.Tall.POSE.DASH)) * cell, dir * cell, x, y, cell, ch.ax, ch.ay, ch.rider ? 0.18 : 0.3); else FX.ghost(ch.white, pose * 16, dir * 16, x, y);      // 無頭騎士（V0.11）：殘影是騎馬衝撞的那一格
+        else if (tall) FX.ghost(ch.dark || ch.white, (ch.rider ? PA.Rider.POSE.CHARGE : (ch.skinwalker ? PA.Skinwalker.POSE.RUN : (ch.serpent ? PA.Serpent.POSE.WALK + 2 : PA.Tall.POSE.DASH))) * cell, dir * cell, x, y, cell, ch.ax, ch.ay, ch.rider ? 0.18 : 0.3); else FX.ghost(ch.white, pose * 16, dir * 16, x, y);      // 無頭騎士（V0.11）：殘影是騎馬衝撞的那一格
       }
     }
 
@@ -972,6 +974,7 @@
       g.fillStyle = 'rgba(10,8,16,0.45)'; g.fillRect(x - shw, y + 5, shw * 2 + 1, 2);
     } else if (alH > 0) { g.fillStyle = 'rgba(10,8,16,0.4)'; g.fillRect(x - 7, y + 7, 15, 3); g.fillRect(x - 5, y + 10, 11, 1); }      // 升空（V0.9.4）：影子留在地上、小一點
     else if (ch.rider && PA.CHARACTERS.mountedOfBits(e.ps || 0)) { g.fillStyle = 'rgba(10,8,16,0.4)'; FX.pdisc(g, x + Math.round(Math.cos(e.aim) * 7) + 1, y + Math.round(Math.sin(e.aim) * 7) + 3, 8); FX.pdisc(g, x - Math.round(Math.cos(e.aim) * 8) + 1, y - Math.round(Math.sin(e.aim) * 8) + 3, 9); }      // 騎在馬上（V0.11）：影子在整匹馬底下
+    else if (ch.serpent) { /* 環繞世界之蛇（V0.19）：影子是一條盤起來的巨蛇，在地面層就畫好了（leviathan.js） */ }
     else if (ch.knight) { g.fillStyle = 'rgba(10,8,16,0.4)'; FX.pdisc(g, x - Math.round(Math.cos(e.aim) * 6) + 1, y - Math.round(Math.sin(e.aim) * 6) + 2, 10); }      // 俯視的半人馬（V0.9.5）：影子在整個身體底下
     else if (ch.lazy) { g.fillStyle = 'rgba(10,8,16,0.2)'; g.fillRect(x - 13, y + 8, 27, 11); g.fillRect(x - 16, y + 10, 33, 7); g.fillRect(x - 9, y + 19, 19, 2); }      // 食腐者之王（64×64、漂浮）：影子大而淡
     else if (tall && flo > 0) { g.fillStyle = 'rgba(10,8,16,0.2)'; g.fillRect(x - 9, y + 7, 19, 7); g.fillRect(x - 11, y + 8, 23, 5); g.fillRect(x - 6, y + 14, 13, 1); }      // 高個子又漂浮：影子離身體遠一點、淡一點
@@ -1499,6 +1502,7 @@
       if (PA.WildHunt) PA.WildHunt.drawGround(g, cam, now);            // 馬蹄印、荊棘形的斬痕（V0.11）
       if (PA.DevilShot) PA.DevilShot.drawGround(g, cam, now, st.ents);      // 射擊法陣和路徑、傾洩魔彈的影子、燒焦的彈道（V0.16）
       if (PA.Guise) PA.Guise.drawGround(g, cam, now);                  // 四足奔行的抓痕、丟在地上的皮、學舌的腳印（V0.17）
+      if (PA.Leviathan) PA.Leviathan.drawGround(g, cam, now, st.ents, st.vis);      // 盤蛇影子、巨尾的影子和地裂（V0.19）
       if (PA.Allure) PA.Allure.drawGround(g, cam, now, st.ents);       // 深淵、香霧、地面的龜裂、落點的預警（V0.12）
 
       // 補給箱
@@ -1526,6 +1530,7 @@
       drawMonarchGround(st);                               // 血宴君王這一類（V0.9.4）：血跡、蓄力的預警、噴出來的血流、升空的範圍、血繭底下的法陣
       drawCharAim(st);
       drawHurlAim(st);
+      if (PA.Leviathan && st.tailAim) PA.Leviathan.drawAim(g, st.tailAim, st.aimPt, now);      // 巨尾的範圍圈（V0.19，只有自己看得到）
 
       // 屍體（被打飛一小段後停下，幾秒後淡出）
       var cn = st.corpseN === undefined ? st.corpses.length : st.corpseN;
@@ -1535,6 +1540,7 @@
         g.globalAlpha = age > 6 ? Math.max(0, 1 - (age - 6) / 2) : 1;
         var cimg = S.corpse(c.color, c.ch);
         if (PA.Guise && PA.CHARACTERS.at(c.ch || 0).look.head === 'skinwalker' && PA.Guise.corpse(g, c, now, S.char(c.color, c.ch))) continue;      // 皮行者（V0.17）：逐格倒下
+        if (PA.Leviathan && PA.CHARACTERS.at(c.ch || 0).look.head === 'serpent' && PA.Leviathan.corpse(g, c, now, S.char(c.color, c.ch))) continue;      // 環繞世界之蛇（V0.19）：逐格倒下
         if (PA.DevilShot && PA.CHARACTERS.at(c.ch || 0).look.head === 'marksman' && PA.DevilShot.corpse(g, c, now, S.char(c.color, c.ch))) continue;      // 魔彈射手（V0.16）：逐格倒下
         if (PA.Requiem && PA.Requiem.corpse(g, c, now, PA.CHARACTERS.at(c.ch || 0).look.souls ? S.char(c.color, c.ch) : null, cimg)) continue;      // 食腐者之王塌落的長袍、被即死年化成灰的人
         g.save(); g.translate(Math.round(c.x + Math.cos(c.ang) * slide), Math.round(c.y + Math.sin(c.ang) * slide)); g.rotate(c.ang);
@@ -1564,6 +1570,7 @@
       if (PA.WildHunt) PA.WildHunt.drawTop(g, cam, now);               // 刀光、速度線、幽藍的火星（V0.11）
       if (PA.DevilShot) PA.DevilShot.drawTop(g, cam, now, st.ents);    // 魔彈、光束、空中的立體法陣（V0.16）
       if (PA.Guise) PA.Guise.drawTop(g, cam, now, st.ents);            // 爪痕、飛散和收攏的皮、撕皮的一圈（V0.17）
+      if (PA.Leviathan) PA.Leviathan.drawTop(g, cam, now);             // 巨尾、水花、鱗片碎片（V0.19）
       if (PA.Allure) PA.Allure.drawTop(g, cam, now, st.ents);          // 飛吻、鞭痕、愛心與黑羽、影手、光束（V0.12）
       if (MAP.theme === 'pass' && PA.Story) PA.Story.over(g, cam, View.w, View.h, now);        // 關隘（V0.13）：屋頂、煙、霧、光、飄雪
       if (st.fogs && st.fogs.length) FX.drawFog(g, cam, st.fogs, st.fogNow);       // 死亡黑霧：蓋在人身上（半透明），血條和名字還看得到

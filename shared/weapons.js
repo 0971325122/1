@@ -51,6 +51,9 @@
  *   63    魔彈：角色「魔彈射手」的專屬武器（charOnly；V0.16）——左鍵進入瞄準、在目標處畫法陣射出去（circle）
  *   64    魔彈之火（V0.16，被動 pierce 的 burn*）、65 反噬的魔彈（V0.16，被動 pact：第七發射死自己）——只當作事件代號
  *   66    骨爪：角色「皮行者」的專屬近戰武器（charOnly；V0.17）——從過長的手臂末端長出來的骨頭，動作畫在角色圖裡（body）
+ *   67    踹：角色「環繞世界之蛇」的專屬近戰武器（charOnly；V0.19）——把人踹到牆上再加傷害和暈眩（wallSlam）
+ *   68    巨尾：同一個角色的第二把（V0.19）——準心的位置出現影子和地裂，巨大的蛇尾破土、揚起、砸下（tail），不看牆
+ * （V0.19 的程式一律用欄位找：武器的 wallSlam、tail）
  * （V0.16 的程式一律用 id 找：weaponConfig.index.magicbullet、hexfireW、recoilW）
  * （V0.12 的程式也一律用 id 找：weaponConfig.index.tailwhip / gluttony；合併時代號往後挪不用改別的地方）
  * 技能代號的 ofKind（V0.8.1）：這個代號固定是哪一種角色技能（擊殺訊息、特效照它找技能，不看格子）
@@ -461,6 +464,30 @@
       knockback: 60, stun: 0, moveMult: 1.0, swingMoveMult: 0.9,
       arcColor: '#e8dcc0', arcColor2: '#c8433a',
       chain: [{}, {}, { lunge: 8, kb: 2, arc: 80, fin: true }]
+    },
+    // ------------------------------------------------------------ 67：踹（V0.19）——角色「環繞世界之蛇」的專屬武器（按 1）。
+    // 使用者指定：傷害 40、0.5 秒一下、距離 30 px、擊退極強、踹到牆上再加 20 傷害並暈眩 0.5 秒。角度、擊退的數字是製作端定的。
+    {
+      id: 'stomp', name: '踹', type: 'melee', key: 0, charOnly: 'serpent', body: true, trait: '環繞世界之蛇專屬・擊退極強・踹到牆上再加傷害和暈眩',
+      damage: 40, range: 30, arc: 80, cooldown: 0.5, windup: 0.12, active: 0.08,
+      knockback: 1000, stun: 0, moveMult: 1.0, swingMoveMult: 0.8,
+      arcColor: '#5fe0c8',
+      wallSlam: { damage: 20, stun: 0.5 },
+      chain: [{ kick: true }, { kick: true }]
+    },
+    // ------------------------------------------------------------ 68：巨尾（V0.19）——環繞世界之蛇的第二把（按 2）。伺服器邏輯在 server/serpent.js。
+    // 使用者指定：1.6 秒一下、落點 40 ~ 320 px、0.5 秒後破土、半徑 100 px、中心一半範圍 200 傷害暈眩 1 秒、外圈 100 傷害並擊飛、裂痕留 4 秒、揮尾時可以移動。
+    // rise 揚起、fall 砸下的時間、外圈擊飛的力道（knockback）和離地的時間（launch）、point 抬手的時間是製作端定的。
+    {
+      id: 'worldtail', name: '巨尾', type: 'melee', key: 0, charOnly: 'serpent', body: true, trait: '環繞世界之蛇專屬・從地底破土而出的蛇尾・無視牆壁',
+      damage: 200, range: 320, arc: 360, cooldown: 1.6, windup: 0, active: 0, crit: 0,
+      knockback: 420, stun: 0, moveMult: 1.0, swingMoveMult: 1,      // 暈眩、擊飛都在下面的 tail（這裡的 stun 是一般揮擊用的，巨尾沒有）
+      arcColor: '#2aa79b',
+      tail: {
+        min: 40, max: 320, radius: 100, inner: 0.5, damage: 200, outer: 100, stun: 1, knockback: 420, launch: 0.45,
+        delay: 0.5, rise: 0.42, fall: 0.18, point: 0.45, crack: 4,
+        viewZoom: 1.3, look: 0.85              // 拿著的時候視野放大幾倍、鏡頭往準心靠多少（最遠的落點要指得到、看得到尾巴揚起來）
+      }
     }
   ];
   var WIDX = {};
@@ -646,6 +673,8 @@
     HEXDOOM: 45,       // 第七發掉頭飛回來，等著被射死
     // ---- V0.17（皮行者）----
     DON: 46,           // 正在把皮穿上（可以慢慢走，不能攻擊）
+    // ---- V0.19（環繞世界之蛇）----
+    POINT: 47,         // 揮動巨尾：抬手往下一指（照常走動，只影響畫面）
     BAT: 14,           // 角色的飛行（紅翼蝠王）：飛行途中位置由伺服器決定，打不到也抓不到
     AIR: 4,            // 全員——處刑！的滯空
     DRAGON: 5,         // 炎龍貫拳衝出去

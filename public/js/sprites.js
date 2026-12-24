@@ -914,7 +914,8 @@
     var li = look.head === 'succubus' && !!PA.Lilim;      // 魅魔（V0.12，public/js/lilim.js）：同一張圖集裡有兩個型態的姿勢；黑影的邊是粉紅的
     var mm = look.head === 'marksman' && !!PA.Marksman;   // 魔彈射手（V0.16，public/js/marksman.js）：黑影的邊是藍的
     var sw = look.head === 'skinwalker' && !!PA.Skinwalker;      // 皮行者（V0.17，public/js/skinwalker.js）：黑影的邊是乾掉的血
-    var T = (hl ? PA.Rider : (li ? PA.Lilim : (mm ? PA.Marksman : (sw ? PA.Skinwalker : PA.Tall)))).build(look), n = T.cell, total = T.w * T.h, i, x, y, k;
+    var sp = look.head === 'serpent' && !!PA.Serpent;     // 環繞世界之蛇（V0.19，public/js/serpent.js）：黑影的邊是青綠的
+    var T = (hl ? PA.Rider : (li ? PA.Lilim : (mm ? PA.Marksman : (sw ? PA.Skinwalker : (sp ? PA.Serpent : PA.Tall))))).build(look), n = T.cell, total = T.w * T.h, i, x, y, k;
     var sheet = mk(T.w, T.h), g = ctxOf(sheet), img = g.createImageData(T.w, T.h), d = img.data;
     var white = mk(T.w, T.h), gw = ctxOf(white), wimg = gw.createImageData(T.w, T.h), wd = wimg.data;
     var dark = mk(T.w, T.h), gd = ctxOf(dark), dimg = gd.createImageData(T.w, T.h), dd = dimg.data;
@@ -928,10 +929,11 @@
       else if (hl) { dd[k] = edge ? 95 : 10; dd[k + 1] = edge ? 180 : 16; dd[k + 2] = edge ? 255 : 36; dd[k + 3] = 255; }
       else if (li) { dd[k] = edge ? 255 : 26; dd[k + 1] = edge ? 111 : 10; dd[k + 2] = edge ? 181 : 30; dd[k + 3] = 255; }
       else if (sw) { dd[k] = edge ? 154 : 24; dd[k + 1] = edge ? 58 : 12; dd[k + 2] = edge ? 50 : 12; dd[k + 3] = 255; }
+      else if (sp) { dd[k] = edge ? 87 : 8; dd[k + 1] = edge ? 216 : 16; dd[k + 2] = edge ? 192 : 36; dd[k + 3] = 255; }
       else { dd[k] = edge ? 138 : 14; dd[k + 1] = edge ? 92 : 10; dd[k + 2] = edge ? 200 : 24; dd[k + 3] = 255; }
     }
     g.putImageData(img, 0, 0); gw.putImageData(wimg, 0, 0); gd.putImageData(dimg, 0, 0);
-    return { sheet: sheet, white: white, dark: dark, cell: n, tall: true, ax: T.ax, ay: T.ay, up: T.up || 0, ring: T.ring || 15, cig: T.cig, head: T.head, poses: T.poses, info: T.info || null, rider: hl, lilim: li, marksman: mm, skinwalker: sw, float: T.float || 0 };      // lilim（V0.12）：info[方向][姿勢] = 頭、眼睛、手、尾巴尖、翼尖的位置；float = 第二型態離地漂浮抬高幾個像素
+    return { sheet: sheet, white: white, dark: dark, cell: n, tall: true, ax: T.ax, ay: T.ay, up: T.up || 0, ring: T.ring || 15, cig: T.cig, head: T.head, poses: T.poses, info: T.info || null, rider: hl, lilim: li, marksman: mm, skinwalker: sw, serpent: sp, float: T.float || 0 };      // lilim（V0.12）：info[方向][姿勢] = 頭、眼睛、手、尾巴尖、翼尖的位置；float = 第二型態離地漂浮抬高幾個像素
   }
 
   /*
@@ -1012,6 +1014,16 @@
     r(12, 1, 4, 1, flesh); r(12, 12, 4, 1, fleshD); r(16, 1, 3, 1, bone); r(16, 12, 3, 1, bone); r(17, 3, 2, 1, bone); r(17, 10, 2, 1, bone);      // 手臂、骨爪
     r(13, 4, 5, 6, hair); r(15, 5, 3, 4, skin); r(15, 8, 3, 1, skinD);                                          // 頭髮、臉皮
     r(17, 5, 1, 1, dead ? PAL.outline : (look.glow || '#ffd9a0')); r(17, 8, 1, 1, dead ? PAL.outline : (look.glow || '#ffd9a0'));
+  }
+
+  // 環繞世界之蛇（V0.19）倒在地上的樣子（被壓制時用；死掉的樣子是 serpent.js 的倒下動畫，由 leviathan.js 畫，這張只是後備）：攤開的披風、長靴，深藍長髮散在旁邊、髮尾青綠
+  function drawSerpentDown(r, look, dead) {
+    var coat = look.coat || '#1c2f66', coatD = css(shade(coat, 0.62)), trim = look.trim || '#3fb8a8', hair = look.hair || '#23427e', tip = look.lining || '#37c2ad', skin = look.skin || '#f0d9cc', boots = look.boots || '#16203f';
+    r(3, 1, 11, 12, PAL.outline); r(0, 3, 5, 8, PAL.outline); r(12, 2, 8, 10, PAL.outline);
+    r(1, 4, 5, 2, boots); r(1, 8, 5, 2, boots); r(4, 4, 1, 2, trim); r(4, 8, 1, 2, trim);
+    r(5, 2, 8, 10, coat); r(5, 8, 8, 4, coatD); r(4, 3, 1, 8, trim); r(5, 2, 8, 1, trim); r(5, 11, 8, 1, trim); r(8, 4, 1, 6, coatD);
+    r(12, 3, 6, 8, hair); r(9, 1, 5, 2, hair); r(9, 11, 5, 2, hair); r(7, 1, 2, 1, tip); r(7, 12, 2, 1, tip); r(9, 2, 1, 1, tip); r(9, 11, 1, 1, tip);
+    r(15, 5, 3, 4, skin); r(15, 5, 1, 1, trim); r(15, 8, 1, 1, trim); r(17, 5, 1, 1, dead ? PAL.outline : (look.glow || '#c8f26a')); r(17, 8, 1, 1, dead ? PAL.outline : (look.glow || '#c8f26a'));
   }
 
   // 魅魔（V0.12）倒在地上的樣子（屍體和被壓制共用，頭朝右；兩個型態共用）：攤開的一對蝙蝠翼、黑色皮革束身衣、露出來的肩膀、過膝長靴，
@@ -1132,6 +1144,7 @@
     if (look && look.tall && look.head === 'succubus') { drawLilimDown(r, look, true); r(9, 7, 2, 2, PAL.blood[1]); r(7, 9, 2, 1, PAL.blood[2]); return c; }      // 魅魔（V0.12）
     if (look && look.tall && look.head === 'marksman') { drawMarksmanDown(r, look, true); return c; }      // 魔彈射手（V0.16）
     if (look && look.tall && look.head === 'skinwalker') { drawSkinwalkerDown(r, look, true); return c; }      // 皮行者（V0.17）
+    if (look && look.tall && look.head === 'serpent') { drawSerpentDown(r, look, true); return c; }
     if (look && look.tall) { r(8, 5, 5, 5, PAL.blood[3]); r(6, 6, 9, 3, PAL.blood[1]); drawWolfDown(r, look, lc, true); r(10, 8, 2, 1, PAL.blood[1]); return c; }   // 高個子角色（V0.9.2）
     r(1, 3, 18, 8, PAL.outline); r(3, 1, 12, 12, PAL.outline); r(14, 2, 6, 10, PAL.outline);
     var b0 = (look && look.coat) || col[0], b1 = (look && look.coat) ? css(shade(look.coat, 0.55)) : col[1];
@@ -1193,6 +1206,7 @@
     if (look && look.tall && look.head === 'succubus') { drawLilimDown(r, look, false); return c; }      // 魅魔（V0.12）
     if (look && look.tall && look.head === 'marksman') { drawMarksmanDown(r, look, false); return c; }      // 魔彈射手（V0.16）
     if (look && look.tall && look.head === 'skinwalker') { drawSkinwalkerDown(r, look, false); return c; }      // 皮行者（V0.17）
+    if (look && look.tall && look.head === 'serpent') { drawSerpentDown(r, look, false); return c; }
     if (look && look.tall) { drawWolfDown(r, look, lc, false); return c; }      // 高個子角色（V0.9.2）
     r(1, 3, 18, 8, PAL.outline); r(3, 2, 12, 10, PAL.outline); r(12, 1, 8, 12, PAL.outline);
     var b0 = (look && look.coat) || col[0], b1 = (look && look.coat) ? css(shade(look.coat, 0.55)) : col[1];
@@ -1374,6 +1388,9 @@
     if (WIX.magicbullet >= 0) list[WIX.magicbullet] = { img: pix(['.oooooooo...', 'oAaaqqqqWoo.', 'oDAaaqqWWWwo', 'oAaaqqqqWoo.', '.oooooooo...'], { o: '#14121c', D: '#0c1534', A: '#1b3a96', a: '#3f6bff', q: '#94b8ff', W: '#f2f7ff', w: '#ffffff' }), px: 2, py: 2, hold: 3, len: 11 };
     // 骨爪（皮行者，V0.17）：畫在角色圖裡（武器的 body），武器欄和擊殺訊息用圖示 'weapon:boneclaw'；這裡放一張後備的圖
     if (WIX.boneclaw >= 0) list[WIX.boneclaw] = { img: pix(['..oooooooo.', '.oRwwwwwwwo', 'oRRoooooooo', 'oRRwwwwwwwo', 'oRRoooooooo', '.oRwwwwwwwo', '..oooooooo.'], { o: '#14121c', R: '#7a2f2c', w: '#e8dcc0' }), px: 2, py: 3, hold: 3, len: 10 };
+    // 踹、巨尾（環繞世界之蛇，V0.19）：動作畫在角色圖裡，武器欄和擊殺訊息用圖示；這裡放後備的圖（一隻長靴、一截尾巴尖）
+    if (WIX.stomp >= 0) list[WIX.stomp] = { img: pix(['oooooooo...', 'oTNNNNNNoo.', 'oTNNNNNNNNo', 'oTNNnnnnnno', 'ooooooooooo'], { o: '#14121c', N: '#23427e', n: '#16203f', T: '#3fb8a8' }), px: 2, py: 2, hold: 3, len: 10 };
+    if (WIX.worldtail >= 0) list[WIX.worldtail] = { img: pix(['oooooo.......', 'oNNNNNooo....', 'oTtTtTtTNoo..', 'otTtTtTtTtNoo', 'oTtTtTttooo..', 'oooooooo.....'], { o: '#14121c', N: '#23427e', T: '#2bab98', t: '#62dcbf' }), px: 2, py: 3, hold: 3, len: 12 };
     var maulW = PA.weaponConfig && PA.weaponConfig.index ? PA.weaponConfig.index.maul : -1;
     if (maulW >= 0) list[maulW] = { img: pix([
       '................ooooo..',
@@ -1519,6 +1536,11 @@
     'ckind:downpour': ['...yyyyyy...', '.yyaaaaaayy.', 'yaaqqqqqqaay', '.yyaaaaaayy.', '...yyyyyy...', '..W..W..W...', '..q.Wq..q.W.', '..a.qa..a.q.', '..A.a...A.a.', '....A.....A.', '.DADADADADA.', '..DADADADA..'],
     'ckind:seventh': ['.....yy.....', '....y..y....', '...y....y...', '...y.aa.y...', 'DAAAaaaaAAAD', 'AaaaqqqqaaaA', 'aqqWWWWWWWWW', 'AaaaqqqqaaaA', 'DAAAaaaaAAAD', '...y.aa.y...', '....y..y....', '.....yy.....'],
     // ---- V0.17（皮行者）：骨爪、剝下來的皮、縫在一起的兩張臉、假的腳步聲和槍聲、撕開的皮
+    // V0.19（環繞世界之蛇）：踹、巨尾、兩個被動
+    'weapon:stomp': ['...Aaaa.....', '...ACCC.....', '...Aaaa.....', '...Aaaa.....', '...Aaaa..w..', '...Aaaaa...w', '..AAaaaaaa..', '..Aaaaaaaa.w', '..DDDDDDDD..', '..w..w...w..', '.w.y..y.y...', '...y.y..y...'],
+    'weapon:worldtail': ['......a.....', '.....aAc....', '....aAAcc...', '....aAcCc...', '...aAAccCc..', '...aAcCccc..', '...aAccCcC..', '..aAAcccCc..', '..aAcCcccC..', '.TtaAccCcTt.', 'Tt.T.tT.t.Tt', '..T..t...T..'],
+    'passive:scales': ['............', '.cc..cc..cc.', 'ciCcciCcciCc', 'cCCcCCCcCCCc', '.CccCccCccC.', '..ciCcciCc..', '..cCCccCCc..', '..DCccCccD..', '....ciCc....', '....cCCc....', '.....CC.....', '............'],
+    'passive:omen': ['....cccc....', '..ccCCCCcc..', '.cCC....CCc.', '.cC......Cc.', 'cC........Cc', 'cC...aa...Cc', 'cC...aa...Cc', 'cC........Cc', '.cC.....ccc.', '.cCC...cyccc', '..ccCC.ccccr', '....ccc.cc..'],
     'weapon:boneclaw': ['..w....w....', '.wb...wb..w.', '.wb..wb..wb.', 'wB...wb..wb.', 'wB...wb..wb.', 'wBb..wb.wb..', '.wb..wBwb..w', '.rRr.rRrr.wb', '..rrrrrrrwb.', '..RrrrrrrR..', '...RrrrRR...', '....RRR.....'],
     'passive:flay': ['..sss..sss..', '.ssssssssss.', '.ssssssssSS.', 'sskksssskkSS', 'ssk.kssk.kSS', '.sskssssksS.', '..ssssssSS..', '..sskkkkSS..', '..ssk..kSS..', '...ss..SS...', '...s...rS...', '.......r....'],
     'ckind:guise': ['...ssssRk...', '..ssssskRR..', '.sssssSkRRk.', '.sssssskRRk.', '.skkssSkyyk.', '.skkssskyyk.', '.sssssSkRRk.', '.sssssskRRk.', '.sskkkSkwkw.', '..ssssskkk..', '...ssssRk...', '....ssSk....'],

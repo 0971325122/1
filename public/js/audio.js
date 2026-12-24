@@ -434,6 +434,23 @@
       if (a === 1) { tone(d, { dur: 0.1, f0: 92 * r, f1: 40, wave: 'sine', vol: 1.0 }); noise(d, { dur: 0.06, f0: 620 * r, f1: 200, vol: 0.6 }); return; }
       tone(d, { dur: 0.06, f0: 140 * r, f1: 64, wave: 'sine', vol: 0.75 }); noise(d, { dur: 0.045, f0: 1050 * r, f1: 340, vol: 0.55 });
     },
+    // ---- V0.19（環繞世界之蛇）
+    // 踹：靴底正中的悶響
+    stompkick: function (d) { tone(d, { dur: 0.2, f0: 170, f1: 38, wave: 'sine', vol: 1.1 }); noise(d, { dur: 0.08, f0: 2400, f1: 420, vol: 0.8 }); noise(d, { dur: 0.16, f0: 700, f1: 180, vol: 0.5 }, 0.02); },
+    // 撞上牆：石頭裂開、碎塊掉下來
+    wallslam: function (d) { tone(d, { dur: 0.26, f0: 120, f1: 32, wave: 'sine', vol: 1.1 }); noise(d, { dur: 0.22, f0: 3200, f1: 240, vol: 0.9 }); [0.12, 0.19, 0.27, 0.38].forEach(function (at) { clickAt(d, at, 900 + Math.random() * 1400, 3, 0.35); }); },
+    // 地底有東西在動：越來越近的低鳴
+    tailrumble: function (d) { tone(d, { dur: 0.75, f0: 34, f1: 62, wave: 'sine', vol: 0.9, attack: 0.3 }); noise(d, { dur: 0.7, f0: 120, f1: 420, vol: 0.55, attack: 0.35 }); [0.12, 0.27, 0.4, 0.49].forEach(function (at) { clickAt(d, at, 500 + Math.random() * 700, 2, 0.3); }); },
+    // 破土而出：土石炸開，鱗片刮過石頭，最後一陣往上竄的風
+    tailrise: function (d) { noise(d, { dur: 0.35, f0: 1800, f1: 160, vol: 0.9 }); tone(d, { dur: 0.4, f0: 58, f1: 112, wave: 'sawtooth', vol: 0.22, attack: 0.08 }); noise(d, { dur: 0.4, f0: 500, f1: 2600, type: 'bandpass', q: 1.6, vol: 0.5, attack: 0.2 }, 0.08); },
+    // 砸下：先是空氣被壓開，接著整個地面一沉，水花往外灑
+    tailslam: function (d) {
+      tone(d, { dur: 0.7, f0: 96, f1: 22, wave: 'sine', vol: 1.3 }); tone(d, { dur: 0.3, f0: 190, f1: 40, wave: 'triangle', vol: 0.7 }); noise(d, { dur: 0.3, f0: 5200, f1: 160, vol: 1 });
+      noise(d, { dur: 0.9, f0: 900, f1: 120, vol: 0.55, attack: 0.03 }, 0.06); noise(d, { dur: 0.75, f0: 4200, f1: 1500, type: 'bandpass', q: 0.8, vol: 0.4, attack: 0.08 }, 0.1); tone(d, { dur: 0.6, f0: 48, f1: 26, wave: 'sine', vol: 0.7 }, 0.2);
+    },
+    // 鱗片剝落、長回來一片
+    scalebreak: function (d) { [0, 0.03, 0.065].forEach(function (at) { var f = 1500 + Math.random() * 900; clickAt(d, at, f * 1.5, 6, 0.45); tone(d, { dur: 0.07, f0: f, f1: f * 0.8, wave: 'triangle', vol: 0.2 }, at); }); },
+    scaleup: function (d) { tone(d, { dur: 0.09, f0: 880, f1: 1175, wave: 'triangle', vol: 0.13, attack: 0.01 }); },
     // ---- V0.17（皮行者）
     clawrip: function (d, a) { noise(d, { dur: a ? 0.15 : 0.09, f0: 3400, f1: 700, type: 'bandpass', q: 1.4, vol: 0.8 }); tone(d, { dur: 0.08, f0: 210, f1: 80, wave: 'triangle', vol: 0.6 }); if (a) noise(d, { dur: 0.12, f0: 1500, f1: 300, vol: 0.6 }, 0.05); },
     beastrun: function (d) { [0, 0.05, 0.13, 0.18, 0.26, 0.31].forEach(function (at) { tone(d, { dur: 0.05, f0: 150, f1: 60, wave: 'sine', vol: 0.7 }, at); noise(d, { dur: 0.04, f0: 2600, f1: 900, vol: 0.3 }, at); }); tone(d, { dur: 0.35, f0: 120, f1: 74, wave: 'sawtooth', vol: 0.28, attack: 0.05 }); },

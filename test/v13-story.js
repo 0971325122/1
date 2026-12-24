@@ -73,7 +73,7 @@ function flood(map, x0, y0) {
   await test('劇本的角色在清單的編號 18 ~ 33，選單、圖鑑、配置都選不到；前面的編號沒動（V0.16 起後面多了魔彈射手）', () => {
     const ids = CH.list.slice(18, 34).map(c => c.id);
     assert(ids.join() === 'st_shield,st_recruit,st_commander,st_veteran,st_cook,st_medic,st_guard1,st_guard2,st_guard3,st_foe,st_sentry,st_raider1,st_raider2,st_raider3,st_relief1,st_relief2', ids.join());
-    assert(CH.at(17).id === 'succubus' && CH.at(16).id === 'dullahan' && CH.at(3).id === 'wendigo' && CH.at(34).id === 'marksman' && CH.at(35).id === 'skinwalker' && CH.list.length === 36, '前後的編號');
+    assert(CH.at(17).id === 'succubus' && CH.at(16).id === 'dullahan' && CH.at(3).id === 'wendigo' && CH.at(34).id === 'marksman' && CH.at(35).id === 'skinwalker' && CH.at(36).id === 'serpent' && CH.list.length === 37, '前後的編號');
     for (const id of ids) { const c = CH.get(id); assert(c.npc && !CH.allowed(id) && !CH.allowed(id, true) && !CH.visible(true).includes(c), id + ' 不應該選得到'); assert(Loadout.normalize({ c: id }, { testChars: true }).c !== id, id + ' 配置裡拿得到'); assert(id === 'st_shield' || !c.skills || c.skills.every(k => !k), id + ' 有技能'); }
     const a = CH.get('st_shield'), w = CH.get('wendigo');
     assert(a.stats.hp === w.stats.hp && a.stats.speed === w.stats.speed && a.weapons.join() === w.weapons.join(), '主角的數值和武器沿用既有的角色');

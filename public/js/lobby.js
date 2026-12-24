@@ -272,6 +272,14 @@
       ['射擊', (t ? '按住攻擊鈕，在畫面中央' : '在目標處按住左鍵') + '畫出法陣，拖曳決定方向，放開後前搖 ' + num(k.windup) + ' 秒射出；法陣和路徑所有人都看得到。沒拖曳就照「自己 → 法陣」的方向'],
       ['取消', (t ? '拖到「取消」再放開' : '畫到一半按右鍵') + '：法陣收掉、不算射出；被暈眩、抓住也會中斷']];
   }
+  // 指定落點、從地底砸下來的武器（V0.19 巨尾）
+  function tailStats(w) {
+    var k = w.tail, t = !!(PA.Touch && PA.Touch.active);
+    return [['中心（' + num(k.radius * k.inner) + ' px 內）', num(k.damage) + ' 傷害、暈眩 ' + num(k.stun, 2) + ' 秒'], ['外圈（' + num(k.radius) + ' px 內）', num(k.outer) + ' 傷害並擊飛'],
+      ['攻擊速度', num(w.cooldown, 2) + ' 秒一下'], ['落點', (t ? '按住攻擊鈕拖曳決定方向和距離，放開砸下；拖到「取消」放開就不砸' : '準心的位置') + '，離自己 ' + num(k.min) + ' ~ ' + num(k.max) + ' px；牆壁和掩體都擋不住'],
+      ['時間', '先出現影子和地裂，' + num(k.delay, 2) + ' 秒後尾巴破土，按下之後一共 ' + num(k.delay + k.rise + k.fall, 2) + ' 秒砸到地上；期間可以繼續移動'],
+      ['裂痕', '留在地上 ' + num(k.crack) + ' 秒，只是視覺效果'], ['彈匣容量', '不用彈藥'], ['暴擊率', pct(critOf(w))]];
+  }
   function weaponStats(w) {
     var out = [];
     if (w.type === 'gun') {
@@ -290,16 +298,18 @@
         out.push(['裝填', num(w.reload) + ' 秒']);
       }
     } else {
+      if (w.tail) return tailStats(w);                             // 巨尾（V0.19）
       out.push(['傷害', String(w.damage)]);
       out.push(['攻擊速度', num(1 / w.cooldown) + ' 下/秒']);
       out.push(['攻擊距離', w.range + ' px（' + w.arc + '°）']);
+      if (w.wallSlam) out.push(['踹到牆上', '被踹飛的人撞上牆或掩體：再受 ' + num(w.wallSlam.damage) + ' 傷害、暈眩 ' + num(w.wallSlam.stun, 2) + ' 秒']);      // 踹（V0.19）
       if (w.slam) out.push(['砸地', '揮擊沒打中人就砸在地上：一道衝擊波沿著揮擊方向往前跑 ' + num(w.slam.range) + ' px（寬 ' + num(w.slam.width) + ' px），路徑上的敵人各受 ' + num(w.slam.damage) + ' 傷害；牆擋得住']);      // 巨錘（V0.9.5）
       if (w.leech) out.push(['吸血', '造成的傷害的 ' + num(w.leech * 100) + '%']);
       out.push(['彈匣容量', '不用彈藥']);
       out.push(['擊退', String(w.knockback)]);
       if (w.stun > 0) out.push(['暈眩', num(w.stun, 2) + ' 秒']);
-      if (w.chain) out.push(['連段', w.chain.length + ' 段']);
-      if (w.chain) w.chain.forEach(function (st, si) {             // 傷害、距離不一樣的那一段（V0.9.2 拳腳的踢擊）另外寫出來
+      if (w.chain && !w.wallSlam) out.push(['連段', w.chain.length + ' 段']);
+      if (w.chain && !w.wallSlam) w.chain.forEach(function (st, si) {             // 傷害、距離不一樣的那一段（V0.9.2 拳腳的踢擊）另外寫出來
         if (!st || !(st.dmg || st.range || st.kick)) return;
         out.push(['第 ' + (si + 1) + ' 下' + (st.kick ? '（踢）' : ''), Math.round(w.damage * (st.dmg || 1)) + ' 傷害、' + (w.range + (st.range || 0)) + ' px（' + (w.arc + (st.arc || 0)) + '°）、擊退 ' + Math.round(w.knockback * (st.kb || 1)) +
           (st.cd ? '；打完到下一次出手 ' + num(w.cooldown * st.cd, 2) + ' 秒' : '')]);
@@ -763,6 +773,19 @@
     if (c.ult) { anyK = true; add(info, charSkillCard(c, c.ult, CH.ultKey || 'R')); }      // 終結技（V0.8.1）
     if (c.mount) { anyK = true; add(info, charSkillCard(c, c.mount, CH.mountKey || 'X')); }      // 騎乘（V0.11）
     if (c.guise) { anyK = true; add(info, charSkillCard(c, c.guise, CH.mountKey || 'X')); }      // 穿上剝來的皮（V0.17）
+    if (c.scales) {                                            // 被動「巨獸之軀」（V0.19）
+      var sc = c.scales, scb = h('div', 'lb-char-skill');
+      add(scb, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', 'scales', 24), h('b', null, sc.name), sc.en ? h('span', 'dim', sc.en) : null));
+      if (sc.desc) add(scb, h('div', 'lb-desc', sc.desc));
+      add(scb, statLine([[sc.armorName, '取代護甲：裝備給的、撿到的都是 ' + num(sc.mult) + ' 倍，吸收比例和一般護甲一樣；沒穿背心時也有 ' + num(sc.base)], ['長回來', num(sc.delay) + ' 秒沒有受傷後，每秒 ' + num(sc.regen)]]));
+      add(info, scb);
+    }
+    if (c.omen) {                                              // 被動「名曰耶夢加得」（V0.19）
+      var omb = h('div', 'lb-char-skill');
+      add(omb, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', 'omen', 24), h('b', null, c.omen.name), c.omen.en ? h('span', 'dim', c.omen.en) : null));
+      if (c.omen.desc) add(omb, h('div', 'lb-desc', c.omen.desc));
+      add(info, omb);
+    }
     if (c.flay) {                                              // 被動「剝皮」這一類（V0.17）
       var fy = c.flay, fyb = h('div', 'lb-char-skill');
       add(fyb, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', 'flay', 24), h('b', null, fy.name), fy.en ? h('span', 'dim', fy.en) : null));
@@ -1359,7 +1382,7 @@
       wl.forEach(function (line) { add(b, h('span', 'lb-card-sub', line)); });
       // V0.12：有註解的被動（角色資料的 note）自己一行，註解直接放在名稱正下方（字比較大、粗體、有底色）；其他的照舊列在同一行
       var lp = lurePassives(c), noted = lp.filter(function (x) { return !!x.note; });
-      var pas = [c.passive, c.resist, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim, c.pierce, c.rally, c.domain, c.oath, c.relic, c.laststand, c.rider, c.headless, c.pact, c.flay].concat(lp.filter(function (x) { return !x.note; })).filter(Boolean).map(function (x) { return x.name; });
+      var pas = [c.passive, c.resist, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim, c.pierce, c.rally, c.domain, c.oath, c.relic, c.laststand, c.rider, c.headless, c.pact, c.flay, c.scales, c.omen].concat(lp.filter(function (x) { return !x.note; })).filter(Boolean).map(function (x) { return x.name; });
       add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : '沒有主動技能')), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (pas.length && (lp.length || c.curse || c.shade || c.wither || c.reclaim || c.pierce || c.rally || c.domain || c.oath || c.relic || c.laststand || c.rider || c.headless || c.pact) ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
       noted.forEach(function (x) { add(b, h('span', 'lb-card-sub', '被動：' + x.name), nameNote(x, 'card')); });
       add(r0, b);
@@ -1469,7 +1492,7 @@
       if (!listable(w) || (w.type !== 'melee' && w.type !== 'gun')) return;
       var who = weaponUsers(w.id).join('、') || none;
       if (w.type === 'melee') melee.push([nameCell('weapon', w.id, w.name), who, w.damage, num(1 / w.cooldown) + ' 下/秒', w.range + ' px', w.arc + '°', w.knockback,
-        w.stun > 0 ? num(w.stun, 2) + ' 秒' : '無', w.chain ? w.chain.length + ' 段' : '無', pct(critOf(w)), '×' + num(w.moveMult, 2), w.trait || '']);
+        (w.stun || (w.tail && w.tail.stun)) > 0 ? num(w.stun || w.tail.stun, 2) + ' 秒' : '無', w.chain ? w.chain.length + ' 段' : '無', pct(critOf(w)), '×' + num(w.moveMult, 2), w.trait || '']);
       else guns.push([nameCell('weapon', w.id, w.name), who, w.pellets > 1 ? w.damage + ' × ' + w.pellets : w.damage, num(1 / w.cooldown) + ' 發/秒',
         w.auto ? '全自動' : '半自動', w.range + ' px', w.mag, w.reserve, num(w.reload) + ' 秒', pct(critOf(w)), '×' + num(w.moveMult, 2), w.trait || '']);
     });

@@ -84,6 +84,12 @@ html, body { margin: 0; height: 100%; background: #0c0b11; overflow: hidden; col
 #hud-hp.armor-hit { outline-color: #cfe2f3; }
 #hud-hp.armor-hit #hud-ar-bar { background: #fff; }
 #hud-st-bar { background: var(--blue); }
+/* 巨獸鱗片（V0.19，環繞世界之蛇）：護甲條換成一排鱗片；沒有主動技能的角色把 Q／E／C 三格收起來 */
+#hud-hp.scaled .bar.ar { display: none; }
+#hud-hp.scaled #hud-ar-num, #hud-hp.scaled .lbl.ar { color: #62dcbf; }
+#hud-scales { display: block; width: 100%; margin: 0.15em 0 -0.05em; image-rendering: pixelated; }
+#hud-scales.hidden { display: none; }
+#hud-skills.no-skills #hud-skill-0, #hud-skills.no-skills #hud-skill-1, #hud-skills.no-skills #hud-skill-2, #hud-skills.no-skills > .bar { display: none; }
 /* 硬血甲冑（V0.8.1，吸血鬼的杯中滿溢）：護甲旁邊多一個「血甲」的數字、護甲條下面多一條暗紅的條；沒有的時候整個藏起來 */
 #hud-hp .hb { display: none; }
 #hud-hp.has-hb .hb { display: block; }
