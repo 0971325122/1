@@ -1050,7 +1050,7 @@ $env:PA_TEST_CHARS = '1'; npm start
 
 #### 測試用角色：皮行者（V0.17）
 
-**測試用角色**：預設關閉，打開的方法和利刃完全一樣（單機網址加 `&test`、`PA_TEST_CHARS`、擁有者模式）。之後要轉成正式角色：拿掉 `skinwalker` 的 `test: true`（要讓平常的電腦對手也選它，把 `server/bots.js` 的 `TEST_ARCHETYPES` 併進 `ARCHETYPES`）。需求沒寫的 19 條細節是製作端先定的，清單在 `CHANGELOG.md` 的 V0.17，還沒跟使用者確認。
+**測試用角色**：預設關閉，打開的方法和利刃完全一樣（單機網址加 `&test`、`PA_TEST_CHARS`、擁有者模式）。之後要轉成正式角色：拿掉 `skinwalker` 的 `test: true`（要讓平常的電腦對手也選它，把 `server/bots.js` 的 `TEST_ARCHETYPES` 併進 `ARCHETYPES`）。需求沒寫的 19 條細節是製作端先定的，清單在 `CHANGELOG.md` 的 V0.17，**使用者已確認**（2026-12-24）。
 
 ![皮行者的 48×48 角色圖：朝右、右下、下三個方向，各 37 個姿勢（站、走、骨爪、奔行、穿皮、撕皮、學舌、倒下）](docs/screenshot-v17-skinwalker-sheet.png)
 
