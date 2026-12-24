@@ -96,7 +96,7 @@
   }
   function blunt(Wp) { return !!Wp && Wp.type === 'melee' && Wp.knockback >= 200; }     // 鈍器：打中時多一圈白色衝擊
   // 高個子角色（48×48 的圖）：打在身上的特效要往上移幾個像素。V0.9.2 的圖是斜上方看的（位置在腳底，15）；V0.9.3 起是俯視（位置在身體正中間，PA.Tall.UP = 0）
-  function chestUp(id) { return charOfId(id).look.tall && PA.Tall ? PA.Tall.UP : 0; }
+  function chestUp(id) { return LV && LV.sideOf(id && charOfId(id)) ? PA.SerpentSide.UP : charOfId(id).look.tall && PA.Tall ? PA.Tall.UP : 0; }
   var GD = PA.Gilded, GK = GD ? GD.kinds : {}, GCTX = { V: V, entOf: entOf, charOfId: charOfId, nameOf: nameOf, HUD: HUD, me: 0, quiet: false };
   // V0.11（杜拉罕）：畫面在 public/js/wildhunt.js
   var WH = PA.WildHunt, WCTX = { V: V, entOf: entOf, charOfId: charOfId, nameOf: nameOf, HUD: HUD, near: nearCam, me: 0, quiet: false };
@@ -1459,7 +1459,7 @@
         var killer = e[2], dw = e[3], dx = e[4], dy = e[5], ddir = e[6], streak = e[7] || 0, dW = W[dw];
         var heavy = !!dW && (dW.type === 'skill' || dW.type === 'throw' || dW.damage >= 45);
         addCorpse(dx, dy, ddir, t, (id - 1) % 16, heavy ? 14 : 7, Net.roster[id] ? Net.roster[id].ch : 0, id);
-        if (((DS && DS.isShooter(charOfId(id))) || (GS && GS.isWalker(charOfId(id))) || (LV && LV.isSerpent(charOfId(id)))) && (ent = entOf(id))) corpses[state.corpseN - 1].face = ((Math.round(ent.aim / (Math.PI / 4)) % 8) + 8) % 8;      // 魔彈射手（V0.16）：照倒下時的方向播倒下的動畫
+        if (((DS && DS.isShooter(charOfId(id))) || (GS && GS.isWalker(charOfId(id))) || (LV && LV.isSerpent(charOfId(id)))) && (ent = entOf(id))) corpses[state.corpseN - 1].face = LV && LV.sideOf(charOfId(id)) ? LV.row(ent, V(id)) : ((Math.round(ent.aim / (Math.PI / 4)) % 8) + 8) % 8;      // 魔彈射手（V0.16）：照倒下時的方向播倒下的動畫
         v = vis[id]; if (v) { v.downBy = 0; v.grabTarget = 0; v.leap = null; v.airH = 0; v.chargeCode = 0; }
         dropSpear(id); if (AL) AL.onDeath(id, v);
         if (!quiet) {

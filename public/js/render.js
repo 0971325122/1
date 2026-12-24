@@ -758,6 +758,7 @@
   // 被抓住壓在地上的人：畫倒地的圖，挨揍時彈一下、閃白
   function drawDowned(e, v, now) {
     var x = Math.round(e.x), y = Math.round(e.y), color = ((e.cid || e.id) - 1) % 16, ht = now - v.hurtT;
+    if (PA.Leviathan && PA.Leviathan.downed(g, e, v, now, x, y, S.char(color, e.ch))) return;      // 側視圖（試做）：躺在地上的那一格，不旋轉
     var img = S.downed ? S.downed(color, e.ch) : S.corpse(color, e.ch), jx = 0, jy = 0;
     if (ht >= 0 && ht < 0.16) {
       var k = (1 - ht / 0.16) * (1.5 + (v.hurtPow || 1));
@@ -814,6 +815,7 @@
     var cell = ch.cell || 16, half = cell >> 1, tall = !!ch.tall, big = cell > 16 && !tall, huge = cell > 24 && !tall, cdef = charOf(e), cbits = charBits(e), lift = liftOf(e);      // 體型大的角色（溫迪戈）：圖是 24×24，飢餓第 2 級起 32×32
     var up = tall ? (ch.up || 0) : 0;                      // 高個子角色的圖如果不是俯視（位置在腳底）：身上的東西（流血、寒氣、血晶）要往上移到胸口。V0.9.3 起是俯視，0      // 俯視的半人馬（V0.9.5）也是 0
     var dir = ((Math.round(e.aim / (Math.PI / 4)) % 8) + 8) % 8;
+    if (ch.side) dir = PA.Leviathan.row(e, v);             // 側視圖（試做）：只分左右兩面，上下用抬頭低頭表現
     var pose = v.moving ? 2 + (Math.floor(v.walk) & 3) : (((now * 1.6 + v.idle) % 2) < 1 ? 0 : 1);
     if (ST && !tall && ST.shed(g, e, x, y, now, ch, dir, pose)) return;      // 劇本（V0.15）：外層剝落的那幾秒
     var ht = now - v.hurtT, ox = 0, oy = 0, k;

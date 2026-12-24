@@ -199,6 +199,26 @@ const hold = (room, p, id) => { room.onSwitch(p, WI[id]); p.swapUntil = 0; };
     const a = cell(0, 0), b = cell(2, 0); let diff = 0; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (a[y * n + x] !== b[x * n + (n - 1 - y)]) diff++;
     assert(dup === 0 && diff < 120, '重複 ' + dup + '、轉 90 度差 ' + diff); return SA.POSES + ' 個姿勢 × 8 個方向';
   });
+  await test('側視圖（試做）：10 列 × 36 個姿勢都有東西、不碰到格子的邊、同一面每一格都不一樣；站著走路踹人都看得到臉、豎瞳和長靴；和俯視圖共用同一套姿勢編號', () => {
+    const TA = require('../public/js/serpent.js'), SA = require('../public/js/serpentside.js'), T = SA.build(SP.look), n = T.cell; let area = 0;
+    for (const k in TA.POSE) assert(SA.POSE[k] === TA.POSE[k], '姿勢編號 ' + k); assert(T.side && n === 48 && T.w === n * SA.POSES && T.h === n * SA.ROWS && SA.ROWS === 10 && SA.POSES === 36, '大小');
+    const on = (r, p, x, y) => T.solid[(r * n + y) * T.w + p * n + x], hash = (r, p) => { let h = ''; for (let y = 0; y < n; y++) h += Buffer.from(T.data.buffer, T.data.byteOffset + ((r * n + y) * T.w + p * n) * 4, n * 4).toString('latin1'); return h; };
+    for (let r = 0; r < 10; r++) { const seen = {};
+      for (let p = 0; p < SA.POSES; p++) {
+        area = 0; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) area += on(r, p, x, y); assert(area > 250 && area < 1400, r + '/' + p + ' 面積 ' + area);
+        for (let i = 0; i < n; i++) assert(!on(r, p, i, 0) && !on(r, p, i, n - 1) && !on(r, p, 0, i) && !on(r, p, n - 1, i), r + '/' + p + ' 碰到邊');
+        const h = hash(r, p); assert(seen[h] === undefined, r + '/' + p + ' 和 ' + seen[h] + ' 一樣'); seen[h] = p;
+        if (p >= SA.POSE.FALL || p >= SA.POSE.POINT && p < SA.POSE.POINT + 2 || p === 5) continue;      // 倒下、受傷、眨眼是閉著眼的；抬手的那兩格手在臉前面
+        const I = T.info[r][p], e = I.eyes[0], px = (x, y) => { const o = ((r * n + y) * T.w + p * n + x) * 4; return [T.data[o], T.data[o + 1], T.data[o + 2]]; }; let glow = 0, slit = 0;
+        for (let y = e[1] - 2; y <= e[1] + 2; y++) for (let x = e[0] - 2; x <= e[0] + 2; x++) { const c = px(x, y); if (c[0] > 120 && c[1] > c[0] + 12 && c[1] > c[2] + 40) glow++; if (c[0] < 20 && c[1] < 30 && c[2] < 40) slit++; }
+        assert(glow >= 3 && slit >= 2, r + '/' + p + ' 看不到豎瞳：' + glow + '、' + slit); assert((e[0] - I.head[0]) * SA.SIDE[r] > 0, r + '/' + p + ' 臉朝錯邊');
+        let foot = 0; for (let x = 0; x < n; x++) foot += on(r, p, x, T.ay + SA.FOOT - 1); assert(foot >= 4, r + '/' + p + ' 腳沒踩在地上');
+      } }
+    const eye = (r) => T.info[r][0].eyes[0][1]; assert(eye(6) < eye(0) && eye(0) < eye(2) && eye(9) < eye(4) && eye(4) < eye(8), '往上瞄要抬頭、往下瞄要低頭');
+    assert(SA.pick({ t: 0, moving: true, phase: 3 }) === SA.POSE.WALK + 3 && SA.pick({ t: 0, moving: true, phase: 3, back: true }) === SA.POSE.WALK + 5, '倒退走要倒著播');
+    assert(SA.pick({ t: 0, hurt: 0.05 }) === SA.POSE.HURT && SA.pick({ t: 0, hurt: 0.05, kick: { left: false, k: 0.5 } }) === SA.POSE.KICKR + 2 && SA.pick({ t: 0, hurt: 0.05, fall: 1 }) === SA.POSE.FALL + 5, '優先順序');
+    return SA.POSES + ' 個姿勢 × 10 列';
+  });
   await test('腳下的影子是一條盤起來的蛇：12 格都不一樣、有兩隻眼睛、圈與圈之間有空隙', () => {
     const SA = require('../public/js/serpent.js');
     for (let d = 0; d < 8; d++) for (let f = 0; f < 12; f++) {

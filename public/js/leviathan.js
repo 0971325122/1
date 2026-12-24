@@ -28,6 +28,18 @@
   function seen(x, y) { var f = FX(); return f && f.seen ? f.seen(x, y) : true; }
   function isSerpent(cdef) { return !!cdef && !!cdef.look && cdef.look.head === 'serpent' && !!cdef.look.tall; }
   function hash(a, b) { return TA.hash(a, b, 1); }
+  /*
+   * 側視圖（試做，serpentside.js；設定「環繞世界之蛇的角色圖」選俯視就整套不用）：
+   *   side() 現在是不是用側視；sideOf(角色) 這個角色要不要照側視處理；row() 照瞄準的角度挑圖集的哪一列
+   */
+  var SS = PA.SerpentSide, ROW_R = [2, 1, 0, 7, 6], ROW_L = [8, 3, 4, 5, 9];
+  function side() { return !!SS && !!SP && PA.Settings.data.serpentView !== 'top'; }
+  function sideOf(cdef) { return side() && isSerpent(cdef); }
+  function row(e, v) {                                   // 左右：指向正上、正下附近時維持原本面對的那一邊，才不會一直翻
+    var c = Math.cos(e.aim), el = Math.asin(Math.max(-1, Math.min(1, -Math.sin(e.aim)))) / (Math.PI / 4);
+    if (!v.lvS || Math.abs(c) > 0.2) v.lvS = c < 0 ? -1 : 1;
+    return (v.lvS < 0 ? ROW_L : ROW_R)[Math.max(-2, Math.min(2, Math.round(el))) + 2];
+  }
 
   // ---------------------------------------------------------------- 影格的庫存
   var store = {}, order = [], asked = {}, avg = 0, worker = null, dead = false;
@@ -69,9 +81,29 @@
     PS.t = now + (v.idle || 0); PS.moving = v.lvMv !== undefined && now - v.lvMv >= 0 && now - v.lvMv < 0.09; PS.phase = v.walk || 0; PS.kick = null; PS.point = null; PS.fall = null;
     if (sw && sw.wallSlam && st >= 0) { tot = sw.windup + sw.active + 0.16; if (st < tot) { PSK.left = !!(v.swingStep & 1); PSK.k = st / tot; PS.kick = PSK; } }
     if (!PS.kick && pt >= 0 && pt < 0.5) PS.point = pt;
-    return SP.pick(PS);
+    if (!side()) return SP.pick(PS);
+    var r = row(e, v), dx = e.x - (v.lvX === undefined ? e.x : v.lvX), ht = now - v.hurtT; if (Math.abs(dx) > 0.2) { v.lvBack = dx * v.lvS < 0; v.lvX = e.x; } else if (v.lvX === undefined) v.lvX = e.x;
+    if (ht >= 0 && ht < 0.05 && v.hurtPow >= 0.75 && !(now - v.lvH < 0.6)) v.lvH = now;      // 挨打的動作：連續中彈時每 0.6 秒最多做一次，才不會一直僵著
+    PS.back = !!v.lvBack; PS.hurt = v.lvH === undefined ? null : now - v.lvH; if (PS.hurt !== null && (PS.hurt < 0 || (PS.moving && PS.hurt > 0.14))) PS.hurt = null;
+    return SS.pick(PS);
   }
-  function lift() { return SP ? SP.LIFT : 7; }
+  function lift() { return side() ? SS.LIFT : (SP ? SP.LIFT : 7); }
+  // 側視圖的腳邊：一片尖尖的鱗片指著真正瞄準的方向（360 度都準；身體只分左右，靠它看得出準確的角度）
+  function aimImg(q, me) {
+    var key = 'a' + q + (me ? 'm' : ''); if (small[key]) return small[key];
+    return (small[key] = sq(17, function (set) {
+      var a = q * TAU / 48, c = Math.cos(a), s = Math.sin(a), x, y;
+      for (y = 0; y < 17; y++) for (x = 0; x < 17; x++) { var dx = x - 8, dy = y - 8, u = dx * c + dy * s, w = Math.abs(-dx * s + dy * c), hw = u > 0 ? 3.4 * (1 - u / 6.6) : 3.4 * (1 + u / 3.2); if (u > 6.4 || u < -3 || w > hw + 0.35) continue; set(x, y, w > hw - 0.75 || u > 5 ? NAVY[0] : (w < 0.6 ? (me ? TEAL[4] : TEAL[3]) : (me ? TEAL[3] : TEAL[1]))); }
+    }));
+  }
+  // 被壓制、被撲倒：躺在地上的那一格，微微掙扎
+  function downed(g, e, v, now, x, y, ch) {
+    if (!ch || !ch.side) return false;
+    var n = ch.cell, d = row(e, v), ht = now - v.hurtT, hit = ht >= 0 && ht < 0.12, p = hit ? SS.POSE.FALL + 3 : SS.POSE.FALL + 4 + (Math.floor(now * 7 + e.id) % 5 === 0 ? 1 : 0), i;
+    g.drawImage(ht >= 0 && ht < 0.07 ? ch.white : ch.sheet, p * n, d * n, n, n, x - ch.ax + (hit ? Math.round(Math.cos(v.hurtDir) * 2) : 0), y - ch.ay, n, n);
+    g.fillStyle = '#f2c037'; for (i = 0; i < 3; i++) { var an = now * 9 + i * 2.094; g.fillRect(Math.round(x + Math.cos(an) * 5 - v.lvS * 10), Math.round(y - 9 + Math.sin(an) * 2), 1, 1); }
+    return true;
+  }
 
   // 腳下的影子：一條盤起來的巨蛇，12 格，一直慢慢蠕動，走路時快一點；頭朝著她面向的那一邊
   var COILS = {};
@@ -86,7 +118,8 @@
     if (v.lvC === undefined) { v.lvC = Math.random() * 12; v.lvCT = now; help(); }
     v.lvC = (v.lvC + Math.min(0.1, Math.max(0, now - v.lvCT)) * (v.lvMv !== undefined && now - v.lvMv < 0.12 ? 11 : 5)) % 12; v.lvCT = now;
     var dir = ((Math.round(e.aim / (TAU / 8)) % 8) + 8) % 8, I = coilImg(dir, Math.floor(v.lvC));
-    g.drawImage(I, Math.round(e.x) - (I.width >> 1), Math.round(e.y) - (I.height >> 1) + 5);
+    var sd = side(); g.drawImage(I, Math.round(e.x) - (I.width >> 1), Math.round(e.y) - (I.height >> 1) + (sd ? 8 : 5));
+    if (sd) mid(g, aimImg(dirQ(e.aim, 48), !!e.me), e.x + Math.cos(e.aim) * 24, e.y + 8 + Math.sin(e.aim) * 24);
   }
 
   // ---------------------------------------------------------------- 踹：一道往前推出去的青綠弧（24 個方向 × 5 格）、撞牆的裂痕（4 格）
@@ -264,15 +297,15 @@
   function corpse(g, c, now, ch) {
     if (!ch || !ch.serpent) return false;
     g.globalAlpha = 1;
-    var age = now - c.t, dir = c.face === undefined ? dirQ(c.ang + Math.PI, 8) : c.face, n = ch.cell, k = Math.min(1, age / 0.25), sl = Math.min(6, c.push || 7) * k * (2 - k), p, x, y, f;
+    var age = now - c.t, dir = c.face === undefined ? dirQ(c.ang + Math.PI, 8) : c.face, n = ch.cell, up = ch.side ? 5 : 0, k = Math.min(1, age / 0.25), sl = Math.min(6, c.push || 7) * k * (2 - k), p, x, y, f;
     PS.t = 0; PS.moving = false; PS.kick = null; PS.point = null; PS.fall = age; p = SP.pick(PS); PS.fall = null;
-    x = Math.round(c.x + Math.cos(c.ang) * sl) - ch.ax; y = Math.round(c.y + Math.sin(c.ang) * sl) - ch.ay;
+    x = Math.round(c.x + Math.cos(c.ang) * sl) - ch.ax; y = Math.round(c.y + Math.sin(c.ang) * sl) - ch.ay - up;      // up：側視圖的腳底在位置下面，躺著的時候往上挪，才會躺在倒下的地方
     if (age < 6.6) { g.drawImage(ch.sheet, p * n, dir * n, n, n, x, y, n, n); return true; }
     f = Math.floor((age - 6.6) / 0.17); if (f > 7) return true;
     g.drawImage(shedImg(ch, dir, p, f), x, y); return true;
   }
   function shedImg(ch, dir, p, f) {
-    var key = 'c' + dir + ',' + f, n = ch.cell; if (small[key]) return small[key];
+    var key = 'c' + (ch.side ? 's' : '') + dir + ',' + f, n = ch.cell; if (small[key]) return small[key];
     var src = ch.sheet.getContext('2d').getImageData(p * n, dir * n, n, n).data, d = new Uint8ClampedArray(n * n * 4), x, y, i, row, u, th = (f + 1) / 8;
     for (y = 0; y < n; y++) for (x = 0; x < n; x++) {      // 一塊一塊是菱形的鱗片
       i = (y * n + x) * 4; if (!src[i + 3]) continue;
@@ -330,7 +363,7 @@
     };
   }
   PA.Leviathan = {
-    isSerpent: isSerpent, holds: function (w) { return !!(W[w] && W[w].tail); }, spot: spot, lift: lift,
+    isSerpent: isSerpent, side: side, sideOf: sideOf, row: row, downed: guard('downed', downed, true, false), holds: function (w) { return !!(W[w] && W[w].tail); }, spot: spot, lift: lift,
     pose: guard('pose', pose, false, -1), drawGround: guard('drawGround', drawGround, true), drawTop: guard('drawTop', drawTop, true), drawAim: guard('drawAim', drawAim, true),
     update: guard('update', update), swing: guard('swing', swing), onHit: guard('onHit', onHit), scales: guard('scales', scales), onEvent: guard('onEvent', onEvent), corpse: guard('corpse', corpse, false, false), bar: guard('bar', bar), reset: reset,
     debug: { calls: calls, errs: errSeen, stat: stat, row: ROW, lists: { tails: tails, bits: bits, kicks: kicks, bangs: bangs }, frame: tailFrame, LEAD: LEAD, get avg() { return avg; }, noWorker: function () { dead = true; if (worker) worker.terminate(); worker = null; asked = {}; stat.worker = false; } }

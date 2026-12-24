@@ -1630,6 +1630,11 @@ function runSerpent() {
   snd.length = 0; hurtMe(100); const ar1 = me.armor; run(4); const drop1 = LV.debug.row.filter((r) => r.n === 0).length; run(60); const drop2 = LV.debug.row.filter((r) => r.n === 0).length;
   P.dbg({ cmd: 'hurt', ago: 10 }); run(240); const back = LV.debug.row.filter((r) => r.n > 0).length;
   check('鱗片：掉的時候一片接一片，5 秒沒受傷再長回來', ar1 === 40 && drop1 < drop2 && drop2 === 5 && back === 9 && me.armor === 90 && snd.includes('scaleup') && errors.length === before, err() || JSON.stringify([ar1, drop1, drop2, back, me.armor]));
+  // ---- 側視圖（試做）：只分左右、正上正下維持原本那一邊；挨打有動作；設定切回俯視就是原本那張圖
+  { const S = PA.Sprites, ix = PA.CHARACTERS.get('serpent').idx, v = {}, R = (a) => LV.row({ aim: a }, v), H2 = Math.PI / 2, rows = [R(0), R(H2), R(Math.PI), R(H2), R(-H2), R(-0.7), R(-H2)];
+    const sd = S.char(0, ix), wolf = S.char(0, PA.CHARACTERS.get('wolf').idx), pose0 = LV.debug.calls.pose; far(); P.dbg({ cmd: 'reset' }); run(30); hurtMe(20); run(3); const ent = PA.Game.debug().ents, row = LV.sideOf(PA.CHARACTERS.get('serpent')) && !LV.sideOf(PA.CHARACTERS.get('wolf'));
+    PA.Settings.set('serpentView', 'top'); run(20); const tp = S.char(0, ix), same = PA.Serpent.build(PA.CHARACTERS.get('serpent').look).w === tp.sheet.width; PA.Settings.set('serpentView', 'side'); run(10);
+    check('側視圖（試做）：左右面向、抬頭低頭、設定切換俯視再切回來，別的角色的圖不變', rows.join() === '0,2,4,8,9,7,6' && row && sd.side && sd.cell === 48 && !tp.side && same && S.char(0, ix) === sd && S.char(0, PA.CHARACTERS.get('wolf').idx) === wolf && !wolf.side && LV.debug.calls.pose > pose0 && !!ent && errors.length === before, err() || JSON.stringify([rows, row, sd.side, tp.side, same])); }
   // ---- 自己倒下
   for (const q of bots) q.hp = q.maxHp; hurtMe(9999); run(150);
   const C0 = LV.debug.calls, miss = ['pose', 'drawGround', 'drawTop', 'drawAim', 'update', 'swing', 'onHit', 'onEvent', 'corpse', 'bar'].filter((k) => !(C0[k] > 0));

@@ -908,6 +908,8 @@
    * 48×48 的高個子角色圖（V0.9.2，look.tall）：像素是 PA.Tall.build() 算好的，這裡貼到 canvas 上。
    * white = 全白的剪影（受擊閃白）；dark = 黑影的樣子（整個人塗黑、邊緣一圈紫光：衝刺的殘影、暗黑強襲的連擊）。
    */
+  // 環繞世界之蛇的側視圖（試做，public/js/serpentside.js）：設定選「側視」時用它，選「俯視」用原本的 serpent.js
+  function sideOn(look) { return !!look && look.head === 'serpent' && !!look.tall && !!PA.SerpentSide && PA.Settings.data.serpentView !== 'top'; }
   function genTallSheet(look) {
     if (look.head === 'veil' && PA.Carrion) return lazySheet(look);
     var hl = look.head === 'headless' && !!PA.Rider;      // 無頭騎士（V0.11，public/js/rider.js）：同一張圖集裡有走路和騎馬兩組姿勢；黑影的邊是幽藍的
@@ -915,7 +917,7 @@
     var mm = look.head === 'marksman' && !!PA.Marksman;   // 魔彈射手（V0.16，public/js/marksman.js）：黑影的邊是藍的
     var sw = look.head === 'skinwalker' && !!PA.Skinwalker;      // 皮行者（V0.17，public/js/skinwalker.js）：黑影的邊是乾掉的血
     var sp = look.head === 'serpent' && !!PA.Serpent;     // 環繞世界之蛇（V0.19，public/js/serpent.js）：黑影的邊是青綠的
-    var T = (hl ? PA.Rider : (li ? PA.Lilim : (mm ? PA.Marksman : (sw ? PA.Skinwalker : (sp ? PA.Serpent : PA.Tall))))).build(look), n = T.cell, total = T.w * T.h, i, x, y, k;
+    var T = (hl ? PA.Rider : (li ? PA.Lilim : (mm ? PA.Marksman : (sw ? PA.Skinwalker : (sp ? (sideOn(look) ? PA.SerpentSide : PA.Serpent) : PA.Tall))))).build(look), n = T.cell, total = T.w * T.h, i, x, y, k;
     var sheet = mk(T.w, T.h), g = ctxOf(sheet), img = g.createImageData(T.w, T.h), d = img.data;
     var white = mk(T.w, T.h), gw = ctxOf(white), wimg = gw.createImageData(T.w, T.h), wd = wimg.data;
     var dark = mk(T.w, T.h), gd = ctxOf(dark), dimg = gd.createImageData(T.w, T.h), dd = dimg.data;
@@ -933,7 +935,7 @@
       else { dd[k] = edge ? 138 : 14; dd[k + 1] = edge ? 92 : 10; dd[k + 2] = edge ? 200 : 24; dd[k + 3] = 255; }
     }
     g.putImageData(img, 0, 0); gw.putImageData(wimg, 0, 0); gd.putImageData(dimg, 0, 0);
-    return { sheet: sheet, white: white, dark: dark, cell: n, tall: true, ax: T.ax, ay: T.ay, up: T.up || 0, ring: T.ring || 15, cig: T.cig, head: T.head, poses: T.poses, info: T.info || null, rider: hl, lilim: li, marksman: mm, skinwalker: sw, serpent: sp, float: T.float || 0 };      // lilim（V0.12）：info[方向][姿勢] = 頭、眼睛、手、尾巴尖、翼尖的位置；float = 第二型態離地漂浮抬高幾個像素
+    return { sheet: sheet, white: white, dark: dark, cell: n, tall: true, ax: T.ax, ay: T.ay, up: T.up || 0, ring: T.ring || 15, cig: T.cig, head: T.head, poses: T.poses, info: T.info || null, rider: hl, lilim: li, marksman: mm, skinwalker: sw, serpent: sp, side: !!T.side, float: T.float || 0 };      // lilim（V0.12）：info[方向][姿勢] = 頭、眼睛、手、尾巴尖、翼尖的位置；float = 第二型態離地漂浮抬高幾個像素
   }
 
   /*
@@ -1656,9 +1658,13 @@
   function stillBlue(g, x, y, k) {
     [[-1, -2, 3, 3, '#5fb4ff'], [-1, -5, 2, 3, '#2f66c8'], [0, -7, 1, 3, '#5fb4ff'], [0, -1, 2, 2, '#bfe6ff'], [0, 0, 1, 1, '#f5fcff']].forEach(function (r) { g.fillStyle = r[4]; g.fillRect(x + r[0] * k, y + r[1] * k, r[2] * k, r[3] * k); });
   }
+  function sidePortrait(idx) {                          // 側視圖（試做）：取頭那一塊
+    var sh = PA.Sprites.char(0, idx), h = sh.head[0][0], c = mk(24, 24); ctxOf(c).drawImage(sh.sheet, h[0] - 12, h[1] - 10, 24, 24, 0, 0, 24, 24); return c;
+  }
   function charPortrait(charId) {
+    var C = PA.CHARACTERS, ch = C ? C.get(charId) : null; if (ch && sideOn(ch.look)) return portraitCache[charId + ':side'] || (portraitCache[charId + ':side'] = sidePortrait(ch.idx));
     if (portraitCache[charId]) return portraitCache[charId];
-    var C = PA.CHARACTERS, ch = C ? C.get(charId) : null, sh = PA.Sprites.char(0, ch ? ch.idx : 0), n = sh.cell || S, c, g;
+    var sh = PA.Sprites.char(0, ch ? ch.idx : 0), n = sh.cell || S, c, g;
     if (sh.tall) {                                       // 高個子角色（48 格）：只取中間那一塊（24×24：頭、肩膀、鼻子），整格縮進小圖示會糊掉
       if (sh.knight) {                                   // 半人馬重甲騎士（V0.9.5，俯視）：取頭那一塊（20×20），肩甲和頭冠都放進來
         var hp = (sh.head && sh.head[2] && sh.head[2][0]) || [n >> 1, n >> 1];
@@ -1713,6 +1719,13 @@
       var ks = scale || Math.max(1, Math.floor(Math.min(Wc, Hc) / n)), sf = sh.frame(dir === undefined ? 2 : dir, pose || 0, true), sx = (Wc - n * ks) >> 1, sy0 = (Hc - n * ks) >> 1;
       g.fillStyle = 'rgba(10,8,16,0.3)'; g.fillRect((Wc >> 1) - 14 * ks, (Hc >> 1) + 9 * ks, 28 * ks, 6 * ks);
       g.drawImage(sf.img, 0, 0, n, n, sx, sy0, n * ks, n * ks); stillKing(g, sf, sx, sy0, ks);
+      return;
+    }
+    if (sh.side) {                                       // 側視圖（試做）：整個人 36 px 高；框太小（角色卡的 48 px）就放大 2 倍只畫頭和上半身
+      var ds = dir === undefined ? 0 : dir, ps = pose || 0, zs = scale || Math.floor((Hc + 4) / 38), bs = Math.min(n, Wc >> 1), hs = sh.head[ds][ps];
+      if (zs < 2) { g.drawImage(sheet, ps * n + Math.max(0, Math.min(n - bs, hs[0] - (bs >> 1))), ds * n + Math.max(0, hs[1] - 9), bs, Hc >> 1, 0, 0, bs * 2, (Hc >> 1) * 2); return; }
+      g.fillStyle = 'rgba(10,8,16,0.38)'; g.fillRect((Wc - 24 * zs) >> 1, Hc - 5 * zs, 24 * zs, 4 * zs);
+      g.drawImage(sheet, ps * n, ds * n, n, n, Math.round(Wc / 2 - sh.ax * zs), Hc - (n - 2) * zs, n * zs, n * zs);
       return;
     }
     if (sh.tall) {                                       // 高個子角色（48 格，俯視）：站著大約是 20×29（連鬃毛），照框的大小挑整數倍，身體正中間對著框的正中間
@@ -1888,14 +1901,14 @@
     char: function (colorIdx, chIdx, lv) {
       var C = PA.CHARACTERS, ch = C ? C.at(chIdx || 0) : null;
       if (ch && ch.look && ch.look.knight && PA.Knight) { var kk = 'k:' + (chIdx || 0); return charCache[kk] || (charCache[kk] = genKnightSheet(ch.look, knightJobs[kk])); }      // 重甲騎士（V0.9.5）
-      if (ch && ch.look && ch.look.tall && PA.Tall) { var tk = 't:' + (chIdx || 0); return charCache[tk] || (charCache[tk] = genTallSheet(ch.look)); }      // 高個子角色（V0.9.2）：外套顏色固定，不分玩家顏色
+      if (ch && ch.look && ch.look.tall && PA.Tall) { var tk = 't:' + (chIdx || 0) + (sideOn(ch.look) ? ':side' : ''); return charCache[tk] || (charCache[tk] = genTallSheet(ch.look)); }      // 高個子角色（V0.9.2）：外套顏色固定，不分玩家顏色
       lv = ch && ch.hunger ? Math.max(0, Math.min(ch.hunger.tiers.length, lv || 0)) : 0;
       var k = colorIdx + ':' + (chIdx || 0) + ':' + lv;
       return charCache[k] || (charCache[k] = genCharSheet(colorIdx, lookOf(chIdx), lv, lv ? C.hungerMods(ch.hunger, lv).sizeMult : 1));
     },
     corpse: function (colorIdx, chIdx) { var k = colorIdx + ':' + (chIdx || 0); return corpseCache[k] || (corpseCache[k] = genCorpse(colorIdx, lookOf(chIdx))); },
     downed: function (colorIdx, chIdx) { var k = colorIdx + ':' + (chIdx || 0); return downedCache[k] || (downedCache[k] = genDowned(colorIdx, lookOf(chIdx))); },
-    drawChar: drawChar,
+    drawChar: drawChar, sideOn: sideOn,
     // 每一幀畫面叫一次（render.js）：用到才算的角色圖（食腐者之王）排隊的那幾格，一次算一格
     tick: function () { for (var i = 0; i < lazies.length; i++) lazies[i].tick(); },
     bats: bats, wings: wings, wingsBig: wingsBig,
