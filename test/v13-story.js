@@ -66,14 +66,14 @@ function flood(map, x0, y0) {
     assert(MODES.order.join() === 'ffa,timed,melee,highdmg,zombie,boss,story,heist', '模式清單：' + MODES.order);
     assert(M.name === '劇本' && M.story && M.coop && !M.pickups && !M.timeLimit && !M.scoreLimit && !M.rotateMap, J(M));
     const s = DATA.get('winter');
-    assert(s && s.name === '長冬' && s.map === 'pass' && DATA.ORDER.join() === 'winter', '劇本清單');
+    assert(s && s.name === '長冬' && s.map === 'pass' && DATA.ORDER[0] === 'winter', '劇本清單');
     assert(s.scenes.map(x => x.id).join().indexOf('morning,patrol,supper,night,wake,day2,') === 0 && s.scenes.length === 20 && DEF.scenes.join() === s.scenes.map(x => x.id).join() && s.scenes.every(x => x.name), '場景：' + J(s.scenes));
     return s.scenes.map(x => x.name).join('、');
   });
   await test('劇本的角色在清單的編號 18 ~ 33，選單、圖鑑、配置都選不到；前面的編號沒動（V0.16 起後面多了魔彈射手）', () => {
     const ids = CH.list.slice(18, 34).map(c => c.id);
     assert(ids.join() === 'st_shield,st_recruit,st_commander,st_veteran,st_cook,st_medic,st_guard1,st_guard2,st_guard3,st_foe,st_sentry,st_raider1,st_raider2,st_raider3,st_relief1,st_relief2', ids.join());
-    assert(CH.at(17).id === 'succubus' && CH.at(16).id === 'dullahan' && CH.at(3).id === 'wendigo' && CH.at(34).id === 'marksman' && CH.at(35).id === 'skinwalker' && CH.at(36).id === 'serpent' && CH.at(37).id === 'yulefiend' && CH.at(38).id === 'miko' && CH.list.length === 39, '前後的編號');
+    assert(CH.at(17).id === 'succubus' && CH.at(16).id === 'dullahan' && CH.at(3).id === 'wendigo' && CH.at(34).id === 'marksman' && CH.at(35).id === 'skinwalker' && CH.at(36).id === 'serpent' && CH.at(37).id === 'yulefiend' && CH.at(38).id === 'miko' && CH.at(39).id === 'st_courier' && CH.list.length === 40, '前後的編號');
     for (const id of ids) { const c = CH.get(id); assert(c.npc && !CH.allowed(id) && !CH.allowed(id, true) && !CH.visible(true).includes(c), id + ' 不應該選得到'); assert(Loadout.normalize({ c: id }, { testChars: true }).c !== id, id + ' 配置裡拿得到'); assert(id === 'st_shield' || !c.skills || c.skills.every(k => !k), id + ' 有技能'); }
     const a = CH.get('st_shield'), w = CH.get('wendigo');
     assert(a.stats.hp === w.stats.hp && a.stats.speed === w.stats.speed && a.weapons.join() === w.weapons.join(), '主角的數值和武器沿用既有的角色');
@@ -111,8 +111,8 @@ function flood(map, x0, y0) {
   // ================================================================== 文字
   group('對白與文件');
   await testIf(TEXT.SRC, '要用的句子都是從需求原文取出來的，和原文一字不差；沒有把給製作端看的標記帶出來', () => {
-    const src = fs.readFileSync(TEXT.SRC, 'utf8');
-    for (const f of TEXT.FILES) assert(TEXT.render(TEXT.build(f.plan)) === fs.readFileSync(f.out, 'utf8').replace(/\r\n/g, '\n'), path.basename(f.out) + ' 和原文不一致，請跑 node tools/story-text.js');
+    const src = fs.readFileSync(TEXT.SRC, 'utf8'), from = f => (f.src ? fs.readFileSync(f.src, 'utf8') : '') + src;      // 第二部（V0.23）有自己的原文
+    for (const f of TEXT.FILES) assert(TEXT.render(TEXT.make(f)) === fs.readFileSync(f.out, 'utf8').replace(/\r\n/g, '\n'), path.basename(f.out) + ' 和原文不一致，請跑 node tools/story-text.js');
     const r = spawnSync(process.execPath, [path.join(ROOT, 'tools', 'story-text.js'), '--check'], { encoding: 'utf8' });
     assert(r.status === 0, r.stderr);
     let n = 0;
@@ -121,7 +121,7 @@ function flood(map, x0, y0) {
     const code = play.map(f => fs.readFileSync(path.join(ROOT, 'server', f), 'utf8')).join('\n');
     for (const f of TEXT.FILES) {
       const tx = require(f.out);
-      for (const k of Object.keys(tx)) { const t = typeof tx[k] === 'string' ? tx[k] : tx[k].text; assert(t.length > 1 && src.indexOf(t) >= 0, k + ' 不在原文裡'); assert(!/[[\]]/.test(t), k + ' 有方括號'); assert(t.length < 5 || code.indexOf(t) < 0, k + ' 在演出的檔案裡重打了一次'); n++; }
+      for (const k of Object.keys(tx)) { const t = typeof tx[k] === 'string' ? tx[k] : tx[k].text; assert(t.length > 1 && from(f).indexOf(t) >= 0, k + ' 不在原文裡'); assert(!/[[\]]/.test(t), k + ' 有方括號'); assert(t.length < 5 || code.indexOf(t) < 0, k + ' 在演出的檔案裡重打了一次'); n++; }
     }
     return n + ' 句、' + play.length + ' 個演出的檔案';
   });

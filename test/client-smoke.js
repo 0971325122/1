@@ -1854,6 +1854,69 @@ function runHeist(touch) {
   return P;
 }
 
+// ====================================================================== V0.23：第二部劇本——大廳兩部都選得到、特寫、記事、蠟燭、數字鍵選第四個、收尾卡、繪圖量
+function runScrawl(touch) {
+  const errs0 = errors.length, P = makePage({ seed: SEED + 23, touch }), PA = P.PA, Net = PA.Net, S = PA.Story, { Nav } = require('../server/bots.js'), PLAY = require('../server/story-scrawl.js');
+  const tag = touch ? '第二部劇本（觸控）' : '第二部劇本', hidden = (n) => P.$(n).classList.contains('hidden'), err = () => (errors[errs0] || '').split('\n')[0];
+  console.log('\n── ' + tag + '（V0.23）──');
+  P.run(5); const scenes = PA.STORY.SCRIPTS.scrawl.scenes.map((q) => q.id), first = touch ? 'eaves' : scenes[0];
+  P.click(P.doc.querySelector('[data-mode="story"]')); P.run(2);
+  const b = P.$('lobby-scripts').querySelectorAll('button').find((q) => q.textContent.indexOf(PA.STORY.SCRIPTS.scrawl.name) >= 0), both = P.$('lobby-scripts').querySelectorAll('button').length;
+  if (touch) { S.progress('scrawl').sc.push(...scenes.slice(1, 3)); }
+  P.click(b); P.run(2); if (touch) S.setup.at = first;
+  check(tag + '：大廳兩部都選得到，切換之後說明跟著換，沒有先列出還沒玩到的地方', both === 2 && P.doc.body.textContent.indexOf(PA.STORY.SCRIPTS.scrawl.blurb) >= 0 && P.$('lobby-scripts').querySelectorAll('button')[1].classList.contains('on') && P.doc.body.textContent.indexOf(PA.STORY.SCRIPTS.scrawl.scenes[5].name) < 0 && errors.length === errs0, err());
+  P.$('join-form').dispatchEvent(makeEvent('submit', {})); P.run(40);
+  check(tag + '：加入之後開演', Net.joined && S.on && S.sy && S.sy.sc === first && errors.length === errs0, err() || J(S.sy && S.sy.sc)); if (!S.sy) return;
+  const cv = P.$('game'), ov = P.$('overlay'), st = () => cv.__stats.calls + cv.__stats.draws + (ov ? ov.__stats.calls + ov.__stats.draws : 0); let cur = 0, sum = 0, peak = 0, frames = 0, n = 0;
+  for (const [o, ks] of [[PA.Frontier, ['ground', 'over']], [S, ['ground', 'over', 'overlay', 'actor']]]) for (const k of ks) { const f0 = o[k]; o[k] = function () { const a = st(), r = f0.apply(this, arguments); cur += st() - a; return r; }; }
+  const saw = { shots: new Set(), panel: '', candle: 0, bar: new Set(), dark: new Set(), cards: 0 }, held = {}, done = {}; let nav = null, path = null, pi = 0, tx = 0, ty = 0, bits = -1, prefer = null;
+  const tick = () => { cur = 0; P.run(1); n++; frames++; sum += cur; peak = Math.max(peak, cur); const s = S.sy; if (!s) return; if (s.cu && !hidden('st-shot')) saw.shots.add(s.cu[0]); if (s.pn && !hidden('st-panel')) saw.panel = P.text('st-panel'); if (s.cd) saw.candle++; };
+  const put = (l) => { for (const k of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft']) { const on = l.indexOf(k) >= 0; if (!!held[k] !== on) { held[k] = on; P.key(on ? 'keydown' : 'keyup', k); } } };
+  const poke = (q) => { if (!q || q.classList.contains('hidden')) return false; P.pointer(q, 'pointerdown', 9, 500, 300); P.run(1); P.pointer(q, 'pointerup', 9, 500, 300); return true; };
+  const key = (k) => { P.key('keydown', k); P.run(1); P.key('keyup', k); }, use = () => (touch ? poke(P.$('touch-use')) : key('KeyF')), next = () => { if (!touch) key('Space'); else if (S.doc) poke(P.$('st-doc')); else poke(P.$('st-tap')) || poke(P.$('st-line')); };
+  const ent = () => Net.entities(0).find((e) => e.me), choose = () => { const l = P.$('st-pick').querySelectorAll('button').map((q) => q.textContent.replace(/^\d\s*/, '')), at = (t) => l.findIndex((q) => q.indexOf(t) >= 0); if (prefer !== null && l.length > prefer) return prefer; let w = 0; if (at('縫一道') >= 0) return S.sy.op[2][0][1] ? 2 : 0; if (at('走開') >= 0) return at('走開'); if (at('推給') >= 0) return at('推給'); for (const q of PLAY.STEPS) if ([1, 2, 3].every((i) => at(q[i]) >= 0)) w = l.findIndex((z) => z.trim() === q[1]); for (const k of Object.keys(PLAY.Q)) { const o = PLAY.Q[k].opts.map((t) => t.replace(/。$/, '')); if (o.every((t) => at(t) >= 0)) w = at(o[0]); } if (S.sy.op[2][w][1]) w = S.sy.op[2].findIndex((q) => !q[1]); return w; };
+  const play = (stop, max) => {
+    for (let i = 0; i < max; i++) {
+      if (stop()) { put([]); return true; } const s = S.sy, e = ent(); if (!s || !e) { tick(); continue; }
+      if (s.op) { put([]); if (n % 24 === 0) { const w = choose(); if (touch) P.pointer(P.$('st-pick').querySelectorAll('button')[w], 'pointerdown', 9, 500, 300); else key('Digit' + (w + 1)); n++; } tick(); continue; }
+      if (s.dc || s.as || (s.ln && s.lk)) { put([]); if (n % 12 === 0) { if (s.as && !s.dc && !s.ln) use(); else next(); n++; } tick(); continue; }
+      if (s.lk || s.wk) { put([]); tick(); continue; }
+      const sew = s.sk && s.sk[0] > 0 && (s.tk || []).some((t) => /縫/.test(t[0])), pr = (s.pr || []).filter((q) => ['dawn', 'dice'].indexOf(q[0]) < 0 && (q[0] !== 'glass' || sew) && !(n - done[q[0]] < 60)).map((q) => { const w = q[2] === null ? Net.entities(0).find((z) => z.id === q[1]) : null; return w ? [q[0], w.x, w.y, q[3]] : q; }).filter((q) => q[2] !== null);
+      const hit = pr.find((q) => Math.hypot(q[1] - e.x, q[2] - e.y) <= q[3] - 4); if (hit) { put([]); if (n % 10 === 0) { use(); n++; done[hit[0]] = n; } tick(); continue; }
+      let to = null, bd = Infinity; for (const q of pr) { const d = Math.hypot(q[1] - e.x, q[2] - e.y); if (d < bd) { bd = d; to = [q[1], q[2]]; } }
+      if (!to && s.go && s.go.length) { const q = s.go[0], w = q.length === 1 ? Net.entities(0).find((z) => z.id === q[0]) : null; to = w ? [w.x, w.y] : q; if (Math.hypot(to[0] - e.x, to[1] - e.y) < 24) to = null; }
+      if (!to) put([]); else if (touch) { if (n % 8 === 0) P.dbg({ cmd: 'story', put: [to[0] / 16, to[1] / 16] }); }
+      else { const d = PA.MAP.doorBits(); if (!nav || d !== bits) { nav = new Nav(PA.MAP); bits = d; path = null; } if (!path || tx !== to[0] || ty !== to[1] || pi >= path.length || n % 60 === 0) { path = nav.find(e.x, e.y, to[0], to[1], 12000) || to; pi = 0; tx = to[0]; ty = to[1]; } while (pi < path.length - 2 && Math.hypot(path[pi] - e.x, path[pi + 1] - e.y) < 6) pi += 2; const a = Math.atan2(path[pi + 1] - e.y, path[pi] - e.x), k = ['ShiftLeft']; if (Math.cos(a) > 0.38) k.push('KeyD'); if (Math.cos(a) < -0.38) k.push('KeyA'); if (Math.sin(a) > 0.38) k.push('KeyS'); if (Math.sin(a) < -0.38) k.push('KeyW'); put(k); }
+      tick();
+    }
+    put([]); return false;
+  };
+  const jump = (id) => { P.dbg({ cmd: 'story', jump: id }); for (let i = 0; i < 20; i++) tick(); }, SH = PA.STORY.SHOT;
+  const last = () => {
+    jump('hush'); const bk = play(() => S.sy.bk !== undefined && !S.sy.lk && !S.sy.ln, 9000), x0 = ent().x, hid = () => hidden('st-shot');
+    if (touch) { const f = P.$('touch-fire'); P.pointer(f, 'pointerdown', 9, 700, 320); for (let i = 0; i < 4; i++) tick(); P.pointer(f, 'pointerup', 9, 700, 320); } else { P.mouseDown(0); for (let i = 0; i < 4; i++) tick(); P.mouseUp(0); }
+    let raised = false; for (let i = 0; i < 90; i++) { tick(); if (S.sy.cu && S.sy.cu[0] === SH.HAND && !hid()) raised = true; } for (let i = 0; i < 200 && (S.sy.cu || S.sy.lk); i++) tick();
+    let back = true, moved = 0; if (!touch) { const a0 = ent().x; put(['KeyA']); for (let i = 0; i < 20; i++) tick(); back = Math.abs(ent().x - a0) < 1; put(['KeyD']); for (let i = 0; i < 20; i++) tick(); moved = ent().x - a0; put([]); }
+    check(tag + '：最後一場：按攻擊只有特寫，往前走不動、往後走得動', bk && raised && back && (touch || moved > 3) && errors.length === errs0, err() || J([bk, x0, raised, back, moved]));
+  };
+  if (!touch) {
+    const a = play(() => S.sy.sc === scenes[1], 26000);
+    check(tag + '：第一場用鍵盤從頭走到尾，特寫都畫出來，面板多一行', a && saw.shots.has(SH.HANDS) && saw.shots.has(SH.MIRROR) && saw.panel.indexOf('扮演') >= 0 && errors.length === errs0, err() || J([a, S.sy.sc, S.sy.tk, [...saw.shots], saw.panel]));
+    const c = play(() => (S.sy.dl || []).some((d) => d[0].indexOf('habits:') === 0 && d[0].split('.').length >= 3), 16000); for (let i = 0; i < 600 && (S.sy.lk || S.sy.op || S.sy.dc); i++) tick(); key('Tab'); P.run(6); const it = P.$('st-list') && P.$('st-list').querySelectorAll('button').find((q) => q.textContent.indexOf('記下來的事') >= 0); if (it) P.pointer(it, 'pointerdown', 9, 500, 300); P.run(6); const doc = P.text('st-doc'), open = !!it && !!S.doc && doc.indexOf(PLAY.HABITS[S.sy.dl.find((d) => d[0].indexOf('habits:') === 0)[0].slice(7).split('.')[1]][0]) >= 0; for (let i = 0; i < 6 && S.doc; i++) { key('Space'); P.run(10); } if (!hidden('st-list')) key('Tab');
+    check(tag + '：晚上有蠟燭，聽到的記下來，按 Tab 翻得到', c && saw.candle > 60 && open && errors.length === errs0, err() || J([c, saw.candle, open, doc.slice(0, 80)]));
+    jump('book'); const got = play(() => S.sy.cu && S.sy.cu[0] === SH.CUT && S.sy.op, 9000); prefer = 3; for (let i = 0; i < 90 && !(S.sy.cu && S.sy.cu[0] === SH.BOOK); i++) { if (S.sy.op && i % 24 === 0) key('Digit4'); tick(); } const four = !!(S.sy.cu && S.sy.cu[0] === SH.BOOK); prefer = null;
+    check(tag + '：有四個選項的時候按 4 選得到第四個', got && four && errors.length === errs0, err() || J([got, S.sy.cu, S.sy.op]));
+    last(); jump('door');
+    const z = play(() => !!S.sy.nd, 60000); P.run(30);
+    check(tag + '：走到這一版的最後，出現收尾的卡片和「回到大廳」', z && [SH.FEVER, SH.SLIP, SH.VIGIL, SH.PANE, SH.BOWL, SH.ROOM, SH.FADE].every((k) => saw.shots.has(k)) && !hidden('st-card') && P.text('st-card').indexOf(S.sy.nd[1]) >= 0 && P.text('st-card').indexOf('回到大廳') >= 0 && errors.length === errs0, err() || J([z, S.sy.sc, S.sy.nd]));
+  } else {
+    const a = play(() => S.sy.sc === 'clinic' && !!S.sy.op, 16000);
+    check(tag + '：點畫面就能玩：從晚上走到隔天的第一個選項', a && saw.candle > 60 && saw.shots.has(SH.MIRROR) && errors.length === errs0, err() || J([a, S.sy.sc, S.sy.tk, saw.candle, [...saw.shots]])); last();
+  }
+  check(tag + '：這個模式自己一幀的繪圖呼叫平均不到 800、最多不到 4000', sum / frames < 800 && peak < 4000, '平均 ' + Math.round(sum / frames) + '、最多 ' + peak);
+  console.log('    平均 ' + Math.round(sum / frames) + '、最多 ' + peak + ' 次，' + frames + ' 幀');
+}
+
 // ================================================================== 巫女（V0.27）
 function runMiko() {
   console.log('\n── 巫女（V0.27）：御幣與紙垂、供奉、兩組六招、神明回應、結界、倒下、觸控、每一幀畫多少東西 ──');
@@ -1949,6 +2012,7 @@ if (want('miko')) try { runMiko(); } catch (e) { fail('測試流程中斷（巫�
 if (want('heist')) for (const t of [false, true]) try { runHeist(t); } catch (e) { fail('測試流程中斷（偷禮物）：' + (e.stack || e.message)); }
 if (want('king')) try { runKing(); } catch (e) { fail('測試流程中斷（食腐者之王）：' + (e.stack || e.message)); }
 if (want('boss')) for (const id of ['boss_sovereign', 'boss_brandmgr']) try { runBoss(id); } catch (e) { fail('測試流程中斷（Boss 模式）：' + (e.stack || e.message)); }
+if (want('scrawl')) for (const t of [false, true]) try { runScrawl(t); } catch (e) { fail('測試流程中斷（第二部劇本）：' + (e.stack || e.message)); }
 if (want('story') || want('storykeys') || want('storytouch')) for (const t of [false, true].filter((q) => want('story') || want(q ? 'storytouch' : 'storykeys'))) try { runStory(t); } catch (e) { fail('測試流程中斷（劇本）：' + (e.stack || e.message)); }
 
 console.log('');

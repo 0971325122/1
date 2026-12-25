@@ -2,7 +2,7 @@
  * PIXEL ARENA - 劇本模式的畫面（V0.13）
  *
  * 伺服器替每個人各送一份 sy（格式寫在 server/story.js 開頭），這個檔案把它變成畫面：
- *   角色面板、任務紙條、台詞、文件、黑幕與標題、選一個的按鈕、可以按 F 的提示、指路的小箭頭、頭上的話、演員（圖在 public/js/garrison.js）、環境音、收尾的整片畫面（public/js/vista.js）。
+ *   角色面板、任務紙條、台詞、文件、黑幕與標題、選一個的按鈕、可以按 F 的提示、指路的小箭頭、頭上的話、演員（圖在 public/js/garrison.js）、環境音、收尾的整片畫面（public/js/vista.js）、特寫（public/js/closeup.js）。
  * 其他檔案只有接點（找「V0.13」）：net.js 收 sy、把按鍵過濾成伺服器也會收的那幾個；game.js 的 F、鏡頭、每一幀；render.js 的演員和上下兩層；touch.js 的按鈕。
  * 地圖、光線、飄雪在 public/js/frontier.js。
  *
@@ -15,6 +15,7 @@
  *   gate(bits) / frozen() / speed()  按鍵過濾、現在能不能動、移動速度倍率（net.js 的移動預測，規則和 server/story.js 的 gate、moveMult 一樣）
  *   next() / click()                 空白鍵或 Enter、滑鼠左鍵：台詞往下、翻頁、放下文件
  *   use() / back() / board()         F（只用來和人、東西互動）、Esc、Tab；number(第幾個) 數字鍵 = 選一個
+ *   crouched(id)                     大的那一種角色在劇本裡趴著、跪著：[姿勢, 第幾格]（render.js；V0.23）
  *   posed(id)                        這個人現在的姿勢（render.js 畫玩家自己的角色時用：坐著、蹲著的時候武器不拿在手上）
  *   update(dt, now, 自己, 所有人, 鏡頭)、camera(自己)、look()、prompt()
  *   actor(g, e, v, now, 畫武器)、legs(…)、hands(…)、ground(…)、over(…)、overlay(…)；ear() 耳朵在哪裡（鏡頭跟著別人的時候跟著他）
@@ -58,7 +59,7 @@
   // 到了哪一場、手上有哪些文件（只記先進來的那一位的：另一位是跟著他的進度走）
   function remember(s) {
     var st = PA.Net.story, id = st ? st.script : DATA.ORDER[0], S = DATA.get(id), g = progress(id), ch = false;
-    if (s.nd && s.nd[0] === 'done' && !g.whole) { g.whole = 1; store(); }      // 演完了：兩個人都記，怎麼演完的都一樣
+    if (s.nd && s.nd[0] === 'done' && s.nd[3] !== 1 && !g.whole) { g.whole = 1; store(); }      // 演完了：兩個人都記，怎麼演完的都一樣
     if (s.ro !== 'lead') return;
     if (S && S.scenes.some(function (q) { return q.id === s.sc; }) && g.sc.indexOf(s.sc) < 0) { g.sc.push(s.sc); ch = true; }
     var ids = (s.dl || NONE).map(function (d) { return d[0]; });
@@ -85,9 +86,13 @@
     var left = mk('div', '', root), slot = mk('div', '', left); left.id = 'st-left'; slot.id = 'st-slot';
     el.panel = mk('div', 'st-panel hidden', slot); el.panel.id = 'st-panel';
     el.shards = mk('div', 'hidden', slot); el.shards.id = 'st-shards';
+    el.hide = mk('div', 'hidden', left); el.hide.id = 'st-hide'; mk('span', '', el.hide, '皮'); el.hidePx = mk('canvas', '', el.hide); el.hidePx.width = 88; el.hidePx.height = 14; el.hideTx = mk('b', '', el.hide);
+    el.wax = mk('canvas', 'hidden', left); el.wax.id = 'st-wax'; el.wax.width = 18; el.wax.height = 46; el.wax.setAttribute('role', 'img'); el.wax.setAttribute('aria-label', '離天亮還有多久');
     el.bag = mk('button', 'hidden', left); el.bag.id = 'st-bag'; el.bag.type = 'button';
     el.task = mk('div', 'hidden', root); el.task.id = 'st-task';
     el.menu = mk('button', '', root, 'Ⅱ'); el.menu.id = 'st-menu'; el.menu.type = 'button'; el.menu.title = '設定';
+    el.shot = mk('div', 'hidden', root); el.shot.id = 'st-shot'; el.shot.setAttribute('aria-hidden', 'true');      // 特寫（V0.23）：在黑幕底下、台詞和選項的下面
+    var fr = mk('div', 'fr', el.shot); el.shotPx = mk('canvas', '', fr); el.shotPx.width = 480; el.shotPx.height = 270; el.shotTx = mk('div', 'tx', fr);
     el.black = mk('div', '', root); el.black.id = 'st-black';
     el.ttl = mk('div', 'ttl', el.black); el.sub = mk('div', 'sub', el.black);
     el.vista = mk('canvas', 'hidden', root); el.vista.id = 'st-vista'; el.vista.width = 480; el.vista.height = 270; el.vista.setAttribute('aria-hidden', 'true');
@@ -97,6 +102,7 @@
     var tx = mk('div', 'tx', el.line);
     el.who = mk('b', '', tx); var p = mk('p', '', tx); el.said = mk('span', '', p); el.rest = mk('span', 'rest', p); el.more = mk('span', 'more', el.line);
     el.note = mk('div', 'hidden', root); el.note.id = 'st-note';                 // 「找到了什麼」「另一位玩家斷線了」
+    el.learn = mk('div', 'hidden', root); el.learn.id = 'st-learn';              // 記住了一件事
     el.doc = mk('div', 'hidden', root); el.doc.id = 'st-doc';
     el.list = mk('div', 'hidden', root); el.list.id = 'st-list';
     el.keys = mk('div', 'hidden', root); el.keys.id = 'st-keys';
@@ -130,10 +136,10 @@
   // ================================================================ 角色面板：印刷的字、方正的格子
   function fillPanel(node, pn) {
     node.textContent = '';
-    var top = mk('div', 'top', node); mk('b', '', top, pn[0] || '\u00a0'); mk('span', '', top, '第 ' + pn[1] + ' 天');
+    var top = mk('div', 'top', node); mk('b', '', top, pn[0] || '\u00a0'); mk('span', '', top, typeof pn[1] === 'string' ? pn[1] : '第 ' + pn[1] + ' 天');
     var hp = mk('div', 'hp', node); mk('span', '', hp, '生命'); var bar = mk('i', '', hp), fill = mk('u', '', bar), num = mk('b', '', hp);
     var a = null; if (pn[2] !== null) { a = mk('div', 'row', node); mk('span', '', a, '擊殺'); mk('b', '', a, pn[2]); }
-    if (pn[3] !== null) { var b = mk('div', 'row', node); mk('span', '', b, '食用人數'); mk('b', '', b, String(pn[3])); }
+    if (pn[3] !== null) { var b = mk('div', 'row', node); var own2 = Array.isArray(pn[3]); mk('span', '', b, own2 ? pn[3][0] : '食用人數'); mk('b', '', b, String(own2 ? pn[3][1] : pn[3])); }
     if (pn[5]) mk('b', '', mk('div', 'row state', node), pn[5]);
     return { fill: fill, num: num, kill: a };
   }
@@ -148,11 +154,14 @@
     if (sig === panelSig) return;
     var old = panel, broke = old && pn && old[4] !== pn[4];
     if (broke) shatter(old);
-    panelSig = sig; panel = pn; hpSig = ''; kills = null; killN = 0;
+    if (old && pn && !broke && old[0] && pn[0] && old[0] !== pn[0]) { panelSig = sig; panel = pn; swap = nowT + FADE_OUT; el.panel.className = 'st-panel going'; return; }      // 舊的字淡掉，再換上新的（V0.28）
+    swap = 0; panelSig = sig; panel = pn; hpSig = ''; kills = null; killN = 0;
     if (!pn) { show(el.panel, false); hpNode = null; return; }
     hpNode = fillPanel(el.panel, pn); drawHp(hpNode, myHp());
     el.panel.className = 'st-panel' + (broke ? ' born' : '');
   }
+  var swap = 0, FADE_OUT = 2.1;
+  function swapPanel() { if (!swap || nowT < swap || !panel) return; swap = 0; hpSig = ''; hpNode = fillPanel(el.panel, panel); drawHp(hpNode, myHp()); el.panel.className = 'st-panel coming'; }
   // 「擊殺」底下的名單：多一個名字就多一行，已經有的不動
   function setKills(kl) {
     if (!hpNode || !hpNode.kill) return;
@@ -190,6 +199,29 @@
     q.g.putImageData(q.im, 0, 0);
   }
 
+  // ---------------------------------------------------------------- V0.23：那一層的樣子（sy.sk）：一條皮，裂開的地方是黑的、縫好的地方有線
+  var hide = null;                                         // { v: [裂幾道, 縫幾道, 練過], t0, f }
+  function setHide(k) { show(el.hide, !!k); if (!k) { hide = null; return; } if (!hide || hide.v.join() !== k.join()) { hide = { v: k, was: hide ? hide.v : k, t0: nowT, f: -1 }; el.hideTx.textContent = k[2] ? '練過表情' : ''; el.hide.setAttribute('aria-label', '裂了 ' + k[0] + ' 道，縫了 ' + k[1] + ' 道'); } }
+  function drawHide() {
+    var f = Math.min(6, Math.floor((nowT - hide.t0) * 14)); if (f === hide.f || f < 0) return; hide.f = f;
+    var g = el.hidePx.getContext('2d'), raw = hide.v[0], sewn = hide.v[1], x, y, i, X, n, p = function (c, a, b, w, h) { g.fillStyle = c; g.fillRect(a, b, w, h); };
+    p('#0c0a12', 0, 0, 88, 14); p('#d8ae8d', 1, 1, 86, 12); p('#ecc7a6', 1, 1, 86, 2); p('#a97d62', 1, 11, 86, 2); for (i = 0; i < 26; i++) p('#c79b7c', 2 + (i * 37) % 84, 3 + (i * 5) % 8, 2, 1);
+    for (i = 0; i < Math.min(8, sewn); i++) { X = 6 + i * 10; for (y = 1; y < 13; y++) p('#8f6650', X + [0, 1, 1, 0, 0, 1][y % 6], y, 1, 1); for (y = 2; y < 12; y += 3) p('#241c24', X - 2, y, 6, 1); }      // 縫好的
+    for (i = 0; i < raw; i++) {                              // 裂開的：從上面往下裂
+      X = raw > 4 ? 9 + i * 16 : 12 + i * 20; n = i >= hide.was[0] ? f * 2 + 1 : 13; for (y = 1; y < Math.min(13, n); y++) { x = X + [0, 1, 2, 1, 0, -1, 0, 1, 2, 2, 1, 0, 0][y]; p('#f3d6bb', x - 1, y, 5, 1); p('#1c0f14', x, y, y > 3 && y < 10 ? 3 : 2, 1); }
+    }
+  }
+  // ---------------------------------------------------------------- 這一段還有多久（sy.cd）：一根燒短的蠟燭
+  var wax = null;                                          // { n 第幾次, all, left, sig }
+  function setWax(c) { show(el.wax, !!c); if (!c) { wax = null; return; } if (!wax || wax.n !== c[2]) wax = { n: c[2], all: c[0], left: c[1], sig: '' }; }
+  function drawWax(dt, now) {
+    if (!sy.ps) wax.left = Math.max(0, wax.left - dt);
+    var h = Math.round(26 * wax.left / wax.all), fl = Math.floor(now * 7) % 4, low = wax.left < 15, sig = h + '/' + fl; if (sig === wax.sig) return; wax.sig = sig;
+    var g = el.wax.getContext('2d'), p = function (c, a, b, w, q) { g.fillStyle = c; g.fillRect(a, b, w, q); }, y = 42 - h; g.clearRect(0, 0, 18, 46);
+    p('#14161f', 1, 41, 16, 5); p('#7a5a24', 2, 42, 14, 3); p('#e0b95e', 2, 42, 14, 1); p('#14161f', 4, y - 1, 10, h + 1); p('#e6dcc0', 5, y, 8, h); p('#b9ab88', 11, y, 2, h); p('#fbf4dd', 5, y, 8, 1); if (h > 6) { p('#fbf4dd', 6, y, 1, Math.min(h, 7 + (fl & 1))); }
+    p('#14161f', 8, y - 3, 2, 3); if (wax.left > 0) { var w = [0, 1, 0, -1][fl], t = low ? 5 : 8; p('#c9562a', 7, y - 3 - t + 3, 4, t - 1); p('#ffb648', 7 + (w > 0 ? 1 : 0), y - 3 - t + 1, 3, t - 1); p('#fff3c4', 8, y - 7, 2, 4); p('#ffb648', 8 + w, y - 4 - t, 1, 2); }
+  }
+
   // ================================================================ 任務：別在右上角的一張紙條
   function hintOf(c) {
     if (c === '{alt}') return touch() ? '點右邊的「舉盾」' : '按住滑鼠右鍵';
@@ -218,11 +250,12 @@
     if (!L) { if (line) { line = null; show(el.line, false); } return; }
     if (line && line.seq === L[0]) return;
     var c = CH.at(L[2]);
-    line = { seq: L[0], text: L[4], k: 0, sent: false, narr: !!L[5], stay: L[5] === 2, pitch: 0.75 + rnd(hash(L[1] || '')) * 0.6 };
-    el.line.className = L[5] ? 'narr' : '';
-    el.who.textContent = L[5] ? '' : L[1];
+    line = { seq: L[0], text: L[4], k: 0, sent: false, narr: L[5] === 1 || L[5] === 2, stay: L[5] === 2, pitch: 0.75 + rnd(hash(L[1] || '')) * 0.6 };
+    var bare = L[5] === 3, said = L[5] && !bare;
+    el.line.className = bare ? 'void' : said ? 'narr' : '';
+    el.who.textContent = said ? '' : L[1];
     if (!L[5]) face(el.face, c);
-    el.said.textContent = ''; el.rest.textContent = L[4]; el.sr.textContent = (L[5] ? '' : L[1] + '：') + L[4];
+    el.said.textContent = ''; el.rest.textContent = L[4]; el.sr.textContent = (said ? '' : L[1] + '：') + L[4];
     el.more.textContent = L[5] === 2 ? '' : (touch() ? '▼' : '空白鍵 ▼');
   }
   // 說話的人：俯視的小圖，臉朝下
@@ -293,10 +326,11 @@
     if (typeof pg !== 'string' && pg[5]) ink(mk('div', 'date', p), pg[5], 0.12);
     b = mk('div', 'w', p);
     if (st === 'meds') { var r = pg[3].split('-'); for (var d = +r[0]; d <= +r[1]; d++) { var row = mk('div', 'row' + (d === 1 ? ' first' : ''), b); mk('span', 'no', row, String(d)); ink(mk('span', '', row), tx, d === 1 ? 1.6 : 0.12); } }      // 一天一格
-    else ink(b, tx, st === 'carving' ? 0.8 : (st === 'report' ? 0.12 : (st === 'journal' ? 1.5 : 1)), typeof pg === 'string' ? '' : pg[4]);
+    else if (st === 'habit') tx.split('\n').forEach(function (l) { var cut2 = l.indexOf('：'), r3 = mk('div', 'hb', b); ink(mk('b', '', r3), l.slice(0, cut2), 1.2); ink(mk('span', '', r3), l.slice(cut2 + 1), 1.2); });      // 記下來的事：一行一件
+    else ink(b, tx, typeof pg !== 'string' && pg[6] ? pg[6] : st === 'carving' ? 0.8 : (st === 'report' ? 0.12 : (st === 'journal' ? 1.5 : 1)), typeof pg === 'string' ? '' : pg[4]);
     if (st === 'journal') blots(b, tx);
     if (typeof pg !== 'string' && pg[3] && st !== 'meds') mk('div', 'corner', p, pg[3]);
-    if (st === 'back') { var prev = doc[3][page - 1]; if (typeof prev === 'string') { var gh = mk('div', 'ghost', p, prev); gh.setAttribute('aria-hidden', 'true'); } }      // 紙背透過來的字
+    if (st === 'back') { var prev = doc[3][page - 1]; if (Array.isArray(prev)) prev = prev[1]; if (typeof prev === 'string') { var gh = mk('div', 'ghost', p, prev); gh.setAttribute('aria-hidden', 'true'); } }      // 紙背透過來的字
     var c = mk('div', 'cap', el.doc); mk('b', '', c, doc[1]);
     if (n > 1) mk('span', '', c, (page + 1) + '／' + n);
     mk('em', '', c, (touch() ? '點一下' : '空白鍵') + '　' + (page < n - 1 ? '翻頁' : (doc[2] === 'carving' ? '走開' : '放下')));
@@ -361,6 +395,45 @@
   // 一直留著的那一行：有人斷線、演出要他等一下；沒有就收起來
   function standing() { var t = sy.ps ? '另一位玩家斷線了，等他回來…' : sy.nt; if (t) note(t, 0); else if (noteT === 0) show(el.note, false); }
 
+  // 記住了一件事：一張小紙條，過一下就收起來
+  var learnT = 0;
+  function learn(t, x) { el.learn.textContent = ''; mk('em', '', el.learn, '記住了'); ink(mk('b', '', el.learn), t, 1); ink(mk('p', '', el.learn), x, 1); show(el.learn, true); cls(el.learn, 'in', false); void el.learn.offsetWidth; cls(el.learn, 'in', true); learnT = nowT + 5.2; el.sr.textContent = '記住了：' + t + '。' + x; }
+
+  // ---------------------------------------------------------------- 特寫（sy.cu）：什麼時候是哪一格由 PA.Closeup.at 決定；交給背景執行緒算（沒有就在這裡算），還沒好就先留著上一格
+  var snap2 = null, thread = null, frames = {}, order2 = [], asked2 = {}, KEEP = 26;
+  function setShot(c) {
+    if (!c || !PA.Closeup) { if (snap2) { snap2 = null; show(el.shot, false); el.shotTx.textContent = ''; } return; }
+    var n = c[c.length - 1]; if (snap2 && snap2.n === n) return;
+    snap2 = { n: n, cu: c, t0: nowT, shown: '', ink: null }; el.shot.setAttribute('data-k', c[0]); captions(c);
+  }
+  // 疊在圖上的手寫字：正在寫的那一行、書上每一格底下的字
+  function captions(c) {
+    var X = DATA.SHOT, i, t = c[2]; el.shotTx.textContent = '';
+    if (c[0] === X.WRITE) { var k = [4.2, 3.2, 2.4, 2.2, 1.6, 1.3][c[1]] || 2, seed = hash(t + c[1]); snap2.ink = []; for (i = 0; i < t.length; i++) { var s = mk('i', 'off', el.shotTx, t.charAt(i)); s.style.left = ((84 + (i % 11) * 30 + 15) / 4.8).toFixed(2) + '%'; s.style.top = ((100 + Math.floor(i / 11) * 46 - 4) / 2.7).toFixed(2) + '%'; s.style.transform = 'translate(-50%, -50%) rotate(' + ((rnd(seed + i * 7) - 0.5) * 9 * k).toFixed(1) + 'deg) scale(' + (1 + (rnd(seed + i * 5) - 0.5) * 0.2 * k).toFixed(2) + ')'; snap2.ink.push(s); } }
+    else if (c[0] === X.SLIP && !c[1]) { snap2.ink = []; for (i = 0; i < t.length; i++) { var q2 = PA.Closeup.spot(c, i), s2 = mk('i', 'off', el.shotTx, t.charAt(i)), sd = hash(t); s2.style.left = (q2[0] / 4.8).toFixed(2) + '%'; s2.style.top = ((q2[1] - 6) / 2.7).toFixed(2) + '%'; s2.style.transform = 'translate(-50%, -50%) rotate(' + ((rnd(sd + i * 7) - 0.5) * 13).toFixed(1) + 'deg) scale(' + (0.9 + (rnd(sd + i * 5) - 0.5) * 0.24).toFixed(2) + ')'; snap2.ink.push(s2); } }      // 字條（V0.24）
+    else if (c[0] === X.PAGE && typeof t === 'string') { var rows = []; (t.match(/[^。]*。/g) || [t]).forEach(function (l) { for (var q = 0; q < l.length; q += 7) rows.push(l.slice(q, q + 7)); }); rows.forEach(function (l, j) { var b2 = mk('b', 'line', el.shotTx); ink(b2, l, 0.6); b2.style.left = (264 / 4.8).toFixed(2) + '%'; b2.style.top = ((66 + j * 31) / 2.7).toFixed(2) + '%'; }); }      // 那一頁上寫的：右邊，一行七個字
+    else if (c[0] === X.LEDGER) {                            // 自己翻頁的本子（V0.28）：翻過去的時候舊的字一欄一欄不見、新的一欄一欄露出來
+      snap2.leaf = []; [[c[3], c[1] - 1, 0], [c[2], c[1], 1]].forEach(function (q) { if (!q[0]) return; var k2 = [3.4, 2.5, 1.7, 1, 0.35][q[1]] || 0.35, sd2 = hash(q[0] + q[1]), row = 0; (q[0].match(/[^。]*。/g) || [q[0]]).forEach(function (l) { for (var j = 0; j < l.length; j++) { if (j && j % 7 === 0) row++; var z = mk('i', q[2] ? 'off' : '', el.shotTx, l.charAt(j)), X2 = 276 + (j % 7) * 24, n2 = row * 9 + j; z.style.left = (X2 / 4.8).toFixed(2) + '%'; z.style.top = ((74 + row * 36 + (rnd(sd2 + n2 * 3) - 0.5) * 4.4 * k2) / 2.7).toFixed(2) + '%'; z.style.fontSize = '88%'; z.style.transform = 'translate(-50%, -50%) rotate(' + ((rnd(sd2 + n2 * 7) - 0.5) * 9 * k2).toFixed(1) + 'deg) scale(' + (1 + (rnd(sd2 + n2 * 5) - 0.5) * 0.2 * k2).toFixed(2) + ')'; snap2.leaf.push([z, X2, q[2]]); } row++; }); });
+    }
+    else if (c[0] === X.BOOK) for (i = 0; i < c[1].length; i++) { var b = mk('b', '', el.shotTx); ink(b, c[1][i], 0.25); b.style.left = ((98 + (i % 3) * 142) / 4.8).toFixed(2) + '%'; b.style.top = ((60 + Math.floor(i / 3) * 112 + 53) / 2.7).toFixed(2) + '%'; }
+  }
+  function got2(id, px) { delete asked2[id]; if (!frames[id]) { frames[id] = px; order2.push(id); if (order2.length > KEEP) delete frames[order2.shift()]; } }
+  function want(cu, f, sk) {
+    var id = JSON.stringify([cu.slice(0, -1), f, sk]); if (frames[id] || asked2[id]) return id;
+    if (thread === null) { try { thread = new window.Worker('js/closeup.js'); thread.onmessage = function (m) { got2(m.data.id, m.data.px); }; thread.onerror = function () { thread = false; asked2 = {}; }; } catch (e) { thread = false; } }
+    if (thread) { var n = 0; for (var q in asked2) n++; if (n < 2) { asked2[id] = nowT; thread.postMessage({ id: id, cu: cu, f: f, sk: sk }); } }
+    else { var px = new Uint32Array(480 * 270); PA.Closeup.draw(cu, f, sk, px); got2(id, px); }
+    return id;
+  }
+  function closeup(now) {
+    var C = PA.Closeup, o = C.at(snap2.cu, now - snap2.t0), sk = sy.sk ? [sy.sk[0], sy.sk[1]] : [0, 0], id = want(snap2.cu, o.f, sk), n;
+    if (thread) { want(snap2.cu, C.at(snap2.cu, now - snap2.t0 + 1.02 / C.FPS).f, sk); for (var q in asked2) if (now - asked2[q] > 4) { thread = false; asked2 = {}; break; } }      // 太久沒回來：改在這裡算
+    if (!frames[id]) { var pre = JSON.stringify(snap2.cu.slice(0, -1)), best = -1; for (n = 0; n < order2.length; n++) if (order2[n].indexOf('[' + pre + ',') === 0) { var bf = parseInt(order2[n].slice(pre.length + 2), 10); if (bf > best && bf <= o.f) { best = bf; id = order2[n]; } } if (o.f >= (snap2.f || 0) && best < (snap2.f || 0)) id = ''; }      // 裝置慢、剛好那一格還沒算好：先用同一個特寫裡最近的一格（V0.24）
+    if (frames[id] && snap2.shown !== id) { var c = el.shotPx; if (!c.g) { c.g = c.getContext('2d'); c.im = c.g.createImageData(480, 270); c.px = new Uint32Array(c.im.data.buffer); } c.px.set(frames[id]); c.g.putImageData(c.im, 0, 0); snap2.shown = id; snap2.f = o.f < (snap2.f || 0) ? 0 : parseInt(id.slice(JSON.stringify(snap2.cu.slice(0, -1)).length + 2), 10); show(el.shot, true); }
+    if (snap2.leaf) { var eg = C.edge(o.f), all = !snap2.cu[3]; snap2.leaf.forEach(function (z) { z[0].className = (z[2] ? (all || z[1] > eg + 26) : z[1] < eg - 8) ? '' : 'off'; }); }
+    if (snap2.ink) { n = Math.floor(C.pen(snap2.cu, o.f) * snap2.ink.length + 1e-3); for (var i = 0; i < n; i++) if (snap2.ink[i].className) snap2.ink[i].className = ''; }
+  }
+
   // ---------------------------------------------------------------- 收尾的整片畫面（sy.vs）：什麼時候是哪個鏡頭由 PA.Vista.at 決定，這裡只管照著畫、放聲音
   var JIG = 1.41;      // 一小節幾秒（和 public/js/audio.js 的 jig 一樣）
   function setPicture(kind) {
@@ -402,7 +475,8 @@
     if (s.lt === 'hearth' && lit !== 'hearth' && PA.FX) PA.FX.reset();      // 這一刻地上什麼都沒有
     if (F) { F.setStage(s.sg); F.setFaces(s.fc); F.setOut(s.lo); F.setFeet(s.ft); if (s.lt !== lit) { F.setLight(s.lt, first || s.sg !== stageNow || (dark > 0.98 && darkTo === 1) ? 0 : 2.6); lit = s.lt; } stageNow = s.sg; }      // 連地圖的階段一起換：直接切過去
     setBlack(s.bg || [0, 0, '', '']);
-    setPanel(s.pn || null); setKills(s.kl); setTask(s.tk || null); setLine(s.ln || null); setPick(s.op); setDoc(s.dc || null); setBag(s.dl || NONE); setCard(s); setPicture(s.vs);
+    setPanel(s.pn || null); setKills(s.kl); setTask(s.tk || null); setLine(s.ln || null); setPick(s.op); setDoc(s.dc || null); setBag(s.dl || NONE); setCard(s); setPicture(s.vs); setHide(s.sk); setWax(s.cd); setShot(s.cu);
+    mute = {}; (s.qt || NONE).forEach(function (n) { mute[n] = 1; });
     if (!s.wk) work = null; else if (!work || work.key !== s.wk[1]) work = { key: s.wk[1], t0: nowT, sec: s.wk[0] };
     var ck = s.cm ? s.cm.join() : ''; if (ck !== camKey) { if (!ck) relT = nowT; if (dark > 0.98) snapN = 3; camKey = ck; }
     if (!!s.hu !== hush) { hush = !!s.hu; if (PA.Audio && PA.Audio.hush) PA.Audio.hush(hush); }
@@ -417,7 +491,8 @@
   }
   function still() { return !!sy && !!(sy.lk || sy.wk || sy.dc || sy.nd || sy.wt); }
   function frozen() { return !sy || still() || own || (el && listOpen()); }
-  function gate(bits) { return frozen() ? 0 : bits & (MOVE | (sy.mv ? 0 : IN.SPRINT) | (sy.al || 0)); }
+  function gate(bits) { return frozen() ? 0 : bits & ((sy.bk === undefined ? MOVE : sy.bk) | (sy.mv ? 0 : IN.SPRINT) | (sy.al || 0)); }
+  function steered() { return frozen() || sy.bk !== undefined; }      // 只能往後退的時候，面向哪裡由伺服器決定（V0.28）
   function speed() { return sy && sy.mv ? sy.mv : 1; }
 
   function event(e) {
@@ -427,6 +502,7 @@
     else if (k === 'bub' || k === 'glyph') { bubs = bubs.filter(function (b) { return b.id !== e[3]; }); bubs.push({ id: e[3], text: k === 'bub' ? e[4] : null, g: k === 'glyph' ? e[4] : null, t0: nowT, t1: nowT + (e[5] || 2.6), seed: (Math.random() * 1e6) | 0 }); }
     else if (k === 'shake') { if (PA.FX) PA.FX.shake(e[3] || 3, 0.25); }
     else if (k === 'got') note('找到：' + e[4] + (touch() ? '' : '（按 Tab 可以再看）'));
+    else if (k === 'card') learn(e[3], e[4]);
     else if (k === 'puff' && PA.Frontier) PA.Frontier.puff(e[3], e[4]);
     else if (k === 'flare' && PA.Frontier) PA.Frontier.flare(e[3], e[4]);
     else if (k === 'splinter' && PA.Frontier) PA.Frontier.splinter(e[3], e[4], e[5]);
@@ -498,8 +574,8 @@
   function enter() {
     if (!el) build();
     on = true; sy = null; first = true; EN = NONE; ME = null; worn = molt = smash = null; el.shards.textContent = '';
-    poses = {}; called = {}; items = {}; light = {}; acts = {}; falls = []; caps = []; panel = null; panelSig = taskSig = bagSig = cardSig = hpSig = keySig = ''; line = null; doc = null; own = false; work = null; bubs = []; breaths = []; gait = {}; camKey = ''; relT = -9; lit = ''; dark = darkTo = 1; noteT = 0; blackSig = ''; pick = pic = kills = hpNode = null; killN = stageNow = ready = 0; last = false; gulps = {};
-    ['panel', 'shards', 'task', 'bag', 'line', 'note', 'doc', 'list', 'keys', 'pick', 'vista', 'card'].forEach(function (k) { show(el[k], false); });
+    poses = {}; called = {}; items = {}; light = {}; acts = {}; falls = []; caps = []; panel = null; panelSig = taskSig = bagSig = cardSig = hpSig = keySig = ''; line = null; doc = null; own = false; work = null; bubs = []; breaths = []; gait = {}; camKey = ''; relT = -9; lit = ''; dark = darkTo = 1; noteT = learnT = 0; hide = wax = snap2 = null; mute = {}; necks = {}; frames = {}; order2 = []; el.shotTx.textContent = ''; blackSig = ''; pick = pic = kills = hpNode = null; killN = stageNow = ready = 0; last = false; gulps = {};
+    ['panel', 'shards', 'hide', 'wax', 'shot', 'learn', 'task', 'bag', 'line', 'note', 'doc', 'list', 'keys', 'pick', 'vista', 'card'].forEach(function (k) { show(el[k], false); });
     el.black.style.transition = 'none'; el.black.style.opacity = '1'; cls(el.black, 'white', false); el.ttl.textContent = el.sub.textContent = '';
     cls(document.body, 'story', true); show(el.root, true);
     if (PA.Audio && PA.Audio.hush) PA.Audio.hush(false); hush = false;
@@ -509,7 +585,7 @@
   }
   function leave() {
     if (!on) return;
-    on = false; sy = null; line = null; doc = null; own = false; bubs = []; EN = NONE; ME = null; hush = false; pick = pic = null; last = false;
+    on = false; sy = null; line = null; doc = null; own = false; bubs = []; EN = NONE; ME = null; hush = false; pick = pic = null; last = false; snap2 = hide = wax = null; frames = {}; order2 = []; if (thread) { thread.terminate(); thread = null; asked2 = {}; }
     var b = document.body; ['story', 'story-lock', 'story-fire', 'story-alt', 'story-q', 'story-c', 'story-arms'].forEach(function (c) { cls(b, c, false); });
     if (el) show(el.root, false);
     if (PA.Audio) { if (PA.Audio.hush) PA.Audio.hush(false); if (PA.Audio.ambient) PA.Audio.ambient(null); }
@@ -528,7 +604,7 @@
       return;
     }
     if (!el) return;
-    drawSmash();
+    drawSmash(); swapPanel();
     if (dark < darkTo) dark = Math.min(darkTo, dark + dt * darkV); else if (dark > darkTo) dark = Math.max(darkTo, dark - dt * darkV);
     if (F) {
       upO.self = me || null;
@@ -541,7 +617,7 @@
     type(dt); prepare(); if (pic) picture(now);
     var h = myHp(), hs = h.join(); if (hs !== hpSig) { hpSig = hs; drawHp(hpNode, h); }
     if (noteT && now > noteT) { noteT = 0; standing(); }
-    drawKeys();
+    drawKeys(); if (hide) drawHide(); if (wax) drawWax(dt, now); if (snap2) closeup(now); if (learnT && now > learnT) { learnT = 0; show(el.learn, false); }
     for (var i = bubs.length - 1; i >= 0; i--) if (now > bubs[i].t1) bubs.splice(i, 1);
     for (i = falls.length - 1; i >= 0; i--) if (now > falls[i].t0 + LAST) falls.splice(i, 1);
     for (i in acts) swish(acts[i], +i, now);
@@ -555,6 +631,7 @@
     if (t > o.sec * 1.9) delete acts[id];
   }
   // 環境音：風（屋裡小一點）、最近的火、人多的地方嗡嗡的說話聲、腳步
+  var mute = {};                                           // 走路沒有聲音的人（V0.23）
   var GUST = { storm: 1.6, bleak: 1.1, hollow: 0.55, sunny: 0.12 };
   var ST = 16;
   function tileAt(x, y) { var r = PA.MAP.tiles && PA.MAP.tiles[y >> 4]; return r ? r[x >> 4] || 'X' : 'X'; }
@@ -580,7 +657,7 @@
       e = EN[i]; if (!e.alive) continue;
       var g = gait[e.id] || (gait[e.id] = { x: e.x, y: e.y, d: 0 }), d = Math.hypot(e.x - g.x, e.y - g.y); g.x = e.x; g.y = e.y;
       if (d > 30) { g.d = 0; continue; }
-      g.d += d; if (g.d < ST) continue; g.d = 0;
+      g.d += d; if (g.d < ST) continue; g.d = 0; if (mute[e.id]) continue;
       t = tileAt(e.x, e.y); play('step', e.me ? undefined : e.x, e.me ? undefined : e.y, t === 's' || t === 'h' ? 0 : (t === '_' ? 1 : 2), e.me ? 0.5 : 0.4);
     }
   }
@@ -631,9 +708,10 @@
   // ================================================================ 演員
   function actor(g, e, v, now, weapon) {
     var c = CH.at(e.ch || 0), G = PA.Garrison, pose = poses[e.id] || 0, x = Math.round(e.x), y = Math.round(e.y), dir = ((Math.round(e.aim / (Math.PI / 4)) % 8) + 8) % 8;
-    var armed = c.look.cast === 'shield' && !!(sy && sy.ar) && pose !== POSE.LIE && pose !== POSE.KNEEL, item = items[e.id] || 0, sh = G.sheet(c.look, armed, item), ht = now - v.hurtT, ox = 0, oy = 0, k, a = acts[e.id];
+    var armed = c.look.cast === 'shield' && !!(sy && (sy.ar || sy.ah)) && pose !== POSE.LIE && pose !== POSE.KNEEL, item = items[e.id] || 0, sh = G.sheet(c.look, armed, item), ht = now - v.hurtT, ox = 0, oy = 0, k, a = acts[e.id];
     var act = a ? [a.kind, (now - a.t0) / a.sec] : null;
-    var col = G.pick({ pose: pose, moving: v.moving, walk: v.walk, now: now, id: e.id, act: act }), white = ht >= 0 && ht < 0.08, f = sh.at(dir, col, white);
+    var stiff = sy && sy.sf && sy.sf[0] === e.id ? sy.sf[1] : 0, yaw = stiff && pose !== POSE.LIE ? neck(e, dir, stiff, now) : 0;
+    var col = G.pick({ pose: pose, moving: v.moving, walk: v.walk, now: now, id: e.id, act: act, stiff: stiff > 1 }), white = ht >= 0 && ht < 0.08, f = sh.at(dir, col, white, yaw);
     if (e.me) worn = { at: now, look: c.look, col: G.ANIM ? G.ANIM.idle.at : 0, dir: dir, armed: armed, item: item };
     if (ht >= 0 && ht < 0.14) { k = (1 - ht / 0.14) * (1.6 + (v.hurtPow || 1) * 0.9); ox = Math.round(Math.cos(v.hurtDir) * k); oy = Math.round(Math.sin(v.hurtDir) * k); }
     if (pose !== POSE.LIE && !(sy && sy.ns && light[e.id])) { g.fillStyle = 'rgba(10,8,16,0.36)'; g.fillRect(x - 6, y + 4, 13, 4); g.fillRect(x - 5, y + 8, 11, 1); }
@@ -641,6 +719,14 @@
     if (armed && behind) weapon(x + ox, y + oy);
     g.drawImage(sh.img, f.x, f.y, sh.cell, sh.cell, x - sh.half + ox, y - sh.half + oy, sh.cell, sh.cell);
     if (armed && !behind) weapon(x + ox, y + oy);
+  }
+  // 頭轉得比身體慢的人（V0.23）：身體已經轉過去了，頭還在後面慢慢跟。回傳頭歪幾階（-2～2）
+  var necks = {}, TURN = [0, 6, 3, 1.7];
+  function neck(e, dir, stiff, now) {
+    var a = dir * Math.PI / 4, q = necks[e.id]; if (!q || now - q.t > 0.5) q = necks[e.id] = { a: a, t: now };
+    var d = Math.atan2(Math.sin(a - q.a), Math.cos(a - q.a)), m = TURN[stiff] * Math.max(0, now - q.t); q.t = now;
+    if (Math.abs(d) > 1.2) q.a = a - (d > 0 ? 1.2 : -1.2); q.a += Math.max(-m, Math.min(m, Math.atan2(Math.sin(a - q.a), Math.cos(a - q.a))));
+    d = Math.atan2(Math.sin(q.a - a), Math.cos(q.a - a)); return Math.max(-2, Math.min(2, Math.round(d / 0.454)));
   }
   // 往前伸的兩條手臂：手肘往外撐，手掌、三根指尖（先畫黑邊再畫裡面）
   function paws(g, x, y, c, s, H) {
@@ -678,6 +764,13 @@
   var RAM = [{ d: 8, w: 7, c: 0, b: 0 }, { d: 5, w: 9, c: 1, b: -2 }, { d: 10, w: 5, c: 1, b: 5 }, { d: 9, w: 5, c: 2, b: 4 }, { d: 8, w: 7, c: 0, b: 1 }];
   function ram(id, now) { var a = acts[id], t = a ? (now - a.t0) / a.sec : 1; return on && t >= 0 && t < 1 ? RAM[Math.floor(t * RAM.length)] : null; }
   function posed(id) { return on ? poses[id] || 0 : 0; }
+  // 開場的那幾個姿勢（[public/js/skinwalker.js 的哪一種, 第幾格]）：趴著 → 撐起來 → 蹲著
+  var crT = {};
+  function crouched(id) {
+    var p = posed(id), q = crT[id]; if (p !== POSE.PRONE && p !== POSE.KNEEL) { if (q) delete crT[id]; return null; }
+    if (!q) q = crT[id] = { p: 0, t0: nowT }; if (q.p !== p) { q.p = p; q.t0 = nowT; } var f = Math.floor((nowT - q.t0) * 4);
+    return p === POSE.PRONE ? ['FALL', 4 - (Math.floor(nowT * 0.8) & 1)] : (f < 3 ? ['FALL', 2 - f] : ['DON', Math.floor(nowT * 1.4) & 1]);
+  }
   // 玩家自己的角色（大的那一種，圖不在 garrison.js）：做事的時候身體往前頓多少、坐在地上的時候伸在前面的腿
   function nudge(id, now) { var q = ram(id, now); return q ? q.b : 0; }
   function shoving(g, e, x, y, now) { var q = ram(e.id, now); if (q) paws(g, x, y, Math.cos(e.aim), Math.sin(e.aim), q); }
@@ -724,11 +817,11 @@
     return c;
   }
   // 躺在地上的一個人；t = 躺了多久、a = 還剩幾成（1 = 完整，越小散掉的點越多）
-  function lying(g, idx, x, y, ang, t, a) {
+  function lying(g, idx, x, y, ang, t, a, dry) {
     var c = CH.at(idx), gone = Math.floor((1 - a) * 8) * 2; if (!c.look.cast || gone > 15) return;
     var sh = PA.Garrison.sheet(c.look), f = sh.at(((Math.round(ang / (Math.PI / 4)) % 8) + 8) % 8, PA.Garrison.ANIM.dead.at), q = g, X = Math.round(x) - 20, Y = Math.round(y) - 20, ox = X, oy = Y;
     if (gone) { if (!small) { small = document.createElement('canvas'); small.width = small.height = 40; } q = small.getContext('2d'); q.clearRect(0, 0, 40, 40); ox = oy = 0; }
-    if (PA.Settings.data.blood) q.drawImage(poolArt(Math.min(5, Math.floor(t * 1.5))), ox + 3, oy + 9);
+    if (PA.Settings.data.blood && !dry) q.drawImage(poolArt(Math.min(5, Math.floor(t * 1.5))), ox + 3, oy + 9);
     q.drawImage(sh.img, f.x, f.y, sh.cell, sh.cell, ox + 20 - sh.half, oy + 20 - sh.half, sh.cell, sh.cell);
     if (gone) { q.globalCompositeOperation = 'destination-out'; q.drawImage(holes(gone), 0, 0); q.globalCompositeOperation = 'source-over'; g.drawImage(small, X, Y); }
   }
@@ -739,13 +832,14 @@
     l = sy.mk || NONE; for (i = 0; i < l.length; i++) { b = l[i]; if (PA.Frontier && !PA.Frontier.covered(b[1], b[2])) PA.Frontier.mark(g, b[0], b[1], b[2], b[3], now); }
     if (!sy.bd) bodyT = {};
     l = sy.bd || NONE;
-    for (i = 0; i < l.length; i++) { b = l[i]; var id = b[0] + ':' + b[1]; if (bodyT[id] === undefined) bodyT[id] = now; lying(g, b[2], b[0], b[1], b[3], now - bodyT[id], 1); }
+    for (i = 0; i < l.length; i++) { b = l[i]; var id = b[0] + ':' + b[1]; if (bodyT[id] === undefined) bodyT[id] = now; lying(g, b[2], b[0], b[1], b[3], now - bodyT[id], 1, b[4]); }
     for (i = 0; i < falls.length; i++) { b = falls[i]; var t = now - b.t0; lying(g, b.c, b.x, b.y, b.a, t, Math.max(0, Math.min(1, (LAST - t) / 1.6))); }
   }
   function over(g, cam, vw, vh, now) {
     for (var i = 0; i < breaths.length; i++) { var b = breaths[i], q = b.t / 1.1, r = q < 0.35 ? 1 : 2; g.globalAlpha = 0.34 * (1 - Math.floor(q * 4) / 4); g.fillStyle = '#eef4fb'; g.fillRect(Math.round(b.x) - (r >> 1), Math.round(b.y) - (r >> 1), r + 1, r + 1); }
     g.globalAlpha = 1;
     if (PA.Frontier) PA.Frontier.over(g, cam, vw, vh, now);
+    var l = on && sy && sy.mk || NONE; for (i = 0; i < l.length; i++) if (l[i][0] === DATA.MARK.LIT && PA.Frontier && PA.Frontier.covered(l[i][1], l[i][2])) PA.Frontier.gleam(g, l[i][1], l[i][2], now);      // 屋頂蓋著的時候：從外面看得到窗戶透出來的光（V0.23）
   }
 
   // ================================================================ 高解析度那一層：提示、泡泡、小箭頭、名牌
@@ -852,12 +946,12 @@
   // ================================================================ 對外
   PA.Story = {
     get on() { return on; }, get sy() { return sy; }, get line() { return line; }, get doc() { return doc; }, get dark() { return dark; },
-    enter: enter, leave: leave, sync: sync, event: event, gate: gate, frozen: frozen, speed: speed,
+    enter: enter, leave: leave, sync: sync, event: event, gate: gate, frozen: frozen, steered: steered, speed: speed,
     ear: function () { return on && sy && sy.cm && sy.cm.length === 1 ? eyeO : ME; }, get pick() { return pick; }, get picture() { return pic; },
     use: use, next: next, click: click, back: back, board: board, number: number, update: update, camera: camera, look: look, prompt: prompt,
     armed: function () { return !!(sy && sy.ar && (sy.al || 0) & (IN.FIRE | IN.ALT)) && !still(); }, allows: function (bit) { return !!(sy && (sy.al || 0) & bit); },
     target: function (e) { return !!CH.at(e.ch || 0).look.foe && !PA.Frontier.covered(e.x, e.y); },      // 觸控的自動瞄準可以對準誰
-    actor: actor, shed: shed, posed: posed, nudge: nudge, legs: legs, hands: hands, shoving: shoving, ground: ground, over: over, overlay: overlay,
+    actor: actor, shed: shed, posed: posed, crouched: crouched, get closeup() { return snap2; }, nudge: nudge, legs: legs, hands: hands, shoving: shoving, ground: ground, over: over, overlay: overlay,
     // 大廳
     setup: saved, store: store, progress: progress,
     join: function (id, seats) {

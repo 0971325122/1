@@ -5,6 +5,7 @@
  * 對白和文件要逐字照用，所以不手打：這支腳本從需求原文把要用的句子抓出來，寫成兩個檔案：
  *   server/story-winter-text.js      一個人、兩個人都用得到的
  *   server/story-winter-text-two.js  兩個人玩才用得到的（tools/solo-bundle.js 不打包）
+ *   server/story-scrawl-text.js      《字很醜》的（V0.23）
  * 只抓演出用得到的句子，其他的一律不會進到輸出檔。
  *
  * 需求原文和測試的對照表只留在本機的 docs/private/，不進 git，用 local(檔名) 找。
@@ -27,9 +28,10 @@ function local(name) {
   return dirs.map((d) => path.join(d, 'docs', 'private', name)).find((f) => fs.existsSync(f)) || null;
 }
 const SRC = local('劇本-長冬-需求原文.md');          // 這台電腦沒有的話是 null
+const SRC2 = local('劇本-字很醜-需求原文.md');
 
 // 說話的人（原文的稱呼 → 程式裡的代號）
-const WHO = { 指揮官: 'commander', 老兵: 'veteran', 盾衛: 'shield', 新兵: 'recruit', 廚子: 'cook', 軍醫: 'medic', 哨兵: 'sentry', 守軍: 'guard' };
+const WHO = { 指揮官: 'commander', 老兵: 'veteran', 盾衛: 'shield', 新兵: 'recruit', 廚子: 'cook', 軍醫: 'medic', 哨兵: 'sentry', 守軍: 'guard', 他: 'medic' };
 
 /*
  * 要抓的句子：代號 → [哪一節, 哪一小段（那一節裡以它開頭的一行，之後的縮排行都算它的）, 第幾行（從 0 起；-1 = 標題那一行）, 第幾個引號]
@@ -95,9 +97,23 @@ const PLAN_TWO = [
   ['page', 'realNote', '指揮官日誌', '雙人時', -1],
   ['say', 'in0', '雙人', '- 第五天', 0], ['say', 'in1', '雙人', '- 第五天', 1], ['say', 'in2', '雙人', '- 第五天', 2]
 ];
+// 《字很醜》
+const PLAN_SCRAWL = [
+  ['say', 'door0', '一、醒來', '穿上皮', 0], ['say', 'door1', '一、醒來', '穿上皮', 1], ['say', 'step0', '一、醒來', '看完診', 0],
+  ['page', 'tear', '二、練習', '照著病歷練字', -1],
+  ['say', 'ugly0', '二、練習', '照著病歷練字', 0], ['page', 'uglyA', '二、練習', '照著病歷練字', 1, 0], ['page', 'uglyB', '二、練習', '照著病歷練字', 1, 1], ['page', 'uglyC', '二、練習', '照著病歷練字', 1, 2], ['say', 'ugly1', '二、練習', '照著病歷練字', 2],
+  ['say', 'bowl0', '二、練習', '每天晚飯', 0], ['say', 'bowl1', '二、練習', '每天晚飯', 1], ['page', 'chart', '二、練習', '當晚病歷寫下', -1],
+  ['say', 'cut0', '三、截趾', '【三、截趾】', 0], ['say', 'cut1', '三、截趾', '他也不會', 0], ['say', 'cut2', '三、截趾', '他也不會', 1], ['say', 'cut3', '三、截趾', '他也不會', 2],
+  ['say', 'late0', '三、截趾', '深夜', 0], ['say', 'late1', '三、截趾', '深夜', 1], ['say', 'late2', '三、截趾', '深夜', 2],
+  ['page', 'slip', '四、信使', '寫了一張字條', -1], ['say', 'sent0', '四、信使', '寫了一張字條', 0], ['say', 'sent1', '四、信使', '寫了一張字條', 1],
+  ['say', 'hush0', '五、哨兵', '【五、哨兵】', 0], ['say', 'hush1', '五、哨兵', '【五、哨兵】', 1],
+  ['say', 'still0', '七、第一夜', '【七、第一夜】', 0], ['say', 'still1', '七、第一夜', '玩家只能往後退', 0], ['say', 'still2', '七、第一夜', '黑底，只有聲音和字幕', 0]
+];
+const PLAN_LAST = [['page', 'last', '第一天', '深夜，醫務室', 5], ['page', 'lastBack', '文件', '- 病歷', -1], ['page', 'gone', '第一天', '深夜，醫務室', 3], ['page', 'over', '第一天', '深夜，醫務室', 2]];      // 從第一份原文取的
 const FILES = [
   { out: path.join(ROOT, 'server', 'story-winter-text.js'), plan: PLAN },
-  { out: path.join(ROOT, 'server', 'story-winter-text-two.js'), plan: PLAN_TWO }
+  { out: path.join(ROOT, 'server', 'story-winter-text-two.js'), plan: PLAN_TWO },
+  { out: path.join(ROOT, 'server', 'story-scrawl-text.js'), src: SRC2, plan: PLAN_SCRAWL, more: PLAN_LAST }
 ];
 
 function sections(src) {
@@ -127,8 +143,8 @@ function quoted(l, n) {
 }
 function clean(s, l) { if (/[[\]]/.test(s)) throw new Error('抓到方括號裡的說明了：' + l); return s; }
 
-function build(plan) {
-  const sec = sections(fs.readFileSync(SRC, 'utf8')), out = {};
+function build(plan, src) {
+  const sec = sections(fs.readFileSync(src || SRC, 'utf8')), out = {};
   for (const [kind, key, s, head, n, q] of plan || PLAN) {
     if (!sec[s]) throw new Error('原文裡找不到【' + s + '】');
     const l = pick(sec[s], head, n).replace(/^\[[^\]]+\]\s*/, '');      // 句子前面給製作端看的記號不要
@@ -161,12 +177,14 @@ function render(t) {
     Object.keys(t).map((k) => '  ' + k + ': ' + (typeof t[k] === 'string' ? JSON.stringify(t[k]) : '{ ' + Object.keys(t[k]).map((f) => f + ': ' + JSON.stringify(t[k][f])).join(', ') + ' }')).join(',\n') + '\n};\n';
 }
 
-module.exports = { build, render, local, SRC, FILES };
+const make = (f) => Object.assign(build(f.plan, f.src), f.more ? build(f.more) : {});
+
+module.exports = { build, make, render, local, SRC: SRC2 && SRC, FILES };
 
 if (require.main === module) {
-  if (!SRC) { console.error('這台電腦沒有需求原文（docs/private/），沒辦法產生，也沒辦法比對'); process.exit(2); }
+  if (!SRC || !SRC2) { console.error('這台電腦沒有需求原文（docs/private/），沒辦法產生，也沒辦法比對'); process.exit(2); }
   for (const f of FILES) {
-    const t = build(f.plan), s = render(t), name = path.relative(ROOT, f.out).split(path.sep).join('/');
+    const t = make(f), s = render(t), name = path.relative(ROOT, f.out).split(path.sep).join('/');
     if (process.argv.includes('--check')) {
       const now = fs.existsSync(f.out) ? fs.readFileSync(f.out, 'utf8').replace(/\r\n/g, '\n') : '';
       if (now !== s) { console.error(name + ' 和原文不一致，請跑 node tools/story-text.js'); process.exit(1); }

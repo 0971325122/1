@@ -74,6 +74,7 @@
     cook: { coat: '#8c5a43', trim: '#e6dfcb', skin: '#d59a7a', hair: '#30221c', boots: '#2e2523', w: 1.24, h: 0.97, hat: 'cook', apron: 1, tash: 1, jaw: 1.16 },
     medic: { coat: '#b4b3a2', trim: '#a83a30', skin: '#d8ae8d', hair: '#8b8378', boots: '#33302f', w: 0.92, h: 0.99, hat: 'tied', strap: 1, band: 1, jaw: 0.95 },
     sentry: { coat: '#47695a', trim: '#b98f4a', skin: '#d8aa88', hair: '#27211d', boots: '#6b4a30', w: 0.96, h: 1, hat: 'fur', scarf: 1, jaw: 0.96 },
+    courier: { coat: '#8a6238', trim: '#3f6f86', skin: '#dba488', hair: '#5a3826', boots: '#3a2c22', w: 0.94, h: 0.99, hat: 'part', scarf: 1, jaw: 0.95 },
     guard1: { coat: '#505f78', trim: '#7d8796', skin: '#cf9d78', hair: '#3a2c22', boots: '#2b2830', w: 1, h: 1, hat: 'pot', jaw: 1.02 },
     guard2: { coat: '#69655a', trim: '#6b7d64', skin: '#c6926f', hair: '#4a3020', boots: '#2e2925', w: 1.05, h: 1.01, hat: 'hood', stubble: 1, jaw: 1.06 },
     guard3: { coat: '#5f6c74', trim: '#8f6a45', skin: '#dcae8c', hair: '#8a5a30', boots: '#2b2a30', w: 0.95, h: 0.97, hat: 'cap', jaw: 0.95 },
@@ -631,5 +632,14 @@
     shade(); for (i = 0; i < N; i++) { T = Math.min(255, L[i] * DIM[i]) * f >> 10; out[i] = tb[(M[i] * 64 + T) * 16 + ((i / W | 0) & 3) * 4 + (i % W & 3)]; }
     return o;
   }
-  return { W: W, H: H, FPS: FPS, at: at, warm: warm, draw: draw, LENGTH: LENGTH, CUES: CUES };
+  // 其他平視的畫面共用這一套畫法（V0.23：public/js/closeup.js）：open() 清空、開始畫；close(色階, 多亮, 輸出) 打光、上色
+  var kit = {
+    W: W, H: H, FPS: FPS, ID: ID, WHO: WHO, SOFT: SOFT, SKIN: SKIN, WOOL: WOOL, STEEL: STEEL, FUR: FUR, HIDE: HIDE, WOOD: WOOD, LUMP: LUMP, SLEEVE: SLEEVE,
+    mat: mat, clip: clip, light: light, thing: thing, rect: rect, tube: tube, ball: ball, robe: robe, dab: dab, pit: pit, under: under, person: person, vn: vn, rng: rng, clamp: clamp, mix: mix, key: key, loop: loop, smooth: smooth,
+    blend: function (v) { BLEND = v; }, near: function () { return lay; }, frame: function (f) { fr = f; },
+    each: function (f) { for (var y = cy0; y < cy1; y++) for (var x = cx0; x < cx1; x++) { var p = y * W + x, v = f(x, y); if (v) setp(p, v[0], v[1]); } },
+    open: function () { M.fill(ID.out); L.fill(0); Z.fill(0); I.fill(0); F.fill(0); cur = 0; lay = 40; bx0 = W; by0 = H; bx1 = 0; by1 = 0; clip(); },
+    close: function (mood, fade, out) { clip(); shade(); var tb = lut(mood), f = Math.round(fade * 256), i, T; for (i = 0; i < N; i++) { T = Math.min(255, L[i] * DIM[i]) * f >> 10; out[i] = tb[(M[i] * 64 + T) * 16 + ((i / W | 0) & 3) * 4 + (i % W & 3)]; } }
+  };
+  return { W: W, H: H, FPS: FPS, at: at, warm: warm, draw: draw, LENGTH: LENGTH, CUES: CUES, kit: kit };
 });

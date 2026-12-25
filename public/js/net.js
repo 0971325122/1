@@ -500,7 +500,7 @@
       for (i = 0; i < last.p.length; i++) {
         var L = last.p[i], id = L[0];
         if (id === Net.myId) {
-          var dm = drama(), lock = aimLocked(L) || (!!dm && dm.frozen());                  // 伺服器鎖定方向的期間用伺服器的角度
+          var dm = drama(), lock = aimLocked(L) || (!!dm && dm.steered());                  // 伺服器鎖定方向的期間用伺服器的角度
           // sx / sy：陰影的位置（V0.8；陰影不在就是 null）
           out.push(dress({ id: id, x: pred.x + errX, y: pred.y + errY, aim: lock ? L[3] : localAim, hp: L[4], w: localW, fl: L[6], act: actOf(L), alive: !!(L[6] & FL.ALIVE), me: true, ch: charIdx(id), ps: L[8] || 0,
             sx: L.length > 10 ? L[9] : null, sy: L.length > 10 ? L[10] : null, lx: Net.sx[id] || 0 }));      // lx：魅魔這一類的狀態位元（V0.12）
