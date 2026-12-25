@@ -1807,6 +1807,13 @@ function runScrawl(touch) {
     put([]); return false;
   };
   const jump = (id) => { P.dbg({ cmd: 'story', jump: id }); for (let i = 0; i < 20; i++) tick(); }, SH = PA.STORY.SHOT;
+  const last = () => {
+    jump('hush'); const bk = play(() => S.sy.bk !== undefined && !S.sy.lk && !S.sy.ln, 9000), x0 = ent().x, hid = () => hidden('st-shot');
+    if (touch) { const f = P.$('touch-fire'); P.pointer(f, 'pointerdown', 9, 700, 320); for (let i = 0; i < 4; i++) tick(); P.pointer(f, 'pointerup', 9, 700, 320); } else { P.mouseDown(0); for (let i = 0; i < 4; i++) tick(); P.mouseUp(0); }
+    let raised = false; for (let i = 0; i < 90; i++) { tick(); if (S.sy.cu && S.sy.cu[0] === SH.HAND && !hid()) raised = true; } for (let i = 0; i < 200 && (S.sy.cu || S.sy.lk); i++) tick();
+    let back = true, moved = 0; if (!touch) { const a0 = ent().x; put(['KeyA']); for (let i = 0; i < 20; i++) tick(); back = Math.abs(ent().x - a0) < 1; put(['KeyD']); for (let i = 0; i < 20; i++) tick(); moved = ent().x - a0; put([]); }
+    check(tag + '：最後一場：按攻擊只有特寫，往前走不動、往後走得動', bk && raised && back && (touch || moved > 3) && errors.length === errs0, err() || J([bk, x0, raised, back, moved]));
+  };
   if (!touch) {
     const a = play(() => S.sy.sc === scenes[1], 26000);
     check(tag + '：第一場用鍵盤從頭走到尾，特寫都畫出來，面板多一行', a && saw.shots.has(SH.HANDS) && saw.shots.has(SH.MIRROR) && saw.panel.indexOf('扮演') >= 0 && errors.length === errs0, err() || J([a, S.sy.sc, S.sy.tk, [...saw.shots], saw.panel]));
@@ -1814,11 +1821,12 @@ function runScrawl(touch) {
     check(tag + '：晚上有蠟燭，聽到的記下來，按 Tab 翻得到', c && saw.candle > 60 && open && errors.length === errs0, err() || J([c, saw.candle, open, doc.slice(0, 80)]));
     jump('book'); const got = play(() => S.sy.cu && S.sy.cu[0] === SH.CUT && S.sy.op, 9000); prefer = 3; for (let i = 0; i < 90 && !(S.sy.cu && S.sy.cu[0] === SH.BOOK); i++) { if (S.sy.op && i % 24 === 0) key('Digit4'); tick(); } const four = !!(S.sy.cu && S.sy.cu[0] === SH.BOOK); prefer = null;
     check(tag + '：有四個選項的時候按 4 選得到第四個', got && four && errors.length === errs0, err() || J([got, S.sy.cu, S.sy.op]));
+    last(); jump('door');
     const z = play(() => !!S.sy.nd, 60000); P.run(30);
-    check(tag + '：走到這一版的最後，出現收尾的卡片和「回到大廳」', z && [SH.FEVER, SH.SLIP, SH.VIGIL, SH.PANE, SH.BOWL].every((k) => saw.shots.has(k)) && !hidden('st-card') && P.text('st-card').indexOf(S.sy.nd[1]) >= 0 && P.text('st-card').indexOf('回到大廳') >= 0 && errors.length === errs0, err() || J([z, S.sy.sc, S.sy.nd]));
+    check(tag + '：走到這一版的最後，出現收尾的卡片和「回到大廳」', z && [SH.FEVER, SH.SLIP, SH.VIGIL, SH.PANE, SH.BOWL, SH.ROOM, SH.FADE].every((k) => saw.shots.has(k)) && !hidden('st-card') && P.text('st-card').indexOf(S.sy.nd[1]) >= 0 && P.text('st-card').indexOf('回到大廳') >= 0 && errors.length === errs0, err() || J([z, S.sy.sc, S.sy.nd]));
   } else {
     const a = play(() => S.sy.sc === 'clinic' && !!S.sy.op, 16000);
-    check(tag + '：點畫面就能玩：從晚上走到隔天的第一個選項', a && saw.candle > 60 && saw.shots.has(SH.MIRROR) && errors.length === errs0, err() || J([a, S.sy.sc, S.sy.tk, saw.candle, [...saw.shots]]));
+    check(tag + '：點畫面就能玩：從晚上走到隔天的第一個選項', a && saw.candle > 60 && saw.shots.has(SH.MIRROR) && errors.length === errs0, err() || J([a, S.sy.sc, S.sy.tk, saw.candle, [...saw.shots]])); last();
   }
   check(tag + '：這個模式自己一幀的繪圖呼叫平均不到 800、最多不到 4000', sum / frames < 800 && peak < 4000, '平均 ' + Math.round(sum / frames) + '、最多 ' + peak);
   console.log('    平均 ' + Math.round(sum / frames) + '、最多 ' + peak + ' 次，' + frames + ' 幀');

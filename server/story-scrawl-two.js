@@ -8,7 +8,7 @@
 const T = require('../shared/config.js').TILE;
 const { POSE: P, ITEM, MARK } = require('../shared/story.js');
 
-const BED = [27.55, 41.05, 90];
+const BED = [27.55, 41.05, 90], LAST = [20.2, 34, -90];      // LAST：當天晚上睡的那一張
 // 夜裡在宿舍聽到的：[誰, 站哪裡, 一句一句, 明天可以問的]
 const GOSSIP = {
   1: [['g3', null, ['你問我他老家在哪？', '我問過。他說忘了。', '你去問問看，看他跟你怎麼說。'], 'r:home'],
@@ -21,6 +21,9 @@ const GOSSIP = {
 const MUTTER = [['g8', '再一把，再一把。'], ['shield', '（打呼）'], ['g3', '爐子別滅了。'], ['g7', '（哈欠）'], ['g4', '誰把襪子放這的。']];
 
 module.exports = ({ W, Q, DAYS, MED, COT, inside, lead, mate, isMate, dist, at, wm }) => {
+  // 那一夜門口的那一段只有一份
+  let old = null; const OLD = () => old || (old = require('./story-winter-two.js')({ at, lead, mate, isMate, dist, up: () => false, inside, afar: () => [], GUARDS: [] }));
+  const sleep = s => { const p = mate(s); if (!p) return; s.hush(p); s.ask(p); s.look('recruit', -90); s.pose('recruit', P.LIE); s.black('mate', 1, 1.6); };
   const m = s => mate(s), gone = s => !mate(s);
   const out = (s, f, max) => (max ? s.until(() => gone(s) || f(), max) : () => gone(s) || f());
   const goal = (s, f) => s.set('mate', { goal: () => { const g = f(); return g ? [g.length === 1 ? g : [g[0] * T, g[1] * T]] : []; } });
@@ -283,9 +286,9 @@ module.exports = ({ W, Q, DAYS, MED, COT, inside, lead, mate, isMate, dist, at, 
 
     // ---------------------------------------------------------------- 當天，深夜：睡不著，跟著盾衛去拿藥；等的時候桌上有一本病歷
     *vigil(s) {
-      const M = s.mem; s.set('mate', { only: 'mate' }); s.put('recruit', BED[0], BED[1], 90); s.pose('recruit', P.LIE); s.black('mate', 0, 1.4); yield 1.8; if (gone(s)) return;
-      let n = 0, up = false; s.task('mate', [['睡覺']]); while (n < 2 && !gone(s)) { let t = false; s.ask(m(s), '翻身', () => { t = true; }); yield out(s, () => t, 12); if (gone(s)) return; n++; s.ask(m(s)); s.sfx('mate', 'cloth', BED[0], BED[1]); s.look('recruit', n % 2 ? 70 : 110); yield 1; }
-      if (gone(s)) return; yield* narr(s, '睡不著。'); if (gone(s)) return; s.sfx('mate', 'tread', 23, 36.4); s.set('mate', { only: null }); s.pose('recruit', 0); yield* s.slide('recruit', BED[0], 39.6, 0.5); if (gone(s)) return; s.free('mate', 0); s.task('mate', [['盾衛也醒著', 0, '去跟他說話']]); goal(s, () => [s.body('shield').id]);
+      const M = s.mem; s.set('mate', { only: 'mate' }); s.put('recruit', LAST[0], LAST[1], -90); s.pose('recruit', P.LIE); s.black('mate', 0, 1.4); yield 1.8; if (gone(s)) return;
+      let n = 0, up = false; s.task('mate', [['睡覺']]); while (n < 2 && !gone(s)) { let t = false; s.ask(m(s), '翻身', () => { t = true; }); yield out(s, () => t, 12); if (gone(s)) return; n++; s.ask(m(s)); s.sfx('mate', 'cloth', LAST[0], LAST[1]); s.look('recruit', n % 2 ? -110 : -70); yield 1; }
+      if (gone(s)) return; yield* narr(s, '睡不著。'); if (gone(s)) return; s.sfx('mate', 'tread', 23, 36.4); s.set('mate', { only: null }); s.pose('recruit', 0); yield* s.slide('recruit', LAST[0], 35.6, 0.5); if (gone(s)) return; s.free('mate', 0); s.task('mate', [['盾衛也醒著', 0, '去跟他說話']]); goal(s, () => [s.body('shield').id]);
       s.prop('wake', { at: 'shield', r: 34, text: '說話', show: p => isMate(p) && !up && (!p.sy.chat || p.sy.chat.done), use: p => s.chat(p, 'shield', ['你也睡不著？', '……去找軍醫拿藥。一起吧。'], () => { up = true; }) }); yield out(s, () => up, 40); s.drop('wake'); if (gone(s)) return; s.hush(m(s)); s.task('mate', [['跟盾衛去醫務室']]); M.go = true;
       yield out(s, () => M.away); if (gone(s)) return;
       // 門關上了：等他回來
@@ -294,8 +297,21 @@ module.exports = ({ W, Q, DAYS, MED, COT, inside, lead, mate, isMate, dist, at, 
       s.prop('sit', { x: 32.4, y: 36.9, r: 26, text: '坐著等', pri: 0, show: p => isMate(p) && seen && !sat && !M.home, use: p => { sat = true; s.work(p, 1.6, P.SIT, () => { sat = false; }); } });
       yield out(s, () => M.home); s.drop('turn'); s.drop('sit'); if (gone(s)) return;
       yield out(s, () => M.bed); if (gone(s)) return; yield 0.6; if (gone(s)) return; s.black('mate', 0, 1.4); yield 1.6; if (gone(s)) return;
-      let turn = 0; s.ask(m(s), '翻身', () => { if (s.clock < turn) return; turn = s.clock + 1.2; s.sfx('mate', 'cloth', BED[0], BED[1]); s.look('recruit', turn % 2 > 1 ? 70 : 110); });
+      let turn = 0; s.ask(m(s), '翻身', () => { if (s.clock < turn) return; turn = s.clock + 1.2; s.sfx('mate', 'cloth', LAST[0], LAST[1]); s.look('recruit', turn % 2 > 1 ? -110 : -70); });
       yield 3; if (gone(s)) return; yield* narr(s, '苦的。喝下去，眼睛就睜不開了。'); if (gone(s)) return; yield 2; if (gone(s)) return; yield* narr(s, '那本病歷上的字，真的很醜。'); if (gone(s)) return; yield 2.4; if (gone(s)) return; s.ask(m(s)); s.black('mate', 1, 2.4); yield 2.6;
-    }
+    },
+
+    // ================================================================ 當天，半夜：半睡半醒
+    *doze(s) {
+      const M = s.mem, still = () => M.act === 'sleep'; s.set('mate', { only: null }); let said = 0, turn = 0;
+      yield 1.4; if (gone(s)) return; s.black('mate', 0.82, 2.4); yield 2.6; if (gone(s) || !still()) return sleep(s);
+      const TOSS = ['被子好重。', '爐子裡的火劈啪響了一聲。', '不知道誰在說夢話。', '……再睡一下。'];
+      s.ask(m(s), '翻身', () => { if (s.clock < turn) return; turn = s.clock + 3.4; s.sfx('mate', 'cloth', LAST[0], LAST[1]); s.look('recruit', said % 2 ? -70 : -110); if (said < TOSS.length) s.run(narr(s, TOSS[said])); said++; });
+      yield out(s, () => !still() || M.tuck, 160); if (gone(s)) return;
+      if (M.tuck && still()) { s.hush(m(s)); turn = s.clock + 6; yield 0.7; if (gone(s)) return; yield* narr(s, '有人把被子拉上來了。'); if (gone(s)) return; yield* narr(s, '想說謝謝，嘴巴動不了。'); if (gone(s)) return; yield out(s, () => !still(), 120); }
+      return sleep(s);
+    },
+    // 被聲響吵醒，走過去看
+    *wake(s, bx, by, ba) { if (gone(s)) return; sleep(s); s.black('mate', 1, 0); yield* OLD(s).door(s, bx, by, ba); }
   };
 };

@@ -154,11 +154,14 @@
     if (sig === panelSig) return;
     var old = panel, broke = old && pn && old[4] !== pn[4];
     if (broke) shatter(old);
-    panelSig = sig; panel = pn; hpSig = ''; kills = null; killN = 0;
+    if (old && pn && !broke && old[0] && pn[0] && old[0] !== pn[0]) { panelSig = sig; panel = pn; swap = nowT + FADE_OUT; el.panel.className = 'st-panel going'; return; }      // 舊的字淡掉，再換上新的（V0.27）
+    swap = 0; panelSig = sig; panel = pn; hpSig = ''; kills = null; killN = 0;
     if (!pn) { show(el.panel, false); hpNode = null; return; }
     hpNode = fillPanel(el.panel, pn); drawHp(hpNode, myHp());
     el.panel.className = 'st-panel' + (broke ? ' born' : '');
   }
+  var swap = 0, FADE_OUT = 2.1;
+  function swapPanel() { if (!swap || nowT < swap || !panel) return; swap = 0; hpSig = ''; hpNode = fillPanel(el.panel, panel); drawHp(hpNode, myHp()); el.panel.className = 'st-panel coming'; }
   // 「擊殺」底下的名單：多一個名字就多一行，已經有的不動
   function setKills(kl) {
     if (!hpNode || !hpNode.kill) return;
@@ -247,11 +250,12 @@
     if (!L) { if (line) { line = null; show(el.line, false); } return; }
     if (line && line.seq === L[0]) return;
     var c = CH.at(L[2]);
-    line = { seq: L[0], text: L[4], k: 0, sent: false, narr: !!L[5], stay: L[5] === 2, pitch: 0.75 + rnd(hash(L[1] || '')) * 0.6 };
-    el.line.className = L[5] ? 'narr' : '';
-    el.who.textContent = L[5] ? '' : L[1];
+    line = { seq: L[0], text: L[4], k: 0, sent: false, narr: L[5] === 1 || L[5] === 2, stay: L[5] === 2, pitch: 0.75 + rnd(hash(L[1] || '')) * 0.6 };
+    var bare = L[5] === 3, said = L[5] && !bare;
+    el.line.className = bare ? 'void' : said ? 'narr' : '';
+    el.who.textContent = said ? '' : L[1];
     if (!L[5]) face(el.face, c);
-    el.said.textContent = ''; el.rest.textContent = L[4]; el.sr.textContent = (L[5] ? '' : L[1] + '：') + L[4];
+    el.said.textContent = ''; el.rest.textContent = L[4]; el.sr.textContent = (said ? '' : L[1] + '：') + L[4];
     el.more.textContent = L[5] === 2 ? '' : (touch() ? '▼' : '空白鍵 ▼');
   }
   // 說話的人：俯視的小圖，臉朝下
@@ -408,6 +412,9 @@
     if (c[0] === X.WRITE) { var k = [4.2, 3.2, 2.4, 2.2, 1.6, 1.3][c[1]] || 2, seed = hash(t + c[1]); snap2.ink = []; for (i = 0; i < t.length; i++) { var s = mk('i', 'off', el.shotTx, t.charAt(i)); s.style.left = ((84 + (i % 11) * 30 + 15) / 4.8).toFixed(2) + '%'; s.style.top = ((100 + Math.floor(i / 11) * 46 - 4) / 2.7).toFixed(2) + '%'; s.style.transform = 'translate(-50%, -50%) rotate(' + ((rnd(seed + i * 7) - 0.5) * 9 * k).toFixed(1) + 'deg) scale(' + (1 + (rnd(seed + i * 5) - 0.5) * 0.2 * k).toFixed(2) + ')'; snap2.ink.push(s); } }
     else if (c[0] === X.SLIP && !c[1]) { snap2.ink = []; for (i = 0; i < t.length; i++) { var q2 = PA.Closeup.spot(c, i), s2 = mk('i', 'off', el.shotTx, t.charAt(i)), sd = hash(t); s2.style.left = (q2[0] / 4.8).toFixed(2) + '%'; s2.style.top = ((q2[1] - 6) / 2.7).toFixed(2) + '%'; s2.style.transform = 'translate(-50%, -50%) rotate(' + ((rnd(sd + i * 7) - 0.5) * 13).toFixed(1) + 'deg) scale(' + (0.9 + (rnd(sd + i * 5) - 0.5) * 0.24).toFixed(2) + ')'; snap2.ink.push(s2); } }      // 字條（V0.24）
     else if (c[0] === X.PAGE && typeof t === 'string') { var rows = []; (t.match(/[^。]*。/g) || [t]).forEach(function (l) { for (var q = 0; q < l.length; q += 7) rows.push(l.slice(q, q + 7)); }); rows.forEach(function (l, j) { var b2 = mk('b', 'line', el.shotTx); ink(b2, l, 0.6); b2.style.left = (264 / 4.8).toFixed(2) + '%'; b2.style.top = ((66 + j * 31) / 2.7).toFixed(2) + '%'; }); }      // 那一頁上寫的：右邊，一行七個字
+    else if (c[0] === X.LEDGER) {                            // 自己翻頁的本子（V0.27）：翻過去的時候舊的字一欄一欄不見、新的一欄一欄露出來
+      snap2.leaf = []; [[c[3], c[1] - 1, 0], [c[2], c[1], 1]].forEach(function (q) { if (!q[0]) return; var k2 = [3.4, 2.5, 1.7, 1, 0.35][q[1]] || 0.35, sd2 = hash(q[0] + q[1]), row = 0; (q[0].match(/[^。]*。/g) || [q[0]]).forEach(function (l) { for (var j = 0; j < l.length; j++) { if (j && j % 7 === 0) row++; var z = mk('i', q[2] ? 'off' : '', el.shotTx, l.charAt(j)), X2 = 276 + (j % 7) * 24, n2 = row * 9 + j; z.style.left = (X2 / 4.8).toFixed(2) + '%'; z.style.top = ((74 + row * 36 + (rnd(sd2 + n2 * 3) - 0.5) * 4.4 * k2) / 2.7).toFixed(2) + '%'; z.style.fontSize = '88%'; z.style.transform = 'translate(-50%, -50%) rotate(' + ((rnd(sd2 + n2 * 7) - 0.5) * 9 * k2).toFixed(1) + 'deg) scale(' + (1 + (rnd(sd2 + n2 * 5) - 0.5) * 0.2 * k2).toFixed(2) + ')'; snap2.leaf.push([z, X2, q[2]]); } row++; }); });
+    }
     else if (c[0] === X.BOOK) for (i = 0; i < c[1].length; i++) { var b = mk('b', '', el.shotTx); ink(b, c[1][i], 0.25); b.style.left = ((98 + (i % 3) * 142) / 4.8).toFixed(2) + '%'; b.style.top = ((60 + Math.floor(i / 3) * 112 + 53) / 2.7).toFixed(2) + '%'; }
   }
   function got2(id, px) { delete asked2[id]; if (!frames[id]) { frames[id] = px; order2.push(id); if (order2.length > KEEP) delete frames[order2.shift()]; } }
@@ -423,6 +430,7 @@
     if (thread) { want(snap2.cu, C.at(snap2.cu, now - snap2.t0 + 1.02 / C.FPS).f, sk); for (var q in asked2) if (now - asked2[q] > 4) { thread = false; asked2 = {}; break; } }      // 太久沒回來：改在這裡算
     if (!frames[id]) { var pre = JSON.stringify(snap2.cu.slice(0, -1)), best = -1; for (n = 0; n < order2.length; n++) if (order2[n].indexOf('[' + pre + ',') === 0) { var bf = parseInt(order2[n].slice(pre.length + 2), 10); if (bf > best && bf <= o.f) { best = bf; id = order2[n]; } } if (o.f >= (snap2.f || 0) && best < (snap2.f || 0)) id = ''; }      // 裝置慢、剛好那一格還沒算好：先用同一個特寫裡最近的一格（V0.24）
     if (frames[id] && snap2.shown !== id) { var c = el.shotPx; if (!c.g) { c.g = c.getContext('2d'); c.im = c.g.createImageData(480, 270); c.px = new Uint32Array(c.im.data.buffer); } c.px.set(frames[id]); c.g.putImageData(c.im, 0, 0); snap2.shown = id; snap2.f = o.f < (snap2.f || 0) ? 0 : parseInt(id.slice(JSON.stringify(snap2.cu.slice(0, -1)).length + 2), 10); show(el.shot, true); }
+    if (snap2.leaf) { var eg = C.edge(o.f), all = !snap2.cu[3]; snap2.leaf.forEach(function (z) { z[0].className = (z[2] ? (all || z[1] > eg + 26) : z[1] < eg - 8) ? '' : 'off'; }); }
     if (snap2.ink) { n = Math.floor(C.pen(snap2.cu, o.f) * snap2.ink.length + 1e-3); for (var i = 0; i < n; i++) if (snap2.ink[i].className) snap2.ink[i].className = ''; }
   }
 
@@ -483,7 +491,8 @@
   }
   function still() { return !!sy && !!(sy.lk || sy.wk || sy.dc || sy.nd || sy.wt); }
   function frozen() { return !sy || still() || own || (el && listOpen()); }
-  function gate(bits) { return frozen() ? 0 : bits & (MOVE | (sy.mv ? 0 : IN.SPRINT) | (sy.al || 0)); }
+  function gate(bits) { return frozen() ? 0 : bits & ((sy.bk === undefined ? MOVE : sy.bk) | (sy.mv ? 0 : IN.SPRINT) | (sy.al || 0)); }
+  function steered() { return frozen() || sy.bk !== undefined; }      // 只能往後退的時候，面向哪裡由伺服器決定（V0.27）
   function speed() { return sy && sy.mv ? sy.mv : 1; }
 
   function event(e) {
@@ -595,7 +604,7 @@
       return;
     }
     if (!el) return;
-    drawSmash();
+    drawSmash(); swapPanel();
     if (dark < darkTo) dark = Math.min(darkTo, dark + dt * darkV); else if (dark > darkTo) dark = Math.max(darkTo, dark - dt * darkV);
     if (F) {
       upO.self = me || null;
@@ -699,7 +708,7 @@
   // ================================================================ 演員
   function actor(g, e, v, now, weapon) {
     var c = CH.at(e.ch || 0), G = PA.Garrison, pose = poses[e.id] || 0, x = Math.round(e.x), y = Math.round(e.y), dir = ((Math.round(e.aim / (Math.PI / 4)) % 8) + 8) % 8;
-    var armed = c.look.cast === 'shield' && !!(sy && sy.ar) && pose !== POSE.LIE && pose !== POSE.KNEEL, item = items[e.id] || 0, sh = G.sheet(c.look, armed, item), ht = now - v.hurtT, ox = 0, oy = 0, k, a = acts[e.id];
+    var armed = c.look.cast === 'shield' && !!(sy && (sy.ar || sy.ah)) && pose !== POSE.LIE && pose !== POSE.KNEEL, item = items[e.id] || 0, sh = G.sheet(c.look, armed, item), ht = now - v.hurtT, ox = 0, oy = 0, k, a = acts[e.id];
     var act = a ? [a.kind, (now - a.t0) / a.sec] : null;
     var stiff = sy && sy.sf && sy.sf[0] === e.id ? sy.sf[1] : 0, yaw = stiff && pose !== POSE.LIE ? neck(e, dir, stiff, now) : 0;
     var col = G.pick({ pose: pose, moving: v.moving, walk: v.walk, now: now, id: e.id, act: act, stiff: stiff > 1 }), white = ht >= 0 && ht < 0.08, f = sh.at(dir, col, white, yaw);
@@ -937,7 +946,7 @@
   // ================================================================ 對外
   PA.Story = {
     get on() { return on; }, get sy() { return sy; }, get line() { return line; }, get doc() { return doc; }, get dark() { return dark; },
-    enter: enter, leave: leave, sync: sync, event: event, gate: gate, frozen: frozen, speed: speed,
+    enter: enter, leave: leave, sync: sync, event: event, gate: gate, frozen: frozen, steered: steered, speed: speed,
     ear: function () { return on && sy && sy.cm && sy.cm.length === 1 ? eyeO : ME; }, get pick() { return pick; }, get picture() { return pic; },
     use: use, next: next, click: click, back: back, board: board, number: number, update: update, camera: camera, look: look, prompt: prompt,
     armed: function () { return !!(sy && sy.ar && (sy.al || 0) & (IN.FIRE | IN.ALT)) && !still(); }, allows: function (bit) { return !!(sy && (sy.al || 0) & bit); },

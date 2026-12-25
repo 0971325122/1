@@ -45,6 +45,10 @@ body.story:not(.story-fire) #touch-use { left: auto !important; top: auto !impor
 .st-panel .list b { display: block; }
 .st-panel .list .new { animation: st-title 0.35s ease-out both; }
 .st-panel.born { animation: st-born 0.7s 1.1s steps(7) both; }      /* 新的一塊：一排一排出現 */
+/* 淡掉、換上新的（V0.27） */
+.st-panel.going > * { animation: st-pale 2s steps(9) both; }
+.st-panel.coming > * { animation: st-pale 1.5s steps(7) reverse both; }
+@keyframes st-pale { from { opacity: 1; } to { opacity: 0; } }
 @keyframes st-born { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
 #st-shards { position: absolute; left: 0; top: 0; z-index: 2; }
 #st-shards .st-panel { position: absolute; left: 0; top: 0; }
@@ -92,6 +96,8 @@ body.story:not(.story-fire) #touch-use { left: auto !important; top: auto !impor
 #st-line.narr { background: none; border: 0; outline: 0; justify-content: center; text-align: center; }
 #st-line.narr canvas, #st-line.narr b { display: none; }
 #st-line.narr .more { right: 0; left: 0; bottom: calc(var(--u) * 1.4); color: #dfe6f2; text-shadow: 0 0 5px #05060a, 0 1px 2px #05060a; }
+#st-line.void { background: none; border: 0; outline: 0; }
+#st-line.void canvas { display: none; }
 #st-line.narr p { text-shadow: 0 0 6px #05060a, 0 2px 2px #05060a, 0 0 2px #05060a; }
 
 /* ---------- 選一個：兩個按鈕並排，在台詞框上面。灰的也點得到 ---------- */

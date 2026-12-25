@@ -26,6 +26,7 @@
  *   lk 鎖住移動, al 開放的按鍵（位元）, mv 移動速度倍率（不是 1 才有）, hd 姿勢 [[編號, 姿勢], …], bd 地上的人 [[x, y, 角色編號, 角度], …],
  *   it 手上的東西 [[編號, 代號（shared/story.js 的 ITEM）], …], mk 地上的東西 [[種類（MARK）, x, y, 角度], …], nf 不畫腳印的人 [編號, …], fc 哪幾扇門換一個樣子 [門的代號, …],
  *   sk 那一層的樣子 [裂了幾道, 縫好幾道, 練過了嗎], cu 特寫 [哪一種（SHOT）, …, 第幾次], cd 這一段還有多久 [一共幾秒, 剩幾秒, 第幾次], qt 走路沒有聲音的人 [編號, …], sf 動作有多僵 [編號, 0～3]（V0.23）,
+ *   bk 只能往這幾個方向走（移動的位元；身體一直面向前面的人）, ah 別人手上的武器拿出來了（自己沒有武器，V0.27）,
  *   cm 鏡頭 [x, y] 或 [跟著誰的編號], hu 沒有聲音, wk 正在做事 [一共幾秒, 開始的時刻], nd 結束了 ['done', 標題, 小標] ／ ['left'] 有人離開 ／ ['error'], wt 等人中 [暗號], ps 有人斷線
  * 事件 ['sy', 給誰（0 = 大家）, 種類, …]：'sfx' 音效, x, y ／ 'bub' 誰, 文字, 幾秒 ／ 'shake' 強度 ／ 'glyph' 誰, [每一組幾個字], 幾秒 ／ 'got' 文件代號, 標題 ／ 'card' 標題, 文字（記住了一件事）／ 'puff' x, y（像素） ／ 'flare' x, y
  *   ／ 'splinter' x, y（像素）, 幾片（木頭碎開）／ 'act' 誰, 哪一種動作（shared/story.js 的 ACT）, 幾秒 ／ 'fall' 角色編號, x, y, 角度（倒下、過一會兒就不見）／ 'grow' 誰, 第幾級 ／ 'trail' [x, y, x, y, …], 腳印多大, 1 = 接在原本的後面（像素；沿著這條線留下一串腳印）
@@ -41,6 +42,7 @@ const MOVE_BITS = IN.UP | IN.DOWN | IN.LEFT | IN.RIGHT;
 const EPS = 1e-6;
 const DEG = Math.PI / 180;
 const CODE_MAX = 12;
+const BACK = 0.6;                            // 往後退的時候走多快
 
 const SCRIPTS = { winter: require('./story-winter.js'), scrawl: require('./story-scrawl.js') };
 
@@ -61,7 +63,7 @@ function newState(role) {
     lock: true, allow: 0, face: null, carry: null, work: null, ask: null, pose: 0, bodies: [], chat: null,
     only: null, looks: null, view: null, item: 0, foe: false, onHurt: null, onDown: null, marks: [], faces: null,
     pick: null, stage: 0, kills: null, note: '', vista: 0, spent: false, skin: null, shot: null, timer: null,
-    breath: null, down: false, sent: null
+    breath: null, down: false, sent: null, moves: null, onFire: null, firing: false
   };
 }
 
@@ -192,7 +194,7 @@ class Story {
     const s = p.sy, w = s.work;
     if (w && this.clock >= w.until - EPS) { s.work = null; s.pose = w.back; w.done(p); }
     p.st = p.eq.stMax || CFG.STAMINA_MAX; p.ex = 0;            // 這個模式不管體力
-    if (this.frozen(p) && s.face) { const q = s.face; p.aim = turnTo(p.aim, Math.atan2(q.y - p.y, q.x - p.x), 8 * DT); }
+    if (this.steered(p) && s.face) { const q = s.face; p.aim = turnTo(p.aim, Math.atan2(q.y - p.y, q.x - p.x), 8 * DT); }
   }
 
   // ------------------------------------------------------------------ 演員
@@ -396,22 +398,23 @@ class Story {
   // who 可以是空的（那一格什麼都不寫）；換成另一個稱呼的時候版本加一，畫面上會整張換掉。state = 最下面多一行字（有才送）
   panel(to, who, day, kills, ate, state) {
     for (const p of this.to(to)) {
-      const old = p.sy.panel, ver = old ? (who && old[0] !== who ? old[4] + 1 : old[4]) : 1;
+      const old = p.sy.panel, ver = old ? (!this.def.soft && who && old[0] !== who ? old[4] + 1 : old[4]) : 1;
       p.sy.panel = [who, day, kills === undefined ? null : kills, ate === undefined ? null : ate, ver].concat(state ? [state] : []);
     }
   }
+  // （劇本寫 soft 的話不換版本：舊的稱呼淡掉、新的浮上來）
   // 任務：[[文字, 做完了嗎, 小字], …]；不給就收起來
   task(to, list) { this.set(to, { tasks: list && list.length ? list.map(l => (typeof l === 'string' ? [l, 0, ''] : [l[0], l[1] ? 1 : 0, l[2] || ''])) : null }); }
   black(to, k, sec, title, sub, look) { this.set(to, { black: [k, sec || 0, title || '', sub || ''].concat(look ? [look] : []) }); }      // look：1 = 白的、2 = 標題是一句話
   // 只留下主線那一段，其他還在演的（來回走的哨、閒聊…）都收掉
   settle() { for (const h of this.cos.slice()) if (h !== this.main) this.stop(h); }
   // 換場：演到哪一場、地圖的階段、光線、武器拿不拿在手上
-  scene(id, stage, light, arms) { Object.assign(this.world, { scene: id, stage, light, arms: !!arms }); this.set(null, { light: null, stage: 0 }); }
+  scene(id, stage, light, arms) { Object.assign(this.world, { scene: id, stage, light, arms: !!arms, armed: false }); this.set(null, { light: null, stage: 0 }); }
   // 收掉每個人手上的事（說到一半的話、打開的文件、搬著的東西…）
   fresh() {
     for (const p of this.people()) {
       this.hush(p);
-      Object.assign(p.sy, { doc: null, docThen: null, work: null, ask: null, carry: null, pose: 0, cam: null, goal: null, face: null, bodies: [], hush: false, light: null, only: null, looks: null, view: null, item: 0, foe: false, onHurt: null, onDown: null, marks: [], faces: null, pick: null, stage: 0, note: '', vista: 0, shot: null, timer: null });
+      Object.assign(p.sy, { doc: null, docThen: null, work: null, ask: null, carry: null, pose: 0, cam: null, goal: null, face: null, bodies: [], hush: false, light: null, only: null, looks: null, view: null, item: 0, foe: false, onHurt: null, onDown: null, marks: [], faces: null, pick: null, stage: 0, note: '', vista: 0, shot: null, timer: null, moves: null, onFire: null });
     }
   }
   // 特寫：蓋住畫面的一張近景（台詞、選項照樣疊在上面）；不給 = 收起來
@@ -492,7 +495,7 @@ class Story {
     const to = this.to(o.to || (who && who.sa && who.sa.only)), n = ++this.lineSeq;
     if (!to.length) return;
     const time = o.time || Math.max(2.1, 1.2 + l.text.length * 0.135);
-    const L = [n, c ? c.name : '', c ? (who && who.sy ? who.chr.idx : this.charOf(key).idx) : 0, who ? who.id : 0, l.text, key ? 0 : (o.stay ? 2 : 1), r1(time)];      // stay：一直留著，到它回傳 true 為止
+    const L = [n, c ? c.name : '', c ? (who && who.sy ? who.chr.idx : this.charOf(key).idx) : 0, who ? who.id : 0, l.text, key ? (o.bare ? 3 : 0) : (o.stay ? 2 : 1), r1(time)];      // stay：一直留著，到它回傳 true 為止；bare：只有名字和字，沒有框和頭像
     for (const p of to) { p.sy.line = L; p.sy.next = 0; }
     const seen = () => to.filter(p => p.sy && !p.gone && this.room.players.get(p.sid) === p);
     yield this.until(() => { if (o.stay) return !seen().length || o.stay(); const s = seen().filter(p => !o.wait || p.sy.role === o.wait); return s.length > 0 && s.every(p => p.sy.next === n); }, time);
@@ -594,13 +597,18 @@ class Story {
 
   // ------------------------------------------------------------------ 對戰規則的接點（room.js 呼叫）
   frozen(p) { const s = p.sy; return !!s && (s.lock || !!s.work || !!s.doc); }
-  // 這一刻哪些按鍵有用（room.applyInput）
+  // 身體面向哪裡由演出決定（只能往後退的時候也是：moves = 可以走的那幾個方向，V0.27）
+  steered(p) { return this.frozen(p) || (!!p.sy && p.sy.moves !== null); }
+  // 這一刻哪些按鍵有用（room.applyInput）；onFire = 按下攻擊的時候叫一次，不會真的打出去
   gate(p, bits) {
     const s = p.sy; if (!s) return bits;
     if (this.frozen(p) || this.over) return 0;
-    return bits & (MOVE_BITS | (s.carry ? 0 : IN.SPRINT) | s.allow);
+    let b = bits & (MOVE_BITS | (s.carry || s.moves !== null ? 0 : IN.SPRINT) | s.allow);
+    if (s.moves !== null) b &= ~MOVE_BITS | s.moves;
+    if (s.onFire) { const on = (b & IN.FIRE) !== 0; b &= ~IN.FIRE; if (on && !s.firing) { s.firing = true; s.onFire(p); } else if (!on) s.firing = false; }
+    return b;
   }
-  moveMult(p) { const s = p.sy; return !s ? 1 : (this.frozen(p) ? 0 : (s.carry ? 0.78 : 1)); }
+  moveMult(p) { const s = p.sy; return !s ? 1 : (this.frozen(p) ? 0 : (s.moves !== null ? BACK : (s.carry ? 0.78 : 1))); }
   // 打得到誰：只有演出說是對手的那幾個、而且是先來的那位打的
   canHurt(v, a) { const q = v.sa || v.sy; return !!(q && q.foe && a && a.sy && a.sy.role === 'lead' && !this.over); }
   // 不會互相打到（各種攻擊找目標時先問這個：站在旁邊的人掃不到）
@@ -659,11 +667,11 @@ class Story {
     if (s.black) o.bg = s.black;
     if (s.lock) o.lk = 1;
     if (s.allow) o.al = s.allow;
-    if (s.carry) o.mv = 0.78;
+    if (s.moves !== null) { o.mv = BACK; o.bk = s.moves; } else if (s.carry) o.mv = 0.78;
     const cam = typeof s.cam === 'string' ? (this.body(s.cam) ? [this.body(s.cam).id] : null) : s.cam;
     if (cam) o.cm = cam;
     if (s.hush) o.hu = 1;
-    if (w.arms) o.ar = 1;
+    if (w.arms) o.ar = 1; else if (w.armed) o.ah = 1;
     if (s.ask) o.as = [s.ask.text];
     if (s.goal && !s.lock && !s.doc) o.go = s.goal(p).map(q => (q.length === 1 ? q : [Math.round(q[0] / 8) * 8, Math.round(q[1] / 8) * 8]));
     if (s.work) o.wk = [s.work.sec, r1(s.work.t0)];

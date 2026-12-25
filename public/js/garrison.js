@@ -42,6 +42,7 @@
   anim('prone', 2, 1.2); anim('listen', 2, 1.6); anim('sew', 4, 0.28); anim('pull', 4, 0.5, [0, 1, 2, 1, 2, 3, 3, 3]); anim('stiffwalk', 4, 0); anim('stiffidle', 1, 1);      // V0.23
   anim('fever', 4, 0.42, [0, 1, 0, 1, 0, 1, 2, 3, 2, 1]); anim('wobble', 2, 0.5); anim('wobblewalk', 4, 0);      // V0.24
   anim('cover', 1, 1);                                      // V0.25
+  anim('falter', 8, 1);                                     // V0.27：手抬起來，停一下，又放下
   var COLS = FRAMES.length;
   var OF = {}; OF[P.SIT] = 'sit'; OF[P.EAT] = 'eat'; OF[P.CARRY] = 'hold'; OF[P.SHOVEL] = 'shovel'; OF[P.LIE] = 'lie'; OF[P.KNEEL] = 'kneel'; OF[P.WARM] = 'warm';
   OF[P.POUR] = 'pour'; OF[P.STIR] = 'stir'; OF[P.CUP] = 'cup'; OF[P.HANDS] = 'hands'; OF[P.WRITE] = 'write'; OF[P.HIT] = 'hit'; OF[P.DRINK] = 'drink';
@@ -55,6 +56,7 @@
     if (o.act && o.act[0] === STORY.ACT.STRIKE) return ANIM.strike.at + (o.act[1] < 0.4 ? 0 : (o.act[1] < 1 ? 1 : (o.act[1] < 1.35 ? 2 : 3)));      // 舉起來 → 停在最高 → 打下去 → 收回來
     if (o.act && o.act[0] === STORY.ACT.SHOVE && o.act[1] >= 0 && o.act[1] < 1) return ANIM.shove.at + Math.floor(o.act[1] * 10 / 2);      // 站穩、往後收、肩膀頂上去、壓著、鬆開
     if (o.act && o.act[0] === STORY.ACT.KNOCK && o.act[1] >= 0 && o.act[1] < 1) return ANIM.knock.at + Math.floor(o.act[1] * 4);
+    if (o.act && o.act[0] === STORY.ACT.FALTER && o.act[1] >= 0 && o.act[1] < 1) return ANIM.falter.at + Math.floor(o.act[1] * 8);
     var n = o.moving ? (MOVING[o.pose] || 'walk') : (OF[o.pose] || 'idle'), a; if (o.stiff && (n === 'walk' || n === 'idle')) n = 'stiff' + n; a = ANIM[n];      // stiff：動作很僵的人（V0.23）
     if (o.moving && n !== 'climb') return a.at + (Math.floor(o.walk || 0) & 3);
     var k = Math.floor((o.now || 0) / a.sec + ((o.id || 0) * 0.37) % 7), L = a.order ? a.order.length : a.n;
@@ -384,6 +386,10 @@
     else if (name === 'stir') { k = i * 1.5708; Z.lean = 1; Z.nod = 0.4; Z.arm = [[3.4, -4.6 * w, 12], [6.2 + Math.cos(k) * 1.1, 1.2 + Math.sin(k) * 1.4, 14]]; }
     else if (name === 'hands' || name === 'handswalk') {     // 兩隻手舉在前面擋著，身體往後縮
       if (name === 'handswalk') gait(); Z.lean = -1.2; k = i & 1 ? 0.6 : 0; Z.sway = k; Z.arm = [[5.2 + k, -3.2, 19], [5.2 - k, 3.2, 19]];
+    }
+    else if (name === 'falter') {                            // 一隻手慢慢抬起來，手指張開、發抖，再垂下去
+      Z.lean = [0, 0.3, 0.7, 0.9, 0.9, 0.5, 0.1, -0.3][i]; Z.nod = [0, 0, 0, 0, 0.2, 0.6, 1, 1][i]; Z.sway = [0, 0, 0, 0.5, -0.5, 0, 0, 0][i];
+      Z.arm = [[2.0, -4.6 * w, 9], [[2.6, 5.2, 7.8, 8.6, 8.4, 6.6, 4.4, 2.4][i], [4.4, 3.8, 3.0, 2.8, 2.4, 3.2, 4.0, 4.6][i] * w, [10, 14, 18.5, 20.5, 20, 16, 12, 9][i]]];
     }
     else if (name === 'write') { Z.legs = SEAT; Z.low = 3; Z.lean = 0.6; Z.nod = 1.0; Z.bow = 0.7; Z.arm = [[5.6, -3.0, 12], [6.4 + i * 0.3, 1.4 + i * 1.3, 12]]; }
     else if (name === 'hit') {                               // 劈柴、練劍：舉過頭、往下、砍到底
