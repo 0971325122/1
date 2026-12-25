@@ -569,14 +569,16 @@ class Room {
   // ------------------------------------------------------------------ 來自客戶端的訊息（全部先驗證；回傳 false 代表封包格式不合法）
   onInput(p, data) {
     // [序號, 按鍵, 瞄準角度] 或 [序號, 按鍵, 瞄準角度, 準心距離]（第 4 個數字 V0.3 才有，舊客戶端不送也可以）
-    if (!Array.isArray(data) || (data.length !== 3 && data.length !== 4)) return false;
-    const seq = data[0], bits = data[1], aim = data[2], dist = data.length === 4 ? data[3] : 0;
+    // 第 5 個數字（V0.27.1）只有「瞄準中而且用滾輪轉過法陣」才送：法陣現在指向哪個角度。只有 hexInput 會看，其他時候沒有作用
+    if (!Array.isArray(data) || data.length < 3 || data.length > 5) return false;
+    const seq = data[0], bits = data[1], aim = data[2], dist = data.length >= 4 ? data[3] : 0, way = data[4];
     if (!Number.isInteger(seq) || !Number.isInteger(bits) || typeof aim !== 'number' || !Number.isFinite(aim)) return false;
     if (!Number.isInteger(dist) || dist < 0 || dist > AIM_D_MAX) return false;
+    if (data.length === 5 && (typeof way !== 'number' || !Number.isFinite(way))) return false;
     if (bits < 0 || bits > CFG.IN_MAX) return false;
     if (seq <= p.lastSeq || seq > p.lastSeq + 100000) return true;   // 序號必須遞增（重送或亂序的舊封包直接忽略）
     p.lastSeq = seq;
-    p.queue.push([seq, bits, normAngle(aim), dist]);
+    p.queue.push(data.length === 5 ? [seq, bits, normAngle(aim), dist, normAngle(way)] : [seq, bits, normAngle(aim), dist]);
     if (p.queue.length > INPUT_QUEUE_MAX) this.skipInput(p, p.queue.shift());      // 塞太多就丟掉最舊的：加速外掛沒有用
     return true;
   }
@@ -1179,7 +1181,7 @@ class Room {
 
     if (stunned || p.sk !== 0 || p.chold || p.bn || p.hw || p.chan || p.mz || p.mc || p.md || p.don || p.unw || p.dn || p.rt || now < p.lockUntil) return;      // V0.16：瞄準、凝聚中也是；按住角色技能瞄準、永恆血夜施放中、毀滅之戟蓄力中、噴血流和升空中（V0.9.4）都不能攻擊、不能丟東西
 
-    if (this.disarmed(p)) { this.boundTry(p, now); return; }      // V0.27.1：被赤紅絲線束縛，不能攻擊、不能丟東西
+    if (this.disarmed(p)) { this.boundTry(p, now); return; }      // V0.27.2：被赤紅絲線束縛，不能攻擊、不能丟東西
 
     // --- 投擲物 ---
     this.tryThrow(p, now);

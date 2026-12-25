@@ -216,7 +216,7 @@
     if (last.chF !== f) { last.chF = f; for (i = 0; i < 3; i++) { chainOn(i, f); cls(el['hud-skill-' + i], 'chained', locked); } }
     // 武器欄下面一行：現在滑鼠按下去會怎樣（觸控的說明在按鈕上）
     w = W[s.w];
-    if (w && w.circle && s.alive && !(PA.Touch && PA.Touch.active)) hint = !s.hxAim ? '左鍵：進入瞄準' : (s.hxDraw ? '拖曳決定方向，放開射出' : (s.hr > 0 ? '下一發魔彈生成中' : '按住左鍵畫法陣，右鍵離開'));
+    if (w && w.circle && s.alive && !(PA.Touch && PA.Touch.active)) hint = !s.hxAim ? '左鍵：進入瞄準' : (s.hxDraw ? '拖曳或滾輪轉向，放開射出' : (s.hr > 0 ? '下一發生成中，滾輪可先轉向' : '左鍵畫法陣，滾輪轉向，右鍵離開'));
     if (last.hxHint !== hint) { last.hxHint = hint; el['hud-aim'].textContent = hint; cls(el['hud-aim'], 'hidden', !hint); }
   }
 

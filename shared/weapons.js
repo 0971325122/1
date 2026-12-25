@@ -86,7 +86,8 @@
  *   jump    打中一個人之後再跳（蔓延）到附近的敵人身上（群攻；V0.9.1 法術）：{ n 最多再跳幾個人, range 每一跳最遠多遠, falloff 每跳一次傷害乘多少 }。
  *           每一跳找離上一個人最近、中間沒有牆、還沒被這一發打過的敵人；跳過去的那一下也算持有者的普攻（凋零、即死年的縮短都算）
  *   circle  左鍵不是直接射，而是「瞄準 → 畫法陣 → 射擊」（V0.16 魔彈，邏輯在 server/marksman.js）：{ windup 放開之後的前搖幾秒, near 瞄準時敵人靠到多近給一聲腳步聲,
- *           far 離開到多遠才會再給一次, drag 拖曳超過幾 px 才算決定了方向（沒拖就照本體 → 法陣的方向）, hitRadius 魔彈的半徑, cancel 前搖中被打斷之後幾秒才能再畫 }。
+ *           far 離開到多遠才會再給一次, drag 拖曳超過幾 px 才算決定了方向（沒拖就照本體 → 法陣的方向）, hitRadius 魔彈的半徑, cancel 前搖中被打斷之後幾秒才能再畫,
+ *           turn 滾輪慢慢滾，一格轉幾度, turnFast 連續快滾時一格轉幾度, turnGap 兩格相隔不到幾秒算快滾（V0.27.1；轉多少是瀏覽器算的，伺服器只收「現在指向哪個角度」） }。
  *           cooldown = 射完之後幾秒生成下一發；range = 射程（從法陣算）；牆擋得住
  * 盾牌（shield: true 的近戰武器）：passiveArc 只要拿在手上就有的減傷角度（0 = 沒有，要舉起來才擋）、braceArc 按住右鍵舉盾時擋住的角度、
  *   brace*  舉盾時各種傷害剩下的倍率（0 = 完全免疫）、braceMoveMult 舉盾時的移動速度倍率、braceKnockback 舉盾時受到的擊退倍率、
@@ -450,7 +451,7 @@
       damage: 70, cooldown: 2, mag: 0, reserve: 0, reload: 0,
       bulletSpeed: 1100, range: 2000, spread: 0, moveSpread: 0, pellets: 1, moveMult: 1.0,
       bloom: 0, bloomMax: 0, kick: 3, knockback: 120, crit: 0, pierce: true,
-      circle: { windup: 1, near: 130, far: 180, drag: 12, hitRadius: 4, cancel: 0.5 }
+      circle: { windup: 1, near: 130, far: 180, drag: 12, hitRadius: 4, cancel: 0.5, turn: 5, turnFast: 15, turnGap: 0.07 }
     },
     // 64：魔彈的藍黑色火焰（被動 pierce 的 burnDamage）燒的傷害與擊殺
     { id: 'hexfire', name: '魔彈之火', type: 'skill', skill: 'hexfire' },
