@@ -174,6 +174,21 @@
     melee: function (d, a) {     // a: 武器索引（0 球棍 1 武士刀 2 匕首 3 砍刀 4 盾 10 拳頭 11 消防斧 12 鐵鎚 13 長柄武器）
       if (MELEE[a]) MELEE[a](d); else bladeHit(d, a);
     },
+    // V0.30 打擊感：snap 打中身體的那一下（短、亮、有一點濕），疊在武器自己的聲音上面——揮空只有氣流聲，一聽就知道有沒有打到。a = 1 重的
+    snap: function (d, a) {
+      noise(d, { dur: a ? 0.045 : 0.03, f0: 5200, f1: 1800, type: 'bandpass', q: 0.9, vol: a ? 0.55 : 0.38 });
+      tone(d, { dur: a ? 0.07 : 0.045, f0: a ? 340 : 420, f1: a ? 90 : 150, wave: 'triangle', vol: a ? 0.5 : 0.3 });
+    },
+    // V0.30 尾音：a = 1 重擊（低頻餘震）、2 連段收尾（更長）、3 大招（餘震加上三次越來越遠、越來越悶的回音）
+    thud: function (d, a) {
+      var i, L = a === 3 ? 0.95 : (a === 2 ? 0.6 : 0.4), V0 = a === 3 ? 0.85 : (a === 2 ? 0.7 : 0.5);
+      tone(d, { dur: L, f0: 82, f1: 30, wave: 'sine', vol: V0, attack: 0.012 }, 0.03);
+      noise(d, { dur: L * 0.8, f0: 260, f1: 60, vol: V0 * 0.4, attack: 0.03 }, 0.05);
+      if (a === 3) for (i = 1; i <= 3; i++) {
+        noise(d, { dur: 0.22 + 0.08 * i, f0: 1500 / i, f1: 180 / i, vol: 0.34 / i, attack: 0.015 }, 0.17 * i + 0.02);
+        tone(d, { dur: 0.3, f0: 120 - 14 * i, f1: 42, wave: 'sine', vol: 0.42 / i, attack: 0.012 }, 0.17 * i);
+      }
+    },
     whiff: function (d) { tone(d, { dur: 0.3, f0: 110, f1: 34, wave: 'sine', vol: 0.9 }); noise(d, { dur: 0.22, f0: 1200, f1: 150, vol: 0.6 }); },
     charge: function (d) { tone(d, { dur: 0.8, f0: 70, f1: 240, wave: 'sawtooth', vol: 0.16, attack: 0.3 }); noise(d, { dur: 0.8, f0: 300, f1: 2400, type: 'bandpass', q: 2, vol: 0.12, attack: 0.5 }); },
     charged: function (d) { tone(d, { dur: 0.12, f0: 880, f1: 1320, wave: 'square', vol: 0.18 }); },

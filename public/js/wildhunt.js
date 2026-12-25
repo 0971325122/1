@@ -19,10 +19,12 @@
   var PA = window.PA, CFG = PA.CFG, FL = CFG.FL, ACT = PA.ACT, W = PA.WEAPONS, C = PA.CHARACTERS, View = PA.View || { w: CFG.VIEW_W, h: CFG.VIEW_H };
   function FX() { return PA.FX; }
   function Audio() { return PA.Audio; }
+  var RS = PA.Residue;                                  // 停留與殘留（V0.30）：材質 'blue' 幽藍火星
+  function res(shape, x, y, o) { o.x = x; o.y = y; o.m = o.m || 'blue'; if (seen(x, y)) RS.add(shape, o); }
   // 幽藍的火：暗 → 亮 → 芯；荊棘：暗、中、刺
   var B = ['#0b1226', '#1d3a78', '#2f66c8', '#5fb4ff', '#bfe6ff', '#f5fcff'], TH = ['#2a1f2e', '#5d4763', '#a58fb4'];
-  var PMAX = 240, parts = [], pN = 0, arcs = [], lines = [], marks = [], scars = [], ghosts = [];
-  var scarImg = null, glowImg = null, errSeen = {}, SCAR_W = 60, SCAR_H = 31;
+  var PMAX = 240, parts = [], pN = 0, arcs = [], lines = [], marks = [];
+  var glowImg = null, errSeen = {};
   var KINDS = { behead: 1 };                            // 整個交給這個檔案演出的技能種類（mounted 的衝刺、騎乘另外判斷：isMine()）
 
   function seen(x, y) { var f = FX(); return f && f.seen ? f.seen(x, y) : true; }
@@ -54,23 +56,6 @@
   }
 
   // ---------------------------------------------------------------- 預先畫好的圖
-  // 荊棘形的斬痕（朝右，長 46）：一道彎彎的主幹，兩邊長刺；左半亮（剛劈下去）、右半暗（留在地上）
-  function bakeScar() {
-    var w = SCAR_W, h = SCAR_H, mid = h >> 1, c = mkCanvas(w * 2, h), g = c.getContext('2d'), i, k, n = w - 8;
-    for (k = 0; k < 2; k++) {
-      var ox = k * w, main = k ? TH[1] : B[4], edge = k ? '#0e0c14' : B[3], thorn = k ? TH[2] : B[5];
-      for (i = 0; i < n; i++) {
-        var t = i / (n - 1), y = mid + Math.round(Math.sin(t * 5.6) * 2.6 * (1 - t * 0.4)), th = t < 0.1 || t > 0.92 ? 1 : (t < 0.7 ? 3 : 2);
-        g.fillStyle = edge; g.fillRect(ox + 3 + i, y - (th >> 1) - 1, 1, th + 2);
-        g.fillStyle = main; g.fillRect(ox + 3 + i, y - (th >> 1), 1, th);
-        if (i % 5 === 2 && t < 0.94) {                   // 刺：上下交錯、往前斜，越靠中間越長
-          var up = (i / 5 | 0) & 1 ? 1 : -1, L = 4 + Math.round(4 * Math.sin(t * 3.1416)) + ((i * 7) % 2);
-          for (var j = 1; j <= L; j++) { g.fillStyle = j > L - 2 ? thorn : main; g.fillRect(ox + 3 + i + (j >> 1), y + up * (1 + j), j < L - 1 ? 2 : 1, 1); }
-        }
-      }
-    }
-    return c;
-  }
   // 騎馬時腳下的光暈（一片半透明的藍，中間亮、外面淡）
   function bakeGlow() {
     var n = 46, c = mkCanvas(n, n), g = c.getContext('2d'), x, y;
@@ -154,10 +139,15 @@
   }
 
   // ---------------------------------------------------------------- 刀光、速度線、斬痕、馬蹄印
-  function addArc(x, y, a0, a1, r, dur, col, th) { if (arcs.length < 16 && seen(x, y)) arcs.push({ x: x, y: y, a0: a0, a1: a1, r: r, dur: dur, age: 0, c: col, th: th }); }
+  // 刀光（V0.30）：前緣掃到底就結束，地上換成一道停留、剝落的刀痕（t 留多久；不給 = 不留）
+  function addArc(x, y, a0, a1, r, dur, col, th, t) {
+    if (arcs.length >= 16 || !seen(x, y)) return;
+    arcs.push({ x: x, y: y, a0: a0, a1: a1, r: r, dur: dur * 0.5, age: 0, c: col, th: th });
+    if (t) res('arc', x, y, { r: r + 1, a: (a0 + a1) / 2, half: Math.abs(a1 - a0) / 2, th: th + 3, at: dur * 0.5, t: t });
+  }
   function addLine(x, y, ang, len, dur, col, w) { if (lines.length < 40 && seen(x, y)) lines.push({ x: x, y: y, ux: Math.cos(ang), uy: Math.sin(ang), len: len, dur: dur, age: 0, c: col, w: w || 1 }); }
-  function addScar(x, y, ang) { if (scars.length >= 6) scars.shift(); scars.push({ x: x, y: y, ang: ang, age: 0, dur: 4 }); }
-  function addMark(x, y) { if (marks.length >= 48) marks.shift(); marks.push({ x: Math.round(x), y: Math.round(y), age: 0, dur: 1.1 }); }
+  function addScar(x, y, ang, len, t) { if (seen(x, y)) RS.mark('gash', { x: x, y: y, a: ang, r: len, th: 6, thorn: 1, m: 'thorn', al: 1, t: t }); }      // 荊棘形的斬痕（V0.30 起是地面痕跡：先透著藍光、冷卻成暗色，最後 1.5 秒剝掉）
+  function addMark(x, y) { if (marks.length >= 48) marks.shift(); marks.push({ x: Math.round(x), y: Math.round(y), age: 0, dur: 5 }); }
 
   function expire(a, dt) { var w = 0, i, o; for (i = 0; i < a.length; i++) { o = a[i]; o.age += dt; if (o.age < o.dur) a[w++] = o; } a.length = w; }
   function update(dt) {
@@ -173,50 +163,40 @@
       w++;
     }
     pN = w;
-    expire(arcs, dt); expire(lines, dt); expire(marks, dt); expire(scars, dt); expire(ghosts, dt);
+    expire(arcs, dt); expire(lines, dt); expire(marks, dt);
   }
   function drawGround(g, cam) {
     var i, m, s, k;
-    for (i = 0; i < marks.length; i++) {                  // 馬蹄印：一小撮燒著的藍火，很快熄掉、留下一點焦痕
-      m = marks[i]; k = m.age / m.dur;
+    for (i = 0; i < marks.length; i++) {                  // 馬蹄印：一小撮燒著的藍火，一階一階暗下去，留下一個焦黑的蹄印，最後 1.5 秒缺角、消失
+      m = marks[i]; k = m.age;
       if (m.x < cam.x - 4 || m.x > cam.x + View.w + 4 || m.y < cam.y - 4 || m.y > cam.y + View.h + 4) continue;
-      g.fillStyle = k < 0.25 ? B[4] : (k < 0.55 ? B[2] : '#0e1220'); g.globalAlpha = k < 0.55 ? 0.9 : 0.6 * (1 - k) / 0.45;
-      g.fillRect(m.x - 1, m.y, 3, 1); if (k < 0.55) g.fillRect(m.x, m.y - 1 - (k < 0.25 ? 1 : 0), 1, 2);
-    }
-    for (i = 0; i < scars.length; i++) {                  // 荊棘形的斬痕：剛劈下去是亮的，之後暗下來留在地上
-      s = scars[i]; k = s.age / s.dur;
-      if (s.x < cam.x - 60 || s.x > cam.x + View.w + 60 || s.y < cam.y - 60 || s.y > cam.y + View.h + 60) continue;
-      if (!scarImg) scarImg = bakeScar();
-      g.save(); g.translate(Math.round(s.x), Math.round(s.y)); g.rotate(s.ang);
-      g.globalAlpha = k < 0.7 ? 0.92 : 0.92 * (1 - k) / 0.3; g.drawImage(scarImg, SCAR_W, 0, SCAR_W, SCAR_H, 0, -(SCAR_H >> 1), SCAR_W, SCAR_H);
-      if (s.age < 0.7) { g.globalAlpha = 1 - s.age / 0.7; g.drawImage(scarImg, 0, 0, SCAR_W, SCAR_H, 0, -(SCAR_H >> 1), SCAR_W, SCAR_H); }      // 剛劈下去：整道發著藍光，慢慢暗成荊棘
-      g.restore();
+      s = k < 0.25 ? 4 : (k < 0.5 ? 3 : (k < 0.8 ? 2 : (k < 1.2 ? 1 : 0)));
+      g.fillStyle = B[s]; g.globalAlpha = s ? 0.9 : 0.6;
+      if (k < m.dur - 1.5) g.fillRect(m.x - 1, m.y, 3, 1); else { if (k < m.dur - 0.9) g.fillRect(m.x - 1, m.y, 1, 1); if (k < m.dur - 0.4) g.fillRect(m.x + 1, m.y, 1, 1); }
+      if (s > 1) g.fillRect(m.x, m.y - 1 - (s > 3 ? 1 : 0), 1, 2); else if (k < m.dur - 1.2) { g.fillRect(m.x - 1, m.y + 1, 1, 1); g.fillRect(m.x + 1, m.y + 1, 1, 1); }
     }
     g.globalAlpha = 1;
   }
   function drawTop(g, cam) {
-    var i, a, l, p, k, gh;
-    for (i = 0; i < ghosts.length; i++) {                 // 下馬時散掉的馬影
-      gh = ghosts[i]; k = gh.age / gh.dur;
-      g.globalAlpha = 0.55 * (1 - k); g.drawImage(gh.img, gh.sx, gh.sy, gh.n, gh.n, Math.round(gh.x) - gh.ax, Math.round(gh.y) - gh.ay - Math.round(k * 5), gh.n, gh.n);
-    }
-    g.globalAlpha = 1;
-    for (i = 0; i < arcs.length; i++) {                   // 刀光：先掃過去（前緣在動），再淡掉
+    var i, a, l, p, k;
+    var held = FX() && FX().stopped;                      // 停頓中：這期間才生出來的火花、光先不畫，停完才噴（V0.30）
+    for (i = 0; i < arcs.length; i++) {                   // 刀光：前緣掃過去；掃完的停留和剝落在 residue.js
       a = arcs[i]; k = a.age / a.dur;
-      var sweep = Math.min(1, k / 0.35), fade = k < 0.35 ? 1 : 1 - (k - 0.35) / 0.65, a1 = a.a0 + (a.a1 - a.a0) * sweep, tail = a.a0 + (a.a1 - a.a0) * Math.max(0, sweep - 0.75 + k * 0.6);
-      g.globalAlpha = fade; g.strokeStyle = a.c; g.lineWidth = a.th;
+      if (held && a.age === 0) continue;
+      var sweep = Math.min(1, 0.2 + k), a1 = a.a0 + (a.a1 - a.a0) * sweep, tail = a.a0;
+      g.globalAlpha = 1; g.strokeStyle = a.c; g.lineWidth = a.th;
       g.beginPath(); g.arc(a.x, a.y, a.r, Math.min(tail, a1), Math.max(tail, a1), false); g.stroke();
       if (a.th > 2) { g.strokeStyle = B[5]; g.lineWidth = 1; g.beginPath(); g.arc(a.x, a.y, a.r - 1, Math.min(tail, a1), Math.max(tail, a1), false); g.stroke(); }
     }
     for (i = 0; i < lines.length; i++) {                  // 速度線、劈下去的那一道
-      l = lines[i]; k = l.age / l.dur;
+      l = lines[i]; k = l.age / l.dur; if (held && l.age === 0) continue;
       g.globalAlpha = 1 - k; g.fillStyle = l.c;
       var n = Math.max(1, Math.round(l.len * (1 - k * 0.5) / 3)), j;
       for (j = 0; j < n; j++) g.fillRect(Math.round(l.x + l.ux * j * 3), Math.round(l.y + l.uy * j * 3), l.w + 1, l.w);
     }
     g.globalAlpha = 1;
     for (i = 0; i < pN; i++) {
-      p = parts[i];
+      p = parts[i]; if (held && p.age === 0) continue;
       if (p.x < cam.x - 2 || p.x > cam.x + View.w + 2 || p.y < cam.y - 2 || p.y > cam.y + View.h + 2) continue;
       k = p.age / p.life;
       if (p.k === 2) g.globalAlpha = 0.5 * (1 - k);
@@ -266,17 +246,18 @@
     var sw = W[v.swingW], step = v.swingStep % 3, half = (sw.arc + (sw.chain[step] && sw.chain[step].arc || 0)) * Math.PI / 360, a = e.aim, side = step === 1 ? -1 : 1;
     if (step === 2) {
       addLine(e.x + Math.cos(a) * 6, e.y + Math.sin(a) * 6, a, r, 0.2, B[5], 2); addLine(e.x + Math.cos(a) * 8, e.y + Math.sin(a) * 8, a, r - 4, 0.26, B[3], 1);
-      addArc(e.x, e.y, a - half, a + half, r + 2, 0.22, B[3], 2);
+      addArc(e.x, e.y, a - half, a + half, r + 2, 0.22, B[3], 2, 0.4);
+      res('thrust', e.x + Math.cos(a) * 6, e.y + Math.sin(a) * 6, { r: r + 4, a: a, th: 8, at: 0.12, t: 0.5 }); addScar(e.x + Math.cos(a) * 8, e.y + Math.sin(a) * 8, a, r, 5);      // V0.30：重劈在地上劈出一道
       sparks(e.x + Math.cos(a) * r, e.y + Math.sin(a) * r, a, 5, 90, 1.1);
     } else {
-      addArc(e.x, e.y, a + side * half, a - side * half, r + 1, 0.2, B[3], 3);
+      addArc(e.x, e.y, a + side * half, a - side * half, r + 1, 0.2, B[3], 3, 0.45);
       addArc(e.x, e.y, a + side * half, a - side * half, r - 3, 0.16, B[2], 1);
     }
   }
   // 命中（game.js 的 onHit）：kind 'blade' 普攻、'behead' 連斬的一下、'trample' 騎馬衝撞、'ram' 騎乘中的撞擊
   function onHit(kind, hx, hy, dir, dmg, fin, mine, near) {
     var F = FX(), A = Audio();
-    if (kind === 'blade') { sparks(hx, hy, dir, 4, 80, 0.8); if (fin) { F.ring(hx, hy, 2, 14, 0.16, B[4]); if (mine) F.hitstop(0.06); } return; }
+    if (kind === 'blade') { sparks(hx, hy, dir, 4, 80, 0.8); if (fin) F.ring(hx, hy, 2, 14, 0.16, B[4]); return; }      // 停頓、亮光、噴出去的殘留在 game.js 的普攻那一段
     if (kind === 'behead') {
       // 每一刀：一道橫過傷口的刀光、火花、頓幀；最後一刀：更大的十字光、一圈衝擊、頓幀更長、震得更兇
       addLine(hx - Math.cos(dir + 1.2) * 7, hy - Math.sin(dir + 1.2) * 7, dir + 1.2, 14, 0.12, B[5], fin ? 2 : 1);
@@ -285,23 +266,27 @@
         addLine(hx - Math.cos(dir) * 10, hy - Math.sin(dir) * 10, dir, 22, 0.2, B[5], 2); addLine(hx - Math.cos(dir - 1.2) * 8, hy - Math.sin(dir - 1.2) * 8, dir - 1.2, 16, 0.16, B[4], 1);
         F.ring(hx, hy, 3, 26, 0.24, B[4]); F.ring(hx, hy, 2, 14, 0.16, '#ffffff'); burst(hx, hy, 10, 90, 0.4, true);
         if (A) { A.play('beheadfin', hx, hy, undefined, mine ? 1 : 0.6); }
-        if (mine) { F.shake(10, 0.42); F.hitstop(0.12); F.slowmo(0.16); } else if (near) F.shake(4, 0.26);
+        F.contact(hx, hy, dir, 3, B[4]); res('cone', hx, hy, { r: 40, a: dir, half: 0.7, at: 0.1, t: 1.2 }); if (A) { A.play('snap', hx, hy, 1, mine ? 1 : 0.4); A.play('thud', hx, hy, 3, mine ? 1 : 0.45); }
+        if (mine) { F.shake(10, 0.42); F.hitstop(F.STOP.big + 0.02); F.slowmo(0.16); } else if (near) F.shake(4, 0.26);
       } else {
         if (A) A.play('beheadhit', hx, hy, undefined, mine ? 0.9 : 0.5);
-        if (mine) { F.shake(3.2, 0.12); F.hitstop(0.045); }
+        F.contact(hx, hy, dir, 0, B[4]); res('cone', hx, hy, { r: 22, a: dir, half: 0.6, at: 0.06, t: 0.5 }); if (A) A.play('snap', hx, hy, 0, mine ? 1 : 0.4);
+        if (mine) { F.shake(3.2, 0.12); F.hitstop(F.STOP.light, 0.24); }
       }
       return;
     }
     if (kind === 'trample') {                             // 被馬撞飛：沉重的撞擊、一大圈藍火
       F.ring(hx, hy, 4, 30, 0.26, B[3]); F.ring(hx, hy, 2, 18, 0.18, '#ffffff'); burst(hx, hy, 14, 120, 0.45, true); sparks(hx, hy, dir, 8, 140, 0.7);
       if (A) A.play('trample', hx, hy, undefined, mine ? 1 : 0.6);
-      if (mine) { F.shake(8, 0.34); F.hitstop(0.07); } else if (near) F.shake(3.5, 0.24);
+      F.contact(hx, hy, dir, 2, B[4]); res('cone', hx, hy, { r: 38, a: dir, half: 0.7, at: 0.1, t: 1.1 }); res('burst', hx, hy, { r: 24, at: 0.16, t: 0.9 }); if (A) A.play('thud', hx, hy, 2, mine ? 1 : 0.45);
+      if (mine) { F.shake(8, 0.34); F.hitstop(F.STOP.finish); } else if (near) F.shake(3.5, 0.24);
       return;
     }
     if (kind === 'ram') {                                 // 騎乘中撞到人：輕一點
       F.ring(hx, hy, 3, 16, 0.18, B[3]); sparks(hx, hy, dir, 6, 100, 0.9); burst(hx, hy, 5, 60, 0.3, false);
       if (A) A.play('trample', hx, hy, undefined, mine ? 0.6 : 0.35);
-      if (mine) { F.shake(3.5, 0.16); F.hitstop(0.05); }
+      F.contact(hx, hy, dir, 1, B[4]); res('cone', hx, hy, { r: 24, a: dir, half: 0.7, at: 0.08, t: 0.8 }); if (A) A.play('thud', hx, hy, 1, mine ? 0.8 : 0.4);
+      if (mine) { F.shake(3.5, 0.16); F.hitstop(F.STOP.heavy); }
     }
   }
   // ['la', 被撞飛的人, 暈眩幾秒, 方向, 誰撞的]
@@ -309,7 +294,7 @@
     var v = ctx.V(e[1]), p = ctx.entOf(e[1]);
     v.launchT = t; v.launchDur = 0.46;
     if (!p || ctx.quiet) return;
-    FX().dust(p.x, p.y + 4, 6, 50);
+    FX().dust(p.x, p.y + 4, 6, 50); res('pool', p.x, p.y + 4, { r: 13, m: 'dust', at: 0.44, t: 0.8 });      // V0.30：落地揚起的塵土
     // V0.12：魅魔的「暴怒的粉碎」也送這個事件（砸地擊飛，不是被馬撞）——看對方是不是會騎乘的角色來決定用哪個字
     var ac = ctx.charOfId ? ctx.charOfId(e[4]) : null, word = !ac || ac.mount ? '撞飛' : '擊飛';
     if (e[1] === ctx.me) ctx.HUD.toast('被 ' + ctx.nameOf(e[4]) + ' ' + word + '！暈眩 ' + e[2] + ' 秒', '#ff6b70');
@@ -320,7 +305,7 @@
     v.brokeT = t; v.brokeDur = e[2] || 1.5;
     if (!p || ctx.quiet) return;
     if (W[p.w] && W[p.w].shield) {                        // 手上有盾的人才演出盾被撞開
-      sparks(p.x + Math.cos(p.aim) * 6, p.y + Math.sin(p.aim) * 6, p.aim, 8, 110, 1.4); FX().ring(p.x, p.y, 3, 16, 0.2, '#cfe9ff');
+      sparks(p.x + Math.cos(p.aim) * 6, p.y + Math.sin(p.aim) * 6, p.aim, 8, 110, 1.4); FX().ring(p.x, p.y, 3, 16, 0.2, '#cfe9ff'); res('burst', p.x + Math.cos(p.aim) * 7, p.y + Math.sin(p.aim) * 7, { r: 18, n: 9, at: 0.14, t: 0.9 });      // V0.30：盾被撞開的碎火
       if (Audio()) Audio().play('shield', p.x, p.y, undefined, e[1] === ctx.me ? 1 : 0.6);
       if (e[1] === ctx.me) ctx.HUD.toast('被破防：' + (e[2] || 1.5) + ' 秒內不能舉盾', '#9fd8ff');
     }
@@ -338,6 +323,7 @@
         if (me) ctx.HUD.toast(ck.name + '　' + (e[3] || ck.duration) + ' 秒（不能普攻；再按一次 ' + ck.key + ' 下馬）', ck.color);
         if (!p || q) return true;
         fireBloom(p.x, p.y + 2, 26, 12); F.ring(p.x, p.y + 3, 4, 24, 0.3, B[3]); F.ring(p.x, p.y + 3, 2, 14, 0.2, B[5]); F.dust(p.x, p.y + 5, 6, 50);
+        res('pool', p.x, p.y + 3, { r: 22, at: 0.3, t: 1.1 }); RS.mark('scorch', { x: p.x, y: p.y + 4, r: 13, m: 'blue', t: 6 });      // V0.30：馬衝出來的地方燒焦一塊
         if (A) { A.play('neigh', p.x, p.y, undefined, me ? 1 : 0.6); A.play('ghostfire', p.x, p.y, undefined, me ? 0.9 : 0.5); }
         if (me) F.shake(3, 0.2);
         return true;
@@ -346,8 +332,7 @@
         if (me && e[3] !== 4) ctx.HUD.toast(e[3] === 3 ? '被打下馬了' : (e[3] === 0 ? ck.name + '結束' : '下馬'), '#aab4c4');
         if (!p || q) return true;
         fireBloom(p.x, p.y + 2, 18, 14); F.ring(p.x, p.y + 3, 18, 4, 0.25, B[2]);
-        var ch = PA.Sprites.char(((p.cid || id) - 1) % 16, p.ch), dir = ((Math.round(p.aim / (Math.PI / 4)) % 8) + 8) % 8;
-        if (ch && ch.dark && ghosts.length < 6) ghosts.push({ img: ch.dark, sx: PA.Rider.POSE.RIDE_IDLE * ch.cell, sy: dir * ch.cell, n: ch.cell, ax: ch.ax, ay: ch.ay, x: p.x, y: p.y, age: 0, dur: 0.35 });
+        res('burst', p.x, p.y + 3, { r: 26, n: 12, at: 0.2, t: 1 }); res('pool', p.x, p.y + 3, { r: 18, at: 0.22, t: 1.2 });      // V0.30：馬散成一團火星
         if (A) A.play('ghostfire', p.x, p.y, undefined, me ? 0.6 : 0.35);
         return true;
       }
@@ -361,7 +346,7 @@
     if (ck.kind === 'dash') {                             // 狂野狩獵
       if (cph === 0) return false;
       if (cph === 1) {
-        v.dashT = t; v.dashCode = 0; v.dashPow = 1;
+        v.dashT = t; v.dashCode = 0; v.dashPow = 1; v.ramX = p ? p.x : undefined; v.ramY = p ? p.y : 0;
         if (me) ctx.HUD.toast(ck.name, ck.color);
         if (!p || q) return true;
         if (!C.mountedOfBits(p.ps || 0) || t - (v.rideT || -9) > 0.3) { fireBloom(p.x, p.y + 2, 22, 12); if (A) A.play('neigh', p.x, p.y, undefined, me ? 1 : 0.6); }      // 本來就在馬上的話不用再衝出來一次
@@ -370,6 +355,11 @@
         if (A) { A.play('dash', p.x, p.y, undefined, me ? 1 : 0.6); A.play('ghostfire', p.x, p.y, undefined, me ? 0.8 : 0.45); }
         if (me) F.shake(4.5, 0.2); else if (ctx.near(p.x, p.y, 220) && A) A.play('warn');
         return true;
+      }
+      if (cph === 2 || cph === 21) {                      // V0.30：衝過的路上留一條燃燒的藍火，兩側是馬蹄翻起來的焦痕
+        var ex = cph === 21 ? e[6] : (p ? p.x : undefined), ey = cph === 21 ? e[7] : (p ? p.y : 0), L = v.ramX === undefined || ex === undefined ? 0 : Math.hypot(ex - v.ramX, ey - v.ramY), ra = L ? Math.atan2(ey - v.ramY, ex - v.ramX) : 0, d;
+        if (!q && L > 8 && L < 320) for (d = 0; d < L; d += 28) res('thrust', v.ramX + Math.cos(ra) * d, v.ramY + Math.sin(ra) * d + 3, { r: 36, a: ra, th: 11, at: 0.02 + d / L * 0.1, t: 1.1 });
+        v.ramX = undefined;
       }
       if (cph === 2) { if (p && !q) { F.dust(p.x, p.y + 4, 8, 60); if (!C.mountedOfBits(p.ps || 0)) fireBloom(p.x, p.y + 2, 12, 12); } return true; }
       if (cph === 21) {                                   // 被不動的目標擋下
@@ -393,13 +383,13 @@
       if (q) return true;
       if (last) {                                         // 重斬：由上往下劈的兩道光、一圈刀光，地上甩出一道荊棘形的斬痕
         addLine(x + Math.cos(a) * 4, y + Math.sin(a) * 4, a, ck.range + 6, 0.24, B[5], 2); addLine(x + Math.cos(a) * 8, y + Math.sin(a) * 8, a, ck.range, 0.3, B[3], 2);
-        addArc(x, y, a - half, a + half, ck.range + 3, 0.28, B[4], 3); addArc(x, y, a + half, a - half, ck.range - 4, 0.22, B[2], 2);
-        addScar(x + Math.cos(a) * 5, y + Math.sin(a) * 5, a);
+        addArc(x, y, a - half, a + half, ck.range + 3, 0.28, B[4], 3, 1.2); addArc(x, y, a + half, a - half, ck.range - 4, 0.22, B[2], 2);
+        addScar(x + Math.cos(a) * 5, y + Math.sin(a) * 5, a, ck.range + 8, 7); res('fan', x, y, { r: ck.range, a: a, half: half * 0.9, dim: 1, al: 0.6, at: 0.16, t: 0.9 });
         sparks(x + Math.cos(a) * ck.range, y + Math.sin(a) * ck.range, a, 10, 130, 1.2); F.dust(x + Math.cos(a) * (ck.range - 6), y + Math.sin(a) * (ck.range - 6) + 3, 8, 60);
         if (A) { A.play('slashbig', x, y, undefined, me ? 1 : 0.6); }
         if (me) F.shake(e[6] ? 4 : 6, 0.26); else if (ctx.near(x, y, 200)) F.shake(2.5, 0.2);
       } else {
-        addArc(x, y, a + side * half, a - side * half, ck.range + 1, 0.15, B[4], 3);
+        addArc(x, y, a + side * half, a - side * half, ck.range + 1, 0.15, B[4], 3, 0.8);
         addArc(x, y, a + side * half, a - side * half, ck.range - 4, 0.12, B[2], 1);
         sparks(x + Math.cos(a - side * half) * ck.range, y + Math.sin(a - side * half) * ck.range, a - side * 1.6, 3, 90, 0.6);
         if (A) A.play('slash', x, y, n, me ? 0.9 : 0.5);
@@ -411,7 +401,7 @@
     return true;
   }
 
-  function reset() { pN = 0; arcs.length = lines.length = marks.length = scars.length = ghosts.length = 0; }
+  function reset() { pN = 0; arcs.length = lines.length = marks.length = 0; }
   // 出錯只記一次、畫布狀態還回去（draws = 這個函式會動到畫布）
   function guard(name, fn, draws, fallback) {
     return function (g) {
@@ -432,6 +422,6 @@
     swing: guard('swing', swing, false), onHit: guard('onHit', onHit, false),
     onSkill: guard('onSkill', onSkill, false, true), onLaunch: guard('onLaunch', onLaunch, false), onGuardBreak: guard('onGuardBreak', onGuardBreak, false),
     reset: reset,
-    debug: { get parts() { return pN; }, get arcs() { return arcs.length; }, get scars() { return scars.length; }, get marks() { return marks.length; } }
+    debug: { get parts() { return pN; }, get arcs() { return arcs.length; }, get marks() { return marks.length; } }
   };
 })();

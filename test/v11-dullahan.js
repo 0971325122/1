@@ -486,9 +486,9 @@ const st = (room, p) => room.debug(p, {});
 
   // ================================================================== 角色圖
   group('角色圖（public/js/rider.js）');
-  await test('48×48、俯視：位置在格子正中間；21 個姿勢 × 8 個方向都有畫、沒有碰到格子的邊；朝右和朝下是同一個輪廓轉 90 度', () => {
+  await test('48×48、俯視：位置在格子正中間；24 個姿勢（V0.30 多三格受擊） × 8 個方向都有畫、沒有碰到格子的邊；朝右和朝下是同一個輪廓轉 90 度', () => {
     const T = Rider.build(DU.look), n = T.cell;
-    assert(n === 48 && T.ax === 24 && T.ay === 24 && T.poses === Rider.POSES && T.poses === 21 && T.dirs === 8 && T.w === 21 * 48 && T.h === 8 * 48, '格式：' + JSON.stringify([n, T.ax, T.ay, T.poses]));
+    assert(n === 48 && T.ax === 24 && T.ay === 24 && T.poses === Rider.POSES && T.poses === 24 && T.dirs === 8 && T.w === 24 * 48 && T.h === 8 * 48, '格式：' + JSON.stringify([n, T.ax, T.ay, T.poses]));
     const count = (d, p) => { let c = 0; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (T.solid[(d * n + y) * T.w + p * n + x]) c++; return c; };
     const sig = (d, p) => { let s = ''; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const i = ((d * n + y) * T.w + p * n + x) * 4; s += T.data[i] + ',' + T.data[i + 1] + ',' + T.data[i + 3] + ';'; } return s; };
     const seen = new Set(); let edge = 0, min = 1e9;
@@ -511,7 +511,7 @@ const st = (room, p) => room.debug(p, {});
       const I = T.info[d][p];
       assert(I && I.neck && T.head[d][p] === I.neck && blue(I.neck[0], I.neck[1], d, p) >= 2, '方向 ' + d + ' 姿勢 ' + p + '：頸部要有藍火');
       assert(I.tip && Math.hypot(I.tip[0] - 24, I.tip[1] - 24) > 9 && I.tip[0] >= 0 && I.tip[0] < n && I.tip[1] >= 0 && I.tip[1] < n, '劍尖：' + I.tip);
-      if (p >= P.RIDE) assert(I.mane && I.mane.length >= 2 && I.tail && I.eyes && I.eyes.length === 2, '騎馬的格子要有鬃毛、尾巴、眼睛');
+      if (p >= P.RIDE && p !== P.HURT && p !== P.HURT_FWD) assert(I.mane && I.mane.length >= 2 && I.tail && I.eyes && I.eyes.length === 2, '騎馬的格子要有鬃毛、尾巴、眼睛');
       else assert(!I.mane && !I.tail, '走路的格子沒有馬');
     }
     const foot = count(0, P.IDLE), ride = count(0, P.RIDE);

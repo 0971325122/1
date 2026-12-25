@@ -1995,6 +1995,80 @@ function runMiko() {
   return P;
 }
 
+// V0.30 打擊感與殘留：停頓（只停畫面、不累積、停完不跳）、受擊影格、震動收尾、殘留的上限與設定、會傷人的區域結束才轉殘留
+function runImpact() {
+  console.log('\n── 打擊感與特效殘留（V0.30）──');
+  const before = errors.length, err = () => (errors[before] || '').split('\n')[0];
+  const P = makePage({ seed: SEED + 31 }), PA = P.PA, Net = PA.Net, FX = PA.FX, RS = PA.Residue, S = PA.Settings.data;
+  P.run(5); P.$('join-form').dispatchEvent(makeEvent('submit', {})); P.run(40); calm(P, true);
+  P.dbg({ cmd: 'char', id: 'vampire' }); P.dbg({ cmd: 'kit', w: null }); P.dbg({ cmd: 'reset' }); openSpot(P); P.secs(0.4);
+  const me = P.me(), bots = P.bots(), foe = bots[0], selfE = () => { const e = Net.entities(0).find((q) => q.me); return e; };
+  bots.slice(1).forEach((q) => P.dbg({ cmd: 'tp', x: 40, y: 40 }, q));
+  const heard = {}, play0 = PA.Audio.play; PA.Audio.play = function (n) { heard[n] = (heard[n] || 0) + 1; return play0.apply(this, arguments); };
+  const setup = (id, d) => { P.dbg({ cmd: 'char', id }); P.dbg({ cmd: 'kit', w: null }); P.dbg({ cmd: 'reset' }); P.dbg({ cmd: 'cd0' }); openSpot(P); P.dbg({ cmd: 'char', id: 'vampire' }, foe); P.dbg({ cmd: 'tp', x: me.x + d, y: me.y }, foe); P.secs(0.5); aim(); P.run(2); };
+  const aim = () => { const g = PA.Game.debug(); P.mouseMove((foe.x - g.cam.x) * g.scale, (foe.y - g.cam.y) * g.scale); };
+  const keep = (d) => { me.hp = me.maxHp; foe.maxHp = 9000; foe.hp = 9000; foe.invulnUntil = 0; foe.x = me.x + d; foe.y = me.y; foe.kvx = foe.kvy = 0; aim(); };
+  // 左鍵按住 s 秒，記下每一次停頓停了多久
+  const swing = (id, d, s) => {
+    setup(id, d); const stops = []; let run = 0, total = 0; P.mouseDown(0);
+    P.secs(s, () => { keep(d); if (FX.stopped) { run++; total++; } else if (run) { stops.push(run / 60); run = 0; } }); P.mouseUp(0); P.run(20); return { stops, total: total / 60 };
+  };
+  heard.snap = heard.thud = 0;
+  const claw = swing('vampire', 14, 2), snapC = heard.snap;
+  check('利爪每一下打中都有停頓，但很短；兩秒裡停住的時間不到三成', claw.stops.length >= 5 && Math.max(...claw.stops) <= 0.09 && claw.total < 0.6, claw.stops.length + ' 次，最長 ' + Math.max(...claw.stops).toFixed(3) + '，一共 ' + claw.total.toFixed(2) + ' 秒');
+  const hal = swing('wendigo', 36, 2.4), light = Math.min(...claw.stops), heavy = Math.max(...hal.stops);
+  check('長戟是重擊、第三下是收尾：停得比利爪久，而且有低頻尾音', hal.stops.length >= 3 && heavy > light + 0.03 && heavy <= 0.12 && heard.thud >= 3 && snapC >= 5, hal.stops.map((x) => x.toFixed(3)).join('、') + '；尾音 ' + heard.thud + ' 次');
+
+  // 停頓只停畫面：同時一直往右走，伺服器照樣收到輸入、位置照走；畫面上的自己最多差幾個像素，停完不會跳一大步
+  setup('vampire', 14); const x0 = me.x, seq0 = me.seq || 0; let last = null, jump = 0, off = 0, n = 0; const R0 = PA.Render.draw; let drawn = null;
+  PA.Render.draw = function (st) { drawn = (st && st.ents || []).find((q) => q.me) || null; return R0.apply(this, arguments); };
+  P.key('keydown', 'KeyD'); P.mouseDown(0);
+  P.secs(1.2, () => { keep(14); if (drawn) { const e = selfE(); off = Math.max(off, Math.hypot(drawn.x - e.x, drawn.y - e.y)); if (last !== null) jump = Math.max(jump, Math.abs(drawn.x - last)); last = drawn.x; n++; } });
+  P.key('keyup', 'KeyD'); P.mouseUp(0); P.run(20); const walked = me.x - x0;
+  setup('vampire', 200); const y0 = me.x; P.key('keydown', 'KeyD'); P.secs(1.2, () => { me.hp = me.maxHp; }); P.key('keyup', 'KeyD'); P.run(20); const free = me.x - y0;
+  check('邊走邊打（一直停頓）：真正走的距離照樣是伺服器算的，畫面上的自己最多差 4 像素、停完不會跳', drawn && n > 50 && walked > 20 && off <= 4.6 && jump < 6, '走了 ' + walked.toFixed(0) + '（沒打的時候 ' + free.toFixed(0) + '），最多差 ' + off.toFixed(1) + '，一格最多動 ' + jump.toFixed(1));
+
+  // 十幾個人同時打中：不會一直累積
+  P.secs(1.5); let held = 0; P.run(60, () => { for (let i = 0; i < 8; i++) FX.hitstop(FX.STOP.ult); if (FX.stopped) held++; });
+  check('一秒內被打中四百多次：停住的時間有上限，不會卡住', held / 60 < 0.75 && held > 5, '停了 ' + (held / 60).toFixed(2) + ' 秒');
+  P.secs(1.5); S.slowmo = false; FX.hitstop(0.18); const offStop = FX.stopped; S.slowmo = true;
+  check('關掉「命中停頓與慢動作」：完全不停', !offStop);
+
+  // 震動由大到小
+  S.shake = true; const mags = []; FX.shake(8, 0.4); P.run(60, () => mags.push(Math.hypot(FX.shakeX, FX.shakeY))); const part = (a, b) => Math.max(...mags.slice(a, b));
+  check('震動由大到小慢慢收：前段最大，最後三分之一不到前段的四分之一', part(0, 10) > 3 && part(28, 60) < part(0, 10) * 0.25, part(0, 10).toFixed(1) + ' → ' + part(10, 20).toFixed(1) + ' → ' + part(28, 60).toFixed(1));
+  S.shake = false; FX.shake(8, 0.4); P.run(2); check('關掉震動：完全不震', FX.shakeX === 0 && FX.shakeY === 0); S.shake = true;
+
+  // 受擊影格
+  const ch = PA.Sprites.char(0, PA.CHARACTERS.get('vampire').idx), hurt = ch.hurt, lil = PA.Sprites.char(0, PA.CHARACTERS.get('succubus').idx);
+  check('受擊影格：畫在角色圖裡（前、後各一格）；沒有自己畫的角色重新算一格，同一格不重算', hurt && hurt.length === 2 && ch.sheet.width === ch.cell * 8 && PA.Sprites.hurtOf(lil, lil.sheet, 0, 0, '0:0', 3, 0) === PA.Sprites.hurtOf(lil, lil.sheet, 0, 0, '0:0', 3, 0) && PA.Rider.POSES === 24);
+
+  // 殘留：上限、滿了先讓最舊的走、長短設定、低品質
+  const at = () => ({ x: me.x, y: me.y }), add = (o) => RS.add('pool', Object.assign(at(), { r: 12, m: 'blood', t: 0.5 }, o)), dur = () => { RS.reset(); return add({}).dur; };
+  S.quality = 2; S.residue = 'short'; const ds = dur(); S.residue = 'std'; const dm = dur(); S.residue = 'long'; const dl = dur(); S.quality = 0; const dq = dur(); S.quality = 2; S.residue = 'std';
+  check('特效殘留：短 < 標準 < 長；特效品質「低」一律用短的', ds < dm && dm < dl && dm === 0.5 && dq === ds, [ds, dm, dl, dq].join('、'));
+  check('設定視窗有「特效殘留」三個選項，預設標準', /data-key="residue"><option value="short">短<\/option><option value="std">標準<\/option><option value="long">長</.test(fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8')) && makePage({ seed: 3 }).PA.Settings.data.residue === 'std');
+  RS.reset(); const cap = RS.MAX.small[2]; const first = add({ t: 0.5 }); for (let i = 1; i < cap + 5; i++) add({}); const n1 = RS.lists.small.length;
+  check('滿了的時候最舊的提早消散，不是突然不見', first.rush === true && RS.lists.small.indexOf(first) >= 0 && n1 === cap + 5 && RS.lists.small[cap].rush === false, '上限 ' + cap);
+  for (let i = 0; i < cap * 3; i++) add({}); check('再怎麼塞也不會無限變多', RS.lists.small.length <= cap * 1.6 + 1, RS.lists.small.length + ' 個');
+  P.secs(1.2); check('時間到就全部清乾淨', RS.lists.small.length === 0);
+  const mk = RS.mark('crack', Object.assign(at(), { r: 20, t: 99 })), mk2 = RS.mark('crack', Object.assign(at(), { r: 20, t: 1 })); check('地面痕跡留 4 ~ 8 秒', mk.dur === 8 && mk2.dur === 4, mk.dur + '、' + mk2.dur); RS.reset();
+
+  // 會傷人的區域：傷害結束的那一刻才留；提早消失的（走出視野）不留
+  const parts = [['pool', Object.assign(at(), { r: 14, m: 'ice', t: 1, dim: 1 })]]; let zt = 0;
+  for (let i = 0; i < 30; i++) { RS.zone('a', 0.5, zt, parts); RS.update(1 / 60, 1 / 60); zt += 1 / 60; if (i === 20 && RS.lists.big.length) zt = 99; } const during = RS.lists.big.length;
+  for (let i = 0; i < 6; i++) RS.update(1 / 60, 1 / 60); const after = RS.lists.big.length; RS.reset();
+  for (let i = 0; i < 10; i++) { RS.zone('b', 5, i / 60, parts); RS.update(1 / 60, 1 / 60); } for (let i = 0; i < 40; i++) RS.update(1 / 60, 1 / 60);
+  check('會傷人的區域：還在傷人時不留殘留、結束那一刻才留；還沒到就看不見的不留', during <= 1 && after === 1 && RS.lists.big.length === 0, during + '、' + after + '、' + RS.lists.big.length); RS.reset();
+
+  // 打一陣子：殘留自己一幀送幾次繪圖呼叫
+  const cv = P.$('game'), st = () => cv.__stats.calls + cv.__stats.draws, d0 = RS.draw; let cur = 0, peak = 0, made = 0; RS.draw = function () { const a = st(); const r = d0.apply(this, arguments); cur += st() - a; return r; };
+  for (const [id, d] of [['vampire', 14], ['wendigo', 36], ['dullahan', 26]]) { setup(id, d); P.mouseDown(0); P.secs(2, () => { keep(d); peak = Math.max(peak, cur); cur = 0; made = Math.max(made, RS.lists.small.length + RS.lists.big.length + RS.lists.mark.length); }); P.mouseUp(0); }
+  check('三個角色的普攻都留下殘留；殘留一幀最多不到 400 次繪圖呼叫（一個一張圖）', made >= 3 && peak < 400, '最多同時 ' + made + ' 個、' + peak + ' 次');
+  calm(P, false); check('打擊感這一段全程沒有出錯', errors.length === before, err());
+  return P;
+}
+
 // SMOKE_ONLY=succubus 這樣可以只跑其中一段（開發時用；不給 = 全部）
 const ONLY = process.env.SMOKE_ONLY || '', want = (k) => !ONLY || ONLY.split(',').indexOf(k) >= 0;
 if (want('desktop')) try { runDesktop(); } catch (e) { fail('測試流程中斷（電腦）：' + (e.stack || e.message)); }
@@ -2008,6 +2082,7 @@ if (want('marksman') || want('wheel')) try { runMarksmanWheel(); } catch (e) { f
 if (want('skin')) try { runSkinwalker(); } catch (e) { fail('測試流程中斷（皮行者）：' + (e.stack || e.message)); }
 if (want('serpent')) try { runSerpent(); } catch (e) { fail('測試流程中斷（環繞世界之蛇）：' + (e.stack || e.message)); }
 if (want('yule')) try { runYulefiend(); } catch (e) { fail('測試流程中斷（聖誕魔人）：' + (e.stack || e.message)); }
+if (want('impact')) try { runImpact(); } catch (e) { fail('測試流程中斷（打擊感）：' + (e.stack || e.message)); }
 if (want('miko')) try { runMiko(); } catch (e) { fail('測試流程中斷（巫女）：' + (e.stack || e.message)); }
 if (want('heist')) for (const t of [false, true]) try { runHeist(t); } catch (e) { fail('測試流程中斷（偷禮物）：' + (e.stack || e.message)); }
 if (want('king')) try { runKing(); } catch (e) { fail('測試流程中斷（食腐者之王）：' + (e.stack || e.message)); }

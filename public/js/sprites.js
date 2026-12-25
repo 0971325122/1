@@ -700,18 +700,24 @@
     // 食腐者（V0.9.1）：骨白的長喙、眼睛的光
     var beakL = skin, beakD = shade(lc.skin, 0.62), redEye = look.accent ? hex(look.accent) : [255, 59, 78];
 
-    var sheet = mk(S2 * POSES, S2 * 8), g = ctxOf(sheet);
-    var white = mk(S2 * POSES, S2 * 8), gw = ctxOf(white);
+    var PN = POSES + 2;                                    // V0.30：最後兩格是受擊——6 從前面被打（頭往後甩、身體後仰）、7 從後面被打（頭往前栽）
+    var sheet = mk(S2 * PN, S2 * 8), g = ctxOf(sheet);
+    var white = mk(S2 * PN, S2 * 8), gw = ctxOf(white);
 
-    for (var dir = 0; dir < 8; dir++) for (var pose = 0; pose < POSES; pose++) {
+    for (var dir = 0; dir < 8; dir++) for (var pose = 0; pose < PN; pose++) {
       var th = dir * Math.PI / 4, cs = Math.cos(th), sn = Math.sin(th);
       var img = g.createImageData(S2, S2), d = img.data, filled = new Uint8Array(S2 * S2);
-      var stride = pose >= 2 ? [2.3, 0, -2.3, 0][pose - 2] : 0;
-      var twist = pose >= 2 ? [0.16, 0, -0.16, 0][pose - 2] : 0;
+      var hurt = pose >= POSES ? (pose === POSES ? 1 : -1) : 0;
+      var stride = hurt ? 1.9 * hurt : pose >= 2 ? [2.3, 0, -2.3, 0][pose - 2] : 0;
+      var twist = hurt ? 0.42 * hurt : pose >= 2 ? [0.16, 0, -0.16, 0][pose - 2] : 0;
       var ry = (pose === 1 ? 4.3 : 4.6) * build, rx = 2.8 * Math.min(1.1, Math.max(0.92, build)), ct = Math.cos(twist), st = Math.sin(twist);
       for (var py = 0; py < S2; py++) for (var px = 0; px < S2; px++) {
         var wx = px + 0.5 - C2, wy = py + 0.5 - C2;
         var lx = (wx * cs + wy * sn) / sc, ly = (-wx * sn + wy * cs) / sc;      // 放大的角色：把座標縮回去，所有形狀就跟著變大
+        if (hurt) {                                        // 頭（中間）往後甩得最遠，肩膀跟不上、整個人扭過去，外側的披風和手被甩開
+          var hd2 = lx * lx + ly * ly, hw2 = Math.exp(-hd2 / 9), hsw = 0.2 * hurt * (1 - hw2), hc = Math.cos(hsw), hs2 = Math.sin(hsw), hx2 = lx * hc - ly * hs2, hy2 = lx * hs2 + ly * hc;
+          lx = hx2 + hurt * 2.1 * hw2 - hurt * 0.5 * (1 - hw2); ly = hy2 * (hw2 + (1 - hw2) * 0.93) - 0.8 * hw2;
+        }
         var lightSide = (wx + wy) < 0.4; // 光從左上來
         var c = null, ex, ey;
         // 頭
@@ -901,7 +907,7 @@
       g.putImageData(img, pose * S2, dir * S2);
       gw.putImageData(wimg, pose * S2, dir * S2);
     }
-    return { sheet: sheet, white: white, cell: S2 };
+    return { sheet: sheet, white: white, cell: S2, hurt: [POSES, POSES + 1] };
   }
 
   /*
@@ -909,6 +915,24 @@
    * white = 全白的剪影（受擊閃白）；dark = 黑影的樣子（整個人塗黑、邊緣一圈紫光：衝刺的殘影、暗黑強襲的連擊）。
    */
   // 環繞世界之蛇的站立圖（試做，正面／背面／側面 256×256，public/js/serpentstand.js）：設定選「站立」時用它，選「俯視」用原本的 serpent.js
+  /*
+   * 沒有自己畫受擊姿勢的角色（V0.30）：從站著的那一格重新取樣出受擊的樣子——被打中的地方凹進去、身體彎成弓形、四肢往外甩開，受力的那一側亮一圈。
+   * 每個像素都照新的形狀重算（不是平移整張圖）。hd = 往哪個方向被打（0 ~ 7，畫面的方向）、f = 0 剛被打、1 正在站穩。第一次用到才算
+   */
+  function hurtOf(ch, src, sx, sy, key, hd, f) {
+    if (!ch.hurtC || ch.hurtN > 900) { ch.hurtC = {}; ch.hurtN = 0; }
+    var C = ch.hurtC, k = key + ',' + hd + ',' + f, n = ch.cell; if (C[k]) return C[k];
+    var S0 = C['s' + key] || (C['s' + key] = src.getContext('2d').getImageData(sx, sy, n, n).data);
+    var cv = mk(n, n), g = ctxOf(cv), img = g.createImageData(n, n), d = img.data, ca = Math.cos(hd * Math.PI / 4), sa = Math.sin(hd * Math.PI / 4), R = n * 0.3, X0 = ch.ax === undefined ? n / 2 : ch.ax, Y0 = ch.ay === undefined ? n / 2 : ch.ay, A = f ? 1.4 : 2.8, x, y, i, j;
+    for (y = 0; y < n; y++) for (x = 0; x < n; x++) {
+      var dx = x + 0.5 - X0, dy = y + 0.5 - Y0, u = dx * ca + dy * sa, w = -dx * sa + dy * ca, rr = Math.sqrt(dx * dx + dy * dy) / R, bend = A * (1 - Math.min(1.6, w * w / (R * R) * 1.5)), sp = 1 - (f ? 0.03 : 0.07) * Math.min(1, rr);
+      var px = Math.floor(X0 + dx * sp - ca * bend), py = Math.floor(Y0 + dy * sp - sa * bend); if (px < 0 || py < 0 || px >= n || py >= n) continue;
+      i = (py * n + px) * 4; j = (y * n + x) * 4; if (!S0[i + 3]) continue;
+      var hot = !f && u < -R * 0.25 && rr < 1.15 ? 0.22 : 0;
+      d[j] = S0[i] + (255 - S0[i]) * hot; d[j + 1] = S0[i + 1] + (255 - S0[i + 1]) * hot; d[j + 2] = S0[i + 2] + (255 - S0[i + 2]) * hot; d[j + 3] = 255;
+    }
+    g.putImageData(img, 0, 0); return (C[k] = cv);
+  }
   function standOn(look) { return !!look && look.head === 'serpent' && !!look.tall && !!PA.SerpentStand && PA.Settings.data.serpentView !== 'top'; }
   function genTallSheet(look) {
     if (look.head === 'veil' && PA.Carrion) return lazySheet(look, PA.Carrion);
@@ -2016,7 +2040,7 @@
     },
     corpse: function (colorIdx, chIdx) { var k = colorIdx + ':' + (chIdx || 0); return corpseCache[k] || (corpseCache[k] = genCorpse(colorIdx, lookOf(chIdx))); },
     downed: function (colorIdx, chIdx) { var k = colorIdx + ':' + (chIdx || 0); return downedCache[k] || (downedCache[k] = genDowned(colorIdx, lookOf(chIdx))); },
-    drawChar: drawChar, standOn: standOn,
+    drawChar: drawChar, standOn: standOn, hurtOf: hurtOf,
     // 每一幀畫面叫一次（render.js）：用到才算的角色圖（食腐者之王）排隊的那幾格，一次算一格
     tick: function () { for (var i = 0; i < lazies.length; i++) lazies[i].tick(); },
     bats: bats, wings: wings, wingsBig: wingsBig,

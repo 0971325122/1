@@ -35,8 +35,9 @@
    *   7 橫斬 A 的預備（劍拉到右後方）、8 橫斬 A 砍完（劍停在左前方）　9、10 橫斬 B（左右相反）
    *   11 重劈的預備（劍舉過頭、劍尖朝後）、12 重劈（劍直直劈在身前）
    *   13 ~ 16 騎馬奔跑（四格：收腿、蹬出去、騰空、落地）　17、18 騎馬站著　19、20 衝撞（奔跑的中間兩格，大劍平舉朝前）
+   *   21 從前面被打（整個人往後仰、劍被震開）、22 從後面被打（往前栽）、23 騎在馬上被打（V0.30）
    */
-  var POSE = { IDLE: 0, IDLE2: 1, WALK: 2, READY: 6, CUT_A_WIND: 7, CUT_A: 8, CUT_B_WIND: 9, CUT_B: 10, CHOP_WIND: 11, CHOP: 12, RIDE: 13, RIDE_IDLE: 17, CHARGE: 19 }, POSES = 21;
+  var POSE = { IDLE: 0, IDLE2: 1, WALK: 2, READY: 6, CUT_A_WIND: 7, CUT_A: 8, CUT_B_WIND: 9, CUT_B: 10, CHOP_WIND: 11, CHOP: 12, RIDE: 13, RIDE_IDLE: 17, CHARGE: 19, HURT: 21, HURT_FWD: 22, HURT_RIDE: 23 }, POSES = 24;
 
   function hex(c) { return [parseInt(c.substr(1, 2), 16), parseInt(c.substr(3, 2), 16), parseInt(c.substr(5, 2), 16)]; }
   function mul(a, k) { return [Math.max(0, Math.min(255, a[0] * k | 0)), Math.max(0, Math.min(255, a[1] * k | 0)), Math.max(0, Math.min(255, a[2] * k | 0))]; }
@@ -237,6 +238,8 @@
     else if (i === POSE.CUT_B) { P.twist = -0.55; P.lean = 1.6; P.G = [3.2, 1.0, 14]; P.ang = 1.05; P.sway = -2.2; P.cape = 1.2; P.legs = [{ k: [3, -2.6, 6], a: [5.6, -2.8, 1.6] }, { k: [1.2, 2.8, 6], a: [0.4, 3.4, 1.6] }]; }
     else if (i === POSE.CHOP_WIND) { P.lean = -1.2; P.G = [-1.0, 3.6, 24]; P.ang = 2.95; P.pitch = 0.1; P.cape = 0.85; P.legs = [{ k: [2.2, -2.8, 6], a: [3.2, -3.4, 1.6] }, { k: [-1.4, 2.8, 6], a: [-4, 3.4, 1.8] }]; }
     else if (i === POSE.CHOP) { P.lean = 2.6; P.G = [2.6, 0.6, 12]; P.ang = 0; P.pitch = -0.12; P.cape = 1.45; P.drop = 6; P.legs = [{ k: [4.2, -2.8, 6], a: [7, -3.2, 1.6] }, { k: [-1.8, 2.8, 5.6], a: [-6.2, 3.2, 2] }]; }
+    else if (i === POSE.HURT) { P.twist = 0.5; P.lean = -2.8; P.G = [-1.4, 1.2, 16]; P.ang = 1.15; P.cape = 0.7; P.sway = -2.6; P.drop = 5; P.legs = [{ k: [3.4, -3, 6.4], a: [6.4, -3.8, 2.6] }, { k: [-2.2, 3, 5.6], a: [-6.4, 4, 1.8] }]; }
+    else if (i === POSE.HURT_FWD) { P.twist = -0.45; P.lean = 3.2; P.G = [2.0, 3.0, 9]; P.ang = 0.7; P.pitch = -0.1; P.cape = 1.35; P.sway = 2.8; P.drop = 5; P.legs = [{ k: [3.6, -3, 5.4], a: [5.6, -3.8, 1.6] }, { k: [-2.4, 3, 5], a: [-6.8, 3.4, 3] }]; }
     return P;
   }
   function drawFoot(F, C, pi, info) {
@@ -306,10 +309,11 @@
     info.tail = t2;
   }
   function drawRide(F, C, pi, info) {
+    var hurt = pi === POSE.HURT_RIDE; if (hurt) pi = POSE.RIDE_IDLE;
     var charge = pi >= POSE.CHARGE, idle = pi >= POSE.RIDE_IDLE && !charge, gi = charge ? (pi - POSE.CHARGE ? 2 : 1) : (idle ? 0 : pi - POSE.RIDE);
-    var g = idle ? { ff: 5.5, hf: -6, bob: 0, neck: 0 } : GALLOP[gi], sway = idle ? (pi - POSE.RIDE_IDLE ? -1 : 1) : [1.2, -0.4, -1.2, 0.4][gi], turn = idle ? (pi - POSE.RIDE_IDLE ? 0.9 : -0.3) : 0, B = g.bob, i, s;
+    var g = idle ? { ff: 5.5, hf: -6, bob: 0, neck: 0 } : GALLOP[gi], sway = idle ? (pi - POSE.RIDE_IDLE ? -1 : 1) : [1.2, -0.4, -1.2, 0.4][gi], turn = hurt ? 1.6 : idle ? (pi - POSE.RIDE_IDLE ? 0.9 : -0.3) : 0, B = g.bob, i, s;
     drawHorse(F, C, g, sway, turn, info);
-    var lean = charge ? 2.6 : (idle ? 0 : 1.2 + g.neck * 0.4), T = [-1.4 + lean, 0, 24 + B];
+    var lean = hurt ? -2.6 : charge ? 2.6 : (idle ? 0 : 1.2 + g.neck * 0.4), T = [-1.4 + lean, 0, 24 + B];
     // 騎士：跨坐在馬背上——大腿貼著馬身往前下方伸，靴子踩在馬腹兩側
     for (i = 0; i < 2; i++) {
       s = i ? 1 : -1;
@@ -319,8 +323,8 @@
     }
     cape(F, C, [T[0] - 1.6, 0, 19 + B], idle ? 0.8 : (charge ? 1.15 : 1.0), sway * 1.3, idle ? 5 : 3.2, 5);
     F.ball([-1.6 + lean * 0.3, 0, 15 + B], [3, 4.2, 3], C.under, 6);
-    var G = charge ? [1.4, 7.4, 18 + B] : [1.4 + lean * 0.5, 7.6, 16.5 + B], ang = charge ? 0.04 : 2.86 - (idle ? 0 : sway * 0.03);
-    var P = { twist: charge ? -0.18 : 0, breath: idle && pi - POSE.RIDE_IDLE ? 1 : 0, arm: [{ h: [5.4 + lean, -1.2, 17.5 + B] }, { h: [G[0], G[1], G[2]] }] };      // 左手抓著韁繩、右手握劍
+    var G = hurt ? [2.4, 2.6, 17 + B] : charge ? [1.4, 7.4, 18 + B] : [1.4 + lean * 0.5, 7.6, 16.5 + B], ang = hurt ? 2.5 : charge ? 0.04 : 2.86 - (idle ? 0 : sway * 0.03);
+    var P = { twist: hurt ? 0.5 : charge ? -0.18 : 0, breath: idle && pi - POSE.RIDE_IDLE ? 1 : 0, arm: [{ h: [5.4 + lean, -1.2, 17.5 + B] }, { h: [G[0], G[1], G[2]] }] };      // 左手抓著韁繩、右手握劍
     torso(F, C, T, P, info);
     sword(F, C, G, ang, charge ? 0 : -0.1, info);
   }
@@ -335,7 +339,7 @@
       head.push([]); infoAll.push([]);
       for (var pose = 0; pose < POSES; pose++) {
         var F = new Frame(dir * Math.PI / 4), info = { neck: null, tip: null, hilt: null, mane: null, tail: null, hooves: null, eyes: null }, x, y, i, j, k;
-        if (pose >= POSE.RIDE) drawRide(F, C, pose, info); else drawFoot(F, C, pose, info);
+        if (pose >= POSE.RIDE && pose !== POSE.HURT && pose !== POSE.HURT_FWD) drawRide(F, C, pose, info); else drawFoot(F, C, pose, info);
         // 內框：隔壁是別的一節、而且高很多 → 這一點壓暗，一身黑才分得出肩甲、身體、披風和馬
         var shade = new Uint8Array(N);
         for (y = 0; y < CELL; y++) for (x = 0; x < CELL; x++) {

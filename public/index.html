@@ -273,10 +273,12 @@
         <label class="set"><span>地面血跡持續時間 <em id="stain-val"></em></span><input type="range" min="2" max="30" step="1" data-key="stainTime" data-type="number"></label>
         <label class="set"><span>特效品質</span>
           <select data-key="quality" data-type="number"><option value="0">低</option><option value="1">中</option><option value="2">高</option></select></label>
+        <label class="set"><span>特效殘留</span>
+          <select data-key="residue"><option value="short">短</option><option value="std">標準</option><option value="long">長</option></select></label>
         <div class="set-group">打擊感</div>
         <label class="set"><span>畫面震動</span><input type="checkbox" data-key="shake"></label>
         <label class="set"><span>傷害數字</span><input type="checkbox" data-key="dmgNumbers"></label>
-        <label class="set"><span>重擊慢動作</span><input type="checkbox" data-key="slowmo"></label>
+        <label class="set"><span>命中停頓與慢動作</span><input type="checkbox" data-key="slowmo"></label>
         <div class="set-group">其他</div>
         <label class="set"><span>音量</span><input type="range" min="0" max="1" step="0.05" data-key="volume" data-type="number"></label>
         <label class="set"><span>顯示玩家暱稱</span><input type="checkbox" data-key="showNames"></label>
@@ -339,6 +341,7 @@
   <script src="js/serpentstand.js"></script>
   <script src="js/garrison.js"></script>
   <script src="js/sprites.js"></script>
+  <script src="js/residue.js"></script>
   <script src="js/effects.js"></script>
   <script src="js/requiem.js"></script>
   <script src="js/audio.js"></script>

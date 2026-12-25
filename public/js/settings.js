@@ -12,10 +12,11 @@
     name: '',
     blood: true,          // 血液效果開關
     bloodAmount: 1,       // 血液粒子數量倍率：0.5 少 / 1 普通 / 1.8 多
-    stainTime: 12,        // 地面血跡持續秒數
+    stainTime: 8,         // 地面血跡持續秒數
     quality: 2,           // 特效品質：0 低 / 1 中 / 2 高
     shake: true,          // 畫面震動
-    slowmo: true,         // 重擊（全員——處刑！、炎龍貫拳等）命中時的短暫慢動作
+    slowmo: true,         // 命中停頓，和重擊、大招命中時的短暫慢動作
+    residue: 'std',       // 特效殘留多久：short 短 / std 標準 / long 長（V0.30）；特效品質「低」一律用短的
     dmgNumbers: true,     // 傷害數字（V0.2）
     volume: 0.6,          // 音量 0~1
     pixelPerfect: false,  // 只用整數倍放大
@@ -35,9 +36,11 @@
   try {
     var saved = JSON.parse(window.localStorage.getItem(KEY) || '{}');
     for (k in DEFAULTS) if (typeof saved[k] === typeof DEFAULTS[k]) data[k] = saved[k];
+    if (saved.residue === undefined && saved.stainTime === 12) data.stainTime = DEFAULTS.stainTime;      // V0.30：血跡的預設從 12 秒改成 8 秒；沒動過這一項的跟著改
   } catch (e) { /* 無痕模式之類讀不到就用預設 */ }
   if (['auto', 'touch', 'mouse'].indexOf(data.controls) < 0) data.controls = DEFAULTS.controls;
   if (['full', 'mild'].indexOf(data.ending) < 0) data.ending = DEFAULTS.ending;
+  if (['short', 'std', 'long'].indexOf(data.residue) < 0) data.residue = DEFAULTS.residue;
   if (['side', 'top'].indexOf(data.serpentView) < 0) data.serpentView = DEFAULTS.serpentView;
   if (!(data.touchSize >= 0.7 && data.touchSize <= 1.5)) data.touchSize = DEFAULTS.touchSize;
   PA.Settings = {

@@ -825,7 +825,7 @@
     if (ST && !tall && ST.shed(g, e, x, y, now, ch, dir, pose)) return;      // 劇本（V0.15）：外層剝落的那幾秒
     var ht = now - v.hurtT, ox = 0, oy = 0, k;
     // 受擊：往被打的方向頓一下，傷害越高頓得越遠；硬直期間身體一直往後仰
-    if (ht >= 0 && ht < 0.14) { k = (1 - ht / 0.14) * (1.6 + (v.hurtPow || 1) * 0.9); ox = Math.round(Math.cos(v.hurtDir) * k); oy = Math.round(Math.sin(v.hurtDir) * k); }
+    if (ht >= 0 && ht < 0.2) { k = Math.pow(1 - ht / 0.2, 1.6) * (2 + (v.hurtPow || 1) * 1.1); ox = Math.round(Math.cos(v.hurtDir) * k); oy = Math.round(Math.sin(v.hurtDir) * k); }
     else if (fl & FL.FLINCH) { ox = Math.round(Math.cos(v.hurtDir)); oy = Math.round(Math.sin(v.hurtDir)); }
     if ((fl & FL.GRAB) && !tall) { ox += Math.round(Math.cos(e.aim) * 2); oy += Math.round(Math.sin(e.aim) * 2) + 1; pose = 0; }     // 壓制姿勢：整個人往前壓低
     var act = e.act, airH = act === ACT.AIR || act === ACT.VAULT || act === ACT.WRATH ? Math.round(v.airH || 0) : 0;      // WRATH（V0.12）：躍起俯衝，一樣是一道拋物線      // VAULT（V0.9.5）：高舉巨錘躍起，姿勢由 tallPose 挑
@@ -1004,13 +1004,23 @@
     var HZ = PA.Heist && PA.Heist.on ? PA.Heist : null;      // V0.22（偷禮物）：聖誕帽／鹿角、背上的袋子
     if (HZ) HZ.under(g, e, v, now, x + ox, y + oy, ch, pose, dir);
     if (behind && !bare) drawWeapon(e, v, now, x + ox, y + oy - up);
-    var white = (ht >= 0 && ht < 0.08) || (now - v.spawnT < 0.18 && !cdef.summon) || ((fl & FL.CHARGED) && (Math.floor(now * 14) & 1)) || (act === ACT.AIR && (Math.floor(now * 20) & 1)) || (now - v.landT >= 0 && now - v.landT < 0.1);
+    // 受擊影格（V0.30）：先整身閃白一下，再換成受擊的姿勢。正在出招、揮擊、蓄力、衝刺、被抓住的人不換——那是別人要看的預警，不能被蓋掉；連續挨打時閃白最快 0.2 秒一次
+    var hurtF = null, wsw = W[v.swingW], hitB = 0;
+    if (ht >= 0 && ht < 0.2 && !act && !(fl & (FL.CHARGE | FL.DASH | FL.GRAB | FL.CHARGED)) && !(wsw && wsw.type === 'melee' && now - v.swingT < wsw.windup + wsw.active) && !(cbits & 4) && !shadowForm && !bare) {
+      var hrel = Math.cos(v.hurtDir - e.aim) > 0;          // 往前面推 = 從背後被打
+      if (ch.hurt) pose = ch.hurt[hrel ? 1 : 0];
+      else if (ch.rider) pose = PA.CHARACTERS.mountedOfBits(e.ps || 0) ? PA.Rider.POSE.HURT_RIDE : (hrel ? PA.Rider.POSE.HURT_FWD : PA.Rider.POSE.HURT);
+      else hitB = 1 + (((Math.round(v.hurtDir / (Math.PI / 4)) % 8) + 8) % 8);
+    }
+    var white = (now - v.flashT >= 0 && now - v.flashT < 0.05) || (now - v.spawnT < 0.18 && !cdef.summon) || ((fl & FL.CHARGED) && (Math.floor(now * 14) & 1)) || (act === ACT.AIR && (Math.floor(now * 20) & 1)) || (now - v.landT >= 0 && now - v.landT < 0.1);
     if (RQ && !cdef.summon) RQ.warmChar(ch);
     var kf = null;                                         // 食腐者之王：用到哪一格才算哪一格（sprites.js 的 lazySheet）
     if (ch.lazy) { kf = ch.frame(dir, pose); ch.ahead(dir, pose); }
+    if (hitB && !white && !ch.stand && !(wlv && RQ)) hurtF = kf ? S.hurtOf(ch, kf.img, 0, 0, dir + ':' + pose, hitB - 1, ht < 0.12 ? 0 : 1) : S.hurtOf(ch, ch.sheet, pose * cell, dir * cell, dir + ':' + pose, hitB - 1, ht < 0.12 ? 0 : 1);
     var sheet = kf ? (white ? ch.white(kf) : (wlv && RQ ? RQ.witheredFrame(kf, cell, wlv) : kf.img)) : white ? ch.white : (shadowForm && ch.dark ? ch.dark : (wlv && RQ ? RQ.withered(ch, wlv) : ch.sheet));      // 凋零的人：褪成灰色、爬滿枯萎的紋路
     var rise = cdef.summon && RQ ? RQ.riseK(now - v.spawnT) : 1;
-    if (kf && ch.stand) ch.blit(g, kf, x + ox, y + oy, sheet);
+    if (hurtF) g.drawImage(hurtF, x - (ch.ax === undefined ? cell / 2 : ch.ax) + ox, y - (ch.ay === undefined ? cell / 2 : ch.ay) + oy);
+    else if (kf && ch.stand) ch.blit(g, kf, x + ox, y + oy, sheet);
     else if (kf) g.drawImage(sheet, x - ch.ax + ox, y - ch.ay + oy);
     else if (tall) g.drawImage(sheet, pose * cell, dir * cell, cell, cell, x - ch.ax + ox, y - ch.ay + oy, cell, cell);      // 玩家的位置在格子裡的 (ax, ay)：俯視 = 正中間
     else if (rise < 1) {                                   // 食腐者剛從地裡爬出來：只露出地面上的那一截，旁邊一雙撐著地的骨手

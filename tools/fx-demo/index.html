@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>特效新舊對照 - PIXEL ARENA</title>
+<style>
+:root { color-scheme: dark; --bg: #14131a; --pane: #1f1d28; --line: #353243; --ink: #e9e6f0; --dim: #a09bb0; --hot: #e8a13c; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, "Microsoft JhengHei", sans-serif; display: flex; flex-direction: column; min-height: 100vh; }
+#view { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 6px; }
+figure { margin: 0; } figcaption { padding: 2px 6px 4px; color: var(--dim); } figcaption b { color: var(--ink); }
+.box { aspect-ratio: 16 / 10; overflow: hidden; border: 1px solid var(--line); background: #000; } figure.new .box { border-color: var(--hot); }
+.box { position: relative; } iframe { position: absolute; width: 100%; height: 100%; left: 0; top: 0; border: 0; pointer-events: none; display: block; }
+.zoom iframe { width: 200%; height: 200%; left: -56%; top: -50%; }
+#bar { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; padding: 8px 12px; background: var(--pane); border-block: 1px solid var(--line); }
+#bar input[type=range] { flex: 1 1 220px; accent-color: var(--hot); } label { display: inline-flex; gap: 6px; align-items: center; }
+button, select { font: inherit; color: inherit; background: #2b2838; border: 1px solid var(--line); border-radius: 4px; padding: 4px 10px; cursor: pointer; }
+button:hover { background: #383449; } button.on { background: var(--hot); color: #1a1206; border-color: var(--hot); } button:focus-visible, select:focus-visible { outline: 2px solid var(--hot); }
+#list { padding: 10px 12px 24px; display: grid; gap: 10px; } #list section { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; } #list h2 { font-size: 15px; margin: 0; width: 100%; color: var(--dim); font-weight: 600; }
+#now { min-width: 5em; font-variant-numeric: tabular-nums; color: var(--dim); }
+@media (max-width: 700px) { #view { grid-template-columns: 1fr; } }
+</style></head><body>
+<div id="view" class="zoom">
+  <figure><figcaption><b>舊版</b>　V0.28</figcaption><div class="box"><iframe id="old" title="舊版"></iframe></div></figure>
+  <figure class="new"><figcaption><b>新版</b>　V0.30</figcaption><div class="box"><iframe id="new" title="新版"></iframe></div></figure>
+</div>
+<div id="bar">
+  <button id="pp" type="button">暫停</button><button id="again" type="button">重播</button><button id="one" type="button">下一格</button>
+  <span id="rate" role="group" aria-label="速度"></span><span id="now">0.00 秒</span>
+  <label>新版的殘留 <select id="residue"><option value="short">短</option><option value="std" selected>標準</option><option value="long">長</option></select></label>
+  <label><input type="checkbox" id="shake" checked>畫面震動</label><label><input type="checkbox" id="slowmo" checked>停頓與慢動作</label>
+  <label>聲音 <select id="snd"><option value="">關</option><option value="old">聽舊版</option><option value="new">聽新版</option></select></label>
+  <label><input type="checkbox" id="zoom" checked>拉近</label><label><input type="checkbox" id="hud">顯示遊戲介面</label><span id="msg" role="status">載入中…</span>
+</div>
+<div id="list"></div>
+<script src="/moves.js"></script>
+<script>
+(function () {
+  var $ = function (i) { return document.getElementById(i); }, W = {}, sides = ['old', 'new'], move = null, t = 0, playing = false, rate = 1, busy = false, ready = false, STEP = 1000 / 60;
+  var all = []; window.FX_MOVES.forEach(function (g) { g.list.forEach(function (m) { if (!m.c) m.c = g.c; all.push(m); }); });
+  function both(f) { return sides.map(function (s) { return f(W[s], s); }); }
+  function step(ms) { return Promise.all(both(function (w) { return w.__fx.step(ms); })); }
+  function run(n) { var p = Promise.resolve(); for (var i = 0; i < n; i++) p = p.then(function () { return step(STEP); }); return p; }
+  function opts() {
+    both(function (w, s) {
+      w.__fx.set({ residue: $('residue').value, shake: $('shake').checked, slowmo: $('slowmo').checked, volume: $('snd').value === s ? 0.6 : 0 });
+      var h = w.document.getElementById('hud'); if (h) h.style.visibility = $('hud').checked ? '' : 'hidden';
+      ['crosshair', 'vignette'].forEach(function (i) { var e = w.document.getElementById(i); if (e) e.style.visibility = $('hud').checked ? '' : 'hidden'; });
+      if (w.PA.Audio && w.PA.Audio.setVolume) w.PA.Audio.setVolume($('snd').value === s ? 0.6 : 0);
+    });
+  }
+  function load(m) {                                       // 換一招：兩邊歸位、空跑一小段、同時開演
+    move = m; t = 0; busy = true; opts();
+    document.querySelectorAll('#list button').forEach(function (b) { b.classList.toggle('on', b.dataset.id === m.id); });
+    both(function (w) { w.__fx.load(m); });
+    return run(24).then(function () { both(function (w) { w.__fx.play(m); }); busy = false; $('msg').textContent = ''; });
+  }
+  function adv(ms) { busy = true; return step(ms).then(function () { t += ms / 1000; busy = false; $('now').textContent = t.toFixed(2) + ' 秒'; }); }
+  function loop() {
+    requestAnimationFrame(loop);
+    if (!ready || !playing || busy || !move) return;
+    if (t >= move.len) { load(move); return; }
+    adv(STEP * rate);
+  }
+  window.DEMO = { load: function (id) { playing = false; $('pp').textContent = '播放'; return load(all.find(function (m) { return m.id === id; })); }, adv: adv, all: all, W: W, opts: opts, get ready() { return ready; }, get t() { return t; } };
+  [1, 0.5, 0.25, 0.1].forEach(function (r) { var b = document.createElement('button'); b.type = 'button'; b.textContent = r + '×'; b.className = r === 1 ? 'on' : ''; b.onclick = function () { rate = r; $('rate').querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); }); }; $('rate').append(b, ' '); });
+  $('pp').onclick = function () { playing = !playing; this.textContent = playing ? '暫停' : '播放'; };
+  $('again').onclick = function () { if (!busy && move) load(move).then(function () { playing = true; $('pp').textContent = '暫停'; }); };
+  $('one').onclick = function () { playing = false; $('pp').textContent = '播放'; if (!busy) adv(STEP); };
+  $('zoom').onchange = function () { $('view').classList.toggle('zoom', this.checked); };
+  ['residue', 'shake', 'slowmo', 'snd', 'hud'].forEach(function (i) { $(i).onchange = opts; });
+  window.FX_MOVES.forEach(function (g) {
+    var s = document.createElement('section'), h = document.createElement('h2'); h.textContent = g.g; s.append(h);
+    g.list.forEach(function (m) { var b = document.createElement('button'); b.type = 'button'; b.textContent = m.n; b.dataset.id = m.id; b.onclick = function () { if (ready && !busy) load(m).then(function () { playing = true; $('pp').textContent = '暫停'; }); }; s.append(b); });
+    $('list').append(s);
+  });
+  // 開機：兩邊各載入一份真的單機模式，進場，把電腦對手停住
+  Promise.all(sides.map(function (s) { return new Promise(function (ok) { var f = $(s); f.onload = function () { W[s] = f.contentWindow; ok(); }; f.src = '/' + s + '/'; }); })).then(async function () {
+    for (var i = 0; i < 600; i++) { if (both(function (w) { return !!(w.PA && w.PA.SOLO && w.PA.SOLO.server); }).every(Boolean)) break; await step(STEP); await new Promise(function (r) { setTimeout(r, 20); }); }
+    both(function (w) { w.__fx.boot(); });
+    for (i = 0; i < 600; i++) { await step(STEP); if (both(function (w) { return w.__fx.ready || w.__fx.setup(); }).every(Boolean)) break; await new Promise(function (r) { setTimeout(r, 5); }); }
+    ready = true; await run(30); await load(all[0]); playing = !/[?&]pause/.test(location.search); $('pp').textContent = playing ? '暫停' : '播放'; loop();
+  }).catch(function (e) { $('msg').textContent = '載入失敗：' + e.message; });
+})();
+</script></body></html>
