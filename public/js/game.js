@@ -2056,7 +2056,7 @@
       if (DS) DS.aim(t, entOf(Net.myId), aimPt, Input.mouse.left || !!(Touch && Touch.active && Touch.firing), Input.alt() || Input.mouse.right || !!(Touch && Touch.canceling), Input.enabled);      // V0.16：瞄準中準心在哪裡、法陣畫到哪了
       acc += dt;
       var n = 0;
-      while (acc >= CFG.DT && n < 4) { Net.step(Input.sample(), aim, aimDist); acc -= CFG.DT; n++; }
+      while (acc >= CFG.DT && n < 4) { Net.step(Input.sample(), aim, aimDist, DS ? DS.way : undefined); acc -= CFG.DT; n++; }
       if (acc > CFG.DT * 4) acc = 0;                      // 分頁被切到背景再回來：不補跑
       Net.decayError(dt);
       if (!FX.stopped || !state.ents.length) state.ents = Net.entities(aim);        // 命中停頓：畫面上的人物定格一瞬間（操作照常送出）
@@ -2267,6 +2267,7 @@
       if (!Net.weaponOpen(l[i])) { if (l[i] !== Net.weapon) lockedTip(l[i]); return; }
       if (Net.switchWeapon(l[i])) Audio.play('swap');
     });
+    Input.on('wheel', function (n) { return !!DS && !drama() && Net.joined && DS.turn(n, nowS()); });      // V0.27.1：魔彈射手瞄準中，滾輪是轉法陣，不換武器
     Input.on('cycle', function (d) {
       var l = slotList().filter(function (wi) { return Net.weaponOpen(wi); }), pos = l.indexOf(Net.weapon);
       if (!l.length) return;

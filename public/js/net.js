@@ -459,13 +459,14 @@
 
     // 每個固定步長呼叫一次：送出輸入，並立刻在本機預測移動（規則和伺服器的 modsOf / stepPlayer 一樣）
     // dist：準心離自己多遠（像素）。全員——處刑！的落點用，其他時候伺服器不看。
-    step: function (bits, aim, dist) {
+    // way：魔彈射手用滾輪轉過的法陣方向（V0.27.1）；沒滾過就不給，封包和以前一樣是四個數字
+    step: function (bits, aim, dist, way) {
       if (!Net.joined || Net.reconnecting || !online()) return;
       seq++;
       aim = Math.round(aim * 1000) / 1000;
       dist = Math.max(0, Math.min(2000, Math.round(dist || 0)));
       var dm = drama(); if (dm) bits = dm.gate(bits);
-      socket.emit('i', [seq, bits, aim, dist]);
+      socket.emit('i', typeof way === 'number' ? [seq, bits, aim, dist, Math.round(way * 1000) / 1000] : [seq, bits, aim, dist]);
       var alive = !!(Net.mine && (Net.mine[6] & FL.ALIVE)) && Net.match.state !== 2;      // 結算畫面：伺服器不移動任何人
       var m = { mult: 0, canSprint: false };
       if (alive) {

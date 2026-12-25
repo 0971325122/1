@@ -359,6 +359,7 @@ function makePage(opts) {
     mouseMove(x, y) { win.dispatchEvent(makeEvent('mousemove', { clientX: x, clientY: y })); },
     mouseDown(b) { $('stage').dispatchEvent(makeEvent('mousedown', { button: b || 0 })); },
     mouseUp(b) { win.dispatchEvent(makeEvent('mouseup', { button: b || 0 })); },
+    wheel(n) { $('stage').dispatchEvent(makeEvent('wheel', { deltaX: 0, deltaY: n * 100, wheelDeltaY: n * -120, deltaMode: 0 })); },      // 滾 n 格（往下 = 正）
     pointer(el, type, id, x, y) { el.dispatchEvent(makeEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: id === 1, clientX: x, clientY: y })); },
     srv() { return P.PA.SOLO && P.PA.SOLO.server; },
     room() { const s = P.srv(); return s && s.room; },
@@ -1327,6 +1328,88 @@ function runSkinwalker() {
   return P;
 }
 
+// ====================================================================== 魔彈射手的滾輪轉向（V0.27.1）：真的滾輪事件 → 畫面 → 送出去的封包 → 射出的方向
+function runMarksmanWheel() {
+  console.log('\n── 魔彈射手的滾輪（V0.27.1）：原地轉法陣、和拖曳混用、不會換武器、前搖後不能改、觸控照舊 ──');
+  const before = errors.length, err = () => (errors[before] || '').split('\n')[0], D = Math.PI / 180;
+  const off = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) / D, deg = (a) => Math.round(a / D);
+  const start = (o) => {
+    const P = makePage(o); P.run(5); P.$('join-form').dispatchEvent(makeEvent('submit', {})); P.run(40); calm(P, true);
+    for (const q of P.bots()) { P.dbg({ cmd: 'char', id: 'default' }, q); P.dbg({ cmd: 'tp', x: 40, y: 40 }, q); }
+    P.dbg({ cmd: 'char', id: 'marksman' }); P.dbg({ cmd: 'kit', w: ['magicbullet', 'claws'] }); P.dbg({ cmd: 'reset' }); openSpot(P); P.dbg({ cmd: 'pact', free: 1 });
+    P.sent = []; const room = P.room(), f0 = room.onInput; room.onInput = function (p, d) { if (p === P.me()) P.sent.push(d.slice()); return f0.call(room, p, d); };      // 送到伺服器的每一筆操作
+    P.secs(0.6); return P;
+  };
+  const P = start({ seed: SEED + 31 }), PA = P.PA, Net = PA.Net, DS = PA.DevilShot, me = P.me(), WI = PA.weaponConfig.index;
+  const T = PA.WEAPONS[WI.magicbullet].circle, keep = () => { me.hp = me.maxHp; me.invulnUntil = 0; }, run = (n) => P.run(n, keep), mineHc = () => (Net.hc || []).find((h) => h.o === Net.myId);
+  const at = (x, y) => { const d = PA.Game.debug(); P.mouseMove((x - d.cam.x) * d.scale, (y - d.cam.y) * d.scale); }, shots = () => P.evs('hxf', (e) => e[1] === Net.myId);
+  const slow = (n, s) => { for (let i = 0; i < n; i++) { P.wheel(s || 1); run(12); } };      // 慢慢滾：每一格隔 0.2 秒
+  const ready = () => { me.nextFire[me.w] = 0; run(6); };
+  // ---- 沒在瞄準：滾輪照舊換武器
+  const w0 = Net.weapon; P.wheel(1); run(40); const w1 = Net.weapon; P.wheel(1); run(40); const w2 = Net.weapon;
+  // ---- 進入瞄準，滑鼠推到右邊讓視角飛起來，邊緣上直接滾
+  P.mouseMove(640, 360); P.mouseDown(0); run(4); P.mouseUp(0); run(8);
+  P.mouseMove(1230, 330); run(20); const fly0 = DS.debug.eye.x; run(6); const fly1 = DS.debug.eye.x, base = DS.debug.eye.dir, quiet = P.sent.every((d) => d.length === 4);
+  const c0 = PA.Game.debug().cam.x; P.wheel(1); run(3); const x1 = DS.debug.eye.x, y1 = DS.debug.eye.y, a1 = DS.way; run(40); slow(3); const slid = Math.abs(PA.Game.debug().cam.x - c0);
+  check('瞄準時慢慢滾一格轉 5°（往下 = 順時針），視角停在原地不再飄；沒滾過以前送的封包和以前一樣', DS.aiming && fly1 > fly0 + 1 && quiet && off(a1, base + T.turn * D) < 1 && off(DS.way, a1 + 3 * T.turn * D) < 0.1 && DS.debug.eye.x === x1 && DS.debug.eye.y === y1 && slid <= 10 && errors.length === before,
+    err() || JSON.stringify(['畫面又滑了 ' + slid, fly0, fly1, quiet, deg(base), deg(a1), deg(DS.way), x1, DS.debug.eye.x]));
+  const f0 = DS.way; for (let i = 0; i < 4; i++) { P.wheel(-1); run(2); }
+  check('連續快滾：第二格起一格 15°；往上滾是反方向', off(DS.way, f0 - (T.turn + 3 * T.turnFast) * D) < 0.1, deg(f0) + '° → ' + deg(DS.way) + '°');
+  run(20);
+  check('瞄準時滾輪不會換武器；沒在瞄準時照舊換', w0 === WI.magicbullet && w1 === WI.claws && w2 === w0 && Net.weapon === w0 && me.w === w0, [w0, w1, w2, Net.weapon, me.w].join());
+  P.mouseMove(1200, 330); run(10);
+  check('滑鼠再移動，視角才繼續飛；法陣的方向不變', DS.debug.eye.x > x1 + 1, x1 + ' → ' + DS.debug.eye.x);
+  // ---- 按住的時候滾、放開：畫面上看到的 = 別人看到的 = 射出去的
+  P.mouseMove(640, 360); run(10); ready(); const set = DS.way;
+  P.mouseDown(0); run(8); const h0 = mineHc(); slow(4); const h1 = mineHc(), seen = DS.debug.loc.ang; P.mouseUp(0); run(3); const n0 = shots().length;
+  slow(3, -1); run(10); P.wheel(3); run(60);
+  const s1 = shots()[n0];
+  check('按住左鍵時也能滾：法陣原地轉，快照裡的方向、畫面上的方向、射出去的方向都一樣', !!h0 && !!h1 && off(h0.ang, set) < 0.1 && off(seen, set + 4 * T.turn * D) < 0.1 && off(h1.ang, seen) < 0.1 && Math.abs(h1.x - h0.x) + Math.abs(h1.y - h0.y) < 0.2 && !!s1 && off(s1[4], seen) < 0.1 && errors.length === before,
+    err() || JSON.stringify([h0 && deg(h0.ang), h1 && deg(h1.ang), deg(seen), s1 && deg(s1[4])]));
+  check('前搖開始之後再滾沒有作用；方向留到下一發', off(DS.way, seen) < 0.1, deg(seen) + '° → ' + deg(DS.way) + '°');
+  // ---- 混用：滾 → 拖 → 滾，最後動的那個算數
+  const O = () => { const d = PA.Game.debug(); return { x: d.cam.x + PA.View.w / 2, y: d.cam.y + PA.View.h / 2 }; };
+  ready(); let o = O(); at(o.x, o.y); run(4); P.mouseDown(0); run(6); slow(2); const m1 = DS.debug.loc.ang; at(o.x + 5, o.y); run(4); const m2 = DS.debug.loc.ang;
+  at(o.x, o.y + 40); run(6); const m3 = DS.debug.loc.ang, k3 = me.mz.ang; slow(2); const m4 = DS.debug.loc.ang; run(20); const m5 = DS.debug.loc.ang; P.mouseUp(0); const n1 = shots().length; run(80);
+  check('滾輪和拖曳混用：手抖 5 px 不會蓋掉滾輪，真的拖曳就換拖曳，再滾從現在的方向接著轉；放開射出最後那個方向', off(m1, seen + 2 * T.turn * D) < 0.1 && m2 === m1 && off(m3, Math.PI / 2) < 3 && off(k3, m3) < 0.1 && off(m4, m3 + 2 * T.turn * D) < 0.1 && m5 === m4 && !!shots()[n1] && off(shots()[n1][4], m4) < 0.1 && errors.length === before,
+    err() || JSON.stringify([m1, m2, m3, k3, m4, m5].map(deg).concat(shots()[n1] ? deg(shots()[n1][4]) : null)));
+  ready(); o = O(); at(o.x, o.y); run(4); P.mouseDown(0); run(6); at(o.x + 40, o.y); run(8); P.mouseUp(0); const n2 = shots().length; run(80);
+  check('最後是用拖曳決定的：照拖曳射出，下一發回到「本體 → 法陣」', !!shots()[n2] && off(shots()[n2][4], 0) < 3 && DS.way === undefined && errors.length === before, err() || JSON.stringify([shots()[n2], DS.way]));
+  // ---- 還沒好就按著等，伺服器先開始畫：滾得動、之後的拖曳也接得上
+  run(30); P.mouseMove(640, 360); run(4); P.mouseDown(0); run(6); const early = me.mz.ph; slow(2); run(90); const late = me.mz.ph, w3 = DS.debug.loc && DS.debug.loc.ang; o = O(); at(o.x, o.y - 45); run(8); const w4 = me.mz.ang; P.mouseUp(0); const n3 = shots().length; run(80);
+  check('下一發還沒好就按著等：等的時候轉好的方向會用上，之後拖曳照樣接手', early === 1 && late === 2 && typeof w3 === 'number' && off(w4, -Math.PI / 2) < 12 && !!shots()[n3] && off(shots()[n3][4], w4) < 0.1 && errors.length === before, err() || JSON.stringify([early, late, w3, w4, shots()[n3]]));
+  // ---- 右鍵取消、離開
+  ready(); P.mouseMove(640, 360); run(6); P.mouseDown(0); run(6); slow(2); const c1 = DS.debug.loc.ang; P.mouseDown(2); run(4); P.mouseUp(2); run(20); const c2 = [DS.aiming, DS.way, !!DS.debug.loc, me.mz && me.mz.ph]; P.mouseUp(0); run(6);
+  P.mouseDown(2); run(4); P.mouseUp(2); run(20); const gone = [DS.aiming, DS.way], n4 = P.sent.length; run(20);
+  P.wheel(1); run(40); const w5 = Net.weapon;
+  check('畫到一半按右鍵只收掉法陣、方向留著；離開瞄準就清掉、封包恢復四個數字、滾輪又是換武器', c2[0] && off(c2[1], c1) < 0.1 && !c2[2] && c2[3] === 1 && !gone[0] && gone[1] === undefined && P.sent.slice(n4).every((d) => d.length === 4) && w5 === WI.claws && errors.length === before, err() || JSON.stringify([c1, c2, gone, w5]));
+
+  // ---- 別的角色（包括巫女這種要瞄準位置的）：滾輪照舊換武器，方向和封包都不變
+  const others = [];
+  P.dbg({ cmd: 'pact', free: 1 });
+  for (const id of ['miko', 'vampire', 'lich', 'yulefiend', 'succubus']) {
+    const c = PA.CHARACTERS.get(id), own = PA.WEAPONS[c.weapons[0]] ? PA.WEAPONS[c.weapons[0]].id : c.weapons[0], two = own === 'claws' ? 'nightfeast' : 'claws';
+    P.dbg({ cmd: 'char', id }); P.dbg({ cmd: 'kit', w: [own, two] }); run(40); P.mouseMove(900, 300); run(4);
+    const k0 = P.sent.length, a = Net.weapon, aim0 = me.aim; P.wheel(1); run(40); const b = Net.weapon; P.wheel(-1); run(40); const c2 = Net.weapon;
+    others.push([id, a === WI[own] && b === WI[two] && c2 === a && me.w === a, off(me.aim, aim0) < 3, P.sent.length > k0 && P.sent.slice(k0).every((d) => d.length === 4), DS.way === undefined && !DS.aiming]);
+  }
+  check('別的角色（巫女、吸血鬼、巫妖、聖誕魔人、魅魔）滾輪照舊換武器：準心方向不變、封包照舊四個數字', others.every((r) => r.slice(1).every(Boolean)) && errors.length === before, err() || JSON.stringify(others));
+
+  calm(P, false);
+
+  // ---- 觸控：沒有滾輪，操作和封包都和以前一樣
+  const Q = start({ touch: true, seed: SEED + 32 }), N2 = Q.PA.Net, D2 = Q.PA.DevilShot, m = Q.me(), fire = Q.$('touch-fire'), run2 = (n) => Q.run(n, () => { m.hp = m.maxHp; m.invulnUntil = 0; });
+  fire.__rect = [1100, 540, 110, 110]; const cx = 1155, cy = 595;
+  Q.pointer(fire, 'pointerdown', 7, cx, cy); run2(3); Q.pointer(fire, 'pointerup', 7, cx, cy); run2(16); const on = D2.aiming, tw = N2.weapon;
+  Q.wheel(1); run2(4); Q.wheel(-1); run2(4); m.nextFire[m.w] = 0; run2(6);
+  Q.pointer(fire, 'pointerdown', 7, cx, cy); run2(8); Q.wheel(2); run2(4); Q.pointer(fire, 'pointermove', 7, cx, cy - 50); run2(10); const ta = m.mz && m.mz.ang; Q.pointer(fire, 'pointerup', 7, cx, cy - 50); run2(80);
+  const ts = Q.evs('hxf', (e) => e[1] === N2.myId)[0];
+  check('觸控照舊：按住攻擊鈕畫法陣、拖曳決定方向、放開射出；滾輪沒有作用，封包一直是四個數字', on && typeof ta === 'number' && off(ta, -Math.PI / 2) < 6 && !!ts && off(ts[4], ta) < 0.1 && N2.weapon === tw && D2.way === undefined && Q.sent.length > 50 && Q.sent.every((d) => d.length === 4) && errors.length === before,
+    err() || JSON.stringify([on, ta, ts, tw, N2.weapon, D2.way, Q.sent.length]));
+  check('滾輪這一段全程沒有出錯', errors.length === before, err());
+  calm(Q, false);
+  return P;
+}
 // ====================================================================== 食腐者之王的 64×64 角色圖：動作接得上、慢的裝置上第一次看到也不會卡住
 function runKing() {
   console.log('\n── 食腐者之王（64×64 的角色圖）：每個動作的影格、第一次看到時一幀算幾格 ──');
@@ -1851,6 +1934,7 @@ if (want('brand2')) try { runBrand2(); } catch (e) { fail('測試流程中斷（
 if (want('dullahan')) try { runDullahan(); } catch (e) { fail('測試流程中斷（杜拉罕）：' + (e.stack || e.message)); }
 if (want('succubus')) try { runSuccubus(); } catch (e) { fail('測試流程中斷（魅魔）：' + (e.stack || e.message)); }
 if (want('marksman')) try { runMarksman(); } catch (e) { fail('測試流程中斷（魔彈射手）：' + (e.stack || e.message)); }
+if (want('marksman') || want('wheel')) try { runMarksmanWheel(); } catch (e) { fail('測試流程中斷（魔彈射手的滾輪）：' + (e.stack || e.message)); }
 if (want('skin')) try { runSkinwalker(); } catch (e) { fail('測試流程中斷（皮行者）：' + (e.stack || e.message)); }
 if (want('serpent')) try { runSerpent(); } catch (e) { fail('測試流程中斷（環繞世界之蛇）：' + (e.stack || e.message)); }
 if (want('yule')) try { runYulefiend(); } catch (e) { fail('測試流程中斷（聖誕魔人）：' + (e.stack || e.message)); }

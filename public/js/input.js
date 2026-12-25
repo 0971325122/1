@@ -1,7 +1,7 @@
 /*
  * PIXEL ARENA - 鍵盤與滑鼠
  * WASD 移動、Shift 衝刺、R 裝填、Q / E / C 角色的主動技能（V0.7 起；要蓄力的技能按住蓄力、放開發動）、
- * 空白鍵 角色的飛行（V0.5.4，吸血鬼的紅翼蝠王）、G 投擲、1~9 與滾輪換武器（角色有幾把就換幾把）、F 互動（補給箱）、Tab 排行榜、Esc 設定、
+ * 空白鍵 角色的飛行（V0.5.4，吸血鬼的紅翼蝠王）、G 投擲、1~9 與滾輪換武器（角色有幾把就換幾把；魔彈射手瞄準時滾輪改成轉法陣，V0.27.1）、F 互動（補給箱）、Tab 排行榜、Esc 設定、
  * 滑鼠瞄準、左鍵攻擊/射擊、右鍵特殊操作（舉盾、狙擊穩定瞄準、輕拋投擲物、蓄力中取消）。
  * V0.4 改鍵：技能第二欄 F → E，互動 E → F。V0.7：V 鍵（V0.4 ~ V0.6 的角色專屬技能）拿掉，那個技能搬到 Q。
  * V0.8：V = 角色的附屬技能（巫妖的空間巫術）、X = 換技能組（有兩套技能的角色）；沒有的角色按了沒反應。
@@ -16,7 +16,7 @@
   var handlers = {};
   var enabled = false;
 
-  function emit(name, a) { if (handlers[name]) handlers[name](a); }
+  function emit(name, a) { return handlers[name] ? handlers[name](a) : undefined; }
   // 這個滑鼠事件其實是手指（瀏覽器模擬的），或是點在觸控按鈕上：交給 touch.js，不當成滑鼠操作
   function fromTouch(e) {
     var T = PA.Touch;
@@ -54,6 +54,11 @@
     keys[e.code] = false;
     if (e.code === 'Tab') emit('board', false);
   }
+  // 這一下滾了幾格（往下 = 正）。wheelDelta 每一格固定 120，不受系統「一次捲幾行」影響；觸控板會是小數。沒有的瀏覽器照 deltaY 換算
+  function notches(e) {
+    var d = e.deltaY || e.deltaX || 0, w = Math.abs(e.deltaY ? e.wheelDeltaY || 0 : e.wheelDeltaX || 0), n = w ? w / 120 : Math.abs(d) / (e.deltaMode === 1 ? 3 : (e.deltaMode === 2 ? 1 : 100));
+    return (d < 0 ? -1 : 1) * Math.min(6, n);
+  }
   function clear() {
     keys = {}; mouse.left = mouse.right = false;
     latch.fire = latch.k1 = latch.k2 = latch.k3 = latch.k4 = latch.k5 = latch.kx = latch.kr = latch.thr = latch.alt = false;
@@ -89,7 +94,7 @@
         else if (e.button === 2) mouse.right = false;
       });
       el.addEventListener('contextmenu', function (e) { e.preventDefault(); });
-      el.addEventListener('wheel', function (e) { if (!enabled) return; e.preventDefault(); emit('cycle', e.deltaY > 0 ? 1 : -1); }, { passive: false });
+      el.addEventListener('wheel', function (e) { if (!enabled) return; e.preventDefault(); if (emit('wheel', notches(e)) !== true) emit('cycle', e.deltaY > 0 ? 1 : -1); }, { passive: false });
     },
 
     // 每個模擬步呼叫一次，回傳這一步的輸入位元

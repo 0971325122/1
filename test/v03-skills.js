@@ -133,7 +133,8 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
     assert(room.onInput(A, [A.in.seq + 1, 0, 0, -5]) === false, '負的距離要擋掉');
     assert(room.onInput(A, [A.in.seq + 1, 0, 0, 99999]) === false, '太大的距離要擋掉');
     assert(room.onInput(A, [A.in.seq + 1, 0, 0, 1.5]) === false, '不是整數要擋掉');
-    assert(room.onInput(A, [A.in.seq + 1, 0, 0, 1, 2]) === false, '五個數字要擋掉');
+    for (const bad of [null, '2', NaN, Infinity]) assert(room.onInput(A, [A.in.seq + 1, 0, 0, 1, bad]) === false, '第 5 個（V0.27.1，滾輪轉法陣的角度）不是正常的數字要擋掉：' + bad);
+    assert(room.onInput(A, [A.in.seq + 1, 0, 0, 1, 2, 3]) === false, '六個數字要擋掉');
     return '舊格式相容，亂填的擋掉';
   });
 
