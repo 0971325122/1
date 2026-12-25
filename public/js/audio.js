@@ -608,6 +608,7 @@
     // V0.23
     skin: function (d) { var i, n = 2 + (Math.random() * 3 | 0); for (i = 0; i < n; i++) { var at = i * (0.09 + Math.random() * 0.08), f = 330 + Math.random() * 200; tone(d, { dur: 0.09, f0: f, f1: f * 1.24, wave: 'sawtooth', vol: 0.05, attack: 0.03 }, at); noise(d, { dur: 0.08, f0: 900 + Math.random() * 500, f1: 1900, type: 'bandpass', q: 7, vol: 0.5, attack: 0.03 }, at); } },      // 很緊的東西被拉著，一小段一小段
     rip: function (d) { noise(d, { dur: 0.26, f0: 900, f1: 2700, type: 'bandpass', q: 2.4, vol: 0.55, attack: 0.02 }); for (var i = 0; i < 5; i++) clickAt(d, i * 0.045, 1500 + i * 260, 3, 0.2); },      // 線一針一針斷掉
+    wheel: function (d) { [0, 0.62, 1.24].forEach(function (at, i) { tone(d, { dur: 0.34, f0: 620 + i * 14, f1: 880, wave: 'triangle', vol: 0.09, attack: 0.1 }, at); noise(d, { dur: 0.5, f0: 420, f1: 260, type: 'lowpass', vol: 0.3, attack: 0.08 }, at); clickAt(d, at + 0.44, 300, 3, 0.2); }); },      // 輪子轉過去，缺油的
     thread: function (d) { noise(d, { dur: 0.3, f0: 2400, f1: 4200, type: 'bandpass', q: 3, vol: 0.16, attack: 0.08 }); clickAt(d, 0.3, 2600, 4, 0.12); },
     pen: function (d) { for (var i = 0, at = 0; i < 9; i++) { noise(d, { dur: 0.05 + Math.random() * 0.07, f0: 3000 + Math.random() * 900, f1: 2300, type: 'bandpass', q: 1.8, vol: 0.2, attack: 0.012 }, at); at += 0.12 + Math.random() * 0.12; } },      // 筆在紙上刮
     tread: function (d) { [0, 0.42, 0.85].forEach(function (at, i) { noise(d, { dur: 0.12, f0: 1200, f1: 460, vol: 0.34 - i * 0.05, attack: 0.02 }, at); }); },      // 外面有人踩著雪走過去

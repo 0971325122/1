@@ -105,9 +105,10 @@ const PLAN_SCRAWL = [
   ['say', 'bowl0', '二、練習', '每天晚飯', 0], ['say', 'bowl1', '二、練習', '每天晚飯', 1], ['page', 'chart', '二、練習', '當晚病歷寫下', -1],
   ['say', 'cut0', '三、截趾', '【三、截趾】', 0], ['say', 'cut1', '三、截趾', '他也不會', 0], ['say', 'cut2', '三、截趾', '他也不會', 1], ['say', 'cut3', '三、截趾', '他也不會', 2],
   ['say', 'late0', '三、截趾', '深夜', 0], ['say', 'late1', '三、截趾', '深夜', 1], ['say', 'late2', '三、截趾', '深夜', 2],
-  ['page', 'slip', '四、信使', '寫了一張字條', -1], ['say', 'sent0', '四、信使', '寫了一張字條', 0], ['say', 'sent1', '四、信使', '寫了一張字條', 1]
+  ['page', 'slip', '四、信使', '寫了一張字條', -1], ['say', 'sent0', '四、信使', '寫了一張字條', 0], ['say', 'sent1', '四、信使', '寫了一張字條', 1],
+  ['say', 'hush0', '五、哨兵', '【五、哨兵】', 0], ['say', 'hush1', '五、哨兵', '【五、哨兵】', 1]
 ];
-const PLAN_LAST = [['page', 'last', '第一天', '深夜，醫務室', 5], ['page', 'lastBack', '文件', '- 病歷', -1], ['page', 'gone', '第一天', '深夜，醫務室', 3]];      // 從第一份原文取的
+const PLAN_LAST = [['page', 'last', '第一天', '深夜，醫務室', 5], ['page', 'lastBack', '文件', '- 病歷', -1], ['page', 'gone', '第一天', '深夜，醫務室', 3], ['page', 'over', '第一天', '深夜，醫務室', 2]];      // 從第一份原文取的
 const FILES = [
   { out: path.join(ROOT, 'server', 'story-winter-text.js'), plan: PLAN },
   { out: path.join(ROOT, 'server', 'story-winter-text-two.js'), plan: PLAN_TWO },

@@ -896,6 +896,7 @@
     else if (kind === MARK.SNOW) {                          // 一盆雪
       cv = mk(18, 15); g = ctxOf(cv); B(g, 'rgba(24,32,54,0.3)', 4, 10, 12, 4); disc(g, C.out, 8, 7, 8, 6.4); disc(g, C.iron[3], 8, 7, 7, 5.4); disc(g, C.snow[2], 8, 7, 6, 4.4); disc(g, C.snow[4], 7.6, 6, 5, 3.4); disc(g, C.snow[5], 7, 5, 3, 1.8); B(g, C.snow[1], 9, 9, 3, 1);
     }
+    else if (kind === MARK.BOOTS) { cv = mk(16, 14); g = ctxOf(cv); for (i = 0; i < 2; i++) { x = 1 + i * 7; y = i; B(g, 'rgba(24,32,54,0.35)', x + 1, y + 3, 6, 9); B(g, C.out, x, y, 6, 11); B(g, C.tim[1], x + 1, y + 1, 4, 9); B(g, C.tim[2], x + 1, y + 1, 2, 8); B(g, '#171018', x + 1, y + 7, 4, 3); B(g, C.cloth[1], x + 1, y + 6, 4, 1); } }      // V0.25 一雙靴子
     else if (kind === MARK.PUDDLE) { cv = mk(30, 20); g = ctxOf(cv); for (y = 0; y < 20; y++) for (x = 0; x < 30; x++) { var dd = Math.hypot((x - 13) / 14, (y - 7) / 11) + (vn(x / 4, y / 3) - 0.5) * 0.9; if (dd < 0.62) B(g, dd < 0.4 ? C.snow[5] : C.snow[3], x, y, 1, 1); } }      // 飄進來的雪
     else return null;
     return (arts[kind] = cv);

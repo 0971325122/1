@@ -9,6 +9,7 @@
  * cu 的格式（最後一欄都是第幾次，換了才重新開始）：
  *   [HANDS] ／ [MIRROR, 樣子（0 照著、1 縫、2 練表情、3 第一次、4 撐不住）, 哪一種表情 × 4 + 練過幾次（0～3）, 裂了幾道, 縫好幾道] ／ [WRITE, 第幾種字跡, 寫什麼]
  *   [FEVER, 0 敷上一塊布 ／ 1 手被抓住 ／ 2 手背貼著額頭] ／ [SLIP, 0 在寫 ／ 1 塞進口袋, 寫什麼]（V0.24）
+ *   [VIGIL, 0 扶著頭喝兩口 ／ 1 手背貼著額頭] ／ [PANE]（V0.25；MIRROR 多兩種樣子：5 縫好一道又裂一道、6 對著鏡子說一句話；WRITE 的第 5 種字跡 = 前面的早就寫好了，只加最後兩個字）
  *   [PAGE, 0 捏著頁角 ／ 1 要撕、停住, 那一頁寫什麼] ／ [BOOK, [每一格底下的字]] ／ [CUT, 第幾步, 0 看著 ／ 1 停在半空 ／ 2 動手]（第 6 步 = 只有臉：0 被問了、1 做完了）
  */
 // 在瀏覽器的背景執行緒裡跑（這個檔案同時也是 Web Worker）：先把要用的兩個檔載進來
@@ -41,10 +42,10 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') import
 
   // ================================================================ 臉。o: { x, y, s, yaw, tilt, open 眼睛開多少 [左, 右], gaze [x, y], brow [內, 外], corner 嘴角 [左, 右], jaw 嘴巴開多少, skew 整張臉歪多少 [x, y], hang 右半邊往下垂, sweat, cracks, sewn, going 正在縫的那一道縫到幾成, wide 裂得多開 }
   // 裂開的地方：一段一段的折線（臉的座標；0 = 正中間、鼻梁上面）
-  var RIPS = [[[6.4, 5.4], [5.4, 2.6], [5.9, 0.4], [4.7, -2.4], [5.1, -4.8]], [[-5.8, -1.6], [-4.6, -3.6], [-4.9, -5.8], [-3.2, -7.8]], [[-1.8, 7.0], [-2.4, 5.4], [-1.4, 4.4], [-1.9, 2.6]], [[2.2, -6.2], [2.9, -7.8], [1.8, -9.4]], [[-6.4, 3.4], [-5.6, 1.4], [-6.0, -0.4]], [[1.6, 6.8], [2.6, 5.6], [2.0, 4.2]], [[-2.6, -5.6], [-3.4, -7.2], [-2.4, -9]]];
+  var RIPS = [[[6.4, 5.4], [5.4, 2.6], [5.9, 0.4], [4.7, -2.4], [5.1, -4.8]], [[-5.8, -1.6], [-4.6, -3.6], [-4.9, -5.8], [-3.2, -7.8]], [[-1.8, 7.0], [-2.4, 5.4], [-1.4, 4.4], [-1.9, 2.6]], [[2.2, -6.2], [2.9, -7.8], [1.8, -9.4]], [[-6.4, 3.4], [-5.6, 1.4], [-6.0, -0.4]], [[1.6, 6.8], [2.6, 5.6], [2.0, 4.2]], [[-2.6, -5.6], [-3.4, -7.2], [-2.4, -9]], [[4.2, 6.9], [4.8, 5.8], [4.0, 4.8]], [[-6.9, -2.6], [-6.0, -4.4], [-6.2, -6.2]]];
   function along(path, t) { var n = path.length - 1, i = Math.min(n - 1, Math.floor(t * n)), k = t * n - i; return [mix(path[i][0], path[i + 1][0], k), mix(path[i][1], path[i + 1][1], k), path[i + 1][0] - path[i][0], path[i + 1][1] - path[i][1]]; }
   function face(o) {
-    var s = o.s || 7, ya = (o.yaw || 0) * Math.PI / 180, cy = Math.cos(ya), sy = Math.sin(ya), ti = o.tilt || 0, ct = Math.cos(ti), st = Math.sin(ti), base, q = o.who ? WHO[o.who] : WHO.medic, sk = q._skin, hair = q._hair, i, x, a, e, k, sd, op = o.jaw || 0, skew = o.skew || [0, 0];
+    var s = o.s || 7, ya = (o.yaw || 0) * Math.PI / 180, cy = Math.cos(ya), sy = Math.sin(ya), ti = o.tilt || 0, ct = Math.cos(ti), st = Math.sin(ti), base, q = o.who ? WHO[o.who] : WHO.medic, sk = o.skin || q._skin, hair = q._hair, i, x, a, e, k, sd, op = o.jaw || 0, skew = o.skew || [0, 0];
     K.thing(); K.blend(1.3 * s); base = K.near();
     var P = function (x0, y0, z0) { var u = x0 * cy + z0 * sy, w = z0 * cy - x0 * sy; return [o.x + (u * ct + y0 * st) * s, o.y - (y0 * ct - u * st) * s, base + w * s]; };
     var B = function (x0, y0, z0, ax, ay, az, m, tex, seed, bias, cut) { ball(P(x0, y0, z0), ax * s, ay * s, az * s, m, tex || K.SKIN, seed || 0, bias || 0, cut === undefined ? undefined : P(0, cut, z0)[1]); };
@@ -78,9 +79,9 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') import
     // 裂開的地方、縫好的地方
     var n0 = Math.min(o.sewn || 0, 6), nn = (o.sewn || 0) + (o.cracks || 0), r;
     for (i = 0; i < Math.min(nn, RIPS.length); i++) {
-      var path = RIPS[i], raw = i >= n0, part = i === n0 && o.going !== undefined ? o.going : (raw ? 0 : 1), wide = (o.wide || 1), t, m = Math.round(30 * s / 7);
+      var path = RIPS[i], raw = i >= n0, part = i === n0 && o.going !== undefined ? o.going : (raw ? 0 : 1), wide = (o.wide || 1) * (o.tear !== undefined && i === nn - 1 ? 1.9 : 1), t, m = Math.round(30 * s / 7);
       for (var pass = 0; pass < 2; pass++) for (k = 0; k <= m; k++) {      // 先翻起來的邊、再黑的縫
-        t = k / m; r = along(path, t); a = P(r[0], r[1], 6); var gap = t >= part ? (0.1 + 0.2 * Math.sin(t * Math.PI) * (0.7 + 0.5 * vn(t * 9, i * 5))) * s * wide : 0;
+        t = k / m; r = along(path, t); a = P(r[0], r[1], 6); var gap = t >= part && (o.tear === undefined || i < nn - 1 || t <= o.tear) ? (0.1 + 0.2 * Math.sin(t * Math.PI) * (0.7 + 0.5 * vn(t * 9, i * 5))) * s * wide : 0;
         if (raw && gap > 0) pit([a[0], a[1], FAR], pass ? gap : gap + 1.4, pass ? gap : gap + 0.9, pass ? ID.gap : sk, pass ? 0 : 0.1, 0); else if (pass) put(a, 1, 1, sk, -0.24);
       }
       for (k = 0; k < 7; k++) { t = (k + 0.5) / 7; if (t > part) continue; r = along(path, t); a = P(r[0], r[1], 6); var l = Math.hypot(r[2], r[3]) || 1, nx = r[3] / l, ny = r[2] / l; for (x = -3; x <= 3; x++) put([a[0] + nx * x * s * 0.17, a[1] + ny * x * s * 0.17], Math.max(1, Math.round(s * 0.18)), Math.max(1, Math.round(s * 0.18)), ID.thread); }
@@ -119,9 +120,14 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') import
       else { var n = [0, 0.2, 0.7, 1, 1, 0.7, 0.2, 0], p = [0, 0.5, 1, 1, 1, 1, 0.4, 0]; q = f > 4 ? loop((arg & 3) < 2 ? p : n, Math.floor((f - 5) / ((arg & 3) < 1 ? 2 : 1))) : 0; if (f > 5 + 8 * 3 * ((arg & 3) < 1 ? 2 : 1)) q = 0; o.y += q * 13; o.gaze = [0, -q * 0.3]; }
     } else if (mode === 3) {                                 // 第一次：整張都是歪的，兩隻手把它拉正
       k = key([1, 1, 1, 1, 1, 1, 1, 1, 0.95, 0.8, 0.86, 0.6, 0.66, 0.34, 0.4, 0.4, 0.12, 0.2, 0.2, 0, 0], f - 2); o.skew = [k * 2.3, -k * 1.7]; if (k < 0.02) o.skew = [0, 0]; o.hang = k * 2.4; o.corner = [k * -0.6, -k]; o.open = f < 26 ? [0.9, 0.9] : (f < 28 ? [0.05, 0.1] : o.open); o.gaze = [0, f > 30 ? 0 : 0.2]; o.tilt = k * 0.08;
+    } else if (mode === 5) {                                 // 縫好一道，旁邊又裂一道
+      o.going = clamp((f - 4) / 40); o.gaze = f < 48 ? [0.5, 0.3] : [-0.35, 0.1]; o.open = f < 48 ? [0.8, 0.72] : [0.96, 0.9]; o.tilt = f < 48 ? -0.05 : 0;
+      if (f >= 50) { o.cracks = cracks + 1; o.tear = clamp((f - 49) / 7); o.x += loop([0, 1, 0, -1], f < 58 ? f : 0); }
+    } else if (mode === 6) {                                 // 說一句話：嘴型一個字一個字換，講完想笑，笑不出來
+      o.jaw = key([0, 0, 0, 0, 0, 0, 0.9, 1.1, 0.4, 0.7, 1.2, 0.5, 0.2, 0.9, 1.0, 0.4, 0.8, 0.6, 0.1, 0], f); o.teeth = 0; k = key([0, 0.4, 1, 1.5, 1.7, 1.7, 1.7, 1.2, 0.5, 0, -0.4, -0.6], f - 24); o.corner = [k, k * (k > 0 ? 0.5 : 1)]; o.brow = [k < 0 ? 0.4 : 0.1, 0]; if (f > 34) o.gaze = [0, 0.5];
     } else if (mode === 4) { k = Math.min(1, f / 14); o.wide = 1 + Math.ceil(k * 6) / 6 * 3.4; o.cracks = Math.max(4, cracks); o.hang = Math.ceil(k * 5) / 5 * 1.5; o.open = [1, 1]; o.gaze = loop([[0, 0], [0.2, 0], [-0.2, 0.1], [0, 0.1]], f >> 1); o.x += loop([0, 1, 0, -1], f); }
     var P = face(o);
-    if (mode === 1) {                                        // 拿針的手：一針 8 格——靠過來、穿進去、往外拉線
+    if (mode === 1 || mode === 5 && f < 46) {                 // 拿針的手：一針 8 格——靠過來、穿進去、往外拉線
       var t = o.going, r2 = along(RIPS[Math.min(sewn, 6)], t), a = P(r2[0], r2[1], 9), u = (f - 4) % 8, out = [16, 7, 2, 0, 8, 22, 36, 28][(u + 8) % 8], hx = a[0] + 12 + out * 0.8, hy = a[1] + 18 + out;
       K.thing(); if (u > 3) for (i = 0; i <= 14; i++) dabline(mix(a[0], hx - 9, i / 14), mix(a[1], hy - 11, i / 14) + Math.sin(i / 14 * Math.PI) * 3);
       hand([hx + 66, hy + 74], 3.4, -131, -1, { curl: [0.95, 0.62, 0.8, 0.95, 1], back: 1 }); K.thing(); tube([hx - 2, hy - 2, K.near() + 40], [hx - 13, hy - 17, K.near() + 40], 1, 0.7, ID.steel, K.SKIN, 0, 0.3);
@@ -139,11 +145,11 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') import
     K.clip(x0, y0, x1, y1); K.each(function (x, y) { var g = Math.abs(x - 240), v = 0.8 - Math.max(0, 1 - g / 16) * 0.4 + (vn(x / 24, y / 20) - 0.5) * 0.045 - (y - y0) / (y1 - y0) * 0.06; return [ID.page, v]; });
     if (lines) for (var y = y0 + 34; y < y1 - 14; y += 34) K.each(function (px, py) { return py === y ? [ID.ink, 0.5] : null; }); K.clip();
   }
-  function pen(cu, f) { if (cu[0] === S.SLIP) return clamp((f - 5) / 38); var real = cu[1] > 2; return clamp((f - 5) / (real ? 34 : 28)); }
+  function pen(cu, f) { if (cu[0] === S.SLIP) return clamp((f - 5) / 38); if (cu[1] === 5) { var all = Math.max(3, (cu[2] || '').length); return mix((all - 2) / all, 1, clamp((f - 22) / 12)); } var real = cu[1] > 2; return clamp((f - 5) / (real ? 34 : 28)); }
   DRAW[S.WRITE] = function (cu, f) {
     K.light(0.5, -0.62, 0.62, 0.24, 0.6); book(36, 14, 444, 262, true);
     var n = Math.max(1, (cu[2] || '').length), p = pen(cu, f) * n, i = Math.min(n - 1, Math.floor(p)), per = Math.min(11, n), col = i % per, row = Math.floor(i / per), u = p >= n ? 1 : p - Math.floor(p), stiff = cu[1] === 0 ? 1 : (cu[1] === 1 ? 0.5 : 0.2);
-    var wob = f % 3 - 1, x = 84 + (col + 0.2 + u * 0.7) * 30 + wob * stiff * 2, y = 100 + row * 46 + loop([-8, 6, -4, 9, 0], f) * (p >= n ? 0 : 1), away = p >= n || f < 5 ? (f < 5 ? 5 - f : Math.min(5, f - 38)) * 9 : 0; x += away; y += away * 1.2;
+    var wob = f % 3 - 1, x = 84 + (col + 0.2 + u * 0.7) * 30 + wob * stiff * 2, y = 100 + row * 46 + loop([-8, 6, -4, 9, 0], f) * (p >= n ? 0 : 1), away = p >= n || f < 5 ? (f < 5 ? 5 - f : Math.max(0, Math.min(5, f - 38))) * 9 : 0; if (cu[1] === 5 && f < 22) { y -= loop([-8, 6, -4, 9, 0], f); if (f > 4) away = 5 + loop([0, 0, 1, 1], f >> 1); } x += away; y += away * 1.2;
     var h = hand([x + 74, y + 34], 3.5, -158, -1, { curl: [0.9, 0.66, 0.74, 0.86, 0.95], back: 1 }); K.thing(); tube([x, y, K.near() + 30], [x + 44, y - 26 + stiff * 8, K.near() + 60], 1.6, 2.6, ID.frame, K.WOOD, 3, 0.1); tube([x - 2, y + 1, K.near() + 30], [x + 5, y - 3, K.near() + 33], 0.7, 1.5, ID.iron, K.SKIN); return h && 'warm';
   };
   DRAW[S.PAGE] = function (cu, f) {
@@ -211,7 +217,7 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') import
   function sick(f, o) {
     K.light(0.5, -0.55, 0.62, 0.2, 0.64); K.each(function (x, y) { var a = Math.sin((x * 0.5 + y + vn(x / 80, y / 50) * 50) / 21); return [ID.linen, 0.36 + a * 0.06 + (vn(x / 7, y / 5) - 0.5) * 0.03]; });
     K.thing(); K.blend(20); ball([240, 96, K.near()], 176, 104, 30, ID.linen, K.WOOL, 4, 0.04); K.thing(); ball([240, 104, K.near() + 10], 84, 86, 6, ID.linen, K.WOOL, 6, -0.1);      // 枕頭，中間陷下去
-    var br = o.calm ? loop([0, 0, 1, 1, 2, 2, 2, 1, 1, 0], f >> 1) : loop([0, 1, 3, 4, 3, 1], f), P = face(Object.assign({ who: 'courier', x: 240, y: 112, s: 7.2, tilt: -0.1, brow: [-0.5, 0.5], corner: [-0.5, -0.5], sweat: o.calm ? null : [[-5.4, 3.2], [4.9, 2.6]] }, o.face)), i, a;
+    var br = o.still ? 0 : o.calm ? loop([0, 0, 1, 1, 2, 2, 2, 1, 1, 0], f >> 1) : loop([0, 1, 3, 4, 3, 1], f), P = face(Object.assign({ who: 'courier', x: 240, y: 112, s: 7.2, tilt: -0.1, brow: [-0.5, 0.5], corner: [-0.5, -0.5], sweat: o.calm ? null : [[-5.4, 3.2], [4.9, 2.6]] }, o.face)), i, a;
     if (!o.calm) for (i = -1; i < 2; i += 2) { a = P(i * 4.5, -1.6, 7); for (var n = 0; n < 5; n++) dab([a[0] - 9 + n * 4 - (n & 1), a[1] - 5 + (n % 3) * 4, FAR], 5, 2, ID.lip, 0.08); }      // 臉頰是紅的
     if (o.cloth !== undefined) { K.thing(); K.blend(3); a = o.cloth; var z = K.near() + 6; ball([a[0], a[1], z], 52, 15, 8, ID.gauze, K.WOOL, 5, 0.06); ball([a[0] - 3, a[1] - 4, z + 3], 48, 8, 6, ID.gauze, K.WOOL, 8, 0.1); }
     K.thing(); K.blend(10); ball([240, 282 - br, K.near() + 10], 236, 62 + br, 34, ID.cloth, K.WOOL, 12, -0.04); tube([24, 232 - br, K.near() + 14], [456, 232 - br, K.near() + 14], 11, 11, ID.linen, K.WOOL, 9, 0.04);      // 被子拉到胸口
@@ -233,6 +239,45 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') import
     k = key([120, 80, 44, 18, 4, 0], f);                     // 手背貼上去，停著
     sick(f, { calm: 1, face: { open: [0.03, 0.03], corner: [0, 0], brow: [0, 0] } }); hand([334 + k, 98 - k * 0.3], 3.5, -170, -1, { curl: [0.3, 0.26, 0.3, 0.34, 0.4], back: 1, z: 30 }); return 'cold';
   };
+  // ---------------------------------------------------------------- 另一個躺著的人（V0.25）
+  DRAW[S.VIGIL] = function (cu, f) {
+    var k, bl = f % 34, q = WHO.sentry;
+    if (!cu[1]) {                                            // 一隻手托著後腦，杯子湊過去，兩口
+      var up = key([0, 0.2, 0.5, 0.8, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0.8, 0.5, 0.2, 0], f - 2), sip = (f > 9 && f < 14) || (f > 16 && f < 21), t = key([0, 0, 0.5, 1, 1, 0.8, 0.3, 0.4, 0.9, 1, 0.9, 0.4, 0], f - 8), z;
+      k = key([150, 104, 62, 30, 10, 0], f) + key([0, 0, 20, 60, 110, 160], f - 22);
+      sick(f, { calm: 1, face: { who: 'sentry', y: 116 - up * 12, open: f > 23 ? (bl === 28 ? [0.1, 0.1] : [0.6, 0.6]) : (sip ? [0.05, 0.05] : [0.5, 0.5]), gaze: [0.35, f > 23 ? -0.1 : 0.4], jaw: sip ? 0.5 : 0.1, teeth: 0, corner: f > 27 ? [Math.min(1.1, (f - 27) * 0.3), Math.min(1.1, (f - 27) * 0.3)] : [0, 0], brow: [0.2, 0] } });
+      hand([118, 214 - up * 16], 3.5, -42, 1, { curl: [0.4, 0.5, 0.5, 0.56, 0.6], back: 1 });
+      K.thing(); z = K.near() + 18; var cx = 268 + k, cy = 158 - k * 0.2 - t * 4; tube([cx, cy, z], [cx + 30 - t * 6, cy + 20 + t * 8, z], 17, 14, ID.mug, K.WOOD, 4); ball([cx - 5, cy - 4, z + 11], 13, 16, 8, ID.mug, K.WOOD, 2, 0.12); ball([cx - 7, cy - 5, z + 15], 9, 12, 7, ID.dark, K.SKIN, 0, -0.1); tube([cx + 8, cy + 14, z + 8], [cx + 17, cy - 9, z + 8], 2, 2, ID.iron, K.SKIN, 0, 0.1);
+      hand([cx + 82, cy + 40], 3.4, -164, -1, { curl: [0.6, 0.72, 0.76, 0.82, 0.9], back: 1, z: 20 }); return 'warm';
+    }
+    k = key([130, 92, 58, 30, 12, 4, 0], f - 3);             // 手背貼上去。被子沒有在動
+    sick(0, { calm: 1, still: 1, face: { who: 'sentry', skin: ID.pale, open: [0.03, 0.03], corner: [0, 0], brow: [0, 0], tired: 1 } });
+    hand([334 + k, 98 - k * 0.3 + (f > 26 && f < 31 ? loop([0, 1], f) : 0)], 3.5, -170, -1, { curl: f > 24 ? [0.4, 0.4, 0.44, 0.48, 0.52] : [0.3, 0.26, 0.3, 0.34, 0.4], back: 1, z: 30 }); return 'cold';
+  };
+  // ---------------------------------------------------------------- 從窗戶看出去（V0.25）：雪地上，有人推著一台蓋著布的車走過去
+  // 每一格走 3 個像素；中間停下來一次，把布拉好
+  var STOP = [38, 62];
+  DRAW[S.PANE] = function (cu, f) {
+    var i, x, y, go = f < STOP[0] ? f : (f < STOP[1] ? STOP[0] : f - (STOP[1] - STOP[0])), X = 62 + go * 3.4, still = f >= STOP[0] && f < STOP[1], st = f - STOP[0], gy = 212, z, a;
+    K.light(0.55, -0.5, 0.6, 0.12, 0.6, -0.7, -0.4, 0.2);
+    K.each(function (px, py) { if (py > 150) return [ID.snow, 0.3 + (py - 150) / 420 + (vn(px / 40, py / 8) - 0.5) * 0.08]; var h = 118 + vn(px / 46, 3) * 14; if (py > h && py < 150) return [ID.wall, 0.1 + (px % 26 < 2 || (py - 118) % 11 < 1.4 ? -0.05 : 0)]; return [ID.sky, 0.1 + py / 1100]; });      // 夜空、對面的牆、雪地
+    K.each(function (px, py) { var d = Math.hypot((px - X - 118) / 92, (py - gy + 4) / 30); return d < 1 && py > 150 ? [ID.snow, 0.34 + (py - 150) / 420 + (1 - d) * (1 - d) * 0.8 + (1 - d) * 0.14] : null; });                       // 車上那盞燈照著的地方
+    K.under(X + 66, gy + 6, 118, 12, 0.6);
+    // 車
+    K.thing(); z = K.near(); a = go * 0.21; for (i = 0; i < 2; i++) { x = X + 58 + i * 74; K.thing(); ball([x, gy - 12, z], 14, 14, 4, ID.frame, K.WOOD, 3); ball([x, gy - 12, z + 3], 10, 10, 3, ID.dark, K.SKIN); for (var n = 0; n < 4; n++) tube([x + Math.cos(a + n * 0.785) * 12, gy - 12 + Math.sin(a + n * 0.785) * 12, z + 6], [x - Math.cos(a + n * 0.785) * 12, gy - 12 - Math.sin(a + n * 0.785) * 12, z + 6], 1.5, 1.5, ID.frame, K.WOOD, 2); ball([x, gy - 12, z + 8], 3, 3, 3, ID.iron, K.STEEL); }
+    K.thing(); z = K.near(); tube([X + 26, gy - 52, z], [X + 158, gy - 27, z], 3.4, 3.4, ID.frame, K.WOOD, 7); tube([X + 44, gy - 26, z], [X + 160, gy - 26, z], 5, 5, ID.frame, K.WOOD, 5);
+    var tug = still ? loop([0, 0, 1, 2, 2, 1, 0, 0], st >> 1) : 0, jog = !still && go % 6 === 3 ? 1 : 0;
+    K.thing(); K.blend(14); ball([X + 98, gy - 34 - jog, z + 2], 54, 15, 18, ID.linen, K.WOOL, 4); ball([X + 72, gy - 42 - jog, z + 4], 20, 14, 16, ID.linen, K.WOOL, 6); ball([X + 140, gy - 40 - jog, z + 4], 12, 15, 14, ID.linen, K.WOOL, 9);
+    K.blend(9); tube([X + 52, gy - 27 - jog + tug * 0.5, z + 12], [X + 150, gy - 27 - jog, z + 12], 11, 11, ID.linen, K.WOOL, 3, -0.02); for (i = 0; i < 6; i++) tube([X + 52 + i * 19, gy - 26 - jog, z + 13], [X + 49 + i * 19.8, gy - 17 - jog - (i & 1) * 3 + (i < 2 ? tug : 0), z + 13], 9, 5.4, ID.linen, K.WOOL, 3, -0.03);      // 垂下來的布
+    K.thing(); tube([X + 158, gy - 30, z], [X + 162, gy - 78, z], 1.8, 1.8, ID.iron, K.SKIN); ball([X + 162, gy - 70 + (still ? 0 : loop([0, 1], go >> 2)), z + 6], 6, 8, 6, ID.glass, K.SKIN, 0, 0.7);      // 燈
+    // 人
+    K.person({ who: 'cook', x: X, y: gy, s: 1.16, yaw: still ? 62 : 82, walk: still ? undefined : go / 8, nod: still ? 0.32 : 0.12, rh: still ? [-4, 46 + tug, 24] : [-8, 46, 24], lh: still ? [8, 44 - tug, 27] : [8, 46, 24] });
+    for (i = 0; i < 46; i++) { x = (i * 97 + 480 * 40 - f * (2 + i % 3)) % 480; y = (i * 53 + f * (4 + i % 4)) % 262; dab([x, y, FAR], 1 + (i % 5 === 0 ? 1 : 0), 1 + (i % 5 === 0 ? 1 : 0), ID.snow, 0.2); }
+    // 窗框
+    var W0 = [[0, 0, 480, 26], [0, 236, 480, 34], [0, 0, 46, 270], [434, 0, 46, 270]]; W0.forEach(function (r) { K.each(function (px, py) { return px >= r[0] && px < r[0] + r[2] && py >= r[1] && py < r[1] + r[3] ? [ID.wall, 0.1 + (vn(px / 30, py / 3) - 0.5) * 0.05] : null; }); });
+    [[40, 20, 400, 8], [40, 234, 400, 10], [40, 20, 8, 222], [432, 20, 8, 222], [236, 28, 7, 206], [48, 116, 384, 5]].forEach(function (r) { rect(r[0], r[1], r[2], r[3], ID.frame, 0.2); rect(r[0], r[1], r[2], 1, ID.frame, 0.4); }); rect(48, 231, 384, 3, ID.snow, 0.42);
+    return 'cold';
+  };
   // ---------------------------------------------------------------- 一張字條（V0.24）
   function rowsOf(t) { return (t || '').match(/[^。]*。/g) || [t || '']; }
   function spot(cu, i) { var r = rowsOf(cu[2]), j = 0; while (j < r.length - 1 && i >= r[j].length) { i -= r[j].length; j++; } return [118 + i * 25, 112 + j * 46]; }
@@ -253,7 +298,7 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') import
   };
 
   // 每一種做到第幾格就停住（之後重複哪幾格）：[長度, 從第幾格開始重複]
-  function span(cu) { var k = cu[0]; if (k === S.HANDS) return [40, 32]; if (k === S.MIRROR) return cu[1] === 1 ? [66, 65] : (cu[1] === 0 ? [34, 0] : (cu[1] === 2 ? [68, 34] : [40, 39])); if (k === S.WRITE) return [44, 43]; if (k === S.FEVER) return cu[1] === 1 ? [44, 24] : [44, 14]; if (k === S.SLIP) return cu[1] ? [28, 27] : [54, 53]; if (k === S.PAGE) return cu[1] ? [36, 35] : [6, 5]; if (k === S.BOOK) return [1, 0]; return cu[2] === 0 ? [30, 0] : (cu[1] === 6 ? [40, 39] : [30, 29]); }
+  function span(cu) { var k = cu[0]; if (k === S.HANDS) return [40, 32]; if (k === S.MIRROR) return cu[1] === 1 ? [66, 65] : cu[1] === 5 ? [66, 65] : cu[1] === 6 ? [44, 43] : (cu[1] === 0 ? [34, 0] : (cu[1] === 2 ? [68, 34] : [40, 39])); if (k === S.WRITE) return [44, 43]; if (k === S.FEVER) return cu[1] === 1 ? [44, 24] : [44, 14]; if (k === S.VIGIL) return cu[1] ? [40, 39] : [44, 30]; if (k === S.PANE) return [118, 117]; if (k === S.SLIP) return cu[1] ? [28, 27] : [54, 53]; if (k === S.PAGE) return cu[1] ? [36, 35] : [6, 5]; if (k === S.BOOK) return [1, 0]; return cu[2] === 0 ? [30, 0] : (cu[1] === 6 ? [40, 39] : [30, 29]); }
   function at(cu, t) { var f = Math.max(0, Math.floor(t * K.FPS + 1e-4)), q = span(cu); if (f >= q[0]) f = q[1] + (f - q[1]) % (q[0] - q[1]); return { f: f, id: cu.slice(0, -1).join() + '/' + f }; }
   function draw(cu, f, sk, out) { K.open(); K.frame(f); var fn = DRAW[cu[0]], mood = fn ? fn(cu, f, sk) : 'warm'; K.close(mood, f < 2 && cu[0] !== S.CUT && cu[0] !== S.BOOK ? 0.5 + f * 0.25 : 1, out); }
   return { W: W, H: H, FPS: K.FPS, at: at, draw: draw, pen: pen, spot: spot, span: span };

@@ -205,7 +205,7 @@
     p('#0c0a12', 0, 0, 88, 14); p('#d8ae8d', 1, 1, 86, 12); p('#ecc7a6', 1, 1, 86, 2); p('#a97d62', 1, 11, 86, 2); for (i = 0; i < 26; i++) p('#c79b7c', 2 + (i * 37) % 84, 3 + (i * 5) % 8, 2, 1);
     for (i = 0; i < Math.min(8, sewn); i++) { X = 6 + i * 10; for (y = 1; y < 13; y++) p('#8f6650', X + [0, 1, 1, 0, 0, 1][y % 6], y, 1, 1); for (y = 2; y < 12; y += 3) p('#241c24', X - 2, y, 6, 1); }      // 縫好的
     for (i = 0; i < raw; i++) {                              // 裂開的：從上面往下裂
-      X = 12 + i * 20; n = i >= hide.was[0] ? f * 2 + 1 : 13; for (y = 1; y < Math.min(13, n); y++) { x = X + [0, 1, 2, 1, 0, -1, 0, 1, 2, 2, 1, 0, 0][y]; p('#f3d6bb', x - 1, y, 5, 1); p('#1c0f14', x, y, y > 3 && y < 10 ? 3 : 2, 1); }
+      X = raw > 4 ? 9 + i * 16 : 12 + i * 20; n = i >= hide.was[0] ? f * 2 + 1 : 13; for (y = 1; y < Math.min(13, n); y++) { x = X + [0, 1, 2, 1, 0, -1, 0, 1, 2, 2, 1, 0, 0][y]; p('#f3d6bb', x - 1, y, 5, 1); p('#1c0f14', x, y, y > 3 && y < 10 ? 3 : 2, 1); }
     }
   }
   // ---------------------------------------------------------------- 這一段還有多久（sy.cd）：一根燒短的蠟燭
@@ -405,7 +405,7 @@
   // 疊在圖上的手寫字：正在寫的那一行、書上每一格底下的字
   function captions(c) {
     var X = DATA.SHOT, i, t = c[2]; el.shotTx.textContent = '';
-    if (c[0] === X.WRITE) { var k = [4.2, 3.2, 2.4, 2.2, 1.6][c[1]] || 2, seed = hash(t + c[1]); snap2.ink = []; for (i = 0; i < t.length; i++) { var s = mk('i', 'off', el.shotTx, t.charAt(i)); s.style.left = ((84 + (i % 11) * 30 + 15) / 4.8).toFixed(2) + '%'; s.style.top = ((100 + Math.floor(i / 11) * 46 - 4) / 2.7).toFixed(2) + '%'; s.style.transform = 'translate(-50%, -50%) rotate(' + ((rnd(seed + i * 7) - 0.5) * 9 * k).toFixed(1) + 'deg) scale(' + (1 + (rnd(seed + i * 5) - 0.5) * 0.2 * k).toFixed(2) + ')'; snap2.ink.push(s); } }
+    if (c[0] === X.WRITE) { var k = [4.2, 3.2, 2.4, 2.2, 1.6, 1.3][c[1]] || 2, seed = hash(t + c[1]); snap2.ink = []; for (i = 0; i < t.length; i++) { var s = mk('i', 'off', el.shotTx, t.charAt(i)); s.style.left = ((84 + (i % 11) * 30 + 15) / 4.8).toFixed(2) + '%'; s.style.top = ((100 + Math.floor(i / 11) * 46 - 4) / 2.7).toFixed(2) + '%'; s.style.transform = 'translate(-50%, -50%) rotate(' + ((rnd(seed + i * 7) - 0.5) * 9 * k).toFixed(1) + 'deg) scale(' + (1 + (rnd(seed + i * 5) - 0.5) * 0.2 * k).toFixed(2) + ')'; snap2.ink.push(s); } }
     else if (c[0] === X.SLIP && !c[1]) { snap2.ink = []; for (i = 0; i < t.length; i++) { var q2 = PA.Closeup.spot(c, i), s2 = mk('i', 'off', el.shotTx, t.charAt(i)), sd = hash(t); s2.style.left = (q2[0] / 4.8).toFixed(2) + '%'; s2.style.top = ((q2[1] - 6) / 2.7).toFixed(2) + '%'; s2.style.transform = 'translate(-50%, -50%) rotate(' + ((rnd(sd + i * 7) - 0.5) * 13).toFixed(1) + 'deg) scale(' + (0.9 + (rnd(sd + i * 5) - 0.5) * 0.24).toFixed(2) + ')'; snap2.ink.push(s2); } }      // 字條（V0.24）
     else if (c[0] === X.PAGE && typeof t === 'string') { var rows = []; (t.match(/[^。]*。/g) || [t]).forEach(function (l) { for (var q = 0; q < l.length; q += 7) rows.push(l.slice(q, q + 7)); }); rows.forEach(function (l, j) { var b2 = mk('b', 'line', el.shotTx); ink(b2, l, 0.6); b2.style.left = (264 / 4.8).toFixed(2) + '%'; b2.style.top = ((66 + j * 31) / 2.7).toFixed(2) + '%'; }); }      // 那一頁上寫的：右邊，一行七個字
     else if (c[0] === X.BOOK) for (i = 0; i < c[1].length; i++) { var b = mk('b', '', el.shotTx); ink(b, c[1][i], 0.25); b.style.left = ((98 + (i % 3) * 142) / 4.8).toFixed(2) + '%'; b.style.top = ((60 + Math.floor(i / 3) * 112 + 53) / 2.7).toFixed(2) + '%'; }
