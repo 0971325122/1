@@ -490,7 +490,7 @@ class BossBrain extends Bot {
     for (const q of vis) {
       let s = Math.hypot(q.x - p.x, q.y - p.y) - (sum > 0 ? 130 * (hate.get(q.id) || 0) / sum : 0);
       if (q === this.target) s -= now < this.targetAt ? 1000 : 40;
-      if (now < q.invulnUntil || q.grabbedBy || q.pin) s += 400;
+      if (now < q.invulnUntil || (q.rt && now < q.wuUntil) || q.grabbedBy || q.pin) s += 400;
       if (s < bs) { bs = s; best = q; }
     }
     if (best && best !== this.target) { this.target = best; this.targetAt = now + 3; this.tpx = null; if (now - this.lastSeenAt > 1.2) this.firstSeen = now + this.L.react; }

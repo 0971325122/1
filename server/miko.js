@@ -276,13 +276,17 @@ function install(Room, T) {
     }
     // 三千大世界
     const w = this.worlds.find(x => x.id === s.wid);
-    if (!w) { p.rt = null; return; }
+    if (!w) { this.riteDone(p, now); return; }
     if (s.st < 1 && t >= k.warn - EPS) { s.st = 1; this.bindAll(p, w, now); this.worldEvent(w, 2); }
     if (s.st < 2 && t >= k.t1 - EPS) { s.st = 2; this.worldEvent(w, 3); this.worldCut(p, w, k.slash1, 0, now); }
     if (s.st < 3 && t >= k.t2 - EPS) { s.st = 3; this.worldEvent(w, 4); this.worldCut(p, w, k.slash2, k.kneel, now); }
     if (s.st < 4 && t >= k.draw - EPS) { s.st = 4; this.worldEvent(w, 5); }
     if (s.st < 5 && t >= k.t3 - EPS) { s.st = 5; this.worldEvent(w, 6); this.worldCut(p, w, s.ans ? k.ansSlash3 : k.slash3, 0, now); if (p.rt === s) this.endWorld(w, 0); }
-    if (p.rt === s && t >= k.total - EPS) p.rt = null;
+    if (p.rt === s && t >= k.total - EPS) this.riteDone(p, now);
+  };
+  P.riteDone = function (p, now) {                           // 三千大世界結束：無敵跟著結束
+    if (p.rt.k.invuln) p.wuUntil = Math.min(p.wuUntil, now);
+    p.rt = null;
   };
 
   // step() 裡所有位移都算完之後：被束縛的人拉回原地、結界擋人、跳神樂的人清掉這個 tick 新中的負面狀態
@@ -369,6 +373,7 @@ function install(Room, T) {
       const w = { id: nextId(this), o: p.id, osid: p.sid, x: r1(p.x), y: r1(p.y), r: k.radius, t0: now, ans, ang: aim, k, w: skillW(k, slot) };
       this.worlds.push(w);
       p.rt = { kind: 'sanzen', k, slot, uid: u, t0: now, ang: aim, x: p.x, y: p.y, ans, st: 0, wid: w.id };
+      if (k.invuln) p.wuUntil = Math.max(p.wuUntil, now + k.total);      // 施放期間無敵（V0.28.1）：一結束就收回，見 riteDone
       p.kvx = 0; p.kvy = 0;
       ev(1, ans).push(r1(p.x), r1(p.y));
       this.worldEvent(w, 1);

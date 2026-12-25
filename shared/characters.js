@@ -553,7 +553,7 @@
     harae: { charge: 1, chargeMoveMult: 0.5, cancelCooldown: 3, radius: 130, ansRadius: 180, damage: 40, per: 10, damageMax: 90, big: 100, recover: 0.25 },
     homura: { windup: 0.2, range: 110, arc: 100, damage: 35, knockback: 90, burnTime: 4, ansBurnTime: 6, burnDps: 10, burnTick: 0.5, recover: 0.2 },
     muga: { duration: 5, ansDuration: 7, every: 0.5, damage: 25, rangeAdd: 16, moveMult: 1.15, scarTime: 1, scarDamage: 6, scarEvery: 0.5, scarWidth: 5, scarLength: 58, recover: 0.15 },
-    sanzen: { radius: 120, warn: 0.8, charge: 3, pause: 1, silence: 0.5, slash1: 30, slash2: 30, slash3: 60, ansSlash3: 80, kneel: 0.8, heavySlow: 0.5, recover: 0.5 }
+    sanzen: { radius: 120, warn: 0.8, charge: 3, pause: 1, silence: 0.5, slash1: 30, slash2: 30, slash3: 60, ansSlash3: 80, kneel: 0.8, heavySlow: 0.5, recover: 0.5, invuln: 0 }
   };
   var KIND_NAMES = {
     dash: '衝刺', heal: '回復', buff: '強化', blast: '範圍', collapse: '坍縮', bloodnight: '血河', hurl: '投擲', empower: '武器強化', transfuse: '換血', frenzy: '狂暴', gnaw: '啃食', onslaught: '進擊',
@@ -2570,10 +2570,11 @@
         }, {
           // C：「三千大世界」
           kind: 'sanzen', name: '三千大世界', en: 'Three Thousand Worlds', color: '#d8152b',
-          desc: '半徑 120 px，全程約 6 秒，自己不能移動。0.8 秒的神龕與鳥居過後，赤紅絲線束縛範圍內所有敵人：不能移動，也不能攻擊和放技能。蓄力 3 秒，接著三斬：烈焰橫掃 30、重力壓下 30（跪倒）、拔刀錯開空間 60。第 2 級以上的溫迪戈和 Boss 不會被束縛，改為移速 −50%。神明回應：最後一刀 60 → 80。',
+          desc: '半徑 120 px，全程約 6 秒，期間自己不能移動、無敵。0.8 秒的神龕與鳥居過後，赤紅絲線束縛範圍內所有敵人：不能移動，也不能攻擊和放技能。蓄力 3 秒，接著三斬：烈焰橫掃 30、重力壓下 30（跪倒）、拔刀錯開空間 60。第 2 級以上的溫迪戈和 Boss 不會被束縛，改為移速 −50%。神明回應：最後一刀 60 → 80。',
           cooldown: 60, radius: 120, warn: 0.8, charge: 3, pause: 1, silence: 0.5, slash1: 30, slash2: 30, slash3: 60, ansSlash3: 80,
           kneel: 0.8,           // 第二斬壓得跪倒幾秒（這段時間不能動、不能出手）
-          heavySlow: 0.5, recover: 0.5
+          heavySlow: 0.5, recover: 0.5,
+          invuln: 1             // 施放期間無敵（V0.28.1；0 = 照常受傷）
         }]
       }]
     }

@@ -366,7 +366,7 @@ class Bot {
       let s = d + q.hp * 0.6;
       if (q === this.target) s -= 90;
       if (q.id === this.alertId && now < this.alertUntil) s -= 60;
-      if (now < q.invulnUntil) s += 160;                              // 剛重生還有無敵的人先不理
+      if (now < q.invulnUntil || (q.rt && now < q.wuUntil)) s += 160;      // 剛重生還有無敵的人、三千大世界施放中的巫女（V0.28.1）先不理
       if (q.grabbedBy) s += 120;
       if (this.room.heist) s -= HeistBot.boost(this, q);      // V0.22：背著禮物的人優先
       if (s < bestS) { bestS = s; best = q; }
@@ -521,7 +521,7 @@ class Bot {
     let bits = 0, move = null, sprint = false;
     const aimErr = Math.abs(angDiff(aimGoal, this.aim));
     const ready = now >= this.firstSeen;
-    const invuln = now < q.invulnUntil;
+    const invuln = now < q.invulnUntil || (q.rt && now < q.wuUntil);
     const toQ = Math.atan2(q.y - p.y, q.x - p.x);
     const skills = room.mode.skills !== false;
 
