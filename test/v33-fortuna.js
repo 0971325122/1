@@ -299,8 +299,10 @@ const aimAt = (a, q) => { a.in.aim = Math.atan2(q.y - a.y, q.x - a.x); a.in.d = 
   await test('攻擊單手伸出：射線的指尖在身體前方；盟約換另一隻手；修正有輪盤中心在背後', () => {
     for (let d = 0; d < 8; d++) { const a = d * Math.PI / 4, f = (o) => (o[0] - T.ax) * Math.cos(a) + (o[1] - T.ay) * Math.sin(a), r = (o) => -(o[0] - T.ax) * Math.sin(a) + (o[1] - T.ay) * Math.cos(a); const s = T.info[d][MD.POSE.SHOOT + 1].hand, p = T.info[d][MD.POSE.PACT + 1].hand; assert(f(s) > 9 && f(p) > 9, '手沒伸出去 ' + d); assert(r(s) > r(p), '兩招的手反了 ' + d); assert(f(T.info[d][MD.POSE.AMEND + 3].back) < 0, '輪盤不在背後 ' + d); }
   });
-  await test('半身像 128×128、不是空的；俯視圖和半身像都是自己畫的（repo 裡沒有圖檔）', () => {
-    const B = require('../public/js/fortunabust.js').build(); let n = 0; for (let i = 3; i < B.data.length; i += 4) if (B.data[i]) n++; assert(B.w === 128 && B.h === 128 && n > 6000, n + ' 像素');
+  await test('半身像是一張完整的向量圖（V0.33.1）：正方形、沒有算壞的數字、引用的漸層和裁切都在、不連外部的東西；俯視圖和半身像都是自己畫的（repo 裡沒有圖檔）', () => {
+    const F = require('../public/js/fortunabust.js'), s = F.svg(), ids = new Set([...s.matchAll(/ id="([^"]+)"/g)].map((m) => m[1])), uses = [...s.matchAll(/url\(#([^)]+)\)/g)].map((m) => m[1]);
+    assert(F.VIEW[2] === F.VIEW[3] && s.startsWith('<svg ') && s.endsWith('</svg>'), '不是正方形的 SVG'); assert(!/NaN|undefined|Infinity/.test(s), '有算壞的數字'); assert(uses.length > 50 && uses.every((u) => ids.has(u)), '引用了不存在的東西');
+    assert((s.match(/<g[ >]/g) || []).length === (s.match(/<\/g>/g) || []).length, '群組沒有關好'); assert(!/<image|href=|<script/.test(s), '不能連外部的東西'); assert((s.match(/<path /g) || []).length > 400, '東西太少'); assert(F.svg() === s && decodeURIComponent(F.url().split(',').slice(1).join(',')) === s, '每次要一樣');
   });
 
   // ---------------------------------------------------------------- 電腦的極端難度（V0.32 的蛆蛆、夢魘）操作她、對上她

@@ -307,6 +307,7 @@ canvas.lb-ic {
 .lb-chars { display: flex; flex-wrap: wrap; gap: .4em; }
 .pane button.lb-card.lb-char { display: flex; flex-direction: column; align-items: center; gap: .15em; padding: .35em .6em .4em; min-width: 6.2em; }
 .lb-char-cv { image-rendering: pixelated; display: block; }
+.lb-bust { display: block; width: 168px; height: 168px; image-rendering: auto; }
 .lb-char-detail { display: flex; gap: .8em; align-items: flex-start; margin: .5em 0 0; padding: .5em .6em; background: #181924; border: 3px solid var(--ink); }
 .lb-char-looks { flex: 0 0 auto; display: grid; grid-template-columns: repeat(3, auto); gap: .15em; align-items: end; justify-items: center; }
 .lb-char-looks > canvas:first-child { grid-column: 1 / -1; background: #23242f; border: 2px solid #2e303c; }

@@ -772,12 +772,18 @@
     try { if (PA.Sprites && PA.Sprites.drawChar) PA.Sprites.drawChar(c, id, 0, pose || 0, dir, 0, scale); } catch (e) { /* 畫不出來就留空 */ }
     return c;
   }
-  // 128×128 的半身像（V0.33 福爾圖娜）：只有大廳用。沒有的角色回傳 null
-  var bustData = {};
+  // 半身像（V0.33 福爾圖娜；V0.33.1 起是向量插畫）。照顯示的大小 × 螢幕的像素密度畫一次存起來，之後大廳重畫只要貼圖。沒有的角色回傳 null
+  var BUST = 168, bust = { px: 0, cv: null, im: null, wait: [] };      // BUST = 顯示幾 px（和 lobby.css 的 .lb-bust 一樣）
+  function paintBust() {
+    var px = Math.min(1024, Math.round(BUST * (window.devicePixelRatio || 1)));
+    if (bust.px !== px) { bust.cv = document.createElement('canvas'); bust.cv.width = bust.cv.height = px; bust.cv.getContext('2d').drawImage(bust.im, 0, 0, px, px); bust.px = px; }
+    bust.wait.splice(0).forEach(function (cv) { cv.width = cv.height = px; cv.getContext('2d').drawImage(bust.cv, 0, 0); });
+  }
   function bustOf(c) {
     if (!c.look || c.look.head !== 'fortuna' || !PA.FortunaBust) return null;
-    var B = bustData[c.id] || (bustData[c.id] = PA.FortunaBust.build()), cv = document.createElement('canvas'), g = cv.getContext('2d'), im;
-    cv.width = B.w; cv.height = B.h; cv.className = 'lb-char-cv lb-bust'; im = g.createImageData(B.w, B.h); im.data.set(B.data); g.putImageData(im, 0, 0);
+    var cv = document.createElement('canvas'); cv.width = cv.height = 1; cv.className = 'lb-bust'; bust.wait.push(cv);
+    if (!bust.im) { bust.im = document.createElement('img'); bust.im.onload = function () { bust.ok = true; paintBust(); }; bust.im.src = PA.FortunaBust.url(); }
+    else if (bust.ok) paintBust();
     return cv;
   }
   // 兩個型態並排（V0.12：被動 craving 有一階寫了 form 的角色）。第二型態的圖在同一份圖集裡，姿勢編號問角色圖那邊（PA.Lilim.pick({ form: 2 })）；
