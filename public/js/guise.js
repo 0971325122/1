@@ -238,7 +238,7 @@
     if (e.fl & FL.DASH) {                                  // 四足奔行：沿路的抓痕、刨起來的碎屑
       if (t - (v.gzS || 0) > 0.035) {
         v.gzS = t; var q = ((Math.round(e.aim / (TAU / 24)) % 24) + 24) % 24, s = v.gzSide = -(v.gzSide || 1);
-        if (scars.length < 40) scars.push({ x: e.x - Math.sin(e.aim) * 6 * s, y: e.y + Math.cos(e.aim) * 6 * s, q: q, t: 0, dur: 1.5 });
+        if (scars.length < 40) scars.push({ x: e.x - Math.sin(e.aim) * 6 * s, y: e.y + Math.cos(e.aim) * 6 * s, q: q, t: 0, dur: 4.5 });
         spray(e.x, e.y + 4, 3, 70, ['', '#5a5e70', '#7d8496', SKIN[1]], e.aim + Math.PI, 0.6);
       }
     } else if (e.act === ACT.DON) { if (Math.random() < 0.5) bit(e.x + rnd(-12, 12), e.y + rnd(-12, 8), rnd(-8, 8), rnd(-20, -4), 0.35, Math.random() < 0.5 ? SKIN[3] : FLESH[3], 1, 0); }
@@ -246,17 +246,21 @@
   }
 
   // ---------------------------------------------------------------- 骨爪
+  var RS = PA.Residue;                                  // 停留與殘留（V0.31）：材質 'flesh' 撕碎的皮。偽裝中、學舌都不留（不能透露）
   function swing(e, v, r) {
     var q = ((Math.round(e.aim / (TAU / 24)) % 24) + 24) % 24, fin = (v.swingStep || 0) % 3 === 2;
     if (slashes.length > 20) slashes.shift();
     slashes.push({ x: e.x, y: e.y - 2, q: q, side: (v.swingStep & 1) ? -1 : 1, fin: fin, r: Math.round(r), t: 0, dur: fin ? 0.24 : 0.2 });
+    if (fin) for (var i = -1; i <= 1; i++) RS.add('thrust', { x: e.x + Math.cos(e.aim) * r * 0.35, y: e.y - 2 + Math.sin(e.aim) * r * 0.35, r: r * 0.72, a: e.aim + i * 0.34, th: 3.5, m: 'flesh', at: 0.18, t: 0.5 });      // 第三下往前撕開三道
+    else RS.add('claw', { x: e.x, y: e.y - 2, r: r, a: e.aim, half: 0.95, th: 2.5, gap: 5, m: 'flesh', at: 0.15, t: 0.4 });
   }
-  function onHit(kind, x, y, dir, dmg, fin, mine) {
+  function onHit(kind, x, y, dir, dmg, fin, mine, toMe) {
     var A = Audio(), F = FX();
     if (kind === 'claw') { spray(x, y, fin ? 9 : 5, 90, FLESH, dir, 0.7); if (fin) spray(x, y, 3, 70, BONE, dir, 0.9); if (A) A.play('clawrip', x, y, fin ? 1 : 0, mine ? 0.8 : 0.45); return; }
     spray(x, y, 14, 120, FLESH, dir, 0.9); spray(x, y, 6, 90, BONE, dir, 1.2);                                    // 四足奔行：撲倒
     if (A) { A.play('pounce', x, y, undefined, mine ? 1 : 0.6); }
-    if (mine) { F.shake(5, 0.26); F.hitstop(0.06); }
+    F.strike(2, x, y, dir, mine, { onMe: toMe, col: '#ffd2b8' }); RS.add('burst', { x: x, y: y, r: 26, n: 11, m: 'flesh', at: 0.2, t: 1.1 }); RS.add('cone', { x: x, y: y, r: 34, a: dir, half: 0.5, m: 'dust', dim: 1, at: 0.16, t: 1 }); RS.mark('crack', { x: x, y: y + 3, r: 14, m: 'stone', t: 6 });
+    if (mine) F.shake(5, 0.26);
   }
 
   // ---------------------------------------------------------------- 事件。ctx = { me, quiet, V, entOf, nameOf, charOfId, HUD }
@@ -264,7 +268,7 @@
   function onSkill(e, ph, ck, t, ctx) {
     var id = e[1], me = id === ctx.me, p = ctx.entOf(id), v = ctx.V(id), q = ctx.quiet, A = Audio(), F = FX();
     if (ck.kind === 'dash') {
-      if (ph === 1) { v.castT = t; v.gzCast = ''; if (p && !q) { spray(p.x, p.y + 5, 10, 90, ['', '#5a5e70', '#7d8496', SKIN[1]], p.aim + Math.PI, 0.9); if (A) A.play('beastrun', p.x, p.y, undefined, me ? 1 : 0.7); } }
+      if (ph === 1) { v.castT = t; v.gzCast = ''; if (p && !q) { RS.add('cone', { x: p.x, y: p.y + 4, r: 30, a: p.aim + Math.PI, half: 0.6, m: 'dust', dim: 1, at: 0.12, t: 0.9 }); spray(p.x, p.y + 5, 10, 90, ['', '#5a5e70', '#7d8496', SKIN[1]], p.aim + Math.PI, 0.9); if (A) A.play('beastrun', p.x, p.y, undefined, me ? 1 : 0.7); } }
       return true;
     }
     if (ck.kind === 'shed') {
@@ -273,6 +277,7 @@
       setCast(v, 'shed', t);
       var x = e[6] === undefined ? (p ? p.x : 0) : e[6], y = e[7] === undefined ? (p ? p.y : 0) : e[7], R = e[8] || ck.radius;
       if (q) return true;
+      RS.add('burst', { x: x, y: y, r: R * 0.8, n: 17, m: 'flesh', dim: 1.6, at: 0.44, t: 2.2 }); RS.add('ring', { x: x, y: y, r: R * 0.95, th: 6, m: 'dust', dim: 1.6, at: 0.48, t: 1.6 }); RS.add('pool', { x: x, y: y, r: 26, m: 'flesh', at: 0.4, t: 2.6 }); RS.mark('scorch', { x: x, y: y + 3, r: 13, m: 'blood', t: 7 });
       burst('scream', x, y, R, 0.5); burst('torn', x, y, 34, 0.45); spray(x, y, 22, 150, FLESH); spray(x, y, 12, 130, SKIN);
       if (rags.length > 6) rags.shift(); rags.push({ x: x + (Math.random() < 0.5 ? -1 : 1) * rnd(15, 21), y: y + rnd(6, 14), t: 0, s: 1 + ((Math.random() * 3) | 0) });
       if (A) A.play('shedscream', x, y, undefined, me ? 1 : 0.9);
@@ -301,7 +306,7 @@
         if (me) { var sk = PA.Net && PA.Net.me && PA.Net.me.wr; ctx.HUD.toast('現在你是「' + skinName(e[5], sk ? sk[3] : '') + '」', KIND_COL.mimic); if (A) A.play('skindone'); }
         return;
       case 3: case 4:
-        if (!q) { burst('torn', x, y, ph === 3 ? 22 : 30, ph === 3 ? 0.32 : 0.42); spray(x, y, ph === 3 ? 6 : 16, ph === 3 ? 60 : 110, ph === 3 ? SKIN : FLESH); if (A) A.play('skintear', x, y, ph === 4 ? 1 : 0, me ? 1 : 0.7); }
+        if (!q) { RS.add('pool', { x: x, y: y + 2, r: ph === 3 ? 14 : 20, m: 'flesh', at: 0.3, t: 1 }); burst('torn', x, y, ph === 3 ? 22 : 30, ph === 3 ? 0.32 : 0.42); spray(x, y, ph === 3 ? 6 : 16, ph === 3 ? 60 : 110, ph === 3 ? SKIN : FLESH); if (A) A.play('skintear', x, y, ph === 4 ? 1 : 0, me ? 1 : 0.7); }
         if (ph === 4 && !q && e[6] !== 4 && e[6] !== 5) { if (seen(x, y)) F.number(x, y - 22, '露餡', '#d9695a', 1.2); if (me) F.shake(3, 0.2); }
         if (me && ph === 3) ctx.HUD.toast('脫下了，皮還留著', '#c9a88c'); else if (me && LOST[e[6]]) ctx.HUD.toast(LOST[e[6]], '#d9695a');
         return;
@@ -333,7 +338,7 @@
   function rotImg(ch, dir, p, f) {
     var n = ch.cell;
     return img('rot' + dir + ',' + f, n, n, function (P) {
-      var src = ch.sheet.getContext('2d').getImageData(p * n, dir * n, n, n).data, x, y, i, v, th = (f + 1) / 8;
+      var src = PA.Sprites.cellPixels(ch.sheet, p * n, dir * n, n), x, y, i, v, th = (f + 1) / 8;
       for (y = 0; y < n; y++) for (x = 0; x < n; x++) {
         i = (y * n + x) * 4; if (!src[i + 3]) continue;
         v = hash(x >> 1, (y >> 1) + 60) * 0.55 + hash(x >> 3, (y >> 3) + 90) * 0.45; if (v < th * 0.95 - 0.05) continue;

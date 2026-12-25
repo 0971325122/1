@@ -304,13 +304,14 @@
     o = o || {}; if (o.tick && o.tick < 14) { lv = 0; o.every = 0.1; o.soft = o.mute = 1; }      // 持續傷害的一跳（火焰、風暴）：幾乎不停，不然站在裡面會一直卡
     if (mine) FX.hitstop(STOP_LV[lv] * (o.onMe ? 0.75 : 1), o.every);
     if (!o.soft) FX.contact(x, y, dir, Math.min(3, lv), o.col);
-    if (!o.mute) Audio.play('snap', x, y, lv ? 1 : 0, mine ? 1 : 0.4);
-    if (lv > 0) Audio.play('thud', x, y, Math.min(3, lv), mine ? 1 : 0.45);
+    if (!o.mute) Audio.play('hitsnap', x, y, lv ? 1 : 0, mine ? 1 : 0.4);
+    if (lv > 0) Audio.play('hittail', x, y, Math.min(3, lv), mine ? 1 : 0.45);
   }
+  FX.strike = strike;                                    // 各角色自己的檔案（allure.js、kagura.js…）處理命中時也用這一個（V0.31）
   // 打中的人身後噴出去的一把殘留（照攻擊者的材質）
   function spray(x, y, dir, dmg, t, half) { RS.add('cone', { x: x, y: y, r: Math.min(38, 14 + dmg * 0.4), a: dir, half: half || 0.6, at: 0.04, t: t || 0.4 }); }
   // 現在這一下是誰打的：殘留用那個角色的材質（穿著皮的皮行者照他看起來的樣子，不會露餡）
-  function matOf(id) { var a = entOf(id); return RS.of(a ? shownAs(a) : charOfId(id)); }
+  function matOf(id) { var a = entOf(id); var c = a ? shownAs(a) : charOfId(id); return RS.of(c, a && c && c.sets ? PA.CHARACTERS.setOfBits(c, a.ps || 0) : 0); }
   function onHit(e, t, quiet) {
     RS.cur = e[2] ? matOf(e[2]) : null;
     try { hitBody(e, t, quiet); } finally { RS.cur = null; }
@@ -388,7 +389,7 @@
         if (mine) { FX.shake(8, 0.4); FX.slowmo(0.2); } else if (nearCam(hx, hy, 220)) FX.shake(3.5, 0.25);
       } else {
         Audio.play('flaycut', hx, hy, av && av.punchSide > 0 ? 1 : 0);
-        if (mine) { FX.shake(3.5, 0.15); FX.hitstop(0.05); }
+        strike(1, hx, hy, dir, mine, { onMe: id === me }); spray(hx, hy, dir, dmg); if (mine) FX.shake(3.5, 0.15);
       }
     } else if (skill === 'barrage' || skill === 'pound') {
       // 壓在地上打：血往四周濺。最後一拳（fin）是重擊：衝擊環、揚塵、震動、停頓
@@ -403,7 +404,7 @@
       } else {
         FX.impact(hx, hy, dir, 0.6);
         Audio.play('punch', hx, hy, av && av.punchSide > 0 ? 1 : 0);
-        if (mine) { FX.shake(3, 0.14); FX.hitstop(0.045); }
+        strike(0, hx, hy, dir, mine, { onMe: id === me, every: 0.2 }); if (mine) FX.shake(3, 0.14);
       }
     } else if (skill === 'bleed') {                     // 流血（猩紅之爪）：每一跳滴幾滴血，不震動
       FX.blood(hx, hy, Math.random() * 6.28, 0.35, true);
@@ -464,11 +465,11 @@
       if (fin) {
         FX.blood(hx, hy, dir + 0.5, 1.6, true); FX.blood(hx, hy, dir - 0.5, 1.6, true);
         Audio.play('slam', hx, hy); Audio.play('punch', hx, hy, 2); Audio.play('dashhit', hx, hy, undefined, 0.7);
-        strike(3, hx, hy, dir, mine, { onMe: id === me, col: '#c9a8ff' });
+        strike(4, hx, hy, dir, mine, { onMe: id === me, col: '#c9a8ff' });
         if (mine) { FX.shake(9, 0.4); FX.slowmo(0.22); } else if (nearCam(hx, hy, 240)) FX.shake(4, 0.26);
       } else {
         Audio.play('punch', hx, hy, av && av.punchSide > 0 ? 1 : 0);
-        if (mine) { FX.shake(3.5, 0.14); FX.hitstop(0.045); }
+        strike(1, hx, hy, dir, mine, { onMe: id === me, every: 0.2, col: '#c9a8ff' }); if (mine) FX.shake(3.5, 0.14);
       }
     } else if (ckind === 'onslaught') {                // 盾擊（V0.7.2，超速進擊中）：冰藍的衝擊往前炸開，對方被撞飛
       FX.bash(hx, hy, dir, true); FX.blood(hx, hy, dir, pow, true);
@@ -483,24 +484,25 @@
     } else if (skill === 'flightburst') {               // 夜翼君臨的落地血爆（大特效在 fy 事件）
       FX.blood(hx, hy, dir, Math.min(2.4, pow * 1.3), true); FX.impact(hx, hy, dir, 1.6);
       Audio.play('dashhit', hx, hy);
-      if (mine) { FX.shake(5, 0.26); FX.hitstop(FX.STOP.heavy); } else if (nearCam(hx, hy, 200)) FX.shake(2.5, 0.2);
+      strike(3, hx, hy, dir, mine, { onMe: id === me, col: '#ff2a3c' }); spray(hx, hy, dir, dmg, 1);
+      if (mine) FX.shake(5, 0.26); else if (nearCam(hx, hy, 200)) FX.shake(2.5, 0.2);
     } else if (ckind === 'feed') {                      // 御膳：咬一口，血被吸進君王嘴裡
       var fdp = posOf(att);
       FX.feedBite(fdp ? fdp.x : hx, fdp ? fdp.y : hy, hx, hy, dir);
       if (av) { av.punchT = t; av.punchSide = -av.punchSide || 1; }
       Audio.play('flaycut', hx, hy, 1, mine ? 0.9 : 0.5);
-      if (mine) { FX.shake(3.5, 0.18); FX.hitstop(0.04); }
+      strike(1, hx, hy, dir, mine, { onMe: id === me, every: 0.24, col: '#ff2a3c' }); if (mine) FX.shake(3.5, 0.18);
     } else if (ckind === 'torrent') {                   // 傾杯成河：一跳一跳的，不震動
       FX.blood(hx, hy, dir, 0.6, false); if (Math.random() < 0.5) FX.mistHit(hx, hy);
       if (id === me) Audio.play('hit', hx, hy, dmg, 0.5);
     } else if (ckind === 'lash') {                      // 苛政／暴政：一鞭一道血痕
       FX.blood(hx, hy, Math.random() * 6.28, Math.min(2, pow * 1.3), true); FX.kingSlash(hx, hy, dir, !!ck0.grand);
       Audio.play('flaycut', hx, hy, 0, mine ? 0.8 : 0.4);
-      if (mine) FX.shake(ck0.grand ? 3.5 : 2.5, 0.14);
+      strike(1, hx, hy, dir, mine, { onMe: id === me, every: 0.15, col: '#ff2a3c' }); if (mine) FX.shake(ck0.grand ? 3.5 : 2.5, 0.14);
     } else if (ckind === 'pikes') {                     // 環列儀仗：被長槍貫穿
       FX.spearPierce(hx, hy, dir, true); FX.blood(hx, hy, dir, Math.min(2, pow), false);
       Audio.play('hit', hx, hy, dmg, mine ? 1 : 0.6);
-      if (mine) FX.shake(3, 0.16);
+      strike(1, hx, hy, dir, mine, { onMe: id === me, every: 0.2, col: '#ff2a3c' }); if (mine) FX.shake(3, 0.16);
     } else if (lich) {                                  // 巫妖的技能、引爆咒印（V0.8）：靈火從傷口噴出來；一跳一跳的持續傷害不震動
       FX.soulHit(hx, hy, dir, Math.min(2.2, 0.5 + dmg / 16), false);
       if (lichDot) { if (id === me) Audio.play('hit', hx, hy, dmg, 0.5); }
@@ -508,7 +510,8 @@
         FX.blood(hx, hy, dir, pow, true);
         if (ckind === 'gravearms') FX.impact(hx, hy, dir, 1.3);
         Audio.play(skill === 'curse' ? 'crit' : 'dashhit', hx, hy, undefined, mine ? 0.8 : 0.45);
-        if (mine) { FX.shake(2 + dmg / 12, 0.2); if (dmg >= 20) FX.hitstop(0.04); } else if (nearCam(hx, hy, 200)) FX.shake(1.5, 0.15);
+        strike(ckind === 'gravearms' || dmg >= 30 ? 1 : 0, hx, hy, dir, mine, { onMe: id === me, col: '#5dffc4' }); spray(hx, hy, dir, dmg, 0.9);
+        if (mine) { FX.shake(2 + dmg / 12, 0.2); } else if (nearCam(hx, hy, 200)) FX.shake(1.5, 0.15);
       }
     } else if (skill === 'nailpursuit') {               // 釘子追擊（V0.9.5）：一根金釘釘下來，一小撮金色的火星，不噴血、不震動
       if (GD) GD.onHit('nail', hx, hy, dir, dmg, fin);
@@ -517,7 +520,8 @@
       FX.blood(hx, hy, dir, Math.min(2.6, pow), true);
       if (fin || dmg >= 40) FX.impact(hx, hy, dir, Math.min(2, 0.8 + dmg / 60));
       Audio.play(fin ? 'dashhit' : 'hit', hx, hy, dmg, mine ? 0.9 : 0.5);
-      if (mine) { FX.shake(fin ? 7 : 1.5 + dmg / 16, fin ? 0.34 : 0.16); if (fin) FX.hitstop(FX.STOP.finish); } else if (fin && nearCam(hx, hy, 240)) FX.shake(3, 0.24);
+      strike(fin ? (ckind === 'sever' || ckind === 'proclaim' ? 4 : 3) : (dmg >= 28 ? 1 : 0), hx, hy, dir, mine, { onMe: id === me, col: '#ffd84a', every: fin ? 0 : 0.2 }); spray(hx, hy, dir, dmg, fin ? 1.2 : 0.8);
+      if (mine) { FX.shake(fin ? 7 : 1.5 + dmg / 16, fin ? 0.34 : 0.16); } else if (fin && nearCam(hx, hy, 240)) FX.shake(3, 0.24);
     } else if (DS && (skill === 'hexfire' || skill === 'recoilbullet' || (Wd && Wd.circle) || (ck0 && DS.isMine(ck0)))) {      // 魔彈射手（V0.16）：魔彈、三種技能、身上的火、第七發射死自己——爆開的火、頓幀、聲音都在 devilshot.js
       var hxk = skill === 'hexfire' ? 'burn' : (skill === 'recoilbullet' ? 'recoil' : (ck0 ? ckind : 'bullet'));
       if (hxk !== 'burn' && hxk !== 'downpour') { FX.blood(hx, hy, dir, Math.min(2.4, pow * 1.1), true); if (dmg >= 40) FX.impact(hx, hy, dir, Math.min(2, 0.8 + dmg / 90)); }
@@ -526,7 +530,6 @@
       var kgk = ck0 ? ckind : (Wd.id === 'hellfire' ? 'fire' : 'shide');
       if (kgk !== 'fire' && kgk !== 'harae' && !(kgk === 'homura' && dmg < 10)) FX.blood(hx, hy, dir, Math.min(2.2, pow * (kgk === 'sanzen' ? 1.3 : 0.9)), true);
       KG.onHit(kgk, hx, hy, dir, dmg, fin, mine, id === me);
-      if (kgk === 'sanzen' && mine) FX.hitstop(0.05);
     } else if (YU && ((Wd && (Wd.id === 'gift_coal' || Wd.id === 'gift_prank')) || (ck0 && YU.isMine(ck0)))) {      // 聖誕魔人（V0.21）：煤炭、整人玩具、盒子咬人、長爪
       var yk = ck0 ? (ckind === 'maw' ? 'bite' : 'claw') : (Wd.id === 'gift_coal' ? 'coal' : 'prank');
       if (yk !== 'coal' || dmg > 10) FX.blood(hx, hy, dir, Math.min(2, pow * (yk === 'bite' ? 1.4 : 1)), true);
@@ -534,7 +537,7 @@
       YU.onHit(yk, hx, hy, dir, dmg, fin, mine, id === me);
     } else if (GS && ck0 && GS.isMine(ck0)) {           // 皮行者的四足奔行（V0.17）：撲倒
       FX.blood(hx, hy, dir, pow * 1.1, true); FX.impact(hx, hy, dir, 1.2); V(id).downAng = dir;
-      GS.onHit('pounce', hx, hy, dir, dmg, fin, mine);
+      GS.onHit('pounce', hx, hy, dir, dmg, fin, mine, id === me);
     } else if (WH && ck0 && WH.isMine(ck0)) {           // 杜拉罕（V0.11）：連斬的每一刀、騎馬衝撞、騎乘中的撞擊——刀光、火花、頓幀都在 wildhunt.js
       FX.blood(hx, hy, dir, Math.min(2.6, pow * (fin ? 1.8 : 1.1)), true);
       if (fin) { FX.blood(hx, hy, dir + 0.5, 1.2, true); FX.blood(hx, hy, dir - 0.5, 1.2, true); FX.impact(hx, hy, dir, ckind === 'behead' ? 1.8 : 1.5); }
@@ -574,6 +577,7 @@
     } else if (type === 'throw') {                      // 破片：爆炸本身的特效在 ex 事件，這裡只有被炸到的人噴血
       FX.blood(hx, hy, dir, Math.min(3, pow * 1.2), true);
       if (dmg >= 40) FX.blood(hx, hy, dir + 0.6, 1.2, true);
+      strike(dmg >= 60 ? 3 : (dmg >= 30 ? 1 : 0), hx, hy, dir, mine, { onMe: id === me, soft: 1, tick: dmg }); if (dmg >= 14) RS.add('cone', { x: hx, y: hy, r: Math.min(36, 12 + dmg * 0.4), a: dir, half: 0.6, m: 'dust', at: 0.06, t: 0.5 });      // V0.31
     } else if (type === 'melee') {
       var finisher = !!(av && av.swingFin && t - av.swingT < 0.6 && av.swingW === hw), aen = att ? entOf(att) : null;
       FX.blood(hx, hy, dir, pow * (finisher ? 1.4 : 1), true);
@@ -849,7 +853,7 @@
     }
     if (cph === 2) {
       v.chanUid = -1;
-      if (p && !quiet) { if (ck.kind === 'torrent') { FX.ring(p.x, p.y, 16, 4, 0.3, '#8c1220'); } else FX.descend(p.x, p.y); }
+      if (p && !quiet) { if (ck.kind === 'torrent') { FX.ring(p.x, p.y, 16, 4, 0.3, '#8c1220'); if (ent && v.sprayLen > 12) { RS.add('thrust', { x: p.x, y: p.y, r: v.sprayLen, a: ent.aim, th: (ck.width || 40) * 0.8, m: 'blood', dim: 2.2, al: 0.7, t: 2.4 }); RS.add('pool', { x: p.x + Math.cos(ent.aim) * v.sprayLen, y: p.y + Math.sin(ent.aim) * v.sprayLen, r: 22, m: 'mist', dim: 1.2, t: 2.6 }); } } else FX.descend(p.x, p.y); }
       if (id === me && e[6] !== 1) HUD.toast(ck.name + '結束', '#aab4c4');
       return true;
     }
@@ -905,7 +909,12 @@
     }
   }
 
+  // 角色技能的特效照施放的人的材質留殘留（V0.31）；其他事件的第二欄不一定是施放的人，各自指定
   function onEvent(e) {
+    if (e[0] !== 'cs') { eventBody(e); return; }
+    RS.cur = matOf(e[1]); try { eventBody(e); } finally { RS.cur = null; }
+  }
+  function eventBody(e) {
     var t = nowS(), type = e[0], id = e[1], v, p, me = Net.myId, quiet = document.hidden, ent, tv, tp, sk, Wp;
     switch (type) {
       case 'sy': if (ST) ST.event(e); break;               // 劇本（V0.13）
@@ -1153,7 +1162,7 @@
             if (id === me) FX.shake(4, 0.2);
           } else if (ck.kind === 'bloodnight') {             // 永恆血夜：發動的那一下；之後每一幀的血河在 updateVis 和 render.js
             FX.bloodNight(p.x, p.y, ck.radius);
-            Audio.play('slambig', p.x, p.y, undefined, 0.8); Audio.play('thud', p.x, p.y, 3, id === me ? 0.9 : 0.5); Audio.play('chargebig', p.x, p.y, undefined, id === me ? 0.9 : 0.6);
+            Audio.play('slambig', p.x, p.y, undefined, 0.8); Audio.play('hittail', p.x, p.y, 3, id === me ? 0.9 : 0.5); Audio.play('chargebig', p.x, p.y, undefined, id === me ? 0.9 : 0.6);
             if (id !== me && nearCam(p.x, p.y, ck.radius + 60)) Audio.play('warn');
             if (id === me) { FX.shake(7, 0.4); FX.hitstop(FX.STOP.finish); } else if (nearCam(p.x, p.y, 160)) FX.shake(5, 0.35); else if (nearCam(p.x, p.y, 320)) FX.shake(2, 0.25);
           } else if (ck.kind === 'blast') {
@@ -1409,7 +1418,7 @@
           dropSpear(id);                                    // 插在地上的那一把跟著寒氣的清單畫
           if (quiet) break;
           FX.spearLand(hx2, hy2, e[6] || (hk && hk.blastRadius) || 46);
-          Audio.play('slambig', hx2, hy2, undefined, 0.75); Audio.play('thud', hx2, hy2, 3, 0.8);
+          Audio.play('slambig', hx2, hy2, undefined, 0.75); Audio.play('hittail', hx2, hy2, 3, 0.8);
           if (nearCam(hx2, hy2, 110)) FX.shake(9, 0.4); else if (nearCam(hx2, hy2, 260)) FX.shake(4.5, 0.3); else if (nearCam(hx2, hy2, 460)) FX.shake(2, 0.22);
           if (id === me && !e[5]) HUD.toast('落地的衝擊沒有震到人', '#aab4c4');
         } else if (hph === 3) {
@@ -1757,7 +1766,7 @@
   }
 
   // ------------------------------------------------------------------ 每幀：更新動畫狀態
-  function swingFx(e, v) { RS.cur = RS.of(shownAs(e)); try { swingBody(e, v); } finally { RS.cur = null; } }      // 刀光的殘留用這個角色的材質（V0.30）
+  function swingFx(e, v) { RS.cur = matOf(e.id); try { swingBody(e, v); } finally { RS.cur = null; } }      // 刀光的殘留用這個角色的材質（V0.30）
   function swingBody(e, v) {                                // 揮擊弧光在判定開始的那一刻出現，樣子看武器的動作類型
     var sw = W[v.swingW]; if (!sw || sw.type !== 'melee') return;
     var hm = PA.CHARACTERS.hungerMods(charOfId(e.id).hunger, hungerLvOf(e));     // 無止境的飢餓：攻擊範圍變大（V0.7.2）

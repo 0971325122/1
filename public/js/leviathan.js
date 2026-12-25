@@ -26,6 +26,7 @@
   var errSeen = {}, calls = {}, tails = [], bits = [], kicks = [], bangs = [], nowT = 0, myShot = -9, spent = 0, stat = { made: 0, late: 0, slow: 0, worker: false };
   function rnd(a, b) { return a + Math.random() * (b - a); }
   function seen(x, y) { var f = FX(); return f && f.seen ? f.seen(x, y) : true; }
+  var RS = PA.Residue;                                  // 停留與殘留（V0.31）：材質 'scale' 鱗片與水花
   function isSerpent(cdef) { return !!cdef && !!cdef.look && cdef.look.head === 'serpent' && !!cdef.look.tall; }
   function hash(a, b) { return TA.hash(a, b, 1); }
   /*
@@ -194,7 +195,8 @@
   function quake(x, y, mag, reach, dur) { var d = near(x, y), m = mag * (1 - d / reach); if (m > 0.4) FX().shake(m, dur * (0.6 + 0.4 * m / mag)); return d; }
 
   function strike(o) {                                   // 砸下的那一刻
-    var d = quake(o.x, o.y, 15, 460, 0.6), i, a; if (d < 150) FX().hitstop(0.07);
+    var d = quake(o.x, o.y, 15, 460, 0.6), i, a; if (d < 150) FX().hitstop(FX().STOP.heavy);
+    RS.add('ring', { x: o.x, y: o.y, r: K.radius * 0.95, th: 11, m: 'scale', at: 0.55, t: 2.2 }); RS.add('burst', { x: o.x, y: o.y, r: K.radius * 0.85, n: 21, m: 'scale', at: 0.5, t: 2.4 }); RS.add('pool', { x: o.x, y: o.y, r: K.radius * 0.7, m: 'dust', dim: 1, at: 0.6, t: 2.8 });      // V0.31
     if (Audio()) Audio().play('tailslam', o.x, o.y, undefined, 1, 620);
     if (!seen(o.x, o.y)) return;
     for (i = 0; i < 44; i++) { a = i / 44 * TAU + rnd(-0.1, 0.1); bit(o.x + Math.cos(a) * 46, o.y + Math.sin(a) * 44, Math.cos(a) * rnd(60, 210), Math.sin(a) * rnd(60, 200), rnd(60, 190), rnd(0.5, 1), i % 2 ? TEAL[3 + (i % 4 === 1 ? 1 : 0)] : DUST[(Math.random() * 4) | 0], i % 3 ? 2 : 3, 0); }
@@ -252,7 +254,7 @@
       if (o.t >= LEAD && !o.hit && o.t < LEAD + 0.25) o.t = LEAD - 0.001;      // 等伺服器說砸下了才落地
       if (b < K.delay && o.t >= K.delay) {                // 破土
         var hx = o.x + Math.cos(o.d * TAU / TA.DIRS) * TA.HOLE, hy = o.y + Math.sin(o.d * TAU / TA.DIRS) * TA.HOLE;
-        quake(hx, hy, 5, 320, 0.45); if (Audio()) Audio().play('tailrise', hx, hy, undefined, 1, 420); burst(hx, hy, 18, 120, 150, DUST, 0);
+        quake(hx, hy, 5, 320, 0.45); if (Audio()) Audio().play('tailrise', hx, hy, undefined, 1, 420); burst(hx, hy, 18, 120, 150, DUST, 0); RS.add('pool', { x: hx, y: hy, r: 26, m: 'dust', dim: 1, at: 0.45, t: 1.2 });
       }
       if (o.hit && !o.boom) { o.boom = true; o.t = LEAD; strike(o); }
       if (o.t < LEAD + 1.2) ahead(o);
@@ -268,12 +270,13 @@
 
   // ---------------------------------------------------------------- 出手、打中、事件
   function dirQ(a, n) { return ((Math.round(a / (TAU / n)) % n) + n) % n; }
-  function swing(e) { if (kicks.length > 12) kicks.shift(); var sd = stand() && isSerpent(PA.CHARACTERS.at(e.ch || 0)); kicks.push({ x: e.x, y: e.y, q: dirQ(e.aim, 24), t: 0, dur: 0.2, z: 1, up: sd ? Math.round(6 + 10 * Math.abs(Math.cos(e.aim))) : 0 }); if (seen(e.x, e.y)) burst(e.x + Math.cos(e.aim) * 12, e.y + Math.sin(e.aim) * 12, 4, 60, 30, DUST, 0, e.aim, 0.8); }
+  function swing(e) { RS.add('arc', { x: e.x, y: e.y, r: 36, a: e.aim, half: 0.85, th: 7, m: 'scale', at: 0.17, t: 0.45 }); if (kicks.length > 12) kicks.shift(); var sd = stand() && isSerpent(PA.CHARACTERS.at(e.ch || 0)); kicks.push({ x: e.x, y: e.y, q: dirQ(e.aim, 24), t: 0, dur: 0.2, z: 1, up: sd ? Math.round(6 + 10 * Math.abs(Math.cos(e.aim))) : 0 }); if (seen(e.x, e.y)) burst(e.x + Math.cos(e.aim) * 12, e.y + Math.sin(e.aim) * 12, 4, 60, 30, DUST, 0, e.aim, 0.8); }
   // kind：'stomp' 踹到人、'wall' 撞牆、'tail' 被巨尾打中
   function onHit(kind, x, y, dir, dmg, fin, mine, hurt) {
     var A = Audio(), f = FX();
-    if (kind === 'stomp') { burst(x, y, 9, 150, 60, [TEAL[3], TEAL[4], '#ffffff'], 0, dir, 0.6); f.ring(x, y, 3, 18, 0.18, TEAL[3]); if (A) A.play('stompkick', x, y, undefined, mine || hurt ? 1 : 0.6); if (mine || hurt) { f.shake(6, 0.24); f.hitstop(0.07); } return; }
-    if (kind === 'wall') { if (mine || hurt) f.hitstop(0.05); return; }
+    if (kind === 'stomp') { burst(x, y, 9, 150, 60, [TEAL[3], TEAL[4], '#ffffff'], 0, dir, 0.6); f.ring(x, y, 3, 18, 0.18, TEAL[3]); if (A) A.play('stompkick', x, y, undefined, mine || hurt ? 1 : 0.6); if (mine || hurt) f.shake(6, 0.24); return; }
+    if (kind === 'wall') { f.strike(2, x, y, dir, mine, { onMe: hurt, col: TEAL[4] }); return; }
+    f.strike(fin ? 4 : 3, x, y, dir, mine, { onMe: hurt, col: TEAL[4] }); RS.add('cone', { x: x, y: y, r: 34, a: dir, half: 0.8, m: 'scale', at: 0.16, t: 1.2 });
     burst(x, y, fin ? 12 : 7, 150, 120, [TEAL[2], TEAL[3], DUST[2]], 0, dir, 1.2);
   }
   // ctx = { me, quiet, V, entOf, HUD }
@@ -281,7 +284,7 @@
     var i, o, p, v, x, y;
     if (e[0] === 'wk') {
       x = e[2]; y = e[3]; if (ctx.quiet) return;
-      if (bangs.length > 8) bangs.shift(); bangs.push({ x: x + Math.cos(e[4]) * 7, y: y + Math.sin(e[4]) * 7, q: dirQ(e[4], 24), t: 0, dur: 1.8 });
+      if (bangs.length > 8) bangs.shift(); bangs.push({ x: x + Math.cos(e[4]) * 7, y: y + Math.sin(e[4]) * 7, q: dirQ(e[4], 24), t: 0, dur: 1.8 }); RS.mark('crack', { x: x + Math.cos(e[4]) * 5, y: y + Math.sin(e[4]) * 5, r: 16, n: 7, m: 'scale', t: 5 }); RS.add('cone', { x: x, y: y, r: 34, a: e[4] + Math.PI, half: 0.9, m: 'dust', dim: 1, at: 0.2, t: 1.1 });
       burst(x, y, 16, 130, 90, DUST, 0, e[4] + Math.PI, 1.2); if (Audio()) Audio().play('wallslam', x, y);
       if (e[1] === ctx.me) { FX().shake(8, 0.32); ctx.HUD.toast('撞上牆壁', TEAL[3]); } else if (e[5] === ctx.me) FX().shake(5, 0.24); else quake(x, y, 3, 200, 0.2);
       return;

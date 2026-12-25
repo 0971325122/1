@@ -22,6 +22,7 @@
   var PA = window.PA, CFG = PA.CFG, FL = CFG.FL, ACT = PA.ACT, C = PA.CHARACTERS, W = PA.WEAPONS, View = PA.View || { w: CFG.VIEW_W, h: CFG.VIEW_H };
   var FX = null;                                     // PA.FX（effects.js 比這個檔案晚載入也沒關係，用的時候才拿）
   function fx() { return FX || (FX = PA.FX); }
+  var RS = PA.Residue;                               // 停留與殘留（V0.31）：材質 'gold' 黑金的碎片。金光淡掉之後，地上的裂痕留著
   var GOLD = ['#fffbe0', '#ffef9e', '#ffd84a', '#f2c037', '#b8860b', '#6b4a08'], INK = '#0c0a10', INK2 = '#1b1a22';
   var KINDS = { verdict: 1, impale: 1, crusade: 1, sever: 1, revelation: 1, vow: 1, proclaim: 1 };
   var TAU = Math.PI * 2;
@@ -439,6 +440,7 @@
   function smash(x, y, power, seed) {
     var f = fx();
     addBurst(x, y, 9 + 12 * power, 5 + Math.round(3 * power), 1.6, seed || ((Math.random() * 9999) | 0), 0.08);
+    RS.mark('crack', { x: x, y: y, r: 9 + 12 * power, n: 5 + Math.round(3 * power), th: 1.5 + power, m: 'gold', t: 4 + 2 * power }); RS.add('burst', { x: x, y: y, r: 10 + 13 * power, n: 9, m: 'gold', dim: 1, at: 0.2, t: 0.5 });
     if (!seen(x, y)) return;
     ring(x, y, 2, 10 + 14 * power, 0.22, GOLD[0]); ring(x, y, 2, 6 + 9 * power, 0.3, GOLD[2]);
     sparks(x, y, 10 + 14 * power, 150 + 80 * power, 30); shards(x, y, 4 + 6 * power, 90);
@@ -456,6 +458,7 @@
       var rr = radius * (i ? 0.82 : 0.45), cnt = i ? 16 : 9;
       for (a = 0; a < cnt; a++) { var an = a * TAU / cnt + i * 0.3; addNail(x + Math.cos(an) * rr, y + Math.sin(an) * rr * 0.92, now + 0.04 + i * 0.09 + a * 0.004, 0.7 + i * 0.15, i ? 16 : 22, 0.07, !i); }
     }
+    RS.mark('crack', { x: x, y: y, r: radius * 0.7, n: big ? 12 : 9, th: big ? 3.5 : 2.5, m: 'gold', t: big ? 8 : 7 }); RS.add('burst', { x: x, y: y, r: radius * 0.95, n: big ? 21 : 15, m: 'gold', dim: big ? 1.9 : 1.4, at: 0.38, t: big ? 2.6 : 1.2 }); RS.add('pool', { x: x, y: y, r: radius * 0.6, m: 'dust', dim: 1, at: 0.44, t: big ? 3 : 1.2 });
     if (!seen(x, y)) return;
     ring(x, y, 4, radius + 8, 0.36, GOLD[0]); ring(x, y, 3, radius, 0.44, GOLD[2]); ring(x, y, 2, radius * 0.7, 0.32, GOLD[1]); ring(x, y, 6, radius * 1.3, 0.6, GOLD[4]);
     if (big) { ring(x, y, 10, radius * 1.6, 0.8, GOLD[3]); ring(x, y, 2, radius * 0.4, 0.5, '#ffffff'); ring(x, y, 1, radius * 1.1, 0.26, '#ffffff'); }
@@ -463,7 +466,7 @@
     f.dust(x, y + 2, big ? 26 : 12, radius * 1.4);
     for (i = 0; i < (big ? 14 : 6); i++) { a = rnd(0, TAU); var d = rnd(radius * 0.3, radius); arc(x, y - 4, x + Math.cos(a) * d, y + Math.sin(a) * d * 0.9, big ? 0.16 : 0.12, 4); pillar(x + Math.cos(a) * d * 0.8, y + Math.sin(a) * d * 0.7, rnd(18, big ? 60 : 34), rnd(0.3, 0.6)); }
     f.shake(big ? 12 : 6.5, big ? 0.55 : 0.3);
-    if (hits || big) f.hitstop(big ? 0.12 : 0.07);
+    if (hits || big) f.hitstop(big ? f.STOP.ult : f.STOP.big);
     if (big) f.slowmo(0.35);
     if (PA.Audio) { PA.Audio.play('slam', x, y, undefined, big ? 1 : 0.8); if (big) PA.Audio.play('boom', x, y, undefined, 0.9); }
   }
@@ -471,11 +474,12 @@
   function swing(e, v, range) {
     var f = fx(), sweep = (v.swingStep & 1) === 1, aim = e.aim, n = domainOf(e), r = range, side = sweep ? 1 : -1;
     var follow = function () { return e.alive ? e : null; };
-    var half = sweep ? 1.15 : 0.55, a0 = aim - side * half, a1 = aim + side * half;
+    var half = sweep ? 1.15 : 0.55, tier = relicOf(e), a0 = aim - side * half, a1 = aim + side * half;
+    RS.add('arc', { x: e.x, y: e.y, r: r + 2, a: aim, half: half, th: 7, m: 'gold', dim: 0.7, at: 0.2, t: 0.5 }); if (tier >= 2) RS.add('arc', { x: e.x, y: e.y, r: r + 11, a: aim, half: half, th: 4, m: 'gold', dim: 0.7, at: 0.24, t: 0.5 });
     addSweep(follow, a0, a1, r + 3, 0.22, GOLD[4], 4); addSweep(follow, a0, a1, r + 1, 0.2, GOLD[2], 3); addSweep(follow, a0, a1, r - 1, 0.17, GOLD[0], 2);
     addSweep(follow, a0, a1, r * 0.62, 0.16, INK, 2); addSweep(follow, a0 + side * 0.15, a1, r * 0.8, 0.18, GOLD[3], 1);
     if (n >= 2) addSweep(follow, a0, a1, r + 6, 0.26, GOLD[3], 1);
-    var tier = relicOf(e);                               // V0.10.1 約定之錘：第 2 階拖尾更寬；第 3 階揮動時帶著雷鳴般的金色電弧
+    // V0.10.1 約定之錘：第 2 階拖尾更寬；第 3 階揮動時帶著雷鳴般的金色電弧
     if (tier >= 2) addSweep(follow, a0, a1, r + 9, 0.28, GOLD[1], 2);
     if (tier >= 3) {
       addSweep(follow, a0, a1, r + 13, 0.32, '#ffffff', 1); addSweep(follow, a0 + side * 0.1, a1, r * 0.45, 0.2, GOLD[4], 3);
@@ -499,6 +503,7 @@
     var wd = e[7] || 24, tier = e[8] || 0, ux = Math.cos(ang), uy = Math.sin(ang), d, k;      // V0.10.1：約定之錘升階之後衝擊波更寬（多兩道裂痕）；第 3 階沿路竄出金釘
     smash(x, y, 0.7 + 0.15 * tier, (x * 31 + y * 17) | 0);
     if (len > 2) addRift(x, y, ang, len, len / sp, 1.5, (x * 13 + y * 7 + len) | 0, tier >= 1);
+    if (len > 2) { RS.mark('gash', { x: x, y: y, a: ang, r: len, th: 3 + tier, m: 'gold', at: len / sp * 0.6, t: 5 }); RS.add('thrust', { x: x, y: y, r: len, a: ang, th: Math.min(18, wd * 0.5), m: 'gold', dim: 1.4, at: len / sp + 0.1, t: 0.5 }); }
     if (len > 2 && tier >= 1) for (k = -1; k <= 1; k += 2) addRift(x - uy * k * wd * 0.3, y + ux * k * wd * 0.3, ang, len * 0.92, len / sp, 1.3, (x * 5 + y * 11 + len + k * 7) | 0, false);
     if (len > 2 && tier >= 3) {
       for (d = 8, k = 0; d < len && k < 16; d += 12, k++) addNail(x + ux * d - uy * rnd(-wd * 0.32, wd * 0.32), y + uy * d + ux * rnd(-wd * 0.32, wd * 0.32), t + d / sp, 0.55, 12 + rnd(0, 9), 0.06, (k % 4) === 3);
@@ -515,7 +520,7 @@
   }
   function onNailed(e, t, ctx) {                         // ['np', 被釘住的人, 幾秒, 誰釘的, x, y]
     var x = e[4], y = e[5];
-    addBurst(x, y + 3, 12, 5, 1.4, (x * 7 + y * 3) | 0, 0.05);
+    addBurst(x, y + 3, 12, 5, 1.4, (x * 7 + y * 3) | 0, 0.05); RS.mark('crack', { x: x, y: y + 3, r: 14, n: 6, m: 'gold', t: 5 });
     if (seen(x, y)) { ring(x, y + 3, 2, 14, 0.25, GOLD[0]); sparks(x, y - 4, 14, 160, 50); shards(x, y, 5, 80); arc(x, y + 4, x + rnd(-8, 8), y - 28, 0.12, 3); if (PA.Audio) PA.Audio.play('wall', x, y, undefined, 0.7); }
     if (e[1] === ctx.me) {
       ctx.HUD.toast('被金釘釘住：' + (Math.round(e[2] * 10) / 10) + ' 秒內不能移動、不能放技能（可以普攻）', GOLD[2]);
@@ -527,7 +532,7 @@
     if (p && up) {
       gv(ctx.V(e[1])).gainT = t;
       if (seen(p.x, p.y)) {
-        var R = 16 + 6 * e[2];
+        var R = 16 + 6 * e[2]; RS.add('ring', { x: p.x, y: p.y + 2, r: R, th: 6, m: 'gold', dim: 1.4, at: 0.45, t: 1.1 });
         ring(p.x, p.y + 2, 4, R + 12, 0.45, GOLD[0]); ring(p.x, p.y + 2, 2, R, 0.55, GOLD[2]); ring(p.x, p.y + 2, R + 20, 6, 0.4, GOLD[3]);
         sparks(p.x, p.y - 4, 26, 220, 60); motes(p.x, p.y, 14, 16);
         for (var i = 0; i < 8; i++) { var a = i * TAU / 8; pillar(p.x + Math.cos(a) * R, p.y + 2 + Math.sin(a) * R * 0.6, rnd(22, 46), rnd(0.35, 0.7)); arc(p.x, p.y - 2, p.x + Math.cos(a) * (R + 6), p.y + Math.sin(a) * (R + 6) * 0.6, 0.14, 4); }
@@ -600,7 +605,7 @@
     if (ph === 6) { if (mine) { ctx.HUD.toast(ck.name + '：準心附近沒有目標', '#aab4c4'); if (PA.Audio) PA.Audio.play('dry'); } return true; }
     if (ph === 10) {                                     // 釘子刺出來了：數字 = 釘到誰（0 = 落空）；後面 x、y
       addNail(e[6], e[7] + 5, t, e[3] ? 0.5 : 0.8, 30, 0.07, true);
-      if (!quiet) { smash(e[6], e[7] + 3, 0.9); for (i = 0; i < 4; i++) pillar(e[6] + rnd(-6, 6), e[7] + rnd(0, 6), rnd(20, 40), rnd(0.25, 0.5)); if (PA.Audio) PA.Audio.play('slam', e[6], e[7], undefined, 0.7); }
+      if (!quiet) { RS.add('burst', { x: e[6], y: e[7] + 3, r: 26, n: 11, m: 'gold', dim: 1, at: 0.24, t: 1 }); smash(e[6], e[7] + 3, 0.9); for (i = 0; i < 4; i++) pillar(e[6] + rnd(-6, 6), e[7] + rnd(0, 6), rnd(20, 40), rnd(0.25, 0.5)); if (PA.Audio) PA.Audio.play('slam', e[6], e[7], undefined, 0.7); }
       return true;
     }
     if (ph === 11) {                                     // 躍起：起點 x、y、落點 x、y、滯空秒數、落地衝擊的半徑
@@ -627,6 +632,7 @@
         cnt = 5 + row * 3;
         for (i = 0; i < cnt; i++) { a = ang - half * 0.92 + (half * 1.84) * (cnt > 1 ? i / (cnt - 1) : 0.5); var d = R * (0.34 + row * 0.3) + (rr() - 0.5) * 8; dropNail(px0 + Math.cos(a) * d, py0 + Math.sin(a) * d, t + row * 0.045 + i * 0.008, false); }
       }
+      RS.add('cone', { x: px0, y: py0, r: R, a: ang, half: half, m: 'gold', dim: 1.6, at: 0.4, t: 1.2 });
       for (i = 0; i + 2 < list.length; i += 3) dropNail(list[i + 1], list[i + 2] + 5, t, true);
       if (!quiet && p) { f.shake(4.5, 0.22); if (PA.Audio) PA.Audio.play('slam', px0 + Math.cos(ang) * R * 0.5, py0 + Math.sin(ang) * R * 0.5, undefined, 0.8); }
       return true;
@@ -641,10 +647,9 @@
       var sx0 = e[6], sy0 = e[7], sa = p ? p.aim : 0, reach = ck.strikeRange * (p ? C.domainMods(ctx.charOfId(id).domain, domainOf(p)).range : 1), tipx = sx0 + Math.cos(sa) * reach * 0.8, tipy = sy0 + Math.sin(sa) * reach * 0.8;
       if (!quiet) {
         var side = (s.strikeN & 1) ? 1 : -1, hf = ck.strikeArc * Math.PI / 360, fo = function () { return p && p.alive ? p : { x: sx0, y: sy0 }; };
-        addSweep(fo, sa - side * hf, sa + side * hf, reach + 2, 0.16, GOLD[2], 3); addSweep(fo, sa - side * hf, sa + side * hf, reach, 0.13, GOLD[0], 2); addSweep(fo, sa - side * hf, sa + side * hf, reach * 0.6, 0.12, INK, 2);
+        RS.add('arc', { x: sx0, y: sy0, r: reach + 1, a: sa, half: hf, th: 7, m: 'gold', dim: 0.7, at: 0.16, t: 0.8 }); addSweep(fo, sa - side * hf, sa + side * hf, reach + 2, 0.16, GOLD[2], 3); addSweep(fo, sa - side * hf, sa + side * hf, reach, 0.13, GOLD[0], 2); addSweep(fo, sa - side * hf, sa + side * hf, reach * 0.6, 0.12, INK, 2);
         smash(tipx, tipy, e[3] ? 0.75 : 0.5, (tipx * 31 + tipy * 17) | 0);
         if (PA.Audio) PA.Audio.play(e[3] ? 'slam' : 'swing', tipx, tipy, undefined, e[3] ? 0.6 : 0.5);
-        if (e[3] && mine) f.hitstop(0.03);
       }
       return true;
     }
@@ -690,6 +695,7 @@
         if (t >= d.at - 0.12) { d.hit = true; dropNail(d.x, d.y, d.at, false); } else any = true;
       }
       if (any || t < h.end) hails[w++] = h;
+      else { RS.add('pool', { x: h.x, y: h.y, r: h.r * 0.9, m: 'gold', dim: 1.2, al: 0.7, t: 1.2 }); RS.add('burst', { x: h.x, y: h.y, r: h.r * 0.8, n: 13, m: 'gold', dim: 1.2, al: 0.7, t: 1 }); RS.mark('crack', { x: h.x, y: h.y, r: h.r * 0.6, n: 7, m: 'gold', t: 5 }); }      // V0.31：最後一根釘下去的那一刻轉成殘留
       if (f && t >= h.t0 && t < h.end && seen(h.x, h.y) && Math.random() < 0.3) { f.shake(0.9, 0.08); if (PA.Audio && Math.random() < 0.5) PA.Audio.play('wall', h.x, h.y, undefined, 0.3); }
     }
     hails.length = w;
@@ -706,7 +712,7 @@
       if (ra < r.run + r.dur) rifts[w++] = r; else giveCanvas(r.cv);                       // 淡完了：畫布還回池子
       if (ra < r.run) for (var ci = 0; ci < r.cr.length; ci++) {                           // 還在裂：最前面那一點冒火星
         if (Math.random() >= 0.6) continue;
-        var rp = r.cr[ci].pts, pi = Math.min(rp.length - 1, Math.floor(ra / r.run * (rp.length - 1)));
+        var rp = r.cr[ci].pts, pi = Math.max(0, Math.min(rp.length - 1, Math.floor(ra / r.run * (rp.length - 1))));
         if (seen(rp[pi][0], rp[pi][1])) { sparks(rp[pi][0], rp[pi][1], 2, 110, 40); if (Math.random() < 0.25) arc(rp[pi][0], rp[pi][1], rp[pi][0] + rnd(-8, 8), rp[pi][1] - rnd(6, 16), 0.08, 2); }
       }
     }
@@ -884,7 +890,7 @@
     var T = R.tiers[e[4] - 1];
     if (p && seen(p.x, p.y)) {
       var hx = p.x + Math.cos(p.aim) * 16, hy = p.y + Math.sin(p.aim) * 16, pw = e[4];
-      flashes.push({ x: hx, y: hy, r: 18 + 10 * pw, t0: t, dur: 0.35 });
+      flashes.push({ x: hx, y: hy, r: 18 + 10 * pw, t0: t, dur: 0.35 }); RS.add('burst', { x: hx, y: hy, r: 18 + 9 * pw, n: 11, m: 'gold', dim: 1, at: 0.32, t: 1.2 + 0.4 * pw });
       ring(hx, hy, 3, 20 + 10 * pw, 0.35, GOLD[0]); ring(hx, hy, 30 + 10 * pw, 4, 0.3, GOLD[2]); ring(p.x, p.y + 2, 6, 30 + 8 * pw, 0.5, GOLD[3]);
       sparks(hx, hy, 20 + 14 * pw, 240, 60); shards(hx, hy, 6 + 4 * pw, 130);
       for (i = 0; i < 4 + 3 * pw; i++) { a = rnd(0, TAU); arc(hx, hy, hx + Math.cos(a) * rnd(14, 22 + 8 * pw), hy + Math.sin(a) * rnd(14, 22 + 8 * pw), 0.14, 4); pillar(hx + Math.cos(a) * rnd(4, 16), hy + Math.sin(a) * rnd(2, 10), rnd(18, 34 + 10 * pw), rnd(0.3, 0.6)); }
@@ -935,6 +941,7 @@
     gv(ctx.V(e[1])).markEnd = 0;
     if (!q || ctx.quiet || !seen(q.x, q.y)) return;
     flashes.push({ x: q.x, y: q.y, r: 22, t0: t, dur: 0.3 });
+    RS.add('burst', { x: q.x, y: q.y, r: 25, n: 11, m: 'gold', dim: 1, at: 0.26, t: 1.2 });
     ring(q.x, q.y, 2, 26, 0.3, GOLD[0]); ring(q.x, q.y, 2, 16, 0.4, GOLD[2]);
     sparks(q.x, q.y - 6, 26, 260, 50); shards(q.x, q.y - 4, 8, 130);
     for (var i = 0; i < 5; i++) { var a = rnd(0, TAU); arc(q.x, q.y - 6, q.x + Math.cos(a) * rnd(12, 24), q.y - 6 + Math.sin(a) * rnd(12, 24), 0.12, 3); pillar(q.x + rnd(-8, 8), q.y + rnd(-2, 6), rnd(20, 44), rnd(0.3, 0.5)); }
@@ -980,6 +987,7 @@
     if (e[2] === 1) {
       s.vowEnd = t + (e[3] || 0);
       if (p && !ctx.quiet && seen(p.x, p.y)) {
+        RS.add('ring', { x: p.x, y: p.y + 2, r: 25, th: 6, m: 'gold', dim: 1.4, at: 0.45, t: 1.1 }); RS.mark('scorch', { x: p.x, y: p.y + 3, r: 12, m: 'gold', t: 5 });
         ring(p.x, p.y, 40, 8, 0.4, GOLD[0]); ring(p.x, p.y, 6, 26, 0.5, GOLD[3]); addSigil(p.x, p.y + 2, 24, 1.0, GOLD[2], GOLD[4], -2.2, true);
         sparks(p.x, p.y - 4, 22, 200, 50); motes(p.x, p.y, 12, 16);
         for (i = 0; i < 8; i++) { a = i * TAU / 8; pillar(p.x + Math.cos(a) * 18, p.y + 2 + Math.sin(a) * 12, rnd(20, 40), rnd(0.35, 0.6)); }
@@ -987,7 +995,7 @@
         if (PA.Audio) PA.Audio.play('charged', p.x, p.y, undefined, mine ? 1 : 0.6);
       }
     } else if (e[2] === 0) {
-      if (s.vowEnd > 0 && p && !ctx.quiet && seen(p.x, p.y)) { ring(p.x, p.y, 8, 30, 0.3, GOLD[4]); shards(p.x, p.y - 4, 12, 140); }
+      if (s.vowEnd > 0 && p && !ctx.quiet && seen(p.x, p.y)) { RS.add('burst', { x: p.x, y: p.y, r: 24, n: 11, m: 'gold', dim: 1, at: 0.26, t: 1 }); ring(p.x, p.y, 8, 30, 0.3, GOLD[4]); shards(p.x, p.y - 4, 12, 140); }
       if (s.vowEnd > 0 && mine) ctx.HUD.toast('誓約結束', '#aab4c4');
       s.vowEnd = 0;
     } else if (e[2] === 2) {
@@ -1001,12 +1009,13 @@
     addBurst(x, y, R * 0.6, 12, 2.0, seed, dur * 0.7);
     addSigil(x, y, R * 0.45, 0.9, GOLD[1], GOLD[3], 2.4, true);
     flashes.push({ x: x, y: y, r: R * 0.55, t0: t, dur: 0.28 });
+    RS.mark('crack', { x: x, y: y, r: R * 0.45, n: 10, th: 3, m: 'gold', t: 7 }); RS.add('ring', { x: x, y: y, r: R * 0.95, th: 6, m: 'gold', dim: 2, at: dur, t: 1.2 }); RS.add('burst', { x: x, y: y, r: R * 0.6, n: 17, m: 'gold', dim: 1, at: 0.3, t: 1.1 });
     if (!seen(x, y)) return;
     for (i = 0; i < 3 && waves.length < 40; i++) waves.push({ x: x, y: y, r0: 4, r1: R, age: -0.05 * i, dur: dur, c: i ? (i === 1 ? GOLD[2] : GOLD[4]) : GOLD[0] });
     if (waves.length < 40) waves.push({ x: x, y: y, r0: R * 0.5, r1: R * 1.15, age: -dur, dur: 0.35, c: GOLD[3] });
     sparks(x, y, 46, 320, 40); shards(x, y, 14, 150); f.dust(x, y + 2, 14, R);
     for (i = 0; i < 8; i++) { a = i * TAU / 8 + rnd(-0.2, 0.2); arc(x, y - 3, x + Math.cos(a) * R * rnd(0.3, 0.7), y + Math.sin(a) * R * rnd(0.3, 0.7), 0.14, 4); pillar(x + Math.cos(a) * R * 0.3, y + Math.sin(a) * R * 0.25, rnd(20, 44), rnd(0.3, 0.55)); }
-    f.shake(7, 0.32); f.hitstop(0.05);
+    f.shake(7, 0.32); f.hitstop(f.STOP.heavy);
     if (PA.Audio) { PA.Audio.play('slam', x, y, undefined, 0.9); PA.Audio.play('slambig', x, y, undefined, 0.6); }
   }
 
@@ -1084,7 +1093,7 @@
         for (i = 0; i < 3 && waves.length < 40; i++) waves.push({ x: x, y: y, r0: 6, r1: r + 6, age: -0.07 * i, dur: 0.4, c: i ? (i === 1 ? GOLD[2] : GOLD[4]) : GOLD[0] });
         sparks(x, y, 70, 380, 50); shards(x, y, 22, 180); f.dust(x, y + 2, 18, r);
         for (i = 0; i < 16; i++) { a = i * TAU / 16; pillar(x + Math.cos(a) * r * 0.97, y + Math.sin(a) * r * 0.97, rnd(26, 70), rnd(0.4, 0.8)); if (i & 1) arc(x, y - 6, x + Math.cos(a) * r * 0.8, y + Math.sin(a) * r * 0.8, 0.18, 5); }
-        f.shake(10, 0.5); f.hitstop(0.08);
+        RS.mark('crack', { x: x, y: y, r: r * 0.4, n: 9, th: 3, m: 'gold', t: 8 }); f.shake(10, 0.5); f.hitstop(f.STOP.big);
         if (PA.Audio) { PA.Audio.play('slambig', x, y, undefined, mine ? 1 : 0.7); PA.Audio.play('toll', x, y, undefined, mine ? 0.9 : 0.6); }
       }
       if (mine) { var D = ctx.charOfId(e[1]).domain; ctx.HUD.toast('神域展開 ' + Math.round(e[6] || 0) + ' 秒：站在裡面' + (D ? '視為「' + D.stack + '」' + D.max + ' 層' : '') + '，敵人減速、金釘不斷落下', GOLD[1]); }
@@ -1099,6 +1108,7 @@
       }
       if (mine && !e[6]) ctx.HUD.toast('神域結束　沒有炸到任何人', '#aab4c4');
     }
+    if (F && !ctx.quiet) { RS.add('ring', { x: x, y: y, r: r * 0.95, th: 9, m: 'gold', dim: 1, at: 0.3, t: 2.4 }); if (e[2] !== 2) RS.add('pool', { x: x, y: y, r: r * 0.7, m: 'gold', dim: 1.2, al: 0.7, at: 0.2, t: 1.2 }); }      // V0.31
     if (F) { F.endT = t; F.how = e[2]; F.pend.length = 0; }
   }
   // ['dn', 主人, 0, 神域的 x, y, 神域的半徑, 預警秒數, 每一根的半徑, [x, y, …]]
@@ -1119,7 +1129,8 @@
       sparks(p.x, p.y - 6, 60, 360, 70); motes(p.x, p.y, 20, 22);
       for (i = 0; i < 12; i++) { a = i * TAU / 12; pillar(p.x + Math.cos(a) * 20, p.y + 2 + Math.sin(a) * 14, rnd(40, 90), rnd(0.5, 0.9)); arc(p.x, p.y - 4, p.x + Math.cos(a) * 34, p.y - 4 + Math.sin(a) * 26, 0.2, 5); }
       f.number(p.x, p.y - 40, L ? L.name : '', '#ffffff', 1.8);
-      f.shake(9, 0.5); f.hitstop(0.1); f.slowmo(0.4);
+      RS.add('burst', { x: p.x, y: p.y, r: 60, n: 19, m: 'gold', dim: 1, at: 0.4, t: 2.6 }); RS.add('pool', { x: p.x, y: p.y, r: 30, m: 'gold', dim: 1.4, at: 0.45, t: 3 });
+      f.shake(9, 0.5); f.hitstop(f.STOP.big); f.slowmo(0.4);
       if (PA.Audio) { PA.Audio.play('toll', p.x, p.y, undefined, 1); PA.Audio.play('charged', p.x, p.y, undefined, 1); }
     }
     if (mine) ctx.HUD.toast((L ? L.name : '') + '：' + Math.round(e[2]) + ' 秒內生命鎖在 1 點以上' + (ch.domain ? '　' + ch.domain.stack + '降回 ' + e[3] + ' 層' : ''), '#fff2a8');

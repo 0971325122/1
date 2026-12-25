@@ -297,6 +297,7 @@
     },
     // 閃光彈：很亮的一下加上快速擴散的白環
     flashbang: function (x, y, radius) {
+      RS.add('burst', { x: x, y: y, r: 30, n: 13, m: 'white', at: 0.2, t: 0.9 }); RS.mark('scorch', { x: x, y: y, r: 8, m: 'stone', t: 5 });      // V0.31
       if (!seen(x, y)) return;
       blasts.push({ x: x, y: y, r: 16, age: 0, dur: 0.16, k: 1 });
       FX.ring(x, y, 4, Math.min(radius || 120, 120), 0.3, '#ffffff'); FX.ring(x, y, 2, 40, 0.2, '#cfe9ff');
@@ -340,12 +341,14 @@
     },
     // 衝出去的那一下：腳下一圈紫光、往後噴一把黑影
     shadowBurst: function (x, y, dir) {
+      RS.add('cone', { x: x, y: y, r: 32, a: dir + Math.PI, half: 0.7, m: 'shade', at: 0.16, t: 1 }); RS.add('pool', { x: x, y: y, r: 14, m: 'shade', at: 0.18, t: 0.9 });      // V0.31
       if (!seen(x, y)) return;
       FX.ring(x, y, 3, 18, 0.2, ARCANE[2]); FX.ring(x, y, 2, 10, 0.14, '#ffffff');
       for (var i = 0; i < 12; i++) { var a = dir + Math.PI + rnd(-0.9, 0.9), sp = rnd(40, 150); spawn(i & 1 ? 'arc' : 'dust', x + rnd(-5, 5), y + rnd(-6, 6), Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.2, 0.45), 4, '#120d1e', true); }
     },
     // 恐嚇：一聲低吼——幾圈紫色的聲波往外推到 r，身邊的塵土被震開
     roar: function (x, y, r) {
+      RS.add('ring', { x: x, y: y, r: r * 0.94, th: 7, m: 'shade', at: 0.48, t: 1.1 }); RS.add('ring', { x: x, y: y, r: r * 0.6, th: 6, m: 'shade', at: 0.38, t: 1 }); RS.add('pool', { x: x, y: y, r: 20, m: 'shade', at: 0.3, t: 1.2 });      // V0.31：聲波過後斷斷續續的兩圈
       FX.sigilAt(x, y + 2, 18, 0.5, ARCANE[2], ARCANE[4], 5);
       if (!seen(x, y)) return;
       FX.ring(x, y, 6, r, 0.5, ARCANE[2]); FX.ring(x, y, 4, r - 3, 0.5, ARCANE[3]); FX.ring(x, y, 4, r * 0.78, 0.4, ARCANE[1]); FX.ring(x, y, 2, r * 0.78 - 3, 0.4, ARCANE[2]);
@@ -356,12 +359,14 @@
     },
     // 被震懾的人：一圈紫光往身上收，頭上冒出幾點紫火
     muteHit: function (x, y) {
+      RS.add('pool', { x: x, y: y + 2, r: 11, m: 'shade', at: 0.28, t: 0.8 });
       if (!seen(x, y)) return;
       FX.ring(x, y, 16, 3, 0.3, ARCANE[2]); FX.ring(x, y, 3, 11, 0.22, ARCANE[0]);
       for (var i = 0; i < 7; i++) { var a = rnd(0, 6.283), sp = rnd(20, 70); spawn('arc', x, y - 6, Math.cos(a) * sp, Math.sin(a) * sp - 24, rnd(0.25, 0.5), 3, '', i & 1); }
     },
     // 暗黑強襲：從出發點到落點一道黑影（一串殘影似的黑霧、紫色的電光），落點一圈紫光
     shadowDash: function (x0, y0, x1, y1) {
+      RS.add('pool', { x: x0, y: y0, r: 16, m: 'shade', at: 0.2, t: 1.1 }); if (Math.hypot(x1 - x0, y1 - y0) > 16) RS.add('thrust', { x: x0, y: y0, r: Math.hypot(x1 - x0, y1 - y0), a: Math.atan2(y1 - y0, x1 - x0), th: 11, m: 'shade', at: 0.18, t: 1.2 });      // V0.31
       var d = Math.hypot(x1 - x0, y1 - y0), n = Math.min(36, Math.max(4, Math.round(d / 5))), i, k;
       FX.zap(x0, y0 - 3, x1, y1 - 3, ARCANE[1], 0.16, 3, 1); FX.zap(x0, y0 + 3, x1, y1 + 2, ARCANE[3], 0.2, 4, 1);
       if (seen(x0, y0)) { FX.ring(x0, y0, 14, 3, 0.22, ARCANE[3]); for (i = 0; i < 10; i++) spawn('dust', x0 + rnd(-8, 8), y0 + rnd(-8, 8), rnd(-14, 14), -rnd(6, 30), rnd(0.3, 0.6), 2, '#0e0a18', true); }
@@ -375,6 +380,7 @@
     },
     // 暗黑強襲的每一下：黑紫的衝擊；最後一腳多兩圈、黑影往踢出去的方向炸開
     assaultHit: function (x, y, dir, side, fin) {
+      if (fin) { RS.add('burst', { x: x, y: y, r: 36, n: 13, m: 'shade', at: 0.28, t: 2.2 }); RS.add('cone', { x: x, y: y, r: 52, a: dir, half: 0.5, m: 'shade', at: 0.24, t: 2 }); RS.mark('crack', { x: x, y: y, r: 20, n: 7, th: 2.5, m: 'shade', t: 7 }); } else RS.add('cone', { x: x, y: y, r: 24, a: dir + side * 0.5, half: 0.6, m: 'shade', at: 0.1, t: 0.5 });      // V0.31
       if (!seen(x, y)) return;
       var i, a, sp;
       FX.ring(x, y, 2, fin ? 26 : 12, fin ? 0.3 : 0.16, fin ? '#ffffff' : ARCANE[1]);
@@ -393,6 +399,7 @@
     },
     // 熱身完畢發動：腳下的法陣竄起一團金色的火、兩圈金光，身邊飄著金色的火星
     rally: function (x, y) {
+      RS.add('ring', { x: x, y: y, r: 26, th: 7, m: 'gold', at: 0.4, t: 2.2 }); RS.add('pool', { x: x, y: y, r: 18, m: 'ember', at: 0.4, t: 2.4 }); RS.mark('scorch', { x: x, y: y + 2, r: 13, m: 'ember', t: 6 });      // V0.31
       FX.sigilAt(x, y, 16, 0.9, '#ffe08a', '#e0b040', 4);
       if (!seen(x, y)) return;
       FX.ring(x, y, 4, 30, 0.42, '#e0b040'); FX.ring(x, y, 24, 6, 0.3, '#ffffff'); FX.ring(x, y, 2, 18, 0.26, '#ffe08a');
@@ -427,6 +434,7 @@
     },
     // 炎龍貫拳打中人、衝到底：往前炸開一大團火
     fireBurst: function (x, y, dir, power) {
+      RS.add('cone', { x: x, y: y, r: 34 + 14 * power, a: dir, half: 0.75, m: 'ember', at: 0.24, t: 1.1 }); RS.mark('scorch', { x: x, y: y, r: 9 + 5 * power, m: 'ember', t: 6 });      // V0.31
       var d = decal(2, x, y, Math.round(5 + 4 * power), 0, Math.max(6, S().stainTime * 0.6)); d.seed = Math.random() * 1000 | 0;
       if (!seen(x, y)) return;
       blasts.push({ x: x, y: y, r: 9 + 7 * power, age: 0, dur: 0.2, k: 0 });
@@ -454,6 +462,7 @@
     },
     // 超級跳躍起跳：腳下炸開一圈塵土
     launch: function (x, y) {
+      RS.add('ring', { x: x, y: y + 3, r: 22, th: 6, m: 'dust', at: 0.2, t: 1 });
       var d = decal(1, x, y, 0, 0, 6); d.seed = Math.random() * 1000 | 0;
       if (!seen(x, y)) return;
       FX.ring(x, y, 3, 26, 0.24, '#ffffff'); FX.ring(x, y, 2, 16, 0.3, '#8a8d98');
@@ -463,6 +472,7 @@
     // 全員——處刑！落地：整個圓圈範圍都震起來。radius 是伺服器設定的傷害半徑，只用來決定畫多大。
     slam: function (x, y, radius) {
       var r = radius || 64, i, a, sp, n, d;
+      RS.mark('crack', { x: x, y: y, r: r * 0.65, n: 10, th: 3, m: 'stone', t: 8 }); RS.add('burst', { x: x, y: y, r: r * 0.95, n: 18, m: 'dust', dim: 1, at: 0.32, t: 2.4 }); RS.add('pool', { x: x, y: y, r: r * 0.6, m: 'dust', dim: 1, at: 0.4, t: 2.8 });      // V0.31
       d = decal(2, x, y, Math.round(r * 0.32), 0, Math.max(10, S().stainTime)); d.seed = Math.random() * 1000 | 0;
       n = q() === 0 ? 4 : 7;
       for (i = 0; i < n; i++) { a = i * 6.283 / n + rnd(-0.3, 0.3); sp = r * rnd(0.3, 0.8); d = decal(1, x + Math.cos(a) * sp, y + Math.sin(a) * sp, 0, 0, 9); d.seed = Math.random() * 1000 | 0; }
@@ -518,6 +528,7 @@
     },
     // 坍縮結算：黑洞一口氣縮到底，白光一閃，再往外彈一圈
     collapseEnd: function (x, y, r) {
+      RS.add('pool', { x: x, y: y, r: r * 0.75, m: 'void', dim: 2.2, at: 0.3, t: 2.6 }); RS.add('burst', { x: x, y: y, r: r, n: 15, m: 'void', dim: 1.4, at: 0.32, t: 2.2 }); RS.mark('crack', { x: x, y: y, r: r * 0.55, n: 9, th: 3, m: 'void', t: 8 });      // V0.31
       var d = decal(2, x, y, Math.max(8, Math.round(r * 0.3)), 0, Math.max(10, S().stainTime)); d.seed = Math.random() * 1000 | 0;
       if (!seen(x, y)) return;
       voids.push({ x: x, y: y, r: r, age: 0, dur: 0.32 });
@@ -530,12 +541,14 @@
     },
     // 被坍縮打中的人：整個人被往圓心扯，身上炸出黑紅碎屑
     voidHit: function (x, y, dir) {
+      RS.add('cone', { x: x, y: y, r: 26, a: dir, half: 0.7, m: 'void', at: 0.14, t: 0.9 });
       if (!seen(x, y)) return;
       FX.ring(x, y, 16, 2, 0.18, '#e5484d'); FX.ring(x, y, 9, 1, 0.14, '#ffffff');
       for (var i = 0; i < 14; i++) { var a = dir + rnd(-0.7, 0.7), sp = rnd(60, 220); spawn('spark', x, y, Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.15, 0.4), 4, VOID[1 + (Math.random() * 5 | 0)], Math.random() < 0.5); }
     },
     // 死亡黑霧冒出來的那一下
     fogBurst: function (x, y, r) {
+      RS.add('ring', { x: x, y: y, r: r * 0.9, th: 7, m: 'void', at: 0.42, t: 1.1 });
       if (!seen(x, y)) return;
       FX.ring(x, y, 4, r, 0.45, '#14121c'); FX.ring(x, y, 2, r * 0.6, 0.3, '#5a0c18');
       for (var i = 0; i < 26; i++) { var a = rnd(0, 6.283), sp = rnd(20, 110); spawn('dust', x, y, Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.5, 1.1), 3, Math.random() < 0.7 ? '#14121c' : '#2a1a26', true); }
@@ -877,6 +890,7 @@
     // 一道雷：col 顏色、dur 秒、jag 折出去多遠、w = 2 粗一點、中間幾段白色
     zap: function (x0, y0, x1, y1, col, dur, jag, w) { if (zaps.length < 80 && (seen(x0, y0) || seen(x1, y1))) zaps.push({ x0: x0, y0: y0, x1: x1, y1: y1, c: col, dur: dur || 0.12, age: 0, jag: jag || 3, w: w || 1 }); },
     zombieRise: function (x, y, col) {
+      RS.add('pool', { x: x, y: y + 3, r: 11, m: 'rot', at: 0.3, t: 0.9 });
       if (!seen(x, y)) return;
       FX.crack(x, y + 3);
       FX.ring(x, y + 3, 2, 12, 0.35, col || '#9cc26a');
@@ -991,6 +1005,7 @@
     },
     // 燎原烈火放出去的那一下：起點一個法陣，一大口靈火往前噴成扇形
     fireWave: function (x, y, ang, arc, r, dark) {
+      var rm = dark ? 'arcane' : 'rune'; RS.add('runes', { x: x + Math.cos(ang) * r * 0.55, y: y + Math.sin(ang) * r * 0.55, r: r * 0.42, m: rm, dim: 0.5, at: 0.45, t: 1.2 }); RS.mark('scorch', { x: x, y: y + 2, r: dark ? 8 : 13, m: rm, t: 5 });      // V0.31
       var P = dark ? ARCANE : SOUL, half = arc * Math.PI / 360, n = Math.round((dark ? 26 : 60) * QMULT[q()]), i, a, sp;
       FX.sigilAt(x, y + 2, dark ? 12 : 18, 0.9, P[1], P[3], 4);
       if (!seen(x, y)) return;
@@ -1000,6 +1015,7 @@
     },
     // 古老的窸窣放出去的那一下：腳下的法陣、一圈黑影往外衝
     whisperBurst: function (x, y, r, dark) {
+      RS.add('ring', { x: x, y: y, r: r * 0.92, th: 7, m: 'arcane', dim: 0.9, at: 0.45, t: 1.1 }); RS.add('runes', { x: x, y: y, r: r * (dark ? 0.4 : 0.75), m: 'arcane', at: 0.4, t: 1.2 }); if (!dark) RS.add('pool', { x: x, y: y, r: r * 0.4, m: 'arcane', dim: 1.5, al: 0.7, at: 0.4, t: 1.2 });      // V0.31
       FX.sigilAt(x, y + 2, dark ? 12 : 18, 0.8, ARCANE[2], ARCANE[4], -2.4);
       if (!seen(x, y)) return;
       var n = Math.round((dark ? 14 : 30) * QMULT[q()]), i, a, sp;
@@ -1028,6 +1044,7 @@
     },
     // 響徹雲霄的恐懼：一整圈的大法陣閃一下，紫黑色的波一圈一圈往外推到底
     dread: function (x, y, r, dark) {
+      RS.add('ring', { x: x, y: y, r: r * 0.95, th: 7, m: 'arcane', dim: 0.9, at: 0.45, t: 1.2 }); RS.add('runes', { x: x, y: y, r: r * (dark ? 0.45 : 0.8), m: 'arcane', at: 0.35, t: 1.2 }); if (!dark) RS.add('pool', { x: x, y: y, r: r * 0.4, m: 'arcane', dim: 1.4, al: 0.7, at: 0.35, t: 1.2 });      // V0.31
       FX.sigilAt(x, y, r, dark ? 0.5 : 0.8, ARCANE[2], ARCANE[4], dark ? -0.8 : 0.8, false);
       FX.sigilAt(x, y, r * 0.45, dark ? 0.5 : 0.9, ARCANE[1], ARCANE[3], -2.2);
       if (!seen(x, y) && !seen(x + r, y) && !seen(x - r, y) && !seen(x, y + r) && !seen(x, y - r)) return;
@@ -1039,12 +1056,14 @@
     },
     // 陷入混亂的人身上炸出一圈紫光
     dreadHit: function (x, y) {
+      RS.add('pool', { x: x, y: y + 2, r: 11, m: 'arcane', at: 0.25, t: 0.8 });
       if (!seen(x, y)) return;
       FX.ring(x, y, 14, 3, 0.3, ARCANE[2]); FX.ring(x, y, 3, 12, 0.25, ARCANE[0]);
       for (var i = 0; i < 8; i++) { var a = rnd(0, 6.283), sp = rnd(30, 90); spawn('arc', x, y - 4, Math.cos(a) * sp, Math.sin(a) * sp - 20, rnd(0.25, 0.5), 3, '', i & 1); }
     },
     // 融合之線施放：指定地點的法陣、往外甩出去的靈線
     tether: function (x, y, r, dark) {
+      var rm = dark ? 'arcane' : 'rune'; RS.add('ring', { x: x, y: y, r: r * 0.95, th: 7, m: rm, dim: 0.9, at: 0.35, t: dark ? 1.2 : 2 }); RS.add('runes', { x: x, y: y, r: r * 0.8, m: rm, at: 0.35, t: dark ? 1.2 : 2.4 });      // V0.31
       var P = dark ? ARCANE : SOUL;
       FX.sigilAt(x, y, r, dark ? 0.45 : 0.7, P[1], P[4], 1.2, false);
       FX.sigilAt(x, y, 16, 0.8, P[0], P[3], -3);
@@ -1054,11 +1073,13 @@
     },
     // 被靈線串上的人：一圈光往身上收
     tetherHit: function (x, y) {
+      RS.add('pool', { x: x, y: y + 2, r: 12, m: 'rune', at: 0.25, t: 0.9 });
       if (!seen(x, y)) return;
       FX.ring(x, y, 16, 4, 0.3, SOUL[1]); FX.ring(x, y, 3, 10, 0.2, '#ffffff');
     },
     // 空間巫術：出發點（x0, y0）和落點（x1, y1）各一個法陣和一道光柱，中間一串殘影
     blink: function (x0, y0, x1, y1) {
+      RS.add('pool', { x: x0, y: y0 + 3, r: 15, m: 'arcane', at: 0.3, t: 1.1 }); RS.add('runes', { x: x1, y: y1 + 3, r: 26, m: 'rune', at: 0.5, t: 1.2 }); RS.add('runes', { x: x0, y: y0 + 3, r: 22, m: 'arcane', at: 0.5, t: 1.2 }); RS.mark('scorch', { x: x1, y: y1 + 3, r: 9, m: 'rune', t: 5 });      // V0.31：出發點和落點本來就各有一個法陣，中間不留
       var i, k, n, d = Math.hypot(x1 - x0, y1 - y0);
       FX.sigilAt(x0, y0 + 3, 15, 1.1, ARCANE[2], ARCANE[4], -3.2);
       FX.sigilAt(x1, y1 + 3, 15, 1.1, SOUL[2], ARCANE[3], 3.2);
@@ -1077,6 +1098,7 @@
     },
     // 換技能組：卷軸翻頁，一圈那一套顏色的光
     setSwap: function (x, y, second) {
+      RS.add('ring', { x: x, y: y + 2, r: 15, th: 5, m: second ? 'arcane' : 'rune', at: 0.2, t: 0.8 }); RS.add('runes', { x: x, y: y + 2, r: 19, m: second ? 'arcane' : 'rune', at: 0.2, t: 0.9 });
       var P = second ? ARCANE : SOUL;
       if (!seen(x, y)) return;
       FX.ring(x, y, 3, 16, 0.25, P[1]); FX.ring(x, y, 14, 6, 0.3, P[3]);
@@ -1104,6 +1126,7 @@
     },
     // 引爆咒印（n 層）：符文一個一個炸開，層數越多越大
     markBoom: function (x, y, n) {
+      RS.add('burst', { x: x, y: y, r: 12 + 6 * n, n: 9 + 2 * n, m: 'rune', at: 0.18, t: 0.8 + 0.1 * n }); RS.add('runes', { x: x, y: y, r: 12 + 7 * n, m: 'rune', at: 0.25, t: 1 + 0.1 * n });      // V0.31
       FX.sigilAt(x, y + 2, 8 + 3 * n, 0.45, SOUL[0], SOUL[2], 6);
       if (!seen(x, y)) return;
       blasts.push({ x: x, y: y - 2, r: 4 + 2 * n, age: 0, dur: 0.18, k: 3 });
@@ -1121,6 +1144,7 @@
     },
     // 陰影：kind 0 被打散（黑影四散）、1 重新凝聚（黑影往中間聚）、2 挨打（抖一下）、3 跟著瞬移
     shadePuff: function (x, y, kind) {
+      if (kind === 0) RS.add('pool', { x: x, y: y, r: 14, m: 'arcane', dim: 1.4, at: 0.25, t: 1 });
       if (kind === 1) FX.sigilAt(x, y + 3, 11, 0.6, ARCANE[2], ARCANE[4], -3);
       if (!seen(x, y)) return;
       var i, a, d, life, n = kind === 2 ? 5 : 16;
@@ -1192,6 +1216,7 @@
     },
     // 君主之刃打中：一道猩紅的斬痕、幾點金屑
     kingSlash: function (x, y, dir, fin) {
+      var kl = fin ? 48 : 30, ka = dir + 1.2; RS.add('thrust', { x: x - Math.cos(ka) * kl / 2, y: y - Math.sin(ka) * kl / 2, r: kl, a: ka, th: fin ? 6 : 4, m: 'blood', at: 0.08, t: fin ? 0.5 : 0.4 });      // V0.31
       if (!seen(x, y)) return;
       var a = dir + 1.2, n = fin ? 16 : 9, len = fin ? 16 : 10, i, k;
       for (i = 0; i < n; i++) { k = i / (n - 1) - 0.5; spawn('spark', x + Math.cos(a) * k * len * 2, y + Math.sin(a) * k * len * 2, Math.cos(dir) * 30, Math.sin(dir) * 30, rnd(0.1, 0.22), 2, i % 4 === 0 ? GOLD[1] : (i & 1 ? '#ff2a3c' : '#ffd0d6'), fin); }
@@ -1199,12 +1224,14 @@
     },
     // 擲出凝血矛的那一下：手邊一圈血光，往後甩一把血珠
     spearCast: function (x, y, ang) {
+      RS.add('cone', { x: x, y: y, r: 20, a: ang + Math.PI, half: 0.7, m: 'blood', at: 0.08, t: 0.4 });
       if (!seen(x, y)) return;
       FX.ring(x, y, 2, 11, 0.16, '#ff2a3c'); FX.ring(x, y, 1, 6, 0.1, '#ffd0d6');
       for (var i = 0; i < 9; i++) { var a = ang + Math.PI + rnd(-0.9, 0.9), sp = rnd(30, 110); spawn(i < 2 ? 'blood' : 'spark', x, y, Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.15, 0.32), 4, CRIMSON[1 + (Math.random() * 4 | 0)], i & 1); }
     },
     // 血矛貫穿一個人：一道穿過去的亮線、血從背後噴出去
     spearPierce: function (x, y, dir, small) {
+      RS.add('thrust', { x: x - Math.cos(dir) * 8, y: y - Math.sin(dir) * 8, r: small ? 24 : 38, a: dir, th: small ? 3 : 6, m: 'blood', dim: small ? 1.2 : 0.01, at: 0.06, t: 0.5 });      // V0.31
       if (!seen(x, y)) return;
       trail(x - Math.cos(dir) * 10, y - Math.sin(dir) * 10, x + Math.cos(dir) * 14, y + Math.sin(dir) * 14);
       FX.ring(x, y, 2, small ? 9 : 13, 0.16, '#ff2a3c');
@@ -1212,6 +1239,7 @@
     },
     // 血矛飛到底或撞到牆：碎成一把血晶
     spearShatter: function (x, y, dir, small) {
+      RS.add('cone', { x: x, y: y, r: small ? 14 : 20, a: dir + Math.PI, half: 0.9, m: 'blood', at: 0.08, t: 0.45 });
       if (S().blood) addDecal(x, y, small ? 1 : 2);
       for (var i = 0; i < (small ? 4 : 8); i++) { var a = dir + Math.PI + rnd(-1.2, 1.2), sp = rnd(20, 90); spawn('spark', x, y, Math.cos(a) * sp, Math.sin(a) * sp - 10, rnd(0.15, 0.35), 4, i % 3 ? CRIMSON[2 + (Math.random() * 3 | 0)] : '#ffd0d6', true); }
     },
@@ -1223,6 +1251,7 @@
     },
     // 溢血護盾擋下傷害：被打的地方濺起一片血膜；broke = 這一下把護盾打光了
     shieldHit: function (x, y, dir, broke) {
+      if (broke) { RS.add('burst', { x: x, y: y, r: 24, n: 11, m: 'blood', at: 0.2, t: 1 }); RS.add('pool', { x: x, y: y, r: 14, m: 'mist', at: 0.24, t: 1 }); }      // V0.31
       if (!seen(x, y)) return;
       var i, a, sp, n = broke ? 20 : 8;
       FX.ring(x, y, 3, broke ? 20 : 11, 0.2, '#ff6b7a'); if (broke) { FX.ring(x, y, 16, 3, 0.3, CRIMSON[4]); blasts.push({ x: x, y: y, r: 7, age: 0, dur: 0.16, k: 2 }); }
@@ -1230,6 +1259,7 @@
     },
     // 不墜王座：進入狀態的那一下——腳下炸開一個金紅的大法陣、一道金光從天上打下來、血和金屑往上衝
     undyingStart: function (x, y, r) {
+      RS.mark('crack', { x: x, y: y + 3, r: 34, n: 8, th: 3, m: 'blood', t: 8 }); RS.add('burst', { x: x, y: y, r: r * 0.7, n: 16, m: 'blood', at: 0.45, t: 2.4 }); RS.add('pool', { x: x, y: y, r: r * 0.45, m: 'mist', at: 0.5, t: 2.8 });      // V0.31
       FX.sigilAt(x, y + 3, 30, 1.0, GOLD[2], CRIMSON[3], 2.4);
       FX.ring(x, y, 6, r, 0.6, CRIMSON[2]); FX.ring(x, y, 4, r * 0.6, 0.45, GOLD[2]); FX.ring(x, y, 2, 26, 0.3, '#ffffff'); FX.ring(x, y, r, 10, 0.7, CRIMSON[4]);
       blasts.push({ x: x, y: y - 4, r: 16, age: 0, dur: 0.4, k: 2 });
@@ -1242,6 +1272,7 @@
     // 不墜王座抽血的每一跳：被抽的人身上一圈紅，血沿著弧線流向君王
     undyingDrain: function (x, y, tx, ty) { FX.ring(x, y, 2, 9, 0.2, CRIMSON[2]); FX.bloodFlow(x, y - 3, tx, ty, 6); },
     undyingEnd: function (x, y) {
+      RS.add('ring', { x: x, y: y + 2, r: 22, th: 6, m: 'mist', at: 0.3, t: 1.1 });
       if (!seen(x, y)) return;
       FX.ring(x, y, 26, 6, 0.4, GOLD[2]); FX.ring(x, y, 4, 22, 0.35, '#ffd0d6');
       for (var i = 0; i < 12; i++) { var a = rnd(0, 6.283); spawn('spark', x + Math.cos(a) * 9, y + Math.sin(a) * 5 + 3, Math.cos(a) * 10, -rnd(20, 60), rnd(0.3, 0.6), 2, i & 1 ? GOLD[1] : '#ff6b7a', i < 4); }
@@ -1268,6 +1299,7 @@
       FX.royalSpray(x, y, 14, 120, 0.5);
     },
     investEnd: function (x, y, killed, convert) {
+      if (killed) { RS.mark('crack', { x: x, y: y + 3, r: 32, n: 9, th: 3, m: 'blood', t: 8 }); RS.add('burst', { x: x, y: y, r: 56, n: 17, m: 'blood', at: 0.4, t: 2.6 }); RS.add('pool', { x: x, y: y, r: 38, m: 'mist', at: 0.45, t: 3 }); }      // V0.31
       for (var i = pins.length - 1; i >= 0; i--) if (Math.hypot(pins[i].x - x, pins[i].y - y) < 30) pins.splice(i, 1);
       if (!killed) { FX.ring(x, y, 22, 4, 0.3, GOLD[4]); return; }
       blasts.push({ x: x, y: y - 4, r: 20, age: 0, dur: 0.5, k: 2 }); blasts.push({ x: x, y: y - 4, r: 9, age: 0, dur: 0.2, k: 1 });
@@ -1285,6 +1317,7 @@
     },
     // 眷屬重生：腳下一圈金紅的法陣、頭上落下一頂小王冠的光
     thrallRise: function (x, y) {
+      RS.add('pool', { x: x, y: y + 2, r: 18, m: 'mist', at: 0.4, t: 1.2 });
       FX.sigilAt(x, y + 3, 16, 0.8, CRIMSON[2], GOLD[3], 3);
       FX.ring(x, y, 26, 6, 0.5, CRIMSON[2]); FX.ring(x, y, 3, 18, 0.35, GOLD[2]);
       FX.zap(x, y - 60, x, y - 10, GOLD[1], 0.25, 3, 1);
@@ -1292,12 +1325,14 @@
     },
     // 夜翼君臨：起飛（一圈血光、黑紅的碎影炸開）、落地血爆（一大圈血浪、地面裂開、血和碎影往四周噴）
     wingLaunch: function (x, y) {
+      RS.add('pool', { x: x, y: y, r: 20, m: 'mist', at: 0.2, t: 1 });      // V0.31：起飛和落地各留一團，路上不留
       if (!seen(x, y)) return;
       FX.ring(x, y, 4, 26, 0.26, '#ff2a3c'); FX.ring(x, y, 3, 16, 0.2, '#14121c'); FX.ring(x, y, 2, 34, 0.4, CRIMSON[4]);
       FX.dust(x, y + 4, 8, 60);
       for (var i = 0; i < 26; i++) { var a = rnd(0, 6.283), sp = rnd(40, 170); spawn('spark', x + rnd(-4, 4), y + rnd(-8, 2), Math.cos(a) * sp, Math.sin(a) * sp - 30, rnd(0.2, 0.5), 4, i % 3 ? CRIMSON[2 + (Math.random() * 3 | 0)] : '#14121c', i & 1); }
     },
     wingLand: function (x, y, r) {
+      RS.mark('crack', { x: x, y: y + 2, r: r * 0.5, n: 8, th: 3, m: 'blood', t: 7 }); RS.add('burst', { x: x, y: y, r: r * 0.95, n: 16, m: 'blood', dim: 0.8, at: 0.3, t: 1.2 }); RS.add('pool', { x: x, y: y, r: r * 0.6, m: 'mist', at: 0.34, t: 1.2 });      // V0.31
       var i, a, sp, n;
       FX.crack(x, y + 2);
       if (S().blood) for (i = 0; i < 7; i++) { a = i * 0.9 + rnd(-0.2, 0.2); addDecal(x + Math.cos(a) * r * rnd(0.2, 0.8), y + Math.sin(a) * r * rnd(0.2, 0.8), Math.random() < 0.4 ? 6 : 3); }
@@ -1312,16 +1347,19 @@
     },
     // 御膳：撲出去（起點一圈、沿路一道血影）、咬住（血噴出來）、每一口（血被吸進君王嘴裡）
     pounce: function (x0, y0, x1, y1) {
+      RS.add('pool', { x: x0, y: y0 + 2, r: 13, m: 'mist', at: 0.18, t: 0.9 }); if (Math.hypot(x1 - x0, y1 - y0) > 16) RS.add('thrust', { x: x0, y: y0, r: Math.hypot(x1 - x0, y1 - y0), a: Math.atan2(y1 - y0, x1 - x0), th: 8, m: 'blood', at: 0.14, t: 0.9 });      // V0.31
       var i, k, n = Math.min(26, Math.round(Math.hypot(x1 - x0, y1 - y0) / 5));
       if (seen(x0, y0)) { FX.ring(x0, y0, 12, 3, 0.2, '#ff2a3c'); FX.dust(x0, y0 + 4, 6, 50); }
       for (i = 1; i < n; i++) { k = i / n; if (seen(x0 + (x1 - x0) * k, y0 + (y1 - y0) * k)) spawn('spark', x0 + (x1 - x0) * k + rnd(-3, 3), y0 + (y1 - y0) * k - 5 + rnd(-5, 5), rnd(-10, 10), rnd(-10, 10), 0.12 + 0.3 * k, 2, i % 3 ? '#c8102e' : '#14121c', i % 4 === 0); }
     },
     feedLatch: function (x, y, tx, ty) {
+      RS.add('burst', { x: tx, y: ty, r: 24, n: 11, m: 'blood', at: 0.2, t: 1 });
       if (!seen(tx, ty)) return;
       FX.ring(tx, ty, 3, 18, 0.22, '#ff2a3c'); FX.ring(tx, ty, 2, 10, 0.15, '#ffffff');
       for (var i = 0; i < 16; i++) { var a = rnd(0, 6.283), sp = rnd(40, 150); spawn(i < 4 ? 'blood' : 'spark', tx, ty - 2, Math.cos(a) * sp, Math.sin(a) * sp - 14, rnd(0.2, 0.45), 3.5, CRIMSON[1 + (Math.random() * 4 | 0)], i & 1); }
     },
     feedBite: function (x, y, tx, ty, dir) {
+      RS.add('cone', { x: tx, y: ty, r: 22, a: dir + Math.PI, half: 0.8, m: 'blood', at: 0.1, t: 0.5 });
       FX.bloodFlow(tx, ty - 2, x, y - 2, 8); FX.bloodFlow(tx, ty - 2, x, y - 2, 6);
       if (!seen(tx, ty)) return;
       FX.ring(tx, ty, 2, 10, 0.16, '#ff2a3c');
@@ -1329,11 +1367,13 @@
     },
     // 繭中謁見：血絲甩出去纏住目標（一道猩紅的鞭影打過去再收回來）；處刑結束血繭炸開
     cocoonLash: function (x0, y0, x1, y1, hit) {
+      if (Math.hypot(x1 - x0, y1 - y0) > 12) RS.add('thrust', { x: x0, y: y0, r: Math.hypot(x1 - x0, y1 - y0), a: Math.atan2(y1 - y0, x1 - x0), th: hit ? 6 : 4, m: 'blood', at: 0.26, t: hit ? 1.1 : 0.8 });      // V0.31
       FX.zap(x0, y0 - 6, x1, y1 - 4, '#ff2a3c', 0.28, 5, 2); FX.zap(x0, y0 - 6, x1, y1 - 4, CRIMSON[4], 0.38, 9, 1); FX.zap(x0, y0 - 6, x1, y1 - 4, '#ffd0d6', 0.16, 3, 1);
       if (seen(x1, y1)) { FX.ring(x1, y1, 2, hit ? 16 : 8, 0.2, '#ff2a3c'); if (hit) FX.royalSpray(x1, y1 - 3, 14, 130, 0.15); }
       if (seen(x0, y0)) FX.ring(x0, y0, 14, 4, 0.2, CRIMSON[3]);
     },
     cocoonBurst: function (x, y, killed) {
+      RS.mark('crack', { x: x, y: y + 2, r: 34, n: 9, th: 3, m: 'blood', t: 8 }); RS.add('burst', { x: x, y: y, r: 60, n: 18, m: 'blood', at: 0.42, t: 2.7 }); RS.add('pool', { x: x, y: y, r: 42, m: 'mist', at: 0.48, t: 3 });      // V0.31
       FX.crack(x, y + 2);
       blasts.push({ x: x, y: y - 6, r: 22, age: 0, dur: 0.5, k: 2 }); blasts.push({ x: x, y: y - 6, r: 10, age: 0, dur: 0.22, k: 1 });
       FX.ring(x, y, 5, 64, 0.6, '#ffffff'); FX.ring(x, y, 6, 50, 0.65, '#ff2a3c'); FX.ring(x, y, 4, 36, 0.5, GOLD[2]); FX.ring(x, y, 56, 10, 0.7, CRIMSON[5]);
@@ -1444,6 +1484,7 @@
       if (S().blood && Math.random() < 0.05) { d = rnd(20, len); addDecal(x + ux * d + rnd(-width, width) * 0.4, y + uy * d + rnd(-width, width) * 0.4, 2); }
     },
     torrentStart: function (x, y, ang) {
+      RS.add('cone', { x: x, y: y, r: 34, a: ang, half: 0.7, m: 'blood', at: 0.25, t: 1 });
       if (!seen(x, y)) return;
       blasts.push({ x: x + Math.cos(ang) * 8, y: y + Math.sin(ang) * 8, r: 10, age: 0, dur: 0.2, k: 2 });
       FX.ring(x, y, 4, 30, 0.3, '#ff2a3c'); FX.ring(x, y, 3, 18, 0.22, '#ffffff'); FX.ring(x, y, 2, 40, 0.45, CRIMSON[4]);
@@ -1457,6 +1498,7 @@
     },
     // 升空的那一下：腳下炸開、血和塵土往上噴，一圈一圈往外推（grand = 暴政：再大一號、帶金色）
     ascend: function (x, y, grand) {
+      RS.add('ring', { x: x, y: y + 3, r: grand ? 48 : 34, th: 8, m: 'mist', at: 0.4, t: grand ? 2 : 1.2 }); RS.add('burst', { x: x, y: y + 3, r: grand ? 36 : 24, n: 13, m: grand ? 'gold' : 'blood', at: 0.3, t: grand ? 2 : 1.1 });      // V0.31
       FX.crack(x, y + 3);
       FX.sigilAt(x, y + 3, grand ? 34 : 24, 0.8, grand ? GOLD[2] : CRIMSON[2], grand ? CRIMSON[3] : CRIMSON[4], grand ? 4 : 3);
       if (!seen(x, y)) return;
@@ -1479,6 +1521,7 @@
       whips.push({ f: follow, x1: x1, y1: y1, age: 0, dur: grand ? 0.4 : 0.34, hit: !!hit, grand: !!grand, side: Math.random() < 0.5 ? -1 : 1, done: false });
     },
     lashHit: function (x, y, hit, grand) {
+      if (hit) RS.add('burst', { x: x, y: y, r: grand ? 22 : 16, n: 9, m: 'blood', at: 0.14, t: 0.5 });      // V0.31
       if (!seen(x, y)) return;
       FX.ring(x, y, 2, hit ? (grand ? 18 : 13) : 8, 0.18, hit ? '#ffffff' : CRIMSON[3]); if (hit) FX.ring(x, y, 3, grand ? 24 : 16, 0.26, grand ? GOLD[2] : '#ff2a3c');
       if (grand || hit) FX.crack(x, y + 2); else FX.dust(x, y + 2, 2, 24);
@@ -1513,7 +1556,7 @@
       b.mw = !!W.maw;                                      // 巨口（暴食的渴望，V0.12）：一張張合的暗紫色大嘴，畫在 public/js/allure.js
       b.sd = W.id === 'shide'; b.ang = ang; b.evil = false;                // 紙垂（V0.27）：畫在 public/js/kagura.js；evil = 荒魂時散出去的（燒著）
       // 彈道的殘留（V0.30）：自己有畫法的（食腐者之王、巨口）不留；狙擊步槍是整條線，不是一段一段
-      b.ang0 = ang; b.rd = 40; b.rm = b.bo || b.mw || W.sniper ? null : (b.st || W.spear ? 'blood' : (b.rn ? (dark ? 'arcane' : 'rune') : (b.sd ? 'paper' : 'dust')));
+      b.ang0 = ang; b.rd = 40; b.rm = b.bo ? 'ash' : b.mw ? 'allure' : W.sniper ? null : (b.st || W.spear ? 'blood' : (b.rn ? (dark ? 'arcane' : 'rune') : (b.sd ? 'paper' : 'dust')));
       b.sr = !!W.spear; b.pc = !!W.pierce; b.pk = !!W.proj;      // 血矛（V0.9.4）：畫成一支矛；貫穿的不會碰到人就消失；pk = 技能射出去的長槍（細一點、亮一點）
       return b;
     },
@@ -1708,7 +1751,7 @@
           hd.hit = true;
           if (seen(hd.x, hd.y)) {
             var HP = hd.dark ? ARCANE : SOUL;
-            FX.crack(hd.x, hd.y);
+            var hm = hd.dark ? 'arcane' : 'rune'; FX.crack(hd.x, hd.y, hm, hd.r * 0.8); RS.add('burst', { x: hd.x, y: hd.y, r: hd.r * 1.05, n: 11, m: hm, at: 0.2, t: hd.dark ? 0.8 : 1.1 });      // V0.31
             FX.ring(hd.x, hd.y, 3, hd.r + 3, 0.22, '#ffffff'); FX.ring(hd.x, hd.y, 2, hd.r * 0.7, 0.3, HP[2]);
             FX.dust(hd.x, hd.y + 2, hd.dark ? 5 : 10, 70);
             FX.soulBurst(hd.x, hd.y, hd.dark ? 4 : 9, 110, HP);
@@ -2327,7 +2370,7 @@
         } else if (z.kind === 2) {
           var on = age >= z.p1, grow = on ? 1 : Math.max(0.15, age / Math.max(0.05, z.p1)), vf = 1, R = z.r * grow, rot = nowS * 3.4;
           if (!top) {
-            RS.zone('vortex' + (z.id || x + ',' + y), z.until, nowS, [['pool', { x: x, y: y, r: z.r * 0.7, m: z.shade ? 'arcane' : 'rune', dim: 1.4, al: 0.6, t: 1.1 }]]);
+            RS.zone('vortex' + (z.id || x + ',' + y), z.until, nowS, [['pool', { x: x, y: y, r: z.r * 0.7, m: z.shade ? 'arcane' : 'rune', dim: 1.6, al: 0.6, t: 1.1 }], ['runes', { x: x, y: y, r: z.r * 0.9, m: z.shade ? 'arcane' : 'rune', dim: 0.8, t: 1.2 }]]);
             g.globalAlpha = 0.34 * vf * dim; g.fillStyle = '#07141a'; pdisc(g, x, y, R);
             g.globalAlpha = 0.26 * vf * dim; g.fillStyle = z.shade ? '#140b26' : '#0b2f33'; pdisc(g, x, y, R * 0.55);
             g.globalAlpha = 0.75 * vf * dim; sigil(g, x, y, R, -nowS * 1.5, P[2], P[4], z.id || 0, true);
@@ -2352,6 +2395,7 @@
           }
         } else if (z.kind === 3) {
           if (top) continue;
+          RS.zone('arms' + (z.id || x + ',' + y), z.until, nowS, [['pool', { x: x, y: y, r: z.r * 0.8, m: z.shade ? 'arcane' : 'rune', dim: 1.7, al: 0.6, t: z.shade ? 1.2 : 2.4 }], ['runes', { x: x, y: y, r: z.r * 0.95, m: z.shade ? 'arcane' : 'rune', dim: 0.8, t: z.shade ? 1.2 : 2.6 }]]);      // V0.31
           var ak = Math.min(1, age / Math.max(0.05, z.p1 * 0.7)), af = Math.min(1, left / 0.5), pulse = 0.5 + 0.5 * Math.sin(nowS * 5);
           g.globalAlpha = (0.1 + 0.06 * pulse) * af * dim; g.fillStyle = P[4]; pdisc(g, x, y, z.r * ak);
           g.globalAlpha = (0.6 + 0.3 * pulse) * af * dim; sigil(g, x, y, z.r * ak, nowS * 0.5, P[2], P[4], z.id || 0, low);

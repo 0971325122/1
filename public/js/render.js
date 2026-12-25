@@ -1017,7 +1017,7 @@
     if (RQ && !cdef.summon) RQ.warmChar(ch);
     var kf = null;                                         // 食腐者之王：用到哪一格才算哪一格（sprites.js 的 lazySheet）
     if (ch.lazy) { kf = ch.frame(dir, pose); ch.ahead(dir, pose); }
-    if (hitB && !white && !ch.stand && !(wlv && RQ)) hurtF = kf ? S.hurtOf(ch, kf.img, 0, 0, dir + ':' + pose, hitB - 1, ht < 0.12 ? 0 : 1) : S.hurtOf(ch, ch.sheet, pose * cell, dir * cell, dir + ':' + pose, hitB - 1, ht < 0.12 ? 0 : 1);
+    if (hitB && !white && !ch.stand && !(wlv && RQ)) hurtF = kf ? S.hurtOf(ch, kf.img, 0, 0, dir + ':' + pose, hitB - 1, ht < 0.12 ? 0 : 1, kf.data) : S.hurtOf(ch, ch.sheet, pose * cell, dir * cell, dir + ':' + pose, hitB - 1, ht < 0.12 ? 0 : 1);
     var sheet = kf ? (white ? ch.white(kf) : (wlv && RQ ? RQ.witheredFrame(kf, cell, wlv) : kf.img)) : white ? ch.white : (shadowForm && ch.dark ? ch.dark : (wlv && RQ ? RQ.withered(ch, wlv) : ch.sheet));      // 凋零的人：褪成灰色、爬滿枯萎的紋路
     var rise = cdef.summon && RQ ? RQ.riseK(now - v.spawnT) : 1;
     if (hurtF) g.drawImage(hurtF, x - (ch.ax === undefined ? cell / 2 : ch.ax) + ox, y - (ch.ay === undefined ? cell / 2 : ch.ay) + oy);

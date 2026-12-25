@@ -19,6 +19,7 @@
   'use strict';
   var PA = window.PA, CFG = PA.CFG, ACT = PA.ACT, W = PA.WEAPONS, C = PA.CHARACTERS, H = PA.HexArt, MM = PA.Marksman, LB = C.lure, View = PA.View || { w: CFG.VIEW_W, h: CFG.VIEW_H };
   function FX() { return PA.FX; }
+  var RS = PA.Residue;                                  // 停留與殘留（V0.31）：材質 'hex' 藍黑火焰
   function Audio() { return PA.Audio; }
   var TAU = Math.PI * 2, FIRE = H.FIRE, RED = H.RED, GOLD = H.TONES.main;
   var KINDS = { seeker: 1, downpour: 1, seventh: 1 }, KIND_COL = { seeker: '#94b8ff', downpour: '#e9c25c', seventh: '#cfdcff' };
@@ -276,9 +277,10 @@
     stamp++; spent = 0;
     var N = Net(), l = N.joined ? N.hc : null, i, h, k, z, a, me = N.myId, t, p, q, end;
     // 燒焦的彈道（第七發魔彈）和上面的火：火叢固定在彈道上每隔 9 px 一處，各自跳各自的
-    for (i = 0; i < rays.length; i++) drawRayGround(g, cam, rays[i], now);
+    for (i = 0; i < rays.length; i++) { drawRayGround(g, cam, rays[i], now); RS.zone('ray' + rays[i].t, rays[i].t + rays[i].dur, now, raySegs(rays[i])); }
     for (i = 0; i < pours.length; i++) {                   // 傾洩魔彈：地上的影子標出範圍，越接近掃射越黑
       z = pours[i]; a = now - z.t; end = z.delay + z.dur; if (z.x + z.r < cam.x || z.y + z.r < cam.y || z.x - z.r > cam.x + View.w || z.y - z.r > cam.y + View.h) continue;
+      if (a > z.delay) RS.zone('pour' + z.id, z.t + end, now, [['pool', { x: z.x, y: z.y, r: z.r * 0.9, m: 'hex', dim: 3, al: 0.55, t: 1.2 }], ['burst', { x: z.x, y: z.y, r: z.r * 0.8, n: 19, m: 'hex', dim: 2.2, al: 0.7, t: 1.1 }], ['scorch', { x: z.x, y: z.y, r: z.r * 0.5, m: 'hex', dim: 1, t: 6 }, true]]);      // V0.31
       p = a > end ? 1 - (a - end) / 0.4 : clamp01(a / 0.5); if (p <= 0) continue;
       shade(g, z.x, z.y, z.r, 1, a > end ? 1 : (a > z.delay ? 3 : (a > z.delay * 0.55 ? 2 : 1)));
       circ(g, z.x, z.y, z.r, 1, 0, Math.floor(now * (a > z.delay ? 12 : 5)), p, '');
@@ -317,6 +319,12 @@
     circ(g, h.x + ca * 42, h.y + sa * 42, 17, 0.34, h.ang + Math.PI / 2, -g2, clamp01((k - 0.4) / 0.3), '');
   }
   function edgeOf(M, x, y, ux, uy) { return Math.max(0, Math.min(ux > 1e-6 ? (M.PW - x) / ux : (ux < -1e-6 ? -x / ux : 1e9), uy > 1e-6 ? (M.PH - y) / uy : (uy < -1e-6 ? -y / uy : 1e9))); }
+  // 第七發的彈道燒完的那一刻：一段一段的殘留（只算一次；看不到的段落 residue.js 自己會略過）
+  function raySegs(R) {
+    if (R.segs) return R.segs; var s, l = R.segs = [];
+    for (s = 0; s < R.len; s += 72) l.push(['thrust', { x: R.x + R.ca * s, y: R.y + R.sa * s, r: Math.min(80, R.len - s + 8), a: R.ang, th: 8, m: 'hex', dim: 1.3, al: 0.75, t: 2.2 }]);
+    return l;
+  }
   function drawRayGround(g, cam, R, now) {
     var a = now - R.t, i, s, x, y, i0, i1, dx, dy, q, k, age;
     if (a < 0.12) return;
@@ -455,7 +463,7 @@
     return true;
   }
   function ashOf(ch, dir, p, f) {
-    var n = ch.cell, src = ch.sheet.getContext('2d').getImageData(p * n, dir * n, n, n).data, d = new Uint8ClampedArray(n * n * 4), x, y, i, v, th = (f + 1) / 8, c;
+    var n = ch.cell, src = PA.Sprites.cellPixels(ch.sheet, p * n, dir * n, n), d = new Uint8ClampedArray(n * n * 4), x, y, i, v, th = (f + 1) / 8, c;
     for (y = 0; y < n; y++) for (x = 0; x < n; x++) {
       i = (y * n + x) * 4; if (!src[i + 3]) continue;
       v = H.hash(x >> 1, y >> 1, 9) * 0.45 + H.hash(x >> 3, y >> 3, 11) * 0.35 + H.hash(x, y, 13) * 0.2;
@@ -489,7 +497,7 @@
       z.live = true; z.tid = b.tid; k = 1 - Math.exp(-(z.kind === 3 ? 26 : 18) * dt); q = b.x + Math.cos(b.ang) * 4; a = b.y + Math.sin(b.ang) * 4;
       x = z.x; y = z.y; if (Math.abs(q - z.x) + Math.abs(a - z.y) > 120) { z.x = q; z.y = a; } else { z.x += (q - z.x) * k; z.y += (a - z.y) * k; }
       z.ang = b.ang; z.d += Math.sqrt((z.x - x) * (z.x - x) + (z.y - y) * (z.y - y));
-      if (z.d > 9) { z.d = 0; addFire(z.x - Math.cos(z.ang) * 6 + rnd(-2, 2), z.y - Math.sin(z.ang) * 6 + rnd(-2, 2), rnd(0.35, 0.55), t, z.kind === 3 ? 'red' : 'ground'); }
+      if (z.d > 9) { z.d = 0; addFire(z.x - Math.cos(z.ang) * 6 + rnd(-2, 2), z.y - Math.sin(z.ang) * 6 + rnd(-2, 2), rnd(0.35, 0.55), t, z.kind === 3 ? 'red' : 'ground'); if ((z.n = (z.n || 0) + 1) % 3 === 0) RS.add('thrust', { x: z.x - Math.cos(z.ang) * 28, y: z.y - Math.sin(z.ang) * 28, r: 28, a: z.ang, th: 5, m: z.kind === 3 ? '#b02838' : 'hex', at: 0.08, t: z.kind === 3 ? 1.6 : 0.8 }); }
     }
     for (i in seek) if (!seek[i].live) delete seek[i];
     // 傾洩魔彈：快照裡有、還沒看過開場的（剛走進來）也補上；快照裡沒有了（施放的人離開）就收掉
@@ -570,18 +578,20 @@
         i = weaponOf(id);
         bolts.push({ o: id, x: e[2], y: e[3], ang: e[4], ca: Math.cos(e[4]), sa: Math.sin(e[4]), len: e[5], sp: i ? i.bulletSpeed : 1100, t: t, next: 6, id: e[6] });
         if (bolts.length > 24) bolts.shift();
+        for (k = 0; k < e[5]; k += 60) RS.add('thrust', { x: e[2] + Math.cos(e[4]) * k, y: e[3] + Math.sin(e[4]) * k, r: Math.min(52, e[5] - k), a: e[4], th: 5, m: 'hex', at: k / (i ? i.bulletSpeed : 1100) + 0.12, t: 0.5 });      // V0.31：彈道一段一段留下來
+        RS.add('ring', { x: e[2], y: e[3], r: 16, th: 5, m: 'hex', at: 0.24, t: 0.9 });
         addBurst(e[2], e[3], 16, 0.3, t); sprayAt(e[2], e[3], 12, 150, t, FIRE, e[4], 0.5);
         if (A) A.play('hexshot', e[2], e[3], undefined, me ? 1 : 0.9);
         if (F.shake && seen(e[2], e[3])) F.shake(me ? 2.2 : 1.6, 0.14);
         return;
       case 'hxr':                                          // ['hxr', 玩家, x, y, 角度, 編號]：第七發，掉頭
         v = ctx.V(id); if (v) v.hxFire = t;
-        addBurst(e[2], e[3], 20, 0.4, t, true); sprayAt(e[2], e[3], 16, 120, t, RED);
+        addBurst(e[2], e[3], 20, 0.4, t, true); sprayAt(e[2], e[3], 16, 120, t, RED); RS.add('burst', { x: e[2], y: e[3], r: 26, n: 13, m: '#b02838', at: 0.3, t: 2 });
         if (A) A.play('hexdoom', me ? undefined : e[2], e[3], undefined, 1);
         if (F.shake && (me || seen(e[2], e[3]))) F.shake(3.5, 0.3);
         return;
       case 'hxe':                                          // ['hxe', 編號, x, y, 結果]
-        if (e[4] === 0) { addBurst(e[2], e[3], 13, 0.32, t); sprayAt(e[2], e[3], 10, 90, t, FIRE); addFire(e[2], e[3], 0.8, t); if (A) A.play('hexwall', e[2], e[3], undefined, 0.8); }
+        if (e[4] === 0) { RS.mark('scorch', { x: e[2], y: e[3], r: 9, m: 'hex', t: 5 }); RS.add('pool', { x: e[2], y: e[3], r: 13, m: 'hex', at: 0.24, t: 0.5 }); addBurst(e[2], e[3], 13, 0.32, t); sprayAt(e[2], e[3], 10, 90, t, FIRE); addFire(e[2], e[3], 0.8, t); if (A) A.play('hexwall', e[2], e[3], undefined, 0.8); }
         else if (e[4] === 1) { if (seek[e[1]]) poof(e[2], e[3], t); }
         return;
       case 'hx7':                                          // ['hx7', 玩家, x0, y0, x1, y1, 火留幾秒]
@@ -589,7 +599,7 @@
         rays.push({ x: e[2], y: e[3], ang: a, ca: Math.cos(a), sa: Math.sin(a), len: d, sp: k ? k.speed : 4200, dur: e[6], t: t }); if (rays.length > 4) rays.shift();
         if (A) A.play('hexboom', undefined, undefined, undefined, 1);      // 全場都聽得到的一聲槍響
         if (F.shake) F.shake(me ? 5 : 3, 0.32);
-        p = ctx.entOf(id); if (p) { addBurst(p.x, p.y, 24, 0.4, t); sprayAt(p.x, p.y, 16, 170, t, FIRE, a, 0.6); }
+        p = ctx.entOf(id); if (p) { addBurst(p.x, p.y, 24, 0.4, t); sprayAt(p.x, p.y, 16, 170, t, FIRE, a, 0.6); RS.add('burst', { x: p.x, y: p.y, r: 32, n: 15, m: 'hex', at: 0.35, t: 2.4 }); }
         return;
       case 'pct': onPact(e, t, ctx, A); return;
     }
@@ -606,7 +616,8 @@
         for (i = 0; i < 16; i++) { a = i / 16 * TAU + rnd(-0.2, 0.2); if (links.length < 40) links.push({ x: p.x + Math.cos(a) * 7, y: p.y + Math.sin(a) * 7, vx: Math.cos(a) * rnd(50, 120), vy: Math.sin(a) * rnd(40, 90) - 70, t: t, dur: rnd(0.5, 0.85), s: (Math.random() * 6) | 0 }); }
         addBurst(p.x, p.y, 24, 0.45, t); sprayAt(p.x, p.y, 20, 140, t, GOLD.concat(GOLD));
         if (A) A.play('hexchain', p.x, p.y, 1, 1);
-        if (me && FX().hitstop) FX().hitstop(0.06);
+        RS.add('burst', { x: p.x, y: p.y, r: 30, n: 13, m: 'gold', at: 0.35, t: 1.2 });
+        if (me) FX().hitstop(FX().STOP.heavy);
       }
       return;
     }
@@ -618,13 +629,14 @@
   function onHit(kind, x, y, dir, dmg, mine, t, onMe) {
     var F = FX(), A = Audio();
     if (kind === 'burn') { addBurst(x + rnd(-3, 3), y - 2, 6, 0.2, t); if (A && Math.random() < 0.5) A.play('hexburn', x, y, undefined, onMe ? 0.6 : 0.35); return; }
-    if (kind === 'downpour') { if (Math.random() < 0.7) addBurst(x + rnd(-4, 4), y + rnd(-4, 4), 9, 0.22, t); sprayAt(x, y, 3, 80, t, FIRE); return; }
-    if (kind === 'recoil') { addBurst(x, y, 32, 0.5, t, true); addBurst(x, y, 20, 0.35, t); sprayAt(x, y, 26, 190, t, RED); if (A) A.play('hexhit', x, y, 1, 1); if (F.shake && (onMe || seen(x, y))) F.shake(6, 0.35); if (F.hitstop && onMe) F.hitstop(0.1); return; }
+    if (kind === 'downpour') { if (Math.random() < 0.7) addBurst(x + rnd(-4, 4), y + rnd(-4, 4), 9, 0.22, t); sprayAt(x, y, 3, 80, t, FIRE); F.strike(0, x, y, dir, mine, { onMe: onMe, tick: 1 }); return; }
+    if (kind === 'recoil') { addBurst(x, y, 32, 0.5, t, true); addBurst(x, y, 20, 0.35, t); sprayAt(x, y, 26, 190, t, RED); if (A) A.play('hexhit', x, y, 1, 1); if (F.shake && (onMe || seen(x, y))) F.shake(6, 0.35); F.strike(4, x, y, dir, mine, { onMe: onMe, col: '#ff5a5f' }); RS.add('burst', { x: x, y: y, r: 40, n: 15, m: '#b02838', at: 0.4, t: 2.4 }); RS.add('pool', { x: x, y: y, r: 26, m: 'hex', dim: 1, at: 0.45, t: 2.8 }); return; }
     var big = kind === 'seventh';
     addBurst(x, y, big ? 28 : 18, big ? 0.42 : 0.34, t); sprayAt(x, y, big ? 20 : 12, big ? 210 : 150, t, FIRE, dir, 0.55); sprayAt(x, y, 6, 70, t, FIRE);
     addFire(x + Math.cos(dir) * 6, y + Math.sin(dir) * 6 + 3, 0.7, t);
     if (A) A.play('hexhit', x, y, big ? 1 : 0, mine || onMe ? 1 : 0.7);
-    if (F.hitstop && (mine || onMe)) F.hitstop(big ? 0.1 : 0.05);
+    F.strike(big ? 4 : 1, x, y, dir, mine, { onMe: onMe, col: '#a9c4ff' });      // V0.31
+    RS.add('cone', { x: x, y: y, r: big ? 52 : 34, a: dir, half: 0.5, m: 'hex', at: 0.2, t: big ? 2 : (kind === 'bullet' ? 0.5 : 1) }); RS.add('burst', { x: x, y: y, r: big ? 36 : 20, n: 12, m: 'hex', at: 0.26, t: big ? 2.4 : (kind === 'bullet' ? 0.5 : 1) });
     if (F.shake && (mine || onMe || seen(x, y))) F.shake(big ? 5 : (mine || onMe ? 3 : 1.4), big ? 0.3 : 0.16);
   }
 

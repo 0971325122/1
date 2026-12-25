@@ -266,11 +266,11 @@
         addLine(hx - Math.cos(dir) * 10, hy - Math.sin(dir) * 10, dir, 22, 0.2, B[5], 2); addLine(hx - Math.cos(dir - 1.2) * 8, hy - Math.sin(dir - 1.2) * 8, dir - 1.2, 16, 0.16, B[4], 1);
         F.ring(hx, hy, 3, 26, 0.24, B[4]); F.ring(hx, hy, 2, 14, 0.16, '#ffffff'); burst(hx, hy, 10, 90, 0.4, true);
         if (A) { A.play('beheadfin', hx, hy, undefined, mine ? 1 : 0.6); }
-        F.contact(hx, hy, dir, 3, B[4]); res('cone', hx, hy, { r: 40, a: dir, half: 0.7, at: 0.1, t: 1.2 }); if (A) { A.play('snap', hx, hy, 1, mine ? 1 : 0.4); A.play('thud', hx, hy, 3, mine ? 1 : 0.45); }
+        F.contact(hx, hy, dir, 3, B[4]); res('cone', hx, hy, { r: 40, a: dir, half: 0.7, at: 0.1, t: 1.2 }); if (A) { A.play('hitsnap', hx, hy, 1, mine ? 1 : 0.4); A.play('hittail', hx, hy, 3, mine ? 1 : 0.45); }
         if (mine) { F.shake(10, 0.42); F.hitstop(F.STOP.big + 0.02); F.slowmo(0.16); } else if (near) F.shake(4, 0.26);
       } else {
         if (A) A.play('beheadhit', hx, hy, undefined, mine ? 0.9 : 0.5);
-        F.contact(hx, hy, dir, 0, B[4]); res('cone', hx, hy, { r: 22, a: dir, half: 0.6, at: 0.06, t: 0.5 }); if (A) A.play('snap', hx, hy, 0, mine ? 1 : 0.4);
+        F.contact(hx, hy, dir, 0, B[4]); res('cone', hx, hy, { r: 22, a: dir, half: 0.6, at: 0.06, t: 0.5 }); if (A) A.play('hitsnap', hx, hy, 0, mine ? 1 : 0.4);
         if (mine) { F.shake(3.2, 0.12); F.hitstop(F.STOP.light, 0.24); }
       }
       return;
@@ -278,14 +278,14 @@
     if (kind === 'trample') {                             // 被馬撞飛：沉重的撞擊、一大圈藍火
       F.ring(hx, hy, 4, 30, 0.26, B[3]); F.ring(hx, hy, 2, 18, 0.18, '#ffffff'); burst(hx, hy, 14, 120, 0.45, true); sparks(hx, hy, dir, 8, 140, 0.7);
       if (A) A.play('trample', hx, hy, undefined, mine ? 1 : 0.6);
-      F.contact(hx, hy, dir, 2, B[4]); res('cone', hx, hy, { r: 38, a: dir, half: 0.7, at: 0.1, t: 1.1 }); res('burst', hx, hy, { r: 24, at: 0.16, t: 0.9 }); if (A) A.play('thud', hx, hy, 2, mine ? 1 : 0.45);
+      F.contact(hx, hy, dir, 2, B[4]); res('cone', hx, hy, { r: 38, a: dir, half: 0.7, at: 0.1, t: 1.1 }); res('burst', hx, hy, { r: 24, at: 0.16, t: 0.9 }); if (A) A.play('hittail', hx, hy, 2, mine ? 1 : 0.45);
       if (mine) { F.shake(8, 0.34); F.hitstop(F.STOP.finish); } else if (near) F.shake(3.5, 0.24);
       return;
     }
     if (kind === 'ram') {                                 // 騎乘中撞到人：輕一點
       F.ring(hx, hy, 3, 16, 0.18, B[3]); sparks(hx, hy, dir, 6, 100, 0.9); burst(hx, hy, 5, 60, 0.3, false);
       if (A) A.play('trample', hx, hy, undefined, mine ? 0.6 : 0.35);
-      F.contact(hx, hy, dir, 1, B[4]); res('cone', hx, hy, { r: 24, a: dir, half: 0.7, at: 0.08, t: 0.8 }); if (A) A.play('thud', hx, hy, 1, mine ? 0.8 : 0.4);
+      F.contact(hx, hy, dir, 1, B[4]); res('cone', hx, hy, { r: 24, a: dir, half: 0.7, at: 0.08, t: 0.8 }); if (A) A.play('hittail', hx, hy, 1, mine ? 0.8 : 0.4);
       if (mine) { F.shake(3.5, 0.16); F.hitstop(F.STOP.heavy); }
     }
   }

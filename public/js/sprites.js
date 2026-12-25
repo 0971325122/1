@@ -655,7 +655,7 @@
         var near = (px > 0 && filled[idx - 1]) || (px < S2 - 1 && filled[idx + 1]) || (py > 0 && filled[idx - S2]) || (py < S2 - 1 && filled[idx + S2]);
         if (near) { d[kk] = out[0]; d[kk + 1] = out[1]; d[kk + 2] = out[2]; d[kk + 3] = 255; wd[kk] = 255; wd[kk + 1] = 255; wd[kk + 2] = 255; wd[kk + 3] = 255; }
       }
-      g.putImageData(img, pose * S2, dir * S2);
+      g.putImageData(img, pose * S2, dir * S2); keep(sheet, d, S2, S2, pose * S2, dir * S2);
       gw.putImageData(wimg, pose * S2, dir * S2);
     }
     return { sheet: sheet, white: white, cell: S2 };
@@ -904,7 +904,7 @@
         var near = (px > 0 && filled[idx - 1]) || (px < S2 - 1 && filled[idx + 1]) || (py > 0 && filled[idx - S2]) || (py < S2 - 1 && filled[idx + S2]);
         if (near) { d[kk] = out[0]; d[kk + 1] = out[1]; d[kk + 2] = out[2]; d[kk + 3] = 255; wd[kk] = 255; wd[kk + 1] = 255; wd[kk + 2] = 255; wd[kk + 3] = 255; }
       }
-      g.putImageData(img, pose * S2, dir * S2);
+      g.putImageData(img, pose * S2, dir * S2); keep(sheet, d, S2, S2, pose * S2, dir * S2);
       gw.putImageData(wimg, pose * S2, dir * S2);
     }
     return { sheet: sheet, white: white, cell: S2, hurt: [POSES, POSES + 1] };
@@ -919,10 +919,36 @@
    * 沒有自己畫受擊姿勢的角色（V0.30）：從站著的那一格重新取樣出受擊的樣子——被打中的地方凹進去、身體彎成弓形、四肢往外甩開，受力的那一側亮一圈。
    * 每個像素都照新的形狀重算（不是平移整張圖）。hd = 往哪個方向被打（0 ~ 7，畫面的方向）、f = 0 剛被打、1 正在站穩。第一次用到才算
    */
-  function hurtOf(ch, src, sx, sy, key, hd, f) {
+  /*
+   * 從一大張圖集讀一格的像素（V0.31）。不能在打架的時候才向瀏覽器要（getImageData）：要等顯示卡把圖搬回來，一次好幾毫秒，圖集還會變成每次畫都要重新上傳。
+   * 所以圖集做好的時候順手留一份「每個像素是第幾種顏色」（keep），一個像素一個位元組；顏色超過 255 種的才退回去問瀏覽器
+   */
+  var peek = null;
+  function keep(cv, data, w, h, x0, y0) {
+    if (cv.bad) return; if (!cv.ix) { cv.ix = new Uint8Array(cv.width * cv.height); cv.pal = new Uint8ClampedArray(1024); cv.pn = 1; cv.pm = {}; }
+    var ix = cv.ix, W = cv.width, n = w * h, i, k, c, last = -1, li = 0;
+    for (i = 0; i < n; i++) {
+      k = i * 4; if (!data[k + 3]) continue;
+      c = (data[k] << 16) | (data[k + 1] << 8) | data[k + 2];
+      if (c !== last) { last = c; li = cv.pm[c]; if (!li) { if (cv.pn > 255) { cv.ix = null; cv.bad = true; return; } li = cv.pm[c] = cv.pn++; cv.pal[li * 4] = data[k]; cv.pal[li * 4 + 1] = data[k + 1]; cv.pal[li * 4 + 2] = data[k + 2]; cv.pal[li * 4 + 3] = 255; } }
+      ix[(y0 + ((i / w) | 0)) * W + x0 + i % w] = li;
+    }
+  }
+  function cellPixels(src, sx, sy, n) {
+    if (src.ix) {
+      var o = new Uint8ClampedArray(n * n * 4), x, y, c, k = 0, P = src.pal, W = src.width;
+      for (y = 0; y < n; y++) for (x = 0; x < n; x++, k += 4) { c = src.ix[(sy + y) * W + sx + x] * 4; if (c) { o[k] = P[c]; o[k + 1] = P[c + 1]; o[k + 2] = P[c + 2]; o[k + 3] = 255; } }
+      return o;
+    }
+    if (!peek) { peek = mk(4, 4); peek.g = peek.getContext('2d', { willReadFrequently: true }); }
+    if (peek.width !== n) { peek.width = n; peek.height = n; } else peek.g.clearRect(0, 0, n, n);
+    peek.g.imageSmoothingEnabled = false; peek.g.drawImage(src, sx, sy, n, n, 0, 0, n, n);
+    return peek.g.getImageData(0, 0, n, n).data;
+  }
+  function hurtOf(ch, src, sx, sy, key, hd, f, data) {
     if (!ch.hurtC || ch.hurtN > 900) { ch.hurtC = {}; ch.hurtN = 0; }
     var C = ch.hurtC, k = key + ',' + hd + ',' + f, n = ch.cell; if (C[k]) return C[k];
-    var S0 = C['s' + key] || (C['s' + key] = src.getContext('2d').getImageData(sx, sy, n, n).data);
+    var S0 = C['s' + key] || (C['s' + key] = data || cellPixels(src, sx, sy, n));
     var cv = mk(n, n), g = ctxOf(cv), img = g.createImageData(n, n), d = img.data, ca = Math.cos(hd * Math.PI / 4), sa = Math.sin(hd * Math.PI / 4), R = n * 0.3, X0 = ch.ax === undefined ? n / 2 : ch.ax, Y0 = ch.ay === undefined ? n / 2 : ch.ay, A = f ? 1.4 : 2.8, x, y, i, j;
     for (y = 0; y < n; y++) for (x = 0; x < n; x++) {
       var dx = x + 0.5 - X0, dy = y + 0.5 - Y0, u = dx * ca + dy * sa, w = -dx * sa + dy * ca, rr = Math.sqrt(dx * dx + dy * dy) / R, bend = A * (1 - Math.min(1.6, w * w / (R * R) * 1.5)), sp = 1 - (f ? 0.03 : 0.07) * Math.min(1, rr);
@@ -963,7 +989,7 @@
       else if (sp) { dd[k] = edge ? 87 : 8; dd[k + 1] = edge ? 216 : 16; dd[k + 2] = edge ? 192 : 36; dd[k + 3] = 255; }
       else { dd[k] = edge ? 138 : 14; dd[k + 1] = edge ? 92 : 10; dd[k + 2] = edge ? 200 : 24; dd[k + 3] = 255; }
     }
-    g.putImageData(img, 0, 0); gw.putImageData(wimg, 0, 0); gd.putImageData(dimg, 0, 0);
+    g.putImageData(img, 0, 0); gw.putImageData(wimg, 0, 0); gd.putImageData(dimg, 0, 0); keep(sheet, d, T.w, T.h, 0, 0);
     return { sheet: sheet, white: white, dark: dark, cell: n, tall: true, ax: T.ax, ay: T.ay, up: T.up || 0, ring: T.ring || 15, cig: T.cig, head: T.head, poses: T.poses, info: T.info || null, rider: hl, lilim: li, marksman: mm, skinwalker: sw, serpent: sp, yulefiend: yf, miko: mi, float: T.float || 0 };      // lilim（V0.12）：info[方向][姿勢] = 頭、眼睛、手、尾巴尖、翼尖的位置；float = 第二型態離地漂浮抬高幾個像素
   }
 
@@ -993,7 +1019,7 @@
       }
       for (k = 0; k < marks.length; k++) { lvl[marks[k]] = pass; dx = marks[k] * 4; hd[dx] = gc[0]; hd[dx + 1] = gc[1]; hd[dx + 2] = gc[2]; hd[dx + 3] = pass === 1 ? 120 : (pass === 2 ? 56 : 22); }
     }
-    g.putImageData(img, 0, 0); gw.putImageData(wimg, 0, 0); gh.putImageData(himg, 0, 0);
+    g.putImageData(img, 0, 0); gw.putImageData(wimg, 0, 0); gh.putImageData(himg, 0, 0); keep(sheet, d, T.w, T.h, 0, 0);
     return { sheet: sheet, white: white, halo: halo, dark: null, cell: n, tall: true, knight: true, ax: T.ax, ay: T.ay, mid: T.mid, span: T.span, head: T.head, info: T.info, poses: T.poses, cig: null };
   }
   // 半人馬重甲騎士倒在地上的樣子（屍體和被壓制共用，頭朝右）：後半身側躺、四條腿攤開，馬衣上的金線，前面是上半身和頭盔；倒下之後眼睛的光就熄了
@@ -2040,7 +2066,7 @@
     },
     corpse: function (colorIdx, chIdx) { var k = colorIdx + ':' + (chIdx || 0); return corpseCache[k] || (corpseCache[k] = genCorpse(colorIdx, lookOf(chIdx))); },
     downed: function (colorIdx, chIdx) { var k = colorIdx + ':' + (chIdx || 0); return downedCache[k] || (downedCache[k] = genDowned(colorIdx, lookOf(chIdx))); },
-    drawChar: drawChar, standOn: standOn, hurtOf: hurtOf,
+    drawChar: drawChar, standOn: standOn, hurtOf: hurtOf, cellPixels: cellPixels,
     // 每一幀畫面叫一次（render.js）：用到才算的角色圖（食腐者之王）排隊的那幾格，一次算一格
     tick: function () { for (var i = 0; i < lazies.length; i++) lazies[i].tick(); },
     bats: bats, wings: wings, wingsBig: wingsBig,

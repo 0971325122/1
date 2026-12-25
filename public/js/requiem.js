@@ -287,6 +287,7 @@
   }
   function ash(x, y, spx, spy, n, up) { if (!seen(x, y)) return; for (var i = 0; i < n; i++) pt(0, x + rnd(-spx, spx), y + rnd(-spy, spy), rnd(-9, 9), up ? -rnd(8, 34) : rnd(-6, 8), rnd(0.6, 1.3), [G[2], G[3], G[4], G[5]][(Math.random() * 4) | 0], Math.random() < 0.3 ? 1 : 0); }
   function chips(x, y, n, sp) { if (!seen(x, y)) return; for (var i = 0; i < n; i++) { var a = rnd(0, TAU), v = rnd(sp * 0.3, sp); pt(1, x, y, Math.cos(a) * v, Math.sin(a) * v * 0.7 - rnd(10, 40), rnd(0.45, 0.8), B[(Math.random() * 3) | 0], Math.random() < 0.5 ? 1 : 0); } }
+  var RS = PA.Residue;                                  // 停留與殘留（V0.31）：材質 'ash' 灰燼
   function mist(x, y, n, sp, s, tone, life) { if (!seen(x, y)) return; for (var i = 0; i < n; i++) { var a = rnd(0, TAU), v = rnd(sp * 0.3, sp); pt(3, x, y, Math.cos(a) * v, Math.sin(a) * v * 0.8, (life || 0.7) * rnd(0.7, 1.2), tone, s); } }
   /*
    * 亡魂（一顆小骷髏頭拖著一條會擺動的尾巴）。兩種走法：
@@ -433,7 +434,9 @@
       var i, o, k, a, im;
       for (i = 0; i < marks.length; i++) {             // 枯萎的地面（走過的路、風暴過後）
         o = marks[i]; if (!seen(o.x, o.y) && o.R < 40) continue; k = 1 - o.age / o.dur; im = blightTex(o.R, o.seed, 1);
-        g.globalAlpha = (o.al || 0.75) * Math.min(1, k / 0.6) * Math.min(1, o.age / 0.15 + (o.now ? 1 : 0.2)); g.drawImage(im, Math.round(o.x) - o.R - 1, Math.round(o.y) - o.R - 1);
+        g.globalAlpha = (o.al || 0.75) * Math.min(1, o.age / 0.15 + (o.now ? 1 : 0.2)); a = Math.min(1.5, o.dur * 0.45); 
+        if (o.R < 40) { g.globalAlpha *= Math.min(1, k / 0.6); g.drawImage(im, Math.round(o.x) - o.R - 1, Math.round(o.y) - o.R - 1); }      // 走過的腳印：小、很多
+        else dissolve(g, im, 0, 0, im.width, im.height, Math.round(o.x) - o.R - 1, Math.round(o.y) - o.R - 1, clamp01(1 - k * o.dur / a));      // V0.31：最後一塊一塊剝掉，不是整張變淡
       }
       for (i = 0; i < circles.length; i++) {           // 一次性的法陣
         o = circles[i]; k = o.age / o.dur; g.globalAlpha = 0.85 * Math.min(1, (1 - k) / 0.5); circle(g, o.x, o.y, o.r * (o.shrink ? 1 - 0.8 * ease(k) : Math.min(1, 0.4 + o.age / 0.16 * 0.6)), o.age * o.spin, o.c, o.c2, q() === 0);
@@ -528,6 +531,7 @@
     },
     // 命中：炸開成一張骷髏形的霧。big 1 = 第一個人、0.75 = 蔓延過去的
     boltHit: function (x, y, big) {
+      RS.add('pool', { x: x, y: y, r: big && big < 1 ? 10 : 15, m: 'ash', at: 0.3, t: 0.5 }); RS.add('burst', { x: x, y: y, r: big && big < 1 ? 13 : 20, n: 9, m: 'ash', at: 0.22, t: 0.5 });      // V0.31
       if (!seen(x, y)) return;
       if (skulls.length < 24) skulls.push({ x: x, y: y, age: 0, dur: big && big < 1 ? 0.42 : 0.52, b: big && big < 1 ? 0 : 1 });
       FX.ring(x, y, 2, big && big < 1 ? 8 : 12, 0.2, G[3]);
@@ -541,6 +545,7 @@
     // ---------------------------------------------------------------- 血肉回收
     // 屍體崩解成灰，魂絲被吸進長袍。body = 那具屍體的 { img, x, y, ang }（沒有就只有魂絲）；id = 食腐者之王
     reclaim: function (x0, y0, x1, y1, body, id) {
+      RS.add('pool', { x: x0, y: y0, r: 14, m: 'ash', at: 0.55, t: 1.1 });
       var i, n = q() === 0 ? 4 : 7, dx = x1 - x0, dy = y1 - y0;
       if (body && body.img && husks.length < 12) husks.push({ img: body.img, x: body.x, y: body.y, ang: body.ang, w: body.img.width, h: body.img.height, age: 0, dur: 0.75 });
       ash(x0, y0, 8, 5, 16, true); mist(x0, y0, 3, 14, 1, 1, 0.8);
@@ -674,6 +679,7 @@
     },
     // 自己死亡：長袍塌落（圖在 corpse() 裡一格一格換），體內的亡魂一次全部衝上天空
     kingFall: function (x, y) {
+      RS.add('pool', { x: x, y: y, r: 30, m: 'ash', at: 0.6, t: 3 }); RS.add('burst', { x: x, y: y, r: 44, n: 15, m: 'ash', at: 0.5, t: 2.4 });      // V0.31
       var i, n = [10, 20, 30][q()], a;
       marks.push({ x: x, y: y + 2, R: 32, seed: 3, age: 0, dur: 7.5, al: 0.85 });
       circles.push({ x: x, y: y + 2, r: 42, age: 0, dur: 0.9, spin: 2, c: G[2], c2: G[4] });
@@ -710,6 +716,7 @@
     // ---------------------------------------------------------------- Q 莊嚴儀式
     riteCall: function (x, y, r) { circles.push({ x: x, y: y, r: r * 0.5, age: 0, dur: 0.6, spin: 3, c: G[1], c2: G[4] }); FX.ring(x, y, r, 6, 0.5, G[4]); ash(x, y, 20, 14, 10, true); },
     altarRise: function (x, y, r) {
+      RS.mark('crack', { x: x, y: y + 3, r: 34, n: 9, th: 3, m: 'ash', t: 8 }); RS.add('ring', { x: x, y: y, r: r * 0.95, th: 8, m: 'ash', at: 0.5, t: 2.2 });      // V0.31
       var i, a, d;
       circles.push({ x: x, y: y, r: r, age: 0, dur: 0.9, spin: 1.5, c: G[0], c2: G[2] });
       FX.ring(x, y, 6, r + 14, 0.55, G[2]); FX.ring(x, y, 4, r, 0.4, B[1]);
@@ -723,13 +730,14 @@
     altarFall: function (x, y, r, kind) {
       if (kind === 3) { circles.push({ x: x, y: y, r: r * 0.7, age: 0, dur: 0.4, spin: -3, c: G[4], c2: G[5], shrink: true }); ash(x, y, 24, 16, 10); return; }
       husks.push({ img: altar(), x: x + 0.5, y: y - ALT_Y + (ALT_H >> 1), ang: 0, w: ALT_W, h: ALT_H, age: 0, dur: kind === 2 ? 0.7 : 1.1 });
-      marks.push({ x: x, y: y, R: 46, seed: 2, age: 0, dur: 3, al: 0.6, now: true });
+      marks.push({ x: x, y: y, R: 46, seed: 2, age: 0, dur: 5, al: 0.6, now: true }); RS.add('pool', { x: x, y: y, r: 32, m: 'ash', at: 0.5, t: 2.4 });
       if (!seen(x, y)) return;
       chips(x, y - 6, kind === 2 ? 22 : 12, kind === 2 ? 110 : 60); ash(x, y - 4, 30, 14, 26, true); mist(x, y, 6, 40, 2, 1, 1); FX.dust(x, y, 10, 60);
       for (var i = 0; i < 6; i++) soul({ x: x + rnd(-20, 20), y: y + rnd(-8, 8), vx: rnd(-16, 16), vy: -rnd(20, 60), ay: -rnd(40, 90), dur: rnd(0.8, 1.3), delay: rnd(0, 0.3), len: 16, s: 1, wa: 3 });
     },
     // 食腐者從地裡爬出來：地裂開、一雙骨手撐開裂縫、土和灰往外翻
     broodRise: function (x, y) {
+      RS.add('pool', { x: x, y: y + 4, r: 11, m: 'ash', at: 0.3, t: 0.9 });
       marks.push({ x: x, y: y + 4, R: 10, seed: 4, age: 0, dur: 2.2, al: 0.9 });
       if (!seen(x, y)) return;
       FX.crack(x, y + 4); FX.dust(x, y + 4, 4, 26); chips(x, y + 3, 4, 46); ash(x, y + 3, 6, 2, 7, true); mist(x, y + 3, 2, 14, 1, 2, 0.6);
@@ -740,10 +748,11 @@
       g.fillStyle = INK; g.fillRect(x - 6, y + 4, 13, 3); g.fillRect(x - 4, y + 3, 9, 5);
       for (var s = -1; s <= 1; s += 2) { var hx0 = x + s * 7; g.fillStyle = B[2]; g.fillRect(hx0 - 1, y + 3, 3, 2); g.fillStyle = B[1]; g.fillRect(hx0 - 1, y + 1 + (k > 0.5 ? 1 : 0), 1, 2); g.fillRect(hx0 + 1, y + 1, 1, 2); }
     },
-    broodCrumble: function (x, y) { if (!seen(x, y)) return; FX.ring(x, y, 2, 9, 0.25, G[4]); ash(x, y - 1, 5, 6, 14, true); chips(x, y - 1, 5, 50); mist(x, y, 2, 14, 0, 2, 0.6); soul({ x: x, y: y - 2, vx: rnd(-8, 8), vy: -28, ay: -40, dur: 0.8, len: 12, s: 1, tone: 1, wa: 2, al: 0.7 }); },
+    broodCrumble: function (x, y) { if (!seen(x, y)) return; RS.add('pool', { x: x, y: y, r: 11, m: 'ash', at: 0.25, t: 1 }); FX.ring(x, y, 2, 9, 0.25, G[4]); ash(x, y - 1, 5, 6, 14, true); chips(x, y - 1, 5, 50); mist(x, y, 2, 14, 0, 2, 0.6); soul({ x: x, y: y - 2, vx: rnd(-8, 8), vy: -28, ay: -40, dur: 0.8, len: 12, s: 1, tone: 1, wa: 2, al: 0.7 }); },
 
     // ---------------------------------------------------------------- E 枯朽腐敗
     stormCall: function (x0, y0, x, y, r) {
+      RS.add('ring', { x: x, y: y, r: r * 0.9, th: 7, m: 'ash', at: 0.42, t: 0.9 });
       var i, a;
       circles.push({ x: x, y: y, r: r, age: 0, dur: 0.6, spin: 4, c: G[2], c2: G[4] }); FX.ring(x, y, 6, r, 0.45, G[2]);
       for (i = 0; i < 4; i++) soul({ x: x0, y: y0 - 4, x1: x + rnd(-20, 20), y1: y + rnd(-14, 14), cx: (x0 + x) / 2 + rnd(-40, 40), cy: (y0 + y) / 2 + rnd(-40, 40), dur: rnd(0.3, 0.45), len: 24, s: i ? 1 : 2 });
@@ -766,6 +775,7 @@
     },
     // 倒數結束：喪鐘的一圈圈聲波、骷髏虛影從天上俯身壓下來、墓碑成片升起、灰往外推
     doomFall: function (x, y, r) {
+      RS.mark('crack', { x: x, y: y, r: r * 0.5, n: 11, th: 3.5, m: 'ash', t: 8 }); RS.add('burst', { x: x, y: y, r: r * 0.92, n: 21, m: 'ash', at: 0.8, t: 2.6 }); RS.add('pool', { x: x, y: y, r: r * 0.6, m: 'ash', at: 0.9, t: 3 }); RS.add('ring', { x: x, y: y, r: r * 0.97, th: 9, m: 'ash', at: 1, t: 2.4 });      // V0.31
       var i, a, d, n, rr = PA.Sprites.rng(((x * 7 + y * 13) | 0) + 5), list = [], tries = 0;
       phantoms.push({ x: x, y: y, r: r, age: 0, dur: 1.5 }); skyK = Math.max(skyK, 0.5);
       marks.push({ x: x, y: y, R: Math.round(r * 0.92), seed: 6, age: 0, dur: 4.5, al: 0.75, now: true });
@@ -783,6 +793,7 @@
     },
     // 被直接處死的人：瞬間化成灰（屍體那一邊由 corpse() 畫），一縷魂被抽出來往上飛
     ashen: function (x, y) {
+      RS.add('pool', { x: x, y: y, r: 15, m: 'ash', at: 0.4, t: 2.4 });
       FX.ring(x, y, 3, 20, 0.35, B[0]); FX.ring(x, y, 14, 2, 0.25, G[1]);
       if (!seen(x, y)) return;
       ash(x, y - 2, 7, 9, 30, true); mist(x, y, 3, 22, 1, 0, 0.8); chips(x, y, 3, 50);
@@ -802,7 +813,7 @@
       } else if (z.kind === 6) {
         n = q() === 0 ? 2 : 4;
         for (i = 0; i < n; i++) { a = rnd(0, TAU); d = Math.sqrt(Math.random()) * z.r; var sp = 40 + (1 - d / z.r) * 60; pt(Math.random() < 0.16 ? 1 : 0, z.x + Math.cos(a) * d, z.y + Math.sin(a) * d, -Math.sin(a) * sp, Math.cos(a) * sp - 14, rnd(0.4, 0.8), Math.random() < 0.16 ? B[1] : G[2 + (Math.random() * 4 | 0)], Math.random() < 0.4 ? 1 : 0); }
-        if (left < 0.12 && !scars[z.id]) { scars[z.id] = 1; marks.push({ x: z.x, y: z.y, R: z.r, seed: 6, age: 0, dur: 3.2, al: 0.85, now: true }); }      // 風停了：枯黑的地面留一陣子
+        if (left < 0.12 && !scars[z.id]) { scars[z.id] = 1; marks.push({ x: z.x, y: z.y, R: z.r, seed: 6, age: 0, dur: 5, al: 0.6, now: true }); }      // 風停了：枯黑的地面留一陣子
       } else {
         var k = clamp01(age / Math.max(0.1, z.until - z.born)); n = (q() === 0 ? 0.4 : 0.8) + 1.6 * k;
         for (i = 0; i < n; i++) if (Math.random() < n - i) { a = rnd(0, TAU); d = Math.sqrt(Math.random()) * z.r; pt(Math.random() < 0.5 ? 0 : 2, z.x + Math.cos(a) * d, z.y + Math.sin(a) * d, rnd(-4, 4), -rnd(12, 34), rnd(0.6, 1.1), G[2 + (Math.random() * 3 | 0)], 0); }
@@ -858,6 +869,7 @@
   function zoneStorm(g, z, now, top, low, left, age) {
     var x = z.x, y = z.y, grow = Math.min(1, 0.3 + age / 0.35), sf = Math.min(1, left / 0.5), Rr = z.r * grow, dur = Math.max(0.1, z.until - z.born), k = clamp01(age / dur), i, j, a, d, n, seed = (z.id || 0) * 7;
     if (!top) {
+      RS.zone('cstorm' + (z.id || x + ',' + y), z.until, now, [['pool', { x: x, y: y, r: z.r * 0.8, m: 'ash', dim: 1.3, al: 0.7, t: 1.6 }], ['ring', { x: x, y: y, r: z.r * 0.95, th: 9, m: 'ash', dim: 1.3, al: 0.7, t: 1.3 }]]);      // V0.31
       var tex = blightTex(z.r, 6, 1);                 // 範圍內的地面逐漸枯黑
       g.globalAlpha = 0.25 + 0.6 * Math.min(1, k * 1.5); if (grow < 1) { g.drawImage(tex, x - Rr - 1, y - Rr - 1, Rr * 2 + 2, Rr * 2 + 2); } else g.drawImage(tex, Math.round(x) - z.r - 1, Math.round(y) - z.r - 1);
       g.globalAlpha = 0.9 * sf;                        // 邊界：一圈轉動的虛線，清清楚楚

@@ -1090,7 +1090,7 @@ function runSuccubus() {
     if (firing(i) !== down) { if (down) P.mouseUp(0); else P.mouseDown(0); down = !down; }
     sum += cur; if (cur > peak) peak = cur; cur = 0; n++;
     const D = AL.debug;
-    if (D.parts > maxParts) maxParts = D.parts; if (D.cracks > crackMax) crackMax = D.cracks; if (D.edge > 0.5) sawEdge = true;
+    if (D.parts > maxParts) maxParts = D.parts; if (PA.Residue.lists.mark.length > crackMax) crackMax = PA.Residue.lists.mark.length; if (D.edge > 0.5) sawEdge = true;
     if (Net.pits.length > maxPits) maxPits = Net.pits.length;
     for (const e of Net.entities(0)) {
       if (e.lx & LB.CHARM) sawCharmBit = true; if (e.lx & LB.HAZE) sawHazeBit = true; if ((e.lx >> LB.DESIRE_SHIFT) & LB.DESIRE_MASK) sawDesire = true;
@@ -1129,7 +1129,7 @@ function runSuccubus() {
   check('魅魔的特效函式自己出錯：不會把例外丟給畫面迴圈，主控台只記一次', !threw && ret === true && errors.length === e1 + 2 && /Allure/.test(errors[e1] || ''), threw ? '丟出來了' : (errors.length - e1) + ' 筆紀錄');
   errors.length = e1;
   P.secs(6);
-  check('東西都會收掉：龜裂淡掉之後離屏畫布還回池子', AL.debug.cracks === 0 && AL.debug.pool <= 8 && AL.debug.kisses === 0, '龜裂 ' + AL.debug.cracks + '、池子 ' + AL.debug.pool + '、飛吻 ' + AL.debug.kisses);
+  check('東西都會收掉：飛吻沒有留在畫面上', AL.debug.kisses === 0, '飛吻 ' + AL.debug.kisses);
   check('魅魔這一段全程沒有出錯', errors.length === before, (errors[before] || '').split('\n')[0]);
   calm(P, false);
   return P;
@@ -2013,11 +2013,11 @@ function runImpact() {
     setup(id, d); const stops = []; let run = 0, total = 0; P.mouseDown(0);
     P.secs(s, () => { keep(d); if (FX.stopped) { run++; total++; } else if (run) { stops.push(run / 60); run = 0; } }); P.mouseUp(0); P.run(20); return { stops, total: total / 60 };
   };
-  heard.snap = heard.thud = 0;
-  const claw = swing('vampire', 14, 2), snapC = heard.snap;
+  heard.hitsnap = heard.hittail = 0;
+  const claw = swing('vampire', 14, 2), snapC = heard.hitsnap;
   check('利爪每一下打中都有停頓，但很短；兩秒裡停住的時間不到三成', claw.stops.length >= 5 && Math.max(...claw.stops) <= 0.09 && claw.total < 0.6, claw.stops.length + ' 次，最長 ' + Math.max(...claw.stops).toFixed(3) + '，一共 ' + claw.total.toFixed(2) + ' 秒');
   const hal = swing('wendigo', 36, 2.4), light = Math.min(...claw.stops), heavy = Math.max(...hal.stops);
-  check('長戟是重擊、第三下是收尾：停得比利爪久，而且有低頻尾音', hal.stops.length >= 3 && heavy > light + 0.03 && heavy <= 0.12 && heard.thud >= 3 && snapC >= 5, hal.stops.map((x) => x.toFixed(3)).join('、') + '；尾音 ' + heard.thud + ' 次');
+  check('長戟是重擊、第三下是收尾：停得比利爪久，而且有低頻尾音', hal.stops.length >= 3 && heavy > light + 0.03 && heavy <= 0.12 && heard.hittail >= 3 && snapC >= 5, hal.stops.map((x) => x.toFixed(3)).join('、') + '；尾音 ' + heard.hittail + ' 次');
 
   // 停頓只停畫面：同時一直往右走，伺服器照樣收到輸入、位置照走；畫面上的自己最多差幾個像素，停完不會跳一大步
   setup('vampire', 14); const x0 = me.x, seq0 = me.seq || 0; let last = null, jump = 0, off = 0, n = 0; const R0 = PA.Render.draw; let drawn = null;
@@ -2069,6 +2069,54 @@ function runImpact() {
   return P;
 }
 
+/*
+ * 第二批（V0.31）：其餘角色的每一招
+ */
+function runImpact2() {
+  console.log('\n── 其餘角色的打擊感與殘留（V0.31）──');
+  const before = errors.length, err = () => (errors[before] || '').split('\n')[0];
+  const P = makePage({ seed: SEED + 37 }), PA = P.PA, FX = PA.FX, RS = PA.Residue, CH = PA.CHARACTERS;
+  P.run(5); P.$('join-form').dispatchEvent(makeEvent('submit', {})); P.run(40); calm(P, true);
+  const me = P.me(), bots = P.bots(), foe = bots[0]; bots.slice(1).forEach((q) => P.dbg({ cmd: 'tp', x: 40, y: 40 }, q));
+  const used = {}; let adds = 0; for (const k of ['add', 'mark']) { const f0 = RS[k]; RS[k] = function (shape, o) { const e = f0.apply(RS, arguments); if (e) { adds++; used[e.set.mat] = (used[e.set.mat] || 0) + 1; } return e; }; }
+  const strikes = []; const s0 = FX.hitstop; FX.hitstop = function (d) { strikes.push(d); return s0.apply(FX, arguments); };
+  const setup = (id, set, d) => { P.dbg({ cmd: 'char', id }); P.dbg({ cmd: 'kit', w: null }); P.dbg({ cmd: 'reset' }); P.dbg({ cmd: 'cd0' }); openSpot(P); P.dbg({ cmd: 'char', id: 'wendigo' }, foe); P.dbg({ cmd: 'tp', x: me.x + d, y: me.y }, foe); if (set) P.dbg({ cmd: 'set', i: 1 }); P.run(6); RS.reset(); };
+  const keep = (d) => { if (!me.alive) return; me.hp = me.maxHp; foe.maxHp = 9000; if (foe.alive) foe.hp = 9000; foe.invulnUntil = 0; const g = PA.Game.debug(); P.mouseMove((me.x + d - g.cam.x) * g.scale, (me.y - g.cam.y) * g.scale); };
+  const tap = (code, s, d) => { P.key('keydown', code); P.run(5, () => keep(d)); P.key('keyup', code); P.secs(s, () => keep(d)); };
+  const WANT = { lich: ['rune', 'arcane'], succubus: ['allure'], marksman: ['hex'], skinwalker: ['flesh'], yulefiend: ['soot'], miko: ['paper', 'ember'], wolf: ['shade'], sovereign: ['blood', 'mist'], brandmgr: ['gold'], carrion: ['ash'], serpent: ['scale'], blade: ['void'] };
+  const MORE = { succubus: { cmd: 'lure', kills: 4 }, marksman: { cmd: 'pact', free: 1 }, skinwalker: { cmd: 'skin', c: 'lich' }, brandmgr: { cmd: 'oath', n: 40 } };
+  const none = [], slow = []; let most = 0;
+  for (const id of Object.keys(WANT)) {
+    const c = CH.get(id); for (const k in used) delete used[k];
+    for (let set = 0; set < (c.sets ? 2 : 1); set++) for (const key of [null, 'KeyQ', 'KeyE', 'KeyC']) {
+      const d = key ? 46 : 24; setup(id, 0, d); if (MORE[id]) P.dbg(MORE[id]); if (set) P.dbg({ cmd: 'set', i: 1 }); P.run(3);
+      if (key) tap(key, /KeyC|KeyE/.test(key) ? 5 : 2.5, d); else { P.mouseDown(0); P.secs(1.6, () => keep(d)); P.mouseUp(0); P.secs(0.5); }
+      most = Math.max(most, RS.lists.small.length + RS.lists.big.length + RS.lists.mark.length);
+    }
+    for (const m of WANT[id]) if (!used[m]) none.push(id + ' 沒有 ' + m);
+  }
+  check('十二個角色的普攻和每一招（兩套技能組都算）：各自的材質都留下來了', none.length === 0 && adds > 300, none.join('、') || adds + ' 個殘留、最多同時 ' + most);
+  check('每一招都跑過一遍，前端沒有出錯', errors.length === before, err());
+  check('停頓：最輕 0.04、最重 0.18，沒有寫死在外面的數字', strikes.length > 50 && Math.max(...strikes) <= 0.18 && Math.min(...strikes) > 0, strikes.length + ' 次，' + Math.min(...strikes).toFixed(3) + ' ~ ' + Math.max(...strikes));
+
+  // 不能透露的：聖誕魔人放禮物和放陷阱、皮行者的學舌
+  const count = (fn) => { const a = adds; RS.reset(); fn(); return adds - a; };
+  setup('yulefiend', 0, 150); P.dbg({ cmd: 'yule', gifts: ['coal', 'coal'] }); P.run(5);
+  const gift = count(() => tap('KeyR', 0.6, 150)), trap = count(() => tap('KeyE', 0.6, 150));
+  check('聖誕魔人放禮物和放陷阱：都不留殘留，看不出差別', gift === 0 && trap === 0, gift + '、' + trap);
+  setup('skinwalker', 0, 150); P.dbg({ cmd: 'skin', c: 'lich' }); P.run(5);
+  check('皮行者的學舌、穿上皮：不留殘留（不能透露是假的）', count(() => tap('KeyQ', 2.5, 100)) === 0 && count(() => tap('KeyX', 0.45, 150)) === 0);
+
+  // 區域結束之後畫面還在收尾、繼續叫 zone：只留一次
+  RS.reset(); const at = { x: me.x, y: me.y, r: 14, m: 'hex', t: 1, dim: 1 }; let made = 0; const a0 = adds;
+  for (let i = 0; i < 60; i++) { RS.zone('end', 0.3, i / 60, [['pool', at]]); RS.update(1 / 60, 1 / 60); } made = adds - a0;
+  check('會傷人的區域結束後就算還在收尾：殘留只留一次', made === 1, made + ' 次');
+  // 受擊影格讀像素不用問顯示卡
+  const bad = CH.list.filter((c) => !c.retired && !/^st_/.test(c.id)).filter((c) => { const h = PA.Sprites.char(0, c.idx); return h.sheet && !h.sheet.ix; }).map((c) => c.id);
+  check('每張角色圖都自己留一份像素（被打中的那一幀不必等顯示卡）', bad.length === 0, bad.join('、'));
+  calm(P, false); return P;
+}
+
 // SMOKE_ONLY=succubus 這樣可以只跑其中一段（開發時用；不給 = 全部）
 const ONLY = process.env.SMOKE_ONLY || '', want = (k) => !ONLY || ONLY.split(',').indexOf(k) >= 0;
 if (want('desktop')) try { runDesktop(); } catch (e) { fail('測試流程中斷（電腦）：' + (e.stack || e.message)); }
@@ -2083,6 +2131,7 @@ if (want('skin')) try { runSkinwalker(); } catch (e) { fail('測試流程中斷�
 if (want('serpent')) try { runSerpent(); } catch (e) { fail('測試流程中斷（環繞世界之蛇）：' + (e.stack || e.message)); }
 if (want('yule')) try { runYulefiend(); } catch (e) { fail('測試流程中斷（聖誕魔人）：' + (e.stack || e.message)); }
 if (want('impact')) try { runImpact(); } catch (e) { fail('測試流程中斷（打擊感）：' + (e.stack || e.message)); }
+if (want('impact2')) try { runImpact2(); } catch (e) { fail('測試流程中斷（其餘角色的打擊感）：' + (e.stack || e.message)); }
 if (want('miko')) try { runMiko(); } catch (e) { fail('測試流程中斷（巫女）：' + (e.stack || e.message)); }
 if (want('heist')) for (const t of [false, true]) try { runHeist(t); } catch (e) { fail('測試流程中斷（偷禮物）：' + (e.stack || e.message)); }
 if (want('king')) try { runKing(); } catch (e) { fail('測試流程中斷（食腐者之王）：' + (e.stack || e.message)); }

@@ -175,12 +175,12 @@
       if (MELEE[a]) MELEE[a](d); else bladeHit(d, a);
     },
     // V0.30 打擊感：snap 打中身體的那一下（短、亮、有一點濕），疊在武器自己的聲音上面——揮空只有氣流聲，一聽就知道有沒有打到。a = 1 重的
-    snap: function (d, a) {
+    hitsnap: function (d, a) {
       noise(d, { dur: a ? 0.045 : 0.03, f0: 5200, f1: 1800, type: 'bandpass', q: 0.9, vol: a ? 0.55 : 0.38 });
       tone(d, { dur: a ? 0.07 : 0.045, f0: a ? 340 : 420, f1: a ? 90 : 150, wave: 'triangle', vol: a ? 0.5 : 0.3 });
     },
     // V0.30 尾音：a = 1 重擊（低頻餘震）、2 連段收尾（更長）、3 大招（餘震加上三次越來越遠、越來越悶的回音）
-    thud: function (d, a) {
+    hittail: function (d, a) {
       var i, L = a === 3 ? 0.95 : (a === 2 ? 0.6 : 0.4), V0 = a === 3 ? 0.85 : (a === 2 ? 0.7 : 0.5);
       tone(d, { dur: L, f0: 82, f1: 30, wave: 'sine', vol: V0, attack: 0.012 }, 0.03);
       noise(d, { dur: L * 0.8, f0: 260, f1: 60, vol: V0 * 0.4, attack: 0.03 }, 0.05);

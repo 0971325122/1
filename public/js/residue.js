@@ -54,8 +54,16 @@
     allure: { ramp: ['#ffd6ea', '#e47ab4', '#a94f8a', '#743766', '#4b2447', '#2c162c'], drift: [3, -8], spread: 6, block: 4, chip: 'puff', dens: 0.55 },     // 魅魔：粉紫煙霧
     hex:    { ramp: ['#c8d6ff', '#5b7cf0', '#3550b4', '#243680', '#172252', '#0d1430'], drift: [0, -8], spread: 5, block: 3, chip: 'spark', dens: 0.7 },     // 魔彈射手：藍黑火焰
     soot:   { ramp: ['#a8a4a8', '#6c676d', '#4a464d', '#343138', '#232126', '#151418'], drift: [2, 5], spread: 6, block: 2, chip: 'flake', dens: 0.7 },      // 聖誕魔人：煤灰、黑雪
-    paper:  { ramp: ['#fff4e2', '#e6b89a', '#c4604a', '#8a3a30', '#552420', '#301614'], drift: [3, -4], spread: 8, block: 2, chip: 'flake', dens: 0.65 },    // 巫女：紙屑、火星
+    paper:  { ramp: ['#fffaf0', '#e4d6bc', '#b8a08a', '#8a6458', '#563c3c', '#302428'], drift: [3, -4], spread: 8, block: 2, chip: 'flake', dens: 0.65 },    // 巫女：紙屑、火星
     ember:  { ramp: ['#ffe2a8', '#f0903a', '#b4522a', '#74342a', '#472826', '#2a1c1e'], drift: [0, -7], spread: 7, block: 2, chip: 'spark', dens: 0.7 },     // 火
+    flesh:  { ramp: ['#ffd2b8', '#d08468', '#955044', '#673534', '#432427', '#28171b'], drift: [1, 4], spread: 7, block: 3, chip: 'flake', dens: 0.75 },    // 皮行者：撕碎的皮
+    shade:  { ramp: ['#d9c8ff', '#7f5fc0', '#4b3a7a', '#322750', '#201a34', '#141021'], drift: [3, -7], spread: 7, block: 4, chip: 'puff', dens: 0.6 },      // 狼之時刻：黑影
+    void:   { ramp: ['#ff9aa0', '#a02334', '#5c1826', '#38131f', '#231019', '#150b12'], drift: [0, -5], spread: 5, block: 4, chip: 'puff', dens: 0.65 },     // 利刃：黑霧
+    gold:   { ramp: ['#fff6cc', '#ecc04a', '#a87c22', '#6f5118', '#463415', '#29200f'], drift: [0, -2], spread: 9, block: 2, chip: 'shard', dens: 0.7 },     // 品牌經理：黑金的碎片
+    ash:    { ramp: ['#eef0e2', '#a9b89c', '#738068', '#4d5748', '#333a31', '#1f241f'], drift: [2, -5], spread: 7, block: 2, chip: 'flake', dens: 0.6 },     // 食腐者之王：灰燼
+    scale:  { ramp: ['#e2fff4', '#5cd2b6', '#2f9384', '#1e6560', '#143f44', '#0d272d'], drift: [0, 3], spread: 9, block: 3, chip: 'shard', dens: 0.75 },     // 環繞世界之蛇：鱗片與水花
+    rot:    { ramp: ['#e0f0b8', '#8fae5a', '#61793e', '#43532e', '#2c3621', '#1b2216'], drift: [2, -4], spread: 6, block: 3, chip: 'puff', dens: 0.6 },       // 喪屍：腐氣
+    white:  { ramp: ['#ffffff', '#c9cad8', '#8d8fa0', '#5e6070', '#3d3e4b', '#25262f'], drift: [0, -3], spread: 6, block: 2, chip: 'flake', dens: 0.65 },     // 白光（斬斷空間的白痕、閃光）
     dust:   { ramp: ['#d4d0c6', '#9c988f', '#747168', '#54524e', '#3a3938', '#262628'], drift: [1, -3], spread: 7, block: 3, chip: 'puff', dens: 0.6 },      // 塵土（沒指定材質）
     stone:  { ramp: ['#8a8680', '#4a4852', '#2c2a35', '#201e28', '#181620', '#14121a'], drift: [0, 1], spread: 3, block: 2, chip: 'bead', dens: 1 }          // 一般的裂痕、焦痕
   };
@@ -63,7 +71,12 @@
   var BY_CHAR = {
     vampire: { main: 'blood', soft: 'mist', mark: 'blood' }, wendigo: { main: 'ice', soft: 'chill', mark: 'ice' }, dullahan: { main: 'blue', soft: 'blue', mark: 'blue' },
     lich: { main: 'rune', soft: 'rune', mark: 'rune' }, succubus: { main: 'allure', soft: 'allure', mark: 'allure' }, marksman: { main: 'hex', soft: 'hex', mark: 'hex' },
-    yulefiend: { main: 'soot', soft: 'soot', mark: 'soot' }, miko: { main: 'paper', soft: 'paper', mark: 'ember' }, sovereign: { main: 'blood', soft: 'mist', mark: 'blood' }, boss_sovereign: { main: 'blood', soft: 'mist', mark: 'blood' }
+    yulefiend: { main: 'soot', soft: 'soot', mark: 'soot' }, miko: { main: 'paper', soft: 'paper', mark: 'ember' }, sovereign: { main: 'blood', soft: 'mist', mark: 'blood' }, boss_sovereign: { main: 'blood', soft: 'mist', mark: 'blood' },
+    skinwalker: { main: 'flesh', soft: 'flesh', mark: 'stone' }, wolf: { main: 'shade', soft: 'shade', mark: 'shade' }, blade: { main: 'void', soft: 'void', mark: 'void' },
+    brandmgr: { main: 'gold', soft: 'gold', mark: 'gold' }, boss_brandmgr: { main: 'gold', soft: 'gold', mark: 'gold' }, nailsworn: { main: 'gold', soft: 'gold', mark: 'gold' },
+    carrion: { main: 'ash', soft: 'ash', mark: 'ash' }, scavenger: { main: 'ash', soft: 'ash', mark: 'ash' }, serpent: { main: 'scale', soft: 'dust', mark: 'scale' },
+    zombie: { main: 'rot', soft: 'rot', mark: 'stone' }, infected: { main: 'rot', soft: 'rot', mark: 'stone' }, bloodling: { main: 'blood', soft: 'mist', mark: 'blood' },
+    miko2: { main: 'ember', soft: 'ember', mark: 'ember' }      // 巫女的荒魂（of() 的第二個參數 = 第幾套技能組）
   };
   var RGB = {}, colorMats = {};
   function hex(c) { return RGB[c] || (RGB[c] = [parseInt(c.substr(1, 2), 16), parseInt(c.substr(3, 2), 16), parseInt(c.substr(5, 2), 16)]); }
@@ -133,6 +146,7 @@
     scorch: { box: around, at: function (x, y, o, s) {       // 焦黑的一塊：中間黑、邊緣噴散
       var d = Math.sqrt(x * x + y * y), a = Math.atan2(y, x), R = o.r * (0.6 + 0.5 * vn(Math.cos(a) * 3.4 + 9, Math.sin(a) * 3.4 + 9, s)), k = 1 - d / R;
       return k < 0 ? -1 : Math.min(1, k * 2.2) - h2(x | 0, y | 0, s) * 0.45; } },
+    runes: { box: around, list: function () { return []; } },      // 散在一圈裡的符文字，一個一個飄走（像素在 pixels() 裡，整個字要一起動）
     crack: { box: around, list: function (o, s) {            // 裂痕：幾條主幹折來折去往外長，路上再分岔
       var out = [], n = o.n || 5, i;
       function walk(x, y, a, L, w, dep) {
@@ -157,6 +171,9 @@
   };
   var GL = [[0, -1, 0, 0, 0, 1, 1, -1], [-1, -1, 0, 0, 1, 1, 1, -1], [-1, 0, 0, 0, 1, 0, 0, 1], [0, -1, 1, 0, 0, 1, -1, 1], [-1, -1, 1, -1, 0, 0, -1, 1, 1, 1]];
 
+  // 5×5 的符文字（自己畫的，不是真的文字）
+  var RUNES = ['..#...###.#.#.#..#...#...', '#...##.#.#..#..#.#.#...#.', '.###.#...#.###...#....#..', '#.#.#.###...#....#..###..', '..#...#.#.#...#.#.#...#..', '###..#....###..#..#.##...', '#..#..##...#.#.###...#...', '.#.#..#.#####..#.#..#.#..'];
+  var SLIPS = ['.###..###..###..###..###.', '..##..####.####.###..#...', '.....#####.####..........', '#....####.#####.####....#', '..##..###.###..##........', '.#...###...###...#.......'];      // 沒有字的材質（巫女的紙屑）用小紙片
   /*
    * 一個殘留有哪些像素：[x, y, 深度, 什麼時候剝落（0 ~ 1）, 剝落後往哪裡飄 dx, dy, 雜訊]，七個一組。mark = 地面痕跡（碎屑飄得近）
    */
@@ -174,7 +191,11 @@
       var bb = S.box(o);
       for (y = Math.floor(bb[1]); y <= bb[3]; y++) for (x = Math.floor(bb[0]); x <= bb[2]; x++) { var d = S.at(x, y, o, seed); if (d >= 0) add(x, y, d > 1 ? 1 : d); }
     }
-    if (M.chip === 'glyph' && out.length && !mark) for (i = 0, k = Math.min(9, 2 + out.length / 700 | 0); i < k; i++) {      // 符文：散在裡面的幾個字，最後才飄走
+    if (shape === 'runes') for (i = 0, k = Math.max(4, Math.min(54, Math.round(o.r * o.r / 210))); i < k; i++) {
+      var ra = i * 2.39996 + h2(i, 1, seed) * 0.9, rr = o.r * (0.12 + 0.88 * Math.sqrt((i + 0.5) / k)) * (0.92 + 0.16 * h2(i, 2, seed)), qx = Math.round(Math.cos(ra) * rr), qy = Math.round(Math.sin(ra) * rr), tb = M.chip === 'glyph' ? RUNES : SLIPS, big = tb[(h2(i, 4, seed) * tb.length) | 0], rd = 0.45 + 0.75 * h2(i, 6, seed), ro = 0.16 + 0.55 * h2(i, 7, seed), rx = (h2(i, 5, seed) - 0.5) * 10 + M.drift[0], ry = M.drift[1] * 1.6 - 4 - h2(i, 11, seed) * 9, jj;
+      for (jj = 0; jj < 25; jj++) if (big.charCodeAt(jj) === 35) out.push(qx + jj % 5 - 2, qy + ((jj / 5) | 0) - 2, rd, ro, rx, ry, h2(jj, i, seed + 7));
+    }
+    else if (M.chip === 'glyph' && out.length && !mark) for (i = 0, k = Math.min(9, 2 + out.length / 700 | 0); i < k; i++) {      // 符文：散在裡面的幾個字，最後才飄走
       var c = Math.floor(h2(i, 3, seed) * (out.length / 7)) * 7, gl = GL[i % GL.length], gx = out[c], gy = out[c + 1], ox = (h2(i, 5, seed) - 0.5) * 6, j2;
       for (j2 = 0; j2 < gl.length; j2 += 2) out.push(gx + gl[j2], gy + gl[j2 + 1], 1.2, 0.45 + h2(i, 9, seed) * 0.2, ox, -9 - h2(i, 11, seed) * 8, 0);
     }
@@ -301,6 +322,7 @@
     }
     var t = mark ? Math.max(4, Math.min(8, o.t || 6)) * scale() : (o.t || 0.4) * scale(), hold = mark ? 0 : Math.min(o.hold || (t > 1.4 ? 0.25 : (t > 0.6 ? 0.18 : 0.12)), t * 0.5);
     n = mark ? 7 : (t > 1.4 ? 14 : (t > 0.6 ? 10 : 7));
+    if (o.r > 64 && !mark) n = Math.round(n * 0.64);                                         // 很大的那幾種：影格少幾格（一整條影格的面積跟半徑的平方走）
     var q = norm(o, shape), flip = false;
     if (q.a !== undefined && Math.abs(q.a) > Math.PI / 2 + 0.01) { q.a = wrap(Math.PI - q.a); flip = true; }
     if (!flip && (q.a === undefined || shape === 'burst' || shape === 'crack')) flip = Math.random() < 0.5;      // 圓的東西隨機翻面，看起來才不會每次都一樣
@@ -337,7 +359,7 @@
     // 在背景算的那一份：回傳整張影格和它的位置
     job: function (m) { if (m.def) MATS[m.mat] = m.def; var s = { shape: m.shape, o: m.o, mat: m.mat, seed: m.seed, n: m.n, mark: m.mark, px: null }, o = strip(s); o.x0 = s.x0; o.y0 = s.y0; o.fw = s.w; o.fh = s.h; return o; },
     // 一個角色的材質；沒有列在表裡的回傳 null（殘留照那一招自己的顏色）
-    of: function (ch) { return ch ? BY_CHAR[ch.id] || null : null; },
+    of: function (ch, set) { return ch ? (set && BY_CHAR[ch.id + '2']) || BY_CHAR[ch.id] || null : null; },
     // 刀光、技能的殘留；半徑小的、時間短的算「小的」，兩組分開算上限（連射的子彈不會把大招的殘留擠掉）
     add: function (shape, o) { return put(o.t > 0.6 || o.r > 60 ? 'big' : 'small', shape, o, false); },
     mark: function (shape, o) { return put('mark', shape, o, true); },
@@ -345,7 +367,7 @@
      * 會傷人的區域：畫它的時候每一幀叫一次。時間到（傷害結束）的那一刻就轉成殘留；還沒到就消失的（走出視野、被清掉）不留東西——不能洩漏看不到的地方。
      * key 這一塊區域的代號、until 結束的時間、t 現在（同一個時間基準的秒數）、parts [[形狀, 參數], …]
      */
-    zone: function (key, until, t, parts) { var z = zones[key] || (zones[key] = {}); z.until = until; z.at = t; z.parts = parts; z.seen = clock; },
+    zone: function (key, until, t, parts) { if (until <= t && !zones[key]) return; var z = zones[key] || (zones[key] = {}); z.until = until; z.at = t; z.parts = parts; z.seen = clock; },
     update: function (dt, real) {
       var k, L, i, w, e; tick++; spent = 0; R.feel(real); clock += real === undefined ? dt : real; if (!(tick & 127)) tidy();
       for (k in zones) {

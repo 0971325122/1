@@ -17,7 +17,7 @@
  * 畫法（V0.9.6 的規矩：大的、留在場上的東西不要每一幀一格一格重畫）：
  *   - 粒子是自己的一小池（最多 PMAX 顆）：光點一顆一次 fillRect；愛心、黑羽、唇印、王冠、巨口是先畫好的小圖，一顆一次 drawImage；
  *   - 深淵（底、旋臂兩層）、香霧是第一次要畫的時候照半徑算好存起來（ImageData），之後每一幀只是轉著貼兩三次；
- *   - 地面的龜裂每一次砸地畫一張離屏畫布（用完還回池子），之後只貼圖；
+ *   - 地面的龜裂是地面痕跡（residue.js，V0.31）；
  *   - 鞭痕、衝擊波、預警圈、光束、影手用畫布的圓弧和線。
  * 每個進入點都包了 guard()：出錯只記一次、不往外丟，畫布的狀態還回去——特效壞了也不會讓畫面停住。
  */
@@ -26,6 +26,9 @@
   var PA = window.PA, CFG = PA.CFG, FL = CFG.FL, ACT = PA.ACT, W = PA.WEAPONS, C = PA.CHARACTERS, LB = C.lure, View = PA.View || { w: CFG.VIEW_W, h: CFG.VIEW_H };
   function FX() { return PA.FX; }
   function Audio() { return PA.Audio; }
+  var RS = PA.Residue;                                  // 停留與殘留（V0.31）：材質 'allure' 粉紫煙霧，第二套每一招用自己的主色
+  // 從魅魔指向目標的那一道（傲慢、嫉妒）：光收掉之後留在地上
+  function streak(p, x, y, th, m, at, t) { if (!p) return; var L = Math.hypot(x - p.x, y - p.y); if (L > 24) RS.add('thrust', { x: p.x, y: p.y, r: L, a: Math.atan2(y - p.y, x - p.x), th: th, m: m, at: at, t: t }); }
   // 第一套（誘惑）：粉紅、玫紅；深淵：粉紫；第二套每一招自己的主色：傲慢暗金、暴怒猩紅、嫉妒墨綠；巨口：暗紫；黑羽
   var PK = ['#3a0f2a', '#8c1f5a', '#d63b84', '#ff6fb5', '#ffb3d9', '#fff0f8'];
   var VIO = ['#14081f', '#4a1a6b', '#8a3cc8', '#c85cff', '#e9b8ff'];
@@ -38,16 +41,14 @@
   var CAST = { kiss: 0.36, abyss: 0.42, pride: 0.4, envy: 0.5, maw: 0.24, swap: 0.4, stage: 0.8 };      // 短動作各播多久（秒）
 
   var PMAX = 240, parts = [], pN = 0;
-  var arcs = [], waves = [], beams = [], arms = [], kisses = [], cracks = [], warns = [], pops = [], streams = [];
-  var glyphs = {}, pitImg = {}, hazeImg = {}, glowImg = null, pool = [], errSeen = {}, calls = {};
+  var arcs = [], waves = [], beams = [], arms = [], kisses = [], warns = [], pops = [], streams = [];
+  var glyphs = {}, pitImg = {}, hazeImg = {}, glowImg = null, errSeen = {}, calls = {};
   var pitMoteT = 0, edgeK = 0, PS = { form: 1, set: 0, t: 0, moving: false, swing: null, cast: null, charge: null, air: null }, PSW = { step: 0, k: 0 }, PCA = { kind: '', k: 0 };
 
   function seen(x, y) { var f = FX(); return f && f.seen ? f.seen(x, y) : true; }
   function rnd(a, b) { return a + Math.random() * (b - a); }
   function clamp01(v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
   function mk(w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
-  function take(w, h) { var c = pool.pop(); if (!c) return mk(w, h); c.width = w; c.height = h; return c; }
-  function give(c) { if (c && pool.length < 8) pool.push(c); }
   function isMine(ck) { return !!ck && !!KINDS[ck.kind]; }
   function colorOf(kind) { return KIND_COL[kind] || PK[3]; }
   function stageOf(lx) { return ((lx || 0) >> LB.STAGE_SHIFT) & LB.STAGE_MASK; }
@@ -156,34 +157,6 @@
       return true;
     });
   }
-  // 地面的龜裂（暴怒的粉碎）：從中心裂出去的八九道，各自歪歪扭扭、分岔。左半亮（剛砸下去，猩紅）、右半暗（留在地上）
-  function bakeCrack(R) {
-    var n = R * 2 + 1, c = take(n * 2, n), g = c.getContext('2d'), i, j, k, cnt = 8 + ((Math.random() * 3) | 0);
-    g.clearRect(0, 0, n * 2, n);
-    function walk(x, y, a, len, th, branch) {
-      var s, px, py;
-      for (s = 0; s < len; s++) {
-        if (s % 5 === 4) a += rnd(-0.6, 0.6); else a += rnd(-0.06, 0.06);                     // 一小段直的、轉一個角：裂縫是折線，不是彎彎的藤
-        x += Math.cos(a); y += Math.sin(a);
-        if ((x - R) * (x - R) + (y - R) * (y - R) > R * R) return;
-        px = Math.round(x); py = Math.round(y);
-        var w = s < len * 0.4 ? th : 1;
-        if (s < len * 0.45) { g.fillStyle = RED[2]; g.fillRect(px - 1, py - 1, w + 2, w + 2); }      // 亮的那一半：靠中心的那一段有猩紅的光邊
-        g.fillStyle = s < len * 0.6 ? RED[4] : RED[3]; g.fillRect(px, py, w, w);
-        g.fillStyle = '#0c0a10'; g.fillRect(n + px, py, w, w);                                // 暗的那一半：黑縫
-        if (s % 3 === 0) { g.fillStyle = RED[1]; g.fillRect(n + px + (s & 1 ? w : -1), py, 1, 1); }
-        if (branch && s > 4 && Math.random() < 0.07) walk(x, y, a + (Math.random() < 0.5 ? 0.9 : -0.9), Math.round((len - s) * 0.55), 1, false);
-      }
-    }
-    for (i = 0; i < cnt; i++) walk(R, R, i / cnt * 6.2832 + rnd(-0.25, 0.25), Math.round(R * rnd(0.6, 0.98)), 2, true);
-    for (j = 0; j < 2; j++) for (k = 0; k < 10; k++) {    // 中心砸出來的坑
-      var a = k / 10 * 6.2832, rr = 3 + j * 2;
-      g.fillStyle = j ? RED[2] : RED[4]; g.fillRect(Math.round(R + Math.cos(a) * rr), Math.round(R + Math.sin(a) * rr), 2, 2);
-      g.fillStyle = '#0c0a10'; g.fillRect(n + Math.round(R + Math.cos(a) * rr), Math.round(R + Math.sin(a) * rr), 2, 2);
-    }
-    return c;
-  }
-
   // ---------------------------------------------------------------- 粒子
   // kind：0 往上飄的光點、1 火花（直線飛）、2 愛心（小圖，往上飄、左右晃）、3 黑羽（小圖，慢慢落下）、4 飄落的光點（一閃一閃）、5 往下滴的血
   function spawn(x, y, vx, vy, life, col, size, kind, drag) {
@@ -386,7 +359,6 @@
     }
     pN = w;
     expire(arcs, dt); expire(waves, dt); expire(beams, dt); expire(arms, dt); expire(warns, dt); expire(pops, dt); expire(streams, dt);
-    expire(cracks, dt, function (c) { give(c.img); c.img = null; });
     // 深淵：光點從邊緣往中心飄
     var pits = PA.Net && PA.Net.joined ? PA.Net.pits : null;
     if (pits && pits.length && t - pitMoteT > 0.045) {
@@ -406,14 +378,6 @@
   function inView(cam, x, y, r) { return x >= cam.x - r && x <= cam.x + View.w + r && y >= cam.y - r && y <= cam.y + View.h + r; }
   function drawGround(g, cam, now, ents) {
     var i, c, k, z, e, im, n;
-    for (i = 0; i < cracks.length; i++) {                 // 龜裂：剛砸下去整片發著猩紅的光，慢慢暗成一道道黑縫，最後淡掉
-      c = cracks[i]; k = c.age / c.dur;
-      if (!c.img || !inView(cam, c.x, c.y, c.R + 4)) continue;
-      n = c.R * 2 + 1;
-      g.globalAlpha = k < 0.75 ? 0.9 : 0.9 * (1 - k) / 0.25; g.drawImage(c.img, n, 0, n, n, Math.round(c.x) - c.R, Math.round(c.y) - c.R, n, n);
-      if (c.age < 0.9) { g.globalAlpha = 1 - c.age / 0.9; g.drawImage(c.img, 0, 0, n, n, Math.round(c.x) - c.R, Math.round(c.y) - c.R, n, n); }
-    }
-    g.globalAlpha = 1;
     var pits = PA.Net && PA.Net.joined ? PA.Net.pits : null;
     if (pits) for (i = 0; i < pits.length; i++) {         // 深淵：成形前一圈預警，成形後暗影慢慢晃、旋臂往中心捲
       z = pits[i];
@@ -427,6 +391,7 @@
         g.globalAlpha = 1;
         continue;
       }
+      RS.zone('pit' + z.id, z.until, now, [['pool', { x: x, y: y, r: z.r * 0.9, m: VIO[2], dim: 1.8, al: 0.7, t: 1.2 }], ['ring', { x: x, y: y, r: z.r * 0.9, th: 6, m: VIO[2], dim: 1.8, al: 0.6, t: 1 }]]);      // V0.31：合起來的那一刻轉成殘留
       im = pitOf(z.r); k = clamp01((now - z.from) / 0.25);
       var fade = left < 0.4 ? clamp01(left / 0.4) : 1, sc = (0.35 + 0.65 * k) * (0.6 + 0.4 * fade);
       g.save(); g.translate(x, y); if (sc !== 1) g.scale(sc, sc);
@@ -610,10 +575,12 @@
     var sw = W[v.swingW], step = (v.swingStep || 0) % 3, half = (sw.arc + (sw.chain && sw.chain[step] && sw.chain[step].arc || 0)) * Math.PI / 360, a = e.aim, side = step === 1 ? -1 : 1;
     var tx, ty;
     if (step === 2) {
+      RS.add('arc', { x: e.x, y: e.y, r: r + 2, a: a, half: half, th: 7, m: 'allure', at: 0.2, t: 0.5 }); RS.add('arc', { x: e.x, y: e.y, r: r - 7, a: a, half: half * 0.8, th: 4, m: 'allure', at: 0.16, t: 0.4 });      // V0.31：鞭痕留下來的粉紫煙
       addArc(e.x, e.y, a - half, a + half, r + 2, 0.26, PK[3], 3); addArc(e.x, e.y, a - half, a + half, r - 4, 0.2, PK[2], 2); addArc(e.x, e.y, a + half, a - half * 0.2, r + 5, 0.3, PK[4], 1);
       tx = e.x + Math.cos(a + half) * r; ty = e.y + Math.sin(a + half) * r;
       hearts(tx, ty, 2, 40, 3); sparks(tx, ty, a + half + 1.2, 5, 90, 0.9, PK);
     } else {
+      RS.add('arc', { x: e.x, y: e.y, r: r + 1, a: a, half: half, th: 4.5, m: 'allure', at: 0.15, t: 0.4 });
       addArc(e.x, e.y, a + side * half, a - side * half, r + 1, 0.2, PK[3], 3);
       addArc(e.x, e.y, a + side * half, a - side * half, r - 3, 0.15, PK[2], 1);
       tx = e.x + Math.cos(a - side * half) * r; ty = e.y + Math.sin(a - side * half) * r;
@@ -636,6 +603,7 @@
     if (kind === 'kiss') {                                // 飛吻打中：愛心炸開（唇印在 kis 事件）
       hearts(hx, hy, 8, 70); addWave(hx, hy, 2, 16, 0.22, PK[3], 2); addWave(hx, hy, 1, 9, 0.16, PK[5], 1);
       if (A) A.play('kiss', hx, hy, undefined, mine ? 1 : 0.6);
+      F.strike(1, hx, hy, dir, mine, { onMe: victim, col: PK[4] }); RS.add('burst', { x: hx, y: hy, r: 22, n: 11, m: 'allure', at: 0.2, t: 1 }); RS.add('pool', { x: hx, y: hy, r: 13, m: 'allure', at: 0.22, t: 1.1 });      // V0.31
       if (mine) F.shake(2.5, 0.16);
       return;
     }
@@ -643,24 +611,28 @@
     if (kind === 'haze') {                                // 慾望滿了被抽走生命
       hearts(hx, hy, 10, 80, 5, 'r'); addWave(hx, hy, 14, 3, 0.25, PK[2], 2);
       if (A) A.play('charm', hx, hy, undefined, mine ? 0.9 : 0.5);
-      if (mine) { F.shake(4, 0.22); F.hitstop(0.05); }
+      F.strike(1, hx, hy, dir, mine, { onMe: victim, col: PK[4] }); RS.add('burst', { x: hx, y: hy, r: 26, n: 12, m: 'allure', at: 0.24, t: 2 }); RS.add('pool', { x: hx, y: hy, r: 16, m: 'allure', at: 0.26, t: 2.2 });      // V0.31
+      if (mine) F.shake(4, 0.22);
       return;
     }
     if (kind === 'pride') {
       sparks(hx, hy, dir, 8, 110, 3.2, GLD); addWave(hx, hy, 2, 14, 0.2, GLD[3], 2);
       if (A) A.play('crit', hx, hy, undefined, mine ? 0.8 : 0.45);
+      F.strike(1, hx, hy, dir, mine, { onMe: victim, col: GLD[3] }); RS.add('burst', { x: hx, y: hy, r: 20, n: 9, m: 'gold', at: 0.16, t: 0.9 }); RS.add('cone', { x: hx, y: hy, r: 26, a: dir, half: 0.5, m: 'gold', at: 0.12, t: 0.9 });      // V0.31
       if (mine) F.shake(2.5, 0.15);
       return;
     }
     if (kind === 'wrath') {                               // 被砸中：猩紅的火星往外噴，頓一下
       sparks(hx, hy, dir, 12, 160, 1.1, RED); burst(hx, hy, 8, 90, 0.4, RED); addWave(hx, hy, 3, 20, 0.2, '#ffffff', 2);
       if (A) A.play('dashhit', hx, hy, undefined, mine ? 1 : 0.6);
-      if (mine) { F.shake(7, 0.3); F.hitstop(0.1); } else if (near) F.shake(3, 0.22);
+      F.strike(3, hx, hy, dir, mine, { onMe: victim, col: RED[3] }); RS.add('cone', { x: hx, y: hy, r: 34, a: dir, half: 0.7, m: RED[2], at: 0.12, t: 1 });      // V0.31
+      if (mine) F.shake(7, 0.3); else if (near) F.shake(3, 0.22);
       return;
     }
     if (kind === 'envy') {
       sparks(hx, hy, dir + Math.PI, 8, 90, 1.6, GRN); burst(hx, hy, 6, 50, 0.4, GRN);
       if (A) A.play('grab', hx, hy, undefined, mine ? 0.9 : 0.5);
+      F.strike(1, hx, hy, dir, mine, { onMe: victim, col: GRN[3] }); RS.add('pool', { x: hx, y: hy, r: 17, m: GRN[2], at: 0.2, t: 2 }); RS.add('burst', { x: hx, y: hy, r: 24, n: 9, m: GRN[2], at: 0.2, t: 1.8 });      // V0.31
       if (mine) F.shake(3, 0.18);
     }
   }
@@ -673,6 +645,7 @@
     var v = ctx.V(id), i, a, d, x = p.x, y = p.y - 10;
     setCast(v, 'swap', t);
     if (ctx.quiet) return;
+    RS.add('ring', { x: p.x, y: p.y + 2, r: 17, th: 6, m: second ? 'shade' : 'allure', at: 0.24, t: 0.9 });      // V0.31
     if (second) {
       addPop('hbreak', x, y, 0.5); feathers(x, y, 14, 70); addWave(x, y, 3, 18, 0.25, VIO[2], 2); burst(x, y, 8, 60, 0.4, VIO);
     } else {
@@ -696,7 +669,7 @@
       if (me) ctx.HUD.toast(ck.name, ck.color);
       if (q) return true;
       x = e[7] + Math.cos(e[6]) * 8; y = e[8] - 5 + Math.sin(e[6]) * 8;
-      hearts(x, y, 3, 36, 3); addWave(x, y, 1, 8, 0.16, PK[4], 1);
+      hearts(x, y, 3, 36, 3); addWave(x, y, 1, 8, 0.16, PK[4], 1); RS.add('cone', { x: x, y: y, r: 18, a: e[6], half: 0.6, m: 'allure', at: 0.14, t: 0.8 });
       if (A) A.play('kiss', e[7], e[8], undefined, me ? 1 : 0.6);
       return true;
     }
@@ -724,14 +697,14 @@
         v.windUid = -1;
         if (me) ctx.HUD.toast(ck.name + '　' + (e[3] || ck.duration) + ' 秒（霧裡的敵人每 ' + ck.every + ' 秒一層慾望，滿 ' + ck.stacks + ' 層觸發）', ck.color);
         if (!p || q) return true;
-        r = e[6] || ck.radius;
+        r = e[6] || ck.radius; v.hazeR = r;
         addWave(p.x, p.y, 6, r, 0.45, PK[3], 3); addWave(p.x, p.y, 4, r * 0.6, 0.32, PK[5], 1);
         hearts(p.x, p.y - 4, 8, 90); burst(p.x, p.y, 14, 120, 0.5, PK);
         if (A) { A.play('smoke', p.x, p.y, undefined, me ? 1 : 0.6); A.play('charm', p.x, p.y, undefined, me ? 0.8 : 0.5); }
         if (me) F.shake(2.5, 0.18);
         return true;
       }
-      if (cph === 33) { if (me && !e[3]) ctx.HUD.toast(ck.name + '結束', '#aab4c4'); if (p && !q) addWave(p.x, p.y, 30, 6, 0.3, PK[2], 1); return true; }
+      if (cph === 33) { if (me && !e[3]) ctx.HUD.toast(ck.name + '結束', '#aab4c4'); if (p && !q) { addWave(p.x, p.y, 30, 6, 0.3, PK[2], 1); r = v.hazeR || ck.radius; RS.add('pool', { x: p.x, y: p.y, r: r * 0.9, m: 'allure', dim: 2, al: 0.6, t: 2.4 }); RS.add('ring', { x: p.x, y: p.y, r: r * 0.95, th: 8, m: 'allure', dim: 2, al: 0.6, t: 2.2 }); } return true; }      // V0.31：香霧散掉的那一刻轉成殘留
       return true;
     }
     if (kd === 'pride' || kd === 'envy') {                // ['cs', id, 1, 目標, 格, uid, 目標 x, y（envy 再多一個：搶到幾個）]
@@ -742,11 +715,11 @@
       if (q) return true;
       if (kd === 'pride') {                               // 一道暗金的光指過去，王冠砸在他頭上
         if (beams.length < 6) beams.push({ fid: id, tid: e[3], x0: p ? p.x : x, y0: p ? p.y : y, x1: x, y1: y, age: 0, dur: 0.4 });
-        addWave(x, y, 16, 4, 0.25, GLD[3], 2);
+        addWave(x, y, 16, 4, 0.25, GLD[3], 2); streak(p, x, y, 5, 'gold', 0.36, 0.9);
         if (A) A.play('focus', x, y, undefined, me ? 0.9 : 0.6);
       } else {                                            // 影手伸過去抓住
         if (arms.length < 4) arms.push({ fid: id, tid: e[3], x0: p ? p.x : x, y0: p ? p.y : y, x1: x, y1: y, age: 0, dur: 0.6 });
-        addWave(x, y, 18, 5, 0.3, GRN[2], 2);
+        addWave(x, y, 18, 5, 0.3, GRN[2], 2); streak(p, x, y, 9, GRN[2], 0.5, 1.8);
         if (A) A.play('whiff', x, y, undefined, me ? 0.8 : 0.5);
       }
       return true;
@@ -758,6 +731,7 @@
       if (me) ctx.HUD.toast(ck.name, ck.color);
       if (q) return true;
       if (warns.length < 6) warns.push({ x: e[8], y: e[9], r: e[11] || ck.radius, age: 0, dur: (e[10] || ck.leapTime) + 0.03 });
+      RS.add('ring', { x: e[6], y: e[7] + 3, r: 16, th: 6, m: RED[2], at: 0.2, t: 0.9 });
       addWave(e[6], e[7] + 3, 4, 18, 0.22, RED[3], 2); F.dust(e[6], e[7] + 4, 8, 60); burst(e[6], e[7], 8, 70, 0.35, RED);
       if (A) A.play('leap', e[6], e[7], undefined, me ? 1 : 0.7);
       if (me) F.shake(3, 0.16); else if (ctx.near(e[8], e[9], (e[11] || ck.radius) + 60) && A) A.play('warn');
@@ -768,13 +742,12 @@
       var pw = clamp01((e[9] || 0) / Math.max(1, (ck.lowHp || 0.5) * 100)), R = Math.round(r * (0.95 + 0.35 * pw));      // 生命越低、多出來的傷害越多：龜裂越大、越震
       v.leap = null; v.landT = t; v.airH = 0;
       if (q) return true;
-      if (cracks.length >= 5) { give(cracks[0].img); cracks.shift(); }
-      cracks.push({ x: x, y: y + 3, R: R, img: bakeCrack(R), age: 0, dur: 4.5 });
+      RS.mark('crack', { x: x, y: y + 3, r: R, n: 9 + Math.round(3 * pw), th: 3 + pw, m: RED[2], t: 6 + 2 * pw }); RS.add('burst', { x: x, y: y + 3, r: r * 0.95, n: 15, m: RED[2], at: 0.28, t: 1.2 }); RS.add('pool', { x: x, y: y + 3, r: r * 0.55, m: 'dust', dim: 1, at: 0.34, t: 1.2 });      // V0.31：龜裂改成地面痕跡（先透著猩紅的光、慢慢冷卻成黑縫）
       addWave(x, y + 3, 5, r, 0.3, RED[3], 4); addWave(x, y + 3, 3, r * 0.7, 0.24, '#ffffff', 2); if (pw > 0.3) addWave(x, y + 3, 8, r * (1.1 + 0.3 * pw), 0.4, RED[2], 2);
       burst(x, y, 16 + Math.round(12 * pw), 150 + 60 * pw, 0.5, RED); F.dust(x, y + 5, 12, 90);
       for (i = 0; i < 8; i++) { a = i / 8 * 6.2832 + 0.3; sparks(x + Math.cos(a) * r * 0.5, y + 3 + Math.sin(a) * r * 0.4, a, 2, 120, 0.4, RED); }
       if (A) { A.play('slambig', x, y, undefined, 0.7 + 0.3 * pw); A.play('explode', x, y, undefined, 0.35 + 0.25 * pw); }
-      if (me) { F.shake(9 + 6 * pw, 0.36 + 0.2 * pw); F.hitstop(0.08 + 0.04 * pw); if (!e[3]) ctx.HUD.toast('沒砸到人', '#aab4c4'); }
+      if (me) { F.shake(9 + 6 * pw, 0.36 + 0.2 * pw); F.hitstop(F.STOP.big); if (!e[3]) ctx.HUD.toast('沒砸到人', '#aab4c4'); }
       else if (ctx.near(x, y, 130)) F.shake(6 + 4 * pw, 0.4); else if (ctx.near(x, y, 300)) F.shake(2.5 + 2 * pw, 0.3);
       return true;
     }
@@ -803,9 +776,11 @@
         if (!p || q) return;
         x = p.x; y = p.y;
         if (noble) {                                      // 變身：光柱、愛心和黑紫的羽毛一起爆開、一圈粉紅一圈金
+          RS.add('burst', { x: x, y: y + 2, r: 40, n: 15, m: 'allure', at: 0.5, t: 2.4 }); RS.add('pool', { x: x, y: y + 2, r: 24, m: 'allure', at: 0.55, t: 2.8 }); RS.mark('scorch', { x: x, y: y + 3, r: 14, m: 'allure', t: 6 });      // V0.31
           addPop('pillar', x, y, 0.9, 8); addWave(x, y, 4, 46, 0.45, PK[3], 4); addWave(x, y, 4, 30, 0.35, '#ffffff', 2); addWave(x, y, 8, 60, 0.6, GLD[3], 2);
           hearts(x, y - 6, 10, 110); feathers(x, y - 6, 16, 110); burst(x, y - 4, 14, 130, 0.6, VIO); glitter(x, y - 20, 10, 24, GLD);
         } else {                                          // 第三階段：猩紅與金的兩圈往裡收、再往外炸
+          RS.add('burst', { x: x, y: y + 2, r: 42, n: 17, m: RED[2], at: 0.45, t: 2.2 }); RS.add('ring', { x: x, y: y + 2, r: 34, th: 8, m: 'gold', at: 0.45, t: 2.2 });
           addPop('pillar', x, y, 0.6, 5); addWave(x, y, 44, 6, 0.3, RED[2], 3); addWave(x, y, 6, 50, 0.5, GLD[3], 3); addWave(x, y, 4, 34, 0.4, PK[3], 2);
           hearts(x, y - 6, 8, 120, 5, 'r'); burst(x, y - 4, 16, 140, 0.55, GLD); feathers(x, y - 6, 8, 90);
         }
@@ -883,7 +858,7 @@
         for (i = 0; i < kisses.length; i++) if (kisses[i].id === e[5] && kisses[i].o === id) { kisses.splice(i, 1); break; }
         if (q) return;
         if (e[2] === 2) { if (e[6]) ctx.V(e[6]).kissT = t; }      // 唇印印在他身上（愛心炸開在 hit 事件）
-        else { addWave(e[3], e[4] - 5, 2, 9, 0.2, PK[3], 1); hearts(e[3], e[4] - 5, 3, 30, 3); }
+        else { RS.add('pool', { x: e[3], y: e[4], r: 9, m: 'allure', at: 0.16, t: 0.5 }); addWave(e[3], e[4] - 5, 2, 9, 0.2, PK[3], 1); hearts(e[3], e[4] - 5, 3, 30, 3); }
         return;
       }
       case 'pit': {                                       // ['pit', 主人, 0, x, y, 深淵的編號]：合起來
@@ -899,8 +874,7 @@
   function reset() {
     var i;
     pN = 0; arcs.length = waves.length = beams.length = arms.length = kisses.length = warns.length = pops.length = streams.length = 0;
-    for (i = 0; i < cracks.length; i++) give(cracks[i].img);
-    cracks.length = 0; edgeK = 0;
+    edgeK = 0;
   }
   // 出錯只記一次、畫布狀態還回去（draws = 這個函式會動到畫布）
   function guard(name, fn, draws, fallback) {
@@ -924,8 +898,8 @@
     reset: reset,
     debug: {
       calls: calls, glyph: glyph, pitOf: pitOf, hazeOf: hazeOf,
-      get parts() { return pN; }, get pops() { return pops.length; }, get cracks() { return cracks.length; }, get kisses() { return kisses.length; },
-      get waves() { return waves.length; }, get edge() { return edgeK; }, get streams() { return streams.length; }, get pool() { return pool.length; }
+      get parts() { return pN; }, get pops() { return pops.length; }, get kisses() { return kisses.length; },
+      get waves() { return waves.length; }, get edge() { return edgeK; }, get streams() { return streams.length; }
     }
   };
 })();

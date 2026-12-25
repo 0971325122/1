@@ -12,7 +12,7 @@ const CH = require('../shared/characters.js');
 
 const SAMPLE = {
   arc: { r: 40, a: 0.4, half: 0.9, th: 5 }, claw: { r: 24, a: 0, half: 0.9, th: 3, gap: 4 }, thrust: { r: 46, a: 1, th: 6 }, ring: { r: 30, th: 6 }, pool: { r: 20 }, cone: { r: 30, a: 0, half: 0.6 },
-  fan: { r: 34, a: 0, half: 0.8 }, burst: { r: 40, n: 13 }, scorch: { r: 14 }, crack: { r: 30, n: 7, th: 2.5 }, gash: { r: 46, a: 0, th: 5, thorn: 1 }
+  fan: { r: 34, a: 0, half: 0.8 }, burst: { r: 40, n: 13 }, scorch: { r: 14 }, crack: { r: 30, n: 7, th: 2.5 }, gash: { r: 46, a: 0, th: 5, thorn: 1 }, runes: { r: 40 }
 };
 const lum = (c) => parseInt(c.substr(1, 2), 16) * 0.3 + parseInt(c.substr(3, 2), 16) * 0.59 + parseInt(c.substr(5, 2), 16) * 0.11;
 // 算一格：有幾個像素、平均是六階裡的第幾階、佔到哪裡
@@ -33,8 +33,20 @@ function shot(shape, mat, seed, mark, hold, fade, cool, dim) {
     for (const k in R.MATS) { const r = R.MATS[k].ramp; assert(r.length === 6, k); for (let i = 1; i < 6; i++) assert(lum(r[i]) < lum(r[i - 1]), k + ' 第 ' + i + ' 階沒有比較暗'); }
     return want.length + ' 個角色';
   });
+  await test('V0.31：每一個能上場的角色都有自己的材質（劇本的演員除外）；巫女的荒魂換成火星', () => {
+    let n = 0;
+    for (const c of CH.list) { if (c.retired || /^st_/.test(c.id)) continue; const m = R.of(c); assert(m, c.id + ' 沒有材質'); for (const k of ['main', 'soft', 'mark']) assert(R.MATS[m[k]], c.id + ' 的 ' + k); n++; }
+    assert(R.of({ id: 'miko' }, 0).main === 'paper' && R.of({ id: 'miko' }, 1).main === 'ember', '巫女的兩組沒有分開');
+    return n + ' 個角色';
+  });
+  await test('V0.31：符文字（巫妖）和小紙片（巫女）一個字一起飄走，不會散成一點一點；兩種長得不一樣', () => {
+    const o = R.norm({ x: 0, y: 0, r: 40 }, 'runes'), P = R.pixels('runes', o, 'rune', 1, false), Q = R.pixels('runes', o, 'paper', 1, false), go = new Map();
+    for (let i = 0; i < P.length; i += 7) { const k = P[i + 4] + ',' + P[i + 5]; go.set(k, (go.get(k) || 0) + 1); }
+    assert(go.size >= 4 && [...go.values()].every((x) => x >= 6), '有字被拆開了'); assert(P.length !== Q.length, '紙片和符文一樣');
+    return go.size + ' 個字';
+  });
   await test('沒有列在表裡的角色：照那一招自己的顏色，不會借到別人的材質', () => {
-    assert(R.of({ id: 'wolf' }) === null, '狼之時刻不該有材質');
+    assert(R.of({ id: 'nobody' }) === null, '沒有列的角色不該有材質');
     const m = R.byColor('#40c080'), c = R.MATS[m].ramp[1]; assert(parseInt(c.substr(3, 2), 16) > parseInt(c.substr(1, 2), 16), '綠色的招式殘留不是綠的：' + c);
     assert(R.byColor(undefined) === 'dust', '沒有顏色要用塵土');
   });
@@ -59,6 +71,14 @@ function shot(shape, mat, seed, mark, hold, fade, cool, dim) {
   });
   await test('會傷人的區域留下的（dim）一開始就比較暗，不會看起來像還在傷人', () => {
     for (const s of ['pool', 'burst', 'fan']) { const a = shot(s, 'blood', 1, false, 0, 0, -1), d = shot(s, 'blood', 1, false, 0, 0, -1, 1); assert(d.tone >= a.tone + 0.3, s + '：' + a.tone.toFixed(2) + ' → ' + d.tone.toFixed(2)); }
+  });
+  group('聲音');
+  await test('V0.31：音效沒有同名的（同名的後面那個會把前面的蓋掉，V0.30 的命中聲就這樣不見了）；命中聲和尾音都在', () => {
+    const all = require('fs').readFileSync(require('path').join(__dirname, '../public/js/audio.js'), 'utf8'), src = all.slice(all.indexOf('  var S = {')), known = ['step', 'mawbite', 'bell', 'tread'], seen = {}, dup = [];
+    for (const m of src.matchAll(/^    (\w+): function/gm)) { if (seen[m[1]] && known.indexOf(m[1]) < 0) dup.push(m[1]);      // known = V0.30 以前就撞名的，還沒處理
+      seen[m[1]] = 1; }
+    assert(dup.length === 0, '同名：' + dup.join('、')); assert(seen.hitsnap && seen.hittail && seen.snap && seen.thud, '少了音效');
+    return Object.keys(seen).length + ' 種';
   });
   group('影格與效能');
   await test('整條影格（背景執行緒算的那一份）和一格一格算的一樣，每一格都在自己的格子裡', () => {

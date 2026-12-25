@@ -17,6 +17,7 @@
   var PA = window.PA, CFG = PA.CFG, ACT = PA.ACT, W = PA.WEAPONS, C = PA.CHARACTERS, YF = PA.Yulefiend, A = PA.YuleArt, LB = C.lure, View = PA.View || { w: CFG.VIEW_W, h: CFG.VIEW_H };
   function FX() { return PA.FX; }
   function Audio() { return PA.Audio; }
+  var RS = PA.Residue;                                  // 停留與殘留（V0.31）：材質 'soot' 煤灰與黑雪。放禮物、放陷阱都不留（兩種要看不出差別）
   function Net() { return PA.Net; }
   var TAU = Math.PI * 2, RED = A.RED, GREEN = A.GREEN, COAL = A.COAL, GOLD = A.GOLD, SNOW = A.SNOW, BONE = A.BONE;
   var KINDS = { chimney: 1, maw: 1, yulenight: 1, flue: 1 }, KIND_COL = { chimney: '#d07a52', maw: '#ff6b70', yulenight: '#57a273', flue: '#aaa6b4' };
@@ -268,15 +269,16 @@
   // ---------------------------------------------------------------- 樺樹枝
   function swing(e, v, r) {
     var fin = (v.swingStep || 0) % 3 === 2;
+    RS.add('claw', { x: e.x, y: e.y - 2, r: r, a: e.aim, half: fin ? 1.2 : 0.95, th: 2, gap: 6, m: 'soot', at: fin ? 0.18 : 0.15, t: fin ? 0.5 : 0.4 });
     shot('lash', e.x, e.y - 2, fin ? 0.24 : 0.2, { q: q24(e.aim), side: (v.swingStep & 1) ? -1 : 1, fin: fin, r: Math.round(r) });
   }
   function onHit(kind, x, y, dir, dmg, fin, mine, toMe) {
     var S = Audio(), F = FX();
-    if (kind === 'birch') { spray(x, y, fin ? 9 : 5, 90, ['#8a6a4c', '#c9bd9c', '#5e3b28', RED[3]], dir, 0.8); if (S) S.play('birchhit', x, y, fin ? 1 : 0, mine ? 0.9 : 0.5); if (fin && mine) { F.shake(3, 0.16); F.hitstop(0.03); } return; }
-    if (kind === 'claw') { spray(x, y, 10, 110, [RED[3], RED[2], COAL[1]], dir, 0.9); if (S) S.play('clawgrab', x, y, undefined, mine || toMe ? 1 : 0.6); if (toMe) F.shake(5, 0.26); return; }
-    if (kind === 'bite') { spray(x, y, 9, 90, A.MEAT); if (S) S.play('mawbite', x, y, undefined, mine || toMe ? 1 : 0.6); if (toMe) F.shake(4, 0.18); return; }
-    if (kind === 'coal') { spray(x, y, 7, 80, ['#ff7a3c', COAL[2], GOLD[2]], dir, 1.4); if (toMe && S) S.play('hit', x, y, dmg, 0.5); return; }
-    spray(x, y, 10, 130, [RED[3], GREEN[3], GOLD[2], SNOW[2]], dir, 1); if (toMe) F.shake(6, 0.3);                 // 整人玩具
+    if (kind === 'birch') { spray(x, y, fin ? 9 : 5, 90, ['#8a6a4c', '#c9bd9c', '#5e3b28', RED[3]], dir, 0.8); if (S) S.play('birchhit', x, y, fin ? 1 : 0, mine ? 0.9 : 0.5); if (fin && mine) F.shake(3, 0.16); return; }
+    if (kind === 'claw') { spray(x, y, 10, 110, [RED[3], RED[2], COAL[1]], dir, 0.9); if (S) S.play('clawgrab', x, y, undefined, mine || toMe ? 1 : 0.6); F.strike(1, x, y, dir, mine, { onMe: toMe, col: RED[3] }); RS.add('cone', { x: x, y: y, r: 26, a: dir, half: 0.6, m: 'soot', at: 0.14, t: 0.9 }); if (toMe) F.shake(5, 0.26); return; }
+    if (kind === 'bite') { spray(x, y, 9, 90, A.MEAT); if (S) S.play('mawbite', x, y, undefined, mine || toMe ? 1 : 0.6); F.strike(1, x, y, dir, mine, { onMe: toMe, col: RED[3] }); RS.add('burst', { x: x, y: y, r: 20, n: 9, m: 'blood', at: 0.14, t: 0.9 }); if (toMe) F.shake(4, 0.18); return; }
+    if (kind === 'coal') { spray(x, y, 7, 80, ['#ff7a3c', COAL[2], GOLD[2]], dir, 1.4); if (dmg > 10) { F.strike(1, x, y, dir, mine, { onMe: toMe, col: '#ff7a3c' }); RS.add('pool', { x: x, y: y, r: 13, m: 'ember', at: 0.2, t: 1 }); } if (toMe && S) S.play('hit', x, y, dmg, 0.5); return; }
+    spray(x, y, 10, 130, [RED[3], GREEN[3], GOLD[2], SNOW[2]], dir, 1); F.strike(3, x, y, dir, mine, { onMe: toMe, col: GOLD[2] }); RS.add('cone', { x: x, y: y, r: 32, a: dir, half: 0.7, m: 'soot', at: 0.14, t: 1 }); if (toMe) F.shake(6, 0.3);                 // 整人玩具
   }
 
   // ---------------------------------------------------------------- 事件。ctx = { me, quiet, V, entOf, nameOf, charOfId, HUD }
@@ -308,12 +310,12 @@
         id = e[1]; i = e[2] - 1; g = C.gifts[i]; x = e[3]; y = e[4]; if (!g) return;
         if (!q) {
           pops.push({ i: i, bad: !!g.bad, x: x, y: y, id: id, t: 0, dur: 1.1 }); if (pops.length > 8) pops.shift();
-          spray(x, y - 4, 14, 110, [RED[3], RED[2], GREEN[3], SNOW[1]]);
+          spray(x, y - 4, 14, 110, [RED[3], RED[2], GREEN[3], SNOW[1]]); RS.add('burst', { x: x, y: y + 2, r: 20, n: 11, m: g.bad ? 'soot' : 'paper', at: 0.24, t: 1 });
           if (S) S.play(g.bad ? 'giftbad' : 'giftgood', x, y, undefined, id === me ? 1 : 0.7);
           if (g.id === 'cocoa') { for (var c = 0; c < 8; c++) bit(x + rnd(-8, 8), y + rnd(-6, 8), rnd(-5, 5), rnd(-34, -16), rnd(0.5, 0.8), c & 1 ? '#8fe0a8' : SNOW[2], 2, 0); }
           else if (g.id === 'coal') { spray(x, y, 14, 120, ['#ff7a3c', GOLD[2], COAL[1], COAL[2]]); if (S) S.play('explode', x, y, undefined, 0.3); }
           else if (g.id === 'lights') { if (S) S.play('zapwrap', x, y, undefined, id === me ? 1 : 0.7); }
-          else if (g.id === 'prank') { shot('blast', x, y, 0.5, { r: radius(ctx, 'prank') }); shot('jack', x, y - 2, 0.9, {}); if (S) { S.play('jack', x, y); S.play('explode', x, y, undefined, 0.8); } if (id === me) F.shake(7, 0.34); else if (seen(x, y)) F.shake(3, 0.24); }
+          else if (g.id === 'prank') { var br = radius(ctx, 'prank'); RS.mark('scorch', { x: x, y: y, r: br * 0.35, m: 'soot', t: 7 }); RS.mark('crack', { x: x, y: y, r: br * 0.45, n: 7, m: 'ember', t: 6 }); RS.add('pool', { x: x, y: y, r: br * 0.6, m: 'soot', at: 0.4, t: 1.2 }); RS.add('burst', { x: x, y: y, r: br * 0.95, n: 14, m: 'soot', at: 0.4, t: 1.1 }); shot('blast', x, y, 0.5, { r: br }); shot('jack', x, y - 2, 0.9, {}); if (S) { S.play('jack', x, y); S.play('explode', x, y, undefined, 0.8); } if (id === me) F.shake(7, 0.34); else if (seen(x, y)) F.shake(3, 0.24); }
         }
         if (id === me) H.toast((g.bad ? '壞孩子禮物：' : '好孩子禮物：') + g.name + '　' + noteOf(ctx, g), g.bad ? '#ff8a8a' : '#a8e6b8');
         return;
@@ -321,30 +323,31 @@
       case 'ybx': setCast(ctx.V(e[1]), 'put', t); if (!q) { spray(e[2], e[3] + 4, 5, 40, ['#5a5e70', '#7d8496']); if (S) S.play('boxput', e[2], e[3], undefined, e[1] === me ? 0.8 : 0.5); } return;
       case 'ych':
         setCast(ctx.V(e[1]), 'put', t); born[e[2]] = t;
-        if (!q) { spray(e[3], e[4] + 18, 12, 80, [COAL[3], '#7d8496', A.BRICK[2]]); if (S) S.play('stackup', e[3], e[4], undefined, e[1] === me ? 0.9 : 0.6); if (e[1] === me) F.shake(2, 0.2); }
+        if (!q) { RS.add('pool', { x: e[3], y: e[4] + 12, r: 18, m: 'soot', at: 0.25, t: 1 }); spray(e[3], e[4] + 18, 12, 80, [COAL[3], '#7d8496', A.BRICK[2]]); if (S) S.play('stackup', e[3], e[4], undefined, e[1] === me ? 0.9 : 0.6); if (e[1] === me) F.shake(2, 0.2); }
         return;
-      case 'ycx': delete born[e[1]]; if (!q) { shot('ruin', e[2], e[3] + 4, 0.5, {}); if (S) S.play('stackdown', e[2], e[3], undefined, e[4] === 1 ? 0.9 : 0.5); } return;
+      case 'ycx': delete born[e[1]]; if (!q) { RS.add('pool', { x: e[2], y: e[3] + 6, r: 20, m: 'soot', at: 0.4, t: 1.2 }); RS.mark('scorch', { x: e[2], y: e[3] + 8, r: 13, m: 'soot', t: 6 }); shot('ruin', e[2], e[3] + 4, 0.5, {}); if (S) S.play('stackdown', e[2], e[3], undefined, e[4] === 1 ? 0.9 : 0.5); } return;
       case 'yp': hurtAt[e[2]] = t; if (!q) { if (e[1] === 1) { spray(e[3], e[4], 6, 80, [A.BRICK[2], A.BRICK[3], '#c9bd9c']); if (S) S.play('brickhit', e[3], e[4], undefined, 0.7); } else { spray(e[3], e[4], 6, 80, [RED[3], BONE[2], GREEN[3]]); if (S) S.play('melee', e[3], e[4], 0, 0.6); } } return;
       case 'ymw':
         id = e[2]; x = e[3]; y = e[4]; p = ctx.nameOf(id);
         if (e[1] === 1) { born['m' + e[5]] = t; if (id === me) H.toast('被禮物盒吞進去了！等隊友把盒子打開', '#ff6b70'); else if (trapMine(e[5])) H.toast('驚喜禮物吞下了 ' + p, KIND_COL.maw); if (!q) { spray(x, y, 16, 120, [RED[3], GREEN[3], SNOW[2]]); if (S) S.play('mawopen', x, y, undefined, id === me ? 1 : 0.85); if (id === me) F.shake(8, 0.4); } return; }
         if (e[1] === 2) return;                            // 咬下去的血和聲音在 hit 事件
         delete born['m' + e[5]]; delete hurtAt[e[5]];
-        if (!q) { shot('spit', x, y, 0.55, {}); spray(x, y, 14, 130, A.MEAT); spray(x, y, 10, 120, [RED[3], GREEN[3]]); if (S) S.play('mawspit', x, y, undefined, id === me ? 1 : 0.8); if (e[1] === 5) spray(x, y, 14, 150, BONE); }
+        if (!q) { RS.add('burst', { x: x, y: y, r: 26, n: 12, m: 'blood', at: 0.4, t: 1.1 }); RS.add('pool', { x: x, y: y, r: 16, m: 'soot', at: 0.45, t: 1.2 }); shot('spit', x, y, 0.55, {}); spray(x, y, 14, 130, A.MEAT); spray(x, y, 10, 120, [RED[3], GREEN[3]]); if (S) S.play('mawspit', x, y, undefined, id === me ? 1 : 0.8); if (e[1] === 5) spray(x, y, 14, 150, BONE); }
         if (id === me && e[1] === 4) H.toast('被救出來了', '#a8e6b8');
         return;
       case 'yfr': if (!q) { shot('smoke', e[1], e[2], 0.45, {}); if (S) S.play('fluehum', e[1], e[2], undefined, 0.7); } return;
       case 'yfl':
         id = e[1]; v = ctx.V(id); x = e[3]; y = e[4];
-        if (e[2] === 1) { v.ynFlue = t; if (!q && S) S.play('fluein', x, y, undefined, id === me ? 0.9 : 0.7); return; }
+        if (e[2] === 1) { v.ynFlue = t; if (!q) RS.add('pool', { x: x, y: y, r: 16, m: 'soot', at: 0.35, t: 1.1 }); if (!q && S) S.play('fluein', x, y, undefined, id === me ? 0.9 : 0.7); return; }
         setCast(v, 'out', t);
-        if (!q) { shot('soot', x, y, 0.5, { r: auxRadius(ctx.charOfId(id)) }); spray(x, y, 16, 140, [COAL[1], COAL[2], COAL[3], '#ff7a3c']); if (S) S.play('flueout', x, y, undefined, id === me ? 1 : 0.85); if (id === me) F.shake(5, 0.26); else if (seen(x, y)) F.shake(2.5, 0.2); }
+        if (!q) { var sr = auxRadius(ctx.charOfId(id)); RS.add('burst', { x: x, y: y, r: sr * 0.95, n: 15, m: 'soot', at: 0.4, t: 1.2 }); RS.add('pool', { x: x, y: y, r: sr * 0.6, m: 'soot', at: 0.44, t: 1.2 }); RS.mark('scorch', { x: x, y: y + 3, r: 14, m: 'soot', t: 7 }); shot('soot', x, y, 0.5, { r: sr }); spray(x, y, 16, 140, [COAL[1], COAL[2], COAL[3], '#ff7a3c']); if (S) S.play('flueout', x, y, undefined, id === me ? 1 : 0.85); if (id === me) F.shake(5, 0.26); else if (seen(x, y)) F.shake(2.5, 0.2); }
         return;
       case 'yfn': H.toast(NOFLUE[e[2]] || NOFLUE[3], '#aab4c4'); if (S) S.play('dry'); return;
       case 'ynt':
         id = e[2]; x = e[3]; y = e[4];
         if (e[1] === 1) {
-          setCast(ctx.V(id), 'night', t); if (S) S.play('nightfall', x, y, undefined, 0.9, 4000);
+          setCast(ctx.V(id), 'night', t); if (!q && ctx.entOf(id)) { RS.add('burst', { x: x, y: y, r: 56, n: 19, m: 'soot', dim: 1, at: 0.4, t: 2.6 }); RS.add('pool', { x: x, y: y, r: 34, m: 'soot', at: 0.45, t: 3 }); RS.mark('scorch', { x: x, y: y + 3, r: 18, m: 'soot', t: 8 }); }
+          if (S) S.play('nightfall', x, y, undefined, 0.9, 4000);
           var K = C.skillOfKind(ctx.charOfId(id), 'yulenight');
           if (H.banner && K) H.banner(K.name, K.en || '', ctx.charOfId(id), true, id === me);
           F.shake(id === me ? 5 : 3, 0.4);
@@ -352,7 +355,7 @@
         return;
       case 'ycl':                                          // 長爪：從煙囪伸到每一個被抓的人
         if (q) return;
-        for (i = 0; i + 1 < e[3].length; i += 2) { var dx = e[3][i] - e[1], dy = e[3][i + 1] - e[2]; shot('claw', e[1], e[2], 0.62, { q: q24(Math.atan2(dy, dx)), len: Math.max(16, Math.min(80, Math.round(Math.hypot(dx, dy) / 8) * 8)) }); }
+        for (i = 0; i + 1 < e[3].length; i += 2) { var dx = e[3][i] - e[1], dy = e[3][i + 1] - e[2]; RS.add('claw', { x: e[1], y: e[2], r: Math.max(20, Math.hypot(dx, dy)), a: Math.atan2(dy, dx), half: 0.5, th: 3, gap: 6, m: 'soot', at: 0.5, t: 1 }); shot('claw', e[1], e[2], 0.62, { q: q24(Math.atan2(dy, dx)), len: Math.max(16, Math.min(80, Math.round(Math.hypot(dx, dy) / 8) * 8)) }); }
         if (S) S.play('clawreach', e[1], e[2]);
         return;
     }
@@ -434,7 +437,7 @@
   function ashImg(ch, dir, p, f) {
     var n = ch.cell;
     return img('as' + dir + ',' + f, function () {
-      var P = A.Pix(n, n), src = ch.sheet.getContext('2d').getImageData(p * n, dir * n, n, n).data, x, y, i, v, th = (f + 1) / 9;
+      var P = A.Pix(n, n), src = PA.Sprites.cellPixels(ch.sheet, p * n, dir * n, n), x, y, i, v, th = (f + 1) / 9;
       for (y = 0; y < n; y++) for (x = 0; x < n; x++) {
         i = (y * n + x) * 4; if (!src[i + 3]) continue;
         v = hash(x >> 1, (y >> 1) + 60) * 0.5 + hash(x >> 3, (y >> 3) + 90) * 0.5; if (v < th * 1.05 - 0.28) continue;

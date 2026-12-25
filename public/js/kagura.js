@@ -119,7 +119,7 @@
     l.sort(function (p, q) { return p[1] - q[1]; });
     return (o.spots = l);
   }
-  var fireOf = {}, worldOf = {};
+  var fireOf = {}, worldOf = {}, RS = PA.Residue;      // 停留與殘留（V0.31）：和魂 'paper' 紙屑、荒魂 'ember' 火星
   function drawGround(g, cam, now) {
     var N = Net(), l, i, k, o, s, f, r;
     if (!N.joined) return;
@@ -134,7 +134,7 @@
     for (i = 0; i < shots.length; i++) if (shots[i].k === 'dent') { o = shots[i]; if (o.dur - o.t > 0.5 || (Math.floor(o.t * 12) & 1)) mid(g, pressImg(o, o.r, A.PRESS), o.x, o.y); }
     for (i = 0, l = N.kf || []; i < l.length; i++) {       // 地上的火：[編號, x, y, 角度, 距離, 角度範圍, 還剩幾秒, 自己人的]
       o = fireOf[l[i][0]] || (fireOf[l[i][0]] = { id: l[i][0], x: l[i][1], y: l[i][2], ang: l[i][3], range: l[i][4], arc: l[i][5], t0: now });
-      o.left = l[i][6]; o.seen = now; if (!seen(o.x, o.y, o.range)) continue;
+      o.left = l[i][6]; o.seen = now; RS.zone('kf' + o.id, now + o.left, now, [['fan', { x: o.x, y: o.y, r: o.range * 0.94, a: o.ang, half: o.arc * Math.PI / 360 * 0.94, m: 'ember', dim: 2.3, al: 0.6, t: 1.2 }]]); if (!seen(o.x, o.y, o.range)) continue;
       k = q24(o.ang); mid(g, big(o, 'bn' + k + ',' + o.range + ',' + o.arc, function () { return A.burnt(k, o.range, o.arc); }), o.x, o.y);
       s = flameSpots(o); f = Math.floor(now * 11);
       for (r = 0; r < s.length; r++) { var age = now - o.t0 - r * 0.012, v = s[r][2]; if (age < 0) continue; if (age < 0.09 || o.left < 0.35 + (r % 4) * 0.12) v = 2; if (o.left < (r % 5) * 0.07) continue; g.drawImage(flameImg(v, (f + s[r][3]) % A.FIRE), s[r][0] - 8, s[r][1] - 20); }
@@ -277,6 +277,7 @@
   function evilOf(e, cdef) { return C.setOfBits(cdef, e.ps || 0) === 1; }
   function swing(e, v, r, cdef) {
     var evil = evilOf(e, cdef), st = (v.swingStep || 0) % 3;
+    RS.add('arc', { x: e.x, y: e.y, r: r + 4, a: e.aim, half: (W[v.swingW] ? W[v.swingW].arc : 110) * Math.PI / 360, th: st === 2 ? 6.5 : 4.5, m: evil ? 'ember' : 'paper', at: 0.18, t: st === 2 ? 0.5 : 0.4 });
     shot('whip', e.x, e.y, 0.24, { q: q24(e.aim), sd: st & 1 ? -1 : 1, fin: st === 2, r: Math.round(r + 5), evil: evil });
     if (evil) spray(e.x + Math.cos(e.aim) * r * 0.7, e.y + Math.sin(e.aim) * r * 0.7, 4, 60, [HELL[4], HELL[5]], e.aim, 0.9, -30);
   }
@@ -285,13 +286,13 @@
   function bullet(g, b) { var q = ((Math.round(b.ang / TAU * 16) % 16) + 16) % 16, f = Math.floor((b.dist || 0) / 14) & 3, ev = b.evil ? 1 : 0; mid(g, img('sd' + q + f + (ev ? 'e' : ''), A.shide.bind(null, q, f, ev)), b.x, b.y); }
   function onHit(kind, x, y, dir, dmg, fin, mine, toMe) {
     var S = Audio(), F = FX();
-    if (kind === 'gohei' || kind === 'shide') { spray(x, y, fin ? 8 : 5, 90, [WHITE[3], RED[3], GOLD[2]], dir, 0.9); if (S) S.play('goheihit', x, y, fin ? 1 : 0, mine ? 0.9 : 0.5); if (fin && mine) F.shake(2.4, 0.14); return; }
-    if (kind === 'muga') { spray(x, y, 9, 170, ['#ffffff', '#ffffff', RED[3]], dir, 0.55, 0); if (mine) { FX().hitstop(0.04); FX().shake(2.6, 0.12); } if (S) S.play('mugahit', x, y, undefined, mine ? 0.7 : 0.45); return; }
-    if (kind === 'homura') { spray(x, y, 9, 120, [HELL[5], HELL[6], HELL[4], HELL[1]], dir, 0.9, -40); if (S && dmg > 10) S.play('flamehit', x, y, undefined, mine || toMe ? 1 : 0.6); if (toMe && dmg > 10) F.shake(4, 0.2); return; }
+    if (kind === 'gohei' || kind === 'shide') { spray(x, y, fin ? 8 : 5, 90, [WHITE[3], RED[3], GOLD[2]], dir, 0.9); if (S) S.play('goheihit', x, y, fin ? 1 : 0, mine ? 0.9 : 0.5); if (kind === 'shide') { F.strike(0, x, y, dir, mine, { onMe: toMe, every: 0.15 }); RS.add('cone', { x: x, y: y, r: 18, a: dir, half: 0.5, m: 'paper', at: 0.06, t: 0.4 }); } if (fin && mine) F.shake(2.4, 0.14); return; }
+    if (kind === 'muga') { spray(x, y, 9, 170, ['#ffffff', '#ffffff', RED[3]], dir, 0.55, 0); F.strike(1, x, y, dir, mine, { onMe: toMe, col: '#ffffff' }); RS.add('thrust', { x: x - Math.cos(dir) * 10, y: y - Math.sin(dir) * 10, r: 40, a: dir, th: 6, m: 'white', at: 0.1, t: 0.5 }); if (mine) F.shake(2.6, 0.12); if (S) S.play('mugahit', x, y, undefined, mine ? 0.7 : 0.45); return; }
+    if (kind === 'homura') { spray(x, y, 9, 120, [HELL[5], HELL[6], HELL[4], HELL[1]], dir, 0.9, -40); if (S && dmg > 10) S.play('flamehit', x, y, undefined, mine || toMe ? 1 : 0.6); if (dmg > 10) { F.strike(1, x, y, dir, mine, { onMe: toMe, col: HELL[5] }); RS.add('cone', { x: x, y: y, r: 30, a: dir, half: 0.6, m: 'ember', at: 0.14, t: 1 }); } if (toMe && dmg > 10) F.shake(4, 0.2); return; }
     if (kind === 'fire') { spray(x, y, 3, 50, [HELL[4], HELL[5]], undefined, 0, -40); return; }
-    if (kind === 'harae') { spray(x, y, 10, 100, [WHITE[3], GOLD[2], RED[3]], dir, 1.3); return; }
-    if (kind === 'kekkai') { if (S && toMe) S.play('hit', x, y, dmg, 0.5); return; }
-    spray(x, y, 12, 130, [HELL[4], '#ffffff', HELL[1]], dir, 1.2); if (toMe) F.shake(7, 0.34);
+    if (kind === 'harae') { spray(x, y, 10, 100, [WHITE[3], GOLD[2], RED[3]], dir, 1.3); F.strike(1, x, y, dir, mine, { onMe: toMe, col: GOLD[2] }); RS.add('runes', { x: x, y: y, r: 18, m: 'paper', at: 0.2, t: 1.1 }); return; }
+    if (kind === 'kekkai') { F.strike(0, x, y, dir, mine, { onMe: toMe, col: RED[3] }); if (S && toMe) S.play('hit', x, y, dmg, 0.5); return; }
+    spray(x, y, 12, 130, [HELL[4], '#ffffff', HELL[1]], dir, 1.2); F.strike(dmg >= 50 ? 4 : 3, x, y, dir, mine, { onMe: toMe, col: dmg >= 50 ? '#ffffff' : HELL[5] }); RS.add('burst', { x: x, y: y, r: 26, n: 11, m: dmg >= 50 ? 'white' : 'ember', at: 0.24, t: 1.4 }); if (toMe) F.shake(7, 0.34);
   }
 
   // ---------------------------------------------------------------- 事件。ctx = { me, quiet, V, entOf, posOf, nameOf, charOfId, HUD }
@@ -300,7 +301,7 @@
     var id = e[1], me = id === ctx.me, v = ctx.V(id), S = Audio(), H = ctx.HUD, q = ctx.quiet, p = ctx.entOf(id), ans = e[3] === 1;
     if (ph === 5) { v.mkHarae = t; if (!q && p && S) S.play('norito', p.x, p.y, undefined, me ? 1 : 0.8); if (me) H.toast(ck.name + '　詠唱中（右鍵取消）', ck.color); return true; }
     if (ph === 4) { v.mkHarae = 0; if (me) H.toast('詠唱被中斷了', '#aab4c4'); return true; }
-    if (ph === 2) { if (ck.kind === 'muga' && !q && p && S) S.play('mugaend', p.x, p.y, undefined, me ? 0.8 : 0.5); if (me && e[3] === 1) H.toast(ck.name + '被中斷了', '#aab4c4'); v.mkAns = false; return true; }
+    if (ph === 2) { if (!q && p && (ck.kind === 'muga' || ck.kind === 'kagura')) { if (ck.kind === 'muga') RS.add('ring', { x: p.x, y: p.y + 2, r: 20, th: 6, m: 'white', dim: 0.8, at: 0.1, t: 1.2 }); else RS.add('runes', { x: p.x, y: p.y + 2, r: 34, m: 'paper', at: 0.1, t: 1.2 }); } if (ck.kind === 'muga' && !q && p && S) S.play('mugaend', p.x, p.y, undefined, me ? 0.8 : 0.5); if (me && e[3] === 1) H.toast(ck.name + '被中斷了', '#aab4c4'); v.mkAns = false; return true; }
     if (ph !== 1) return true;
     v.mkAns = ans;
     if (me) H.toast(ck.name + (ans ? '　神明回應！' : ''), ans ? GOLD[2] : ck.color);
@@ -308,7 +309,7 @@
     if (ck.kind === 'kagura') { v.mkDance = t; if (!q && p && S) S.play('kagurain', p.x, p.y, undefined, me ? 0.9 : 0.6); }
     else if (ck.kind === 'kekkai') { setCast(v, 'cast', t); v.mkFrom = p ? { x: p.x, y: p.y, t: t } : null; froms.push({ x: p ? p.x : e[6], y: p ? p.y : e[7], tx: e[6], ty: e[7], t: t }); if (froms.length > 6) froms.shift(); if (!q && S && p) S.play('ofuda', p.x, p.y, undefined, me ? 0.9 : 0.7); }
     else if (ck.kind === 'homura') { setCast(v, 'homura', t); if (!q && p && S) S.play('homurain', p.x, p.y, undefined, me ? 0.8 : 0.6); }
-    else if (ck.kind === 'muga') { if (!q && p) { spray(p.x, p.y, 18, 170, ['#ffffff', '#ffffff', RED[3], HELL[1]], undefined, 0, 0); if (S) S.play('mugain', p.x, p.y, undefined, me ? 1 : 0.7); } if (H.banner && (me || p)) H.banner(ck.name, ck.en || '', ctx.charOfId(id), false, me); }
+    else if (ck.kind === 'muga') { if (!q && p) { RS.add('burst', { x: p.x, y: p.y, r: 30, n: 13, m: 'white', at: 0.3, t: 1.1 }); spray(p.x, p.y, 18, 170, ['#ffffff', '#ffffff', RED[3], HELL[1]], undefined, 0, 0); if (S) S.play('mugain', p.x, p.y, undefined, me ? 1 : 0.7); } if (H.banner && (me || p)) H.banner(ck.name, ck.en || '', ctx.charOfId(id), false, me); }
     else if (ck.kind === 'sanzen') { v.mkWorldT = t; if (H.banner && (me || p)) H.banner(ck.name, ck.en || '', ctx.charOfId(id), true, me); }
     return true;
   }
@@ -322,14 +323,15 @@
       case 'mwd':
         x = e[2]; y = e[3];
         if (id === 1) { if (!q) { if (S) S.play('wardup', x, y, undefined, 0.9); if (seen(x, y, e[4])) F.shake(1.6, 0.16); } return; }
-        if (id === 2 || id === 3) { delete born[e[5]]; if (!q) { shot('break', x, y, id === 3 ? 0.5 : 0.34, { r: e[4] }); if (S) S.play(id === 3 ? 'wardbreak' : 'warddown', x, y, undefined, id === 3 ? 1 : 0.6); if (id === 3 && seen(x, y, e[4])) F.shake(3, 0.2); } return; }
+        if (id === 2 || id === 3) { delete born[e[5]]; if (!q) { RS.add('ring', { x: x, y: y, r: e[4] * 0.97, th: 6, m: 'paper', dim: 1.2, at: id === 3 ? 0.4 : 0.28, t: 1.2 }); RS.add('runes', { x: x, y: y, r: e[4] * 0.95, m: 'paper', dim: 0.5, at: 0.3, t: 1.2 }); shot('break', x, y, id === 3 ? 0.5 : 0.34, { r: e[4] }); if (S) S.play(id === 3 ? 'wardbreak' : 'warddown', x, y, undefined, id === 3 ? 1 : 0.6); if (id === 3 && seen(x, y, e[4])) F.shake(3, 0.2); } return; }
         if (q) return; hurtAt[e[5]] = t; o = null; for (var i = 0, l = Net().kw || []; i < l.length; i++) if (l[i][0] === e[5]) o = l[i];
         v = o ? Math.atan2(y - o[2], x - o[1]) : 0; shot('tap', x, y, 0.28, { q: ((Math.round(v / TAU * 16) % 16) + 16) % 16, foe: o ? !o[7] : true });
         if (S) S.play(id === 4 ? 'wardbump' : 'wardhit', x, y, undefined, 0.7); return;
-      case 'mhr': v = ctx.V(id); setCast(v, 'harae', t); v.mkHarae = 0; if (!q) { shot('harae', e[2], e[3], 0.62, { r: e[4], ans: !!e[5] }); if (S) S.play('harai', e[2], e[3], undefined, id === me ? 1 : 0.85); F.shake(id === me ? 3 : 1.6, 0.2); } if (id === me) H.toast(e[6] ? '淨化了 ' + e[6] + ' 個目標' : '四下清淨', '#ffe9b0'); return;
-      case 'mhm': v = ctx.V(id); if (!q) { shot('homura', e[2], e[3], 0.42, { q: q24(e[4]), r: e[5], arc: e[6] }); spray(e[2] + Math.cos(e[4]) * 50, e[3] + Math.sin(e[4]) * 50, 16, 170, [HELL[4], HELL[5], HELL[6], HELL[1]], e[4], 0.8, -50); if (S) S.play('homura', e[2], e[3], undefined, id === me ? 1 : 0.8); F.shake(id === me ? 4 : 2, 0.2); } return;
+      case 'mhr': v = ctx.V(id); setCast(v, 'harae', t); v.mkHarae = 0; if (!q) { RS.add('ring', { x: e[2], y: e[3], r: e[4] * 0.95, th: 7, m: 'paper', dim: 1, at: 0.56, t: 2.2 }); RS.add('runes', { x: e[2], y: e[3], r: e[4] * 0.9, m: 'paper', at: 0.5, t: 2.6 }); RS.add('pool', { x: e[2], y: e[3], r: 28, m: e[5] ? 'gold' : 'paper', dim: 1, at: 0.4, t: 2.4 }); shot('harae', e[2], e[3], 0.62, { r: e[4], ans: !!e[5] }); if (S) S.play('harai', e[2], e[3], undefined, id === me ? 1 : 0.85); F.shake(id === me ? 3 : 1.6, 0.2); } if (id === me) H.toast(e[6] ? '淨化了 ' + e[6] + ' 個目標' : '四下清淨', '#ffe9b0'); return;
+      case 'mhm': v = ctx.V(id); if (!q) { RS.add('arc', { x: e[2], y: e[3], r: e[5] * 0.96, a: e[4], half: e[6] * Math.PI / 360, th: 9, m: 'ember', at: 0.36, t: 1 }); shot('homura', e[2], e[3], 0.42, { q: q24(e[4]), r: e[5], arc: e[6] }); spray(e[2] + Math.cos(e[4]) * 50, e[3] + Math.sin(e[4]) * 50, 16, 170, [HELL[4], HELL[5], HELL[6], HELL[1]], e[4], 0.8, -50); if (S) S.play('homura', e[2], e[3], undefined, id === me ? 1 : 0.8); F.shake(id === me ? 4 : 2, 0.2); } return;
       case 'mms':
         v = ctx.V(id); v.mkMugaT = t; v.mkMugaN = e[3]; p = ctx.entOf(id); if (q) return; var K = C.skillOfKind(ctx.charOfId(id), 'muga'), L = Math.hypot(e[6] - e[4], e[7] - e[5]);
+        RS.add('thrust', { x: e[4], y: e[5], r: L, a: Math.atan2(e[7] - e[5], e[6] - e[4]), th: 5, m: 'white', dim: 1.6, al: 0.7, at: (K && K.scarTime) || 1, t: 0.9 });      // 白痕傷不到人之後才轉殘留
         if (p) shot('cut', p.x, p.y, 0.2, { q: q24(e[2]), sd: e[3] & 1 ? -1 : 1, r: 56 });
         shot('scar', (e[4] + e[6]) / 2, (e[5] + e[7]) / 2, (K && K.scarTime) || 1, { q: ((Math.round(Math.atan2(e[7] - e[5], e[6] - e[4]) / Math.PI * 48) % 48) + 48) % 48, L: Math.round(L) });
         if (S && p) S.play('mugacut', p.x, p.y, e[3] & 1, id === me ? 0.8 : 0.55); return;
@@ -340,24 +342,27 @@
   function world(e, t, ctx) {
     var S = Audio(), F = FX(), id = e[1], st = e[2], x = e[3], y = e[4], r = e[5], me = id === ctx.me, v = ctx.V(id), i, a;
     if (st === 1) v.mkWorldT = t;
-    if (st === 7) { v.mkWorldT = 0; if (!ctx.quiet) { shot('break', x, y, 0.4, { r: r }); if (S) S.play('warddown', x, y); } cuts.length = 0; return; }
+    if (st === 7) { v.mkWorldT = 0; if (!ctx.quiet) { RS.add('ring', { x: x, y: y, r: r * 0.95, th: 8, m: 'ember', dim: 1, at: 0.3, t: 1.2 }); shot('break', x, y, 0.4, { r: r }); if (S) S.play('warddown', x, y); } cuts.length = 0; return; }
     if (ctx.quiet) return;
     if (st === 1) { if (S) S.play('shrine', x, y, undefined, 1, 520); if (seen(x, y, r)) F.shake(2.4, 0.6); return; }
     if (st === 2) { if (S) S.play('threads', x, y, undefined, 1, 480); return; }
-    if (st === 3) { shot('sweep', x, y, 0.5, { r: r, q: q24(e[6]) }); for (i = 0; i < 22; i++) { a = i / 22 * TAU; bit(x + Math.cos(a) * r * 0.7, y + Math.sin(a) * r * 0.7, Math.cos(a) * 70, Math.sin(a) * 70 - 20, rnd(0.3, 0.6), HELL[4 + (i % 3)], 2, -30); } if (S) S.play('homura', x, y, undefined, 1.6, 520); if (seen(x, y, r)) F.shake(6, 0.36); return; }
-    if (st === 4) { if (S) S.play('gravity', x, y, undefined, 1.8, 520); if (seen(x, y, r)) { F.shake(17, 0.6); F.hitstop(0.12); }
+    if (st === 3) { RS.add('burst', { x: x, y: y, r: r * 0.95, n: 19, m: 'ember', dim: 0.8, at: 0.45, t: 2.4 }); RS.mark('scorch', { x: x, y: y, r: r * 0.35, m: 'ember', t: 8 }); shot('sweep', x, y, 0.5, { r: r, q: q24(e[6]) }); for (i = 0; i < 22; i++) { a = i / 22 * TAU; bit(x + Math.cos(a) * r * 0.7, y + Math.sin(a) * r * 0.7, Math.cos(a) * 70, Math.sin(a) * 70 - 20, rnd(0.3, 0.6), HELL[4 + (i % 3)], 2, -30); } if (S) S.play('homura', x, y, undefined, 1.6, 520); if (seen(x, y, r)) F.shake(6, 0.36); return; }
+    if (st === 4) { if (S) S.play('gravity', x, y, undefined, 1.8, 520); if (seen(x, y, r)) { F.shake(17, 0.6); F.hitstop(F.STOP.big); }
+      RS.mark('crack', { x: x, y: y, r: r * 0.8, n: 11, th: 3.5, m: 'ember', t: 8 }); RS.add('pool', { x: x, y: y, r: r * 0.7, m: 'dust', dim: 0.8, at: 0.3, t: 2.4 });
       F.ring(x, y, r * 1.15, 6, 0.16, '#ffffff'); F.ring(x, y, 10, r * 1.25, 0.34, HELL[4]);      // 先往下一收、再往外震開
       for (i = 0; i < 24; i++) bit(x + rnd(-r, r) * 0.8, y + rnd(-r, r) * 0.8, rnd(-14, 14), rnd(-90, -30), rnd(0.35, 0.7), i & 1 ? '#5a4a48' : HELL[0], 2, 190);
       for (i = 0; i < 20; i++) { a = i / 20 * TAU; bit(x + Math.cos(a) * r * 0.9, y + Math.sin(a) * r * 0.9, Math.cos(a) * rnd(90, 170), Math.sin(a) * rnd(90, 170) - 20, rnd(0.3, 0.55), i & 1 ? '#8a7670' : '#4a3a3c', 2, 60); }
       return; }
     if (st === 5) { var K = C.skillOfKind(C.get('miko'), 'sanzen'); cuts.length = 0; cuts.push({ x: x, y: y, r: r, a: e[6], t: 0, off: K ? K.t3 - K.draw : 0.5, dur: 1.1 }); if (S) S.play('iai', x, y, undefined, 3, 560); return; }
-    if (st === 6) { v.mkWorldT = v.mkWorldT || t; if (cuts[0]) cuts[0].t = Math.max(cuts[0].t, cuts[0].off); shot('dent', x, y, 1.6, { r: r }); if (S) { if (S.duck) { S.duck(1); ducked = 1; } S.play('rend', x, y, undefined, 1.2, 620); } if (seen(x, y, r)) { F.shake(18, 0.55); F.hitstop(0.12); }
+    if (st === 6) { v.mkWorldT = v.mkWorldT || t; if (cuts[0]) cuts[0].t = Math.max(cuts[0].t, cuts[0].off); shot('dent', x, y, 1.6, { r: r }); if (S) { if (S.duck) { S.duck(1); ducked = 1; } S.play('rend', x, y, undefined, 1.2, 620); } if (seen(x, y, r)) { F.shake(18, 0.55); F.hitstop(F.STOP.ult); }
+      RS.mark('gash', { x: x - Math.cos(e[6]) * r, y: y - Math.sin(e[6]) * r, a: e[6], r: r * 2, th: 6, m: 'white', al: 0.8, t: 8 }); RS.add('burst', { x: x, y: y, r: r * 0.9, n: 21, m: 'ember', dim: 0.8, at: 0.5, t: 3 });
       if (me || Math.hypot(at.x - x, at.y - y) < 330) { flashes++; mono = { t: 0, x: x, y: y, r: r, a: e[6] }; }      // 整個畫面黑白一閃（只有一次；V0.28.1 起巫女自己也看得到）
       for (i = 0; i < 40; i++) { a = (i / 40 * 2 - 1) * r; var sp = (i & 1 ? 1 : -1) * rnd(60, 230); bit(x + Math.cos(e[6]) * a, y + Math.sin(e[6]) * a, -Math.sin(e[6]) * sp, Math.cos(e[6]) * sp, rnd(0.3, 0.6), i % 3 ? '#ffffff' : HELL[4], 2, 0); } }
   }
   // 換技能組：和魂 → 荒魂燒起來一圈黑紅，荒魂 → 和魂灑開白紙；鈴聲也變調
   function onSwap(id, p, second, t, ctx) {
     var S = Audio(); ctx.V(id).mkTurn = t;
+    RS.add('ring', { x: p.x, y: p.y + 2, r: 21, th: 6, m: second ? 'ember' : 'paper', dim: 0.6, at: 0.26, t: 1 }); if (!second) RS.add('runes', { x: p.x, y: p.y + 2, r: 26, m: 'paper', at: 0.26, t: 1.1 });
     if (second) { spray(p.x, p.y, 20, 130, [HELL[3], HELL[4], HELL[1], HELL[5]], undefined, 0, -60); FX().ring(p.x, p.y, 24, 6, 0.3, HELL[4]); } else { spray(p.x, p.y, 18, 110, [WHITE[3], WHITE[2], RED[3], GOLD[2]], undefined, 0, 30); FX().ring(p.x, p.y, 6, 26, 0.3, GOLD[2]); }
     if (S) S.play('tamagaeshi', p.x, p.y, second ? 1 : 0, id === ctx.me ? 1 : 0.6);
   }
@@ -379,7 +384,7 @@
   function goneImg(ch, dir, p, f) {
     var n = ch.cell;
     return img('go' + dir + ',' + p + ',' + f, function () {
-      var P = A.Pix(n, n), src = ch.sheet.getContext('2d').getImageData(p * n, dir * n, n, n).data, x, y, i, v, th = (f + 1) / 10;
+      var P = A.Pix(n, n), src = PA.Sprites.cellPixels(ch.sheet, p * n, dir * n, n), x, y, i, v, th = (f + 1) / 10;
       for (y = 0; y < n; y++) for (x = 0; x < n; x++) { i = (y * n + x) * 4; if (!src[i + 3]) continue; v = hash(x >> 2, (y >> 1) + 60) * 0.7 + hash(x, y) * 0.3; if (v < th) continue; if (v < th + 0.09) P.set(x, y, (x + y) & 1 ? WHITE[3] : WHITE[1]); else { P.d[i] = src[i]; P.d[i + 1] = src[i + 1]; P.d[i + 2] = src[i + 2]; P.d[i + 3] = 255; } }
       return P;
     });
