@@ -460,7 +460,7 @@
   // 預設數值：和 shared/config.js 的 MAX_HP、BASE_SPEED、STAMINA_* 相同（V0.3 以前每個人都是這組）
   var BASE_STATS = { hp: 100, speed: 80, stamina: 100, staminaRegen: 24, staminaDrain: 36, hitR: 6 };      // hitR（V0.9.4）= shared/config.js 的 HIT_R
   var BASE_LOOK = { head: null, skin: null, hair: null, boots: null, pack: null, accent: null, build: 1, coat: null, longCoat: null, hoses: null, sheath: null, cape: null, lining: null, size: 1, plate: null, robe: null, float: null, rags: null, reach: null, souls: null, tall: null, shirt: null, vest: null, vestTrim: null, pants: null, cig: null, pockets: null, trim: null, knight: null, glow: null, flame: null };      // flame（V0.16）：槍身上火焰的顏色
-  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak', 'wolf', 'regal', 'headless', 'succubus', 'marksman', 'skinwalker', 'serpent', 'yulefiend'];      // 'headless'（V0.11 杜拉罕）：沒有頭，頸部的斷口冒著火（48×48 的圖，public/js/rider.js）；'succubus'（V0.12 魅魔，public/js/lilim.js）；'marksman'（V0.16 魔彈射手，public/js/marksman.js）
+  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak', 'wolf', 'regal', 'headless', 'succubus', 'marksman', 'skinwalker', 'serpent', 'yulefiend', 'miko'];      // 'headless'（V0.11 杜拉罕）：沒有頭，頸部的斷口冒著火（48×48 的圖，public/js/rider.js）；'succubus'（V0.12 魅魔，public/js/lilim.js）；'marksman'（V0.16 魔彈射手，public/js/marksman.js）
   // 每一種技能的欄位與預設值
   // V0.9.5：'crusade'（衝鋒連錘）和 'sever'（它的強化版）欄位一樣；pin* / leap* / slam* 填 0 就沒有那一段
   var CRUSADE_DEF = {
@@ -546,7 +546,14 @@
     // V0.21（聖誕魔人；伺服器邏輯在 server/yulefiend.js）
     chimney: { max: 3, hp: 60, recover: 0.15 },
     maw: { max: 2, arm: 1, radius: 28, duration: 2, bites: 4, damage: 60, hp: 40, spit: 150, recover: 0.15 },
-    yulenight: { duration: 8, sight: 110, speed: 0.2, clawEvery: 2, clawFirst: 0.6, clawRadius: 60, clawDamage: 25, clawPull: 40, clawStop: 12, recover: 0.3 }
+    yulenight: { duration: 8, sight: 110, speed: 0.2, clawEvery: 2, clawFirst: 0.6, clawRadius: 60, clawDamage: 25, clawPull: 40, clawStop: 12, recover: 0.3 },
+    // V0.27（巫女；伺服器邏輯在 server/miko.js）。ans* = 「神明回應」的時候改成這個數字
+    kagura: { duration: 3, moveMult: 0.7, ansHeal: 30, recover: 0.1 },
+    kekkai: { range: 200, talismans: 8, fly: 0.6, radius: 95, duration: 4, ansDuration: 6, hp: 120, damage: 12, every: 0.5, bounce: 230, smash: 40, recover: 0.2 },
+    harae: { charge: 1, chargeMoveMult: 0.5, cancelCooldown: 3, radius: 130, ansRadius: 180, damage: 40, per: 10, damageMax: 90, big: 100, recover: 0.25 },
+    homura: { windup: 0.2, range: 110, arc: 100, damage: 35, knockback: 90, burnTime: 4, ansBurnTime: 6, burnDps: 10, burnTick: 0.5, recover: 0.2 },
+    muga: { duration: 5, ansDuration: 7, every: 0.5, damage: 25, rangeAdd: 16, moveMult: 1.15, scarTime: 1, scarDamage: 6, scarEvery: 0.5, scarWidth: 5, scarLength: 58, recover: 0.15 },
+    sanzen: { radius: 120, warn: 0.8, charge: 3, pause: 1, silence: 0.5, slash1: 30, slash2: 30, slash3: 60, ansSlash3: 80, kneel: 0.8, heavySlow: 0.5, recover: 0.5 }
   };
   var KIND_NAMES = {
     dash: '衝刺', heal: '回復', buff: '強化', blast: '範圍', collapse: '坍縮', bloodnight: '血河', hurl: '投擲', empower: '武器強化', transfuse: '換血', frenzy: '狂暴', gnaw: '啃食', onslaught: '進擊',
@@ -561,7 +568,8 @@
     kiss: '飛吻', abyss: '深淵', haze: '香霧', pride: '烙印', wrath: '砸地', envy: '奪取',
     seeker: '追蹤', downpour: '掃射', seventh: '貫穿',
     mimic: '學舌', shed: '撕皮', guise: '偽裝',
-    chimney: '煙囪', maw: '陷阱', yulenight: '黑夜', flue: '瞬移'
+    chimney: '煙囪', maw: '陷阱', yulenight: '黑夜', flue: '瞬移',
+    kagura: '神樂', kekkai: '結界', harae: '淨化', homura: '火斬', muga: '無我', sanzen: '奧義'
   };
   var KIND_COLORS = {
     dash: '#9fe8ff', heal: '#8fffb0', buff: '#f2c037', blast: '#ff8a3c', collapse: '#8c1220', bloodnight: '#c8102e', hurl: '#9fd8ff', empower: '#ff2a3c', transfuse: '#ff6b7a', frenzy: '#ff1f3d', gnaw: '#c8102e', onslaught: '#9fd8ff',
@@ -576,7 +584,8 @@
     kiss: '#ff6fb5', abyss: '#c85cff', haze: '#ff8fc8', pride: '#c9a23a', wrath: '#e0182d', envy: '#1f6b4a',
     seeker: '#5f8dff', downpour: '#e8c86a', seventh: '#9fb8ff',
     mimic: '#c9b38a', shed: '#c8433a', guise: '#e3c4a4',
-    chimney: '#b5482f', maw: '#c0202c', yulenight: '#1f4a38', flue: '#8d8a94'
+    chimney: '#b5482f', maw: '#c0202c', yulenight: '#1f4a38', flue: '#8d8a94',
+    kagura: '#f3d68a', kekkai: '#f6efe2', harae: '#ffe9b0', homura: '#ff4a2a', muga: '#ffffff', sanzen: '#d8152b'
   };
   // 附屬技能（aux，按 V）的種類與預設值；被動「古老巫術」「陰影」的預設值
   // flue（V0.21）：鑽到自己放的煙囪（目的地由瀏覽器的選單送來，見 server/yulefiend.js 的 pickFlue）
@@ -636,7 +645,9 @@
   var CRAVING_MAX = 3;
   var ABJECT_DEF = { chance: 0.25, time: 3, damage: 15, tick: 0.5, slow: 0.25, lock: 4 };
   var LURE = { CHARM: 1, ABJECT: 2, BOW: 4, ENVIED: 8, DESIRE_SHIFT: 4, DESIRE_MASK: 3, STAGE_SHIFT: 6, STAGE_MASK: 3, NOBLE: 256, ENVY: 512, HAZE: 1024, HEXFIRE: 2048, TOPPLE: 4096, FLEE: 8192,
-    PANIC: 16384, EMBER: 32768, TANGLE: 65536, SLED: 131072, TOY: 262144, EMPTY: 524288 };      // V0.21：驚惶、煤炭燒著、被彩燈纏住、坐著雪橇、拿著玩具劍、空盒子的減速（任何角色）
+    PANIC: 16384, EMBER: 32768, TANGLE: 65536, SLED: 131072, TOY: 262144, EMPTY: 524288,
+    BOUND: 1 << 20, KNEEL: 1 << 21, SCORCH: 1 << 22, TORII: 1 << 23 };      // V0.21：驚惶、煤炭燒著、被彩燈纏住、坐著雪橇、拿著玩具劍、空盒子的減速（任何角色）
+  // V0.27（巫女）：BOUND 被赤紅絲線束縛、KNEEL 被重力壓得跪倒、SCORCH 被荒魂的火燒著（任何角色）；TORII 供奉滿了（身後的鳥居）
   // HEXFIRE（V0.16）：身上燒著魔彈的藍黑色火焰（任何角色）
   // V0.16：被動「契約漏洞」這一類（pact）的預設值
   var PACT_DEF = { shots: 6, turn: 0.3, turnSpeed: 560 };
@@ -644,6 +655,10 @@
   var GUISE_DEF = { duration: 20, don: 0.5, donMoveMult: 0.5 };
   // V0.19：被動「巨獸之軀」這一類（scales）的預設值
   var SCALES_DEF = { mult: 3, base: 0, delay: 5, regen: 15 };
+  // V0.27：被動 offering（侍神者）、sense（森羅）、hell（地獄變相）的預設值
+  var OFFERING_DEF = { max: 10 };
+  var SENSE_DEF = { range: 160, keep: 14, summon: 1.3 };
+  var HELL_DEF = { set: 1, burnDamage: 9, burnTime: 3, burnTick: 0.5 };
   // V0.21：被動 terror、gifts 的預設值。GIFTS 的順序就是代號（快照、事件用：第幾個 + 1），只能往後加
   var TERROR_DEF = { radius: 90, slow: 0.1, taken: 5, dealt: 5, linger: 1, hear: 380 };
   var GIFT_DEF = { max: 4, open: 0.6, openMoveMult: 0.5, badChance: 0.5, reach: 13, life: 60 };
@@ -2477,6 +2492,92 @@
       cooldown: 24, travel: 0.4, radius: 60, recover: 0.15
     }
   });
+  /*
+   * ================================================================== 巫女（V0.27，正式角色）
+   * 中距離、雙技能組（X 換）。使用者指定的：生命 100、移速 +5%、御幣、三個被動、六個技能的效果與數字；
+   * 其餘（製作端定的）列在 CHANGELOG.md 的 V0.27。伺服器邏輯在 server/miko.js；
+   * 「負面狀態」「暫時增益」「層數」「召喚物」「地面效果」各包含哪些，寫在 shared/status.js 的分類表。
+   */
+  CHARACTERS.push({
+    id: 'miko', name: '巫女', en: 'Shrine Maiden',
+    desc: '白色小袖、緋紅袴，黑長髮用紅白紙繩束起，腳邊飄著幾張符紙。和魂時跳神樂、張結界、清淨四方；按 X 切到荒魂，衣襬轉為黑紅，紙垂燃燒，背後出現一把收在鞘裡的長刀。',
+    stats: { hp: 100, speed: 84 },                       // 生命 100；移速 = 80 × 1.05
+    weapons: ['gohei'],                                  // 御幣（數值在 shared/weapons.js）
+    look: {
+      head: 'miko', tall: true,
+      skin: '#f3d9c4', hair: '#1d1a24',                  // 黑長髮
+      coat: '#f7f2ea', lining: '#cfc6bd',                // 白色小袖；衣褶的陰影
+      pants: '#c8202f', boots: '#efe6da',                // 緋紅袴；白足袋
+      accent: '#d8152b', trim: '#f3d68a',                // 紅白紙繩；淡金
+      sheath: '#241a20', glow: '#ff3a2e'                 // 荒魂的刀鞘；發紅的雙眼
+    },
+    // 被動「侍神者」
+    offering: {
+      name: '侍神者', en: 'Servant of the Gods', color: '#f3d68a',
+      desc: '普攻命中得 1 層「供奉」，最多 10 層，兩組技能共用，死亡後歸零。滿層時身後浮現淡淡的鳥居。滿 10 層時，下一個技能獲得「神明回應」並消耗全部層數，效果寫在各技能裡。',
+      max: 10
+    },
+    // 被動「森羅」
+    sense: {
+      name: '森羅', en: 'All Things Seen', color: '#ffe9b0',
+      desc: '160 px 內的敵人就算隔著牆，也會顯示微弱的光點；範圍內看得穿偽裝和陷阱。對召喚物傷害 +30%。',
+      range: 160,
+      keep: 14,                 // 看穿之後要離開到多遠（再加幾 px）才又被騙：站在邊緣不會一直閃
+      summon: 1.3               // 對召喚物的傷害倍率
+    },
+    // 荒魂的專屬被動「地獄變相」
+    hell: {
+      name: '地獄變相', en: 'Hell Screen', color: '#ff3a2e',
+      desc: '只在荒魂時生效。使用技能的期間不會被暈眩、擊退、硬直、打斷，也不會被抓走（照常受傷）。普攻附帶燃燒，3 秒共 9 傷害，不疊加。',
+      set: 1,                   // 第幾套技能組時生效（0 = 第一套、1 = 第二套）
+      burnDamage: 9, burnTime: 3, burnTick: 0.5
+    },
+    sets: {
+      name: '技能組', shared: true,
+      swap: 0.4,                // 切換 0.4 秒：這段時間不能攻擊、不能放技能
+      list: [{
+        name: '和魂', en: 'Nigimitama', color: '#f6efe2',
+        skills: [{
+          // Q：「神樂」
+          kind: 'kagura', name: '神樂', en: 'Kagura', color: '#f3d68a',
+          desc: '跳舞 3 秒，立刻清除自身所有負面狀態，期間新中的也馬上清掉。可以移動（速度 70%），不能攻擊；照常受傷，被抓住會中斷。被定身、緩速、恐懼、混亂時也能施放，暈眩時不行。神明回應：期間共回復 30 生命。',
+          cooldown: 14, duration: 3, moveMult: 0.7, ansHeal: 30
+        }, {
+          // E：「尊神之名」
+          kind: 'kekkai', name: '尊神之名', en: 'In the Name of the Exalted', color: '#f6efe2',
+          desc: '在準心的位置（最遠 200 px）甩出八張符咒，0.6 秒後落成半徑 95 px 的圓形結界，封鎖 4 秒。敵人不能進出，瞬移、飛行、衝刺和子彈也過不去，碰到邊界受 12 傷害並被彈回；自己和隊友自由進出，隊友的子彈能穿過。結界承受 120 傷害會碎；第 2 級以上的溫迪戈和 Boss 可以硬闖，受 40 傷害並直接撞碎。神明回應：封鎖延長到 6 秒。',
+          cooldown: 20, range: 200, talismans: 8, fly: 0.6, radius: 95, duration: 4, ansDuration: 6, hp: 120, damage: 12, smash: 40,
+          every: 0.5,           // 同一個人每 0.5 秒最多受一次邊界的傷害
+          bounce: 230, recover: 0.2
+        }, {
+          // C：「清淨事祓」
+          kind: 'harae', name: '清淨事祓', en: 'Rite of Purification', color: '#ffe9b0',
+          desc: '詠唱 1 秒，揮下御幣，半徑 130 px 內全部淨化。敵人：清除暫時的增益，層數類減半，受 40 傷害，每清掉一種再 +10，最多 90。召喚物：小型的直接消失，大型的受 100 傷害。地面：清掉火焰、毒霧、陷阱等殘留效果。隊友：清除負面狀態。不影響永久成長。神明回應：半徑增加到 180 px。',
+          cooldown: 40, charge: 1, chargeMoveMult: 0.5, cancelCooldown: 3, radius: 130, ansRadius: 180, damage: 40, per: 10, damageMax: 90, big: 100, recover: 0.25
+        }]
+      }, {
+        name: '荒魂', en: 'Aramitama', color: '#ff3a2e',
+        skills: [{
+          // Q：「森羅炎象」
+          kind: 'homura', name: '森羅炎象', en: 'Blaze of All Creation', color: '#ff4a2a',
+          desc: '揮動御幣，朝扇形（110 px、100°）放出一道烈焰斬擊，35 傷害。地上留下火焰 4 秒，每秒 10 傷害。神明回應：火焰多留 2 秒。',
+          cooldown: 10, windup: 0.2, range: 110, arc: 100, damage: 35, knockback: 90, burnTime: 4, ansBurnTime: 6, burnDps: 10, burnTick: 0.5, recover: 0.2
+        }, {
+          // E：「天殺殺無我」
+          kind: 'muga', name: '天殺殺無我', en: 'Heavenly Slaughter, No Self', color: '#ffffff',
+          desc: '進入「無我」5 秒：普攻變成每 0.5 秒一下，每下 25 傷害，距離 +16 px，移速 +15%。每一下在空中留下一道斬斷空間的白痕，停留 1 秒，敵人碰到再受 6 傷害，同一人每 0.5 秒最多一次。期間不能放其他技能，也不能切換。神明回應：延長到 7 秒。',
+          cooldown: 22, duration: 5, ansDuration: 7, every: 0.5, damage: 25, rangeAdd: 16, moveMult: 1.15, scarTime: 1, scarDamage: 6, scarEvery: 0.5, scarWidth: 5, scarLength: 58
+        }, {
+          // C：「三千大世界」
+          kind: 'sanzen', name: '三千大世界', en: 'Three Thousand Worlds', color: '#d8152b',
+          desc: '半徑 120 px，全程約 6 秒，自己不能移動。0.8 秒的神龕與鳥居過後，赤紅絲線束縛範圍內所有敵人：不能移動，也不能攻擊和放技能。蓄力 3 秒，接著三斬：烈焰橫掃 30、重力壓下 30（跪倒）、拔刀錯開空間 60。第 2 級以上的溫迪戈和 Boss 不會被束縛，改為移速 −50%。神明回應：最後一刀 60 → 80。',
+          cooldown: 60, radius: 120, warn: 0.8, charge: 3, pause: 1, silence: 0.5, slash1: 30, slash2: 30, slash3: 60, ansSlash3: 80,
+          kneel: 0.8,           // 第二斬壓得跪倒幾秒（這段時間不能動、不能出手）
+          heavySlow: 0.5, recover: 0.5
+        }]
+      }]
+    }
+  });
   // 劇本模式的角色，後來加的（V0.24；前面的那幾位在上面，編號不能動）
   CHARACTERS.push({
     id: 'st_courier', name: '信使', en: 'Courier', npc: true, desc: '從山下來的。',
@@ -2490,7 +2591,7 @@
   var AUX_KEY = 'V', SET_KEY = 'X';         // 附屬技能的鍵、換技能組的鍵（V0.8）
   var ULT_KEY = 'R';                        // 終結技的鍵（V0.8.1）
   var WEAPON_MAX = 3;                       // 一個角色最多幾把專屬武器（按 1 / 2 / 3 切換）
-  var ONE_PER_CHAR = { behead: true, hurl: true, bloodnight: true, onslaught: true, rite: true, doom: true, assault: true, vow: true, proclaim: true, haze: true, wrath: true, envy: true, seeker: true, downpour: true, seventh: true, mimic: true, shed: true, chimney: true, maw: true, yulenight: true };      // 這幾種技能一個角色最多一個（狀態只有一份）
+  var ONE_PER_CHAR = { behead: true, hurl: true, bloodnight: true, onslaught: true, rite: true, doom: true, assault: true, vow: true, proclaim: true, haze: true, wrath: true, envy: true, seeker: true, downpour: true, seventh: true, mimic: true, shed: true, chimney: true, maw: true, yulenight: true, kagura: true, kekkai: true, harae: true, homura: true, muga: true, sanzen: true };      // 這幾種技能一個角色最多一個（狀態只有一份）
   function num(v, d, lo, hi) { v = typeof v === 'number' && isFinite(v) ? v : d; return Math.max(lo, Math.min(hi, v)); }
   function str(v, d) { return typeof v === 'string' && v ? v : d; }
   function color(v) { return typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : null; }
@@ -2935,6 +3036,24 @@
       };
       GIFTS.forEach(function (g) { var side = g.bad ? 'bad' : 'good', src = (gif[side] || {})[g.id] || {}, o = {}; for (var gk in g.def) o[gk] = num(src[gk], g.def[gk], 0, 100000); c.gifts[side][g.id] = o; });
     }
+    // V0.27（巫女這一類）：被動 offering（供奉與神明回應）、sense（看穿）、hell（第幾套技能組時的霸體與燃燒）
+    var ofr = raw.offering, sns = raw.sense, hel = raw.hell;
+    if (ofr && typeof ofr === 'object') {
+      c.offering = { name: str(ofr.name, '供奉'), en: str(ofr.en, ''), desc: str(ofr.desc, ''), color: color(ofr.color) || '#f3d68a', max: Math.round(num(ofr.max, OFFERING_DEF.max, 1, 99)) };
+    }
+    if (sns && typeof sns === 'object') {
+      c.sense = {
+        name: str(sns.name, '感知'), en: str(sns.en, ''), desc: str(sns.desc, ''), color: color(sns.color) || '#ffe9b0',
+        range: num(sns.range, SENSE_DEF.range, 0, 4000), keep: num(sns.keep, SENSE_DEF.keep, 0, 200), summon: num(sns.summon, SENSE_DEF.summon, 0, 20)
+      };
+    }
+    if (hel && typeof hel === 'object') {
+      if (!raw.sets) throw new Error('角色「' + raw.id + '」的 hell 要搭配 sets（看現在是第幾套技能組）');
+      c.hell = {
+        name: str(hel.name, '霸體'), en: str(hel.en, ''), desc: str(hel.desc, ''), color: color(hel.color) || '#ff3a2e', set: num(hel.set, HELL_DEF.set, 0, 1) ? 1 : 0,
+        burnDamage: num(hel.burnDamage, HELL_DEF.burnDamage, 0, 1000), burnTime: num(hel.burnTime, HELL_DEF.burnTime, 0.1, 60), burnTick: num(hel.burnTick, HELL_DEF.burnTick, 0.05, 10)
+      };
+    }
     if (omn && typeof omn === 'object') c.omen = { name: str(omn.name, ''), en: str(omn.en, ''), desc: str(omn.desc, ''), color: color(omn.color) || '#4fd6bd' };
     var rs0 = raw.skills;
     if (rs0 !== undefined && rs0 !== null && !Array.isArray(rs0)) throw new Error('角色「' + raw.id + '」的 skills 要是清單（照順序放進 Q / E / C）');
@@ -3120,6 +3239,21 @@
           if (!c.terror) throw new Error('角色「' + raw.id + "」的技能 'yulenight' 要搭配被動 terror（讓全場的敵人驚惶）");
           out.duration = Math.max(0.5, Math.min(120, out.duration)); out.sight = Math.max(16, out.sight); out.clawEvery = Math.max(0.2, out.clawEvery);
         }
+        // V0.27（巫女）
+        if (k.kind === 'kagura') { out.duration = Math.max(0.2, Math.min(60, out.duration)); out.moveMult = Math.min(5, out.moveMult); }
+        if (k.kind === 'kekkai') {
+          out.range = Math.max(8, out.range); out.radius = Math.max(16, out.radius); out.hp = Math.max(1, out.hp); out.every = Math.max(0.1, out.every); out.fly = Math.min(10, out.fly);
+          out.talismans = Math.max(1, Math.min(24, Math.round(out.talismans))); out.duration = Math.max(0.2, Math.min(120, out.duration)); out.ansDuration = Math.max(out.duration, out.ansDuration);
+        }
+        if (k.kind === 'harae') { out.charge = Math.max(0.05, Math.min(20, out.charge)); out.radius = Math.max(8, out.radius); out.ansRadius = Math.max(out.radius, out.ansRadius); }
+        if (k.kind === 'homura') { out.windup = Math.min(5, out.windup); out.arc = Math.max(5, Math.min(360, out.arc)); out.burnTick = Math.max(0.05, out.burnTick); out.burnTime = Math.min(120, out.burnTime); }
+        if (k.kind === 'muga') { out.duration = Math.max(0.2, Math.min(120, out.duration)); out.every = Math.max(0.05, out.every); out.scarEvery = Math.max(0.05, out.scarEvery); }
+        if (k.kind === 'sanzen') {
+          out.radius = Math.max(16, out.radius); out.warn = Math.min(20, out.warn); out.charge = Math.min(60, out.charge); out.heavySlow = Math.min(0.95, out.heavySlow);
+          // 三刀和結束的時間（從施放那一刻算起）
+          out.t1 = out.warn + out.charge; out.t2 = out.t1 + out.pause; out.t3 = out.t2 + Math.max(out.pause, out.silence); out.draw = out.t3 - out.silence; out.total = out.t3 + out.recover;
+        }
+        if (('ansHeal' in out || 'ansDuration' in out || 'ansRadius' in out) && !c.offering) throw new Error('角色「' + raw.id + "」的技能 '" + k.kind + "' 要搭配被動 offering（神明回應）");
         if ((k.kind === 'kiss' || k.kind === 'abyss' || k.kind === 'haze') && (out.charm > 0) && !c.charm) throw new Error('角色「' + raw.id + "」的技能 '" + k.kind + "' 會魅惑，要寫 charm（魅惑的數字）");
       } else throw new Error('角色「' + raw.id + '」的' + where + '格式不對');
       out.slot = slot; out.key = SLOT_KEYS[slot]; out.weapon = weapon || null;
@@ -3568,6 +3702,7 @@
       (Math.max(0, Math.min(LURE.DESIRE_MASK, o.desire | 0)) << LURE.DESIRE_SHIFT) | (Math.max(0, Math.min(LURE.STAGE_MASK, o.stage | 0)) << LURE.STAGE_SHIFT) |
       (o.noble ? LURE.NOBLE : 0) | (o.envy ? LURE.ENVY : 0) | (o.haze ? LURE.HAZE : 0) | (o.hexfire ? LURE.HEXFIRE : 0) |
       (o.panic ? LURE.PANIC : 0) | (o.ember ? LURE.EMBER : 0) | (o.tangle ? LURE.TANGLE : 0) | (o.sled ? LURE.SLED : 0) | (o.toy ? LURE.TOY : 0) | (o.empty ? LURE.EMPTY : 0) |      // V0.21
+      (o.bound ? LURE.BOUND : 0) | (o.kneel ? LURE.KNEEL : 0) | (o.scorch ? LURE.SCORCH : 0) | (o.torii ? LURE.TORII : 0) |      // V0.27
       (o.topple ? LURE.TOPPLE : 0) | (o.flee ? LURE.FLEE : 0);      // V0.17：被撲倒、被嚇得逃跑（任何角色）
   }
   function lureOf(bits) {
@@ -3577,7 +3712,8 @@
       desire: (bits >> LURE.DESIRE_SHIFT) & LURE.DESIRE_MASK, stage: (bits >> LURE.STAGE_SHIFT) & LURE.STAGE_MASK,
       noble: !!(bits & LURE.NOBLE), envy: !!(bits & LURE.ENVY), haze: !!(bits & LURE.HAZE), hexfire: !!(bits & LURE.HEXFIRE),
       topple: !!(bits & LURE.TOPPLE), flee: !!(bits & LURE.FLEE),
-      panic: !!(bits & LURE.PANIC), ember: !!(bits & LURE.EMBER), tangle: !!(bits & LURE.TANGLE), sled: !!(bits & LURE.SLED), toy: !!(bits & LURE.TOY), empty: !!(bits & LURE.EMPTY)
+      panic: !!(bits & LURE.PANIC), ember: !!(bits & LURE.EMBER), tangle: !!(bits & LURE.TANGLE), sled: !!(bits & LURE.SLED), toy: !!(bits & LURE.TOY), empty: !!(bits & LURE.EMPTY),
+      bound: !!(bits & LURE.BOUND), kneel: !!(bits & LURE.KNEEL), scorch: !!(bits & LURE.SCORCH), torii: !!(bits & LURE.TORII)
     };
   }
 

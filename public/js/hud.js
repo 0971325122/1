@@ -85,7 +85,7 @@
    * game.js 有放進 s 就用 s 的，沒有就直接讀 Net.me（兩邊是同一份伺服器資料）。
    * 對戰畫面只顯示被動 noble 的「狀態名」（noble.state），不顯示它的名稱（noble.name）——使用者指定的。
    */
-  var LURE_ROWS = ['cz', 'pn', 'tg', 'cl', 'eb', 'sd', 'ty', 'fl', 'ds', 'aj', 'bw', 'ed', 'hx'], STAGE_NUM = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ'], stageUpTimer = null, lureSrcN = -1, lureSrcC = null;
+  var LURE_ROWS = ['cz', 'pn', 'tg', 'cl', 'eb', 'sd', 'ty', 'fl', 'ds', 'aj', 'bw', 'ed', 'hx', 'bd', 'hf'], STAGE_NUM = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ'], stageUpTimer = null, lureSrcN = -1, lureSrcC = null;
   function lureF(s, key) { if (s && s[key] !== undefined && s[key] !== null) return s[key]; var mm = PA.Net && PA.Net.me; return mm && mm[key] !== undefined ? mm[key] : null; }
   function secs(v) { return (Math.round(Math.max(0, v) * 10) / 10).toFixed(1) + ' 秒'; }
   function pctOf(v) { return Math.round(v * 100) + '%'; }
@@ -167,6 +167,22 @@
     }
     width('hud-gifts-bar', s.yu[1] > 0 ? 1 - s.yu[1] / G.open : 0);
   }
+  // ---- V0.27（巫女這一類）：供奉幾層、現在是哪一組、下一招有沒有神明回應。s.of = 幾層、s.mm 見 game.js
+  function offerHud(s, width) {
+    var box = el['hud-offer'], K = s.char && s.char.offering ? s.char.offering : null, key = K ? s.char.id : '', n, set2, sig, i, l, full;
+    if (!box) return;
+    if (last.ofC !== key) { last.ofC = key; last.ofS = ''; last.ofF = false; cls(box, 'hidden', !K); if (K) { box.title = K.name + '：' + K.desc; el['hud-offer-name'].textContent = '供奉'; drawIcon(el['hud-offer-icon'], 'passive', 'offering'); } }
+    if (!K) return;
+    n = s.alive ? s.of || 0 : 0; set2 = s.gi === 1 || s.gi === true; full = n >= K.max; sig = n + '|' + set2;
+    if (last.ofS !== sig) {
+      last.ofS = sig;
+      if (PA.MikoArt) { for (l = [], i = 0; i < K.max; i++) l.push([PA.MikoArt.pip(i < n ? (full ? 2 : 1) : 0, set2), i * 8]); el['hud-offer-pips'].width = K.max * 8 - 1; putPix(el['hud-offer-pips'], l); }
+      el['hud-offer-set'].textContent = s.char.sets ? s.char.sets.list[set2 ? 1 : 0].name : ''; cls(box, 'ara', set2); cls(box, 'full', full);
+      el['hud-offer-note'].textContent = full ? '神明回應：下一個技能' : n + '／' + K.max;
+      if (full && !last.ofF && PA.Audio) PA.Audio.play('answer', undefined, undefined, undefined, 0.35);
+      last.ofF = full;
+    }
+  }
   // 契約的面板、鎖鏈、瞄準的提示。快照的 me.pt = [狀態 0 還沒有對象 1 詛咒中 2 解除 3 這個模式不觸發, 射了幾發, 愛人]
   function pactHud(s) {
     if (!el['hud-pact']) return;
@@ -200,7 +216,7 @@
     if (last.chF !== f) { last.chF = f; for (i = 0; i < 3; i++) { chainOn(i, f); cls(el['hud-skill-' + i], 'chained', locked); } }
     // 武器欄下面一行：現在滑鼠按下去會怎樣（觸控的說明在按鈕上）
     w = W[s.w];
-    if (w && w.circle && s.alive && !(PA.Touch && PA.Touch.active)) hint = !s.hxAim ? '左鍵：進入瞄準' : (s.hxDraw ? '拖曳決定方向，放開射出' : (s.hr > 0 ? '下一發魔彈生成中' : '按住左鍵畫法陣，右鍵離開'));
+    if (w && w.circle && s.alive && !(PA.Touch && PA.Touch.active)) hint = !s.hxAim ? '左鍵：進入瞄準' : (s.hxDraw ? '拖曳或滾輪轉向，放開射出' : (s.hr > 0 ? '下一發生成中，滾輪可先轉向' : '左鍵畫法陣，滾輪轉向，右鍵離開'));
     if (last.hxHint !== hint) { last.hxHint = hint; el['hud-aim'].textContent = hint; cls(el['hud-aim'], 'hidden', !hint); }
   }
 
@@ -234,7 +250,7 @@
         'hud-stageup', 'hud-stageup-title', 'hud-stageup-note', 'hud-stageup-got', 'hud-slot-lock', 'hud-lure', 'closing-tip',
         'hud-scales', 'hud-ar-name',                         // V0.19：巨獸鱗片
         'hud-pact', 'hud-pact-icon', 'hud-pact-name', 'hud-pact-left', 'hud-pact-ammo', 'hud-pact-note', 'hud-aim',
-        'hud-gifts', 'hud-gifts-name', 'hud-gifts-pips', 'hud-gifts-note', 'hud-gifts-bar',
+        'hud-offer', 'hud-offer-name', 'hud-offer-icon', 'hud-offer-set', 'hud-offer-pips', 'hud-offer-note', 'hud-gifts', 'hud-gifts-name', 'hud-gifts-pips', 'hud-gifts-note', 'hud-gifts-bar',
         'hud-skin', 'hud-skin-icon', 'hud-skin-name', 'hud-skin-note', 'hud-skin-bar'].forEach(function (id) { el[id] = $(id); });
       LURE_ROWS.forEach(function (k) { ['', '-n', '-m', '-t'].forEach(function (p) { el['hud-lure-' + k + p] = $('hud-lure-' + k + p); }); });
       for (var i = 0; i < 3; i++) ['hud-skill-', 'hud-skill-icon-', 'hud-skill-cd-', 'hud-skill-num-', 'hud-skill-name-'].forEach(function (p) { el[p + i] = $(p + i); });
@@ -616,7 +632,7 @@
       var czv = s.alive ? lureF(s, 'cz') : null, charmed = !!(czv && czv[0] > 0);
       if (el['hud-lure']) {
         var ajv = s.alive ? (lureF(s, 'aj') || 0) : 0, bwv = s.alive ? (lureF(s, 'bw') || 0) : 0, edv = s.alive ? (lureF(s, 'ed') || 0) : 0, dsv = s.alive ? (lureF(s, 'ds') || 0) : 0;
-        var hxv = s.alive ? s.hf || 0 : 0, flv = s.alive ? s.fl || 0 : 0, anyL = charmed || flv > 0 || ajv > 0 || bwv > 0 || edv > 0 || dsv > 0 || hxv > 0 || !!(s.alive && s.yl);
+        var hxv = s.alive ? s.hf || 0 : 0, flv = s.alive ? s.fl || 0 : 0, anyL = charmed || flv > 0 || ajv > 0 || bwv > 0 || edv > 0 || dsv > 0 || hxv > 0 || !!(s.alive && s.yl) || !!(s.alive && s.mm && (s.mm[2] > 0 || s.mm[3] > 0));
         if (last.lureOn !== anyL) { last.lureOn = anyL; cls(el['hud-lure'], 'hidden', !anyL); }
         if (anyL || last.lureWas) {
           last.lureWas = anyL;
@@ -631,6 +647,10 @@
           lureRow('eb', yl[2] > 0, '空盒子', '移速 −' + pctOf(YG.bad.empty.slow), yl[2] > 0 ? secs(yl[2]) : '');
           lureRow('sd', yl[1] > 0, '新雪橇', '移速 +' + pctOf(YG.good.sled.speed), yl[1] > 0 ? secs(yl[1]) : '');
           lureRow('ty', yl[5] > 0, '玩具劍', '下一擊傷害 ×' + yl[5], '');
+          var kmv = (s.alive && s.mm) || NO_YL, KMC = CHS.get('miko');      // V0.27（巫女）：被絲線束縛、荒魂的火
+          var kmvSlow = !!s.bdSlow;
+          lureRow('bd', kmv[2] > 0, '赤紅絲線', kmvSlow ? '移速減半' : '不能移動、攻擊、放技能', kmv[2] > 0 ? secs(kmv[2]) : '', kmvSlow ? '赤紅絲線：綁不住你，只是走得慢' : '赤紅絲線：走不動，也不能攻擊、丟東西、放技能；巫女的神樂、隊友的清淨事祓解得掉');
+          lureRow('hf', kmv[3] > 0, '荒魂之火', '持續燒傷', kmv[3] > 0 ? secs(kmv[3]) : '', KMC.hell.name + '：' + KMC.hell.desc);
           lureRow('fl', flv > 0, '恐懼', '不能操作，往反方向逃', flv > 0 ? secs(flv) : '', '恐懼：不能操作，不由自主往反方向逃');      // V0.17
           lureRow('ds', dsv > 0, '慾望', '滿了會被' + (lcm ? lcm.name : '魅惑'), dsv + '／' + (lhz ? lhz.stacks : 3), lhz ? lhz.name + '：' + lhz.desc : '慾望');
           lureRow('aj', ajv > 0, lab ? lab.state : '卑賤之物', '流血・移速 −' + pctOf(lab ? lab.slow : 0.25), ajv > 0 ? secs(ajv) : '', lab ? lab.state + '：' + lab.desc : '卑賤之物：流血、移動速度降低');
@@ -640,6 +660,7 @@
         }
       }
       pactHud(s);                                           // V0.16（魔彈射手）
+      offerHud(s, width);                                   // V0.27（巫女）
       giftHud(s, width);                                    // V0.21（聖誕魔人）
       skinHud(s, width);                                    // V0.17（皮行者）
       width('hud-st-bar', s.st / (s.stMax || CFG.STAMINA_MAX));
@@ -716,6 +737,7 @@
         }
         var timed = !kk ? 0 : (kk.uid === s.emu && s.em > 0 ? s.em : (kk.uid === s.fzu && s.fz > 0 ? s.fz : (kk.uid === s.odu && s.od > 0 ? s.od : 0)));   // 強化武器、飢餓狂暴、超速進擊：這個技能的效果還剩幾秒
         if (hazeOn) timed = hzv;                                                                  // V0.12：香霧展開中、奪取的加成生效中，那一格也亮著
+        else if (kk && s.mm && (kk.kind === 'kagura' || kk.kind === 'muga')) timed = s.mm[kk.kind === 'kagura' ? 0 : 1];      // V0.27：神樂、無我還剩幾秒
         else if (kk && kk.kind === 'envy' && ebs && ebs[0] > 0 && !timed) timed = ebs[0];
         var mine = !!kk && ((cfOn && (cfu >= 0 ? kk.uid === cfu : cfs === i)) || timed > 0);    // 這一格的角色技能正在作用（蓄力、施放、強化）
         // 超速進擊的冷卻要等結束才開始算（伺服器先記「持續 + 冷卻」），作用中顯示的是還剩幾秒，不然會看到 20
@@ -744,6 +766,7 @@
           cls(el['hud-skill-' + i], 'charged', !!def && !!def.hold && charging && (ss < 0 || ss === i) && s.ch >= 1);
         }
         cls(el['hud-skill-' + i], 'held', held);
+        cls(el['hud-skill-' + i], 'free', !!kk && kk.kind === 'kagura');      // V0.27：神樂在混亂、恐懼的時候也放得出來
       }
       width('hud-skill-bar', charging ? s.ch : (bar >= 0 ? bar : (foDur ? fo / foDur : 0)));
       cls(el['hud-skills'], 'mute', (s.fe || 0) > 0 && s.alive);      // 混亂中（V0.8）：技能全部不能放

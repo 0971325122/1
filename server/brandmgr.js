@@ -127,7 +127,7 @@ function install(Room, T) {
   P.nailable = function (p, q, now) {
     return q !== p && q.alive && !q.gone && !q.air && !q.grabbedBy && !this.nailProof(q) && now >= q.invulnUntil && now >= q.wuUntil && !this.ally(p, q);
   };
-  P.nailProof = function (q) { return !!q.pin || this.aloft(q) || !!this.shellOf(q); };
+  P.nailProof = function (q) { return !!q.pin || this.aloft(q) || !!this.shellOf(q) || this.steadfast(q); };
   /*
    * 指定一名敵人（和暗黑強襲同一個挑法）：離自己 range 以內（walls：中間不能隔著牆）、離準心 pick 以內的敵人裡，離準心最近的那一個。
    * 客戶端沒送準心距離（電腦對手）就改看瞄準的那條線：離線最近的那一個。

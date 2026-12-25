@@ -154,7 +154,7 @@
     if (sig === panelSig) return;
     var old = panel, broke = old && pn && old[4] !== pn[4];
     if (broke) shatter(old);
-    if (old && pn && !broke && old[0] && pn[0] && old[0] !== pn[0]) { panelSig = sig; panel = pn; swap = nowT + FADE_OUT; el.panel.className = 'st-panel going'; return; }      // 舊的字淡掉，再換上新的（V0.27）
+    if (old && pn && !broke && old[0] && pn[0] && old[0] !== pn[0]) { panelSig = sig; panel = pn; swap = nowT + FADE_OUT; el.panel.className = 'st-panel going'; return; }      // 舊的字淡掉，再換上新的（V0.28）
     swap = 0; panelSig = sig; panel = pn; hpSig = ''; kills = null; killN = 0;
     if (!pn) { show(el.panel, false); hpNode = null; return; }
     hpNode = fillPanel(el.panel, pn); drawHp(hpNode, myHp());
@@ -412,7 +412,7 @@
     if (c[0] === X.WRITE) { var k = [4.2, 3.2, 2.4, 2.2, 1.6, 1.3][c[1]] || 2, seed = hash(t + c[1]); snap2.ink = []; for (i = 0; i < t.length; i++) { var s = mk('i', 'off', el.shotTx, t.charAt(i)); s.style.left = ((84 + (i % 11) * 30 + 15) / 4.8).toFixed(2) + '%'; s.style.top = ((100 + Math.floor(i / 11) * 46 - 4) / 2.7).toFixed(2) + '%'; s.style.transform = 'translate(-50%, -50%) rotate(' + ((rnd(seed + i * 7) - 0.5) * 9 * k).toFixed(1) + 'deg) scale(' + (1 + (rnd(seed + i * 5) - 0.5) * 0.2 * k).toFixed(2) + ')'; snap2.ink.push(s); } }
     else if (c[0] === X.SLIP && !c[1]) { snap2.ink = []; for (i = 0; i < t.length; i++) { var q2 = PA.Closeup.spot(c, i), s2 = mk('i', 'off', el.shotTx, t.charAt(i)), sd = hash(t); s2.style.left = (q2[0] / 4.8).toFixed(2) + '%'; s2.style.top = ((q2[1] - 6) / 2.7).toFixed(2) + '%'; s2.style.transform = 'translate(-50%, -50%) rotate(' + ((rnd(sd + i * 7) - 0.5) * 13).toFixed(1) + 'deg) scale(' + (0.9 + (rnd(sd + i * 5) - 0.5) * 0.24).toFixed(2) + ')'; snap2.ink.push(s2); } }      // 字條（V0.24）
     else if (c[0] === X.PAGE && typeof t === 'string') { var rows = []; (t.match(/[^。]*。/g) || [t]).forEach(function (l) { for (var q = 0; q < l.length; q += 7) rows.push(l.slice(q, q + 7)); }); rows.forEach(function (l, j) { var b2 = mk('b', 'line', el.shotTx); ink(b2, l, 0.6); b2.style.left = (264 / 4.8).toFixed(2) + '%'; b2.style.top = ((66 + j * 31) / 2.7).toFixed(2) + '%'; }); }      // 那一頁上寫的：右邊，一行七個字
-    else if (c[0] === X.LEDGER) {                            // 自己翻頁的本子（V0.27）：翻過去的時候舊的字一欄一欄不見、新的一欄一欄露出來
+    else if (c[0] === X.LEDGER) {                            // 自己翻頁的本子（V0.28）：翻過去的時候舊的字一欄一欄不見、新的一欄一欄露出來
       snap2.leaf = []; [[c[3], c[1] - 1, 0], [c[2], c[1], 1]].forEach(function (q) { if (!q[0]) return; var k2 = [3.4, 2.5, 1.7, 1, 0.35][q[1]] || 0.35, sd2 = hash(q[0] + q[1]), row = 0; (q[0].match(/[^。]*。/g) || [q[0]]).forEach(function (l) { for (var j = 0; j < l.length; j++) { if (j && j % 7 === 0) row++; var z = mk('i', q[2] ? 'off' : '', el.shotTx, l.charAt(j)), X2 = 276 + (j % 7) * 24, n2 = row * 9 + j; z.style.left = (X2 / 4.8).toFixed(2) + '%'; z.style.top = ((74 + row * 36 + (rnd(sd2 + n2 * 3) - 0.5) * 4.4 * k2) / 2.7).toFixed(2) + '%'; z.style.fontSize = '88%'; z.style.transform = 'translate(-50%, -50%) rotate(' + ((rnd(sd2 + n2 * 7) - 0.5) * 9 * k2).toFixed(1) + 'deg) scale(' + (1 + (rnd(sd2 + n2 * 5) - 0.5) * 0.2 * k2).toFixed(2) + ')'; snap2.leaf.push([z, X2, q[2]]); } row++; }); });
     }
     else if (c[0] === X.BOOK) for (i = 0; i < c[1].length; i++) { var b = mk('b', '', el.shotTx); ink(b, c[1][i], 0.25); b.style.left = ((98 + (i % 3) * 142) / 4.8).toFixed(2) + '%'; b.style.top = ((60 + Math.floor(i / 3) * 112 + 53) / 2.7).toFixed(2) + '%'; }
@@ -492,7 +492,7 @@
   function still() { return !!sy && !!(sy.lk || sy.wk || sy.dc || sy.nd || sy.wt); }
   function frozen() { return !sy || still() || own || (el && listOpen()); }
   function gate(bits) { return frozen() ? 0 : bits & ((sy.bk === undefined ? MOVE : sy.bk) | (sy.mv ? 0 : IN.SPRINT) | (sy.al || 0)); }
-  function steered() { return frozen() || sy.bk !== undefined; }      // 只能往後退的時候，面向哪裡由伺服器決定（V0.27）
+  function steered() { return frozen() || sy.bk !== undefined; }      // 只能往後退的時候，面向哪裡由伺服器決定（V0.28）
   function speed() { return sy && sy.mv ? sy.mv : 1; }
 
   function event(e) {

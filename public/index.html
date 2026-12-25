@@ -109,6 +109,9 @@
           <div class="row ds hidden" id="hud-lure-ds"><span class="lbl" id="hud-lure-ds-n">慾望</span><span class="more" id="hud-lure-ds-m"></span><b id="hud-lure-ds-t"></b></div>
           <div class="row aj hidden" id="hud-lure-aj"><span class="lbl" id="hud-lure-aj-n">卑賤之物</span><span class="more" id="hud-lure-aj-m"></span><b id="hud-lure-aj-t"></b></div>
           <div class="row bw hidden" id="hud-lure-bw"><span class="lbl" id="hud-lure-bw-n">俯首</span><span class="more" id="hud-lure-bw-m"></span><b id="hud-lure-bw-t"></b></div>
+          <!-- V0.27（巫女）：被赤紅絲線束縛、荒魂的火 -->
+          <div class="row bd hidden" id="hud-lure-bd"><span class="lbl" id="hud-lure-bd-n">赤紅絲線</span><span class="more" id="hud-lure-bd-m"></span><b id="hud-lure-bd-t"></b></div>
+          <div class="row hf hidden" id="hud-lure-hf"><span class="lbl" id="hud-lure-hf-n">荒魂之火</span><span class="more" id="hud-lure-hf-m"></span><b id="hud-lure-hf-t"></b></div>
           <!-- V0.21（聖誕魔人）：驚惶，和打開禮物得到的五種效果 -->
           <div class="row pn hidden" id="hud-lure-pn"><span class="lbl" id="hud-lure-pn-n">驚惶</span><span class="more" id="hud-lure-pn-m"></span><b id="hud-lure-pn-t"></b></div>
           <div class="row tg hidden" id="hud-lure-tg"><span class="lbl" id="hud-lure-tg-n">彩燈</span><span class="more" id="hud-lure-tg-m"></span><b id="hud-lure-tg-t"></b></div>
@@ -132,6 +135,12 @@
         <div id="hud-skin" class="hidden">
           <div class="row"><canvas id="hud-skin-icon" width="34" height="34"></canvas><span class="lbl" id="hud-skin-name">剝皮</span><span id="hud-skin-note"></span></div>
           <div class="bar thin"><i id="hud-skin-bar"></i></div>
+        </div>
+        <!-- V0.27（巫女）：供奉幾層、現在是和魂還是荒魂、神明回應 -->
+        <div id="hud-offer" class="hidden">
+          <div class="row"><canvas id="hud-offer-icon" width="12" height="12"></canvas><span class="lbl" id="hud-offer-name">供奉</span><b id="hud-offer-set"></b></div>
+          <canvas id="hud-offer-pips" width="79" height="13"></canvas>
+          <div id="hud-offer-note"></div>
         </div>
         <!-- V0.21（聖誕魔人）：存了幾個禮物（看不出好壞）、拆到哪裡 -->
         <div id="hud-gifts" class="hidden">
@@ -240,7 +249,7 @@
           <div class="help key-help">
             <div><span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span> 移動　<span class="key">Shift</span> 衝刺　<span class="key">滑鼠</span> 瞄準</div>
             <div><span class="key">左鍵</span> 攻擊／射擊　<span class="key">右鍵</span> 舉盾／穩定瞄準／輕拋投擲物</div>
-            <div><span class="key">1</span><span class="key">2</span><span class="key">3</span> 或滾輪 換武器（角色有幾把就能換幾把）　<span class="key">R</span> 裝填　<span class="key">G</span> 投擲</div>
+            <div><span class="key">1</span><span class="key">2</span><span class="key">3</span> 或滾輪 換武器（角色有幾把就能換幾把；魔彈射手瞄準時，滾輪改成轉法陣）　<span class="key">R</span> 裝填　<span class="key">G</span> 投擲</div>
             <div><span class="key">Q</span><span class="key">E</span><span class="key">C</span> 角色的主動技能（數量看角色；要蓄力的按住、放開發動，蓄力中按右鍵取消）　<span class="key">空白</span> 角色的飛行</div>
             <div><span class="key">X</span> 換技能組　<span class="key">V</span> 附屬技能　<span class="key">R</span> 終結技（有的角色才有，例如吸血鬼的開幕）</div>
             <div><span class="key">F</span> 補給箱　<span class="key">Tab</span> 排行榜　<span class="key">Esc</span> 設定</div>
@@ -325,6 +334,7 @@
   <script src="js/marksman.js"></script>
   <script src="js/skinwalker.js"></script>
   <script src="js/yulefiend.js"></script>
+  <script src="js/miko.js"></script>
   <script src="js/serpent.js"></script>
   <script src="js/serpentstand.js"></script>
   <script src="js/garrison.js"></script>
@@ -348,6 +358,8 @@
   <script src="js/leviathan.js"></script>
   <script src="js/yuleart.js"></script>
   <script src="js/yulenight.js"></script>
+  <script src="js/mikoart.js"></script>
+  <script src="js/kagura.js"></script>
   <script src="js/yuletown.js"></script>
   <script src="js/heistart.js"></script>
   <script src="js/heist.js"></script>

@@ -40,7 +40,7 @@
         { id: 'bowl', name: '第五天夜裡' }
       ]
     },
-    // V0.23～V0.27
+    // V0.23～V0.28
     scrawl: {
       id: 'scrawl', name: '字很醜', en: 'Ugly Handwriting', map: 'pass',
       blurb: '一本病歷，一間醫務室，和一個很努力的人。',
@@ -86,7 +86,7 @@
     AJAR: 18, SHUT: 19, LIT: 20, VIALS: 21, ROLL: 22, HOLE: 23, DEEP: 24, LAID: 25, MOUND: 26, TUB: 27, TRAY: 28, PUDDLE: 29, WRAP: 30, SNOW: 31, CANDLE: 32, BOOTS: 33, CART: 34 };      // 牆上的鏡子、小桌和本子、門邊的紙條、冒著熱氣的鍋、打開的鍋、掀開的被子、斷掉的床板；V0.23：開著、關著、亮著的窗，空瓶子、一捲布、挖了一點、挖深了、放進去了、蓋起來了、水盆、托盤、窗邊飄進來的雪、一小包布；V0.24：一盆雪、一支蠟燭；V0.25：一雙靴子
   // V0.23 特寫（快照 sy.cu，第幾種；畫法在 public/js/closeup.js）
   var SHOT = { HANDS: 1, MIRROR: 2, WRITE: 3, PAGE: 4, BOOK: 5, CUT: 6, FEVER: 7, SLIP: 8, VIGIL: 9, PANE: 10, BOWL: 11, HAND: 12, ROOM: 13, FADE: 14, LEDGER: 15 };      // V0.24：躺著的人的臉、一張字條；V0.25：另一個躺著的人、從窗戶看出去
-  var ACT = { STRIKE: 1, KNOCK: 2, SHOVE: 3, FALTER: 4 };                  // V0.27：手抬起來，又放下
+  var ACT = { STRIKE: 1, KNOCK: 2, SHOVE: 3, FALTER: 4 };                  // V0.28：手抬起來，又放下
   // 收尾時蓋住整個畫面的圖（快照 sy.vs，第幾種）；SHOW = 每一種伺服器等幾秒（要比 public/js/vista.js 的 LENGTH 長一點）
   var VISTA = { ROAD: 1, CLOSE: 2, GLASS: 3, GLASS_EVEN: 4, COVER: 5, COVER_EVEN: 6, FEAST: 7 };
   var SHOW = [0, 9.2, 13.4, 15, 11, 19, 14, 34];

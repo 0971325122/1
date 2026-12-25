@@ -26,7 +26,8 @@
 
   var errSeen = {}, calls = {};
   var fires = [], bursts = [], sparks = [], bolts = [], rays = [], pours = [], beams = [], links = [], seek = {}, marks = [];
-  var eye = { on: false, x: 0, y: 0, hold: 0, set: false }, loc = null, relArm = false, wasLeft = false, wasRight = false;
+  var eye = { on: false, x: 0, y: 0, hold: 0, set: false, act: 0, dir: 0, px: 0, py: 0, lx: 0, ly: 0, park: null, halt: false }, loc = null, relArm = false, wasLeft = false, wasRight = false;
+  var way = null, turnT = -9, cut = false;                 // 滾輪（V0.27.1）：轉到哪個方向（null = 沒滾過，照「本體 → 法陣」）、上一格是什麼時候、這一次按住已經用右鍵取消掉了
   var edgeLv = -1, edgeT = 0, avoid = [], avoidT = -9, loverTold = 0, aimTold = 0;
 
   function clamp01(v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
@@ -128,29 +129,52 @@
   /*
    * 每一幀、送出輸入之前叫一次。me = 上一幀的自己、pt = 準心在世界的哪裡、left / right = 左右鍵按著沒有、on = 可以操作
    * 規則和伺服器的 hexInput 一樣：進入瞄準的那一下要先放開；按下 = 法陣的位置，拖過 drag 像素 = 方向，放開 = 射出，右鍵 = 取消
+   * 滾輪和拖曳（V0.27.1）最後動的那個算數：loc.wheel = 現在是滾輪決定的；滾過之後滑鼠要再移動 drag 像素，拖曳才會接手。
+   *   這一次畫法陣只要滾過（loc.sync），畫面上的角度就一直送到放開為止，伺服器射出去的和看到的才會一樣
+   *   滾輪決定的方向留到下一發；最後是用拖曳決定的、或離開瞄準，就回到「本體 → 法陣」
    */
   function aim(t, me, pt, left, right, on) {
     var N = Net(), act = me && me.alive ? me.act : 0, was = eye.on, w = me ? W[me.rw === undefined ? me.w : me.rw] : null, cc = w && w.circle, hr = N.me ? N.me.hr || 0 : 0, h, dx, dy;
     eye.on = !!(on && me && me.alive && cc && (act === ACT.HEXAIM || act === ACT.HEXCAST || (act === ACT.HEXSKILL && was)));
-    if (!eye.on) { loc = null; eye.set = false; relArm = false; wasLeft = left; wasRight = right; return; }
+    eye.act = act;
+    if (!eye.on) { loc = null; way = null; eye.park = null; cut = eye.set = false; relArm = false; wasLeft = left; wasRight = right; return; }
+    eye.px = pt.x; eye.py = pt.y; eye.dir = Math.atan2(pt.y - me.y, pt.x - me.x);
     h = myHc();
     if (!was) relArm = false;
-    if (!left) relArm = true;
+    if (!left) { relArm = true; cut = false; }
     if (loc && !loc.sent) {
-      if (right && !wasRight) loc = null;
+      if (right && !wasRight) { way = loc.wheel ? loc.ang : null; loc = null; cut = true; }
       else {
         dx = pt.x - loc.px; dy = pt.y - loc.py;
-        if (dx * dx + dy * dy >= cc.drag * cc.drag) { loc.ang = Math.atan2(dy, dx); loc.drag = true; }
-        if (!left) loc.sent = t;
+        if (dx * dx + dy * dy >= cc.drag * cc.drag && (!loc.wheel || (pt.x - loc.wx) * (pt.x - loc.wx) + (pt.y - loc.wy) * (pt.y - loc.wy) >= cc.drag * cc.drag)) { loc.ang = Math.atan2(dy, dx); loc.drag = true; loc.wheel = false; }
+        if (!left) { loc.sent = t; way = loc.wheel ? loc.ang : null; }
       }
     } else if (!loc && left && !wasLeft && relArm && hr <= 0.02 && !h && act === ACT.HEXAIM) {
-      loc = { px: pt.x, py: pt.y, x: pt.x, y: pt.y, ang: Math.atan2(pt.y - me.y, pt.x - me.x), t: t, sent: 0, drag: false };
+      loc = newLoc(pt.x, pt.y, way === null ? eye.dir : way, t);
       if (Audio()) Audio().play('hexdraw', undefined, undefined, undefined, 0.6);
-    }
+    } else if (!loc && left && way !== null && !cut && h && h.k === 2) loc = newLoc(h.x, h.y, way, h.born);      // 按著等下一發：法陣是伺服器先開始畫的，滾過才需要接手（不然之後的拖曳蓋不過滾輪）
     if (loc && h) { loc.x = h.x; loc.y = h.y; }           // 畫在牆裡面的法陣，伺服器會挪到旁邊的空地
     if (loc && loc.sent && ((h && h.k === 3) || t - loc.sent > 0.6)) loc = null;
     if (loc || h) eye.hold = t + 0.4;                      // 畫法陣、前搖、剛射出去：鏡頭不動
     wasLeft = left; wasRight = right;
+  }
+  function newLoc(x, y, ang, t) { var w = way !== null; return { px: eye.px, py: eye.py, x: x, y: y, ang: ang, t: t, sent: 0, drag: false, wheel: w, sync: w, wx: eye.px, wy: eye.py }; }
+  // 現在的法陣方向是滾輪轉出來的就回傳角度（跟著每一筆操作送出去），不是就回傳 undefined
+  function facing() { return !eye.on ? undefined : (loc ? (loc.sync ? loc.ang : undefined) : (way === null ? undefined : way)); }
+  /*
+   * 滾輪滾了 n 格（往下 = 正 = 順時針，可以是小數）。回傳 true = 正在瞄準，這一下不要拿去換武器
+   * 法陣的位置不變、鏡頭停住（滑鼠再移動才繼續飛）；放開之後（前搖）方向已經定了，滾了沒有作用。觸控沒有滾輪，不處理
+   */
+  function turn(n, t) {
+    if (!eye.on) return false;
+    var h = myHc(), cc = W[Net().weapon] && W[Net().weapon].circle, a, fast;
+    if (!n || !cc || (PA.Touch && PA.Touch.active) || eye.act === ACT.HEXCAST || (loc && loc.sent) || (h && h.k === 3)) return true;
+    fast = Math.abs(n) >= 1.5 || (Math.abs(n) >= 0.5 && t - turnT < cc.turnGap); turnT = t;
+    a = (loc ? loc.ang : (way !== null ? way : (h ? h.ang : eye.dir))) + n * (fast ? cc.turnFast : cc.turn) * Math.PI / 180;
+    a = Math.atan2(Math.sin(a), Math.cos(a));
+    if (loc) { loc.ang = a; loc.wheel = loc.sync = true; loc.wx = eye.px; loc.wy = eye.py; } else way = a;
+    eye.park = { x: eye.lx, y: eye.ly }; eye.halt = true;
+    return true;
   }
   /*
    * 瞄準中鏡頭看哪裡（沒在瞄準 = null，照平常的跟著自己）。lx、ly：準心離畫面中心多遠；hw、hh：畫面的一半；cx、cy：鏡頭現在的位置
@@ -160,8 +184,11 @@
     if (!eye.on) return null;
     if (!eye.set) { eye.set = true; eye.x = cx; eye.y = cy; }
     var M = PA.MAP, IN = CFG.IN, nx = lx / hw, ny = ly / hh, d = Math.sqrt(nx * nx + ny * ny), k, kx, ky;
+    if (eye.park && (lx - eye.park.x) * (lx - eye.park.x) + (ly - eye.park.y) * (ly - eye.park.y) > 64) eye.park = null;      // 滾過滾輪之後鏡頭停在原地，滑鼠再移動 8 px 才繼續飛（WASD 照推）
+    if (eye.halt) { eye.halt = false; if (!(bits & (IN.RIGHT | IN.LEFT | IN.DOWN | IN.UP))) { eye.x = cx; eye.y = cy; } }      // 畫面平常是慢半拍追著視角的：停在畫面現在的位置，不再往前滑
+    eye.lx = lx; eye.ly = ly;
     if (t >= eye.hold) {
-      if (d > 0.3) { k = Math.min(1, (d - 0.3) / 0.62); k = k * k * 720 * dt / d; eye.x += nx * k; eye.y += ny * k; }
+      if (d > 0.3 && !eye.park) { k = Math.min(1, (d - 0.3) / 0.62); k = k * k * 720 * dt / d; eye.x += nx * k; eye.y += ny * k; }
       kx = (bits & IN.RIGHT ? 1 : 0) - (bits & IN.LEFT ? 1 : 0); ky = (bits & IN.DOWN ? 1 : 0) - (bits & IN.UP ? 1 : 0);
       if (kx || ky) { k = (kx && ky ? 0.71 : 1) * 460 * dt; eye.x += kx * k; eye.y += ky * k; }
       if (PA.Touch && PA.Touch.active) { k = PA.Touch.stick; eye.x += k.x * 620 * dt; eye.y += k.y * 620 * dt; }      // 觸控：左邊的搖桿推視角
@@ -239,6 +266,12 @@
     if (ph === 3 && k > 0.12) circ(g, x + ca * 9, y + sa * 9, 12, 0.34, ang + Math.PI / 2, -f, clamp01((k - 0.12) / 0.2), '');
     if (ph === 3 && k > 0.36) circ(g, x + ca * 17, y + sa * 17, 8, 0.34, ang + Math.PI / 2, f, clamp01((k - 0.36) / 0.2), '');
   }
+  // 還沒按下去的預覽指向哪裡（V0.27.1）：只有自己看得到。平常是一小段箭頭；用滾輪轉過就畫出整條路徑，好對準
+  function drawWay(g, cam, now, x, y, ang, full) {
+    var ca = Math.cos(ang), sa = Math.sin(ang), M = PA.MAP, len = 46, hit = full && M.raycast ? M.raycast(x, y, x + ca * 2000, y + sa * 2000) : null, f = Math.floor(now * 6) & 3;
+    if (full) len = hit ? Math.sqrt((hit.x - x) * (hit.x - x) + (hit.y - y) * (hit.y - y)) : 2000;
+    along(g, cam, 'path', x, y, ang, len, function () { return f; }, 10);
+  }
   function drawGround(g, cam, now, ents) {
     stamp++; spent = 0;
     var N = Net(), l = N.joined ? N.hc : null, i, h, k, z, a, me = N.myId, t, p, q, end;
@@ -268,7 +301,8 @@
       if (loc) drawGate(g, cam, now, loc.x, loc.y, loc.ang, loc.sent ? 3 : 2, 0, now - loc.t, 1);
       else if (!myHc() && aimAt) {
         h = N.me ? N.me.hr || 0 : 0; t = entIn(ents, me);
-        if (t) circ(g, aimAt.x, aimAt.y, 18, 0.34, Math.atan2(aimAt.y - t.y, aimAt.x - t.x) + Math.PI / 2, Math.floor(now * 6), h > 0 ? 0.17 + 0.8 * clamp01(1 - h / 2) : 1, 'dim');      // 下一發還沒好：法陣只畫到一部分
+        a = way === null ? eye.dir : way;
+        if (t) { if (way !== null || !(PA.Touch && PA.Touch.active)) drawWay(g, cam, now, aimAt.x, aimAt.y, a, way !== null); circ(g, aimAt.x, aimAt.y, 18, 0.34, a + Math.PI / 2, Math.floor(now * 6), h > 0 ? 0.17 + 0.8 * clamp01(1 - h / 2) : 1, 'dim'); }      // 下一發還沒好：法陣只畫到一部分
       }
     }
     for (i = 0; i < fires.length; i++) if (now - fires[i].t >= 0) drawFlame(g, fires[i], now);
@@ -524,7 +558,7 @@
         p = ctx.entOf(id);
         if (e[2] === 1) {
           if (p && A) A.play('hexaim', p.x, p.y, undefined, me ? 1 : 0.6);
-          if (me && aimTold < 3) { aimTold++; ctx.HUD.toast(PA.Touch && PA.Touch.active ? '搖桿移動視角，按住攻擊鈕畫法陣' : '瞄準：滑鼠推向邊緣移動視角，按住左鍵畫法陣、拖曳決定方向，放開射出；右鍵取消', GOLD[0]); }
+          if (me && aimTold < 3) { aimTold++; ctx.HUD.toast(PA.Touch && PA.Touch.active ? '搖桿移動視角，按住攻擊鈕畫法陣' : '瞄準：滑鼠推向邊緣移動視角，按住左鍵畫法陣，拖曳或滾輪決定方向，放開射出；右鍵取消', GOLD[0]); }
         } else if (e[2] === 3) { if (A && p && !me) { k = hcOf(id); A.play('hexdraw', k ? k.x : p.x, k ? k.y : p.y, 0, 0.9); } }
         else if (e[2] === 4) { k = hcOf(id) || (me ? loc : null); if (A) A.play('hexcharge', k ? k.x : undefined, k ? k.y : undefined, 0, 1); }
         else if (e[2] === 5) { k = hcOf(id); if (k) poof(k.x, k.y, t); }
@@ -596,7 +630,7 @@
 
   function reset() {
     fires.length = bursts.length = sparks.length = bolts.length = rays.length = pours.length = beams.length = links.length = marks.length = 0;
-    seek = {}; loc = null; eye.on = eye.set = false; eye.hold = 0; relArm = wasLeft = wasRight = false; edgeLv = -1; loverTold = 0; aimAt = null;
+    seek = {}; loc = null; way = null; eye.park = null; cut = eye.on = eye.set = false; eye.hold = 0; relArm = wasLeft = wasRight = false; edgeLv = -1; loverTold = 0; aimAt = null;
   }
   // 出錯只記一次、畫布狀態還回去（draws = 這個函式會動到畫布）
   function guard(name, fn, draws, fallback) {
@@ -611,7 +645,7 @@
 
   PA.DevilShot = {
     kinds: KINDS, isMine: isMine, isShooter: isShooter, colorOf: function (k) { return KIND_COL[k] || FIRE[4]; }, FIRE: FIRE, ST: ST,
-    get aiming() { return eye.on; }, get drawing() { return !!loc || !!myHc(); },
+    get aiming() { return eye.on; }, get way() { return facing(); }, turn: guard('turn', turn, false, true), get drawing() { return !!loc || !!myHc(); },
     get at() { var h = loc ? null : myHc(); return loc && !loc.sent ? { x: loc.px, y: loc.py } : (h && h.k === 2 ? { x: h.x, y: h.y } : null); },      // 正在畫的法陣在哪裡（觸控用）
     burning: function (e) { return !!((e.lx || 0) & LB.HEXFIRE); },
     pose: guard('pose', pose, false, -1), lift: lift,

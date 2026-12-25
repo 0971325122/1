@@ -10,6 +10,8 @@
  *
  * 瞄準不用新的輸入：視角在哪裡是瀏覽器的事，它照樣每一步送「準心相對於身體的角度和距離」，本體又不會動，所以伺服器還原得出準心在世界的哪裡（hexPoint）。
  *   剛按下、放開左鍵的那一筆輸入直接在 applyInput 裡處理（hexInput），法陣的位置和方向才會剛好是玩家畫面上的那一點，不受封包擠在一起影響。
+ *   滾輪轉方向（V0.27.1）：瀏覽器把「法陣現在指向哪個角度」放在輸入的第 5 個數字，跟按鍵同一筆，放開的那一刻就不會差一點；沒滾過就不送，照原本的拖曳規則。
+ *   滾輪和拖曳誰算數是瀏覽器決定的（最後動的那個，規則在 devilshot.js 的 aim），伺服器只檢查它是不是一個角度；前搖開始之後不看。
  *
  * 玩家欄位：mz 瞄準中 { ph: 1 瞄準 / 2 按住畫法陣 / 3 前搖, arm 左鍵放開過了（可以開始畫）, x, y, ang, set 拖曳決定過方向, at 射出的時間, near 已經給過腳步聲的人 }、
  *           mc 凝聚技能的法陣中 { k, slot, u, t0, at, ang, tid, tsid, lx, ly }、md 第七發掉頭、等著被射死 { until }、
@@ -107,9 +109,9 @@ function install(Room, T) {
     if (pact) p.pt = null;
   };
 
-  // 瞄準中的每一筆輸入（room.js 的 applyInput / skipInput）：按下 = 法陣的位置、拖曳 = 方向、放開 = 前搖開始、右鍵 = 取消
+  // 瞄準中的每一筆輸入（room.js 的 applyInput / skipInput）：按下 = 法陣的位置、拖曳或滾輪 = 方向、放開 = 前搖開始、右鍵 = 取消
   P.hexInput = function (p, prev, bits, inp) {
-    const z = p.mz, now = this.time, C = WEAPONS[p.w].circle;
+    const z = p.mz, now = this.time, C = WEAPONS[p.w].circle, way = inp[4];      // way：滾輪轉到的方向（沒滾過 = undefined）
     if (!C || z.ph === 3) return;
     const fire = (bits & IN.FIRE) !== 0, alt = (bits & IN.ALT) !== 0 && (prev & IN.ALT) === 0;
     if (z.ph === 1) {
@@ -119,12 +121,14 @@ function install(Room, T) {
       const o = this.hexPoint(p, inp[2], inp[3]), s = this.map.circleBlocked(o.x, o.y, C.hitRadius) ? this.freeSpot(o.x, o.y) : o;      // 不能畫在牆裡面：挪到最近的空地
       z.ph = 2; z.x = s.x; z.y = s.y; z.px = o.x; z.py = o.y; z.set = false;
       z.ang = Math.hypot(s.x - p.x, s.y - p.y) > 1 ? Math.atan2(s.y - p.y, s.x - p.x) : p.aim;      // 沒拖曳就照「本體 → 法陣」的方向
+      if (way !== undefined) z.ang = way;                    // 按下之前就用滾輪轉好了
       this.events.push(['hxa', p.id, 3]);
       return;
     }
     if (alt) { z.ph = 1; z.arm = !fire; this.events.push(['hxa', p.id, 5]); return; }
     const o = this.hexPoint(p, inp[2], inp[3]), dx = o.x - z.px, dy = o.y - z.py;      // 方向從按下的那一點算（法陣可能被挪開過）
-    if (dx * dx + dy * dy >= C.drag * C.drag) { z.ang = Math.atan2(dy, dx); z.set = true; }
+    if (way !== undefined) { z.ang = way; z.set = true; }
+    else if (dx * dx + dy * dy >= C.drag * C.drag) { z.ang = Math.atan2(dy, dx); z.set = true; }
     if (!fire) { z.ph = 3; z.at = now + C.windup; this.events.push(['hxa', p.id, 4]); }
   };
 
@@ -240,6 +244,10 @@ function install(Room, T) {
         if (now >= b.until - EPS || (b.free && now >= b.free - EPS)) done = true;
       } else {
         if (len >= b.left) { len = b.left; done = true; }
+        if (b.kind === BOLT.SHOT && this.wards.length) {      // V0.27：普通的魔彈會被敵方的結界擋下（貫穿魔彈、第七發魔彈無視所有障礙物，照樣穿過去）
+          const wb = this.wardBlock(b.o, b.osid, b.x, b.y, b.x + Math.cos(b.ang) * len, b.y + Math.sin(b.ang) * len);
+          if (wb) { len = Math.max(0.01, len * wb.t); done = true; b.wall = true; this.hitWard(wb.w, b.dmg, wb.x, wb.y); }
+        }
         this.boltSweep(b, own, len, now);
         b.left -= len;
       }
@@ -464,7 +472,7 @@ function install(Room, T) {
     for (const p of this.players.values()) {
       const z = p.mz, c = p.mc;
       if (!p.alive || p.gone) continue;
-      if (z && z.ph > 1) (hc || (hc = [])).push([p.id, z.ph, r1(z.x), r1(z.y), r2(z.ang), z.ph === 3 ? Math.max(0, r2(z.at - now)) : 0]);
+      if (z && z.ph > 1) (hc || (hc = [])).push([p.id, z.ph, r1(z.x), r1(z.y), Math.round(z.ang * 1000) / 1000, z.ph === 3 ? Math.max(0, r2(z.at - now)) : 0]);
       if (c) (hc || (hc = [])).push(c.k.kind === 'seeker' ? [p.id, 5, r1(p.x), r1(p.y), r2(c.ang), Math.max(0, r2(c.at - now)), c.tid] : [p.id, 4, r1(p.x), r1(p.y), r2(c.ang), Math.max(0, r2(c.at - now))]);
     }
     let hb = null;

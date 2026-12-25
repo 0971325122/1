@@ -269,8 +269,9 @@
   function circleStats(k) {
     var t = !!(PA.Touch && PA.Touch.active);
     return [['瞄準', (t ? '點一下攻擊鈕' : '左鍵') + '進入：本體站定不動，視角離開身體，' + (t ? '用左邊的搖桿移動' : '跟著滑鼠（或 WASD）飛') + '到地圖任何地方；' + (t ? '「離開」鈕' : '右鍵') + '離開。瞄準時有人靠近本體 ' + num(k.near) + ' px，只會聽到一聲腳步聲'],
-      ['射擊', (t ? '按住攻擊鈕，在畫面中央' : '在目標處按住左鍵') + '畫出法陣，拖曳決定方向，放開後前搖 ' + num(k.windup) + ' 秒射出；法陣和路徑所有人都看得到。沒拖曳就照「自己 → 法陣」的方向'],
-      ['取消', (t ? '拖到「取消」再放開' : '畫到一半按右鍵') + '：法陣收掉、不算射出；被暈眩、抓住也會中斷']];
+      ['射擊', (t ? '按住攻擊鈕，在畫面中央' : '在目標處按住左鍵') + '畫出法陣，拖曳' + (t ? '' : '或滾輪') + '決定方向，放開後前搖 ' + num(k.windup) + ' 秒射出；法陣和路徑所有人都看得到。沒' + (t ? '拖曳' : '決定方向') + '就照「自己 → 法陣」的方向']]
+      .concat(t ? [] : [['滾輪轉向', '瞄準時滾動滾輪，法陣就在原地轉向（往下 = 順時針；慢慢滾一格 ' + num(k.turn) + '°，連續快滾一格 ' + num(k.turnFast) + '°），視角停住不動。按下左鍵之前、按住的時候都能轉；和拖曳混用時，最後動的那個算數。滾輪轉的方向會留到下一發，離開瞄準就重來']]).concat([
+      ['取消', (t ? '拖到「取消」再放開' : '畫到一半按右鍵') + '：法陣收掉、不算射出；被暈眩、抓住也會中斷']]);
   }
   // 指定落點、從地底砸下來的武器（V0.19 巨尾）
   function tailStats(w) {
@@ -305,6 +306,7 @@
       if (w.wallSlam) out.push(['踹到牆上', '被踹飛的人撞上牆或掩體：再受 ' + num(w.wallSlam.damage) + ' 傷害、暈眩 ' + num(w.wallSlam.stun, 2) + ' 秒']);      // 踹（V0.19）
       if (w.slam) out.push(['砸地', '揮擊沒打中人就砸在地上：一道衝擊波沿著揮擊方向往前跑 ' + num(w.slam.range) + ' px（寬 ' + num(w.slam.width) + ' px），路徑上的敵人各受 ' + num(w.slam.damage) + ' 傷害；牆擋得住']);      // 巨錘（V0.9.5）
       if (w.bleed) out.push(['流血', num(w.bleed.time) + ' 秒共 ' + num(w.bleed.damage) + ' 傷害（再打中只重新計時，不疊加）']);      // 樺樹枝（V0.21）
+      if (w.shide) out.push(['第三下', '往前散出 ' + num(w.shide.count) + ' 張紙垂（一共張開 ' + num(w.shide.spread) + '°），飛 ' + num(PA.WEAPONS[PA.weaponConfig.index.shide].range) + ' px，每張 ' + num(PA.WEAPONS[PA.weaponConfig.index.shide].damage) + ' 傷害；牆和盾擋得住']);      // 御幣（V0.27）
       if (w.leech) out.push(['吸血', '造成的傷害的 ' + num(w.leech * 100) + '%']);
       out.push(['彈匣容量', '不用彈藥']);
       out.push(['擊退', String(w.knockback)]);
@@ -403,6 +405,48 @@
       out.push(['連斬', num(k.total, 2) + ' 秒內砍 ' + k.hits + ' 下：前 ' + (k.hits - 1) + ' 下各 ' + num(k.damage) + '，最後一下重斬 ' + num(k.finishDamage) + '（一共 ' + num(k.damage * (k.hits - 1) + k.finishDamage) + '）並把人劈退']);
       out.push(['施放中', '按下去方向就鎖住，不能自己走（每一下往前踏 ' + num(k.step) + ' px）；每一下各自判定，走出扇形就砍不到']);
       out.push(['會被打斷', '被暈眩、被抓住就中斷（冷卻照算）。算技能傷害，不暴擊' + (c && c.mount ? '；騎在馬上時會先下馬' : '')]);
+    } else if (k.kind === 'kagura') {                             // ---- V0.27（巫女）----
+      out.push(['持續', num(k.duration) + ' 秒；移動速度 ×' + num(k.moveMult, 2) + '，不能攻擊']);
+      out.push(['清除', '自身所有負面狀態：減速、流血、燃燒、恐懼、混亂、凋零、咒印、釘子、絲線…；期間新中的也馬上清掉']);
+      out.push(['什麼時候能放', '被定身、緩速、恐懼、混亂時也可以；暈眩、被魅惑、被抓住時不行']);
+      out.push(['會被打斷', '被抓住就中斷（冷卻照算）']);
+      out.push(['神明回應', '期間共回復 ' + num(k.ansHeal) + ' 生命']);
+    } else if (k.kind === 'kekkai') {
+      out.push(['落點', '準心的位置，最遠 ' + num(k.range) + ' px（可以隔著牆）；' + k.talismans + ' 張符咒 ' + num(k.fly, 2) + ' 秒後落成']);
+      out.push(['結界', '半徑 ' + num(k.radius) + ' px，封鎖 ' + num(k.duration) + ' 秒，承受 ' + num(k.hp) + ' 傷害會碎']);
+      out.push(['敵人', '不能進出（走路、衝刺、飛行、瞬移、子彈、投擲物都過不去）；碰到邊界受 ' + num(k.damage) + ' 傷害並彈回，每 ' + num(k.every, 2) + ' 秒最多一次']);
+      out.push(['自己和隊友', '自由進出，子彈也能穿過']);
+      out.push(['擋不住的', '第 2 級以上的溫迪戈、Boss：可以硬闖，受 ' + num(k.smash) + ' 傷害並直接撞碎']);
+      out.push(['神明回應', '封鎖延長到 ' + num(k.ansDuration) + ' 秒']);
+    } else if (k.kind === 'harae') {
+      out.push(['詠唱', num(k.charge, 2) + ' 秒（可以慢慢走，右鍵取消；取消或被打斷冷卻 ' + num(k.cancelCooldown) + ' 秒）']);
+      out.push(['範圍', '自己身邊半徑 ' + num(k.radius) + ' px，不看牆']);
+      out.push(['敵人', '清除暫時的增益，層數類減半；受 ' + num(k.damage) + ' 傷害，每清掉一種再 +' + num(k.per) + '，最多 ' + num(k.damageMax)]);
+      out.push(['召喚物', '小型的直接消失，大型的受 ' + num(k.big) + ' 傷害']);
+      out.push(['地面', '清掉火焰、毒霧、寒氣、陷阱、煙霧、祭壇等殘留效果']);
+      out.push(['隊友', '清除負面狀態（自己也算）']);
+      out.push(['不影響', '永久成長：溫迪戈吃人的等級、吸血鬼的「杯中滿溢」、魅魔的階段…']);
+      out.push(['神明回應', '半徑增加到 ' + num(k.ansRadius) + ' px']);
+    } else if (k.kind === 'homura') {
+      out.push(['範圍', '準心方向的扇形：半徑 ' + num(k.range) + ' px、' + num(k.arc) + '°（牆擋得住）']);
+      out.push(['斬擊', num(k.damage) + ' 傷害，' + num(k.windup, 2) + ' 秒後揮出']);
+      out.push(['火焰', '留在地上 ' + num(k.burnTime) + ' 秒，每秒 ' + num(k.burnDps) + ' 傷害']);
+      out.push(['神明回應', '火焰留 ' + num(k.ansBurnTime) + ' 秒']);
+    } else if (k.kind === 'muga') {
+      out.push(['持續', num(k.duration) + ' 秒；移動速度 +' + num((k.moveMult - 1) * 100) + '%']);
+      out.push(['普攻', '按住攻擊每 ' + num(k.every, 2) + ' 秒一下，每下 ' + num(k.damage) + ' 傷害，距離 +' + num(k.rangeAdd) + ' px']);
+      out.push(['白痕', '每一下留下一道，停留 ' + num(k.scarTime) + ' 秒；敵人碰到再受 ' + num(k.scarDamage) + ' 傷害，同一人每 ' + num(k.scarEvery, 2) + ' 秒最多一次']);
+      out.push(['限制', '期間不能放其他技能，也不能切換']);
+      out.push(['神明回應', '延長到 ' + num(k.ansDuration) + ' 秒']);
+    } else if (k.kind === 'sanzen') {
+      out.push(['範圍', '自己身邊半徑 ' + num(k.radius) + ' px，不看牆；自己不能移動']);
+      out.push(['展開', num(k.warn, 2) + ' 秒：神龕與鳥居，這時還跑得掉']);
+      out.push(['絲線', '束縛範圍內所有敵人直到最後一刀：不能移動，也不能攻擊、丟東西、放技能（巫女的神樂、隊友的清淨事祓解得掉）']);
+      out.push(['蓄力', num(k.charge) + ' 秒']);
+      out.push(['三斬', num(k.slash1) + ' → ' + num(k.slash2) + '（跪倒 ' + num(k.kneel, 2) + ' 秒）→ ' + num(k.slash3) + '，每一斬隔 ' + num(k.pause) + ' 秒']);
+      out.push(['束縛不了的', '第 2 級以上的溫迪戈、Boss：改為移速 −' + num(k.heavySlow * 100) + '%']);
+      out.push(['會中止', '自己死亡']);
+      out.push(['神明回應', '最後一刀 ' + num(k.ansSlash3)]);
     } else if (k.kind === 'chimney') {                            // ---- V0.21（聖誕魔人）----
       out.push(['位置', '自己腳邊；不擋路，也不擋子彈']);
       out.push(['最多', num(k.max) + ' 座，再放就換掉最舊的那一座；自己死了也留著']);
@@ -808,6 +852,17 @@
       add(omb, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', 'omen', 24), h('b', null, c.omen.name), c.omen.en ? h('span', 'dim', c.omen.en) : null));
       if (c.omen.desc) add(omb, h('div', 'lb-desc', c.omen.desc));
       add(info, omb);
+    }
+    if (c.offering) {                                          // 巫女的三個被動（V0.27）
+      var mkRows = function (P, key, rows) {
+        var b = h('div', 'lb-char-skill');
+        add(b, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', key, 24), h('b', null, P.name), P.en ? h('span', 'dim', P.en) : null));
+        if (P.desc) add(b, h('div', 'lb-desc', P.desc));
+        add(b, statLine(rows)); add(info, b);
+      };
+      mkRows(c.offering, 'offering', [['供奉', '每次揮擊打到人得 1 層（一次揮擊最多 1 層，紙垂打中也算），最多 ' + num(c.offering.max) + ' 層'], ['神明回應', '滿層時放技能的那一刻用掉全部層數；清淨事祓在揮下御幣時才用掉']]);
+      if (c.sense) mkRows(c.sense, 'sense', [['光點', '只有自己看得到，不看牆'], ['看得穿', '穿著皮的皮行者（看到本來的樣子）、別人放的禮物盒陷阱和壞孩子禮物'], ['召喚物', '食腐者、喪屍、Boss 的小怪：傷害 ×' + num(c.sense.summon, 2)]]);
+      if (c.hell) mkRows(c.hell, 'hell', [['技能期間', '不會被暈眩、擊退、硬直、打斷、抓走、魅惑；照常受傷'], ['燃燒', num(c.hell.burnTime) + ' 秒共 ' + num(c.hell.burnDamage) + ' 傷害，再打中只重新計時']]);
     }
     if (c.terror) {                                            // 被動「恐怖至極」（V0.21）
       var tr = c.terror, trb = h('div', 'lb-char-skill');
@@ -1441,8 +1496,8 @@
       wl.forEach(function (line) { add(b, h('span', 'lb-card-sub', line)); });
       // V0.12：有註解的被動（角色資料的 note）自己一行，註解直接放在名稱正下方（字比較大、粗體、有底色）；其他的照舊列在同一行
       var lp = lurePassives(c), noted = lp.filter(function (x) { return !!x.note; });
-      var pas = [c.passive, c.resist, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim, c.pierce, c.rally, c.domain, c.oath, c.relic, c.laststand, c.rider, c.headless, c.pact, c.flay, c.scales, c.omen, c.terror, c.gifts].concat(lp.filter(function (x) { return !x.note; })).filter(Boolean).map(function (x) { return x.name; });
-      add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : '沒有主動技能')), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (pas.length && (lp.length || c.curse || c.shade || c.wither || c.reclaim || c.pierce || c.rally || c.domain || c.oath || c.relic || c.laststand || c.rider || c.headless || c.pact || c.terror) ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
+      var pas = [c.passive, c.resist, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim, c.pierce, c.rally, c.domain, c.oath, c.relic, c.laststand, c.rider, c.headless, c.pact, c.flay, c.scales, c.omen, c.terror, c.gifts, c.offering, c.sense, c.hell].concat(lp.filter(function (x) { return !x.note; })).filter(Boolean).map(function (x) { return x.name; });
+      add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : '沒有主動技能')), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (pas.length && (lp.length || c.curse || c.shade || c.wither || c.reclaim || c.pierce || c.rally || c.domain || c.oath || c.relic || c.laststand || c.rider || c.headless || c.pact || c.terror || c.offering) ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
       noted.forEach(function (x) { add(b, h('span', 'lb-card-sub', '被動：' + x.name), nameNote(x, 'card')); });
       add(r0, b);
     });

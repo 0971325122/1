@@ -66,7 +66,7 @@ function install(Room, T) {
   };
   // 現在抓不抓得到、釘不釘得住這個人（各種「選一個人」的技能共用）
   P.seizable = function (p, q, now) {
-    return q !== p && q.alive && !q.gone && !q.air && !q.grabbedBy && !q.pin && !this.aloft(q) && !this.shellOf(q) &&
+    return q !== p && q.alive && !q.gone && !q.air && !q.grabbedBy && !q.pin && !this.aloft(q) && !this.shellOf(q) && !this.steadfast(q) &&
       now >= q.invulnUntil && now >= q.wuUntil && !this.ally(p, q);      // wuUntil：「熱身完畢」的無敵（V0.9.2 的 rally）
   };
   // 造成的傷害倍率：暴君的脈搏的固定加成 × 血稅的層數（固定傷害不吃）

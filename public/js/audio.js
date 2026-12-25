@@ -127,6 +127,12 @@
     MELEE[ti] = function (d) { bladeHit(d, 3); tone(d, { dur: 0.16, f0: 140, f1: 46, wave: 'sine', vol: 0.7 }); noise(d, { dur: 0.05, f0: 6000, f1: 2400, type: 'highpass', vol: 0.25 }); };
   })();
 
+  // V0.27（巫女）：御幣——紙垂被甩開的沙沙聲，柄上的小鈴鐺輕輕帶一下；命中的聲音是下面的 goheihit（kagura.js 播）
+  (function () {
+    var go = PA.weaponConfig && PA.weaponConfig.index ? PA.weaponConfig.index.gohei : -1;
+    if (go >= 0) SWING[go] = function (d) { noise(d, { dur: 0.17, f0: 2400, f1: 6400, type: 'bandpass', q: 1.1, vol: 0.5, attack: 0.04 }); noise(d, { dur: 0.1, f0: 5200, f1: 3000, type: 'bandpass', q: 1.6, vol: 0.3, attack: 0.02 }, 0.07); tone(d, { dur: 0.16, f0: 3140, f1: 3100, wave: 'sine', vol: 0.06 }, 0.05); };
+  })();
+
   // V0.21（聖誕魔人）：樺樹枝——五、六根細枝一起破風；命中的聲音是下面的 birchhit（yulenight.js 播）
   (function () {
     var bi = PA.weaponConfig && PA.weaponConfig.index ? PA.weaponConfig.index.birch : -1;
@@ -470,6 +476,35 @@
       tone(d, { dur: 0.6, f0: 520, f1: 1150, wave: 'sawtooth', vol: 0.34, attack: 0.03 }); tone(d, { dur: 0.6, f0: 554, f1: 1010, wave: 'sawtooth', vol: 0.3, attack: 0.03 });
       noise(d, { dur: 0.55, f0: 3600, f1: 900, type: 'bandpass', q: 1.2, vol: 0.7, attack: 0.02 }); noise(d, { dur: 0.25, f0: 2400, f1: 300, vol: 0.8 }); tone(d, { dur: 0.35, f0: 96, f1: 36, wave: 'sine', vol: 0.9 });
     },
+    // ---- V0.27（巫女）---- 和魂是乾淨的鈴與木頭，荒魂是低沉的鼓、火和鋼
+    suzu: function (d, n) { var f = [1568, 1760, 2093, 1760][n || 0]; [0, 0.035, 0.08].forEach(function (at, i) { tone(d, { dur: 0.34, f0: f * (1 + i * 0.012), f1: f, wave: 'sine', vol: 0.2 }, at); tone(d, { dur: 0.16, f0: f * 2.76, f1: f * 2.74, wave: 'sine', vol: 0.09 }, at); }); noise(d, { dur: 0.09, f0: 7200, f1: 5200, type: 'bandpass', q: 3, vol: 0.18 }); },
+    kagurain: function (d) { [0, 0.07, 0.14, 0.2, 0.25, 0.29].forEach(function (at) { tone(d, { dur: 0.24, f0: 1976 + Math.random() * 90, f1: 1976, wave: 'sine', vol: 0.17 }, at); }); tone(d, { dur: 1.1, f0: 587, f1: 585, wave: 'triangle', vol: 0.2, attack: 0.08 }, 0.1); tone(d, { dur: 1.1, f0: 880, f1: 878, wave: 'sine', vol: 0.12, attack: 0.1 }, 0.1); },
+    answer: function (d) { [[1175, 0], [1760, 0.09], [2349, 0.18]].forEach(function (n) { tone(d, { dur: 0.9, f0: n[0], f1: n[0] * 0.998, wave: 'sine', vol: 0.24 }, n[1]); tone(d, { dur: 0.4, f0: n[0] * 2.76, f1: n[0] * 2.75, wave: 'sine', vol: 0.07 }, n[1]); }); tone(d, { dur: 1, f0: 294, f1: 293, wave: 'sine', vol: 0.24, attack: 0.05 }); },
+    cleanse: function (d) { noise(d, { dur: 0.3, f0: 1800, f1: 6800, type: 'bandpass', q: 1.4, vol: 0.32, attack: 0.08 }); [988, 1319, 1976].forEach(function (f, i) { tone(d, { dur: 0.3, f0: f, f1: f, wave: 'sine', vol: 0.16 }, 0.05 + i * 0.05); }); },
+    tamagaeshi: function (d, a) { var i, f = a ? [2093, 1760, 1397, 1047, 698] : [698, 1047, 1397, 1760, 2093]; for (i = 0; i < 5; i++) { tone(d, { dur: 0.3, f0: f[i], f1: f[i] * (a ? 0.9 : 1), wave: 'sine', vol: 0.22 }, i * 0.06); tone(d, { dur: 0.14, f0: f[i] * 2.76, f1: f[i] * 2.6, wave: 'sine', vol: 0.07 }, i * 0.06); } if (a) { tone(d, { dur: 0.55, f0: 110, f1: 46, wave: 'sine', vol: 0.8 }, 0.2); noise(d, { dur: 0.45, f0: 500, f1: 1700, type: 'bandpass', q: 0.9, vol: 0.5, attack: 0.1 }, 0.2); } },
+    shidefan: function (d) { [0, 0.02, 0.045, 0.065, 0.09].forEach(function (at) { noise(d, { dur: 0.08, f0: 3600 + Math.random() * 1800, f1: 2200, type: 'bandpass', q: 1.5, vol: 0.3, attack: 0.01 }, at); }); },
+    goheihit: function (d, a) { noise(d, { dur: 0.06, f0: 4800, f1: 1200, vol: 0.7 }); clickAt(d, 0.004, 1150, 3, 0.7); tone(d, { dur: 0.1, f0: 230, f1: 82, wave: 'triangle', vol: 0.5 }); tone(d, { dur: a ? 0.4 : 0.18, f0: a ? 1760 : 2093, f1: a ? 1756 : 2090, wave: 'sine', vol: a ? 0.2 : 0.1 }, 0.01); },
+    ofuda: function (d) { for (var i = 0; i < 8; i++) noise(d, { dur: 0.07, f0: 3000 + i * 320, f1: 1900 + i * 200, type: 'bandpass', q: 1.8, vol: 0.38, attack: 0.01 }, i * 0.04); },
+    wardup: function (d) { clickAt(d, 0, 820, 5, 1); clickAt(d, 0.13, 820, 5, 0.8); tone(d, { dur: 0.9, f0: 440, f1: 439, wave: 'sine', vol: 0.3, attack: 0.02 }); tone(d, { dur: 0.9, f0: 659, f1: 658, wave: 'sine', vol: 0.22, attack: 0.02 }); tone(d, { dur: 0.35, f0: 1976, f1: 1970, wave: 'sine', vol: 0.12 }); },
+    warddown: function (d) { [1319, 988, 740].forEach(function (f, i) { tone(d, { dur: 0.32, f0: f, f1: f * 0.98, wave: 'sine', vol: 0.18 }, i * 0.08); }); },
+    wardbreak: function (d) { noise(d, { dur: 0.3, f0: 5600, f1: 900, vol: 0.8 }); [0, 0.03, 0.07, 0.12, 0.2].forEach(function (at) { tone(d, { dur: 0.16, f0: 2400 + Math.random() * 1500, f1: 1800, wave: 'triangle', vol: 0.18 }, at); }); tone(d, { dur: 0.3, f0: 180, f1: 60, wave: 'sine', vol: 0.8 }); },
+    wardbump: function (d) { tone(d, { dur: 0.22, f0: 330, f1: 180, wave: 'triangle', vol: 0.5 }); tone(d, { dur: 0.3, f0: 1480, f1: 1470, wave: 'sine', vol: 0.18 }); noise(d, { dur: 0.09, f0: 2600, f1: 700, vol: 0.5 }); },
+    wardhit: function (d) { tone(d, { dur: 0.16, f0: 1865, f1: 1840, wave: 'sine', vol: 0.18 }); noise(d, { dur: 0.05, f0: 4200, f1: 1600, vol: 0.4 }); },
+    norito: function (d) { [196, 220, 196, 175].forEach(function (f, i) { tone(d, { dur: 0.3, f0: f, f1: f * 0.99, wave: 'triangle', vol: 0.3, attack: 0.06 }, i * 0.23); noise(d, { dur: 0.22, f0: 700, f1: 520, type: 'bandpass', q: 4, vol: 0.18, attack: 0.05 }, i * 0.23); }); tone(d, { dur: 1, f0: 1175, f1: 1760, wave: 'sine', vol: 0.1, attack: 0.5 }); },
+    harai: function (d) { noise(d, { dur: 0.34, f0: 1600, f1: 7400, type: 'bandpass', q: 0.9, vol: 0.8, attack: 0.04 }); [[587, 0.5], [1175, 0.36], [1760, 0.28], [2637, 0.14]].forEach(function (n) { tone(d, { dur: 1.7, f0: n[0], f1: n[0] * 0.997, wave: 'sine', vol: 0.5 * n[1] }, 0.06); }); clickAt(d, 0.05, 900, 4, 0.9); },
+    homurain: function (d) { noise(d, { dur: 0.24, f0: 260, f1: 1400, type: 'bandpass', q: 0.8, vol: 0.7, attack: 0.16 }); },
+    homura: function (d) { noise(d, { dur: 0.6, f0: 2600, f1: 180, vol: 1, attack: 0.02 }); noise(d, { dur: 0.4, f0: 700, f1: 260, type: 'bandpass', q: 0.8, vol: 0.9, attack: 0.05 }, 0.04); tone(d, { dur: 0.45, f0: 130, f1: 38, wave: 'sine', vol: 1 }); [0.12, 0.2, 0.31].forEach(function (at) { clickAt(d, at, 1500 + Math.random() * 1500, 3, 0.4); }); },
+    flamehit: function (d) { noise(d, { dur: 0.16, f0: 2200, f1: 340, vol: 0.9 }); tone(d, { dur: 0.16, f0: 150, f1: 48, wave: 'sine', vol: 0.8 }); },
+    mugain: function (d) { tone(d, { dur: 0.7, f0: 3520, f1: 3500, wave: 'sine', vol: 0.2 }); tone(d, { dur: 0.5, f0: 98, f1: 49, wave: 'sine', vol: 0.8, attack: 0.02 }); noise(d, { dur: 0.35, f0: 6400, f1: 900, type: 'bandpass', q: 1, vol: 0.5, attack: 0.1 }); },
+    mugacut: function (d, a) { noise(d, { dur: 0.09, f0: a ? 7600 : 6400, f1: a ? 2600 : 3400, type: 'bandpass', q: 1.8, vol: 0.55, attack: 0.008 }); tone(d, { dur: 0.1, f0: a ? 2960 : 3300, f1: a ? 2300 : 2700, wave: 'sine', vol: 0.09 }); },
+    mugahit: function (d) { tone(d, { dur: 0.12, f0: 240, f1: 70, wave: 'triangle', vol: 0.6 }); noise(d, { dur: 0.05, f0: 5200, f1: 1100, vol: 0.6 }); clickAt(d, 0, 2100, 3, 0.4); },
+    mugaend: function (d) { tone(d, { dur: 0.5, f0: 1760, f1: 880, wave: 'sine', vol: 0.18 }); noise(d, { dur: 0.3, f0: 2400, f1: 600, type: 'bandpass', q: 1, vol: 0.25 }); },
+    // 三千大世界：神龕展開是一記大鼓加上木頭一根一根立起來；絲線是繃緊的弦；第二斬把聲音壓到最低；拔刀只有一聲很細的刃鳴，安靜半秒之後才裂開
+    shrine: function (d) { tone(d, { dur: 0.9, f0: 88, f1: 34, wave: 'sine', vol: 1.2 }); noise(d, { dur: 0.7, f0: 320, f1: 120, vol: 0.7, attack: 0.05 }); [0.1, 0.2, 0.3, 0.4, 0.5, 0.6].forEach(function (at) { clickAt(d, at, 420, 3, 0.7); }); tone(d, { dur: 1.4, f0: 208, f1: 196, wave: 'triangle', vol: 0.26, attack: 0.2 }, 0.1); },
+    threads: function (d) { [0, 0.04, 0.09, 0.13, 0.19, 0.24].forEach(function (at, i) { tone(d, { dur: 0.5, f0: 1300 - i * 130, f1: 1220 - i * 130, wave: 'triangle', vol: 0.2 }, at); }); noise(d, { dur: 0.26, f0: 7800, f1: 1800, type: 'bandpass', q: 1.6, vol: 0.5, attack: 0.02 }); },
+    gravity: function (d) { noise(d, { dur: 0.05, f0: 3200, f1: 500, vol: 1.3 }); tone(d, { dur: 0.16, f0: 210, f1: 40, wave: 'triangle', vol: 1.3 }); tone(d, { dur: 1.1, f0: 84, f1: 18, wave: 'sine', vol: 1.8 }); tone(d, { dur: 0.5, f0: 152, f1: 30, wave: 'triangle', vol: 0.8 }); noise(d, { dur: 0.8, f0: 520, f1: 80, vol: 1, attack: 0.01 }); [0.08, 0.17, 0.3].forEach(function (at) { clickAt(d, at, 360, 2, 0.8); }); },
+    iai: function (d) { noise(d, { dur: 0.06, f0: 9000, f1: 5200, type: 'highpass', vol: 0.3 }); tone(d, { dur: 0.5, f0: 4186, f1: 4150, wave: 'sine', vol: 0.18 }); tone(d, { dur: 0.3, f0: 6272, f1: 6200, wave: 'sine', vol: 0.07 }); },
+    rend: function (d) { noise(d, { dur: 0.04, f0: 9000, f1: 3000, type: 'highpass', vol: 1.2 }); tone(d, { dur: 0.2, f0: 260, f1: 38, wave: 'triangle', vol: 1.3 }); noise(d, { dur: 0.7, f0: 8200, f1: 240, vol: 1.2 }); tone(d, { dur: 0.8, f0: 120, f1: 26, wave: 'sine', vol: 1.3 }); tone(d, { dur: 0.35, f0: 2093, f1: 311, wave: 'sawtooth', vol: 0.18 }); [0.05, 0.13, 0.22, 0.36].forEach(function (at) { clickAt(d, at, 900 + Math.random() * 1700, 3, 0.7); }); },
     // ---- V0.21（聖誕魔人）----
     // 生鏽的鈴鐺：不準的金屬聲，走路時（a = 1）多晃一下。伺服器只送位置，左右和遠近照一般的規則（越近越響）
     bell: function (d, a) {
@@ -729,6 +764,8 @@
   }
   // 關掉（或打開）全部的聲音：接在總音量後面，和玩家調的音量無關
   function hush(on) { silent = !!on; if (mute) mute.gain.setTargetAtTime(on ? 0 : 1, ctx.currentTime, on ? 0.015 : 0.6); }
+  // V0.27（三千大世界）：聲音變小（k = 剩幾成，1 = 恢復）。和 hush() 用同一個音量；劇本把聲音關掉的時候不動它
+  function duck(k) { if (mute && ctx && !silent) mute.gain.setTargetAtTime(k, ctx.currentTime, 0.12); }
 
   PA.Audio = {
     init: init,
@@ -736,7 +773,7 @@
     names: function () { return Object.keys(S); },
     setEar: function (x, y) { ear.x = x; ear.y = y; },
     earDist: function (x, y) { return Math.hypot(x - ear.x, y - ear.y); },      // V0.17.1：離聽的位置多遠
-    ambient: ambient, hush: hush,
+    ambient: ambient, hush: hush, duck: duck,
     // name: 音效名稱；x, y: 世界座標（省略 = 介面音）；arg: 該音效的參數；vol: 額外音量倍率
     play: function (name, x, y, arg, vol, range) {
       if (!ctx || ctx.state !== 'running' || !S[name] || PA.Settings.data.volume <= 0 || silent) return;

@@ -86,7 +86,8 @@
  *   jump    打中一個人之後再跳（蔓延）到附近的敵人身上（群攻；V0.9.1 法術）：{ n 最多再跳幾個人, range 每一跳最遠多遠, falloff 每跳一次傷害乘多少 }。
  *           每一跳找離上一個人最近、中間沒有牆、還沒被這一發打過的敵人；跳過去的那一下也算持有者的普攻（凋零、即死年的縮短都算）
  *   circle  左鍵不是直接射，而是「瞄準 → 畫法陣 → 射擊」（V0.16 魔彈，邏輯在 server/marksman.js）：{ windup 放開之後的前搖幾秒, near 瞄準時敵人靠到多近給一聲腳步聲,
- *           far 離開到多遠才會再給一次, drag 拖曳超過幾 px 才算決定了方向（沒拖就照本體 → 法陣的方向）, hitRadius 魔彈的半徑, cancel 前搖中被打斷之後幾秒才能再畫 }。
+ *           far 離開到多遠才會再給一次, drag 拖曳超過幾 px 才算決定了方向（沒拖就照本體 → 法陣的方向）, hitRadius 魔彈的半徑, cancel 前搖中被打斷之後幾秒才能再畫,
+ *           turn 滾輪慢慢滾，一格轉幾度, turnFast 連續快滾時一格轉幾度, turnGap 兩格相隔不到幾秒算快滾（V0.27.1；轉多少是瀏覽器算的，伺服器只收「現在指向哪個角度」） }。
  *           cooldown = 射完之後幾秒生成下一發；range = 射程（從法陣算）；牆擋得住
  * 盾牌（shield: true 的近戰武器）：passiveArc 只要拿在手上就有的減傷角度（0 = 沒有，要舉起來才擋）、braceArc 按住右鍵舉盾時擋住的角度、
  *   brace*  舉盾時各種傷害剩下的倍率（0 = 完全免疫）、braceMoveMult 舉盾時的移動速度倍率、braceKnockback 舉盾時受到的擊退倍率、
@@ -450,7 +451,7 @@
       damage: 70, cooldown: 2, mag: 0, reserve: 0, reload: 0,
       bulletSpeed: 1100, range: 2000, spread: 0, moveSpread: 0, pellets: 1, moveMult: 1.0,
       bloom: 0, bloomMax: 0, kick: 3, knockback: 120, crit: 0, pierce: true,
-      circle: { windup: 1, near: 130, far: 180, drag: 12, hitRadius: 4, cancel: 0.5 }
+      circle: { windup: 1, near: 130, far: 180, drag: 12, hitRadius: 4, cancel: 0.5, turn: 5, turnFast: 15, turnGap: 0.07 }
     },
     // 64：魔彈的藍黑色火焰（被動 pierce 的 burnDamage）燒的傷害與擊殺
     { id: 'hexfire', name: '魔彈之火', type: 'skill', skill: 'hexfire' },
@@ -501,7 +502,20 @@
     },
     // 70、71：禮物裡的煤炭（和它的燃燒）、整人玩具——別人打開之後造成的傷害與擊殺算放禮物的人
     { id: 'gift_coal', name: '煤炭', type: 'skill', skill: 'giftcoal' },
-    { id: 'gift_prank', name: '整人玩具', type: 'skill', skill: 'giftprank' }
+    { id: 'gift_prank', name: '整人玩具', type: 'skill', skill: 'giftprank' },
+    // ------------------------------------------------------------ 72：御幣（V0.27）——角色「巫女」的專屬武器。
+    // 使用者指定：傷害 18、0.5 秒一下、距離 44 px、110°；連續第三下往前散出五張紙垂（飛 160 px、每張 8 傷害）。擊退、紙垂散開的角度和速度是製作端定的。
+    {
+      id: 'gohei', name: '御幣', type: 'melee', key: 0, charOnly: 'miko', body: true, trait: '巫女專屬・第三下散出紙垂',
+      damage: 18, range: 44, arc: 110, cooldown: 0.5, windup: 0.1, active: 0.08,
+      knockback: 60, stun: 0, moveMult: 1.0, swingMoveMult: 0.9,
+      arcColor: '#fbf7ef', arcColor2: '#d8152b',
+      shide: { count: 5, spread: 56 },               // 連段裡寫 shide: true 的那一下散出去（武器 73）；spread = 五張一共張開幾度
+      chain: [{}, {}, { kb: 1.4, fin: true, shide: true }]
+    },
+    // 73：散出去的紙垂（普攻的一部分）；74：荒魂的火（地獄變相的燃燒）
+    { id: 'shide', name: '紙垂', type: 'skill', skill: 'shide', proj: true, bulletSpeed: 300, range: 160, damage: 8, knockback: 20, crit: 0 },
+    { id: 'hellfire', name: '荒魂之火', type: 'skill', skill: 'hellfire' }
   ];
   // 武器的 bleed 換算成流血那一套用的欄位（server/room.js 的 applyBleed）
   WEAPONS.forEach(function (w) { if (w.bleed) { w.bleed.bleedDps = w.bleed.damage / w.bleed.time; w.bleed.bleedTime = w.bleed.time; w.bleed.bleedTick = w.bleed.tick; } });
@@ -694,6 +708,13 @@
     UNWRAP: 48,        // 正在拆禮物（可以慢慢走，不能攻擊）
     GULP: 49,          // 被禮物盒吞進去了（任何角色）：不能動、畫面上看不到人，打盒子才救得出來
     FLUE: 50,          // 化成黑煙鑽煙囪中：打不到、也抓不到
+    // ---- V0.27（巫女）----
+    KAGURA: 51,        // 跳神樂（可以慢慢走，不能攻擊）
+    HARAE: 52,         // 詠唱清淨事祓（可以慢慢走）
+    HOMURA: 53,        // 揮出森羅炎象（不能走）
+    MUGA: 54,          // 「無我」中（照樣走動、揮擊）
+    SANZEN: 55,        // 三千大世界（不能走）
+    TURN: 56,          // 正在切換和魂／荒魂（照樣走動，不能攻擊）
     BAT: 14,           // 角色的飛行（紅翼蝠王）：飛行途中位置由伺服器決定，打不到也抓不到
     AIR: 4,            // 全員——處刑！的滯空
     DRAGON: 5,         // 炎龍貫拳衝出去
@@ -830,7 +851,8 @@
       { name: '夜之女王', loadout: { c: 'succubus', t: 'flash', e: { h: null, b: 'light_vest', x: 'mobility' } } },
       { name: '第七發', loadout: { c: 'marksman', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } },
       { name: '借來的臉', loadout: { c: 'skinwalker', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } },
-      { name: '平安夜', loadout: { c: 'yulefiend', t: 'smoke', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } } }
+      { name: '平安夜', loadout: { c: 'yulefiend', t: 'smoke', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } } },
+      { name: '御神樂', loadout: { c: 'miko', t: 'flash', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } }
     ],
     /*
      * 舊配置（V0.6 以前：自己搭配主武器 p、副武器 s、拳頭技能 k，角色 c 可能是已經退役的「預設角色」）自動換成一個正式角色：
@@ -934,7 +956,8 @@
       if (s.act >= ACT.HEXAIM && s.act <= ACT.HEXDOOM) return { mult: 0, canSprint: false };                                // V0.16：瞄準、前搖、凝聚技能、第七發掉頭
       if (s.act === ACT.WRATH || s.act === ACT.LURE) return { mult: 0, canSprint: false };                                  // V0.12：躍起俯衝中、被魅惑（位置由伺服器決定）
       if (s.act === ACT.GULP || s.act === ACT.FLUE) return { mult: 0, canSprint: false };                                   // V0.21：被盒子吞著、鑽煙囪中
-      if (s.act === ACT.DON || s.act === ACT.UNWRAP) { m *= s.holdMove || 1; sprint = false; }                                                      // V0.17：正在穿皮（倍率是 guise 的 donMoveMult）
+      if (s.act === ACT.HOMURA || s.act === ACT.SANZEN) return { mult: 0, canSprint: false };              // V0.27
+      if (s.act === ACT.DON || s.act === ACT.UNWRAP || s.act === ACT.KAGURA || s.act === ACT.HARAE) { m *= s.holdMove || 1; sprint = false; }                                                      // V0.17：正在穿皮（倍率是 guise 的 donMoveMult）
       else if (ACT_CHARGE[s.act]) { m *= ACT_CHARGE[s.act].chargeMoveMult; sprint = false; }
       else if (s.act === ACT.FOCUS) { m *= SKILLS.headshot.moveMult; sprint = false; }
       else if (s.act === ACT.CHAR_HOLD) { m *= s.holdMove || 1; sprint = false; }      // 按住角色技能瞄準：倍率是角色技能的 holdMoveMult
@@ -957,6 +980,7 @@
     nailW: WIDX.nail_pursuit, severW: WIDX.char_skill_sever,      // V0.9.5：釘子追擊、C 的強化版
     mountW: WIDX.char_skill_mount,                                // V0.11：騎在馬上撞到人
     coalW: WIDX.gift_coal, prankW: WIDX.gift_prank,               // V0.21：禮物裡的煤炭、整人玩具
+    shideW: WIDX.shide, hellfireW: WIDX.hellfire,                 // V0.27：散出去的紙垂、荒魂的火
     hexfireW: WIDX.hexfire, recoilW: WIDX.recoil_bullet,          // V0.16：魔彈的火、第七發掉頭射死自己
     throwables: THROWABLES, throwIds: THROW_IDS,
     equipment: EQUIPMENT, equipSlots: EQUIP_SLOTS,

@@ -34,7 +34,7 @@ function join(room, name, o) {
 }
 function run(room, n, each) {
   for (let i = 0; i < n; i++) {
-    for (const p of room.players.values()) if (p.in && !p.gone) room.onInput(p, [++p.in.seq, p.in.bits, Math.round(p.in.aim * 1000) / 1000, Math.round(p.in.d)]);
+    for (const p of room.players.values()) if (p.in && !p.gone) room.onInput(p, [++p.in.seq, p.in.bits, Math.round(p.in.aim * 1000) / 1000, Math.round(p.in.d)].concat(p.in.way === undefined ? [] : [p.in.way]));      // way：滾輪轉到的方向（V0.27.1），沒滾過就不送
     room.step(); room.broadcast();
     if (each && each(i)) return i;
   }
@@ -211,6 +211,53 @@ function shoot(room, p, x, y, x2, y2, wait) { p.nextFire[p.w] = 0; draw(room, p,
     run(room, 60);
     assert(ev(A, 'hxf').length === 0 && A.pt.n === 0, '沒有射出去、發數沒有增加：' + A.pt.n);
     return '發數還是 0';
+  });
+  await test('滾輪轉向（V0.27.1）：按下之前、按住的時候都能轉，法陣的位置不動；別人看到的方向 = 真的射出去的方向；照樣 70、算一發', () => {
+    setup({ at: [[OX + 60, OY], [OX + 120, OY], [far.x + 30, far.y]] });
+    aim(room, A); point(A, OX, OY); A.in.way = 2; run(room, 3);
+    assert(A.mz.ph === 1 && !B.snap.hc, '還沒按下：別人看不到');
+    A.in.bits = IN.FIRE; run(room, 2);
+    for (const p of [A, B, E]) { const h = p.snap.hc && p.snap.hc[0]; assert(h && h[1] === 2 && Math.abs(h[4] - 2) < 0.002, p.name + ' 按下就是滾輪轉好的方向：' + JSON.stringify(p.snap.hc)); }
+    const x = A.mz.x, y = A.mz.y;
+    for (const w of [1.5, 1, 0.5, 0]) { A.in.way = w; run(room, 1); assert(Math.abs(A.mz.ang - w) < 1e-9 && Math.abs(B.snap.hc[0][4] - w) < 0.002, '按住時跟著轉：' + [w, A.mz.ang]); }
+    assert(A.mz.x === x && A.mz.y === y, '位置沒動');
+    A.in.bits = 0; run(room, 1);
+    assert(A.mz.ph === 3 && A.mz.ang === 0, '放開：' + JSON.stringify(st(room, A).mz));
+    run(room, sec(C.windup) + 12);
+    const f = ev(E, 'hxf'), hb = hitsOn(A, B.id, (e) => e[7] === WI.magicbullet);
+    assert(f.length === 1 && Math.abs(f[0][4]) < 0.002 && hb.length === 1 && hb[0][3] === 70 && A.pt.n === 1, '射出：' + JSON.stringify([f, hb.length, A.pt.n]));
+    A.in.way = undefined;
+    return '法陣停在 (' + Math.round(x) + ', ' + Math.round(y) + ')，方向 2 → 0 弧度';
+  });
+  await test('滾輪和拖曳：送了滾輪的方向就照滾輪；不送就照原本的拖曳；前搖開始之後送什麼都不會再改', () => {
+    setup();
+    aim(room, A); point(A, OX, OY); run(room, 1); A.in.bits = IN.FIRE; run(room, 2);
+    point(A, OX, OY + 50); run(room, 1); near(A.mz.ang, Math.PI / 2, 0.02, '先拖曳');
+    A.in.way = -1; run(room, 1); assert(A.mz.ang === -1, '拖著的時候滾：照滾輪 ' + A.mz.ang);
+    A.in.way = undefined; point(A, OX - 50, OY); run(room, 1); near(Math.abs(A.mz.ang), Math.PI, 0.02, '再拖曳：照拖曳');
+    A.in.way = 0; run(room, 1); A.in.bits = 0; run(room, 1);
+    assert(A.mz.ph === 3 && A.mz.ang === 0, '放開');
+    for (const w of [1, 2, 3, undefined]) { A.in.way = w; point(A, OX + 30, OY + 60); run(room, 4); assert(A.mz.ang === 0 && B.snap.hc[0][4] === 0, '前搖中不能再改：' + [w, A.mz.ang]); }
+    run(room, sec(C.windup));
+    assert(ev(B, 'hxf').length === 1 && ev(B, 'hxf')[0][4] === 0, '射出的方向：' + JSON.stringify(ev(B, 'hxf')));
+    A.in.way = undefined;
+    return '拖曳 90° → 滾輪 −57° → 拖曳 180° → 滾輪 0°';
+  });
+  await test('伺服器檢查滾輪送來的角度：不是數字、無限大、多塞東西都不收；轉很多圈會換算回來；沒在瞄準、別的角色送了沒有作用', () => {
+    setup();
+    const q0 = () => A.queue.length, send = (...m) => room.onInput(A, [++A.in.seq, 0, 0, 100, ...m]);
+    for (const bad of ['1', null, NaN, Infinity, -Infinity, {}, [1], true]) assert(send(bad) === false && q0() === 0, '不該收：' + String(bad));
+    assert(send(1, 2) === false && q0() === 0, '六個數字不收');
+    run(room, 1);
+    aim(room, A); point(A, OX, OY); A.in.bits = IN.FIRE; A.in.way = 1 + Math.PI * 2 * 50; run(room, 2);
+    near(A.mz.ang, 1, 1e-6, '五十圈多一點');
+    A.in.bits = IN.FIRE | IN.ALT; run(room, 1); A.in.bits = IN.ALT; run(room, 1); A.in.bits = 0; run(room, 1);
+    A.in.bits = IN.ALT; run(room, 1); A.in.bits = 0; run(room, 1);
+    assert(!A.mz, '離開瞄準');
+    A.in.aim = 0.3; A.in.way = 2; run(room, 2); near(A.aim, 0.3, 0.002, '沒在瞄準：身體的方向照準心');
+    B.in.aim = -0.4; B.in.way = 2; run(room, 2); near(B.aim, -0.4, 0.002, '別的角色');
+    A.in.way = B.in.way = undefined;
+    return '八種壞資料都擋掉';
   });
   await test('瞄準時有人靠近本體：只有射手自己收到一聲，不說是誰；同一個人要離開夠遠再回來才會再響', () => {
     setup();
@@ -531,7 +578,7 @@ function shoot(room, p, x, y, x2, y2, wait) { p.nextFire[p.w] = 0; draw(room, p,
       return srv.brains.map((x) => x.p.chr.id);
     };
     const list = (mode) => { const out = new Set(); for (let i = 0; i < 16; i++) for (const c of solo(mode, i / 16 + 0.001)) out.add(c); return [...out].sort().join(); };
-    assert(list('ffa') === 'dullahan,lich,marksman,skinwalker,succubus,vampire,wendigo,yulefiend', '自由混戰：' + list('ffa'));
+    assert(list('ffa') === 'dullahan,lich,marksman,miko,skinwalker,succubus,vampire,wendigo,yulefiend', '自由混戰：' + list('ffa'));
     assert(list('boss') === 'dullahan,lich,succubus,vampire,wendigo', 'Boss：' + list('boss'));
     assert(Bots.ARCHETYPES.every((x) => !CH.get(x.c).test), '清單裡沒有測試用角色');
     return '自由混戰 8 種、Boss 5 種';

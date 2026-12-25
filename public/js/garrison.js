@@ -42,7 +42,7 @@
   anim('prone', 2, 1.2); anim('listen', 2, 1.6); anim('sew', 4, 0.28); anim('pull', 4, 0.5, [0, 1, 2, 1, 2, 3, 3, 3]); anim('stiffwalk', 4, 0); anim('stiffidle', 1, 1);      // V0.23
   anim('fever', 4, 0.42, [0, 1, 0, 1, 0, 1, 2, 3, 2, 1]); anim('wobble', 2, 0.5); anim('wobblewalk', 4, 0);      // V0.24
   anim('cover', 1, 1);                                      // V0.25
-  anim('falter', 8, 1);                                     // V0.27：手抬起來，停一下，又放下
+  anim('falter', 8, 1);                                     // V0.28：手抬起來，停一下，又放下
   var COLS = FRAMES.length;
   var OF = {}; OF[P.SIT] = 'sit'; OF[P.EAT] = 'eat'; OF[P.CARRY] = 'hold'; OF[P.SHOVEL] = 'shovel'; OF[P.LIE] = 'lie'; OF[P.KNEEL] = 'kneel'; OF[P.WARM] = 'warm';
   OF[P.POUR] = 'pour'; OF[P.STIR] = 'stir'; OF[P.CUP] = 'cup'; OF[P.HANDS] = 'hands'; OF[P.WRITE] = 'write'; OF[P.HIT] = 'hit'; OF[P.DRINK] = 'drink';
