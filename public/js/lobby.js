@@ -439,13 +439,13 @@
       out.push(['限制', '期間不能放其他技能，也不能切換']);
       out.push(['神明回應', '延長到 ' + num(k.ansDuration) + ' 秒']);
     } else if (k.kind === 'sanzen') {
-      out.push(['範圍', '自己身邊半徑 ' + num(k.radius) + ' px，不看牆；自己不能移動']);
+      out.push(['範圍', '自己身邊半徑 ' + num(k.radius) + ' px，不看牆；自己不能移動' + (k.invuln ? '，從施放到最後一刀都無敵' : '')]);
       out.push(['展開', num(k.warn, 2) + ' 秒：神龕與鳥居，這時還跑得掉']);
       out.push(['絲線', '束縛範圍內所有敵人直到最後一刀：不能移動，也不能攻擊、丟東西、放技能（巫女的神樂、隊友的清淨事祓解得掉）']);
       out.push(['蓄力', num(k.charge) + ' 秒']);
       out.push(['三斬', num(k.slash1) + ' → ' + num(k.slash2) + '（跪倒 ' + num(k.kneel, 2) + ' 秒）→ ' + num(k.slash3) + '，每一斬隔 ' + num(k.pause) + ' 秒']);
       out.push(['束縛不了的', '第 2 級以上的溫迪戈、Boss：改為移速 −' + num(k.heavySlow * 100) + '%']);
-      out.push(['會中止', '自己死亡']);
+      if (!k.invuln) out.push(['會中止', '自己死亡']);
       out.push(['神明回應', '最後一刀 ' + num(k.ansSlash3)]);
     } else if (k.kind === 'chimney') {                            // ---- V0.21（聖誕魔人）----
       out.push(['位置', '自己腳邊；不擋路，也不擋子彈']);

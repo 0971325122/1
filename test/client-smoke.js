@@ -1964,10 +1964,10 @@ function runMiko() {
   // ---- 別人放在自己身上：絲線、荒魂的火；隔著牆的光點只有自己是巫女才有
   P.dbg({ cmd: 'miko', bind: 2, scorch: 1, by: a.id }); run(20, aim);
   check('被絲線束縛、身上有火：畫面左邊寫出來，技能格變灰', ok(vis('hud-lure-bd') && vis('hud-lure-hf') && P.$('hud-skills').classList.contains('mute')), err() || ''); run(200, aim);
-  // ---- 別人放的三千大世界：我出不了手，空間斬那一刻黑白一閃（只有一次、會自己恢復）；自己放的不會閃
+  // ---- 別人放的三千大世界：我出不了手，空間斬那一刻黑白一閃（只有一次、會自己恢復）；V0.28.1 起自己放的也會閃
   const own = K.debug.flashes; P.dbg({ cmd: 'reset' }); P.dbg({ cmd: 'char', id: 'vampire' }); P.dbg({ cmd: 'kit', w: null }); P.dbg({ cmd: 'char', id: 'miko' }, a); P.dbg({ cmd: 'kit', w: null }, a); P.dbg({ cmd: 'reset' }, a); home(); near(40); run(30, aim); me.maxHp = me.hp = 900; me.invulnUntil = 0; a.gi = 1;
   const SZ = a.chr.sets.list[1].skills[2], T0 = P.room().time; P.room().startCharSkill(a, 2, SZ, T0); run(70, aim); P.mouseDown(0); let on = 0, bad = 0, held = 0; run(320, () => { aim(); if (me.bind) { held++; if (me.swing) bad++; } if (P.$('hud').classList.contains('mono')) on++; }); P.mouseUp(0); run(30, aim);
-  check('別人的三千大世界：被束縛時出不了手；空間斬黑白一閃一次、不到半秒、會恢復；自己放的不閃', ok(own === 0 && held > 200 && !bad && K.debug.flashes === 1 && on > 5 && on < 32 && !P.$('hud').classList.contains('mono') && P.evlog.filter((e) => e[0] === 'hit' && e[1] === Net.myId && e[2] === a.id).length >= 3), err() || JSON.stringify([own, K.debug.flashes, on, held, bad]));
+  check('別人的三千大世界：被束縛時出不了手；空間斬黑白一閃一次、不到半秒、會恢復；自己放的也閃一次', ok(own === 1 && held > 200 && !bad && K.debug.flashes === 2 && on > 5 && on < 32 && !P.$('hud').classList.contains('mono') && P.evlog.filter((e) => e[0] === 'hit' && e[1] === Net.myId && e[2] === a.id).length >= 3), err() || JSON.stringify([own, K.debug.flashes, on, held, bad]));
   P.dbg({ cmd: 'char', id: 'miko' }); P.dbg({ cmd: 'kit', w: null }); P.dbg({ cmd: 'char', id: 'vampire' }, a); P.dbg({ cmd: 'kit', w: null }, a); run(10, aim);
   // ---- 倒下
   P.dbg({ cmd: 'reset' }); me.invulnUntil = 0; P.room().damage(me, null, 9999, { kind: 'bullet', w: 0, dir: 0, kb: 0, stun: 0, x: me.x, y: me.y }); run(500);

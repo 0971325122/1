@@ -352,7 +352,7 @@
       return; }
     if (st === 5) { var K = C.skillOfKind(C.get('miko'), 'sanzen'); cuts.length = 0; cuts.push({ x: x, y: y, r: r, a: e[6], t: 0, off: K ? K.t3 - K.draw : 0.5, dur: 1.1 }); if (S) S.play('iai', x, y, undefined, 3, 560); return; }
     if (st === 6) { v.mkWorldT = v.mkWorldT || t; if (cuts[0]) cuts[0].t = Math.max(cuts[0].t, cuts[0].off); shot('dent', x, y, 1.6, { r: r }); if (S) { if (S.duck) { S.duck(1); ducked = 1; } S.play('rend', x, y, undefined, 1.2, 620); } if (seen(x, y, r)) { F.shake(18, 0.55); F.hitstop(0.12); }
-      if (!me && Math.hypot(at.x - x, at.y - y) < 330) { flashes++; mono = { t: 0, x: x, y: y, r: r, a: e[6] }; }      // 其他人：整個畫面黑白一閃（只有一次）
+      if (me || Math.hypot(at.x - x, at.y - y) < 330) { flashes++; mono = { t: 0, x: x, y: y, r: r, a: e[6] }; }      // 整個畫面黑白一閃（只有一次；V0.28.1 起巫女自己也看得到）
       for (i = 0; i < 40; i++) { a = (i / 40 * 2 - 1) * r; var sp = (i & 1 ? 1 : -1) * rnd(60, 230); bit(x + Math.cos(e[6]) * a, y + Math.sin(e[6]) * a, -Math.sin(e[6]) * sp, Math.cos(e[6]) * sp, rnd(0.3, 0.6), i % 3 ? '#ffffff' : HELL[4], 2, 0); } }
   }
   // 換技能組：和魂 → 荒魂燒起來一圈黑紅，荒魂 → 和魂灑開白紙；鈴聲也變調
@@ -402,6 +402,7 @@
     pose: guard('pose', pose, false, -1), under: guard('under', under, true), over: guard('over', over, true), drawGround: guard('drawGround', drawGround, true), drawTop: guard('drawTop', drawTop, true), drawScreen: guard('drawScreen', drawScreen, true),
     update: guard('update', function (dt, t, me) { update(dt, t, me); update2(); }), ambient: guard('ambient', ambient), swing: guard('swing', swing), fan: guard('fan', fan), bullet: guard('bullet', bullet, true), onHit: guard('onHit', onHit),
     onSkill: guard('onSkill', onSkill, false, true), onEvent: guard('onEvent', onEvent), onSwap: guard('onSwap', onSwap), corpse: guard('corpse', corpse, false, false), reset: reset,
+    sure: function (e) { return e.act === ACT.SANZEN; },      // 三千大世界施放中的無敵（V0.28.1）：不閃爍，改成穩定的一圈
     get red() { return red; },
     debug: { calls: calls, errs: errSeen, get made() { return made; }, get flashes() { return flashes; }, lists: { bits: bits, shots: shots, cuts: cuts }, store: store, get warm() { return warm ? warm.length : -1; } }
   };

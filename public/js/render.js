@@ -970,7 +970,8 @@
     var lordId = PA.Net && PA.Net.roster && PA.Net.roster[e.id] ? PA.Net.roster[e.id].lord : 0;      // 眷屬（V0.9.4）：腳下一圈金紅的鎖鏈
     if (lordId) { g.globalAlpha = 0.8; g.fillStyle = '#c8102e'; dring(x, y + 4, 8 + (big ? 3 : 0), 2, now * 9); g.fillStyle = FX.GOLD[2]; dring(x, y + 4, 8 + (big ? 3 : 0), 2, now * 9 + 2); g.globalAlpha = 1; }
     var inWall = cdef.phase && PA.MAP && PA.MAP.circleBlocked && PA.MAP.circleBlocked(e.x, e.y, CFG.PLAYER_R);      // 穿牆（V0.9.1）：人在牆裡面時半透明
-    if ((fl & FL.INVULN) && (Math.floor(now * 12) & 1)) g.globalAlpha = 0.45;      // 重生無敵：閃爍
+    var sure = !!(PA.Kagura && PA.Kagura.sure(e));          // 三千大世界的無敵（V0.28.1）：六秒都在閃太刺眼，改成穩定的金圈
+    if ((fl & FL.INVULN) && !sure && (Math.floor(now * 12) & 1)) g.globalAlpha = 0.45;      // 重生無敵：閃爍
     else if (inWall) g.globalAlpha = 0.55;
     // Boss（V0.10）畫大一號：從影子到身上的特效整個放大（腳下標示範圍的圈在前面畫完了，不跟著放大）
     var bz = cdef.boss ? cdef.boss.size : 1;
@@ -1069,7 +1070,7 @@
     if (fl & (FL.CURSE1 | FL.CURSE2 | FL.WHISPER | FL.FEAR)) drawLichStatus(e, x + ox, y + oy, now, lift - (flo ? 3 : 0));      // 巫妖加在別人身上的咒印、黑影、混亂
     if (wlv) drawWither(e, x + ox, y + oy, now, lift - (flo ? 3 : 0), wlv);              // 凋零（V0.9.1）
     if (fl & FL.MUTE) drawMute(x + ox, y + oy, now, lift - (flo ? 3 : 0));                  // 被震懾（V0.9.2 恐嚇）：不能使用技能
-    if (fl & FL.INVULN) { g.globalAlpha = 0.55; g.fillStyle = '#9fe8ff'; FX.pring(g, x, y - up, ch.knight ? 22 : (tall ? (ch.ring || 15) : (big ? 12 : 9))); g.globalAlpha = 1; }
+    if (fl & FL.INVULN) { g.globalAlpha = sure ? 0.9 : 0.55; g.fillStyle = sure ? '#ffd97a' : '#9fe8ff'; FX.pring(g, x, y - up, ch.knight ? 22 : (tall ? (ch.ring || 15) : (big ? 12 : 9))); g.globalAlpha = 1; }
     if (fl & FL.STUN) {                                   // 暈眩：頭上轉星星
       g.fillStyle = '#f2c037';
       for (var i = 0; i < 3; i++) { var an = now * 9 + i * 2.094; g.fillRect(Math.round(x + Math.cos(an) * 5), Math.round(y - 10 - lift + Math.sin(an) * 2), 1, 1); }

@@ -313,10 +313,14 @@ const as = (room, p, id) => { p.testW = null; p.testK = null; room.debug(p, { cm
     }
     as(room, B, 't_tank27'); assert(IDS.length >= 9 && !bad.length, bad.join('；')); return IDS.length + ' 個角色';
   });
-  await test('神明回應最後一刀 80；第 2 級溫迪戈只減速 50%；巫女倒下就中止、絲線消失', async () => {
+  await test('神明回應最後一刀 80；第 2 級溫迪戈只減速 50%；施放期間巫女無敵、結束就收回；巫女不在了就中止、絲線消失', async () => {
     as(room, B, 'wendigo'); setup(60, 60, 1, 10); D.x = OX + 40; room.debug(B, { cmd: 'hunger', n: 5, full: true }); B.maxHp = B.hp = 900; B.armor = 0; tap(room, A, C, 2); run(room, sec(1)); assert(B.bind && B.bind.slow === 0.5 && D.bind && !D.bind.slow, '束縛'); near(B.snap.me.cm, 0.5, 0.01, '溫迪戈的移速');
     run(room, sec(5.6)); assert(ev(A, 'hit', (e) => e[1] === D.id).map((e) => e[3]).join() === '30,30,80', '傷害 ' + ev(A, 'hit', (e) => e[1] === D.id).map((e) => e[3]).join());
-    as(room, B, 't_tank27'); setup(60, 60, 1); tap(room, A, C, 2); run(room, sec(1.2)); assert(B.bind, '沒束縛'); A.invulnUntil = 0; room.damage(A, D, 999, { kind: 'melee', w: 0, dir: 0, x: A.x, y: A.y, pure: true }); run(room, 1); assert(!B.bind && !room.worlds.length && ev(B, 'msz', (e) => e[2] === 7).length === 1, '沒有中止');
+    as(room, B, 't_tank27'); setup(60, 60, 1); tap(room, A, C, 2); run(room, sec(1.2)); assert(B.bind, '沒束縛');
+    const hurt = () => { A.invulnUntil = 0; return room.damage(A, D, 7, { kind: 'melee', w: 0, dir: 0, x: A.x, y: A.y, pure: true }); };
+    assert(hurt() === 3 && A.hp === A.maxHp && (rowOf(D, A.id)[6] & CFG.FL.INVULN), '施放中會受傷');
+    let last = 0; run(room, sec(5.5), () => { if (M(A).rt) { last = room.time; if (hurt() !== 3) last = -1e9; } }); assert(last > 0 && !M(A).rt && !(A.wuUntil > room.time) && hurt() !== 3 && A.hp < A.maxHp, '中途會受傷，或結束了還無敵');
+    setup(60, 60, 1); tap(room, A, C, 1); assert(hurt() === 3, '一放下去就要無敵'); run(room, sec(1.2)); assert(B.bind, '沒束縛'); clearEv(); room.kill(A, null, { w: 0, dir: 0 }); run(room, 1); assert(!B.bind && !room.worlds.length && ev(B, 'msz', (e) => e[2] === 7).length === 1, '沒有中止');
   });
   await test('被束縛的巫女跳神樂掙脫', async () => {
     as(room, B, 'miko'); setup(60, undefined, 1); tap(room, A, C, 2); run(room, sec(1)); assert(B.bind, '沒束縛'); tap(room, B, Q, 2); assert(!B.bind && B.dn, '掙不脫'); as(room, B, 't_tank27');
