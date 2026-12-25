@@ -198,7 +198,7 @@
     // 對戰中右上角那一行的文字
     hudText: function (s) {
       var room = server && server.room;
-      var bots = server ? server.brains.length : opts.bots;
+      var bots = server ? (server.bots === undefined ? server.brains.length : server.bots) : opts.bots;
       return '單機 · 電腦 ' + bots + ' 名（' + (room && room.solo ? LEVEL_NAME[room.solo.level] : LEVEL_NAME[opts.level]) + '） · ' + s.fps + ' FPS';
     }
   };
@@ -221,7 +221,7 @@
     var r1 = make('div', 'lb-row'); r1.id = 'solo-bots';
     COUNTS.forEach(function (n) { r1.appendChild(chip(n + ' 名', n === opts.bots, function () { Solo.set({ bots: n }); }, { bots: n })); });
     f1.appendChild(r1);
-    f1.appendChild(make('div', 'lb-info', '喪屍模式和 Boss 模式裡，電腦對手是你的隊友。Boss 的生命會跟著人數變多。'));   // V0.9
+    f1.appendChild(make('div', 'lb-info', '喪屍模式和 Boss 模式裡，電腦對手是你的隊友。Boss 的生命會跟著人數變多。偷禮物模式會分成兩隊，每隊 3 到 6 人。'));   // V0.9
     var f2 = make('div', 'lb-field');
     f2.appendChild(make('div', 'lb-label', '難度'));
     var r2 = make('div', 'lb-row'); r2.id = 'solo-levels';

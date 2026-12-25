@@ -50,6 +50,7 @@ class Brood {
       z.zai = { seq: 0, sx: 0, sy: 0, st: 0, unstick: 0, ud: 0, prev: 0 };
       this.pool.push(z);
     }
+    z.team = owner.team;           // V0.22：兩隊對抗的模式，召喚物跟主人同一隊
     z.zb = 2; z.mo = owner.id; z.mos = owner.sid; z.until = room.time + k.life;
     const zai = z.zai;
     zai.sx = x; zai.sy = y; zai.st = room.time; zai.unstick = 0; zai.prev = 0;

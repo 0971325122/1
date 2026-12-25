@@ -42,7 +42,7 @@
   function skillUsers(id) { return charList().filter(function (c) { return (c.skills || []).some(function (k) { return k && k.kind === 'weapon' && k.ref === id; }); }).map(function (c) { return c.name; }); }
   var TABS = ['play', 'loadout', 'codex', 'board', 'profile'];
   var SORTS = [['kills', '擊殺'], ['kd', 'K/D'], ['streak', '最高連殺'], ['wins', '勝場'], ['xp', '等級'], ['wave', '最高波數']];   // 最高波數：喪屍模式（V0.9）
-  var REASONS = { time: '時間到', score: '達到擊殺目標', sequence: '完成武器序列', wiped: '全員倒下', slain: '打倒 Boss' };      // sequence：V0.7 拿掉的武器輪替模式，舊的對戰紀錄還看得到
+  var REASONS = { time: '時間到', score: '達到擊殺目標', sequence: '完成武器序列', wiped: '全員倒下', slain: '打倒 Boss', overtime: '延長賽' };      // sequence：V0.7 拿掉的武器輪替模式，舊的對戰紀錄還看得到
 
   var S = {
     tab: 'play', mode: 'ffa', map: '', boss: '',      // boss：Boss 模式打哪一隻（V0.10；'' = 隨機）
@@ -1101,6 +1101,17 @@
       f.push('人越多，Boss 生命越多');
       return f;
     }
+    if (m.heist) {                                      // 偷禮物模式（V0.22）：兩隊對抗
+      var hz = m.heist;
+      f.push('兩隊對抗，最多 ' + hz.teamMax + ' 對 ' + hz.teamMax + '，隨機分隊，隊友互相打不到');
+      f.push('人不夠由電腦補到至少 ' + hz.teamMin + ' 對 ' + hz.teamMin);
+      f.push('時間 ' + clock(m.timeLimit) + '，分數高的隊伍贏；平手就延長到下一次得分');
+      f.push('小禮物 ' + hz.small + ' 分、大禮物 ' + hz.big + ' 分，每人最多背 ' + hz.carry + ' 個，每個讓你慢 ' + Math.round(hz.slow * 100) + '%');
+      f.push('在自己的煙囪旁邊停留，每 ' + hz.deposit + ' 秒送進一個');
+      f.push('倒下 ' + m.respawn + ' 秒後在自己的煙囪旁復活，背著的禮物會掉出來');
+      f.push('背著禮物時飛行、瞬移、鑽煙囪，禮物會留在原地');
+      return f;
+    }
     if (m.coop) {                                       // 喪屍模式（V0.9）：合作打電腦，沒有勝負
       f.push('所有玩家同一隊，互相打不到');
       f.push('喪屍一波一波出現，每波更多、更強');
@@ -1139,6 +1150,10 @@
     preview();
     renderPlay();
   }
+  // 限時活動的模式（V0.22）：伺服器說沒開就不列出來；開著的排在最前面
+  function eventShut(id) { var m = modeOf(id), n = net(); return !!(m && m.event && !(n && n.events && n.events[id])); }
+  function curMode() { return eventShut(S.mode) ? 'ffa' : S.mode; }      // 選過的活動模式關掉了：當作自由混戰（設定不改，活動再開就回來）
+  function openModes() { var o = ((PA.MODES && PA.MODES.order) || []).filter(function (id) { return !eventShut(id); }), e = o.filter(function (id) { return modeOf(id).event; }); return e.concat(o.filter(function (id) { return !modeOf(id).event; })); }
   // 劇本模式（V0.13）：演哪一部、幾個人（和暗號）、從哪一場開始——玩到過的才列得出來
   function isStory() { var m = modeOf(S.mode); return !!(m && m.story && PA.Story && PA.STORY); }
   function storySeats() { return PA.SOLO ? 1 : PA.Story.setup.seats; }
@@ -1206,7 +1221,7 @@
     preview();
     renderPlay();
   }
-  function preview() { var N = net(); try { if (N && N.previewMap) N.previewMap(isStory() ? PA.STORY.get(S.script).map : S.map || 'ruins'); } catch (e) { /* ignore */ } }
+  function preview() { var N = net(); try { if (N && N.previewMap) N.previewMap(isStory() ? PA.STORY.get(S.script).map : (modeOf(curMode()) || {}).map || S.map || 'ruins'); } catch (e) { /* ignore */ } }
 
   function chip(kind, id, name, key) {
     var c = h('span', 'lb-chip');
@@ -1239,13 +1254,14 @@
   function renderPlay() {
     var root = el.play; if (!root) return;
     clear(root);
-    var m = modeOf(S.mode), i;
+    var m = modeOf(curMode()), i;
 
     // 模式
     var f1 = h('div', 'lb-field'); add(f1, h('div', 'lb-label', '遊戲模式'));
     var row = h('div', 'lb-row'); row.id = 'lobby-modes';
-    ((PA.MODES && PA.MODES.order) || []).forEach(function (id) {
-      var b = btn('lb-opt' + (id === S.mode ? ' on' : ''), modeName(id), function () { setMode(id); });
+    openModes().forEach(function (id) {
+      var ev = PA.MODES.get(id).event, b = btn('lb-opt' + (id === curMode() ? ' on' : '') + (ev ? ' event' : ''), ev ? null : modeName(id), function () { setMode(id); });
+      if (ev) add(b, h('span', 'ev', ev.name), h('span', null, modeName(id)));      // 限時活動（V0.22）
       b.setAttribute('data-mode', id); add(row, b);
     });
     add(f1, row);
@@ -1264,6 +1280,9 @@
     if (play) { storyFields(root); return; }
 
     // 地圖
+    if (m && m.map) {                                    // 模式專用的地圖（V0.22）：不能選
+      var fm = h('div', 'lb-field'), md = PA.MAPS.get(m.map); add(fm, h('div', 'lb-label', '地圖'), h('div', 'lb-info', md.name + '：' + md.W + ' × ' + md.H + ' 格，左右對稱，紅隊的煙囪在最左邊、冰藍隊的在最右邊，中央是大聖誕樹。')); add(root, fm);
+    }
     var f2 = h('div', 'lb-field'); add(f2, h('div', 'lb-label', '地圖'));
     var row2 = h('div', 'lb-row'); row2.id = 'lobby-maps';
     var any = btn('lb-opt' + (S.map === '' ? ' on' : ''), '不指定', function () { setMap(''); });
@@ -1278,7 +1297,7 @@
     if (mp) mi.textContent = mp.name + '：' + mp.W + ' × ' + mp.H + ' 格，' + mp.spawns.length + ' 個重生點、' + mp.supplies.length + ' 個補給箱、' + mp.items.length + ' 個物品點。'
       + (m && m.rotateMap ? '每場結束後會換下一張地圖。' : '');
     else mi.textContent = (PA.SOLO ? '隨機挑一張地圖。' : '加入這個模式裡還有空位的房間，地圖由房間決定。') + (m && m.rotateMap ? '每場結束後會換下一張地圖。' : '');
-    add(f2, mi); add(root, f2);
+    add(f2, mi); if (!(m && m.map)) add(root, f2);
 
     // 出戰配置
     var f3 = h('div', 'lb-field'); add(f3, h('div', 'lb-label', '出戰配置'));
@@ -1779,7 +1798,7 @@
     selection: function () {
       clampIdx();
       var p = S.presets[S.active];
-      var out = { mode: S.mode, map: S.map, boss: S.mode === 'boss' ? S.boss : '', loadout: norm(p ? p.data : null), slot: syncedSlot() };
+      var out = { mode: curMode(), map: (modeOf(curMode()) || {}).map ? '' : S.map, boss: S.mode === 'boss' ? S.boss : '', loadout: norm(p ? p.data : null), slot: syncedSlot() };
       if (isStory()) { out.map = ''; out.story = PA.Story.join(S.script, storySeats()); }      // 劇本（V0.13）
       return out;
     },

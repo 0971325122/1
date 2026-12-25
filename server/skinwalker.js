@@ -61,6 +61,8 @@ const EV = {
   bow: [1, 3], abj: [1, 3], lch: [1, 3], chm: [1, 3], fle: [1, 3], gk: [1, 3], mu: [1, 3], fr: [1, 3], dm: [1, 3], dk: [1, 3], tl: [1, 3], la: [1, 4], sl: [1, 4], ry: [1, 4],
   wt: [1], wk: [1, 5], eat: [1, 2], kis: [1, 6], sd: [1, 5], zh: [5], dr: [4], lk: [4], cx: [6],
   // V0.21（聖誕魔人）：沒寫的都是第 1 格
+  // V0.22（偷禮物）：hsp / hsl / hsd / hsf 都是第 1 格
+  hso: null,
   ymw: [2], ynt: [2], ycx: null, yp: null, yfr: null, ycl: null,
   die: null, left: null, gone: null, back: null, start: null, map: null, end: null, bo: null, zw: null, be: null, ex: null, hxe: null, mi: null
 };
@@ -195,7 +197,8 @@ function install(Room, T) {
     return out;
   };
   // 名單的化名列
-  P.skinRoster = function (q) { const s = q.wr.skin; return [q.wr.alias, s.name, 0, 0, 0, 0, s.ch, s.foe, 0, 0, 1]; };
+  // V0.22 偷禮物：化名那一列多第 12 個 = 他真正的隊伍（頭飾、名字的記號不騙人，不然隊友會被自己人的標示害到）
+  P.skinRoster = function (q) { const s = q.wr.skin, r = [q.wr.alias, s.name, 0, 0, 0, 0, s.ch, s.foe, 0, 0, 1]; if (this.heist) r.push(q.team, 0); return r; };
   // 組好的封包送給 p 之前（broadcast 的最後一步）。清單都是大家共用的陣列，所以一律換成新的，不能直接改
   P.maskFor = function (p, msg) {
     const m = this.masked(p);
@@ -228,6 +231,7 @@ function install(Room, T) {
     if (msg.ab) msg.ab = cols(msg.ab, [1]);
     if (msg.yc) msg.yc = cols(msg.yc, [3]);
     if (msg.yn) msg.yn = cols(msg.yn, [0]);
+    if (msg.hk) msg.hk = cols(msg.hk, [0]);
   };
   // 給自己的欄位
   P.skinMe = function (p, me, now) {

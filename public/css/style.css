@@ -520,3 +520,29 @@ button.ghost:hover:not(:disabled) { background: #2b2e3a; color: var(--text); }
 #flue-menu .flue-row button { flex: 1 1 0; min-width: 0; padding: calc(var(--u) * 0.4) 0.2em; display: flex; flex-direction: column; align-items: center; gap: 0.15em; font-size: calc(var(--u) * 0.85); white-space: nowrap; }
 #flue-menu .flue-row .hp { font-size: 0.8em; color: var(--dim); min-height: 1.2em; }
 #flue-menu .flue-row button.none { opacity: 0.35; pointer-events: none; }
+
+/* ---------- 偷禮物模式（V0.22；public/js/heist.js） ---------- */
+#hud-heist { left: 50%; top: var(--u); transform: translateX(-50%); display: flex; align-items: center; gap: calc(var(--u) * 0.9); white-space: nowrap; padding: calc(var(--u) * 0.3) calc(var(--u) * 0.6); }
+#hud-heist.hidden { display: none; }
+#hud-heist .team { display: flex; align-items: center; gap: 0.45em; padding: 0.1em 0.5em; font-size: calc(var(--u) * 1); border-bottom: 3px solid transparent; }
+#hud-heist .team b { font-size: 1.9em; line-height: 1.05; min-width: 1.35em; text-align: center; }
+#hud-heist .t0 { color: #ff8478; } #hud-heist .t1 { color: #8fdcff; }
+#hud-heist .t0.mine { border-bottom-color: #e8483f; } #hud-heist .t1.mine { border-bottom: 3px dashed #6cc6f0; }
+#hud-heist .team.mine::after { content: '你'; font-size: 0.75em; color: var(--ink); background: currentColor; background: #f2c037; padding: 0 0.35em; }
+#hud-heist .t1.mine::after { order: 9; } #hud-heist .t0.mine::after { order: -1; }
+#hud-heist .bump b { color: #fff6cf; text-shadow: 0 0 6px #ffd24a; }
+#hud-heist canvas { width: calc(var(--u) * 2.1); height: calc(var(--u) * 1.82); image-rendering: pixelated; }
+#hud-heist .mid { display: flex; flex-direction: column; align-items: center; min-width: 3.6em; }
+#hud-heist-time { font-size: calc(var(--u) * 1.5); color: var(--text); } #hud-heist-time.hot { color: #ffd24a; }
+#hud-heist-note { font-size: calc(var(--u) * 0.75); color: #ffd24a; }
+#hud.heist #hud-score { display: none; }
+#hud-bag { left: 50%; top: calc(var(--u) * 4.7); transform: translateX(-50%); display: flex; align-items: center; gap: 0.6em; font-size: calc(var(--u) * 0.85); white-space: nowrap; padding: calc(var(--u) * 0.2) calc(var(--u) * 0.6); }
+#hud-bag.hidden { display: none; }
+#hud-bag canvas { width: calc(var(--u) * 6); height: calc(var(--u) * 1.83); image-rendering: pixelated; }
+#hud-bag-note { color: #ffd24a; } #hud-bag-note:empty { display: none; }
+#hud-end-top { color: #ffd24a; margin: 0.3em 0 0.5em; font-size: 1.1em; } #hud-end-top.hidden { display: none; }
+th.gift, td.gift { display: none; color: var(--gold); }
+#hud.heist th.gift, #hud.heist td.gift { display: table-cell; }
+body.touch #hud-heist { top: var(--touch-t, 6px); font-size: var(--u); padding: 0.15em 0.4em; pointer-events: auto; touch-action: none; }
+body.touch #hud-bag { top: calc(var(--touch-t, 6px) + var(--u) * 4); }
+#lobby-modes .lb-opt.event { border-color: #ffd24a; } #lobby-modes .lb-opt .ev { display: inline-block; margin-right: 0.45em; padding: 0 0.35em; background: #b8222c; color: #fff; font-size: 0.8em; }

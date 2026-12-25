@@ -73,6 +73,13 @@ function testAllowed(tk, ip) {
   } else if (ok && ip) ownerFails.delete(ip);
   return ok;
 }
+// 限時活動的模式（V0.22，shared/modes.js 的 event）：平常照日期開關（台灣時間），PA_EVENT=on 一律開、PA_EVENT=off 一律關。
+// 關掉之後大廳看不到、直接送封包也開不了；正在打的那一場打完才散。測試掛鉤開啟時可以用 PA_EVENT_NOW（毫秒）假裝現在的時間。
+const EVENT_FORCE = ['on', 'off'].indexOf((process.env.PA_EVENT || '').trim().toLowerCase()) >= 0 ? process.env.PA_EVENT.trim().toLowerCase() : 'auto';
+const EVENT_SHIFT = TEST_HOOKS && Number.isFinite(Number(process.env.PA_EVENT_NOW)) && process.env.PA_EVENT_NOW ? Number(process.env.PA_EVENT_NOW) - Date.now() : 0;
+function eventNow() { return Date.now() + EVENT_SHIFT; }
+function modeOpen(id) { return MODES.open(id, eventNow(), EVENT_FORCE); }
+function eventCaps() { const o = {}; for (const id of MODES.order) if (MODES.get(id).event) o[id] = modeOpen(id); return o; }
 const HEARTBEAT_MS = 2000;       // 伺服器心跳間隔
 const BAD_PACKET_LIMIT = 20;     // 累積這麼多個格式不合法的封包就斷線
 
@@ -104,8 +111,10 @@ let soloSim = null;
 function sendSoloSim(res) {
   try { if (soloSim === null) soloSim = Buffer.from(require('../tools/solo-bundle.js').bundle(ROOT), 'utf8'); }
   catch (e) { log('單機模式打包失敗：' + (e && e.message)); res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('500 單機模式打包失敗'); return; }
-  res.writeHead(200, { 'Content-Type': MIME['.js'], 'Content-Length': soloSim.length, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
-  res.end(soloSim);
+  // V0.22：單機模式的限時活動也照伺服器的開關和時間（瀏覽器自己的時鐘不算數），所以前面多送一行
+  const head = Buffer.from('self.PA_EVENT = ' + JSON.stringify({ force: EVENT_FORCE, now: eventNow() }) + ';\n', 'utf8');
+  res.writeHead(200, { 'Content-Type': MIME['.js'], 'Content-Length': head.length + soloSim.length, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+  res.write(head); res.end(soloSim);
 }
 function sendJson(res, obj) {
   res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -204,7 +213,8 @@ function findRoom(mode, mapId, legacy, boss) {
   }
   if (rooms.length >= MAX_ROOMS) return null;
   const r = new Room('R' + (roomSeq++), {
-    maxPlayers: MAX_PLAYERS, testHooks: TEST_HOOKS, mode, map: mapId || null, boss, legacy, critMode: CRIT_MODE, hooks, resumeWindow: RESUME_WINDOW
+    maxPlayers: MAX_PLAYERS, testHooks: TEST_HOOKS, mode, map: mapId || null, boss, legacy, critMode: CRIT_MODE, hooks, resumeWindow: RESUME_WINDOW,
+    eventOpen: () => modeOpen(mode)      // V0.22：限時活動結束了就不再開下一場
   });
   r.key = key; r.group = group;
   rooms.push(r);
@@ -318,7 +328,7 @@ io.on('connection', (socket) => {
     const tk = data && typeof data === 'object' ? data.tk : undefined;
     const on = testAllowed(tk, ip);
     // codeSet：這台伺服器有沒有設擁有者代碼（大廳用它決定要不要顯示「這台伺服器沒有開放」）；locked：猜錯太多次，暫時鎖定
-    fn(cb)({ ok: true, testChars: on, all: TEST_CHARS_ALL, codeSet: !!TEST_CHARS_KEY, locked: !on && ownerLocked(ip) });
+    fn(cb)({ ok: true, testChars: on, all: TEST_CHARS_ALL, codeSet: !!TEST_CHARS_KEY, events: eventCaps(), locked: !on && ownerLocked(ip) });
   });
 
   // ---- 進出房間
@@ -347,7 +357,8 @@ io.on('connection', (socket) => {
     // 沒有指定模式：正式環境 = 自由混戰；測試掛鉤開啟時 = V0.1 相容房（讓 V0.1 的測試原封不動地跑）
     const legacy = TEST_HOOKS && data.mode === undefined;
     const mode = MODES.get(data.mode) ? data.mode : 'ffa';
-    const mapId = typeof data.map === 'string' && MAPS.byId[data.map] ? data.map : null;
+    if (!legacy && !modeOpen(mode)) { cb({ ok: false, error: '「' + MODES.get(mode).name + '」的活動已經結束了', events: eventCaps() }); return; }      // V0.22
+    const mapId = !MODES.get(mode).map && typeof data.map === 'string' && MAPS.byId[data.map] ? data.map : null;
     const M = MODES.get(mode), boss = M.boss && typeof data.boss === 'string' && M.boss.list.indexOf(data.boss) >= 0 ? data.boss : null;      // Boss 模式（V0.10）
     const r = !legacy && M.story ? findStory(cleanStory(data.story)) : findRoom(mode, mapId, legacy, boss);
     if (!r) { cb({ ok: false, error: '伺服器滿了，請稍後再試' }); return; }
@@ -418,6 +429,11 @@ const loop = setInterval(() => {
     for (const r of rooms) {
       try { r.step(); r.broadcast(); }
       catch (e) { console.error('[' + new Date().toISOString() + '] 房間 ' + r.id + ' 模擬出錯', e); }
+    }
+    for (const r of rooms.slice()) if (r.shut) {      // V0.22：限時活動結束、最後一場也打完了：請大家回大廳（斷線事件會把人移出房間）
+      log('活動結束，關閉房間', r.id);
+      for (const p of [...r.players.values()]) if (p.socket && typeof p.socket.disconnect === 'function') { p.socket.emit('kick', r.shut); p.socket.disconnect(true); }
+      const i = rooms.indexOf(r); if (i >= 0) rooms.splice(i, 1);
     }
     if (++sinceSweep >= CFG.TICK_RATE) {         // 每秒清一次空房間（保留中的斷線玩家到期後才會算空）
       sinceSweep = 0;

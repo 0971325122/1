@@ -161,6 +161,7 @@
     Net.yc = []; Net.yb = []; Net.yx = []; Net.yn = []; Net.ytl = {};      // V0.21：煙囪、地上的盒子、咬著人的盒子、聖誕驚魂夜；ytl = 自己和隊友放過的陷阱
     Net.hc = null; Net.hb = null; Net.hp = null;          // V0.16：射擊法陣、會轉彎的魔彈、傾洩魔彈
     Net.sy = null;                                        // V0.13：劇本給自己的那一份
+    Net.hs = null; Net.hg = []; Net.hk = {};              // V0.22：偷禮物模式
     snaps = []; base = null; pending = []; seq = 0; errX = errY = 0; switchAt = -1e9; wInit = false;
     pred.st = (Net.eq && Net.eq.stMax) || CFG.STAMINA_MAX; pred.ex = 0; pred.moving = false; pred.sprinting = false;
   }
@@ -231,8 +232,10 @@
     request('caps', { tk: TEST_KEY }, true, function (res) {
       var on = !!(res && res.ok && res.testChars);
       if (PA.CHARACTERS.enableTest) PA.CHARACTERS.enableTest(on);
+      var ev0 = JSON.stringify(Net.events);
       Net.caps = (res && res.ok) ? res : null;
-      if (on !== Net.testChars) { Net.testChars = on; emit('caps', on); }
+      if (Net.caps && Net.caps.events) Net.events = Net.caps.events;      // V0.22：限時活動的模式現在開不開（伺服器說了算）
+      if (on !== Net.testChars || ev0 !== JSON.stringify(Net.events)) { Net.testChars = on; emit('caps', on); }
       emit('owner', on);
       if (cb) cb(res || { ok: false });
     });
@@ -240,6 +243,8 @@
 
   var Net = PA.Net = {
     testChars: false,                     // 這條連線能不能用測試用角色（伺服器說了算）
+    events: {},                           // 限時活動的模式（V0.22）{ 模式: 開不開 }；伺服器回答之前當作沒開
+    askCaps: askCaps,
     caps: null,                           // 伺服器上次的回答 { testChars, all, codeSet, locked, solo }
     get ownerCode() { return TEST_KEY; },
     // 設定（或清掉）擁有者代碼：記在這個瀏覽器，馬上問伺服器對不對。cb(伺服器的回答)
@@ -602,6 +607,8 @@
     if (Array.isArray(s.m)) { Net.match.state = s.m[0]; Net.match.left = s.m[1]; Net.match.round = s.m[2]; }
     // 喪屍模式（V0.9）：[第幾波, 階段（0 休息、1 進行中）, 這一波還剩幾隻, 休息還剩幾秒, 撐了幾秒]；其他模式沒有
     Net.zw = Array.isArray(s.zw) ? s.zw : null;
+    // 偷禮物模式（V0.22；格式在 server/heist.js 開頭）：比分每次都送、地上的禮物有變才送、背著禮物的人有才送
+    if (s.hs) { Net.hs = s.hs; Net.hk = {}; for (i = 0; s.hk && i < s.hk.length; i++) Net.hk[s.hk[i][0]] = [s.hk[i][1], s.hk[i][2]]; if (s.hg) Net.hg = s.hg; }
     Net.gf = Array.isArray(s.gf) ? s.gf : null;            // V0.10.1：場上的神域（保存神域的宣告）[[主人, x, y, 半徑, 還剩幾秒], …]；有才送
     Net.bo = Array.isArray(s.bo) ? s.bo : null;
     if (s.sy && typeof s.sy === 'object') {                // V0.13：劇本給自己的那一份（格式見 server/story.js 開頭）：只送有變的，接在原本那一份上。門開關了，移動預測用的地圖要跟著換
@@ -702,7 +709,8 @@
       var old = Net.roster, r = {}, joinedIds = [];
       for (i = 0; i < s.ro.length; i++) {
         var e = s.ro[i];
-        r[e[0]] = { id: e[0], name: e[1], kills: e[2], deaths: e[3], gone: !!e[4], ch: e[6] || 0, npc: !!e[7], mo: e[8] || 0, lord: e[9] || 0, alias: !!e[10] };    // npc：喪屍（V0.9，第 8 個 = 1）；mo：召喚物的主人（V0.9.1，第 9 個）；lord：眷屬的君王（V0.9.4，第 10 個）
+        r[e[0]] = { id: e[0], name: e[1], kills: e[2], deaths: e[3], gone: !!e[4], ch: e[6] || 0, npc: !!e[7], mo: e[8] || 0, lord: e[9] || 0, alias: !!e[10], team: e[11], ht: e[12] || 0 };      // team / ht（V0.22 偷禮物）：隊伍、這一局送進多少分
+           // npc：喪屍（V0.9，第 8 個 = 1）；mo：召喚物的主人（V0.9.1，第 9 個）；lord：眷屬的君王（V0.9.4，第 10 個）
         if (!old[e[0]] && !e[7] && !e[10]) joinedIds.push(e[0]);      // alias（V0.17，第 11 個 = 1）：偽裝用的化名，不是真的有人加入
       }
       var first = !Object.keys(old).length;

@@ -24,6 +24,13 @@
  * V0.13 劇本模式多的欄位：
  *   story       true = 照劇本演（server/story.js）：一到兩人、專用的地圖和角色，沒有勝負、不記戰績，地上沒有東西、電腦對手不進場。
  *               有哪些劇本在 shared/story.js
+ *
+ * V0.22 兩隊對抗的模式（偷禮物）多的欄位：
+ *   teams       兩隊的名字與標記（第 0 個 = 紅隊、第 1 個 = 冰藍隊；名單裡送的是編號）
+ *   maxPlayers  這個模式一間房最多幾個真人（沒寫 = 伺服器的上限）
+ *   map         固定用哪一張地圖（shared/maps.js 的 only）
+ *   heist       規則的數字（server/heist.js 照這裡跑）
+ *   event       限時活動：到 until 那一天結束（時區 tz）為止開放，之後大廳不列、也開不了新的一場；open() 判斷
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -135,12 +142,59 @@
     coop: true, respawn: 5, minPlayers: 1, seats: 2,
     story: true
   };
-  var ORDER = ['ffa', 'timed', 'melee', 'highdmg', 'zombie', 'boss', 'story'];
+  /*
+   * 偷禮物（V0.22）：聖誕限定，兩隊對抗。背著禮物回自己的煙囪旁邊，一個一個送進去得分；分數高的隊伍獲勝，平手就延長到下一次得分。
+   */
+  MODES.heist = {
+    id: 'heist', name: '偷禮物', desc: '聖誕限定，紅隊對冰藍隊：撿起街上和聖誕樹下的禮物，背回自己的煙囪送進去得分。5 分鐘後分數高的隊伍獲勝，平手就延長到下一次得分。倒下 5 秒後在自己的煙囪旁復活，身上的禮物會全部掉出來。',
+    timeLimit: 300, scoreLimit: 0, damageMult: 1,
+    guns: true, melee: true, skills: true, throwables: true, pickups: true,
+    intermission: 15, rotateMap: false,
+    respawn: 5, minPlayers: 1, maxPlayers: 12, map: 'yuletown',
+    teams: [
+      { id: 'red', name: '紅隊', mark: '聖誕帽', color: '#e8483f', light: '#ff8d7a' },
+      { id: 'ice', name: '冰藍隊', mark: '鹿角', color: '#6cc6f0', light: '#c8f0ff' }
+    ],
+    heist: {
+      teamMin: 3,            // 真人不夠的時候，電腦把每一隊補到至少幾個人
+      teamMax: 6,            // 每一隊最多幾個人
+      // ---- 禮物 ----
+      max: 12,               // 地上最多幾個（倒下、使用移動招式掉出來的不受這個限制，但會讓新的晚一點出現）
+      treeEvery: 8,          // 聖誕樹下每隔幾秒出現一個
+      treeBig: 0.3,          // 樹下那一個是大禮物的機率
+      scatter: 6,            // 開場先散落幾個（左右各一半、大小一樣）
+      scatterEvery: 10,      // 之後每隔幾秒在街上補一個（輪流補左右兩邊，一組大小一樣）
+      scatterBig: 0.2,
+      small: 1, big: 3,      // 小禮物、大禮物幾分
+      reach: 14,             // 離禮物多近就撿起來（px）
+      carry: 3,              // 每個人最多背幾個
+      slow: 0.06,            // 每背一個，移動速度減少多少
+      dropLock: 1.2,         // 自己留在原地的禮物，幾秒內自己撿不回來（別人可以）
+      // ---- 煙囪 ----
+      zone: 48,              // 離自己的煙囪中心多近算「在旁邊」（px）
+      deposit: 0.8           // 每隔幾秒送進一個
+    },
+    event: { name: '聖誕限定', until: '2027-01-06', tz: 8 }      // 台灣時間 2027 年 1 月 6 日結束（1 月 7 日 0 點）為止
+  };
+  var ORDER = ['ffa', 'timed', 'melee', 'highdmg', 'zombie', 'boss', 'story', 'heist'];
+  /*
+   * 限時活動的模式現在開不開（V0.22）。now = 現在的時間（毫秒）；force：'on' 一律開、'off' 一律關，其他照日期。不是活動的模式永遠開著。
+   * 由伺服器判斷（server/index.js 的 PA_EVENT、單機模式的 server/local.js），大廳照伺服器的回答顯示。
+   */
+  function eventEnd(id) {
+    var e = MODES.hasOwnProperty(id) && MODES[id].event, d = e && String(e.until).split('-');
+    return e ? Date.UTC(+d[0], +d[1] - 1, +d[2] + 1) - e.tz * 3600000 : Infinity;
+  }
+  function open(id, now, force) {
+    if (!MODES.hasOwnProperty(id)) return false;
+    if (!MODES[id].event) return true;
+    return force === 'on' ? true : force === 'off' ? false : now < eventEnd(id);
+  }
   /*
    * 已經拿掉的模式：只剩名字，給玩家資料、比賽紀錄裡的舊成績顯示用（get() 找不到它們，加入時會換成自由混戰）。
    *   rotation 武器輪替：V0.7 改成以角色為主（每個角色的武器固定），和「每次擊殺換下一把武器」衝突，拿掉。
    */
   var RETIRED = { rotation: '武器輪替（已移除）' };
   function name(id) { return MODES.hasOwnProperty(id) ? MODES[id].name : (RETIRED.hasOwnProperty(id) ? RETIRED[id] : String(id || '')); }
-  return { list: MODES, order: ORDER, retired: RETIRED, name: name, get: function (id) { return MODES.hasOwnProperty(id) ? MODES[id] : null; } };
+  return { list: MODES, order: ORDER, retired: RETIRED, name: name, open: open, eventEnd: eventEnd, get: function (id) { return MODES.hasOwnProperty(id) ? MODES[id] : null; } };
 });

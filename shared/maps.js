@@ -7,6 +7,7 @@
  *   byId   用 id 查地圖                     get(id) 查不到就回傳都市廢墟
  *   劇本的地圖（V0.13，extra）不在 list／order／byId 裡：選不到、不輪替、不套用下面的規則。
  *   get(id) 找得到它；fresh(id) 每次給一份全新的（門的狀態各自獨立，伺服器每個劇本房間一份）
+ *   V0.22：only = 某個模式專用的對戰地圖（聖誕街區，shared/yuletown.js）。一樣選不到、不輪替，但照對戰地圖的規則檢查
  *
  * 四張新地圖的版面各不相同（不是換皮）：
  *   city        都市街區  完整的棋盤式街道：兩條橫街、三條縱路，店面可以進出，中間有公園
@@ -22,9 +23,9 @@
  * 座標單位是「格」（16 px），物件、重生點、物品點的座標是中心點，可以帶小數。
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./map.js'), require('./pass.js'));
-  else { root.PA = root.PA || {}; root.PA.MAPS = factory(root.PA.MAP_ENGINE, root.PA.MAP_PASS); }
-})(typeof self !== 'undefined' ? self : this, function (ruins, PASS) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./map.js'), require('./pass.js'), require('./yuletown.js'));
+  else { root.PA = root.PA || {}; root.PA.MAPS = factory(root.PA.MAP_ENGINE, root.PA.MAP_PASS, root.PA.MAP_YULETOWN); }
+})(typeof self !== 'undefined' ? self : this, function (ruins, PASS, YULETOWN) {
   'use strict';
 
   // ---------- 各地圖共用的小工具 ----------
@@ -564,7 +565,13 @@
   // 劇本的地圖（V0.13）：用到才建
   var extra = {}, made = {};
   if (PASS) extra[PASS.id] = PASS;
-  function fresh(id) { return extra.hasOwnProperty(id) ? ruins.create(extra[id]) : null; }
+  if (YULETOWN) extra[YULETOWN.id] = YULETOWN;      // V0.22「偷禮物」專用
+  function fresh(id) {
+    if (!extra.hasOwnProperty(id)) return null;
+    var m = ruins.create(extra[id]);
+    if (extra[id].heist) m.heist = extra[id].heist;      // 煙囪、大聖誕樹、禮物出現的位置
+    return m;
+  }
 
   return {
     list: list,
@@ -572,6 +579,7 @@
     byId: byId,
     extra: extra,
     fresh: fresh,
+    only: YULETOWN ? [YULETOWN.id] : [],
     get: function (id) { return byId[id] || (extra.hasOwnProperty(id) ? (made[id] || (made[id] = fresh(id))) : ruins); }
   };
 });

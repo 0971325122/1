@@ -461,7 +461,7 @@
     pose: guard('pose', pose, false, -1), lift: lift,
     over: guard('over', over, true), drawItems: guard('drawItems', drawItems, true), drawTop: guard('drawTop', drawTop, true), drawNight: guard('drawNight', drawNight, true),
     update: guard('update', update), ambient: guard('ambient', ambient), swing: guard('swing', swing), onHit: guard('onHit', onHit),
-    onSkill: guard('onSkill', onSkill, false, true), onEvent: guard('onEvent', onEvent), corpse: guard('corpse', corpse, false, false), reset: reset,
+    onSkill: guard('onSkill', onSkill, false, true), onEvent: guard('onEvent', onEvent), corpse: guard('corpse', corpse, false, false), reset: reset, trapRing: trapRing,
     openMenu: guard('openMenu', openMenu), closeMenu: closeMenu, menuKey: guard('menuKey', menuKey, false, false), get menu() { return menuOn; }, get dark() { return dark; }, myStacks: myStacks,
     debug: { calls: calls, errs: errSeen, get made() { return made; }, lists: { bits: bits, shots: shots, pops: pops, flakes: flakes }, store: store }
   };

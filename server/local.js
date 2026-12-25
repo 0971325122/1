@@ -44,6 +44,9 @@ function defaultDefer(f) {
   else Promise.resolve().then(f);
 }
 function randKey(rnd) { let s = ''; for (let i = 0; i < 24; i++) s += Math.floor(rnd() * 16).toString(16); return s; }
+// 限時活動的模式開不開（V0.22）：照伺服器在 /solo/sim.js 前面附的那一行（PA_EVENT：開關和伺服器的時間）；單獨的單機版沒有伺服器，就看這台裝置的日期
+const EV = (typeof self !== 'undefined' && self.PA_EVENT) || {}, EV_T0 = Date.now();
+function eventNow() { return Number.isFinite(EV.now) ? EV.now + (Date.now() - EV_T0) : Date.now(); }
 function clampInt(v, lo, hi, d) { v = Number(v); if (!Number.isFinite(v)) return d; return Math.max(lo, Math.min(hi, Math.round(v))); }
 
 // ------------------------------------------------------------------ 前端拿到的 socket（取代 Socket.IO 的用戶端）
@@ -127,6 +130,8 @@ class LocalServer {
     this.rnd = opts.rnd || Math.random;
     this.defer = opts.defer || defaultDefer;
     this.onError = opts.onError || null;
+    this.eventForce = opts.event || EV.force || 'auto';      // 'on' | 'off' | 'auto'
+    this.now = opts.now || eventNow;
     this.room = null;
     this.clients = new Map();          // socket.id -> { sock, player }
     this.brains = [];
@@ -143,6 +148,8 @@ class LocalServer {
     o = o || {};
     if (o.bots !== undefined) this.botCount = clampInt(o.bots, 0, MAX_PLAYERS - 1, this.botCount);
     if (o.level !== undefined && Bots.LEVELS[o.level]) this.level = o.level;
+    const hz = this.room && this.room.heist;             // V0.22 偷禮物：下一次補人就照新的設定
+    if (hz) { hz.min = Math.max(3, Math.min(6, Math.round((this.botCount + 1) / 2))); hz.level = this.level; for (const b of hz.bots) b.L = Bots.LEVELS[this.level]; }
     return { bots: this.botCount, level: this.level };
   }
 
@@ -172,6 +179,19 @@ class LocalServer {
 
   closeRoom() { this.room = null; this.brains = []; }
 
+  // 伺服器請大家回大廳（跟連線版一樣：先送原因，再由伺服器這邊切斷；前端會自己連回來）
+  kickAll(msg) {
+    for (const c of [...this.clients.values()]) {
+      const s = c.sock;
+      if (!c.player) continue;
+      s.deliver('kick', [msg]);
+      this.defer(() => { s.connected = false; this.detach(s, 'server namespace disconnect'); s.fire('disconnect', ['io server disconnect']); });
+    }
+  }
+
+  modeOpen(id) { return MODES.open(id, this.now(), this.eventForce); }
+  events() { const o = {}; for (const id of MODES.order) if (MODES.get(id).event) o[id] = this.modeOpen(id); return o; }
+
   // 處理前端送來的訊息（規則照 server/index.js）
   handle(sock, name, args, cb) {
     const c = this.clients.get(sock.id);
@@ -188,7 +208,7 @@ class LocalServer {
         case 'saveLoadouts': fn({ ok: false, db: false, error: '單機模式的配置只存在這個瀏覽器' }); return;
         case 'title': fn({ ok: false }); return;
         case 'board': fn({ ok: true, db: false, sort: data && typeof data.sort === 'string' ? data.sort : 'kills', rows: [], matches: [] }); return;
-        case 'caps': fn({ ok: true, testChars: !!(data && typeof data === 'object' && data.tk), solo: true, codeSet: true }); return;      // 單機：網址有 test 就開放測試用角色（只有自己和電腦對手）
+        case 'caps': fn({ ok: true, testChars: !!(data && typeof data === 'object' && data.tk), solo: true, codeSet: true, events: this.events() }); return;      // 單機：網址有 test 就開放測試用角色（只有自己和電腦對手）
         case 'join': this.join(c, data, fn); return;
         case 'leave': this.leaveRoom(c, false); fn({ ok: true }); return;
         case 'i': if (c.player && this.room) this.room.onInput(c.player, data); return;
@@ -222,12 +242,14 @@ class LocalServer {
     }
 
     const mode = MODES.get(data.mode) ? data.mode : 'ffa';
+    if (!this.modeOpen(mode)) { fn({ ok: false, error: '「' + MODES.get(mode).name + '」的活動已經結束了', events: this.events() }); return; }      // V0.22
     const mapId = typeof data.map === 'string' && MAPS.byId[data.map] ? data.map : null;
     // 單機設定也可以跟著加入一起送（solo.js 會帶上），不送就用目前的設定
     if (data.solo && typeof data.solo === 'object') this.configure(data.solo);
 
     const story = MODES.get(mode).story ? Object.assign(cleanStory(data.story), { seats: 1 }) : null;      // V0.13：單機的劇本只有自己一個人，沒有電腦對手
-    const room = new Room('solo' + (this.roomSeq++), { maxPlayers: story ? 1 : MAX_PLAYERS, mode, map: mapId, boss: data.boss, story, hooks: {} });   // 每一場一個新編號：舊的重連金鑰不會接到新的一場
+    const room = new Room('solo' + (this.roomSeq++), { maxPlayers: story ? 1 : MAX_PLAYERS, mode, map: mapId, boss: data.boss, story, hooks: {},
+      level: this.level, team: Math.max(3, Math.min(6, Math.round((this.botCount + 1) / 2))), eventOpen: () => this.modeOpen(mode) });   // 每一場一個新編號：舊的重連金鑰不會接到新的一場
     room.solo = { bots: this.botCount, level: this.level };
     this.room = room; this.brains = [];
     const loadout = Loadout.normalize(data.loadout && typeof data.loadout === 'object' ? data.loadout : null, { testChars: !!data.tk });
@@ -236,10 +258,13 @@ class LocalServer {
     if (!p) { this.closeRoom(); fn({ ok: false, error: '建立對戰失敗' }); return; }
     c.player = p;
     if (story) room.story.onMessage(p, ['ending', data.story && data.story.ending]);      // 結尾過場的設定（同 server/index.js）
-    if (!story) this.addBots(this.botCount);
+    if (room.heist) room.heist.sync();                   // V0.22 偷禮物：補位的電腦由房間自己管（server/heist.js），每一隊的人數照大廳選的電腦數量
+    else if (!story) this.addBots(this.botCount);
     fn(Object.assign({ ok: true, id: p.id, room: room.id, name, max: room.maxPlayers, tick: room.tick, tickRate: CFG.TICK_RATE,
-      version: CFG.VERSION, rk, solo: { bots: this.brains.length, level: this.level } }, room.info(p)));
+      version: CFG.VERSION, rk, solo: { bots: this.bots, level: this.level } }, room.info(p)));
   }
+
+  get bots() { return this.room && this.room.heist ? this.room.heist.bots.length : this.brains.length; }
 
   addBots(n) {
     const room = this.room;
@@ -271,6 +296,7 @@ class LocalServer {
         if (v && v.bot) { const b = this.brains.find((x) => x.p === v); if (b) b.hurt(e[2]); }
       }
       room.broadcast();
+      if (room.shut) { this.kickAll(room.shut); return; }      // V0.22：限時活動結束、最後一場也打完了
       // 真人斷線太久被房間移除：整間房收掉
       if (room.tick % CFG.TICK_RATE === 0) {
         let humans = 0;
@@ -297,7 +323,7 @@ class LocalServer {
     return {
       room: r ? r.id : null, mode: r ? r.mode.id : null, map: r ? r.map.id : null, tick: r ? r.tick : 0,
       state: r ? r.match.state : -1, round: r ? r.match.round : 0, players: r ? r.players.size : 0,
-      bots: this.brains.length, level: this.level, paused: this.paused
+      bots: this.bots, level: this.level, paused: this.paused
     };
   }
 }

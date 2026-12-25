@@ -202,6 +202,7 @@ function install(Room, T) {
   P.putBox = function (p, o, now) {
     const s = this.map.moveCircle(p.x, p.y, Math.cos(p.aim) * 10, Math.sin(p.aim) * 10, 5), life = p.chr.gifts ? p.chr.gifts.life : 60;
     const b = Object.assign({ id: nextId(this), o: p.id, osid: p.sid, x: r1(s.x), y: r1(s.y), until: now + life, armAt: now, left: false, victim: 0, vsid: '', hp: 0, G: p.chr.gifts }, o);
+    if (this.heist) b.size = this.heist.fakeSize();      // V0.22：和要運送的禮物一樣有大有小，不代表裡面是什麼
     this.boxes.push(b);
     if (p.invulnUntil > now) p.invulnUntil = now;
     this.events.push(['ybx', p.id, b.x, b.y]);
@@ -406,6 +407,7 @@ function install(Room, T) {
     p.acc.wu.charskill = (p.acc.wu.charskill || 0) + 1;
     p.swing = null; p.blocking = false; p.reloadEnd = 0; p.firePressT = -1; p.slam = null;
     const to = this.map.circleBlocked(s.x, s.y, this.walkR(p)) ? this.freeSpot(s.x, s.y, this.walkR(p)) : s;
+    if (this.heist) this.heist.spill(p, 1);              // V0.22：背著的禮物鑽不進煙囪，留在原地
     p.air = { flue: { at: now + k.travel, x: to.x, y: to.y, k } };
     p.kvx = 0; p.kvy = 0;
     this.events.push(['yfl', p.id, 1, r1(p.x), r1(p.y)], ['yfr', s.x, s.y]);
@@ -452,7 +454,7 @@ function install(Room, T) {
         if (b.victim) x.push([b.id, b.x, b.y, r2(now - b.t0), r2(b.hp / b.k.hp)]); else g.push([b.id, b.x, b.y]);
         if (b.trap && !b.victim && (mine || this.allyOwner(b.o, b.osid, p))) t.push([b.id, now >= b.armAt ? 1 : 0]);
       }
-      if (g.length) msg.yb = g;
+      if (g.length && !this.heist) msg.yb = g;            // V0.22：偷禮物模式的盒子和要運送的禮物混在同一份清單 hg（server/heist.js）
       if (x.length) msg.yx = x;
       if (t.length) msg.me.yt = t;
     }

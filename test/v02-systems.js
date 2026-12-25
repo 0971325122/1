@@ -719,7 +719,7 @@ function trackItems(bot) {
     });
 
     await test('武器輪替已經拿掉（V0.7，和角色系統衝突）：模式清單沒有它，送舊的模式代號會進自由混戰房', async () => {
-      assert(!MODES.list.rotation && MODES.order.indexOf('rotation') < 0 && eq(MODES.order, ['ffa', 'timed', 'melee', 'highdmg', 'zombie', 'boss', 'story']), '模式清單不對：' + J(MODES.order));
+      assert(!MODES.list.rotation && MODES.order.indexOf('rotation') < 0 && eq(MODES.order, ['ffa', 'timed', 'melee', 'highdmg', 'zombie', 'boss', 'story', 'heist']), '模式清單不對：' + J(MODES.order));
       const R = mk('輪替', port);
       try {
         const r = await R.join({ mode: 'rotation', loadout: lo() });
@@ -839,12 +839,12 @@ function trackItems(bot) {
     }
     for (const b of crowd) b.leave();
 
-    await test('地圖資料檢查工具 tools/check-map.js：5 張地圖都沒有問題', async () => {
+    await test('地圖資料檢查工具 tools/check-map.js：5 張地圖和活動模式專用的一張都沒有問題', async () => {
       assert(eq(MAPS.order, ['ruins', 'city', 'warehouse', 'base', 'underground']), '地圖清單不符規格：' + J(MAPS.order));
       const r = spawnSync(process.execPath, ['tools/check-map.js'], { cwd: H.ROOT, encoding: 'utf8', timeout: 20000 });
       const lines = r.stdout.split('\n').filter((l) => /problems \d+/.test(l));
       assert(r.status === 0, '結束代碼應該是 0，實際 ' + r.status + '：' + r.stderr);
-      assert(lines.length === 5 && lines.every((l) => / problems 0$/.test(l.trim())), '應該有 5 行 problems 0：\n' + r.stdout);
+      assert(lines.length === 6 && lines.every((l) => / problems 0$/.test(l.trim())), '應該有 6 行 problems 0（五張地圖加偷禮物專用的一張，V0.22）：\n' + r.stdout);
       assert(MAPS.order.every((id, i) => lines[i].indexOf(id + ' ') === 0), '輸出的地圖順序不對');
       assert(r.stderr === '', '不該有錯誤輸出：' + r.stderr);
       return '結束代碼 0；' + lines.map((l) => l.split(' ')[0] + ' problems 0').join('、');

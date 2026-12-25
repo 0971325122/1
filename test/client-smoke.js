@@ -315,6 +315,7 @@ function makePage(opts) {
   });
   win.clearInterval = win.clearTimeout;
   if (opts.touch) win.ontouchstart = null;
+  if (opts.event) win.PA_EVENT = opts.event;      // V0.22：限時活動強制開或關（真的伺服器附在 /solo/sim.js 前面）
   const ctx = vm.createContext(win);
   // 亂數固定種子：同一個 SEED 每次跑出來的對戰都一樣，出問題才重現得了
   vm.runInContext('(function (s) { Math.random = function () { s = (s + 0x6D2B79F5) | 0; var t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; })(' + (opts.seed | 0) + ')', ctx);
@@ -1733,6 +1734,41 @@ function runYulefiend() {
   return P;
 }
 
+// ------------------------------------------------------------------ 偷禮物模式（V0.22，限時活動）
+function runHeist(touch) {
+  console.log('\n── 偷禮物模式（V0.22，' + (touch ? '觸控' : '滑鼠鍵盤') + '）──');
+  const before = errors.length, err = () => (errors[before] || '').split('\n')[0], P = makePage({ seed: SEED + 21 + (touch ? 1 : 0), touch, event: { force: 'on' } }), PA = P.PA, Net = PA.Net, HE = PA.Heist, MH = PA.MODES.get('heist');
+  const hidden = (id) => P.$(id).classList.contains('hidden'), dbg = (d, q) => P.dbg(Object.assign({ cmd: 'heist' }, d), q);
+  P.run(5); const opts = P.$('lobby-modes').children;
+  check('大廳：活動模式排在最前面，有活動的標籤和說明', opts[0].getAttribute('data-mode') === 'heist' && /聖誕限定/.test(opts[0].textContent), opts[0].textContent);
+  P.click(P.doc.querySelector('[data-mode="heist"]')); P.run(2); P.$('join-form').dispatchEvent(makeEvent('submit', {})); P.run(60);
+  const room = P.srv().room, me = P.me(), my = me.team, foe = [...room.players.values()].find((q) => q.team !== my), pal = [...room.players.values()].find((q) => q.team === my && q !== me);
+  check('進場：專用地圖、3 對 3、上方是兩隊的比分和時間，排行榜照舊', Net.joined && PA.MAP.id === 'yuletown' && room.players.size === 6 && !hidden('hud-heist') && /^[45]:\d\d$/.test(P.text('hud-heist-time')) && P.text('hud-heist-s0') === '0' && P.$('hud-heist-' + my).classList.contains('mine'), err() || P.text('hud-heist-time'));
+  dbg({ freeze: true, clear: 1, hold: 1 }); const cv = P.$('game'), st = () => cv.__stats.calls + cv.__stats.draws; let cur = 0, sum = 0, peak = 0, n = 0;
+  for (const k of ['drawGround', 'drawItems', 'drawTop', 'under', 'over']) { const f0 = HE[k]; HE[k] = function () { const c0 = st(), r = f0.apply(this, arguments); cur += st() - c0; return r; }; }
+  const run = (k) => P.run(k, () => { me.invulnUntil = room.time + 1; sum += cur; peak = Math.max(peak, cur); cur = 0; n++; }), S = PA.MAP.heist.stacks[my], cnt = (t, f) => P.evlog.filter((e) => e[0] === t && (!f || f(e))).length;
+  // ---- 兩隊站在一起、各背幾個
+  const X = 444, Y = 240; P.dbg({ cmd: 'tp', x: X, y: Y }); P.dbg({ cmd: 'tp', x: X + 40, y: Y }, foe); P.dbg({ cmd: 'tp', x: X - 40, y: Y }, pal); dbg({ bag: [1, 3, 1] }, foe); dbg({ bag: [1] }, pal); run(30);
+  check('隊友和敵人：隊伍分得出來，背上的袋子看得到幾個', HE.teamOf(me.id) === my && HE.teamOf(foe.id) === 1 - my && Net.hk[foe.id][0] === 3 && Net.hk[pal.id][0] === 1 && Object.keys(HE.debug.store.sack || HE.debug.store).length > 0, err());
+  // ---- 撿起來、送進去
+  dbg({ gift: { x: X, y: Y, s: 1 } }); dbg({ gift: { x: X + 4, y: Y, s: 3 } }); run(8); check('碰到禮物就撿起來，背袋寫著幾分', /4 分/.test(P.text('hud-bag-note')) && me.bag.length === 2 && cnt('hsp', (e) => e[1] === me.id) === 2, err() || me.bag.join());
+  P.dbg({ cmd: 'tp', x: S.x, y: S.y - 32 }); run(120);
+  check('站在自己的煙囪旁：一個一個送進去，比分跟著加，背袋清空', cnt('hsd', (e) => e[1] === me.id) === 2 && P.text('hud-heist-s' + my) === '4' && P.text('hud-bag-note') === '', err() || P.text('hud-heist-s' + my));
+  // ---- 倒下掉出來
+  dbg({ bag: [1, 1, 3] }, foe); foe.invulnUntil = 0; room.damage(foe, me, 9999, { kind: 'bullet', w: 0, dir: 0, kb: 0, stun: 0, x: foe.x, y: foe.y }); run(20); check('敵人倒下：背的禮物掉在地上', Net.hg.length === 3 && !Net.hk[foe.id], JSON.stringify(Net.hg));
+  // ---- 掉禮物的提示
+  P.dbg({ cmd: 'tp', x: X, y: Y }); dbg({ bag: [1, 1] }); P.dbg({ cmd: 'blood', n: 60 }); run(5); room.heist.spill(me, 1); run(5); check('用移動招式掉了禮物：背袋清空、有掉出來的事件', P.text('hud-bag-note') === '' && cnt('hsl', (e) => e[1] === me.id && e[3] === 1) === 1, err());
+  run(60); const avg = Math.round(sum / n); check('這個模式自己的東西一幀的繪圖呼叫：平均不到 250 次、最多不到 700 次', avg < 250 && peak < 700, '平均 ' + avg + '、最多 ' + peak);
+  // ---- 平手延長、結算
+  dbg({ score: [4, 4], left: 0.3 }); run(60); check('平手：寫著延長', !!P.text('hud-heist-note') && room.match.state === 1, P.text('hud-heist-note'));
+  dbg({ bag: [1] }); P.dbg({ cmd: 'tp', x: S.x, y: S.y - 32 }); run(90);
+  check('下一次得分就結束：結算寫著哪一隊贏、比分、送最多的人，表格有「送進」', room.match.state === 2 && !hidden('hud-end') && !hidden('hud-end-top') && /送最多/.test(P.text('hud-end-top')) && /5/.test(P.$('hud-end').textContent), err() || P.text('hud-end-top'));
+  const miss = ['under', 'over', 'drawGround', 'drawItems', 'drawTop', 'label', 'overlay', 'onEvent', 'update'].filter((k) => !HE.debug.calls[k]); check('這個模式的畫面函式都有被叫到，沒有出錯', !miss.length && !Object.keys(HE.debug.errs).length && errors.length === before, miss.join() || err());
+  if (touch) return P;
+  const Q = makePage({ seed: SEED + 23, event: { force: 'off' } }); Q.run(5); check('活動關閉：大廳看不到這個模式，其他模式都在', !Q.doc.querySelector('[data-mode="heist"]') && !!Q.doc.querySelector('[data-mode="ffa"]') && errors.length === before, err());
+  return P;
+}
+
 // SMOKE_ONLY=succubus 這樣可以只跑其中一段（開發時用；不給 = 全部）
 const ONLY = process.env.SMOKE_ONLY || '', want = (k) => !ONLY || ONLY.split(',').indexOf(k) >= 0;
 if (want('desktop')) try { runDesktop(); } catch (e) { fail('測試流程中斷（電腦）：' + (e.stack || e.message)); }
@@ -1745,6 +1781,7 @@ if (want('marksman')) try { runMarksman(); } catch (e) { fail('測試流程中�
 if (want('skin')) try { runSkinwalker(); } catch (e) { fail('測試流程中斷（皮行者）：' + (e.stack || e.message)); }
 if (want('serpent')) try { runSerpent(); } catch (e) { fail('測試流程中斷（環繞世界之蛇）：' + (e.stack || e.message)); }
 if (want('yule')) try { runYulefiend(); } catch (e) { fail('測試流程中斷（聖誕魔人）：' + (e.stack || e.message)); }
+if (want('heist')) for (const t of [false, true]) try { runHeist(t); } catch (e) { fail('測試流程中斷（偷禮物）：' + (e.stack || e.message)); }
 if (want('king')) try { runKing(); } catch (e) { fail('測試流程中斷（食腐者之王）：' + (e.stack || e.message)); }
 if (want('boss')) for (const id of ['boss_sovereign', 'boss_brandmgr']) try { runBoss(id); } catch (e) { fail('測試流程中斷（Boss 模式）：' + (e.stack || e.message)); }
 if (want('story') || want('storykeys') || want('storytouch')) for (const t of [false, true].filter((q) => want('story') || want(q ? 'storytouch' : 'storykeys'))) try { runStory(t); } catch (e) { fail('測試流程中斷（劇本）：' + (e.stack || e.message)); }

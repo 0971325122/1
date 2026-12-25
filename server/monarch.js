@@ -240,7 +240,7 @@ function install(Room, T) {
     this.interrupt(q, now);
     q.kvx = 0; q.kvy = 0; q.moving = false; q.sprinting = false;
     this.breakCombo(q);
-    q.pin = { until: now + I.time, o: p.id, osid: p.sid, w: INVEST_W, x: q.x, y: q.y, c: !q.zb && !this.coop ? I.char : null };
+    q.pin = { until: now + I.time, o: p.id, osid: p.sid, w: INVEST_W, x: q.x, y: q.y, c: !q.zb && !this.coop && !this.heist ? I.char : null };
     this.events.push(['iv', p.id, 1, q.id, r1(q.x), r1(q.y), r2(I.time)]);
     return true;
   };
@@ -457,6 +457,7 @@ function install(Room, T) {
     const k = h.k, u = uidOf(k, h.slot);
     p.swing = null; p.blocking = false; p.reloadEnd = 0;
     if (p.focus) this.endFocus(p, 0);
+    if (this.heist && k.kind !== 'torrent') this.heist.spill(p, 1);      // V0.22：升空，背著的禮物留在原地
     p.lockUntil = now;                                   // 收招的硬直改到結束的時候才算（endChan）
     const first = k.kind === 'torrent' ? k.tick : 0.3;   // 升空的那一小段先不打
     p.chan = { kind: k.kind, k, slot: h.slot, uid: u, t0: now, until: now + k.duration, next: now + first, acc: 0, ang: p.aim, want: p.aim, len: 0, n: 0, vol: 0, w: skillW(k, h.slot) };

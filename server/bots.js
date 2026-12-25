@@ -17,6 +17,7 @@
  */
 const CFG = require('../shared/config.js');
 const W = require('../shared/weapons.js');
+const HeistBot = require('./heistbot.js');  // V0.22：偷禮物模式往哪裡走
 const HexBot = require('./hexbot.js');      // V0.16：瞄準 → 畫法陣 → 射擊的武器（魔彈射手）
 
 const { WEAPONS, SKILLS, THROWABLES, Loadout } = W;
@@ -363,6 +364,7 @@ class Bot {
       if (q.id === this.alertId && now < this.alertUntil) s -= 60;
       if (now < q.invulnUntil) s += 160;                              // 剛重生還有無敵的人先不理
       if (q.grabbedBy) s += 120;
+      if (this.room.heist) s -= HeistBot.boost(this, q);      // V0.22：背著禮物的人優先
       if (s < bestS) { bestS = s; best = q; }
     }
     if (best && best !== this.target) {
@@ -425,6 +427,16 @@ class Bot {
     let move = null;          // { x, y }：要走到哪；或 { dir }：往哪個方向走
     let sprint = false;
 
+    // V0.22：偷禮物模式——該回家、該去撿的時候，魔彈射手也先走路（不停下來瞄準）
+    const hzMove = room.heist && !p.mz && !flee ? (tgt ? HeistBot.adjust(this, tgt, Math.hypot(tgt.x - p.x, tgt.y - p.y), now) : HeistBot.goal(this, now)) : null;
+    if (hzMove && w.circle && (p.bag.length || !tgt || this.phase !== 2)) {
+      let mb = now < this.unstickUntil ? this.steerDir(this.unstickDir) : (hzMove.stay ? 0 : this.follow(hzMove.x, hzMove.y, now));
+      this.checkStuck(mb, now);
+      if (mb && !hzMove.slow && !p.ex && p.st > 20) mb |= IN.SPRINT;
+      const ma = Math.atan2(hzMove.y - p.y, hzMove.x - p.x);
+      this.send(mb, hzMove.stay ? this.aim : this.aim + clamp(angDiff(ma, this.aim), -this.L.turn, this.L.turn));
+      return;
+    }
     if (w.circle && p.w >= 0 && (room.mode.guns !== false || w.type !== 'gun')) {      // V0.16：魔彈——站定、視線飛出去、畫法陣（全部在 hexbot.js）
       const o = HexBot.think(this, now);
       let go = o.move, run = o.sprint;
@@ -453,11 +465,13 @@ class Bot {
       this.aimD = dist;                                   // 準心放在目標身上（全員——處刑！的落點）
       const r = this.fight(tgt, dist, aimGoal, now);
       bits |= r.bits; move = r.move; sprint = r.sprint;
+      if (hzMove && !p.hw && !p.chan && !p.chold) { move = hzMove.stay ? null : hzMove; sprint = true; }      // V0.22
     } else {
-      const goal = this.pickGoal(now);
+      const need = hzMove && !p.bag.length && p.hp < p.maxHp * 0.45 ? this.findSupply(now, true, false, false) : null;      // V0.22：手上空著又快死了，先去補血
+      const goal = need || hzMove || this.pickGoal(now);
       bits |= this.yuleIdle(now);                          // V0.21：趁沒人的時候放煙囪、處理禮物
       if (this.wantSkin(null, 0)) bits |= IN.SWAP;         // V0.17：沒人看到的時候把皮穿上
-      move = goal;
+      move = goal && goal.stay ? null : goal;
       sprint = !!goal && !goal.slow;
       // 沒有目標時：面向移動方向；剛被打就看向攻擊方向
       if (now < this.alertUntil) aimGoal = Math.atan2(this.alertY - p.y, this.alertX - p.x);
@@ -544,7 +558,8 @@ class Bot {
     if (p.chan) return { bits, move: p.chan.kind !== 'torrent' && dist > (p.chan.k.radius || 80) * 0.5 ? { x: q.x, y: q.y } : null, sprint: false };
     // 落地會炸開的飛行（flight.burst*，血宴君王的夜翼君臨）：目標在飛得到的地方、冷卻好了就飛到他身上（吸血鬼原本的飛行電腦不用，照舊）
     const fly = skills ? p.chr.flight : null;
-    if (fly && fly.burstRadius > 0 && !p.fear && now >= p.fcd && now >= p.lockUntil && now >= p.stunUntil && this.skillOk && !(this.prevBits & IN.FLY) &&
+    const laden = !!room.heist && p.bag.length > 0;       // V0.22：背著禮物，不用會讓禮物掉出來的招式
+    if (fly && !laden && fly.burstRadius > 0 && !p.fear && now >= p.fcd && now >= p.lockUntil && now >= p.stunUntil && this.skillOk && !(this.prevBits & IN.FLY) &&
         dist >= 50 && dist <= fly.range + fly.burstRadius * 0.5 && aimErr < 0.3) {
       this.aimD = dist; this.skillOk = false; this.stats.skills++;
       return { bits: bits | IN.FLY, move: null, sprint: false };
@@ -552,14 +567,14 @@ class Bot {
 
     // --- V0.8：附屬技能（巫妖的空間巫術）——血少而且被貼身的時候，朝對手的方向瞬移到最遠（從他身邊穿過去，拉開距離）；
     //           有兩套技能組的角色每隔幾秒換一套（兩套共用冷卻，換了不會比較快，只是讓兩套都會用到）---
-    const aux = skills ? p.chr.aux : null;
+    const aux = skills && !laden ? p.chr.aux : null;
     if (aux && aux.kind === 'flue') this.yuleFlue(q, dist, now);      // V0.21：鑽煙囪（送訊息，不是按鍵）
     else if (aux && !p.fear && now >= p.ccd[aux.cdUid] && now >= p.lockUntil && now >= p.stunUntil && p.hp < p.maxHp * 0.5 && dist < 70 && this.skillOk && !(this.prevBits & IN.CSKILL)) {
       this.aimD = aux.range; this.skillOk = false; this.stats.skills++;
       return { bits: bits | IN.CSKILL, move: { dir: this.awayDir(toQ) }, sprint: true };
     }
     // --- V0.8.1：終結技（吸血鬼的開幕，R）——解鎖了、冷卻好了、目標在搆得到的地方而且準心對著他、中間沒牆、他沒被別人壓制也不是無敵 ---
-    const ult = skills ? p.chr.ult : null;
+    const ult = skills && !laden ? p.chr.ult : null;
     if (ult && !p.fear && !p.bn && !p.od && now >= p.ccd[ult.cdUid] && now >= p.lockUntil && now >= p.stunUntil && this.skillOk && !(this.prevBits & IN.ULT) &&
         W.CHARACTERS.ultUnlocked(p.chr, p.bf ? p.bf.mask : 0) && dist <= ult.range - 6 && aimErr < 0.2 && !q.grabbedBy && !q.air &&
         now >= q.grabImmuneUntil && now >= q.invulnUntil && room.map.lineOfSight(p.x, p.y, q.x, q.y)) {
@@ -613,6 +628,7 @@ class Bot {
         if (this.prevBits & SLOT_BITS[i]) continue;
         const ck = cs[i];
         if (ck) {
+          if (laden && room.heist.spills(ck)) continue;    // V0.22
           const again = !!p.rd && p.rd.k === ck && now < p.rd.until;      // 衝刺之後還可以再衝一次（V0.9.2）：不用等冷卻
           if (now < p.ccd[ck.cdUid !== undefined ? ck.cdUid : (ck.uid !== undefined ? ck.uid : i)] && !again) continue;      // 冷卻跟著技能走（跟著武器的技能 uid 從 3 開始；兩套技能組共用冷卻的看同一格）
           const mv = this.charSkillMove(ck, q, dist, aimErr, clear, now);
@@ -919,6 +935,10 @@ class Bot {
     if (!p.chr.gifts || room.mode.skills === false || now < this.giftAt || now < p.lockUntil || now < p.stunUntil || p.swing || p.unw || p.fear || p.mute || p.nl) return 0;
     this.giftAt = now + 1.5 + this.rnd() * 2;
     if (p.gf.length) return this.rnd() < 0.5 ? IN.SWAP : IN.ULT;
+    if (room.heist) {                                    // V0.22：偷禮物模式——在聖誕樹旁邊、散落禮物的地方埋陷阱
+      const m = room.cOf(p).findIndex((k) => k && k.kind === 'maw'), H = room.heist.map;
+      if (m >= 0 && now >= p.ccd[room.cOf(p)[m].uid] && this.rnd() < 0.6 && (Math.hypot(H.tree.x - p.x, H.tree.y - p.y) < 90 || H.scatter.some((s) => Math.hypot(s.x - p.x, s.y - p.y) < 40))) return SLOT_BITS[m];
+    }
     const i = room.cOf(p).findIndex((k) => k && k.kind === 'chimney'), mine = room.stacks.filter((s) => s.o === p.id);
     if (i >= 0 && now >= p.ccd[room.cOf(p)[i].uid] && mine.length < 3 && !mine.some((s) => Math.hypot(s.x - p.x, s.y - p.y) < 220)) return SLOT_BITS[i];
     return 0;

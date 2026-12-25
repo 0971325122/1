@@ -100,7 +100,7 @@ function install(Room, T) {
   };
 
   // 移動速度：加速的部分（craving 的階段、奪取的加成）；減速的部分接在 room.js 的 slowOf
-  P.lureMove = function (p) { return (p.cvS ? this.lureMods(p).moveMult : 1) * (p.envy ? 1 + p.envy.boost : 1) * this.skinMove(p) * this.yuleMove(p); };      // skinMove：V0.17 穿著別人的皮就用他的速度走
+  P.lureMove = function (p) { return (p.cvS ? this.lureMods(p).moveMult : 1) * (p.envy ? 1 + p.envy.boost : 1) * this.skinMove(p) * this.yuleMove(p) * (this.heist ? this.heist.slow(p) : 1); };      // skinMove：V0.17 穿著別人的皮就用他的速度走
   P.lureSlow = function (p, now) {
     return (p.abj && now < p.abj.until ? 1 - p.abj.slow : 1) * (p.pitS && now < p.pitS.until ? 1 - p.pitS.slow : 1) * (p.envd && now < p.envd.until ? 1 - p.envd.weaken : 1);
   };
@@ -347,6 +347,7 @@ function install(Room, T) {
       if (tgt) { const a = Math.atan2(tgt.y - p.y, tgt.x - p.x); if (td > 0.5) p.aim = a; spot = this.landSpot(p, p.aim, Math.max(0, td - k.landDist)); }
       else { const reach = k.range * rm; spot = this.landSpot(p, p.aim, p.aimD > 0 ? Math.min(p.aimD, reach) : reach); }
       const r = Math.round(k.radius * rm);
+      if (this.heist) this.heist.spill(p, 1);            // V0.22
       p.air = { x0: p.x, y0: p.y, x1: spot.x, y1: spot.y, t0: now, dur: k.leapTime, wrath: { k, slot, uid: u, w, r } };
       p.kvx = 0; p.kvy = 0; p.swing = null; p.dash = null; p.moving = true; p.sprinting = false;
       ev(30, tgt ? tgt.id : 0).push(r1(p.x), r1(p.y), r1(spot.x), r1(spot.y), r2(k.leapTime), r);

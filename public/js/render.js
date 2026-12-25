@@ -998,6 +998,8 @@
     if (lured) AL.under(g, e, v, now, x + ox, y + oy, ch, pose, dir, x, y, cdef);      // 腳下：第二型態的光、奪取的墨綠、被奪取的鎖鏈
     var DS = PA.DevilShot, hexed = !!DS && (!!ch.marksman || DS.burning(e));      // V0.16：魔彈射手，或身上燒著藍黑色火焰的人（任何角色）
     if (hexed) DS.under(g, e, v, now, x + ox, y + oy, ch, pose, dir, x, y, cdef);
+    var HZ = PA.Heist && PA.Heist.on ? PA.Heist : null;      // V0.22（偷禮物）：聖誕帽／鹿角、背上的袋子
+    if (HZ) HZ.under(g, e, v, now, x + ox, y + oy, ch, pose, dir);
     if (behind && !bare) drawWeapon(e, v, now, x + ox, y + oy - up);
     var white = (ht >= 0 && ht < 0.08) || (now - v.spawnT < 0.18 && !cdef.summon) || ((fl & FL.CHARGED) && (Math.floor(now * 14) & 1)) || (act === ACT.AIR && (Math.floor(now * 20) & 1)) || (now - v.landT >= 0 && now - v.landT < 0.1);
     if (RQ && !cdef.summon) RQ.warmChar(ch);
@@ -1023,6 +1025,7 @@
     if (lured) AL.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift, cdef, ents);      // V0.12：心形的眼睛、頭上的愛心與慾望層數、俯首的王冠、卑賤之物的荊棘、唇印
     var GZ = PA.Guise;
     if (GZ && GZ.marked(e, ch)) GZ.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.17：皮行者眼洞的光、恐懼中的人頭上扭曲的臉（任何角色）
+    if (HZ) HZ.over(g, e, v, now, x + ox, y + oy, ch, pose, dir);
     if (PA.Yule && PA.Yule.marked(e, ch)) PA.Yule.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.21：角上的燈泡；驚惶、彩燈、煤炭的火、玩具劍（任何角色）
     if (hexed) DS.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift, cdef);      // V0.16：獵槍上的火、槍口的光、身上的火
     if (PA.Gilded && PA.CHARACTERS.nailedOfBits(e.ps || 0)) PA.Gilded.drawNailed(g, e, x + ox, y + oy, now, e.me && PA.Net && PA.Net.me ? PA.Net.me.nd : undefined);      // 被金釘釘住（V0.9.5，任何角色）
@@ -1507,6 +1510,7 @@
 
       FX.drawGround(g, cam);
       if (MAP.theme === 'pass' && PA.Story) PA.Story.ground(g, cam, View.w, View.h, now);      // 關隘（V0.13）：腳印、門、火焰、地上的人
+      if (MAP.theme === 'yule' && PA.Yuletown) PA.Yuletown.ground(g, cam, View.w, View.h, now);      // 聖誕街區（V0.22）：彩燈、樹頂的星星、煙囪的火
       if (PA.Gilded) PA.Gilded.drawGround(g, cam, now, st.ents);       // 金色預警、地裂（V0.9.5）
       if (PA.WildHunt) PA.WildHunt.drawGround(g, cam, now);            // 馬蹄印、荊棘形的斬痕（V0.11）
       if (PA.DevilShot) PA.DevilShot.drawGround(g, cam, now, st.ents);      // 射擊法陣和路徑、傾洩魔彈的影子、燒焦的彈道（V0.16）
@@ -1532,6 +1536,7 @@
       if (st.zones && st.zones.length) FX.drawZones(g, cam, st.zones, st.zoneNow, false);      // 巫妖留在場上的法術（V0.8）：地上那一層
       if (st.links && st.links.length) FX.drawLinks(g, st.links, function (id) { for (var q = 0; q < st.ents.length; q++) if (st.ents[q].id === id) return st.ents[q].alive ? st.ents[q] : null; return null; }, st.zoneNow);
       drawItems(st);
+      if (PA.Heist) { PA.Heist.drawGround(g, cam, now, st.ents); PA.Heist.drawItems(g, cam, now); }      // 偷禮物（V0.22）：腳下的隊伍圈、地上的禮物
       if (PA.Yule) PA.Yule.drawItems(g, cam, now);         // 煙囪、地上的禮物盒、咬著人的盒子（V0.21）
       drawSkillGround(st);
       drawBloodNight(st);
@@ -1583,6 +1588,8 @@
       if (PA.Guise) PA.Guise.drawTop(g, cam, now, st.ents);            // 爪痕、飛散和收攏的皮、撕皮的一圈（V0.17）
       if (PA.Leviathan) PA.Leviathan.drawTop(g, cam, now);             // 巨尾、水花、鱗片碎片（V0.19）
       if (PA.Yule) PA.Yule.drawTop(g, cam, now, st.ents);              // 樺樹枝、長爪、煤灰、整人玩具、打開的禮物（V0.21）
+      if (PA.Heist) PA.Heist.drawTop(g, cam, now);                     // 禮物掉進煙囪、金色的光點（V0.22）
+      if (MAP.theme === 'yule' && PA.Yuletown) PA.Yuletown.over(g, cam, View.w, View.h, now);      // 飄雪（V0.22）
       if (PA.Allure) PA.Allure.drawTop(g, cam, now, st.ents);          // 飛吻、鞭痕、愛心與黑羽、影手、光束（V0.12）
       if (MAP.theme === 'pass' && PA.Story) PA.Story.over(g, cam, View.w, View.h, now);        // 關隘（V0.13）：屋頂、煙、霧、光、飄雪
       if (st.fogs && st.fogs.length) FX.drawFog(g, cam, st.fogs, st.fogNow);       // 死亡黑霧：蓋在人身上（半透明），血條和名字還看得到
@@ -1618,6 +1625,7 @@
           if (sxp < -80 || syp < -20 || sxp > o.w + 80 || syp > o.h + 40) continue;
           var name = o.names[e.id] || '', doing;
           if (e.skin) name = e.me ? '偽裝：' + e.skin : name + '（偽裝成 ' + e.skin + '）';      // V0.17（皮行者）：只有自己和隊友的這一欄有東西；敵人收到的本來就是另一個名字
+          var tl = PA.Heist ? PA.Heist.label(e, name) : null; if (tl) name = tl.name;      // V0.22：隊伍的記號和顏色
           var ask = actSkill(e, v);
           if (ask) doing = ask.name;
           else if (PA.CHARACTERS.pinOfBits(e.ps)) doing = '被釘住';          // V0.9.4：血之冊封的處決演出
@@ -1629,7 +1637,7 @@
           og.textAlign = 'left';
           og.lineWidth = Math.max(2, px / 4); og.strokeStyle = 'rgba(20,18,28,0.9)';
           og.strokeText(name, x0, syp); og.strokeText(wn, x0 + w1, syp);
-          og.fillStyle = hurt ? '#ff6b70' : (e.me ? '#f2c037' : '#f4f4ec'); og.fillText(name, x0, syp);
+          og.fillStyle = tl ? tl.color : hurt ? '#ff6b70' : (e.me ? '#f2c037' : '#f4f4ec'); og.fillText(name, x0, syp);
           og.fillStyle = hurt ? '#ff9a9e' : '#aab4c4'; og.fillText(wn, x0 + w1, syp);
           og.textAlign = 'center';
         }
@@ -1637,6 +1645,7 @@
 
       FX.drawOverlay(og, toScreen, k);
       if (PA.BossView && st.bo) PA.BossView.overlay(og, k, cam, st.ents, st.bo, now, PA.Net ? PA.Net.myId : 0);
+      if (PA.Heist) PA.Heist.overlay(og, k, cam, o.w, o.h, st.selfEnt);      // V0.22：指向煙囪、禮物的箭頭
       if (PA.Story && PA.Story.on) PA.Story.overlay(og, k, cam, o.w, o.h);      // 劇本（V0.13）：頭上的話、指路的箭頭、按 F 做什麼
 
       if (o.prompt) {

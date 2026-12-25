@@ -82,10 +82,11 @@ function pockets(f) {
 
 const tile = p => '(' + +(p.x / T).toFixed(2) + ', ' + +(p.y / T).toFixed(2) + ')';
 
-function checkMap(MAP) {
+// V0.22：某個模式專用的地圖（MAPS.only）人數、補給比較少，重生點照那個模式的人數；另外檢查左右對稱和模式用到的位置
+function checkMap(MAP, own) {
   const problems = [];
   const bad = msg => problems.push(msg);
-  const strict = MAP.id !== 'ruins';   // V0.1 的都市廢墟維持原樣，只檢查它已有的東西
+  const strict = MAP.id !== 'ruins' && !own;   // V0.1 的都市廢墟維持原樣，只檢查它已有的東西
 
   // 1. 外框全實心
   let open = 0;
@@ -100,7 +101,8 @@ function checkMap(MAP) {
   pockets(f).forEach(p => bad('SEALED POCKET  走不到的空地 ' + p.cells + ' 格，約在 (' + p.tx + ', ' + p.ty + ')'));
 
   // 3. 重生點
-  if (MAP.spawns.length < MIN_SPAWNS) bad('SPAWN COUNT  只有 ' + MAP.spawns.length + ' 個（至少 ' + MIN_SPAWNS + '）');
+  const needS = own ? 12 : MIN_SPAWNS;
+  if (MAP.spawns.length < needS) bad('SPAWN COUNT  只有 ' + MAP.spawns.length + ' 個（至少 ' + needS + '）');
   MAP.spawns.forEach((s, i) => {
     if (MAP.circleBlocked(s.x, s.y, R + 1)) bad('SPAWN BLOCKED  #' + i + ' ' + tile(s));
     else if (!f.at(s.x, s.y)) bad('SPAWN UNREACHABLE  #' + i + ' ' + tile(s));
@@ -145,13 +147,25 @@ function checkMap(MAP) {
   if (strict) ITEM_KINDS.forEach(k => { if (kinds[k] < ITEM_MIN[k]) bad('ITEM COUNT  ' + k + ' 只有 ' + kinds[k] + ' 個（至少 ' + ITEM_MIN[k] + '）'); });
 
   // 6. 新地圖：重生點、補給箱、物品點之間的路線至少約兩格寬（門與通道不能只有一格）
-  if (strict) {
+  if (strict || own) {
     const wide = flood(MAP, WIDE_R, MAP.spawns);
     const near = p => { for (let dy = -8; dy <= 8; dy += 4) for (let dx = -8; dx <= 8; dx += 4) if (wide.at(p.x + dx, p.y + dy)) return true; return false; };
     const nearFar = (p, d) => { for (let a = 0; a < 16; a++) { const an = a / 16 * Math.PI * 2; if (near({ x: p.x + Math.cos(an) * d, y: p.y + Math.sin(an) * d })) return true; } return false; };
     MAP.spawns.forEach((s, i) => { if (!near(s) && !nearFar(s, 12)) bad('NARROW ROUTE  重生點 #' + i + ' ' + tile(s) + ' 只能經過不到兩格寬的缺口'); });
     MAP.supplies.forEach((s, i) => { if (!nearFar(s, 20) && !nearFar(s, 28)) bad('NARROW ROUTE  補給箱 #' + i + ' ' + tile(s) + ' 只能經過不到兩格寬的缺口'); });
     MAP.items.forEach((s, i) => { if (!near(s) && !nearFar(s, 12)) bad('NARROW ROUTE  物品點 #' + i + ' ' + s.kind + ' ' + tile(s) + ' 只能經過不到兩格寬的缺口'); });
+  }
+
+  // 7. 兩隊對抗用的地圖（V0.22）：左右對稱、禮物的位置走得到
+  if (MAP.heist) {
+    const h = MAP.heist, W = MAP.PW;
+    for (let y = 0; y < MAP.H; y++) for (let x = 0; x < MAP.W / 2; x++) if (MAP.tiles[y][x] !== MAP.tiles[y][MAP.W - 1 - x]) bad('NOT MIRRORED  地磚 (' + x + ', ' + y + ')');
+    MAP.objects.forEach(o => { if (!MAP.objects.some(q => q.type === o.type && q.y === o.y && q.w === o.w && q.h === o.h && Math.abs(q.x + q.w - (W - o.x)) <= 1)) bad('NOT MIRRORED  物件 ' + o.type + ' (' + (o.x / T).toFixed(1) + ', ' + (o.y / T).toFixed(1) + ')'); });
+    const wide = flood(MAP, WIDE_R, MAP.spawns);
+    [['under', h.under], ['scatter', h.scatter]].forEach(([k, list]) => list.forEach((s, i) => {
+      if (MAP.circleBlocked(s.x, s.y, R + 2)) bad('GIFT BLOCKED  ' + k + ' #' + i + ' ' + tile(s));
+      else { let ok = false; for (let a = 0; a < 16 && !ok; a++) for (let d = 0; d <= 14 && !ok; d += 7) if (wide.at(s.x + Math.cos(a / 8 * Math.PI) * d, s.y + Math.sin(a / 8 * Math.PI) * d)) ok = true; if (!ok) bad('GIFT UNREACHABLE  ' + k + ' #' + i + ' ' + tile(s)); }
+    }));
   }
 
   return {
@@ -162,9 +176,10 @@ function checkMap(MAP) {
 }
 
 let total = 0;
-MAPS.list.forEach(MAP => {
+const OWN = MAPS.only.map(id => MAPS.get(id));
+MAPS.list.concat(OWN).forEach(MAP => {
   if (wantAscii && (!asciiId || asciiId === MAP.id)) console.log(ascii(MAP));
-  const res = checkMap(MAP);
+  const res = checkMap(MAP, OWN.indexOf(MAP) >= 0);
   console.log(res.summary);
   res.problems.forEach(p => console.log('  ! ' + p));
   if (wantAscii && (!asciiId || asciiId === MAP.id)) {
@@ -172,6 +187,6 @@ MAPS.list.forEach(MAP => {
   }
   total += res.problems.length;
 });
-if (asciiId && !MAPS.byId[asciiId]) console.log('找不到地圖 id：' + asciiId + '（可用：' + MAPS.order.join(', ') + '）');
-console.log(total ? 'FAILED  共 ' + total + ' 個問題' : 'OK  ' + MAPS.list.length + ' 張地圖都沒有問題');
+if (asciiId && !MAPS.byId[asciiId] && MAPS.only.indexOf(asciiId) < 0) console.log('找不到地圖 id：' + asciiId + '（可用：' + MAPS.order.join(', ') + '）');
+console.log(total ? 'FAILED  共 ' + total + ' 個問題' : 'OK  ' + (MAPS.list.length + OWN.length) + ' 張地圖都沒有問題');
 process.exit(total ? 1 : 0);

@@ -116,6 +116,8 @@
   // V0.21（聖誕魔人）：鈴鐺、驚惶、禮物、煙囪與選單、禮物盒陷阱、聖誕驚魂夜都在 public/js/yulenight.js；事件格式在 server/yulefiend.js 開頭
   var YU = PA.Yule, YCTX = { V: V, entOf: entOf, charOfId: charOfId, nameOf: nameOf, HUD: HUD, me: 0, quiet: false };
   function yctx(quiet) { YCTX.me = Net.myId; YCTX.quiet = !!quiet; return YCTX; }
+  // V0.22（偷禮物）：頭飾、袋子、禮物、比分都在 public/js/heist.js；事件格式在 server/heist.js 開頭
+  var HZ = PA.Heist, HCTX = { HUD: HUD, quiet: false };
   function gctx(quiet) { GCTX.me = Net.myId; GCTX.quiet = !!quiet; return GCTX; }
   // 「無止境的飢餓」（V0.7.2，溫迪戈）：這個人目前第幾級（在快照的角色狀態裡；沒有這個被動的角色是 0）
   function shownAs(e) { return PA.CHARACTERS.at(e.ch || 0); }      // 這個人「看起來」是哪個角色（V0.17：穿著皮的自己、隊友和真的角色不一樣）——畫面上的小特效看這個
@@ -1193,6 +1195,7 @@
       case 'ybl': case 'ygs': case 'ygf': case 'yts': case 'ybx': case 'ych': case 'ycx': case 'yp': case 'ymw': case 'yfl': case 'yfr': case 'yfn': case 'ynt': case 'ycl':
         if (YU) YU.onEvent(e, t, yctx(quiet));
         break;
+      case 'hsp': case 'hsl': case 'hsd': case 'hsf': case 'hso': if (HZ) { HCTX.quiet = quiet; HZ.onEvent(e, t, HCTX); } break;      // 偷禮物（V0.22）：撿到、掉出來、送進煙囪、背滿了、延長
       case 'wt': case 'wk': if (LV) LV.onEvent(e, t, lctx(quiet)); break;                    // 巨尾、踹到牆上（V0.19）
       case 'mi': if (GS) GS.onEvent(e, t, sctx(quiet)); if (!quiet) addFake(e, t); break;    // 學舌：假的腳步聲和槍聲
       case 'hxa': case 'hxn': case 'hxf': case 'hxr': case 'hxe': case 'hx7': case 'pct':
@@ -1548,15 +1551,15 @@
         HUD.end(false); HUD.death(false);
         state.corpseN = 0; FX.reset(); lastNum = {};
         if (PA.BossView) PA.BossView.reset();
-        HUD.toast(Net.mode && Net.mode.boss ? Net.mode.name + '：合力打倒 Boss' : Net.mode && Net.mode.coop ? Net.mode.name + '開始，撐得越久越好' : '第 ' + e[1] + ' 回合開始' + (Net.mode ? '　' + Net.mode.name : ''), '#f4f4ec', 'kill');
+        HUD.toast(Net.mode && Net.mode.boss ? Net.mode.name + '：合力打倒 Boss' : Net.mode && Net.mode.coop ? Net.mode.name + '開始，撐得越久越好' : '第 ' + e[1] + ' 回合開始' + (Net.mode ? '　' + Net.mode.name : '') + (HZ && HZ.on ? '　你是' + Net.mode.teams[HZ.teamOf(me)].name : ''), HZ && HZ.on ? HZ.color(HZ.teamOf(me)) : '#f4f4ec', 'kill');
         Audio.play('start');
         syncInput();
         break;
       }
       case 'end': {                                       // ['end', 贏家(0 = 沒有), 原因, 名次表, 幾秒後下一回合]
         HUD.bigBoard(false); HUD.death(false); HUD.combo(0);
-        HUD.end(true, { winner: e[1], reason: e[2], table: e[3] || [], sec: e[4] || 0, myId: me, mode: Net.mode, zw: Net.mode && Net.mode.boss ? null : e[5] || null, bo: Net.mode && Net.mode.boss ? e[5] || null : null });   // zw：喪屍模式（V0.9）[撐到第幾波, 撐了幾秒]
-        Audio.play('end', undefined, undefined, e[1] === me || e[2] === 'slain' ? 1 : 0);
+        HUD.end(true, { winner: e[1], reason: e[2], table: e[3] || [], sec: e[4] || 0, myId: me, mode: Net.mode, hs: Net.mode && Net.mode.heist ? e[5] || null : null, zw: Net.mode && (Net.mode.boss || Net.mode.heist) ? null : e[5] || null, bo: Net.mode && Net.mode.boss ? e[5] || null : null });   // zw：喪屍模式（V0.9）[撐到第幾波, 撐了幾秒]
+        Audio.play('end', undefined, undefined, e[1] === me || e[2] === 'slain' || (HZ && HZ.on && e[5] && e[5][0] === HZ.teamOf(me)) ? 1 : 0);
         syncInput();                                      // 結算期間凍結操作（Net.match.state 這時已經是 2）
         break;
       }
@@ -1684,7 +1687,8 @@
         else if (e[2] === 2) HUD.toast('第 ' + e[1] + ' 波清除！' + e[3] + ' 秒後下一波', '#8fffb0', 'kill');
         break;
       }
-      case 'left': HUD.feed([nameOf(id), '離開了戰場']); delete vis[id]; dropSpear(id); break;
+      case 'left': if (!(PA.Heist && PA.Heist.on && /^電腦·/.test(nameOf(id)))) HUD.feed([nameOf(id), '離開了戰場']);      // V0.22：補位的電腦來來去去，不用說
+        delete vis[id]; dropSpear(id); break;
       case 'gone': HUD.feed([nameOf(id), '斷線了']); break;
       case 'back': HUD.feed([nameOf(id), '重新連線了']); break;
     }
@@ -2036,6 +2040,7 @@
     FX.update(dt, state.ents);
     if (GD) GD.update(dt, t, state.ents);                 // 黑金的特效（V0.9.5）
     if (LV) LV.update(FX.stopped ? 0 : dt, t);            // 巨尾、踹（V0.19）
+    if (HZ) HZ.update(dt, t);                             // 偷禮物（V0.22）：光點、比分、背袋
     if (YU) YU.update(dt, t, me);                         // 聖誕魔人的特效、驚魂夜、煙囪選單（V0.21）
     if (GS) GS.update(dt);                                // 皮行者的特效（V0.17）
     if (WH) WH.update(dt);                                // 幽藍的特效（V0.11）
@@ -2154,7 +2159,7 @@
     var k;
     if (full) { for (k in vis) delete vis[k]; nameCache = {}; }
     else for (k in vis) { vis[k].has = false; vis[k].downBy = 0; vis[k].grabTarget = 0; }
-    state.corpseN = 0; lastNum = {}; FX.reset(); if (GD) GD.reset(); if (WH) WH.reset(); if (AL) AL.reset(); if (DS) DS.reset(); if (GS) GS.reset(); if (LV) LV.reset(); if (YU) YU.reset(); fakes.length = 0; if (PA.BossView) PA.BossView.reset(); camSnap = true; acc = 0; hitMark = 0; zoomHold = 0;
+    state.corpseN = 0; lastNum = {}; FX.reset(); if (GD) GD.reset(); if (WH) WH.reset(); if (AL) AL.reset(); if (DS) DS.reset(); if (GS) GS.reset(); if (LV) LV.reset(); if (YU) YU.reset(); if (HZ) HZ.reset(); fakes.length = 0; if (PA.BossView) PA.BossView.reset(); camSnap = true; acc = 0; hitMark = 0; zoomHold = 0;
     state.ents = EMPTY; state.spears.length = 0; spearOf = {};
     dimK = 0; state.dim = null;
   }

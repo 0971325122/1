@@ -46,6 +46,15 @@
         <div class="bossbar"><i id="hud-boss-lag"></i><i id="hud-boss-bar"></i><span id="hud-boss-ticks"></span><em id="hud-boss-num"></em></div>
       </div>
 
+      <!-- 偷禮物模式（V0.22）：兩隊的分數（圖示：聖誕帽／鹿角）、剩下的時間；public/js/heist.js -->
+      <div id="hud-heist" class="panel hidden">
+        <div class="team t0" id="hud-heist-0"><canvas id="hud-heist-i0" width="15" height="13"></canvas><span id="hud-heist-n0">紅隊</span><b id="hud-heist-s0">0</b></div>
+        <div class="mid"><b id="hud-heist-time">5:00</b><span id="hud-heist-note"></span></div>
+        <div class="team t1" id="hud-heist-1"><b id="hud-heist-s1">0</b><span id="hud-heist-n1">冰藍隊</span><canvas id="hud-heist-i1" width="15" height="13"></canvas></div>
+      </div>
+      <!-- 背著的禮物（和聖誕魔人自己的「禮物」是兩回事，那個在 hud-gifts） -->
+      <div id="hud-bag" class="panel hidden"><span class="lbl">背袋</span><canvas id="hud-bag-pips" width="69" height="21"></canvas><span id="hud-bag-note"></span></div>
+
       <div id="hud-feed"></div>
       <!-- V0.12：被動 craving 升階的大提示（HUD.stageUp）：層名・第幾階段、這一階的效果、獲得的狀態。要放在 hud-toast 前面：它出現的時候一般的提示往下讓（style.css 的 #hud-stageup.show ~ #hud-toast） -->
       <div id="hud-stageup"><div class="ttl" id="hud-stageup-title"></div><div class="fx" id="hud-stageup-note"></div><div class="got" id="hud-stageup-got"></div></div>
@@ -186,13 +195,14 @@
 
       <div id="hud-big-board" class="panel hidden">
         <div class="board-title">戰場排行（按住 Tab）</div>
-        <table><thead><tr><th>#</th><th>玩家</th><th>擊殺</th><th>死亡</th><th class="dmg">傷害</th></tr></thead><tbody id="hud-big-list"></tbody></table>
+        <table><thead><tr><th>#</th><th>玩家</th><th>擊殺</th><th>死亡</th><th class="dmg">傷害</th><th class="gift">送進</th></tr></thead><tbody id="hud-big-list"></tbody></table>
       </div>
 
       <div id="hud-end" class="panel hidden">
         <div id="hud-end-title"></div>
         <div id="hud-end-sub"></div>
-        <table><thead><tr><th>#</th><th>玩家</th><th>擊殺</th><th>死亡</th><th class="dmg">傷害</th></tr></thead><tbody id="hud-end-list"></tbody></table>
+        <div id="hud-end-top" class="hidden"></div>
+        <table><thead><tr><th>#</th><th>玩家</th><th>擊殺</th><th>死亡</th><th class="dmg">傷害</th><th class="gift">送進</th></tr></thead><tbody id="hud-end-list"></tbody></table>
         <div id="hud-end-next"></div>
       </div>
     </div>
@@ -301,6 +311,7 @@
   <script src="/shared/weapons.js"></script>
   <script src="/shared/map.js"></script>
   <script src="/shared/pass.js"></script>
+  <script src="/shared/yuletown.js"></script>
   <script src="/shared/maps.js"></script>
   <script src="/shared/modes.js"></script>
   <script src="/shared/progress.js"></script>
@@ -337,6 +348,9 @@
   <script src="js/leviathan.js"></script>
   <script src="js/yuleart.js"></script>
   <script src="js/yulenight.js"></script>
+  <script src="js/yuletown.js"></script>
+  <script src="js/heistart.js"></script>
+  <script src="js/heist.js"></script>
   <script src="js/bossview.js"></script>
   <script src="js/frontier.js"></script>
   <script src="js/tableau.js"></script>

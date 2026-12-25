@@ -471,6 +471,7 @@ function install(Room, T) {
   P.brandVault = function (p, s, x1, y1, dur, slam, now) {
     s.ph = 'vault'; s.slam = slam;
     if (Math.hypot(x1 - p.x, y1 - p.y) > 1) { s.ang = Math.atan2(y1 - p.y, x1 - p.x); p.aim = s.ang; }
+    if (this.heist) this.heist.spill(p, 1);              // V0.22
     p.air = { x0: p.x, y0: p.y, x1, y1, t0: now, dur, vault: true };
     p.kvx = 0; p.kvy = 0; p.swing = null; p.blocking = false; p.moving = true; p.sprinting = false;
     this.telegraph(p, TG.CIRCLE, x1, y1, slam.radius, 0, 0, dur);

@@ -10,7 +10,7 @@
   var el = {}, last = {}, toastTimer = null, bannerTimer = null, toastQ = [], comboTimer = null, hurtAlpha = 0, armorHitT = 0, infoT = 0, handlers = {};
   var JOIN_TEXT = PA.SOLO ? '開始對戰' : '快速加入', JOINING_TEXT = '加入中…', joinText = JOIN_TEXT;
   var SKILL_KEYS = ['Q', 'E', 'C'];      // 角色的主動技能（V0.7 起；數量看角色）
-  var REASON = { time: '時間到', score: '達到目標擊殺數', sequence: '完成全部武器輪替', wiped: '全員倒下', slain: '打倒 Boss' };
+  var REASON = { time: '時間到', score: '達到目標擊殺數', sequence: '完成全部武器輪替', wiped: '全員倒下', slain: '打倒 Boss', overtime: '延長賽' };
 
   function set(id, v) { if (last[id] !== v) { last[id] = v; el[id].textContent = v; } }
   function width(id, frac) { var v = Math.round(Math.max(0, Math.min(1, frac)) * 1000) / 10; if (last[id + 'w'] !== v) { last[id + 'w'] = v; el[id].style.width = v + '%'; } }
@@ -212,7 +212,7 @@
         'hud-mode', 'hud-timer', 'hud-goal', 'hud-combo', 'hud-net', 'hud-hp', 'hud-hp-num', 'hud-hp-bar', 'hud-ar-num', 'hud-ar-bar', 'hud-st-bar',
         'hud-skill-bar', 'hud-throw', 'hud-throw-icon', 'hud-throw-num', 'hud-throw-name',
         'hud-weapon-name', 'hud-mag', 'hud-res', 'hud-reload-bar', 'hud-slots', 'hud-death', 'hud-death-by', 'hud-death-count',
-        'hud-big-board', 'hud-big-list', 'hud-end', 'hud-end-title', 'hud-end-sub', 'hud-end-list', 'hud-end-next',
+        'hud-big-board', 'hud-big-list', 'hud-end', 'hud-end-title', 'hud-end-sub', 'hud-end-top', 'hud-end-list', 'hud-end-next',
         'name', 'join', 'join-form', 'conn', 'conn-text', 'menu-msg', 'open-settings', 'close-settings',
         'leave', 'hurt', 'flash', 'stain-val', 'hud-ammo',
         'hud-fly', 'hud-fly-icon', 'hud-fly-cd', 'hud-fly-num', 'hud-fly-name',
@@ -977,7 +977,8 @@
     board: function (roster, myId, dmg) {
       function dm(p) { return dmg ? dmg[p.id] || 0 : 0; }
       var arr = Object.keys(roster || {}).map(function (k) { return roster[k]; }).filter(function (p) { return !p.npc && !p.alias; });   // 喪屍（V0.9）不上排行榜
-      arr.sort(function (a, b) { return dm(b) - dm(a) || b.kills - a.kills || a.deaths - b.deaths || a.id - b.id; });
+      var hz = PA.Heist && PA.Heist.on ? PA.Heist : null;                   // 偷禮物模式（V0.22）：照送進的分數排，色塊和記號是隊伍的
+      arr.sort(function (a, b) { return (hz ? b.ht - a.ht : 0) || dm(b) - dm(a) || b.kills - a.kills || a.deaths - b.deaths || a.id - b.id; });
       var list = el['hud-board-list']; list.textContent = '';
       var shown = arr.slice(0, 8), myRank = -1, i, online = 0;
       for (i = 0; i < arr.length; i++) { if (arr[i].id === myId) myRank = i; if (!arr[i].gone) online++; }
@@ -985,16 +986,16 @@
       shown.forEach(function (p) {
         var li = document.createElement('li'); li.className = (p.id === myId ? 'me' : '') + (p.gone ? ' gone' : '');
         var rk = document.createElement('span'); rk.className = 'rk'; rk.textContent = String(arr.indexOf(p) + 1);
-        var sw = document.createElement('span'); sw.className = 'sw'; sw.style.background = PA.PLAYER_COLORS[(p.id - 1) % 16][0];
-        var nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = p.name + (p.gone ? '（斷線）' : '');
-        var kd = document.createElement('span'); kd.className = 'kd'; kd.textContent = String(dmg ? dm(p) : p.kills);
+        var sw = document.createElement('span'); sw.className = 'sw'; sw.style.background = hz ? hz.color(p.team ? 1 : 0) : PA.PLAYER_COLORS[(p.id - 1) % 16][0];
+        var nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = (hz ? hz.sign(p.team ? 1 : 0) + ' ' : '') + p.name + (p.gone ? '（斷線）' : '');
+        var kd = document.createElement('span'); kd.className = 'kd'; kd.textContent = String(hz ? p.ht : dmg ? dm(p) : p.kills);
         li.appendChild(rk); li.appendChild(sw); li.appendChild(nm); li.appendChild(kd); list.appendChild(li);
       });
       el['hud-count'].textContent = online + ' 人';
       var tb = el['hud-big-list']; tb.textContent = '';
       arr.forEach(function (p, idx) {
         var tr = document.createElement('tr'); tr.className = (p.id === myId ? 'me' : '') + (p.gone ? ' gone' : '');
-        td(tr, String(idx + 1)); td(tr, p.name + (p.gone ? '（斷線）' : '')); td(tr, String(p.kills)); td(tr, String(p.deaths)); td(tr, String(dm(p)), 'dmg');
+        td(tr, String(idx + 1)); td(tr, (hz ? hz.sign(p.team ? 1 : 0) + ' ' : '') + p.name + (p.gone ? '（斷線）' : '')); td(tr, String(p.kills)); td(tr, String(p.deaths)); td(tr, String(dm(p)), 'dmg'); if (hz) td(tr, String(p.ht || 0), 'gift'); if (hz) tr.children[1].style.color = hz.color(p.team ? 1 : 0);
         tb.appendChild(tr);
       });
     },
@@ -1015,11 +1016,14 @@
       cls(el['hud-end-title'], 'win', bo ? !!bo[1] : (!coop && !!d.winner && d.winner === d.myId));
       el['hud-end-sub'].textContent = (mode ? mode.name + ' · ' : '') + (REASON[d.reason] || '回合結束') + (coop && zw ? ' · 存活 ' + clock(zw[1]) : '')
         + (bo ? ' · 打了 ' + clock(bo[4]) + (bo[1] ? '' : ' · ' + bc.name + '第 ' + bo[2] + ' 階段，剩 ' + bo[3] + '%') : '');
+      var hz = d.hs && PA.Heist ? PA.Heist : null, hr = null;               // 偷禮物模式（V0.22）：兩隊的分數、送最多的人
+      if (hz) { var hn = {}; for (i = 0; i < table.length; i++) hn[table[i][0]] = String(table[i][1]); hr = hz.result(d.hs, hn); el['hud-end-title'].textContent = hr.title; cls(el['hud-end-title'], 'win', hr.win); el['hud-end-sub'].textContent = hr.score + ' · ' + (REASON[d.reason] || ''); el['hud-end-top'].textContent = hr.top ? '送最多：' + hr.top.name + '　' + hr.top.pts + ' 分（' + hr.top.n + ' 個）' : '這一局沒有人送進禮物'; }
+      cls(el['hud-end-top'], 'hidden', !hz);
       var tb = el['hud-end-list']; tb.textContent = '';
       for (i = 0; i < table.length; i++) {
         var r = table[i], tr = document.createElement('tr');
-        tr.className = (r[0] === d.myId ? 'me' : '') + (r[0] === d.winner ? ' winner' : '');
-        td(tr, String(i + 1)); td(tr, String(r[1]) + (bo && i === 0 && r[4] > 0 && table.length > 1 ? '　★ 傷害最高' : '')); td(tr, String(r[2])); td(tr, String(r[3])); td(tr, String(r[4] || 0), 'dmg');
+        tr.className = (r[0] === d.myId ? 'me' : '') + (r[0] === d.winner || (hz && r[4] === d.hs[0]) ? ' winner' : '');
+        td(tr, String(i + 1)); td(tr, (hz ? hz.sign(r[4]) + ' ' : '') + String(r[1]) + (bo && i === 0 && r[4] > 0 && table.length > 1 ? '　★ 傷害最高' : '')); td(tr, String(r[2])); td(tr, String(r[3])); td(tr, String(r[4] || 0), 'dmg'); if (hz) td(tr, String(r[5] || 0), 'gift'); if (hz) tr.children[1].style.color = hz.color(r[4]);
         tb.appendChild(tr);
       }
       last['hud-end-next'] = null;
