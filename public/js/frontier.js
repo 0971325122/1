@@ -764,6 +764,7 @@
     veil(g, cam, vw, vh);
   }
   // 看得到的範圍：階段越後面越小（天亮的時候淡一點）。一圈漸層畫一次存起來，外面用四個長方形補滿
+  var wicks = [];
   var REACH = [0, 0, 250, 205, 165, 135, 0], veils = {}, eyeAt = null;
   function veil(g, cam, vw, vh) {
     var r = REACH[stage] || 0; if (!r || !eyeAt || !light) return;
@@ -793,6 +794,9 @@
     // 屋裡：看得到裡面的那幾間換成屋內的底色，再加屋內的燈
     for (i = 0; i < q.roofs.length; i++) { r = q.roofs[i]; if (r.a > 0.98) continue; z = r.lit; G.globalAlpha = 1 - r.a; G.fillStyle = css(light.inn); G.fillRect(z.x - cam.x, z.y - cam.y, z.w, z.h); }
     for (i = 0; i < q.lamps.length; i++) { o = q.lamps[i]; if (o.roof && o.roof.a < 0.98 && !dead(i, o) && view(cam, vw, vh, o.x, o.y, o.r)) lampAt(o, o.roof); }
+    // 後來才點的蠟燭（V0.24，MARK.CANDLE）：只照亮它在的那一間
+    for (i = 0; i < wicks.length; i++) { o = wicks[i]; for (var wr = 0; wr < q.roofs.length; wr++) { r = q.roofs[wr]; if (r.a < 0.98 && o.x > r.z.x && o.x < r.z.x + r.z.w && o.y > r.z.y && o.y < r.z.y + r.z.h) lampAt({ x: o.x, y: o.y, r: 84, kind: 'candle', k: 7 + i }, r); } }
+    wicks.length = 0;
     // 從屋裡透出來的光：南邊牆上的窗、開著的門口
     if (light.lamp > 0.6) for (i = 0; i < WINDOWS.length; i++) { o = WINDOWS[i]; if (o[2] === 'store' || (stage > 4 && o[2] !== 'mess') || !view(cam, vw, vh, o[0] * T, o[1] * T, 50)) continue; G.globalAlpha = light.lamp * 0.5; G.drawImage(glow(34, TINT.hearth), 0, 26, 68, 42, o[0] * T + 4 - 34 - cam.x, o[1] * T + 9 - cam.y, 68, 42); }
     if (light.lamp > 0.6) for (i = 0; i < q.doors.length; i++) { var d = q.doors[i].d, own = null, j; if (!d.open || d.type === 'pile' || d.type === 'drift' || d.type === 'gate') continue; for (j = 0; j < q.roofs.length; j++) if (q.roofs[j].z.doors.indexOf(d.id) >= 0) own = q.roofs[j]; if (!own || !view(cam, vw, vh, d.x, d.y, 60)) continue; G.globalAlpha = light.lamp * 0.55 * own.a; G.drawImage(glow(44, TINT.hearth), d.x + d.w / 2 - 44 - cam.x, d.y + d.h / 2 - 44 - cam.y); }
@@ -842,6 +846,7 @@
     else if (kind === MARK.SCRAPE) { cv = mk(16, 9); g = ctxOf(cv); for (i = 0; i < 4; i++) { x = 1 + i * 3; for (y = 0; y < 8; y++) { B(g, C.straw[2], x + (y >> 1), y, 1, 1); B(g, C.tim[0], x + (y >> 1) + 1, y, 1, 1); } } }      // 木頭被刮掉一層
     else if (kind === MARK.BLOOD) { cv = mk(40, 30); g = ctxOf(cv); r = rng(66); for (y = 0; y < 30; y++) for (x = 0; x < 40; x++) { var q = Math.hypot((x - 20) / 19, (y - 15) / 14), l = 0.62 + (vn(x / 5, y / 4) - 0.5) * 0.7; if (q < l) B(g, q < l - 0.2 ? C.blood[0] : C.blood[1], x, y, 1, 1); } for (i = 0; i < 14; i++) B(g, C.blood[1], r() * 38, r() * 28, 1 + (i & 1), 1); }
     else if (kind === MARK.TABLE) { cv = mk(56, 20); g = ctxOf(cv); shadow(g, 1, 3, 52, 14, 3); box(g, 0, 2, 52, 13, [C.tim[1], C.tim[2], C.tim[3]]); for (i = 1; i < 4; i++) B(g, C.tim[1], i * 13, 3, 1, 10); B(g, C.tim[0], 1, 13, 50, 1); }
+    else if (kind === MARK.CANDLE) { cv = mk(18, 16); g = ctxOf(cv); shadow(g, 2, 4, 13, 9, 2); box(g, 1, 3, 13, 9, [C.tim[1], C.tim[2], C.tim[3]]); disc(g, C.out, 8, 8, 3.4, 2.6); disc(g, C.gold[0], 8, 8, 2.4, 1.7); B(g, C.cloth[3], 7, 4, 2, 4); }      // V0.24 小凳子上的一支蠟燭
     else if (kind === MARK.STOOL) { cv = mk(18, 14); g = ctxOf(cv); shadow(g, 1, 2, 13, 9, 2); box(g, 0, 1, 13, 9, [C.tim[1], C.tim[2], C.tim[3]]); B(g, C.tim[2], 13, 2, 4, 2); B(g, C.tim[2], 13, 7, 4, 2); }
     else if (kind === MARK.PLANKS) { cv = mk(12, 52); g = ctxOf(cv); planks(g, 1, 0, 9, 52, true); for (i = 0; i < 3; i++) { B(g, C.iron[3], 3, 4 + i * 21, 1, 1); B(g, C.iron[3], 7, 4 + i * 21, 1, 1); } }
     else if (kind === MARK.GLASS) { cv = mk(14, 16); g = ctxOf(cv); glass(g, 1, 1); }
@@ -888,6 +893,9 @@
       if (kind === MARK.TUB) { B(g, 'rgba(24,32,54,0.3)', 4, 10, 12, 4); disc(g, C.out, 8, 7, 8, 6.4); disc(g, C.iron[3], 8, 7, 7, 5.4); disc(g, '#4f7186', 8, 7, 5.6, 4); disc(g, '#7ea2b4', 7, 6, 3.6, 2.2); B(g, '#d4e6ee', 5, 5, 3, 1); }
       else { shadow(g, 1, 2, 14, 9, 2); box(g, 0, 1, 15, 10, [C.tim[1], C.tim[2], C.tim[3]]); B(g, C.cloth[2], 1, 3, 5, 6); B(g, C.iron[3], 7, 3, 5, 1); B(g, C.tim[0], 12, 3, 2, 1); B(g, C.iron[3], 7, 6, 4, 1); B(g, C.tim[3], 8, 8, 5, 2); }
     }
+    else if (kind === MARK.SNOW) {                          // 一盆雪
+      cv = mk(18, 15); g = ctxOf(cv); B(g, 'rgba(24,32,54,0.3)', 4, 10, 12, 4); disc(g, C.out, 8, 7, 8, 6.4); disc(g, C.iron[3], 8, 7, 7, 5.4); disc(g, C.snow[2], 8, 7, 6, 4.4); disc(g, C.snow[4], 7.6, 6, 5, 3.4); disc(g, C.snow[5], 7, 5, 3, 1.8); B(g, C.snow[1], 9, 9, 3, 1);
+    }
     else if (kind === MARK.PUDDLE) { cv = mk(30, 20); g = ctxOf(cv); for (y = 0; y < 20; y++) for (x = 0; x < 30; x++) { var dd = Math.hypot((x - 13) / 14, (y - 7) / 11) + (vn(x / 4, y / 3) - 0.5) * 0.9; if (dd < 0.62) B(g, dd < 0.4 ? C.snow[5] : C.snow[3], x, y, 1, 1); } }      // 飄進來的雪
     else return null;
     return (arts[kind] = cv);
@@ -895,6 +903,7 @@
   function mark(g, kind, x, y, ang, now) {
     var cv = markArt(kind), i; if (!cv) return;
     if (ang) { g.save(); g.translate(x, y); g.rotate(ang); g.drawImage(cv, -(cv.width >> 1), -(cv.height >> 1)); g.restore(); } else g.drawImage(cv, x - (cv.width >> 1), y - (cv.height >> 1));
+    if (kind === MARK.CANDLE && set) { wicks.push({ x: x, y: y - 4 }); var wf = set.flame.candle, wn = Math.floor(now * 5) % wf.n; g.drawImage(wf.img, wn * wf.w, 0, wf.w, wf.h, x - (wf.w >> 1), y - 4 - wf.h + 1, wf.w, wf.h); }
     if (kind === MARK.TUB) for (i = 0; i < 3; i++) { var tq = Math.floor((now * 0.6 + i / 3) % 1 * 6); if (tq < 5) B(g, 'rgba(223,232,240,' + (0.5 - tq * 0.09) + ')', x - 3 + i * 3 + [0, 1, 1, 0, -1][tq], y - 4 - tq * 3, 2, 2); }      // 熱氣：一格一格往上
     if (kind === MARK.AJAR) for (i = 0; i < 5; i++) { var aq = Math.floor((now * 0.5 + i * 0.37) % 1 * 9); B(g, C.snow[5], x - 6 + (i * 5) % 13 + [0, 1, 1, 2, 3, 3, 4, 4, 5][aq], y + 3 + aq * 3, 1, 1); }      // 雪飄進來
     if (kind === MARK.STEAM || kind === MARK.BROTH) for (i = 0; i < 6; i++) { var u = (now * 0.5 + i / 6) % 1; g.globalAlpha = (1 - u) * 0.42; g.fillStyle = '#dfe8f0'; g.fillRect(Math.round(x - 6 + i * 2.4 + Math.sin(now * 2.2 + i * 1.7) * 2.4 * u), Math.round(y - 5 - u * 20), 2 + Math.round(u * 3), 2 + Math.round(u * 2)); }

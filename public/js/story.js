@@ -406,6 +406,7 @@
   function captions(c) {
     var X = DATA.SHOT, i, t = c[2]; el.shotTx.textContent = '';
     if (c[0] === X.WRITE) { var k = [4.2, 3.2, 2.4, 2.2, 1.6][c[1]] || 2, seed = hash(t + c[1]); snap2.ink = []; for (i = 0; i < t.length; i++) { var s = mk('i', 'off', el.shotTx, t.charAt(i)); s.style.left = ((84 + (i % 11) * 30 + 15) / 4.8).toFixed(2) + '%'; s.style.top = ((100 + Math.floor(i / 11) * 46 - 4) / 2.7).toFixed(2) + '%'; s.style.transform = 'translate(-50%, -50%) rotate(' + ((rnd(seed + i * 7) - 0.5) * 9 * k).toFixed(1) + 'deg) scale(' + (1 + (rnd(seed + i * 5) - 0.5) * 0.2 * k).toFixed(2) + ')'; snap2.ink.push(s); } }
+    else if (c[0] === X.SLIP && !c[1]) { snap2.ink = []; for (i = 0; i < t.length; i++) { var q2 = PA.Closeup.spot(c, i), s2 = mk('i', 'off', el.shotTx, t.charAt(i)), sd = hash(t); s2.style.left = (q2[0] / 4.8).toFixed(2) + '%'; s2.style.top = ((q2[1] - 6) / 2.7).toFixed(2) + '%'; s2.style.transform = 'translate(-50%, -50%) rotate(' + ((rnd(sd + i * 7) - 0.5) * 13).toFixed(1) + 'deg) scale(' + (0.9 + (rnd(sd + i * 5) - 0.5) * 0.24).toFixed(2) + ')'; snap2.ink.push(s2); } }      // 字條（V0.24）
     else if (c[0] === X.PAGE && typeof t === 'string') { var rows = []; (t.match(/[^。]*。/g) || [t]).forEach(function (l) { for (var q = 0; q < l.length; q += 7) rows.push(l.slice(q, q + 7)); }); rows.forEach(function (l, j) { var b2 = mk('b', 'line', el.shotTx); ink(b2, l, 0.6); b2.style.left = (264 / 4.8).toFixed(2) + '%'; b2.style.top = ((66 + j * 31) / 2.7).toFixed(2) + '%'; }); }      // 那一頁上寫的：右邊，一行七個字
     else if (c[0] === X.BOOK) for (i = 0; i < c[1].length; i++) { var b = mk('b', '', el.shotTx); ink(b, c[1][i], 0.25); b.style.left = ((98 + (i % 3) * 142) / 4.8).toFixed(2) + '%'; b.style.top = ((60 + Math.floor(i / 3) * 112 + 53) / 2.7).toFixed(2) + '%'; }
   }
@@ -420,7 +421,8 @@
   function closeup(now) {
     var C = PA.Closeup, o = C.at(snap2.cu, now - snap2.t0), sk = sy.sk ? [sy.sk[0], sy.sk[1]] : [0, 0], id = want(snap2.cu, o.f, sk), n;
     if (thread) { want(snap2.cu, C.at(snap2.cu, now - snap2.t0 + 1.02 / C.FPS).f, sk); for (var q in asked2) if (now - asked2[q] > 4) { thread = false; asked2 = {}; break; } }      // 太久沒回來：改在這裡算
-    if (frames[id] && snap2.shown !== id) { var c = el.shotPx; if (!c.g) { c.g = c.getContext('2d'); c.im = c.g.createImageData(480, 270); c.px = new Uint32Array(c.im.data.buffer); } c.px.set(frames[id]); c.g.putImageData(c.im, 0, 0); snap2.shown = id; show(el.shot, true); }
+    if (!frames[id]) { var pre = JSON.stringify(snap2.cu.slice(0, -1)), best = -1; for (n = 0; n < order2.length; n++) if (order2[n].indexOf('[' + pre + ',') === 0) { var bf = parseInt(order2[n].slice(pre.length + 2), 10); if (bf > best && bf <= o.f) { best = bf; id = order2[n]; } } if (o.f >= (snap2.f || 0) && best < (snap2.f || 0)) id = ''; }      // 裝置慢、剛好那一格還沒算好：先用同一個特寫裡最近的一格（V0.24）
+    if (frames[id] && snap2.shown !== id) { var c = el.shotPx; if (!c.g) { c.g = c.getContext('2d'); c.im = c.g.createImageData(480, 270); c.px = new Uint32Array(c.im.data.buffer); } c.px.set(frames[id]); c.g.putImageData(c.im, 0, 0); snap2.shown = id; snap2.f = o.f < (snap2.f || 0) ? 0 : parseInt(id.slice(JSON.stringify(snap2.cu.slice(0, -1)).length + 2), 10); show(el.shot, true); }
     if (snap2.ink) { n = Math.floor(C.pen(snap2.cu, o.f) * snap2.ink.length + 1e-3); for (var i = 0; i < n; i++) if (snap2.ink[i].className) snap2.ink[i].className = ''; }
   }
 

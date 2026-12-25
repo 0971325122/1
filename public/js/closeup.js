@@ -8,6 +8,7 @@
  *   PA.Closeup.pen(cu, f)           寫字的時候寫到第幾成（0～1）；字是疊在上面的手寫字（public/js/story.js）
  * cu 的格式（最後一欄都是第幾次，換了才重新開始）：
  *   [HANDS] ／ [MIRROR, 樣子（0 照著、1 縫、2 練表情、3 第一次、4 撐不住）, 哪一種表情 × 4 + 練過幾次（0～3）, 裂了幾道, 縫好幾道] ／ [WRITE, 第幾種字跡, 寫什麼]
+ *   [FEVER, 0 敷上一塊布 ／ 1 手被抓住 ／ 2 手背貼著額頭] ／ [SLIP, 0 在寫 ／ 1 塞進口袋, 寫什麼]（V0.24）
  *   [PAGE, 0 捏著頁角 ／ 1 要撕、停住, 那一頁寫什麼] ／ [BOOK, [每一格底下的字]] ／ [CUT, 第幾步, 0 看著 ／ 1 停在半空 ／ 2 動手]（第 6 步 = 只有臉：0 被問了、1 做完了）
  */
 // 在瀏覽器的背景執行緒裡跑（這個檔案同時也是 Web Worker）：先把要用的兩個檔載進來
@@ -138,7 +139,7 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') import
     K.clip(x0, y0, x1, y1); K.each(function (x, y) { var g = Math.abs(x - 240), v = 0.8 - Math.max(0, 1 - g / 16) * 0.4 + (vn(x / 24, y / 20) - 0.5) * 0.045 - (y - y0) / (y1 - y0) * 0.06; return [ID.page, v]; });
     if (lines) for (var y = y0 + 34; y < y1 - 14; y += 34) K.each(function (px, py) { return py === y ? [ID.ink, 0.5] : null; }); K.clip();
   }
-  function pen(cu, f) { var real = cu[1] > 2; return clamp((f - 5) / (real ? 34 : 28)); }
+  function pen(cu, f) { if (cu[0] === S.SLIP) return clamp((f - 5) / 38); var real = cu[1] > 2; return clamp((f - 5) / (real ? 34 : 28)); }
   DRAW[S.WRITE] = function (cu, f) {
     K.light(0.5, -0.62, 0.62, 0.24, 0.6); book(36, 14, 444, 262, true);
     var n = Math.max(1, (cu[2] || '').length), p = pen(cu, f) * n, i = Math.min(n - 1, Math.floor(p)), per = Math.min(11, n), col = i % per, row = Math.floor(i / per), u = p >= n ? 1 : p - Math.floor(p), stiff = cu[1] === 0 ? 1 : (cu[1] === 1 ? 0.5 : 0.2);
@@ -206,10 +207,55 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') import
     return 'warm';
   };
 
+  // ---------------------------------------------------------------- 躺著的人（V0.24）：從床邊往下看，枕頭、被子，一張燒紅的臉
+  function sick(f, o) {
+    K.light(0.5, -0.55, 0.62, 0.2, 0.64); K.each(function (x, y) { var a = Math.sin((x * 0.5 + y + vn(x / 80, y / 50) * 50) / 21); return [ID.linen, 0.36 + a * 0.06 + (vn(x / 7, y / 5) - 0.5) * 0.03]; });
+    K.thing(); K.blend(20); ball([240, 96, K.near()], 176, 104, 30, ID.linen, K.WOOL, 4, 0.04); K.thing(); ball([240, 104, K.near() + 10], 84, 86, 6, ID.linen, K.WOOL, 6, -0.1);      // 枕頭，中間陷下去
+    var br = o.calm ? loop([0, 0, 1, 1, 2, 2, 2, 1, 1, 0], f >> 1) : loop([0, 1, 3, 4, 3, 1], f), P = face(Object.assign({ who: 'courier', x: 240, y: 112, s: 7.2, tilt: -0.1, brow: [-0.5, 0.5], corner: [-0.5, -0.5], sweat: o.calm ? null : [[-5.4, 3.2], [4.9, 2.6]] }, o.face)), i, a;
+    if (!o.calm) for (i = -1; i < 2; i += 2) { a = P(i * 4.5, -1.6, 7); for (var n = 0; n < 5; n++) dab([a[0] - 9 + n * 4 - (n & 1), a[1] - 5 + (n % 3) * 4, FAR], 5, 2, ID.lip, 0.08); }      // 臉頰是紅的
+    if (o.cloth !== undefined) { K.thing(); K.blend(3); a = o.cloth; var z = K.near() + 6; ball([a[0], a[1], z], 52, 15, 8, ID.gauze, K.WOOL, 5, 0.06); ball([a[0] - 3, a[1] - 4, z + 3], 48, 8, 6, ID.gauze, K.WOOL, 8, 0.1); }
+    K.thing(); K.blend(10); ball([240, 282 - br, K.near() + 10], 236, 62 + br, 34, ID.cloth, K.WOOL, 12, -0.04); tube([24, 232 - br, K.near() + 14], [456, 232 - br, K.near() + 14], 11, 11, ID.linen, K.WOOL, 9, 0.04);      // 被子拉到胸口
+    return P;
+  }
+  DRAW[S.FEVER] = function (cu, f) {
+    var st = cu[1], k, bl = f % 34, pant = loop([0.2, 0.9, 1.5, 0.9, 0.3, 0.1], f);
+    if (st === 0) {                                          // 布先貼在手上，放下去、壓一壓、手收回來
+      k = key([120, 84, 50, 24, 8, 0, 0, 0, 0, 2, 16, 44, 86, 130], f); var on = f > 4;
+      sick(f, { face: { open: [0.05, 0.05], jaw: pant, teeth: 0 }, cloth: on ? [238, 62] : [238 + k * 0.9, 62 - k * 0.3] });
+      hand([318 + k, 92 - k * 0.3 + (f > 5 && f < 9 ? loop([0, 3], f) : 0)], 3.5, -164, -1, { curl: [0.2, 0.2, 0.22, 0.26, 0.34], back: 1, z: 30 }); return 'warm';
+    }
+    if (st === 1) {                                          // 他的手從被子裡伸上來，抓住
+      k = key([110, 70, 36, 12, 0, 0], f - 8); var tug = f > 14 ? loop([0, 1, 2, 1, 0, 0], f) : 0;
+      sick(f, { face: { open: f < 5 ? [0.05, 0.05] : (bl === 25 ? [0.1, 0.1] : [0.5, 0.42]), gaze: [0.55, f > 12 ? -0.15 : 0.3], jaw: pant * 0.6, teeth: 0, brow: [0.5, -0.1] }, cloth: [238, 62] });
+      hand([392 - tug, 196 + tug], 3.5, -168, -1, { curl: [0.3, 0.3, 0.36, 0.42, 0.5], back: 1, z: 20 });
+      hand([330 - k * 0.2 - tug, 258 + k + tug], 3.3, -34, 1, { curl: f > 12 ? [0.72, 0.7, 0.76, 0.8, 0.84] : [0.2, 0.24, 0.24, 0.3, 0.36], back: 1, z: 46, sleeve: WHO.courier._coat, skin: WHO.courier._skin }); return 'warm';
+    }
+    k = key([120, 80, 44, 18, 4, 0], f);                     // 手背貼上去，停著
+    sick(f, { calm: 1, face: { open: [0.03, 0.03], corner: [0, 0], brow: [0, 0] } }); hand([334 + k, 98 - k * 0.3], 3.5, -170, -1, { curl: [0.3, 0.26, 0.3, 0.34, 0.4], back: 1, z: 30 }); return 'cold';
+  };
+  // ---------------------------------------------------------------- 一張字條（V0.24）
+  function rowsOf(t) { return (t || '').match(/[^。]*。/g) || [t || '']; }
+  function spot(cu, i) { var r = rowsOf(cu[2]), j = 0; while (j < r.length - 1 && i >= r[j].length) { i -= r[j].length; j++; } return [118 + i * 25, 112 + j * 46]; }
+  DRAW[S.SLIP] = function (cu, f) {
+    if (!cu[1]) {
+      K.light(0.5, -0.62, 0.62, 0.24, 0.6); boards(0, ID.table, 0.34, 40); K.under(246, 146, 170, 92, 0.6);
+      K.each(function (x, y) { var u = x - 240 + (y - 136) * 0.05, v = y - 136 - (x - 240) * 0.05; return Math.abs(u) < 148 + vn(y / 5, 3) * 3 && Math.abs(v) < 72 + (v > 0 ? vn(x / 4, 7) * 5 : 0) ? [ID.page, 0.82 + (vn(x / 24, y / 20) - 0.5) * 0.05 - Math.abs(u) / 1500] : null; });      // 從本子上撕下來的一角
+      var n = Math.max(1, (cu[2] || '').length), p = pen(cu, f) * n, i = Math.min(n - 1, Math.floor(p)), at = spot(cu, i), u2 = p >= n ? 1 : p - Math.floor(p), aw = f < 5 ? (5 - f) * 9 : (p >= n ? Math.min(6, f - 44) * 12 : 0), x = at[0] - 8 + u2 * 18 + aw, y = at[1] + loop([-6, 5, -3, 7, 0], f) * (p >= n ? 0 : 1) + aw * 1.1;
+      hand([x + 74, y + 34], 3.5, -158, -1, { curl: [0.9, 0.66, 0.74, 0.86, 0.95], back: 1 }); K.thing(); tube([x, y, K.near() + 30], [x + 44, y - 22, K.near() + 60], 1.6, 2.6, ID.frame, K.WOOD, 3, 0.1); tube([x - 2, y + 1, K.near() + 30], [x + 5, y - 3, K.near() + 33], 0.7, 1.5, ID.iron, K.SKIN); return 'warm';
+    }
+    // 大衣的胸口：斜背的帶子、一個口袋；手拿著摺好的紙，塞進去、拍一下、收回來
+    K.light(0.45, -0.6, 0.64, 0.2, 0.62); var q = WHO.courier, br = loop([0, 0, 1, 1, 2, 2, 1, 1], f >> 1), k = key([130, 96, 62, 32, 12, 0], f), dn = key([0, 0, 6, 16, 28, 40, 50, 54], f - 5), out = key([0, 0, 24, 60, 104, 150], f - 19), pat = f > 14 && f < 19 ? loop([0, 8, 0, 0], f - 15) : 0, z;
+    K.each(function (x, y) { return [ID.out, 0.4]; }); K.thing(); K.blend(30); ball([240, 176 - br, K.near()], 300, 210 + br, 44, q._coat, K.WOOL, 5); K.thing(); z = K.near(); tube([250, -10, z - 6], [246, 280, z + 2], 5, 5, q._coat, K.WOOL, 8, -0.14); tube([60, -20, z + 6], [204, 290, z + 6], 13, 13, ID.hide, K.HIDE, 3); for (i = 0; i < 4; i++) { K.thing(); ball([250, 34 + i * 70 - br, K.near() + 2], 7, 7, 5, ID.bone, K.SKIN); }
+    K.thing(); z = K.near(); rect(286, 128 - br, 112, 4, q._coat, 0.1);                                       // 口袋口：黑的一條縫
+    if (f < 15) { K.clip(0, 0, W, 130 - br); K.thing(); var px = 342 + k, py = 92 + dn - k * 0.5; K.each(function (x, y) { var a = x - px + (y - py) * 0.12, b = y - py - (x - px) * 0.12; return Math.abs(a) < 34 && Math.abs(b) < 25 ? [ID.page, Math.abs(b + 4) < 1 ? 0.5 : 0.92 - (b > -4 ? 0.08 : 0)] : null; }); K.clip(); }
+    K.thing(); K.blend(24); for (i = 0; i < 5; i++) tube([298, 142 + i * 18 - br, K.near() + 1], [386, 142 + i * 18 - br, K.near() + 1], 13, 13, q._coat, K.WOOL, 11 + i * 0, 0.05); for (i = 0; i < 13; i++) { rect(290 + i * 8, 135 - br, 4, 1, ID.bone, 0.5); rect(290 + i * 8, 221 - br, 4, 1, ID.bone, 0.45); if (i < 11) { rect(289, 138 + i * 8 - br, 1, 4, ID.bone, 0.5); rect(394, 138 + i * 8 - br, 1, 4, ID.bone, 0.45); } } K.clip(0, 0, W, f > 7 && f < 15 ? 132 - br : H);
+    hand([412 + k + out, 62 + dn * 0.9 - k * 0.5 + pat + (f > 13 ? 34 : 0) - out * 0.4], 3.5, 156, -1, { curl: f < 15 ? [0.7, 0.42, 0.46, 0.6, 0.72] : [0.2, 0.2, 0.2, 0.24, 0.3], back: 1, z: 40 }); K.clip(); return 'cold';
+  };
+
   // 每一種做到第幾格就停住（之後重複哪幾格）：[長度, 從第幾格開始重複]
-  function span(cu) { var k = cu[0]; if (k === S.HANDS) return [40, 32]; if (k === S.MIRROR) return cu[1] === 1 ? [66, 65] : (cu[1] === 0 ? [34, 0] : (cu[1] === 2 ? [68, 34] : [40, 39])); if (k === S.WRITE) return [44, 43]; if (k === S.PAGE) return cu[1] ? [36, 35] : [6, 5]; if (k === S.BOOK) return [1, 0]; return cu[2] === 0 ? [30, 0] : (cu[1] === 6 ? [40, 39] : [30, 29]); }
+  function span(cu) { var k = cu[0]; if (k === S.HANDS) return [40, 32]; if (k === S.MIRROR) return cu[1] === 1 ? [66, 65] : (cu[1] === 0 ? [34, 0] : (cu[1] === 2 ? [68, 34] : [40, 39])); if (k === S.WRITE) return [44, 43]; if (k === S.FEVER) return cu[1] === 1 ? [44, 24] : [44, 14]; if (k === S.SLIP) return cu[1] ? [28, 27] : [54, 53]; if (k === S.PAGE) return cu[1] ? [36, 35] : [6, 5]; if (k === S.BOOK) return [1, 0]; return cu[2] === 0 ? [30, 0] : (cu[1] === 6 ? [40, 39] : [30, 29]); }
   function at(cu, t) { var f = Math.max(0, Math.floor(t * K.FPS + 1e-4)), q = span(cu); if (f >= q[0]) f = q[1] + (f - q[1]) % (q[0] - q[1]); return { f: f, id: cu.slice(0, -1).join() + '/' + f }; }
   function draw(cu, f, sk, out) { K.open(); K.frame(f); var fn = DRAW[cu[0]], mood = fn ? fn(cu, f, sk) : 'warm'; K.close(mood, f < 2 && cu[0] !== S.CUT && cu[0] !== S.BOOK ? 0.5 + f * 0.25 : 1, out); }
-  return { W: W, H: H, FPS: K.FPS, at: at, draw: draw, pen: pen, span: span };
+  return { W: W, H: H, FPS: K.FPS, at: at, draw: draw, pen: pen, spot: spot, span: span };
 });
 if (typeof importScripts === 'function' && typeof window === 'undefined') self.onmessage = function (m) { var q = m.data, px = new Uint32Array(480 * 270); self.PA.Closeup.draw(q.cu, q.f, q.sk, px); self.postMessage({ id: q.id, px: px }, [px.buffer]); };

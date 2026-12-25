@@ -20,6 +20,10 @@ module.exports = {
   late0: { who: "cook", text: "切下來的，你放哪了？" },
   late1: { who: "medic", text: "埋了。" },
   late2: { who: "cook", text: "喔。" },
+  slip: "燒退了就走，別回來。廚房的湯不要喝。",
+  sent0: { who: "commander", text: "他好了？" },
+  sent1: { who: "medic", text: "沒有。說胡話，送走吧。" },
   last: "有人穿著我們的衣服進來過。看見了別出聲，先動手。",
-  lastBack: "總得有一個人撐得住"
+  lastBack: "總得有一個人撐得住",
+  gone: "信使。高燒，說胡話。已送走。"
 };

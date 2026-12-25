@@ -1,6 +1,6 @@
 'use strict';
 /*
- * PIXEL ARENA - 劇本模式的第二部（V0.23）的測試
+ * PIXEL ARENA - 劇本模式的第二部（V0.23 起）的測試
  *
  * 做法和 test/v13-story.js 一樣：在這個行程裡開房間，用會照著任務走的假玩家（test/story-player.js）從頭玩到這一版的最後。
  * 需求原文和對照的資料只留在本機的 docs/private/，這個檔案不寫演了什麼；這台電腦沒有那些資料的話，要拿來比對的幾項會略過。
@@ -47,6 +47,7 @@ function brain(v, o) {
         for (const k of Object.keys(PLAY.Q)) { const a = PLAY.Q[k].opts.map(t => t.replace(/。$/, '')); if (!a.every(t => l.includes(t))) continue; const know = known(s).includes(PLAY.Q[k].habit); w = l.indexOf(a[o.wrong || !know ? 1 : 0]); if (v.lastQ !== s.op[0]) { v.lastQ = s.op[0]; v.asks.push({ id: k, know, sc: s.sc, first: l[0], right: a[0] }); } }
         for (const q of PLAY.STEPS) if (l.includes(q[1]) && l.includes(q[2]) && l.includes(q[3])) w = o.wrong && v.lastStep !== q[1] + s.op[0] && !v['tried' + q[1]] ? (v['tried' + q[1]] = 1, l.indexOf(q[2])) : l.indexOf(q[1]);
       }
+      if (l.some(t => /口$/.test(t))) w = Math.max(0, l.findIndex(t => (o.wrong ? !/小/.test(t) : /小/.test(t))));
       if (o.want && l.includes(o.want)) w = l.indexOf(o.want);
       v.want = w;
     }
@@ -80,7 +81,7 @@ const fails = g => g.st.cos.filter(h => h.failed).length;
   await testIf(srcFile, '保密：還沒做的部分、只給製作端看的段落，沒有出現在任何公開的檔案和打包檔', () => {
     const sec = {}; let cur = null;
     for (const l of fs.readFileSync(srcFile, 'utf8').replace(/\r\n/g, '\n').split('\n')) { const m = /^【([^】]+)】/.exec(l); if (m) { cur = m[1]; sec[cur] = l.slice(m[0].length) + '\n'; } else if (cur) sec[cur] += l + '\n'; }
-    const done = k => /^[一二三]、/.test(k), old = TEXT.FILES.map(f => J(require(f.out))).join('\n');      // 第一部已經公開的句子不算
+    const done = k => /^[一二三四]、/.test(k), old = TEXT.FILES.map(f => J(require(f.out))).join('\n');      // 第一部已經公開的句子不算
     const last = fs.readFileSync(srcFile, 'utf8').trim().split('\n').slice(-2).join('\n');              // 最後是交代怎麼交件的，不是劇情
     const fine = old + last + '\n' + Object.keys(sec).filter(done).map(k => sec[k]).join('\n'), bits = new Set();
     for (const k of Object.keys(sec)) if (!done(k)) for (const s of sec[k].split(/[\s，。：；、｜「」『』（）()[\]…？！,.:=＝~～—\-／/→]+/)) if (s.length >= 6 && fine.indexOf(s) < 0) bits.add(s);
@@ -101,8 +102,8 @@ const fails = g => g.st.cos.filter(h => h.failed).length;
     cost = finale(one); assert(one.a.scenes.join() === DEF.scenes.join(), one.a.scenes.join()); assert(one.a.sy.nd[0] === 'done' && one.a.sy.nd[1] && one.a.sy.nd[2] && one.a.sy.nd[3] === 1, J(one.a.sy.nd));
     wait(one, 20); assert(ended(one.a) && !fails(one), '收尾之後'); return Math.round(cost) + ' 秒（遊戲時間，中間都不停）';
   });
-  await testIf(srcFile, '原文裡這三段的對白全部演到了，說話的人和順序也一樣', () => {
-    const said = one.a.lines.map(l => l[4]), order = ['door0', 'door1', 'step0', 'ugly0', 'ugly1', 'bowl0', 'bowl1', 'cut0', 'cut1', 'cut2', 'cut3', 'late0', 'late1', 'late2']; let at = -1;
+  await testIf(srcFile, '原文裡做完的這幾段對白全部演到了，說話的人和順序也一樣', () => {
+    const said = one.a.lines.map(l => l[4]), order = ['door0', 'door1', 'step0', 'ugly0', 'ugly1', 'bowl0', 'bowl1', 'cut0', 'cut1', 'cut2', 'cut3', 'late0', 'late1', 'late2', 'sent0', 'sent1']; let at = -1;
     for (const k of order) { const i = said.indexOf(TX[k].text, at + 1); assert(i > at, k + ' 沒有照順序說'); assert(one.a.lines[i][1] === DEF.cast[TX[k].who].name, k + ' 說話的人'); at = i; } return order.length + ' 句';
   });
   await test('晚上聽到的都記成一條一條、不重複；聽過的題目照著答都對，不會被扣', () => {
@@ -112,10 +113,10 @@ const fails = g => g.st.cos.filter(h => h.failed).length;
   });
   await test('文件的那幾頁：每一頁都是到了那一天才出現，早的時候翻不到晚的', () => {
     const c = k => PLAY.doc ? PLAY.doc(k) : DEF.doc(k), t = k => c(k)[3].map(p => p[1]);
-    const a = t('chart'), b = t('chart:1'), d = t('chart:2'); assert(a.length + 1 === b.length && b.length + 1 === d.length, [a.length, b.length, d.length].join()); assert(a.every(x => b.includes(x)) && b.every(x => d.includes(x)), '前面的頁不見了');
+    const a = t('chart'), b = t('chart:1'), d = t('chart:2'), z = t('chart:3'); assert(a.length + 1 === b.length && b.length + 1 === d.length && d.length + 1 === z.length, [a.length, b.length, d.length, z.length].join()); assert(!d.includes(TX.gone) && z.indexOf(TX.gone) === z.indexOf(TX.chart) - 1 && d.every(x => z.includes(x)), z[z.length - 1]); assert(!one.a.sy.dl.some(x => x[0] === 'chart:2') && one.a.sy.dl.some(x => x[0] === 'chart:3'), J(one.a.sy.dl)); assert(a.every(x => b.includes(x)) && b.every(x => d.includes(x)), '前面的頁不見了');
     const add = b.find(x => !a.includes(x)), add2 = d.find(x => !b.includes(x)); assert(add === TX.chart, add);
     const g = play(1, 'clinic'); until(g, () => g.a.sy.sc === 'rounds' && !!g.a.sy.dl, 500, '隔天'); assert(!J(g.a.sy.dl).includes('chart:'), '太早寫'); until(g, () => g.a.sy.sc === 'book', 500, '再下一場'); assert(J(g.a.sy.dl).includes('chart:1') && !J(g.a.sy.dl).includes('chart:2'), J(g.a.sy.dl));
-    assert(add2 && add2 !== add, ''); return '4 → 5 → 6 頁';
+    assert(add2 && add2 !== add, ''); return '4 → 5 → 6 → 7 頁';
   });
   await test('全部答錯：對方說完會補記那一件；錯太多就回到當天早上，記下來的留著；重來有上限，照樣走得到最後', () => {
     const g = play(1, 'clinic', { wrong: true }); let back = 0, max = 0, prev = null, kept = true, had = [];
@@ -135,6 +136,10 @@ const fails = g => g.st.cos.filter(h => h.failed).length;
     const g = play(1, 'book', { wrong: true }); until(g, () => g.a.sy.sc === 'door', 400, '六步'); const cut = g.a.saw.cu.filter(c => c[0] === X.CUT); assert([0, 1, 2, 3, 4, 5].every(i => cut.some(c => c[1] === i && c[2] === 2)), J(cut)); assert(cut.some(c => c[2] === 1), '選錯的樣子'); assert(g.a.saw.cu.some(c => c[0] === X.BOOK && c[1].length === 6), '書'); return '';
   });
   await test('從大廳接著玩：每一場都能直接開始，演到最後', () => { for (const at of DEF.scenes) { const g = play(1, at); finale(g); assert(!fails(g) && g.a.scenes[0] === at, at); } return DEF.scenes.length + ' 場'; });
+  await test('最後兩場：站著不動、選錯都不會卡住；選錯的那個下一次就不在選項裡，之後照樣走到最後', () => {
+    const g = play(1, 'fever', { wrong: true }), seen = []; let last = 0; until(g, () => ended(g.a), 900, '選錯', () => { const op = g.a.sy.op; if (op && op[0] !== last && op[2].some(q => /口$/.test(q[0]))) { last = op[0]; seen.push(op[2].length); } }); assert(seen.join() === '3,2,1' && !fails(g), seen.join());
+    for (const at of ['fever', 'slip']) for (const want of ['我是軍醫', '……']) { const k = play(1, at, { want }); finale(k); assert(!fails(k), at); } return seen.join(' → ') + ' 個選項';
+  });
   await test('走路的聲音和動作：第一場前後不一樣，之後照場次慢慢變', () => {
     const g = play(1, 'dawn'); until(g, () => !!g.a.sy.qt, 20, '沒有聲音'); assert(J(g.a.sy.qt).includes(String(g.a.p.id)), J(g.a.sy.qt)); const s0 = g.a.sy.sf[1]; until(g, () => !g.a.sy.qt, 400, '有聲音了'); assert(g.a.sy.sc === 'dawn', '那一場裡就該有聲音'); assert(g.a.sy.sf[1] < s0, J(g.a.sy.sf));
     const b = play(1, 'book'); wait(b, 4); assert(!b.a.sy.sf && !b.a.sy.qt, J([b.a.sy.sf, b.a.sy.qt])); return '';
@@ -182,7 +187,7 @@ const fails = g => g.st.cos.filter(h => h.failed).length;
     const g = play(2, 'clinic'); wait(g, 6); g.room.removePlayer(g.a.sock.id); g.v.shift(); wait(g, 0.2); assert(g.b.sy.nd && g.b.sy.nd[0] === 'left', J(g.b.sy.nd)); return n + ' 種';
   });
   await test('斷線：演出停住，接回來整份重送（包括特寫、選項），從同一刻繼續；兩邊都試過', () => {
-    for (const [at, who, sec] of [['eaves', 'a', 12], ['clinic', 'a', 12], ['clinic', 'b', 16], ['book', 'a', 9], ['door', 'b', 9]]) {
+    for (const [at, who, sec] of [['eaves', 'a', 12], ['clinic', 'a', 12], ['clinic', 'b', 16], ['book', 'a', 9], ['door', 'b', 9], ['fever', 'a', 22], ['fever', 'b', 12], ['slip', 'a', 12], ['slip', 'b', 24]]) {
       const g = play(2, at); wait(g, sec); const v = g[who], old = v.sy, c0 = g.st.clock; g.room.detachPlayer(v.sock.id); wait(g, 3); assert(Math.abs(g.st.clock - c0) < 0.1, at + ' 沒有停住'); v.sy = null; const s = { id: 'again-' + at, emit: v.sock.emit }; v.sock = s;
       assert(g.room.resumePlayer('rk-' + v.name, s) === v.p, at + ' 接不回來'); v.seq = 0; g.room.step(); g.room.broadcast(); for (const k of ['sc', 'sk', 'cu', 'op', 'pn', 'tk', 'dl', 'mk']) assert(J(v.sy[k]) === J(old[k]), at + ' ' + who + ' 的 ' + k + '：' + J(old[k]) + ' → ' + J(v.sy[k])); finale(g); assert(!fails(g), at);
     }
@@ -193,13 +198,16 @@ const fails = g => g.st.cos.filter(h => h.failed).length;
   await test('特寫：每一種、每一格都算得出來，同一格每次一樣，動作是不同的影格；狀態不同樣子就不同', () => {
     const C = require('../public/js/closeup.js'), px = (cu, f, sk) => { const o = new Uint32Array(C.W * C.H); C.draw(cu, f, sk || [0, 0], o); return Buffer.from(o.buffer).toString('base64'); };
     // 等著的時候只有呼吸的兩格；在做事的（span 第二個數字不是 0）才要求影格夠多
-    const all = [[X.HANDS, 1], [X.MIRROR, 0, 0, 1, 0, 1], [X.MIRROR, 1, 0, 1, 0, 1], [X.MIRROR, 2, 0, 1, 0, 1], [X.MIRROR, 2, 7, 1, 0, 1], [X.MIRROR, 3, 0, 1, 0, 1], [X.MIRROR, 4, 0, 4, 0, 1], [X.WRITE, 1, '字', 1], [X.PAGE, 0, '字', 1], [X.PAGE, 1, '字', 1], [X.BOOK, PLAY.STEPS.map(q => q[0]), 1]]; for (let i = 0; i < 6; i++) all.push([X.CUT, i, 0, 1], [X.CUT, i, 1, 1], [X.CUT, i, 2, 1]); all.push([X.CUT, 6, 0, 1], [X.CUT, 6, 1, 1]);
+    const all = [[X.HANDS, 1], [X.MIRROR, 0, 0, 1, 0, 1], [X.MIRROR, 1, 0, 1, 0, 1], [X.MIRROR, 2, 0, 1, 0, 1], [X.MIRROR, 2, 7, 1, 0, 1], [X.MIRROR, 3, 0, 1, 0, 1], [X.MIRROR, 4, 0, 4, 0, 1], [X.WRITE, 1, '字', 1], [X.PAGE, 0, '字', 1], [X.PAGE, 1, '字', 1], [X.BOOK, PLAY.STEPS.map(q => q[0]), 1]]; for (let i = 0; i < 6; i++) all.push([X.CUT, i, 0, 1], [X.CUT, i, 1, 1], [X.CUT, i, 2, 1]); all.push([X.CUT, 6, 0, 1], [X.CUT, 6, 1, 1], [X.FEVER, 0, 1], [X.FEVER, 1, 1], [X.FEVER, 2, 1], [X.SLIP, 0, '一二三。四五。', 1], [X.SLIP, 1, '', 1]);
     let n = 0; for (const cu of all) { const q = C.span(cu)[0], seen = new Set(); for (let f = 0; f < q; f += Math.max(1, Math.floor(q / 8))) { const a = px(cu, f, [cu[3] || 0, 0]); seen.add(a); n++; } if (C.span(cu)[1]) assert(seen.size >= 3, J(cu) + ' 只有 ' + seen.size + ' 種影格'); }
     assert(px(all[1], 3) === px(all[1], 3), '同一格不一樣'); const l = [0, 1, 2, 3].map(k => px([X.MIRROR, 0, 0, k, 0, 1], 2, [k, 0])); assert(new Set(l).size === 4, '裂痕'); return n + ' 格';
   });
-  await test('角色圖：新的五種動作每個方向都是逐格的，兩種走路不一樣', () => {
+  await test('角色圖：新的動作每個方向都是逐格的，兩種走路不一樣', () => {
     const G = require('../public/js/garrison.js'), look = CH.get('st_medic').look, s = (f, d) => Buffer.from(G.frame(look, f, d, false).data).toString('base64'); let n = 0;      // 走路的四格裡，兩隻腳交會的那兩格本來就是同一格
     for (const k of ['prone', 'listen', 'sew', 'pull', 'stiffwalk']) for (let d = 0; d < 8; d++) { const a = G.ANIM[k], seen = new Set(); for (let i = 0; i < a.n; i++) { seen.add(s(a.at + i, d)); n++; } assert(seen.size >= (k === 'stiffwalk' ? 3 : a.n), k + ' 方向 ' + d + ' 只有 ' + seen.size + '／' + a.n + ' 種'); }
+    const c2 = CH.get('st_courier').look, s2 = (f, d, it) => Buffer.from(G.frame(c2, f, d, false, it).data).toString('base64');
+    for (const [k, min] of [['fever', 3], ['wobble', 2], ['wobblewalk', 3]]) for (let d = 0; d < 8; d++) { const a = G.ANIM[k], seen = new Set(); for (let i = 0; i < a.n; i++) { seen.add(s2(a.at + i, d, 0)); n++; } assert(seen.size >= min, k + ' 方向 ' + d + ' 只有 ' + seen.size + ' 種'); }
+    assert(s2(G.ANIM.fever.at, 2, 0) !== s2(G.ANIM.fever.at, 2, DATA.ITEM.WRAP), '手上的東西沒有畫出來');
     for (const k of ['walk', 'idle']) assert(s(G.ANIM[k].at, 2) !== s(G.ANIM['stiff' + k].at, 2), k);
     return n + ' 格';
   });

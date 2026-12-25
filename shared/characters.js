@@ -2477,6 +2477,12 @@
       cooldown: 24, travel: 0.4, radius: 60, recover: 0.15
     }
   });
+  // 劇本模式的角色，後來加的（V0.24；前面的那幾位在上面，編號不能動）
+  CHARACTERS.push({
+    id: 'st_courier', name: '信使', en: 'Courier', npc: true, desc: '從山下來的。',
+    stats: { hp: 100, speed: 72 }, weapons: ['fists'],
+    look: { cast: 'courier', head: 'hair', coat: '#8a6238', skin: '#dba488', hair: '#5a3826', boots: '#2e241d', pack: '#5a4630', accent: '#3f6f86', build: 0.95 }
+  });
   // ==================================================================
 
   var list = [], byId = {};

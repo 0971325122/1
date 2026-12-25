@@ -74,6 +74,7 @@
     cook: { coat: '#8c5a43', trim: '#e6dfcb', skin: '#d59a7a', hair: '#30221c', boots: '#2e2523', w: 1.24, h: 0.97, hat: 'cook', apron: 1, tash: 1, jaw: 1.16 },
     medic: { coat: '#b4b3a2', trim: '#a83a30', skin: '#d8ae8d', hair: '#8b8378', boots: '#33302f', w: 0.92, h: 0.99, hat: 'tied', strap: 1, band: 1, jaw: 0.95 },
     sentry: { coat: '#47695a', trim: '#b98f4a', skin: '#d8aa88', hair: '#27211d', boots: '#6b4a30', w: 0.96, h: 1, hat: 'fur', scarf: 1, jaw: 0.96 },
+    courier: { coat: '#8a6238', trim: '#3f6f86', skin: '#dba488', hair: '#5a3826', boots: '#3a2c22', w: 0.94, h: 0.99, hat: 'part', scarf: 1, jaw: 0.95 },
     guard1: { coat: '#505f78', trim: '#7d8796', skin: '#cf9d78', hair: '#3a2c22', boots: '#2b2830', w: 1, h: 1, hat: 'pot', jaw: 1.02 },
     guard2: { coat: '#69655a', trim: '#6b7d64', skin: '#c6926f', hair: '#4a3020', boots: '#2e2925', w: 1.05, h: 1.01, hat: 'hood', stubble: 1, jaw: 1.06 },
     guard3: { coat: '#5f6c74', trim: '#8f6a45', skin: '#dcae8c', hair: '#8a5a30', boots: '#2b2a30', w: 0.95, h: 0.97, hat: 'cap', jaw: 0.95 },
