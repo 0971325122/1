@@ -20,7 +20,7 @@ const GOSSIP = {
 };
 const MUTTER = [['g8', '再一把，再一把。'], ['shield', '（打呼）'], ['g3', '爐子別滅了。'], ['g7', '（哈欠）'], ['g4', '誰把襪子放這的。']];
 
-module.exports = ({ Q, DAYS, MED, COT, inside, lead, mate, isMate, dist, at, wm }) => {
+module.exports = ({ W, Q, DAYS, MED, COT, inside, lead, mate, isMate, dist, at, wm }) => {
   const m = s => mate(s), gone = s => !mate(s);
   const out = (s, f, max) => (max ? s.until(() => gone(s) || f(), max) : () => gone(s) || f());
   const goal = (s, f) => s.set('mate', { goal: () => { const g = f(); return g ? [g.length === 1 ? g : [g[0] * T, g[1] * T]] : []; } });
@@ -243,6 +243,59 @@ module.exports = ({ Q, DAYS, MED, COT, inside, lead, mate, isMate, dist, at, wm 
       s.hush(m(s)); carry(s, 0); s.hold('mate'); s.task('mate'); s.set('mate', { goal: null }); yield* s.walk('recruit', BED[0], 39.9, 70); if (gone(s)) return; yield* s.slide('recruit', BED[0], BED[1], 0.5); s.look('recruit', 90); s.pose('recruit', P.LIE); M.abed = true;
       let turn = 0; s.ask(m(s), '翻身', () => { if (s.clock < turn) return; turn = s.clock + 1.2; s.sfx('mate', 'cloth', BED[0], BED[1]); s.look('recruit', turn % 2 > 1 ? 70 : 110); });
       yield out(s, () => M.wheel || M.late); if (gone(s)) return; yield 3; if (gone(s)) return; yield* narr(s, '外面有輪子的聲音。'); if (gone(s)) return; yield 0.6; yield* s.say({ who: 'g7', text: '……廚子在搬東西。睡你的。' }, { to: 'mate' }); if (gone(s)) return; s.ask(m(s)); yield 1.6; s.black('mate', 1, 2.4); yield 2.6;
+    },
+
+    // ---------------------------------------------------------------- 當天：鏟雪、搬柴，然後跟著上牆走一圈
+    *row(s) {
+      const M = s.mem, STOVES = [['hearth', '食堂', 54, 12.5], ['range', '廚房', 64, 12.7], ['stove', '宿舍', 24, 38.6]], left = () => STOVES.filter(q => !M.wood[q[0]]), pile = i => { const d = s.map.door('pile' + i); return [(d.x + d.w / 2) / T, (d.y + d.h / 2) / T]; }, some = () => [0, 1, 2, 3, 4, 5].filter(i => !M.piles[i]);
+      const jobs = () => !some().length && !left().length; let top = false;
+      M.list = () => { if (gone(s) || M.wall) return; s.task('mate', [['鏟掉路上的雪', !some().length, (6 - some().length) + '／6'], ['搬柴', !left().length, left().length ? '還差' + left().map(q => q[1]).join('、') : '']]); }; M.list(); s.free('mate', 0);
+      goal(s, () => { const p = m(s); if (!p || top) return null; if (M.wall && !p.sy.carry) return [5.4, 17]; if (p.sy.carry) { const w = STOVES.find(q => q[0] === p.sy.carry); return w ? [w[2], w[3]] : null; } const l = some().sort((a, b) => dist(p, ...pile(a)) - dist(p, ...pile(b))); return l.length ? pile(l[0]) : (left().length ? [25.9, 26.9] : null); });
+      for (let i = 0; i < 6; i++) { const q = pile(i); s.prop('pile' + i, { x: q[0], y: q[1], r: 29, text: '鏟雪', show: p => isMate(p) && !M.piles[i] && !p.sy.carry, use: p => { p.aim = Math.atan2(q[1] * T - p.y, q[0] * T - p.x); s.sfx(null, 'shovel', p.x / T, p.y / T); s.work(p, 1.4, P.SHOVEL, () => M.sweep(i)); } }); }
+      s.prop('wood', { x: 25.9, y: 26.9, r: 36, text: '搬柴', show: p => isMate(p) && !p.sy.carry && left().length > 0, use: p => { const w = left()[0]; M.wood[w[0]] = 2; s.sfx(null, 'wood', 25.9, 26.9); s.work(p, 0.5, P.KNEEL, () => { carry(s, -1); p.sy.carry = w[0]; M.list(); }); } });
+      for (const [id, , x, y] of STOVES) s.prop('feed:' + id, { x, y, r: 30, text: '添柴', pri: 2, show: p => isMate(p) && p.sy.carry === id, use: p => { s.sfx(null, 'wood', x, y); s.work(p, 0.7, P.KNEEL, () => { carry(s, 0); s.emit(null, 'flare', x * T, (y - 1) * T); }); } });
+      talk(s, 'g2', 'g2', ['劈柴暖兩次。', '劈的時候一次，燒的時候一次。']); talk(s, 'g1', 'g1', ['哨兵的床是你鋪的？', '鋪得真平，都不敢坐了。']); talk(s, 'g6', 'g6', ['名單上還是十四個。', '反正名字在，人就在。']); talk(s, 'cook', 'cook', ['晚上有肉。', '不要問，等著吃。']);
+      yield out(s, () => M.wall || M.late); const drop = () => { for (const k of ['wood', 'talk:g2', 'talk:g1', 'talk:g6', 'talk:cook']) s.drop(k); for (let i = 0; i < 6; i++) s.drop('pile' + i); }; drop(); if (gone(s)) return;
+      s.task('mate', [['跟老兵他們上西牆']]); yield out(s, () => M.late || M.top && s.close(m(s), s.body('shield'), 70)); for (const q of STOVES) s.drop('feed:' + q[0]); if (gone(s)) return; top = true; M.joined = true; carry(s, 0);
+      if (!M.late) {
+        s.task('mate', [['跟著他們走一圈']]); s.set('mate', { goal: () => [[s.body('shield').id]] }); s.go('veteran', 5.1, 19.6, 40); s.go('shield', 5.6, 18.4, 40); yield 1.6; if (gone(s)) return; s.look('veteran', 180);
+        yield 1.2; if (gone(s)) return; for (const k of ['patrol0', 'patrol1', 'patrol2', 'patrol3']) { yield* s.say(W[k], { to: 'mate' }); if (gone(s)) return; }
+        s.go('veteran', 5.1, 33.4, 40); s.go('shield', 5.6, 32.2, 40); s.light('evening', 'mate'); yield out(s, () => M.late || dist(s.body('shield'), 5.6, 32.2) < 20 && s.close(m(s), s.body('shield'), 90), 30); if (gone(s)) return; yield* narr(s, '走完一圈，天就黑了。'); if (gone(s)) return;
+      }
+      s.hush(m(s)); s.hold('mate'); s.task('mate'); s.set('mate', { goal: null }); s.black('mate', 1, 1.4); yield 1.6;
+    },
+
+    // ---------------------------------------------------------------- 當天，晚上：找肉；然後幫廚子收碗
+    *bowl(s) {
+      const M = s.mem; s.set('mate', { cam: null }); s.task('mate', [['喝湯']]); let go = false; s.ask(m(s), '找肉', () => { go = true; }); yield out(s, () => go, 20); if (gone(s)) return; s.ask(m(s));
+      s.pose('recruit', P.STIR); s.sfx('mate', 'clink', 54.9, 17.2); yield 1.8; if (gone(s)) return; yield* narr(s, '翻到碗底，有一小塊。'); if (gone(s)) return; go = false; s.ask(m(s), '吃', () => { go = true; }); yield out(s, () => go, 20); if (gone(s)) return; s.ask(m(s)); s.pose('recruit', P.EAT); yield 2.4; if (gone(s)) return; s.pose('recruit', P.SIT); yield* narr(s, '真的是肉。'); M.ate = true; s.task('mate');
+    },
+    *wash(s) {
+      const M = s.mem, B = [[53.4, 16.9], [55.4, 19.7], [54, 14.2]], got = {}; let has = 0, n = 0, told = false;
+      at(s, 'cook', [63.4, 12.65, -90, P.STIR]); at(s, 'recruit', [55.6, 18.9, 180, 0]); B.forEach((q, i) => s.mark('mate', 'b' + i, MARK.EMPTY, q[0], q[1])); s.light('evening', 'mate'); yield 0.3; s.black('mate', 0, 1.2); yield 1.4; if (gone(s)) return;
+      const left = () => B.findIndex((q, i) => !got[i]), list = () => s.task('mate', n > 2 ? [['跟廚子說一聲', told]] : [['幫廚子收碗', 0, n + '／3']]); list(); s.free('mate', 0);
+      goal(s, () => (n > 2 ? (told ? null : [s.body('cook').id]) : (has ? [62.4, 13.6] : (left() >= 0 ? [B[left()][0], B[left()][1] + 0.8] : null))));
+      B.forEach((q, i) => s.prop('bowl:' + i, { x: q[0], y: q[1] + 0.5, r: 28, text: '收碗', show: p => isMate(p) && !has && !got[i], use: p => { p.aim = -Math.PI / 2; s.work(p, 0.5, 0, () => { got[i] = 1; has = 1; carry(s, ITEM.BOWL); s.mark('mate', 'b' + i); s.sfx('mate', 'clink', q[0], q[1]); }); } }));
+      s.prop('sink', { x: 62.2, y: 13.6, r: 32, text: '放下', pri: 2, show: p => isMate(p) && !!has, use: p => s.work(p, 0.6, 0, () => { has = 0; n++; carry(s, 0); s.sfx('mate', 'clink', 62.2, 13.4); list(); }) });
+      s.prop('tell', { at: 'cook', r: 36, text: '說話', show: p => isMate(p) && n > 2 && !told && (!p.sy.chat || p.sy.chat.done), use: p => s.chat(p, 'cook', ['少一個碗。', '……軍醫端走了吧。他端走的時候還是滿的。', '跟我玩絕食啊。明天再問他。'], () => { told = true; list(); }) });
+      yield out(s, () => told || M.late); for (const k of ['bowl:0', 'bowl:1', 'bowl:2', 'sink', 'tell']) s.drop(k); if (gone(s)) return; carry(s, 0); s.hush(m(s)); s.hold('mate'); s.task('mate'); s.set('mate', { goal: null }); yield 0.6; s.black('mate', 1, 1.4); yield 1.6;
+    },
+
+    // ---------------------------------------------------------------- 當天，深夜：睡不著，跟著盾衛去拿藥；等的時候桌上有一本病歷
+    *vigil(s) {
+      const M = s.mem; s.set('mate', { only: 'mate' }); s.put('recruit', BED[0], BED[1], 90); s.pose('recruit', P.LIE); s.black('mate', 0, 1.4); yield 1.8; if (gone(s)) return;
+      let n = 0, up = false; s.task('mate', [['睡覺']]); while (n < 2 && !gone(s)) { let t = false; s.ask(m(s), '翻身', () => { t = true; }); yield out(s, () => t, 12); if (gone(s)) return; n++; s.ask(m(s)); s.sfx('mate', 'cloth', BED[0], BED[1]); s.look('recruit', n % 2 ? 70 : 110); yield 1; }
+      if (gone(s)) return; yield* narr(s, '睡不著。'); if (gone(s)) return; s.sfx('mate', 'tread', 23, 36.4); s.set('mate', { only: null }); s.pose('recruit', 0); yield* s.slide('recruit', BED[0], 39.6, 0.5); if (gone(s)) return; s.free('mate', 0); s.task('mate', [['盾衛也醒著', 0, '去跟他說話']]); goal(s, () => [s.body('shield').id]);
+      s.prop('wake', { at: 'shield', r: 34, text: '說話', show: p => isMate(p) && !up && (!p.sy.chat || p.sy.chat.done), use: p => s.chat(p, 'shield', ['你也睡不著？', '……去找軍醫拿藥。一起吧。'], () => { up = true; }) }); yield out(s, () => up, 40); s.drop('wake'); if (gone(s)) return; s.hush(m(s)); s.task('mate', [['跟盾衛去醫務室']]); M.go = true;
+      yield out(s, () => M.away); if (gone(s)) return;
+      // 門關上了：等他回來
+      let seen = false, sat = false; s.free('mate', 0); const list = () => s.task('mate', seen ? [['等軍醫回來']] : [['等軍醫回來'], ['桌上有一本病歷']]); list(); goal(s, () => (seen ? null : [35.4, 36.2]));
+      s.prop('turn', { x: 35.7, y: 34.9, r: 34, text: '翻看', show: p => isMate(p) && !M.home && !p.sy.doc, use: p => { p.aim = -Math.PI / 2; s.sfx(null, 'paper', 35.7, 34.7); s.peek(p, 'chart:4', () => { if (!seen) { seen = true; list(); s.run((function* () { s.go('shield', 34.9, 35.9, 34); yield* narr(s, '最後一頁，字特別小。盾衛也看到了。'); s.look('shield', -60); yield 1.2; M.read = true; })()); } }); } });
+      s.prop('sit', { x: 32.4, y: 36.9, r: 26, text: '坐著等', pri: 0, show: p => isMate(p) && seen && !sat && !M.home, use: p => { sat = true; s.work(p, 1.6, P.SIT, () => { sat = false; }); } });
+      yield out(s, () => M.home); s.drop('turn'); s.drop('sit'); if (gone(s)) return;
+      yield out(s, () => M.bed); if (gone(s)) return; yield 0.6; if (gone(s)) return; s.black('mate', 0, 1.4); yield 1.6; if (gone(s)) return;
+      let turn = 0; s.ask(m(s), '翻身', () => { if (s.clock < turn) return; turn = s.clock + 1.2; s.sfx('mate', 'cloth', BED[0], BED[1]); s.look('recruit', turn % 2 > 1 ? 70 : 110); });
+      yield 3; if (gone(s)) return; yield* narr(s, '苦的。喝下去，眼睛就睜不開了。'); if (gone(s)) return; yield 2; if (gone(s)) return; yield* narr(s, '那本病歷上的字，真的很醜。'); if (gone(s)) return; yield 2.4; if (gone(s)) return; s.ask(m(s)); s.black('mate', 1, 2.4); yield 2.6;
     }
   };
 };

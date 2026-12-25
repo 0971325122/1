@@ -40,7 +40,7 @@ function brain(v, o) {
   v.act = () => {
     const s = v.sy; if (s && s.cu && J(s.cu) !== J(v.saw.last)) { v.saw.last = s.cu; v.saw.cu.push(s.cu); }
     if (s && s.op) {
-      const l = s.op[2].map(q => q[0]); let w = 0;
+      const l = s.op[2].map(q => q[0]); let w = Math.max(0, s.op[2].findIndex(q => !q[1]));
       if (l[0] === '縫一道') w = s.op[2][0][1] ? 2 : 0; else if (l.includes('走開')) w = l.indexOf('走開'); else if (l.includes('推給旁邊的人')) w = s.op[2][0][1] ? 1 : 0;
       else if (l.includes(TX.tear)) w = s.op[2][0][1] ? 1 : 0;
       else {
@@ -81,11 +81,11 @@ const fails = g => g.st.cos.filter(h => h.failed).length;
   await testIf(srcFile, '保密：還沒做的部分、只給製作端看的段落，沒有出現在任何公開的檔案和打包檔', () => {
     const sec = {}; let cur = null;
     for (const l of fs.readFileSync(srcFile, 'utf8').replace(/\r\n/g, '\n').split('\n')) { const m = /^【([^】]+)】/.exec(l); if (m) { cur = m[1]; sec[cur] = l.slice(m[0].length) + '\n'; } else if (cur) sec[cur] += l + '\n'; }
-    const done = k => /^[一二三四五]、/.test(k), old = TEXT.FILES.map(f => J(require(f.out))).join('\n');      // 第一部已經公開的句子不算
+    const done = k => /^[一二三四五六]、/.test(k), old = TEXT.FILES.map(f => J(require(f.out))).join('\n');      // 第一部已經公開的句子不算
     const last = fs.readFileSync(srcFile, 'utf8').trim().split('\n').slice(-2).join('\n');              // 最後是交代怎麼交件的，不是劇情
     const fine = old + last + '\n' + Object.keys(sec).filter(done).map(k => sec[k]).join('\n'), bits = new Set();
     for (const k of Object.keys(sec)) if (!done(k)) for (const s of sec[k].split(/[\s，。：；、｜「」『』（）()[\]…？！,.:=＝~～—\-／/→]+/)) if (s.length >= 6 && fine.indexOf(s) < 0) bits.add(s);
-    assert(bits.size > 40, '抓到的片段太少：' + bits.size);
+    assert(bits.size > 15, '抓到的片段太少：' + bits.size);
     // 這幾個是一般的字、或本來就寫在別的地方的檔案路徑，不算
     for (const w of ['docs', 'private', 'shared', 'public', 'server']) bits.delete(w);
     const files = [], bad = [];
@@ -97,7 +97,7 @@ const fails = g => g.st.cos.filter(h => h.failed).length;
   });
 
   group('一個人玩');
-  const one = play(1, DEF.scenes[0]), LATE = DEF.scenes.slice(-2); let cost = 0, held = 0;      // 最後兩天不管答什麼都會裂，要另外算
+  const one = play(1, DEF.scenes[0]), LATE = DEF.scenes.slice(DEF.scenes.indexOf('ward')); let cost = 0, held = 0;      // 前一天起不管答什麼都會裂，要另外算
   await test('從頭玩到這一版的最後：每一場照順序都演到，最後有收尾的字卡、不會自己往下', () => {
     cost = until(one, () => { if (!LATE.includes(one.a.sy.sc)) held = one.st.mem.cracks; return ended(one.a); }, 1600, '走到最後'); assert(one.a.scenes.join() === DEF.scenes.join(), one.a.scenes.join()); assert(one.a.sy.nd[0] === 'done' && one.a.sy.nd[1] && one.a.sy.nd[2] && one.a.sy.nd[3] === 1, J(one.a.sy.nd));
     wait(one, 20); assert(ended(one.a) && !fails(one), '收尾之後'); return Math.round(cost) + ' 秒（遊戲時間，中間都不停）';
@@ -141,9 +141,23 @@ const fails = g => g.st.cos.filter(h => h.failed).length;
     const g = play(1, 'fever', { wrong: true }), seen = []; let last = 0; until(g, () => ended(g.a), 900, '選錯', () => { const op = g.a.sy.op; if (op && op[0] !== last && op[2].some(q => /口$/.test(q[0]))) { last = op[0]; seen.push(op[2].length); } }); assert(seen.join() === '3,2,1' && !fails(g), seen.join());
     for (const at of ['fever', 'slip']) for (const want of ['我是軍醫', '……']) { const k = play(1, at, { want }); finale(k); assert(!fails(k), at); } return seen.join(' → ') + ' 個選項';
   });
-  await test('最後兩天：三個回答選哪一個都走得下去，每答一次只裂一道、不會回到早上；站著不動的時候不會自己做完', () => {
-    const last = DEF.scenes.slice(-2); for (let w = 0; w < 3; w++) { const g = play(1, last[1]); let ups = 0, prev = null, back = 0, n = 0, id = 0; until(g, () => ended(g.a), 900, '第 ' + w + ' 種', () => { const s = g.a.sy, l = s.op && s.op[2].length === 3 && !/縫/.test(s.op[2][0][0]); if (s.bg && /撐不住/.test(s.bg[2] || '')) back++; if (l) { g.a.want = w; g.a.o.want = s.op[2][w][0]; if (s.op[0] !== id) { id = s.op[0]; n++; } } else g.a.o.want = null; const c = g.st.mem.cracks; if (prev !== null && c > prev) ups += c - prev; prev = c; }); assert(n === 3 && !back && !fails(g) && g.st.mem.cracks >= 4, J([n, back, g.st.mem.cracks, ups])); }
+  await test('前一天：三個回答選哪一個都走得下去，每答一次只裂一道、不會回到早上；站著不動的時候不會自己做完', () => {
+    const last = ['ward', 'eve']; for (let w = 0; w < 3; w++) { const g = play(1, last[1]); let ups = 0, prev = null, back = 0, n = 0, id = 0, top = 0; until(g, () => g.a.sy.sc === 'roll', 900, '第 ' + w + ' 種', () => { const s = g.a.sy, l = s.op && s.op[2].length === 3 && !/縫/.test(s.op[2][0][0]); if (s.bg && /撐不住/.test(s.bg[2] || '')) back++; if (l) { g.a.want = w; g.a.o.want = s.op[2][w][0]; if (s.op[0] !== id) { id = s.op[0]; n++; } } else g.a.o.want = null; const c = g.st.mem.cracks; if (prev !== null && c > prev) ups += c - prev; prev = c; if (g.a.sy.sc === 'eve') top = Math.max(top, c); }); assert(n === 3 && !back && !fails(g) && top >= 4, J([n, back, top, ups])); }
     const k = play(1, last[0]); wait(k, 30); const sc = k.a.sy.sc; k.a.idle = true; wait(k, 200); assert(k.a.sy.sc === sc && !fails(k), k.a.sy.sc); k.a.idle = false; finale(k); assert(!fails(k), ''); return '';
+  });
+  await test('當天的那三場：每一句照規定的字、照規定的順序，說的時候每個人都站在規定的位置', () => {
+    const W = require('../server/story-winter-text.js'), A = { morning0: 'roll', morning1: 'roll', supper0: 'broth', supper1: 'broth', supper2: 'broth', supper3: 'broth', night0: 'deep', night1: 'deep' }, keys = Object.keys(A), old = SCRIPTS.winter; let far = 0, n = 0;
+    const walk = (g, D, scenes) => { const out = {}; for (const sc of scenes) { const h = g(sc); until(h, () => { const l = h.a.sy.ln; if (l) { const k = keys.find(q => W[q].text === l[4]); if (k && !out[k]) { out[k] = {}; for (const w of Object.keys(D.cast)) { const b = h.st.body(w); if (b && b.alive && h.st.visible(h.a.p, b)) out[k][w] = [b.x / T, b.y / T]; } } } return ended(h.a) || h.a.sy.sc !== sc && keys.filter(q => scenes === 0 || out[q]).length && h.a.scenes.length > 1 && !scenes.includes(h.a.sy.sc); }, 1200, sc); if (keys.every(q => out[q])) break; } return out; };
+    const a = walk(sc => P.start(1, sc), old, ['morning', 'supper', 'night']), b = walk(sc => play(1, sc), DEF, ['roll', 'broth', 'deep']);
+    assert(Object.keys(a).join() === keys.join() && Object.keys(b).join() === keys.join(), Object.keys(a).join() + ' ／ ' + Object.keys(b).join());
+    for (const k of keys) if (k.indexOf('night')) assert(Object.keys(a[k]).filter(w => old.cast[w]).sort().join() === Object.keys(b[k]).sort().join(), k + ' 在場的人：' + Object.keys(a[k]) + ' ／ ' + Object.keys(b[k]));
+    for (const k of keys) for (const w of (k.indexOf('night') ? Object.keys(b[k]) : ['medic', 'shield'])) { if (!a[k][w]) { assert(0, k + ' 不該有 ' + w); } const d = Math.hypot(a[k][w][0] - b[k][w][0], a[k][w][1] - b[k][w][1]); n++; if (k !== 'night1') { far = Math.max(far, d); assert(d < 0.3, k + ' ' + w + ' 差 ' + d.toFixed(2) + ' 格'); } }
+    const src = fs.readFileSync(path.join(ROOT, 'server', 'story-winter.js'), 'utf8'); assert(PLAY.DOOR.length === 3 && src.includes(PLAY.DOOR.map(t => "'" + t + "'").join(', ')), '門口的話'); return keys.length + ' 句、' + n + ' 個位置，最多差 ' + far.toFixed(2) + ' 格';
+  });
+  await test('當天晚上：選項裡沒有把碗推過去；拿錯分量會提醒、可以再選；站著不動也會往下', () => {
+    const g = play(1, 'broth', { wrong: true }); const seen = new Set(); until(g, () => ended(g.a), 900, '走完', () => { const s = g.a.sy; if (s.op) for (const q of s.op[2]) seen.add(q[0]); if (s.op && s.op[2].some(q => /匙/.test(q[0]))) g.a.o.want = ['整瓶', '一匙', '半匙'].find(t => s.op[2].some(q => q[0] === t)); });
+    assert(![...seen].some(t => /推/.test(t)) && seen.has('握著') && seen.has('整瓶') && seen.has('半匙'), [...seen].join()); assert(g.a.lines.some(l => /整瓶|不會醒/.test(l[4])), '沒有提醒');
+    const k = play(1, 'broth'); until(k, () => !!k.a.sy.op, 60, '選項'); k.a.idle = true; until(k, () => k.a.lines.some(l => /見底/.test(l[4])), 120, '不選也會往下'); assert(!fails(k), ''); return [...seen].join('、');
   });
   await test('走路的聲音和動作：第一場前後不一樣，之後照場次慢慢變', () => {
     const g = play(1, 'dawn'); until(g, () => !!g.a.sy.qt, 20, '沒有聲音'); assert(J(g.a.sy.qt).includes(String(g.a.p.id)), J(g.a.sy.qt)); const s0 = g.a.sy.sf[1]; until(g, () => !g.a.sy.qt, 400, '有聲音了'); assert(g.a.sy.sc === 'dawn', '那一場裡就該有聲音'); assert(g.a.sy.sf[1] < s0, J(g.a.sy.sf));
@@ -163,7 +177,7 @@ const fails = g => g.st.cos.filter(h => h.failed).length;
     const mateLines = new Set(two.b.lines.map(l => l[4])), only = two.a.lines.map(l => l[4]).filter(t => t.length > 3 && !mateLines.has(t));
     assert(two.a.panels.length && lead !== two.b.panels[0].pn[0] && only.length > 40, '要比的東西太少：' + only.length);
     for (const q of raw) {
-      const s = q.m.sy || {}, all = J(q.m); for (const k of ['sk', 'cd']) if (s[k]) bad.push(q.sc + ' ' + k); if (s.cu && s.cu[0] !== X.CUT) bad.push(q.sc + ' 特寫 ' + J(s.cu)); if (all.includes('habits:') || all.includes('chart') || all.includes(lead) || /皮/.test(all)) bad.push(q.sc + ' ' + all.slice(0, 200));
+      const s = q.m.sy || {}, all = J(q.m); for (const k of ['sk', 'cd']) if (s[k]) bad.push(q.sc + ' ' + k); if (s.cu && s.cu[0] !== X.CUT) bad.push(q.sc + ' 特寫 ' + J(s.cu)); if (all.includes('habits:') || all.includes('chart') && !(q.sc === 'deep' && (!s.dc || s.dc[0] === 'chart:4') && !s.dl) || all.includes(lead) || /皮/.test(all)) bad.push(q.sc + ' ' + all.slice(0, 200));
       for (const t of secret) if (all.includes(t)) bad.push(q.sc + ' ' + t); for (const e of q.m.e || []) if (e[0] === 'sy' && e.some(z => z === 'skin' || z === 'rip' || z === 'thread')) bad.push(q.sc + ' 聲音 ' + J(e));
     }
     // 他偷聽宿舍的時候，後來的那一位就在同一間屋裡，本來就看得到那幾個人頭上的字；其他地方說的都不該收到
@@ -171,9 +185,9 @@ const fails = g => g.st.cos.filter(h => h.failed).length;
     const mAll = raw.map(q => J((q.m.sy || {}).ln || '') + J((q.m.e || []).filter(e => e[0] === 'sy' && !(e.some(z => near.includes(z)))))).join('\n'); for (const t of only) if (mAll.includes('"' + t + '"')) bad.push('只給先來那位的話：' + t);
     assert(!bad.length, bad.slice(0, 6).join('；')); return raw.length + ' 個封包、' + only.length + ' 句';
   });
-  await test('最後兩天：後來的那一位離開那間屋子之後，屋裡的人、東西、說的話都不會送給他；他也不知道後來怎麼了', () => {
-    const [d, e] = DEF.scenes.slice(-2), bad = [], hide = [TX.hush0.text, TX.hush1.text, TX.over]; let n = 0;
-    const g = play(2, d), rec = [], em = g.b.sock.emit; g.b.sock.emit = (k, m) => { if (k === 's') rec.push({ sc: g.st.world.scene, off: !!g.st.mem.off, late: !!g.st.mem.apart, m: JSON.parse(J(m)), who: ['sentry', 'commander'].map(q => (g.st.body(q) || {}).id), cook: (g.st.body('cook') || {}).id }); em(k, m); }; finale(g);
+  await test('前一天：後來的那一位離開那間屋子之後，屋裡的人、東西、說的話都不會送給他；他也不知道後來怎麼了', () => {
+    const d = 'ward', bad = [], hide = [TX.hush0.text, TX.hush1.text, TX.over]; let n = 0;
+    const g = play(2, d), rec = [], em = g.b.sock.emit; g.b.sock.emit = (k, m) => { if (k === 's') rec.push({ sc: g.st.world.scene, off: !!g.st.mem.off, late: !!g.st.mem.apart, m: JSON.parse(J(m)), who: ['sentry', 'commander'].map(q => (g.st.body(q) || {}).id), cook: (g.st.body('cook') || {}).id }); em(k, m); }; until(g, () => g.a.sy.sc === 'roll', 1600, '過完那兩天');
     for (const q of rec) { const all = J(q.m); for (const t of hide) if (all.includes(t)) bad.push(q.sc + '：' + t); if (/歿|柴堆|額頭|蓋好/.test(all)) bad.push(q.sc + ' ' + all.slice(0, 160)); if (q.sc !== d || !q.late || q.m.p === undefined) continue; n++; for (const r of q.m.p || []) if (q.who.includes(r[0])) bad.push(q.sc + ' 還看得到屋裡的人 ' + r[0]); }
     assert(n > TICK * 5, '要比的封包太少：' + n); assert(!bad.length, bad.slice(0, 5).join('；')); return n + ' 個封包';
   });
@@ -198,7 +212,7 @@ const fails = g => g.st.cos.filter(h => h.failed).length;
     const g = play(2, 'clinic'); wait(g, 6); g.room.removePlayer(g.a.sock.id); g.v.shift(); wait(g, 0.2); assert(g.b.sy.nd && g.b.sy.nd[0] === 'left', J(g.b.sy.nd)); return n + ' 種';
   });
   await test('斷線：演出停住，接回來整份重送（包括特寫、選項），從同一刻繼續；兩邊都試過', () => {
-    for (const [at, who, sec] of [['eaves', 'a', 12], ['clinic', 'a', 12], ['clinic', 'b', 16], ['book', 'a', 9], ['door', 'b', 9], ['fever', 'a', 22], ['fever', 'b', 12], ['slip', 'a', 12], ['slip', 'b', 24], ['ward', 'a', 12], ['ward', 'b', 40], ['eve', 'a', 40], ['eve', 'b', 34]]) {
+    for (const [at, who, sec] of [['eaves', 'a', 12], ['clinic', 'a', 12], ['clinic', 'b', 16], ['book', 'a', 9], ['door', 'b', 9], ['fever', 'a', 22], ['fever', 'b', 12], ['slip', 'a', 12], ['slip', 'b', 24], ['ward', 'a', 12], ['ward', 'b', 40], ['eve', 'a', 40], ['eve', 'b', 34], ['roll', 'a', 30], ['roll', 'b', 24], ['broth', 'a', 14], ['broth', 'b', 40], ['deep', 'a', 26], ['deep', 'b', 30]]) {
       const g = play(2, at); wait(g, sec); const v = g[who], old = v.sy, c0 = g.st.clock; g.room.detachPlayer(v.sock.id); wait(g, 3); assert(Math.abs(g.st.clock - c0) < 0.1, at + ' 沒有停住'); v.sy = null; const s = { id: 'again-' + at, emit: v.sock.emit }; v.sock = s;
       assert(g.room.resumePlayer('rk-' + v.name, s) === v.p, at + ' 接不回來'); v.seq = 0; g.room.step(); g.room.broadcast(); for (const k of ['sc', 'sk', 'cu', 'op', 'pn', 'tk', 'dl', 'mk']) assert(J(v.sy[k]) === J(old[k]), at + ' ' + who + ' 的 ' + k + '：' + J(old[k]) + ' → ' + J(v.sy[k])); finale(g); assert(!fails(g), at);
     }
@@ -209,7 +223,7 @@ const fails = g => g.st.cos.filter(h => h.failed).length;
   await test('特寫：每一種、每一格都算得出來，同一格每次一樣，動作是不同的影格；狀態不同樣子就不同', () => {
     const C = require('../public/js/closeup.js'), px = (cu, f, sk) => { const o = new Uint32Array(C.W * C.H); C.draw(cu, f, sk || [0, 0], o); return Buffer.from(o.buffer).toString('base64'); };
     // 等著的時候只有呼吸的兩格；在做事的（span 第二個數字不是 0）才要求影格夠多
-    const all = [[X.VIGIL, 0, 1], [X.VIGIL, 1, 1], [X.PANE, 1], [X.MIRROR, 5, 0, 4, 1, 1], [X.MIRROR, 6, 0, 4, 1, 1], [X.WRITE, 5, '字字字字字字', 1], [X.HANDS, 1], [X.MIRROR, 0, 0, 1, 0, 1], [X.MIRROR, 1, 0, 1, 0, 1], [X.MIRROR, 2, 0, 1, 0, 1], [X.MIRROR, 2, 7, 1, 0, 1], [X.MIRROR, 3, 0, 1, 0, 1], [X.MIRROR, 4, 0, 4, 0, 1], [X.WRITE, 1, '字', 1], [X.PAGE, 0, '字', 1], [X.PAGE, 1, '字', 1], [X.BOOK, PLAY.STEPS.map(q => q[0]), 1]]; for (let i = 0; i < 6; i++) all.push([X.CUT, i, 0, 1], [X.CUT, i, 1, 1], [X.CUT, i, 2, 1]); all.push([X.CUT, 6, 0, 1], [X.CUT, 6, 1, 1], [X.FEVER, 0, 1], [X.FEVER, 1, 1], [X.FEVER, 2, 1], [X.SLIP, 0, '一二三。四五。', 1], [X.SLIP, 1, '', 1]);
+    const all = [[X.BOWL, 0, 1], [X.BOWL, 1, 1], [X.BOWL, 2, 1], [X.PAGE, 2, '字', 1], [X.VIGIL, 0, 1], [X.VIGIL, 1, 1], [X.PANE, 1], [X.MIRROR, 5, 0, 4, 1, 1], [X.MIRROR, 6, 0, 4, 1, 1], [X.WRITE, 5, '字字字字字字', 1], [X.HANDS, 1], [X.MIRROR, 0, 0, 1, 0, 1], [X.MIRROR, 1, 0, 1, 0, 1], [X.MIRROR, 2, 0, 1, 0, 1], [X.MIRROR, 2, 7, 1, 0, 1], [X.MIRROR, 3, 0, 1, 0, 1], [X.MIRROR, 4, 0, 4, 0, 1], [X.WRITE, 1, '字', 1], [X.PAGE, 0, '字', 1], [X.PAGE, 1, '字', 1], [X.BOOK, PLAY.STEPS.map(q => q[0]), 1]]; for (let i = 0; i < 6; i++) all.push([X.CUT, i, 0, 1], [X.CUT, i, 1, 1], [X.CUT, i, 2, 1]); all.push([X.CUT, 6, 0, 1], [X.CUT, 6, 1, 1], [X.FEVER, 0, 1], [X.FEVER, 1, 1], [X.FEVER, 2, 1], [X.SLIP, 0, '一二三。四五。', 1], [X.SLIP, 1, '', 1]);
     let n = 0; for (const cu of all) { const q = C.span(cu)[0], seen = new Set(); for (let f = 0; f < q; f += Math.max(1, Math.floor(q / 8))) { const a = px(cu, f, [cu[3] || 0, 0]); seen.add(a); n++; } if (C.span(cu)[1]) assert(seen.size >= 3, J(cu) + ' 只有 ' + seen.size + ' 種影格'); }
     assert(px([X.MIRROR, 0, 0, 1, 0, 1], 3) === px([X.MIRROR, 0, 0, 1, 0, 1], 3), '同一格不一樣'); const l = [0, 1, 2, 3].map(k => px([X.MIRROR, 0, 0, k, 0, 1], 2, [k, 0])); assert(new Set(l).size === 4, '裂痕'); return n + ' 格';
   });

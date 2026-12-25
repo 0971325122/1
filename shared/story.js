@@ -57,7 +57,10 @@
         { id: 'fever', name: '五天前，夜裡' },
         { id: 'slip', name: '五天前，天亮前' },
         { id: 'ward', name: '前一天' },
-        { id: 'eve', name: '前一天，夜裡' }
+        { id: 'eve', name: '前一天，夜裡' },
+        { id: 'roll', name: '當天' },
+        { id: 'broth', name: '當天，晚上' },
+        { id: 'deep', name: '當天，深夜' }
       ]
     }
   };
@@ -79,9 +82,9 @@
   };
   var MARK = { BOWL: 1, DENT: 2, BOOK: 3, SCRAPE: 4, BLOOD: 5, TABLE: 6, STOOL: 7, PLANKS: 8, EMPTY: 9, GEAR: 10,
     GLASS: 11, STAND: 12, NOTE: 13, STEAM: 14, BROTH: 15, COT: 16, SPLIT: 17,
-    AJAR: 18, SHUT: 19, LIT: 20, VIALS: 21, ROLL: 22, HOLE: 23, DEEP: 24, LAID: 25, MOUND: 26, TUB: 27, TRAY: 28, PUDDLE: 29, WRAP: 30, SNOW: 31, CANDLE: 32, BOOTS: 33 };      // 牆上的鏡子、小桌和本子、門邊的紙條、冒著熱氣的鍋、打開的鍋、掀開的被子、斷掉的床板；V0.23：開著、關著、亮著的窗，空瓶子、一捲布、挖了一點、挖深了、放進去了、蓋起來了、水盆、托盤、窗邊飄進來的雪、一小包布；V0.24：一盆雪、一支蠟燭；V0.25：一雙靴子
+    AJAR: 18, SHUT: 19, LIT: 20, VIALS: 21, ROLL: 22, HOLE: 23, DEEP: 24, LAID: 25, MOUND: 26, TUB: 27, TRAY: 28, PUDDLE: 29, WRAP: 30, SNOW: 31, CANDLE: 32, BOOTS: 33, CART: 34 };      // 牆上的鏡子、小桌和本子、門邊的紙條、冒著熱氣的鍋、打開的鍋、掀開的被子、斷掉的床板；V0.23：開著、關著、亮著的窗，空瓶子、一捲布、挖了一點、挖深了、放進去了、蓋起來了、水盆、托盤、窗邊飄進來的雪、一小包布；V0.24：一盆雪、一支蠟燭；V0.25：一雙靴子
   // V0.23 特寫（快照 sy.cu，第幾種；畫法在 public/js/closeup.js）
-  var SHOT = { HANDS: 1, MIRROR: 2, WRITE: 3, PAGE: 4, BOOK: 5, CUT: 6, FEVER: 7, SLIP: 8, VIGIL: 9, PANE: 10 };      // V0.24：躺著的人的臉、一張字條；V0.25：另一個躺著的人、從窗戶看出去
+  var SHOT = { HANDS: 1, MIRROR: 2, WRITE: 3, PAGE: 4, BOOK: 5, CUT: 6, FEVER: 7, SLIP: 8, VIGIL: 9, PANE: 10, BOWL: 11 };      // V0.24：躺著的人的臉、一張字條；V0.25：另一個躺著的人、從窗戶看出去
   var ACT = { STRIKE: 1, KNOCK: 2, SHOVE: 3 };
   // 收尾時蓋住整個畫面的圖（快照 sy.vs，第幾種）；SHOW = 每一種伺服器等幾秒（要比 public/js/vista.js 的 LENGTH 長一點）
   var VISTA = { ROAD: 1, CLOSE: 2, GLASS: 3, GLASS_EVEN: 4, COVER: 5, COVER_EVEN: 6, FEAST: 7 };

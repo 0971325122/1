@@ -1814,8 +1814,8 @@ function runScrawl(touch) {
     check(tag + '：晚上有蠟燭，聽到的記下來，按 Tab 翻得到', c && saw.candle > 60 && open && errors.length === errs0, err() || J([c, saw.candle, open, doc.slice(0, 80)]));
     jump('book'); const got = play(() => S.sy.cu && S.sy.cu[0] === SH.CUT && S.sy.op, 9000); prefer = 3; for (let i = 0; i < 90 && !(S.sy.cu && S.sy.cu[0] === SH.BOOK); i++) { if (S.sy.op && i % 24 === 0) key('Digit4'); tick(); } const four = !!(S.sy.cu && S.sy.cu[0] === SH.BOOK); prefer = null;
     check(tag + '：有四個選項的時候按 4 選得到第四個', got && four && errors.length === errs0, err() || J([got, S.sy.cu, S.sy.op]));
-    const z = play(() => !!S.sy.nd, 42000); P.run(30);
-    check(tag + '：走到這一版的最後，出現收尾的卡片和「回到大廳」', z && [SH.FEVER, SH.SLIP, SH.VIGIL, SH.PANE].every((k) => saw.shots.has(k)) && !hidden('st-card') && P.text('st-card').indexOf(S.sy.nd[1]) >= 0 && P.text('st-card').indexOf('回到大廳') >= 0 && errors.length === errs0, err() || J([z, S.sy.sc, S.sy.nd]));
+    const z = play(() => !!S.sy.nd, 60000); P.run(30);
+    check(tag + '：走到這一版的最後，出現收尾的卡片和「回到大廳」', z && [SH.FEVER, SH.SLIP, SH.VIGIL, SH.PANE, SH.BOWL].every((k) => saw.shots.has(k)) && !hidden('st-card') && P.text('st-card').indexOf(S.sy.nd[1]) >= 0 && P.text('st-card').indexOf('回到大廳') >= 0 && errors.length === errs0, err() || J([z, S.sy.sc, S.sy.nd]));
   } else {
     const a = play(() => S.sy.sc === 'clinic' && !!S.sy.op, 16000);
     check(tag + '：點畫面就能玩：從晚上走到隔天的第一個選項', a && saw.candle > 60 && saw.shots.has(SH.MIRROR) && errors.length === errs0, err() || J([a, S.sy.sc, S.sy.tk, saw.candle, [...saw.shots]]));
