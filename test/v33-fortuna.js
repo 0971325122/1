@@ -299,10 +299,13 @@ const aimAt = (a, q) => { a.in.aim = Math.atan2(q.y - a.y, q.x - a.x); a.in.d = 
   await test('攻擊單手伸出：射線的指尖在身體前方；盟約換另一隻手；修正有輪盤中心在背後', () => {
     for (let d = 0; d < 8; d++) { const a = d * Math.PI / 4, f = (o) => (o[0] - T.ax) * Math.cos(a) + (o[1] - T.ay) * Math.sin(a), r = (o) => -(o[0] - T.ax) * Math.sin(a) + (o[1] - T.ay) * Math.cos(a); const s = T.info[d][MD.POSE.SHOOT + 1].hand, p = T.info[d][MD.POSE.PACT + 1].hand; assert(f(s) > 9 && f(p) > 9, '手沒伸出去 ' + d); assert(r(s) > r(p), '兩招的手反了 ' + d); assert(f(T.info[d][MD.POSE.AMEND + 3].back) < 0, '輪盤不在背後 ' + d); }
   });
-  await test('半身像是一張完整的向量圖（V0.33.1）：正方形、沒有算壞的數字、引用的漸層和裁切都在、不連外部的東西；俯視圖和半身像都是自己畫的（repo 裡沒有圖檔）', () => {
-    const F = require('../public/js/fortunabust.js'), s = F.svg(), ids = new Set([...s.matchAll(/ id="([^"]+)"/g)].map((m) => m[1])), uses = [...s.matchAll(/url\(#([^)]+)\)/g)].map((m) => m[1]);
-    assert(F.VIEW[2] === F.VIEW[3] && s.startsWith('<svg ') && s.endsWith('</svg>'), '不是正方形的 SVG'); assert(!/NaN|undefined|Infinity/.test(s), '有算壞的數字'); assert(uses.length > 50 && uses.every((u) => ids.has(u)), '引用了不存在的東西');
-    assert((s.match(/<g[ >]/g) || []).length === (s.match(/<\/g>/g) || []).length, '群組沒有關好'); assert(!/<image|href=|<script/.test(s), '不能連外部的東西'); assert((s.match(/<path /g) || []).length > 400, '東西太少'); assert(F.svg() === s && decodeURIComponent(F.url().split(',').slice(1).join(',')) === s, '每次要一樣');
+  await test('半身像是一張完整的向量圖（V0.33.1）：正方形、沒有算壞的數字、引用的漸層和裁切都在、不連外部的東西；全身像（V0.33.2）白襪在她的右腳、黑襪在左腳；俯視圖和半身像都是自己畫的（repo 裡沒有圖檔）', () => {
+    const F = require('../public/js/fortunabust.js'); for (const full of [false, true]) { const s = F.svg(full), ids = new Set([...s.matchAll(/ id="([^"]+)"/g)].map((m) => m[1])), uses = [...s.matchAll(/url\(#([^)]+)\)/g)].map((m) => m[1]);
+    assert(F.VIEW[2] === F.VIEW[3] && F.FULL[3] > F.FULL[2] && s.startsWith('<svg ') && s.endsWith('</svg>'), '不是正方形的 SVG'); assert(!/NaN|undefined|Infinity/.test(s), '有算壞的數字'); assert(uses.length > 50 && uses.every((u) => ids.has(u)), '引用了不存在的東西');
+    assert((s.match(/<g[ >]/g) || []).length === (s.match(/<\/g>/g) || []).length, '群組沒有關好'); assert(!/<image|href=|<script/.test(s), '不能連外部的東西'); assert((s.match(/<path /g) || []).length > 400, '東西太少'); assert(F.svg(full) === s && decodeURIComponent(F.url(full).split(',').slice(1).join(',')) === s, '每次要一樣'); assert(s.includes('viewBox="' + (full ? F.FULL : F.VIEW).join(' ') + '"'), '框不對'); }
+    // 腳踝以上那一段：畫面左邊（她的右腳）是亮的、右邊是暗的
+    const s = F.svg(true), at = (x0, x1) => { const m = [...s.matchAll(/<path d="M([\d.]+) ([\d.]+)C[^"]*" fill="(#[0-9a-f]{6}|url\(#(g\d+)\))"\/>/g)].filter((p) => +p[1] >= x0 && +p[1] <= x1 && +p[2] > 820 && +p[2] < 836); const p = m[0]; if (!p) return -1; const c = p[4] ? s.split('id="' + p[4] + '"')[1].match(/stop-color="(#[0-9a-f]{6})"/)[1] : p[3]; return parseInt(c.slice(1, 3), 16); };
+    assert(at(398, 404) > 240, '她的右腳不是白襪 ' + at(398, 404)); assert(at(586, 592) >= 0 && at(586, 592) < 60, '她的左腳不是黑襪 ' + at(586, 592));
   });
 
   // ---------------------------------------------------------------- 電腦的極端難度（V0.32 的蛆蛆、夢魘）操作她、對上她

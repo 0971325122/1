@@ -772,18 +772,19 @@
     try { if (PA.Sprites && PA.Sprites.drawChar) PA.Sprites.drawChar(c, id, 0, pose || 0, dir, 0, scale); } catch (e) { /* 畫不出來就留空 */ }
     return c;
   }
-  // 半身像（V0.33 福爾圖娜；V0.33.1 起是向量插畫）。照顯示的大小 × 螢幕的像素密度畫一次存起來，之後大廳重畫只要貼圖。沒有的角色回傳 null
-  var BUST = 168, bust = { px: 0, cv: null, im: null, wait: [] };      // BUST = 顯示幾 px（和 lobby.css 的 .lb-bust 一樣）
-  function paintBust() {
-    var px = Math.min(1024, Math.round(BUST * (window.devicePixelRatio || 1)));
-    if (bust.px !== px) { bust.cv = document.createElement('canvas'); bust.cv.width = bust.cv.height = px; bust.cv.getContext('2d').drawImage(bust.im, 0, 0, px, px); bust.px = px; }
-    bust.wait.splice(0).forEach(function (cv) { cv.width = cv.height = px; cv.getContext('2d').drawImage(bust.cv, 0, 0); });
+  // 高清插畫（福爾圖娜，向量）：bust = 角色卡的半身像（V0.33.1）、full = 角色說明的全身像（V0.33.2）。沒有的角色回傳 null。
+  // 照顯示的大小 × 螢幕的像素密度畫一次存起來，之後大廳重畫只要貼圖；w、h = 顯示幾 px（和 lobby.css 的 .lb-bust、.lb-full 一樣）
+  var ART = { bust: { w: 168, h: 168, wait: [] }, full: { w: 240, h: 388, wait: [] } };
+  function paintArt(A) {
+    var k = Math.min(3, window.devicePixelRatio || 1), pw = Math.round(A.w * k), ph = Math.round(A.h * k);
+    if (!A.cv || A.cv.width !== pw) { A.cv = document.createElement('canvas'); A.cv.width = pw; A.cv.height = ph; A.cv.getContext('2d').drawImage(A.im, 0, 0, pw, ph); }
+    A.wait.splice(0).forEach(function (cv) { cv.width = pw; cv.height = ph; cv.getContext('2d').drawImage(A.cv, 0, 0); });
   }
-  function bustOf(c) {
+  function artOf(c, kind) {
     if (!c.look || c.look.head !== 'fortuna' || !PA.FortunaBust) return null;
-    var cv = document.createElement('canvas'); cv.width = cv.height = 1; cv.className = 'lb-bust'; bust.wait.push(cv);
-    if (!bust.im) { bust.im = document.createElement('img'); bust.im.onload = function () { bust.ok = true; paintBust(); }; bust.im.src = PA.FortunaBust.url(); }
-    else if (bust.ok) paintBust();
+    var A = ART[kind], cv = document.createElement('canvas'); cv.width = cv.height = 1; cv.className = 'lb-' + kind; A.wait.push(cv);
+    if (!A.im) { A.im = document.createElement('img'); A.im.onload = function () { A.ok = true; paintArt(A); }; A.im.src = PA.FortunaBust.url(kind === 'full'); }
+    else if (A.ok) paintArt(A);
     return cv;
   }
   // 兩個型態並排（V0.12：被動 craving 有一階寫了 form 的角色）。第二型態的圖在同一份圖集裡，姿勢編號問角色圖那邊（PA.Lilim.pick({ form: 2 })）；
@@ -815,6 +816,7 @@
     var big48 = !!(c.look && c.look.head === 'regal');  // 48×48 的君王（V0.9.4）：預覽的框一樣要放大才裝得下
     var knC = !!(c.look && c.look.knight);              // 半人馬重甲騎士（V0.9.5，俯視的 48 格、連巨錘一起畫）：框要放大才裝得下
     var cell64 = !!(tallC && c.look.head === 'veil');   // 食腐者之王（64 格、枯枝伸到格子邊上）：大的 2 倍、小的 1 倍，剛好整格都放得下
+    var fullArt = artOf(c, 'full');      // 有全身像的：放在左邊那一欄的最上面，俯視的角色圖排在它下面
     if (PA.Sprites.standOn && PA.Sprites.standOn(c.look)) [2, 0, 6, 4].forEach(function (dir, i) { add(looks, charPreview(c.id, i ? 104 : 208, i ? 8 : 0, dir)); });      // 站立圖（試做）：正面 1:1，右、背面、左縮一半
     else [2, 0, 6, 4].forEach(function (dir, i) { add(looks, charPreview(c.id, cell64 ? (i === 0 ? 128 : 64) : i === 0 ? (tallC || big48 || knC ? 96 : 64) : (tallC ? 56 : (big48 || knC ? 48 : 32)), i === 0 ? 0 : 2, dir, knC && i ? 1 : undefined)); });
     add(info, add(h('div', 'lb-codex-head'), h('b', null, c.name), c.title ? h('span', 'lb-title', '「' + c.title + '」') : null, c.en ? h('span', 'dim', c.en) : null, c.test ? h('span', 'lb-badge', '測試用') : null));      // 稱號（V0.9.1）
@@ -1173,7 +1175,7 @@
       add(db, statLine([['範圍', '半徑 ' + num(c.death.radius) + ' px'], ['持續', num(c.death.duration) + ' 秒'], ['傷害', num(c.death.dps) + '/秒']]));
       add(info, db);
     }
-    add(box, looks, info);
+    add(box, fullArt ? add(h('div', 'lb-art-col'), fullArt, looks) : looks, info);
     return box;
   }
 
@@ -1529,7 +1531,7 @@
       var keysOf = function (list) { return (list || []).map(function (k, i) { return k ? SKILL_KEYS[i] + '：' + k.name : ''; }).filter(Boolean); };
       var ks = keysOf(c.skills), wl = [];
       if (c.weaponSkills) charWeapons(c).forEach(function (w) { var wk = keysOf(c.weaponSkills[w.id]); if (wk.length) wl.push(w.name + '　' + wk.join('　')); });   // 技能跟著武器變的角色：一把武器一行
-      add(b, bustOf(c) || charPreview(c.id, c.look && c.look.tall && c.look.head === 'veil' ? 64 : 48), h('span', 'lb-card-name', c.name), c.title ? h('span', 'lb-card-sub lb-title', '「' + c.title + '」') : null, h('span', 'lb-card-sub', charWeapons(c).map(function (w) { return w.name + (c.stageLocks && c.stageLocks.hasOwnProperty(w.id) && c.craving ? '（🔒' + stageName(c.craving, c.stageLocks[w.id]) + '解鎖）' : ''); }).join('、') || '拳頭'));      // V0.12：要升階才能用的武器標出來
+      add(b, artOf(c, 'bust') || charPreview(c.id, c.look && c.look.tall && c.look.head === 'veil' ? 64 : 48), h('span', 'lb-card-name', c.name), c.title ? h('span', 'lb-card-sub lb-title', '「' + c.title + '」') : null, h('span', 'lb-card-sub', charWeapons(c).map(function (w) { return w.name + (c.stageLocks && c.stageLocks.hasOwnProperty(w.id) && c.craving ? '（🔒' + stageName(c.craving, c.stageLocks[w.id]) + '解鎖）' : ''); }).join('、') || '拳頭'));      // V0.12：要升階才能用的武器標出來
       if (c.sets) c.sets.list.forEach(function (gs, gsi) {      // 兩套技能組（V0.8）：一套一行；V0.12：要升階才換得過去的那一套標出來
         var gk = keysOf(gs.own);
         if (gk.length) wl.push(gs.name + (gsi > 0 && c.sets.lockStage > 0 && c.craving ? '（🔒' + stageName(c.craving, c.sets.lockStage) + '解鎖）' : '') + '　' + gk.join('　'));
