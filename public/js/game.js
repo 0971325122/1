@@ -2264,7 +2264,7 @@
     var k;
     if (full) { for (k in vis) delete vis[k]; nameCache = {}; }
     else for (k in vis) { vis[k].has = false; vis[k].downBy = 0; vis[k].grabTarget = 0; }
-    state.corpseN = 0; lastNum = {}; FX.reset(); if (GD) GD.reset(); if (WH) WH.reset(); if (AL) AL.reset(); if (DS) DS.reset(); if (GS) GS.reset(); if (LV) LV.reset(); if (YU) YU.reset(); if (KG) KG.reset(); if (HZ) HZ.reset(); fakes.length = 0; if (PA.BossView) PA.BossView.reset(); camSnap = true; acc = 0; hitMark = 0; zoomHold = 0;
+    state.corpseN = 0; lastNum = {}; FX.reset(); if (GD) GD.reset(); if (WH) WH.reset(); if (AL) AL.reset(); if (DS) DS.reset(); if (GS) GS.reset(); if (LV) LV.reset(); if (YU) YU.reset(); if (KG) KG.reset(); if (HZ) HZ.reset(); fakes.length = 0; if (PA.BossView) PA.BossView.reset(); if (PA.Huh) PA.Huh.reset(); camSnap = true; acc = 0; hitMark = 0; zoomHold = 0;
     state.ents = EMPTY; state.spears.length = 0; spearOf = {};
     dimK = 0; state.dim = null;
   }

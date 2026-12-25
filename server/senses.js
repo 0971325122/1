@@ -1,0 +1,370 @@
+'use strict';
+/*
+ * PIXEL ARENA V0.32 - 夢魘的眼睛和耳朵
+ *
+ * 「夢魘沒有任何特權」靠這個檔案的形狀保證，不靠大腦自己守規矩：
+ *   - 資料只有一個來源：feed(封包)。那是 room.broadcast() 送給「這位玩家」的那一份，和真人的瀏覽器收到的走同一條路，
+ *     所以煙霧、閃光、視野變暗、偽裝（化名）、分不出來的禮物盒、只有本人看得到的標記，伺服器已經先照規則藏好了。
+ *   - 封包裡瀏覽器收得到、但真人在畫面上看不到的，這裡再拿掉（下面「拿掉的東西」）。
+ *   - 大腦（server/nightmare.js 的 Mind）只拿得到 look 這個物件，沒有 room、沒有任何玩家物件。原始的封包和還沒「看到」的畫面關在
+ *     open() 的閉包裡，從大腦摸不到。test/v32-bots.js 會把大腦摸得到的東西整個走一遍。
+ *
+ * 拿掉的東西：
+ *   - 鏡頭（480×270，會往準心的方向偏一點，和 public/js/game.js 的 updateCamera 一樣）以外的人、物品、場上的東西。封包裡其實有整張地圖的人
+ *   - 別人的精確生命：只留頭上血條的 12 格（render.js 的 drawBars）。hit 事件附帶的「剩餘生命」也拿掉
+ *   - 名單上「這個名字是化名」的記號（瀏覽器只拿它來決定不要播腳步聲）。這裡也只拿它做同一件事：偽裝的人走路沒有腳步聲
+ *   - 被閃光彈閃到（整個畫面是白的）、視野被弄暗（只看得到身邊一圈）的時候，圈外的東西一樣看不到：人伺服器已經不送了，地上的東西、飛彈由這裡拿掉
+ *   - 鏡頭外發生的事只剩下「聽到」：大概在左邊還是右邊、多遠、是什麼聲音（真人的喇叭只有左右聲道，分不出上下）
+ * 反應時間：別人的動作晚 LAG 個 tick 才看得到（look.tracks、look.events、look.haz…），聲音也一樣；自己的狀態（畫面下方的 HUD）是即時的。
+ * 省時間：大腦兩個 tick 想一次（BEAT；每個夢魘排在單數或雙數，o.beat），所以別人在哪裡、場上有什麼，也只在輪到自己的那一刻整理（look.due）。
+ * 事件每一刻都收，不會漏掉。
+ *
+ * look 的內容（大腦只能讀）：
+ *   id 我的編號、tick / now 現在、map 地圖、me 自己、hud 封包裡只給自己的那一格（冷卻、體力、層數…）
+ *   tracks  Map 編號 → Track：看過的人（最後看到的位置、速度、血條、武器、狀態、看過他出過的招）
+ *   events  這一次新看到的事件（格式和封包一樣），times 是每一個發生的時間；own 自己的事件（即時）
+ *   due     這一刻輪到我想了（odd = 每兩次裡的第二次，裝置跟不上時跳過的就是它；每個夢魘錯開）；stir = 上次想過之後，有誰走進了畫面、有新的事件或聲音
+ *   heard   最近聽到的聲音 [{ t, x, y, kind, near }]：左右和遠近大概準，上下是猜的
+ *   haz     場上看得到、會影響走位的東西（火、霧、寒氣、結界、預警…）
+ *   items、supply、boxes、gifts…  看過的物品與補給；roster 名單（記分板上看得到的）
+ *   lover   魔彈射手瞄準時，畫面邊緣指著「愛人」的箭頭 { a 角度 }（沒有箭頭 = null）
+ *   guide   偷禮物模式還背得動的時候，身邊指著最近禮物的箭頭 { a 角度 }
+ *   night   別人的聖誕驚魂夜 { o 誰, left 還剩幾秒 }
+ *   flues、myTraps  自己的煙囪（鑽煙囪的選單上看得到）、自己和隊友放的陷阱
+ */
+const CFG = require('../shared/config.js');
+const CHARS = require('../shared/characters.js');
+const MAPS = require('../shared/maps.js');
+const { THROWABLES, ACT } = require('../shared/weapons.js');
+
+const hyp = (x, y) => Math.sqrt(x * x + y * y);
+const DT = CFG.DT, FL = CFG.FL, HW = CFG.VIEW_W / 2, HH = CFG.VIEW_H / 2;
+const BEAT = 2;                  // 大腦幾個 tick 想一次
+const LAG = 4;                   // 別人的動作晚幾個 tick 才看得到。輪到自己的時候一次看完「4 個 tick 前」和「3 個 tick 前」的事，加上按鍵要到下一個 tick 才生效：別人出招、開槍、聲音平均 0.15 秒，走位改變平均 0.18 秒
+const KINDS = { ammo: 2, med: 3, armor: 4, throw: 5 };      // 地上的東西在封包裡的代號（和 server/room.js 的 KIND 一樣）
+const EDGE = 6;                  // 人的中心在畫面外幾 px 以內，身體還露在畫面裡
+const BARS = 12;                 // 頭上的血條有幾格
+// 腳步聲：和 public/js/game.js 的 footsteps() 同一套數字
+const STRIDE = 25, STRIDE_RUN = 32, STEP_HEAR = 230;
+const MUTE = new Set([ACT.AIR, ACT.LAND, ACT.BAT, ACT.POUNCE, ACT.ALOFT, ACT.VAULT, ACT.WRATH, ACT.ASSAULT, ACT.COCOON, ACT.CRUSADE, ACT.GULP, ACT.FLUE]);
+// 鏡頭外聽得到的聲音：事件 → [最遠幾 px, 哪一種]
+const SOUND = { shot: [430, 'shot'], sw: [240, 'swing'], cs: [380, 'skill'], sk: [380, 'skill'], fs: [300, 'skill'], hl: [430, 'skill'], fy: [300, 'skill'], ex: [480, 'boom'], cx: [400, 'boom'], hit: [280, 'fight'], gb: [320, 'skill'], tg: [320, 'skill'], bk: [320, 'skill'] };
+// 事件的位置寫在第幾欄；沒列出來的，位置就是 e[1] 那個人站的地方
+const AT = { shot: 3, be: 2, hit: 4, spawn: 2, ex: 2, cx: 2, hl: 3, die: 4, tg: 3, sq: 2, zh: 1, dr: 1, lk: 1, bk: 2, kis: 3, pit: 3, df: 3, dn: 3, al: 3, dy: 3, sv: 2, rc: 2, wt: 4, hxf: 3, hxe: 2, ych: 3, ycx: 2, yp: 3, ymw: 3, yfl: 3, yfr: 1, ybl: 2, ygf: 3, mwd: 2, mhr: 2, mhm: 2, msz: 3, hsp: 2, hsl: 4 };
+// 每個人都會知道的事（擊殺訊息、比賽流程、全場都聽得到的槍響）
+const PUBLIC = new Set(['left', 'gone', 'back', 'end', 'map', 'start', 'zw', 'bo', 'tl', 'hx7', 'hsd', 'hso', 'hsf', 'ynt']);
+
+const NONE = Object.freeze([]);
+
+class Track {
+  constructor(id) {
+    this.id = id; this.c = null; this.team = -1; this.npc = false; this.lord = 0;
+    this.x = 0; this.y = 0; this.vx = 0; this.vy = 0; this.t = -1e9;       // 那一刻站在哪裡（t = 那一刻的時間）
+    this.aim = 0; this.w = 0; this.fl = 0; this.act = 0; this.bits = 0; this.lx = 0;
+    this.max = 100; this.seg = BARS; this.hp = 100;                       // 血條幾格、估計的生命
+    this.alive = false; this.seen = false; this.since = -1e9; this.at = -1e9;      // 現在看得到嗎、這一次從什麼時候開始看到、最後一次看到
+    this.casts = {}; this.act0 = {};                                      // 看過他放技能：uid → 什麼時候（冷卻從那一刻算起）；act0 = 每一種動作最近一次開始的時間
+    this.swT = -1e9; this.shotT = -1e9;      // 最近一次揮擊、開槍
+    this.stunTo = -1e9; this.brokenTo = -1e9; this.armless = false;       // 被打暈到什麼時候、被破防到什麼時候、武器擲出去了
+    this.arm = 0;                                                         // 估計還有多少護甲（打他的時候跳出來的「甲 N」；沒打過 = 不知道）
+    this.walked = 0; this.steps = 0;                                      // 在身邊走了多遠、聽到幾步（偽裝的人沒有腳步聲）
+    this.sx = null; this.sy = null;                                       // 陰影
+    this.rush = null;                                                     // 正在衝刺：哪一招、什麼時候、從哪裡開始
+    this.wind = null;                                                     // 正在蓄力：哪一招、什麼時候開始
+    this.skin = false;                                                    // 殺過人（皮行者：手上有剝來的皮）
+    this.stunAt = -1e9; this.got = 0;
+  }
+}
+
+// 別人頭上的血條畫多長：和 render.js 的 drawBars 用同一套算法（只看得到角色和狀態算得出來的上限）
+function barMax(c, bits) {
+  let m = c.stats.hp || CFG.MAX_HP;
+  if (c.passive && bits) m = CHARS.passiveMaxHp(c.passive, bits, m);
+  else if (c.hunger) m += CHARS.hungerMods(c.hunger, CHARS.hungerOfBits(c, bits)).hpAdd;
+  else if (c.domain) m = Math.round(m * CHARS.domainMods(c.domain, CHARS.domainOfBits(c, bits)).hp);
+  return m;
+}
+
+/*
+ * o = { map 地圖 id, mode 模式資料, rnd 亂數, team }。回傳 { look, feed }：
+ *   feed(封包) 由外殼接在 socket.emit 上；look 交給大腦
+ */
+function open(id, o) {
+  const rnd = o.rnd || Math.random;
+  const look = {
+    id, tick: 0, now: 0, map: MAPS.get(o.map), mode: o.mode, lag: LAG,
+    me: { id, c: null, x: 0, y: 0, aim: 0, hp: 0, max: 100, w: 0, fl: 0, act: 0, bits: 0, lx: 0, alive: false, team: -1 },
+    hud: null, tracks: new Map(), roster: {}, events: [], own: [], heard: [], haz: [], nades: [], dots: null, flues: [], myTraps: [],
+    items: new Map(), supply: [], points: [], boxes: new Map(), gifts: new Map(), traps: null, bags: new Map(),
+    match: [0, -1, 1], wave: null, boss: null, score: null, lover: null, guide: null, night: null, aim: 0, aimD: 0, cx: 0, cy: 0, round: 0, seenAt: 0,
+    times: [], due: false, odd: false, stir: false, beat: BEAT
+  };
+  const queue = [], alias = {}, pace = new Map(), fakes = [], ours = new Set(), ears = [], beat0 = (o.beat || 0) % BEAT, half = Math.floor((o.beat || 0) / BEAT) % 2; let round = 0;
+  const raw = { it: [], sm: [], fg: [], fz: [], zn: [], ms: [], bs: [], hg: [] };      // 有變才送的清單：最近一次的樣子（鏡頭移過去才看得到）
+  resetMap();
+
+  function resetMap() {
+    look.supply = look.map.supplies.map((s) => ({ x: s.x, y: s.y, up: true, at: -1e9 }));
+    // 固定刷新點（急救包、護甲片、投擲物…）：地圖上哪裡會有是玩過就知道的事；現在還在不在，要看到才知道（沒看過當作在，看到被撿走的照重生時間算）
+    const pk = look.mode.pickups, guns = look.mode.guns !== false;
+    look.points = pk === false || !pk ? [] : look.map.items.filter((d) => KINDS[d.kind] && (pk !== 'support' || d.kind === 'med' || d.kind === 'ammo') && (pk !== 'melee' || (d.kind !== 'ammo' && d.kind !== 'throw')) && (d.kind !== 'throw' || look.mode.throwables !== false) && (d.kind !== 'ammo' || guns))
+      .map((d) => ({ x: d.x, y: d.y, kind: KINDS[d.kind], up: true, at: -1e9, wait: CFG.ITEMS[d.kind].respawn + 1 }));
+    ours.clear(); look.items.clear(); look.boxes.clear(); look.gifts.clear(); look.heard.length = 0; ears.length = 0; look.haz = []; look.nades = NONE;
+  }
+  const friend = (q) => { const r = look.roster[q], m = look.roster[id]; return !!r && !!m && (r.owner === id || (r.team >= 0 && r.team === m.team)); };      // 隊伍寫在記分板上
+  let clear = 0;                                         // 現在看得到多遠（0 = 整個畫面）：被閃到、視野變暗
+  const inView = (x, y, pad) => Math.abs(x - look.cx) <= HW + pad && Math.abs(y - look.cy) <= HH + pad && (!clear || hyp(x - look.me.x, y - look.me.y) <= clear + Math.max(0, pad));
+
+  // 從 (x, y) 朝 a 的一條長線有沒有橫過畫面（both = 往兩邊）
+  function crosses(x, y, a, both) {
+    const ux = Math.cos(a), uy = Math.sin(a); let lo = both ? -2200 : 0, hi = 2200;
+    for (const [p, u, c, h] of [[x, ux, look.cx, HW], [y, uy, look.cy, HH]]) {
+      if (Math.abs(u) < 1e-6) { if (Math.abs(p - c) > h) return false; continue; }
+      const t0 = (c - h - p) / u, t1 = (c + h - p) / u; lo = Math.max(lo, Math.min(t0, t1)); hi = Math.min(hi, Math.max(t0, t1));
+    }
+    return lo < hi;
+  }
+
+  // 鏡頭看哪裡：自己 + 準心偏移的 28%，夾在地圖裡。魔彈射手瞄準的時候視線離開身體，看的是準心那裡
+  function camera() {
+    const m = look.me, map = look.map;
+    let x = m.x, y = m.y;
+    if (m.alive) {
+      const ax = Math.cos(look.aim) * look.aimD, ay = Math.sin(look.aim) * look.aimD;
+      if (m.act === ACT.HEXAIM || m.act === ACT.HEXCAST) { x += ax; y += ay; }
+      else { x += Math.max(-HW, Math.min(HW, ax)) * 0.28; y += Math.max(-HH, Math.min(HH, ay)) * 0.28; }
+    }
+    look.cx = Math.max(HW, Math.min(Math.max(HW, map.PW - HW), x));
+    look.cy = Math.max(HH, Math.min(Math.max(HH, map.PH - HH), y));
+  }
+
+  // 聽到一個聲音：左右聲道分得出左右、大小聲分得出遠近（都有誤差），**分不出在上面還是下面**——和真人一樣先猜一邊，
+  // 往那邊走過去聲音反而變小，就改猜另一邊
+  let ear = { t: -1e9, up: 1, d: 0, y: 0 };
+  function hear(x, y, kind, range, now) {
+    const m = look.me, dx = x - m.x, d = hyp(dx, y - m.y);
+    if (d > range || !m.alive) return;
+    if (now - ear.t > 2) ear = { t: now, up: rnd() < 0.5 ? -1 : 1, d, y: m.y };
+    else { if ((m.y - ear.y) * ear.up > 14) { if (d > ear.d + 8) ear.up = -ear.up; ear.d = d; ear.y = m.y; } ear.t = now; }
+    const r = d * (0.78 + rnd() * 0.5), sx = Math.max(-r, Math.min(r, dx * (0.85 + rnd() * 0.3)));
+    ears.push({ t: now, x: m.x + sx, y: m.y + Math.sqrt(Math.max(0, r * r - sx * sx)) * ear.up, kind, near: d < 150 });      // 過了反應時間才「聽到」（see 之前搬進 look.heard）
+  }
+
+  const lureBits = (sx, who) => { if (sx) for (const q of sx) if (q[0] === who) return q[1] || 0; return 0; };
+
+  // ------------------------------------------------------------------ 收到一個封包：自己的部分馬上更新，別人的部分照鏡頭裁好、晚一點才看到
+  function feed(msg) {
+    const now = msg.t * DT, m = look.me, due = look.due = (msg.t + beat0) % BEAT === 0;
+    look.odd = due && ((msg.t + beat0) / BEAT + half) % 2 === 1;
+    look.tick = msg.t; look.now = now; look.hud = msg.me; look.match = msg.m; if (look.own.length) look.own = [];
+    if (msg.zw) look.wave = msg.zw;
+    if (msg.bo) look.boss = msg.bo;
+    if (msg.hs) look.score = msg.hs;
+    if (msg.ro) setRoster(msg.ro);
+    if (msg.e) for (const e of msg.e) if (e[0] === 'map') { look.map = MAPS.get(e[1]); look.round++; queue.length = 0; raw.it = []; for (const k in raw) raw[k] = []; for (const t of look.tracks.values()) { t.casts = {}; t.seen = false; t.at = -1e9; } resetMap(); }
+    for (const r of msg.p) if (r[0] === id) {
+      m.x = r[1]; m.y = r[2]; m.aim = r[3]; m.hp = r[4]; m.w = r[5]; m.fl = r[6]; m.act = r[7] || 0; m.bits = r[8] || 0; m.lx = lureBits(msg.sx, id);
+      m.alive = (r[6] & FL.ALIVE) !== 0;
+      m.max = msg.me.mh || (m.c ? barMax(m.c, m.bits) : 100);
+      break;
+    }
+    camera();
+    { const h = msg.me, a = h.fb > 0.25 ? THROWABLES.flash.hideDist : 0, b = h.dm ? h.dm[1] : 0, c = h.yd ? h.yd[1] : 0; clear = Math.min(a || 1e9, b || 1e9, c || 1e9); if (clear > 1e8 || !m.alive) clear = 0; }
+    // --- 有變才送的清單 ---
+    if (msg.it) raw.it = msg.it;
+    if (msg.sm) raw.sm = msg.sm.map((s) => ({ k: 'smoke', x: s[0], y: s[1], r: s[2], until: now + s[3], o: 0 }));
+    if (msg.fg) raw.fg = msg.fg.map((s) => ({ k: 'fog', x: s[0], y: s[1], r: s[2], until: now + s[3], o: 0, ch: s[4] }));
+    if (msg.fz) raw.fz = msg.fz.map((s) => ({ k: 'frost', x: s[0], y: s[1], r: s[2], until: now + s[3], o: s[6], stuck: s[4] === 1 }));
+    if (msg.zn) raw.zn = msg.zn.map((s) => ({ k: 'zone', kind: s[0], x: s[1], y: s[2], r: s[3], until: now + s[4], born: now - s[5], o: s[6], ang: s[8], arc: s[9], p1: s[10], id: s[11] }));
+    if (msg.ms) raw.ms = msg.ms.map((s) => ({ k: 'mist', x: s[0], y: s[1], r: s[2], until: now + s[3], o: s[4] }));
+    if (msg.hg) raw.hg = msg.hg;
+    // 自己和隊友放的盒子：放下去的那一刻（ybx 只送給看得到的人）記住是哪一個；裡面有陷阱的那幾個，自己人看得到標記（me.yt）
+    const box = msg.yb || raw.hg;
+    if (msg.e) for (const e of msg.e) if (e[0] === 'ybx' && (e[1] === id || friend(e[1]))) for (const b of box) if (Math.abs(b[1] - e[2]) < 2 && Math.abs(b[2] - e[3]) < 2) ours.add(b[0]);
+    // --- 事件：自己的馬上知道；別人的看得到才留，看不到的變成聲音 ---
+    let evs = null;
+    if (msg.e) for (const e0 of msg.e) {
+      const e = clean(e0), mine = e[1] === id;
+      if (mine && e[0] !== 'hit' && e[0] !== 'die') look.own.push(e);
+      if (e[0] === 'mi') { fakes.push({ e: e, t: now, d: STRIDE * 0.55, at: 0, shot: 0 }); continue; }
+      let keep = e, sound = null, x = 0, y = 0;
+      if (e[0] === 'die') { if (!mine && !inView(e[4], e[5], EDGE)) keep = ['die', e[1], e[2], e[3], NaN, NaN, 0, e[7]]; }      // 看不到的：只有左上角的擊殺訊息
+      else if (!PUBLIC.has(e[0]) && !mine) {
+        const i = AT[e[0]];
+        if (i) { x = e[i]; y = e[i + 1]; } else { let r = null; for (const q of msg.p) if (q[0] === e[1]) { r = q; break; } if (!r) continue; x = r[1]; y = r[2]; }
+        if (typeof x !== 'number' || typeof y !== 'number') continue;
+        if (!inView(x, y, EDGE)) { keep = null; sound = SOUND[e[0]]; }
+      }
+      if (keep) (evs || (evs = [])).push(keep); else if (sound) hear(x, y, sound[1], sound[0], now);
+    }
+    if (fakes.length) playFakes(now);
+    if (!due) { if (evs) queue.push({ t: msg.t, now, rows: null, evs }); return; }
+
+    // ================================================================ 輪到自己的那一刻：整理別人在哪裡、場上有什麼
+    look.dots = msg.me.sn || null; look.traps = msg.me.sg || null;
+    look.flues = msg.yc ? msg.yc.filter((s) => s[3] === id).map((s) => ({ id: s[0], x: s[1], y: s[2] })) : NONE;      // 自己的煙囪（鑽煙囪的選單上看得到每一座在哪裡）
+    look.night = null; if (msg.yn) for (const n of msg.yn) if (n[0] !== id && !friend(n[0])) look.night = { o: n[0], left: n[1] };      // 別人的聖誕驚魂夜：全場都看得到天黑了
+    // --- 別人：只留鏡頭裡的；鏡頭外的只剩腳步聲 ---
+    const rows = [];
+    for (const r of msg.p) {
+      if (r[0] === id) continue;
+      const vis = inView(r[1], r[2], EDGE), step = (r[6] & FL.ALIVE) !== 0 && footstep(r, vis, now);
+      if (!vis) continue;
+      const c = CHARS.at(look.roster[r[0]] ? look.roster[r[0]].ch : 0), mx = barMax(c, r[8] || 0), seg = Math.min(BARS, Math.max(r[4] > 0 ? 1 : 0, Math.round(BARS * r[4] / mx)));
+      rows.push([r[0], r[1], r[2], r[3], seg, r[5], r[6], r[7] || 0, r[8] || 0, r[9], r[10], lureBits(msg.sx, r[0]), mx, step ? 1 : 0]);
+    }
+    look.myTraps = NONE; if (msg.me.yt && msg.me.yt.length) { look.myTraps = []; for (const t of msg.me.yt) { const b = box.find((q) => q[0] === t[0]); if (b) { ours.add(b[0]); look.myTraps.push({ id: t[0], x: b[1], y: b[2], on: t[1] === 1 }); } } }
+    // --- 場上看得到的東西 ---
+    const haz = [], put = (h) => { if (h.until > now && inView(h.x, h.y, h.r || 0)) haz.push(h); };
+    for (const h of raw.sm) put(h); for (const h of raw.fg) put(h); for (const h of raw.fz) put(h); for (const h of raw.zn) put(h); for (const h of raw.ms) put(h);
+    if (msg.gf) for (const s of msg.gf) put({ k: 'field', o: s[0], x: s[1], y: s[2], r: s[3], until: now + s[4] });
+    if (msg.ab) for (const s of msg.ab) put({ k: 'pit', o: s[1], x: s[2], y: s[3], r: s[4], until: now + s[5], from: now + s[6] });
+    if (msg.hp) for (const s of msg.hp) put({ k: 'pour', o: s[7], x: s[1], y: s[2], r: s[3], from: now - s[4] + s[5], until: now - s[4] + s[5] + s[6] });
+    if (msg.hc) for (const s of msg.hc) { const h = { k: 'hex', o: s[0], ph: s[1], x: s[2], y: s[3], ang: s[4], at: now + s[5], until: now + 9, r: 0, to: s[6] || 0 }; if (inView(h.x, h.y, 0) || (h.ph < 5 && crosses(h.x, h.y, h.ang, h.ph === 4))) haz.push(h); }      // 法陣的路徑畫過整張地圖：線橫過畫面就看得到
+    // 魔彈射手瞄準的時候，畫面邊緣有一個箭頭指著「愛人」（devilshot.js 的 pointer，一圈分 24 格）；其他時候沒有
+    look.lover = null;
+    if (msg.me.pt && msg.me.pt[0] === 1 && (m.act === ACT.HEXAIM || m.act === ACT.HEXCAST)) for (const r of msg.p) if (r[0] === msg.me.pt[2] && (r[6] & FL.ALIVE) && !inView(r[1], r[2], -8)) look.lover = { a: Math.round(Math.atan2(r[2] - look.cy, r[1] - look.cx) / (Math.PI / 12)) * Math.PI / 12 };
+    // 偷禮物：還背得動的時候，身邊有一個箭頭指著最近的禮物（heist.js 的指路箭頭，禮物在畫面裡就不畫）；只有方向。最近的剛好是自己放的盒子就等於沒有線索
+    look.guide = null;
+    if (raw.hg.length && m.alive && look.mode.heist) {
+      const n = msg.me.hq ? msg.me.hq.length : 0, most = look.mode.heist.carry; let b = null, bd = 1e9;
+      if (n < most && !(n && n >= most - 1)) for (const g of raw.hg) { const d = hyp(g[1] - m.x, g[2] - m.y); if (d < bd) { bd = d; b = g; } }
+      if (b && bd > 60 && !ours.has(b[0]) && !inView(b[1], b[2], 0)) look.guide = { a: Math.round(Math.atan2(b[2] - m.y, b[1] - m.x) / (Math.PI / 12)) * Math.PI / 12 };
+    }
+    if (msg.hb) for (const s of msg.hb) put({ k: 'bolt', id: s[0], x: s[2], y: s[3], ang: s[4], o: s[5], to: s[6], r: 8, until: now + 1 });
+    if (msg.kw) for (const s of msg.kw) put({ k: 'ward', id: s[0], x: s[1], y: s[2], r: s[3], up: s[4] === 1, until: now + s[5] + (s[4] ? 0 : 4), hp: s[6], mine: s[7] === 1 });
+    if (msg.kf) for (const s of msg.kf) put({ k: 'flame', id: s[0], x: s[1], y: s[2], ang: s[3], r: s[4], arc: s[5], until: now + s[6], mine: s[7] === 1 });
+    if (msg.kz) for (const s of msg.kz) put({ k: 'world', id: s[0], x: s[1], y: s[2], r: s[3], born: now - s[4], until: now + 9, mine: s[6] === 1 });
+    if (msg.yc) for (const s of msg.yc) put({ k: 'stack', id: s[0], x: s[1], y: s[2], o: s[3], hp: s[4], r: 8, until: now + 9 });
+    if (msg.yx) for (const s of msg.yx) put({ k: 'maw', id: s[0], x: s[1], y: s[2], hp: s[4], r: 8, until: now + 9 });
+    const nades = msg.g && msg.g.length ? msg.g.filter((g) => inView(g[2], g[3], 4)) : NONE;
+    queue.push({ t: msg.t, now, rows, evs, haz, nades, boxes: msg.yb || null, bags: msg.hk || null, cx: look.cx, cy: look.cy, mx: m.x, my: m.y, cl: clear, sp: msg.sp });
+    if (look.events.length) { look.events = []; look.times = []; }
+    look.stir = false;
+    while (ears.length && ears[0].t <= now - LAG * DT + 0.001) { look.heard.push(ears.shift()); look.stir = true; if (look.heard.length > 24) look.heard.shift(); }
+    while (queue.length && queue[0].t <= msg.t - LAG + BEAT - 1) see(queue.shift());      // 4 個 tick 前的畫面，和那之後一刻的事件
+  }
+
+  // hit 事件：「剩餘生命」拿掉（自己的除外）；護甲擋了多少只有打的人看得到
+  function clean(e) {
+    if (e[0] !== 'hit' || e[1] === id) return e;
+    const c = e.slice(0, 14); c[9] = -1; if (e[2] !== id) c[12] = 0;
+    return c;
+  }
+
+  // 腳步聲：規則照 public/js/game.js 的 footsteps()。偽裝的人（化名）沒有腳步聲——這就是看得出來的破綻
+  function footstep(r, vis, now) {
+    let s = pace.get(r[0]); if (!s) { s = { x: r[1], y: r[2], d: 0 }; pace.set(r[0], s); }
+    const d = hyp(r[1] - s.x, r[2] - s.y); s.x = r[1]; s.y = r[2];
+    const ro = look.roster[r[0]];
+    if (!(d > 0.2) || d > 30) { s.d = Math.max(s.d, STRIDE * 0.55); return false; }
+    if (alias[r[0]] || (ro && ro.npc) || (r[6] & (FL.DOWN | FL.DASH | FL.GRAB)) || MUTE.has(r[7] || 0) || CHARS.mountedOfBits(r[8] || 0)) return false;
+    const len = (r[6] & FL.SPRINT) ? STRIDE_RUN : STRIDE;
+    s.d += d; if (s.d < len) return false;
+    s.d = Math.min(len, s.d - len);
+    if (!vis) hear(r[1], r[2], 'step', STEP_HEAR, now);
+    return true;
+  }
+  // 皮行者的學舌：假的腳步聲和槍聲，聽起來和真的一樣
+  function playFakes(now) {
+    for (let i = fakes.length - 1; i >= 0; i--) {
+      const f = fakes[i], e = f.e, a = now - f.t, k = e[6] > 0 ? Math.min(1, a / e[6]) : 1, len = hyp(e[4] - e[2], e[5] - e[3]);
+      f.d += len * k - f.at; f.at = len * k;
+      if (f.d >= STRIDE) { f.d -= STRIDE; hear(e[2] + (e[4] - e[2]) * k, e[3] + (e[5] - e[3]) * k, 'step', STEP_HEAR, now); }
+      while (f.shot < (e[8] || 0) && a >= e[6] + (e[10] || 0) + f.shot * (e[9] || 0.2)) { f.shot++; hear(e[4], e[5], 'shot', SOUND.shot[0], now); }
+      if (f.shot >= (e[8] || 0) && a > e[6]) fakes.splice(i, 1);
+    }
+  }
+
+  // 名單（按 Tab 看得到的記分板）：名字、擊殺、死亡、角色、隊伍
+  function setRoster(ro) {
+    const keep = {};
+    for (const r of ro) {
+      if (r[10] === 1) alias[r[0]] = true;                 // 只給 footstep() 用，不放進 look
+      const c = CHARS.at(r[6]);
+      keep[r[0]] = look.roster[r[0]] = { id: r[0], name: r[1], kills: r[2], deaths: r[3], ch: r[6], c, npc: r[7] === 1, owner: r[8] || 0, lord: r[9] || 0, team: r.length > 11 ? r[11] : -1 };
+      if (r[0] === id) { look.me.c = c; look.me.team = r.length > 11 ? r[11] : -1; }
+      const t = look.tracks.get(r[0]); if (t) dress(t);
+    }
+    for (const k in look.roster) if (!keep[k]) { delete look.roster[k]; look.tracks.delete(+k); delete alias[k]; pace.delete(+k); }
+  }
+  function dress(t) { const r = look.roster[t.id]; if (r) { if (t.c !== r.c) { t.c = r.c; t.casts = {}; } t.team = r.team; t.npc = r.npc; t.lord = r.lord || r.owner; } else if (!t.c) t.c = CHARS.at(0); }
+
+  // ------------------------------------------------------------------ 過了反應時間，這一格畫面才「看到」
+  function see(f) {
+    if (f.evs) { for (const e of f.evs) { note(e, f.now); look.events.push(e); look.times.push(f.now); } look.stir = true; }
+    if (!f.rows) return;
+    look.seenAt = f.now; const tr = look.tracks, n = ++round;
+    for (const r of f.rows) {
+      let t = tr.get(r[0]); if (!t) { t = new Track(r[0]); dress(t); tr.set(r[0], t); }
+      const gap = f.now - t.t, alive = (r[6] & FL.ALIVE) !== 0, dx = r[1] - t.x, dy = r[2] - t.y, d = hyp(dx, dy);
+      t.got = n;
+      if (gap < 0.2 && d < 40 && t.alive) { t.vx = dx / gap; t.vy = dy / gap; }
+      else { t.vx = 0; t.vy = 0; }
+      if (!t.seen || !t.alive) { t.since = f.now; look.stir = true; }
+      if (d < 60 && gap < 0.5 && hyp(r[1] - look.me.x, r[2] - look.me.y) < 170 && d > 0.2 && !(r[6] & (FL.DOWN | FL.DASH | FL.GRAB)) && !MUTE.has(r[7]) && !CHARS.mountedOfBits(r[8]) && !t.npc) t.walked += d;
+      if (r[13]) t.steps++;
+      if (r[7] !== t.act && r[7]) t.act0[r[7]] = f.now;
+      t.x = r[1]; t.y = r[2]; t.t = f.now; t.aim = r[3]; t.w = r[5]; t.fl = r[6]; t.act = r[7]; t.bits = r[8]; t.sx = r[9] === undefined ? null : r[9]; t.sy = r[10] === undefined ? null : r[10]; t.lx = r[11];
+      const lo = (r[4] - 0.5) / BARS * r[12], hi = Math.min(r[12], (r[4] + 0.5) / BARS * r[12]);
+      if (!t.seen && f.now - t.at > 1.5 || t.max !== r[12]) t.hp = r[4] / BARS * r[12];
+      t.max = r[12]; t.seg = r[4]; t.hp = r[4] ? Math.max(Math.max(1, lo), Math.min(hi, t.hp)) : 0;
+      t.alive = alive; t.seen = true; t.at = f.now;
+      if (!(r[6] & FL.STUN) && t.stunTo > f.now + 0.2 && f.now - t.stunAt > 0.1) t.stunTo = f.now;      // 醒得比預計早（「不屈」…）
+    }
+    for (const t of tr.values()) if (t.got !== n) t.seen = false;
+    look.haz = f.haz; look.nades = f.nades;
+    if (look.bags.size) look.bags.clear(); if (f.bags) for (const b of f.bags) { const t = tr.get(b[0]); if (t && t.got === n) look.bags.set(b[0], { n: b[1], big: b[2] }); }
+    if (n % 3 === 1) ground(f);
+  }
+  // 地上的東西、補給箱：鏡頭裡的才知道現在還在不在（每 0.2 秒看一次就夠）
+  function ground(f) {
+    const vis = (x, y) => Math.abs(x - f.cx) <= HW && Math.abs(y - f.cy) <= HH && (!f.cl || hyp(x - f.mx, y - f.my) <= f.cl);
+    for (const it of look.items.values()) if (vis(it.x, it.y)) look.items.delete(it.id);
+    for (const it of raw.it) if (vis(it[1], it[2])) look.items.set(it[0], { id: it[0], x: it[1], y: it[2], kind: it[3], sub: it[4], at: f.now });
+    look.supply.forEach((s, i) => { if (vis(s.x, s.y)) { const up = (f.sp & (1 << i)) !== 0; if (!up && s.up) s.at = f.now; s.up = up; } else if (!s.up && f.now - s.at > CFG.SUPPLY_RESPAWN + 1) s.up = true; });
+    for (const q of look.points) if (vis(q.x, q.y)) { let up = false; for (const it of look.items.values()) if (it.kind === q.kind && Math.abs(it.x - q.x) < 2 && Math.abs(it.y - q.y) < 2) { up = true; break; } if (!up && q.up) q.at = f.now; q.up = up; } else if (!q.up && f.now - q.at > q.wait) q.up = true;
+    for (const b of look.boxes.values()) if (vis(b.x, b.y)) look.boxes.delete(b.id);
+    if (f.boxes) for (const b of f.boxes) if (vis(b[1], b[2])) look.boxes.set(b[0], { id: b[0], x: b[1], y: b[2], own: ours.has(b[0]) });
+    for (const g of look.gifts.values()) if (vis(g.x, g.y)) look.gifts.delete(g.id);
+    for (const g of raw.hg) if (vis(g[1], g[2])) look.gifts.set(g[0], { id: g[0], x: g[1], y: g[2], big: g[3] === 1, own: ours.has(g[0]) });
+  }
+
+  // 看到別人出招就記下來：之後靠它推算冷卻
+  function note(e, now) {
+    const t = look.tracks.get(e[1]);
+    switch (e[0]) {
+      case 'cs':
+        if (!t || !t.c) return;
+        t.act0['u' + e[5]] = now;
+        { const k = CHARS.skillByUid(t.c, e[5]); if (!k) return;
+          if (e[2] === 5) { t.wind = { k, t: now }; return; }                    // 開始蓄力：什麼時候會放出來算得出來
+          if (t.wind && t.wind.k === k) t.wind = null;
+          if (k.kind === 'mount') { if (e[2] === 2) t.casts[k.cdUid] = now; else if (e[2] === 1) t.casts[k.cdUid] = now + k.duration; }
+          else if (k.kind === 'onslaught') { if (e[2] === 1) t.casts[k.cdUid] = now + k.duration; else if (e[2] === 2) t.casts[k.cdUid] = now; }
+          else if (e[2] === 1) t.casts[k.cdUid] = now;
+          if (k.kind === 'shed' && e[2] === 1) t.skin = false;
+          if (e[2] === 1 && k.distance && k.speed) { t.rush = { k, t: now, x: t.x, y: t.y }; } }
+        return;
+      case 'sw': if (t) t.swT = now; return;
+      case 'shot': if (t) t.shotT = now; return;
+      case 'fy': if (t && e[2] === 1) t.casts.fly = now; return;
+      case 'hl': if (t) { if (e[2] === 1) t.armless = true; else if (e[2] >= 4) t.armless = false; } return;
+      case 'gk': if (t) t.brokenTo = now + e[2]; return;
+      case 'la': if (t) { t.stunTo = Math.max(t.stunTo, now + e[2]); t.stunAt = now; } return;
+      case 'hit':
+        if (t) { t.hp -= e[3]; if (e[2] === id && e[3] > 0) t.arm = e[12] > 0 ? Math.max(0, (t.arm || 30) - e[12]) : (e[8] === 2 ? t.arm : 0); }
+        return;
+      case 'die':
+        if (t) { t.alive = false; t.hp = 0; t.armless = false; t.stunTo = -1e9; t.skin = false; }
+        { const q = look.tracks.get(e[2]); if (q && q !== t) q.skin = true; }            // 殺了人的皮行者手上會有一張皮（擊殺訊息大家都看得到）
+        return;
+      case 'spawn': if (t) { t.alive = true; t.hp = t.max; t.arm = 0; } return;
+      case 'left': look.tracks.delete(e[1]); return;
+    }
+  }
+
+  return { look, feed };
+}
+
+module.exports = { open, Track, barMax, LAG, BEAT, BARS };

@@ -5,7 +5,8 @@
  *   - 怎麼開：網址加上 ?solo（例如 http://localhost:3000/?solo），或用 tools/build-solo.js 做出來的單機版（window.PA_SOLO = true）。
  *   - 怎麼跑：伺服器那一份對戰程式（server/room.js + 電腦對手 server/bots.js + server/local.js）打包成 solo/sim.js，
  *     在這個網頁裡每 1/30 秒推進一次；這裡提供一個「假的 window.io」，net.js 以為自己連上了伺服器，其他前端程式完全照舊。
- *   - 大廳多一列「電腦對手」的數量和難度；排行榜、玩家資料兩個分頁收起來（單機不保存戰績）。
+ *   - 大廳多一列電腦的數量和難度；排行榜、玩家資料兩個分頁收起來（單機不保存戰績）。
+ *     V0.32 起難度有五級，「對手難度」「隊友難度」分開選（沒有隊友的模式，隊友那一列照樣列出來但寫明用不到）；以前存的設定只有一個難度，兩邊都用它。
  *   - 打開設定或切到別的分頁時，整個對戰暫停。
  * 不是單機模式時，這個檔案只在大廳加一行「單機模式」的連結，其他什麼都不做。
  */
@@ -15,13 +16,18 @@
   var CFG = PA.CFG || {};
   var KEY = 'pixel-arena-solo-v1';
   var COUNTS = [1, 3, 5, 7, 11, 15];
-  var LEVELS = [['easy', '簡單'], ['normal', '普通'], ['hard', '困難']];
-  var LEVEL_NAME = { easy: '簡單', normal: '普通', hard: '困難' };
+  // 五級難度，由弱到強（和 server/botlevels.js 的 LIST 一樣）
+  var LEVELS = [['maggot', '！？蛆蛆？！'], ['easy', '簡單'], ['normal', '普通'], ['hard', '困難'], ['nightmare', '夢魘']];
+  var LEVEL_NAME = {};
+  LEVELS.forEach(function (l) { LEVEL_NAME[l[0]] = l[1]; });
   var LEVEL_DESC = {
+    maggot: '反應慢好幾拍、準頭亂飄，不擋也不躲，技能亂放，走到一半還會忘記要去哪。',
     easy: '反應慢、槍法散，很少用技能和投擲物。適合熟悉操作。',
     normal: '會找掩護、撿補給、用技能和投擲物，槍法中等。',
-    hard: '反應快、預判走位、技能和投擲物用得積極，血少會撤退。'
+    hard: '反應快、預判走位、技能和投擲物用得積極，血少會撤退。',
+    nightmare: '記得你放過什麼招，會騙招、繞背、算好時機才動手。它只看得到你也看得到的東西，冷卻和傷害都和你一樣。'
   };
+  var PLAYBOOK_NOTE = '吸血鬼、溫迪戈、杜拉罕有專屬打法，其他角色先用通用的打法。';
 
   function isSoloUrl() {
     var q = (window.location && (window.location.search + window.location.hash)) || '';
@@ -42,6 +48,7 @@
   var CSS = [
     'html.solo #lobby-tabs [data-tab="board"], html.solo #lobby-tabs [data-tab="profile"] { display: none; }',
     '#solo-opts { margin: 0 0 .2em; }',
+    '#solo-opts .solo-off .lb-row { opacity: .5; }',
     '.solo-link-row { margin: .5em 0 0; font-size: .85em; color: var(--dim, #9a9cab); text-align: center; }',
     '.solo-link { color: var(--gold, #f2c037); }',
     '#solo-pause-note { margin: .2em 0 .7em; font-size: .85em; color: var(--gold, #f2c037); }'
@@ -72,11 +79,13 @@
   }
 
   // ------------------------------------------------------------------ 單機設定（存在這個瀏覽器）
-  var opts = { bots: 5, level: 'normal' };
+  // level = 對手難度、mate = 隊友難度（V0.32）
+  var opts = { bots: 5, level: 'normal', mate: 'normal' }, modeId = 'ffa';
   try {
     var saved = JSON.parse(window.localStorage.getItem(KEY) || 'null');
     if (saved && COUNTS.indexOf(saved.bots) >= 0) opts.bots = saved.bots;
-    if (saved && LEVEL_NAME[saved.level]) opts.level = saved.level;
+    if (saved && LEVEL_NAME[saved.level]) opts.level = opts.mate = saved.level;      // 舊的設定沒有分開：兩邊都用原本那一級
+    if (saved && LEVEL_NAME[saved.mate]) opts.mate = saved.mate;
   } catch (e) { /* 讀不到就用預設 */ }
   function saveOpts() { try { window.localStorage.setItem(KEY, JSON.stringify(opts)); } catch (e) { /* 無痕模式之類：不保存 */ } }
 
@@ -132,7 +141,7 @@
   function start(SIM) {
     if (server) return;
     server = new SIM.LocalServer({
-      bots: opts.bots, level: opts.level,
+      bots: opts.bots, level: opts.level, mate: opts.mate,
       onError: function (e) { if (window.console) console.error('[單機模式]', e); }
     });
     Solo.server = server;
@@ -164,6 +173,32 @@
     var dt = lastT ? t - lastT : 0;
     lastT = t;
     Solo.tick(dt);
+    if (!asked && (server.room ? server.undecided : cold())) askSpare();
+  }
+
+  // ------------------------------------------------------------------ 夢魘想得比較多：把工作塞進空檔，不要讓畫面掉格（V0.32）
+  //   對戰中：畫完一幀、下一幀還沒開始之前常常空著幾毫秒，先把下一刻想好（沒有空檔的話 server.advance 會自己安排）。
+  //   大廳裡：剛開始跑的程式瀏覽器還沒最佳化，會慢好幾倍。選了夢魘，就先在背後跑一場看不到的，跑熱了再進場。
+  var WARM = 300, warmed = 0, hidden = null, asked = false, cost = 1;      // 跑熱要幾刻、跑了幾刻、看不到的那一場、排了空檔沒有、想一次大概幾毫秒
+  function clock() { return window.performance && performance.now ? performance.now() : Date.now(); }
+  function cold() { if (warmed < WARM && (opts.level === 'nightmare' || opts.mate === 'nightmare')) return true; hidden = null; return false; }
+  function askSpare() {
+    // 剩下的時間夠想一次才動手（最多要求 5 毫秒，免得某一次特別慢之後就再也不敢用空檔）；在大廳掉個一兩格沒關係，有空就跑
+    if (window.requestIdleCallback) { asked = true; window.requestIdleCallback(function (d) { asked = false; spare(function () { return d.timeRemaining() > (server.room ? Math.min(cost * 1.2, 5) : 1); }); }); }
+    else if (!server.room) { var n = 0, end = clock() + 3; spare(function () { return n++ < 4 && clock() < end; }); }      // 沒有這個功能的瀏覽器（Safari）：大廳裡每一幀做一點點
+  }
+  function spare(more) {
+    if (!server || server.paused) return;
+    for (var t0; more();) {
+      t0 = clock();
+      if (server.room) { hidden = null; if (!server.think()) return; }
+      else if (!cold()) return;
+      else if (!hidden) {
+        hidden = new window.PA_SOLO_SIM.LocalServer({ bots: 5, level: 'nightmare', defer: function (f) { f(); }, onError: function () { warmed = WARM; } });
+        var s = hidden.socket(); s.connect(); s.emit('join', { mode: 'ffa', map: 'city' }, function () {});
+      } else if (!hidden.think()) { hidden.step(); warmed++; }
+      cost += (Math.min(8, clock() - t0) - cost) * 0.1;
+    }
   }
 
   var Solo = PA.SOLO = {
@@ -174,36 +209,49 @@
     levels: LEVELS.slice(),
     get bots() { return opts.bots; },
     get level() { return opts.level; },
+    get mate() { return opts.mate; },
     get levelName() { return LEVEL_NAME[opts.level]; },
     get paused() { return !!(server && server.paused); },
     get steps() { return steps; },
+    get warm() { return warmed / WARM; },                   // 大廳裡先在背後跑熱了幾成（V0.32；測試、除錯用）
     // 給下一場用的設定（對戰中改的話，下一次加入才生效）
     set: function (o) {
       o = o || {};
       if (o.bots !== undefined && COUNTS.indexOf(Number(o.bots)) >= 0) opts.bots = Number(o.bots);
       if (o.level !== undefined && LEVEL_NAME[o.level]) opts.level = o.level;
+      if (o.mate !== undefined && LEVEL_NAME[o.mate]) opts.mate = o.mate;
       saveOpts();
-      if (server) server.configure({ bots: opts.bots, level: opts.level });
+      if (server) server.configure({ bots: opts.bots, level: opts.level, mate: opts.mate });
       render();
-      return { bots: opts.bots, level: opts.level };
+      return { bots: opts.bots, level: opts.level, mate: opts.mate };
     },
+    // 大廳選了哪個模式（lobby.js 畫「對戰」頁的時候叫）：有沒有隊友、有沒有對手看模式
+    setMode: function (id) { if (id !== modeId) { modeId = id; render(); } },
     // 推進 ms 毫秒（一般由畫面更新呼叫；測試可以直接呼叫）
     tick: function (ms) {
       if (!server) return 0;
       server.paused = shouldPause();
-      var n = server.advance(Math.max(0, Math.min(ms || 0, 250)));
+      var n = server.advance(Math.max(0, Math.min(ms || 0, 250)), !!window.requestIdleCallback);
       steps += n;
       return n;
     },
     // 對戰中右上角那一行的文字
     hudText: function (s) {
-      var room = server && server.room;
-      var bots = server ? (server.bots === undefined ? server.brains.length : server.bots) : opts.bots;
-      return '單機 · 電腦 ' + bots + ' 名（' + (room && room.solo ? LEVEL_NAME[room.solo.level] : LEVEL_NAME[opts.level]) + '） · ' + s.fps + ' FPS';
+      var room = server && server.room, set = (room && room.solo) || opts, side = sides(room ? room.mode.id : modeId);
+      var bots = server ? (server.bots === undefined ? server.brains.length : server.bots) : opts.bots, fps = ' · ' + s.fps + ' FPS';
+      if (side.mate && side.foe) return '單機 · 隊友（' + LEVEL_NAME[set.mate] + '）對手（' + LEVEL_NAME[set.level] + '）' + fps;
+      if (side.mate) return '單機 · 電腦隊友 ' + bots + ' 名（' + LEVEL_NAME[set.mate] + '）' + fps;
+      return '單機 · 電腦 ' + bots + ' 名（' + LEVEL_NAME[set.level] + '）' + fps;
     }
   };
 
-  // ------------------------------------------------------------------ 大廳：電腦對手的數量和難度
+  // 這個模式裡，電腦有哪幾種身分：合作（喪屍、Boss）只有隊友、兩隊對抗（偷禮物）都有、其他只有對手
+  function sides(id) {
+    var m = PA.MODES && PA.MODES.get ? PA.MODES.get(id) : null;
+    return { foe: !(m && m.coop), mate: !!(m && (m.coop || m.teams)) };
+  }
+
+  // ------------------------------------------------------------------ 大廳：電腦的數量和難度
   var box = null;
   // 樣式沿用大廳的選項按鈕（lb-field、lb-opt），看起來跟模式、地圖那兩列一樣
   function chip(label, on, fn, data) {
@@ -213,22 +261,28 @@
     b.addEventListener('click', function (e) { e.preventDefault(); fn(); });
     return b;
   }
+  // 一列難度。用不到的那一列照樣可以先選好（換模式就用得到），只是變暗並寫明
+  function levelRow(id, label, key, used, why) {
+    var f = make('div', 'lb-field' + (used ? '' : ' solo-off')), r = make('div', 'lb-row'); r.id = id;
+    f.appendChild(make('div', 'lb-label', label + (used ? '' : '（' + why + '）')));
+    LEVELS.forEach(function (l) { r.appendChild(chip(l[1], l[0] === opts[key], function () { var o = {}; o[key] = l[0]; Solo.set(o); }, { level: l[0] })); });
+    f.appendChild(r);
+    if (used) f.appendChild(make('div', 'lb-info', LEVEL_DESC[opts[key]] + (opts[key] === 'nightmare' ? PLAYBOOK_NOTE : '')));
+    box.appendChild(f);
+  }
   function render() {
     if (!box) return;
     box.textContent = '';
+    var side = sides(modeId);
     var f1 = make('div', 'lb-field');
-    f1.appendChild(make('div', 'lb-label', '電腦對手'));
+    f1.appendChild(make('div', 'lb-label', side.foe ? (side.mate ? '電腦' : '電腦對手') : '電腦隊友'));
     var r1 = make('div', 'lb-row'); r1.id = 'solo-bots';
     COUNTS.forEach(function (n) { r1.appendChild(chip(n + ' 名', n === opts.bots, function () { Solo.set({ bots: n }); }, { bots: n })); });
     f1.appendChild(r1);
-    f1.appendChild(make('div', 'lb-info', '喪屍模式和 Boss 模式裡，電腦對手是你的隊友。Boss 的生命會跟著人數變多。偷禮物模式會分成兩隊，每隊 3 到 6 人。'));   // V0.9
-    var f2 = make('div', 'lb-field');
-    f2.appendChild(make('div', 'lb-label', '難度'));
-    var r2 = make('div', 'lb-row'); r2.id = 'solo-levels';
-    LEVELS.forEach(function (l) { r2.appendChild(chip(l[1], l[0] === opts.level, function () { Solo.set({ level: l[0] }); }, { level: l[0] })); });
-    f2.appendChild(r2);
-    f2.appendChild(make('div', 'lb-info', LEVEL_DESC[opts.level]));
-    box.appendChild(f1); box.appendChild(f2);
+    if (side.mate) f1.appendChild(make('div', 'lb-info', side.foe ? '分成兩隊，每隊 3 到 6 人。' : modeId === 'boss' ? '電腦和你同一隊。Boss 的生命會跟著人數變多。' : '電腦和你同一隊。喪屍的數量會跟著人數變多。'));
+    box.appendChild(f1);
+    levelRow('solo-levels', '對手難度', 'level', side.foe, '這個模式的敵人有自己的強度，不看這裡');
+    levelRow('solo-mates', '隊友難度', 'mate', side.mate, '這個模式沒有隊友');
   }
 
   // 讓單機版一打開就套用：標題、分頁

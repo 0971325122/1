@@ -25,10 +25,12 @@ const { Loadout } = require('../shared/weapons.js');
 const { Room } = require('./room.js');
 const { cleanOptions: cleanStory } = require('./story.js');
 const Bots = require('./bots.js');
+const Levels = require('./botlevels.js');
 
 const BOT_COUNTS = [1, 3, 5, 7, 11, 15];
 const MAX_PLAYERS = 16;
 const STEP_MS = 1000 / CFG.TICK_RATE;
+const LATE_MS = 24;                            // 兩幀隔這麼久就算晚到（60 Hz 是 16.7，掉一格是 33.3）
 
 function cleanName(raw) {                     // 和 server/index.js 一樣
   let s = typeof raw === 'string' ? raw : '';
@@ -126,7 +128,8 @@ class LocalServer {
   constructor(opts) {
     opts = opts || {};
     this.botCount = clampInt(opts.bots, 0, MAX_PLAYERS - 1, 5);
-    this.level = Bots.LEVELS[opts.level] ? opts.level : 'normal';
+    this.level = Levels.clean(opts.level, 'normal');      // 對手難度
+    this.mate = Levels.clean(opts.mate, null);            // 隊友難度（V0.32）；null = 沒有分開設定，跟對手一樣（以前的設定就是這樣）
     this.rnd = opts.rnd || Math.random;
     this.defer = opts.defer || defaultDefer;
     this.onError = opts.onError || null;
@@ -136,6 +139,8 @@ class LocalServer {
     this.clients = new Map();          // socket.id -> { sock, player }
     this.brains = [];
     this.paused = false;
+    this.tight = 0;                                      // 空檔不夠用：接下來幾刻自己安排夢魘什麼時候想（early）
+    this.late = 0; this.light = 0;                       // 最近有幾成的幀晚到、接下來幾刻夢魘少想一點（V0.32）
     this.acc = 0;
     this.ready = true;
     this.waiting = [];
@@ -147,12 +152,14 @@ class LocalServer {
   configure(o) {
     o = o || {};
     if (o.bots !== undefined) this.botCount = clampInt(o.bots, 0, MAX_PLAYERS - 1, this.botCount);
-    if (o.level !== undefined && Bots.LEVELS[o.level]) this.level = o.level;
+    if (Levels.has(o.level)) this.level = o.level;
+    if (Levels.has(o.mate)) this.mate = o.mate;
     const hz = this.room && this.room.heist;             // V0.22 偷禮物：下一次補人就照新的設定
-    if (hz) { hz.min = Math.max(3, Math.min(6, Math.round((this.botCount + 1) / 2))); hz.level = this.level; for (const b of hz.bots) b.L = Bots.LEVELS[this.level]; }
-    return { bots: this.botCount, level: this.level };
+    if (hz) { hz.min = Math.max(3, Math.min(6, Math.round((this.botCount + 1) / 2))); hz.relevel(this.level, this.mateLevel); }
+    return { bots: this.botCount, level: this.level, mate: this.mateLevel };
   }
 
+  get mateLevel() { return this.mate || this.level; }
   socket() { return new ClientSocket(this); }
   whenReady(fn) { if (this.ready) this.defer(fn); else this.waiting.push(fn); }
   report(e) { this.errors++; if (this.onError) this.onError(e); else if (typeof console !== 'undefined') console.error(e); }
@@ -249,8 +256,8 @@ class LocalServer {
 
     const story = MODES.get(mode).story ? Object.assign(cleanStory(data.story), { seats: 1 }) : null;      // V0.13：單機的劇本只有自己一個人，沒有電腦對手
     const room = new Room('solo' + (this.roomSeq++), { maxPlayers: story ? 1 : MAX_PLAYERS, mode, map: mapId, boss: data.boss, story, hooks: {},
-      level: this.level, team: Math.max(3, Math.min(6, Math.round((this.botCount + 1) / 2))), eventOpen: () => this.modeOpen(mode) });   // 每一場一個新編號：舊的重連金鑰不會接到新的一場
-    room.solo = { bots: this.botCount, level: this.level };
+      level: this.level, mate: this.mateLevel, team: Math.max(3, Math.min(6, Math.round((this.botCount + 1) / 2))), eventOpen: () => this.modeOpen(mode) });   // 每一場一個新編號：舊的重連金鑰不會接到新的一場
+    room.solo = { bots: this.botCount, level: this.level, mate: this.mateLevel };
     this.room = room; this.brains = [];
     const loadout = Loadout.normalize(data.loadout && typeof data.loadout === 'object' ? data.loadout : null, { testChars: !!data.tk });
     const rk = randKey(this.rnd);
@@ -261,7 +268,7 @@ class LocalServer {
     if (room.heist) room.heist.sync();                   // V0.22 偷禮物：補位的電腦由房間自己管（server/heist.js），每一隊的人數照大廳選的電腦數量
     else if (!story) this.addBots(this.botCount);
     fn(Object.assign({ ok: true, id: p.id, room: room.id, name, max: room.maxPlayers, tick: room.tick, tickRate: CFG.TICK_RATE,
-      version: CFG.VERSION, rk, solo: { bots: this.bots, level: this.level } }, room.info(p)));
+      version: CFG.VERSION, rk, solo: { bots: this.bots, level: this.level, mate: this.mateLevel } }, room.info(p)));
   }
 
   get bots() { return this.room && this.room.heist ? this.room.heist.bots.length : this.brains.length; }
@@ -276,9 +283,7 @@ class LocalServer {
       const name = Bots.NAME_PREFIX + (names[i % names.length] || ('電腦' + (i + 1)));
       const p = room.addPlayer(sock, name, { loadout: Bots.pickLoadout(this.rnd, start + i, room.mode.id), pid: null, rk: null });
       if (!p) break;
-      p.socket = null;                 // 電腦對手不需要快照
-      p.bot = true;
-      this.brains.push(new Bots.Bot(room, p, this.level, this.rnd));
+      this.brains.push(Levels.make(room, p, room.coop ? this.mateLevel : this.level, this.rnd));      // V0.32：合作的模式（喪屍、Boss）裡電腦是隊友
     }
   }
 
@@ -286,6 +291,9 @@ class LocalServer {
   step() {
     const room = this.room;
     if (!room) return;
+    if (this.undecided) this.tight = 90; else if (this.tight > 0) this.tight--;      // 模擬的時候還有人沒想好 = 空檔不夠用：接下來 3 秒改回自己安排（early）
+    if (this.light > 0) this.light--;
+    for (const b of this.crew) if (b.ease) b.ease(this.light > 0);
     try {
       for (const b of this.brains) b.tick();
       room.step();
@@ -307,14 +315,26 @@ class LocalServer {
   }
 
   // 依實際經過的時間推進（瀏覽器的計時器用）；卡太久就放棄追趕，不會一次衝很多 tick
-  advance(ms) {
+  // spare = 瀏覽器會在空檔叫 think()：平常就不用在這裡先想
+  advance(ms, spare) {
     if (this.paused || !this.room) { this.acc = 0; return 0; }
     this.acc += ms;
     if (this.acc > STEP_MS * 8) this.acc = STEP_MS * 8;
+    // 畫面跟不上（最近一秒左右，八幀裡有一幀以上晚到）：接下來 20 秒夢魘少想一點，之後再試試看。只看裝置快慢，每個夢魘都一樣，和場上發生什麼事無關
+    this.late += ((ms > LATE_MS ? 1 : 0) - this.late) * 0.02;
+    if (this.late > 0.12) this.light = 600;
     let n = 0;
     while (this.acc >= STEP_MS) { this.acc -= STEP_MS; this.step(); n++; }
+    if (!n && ms > 0 && !(spare && !this.tight)) this.early(Math.ceil((STEP_MS - this.acc) / ms));
     return n;
   }
+  // 會提早想的電腦（夢魘）先把下一刻想好，工作才不會全部擠在模擬的那一幀（V0.32）。什麼時候想結果都一樣：看的是同一個畫面。
+  // 有空檔就叫 think()，一次想一個（瀏覽器畫完一幀、下一幀還沒開始的時候；public/js/solo.js）；
+  // 還沒想好的，在沒有模擬的那一幀想（left = 到下一刻之前還有幾幀，含這一幀，照這個分成幾份）；再來不及就等模擬的時候才想。
+  get crew() { return !this.room ? [] : this.room.heist ? this.room.heist.bots : this.brains; }
+  get undecided() { let n = 0; for (const b of this.crew) if (b.early && !b.ready) n++; return n; }
+  think() { for (const b of this.crew) if (b.early && !b.ready) { b.early(); return true; } return false; }
+  early(left) { for (let n = Math.ceil(this.undecided / Math.max(1, left)); n > 0 && this.think(); n--); }
 
   // 給測試和除錯看的
   get human() { for (const c of this.clients.values()) if (c.player) return c.player; return null; }
@@ -323,9 +343,9 @@ class LocalServer {
     return {
       room: r ? r.id : null, mode: r ? r.mode.id : null, map: r ? r.map.id : null, tick: r ? r.tick : 0,
       state: r ? r.match.state : -1, round: r ? r.match.round : 0, players: r ? r.players.size : 0,
-      bots: this.bots, level: this.level, paused: this.paused
+      bots: this.bots, level: this.level, mate: this.mateLevel, paused: this.paused
     };
   }
 }
 
-module.exports = { LocalServer, ClientSocket, BOT_COUNTS, cleanName, Bots, STEP_MS };
+module.exports = { LocalServer, ClientSocket, BOT_COUNTS, cleanName, Bots, Levels, STEP_MS };

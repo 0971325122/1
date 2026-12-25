@@ -232,7 +232,7 @@ class Room {
     this.story = null;
     this.horde = this.coop && this.mode.horde ? new Horde(this, this.mode.horde) : null;
     this.boss = this.coop && this.mode.boss ? new BossFight(this, this.mode.boss, opts.boss) : null;      // V0.10 Boss 模式（server/boss.js）
-    if (this.mode.heist && !this.legacy) this.heist = new Heist(this, this.mode.heist, { level: opts.level, team: opts.team, eventOpen: opts.eventOpen });      // V0.22 偷禮物
+    if (this.mode.heist && !this.legacy) this.heist = new Heist(this, this.mode.heist, { level: opts.level, mate: opts.mate, team: opts.team, eventOpen: opts.eventOpen });      // V0.22 偷禮物
     if (this.mode.story && !this.legacy) { this.story = new Story(this, opts.story); this.match.state = STATE.PLAYING; }      // V0.13 劇本模式（server/story.js）：沒有等待、結算
   }
 
@@ -444,6 +444,8 @@ class Room {
       slam: null, pointUntil: 0, hurtT: -99, scAcc: 0,
       // V0.22（偷禮物；邏輯在 server/heist.js）：team 隊伍、fill 補位的電腦、bag 背著的禮物（各幾分）、bagT 下一個什麼時候送進去、
       // bagAt 上一個不在牆裡的位置、bagHint 下一次可以提示背滿的時間、ht / hn 這一局送進幾分、幾個、hgSig 上次送給他的禮物清單
+      // V0.32：huh 恍神（頭上冒「？」）到什麼時候——只有最弱的那一級電腦會（server/maggot.js）
+      huh: 0,
       team, fill: !!o.fill, bag: [], bagT: 0, bagAt: null, bagHint: 0, ht: 0, hn: 0, hgSig: null,
       slots: null, armor: 0, thr: { id: null, n: 0 },
       // 測試指令（PA_TEST_HOOKS）才會用到：testW 指定帶哪幾把武器、testK 指定 Q / E / C 放哪些武器技能（測試保留下來的武器與技能）

@@ -250,7 +250,7 @@ function makeAudio(clock, count) {
 function makePage(opts) {
   opts = opts || {};
   let now = 1000;                       // 虛擬時鐘（毫秒）
-  const timers = [], micro = []; let timerId = 0, rafs = [];
+  const timers = [], micro = []; let timerId = 0, rafs = [], idles = [];
   function drain() { let n = 0; while (micro.length && n++ < 10000) { const f = micro.shift(); try { f(); } catch (e) { fail('微任務裡出錯：' + (e.stack || e.message)); } } }
   const sounds = { n: 0 };
   const store = opts.store || new Map();      // 給同一份 = 重新整理之後的頁面
@@ -315,6 +315,7 @@ function makePage(opts) {
   });
   win.clearInterval = win.clearTimeout;
   if (opts.touch) win.ontouchstart = null;
+  if (opts.idle) win.requestIdleCallback = (f) => idles.push(f);      // V0.32：瀏覽器的空檔。每一幀畫完之後叫，還剩 opts.idle 毫秒（每問一次少 1 毫秒）
   if (opts.event) win.PA_EVENT = opts.event;      // V0.22：限時活動強制開或關（真的伺服器附在 /solo/sim.js 前面）
   const ctx = vm.createContext(win);
   // 亂數固定種子：同一個 SEED 每次跑出來的對戰都一樣，出問題才重現得了
@@ -348,6 +349,8 @@ function makePage(opts) {
         drain();
         const q = rafs; rafs = [];
         for (const f of q) { try { f(now); } catch (e) { fail('畫面更新出錯：' + (e.stack || e.message)); } drain(); }
+        const w = idles; idles = [];
+        for (const f of w) { let left = opts.idle; try { f({ didTimeout: false, timeRemaining: () => left-- }); } catch (e) { fail('空檔裡出錯：' + (e.stack || e.message)); } drain(); }
         if (each) each(i);
       }
     },
@@ -2069,6 +2072,45 @@ function runImpact() {
   return P;
 }
 
+// ====================================================================== V0.32：電腦的五級難度——大廳兩列、對手和隊友分開、舊設定轉換、頭上的「？」、夢魘打起來
+function runLevels(touch) {
+  console.log('\n── 電腦難度（V0.32，' + (touch ? '觸控' : '滑鼠鍵盤') + '）──');
+  const before = errors.length, err = () => (errors[before] || '').split('\n')[0], KEY = 'pixel-arena-solo-v1', IDS = 'maggot,easy,normal,hard,nightmare';
+  const store = new Map([[KEY, J({ bots: 7, level: 'hard' })]]), P = makePage({ seed: SEED + 33, touch, store, event: { force: 'on' } }), PA = P.PA; P.run(5);
+  const row = (id) => P.$(id).children, on = (id) => row(id).filter((b) => b.classList.contains('on')).map((b) => b.getAttribute('data-level')).join(), unused = (id) => P.$(id).parentNode.classList.contains('solo-off');
+  const mode = (m) => { P.click(P.doc.querySelector('[data-mode="' + m + '"]')); P.run(2); }, pick = (id, l) => { P.click(row(id).find((b) => b.getAttribute('data-level') === l)); P.run(1); };
+  check('兩列難度各五級，照 ！？蛆蛆？！、簡單、普通、困難、夢魘 的順序', ['solo-levels', 'solo-mates'].every((id) => row(id).map((b) => b.getAttribute('data-level')).join() === IDS && row(id).map((b) => b.textContent).join() === '！？蛆蛆？！,簡單,普通,困難,夢魘'), row('solo-levels').map((b) => b.textContent).join('、'));
+  check('以前存的設定只有一個難度：兩邊都用它，電腦數量照舊', on('solo-levels') === 'hard' && on('solo-mates') === 'hard' && PA.SOLO.bots === 7);
+  mode('ffa'); const f1 = !unused('solo-levels') && unused('solo-mates') && /沒有隊友/.test(P.$('solo-mates').parentNode.textContent);
+  mode('zombie'); const f2 = unused('solo-levels') && !unused('solo-mates'); mode('boss'); const f3 = unused('solo-levels') && !unused('solo-mates'); mode('heist'); const f4 = !unused('solo-levels') && !unused('solo-mates');
+  check('用不到的那一列變暗並寫明原因：混戰沒有隊友、喪屍和 Boss 沒有電腦對手、偷禮物兩列都用', f1 && f2 && f3 && f4, [f1, f2, f3, f4].join());
+  pick('solo-levels', 'nightmare'); pick('solo-mates', 'maggot'); const saved = JSON.parse(store.get(KEY));
+  check('對手、隊友分開選，存在這個瀏覽器；選夢魘會寫哪些角色有專屬打法', on('solo-levels') === 'nightmare' && on('solo-mates') === 'maggot' && saved.level === 'nightmare' && saved.mate === 'maggot' && saved.bots === 7 && /吸血鬼、溫迪戈、杜拉罕/.test(P.$('solo-opts').textContent), J(saved));
+  // ---- 夢魘打一陣子
+  mode('ffa'); P.$('join-form').dispatchEvent(makeEvent('submit', {})); P.run(60); const B = P.srv().brains, me = P.me();
+  P.secs(20, () => { me.hp = me.maxHp; });
+  check('混戰：電腦全部是夢魘，打了 20 秒沒有出錯，每一個都有在動腦', B.length === 7 && B.every((b) => b.level === 'nightmare' && !b.stats.errors && b.mind.thoughts > 60) && errors.length === before, err() || (B.find((b) => b.lastError) || { lastError: '' }).lastError || B.map((b) => b.mind.thoughts).join());
+  check('對戰中右上角寫著難度', /夢魘/.test(PA.SOLO.hudText({ fps: 60 })), PA.SOLO.hudText({ fps: 60 }));
+  // ---- 蛆蛆：隊友是蛆蛆的喪屍模式，讓旁邊那一個恍神
+  store.set(KEY, J({ bots: 3, level: 'hard', mate: 'maggot' })); const Q = makePage({ seed: SEED + 34, touch, store }), QA = Q.PA; Q.run(5); Q.click(Q.doc.querySelector('[data-mode="zombie"]')); Q.run(2); Q.$('join-form').dispatchEvent(makeEvent('submit', {})); Q.run(60);
+  const M = Q.srv().brains, my = Q.me(), sizes = [], at = [], d0 = QA.Huh.draw; let idle = 0, e0 = null;
+  QA.Huh.draw = function (g, e, x, y, now) { let n = 0; const r = d0.call(this, { drawImage(c, a, b) { n++; sizes.push(c.width + 'x' + c.height); at.push([a + (c.width >> 1) - e.x, b + c.height - e.y]); e0 = e; g.drawImage(c, a, b); } }, e, x, y, now); if (!n) idle++; return r; };
+  Q.dbg({ cmd: 'zfreeze', on: true }); Q.dbg({ cmd: 'tp', x: my.x + 30, y: my.y }, M[0].p); M[0].walk = null; for (const b of M) b.huhUntil = 0; M[0].huhUntil = Q.room().time + 1.6; Q.secs(2.4, () => { my.hp = my.maxHp; for (const b of M.slice(1)) b.huhUntil = 0; });
+  check('隊友全部是蛆蛆；恍神的那一個頭上冒出「？」：冒出來、晃、散掉每一格都是不同的圖', M.length === 3 && M.every((b) => b.level === 'maggot') && ['4x4', '6x8', '7x14', '9x12', '11x13', '11x10', '11x11'].every((s) => sizes.includes(s)), [...new Set(sizes)].join('、'));
+  check('「？」只畫在恍神的那個人頭頂上（血條上面），其他人不畫', e0 && e0.id === M[0].p.id && idle > 50 && at.every((q) => Math.abs(q[0]) < 3 && q[1] < -18 && q[1] > -60), J(at[0]) + J(at[at.length - 1]));
+  check('右上角寫著電腦隊友和難度', /電腦隊友 3 名（！？蛆蛆？！）/.test(QA.SOLO.hudText({ fps: 60 })), QA.SOLO.hudText({ fps: 60 }));
+  // ---- 夢魘想得比較多：待在大廳的時候先在背後跑熱，對戰中塞進瀏覽器的空檔。其他難度完全用不到（和操作方式無關，滑鼠那一遍看就好）
+  if (!touch) {
+  const spare = (level) => { store.set(KEY, J({ bots: 5, level })); const p = makePage({ seed: SEED + 35, touch, store, idle: 12 }), S = p.PA.SOLO, o = { asked: 0, steps: 0, late: 0 }, ask = p.win.requestIdleCallback; p.win.requestIdleCallback = (f) => { o.asked++; return ask(f); };
+    p.secs(3); o.lobby = o.asked; o.warm = S.warm; o.quiet = p.room() === null; p.$('join-form').dispatchEvent(makeEvent('submit', {})); p.run(60); const srv = p.srv(), step = srv.step.bind(srv); srv.step = () => { o.steps++; if (srv.undecided) o.late++; step(); }; p.secs(5, () => { p.me().hp = p.me().maxHp; }); o.warm2 = S.warm; o.bots = srv.brains.length; return o; };
+  const sn = spare('nightmare'), sh = spare('hard');
+  check('選了夢魘：在大廳就先在背後跑熱（看不到、不算進場）；對戰中每一刻都在空檔先想好', sn.warm > 0.05 && sn.quiet && sn.warm2 - sn.warm < 0.1 && sn.steps > 140 && sn.late <= 2 && sn.bots === 5 && errors.length === before, err() || J(sn));
+  check('沒有選夢魘就完全不用這些', sh.asked === 0 && sh.warm === 0 && sh.steps > 140, J(sh));
+  }
+  check('難度這一段全程沒有出錯', errors.length === before, err());
+  return P;
+}
+
 /*
  * 第二批（V0.31）：其餘角色的每一招
  */
@@ -2130,6 +2172,7 @@ if (want('marksman') || want('wheel')) try { runMarksmanWheel(); } catch (e) { f
 if (want('skin')) try { runSkinwalker(); } catch (e) { fail('測試流程中斷（皮行者）：' + (e.stack || e.message)); }
 if (want('serpent')) try { runSerpent(); } catch (e) { fail('測試流程中斷（環繞世界之蛇）：' + (e.stack || e.message)); }
 if (want('yule')) try { runYulefiend(); } catch (e) { fail('測試流程中斷（聖誕魔人）：' + (e.stack || e.message)); }
+if (want('levels')) for (const t of [false, true]) try { runLevels(t); } catch (e) { fail('測試流程中斷（電腦難度）：' + (e.stack || e.message)); }
 if (want('impact')) try { runImpact(); } catch (e) { fail('測試流程中斷（打擊感）：' + (e.stack || e.message)); }
 if (want('impact2')) try { runImpact2(); } catch (e) { fail('測試流程中斷（其餘角色的打擊感）：' + (e.stack || e.message)); }
 if (want('miko')) try { runMiko(); } catch (e) { fail('測試流程中斷（巫女）：' + (e.stack || e.message)); }

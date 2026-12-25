@@ -1612,7 +1612,7 @@
       if (MAP.theme === 'pass' && PA.Story) PA.Story.over(g, cam, View.w, View.h, now);        // 關隘（V0.13）：屋頂、煙、霧、光、飄雪
       if (st.fogs && st.fogs.length) FX.drawFog(g, cam, st.fogs, st.fogNow);       // 死亡黑霧：蓋在人身上（半透明），血條和名字還看得到
 
-      for (i = 0; i < n; i++) { e = list[i]; v = st.vis[e.id]; if (v && !(e.fl & FL.DOWN) && e.act !== ACT.BAT) drawBars(e, v, now, st.me); if (v && PA.DevilShot) PA.DevilShot.mark(g, e, Math.round(e.x), Math.round(e.y) - riseOf(e, v, now), liftOf(e), now); }      // 契約的愛人標記（V0.16，只有射手自己看得到）；飛行中（打不到）不畫血條
+      for (i = 0; i < n; i++) { e = list[i]; v = st.vis[e.id]; if (v && !(e.fl & FL.DOWN) && e.act !== ACT.BAT) drawBars(e, v, now, st.me); if (v && PA.DevilShot) PA.DevilShot.mark(g, e, Math.round(e.x), Math.round(e.y) - riseOf(e, v, now), liftOf(e), now); if (v && PA.Huh) PA.Huh.draw(g, e, e.x, e.y - riseOf(e, v, now) - liftOf(e) - 23, now); }      // 契約的愛人標記（V0.16，只有射手自己看得到）；飛行中（打不到）不畫血條
 
       // 煙霧蓋在最上面，裡面的東西看不到
       if (st.smokes && st.smokes.length) FX.drawSmoke(g, cam, st.smokes, st.smokeNow, st.peek);

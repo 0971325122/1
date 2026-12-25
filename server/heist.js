@@ -42,6 +42,7 @@
 const CFG = require('../shared/config.js');
 const MODES = require('../shared/modes.js');
 const Bots = require('./bots.js');
+const Levels = require('./botlevels.js');
 
 const PR = CFG.PLAYER_R;
 const AIR_KINDS = { impale: 1, sever: 1, wrath: 1, assault: 1, lash: 1, pikes: 1, blink: 1, flue: 1, opening: 1 };      // 會飛起來或瞬間移動的技能（kind）
@@ -50,7 +51,8 @@ class Heist {
   constructor(room, H, opts) {
     this.room = room; this.H = H;
     this.map = room.map.heist;
-    this.level = Bots.LEVELS[opts.level] ? opts.level : 'normal';
+    this.level = Levels.clean(opts.level, 'normal');
+    this.mate = Levels.clean(opts.mate, null);            // V0.32：和真人同一隊的電腦用哪一級（只有單機會給；null = 都用 level）
     this.min = Math.max(0, Math.min(H.teamMax, opts.team === undefined ? H.teamMin : opts.team));
     this.eventOpen = opts.eventOpen || (() => MODES.open(room.mode.id, Date.now()));
     this.rnd = opts.rnd || Math.random;
@@ -100,9 +102,20 @@ class Heist {
     const p = room.addPlayer({ id: 'hbot-' + room.id + '-' + (++this.botSeq), emit() {} }, Bots.NAME_PREFIX + free[Math.floor(this.rnd() * free.length)],
       { loadout: Bots.pickLoadout(this.rnd, this.cast[k % this.cast.length], room.mode.id), fill: true, team: t });
     if (!p) return false;
-    p.socket = null; p.bot = true;
-    this.bots.push(new Bots.Bot(room, p, this.level, this.rnd));
+    this.bots.push(Levels.make(room, p, this.levelOf(t), this.rnd));
     return true;
+  }
+  // V0.32：第 t 隊的電腦是哪一級。單機的真人那一隊用「隊友難度」，另一隊用「對手難度」
+  levelOf(t) { return this.mate && this.humans(t) ? this.mate : this.level; }
+  // 難度改了：場上的電腦換一個腦袋，人（位置、血量、背著的禮物）不變
+  relevel(level, mate) {
+    this.level = level; this.mate = mate;
+    this.bots = this.bots.map((b) => {
+      const want = this.levelOf(b.p.team);
+      if (b.level === want) return b;
+      if (Bots.LEVELS[b.level] && Bots.LEVELS[want]) { b.L = Bots.LEVELS[want]; return b; }      // 簡單、普通、困難是同一個腦袋，換一組數字就好
+      return Levels.make(this.room, b.p, want, this.rnd);
+    });
   }
   // 請一個電腦離開：先挑倒下的、再挑身上沒有禮物的
   dropBot(t) {

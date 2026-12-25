@@ -1310,6 +1310,7 @@
     var root = el.play; if (!root) return;
     clear(root);
     var m = modeOf(curMode()), i;
+    if (PA.SOLO && PA.SOLO.setMode) PA.SOLO.setMode(curMode());      // V0.32：單機的「對手難度」「隊友難度」哪一個用得到
 
     // 模式
     var f1 = h('div', 'lb-field'); add(f1, h('div', 'lb-label', '遊戲模式'));

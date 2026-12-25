@@ -646,9 +646,10 @@
   var ABJECT_DEF = { chance: 0.25, time: 3, damage: 15, tick: 0.5, slow: 0.25, lock: 4 };
   var LURE = { CHARM: 1, ABJECT: 2, BOW: 4, ENVIED: 8, DESIRE_SHIFT: 4, DESIRE_MASK: 3, STAGE_SHIFT: 6, STAGE_MASK: 3, NOBLE: 256, ENVY: 512, HAZE: 1024, HEXFIRE: 2048, TOPPLE: 4096, FLEE: 8192,
     PANIC: 16384, EMBER: 32768, TANGLE: 65536, SLED: 131072, TOY: 262144, EMPTY: 524288,
-    BOUND: 1 << 20, KNEEL: 1 << 21, SCORCH: 1 << 22, TORII: 1 << 23 };      // V0.21：驚惶、煤炭燒著、被彩燈纏住、坐著雪橇、拿著玩具劍、空盒子的減速（任何角色）
+    BOUND: 1 << 20, KNEEL: 1 << 21, SCORCH: 1 << 22, TORII: 1 << 23, HUH: 1 << 24 };      // V0.21：驚惶、煤炭燒著、被彩燈纏住、坐著雪橇、拿著玩具劍、空盒子的減速（任何角色）
   // V0.27（巫女）：BOUND 被赤紅絲線束縛、KNEEL 被重力壓得跪倒、SCORCH 被荒魂的火燒著（任何角色）；TORII 供奉滿了（身後的鳥居）
   // HEXFIRE（V0.16）：身上燒著魔彈的藍黑色火焰（任何角色）
+  // HUH（V0.32）：恍神，停下來轉圈、頭上冒「？」（只有最弱的那一級電腦會，server/maggot.js）
   // V0.16：被動「契約漏洞」這一類（pact）的預設值
   var PACT_DEF = { shots: 6, turn: 0.3, turnSpeed: 560 };
   // V0.17：穿上皮（guise，按 X）的預設值
@@ -3704,6 +3705,7 @@
       (o.noble ? LURE.NOBLE : 0) | (o.envy ? LURE.ENVY : 0) | (o.haze ? LURE.HAZE : 0) | (o.hexfire ? LURE.HEXFIRE : 0) |
       (o.panic ? LURE.PANIC : 0) | (o.ember ? LURE.EMBER : 0) | (o.tangle ? LURE.TANGLE : 0) | (o.sled ? LURE.SLED : 0) | (o.toy ? LURE.TOY : 0) | (o.empty ? LURE.EMPTY : 0) |      // V0.21
       (o.bound ? LURE.BOUND : 0) | (o.kneel ? LURE.KNEEL : 0) | (o.scorch ? LURE.SCORCH : 0) | (o.torii ? LURE.TORII : 0) |      // V0.27
+      (o.huh ? LURE.HUH : 0) |      // V0.32
       (o.topple ? LURE.TOPPLE : 0) | (o.flee ? LURE.FLEE : 0);      // V0.17：被撲倒、被嚇得逃跑（任何角色）
   }
   function lureOf(bits) {
@@ -3714,7 +3716,8 @@
       noble: !!(bits & LURE.NOBLE), envy: !!(bits & LURE.ENVY), haze: !!(bits & LURE.HAZE), hexfire: !!(bits & LURE.HEXFIRE),
       topple: !!(bits & LURE.TOPPLE), flee: !!(bits & LURE.FLEE),
       panic: !!(bits & LURE.PANIC), ember: !!(bits & LURE.EMBER), tangle: !!(bits & LURE.TANGLE), sled: !!(bits & LURE.SLED), toy: !!(bits & LURE.TOY), empty: !!(bits & LURE.EMPTY),
-      bound: !!(bits & LURE.BOUND), kneel: !!(bits & LURE.KNEEL), scorch: !!(bits & LURE.SCORCH), torii: !!(bits & LURE.TORII)
+      bound: !!(bits & LURE.BOUND), kneel: !!(bits & LURE.KNEEL), scorch: !!(bits & LURE.SCORCH), torii: !!(bits & LURE.TORII),
+      huh: !!(bits & LURE.HUH)
     };
   }
 
