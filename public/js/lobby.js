@@ -440,9 +440,9 @@
     } else if (k.kind === 'sanzen') {
       out.push(['範圍', '自己身邊半徑 ' + num(k.radius) + ' px，不看牆；自己不能移動']);
       out.push(['展開', num(k.warn, 2) + ' 秒：神龕與鳥居，這時還跑得掉']);
-      out.push(['絲線', '束縛範圍內所有敵人直到拔刀：不能移動、衝刺、瞬移，還能攻擊和放技能']);
+      out.push(['絲線', '束縛範圍內所有敵人直到最後一刀：不能移動，也不能攻擊、丟東西、放技能（巫女的神樂、隊友的清淨事祓解得掉）']);
       out.push(['蓄力', num(k.charge) + ' 秒']);
-      out.push(['三斬', num(k.slash1) + ' → ' + num(k.slash2) + '（跪倒 ' + num(k.kneel, 2) + ' 秒）→ ' + num(k.slash3) + '，中間各停 ' + num(k.pause) + ' 秒']);
+      out.push(['三斬', num(k.slash1) + ' → ' + num(k.slash2) + '（跪倒 ' + num(k.kneel, 2) + ' 秒）→ ' + num(k.slash3) + '，每一斬隔 ' + num(k.pause) + ' 秒']);
       out.push(['束縛不了的', '第 2 級以上的溫迪戈、Boss：改為移速 −' + num(k.heavySlow * 100) + '%']);
       out.push(['會中止', '自己死亡']);
       out.push(['神明回應', '最後一刀 ' + num(k.ansSlash3)]);

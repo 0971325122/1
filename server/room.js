@@ -1179,6 +1179,8 @@ class Room {
 
     if (stunned || p.sk !== 0 || p.chold || p.bn || p.hw || p.chan || p.mz || p.mc || p.md || p.don || p.unw || p.dn || p.rt || now < p.lockUntil) return;      // V0.16：瞄準、凝聚中也是；按住角色技能瞄準、永恆血夜施放中、毀滅之戟蓄力中、噴血流和升空中（V0.9.4）都不能攻擊、不能丟東西
 
+    if (this.disarmed(p)) { this.boundTry(p, now); return; }      // V0.27.1：被赤紅絲線束縛，不能攻擊、不能丟東西
+
     // --- 投擲物 ---
     this.tryThrow(p, now);
 
@@ -1283,7 +1285,7 @@ class Room {
     const ks = this.kOf(p), cs = this.cOf(p);
     if (p.dn || p.rt || p.muga) { p.kPressT[0] = p.kPressT[1] = p.kPressT[2] = -1; p.xPressT = -1; return; }      // V0.27：神樂、詠唱、無我、三千大世界途中不能放別的技能、不能切換
     if (p.chr.offering && this.tryKagura(p, now)) return;      // V0.27：被恐懼、混亂、震懾、釘住時也放得出神樂
-    if ((p.fear || p.mute || p.nl) && !p.bo && !p.vow) { this.silence(p, now); p.kPressT[0] = p.kPressT[1] = p.kPressT[2] = -1; p.vPressT = -1; p.rPressT = -1; this.trySwap(p, now, stunned); return; }   // 混亂（V0.8）、被震懾（V0.9.2 恐嚇）：不能施放技能；換技能組不算施放
+    if ((p.fear || p.mute || p.nl || this.disarmed(p)) && !p.bo && !p.vow) { this.boundTry(p, now); this.silence(p, now); p.kPressT[0] = p.kPressT[1] = p.kPressT[2] = -1; p.vPressT = -1; p.rPressT = -1; this.trySwap(p, now, stunned); return; }   // 混亂（V0.8）、被震懾（V0.9.2 恐嚇）：不能施放技能；換技能組不算施放
     if (p.focus && (stunned || now >= p.focus.until || ks.indexOf('headshot') < 0)) this.endFocus(p, stunned ? 2 : 1);
     if (p.sk === 1) { this.updateCharge(p, now, stunned, ks); return; }
     if (p.mc || p.md || (p.mz && p.mz.ph > 1)) { p.kPressT[0] = p.kPressT[1] = p.kPressT[2] = -1; return; }      // V0.16：正在畫法陣、前搖、凝聚中不能放技能（只是瞄準的話可以）

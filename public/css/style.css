@@ -562,3 +562,6 @@ th.gift, td.gift { display: none; color: var(--gold); }
 body.touch #hud-heist { top: var(--touch-t, 6px); font-size: var(--u); padding: 0.15em 0.4em; pointer-events: auto; touch-action: none; }
 body.touch #hud-bag { top: calc(var(--touch-t, 6px) + var(--u) * 4); }
 #lobby-modes .lb-opt.event { border-color: #ffd24a; } #lobby-modes .lb-opt .ev { display: inline-block; margin-right: 0.45em; padding: 0 0.35em; background: #b8222c; color: #fff; font-size: 0.8em; }
+
+/* V0.27.1（巫女的三千大世界）：空間斬那一刻，其他人的畫面黑白一閃，介面跟著變黑白 */
+#hud.mono, #overlay.mono, #hurt.mono { filter: grayscale(1) contrast(1.4); }

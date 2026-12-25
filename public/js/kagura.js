@@ -87,7 +87,7 @@
     if (e.act === ACT.KAGURA) { if (!v.mkDance) v.mkDance = now; s.dance = now - v.mkDance; return MK.pick(s); } v.mkDance = 0;
     if (e.act === ACT.HARAE) { if (!v.mkHarae) v.mkHarae = now; hk = C.skillOfKind(cdef, 'harae'); s.harae = clamp01((now - v.mkHarae) / ((hk && hk.charge) || 1)); return MK.pick(s); } v.mkHarae = 0;
     if (ct >= 0) { if (v.mkCast === 'harae') s.swept = ct; else if (v.mkCast === 'cast') s.cast = ct; else if (v.mkCast === 'homura' && ct < 0.5) { s.homura = ct / 0.22; s.set = 1; return MK.pick(s); } }
-    if (v.mkMugaT !== undefined && now - v.mkMugaT >= 0 && now - v.mkMugaT < 0.2 && s.set) { PSM.n = v.mkMugaN || 0; PSM.k = (now - v.mkMugaT) / 0.18; s.muga = PSM; }
+    if (v.mkMugaT !== undefined && now - v.mkMugaT >= 0 && now - v.mkMugaT < 0.3 && s.set) { PSM.n = v.mkMugaN || 0; PSM.k = (now - v.mkMugaT) / 0.27; s.muga = PSM; }
     if (sw && sw.body && st >= 0 && !s.muga) { tot = sw.windup + sw.active + 0.16; if (st < tot) { PSW.step = (v.swingStep || 0) % 3; PSW.k = st / tot; s.swing = PSW; } }
     return MK.pick(s);
   }
@@ -204,7 +204,7 @@
       c = cuts[i]; var x = c.x - cam.x, y = c.y - cam.y, ca = Math.cos(c.a), sa = Math.sin(c.a), R = c.r + 10;
       if (x < -R || y < -R || x > w + R || y > h + R) continue;
       if (c.t >= c.off) {                                  // 錯開：線的兩邊各往反方向滑開，再一格一格合回去
-        var st = Math.floor((c.t - c.off) / 0.055), D = [4, 10, 14, 14, 13, 10, 6, 3, 1][st]; if (D === undefined) continue; if (!shaking()) D = Math.min(D, 2);
+        var st = Math.floor((c.t - c.off) / 0.055), D = [8, 18, 22, 22, 21, 17, 10, 5, 2][st]; if (D === undefined) continue; if (!shaking()) D = Math.min(D, 2);
         var x0 = Math.max(0, Math.round(x - R)), y0 = Math.max(0, Math.round(y - R)), x1 = Math.min(w, Math.round(x + R)), y1 = Math.min(h, Math.round(y + R)), sd;
         if (x1 - x0 < 4 || y1 - y0 < 4) continue;
         var S = scratch((x1 - x0) * res, (y1 - y0) * res); S.g.clearRect(0, 0, S.c.width, S.c.height); S.g.drawImage(g.canvas, x0 * res, y0 * res, (x1 - x0) * res, (y1 - y0) * res, 0, 0, (x1 - x0) * res, (y1 - y0) * res);
@@ -217,7 +217,24 @@
         k = Math.min(1, c.t / 0.07); g.fillStyle = '#ffffff'; seam(g, x, y, ca, sa, c.r * 1.06, c.t < 0.16 ? 2 : 1, k);
       }
     }
+    if (mono) drawMono(g, cam, w, h);
   }
+  /*
+   * 黑白一閃：不是同一張圖淡入淡出，是三段不同的畫面——全黑底上只剩一道白縫 → 對比拉到最高的黑白 → 一般的黑白，然後顏色直接回來。只閃一次，總共不到 0.4 秒。
+   * 每一段都是整張畫布蓋兩三個色塊（合成模式），不用一格一格讀像素。
+   */
+  var mono = null, flashes = 0, at = { x: 0, y: 0 }, MONO = [0.07, 0.2, 0.36];
+  function drawMono(g, cam, w, h) {
+    var t = mono.t, x = mono.x - cam.x, y = mono.y - cam.y, ca = Math.cos(mono.a), sa = Math.sin(mono.a);
+    g.save(); g.globalAlpha = 1;
+    if (t < MONO[0]) { g.fillStyle = '#000000'; g.globalAlpha = 0.86; g.fillRect(0, 0, w, h); g.globalAlpha = 1; }
+    g.globalCompositeOperation = 'saturation'; g.fillStyle = '#808080'; g.fillRect(0, 0, w, h);
+    if (t >= MONO[0] && t < MONO[1]) { g.globalCompositeOperation = 'color-dodge'; g.fillStyle = '#a8a8a8'; g.fillRect(0, 0, w, h); g.globalCompositeOperation = 'color-burn'; g.fillStyle = '#6e6e6e'; g.fillRect(0, 0, w, h); }
+    g.restore();
+    g.fillStyle = '#ffffff'; if (t < MONO[1]) seam(g, x, y, ca, sa, t < MONO[0] ? w : mono.r * 1.1, t < MONO[0] ? 4 : 2);
+  }
+  // 介面、傷害數字、受傷的紅邊是另外的圖層：跟著變黑白
+  function monoHud(on) { ['hud', 'overlay', 'hurt'].forEach(function (id) { var el = document.getElementById(id); if (el && el.classList) { if (on) el.classList.add('mono'); else el.classList.remove('mono'); } }); }
   function seam(g, x, y, ca, sa, r, w, k) { var n = Math.round(r * 2 * (k === undefined ? 1 : k) / 2), i; for (i = 0; i < n; i++) { var u = -r + i * 2; g.fillRect(Math.round(x + ca * u), Math.round(y + sa * u), Math.abs(ca) > Math.abs(sa) ? 2 : w, Math.abs(ca) > Math.abs(sa) ? w : 2); } }
   var sc = null;
   function scratch(w, h) { w = Math.ceil(w); h = Math.ceil(h); if (!sc) { sc = { c: document.createElement('canvas'), g: null }; sc.g = sc.c.getContext('2d'); } if (sc.c.width < w || sc.c.height < h) { sc.c.width = Math.max(w, sc.c.width); sc.c.height = Math.max(h, sc.c.height); sc.g.imageSmoothingEnabled = false; } return sc; }
@@ -225,7 +242,8 @@
   function update(dt, t, me) {
     var i, b, k, N = Net(), want = 0, vol = 1, l = N.joined && N.kz ? N.kz : [], T; spent = 0;
     for (i = 0; i < bits.length; i++) { b = bits[i]; b.x += b.vx * dt; b.y += b.vy * dt; b.vy += b.g * dt; b.vx *= Math.exp(-2.6 * dt); }
-    keep(bits, dt); keep(cuts, dt);
+    keep(bits, dt); keep(cuts, dt); if (me) { at.x = me.x; at.y = me.y; }
+    if (mono) { if (!mono.t) monoHud(true); mono.t += dt || 0.001; if (mono.t >= MONO[2]) { mono = null; monoHud(false); } }
     for (i = shots.length - 1; i >= 0; i--) { b = shots[i]; b.t += dt; if (b.t >= b.dur) shots.splice(i, 1); }
     for (k in fireOf) if (t - (fireOf[k].seen || 0) > 1) delete fireOf[k];
     for (k in born) if (t - (born[k].at || t) > 2) delete born[k];
@@ -268,7 +286,7 @@
   function onHit(kind, x, y, dir, dmg, fin, mine, toMe) {
     var S = Audio(), F = FX();
     if (kind === 'gohei' || kind === 'shide') { spray(x, y, fin ? 8 : 5, 90, [WHITE[3], RED[3], GOLD[2]], dir, 0.9); if (S) S.play('goheihit', x, y, fin ? 1 : 0, mine ? 0.9 : 0.5); if (fin && mine) F.shake(2.4, 0.14); return; }
-    if (kind === 'muga') { spray(x, y, 4, 120, ['#ffffff', '#ffffff', RED[3]], dir, 0.5, 0); if (S) S.play('mugahit', x, y, undefined, mine ? 0.7 : 0.45); return; }
+    if (kind === 'muga') { spray(x, y, 9, 170, ['#ffffff', '#ffffff', RED[3]], dir, 0.55, 0); if (mine) { FX().hitstop(0.04); FX().shake(2.6, 0.12); } if (S) S.play('mugahit', x, y, undefined, mine ? 0.7 : 0.45); return; }
     if (kind === 'homura') { spray(x, y, 9, 120, [HELL[5], HELL[6], HELL[4], HELL[1]], dir, 0.9, -40); if (S && dmg > 10) S.play('flamehit', x, y, undefined, mine || toMe ? 1 : 0.6); if (toMe && dmg > 10) F.shake(4, 0.2); return; }
     if (kind === 'fire') { spray(x, y, 3, 50, [HELL[4], HELL[5]], undefined, 0, -40); return; }
     if (kind === 'harae') { spray(x, y, 10, 100, [WHITE[3], GOLD[2], RED[3]], dir, 1.3); return; }
@@ -300,7 +318,7 @@
     var S = Audio(), F = FX(), q = ctx.quiet, me = ctx.me, H = ctx.HUD, id = e[1], v, p, x, y, o;
     switch (e[0]) {
       case 'mcl': p = ctx.entOf(id); if (p && !q) { shot('clean', p.x, p.y, 0.45, { id: id }); if (S) S.play('cleanse', p.x, p.y, undefined, id === me ? 0.9 : 0.5); } if (id === me) H.toast('清除了 ' + e[2] + ' 種負面狀態', '#f6efe2'); return;
-      case 'mth': H.toast('被赤紅絲線束縛：不能移動、衝刺、瞬移（還能攻擊和放其他技能）', '#ff6b70'); if (S) S.play('dry'); return;
+      case 'mth': H.toast('被赤紅絲線束縛：不能移動、攻擊、放技能', '#ff6b70'); if (S) S.play('dry'); return;
       case 'mwd':
         x = e[2]; y = e[3];
         if (id === 1) { if (!q) { if (S) S.play('wardup', x, y, undefined, 0.9); if (seen(x, y, e[4])) F.shake(1.6, 0.16); } return; }
@@ -312,7 +330,7 @@
       case 'mhm': v = ctx.V(id); if (!q) { shot('homura', e[2], e[3], 0.42, { q: q24(e[4]), r: e[5], arc: e[6] }); spray(e[2] + Math.cos(e[4]) * 50, e[3] + Math.sin(e[4]) * 50, 16, 170, [HELL[4], HELL[5], HELL[6], HELL[1]], e[4], 0.8, -50); if (S) S.play('homura', e[2], e[3], undefined, id === me ? 1 : 0.8); F.shake(id === me ? 4 : 2, 0.2); } return;
       case 'mms':
         v = ctx.V(id); v.mkMugaT = t; v.mkMugaN = e[3]; p = ctx.entOf(id); if (q) return; var K = C.skillOfKind(ctx.charOfId(id), 'muga'), L = Math.hypot(e[6] - e[4], e[7] - e[5]);
-        if (p) shot('cut', p.x, p.y, 0.14, { q: q24(e[2]), sd: e[3] & 1 ? -1 : 1, r: 56 });
+        if (p) shot('cut', p.x, p.y, 0.2, { q: q24(e[2]), sd: e[3] & 1 ? -1 : 1, r: 56 });
         shot('scar', (e[4] + e[6]) / 2, (e[5] + e[7]) / 2, (K && K.scarTime) || 1, { q: ((Math.round(Math.atan2(e[7] - e[5], e[6] - e[4]) / Math.PI * 48) % 48) + 48) % 48, L: Math.round(L) });
         if (S && p) S.play('mugacut', p.x, p.y, e[3] & 1, id === me ? 0.8 : 0.55); return;
       case 'msz': world(e, t, ctx); return;
@@ -327,9 +345,15 @@
     if (st === 1) { if (S) S.play('shrine', x, y, undefined, 1, 520); if (seen(x, y, r)) F.shake(2.4, 0.6); return; }
     if (st === 2) { if (S) S.play('threads', x, y, undefined, 1, 480); return; }
     if (st === 3) { shot('sweep', x, y, 0.5, { r: r, q: q24(e[6]) }); for (i = 0; i < 22; i++) { a = i / 22 * TAU; bit(x + Math.cos(a) * r * 0.7, y + Math.sin(a) * r * 0.7, Math.cos(a) * 70, Math.sin(a) * 70 - 20, rnd(0.3, 0.6), HELL[4 + (i % 3)], 2, -30); } if (S) S.play('homura', x, y, undefined, 1.6, 520); if (seen(x, y, r)) F.shake(6, 0.36); return; }
-    if (st === 4) { if (S) S.play('gravity', x, y, undefined, 1.8, 520); if (seen(x, y, r)) F.shake(10, 0.5); for (i = 0; i < 20; i++) bit(x + rnd(-r, r) * 0.8, y + rnd(-r, r) * 0.8, rnd(-14, 14), rnd(-60, -20), rnd(0.3, 0.6), i & 1 ? '#5a4a48' : HELL[0], 2, 160); return; }
+    if (st === 4) { if (S) S.play('gravity', x, y, undefined, 1.8, 520); if (seen(x, y, r)) { F.shake(17, 0.6); F.hitstop(0.12); }
+      F.ring(x, y, r * 1.15, 6, 0.16, '#ffffff'); F.ring(x, y, 10, r * 1.25, 0.34, HELL[4]);      // 先往下一收、再往外震開
+      for (i = 0; i < 24; i++) bit(x + rnd(-r, r) * 0.8, y + rnd(-r, r) * 0.8, rnd(-14, 14), rnd(-90, -30), rnd(0.35, 0.7), i & 1 ? '#5a4a48' : HELL[0], 2, 190);
+      for (i = 0; i < 20; i++) { a = i / 20 * TAU; bit(x + Math.cos(a) * r * 0.9, y + Math.sin(a) * r * 0.9, Math.cos(a) * rnd(90, 170), Math.sin(a) * rnd(90, 170) - 20, rnd(0.3, 0.55), i & 1 ? '#8a7670' : '#4a3a3c', 2, 60); }
+      return; }
     if (st === 5) { var K = C.skillOfKind(C.get('miko'), 'sanzen'); cuts.length = 0; cuts.push({ x: x, y: y, r: r, a: e[6], t: 0, off: K ? K.t3 - K.draw : 0.5, dur: 1.1 }); if (S) S.play('iai', x, y, undefined, 3, 560); return; }
-    if (st === 6) { v.mkWorldT = v.mkWorldT || t; if (cuts[0]) cuts[0].t = Math.max(cuts[0].t, cuts[0].off); shot('dent', x, y, 1.6, { r: r }); if (S) { if (S.duck) { S.duck(1); ducked = 1; } S.play('rend', x, y, undefined, 1.2, 620); } if (seen(x, y, r)) F.shake(me ? 9 : 8, 0.45); for (i = 0; i < 26; i++) { a = (i / 26 * 2 - 1) * r; bit(x + Math.cos(e[6]) * a, y + Math.sin(e[6]) * a, -Math.sin(e[6]) * rnd(-90, 90), Math.cos(e[6]) * rnd(-90, 90), rnd(0.25, 0.5), i % 3 ? '#ffffff' : HELL[4], 2, 0); } }
+    if (st === 6) { v.mkWorldT = v.mkWorldT || t; if (cuts[0]) cuts[0].t = Math.max(cuts[0].t, cuts[0].off); shot('dent', x, y, 1.6, { r: r }); if (S) { if (S.duck) { S.duck(1); ducked = 1; } S.play('rend', x, y, undefined, 1.2, 620); } if (seen(x, y, r)) { F.shake(18, 0.55); F.hitstop(0.12); }
+      if (!me && Math.hypot(at.x - x, at.y - y) < 330) { flashes++; mono = { t: 0, x: x, y: y, r: r, a: e[6] }; }      // 其他人：整個畫面黑白一閃（只有一次）
+      for (i = 0; i < 40; i++) { a = (i / 40 * 2 - 1) * r; var sp = (i & 1 ? 1 : -1) * rnd(60, 230); bit(x + Math.cos(e[6]) * a, y + Math.sin(e[6]) * a, -Math.sin(e[6]) * sp, Math.cos(e[6]) * sp, rnd(0.3, 0.6), i % 3 ? '#ffffff' : HELL[4], 2, 0); } }
   }
   // 換技能組：和魂 → 荒魂燒起來一圈黑紅，荒魂 → 和魂灑開白紙；鈴聲也變調
   function onSwap(id, p, second, t, ctx) {
@@ -361,7 +385,7 @@
     });
   }
 
-  function reset() { bits.length = shots.length = cuts.length = froms.length = 0; born = {}; hurtAt = {}; fireOf = {}; worldOf = {}; red = 0; if (ducked !== 1 && Audio() && Audio().duck) Audio().duck(1); ducked = 1; }
+  function reset() { if (mono) { mono = null; monoHud(false); } bits.length = shots.length = cuts.length = froms.length = 0; born = {}; hurtAt = {}; fireOf = {}; worldOf = {}; red = 0; if (ducked !== 1 && Audio() && Audio().duck) Audio().duck(1); ducked = 1; }
 
   function guard(name, fn, draws, fallback) {
     return function (g) {
@@ -379,6 +403,6 @@
     update: guard('update', function (dt, t, me) { update(dt, t, me); update2(); }), ambient: guard('ambient', ambient), swing: guard('swing', swing), fan: guard('fan', fan), bullet: guard('bullet', bullet, true), onHit: guard('onHit', onHit),
     onSkill: guard('onSkill', onSkill, false, true), onEvent: guard('onEvent', onEvent), onSwap: guard('onSwap', onSwap), corpse: guard('corpse', corpse, false, false), reset: reset,
     get red() { return red; },
-    debug: { calls: calls, errs: errSeen, get made() { return made; }, lists: { bits: bits, shots: shots, cuts: cuts }, store: store, get warm() { return warm ? warm.length : -1; } }
+    debug: { calls: calls, errs: errSeen, get made() { return made; }, get flashes() { return flashes; }, lists: { bits: bits, shots: shots, cuts: cuts }, store: store, get warm() { return warm ? warm.length : -1; } }
   };
 })();

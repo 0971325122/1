@@ -31,7 +31,7 @@
  *   ['mhm', 玩家, x, y, 角度, 距離, 角度範圍]                        森羅炎象的斬擊
  *   ['mms', 玩家, 角度, 第幾下, x0, y0, x1, y1]                      無我的一刀和它留下的白痕
  *   ['msz', 玩家, 第幾步, x, y, 半徑, 角度, 神明回應]                三千大世界：1 展開、2 絲線降下、3 第一斬、4 第二斬、5 拔刀、6 空間錯開、7 提早中止
- *   ['mth', 玩家, 原因]                                              只給本人的提示：1 被絲線束縛，不能用位移的招式
+ *   ['mth', 玩家, 原因]                                              只給本人的提示：1 被絲線束縛，不能攻擊、放技能、移動
  * ── 快照 ────────────────────────────────────────────────────
  *   kw 結界 [[編號, x, y, 半徑, 0 飛行中 / 1 立著, 還剩幾秒, 剩幾成, 1 = 自己人的]]、kf 火 [[編號, x, y, 角度, 距離, 角度範圍, 還剩幾秒, 1 = 自己人的]]、
  *   kz 三千大世界 [[編號, x, y, 半徑, 過了幾秒, 角度, 1 = 自己人的, 神明回應]]
@@ -300,6 +300,23 @@ function install(Room, T) {
   };
 
   // ------------------------------------------------------------------ 主動技能
+  // 被赤紅絲線束縛（撞不動的目標只是減速，不算）：普攻、投擲物、技能全部不能用，只剩舉盾、換技能組，和解得掉絲線的神樂（tryKagura 排在前面）
+  P.disarmed = function (p) { return !!p.bind && !(p.bind.slow > 0); };
+  P.boundTry = function (p, now) {                        // 束縛中按了攻擊或技能：提示一下（最多每 0.8 秒一次），按鍵不留著
+    if (!this.disarmed(p)) return;
+    if ((p.firePressT >= 0 || p.thrPressT >= 0 || p.vPressT >= 0 || p.rPressT >= 0 || p.kPressT.some(t => t >= 0)) && now >= (p.bind.told || 0)) { p.bind.told = now + 0.8; this.events.push(['mth', p.id, 1]); }
+    p.firePressT = p.thrPressT = p.vPressT = p.rPressT = -1; p.kPressT[0] = p.kPressT[1] = p.kPressT[2] = -1;
+  };
+  // 絲線落下的那一刻：揮到一半、蓄力、瞄準、持續施放中的招式全部停下來
+  P.disarm = function (q, now) {
+    this.haltMove(q, now);
+    this.interrupt(q, now);
+    if (q.rt && q.rt.kind === 'harae') this.dropRite(q, now);
+    if (q.bn) { this.events.push(['cs', q.id, 2, q.bn.n, q.bn.slot, uidOf(q.bn.k, q.bn.slot)]); q.bn = null; }
+    if (q.fs && !q.grabbedBy) this.endGrab(q, 2);
+    if (q.sh && q.sh.q) q.sh.q.length = 0;                 // 巫妖的陰影還沒跟著放出來的那幾下
+    q.swing = null;
+  };
   // 位移的招式：被赤紅絲線束縛的時候按了不會發動（不進冷卻）。回傳 true = 擋下了
   P.boundMove = function (p, kind) {
     if (!p.bind || p.bind.slow > 0 || !STATUS.MOVES[kind]) return false;
@@ -475,7 +492,7 @@ function install(Room, T) {
       if (now < q.invulnUntil || now < q.wuUntil || q.vow || this.aloft(q) || this.steadfast(q) || (this.story && !this.story.canHurt(q, p))) continue;
       const until = w.t0 + k.t3 + 0.1;
       if (this.unmovable(q)) { q.bind = { until, wid: w.id, x: q.x, y: q.y, slow: k.heavySlow }; continue; }
-      this.haltMove(q, now);
+      this.disarm(q, now);
       q.kvx = 0; q.kvy = 0; q.moving = false; q.sprinting = false;
       q.bind = { until, wid: w.id, x: q.x, y: q.y, slow: 0 };
     }

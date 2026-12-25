@@ -633,6 +633,8 @@ function runDesktop() {
   P.dbg({ cmd: 'cd0' });
   P.secs(0.8, each);
   check('換成匕首、Q 放抽筋剝皮', J(ids()) === J(['flay', null, null]) && Net.weapon === widx('dagger'), J(ids()));
+  // 電腦對手的角色是隨機的：聖誕魔人在旁邊會讓我驚惶、每刀少 5 傷害，先換掉（V0.27 修）
+  for (const q of P.bots()) if (q.chr.terror) { P.dbg({ cmd: 'char', id: 'vampire' }, q); P.dbg({ cmd: 'kit', w: null }, q); }
   home(); P.mouseMove(900, 360); P.run(6, each);
   P.key('keydown', 'KeyQ');
   P.secs(1.0, each);
@@ -1809,13 +1811,18 @@ function runMiko() {
   P.dbg({ cmd: 'cd0' }); near(60); run(4, aim); tap('KeyQ'); run(50, aim); const fire = Net.kf.length; run(230, aim);
   check('Q 森羅炎象：一刀烈焰，地上的火留四秒才熄', ok(cnt('mhm') === 1 && fire === 1 && !Net.kf.length && played('homurain', 'homura', 'flamehit')), err() || JSON.stringify([cnt('mhm'), fire, Net.kf.length]));
   P.dbg({ cmd: 'cd0' }); near(40); run(4, aim); tap('KeyE'); P.mouseDown(0); run(200, () => { aim(); near(44); }); const bar = P.$('hud-skill-1').classList.contains('held'); P.mouseUp(0); run(160, aim);
-  check('E 天殺殺無我：一連串白痕，技能格寫著剩下的時間，結束有聲音', ok(cnt('mms') >= 14 && bar && !me.muga && played('mugain', 'mugacut', 'mugahit', 'mugaend')), err() || JSON.stringify([cnt('mms'), bar, !!me.muga]));
+  check('E 天殺殺無我：一連串白痕，技能格寫著剩下的時間，結束有聲音', ok(cnt('mms') >= 6 && bar && !me.muga && played('mugain', 'mugacut', 'mugahit', 'mugaend')), err() || JSON.stringify([cnt('mms'), bar, !!me.muga]));
   P.dbg({ cmd: 'cd0' }); offer(10); near(70); run(6, aim); const h0 = cnt('hit', (e) => e[1] === a.id && e[2] === Net.myId); tap('KeyC'); let red = 0; run(430, () => { aim(); red = Math.max(red, K.red); });
   const steps = [1, 2, 3, 4, 5, 6].filter((k) => cnt('msz', (e) => e[2] === k) === 1).length;
   check('C 三千大世界：六步都演到、畫面染紅又褪掉、聲音變小又恢復、三刀都打到', ok(steps === 6 && red > 0.7 && K.red < 0.1 && duck < 0.5 && duckNow === 1 && cnt('hit', (e) => e[1] === a.id && e[2] === Net.myId) - h0 >= 3 && played('shrine', 'threads', 'gravity', 'iai', 'rend')), err() || JSON.stringify([steps, red, K.red, duck, duckNow, cnt('hit') - h0]));
   // ---- 別人放在自己身上：絲線、荒魂的火；隔著牆的光點只有自己是巫女才有
   P.dbg({ cmd: 'miko', bind: 2, scorch: 1, by: a.id }); run(20, aim);
-  check('被絲線束縛、身上有火：畫面左邊寫出來', ok(vis('hud-lure-bd') && vis('hud-lure-hf')), err() || ''); run(200, aim);
+  check('被絲線束縛、身上有火：畫面左邊寫出來，技能格變灰', ok(vis('hud-lure-bd') && vis('hud-lure-hf') && P.$('hud-skills').classList.contains('mute')), err() || ''); run(200, aim);
+  // ---- 別人放的三千大世界：我出不了手，空間斬那一刻黑白一閃（只有一次、會自己恢復）；自己放的不會閃
+  const own = K.debug.flashes; P.dbg({ cmd: 'reset' }); P.dbg({ cmd: 'char', id: 'vampire' }); P.dbg({ cmd: 'kit', w: null }); P.dbg({ cmd: 'char', id: 'miko' }, a); P.dbg({ cmd: 'kit', w: null }, a); P.dbg({ cmd: 'reset' }, a); home(); near(40); run(30, aim); me.maxHp = me.hp = 900; me.invulnUntil = 0; a.gi = 1;
+  const SZ = a.chr.sets.list[1].skills[2], T0 = P.room().time; P.room().startCharSkill(a, 2, SZ, T0); run(70, aim); P.mouseDown(0); let on = 0, bad = 0, held = 0; run(320, () => { aim(); if (me.bind) { held++; if (me.swing) bad++; } if (P.$('hud').classList.contains('mono')) on++; }); P.mouseUp(0); run(30, aim);
+  check('別人的三千大世界：被束縛時出不了手；空間斬黑白一閃一次、不到半秒、會恢復；自己放的不閃', ok(own === 0 && held > 200 && !bad && K.debug.flashes === 1 && on > 5 && on < 32 && !P.$('hud').classList.contains('mono') && P.evlog.filter((e) => e[0] === 'hit' && e[1] === Net.myId && e[2] === a.id).length >= 3), err() || JSON.stringify([own, K.debug.flashes, on, held, bad]));
+  P.dbg({ cmd: 'char', id: 'miko' }); P.dbg({ cmd: 'kit', w: null }); P.dbg({ cmd: 'char', id: 'vampire' }, a); P.dbg({ cmd: 'kit', w: null }, a); run(10, aim);
   // ---- 倒下
   P.dbg({ cmd: 'reset' }); me.invulnUntil = 0; P.room().damage(me, null, 9999, { kind: 'bullet', w: 0, dir: 0, kb: 0, stun: 0, x: me.x, y: me.y }); run(500);
   const C0 = K.debug.calls, miss = ['pose', 'under', 'over', 'drawGround', 'drawTop', 'drawScreen', 'update', 'ambient', 'swing', 'fan', 'bullet', 'onHit', 'onSkill', 'onEvent', 'onSwap', 'corpse'].filter((k) => !(C0[k] > 0));

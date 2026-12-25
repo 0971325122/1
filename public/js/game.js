@@ -2171,7 +2171,7 @@
       // V0.21（聖誕魔人）：yu 禮物 [幾個, 拆到還剩幾秒]（null = 沒有這個被動）、yl 自己身上的 [驚惶, 新雪橇, 空盒子, 彩燈, 煤炭 還剩幾秒, 玩具劍的倍率]、stk 自己有幾座煙囪
       h.yu = mm.yu || null; h.yl = mm.yl || null; h.stk = YU ? YU.myStacks().length : 0;
       // V0.27（巫女）：of 供奉幾層（undefined = 沒有這個被動）、mm [神樂, 無我, 被絲線束縛, 荒魂的火, 切換中 還剩幾秒]
-      h.of = mm.of; h.mm = mm.mm || null;
+      h.of = mm.of; h.mm = mm.mm || null; h.bdSlow = !!(h.mm && h.mm[2] > 0 && mm.cm > 0); if (h.mm && h.mm[2] > 0 && !h.bdSlow) h.fe = Math.max(h.fe, h.mm[2]);      // 被絲線束縛：技能格變灰
       h.hxAim = !!DS && DS.aiming; h.hxDraw = !!DS && DS.drawing;
       h.skills = Net.skillsNow(); h.cds = Net.cdsNow(); h.ch = mm.ch; h.sk = mm.sk; h.ss = mm.ss === undefined ? -1 : mm.ss; h.fo = mm.fo || 0; h.th = mm.th || null; h.fb = mm.fb || 0; h.cb = mm.cb || 0;
       h.slots = slotList(); h.mode = Net.mode; h.mapName = PA.MAP.name; h.mstate = Net.match.state; h.left = Net.match.left; h.round = Net.match.round;

@@ -285,7 +285,7 @@
       if (u < T.t1 - 0.14) return q.HOLD + (((u - T.warn) / 0.22) | 0) % 4;
       if (u < T.t1 + 0.5) { w = u - T.t1; return q.SWEEP + (w < 0 ? 0 : (w < 0.1 ? 1 : 2)); }
       if (u < T.t2 - 0.3) return q.HOLD + (((u - T.t1) / 0.18) | 0) % 4;
-      if (u < T.t2 + 0.5) { w = u - T.t2; return q.PRESS + (w < 0 ? 0 : (w < 0.16 ? 1 : 2)); }
+      if (u < Math.min(T.t2 + 0.5, T.draw - 0.14)) { w = u - T.t2; return q.PRESS + (w < 0 ? 0 : (w < 0.16 ? 1 : 2)); }
       if (u < T.draw) return q.GRIP;
       if (u < T.t3) return q.DRAW + (u - T.draw < 0.1 ? 0 : 1);
       return q.REST + (u - T.t3 < 0.3 ? 0 : 1);

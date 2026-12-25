@@ -648,7 +648,8 @@
           lureRow('sd', yl[1] > 0, '新雪橇', '移速 +' + pctOf(YG.good.sled.speed), yl[1] > 0 ? secs(yl[1]) : '');
           lureRow('ty', yl[5] > 0, '玩具劍', '下一擊傷害 ×' + yl[5], '');
           var kmv = (s.alive && s.mm) || NO_YL, KMC = CHS.get('miko');      // V0.27（巫女）：被絲線束縛、荒魂的火
-          lureRow('bd', kmv[2] > 0, '赤紅絲線', '不能移動、衝刺、瞬移', kmv[2] > 0 ? secs(kmv[2]) : '', '赤紅絲線：走不動，也不能用會移動位置的技能；還能攻擊和放其他技能');
+          var kmvSlow = !!s.bdSlow;
+          lureRow('bd', kmv[2] > 0, '赤紅絲線', kmvSlow ? '移速減半' : '不能移動、攻擊、放技能', kmv[2] > 0 ? secs(kmv[2]) : '', kmvSlow ? '赤紅絲線：綁不住你，只是走得慢' : '赤紅絲線：走不動，也不能攻擊、丟東西、放技能；巫女的神樂、隊友的清淨事祓解得掉');
           lureRow('hf', kmv[3] > 0, '荒魂之火', '持續燒傷', kmv[3] > 0 ? secs(kmv[3]) : '', KMC.hell.name + '：' + KMC.hell.desc);
           lureRow('fl', flv > 0, '恐懼', '不能操作，往反方向逃', flv > 0 ? secs(flv) : '', '恐懼：不能操作，不由自主往反方向逃');      // V0.17
           lureRow('ds', dsv > 0, '慾望', '滿了會被' + (lcm ? lcm.name : '魅惑'), dsv + '／' + (lhz ? lhz.stacks : 3), lhz ? lhz.name + '：' + lhz.desc : '慾望');

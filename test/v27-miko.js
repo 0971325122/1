@@ -91,7 +91,7 @@ const as = (room, p, id) => { p.testW = null; p.testK = null; room.debug(p, { cm
     assert(KEK.cooldown === 20 && KEK.range === 200 && KEK.talismans === 8 && KEK.fly === 0.6 && KEK.radius === 95 && KEK.duration === 4 && KEK.ansDuration === 6 && KEK.hp === 120 && KEK.damage === 12 && KEK.smash === 40, '尊神之名');
     assert(HAR.cooldown === 40 && HAR.charge === 1 && HAR.radius === 130 && HAR.ansRadius === 180 && HAR.damage === 40 && HAR.per === 10 && HAR.damageMax === 90 && HAR.big === 100, '清淨事祓');
     assert(HOM.cooldown === 10 && HOM.range === 110 && HOM.arc === 100 && HOM.damage === 35 && HOM.burnTime === 4 && HOM.ansBurnTime === 6 && HOM.burnDps === 10, '森羅炎象');
-    assert(MUG.cooldown === 22 && MUG.duration === 5 && MUG.ansDuration === 7 && MUG.every === 0.18 && MUG.damage === 8 && MUG.rangeAdd === 16 && MUG.moveMult === 1.15 && MUG.scarTime === 1 && MUG.scarDamage === 6 && MUG.scarEvery === 0.5, '天殺殺無我');
+    assert(MUG.cooldown === 22 && MUG.duration === 5 && MUG.ansDuration === 7 && MUG.every === 0.5 && MUG.damage === 25 && MUG.rangeAdd === 16 && MUG.moveMult === 1.15 && MUG.scarTime === 1 && MUG.scarDamage === 6 && MUG.scarEvery === 0.5, '天殺殺無我');
     assert(SAN.cooldown === 60 && SAN.radius === 120 && SAN.warn === 0.8 && SAN.charge === 3 && SAN.slash1 === 30 && SAN.slash2 === 30 && SAN.slash3 === 60 && SAN.ansSlash3 === 80 && SAN.heavySlow === 0.5, '三千大世界');
   });
   await test('分類表：每一筆的欄位在玩家身上都存在、清單在房間裡都存在', async () => {
@@ -276,11 +276,11 @@ const as = (room, p, id) => { p.testW = null; p.testK = null; room.debug(p, { cm
     clearEv(); run(room, sec(4.3), () => { B.x = OX + 60; B.y = OY; }); const f = ev(A, 'hit', (e) => e[1] === B.id); near(f.reduce((s, e) => s + e[3], 0), 40, 5.1, '火焰'); assert(!room.flames.length, '火沒有熄');
     setup(100, 100, 1, 10); tap(room, A, Q, 2); run(room, sec(5.8)); assert(room.flames.length === 1, '神明回應沒有多 2 秒'); run(room, sec(0.8)); assert(!room.flames.length, '沒有熄');
   });
-  await test('天殺殺無我：每 0.18 秒一下 8、移速 +15%、白痕 6；不能放別的技能也不能切換', async () => {
+  await test('天殺殺無我：每 0.5 秒一下 25、移速 +15%、白痕 6；不能放別的技能也不能切換', async () => {
     setup(50, undefined, 1); tap(room, A, E, 2); assert(M(A).muga > 4.8, '沒有開始'); near(A.snap.me.cm, 1.15, 0.001, '移速');
     clearEv(); A.in.bits = IN.FIRE; run(room, sec(2), () => { B.x = OX + 50; B.y = OY; B.kvx = B.kvy = 0; }); 
     const h = ev(A, 'hit', (e) => e[1] === B.id && e[7] === WI.gohei), s = ev(A, 'hit', (e) => e[1] === B.id && e[3] === 6);
-    near(h.length, 11, 1, '兩秒幾下'); assert(h.every((e) => e[3] === 8) && s.length >= 3 && s.length <= 5, `一下 ${h[0][3]}、白痕 ${s.length} 次`);
+    near(h.length, 4, 1, '兩秒幾下'); assert(h.every((e) => e[3] === 25) && s.length >= 3 && s.length <= 5, `一下 ${h[0][3]}、白痕 ${s.length} 次`);
     A.in.bits = Q | X; run(room, 3); assert(A.gi === 1 && M(A).muga && !M(A).rt, '還能放技能或切換'); A.in.bits = 0;
     run(room, sec(3)); assert(!M(A).muga, '沒有結束'); run(room, sec(1.1)); assert(!room.scars.length, '白痕還在');
   });
@@ -289,14 +289,29 @@ const as = (room, p, id) => { p.testW = null; p.testK = null; room.debug(p, { cm
     assert(A.hp === 90 && !A.kvx && !(A.stunUntil > room.time), '被擊退或暈眩'); B.in.d = 40; B.in.aim = Math.PI; tap(room, B, C, 2); assert(!A.grabbedBy, '被抓走了');
     miko(A, { muga: 0 }); room.damage(A, D, 10, { kind: 'melee', w: 0, dir: 0, kb: 300, stun: 1, x: A.x, y: A.y }); assert(A.kvx > 100 && A.stunUntil > room.time, '結束後還是免疫'); as(room, B, 't_tank27');
   });
-  await test('三千大世界：0.8 秒後束縛，30 → 30（跪倒）→ 60，合計 120；束縛中不能走、不能衝刺，但能攻擊', async () => {
+  await test('三千大世界：0.8 秒後束縛，30 → 30（跪倒）→ 60，合計 120；束縛中不能走、不能攻擊；壓下之後剛好 1 秒是空間斬', async () => {
     as(room, B, 'dullahan'); setup(60, 60, 1); B.maxHp = B.hp = 900; D.y = OY + 118; D.x = OX + 60; D.in.bits = 0;
     tap(room, A, C, 2); run(room, sec(0.5)); assert(!B.bind, '太早束縛'); run(room, sec(0.4)); assert(B.bind && !D.bind && sxOf(A, B.id).bound && B.snap.me.cm === 0, '沒有束縛 ' + JSON.stringify(B.snap.me.cm));
-    clearEv(); const x0 = B.x; B.in.bits = IN.RIGHT | Q; B.in.aim = 0; run(room, 5); assert(ev(B, 'mth').length === 1 && !B.dash && !B.ccd[CH.get('dullahan').skills[0].uid], '衝得出去'); B.in.bits = IN.RIGHT | IN.FIRE; run(room, sec(1)); assert(ev(B, 'sw').length >= 1 && Math.abs(B.x - x0) < 0.1, '走動了或不能攻擊'); B.in.bits = IN.RIGHT;
+    clearEv(); const x0 = B.x; B.in.bits = IN.RIGHT | Q; B.in.aim = 0; run(room, 5); assert(ev(B, 'mth').length === 1 && !B.dash && !B.ccd[CH.get('dullahan').skills[0].uid], '衝得出去'); B.in.bits = IN.RIGHT | IN.FIRE; run(room, sec(1)); assert(!ev(B, 'sw').length && !B.swing && Math.abs(B.x - x0) < 0.1, '走動了或還能攻擊'); B.in.bits = IN.RIGHT;
     run(room, sec(3.1)); assert(B.kneel > room.time && B.stunUntil > room.time && sxOf(A, B.id).kneel, '沒有跪倒');
-    run(room, sec(1.8)); B.in.bits = 0;
+    const tp = room.time, n0 = () => ev(A, 'hit', (e) => e[1] === B.id && e[2] === A.id && e[3] === 60).length; let gap = 0; run(room, sec(1.8), () => { if (!gap && n0()) gap = room.time - tp; }); B.in.bits = 0;
+    const p4 = ev(A, 'msz', (e) => e[2] === 4).length, SK = CH.skillOfKind(CH.get('miko'), 'sanzen'); assert(p4 === 1 && gap > 0, '沒有空間斬'); near(SK.t3 - SK.t2, 1, 0.001, '壓下到空間斬'); near(SK.t3 - SK.draw, 0.5, 0.001, '白線到錯開');
     const h = ev(A, 'hit', (e) => e[1] === B.id && e[2] === A.id).map((e) => e[3]); assert(JSON.stringify(h) === '[30,30,60]', '傷害 ' + JSON.stringify(h));
     assert(!B.bind && !room.worlds.length, '絲線還在'); run(room, sec(0.6)); assert(!M(A).rt, '還沒結束'); as(room, B, 't_tank27');
+  });
+  await test('被絲線束縛：每一個角色的普攻、投擲物、技能、終結技、飛行都放不出來；正在施放的停下來；解開之後就能用', async () => {
+    const IDS = CH.list.filter((c) => !c.npc && !c.retired && !/^t_/.test(c.id)).map((c) => c.id), bad = [];
+    for (const id of IDS) {
+      as(room, B, id); setup(40, undefined, 0); B.maxHp = B.hp = 900; for (const w of B.chr.weapons) { room.debug(B, { cmd: 'miko', bind: 0 }); }
+      B.in.aim = Math.PI; B.in.d = 40; B.in.bits = IN.FIRE; run(room, 4); miko(B, { bind: 1.6 }); room.disarm(B, room.time); clearEv(); const n = B.thr.n, sn = B.gi;
+      for (const k of [IN.FIRE, Q, E, C, IN.CSKILL, IN.ULT, IN.THROW, IN.FLY]) { B.in.bits = k; run(room, 3); B.in.bits = 0; run(room, 2); }
+      const did = [...ev(A, 'sw', (e) => e[1] === B.id), ...ev(A, 'shot', (e) => e[1] === B.id), ...ev(A, 'fs', (e) => e[1] === B.id && e[3] === 1), ...ev(A, 'hit', (e) => e[2] === B.id && e[1] !== B.id && e[3] > 0), ...ev(A, 'cs', (e) => e[1] === B.id && (e[2] === 1 || e[2] === 5))];
+      const kagura = id === 'miko';                        // 巫女的神樂本來就解得掉絲線
+      if (!kagura && (did.length || B.thr.n !== n || B.swing || !ev(B, 'mth').length)) bad.push(id + ':' + JSON.stringify(did.slice(0, 3)) + (B.thr.n !== n ? ' 丟了東西' : ''));
+      miko(B, { bind: 0 }); run(room, sec(1.2)); clearEv(); B.in.bits = IN.FIRE; run(room, sec(1.2)); B.in.bits = 0;
+      if (!kagura && !B.mz && !B.air && !ev(A, 'sw', (e) => e[1] === B.id).length && !ev(A, 'shot', (e) => e[1] === B.id).length && !ev(A, 'wt', () => true).length) bad.push(id + ' 解開後打不出來');
+    }
+    as(room, B, 't_tank27'); assert(IDS.length >= 9 && !bad.length, bad.join('；')); return IDS.length + ' 個角色';
   });
   await test('神明回應最後一刀 80；第 2 級溫迪戈只減速 50%；巫女倒下就中止、絲線消失', async () => {
     as(room, B, 'wendigo'); setup(60, 60, 1, 10); D.x = OX + 40; room.debug(B, { cmd: 'hunger', n: 5, full: true }); B.maxHp = B.hp = 900; B.armor = 0; tap(room, A, C, 2); run(room, sec(1)); assert(B.bind && B.bind.slow === 0.5 && D.bind && !D.bind.slow, '束縛'); near(B.snap.me.cm, 0.5, 0.01, '溫迪戈的移速');

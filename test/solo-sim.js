@@ -316,7 +316,7 @@ function killsOf(room) { let k = 0; for (const p of room.players.values()) k += 
     return MAPS.get(firstMap).name + ' → ' + room.map.name + '，新地圖 45 秒 ' + (killsOf(room) - k0) + ' 殺';
   }));
 
-  await test('電腦對手不會長時間卡著不動（沒有目標時 6 秒內一定會移動；魔彈射手瞄準時本來就站定，改看 15 秒內有沒有畫法陣）', () => withSeed(5, () => {
+  await test('電腦對手不會長時間卡著不動（沒有目標時 6 秒內一定會移動；三千大世界施放中、被絲線綁住的不算；魔彈射手瞄準時本來就站定，改看 15 秒內有沒有畫法陣）', () => withSeed(5, () => {
     let worst = 0, who = '', aimed = 0;
     for (const map of MAPS.order) {
       const o = open({ bots: 7, level: 'normal' }, { mode: 'timed', map });
@@ -326,7 +326,7 @@ function killsOf(room) { let k = 0; for (const p of room.players.values()) k += 
         for (const b of o.srv.brains) {
           const p = b.p;
           let h = hist.get(p);
-          if (!h || !p.alive || o.srv.room.match.state !== 1 || b.target || (p.mz && p.mz.ph > 1) || !p.mz !== !h.mz || Math.hypot(p.x - h.x, p.y - h.y) > 16) { hist.set(p, { x: p.x, y: p.y, t: i, mz: !!p.mz }); continue; }
+          if (!h || !p.alive || o.srv.room.match.state !== 1 || b.target || p.rt || p.bind || (p.mz && p.mz.ph > 1) || !p.mz !== !h.mz || Math.hypot(p.x - h.x, p.y - h.y) > 16) { hist.set(p, { x: p.x, y: p.y, t: i, mz: !!p.mz }); continue; }
           const idle = (i - h.t) / TICK;
           if (p.mz) { aimed = Math.max(aimed, idle); continue; }
           if (idle > worst) { worst = idle; who = map + ' ' + p.name; }

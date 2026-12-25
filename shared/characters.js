@@ -552,7 +552,7 @@
     kekkai: { range: 200, talismans: 8, fly: 0.6, radius: 95, duration: 4, ansDuration: 6, hp: 120, damage: 12, every: 0.5, bounce: 230, smash: 40, recover: 0.2 },
     harae: { charge: 1, chargeMoveMult: 0.5, cancelCooldown: 3, radius: 130, ansRadius: 180, damage: 40, per: 10, damageMax: 90, big: 100, recover: 0.25 },
     homura: { windup: 0.2, range: 110, arc: 100, damage: 35, knockback: 90, burnTime: 4, ansBurnTime: 6, burnDps: 10, burnTick: 0.5, recover: 0.2 },
-    muga: { duration: 5, ansDuration: 7, every: 0.18, damage: 8, rangeAdd: 16, moveMult: 1.15, scarTime: 1, scarDamage: 6, scarEvery: 0.5, scarWidth: 5, scarLength: 58, recover: 0.15 },
+    muga: { duration: 5, ansDuration: 7, every: 0.5, damage: 25, rangeAdd: 16, moveMult: 1.15, scarTime: 1, scarDamage: 6, scarEvery: 0.5, scarWidth: 5, scarLength: 58, recover: 0.15 },
     sanzen: { radius: 120, warn: 0.8, charge: 3, pause: 1, silence: 0.5, slash1: 30, slash2: 30, slash3: 60, ansSlash3: 80, kneel: 0.8, heavySlow: 0.5, recover: 0.5 }
   };
   var KIND_NAMES = {
@@ -2565,12 +2565,12 @@
         }, {
           // E：「天殺殺無我」
           kind: 'muga', name: '天殺殺無我', en: 'Heavenly Slaughter, No Self', color: '#ffffff',
-          desc: '進入「無我」5 秒：普攻變成每 0.18 秒一下，每下 8 傷害，距離 +16 px，移速 +15%。每一下在空中留下一道斬斷空間的白痕，停留 1 秒，敵人碰到再受 6 傷害，同一人每 0.5 秒最多一次。期間不能放其他技能，也不能切換。神明回應：延長到 7 秒。',
-          cooldown: 22, duration: 5, ansDuration: 7, every: 0.18, damage: 8, rangeAdd: 16, moveMult: 1.15, scarTime: 1, scarDamage: 6, scarEvery: 0.5, scarWidth: 5, scarLength: 58
+          desc: '進入「無我」5 秒：普攻變成每 0.5 秒一下，每下 25 傷害，距離 +16 px，移速 +15%。每一下在空中留下一道斬斷空間的白痕，停留 1 秒，敵人碰到再受 6 傷害，同一人每 0.5 秒最多一次。期間不能放其他技能，也不能切換。神明回應：延長到 7 秒。',
+          cooldown: 22, duration: 5, ansDuration: 7, every: 0.5, damage: 25, rangeAdd: 16, moveMult: 1.15, scarTime: 1, scarDamage: 6, scarEvery: 0.5, scarWidth: 5, scarLength: 58
         }, {
           // C：「三千大世界」
           kind: 'sanzen', name: '三千大世界', en: 'Three Thousand Worlds', color: '#d8152b',
-          desc: '半徑 120 px，全程約 6 秒，自己不能移動。0.8 秒的神龕與鳥居過後，赤紅絲線束縛範圍內所有敵人：不能移動、衝刺或瞬移，但仍然可以攻擊和放技能。蓄力 3 秒，接著三斬：烈焰橫掃 30、重力壓下 30（跪倒）、拔刀錯開空間 60。第 2 級以上的溫迪戈和 Boss 不會被束縛，改為移速 −50%。神明回應：最後一刀 60 → 80。',
+          desc: '半徑 120 px，全程約 6 秒，自己不能移動。0.8 秒的神龕與鳥居過後，赤紅絲線束縛範圍內所有敵人：不能移動，也不能攻擊和放技能。蓄力 3 秒，接著三斬：烈焰橫掃 30、重力壓下 30（跪倒）、拔刀錯開空間 60。第 2 級以上的溫迪戈和 Boss 不會被束縛，改為移速 −50%。神明回應：最後一刀 60 → 80。',
           cooldown: 60, radius: 120, warn: 0.8, charge: 3, pause: 1, silence: 0.5, slash1: 30, slash2: 30, slash3: 60, ansSlash3: 80,
           kneel: 0.8,           // 第二斬壓得跪倒幾秒（這段時間不能動、不能出手）
           heavySlow: 0.5, recover: 0.5
@@ -3245,7 +3245,7 @@
         if (k.kind === 'sanzen') {
           out.radius = Math.max(16, out.radius); out.warn = Math.min(20, out.warn); out.charge = Math.min(60, out.charge); out.heavySlow = Math.min(0.95, out.heavySlow);
           // 三刀和結束的時間（從施放那一刻算起）
-          out.t1 = out.warn + out.charge; out.t2 = out.t1 + out.pause; out.draw = out.t2 + out.pause; out.t3 = out.draw + out.silence; out.total = out.t3 + out.recover;
+          out.t1 = out.warn + out.charge; out.t2 = out.t1 + out.pause; out.t3 = out.t2 + Math.max(out.pause, out.silence); out.draw = out.t3 - out.silence; out.total = out.t3 + out.recover;
         }
         if (('ansHeal' in out || 'ansDuration' in out || 'ansRadius' in out) && !c.offering) throw new Error('角色「' + raw.id + "」的技能 '" + k.kind + "' 要搭配被動 offering（神明回應）");
         if ((k.kind === 'kiss' || k.kind === 'abyss' || k.kind === 'haze') && (out.charm > 0) && !c.charm) throw new Error('角色「' + raw.id + "」的技能 '" + k.kind + "' 會魅惑，要寫 charm（魅惑的數字）");
