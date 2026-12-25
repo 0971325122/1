@@ -66,7 +66,7 @@ function flood(map, x0, y0) {
     assert(MODES.order.join() === 'ffa,timed,melee,highdmg,zombie,boss,story,heist', '模式清單：' + MODES.order);
     assert(M.name === '劇本' && M.story && M.coop && !M.pickups && !M.timeLimit && !M.scoreLimit && !M.rotateMap, J(M));
     const s = DATA.get('winter');
-    assert(s && s.name === '長冬' && s.map === 'pass' && DATA.ORDER.join() === 'winter', '劇本清單');
+    assert(s && s.name === '長冬' && s.map === 'pass' && DATA.ORDER[0] === 'winter', '劇本清單');
     assert(s.scenes.map(x => x.id).join().indexOf('morning,patrol,supper,night,wake,day2,') === 0 && s.scenes.length === 20 && DEF.scenes.join() === s.scenes.map(x => x.id).join() && s.scenes.every(x => x.name), '場景：' + J(s.scenes));
     return s.scenes.map(x => x.name).join('、');
   });
@@ -111,8 +111,8 @@ function flood(map, x0, y0) {
   // ================================================================== 文字
   group('對白與文件');
   await testIf(TEXT.SRC, '要用的句子都是從需求原文取出來的，和原文一字不差；沒有把給製作端看的標記帶出來', () => {
-    const src = fs.readFileSync(TEXT.SRC, 'utf8');
-    for (const f of TEXT.FILES) assert(TEXT.render(TEXT.build(f.plan)) === fs.readFileSync(f.out, 'utf8').replace(/\r\n/g, '\n'), path.basename(f.out) + ' 和原文不一致，請跑 node tools/story-text.js');
+    const src = fs.readFileSync(TEXT.SRC, 'utf8'), from = f => (f.src ? fs.readFileSync(f.src, 'utf8') : '') + src;      // 第二部（V0.23）有自己的原文
+    for (const f of TEXT.FILES) assert(TEXT.render(TEXT.make(f)) === fs.readFileSync(f.out, 'utf8').replace(/\r\n/g, '\n'), path.basename(f.out) + ' 和原文不一致，請跑 node tools/story-text.js');
     const r = spawnSync(process.execPath, [path.join(ROOT, 'tools', 'story-text.js'), '--check'], { encoding: 'utf8' });
     assert(r.status === 0, r.stderr);
     let n = 0;
@@ -121,7 +121,7 @@ function flood(map, x0, y0) {
     const code = play.map(f => fs.readFileSync(path.join(ROOT, 'server', f), 'utf8')).join('\n');
     for (const f of TEXT.FILES) {
       const tx = require(f.out);
-      for (const k of Object.keys(tx)) { const t = typeof tx[k] === 'string' ? tx[k] : tx[k].text; assert(t.length > 1 && src.indexOf(t) >= 0, k + ' 不在原文裡'); assert(!/[[\]]/.test(t), k + ' 有方括號'); assert(t.length < 5 || code.indexOf(t) < 0, k + ' 在演出的檔案裡重打了一次'); n++; }
+      for (const k of Object.keys(tx)) { const t = typeof tx[k] === 'string' ? tx[k] : tx[k].text; assert(t.length > 1 && from(f).indexOf(t) >= 0, k + ' 不在原文裡'); assert(!/[[\]]/.test(t), k + ' 有方括號'); assert(t.length < 5 || code.indexOf(t) < 0, k + ' 在演出的檔案裡重打了一次'); n++; }
     }
     return n + ' 句、' + play.length + ' 個演出的檔案';
   });

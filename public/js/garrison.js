@@ -13,7 +13,7 @@
  *
  * 這個檔案前半只算像素（不碰 canvas），瀏覽器和 Node 都能載入：
  *   PA.Garrison.frame(look, 第幾格, 方向, 武器拿在手上, 手上的東西) → { data（RGBA，32×32）, info: { head, hand } }
- *   PA.Garrison.pick({ pose, moving, walk, now, id, act: [哪一種, 做到幾成 0～1] }) → 第幾格
+ *   PA.Garrison.pick({ pose, moving, walk, now, id, stiff, act: [哪一種, 做到幾成 0～1] }) → 第幾格；frame、at 最後多一個 yaw = 頭另外轉多少（-2～2，一階 26°）
  * 瀏覽器裡 public/js/story.js 用 sheet(look, 武器, 東西).at(方向, 第幾格, 要不要白的) 拿到「哪一張圖的哪裡」。
  *
  * 座標：f 往前、r 往右、u 往上（單位 = 像素；地面 u = 0）。方向 dir 的角度 = dir × 45°（0 = 朝右，順時針）。
@@ -39,11 +39,13 @@
   anim('snowed', 1, 1); anim('climb', 4, 0.16); anim('push', 2, 0.5); anim('pushwalk', 4, 0); anim('cower', 2, 0.18); anim('read', 2, 1.1, [0, 0, 0, 1, 0, 0]); anim('strike', 4, 1); anim('ground', 2, 1.3);
   anim('toast', 2, 0.55); anim('cheer', 2, 0.4); anim('gulp', 2, 0.7);
   anim('shove', 5, 1); anim('knock', 4, 1);                 // 撞一下、敲一下：第幾格看做到幾成
+  anim('prone', 2, 1.2); anim('listen', 2, 1.6); anim('sew', 4, 0.28); anim('pull', 4, 0.5, [0, 1, 2, 1, 2, 3, 3, 3]); anim('stiffwalk', 4, 0); anim('stiffidle', 1, 1);      // V0.23
   var COLS = FRAMES.length;
   var OF = {}; OF[P.SIT] = 'sit'; OF[P.EAT] = 'eat'; OF[P.CARRY] = 'hold'; OF[P.SHOVEL] = 'shovel'; OF[P.LIE] = 'lie'; OF[P.KNEEL] = 'kneel'; OF[P.WARM] = 'warm';
   OF[P.POUR] = 'pour'; OF[P.STIR] = 'stir'; OF[P.CUP] = 'cup'; OF[P.HANDS] = 'hands'; OF[P.WRITE] = 'write'; OF[P.HIT] = 'hit'; OF[P.DRINK] = 'drink';
   OF[P.SNOWED] = 'snowed'; OF[P.CLIMB] = 'climb'; OF[P.PUSH] = 'push'; OF[P.COWER] = 'cower'; OF[P.READ] = 'read'; OF[P.GROUND] = 'ground';
   OF[P.TOAST] = 'toast'; OF[P.CHEER] = 'cheer'; OF[P.GULP] = 'gulp';
+  OF[P.PRONE] = 'prone'; OF[P.LISTEN] = 'listen'; OF[P.SEW] = 'sew'; OF[P.PULL] = 'pull';
   var MOVING = {}; MOVING[P.CARRY] = 'carry'; MOVING[P.CUP] = 'cupwalk'; MOVING[P.HANDS] = 'handswalk'; MOVING[P.POUR] = 'cupwalk'; MOVING[P.PUSH] = 'pushwalk'; MOVING[P.CLIMB] = 'climb';
 
   // 這一刻是第幾格。o: { pose 代號, moving, walk 走了多遠（步）, now, id（讓每個人的節奏錯開）, act 做一下就過去的動作 [哪一種（ACT）, 做到幾成] }
@@ -51,7 +53,7 @@
     if (o.act && o.act[0] === STORY.ACT.STRIKE) return ANIM.strike.at + (o.act[1] < 0.4 ? 0 : (o.act[1] < 1 ? 1 : (o.act[1] < 1.35 ? 2 : 3)));      // 舉起來 → 停在最高 → 打下去 → 收回來
     if (o.act && o.act[0] === STORY.ACT.SHOVE && o.act[1] >= 0 && o.act[1] < 1) return ANIM.shove.at + Math.floor(o.act[1] * 10 / 2);      // 站穩、往後收、肩膀頂上去、壓著、鬆開
     if (o.act && o.act[0] === STORY.ACT.KNOCK && o.act[1] >= 0 && o.act[1] < 1) return ANIM.knock.at + Math.floor(o.act[1] * 4);
-    var n = o.moving ? (MOVING[o.pose] || 'walk') : (OF[o.pose] || 'idle'), a = ANIM[n];
+    var n = o.moving ? (MOVING[o.pose] || 'walk') : (OF[o.pose] || 'idle'), a; if (o.stiff && (n === 'walk' || n === 'idle')) n = 'stiff' + n; a = ANIM[n];      // stiff：動作很僵的人（V0.23）
     if (o.moving && n !== 'climb') return a.at + (Math.floor(o.walk || 0) & 3);
     var k = Math.floor((o.now || 0) / a.sec + ((o.id || 0) * 0.37) % 7), L = a.order ? a.order.length : a.n;
     k = ((k % L) + L) % L;
@@ -277,7 +279,9 @@
       for (i = 0; i < 2; i++) { s = i ? 1 : -1; F.line(up([-3.0, s * 2.6, -0.4]), up([1.6, s * 3.2, -0.6]), C.leather[1], 12, 1.4); }
     }
     if (K.back === 'shield' && !Z.bare) shieldOn(F, C, T, w);
-    head(F, C, K, [T[0] + 0.6 + (Z.nod || 0), (Z.turn || 0), T[2] + 5.4], Z.bow || 0, info);
+    var Hd = [T[0] + 0.6 + (Z.nod || 0), (Z.turn || 0), T[2] + 5.4], yaw = Z.yaw || 0;
+    if (yaw) { var c0 = F.cs, s0 = F.sn, th = Math.atan2(s0, c0) + yaw, cy = Math.cos(yaw), sy = Math.sin(yaw); F.cs = Math.cos(th); F.sn = Math.sin(th); head(F, C, K, [Hd[0] * cy + Hd[1] * sy, Hd[1] * cy - Hd[0] * sy, Hd[2]], Z.bow || 0, info); F.cs = c0; F.sn = s0; info.head = Hd; }      // 頭和身體朝不一樣的方向
+    else head(F, C, K, Hd, Z.bow || 0, info);
     if (Z.rime) {                                            // 坐久了：頭上、肩上、腿上積了一層
       F.ball([T[0] + 0.1 + (Z.nod || 0), 0, T[2] + 7.0], [2.5, 2.5, 1.7], C.rime, 40);
       for (i = 0; i < 2; i++) { s = i ? 1 : -1; F.ball(up([-0.3, s * 4.5 * w, -0.9]), [2.3, 1.9, 1.7], C.rime, 41 + i); F.ball([Z.legs[i].k[0] - 0.6, Z.legs[i].k[1], Z.legs[i].k[2] + 1.0], [2.0, 1.1, 0.9], C.rime, 43 + i); }
@@ -297,6 +301,12 @@
   // ---------------------------------------------------------------- 手上的東西
   function bundle(F, C, kind, at) {
     var i;
+    if (kind === 'roll') {                                   // 一大捲布：兩頭綁著，中間往下沉
+      F.tube([at[0] + 0.6, -12, at[2] - 1.6], [at[0] + 0.2, 0, at[2] - 0.4], 2.6, 3.6, C.cloth, 30); F.tube([at[0] + 0.2, 0, at[2] - 0.4], [at[0] + 0.8, 13, at[2] - 1.8], 3.6, 2.2, C.cloth, 30);
+      for (i = 0; i < 4; i++) { var y0 = [-9.4, -3.4, 3.6, 9.8][i], w0 = [3.0, 3.5, 3.4, 2.7][i]; F.line([at[0] - w0, y0, at[2] + 1.4], [at[0] + 0.4, y0 + 0.3, at[2] + 3.4], [116, 98, 74], 31, 1.4); F.line([at[0] + 0.4, y0 + 0.3, at[2] + 3.4], [at[0] + w0, y0, at[2] + 1.4], [116, 98, 74], 31, 1.4); } return;
+    }
+    if (kind === 'basin') { F.ball([at[0] + 0.4, 0, at[2] - 1.2], [3.2, 4.0, 1.8], C.steelD, 30); F.slab([at[0] + 0.4, 0, at[2] + 0.8], [2.8, 0, 0], [0, 3.6, 0], function (u, v) { var d = u * u + v * v; return d > 1 ? null : (d > 0.78 ? C.steel : fixed(u + v < -0.5 ? [206, 226, 236] : [120, 158, 178])); }, 31); return; }
+    if (kind === 'wrap') { F.ball([at[0] + 0.2, 0, at[2] - 0.6], [2.0, 2.6, 1.6], C.cloth, 30); F.line([at[0] - 1.6, 0, at[2] + 1], [at[0] + 2, 0, at[2] + 1], [138, 120, 92], 31, 1.2); return; }
     if (kind === 'sack') { F.ball([at[0], at[1], at[2]], [3.1, 4.4, 2.8], C.clay, 30); F.ball([at[0] - 0.4, at[1] + 4.2, at[2] + 0.4], [1.0, 1.1, 1.0], C.clay, 31); F.line([at[0] - 1.1, at[1] + 3.4, at[2] + 2], [at[0] + 0.9, at[1] + 3.4, at[2] + 2], [110, 88, 62], 31, 1); return; }
     if (kind === 'plank') {                                  // 橫抱著兩片長木板
       for (i = 0; i < 2; i++) F.slab([at[0] - 1.0 + i * 2.2, (i - 0.5) * 1.4, at[2] + i * 0.8], [1.25, 0, 0], [0, 9.4, 0], function (u, v) { return Math.abs(v) > 0.93 || Math.abs(u) > 0.8 ? C.woodD : (Math.abs(Math.abs(v) - 0.74) < 0.05 ? C.steelD : C.wood); }, 30 + i);
@@ -330,13 +340,22 @@
   var FLOOR = [{ k: [4.4, -2.3, 4.6], a: [8.6, -2.9, 1.6] }, { k: [4.4, 2.5, 6.2], a: [7.6, 3.1, 1.6] }];      // 坐在地上：腿往前伸
   var TWO = {}; TWO[I.STOOL] = TWO[I.BAR] = TWO[I.SPEAR] = 1;      // 兩隻手拿的
 
-  function draw(F, C, K, name, i, info, it) {
+  function draw(F, C, K, name, i, info, it, yaw) {
     var w = K.w || 1, Z = { legs: [stand(-1), stand(1)], arm: [[1.6, -5.4 * w, 10], [1.6, 5.4 * w, 10]], sway: 0 }, T, k, held = it && it !== I.PACK && it !== I.BOWL ? it : 0;
-    Z.pack = it === I.PACK;
+    Z.pack = it === I.PACK; Z.yaw = (yaw || 0) * 0.454;
+    var load = it === I.ROLL ? 'roll' : (it === I.BASIN ? 'basin' : (it === I.WRAP ? 'wrap' : ''));      // V0.23：兩隻手抱著的
+    if (load) { held = 0; if (/walk$/.test(name)) name = 'carry'; else if (/idle$/.test(name)) name = 'hold'; }
     if (it === I.PLANK && (name === 'idle' || name === 'walk')) name = name === 'idle' ? 'hold' : 'carry';
     if (it === I.BOWL && (name === 'idle' || name === 'walk')) name = name === 'idle' ? 'cup' : 'cupwalk';
     var gait = function () { Z.legs = stride(i); Z.lean = 0.7; Z.twist = i === 0 ? 0.13 : (i === 2 ? -0.13 : 0); Z.sway = [1, 0.3, -1, -0.3][i]; };
     if (name === 'idle') { Z.breath = i; Z.sway = i * 0.4; }
+    else if (name === 'stiffidle') { Z.lean = -0.5; Z.arm = [[0.9, -5.7 * w, 9.6], [0.9, 5.7 * w, 9.6]]; }
+    else if (name === 'stiffwalk') {                         // 膝蓋不太彎、手不會擺：一腳一腳往前挪
+      k = [3.4, 0.6, -3.0, 0.6][i]; Z.legs = [{ k: [k * 0.5, -2.2, 5.4], a: [k, -2.3, i === 3 ? 2.2 : 1.4] }, { k: [-k * 0.5 + 0.4, 2.2, 5.4], a: [0.6 - k, 2.3, i === 1 ? 2.2 : 1.4] }]; Z.lean = -0.4; Z.turn = [0.5, 0, -0.5, 0][i]; Z.arm = [[0.9, -5.7 * w, 9.8], [0.9, 5.7 * w, 9.8]];
+    }
+    else if (name === 'listen') { Z.lean = 1.6; Z.low = 1; Z.nod = 0.7 + i * 0.2; Z.yaw = 1.05; Z.arm = [[7.6, -3.4, 13], [6.4, 3.6, 11 + i * 0.4]]; Z.breath = i; }      // 耳朵湊過去，一隻手扶著
+    else if (name === 'sew') { k = T0(Z); Z.lean = 0.3; Z.nod = 0.4; Z.arm = [[4.2, -2.5, k + 4], [[4.4, 5.8, 7.6, 6.0][i], [2.2, 3.6, 5.6, 3.8][i], k + [4.6, 4.4, 4, 4.2][i]]]; }
+    else if (name === 'pull') { k = T0(Z) + 5.4; Z.low = 1; Z.nod = [0.2, 0.9, 0.6, 0][i]; Z.turn = [0, -0.4, 0.4, 0][i]; Z.arm = [[[0.6, 1.8, 2.6, 3.4][i], [-2.4, -3.0, -3.2, -2.6][i], k + [3.4, 1.4, -0.8, -3][i]], [[0.6, 2.2, 1.8, 3.4][i], [2.4, 3.2, 3.0, 2.6][i], k + [3.4, 0.4, 1.0, -3][i]]]; Z.elbow = [[1.6, -6.2, k - 2], [1.6, 6.2, k - 2]]; }
     else if (name === 'walk') { gait(); k = [2.6, 0, -2.6, 0][i]; Z.arm = [[1.2 - k, -5.3 * w, 10.5], [1.2 + k, 5.3 * w, 10.5]]; }
     else if (name === 'sit') { Z.legs = SEAT; Z.lean = -0.4; Z.low = 3; Z.breath = i; Z.arm = [[4.0, -2.6 * w, 10], [4.0, 2.6 * w, 10]]; }
     else if (name === 'eat') {                               // 左手扶著碗、右手拿勺子
@@ -408,11 +427,13 @@
       if (held === I.BAR) Z.arm = [[4.6, -3.6, 12 + k * 0.4], [5.6, 4.0, 13.4 - k * 0.4]]; else if (held === I.SPEAR) Z.arm = [Z.arm[0], [2.6 + k * 0.5, 5.6 * w, 12]]; else if (held === I.STOOL) Z.arm = [[4.6, -2.6, 13], [4.6, 2.6, 13]]; else Z.arm = [Z.arm[0], [3.2 + k * 0.7, 5.2 * w, 11.5]];
     }
     if (name === 'lie') { lying(F, C, K, i, info); return; }
-    if (name === 'dead') { fallen(F, C, K, info, it); return; }
+    if (name === 'dead' || name === 'prone') { fallen(F, C, K, info, it, name === 'prone' && i); return; }
     T = body(F, C, K, Z, info);
     // 手上拿的
     if (held && held !== I.PLANK && name !== 'read' && name !== 'climb') wield(F, C, held, Z.arm, name, i);
-    if (name === 'carry' || name === 'hold') bundle(F, C, it === I.PLANK ? 'plank' : (K.prop === 'sack' ? 'sack' : 'logs'), [5.0, 0, 13.6]);
+    if (name === 'sew') F.line(Z.arm[0], Z.arm[1], C.dark, 35, 1.5);
+    if (load && (name === 'carry' || name === 'hold')) bundle(F, C, load, [5.0, 0, 13.6]);
+    else if (name === 'carry' || name === 'hold') bundle(F, C, it === I.PLANK ? 'plank' : (K.prop === 'sack' ? 'sack' : 'logs'), [5.0, 0, 13.6]);
     else if (name === 'read') book(F, C, [6.7, 0, 14.2], i);
     else if (name === 'eat' && held === I.JERKY) return;
     else if (name === 'eat') { bowl(F, C, [6.6, -0.6, 12.6], true); F.line(Z.arm[1], [Z.arm[1][0] - (i === 2 ? 1 : 0.2), Z.arm[1][1] - 1.4, Z.arm[1][2]], [206, 210, 218], 35, 1.4); }
@@ -455,6 +476,7 @@
       q = [h[0] + 1.3, h[1] - 0.7, h[2] + 0.4]; F.ball([q[0], q[1], q[2] - 1.2], [2.15, 2.15, 1.9], function (n) { return n[2] < 0.5 ? C.steelD : C.wood; }, 35);
       F.slab([q[0], q[1], q[2] + 0.8], [1.6, 0, 0], [0, 1.6, 0], function (u, v) { return u * u + v * v > 1 ? null : (u - v > 0.35 ? C.ale : C.white); }, 36);
     }
+    else if (kind === I.SALVE) { F.ball([h[0] + 1.2, h[1] - 0.6, h[2] + 0.2], [1.6, 1.6, 1.5], C.clay, 35); F.ball([h[0] + 1.2, h[1] - 0.6, h[2] + 1.6], [1.0, 1.0, 0.6], C.woodD, 36); }      // 小藥罐
     else if (kind === I.BOOK) { F.slab([h[0] + 1.4, h[1] - 0.4, h[2] + 1.0], [2.2, 0, 0], [0, 1.6, 0], function (u, v) { return v > 0.62 ? C.paper : C.leather; }, 35); }
   }
   // 攤開的冊子
@@ -493,7 +515,7 @@
     info.head = [6.6, 0, 9]; info.hand = [[0.6, -1.6, 6.6], [0, 3, 4]];
   }
   // 倒在地上：臉朝下，手腳攤開
-  function fallen(F, C, K, info, it) {
+  function fallen(F, C, K, info, it, up) {              // up：吸一口氣，背拱起來、手往前抓（V0.23）
     var w = K.w || 1, i, s, cl = C.coat;
     if (it === I.PACK) { F.ball([-2.4, 0.4, 5], [3.1, 3.9, 3], C.sackB, 30); F.ball([-2.4, 0.4, 7.8], [1.1, 1.2, 0.8], C.leather, 31); }
     for (i = 0; i < 2; i++) {
@@ -501,9 +523,9 @@
       F.tube([-3.4, s * 1.8, 2.4], [-7.0, s * (2.6 + i * 1.6), 2], 1.8, 1.5, C.pants, 2 + i); F.tube([-7.0, s * (2.6 + i * 1.6), 2], [-10.6 + i * 1.8, s * (3.0 + i * 1.2), 1.6], 1.5, 1.3, C.boots, 2 + i);
     }
     if (K.rags) for (i = 0; i < 5; i++) F.tube([-1, -3.6 + i * 1.8, 3.4], [-6 - hash(i, 5, 2) * 3, -5 + i * 2.5, 1.2], 1.6, 0.4, i & 1 ? C.hair : C.coatD, 7);
-    F.ball([-0.6, 0, 2.6], [4.8, 4.2 * w, 2.8], cl, 8);
+    F.ball([-0.6, 0, up ? 3.6 : 2.6], [up ? 5.2 : 4.8, (up ? 4.7 : 4.2) * w, 2.8], cl, 8);
     if (K.strap) F.ball([-2.4, 4.6, 2], [1.9, 2.2, 1.6], C.pack, 9);
-    F.tube([2.6, -3.8 * w, 2.6], [6.4, -6.2, 1.8], 1.5, 1.3, cl, 14); F.tube([6.4, -6.2, 1.8], [9.4, -5.0, 1.4], 1.3, 1.1, cl, 14); F.ball([10.2, -4.8, 1.4], [1.2, 1.2, 1], C.glove, 16);
+    F.tube([2.6, -3.8 * w, 2.6], [6.4, -6.2, 1.8], 1.5, 1.3, cl, 14); F.tube([6.4, -6.2, 1.8], up ? [8.2, -4.0, 1.4] : [9.4, -5.0, 1.4], 1.3, 1.1, cl, 14); F.ball(up ? [8.8, -3.4, 1.4] : [10.2, -4.8, 1.4], [1.2, 1.2, 1], C.glove, 16);
     F.tube([2.4, 3.8 * w, 2.6], [0.6, 6.8, 1.8], 1.5, 1.3, cl, 15); F.tube([0.6, 6.8, 1.8], [-2.4, 7.6, 1.4], 1.3, 1.1, cl, 15); F.ball([-3.2, 7.6, 1.4], [1.2, 1.2, 1], C.glove, 17);
     if (K.hat === 'mask') { F.ball([5.6, 0.6, 3], [3.3, 3.2, 3], C.hair, 20); F.ball([7.4, 1.4, 2.6], [1.4, 1.7, 1.6], C.coat, 21); }
     else { F.ball([5.6, 0.6, 3], [2.8, 2.8, 2.8], function (n, Q) { return Q[1] - 0.6 > 1.5 && Q[0] > 5 ? C.skin : C.hair; }, 20); if (K.hat === 'tied') F.ball([3.4, 0.4, 4], [1.6, 1.2, 1.2], C.hair, 21); }
@@ -511,11 +533,11 @@
   }
 
   // ---------------------------------------------------------------- 算一格
-  function cellOf(item) { return item && item !== I.PACK && item !== I.JERKY && item !== I.BOWL && item !== I.BOOK && item !== I.MUG ? WIDE : CELL; }
-  function frame(look, col, dir, armed, item) {
+  function cellOf(item) { return item && item !== I.BASIN && item !== I.SALVE && item !== I.WRAP && item !== I.PACK && item !== I.JERKY && item !== I.BOWL && item !== I.BOOK && item !== I.MUG ? WIDE : CELL; }
+  function frame(look, col, dir, armed, item, yaw) {
     var K0 = CAST[look.cast] || CAST.guard1, K = K0, C = colorsOf(look), f = FRAMES[col] || FRAMES[0], W = cellOf(item), F = new Frame(dir * Math.PI / 4, W), info = { head: null, hand: [] }, data = new Uint8ClampedArray(W * W * 4), x, y, i, k, j;
     if (armed && K0.back) { K = {}; for (k in K0) K[k] = K0[k]; K.back = null; }      // 盾拿在手上：背上就沒有了
-    draw(F, C, K, f[0], f[1], info, item || 0);
+    draw(F, C, K, f[0], f[1], info, item || 0, yaw || 0);
     for (y = 0; y < W; y++) for (x = 0; x < W; x++) {
       i = y * W + x; var o = i * 4, on = F.d[i] > -1e8;
       if (on) {
@@ -548,10 +570,10 @@
       var old = sh.img, c = document.createElement('canvas'); rows = Math.max(r, rows * 2, 2); c.width = ACROSS * W; c.height = rows * W;
       g = c.getContext('2d'); if (old) g.drawImage(old, 0, 0); sh.img = c;
     }
-    sh.at = function (dir, col, white) {
-      var k = (dir * COLS + col) * 2 + (white ? 1 : 0), o = cells[k], i;
+    sh.at = function (dir, col, white, yaw) {
+      var k = ((dir * COLS + col) * 2 + (white ? 1 : 0)) * 5 + (yaw || 0) + 2, o = cells[k], i;
       if (!o) {
-        var data = frame(look, col, dir, armed, item).data, n = sh.n++, im; room(Math.floor(n / ACROSS) + 1);
+        var data = frame(look, col, dir, armed, item, yaw).data, n = sh.n++, im; room(Math.floor(n / ACROSS) + 1);
         if (white) for (i = 0; i < W * W; i++) if (data[i * 4 + 3]) data[i * 4] = data[i * 4 + 1] = data[i * 4 + 2] = 255;
         im = g.createImageData(W, W); im.data.set(data);
         o = cells[k] = { x: (n % ACROSS) * W, y: Math.floor(n / ACROSS) * W };

@@ -605,6 +605,13 @@
     },
     swish: function (d) { noise(d, { dur: 0.13, f0: 700, f1: 2100, type: 'bandpass', q: 1.3, vol: 0.4, attack: 0.03 }); },      // 東西揮過去
     drop: function (d) { tone(d, { dur: 0.2, f0: 104, f1: 40, wave: 'sine', vol: 0.8 }); noise(d, { dur: 0.22, f0: 1500, f1: 340, vol: 0.4, attack: 0.015 }); clickAt(d, 0.12, 1300, 4, 0.18); },      // 人倒在雪上
+    // V0.23
+    skin: function (d) { var i, n = 2 + (Math.random() * 3 | 0); for (i = 0; i < n; i++) { var at = i * (0.09 + Math.random() * 0.08), f = 330 + Math.random() * 200; tone(d, { dur: 0.09, f0: f, f1: f * 1.24, wave: 'sawtooth', vol: 0.05, attack: 0.03 }, at); noise(d, { dur: 0.08, f0: 900 + Math.random() * 500, f1: 1900, type: 'bandpass', q: 7, vol: 0.5, attack: 0.03 }, at); } },      // 很緊的東西被拉著，一小段一小段
+    rip: function (d) { noise(d, { dur: 0.26, f0: 900, f1: 2700, type: 'bandpass', q: 2.4, vol: 0.55, attack: 0.02 }); for (var i = 0; i < 5; i++) clickAt(d, i * 0.045, 1500 + i * 260, 3, 0.2); },      // 線一針一針斷掉
+    thread: function (d) { noise(d, { dur: 0.3, f0: 2400, f1: 4200, type: 'bandpass', q: 3, vol: 0.16, attack: 0.08 }); clickAt(d, 0.3, 2600, 4, 0.12); },
+    pen: function (d) { for (var i = 0, at = 0; i < 9; i++) { noise(d, { dur: 0.05 + Math.random() * 0.07, f0: 3000 + Math.random() * 900, f1: 2300, type: 'bandpass', q: 1.8, vol: 0.2, attack: 0.012 }, at); at += 0.12 + Math.random() * 0.12; } },      // 筆在紙上刮
+    tread: function (d) { [0, 0.42, 0.85].forEach(function (at, i) { noise(d, { dur: 0.12, f0: 1200, f1: 460, vol: 0.34 - i * 0.05, attack: 0.02 }, at); }); },      // 外面有人踩著雪走過去
+    cut: function (d) { tone(d, { dur: 0.12, f0: 150, f1: 58, wave: 'sine', vol: 0.8 }); noise(d, { dur: 0.05, f0: 900, f1: 260, vol: 0.4 }); },      // 刀落在木板上，很短的一下
     knock: function (d) { [0, 0.2, 0.41].forEach(function (at) { tone(d, { dur: 0.1, f0: 208, f1: 96, wave: 'sine', vol: 0.9 }, at); noise(d, { dur: 0.035, f0: 1500, f1: 480, vol: 0.45 }, at); }); },      // 敲門，三下
     // 整扇門被撞了一下：很低的一聲，木頭跟著震，門上的鐵片喀啦響
     ram: function (d) {

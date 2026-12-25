@@ -25,8 +25,9 @@
  *   dc 打開的文件 [代號, 標題, 樣式, [頁…]], dl 找到的文件 [[代號, 標題, 樣式, [頁…]], …], bg 黑幕 [0～1, 幾秒, 標題, 小標, 樣子（1 = 白的、2 = 標題是一句話；沒有 = 平常的）],
  *   lk 鎖住移動, al 開放的按鍵（位元）, mv 移動速度倍率（不是 1 才有）, hd 姿勢 [[編號, 姿勢], …], bd 地上的人 [[x, y, 角色編號, 角度], …],
  *   it 手上的東西 [[編號, 代號（shared/story.js 的 ITEM）], …], mk 地上的東西 [[種類（MARK）, x, y, 角度], …], nf 不畫腳印的人 [編號, …], fc 哪幾扇門換一個樣子 [門的代號, …],
+ *   sk 那一層的樣子 [裂了幾道, 縫好幾道, 練過了嗎], cu 特寫 [哪一種（SHOT）, …, 第幾次], cd 這一段還有多久 [一共幾秒, 剩幾秒, 第幾次], qt 走路沒有聲音的人 [編號, …], sf 動作有多僵 [編號, 0～3]（V0.23）,
  *   cm 鏡頭 [x, y] 或 [跟著誰的編號], hu 沒有聲音, wk 正在做事 [一共幾秒, 開始的時刻], nd 結束了 ['done', 標題, 小標] ／ ['left'] 有人離開 ／ ['error'], wt 等人中 [暗號], ps 有人斷線
- * 事件 ['sy', 給誰（0 = 大家）, 種類, …]：'sfx' 音效, x, y ／ 'bub' 誰, 文字, 幾秒 ／ 'shake' 強度 ／ 'glyph' 誰, [每一組幾個字], 幾秒 ／ 'got' 文件代號, 標題 ／ 'puff' x, y（像素） ／ 'flare' x, y
+ * 事件 ['sy', 給誰（0 = 大家）, 種類, …]：'sfx' 音效, x, y ／ 'bub' 誰, 文字, 幾秒 ／ 'shake' 強度 ／ 'glyph' 誰, [每一組幾個字], 幾秒 ／ 'got' 文件代號, 標題 ／ 'card' 標題, 文字（記住了一件事）／ 'puff' x, y（像素） ／ 'flare' x, y
  *   ／ 'splinter' x, y（像素）, 幾片（木頭碎開）／ 'act' 誰, 哪一種動作（shared/story.js 的 ACT）, 幾秒 ／ 'fall' 角色編號, x, y, 角度（倒下、過一會兒就不見）／ 'grow' 誰, 第幾級 ／ 'trail' [x, y, x, y, …], 腳印多大, 1 = 接在原本的後面（像素；沿著這條線留下一串腳印）
  */
 const CFG = require('../shared/config.js');
@@ -41,7 +42,7 @@ const EPS = 1e-6;
 const DEG = Math.PI / 180;
 const CODE_MAX = 12;
 
-const SCRIPTS = { winter: require('./story-winter.js') };
+const SCRIPTS = { winter: require('./story-winter.js'), scrawl: require('./story-scrawl.js') };
 
 function turnTo(a, b, k) {
   let d = (b - a) % (Math.PI * 2);
@@ -59,7 +60,7 @@ function newState(role) {
     panel: null, tasks: null, goal: null, line: null, next: 0, doc: null, docThen: null, docs: [], black: [1, 0, '', ''], cam: null, hush: false, light: null, end: null,
     lock: true, allow: 0, face: null, carry: null, work: null, ask: null, pose: 0, bodies: [], chat: null,
     only: null, looks: null, view: null, item: 0, foe: false, onHurt: null, onDown: null, marks: [], faces: null,
-    pick: null, stage: 0, kills: null, note: '', vista: 0, spent: false,
+    pick: null, stage: 0, kills: null, note: '', vista: 0, spent: false, skin: null, shot: null, timer: null,
     breath: null, down: false, sent: null
   };
 }
@@ -72,7 +73,7 @@ function cleanOptions(o) {
   o = o && typeof o === 'object' ? o : {};
   const script = typeof o.script === 'string' && Object.prototype.hasOwnProperty.call(SCRIPTS, o.script) ? o.script : 'winter';
   const def = SCRIPTS[script];
-  const docs = Array.isArray(o.docs) ? o.docs.filter(d => typeof d === 'string' && def.docIds.indexOf(d) >= 0).slice(0, 32) : [];
+  const docs = Array.isArray(o.docs) ? o.docs.filter(d => typeof d === 'string' && (def.docIds.indexOf(d) >= 0 || (!!def.docOk && def.docOk(d)))).slice(0, 32) : [];
   return {
     script, seats: o.seats === 2 ? 2 : 1,
     code: typeof o.code === 'string' ? o.code.replace(/\s+/g, '').slice(0, CODE_MAX) : '',
@@ -96,7 +97,7 @@ class Story {
     this.cos = [];                       // 正在演的每一段
     this.actors = new Map();             // 代號 → 演員（欄位見 actor()）
     this.props = new Map();              // 代號 → 可以按 F 的地方
-    this.world = { scene: 'wait', stage: 1, light: 'day', arms: false, out: [], thin: false, feet: 0 };      // out = 提早熄掉的燈、thin = 不留腳印的人也沒有影子、feet = 那個人的腳印大小
+    this.world = { scene: 'wait', stage: 1, light: 'day', arms: false, out: [], thin: false, feet: 0, quiet: [], stiff: null };      // quiet = 走路沒有聲音的（代號）、stiff = [代號, 動作有多僵]、out = 提早熄掉的燈、thin = 不留腳印的人也沒有影子、feet = 那個人的腳印大小
     this.lineSeq = 0;
     this.nav = null; this.navBits = -1;
     this.mem = {};                       // 演出自己要記的東西
@@ -146,7 +147,7 @@ class Story {
   }
   // 等人的時候改成一個人先開始
   alone() { if (!this.started && this.here >= 1) this.seats = 1; }
-  finish(why) { this.over = true; this.why = why; this.cos.length = 0; for (const p of this.people()) Object.assign(p.sy, { line: null, doc: null, ask: null, pick: null, note: '', vista: 0, tasks: null, goal: null, lock: true, black: [1, 1, '', ''] }); }
+  finish(why) { this.over = true; this.why = why; this.cos.length = 0; for (const p of this.people()) Object.assign(p.sy, { line: null, doc: null, ask: null, pick: null, note: '', vista: 0, shot: null, timer: null, tasks: null, goal: null, lock: true, black: [1, 1, '', ''] }); }
 
   // ------------------------------------------------------------------ 流程
   run(gen) { const h = { gen, until: 0, cond: null, done: false }; this.cos.push(h); this.pump(h); return h; }
@@ -410,9 +411,13 @@ class Story {
   fresh() {
     for (const p of this.people()) {
       this.hush(p);
-      Object.assign(p.sy, { doc: null, docThen: null, work: null, ask: null, carry: null, pose: 0, cam: null, goal: null, face: null, bodies: [], hush: false, light: null, only: null, looks: null, view: null, item: 0, foe: false, onHurt: null, onDown: null, marks: [], faces: null, pick: null, stage: 0, note: '', vista: 0 });
+      Object.assign(p.sy, { doc: null, docThen: null, work: null, ask: null, carry: null, pose: 0, cam: null, goal: null, face: null, bodies: [], hush: false, light: null, only: null, looks: null, view: null, item: 0, foe: false, onHurt: null, onDown: null, marks: [], faces: null, pick: null, stage: 0, note: '', vista: 0, shot: null, timer: null });
     }
   }
+  // 特寫：蓋住畫面的一張近景（台詞、選項照樣疊在上面）；不給 = 收起來
+  shot(to, ...a) { for (const p of this.to(to)) p.sy.shot = a.length ? a.concat([(this.shotSeq = (this.shotSeq || 0) + 1)]) : null; }
+  // 這一段只有幾秒（畫面上一根燒短的蠟燭）；不給 = 收起來
+  timer(to, sec) { for (const p of this.to(to)) p.sy.timer = sec ? { sec, end: this.clock + sec, v: [sec, sec, (this.timeSeq = (this.timeSeq || 0) + 1)] } : null; }
   // 要一個人選：q = 問的話（可以是空的）、opts = [[文字, 灰的嗎], …]、on(第幾個) 每點一次叫一次（灰的也會叫）。沒有時限；不給 opts = 收起來
   // look = 'list'：很多個，排成一張名單
   offer(p, q, opts, on, look) { if (p && p.sy) p.sy.pick = opts ? { n: (this.pickSeq = (this.pickSeq || 0) + 1), q: q || '', opts: opts.map(o => [o[0], o[1] ? 1 : 0]), on, look: look || '' } : null; }
@@ -467,7 +472,7 @@ class Story {
   // 頭上冒一句短短的話（路過聽到的）
   bubble(key, text, sec, to) { const p = this.body(key); if (p && p.alive) this.emit(to || (p.sa && p.sa.only), 'bub', p.id, text, sec || 2.6); }
   // 地上躺著一個人（像素座標、弧度）
-  lay(to, key, x, y, ang) { for (const p of this.to(to)) p.sy.bodies = p.sy.bodies.concat([[Math.round(x), Math.round(y), this.charOf(key).idx, r2(ang)]]); }
+  lay(to, key, x, y, ang, dry) { for (const p of this.to(to)) p.sy.bodies = p.sy.bodies.concat([[Math.round(x), Math.round(y), this.charOf(key).idx, r2(ang)].concat(dry ? [1] : [])]); }      // dry = 底下沒有血
   // 地上放一樣東西（座標是格）；同一個代號再放一次 = 換掉，不給種類 = 拿走
   mark(to, id, kind, x, y, deg) {
     for (const p of this.to(to)) {
@@ -676,7 +681,7 @@ class Story {
       const w = a.view && a.view[s.role], n = w && w.pose !== undefined ? w.pose : a.pose, g = w && w.item !== undefined ? w.item : a.item;
       if (n) hd.push([q.id, n]);
       if (g) it.push([q.id, g]);
-      if (a.only) nf.push(q.id);
+      if (a.only && !this.def.prints) nf.push(q.id);
     }
     if (hd.length) o.hd = hd;
     if (it.length) o.it = it;
@@ -687,6 +692,12 @@ class Story {
     if (s.breath) o.br = [s.breath, p.ending === 'mild' ? 0 : 1];
     if (s.marks.length) o.mk = s.marks.map(m => m.v);
     if (s.faces) o.fc = s.faces;
+    if (s.skin) o.sk = s.skin;
+    if (s.shot) o.cu = s.shot;
+    if (s.timer) { if (!s.sent) s.timer.v = [s.timer.sec, r1(Math.max(0, s.timer.end - this.clock)), s.timer.v[2] + 0.5]; o.cd = s.timer.v; }      // 重新連上的人：從現在剩的開始算
+    const ids = keys => keys.map(k => this.body(k)).filter(q => q && q.alive && this.visible(p, q)).map(q => q.id);
+    if (w.quiet.length) { const l = ids(w.quiet); if (l.length) o.qt = l; }
+    if (w.stiff && w.stiff[1]) { const l = ids([w.stiff[0]]); if (l.length) o.sf = [l[0], w.stiff[1]]; }
     return this.changes(s, o);
   }
   // 和上一次送的比，只留有變的（都沒變 = null）
@@ -711,7 +722,7 @@ class Story {
       lock: !!s.lock, allow: s.allow, carry: s.carry, work: !!s.work, ask: s.ask ? s.ask.text : null, black: s.black, end: s.end, hush: !!s.hush, bodies: s.bodies, pose: s.pose, props: p.sy ? this.propsFor(p) : [],
       doors: this.map.doors.filter(x => x.open).map(x => x.id), mem: Object.assign({}, this.mem),
       cast: Array.from(this.actors.values()).filter(a => a.p.alive).map(a => [a.key, a.p.id, r1(a.p.x / T), r1(a.p.y / T), a.p.hp, a.pose || 0, a.path ? 1 : 0, a.only || '', a.item || 0, a.foe ? 1 : 0]),
-      marks: s.marks, faces: s.faces, out: this.world.out, feet: this.world.feet, thin: this.world.thin, breath: s.breath, pick: s.pick ? [s.pick.n, s.pick.q, s.pick.opts].concat(s.pick.look ? [s.pick.look] : []) : null, kills: s.kills, vista: s.vista, note: s.note, stage: s.stage || this.world.stage, light: s.light || this.world.light, ending: p.ending || '', closing: this.closing
+      marks: s.marks, faces: s.faces, out: this.world.out, feet: this.world.feet, thin: this.world.thin, breath: s.breath, pick: s.pick ? [s.pick.n, s.pick.q, s.pick.opts].concat(s.pick.look ? [s.pick.look] : []) : null, kills: s.kills, vista: s.vista, note: s.note, stage: s.stage || this.world.stage, light: s.light || this.world.light, ending: p.ending || '', closing: this.closing, skin: s.skin, shot: s.shot, timer: s.timer ? r1(s.timer.end - this.clock) : null
     };
   }
   // 直接跳到某一場（測試、從選單接著玩）

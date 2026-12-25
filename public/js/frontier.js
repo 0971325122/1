@@ -863,18 +863,55 @@
       cv = mk(24, 20); g = ctxOf(cv); B(g, '#120d10', 2, 6, 20, 8);
       for (i = 0; i < 3; i++) { B(g, C.tim[3], 1 + i, 3 + i * 5, 8 + (i * 5 % 4), 3); B(g, C.tim[1], 1 + i, 5 + i * 5, 8 + (i * 5 % 4), 1); B(g, C.tim[3], 14 - (i * 3 % 4), 4 + i * 5, 9, 3); B(g, C.straw[1], 9 + (i * 5 % 4), 3 + i * 5, 1, 2); B(g, C.straw[1], 13 - (i * 3 % 4), 5 + i * 5, 1, 2); }
     }
+    else if (kind === MARK.AJAR || kind === MARK.SHUT || kind === MARK.LIT) {      // V0.23 牆上的窗：開著（外面的雪）、關著、裡面亮著
+      cv = mk(22, 14); g = ctxOf(cv); B(g, C.out, 1, 1, 20, 11); B(g, C.tim[2], 2, 2, 18, 9); B(g, C.tim[3], 2, 2, 18, 1); B(g, C.snow[4], 1, 11, 20, 1);
+      if (kind === MARK.AJAR) { B(g, '#0d1422', 4, 3, 14, 7); for (i = 0; i < 9; i++) B(g, C.snow[3 + (i % 3)], 4 + (i * 5) % 13, 3 + (i * 3) % 6, 1, 1); B(g, C.snow[5], 4, 9, 14, 1); B(g, C.tim[3], 0, 3, 3, 8); B(g, C.tim[1], 2, 3, 1, 8); B(g, C.tim[3], 19, 3, 3, 8); B(g, C.tim[1], 19, 3, 1, 8); }
+      else { B(g, kind === MARK.LIT ? '#ffc76a' : '#1b2533', 4, 3, 14, 7); if (kind === MARK.LIT) { B(g, '#fff0bf', 5, 4, 5, 3); B(g, '#e79a45', 4, 9, 14, 1); } else B(g, '#33455e', 5, 4, 3, 2); B(g, C.tim[1], 10, 3, 2, 7); B(g, C.tim[1], 4, 6, 14, 1); }
+    }
+    else if (kind === MARK.VIALS) { cv = mk(18, 12); g = ctxOf(cv); [[1, 2, 0], [8, 1, 0], [11, 7, 1]].forEach(function (q) { var a = q[0], b = q[1]; if (q[2]) { B(g, C.out, a - 1, b - 1, 8, 5); B(g, '#7ea2a0', a, b, 6, 3); B(g, '#cfe4e0', a, b, 5, 1); B(g, C.tim[3], a - 1, b, 1, 3); } else { B(g, 'rgba(24,32,54,0.3)', a + 1, b + 2, 5, 6); B(g, C.out, a, b, 5, 7); B(g, '#7ea2a0', a + 1, b + 1, 3, 5); B(g, '#cfe4e0', a + 1, b + 1, 1, 4); B(g, C.out, a + 2, b + 2, 1, 1); } }); }
+    else if (kind === MARK.ROLL || kind === MARK.WRAP) {     // 一大捲布、一小包布
+      var big = kind === MARK.ROLL, lw = big ? 40 : 12; cv = mk(lw + 4, big ? 16 : 12); g = ctxOf(cv); shadow(g, 2, 3, lw - 2, big ? 9 : 6, 2);
+      for (x = 0; x < lw; x++) { var hh = big ? Math.round(3.4 + 2.2 * Math.sin((x + 3) / 46 * 3.14) + (x > 8 && x < 18 ? 0.8 : 0)) : Math.round(3 + 1.6 * Math.sin(x / 11 * 3.14)), cy0 = big ? 7 : 5; B(g, C.out, x + 1, cy0 - hh - 1, 1, hh * 2 + 3); if (x && x < lw - 1) { B(g, C.cloth[1], x + 1, cy0 - hh, 1, hh * 2 + 1); B(g, C.cloth[2], x + 1, cy0 - hh, 1, hh); B(g, C.cloth[3], x + 1, cy0 - hh + 1, 1, 1); } }
+      (big ? [7, 16, 26, 34] : [6]).forEach(function (n) { B(g, '#6d5a40', n, big ? 2 : 2, 1, big ? 11 : 7); });
+    }
+    else if (kind >= MARK.HOLE && kind <= MARK.MOUND) {      // 雪地：挖了一點、挖深了、放進去了、蓋起來了
+      cv = mk(52, 28); g = ctxOf(cv); r = rng(230);
+      if (kind === MARK.MOUND) { disc(g, C.snow[1], 26, 16, 21, 9); disc(g, C.snow[4], 25, 14, 20, 8); disc(g, C.snow[5], 23, 12, 14, 5); for (i = 0; i < 16; i++) B(g, C.snow[2 + (i & 1)], 8 + r() * 34, 9 + r() * 11, 2, 1); }
+      else {
+        for (i = 0; i < 26; i++) { var an = i / 26 * 6.283; disc(g, C.snow[i & 1 ? 5 : 4], 26 + Math.cos(an) * 21, 14 + Math.sin(an) * 9.6, 2.6 + r() * 1.4, 1.8 + r()); }
+        disc(g, C.snow[0], 26, 14, 19, 8); if (kind > MARK.HOLE) { disc(g, C.dirt[0], 26, 14.4, 19.4, 8); disc(g, '#2b2620', 26, 15, 17.6, 6.6); } else disc(g, C.slush[0], 26, 15, 15, 5.6);
+        if (kind === MARK.LAID) { g.drawImage(markArt(MARK.ROLL), 0, 0, 44, 16, 11, 9, 32, 12); for (i = 0; i < 12; i++) B(g, C.snow[4], 12 + r() * 28, 10 + r() * 8, 2, 1); }
+      }
+    }
+    else if (kind === MARK.TUB || kind === MARK.TRAY) {      // 一盆熱水、一盤工具
+      cv = mk(18, 15); g = ctxOf(cv);
+      if (kind === MARK.TUB) { B(g, 'rgba(24,32,54,0.3)', 4, 10, 12, 4); disc(g, C.out, 8, 7, 8, 6.4); disc(g, C.iron[3], 8, 7, 7, 5.4); disc(g, '#4f7186', 8, 7, 5.6, 4); disc(g, '#7ea2b4', 7, 6, 3.6, 2.2); B(g, '#d4e6ee', 5, 5, 3, 1); }
+      else { shadow(g, 1, 2, 14, 9, 2); box(g, 0, 1, 15, 10, [C.tim[1], C.tim[2], C.tim[3]]); B(g, C.cloth[2], 1, 3, 5, 6); B(g, C.iron[3], 7, 3, 5, 1); B(g, C.tim[0], 12, 3, 2, 1); B(g, C.iron[3], 7, 6, 4, 1); B(g, C.tim[3], 8, 8, 5, 2); }
+    }
+    else if (kind === MARK.PUDDLE) { cv = mk(30, 20); g = ctxOf(cv); for (y = 0; y < 20; y++) for (x = 0; x < 30; x++) { var dd = Math.hypot((x - 13) / 14, (y - 7) / 11) + (vn(x / 4, y / 3) - 0.5) * 0.9; if (dd < 0.62) B(g, dd < 0.4 ? C.snow[5] : C.snow[3], x, y, 1, 1); } }      // 飄進來的雪
     else return null;
     return (arts[kind] = cv);
   }
   function mark(g, kind, x, y, ang, now) {
     var cv = markArt(kind), i; if (!cv) return;
     if (ang) { g.save(); g.translate(x, y); g.rotate(ang); g.drawImage(cv, -(cv.width >> 1), -(cv.height >> 1)); g.restore(); } else g.drawImage(cv, x - (cv.width >> 1), y - (cv.height >> 1));
+    if (kind === MARK.TUB) for (i = 0; i < 3; i++) { var tq = Math.floor((now * 0.6 + i / 3) % 1 * 6); if (tq < 5) B(g, 'rgba(223,232,240,' + (0.5 - tq * 0.09) + ')', x - 3 + i * 3 + [0, 1, 1, 0, -1][tq], y - 4 - tq * 3, 2, 2); }      // 熱氣：一格一格往上
+    if (kind === MARK.AJAR) for (i = 0; i < 5; i++) { var aq = Math.floor((now * 0.5 + i * 0.37) % 1 * 9); B(g, C.snow[5], x - 6 + (i * 5) % 13 + [0, 1, 1, 2, 3, 3, 4, 4, 5][aq], y + 3 + aq * 3, 1, 1); }      // 雪飄進來
     if (kind === MARK.STEAM || kind === MARK.BROTH) for (i = 0; i < 6; i++) { var u = (now * 0.5 + i / 6) % 1; g.globalAlpha = (1 - u) * 0.42; g.fillStyle = '#dfe8f0'; g.fillRect(Math.round(x - 6 + i * 2.4 + Math.sin(now * 2.2 + i * 1.7) * 2.4 * u), Math.round(y - 5 - u * 20), 2 + Math.round(u * 3), 2 + Math.round(u * 2)); }
     if (kind === MARK.BOWL) for (i = 0; i < 3; i++) { var k = (now * 0.42 + i / 3) % 1; g.globalAlpha = (1 - k) * 0.5; g.fillStyle = '#eef4fb'; g.fillRect(Math.round(x - 1 + Math.sin(now * 2 + i * 2.4) * 1.8 * k + i - 1), Math.round(y - 3 - k * 11), 1 + (k > 0.4 ? 1 : 0), 2); }
     g.globalAlpha = 1;
   }
 
+  // 屋裡亮著的窗，從外面看（V0.23）：牆邊一條亮的、地上一片往外散開的光
+  function gleam(g, x, y, now) {
+    var D = [[0, -1], [1, 0], [0, 1], [-1, 0]], i, j, d = null, n, fl = Math.floor(now * 3) % 5 === 0 ? 1 : 0;
+    for (n = 4; n < 26 && !d; n += 2) for (i = 0; i < 4; i++) if (!PA.Frontier.covered(x + D[i][0] * n, y + D[i][1] * n)) { d = D[i]; break; } if (!d) return; x += d[0] * n; y += d[1] * n;
+    var put = function (c, a, b, w, h) { if (d[0]) B(g, c, d[0] > 0 ? x + a : x - a - h, y + b, h, w); else B(g, c, x + b, d[1] > 0 ? y + a : y - a - h, w, h); };      // a 往外、b 沿著牆
+    for (j = 0; j < 7; j++) put('rgba(255,190,96,' + (0.34 - j * 0.045 - fl * 0.02) + ')', j * 3, -8 - j * 2, 16 + j * 4, 3);
+    put(C.out, -6, -8, 16, 6); put('#ffc76a', -5, -7, 14, 4); put('#fff0bf', -5, -6, 5, 2); put(C.tim[1], -5, -1, 2, 4);
+  }
   PA.Frontier = {
+    gleam: gleam,
     C: C, LIGHTS: LIGHTS,
     layer: function (map, st) { var k = st || stage, L = layers[k]; if (!L || L.src !== map) L = layers[k] = { src: map, canvas: build(map, k) }; return L.canvas; },
     prepare: prepare,

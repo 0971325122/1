@@ -1,0 +1,580 @@
+'use strict';
+/*
+ * PIXEL ARENA V0.23 - 劇本《字很醜》的演出（引擎在 server/story.js，地圖在 shared/pass.js）
+ *
+ * 原文裡的對白在 server/story-scrawl-text.js（tools/story-text.js 產生，不要在這裡重打）；這個檔案裡的句子是閒聊、題目、紙條和按鍵提示。
+ * 座標一律是「格」，方向是度數（0 = 右、90 = 下、180 = 左、-90 = 上）。
+ *
+ * 一天 = 晚上（night：在外面聽別人說話、把裂開的地方縫好）＋白天（day：看診，用聽來的事回答問題）。
+ *   HABITS  聽得到的事；SPOTS 晚上在哪裡聽得到；Q 白天被問的問題（ok = 選對了對方說什麼；no = 選錯了對方自己怎麼圓，會把那件事講出來，所以重來一次一定答得出來）
+ * 兩個人玩的時候，後進來的那一位自己的那幾段在 server/story-scrawl-two.js（單機不打包）。每一個等他的地方都要能在他離開之後自己接下去（wm）。
+ * 只有先來的那一位知道的事（習慣、裂痕、特寫、面板、只有他看得到的人）一律指名 'lead'，不要送給 null。
+ */
+const fs = require('fs');
+const path = require('path');
+const CFG = require('../shared/config.js');
+const { POSE: P, ACT, ITEM, MARK, SHOT, get: scriptOf } = require('../shared/story.js');
+const TX = require('./story-scrawl-text.js');
+
+const T = CFG.TILE;
+const scenes = scriptOf('scrawl').scenes.map(s => s.id);
+
+// ------------------------------------------------------------------ 角色
+const cast = {
+  medic: { name: '軍醫', char: 'st_medic' },
+  recruit: { name: '新兵', char: 'st_recruit' },
+  commander: { name: '指揮官', char: 'st_commander' },
+  veteran: { name: '老兵', char: 'st_veteran' },
+  shield: { name: '盾衛', char: 'st_shield' },
+  cook: { name: '廚子', char: 'st_cook' },
+  sentry: { name: '哨兵', char: 'st_sentry' },
+  g1: { name: '守軍', char: 'st_guard1' }, g2: { name: '守軍', char: 'st_guard2' }, g3: { name: '守軍', char: 'st_guard3' }, g4: { name: '守軍', char: 'st_guard2' },
+  g5: { name: '守軍', char: 'st_guard1' }, g6: { name: '守軍', char: 'st_guard3' }, g7: { name: '守軍', char: 'st_guard2' }, g8: { name: '守軍', char: 'st_guard1' }
+};
+const roles = { lead: 'medic', mate: 'recruit' }, roleOf = { medic: 'lead', recruit: 'mate' };
+
+// ------------------------------------------------------------------ 位置（醫務室是 31～37.9 × 33～41.9）
+const MED = { in: [34, 34.2], out: [34, 31.4], me: [34.7, 36.9], seat: [33.2, 36.9], desk: [35.7, 35.9], shelf: [36.6, 37.6], glass: [35.7, 33.9], tub: [31.6, 38.5], help: [35.6, 38.9], wait: [33.4, 34.6] };
+const GRAVE = [40.9, 36.4], GRAVE2 = [40.9, 40];
+const SEATS = {
+  g1: [53.4, 17.73, -90, P.EAT], recruit: [54.9, 17.73, -90, P.SIT], shield: [56.4, 17.73, -90, P.EAT], g2: [53.4, 16.1, 90, P.EAT], medic: [54.9, 16.1, 90, P.SIT], veteran: [56.4, 16.1, 90, P.EAT],
+  commander: [54, 13.35, 90, P.EAT], g3: [52.4, 14.98, -90, P.EAT], g4: [55.6, 14.98, -90, P.EAT], sentry: [51.4, 17.73, -90, P.EAT],
+  g5: [52.4, 18.85, 90, P.EAT], g6: [54, 18.85, 90, P.EAT], g7: [53.2, 20.48, -90, P.EAT], g8: [55.4, 20.48, -90, P.EAT], cook: [58, 16.9, 180, P.CUP]
+};
+
+// ------------------------------------------------------------------ 聽得到的事：[標題, 內容]
+const HABITS = {
+  step: ['走路', '走路要有聲音。'],
+  hand: ['看手之前', '先說「手伸出來我看看」。'],
+  smell: ['藥水', '每天下午灑一次，灑的時候門關著。'],
+  shelf: ['藥架', '架子上的東西不讓別人碰，都是他自己拿。'],
+  home: ['老家', '有人問，他一律說忘了。'],
+  bowl: ['晚飯', '一碗不夠，會添第二碗。'],
+  glove: ['看完之後', '每個人都要唸一句「手套記得戴」。'],
+  burn: ['燙傷', '塞進雪裡，不泡熱水。'],
+  half: ['睡不著的', '只給半匙藥，不給整匙。'],
+  debt: ['老兵', '欠他半壺酒，說好下雪就還。']
+};
+// 晚上在哪裡：at 站的地方、face 面向哪裡（度）、look 看進去的地方、win 那扇窗畫在哪裡（沒有 = 門後、屋角）；folk 誰在裡面 [代號, x, y, 方向, 姿勢]
+// n = 第幾夜；say = 他們說的話
+const SPOTS = [
+  { id: 'hand', n: 1, at: [20, 31], face: 90, look: [21.6, 36.4], win: [20, 32.7], folk: [['g3', 20.6, 36.6, 0, P.GROUND], ['g7', 23, 36.4, 180, P.GROUND]],
+    say: [['g3', '你的手給軍醫看了沒？'], ['g7', '明天去。'], ['g3', '他一定先叫你把手伸出來。'], ['g7', '「手伸出來我看看。」每次都這一句。']] },
+  { id: 'smell', n: 1, at: [46.5, 17.6], face: 0, look: [50, 16.5], folk: [['g1', 49.7, 17.6, 0, 0], ['g2', 51, 17.8, 180, 0]],
+    say: [['g2', '醫務室下午又關著門。'], ['g1', '灑藥水啊。他每天下午都要灑一次。'], ['g2', '那味道，在這裡都聞得到。']] },
+  { id: 'shelf', n: 1, at: [56, 28.6], face: -90, look: [55, 25.6], folk: [['g5', 54.2, 25.6, 0, P.GROUND], ['g6', 56, 25.4, 180, P.GROUND]],
+    say: [['g5', '我只是想自己拿個糖漿，他臉就黑了。'], ['g6', '他架子上的東西，誰碰都不行。'], ['g5', '「坐著，我拿。」'], ['g6', '對，就這句。']] },
+  { id: 'home', n: 1, at: [8.7, 26.4], face: 180, look: [5.4, 25], folk: [['veteran', 5.4, 24.4, 90, 0], ['sentry', 5.4, 26, -90, 0]],
+    say: [['sentry', '軍醫老家到底在哪？'], ['veteran', '認識三年，我也不知道。'], ['sentry', '我問過，他說忘了。'], ['veteran', '誰問都是忘了。']] },
+  { id: 'bowl', n: 1, at: [68, 13.4], face: 180, look: [64, 13.2], win: [67.4, 13.4], out: [59, 23.4], folk: [['cook', 63.4, 12.65, -90, P.STIR], ['g4', 61.9, 13.4, 0, 0]],
+    say: [['g4', '這碗留給誰的？'], ['cook', '軍醫。他一碗不夠，每天都要添。'], ['g4', '那麼瘦，都吃到哪去了。']] },
+  { id: 'glove', n: 2, at: [20, 31], face: 90, look: [21.6, 36.4], win: [20, 32.7], folk: [['g4', 20.6, 36.6, 0, P.GROUND], ['g8', 23, 36.4, 180, P.GROUND]],
+    say: [['g4', '你手套呢？'], ['g8', '濕的，晾著。'], ['g4', '明天軍醫看完又要唸。'], ['g8', '「手套記得戴。」每個人都要唸一遍才放你走。']] },
+  { id: 'burn', n: 2, at: [68, 13.4], face: 180, look: [64, 13.2], win: [67.4, 13.4], folk: [['cook', 63.4, 12.65, -90, P.STIR], ['g1', 61.9, 13.4, 0, 0]],
+    say: [['cook', '嘶——又燙到。'], ['g1', '泡熱水？'], ['cook', '泡什麼熱水。軍醫說過，燙到就塞進雪裡。']] },
+  { id: 'half', n: 2, at: [13.4, 18.9], face: -90, look: [14.6, 14.6], win: [13.4, 17.7], folk: [['commander', 15.5, 14.1, 90, 0], ['sentry', 14.4, 15.9, -60, 0]],
+    say: [['sentry', '又沒睡？'], ['commander', '去跟軍醫要藥，他只給半匙。'], ['sentry', '半匙哪夠。'], ['commander', '他說喝一整匙，敵人來了都叫不醒。']] },
+  { id: 'debt', n: 2, at: [8.7, 26.4], face: 180, look: [5.4, 25], folk: [['veteran', 5.4, 24.4, 90, 0], ['g2', 5.4, 26, -90, 0]],
+    say: [['g2', '你昨天在唸什麼酒？'], ['veteran', '軍醫欠我的。半壺。'], ['g2', '他會還？'], ['veteran', '他說下雪就還。你看看這雪。']] }
+];
+
+// ------------------------------------------------------------------ 白天的題目：who 誰問的、lines 開口說的、opts 選項（第一個是對的）、ok、no（每個選錯的一句）、habit
+const Q = {
+  hand: { who: 'g7', lines: ['軍醫，我的手。'], opts: ['手伸出來我看看。', '哪裡痛？', '先把鞋脫了。'], ok: '喏。這兩根沒什麼感覺。', no: ['哪裡痛……手啊。你平常不是都說「手伸出來我看看」？……累了吧你。', '鞋？……喔，腳也順便看。手先伸出來給你看，不然你又要唸。'], habit: 'hand' },
+  smell: { who: 'g2', lines: ['咳兩天了。', '……你這裡今天味道怎麼這麼重？'], opts: ['剛灑過藥水。', '沒有味道。', '湯打翻了。'], ok: '難怪。我還以為是我的鼻子。', no: ['沒有？……喔，下午灑的藥水嘛，你自己聞習慣了。', '湯？……是藥水吧，你每天下午都灑。你也凍糊塗了。'], habit: 'smell' },
+  shelf: { who: 'g5', lines: ['我來拿糖漿。', '就架子上那瓶？我自己拿。'], opts: ['坐著，我拿。', '你拿吧。', '沒有了。'], ok: '好好好，我坐著。', no: ['真的？……不要，你是在試我。你那架子誰碰過。你拿。', '不就在那裡嗎？……喔，你是叫我不要碰。知道啦，你拿。'], habit: 'shelf' },
+  glove: { who: 'g8', lines: ['好多了。', '……沒別的要說了？'], after: true, opts: ['手套記得戴。', '沒有了。', '明天再來。'], ok: '就知道。', no: ['不唸手套了？……你今天是真的累。我會戴，我會戴。', '明天還要來？……喔，來給你看我手套有沒有戴。行。'], habit: 'glove' },
+  burn: { who: 'cook', lines: ['看一下，又燙到了。', '這要怎麼弄？'], opts: ['塞進雪裡。', '泡熱水。', '包起來就好。'], ok: '知道了。站門口塞去。', no: ['泡熱水？……你在酸我上次泡熱水那件事吧。行，塞雪裡。', '不先塞雪裡？……喔，雪我自己會塞，你只管包。'], habit: 'burn' },
+  half: { who: 'sentry', lines: ['指揮官又沒睡，叫我來拿藥。', '給幾匙？'], opts: ['半匙。', '一匙。', '叫他自己來。'], ok: '半匙。跟他說了他也不會信。', no: ['一匙？……喔，你是說分兩次，一次半匙。我跟他說。', '他自己來你也是給半匙。我直接拿半匙走了。'], habit: 'half' },
+  // 新兵問的
+  'r:home': { who: 'recruit', lines: ['軍醫，你老家在哪裡啊？'], topic: '問他老家在哪', opts: ['忘了。', '南邊。', '山下。'], ok: '哪有人忘記的。', no: ['南邊？大家都說你忘了耶。……不想講就算了嘛。', '山下？那不就跟沒說一樣。大家都說你一律說忘了。'], habit: 'home' },
+  'r:bowl': { who: 'recruit', lines: ['軍醫，你晚飯都吃幾碗？'], topic: '問他晚飯吃幾碗', opts: ['兩碗。', '一碗。', '不吃。'], ok: '真好，我那碗都是湯。', no: ['一碗？廚子說你每天都要添。……你是怕別人說話吧。', '不吃？你明明都添第二碗。……你在逗我。'], habit: 'bowl' },
+  'r:hand': { who: 'recruit', lines: ['我想學看診。第一句要說什麼？'], topic: '問他看診先說什麼', opts: ['手伸出來我看看。', '哪裡痛？', '坐下。'], ok: '手伸出來我看看。……好，記住了。', no: ['哪裡痛？不是「手伸出來我看看」嗎？……看病人啦，我懂。', '坐下？……喔，坐下之後才是「手伸出來我看看」。'], habit: 'hand' },
+  'r:debt': { who: 'recruit', lines: ['老兵說你欠他東西，是什麼啊？'], topic: '問他欠老兵什麼', opts: ['半壺酒。', '一雙襪子。', '沒有欠。'], ok: '他說下雪就要跟你討。', no: ['襪子？他說是半壺酒。……你還不只欠一樣啊。', '沒有？他說半壺酒，下雪就還。……你打算賴掉對不對。'], habit: 'debt' },
+  'r:half': { who: 'recruit', lines: ['睡不著的人來拿藥，我要給幾匙？'], topic: '問他睡不著的給幾匙', opts: ['半匙。', '一匙。', '兩匙。'], ok: '半匙。好。', no: ['一匙？指揮官說你只給半匙。……喔，你在考我。', '兩匙？！……半匙啦，指揮官講過。你嚇我。'], habit: 'half' },
+  'r:burn': { who: 'recruit', lines: ['廚子又燙到的話，要泡熱水嗎？'], topic: '問他燙傷怎麼辦', opts: ['塞進雪裡。', '泡熱水。', '不用管他。'], ok: '塞雪裡。他一定又要叫。', no: ['真的泡熱水？廚子說你叫他塞雪裡。……你在生他的氣。', '不管他？……他說你都叫他塞雪裡，他自己會塞啦。'], habit: 'burn' }
+};
+const DAYS = {
+  1: { id: 'clinic', on: '29 天前', title: '二十九天前', list: ['hand', 'smell', 'shelf'], ask: ['r:home', 'r:bowl', 'r:hand'], stiff: 2 },
+  2: { id: 'rounds', on: '28 天前', title: '二十八天前', list: ['ugly', 'burn', 'glove', 'half'], ask: ['r:debt', 'r:half', 'r:burn'], stiff: 1 }
+};
+const NIGHTS = { 1: { id: 'eaves', on: '30 天前', title: '三十天前', sec: 100, stiff: 3 }, 2: { id: 'copy', on: '29 天前', title: '二十九天前', sec: 110, stiff: 2 } };
+const CURE = { hand: '藥膏', smell: '糖漿', shelf: '糖漿', glove: '藥膏', burn: '布條', half: '藥瓶', ugly: '藥膏' };
+const TEAR = 4;                                             // 幾道就撐不住
+
+// ------------------------------------------------------------------ 文件：一頁 = [樣式, 字, 印的, 頁角, 劃掉的, 日期, 字有多歪（沒寫 = 照樣式）]
+const OLD = ['廚子。燙傷。雪敷，不聽話。', '指揮官。睡不著。半匙，別多給。'], TOES = '哨兵。凍傷，截兩趾。';
+const pages = n => OLD.map(t => ['record', t]).concat(n > 1 ? [['record', TOES, '', '', '', '', 1.6]] : [], n > 0 ? [['record', TX.chart, '', '', '', '', 2.2]] : [], [['record', TX.last], ['back', TX.lastBack]]);
+const DOCS = { chart: ['chart', '病歷', 'record', pages(0)], 'chart:1': ['chart:1', '病歷', 'record', pages(1)], 'chart:2': ['chart:2', '病歷', 'record', pages(2)] };
+// 記下來的事：habits:代號.代號…（跟著進度存在瀏覽器裡）
+const listOf = id => { const m = /^habits:([a-z.]{1,90})$/.exec(id); if (!m) return null; const l = m[1].split('.'); return l.every((k, i) => Object.prototype.hasOwnProperty.call(HABITS, k) && l.indexOf(k) === i) ? l : null; };
+function doc(id) {
+  if (Object.prototype.hasOwnProperty.call(DOCS, id)) return DOCS[id];
+  const l = typeof id === 'string' ? listOf(id) : null; if (!l) return null;
+  const out = []; for (let i = 0; i < l.length; i += 5) out.push(['habit', l.slice(i, i + 5).map(k => HABITS[k][0] + '：' + HABITS[k][1]).join('\n')]);
+  return [id, '記下來的事', 'habit', out];
+}
+
+// ------------------------------------------------------------------ 小工具
+const lead = s => s.person('lead'), mate = s => s.person('mate'), isLead = p => p.sy.role === 'lead', isMate = p => p.sy.role === 'mate';
+const dist = (p, x, y) => (p ? Math.hypot(p.x - x * T, p.y - y * T) : Infinity);
+function at(s, key, t) { if (!s.body(key)) s.actor(key); s.put(key, t[0], t[1], t[2]); s.pose(key, t[3] || 0); }
+function clear(s) { for (const k of s.actors.keys()) s.hide(k); }
+function doors(s, open) { for (const d of s.map.doors) s.door(d.id, d.id === 'block' || d.id.indexOf('pile') === 0 || open.indexOf(d.id) >= 0); }
+function inside(s, p, id) { const z = s.map.zones.find(q => q.id === id); return !!p && !!z && p.x >= z.x && p.x < z.x + z.w && p.y >= z.y && p.y < z.y + z.h; }
+function* cut(s, sec) { s.black(null, 1, sec || 0.9); s.hold(); yield (sec || 0.9) + 0.25; s.settle(); s.fresh(); }
+function* knock(s, key, to) { s.sfx(to, 'knock', 34, 32.6); for (let i = 0; i < 3; i++) { const p = s.body(key); if (!p) return; s.emit(to, 'act', p.id, ACT.KNOCK, 0.19); yield 0.21; } yield 0.4; }
+// 等另一位做一件事：他走了、或等太久了就自己接下去
+const wm = (s, f, max) => s.until(() => !mate(s) || f(), max);
+const has = (s, k) => (s.mem.habits || []).indexOf(k) >= 0;
+// 記住一件事：卡片、身上那一份跟著換
+function gain(s, k) {
+  const p = lead(s); if (!p || has(s, k)) return;
+  s.mem.habits.push(k); s.mem.fresh = k;
+  const d = doc('habits:' + s.mem.habits.join('.'));
+  p.sy.docs = p.sy.docs.filter(x => x[0].indexOf('habits:') !== 0).concat([d]);
+  s.emit('lead', 'card', HABITS[k][0], HABITS[k][1]); s.sfx('lead', 'paper');
+}
+function chart(s, n) { const p = lead(s); s.mem.chart = Math.max(s.mem.chart || 0, n); if (p) { const id = s.mem.chart ? 'chart:' + s.mem.chart : 'chart'; p.sy.docs = [DOCS[id]].concat(p.sy.docs.filter(x => x[0].split(':')[0] !== 'chart')); } }
+// 面板、裂了幾道
+function skin(s) { s.set('lead', { skin: s.mem.worn ? [s.mem.cracks, s.mem.sewn, s.mem.face ? 1 : 0] : null }); }
+function panels(s, on) { s.panel('lead', '皮行者', on, '？', ['扮演', '軍醫']); s.panel('mate', '新兵', on); }
+function crack(s) { s.mem.cracks++; skin(s); s.sfx('lead', 'rip'); s.emit('lead', 'shake', 2); }
+// 每一場的開頭
+function open(s, id, light, on, door) {
+  s.scene(id, 1, light); s.fresh(); s.clearProps(); clear(s); doors(s, door); s.task(null);
+  s.set(null, { only: null, item: 0 }); s.world.quiet = []; Object.assign(s.mem, { apart: false, busy: false, seeing: false, asking: false, late: false });
+  panels(s, on); skin(s);
+  if (!mate(s)) s.actor('recruit', MED.help[0], MED.help[1], 180);
+  s.set('lead', { goal: null }); s.set('mate', { goal: null });
+}
+const stiff = (s, n) => { s.world.stiff = n ? ['medic', n] : null; };
+// 旁邊沒有人的時候，才聽得到皮拉緊的聲音；裂得越多越常
+function* creak(s) {
+  for (;;) {
+    yield Math.max(2.2, 6.5 - s.mem.cracks * 1.1) * (0.7 + Math.random() * 0.7);
+    const p = lead(s); if (!p) return;
+    if (!s.mem.worn || (p.sy.black && p.sy.black[0] > 0.5) || p.sy.line || Array.from(s.room.players.values()).some(q => q !== p && q.alive && s.close(p, q, 118) && s.visible(p, q))) continue;
+    s.sfx('lead', 'skin');
+  }
+}
+// 走過一扇關著的門（門不打開：另一位看得到門）
+function* through(s, x, y0, y1) { s.hold('lead'); s.sfx('lead', 'door', x, 32.6); yield* s.slide('medic', x, y0, 0.25); yield* s.slide('medic', x, y1, 0.55); s.free('lead', 0); }
+const say = (s, who, text, o) => s.say({ who, text }, o);
+const narr = (s, text, o) => s.say({ text }, Object.assign({ to: 'lead' }, o));
+
+const two = fs.existsSync(path.join(__dirname, 'story-scrawl-two.js')) ? require('./story-scrawl-two.js') : null;
+const kit = { TX, HABITS, SPOTS, Q, DAYS, MED, SEATS, lead, mate, isLead, isMate, dist, at, inside, knock, wm };
+const TW = two ? two(kit) : null;
+// 另一位自己的那一段；沒有人（或單機）就不演
+function other(s, name, ...a) { if (TW && mate(s)) return s.run(TW[name](s, ...a)); return { done: true }; }
+
+// ------------------------------------------------------------------ 照鏡子：縫一道、練表情
+const FACES = ['笑', '皺眉', '點頭'];
+function* mirror(s, o) {
+  o = o || {}; const p = lead(s); if (!p) return;
+  s.mem.busy = true; s.hold('lead'); s.look('medic', -90); let did = -1, face = 0, quit = false, used = false;
+  const show = (mode, f) => s.shot('lead', SHOT.MIRROR, mode, f || 0, s.mem.cracks, s.mem.sewn);
+  show(o.first ? 3 : 0);
+  if (o.first) { yield 4.6; s.shot('lead'); s.free('lead', 0); s.mem.busy = false; return; }
+  yield 0.7;
+  while (!quit) {
+    const no = !s.mem.cracks || !!o.faces, opts = [[s.mem.cracks ? (o.faces ? '沒有針線' : '縫一道') : '沒有要縫的了', no], ['練表情'], ['走開']]; did = -1;
+    s.offer(p, '', opts, i => { if (i || !no) did = i; });
+    yield () => did >= 0 || !!(o.stop && o.stop()); s.offer(p, '', null);
+    if (did === 0) { show(1); s.pose('medic', P.SEW); yield 8; s.pose('medic', 0); s.mem.cracks--; s.mem.sewn = Math.min(6, s.mem.sewn + 1); skin(s); s.sfx('lead', 'thread'); show(0); yield 0.4; used = true; }
+    else if (did === 1) {
+      let k = -1; s.offer(p, '', FACES.map(t => [t]), i => { k = i; }); yield () => k >= 0 || !!(o.stop && o.stop()); s.offer(p, '', null);
+      if (k >= 0) { face = k; show(2, face * 4 + Math.min(3, s.mem.prac[face]++)); yield 5; s.mem.face = true; skin(s); used = true; }
+      show(0);
+    } else quit = true;
+  }
+  s.shot('lead'); s.free('lead', 0); s.mem.busy = false; if (o.done) o.done(used);
+}
+
+// ------------------------------------------------------------------ 晚上
+function* night(s, n) {
+  const N = NIGHTS[n], over = () => s.clock >= s.mem.dawn;
+  open(s, N.id, 'night', N.on, ['med', 'store']); stiff(s, N.stiff);
+  s.mem.dawn = Infinity; s.mem.face = false; skin(s); if (!mate(s)) at(s, 'recruit', [27.55, 41.05, 90, P.LIE]);
+  at(s, 'medic', [MED.desk[0], 36.2, -90, 0]); s.set('lead', { only: 'lead' });
+  const here = SPOTS.filter(q => q.n === n), left = here.concat(SPOTS.filter(q => q.n < n && !has(s, q.id)));
+  for (const q of here) for (const f of q.folk) at(s, f[0], f.slice(1));
+  // 沒在說話的人：睡了
+  for (const [k, x, y, a] of [['shield', 12, 36.3, -90], ['g3', 24.6, 34, -90], ['g6', 26.15, 34, -90], ['g7', 27.7, 34, -90], ['g2', 23.05, 41.05, 90], ['g5', 24.55, 41.05, 90]]) if (!here.some(q => q.folk.some(f => f[0] === k))) at(s, k, [x, y, a, P.LIE]);
+  for (const q of here) if (q.win) s.mark('lead', 'win' + q.id, MARK.LIT, q.win[0], q.win[1], q.win[0] > 60 ? 90 : 0);
+  s.mark('lead', 'mw', MARK.SHUT, 31.2, 32.75); s.mark('lead', 'mound', MARK.MOUND, GRAVE[0], GRAVE[1]);
+  s.black(null, 1, 0, N.title, '夜裡'); s.hold();
+  const his = other(s, 'night', n);
+  s.run(creak(s));
+  yield 2.6; s.black('lead', 0, 1.2); yield 1.2;
+  if (n === 1) {
+    yield* narr(s, '臉上裂了一道。鏡子在桌子旁邊。');
+    s.free('lead', 0); let sewn = false;
+    s.task('lead', [['到鏡子前面縫好']]); s.set('lead', { goal: () => (s.mem.busy ? [] : [[MED.glass[0] * T, MED.glass[1] * T]]) });
+    s.prop('glass', { x: MED.glass[0], y: MED.glass[1], r: 26, text: '照鏡子', show: p => isLead(p) && !s.mem.busy, use: () => s.run(mirror(s, { done: () => { sewn = true; } })) });
+    yield () => sewn; s.drop('glass');
+    yield* narr(s, '他們還沒睡。窗戶外面聽得到他們說話。');
+  } else yield* practice(s);
+  // ---- 蠟燭開始燒 ----
+  s.free('lead', 0); s.mem.dawn = s.clock + N.sec; s.timer('lead', N.sec);
+  const heard = () => s.mem.habits.length - n0, n0 = s.mem.habits.length;
+  let told = '', rest = false;
+  const list = () => { const t = heard() + '／' + left.length; if (t !== told) { told = t; s.task('lead', [['聽他們怎麼說你', !left.some(q => !has(s, q.id)), t], ['天亮以前回醫務室']]); } };
+  list(); s.set('lead', { goal: p => { if (s.mem.busy) return []; const l = left.filter(q => !has(s, q.id)).sort((a, b) => dist(p, a.at[0], a.at[1]) - dist(p, b.at[0], b.at[1])); return l.slice(0, 2).map(q => [q.at[0] * T, q.at[1] * T]).concat(l.length ? [] : [[MED.desk[0] * T, MED.desk[1] * T]]); } });
+  for (const q of left) s.prop('ear:' + q.id, { x: q.at[0], y: q.at[1], r: 24, text: '聽', show: p => isLead(p) && !s.mem.busy && !has(s, q.id) && !over(), use: () => s.run(listen(s, q)) });
+  s.prop('glass', { x: MED.glass[0], y: MED.glass[1], r: 26, text: '照鏡子', show: p => isLead(p) && !s.mem.busy, use: () => s.run(mirror(s, { stop: over })) });
+  s.prop('dawn', { x: MED.desk[0], y: 36.6, r: 18, text: '坐到天亮', show: p => isLead(p) && !s.mem.busy, use: () => { rest = true; } });
+  yield () => { list(); return !s.mem.busy && (rest || over()); };
+  s.timer('lead'); s.hold('lead'); s.task('lead'); s.black('lead', 1, 1.4); yield 1.6;
+  if (!his.done) { s.mem.late = true; yield wm(s, () => his.done, 9); }
+  s.mem.day = s.mem.cracks;
+  yield* cut(s, 0.6);
+}
+// 站在外面聽：鏡頭看進去；同一間屋裡的另一位看得到他們頭上的字
+function* listen(s, q) {
+  s.mem.busy = true; s.hold('lead');
+  yield* s.slide('medic', q.at[0], q.at[1], 0.3); s.look('medic', q.face); s.pose('medic', P.LISTEN);
+  // 之前漏掉的：同樣的人換到這裡來說（畫面上只看得到窗裡的影子，位置不重要）
+  for (const f of q.folk) { const b = s.body(f[0]); if (!b || !b.alive || (dist(b, f[1], f[2]) > 40 && !(inside(s, b, 'dorm') && q.look[1] > 33))) at(s, f[0], f.slice(1)); }
+  s.camera('lead', q.look[0], q.look[1]); yield 0.9;
+  for (const [k, t] of q.say) {
+    const m = mate(s), b = s.body(k);
+    if (m && b && s.close(m, b, 150)) s.bubble(k, t, 2.6, 'mate');
+    yield* say(s, k, t, { to: 'lead', time: Math.max(1.9, 0.9 + t.length * 0.11), gap: 0.1 });
+  }
+  s.camera('lead'); s.pose('medic', 0); gain(s, q.id); yield 0.5;
+  s.free('lead', 0); s.mem.busy = false;
+}
+// 照著病歷上的字練；翻到最後一頁
+function* practice(s) {
+  s.free('lead', 0); let step = 0, act = false;
+  s.task('lead', [['照著病歷練字']]); s.set('lead', { goal: () => [[MED.desk[0] * T, MED.desk[1] * T]] });
+  s.prop('write', { x: MED.desk[0], y: MED.desk[1], r: 28, text: '坐下', show: p => isLead(p) && !act, use: () => { act = true; } });
+  yield () => act; s.drop('write'); const p = lead(s); s.mem.busy = true;
+  s.hold('lead'); s.set('lead', { goal: null }); yield* s.slide('medic', 35.7, 36.2, 0.4); s.look('medic', -90); s.pose('medic', P.WRITE);
+  chart(s, 0); s.read(p, 'chart'); yield () => !lead(s).sy.doc;
+  while (step < 3) {
+    s.shot('lead', SHOT.WRITE, step, OLD[step & 1]); s.sfx('lead', 'pen'); yield 3.4; s.sfx('lead', 'pen'); yield 0.8;
+    step++; let go = false;
+    if (step < 3) { s.offer(p, '', [['再寫一次']], () => { go = true; }); yield () => go; s.offer(p, '', null); }
+  }
+  s.shot('lead', SHOT.PAGE, 0, TX.last); s.sfx('lead', 'paper'); yield 1.6;
+  let pick = -1; const ask = tried => s.offer(p, '', [[TX.tear, tried], ['闔上']], i => { pick = i; });
+  ask(false); yield () => pick >= 0;
+  if (pick === 0) {
+    s.offer(p, '', null); s.shot('lead', SHOT.PAGE, 1, TX.last); yield 4.6;
+    yield* narr(s, '手停住了。'); yield* narr(s, '他會寫的字，都是從這一本看來的。');
+    pick = -1; ask(true); yield () => pick === 1;
+  }
+  s.offer(p, '', null); s.shot('lead'); s.pose('medic', 0); s.mem.busy = false; yield 0.4;
+}
+
+// ------------------------------------------------------------------ 白天：看診、晚飯
+function* day(s, n) {
+  const D = DAYS[n]; let keep = s.mem.day === undefined ? s.mem.cracks : s.mem.day;
+  for (s.mem.tries = 0; ; s.mem.tries++) {
+    s.mem.cracks = keep; s.mem.torn = false;
+    yield* shift(s, n);
+    if (!s.mem.torn) return;
+    // 撐不住了：回到這天早上。記下來的事留著
+    s.settle(); s.hold(); s.offer(lead(s), '', null); s.shot('lead', SHOT.MIRROR, 4, 0, TEAR, s.mem.sewn); s.sfx('lead', 'rip'); yield 2.6;
+    s.black(null, 1, 0.8); yield 1; s.shot('lead'); s.black('lead', 1, 0, '皮撐不住了。', '回到這天早上', 2); s.black('mate', 1, 0, D.title, ''); yield 3;
+    keep = Math.min(2, keep);
+  }
+}
+// 選一個回答：順序每次不一樣；選錯了對方自己圓過去
+function* answer(s, id) {
+  const q = Q[id], p = lead(s), order = [0, 1, 2].sort(() => Math.random() - 0.5); let k = -1;
+  s.offer(p, '', order.map(i => [q.opts[i].replace(/。$/, '')]), i => { k = order[i]; }); yield () => k >= 0; s.offer(p, '', null);
+  yield* say(s, 'medic', q.opts[k]);
+  if (k === 0) { yield* say(s, q.who, q.ok); return true; }
+  s.pose(q.who, q.who === 'recruit' ? 0 : P.SIT); yield 0.7;                        // 愣一下
+  if (s.mem.face) { s.mem.face = false; skin(s); } else crack(s);
+  yield* say(s, q.who, q.no[k - 1]); gain(s, q.habit);
+  if (s.mem.cracks >= TEAR) { if (s.mem.tries < 2) s.mem.torn = true; else { s.mem.cracks = TEAR - 1; skin(s); } }      // 同一天重來兩次之後就不再重來：怎麼答都走得下去
+  return false;
+}
+// 一位病人：叫進來 → 問答 → 拿東西 → 弄好 → 出去
+function* patient(s, id, D) {
+  const q = Q[id], who = id === 'ugly' ? 'veteran' : q.who, back = [33.2 + Math.random() * 0.6, 30.2];
+  s.free(null, 0); s.set(null, { goal: null });
+  if (mate(s)) {
+    let call = false; s.task('mate', [['叫下一個進來']]); s.set('mate', { goal: () => [[MED.wait[0] * T, MED.wait[1] * T]] });
+    s.prop('call', { x: 34, y: 34.4, r: 34, text: '叫下一個', pri: 2, show: p => isMate(p) && !call, use: () => { call = true; } });
+    yield wm(s, () => call || s.mem.torn, 16); s.drop('call'); s.bubble('recruit', '下一個——', 1.8); s.task('mate'); s.set('mate', { goal: null });
+  } else { yield 1; s.look('recruit', -90); s.bubble('recruit', '下一個——', 1.8); yield 0.6; }
+  s.sfx(null, 'door', 34, 32.6); yield* s.walk(who, 33.6, 34.6, 58); yield* s.walk(who, MED.seat[0], MED.seat[1], 50); s.look(who, 0); s.pose(who, P.SIT);
+  // ---- 他過來看 ----
+  let on = false; s.task('lead', [['看診']]); s.set('lead', { goal: () => (on ? [] : [[s.body(who).id]]) });
+  s.prop('see', { at: who, r: 34, text: '看診', pri: 2, show: p => isLead(p) && !on && !s.mem.asking, use: () => { on = true; } });
+  yield () => s.mem.torn || (on && !s.mem.asking && !s.mem.busy); s.drop('see'); if (s.mem.torn) return; s.set('lead', { goal: null }); s.hold('lead');
+  s.mem.seeing = true; yield* s.slide('medic', MED.me[0], MED.me[1], 0.5); s.look('medic', 180); yield 0.3;
+  if (id === 'ugly') {
+    let k = -1; yield* s.say(TX.ugly0); s.offer(lead(s), '', [[TX.uglyA], [TX.uglyB], [TX.uglyC]], i => { k = i; }); yield () => k >= 0; s.offer(lead(s), '', null);
+    yield* say(s, 'medic', [TX.uglyA, TX.uglyB, TX.uglyC][k]); yield 0.6; yield* s.say(TX.ugly1);
+  } else if (!q.after) { for (const t of q.lines) yield* say(s, who, t); yield* answer(s, id); if (s.mem.torn) return; } else yield* say(s, who, '軍醫，手裂了。');
+  s.free('lead', 0); s.mem.seeing = false;
+  // ---- 拿東西、弄好；另一位端熱水 ----
+  let got = false, done = false, tub = !mate(s);
+  const thing = CURE[id];
+  s.task('lead', [['拿' + thing]]); s.set('lead', { goal: () => (got ? [[s.body(who).id]] : [[MED.shelf[0] * T, MED.shelf[1] * T]]) });
+  s.prop('shelf', { x: MED.shelf[0], y: MED.shelf[1], r: 26, text: '拿' + thing, show: p => isLead(p) && !got && !s.mem.asking, use: p => { p.aim = 0; s.sfx(null, 'clink', 37, 37.6); s.work(p, 0.9, 0, () => { got = true; s.item('medic', ITEM.SALVE); s.task('lead', [[id === 'half' ? '交給他' : '幫他弄好']]); }); } });
+  const water = mate(s) ? s.run(TW.water(s, who, () => { tub = true; })) : s.run(helper(s));
+  s.prop('treat', { at: who, r: 32, text: id === 'half' ? '給他' : '弄好', pri: 2, show: p => isLead(p) && got && !done && !s.mem.asking, use: p => { p.aim = Math.atan2(s.body(who).y - p.y, s.body(who).x - p.x); s.sfx(null, 'cloth', 33.4, 36.8); s.work(p, id === 'half' ? 0.7 : 2, P.KNEEL, () => { done = true; s.item('medic', 0); }); } });
+  yield () => done || s.mem.torn; yield wm(s, () => tub || s.mem.torn, 14); s.stop(water); for (const k of ['shelf', 'treat', 'tub', 'set']) s.drop(k); s.mark(null, 'tub'); s.item('medic', 0);
+  if (mate(s)) Object.assign(mate(s).sy, { carry: null, pose: 0, work: null }); s.set(null, { goal: null }); s.item('recruit', 0); s.task(null);
+  yield () => !s.mem.asking && !s.mem.busy; if (s.mem.torn) return;
+  if (q && q.after) { s.hold('lead'); s.mem.seeing = true; s.look('medic', 180); for (const t of q.lines) yield* say(s, who, t); yield* answer(s, id); s.mem.seeing = false; if (s.mem.torn) return; s.free('lead', 0); }
+  s.pose(who, 0); yield 0.3; if (id !== 'half') s.bubble(who, id === 'ugly' ? '謝了。' : '走了。', 1.6);
+  s.run((function* () { yield* s.walk(who, 34, 34, 50); yield* s.walk(who, back[0], 30.4, 56); yield* s.walk(who, 27, 30.6, 56); s.hide(who); })());
+  yield 1.2;
+}
+// 沒有第二位玩家的時候，新兵自己端水
+function* helper(s) { if (mate(s)) return; s.pose('recruit', 0); yield* s.walk('recruit', MED.tub[0], MED.tub[1], 44); s.item('recruit', ITEM.BASIN); yield 0.8; yield* s.walk('recruit', 32.4, 38.2, 38); s.item('recruit', 0); s.mark(null, 'tub', MARK.TUB, 32.3, 37.7); yield 3; s.mark(null, 'tub'); yield* s.walk('recruit', MED.help[0], MED.help[1], 44); s.look('recruit', 180); }
+// 新兵的問題 → 他要回答的題目
+function* asked(s, id) {
+  s.mem.asking = true; s.mem.askDone = true; s.hold(); s.hush(lead(s)); { const w = lead(s).sy.work; if (w) { w.until = s.clock; yield 0.1; } }
+  s.face('recruit', 'medic'); s.face('medic', 'recruit'); yield 0.3;
+  for (const t of Q[id].lines) yield* say(s, 'recruit', t);
+  yield* answer(s, id);
+  s.mem.asking = false; if (!s.mem.torn) s.free(null, 0);
+}
+function* shift(s, n) {
+  const D = DAYS[n];
+  open(s, D.id, 'day', D.on, ['med', 'cmd', 'mess', 'store', 'dorm', 'room']); stiff(s, D.stiff);
+  s.mem.askDone = false; skin(s);
+  at(s, 'medic', [35.4, 36.4, 180, 0]); at(s, 'recruit', [MED.help[0], MED.help[1], 180, 0]);
+  s.mark(null, 'stool', MARK.STOOL, MED.seat[0] - 0.1, MED.seat[1] + 0.1); s.mark(null, 'tray', MARK.TUB, 31.6, 37.5); s.mark(null, 'mw', MARK.SHUT, 31.2, 32.75);
+  D.list.forEach((id, i) => at(s, id === 'ugly' ? 'veteran' : Q[id].who, [32.8 - i * 1.1, 30.7, 0, 0]));
+  s.black(null, 1, 0, D.title, ''); s.hold(); yield 2.4; s.black(null, 0, 1.2); yield 1.2; s.free(null, 0);
+  s.prop('glass', { x: MED.glass[0], y: MED.glass[1], r: 22, text: '照鏡子', pri: 0, show: p => isLead(p) && !s.mem.seeing && !s.mem.asking && !s.mem.busy, use: () => { s.mem.busy = true; s.shot('lead', SHOT.MIRROR, 0, 0, s.mem.cracks, s.mem.sewn); s.hold('lead'); s.run((function* () { let q = false; s.offer(lead(s), '', [['走開']], () => { q = true; }); yield () => q; s.offer(lead(s), '', null); s.shot('lead'); s.mem.busy = false; s.free('lead', 0); })()); } });
+  if (mate(s)) TW.asking(s, n, id => s.run(asked(s, id)));
+  for (let i = 0; i < D.list.length; i++) {
+    yield* patient(s, D.list[i], D); if (s.mem.torn) return;
+    if (i === 0 && !mate(s) && !s.mem.askDone) { s.look('recruit', -90); yield 0.8; yield* asked(s, D.ask[0]); }
+    if (s.mem.torn) return;
+  }
+  if (!s.mem.askDone) {                                     // 病人都走了，他還沒問
+    if (mate(s)) { s.task('mate', [['跟軍醫說話']]); s.set('mate', { goal: () => [[s.body('medic').id]] }); yield wm(s, () => s.mem.askDone, 30); }
+    if (!s.mem.askDone) yield* asked(s, D.ask[0]);
+    yield () => !s.mem.asking;
+  }
+  yield () => !s.mem.asking; if (s.mem.torn) return;
+  s.drop('ask'); s.drop('glass'); s.task(null); yield 0.8;
+  yield* cut(s);
+  yield* supper(s, n);
+}
+// 晚飯：不管選什麼，那一碗最後都推給旁邊的人
+function* supper(s, n) {
+  const D = DAYS[n], to = n === 1 ? 'recruit' : 'shield';
+  open(s, D.id, 'evening', D.on, ['mess']); s.mem.apart = false;
+  for (const k of Object.keys(SEATS)) at(s, k, SEATS[k]);
+  if (n === 2) s.pose('shield', P.SIT);
+  s.mark(null, 'bowl', MARK.BOWL, 54.9, 16.85); if (n === 1) s.mark(null, 'bowl2', MARK.EMPTY, 54.9, 17.1);
+  s.hold(); s.black(null, 1, 0, '', '晚飯'); s.camera(null, 54.6, 16.6); yield 1.6; s.black(null, 0, 1); yield 1.4;
+  const mur = s.run((function* () { const L = [['g3', '今天的湯有肉味。'], ['g7', '是你餓了。'], ['veteran', '吃你的。'], ['g5', '柴還夠燒幾天？']]; for (let i = 0; ; i++) { yield 4.2; s.bubble(L[i % 4][0], L[i % 4][1], 2.2); } })());
+  const p = lead(s); let k = -1, drank = false;
+  const ask = () => s.offer(p, '', [['喝', drank], ['推給旁邊的人']], i => { k = i; });
+  for (ask(); ;) {
+    yield () => k >= 0; const c = k; k = -1; if (c === 1) break; if (drank) continue;
+    s.offer(p, '', null); drank = true; s.pose('medic', P.DRINK); yield 2; s.pose('medic', P.SIT); yield* narr(s, '喝不下去。'); ask();
+  }
+  s.offer(p, '', null); s.pose('medic', P.PUSH); yield 0.5;
+  s.mark(null, 'bowl', MARK.BOWL, n === 1 ? 54.9 : 56.2, n === 1 ? 17.1 : 17); if (n === 1) s.mark(null, 'bowl2'); s.sfx(null, 'scrape', 54.9, 16.8); s.pose('medic', P.SIT); yield 0.5;
+  if (n === 1) { s.face('recruit', 'medic'); yield* say(s, 'recruit', '給我的？'); yield* s.say({ who: 'medic', text: '嗯。' }); }
+  else { s.look('shield', -120); yield* s.say(TX.bowl0); yield* s.say(TX.bowl1); }
+  if (n === 1 && mate(s)) { let ate = false; const m = mate(s); s.ask(m, '吃', () => { ate = true; }); yield wm(s, () => ate, 10); if (mate(s)) s.ask(mate(s)); }
+  s.pose(to, P.EAT); yield 1.6;
+  if (n === 1) { yield* say(s, 'cook', '軍醫，今天不添了？'); yield* s.say({ who: 'medic', text: '……留給他們。' }); yield* say(s, 'cook', '難得。'); } else yield 1.2;
+  s.stop(mur);
+  yield* cut(s, 1.2);
+  if (n === 2) yield* note(s, 1, '二十八天前', '28 天前');
+}
+// 當天晚上寫的那一頁（k = 病歷現在寫到第幾種）
+function* note(s, k, title, on) {
+  open(s, s.world.scene, 'night', on, ['med']); at(s, 'medic', [35.7, 36.2, -90, P.WRITE]); s.hide('recruit'); s.set('lead', { only: 'lead' });
+  s.hold(); s.black('mate', 1, 0, '', ''); s.black('lead', 0, 0.8); yield 1;
+  chart(s, k); s.shot('lead', SHOT.WRITE, k === 1 ? 3 : 4, k === 1 ? TX.chart : TOES); s.sfx('lead', 'pen'); yield 3.6; s.sfx('lead', 'pen'); yield 1.2;
+  const p = lead(s); s.shot('lead'); s.peek(p, k === 1 ? 'page:1' : 'page:2'); yield () => !lead(s) || !lead(s).sy.doc;
+  yield* cut(s, 1);
+}
+DOCS['page:1'] = ['page:1', '病歷', 'record', [pages(1)[2]]]; DOCS['page:2'] = ['page:2', '病歷', 'record', [pages(2)[2]]];
+
+// ------------------------------------------------------------------ 照著書做：每一步 [書上怎麼說, 要的東西, 另外兩樣]
+const STEPS = [['刀先用滾水燙過', '滾水', '藥膏', '布條'], ['腳踝上面綁緊', '布條', '針線', '滾水'], ['給他咬著', '木塊', '刀', '藥膏'], ['一次切下去', '刀', '剪子', '木塊'], ['壓住，等血停', '乾布', '滾水', '針線'], ['包起來', '繃帶', '布條', '刀']];
+
+const SCENES = {
+  // ================================================================ 三十天前
+  *dawn(s) {
+    open(s, 'dawn', 'dawn', '30 天前', ['mess', 'dorm', 'cmd']); stiff(s, 3); s.world.quiet = ['medic'];
+    Object.assign(s.mem, { worn: false, cracks: 0, sewn: 0, apart: true, back: false, knocked: false }); panels(s, '30 天前'); skin(s);
+    s.set('lead', { only: 'lead' }); if (mate(s)) s.set('mate', { only: 'mate' }); else s.hide('recruit');
+    s.guise('medic', 'lead', 'skinwalker'); s.set('lead', { panel: null });
+    at(s, 'medic', [33.8, 36.8, -60, P.PRONE]); s.lay('lead', 'medic', 32.3 * T, 38 * T, -0.6, true);
+    s.mark('lead', 'mw', MARK.AJAR, 31.2, 32.75); s.mark('lead', 'snow', MARK.PUDDLE, 31.6, 33.8); s.mark('lead', 'vials', MARK.VIALS, 36.4, 34.5);
+    s.hold(); s.black(null, 1, 0, '字很醜', ''); yield 3; s.black(null, 1, 0, '三十天前', ''); yield 2.4;
+    const his = other(s, 'dawn');
+    s.sfx('lead', 'gasp'); s.black('lead', 0, 2.2); yield 3; s.pose('medic', P.KNEEL); yield 1.4; s.pose('medic', 0); yield 0.6;
+    // ---- 看看四周 ----
+    const SEE = { win: [31.4, 34, '看窗戶', '窗戶開著。雪飄進來了。'], vial: [36.1, 35.6, '看桌上', '三個藥瓶，都空了。'], man: [32.6, 37.6, '看地上的人', '是軍醫。已經冷了。'] }, did = {}; let run = false;
+    const left = () => Object.keys(SEE).filter(k => !did[k]);
+    const list = () => s.task('lead', [['看看四周', !left().length, (3 - left().length) + '／3']]);
+    list(); s.free('lead', 0); s.set('lead', { goal: () => (run ? [] : left().slice(0, 1).map(k => [SEE[k][0] * T, SEE[k][1] * T])) });
+    for (const k of Object.keys(SEE)) s.prop('see:' + k, { x: SEE[k][0], y: SEE[k][1], r: 24, text: SEE[k][2], show: p => isLead(p) && !did[k] && !run, use: () => { run = true; s.run((function* () { s.hold('lead'); if (k === 'man') s.pose('medic', P.KNEEL); yield* narr(s, SEE[k][3]); s.pose('medic', 0); did[k] = 1; run = false; list(); s.free('lead', 0); })()); } });
+    yield () => !left().length && !run; s.hold('lead'); s.task('lead'); yield 0.4;
+    s.shot('lead', SHOT.HANDS); yield 4.4; yield* narr(s, '指甲裡有血。'); s.shot('lead');
+    s.sfx('lead', 'tread', 34, 30); yield 0.8; s.sfx('lead', 'tread', 36, 30); yield* narr(s, '外面有人走過去。');
+    // ---- 穿上 ----
+    let go = false; s.free('lead', 0); s.task('lead', [['變成他']]); s.set('lead', { goal: () => [[32.6 * T, 37.6 * T]] });
+    s.prop('wear', { x: 32.6, y: 37.6, r: 26, text: '穿上', show: p => isLead(p) && !go, use: () => { go = true; } });
+    yield () => go; s.drop('wear'); s.hold('lead'); s.task('lead'); s.set('lead', { goal: null }); s.pose('medic', P.KNEEL); s.sfx('lead', 'cloth'); s.black('lead', 1, 1.2); yield 1.6; s.sfx('lead', 'skin'); yield 1.2; s.sfx('lead', 'skin'); yield 1.1;
+    s.set('lead', { bodies: [] }); s.mark('lead', 'roll', MARK.ROLL, 32.3, 38); s.guise('medic', 'lead', null); Object.assign(s.mem, { worn: true, cracks: 1 }); s.pose('medic', P.PULL); s.put('medic', 33.6, 36.8, -90); s.black('lead', 0, 0.8); yield 2.2;
+    s.pose('medic', 0); yield* s.walk('medic', MED.glass[0], MED.glass[1], 40); s.look('medic', -90); yield 0.4;
+    panels(s, '30 天前'); skin(s); yield* mirror(s, { first: true }); s.run(creak(s));
+    // ---- 埋起來 ----
+    let have = false, stage = 0, home = false;
+    s.task('lead', [['把他埋進雪裡', 0, '東邊，沒有人走的地方']]);
+    s.set('lead', { goal: p => (home ? [] : (!have ? [[32.6 * T, 37.6 * T]] : (stage > 5 ? [[34 * T, 31.5 * T]] : (inside(s, p, 'med') ? [[34 * T, 33.6 * T]] : [[GRAVE[0] * T, GRAVE[1] * T]])))) });
+    s.prop('lift', { x: 32.6, y: 37.6, r: 26, text: '抱起來', show: p => isLead(p) && !have, use: p => s.work(p, 1, P.KNEEL, () => { have = true; s.mark('lead', 'roll'); p.sy.carry = 'roll'; p.sy.item = ITEM.ROLL; }) });
+    s.prop('exit', { x: 34, y: 33.7, r: 24, text: '出去', show: p => isLead(p) && have && stage < 1 && inside(s, p, 'med'), use: () => s.run(through(s, 33.95, 33.6, 31.4)) });
+    const DIG = [['放下', 0.6, 0], ['挖', 1.5, MARK.HOLE], ['挖', 1.5, MARK.DEEP], ['放進去', 1.1, MARK.LAID], ['蓋起來', 1.4, MARK.HOLE], ['蓋起來', 1.4, MARK.MOUND]];
+    s.prop('dig', { x: GRAVE[0], y: GRAVE[1], r: 26, text: () => DIG[stage] && DIG[stage][0], show: p => isLead(p) && have && stage < DIG.length, use: p => { const q = DIG[stage]; p.aim = Math.atan2(GRAVE[1] * T - p.y, GRAVE[0] * T - p.x); s.sfx('lead', stage ? 'shovel' : 'drop', GRAVE[0], GRAVE[1]); s.work(p, q[1], P.KNEEL, () => { if (!stage) { p.sy.carry = null; p.sy.item = 0; p.sy.pose = 0; s.mark('lead', 'roll', MARK.ROLL, GRAVE[0] - 1, GRAVE[1] + 1); } if (q[2] === MARK.LAID) s.mark('lead', 'roll'); if (q[2]) { s.mark('lead', 'mound', q[2], GRAVE[0], GRAVE[1]); s.emit('lead', 'puff', GRAVE[0] * T, GRAVE[1] * T); } stage++; if (stage >= DIG.length) s.task('lead', [['回醫務室']]); }); } });
+    s.prop('entry', { x: 34, y: 31.4, r: 24, text: '進去', show: p => isLead(p) && stage >= DIG.length && !home && !inside(s, p, 'med'), use: () => { home = true; s.run(through(s, 33.95, 31.5, 33.9)); } });
+    yield () => home && !lead(s).sy.lock; for (const k of ['lift', 'exit', 'dig', 'entry']) s.drop(k);
+    // ---- 收拾，然後有人敲門 ----
+    const tidy = { win: 0, vial: 0 }; const tl = () => s.task('lead', [['關窗戶', tidy.win], ['收掉瓶子', tidy.vial]]); tl(); s.mem.back = true;
+    s.set('lead', { goal: () => (!tidy.win ? [[31.4 * T, 34 * T]] : (!tidy.vial ? [[36.1 * T, 35.6 * T]] : [])) });
+    s.prop('tidy1', { x: 31.4, y: 34, r: 24, text: '關上', show: p => isLead(p) && !tidy.win, use: p => s.work(p, 0.8, P.PUSH, () => { tidy.win = 1; s.mark('lead', 'mw', MARK.SHUT, 31.2, 32.75); s.mark('lead', 'snow'); s.sfx('lead', 'drop', 31.2, 32.7); tl(); }) });
+    s.prop('tidy2', { x: 36.1, y: 35.6, r: 24, text: '收起來', show: p => isLead(p) && !tidy.vial, use: p => s.work(p, 0.8, 0, () => { tidy.vial = 1; s.mark('lead', 'vials'); s.sfx('lead', 'clink', 36.4, 34.5); tl(); }) });
+    yield () => tidy.win && tidy.vial; s.drop('tidy1'); s.drop('tidy2'); s.set('lead', { goal: null }); s.task('lead');
+    yield 1;
+    if (mate(s) && !s.mem.knocked) {                        // 他還沒來：先在鏡子前面等
+      s.task('lead', [['等著']]); s.prop('glass', { x: MED.glass[0], y: MED.glass[1], r: 26, text: '照鏡子', show: p => isLead(p) && !s.mem.busy, use: () => s.run(mirror(s, { stop: () => s.mem.knocked, faces: true })) });
+      yield wm(s, () => s.mem.knocked, 45); s.drop('glass'); yield s.until(() => !s.mem.busy, 12); s.task('lead');
+    }
+    s.set(null, { only: null }); s.mem.apart = false; s.stop(his); if (mate(s)) { s.hush(mate(s)); s.hold('mate'); s.task('mate'); s.set('mate', { goal: null }); }
+    if (!s.mem.knocked) { if (!s.body('recruit') || !s.body('recruit').alive) s.actor('recruit', 27, 30.6, 0); if (dist(s.body('recruit'), 34, 31.4) > 160) s.put('recruit', 29, 30.6, 0); yield* s.walk('recruit', 34, 31.5, 56); }
+    s.show('recruit'); s.look('recruit', 90); yield* knock(s, 'recruit'); yield* s.say(TX.door0);
+    let ans = false; s.task('lead', [['應門']]); s.free('lead', 0); s.set('lead', { goal: () => [[34 * T, 33.8 * T]] }); s.prop('answer', { x: 34, y: 34, r: 30, text: '應門', show: p => isLead(p) && !ans, use: () => { ans = true; } });
+    yield s.until(() => ans, 60); s.drop('answer'); s.task('lead'); s.set('lead', { goal: null }); s.hold('lead'); s.look('medic', -90); yield 1.2;
+    yield* s.say(TX.door1); s.door('med', true); s.sfx(null, 'door', 34, 32.6); s.run(s.walk('medic', MED.me[0], MED.me[1], 36));
+    s.mark(null, 'stool', MARK.STOOL, MED.seat[0] - 0.1, MED.seat[1] + 0.1); yield 0.5; yield* s.walk('recruit', 33.6, 34.6, 50); yield* s.walk('recruit', MED.seat[0], MED.seat[1], 46); s.look('recruit', 0); s.pose('recruit', P.SIT); yield 0.6; s.look('medic', 180);
+    // ---- 看他的手 ----
+    s.camera(null); let out = !mate(s);
+    if (!out) { s.ask(mate(s), '把手伸出來', () => { out = true; }); yield wm(s, () => out, 12); if (mate(s)) s.ask(mate(s)); }
+    yield 1; yield* say(s, 'recruit', '搬柴搬到一半就這樣了。'); yield 1.4;                  // 他頭轉得很慢
+    let got = false, done = false; s.task('lead', [['拿藥膏']]); s.free('lead', 0); s.set('lead', { goal: () => (got ? [[s.body('recruit').id]] : [[MED.shelf[0] * T, MED.shelf[1] * T]]) });
+    s.prop('shelf', { x: MED.shelf[0], y: MED.shelf[1], r: 26, text: '找藥膏', show: p => isLead(p) && !got, use: p => { p.aim = 0; s.sfx(null, 'clink', 37, 37.6); s.work(p, 1.8, 0, () => { got = true; s.item('medic', ITEM.SALVE); s.task('lead', [['幫他擦']]); }); } });
+    s.prop('treat', { at: 'recruit', r: 32, text: '擦藥', show: p => isLead(p) && got && !done, use: p => { p.aim = Math.PI; s.sfx(null, 'cloth', 33.4, 36.8); s.work(p, 2.6, P.KNEEL, () => { done = true; s.item('medic', 0); }); } });
+    yield () => done; s.drop('shelf'); s.drop('treat'); s.task(null); s.set(null, { goal: null }); s.hold('lead');
+    yield* say(s, 'recruit', '你今天手好冰。'); yield 0.5; yield* say(s, 'recruit', '那我回去搬柴了。'); s.pose('recruit', 0);
+    // ---- 跟出去 ----
+    s.task('lead', [['跟出去']]); s.set('lead', { goal: () => [[s.body('recruit').id]] });
+    if (mate(s)) { s.free('mate', 0); s.task('mate', [['回去搬柴']]); s.set('mate', { goal: () => [[25.9 * T, 26.9 * T]] }); } else s.go('recruit', 27.6, 29.9, 44);
+    s.free('lead', 0);
+    const outs = () => { const a = lead(s), b = s.body('recruit'); return a && b && !inside(s, a, 'med') && !inside(s, b, 'med'); };
+    yield s.until(() => outs() && s.close(lead(s), s.body('recruit'), 62), 30);
+    s.hold(); s.task(null); s.set(null, { goal: null }); const r = s.body('recruit'); if (r.sa) r.sa.path = null;
+    if (!outs() || !s.close(lead(s), r, 90)) { if (inside(s, r, 'med')) s.put('recruit', 32, 30.6, 180); const q = s.body('recruit'); s.put('medic', Math.min(66, q.x / T + 1.6), q.y / T, 180); }
+    yield 0.8; s.face('recruit', 'medic'); s.face('medic', 'recruit'); yield 0.5; s.emit(null, 'shake', 1); yield* s.say(TX.step0);
+    yield 0.8; gain(s, 'step'); s.world.quiet = []; stiff(s, 2);
+    // 從這裡開始，他走路才有聲音
+    if (mate(s)) { s.free('mate', 0); } else s.go('recruit', 24, 29, 50);
+    s.free('lead', 0); const x0 = lead(s).x, y0 = lead(s).y; yield s.until(() => { const p = lead(s); return Math.hypot(p.x - x0, p.y - y0) > 60; }, 9); yield 1.4;
+    yield* cut(s, 1.4);
+  },
+  *eaves(s) { yield* night(s, 1); },
+  *clinic(s) { yield* day(s, 1); },
+  *copy(s) { yield* night(s, 2); },
+  *rounds(s) { yield* day(s, 2); },
+
+  // ================================================================ 八天前
+  *book(s) {
+    open(s, 'book', 'murk', '8 天前', ['med', 'cmd', 'mess', 'dorm', 'store']); stiff(s, 0); s.mem.cracks = Math.min(1, s.mem.cracks); chart(s, 1); skin(s);
+    at(s, 'medic', [16, 15.2, -90, 0]); at(s, 'commander', [15.5, 14.1, 90, 0]); at(s, 'sentry', [33.2, 37.4, 0, P.SIT]); s.mark(null, 'stool', MARK.STOOL, 33.1, 37.6); s.mark(null, 'tray', MARK.TRAY, 32.2, 38.8); s.mark(null, 'mw', MARK.SHUT, 31.2, 32.75);
+    at(s, 'cook', [63.4, 12.65, -90, P.STIR]); at(s, 'veteran', [31.4, 21.4, 0, P.SIT]); at(s, 'g1', [36.6, 21.4, 180, P.WARM]); at(s, 'g3', [15.6, 24.55, -90, P.HIT]);
+    at(s, 'recruit', mate(s) ? [35, 38.6, 180, 0] : [35, 38.6, 180, 0]);
+    s.black(null, 1, 0, '八天前', ''); s.hold(); yield 2.6; s.mem.water = false; const his = other(s, 'boil');
+    s.black(null, 0, 1.2); yield 1.4;
+    let k = false; s.free('lead', 0); s.task('lead', [['問指揮官']]); s.prop('cmd', { at: 'commander', r: 44, text: '說話', show: p => isLead(p) && !k, use: () => { k = true; } });
+    yield () => k; s.drop('cmd'); s.hold('lead'); s.face('medic', 'commander'); yield* say(s, 'medic', '哨兵的腳，兩根黑了。', { to: 'lead' }); yield* s.say(TX.cut0, { to: 'lead' });
+    s.free('lead', 0); s.task('lead', [['回醫務室', 0, '桌上有一本書']]); let open1 = false; s.set('lead', { goal: () => [[MED.desk[0] * T, MED.desk[1] * T]] });
+    s.prop('read', { x: MED.desk[0], y: MED.desk[1], r: 28, text: '翻書', show: p => isLead(p) && !open1, use: () => { open1 = true; } });
+    yield () => open1; s.drop('read'); s.set('lead', { goal: null }); s.hold('lead'); s.task('lead');
+    const book = function* () { let z = false; const p = lead(s); s.shot('lead', SHOT.BOOK, STEPS.map(q => q[0])); s.sfx('lead', 'paper'); yield 1; s.offer(p, '', [['看好了']], () => { z = true; }); yield () => z; s.offer(p, '', null); s.shot('lead'); };
+    yield* book();
+    if (mate(s) && !s.mem.water) { s.free('lead', 0); s.task('lead', [['等熱水']]); yield wm(s, () => s.mem.water, 45); s.hold('lead'); s.task('lead'); }
+    s.stop(his); s.mark(null, 'tub', MARK.TUB, 32, 37.2); s.hold(); s.task(null); s.set(null, { goal: null }); if (mate(s)) { s.hush(mate(s)); s.item('recruit', 0); mate(s).sy.carry = null; }
+    s.run(s.walk('medic', 34.6, 37.4, 46)); yield* s.walk('recruit', 32.4, 39.4, 50); yield 0.6; s.look('medic', 180); s.look('recruit', -70); s.pose('medic', P.KNEEL);
+    // ---- 一步一步 ----
+    for (let i = 0; i < STEPS.length; i++) {
+      const q = STEPS[i], p = lead(s); let ok = false, bad = 0;
+      s.shot(null, SHOT.CUT, i, 0);
+      while (!ok) {
+        const order = [1, 2, 3].sort(() => Math.random() - 0.5); let c = -1;
+        s.offer(p, '第 ' + (i + 1) + ' 步', order.map(n => [q[n]]).concat([['再看一次書']]), n => { c = n < 3 ? order[n] : 9; }); yield () => c >= 0; s.offer(p, '', null);
+        if (c === 9) { yield* book(); s.shot('lead', SHOT.CUT, i, 0); } else if (c === 1) ok = true; else { bad++; s.shot('lead', SHOT.CUT, i, 1); yield 1.8; yield* narr(s, bad > 1 ? '書上畫的是：' + q[0] + '。' : '不對。書上不是這個。'); s.shot('lead', SHOT.CUT, i, 0); }
+      }
+      yield* say(s, 'medic', q[1] + '。', { time: 1.6 });
+      if (mate(s)) yield* TW.hand(s, q); else yield 0.5;
+      s.shot(null, SHOT.CUT, i, 2); s.sfx(null, ['clink', 'cloth', 'wood', 'cloth', 'cloth', 'cloth'][i]);
+      if (i === 3) { yield 1.4; s.sfx(null, 'cut'); yield 2.6; } else yield 2.8;
+      if (i === 1) { s.shot(null, SHOT.CUT, 6, 0); yield* s.say(TX.cut1); yield 0.8; yield* s.say(TX.cut2); yield 0.5; }
+    }
+    s.shot(null, SHOT.CUT, 6, 1); yield* s.say(TX.cut3); yield 0.8;
+    s.shot(null); s.pose('medic', 0); yield 0.6; yield* cut(s, 1.4);
+  },
+
+  // ================================================================ 八天前，深夜
+  *door(s) {
+    open(s, 'door', 'night', '8 天前', ['med', 'dorm']); stiff(s, 0); chart(s, 1); s.set('lead', { only: 'lead' });
+    at(s, 'medic', [34.8, 37.4, 180, 0]); s.mark('lead', 'mound', MARK.MOUND, GRAVE[0], GRAVE[1]); s.mark(null, 'mw', MARK.SHUT, 31.2, 32.75); s.mark('lead', 'tray', MARK.WRAP, 32.2, 38.8);
+    if (!mate(s)) s.hide('recruit');
+    s.black(null, 1, 0, '八天前', '深夜'); s.hold(); yield 2.4; const his = other(s, 'home'); s.black('lead', 0, 1.2); yield 1.2; s.run(creak(s));
+    // ---- 拿出去埋 ----
+    let have = false, n = 0; s.free('lead', 0); s.task('lead', [['把布包拿出去埋了']]);
+    s.set('lead', { goal: p => (!have ? [[32.6 * T, 38.6 * T]] : (n > 2 ? [] : (inside(s, p, 'med') ? [[34 * T, 33 * T]] : [[GRAVE2[0] * T, GRAVE2[1] * T]]))) });
+    s.prop('take', { x: 32.6, y: 38.6, r: 26, text: '拿起布包', show: p => isLead(p) && !have, use: p => s.work(p, 0.8, P.KNEEL, () => { have = true; s.mark('lead', 'tray'); s.item('medic', ITEM.WRAP); }) });
+    const W = [['挖', MARK.HOLE], ['放進去', MARK.HOLE], ['蓋起來', MARK.MOUND]];
+    s.prop('dig', { x: GRAVE2[0], y: GRAVE2[1], r: 26, text: () => W[n] && W[n][0], show: p => isLead(p) && have && n < 3, use: p => { p.aim = Math.atan2(GRAVE2[1] * T - p.y, GRAVE2[0] * T - p.x); s.sfx('lead', 'shovel', GRAVE2[0], GRAVE2[1]); s.work(p, 1.3, P.KNEEL, () => { s.mark('lead', 'mound2', W[n][1], GRAVE2[0], GRAVE2[1]); s.emit('lead', 'puff', GRAVE2[0] * T, GRAVE2[1] * T); n++; if (n === 2) s.item('medic', 0); if (n > 2) s.task('lead', [['回去把病歷寫好']]); }); } });
+    yield () => n > 2; let sit = false; s.set('lead', { goal: () => [[MED.desk[0] * T, MED.desk[1] * T]] });
+    s.prop('write', { x: MED.desk[0], y: MED.desk[1], r: 28, text: '寫病歷', show: p => isLead(p) && !sit, use: () => { sit = true; } });
+    yield () => sit; s.drop('write'); s.hold('lead'); s.task('lead'); s.set('lead', { goal: null }); yield* s.slide('medic', 35.7, 36.2, 0.4); s.look('medic', -90); s.pose('medic', P.WRITE);
+    chart(s, 2); s.shot('lead', SHOT.WRITE, 4, TOES); s.sfx('lead', 'pen'); yield 3.6; s.sfx('lead', 'pen'); yield 1.2; s.shot('lead'); s.peek(lead(s), 'page:2'); yield () => !lead(s).sy.doc;
+    // ---- 有人敲門 ----
+    s.door('med', false); s.actor('cook', 34, 31.5, 90); s.show('cook', 'lead'); yield 1.4; yield* knock(s, 'cook', 'lead'); s.pose('medic', 0); let a = false;
+    s.free('lead', 0); s.task('lead', [['應門']]); s.set('lead', { goal: () => [[34 * T, 33.8 * T]] }); s.prop('answer', { x: 34, y: 34, r: 30, text: '應門', show: p => isLead(p) && !a, use: () => { a = true; } });
+    yield () => a; s.hold('lead'); s.task('lead'); yield* s.slide('medic', 33.95, 34.3, 0.4); s.look('medic', -90); s.door('med', true); s.sfx('lead', 'creak', 34, 32.6); yield 1;
+    yield* s.say(TX.late0, { to: 'lead' }); yield 0.6; yield* s.say(TX.late1, { to: 'lead' }); yield 1; yield* s.say(TX.late2, { to: 'lead' }); yield 0.5;
+    yield* s.walk('cook', 38, 30.6, 40); yield* s.walk('cook', 45, 29, 44); s.hide('cook');
+    yield 1.2; s.door('med', false); s.sfx('lead', 'door', 34, 32.6); yield 2; s.sfx('lead', 'skin'); yield 1.4; s.black('lead', 1, 2.2); yield 2.6;
+    s.mem.late = true; if (!his.done) yield wm(s, () => his.done, 40);
+    s.settle(); s.black(null, 1, 1); yield 1.2; s.set(null, { tasks: null, panel: null, skin: null, end: ['done', '先到這裡', '後面的還在做。', 1] });
+    yield () => false;
+  }
+};
+const ORDER = ['dawn', 'eaves', 'clinic', 'copy', 'rounds', 'book', 'door'];
+function* main(s) { for (let i = Math.max(0, ORDER.indexOf(s.at)); i < ORDER.length; i++) yield* SCENES[ORDER[i]](s); }
+
+module.exports = {
+  id: 'scrawl', scenes, cast, roles, roleOf, main, HABITS, SPOTS, Q, DAYS, STEPS, TEAR,
+  prints: true,                                             // 只有一個人看得到的時候，腳印和影子照樣有
+  fixed: [], docIds: Object.keys(DOCS).filter(k => k.indexOf('chart') === 0), docOk: id => !!listOf(id), doc,
+  waitAt: [33.4, 31],
+  setup(s) {
+    s.world.scene = 'wait'; s.world.quiet = []; s.world.stiff = null; s.outs([]);
+    const p0 = lead(s), had = p0 ? p0.sy.docs.map(d => listOf(d[0])).find(Boolean) : null, ch = p0 && p0.sy.docs.map(d => /^chart:(\d)$/.exec(d[0])).find(Boolean);
+    s.mem = { habits: had ? had.slice() : [], chart: ch ? +ch[1] : 0, worn: ORDER.indexOf(s.at) > 0, cracks: s.at === 'eaves' ? 1 : 0, sewn: ORDER.indexOf(s.at) > 1 ? 1 : 0, prac: [0, 0, 0], face: false, topics: [] };
+    s.clearProps(); clear(s); s.fresh();
+    s.set(null, { panel: null, kills: null, end: null, tasks: null, down: false, spent: false, breath: null, only: null, skin: null });
+    for (const p of s.people()) { const c = cast[roles[p.sy.role]].char; if (p.chr.id !== c) s.turn(roles[p.sy.role], c); p.hp = p.maxHp; if (!p.alive) { p.alive = true; p.respawnAt = 0; } }
+  },
+  // 第二位中途離開：演員從他站的地方接著演
+  takeOver(s, p) {
+    const x = p.x / T, y = p.y / T, a = p.aim, pose = p.sy.pose, it = p.sy.item; if (p.sy.role !== 'mate') return;
+    p.sy = null; const n = s.actor('recruit', x, y); n.p.aim = n.want = a; s.pose('recruit', pose); s.item('recruit', it);
+    if (s.mem.apart || s.world.scene === 'door') s.hide('recruit'); else if (s.world.scene === 'eaves' || s.world.scene === 'copy') { s.put('recruit', 27.55, 41.05, 90); s.pose('recruit', P.LIE); }
+  },
+  nameFor(s, viewer, q) { return q.sy && q !== viewer ? cast[roles[q.sy.role]].name : null; }
+};

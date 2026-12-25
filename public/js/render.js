@@ -72,7 +72,7 @@
     if (charOf(e).look.head === 'veil' && PA.Carrion) return kingPose(e, v, now);
     if (charOf(e).look.head === 'succubus' && PA.Allure) { var lp0 = PA.Allure.pose(e, v, now, fl, charOf(e)); if (lp0 >= 0) return lp0; }      // 魅魔（V0.12）：姿勢表在 public/js/lilim.js（還沒有那個檔就照下面一般高個子的）
     if (charOf(e).look.head === 'marksman' && PA.DevilShot) { var mp0 = PA.DevilShot.pose(e, v, now, fl, charOf(e), S.char(((e.cid || e.id) - 1) % 16, e.ch)); if (mp0 >= 0) return mp0; }      // 魔彈射手（V0.16）：姿勢表在 public/js/marksman.js
-    if (charOf(e).look.head === 'skinwalker' && PA.Guise) { var gp0 = PA.Guise.pose(e, v, now, fl, charOf(e)); if (gp0 >= 0) return gp0; }      // 皮行者（V0.17）：姿勢表在 public/js/skinwalker.js
+    if (charOf(e).look.head === 'skinwalker' && PA.Guise) { var gq = PA.Story && PA.Story.crouched(e.id); if (gq) return PA.Skinwalker.POSE[gq[0]] + gq[1]; var gp0 = PA.Guise.pose(e, v, now, fl, charOf(e)); if (gp0 >= 0) return gp0; }      // 皮行者（V0.17）：姿勢表在 public/js/skinwalker.js
     if (charOf(e).look.head === 'yulefiend' && PA.Yule) { var yp1 = PA.Yule.pose(e, v, now, fl, charOf(e)); if (yp1 >= 0) return yp1; }      // 聖誕魔人（V0.21）：姿勢表在 public/js/yulefiend.js
     if (charOf(e).look.head === 'serpent' && PA.Leviathan) { var vp1 = PA.Leviathan.pose(e, v, now); if (vp1 >= 0) return vp1; }      // 環繞世界之蛇（V0.19）：姿勢表在 public/js/serpent.js
     var TP = PA.Tall.POSE, sw = W[v.swingW], st = now - v.swingT, step, pt;

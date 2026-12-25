@@ -1,0 +1,151 @@
+'use strict';
+/*
+ * PIXEL ARENA V0.23 - 劇本《字很醜》：兩個人玩的時候，後進來的那一位自己的那幾段（單機不打包，tools/solo-bundle.js 的 SKIP_SERVER）
+ *
+ * 匯出一個函式：把 kit（story-scrawl.js 的小工具）傳進來。每一段都和先來的那一位同時演；他中途離開的話，每一個等待都要能自己結束（out）。
+ * 這裡只寫後來的那位看得到的東西：一律指名 'mate'。
+ */
+const T = require('../shared/config.js').TILE;
+const { POSE: P, ITEM, MARK } = require('../shared/story.js');
+
+const BED = [27.55, 41.05, 90];
+// 夜裡在宿舍聽到的：[誰, 站哪裡, 一句一句, 明天可以問的]
+const GOSSIP = {
+  1: [['g3', null, ['你問我他老家在哪？', '我問過。他說忘了。', '你去問問看，看他跟你怎麼說。'], 'r:home'],
+    ['g7', null, ['軍醫？人不錯啊，就是話少。', '吃得倒是不少，一碗都不夠。', '不信你自己問他。'], 'r:bowl'],
+    ['g8', [25.6, 39.3, 200, P.GROUND], ['你想跟他學？', '他每次看手都先講同一句，我都會背了。', '你去問他第一句是什麼。'], 'r:hand']],
+  2: [['g4', null, ['老兵說軍醫欠他東西。', '欠什麼，他不肯跟我說。', '你在那邊幫忙，問一下嘛。'], 'r:debt'],
+    ['g8', null, ['指揮官又睡不著了。', '明天要是有人來拿藥，你知道要給幾匙嗎？', '……問清楚再給。'], 'r:half'],
+    ['g3', [25.6, 39.3, 200, P.GROUND], ['廚子又燙到手了，叫得整條路都聽到。', '那個要怎麼弄啊？', '問軍醫啊，問我幹嘛。'], 'r:burn']]
+};
+const MUTTER = [['g8', '再一把，再一把。'], ['shield', '（打呼）'], ['g3', '爐子別滅了。'], ['g7', '（哈欠）'], ['g4', '誰把襪子放這的。']];
+
+module.exports = ({ Q, DAYS, MED, lead, mate, isMate, dist, at, wm }) => {
+  const m = s => mate(s), gone = s => !mate(s);
+  const out = (s, f, max) => (max ? s.until(() => gone(s) || f(), max) : () => gone(s) || f());
+  const goal = (s, f) => s.set('mate', { goal: () => { const g = f(); return g ? [g.length === 1 ? g : [g[0] * T, g[1] * T]] : []; } });
+  const carry = (s, item) => { const p = m(s); if (!p) return; p.sy.carry = item ? 'x' : null; p.sy.pose = item ? P.CARRY : 0; p.sy.item = item && item > 0 ? item : 0; };
+  const narr = (s, text) => s.say({ text }, { to: 'mate' });
+  // 找一個人說話，說完了叫 done
+  function talk(s, id, key, lines, done, o) {
+    let had = false;
+    s.prop('talk:' + id, Object.assign({ at: key, r: 28, pri: 0, text: '說話',
+      show: p => { const a = s.actors.get(key); return isMate(p) && !!a && a.p.alive && !a.talk && (!p.sy.chat || p.sy.chat.done); },
+      use: p => { s.chat(p, key, had ? lines.slice(-1) : lines, () => { had = true; if (done) done(); }); } }, o));
+  }
+
+  return {
+    // ---------------------------------------------------------------- 三十天前：搬柴、手腫、去敲門
+    *dawn(s) {
+      at(s, 'recruit', [27.55, 39.4, -90, 0]); at(s, 'veteran', [22.4, 38.2, 0, P.SIT]); at(s, 'g3', [24.6, 34, -90, P.LIE]); at(s, 'g7', [29.25, 34, -90, P.LIE]); at(s, 'cook', [63.4, 12.65, -90, P.STIR]); at(s, 'g1', [53.4, 17.73, -90, P.SIT]);
+      yield 0.4; s.black('mate', 0, 1.6); yield 1.8; if (gone(s)) return;
+      const FIRE = [['stove', '宿舍', 24, 38.6], ['hearth', '食堂', 54, 12.5]], fed = {}; let near = null;
+      const left = () => FIRE.filter(f => !fed[f[0]]), list = () => s.task('mate', [['搬柴進去', !left().length, left().length ? '還差' + left().map(f => f[1]).join('、') : '']]);
+      list(); s.free('mate', 0);
+      goal(s, () => { const p = m(s); if (!p || !left().length) return null; if (!p.sy.carry) return [25.9, 26.9]; near = left()[0]; return [near[2], near[3]]; });
+      talk(s, 'veteran', 'veteran', ['起得真早。', '柴在廣場西南角，一次抱一捆就好。']);
+      s.prop('wood', { x: 25.9, y: 26.9, r: 36, text: '搬柴', show: p => isMate(p) && !p.sy.carry && left().length > 0, use: p => { s.sfx('mate', 'wood', 25.9, 26.9); s.work(p, 0.6, P.KNEEL, () => carry(s, -1)); } });
+      for (const [id, , x, y] of FIRE) s.prop('feed:' + id, { x, y, r: 30, text: '添柴', show: p => isMate(p) && !!p.sy.carry && !fed[id], use: p => { s.sfx('mate', 'wood', x, y); s.work(p, 0.8, P.KNEEL, () => { fed[id] = 1; carry(s, 0); list(); }); } });
+      yield out(s, () => !left().length); if (gone(s)) return;
+      s.drop('wood'); for (const f of FIRE) s.drop('feed:' + f[0]);
+      s.set('mate', { goal: null }); yield 0.6; s.hold('mate'); yield* narr(s, '手腫起來了。戴著手套都看得出來。'); if (gone(s)) return; s.free('mate', 0);
+      talk(s, 'cook', 'cook', ['手怎麼了？', '去給軍醫看，別拿來攪我的湯。']); talk(s, 'veteran', 'veteran', ['軍醫？今天早上還沒看到他出來。', '手先塞進雪裡，再去敲敲看。']);
+      // 去敲門：還沒有人應就先去旁邊把手塞進雪裡，等一下再來
+      for (let i = 0; ; i++) {
+        let hit = false; s.task('mate', [[i ? '再去敲敲看' : '去找軍醫']]); goal(s, () => [34, 31.5]);
+        s.prop('knock', { x: 34, y: 31.4, r: 26, text: '敲門', show: p => isMate(p) && !hit, use: () => { hit = true; } });
+        yield out(s, () => hit); s.drop('knock'); if (gone(s)) return;
+        if (s.mem.back) { s.set('mate', { goal: null }); s.task('mate'); s.hold('mate'); s.mem.knocked = true; return; }
+        s.hold('mate'); s.look('recruit', 90); for (let k = 0; k < 3; k++) { s.sfx('mate', 'knock', 34, 32.6); yield 0.34; } yield 1; yield* narr(s, i ? '還是沒有人應。' : '沒有人應。'); if (gone(s)) return; s.free('mate', 0);
+        let cold = false; s.task('mate', [['等一下再來', 0, '先把手塞進雪裡']]); goal(s, () => [29, 29.4]);
+        s.prop('ice', { x: 29, y: 29.4, r: 26, text: '把手塞進雪裡', show: p => isMate(p) && !cold, use: p => { s.sfx('mate', 'snow', 29, 29.4); s.work(p, 3.4, P.KNEEL, () => { cold = true; }); } });
+        yield out(s, () => cold); s.drop('ice'); if (gone(s)) return; yield* narr(s, i ? '手指頭沒感覺了。這樣比較不痛。' : '好冰。'); if (gone(s)) return;
+      }
+    },
+
+    // ---------------------------------------------------------------- 夜裡，宿舍
+    *night(s, n) {
+      const late = () => !!s.mem.late, G = GOSSIP[n]; s.mem.late = false; s.mem.topics = [];
+      at(s, 'recruit', [27, 38.6, 180, 0]); for (const g of G) if (g[1]) at(s, g[0], g[1]);
+      yield 2.6; s.black('mate', 0, 1.4); s.camera('mate'); yield 1.6; if (gone(s)) return;
+      let logs = 0, rolls = 0, won = 0, round = 0, busy = false, bed = false; const LOG = 2, ROLL = 5, heard = {};
+      const list = () => s.task('mate', [['添柴', logs >= LOG, logs >= LOG ? '' : logs + '／' + LOG], n === 1 ? null : ['捲繃帶', rolls >= ROLL, rolls >= ROLL ? '' : rolls + '／' + ROLL], ['跟他們聊聊軍醫', Object.keys(heard).length >= G.length, Object.keys(heard).length + '／' + G.length], ['睡覺']].filter(Boolean));
+      list(); s.free('mate', 0);
+      goal(s, () => { const p = m(s); if (!p || busy) return null; if (p.sy.carry) return [24, 38.6]; if (logs < LOG) return [29.2, 37.6]; if (n === 2 && rolls < ROLL) return [28.6, 39.4]; const g = G.find(q => !heard[q[3]]), b = g && s.body(g[0]); return b ? [b.id] : [BED[0], 39.9]; });
+      s.prop('log', { x: 29.2, y: 37.6, r: 26, text: '拿柴', show: p => isMate(p) && !p.sy.carry && logs < LOG, use: p => s.work(p, 0.5, P.KNEEL, () => carry(s, -1)) });
+      s.prop('feed', { x: 24, y: 38.6, r: 28, text: '添柴', pri: 2, show: p => isMate(p) && !!p.sy.carry, use: p => { s.sfx('mate', 'wood', 24, 38); s.work(p, 0.7, P.KNEEL, () => { logs++; carry(s, 0); list(); }); } });
+      if (n === 2) s.prop('roll', { x: 28.6, y: 39.4, r: 24, text: '捲繃帶', show: p => isMate(p) && !p.sy.carry && rolls < ROLL, use: p => { s.sfx('mate', 'cloth', 28.6, 39.4); s.work(p, 1.8, P.KNEEL, () => { rolls++; list(); }); } });
+      for (const [k, , lines, topic] of G) talk(s, k, k, lines, () => { if (!heard[topic]) { heard[topic] = 1; s.mem.topics.push(topic); s.emit('mate', 'card', '明天可以問', Q[topic].topic.replace(/^問/, '')); list(); } }, { pri: 1 });
+      // 骰子：猜大小
+      const dicer = n === 1 ? 'g6' : 'g7'; s.mem.dicer = dicer; at(s, dicer, [22.6, 39.2, 0, P.GROUND]);
+      s.prop('dice', { at: dicer, r: 28, pri: 0, text: '猜大小', show: p => isMate(p) && !busy && !p.sy.carry, use: p => {
+        if (p.sy.chat && !p.sy.chat.done) return; busy = true; s.hold('mate');
+        s.offer(p, '三顆骰子，大還是小？', [['大'], ['小'], ['不玩了']], i => { s.offer(p, '', null); if (i === 2) { busy = false; s.free('mate', 0); return; } s.run((function* () {
+          s.sfx('mate', 'clink', 22.6, 39.2); yield 0.9; const d = [0, 0, 0].map(() => 1 + Math.floor(Math.random() * 6)), sum = d[0] + d[1] + d[2], hit = (sum > 10) === (i === 0); round++; if (hit) won++;
+          yield* s.say({ who: dicer, text: d.join('、') + '，' + (sum > 10 ? '大' : '小') + '。' + (hit ? '算你運氣好。' : '拿來。') + (round > 1 ? '（贏' + won + '／' + round + '）' : '') }, { to: 'mate' }); busy = false; if (!late()) s.free('mate', 0); })()); });
+      } });
+      const mut = s.run((function* () { for (let i = 0; ; i++) { yield 7 + (i * 5 % 4); const g = MUTTER[i % MUTTER.length], a = s.actors.get(g[0]); if (a && !a.talk && a.p.alive) s.bubble(g[0], g[1], 2.2, 'mate'); } })());
+      s.prop('bed', { x: BED[0], y: 39.9, r: 22, text: '睡覺', pri: 0, show: p => isMate(p) && !p.sy.carry && !busy, use: () => { bed = true; } });
+      yield out(s, () => bed || (late() && !busy)); for (const k of ['log', 'feed', 'roll', 'dice', 'bed'].concat(G.map(g => 'talk:' + g[0]))) s.drop(k); if (gone(s)) return;
+      s.hush(m(s)); s.offer(m(s), '', null); carry(s, 0); s.hold('mate'); s.task('mate'); s.set('mate', { goal: null });
+      yield* s.walk('recruit', BED[0], 39.9, 70); if (gone(s)) return; yield* s.slide('recruit', BED[0], BED[1], 0.5); s.look('recruit', 90); s.pose('recruit', P.LIE);
+      // 睡不著：翻身、聽爐火，等到天亮
+      let turn = 0; if (!late()) s.ask(m(s), '翻身', () => { if (s.clock < turn) return; turn = s.clock + 1.2; s.sfx('mate', 'cloth', BED[0], BED[1]); s.look('recruit', turn % 2 > 1 ? 70 : 110); });
+      yield out(s, late); if (m(s)) { s.ask(m(s)); s.black('mate', 1, 1.6); } s.stop(mut); yield 1.7;
+    },
+
+    // ---------------------------------------------------------------- 白天：跟他說話，選一件事問
+    asking(s, n, fn) {
+      const D = DAYS[n], done = {}, free = () => !s.mem.asking && !s.mem.seeing && !s.mem.busy && !s.mem.torn, L = () => { const l = D.ask.filter(k => s.mem.topics.indexOf(k) >= 0); return (l.length ? l : D.ask.slice(0, 2)).filter(k => !done[k]); };
+      s.prop('ask', { at: 'medic', r: 34, text: '跟軍醫說話', pri: 0, show: p => isMate(p) && free() && L().length > 0 && !p.sy.carry && !p.sy.pick, use: p => {
+        const l = L(); s.offer(p, '', l.map(k => [Q[k].topic]).concat([['沒事']]), i => {
+          if (i >= l.length) { s.offer(p, '', null); return; } if (!free()) { s.offer(p, '', null); s.bubble('recruit', '……等一下再說。', 1.6); return; } s.offer(p, '', null); done[l[i]] = 1; fn(l[i]); });
+      } });
+    },
+    // 看診的時候幫忙端熱水
+    *water(s, who, done) {
+      const p = m(s); if (!p) return; let have = false, ok = false;
+      s.task('mate', [['端熱水過去']]); goal(s, () => { const b = s.body(who); return have ? (b ? [b.id] : null) : MED.tub; });
+      s.prop('tub', { x: MED.tub[0], y: MED.tub[1], r: 26, text: '端熱水', pri: 2, show: q => isMate(q) && !have && !s.mem.asking, use: q => { q.aim = Math.PI; s.work(q, 0.8, 0, () => { have = true; carry(s, ITEM.BASIN); }); } });
+      s.prop('set', { at: who, r: 32, text: '放下', pri: 2, show: q => isMate(q) && have && !ok && !s.mem.asking, use: q => s.work(q, 0.7, P.KNEEL, () => { ok = true; carry(s, 0); s.mark(null, 'tub', MARK.TUB, 32.3, 37.7); s.sfx(null, 'scrape', 32.3, 37.7); s.task('mate'); s.set('mate', { goal: null }); done(); }) });
+      yield out(s, () => ok);
+    },
+
+    // ---------------------------------------------------------------- 八天前：去廚房端熱水
+    *boil(s) {
+      yield 1.8; if (gone(s)) return; let have = false, put = false, cloth = false;
+      const list = () => s.task('mate', [['去廚房端熱水', put], ['把布條撕好', cloth]]); list(); s.free('mate', 0);
+      goal(s, () => (put ? (cloth ? null : [36.4, 38.6]) : (have ? [32.4, 38.2] : [63.6, 13.4])));
+      talk(s, 'sentry', 'sentry', ['兩根都黑了。你要看嗎？', '不看也好。', '反正早就沒感覺了。']); talk(s, 'veteran', 'veteran', ['要切了？', '跟他說，我年輕的時候也少一根。少一根照樣走。']);
+      s.prop('hot', { at: 'cook', r: 34, text: '要熱水', show: p => isMate(p) && !have && (!p.sy.chat || p.sy.chat.done), use: p => s.chat(p, 'cook', ['要切了？', '……拿穩，燙。'], () => { if (have) return; have = true; carry(s, ITEM.BASIN); s.sfx('mate', 'pour', 63.6, 13); }) });
+      s.prop('set', { x: 32.4, y: 38.2, r: 30, text: '放下', pri: 2, show: p => isMate(p) && have && !put, use: p => s.work(p, 0.7, P.KNEEL, () => { put = true; carry(s, 0); s.mark(null, 'tub', MARK.TUB, 32, 37.2); s.sfx(null, 'scrape', 32, 37.2); s.mem.water = true; list(); }) });
+      s.prop('cloth', { x: 36.4, y: 38.6, r: 24, text: '撕布條', show: p => isMate(p) && !cloth && !p.sy.carry, use: p => { s.sfx(null, 'cloth', 36.4, 38.6); s.work(p, 2.4, 0, () => { cloth = true; list(); }); } });
+      yield out(s, () => put && cloth);
+    },
+    // 軍醫要什麼，從托盤上拿給他；拿錯了他會說不是；太久沒動作他就自己拿
+    *hand(s, q) {
+      const p = m(s); if (!p) return; const order = [1, 2, 3].sort(() => Math.random() - 0.5); let ok = false, bad = false;
+      s.offer(p, '拿給他', order.map(i => [q[i]]), i => { if (order[i] === 1) ok = true; else if (!bad) { bad = true; s.run((function* () { yield* s.say({ who: 'medic', text: '不是這個。' }, { time: 1.5 }); bad = false; })()); } });
+      yield out(s, () => ok, 14); s.offer(m(s), '', null); if (ok) s.sfx(null, 'clink'); yield () => !bad; yield 0.2;
+    },
+
+    // ---------------------------------------------------------------- 八天前，深夜：送他回去
+    *home(s) {
+      at(s, 'recruit', [30, 31, 180, 0]); at(s, 'sentry', [31, 31, 180, 0]); s.show('sentry', 'mate'); at(s, 'veteran', [22.4, 38.2, 0, P.SIT]); for (const [k, x, y, a] of [['g3', 24.6, 34, -90], ['g7', 29.25, 34, -90], ['g5', 24.55, 41.05, 90]]) at(s, k, [x, y, a, P.LIE]);
+      s.black('mate', 0, 1.4); yield 1.6; if (gone(s)) return;
+      let down = false, quilt = false, cup = 0, bed = false; const late = () => !!s.mem.late;
+      s.follow('sentry', 'recruit', 19, 40); s.task('mate', [['扶哨兵回宿舍', 0, '他走得慢']]); goal(s, () => [20.4, 39.4]); s.free('mate', 0); { const p = m(s); if (p) p.sy.carry = 'x'; }      // 扶著人，走得慢
+      s.run((function* () { yield 3; s.bubble('sentry', '慢一點，慢一點。', 2, 'mate'); yield 7; s.bubble('sentry', '好像還在一樣。癢癢的。', 2.6, 'mate'); })());
+      yield out(s, () => { const a = s.body('sentry'); return a && dist(a, 20.05, 39.6) < 64 && dist(m(s), 20.05, 39.6) < 64; }, 60); if (gone(s)) return;
+      const a = s.actors.get('sentry'); a.ai = null; carry(s, 0); yield* s.walk('sentry', 20.05, 39.9, 40); s.put('sentry', 20.05, 41.05, 90); s.pose('sentry', P.LIE); down = true;
+      const list = () => s.task('mate', [['幫他蓋好', quilt], ['倒水給他', cup > 1], ['睡覺']]); list();
+      goal(s, () => (!quilt ? [20.05, 40] : (cup === 0 ? [24, 38.6] : (cup === 1 ? [20.05, 40] : [BED[0], 39.9]))));
+      s.prop('quilt', { x: 20.05, y: 40, r: 24, text: '蓋被子', show: p => isMate(p) && down && !quilt, use: p => { s.sfx('mate', 'cloth', 20.05, 40.6); s.work(p, 1.4, P.KNEEL, () => { quilt = true; list(); }); } });
+      s.prop('pour', { x: 24, y: 38.6, r: 26, text: '倒水', show: p => isMate(p) && quilt && !cup, use: p => { s.sfx('mate', 'pour', 24, 38); s.work(p, 1.2, P.POUR, () => { cup = 1; s.item('recruit', ITEM.MUG); }); } });
+      s.prop('give', { x: 20.05, y: 40, r: 24, text: '給他', show: p => isMate(p) && cup === 1, use: p => { cup = 2; s.item('recruit', 0); list(); s.chat(p, 'sentry', ['謝了。', '你明天還要去那邊幫忙？', '……他手很穩，一下都沒抖。']); } });
+      s.prop('bed', { x: BED[0], y: 39.9, r: 22, text: '睡覺', pri: 0, show: p => isMate(p) && cup === 2, use: () => { bed = true; } });
+      yield out(s, () => bed || (late() && !quilt), 120); if (gone(s)) return; for (const k of ['quilt', 'pour', 'give', 'bed']) s.drop(k);
+      s.hush(m(s)); s.item('recruit', 0); s.hold('mate'); s.task('mate'); s.set('mate', { goal: null }); yield* s.walk('recruit', BED[0], 39.9, 70); if (gone(s)) return; yield* s.slide('recruit', BED[0], BED[1], 0.5); s.look('recruit', 90); s.pose('recruit', P.LIE); yield 1.6; s.black('mate', 1, 2); yield 2.2;
+    }
+  };
+};
