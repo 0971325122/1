@@ -240,6 +240,10 @@ function install(Room, T) {
         if (now >= b.until - EPS || (b.free && now >= b.free - EPS)) done = true;
       } else {
         if (len >= b.left) { len = b.left; done = true; }
+        if (b.kind === BOLT.SHOT && this.wards.length) {      // V0.27：普通的魔彈會被敵方的結界擋下（貫穿魔彈、第七發魔彈無視所有障礙物，照樣穿過去）
+          const wb = this.wardBlock(b.o, b.osid, b.x, b.y, b.x + Math.cos(b.ang) * len, b.y + Math.sin(b.ang) * len);
+          if (wb) { len = Math.max(0.01, len * wb.t); done = true; b.wall = true; this.hitWard(wb.w, b.dmg, wb.x, wb.y); }
+        }
         this.boltSweep(b, own, len, now);
         b.left -= len;
       }

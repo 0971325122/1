@@ -75,7 +75,7 @@ function install(Room, T) {
    */
   P.ramHit = function (p, q, o, now) {
     const heavy = this.unmovable(q), R = p.chr.rider;
-    const free = !q.grabbedBy && !q.pin && !q.nl && !q.vow && !this.aloft(q);      // 這些狀態本來就撞不動（damage() 會把擊退、暈眩拿掉），只是不送「撞飛」的事件
+    const free = !q.grabbedBy && !q.pin && !q.nl && !q.vow && !this.steadfast(q) && !this.aloft(q);      // 這些狀態本來就撞不動（damage() 會把擊退、暈眩拿掉），只是不送「撞飛」的事件
     const res = this.damage(q, p, o.damage, {
       kind: 'skill', w: o.w, dir: o.dir, kb: heavy ? 0 : o.kb, stun: heavy ? 0 : o.stun, x: q.x, y: q.y, nocrit: true, fin: !!o.fin,
       pc: R || undefined,                    // 被動「夢魘騎士」：無視護甲和盾牌
@@ -135,6 +135,7 @@ function install(Room, T) {
     if ((p.fear || p.mute || p.nl) && !p.bo && !p.vow) { p.xPressT = -1; this.events.push(['cs', p.id, 0, 1, k.slot, k.uid]); return; }      // 被震懾、混亂、被釘住：騎不上去
     if (stunned || p.swing || p.bn || p.od || p.bh || now < p.lockUntil || now < p.ccd[k.cdUid]) return;      // 冷卻由伺服器計時；揮擊中先留著，揮完就騎
     p.xPressT = -1;
+    if (this.boundMove(p, 'mount')) return;              // V0.27：被絲線束縛
     p.acc.wu.charskill = (p.acc.wu.charskill || 0) + 1;
     this.mountUp(p, now, 0);
   };

@@ -20,6 +20,7 @@ const W = require('../shared/weapons.js');
 const HeistBot = require('./heistbot.js');  // V0.22：偷禮物模式往哪裡走
 const HexBot = require('./hexbot.js');      // V0.16：瞄準 → 畫法陣 → 射擊的武器（魔彈射手）
 
+const STATUS = require('../shared/status.js');
 const { WEAPONS, SKILLS, THROWABLES, Loadout } = W;
 const FISTS = W.weaponConfig.fists;
 const IN = CFG.IN, DT = CFG.DT, PR = CFG.PLAYER_R;
@@ -99,7 +100,10 @@ const ARCHETYPES = [
   { c: 'skinwalker', t: 'flash', e: { h: 'helmet', b: 'light_vest', x: 'mobility' }, boss: false },
   // V0.21：聖誕魔人
   { c: 'yulefiend', t: 'flash', e: { h: 'helmet', b: 'heavy_vest', x: 'mobility' }, boss: false },
-  { c: 'yulefiend', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' }, boss: false }
+  { c: 'yulefiend', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' }, boss: false },
+  // V0.27：巫女
+  { c: 'miko', t: 'flash', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' }, boss: false },
+  { c: 'miko', t: 'frag', e: { h: 'helmet', b: 'light_vest', x: 'mobility' }, boss: false }
 ];
 const NAMES = ['鐵鴉', '灰狼', '赤狐', '黑熊', '夜梟', '石蜥', '鋼蠍', '野豬', '雪豹', '毒蛇', '獵鷹', '狂牛', '銀蛛', '鐵鯊', '刺蝟'];
 const NAME_PREFIX = '電腦·';
@@ -419,7 +423,7 @@ class Bot {
 
     // 1) 躲手榴彈（優先）
     // V0.10：Boss 亮出來的預警也躲（照難度的 dodge 決定這一次躲不躲）
-    const flee = this.grenadeThreat(now) || (room.boss && !p.zb ? this.dodgeWarn(now) : null) || this.dodgeHex(now);
+    const flee = this.grenadeThreat(now) || (room.boss && !p.zb ? this.dodgeWarn(now) : null) || this.dodgeHex(now) || this.dodgeMiko(now);
 
     // 2) 武器選擇
     this.chooseWeapon(tgt, now);
@@ -491,6 +495,7 @@ class Bot {
     let mb = 0;
     if (now < this.unstickUntil) mb = this.steerDir(this.unstickDir);
     else if (move) mb = move.dir !== undefined ? this.steerDir(move.dir) : this.follow(move.x, move.y, now);
+    if (mb && room.wards.length && this.wardAhead(mb)) mb = 0;      // V0.27：前面是敵方的結界，停在邊界前面，不去撞
     bits |= mb;
     if (mb && sprint && !p.ex && p.st > 20) bits |= IN.SPRINT;
     this.checkStuck(mb, now);
@@ -552,6 +557,13 @@ class Bot {
       const hk = p.hw.k, hr = hk.kind === 'hurl' ? hk.range * p.hg.hurlRangeMult : (hk.radius || hk.range || 120) * 0.6;
       return { bits, move: dist > hr ? { x: q.x, y: q.y } : null, sprint: false };
     }
+    // V0.27（巫女）：三千大世界、揮出烈焰時站著；神樂、詠唱時離對手遠一點（詠唱要罩得到他）
+    if (p.rt) return { bits, move: p.rt.kind === 'harae' && dist > p.rt.k.radius * 0.7 ? { x: q.x, y: q.y } : null, sprint: false };
+    if (p.dn) return { bits, move: { dir: this.awayDir(toQ) }, sprint: false };
+    if (p.chr.offering && skills && ready) {
+      const act = this.mikoTurn(q, dist, now);
+      if (act) return { bits: bits | act, move: { dir: this.awayDir(toQ) }, sprint: false };
+    }
     if (p.bn) return { bits, move: { x: q.x, y: q.y }, sprint: dist > 40 };                           // 永恆血夜施放中：不能攻擊，貼著目標走
     // V0.9.4（血宴君王）：撲擊中交給伺服器；噴血流時站著、準心跟著目標（伺服器慢慢轉）；升空時飄到目標附近
     if (p.pn) return { bits, move: null, sprint: false };
@@ -596,7 +608,7 @@ class Bot {
     // V0.17：剝來的皮——對手還遠就穿上，走到爪子打得到再出手
     if (skills && this.wantSkin(q, dist)) return { bits: bits | IN.SWAP, move: null, sprint: false };
     // V0.12：第二套要被動 craving 升到解鎖的那一階才換得過去（魅魔的第二階段）；還鎖著就不按
-    if (skills && p.chr.sets && now >= this.swapAt && (p.gi || W.CHARACTERS.setOpen(p.chr, p.cvS))) {
+    if (skills && p.chr.sets && !p.chr.offering && now >= this.swapAt && (p.gi || W.CHARACTERS.setOpen(p.chr, p.cvS))) {
       const first = this.swapAt === 0;
       this.swapAt = now + 4 + this.rnd() * 5;
       if (!first && !(this.prevBits & IN.SWAP)) bits |= IN.SWAP;
@@ -711,7 +723,7 @@ class Bot {
       }
     } else {
       // 近戰：衝上去打（「無止境的飢餓」會讓攻擊距離變長，V0.7.2）
-      const reach = w.range * p.hg.rangeMult + PR;
+      const reach = w.range * p.hg.rangeMult + PR + (p.muga ? p.muga.k.rangeAdd : 0);
       const gunFoe = WEAPONS[q.w] && WEAPONS[q.w].type === 'gun';
       if (dist > reach * 0.75) { move = { x: q.x, y: q.y }; sprint = dist > 50 && !w.shield; }
       else move = this.strafe(toQ, now, 0.5);
@@ -817,6 +829,14 @@ class Bot {
       case 'seeker': return room.pactOpen(p) && aimErr < 0.5 && !q.air ? { move: null } : null;
       case 'downpour': return room.pactOpen(p) && aimErr < 0.5 && (dist < 90 || Math.hypot(this.tvx, this.tvy) < 45) ? { move: { dir: this.awayDir(Math.atan2(q.y - p.y, q.x - p.x)) } } : null;
       case 'seventh': return room.pactOpen(p) && aimErr < 0.05 ? { move: null } : null;
+      // V0.27（巫女）：什麼時候換組在 mikoTurn。神樂——供奉滿了而且受了傷（身上有負面狀態的在 mikoTurn）；尊神之名——罩在對手身上；
+      // 清淨事祓——對手身上有增益、附近有召喚物、或他快死了；森羅炎象——扇形裡看得到；無我——貼身；三千大世界——罩得到兩個人，或一個貼得夠近的
+      case 'kagura': return p.ofr >= p.chr.offering.max && p.hp < p.maxHp * 0.6 ? { move: { dir: this.awayDir(Math.atan2(q.y - p.y, q.x - p.x)) } } : null;
+      case 'kekkai': return dist <= k.range * 0.95 && aimErr < 0.4 && !q.air && !room.unmovable(q) ? { move: null } : null;
+      case 'harae': return dist <= k.radius * 0.75 && (this.mikoWorth(q, k.radius) >= 1 || q.hp <= k.damage) ? { move: null } : null;
+      case 'homura': return dist <= k.range * 0.85 && aimErr < 0.5 && room.map.lineOfSight(p.x, p.y, q.x, q.y) ? { move: null } : null;
+      case 'muga': return dist <= 70 && room.map.lineOfSight(p.x, p.y, q.x, q.y) ? { move: { x: q.x, y: q.y } } : null;
+      case 'sanzen': return this.mikoCrowd(k.radius * 0.75) >= (dist < k.radius * 0.5 ? 1 : 2) ? { move: null } : null;
       case 'wrath': {
         const rm = room.lureRange(p), mine = !!q.bow && q.bow.by === p.id && q.bow.bysid === p.sid;
         return dist >= 20 && dist <= (mine ? k.markRange : k.range) * rm + k.radius * rm * 0.5 && aimErr < 0.5 && !q.air ? { move: null } : null;
@@ -1045,6 +1065,61 @@ class Bot {
     const p = this.p, map = this.room.map;
     for (const off of [0, 0.5, -0.5, Math.PI, 1.1, -1.1]) if (!map.circleBlocked(p.x + Math.cos(o.ang + off) * 9, p.y + Math.sin(o.ang + off) * 9, PR)) return normAngle(o.ang + off) || 1e-6;
     return o.ang || 1e-6;
+  }
+
+  // ---------------------------------------------------------------- V0.27（巫女）
+  // 清淨事祓划不划算：對手身上有幾種暫時的增益、會減半的層數，加上附近有幾個召喚物
+  mikoWorth(q, r) {
+    const p = this.p, room = this.room, now = room.time;
+    let n = 0;
+    for (const d of STATUS.BUFF) { const v = q[d.key]; if (v && !(typeof v === 'object' && Number.isFinite(v.until) && v.until <= now)) n++; }
+    for (const d of STATUS.STACK) { const v = q[d.key], c = v && typeof v === 'object' ? v.n : v; if (c >= 6 || (d.key === 'gdb' && c >= 2)) n++; }
+    for (const o of room.players.values()) if (o !== q && o.alive && STATUS.summonOf(o.chr) && !room.ally(p, o) && Math.hypot(o.x - p.x, o.y - p.y) <= r) n++;
+    if (q.sh && q.sh.up) n++;
+    return n;
+  }
+  mikoCrowd(r) {
+    const p = this.p, room = this.room;
+    let n = 0;
+    for (const o of room.players.values()) if (o !== p && o.alive && !o.air && !room.ally(p, o) && Math.hypot(o.x - p.x, o.y - p.y) <= r) n++;
+    return n;
+  }
+  // 該不該跳神樂、該不該換組；回傳要按的鍵（0 = 不用）
+  mikoTurn(q, dist, now) {
+    const p = this.p, room = this.room;
+    if (p.muga || p.swing || now < p.lockUntil || now < p.stunUntil) return 0;
+    const list = p.chr.sets.list, kag = list[0].skills.find((k) => k && k.kind === 'kagura');
+    const bad = (p.charm && p.charm.flee) || p.fear || p.mute || p.nl || (p.bind && !(p.bind.slow > 0)) || p.bleeds || (p.wt && p.wt.n >= 2) || p.bsl || p.tangle > now || p.pan || (p.dim && p.dim.slow > 0.2) || p.hxf;
+    if (kag && bad && now >= p.ccd[kag.cdUid] && this.skillOk) {
+      if (p.gi === 0) { if (!(this.prevBits & SLOT_BITS[0])) { this.skillOk = false; this.stats.skills++; return SLOT_BITS[0]; } return 0; }
+      if (!(this.prevBits & IN.SWAP) && now >= p.setAt) { this.swapAt = now + 3; return IN.SWAP; }
+      return 0;
+    }
+    if (now < this.swapAt || now < p.setAt || (this.prevBits & IN.SWAP)) return 0;
+    const first = this.swapAt === 0;
+    this.swapAt = now + 1.2 + this.rnd() * 1.2;
+    if (first) return 0;
+    const worth = this.mikoWorth(q, 130), har = list[0].skills[2];
+    // 增益多、召喚物多（而且清淨事祓放得出來）→ 和魂；貼身或人多 → 荒魂；都不是就看哪一邊離得近
+    const want = worth >= 2 && now >= p.ccd[har.cdUid] ? 0 : (dist < 95 || this.mikoCrowd(130) >= 2 ? 1 : (dist > 150 ? 0 : p.gi));
+    return want !== p.gi ? IN.SWAP : 0;
+  }
+  // 站在還沒收網的三千大世界裡、或別人的火焰裡：照難度的 dodge 決定躲不躲
+  dodgeMiko(now) {
+    const o = this.room.worlds.length || this.room.flames.length ? this.room.mikoDanger(this.p, now) : null;
+    if (!o || (this.p.bind && !(this.p.bind.slow > 0))) return null;
+    if (now >= (this.mkRoll || 0)) { this.mkRoll = now + 0.9; this.mkOk = this.rnd() < this.L.dodge; }
+    if (!this.mkOk) return null;
+    const p = this.p, map = this.room.map;
+    for (const off of [0, 0.5, -0.5, 1.1, -1.1]) if (!map.circleBlocked(p.x + Math.cos(o.ang + off) * 9, p.y + Math.sin(o.ang + off) * 9, PR)) return normAngle(o.ang + off) || 1e-6;
+    return o.ang || 1e-6;
+  }
+  // 照這個方向再走幾步會不會撞上敵方的結界（撞得碎的不用管）
+  wardAhead(mb) {
+    const p = this.p, room = this.room;
+    if (room.unmovable(p)) return false;
+    const dx = ((mb & IN.RIGHT) ? 1 : 0) - ((mb & IN.LEFT) ? 1 : 0), dy = ((mb & IN.DOWN) ? 1 : 0) - ((mb & IN.UP) ? 1 : 0), L = Math.hypot(dx, dy);
+    return L > 0 && !!room.wardBlock(p.id, p.sid, p.x, p.y, p.x + dx / L * 9, p.y + dy / L * 9);
   }
 
   // ---------------------------------------------------------------- 移動

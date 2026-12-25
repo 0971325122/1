@@ -493,6 +493,22 @@ button.ghost:hover:not(:disabled) { background: #2b2e3a; color: var(--text); }
 #hud-lure .row.fl .more { color: #f2d3c8; }
 #hud-aim { margin-top: calc(var(--u) * 0.3); font-size: calc(var(--u) * 0.68); font-weight: normal; color: #b9c6e6; white-space: nowrap; }
 
+/* ---- V0.27（巫女）：供奉、和魂／荒魂、神明回應；被絲線束縛、荒魂的火 ---- */
+#hud-offer { margin-bottom: calc(var(--u) * 0.55); padding-bottom: calc(var(--u) * 0.5); border-bottom: 2px dashed var(--line); }
+#hud-offer .row { flex-wrap: nowrap; white-space: nowrap; align-items: center; }
+#hud-offer-icon { width: calc(var(--u) * 1.2); height: calc(var(--u) * 1.2); image-rendering: pixelated; flex: none; margin-right: 0.4em; }
+#hud-offer .lbl { flex: none; color: #f3d68a; }
+#hud-offer-set { margin-left: auto; padding: 0 0.5em; color: #c8202f; background: #f6efe2; }
+#hud-offer.ara #hud-offer-set { color: #ff8a3c; background: #3a0810; outline: 1px solid #ff3a2e; }
+#hud-offer-pips { display: block; height: calc(var(--u) * 1.15); margin-top: calc(var(--u) * 0.25); image-rendering: pixelated; }
+#hud-offer-note { margin-top: calc(var(--u) * 0.2); font-size: calc(var(--u) * 0.78); line-height: 1.35; color: var(--dim); white-space: nowrap; }
+#hud-offer.full #hud-offer-note { color: #fff6cf; font-weight: 700; }
+#hud-lure .row.bd { margin: 0 calc(var(--u) * -0.3) 0.15em; padding: 0.05em calc(var(--u) * 0.3); background: rgba(200, 32, 47, 0.4); outline: 1px solid #ff4a4a; }
+#hud-lure .row.bd .lbl, #hud-lure .row.bd b { color: #fff; }
+#hud-lure .row.hf .lbl, #hud-lure .row.hf b { color: #ff8a3c; }
+#hud-skills.mute .skill.free:not(#hud-throw):not(#hud-set) .skill-icon { border-color: #f3d68a; box-shadow: none; }
+#hud-skills.mute .skill.free:not(#hud-throw):not(#hud-set) .skill-icon canvas { opacity: 1; filter: none; }
+
 /* ---- V0.21（聖誕魔人）：禮物、驚惶和禮物的效果、鑽煙囪的選單 ---- */
 #hud-gifts { margin-bottom: calc(var(--u) * 0.55); padding-bottom: calc(var(--u) * 0.5); border-bottom: 2px dashed var(--line); }
 #hud-gifts .row { flex-wrap: nowrap; white-space: nowrap; align-items: center; }

@@ -44,6 +44,7 @@
   // （是哪一格的技能看伺服器送的 cfs；還沒送到的那一瞬間照動作找角色身上那一種技能）
   function holdMove(act) {
     if (act === ACT.UNWRAP) return Net.char && Net.char.gifts ? Net.char.gifts.openMoveMult : 1;      // V0.21（聖誕魔人）：正在拆禮物
+    if (act === ACT.KAGURA || act === ACT.HARAE) return 1;      // V0.27（巫女）：倍率已經算在 cm 裡
     if (act === ACT.DON) return Net.char && Net.char.guise ? Net.char.guise.donMoveMult : 1;      // V0.17（皮行者）：正在穿皮
     var C = PA.CHARACTERS, ch = Net.char, mm = Net.me, k = !ch || !mm ? null : (mm.cfu >= 0 ? C.skillByUid(ch, mm.cfu) : (mm.cfs >= 0 ? C.skillAt(ch, mm.cfs) : null));
     if (!ch) return 1;
@@ -158,7 +159,7 @@
     Net.gf = null;
     Net.sx = {}; Net.pits = [];                           // V0.12：魅魔這一類的狀態位元、場上的深淵
     Net.wr = {};                                          // V0.17（皮行者）：自己和隊友現在穿著誰的皮
-    Net.yc = []; Net.yb = []; Net.yx = []; Net.yn = []; Net.ytl = {};      // V0.21：煙囪、地上的盒子、咬著人的盒子、聖誕驚魂夜；ytl = 自己和隊友放過的陷阱
+    Net.kw = []; Net.kf = []; Net.kz = []; Net.yc = []; Net.yb = []; Net.yx = []; Net.yn = []; Net.ytl = {};      // V0.21：煙囪、地上的盒子、咬著人的盒子、聖誕驚魂夜；ytl = 自己和隊友放過的陷阱
     Net.hc = null; Net.hb = null; Net.hp = null;          // V0.16：射擊法陣、會轉彎的魔彈、傾洩魔彈
     Net.sy = null;                                        // V0.13：劇本給自己的那一份
     Net.hs = null; Net.hg = []; Net.hk = {};              // V0.22：偷禮物模式
@@ -587,7 +588,7 @@
 
     // --- 換地圖（下一回合）：這個快照的位置已經是新地圖上的，先換圖、丟掉舊的快照與預測 ---
     if (s.e) for (i = 0; i < s.e.length; i++) if (s.e[i][0] === 'map') {
-      snaps = []; pending = []; errX = errY = 0; Net.mine = null; Net.items = []; Net.smokes = []; Net.fogs = []; Net.frosts = []; Net.zones = []; Net.links = []; Net.mists = []; Net.stains = []; Net.sx = {}; Net.pits = []; Net.wr = {}; Net.hc = Net.hb = Net.hp = null; Net.yc = []; Net.yb = []; Net.yx = []; Net.yn = []; Net.ytl = {};
+      snaps = []; pending = []; errX = errY = 0; Net.mine = null; Net.items = []; Net.smokes = []; Net.fogs = []; Net.frosts = []; Net.zones = []; Net.links = []; Net.mists = []; Net.stains = []; Net.sx = {}; Net.pits = []; Net.wr = {}; Net.hc = Net.hb = Net.hp = null; Net.kw = []; Net.kf = []; Net.kz = []; Net.yc = []; Net.yb = []; Net.yx = []; Net.yn = []; Net.ytl = {};
       setMap(s.e[i][1], true);
     }
 
@@ -638,6 +639,7 @@
     } else if (Net.pits.length) Net.pits = [];
     // V0.21（聖誕魔人；格式在 server/yulefiend.js 開頭）：有才送，每一次都送
     Net.yc = s.yc || []; Net.yb = s.yb || []; Net.yx = s.yx || []; Net.yn = s.yn || [];
+    Net.kw = s.kw || []; Net.kf = s.kf || []; Net.kz = s.kz || [];      // V0.27（巫女；格式在 server/miko.js 開頭）
     if (s.me && s.me.yt) for (i = 0; i < s.me.yt.length; i++) Net.ytl[s.me.yt[i][0]] = 1;
     onHex(s, t / 1000);                                    // V0.16：法陣、魔彈（有才送，每一次都送）
     if (Array.isArray(s.bd)) { var bdm = {}; for (i = 0; i < s.bd.length; i++) bdm[s.bd[i][0]] = s.bd[i][1]; Net.bd = bdm; emit('damage'); }

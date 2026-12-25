@@ -191,7 +191,7 @@ function hunt(o, v, at, out) {
       const brains = [];
       for (let i = 0; i < 5; i++) { const q = join(r, '電腦' + i, { loadout: Loadout.normalize({ c: ids[(g + i) % ids.length] }, { testChars: true }) }); q.in = null; brains.push(new Bots.Bot(r, q, 'hard', Math.random)); }
       for (const b of brains) b.p.log = (m) => {
-        if (!w.wr) return;
+        if (!w.wr || (b.p.seen && b.p.seen.has(w.id))) return;               // V0.27：巫女的「森羅」看穿了他，收到真的編號是需求要的（別人有沒有外漏照查）
         packs++;
         for (const at of hunt(m, 77777, '', [])) {
           if (/^\.ro\.\d+\.0$/.test(at)) continue;                         // 名單上他本人那一列（名單每個人都在）

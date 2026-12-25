@@ -430,7 +430,7 @@ function runDesktop() {
   // ---- 角色選擇。正式清單是吸血鬼（V0.5）和溫迪戈（V0.6），V0.7 拿掉了沒有能力的預設角色。
   //      這裡在頁面和頁面裡的對戰程式各加同一筆測試角色，確認「加一筆資料」之後大廳、HUD、觸控按鈕都會自己長出來
   const chars0 = P.$('lo-chars') ? P.$('lo-chars').querySelectorAll('.lb-char') : [];
-  check('配置頁有角色選擇：選單是吸血鬼、溫迪戈、巫妖、杜拉罕、魅魔、魔彈射手、皮行者、聖誕魔人（V0.21；退役的基礎體格、沒開開關的測試用角色「利刃」都看不到），預設選吸血鬼', chars0.length === PA.CHARACTERS.visible().length && chars0.length === 8 && chars0[7].getAttribute('data-id') === 'yulefiend' && /聖誕驚魂夜/.test(chars0[7].textContent) && /恐怖至極/.test(chars0[7].textContent) && chars0[4].getAttribute('data-id') === 'succubus' && chars0[5].getAttribute('data-id') === 'marksman' && /契約漏洞/.test(chars0[5].textContent) && chars0[6].getAttribute('data-id') === 'skinwalker' && /四足奔行/.test(chars0[6].textContent) && chars0[2].getAttribute('data-id') === 'lich' && /空間巫術/.test(chars0[2].textContent) && chars0[3].getAttribute('data-id') === 'dullahan' && /奔馳吧/.test(chars0[3].textContent) && /夢魘騎士/.test(chars0[3].textContent) && !lop.includes('利刃') && !lop.includes('基礎體格') && chars0[0].classList.contains('on') && chars0[0].getAttribute('data-id') === 'vampire' && chars0[1].getAttribute('data-id') === 'wendigo' && /永恆血夜/.test(chars0[0].textContent) && /血之歡喜/.test(chars0[0].textContent),
+  check('配置頁有角色選擇：選單是吸血鬼、溫迪戈、巫妖、杜拉罕、魅魔、魔彈射手、皮行者、聖誕魔人、巫女（V0.27；退役的基礎體格、沒開開關的測試用角色「利刃」都看不到），預設選吸血鬼', chars0.length === PA.CHARACTERS.visible().length && chars0.length === 9 && /三千大世界/.test(chars0[8].textContent) && chars0[7].getAttribute('data-id') === 'yulefiend' && /聖誕驚魂夜/.test(chars0[7].textContent) && /恐怖至極/.test(chars0[7].textContent) && chars0[4].getAttribute('data-id') === 'succubus' && chars0[5].getAttribute('data-id') === 'marksman' && /契約漏洞/.test(chars0[5].textContent) && chars0[6].getAttribute('data-id') === 'skinwalker' && /四足奔行/.test(chars0[6].textContent) && chars0[2].getAttribute('data-id') === 'lich' && /空間巫術/.test(chars0[2].textContent) && chars0[3].getAttribute('data-id') === 'dullahan' && /奔馳吧/.test(chars0[3].textContent) && /夢魘騎士/.test(chars0[3].textContent) && !lop.includes('利刃') && !lop.includes('基礎體格') && chars0[0].classList.contains('on') && chars0[0].getAttribute('data-id') === 'vampire' && chars0[1].getAttribute('data-id') === 'wendigo' && /永恆血夜/.test(chars0[0].textContent) && /血之歡喜/.test(chars0[0].textContent),
     chars0.length + ' 個角色；說明「' + P.text('lo-char-detail').slice(0, 60) + '…」');
   const vdet = P.text('lo-char-detail');
   check('吸血鬼的說明：生命 100、專屬武器利爪、Q 永恆血夜、紅翼蝠王', /生命\s*100/.test(vdet) && /利爪/.test(vdet) && /永恆血夜/.test(vdet) && /紅翼蝠王/.test(vdet), vdet.slice(0, 120));
@@ -438,7 +438,7 @@ function runDesktop() {
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="play"]')); P.run(2);
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="loadout"]')); P.run(2);
   const chars1 = P.$('lo-chars').querySelectorAll('.lb-char');
-  check('加一筆角色資料：配置頁多一張角色卡（有外觀預覽）', chars1.length === 9 && chars1[8].getAttribute('data-id') === 't_smoke' && !!chars1[8].querySelector('canvas') && /煙霧測試員/.test(chars1[8].textContent), chars1.length + ' 張');
+  check('加一筆角色資料：配置頁多一張角色卡（有外觀預覽）', chars1.length === 10 && chars1[9].getAttribute('data-id') === 't_smoke' && !!chars1[9].querySelector('canvas') && /煙霧測試員/.test(chars1[9].textContent), chars1.length + ' 張');
   P.click(P.doc.querySelector('#lo-chars [data-id="t_smoke"]')); P.run(2);
   const cdet = P.text('lo-char-detail');
   check('選了新角色：顯示它的數值、武器和兩個技能（Q 角色自己的、E 保留下來的武器技能）', P.doc.querySelector('#lo-chars [data-id="t_smoke"]').classList.contains('on') && /生命\s*130/.test(cdet) && /手槍/.test(cdet) && /拳頭/.test(cdet) && /測試強化/.test(cdet) && /冷卻\s*6 秒/.test(cdet) && /移動速度\s*×1\.3/.test(cdet) && /炎龍貫拳/.test(cdet), cdet);
@@ -450,7 +450,7 @@ function runDesktop() {
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="codex"]'));
   P.run(2);
   const codex = P.$('pane-codex').textContent;
-  check('圖鑑有角色一欄（吸血鬼、溫迪戈、巫妖、杜拉罕、魅魔、魔彈射手、皮行者、聖誕魔人、測試角色）', /角色（9）/.test(codex) && /貫穿魔彈/.test(codex) && /剝皮/.test(codex) && /恐怖至極/.test(codex) && /魅魔/.test(codex) && /杜拉罕/.test(codex) && /狂野狩獵/.test(codex) && /斬首/.test(codex) && /無頭騎士/.test(codex) && /吸血鬼/.test(codex) && /血之歡喜/.test(codex) && /巫妖/.test(codex) && /古老巫術/.test(codex) && /陰影/.test(codex) && /燎原烈火/.test(codex) && /融合之線/.test(codex) && /空間巫術/.test(codex) && !!P.$('codex-chars') && !/基礎體格/.test(codex));
+  check('圖鑑有角色一欄（吸血鬼、溫迪戈、巫妖、杜拉罕、魅魔、魔彈射手、皮行者、聖誕魔人、巫女、測試角色）', /角色（10）/.test(codex) && /貫穿魔彈/.test(codex) && /剝皮/.test(codex) && /恐怖至極/.test(codex) && /侍神者/.test(codex) && /魅魔/.test(codex) && /杜拉罕/.test(codex) && /狂野狩獵/.test(codex) && /斬首/.test(codex) && /無頭騎士/.test(codex) && /吸血鬼/.test(codex) && /血之歡喜/.test(codex) && /巫妖/.test(codex) && /古老巫術/.test(codex) && /陰影/.test(codex) && /燎原烈火/.test(codex) && /融合之線/.test(codex) && /空間巫術/.test(codex) && !!P.$('codex-chars') && !/基礎體格/.test(codex));
   check('圖鑑的溫迪戈：專屬武器「戟與盾」（V0.8.1 舉盾只擋子彈和近戰普攻）、兩個被動、毀滅之戟的說明都列出來', /溫迪戈/.test(codex) && /戟與盾/.test(codex) && /不屈/.test(codex) && /食人巫術/.test(codex) && /毀滅之戟/.test(codex) && /免疫子彈和近戰普攻/.test(codex) && /技能、爆炸、抓取擋不住/.test(codex));     // V0.8.1：盾只擋子彈和近戰普攻
   check('圖鑑保留武器資料和 7 個武器技能，沒有碎顱猛擊', /武器資料/.test(codex) && /武器技能（7）/.test(codex) && /全員——處刑！/.test(codex) && /炎龍貫拳/.test(codex) && !/碎顱/.test(codex) && !!P.$('codex-skills'));
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="play"]'));
@@ -1769,6 +1769,79 @@ function runHeist(touch) {
   return P;
 }
 
+// ================================================================== 巫女（V0.27）
+function runMiko() {
+  console.log('\n── 巫女（V0.27）：御幣與紙垂、供奉、兩組六招、神明回應、結界、倒下、觸控、每一幀畫多少東西 ──');
+  const before = errors.length, err = () => (errors[before] || '').split('\n')[0];
+  const P = makePage({ seed: SEED + 27 }), PA = P.PA, Net = PA.Net, K = PA.Kagura, CH = PA.CHARACTERS;
+  P.run(5); P.$('join-form').dispatchEvent(makeEvent('submit', {})); P.run(40);
+  check('巫女：加入單機對戰', Net.joined && !!P.me() && !!K && errors.length === before, err());
+  if (!Net.joined || !K) return P;
+  calm(P, true);
+  const bots = P.bots(), a = bots[0], me = P.me(), snd = [], cv = P.$('game'), st = () => cv.__stats.calls + cv.__stats.draws; let cur = 0, sum = 0, peak = 0, n = 0, duck = 1;
+  const pl = PA.Audio.play; PA.Audio.play = function (k) { snd.push(k); return pl.apply(PA.Audio, arguments); }; PA.Audio.duck = (k) => { duck = Math.min(duck, k); duckNow = k; }; let duckNow = 1;
+  P.dbg({ cmd: 'char', id: 'miko' }); P.dbg({ cmd: 'kit', w: null }); P.dbg({ cmd: 'reset' }); const spot = openSpot(P); P.secs(0.5);
+  for (const k of ['drawGround', 'drawTop', 'drawScreen', 'under', 'over', 'corpse', 'bullet']) { const f0 = K[k]; K[k] = function () { const c0 = st(), r = f0.apply(this, arguments); cur += st() - c0; return r; }; }
+  const run = (k, each) => P.run(k, (i) => { for (const q of bots) { q.bits = 0; q.queue = []; q.invulnUntil = 0; if (q.alive) q.hp = q.maxHp; } if (each) each(i); sum += cur; peak = Math.max(peak, cur); cur = 0; n++; });
+  const at = (x, y) => { const d = PA.Game.debug(), k = d.scale / d.view.z; P.mouseMove((x - d.cam.x) * k, (y - d.cam.y) * k); }, aim = () => at(spot.x + 60, spot.y), tap = (k) => { P.key('keydown', k); run(4, aim); P.key('keyup', k); };
+  const cnt = (t, f) => P.evlog.filter((e) => e[0] === t && (!f || f(e))).length, far = () => bots.forEach((q, i) => P.dbg({ cmd: 'tp', x: 40 + i * 14, y: 40 }, q)), home = () => P.dbg({ cmd: 'tp', x: spot.x, y: spot.y, aim: 0 });
+  const played = (...k) => k.every((s) => snd.includes(s)), ok = (more) => errors.length === before && more, vis = (id) => !P.$(id).classList.contains('hidden'), near = (r) => P.dbg({ cmd: 'tp', x: spot.x + r, y: spot.y }, a), offer = (k) => P.dbg({ cmd: 'miko', ofr: k });
+  far(); home(); P.dbg({ cmd: 'char', id: 'vampire' }, a); P.dbg({ cmd: 'reset' }, a); a.maxHp = a.hp = 900; run(20, aim);
+  check('HUD：供奉的面板寫著和魂、0／10；生命 100', ok(vis('hud-offer') && P.text('hud-offer-set') === '和魂' && P.text('hud-offer-note') === '0／10' && me.maxHp === 100), err() || [P.text('hud-offer-set'), P.text('hud-offer-note'), me.maxHp].join());
+  // ---- 御幣：三下，第三下散出紙垂；供奉一層一層加
+  near(34); P.mouseDown(0); run(112, () => { aim(); if (Math.hypot(a.x - spot.x, a.y - spot.y) > 40) near(34); }); P.mouseUp(0); run(10, aim);
+  const got = me.ofr;
+  check('御幣：打到人得供奉、第三下散出五張紙垂，用自己的聲音', ok(got >= 3 && cnt('shot', (e) => e[1] === Net.myId && e[5] && e[5].length === 10) >= 1 && played('goheihit', 'shidefan') && !snd.includes('punch') && P.text('hud-offer-note') === got + '／10'), err() || JSON.stringify([got, cnt('shot'), P.text('hud-offer-note')]));
+  offer(10); run(8, aim);
+  check('滿層：面板寫「神明回應」，身後有鳥居', ok(/神明回應/.test(P.text('hud-offer-note')) && !!((Net.sx && Net.sx[Net.myId]) & CH.lure.TORII)), err() || P.text('hud-offer-note'));
+  // ---- 和魂：神樂、結界、淨化
+  far(); tap('KeyQ'); run(40, aim); const dn = !!me.dn, zero = me.ofr; run(170, aim);
+  check('Q 神樂：跳三秒、滿層時有神明回應、鈴聲一直響', ok(dn && zero === 0 && !me.dn && played('kagurain', 'suzu', 'answer')), err() || JSON.stringify([dn, zero, !!me.dn]));
+  P.dbg({ cmd: 'cd0' }); near(70); run(4, aim); tap('KeyE'); run(60, aim); const up = Net.kw.length && Net.kw[0][4] === 1; P.dbg({ cmd: 'tp', x: spot.x + 60 + 93, y: spot.y }, a); a.vx = 300; run(30, aim); run(230, aim);
+  check('E 尊神之名：八張符落成結界，時間到就收起來', ok(up && !Net.kw.length && played('ofuda', 'wardup', 'warddown')), err() || JSON.stringify([up, Net.kw.length]));
+  P.dbg({ cmd: 'cd0' }); near(60); run(4, aim); const hc = cnt('hit', (e) => e[1] === a.id && e[2] === Net.myId); tap('KeyC'); run(100, aim);
+  check('C 清淨事祓：詠唱一秒、一圈光、打到人', ok(cnt('mhr') === 1 && cnt('hit', (e) => e[1] === a.id && e[2] === Net.myId) - hc === 1 && played('norito', 'harai')), err() || JSON.stringify([cnt('mhr'), cnt('hit')]));
+  P.dbg({ cmd: 'cd0' }); tap('KeyC'); run(20, aim); P.mouseDown(2); run(6, aim); P.mouseUp(2); run(70, aim);
+  check('詠唱中按右鍵取消：不會放出來', ok(cnt('mhr') === 1 && !me.rt), err() || String(cnt('mhr')));
+  // ---- 換到荒魂：炎象、無我、三千大世界
+  tap('KeyX'); run(40, aim);
+  check('X：換到荒魂，面板和技能列跟著換，鈴聲變調', ok(P.text('hud-offer-set') === '荒魂' && P.$('hud-offer').classList.contains('ara') && played('tamagaeshi') && Net.skillsNow()[0].name === '森羅炎象'), err() || P.text('hud-offer-set'));
+  P.dbg({ cmd: 'cd0' }); near(60); run(4, aim); tap('KeyQ'); run(50, aim); const fire = Net.kf.length; run(230, aim);
+  check('Q 森羅炎象：一刀烈焰，地上的火留四秒才熄', ok(cnt('mhm') === 1 && fire === 1 && !Net.kf.length && played('homurain', 'homura', 'flamehit')), err() || JSON.stringify([cnt('mhm'), fire, Net.kf.length]));
+  P.dbg({ cmd: 'cd0' }); near(40); run(4, aim); tap('KeyE'); P.mouseDown(0); run(200, () => { aim(); near(44); }); const bar = P.$('hud-skill-1').classList.contains('held'); P.mouseUp(0); run(160, aim);
+  check('E 天殺殺無我：一連串白痕，技能格寫著剩下的時間，結束有聲音', ok(cnt('mms') >= 14 && bar && !me.muga && played('mugain', 'mugacut', 'mugahit', 'mugaend')), err() || JSON.stringify([cnt('mms'), bar, !!me.muga]));
+  P.dbg({ cmd: 'cd0' }); offer(10); near(70); run(6, aim); const h0 = cnt('hit', (e) => e[1] === a.id && e[2] === Net.myId); tap('KeyC'); let red = 0; run(430, () => { aim(); red = Math.max(red, K.red); });
+  const steps = [1, 2, 3, 4, 5, 6].filter((k) => cnt('msz', (e) => e[2] === k) === 1).length;
+  check('C 三千大世界：六步都演到、畫面染紅又褪掉、聲音變小又恢復、三刀都打到', ok(steps === 6 && red > 0.7 && K.red < 0.1 && duck < 0.5 && duckNow === 1 && cnt('hit', (e) => e[1] === a.id && e[2] === Net.myId) - h0 >= 3 && played('shrine', 'threads', 'gravity', 'iai', 'rend')), err() || JSON.stringify([steps, red, K.red, duck, duckNow, cnt('hit') - h0]));
+  // ---- 別人放在自己身上：絲線、荒魂的火；隔著牆的光點只有自己是巫女才有
+  P.dbg({ cmd: 'miko', bind: 2, scorch: 1, by: a.id }); run(20, aim);
+  check('被絲線束縛、身上有火：畫面左邊寫出來', ok(vis('hud-lure-bd') && vis('hud-lure-hf')), err() || ''); run(200, aim);
+  // ---- 倒下
+  P.dbg({ cmd: 'reset' }); me.invulnUntil = 0; P.room().damage(me, null, 9999, { kind: 'bullet', w: 0, dir: 0, kb: 0, stun: 0, x: me.x, y: me.y }); run(500);
+  const C0 = K.debug.calls, miss = ['pose', 'under', 'over', 'drawGround', 'drawTop', 'drawScreen', 'update', 'ambient', 'swing', 'fan', 'bullet', 'onHit', 'onSkill', 'onEvent', 'onSwap', 'corpse'].filter((k) => !(C0[k] > 0));
+  check('巫女的畫面函式都有被叫到', miss.length === 0, miss.join('、'));
+  const avg = Math.round(sum / n); check('自己的特效一幀的繪圖呼叫：平均不到 300 次、最多不到 1200 次', avg < 300 && peak < 1200, '平均 ' + avg + '、最多 ' + peak);
+  const e9 = errors.length; let threw = false; try { K.onEvent(null); K.onEvent(null); } catch (e) { threw = true; }
+  check('特效函式自己出錯：不會把例外丟給畫面迴圈，主控台只記一次', !threw && errors.length === e9 + 1, (errors.length - e9) + ' 筆'); errors.length = e9;
+  calm(P, false);
+
+  // ---- 觸控：X 換組；E 拖曳放開才放、沒拖曳也放得出去；C 詠唱中出現「取消」
+  const Q = makePage({ touch: true, seed: SEED + 28 }), N2 = Q.PA.Net; Q.run(5); Q.$('join-form').dispatchEvent(makeEvent('submit', {})); Q.run(40); calm(Q, true);
+  Q.dbg({ cmd: 'char', id: 'miko' }); Q.dbg({ cmd: 'kit', w: null }); Q.dbg({ cmd: 'reset' }); openSpot(Q); Q.secs(0.5); const m2 = Q.me(), hold = () => { for (const q of Q.bots()) { q.bits = 0; q.queue = []; } }, C2 = (t, f) => Q.evlog.filter((e) => e[0] === t && (!f || f(e))).length;
+  for (const q of Q.bots()) Q.dbg({ cmd: 'tp', x: 40, y: 40 }, q);
+  let id = 60; const press = (k, dx, dy) => { const b = Q.$(k); b.__rect = [900, 400, 60, 60]; id++; Q.pointer(b, 'pointerdown', id, 930, 430); Q.run(3, hold); if (dx || dy) { Q.pointer(b, 'pointermove', id, 930 + dx, 430 + dy); Q.run(4, hold); } const w0 = N2.kw.length + m2.room.wards.length; Q.pointer(b, 'pointerup', id, 930 + (dx || 0), 430 + (dy || 0)); Q.run(4, hold); return w0; };
+  m2.room = m2.room && m2.room.wards ? m2.room : Q.room();
+  const wait = press('touch-k1', -70, 0); Q.run(50, hold); const w = Q.room().wards[0];
+  check('觸控：E 拖曳決定落點、放開才放', wait === 0 && !!w && w.x < m2.x - 60 && Math.abs(w.y - m2.y) < 25 && errors.length === before, err() || JSON.stringify([wait, w && [w.x - m2.x, w.y - m2.y]]));
+  press('touch-k2'); Q.run(10, hold); const ca = !Q.$('touch-alt').classList.contains('hidden'); press('touch-alt'); Q.run(80, hold);
+  check('觸控：C 詠唱中出現「取消」，點了就不放', ca && C2('mhr') === 0 && errors.length === before, err() || JSON.stringify([ca, C2('mhr')]));
+  Q.dbg({ cmd: 'cd0' }); press('touch-set'); Q.run(40, hold); press('touch-k0', 60, 0); Q.run(40, hold); press('touch-k2'); Q.run(60, hold);
+  check('觸控：X 換到荒魂；Q 朝拖曳的方向、C 點一下就放', C2('mhm', (e) => Math.abs(e[4]) < 0.3) === 1 && C2('msz', (e) => e[2] === 1) === 1 && errors.length === before, err() || JSON.stringify([C2('mhm'), C2('msz')]));
+  calm(Q, false);
+  check('巫女這一段全程沒有出錯', errors.length === before, err());
+  return P;
+}
+
 // SMOKE_ONLY=succubus 這樣可以只跑其中一段（開發時用；不給 = 全部）
 const ONLY = process.env.SMOKE_ONLY || '', want = (k) => !ONLY || ONLY.split(',').indexOf(k) >= 0;
 if (want('desktop')) try { runDesktop(); } catch (e) { fail('測試流程中斷（電腦）：' + (e.stack || e.message)); }
@@ -1781,6 +1854,7 @@ if (want('marksman')) try { runMarksman(); } catch (e) { fail('測試流程中�
 if (want('skin')) try { runSkinwalker(); } catch (e) { fail('測試流程中斷（皮行者）：' + (e.stack || e.message)); }
 if (want('serpent')) try { runSerpent(); } catch (e) { fail('測試流程中斷（環繞世界之蛇）：' + (e.stack || e.message)); }
 if (want('yule')) try { runYulefiend(); } catch (e) { fail('測試流程中斷（聖誕魔人）：' + (e.stack || e.message)); }
+if (want('miko')) try { runMiko(); } catch (e) { fail('測試流程中斷（巫女）：' + (e.stack || e.message)); }
 if (want('heist')) for (const t of [false, true]) try { runHeist(t); } catch (e) { fail('測試流程中斷（偷禮物）：' + (e.stack || e.message)); }
 if (want('king')) try { runKing(); } catch (e) { fail('測試流程中斷（食腐者之王）：' + (e.stack || e.message)); }
 if (want('boss')) for (const id of ['boss_sovereign', 'boss_brandmgr']) try { runBoss(id); } catch (e) { fail('測試流程中斷（Boss 模式）：' + (e.stack || e.message)); }

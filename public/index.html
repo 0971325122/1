@@ -109,6 +109,9 @@
           <div class="row ds hidden" id="hud-lure-ds"><span class="lbl" id="hud-lure-ds-n">慾望</span><span class="more" id="hud-lure-ds-m"></span><b id="hud-lure-ds-t"></b></div>
           <div class="row aj hidden" id="hud-lure-aj"><span class="lbl" id="hud-lure-aj-n">卑賤之物</span><span class="more" id="hud-lure-aj-m"></span><b id="hud-lure-aj-t"></b></div>
           <div class="row bw hidden" id="hud-lure-bw"><span class="lbl" id="hud-lure-bw-n">俯首</span><span class="more" id="hud-lure-bw-m"></span><b id="hud-lure-bw-t"></b></div>
+          <!-- V0.27（巫女）：被赤紅絲線束縛、荒魂的火 -->
+          <div class="row bd hidden" id="hud-lure-bd"><span class="lbl" id="hud-lure-bd-n">赤紅絲線</span><span class="more" id="hud-lure-bd-m"></span><b id="hud-lure-bd-t"></b></div>
+          <div class="row hf hidden" id="hud-lure-hf"><span class="lbl" id="hud-lure-hf-n">荒魂之火</span><span class="more" id="hud-lure-hf-m"></span><b id="hud-lure-hf-t"></b></div>
           <!-- V0.21（聖誕魔人）：驚惶，和打開禮物得到的五種效果 -->
           <div class="row pn hidden" id="hud-lure-pn"><span class="lbl" id="hud-lure-pn-n">驚惶</span><span class="more" id="hud-lure-pn-m"></span><b id="hud-lure-pn-t"></b></div>
           <div class="row tg hidden" id="hud-lure-tg"><span class="lbl" id="hud-lure-tg-n">彩燈</span><span class="more" id="hud-lure-tg-m"></span><b id="hud-lure-tg-t"></b></div>
@@ -132,6 +135,12 @@
         <div id="hud-skin" class="hidden">
           <div class="row"><canvas id="hud-skin-icon" width="34" height="34"></canvas><span class="lbl" id="hud-skin-name">剝皮</span><span id="hud-skin-note"></span></div>
           <div class="bar thin"><i id="hud-skin-bar"></i></div>
+        </div>
+        <!-- V0.27（巫女）：供奉幾層、現在是和魂還是荒魂、神明回應 -->
+        <div id="hud-offer" class="hidden">
+          <div class="row"><canvas id="hud-offer-icon" width="12" height="12"></canvas><span class="lbl" id="hud-offer-name">供奉</span><b id="hud-offer-set"></b></div>
+          <canvas id="hud-offer-pips" width="79" height="13"></canvas>
+          <div id="hud-offer-note"></div>
         </div>
         <!-- V0.21（聖誕魔人）：存了幾個禮物（看不出好壞）、拆到哪裡 -->
         <div id="hud-gifts" class="hidden">
@@ -325,6 +334,7 @@
   <script src="js/marksman.js"></script>
   <script src="js/skinwalker.js"></script>
   <script src="js/yulefiend.js"></script>
+  <script src="js/miko.js"></script>
   <script src="js/serpent.js"></script>
   <script src="js/serpentstand.js"></script>
   <script src="js/garrison.js"></script>
@@ -348,6 +358,8 @@
   <script src="js/leviathan.js"></script>
   <script src="js/yuleart.js"></script>
   <script src="js/yulenight.js"></script>
+  <script src="js/mikoart.js"></script>
+  <script src="js/kagura.js"></script>
   <script src="js/yuletown.js"></script>
   <script src="js/heistart.js"></script>
   <script src="js/heist.js"></script>

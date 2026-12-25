@@ -187,6 +187,10 @@ body.touch #hud-aim { display: none; }
 #touch-set.mount.lack canvas { opacity: 0.35; }
 body.touch #hud-skin { margin-bottom: calc(var(--u) * 0.3); padding-bottom: calc(var(--u) * 0.3); }
 
+/* ---- V0.27（巫女）：供奉的面板窄一點 ---- */
+body.touch #hud-offer { margin-bottom: calc(var(--u) * 0.3); padding-bottom: calc(var(--u) * 0.3); }
+body.touch #hud-offer-icon { display: none; }
+
 /* ---- V0.21（聖誕魔人）：X 拆禮物、R 放在地上、煙囪選單要用手指點得到 ---- */
 body.touch #hud-gifts { margin-bottom: calc(var(--u) * 0.3); padding-bottom: calc(var(--u) * 0.3); }
 body.touch #hud-gifts-note { display: none; }

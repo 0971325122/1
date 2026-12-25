@@ -225,7 +225,7 @@ function install(Room, T) {
     else if (id === 'coal') {
       const res = hurt(q, giver, k.damage, COAL_W, { dir: q.aim + Math.PI });
       if (q.alive && res !== 3 && k.burn > 0) { const s = giver || q; q.ember = { until: now + k.burnTime, next: now + k.burnTick, tick: k.burnTick, dps: k.burn / k.burnTime, acc: 0, a: giver ? s.id : 0, sid: giver ? s.sid : '' }; }
-    } else if (id === 'lights') { if (!q.vow) { q.tangle = now + k.root; q.moving = false; } }
+    } else if (id === 'lights') { if (!q.vow && !this.steadfast(q)) { q.tangle = now + k.root; q.moving = false; } }
     else if (id === 'empty') q.empt = { until: now + k.time, slow: k.slow };
     else if (id === 'prank') {
       const own = a && this.players.get(a.sid) === a ? a : null;                  // 炸到別人算準備禮物的人的；炸到他自己、隊友照規則
@@ -244,7 +244,7 @@ function install(Room, T) {
   P.boxReach = function (b, q, now, grab) {
     if (!q.alive || q.air || q.grabbedBy || q.pin || q.gone) return false;
     if (!grab) return true;
-    return !(now < q.invulnUntil || now < q.wuUntil || now < q.grabImmuneUntil || this.aloft(q) || this.shellOf(q)) && !this.allyOwner(b.o, b.osid, q) && q.id !== b.o;
+    return !(now < q.invulnUntil || now < q.wuUntil || now < q.grabImmuneUntil || this.aloft(q) || this.shellOf(q) || this.steadfast(q)) && !this.allyOwner(b.o, b.osid, q) && q.id !== b.o;
   };
   P.dropBox = function (b, why) {
     const i = this.boxes.indexOf(b);
@@ -336,7 +336,7 @@ function install(Room, T) {
   P.aoeProps = function (a, x, y, r, dmg, walls) {
     this.eachProp(a, (o, R, kind) => {
       if (Math.hypot(o.x - x, o.y - y) > r + R || (walls && !this.map.lineOfSight(x, y, o.x, o.y))) return;
-      this.hitProp(o, kind, dmg);
+      this.hitProp(o, kind, dmg * this.propMult(a));
     });
   };
   // 近戰扇形掃到的（room.js 的 meleeArc；同一次揮擊只算一次）
@@ -347,7 +347,7 @@ function install(Room, T) {
       if (d > PR && Math.abs(T.angDiff(Math.atan2(dy, dx), aim)) > half) return;
       if (!this.map.lineOfSight(p.x, p.y, o.x, o.y)) return;
       hitSet.add(key);
-      this.hitProp(o, kind, dmg);
+      this.hitProp(o, kind, dmg * this.propMult(p));
     });
   };
 
@@ -401,6 +401,7 @@ function install(Room, T) {
     if ((p.fear || p.mute || p.nl) && !p.vow) { no(3); return; }
     if (stunned || (this.busy(p) && !p.unw) || now < p.lockUntil) { if (now - p.fw.t > CFG.SKILL_BUFFER - DT * 1.5) no(3); return; }      // 先留著，緩衝時間內空出手來就鑽
     p.fw = null;
+    if (this.boundMove(p, 'flue')) return;               // V0.27：被絲線束縛
     this.dropUnwrap(p);
     if (!night) p.ccd[k.cdUid] = now + k.cooldown;
     if (p.invulnUntil > now) p.invulnUntil = now;

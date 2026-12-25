@@ -90,8 +90,9 @@ function install(Room, T) {
 
   // 快照 sx 清單裡這個人的狀態位元（0 = 不用列）
   P.lureBits = function (p) {
-    if (!(p.cvS || p.charm || p.abj || p.bow || p.envd || p.des || p.envy || p.hz || p.hxf || p.topUntil || p.pan || p.ember || p.tangle || p.sled || p.toy || p.empt)) return 0;
+    if (!(p.cvS || p.charm || p.abj || p.bow || p.envd || p.des || p.envy || p.hz || p.hxf || p.topUntil || p.pan || p.ember || p.tangle || p.sled || p.toy || p.empt || this.mikoOn(p))) return 0;
     return CHARS.lureBits({
+      ...this.mikoBits(p),                                // V0.27（server/miko.js）
       ...this.yuleBits(p),                                // V0.21（server/yulefiend.js）
       topple: this.time < p.topUntil, flee: !!p.charm && !!p.charm.flee,      // V0.17（server/skinwalker.js）
       charm: !!p.charm && !p.charm.flee, abject: !!p.abj, bow: !!p.bow, envied: !!p.envd, desire: p.des ? p.des.n : 0,
@@ -100,7 +101,7 @@ function install(Room, T) {
   };
 
   // 移動速度：加速的部分（craving 的階段、奪取的加成）；減速的部分接在 room.js 的 slowOf
-  P.lureMove = function (p) { return (p.cvS ? this.lureMods(p).moveMult : 1) * (p.envy ? 1 + p.envy.boost : 1) * this.skinMove(p) * this.yuleMove(p) * (this.heist ? this.heist.slow(p) : 1); };      // skinMove：V0.17 穿著別人的皮就用他的速度走
+  P.lureMove = function (p) { return (p.cvS ? this.lureMods(p).moveMult : 1) * (p.envy ? 1 + p.envy.boost : 1) * this.skinMove(p) * this.yuleMove(p) * this.mikoMove(p) * (this.heist ? this.heist.slow(p) : 1); };      // skinMove：V0.17 穿著別人的皮就用他的速度走
   P.lureSlow = function (p, now) {
     return (p.abj && now < p.abj.until ? 1 - p.abj.slow : 1) * (p.pitS && now < p.pitS.until ? 1 - p.pitS.slow : 1) * (p.envd && now < p.envd.until ? 1 - p.envd.weaken : 1);
   };
@@ -161,7 +162,7 @@ function install(Room, T) {
   P.charmable = function (v, now) {
     if (!v.alive || v.bo || v.charm || now < v.charmFree) return false;
     if (now < v.invulnUntil || now < v.wuUntil || v.air || v.grabbedBy || v.pin || v.vow) return false;
-    return !this.aloft(v) && !this.shellOf(v);
+    return !this.aloft(v) && !this.shellOf(v) && !this.steadfast(v);
   };
   /*
    * 讓 v 被 a 魅惑 t 秒（a 的角色資料要有 charm）。回傳 true = 真的魅惑到了。
@@ -420,7 +421,7 @@ function install(Room, T) {
       const d = this.distTo(q, p.x, p.y);
       if (d > m.r + PR || !this.losTo(p.x, p.y, q)) continue;
       const dir = d > 0.5 ? Math.atan2(q.y - p.y, q.x - p.x) : p.aim;
-      const free = !q.grabbedBy && !q.pin && !q.nl && !q.vow && !this.aloft(q) && !this.unmovable(q);
+      const free = !q.grabbedBy && !q.pin && !q.nl && !q.vow && !this.steadfast(q) && !this.aloft(q) && !this.unmovable(q);
       const res = this.damage(q, p, dmg, { kind: 'skill', w: m.w, dir, kb: k.knockback, stun: k.stun, x: q.x, y: q.y, nocrit: true, fin: true, act: true });
       if (res === 3) continue;
       n++;
@@ -443,6 +444,7 @@ function install(Room, T) {
       while (go > 0 && !end) {
         const st = Math.min(KISS_STEP, go), nx = b.x + ux * st, ny = b.y + uy * st;
         if (k.walls && map.raycast(b.x, b.y, nx, ny)) { end = 1; break; }
+        if (this.wards.length && this.wardBlock(b.o, b.osid, b.x, b.y, nx, ny)) { end = 1; break; }      // V0.27：敵方的結界
         b.x = nx; b.y = ny; b.left -= st; go -= st;
         for (const q of this.players.values()) {
           if (!q.alive || q.air || q.gone || q.id === b.o || this.allyOwner(b.o, b.osid, q)) continue;

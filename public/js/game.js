@@ -116,6 +116,9 @@
   // V0.21（聖誕魔人）：鈴鐺、驚惶、禮物、煙囪與選單、禮物盒陷阱、聖誕驚魂夜都在 public/js/yulenight.js；事件格式在 server/yulefiend.js 開頭
   var YU = PA.Yule, YCTX = { V: V, entOf: entOf, charOfId: charOfId, nameOf: nameOf, HUD: HUD, me: 0, quiet: false };
   function yctx(quiet) { YCTX.me = Net.myId; YCTX.quiet = !!quiet; return YCTX; }
+  // V0.27（巫女）：姿勢、結界、淨化、火焰、三千大世界都在 public/js/kagura.js；事件格式在 server/miko.js 開頭
+  var KG = PA.Kagura, KCTX = { V: V, entOf: entOf, posOf: posOf, charOfId: charOfId, nameOf: nameOf, HUD: HUD, me: 0, quiet: false };
+  function kctx(quiet) { KCTX.me = Net.myId; KCTX.quiet = !!quiet; return KCTX; }
   // V0.22（偷禮物）：頭飾、袋子、禮物、比分都在 public/js/heist.js；事件格式在 server/heist.js 開頭
   var HZ = PA.Heist, HCTX = { HUD: HUD, quiet: false };
   function gctx(quiet) { GCTX.me = Net.myId; GCTX.quiet = !!quiet; return GCTX; }
@@ -488,6 +491,11 @@
       var hxk = skill === 'hexfire' ? 'burn' : (skill === 'recoilbullet' ? 'recoil' : (ck0 ? ckind : 'bullet'));
       if (hxk !== 'burn' && hxk !== 'downpour') { FX.blood(hx, hy, dir, Math.min(2.4, pow * 1.1), true); if (dmg >= 40) FX.impact(hx, hy, dir, Math.min(2, 0.8 + dmg / 90)); }
       DS.onHit(hxk, hx, hy, dir, dmg, mine, t, id === me);
+    } else if (KG && ((Wd && (Wd.id === 'shide' || Wd.id === 'hellfire')) || (ck0 && KG.isMine(ck0)))) {      // 巫女（V0.27）：紙垂、荒魂的火、六招
+      var kgk = ck0 ? ckind : (Wd.id === 'hellfire' ? 'fire' : 'shide');
+      if (kgk !== 'fire' && kgk !== 'harae' && !(kgk === 'homura' && dmg < 10)) FX.blood(hx, hy, dir, Math.min(2.2, pow * (kgk === 'sanzen' ? 1.3 : 0.9)), true);
+      KG.onHit(kgk, hx, hy, dir, dmg, fin, mine, id === me);
+      if (kgk === 'sanzen' && mine) FX.hitstop(0.05);
     } else if (YU && ((Wd && (Wd.id === 'gift_coal' || Wd.id === 'gift_prank')) || (ck0 && YU.isMine(ck0)))) {      // 聖誕魔人（V0.21）：煤炭、整人玩具、盒子咬人、長爪
       var yk = ck0 ? (ckind === 'maw' ? 'bite' : 'claw') : (Wd.id === 'gift_coal' ? 'coal' : 'prank');
       if (yk !== 'coal' || dmg > 10) FX.blood(hx, hy, dir, Math.min(2, pow * (yk === 'bite' ? 1.4 : 1)), true);
@@ -537,10 +545,11 @@
       var finisher = !!(av && av.swingFin && t - av.swingT < 0.6 && av.swingW === hw), aen = att ? entOf(att) : null;
       FX.blood(hx, hy, dir, pow * (finisher ? 1.4 : 1), true);
       if (aen && (aen.fl & FL.EMPOWER)) FX.scarletHit(hx, hy, dir);                     // 猩紅之爪打中：多一道猩紅的爪痕
-      if (Wd.arcColor2) FX.kingSlash(hx, hy, dir, finisher);                            // 君主之刃（V0.9.4）：多一道猩紅的斬痕和金屑
+      if (Wd.arcColor2 && Wd.id !== 'gohei') FX.kingSlash(hx, hy, dir, finisher);                            // 君主之刃（V0.9.4）：多一道猩紅的斬痕和金屑
       if (blunt(Wd)) FX.ring(hx, hy, 2, 10, 0.14, '#ffffff');
       if (dmg >= 40 || finisher) FX.impact(hx, hy, dir, Math.min(2, dmg / 40));          // 重擊
       if (YU && Wd.id === 'birch') YU.onHit('birch', hx, hy, dir, dmg, finisher, mine, id === me);      // 樺樹枝（V0.21）：斷掉的細枝和血
+      else if (KG && Wd.id === 'gohei') KG.onHit('gohei', hx, hy, dir, dmg, finisher, mine, id === me);      // 御幣（V0.27）：紙屑和鈴聲
       else if (Wd.id === 'boneclaw') { /* 聲音在 guise.js */ } else if (LV && Wd.wallSlam) LV.onHit('stomp', hx, hy, dir, dmg, finisher, mine, id === me);      // 踹（V0.19）
       else if (Wd.fists || Wd.body) Audio.play('punch', hx, hy, finisher ? 2 : (av && av.swingSide > 0 ? 1 : 0)); else Audio.play('melee', hx, hy, hw);      // 空手（拳頭、V0.9.2 拳腳）
       if (Wd.body && finisher) { FX.ring(hx, hy, 2, 16, 0.2, Wd.arcColor || '#ffffff'); Audio.play('dashhit', hx, hy, undefined, mine ? 0.6 : 0.35); }      // 踢擊：多一圈衝擊
@@ -578,6 +587,8 @@
       else if (DS && ck0 && DS.isMine(ck0)) { if (ckind === 'seventh') FX.dmg(hx, hy - 4, dmg + '!', id === me ? '#ff5a5f' : '#cfdcff', 2.5); else dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : DS.colorOf(ckind), ckind === 'downpour' ? 1 : 1.5, false); }
       else if (Wd && Wd.tail) FX.dmg(hx, hy - 4, dmg + '!', id === me ? '#ff5a5f' : (fin ? '#d8fff0' : '#62dcbf'), fin ? 2.6 : 1.8);      // 巨尾（V0.19）
       else if (Wd && Wd.wallSlam && fin) dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#62dcbf', 1.5, false);
+      else if (skill === 'hellfire') dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#ff8a3c', 0.85, false);      // 巫女（V0.27）
+      else if (KG && ck0 && KG.isMine(ck0)) { if (ckind === 'sanzen') FX.dmg(hx, hy - 4, dmg + '!', id === me ? '#ff5a5f' : (dmg >= 50 ? '#ffffff' : '#ff6a4a'), dmg >= 50 ? 2.7 : 2); else dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : (ckind === 'homura' ? '#ff8a3c' : (ckind === 'muga' ? '#ffffff' : '#ffe9b0')), ckind === 'homura' && dmg < 10 || ckind === 'muga' ? 0.95 : 1.4, false); }
       else if (Wd && Wd.circle) FX.dmg(hx, hy - 4, dmg + '!', id === me ? '#ff5a5f' : '#a9c4ff', 1.9);
       else if (AL && ck0 && AL.isMine(ck0)) { if (ckind === 'wrath') FX.dmg(hx, hy - 4, dmg + '!', id === me ? '#ff5a5f' : '#ff8a8f', 2.2); else dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : AL.colorOf(ckind), ckind === 'abyss' ? 0.95 : 1.25, false); }      // 魅魔（V0.12）：每一招自己的顏色
       else if (WH && ck0 && WH.isMine(ck0)) { if (fin) FX.dmg(hx, hy - 4, dmg + '!', id === me ? '#ff5a5f' : '#bfe6ff', ckind === 'behead' ? 2.4 : 2.1); else dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#9fd8ff', 1.2, false); }      // 杜拉罕（V0.11）
@@ -587,7 +598,7 @@
       else if (fin && skill) FX.dmg(hx, hy - 4, dmg + '!', crit ? CRIT_COL : (skill === 'charskill' ? (ckind === 'hurl' ? '#9fd8ff' : (GK[ckind] ? '#ffd84a' : (ckind === 'doom' ? '#dfe9d8' : '#e5484d'))) : '#ff8a3c'), skill === 'charskill' ? (ckind === 'sever' ? 2.8 : 2.3) : 1.9);
       else dmgNumber(id, att, dmg, hx, hy, col, 1 + dmg / 60, crit);
     }
-    if (id === me) { if (skill !== 'deathfog' && skill !== 'bleed' && skill !== 'hexfire' && skill !== 'nailpursuit' && !river && !lichDot && !mistTick && skill !== 'undying' && ckind !== 'torrent' && ckind !== 'abyss') { FX.shake(Math.min(14, 2 + dmg / 10), 0.18); Audio.play('hurt'); } HUD.hurt(dmg); }
+    if (id === me) { if (skill !== 'deathfog' && skill !== 'bleed' && skill !== 'hexfire' && skill !== 'hellfire' && !(ckind === 'homura' && dmg < 10) && skill !== 'nailpursuit' && !river && !lichDot && !mistTick && skill !== 'undying' && ckind !== 'torrent' && ckind !== 'abyss') { FX.shake(Math.min(14, 2 + dmg / 10), 0.18); Audio.play('hurt'); } HUD.hurt(dmg); }
     if (att === me && id !== me) {
       hitMark = 0.22; killMark = false; critMark = crit;
       if (combo === 3 || combo === 5 || combo === 10 || (combo > 10 && combo % 5 === 0)) Audio.play('combo', undefined, undefined, combo);
@@ -863,16 +874,23 @@
     switch (type) {
       case 'sy': if (ST) ST.event(e); break;               // 劇本（V0.13）
       case 'shot': {
-        var wi = e[2], x = e[3], y = e[4], list = e[5], spr = PA.Sprites.weapons[wi];
+        var Wp0 = W[e[2]], wi = e[2], x = e[3], y = e[4], list = e[5], spr = PA.Sprites.weapons[wi];
         var byShade = e[6] === 2;                          // 陰影射的（V0.8）：x、y 是陰影的位置，本體不做開火的動作
-        var skp = e[6] === 3 ? PA.CHARACTERS.skillByUid(charOfId(id), e[7]) : null;      // 技能射出去的投射物（V0.9.4 環列儀仗）：速度和射程在技能資料裡
+        var pap = Wp0 && Wp0.id === 'shide';                 // 紙垂（V0.27）：也是技能的投射物，但照武器資料的速度和射程飛
+        var skp = e[6] === 3 && !pap ? PA.CHARACTERS.skillByUid(charOfId(id), e[7]) : null;      // 技能射出去的投射物（V0.9.4 環列儀仗）：速度和射程在技能資料裡
         Wp = W[wi]; v = V(id); if (!byShade && e[6] !== 3) v.shotT = t;
-        if (e[6] === 3 && list) { v.volT = t; v.volA = list[1] || 0; }
+        if (e[6] === 3 && !pap && list) { v.volT = t; v.volA = list[1] || 0; }
         if (quiet || !Wp || !list) break;
         var a0 = list[1], kick = Wp.kick || 2, big = Wp.sniper ? 4 : (Wp.pellets > 1 ? 3 : (kick >= 3 ? 2 : 1));
         for (var i = 0; i < list.length; i += 2) { var vb = FX.addBullet(list[i], id, wi, x, y - (skp ? 14 : 0), list[i + 1], byShade); if (vb && skp) { vb.sp = skp.speed; vb.max = skp.range; }
           if (vb && e[6] !== 3 && e[7] > 0) vb.max = e[7];      // V0.12：這一發的射程比武器資料寫的遠（被動 craving 的攻擊範圍）——照伺服器說的飛
           if (vb) { vb.hx = vb.hy = undefined; if (Wp.bolt && PA.Requiem) { var bh = PA.Requiem.spot(x, y, a0, v.kMv ? 'BOLT_MOVE' : 'BOLT', 0, 'tip'); vb.hx = bh.x - vb.x; vb.hy = bh.y - vb.y; } }      // 食腐者之王的法術：看起來從杖頂飛出來（requiem.js 的 bolt）
+        }
+        if (pap) {                                         // 御幣第三下散出去的五張（V0.27）
+          var pev = (ent = entOf(id)) && PA.CHARACTERS.setOfBits(charOfId(id), ent.ps || 0) === 1;
+          for (i = 0; i < list.length; i += 2) FX.markBullet(list[i], pev);
+          if (KG) KG.fan(id, x, y, list[Math.floor(list.length / 4) * 2 + 1], kctx(quiet));
+          break;
         }
         if (e[6] === 3) {                                  // 環列儀仗的一輪：身邊一圈血光
           FX.pikeVolley(x, y, list);
@@ -1037,6 +1055,7 @@
         if (WH && WH.isMine(ck) && WH.onSkill(e, cph, ck, t, wctx(quiet))) break;       // 杜拉罕的騎乘、騎著衝撞、連斬（V0.11）：演出都在 wildhunt.js
         if (AL && AL.isMine(ck) && AL.onSkill(e, cph, ck, t, actx(quiet))) break;       // 魅魔的六種技能（V0.12）：演出都在 allure.js
         if (YU && YU.isMine(ck) && YU.onSkill(e, cph, ck, t, yctx(quiet))) break;       // 聖誕魔人的煙囪、聖誕驚魂夜（V0.21）
+        if (KG && KG.isMine(ck) && KG.onSkill(e, cph, ck, t, kctx(quiet))) break;       // 巫女的六招（V0.27）
         if (GS && GS.isMine(ck) && GS.onSkill(e, cph, ck, t, sctx(quiet))) break;       // 皮行者的三種技能（V0.17）：演出都在 guise.js
         if (DS && DS.isMine(ck) && DS.onSkill(e, cph, ck, t, dctx(quiet))) break;       // 魔彈射手的三種技能（V0.16）：演出都在 devilshot.js
         if (cph === 3) {                                  // 開始按住瞄準
@@ -1195,6 +1214,10 @@
       case 'ybl': case 'ygs': case 'ygf': case 'yts': case 'ybx': case 'ych': case 'ycx': case 'yp': case 'ymw': case 'yfl': case 'yfr': case 'yfn': case 'ynt': case 'ycl':
         if (YU) YU.onEvent(e, t, yctx(quiet));
         break;
+      // 巫女（V0.27；事件格式在 server/miko.js）：清掉負面狀態、結界、淨化、炎象、無我的一刀、三千大世界、被絲線束縛
+      case 'mcl': case 'mwd': case 'mhr': case 'mhm': case 'mms': case 'msz': case 'mth':
+        if (KG) KG.onEvent(e, t, kctx(quiet));
+        break;
       case 'hsp': case 'hsl': case 'hsd': case 'hsf': case 'hso': if (HZ) { HCTX.quiet = quiet; HZ.onEvent(e, t, HCTX); } break;      // 偷禮物（V0.22）：撿到、掉出來、送進煙囪、背滿了、延長
       case 'wt': case 'wk': if (LV) LV.onEvent(e, t, lctx(quiet)); break;                    // 巨尾、踹到牆上（V0.19）
       case 'mi': if (GS) GS.onEvent(e, t, sctx(quiet)); if (!quiet) addFake(e, t); break;    // 學舌：假的腳步聲和槍聲
@@ -1242,6 +1265,7 @@
         if (p && !quiet) {
           if (stc.look.head === 'regal') { FX.ring(p.x, p.y, 20, 5, 0.25, e[2] ? FX.GOLD[2] : '#ff2a3c'); FX.ring(p.x, p.y, 3, 16, 0.22, '#ffffff'); FX.royalSpray(p.x, p.y - 6, 10, 90, e[2] ? 0.7 : 0.1); }      // 血宴君王（V0.9.4）：饗宴是血紅、統治是金色
           else if (stc.craving && AL) AL.onSwap(id, p, !!e[2], t, actx(quiet));      // 魅魔（V0.12）：愛心碎裂成黑羽／黑羽聚成愛心
+          else if (stc.offering && KG) { KG.onSwap(id, p, !!e[2], t, kctx(quiet)); if (id === me && stg) HUD.toast(stg.name + '：' + stg.own.filter(Boolean).map(function (k) { return k.key + ' ' + k.name; }).join('　'), stg.color); break; }      // 巫女（V0.27）：鈴聲變調
           else FX.setSwap(p.x, p.y - 2, !!e[2]);
           Audio.play('swap', p.x, p.y, undefined, id === me ? 1 : 0.5);
         }
@@ -1481,7 +1505,8 @@
         var killer = e[2], dw = e[3], dx = e[4], dy = e[5], ddir = e[6], streak = e[7] || 0, dW = W[dw];
         var heavy = !!dW && (dW.type === 'skill' || dW.type === 'throw' || dW.damage >= 45);
         addCorpse(dx, dy, ddir, t, (id - 1) % 16, heavy ? 14 : 7, Net.roster[id] ? Net.roster[id].ch : 0, id);
-        if (((DS && DS.isShooter(charOfId(id))) || (GS && GS.isWalker(charOfId(id))) || (LV && LV.isSerpent(charOfId(id))) || (YU && YU.isFiend(charOfId(id)))) && (ent = entOf(id))) corpses[state.corpseN - 1].face = LV && LV.standOf(charOfId(id)) ? LV.row(ent, V(id)) : ((Math.round(ent.aim / (Math.PI / 4)) % 8) + 8) % 8;      // 魔彈射手（V0.16）：照倒下時的方向播倒下的動畫
+        if (((DS && DS.isShooter(charOfId(id))) || (GS && GS.isWalker(charOfId(id))) || (LV && LV.isSerpent(charOfId(id))) || (YU && YU.isFiend(charOfId(id))) || (KG && KG.isMiko(charOfId(id)))) && (ent = entOf(id))) corpses[state.corpseN - 1].face = LV && LV.standOf(charOfId(id)) ? LV.row(ent, V(id)) : ((Math.round(ent.aim / (Math.PI / 4)) % 8) + 8) % 8;      // 魔彈射手（V0.16）：照倒下時的方向播倒下的動畫
+        if (KG && KG.isMiko(charOfId(id)) && (ent = entOf(id))) corpses[state.corpseN - 1].set = PA.CHARACTERS.setOfBits(charOfId(id), ent.ps || 0) === 1 ? 1 : 0;      // V0.27：和魂、荒魂倒下的樣子不一樣
         v = vis[id]; if (v) { v.downBy = 0; v.grabTarget = 0; v.leap = null; v.airH = 0; v.chargeCode = 0; }
         dropSpear(id); if (AL) AL.onDeath(id, v);
         if (!quiet) {
@@ -1512,6 +1537,7 @@
         else if (dW && dkc && dW.skill === 'bleed' && dkc.overflow) dlab = dW.name + '（' + dkc.overflow.name + '）';
         else if (dW && dkc && dW.skill === 'hexfire' && dkc.pierce) dlab = dkc.pierce.name;      // V0.16：魔彈的火
         else if (dW && dkc && dW.skill === 'recoilbullet' && dkc.pact) dlab = dkc.pact.name;      // V0.16：第七發射死自己
+        else if (dW && dkc && dW.skill === 'hellfire' && dkc.hell) dlab = dkc.hell.name;      // V0.27：荒魂的火
         else if (dW && dkc && dW.skill === 'bleed' && dkc.abject) dlab = dkc.abject.state;      // V0.12：被動 abject 的流血——顯示狀態的名字「卑賤之物」
         // 倒下的人的角色有死亡效果（黑霧）：冒出來的那一下。之後的霧照伺服器送來的資料畫。
         var dfx = charOfId(id).death;
@@ -1715,6 +1741,7 @@
     if (AL && sw.id === 'tailwhip') { AL.swing(e, v, r * PA.CHARACTERS.cravingMods(charOfId(pid).craving, PA.CHARACTERS.lureOf(e.lx).stage).range); return; }      // 惡魔尾鞭（V0.12）：粉紅的鞭痕，第三下橫掃；攻擊範圍吃貪求的階段
     if (LV && sw.wallSlam) { LV.swing(e, v, r); return; }                 // 踹（V0.19）：一道往前推出去的青綠弧
     if (YU && sw.id === 'birch') { YU.swing(e, v, r); return; }           // 樺樹枝（V0.21）：五、六根細枝各拖一道弧
+    if (KG && sw.id === 'gohei') { KG.swing(e, v, r, charOfId(pid)); return; }      // 御幣（V0.27）：甩開的紙垂；荒魂時是燒著的
     if (GS && sw.id === 'boneclaw') { GS.swing(e, v, r); return; }        // 骨爪（V0.17）：三道平行的爪痕，第三下往前撕開
     if (sw.body) {                                         // 拳腳（V0.9.2）：拳是一道短短的紫光，踢是一大片掃過去的弧、腳尖揚塵
       var kr = r + (step && step.range ? step.range : 0);
@@ -1879,6 +1906,7 @@
       if (WH && shownAs(e).look.head === 'headless') WH.ambient(e, v, t, PA.Sprites.char(((e.cid || e.id) - 1) % 16, e.ch));      // 無頭騎士（V0.11）：往上飄的藍火、馬蹄印和馬蹄聲、衝撞的速度線
       if (DS && (e.lx || DS.isShooter(shownAs(e)))) DS.ambient(e, v, t, shownAs(e));      // V0.16：魔彈射手身邊的藍火星、身上燒著藍黑色火焰的人
       if (YU && (e.lx || YU.isFiend(shownAs(e)))) YU.ambient(e, v, t, shownAs(e));      // V0.21：麻袋漏的煤渣、化煙、拆禮物的紙屑；煤炭的火星、雪橇的雪、彩燈的火花（任何角色）
+      if (KG && (e.lx || KG.isMiko(shownAs(e)))) KG.ambient(e, v, t, shownAs(e));      // V0.27：神樂的紙花和鈴聲、荒魂的火星（任何角色身上的火）
       if (GS && (e.lx || GS.isWalker(shownAs(e)))) GS.ambient(e, v, t, shownAs(e));      // V0.17：皮行者沿路的抓痕、恐懼中的人冒冷汗
       if (AL && (e.lx || shownAs(e).craving)) AL.ambient(e, v, t, shownAs(e));      // V0.12：魅魔身邊的愛心與光點、香霧裡飄落的光點；被魅惑的人頭上冒愛心、卑賤之物的滴落
       if ((e.fl & FL.CHILL) && Math.random() < 0.35) FX.frostMote(e.x, e.y);          // 站在寒氣裡：身上飄冰晶
@@ -2042,6 +2070,7 @@
     if (LV) LV.update(FX.stopped ? 0 : dt, t);            // 巨尾、踹（V0.19）
     if (HZ) HZ.update(dt, t);                             // 偷禮物（V0.22）：光點、比分、背袋
     if (YU) YU.update(dt, t, me);                         // 聖誕魔人的特效、驚魂夜、煙囪選單（V0.21）
+    if (KG) KG.update(dt, t, me);                         // 巫女的特效、畫面染紅、聲音變小（V0.27）
     if (GS) GS.update(dt);                                // 皮行者的特效（V0.17）
     if (WH) WH.update(dt);                                // 幽藍的特效（V0.11）
     if (AL) AL.update(dt, t, state.ents);                 // 粉紅、暗金、猩紅、墨綠的特效（V0.12）
@@ -2141,6 +2170,8 @@
       h.arm = mm.arm || null;                             // V0.19：巨獸鱗片 [自己長得回來的上限, 最多能到多少]（null = 沒有這個被動）
       // V0.21（聖誕魔人）：yu 禮物 [幾個, 拆到還剩幾秒]（null = 沒有這個被動）、yl 自己身上的 [驚惶, 新雪橇, 空盒子, 彩燈, 煤炭 還剩幾秒, 玩具劍的倍率]、stk 自己有幾座煙囪
       h.yu = mm.yu || null; h.yl = mm.yl || null; h.stk = YU ? YU.myStacks().length : 0;
+      // V0.27（巫女）：of 供奉幾層（undefined = 沒有這個被動）、mm [神樂, 無我, 被絲線束縛, 荒魂的火, 切換中 還剩幾秒]
+      h.of = mm.of; h.mm = mm.mm || null;
       h.hxAim = !!DS && DS.aiming; h.hxDraw = !!DS && DS.drawing;
       h.skills = Net.skillsNow(); h.cds = Net.cdsNow(); h.ch = mm.ch; h.sk = mm.sk; h.ss = mm.ss === undefined ? -1 : mm.ss; h.fo = mm.fo || 0; h.th = mm.th || null; h.fb = mm.fb || 0; h.cb = mm.cb || 0;
       h.slots = slotList(); h.mode = Net.mode; h.mapName = PA.MAP.name; h.mstate = Net.match.state; h.left = Net.match.left; h.round = Net.match.round;
@@ -2159,7 +2190,7 @@
     var k;
     if (full) { for (k in vis) delete vis[k]; nameCache = {}; }
     else for (k in vis) { vis[k].has = false; vis[k].downBy = 0; vis[k].grabTarget = 0; }
-    state.corpseN = 0; lastNum = {}; FX.reset(); if (GD) GD.reset(); if (WH) WH.reset(); if (AL) AL.reset(); if (DS) DS.reset(); if (GS) GS.reset(); if (LV) LV.reset(); if (YU) YU.reset(); if (HZ) HZ.reset(); fakes.length = 0; if (PA.BossView) PA.BossView.reset(); camSnap = true; acc = 0; hitMark = 0; zoomHold = 0;
+    state.corpseN = 0; lastNum = {}; FX.reset(); if (GD) GD.reset(); if (WH) WH.reset(); if (AL) AL.reset(); if (DS) DS.reset(); if (GS) GS.reset(); if (LV) LV.reset(); if (YU) YU.reset(); if (KG) KG.reset(); if (HZ) HZ.reset(); fakes.length = 0; if (PA.BossView) PA.BossView.reset(); camSnap = true; acc = 0; hitMark = 0; zoomHold = 0;
     state.ents = EMPTY; state.spears.length = 0; spearOf = {};
     dimK = 0; state.dim = null;
   }

@@ -62,6 +62,8 @@ const EV = {
   wt: [1], wk: [1, 5], eat: [1, 2], kis: [1, 6], sd: [1, 5], zh: [5], dr: [4], lk: [4], cx: [6],
   // V0.21（聖誕魔人）：沒寫的都是第 1 格
   // V0.22（偷禮物）：hsp / hsl / hsd / hsf 都是第 1 格
+  // V0.27（巫女）：mcl / mhr / mhm / mms / msz / mth 都是第 1 格
+  mwd: null,
   hso: null,
   ymw: [2], ynt: [2], ycx: null, yp: null, yfr: null, ycl: null,
   die: null, left: null, gone: null, back: null, start: null, map: null, end: null, bo: null, zw: null, be: null, ex: null, hxe: null, mi: null
@@ -162,10 +164,10 @@ function install(Room, T) {
   P.skinMove = function (p) { return p.wr ? p.wr.skin.mult : 1; };
 
   // ------------------------------------------------------------------ 送出前的遮罩
-  // 偽裝中、而且這位觀看者應該被騙的人（沒有就是 null）
+  // 偽裝中、而且這位觀看者應該被騙的人（沒有就是 null）。V0.27：被動 sense（巫女的「森羅」）範圍內的看得穿，只有她收得到真的
   P.masked = function (viewer) {
     let out = null;
-    for (const q of this.players.values()) if (q.wr && q !== viewer && !this.ally(viewer, q)) (out || (out = new Map())).set(q.id, q);
+    for (const q of this.players.values()) if (q.wr && q !== viewer && !this.ally(viewer, q) && !(viewer.chr.sense && this.sensed(viewer, q))) (out || (out = new Map())).set(q.id, q);
     return out;
   };
   // 化名的位置那一列：編號、生命、武器、狀態照皮的樣子；別人加在他身上的狀態（被破防、被標記…）留著
@@ -204,7 +206,7 @@ function install(Room, T) {
     const m = this.masked(p);
     let mine = null;                                     // 自己、隊友：真的編號，另外告訴畫面要畫成誰
     for (const q of this.players.values()) {
-      if (!q.wr || (m && m.has(q.id)) || !msg.p.some(r => r[0] === q.id)) continue;
+      if (!q.wr || (p.chr.sense && q !== p && !this.ally(p, q)) || (m && m.has(q.id)) || !msg.p.some(r => r[0] === q.id)) continue;
       const s = q.wr.skin, row = this.skinRow(q, msg.p.find(r => r[0] === q.id));
       (mine || (mine = [])).push([q.id, s.ch, s.w, row[8] || 0, s.name, s.maxHp, s.lx, s.id, row[4]]);
     }
