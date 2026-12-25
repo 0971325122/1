@@ -153,12 +153,17 @@
     if (changed || always) emit('map', m);
   }
 
+  // 有才送的清單 [[編號, 值…], …] → { 編號: 值 }；fd 的第三個是還剩幾秒（V0.33）
+  var EMPTY_FT = [], NO_ID = {};
+  function byId(l) { if (!l || !l.length) return NO_ID; var o = {}, i; for (i = 0; i < l.length; i++) o[l[i][0]] = l[i].length > 2 ? l[i][2] : l[i][1]; return o; }
+
   function resetWorld() {
     Net.me = null; Net.mine = null; Net.supplies = 0; Net.items = []; Net.smokes = []; Net.fogs = []; Net.frosts = []; Net.grenades = []; Net.mists = [];
     Net.zones = []; Net.links = []; Net.stains = []; Net.bo = null; Net.bd = null;
     Net.gf = null;
     Net.sx = {}; Net.pits = [];                           // V0.12：魅魔這一類的狀態位元、場上的深淵
     Net.wr = {};                                          // V0.17（皮行者）：自己和隊友現在穿著誰的皮
+    Net.ft = []; Net.fd = {}; Net.fb = {}; Net.as = {};      // V0.33：福爾圖娜的線、命運目標、獎勵、每個人的助攻
     Net.kw = []; Net.kf = []; Net.kz = []; Net.yc = []; Net.yb = []; Net.yx = []; Net.yn = []; Net.ytl = {};      // V0.21：煙囪、地上的盒子、咬著人的盒子、聖誕驚魂夜；ytl = 自己和隊友放過的陷阱
     Net.hc = null; Net.hb = null; Net.hp = null;          // V0.16：射擊法陣、會轉彎的魔彈、傾洩魔彈
     Net.sy = null;                                        // V0.13：劇本給自己的那一份
@@ -441,7 +446,7 @@
       var w = PA.WEAPONS[idx];
       if (!Net.joined || Net.reconnecting || !w || idx === localW) return false;
       if (w.type !== 'gun' && w.type !== 'melee') return false;
-      if (Net.mode && Net.mode.guns === false && w.type === 'gun') return false;
+      if (Net.mode && Net.mode.guns === false && w.type === 'gun' && !w.anyMode) return false;
       if (Net.slots && Net.slots.indexOf(idx) < 0) return false;                          // 不在目前配置裡
       if (w.charOnly && !Net.slots && (!Net.char || w.charOnly !== Net.char.id)) return false;   // 別的角色的專屬武器
       if (!Net.weaponOpen(idx)) return false;                                             // 還沒解鎖（V0.8.1 硬血長矛要「杯中滿溢」）
@@ -589,7 +594,7 @@
 
     // --- 換地圖（下一回合）：這個快照的位置已經是新地圖上的，先換圖、丟掉舊的快照與預測 ---
     if (s.e) for (i = 0; i < s.e.length; i++) if (s.e[i][0] === 'map') {
-      snaps = []; pending = []; errX = errY = 0; Net.mine = null; Net.items = []; Net.smokes = []; Net.fogs = []; Net.frosts = []; Net.zones = []; Net.links = []; Net.mists = []; Net.stains = []; Net.sx = {}; Net.pits = []; Net.wr = {}; Net.hc = Net.hb = Net.hp = null; Net.kw = []; Net.kf = []; Net.kz = []; Net.yc = []; Net.yb = []; Net.yx = []; Net.yn = []; Net.ytl = {};
+      snaps = []; pending = []; errX = errY = 0; Net.mine = null; Net.items = []; Net.smokes = []; Net.fogs = []; Net.frosts = []; Net.zones = []; Net.links = []; Net.mists = []; Net.stains = []; Net.sx = {}; Net.pits = []; Net.wr = {}; Net.hc = Net.hb = Net.hp = null; Net.ft = []; Net.fd = {}; Net.fb = {}; Net.kw = []; Net.kf = []; Net.kz = []; Net.yc = []; Net.yb = []; Net.yx = []; Net.yn = []; Net.ytl = {};
       setMap(s.e[i][1], true);
     }
 
@@ -640,6 +645,7 @@
     } else if (Net.pits.length) Net.pits = [];
     // V0.21（聖誕魔人；格式在 server/yulefiend.js 開頭）：有才送，每一次都送
     Net.yc = s.yc || []; Net.yb = s.yb || []; Net.yx = s.yx || []; Net.yn = s.yn || [];
+    Net.ft = s.ft || EMPTY_FT; Net.fd = byId(s.fd); Net.fb = byId(s.fb); if (s.as) Net.as = byId(s.as);      // V0.33（福爾圖娜；格式在 server/fortuna.js 開頭）
     Net.kw = s.kw || []; Net.kf = s.kf || []; Net.kz = s.kz || [];      // V0.27（巫女；格式在 server/miko.js 開頭）
     if (s.me && s.me.yt) for (i = 0; i < s.me.yt.length; i++) Net.ytl[s.me.yt[i][0]] = 1;
     onHex(s, t / 1000);                                    // V0.16：法陣、魔彈（有才送，每一次都送）

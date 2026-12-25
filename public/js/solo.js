@@ -27,7 +27,7 @@
     hard: '反應快、預判走位、技能和投擲物用得積極，血少會撤退。',
     nightmare: '記得你放過什麼招，會騙招、繞背、算好時機才動手。它只看得到你也看得到的東西，冷卻和傷害都和你一樣。'
   };
-  var PLAYBOOK_NOTE = '吸血鬼、溫迪戈、杜拉罕有專屬打法，其他角色先用通用的打法。';
+  var PLAYBOOK_NOTE = '吸血鬼、溫迪戈、杜拉罕、福爾圖娜有專屬打法，其他角色先用通用的打法。';
 
   function isSoloUrl() {
     var q = (window.location && (window.location.search + window.location.hash)) || '';

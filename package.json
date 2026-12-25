@@ -39,6 +39,7 @@
     "test:miko": "node test/v27-miko.js",
     "test:bots": "node test/v32-bots.js",
     "bots": "node tools/bots.js",
+    "test:fortuna": "node test/v33-fortuna.js",
     "test:heist": "node test/v22-heist.js",
     "test:serpent": "node test/v19-serpent.js",
     "test:body": "node test/v19-body.js",

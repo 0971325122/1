@@ -102,7 +102,7 @@ function install(Room, T) {
   };
 
   // 移動速度：加速的部分（craving 的階段、奪取的加成）；減速的部分接在 room.js 的 slowOf
-  P.lureMove = function (p) { return (p.cvS ? this.lureMods(p).moveMult : 1) * (p.envy ? 1 + p.envy.boost : 1) * this.skinMove(p) * this.yuleMove(p) * this.mikoMove(p) * (this.heist ? this.heist.slow(p) : 1); };      // skinMove：V0.17 穿著別人的皮就用他的速度走
+  P.lureMove = function (p) { return (p.cvS ? this.lureMods(p).moveMult : 1) * (p.envy ? 1 + p.envy.boost : 1) * this.skinMove(p) * this.yuleMove(p) * this.mikoMove(p) * this.fateMove(p) * (this.heist ? this.heist.slow(p) : 1); };      // skinMove：V0.17 穿著別人的皮就用他的速度走
   P.lureSlow = function (p, now) {
     return (p.abj && now < p.abj.until ? 1 - p.abj.slow : 1) * (p.pitS && now < p.pitS.until ? 1 - p.pitS.slow : 1) * (p.envd && now < p.envd.until ? 1 - p.envd.weaken : 1);
   };

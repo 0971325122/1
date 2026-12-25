@@ -146,6 +146,7 @@ function install(Room, T) {
 
   // ------------------------------------------------------------------ 清除負面狀態、淨化
   const OFF = {
+    ties: (room, p) => room.purgeTies(p),                 // V0.33：被連結的線
     charm: (room, p, now) => room.endCharm(p, now),
     link: (room, p) => room.unlink(p),
     ride: (room, p, now) => room.dismount(p, now, 3),
@@ -177,6 +178,7 @@ function install(Room, T) {
   }
   // 清掉身上所有負面狀態，回傳清掉幾種
   P.cleanse = function (p, now) { let n = 0; for (const d of STATUS.BAD) n += wipe(this, p, d, now); return n; };
+  P.wipeBad = function (p, d, now) { return wipe(this, p, d, now); };      // V0.33：只清一種（結盟的那一刻，server/fortuna.js）
   // 清掉暫時的增益、層數減半，回傳一共幾種
   P.purge = function (p, now) {
     let n = 0;

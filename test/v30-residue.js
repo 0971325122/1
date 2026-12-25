@@ -12,7 +12,7 @@ const CH = require('../shared/characters.js');
 
 const SAMPLE = {
   arc: { r: 40, a: 0.4, half: 0.9, th: 5 }, claw: { r: 24, a: 0, half: 0.9, th: 3, gap: 4 }, thrust: { r: 46, a: 1, th: 6 }, ring: { r: 30, th: 6 }, pool: { r: 20 }, cone: { r: 30, a: 0, half: 0.6 },
-  fan: { r: 34, a: 0, half: 0.8 }, burst: { r: 40, n: 13 }, scorch: { r: 14 }, crack: { r: 30, n: 7, th: 2.5 }, gash: { r: 46, a: 0, th: 5, thorn: 1 }, runes: { r: 40 }
+  fan: { r: 34, a: 0, half: 0.8 }, burst: { r: 40, n: 13 }, scorch: { r: 14 }, crack: { r: 30, n: 7, th: 2.5 }, gash: { r: 46, a: 0, th: 5, thorn: 1 }, runes: { r: 40 }, strands: { r: 34, n: 24 }
 };
 const lum = (c) => parseInt(c.substr(1, 2), 16) * 0.3 + parseInt(c.substr(3, 2), 16) * 0.59 + parseInt(c.substr(5, 2), 16) * 0.11;
 // 算一格：有幾個像素、平均是六階裡的第幾階、佔到哪裡
@@ -27,7 +27,7 @@ function shot(shape, mat, seed, mark, hold, fade, cool, dim) {
   console.log('PIXEL ARENA 特效的停留與殘留測試');
   group('材質');
   await test('八個角色各有自己的材質，而且材質真的存在；六階顏色由亮到暗', () => {
-    const want = ['vampire', 'wendigo', 'lich', 'dullahan', 'succubus', 'marksman', 'yulefiend', 'miko'], mains = new Set();
+    const want = ['vampire', 'wendigo', 'lich', 'dullahan', 'succubus', 'marksman', 'yulefiend', 'miko', 'fortuna'], mains = new Set();
     for (const id of want) { assert(CH.has(id), '沒有這個角色：' + id); const m = R.of({ id }); assert(m, id + ' 沒有材質'); for (const k of ['main', 'soft', 'mark']) assert(R.MATS[m[k]], id + ' 的 ' + k); mains.add(m.main); }
     assert(mains.size === want.length, '有兩個角色共用同一種材質');
     for (const k in R.MATS) { const r = R.MATS[k].ramp; assert(r.length === 6, k); for (let i = 1; i < 6; i++) assert(lum(r[i]) < lum(r[i - 1]), k + ' 第 ' + i + ' 階沒有比較暗'); }

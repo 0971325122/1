@@ -515,7 +515,18 @@
     },
     // 73：散出去的紙垂（普攻的一部分）；74：荒魂的火（地獄變相的燃燒）
     { id: 'shide', name: '紙垂', type: 'skill', skill: 'shide', proj: true, bulletSpeed: 300, range: 160, damage: 8, knockback: 20, crit: 0 },
-    { id: 'hellfire', name: '荒魂之火', type: 'skill', skill: 'hellfire' }
+    { id: 'hellfire', name: '荒魂之火', type: 'skill', skill: 'hellfire' },
+    // ------------------------------------------------------------ 75：絲線（V0.33）——角色「福爾圖娜」的專屬武器。
+    // 使用者指定：傷害 8（必定暴擊 = 12）、1.1 秒一下、射程 260 px、被牆擋下、碰到隊友改成連結。飛行速度、擊退是製作端定的。
+    // thread：碰得到隊友（server/room.js 的 updateBullets → threadLink）。anyMode：近戰競技也能帶（它不是槍，只是走子彈那一條路）
+    {
+      id: 'goldthread', name: '絲線', type: 'gun', key: 0, charOnly: 'fortuna', auto: true, noAmmo: true, body: true, thread: true, anyMode: true, trait: '福爾圖娜專屬・碰到隊友會連結・不耗彈藥',
+      damage: 8, cooldown: 1.1, mag: 0, reserve: 0, reload: 0,
+      bulletSpeed: 560, range: 260, spread: 0, moveSpread: 0, pellets: 1, moveMult: 1.0,
+      bloom: 0, bloomMax: 0, kick: 0.3, knockback: 0
+    },
+    // 76：盟約（右鍵射出去的線；不造成傷害）
+    { id: 'covenant', name: '盟約', type: 'skill', skill: 'covenant', proj: true, thread: true, bulletSpeed: 560, range: 260, damage: 0, knockback: 0, crit: 0 }
   ];
   // 武器的 bleed 換算成流血那一套用的欄位（server/room.js 的 applyBleed）
   WEAPONS.forEach(function (w) { if (w.bleed) { w.bleed.bleedDps = w.bleed.damage / w.bleed.time; w.bleed.bleedTime = w.bleed.time; w.bleed.bleedTick = w.bleed.tick; } });
@@ -852,7 +863,8 @@
       { name: '第七發', loadout: { c: 'marksman', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } },
       { name: '借來的臉', loadout: { c: 'skinwalker', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } },
       { name: '平安夜', loadout: { c: 'yulefiend', t: 'smoke', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } } },
-      { name: '御神樂', loadout: { c: 'miko', t: 'flash', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } }
+      { name: '御神樂', loadout: { c: 'miko', t: 'flash', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } },
+      { name: '女神的絲線', loadout: { c: 'fortuna', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } }
     ],
     /*
      * 舊配置（V0.6 以前：自己搭配主武器 p、副武器 s、拳頭技能 k，角色 c 可能是已經退役的「預設角色」）自動換成一個正式角色：
@@ -980,6 +992,7 @@
     nailW: WIDX.nail_pursuit, severW: WIDX.char_skill_sever,      // V0.9.5：釘子追擊、C 的強化版
     mountW: WIDX.char_skill_mount,                                // V0.11：騎在馬上撞到人
     coalW: WIDX.gift_coal, prankW: WIDX.gift_prank,               // V0.21：禮物裡的煤炭、整人玩具
+    covenantW: WIDX.covenant,                                     // V0.33：盟約的線
     shideW: WIDX.shide, hellfireW: WIDX.hellfire,                 // V0.27：散出去的紙垂、荒魂的火
     hexfireW: WIDX.hexfire, recoilW: WIDX.recoil_bullet,          // V0.16：魔彈的火、第七發掉頭射死自己
     throwables: THROWABLES, throwIds: THROW_IDS,

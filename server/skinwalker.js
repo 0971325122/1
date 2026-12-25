@@ -65,6 +65,8 @@ const EV = {
   // V0.27（巫女）：mcl / mhr / mhm / mms / msz / mth 都是第 1 格
   mwd: null,
   hso: null,
+  // V0.33（福爾圖娜）：fbn 的名單在 maskEvent 另外換
+  tie: [1, 2], tix: [1, 2], cvn: [1, 2], cve: [1, 2], cvx: [1, 2], fmk: [1, 2], utr: [1, 2], utk: [1, 2], uts: [1, 2], fbn: [1, 2], fsv: [1, 2], ast: null,
   ymw: [2], ynt: [2], ycx: null, yp: null, yfr: null, ycl: null,
   die: null, left: null, gone: null, back: null, start: null, map: null, end: null, bo: null, zw: null, be: null, ex: null, hxe: null, mi: null
 };
@@ -190,6 +192,7 @@ function install(Room, T) {
     const swap = i => { const q = m.get(e[i]); if (q && q.wr) { if (out === e) out = e.slice(); out[i] = q.wr.alias; } };
     if (e[0] === 'sd' && e[2] !== 0 && e[2] !== 2) swap(1);
     else for (const i of at || DEF) swap(i);
+    if (e[0] === 'fbn' && Array.isArray(e[6]) && e[6].some(i => m.has(i))) { if (out === e) out = e.slice(); out[6] = e[6].map(i => { const q = m.get(i); return q && q.wr ? q.wr.alias : i; }); }
     if (e[0] === 'cs') {
       const a = this.byId.get(e[1]), k = a && a.chr.allSkills[e[5]], kind = k ? k.kind : '';
       if ((CS_TARGET[kind] && CS_PHASE[e[2]]) || e[2] === 21) swap(3);
@@ -234,6 +237,9 @@ function install(Room, T) {
     if (msg.yc) msg.yc = cols(msg.yc, [3]);
     if (msg.yn) msg.yn = cols(msg.yn, [0]);
     if (msg.hk) msg.hk = cols(msg.hk, [0]);
+    if (msg.ft) msg.ft = cols(msg.ft, [0, 1]);            // V0.33：線、命運目標、獎勵
+    if (msg.fd) msg.fd = cols(msg.fd, [0, 1]);
+    if (msg.fb) msg.fb = cols(msg.fb, [0]);
   };
   // 給自己的欄位
   P.skinMe = function (p, me, now) {

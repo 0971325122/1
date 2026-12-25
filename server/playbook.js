@@ -100,6 +100,11 @@ const KINDS = {
   homura: (k) => ({ shape: 'cone', dmg: k.damage + k.burnDps, max: k.range, arc: k.arc, delay: k.windup, lock: k.windup + k.recover }),
   muga: (k) => ({ shape: 'buff', melee: true, time: k.duration, dmg: 0 }),
   sanzen: (k) => ({ shape: 'self', dmg: k.slash1 + k.slash2 + k.slash3, max: k.radius, r: k.radius, delay: k.warn, cc: 3, lock: k.total, safe: !!k.invuln }),
+  // ---- 福爾圖娜 ----
+  guide: (k) => ({ shape: 'lock', dmg: 12, max: k.range }),                       // 本身不會痛；標記的 8 秒裡自己人的傷害 +20%
+  utter: (k) => ({ shape: 'lock', dmg: 15, max: k.range }),                       // 封一招、混亂兩秒（放不出技能、受傷 ×1.3）
+  amend: () => ({ shape: 'util' }),
+  covenant: (k) => ({ shape: 'line', dmg: 0, max: k.range, r: 13, speed: 560 }),
   // ---- 測試用角色 ----
   collapse: (k) => ({ shape: 'spot', dmg: 100, max: k.range, r: k.radius, delay: k.delay || 0.45, hold: true, wall: false }),
   intimidate: (k) => ({ shape: 'self', dmg: 15, max: k.radius, r: k.radius, delay: 0.1 }),
@@ -173,6 +178,26 @@ const USE = {
   kagura(M, k, f) { const h = M.look.hud, v = M.ailing() + (h.of >= 10 && M.hpf < 0.6 ? 0.35 : 0) - 0.3 - (f.d < 50 && f.los ? 0.1 : 0); return v > 0 ? { v, tol: 9 } : null; },
   // 陷阱放在腳邊：他正追過來才有用（一秒之後才會咬人，所以要有一點距離）
   maw: (M, k, f) => (f.chase && f.los && f.d > 44 && f.d < 135 && !f.arm.gun && M.look.myTraps.length < (k.max || 2) ? { v: 0.34, tol: 9 } : null),
+  // 修正：連著的人（盟約的對方也算）大招剛放完、還要等很久，而且旁邊正在打
+  amend(M) { const s = M.tiedWaiting(); return s >= 26 ? { v: 0.6 + Math.min(0.5, s / 160), tol: 9 } : null; },
+  // 道破：他有大招好了就封掉（自己的預見看得到會封哪一格）；正在蓄力的、衝過來的人先打斷
+  utter(M, k, f, s, now) {
+    if (!f.los || !M.hittable(f) || f.d > s.max - 8 || (f.t.fl & FL.FEAR)) return null;
+    const v = M.sealWorth(f, now) + (f.wind ? 0.3 : 0) + (f.chase && f.d < 130 ? 0.12 : 0) + (M.mates(now).length ? 0.08 : 0) - 0.12; return v > 0 ? { v, a: f.ang, d: f.d, tol: 0.2 } : null;
+  },
+  // 指引：有人一起打、或他快死了（拿得到獎勵）；自己一個人的話放著也是放著，只是排在道破後面
+  guide(M, k, f, s, now) {
+    if (!f.los || !M.hittable(f) || f.d > s.max - 8) return null;
+    let n = 0; for (const o of M.mates(now)) if (Math.hypot(o.x - f.x, o.y - f.y) < 230) n++;
+    const v = 0.06 + Math.min(2, n) * 0.16 + (f.hpe < 60 ? 0.2 : 0); return { v, a: f.ang, d: f.d, tol: 0.2 };
+  },
+  // 盟約：一次來了兩個人就先拉一個過來；只剩一個人的時候留到撐不住才用（結盟的時候對方會回血）。合作模式只剩自己：有危險就繞在自己身上
+  covenant(M, k, f, s) {
+    const h = M.look.hud; if (h.fn && h.fn[4] === 2) return f.d < 260 ? { v: 0.6, tol: 9 } : null;
+    if (!f.los || !f.clear || f.ring || M.shunned(f.id) || f.d > s.max * 0.8) return null;
+    let n = 0; for (const g of M.near) if (g.los && g.d < 230) n++; const p = M.pLine(f, s.speed, s.r, 0); if (p < 0.4 || (n < 2 && M.hpf > 0.45)) return null;
+    M.leadTo(f, f.d / s.speed); return { v: 0.55 * p + (n > 1 ? 0.2 : 0), a: M.la, d: M.ld, tol: Math.max(0.05, Math.atan2(8, f.d)) };
+  },
   chimney: () => null, mimic: () => null, guise: () => null, flue: () => null
 };
 
@@ -237,7 +262,8 @@ BOOK.vampire = {
     marksman: { edge: 0.9, note: '他瞄準的時候身體不能動：找到人就贏了' },
     skinwalker: { edge: 0.9, note: '搆不到我：看到走路沒有聲音的人先打再說' },
     yulefiend: { edge: 0.2, note: '不要追進他的煙囪和禮物盒中間，讓他自己走出來' },
-    miko: { edge: 0, note: '結界擋得住血流：被隔開就等它消失；三千大世界展開的時候馬上往外飛' }
+    miko: { edge: 0, note: '結界擋得住血流：被隔開就等它消失；三千大世界展開的時候馬上往外飛' },
+    fortuna: { edge: 0.45, note: '她的線每下 12 左右、一秒多才一條：直接壓上去。開幕、狂暴等她用掉道破再放；被結盟就等三秒、站到她旁邊再剪斷' }
   }
 };
 
@@ -279,7 +305,8 @@ BOOK.wendigo = {
     marksman: { edge: 0.9, note: '一戟就死，趕在契約解除之前找到他' },
     skinwalker: { edge: 0.9, note: '好吃，先吃他' },
     yulefiend: { edge: 0.3, way: 'far', note: '戟比樺樹枝長：站在盒子外面打，不要踩進去' },
-    miko: { edge: 0.1, way: 'far', note: '第 2 級以前會被結界關住；飛戟可以一下打碎結界' }
+    miko: { edge: 0.1, way: 'far', note: '第 2 級以前會被結界關住；飛戟可以一下打碎結界' },
+    fortuna: { edge: 0, way: 'close', note: '她跑得比我快、線又長，追不上就會被慢慢磨：舉著盾往牆角逼，用飛戟和超速進擊貼上去' }
   }
 };
 
@@ -305,7 +332,8 @@ BOOK.dullahan = {
     marksman: { edge: 0.9, note: '他瞄準的時候站著不動，衝過去就結束了' },
     skinwalker: { edge: 0.9, note: '搆不到我' },
     yulefiend: { edge: -0.6, foot: true, note: '他的盒子會吃掉衝撞：先看清楚地上有沒有盒子，等他追出來再衝；馬留著離開用' },
-    miko: { edge: 0, note: '結界會把我關住：看到符咒落下來先騎出去；她跳神樂的時候可以上' }
+    miko: { edge: 0, note: '結界會把我關住：看到符咒落下來先騎出去；她跳神樂的時候可以上' },
+    fortuna: { edge: 0.95, note: '她逃不掉：衝一輪就結束。有隊友被她連著的話先衝她，線就全斷了' }
   },
   /*
    * 一輪的節奏：
@@ -367,6 +395,42 @@ BOOK.dullahan = {
       const v = M.worth(f, s.dmg, p, M.followUp(k, s, f), 0) + M.stops(f, now + d / s.speed) * p - M.price(k) - (1 - p) * 0.25;
       return v > 0 ? { v, a: M.la, d: M.ld, tol: Math.max(0.06, Math.atan2(s.r * 0.6, d)) } : null;
     }
+  }
+};
+
+// ------------------------------------------------------------------ 福爾圖娜
+BOOK.fortuna = {
+  style: '有隊友：跟在隊友後面，金線留給殘血的，修正留到隊友大招剛放完；沒有隊友：拉開距離用絲線磨，道破封他的大招，撐不住就結盟',
+  // 絲線 260 px，比誰都遠：近戰的對手一律不讓他靠近；對方也是遠程就站在自己打得到、他打不太準的地方
+  // 兩個人都拿絲線：靠近一點線才來得及飛到，誰閃得好誰贏
+  band: (M, f) => (f.arm.w.thread ? [95, 150] : f.arm.gun ? [Math.min(200, Math.max(150, f.arm.R - 10)), 246] : [Math.max(130, f.arm.R + 80), 240]),
+  combos: [
+    { id: '封招標記', steps: ['utter', 'guide'] },                              // 混亂的人受傷 ×1.3，標記再 ×1.2
+    { id: '標記收頭', steps: ['guide', 'hit', 'hit'] }
+  ],
+  // 自己沒有強勢期；看別人用她：剛放完修正，隊友的大招全都回來了——那幾秒先不要衝
+  strong: () => 0,
+  weak: (v) => (v.cd('utter') > 2 ? 0.7 : 0.35),                                // 道破用掉了：接下來二十秒封不了招
+  prefer: (M, f) => (1 - f.hpe / 130) * 0.4 + (M.helped(f) ? 0.5 : 0),          // 打隊友正在打的那一個
+  plan(M, f, pl, now) {
+    if (pl.id === 'last') return;
+    if (M.heist() && f.d > 60) { pl.wR *= 1.2; return; }                         // 偷禮物：分數是禮物給的，照樣去撿、去送，線是順路連的（要去哪裡由 mind-mode.js 決定）
+    if (M.behind(f, pl, now)) { pl.wG *= 0.8; pl.wR *= 1.2; if (!f.arm.gun && f.d < f.arm.R + 60) { pl.id = 'kite'; M.flee(f, now, 0.5); pl.sprint = 1; } return; }
+    if (!f.arm.gun && f.d < f.arm.R + 70 && f.still < 0.3) { pl.id = 'kite'; pl.sprint = 1; pl.wR *= 1.2; M.flee(f, now, 0.45); }
+  },
+  step: (M, f, now) => M.weave(now),
+  // edge 照夢魘互打的勝率填（單挑；她本來就不是拿來單挑的）
+  vs: {
+    vampire: { edge: -0.45, note: '血流只有 210 px：站在 220 ~ 245 磨，道破留給他的飢餓狂暴；開幕好了就不要讓他靠近' },
+    wendigo: { edge: 0, note: '他追不上我：一直退、線一直打，盾舉著就繞到旁邊；飛戟橫著走閃掉' },
+    lich: { edge: -0.6, note: '打得比我遠：靠牆走，道破先封他的瞬移或安息之臂；被圍上就結盟' },
+    dullahan: { edge: -0.95, note: '跑不贏他：道破一定留給狂野狩獵；衝過來就結盟，趁那幾秒走遠' },
+    succubus: { edge: -0.95, note: '每一招都會魅惑：橫著走閃飛吻，香霧開了就跑，道破封她最大的那一招' },
+    marksman: { edge: 0.55, note: '他瞄準的時候站著不動：線一直打，契約解除之前就磨死他' },
+    skinwalker: { edge: -0.05, note: '看不出身分的人不要結盟；趴下來衝就橫著閃' },
+    yulefiend: { edge: -0.5, note: '靠近他絲線會被驚惶扣掉一大半：離他 100 px 以上，不要踩盒子' },
+    miko: { edge: -0.8, note: '結界擋得住絲線：被關住就等它消失；三千大世界一定要先封掉' },
+    fortuna: { edge: 0, note: '一樣的東西：靠近到線飛得到、又閃得掉的距離對射；結盟只會讓對方回血，不要先用' }
   }
 };
 

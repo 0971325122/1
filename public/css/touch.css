@@ -187,6 +187,13 @@ body.touch #hud-aim { display: none; }
 #touch-set.mount.lack canvas { opacity: 0.35; }
 body.touch #hud-skin { margin-bottom: calc(var(--u) * 0.3); padding-bottom: calc(var(--u) * 0.3); }
 
+/* ---- V0.33（福爾圖娜）：小輪盤縮小、下面那一行只在有連結時出現 ---- */
+body.touch #hud-fate { margin-bottom: calc(var(--u) * 0.3); padding-bottom: calc(var(--u) * 0.3); }
+body.touch #hud-fate-dial { width: calc(var(--u) * 3.2); height: calc(var(--u) * 3.2); }
+body.touch #hud-fate .lbl { display: none; }
+body.touch #hud-fate .fate-text > div:last-child .lbl { display: inline; margin-right: 0.3em; }
+body.touch #hud-fate-ties:not(.on) { display: none; }
+
 /* ---- V0.27（巫女）：供奉的面板窄一點 ---- */
 body.touch #hud-offer { margin-bottom: calc(var(--u) * 0.3); padding-bottom: calc(var(--u) * 0.3); }
 body.touch #hud-offer-icon { display: none; }

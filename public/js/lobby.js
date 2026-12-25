@@ -34,7 +34,7 @@
   // 這個角色在這個模式實際帶進場的武器：不能用槍的模式不帶槍，一把都不剩就改拿拳頭（跟伺服器同一套規則）
   function modeWeapons(c, m) {
     var ws = charWeapons(c);
-    if (m && m.guns === false) { ws = ws.filter(function (w) { return w.type !== 'gun'; }); if (!ws.length && weaponById('fists')) ws = [weaponById('fists')]; }
+    if (m && m.guns === false) { ws = ws.filter(function (w) { return w.type !== 'gun' || w.anyMode; }); if (!ws.length && weaponById('fists')) ws = [weaponById('fists')]; }
     return ws;
   }
   // 有哪些角色用這把武器、這個武器技能（圖鑑的「誰在用」）
@@ -264,7 +264,7 @@
   }
 
   // ------------------------------------------------------------------ 數值說明（全部從設定檔讀）
-  function critOf(w) { return w.crit !== undefined ? w.crit : (CFG.CRIT_CHANCE || 0); }
+  function critOf(w) { return w.thread && w.type === 'gun' ? 1 : w.crit !== undefined ? w.crit : (CFG.CRIT_CHANCE || 0); }
   // 「瞄準 → 畫法陣 → 射擊」的武器（V0.16 魔彈）
   function circleStats(k) {
     var t = !!(PA.Touch && PA.Touch.active);
@@ -287,6 +287,7 @@
       out.push(['傷害', w.pellets > 1 ? w.damage + ' × ' + w.pellets : String(w.damage)]);
       out.push(['攻擊速度', num(1 / w.cooldown) + ' 發/秒（' + (w.auto ? '全自動' : '半自動') + '）']);
       out.push(['攻擊距離', w.circle ? '全地圖（從法陣射出去，被牆擋下）' : w.range + ' px']);
+      if (w.thread) out.push(['碰到隊友', '不會傷人，改成把他「連結」；飛行速度 ' + num(w.bulletSpeed) + ' px/秒，被牆擋下，沒有擊退']);      // 絲線（V0.33）
       if (w.circle) circleStats(w.circle).forEach(function (r) { out.push(r); });      // V0.16 魔彈：瞄準、畫法陣、射擊
       if (w.jump) out.push(['群攻', '打中之後霧再蔓延到附近的敵人身上，最多 ' + w.jump.n + ' 人：每一跳 ' + num(w.jump.range) + ' px 內最近的、中間沒有牆，傷害每跳 ×' + num(w.jump.falloff, 2)]);      // 法術（V0.9.1）
       if (w.pierce) out.push(['貫穿', '打中人不會消失，路上每個敵人各打一次；牆擋得住']);      // 凝血矛（V0.9.4）
@@ -438,6 +439,23 @@
       out.push(['白痕', '每一下留下一道，停留 ' + num(k.scarTime) + ' 秒；敵人碰到再受 ' + num(k.scarDamage) + ' 傷害，同一人每 ' + num(k.scarEvery, 2) + ' 秒最多一次']);
       out.push(['限制', '期間不能放其他技能，也不能切換']);
       out.push(['神明回應', '延長到 ' + num(k.ansDuration) + ' 秒']);
+    } else if (k.kind === 'guide') {                              // ---- V0.33（福爾圖娜）----
+      out.push(['目標', '準心附近、' + num(k.range) + ' px 內看得到的一名敵人；沒指到人不進冷卻']);
+      out.push(['命運目標', num(k.duration) + ' 秒，頭上出現輪盤標記；自己和被連結的人對他傷害 +' + pct(k.bonus)]);
+      out.push(['擊殺獎勵', '期間由自己或被連結的人擊殺他，大家都獲得預見的那一種：' + [1, 2, 3, 4].map(function (n) { return CH.fateNote(c, n); }).join('／')]);
+    } else if (k.kind === 'utter') {
+      out.push(['目標', '準心附近、' + num(k.range) + ' px 內看得到的一名敵人；沒指到人不進冷卻']);
+      out.push(['封住技能', '一個技能立刻進入它自己的冷卻（最多 ' + num(k.sealMax) + ' 秒）：先看預見的那一格，不能用就換下一個準備好的']);
+      out.push(['混亂', num(k.duration) + ' 秒不能使用技能，受到的傷害 ×' + num(k.taken, 2)]);
+      out.push(['對 Boss', '不會混亂，下一招延後 ' + num(k.bossDelay) + ' 秒']);
+    } else if (k.kind === 'amend') {
+      out.push(['效果', '被連結（或盟約）的人所有主動技能的冷卻歸零；不包含別人的「修正」、投擲物、被動的冷卻']);
+      out.push(['條件', '至少要連著一個人，不然不發動、不進冷卻']);
+    } else if (k.kind === 'covenant') {
+      out.push(['射程', num(k.range) + ' px，被牆擋下；沒連到人冷卻縮短成 ' + num(k.miss) + ' 秒']);
+      out.push(['盟約', num(k.duration) + ' 秒：互相打不到，她的技能和加護都對他有效；相距太遠時加護暫停，盟約不會斷']);
+      out.push(['剪斷', num(k.cutAfter) + ' 秒後對方可以按 F 剪斷；最後 ' + num(k.warn) + ' 秒線會轉紅，雙方都看得到倒數']);
+      out.push(['再結盟', '同一個人 ' + num(k.lock) + ' 秒內不能再結盟']);
     } else if (k.kind === 'sanzen') {
       out.push(['範圍', '自己身邊半徑 ' + num(k.radius) + ' px，不看牆；自己不能移動' + (k.invuln ? '，從施放到最後一刀都無敵' : '')]);
       out.push(['展開', num(k.warn, 2) + ' 秒：神龕與鳥居，這時還跑得掉']);
@@ -754,6 +772,14 @@
     try { if (PA.Sprites && PA.Sprites.drawChar) PA.Sprites.drawChar(c, id, 0, pose || 0, dir, 0, scale); } catch (e) { /* 畫不出來就留空 */ }
     return c;
   }
+  // 128×128 的半身像（V0.33 福爾圖娜）：只有大廳用。沒有的角色回傳 null
+  var bustData = {};
+  function bustOf(c) {
+    if (!c.look || c.look.head !== 'fortuna' || !PA.FortunaBust) return null;
+    var B = bustData[c.id] || (bustData[c.id] = PA.FortunaBust.build()), cv = document.createElement('canvas'), g = cv.getContext('2d'), im;
+    cv.width = B.w; cv.height = B.h; cv.className = 'lb-char-cv lb-bust'; im = g.createImageData(B.w, B.h); im.data.set(B.data); g.putImageData(im, 0, 0);
+    return cv;
+  }
   // 兩個型態並排（V0.12：被動 craving 有一階寫了 form 的角色）。第二型態的圖在同一份圖集裡，姿勢編號問角色圖那邊（PA.Lilim.pick({ form: 2 })）；
   // 問不到（角色圖還沒有第二型態）就不畫這一排
   function formPose(form) {
@@ -836,6 +862,7 @@
         });
       });
     }
+    if (c.covenant) { anyK = true; add(info, charSkillCard(c, c.covenant, '右鍵')); }      // 盟約（V0.33）
     if (c.aux) { anyK = true; add(info, charSkillCard(c, c.aux, CH.auxKey || 'V')); }      // 附屬技能（V0.8）
     if (c.ult) { anyK = true; add(info, charSkillCard(c, c.ult, CH.ultKey || 'R')); }      // 終結技（V0.8.1）
     if (c.mount) { anyK = true; add(info, charSkillCard(c, c.mount, CH.mountKey || 'X')); }      // 騎乘（V0.11）
@@ -852,6 +879,16 @@
       add(omb, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', 'omen', 24), h('b', null, c.omen.name), c.omen.en ? h('span', 'dim', c.omen.en) : null));
       if (c.omen.desc) add(omb, h('div', 'lb-desc', c.omen.desc));
       add(info, omb);
+    }
+    if (c.ties) {                                              // 福爾圖娜的三個被動（V0.33）
+      [[c.luck, 'luck', [['普攻', '必定暴擊，傷害 ×1.5'], ['例外', '頭盔會減少多出來的傷害；不會被暴擊的人（無頭騎士）照原本的傷害']]],
+        [c.ties, 'ties', [['連結', '最多 ' + num(c.ties.max) + ' 名隊友，' + num(c.ties.duration) + ' 秒，超過 ' + num(c.ties.reach) + ' px 會斷；第三條線換掉最快到期的'], ['加護', '暴擊率 +' + pct(c.ties.crit) + '、每秒回復 ' + num(c.ties.heal)], ['金線', '受到致命傷時留下 ' + num(c.ties.saveHp) + ' 生命並無敵 ' + num(c.ties.saveInvuln, 2) + ' 秒，同一人 ' + num(c.ties.saveLock) + ' 秒一次'], ['銀線', '移速 +' + pct(c.ties.move) + '、技能冷卻加快 ' + pct(c.ties.haste)]]],
+        [c.foresee, 'foresee', [['看得到', '下一條線、下一個擊殺獎勵、下一次道破封哪一格；只有自己看得到'], ['腳邊的微光', '白襪亮 = 下一條是銀線、黑襪亮 = 金線（也只有自己看得到）']]]].forEach(function (r) {
+        var b = h('div', 'lb-char-skill');
+        add(b, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', r[1], 24), h('b', null, r[0].name), r[0].en ? h('span', 'dim', r[0].en) : null));
+        if (r[0].desc) add(b, h('div', 'lb-desc', r[0].desc));
+        add(b, statLine(r[2])); add(info, b);
+      });
     }
     if (c.offering) {                                          // 巫女的三個被動（V0.27）
       var mkRows = function (P, key, rows) {
@@ -1296,6 +1333,7 @@
       });
       (cc.skills || []).forEach(function (k, i) { if (k) add(box, skillChip(cc, k, i)); });
       if (cc.sets) cc.sets.list.forEach(function (gs) { gs.own.forEach(function (k, i) { if (k) add(box, skillChip(cc, k, i)); }); });      // 兩套技能組（V0.8）
+      if (cc.covenant) add(box, chip('weapon', 'covenant', cc.covenant.name, '右鍵'));      // 盟約（V0.33）
       if (cc.aux) add(box, chip('cskill', cc.id + ':' + cc.aux.uid, cc.aux.name, CH.auxKey || 'V'));
       if (cc.ult) add(box, chip('cskill', cc.id + ':' + cc.ult.uid, cc.ult.name, CH.ultKey || 'R'));
       if (cc.guise) add(box, chip('cskill', cc.id + ':' + cc.guise.uid, cc.guise.name, CH.mountKey || 'X'));      // 穿上（V0.17）
@@ -1485,11 +1523,12 @@
       var keysOf = function (list) { return (list || []).map(function (k, i) { return k ? SKILL_KEYS[i] + '：' + k.name : ''; }).filter(Boolean); };
       var ks = keysOf(c.skills), wl = [];
       if (c.weaponSkills) charWeapons(c).forEach(function (w) { var wk = keysOf(c.weaponSkills[w.id]); if (wk.length) wl.push(w.name + '　' + wk.join('　')); });   // 技能跟著武器變的角色：一把武器一行
-      add(b, charPreview(c.id, c.look && c.look.tall && c.look.head === 'veil' ? 64 : 48), h('span', 'lb-card-name', c.name), c.title ? h('span', 'lb-card-sub lb-title', '「' + c.title + '」') : null, h('span', 'lb-card-sub', charWeapons(c).map(function (w) { return w.name + (c.stageLocks && c.stageLocks.hasOwnProperty(w.id) && c.craving ? '（🔒' + stageName(c.craving, c.stageLocks[w.id]) + '解鎖）' : ''); }).join('、') || '拳頭'));      // V0.12：要升階才能用的武器標出來
+      add(b, bustOf(c) || charPreview(c.id, c.look && c.look.tall && c.look.head === 'veil' ? 64 : 48), h('span', 'lb-card-name', c.name), c.title ? h('span', 'lb-card-sub lb-title', '「' + c.title + '」') : null, h('span', 'lb-card-sub', charWeapons(c).map(function (w) { return w.name + (c.stageLocks && c.stageLocks.hasOwnProperty(w.id) && c.craving ? '（🔒' + stageName(c.craving, c.stageLocks[w.id]) + '解鎖）' : ''); }).join('、') || '拳頭'));      // V0.12：要升階才能用的武器標出來
       if (c.sets) c.sets.list.forEach(function (gs, gsi) {      // 兩套技能組（V0.8）：一套一行；V0.12：要升階才換得過去的那一套標出來
         var gk = keysOf(gs.own);
         if (gk.length) wl.push(gs.name + (gsi > 0 && c.sets.lockStage > 0 && c.craving ? '（🔒' + stageName(c.craving, c.sets.lockStage) + '解鎖）' : '') + '　' + gk.join('　'));
       });
+      if (c.covenant) wl.push('右鍵：' + c.covenant.name);
       if (c.aux) wl.push((CH.auxKey || 'V') + '：' + c.aux.name);
       if (c.ult) wl.push((CH.ultKey || 'R') + '：' + c.ult.name);
       if (c.guise) wl.push((CH.mountKey || 'X') + '：' + c.guise.name);      // 穿上（V0.17）
@@ -1497,8 +1536,8 @@
       wl.forEach(function (line) { add(b, h('span', 'lb-card-sub', line)); });
       // V0.12：有註解的被動（角色資料的 note）自己一行，註解直接放在名稱正下方（字比較大、粗體、有底色）；其他的照舊列在同一行
       var lp = lurePassives(c), noted = lp.filter(function (x) { return !!x.note; });
-      var pas = [c.passive, c.resist, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim, c.pierce, c.rally, c.domain, c.oath, c.relic, c.laststand, c.rider, c.headless, c.pact, c.flay, c.scales, c.omen, c.terror, c.gifts, c.offering, c.sense, c.hell].concat(lp.filter(function (x) { return !x.note; })).filter(Boolean).map(function (x) { return x.name; });
-      add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : '沒有主動技能')), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (pas.length && (lp.length || c.curse || c.shade || c.wither || c.reclaim || c.pierce || c.rally || c.domain || c.oath || c.relic || c.laststand || c.rider || c.headless || c.pact || c.terror || c.offering) ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
+      var pas = [c.passive, c.resist, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim, c.pierce, c.rally, c.domain, c.oath, c.relic, c.laststand, c.rider, c.headless, c.pact, c.flay, c.scales, c.omen, c.terror, c.gifts, c.offering, c.sense, c.hell, c.luck, c.ties, c.foresee].concat(lp.filter(function (x) { return !x.note; })).filter(Boolean).map(function (x) { return x.name; });
+      add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : '沒有主動技能')), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (pas.length && (lp.length || c.curse || c.shade || c.wither || c.reclaim || c.pierce || c.rally || c.domain || c.oath || c.relic || c.laststand || c.rider || c.headless || c.pact || c.terror || c.offering || c.ties) ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
       noted.forEach(function (x) { add(b, h('span', 'lb-card-sub', '被動：' + x.name), nameNote(x, 'card')); });
       add(r0, b);
     });

@@ -61,7 +61,7 @@ P.errand = function (f, pl, now) {
     if (w.n >= 2 || w.pts >= 3 || f.d > 70) { pl.id = 'carry'; pl.band = null; pl.free = 1; pl.wR = 1.1; pl.wG *= 0.45; pl.sprint = 1; pl.cover = 0; this.goTo(home.x, home.y, now); return true; }
     return false;
   }
-  if (kill || L.bags.has(f.id)) { pl.wG *= 1.3; pl.sprint = 1; return false; }                                                           // 他背著禮物：打倒了就全掉出來
+  if (kill || (L.bags.has(f.id) && !this.arm.w.thread)) { pl.wG *= 1.3; pl.sprint = 1; return false; }                                                           // 他背著禮物：打倒了就全掉出來（拿絲線的人打不倒誰，照樣去撿）
   // 手上空著：分數是禮物給的，不是擊殺。沒有人貼著我就去撿，順路打得到的照打
   if (f.d < 52 || (f.chase && f.d < 80 && this.adv > 0.9)) return false;
   const o = this.objective(now); if (!o || (o.run === false && f.d < 170)) return false;

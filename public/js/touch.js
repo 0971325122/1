@@ -43,7 +43,7 @@
   var fy = -1;                                                                // 飛行鈕目前按著的手指
   var ax = { id: -1, sx: 0, sy: 0, dx: 0, dy: 0, drag: false };               // 附屬技能鈕（V0.8）
   var defer = [false, false, false];                                          // 這一格的技能是「放開才施放」（巫妖的技能）：按住時先不送按鍵
-  var LICHK = { firewave: 1, whisper: 1, gravearms: 1, vortex: 1, dread: 1, tether: 1, rite: 1, blight: 1, doom: 1, assault: 1, cocoon: 1, verdict: 1, impale: 1, crusade: 1, sever: 1, kiss: 1, abyss: 1, pride: 1, wrath: 1, envy: 1, mimic: 1, seeker: 1, downpour: 1, seventh: 1, kekkai: 1, homura: 1 };   // V0.27：尊神之名（落點）、森羅炎象（方向）。V0.9.2：暗黑強襲也是（拖曳決定準心指著誰；沒拖就自動挑搆得到的敵人）；V0.9.4：繭中謁見也是（拖曳決定血絲往哪裡甩）      // V0.9.5：品牌經理的四招也是（拖曳決定落點、目標、衝鋒的方向）
+  var LICHK = { guide: 1, utter: 1, firewave: 1, whisper: 1, gravearms: 1, vortex: 1, dread: 1, tether: 1, rite: 1, blight: 1, doom: 1, assault: 1, cocoon: 1, verdict: 1, impale: 1, crusade: 1, sever: 1, kiss: 1, abyss: 1, pride: 1, wrath: 1, envy: 1, mimic: 1, seeker: 1, downpour: 1, seventh: 1, kekkai: 1, homura: 1 };   // V0.27：尊神之名（落點）、森羅炎象（方向）。V0.9.2：暗黑強襲也是（拖曳決定準心指著誰；沒拖就自動挑搆得到的敵人）；V0.9.4：繭中謁見也是（拖曳決定血絲往哪裡甩）      // V0.9.5：品牌經理的四招也是（拖曳決定落點、目標、衝鋒的方向）
   // V0.9.1：食腐者之王的三個技能也是放開才施放（拖曳決定落點）
   // V0.12（魅魔這一類）：飛吻（方向）、深淵（落點）、烙印／奪取（準心要指在敵人附近）、躍起砸地（準心的距離 = 跳多遠）也是放開才施放；
   //   香霧（haze）是按一下就開始蓄力，蓄力中的「取消」沿用 V0.9.4 那一顆（altUsable 的 winding）。
@@ -75,6 +75,7 @@
     var N = PA.Net, r = N && N.roster ? N.roster[e.id] : null, m = N && N.roster ? N.roster[N.myId] : null;
     if (PA.Story && PA.Story.on && !PA.Story.target(e)) return true;
     if (!r) return false;
+    if (PA.Destiny && PA.Destiny.partner() === e.id) return true;      // 盟約裡的那一位（V0.33）
     return !!(N.mode && N.mode.coop && !r.npc) || (r.mo > 0 && r.mo === N.myId) || (r.lord > 0 && (r.lord === N.myId || (m && r.lord === m.lord))) || (!!m && m.lord > 0 && m.lord === e.id);
   }
   // 畫面上離 (x, y) 最近的敵人，牆擋著也算
@@ -405,7 +406,9 @@
       else if (K && e.type === 'pointerup' && enabled) {
         var al = ax.drag ? auxAim() : { a: (mv.id >= 0 && mv.mag > MOVE_DEAD ? mv.ang : aimA), L: K.range };
         hold.until = nowS() + THROW_HOLD; hold.a = al.a; hold.L = al.L; hold.lob = false; hold.skill = true; aimA = al.a;
-        latch.aux = true;
+        // 盟約（V0.33）：右鍵。直接點 = 射向最近的敵人
+        if (K.kind === 'covenant') { latch.cancel = true; var ctg = !ax.drag && view.me && Settings.data.autoAim ? pickTarget(K.range) : null; if (ctg) { hold.a = aimA = Math.atan2(ctg.y - view.me.y, ctg.x - view.me.x); hold.L = Math.hypot(ctg.x - view.me.x, ctg.y - view.me.y); } }
+        else latch.aux = true;
       }
       ax.id = -1; ax.drag = false; cls(el.aux, 'down', false);
     });
@@ -444,7 +447,7 @@
   // 這一格現在是不是「放開才施放」的技能（V0.8 巫妖的六個技能：要先決定方向或落點）
   function aimOnRelease(i) { var d = curSkills[i]; return !!d && !!d.k && !!LICHK[d.k.kind]; }
   // 正在按（或剛放開）的技能裡，要自己挑目標的那一種（V0.9.2 暗黑強襲）搆得到多遠：自動瞄準照這個距離找人，不是照手上武器的距離
-  function skillReach() { for (var i = 0; i < 3; i++) { var d = curSkills[i]; if ((sk[i] >= 0 || latch.k[i]) && d && d.k && (d.k.kind === 'assault' || d.k.kind === 'impale' || d.k.kind === 'verdict' || d.k.kind === 'kekkai' || d.k.kind === 'homura' || LUREK[d.k.kind])) return reachOf(d.k); } return 0; }      // V0.12：魅魔的五招照被動 noble 放大之後的距離找人
+  function skillReach() { for (var i = 0; i < 3; i++) { var d = curSkills[i]; if ((sk[i] >= 0 || latch.k[i]) && d && d.k && (d.k.kind === 'assault' || d.k.kind === 'impale' || d.k.kind === 'verdict' || d.k.kind === 'guide' || d.k.kind === 'utter' || d.k.kind === 'kekkai' || d.k.kind === 'homura' || LUREK[d.k.kind])) return reachOf(d.k); } return 0; }      // V0.12：魅魔的五招照被動 noble 放大之後的距離找人
   // 附屬技能鈕拖曳的方向與距離（拖到底 = 最遠）
   function auxAim() {
     var K = view.aux, len = Math.sqrt(ax.dx * ax.dx + ax.dy * ax.dy), f = clamp((len - S.B * SKILL_DEAD) / (S.B * 2.2), 0, 1);
@@ -715,16 +718,17 @@
     }
 
     // 附屬技能（V0.8，巫妖的空間巫術）：有的角色才顯示
-    var adef = (h.char && h.char.aux && h.vc >= 0) ? h.char.aux : null, aid = adef ? h.char.id : '';
+    var cvf = h.char && h.char.covenant && h.fate && h.fate.fn && h.fate.fn[4] > 0 ? h.fate.fn : null;      // V0.33（福爾圖娜）：同一顆是盟約（右鍵）
+    var adef = cvf ? h.char.covenant : (h.char && h.char.aux && h.vc >= 0) ? h.char.aux : null, aid = adef ? h.char.id : '';
     view.aux = adef;
     if (last.aux !== aid) {
       last.aux = aid;
       cls(el.aux, 'hidden', !adef);
-      if (adef) drawIcon(el.aux.cv, 'cskill', h.char.id + ':' + adef.uid); else clearIcon(el.aux.cv);
+      if (cvf) drawIcon(el.aux.cv, 'weapon', 'covenant'); else if (adef) drawIcon(el.aux.cv, 'cskill', h.char.id + ':' + adef.uid); else clearIcon(el.aux.cv);
       el.aux.title = adef ? adef.name : '';
     }
     if (adef) {
-      var acd = Math.max(0, h.vc || 0), ach = adef.cooldown > 0 ? Math.round(Math.min(1, acd / adef.cooldown) * 100) : 0;
+      var acd = Math.max(0, cvf ? cvf[3] : h.vc || 0), ach = adef.cooldown > 0 ? Math.round(Math.min(1, acd / adef.cooldown) * 100) : 0;
       if (last.auxCd !== ach) { last.auxCd = ach; el.aux.cd.style.height = ach + '%'; }
       var ant = acd > 0.05 ? (acd >= 1 ? String(Math.ceil(acd)) : acd.toFixed(1)) : '';
       if (last.auxN !== ant) { last.auxN = ant; el.aux.num.textContent = ant; }

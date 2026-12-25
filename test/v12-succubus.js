@@ -94,7 +94,7 @@ const poke = (room, v, a, n, o) => room.damage(v, a, n, Object.assign({ kind: 's
   await test('魅魔是正式角色：加在清單最後（編號 17，排在杜拉罕後面），不用開關就選得到；前面的編號都沒動', () => {
     assert(SU.idx === 17 && CH.at(17) === SU && CH.at(16).id === 'dullahan', '編號：' + SU.idx);
     assert(!SU.test && !SU.npc && !SU.retired && SU.name === '魅魔', '正式角色');
-    assert(CH.allowed('succubus') && CH.visible().map((c) => c.id).filter((id) => !/^t_/.test(id)).join() === 'vampire,wendigo,lich,dullahan,succubus,marksman,skinwalker,yulefiend,miko', '選單：' + CH.visible().map((c) => c.id));
+    assert(CH.allowed('succubus') && CH.visible().map((c) => c.id).filter((id) => !/^t_/.test(id)).join() === 'vampire,wendigo,lich,dullahan,succubus,marksman,skinwalker,yulefiend,miko,fortuna', '選單：' + CH.visible().map((c) => c.id));
     assert(Loadout.normalize({ c: 'succubus' }, { testChars: false }).c === 'succubus', '配置');
     const order = CH.list.slice(0, 17).map((c) => c.id).join();
     assert(order === 'default,blade,vampire,wendigo,lich,zombie,infected,carrion,scavenger,wolf,sovereign,brandmgr,boss_sovereign,boss_brandmgr,bloodling,nailsworn,dullahan', '前面的編號不能動：' + order);

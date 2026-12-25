@@ -119,6 +119,9 @@
   // V0.27（巫女）：姿勢、結界、淨化、火焰、三千大世界都在 public/js/kagura.js；事件格式在 server/miko.js 開頭
   var KG = PA.Kagura, KCTX = { V: V, entOf: entOf, posOf: posOf, charOfId: charOfId, nameOf: nameOf, HUD: HUD, me: 0, quiet: false };
   function kctx(quiet) { KCTX.me = Net.myId; KCTX.quiet = !!quiet; return KCTX; }
+  // V0.33（福爾圖娜）：絲線、盟約、命運之輪、獎勵都在 public/js/destiny.js；事件格式在 server/fortuna.js 開頭
+  var FN = PA.Destiny, FCTX = { V: V, entOf: entOf, posOf: posOf, charOfId: charOfId, nameOf: nameOf, HUD: HUD, me: 0, quiet: false };
+  function fctx(quiet) { FCTX.me = Net.myId; FCTX.quiet = !!quiet; return FCTX; }
   // V0.22（偷禮物）：頭飾、袋子、禮物、比分都在 public/js/heist.js；事件格式在 server/heist.js 開頭
   var HZ = PA.Heist, HCTX = { HUD: HUD, quiet: false };
   function gctx(quiet) { GCTX.me = Net.myId; GCTX.quiet = !!quiet; return GCTX; }
@@ -157,7 +160,7 @@
         var t = W[i].type;
         if (t !== 'gun' && t !== 'melee') continue;
         if (W[i].charOnly) continue;                     // 角色專屬武器不在自由切換的清單裡
-        if (mode && mode.guns === false && t === 'gun') continue;
+        if (mode && mode.guns === false && t === 'gun' && !W[i].anyMode) continue;
         if (mode && mode.melee === false && t === 'melee' && !W[i].fists) continue;
         slotCache.list.push(i);
       }
@@ -597,6 +600,8 @@
       if (WH && Wd.id === 'thornblade') WH.onHit('blade', hx, hy, dir, dmg, finisher, mine, false);                // 荊棘大劍（V0.11）：幽藍的火花
       if (GS && Wd.id === 'boneclaw') GS.onHit('claw', hx, hy, dir, dmg, finisher, mine);                          // 骨爪（V0.17）：撕開的肉和骨屑
       if (AL && Wd.id === 'tailwhip') AL.onHit('whip', hx, hy, dir, dmg, finisher, mine, false, id === me);        // 惡魔尾鞭（V0.12）：粉紅的火花和小愛心
+    } else if (FN && Wd && Wd.thread) {                 // 絲線（V0.33）：一枚金幣、金色的火星
+      FX.blood(hx, hy, dir, dmg / 34, false); FN.onHit(hx, hy, dir, dmg, crit, mine, id === me);
     } else {                                            // 槍
       if (Wd && Wd.bolt) PA.Requiem.drain(hx, hy, dir, dmg / 40); else FX.blood(hx, hy, dir, dmg / 30, false);      // 食腐者之王的法術：散出來的是灰
       if (Wd && Wd.spear) FX.spearPierce(hx, hy, dir, false);                           // 凝血矛（V0.9.4）：貫穿過去
@@ -606,7 +611,7 @@
       // 子彈：停頓照射速縮短（夜宴 0.12 秒一發只停一格），不畫亮光；重的（狙擊）才有尾音
       strike(dmg >= 40 ? 1 : 0, hx, hy, dir, mine, { onMe: id === me, every: Wd ? Wd.cooldown : 0.3, soft: dmg < 20, mute: dmg < 20 }); spray(hx, hy, dir, dmg, Wd && Wd.stream ? 0.35 : 0.4, 0.5);
     }
-    if (crit) { FX.crit(hx, hy); Audio.play('crit', hx, hy, undefined, mine ? 1 : 0.5); if (mine) FX.hitstop(FX.STOP.heavy, Wd && Wd.cooldown); }
+    if (crit && !(FN && Wd && Wd.thread)) { FX.crit(hx, hy); Audio.play('crit', hx, hy, undefined, mine ? 1 : 0.5); if (mine) FX.hitstop(FX.STOP.heavy, Wd && Wd.cooldown); }
 
     if (seen) {
       var col = id === me ? '#ff5a5f' : (att === me ? '#f2c037' : '#f4f4ec');
@@ -950,6 +955,7 @@
           break;
         }
         var ml = spr ? spr.hold + spr.len : 10;
+        if ((Wp.thread || Wp.id === 'covenant') && FN) { FN.onShot(id, wi, x, y, a0, t, fctx(quiet)); break; }      // 絲線、盟約（V0.33）：從指尖射出去，沒有火光和彈殼
         if (Wp.maw && AL) {                                // 暴食的渴望（V0.12）：手一揮放出一張巨口，沒有火光和彈殼
           v.alShotT = t; AL.muzzle(x, y, a0, id === me);
           if (id === me) FX.shake(1.2, 0.1);
@@ -983,7 +989,8 @@
       case 'be': {
         var bw = FX.endBullet(e[1], e[2], e[3], e[4]);
         if (quiet) break;
-        if (W[bw] && W[bw].rune) { FX.runeHit(e[2], e[3], false); if (e[4] === 0) Audio.play('wall', e[2], e[3], undefined, 0.3); }      // 咒言打到東西：符文碎掉
+        if (FN && W[bw] && (W[bw].thread || W[bw].id === 'covenant')) FN.onEnd(e[2], e[3], e[4], t, fctx(quiet));      // 絲線、盟約到盡頭（V0.33）
+        else if (W[bw] && W[bw].rune) { FX.runeHit(e[2], e[3], false); if (e[4] === 0) Audio.play('wall', e[2], e[3], undefined, 0.3); }      // 咒言打到東西：符文碎掉
         else if (W[bw] && W[bw].bolt) { if (PA.Requiem) PA.Requiem.boltHit(e[2], e[3]); if (e[4] === 0) Audio.play('wall', e[2], e[3], undefined, 0.3); }      // 食腐者之王的法術打到東西：炸開一張骷髏形的霧
         else if (W[bw] && W[bw].maw && AL) { if (e[4] === 0) AL.mawEnd(e[2], e[3], 0); }      // 巨口（V0.12）撞到牆：咬一口（咬到人的那一口在命中事件；畫面上先撞到牆的在 effects.js）
         else if (W[bw] && W[bw].spear) { FX.spearShatter(e[2], e[3], Math.random() * 6.28, !!W[bw].proj); if (e[4] === 0) Audio.play('wall', e[2], e[3], undefined, 0.4); }      // 血矛撞到牆（V0.9.4）：碎成血晶
@@ -1100,6 +1107,7 @@
         if (WH && WH.isMine(ck) && WH.onSkill(e, cph, ck, t, wctx(quiet))) break;       // 杜拉罕的騎乘、騎著衝撞、連斬（V0.11）：演出都在 wildhunt.js
         if (AL && AL.isMine(ck) && AL.onSkill(e, cph, ck, t, actx(quiet))) break;       // 魅魔的六種技能（V0.12）：演出都在 allure.js
         if (YU && YU.isMine(ck) && YU.onSkill(e, cph, ck, t, yctx(quiet))) break;       // 聖誕魔人的煙囪、聖誕驚魂夜（V0.21）
+        if (FN && FN.isMine(ck) && FN.onSkill(e, cph, ck, t, fctx(quiet))) break;       // 福爾圖娜的三種技能（V0.33）
         if (KG && KG.isMine(ck) && KG.onSkill(e, cph, ck, t, kctx(quiet))) break;       // 巫女的六招（V0.27）
         if (GS && GS.isMine(ck) && GS.onSkill(e, cph, ck, t, sctx(quiet))) break;       // 皮行者的三種技能（V0.17）：演出都在 guise.js
         if (DS && DS.isMine(ck) && DS.onSkill(e, cph, ck, t, dctx(quiet))) break;       // 魔彈射手的三種技能（V0.16）：演出都在 devilshot.js
@@ -1260,6 +1268,10 @@
         if (YU) YU.onEvent(e, t, yctx(quiet));
         break;
       // 巫女（V0.27；事件格式在 server/miko.js）：清掉負面狀態、結界、淨化、炎象、無我的一刀、三千大世界、被絲線束縛
+      // 福爾圖娜（V0.33；事件格式在 server/fortuna.js）
+      case 'tie': case 'tix': case 'cvn': case 'cve': case 'cvx': case 'fmk': case 'fbn': case 'utr': case 'utk': case 'uts': case 'amd': case 'fsv': case 'ast':
+        if (FN) FN.onEvent(e, t, fctx(quiet));
+        break;
       case 'mcl': case 'mwd': case 'mhr': case 'mhm': case 'mms': case 'msz': case 'mth':
         if (KG) KG.onEvent(e, t, kctx(quiet));
         break;
@@ -1550,7 +1562,7 @@
         var killer = e[2], dw = e[3], dx = e[4], dy = e[5], ddir = e[6], streak = e[7] || 0, dW = W[dw];
         var heavy = !!dW && (dW.type === 'skill' || dW.type === 'throw' || dW.damage >= 45);
         addCorpse(dx, dy, ddir, t, (id - 1) % 16, heavy ? 14 : 7, Net.roster[id] ? Net.roster[id].ch : 0, id);
-        if (((DS && DS.isShooter(charOfId(id))) || (GS && GS.isWalker(charOfId(id))) || (LV && LV.isSerpent(charOfId(id))) || (YU && YU.isFiend(charOfId(id))) || (KG && KG.isMiko(charOfId(id)))) && (ent = entOf(id))) corpses[state.corpseN - 1].face = LV && LV.standOf(charOfId(id)) ? LV.row(ent, V(id)) : ((Math.round(ent.aim / (Math.PI / 4)) % 8) + 8) % 8;      // 魔彈射手（V0.16）：照倒下時的方向播倒下的動畫
+        if (((DS && DS.isShooter(charOfId(id))) || (GS && GS.isWalker(charOfId(id))) || (LV && LV.isSerpent(charOfId(id))) || (YU && YU.isFiend(charOfId(id))) || (KG && KG.isMiko(charOfId(id))) || (FN && FN.isFate(charOfId(id)))) && (ent = entOf(id))) corpses[state.corpseN - 1].face = LV && LV.standOf(charOfId(id)) ? LV.row(ent, V(id)) : ((Math.round(ent.aim / (Math.PI / 4)) % 8) + 8) % 8;      // 魔彈射手（V0.16）：照倒下時的方向播倒下的動畫
         if (KG && KG.isMiko(charOfId(id)) && (ent = entOf(id))) corpses[state.corpseN - 1].set = PA.CHARACTERS.setOfBits(charOfId(id), ent.ps || 0) === 1 ? 1 : 0;      // V0.27：和魂、荒魂倒下的樣子不一樣
         v = vis[id]; if (v) { v.downBy = 0; v.grabTarget = 0; v.leap = null; v.airH = 0; v.chargeCode = 0; }
         dropSpear(id); if (AL) AL.onDeath(id, v);
@@ -1629,7 +1641,7 @@
       }
       case 'end': {                                       // ['end', 贏家(0 = 沒有), 原因, 名次表, 幾秒後下一回合]
         HUD.bigBoard(false); HUD.death(false); HUD.combo(0);
-        HUD.end(true, { winner: e[1], reason: e[2], table: e[3] || [], sec: e[4] || 0, myId: me, mode: Net.mode, hs: Net.mode && Net.mode.heist ? e[5] || null : null, zw: Net.mode && (Net.mode.boss || Net.mode.heist) ? null : e[5] || null, bo: Net.mode && Net.mode.boss ? e[5] || null : null });   // zw：喪屍模式（V0.9）[撐到第幾波, 撐了幾秒]
+        HUD.end(true, { winner: e[1], reason: e[2], table: e[3] || [], sec: e[4] || 0, myId: me, mode: Net.mode, hs: Net.mode && Net.mode.heist ? e[5] || null : null, zw: Net.mode && (Net.mode.boss || Net.mode.heist) ? null : e[5] || null, bo: Net.mode && Net.mode.boss ? e[5] || null : null, as: e[6] || null });   // zw：喪屍模式（V0.9）[撐到第幾波, 撐了幾秒]
         Audio.play('end', undefined, undefined, e[1] === me || e[2] === 'slain' || (HZ && HZ.on && e[5] && e[5][0] === HZ.teamOf(me)) ? 1 : 0);
         syncInput();                                      // 結算期間凍結操作（Net.match.state 這時已經是 2）
         break;
@@ -1980,6 +1992,7 @@
       if (WH && shownAs(e).look.head === 'headless') WH.ambient(e, v, t, PA.Sprites.char(((e.cid || e.id) - 1) % 16, e.ch));      // 無頭騎士（V0.11）：往上飄的藍火、馬蹄印和馬蹄聲、衝撞的速度線
       if (DS && (e.lx || DS.isShooter(shownAs(e)))) DS.ambient(e, v, t, shownAs(e));      // V0.16：魔彈射手身邊的藍火星、身上燒著藍黑色火焰的人
       if (YU && (e.lx || YU.isFiend(shownAs(e)))) YU.ambient(e, v, t, shownAs(e));      // V0.21：麻袋漏的煤渣、化煙、拆禮物的紙屑；煤炭的火星、雪橇的雪、彩燈的火花（任何角色）
+      if (FN) FN.ambient(e, v, t, shownAs(e));            // V0.33：命運目標、獎勵的光點、輪盤的火星
       if (KG && (e.lx || KG.isMiko(shownAs(e)))) KG.ambient(e, v, t, shownAs(e));      // V0.27：神樂的紙花和鈴聲、荒魂的火星（任何角色身上的火）
       if (GS && (e.lx || GS.isWalker(shownAs(e)))) GS.ambient(e, v, t, shownAs(e));      // V0.17：皮行者沿路的抓痕、恐懼中的人冒冷汗
       if (AL && (e.lx || shownAs(e).craving)) AL.ambient(e, v, t, shownAs(e));      // V0.12：魅魔身邊的愛心與光點、香霧裡飄落的光點；被魅惑的人頭上冒愛心、卑賤之物的滴落
@@ -2101,6 +2114,8 @@
         best = d2; found = true; prompt.x = sp.x; prompt.y = sp.y; prompt.text = key + '補給'; prompt.color = '#8fffb0';
       }
     }
+    var cvp = !found && FN ? FN.covenant() : null;          // V0.33：被結盟的人可以剪斷盟約（旁邊有能用的補給箱時先用補給箱）
+    if (cvp && cvp[1] === Net.myId && !(cvp[5] > 0)) { found = true; prompt.x = me.x; prompt.y = me.y + 30; prompt.text = key + '剪斷盟約'; prompt.color = '#f0cf72'; }
     return found ? prompt : null;
   }
 
@@ -2144,6 +2159,7 @@
     if (LV) LV.update(FX.stopped ? 0 : dt, t);            // 巨尾、踹（V0.19）
     if (HZ) HZ.update(dt, t);                             // 偷禮物（V0.22）：光點、比分、背袋
     if (YU) YU.update(dt, t, me);                         // 聖誕魔人的特效、驚魂夜、煙囪選單（V0.21）
+    if (FN) FN.update(dt, t);                             // 福爾圖娜的特效（V0.33）
     if (KG) KG.update(dt, t, me);                         // 巫女的特效、畫面染紅、聲音變小（V0.27）
     if (GS) GS.update(dt);                                // 皮行者的特效（V0.17）
     if (WH) WH.update(dt);                                // 幽藍的特效（V0.11）
@@ -2245,6 +2261,7 @@
       // V0.21（聖誕魔人）：yu 禮物 [幾個, 拆到還剩幾秒]（null = 沒有這個被動）、yl 自己身上的 [驚惶, 新雪橇, 空盒子, 彩燈, 煤炭 還剩幾秒, 玩具劍的倍率]、stk 自己有幾座煙囪
       h.yu = mm.yu || null; h.yl = mm.yl || null; h.stk = YU ? YU.myStacks().length : 0;
       // V0.27（巫女）：of 供奉幾層（undefined = 沒有這個被動）、mm [神樂, 無我, 被絲線束縛, 荒魂的火, 切換中 還剩幾秒]
+      h.fate = FN ? FN.hudOf(mm) : null;                  // V0.33（福爾圖娜）：輪盤、盟約、連結、獎勵（格式在 destiny.js 的 hudOf）
       h.of = mm.of; h.mm = mm.mm || null; h.bdSlow = !!(h.mm && h.mm[2] > 0 && mm.cm > 0); if (h.mm && h.mm[2] > 0 && !h.bdSlow) h.fe = Math.max(h.fe, h.mm[2]);      // 被絲線束縛：技能格變灰
       h.hxAim = !!DS && DS.aiming; h.hxDraw = !!DS && DS.drawing;
       h.skills = Net.skillsNow(); h.cds = Net.cdsNow(); h.ch = mm.ch; h.sk = mm.sk; h.ss = mm.ss === undefined ? -1 : mm.ss; h.fo = mm.fo || 0; h.th = mm.th || null; h.fb = mm.fb || 0; h.cb = mm.cb || 0;
@@ -2264,7 +2281,7 @@
     var k;
     if (full) { for (k in vis) delete vis[k]; nameCache = {}; }
     else for (k in vis) { vis[k].has = false; vis[k].downBy = 0; vis[k].grabTarget = 0; }
-    state.corpseN = 0; lastNum = {}; FX.reset(); if (GD) GD.reset(); if (WH) WH.reset(); if (AL) AL.reset(); if (DS) DS.reset(); if (GS) GS.reset(); if (LV) LV.reset(); if (YU) YU.reset(); if (KG) KG.reset(); if (HZ) HZ.reset(); fakes.length = 0; if (PA.BossView) PA.BossView.reset(); if (PA.Huh) PA.Huh.reset(); camSnap = true; acc = 0; hitMark = 0; zoomHold = 0;
+    state.corpseN = 0; lastNum = {}; FX.reset(); if (GD) GD.reset(); if (WH) WH.reset(); if (AL) AL.reset(); if (DS) DS.reset(); if (GS) GS.reset(); if (LV) LV.reset(); if (YU) YU.reset(); if (KG) KG.reset(); if (FN) FN.reset(); if (HZ) HZ.reset(); fakes.length = 0; if (PA.BossView) PA.BossView.reset(); if (PA.Huh) PA.Huh.reset(); camSnap = true; acc = 0; hitMark = 0; zoomHold = 0;
     state.ents = EMPTY; state.spears.length = 0; spearOf = {};
     dimK = 0; state.dim = null;
   }

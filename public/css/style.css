@@ -509,6 +509,27 @@ button.ghost:hover:not(:disabled) { background: #2b2e3a; color: var(--text); }
 #hud-skills.mute .skill.free:not(#hud-throw):not(#hud-set) .skill-icon { border-color: #f3d68a; box-shadow: none; }
 #hud-skills.mute .skill.free:not(#hud-throw):not(#hud-set) .skill-icon canvas { opacity: 1; filter: none; }
 
+/* ---- V0.33（福爾圖娜）：小輪盤、盟約、連結、助攻 ---- */
+#hud-fate { margin-bottom: calc(var(--u) * 0.55); padding-bottom: calc(var(--u) * 0.5); border-bottom: 2px dashed var(--line); }
+#hud-fate .fate-row { display: flex; align-items: center; gap: calc(var(--u) * 0.6); }
+#hud-fate-dial { width: calc(var(--u) * 4.2); height: calc(var(--u) * 4.2); image-rendering: pixelated; flex: none; }
+#hud-fate .fate-text { flex: 1 1 auto; min-width: 0; font-size: calc(var(--u) * 0.8); line-height: 1.6; }
+#hud-fate .fate-text > div { display: flex; align-items: center; white-space: nowrap; }
+#hud-fate .lbl { color: var(--dim); margin-right: 0.6em; font-size: 0.9em; }
+#hud-fate b { color: #f6f4ef; }
+#hud-fate-line { color: #f0c24a !important; } #hud-fate.silver #hud-fate-line { color: #dfe6f2 !important; }
+#hud-fate-bicon { width: calc(var(--u) * 1); height: calc(var(--u) * 1); image-rendering: pixelated; margin-right: 0.3em; flex: none; }
+#hud-fate-ties { margin-top: calc(var(--u) * 0.25); font-size: calc(var(--u) * 0.74); line-height: 1.35; color: var(--dim); white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+#hud-fate-ties.on { color: #f0cf72; }
+#hud-lure .row.fc { margin: 0 calc(var(--u) * -0.3) 0.15em; padding: 0.05em calc(var(--u) * 0.3); background: rgba(217, 168, 58, 0.24); outline: 1px solid #d9a83a; }
+#hud-lure .row.fc .lbl, #hud-lure .row.fc b { color: #fff6d8; }
+#hud-lure .row.fc.low { background: rgba(200, 32, 47, 0.45); outline-color: #ff5a5f; }
+#hud-lure .row.fc.low b { color: #fff; }
+#hud-lure .row.fo .lbl, #hud-lure .row.fo b { color: #ff8f86; }
+#hud-lure .row.ft .lbl, #hud-lure .row.ft b { color: #f0cf72; }
+th.ast, td.ast { display: none; color: #f0cf72; }
+#hud.assist th.ast, #hud.assist td.ast { display: table-cell; }
+
 /* ---- V0.21（聖誕魔人）：禮物、驚惶和禮物的效果、鑽煙囪的選單 ---- */
 #hud-gifts { margin-bottom: calc(var(--u) * 0.55); padding-bottom: calc(var(--u) * 0.5); border-bottom: 2px dashed var(--line); }
 #hud-gifts .row { flex-wrap: nowrap; white-space: nowrap; align-items: center; }

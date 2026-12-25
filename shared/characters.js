@@ -433,6 +433,15 @@
  *           duration 最多穿幾秒（自己脫下會留著剩下的秒數）、don 穿上要幾秒（被打斷皮還在）、donMoveMult 穿的時候的移動速度倍率、
  *           cooldown 脫下或露餡之後幾秒內不能再穿、spot* 電腦對手看穿的條件（見 bots.js）
  *   dash 多兩個欄位：quad true = 四足奔行（只影響畫面）、topple true = 撞到的人被撲倒（stun 的期間倒在地上）
+ *   ---- V0.33（福爾圖娜這一類；伺服器邏輯在 server/fortuna.js，機制、事件、快照格式寫在那個檔案開頭）----
+ *   luck    被動「好運」：普攻必定暴擊、打中時跳出金幣。name、en、desc、color
+ *   ties    被動「命運女神的加護」：武器有 thread 的那一槍碰到隊友就連結——max 同時幾名、duration 幾秒、reach 離多遠會斷、crit 暴擊率加多少、
+ *           heal 每秒回多少；金線：saveHp 留下多少生命、saveInvuln 無敵幾秒、saveLock 同一個人幾秒一次；銀線：move 移速、haste 冷卻加快幾成
+ *   foresee 預見（只送給本人）：擊殺命運目標的四種獎勵——heal、armor、time 後兩種持續幾秒、move、dealt
+ *   covenant 右鍵的盟約（build() 會放進 allSkills，uid 接在最後、slot 6）：cooldown、duration、range、cutAfter 幾秒後才能剪、warn 最後幾秒轉紅、
+ *           lock 同一個人幾秒內不能再結盟、miss 沒連到人時的冷卻
+ *   技能 kind: 'guide' 指引（range、duration、bonus 傷害加成、pick 準心離目標多近）；'utter' 道破（range、duration 混亂幾秒、taken 混亂時受傷倍率、
+ *           sealMax 最多封幾秒、bossDelay Boss 的下一招延後幾秒、pick）；'amend' 修正（只有 cooldown）
  *   ---- V0.19（環繞世界之蛇這一類；伺服器邏輯在 server/serpent.js）----
  *   scales  被動「巨獸之軀」：護甲換成鱗片——裝備給的護甲和撿到的護甲片都 × mult，沒有背心時也有 base；delay 秒沒受傷之後每秒長回 regen。
  *           吸收的比例照裝備（沒穿背心照 config.js 的 ARMOR_ABSORB）。name、en、desc、color、armorName（護甲改叫什麼）
@@ -460,7 +469,7 @@
   // 預設數值：和 shared/config.js 的 MAX_HP、BASE_SPEED、STAMINA_* 相同（V0.3 以前每個人都是這組）
   var BASE_STATS = { hp: 100, speed: 80, stamina: 100, staminaRegen: 24, staminaDrain: 36, hitR: 6 };      // hitR（V0.9.4）= shared/config.js 的 HIT_R
   var BASE_LOOK = { head: null, skin: null, hair: null, boots: null, pack: null, accent: null, build: 1, coat: null, longCoat: null, hoses: null, sheath: null, cape: null, lining: null, size: 1, plate: null, robe: null, float: null, rags: null, reach: null, souls: null, tall: null, shirt: null, vest: null, vestTrim: null, pants: null, cig: null, pockets: null, trim: null, knight: null, glow: null, flame: null };      // flame（V0.16）：槍身上火焰的顏色
-  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak', 'wolf', 'regal', 'headless', 'succubus', 'marksman', 'skinwalker', 'serpent', 'yulefiend', 'miko'];      // 'headless'（V0.11 杜拉罕）：沒有頭，頸部的斷口冒著火（48×48 的圖，public/js/rider.js）；'succubus'（V0.12 魅魔，public/js/lilim.js）；'marksman'（V0.16 魔彈射手，public/js/marksman.js）
+  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak', 'wolf', 'regal', 'headless', 'succubus', 'marksman', 'skinwalker', 'serpent', 'yulefiend', 'miko', 'fortuna'];      // 'headless'（V0.11 杜拉罕）：沒有頭，頸部的斷口冒著火（48×48 的圖，public/js/rider.js）；'succubus'（V0.12 魅魔，public/js/lilim.js）；'marksman'（V0.16 魔彈射手，public/js/marksman.js）
   // 每一種技能的欄位與預設值
   // V0.9.5：'crusade'（衝鋒連錘）和 'sever'（它的強化版）欄位一樣；pin* / leap* / slam* 填 0 就沒有那一段
   var CRUSADE_DEF = {
@@ -553,6 +562,10 @@
     harae: { charge: 1, chargeMoveMult: 0.5, cancelCooldown: 3, radius: 130, ansRadius: 180, damage: 40, per: 10, damageMax: 90, big: 100, recover: 0.25 },
     homura: { windup: 0.2, range: 110, arc: 100, damage: 35, knockback: 90, burnTime: 4, ansBurnTime: 6, burnDps: 10, burnTick: 0.5, recover: 0.2 },
     muga: { duration: 5, ansDuration: 7, every: 0.5, damage: 25, rangeAdd: 16, moveMult: 1.15, scarTime: 1, scarDamage: 6, scarEvery: 0.5, scarWidth: 5, scarLength: 58, recover: 0.15 },
+    // V0.33（福爾圖娜；伺服器邏輯在 server/fortuna.js）
+    guide: { range: 280, pick: 44, duration: 8, bonus: 0.2, recover: 0.15 },
+    utter: { range: 240, pick: 44, duration: 2, taken: 1.3, sealMax: 20, bossDelay: 3, recover: 0.15 },
+    amend: { recover: 0.35 },
     sanzen: { radius: 120, warn: 0.8, charge: 3, pause: 1, silence: 0.5, slash1: 30, slash2: 30, slash3: 60, ansSlash3: 80, kneel: 0.8, heavySlow: 0.5, recover: 0.5, invuln: 0 }
   };
   var KIND_NAMES = {
@@ -569,7 +582,8 @@
     seeker: '追蹤', downpour: '掃射', seventh: '貫穿',
     mimic: '學舌', shed: '撕皮', guise: '偽裝',
     chimney: '煙囪', maw: '陷阱', yulenight: '黑夜', flue: '瞬移',
-    kagura: '神樂', kekkai: '結界', harae: '淨化', homura: '火斬', muga: '無我', sanzen: '奧義'
+    kagura: '神樂', kekkai: '結界', harae: '淨化', homura: '火斬', muga: '無我', sanzen: '奧義',
+    guide: '命運目標', utter: '封住技能', amend: '重置冷卻', covenant: '結盟'
   };
   var KIND_COLORS = {
     dash: '#9fe8ff', heal: '#8fffb0', buff: '#f2c037', blast: '#ff8a3c', collapse: '#8c1220', bloodnight: '#c8102e', hurl: '#9fd8ff', empower: '#ff2a3c', transfuse: '#ff6b7a', frenzy: '#ff1f3d', gnaw: '#c8102e', onslaught: '#9fd8ff',
@@ -585,7 +599,8 @@
     seeker: '#5f8dff', downpour: '#e8c86a', seventh: '#9fb8ff',
     mimic: '#c9b38a', shed: '#c8433a', guise: '#e3c4a4',
     chimney: '#b5482f', maw: '#c0202c', yulenight: '#1f4a38', flue: '#8d8a94',
-    kagura: '#f3d68a', kekkai: '#f6efe2', harae: '#ffe9b0', homura: '#ff4a2a', muga: '#ffffff', sanzen: '#d8152b'
+    kagura: '#f3d68a', kekkai: '#f6efe2', harae: '#ffe9b0', homura: '#ff4a2a', muga: '#ffffff', sanzen: '#d8152b',
+    guide: '#f0c24a', utter: '#e9e6df', amend: '#ffe7a0', covenant: '#f0c24a'
   };
   // 附屬技能（aux，按 V）的種類與預設值；被動「古老巫術」「陰影」的預設值
   // flue（V0.21）：鑽到自己放的煙囪（目的地由瀏覽器的選單送來，見 server/yulefiend.js 的 pickFlue）
@@ -659,6 +674,19 @@
   // V0.27：被動 offering（侍神者）、sense（森羅）、hell（地獄變相）的預設值
   var OFFERING_DEF = { max: 10 };
   var SENSE_DEF = { range: 160, keep: 14, summon: 1.3 };
+  // V0.33（福爾圖娜）：被動 ties（連結）、foresee（預見）、按右鍵的 covenant（盟約）的預設值
+  var TIES_DEF = {
+    max: 2, duration: 12, reach: 300, crit: 0.25, heal: 2,
+    saveHp: 1, saveInvuln: 0.5, saveLock: 60,      // 金線：致命傷時留下幾點生命、無敵幾秒、同一個人幾秒一次
+    move: 0.1, haste: 0.15                         // 銀線：移速、技能冷卻加快
+  };
+  var FORESEE_DEF = { heal: 40, armor: 30, time: 8, move: 0.25, dealt: 0.15 };
+  var COVENANT_DEF = { duration: 15, range: 260, speed: 560, cutAfter: 3, warn: 3, lock: 40, miss: 4 };
+  // 預見的代號（快照、事件用，只能往後加）：下一條線、下一個擊殺獎勵、道破封住哪一格（0 ~ 2 = Q / E / C）
+  var FATE = { GOLD: 1, SILVER: 2, HEAL: 1, ARMOR: 2, MOVE: 3, DEALT: 4, LINES: 2, BOONS: 4 };
+  // 四種獎勵的名字和說明（c = 福爾圖娜；短的給 HUD，長的給提示和說明）
+  var FATE_NAMES = ['', '回復生命', '護甲', '移動速度', '傷害'];
+  function fateNote(c, n) { var o = (c && c.foresee) || {}; return n === 1 ? '回復 ' + o.heal + ' 生命' : n === 2 ? '護甲 +' + o.armor : n === 3 ? o.time + ' 秒移速 +' + Math.round(o.move * 100) + '%' : n === 4 ? o.time + ' 秒傷害 +' + Math.round(o.dealt * 100) + '%' : ''; }
   var HELL_DEF = { set: 1, burnDamage: 9, burnTime: 3, burnTick: 0.5 };
   // V0.21：被動 terror、gifts 的預設值。GIFTS 的順序就是代號（快照、事件用：第幾個 + 1），只能往後加
   var TERROR_DEF = { radius: 90, slow: 0.1, taken: 5, dealt: 5, linger: 1, hear: 380 };
@@ -2586,6 +2614,63 @@
     stats: { hp: 100, speed: 72 }, weapons: ['fists'],
     look: { cast: 'courier', head: 'hair', coat: '#8a6238', skin: '#dba488', hair: '#5a3826', boots: '#2e241d', pack: '#5a4630', accent: '#3f6f86', build: 0.95 }
   });
+  /*
+   * ================================================================== 福爾圖娜（V0.33，正式角色）
+   * 純輔助。使用者指定的：生命 120、移速 +10%、絲線、好運、命運女神的加護、盟約、三個技能的效果與數字、外觀；
+   * 其餘（製作端定的）列在 CHANGELOG.md 的 V0.33。伺服器邏輯在 server/fortuna.js。
+   */
+  CHARACTERS.push({
+    id: 'fortuna', name: '福爾圖娜', en: 'Fortuna',
+    desc: '銀白長髮、金邊白披風的命運女神。用絲線把隊友和自己連在一起，看得到下一條線是金是銀、下一份獎勵是什麼。白襪那一腳踩著銀線，黑襪那一腳踩著金線。',
+    stats: { hp: 120, speed: 88 },                       // 生命 120；移速 = 80 × 1.1
+    weapons: ['goldthread'],                             // 絲線（數值在 shared/weapons.js）
+    look: {
+      head: 'fortuna', tall: true,
+      skin: '#f3dccb', hair: '#dde2ea',                  // 銀白長直髮
+      vest: '#f6f4ef', vestTrim: '#d9a83a', lining: '#a9a3ba',      // 白色短披風、金色滾邊、內襯
+      coat: '#26262f', shirt: '#ffffff', pants: '#1b1b23',          // 黑西裝外套、白襯衫、黑百褶裙
+      boots: '#121217', accent: '#e8bd52', trim: '#d9a83a', glow: '#5f7a72'      // 黑樂福鞋；金扣；深灰綠色眼睛
+    },
+    luck: {
+      name: '好運', en: 'Good Fortune', color: '#f0c24a',
+      desc: '普攻必定暴擊（×1.5），打中時跳出一枚金幣。頭盔會減少暴擊多出來的傷害、無頭騎士不會被暴擊，照原本的規則。'
+    },
+    ties: {
+      name: '命運女神的加護', en: 'Grace of the Goddess', color: '#f0c24a',
+      desc: '絲線碰到隊友就把他「連結」：最多同時 2 名，持續 12 秒，相距超過 300 px 會斷，再射一次重新計時。期間暴擊率 +25%，每秒回復 2 生命。金線：受到致命傷時留下 1 生命並無敵 0.5 秒（同一人 60 秒一次）；銀線：移速 +10%，技能冷卻加快 15%。',
+      max: 2, duration: 12, reach: 300, crit: 0.25, heal: 2,
+      saveHp: 1, saveInvuln: 0.5, saveLock: 60,
+      move: 0.1, haste: 0.15
+    },
+    foresee: {
+      name: '預見', en: 'Foresight', color: '#e9e6df',
+      desc: '只有自己看得到的小輪盤：下一條線是金線還是銀線、下一個擊殺獎勵、下一次「道破」會封住哪一格。獎勵：回復 40 生命／護甲 +30／8 秒移速 +25%／8 秒傷害 +15%。',
+      heal: 40, armor: 30, time: 8, move: 0.25, dealt: 0.15
+    },
+    skills: [{
+      // Q：「指引」
+      kind: 'guide', name: '指引', en: 'Guidance', color: '#f0c24a',
+      desc: '指定 280 px 內一名敵人為「命運目標」8 秒，頭上出現輪盤標記。自己和被連結的人對他傷害 +20%。期間由自己或被連結的人擊殺他，大家都獲得預見的獎勵。',
+      cooldown: 16, range: 280, duration: 8, bonus: 0.2,
+      pick: 44                  // 準心離目標多近算指到他
+    }, {
+      // E：「道破」
+      kind: 'utter', name: '道破', en: 'Spoken Fate', color: '#e9e6df',
+      desc: '指定 240 px 內一名敵人，使他一個技能立刻進入冷卻（最多 20 秒），並混亂 2 秒（不能使用技能，受到的傷害 ×1.3）。優先封住已經準備好的技能。Boss 不會混亂，改成下一招延後 3 秒。',
+      cooldown: 20, range: 240, duration: 2, taken: 1.3, sealMax: 20, bossDelay: 3, pick: 44
+    }, {
+      // C：「修正」
+      kind: 'amend', name: '修正', en: 'Amendment', color: '#ffe7a0',
+      desc: '被連結的人所有技能冷卻立刻歸零，身上的線亮起、輪盤倒轉一圈。不能重置任何人的「修正」；沒有人被連結時不能施放。',
+      cooldown: 90
+    }],
+    covenant: {
+      name: '盟約', en: 'Covenant', color: '#f0c24a',
+      desc: '沒有隊友的模式才能用：按右鍵射出，連結一名敵人 15 秒，兩人互相打不到、視為隊友。3 秒後對方可以按 F 剪斷，最後 3 秒線會轉紅。同一個人 40 秒內不能再結盟。合作模式裡只剩自己一個人的時候，右鍵改成把線繞在自己身上。',
+      cooldown: 20, duration: 15, range: 260, cutAfter: 3, warn: 3, lock: 40,
+      miss: 4                   // 沒連到人：冷卻縮短成幾秒
+    }
+  });
   // ==================================================================
 
   var list = [], byId = {};
@@ -2593,7 +2678,7 @@
   var AUX_KEY = 'V', SET_KEY = 'X';         // 附屬技能的鍵、換技能組的鍵（V0.8）
   var ULT_KEY = 'R';                        // 終結技的鍵（V0.8.1）
   var WEAPON_MAX = 3;                       // 一個角色最多幾把專屬武器（按 1 / 2 / 3 切換）
-  var ONE_PER_CHAR = { behead: true, hurl: true, bloodnight: true, onslaught: true, rite: true, doom: true, assault: true, vow: true, proclaim: true, haze: true, wrath: true, envy: true, seeker: true, downpour: true, seventh: true, mimic: true, shed: true, chimney: true, maw: true, yulenight: true, kagura: true, kekkai: true, harae: true, homura: true, muga: true, sanzen: true };      // 這幾種技能一個角色最多一個（狀態只有一份）
+  var ONE_PER_CHAR = { behead: true, hurl: true, bloodnight: true, onslaught: true, rite: true, doom: true, assault: true, vow: true, proclaim: true, haze: true, wrath: true, envy: true, seeker: true, downpour: true, seventh: true, mimic: true, shed: true, chimney: true, maw: true, yulenight: true, kagura: true, kekkai: true, harae: true, homura: true, muga: true, sanzen: true, guide: true, utter: true, amend: true };      // 這幾種技能一個角色最多一個（狀態只有一份）
   function num(v, d, lo, hi) { v = typeof v === 'number' && isFinite(v) ? v : d; return Math.max(lo, Math.min(hi, v)); }
   function str(v, d) { return typeof v === 'string' && v ? v : d; }
   function color(v) { return typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : null; }
@@ -2690,6 +2775,7 @@
       pact: null,                                                                 // V0.16
       flay: null, guise: null,                                                    // V0.17
       scales: null, omen: null,                                                   // V0.19
+      luck: null, ties: null, foresee: null, covenant: null,                      // V0.33
       weapons: weapons,
       weapon: weapons[0] || null,          // 第一把（進場時拿在手上；'hurl' 擲出去的就是它）
       skills: [null, null, null],          // Q / E / C；角色自己的技能是物件（kind 見上面），沿用 weapons.js 的技能是 { kind: 'weapon', ref }
@@ -3056,6 +3142,17 @@
         burnDamage: num(hel.burnDamage, HELL_DEF.burnDamage, 0, 1000), burnTime: num(hel.burnTime, HELL_DEF.burnTime, 0.1, 60), burnTick: num(hel.burnTick, HELL_DEF.burnTick, 0.05, 10)
       };
     }
+    // V0.33（福爾圖娜這一類）：被動 luck（普攻必定暴擊）、ties（絲線碰到隊友就連結）、foresee（只有自己看得到下一次的結果）
+    var luk = raw.luck, tis = raw.ties, fse = raw.foresee;
+    if (luk && typeof luk === 'object') c.luck = { name: str(luk.name, '好運'), en: str(luk.en, ''), desc: str(luk.desc, ''), color: color(luk.color) || '#f0c24a' };
+    if (tis && typeof tis === 'object') {
+      if (!fse) throw new Error('角色「' + raw.id + '」的 ties 要搭配 foresee（下一條線是金是銀）');
+      c.ties = { name: str(tis.name, '連結'), en: str(tis.en, ''), desc: str(tis.desc, ''), color: color(tis.color) || '#f0c24a' };
+      for (var tf in TIES_DEF) c.ties[tf] = num(tis[tf], TIES_DEF[tf], 0, 100000);
+      c.ties.max = Math.max(1, Math.min(8, Math.round(c.ties.max))); c.ties.saveHp = Math.max(1, Math.round(c.ties.saveHp));
+      c.foresee = { name: str(fse.name, '預見'), en: str(fse.en, ''), desc: str(fse.desc, ''), color: color(fse.color) || '#e9e6df' };
+      for (var ff in FORESEE_DEF) c.foresee[ff] = num(fse[ff], FORESEE_DEF[ff], 0, 100000);
+    }
     if (omn && typeof omn === 'object') c.omen = { name: str(omn.name, ''), en: str(omn.en, ''), desc: str(omn.desc, ''), color: color(omn.color) || '#4fd6bd' };
     var rs0 = raw.skills;
     if (rs0 !== undefined && rs0 !== null && !Array.isArray(rs0)) throw new Error('角色「' + raw.id + '」的 skills 要是清單（照順序放進 Q / E / C）');
@@ -3255,6 +3352,11 @@
           // 三刀和結束的時間（從施放那一刻算起）
           out.t1 = out.warn + out.charge; out.t2 = out.t1 + out.pause; out.t3 = out.t2 + Math.max(out.pause, out.silence); out.draw = out.t3 - out.silence; out.total = out.t3 + out.recover;
         }
+        // V0.33（福爾圖娜）
+        if (k.kind === 'guide' || k.kind === 'utter' || k.kind === 'amend') {
+          if (!c.ties) throw new Error('角色「' + raw.id + "」的技能 '" + k.kind + "' 要搭配被動 ties");
+          if (out.range !== undefined) { out.range = Math.max(8, out.range); out.pick = Math.max(4, out.pick); out.duration = Math.max(0.1, Math.min(120, out.duration)); }
+        }
         if (('ansHeal' in out || 'ansDuration' in out || 'ansRadius' in out) && !c.offering) throw new Error('角色「' + raw.id + "」的技能 '" + k.kind + "' 要搭配被動 offering（神明回應）");
         if ((k.kind === 'kiss' || k.kind === 'abyss' || k.kind === 'haze') && (out.charm > 0) && !c.charm) throw new Error('角色「' + raw.id + "」的技能 '" + k.kind + "' 會魅惑，要寫 charm（魅惑的數字）");
       } else throw new Error('角色「' + raw.id + '」的' + where + '格式不對');
@@ -3412,6 +3514,22 @@
       go.duration = Math.max(0.5, Math.min(600, go.duration)); go.don = Math.min(10, go.don); go.donMoveMult = Math.min(5, go.donMoveMult);
       go.uid = c.allSkills.length; c.allSkills.push(go);
       c.guise = go;
+    }
+    // 盟約（V0.33，按右鍵）：和騎乘同一種做法——uid 接在最後面，slot 是 6（不在 Q / E / C 裡）
+    var cv = raw.covenant;
+    if (cv && typeof cv === 'object') {
+      if (!c.ties) throw new Error('角色「' + raw.id + '」的 covenant 要搭配被動 ties');
+      var co = {
+        kind: 'covenant', kindName: KIND_NAMES.covenant, hold: false, covenant: true,
+        name: str(cv.name, KIND_NAMES.covenant), en: str(cv.en, ''), desc: str(cv.desc, ''),
+        cooldown: num(cv.cooldown, 20, 0.5, 600), color: color(cv.color) || KIND_COLORS.covenant,
+        icon: Array.isArray(cv.icon) && cv.icon.length ? cv.icon.map(String) : null,
+        slot: 6, key: '右鍵', weapon: null, set: -1
+      };
+      for (var cf in COVENANT_DEF) co[cf] = num(cv[cf], COVENANT_DEF[cf], 0, 100000);
+      co.duration = Math.max(1, Math.min(600, co.duration)); co.speed = Math.max(60, co.speed); co.range = Math.max(8, co.range); co.cutAfter = Math.min(co.duration, co.cutAfter);
+      co.uid = c.allSkills.length; c.allSkills.push(co);
+      c.covenant = co;
     }
     c.allSkills.forEach(function (k) { if (k && k.cdUid === undefined) k.cdUid = k.uid; });
     // 被動「保存神域的宣告」這一類（V0.10.1）：要等技能都整理好才知道自動施放的是哪一招
@@ -3752,6 +3870,8 @@
     relicTier: relicTier, relicMods: relicMods, brandBits2: brandBits2, markOfBits: markOfBits, vowOfBits: vowOfBits, relicOfBits: relicOfBits, evolving: evolving,      // V0.10.1
     mountKey: SET_KEY, riderBits: riderBits, mountedOfBits: mountedOfBits, brokenOfBits: brokenOfBits, anchored: anchored,      // V0.11
     // V0.12（魅魔這一類）
+    fateNames: FATE_NAMES, fateNote: fateNote,
+    fate: FATE,                                          // V0.33
     lure: LURE, lureBits: lureBits, lureOf: lureOf, cravingStage: cravingStage, cravingNext: cravingNext, cravingMods: cravingMods,
     stageWeaponOpen: stageWeaponOpen, setOpen: setOpen, nobleOn: nobleOn, skillRangeMult: skillRangeMult,
     enableTest: enableTest, allowed: allowed, visible: visible, get testEnabled() { return testOn; },

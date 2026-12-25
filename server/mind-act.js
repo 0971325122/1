@@ -182,6 +182,7 @@ P.roam = function (now) {
   const L = this.look, m = L.me, pl = this.plan; pl.id = 'roam'; pl.sprint = 0.3;
   let g = null, gs = 0;
   const o = this.objective(now); if (o) { this.goTo(o.x, o.y, now); pl.id = o.id; pl.sprint = o.run === false ? 0 : 1; return; }
+  if (this.escort(now, pl)) return;
   { const s = this.loot(this.hpf < 0.6 ? 700 : 420, 15); if (s) { this.goTo(s.x, s.y, now); pl.id = 'loot'; pl.sprint = 1; return; } }
   for (const h of L.heard) { const age = now - h.t; if (age > 5) continue; const v = 1 - age / 5 + (h.kind === 'shot' || h.kind === 'fight' ? 0.4 : 0) - hyp(h.x - m.x, h.y - m.y) / 900; if (v > gs) { gs = v; g = h; } }
   for (const f of this.foes.values()) if (f.t.alive) { const age = now - f.t.t; if (age < MEM_HUNT) { const v = 1.3 - age / MEM_HUNT - f.d / 1200; if (v > gs) { gs = v; g = { x: f.t.x + clamp(f.t.vx, -90, 90) * 0.6, y: f.t.y + clamp(f.t.vy, -90, 90) * 0.6 }; } } }
@@ -363,7 +364,7 @@ P.doIntent = function (now) {
   this.look2(u.a === undefined ? f.ang : u.a, u.d || f.d, 6);
   const diff = Math.abs(adiff(this.want.a, this.aim));
   if (diff - 0.45 > (u.tol || 0.3)) return true;                        // 這一刻轉不過去，下一刻再說
-  const b = k.ult ? IN.ULT : k.aux ? IN.CSKILL : (k.mount || k.guise) ? IN.SWAP : SLOT[k.slot];
+  const b = k.ult ? IN.ULT : k.aux ? IN.CSKILL : k.covenant ? IN.ALT : (k.mount || k.guise) ? IN.SWAP : SLOT[k.slot];
   if (!I.sent && this.press(b)) I.sent = now;
   return true;
 };

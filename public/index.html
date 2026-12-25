@@ -109,6 +109,12 @@
           <div class="row ds hidden" id="hud-lure-ds"><span class="lbl" id="hud-lure-ds-n">慾望</span><span class="more" id="hud-lure-ds-m"></span><b id="hud-lure-ds-t"></b></div>
           <div class="row aj hidden" id="hud-lure-aj"><span class="lbl" id="hud-lure-aj-n">卑賤之物</span><span class="more" id="hud-lure-aj-m"></span><b id="hud-lure-aj-t"></b></div>
           <div class="row bw hidden" id="hud-lure-bw"><span class="lbl" id="hud-lure-bw-n">俯首</span><span class="more" id="hud-lure-bw-m"></span><b id="hud-lure-bw-t"></b></div>
+          <!-- V0.33（福爾圖娜）：盟約、命運目標、連在自己身上的線、獎勵 -->
+          <div class="row fc hidden" id="hud-lure-fc"><span class="lbl" id="hud-lure-fc-n">盟約</span><span class="more" id="hud-lure-fc-m"></span><b id="hud-lure-fc-t"></b></div>
+          <div class="row fo hidden" id="hud-lure-fo"><span class="lbl" id="hud-lure-fo-n">命運目標</span><span class="more" id="hud-lure-fo-m"></span><b id="hud-lure-fo-t"></b></div>
+          <div class="row ft hidden" id="hud-lure-ft"><span class="lbl" id="hud-lure-ft-n">金線</span><span class="more" id="hud-lure-ft-m"></span><b id="hud-lure-ft-t"></b></div>
+          <div class="row ft hidden" id="hud-lure-fs"><span class="lbl" id="hud-lure-fs-n">命運：移速</span><span class="more" id="hud-lure-fs-m"></span><b id="hud-lure-fs-t"></b></div>
+          <div class="row ft hidden" id="hud-lure-fp"><span class="lbl" id="hud-lure-fp-n">命運：傷害</span><span class="more" id="hud-lure-fp-m"></span><b id="hud-lure-fp-t"></b></div>
           <!-- V0.27（巫女）：被赤紅絲線束縛、荒魂的火 -->
           <div class="row bd hidden" id="hud-lure-bd"><span class="lbl" id="hud-lure-bd-n">赤紅絲線</span><span class="more" id="hud-lure-bd-m"></span><b id="hud-lure-bd-t"></b></div>
           <div class="row hf hidden" id="hud-lure-hf"><span class="lbl" id="hud-lure-hf-n">荒魂之火</span><span class="more" id="hud-lure-hf-m"></span><b id="hud-lure-hf-t"></b></div>
@@ -142,6 +148,16 @@
           <canvas id="hud-offer-pips" width="79" height="13"></canvas>
           <div id="hud-offer-note"></div>
         </div>
+        <!-- V0.33（福爾圖娜）：只有自己看得到的小輪盤——下一條線、下一個擊殺獎勵、下一次道破封哪一格 -->
+        <div id="hud-fate" class="hidden">
+          <div class="fate-row"><canvas id="hud-fate-dial" width="41" height="41"></canvas>
+            <div class="fate-text">
+              <div><span class="lbl">下一條線</span><b id="hud-fate-line"></b></div>
+              <div><span class="lbl">擊殺獎勵</span><canvas id="hud-fate-bicon" width="13" height="13"></canvas><b id="hud-fate-boon"></b></div>
+              <div><span class="lbl">道破封住</span><b id="hud-fate-seal"></b></div>
+            </div></div>
+          <div id="hud-fate-ties"></div>
+        </div>
         <!-- V0.21（聖誕魔人）：存了幾個禮物（看不出好壞）、拆到哪裡 -->
         <div id="hud-gifts" class="hidden">
           <div class="row"><span class="lbl" id="hud-gifts-name">禮物</span><canvas id="hud-gifts-pips" width="67" height="15"></canvas></div>
@@ -167,6 +183,7 @@
           <div class="skill" id="hud-skill-1"><div class="skill-icon"><canvas id="hud-skill-icon-1" width="28" height="28"></canvas><i id="hud-skill-cd-1"></i><b id="hud-skill-num-1"></b></div><div class="skill-text"><span class="key">E</span> <span id="hud-skill-name-1"></span></div></div>
           <div class="skill" id="hud-skill-2"><div class="skill-icon"><canvas id="hud-skill-icon-2" width="28" height="28"></canvas><i id="hud-skill-cd-2"></i><b id="hud-skill-num-2"></b></div><div class="skill-text"><span class="key">C</span> <span id="hud-skill-name-2"></span></div></div>
           <div class="skill cskill hidden" id="hud-fly"><div class="skill-icon"><canvas id="hud-fly-icon" width="28" height="28"></canvas><i id="hud-fly-cd"></i><b id="hud-fly-num"></b></div><div class="skill-text"><span class="key">空白</span> <span id="hud-fly-name"></span></div></div>
+          <div class="skill cskill hidden" id="hud-cov"><div class="skill-icon"><canvas id="hud-cov-icon" width="28" height="28"></canvas><i id="hud-cov-cd"></i><b id="hud-cov-num"></b></div><div class="skill-text"><span class="key">右鍵</span> <span id="hud-cov-name"></span></div></div>
           <div class="skill cskill hidden" id="hud-aux"><div class="skill-icon"><canvas id="hud-aux-icon" width="28" height="28"></canvas><i id="hud-aux-cd"></i><b id="hud-aux-num"></b></div><div class="skill-text"><span class="key">V</span> <span id="hud-aux-name"></span></div></div>
           <div class="skill cskill hidden" id="hud-ult"><div class="skill-icon"><canvas id="hud-ult-icon" width="28" height="28"></canvas><i id="hud-ult-cd"></i><b id="hud-ult-num"></b></div><div class="skill-text"><span class="key">R</span> <span id="hud-ult-name"></span></div></div>
           <div class="skill cskill hidden" id="hud-mount"><div class="skill-icon"><canvas id="hud-mount-icon" width="28" height="28"></canvas><i id="hud-mount-cd"></i><b id="hud-mount-num"></b></div><div class="skill-text"><span class="key">X</span> <span id="hud-mount-name"></span></div></div>
@@ -204,14 +221,14 @@
 
       <div id="hud-big-board" class="panel hidden">
         <div class="board-title">戰場排行（按住 Tab）</div>
-        <table><thead><tr><th>#</th><th>玩家</th><th>擊殺</th><th>死亡</th><th class="dmg">傷害</th><th class="gift">送進</th></tr></thead><tbody id="hud-big-list"></tbody></table>
+        <table><thead><tr><th>#</th><th>玩家</th><th>擊殺</th><th>死亡</th><th class="ast">助攻</th><th class="dmg">傷害</th><th class="gift">送進</th></tr></thead><tbody id="hud-big-list"></tbody></table>
       </div>
 
       <div id="hud-end" class="panel hidden">
         <div id="hud-end-title"></div>
         <div id="hud-end-sub"></div>
         <div id="hud-end-top" class="hidden"></div>
-        <table><thead><tr><th>#</th><th>玩家</th><th>擊殺</th><th>死亡</th><th class="dmg">傷害</th><th class="gift">送進</th></tr></thead><tbody id="hud-end-list"></tbody></table>
+        <table><thead><tr><th>#</th><th>玩家</th><th>擊殺</th><th>死亡</th><th class="ast">助攻</th><th class="dmg">傷害</th><th class="gift">送進</th></tr></thead><tbody id="hud-end-list"></tbody></table>
         <div id="hud-end-next"></div>
       </div>
     </div>
@@ -337,6 +354,8 @@
   <script src="js/skinwalker.js"></script>
   <script src="js/yulefiend.js"></script>
   <script src="js/miko.js"></script>
+  <script src="js/fortuna.js"></script>
+  <script src="js/fortunabust.js"></script>
   <script src="js/serpent.js"></script>
   <script src="js/serpentstand.js"></script>
   <script src="js/garrison.js"></script>
@@ -363,6 +382,8 @@
   <script src="js/yulenight.js"></script>
   <script src="js/mikoart.js"></script>
   <script src="js/kagura.js"></script>
+  <script src="js/fateart.js"></script>
+  <script src="js/destiny.js"></script>
   <script src="js/yuletown.js"></script>
   <script src="js/heistart.js"></script>
   <script src="js/heist.js"></script>

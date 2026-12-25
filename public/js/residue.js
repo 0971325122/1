@@ -55,6 +55,7 @@
     hex:    { ramp: ['#c8d6ff', '#5b7cf0', '#3550b4', '#243680', '#172252', '#0d1430'], drift: [0, -8], spread: 5, block: 3, chip: 'spark', dens: 0.7 },     // 魔彈射手：藍黑火焰
     soot:   { ramp: ['#a8a4a8', '#6c676d', '#4a464d', '#343138', '#232126', '#151418'], drift: [2, 5], spread: 6, block: 2, chip: 'flake', dens: 0.7 },      // 聖誕魔人：煤灰、黑雪
     paper:  { ramp: ['#fffaf0', '#e4d6bc', '#b8a08a', '#8a6458', '#563c3c', '#302428'], drift: [3, -4], spread: 8, block: 2, chip: 'flake', dens: 0.65 },    // 巫女：紙屑、火星
+    silk:   { ramp: ['#fffdf2', '#f0cf72', '#b9913a', '#7d6230', '#4b3f2c', '#2a2520'], drift: [4, -7], spread: 8, block: 2, chip: 'flake', dens: 0.5 },      // 福爾圖娜：飄散的金絲（V0.33）
     ember:  { ramp: ['#ffe2a8', '#f0903a', '#b4522a', '#74342a', '#472826', '#2a1c1e'], drift: [0, -7], spread: 7, block: 2, chip: 'spark', dens: 0.7 },     // 火
     flesh:  { ramp: ['#ffd2b8', '#d08468', '#955044', '#673534', '#432427', '#28171b'], drift: [1, 4], spread: 7, block: 3, chip: 'flake', dens: 0.75 },    // 皮行者：撕碎的皮
     shade:  { ramp: ['#d9c8ff', '#7f5fc0', '#4b3a7a', '#322750', '#201a34', '#141021'], drift: [3, -7], spread: 7, block: 4, chip: 'puff', dens: 0.6 },      // 狼之時刻：黑影
@@ -71,7 +72,7 @@
   var BY_CHAR = {
     vampire: { main: 'blood', soft: 'mist', mark: 'blood' }, wendigo: { main: 'ice', soft: 'chill', mark: 'ice' }, dullahan: { main: 'blue', soft: 'blue', mark: 'blue' },
     lich: { main: 'rune', soft: 'rune', mark: 'rune' }, succubus: { main: 'allure', soft: 'allure', mark: 'allure' }, marksman: { main: 'hex', soft: 'hex', mark: 'hex' },
-    yulefiend: { main: 'soot', soft: 'soot', mark: 'soot' }, miko: { main: 'paper', soft: 'paper', mark: 'ember' }, sovereign: { main: 'blood', soft: 'mist', mark: 'blood' }, boss_sovereign: { main: 'blood', soft: 'mist', mark: 'blood' },
+    yulefiend: { main: 'soot', soft: 'soot', mark: 'soot' }, miko: { main: 'paper', soft: 'paper', mark: 'ember' }, fortuna: { main: 'silk', soft: 'silk', mark: 'silk' }, sovereign: { main: 'blood', soft: 'mist', mark: 'blood' }, boss_sovereign: { main: 'blood', soft: 'mist', mark: 'blood' },
     skinwalker: { main: 'flesh', soft: 'flesh', mark: 'stone' }, wolf: { main: 'shade', soft: 'shade', mark: 'shade' }, blade: { main: 'void', soft: 'void', mark: 'void' },
     brandmgr: { main: 'gold', soft: 'gold', mark: 'gold' }, boss_brandmgr: { main: 'gold', soft: 'gold', mark: 'gold' }, nailsworn: { main: 'gold', soft: 'gold', mark: 'gold' },
     carrion: { main: 'ash', soft: 'ash', mark: 'ash' }, scavenger: { main: 'ash', soft: 'ash', mark: 'ash' }, serpent: { main: 'scale', soft: 'dust', mark: 'scale' },
@@ -146,6 +147,7 @@
     scorch: { box: around, at: function (x, y, o, s) {       // 焦黑的一塊：中間黑、邊緣噴散
       var d = Math.sqrt(x * x + y * y), a = Math.atan2(y, x), R = o.r * (0.6 + 0.5 * vn(Math.cos(a) * 3.4 + 9, Math.sin(a) * 3.4 + 9, s)), k = 1 - d / R;
       return k < 0 ? -1 : Math.min(1, k * 2.2) - h2(x | 0, y | 0, s) * 0.45; } },
+    strands: { box: around, list: function () { return []; } },    // 散開的金絲（V0.33；像素在 pixels 裡）
     runes: { box: around, list: function () { return []; } },      // 散在一圈裡的符文字，一個一個飄走（像素在 pixels() 裡，整個字要一起動）
     crack: { box: around, list: function (o, s) {            // 裂痕：幾條主幹折來折去往外長，路上再分岔
       var out = [], n = o.n || 5, i;
@@ -190,6 +192,16 @@
     else {
       var bb = S.box(o);
       for (y = Math.floor(bb[1]); y <= bb[3]; y++) for (x = Math.floor(bb[0]); x <= bb[2]; x++) { var d = S.at(x, y, o, seed); if (d >= 0) add(x, y, d > 1 ? 1 : d); }
+    }
+    // 金絲（V0.33）：一根一根細而彎的短絲。每一根分成幾截，從兩頭往中間一截一截鬆開、飄走
+    if (shape === 'strands') for (i = 0, k = o.n || Math.max(5, Math.min(26, Math.round(o.r * 0.6))); i < k; i++) {
+      var sa = i * 2.39996 + h2(i, 1, seed) * 0.9, sr = o.r * (0.2 + 0.8 * Math.sqrt((i + 0.5) / k)), px0 = Math.cos(sa) * sr, py0 = Math.sin(sa) * sr, dir = sa + 1.2 + h2(i, 2, seed) * 1.4, bend = (h2(i, 3, seed) - 0.5) * 0.36, len = 7 + (h2(i, 4, seed) * 9 | 0), t0 = 0.08 + 0.5 * h2(i, 5, seed), sg, pj, lx = 1e9, ly = 1e9;
+      px0 -= Math.cos(dir) * len / 2; py0 -= Math.sin(dir) * len / 2;
+      for (pj = 0; pj < len; pj++) {
+        dir += bend * (1 - pj / len); px0 += Math.cos(dir); py0 += Math.sin(dir); var ix = Math.round(px0), iy = Math.round(py0); if (ix === lx && iy === ly) continue; lx = ix; ly = iy;
+        var ed = Math.abs(pj / (len - 1) - 0.5) * 2; sg = (pj / 3) | 0;
+        out.push(ix, iy, 0.15 + ed * 0.7, Math.min(0.78, t0 + (1 - ed) * 0.22), M.drift[0] * (0.5 + h2(i, 6, seed)) + (h2(i, sg, seed + 9) - 0.5) * 7, M.drift[1] * (0.6 + h2(i, 7, seed)) + (h2(i, sg, seed + 11) - 0.5) * 5, h2(pj, i, seed + 7) * 0.6);
+      }
     }
     if (shape === 'runes') for (i = 0, k = Math.max(4, Math.min(54, Math.round(o.r * o.r / 210))); i < k; i++) {
       var ra = i * 2.39996 + h2(i, 1, seed) * 0.9, rr = o.r * (0.12 + 0.88 * Math.sqrt((i + 0.5) / k)) * (0.92 + 0.16 * h2(i, 2, seed)), qx = Math.round(Math.cos(ra) * rr), qy = Math.round(Math.sin(ra) * rr), tb = M.chip === 'glyph' ? RUNES : SLIPS, big = tb[(h2(i, 4, seed) * tb.length) | 0], rd = 0.45 + 0.75 * h2(i, 6, seed), ro = 0.16 + 0.55 * h2(i, 7, seed), rx = (h2(i, 5, seed) - 0.5) * 10 + M.drift[0], ry = M.drift[1] * 1.6 - 4 - h2(i, 11, seed) * 9, jj;

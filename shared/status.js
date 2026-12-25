@@ -46,7 +46,8 @@
     { key: 'tangle', name: '被彩燈纏住', off: 'zero', time: true },
     { key: 'empt', name: '空盒子的緩速', off: 'null' },
     { key: 'bind', name: '赤紅絲線', off: 'null' },
-    { key: 'scorch', name: '荒魂的火', off: 'null' }
+    { key: 'scorch', name: '荒魂的火', off: 'null' },
+    { key: 'dst', name: '命運目標', off: 'null' }
   ];
   // 不在上面的（清不掉）：被抓住、被吞進盒子、血之冊封的釘住（處決演出）、站在別人的聖誕驚魂夜裡的視野、魔彈射手的契約、玩家自己的減益（血之歡喜的血渴、飢餓）
 
@@ -67,7 +68,10 @@
     { key: 'toy', name: '玩具劍', off: 'zero' },
     { key: 'wr', name: '穿著的皮（偽裝）', off: 'skin' },
     { key: 'focus', name: '瞄準眉心', off: 'focus' },
-    { key: 'muga', name: '無我', off: 'muga' }
+    { key: 'muga', name: '無我', off: 'muga' },
+    { key: 'tied', name: '福爾圖娜的連結（盟約不算）', off: 'ties' },
+    { key: 'blm', name: '擊殺獎勵的移速', off: 'zero', time: true },
+    { key: 'bld', name: '擊殺獎勵的傷害', off: 'zero', time: true }
   ];
   // ---------------------------------------------------------------- 層數類：減半（無條件進位；真的少了才算一項）
   var STACK = [

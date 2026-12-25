@@ -18,6 +18,7 @@
 const CFG = require('../shared/config.js');
 const W = require('../shared/weapons.js');
 const HeistBot = require('./heistbot.js');  // V0.22：偷禮物模式往哪裡走
+const FateBot = require('./fortunabot.js');  // V0.33：福爾圖娜
 const HexBot = require('./hexbot.js');      // V0.16：瞄準 → 畫法陣 → 射擊的武器（魔彈射手）
 
 const STATUS = require('../shared/status.js');
@@ -103,7 +104,10 @@ const ARCHETYPES = [
   { c: 'yulefiend', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' }, boss: false },
   // V0.27：巫女
   { c: 'miko', t: 'flash', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' }, boss: false },
-  { c: 'miko', t: 'frag', e: { h: 'helmet', b: 'light_vest', x: 'mobility' }, boss: false }
+  { c: 'miko', t: 'frag', e: { h: 'helmet', b: 'light_vest', x: 'mobility' }, boss: false },
+  // V0.33：福爾圖娜
+  { c: 'fortuna', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' }, boss: false },
+  { c: 'fortuna', t: 'flash', e: { h: 'helmet', b: 'light_vest', x: 'mobility' }, boss: false }
 ];
 const NAMES = ['鐵鴉', '灰狼', '赤狐', '黑熊', '夜梟', '石蜥', '鋼蠍', '野豬', '雪豹', '毒蛇', '獵鷹', '狂牛', '銀蛛', '鐵鯊', '刺蝟'];
 const NAME_PREFIX = '電腦·';
@@ -428,6 +432,23 @@ class Bot {
     // 2) 武器選擇
     this.chooseWeapon(tgt, now);
 
+    if (p.cov) FateBot.mind(this, now);                   // V0.33：被福爾圖娜結盟——要不要剪斷
+    if (p.chr.ties) {                                     // V0.33：福爾圖娜（連結隊友、結盟、三個技能全部在 fortunabot.js）
+      const o = FateBot.think(this, tgt, now);
+      if (o) {
+        const hz = room.heist ? (tgt ? HeistBot.adjust(this, tgt, Math.hypot(tgt.x - p.x, tgt.y - p.y), now) : HeistBot.goal(this, now)) : null;
+        let go = hz ? (hz.stay ? null : hz) : o.move, run = hz ? !hz.slow : o.sprint, mb = 0;
+        if (flee) { go = { dir: flee }; run = true; }
+        if (now < this.unstickUntil) mb = this.steerDir(this.unstickDir);
+        else if (go) mb = go.dir !== undefined ? this.steerDir(go.dir) : this.follow(go.x, go.y, now);
+        if (mb && room.wards.length && this.wardAhead(mb)) mb = 0;
+        this.checkStuck(mb, now);
+        this.aimD = o.aimD;
+        const mx = this.L.turn * (p.flashUntil > now ? 0.5 : 1);
+        this.send(o.bits | mb | (mb && run && !p.ex && p.st > 20 ? IN.SPRINT : 0), this.aim + clamp(angDiff(o.aim, this.aim), -mx, mx));
+        return;
+      }
+    }
     let move = null;          // { x, y }：要走到哪；或 { dir }：往哪個方向走
     let sprint = false;
 

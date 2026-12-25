@@ -30,12 +30,13 @@
  *   lover   魔彈射手瞄準時，畫面邊緣指著「愛人」的箭頭 { a 角度 }（沒有箭頭 = null）
  *   guide   偷禮物模式還背得動的時候，身邊指著最近禮物的箭頭 { a 角度 }
  *   night   別人的聖誕驚魂夜 { o 誰, left 還剩幾秒 }
+ *   pact、ties、lines  盟約、我連出去的線、看得到的別人的線（V0.33，格式見 server/mind-fate.js）
  *   flues、myTraps  自己的煙囪（鑽煙囪的選單上看得到）、自己和隊友放的陷阱
  */
 const CFG = require('../shared/config.js');
 const CHARS = require('../shared/characters.js');
 const MAPS = require('../shared/maps.js');
-const { THROWABLES, ACT } = require('../shared/weapons.js');
+const { WEAPONS, THROWABLES, ACT } = require('../shared/weapons.js');
 
 const hyp = (x, y) => Math.sqrt(x * x + y * y);
 const DT = CFG.DT, FL = CFG.FL, HW = CFG.VIEW_W / 2, HH = CFG.VIEW_H / 2;
@@ -50,9 +51,14 @@ const MUTE = new Set([ACT.AIR, ACT.LAND, ACT.BAT, ACT.POUNCE, ACT.ALOFT, ACT.VAU
 // 鏡頭外聽得到的聲音：事件 → [最遠幾 px, 哪一種]
 const SOUND = { shot: [430, 'shot'], sw: [240, 'swing'], cs: [380, 'skill'], sk: [380, 'skill'], fs: [300, 'skill'], hl: [430, 'skill'], fy: [300, 'skill'], ex: [480, 'boom'], cx: [400, 'boom'], hit: [280, 'fight'], gb: [320, 'skill'], tg: [320, 'skill'], bk: [320, 'skill'] };
 // 事件的位置寫在第幾欄；沒列出來的，位置就是 e[1] 那個人站的地方
-const AT = { shot: 3, be: 2, hit: 4, spawn: 2, ex: 2, cx: 2, hl: 3, die: 4, tg: 3, sq: 2, zh: 1, dr: 1, lk: 1, bk: 2, kis: 3, pit: 3, df: 3, dn: 3, al: 3, dy: 3, sv: 2, rc: 2, wt: 4, hxf: 3, hxe: 2, ych: 3, ycx: 2, yp: 3, ymw: 3, yfl: 3, yfr: 1, ybl: 2, ygf: 3, mwd: 2, mhr: 2, mhm: 2, msz: 3, hsp: 2, hsl: 4 };
+const AT = { shot: 3, be: 2, hit: 4, spawn: 2, ex: 2, cx: 2, hl: 3, die: 4, tg: 3, sq: 2, zh: 1, dr: 1, lk: 1, bk: 2, kis: 3, pit: 3, df: 3, dn: 3, al: 3, dy: 3, sv: 2, rc: 2, wt: 4, hxf: 3, hxe: 2, ych: 3, ycx: 2, yp: 3, ymw: 3, yfl: 3, yfr: 1, ybl: 2, ygf: 3, mwd: 2, mhr: 2, mhm: 2, msz: 3, hsp: 2, hsl: 4, fbn: 4, amd: 2, fsv: 3 };
 // 每個人都會知道的事（擊殺訊息、比賽流程、全場都聽得到的槍響）
 const PUBLIC = new Set(['left', 'gone', 'back', 'end', 'map', 'start', 'zw', 'bo', 'tl', 'hx7', 'hsd', 'hso', 'hsf', 'ynt']);
+
+// 寫在我的 HUD 上的事：第幾欄是我（V0.33：道破封住了我哪一格）
+const TOLD = { utk: 2 };
+
+const SEAL_MAX = 20;             // 道破最多封幾秒（寫在說明裡）
 
 const NONE = Object.freeze([]);
 
@@ -96,7 +102,7 @@ function open(id, o) {
     me: { id, c: null, x: 0, y: 0, aim: 0, hp: 0, max: 100, w: 0, fl: 0, act: 0, bits: 0, lx: 0, alive: false, team: -1 },
     hud: null, tracks: new Map(), roster: {}, events: [], own: [], heard: [], haz: [], nades: [], dots: null, flues: [], myTraps: [],
     items: new Map(), supply: [], points: [], boxes: new Map(), gifts: new Map(), traps: null, bags: new Map(),
-    match: [0, -1, 1], wave: null, boss: null, score: null, lover: null, guide: null, night: null, aim: 0, aimD: 0, cx: 0, cy: 0, round: 0, seenAt: 0,
+    match: [0, -1, 1], wave: null, boss: null, score: null, lover: null, guide: null, night: null, pact: null, ties: [], lines: [], aim: 0, aimD: 0, cx: 0, cy: 0, round: 0, seenAt: 0,
     times: [], due: false, odd: false, stir: false, beat: BEAT
   };
   const queue = [], alias = {}, pace = new Map(), fakes = [], ours = new Set(), ears = [], beat0 = (o.beat || 0) % BEAT, half = Math.floor((o.beat || 0) / BEAT) % 2; let round = 0;
@@ -111,7 +117,7 @@ function open(id, o) {
       .map((d) => ({ x: d.x, y: d.y, kind: KINDS[d.kind], up: true, at: -1e9, wait: CFG.ITEMS[d.kind].respawn + 1 }));
     ours.clear(); look.items.clear(); look.boxes.clear(); look.gifts.clear(); look.heard.length = 0; ears.length = 0; look.haz = []; look.nades = NONE;
   }
-  const friend = (q) => { const r = look.roster[q], m = look.roster[id]; return !!r && !!m && (r.owner === id || (r.team >= 0 && r.team === m.team)); };      // 隊伍寫在記分板上
+  const friend = (q) => { if (look.pact && look.pact.id === q) return true; const r = look.roster[q], m = look.roster[id]; return !!r && !!m && (r.owner === id || (r.team >= 0 && r.team === m.team)); };      // 隊伍寫在記分板上
   let clear = 0;                                         // 現在看得到多遠（0 = 整個畫面）：被閃到、視野變暗
   const inView = (x, y, pad) => Math.abs(x - look.cx) <= HW + pad && Math.abs(y - look.cy) <= HH + pad && (!clear || hyp(x - look.me.x, y - look.me.y) <= clear + Math.max(0, pad));
 
@@ -169,6 +175,7 @@ function open(id, o) {
       break;
     }
     camera();
+    fates(msg);
     { const h = msg.me, a = h.fb > 0.25 ? THROWABLES.flash.hideDist : 0, b = h.dm ? h.dm[1] : 0, c = h.yd ? h.yd[1] : 0; clear = Math.min(a || 1e9, b || 1e9, c || 1e9); if (clear > 1e8 || !m.alive) clear = 0; }
     // --- 有變才送的清單 ---
     if (msg.it) raw.it = msg.it;
@@ -185,6 +192,7 @@ function open(id, o) {
     let evs = null;
     if (msg.e) for (const e0 of msg.e) {
       const e = clean(e0), mine = e[1] === id;
+      if (TOLD[e[0]] && e[TOLD[e[0]]] === id) look.own.push(e);
       if (mine && e[0] !== 'hit' && e[0] !== 'die') look.own.push(e);
       if (e[0] === 'mi') { fakes.push({ e: e, t: now, d: STRIDE * 0.55, at: 0, shot: 0 }); continue; }
       let keep = e, sound = null, x = 0, y = 0;
@@ -238,11 +246,20 @@ function open(id, o) {
     if (msg.yc) for (const s of msg.yc) put({ k: 'stack', id: s[0], x: s[1], y: s[2], o: s[3], hp: s[4], r: 8, until: now + 9 });
     if (msg.yx) for (const s of msg.yx) put({ k: 'maw', id: s[0], x: s[1], y: s[2], hp: s[4], r: 8, until: now + 9 });
     const nades = msg.g && msg.g.length ? msg.g.filter((g) => inView(g[2], g[3], 4)) : NONE;
-    queue.push({ t: msg.t, now, rows, evs, haz, nades, boxes: msg.yb || null, bags: msg.hk || null, cx: look.cx, cy: look.cy, mx: m.x, my: m.y, cl: clear, sp: msg.sp });
+    queue.push({ t: msg.t, now, rows, evs, haz, nades, boxes: msg.yb || null, bags: msg.hk || null, cx: look.cx, cy: look.cy, mx: m.x, my: m.y, cl: clear, sp: msg.sp, ft: msg.ft ? msg.ft.filter((t) => rows.some((r) => r[0] === t[0] || r[0] === t[1])).map((t) => ({ o: t[0], q: t[1], line: t[2], left: t[3], pact: t[4] === 1 })) : NONE });      // 線：有一頭在畫面裡就看得到
     if (look.events.length) { look.events = []; look.times = []; }
     look.stir = false;
     while (ears.length && ears[0].t <= now - LAG * DT + 0.001) { look.heard.push(ears.shift()); look.stir = true; if (look.heard.length > 24) look.heard.shift(); }
     while (queue.length && queue[0].t <= msg.t - LAG + BEAT - 1) see(queue.shift());      // 4 個 tick 前的畫面，和那之後一刻的事件
+  }
+
+  // 我的線和盟約：寫在自己的 HUD 上（和誰、還剩幾秒、還要幾秒才能剪），所以是即時的
+  function fates(msg) {
+    look.pact = null; look.ties = NONE; if (!msg.ft) return;
+    for (const t of msg.ft) {
+      if (t[4] === 1 && (t[0] === id || t[1] === id)) look.pact = { id: t[0] === id ? t[1] : t[0], mine: t[0] === id, line: t[2], left: t[3], cut: t[5], on: t[6] === 1 };
+      if (t[0] === id && t[4] !== 2) { if (look.ties === NONE) look.ties = []; look.ties.push({ id: t[1], line: t[2], left: t[3], on: t[6] === 1 }); }
+    }
   }
 
   // hit 事件：「剩餘生命」拿掉（自己的除外）；護甲擋了多少只有打的人看得到
@@ -313,7 +330,7 @@ function open(id, o) {
       if (!(r[6] & FL.STUN) && t.stunTo > f.now + 0.2 && f.now - t.stunAt > 0.1) t.stunTo = f.now;      // 醒得比預計早（「不屈」…）
     }
     for (const t of tr.values()) if (t.got !== n) t.seen = false;
-    look.haz = f.haz; look.nades = f.nades;
+    look.haz = f.haz; look.nades = f.nades; look.lines = f.ft;
     if (look.bags.size) look.bags.clear(); if (f.bags) for (const b of f.bags) { const t = tr.get(b[0]); if (t && t.got === n) look.bags.set(b[0], { n: b[1], big: b[2] }); }
     if (n % 3 === 1) ground(f);
   }
@@ -349,6 +366,11 @@ function open(id, o) {
       case 'sw': if (t) t.swT = now; return;
       case 'shot': if (t) t.shotT = now; return;
       case 'fy': if (t && e[2] === 1) t.casts.fly = now; return;
+      case 'uts': seal(look.tracks.get(e[2]), e[3], now); return;            // 只送給用道破的人：封住了哪一格
+      case 'amd':                                                          // 修正：他連著的人，冷卻全部歸零（線大家都看得到）
+        for (const l of look.lines) if (l.o === e[1]) { const q = look.tracks.get(l.q); if (q) forget(q); }
+        if (e[1] === id) for (const l of look.ties) { const q = look.tracks.get(l.id); if (q) forget(q); }
+        return;
       case 'hl': if (t) { if (e[2] === 1) t.armless = true; else if (e[2] >= 4) t.armless = false; } return;
       case 'gk': if (t) t.brokenTo = now + e[2]; return;
       case 'la': if (t) { t.stunTo = Math.max(t.stunTo, now + e[2]); t.stunAt = now; } return;
@@ -362,6 +384,15 @@ function open(id, o) {
       case 'spawn': if (t) { t.alive = true; t.hp = t.max; t.arm = 0; } return;
       case 'left': look.tracks.delete(e[1]); return;
     }
+  }
+
+  function forget(t) { for (const k of t.c ? t.c.allSkills || [] : []) if (k && k.kind !== 'amend') delete t.casts[k.cdUid]; delete t.casts.fly; }
+  // 道破：這一格從現在起最多還要 20 秒。只知道是哪一格，秒數照他看起來的那個角色的冷卻算
+  function seal(t, slot, now) {
+    if (!t || !t.c || slot < 0) return; const c = t.c, w = WEAPONS[t.w];
+    if (slot === 7) { if (c.flight) t.casts.fly = now; return; }
+    const k = slot < 3 ? CHARS.skillsFor(c, w && w.id, CHARS.setOfBits(c, t.bits))[slot] : slot === 4 ? c.ult : slot === 3 ? c.aux : slot === 5 ? c.mount || c.guise : c.covenant;
+    if (k) t.casts[k.cdUid] = now - k.cooldown + Math.min(SEAL_MAX, k.cooldown);
   }
 
   return { look, feed };

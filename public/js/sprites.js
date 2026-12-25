@@ -969,8 +969,9 @@
     var sw = look.head === 'skinwalker' && !!PA.Skinwalker;      // 皮行者（V0.17，public/js/skinwalker.js）：黑影的邊是乾掉的血
     var yf = look.head === 'yulefiend' && !!PA.Yulefiend; // 聖誕魔人（V0.21，public/js/yulefiend.js）：黑影的邊是暗紅的
     var mi = look.head === 'miko' && !!PA.Miko;           // 巫女（V0.27，public/js/miko.js）：同一張圖集裡有和魂、荒魂兩組姿勢；黑影的邊是緋紅的
+    var fo = look.head === 'fortuna' && !!PA.Fortuna;     // 福爾圖娜（V0.33，public/js/fortuna.js）：黑影的邊是金色的
     var sp = look.head === 'serpent' && !!PA.Serpent;     // 環繞世界之蛇（V0.19，public/js/serpent.js）：黑影的邊是青綠的
-    var T = (hl ? PA.Rider : (li ? PA.Lilim : (mm ? PA.Marksman : (sw ? PA.Skinwalker : (sp ? PA.Serpent : (yf ? PA.Yulefiend : (mi ? PA.Miko : PA.Tall))))))).build(look), n = T.cell, total = T.w * T.h, i, x, y, k;
+    var T = (hl ? PA.Rider : (li ? PA.Lilim : (mm ? PA.Marksman : (sw ? PA.Skinwalker : (sp ? PA.Serpent : (yf ? PA.Yulefiend : (mi ? PA.Miko : (fo ? PA.Fortuna : PA.Tall)))))))).build(look), n = T.cell, total = T.w * T.h, i, x, y, k;
     var sheet = mk(T.w, T.h), g = ctxOf(sheet), img = g.createImageData(T.w, T.h), d = img.data;
     var white = mk(T.w, T.h), gw = ctxOf(white), wimg = gw.createImageData(T.w, T.h), wd = wimg.data;
     var dark = mk(T.w, T.h), gd = ctxOf(dark), dimg = gd.createImageData(T.w, T.h), dd = dimg.data;
@@ -985,12 +986,13 @@
       else if (li) { dd[k] = edge ? 255 : 26; dd[k + 1] = edge ? 111 : 10; dd[k + 2] = edge ? 181 : 30; dd[k + 3] = 255; }
       else if (yf) { dd[k] = edge ? 192 : 14; dd[k + 1] = edge ? 32 : 10; dd[k + 2] = edge ? 44 : 14; dd[k + 3] = 255; }
       else if (mi) { dd[k] = edge ? 255 : 20; dd[k + 1] = edge ? 74 : 8; dd[k + 2] = edge ? 58 : 12; dd[k + 3] = 255; }
+      else if (fo) { dd[k] = edge ? 232 : 20; dd[k + 1] = edge ? 189 : 18; dd[k + 2] = edge ? 82 : 24; dd[k + 3] = 255; }
       else if (sw) { dd[k] = edge ? 154 : 24; dd[k + 1] = edge ? 58 : 12; dd[k + 2] = edge ? 50 : 12; dd[k + 3] = 255; }
       else if (sp) { dd[k] = edge ? 87 : 8; dd[k + 1] = edge ? 216 : 16; dd[k + 2] = edge ? 192 : 36; dd[k + 3] = 255; }
       else { dd[k] = edge ? 138 : 14; dd[k + 1] = edge ? 92 : 10; dd[k + 2] = edge ? 200 : 24; dd[k + 3] = 255; }
     }
     g.putImageData(img, 0, 0); gw.putImageData(wimg, 0, 0); gd.putImageData(dimg, 0, 0); keep(sheet, d, T.w, T.h, 0, 0);
-    return { sheet: sheet, white: white, dark: dark, cell: n, tall: true, ax: T.ax, ay: T.ay, up: T.up || 0, ring: T.ring || 15, cig: T.cig, head: T.head, poses: T.poses, info: T.info || null, rider: hl, lilim: li, marksman: mm, skinwalker: sw, serpent: sp, yulefiend: yf, miko: mi, float: T.float || 0 };      // lilim（V0.12）：info[方向][姿勢] = 頭、眼睛、手、尾巴尖、翼尖的位置；float = 第二型態離地漂浮抬高幾個像素
+    return { sheet: sheet, white: white, dark: dark, cell: n, tall: true, ax: T.ax, ay: T.ay, up: T.up || 0, ring: T.ring || 15, cig: T.cig, head: T.head, poses: T.poses, info: T.info || null, rider: hl, lilim: li, marksman: mm, skinwalker: sw, serpent: sp, yulefiend: yf, miko: mi, fortuna: fo, float: T.float || 0 };      // lilim（V0.12）：info[方向][姿勢] = 頭、眼睛、手、尾巴尖、翼尖的位置；float = 第二型態離地漂浮抬高幾個像素
   }
 
   /*
@@ -1061,6 +1063,16 @@
   }
 
   // 巫女（V0.27）倒在地上的樣子（被壓制時用；死掉的動畫由 kagura.js 畫）：攤開的緋紅袴、白色小袖、散開的黑長髮、脫手的御幣
+  // 福爾圖娜（V0.33）倒在地上的樣子：頭在右邊、臉朝下（看到的是背後的頭髮），所以她的右腳在下面（白襪）、左腳在上面（黑襪）——和朝右站著的角色圖同一邊
+  function drawFortunaDown(r, look, dead) {
+    var W0 = look.vest || '#f6f4ef', G0 = look.vestTrim || '#d9a83a', H0 = look.hair || '#dde2ea', HD = '#a9b1bf', K0 = look.pants || '#1b1b23', B0 = look.boots || '#121217';
+    r(0, 3, 7, 4, PAL.outline); r(0, 8, 7, 4, PAL.outline); r(5, 2, 14, 11, PAL.outline);
+    r(1, 4, 1, 2, B0); r(2, 4, 4, 2, '#34343f'); r(1, 9, 1, 2, B0); r(2, 9, 4, 2, '#ffffff');      // 上：左腳黑襪；下：右腳白襪
+    r(6, 4, 3, 7, K0); r(6, 6, 3, 1, '#2c2c38'); r(6, 9, 3, 1, '#2c2c38');
+    r(9, 3, 6, 9, W0); r(9, 3, 1, 9, G0); r(9, 3, 5, 1, G0); r(9, 11, 5, 1, G0); r(8, 3, 1, 2, W0); r(8, 10, 1, 2, W0);
+    r(8, 6, 7, 3, H0); r(5, 7, 4, 1, H0); r(6, 6, 2, 1, HD); r(13, 4, 5, 7, H0); r(14, 5, 3, 1, '#ffffff'); r(13, 10, 5, 1, HD); r(9, 8, 5, 1, HD);
+    if (!dead) { r(16, 3, 2, 1, look.skin || '#f3dccb'); r(16, 11, 2, 1, look.skin || '#f3dccb'); }
+  }
   function drawMikoDown(r, look, dead) {
     var coat = look.coat || '#f7f2ea', coatD = look.lining || '#cfc6bd', red = look.pants || '#c8202f', redD = css(shade(red, 0.66)), hair = look.hair || '#1d1a24', skin = look.skin || '#f3d9c4';
     r(1, 3, 17, 9, PAL.outline); r(2, 2, 8, 11, PAL.outline); r(13, 3, 7, 9, PAL.outline);
@@ -1263,6 +1275,7 @@
     if (look && look.tall && look.head === 'succubus') { drawLilimDown(r, look, true); r(9, 7, 2, 2, PAL.blood[1]); r(7, 9, 2, 1, PAL.blood[2]); return c; }      // 魅魔（V0.12）
     if (look && look.tall && look.head === 'marksman') { drawMarksmanDown(r, look, true); return c; }      // 魔彈射手（V0.16）
     if (look && look.tall && look.head === 'yulefiend') { drawYuleDown(r, look, true); return c; }      // 聖誕魔人（V0.21）
+    if (look && look.tall && look.head === 'fortuna') { drawFortunaDown(r, look, true); return c; }      // 福爾圖娜（V0.33）
     if (look && look.tall && look.head === 'miko') { drawMikoDown(r, look, true); return c; }      // 巫女（V0.27）
     if (look && look.tall && look.head === 'skinwalker') { drawSkinwalkerDown(r, look, true); return c; }      // 皮行者（V0.17）
     if (look && look.tall && look.head === 'serpent') { drawSerpentDown(r, look, true); return c; }
@@ -1327,6 +1340,7 @@
     if (look && look.tall && look.head === 'succubus') { drawLilimDown(r, look, false); return c; }      // 魅魔（V0.12）
     if (look && look.tall && look.head === 'marksman') { drawMarksmanDown(r, look, false); return c; }      // 魔彈射手（V0.16）
     if (look && look.tall && look.head === 'yulefiend') { drawYuleDown(r, look, false); return c; }      // 聖誕魔人（V0.21）
+    if (look && look.tall && look.head === 'fortuna') { drawFortunaDown(r, look, false); return c; }      // 福爾圖娜（V0.33）
     if (look && look.tall && look.head === 'miko') { drawMikoDown(r, look, false); return c; }      // 巫女（V0.27）
     if (look && look.tall && look.head === 'skinwalker') { drawSkinwalkerDown(r, look, false); return c; }      // 皮行者（V0.17）
     if (look && look.tall && look.head === 'serpent') { drawSerpentDown(r, look, false); return c; }
@@ -1512,6 +1526,7 @@
     // 樺樹枝（聖誕魔人，V0.21）：畫在角色圖裡（武器的 body），武器欄和擊殺訊息用圖示 'weapon:birch'；這裡放一張後備的圖
     if (WIX.birch >= 0) list[WIX.birch] = { img: pix(['........o..', '.ooooootto.', 'orrtttttTto', '.ooooootto.', '........o..'], { o: '#14121c', r: '#a3212b', t: '#c9bd9c', T: '#8a6a4c' }), px: 2, py: 2, hold: 3, len: 10 };
     if (WIX.gohei >= 0) list[WIX.gohei] = { img: pix(['......wW.wW.', '.ooooowwWww.', 'orbbbbbrwWwW', '.oooooWwwWw.', '......wW.wW.'], { o: '#14121c', r: '#c8202f', b: '#b98a52', w: '#f6efe2', W: '#d8d0cc' }), px: 2, py: 2, hold: 3, len: 11 };      // 御幣（V0.27）：畫在角色圖裡，這張是後備
+    if (WIX.goldthread >= 0) list[WIX.goldthread] = list[WIX.covenant] = { img: pix(['.......yy...', 'oooo.yy..yy.', 'owGyy......y', 'oooo........'], { o: '#14121c', w: '#f6f4ef', G: '#b98a2a', y: '#f0c24a' }), px: 2, py: 2, hold: 3, len: 11 };      // 絲線、盟約（V0.33）：手上沒有拿東西，這張只有圖鑑在用
     if (WIX.shide >= 0) list[WIX.shide] = { img: pix(['.www...', '..WWW..', '...www.', '..WWW..'], { w: '#ffffff', W: '#d8d0cc' }), px: 3, py: 2, hold: 0, len: 6 };
     // 骨爪（皮行者，V0.17）：畫在角色圖裡（武器的 body），武器欄和擊殺訊息用圖示 'weapon:boneclaw'；這裡放一張後備的圖
     if (WIX.boneclaw >= 0) list[WIX.boneclaw] = { img: pix(['..oooooooo.', '.oRwwwwwwwo', 'oRRoooooooo', 'oRRwwwwwwwo', 'oRRoooooooo', '.oRwwwwwwwo', '..oooooooo.'], { o: '#14121c', R: '#7a2f2c', w: '#e8dcc0' }), px: 2, py: 3, hold: 3, len: 10 };
@@ -1670,6 +1685,15 @@
     'passive:omen': ['....cccc....', '..ccCCCCcc..', '.cCC....CCc.', '.cC......Cc.', 'cC........Cc', 'cC...aa...Cc', 'cC...aa...Cc', 'cC........Cc', '.cC.....ccc.', '.cCC...cyccc', '..ccCC.ccccr', '....ccc.cc..'],
     // ---- V0.21（聖誕魔人）：樺樹枝、恐怖至極、禮物、煙囪、驚喜禮物、聖誕驚魂夜、鑽煙囪
     // ---- V0.27（巫女）：御幣、紙垂、荒魂之火、三個被動、六招、兩套技能組
+    // ---- V0.33（福爾圖娜）----
+    'weapon:goldthread': ['..........yy', '.........yww', '........yYy.', '..yyy..yY...', '.yY.Yy.y....', '.y...yyy....', '.yy...yY....', '..Yy..y.....', '...yyyY.....', '..yY........', '.yY.........', 'yY..........'],
+    'weapon:covenant': ['............', '.yyyy.......', 'yY..Yy......', 'y....y.wwww.', 'y..wwyww..Ww', 'y..w.y.....w', 'y..w.y.....w', 'yY.wYy.....w', '.yywy.....Ww', '...Ww....Ww.', '....wwwwww..', '............'],
+    'passive:luck': ['....yyyy....', '..yyYYYYyy..', '.yYyyyyyyYy.', '.yYywwyyyYy.', 'yYywyyyyyyYy', 'yYywyYYyyyYy', 'yYyyyYYyyyYy', 'yYyyyyyyyyYy', '.yYyyyyyyYy.', '.yYyyyyyyYy.', '..yyYYYYyy..', '....yyyy....'],
+    'passive:ties': ['.oo......oo.', 'owwo....okko', 'owwo....okko', '.oo.yyyy.oo.', '.wwyy..yykk.', 'owwo....okko', 'owwo....okko', 'owwo....okko', '.ww.yyyy.kk.', '.wyy....yyk.', '.oo......oo.', '............'],
+    'passive:foresee': ['....yyyy....', '..yyw.yoyy..', '.ywww.yooky.', '.ywwwwyookk.', 'ywwww.yookky', 'yyyyywwyyyyy', 'yyyyywwyyyyy', 'ykkoo.ywwwwy', '.kkooyywwwy.', '.ykoo.ywwwy.', '..yyo.ywyy..', '....yyyy....'],
+    'ckind:guide': ['.....yy.....', '....yyyy....', '.....yy.....', '..yyywwyyy..', '.yo..ww..oy.', '.y..wwww..y.', 'yywwwyywwwyy', '.y..wwww..y.', '.yo..ww..oy.', '..yyywwyyy..', '.....yy.....', '............'],
+    'ckind:utter': ['....yyyy....', '...yY..Yy...', '...y....y...', '...y....y...', '.wwwwwwwwww.', '.wkkkkkkkkw.', '.wkkkyykkkw.', '.wkkkyykkkw.', '.wkkkkykkkw.', '.wkkkkkkkkw.', '.wwwwwwwwww.', '............'],
+    'ckind:amend': ['...y........', '..yy.yyy....', '.yyyyyYyyy..', '..yy....Yyy.', '...y..w..Yy.', '.....www..yy', 'yy..wwwww.yy', '.yY..www.Yy.', '.yyY..w.Yyy.', '..yyyYYyyy..', '....yyyy....', '............'],
     'weapon:gohei': ['.........bb.', '........bbB.', '..rr...bbB..', '.rwwr.bbB...', '.wwwrbbB....', 'WWwwbbrw....', '.WW.Brwww...', '..wwW.WWww..', '.wwW...wwW..', 'WW....WWw...', '.ww....wwW..', '..WW....WW..'],
     'weapon:shide': ['............', '.wwww.......', '.wwwwb......', '...bwwww....', '....wwwwb...', '......bwwww.', '......wwwwb.', '....wwwwb...', '....wwwb....', '..wwwwb.....', '..wwwb......', '............'],
     'weapon:hellfire': ['.....r......', '....rr...r..', '.r..rOr.rr..', '.rr.rOrrOr..', '.rOrrOOrOr..', 'krOOrOyOOrk.', 'krOyOOyyOrk.', 'krOyyOwyOrk.', 'kRrywwwyrRk.', '.kRrywyrRk..', '..kkRrRkk...', '....kkk.....'],

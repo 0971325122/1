@@ -248,8 +248,8 @@ const solo = (seed, o, join) => {
   });
 
   group('夢魘：打法資料');
-  await test('三個角色的打法資料寫得完整：打法、距離、連段、強勢時機、弱點，對每一個正式角色都有優劣判斷', async () => {
-    for (const c of MAIN) {
+  await test('有專屬打法的角色資料寫得完整：打法、距離、連段、強勢時機、弱點，對每一個正式角色都有優劣判斷', async () => {
+    for (const c of official.filter((q) => Book.BOOK[q])) {
       const b = Book.BOOK[c]; assert(b && b.style && b.band && Array.isArray(b.combos) && b.combos.length >= 2 && b.strong && b.weak && b.vs, c + ' 缺東西');
       for (const q of official) { const v = b.vs[q]; assert(v && typeof v.edge === 'number' && Math.abs(v.edge) <= 1 && v.note, `${c} 對 ${q} 沒有寫`); }
       for (const k of b.combos) { assert(k.id && k.steps.length >= 2, c + ' 的連段'); for (const s of k.steps) assert(s === 'hit' || s.startsWith('w:') || CH.skillOfKind(CH.get(c), s) || (CH.get(c).mount && s === 'mount'), `${c} 的連段寫了沒有的招：${s}`); }

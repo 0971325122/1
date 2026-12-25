@@ -204,7 +204,7 @@ const row = (p, id) => (p.ro || []).find((r) => r[0] === id);
     for (let g = 0; g < 4; g++) {
       const r = new Room('b' + g, { mode: 'heist', maxPlayers: 12, critMode: 'random', eventOpen: () => true }); let end = null; r.liveOverride = 1; r.minPlayers = 0; r.heist.sync();
       for (let i = 0; i < sec(420) && !end; i++) { r.step(); for (const e of r.events) { if (e[0] === 'hsp') tot.p++; if (e[0] === 'hsd') tot.d++; if (e[0] === 'hsl' && e[3] === 0) tot.s++; if (e[0] === 'end') end = e; } r.broadcast(); }
-      assert(end, '沒有打完'); const s = end[end.length - 1]; assert(s[1] >= 10 && s[2] >= 10 && s[3], J(s)); out.push(s[1] + ':' + s[2]);
+      assert(end, '沒有打完'); const s = end[5]; assert(s[1] >= 10 && s[2] >= 10 && s[3], J(s)); out.push(s[1] + ':' + s[2]);
     }
     assert(tot.p > 80 && tot.d > 60 && tot.s > 4, J(tot)); return out.join('、') + '；撿 ' + tot.p + '、送 ' + tot.d + '、倒下掉 ' + tot.s + ' 次';
   });

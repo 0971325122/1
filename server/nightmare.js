@@ -52,7 +52,7 @@ function makeNightmare(room, p, rnd) {
       todo.push(() => room.onInput(p, msg));
     },
     weapon(i) { todo.push(() => room.onSwitch(p, i)); }, reload() { todo.push(() => room.onReload(p)); },
-    use(i) { todo.push(() => room.onUse(p, i)); }, pick(i) { todo.push(() => { if (room.onPick) room.onPick(p, i); }); }
+    use(i) { todo.push(() => room.onUse(p, i)); }, cut() { todo.push(() => room.onUse(p)); }, pick(i) { todo.push(() => { if (room.onPick) room.onPick(p, i); }); }
   };
   // 接上螢幕。中途換成夢魘的電腦（單機換難度）要把「有變才送」的清單整份重送一次
   p.socket = { id: p.sid, emit(name, data) { if (name === 's') { try { eye.feed(data); fresh = true; } catch (e) { bot.stats.errors = (bot.stats.errors || 0) + 1; bot.lastError = e; } } } };      // 眼睛出錯也一樣，不能讓整個房間停下來

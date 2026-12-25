@@ -88,6 +88,7 @@ P.zonesNow = function (now) {
   }
   for (const d of this.dangers) if (d.k !== 'line') { const z = danger(d.k, d.x, d.y, d.at - now, 0, d.dmg); z.r = d.r; z.burst = d.dmg; z.half = d.half; z.ang = d.ang; z.len = d.len; z.w = d.w; out.push(z); }
   for (const f of this.near) if (f.wind && f.wind.s.shape === 'self') { const z = area(out, f.x, f.y, f.wind.s.r + 6); z.burst = f.wind.s.dmg + 20; z.at = Math.max(0.05, f.wind.at - now); }
+  if (L.pact) this.partZone(out, area);
   return out;
 };
 

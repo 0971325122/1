@@ -90,6 +90,13 @@
       { id: 'i-fire', n: 'Q 森羅炎象（荒魂）', at: [[50, 0], [60, 34], [60, -34]], pre: [set2], steps: [tap(Q)], len: 7 },
       { id: 'i-muga', n: 'E 天殺殺無我（荒魂）', at: [[34, 0], [36, 20], [160, -70]], pre: [set2], steps: [tap(E)].concat(hold(0.6, 3)), len: 7 },
       { id: 'i-world', n: 'C 三千大世界（荒魂）', at: ring, pre: [set2], steps: [tap(C)], len: 12 } ] },
+    { g: '福爾圖娜（V0.33 的新角色，左邊的舊版沒有她）', c: 'fortuna', list: [
+      { id: 'f-a', n: '絲線', at: line, aim: [100, 0], steps: hold(0.3, 2.8), len: 5 },
+      { id: 'f-cov', n: '右鍵 盟約', at: far, aim: [150, 0], pre: [{ cmd: 'fate', line: 1 }], steps: [{ t: 0.3, alt: true }, { t: 0.5, alt: false }], len: 18 },
+      { id: 'f-q', n: 'Q 指引', at: far, aim: [150, 0], steps: [tap(Q)], len: 5 },
+      { id: 'f-kill', n: '擊殺命運目標', at: far, aim: [150, 0], mortal: 1, go: [{ who: 0, cmd: 'hp', hp: 8 }], pre: [{ cmd: 'fate', boon: 1 }], steps: [tap(Q)].concat(hold(0.9, 1.2)), len: 5 },
+      { id: 'f-e', n: 'E 道破', at: far, aim: [150, 0], steps: [tap(E)], len: 4 },
+      { id: 'f-c', n: 'C 修正', at: far, aim: [150, 0], steps: [{ t: 0.3, alt: true }, { t: 0.5, alt: false }, tap(C, 1.6)], len: 7 } ] },
     { g: '狼之時刻（測試用）', c: 'wolf', list: [
       { id: 'o-a', n: '拳、拳、踢', at: near, steps: hold(0.3, 2.2), len: 4 },
       { id: 'o-q', n: 'Q 超速（連衝兩次）', at: [[70, 0], [150, 0], [160, -70]], me: [-30, 0], aim: [140, 0], steps: [tap(Q), tap(Q, 1.1)], len: 4 },

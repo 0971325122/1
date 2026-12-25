@@ -127,6 +127,7 @@ class Maggot extends Bot {
     if (c.aux && c.aux.kind !== 'flue') list.push([IN.CSKILL, 1]);
     if (c.ult || c.gifts) list.push([IN.ULT, 0]);
     if (c.flight) list.push([IN.FLY, 1]);
+    if (c.covenant) list.push([IN.ALT, 0]);                // V0.33：盟約也亂射，結了盟也不知道要剪
     if (!list.length) return 0;
     const [bit, wall] = list[Math.floor(this.rnd() * list.length)];
     this.stats.skills++;

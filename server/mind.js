@@ -92,6 +92,7 @@ function armOf(c, wi, bits, fl, lx, act, o) {
   if (c.hunger) { const H = CH.hungerMods(c.hunger, CH.hungerOfBits(c, bits)); dmg += H.damageAdd; move *= H.moveMult; if (!gun) reach *= H.rangeMult; o.hun = H; } else o.hun = null;
   if (c.domain) { const D = CH.domainMods(c.domain, CH.domainOfBits(c, bits)); dmg *= D.damage; cd /= D.attackSpeed; move *= D.move; if (!gun) reach *= D.range; }
   if (c.craving) { const C = CH.cravingMods(c.craving, CH.lureOf(lx).stage); dmg *= C.damage; cd /= C.attackSpeed; move *= C.moveMult; reach *= C.range; }
+  if (c.luck) dmg *= CFG.CRIT_MULT;                              // 好運：普攻必定暴擊
   if (fl & FL.EMPOWER) { const k = CH.skillOfKind(c, 'empower'); if (k && k.weapon === w.id) { dmg += k.damageAdd + k.bleedDps * cd; reach += k.rangeAdd; arc += k.arcAdd; } }
   if ((fl & FL.FRENZY) && gun) { const k = CH.skillOfKind(c, 'frenzy'); if (k) cd /= k.fireRate; }
   o.bash = false;
@@ -170,6 +171,7 @@ class Mind {
     this.adv = 1; this.atkAt = 0; this.auraR = 0; this.auraV = 0; this.busy = false; this.canRun = false; this.castNext = 0; this.flueAt = 0; this.fly = null; this.giftAt = 0; this.helpless = false; this.hpf = 1; this.idleAt = 0; this.kickD = 0;
     this.la = 0; this.ld = 0; this.metSeen = 0; this.mounted = false; this.muted = false; this.nadeMem = new Map(); this.ovx = 0; this.ovy = 0; this.pickAt = 0; this.planAt = 0; this.ready = []; this.rooted = false; this.set = 0; this.slack = false; this.slowK = 1; this.slowT = 0;
     this.spd = 80; this.st = 100; this.unarmed = false; this.useAt = 0; this.vMe = null; this.selfFoe = { sp: 80 }; this.hisKit = []; this.wait = { id: 0, t: 0, d: 0, last: -9 }; this.waypoint = null; this.wind = null; this.zones = [];
+    this.pactId = 0; this.cutAt = 0; this.mateList = []; this.mateBox = {}; this.saved = {}; this.metPact = {}; this.goldNow = false; this.goldT = 0;      // V0.33（mind-fate.js）
     this.wk = { zones: null, T: null, hp: 100, open: null, G: null, wp: null, atk: 0, melee: false, shield: false, heavy: false, fr: 0, tm: 9, sw: -1, loot: [], run: 0, base: 0, close: false, can: false, cost: 0, best: 0, bdi: 0, brun: 0, di: 0 };
     this.reset();
   }
@@ -187,7 +189,7 @@ class Mind {
     const L = this.look, m = L.me, now = L.now;
     if (!m.alive || !m.c || L.match[0] === 2) { if (this.wasAlive) { this.reset(); this.wasAlive = false; } this.hand.send(0, this.aim, this.aimD); return; }
     if (!this.wasAlive) { this.reset(); this.wasAlive = true; this.stuckX = m.x; this.stuckY = m.y; this.stuckAt = now; }
-    this.ownNews(now);
+    this.ownNews(now); if (L.pact || this.pactId) this.pactTick(now);
     if (L.due) {
       this.learn(now);
       // 旁邊什麼事都沒有：這一次跳過。裝置跟不上（slack）：每兩次跳過一次，那一次只看出手的時機
@@ -241,6 +243,8 @@ class Mind {
         else if (e[2] === 2 || e[2] === 6 || e[2] === 4) { if (k.kind === 'dash' || k.kind === 'behead') this.lockTo = now + (k.recover || 0.15); this.memo['end' + k.uid] = now; }
       } else if (e[0] === 'fy') { if (e[2] === 1) this.lockTo = now + e[5]; }
       else if (e[0] === 'w') this.swapAt = now;
+      else if (e[0] === 'cvx') { if (e[2] && e[3] === 1) this.metPact[e[2]] = now - 20; }      // 這個人現在不能結盟：先不要再試
+      else if (e[0] === 'utk') { const k = CH.skillsFor(m.c, WEAPONS[m.w].id, CH.setOfBits(m.c, m.bits))[e[3]]; if (k) this.myCd[k.cdUid] = now + e[4]; }      // 被道破封住的那一招
       else if (this.sc) { if (e[0] === 'hxn') this.sc.heard = now; else if (e[0] === 'hxf') this.sc.fired = now; }
     }
   }
@@ -253,7 +257,7 @@ class Mind {
         case 'shot': {
           if (e[1] === m.id || !f) break;
           const w = WEAPONS[e[2]], a = e[5], sp = w.bulletSpeed; if (!a || !sp) break;
-          for (let i = 0; i + 1 < a.length; i += 2) this.bullets.set(a[i], { x: e[3], y: e[4], ux: Math.cos(a[i + 1]), uy: Math.sin(a[i + 1]), v: sp, t0: seen, max: e[7] || w.range, dmg: w.damage });
+          for (let i = 0; i + 1 < a.length; i += 2) this.bullets.set(a[i], { x: e[3], y: e[4], ux: Math.cos(a[i + 1]), uy: Math.sin(a[i + 1]), v: sp, t0: seen, max: e[7] || w.range, dmg: w.damage || (w.thread ? 12 : 0) });      // 盟約的線不會痛，但是不想被連到
           break;
         }
         case 'be': this.bullets.delete(e[1]); break;
@@ -327,6 +331,7 @@ class Mind {
     }
     if (c.pact && c.pact.unlock && h.pt && h.pt[0] < 2) this.ready.length = 0;      // 契約還沒解除：技能鎖著
     if (c.ult && CH.ultUnlocked(c, m.bits) && h.uc === 0) this.ready.push(c.ult);
+    if (c.covenant && h.fn && h.fn[4] > 0 && h.fn[3] === 0 && !L.pact) this.ready.push(c.covenant);
     if (c.mount && h.mt && h.mt[1] === 0 && !this.mounted) this.ready.push(c.mount);
     this.mine.length = 0;                                               // 貼身才打得到的技能：走位的時候會想靠過去
     if (!this.muted) for (const k of this.ready) { const s = about(k); if ((s.shape === 'cone' || s.shape === 'lock' || s.shape === 'self') && s.max < 60 && s.dmg > 0) this.mine.push({ R: s.max - 6, dmg: s.dmg, rdy: Math.max(0, this.lockTo - now) }); }
@@ -343,10 +348,11 @@ class Mind {
   mineCd(kind) { const k = CH.skillOfKind(this.look.me.c, kind); if (!k) return 99; const cu = this.look.hud.cdu; if (cu && cu[k.cdUid] !== undefined) return cu[k.cdUid]; for (const r of this.ready) if (r === k) return 0; return Math.max(0, (this.myCd[k.cdUid] || 0) - this.look.now); }
 
   // ------------------------------------------------------------------ 對手
-  ally(id) { const t = this.look.tracks.get(id); return id === this.look.id || (!!t && !this.hostile(t)); }
+  ally(id) { const t = this.look.tracks.get(id), k = this.look.pact; return id === this.look.id || (!!k && k.id === id) || (!!t && !this.hostile(t)); }
   hostile(t) {
     const m = this.look.me, md = this.look.mode, me = this.look.roster[m.id];
     if (t.lord && t.lord === m.id) return false;
+    if (this.look.pact && (t.id === this.look.pact.id || (t.lord && t.lord === this.look.pact.id))) return false;      // V0.33：盟約——他和他的召喚物這段時間是隊友
     if (me && me.lord && (t.id === me.lord || t.lord === me.lord)) return false;
     if (md.teams || t.team >= 0 && m.team >= 0) return t.team !== m.team;
     if (md.coop) return t.npc || (t.lord > 0 && !!this.look.roster[t.lord] && this.look.roster[t.lord].npc);
@@ -510,4 +516,4 @@ class Mind {
 
 Mind.armOf = armOf; Mind.usable = usable; Mind.spacious = spacious; Mind.Foe = Foe;
 module.exports = { Mind, BEAT, STEP, danger, hyp, armOf, usable, spacious, gapsOf, clearLine, glide, drift, spareCc, follow, clamp, adiff, S, SH, PX, PY, FD, DX, DY, DB, SLOT };
-require('./mind-act.js'); require('./mind-link.js'); require('./mind-duel.js'); require('./mind-move.js'); require('./mind-wits.js'); require('./mind-kit.js'); require('./mind-toss.js'); require('./mind-mode.js'); require('./mind-scope.js');      // 其他的方法（出手、走位）裝到 Mind.prototype 上
+require('./mind-act.js'); require('./mind-link.js'); require('./mind-duel.js'); require('./mind-move.js'); require('./mind-wits.js'); require('./mind-kit.js'); require('./mind-toss.js'); require('./mind-mode.js'); require('./mind-scope.js'); require('./mind-fate.js');      // 其他的方法（出手、走位）裝到 Mind.prototype 上
