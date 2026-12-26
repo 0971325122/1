@@ -282,6 +282,8 @@ class Mind {
         case 'gb': if (e[1] !== m.id && e[2] === 1) this.comes(e[4], e[5], e[6], e[7], seen, e[8], HR * 2, 26, 44); break;
         case 'tg': if (e[1] !== m.id) this.warn(e, seen); break;
         case 'cx': if (e[1] === 1 && e[6] !== m.id && !this.ally(e[6])) this.falls(e[2], e[3], e[4], seen + e[5], 400); break;                          // 坍縮：圈裡的人直接倒下
+        case 'xj': if (e[2] === 1 && e[1] !== m.id && !this.ally(e[1])) this.falls(e[4], e[5], e[6], seen + e[7], 45 * e[8]); break;      // 神父的審判：範圍畫在地上，一秒後三根釘
+        case 'xr': if (e[2] === 1 && e[1] !== m.id && !this.ally(e[1])) this.falls(e[3], e[4], e[5], seen + e[6], 50); break;                // 他第二階段巨錘的光柱
         case 'wt': if (e[2] === 1 && e[1] !== m.id && !this.ally(e[1])) this.falls(e[4], e[5], TAIL.radius, seen + e[7], TAIL.damage); break;            // 巨尾的影子
         case 'cs':
           // 他朝準心的方向衝過來、射過來（衝撞、飛吻…）：從他出手的地方沿著那條線，算得出什麼時候到

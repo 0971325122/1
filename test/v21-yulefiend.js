@@ -71,7 +71,7 @@ const as = (room, p, id) => { p.testW = null; p.testK = null; room.debug(p, { cm
 
   group('設定檔');
   await test('正式角色、數值照需求：生命 140、移速 -5%、三個主動技能、V 鑽煙囪、兩個被動', async () => {
-    assert(CH.list.filter((c) => !/^t_/.test(c.id)).length === 41 && YF.idx === 37 && !YF.test && !YF.npc, `編號 ${YF.idx}、清單 ${CH.list.length}`);
+    assert(CH.list.filter((c) => !/^t_/.test(c.id)).length === 42 && YF.idx === 37 && !YF.test && !YF.npc, `編號 ${YF.idx}、清單 ${CH.list.length}`);
     assert(YF.stats.hp === 140 && YF.stats.speed === 76, '生命或移速不對');
     assert(BIRCH.damage === 22 && BIRCH.cooldown === 0.6 && BIRCH.range === 46 && BIRCH.bleed.damage === 9 && BIRCH.bleed.time === 3, '樺樹枝的數字不對');
     assert(T.radius === 90 && T.slow === 0.1 && T.taken === 5 && T.dealt === 5 && T.linger === 1, '恐怖至極的數字不對');

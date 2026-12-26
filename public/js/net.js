@@ -25,6 +25,10 @@
     try { var q = new URLSearchParams(window.location.search); if (q.has('test')) return q.get('test') || '1'; } catch (e) { /* 繼續看存檔 */ }
     try { var s = window.localStorage.getItem(OWNER_KEY); return typeof s === 'string' ? s.slice(0, 64) : ''; } catch (e2) { return ''; }
   })();
+  // 管理員（V0.36.2，神父的控制台）：網址有沒有 test（單機版要有才開放）；輸入過的管理員代碼只放在這個變數裡，
+  // 不存進瀏覽器（重新整理就要再輸入一次），只用來在斷線重連之後自動再驗證一次。
+  var URL_TEST = (function () { try { return new URLSearchParams(window.location.search).has('test'); } catch (e) { return false; } })();
+  var adminCode = '';
   // 快照第 8 欄是「正在做的動作」。滯空與落地硬直期間位置和方向也由伺服器決定。
   function actOf(row) { return (row && row[7]) || 0; }
   // 角色技能的強化作用中（伺服器用旗標告訴我們）：移動預測要乘上同一個倍率
@@ -247,7 +251,27 @@
     });
   }
 
+  // 向伺服器驗證管理員身分。線上：送代碼（伺服器比對主機的 PA_ADMIN_CODE）；單機：不用代碼，網址有 test 才送 tu
+  function adminAsk(code, cb) {
+    var d = { a: 'auth' }, solo = !!PA.SOLO || !!(Net.caps && Net.caps.solo);
+    code = typeof code === 'string' ? code.trim().slice(0, 200) : '';
+    if (solo) { if (URL_TEST) d.tu = 1; } else d.code = code;
+    request('adm', d, true, function (res) {
+      var on = !!(res && res.ok);
+      adminCode = on && !solo ? code : (res && res.reason ? '' : adminCode);      // 伺服器說不對就忘掉；只是沒回應的話留著，重連再試
+      Net.admin = on;
+      emit('admin', on, res || { ok: false });
+      if (cb) cb(res || { ok: false });
+    });
+  }
+
   var Net = PA.Net = {
+    admin: false,                         // V0.36.2：這條連線是不是管理員（伺服器說了算；每一條指令伺服器都會再檢查一次）
+    tm: false,                            // V0.36.2：這一場是不是測試場（不計戰績）
+    urlTest: URL_TEST,
+    adminAuth: function (code, cb) { if (online()) adminAsk(code, cb); else if (cb) cb({ ok: false, error: '尚未連上伺服器' }); },
+    adminOut: function (cb) { adminCode = ''; Net.admin = false; emit('admin', false, { ok: true }); request('adm', { a: 'out' }, true, cb); },
+    adminRun: function (line, cb) { request('adm', { a: 'run', line: String(line).slice(0, 200) }, true, cb); },
     testChars: false,                     // 這條連線能不能用測試用角色（伺服器說了算）
     events: {},                           // 限時活動的模式（V0.22）{ 模式: 開不開 }；伺服器回答之前當作沒開
     askCaps: askCaps,
@@ -313,7 +337,9 @@
         catch (e) { fail('無法建立連線'); return; }
         socket.on('connect', function () {
           Net.status = 'online'; Net.statusText = PA.SOLO ? '單機模式 · 不需要網路' : '已連線'; emit('status'); doPing();
-          askCaps();
+          // V0.36.2：新的連線還不是管理員。單機（網址有 test）自動開；線上只有這一次開網頁輸入過代碼才自動再驗證
+          if (Net.admin) { Net.admin = false; emit('admin', false, { ok: false }); }
+          askCaps(function (c) { if (c && c.ok && c.solo ? URL_TEST : !!adminCode) adminAsk(adminCode); });
           if (Net.reconnecting) { tryResume(); return; }
           var id = loadIdent();
           if (id) Net.hello(PA.Settings.data.name || id.name || '');           // 回訪玩家：自動登入，大廳馬上有資料
@@ -453,6 +479,7 @@
       if (!Net.weaponOpen(idx)) return false;                                             // 還沒解鎖（V0.8.1 硬血長矛要「杯中滿溢」）
       if (Net.me && Net.me.sk !== 0) return false;                                        // 蓄力中伺服器不會讓你換
       if (carried(Net.mine)) return false;                               // 抓取、被壓制、衝刺中也不行
+      if (PA.Liturgy && PA.Liturgy.closed(4)) return false;                              // V0.36：換武器被 Close 關掉了
       if (!online()) return false;
       localW = idx; switchAt = now();
       socket.emit('w', idx);
@@ -486,6 +513,7 @@
           holdMove: holdMove(actOf(Net.mine)),
           rush: rush
         });
+        if (m.canSprint && PA.Liturgy && PA.Liturgy.closed(3)) m.canSprint = false;      // V0.36：衝刺被 Close 關掉了（伺服器也是這樣算）
         PA.MAP.stepPlayer(pred, bits, m.mult, m.canSprint, stepEq());
       }
       pending.push({ seq: seq, bits: bits, mult: m.mult, cs: m.canSprint, alive: alive });
@@ -646,6 +674,8 @@
     } else if (Net.pits.length) Net.pits = [];
     // V0.21（聖誕魔人；格式在 server/yulefiend.js 開頭）：有才送，每一次都送
     Net.yc = s.yc || []; Net.yb = s.yb || []; Net.yx = s.yx || []; Net.yn = s.yn || [];
+    Net.tm = !!s.tm;            // V0.36.2：測試場（用過管理員指令，這一場不計戰績）
+    Net.xs = s.xs || null;      // V0.36（神父；格式在 server/priest.js 開頭）：身上的釘、被 Close 的功能、被固定的人、Shift+Delete 的進度
     Net.ft = s.ft || EMPTY_FT; Net.fd = byId(s.fd); Net.fb = byId(s.fb); if (s.as) Net.as = byId(s.as);      // V0.33（福爾圖娜；格式在 server/fortuna.js 開頭）
     Net.kw = s.kw || []; Net.kf = s.kf || []; Net.kz = s.kz || [];      // V0.27（巫女；格式在 server/miko.js 開頭）
     Net.rd = Array.isArray(s.rd); if (Net.rd && s.rd.length) emit('say', s.rd);      // V0.35：隊友說的話（格式在 server/radio.js 開頭）；有這一欄 = 隊上有會說話的電腦

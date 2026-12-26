@@ -9,7 +9,7 @@
  *   node tools/bots.js rival <難度> <角色,…|all> <測試角色,…|all> [每組場數 60] [種子 1] [幾名 1]
  *       對上測試角色：勝率、平均活幾秒（活到最後、或把他打倒了都算 90 秒）。幾名大於 1 = 同一隊，角色照順序輪流；難度寫 nightmare+mute = 不跟隊友交流。
  *       環境變數 SEE=1：他像真人一樣從上面看，牆後面的人也看得到（一般的電腦要直直看得到人才算）。
- *       測試角色由「困難」的電腦操作；遊戲裡電腦選不到的利刃、環繞世界之蛇用固定腳本代替（見 scripted），數字只能參考。
+ *       測試角色由「困難」的電腦操作；遊戲裡電腦選不到的利刃、環繞世界之蛇、神父用固定腳本代替（見 scripted），數字只能參考。
  *   node tools/bots.js team <A 難度> <B 難度> [場數 200] [規則 last|meet|kills|heist] [陣容 mix|角色,角色,角色] [種子 1]
  *       三對三的勝率（V0.35）。難度寫 nightmare+mute = 不跟隊友交流的夢魘。規則和怎麼算平手寫在 tools/bots-team.js 開頭。
  *   node tools/bots.js time <難度> [幾名 6] [模式 ffa] [秒數 120]
@@ -28,6 +28,7 @@
 const path = require('path');
 const { spawn } = require('child_process');
 const Team = require('./bots-team.js');
+const G_IN = require('../shared/config.js').IN;
 
 const HERE = path.join(__dirname, '..');
 const LIMIT = 90;                 // 單挑最多打幾秒
@@ -72,20 +73,25 @@ function duels(la, lb, pair, n, seed) {
 
 // ------------------------------------------------------------------ 對上測試角色
 /*
- * 電腦不會操作的兩個角色：底下還是「困難」的電腦，只多教它這個角色最基本的用法。
+ * 電腦不會操作的三個角色：底下還是「困難」的電腦，只多教它這個角色最基本的用法。
  *   利刃          坍縮照對方走的方向往前抓半步（放出去 0.45 秒才結算）
  *   環繞世界之蛇  貼身用踹，其他時候用巨尾，落點往對方走的方向抓一段（影子出現 1.1 秒才砸下）
+ *   神父          走近就揮錘；三個技能好了就放：永久刪除 → 身上有兩根釘就受刑吧 → 審判（落點抓半步）
  */
 function scripted(room, p, b) {
   if (process.env.SEE) {                                                // 像真人從上面看：牆後面的人也看得到（只看得到，招要不要隔牆照原本的規則）
     const map = room.map, see = b.canSee.bind(b); b.canSee = (q, now) => { const f = map.lineOfSight; map.lineOfSight = () => true; try { return see(q, now); } finally { map.lineOfSight = f; } };
   }
-  const id = p.chr.id, send = b.send.bind(b), lead = id === 'blade' ? 0.35 : id === 'serpent' ? 0.6 : 0; if (!lead) return b;
+  const id = p.chr.id, send = b.send.bind(b), lead = id === 'blade' ? 0.35 : id === 'serpent' ? 0.6 : id === 'priest' ? 0.4 : 0; if (!lead) return b;
   b.send = (bits, aim) => {
     const q = b.target;
     if (q && q.alive) {
       const d = Math.hypot(q.x - p.x, q.y - p.y);
       if (id === 'serpent' && room.time > (b.swapT || 0)) { const w = p.chr.weapons, i = room.constructor.W.index[d < 40 ? w[0] : w[1]]; if (p.w !== i) { room.onSwitch(p, i); b.swapT = room.time + 0.6; } }
+      if (id === 'priest' && !p.hm && !p.xe && !p.xt && p.alive) {      // 刪除 → 敲釘 → 審判，好了就放（牆擋不住）
+        const now = room.time, ok = (i) => { const k = p.chr.skills[i]; return !(p.ccd[k.cdUid === undefined ? k.uid : k.cdUid] > now) && d < k.range - 6; }, i = ok(2) ? 2 : room.nailsOf(q, now) >= 2 && ok(1) ? 1 : ok(0) ? 0 : -1;
+        if (i >= 0) { const x = q.x + (i ? 0 : b.tvx * lead) - p.x, y = q.y + (i ? 0 : b.tvy * lead) - p.y; aim = Math.atan2(y, x); b.aimD = Math.hypot(x, y); bits = (bits & 15) | [G_IN.SKILL, G_IN.SKILL2, G_IN.SKILL3][i]; }
+      }
       if (p.chold || (id === 'serpent' && d >= 40)) { const x = q.x + b.tvx * lead - p.x, y = q.y + b.tvy * lead - p.y; aim = Math.atan2(y, x); b.aimD = Math.hypot(x, y); }
     }
     send(bits, aim);

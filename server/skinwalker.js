@@ -68,6 +68,8 @@ const EV = {
   // V0.33（福爾圖娜）：fbn 的名單在 maskEvent 另外換
   tie: [1, 2], tix: [1, 2], cvn: [1, 2], cve: [1, 2], cvx: [1, 2], fmk: [1, 2], utr: [1, 2], utk: [1, 2], uts: [1, 2], fbn: [1, 2], fsv: [1, 2], ast: null,
   ymw: [2], ynt: [2], ycx: null, yp: null, yfr: null, ycl: null,
+  // V0.36（神父）：xw / xh / xi / xb / xj / xp / xr 都是第 1 格
+  xn: [1, 4], xc: [1, 4], xt: [1, 3], xd: [1, 3],
   die: null, left: null, gone: null, back: null, start: null, map: null, end: null, bo: null, zw: null, be: null, ex: null, hxe: null, mi: null
 };
 const DEF = [1];
@@ -240,6 +242,7 @@ function install(Room, T) {
     if (msg.ft) msg.ft = cols(msg.ft, [0, 1]);            // V0.33：線、命運目標、獎勵
     if (msg.fd) msg.fd = cols(msg.fd, [0, 1]);
     if (msg.fb) msg.fb = cols(msg.fb, [0]);
+    if (msg.xs) { const x = msg.xs, o = msg.xs = {}; if (x.n) o.n = cols(x.n, [0]); if (x.c) o.c = cols(x.c, [0]); if (x.h) o.h = cols(x.h, [0]); if (x.e) o.e = cols(x.e, [0, 1]); if (x.p) o.p = cols(x.p, [0]); }      // V0.36：釘、Close、固定、刪除的進度、第二階段
   };
   // 給自己的欄位
   P.skinMe = function (p, me, now) {

@@ -47,7 +47,10 @@
     { key: 'empt', name: '空盒子的緩速', off: 'null' },
     { key: 'bind', name: '赤紅絲線', off: 'null' },
     { key: 'scorch', name: '荒魂的火', off: 'null' },
-    { key: 'dst', name: '命運目標', off: 'null' }
+    { key: 'dst', name: '命運目標', off: 'null' },
+    { key: 'xn', name: '釘-Close（神父，V0.36）', off: 'null' },
+    { key: 'xc', name: '被 Close 關閉的功能', off: 'null' },
+    { key: 'xh', name: '被「受刑吧」固定在半空', off: 'null' }
   ];
   // 不在上面的（清不掉）：被抓住、被吞進盒子、血之冊封的釘住（處決演出）、站在別人的聖誕驚魂夜裡的視野、魔彈射手的契約、玩家自己的減益（血之歡喜的血渴、飢餓）
 

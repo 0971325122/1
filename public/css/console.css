@@ -1,0 +1,82 @@
+/*
+ * PIXEL ARENA V0.36.2 - 神父的擁有者專屬被動：控制台（～）、管理員參考書（P）、測試場的標示
+ * 畫面由 public/js/console.js 建出來；只有通過管理員驗證、正在使用神父的人打得開。
+ */
+.adm-tm { position: fixed; left: 50%; top: calc(var(--u, 16px) * 3.4); transform: translateX(-50%); z-index: 4; pointer-events: none;
+  padding: 0.15em 0.8em; background: rgba(8, 7, 12, 0.78); border: 2px solid #e8c66a; color: #e8c66a; font-size: calc(var(--u, 16px) * 0.8); letter-spacing: 0.08em; white-space: nowrap; }
+.adm-tm.hidden { display: none; }
+
+/* ---- 控制台：從上方滑下來 ---- */
+.adm-console { position: fixed; left: 0; right: 0; top: 0; z-index: 8; max-height: 46vh; display: flex; flex-direction: column;
+  background: rgba(0, 0, 0, 0.93); border-bottom: 3px solid #e8c66a; color: #f4f1e6; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, Menlo, 'Noto Sans Mono CJK TC', monospace; font-size: 15px; line-height: 1.5;
+  transform: translateY(-105%); visibility: hidden; transition: transform 0.18s ease-out, visibility 0s linear 0.18s; }
+.adm-console.open { transform: translateY(0); visibility: visible; transition: transform 0.18s ease-out, visibility 0s; }
+.adm-who { padding: 0.35em 0.9em 0.2em; color: #8f8a78; font-size: 0.85em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.adm-who:empty { display: none; }
+.adm-log { flex: 1 1 auto; min-height: 4.5em; max-height: 30vh; overflow-y: auto; padding: 0.2em 0.9em; overscroll-behavior: contain; }
+.adm-line { white-space: pre-wrap; word-break: break-word; }
+.adm-line.me { color: #e8c66a; }
+.adm-line.ok { color: #9fe6a8; }
+.adm-line.bad { color: #ff8d8d; }
+.adm-line.warn { color: #ffd24a; }
+.adm-line.dim { color: #a8a395; }
+.adm-bar { display: flex; align-items: center; gap: 0.5em; padding: 0.35em 0.9em; border-top: 1px solid #3a3526; }
+.adm-prompt { color: #e8c66a; font-weight: bold; }
+.adm-input { flex: 1 1 auto; min-width: 0; background: transparent; border: 0; outline: 0; color: #fff; font: inherit; padding: 0.2em 0; caret-color: #e8c66a; }
+.adm-input:focus-visible { box-shadow: 0 2px 0 #e8c66a; }
+.adm-go { flex: 0 0 auto; font: inherit; font-size: 0.85em; padding: 0.15em 0.7em; background: #17140c; color: #e8c66a; border: 1px solid #6d5f33; cursor: pointer; }
+.adm-go:hover, .adm-go:focus-visible { background: #2a2413; outline: 0; border-color: #e8c66a; }
+.adm-hint { padding: 0 0.9em 0.45em; color: #8f8a78; font-size: 0.82em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.5em; }
+
+/* ---- 管理員參考書：黑底金字 ---- */
+.adm-book { position: fixed; inset: 0; z-index: 9; display: none; align-items: center; justify-content: center; padding: 3vh 3vw; background: rgba(0, 0, 0, 0.55); }
+.adm-book.open { display: flex; }
+.adm-book-page { width: min(46em, 100%); max-height: 100%; display: flex; flex-direction: column; background: #050505; color: #e8c66a;
+  border: 3px double #e8c66a; box-shadow: 0 0 0 6px #050505, 0 0 0 7px #6d5f33, 0 20px 60px rgba(0, 0, 0, 0.8); padding: 1em 1.2em 0.8em;
+  font-family: 'Noto Serif TC', 'Songti TC', 'PMingLiU', Georgia, serif; font-size: 16px; line-height: 1.6; }
+.adm-book-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1em; border-bottom: 1px solid #6d5f33; padding-bottom: 0.5em; }
+.adm-book-title b { display: block; font-size: 1.5em; letter-spacing: 0.25em; font-weight: 700; }
+.adm-book-title span { font-size: 0.8em; letter-spacing: 0.12em; color: #b59a52; font-style: italic; }
+.adm-x { background: transparent; border: 1px solid #6d5f33; color: #e8c66a; font-size: 1em; width: 2.2em; height: 2.2em; cursor: pointer; }
+.adm-x:hover, .adm-x:focus-visible { border-color: #e8c66a; background: #17140c; outline: 0; }
+.adm-book-find { display: flex; align-items: center; gap: 0.8em; margin-top: 0.7em; }
+.adm-search { flex: 1 1 auto; min-width: 0; background: #0d0b06; border: 1px solid #6d5f33; color: #f1dc9a; font: inherit; padding: 0.35em 0.6em; }
+.adm-search::placeholder { color: #7d6f45; }
+.adm-search:focus-visible { outline: 0; border-color: #e8c66a; }
+.adm-count { color: #b59a52; font-size: 0.85em; white-space: nowrap; }
+.adm-book-note { color: #b59a52; font-size: 0.82em; margin: 0.4em 0 0.3em; }
+.adm-list { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding-right: 0.4em; }
+.adm-entry { padding: 0.6em 0; border-bottom: 1px dotted #4a4024; }
+.adm-entry:last-child { border-bottom: 0; }
+.adm-entry-head { display: flex; align-items: baseline; gap: 0.7em; width: 100%; text-align: left; background: transparent; border: 0; padding: 0.1em 0.2em; color: inherit; font: inherit; cursor: pointer; }
+.adm-entry-head:hover, .adm-entry-head:focus-visible { background: #17140c; outline: 0; }
+.adm-entry-head b { font-family: ui-monospace, Consolas, Menlo, monospace; font-size: 1.15em; color: #ffe9a6; }
+.adm-entry-head i { margin-left: auto; font-style: normal; font-size: 0.75em; color: #d9a441; border: 1px solid #6d5f33; padding: 0 0.5em; white-space: nowrap; }
+.adm-entry-head i.free { color: #8f8a78; border-color: #3a3526; }
+.adm-desc { color: #e3cf8f; padding: 0.15em 0.2em; }
+.adm-use { font-family: ui-monospace, Consolas, Menlo, monospace; font-size: 0.9em; color: #ffe9a6; padding: 0.1em 0.2em; }
+.adm-args { padding: 0.1em 0.2em 0.1em 1.2em; font-size: 0.9em; color: #cdb878; }
+.adm-args b { color: #ffe9a6; margin-right: 0.6em; font-weight: 600; }
+.adm-ex { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4em; padding: 0.25em 0.2em 0; font-size: 0.9em; color: #b59a52; }
+.adm-ex button { font-family: ui-monospace, Consolas, Menlo, monospace; font-size: 0.95em; background: #0d0b06; color: #ffe9a6; border: 1px solid #6d5f33; padding: 0.1em 0.6em; cursor: pointer; }
+.adm-ex button:hover, .adm-ex button:focus-visible { border-color: #e8c66a; background: #2a2413; outline: 0; }
+.adm-none { padding: 1.2em 0.2em; color: #b59a52; }
+
+/* 遊戲共用的 input / button 樣式（style.css）有粗框和立體陰影，這裡不要（V0.40） */
+#adm-console .adm-input, #adm-console .adm-input:focus { background: transparent; border: 0; padding: 0.2em 0; box-shadow: none; }
+#adm-console .adm-input:focus-visible { box-shadow: 0 2px 0 #e8c66a; }
+#adm-console button, #adm-book button { box-shadow: none; }
+.adm-log, .adm-list { scrollbar-width: thin; scrollbar-color: #6d5f33 transparent; }
+
+#admin-row.hidden, #admin-open.hidden, #admin-msg.hidden { display: none; }
+
+@media (max-width: 700px), (max-height: 480px) {
+  .adm-console { font-size: 13px; max-height: 62vh; }
+  .adm-log { max-height: 34vh; }
+  .adm-book { padding: 1vh 1vw; }
+  .adm-book-page { font-size: 14px; padding: 0.6em 0.7em; }
+  .adm-book-title b { font-size: 1.2em; }
+  .adm-go, .adm-ex button, .adm-x { min-height: 2.2em; }
+}
+@media (prefers-reduced-motion: reduce) { .adm-console, .adm-console.open { transition: none; } }

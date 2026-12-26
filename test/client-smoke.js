@@ -292,6 +292,7 @@ function makePage(opts) {
       error(...a) { fail('console.error: ' + a.map((x) => (x && x.stack) || String(x)).join(' ')); }
     },
     innerWidth: 1280, innerHeight: 720, devicePixelRatio: 1,
+    URLSearchParams,                      // V0.36.2：網址的 ?test（單機版的控制台要有它才開放）
     location: { search: opts.search === undefined ? '?solo' : opts.search, hash: '', pathname: '/', href: 'http://localhost:3000/?solo', protocol: 'http:', host: 'localhost:3000', hostname: 'localhost', origin: 'http://localhost:3000', reload() {} },
     navigator: { userAgent: 'client-smoke', maxTouchPoints: opts.touch ? 5 : 0, platform: 'test', language: 'zh-TW', vibrate() { return true; } },
     screen: { width: 1280, height: 720, orientation: { type: 'landscape-primary', lock() { return Promise.resolve(); }, unlock() {}, addEventListener() {} } },
@@ -359,7 +360,7 @@ function makePage(opts) {
     skew(ms) { now += ms; },               // 假裝這段程式真的花了這麼久（量「慢的裝置會不會卡住」用）
     text(id) { const el = $(id); return el ? el.textContent.replace(/\s+/g, ' ').trim() : '(沒有 #' + id + ')'; },
     click(el) { if (!el) throw new Error('找不到要按的元件'); el.dispatchEvent(makeEvent('click', {})); },
-    key(type, code) { win.dispatchEvent(makeEvent(type, { code, key: code })); },
+    key(type, code, more) { win.dispatchEvent(makeEvent(type, Object.assign({ code, key: code }, more || {}))); },      // more：V0.36 起可以多帶 shiftKey 之類的欄位
     mouseMove(x, y) { win.dispatchEvent(makeEvent('mousemove', { clientX: x, clientY: y })); },
     mouseDown(b) { $('stage').dispatchEvent(makeEvent('mousedown', { button: b || 0 })); },
     mouseUp(b) { win.dispatchEvent(makeEvent('mouseup', { button: b || 0 })); },
@@ -2061,6 +2062,87 @@ function runFortuna() {
   return P;
 }
 
+// V0.36 測試用角色「神父」：三段連擊與錘影、釘與 Close、審判、受刑吧、Shift+Delete（自己放、自己被放）、不受動搖、系統視窗、每一幀畫多少東西
+function runPriest() {
+  console.log('\n── 神父（V0.36）：光之巨錘、釘與 Close、審判、受刑吧、Shift+Delete、不受動搖、系統視窗、第二階段與樂曲、每一幀畫多少東西 ──');
+  const before = errors.length, err = () => (errors[before] || '').split('\n')[0];
+  const P = makePage({ seed: SEED + 36 }), PA = P.PA, Net = PA.Net, L = PA.Liturgy;
+  P.run(5); P.$('join-form').dispatchEvent(makeEvent('submit', {})); P.run(40);
+  check('神父：加入單機對戰', Net.joined && !!P.me() && !!L && errors.length === before, err());
+  if (!Net.joined || !L) return P;
+  calm(P, true);
+  const bots = P.bots(), a = bots[0], me = P.me(), snd = [], cv = P.$('game'), st = () => cv.__stats.calls + cv.__stats.draws; let cur = 0, sum = 0, peak = 0, n = 0, ground = 0;
+  const pl = PA.Audio.play; PA.Audio.play = function (k) { snd.push(k); return pl.apply(PA.Audio, arguments); };
+  for (const k of ['drawGround', 'drawTop', 'under', 'over']) { const f0 = L[k]; L[k] = function () { const c0 = st(), r = f0.apply(this, arguments); cur += st() - c0; if (k === 'drawGround') ground += st() - c0; return r; }; }
+  const as = (c, q) => { P.dbg({ cmd: 'char', id: c }, q); P.dbg({ cmd: 'kit', w: null }, q); P.dbg({ cmd: 'reset' }, q); };
+  as('priest'); const spot = openSpot(P); P.secs(0.5);
+  let hold = 50;                                           // 每一幀把對手放回我面前幾像素（0 = 不管他）
+  const run = (k, each) => P.run(k, (i) => { for (const q of bots) { q.bits = 0; q.queue = []; q.invulnUntil = 0; } me.hp = me.maxHp; if (hold && a.alive) { a.x = spot.x + hold; a.y = spot.y; a.kvx = a.kvy = 0; } if (each) each(i); sum += cur; peak = Math.max(peak, cur); cur = 0; n++; });
+  const at = (x, y) => { const d = PA.Game.debug(), k = d.scale / d.view.z; P.mouseMove((x - d.cam.x) * k, (y - d.cam.y) * k); }, aim = () => at(spot.x + (hold || 50), spot.y), tap = (k, more) => { P.key('keydown', k, more); run(4, aim); P.key('keyup', k, more); };
+  const cnt = (t, f) => P.evlog.filter((e) => e[0] === t && (!f || f(e))).length, played = (...k) => k.every((s) => snd.includes(s)), ok = (more) => errors.length === before && more;
+  const fresh = () => { P.dbg({ cmd: 'cd0' }); P.dbg({ cmd: 'xclear' }, a); a.maxHp = a.hp = 9000; a.armor = 0; a.stunUntil = 0; P.evlog.length = 0; snd.length = 0; };
+  bots.forEach((q, i) => P.dbg({ cmd: 'tp', x: 40 + i * 14, y: 40 }, q)); P.dbg({ cmd: 'tp', x: spot.x, y: spot.y }); as('vampire', a); P.dbg({ cmd: 'tp', x: spot.x + 50, y: spot.y }, a); run(30, aim);
+  check('角色：生命 250、漂浮、穿牆、沒有腳步聲；角色圖是 64 格', ok(me.maxHp === 250 && me.chr.phase && me.chr.silent && me.chr.look.float && PA.Sprites.char(0, me.chr.idx).cell === 64), err() || [me.maxHp, PA.Sprites.char(0, me.chr.idx).cell].join());
+  // ---- 三段連擊
+  fresh(); ground = 0; P.mouseDown(0); run(170, aim); P.mouseUp(0); run(30, aim); const shadow = ground;
+  const steps = P.evlog.filter((e) => e[0] === 'xw').map((e) => e[2]).slice(0, 3).join();
+  check('光之巨錘：三段照順序出手，60 + 60 + 110 傷害，有錘影、拼成巨錘、鐘聲', ok(steps === '0,1,2' && 9000 - a.hp >= 230 && cnt('xh', (e) => e[6] === 1) >= 3 && shadow > 0 && L.debug.made > 0 && played('ltform', 'ltswing', 'ltbell', 'ltsmash')), err() || JSON.stringify([steps, 9000 - a.hp, cnt('xh'), shadow, L.debug.made, snd.slice(0, 12)]));
+  check('釘與 Close：滿三根就關閉一項功能，畫面收到誰被關', ok(cnt('xn', (e) => e[1] === a.id) >= 3 && cnt('xc', (e) => e[1] === a.id) >= 1 && played('ltnail', 'ltclose')), err() || JSON.stringify([cnt('xn'), cnt('xc')]));
+  // ---- Q 審判
+  fresh(); run(40, aim); tap('KeyQ'); run(110, aim);
+  check('Q 審判：一秒預兆後三根釘依序落下，每根 45，三根全中觸發 Close', ok(cnt('xj', (e) => e[2] === 1) === 1 && cnt('xj', (e) => e[2] === 2 && e[8] === 1) === 3 && 9000 - a.hp === 135 && cnt('xc', (e) => e[1] === a.id) === 1 && played('ltwarn', 'ltdrop')), err() || JSON.stringify([cnt('xj'), 9000 - a.hp, cnt('xc')]));
+  // ---- E 受刑吧
+  fresh(); run(260, aim); P.dbg({ cmd: 'cd0' }); P.dbg({ cmd: 'xclear' }, a); P.evlog.length = 0; a.hp = 9000; tap('KeyE'); run(10, aim);
+  check('E 受刑吧：身上沒有釘的人指不到，不進冷卻', ok(cnt('cs', (e) => e[1] === Net.myId && e[2] === 6) === 1 && !(me.ccd[1] > P.room().time)), err() || JSON.stringify(cnt('cs')));
+  P.dbg({ cmd: 'xnail', n: 2 }, a); run(4, aim); P.evlog.length = 0; a.hp = 9000; tap('KeyE'); run(6, aim); const pinned = !!a.xh && a.stunUntil > P.room().time; run(110, aim);
+  check('E 受刑吧：固定在半空，兩根釘各敲 60', ok(pinned && cnt('xt', (e) => e[2] === 2) === 2 && cnt('xt', (e) => e[2] === 3) === 1 && 9000 - a.hp === 120 && !a.xh && played('ltpin')), err() || JSON.stringify([pinned, cnt('xt'), 9000 - a.hp]));
+  // ---- C Shift+Delete：真的按 Shift+Delete
+  fresh(); run(20, aim); tap('Delete', { shiftKey: true }); run(30, aim); const bar = Net.xs && Net.xs.e && Net.xs.e.length === 1; run(190, aim);
+  check('Shift+Delete：按 Shift+Delete 就放，三秒後對方直接死亡、不留屍體、沒有錯誤', ok(bar && !a.alive && cnt('xd', (e) => e[2] === 2) === 1 && P.room().corpses.every((c) => c.id !== a.id) && played('lterase', 'lterased')), err() || JSON.stringify([bar, a.alive, cnt('xd'), P.room().corpses.length]));
+  a.respawnAt = 0; run(30, aim); fresh(); run(20, aim); tap('KeyC'); run(30, aim); hold = 0; P.dbg({ cmd: 'tp', x: spot.x - 150, y: spot.y }); run(4); P.dbg({ cmd: 'tp', x: spot.x + 330, y: spot.y }, a); run(40);
+  check('Shift+Delete：拉開超過 300 px 就中斷，顯示「刪除失敗」，冷卻縮短', ok(a.alive && cnt('xd', (e) => e[2] === 3 && e[4] === 2) === 1 && me.ccd[2] - P.room().time < 21 && played('ltfail')), err() || JSON.stringify([a.alive, cnt('xd'), me.ccd[2] - P.room().time]));
+  // ---- 永久刪除的樣子（V0.40）：每個選得到的角色都要從腳開始變成方塊（含 V0.37 重畫的四個、溫迪戈第 4 級、站著的環繞世界之蛇）
+  { hold = 50; P.dbg({ cmd: 'tp', x: spot.x, y: spot.y }); const bad = [], ids = PA.CHARACTERS.list.filter((c) => !c.npc && !c.retired).map((c) => c.id).concat('wendigo+');
+    for (const s of ids) { const id = s.replace('+', ''); as(id, a); if (s !== id) P.dbg({ cmd: 'hunger', n: 14, full: true }, a); run(6, aim); L.onEvent(['xd', Net.myId, 2, a.id, a.x, a.y], PA.Game.state.now, { me: Net.myId, quiet: false, V: () => ({}), entOf: (i) => PA.Game.state.ents.find((e) => e.id === i), charOfId: () => a.chr, nameOf: () => '', HUD: PA.HUD });
+      const g0 = L.debug.lists.shots.find((q) => q.k === 'gone'); let drew = 0; const cv0 = cv.__stats.draws; run(24, aim); drew = cv.__stats.draws - cv0; if (!g0 || !(g0.row > 2) || !drew || L.debug.errs.drawTop || (s !== id && g0.lv !== 4)) bad.push(s + ':' + JSON.stringify([!!g0, g0 && g0.row, g0 && g0.lv])); run(50, aim); }
+    check('永久刪除：' + ids.length + ' 種樣子（每個角色、溫迪戈第 4 級）都從腳開始一格一格消失', ok(!bad.length), err() || bad.join('、')); }
+  // ---- 不受動搖
+  hold = 50; P.dbg({ cmd: 'tp', x: spot.x, y: spot.y }); fresh(); run(20, aim); me.xiAt = -9; P.room().damage(me, a, 10, { kind: 'melee', w: a.w, dir: 0, kb: 400, stun: 1, x: me.x, y: me.y }); const x0 = me.x; run(20, aim);
+  check('不受動搖：傷害照算，擊退和暈眩無效，光輪閃一下、跳「無效」', ok(cnt('xi', (e) => e[1] === Net.myId) === 1 && !(me.stunUntil > P.room().time) && Math.abs(me.x - x0) < 1 && played('ltdeny')), err() || JSON.stringify([cnt('xi'), me.stunUntil, me.x - x0]));
+  // ---- 自己被 Close、自己被刪除：系統視窗
+  as('vampire'); as('priest', a); run(30, aim); P.evlog.length = 0; P.dbg({ cmd: 'xclose', f: 3 }); run(10, aim);
+  const w3 = L.debug.wins.c3, t3 = w3 ? w3.bd.textContent : '';
+  check('被 Close：跳出系統視窗「已關閉：衝刺」，這段時間不能衝刺', ok(t3 === '已關閉：衝刺' && L.closed(3) && !P.room().modsOf(me, P.room().time).canSprint), err() || t3);
+  run(260, aim); check('Close 四秒後恢復、視窗收掉', ok(!L.debug.wins.c3 && !L.closed(3)), err() || '');
+  a.aim = Math.PI; a.aimD = 50; a.ccd[2] = 0; P.room().startCharSkill(a, 2, a.chr.skills[2], P.room().time); run(20, aim);
+  const wd = L.debug.wins.del, td = wd ? wd.bd.textContent : '';
+  check('被 Shift+Delete：跳出視窗「正在永久刪除『名字』… 此動作無法復原」', ok(/正在永久刪除「.+」…\n此動作無法復原/.test(td)), err() || td);
+  me.invulnUntil = 0; run(190, () => { aim(); me.hp = me.maxHp; });
+  check('被刪除：三秒後死亡，視窗收掉', ok(!me.alive && !L.debug.wins.del), err() || JSON.stringify([me.alive, !!L.debug.wins.del]));
+  me.respawnAt = 0; run(40);
+  // ---- 第二階段（第二批）：轉場的安靜、樂曲、黑金巨錘和光柱、「保存」那一圈字、護盾碎掉、最後一擊樂曲中斷
+  const D = PA.DiesIrae, hit = (n) => P.room().damage(me, a, n, { kind: 'melee', w: a.w, dir: 0, kb: 0, stun: 0, x: me.x, y: me.y });
+  as('priest'); as('vampire', a); P.dbg({ cmd: 'tp', x: spot.x, y: spot.y }); hold = 50; run(30, aim); fresh(); me.invulnUntil = 0;
+  hit(9999); run(6, aim); const ph1 = L.debug.phase(Net.myId), q1 = L.debug.quiet, on1 = D && D.debug.on, rs = L.debug.rise(Net.myId), pose1 = L.pose({ id: Net.myId }, {}, rs + 0.2), pose1b = L.pose({ id: Net.myId }, {}, rs + 0.8);
+  check('第二階段：致命傷不會死，生命鎖在 1、得到 300 護盾；轉場中全場安靜、樂曲還沒開始、光輪熄滅', ok(me.alive && me.xph && me.xph.sh === 300 && ph1 && ph1[0] === 1 && ph1[1] === 300 && q1 > 0 && !on1 && played('ltrise') && cnt('xp', (e) => e[2] === 1) === 1 && pose1 === PA.Priest.POSE.DARK && pose1b === PA.Priest.POSE.P2 + PA.Priest.POSE.CAST), err() || JSON.stringify([me.alive, ph1, q1, on1, pose1, pose1b]));
+  run(80, aim); const ph2 = L.debug.phase(Net.myId);
+  check('第二階段：一秒後樂曲開始（照伺服器的時間對）、安靜結束', ok(ph2 && ph2[0] === 2 && ph2[3] >= 0 && L.debug.quiet === 0 && D && D.debug.on && D.debug.starts === 1 && !D.debug.err), err() || JSON.stringify([ph2, L.debug.quiet, D && D.debug.on, D && D.debug.err]));
+  fresh(); P.mouseDown(0); run(175, aim); P.mouseUp(0); run(30, aim);
+  check('第二階段的巨錘：黑金的錘身、放大的範圍、第三段多一道光柱（再 50 傷害）、「保存」那一圈字', ok(9000 - a.hp >= 280 && cnt('xr', (e) => e[2] === 1) >= 1 && cnt('xr', (e) => e[2] === 2 && e[6] === 1) >= 1 && played('ltpillar') && Object.keys(L.debug.store).some((k) => k[0] === 'k') && !!L.debug.store.g0D), err() || JSON.stringify([9000 - a.hp, cnt('xr'), Object.keys(L.debug.store).length]));
+  snd.length = 0; P.evlog.length = 0; hit(100); run(4, aim); const sh1 = me.xph ? me.xph.sh : -1; hit(9999); run(4, aim);
+  check('「保存」：傷害由護盾承受、生命不動；打穿之後護盾碎掉、人還活著', ok(sh1 === 200 && me.alive && me.xph && me.xph.sh === 0 && cnt('xp', (e) => e[2] === 2) === 1 && cnt('xp', (e) => e[2] === 3) === 1 && played('ltshield', 'ltbreak')), err() || JSON.stringify([sh1, me.alive, me.xph && me.xph.sh, cnt('xp')]));
+  me.hp = 1; hit(3); P.run(6);
+  check('最後一擊：護盾碎了之後任何傷害都會死，樂曲立刻中斷', ok(!me.alive && D && !D.debug.on && D.debug.stops === 1 && !L.debug.phase(Net.myId)), err() || JSON.stringify([me.alive, D && D.debug.on, D && D.debug.stops]));
+  me.respawnAt = 0; run(40);
+  const C0 = L.debug.calls, miss = ['pose', 'under', 'over', 'drawGround', 'drawTop', 'update', 'onSkill', 'onEvent'].filter((k) => !(C0[k] > 0));
+  check('神父的畫面函式都有被叫到', miss.length === 0, miss.join('、'));
+  const avg = Math.round(sum / n); check('自己的特效一幀的繪圖呼叫：平均不到 300 次、最多不到 1200 次', avg < 300 && peak < 1200, '平均 ' + avg + '、最多 ' + peak);
+  const e9 = errors.length; let threw = false; try { L.onEvent(null); L.onEvent(null); } catch (e) { threw = true; }
+  check('特效函式自己出錯：不會把例外丟給畫面迴圈，主控台只記一次', !threw && errors.length === e9 + 1, (errors.length - e9) + ' 筆'); errors.length = e9; calm(P, false);
+  check('神父這一段全程沒有出錯', errors.length === before, err());
+  return P;
+}
+
 // V0.30 打擊感與殘留：停頓（只停畫面、不累積、停完不跳）、受擊影格、震動收尾、殘留的上限與設定、會傷人的區域結束才轉殘留
 function runImpact() {
   console.log('\n── 打擊感與特效殘留（V0.30）──');
@@ -2222,6 +2304,11 @@ function runComms(touch) {
   const hold = q('.th-hold')[0]; P.click(hold); P.run(5); const t0 = room.tick; P.secs(1); const still = room.tick - t0, dead = !PA.Input.enabled; P.click(q('.th-row')[1]); P.run(20); const back = /回到現在/.test(full()); P.click(hold); P.secs(1);
   check('暫停：對戰停住、自己也不能走動，可以回頭看之前的決定；繼續之後照跑', still <= 1 && dead && back && room.tick - t0 > 20 && PA.Input.enabled, [still, dead, back, room.tick - t0, PA.Input.enabled].join('、'));
   P.click(q('.th-x')[0]); P.run(20); check('關掉之後記得是關的，對戰照常', !TH.isOpen && !TH.failed && P.store.get('pa-thoughts') === '0' && errors.length === before, err());
+  // ---- 神父的 Close 關掉「小地圖與隊友標示」（V0.40）：小地圖、標記、頭上的短句、名字真的都不見，時間到再回來
+  { for (let i = 0; i < 20 && !me.alive; i++) { me.respawnAt = 0; P.secs(0.2); }      // 倒下的人不會被 Close
+    P.dbg({ cmd: 'xclear' }); P.secs(0.5, () => { me.invulnUntil = room.time + 1; }); const on0 = CM.on && !hid(P, 'hud-comms'), draw = () => mp.__stats.calls + mp.__stats.draws; P.dbg({ cmd: 'xclose', f: 5 }); P.run(6);
+    const off = !CM.on && hid(P, 'hud-comms') && PA.Liturgy.mapClosed(), d0 = draw(), tap0 = all; near(); P.secs(2.5, () => { me.invulnUntil = room.time + 1; }); const still = draw() === d0 && all === tap0 && hid(P, 'hud-comms'); P.secs(2, () => { me.invulnUntil = room.time + 1; });
+    check('神父的 Close 關掉「小地圖與隊友標示」：小地圖、標記、短句都消失 4 秒，之後再出現', on0 && off && still && CM.on && !hid(P, 'hud-comms') && draw() > d0, err() || [on0, off, still, CM.on, draw() - d0].join()); }
   // ---- 不該出現的時候
   const Q = enter(2, 'heist', { mate: 'hard', search: '?solo' }); { const foes = Q.bots().filter((x) => x.team !== Q.me().team); Q.dbg({ cmd: 'tp', x: 444, y: 240 }); foes.forEach((x, i) => Q.dbg({ cmd: 'tp', x: 500 + i * 26, y: 236 }, x)); } let heard = 0; for (let i = 0; i < 25 && !heard; i++) { Q.secs(1, () => { Q.me().invulnUntil = Q.room().time + 1; }); heard = Q.srv().crew.filter((x) => x.mind && x.mind.tm.log.length > 0).length; } Q.secs(2, () => { Q.me().invulnUntil = Q.room().time + 1; });
   check('隊友不是夢魘：沒有小地圖、沒有短句（對手是夢魘也看不到他們說了什麼）；沒有加 &test 就沒有思維顯示', !Q.PA.Comms.on && hid(Q, 'hud-comms') && !Object.keys(Q.PA.Comms.debug.says()).length && heard > 0 && hid(Q, 'thoughts'), err() || [Q.PA.Comms.on, hid(Q, 'hud-comms'), Object.keys(Q.PA.Comms.debug.says()).length, heard, hid(Q, 'thoughts')].join());
@@ -2317,6 +2404,107 @@ function runRedraw() {
   Q.pose = pose0; return P;
 }
 
+// ================================================================ V0.36.2：神父的擁有者專屬被動——控制台（～）和管理員參考書（P）
+function runAdmin() {
+  console.log('\n── 神父的控制台與管理員參考書（V0.36.2）：誰打得開、～ 和 P、Tab 補完、歷史、角色停住、參考書搜尋、測試場的標示、觸控的按鈕 ──');
+  const before = errors.length, err = () => (errors[before] || '').split('\n')[0];
+  const boot = (opts) => { const P = makePage(Object.assign({ seed: SEED + 362 }, opts)); P.run(5); P.$('join-form').dispatchEvent(makeEvent('submit', {})); P.run(40); calm(P, true); return P; };
+  const priest = (P) => { P.dbg({ cmd: 'char', id: 'priest' }); P.dbg({ cmd: 'kit', w: null }); P.dbg({ cmd: 'reset' }); P.run(30); };
+  const down = (P, code, target) => { const ev = makeEvent('keydown', Object.assign({ code, key: code }, target ? { target } : {})); P.win.dispatchEvent(ev); return ev; };
+  const up = (P, code) => P.key('keyup', code);
+  const cls = (el, c) => el.classList.contains(c);
+
+  // ---- 單機、網址沒有 &test：神父本人也打不開
+  const P0 = boot({});
+  const C0 = P0.PA.Console;
+  check('控制台：加入單機對戰、畫面建好了', P0.PA.Net.joined && !!C0 && !!C0.debug.els.con && !!P0.PA.ADMIN && errors.length === before, err());
+  if (!P0.PA.Net.joined || !C0) return;
+  priest(P0);
+  down(P0, 'Backquote'); P0.run(3); const o1 = C0.isOpen; down(P0, 'KeyP'); P0.run(3); const o2 = C0.isBook;
+  let denied = null; P0.PA.Net.adminRun('god', (r) => { denied = r; }); P0.run(3);
+  check('單機沒有加 &test：用神父也打不開控制台和參考書，硬送指令被伺服器拒絕', errors.length === before && !P0.PA.Net.admin && !C0.allowed() && !o1 && !o2 && denied && denied.ok === false && denied.denied === true && !P0.me().god, err() || JSON.stringify(denied));
+
+  // ---- 單機、網址有 &test
+  const P = boot({ search: '?solo&test' }), PA = P.PA, Net = PA.Net, C = PA.Console, E = C.debug.els, me = P.me(), room = P.room();
+  down(P, 'Backquote'); P.run(3); down(P, 'KeyP'); P.run(3);
+  check('有 &test 但不是神父：還是打不開', errors.length === before && Net.admin === true && !C.allowed() && !C.isOpen && !C.isBook && cls(E.open, 'hidden'), err() || 'admin=' + Net.admin);
+  priest(P);
+  check('換成神父：可以用了，設定頁出現「開啟控制台／開啟參考書」', errors.length === before && C.allowed() && !cls(E.open, 'hidden') && cls(E.row, 'hidden'), err() || 'allowed=' + C.allowed());
+
+  // ---- ～：滑下來、角色停住、遊戲不暫停
+  const logN = () => room.adminInfo().log.length;
+  const e1 = down(P, 'Backquote'); up(P, 'Backquote'); P.run(3);
+  const opened = C.isOpen && cls(E.con, 'open') && P.doc.activeElement === E.input && e1.defaultPrevented;
+  P.key('keydown', 'KeyD'); P.mouseDown(0); const t0 = room.time, x0 = me.x; P.run(40); const bits = PA.Input.sample(); P.key('keyup', 'KeyD'); P.mouseUp(0);
+  check('按 ～：控制台從上方滑下，輸入框拿到焦點', errors.length === before && opened, err() || JSON.stringify(C.debug.state()));
+  check('控制台開著：角色停住（按鍵、滑鼠都不送），遊戲沒有暫停', errors.length === before && bits === 0 && Math.abs(me.x - x0) < 1 && room.time - t0 > 0.5, err() || 'bits=' + bits + ' dx=' + (me.x - x0) + ' dt=' + (room.time - t0));
+
+  // ---- 送出、打錯、Tab、歷史
+  const type = (v) => { E.input.value = v; E.input.dispatchEvent(makeEvent('input', {})); };
+  const enter = () => { down(P, 'Enter', E.input); P.run(4); };
+  const last = (n) => E.log.childNodes.slice(-(n || 1)).map((x) => x.textContent).join('\n');
+  type('god'); enter();
+  check('打 god 按 Enter：伺服器執行，控制台顯示結果，輸入框清空', errors.length === before && me.god === true && /✓ 無敵：開/.test(last()) && E.input.value === '' && logN() === 1, err() || last(2));
+  P.run(40);
+  check('用過指令：這一場標記為測試場，畫面上有標示', errors.length === before && Net.tm === true && !!room.testMatch && !cls(E.tm, 'hidden') && /測試場/.test(E.tm.textContent), err() || 'tm=' + Net.tm);
+  const n1 = logN(); type('eval(1)'); enter(); const bad1 = last(); type('hp 999999'); enter(); const bad2 = last(); type('nosuch 1'); enter();
+  check('打錯的指令：在畫面上就擋下來，不送給伺服器、不進歷史', errors.length === before && /^✗/.test(bad1) && /^✗/.test(bad2) && /^✗/.test(last()) && logN() === n1 && C.debug.state().hist.join() === 'god', err() || bad1 + ' | ' + bad2);
+  type('fr'); down(P, 'Tab', E.input); const t1 = E.input.value;
+  type('b'); down(P, 'Tab', E.input); const t2 = E.input.value; down(P, 'Tab', E.input); const t3 = E.input.value; down(P, 'Tab', E.input); const t4 = E.input.value;
+  type('bot random 2 n'); down(P, 'Tab', E.input); const t5 = E.input.value;
+  type('kill '); down(P, 'Tab', E.input); const t6 = E.input.value;
+  check('Tab 補完：指令、參數、場上的人的編號；多個候選輪流', errors.length === before && t1 === 'freeze ' && t2 === 'boss' && t3 === 'bot' && t4 === 'boss' && /^bot random 2 n(ightmare|ormal)$/.test(t5) && /^kill (all|bots|\d+)$/.test(t6), err() || [t1, t2, t3, t4, t5, t6].join('|'));
+  type('cd'); enter(); type('hp 77'); enter(); type('半句');
+  down(P, 'ArrowUp', E.input); const h1 = E.input.value; down(P, 'ArrowUp', E.input); const h2 = E.input.value; down(P, 'ArrowUp', E.input); down(P, 'ArrowUp', E.input); const h3 = E.input.value;
+  down(P, 'ArrowDown', E.input); down(P, 'ArrowDown', E.input); down(P, 'ArrowDown', E.input); const h4 = E.input.value;
+  check('上下鍵翻歷史：往上是之前打過的，往下回到還沒送出的那一句', errors.length === before && me.hp === 77 && h1 === 'hp 77' && h2 === 'cd' && h3 === 'god' && h4 === '半句', err() || [h1, h2, h3, h4].join('|'));
+
+  // ---- 關閉：再按一次 ～、Esc（不會打開設定）
+  type(''); const e2 = down(P, 'Backquote', E.input); P.run(3); const closed1 = !C.isOpen && !cls(E.con, 'open') && E.input.value === '' && e2.defaultPrevented;
+  down(P, 'Backquote'); P.run(3); const re = C.isOpen; down(P, 'Escape', E.input); P.run(3); const closed2 = !C.isOpen && cls(P.$('settings'), 'hidden');
+  down(P, 'Backquote'); P.run(3); P.doc.activeElement = null; down(P, 'Escape'); P.run(3); const closed3 = !C.isOpen && cls(P.$('settings'), 'hidden');
+  P.key('keydown', 'KeyD'); P.run(30); const moved = Math.abs(me.x - x0) > 5 || PA.Input.sample() !== 0; P.key('keyup', 'KeyD');
+  check('再按一次 ～ 或 Esc：控制台收起來（Esc 不會順便打開設定），角色恢復行動', errors.length === before && closed1 && re && closed2 && closed3 && moved, err() || [closed1, re, closed2, closed3, moved].join());
+
+  // ---- 輸入文字時 P 和 ～ 不觸發
+  const other = P.$('owner-code');
+  down(P, 'Backquote', other); down(P, 'KeyP', other); P.run(3);
+  check('在別的輸入框打字的時候：P 和 ～ 不觸發', errors.length === before && !C.isOpen && !C.isBook, err());
+
+  // ---- P：管理員參考書
+  const e3 = down(P, 'KeyP'); up(P, 'KeyP'); P.run(3);
+  const entries = () => E.list.childNodes.filter((x) => cls(x, 'adm-entry'));
+  const ids = () => entries().map((x) => x.childNodes[0].childNodes[0].textContent).join();
+  check('按 P：黑底金字的管理員參考書，16 條指令各有說明、用法、參數、範例', errors.length === before && C.isBook && cls(E.book, 'open') && e3.defaultPrevented && entries().length === 16 &&
+    entries().every((x) => x.childNodes.some((c) => cls(c, 'adm-desc') && c.textContent.length > 5) && x.childNodes.some((c) => cls(c, 'adm-use')) && x.childNodes.some((c) => cls(c, 'adm-ex') && c.childNodes.length >= 2)) &&
+    /管理員參考書/.test(E.book.textContent), err() || entries().length);
+  const find = (q) => { E.search.value = q; E.search.dispatchEvent(makeEvent('input', {})); return ids(); };
+  const s1 = find('無敵'), s2 = find('teleport'), s3 = find('電腦'), s4 = find('wave'), s5 = find('zzzz'), s6 = find('');
+  check('參考書搜尋：中文（無敵）、英文（teleport）、關鍵字（電腦）都找得到；找不到有說明', errors.length === before && s1 === 'god' && s2 === 'tp' && /bot/.test(s3) && /freeze/.test(s3) && s4 === 'wave' && s5 === '' && /找不到/.test(E.list.textContent) === false && s6.split(',').length === 16, err() || [s1, s2, s3, s4, s5].join('|'));
+  down(P, 'KeyP', E.search); P.run(2); const stay = C.isBook;                      // 在搜尋框打 p：是打字，不是關書
+  find('傳送'); const n2 = logN(), ex = entries()[0].childNodes.find((c) => cls(c, 'adm-ex')).childNodes[1];
+  P.click(ex); P.run(4);
+  check('點參考書的範例：帶進控制台，不直接執行', errors.length === before && stay && !C.isBook && C.isOpen && E.input.value === 'tp 400 300' && ex.textContent === 'tp 400 300' && logN() === n2, err() || E.input.value);
+  enter();
+  check('帶進來之後按 Enter 才執行', errors.length === before && logN() === n2 + 1 && /✓ 傳送到/.test(last()), err() || last());
+  down(P, 'KeyP'); P.run(2); const b1 = C.isBook; down(P, 'Escape'); P.run(2); const b2 = !C.isBook && C.isOpen; down(P, 'Escape', E.input); P.run(2);
+  check('書開著按 Esc：先關書，再按一次才關控制台', errors.length === before && b1 && b2 && !C.isOpen, err());
+
+  // ---- 設定頁的按鈕（觸控用）
+  PA.HUD.toggleSettings(true); P.run(2);
+  const btns = E.open.childNodes[1].childNodes;
+  P.click(btns[0]); P.run(4); const viaBtn1 = C.isOpen && cls(P.$('settings'), 'hidden'); C.close();
+  PA.HUD.toggleSettings(true); P.run(2); P.click(btns[1]); P.run(4); const viaBtn2 = C.isBook && cls(P.$('settings'), 'hidden'); C.close(); P.run(2);
+  check('設定頁的「開啟控制台」「開啟參考書」按鈕（觸控用）', errors.length === before && btns[0].textContent === '開啟控制台' && btns[1].textContent === '開啟參考書' && viaBtn1 && viaBtn2 && !C.isOpen && !C.isBook, err() || [viaBtn1, viaBtn2].join());
+
+  // ---- 換掉神父：介面收起來，再送指令被拒絕
+  down(P, 'Backquote'); P.run(3); type('char vampire'); enter(); P.run(40);
+  let r2 = null; Net.adminRun('god off', (r) => { r2 = r; }); P.run(3);
+  down(P, 'Backquote'); P.run(3);
+  check('用 char 換掉神父：控制台自己收起來、再也打不開，硬送指令被伺服器拒絕', errors.length === before && me.chr.id === 'vampire' && !C.allowed() && !C.isOpen && cls(E.open, 'hidden') && r2 && r2.denied === true && me.god === true, err() || JSON.stringify(r2));
+  check('整段沒有腳本錯誤', errors.length === before, err());
+}
+
 // SMOKE_ONLY=succubus 這樣可以只跑其中一段（開發時用；不給 = 全部）
 const ONLY = process.env.SMOKE_ONLY || '', want = (k) => !ONLY || ONLY.split(',').indexOf(k) >= 0;
 if (want('desktop')) try { runDesktop(); } catch (e) { fail('測試流程中斷（電腦）：' + (e.stack || e.message)); }
@@ -2337,6 +2525,8 @@ if (want('impact2')) try { runImpact2(); } catch (e) { fail('測試流程中斷�
 if (want('redraw')) try { runRedraw(); } catch (e) { fail('測試流程中斷（四個角色重畫）：' + (e.stack || e.message)); }
 if (want('miko')) try { runMiko(); } catch (e) { fail('測試流程中斷（巫女）：' + (e.stack || e.message)); }
 if (want('fortuna')) try { runFortuna(); } catch (e) { fail('測試流程中斷（福爾圖娜）：' + (e.stack || e.message)); }
+if (want('priest')) try { runPriest(); } catch (e) { fail('測試流程中斷（神父）：' + (e.stack || e.message)); }
+if (want('admin')) try { runAdmin(); } catch (e) { fail('測試流程中斷（神父的控制台）：' + (e.stack || e.message)); }
 if (want('heist')) for (const t of [false, true]) try { runHeist(t); } catch (e) { fail('測試流程中斷（偷禮物）：' + (e.stack || e.message)); }
 if (want('king')) try { runKing(); } catch (e) { fail('測試流程中斷（食腐者之王）：' + (e.stack || e.message)); }
 if (want('boss')) for (const id of ['boss_sovereign', 'boss_brandmgr']) try { runBoss(id); } catch (e) { fail('測試流程中斷（Boss 模式）：' + (e.stack || e.message)); }

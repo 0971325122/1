@@ -10,7 +10,7 @@
   var el = {}, last = {}, toastTimer = null, bannerTimer = null, toastQ = [], comboTimer = null, hurtAlpha = 0, armorHitT = 0, infoT = 0, handlers = {};
   var JOIN_TEXT = PA.SOLO ? '開始對戰' : '快速加入', JOINING_TEXT = '加入中…', joinText = JOIN_TEXT;
   var SKILL_KEYS = ['Q', 'E', 'C'];      // 角色的主動技能（V0.7 起；數量看角色）
-  var REASON = { time: '時間到', score: '達到目標擊殺數', sequence: '完成全部武器輪替', wiped: '全員倒下', slain: '打倒 Boss', overtime: '延長賽' };
+  var REASON = { time: '時間到', score: '達到目標擊殺數', sequence: '完成全部武器輪替', wiped: '全員倒下', slain: '打倒 Boss', overtime: '延長賽', admin: '管理員結束了這一局' };
 
   function set(id, v) { if (last[id] !== v) { last[id] = v; el[id].textContent = v; } }
   function width(id, frac) { var v = Math.round(Math.max(0, Math.min(1, frac)) * 1000) / 10; if (last[id + 'w'] !== v) { last[id + 'w'] = v; el[id].style.width = v + '%'; } }

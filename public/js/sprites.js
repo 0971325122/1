@@ -1022,8 +1022,9 @@
     var yf = look.head === 'yulefiend' && !!PA.Yulefiend; // 聖誕魔人（V0.21，public/js/yulefiend.js）：黑影的邊是暗紅的
     var mi = look.head === 'miko' && !!PA.Miko;           // 巫女（V0.27，public/js/miko.js）：同一張圖集裡有和魂、荒魂兩組姿勢；黑影的邊是緋紅的
     var fo = look.head === 'fortuna' && !!PA.Fortuna;     // 福爾圖娜（V0.33，public/js/fortuna.js）：黑影的邊是金色的
+    var pr = look.head === 'priest' && !!PA.Priest;       // 神父（V0.36，public/js/priest.js）：64×64，黑影的邊是金色的
     var sp = look.head === 'serpent' && !!PA.Serpent;     // 環繞世界之蛇（V0.19，public/js/serpent.js）：黑影的邊是青綠的
-    var T = (hl ? PA.Rider : (li ? PA.Lilim : (mm ? PA.Marksman : (sw ? PA.Skinwalker : (sp ? PA.Serpent : (yf ? PA.Yulefiend : (mi ? PA.Miko : (fo ? PA.Fortuna : PA.Tall)))))))).build(look), n = T.cell, total = T.w * T.h, i, x, y, k;
+    var T = (hl ? PA.Rider : (li ? PA.Lilim : (mm ? PA.Marksman : (sw ? PA.Skinwalker : (sp ? PA.Serpent : (yf ? PA.Yulefiend : (mi ? PA.Miko : (fo ? PA.Fortuna : (pr ? PA.Priest : PA.Tall))))))))).build(look), n = T.cell, total = T.w * T.h, i, x, y, k;
     var sheet = mk(T.w, T.h), g = ctxOf(sheet), img = g.createImageData(T.w, T.h), d = img.data;
     var white = mk(T.w, T.h), gw = ctxOf(white), wimg = gw.createImageData(T.w, T.h), wd = wimg.data;
     var dark = mk(T.w, T.h), gd = ctxOf(dark), dimg = gd.createImageData(T.w, T.h), dd = dimg.data;
@@ -1039,6 +1040,7 @@
       else if (yf) { dd[k] = edge ? 192 : 14; dd[k + 1] = edge ? 32 : 10; dd[k + 2] = edge ? 44 : 14; dd[k + 3] = 255; }
       else if (mi) { dd[k] = edge ? 255 : 20; dd[k + 1] = edge ? 74 : 8; dd[k + 2] = edge ? 58 : 12; dd[k + 3] = 255; }
       else if (fo) { dd[k] = edge ? 232 : 20; dd[k + 1] = edge ? 189 : 18; dd[k + 2] = edge ? 82 : 24; dd[k + 3] = 255; }
+      else if (pr) { dd[k] = edge ? 217 : 13; dd[k + 1] = edge ? 168 : 12; dd[k + 2] = edge ? 58 : 18; dd[k + 3] = 255; }      // V0.36
       else if (sw) { dd[k] = edge ? 154 : 24; dd[k + 1] = edge ? 58 : 12; dd[k + 2] = edge ? 50 : 12; dd[k + 3] = 255; }
       else if (sp) { dd[k] = edge ? 87 : 8; dd[k + 1] = edge ? 216 : 16; dd[k + 2] = edge ? 192 : 36; dd[k + 3] = 255; }
       else { dd[k] = edge ? 138 : 14; dd[k + 1] = edge ? 92 : 10; dd[k + 2] = edge ? 200 : 24; dd[k + 3] = 255; }
@@ -1581,6 +1583,7 @@
     if (WIX.birch >= 0) list[WIX.birch] = { img: pix(['........o..', '.ooooootto.', 'orrtttttTto', '.ooooootto.', '........o..'], { o: '#14121c', r: '#a3212b', t: '#c9bd9c', T: '#8a6a4c' }), px: 2, py: 2, hold: 3, len: 10 };
     if (WIX.gohei >= 0) list[WIX.gohei] = { img: pix(['......wW.wW.', '.ooooowwWww.', 'orbbbbbrwWwW', '.oooooWwwWw.', '......wW.wW.'], { o: '#14121c', r: '#c8202f', b: '#b98a52', w: '#f6efe2', W: '#d8d0cc' }), px: 2, py: 2, hold: 3, len: 11 };      // 御幣（V0.27）：畫在角色圖裡，這張是後備
     if (WIX.goldthread >= 0) list[WIX.goldthread] = list[WIX.covenant] = { img: pix(['.......yy...', 'oooo.yy..yy.', 'owGyy......y', 'oooo........'], { o: '#14121c', w: '#f6f4ef', G: '#b98a2a', y: '#f0c24a' }), px: 2, py: 2, hold: 3, len: 11 };      // 絲線、盟約（V0.33）：手上沒有拿東西，這張只有圖鑑在用
+    if (WIX.lighthammer >= 0) list[WIX.lighthammer] = { img: pix(['........wwww', 'oooooooowyyw', 'oyyyyyyywyyw', 'oooooooowyyw', '........wwww'], { o: '#14121c', w: '#fff6d8', y: '#d9a83a' }), px: 2, py: 2, hold: 3, len: 11 };      // 光之巨錘（V0.36）：平常不顯現、揮的時候畫在 liturgy.js，這張只有圖鑑在用
     if (WIX.shide >= 0) list[WIX.shide] = { img: pix(['.www...', '..WWW..', '...www.', '..WWW..'], { w: '#ffffff', W: '#d8d0cc' }), px: 3, py: 2, hold: 0, len: 6 };
     // 骨爪（皮行者，V0.17）：畫在角色圖裡（武器的 body），武器欄和擊殺訊息用圖示 'weapon:boneclaw'；這裡放一張後備的圖
     if (WIX.boneclaw >= 0) list[WIX.boneclaw] = { img: pix(['..oooooooo.', '.oRwwwwwwwo', 'oRRoooooooo', 'oRRwwwwwwwo', 'oRRoooooooo', '.oRwwwwwwwo', '..oooooooo.'], { o: '#14121c', R: '#7a2f2c', w: '#e8dcc0' }), px: 2, py: 3, hold: 3, len: 10 };
@@ -1739,6 +1742,14 @@
     'passive:omen': ['....cccc....', '..ccCCCCcc..', '.cCC....CCc.', '.cC......Cc.', 'cC........Cc', 'cC...aa...Cc', 'cC...aa...Cc', 'cC........Cc', '.cC.....ccc.', '.cCC...cyccc', '..ccCC.ccccr', '....ccc.cc..'],
     // ---- V0.21（聖誕魔人）：樺樹枝、恐怖至極、禮物、煙囪、驚喜禮物、聖誕驚魂夜、鑽煙囪
     // ---- V0.27（巫女）：御幣、紙垂、荒魂之火、三個被動、六招、兩套技能組
+    // ---- V0.36（神父）：光之巨錘、不受動搖、Close
+    'weapon:lighthammer': ['.....wwwwww.', '....wyyyyyyw', '....wyywwyyw', '....wyyyyyyw', '.....wwwwww.', '......yy....', '.....yy.....', '....yy......', '...yy.......', '..yy........', '.yy.........', 'yy..........'],
+    'passive:unshaken': ['....yyyy....', '..yywwwwyy..', '.yywwwwwwyy.', '.ywwwwwwwwy.', 'ywwwwoowwwwy', 'ywwwoooowwwy', 'ywwwoooowwwy', 'ywwwwoowwwwy', '.ywwwwwwwwy.', '.yywwwwwwyy.', '..yywwwwyy..', '....yyyy....'],
+    'passive:close': ['.yyy.yyy.yyy', '..Y...Y...Y.', '..Y...Y...Y.', '..Y...Y...Y.', '..w...w...w.', '............', '.yyyyyyyyyy.', '.yw......wy.', '.y.ww..ww.y.', '.y...ww...y.', '.y.ww..ww.y.', '.yyyyyyyyyy.'],
+    'passive:duty': ['....yyyy....', '..yy....yy..', '.y..yyyy..y.', '.y.yw..wy.y.', 'y.yw.ww.wy.y', 'y.y.wyyw.y.y', 'y.y.wyyw.y.y', 'y.yw.ww.wy.y', '.y.yw..wy.y.', '.y..yyyy..y.', '..yy....yy..', '....yyyy....'],
+    'passive:admbook': ['.yyyyyyyyy..', '.y.......yy.', '.y.yyyyy.yy.', '.y.......yy.', '.y.yyy...yy.', '.y.......yy.', '.y.yyyyy.yy.', '.y.......yy.', '.y.yy....yy.', '.y.......yy.', '.yyyyyyyyyy.', '..yyyyyyyyy.'],
+    'passive:admconsole': ['yyyyyyyyyyyy', 'y..........y', 'y.w........y', 'y..w.......y', 'y...w......y', 'y..w.......y', 'y.w...wwww.y', 'y..........y', 'y..........y', 'y..........y', 'yyyyyyyyyyyy', '............'],
+    'passive:diesirae': ['.....yy.....', '..y..yy..y..', '...y.yy.y...', '....yyyy....', '.yyyyooyyyy.', 'yyyyooooyyyy', 'yyyyooooyyyy', '.yyyyooyyyy.', '....yyyy....', '...y.yy.y...', '..y..yy..y..', '.....yy.....'],
     // ---- V0.33（福爾圖娜）----
     'weapon:goldthread': ['..........yy', '.........yww', '........yYy.', '..yyy..yY...', '.yY.Yy.y....', '.y...yyy....', '.yy...yY....', '..Yy..y.....', '...yyyY.....', '..yY........', '.yY.........', 'yY..........'],
     'weapon:covenant': ['............', '.yyyy.......', 'yY..Yy......', 'y....y.wwww.', 'y..wwyww..Ww', 'y..w.y.....w', 'y..w.y.....w', 'yY.wYy.....w', '.yywy.....Ww', '...Ww....Ww.', '....wwwwww..', '............'],

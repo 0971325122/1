@@ -300,7 +300,7 @@ const as = (room, p, id) => { p.testW = null; p.testK = null; room.debug(p, { cm
     assert(!B.bind && !room.worlds.length, '絲線還在'); run(room, sec(0.6)); assert(!M(A).rt, '還沒結束'); as(room, B, 't_tank27');
   });
   await test('被絲線束縛：每一個角色的普攻、投擲物、技能、終結技、飛行都放不出來；正在施放的停下來；解開之後就能用', async () => {
-    const IDS = CH.list.filter((c) => !c.npc && !c.retired && !/^t_/.test(c.id)).map((c) => c.id), bad = [];
+    const IDS = CH.list.filter((c) => !c.npc && !c.retired && !c.unshaken && !/^t_/.test(c.id)).map((c) => c.id), bad = [];      // V0.36：有「不受動搖」的角色（神父）綁不住，在 test/v36-priest.js 另外測
     for (const id of IDS) {
       as(room, B, id); setup(40, undefined, 0); B.maxHp = B.hp = 900; for (const w of B.chr.weapons) { room.debug(B, { cmd: 'miko', bind: 0 }); }
       B.in.aim = Math.PI; B.in.d = 40; B.in.bits = IN.FIRE; run(room, 4); miko(B, { bind: 1.6 }); room.disarm(B, room.time); clearEv(); const n = B.thr.n, sn = B.gi;

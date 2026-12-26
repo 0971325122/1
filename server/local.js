@@ -215,7 +215,7 @@ class LocalServer {
         case 'saveLoadouts': fn({ ok: false, db: false, error: '單機模式的配置只存在這個瀏覽器' }); return;
         case 'title': fn({ ok: false }); return;
         case 'board': fn({ ok: true, db: false, sort: data && typeof data.sort === 'string' ? data.sort : 'kills', rows: [], matches: [] }); return;
-        case 'caps': fn({ ok: true, testChars: !!(data && typeof data === 'object' && data.tk), solo: true, codeSet: true, events: this.events() }); return;      // 單機：網址有 test 就開放測試用角色（只有自己和電腦對手）
+        case 'caps': fn({ ok: true, testChars: !!(data && typeof data === 'object' && data.tk), solo: true, codeSet: true, events: this.events(), adminSet: true, admin: c.admin === true }); return;      // 單機：網址有 test 就開放測試用角色（只有自己和電腦對手）
         case 'join': this.join(c, data, fn); return;
         case 'leave': this.leaveRoom(c, false); fn({ ok: true }); return;
         case 'i': if (c.player && this.room) this.room.onInput(c.player, data); return;
@@ -224,6 +224,18 @@ class LocalServer {
         case 'u': if (c.player && this.room) this.room.onUse(c.player); return;
         case 'k': if (c.player && this.room) this.room.onPick(c.player, data); return;      // V0.21 煙囪選單
         case 'y': if (c.player && this.room && this.room.story) this.room.story.onMessage(c.player, data); return;      // V0.13 劇本
+        // V0.36.2 管理員指令（神父的控制台）：單機版沒有代碼，網址有加 &test（前端送 tu）才開放；檢查和執行跟線上是同一份（server/admin.js）
+        case 'adm':
+          if (!data || typeof data !== 'object') { fn({ ok: false, msg: '格式不正確' }); return; }
+          if (data.a === 'auth') { c.admin = data.tu === 1; fn(c.admin ? { ok: true, solo: true } : { ok: false, reason: 'solo', solo: true }); return; }
+          if (data.a === 'out') { c.admin = false; fn({ ok: true }); return; }
+          if (data.a === 'run') {
+            if (!c.player || !this.room) { fn({ ok: false, msg: '要先進入對戰' }); return; }
+            fn(this.room.adminRun(c.player, data.line, { admin: c.admin === true, ip: 'solo' }));
+            return;
+          }
+          fn({ ok: false, msg: '格式不正確' });
+          return;
         case 'pg': return;                    // 不回應延遲測量：單機沒有網路延遲，畫面也就不顯示延遲
         default: return;
       }
@@ -295,7 +307,9 @@ class LocalServer {
     if (this.light > 0) this.light--;
     for (const b of this.crew) if (b.ease) b.ease(this.light > 0);
     try {
-      for (const b of this.brains) b.tick();
+      // V0.36.2 管理員指令：clear 收掉的電腦，腦也跟著收；freeze 的時候不讓它們決定操作（room.adminTick 會讓它們什麼都不按）
+      if (room.adm && room.adm.dropped) { this.brains = this.brains.filter((b) => room.players.get(b.p.sid) === b.p); room.adm.dropped = false; }
+      if (!(room.adm && room.adm.frozen)) for (const b of this.brains) b.tick();
       room.step();
       // 被打到的電腦對手：記下是誰打的（事件在 broadcast 時才會清掉）
       for (const e of room.events) {

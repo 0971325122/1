@@ -92,7 +92,7 @@ const cs = (p, ph, uid) => ev(p, 'cs', (e) => e[1] === p.id && e[2] === ph && (u
   // ================================================================== 設定檔與開關
   group('設定檔與開關');
   await test('品牌經理是測試用角色：加在清單最後（編號 11，排在血宴君王後面），預設不出現、不能放進配置；打開開關才選得到', () => {
-    assert(BM.idx === 11 && CH.list.slice(12).every((c) => c.npc || c.id === 'dullahan' || c.id === 'succubus' || c.id === 'marksman' || c.id === 'skinwalker' || c.id === 'serpent' || c.id === 'yulefiend' || c.id === 'miko' || c.id === 'fortuna' || c.id.indexOf('t_') === 0 || c.idx >= CH.list.length - 2) && CH.at(BM.idx) === BM && CH.at(10).id === 'sovereign', '編號：' + BM.idx + '（清單 ' + CH.list.length + '；後面是 V0.10 的 Boss 和小怪、V0.11 的杜拉罕、V0.12 的魅魔、V0.16 的魔彈射手、V0.17 的皮行者、V0.19 的環繞世界之蛇、最後兩個是這個測試自己加的）');
+    assert(BM.idx === 11 && CH.list.slice(12).every((c) => c.npc || c.id === 'dullahan' || c.id === 'succubus' || c.id === 'marksman' || c.id === 'skinwalker' || c.id === 'serpent' || c.id === 'yulefiend' || c.id === 'miko' || c.id === 'fortuna' || c.id === 'priest' || c.id.indexOf('t_') === 0 || c.idx >= CH.list.length - 2) && CH.at(BM.idx) === BM && CH.at(10).id === 'sovereign', '編號：' + BM.idx + '（清單 ' + CH.list.length + '；後面是 V0.10 的 Boss 和小怪、V0.11 的杜拉罕、V0.12 的魅魔、V0.16 的魔彈射手、V0.17 的皮行者、V0.19 的環繞世界之蛇、最後兩個是這個測試自己加的）');
     assert(['default', 'blade', 'vampire', 'wendigo', 'lich', 'zombie', 'infected', 'carrion', 'scavenger', 'wolf', 'sovereign', 'brandmgr'].every((id, i) => CH.at(i).id === id), '清單的順序不能動');
     assert(WI.maul === 56 && WC.nailW === 57 && WC.severW === 58, "武器代號：" + [WI.maul, WC.nailW, WC.severW]);
     assert(BM.test === true && BM.name === '品牌經理' && !BM.npc && !BM.retired, '測試用：' + JSON.stringify([BM.test, BM.name]));

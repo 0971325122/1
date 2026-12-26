@@ -122,6 +122,9 @@
   // V0.33（福爾圖娜）：絲線、盟約、命運之輪、獎勵都在 public/js/destiny.js；事件格式在 server/fortuna.js 開頭
   var FN = PA.Destiny, FCTX = { V: V, entOf: entOf, posOf: posOf, charOfId: charOfId, nameOf: nameOf, HUD: HUD, me: 0, quiet: false };
   function fctx(quiet) { FCTX.me = Net.myId; FCTX.quiet = !!quiet; return FCTX; }
+  // V0.36（神父）：巨錘、釘與 Close、審判、受刑吧、Shift+Delete、系統視窗都在 public/js/liturgy.js；事件格式在 server/priest.js 開頭
+  var LT = PA.Liturgy, TCTX = { V: V, entOf: entOf, posOf: posOf, charOfId: charOfId, nameOf: nameOf, HUD: HUD, me: 0, quiet: false };
+  function tctx(quiet) { TCTX.me = Net.myId; TCTX.quiet = !!quiet; return TCTX; }
   // V0.22（偷禮物）：頭飾、袋子、禮物、比分都在 public/js/heist.js；事件格式在 server/heist.js 開頭
   var CM = PA.Comms, TH = PA.Thoughts;      // V0.35：隊友的話、思維顯示
   var HZ = PA.Heist, HCTX = { HUD: HUD, quiet: false };
@@ -1111,6 +1114,7 @@
         if (AL && AL.isMine(ck) && AL.onSkill(e, cph, ck, t, actx(quiet))) break;       // 魅魔的六種技能（V0.12）：演出都在 allure.js
         if (YU && YU.isMine(ck) && YU.onSkill(e, cph, ck, t, yctx(quiet))) break;       // 聖誕魔人的煙囪、聖誕驚魂夜（V0.21）
         if (FN && FN.isMine(ck) && FN.onSkill(e, cph, ck, t, fctx(quiet))) break;       // 福爾圖娜的三種技能（V0.33）
+        if (LT && LT.isMine(ck) && LT.onSkill(e, cph, ck, t, tctx(quiet))) break;       // 神父的三種技能（V0.36）
         if (KG && KG.isMine(ck) && KG.onSkill(e, cph, ck, t, kctx(quiet))) break;       // 巫女的六招（V0.27）
         if (GS && GS.isMine(ck) && GS.onSkill(e, cph, ck, t, sctx(quiet))) break;       // 皮行者的三種技能（V0.17）：演出都在 guise.js
         if (DS && DS.isMine(ck) && DS.onSkill(e, cph, ck, t, dctx(quiet))) break;       // 魔彈射手的三種技能（V0.16）：演出都在 devilshot.js
@@ -1272,6 +1276,11 @@
         if (YU) YU.onEvent(e, t, yctx(quiet));
         break;
       // 巫女（V0.27；事件格式在 server/miko.js）：清掉負面狀態、結界、淨化、炎象、無我的一刀、三千大世界、被絲線束縛
+      case 'adm': if (PA.Console) PA.Console.onEvent(e, quiet); break;      // V0.36.2：這一場標記為測試場／恢復正常計分
+      // 神父（V0.36；事件格式在 server/priest.js）
+      case 'xw': case 'xh': case 'xi': case 'xn': case 'xc': case 'xb': case 'xj': case 'xt': case 'xd': case 'xp': case 'xr':
+        if (LT) LT.onEvent(e, t, tctx(quiet));
+        break;
       // 福爾圖娜（V0.33；事件格式在 server/fortuna.js）
       case 'tie': case 'tix': case 'cvn': case 'cve': case 'cvx': case 'fmk': case 'fbn': case 'utr': case 'utk': case 'uts': case 'amd': case 'fsv': case 'ast':
         if (FN) FN.onEvent(e, t, fctx(quiet));
@@ -1569,10 +1578,12 @@
         if (((DS && DS.isShooter(charOfId(id))) || (GS && GS.isWalker(charOfId(id))) || (LV && LV.isSerpent(charOfId(id))) || (YU && YU.isFiend(charOfId(id))) || (KG && KG.isMiko(charOfId(id))) || (FN && FN.isFate(charOfId(id)))) && (ent = entOf(id))) corpses[state.corpseN - 1].face = LV && LV.standOf(charOfId(id)) ? LV.row(ent, V(id)) : ((Math.round(ent.aim / (Math.PI / 4)) % 8) + 8) % 8;      // 魔彈射手（V0.16）：照倒下時的方向播倒下的動畫
         if (KG && KG.isMiko(charOfId(id)) && (ent = entOf(id))) corpses[state.corpseN - 1].set = PA.CHARACTERS.setOfBits(charOfId(id), ent.ps || 0) === 1 ? 1 : 0;      // V0.27：和魂、荒魂倒下的樣子不一樣
         if (PA.Quartet && PA.Quartet.kindOf(charOfId(id))) PA.Quartet.fell(corpses[state.corpseN - 1], charOfId(id), entOf(id));      // V0.37
+        if (LT && LT.erased(id, t)) state.corpseN = Math.max(0, state.corpseN - 1);      // V0.36：被 Shift+Delete 永久刪除的人不留屍體（消失的樣子畫在 liturgy.js）
         v = vis[id]; if (v) { v.downBy = 0; v.grabTarget = 0; v.leap = null; v.airH = 0; v.chargeCode = 0; }
         dropSpear(id); if (AL) AL.onDeath(id, v);
         if (!quiet) {
           var king = !!charOfId(id).look.souls, doomed = !!killer && !!dW && dW.skill === 'charskill' && (cskillOf(killer, dW.slot, undefined, dW.set, dW.ofKind) || {}).kind === 'doom';
+          if (LT && LT.erased(id, t)) doomed = true;      // V0.36：永久刪除也不流血
           if (king) PA.Requiem.kingFall(dx, dy);          // 食腐者之王：長袍塌落，體內的亡魂一次全部衝上天空，不流血
           else if (!doomed) FX.bloodPool(dx, dy, heavy);  // 被即死年帶走的人會化成灰，也不流血
           if (heavy && !king && !doomed) { FX.ring(dx, dy, 3, 20, 0.25, '#e5484d'); FX.dust(dx, dy, 6, 50); }
@@ -1868,6 +1879,7 @@
     if (!d) { v.stepD = Math.max(v.stepD || 0, STRIDE * 0.55); return; }      // 停下來再走：第一步很快就踩下去
     var r = Net.roster[e.id], c;
     if (drama() || e.skin || (r && (r.alias || r.npc)) || (e.fl & (FL.DOWN | FL.DASH | FL.GRAB)) || MUTE_ACT[e.act] || PA.CHARACTERS.mountedOfBits(e.ps || 0)) return;
+    if (charOfId(e.id).silent) return;                     // V0.36：移動沒有腳步聲的角色（神父）
     v.stepD = (v.stepD || 0) + d;
     var run = !!(e.fl & FL.SPRINT), len = run ? STRIDE_RUN : STRIDE;
     if (v.stepD < len) return;
@@ -2168,6 +2180,7 @@
     if (TH) TH.update(t);                                 // 思維顯示（V0.35，單機加 &test）
     if (YU) YU.update(dt, t, me);                         // 聖誕魔人的特效、驚魂夜、煙囪選單（V0.21）
     if (FN) FN.update(dt, t);                             // 福爾圖娜的特效（V0.33）
+    if (LT) LT.update(dt, t);                             // 神父的特效、系統視窗（V0.36）
     if (KG) KG.update(dt, t, me);                         // 巫女的特效、畫面染紅、聲音變小（V0.27）
     if (GS) GS.update(dt);                                // 皮行者的特效（V0.17）
     if (WH) WH.update(dt);                                // 幽藍的特效（V0.11）
@@ -2290,6 +2303,7 @@
     if (full) { for (k in vis) delete vis[k]; nameCache = {}; }
     else for (k in vis) { vis[k].has = false; vis[k].downBy = 0; vis[k].grabTarget = 0; }
     state.corpseN = 0; lastNum = {}; FX.reset(); if (GD) GD.reset(); if (WH) WH.reset(); if (AL) AL.reset(); if (DS) DS.reset(); if (GS) GS.reset(); if (LV) LV.reset(); if (YU) YU.reset(); if (KG) KG.reset(); if (FN) FN.reset(); if (HZ) HZ.reset(); if (CM) CM.reset(); fakes.length = 0; if (PA.BossView) PA.BossView.reset(); if (PA.Huh) PA.Huh.reset(); camSnap = true; acc = 0; hitMark = 0; zoomHold = 0;
+    if (LT) LT.reset();                                   // V0.36
     state.ents = EMPTY; state.spears.length = 0; spearOf = {};
     dimK = 0; state.dim = null;
   }

@@ -19,7 +19,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const SKIP_SERVER = new Set(['index.js', 'store.js', 'story-winter-two.js', 'story-winter-text-two.js', 'story-scrawl-two.js']);
+const SKIP_SERVER = new Set(['index.js', 'store.js', 'admin-gate.js', 'story-winter-two.js', 'story-winter-text-two.js', 'story-scrawl-two.js']);
 const ENTRY = '/server/local.js';
 
 function walk(dir, rel, out) {

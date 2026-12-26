@@ -30,7 +30,14 @@
     KeyQ: 1, KeyF: 1, KeyC: 1, KeyG: 1, KeyE: 1, KeyR: 1, Tab: 1, Space: 1, KeyV: 1, KeyX: 1, Enter: 1, NumpadEnter: 1
   };
 
+  // V0.36：自己的角色有 kind 'erase' 的技能（神父的 Shift+Delete）才有用：照它在第幾格，當成按了 Q / E / C
+  function eraseKey() {
+    var c = PA.Net && PA.Net.char, s = c && c.skills, i;
+    for (i = 0; s && i < 3; i++) if (s[i] && s[i].kind === 'erase') { if (i === 0) latch.k1 = true; else if (i === 1) latch.k2 = true; else latch.k3 = true; return true; }
+    return false;
+  }
   function onKeyDown(e) {
+    if (PA.Console && PA.Console.key(e, typing(e), enabled)) return;      // V0.36.2：神父的控制台（～）和管理員參考書（P）；輸入文字時不觸發
     if (e.code === 'Escape') { emit('menu'); return; }
     if (typing(e) || !enabled) return;
     if (GAME_KEYS[e.code] || /^Digit[1-9]$/.test(e.code)) e.preventDefault();
@@ -39,6 +46,7 @@
     if (e.code === 'KeyQ') latch.k1 = true;
     else if (e.code === 'KeyE') latch.k2 = true;
     else if (e.code === 'KeyC') latch.k3 = true;
+    else if (e.code === 'Delete' && e.shiftKey && eraseKey()) e.preventDefault();      // V0.36：真的按 Shift+Delete = 放出那一格技能（神父的 Shift+Delete）
     else if (e.code === 'Space') { latch.k5 = true; emit('next'); }
     else if (e.code === 'Enter' || e.code === 'NumpadEnter') emit('next');      // 劇本：空白鍵、Enter = 台詞往下、翻頁
     else if (e.code === 'KeyV') { latch.k4 = true; emit('aux'); }      // V0.21：會叫出選單的附屬技能（鑽煙囪）看這個事件
@@ -100,6 +108,7 @@
     // 每個模擬步呼叫一次，回傳這一步的輸入位元
     sample: function () {
       if (!enabled) return 0;
+      if (PA.Console && PA.Console.busy) { keys = {}; mouse.left = mouse.right = false; latch.fire = latch.k1 = latch.k2 = latch.k3 = latch.k4 = latch.k5 = latch.kx = latch.kr = latch.thr = latch.alt = false; return 0; }      // V0.36.2：控制台或參考書開著，角色停住（遊戲不暫停）
       var b = 0;
       if (keys.KeyW || keys.ArrowUp) b |= IN.UP;
       if (keys.KeyS || keys.ArrowDown) b |= IN.DOWN;

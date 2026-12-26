@@ -54,6 +54,14 @@ const OWNER_CODE_RAW = (process.env.PA_OWNER_CODE || '').trim();
 const TEST_CHARS_ALL = TEST_CHARS_RAW === '1';
 const TEST_CHARS_KEY = OWNER_CODE_RAW.length >= 4 ? OWNER_CODE_RAW : (!TEST_CHARS_ALL && TEST_CHARS_RAW.length >= 4 ? TEST_CHARS_RAW : '');
 if (TEST_CHARS_ALL) CHARS.enableTest(true);
+// 管理員模式（V0.36.2）：PA_ADMIN_CODE=<管理員代碼>（至少 8 個字，不能跟擁有者代碼一樣）。神父的控制台和管理員參考書要先在「設定 → 擁有者模式」輸入這組代碼。
+// 代碼只存在主機的環境變數：讀進來就交給 server/admin-gate.js（只留雜湊），這裡之後不再碰它；不寫進程式、文件、紀錄。
+// 防猜：要先輸入擁有者代碼才能試；同一個 IP 10 分鐘內錯 5 次 → 鎖 15 分鐘；換再多 IP，全部加起來錯 20 次也鎖。每一條指令伺服器都再檢查「這條連線是管理員、正在使用神父」（server/admin.js）。
+// 不需要、也不要為了這個打開 PA_TEST_HOOKS。
+const adminGate = require('./admin-gate.js').createGate({
+  code: process.env.PA_ADMIN_CODE, ownerCode: TEST_CHARS_KEY,
+  onLock(ip, all) { log(all ? '管理員代碼輸入錯誤太多次（所有 IP 加起來），全部暫時鎖定' : '管理員代碼輸入錯誤太多次，暫時鎖定', ip); }
+});
 const OWNER_TRIES = 8, OWNER_WINDOW_MS = 10 * 60 * 1000;
 const ownerFails = new Map();          // IP -> { n, since, until }
 function ownerLocked(ip) { const f = ownerFails.get(ip); return !!f && f.until > Date.now(); }
@@ -91,7 +99,8 @@ const store = Store.open({ file: DB_FILE, log });
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
-  '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8'
+  '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8',
+  '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg'      // V0.36.2：〈震怒之日〉的錄音檔（public/audio/dies-irae.mp3，有放才會用到）
 };
 
 function sendFile(res, file) {
@@ -167,10 +176,18 @@ const ioOpts = {
 if (CORS_ORIGIN) ioOpts.cors = { origin: CORS_ORIGIN === '*' ? '*' : CORS_ORIGIN.split(',').map(s => s.trim()) };
 const io = new Server(server, ioOpts);
 
+/*
+ * 這條連線的 IP（連線數上限、擁有者代碼和管理員代碼的鎖定都看它）。
+ * X-Forwarded-For 最左邊那一個是連線的人自己寫得進去的：代理只會往後面加，不會把他寫的拿掉（2026-12-26 在 Render 上實際試過，改這個標頭就繞得過連線數上限）。
+ *   Render（平台會自己設環境變數 RENDER）：前面是 Cloudflare，看它每一次都重新填的 CF-Connecting-IP。沒有這個標頭才退回最左邊那一個。
+ *   其他一層的反向代理（Nginx、Caddy）：看最右邊那一個，也就是代理自己加上去的。CF-Connecting-IP 在這裡不能信，因為沒有人會把假的換掉。
+ */
+const ON_RENDER = !!process.env.RENDER;
 function clientIp(socket) {
   if (TRUST_PROXY) {
-    const xf = socket.handshake.headers['x-forwarded-for'];
-    if (xf) return String(xf).split(',')[0].trim();
+    const h = socket.handshake.headers, cf = h['cf-connecting-ip'];
+    if (ON_RENDER && cf) return String(cf).trim();
+    if (h['x-forwarded-for']) { const xf = String(h['x-forwarded-for']).split(',').map((s) => s.trim()).filter(Boolean); if (xf.length) return ON_RENDER ? xf[0] : xf[xf.length - 1]; }
   }
   return socket.handshake.address || 'unknown';
 }
@@ -192,7 +209,11 @@ const hooks = {
     const s = socketsByPlayer.get(delta.pid);
     if (s && fresh && fresh.length) s.emit('unlock', fresh);
   },
-  onMatchEnd(summary) { if (store.enabled) store.recordMatch(summary); }
+  onMatchEnd(summary) { if (store.enabled) store.recordMatch(summary); },
+  // V0.36.2：管理員指令的紀錄——誰、什麼時候、哪個房間、什麼指令、有沒有執行。寫進主機的紀錄（Render 的 Logs 頁看得到），不受 LOG_LEVEL 影響
+  onAdmin(e) {
+    console.log('[' + e.at + '] 管理員指令 ' + JSON.stringify({ room: e.room, mode: e.mode, player: e.id, name: e.name, pid: e.pid, ip: e.ip, cmd: e.cmd, ok: e.ok, note: e.note }));
+  }
 };
 
 /*
@@ -244,6 +265,8 @@ io.on('connection', (socket) => {
   let room = null, player = null;
   let ident = null;                    // { id, pid }：這條連線登入的資料庫玩家
   let bad = 0;
+  let isAdmin = false;                 // V0.36.2：這條連線通過了管理員代碼（只有下面的 adm / auth 會改成 true）
+  let isOwner = false;                 // V0.40：這條連線能用測試用角色（caps 檢查過）。不是的話連管理員代碼都不能試
 
   // 每秒訊息數上限：輸入最多 90 筆，其他最多 40 筆；灌爆就斷線
   let winStart = Date.now(), nIn = 0, nOther = 0;
@@ -327,8 +350,10 @@ io.on('connection', (socket) => {
     if (!allow(false)) return;
     const tk = data && typeof data === 'object' ? data.tk : undefined;
     const on = testAllowed(tk, ip);
+    isOwner = on; if (!on) isAdmin = false;
     // codeSet：這台伺服器有沒有設擁有者代碼（大廳用它決定要不要顯示「這台伺服器沒有開放」）；locked：猜錯太多次，暫時鎖定
-    fn(cb)({ ok: true, testChars: on, all: TEST_CHARS_ALL, codeSet: !!TEST_CHARS_KEY, events: eventCaps(), locked: !on && ownerLocked(ip) });
+    // adminSet（V0.36.2）：這台伺服器有沒有設管理員代碼——只告訴已經能用測試用角色的人（設定頁用它決定要不要顯示「管理員代碼」那一列）
+    fn(cb)({ ok: true, testChars: on, all: TEST_CHARS_ALL, codeSet: !!TEST_CHARS_KEY, events: eventCaps(), locked: !on && ownerLocked(ip), adminSet: on && adminGate.enabled, admin: on && isAdmin });
   });
 
   // ---- 進出房間
@@ -404,6 +429,30 @@ io.on('connection', (socket) => {
   socket.on('y', (d) => { if (player && allow(false) && room.story && room.story.onMessage(player, d) === false) badPacket(); });      // V0.13：劇本裡從畫面上點的（台詞往下、關文件…）
   socket.on('pg', (t, cb) => { if (allow(false) && typeof cb === 'function') cb(t); });
   if (TEST_HOOKS) socket.on('dbg', (d, cb) => { if (player && typeof cb === 'function') cb(room.debug(player, d)); });
+  /*
+   * V0.36.2 管理員指令（神父的控制台）。不看 PA_TEST_HOOKS。
+   *   { a: 'auth', code }  輸入管理員代碼 → 這條連線變成管理員（斷線就沒了，重連要再輸入一次）。回 { ok } 或 { ok: false, reason, left, wait }
+   *                        這條連線要先通過擁有者代碼（caps），不然不比對、回 reason: 'owner'（V0.40）
+   *   { a: 'out' }         這條連線不再是管理員
+   *   { a: 'run', line }   一行指令。檢查和執行都在 server/admin.js 的 adminRun()——那裡每一次都重新檢查「是管理員、正在使用神父」
+   * isAdmin 只由上面的 auth 設定，玩家送什麼都改不到它。
+   */
+  socket.on('adm', (d, cb) => {
+    if (!allow(false)) return;
+    cb = fn(cb);
+    if (!d || typeof d !== 'object' || typeof d.a !== 'string') { badPacket(); cb({ ok: false, msg: '格式不正確' }); return; }
+    if (d.a === 'auth') {
+      const r = isOwner ? adminGate.check(ip, d.code) : { ok: false, reason: 'owner' };
+      isAdmin = r.ok === true;
+      console.log('[' + new Date().toISOString() + '] 管理員登入 ' + JSON.stringify({ ip, ok: isAdmin, reason: r.reason || '', player: player ? player.id : 0, name: player ? player.name : '' }));
+      cb(r.ok ? { ok: true } : { ok: false, reason: r.reason, left: r.left, wait: r.wait ? Math.ceil(r.wait / 1000) : 0 });
+    } else if (d.a === 'out') { isAdmin = false; cb({ ok: true }); }
+    else if (d.a === 'run') {
+      if (!player || !room) { cb({ ok: false, msg: '要先進入對戰' }); return; }
+      if (typeof d.line !== 'string') { badPacket(); cb({ ok: false, msg: '格式不正確' }); return; }
+      cb(room.adminRun(player, d.line, { admin: isAdmin, ip }));
+    } else { badPacket(); cb({ ok: false, msg: '格式不正確' }); }
+  });
 
   socket.on('disconnect', (reason) => {
     clearInterval(hb);
@@ -449,6 +498,7 @@ server.listen(PORT, HOST, () => {
   log('PIXEL ARENA v' + CFG.VERSION + ' 已啟動：http://' + (HOST === '0.0.0.0' ? 'localhost' : HOST) + ':' + addr.port +
     '（每房 ' + MAX_PLAYERS + ' 人，最多 ' + MAX_ROOMS + ' 房' + (TEST_HOOKS ? '，測試掛鉤已開啟' : '') +
     (TEST_CHARS_ALL ? '，測試用角色：所有人可選' : (TEST_CHARS_KEY ? '，擁有者模式：輸入擁有者代碼的人可用測試用角色' : ((TEST_CHARS_RAW && TEST_CHARS_RAW !== '0') || OWNER_CODE_RAW ? '，擁有者代碼太短（至少 4 個字），擁有者模式沒有開啟' : ''))) +
+    (adminGate.enabled ? '，管理員模式：已設定管理員代碼' : (adminGate.why === 'short' ? '，管理員代碼太短（至少 8 個字），管理員模式沒有開啟' : (adminGate.why === 'same' ? '，管理員代碼不能跟擁有者代碼一樣，管理員模式沒有開啟' : ''))) +
     '，玩家資料：' + (store.enabled ? 'SQLite 第 ' + store.version + ' 版結構' : '未保存（' + store.reason + '）') + '）');
 });
 

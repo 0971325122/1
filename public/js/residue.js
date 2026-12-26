@@ -77,6 +77,7 @@
     brandmgr: { main: 'gold', soft: 'gold', mark: 'gold' }, boss_brandmgr: { main: 'gold', soft: 'gold', mark: 'gold' }, nailsworn: { main: 'gold', soft: 'gold', mark: 'gold' },
     carrion: { main: 'ash', soft: 'ash', mark: 'ash' }, scavenger: { main: 'ash', soft: 'ash', mark: 'ash' }, serpent: { main: 'scale', soft: 'dust', mark: 'scale' },
     zombie: { main: 'rot', soft: 'rot', mark: 'stone' }, infected: { main: 'rot', soft: 'rot', mark: 'stone' }, bloodling: { main: 'blood', soft: 'mist', mark: 'blood' },
+    priest: { main: 'gold', soft: 'white', mark: 'gold' },      // 神父（V0.36）：黑金的碎片、白光
     miko2: { main: 'ember', soft: 'ember', mark: 'ember' }      // 巫女的荒魂（of() 的第二個參數 = 第幾套技能組）
   };
   var RGB = {}, colorMats = {};

@@ -57,8 +57,8 @@ const without = (f) => { const of = Rivals.of; Rivals.of = () => null; try { ret
   console.log('PIXEL ARENA 夢魘遇到特別強的角色');
 
   group('分級資料');
-  await test('每個測試用角色都有一筆，分級照需求：較強 = 品牌經理、環繞世界之蛇，一般 = 食腐者之王、血宴君王，較弱 = 狼之時刻，特別小心 = 利刃', async () => {
-    const want = { brandmgr: 'strong', serpent: 'strong', carrion: 'even', sovereign: 'even', wolf: 'weak', blade: 'lethal' };
+  await test('每個測試用角色都有一筆，分級照需求：較強 = 神父、品牌經理、環繞世界之蛇，一般 = 食腐者之王、血宴君王，較弱 = 狼之時刻，特別小心 = 利刃', async () => {
+    const want = { priest: 'strong', brandmgr: 'strong', serpent: 'strong', carrion: 'even', sovereign: 'even', wolf: 'weak', blade: 'lethal' };
     assert(testers.slice().sort().join() === Object.keys(Rivals.RIVALS).sort().join(), '測試用角色 ' + testers + '；有資料的 ' + Object.keys(Rivals.RIVALS)); for (const k in want) assert(Rivals.RIVALS[k].tier === want[k], k + '：' + Rivals.RIVALS[k].tier);
     assert(Rivals.of({ id: 'xx', test: true }).tier === 'even' && Rivals.of({ id: 'xx', test: true, npc: true }) === null, '沒寫的算一般、Boss 和小怪不算');
     for (const id of official) assert(Rivals.of(CH.byId[id] || CH.list.find((c) => c.id === id)) === null, '正式角色不該有分級：' + id);

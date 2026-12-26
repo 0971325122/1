@@ -60,6 +60,7 @@
   // 半人馬重甲騎士（V0.9.5，俯視的 48×48）：身體和巨錘往四周伸出去 20 個像素左右，抬 12
   function liftOf(e) { var c = charOf(e), sz = sizeOf(e); if (PA.Quartet && PA.Quartet.kindOf(c)) return PA.Quartet.lift(c, e);      /* 吸血鬼、溫迪戈、巫妖、利刃（V0.37） */ if (c.look.knight) return 12; if (c.look.head === 'marksman' && PA.DevilShot) return PA.DevilShot.lift(); if (c.look.head === 'serpent' && PA.Leviathan) return PA.Leviathan.lift(e);      /* 環繞世界之蛇（V0.19） */
     if (c.look.head === 'fortuna' && PA.Destiny) return PA.Destiny.lift();      /* 福爾圖娜（V0.33） */
+    if (c.look.head === 'priest' && PA.Liturgy) return PA.Liturgy.lift();      /* 神父（V0.36） */
     if (c.look.head === 'miko' && PA.Kagura) return PA.Kagura.lift();      /* 巫女（V0.27） */
     if (c.look.head === 'yulefiend' && PA.Yule) return PA.Yule.lift();      /* 聖誕魔人（V0.21） */
     if (c.look.head === 'skinwalker' && PA.Guise) return PA.Guise.lift();      /* 皮行者（V0.17） */      /* 魔彈射手（V0.16） */ if (c.look.head === 'succubus' && c.look.tall && PA.Allure) return PA.Allure.lift(e);      /* 魅魔（V0.12）：第二型態離地漂浮，血條再抬高一點 */ if (c.look.tall) return c.look.head === 'veil' && PA.Carrion ? PA.Carrion.LIFT : (c.look.head === 'headless' && PA.Rider ? (PA.CHARACTERS.mountedOfBits(e.ps || 0) ? PA.Rider.LIFT_RIDE : PA.Rider.LIFT) : (PA.Tall ? PA.Tall.LIFT : 8));      /* 無頭騎士（V0.11）：騎在馬上時再抬高一點 */ if (c.look.head === 'regal') return 14; return (sz <= 1 ? 0 : (sz < 1.45 ? 4 : 8)) + (c.look.float ? 3 : 0); }
@@ -76,6 +77,7 @@
     if (charOf(e).look.head === 'succubus' && PA.Allure) { var lp0 = PA.Allure.pose(e, v, now, fl, charOf(e)); if (lp0 >= 0) return lp0; }      // 魅魔（V0.12）：姿勢表在 public/js/lilim.js（還沒有那個檔就照下面一般高個子的）
     if (charOf(e).look.head === 'marksman' && PA.DevilShot) { var mp0 = PA.DevilShot.pose(e, v, now, fl, charOf(e), S.char(((e.cid || e.id) - 1) % 16, e.ch)); if (mp0 >= 0) return mp0; }      // 魔彈射手（V0.16）：姿勢表在 public/js/marksman.js
     if (charOf(e).look.head === 'skinwalker' && PA.Guise) { var gq = PA.Story && PA.Story.crouched(e.id); if (gq) return PA.Skinwalker.POSE[gq[0]] + gq[1]; var gp0 = PA.Guise.pose(e, v, now, fl, charOf(e)); if (gp0 >= 0) return gp0; }      // 皮行者（V0.17）：姿勢表在 public/js/skinwalker.js
+    if (charOf(e).look.head === 'priest' && PA.Liturgy) { var lp1 = PA.Liturgy.pose(e, v, now, fl, charOf(e)); if (lp1 >= 0) return lp1; }      // 神父（V0.36）：姿勢表在 public/js/priest.js
     if (charOf(e).look.head === 'fortuna' && PA.Destiny) { var fp1 = PA.Destiny.pose(e, v, now, fl, charOf(e)); if (fp1 >= 0) return fp1; }      // 福爾圖娜（V0.33）：姿勢表在 public/js/fortuna.js
     if (charOf(e).look.head === 'miko' && PA.Kagura) { var mp1 = PA.Kagura.pose(e, v, now, fl, charOf(e)); if (mp1 >= 0) return mp1; }      // 巫女（V0.27）：姿勢表在 public/js/miko.js
     if (charOf(e).look.head === 'yulefiend' && PA.Yule) { var yp1 = PA.Yule.pose(e, v, now, fl, charOf(e)); if (yp1 >= 0) return yp1; }      // 聖誕魔人（V0.21）：姿勢表在 public/js/yulefiend.js
@@ -1002,6 +1004,7 @@
     if (low) ST.legs(g, e, x + ox, y + oy, (ch.quartet ? 13 : half) + 4);      // 劇本（V0.13）：坐在地上，兩條腿伸在前面
     if (ch.knight && PA.Gilded) PA.Gilded.under(g, e, v, now, x + ox, y + oy, ch, pose, dir, x, y);      // 重甲騎士（V0.9.5）：腳下的神域光圈、輪廓的金光、背後的釘子
     if (ch.rider && WH) WH.under(g, e, v, now, x + ox, y + oy, ch, pose, dir);      // 無頭騎士（V0.11）：騎馬時腳下的幽藍光暈
+    if (PA.Liturgy && PA.Liturgy.marked(e, ch)) PA.Liturgy.under(g, e, v, now, x + ox, y + oy, ch, pose, dir);      // V0.36：被固定在半空的人腳下的方框（任何角色）
     if (PA.Destiny && PA.Destiny.marked(e, ch)) PA.Destiny.under(g, e, v, now, x + ox, y + oy, ch, pose, dir);      // V0.33：身後的命運之輪、命運目標的圈、腳邊的微光（只有自己的畫面）
     if (PA.Kagura && PA.Kagura.marked(e, ch)) PA.Kagura.under(g, e, v, now, x + ox, y + oy, ch, pose, dir);      // V0.27：滿層時身後的鳥居、神樂的一圈、詠唱的字
     var AL = PA.Allure, lured = !!AL && (!!e.lx || !!cdef.craving);      // V0.12：魅魔，或身上有魅惑、卑賤之物、俯首、慾望、被奪取的人（任何角色）
@@ -1049,6 +1052,7 @@
     if (GZ && GZ.marked(e, ch)) GZ.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.17：皮行者眼洞的光、恐懼中的人頭上扭曲的臉（任何角色）
     if (HZ) HZ.over(g, e, v, now, x + ox, y + oy, ch, pose, dir);
     if (PA.Yule && PA.Yule.marked(e, ch)) PA.Yule.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.21：角上的燈泡；驚惶、彩燈、煤炭的火、玩具劍（任何角色）
+    if (PA.Liturgy && PA.Liturgy.marked(e, ch)) PA.Liturgy.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.36：神父的巨錘；身上的釘、Close、刪除的進度條（任何角色）
     if (PA.Destiny && PA.Destiny.marked(e, ch)) PA.Destiny.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.33：頭上的輪盤標記、獎勵（任何角色）
     if (PA.Kagura && PA.Kagura.marked(e, ch)) PA.Kagura.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.27：纏住的絲線、跪倒、荒魂的火（任何角色）
     if (hexed) DS.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift, cdef);      // V0.16：獵槍上的火、槍口的光、身上的火
@@ -1146,7 +1150,7 @@
   function drawShades(st) {
     var now = st.now, cam = st.cam, i, e, v;
     for (i = 0; i < st.ents.length; i++) {
-      e = st.ents[i]; if (!e.alive || e.sx === null || e.sx === undefined) continue;
+      e = st.ents[i]; if (!e.alive || e.sx === null || e.sx === undefined || !charOf(e).shade) continue;      // V0.40：剛換掉巫妖的那幾格，補間裡還留著陰影的位置
       v = st.vis[e.id];
       var sx = Math.round(v && v.shOk ? v.shx : e.sx), sy = Math.round(v && v.shOk ? v.shy : e.sy);
       if (sx < cam.x - 20 || sy < cam.y - 20 || sx > cam.x + View.w + 20 || sy > cam.y + View.h + 20) continue;
@@ -1558,6 +1562,7 @@
       if (PA.Guise) PA.Guise.drawGround(g, cam, now);                  // 四足奔行的抓痕、丟在地上的皮、學舌的腳印（V0.17）
       if (PA.Leviathan) PA.Leviathan.drawGround(g, cam, now, st.ents, st.vis);      // 盤蛇影子、巨尾的影子和地裂（V0.19）
       if (PA.Destiny) PA.Destiny.drawLines(g, cam, now, st.ents);      // 連結、盟約的線（V0.33）
+      if (PA.Liturgy) PA.Liturgy.drawGround(g, cam, now, st.ents, st.vis);      // 錘影、審判的範圍（V0.36）
       if (PA.Kagura) PA.Kagura.drawGround(g, cam, now);                // 三千大世界的神龕、森羅炎象的火、塌陷（V0.27）
       if (PA.Allure) PA.Allure.drawGround(g, cam, now, st.ents);       // 深淵、香霧、地面的龜裂、落點的預警（V0.12）
 
@@ -1636,6 +1641,7 @@
       if (PA.Leviathan) PA.Leviathan.drawTop(g, cam, now);             // 巨尾、水花、鱗片碎片（V0.19）
       if (PA.Yule) PA.Yule.drawTop(g, cam, now, st.ents);              // 樺樹枝、長爪、煤灰、整人玩具、打開的禮物（V0.21）
       if (PA.Destiny) PA.Destiny.drawTop(g, cam, now, st.ents);        // 金幣、獎勵、道破的鎖、金線救命、斷掉的線（V0.33）
+      if (PA.Liturgy) PA.Liturgy.drawTop(g, cam, now, st.ents);        // 落下的釘、敲釘的巨錘、永久刪除、方塊和光粒（V0.36）
       if (PA.Kagura) PA.Kagura.drawTop(g, cam, now, st.ents);          // 結界、鳥居、絲線、斬擊、白痕、森羅的光點（V0.27）
       if (PA.Heist) PA.Heist.drawTop(g, cam, now);                     // 禮物掉進煙囪、金色的光點（V0.22）
       if (MAP.theme === 'yule' && PA.Yuletown) PA.Yuletown.over(g, cam, View.w, View.h, now);      // 飄雪（V0.22）
@@ -1672,6 +1678,7 @@
         og.font = '700 ' + px + 'px "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif';
         for (i = 0; i < st.ents.length; i++) {
           var e = st.ents[i]; if (!e.alive || (charOf(e).npc && !e.skin)) continue;          // 喪屍（V0.9）不標名字
+          if (!e.me && PA.Liturgy && PA.Liturgy.mapClosed()) continue;      // V0.36：「小地圖與隊友標示」被 Close 關掉了——別人頭上的名字不顯示
           var v = st.vis[e.id], sxp = (e.x - cam.x) * k, syp = (e.y - 16 - liftOf(e) - (v ? riseOf(e, v, now) : 0) - (charOf(e).overflow && PA.CHARACTERS.overflowOfBits(charOf(e), e.ps || 0) ? 3 : 0) - cam.y) * k;
           if (sxp < -80 || syp < -20 || sxp > o.w + 80 || syp > o.h + 40) continue;
           var name = o.names[e.id] || '', doing;

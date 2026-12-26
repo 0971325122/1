@@ -301,6 +301,7 @@
       }
     } else {
       if (w.tail) return tailStats(w);                             // 巨尾（V0.19）
+      if (w.hammer) return hammerStats(w);                         // 光之巨錘（V0.36）
       out.push(['傷害', String(w.damage)]);
       out.push(['攻擊速度', num(1 / w.cooldown) + ' 下/秒']);
       out.push(['攻擊距離', w.range + ' px（' + w.arc + '°）']);
@@ -387,6 +388,18 @@
     out.push(['武器', ws.length ? ws.map(function (w) { return w.name; }).join('、') : '拳頭']);
     return out;
   }
+  // 光之巨錘（V0.36）：三段各自的數字
+  function hammerStats(w) {
+    var H = w.hammer, out = [['連段', H.steps.length + ' 段；上一段可以再出手之後 ' + num(H.window) + ' 秒內沒接就從第一段重來']];
+    H.steps.forEach(function (st, i) {
+      out.push(['第 ' + (i + 1) + ' 段', st.smash
+        ? '高舉砸下：前方 ' + num(st.ahead) + ' px 處、半徑 ' + num(st.radius) + ' px，' + num(st.dmg) + ' 傷害，附加 ' + num(st.nails) + ' 根釘，把 ' + num(st.push) + ' px 內的人震開；' + num(st.time) + ' 秒'
+        : (st.back ? '反向橫掃' : '橫掃') + '：' + num(st.dmg) + ' 傷害、' + num(st.range) + ' px、' + num(st.arc) + '°，附加 ' + num(st.nails) + ' 根釘' + (i && st.kb > H.steps[0].kb ? '，擊退較強' : '') + '；' + num(st.time) + ' 秒']);
+    });
+    out.push(['預兆', '出手前光輪先亮、地上出現錘影，橫掃 ' + num(H.steps[0].windup, 2) + ' 秒、砸下 ' + num(H.steps[H.steps.length - 1].windup, 2) + ' 秒後才打下去']);
+    out.push(['無視阻擋', '盾牌、掩體、牆壁、結界都擋不住；護甲照常吸收']);
+    return out;
+  }
   function charSkillStats(k, c) {
     var out = [['類型', k.kindName || k.kind], ['冷卻', num(k.cooldown) + ' 秒']];
     if (k.kind === 'dash') {
@@ -451,6 +464,20 @@
     } else if (k.kind === 'amend') {
       out.push(['效果', '被連結（或盟約）的人所有主動技能的冷卻歸零；不包含別人的「修正」、投擲物、被動的冷卻']);
       out.push(['條件', '至少要連著一個人，不然不發動、不進冷卻']);
+    } else if (k.kind === 'judgment') {                           // ---- V0.36（神父）----
+      out.push(['範圍', '準心指的地方（最遠 ' + num(k.range) + ' px）、半徑 ' + num(k.radius) + ' px；牆和掩體擋不住']);
+      out.push(['落釘', num(k.warn) + ' 秒預兆後，' + num(k.nails) + ' 根釘每隔 ' + num(k.gap, 2) + ' 秒落下一根；範圍裡的每個人每一根都受 ' + num(k.damage) + ' 傷害、附加 ' + num(k.add) + ' 根釘']);
+    } else if (k.kind === 'torment') {
+      out.push(['目標', '準心附近、' + num(k.range) + ' px 內一名身上有釘（或正被 Close）的敵人；沒指到不進冷卻']);
+      out.push(['敲釘', '把他固定在半空 ' + num(k.hold) + ' 秒，身上的釘子一根一根敲進去，每根 ' + num(k.damage) + ' 傷害；釘子用掉，正被 Close 的人算 ' + num(k.closedAs) + ' 根']);
+      out.push(['固定不了的', 'Boss、第 2 級以上的溫迪戈：只受傷害']);
+      out.push(['限制', '期間可以移動，不能攻擊、不能放其他技能']);
+    } else if (k.kind === 'erase') {
+      out.push(['目標', '準心附近、' + num(k.range) + ' px 內一名敵人；沒指到不進冷卻。按 C 或真的按 Shift+Delete']);
+      out.push(['永久刪除', num(k.time) + ' 秒跑滿就直接死亡：不留屍體，不觸發免死、復活和保命類效果']);
+      out.push(['中斷', '距離超過 ' + num(k.leash) + ' px，或這 ' + num(k.time) + ' 秒內自己受到 ' + num(k.breakDamage) + ' 傷害：刪除失敗，冷卻改成 ' + num(k.failCooldown) + ' 秒']);
+      out.push(['限制', '期間可以移動，不能攻擊、不能放其他技能']);
+      out.push(['對 Boss', '改成 ' + num(k.bossDamage) + ' 傷害']);
     } else if (k.kind === 'covenant') {
       out.push(['射程', num(k.range) + ' px，被牆擋下；沒連到人冷卻縮短成 ' + num(k.miss) + ' 秒']);
       out.push(['盟約', num(k.duration) + ' 秒：互相打不到，她的技能和加護都對他有效；相距太遠時加護暫停，盟約不會斷']);
@@ -887,6 +914,28 @@
       add(omb, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', 'omen', 24), h('b', null, c.omen.name), c.omen.en ? h('span', 'dim', c.omen.en) : null));
       if (c.omen.desc) add(omb, h('div', 'lb-desc', c.omen.desc));
       add(info, omb);
+    }
+    if (c.unshaken || c.close || c.duty || c.diesirae) {      // 神父的固有能力和被動（V0.36；第二批多兩個）
+      [[c.unshaken, 'unshaken', '固有能力', [['直接傷害', '照常承受'], ['被免疫時', '光輪閃一下，看得到他的人都看到「無效」']]],
+        [c.close, 'close', '被動', c.close ? [['釘', '每次命中 1 根（巨錘第三段 2 根），持續 ' + num(c.close.nailTime) + ' 秒，再命中重新計時'], ['Close', '滿 ' + num(c.close.need) + ' 根：釘子用掉，隨機關閉一項功能 ' + num(c.close.time) + ' 秒——一格技能／衝刺／換武器／小地圖與隊友標示']] : []],
+        [c.duty, 'duty', '被動', c.duty ? [[c.duty.buffName, '攻擊與技能範圍 ×' + num(c.duty.reach)], ['「' + c.duty.shieldName + '」', num(c.duty.shield) + ' 點特殊護盾，不會回復']] : []],
+        [c.diesirae, 'diesirae', '被動', c.diesirae ? [['進入第二階段', '全場安靜 ' + num(c.diesirae.silence) + ' 秒，這段時間不會受傷、不能動'], ['處決、即死', '第一階段觸發第二階段；第二階段算 ' + num(c.diesirae.slayAs) + ' 傷害'], ['光柱', c.diesirae.pillar ? '巨錘第三段之後 ' + num(c.diesirae.pillar.delay) + ' 秒落下，' + num(c.diesirae.pillar.damage) + ' 傷害、' + num(c.diesirae.pillar.nails) + ' 根釘' : '沒有']] : []]].forEach(function (r) {
+        if (!r[0]) return;
+        var b = h('div', 'lb-char-skill');
+        add(b, add(h('div', 'lb-codex-head'), h('span', 'key', r[2]), icon('passive', r[1], 24), h('b', null, r[0].name), r[0].en ? h('span', 'dim', r[0].en) : null));
+        if (r[0].desc) add(b, h('div', 'lb-desc', r[0].desc));
+        add(b, statLine(r[3]));
+        add(info, b);
+      });
+    }
+    if (c.admin && PA.Net && PA.Net.admin) {                   // 神父的擁有者專屬被動（V0.36.2）：只有通過管理員驗證的人看得到這兩張
+      [[c.admin.book, 'admbook', [['按鍵', c.admin.book.keyName], ['搜尋', '中文、英文、關鍵字'], ['點一下', '帶進控制台，不直接執行']]],
+        [c.admin.console, 'admconsole', [['按鍵', c.admin.console.keyName + '（鍵盤左上角）'], ['打開時', '角色停住，遊戲不暫停'], ['用過指令', '那一場標記為測試場，所有人不計戰績'], ['觸控', '設定裡有按鈕']]]].forEach(function (r) {
+        var b = h('div', 'lb-char-skill');
+        add(b, add(h('div', 'lb-codex-head'), h('span', 'key', '擁有者'), icon('passive', r[1], 24), h('b', null, r[0].name), r[0].en ? h('span', 'dim', r[0].en) : null));
+        if (r[0].desc) add(b, h('div', 'lb-desc', r[0].desc));
+        add(b, statLine(r[2])); add(info, b);
+      });
     }
     if (c.ties) {                                              // 福爾圖娜的三個被動（V0.33）
       [[c.luck, 'luck', [['普攻', '必定暴擊，傷害 ×1.5'], ['例外', '頭盔會減少多出來的傷害；不會被暴擊的人（無頭騎士）照原本的傷害']]],
@@ -1862,6 +1911,7 @@
           else if (loc) { S.presets = sanitize(loc.list); clampIdx(); }
           refreshPanes();
         });
+        N.on('admin', function () { refreshPanes(); });      // V0.36.2：管理員驗證通過（或失效）：神父的擁有者專屬被動跟著出現（或收起來）
         N.on('status', function () {
           // Net 每次量延遲都會發 'status'：只有連線狀態或資料庫狀態真的變了才重畫
           var n = net(), key = n ? n.status + '|' + n.db : '';

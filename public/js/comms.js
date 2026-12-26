@@ -300,6 +300,8 @@
 
   function L() { return PA.LINES; }
   function Net() { return PA.Net; }
+  // V0.40：神父的 Close 關掉了「小地圖與隊友標示」——小地圖、上面的標記、頭上的短句、集火的準星都不畫。話照樣收著，解除之後還沒過期的會再出現
+  function closed() { return !!(PA.Liturgy && PA.Liturgy.mapClosed()); }
   function img(mark, f) {
     var key = mark + f[0] + f[1], c = store[key], P, g; if (c) return c;
     P = pixels(rowsOf(mark, f), mark); c = doc.createElement('canvas'); c.width = P.w; c.height = P.h; g = c.getContext('2d');
@@ -359,6 +361,7 @@
    * 覆蓋層：k 世界像素 → 畫面像素；top(e) = 名字那一行的底在哪裡（世界座標）
    */
   function overlay(og, k, cam, W, H, st, top) {
+    if (closed()) { boxes.length = 0; return; }
     var now = st.now, dpr = (doc.getElementById('overlay') || {}).width ? W / Math.max(1, root.innerWidth || W) : 1, list = [], i, e, s, u = Math.max(1, Math.round(k * 0.5)), px = Math.max(12, Math.round(k * 4)), font = '700 ' + px + 'px "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif';
     talking = false; for (i in says) { s = says[i]; s.near = false; if (now - s.t > L().HOLD) delete says[i]; else talking = true; }
     if (talking) panels(now, dpr);                                                                      // 沒有人在講話就不用知道哪裡有東西（喪屍多的時候差很多）
@@ -446,7 +449,7 @@
     }
   }
   function update(dt, t, me, cam, ents) {
-    var N = Net(), v = !!(N && N.joined && N.rd && N.match.state === 1 && !(PA.Story && PA.Story.on)); api.on = v; show(v); if (!v || !el || !el.box) { if (!v) boxes.length = 0; return; }
+    var N = Net(), v = !!(N && N.joined && N.rd && N.match.state === 1 && !(PA.Story && PA.Story.on) && !closed()); api.on = v; show(v); if (!v || !el || !el.box) { if (!v) boxes.length = 0; return; }
     for (var i = marks.length - 1; i >= 0; i--) if (t - marks[i].t >= marks[i].life) marks.splice(i, 1);
     layout(t); lines(t); if (t < mapAt) return; mapAt = t + 0.1; drawMap(t, me, cam, ents);
   }

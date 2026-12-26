@@ -526,7 +526,29 @@
       bloom: 0, bloomMax: 0, kick: 0.3, knockback: 0
     },
     // 76：盟約（右鍵射出去的線；不造成傷害）
-    { id: 'covenant', name: '盟約', type: 'skill', skill: 'covenant', proj: true, thread: true, bulletSpeed: 560, range: 260, damage: 0, knockback: 0, crit: 0 }
+    { id: 'covenant', name: '盟約', type: 'skill', skill: 'covenant', proj: true, thread: true, bulletSpeed: 560, range: 260, damage: 0, knockback: 0, crit: 0 },
+    // ------------------------------------------------------------ 77：光之巨錘（V0.36）——測試用角色「神父」的專屬近戰武器。
+    // 平常不顯現，出手時由光線在 form 秒內拼成比身體還大的雙頭巨錘，揮完碎成光粒（畫面在 public/js/liturgy.js；body = 不畫一般的武器）。
+    // 使用者指定：三段連擊，1 秒內沒接就重來；1 橫掃 60 傷害、70 px、160°、0.8 秒；2 反向橫掃 60 傷害、擊退較強；
+    //             3 高舉砸下：前方 60 px 處、半徑 60 px、110 傷害、附加兩根釘、震開周圍的人、1.1 秒；出手前光輪先亮一下，地上出現錘影。
+    // 其餘（前搖多久、擊退的數字、震開多大一圈）是製作端定的。判定在 server/priest.js 的 hammerSwing()：不看牆、掩體、盾牌、結界。
+    // steps 的每一段：dmg 傷害、time 這一段到下一次出手的間隔、windup 前搖（光輪亮起、錘影出現到打下去）、kb 擊退、nails 命中附加幾根釘；
+    //   橫掃：range 距離、arc 角度、back = 反方向揮（只影響畫面）；砸下（smash）：ahead 落點在前方多遠、radius 傷害半徑、push 震開的半徑、pushKb 震開的力道
+    {
+      id: 'lighthammer', name: '光之巨錘', type: 'melee', key: 0, charOnly: 'priest', body: true, trait: '神父專屬・三段連擊・盾牌、掩體、牆壁、結界都擋不住',
+      damage: 60, range: 70, arc: 160, cooldown: 0.8, windup: 0.32, active: 0.1,
+      knockback: 180, stun: 0, moveMult: 1.0, swingMoveMult: 1.0,
+      arcColor: '#fff3c4',
+      hammer: {
+        form: 0.15,             // 光線拼成巨錘要幾秒
+        window: 1,              // 上一段可以再出手之後，幾秒內沒接就從第一段重來
+        steps: [
+          { dmg: 60, range: 70, arc: 160, time: 0.8, windup: 0.32, kb: 180, nails: 1 },
+          { dmg: 60, range: 70, arc: 160, time: 0.8, windup: 0.32, kb: 340, nails: 1, back: true },
+          { dmg: 110, smash: true, ahead: 60, radius: 60, time: 1.1, windup: 0.5, kb: 300, nails: 2, push: 100, pushKb: 320 }
+        ]
+      }
+    }
   ];
   // 武器的 bleed 換算成流血那一套用的欄位（server/room.js 的 applyBleed）
   WEAPONS.forEach(function (w) { if (w.bleed) { w.bleed.bleedDps = w.bleed.damage / w.bleed.time; w.bleed.bleedTime = w.bleed.time; w.bleed.bleedTick = w.bleed.tick; } });

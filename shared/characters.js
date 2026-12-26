@@ -443,6 +443,18 @@
  *           lock 同一個人幾秒內不能再結盟、miss 沒連到人時的冷卻
  *   技能 kind: 'guide' 指引（range、duration、bonus 傷害加成、pick 準心離目標多近）；'utter' 道破（range、duration 混亂幾秒、taken 混亂時受傷倍率、
  *           sealMax 最多封幾秒、bossDelay Boss 的下一招延後幾秒、pick）；'amend' 修正（只有 cooldown）
+ *   ---- V0.36（神父這一類；伺服器邏輯在 server/priest.js，機制、事件、快照格式寫在那個檔案開頭）----
+ *   unshaken 固有能力「不受動搖」：免疫負面效果與強制效果（直接傷害照常）。name、en、desc、color；flash 同一個人最快幾秒顯示一次「無效」
+ *   close   被動：自己的每一次命中附加釘——nailTime 一根釘持續幾秒（再命中重新計時）、need 滿幾根觸發 Close、time 關閉一項功能幾秒；nailName 釘的名字
+ *   duty    被動「依保存之規律所示」（V0.36 第二批）：第一次受到致命傷害時——reach 攻擊與技能的範圍 × 多少、shield 特殊護盾幾點（不會回復）；buffName、shieldName
+ *   diesirae 被動「震怒之日」：第一次受到致命傷害時生命鎖在 1、進入第二階段——silence 全場安靜幾秒、slayAs 第二階段受到處決和即死算幾點傷害、
+ *           pillar 巨錘第三段多的光柱 { delay, damage, nails }、music 播哪一首
+ *   admin   擁有者專屬被動（V0.36.2）：{ book 管理員參考書, console 控制台 }，各有 name、en、desc、color、key（按鍵的 code）、keyName。
+ *           有這個欄位的角色才能下管理員指令（還要這條連線通過管理員代碼）；npc、Boss、衍生的角色一律沒有
+ *   silent  true = 移動沒有腳步聲（畫面在 public/js/game.js 的 footsteps）；無視障礙物沿用 V0.9.1 的 phase
+ *   技能 kind: 'judgment' 審判（range 最遠指到哪裡、radius、warn 預兆幾秒、nails 幾根、gap 每根間隔、damage、add 每根附加幾根釘）；
+ *           'torment' 受刑吧（range、pick、hold 固定幾秒、first 多久後敲第一下、damage 每根、closedAs 正被 Close 的人算幾根）；
+ *           'erase' Shift+Delete（range、pick、time 幾秒跑滿、leash 超過多遠中斷、breakDamage 自己受多少傷中斷、bossDamage 對 Boss 的傷害、failCooldown 中斷後的冷卻）
  *   ---- V0.19（環繞世界之蛇這一類；伺服器邏輯在 server/serpent.js）----
  *   scales  被動「巨獸之軀」：護甲換成鱗片——裝備給的護甲和撿到的護甲片都 × mult，沒有背心時也有 base；delay 秒沒受傷之後每秒長回 regen。
  *           吸收的比例照裝備（沒穿背心照 config.js 的 ARMOR_ABSORB）。name、en、desc、color、armorName（護甲改叫什麼）
@@ -470,7 +482,7 @@
   // 預設數值：和 shared/config.js 的 MAX_HP、BASE_SPEED、STAMINA_* 相同（V0.3 以前每個人都是這組）
   var BASE_STATS = { hp: 100, speed: 80, stamina: 100, staminaRegen: 24, staminaDrain: 36, hitR: 6 };      // hitR（V0.9.4）= shared/config.js 的 HIT_R
   var BASE_LOOK = { head: null, skin: null, hair: null, boots: null, pack: null, accent: null, build: 1, coat: null, longCoat: null, hoses: null, sheath: null, cape: null, lining: null, size: 1, plate: null, robe: null, float: null, rags: null, reach: null, souls: null, tall: null, shirt: null, vest: null, vestTrim: null, pants: null, cig: null, pockets: null, trim: null, knight: null, glow: null, flame: null };      // flame（V0.16）：槍身上火焰的顏色
-  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak', 'wolf', 'regal', 'headless', 'succubus', 'marksman', 'skinwalker', 'serpent', 'yulefiend', 'miko', 'fortuna'];      // 'headless'（V0.11 杜拉罕）：沒有頭，頸部的斷口冒著火（48×48 的圖，public/js/rider.js）；'succubus'（V0.12 魅魔，public/js/lilim.js）；'marksman'（V0.16 魔彈射手，public/js/marksman.js）
+  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak', 'wolf', 'regal', 'headless', 'succubus', 'marksman', 'skinwalker', 'serpent', 'yulefiend', 'miko', 'fortuna', 'priest'];      // 'headless'（V0.11 杜拉罕）：沒有頭，頸部的斷口冒著火（48×48 的圖，public/js/rider.js）；'succubus'（V0.12 魅魔，public/js/lilim.js）；'marksman'（V0.16 魔彈射手，public/js/marksman.js）
   // 每一種技能的欄位與預設值
   // V0.9.5：'crusade'（衝鋒連錘）和 'sever'（它的強化版）欄位一樣；pin* / leap* / slam* 填 0 就沒有那一段
   var CRUSADE_DEF = {
@@ -567,6 +579,10 @@
     guide: { range: 280, pick: 44, duration: 8, bonus: 0.2, recover: 0.15 },
     utter: { range: 240, pick: 44, duration: 2, taken: 1.3, sealMax: 20, bossDelay: 3, recover: 0.15 },
     amend: { recover: 0.35 },
+    // V0.36（神父；伺服器邏輯在 server/priest.js）
+    judgment: { range: 300, radius: 80, warn: 1, nails: 3, gap: 0.25, damage: 45, add: 1, recover: 0.2 },
+    torment: { range: 250, pick: 48, hold: 1.5, first: 0.35, damage: 60, closedAs: 3, recover: 0.2 },
+    erase: { range: 220, pick: 48, time: 3, leash: 300, breakDamage: 120, bossDamage: 300, failCooldown: 20, recover: 0.2 },
     sanzen: { radius: 120, warn: 0.8, charge: 3, pause: 1, silence: 0.5, slash1: 30, slash2: 30, slash3: 60, ansSlash3: 80, kneel: 0.8, heavySlow: 0.5, recover: 0.5, invuln: 0 }
   };
   var KIND_NAMES = {
@@ -584,7 +600,8 @@
     mimic: '學舌', shed: '撕皮', guise: '偽裝',
     chimney: '煙囪', maw: '陷阱', yulenight: '黑夜', flue: '瞬移',
     kagura: '神樂', kekkai: '結界', harae: '淨化', homura: '火斬', muga: '無我', sanzen: '奧義',
-    guide: '命運目標', utter: '封住技能', amend: '重置冷卻', covenant: '結盟'
+    guide: '命運目標', utter: '封住技能', amend: '重置冷卻', covenant: '結盟',
+    judgment: '落釘', torment: '處刑', erase: '刪除'
   };
   var KIND_COLORS = {
     dash: '#9fe8ff', heal: '#8fffb0', buff: '#f2c037', blast: '#ff8a3c', collapse: '#8c1220', bloodnight: '#c8102e', hurl: '#9fd8ff', empower: '#ff2a3c', transfuse: '#ff6b7a', frenzy: '#ff1f3d', gnaw: '#c8102e', onslaught: '#9fd8ff',
@@ -601,7 +618,8 @@
     mimic: '#c9b38a', shed: '#c8433a', guise: '#e3c4a4',
     chimney: '#b5482f', maw: '#c0202c', yulenight: '#1f4a38', flue: '#8d8a94',
     kagura: '#f3d68a', kekkai: '#f6efe2', harae: '#ffe9b0', homura: '#ff4a2a', muga: '#ffffff', sanzen: '#d8152b',
-    guide: '#f0c24a', utter: '#e9e6df', amend: '#ffe7a0', covenant: '#f0c24a'
+    guide: '#f0c24a', utter: '#e9e6df', amend: '#ffe7a0', covenant: '#f0c24a',
+    judgment: '#e8c66a', torment: '#fff3c4', erase: '#f4f1e6'
   };
   // 附屬技能（aux，按 V）的種類與預設值；被動「古老巫術」「陰影」的預設值
   // flue（V0.21）：鑽到自己放的煙囪（目的地由瀏覽器的選單送來，見 server/yulefiend.js 的 pickFlue）
@@ -2672,6 +2690,86 @@
       miss: 4                   // 沒連到人：冷卻縮短成幾秒
     }
   });
+  // ------------------------------------------------------------------
+  // 「神父」（測試用，V0.36；數值不考慮平衡，之後會做成 Boss，所以能力都寫成資料）
+  //   伺服器邏輯在 server/priest.js；角色圖 public/js/priest.js、特效 public/js/liturgy.js。
+  //   第一批：外觀、不受動搖、光之巨錘、Close、三個主動技能。第二批：第二階段（「依保存之規律所示」「震怒之日」）與音樂。
+  //   第三批：擁有者專屬被動 admin（管理員參考書、控制台）——只有通過管理員代碼的連線用得到、看得到；Boss 版（derive 出來的、npc）一律沒有。
+  //   phase = 無視所有障礙物（走路、擊退都不被牆和掩體擋）；silent = 移動沒有腳步聲；look.float = 離地漂浮。
+  CHARACTERS.push({
+    id: 'priest', name: '神父', en: 'The Priest', test: true,
+    desc: '漂浮的寬大黑袍，鑲著金線，六條黑色布帶往外飄。沒有臉——頭的位置是一輪金白色的光，正中央一個漆黑的瞳孔。',
+    stats: { hp: 250, speed: 80 },                       // 生命 250；移速正常（和基礎體格一樣）
+    phase: true, silent: true,
+    weapons: ['lighthammer'],                            // 光之巨錘（數值在 shared/weapons.js）
+    look: {
+      head: 'priest', tall: true, float: true,
+      coat: '#15131c', lining: '#262231',                // 黑袍、袍子的暗面
+      trim: '#d9a83a', accent: '#f2d27a',                // 金線、星紋飾帶上的星
+      glow: '#fff6d8', hair: '#0a090e',                  // 光輪；瞳孔
+      vest: '#878a94', boots: '#0d0c12'                  // 背後石雕光環的灰；布帶
+    },
+    // 固有能力「不受動搖」：免疫負面效果和強制效果；直接傷害照常承受
+    unshaken: {
+      name: '不受動搖', en: 'Unshaken', color: '#fff6d8',
+      desc: '免疫負面效果（緩速、暈眩、定身、恐懼、混亂、魅惑、流血、燃燒、凋零、驚惶、視野縮小、技能封鎖、強制進入冷卻）和強制效果（擊退、擊飛、抓取、拉扯、吞噬、束縛、強制結盟、轉化陣營）。直接傷害照常承受。被免疫時光輪閃一下，對方看到「無效」。',
+      flash: 0.6              // 同一個人最快每隔幾秒顯示一次「無效」
+    },
+    // 被動「漆黑之神的權能／系統維護工具」：攻擊無視阻擋、命中附加【釘-Close】、滿了就關閉對方一項功能
+    close: {
+      name: '漆黑之神的權能／系統維護工具', en: 'Authority of the Black God / System Maintenance Tool', color: '#e8c66a',
+      desc: '所有攻擊無視阻擋：盾牌、掩體、牆壁、結界都擋不住，護甲照常吸收。每次命中附加一根【釘-Close】，持續 8 秒，再命中重新計時。滿 3 根觸發 Close：隨機關閉對方一項功能 4 秒（一格技能／衝刺／換武器／小地圖與隊友標示），對方畫面跳出系統視窗。',
+      nailName: '釘-Close',
+      nailTime: 8,            // 一根釘持續幾秒（再命中重新計時）
+      need: 3,                // 滿幾根觸發 Close（觸發時釘子用掉）
+      time: 4                 // 關閉幾秒
+    },
+    // 被動「依保存之規律所示」：第一次受到致命傷害時獲得「牧師的職責」——範圍變大、得到不會回復的特殊護盾「保存」
+    duty: {
+      name: '「依保存之規律所示」', en: 'As the Rule of Preservation Dictates', color: '#f2d27a',
+      desc: '第一次受到致命傷害時獲得「牧師的職責」：攻擊與技能範圍 +50%，得到 300 點特殊護盾「保存」——一圈轉動的金色文字，不會回復。',
+      buffName: '牧師的職責', shieldName: '保存',
+      reach: 1.5,             // 攻擊與技能的範圍 × 多少
+      shield: 300             // 護盾幾點（不會回復）
+    },
+    // 被動「震怒之日」：第一次受到致命傷害時生命鎖定在 1，進入第二階段
+    diesirae: {
+      name: '「震怒之日」', en: 'Dies Irae', color: '#fff6d8',
+      desc: '第一次受到致命傷害時，生命鎖定在 1，進入第二階段：全場安靜 1 秒，光輪熄滅再亮起，瞳孔擴大，布帶全部張開；巨錘變成漆黑錘身、金色裂縫，第三段多一道光柱。護盾還在時生命不會低於 1；護盾打破後，再受任何傷害就死亡。處決和即死算致命傷害：第一階段會觸發這裡，第二階段算 150 傷害。樂曲全場同步播放，直到第二階段結束。',
+      silence: 1,             // 進入第二階段時全場安靜幾秒（這段時間他不會受傷、不能動）
+      slayAs: 150,            // 第二階段受到處決、即死：算幾點傷害
+      pillar: { delay: 0.3, damage: 50, nails: 1 },      // 第三段多的那一道光柱：砸下之後幾秒落在同一個位置、傷害、附加幾根釘（半徑和砸下一樣）
+      music: 'diesirae'       // 播哪一首（public/js/diesirae.js）
+    },
+    // 擁有者專屬被動（V0.36.2）：其他玩家看不到這兩個被動和介面；Boss 版沒有（build() 會拿掉）。指令的清單在 shared/admin.js，伺服器的檢查在 server/admin.js
+    admin: {
+      book: { name: '管理員參考書', en: "Administrator's Reference", key: 'KeyP', keyName: 'P', color: '#e8c66a', desc: '按 P 打開黑底金字的書：可以用中文、英文、關鍵字搜尋指令，每一條有說明、參數、範例；點一下帶進控制台，不直接執行。' },
+      console: { name: '～', en: 'Console', key: 'Backquote', keyName: '～', color: '#f4f1e6', desc: '按 ～ 從上方滑下黑色的控制台：Tab 補完、上下鍵翻歷史，再按一次或 Esc 關閉。打開時角色停住，遊戲不暫停。會影響其他真人的指令要再按一次 Enter 確認。' }
+    },
+    skills: [{
+      // Q：「審判」
+      kind: 'judgment', name: '審判', en: 'Judgment', color: '#e8c66a',
+      desc: '指定 300 px 內半徑 80 px 的範圍，1 秒預兆後，三根黑金方釘依序從天而降，每根 45 傷害並附加一根釘。三根全中就會觸發 Close。',
+      cooldown: 8, range: 300, radius: 80, warn: 1, nails: 3, damage: 45, add: 1,
+      gap: 0.25,              // 三根釘一根接一根落下，間隔幾秒
+      icon: ['.yyy.yyy.yyy', '.ywy.ywy.ywy', '..Y...Y...Y.', '..Y...Y...Y.', '..Y...Y...Y.', '..Y...Y...Y.', '..Y...Y...Y.', '..Y...Y...Y.', '..w...w...w.', '............', '.YYYYYYYYYY.', '............']
+    }, {
+      // E：「受刑吧」
+      kind: 'torment', name: '受刑吧', en: 'Receive Your Sentence', color: '#fff3c4',
+      desc: '指定 250 px 內一名帶釘的敵人，身上的釘子把他固定在半空 1.5 秒，巨錘出現，把釘子一根一根敲進去，每根 60 傷害。正被 Close 的人算 3 根。Boss 和第 2 級以上的溫迪戈不會被固定，只受傷害。',
+      cooldown: 14, range: 250, hold: 1.5, damage: 60, closedAs: 3,
+      first: 0.35,            // 固定之後多久敲第一下（之後的幾下平均分在剩下的時間裡）
+      pick: 48,               // 準心離目標多近算指到他
+      icon: ['...wwwwww...', '..wyyyyyyw..', '..wyyooyyw..', '..wyyyyyyw..', '...wwwwww...', '.....yy.....', '.....yy.....', '....yyyy....', '.....YY.....', '.....YY.....', '.....YY.....', '.....ww.....']
+    }, {
+      // C：Shift+Delete
+      kind: 'erase', name: 'Shift+Delete', en: 'Shift+Delete', color: '#f4f1e6',
+      desc: '指定 220 px 內一名敵人，3 秒跑滿就直接死亡：不留屍體，不能被食用或吸收，也不觸發免死、復活和保命類效果。期間可以移動，不能攻擊。距離超過 300 px，或自己在這 3 秒內受到 120 傷害，就會中斷。對 Boss 改成 300 傷害。',
+      cooldown: 60, range: 220, time: 3, leash: 300, breakDamage: 120, bossDamage: 300, pick: 48,
+      failCooldown: 20,       // 中斷（刪除失敗）之後的冷卻
+      icon: ['yyyyyyyyyyyy', 'ykkkkkkkkwwy', 'yyyyyyyyyyyy', 'y..........y', 'y..w....w..y', 'y...w..w...y', 'y....ww....y', 'y....ww....y', 'y...w..w...y', 'y..w....w..y', 'y..........y', 'yyyyyyyyyyyy']
+    }]
+  });
   // ==================================================================
 
   var list = [], byId = {};
@@ -2679,7 +2777,7 @@
   var AUX_KEY = 'V', SET_KEY = 'X';         // 附屬技能的鍵、換技能組的鍵（V0.8）
   var ULT_KEY = 'R';                        // 終結技的鍵（V0.8.1）
   var WEAPON_MAX = 3;                       // 一個角色最多幾把專屬武器（按 1 / 2 / 3 切換）
-  var ONE_PER_CHAR = { behead: true, hurl: true, bloodnight: true, onslaught: true, rite: true, doom: true, assault: true, vow: true, proclaim: true, haze: true, wrath: true, envy: true, seeker: true, downpour: true, seventh: true, mimic: true, shed: true, chimney: true, maw: true, yulenight: true, kagura: true, kekkai: true, harae: true, homura: true, muga: true, sanzen: true, guide: true, utter: true, amend: true };      // 這幾種技能一個角色最多一個（狀態只有一份）
+  var ONE_PER_CHAR = { behead: true, hurl: true, bloodnight: true, onslaught: true, rite: true, doom: true, assault: true, vow: true, proclaim: true, haze: true, wrath: true, envy: true, seeker: true, downpour: true, seventh: true, mimic: true, shed: true, chimney: true, maw: true, yulenight: true, kagura: true, kekkai: true, harae: true, homura: true, muga: true, sanzen: true, guide: true, utter: true, amend: true, judgment: true, torment: true, erase: true };      // 這幾種技能一個角色最多一個（狀態只有一份）
   function num(v, d, lo, hi) { v = typeof v === 'number' && isFinite(v) ? v : d; return Math.max(lo, Math.min(hi, v)); }
   function str(v, d) { return typeof v === 'string' && v ? v : d; }
   function color(v) { return typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : null; }
@@ -2777,6 +2875,9 @@
       flay: null, guise: null,                                                    // V0.17
       scales: null, omen: null,                                                   // V0.19
       luck: null, ties: null, foresee: null, covenant: null,                      // V0.33
+      unshaken: null, close: null, silent: !!raw.silent,                          // V0.36
+      duty: null, diesirae: null,                                                  // V0.36 第二批
+      admin: null,                                                                 // V0.36.2：擁有者專屬被動（管理員參考書、控制台）
       weapons: weapons,
       weapon: weapons[0] || null,          // 第一把（進場時拿在手上；'hurl' 擲出去的就是它）
       skills: [null, null, null],          // Q / E / C；角色自己的技能是物件（kind 見上面），沿用 weapons.js 的技能是 { kind: 'weapon', ref }
@@ -3155,6 +3256,29 @@
       for (var ff in FORESEE_DEF) c.foresee[ff] = num(fse[ff], FORESEE_DEF[ff], 0, 100000);
     }
     if (omn && typeof omn === 'object') c.omen = { name: str(omn.name, ''), en: str(omn.en, ''), desc: str(omn.desc, ''), color: color(omn.color) || '#4fd6bd' };
+    // V0.36（神父這一類）：固有能力 unshaken（免疫負面效果與強制效果）、被動 close（命中附加釘，滿了關閉對方一項功能）
+    var ush = raw.unshaken, clo = raw.close, dut = raw.duty, die = raw.diesirae, adm = raw.admin;
+    // V0.36.2：擁有者專屬被動——Boss 版、電腦專用的角色（npc）、從別的角色衍生出來的（base）一律沒有，資料裡寫了也不算
+    if (adm && typeof adm === 'object' && !raw.npc && !raw.boss && !raw.base) {
+      var one = function (o, name, key, keyName) { o = o && typeof o === 'object' ? o : {}; return { name: str(o.name, name), en: str(o.en, ''), desc: str(o.desc, ''), color: color(o.color) || '#e8c66a', key: str(o.key, key), keyName: str(o.keyName, keyName) }; };
+      c.admin = { book: one(adm.book, '管理員參考書', 'KeyP', 'P'), console: one(adm.console, '～', 'Backquote', '～') };
+    }
+    if (dut && typeof dut === 'object') c.duty = { name: str(dut.name, '牧師的職責'), en: str(dut.en, ''), desc: str(dut.desc, ''), color: color(dut.color) || '#f2d27a', buffName: str(dut.buffName, '牧師的職責'), shieldName: str(dut.shieldName, '保存'), reach: num(dut.reach, 1.5, 1, 4), shield: Math.round(num(dut.shield, 300, 0, 100000)) };
+    if (die && typeof die === 'object') {
+      var pil = die.pillar && typeof die.pillar === 'object' ? die.pillar : null;
+      c.diesirae = {
+        name: str(die.name, '震怒之日'), en: str(die.en, ''), desc: str(die.desc, ''), color: color(die.color) || '#fff6d8',
+        silence: num(die.silence, 1, 0, 10), slayAs: Math.round(num(die.slayAs, 150, 0, 100000)), music: str(die.music, ''),
+        pillar: pil ? { delay: num(pil.delay, 0.3, 0, 5), damage: Math.round(num(pil.damage, 50, 0, 100000)), nails: Math.round(num(pil.nails, 1, 0, 9)) } : null
+      };
+    }
+    if (ush && typeof ush === 'object') c.unshaken = { name: str(ush.name, '不受動搖'), en: str(ush.en, ''), desc: str(ush.desc, ''), color: color(ush.color) || '#fff6d8', flash: num(ush.flash, 0.6, 0.1, 10) };
+    if (clo && typeof clo === 'object') {
+      c.close = {
+        name: str(clo.name, 'Close'), en: str(clo.en, ''), desc: str(clo.desc, ''), color: color(clo.color) || '#e8c66a', nailName: str(clo.nailName, '釘'),
+        nailTime: num(clo.nailTime, 8, 0.5, 600), need: Math.round(num(clo.need, 3, 1, 9)), time: num(clo.time, 4, 0.5, 600)
+      };
+    }
     var rs0 = raw.skills;
     if (rs0 !== undefined && rs0 !== null && !Array.isArray(rs0)) throw new Error('角色「' + raw.id + '」的 skills 要是清單（照順序放進 Q / E / C）');
     if (rs0 && rs0.length > SLOT_KEYS.length) throw new Error('角色「' + raw.id + '」的主動技能最多 ' + SLOT_KEYS.length + ' 個（Q / E / C）');
