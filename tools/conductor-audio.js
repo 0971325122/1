@@ -23,7 +23,7 @@ const LUFS = -17, PEAK = -1.5, IN = 0.06, RATE = 96, SR = 22050, LATE = 0.045;
 // from / to：原始檔的第幾秒；out：最後幾秒淡出；secs：遊戲裡演奏幾秒
 const CUTS = {
   q: { src: 'pitman-adagio', file: 'conductor-adagio.mp3', secs: 45, from: 0.25, to: 47.6, out: 1.7 },
-  e: { src: 'toreador-cleaned', file: 'conductor-moderato.mp3', secs: 45, from: null, to: null, out: 0.9, beats: { near: 67.5, bars: 24, speed: (t) => (t < 72 ? 0.505 : t < 95 ? 0.488 : t < 105 ? 0.475 : 0.462), span: [58, 130] } },
+  e: { src: 'toreador-cleaned', file: 'conductor-moderato.mp3', secs: 60, from: null, to: null, out: 0.9, beats: { near: 67.5, bars: 32, speed: (t) => (t < 72 ? 0.505 : t < 95 ? 0.488 : t < 105 ? 0.475 : 0.462), span: [58, 142] } },
   c: { src: '167307', file: 'conductor-presto.mp3', secs: 40, from: 0.5, to: 42.05, out: 0.5 },
   v: { src: '577802', file: 'conductor-aria.mp3', secs: 45, from: 189.75, to: 235.3, out: 1.2 }
 };

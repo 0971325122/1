@@ -52,6 +52,8 @@ const S = (room, p) => room.debug(p, { cmd: 'state' });
 const OX = 400, OY = 320;
 const hurt = (room, v, a, n, o) => { const hp = v.hp; room.damage(v, a, n, Object.assign({ kind: 'bullet', w: WI.baton, dir: 0, kb: 0, stun: 0, x: v.x, y: v.y, nocrit: true }, o || {})); return hp - v.hp; };
 
+const CR = (v) => Math.round(100 * (1 + (CFG.CRIT_MULT - 1) * v.eq.critTaken));      // 100 傷害暴擊之後是多少（頭盔會減少多出來的那一段）
+
 (async () => {
   console.log('PIXEL ARENA 正式角色「樂團指揮」測試');
   // 兩隊：A 指揮、B 隊友；X、Y 敵人
@@ -73,12 +75,12 @@ const hurt = (room, v, a, n, o) => { const hp = v.hp; room.damage(v, a, n, Objec
     assert(CO.stats.hp === 110 && CO.stats.speed === 80 && CO.weapons.join() === 'baton', '生命、移速、武器');
     assert(BAT.damage === 8 && BAT.cooldown === 0.7 && BAT.range === 180 && BAT.wave.lag === 0.1 && BAT.wave.time === 1.5, '指揮棒');
     assert(POD.kind === 'podium' && POD.rise === 5 && POD.hp === 500 && POD.cooldown === 12 && POD.stun === 1.5 && POD.broken === 30 && POD.solo === 0.5 && POD.minPlay === 15, '指揮台');
-    assert(ARI.duration === 45 && ARI.heal === 2 && ARI.taken === 0.08 && ARI.dealt === 0.15 && ARI.move === 0.1 && ARI.haste === 0.1 && ARI.every === 5 && ARI.boost === 1.5, '返始詠嘆調');
-    assert(ADA.duration === 45 && ADA.cooldown === 0 && ADA.heal === 3 && ADA.taken === 0.15 && ADA.slow === 0.1 && ADA.lag === 0.1, 'Q');
-    assert(MOD.duration === 45 && MOD.cooldown === 0 && MOD.window === 0.12 && MOD.bonus === 0.3 && MOD.cut === 0.3 && MOD.ping === 2, 'E');
-    assert(PRE.duration === 40 && PRE.cooldown === 0 && PRE.move === 0.2 && PRE.haste === 0.2 && PRE.dealt === 0.1 && PRE.delay === 0.3 && PRE.drag === 0.3 && PRE.low === 0.3 && PRE.weary === 0.1 && PRE.wearyTime === 3, 'C');
+    assert(ARI.duration === 45, '返始詠嘆調');
+    assert(ADA.duration === 45 && ADA.cooldown === 0 && ADA.refund === 0.25 && ADA.slow === 0.2 && !ADA.lag, 'Q');
+    assert(MOD.duration === 60 && MOD.cooldown === 0 && MOD.window === 0.12 && MOD.crit === 0.5 && MOD.move === 0.15 && MOD.haste === 0.15 && MOD.leech === 0.05 && MOD.steady && !MOD.jam && MOD.ping === 2, 'E');
+    assert(PRE.duration === 40 && PRE.cooldown === 0 && PRE.frenzy && !PRE.delay && !PRE.drag && PRE.low === 0.3, 'C');
     assert(DC.cooldown === 120 && DC.cast === 1.5 && DC.back === 8 && DC.revive === 0.3, 'R');
-    assert(ST.BAD.some((b) => b.key === 'lag') && ST.BAD.some((b) => b.key === 'wry'), '分類表');
+    assert(ST.BAD.some((b) => b.key === 'lag'), '分類表');
   });
   await test('指揮棒：8 傷害、0.7 秒一下、180 px 到底、打中的人攻速 −10% 一秒半', () => {
     set(); const hp = X.hp; A.in.bits = IN.FIRE; let shots = 0; run(room, sec(2.15)); A.in.bits = 0; run(room, 12); shots = ev(A, 'shot').length;
@@ -97,8 +99,7 @@ const hurt = (room, v, a, n, o) => { const hp = v.hp; room.damage(v, a, n, Objec
     tap(room, A, V); assert(!A.pod, '冷卻中升得起來');
   });
   await test('台子替他承受所有傷害；處決也只打碎台子；碎掉：演奏中斷、暈眩 1.5 秒、30 秒後才能再升', () => {
-    set(); up(); song(1); const hp = A.hp; hurt(room, A, X, 200); assert(A.hp === hp && Math.round(A.pod.hp) === 330, '台子 ' + (A.pod && A.pod.hp));      // 慢板：−15%
-    hurt(room, A, X, 100, { pure: true }); assert(A.hp === hp && Math.round(A.pod.hp) === 230, '固定傷害');
+    set(); up(); const hp = A.hp; hurt(room, A, X, 200); assert(A.hp === hp && Math.round(A.pod.hp) === 300, '台子 ' + (A.pod && A.pod.hp)); song(1); hurt(room, A, X, 100, { pure: true }); assert(A.hp === hp && Math.round(A.pod.hp) === 225, '慢板：台子受的傷害也還四分之一 ' + A.pod.hp);
     hurt(room, A, X, 9999); assert(!A.pod && A.hp === hp && !A.play, '打穿的那一下傷到他'); near(A.stunUntil - room.time, 1.5, 0.05, '暈眩'); near(A.ccd[POD.cdUid] - room.time, 30, 0.05, '冷卻');
     run(room, 1); assert(ev(X, 'opd', (e) => e[2] === 4).length === 1 && ev(B, 'ome').length === 1, '事件');
     set(); up(); room.eraseKill(A, X, WI.baton); assert(A.alive && !A.pod, '永久刪除'); set(); up(); room.kill(A, X, { w: 0, dir: 0 }); assert(A.alive && !A.pod, '處決');
@@ -115,69 +116,75 @@ const hurt = (room, v, a, n, o) => { const hp = v.hp; room.damage(v, a, n, Objec
   });
 
   group('樂章');
-  await test('慢板：我方每秒回 3、受傷 −15%；敵方移速、攻速 −10%；看得到全場的生命', () => {
-    set(); up(); B.hp = 500; A.hp = 50; X.hp = 500; tap(room, A, Q); const b = B.hp, a = A.hp; run(room, sec(5)); near(B.hp - b, 15, 1, '隊友回復'); near(A.hp - a, 15, 1, '自己回復'); assert(X.hp === 500, '敵人也回復');
-    assert(hurt(room, B, X, 100) === 85, '減傷'); near(room.slowOf(X), 0.9, 1e-9, '移速'); near(room.attackCd(X, WEAPONS[X.w]), WEAPONS[X.w].cooldown / 0.9, 1e-6, '攻速'); assert(room.slowOf(B) === 1 && room.slowOf(Y) === 0.9, '對象');
-    run(room, 1); assert(B.snap.vi.length === 4 && B.snap.vi.find((r) => r[0] === X.id)[1] === X.hp && B.snap.vi.find((r) => r[0] === X.id)[3] === 1 && !X.snap.vi, '情報'); assert(X.snap.me.cm === 0.9 && X.snap.me.se[0] === 1 && B.snap.me.sog[0] === 1, 'HUD');
-    run(room, sec(39.8)); assert(A.play, '太早結束'); run(room, sec(0.4)); assert(!A.play && room.slowOf(X) === 1 && !B.snap.vi, '45 秒後沒有結束');
+  await test('慢板：我方受到的傷害 25% 轉成治療；敵方移速 −20%；看得到全場的生命', () => {
+    set(); up(); B.hp = 500; X.hp = 500; tap(room, A, Q); const b = B.hp; run(room, sec(3)); assert(B.hp === b, '沒受傷也回復'); assert(hurt(room, B, X, 100) === 75 && hurt(room, X, B, 100) === 100, '四分之一還給自己，敵人沒有');
+    let n = 0; for (let i = 0; i < 8; i++) n += hurt(room, B, X, 5); assert(n === 30, '零頭要留著湊 ' + n); B.armor = 100; const h0 = B.hp, r0 = B.armor; hurt(room, B, X, 100); const net = h0 - B.hp, ab = r0 - B.armor; assert(ab > 0 && Math.abs(net - (100 - ab) * 0.75) <= 1, '護甲擋掉的不算 ' + [net, ab]); B.armor = 0; B.hp = 40; hurt(room, B, X, 40); assert(!B.alive, '打死的那一下不會還'); B.respawnAt = 0; run(room, 1); B.invulnUntil = 0;
+    near(room.slowOf(X), 0.8, 1e-9, '移速'); near(room.attackCd(X, WEAPONS[X.w]), WEAPONS[X.w].cooldown, 1e-6, '攻速不變'); assert(room.slowOf(B) === 1 && room.slowOf(Y) === 0.8, '對象');
+    run(room, 1); assert(B.snap.vi.length === 4 && B.snap.vi.find((r) => r[0] === X.id)[1] === X.hp && B.snap.vi.find((r) => r[0] === X.id)[3] === 1 && !X.snap.vi, '情報'); assert(X.snap.me.cm === 0.8 && X.snap.me.se[0] === 1 && B.snap.me.sog[0] === 1, 'HUD');
+    mae(room, A, { left: 0.1 }); run(room, sec(0.2)); assert(!A.play && room.slowOf(X) === 1 && !B.snap.vi, '45 秒後沒有結束');
   });
-  await test('中板：錄音的重拍前後 0.12 秒命中傷害 +30%、冷卻 −0.3（一拍一次）；不在拍子上沒有', () => {
+  await test('中板：錄音的重拍前後 0.12 秒命中暴擊率 +50%；不在拍子上、不會暴擊的攻擊沒有', () => {
     set(); up(); song(2); const t0 = A.play.t0, to = (t) => { while (room.time < t0 + t - 1e-6) run(room, 1); }, T = BEATS.T, near1 = (t) => Math.abs(BEATS.off(room.time - t0)) <= 0.12 + 1e-6;
-    to(T[2]); B.ccd[0] = room.time + 9; let c = B.ccd[0]; assert(hurt(room, X, B, 100) === 130, '拍子上'); near(c - B.ccd[0], 0.3, 1e-6, '冷卻'); hurt(room, X, B, 100); near(c - B.ccd[0], 0.3, 1e-6, '同一拍減兩次');
-    to(T[2] + 0.17); assert(hurt(room, X, B, 100) === 100, '0.17 秒'); to(T[3] - 0.1); assert(hurt(room, X, B, 100) === 130, '提早 0.1 秒');
-    c = B.ccd[0]; assert(hurt(room, X, B, 10, { nocombo: true }) === 10 && B.ccd[0] === c, '持續傷害也算'); assert(hurt(room, B, X, 100) === 100, '敵人也有'); run(room, 1); assert(ev(B, 'obt').length === 3, '事件 ' + ev(B, 'obt').length);
-    let ok = 0, n = 0; for (let i = 0; i < 300; i++) { run(room, 1); X.hp = X.maxHp; const d = hurt(room, X, B, 100); n++; if ((d === 130) === near1()) ok++; } assert(ok === n, '和拍點表對不上 ' + ok + '／' + n);      // 十秒裡的每一刻都和同一張表對
+    const mr = Math.random, base = BAT.crit !== undefined ? BAT.crit : CFG.CRIT_CHANCE, go = (r, v, a, o) => { Math.random = () => r; try { return hurt(room, v || X, a || B, 100, Object.assign({ nocrit: false }, o || {})); } finally { Math.random = mr; } }; room.critMode = 'normal';      // r = 擲出來的骰子
+    try {
+      to(T[2]); assert(go(base + 0.49) === CR(X) && go(base + 0.51) === 100, '拍子上'); to(T[2] + 0.17); assert(go(base + 0.01) === 100, '0.17 秒'); to(T[3] - 0.1); assert(go(base + 0.49) === CR(X), '提早 0.1 秒');
+      assert(go(0, X, B, { nocrit: true }) === 100 && go(base + 0.01, X, B, { nocombo: true }) === 100, '不會暴擊的、持續傷害也算'); assert(go(base + 0.01, B, X) === 100, '敵人也有'); run(room, 1); assert(ev(B, 'obt').length === 3, '事件 ' + ev(B, 'obt').length);
+      let ok = 0, n = 0; for (let i = 0; i < 300; i++) { run(room, 1); X.hp = X.maxHp; n++; if ((go(base + 0.2) === CR(X)) === near1()) ok++; } assert(ok === n, '和拍點表對不上 ' + ok + '／' + n);      // 十秒裡的每一刻都和同一張表對
+    } finally { room.critMode = 'off'; }
   });
-  await test('拍點表：49 個重拍、間隔 0.88 ~ 1.03 秒、蓋滿整首；伺服器、畫面、合成版、試聽頁用同一份；查表的函式對', () => {
-    const T = BEATS.T; assert(T.length === 49 && T[0] < 0.2 && T[T.length - 1] > MOD.duration, '範圍 ' + [T.length, T[0], T[T.length - 1]]); for (let i = 1; i < T.length; i++) assert(T[i] - T[i - 1] > 0.87 && T[i] - T[i - 1] < 1.03, '第 ' + i + ' 拍 ' + (T[i] - T[i - 1]));
+  await test('中板：我方移速、攻速 +15%、不受緩速（定身照樣有效），造成傷害的 5% 回到自己身上；敵方沒有被干擾', () => {
+    set(); up(); song(2); near(room.lureMove(B), 1.15, 1e-9, '移速'); near(room.attackCd(B, WEAPONS[B.w]), WEAPONS[B.w].cooldown / 1.15, 1e-6, '攻速'); near(room.slowOf(X) * room.lureMove(X), 1, 1e-9, '敵人');
+    for (const p of [B, X]) { room.applyVex(p, 0.5, 3, room.time); room.applyDim(p, Y, { duration: 3, slow: 0.4, sight: 80 }, 1, room.time); p.pan = { until: room.time + 3, by: 0, bysid: '', slow: 0.1, taken: 0, dealt: 0 }; } const mv = (p) => room.slowOf(p) * room.lureMove(p); near(mv(B), 1.15, 1e-9, '隊友被拖慢了'); assert(mv(X) < 0.5, '敵人應該會被拖慢 ' + mv(X)); B.tangle = room.time + 2; assert(mv(B) === 0, '定身'); B.tangle = 0; B.pan = X.pan = null;
+    B.hp = 500; hurt(room, X, B, 100); assert(B.hp === 505, '吸血 ' + B.hp); for (let i = 0; i < 10; i++) hurt(room, X, B, 6); assert(B.hp === 508, '零頭 ' + B.hp); const x = X.hp; hurt(room, B, X, 100); assert(X.hp === x, '敵人也吸血'); near(A.play.until - A.play.t0, 60, 1e-6, '60 秒');
+  });
+  await test('拍點表：65 個重拍、間隔 0.88 ~ 1.03 秒、蓋滿整首；伺服器、畫面、合成版、試聽頁用同一份；查表的函式對', () => {
+    const T = BEATS.T; assert(T.length === 65 && T[0] < 0.2 && T[T.length - 1] > MOD.duration, '範圍 ' + [T.length, T[0], T[T.length - 1]]); for (let i = 1; i < T.length; i++) assert(T[i] - T[i - 1] > 0.87 && T[i] - T[i - 1] < 1.03, '第 ' + i + ' 拍 ' + (T[i] - T[i - 1]));
     assert(BEATS.nearest(T[5] + 0.2) === 5 && BEATS.nearest(T[6] - 0.2) === 6 && Math.abs(BEATS.off(T[7] - 0.05) + 0.05) < 1e-9 && BEATS.next(T[3] + 0.01) === T[4] && BEATS.next(999) === Infinity && Math.abs(BEATS.at(4.5) - (T[4] + T[5]) / 2) < 1e-9, '查表');
     const src = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8'); assert(/BEATS/.test(src('public/js/ensemble.js')) && /BEATS/.test(src('server/mind-band.js')) && /shared\/beats\.js/.test(src('public/index.html')), '沒有用同一份');
     const SC = require('../public/js/score.js'); for (let i = 0; i < 40; i++) assert(Math.abs(SC.when(SC.TUNES[2], i * 3) - T[i]) < 1e-9, '合成版的重拍');
   });  await test('中板的情報：每 2 秒報一次全部敵人的位置和大招；只送給我方', () => {
     set(); up(); Y.ccd[DC.cdUid] = room.time + 50; song(2); run(room, sec(6.1)); const l = ev(B, 'opg'); assert(l.length === 4 && !ev(X, 'opg').length, l.length + ' 次');
-    assert(l[0][2].length === 2 && l[0][2].find((r) => r[0] === Y.id)[3] === 0, '大招'); Y.ccd[DC.cdUid] = 0; run(room, sec(2)); assert(ev(B, 'opg').pop()[2].find((r) => r[0] === Y.id)[3] === 1, '大招好了'); assert(X.snap.me.se[0] === 2, '敵人知道自己被干擾');
+    assert(l[0][2].length === 2 && l[0][2].find((r) => r[0] === Y.id)[3] === 0, '大招'); Y.ccd[DC.cdUid] = 0; run(room, sec(2)); assert(ev(B, 'opg').pop()[2].find((r) => r[0] === Y.id)[3] === 1, '大招好了'); assert(X.snap.me.se[0] === 2, '敵人知道對方在演奏');
   });
-  await test('急板：我方移速、攻速 +20%、傷害 +10%；敵方技能多 0.3 秒前搖、冷卻慢 30%；殘血的敵人看得到；結束後我方變慢 3 秒', () => {
-    set(); up(); X.ccd[0] = 0; X.hp = 200; song(3); near(room.lureMove(B), 1.2, 1e-9, '移速'); near(room.attackCd(B, WEAPONS[B.w]), WEAPONS[B.w].cooldown / 1.2, 1e-6, '攻速'); assert(hurt(room, Y, B, 50) === 55, '傷害');
+  await test('急板：我方全體「狂亂」——推不動、打不暈、抓不走、負面狀態都不會中，傷害照受；殘血的敵人看得到；結束就恢復', () => {
+    const nasty = (p) => { p.kvx = p.kvy = 0; const x = p.x; hurt(room, p, X, 5, { kind: 'melee', kb: 600, stun: 2, stagger: 1 }); room.applyFear(p, X, { duration: 3, taken: 1.3 }, 1, room.time); room.applyDim(p, X, { duration: 3, slow: 0.4, sight: 80 }, 1, room.time); room.applyMute(p, X, 3, room.time); room.applyVex(p, 0.5, 3, room.time); room.applyBleed(p, X, { bleedDps: 5, bleedTime: 3, bleedTick: 0.5 }, room.time); p.flashUntil = room.time + 3; run(room, 3); return { moved: Math.abs(p.x - x) > 0.5, stun: p.stunUntil > room.time, flinch: p.flinchUntil > room.time, bad: !!(p.fear || p.dim || p.mute || p.vex || p.bleeds || p.flashUntil > room.time) }; };
+    set(); up(); X.hp = 200; const r0 = nasty(B); assert(r0.moved && r0.stun && r0.bad, '平常應該會中 ' + JSON.stringify(r0)); set(); up(); X.hp = 200; B.stunUntil = room.time + 5; song(3); assert(B.stunUntil <= room.time, '本來就有的沒有清掉'); const h = B.hp, r1 = nasty(B); assert(!r1.moved && !r1.stun && !r1.flinch && !r1.bad, '狂亂 ' + JSON.stringify(r1)); assert(h - B.hp === 5, '傷害照受 ' + (h - B.hp));
+    room.debug(X, { cmd: 'tp', x: B.x + 20, y: B.y, aim: Math.PI }); const G = () => room.findGrabTarget(X, { range: 40, arc: 120 }, Math.PI).target === B; assert(!G(), '抓得走'); room.debug(X, { cmd: 'tp', x: OX + 80, y: OY, aim: Math.PI }); near(room.lureMove(B), 1, 1e-9, '移速不變');
     run(room, 1); assert(B.snap.lo.length === 1 && B.snap.lo[0][0] === X.id && !X.snap.lo, '殘血的情報');
-    X.in.bits = Q; const n = run(room, 40, () => !!X.buff); X.in.bits = 0; assert(n >= sec(0.3) && n <= sec(0.3) + 2, '前搖 ' + n); assert(ev(X, 'ohs').length === 1, '提示');
-    X.ccd[0] = room.time + 6; const t = room.time; run(room, sec(1)); near(X.ccd[0] - t, 6.3, 0.02, '冷卻'); B.ccd[0] = room.time + 6; const c = B.ccd[0]; run(room, 10); assert(B.ccd[0] === c, '我方也變慢');
-    mae(room, A, { left: 0 }); run(room, 2); assert(!A.play && Math.abs(room.lureMove(B) - 0.9) < 1e-9 && room.lureMove(X) === 1 && B.snap.me.wy[1] === 10, '疲倦 ' + room.lureMove(B)); run(room, sec(3)); assert(room.lureMove(B) === 1, '3 秒後');
+    X.ccd[0] = 0; X.in.bits = Q; const n = run(room, 40, () => !!X.buff); X.in.bits = 0; assert(n <= 3 && !ev(X, 'ohs').length, '敵人的技能不該再有前搖 ' + n); assert(nasty(X).bad, '敵人不該有狂亂');
+    mae(room, A, { left: 0 }); run(room, 2); assert(!A.play && room.lureMove(B) === 1 && nasty(B).bad, '結束之後還在');
   });
   await test('順序：只能 Q → E → C → R；沒輪到、用過的按不下去；每首至少 15 秒才能換；返始詠嘆調開放時直接按 Q = 放棄它', () => {
     const why = (n) => ev(A, 'cs', (e) => e[2] === 0 && e[3] === n).length, el = (t) => { mae(room, A, { el: t }); run(room, 1); };
     set(); up(); tap(room, A, E); tap(room, A, C); assert(!A.play && why(1) === 2, '跳過慢板也能演'); tap(room, A, R); assert(!A.dc && why(3) === 1, '一開始就能從頭再奏');
-    tap(room, A, Q); assert(A.play.kind === 'adagio' && S(room, A).nx === 2 && B.snap.pd[0][12] === 2 && X.snap.pd[0][12] === 0, '慢板'); tap(room, A, E); assert(A.play.kind === 'adagio' && why(2) === 1, '不到 15 秒就換了'); el(14.8); tap(room, A, E, 1); assert(A.play.kind === 'adagio', '14.8 秒'); el(15); tap(room, A, E); assert(A.play.kind === 'moderato' && S(room, A).full === 0, '15 秒換不了');
-    tap(room, A, Q); assert(A.play.kind === 'moderato' && why(1) === 3, '用過的又能演'); mae(room, A, { left: 0 }); run(room, 2); assert(!A.play && S(room, A).full === 2, '演完沒有記'); tap(room, A, E); assert(!A.play, '中板演第二次'); tap(room, A, C); assert(A.play.kind === 'presto', '急板');
+    tap(room, A, Q); assert(A.play.kind === 'adagio' && S(room, A).nx === 2 && B.snap.pd[0][11] === 2 && X.snap.pd[0][11] === 0, '慢板'); tap(room, A, E); assert(A.play.kind === 'adagio' && why(2) === 1, '不到 15 秒就換了'); el(14.8); tap(room, A, E, 1); assert(A.play.kind === 'adagio', '14.8 秒'); el(15); tap(room, A, E); assert(A.play.kind === 'moderato', '15 秒換不了');
+    tap(room, A, Q); assert(A.play.kind === 'moderato' && why(1) === 3, '用過的又能演'); mae(room, A, { left: 0 }); run(room, 2); assert(!A.play, '沒有演完'); tap(room, A, E); assert(!A.play, '中板演第二次'); tap(room, A, C); assert(A.play.kind === 'presto', '急板');
     tap(room, A, R); assert(!A.dc && why(4) === 1, '急板開始不到 15 秒'); el(15); tap(room, A, R); assert(A.dc && A.play, '15 秒後放不出來'); run(room, sec(1.6)); assert(!A.play && A.pod && S(room, A).nx === 5, '從頭再奏之後'); near(A.ccd[DC.cdUid] - room.time, 120, 0.3, '冷卻');
     tap(room, A, Q); assert(A.play.kind === 'adagio' && S(room, A).nx === 2, '重新開放'); tap(room, A, V); assert(!A.pod, '放棄之後 V 應該直接下台');
   });
-  await test('台子被打碎、倒下、下台：正在演奏的那首算用掉，重新升台後從下一首接著演；沒有演完就不算完整', () => {
-    set(); up(); tap(room, A, Q); mae(room, A, { left: 0 }); run(room, 2); tap(room, A, E); hurt(room, A, X, 9999); assert(!A.pod && !A.play && S(room, A).nx === 3 && S(room, A).full === 1, '打碎 ' + JSON.stringify(S(room, A).nx));
+  await test('台子被打碎、倒下、下台：正在演奏的那首算用掉，重新升台後從下一首接著演', () => {
+    set(); up(); tap(room, A, Q); mae(room, A, { left: 0 }); run(room, 2); tap(room, A, E); hurt(room, A, X, 9999); assert(!A.pod && !A.play && S(room, A).nx === 3, '打碎 ' + JSON.stringify(S(room, A).nx));
     A.stunUntil = 0; A.ccd[POD.cdUid] = 0; up(); tap(room, A, Q); tap(room, A, E); assert(!A.play, '用過的又能演'); tap(room, A, C); assert(A.play.kind === 'presto', '沒有從急板接著');
     room.endPod(A, room.time, 3); A.hp = 1; room.kill(A, X, { w: 0, dir: 0 }); assert(!A.alive && S(room, A).nx === 4, '倒下 ' + S(room, A).nx); A.respawnAt = 0; run(room, 2); assert(A.alive && S(room, A).nx === 4, '重生之後進度不見了');
     room.maeSweep(); assert(S(room, A).nx === 0, '新的一場要重來');
   });
-  await test('返始詠嘆調：從頭再奏之後短按 V 演奏、只能用一次；長按 V 下台；清除負面狀態、回血、減傷、加傷、移速與攻速', () => {
-    set(); up(); mae(room, A, { nx: 5 }); B.hp = 500; X.hp = X.maxHp; room.applyFear(B, X, { duration: 9, taken: 1 }, 1, room.time); assert(B.fear, '沒有中'); tap(room, A, V); run(room, 1); assert(A.pod && A.play && A.play.kind === 'aria' && S(room, A).nx === 1, '短按'); run(room, 1); assert(!B.fear && ev(B, 'ocl').length === 1, '沒有清除'); assert(!ev(A, 'opd').length, '也下台了');
-    const h = B.hp; run(room, sec(4)); near(B.hp - h, 8, 1, '回復'); assert(hurt(room, B, X, 100) === 92 && hurt(room, X, B, 100) === 115, '減傷、加傷'); near(room.lureMove(B), 1.1, 1e-9, '移速'); near(room.attackCd(B, WEAPONS[B.w]), WEAPONS[B.w].cooldown / 1.1, 1e-6, '攻速');
-    room.applyFear(B, X, { duration: 9, taken: 1 }, 1, room.time); run(room, sec(1.2)); assert(!B.fear, '每 5 秒沒有再清一次'); assert(B.snap.me.sog[0] === 4 && B.snap.me.sog[4] === 0, 'HUD'); near(A.play.until - A.play.t0, 45, 1e-6, '45 秒');
+  await test('返始詠嘆調：從頭再奏之後短按 V 演奏、只能用一次；長按 V 下台；開始的那一刻全隊的冷卻歸零、生命全滿', () => {
+    set(); up(); mae(room, A, { nx: 5 }); B.hp = 300; X.hp = 300; A.hp = 40; A.pod.hp = 120; for (const p of [B, X]) p.ccd[0] = room.time + 30; A.ccd[DC.cdUid] = room.time + 90; const rc = A.ccd[DC.cdUid]; tap(room, A, V); run(room, 1); assert(A.pod && A.play && A.play.kind === 'aria' && S(room, A).nx === 1, '短按'); assert(!ev(A, 'opd').length, '也下台了');
+    assert(B.hp === B.maxHp && B.ccd[0] <= room.time && A.hp === A.maxHp && A.pod.hp === 500, '重置 ' + [B.hp, A.hp, A.pod.hp]); assert(A.ccd[DC.cdUid] === rc, '從頭再奏自己的冷卻也歸零了'); assert(X.hp === 300 && X.ccd[0] > room.time + 20, '敵人也重置了'); assert(ev(B, 'ocl').length === 2 && ev(B, 'ocl').some((e) => e[1] === B.id), '事件');
+    B.hp = 300; B.ccd[0] = room.time + 30; run(room, sec(6)); assert(B.hp === 300 && B.ccd[0] > room.time + 20, '只有開始的那一刻'); assert(hurt(room, X, B, 100) === 100 && room.lureMove(B) === 1, '沒有別的加成'); assert(B.snap.me.sog[0] === 4 && B.snap.me.sog.length === 4, 'HUD'); near(A.play.until - A.play.t0, 45, 1e-6, '45 秒');
     tap(room, A, Q); assert(A.play.kind === 'aria', '不到 15 秒'); mae(room, A, { el: 16 }); tap(room, A, Q); assert(A.play.kind === 'adagio', '回到慢板'); tap(room, A, V); assert(!A.pod, '用過了，V 是下台');
     set(); up(); mae(room, A, { nx: 5 }); A.in.bits = V; run(room, sec(0.4)); assert(A.pod && !A.play, '還沒按滿就有動作'); run(room, sec(0.2)); assert(!A.pod && !A.play && S(room, A).nx === 5, '長按沒有下台'); A.in.bits = 0; run(room, 2); assert(!A.play, '放開又演奏了');
     A.ccd[POD.cdUid] = 0; up(); tap(room, A, V); run(room, 1); assert(A.play && A.play.kind === 'aria', '下台再上來，返始詠嘆調還在');
   });
-  await test('三首都完整演完：返始詠嘆調 1.5 倍；有一首提早換就沒有', () => {
-    const go = (skip) => { set(); up(); for (const [i, bit] of [[1, Q], [2, E], [3, C]]) { tap(room, A, bit); assert(A.play && A.play.k.piece === i, '第 ' + i + ' 首'); if (i === skip) mae(room, A, { el: 20 }); else mae(room, A, { left: 0 }); run(room, 2); } mae(room, A, { el: 20 }); A.opus.c0 = room.time - 20; tap(room, A, R); run(room, sec(1.6)); assert(S(room, A).nx === 5, '從頭再奏 ' + S(room, A).nx); tap(room, A, V); run(room, 1); assert(A.play && A.play.kind === 'aria', '返始詠嘆調'); run(room, 1); return A.play.b; };
-    assert(go(0) === 1.5, '完整演完'); near(room.lureMove(B) * 1, 1.15 * (B.wry ? 0.9 : 1), 1e-6, '移速'); assert(hurt(room, B, X, 100) === 88, '減傷'); assert(B.snap.me.sog[4] === 1 && B.snap.me.sog[2] === 100 && ev(B, 'oms').pop()[4] === 1, 'HUD'); for (const i of [1, 2]) assert(go(i) === 1, '第 ' + i + ' 首提早換也算');
-  });  await test('敵我可以同時演奏；同隊兩名指揮：後面的取代前面的，效果不疊加', () => {
-    set(); up(); mae(room, Y, { up: 1 }); song(1); song(3, Y); assert(A.play && Y.play && B.sgF.k.kind === 'adagio' && B.sgE.k.kind === 'presto' && X.sgF.k.kind === 'presto' && X.sgE.k.kind === 'adagio', '同時'); assert(!A.sgE, '台上的人受影響');
-    room.debug(Y, { cmd: 'clash', team: 0 }); song(1, Y); assert(!A.play && Y.play && ev(A, 'ome', (e) => e[3] === 3).length === 1, '同隊取代'); assert(S(room, A).nx === 2 && S(room, A).full === 0, '被取代的那首算用掉'); B.hp = 500; const h = B.hp; run(room, sec(3)); near(B.hp - h, 9, 1, '疊加了'); room.debug(Y, { cmd: 'clash', team: 1 });
+  await test('敵我可以同時演奏；同隊兩名指揮：後面的取代前面的，效果不疊加', () => {
+    set(); up(); mae(room, Y, { up: 1 }); song(1); song(3, Y); assert(A.play && Y.play && B.sgF.k.kind === 'adagio' && B.sgE.k.kind === 'presto' && X.sgF.k.kind === 'presto' && !X.sgE && room.slowOf(X) === 1, '同時（狂亂中的敵人不受慢板影響）'); assert(!A.sgE, '台上的人受影響');
+    room.debug(Y, { cmd: 'clash', team: 0 }); song(1, Y); assert(!A.play && Y.play && ev(A, 'ome', (e) => e[3] === 3).length === 1, '同隊取代'); assert(S(room, A).nx === 2, '被取代的那首算用掉'); assert(hurt(room, B, X, 100) === 75, '疊加了'); room.debug(Y, { cmd: 'clash', team: 1 });
   });
 
   group('從頭再奏');
   await test('舉棒 1.5 秒，隊友回到 8 秒前的位置和生命；敵人不受影響；指揮台留著、三首重新開放', () => {
     set(); up(); mae(room, A, { nx: 4 }); run(room, sec(1)); const bx = B.x, by = B.y, bh = B.hp; run(room, sec(7)); B.hp = 300; X.hp = 300; room.debug(B, { cmd: 'tp', x: OX - 200, y: OY + 100 }); room.debug(X, { cmd: 'tp', x: OX + 150, y: OY }); const xx = X.x;
-    tap(room, A, R); assert(A.dc && B.snap.pd[0][11] > 1, '沒有舉棒'); A.in.bits = IN.FIRE; run(room, 20); A.in.bits = 0; assert(!ev(A, 'shot').length, '舉棒的時候還能普攻'); run(room, sec(1.5) - 22); assert(Math.abs(B.x - bx) < 1 && Math.abs(B.y - by) < 1 && B.hp === bh, '隊友 ' + [B.x, B.y, B.hp]);
+    tap(room, A, R); assert(A.dc && B.snap.pd[0][10] > 1, '沒有舉棒'); A.in.bits = IN.FIRE; run(room, 20); A.in.bits = 0; assert(!ev(A, 'shot').length, '舉棒的時候還能普攻'); run(room, sec(1.5) - 22); assert(Math.abs(B.x - bx) < 1 && Math.abs(B.y - by) < 1 && B.hp === bh, '隊友 ' + [B.x, B.y, B.hp]);
     assert(X.hp === 300 && X.x === xx, '敵人也回去了'); assert(A.pod && A.pod.hp === 500 && S(room, A).nx === 5, '指揮台不見了'); near(A.ccd[DC.cdUid] - room.time, 120, 0.2, '冷卻');
   });
   await test('8 秒內倒下的隊友復活，生命三成；更早倒下的、被永久刪除的救不回來', () => {
@@ -191,8 +198,9 @@ const hurt = (room, v, a, n, o) => { const hp = v.hp; room.damage(v, a, n, Objec
 
   group('沒有隊友的模式');
   await test('我方效果給自己、減半；從頭再奏改成自己和指揮台的生命各補回一半', () => {
-    const r = mkRoom(), a = join(r, '指揮', 'conductor'), x = join(r, '甲', 't_tank45'); run(r, 2); place(r, a, OX, OY); place(r, x, OX + 80, OY, Math.PI); mae(r, a, { up: 1, song: 1 }); a.hp = 50; run(r, sec(5)); near(a.hp, 57.5, 1, '回復'); near(r.slowOf(x), 0.9, 1e-9, '敵方效果不減半');
-    mae(r, a, { song: 3 }); run(r, 1); near(r.songHaste(a), 1.1, 1e-9, '攻速'); near(r.songDealt(a), 1.05, 1e-9, '傷害'); mae(r, a, { song: 2, el: BEATS.T[3] - DT }); run(r, 1); assert(hurt(r, x, a, 100) === 115, '拍子 +15%');
+    const r = mkRoom(), a = join(r, '指揮', 'conductor'), x = join(r, '甲', 't_tank45'); run(r, 2); place(r, a, OX, OY); place(r, x, OX + 80, OY, Math.PI); mae(r, a, { up: 1, song: 1 }); run(r, 1); const p0 = a.pod.hp; hurt(r, a, x, 80); assert(p0 - a.pod.hp === 70, '回復 ' + (p0 - a.pod.hp)); near(r.slowOf(x), 0.8, 1e-9, '敵方效果不減半');
+    mae(r, a, { song: 2, el: BEATS.T[3] - DT }); run(r, 1); near(r.songHaste(a), 1.075, 1e-9, '攻速'); const mr = Math.random, hit = (v) => { Math.random = () => v; try { return hurt(r, x, a, 100, { nocrit: false }); } finally { Math.random = mr; } }; r.critMode = 'normal'; const cb = BAT.crit !== undefined ? BAT.crit : CFG.CRIT_CHANCE; assert(hit(cb + 0.24) === CR(x) && hit(cb + 0.26) === 100, '拍子 +25%'); r.critMode = 'off';
+    mae(r, a, { nx: 5 }); a.hp = 30; a.pod.hp = 100; a.ccd[0] = r.time + 20; tap(r, a, V); run(r, 1); assert(a.hp === 70 && Math.abs(a.pod.hp - 300) < 1 && Math.abs(a.ccd[0] - r.time - 10) < 0.2, '返始詠嘆調減半 ' + [a.hp, a.pod.hp, a.ccd[0] - r.time]);
     place(r, a, OX, OY); mae(r, a, { clear: 1 }); mae(r, a, { up: 1 }); run(r, 20); a.hp = 30; a.pod.hp = 200; mae(r, a, { cast: 1 }); run(r, 2); assert(a.hp === 70 && Math.abs(a.pod.hp - 350) < 1 && a.opus.nx === 5, '補回一半 ' + [a.hp, a.pod && a.pod.hp]);
   });
   await test('近戰競技照樣帶指揮棒', () => { const r = mkRoom({ mode: 'melee' }), a = join(r, '指揮', 'conductor'); run(r, 1); assert(a.w === WI.baton); });
@@ -201,11 +209,11 @@ const hurt = (room, v, a, n, o) => { const hp = v.hp; room.damage(v, a, n, Objec
   await test('沒有理由就演完；大家健康又在打、佔上風、快輸了才提早換；從頭再奏不為一個人用掉，也不會一直不放', () => {
     const d = Maestro.decide, b = { nx: 2, cur: 1, sw: true, adv: 0.5, calm: false, hurt: 0.3, rIn: 60, lose: 0, idle: 0, mates: 3, up: 3, dead: 0, regain: 0, soon: false, window: 5 }, g = (o) => d(Object.assign({}, b, o));
     assert(g({}) === '' && g({ adv: 0.7, hurt: 0.05 }) === 'moderato' && g({ adv: 0.7, hurt: 0.05, sw: false }) === '' && g({ adv: 0.2, rIn: 10 }) === 'moderato' && g({ adv: 0.2, rIn: 60 }) === '', '慢板'); assert(g({ nx: 3, cur: 2 }) === '' && g({ nx: 3, cur: 2, adv: 0.75 }) === 'presto', '中板');
-    assert(g({ cur: 0, nx: 1 }) === 'adagio' && g({ cur: 0, nx: 2 }) === 'moderato' && g({ cur: 0, nx: 3 }) === 'presto' && g({ cur: 0, nx: 5 }) === 'aria' && g({ cur: 4, nx: 1 }) === '', '沒有音樂');
+    assert(g({ cur: 0, nx: 1 }) === 'adagio' && g({ cur: 0, nx: 2 }) === 'moderato' && g({ cur: 0, nx: 3 }) === 'presto' && g({ cur: 0, nx: 5 }) === 'aria' && g({ cur: 0, nx: 5, hurt: 0.05 }) === '' && g({ cur: 0, nx: 5, hurt: 0.05, idle: 6 }) === 'aria' && g({ cur: 0, nx: 5, hurt: 0, mates: 0 }) === 'aria' && g({ cur: 4, nx: 1 }) === 'adagio' && g({ cur: 4, nx: 1, sw: false }) === '', '沒有音樂');
     assert(g({ nx: 4, cur: 3, rIn: 5 }) === '' && g({ nx: 4, cur: 3, rIn: 0 }) === 'hold' && g({ nx: 4, cur: 3, rIn: 0, dead: 2 }) === 'dacapo' && g({ nx: 4, cur: 3, rIn: 0, dead: 1, regain: 0.3 }) === 'hold', '急板的時候'); assert(g({ nx: 4, cur: 0, rIn: 0, idle: 3 }) === 'hold' && g({ nx: 4, cur: 0, rIn: 0, idle: 3, calm: true }) === 'dacapo' && g({ nx: 4, cur: 0, rIn: 0, idle: 10 }) === 'dacapo' && g({ nx: 4, cur: 0, rIn: 0, mates: 0 }) === 'dacapo', '音樂停了');
     const w = Maestro.worthIt, c = { mates: 3, dead: 0, regain: 0, soon: false, window: 5 }; assert(!w(Object.assign({}, c, { dead: 1, regain: 0.3 })) && w(Object.assign({}, c, { dead: 2 })) && !w(Object.assign({}, c, { dead: 2, soon: true })) && w(Object.assign({}, c, { dead: 2, soon: true, window: 1 })) && w(Object.assign({}, c, { dead: 1, turn: true })) && w(Object.assign({}, c, { mates: 1, dead: 1 })));
   });  await test('真人選他時有建議：先登台 → 輪到哪一首 → 快碎了先下台', () => {
-    set(); room.debug(X, { cmd: 'tp', x: OX + 500, y: OY }); room.debug(Y, { cmd: 'tp', x: OX + 500, y: OY + 60 }); run(room, 20); const tip = () => A.snap.me.mp[7]; assert(tip() === Maestro.TIP.UP, '登台 ' + tip()); up(); run(room, 20); assert(tip() === Maestro.TIP.ADAGIO, '慢板 ' + tip()); mae(room, A, { nx: 5 }); run(room, 20); assert(tip() === Maestro.TIP.ARIA, '返始詠嘆調 ' + tip()); song(1); run(room, 15); assert(tip() === 0, '演奏中 ' + tip());
+    set(); room.debug(X, { cmd: 'tp', x: OX + 500, y: OY }); room.debug(Y, { cmd: 'tp', x: OX + 500, y: OY + 60 }); run(room, 20); const tip = () => A.snap.me.mp[6]; assert(tip() === Maestro.TIP.UP, '登台 ' + tip()); up(); run(room, 20); assert(tip() === Maestro.TIP.ADAGIO, '慢板 ' + tip()); mae(room, A, { nx: 5 }); B.hp = 300; run(room, 20); assert(tip() === Maestro.TIP.ARIA, '返始詠嘆調 ' + tip()); song(1); run(room, 15); assert(tip() === 0, '演奏中 ' + tip());
     mae(room, A, { hp: 50 }); room.debug(X, { cmd: 'tp', x: OX + 60, y: OY }); run(room, 20); assert(tip() === Maestro.TIP.DOWN, '下台 ' + tip());
   });
   group('電腦與夢魘');
@@ -260,11 +268,10 @@ const hurt = (room, v, a, n, o) => { const hp = v.hp; room.damage(v, a, n, Objec
     const r = mkRoom({ mode: 'clash' }), a = join(r, '指揮', 'conductor'); r.debug(a, { cmd: 'clash', bots: 0 }); const b = join(r, '皮', 'skinwalker'), c = join(r, '丙', 'vampire'); for (const [p, t] of [[a, 0], [b, 1], [c, 1]]) r.debug(p, { cmd: 'clash', team: t }); run(r, 2); place(r, a, OX, OY); place(r, b, OX + 60, OY); place(r, c, OX + 200, OY); r.debug(b, { cmd: 'skin', of: c.id, wear: 1, left: 20 }); run(r, 2); assert(b.wr, '沒穿上');
     for (const s of [1, 2, 3]) { mae(r, a, { up: 1, song: s }); b.hp = 20; a.evs.length = 0; let vi = null, lo = null; run(r, 75, () => { b.hp = 20; vi = a.snap.vi || vi; lo = a.snap.lo || lo; }); if (!b.wr) throw new Error('露餡了'); const list = (s === 1 ? vi : s === 3 ? lo : (ev(a, 'opg')[0] || [0, 0, []])[2]) || []; assert(list.length, '沒有情報 ' + s); assert(!list.some((q) => q[0] === b.id), '第 ' + s + ' 首洩漏了真的編號'); }
   });
-  await test('遇到歌利亞：慢板、急板之後的變慢拖不慢他（攻速照樣變慢）；大劍四刀拆台、推不動台子；台上的指揮不能被抓去擲；從頭再奏不會讓他的勇士提早結束', () => {
+  await test('遇到歌利亞：慢板拖不慢他；大劍四刀拆台、推不動台子；台上的指揮不能被抓去擲；從頭再奏不會讓他的勇士提早結束', () => {
     const r = mkRoom({ mode: 'clash' }), a = join(r, '指揮', 'conductor'); r.debug(a, { cmd: 'clash', bots: 0 }); const g = join(r, '歌', 'goliath'), h = join(r, '敵歌', 'goliath'), t = join(r, '敵', 't_tank45');
     for (const [p, k] of [[a, 0], [g, 0], [h, 1], [t, 1]]) r.debug(p, { cmd: 'clash', team: k }); run(r, 1); const back = () => { place(r, a, OX, OY, 0); place(r, g, OX - 30, OY, 0); place(r, h, OX + 40, OY, Math.PI); place(r, t, OX, OY + 220, 0); for (const p of [a, g, h, t]) mae(r, p, { clear: 1 }); r.debug(g, { cmd: 'goliath', clear: 1 }); r.debug(h, { cmd: 'goliath', clear: 1 }); mae(r, a, { up: 1 }); run(r, 1); };
-    back(); mae(r, a, { song: 1 }); run(r, 1); const sword = WEAPONS[WI.colossusblade]; near(r.slowOf(h), 1, 0.001, '慢板拖慢了歌利亞'); near(r.slowOf(t), 0.9, 0.001, '一般人'); near(r.attackCd(h, sword), sword.cooldown / 0.9, 0.01, '攻速');
-    back(); mae(r, a, { song: 3 }); run(r, 1); mae(r, a, { left: 0 }); run(r, 2); assert(!a.play && !g.wry, '急板之後歌利亞也變慢了');
+    back(); mae(r, a, { song: 1 }); run(r, 1); const sword = WEAPONS[WI.colossusblade]; near(r.slowOf(h), 1, 0.001, '慢板拖慢了歌利亞'); near(r.slowOf(t), 0.8, 0.001, '一般人'); near(r.attackCd(h, sword), sword.cooldown, 0.01, '攻速');
     back(); let n = 0; const seen = a.evs.length; h.in.aim = Math.PI; h.in.bits = IN.FIRE; run(r, sec(14), () => { a.hp = a.maxHp; h.hp = h.maxHp; if (a.pod) assert(a.x === OX && a.y === OY && !a.skid, '台子被推動了'); return !a.pod; }); h.in.bits = 0; n = a.evs.slice(seen).filter((e) => e[0] === 'hit' && e[2] === h.id && e[1] === a.id).length; assert(!a.pod && n === 4, '砍了 ' + n + ' 刀');
     back(); assert(!r.tossable(g, a, 60), '台上的人可以被抓'); tap(r, g, Q); run(r, 3); assert(!g.ask, '還是發出請求了'); mae(r, a, { clear: 1 }); run(r, 1); assert(r.tossable(g, a, 60), '下台之後可以');
     back(); run(r, sec(1)); r.debug(g, { cmd: 'goliath', champ: 6 }); run(r, 2); mae(r, a, { cast: 1 }); run(r, 2); assert(g.gol && g.gol.until > r.time + 4, '勇士提早結束了');
@@ -280,7 +287,7 @@ const hurt = (room, v, a, n, o) => { const hp = v.hp; room.damage(v, a, n, Objec
   });
   await test('返始詠嘆調、從頭再奏的資料：巨響之前的主題剛好 1.5 秒、蜂鳴器有上限；錄音檔、出處齊全', () => {
     const SC = require('../public/js/score.js'), root = path.join(__dirname, '..'), cr = fs.readFileSync(path.join(root, 'public/audio/CREDITS.txt'), 'utf8'), html = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8'), rd = fs.readFileSync(path.join(root, 'README.md'), 'utf8'); assert(Math.abs((SC.CAPO.length + 1) * SC.STEP8 - DC.cast) < 1e-9 && SC.CAPO.join() === 'C4,C4,E4,E4,G4,G4,E4' && SC.BUZZ <= 0.35, '從頭再奏');
-    let n = 0; for (const F of SC.FILES.slice(1)) { const p = path.join(root, 'public', F.src), has = fs.existsSync(p); assert(has === F.len > 0, F.src + ' 的長度沒有寫對'); if (!has) continue; n++; assert(cr.includes(path.basename(F.src)), 'CREDITS.txt 沒有 ' + F.src); assert(fs.statSync(p).size < 700 * 1024, '太大'); }
+    let n = 0; for (const F of SC.FILES.slice(1)) { const p = path.join(root, 'public', F.src), has = fs.existsSync(p); assert(has === F.len > 0, F.src + ' 的長度沒有寫對'); if (!has) continue; n++; assert(cr.includes(path.basename(F.src)), 'CREDITS.txt 沒有 ' + F.src); assert(fs.statSync(p).size < 800 * 1024, '太大'); }
     for (const q of [/Paul Pitman/, /Damrosch/, /Martin Grütter/, /Cantores Carmeli Linz/, /by-sa\/4\.0/, /by\/3\.0/]) assert(q.test(cr) && q.test(html) && q.test(rd), '出處不齊 ' + q); assert(n === 4, '只有 ' + n + ' 首'); return n + ' 首有錄音';
   });
   await test('樂譜：四首合成版都是整圈接得起來', () => {

@@ -170,7 +170,7 @@ function open(id, o) {
     if (msg.zw) look.wave = msg.zw;
     if (msg.bo) look.boss = msg.bo;
     if (msg.hs) look.score = msg.hs;
-    look.pods = msg.pd || NONE; look.vitals = msg.vi || null; look.lows = msg.lo || NONE; look.deaf = !!(msg.me.se && msg.me.se[0] === 2);      // V0.47（樂團指揮）：指揮台、慢板和急板的情報；敵方的中板 = 腳步聲的方向不準
+    look.pods = msg.pd || NONE; look.vitals = msg.vi || null; look.lows = msg.lo || NONE; look.deaf = !!(msg.me.se && msg.me.se[0] === 2 && CHARS.skillOfKind(CHARS.get('conductor'), 'moderato').jam);      // V0.47（樂團指揮）：指揮台、慢板和急板的情報；敵方的中板 jam = 腳步聲的方向不準
     if (msg.ro) setRoster(msg.ro);
     if (msg.e) for (const e of msg.e) if (e[0] === 'map') { look.map = MAPS.get(e[1]); look.round++; queue.length = 0; raw.it = []; for (const k in raw) raw[k] = []; for (const t of look.tracks.values()) { t.casts = {}; t.seen = false; t.at = -1e9; } resetMap(); }
     for (const r of msg.p) if (r[0] === id) {

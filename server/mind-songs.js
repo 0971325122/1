@@ -3,12 +3,13 @@
  * PIXEL ARENA V0.48 - 樂團指揮：什麼時候換下一首、什麼時候放從頭再奏（一般電腦、夢魘、給真人的建議共用）
  *
  * 順序是固定的（Q 慢板 → E 中板 → C 急板 → R 從頭再奏 → V 返始詠嘆調 → 回到 Q），所以不用選哪一首，只要決定：
- *   這一首要演完，還是提早換下一首（三首都完整演完，返始詠嘆調會強一半，所以沒有理由就不要提早）
+ *   這一首要演完，還是提早換下一首（從頭再奏的冷卻有 120 秒，早走到也放不出來，所以沒有理由就不要提早）
  *   從頭再奏現在就放，還是先留著（一次救回最多人；放完三首才會重新開放，所以也不能一直不放）
  * 只看傳進來的數字，不碰房間：一般電腦和建議的數字由 server/maestro.js 的 bandView 算，夢魘的由 server/mind-band.js 照自己看得到的算。
  */
 const PIECES = ['', 'adagio', 'moderato', 'presto', 'aria'];
 const HOLD = 9;                  // 三首都用完、沒有音樂了，從頭再奏最多再留幾秒
+const ARIA_HOLD = 5;             // 返始詠嘆調最多留幾秒
 
 /*
  * 下一步要按什麼：'adagio' / 'moderato' / 'presto' / 'aria' / 'dacapo'，'hold' = 從頭再奏好了但是先留著，'' = 繼續演奏
@@ -27,11 +28,12 @@ function decide(o) {
     return 'dacapo';
   }
   if (o.cur && !o.sw) return '';
-  if (!o.cur) return o.nx === 5 ? 'aria' : PIECES[o.nx];
+  if (o.cur === 4) return 'adagio';                                 // 返始詠嘆調的效果在開頭就給完了：可以換就接慢板
+  if (!o.cur) return o.nx !== 5 ? PIECES[o.nx] : o.hurt >= 0.2 || !o.mates || o.idle >= ARIA_HOLD ? 'aria' : '';      // 大家剛被拉回來、都很健康：等幾秒，有人受傷再重置
   const rush = o.adv <= 0.3 && !o.calm && o.rIn < 20;               // 快輸了：早一點走到從頭再奏
-  if (o.cur === 1) return rush || (o.adv >= 0.66 && !o.calm && o.hurt < 0.12) ? 'moderato' : '';      // 大家都很健康又正在打：回血用不到，換拍子的加成
-  if (o.cur === 2) return rush || (o.adv >= 0.68 && !o.calm) ? 'presto' : '';                         // 佔上風：用急板追
-  return '';                                                        // 急板、返始詠嘆調都演到完
+  if (o.cur === 1) return rush || (o.adv >= 0.66 && !o.calm && o.hurt < 0.12) ? 'moderato' : '';      // 大家都很健康又正在打：回血用不到，換中板
+  if (o.cur === 2) return rush || (o.adv >= 0.68 && !o.calm) ? 'presto' : '';                         // 佔上風：用急板壓上去
+  return '';                                                        // 急板演到完
 }
 /*
  * 從頭再奏值不值得：不為了救一個人用掉。

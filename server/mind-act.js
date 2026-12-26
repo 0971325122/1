@@ -386,7 +386,6 @@ P.doIntent = function (now) {
   const diff = Math.abs(adiff(this.want.a, this.aim));
   if (diff - 0.45 > (u.tol || 0.3)) return true;                        // 這一刻轉不過去，下一刻再說
   const b = k.ult ? IN.ULT : k.aux ? IN.CSKILL : k.covenant ? IN.ALT : (k.mount || k.guise) ? IN.SWAP : SLOT[k.slot];
-  if (!I.sent && about(k).dmg > 0 && !about(k).wind && this.offBeat((about(k).delay || 0) + (about(k).speed ? f.d / about(k).speed : 0), 0.7)) { I.until = Math.max(I.until, now + 0.25); return true; }      // V0.47：中板——等到拍子上再放
   if (!I.sent && this.press(b)) I.sent = now;
   return true;
 };

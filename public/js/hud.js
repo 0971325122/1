@@ -85,7 +85,7 @@
    * game.js 有放進 s 就用 s 的，沒有就直接讀 Net.me（兩邊是同一份伺服器資料）。
    * 對戰畫面只顯示被動 noble 的「狀態名」（noble.state），不顯示它的名稱（noble.name）——使用者指定的。
    */
-  var LURE_ROWS = ['cz', 'pn', 'tg', 'cl', 'eb', 'sd', 'ty', 'fl', 'ds', 'aj', 'bw', 'ed', 'hx', 'bd', 'hf', 'fc', 'fo', 'ft', 'fs', 'fp', 'vx', 'sg', 'se', 'wy', 'lg'], STAGE_NUM = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ'], stageUpTimer = null, lureSrcN = -1, lureSrcC = null;
+  var LURE_ROWS = ['cz', 'pn', 'tg', 'cl', 'eb', 'sd', 'ty', 'fl', 'ds', 'aj', 'bw', 'ed', 'hx', 'bd', 'hf', 'fc', 'fo', 'ft', 'fs', 'fp', 'vx', 'sg', 'se', 'lg'], STAGE_NUM = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ'], stageUpTimer = null, lureSrcN = -1, lureSrcC = null;
   function lureF(s, key) { if (s && s[key] !== undefined && s[key] !== null) return s[key]; var mm = PA.Net && PA.Net.me; return mm && mm[key] !== undefined ? mm[key] : null; }
   function secs(v) { return (Math.round(Math.max(0, v) * 10) / 10).toFixed(1) + ' 秒'; }
   function pctOf(v) { return Math.round(v * 100) + '%'; }
@@ -235,16 +235,16 @@
     if (last.maeOn !== on) { last.maeOn = on; cls(box, 'hidden', !on); if (on) box.title = s.char.aux ? s.char.aux.name + '：' + s.char.aux.desc : ''; }
     if (on) {
       k = m.play ? Q.songOf(m.play) : null;
-      sig = m.cast > 0 ? '從頭再奏' : k ? '♪ ' + k.en + (m.boost ? '（強化）' : '') : m.ph === 1 ? '指揮台　可以演奏' : m.ph === 0 ? '指揮台升起中' : '不在指揮台上'; if (last.maeN !== sig) { last.maeN = sig; el['hud-mae-name'].textContent = sig; }
+      sig = m.cast > 0 ? '從頭再奏' : k ? '♪ ' + k.en : m.ph === 1 ? '指揮台　可以演奏' : m.ph === 0 ? '指揮台升起中' : '不在指揮台上'; if (last.maeN !== sig) { last.maeN = sig; el['hud-mae-name'].textContent = sig; }
       sig = m.cast > 0 ? secs(m.cast) : k ? secs(m.playLeft) : m.ph === 0 ? secs(m.left) : ''; if (last.maeT !== sig) { last.maeT = sig; el['hud-mae-time'].textContent = sig; }
       width('hud-mae-bar', m.ph >= 0 ? m.hp / Math.max(1, m.max) : 0); cls(box, 'weak', m.ph === 1 && m.hp < m.max * 0.3); cls(box, 'off', m.ph < 0);
-      // 一排樂譜：用過的打勾（完整演完的是實心音符）、正在演奏的亮著寫剩幾秒、下一首有框、還鎖著的是暗的
-      sig = m.nx + '|' + m.done + '|' + (m.play || 0) + '|' + Math.ceil(m.playLeft || 0) + '|' + (m.cast > 0 ? 1 : 0); if (last.maeS !== sig) {
+      // 一排樂譜：用過的劃掉、正在演奏的亮著寫剩幾秒、下一首有框、還鎖著的是暗的
+      sig = m.nx + '|' + (m.play || 0) + '|' + Math.ceil(m.playLeft || 0) + '|' + (m.cast > 0 ? 1 : 0); if (last.maeS !== sig) {
         last.maeS = sig; p = el['hud-mae-score'].children;
         for (i = 0; i < 5; i++) {
           var n5 = i + 1, now5 = i < 3 ? m.play === n5 : i === 3 ? m.cast > 0 : m.play === 4, used = !now5 && (m.nx === 5 ? false : m.play === 4 || i === 4 ? false : i < 3 ? n5 < m.nx : false), next = !now5 && (m.nx === 5 ? i === 4 || i === 0 : i < 4 && n5 === m.nx);
-          p[i].className = (now5 ? 'now' : used ? 'used' : next ? 'next' : 'lock') + (used && (m.done >> i) & 1 ? ' full' : '');
-          p[i].textContent = 'QECRV'.charAt(i) + (now5 && i !== 3 ? ' ' + Math.ceil(m.playLeft) : used ? ((m.done >> i) & 1 ? ' ♪' : ' –') : '');
+          p[i].className = (now5 ? 'now' : used ? 'used' : next ? 'next' : 'lock');
+          p[i].textContent = 'QECRV'.charAt(i) + (now5 && i !== 3 ? ' ' + Math.ceil(m.playLeft) : '');
         }
       }
       sig = m.ph !== 1 || m.cast > 0 ? '' : m.nx === 5 ? '短按 V 返始詠嘆調　長按 V 下台' : m.wait > 0.05 ? (m.nx === 4 ? 'R 還要 ' : 'QEC'.charAt(m.nx - 1) + ' 還要 ') + secs(m.wait) : m.nx === 4 ? ((s.uc || 0) > 0.05 ? 'R 冷卻中 ' + secs(s.uc) : '可以從頭再奏') : m.play ? '可以換下一首' : ''; if (last.maeW !== sig) { last.maeW = sig; el['hud-mae-wait'].textContent = sig; }
@@ -726,7 +726,7 @@
       var czv = s.alive ? lureF(s, 'cz') : null, charmed = !!(czv && czv[0] > 0);
       if (el['hud-lure']) {
         var ajv = s.alive ? (lureF(s, 'aj') || 0) : 0, bwv = s.alive ? (lureF(s, 'bw') || 0) : 0, edv = s.alive ? (lureF(s, 'ed') || 0) : 0, dsv = s.alive ? (lureF(s, 'ds') || 0) : 0;
-        var hxv = s.alive ? s.hf || 0 : 0, flv = s.alive ? s.fl || 0 : 0, anyL = charmed || flv > 0 || ajv > 0 || bwv > 0 || edv > 0 || dsv > 0 || hxv > 0 || !!(s.alive && s.yl) || !!(s.alive && s.mm && (s.mm[2] > 0 || s.mm[3] > 0)) || !!(s.alive && s.masq && s.masq.vx) || !!(s.alive && s.mae && ((s.mae.song && !(s.mae.on && s.mae.play)) || s.mae.foe || s.mae.weary || s.mae.lag > 0)), fat = s.alive && s.fate ? s.fate : null, fatOn = !!fat && !!(fat.cov || fat.tied || fat.mark || fat.fv); anyL = anyL || fatOn;
+        var hxv = s.alive ? s.hf || 0 : 0, flv = s.alive ? s.fl || 0 : 0, anyL = charmed || flv > 0 || ajv > 0 || bwv > 0 || edv > 0 || dsv > 0 || hxv > 0 || !!(s.alive && s.yl) || !!(s.alive && s.mm && (s.mm[2] > 0 || s.mm[3] > 0)) || !!(s.alive && s.masq && s.masq.vx) || !!(s.alive && s.mae && ((s.mae.song && !(s.mae.on && s.mae.play)) || s.mae.foe || s.mae.lag > 0)), fat = s.alive && s.fate ? s.fate : null, fatOn = !!fat && !!(fat.cov || fat.tied || fat.mark || fat.fv); anyL = anyL || fatOn;
         if (last.lureOn !== anyL) { last.lureOn = anyL; cls(el['hud-lure'], 'hidden', !anyL); }
         if (anyL || last.lureWas) {
           last.lureWas = anyL;
@@ -756,9 +756,8 @@
           var vxv = s.alive && s.masq ? s.masq.vx : null;
           lureRow('vx', !!vxv, '緩速', vxv ? '移速 −' + vxv[1] + '%' : '', vxv ? secs(vxv[0]) : '', '被鞭子抽中，或跨過地上凝固的血');      // V0.43
           var mae = s.alive ? s.mae : null, msg = mae && mae.song, mfo = mae && mae.foe, EQ = PA.Ensemble;      // V0.47（樂團指揮）
-          lureRow('sg', !!msg && !(mae.on && mae.play), msg ? '♪ ' + EQ.songOf(msg[0]).en : '', msg ? EQ.say[msg[0]][0] + (msg[4] ? '（強化）' : '') + (msg[2] < 100 ? '（減半）' : '') + (mae.mate && mae.mate[1] >= 0 && mae.mate[1] <= 15 ? '　快從頭再奏了' : '') : '', msg ? secs(msg[1]) : '', msg ? EQ.songOf(msg[0]).desc : '');
+          lureRow('sg', !!msg && !(mae.on && mae.play), msg ? '♪ ' + EQ.songOf(msg[0]).en : '', msg ? EQ.say[msg[0]][0] + (msg[2] < 100 ? '（減半）' : '') + (mae.mate && mae.mate[1] >= 0 && mae.mate[1] <= 15 ? '　快從頭再奏了' : '') : '', msg ? secs(msg[1]) : '', msg ? EQ.songOf(msg[0]).desc : '');
           lureRow('se', !!mfo, mfo ? '敵方　' + EQ.songOf(mfo[0]).en : '', mfo ? EQ.say[mfo[0]][1] : '', mfo ? secs(mfo[1]) : '', mfo ? EQ.songOf(mfo[0]).desc : '');
-          lureRow('wy', !!(mae && mae.weary), '曲終的疲倦', mae && mae.weary ? '移速 −' + mae.weary[1] + '%' : '', mae && mae.weary ? secs(mae.weary[0]) : '', '急板結束之後的幾秒');
           lureRow('lg', !!(mae && mae.lag > 0), '音波', '攻速 −10%', mae && mae.lag > 0 ? secs(mae.lag) : '', '被指揮棒的音波打中');
           lureRow('fl', flv > 0, '恐懼', '不能操作，往反方向逃', flv > 0 ? secs(flv) : '', '恐懼：不能操作，不由自主往反方向逃');      // V0.17
           lureRow('ds', dsv > 0, '慾望', '滿了會被' + (lcm ? lcm.name : '魅惑'), dsv + '／' + (lhz ? lhz.stacks : 3), lhz ? lhz.name + '：' + lhz.desc : '慾望');

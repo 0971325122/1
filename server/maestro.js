@@ -7,42 +7,46 @@
  *
  * ── 玩家身上 ─────────────────────────────────────────────────
  *   p.pod   指揮台（aux 'podium'）{ ph 0 升起中 1 升好了, t0, x, y, hp, max, k }：替他承受所有傷害；台子在的時候 steadfast()，每一刻把 shared/status.js 的 BAD 全部清掉
- *   p.play  正在演奏 { kind, k, slot, t0, until, ping 下一次報位置的時間, clean 下一次清除負面狀態的時間（返始詠嘆調）, b 幾倍（完整演完的返始詠嘆調 1.5）, id }
- *   p.opus  演奏到哪裡（V0.48；指揮台被打碎、下台、死亡都留著，換場、換角色才重來）{ nx 輪到第幾首：1 ~ 3 = Q、E、C，4 = 從頭再奏，5 = 返始詠嘆調開放中；full 完整演完的有哪幾首（位元 0 ~ 2）；c0 急板什麼時候開始的 }
+ *   p.play  正在演奏 { kind, k, slot, t0, until, ping 下一次報位置的時間, id }
+ *   p.opus  演奏到哪裡（V0.48；指揮台被打碎、下台、死亡都留著，換場、換角色才重來）{ nx 輪到第幾首：1 ~ 3 = Q、E、C，4 = 從頭再奏，5 = 返始詠嘆調開放中；c0 急板什麼時候開始的 }
  *   p.vh    返始詠嘆調開放時按著 V：從什麼時候開始按的（放開 = 演奏，按滿 aux.hold 秒 = 下台）
  *   p.quiet 什麼時候開始沒有音樂
  *   p.dc    從頭再奏，舉棒中 { t0, until, k }
  *   p.past  最近幾秒的位置和生命 [{ t, x, y, hp }]（房間裡有指揮的時候才記；重生從頭記）、p.fellAt 什麼時候倒下、p.erased 被永久刪除
  *   p.sgF / p.sgE   這一刻罩在自己身上的我方、敵方樂章 { k, play, h 我方效果打幾折 }（每一刻 songTick 重算，沒有就是 null）
- *   p.lag   被音波打到，攻擊變慢 { until, by }（任何角色）      p.wry  急板結束後變慢 { until, by }
- *   p.hes   急板的前搖：按了技能，還沒放出去 { i 0 ~ 2 = Q/E/C、3 = V、4 = R, at }
+ *   p.lag   被音波打到，攻擊變慢 { until, by }（任何角色）
+ *   p.hes   樂章的前搖（急板的 delay，V0.48.2 起是 0 = 沒有）：按了技能，還沒放出去 { i 0 ~ 2 = Q/E/C、3 = V、4 = R, at }
  * ── 規則 ────────────────────────────────────────────────────
  *   順序（V0.48）：Q → E → C → R → V → 回到 Q，用過就鎖住，從頭再奏之後才全部重新開放。每首至少演奏 aux.minPlay 秒才能提早換下一首；從頭再奏要等急板開始 minPlay 秒之後。
- *           開始演奏的那一刻就算用掉，所以台子碎了、倒下、被隊友的樂章取代，之後都是接著下一首。演到最後（不是換下一首、不是中斷）才算「完整演完」。
+ *           開始演奏的那一刻就算用掉，所以台子碎了、倒下、被隊友的樂章取代，之後都是接著下一首。
+ *   效果（V0.48.2）：每一首的數字都在角色資料裡，這裡照欄位做——
+ *     refund 受到的傷害幾成轉成治療（扣掉的生命；站在台上的人算在台子上）、slow / lag 敵方的移速 / 攻速、crit 拍子上的暴擊率、move / haste 我方的移速 / 攻速、
+ *     leech 造成的傷害幾成回到自己身上、steady 不受緩速、frenzy「狂亂」= 和站在指揮台上一樣不中任何負面狀態、jam 敵方的小地圖和腳步聲、delay / drag 敵方的技能前搖 / 冷卻恢復。
+ *     返始詠嘆調沒有持續的效果：開始的那一刻 renew()。
  *   一隊只有一首：同隊的另一位指揮開始演奏，原本那一首就結束。敵我各一首可以同時。自由混戰有好幾個敵方指揮的時候，只算最新開始的那一首。
  *   敵方的樂章對「不受動搖」「站在指揮台上」「不會被控制的那幾秒」（steadfast）的人沒有作用。
  *   拍子：第幾秒是重拍寫在 shared/beats.js（從錄音量出來的，間隔不固定）。命中的時間以伺服器結算為準；畫面、音樂都照快照的時間走，所以玩家看到、聽到的拍子和看到的命中是同一個時間軸。
- *   持續傷害（流血、燃燒）、爆炸不算「在拍子上命中」。同一拍冷卻只減一次。
+ *   持續傷害（流血、燃燒）、爆炸、本來就不會暴擊的攻擊（技能、抓取）不算「在拍子上命中」。
  *   從頭再奏：位置、生命照 back 秒前的紀錄；這段時間裡重生過的人回到重生的那一刻；擊殺、比分不退。站在自己指揮台上的隊友不受影響。
  *
  * ── 事件（都只給畫面用）──────────────────────────────────────
  *   ['opd', 指揮, 階段, x, y]     1 開始升起、2 升好了、3 自己下台、4 被打碎、5 升到一半取消、6 從頭再奏之後降下
- *   ['oms', 指揮, 第幾首, 幾秒, 1 = 強化的返始詠嘆調]     開始演奏（全場）。4 = 返始詠嘆調
+ *   ['oms', 指揮, 第幾首, 幾秒]     開始演奏（全場）。4 = 返始詠嘆調
  *   ['ome', 指揮, 第幾個樂章, 原因]                演奏結束（全場）：0 演完、1 換下一首、2 中斷、3 被隊友的樂章取代
  *   ['opg', 指揮, [[誰, x, y, 大招好了沒], …]]      中板的情報：全部敵人現在的位置（只送給我方）
  *   ['obt', 攻擊者, 受害者, x, y]                 在拍子上命中
- *   ['ohs', 誰, 幾秒]                           急板的前搖（那個人正要放技能）
+ *   ['ohs', 誰, 幾秒]                           樂章的前搖（那個人正要放技能）
  *   ['odc', 指揮, 1 舉棒 / 2 完成 / 3 中斷, x, y, [[誰, 從 x, y, 到 x, y, 1 = 復活], …]]
- *   ['ocl', 誰, x, y]                           返始詠嘆調清掉了他身上的負面狀態
+ *   ['ocl', 誰, x, y]                           返始詠嘆調重置了他的冷卻和生命
  *   ['cs', 指揮, 0, 為什麼, 格, uid]              不能演奏（只送給本人）：0 還沒登台、1 還沒輪到這一首（或已經用過）、2 上一首還沒演滿 minPlay 秒、3 急板還沒用過、4 急板開始還不到 minPlay 秒
  * 快照：
- *   msg.pd  [[指揮, x, y, 0 升起中 / 1 升好了, 生命, 上限, 升起還剩幾秒, 第幾首（0 沒有）, 還剩幾秒, 演奏了幾秒, 1 = 強化的返始詠嘆調, 舉棒還剩幾秒, 輪到第幾首, 從頭再奏還要幾秒才能放], …]（最後兩個只有自己人收得到，敵人是 0、-1）
+ *   msg.pd  [[指揮, x, y, 0 升起中 / 1 升好了, 生命, 上限, 升起還剩幾秒, 第幾首（0 沒有）, 還剩幾秒, 演奏了幾秒, 舉棒還剩幾秒, 輪到第幾首, 從頭再奏還要幾秒才能放], …]（最後兩個只有自己人收得到，敵人是 0、-1）
  *           升好的全場都收得到（小地圖、音樂）；升起中的只送給自己人和附近的人
  *   msg.vi  [[誰, 生命, 上限, 1 = 敵人], …]  慢板的情報      msg.lo  [[誰, x, y, 剩幾 %], …]  急板的情報
- *   me.sog   [我方第幾首, 還剩幾秒, 幾折（%）, 演奏了幾秒, 1 = 強化]    me.se  [敵方第幾個樂章, 還剩幾秒]    me.wy  [變慢還剩幾秒, %]    me.lg  攻速變慢還剩幾秒
- *   me.mp   [台子 -1 沒有 0 升起中 1 升好了, 生命, 上限, 輪到第幾首, 完整演完的位元, 還要幾秒才能換下一首（nx 是 4 的時候 = 從頭再奏還要等幾秒，不含冷卻）, 舉棒還剩幾秒, 建議（TIP）]     只有指揮自己
+ *   me.sog   [我方第幾首, 還剩幾秒, 幾折（%）, 演奏了幾秒]    me.se  [敵方第幾個樂章, 還剩幾秒]    me.lg  攻速變慢還剩幾秒
+ *   me.mp   [台子 -1 沒有 0 升起中 1 升好了, 生命, 上限, 輪到第幾首, 還要幾秒才能換下一首（nx 是 4 的時候 = 從頭再奏還要等幾秒，不含冷卻）, 舉棒還剩幾秒, 建議（TIP）]     只有指揮自己
  *
- * 測試指令（PA_TEST_HOOKS）：maestro { up: 1 直接升好, hp: 台子的生命, song: 1 ~ 4 馬上演奏, left: 這一首還剩幾秒, el: 這一首演奏了幾秒, nx, full, cast: 1 從頭再奏馬上完成, lag: 幾秒, clear: 1 }
+ * 測試指令（PA_TEST_HOOKS）：maestro { up: 1 直接升好, hp: 台子的生命, song: 1 ~ 4 馬上演奏, left: 這一首還剩幾秒, el: 這一首演奏了幾秒, nx, cast: 1 從頭再奏馬上完成, lag: 幾秒, clear: 1 }
  */
 const CFG = require('../shared/config.js');
 const { WEAPONS, ACT } = require('../shared/weapons.js');
@@ -61,18 +65,19 @@ function install(Room, T) {
   const P = Room.prototype;
   const { EPS, r1, r2, uidOf, cdKey } = T;
   const isLead = (p) => !!p.chr.aux && p.chr.aux.kind === 'podium';
-  const free = (p) => !!p.chr.resist && !!p.chr.resist.noSlow;      // 不會被緩速的人（歌利亞）：慢板、急板之後的變慢都沒有作用；攻速照樣變慢
+  const free = (p) => !!p.chr.resist && !!p.chr.resist.noSlow;      // 不會被緩速的人（歌利亞）：慢板沒有作用
+  const steady = (p) => !!p.sgF && !!p.sgF.k.steady, frenzied = (p) => !!p.sgF && !!p.sgF.k.frenzy;
   // 有隊友的模式（喪屍、Boss、兩隊對抗）；其他模式我方效果只給自己、數值打折
   P.hasTeams = function () { return !!this.coop || !!this.sides; };
 
   // ------------------------------------------------------------------ 身上的狀態
-  P.maeInit = function (p) { Object.assign(p, { pod: null, play: null, opus: null, vh: null, quiet: -99, dc: null, past: null, fellAt: -99, erased: false, sgF: null, sgE: null, sgH: 0, lag: null, wry: null, hes: null, hesT: -1, btN: '', tip: 0, tipAt: 0 }); };
+  P.maeInit = function (p) { Object.assign(p, { pod: null, play: null, opus: null, vh: null, quiet: -99, dc: null, past: null, fellAt: -99, erased: false, sgF: null, sgE: null, sgH: 0, lag: null, hes: null, hesT: -1, tip: 0, tipAt: 0 }); };
   P.maeSetup = function (p) { if (isLead(p)) this.anyMae = true; else { if (p.pod) this.endPod(p, this.time, 0); p.opus = null; } };
-  const opusOf = (p) => p.opus || (p.opus = { nx: 1, full: 0, c0: -99 });
-  P.maeClear = function (p) { if (p.pod) this.endPod(p, this.time, 0); p.play = null; p.vh = null; p.dc = null; p.lag = null; p.wry = null; p.hes = null; p.sgF = null; p.sgE = null; p.sgH = 0; };
+  const opusOf = (p) => p.opus || (p.opus = { nx: 1, c0: -99 });
+  P.maeClear = function (p) { if (p.pod) this.endPod(p, this.time, 0); p.play = null; p.vh = null; p.dc = null; p.lag = null; p.hes = null; p.sgF = null; p.sgE = null; p.sgH = 0; };
   P.maeSpawn = function (p) { this.maeClear(p); p.past = null; p.erased = false; };
   P.maeDeath = function (v, o) { this.maeClear(v); v.fellAt = this.time; v.erased = !!(o && o.erase); };
-  P.maeSweep = function () { for (const p of this.players.values()) { p.pod = null; p.play = null; p.opus = null; p.vh = null; p.quiet = -99; p.dc = null; p.hes = null; p.sgF = null; p.sgE = null; p.past = null; p.lag = null; p.wry = null; } this.songOn = false; };
+  P.maeSweep = function () { for (const p of this.players.values()) { p.pod = null; p.play = null; p.opus = null; p.vh = null; p.quiet = -99; p.dc = null; p.hes = null; p.sgF = null; p.sgE = null; p.past = null; p.lag = null; } this.songOn = false; };
 
   // ------------------------------------------------------------------ 指揮台
   // V：升起／下台（room.js 的 tryAux）。返始詠嘆調開放時：短按演奏、按住下台（tickHold）。回傳 true = 這一下處理掉了
@@ -134,24 +139,30 @@ function install(Room, T) {
   P.beginPlay = function (p, k, slot, now) {
     const n = k.piece, o = opusOf(p);
     for (const q of this.players.values()) if (q.play) { if (q === p) this.endPlay(q, now, 1); else if (this.ally(p, q)) { this.endPlay(q, now, 3); } }
-    if (n === 1) o.full = 0;                             // 新的一輪
-    const b = n === 4 && o.full === 7 ? k.boost : 1;     // 前三首都完整演完：返始詠嘆調強一半
     o.nx = n === 4 ? 1 : n + 1; if (n === 3) o.c0 = now;
     this.playN = (this.playN || 0) % 60000 + 1;
-    p.play = { id: this.playN, kind: k.kind, k, slot, t0: now, until: now + k.duration, b, ping: now, clean: now };
+    p.play = { id: this.playN, kind: k.kind, k, slot, t0: now, until: now + k.duration, ping: now };
     this.songOn = true;
-    this.events.push(['oms', p.id, n, r2(k.duration), b > 1 ? 1 : 0]);
+    this.events.push(['oms', p.id, n, r2(k.duration)]);
+    if (n === 4) this.renew(p, now);
   };
   // why：0 演完、1 換下一首、2 中斷、3 被隊友的樂章取代
   P.endPlay = function (p, now, why) {
     const s = p.play; if (!s) return;
     p.play = null; p.quiet = now;
-    if (why === 0 && s.k.piece < 4) opusOf(p).full |= 1 << (s.k.piece - 1);
-    if (s.kind === 'presto' && s.k.weary > 0) {
-      const h = this.hasTeams() ? 1 : p.chr.aux ? p.chr.aux.solo : 1;
-      for (const q of this.players.values()) if (q.alive && !q.gone && !free(q) && (q === p || this.ally(p, q))) q.wry = { until: now + s.k.wearyTime, by: s.k.weary * h };
-    }
     this.events.push(['ome', p.id, s.k.piece, why]);
+  };
+  // 返始詠嘆調：全隊的技能冷卻歸零、生命全滿（指揮台也是他的生命）。從頭再奏自己的冷卻留著——不然每一輪都能再放一次；福爾圖娜的「修正」照她自己的規則也不重置。
+  // 沒有隊友的模式只給自己、減半：冷卻剩下的砍一半，生命和台子各補回失去的一半
+  P.renew = function (p, now) {
+    const teams = this.hasTeams(), h = teams ? 1 : p.chr.aux.solo, cut = (t) => (t > now ? now + (t - now) * (1 - h) : t);
+    for (const q of this.players.values()) {
+      if (!q.alive || q.gone || !(q === p || this.ally(p, q))) continue;
+      q.chr.allSkills.forEach((k, i) => { if (k && k.kind !== 'dacapo' && k.kind !== 'amend') q.ccd[i] = cut(q.ccd[i] || 0); });
+      for (const id in q.cd) q.cd[id] = cut(q.cd[id]);
+      q.hp = Math.round(q.hp + (q.maxHp - q.hp) * h); if (q.pod) q.pod.hp += (q.pod.max - q.pod.hp) * h;
+      this.events.push(['ocl', q.id, Math.round(q.x), Math.round(q.y)]);
+    }
   };
   // 大招好了沒：有終結技的看終結技，其他的看 C 那一格；兩個都沒有的，看冷卻 40 秒以上的那一招（歌利亞的勇士）
   P.bigReady = function (q, now) {
@@ -169,7 +180,6 @@ function install(Room, T) {
     const plays = [];
     for (const p of this.players.values()) {
       if (p.lag && now >= p.lag.until - EPS) p.lag = null;
-      if (p.wry && now >= p.wry.until - EPS) p.wry = null;
       if (p.pod) this.tickPod(p, now);
       if (p.vh !== null) this.tickHold(p, now);
       if (p.play) { if (now >= p.play.until - EPS) this.endPlay(p, now, 0); else plays.push(p); }
@@ -185,17 +195,10 @@ function install(Room, T) {
       for (const c of plays) {
         if (q === c || this.ally(q, c)) { if (!f || c.play.t0 > f.play.t0) f = c; } else if (!e || c.play.t0 > e.play.t0) e = c;
       }
-      if (f) q.sgF = { k: f.play.k, play: f.play, h: (teams ? 1 : f.chr.aux.solo) * f.play.b };
+      if (f) q.sgF = { k: f.play.k, play: f.play, h: teams ? 1 : f.chr.aux.solo };
       if (e && !this.steadfast(q)) q.sgE = { k: e.play.k, play: e.play, h: 1 };
-      if (q.sgF && q.sgF.k.heal > 0) {
-        q.sgH += q.sgF.k.heal * q.sgF.h * DT;
-        if (q.sgH >= 1 - EPS) { q.sgH -= 1; if (this.canHeal(q)) this.heal(q, 1); }
-      }
-      if (q.sgE && q.sgE.k.kind === 'presto') this.hurry(q, -q.sgE.k.drag * DT, now);      // 冷卻恢復變慢
-    }
-    for (const c of plays) if (c.play.kind === 'aria' && now >= c.play.clean - EPS) {      // 返始詠嘆調：清除全隊的負面狀態
-      c.play.clean += c.play.k.every;
-      for (const q of this.players.values()) if (q.alive && !q.gone && (q === c || this.ally(c, q)) && this.cleanse(q, now) > 0) this.events.push(['ocl', q.id, Math.round(q.x), Math.round(q.y)]);
+      if (frenzied(q)) this.calmBad(q, now);
+      if (q.sgE && q.sgE.k.drag > 0) this.hurry(q, -q.sgE.k.drag * DT, now);      // 冷卻恢復變慢
     }
     for (const c of plays) if (c.play.kind === 'moderato' && now >= c.play.ping - EPS) { c.play.ping += c.play.k.ping; this.report(c, now); }
   };
@@ -204,21 +207,22 @@ function install(Room, T) {
     for (const q of this.players.values()) if (q !== c && q.alive && !q.gone && q.zb !== 2 && !this.ally(c, q)) l.push([shown(this, c, q), Math.round(q.x), Math.round(q.y), !q.wr && (!q.zb || q.bo) && this.bigReady(q, now) ? 1 : 0]);
     this.events.push(['opg', c.id, l]);
   };
+  P.calmBad = function (p, now) { for (const s of STATUS.BAD) this.wipeBad(p, s, now); };
   P.tickPod = function (p, now) {
     const d = p.pod, k = d.k;
-    for (const s of STATUS.BAD) this.wipeBad(p, s, now);
+    this.calmBad(p, now);
     if (!d.ph) {
       d.hp = Math.min(d.max, d.hp + (k.hp - k.baseHp) / k.rise * DT);
       if (now >= d.t0 + k.rise - EPS) { d.ph = 1; p.quiet = now; this.events.push(['opd', p.id, 2, r1(d.x), r1(d.y)]); }
     }
     if (p.dc && now >= p.dc.until - EPS) this.finishDacapo(p, now);
   };
-  // 所有位移都算完之後：站在台上的人不會被移走，這一刻新中的負面狀態清掉
+  // 所有位移都算完之後：站在台上的人不會被移走；台上的人、狂亂中的人，這一刻新中的負面狀態清掉
   P.maeAfter = function (now) {
     if (!this.anyMae) return;
-    for (const p of this.players.values()) if (p.pod && p.alive) {
+    for (const p of this.players.values()) if (!p.pod && p.alive && frenzied(p)) this.calmBad(p, now); else if (p.pod && p.alive) {
       p.x = p.pod.x; p.y = p.pod.y; p.kvx = 0; p.kvy = 0; p.moving = false; p.sprinting = false;
-      for (const s of STATUS.BAD) this.wipeBad(p, s, now);
+      this.calmBad(p, now);
     }
   };
 
@@ -226,28 +230,27 @@ function install(Room, T) {
   P.songHaste = function (p) {
     let m = 1; const f = p.sgF, e = p.sgE;
     if (f && f.k.haste) m *= 1 + f.k.haste * f.h;
-    if (e && e.k.kind === 'adagio') m *= 1 - e.k.lag;
+    if (e && e.k.lag) m *= 1 - e.k.lag;
     if (p.lag && this.time < p.lag.until) m *= 1 - p.lag.by;
     return m;
   };
-  P.songMove = function (p) { const f = p.sgF; return (f && f.k.move ? 1 + f.k.move * f.h : 1) * (p.wry && this.time < p.wry.until ? 1 - p.wry.by : 1); };
-  P.songSlow = function (p) { const e = p.sgE; return e && e.k.kind === 'adagio' && !free(p) ? 1 - e.k.slow : 1; };
-  P.songTaken = function (v) { const f = v.sgF; return f && f.k.taken ? 1 - f.k.taken * f.h : 1; };
-  P.songDealt = function (a) { const f = a.sgF; return f && f.k.dealt ? 1 + f.k.dealt * f.h : 1; };
+  P.songMove = function (p) { const f = p.sgF; return f && f.k.move ? 1 + f.k.move * f.h : 1; };
+  P.songSlow = function (p) { const e = p.sgE; return e && e.k.slow && !free(p) ? 1 - e.k.slow : 1; };
+  // 慢板：剛剛受到 n 點傷害（扣掉的生命；站在台上的人是台子掉的），還給他一部分。零頭留著湊下一點。打死的那一下不會還
+  P.songRefund = function (v, n) {
+    if (!(n > 0)) return; v.sgH += n * v.sgF.k.refund * v.sgF.h; const h = Math.floor(v.sgH + EPS); if (h < 1) return; v.sgH -= h;
+    if (v.pod) v.pod.hp = Math.min(v.pod.max, v.pod.hp + h); else if (this.canHeal(v)) this.heal(v, h);
+  };
   // 這一刻離拍子近不近：回傳第幾拍，-1 = 不在拍子上
   P.beatAt = function (a, now, o) {
-    const f = a.sgF; if (!f || f.k.kind !== 'moderato' || (o && (o.nocombo || o.pure || o.kind === 'explosion'))) return -1;
+    const f = a.sgF; if (!f || !(f.k.crit > 0) || (o && (o.nocrit || o.nocombo || o.pure || o.kind === 'explosion'))) return -1;
     const t = now - f.play.t0; return Math.abs(BEATS.off(t)) <= f.k.window + EPS ? BEATS.nearest(t) : -1;
-  };
-  P.beatHit = function (a, v, n, now) {                  // 真的打到了：這一拍的冷卻縮短（一拍一次）
-    const f = a.sgF, key = f.play.id + ':' + n; this.events.push(['obt', a.id, v.id, Math.round(v.x), Math.round(v.y)]);
-    if (a.btN === key) return; a.btN = key; this.hurry(a, f.k.cut * f.h, now);
   };
   // 音波打到人（room.js 的 updateBullets → damage 之後）
   P.waveHit = function (v, w, now) { if (!v.alive || v.vow || this.steadfast(v)) return; v.lag = { until: now + w.wave.time, by: w.wave.lag }; };
 
   /*
-   * 敵方的急板：按下 Q / E / C / V / R 之後，過 delay 秒才真的按下去（updateSkills 的最前面叫它）。只管「剛按下、而且現在放得出來」的那一下。
+   * 敵方樂章的 delay：按下 Q / E / C / V / R 之後，過 delay 秒才真的按下去（updateSkills 的最前面叫它）。只管「剛按下、而且現在放得出來」的那一下。
    */
   P.hesitate = function (p, now) {
     const h = p.hes;
@@ -255,7 +258,7 @@ function install(Room, T) {
       p.hes = null; p.hesT = now;
       if (h.i < 3) p.kPressT[h.i] = now; else if (h.i === 3) p.vPressT = now; else p.rPressT = now;
     }
-    const e = p.sgE; if (!e || e.k.kind !== 'presto' || !(e.k.delay > 0)) return;
+    const e = p.sgE; if (!e || !(e.k.delay > 0)) return;
     const fresh = (t) => t >= 0 && t !== p.hesT, cs = this.cOf(p), ks = this.kOf(p), put = (i) => { if (!p.hes) { p.hes = { i, at: now + e.k.delay }; this.events.push(['ohs', p.id, r2(e.k.delay)]); } };
     for (let i = 0; i < 3; i++) if (fresh(p.kPressT[i])) {
       const ok = ks[i] ? now >= p.cd[ks[i]] : !!cs[i] && now >= p.ccd[cdKey(cs[i], i)]; if (!ok) continue;
@@ -357,21 +360,20 @@ function install(Room, T) {
     if (this.anyMae) for (const c of this.players.values()) {
       const d = c.pod; if (!d || c.gone || !c.alive) continue;
       if (!d.ph && c !== p && !this.ally(c, p) && !this.near(p, d.x, d.y, CFG.EVENT_RANGE)) continue;
-      const s = c.play; (l || (l = [])).push([c.id, r1(d.x), r1(d.y), d.ph, Math.max(1, Math.round(d.hp)), d.max, d.ph ? 0 : r2(Math.max(0, d.t0 + d.k.rise - now)), s ? s.k.piece : 0, s ? r2(Math.max(0, s.until - now)) : 0, s ? r2(now - s.t0) : 0, s && s.b > 1 ? 1 : 0, c.dc ? r2(Math.max(0, c.dc.until - now)) : 0].concat(c === p || this.ally(c, p) ? [opusOf(c).nx, r2(this.capoIn(c, now))] : [0, -1]));
+      const s = c.play; (l || (l = [])).push([c.id, r1(d.x), r1(d.y), d.ph, Math.max(1, Math.round(d.hp)), d.max, d.ph ? 0 : r2(Math.max(0, d.t0 + d.k.rise - now)), s ? s.k.piece : 0, s ? r2(Math.max(0, s.until - now)) : 0, s ? r2(now - s.t0) : 0, c.dc ? r2(Math.max(0, c.dc.until - now)) : 0].concat(c === p || this.ally(c, p) ? [opusOf(c).nx, r2(this.capoIn(c, now))] : [0, -1]));
     }
     if (l) msg.pd = l;
     const f = p.sgF, e = p.sgE;
     if (f && now < f.play.until) {
-      me.sog = [f.k.piece, r2(f.play.until - now), Math.round(f.h / f.play.b * 100), r2(now - f.play.t0), f.play.b > 1 ? 1 : 0];
+      me.sog = [f.k.piece, r2(f.play.until - now), Math.round(f.h * 100), r2(now - f.play.t0)];
       if (f.k.kind === 'adagio') { msg.vi = []; for (const q of this.players.values()) if (q.alive && !q.gone && (!q.zb || q.bo)) { const foe = q !== p && !this.ally(p, q); if (q.wr && foe) { const r = this.skinRow(q, [q.id, 0, 0, 0, q.hp, 0, 0]); msg.vi.push([r[0], r[4], q.wr.skin.maxHp, 1]); } else msg.vi.push([q.id, q.hp, q.maxHp, foe ? 1 : 0]); } }
       if (f.k.kind === 'presto') { const low = []; for (const q of this.players.values()) if (q !== p && q.alive && !q.gone && q.zb !== 2 && q.hp < q.maxHp * f.k.low && !this.ally(p, q)) low.push([shown(this, p, q), Math.round(q.x), Math.round(q.y), Math.max(1, Math.round(q.hp / q.maxHp * 100)), Math.hypot(q.x - p.x, q.y - p.y)]); if (low.length) { if (low.length > LOW_MAX) low.sort((a, b) => a[4] - b[4]); msg.lo = low.slice(0, LOW_MAX).map(r => r.slice(0, 4)); } }
     }
     if (e && now < e.play.until) me.se = [e.k.piece, r2(e.play.until - now)];
-    if (p.wry && now < p.wry.until) me.wy = [r2(p.wry.until - now), Math.round(p.wry.by * 100)];
     if (p.lag && now < p.lag.until) me.lg = r2(p.lag.until - now);
     if (isLead(p) && this.mode.skills !== false) {
       if (!p.bot && now >= p.tipAt) { p.tipAt = now + 0.4; p.tip = this.tipOf(p, now); }
-      const d = p.pod, o = opusOf(p), m = p.chr.aux.minPlay; me.mp = [d ? d.ph : -1, d ? Math.max(1, Math.round(d.hp)) : 0, p.chr.aux.hp, o.nx, o.full, r2(Math.max(0, p.play && o.nx < 4 ? p.play.t0 + m - now : o.nx === 4 ? o.c0 + m - now : 0)), p.dc ? r2(Math.max(0, p.dc.until - now)) : 0, p.tip];
+      const d = p.pod, o = opusOf(p), m = p.chr.aux.minPlay; me.mp = [d ? d.ph : -1, d ? Math.max(1, Math.round(d.hp)) : 0, p.chr.aux.hp, o.nx, r2(Math.max(0, p.play && o.nx < 4 ? p.play.t0 + m - now : o.nx === 4 ? o.c0 + m - now : 0)), p.dc ? r2(Math.max(0, p.dc.until - now)) : 0, p.tip];
     }
   };
   // 從頭再奏還要幾秒才能放（冷卻、還沒輪到都算進去；照每首都演完估）
@@ -397,23 +399,25 @@ function install(Room, T) {
     if (Number.isFinite(d.el) && p.play) { p.play.until += now - d.el - p.play.t0; if (p.opus.nx === 4) p.opus.c0 = now - d.el; p.play.t0 = now - d.el; }
     if (Number.isFinite(d.left) && p.play) p.play.until = now + d.left;
     if (Number.isFinite(d.nx)) opusOf(p).nx = d.nx;
-    if (Number.isFinite(d.full)) opusOf(p).full = d.full;
     if (d.cast && p.pod) { p.dc = { t0: now, until: now, k: p.chr.ult }; }
     if (Number.isFinite(d.lag)) p.lag = d.lag > 0 ? { until: now + d.lag, by: 0.1 } : null;
   };
   P.debugMaestroState = function (p) {
     const now = this.time, s = (o) => (o ? { piece: o.k.piece, h: o.h } : null);
     return {
-      pod: p.pod ? { ph: p.pod.ph, hp: p.pod.hp, max: p.pod.max, x: p.pod.x, y: p.pod.y } : null, play: p.play ? { piece: p.play.k.piece, left: p.play.until - now, t: now - p.play.t0, b: p.play.b } : null,
-      nx: p.opus ? p.opus.nx : 0, full: p.opus ? p.opus.full : 0, dc: p.dc ? p.dc.until - now : 0, sgF: s(p.sgF), sgE: s(p.sgE), lag: p.lag ? p.lag.until - now : 0, wry: p.wry ? { left: p.wry.until - now, by: p.wry.by } : null, hes: p.hes ? p.hes.at - now : 0
+      pod: p.pod ? { ph: p.pod.ph, hp: p.pod.hp, max: p.pod.max, x: p.pod.x, y: p.pod.y } : null, play: p.play ? { piece: p.play.k.piece, left: p.play.until - now, t: now - p.play.t0 } : null,
+      nx: p.opus ? p.opus.nx : 0, dc: p.dc ? p.dc.until - now : 0, sgF: s(p.sgF), sgE: s(p.sgE), lag: p.lag ? p.lag.until - now : 0, hes: p.hes ? p.hes.at - now : 0
     };
   };
 
   // ------------------------------------------------------------------ 包在別人的函式外面
-  const steadfast = P.steadfast, lureMove = P.lureMove, slowOf = P.slowOf, attackCd = P.attackCd, hitROf = P.hitROf, sightOf = P.sightOf, sealable = P.sealable;
-  P.steadfast = function (p) { return !!p.pod || steadfast.call(this, p); };
-  P.lureMove = function (p) { return lureMove.call(this, p) * (p.pod ? 0 : p.sgF || p.wry ? this.songMove(p) : 1); };
-  P.slowOf = function (p) { const s = slowOf.call(this, p) * (p.sgE ? this.songSlow(p) : 1); return p.bo && this.boss ? Math.max(1 - this.boss.cfg.slowMax, s) : s; };
+  const steadfast = P.steadfast, lureMove = P.lureMove, slowOf = P.slowOf, attackCd = P.attackCd, hitROf = P.hitROf, sightOf = P.sightOf, sealable = P.sealable, yuleMove = P.yuleMove, mikoMove = P.mikoMove;
+  P.steadfast = function (p) { return !!p.pod || frenzied(p) || steadfast.call(this, p); };
+  P.lureMove = function (p) { return lureMove.call(this, p) * (p.pod ? 0 : p.sgF ? this.songMove(p) : 1); };
+  // 中板：不受緩速（和歌利亞一樣：外來的減速一律當作沒有，定身照樣有效）
+  P.yuleMove = function (p) { const m = yuleMove.call(this, p); return m > 0 && m < 1 && steady(p) ? 1 : m; };
+  P.mikoMove = function (p) { const m = mikoMove.call(this, p); return m > 0 && m < 1 && steady(p) ? 1 : m; };
+  P.slowOf = function (p) { if (steady(p)) return 1; const s = slowOf.call(this, p) * (p.sgE ? this.songSlow(p) : 1); return p.bo && this.boss ? Math.max(1 - this.boss.cfg.slowMax, s) : s; };
   P.attackCd = function (p, w) { const cd = attackCd.call(this, p, w); return p.sgF || p.sgE || p.lag ? cd / this.songHaste(p) : cd; };
   P.hitROf = function (q) { return q.pod ? Math.max(q.pod.k.hitR, hitROf.call(this, q)) : hitROf.call(this, q); };
   P.sightOf = function (p) { return p.pod ? 0 : sightOf.call(this, p); };

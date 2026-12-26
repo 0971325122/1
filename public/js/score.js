@@ -21,7 +21,7 @@
   'use strict';
   var XF = 0.35, DUCK = 0.22, AHEAD = 0.4, GAIN = 0.34, WAIT = 4, ENC = 0.025, LOUD = 2, SYN = 1.7, BUZZ = 0.3;
   // len = 剪好的長度（tools/conductor-audio.js 印出來的）
-  var FILES = [null, { src: 'audio/conductor-adagio.mp3', len: 47.35 }, { src: 'audio/conductor-moderato.mp3', len: 46.54 }, { src: 'audio/conductor-presto.mp3', len: 41.55 }, { src: 'audio/conductor-aria.mp3', len: 45.55 }];
+  var FILES = [null, { src: 'audio/conductor-adagio.mp3', len: 47.35 }, { src: 'audio/conductor-moderato.mp3', len: 61.35 }, { src: 'audio/conductor-presto.mp3', len: 41.55 }, { src: 'audio/conductor-aria.mp3', len: 45.55 }];
   var BEATS = typeof module === 'object' && module.exports ? require('../../shared/beats.js') : (typeof PA !== 'undefined' && PA.BEATS) || (typeof self !== 'undefined' && self.PA && self.PA.BEATS);
   // 音名 → 頻率
   var STEP = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };

@@ -27,7 +27,7 @@ main { max-width: 860px; margin: 0 auto; padding: 24px 16px 60px; } h1 { font-si
   function wake() { if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)(); out = ctx.createGain(); out.gain.value = S0.volume; out.connect(ctx.destination); S.warm(); } if (ctx.state !== 'running') return ctx.resume(); return Promise.resolve(); }
   var ITEMS = [
     { n: 1, key: 'Q', name: 'Adagio Cantabile　如歌的慢板', secs: 45, by: '貝多芬《悲愴》第二樂章，Paul Pitman，CC0' },
-    { n: 2, key: 'E', name: 'Moderato　中板', secs: 45, by: '比才〈鬥牛士之歌〉副歌，Damrosch Orchestra，1903 年，公有領域（Quork QTar 降噪）', beats: true },
+    { n: 2, key: 'E', name: 'Moderato　中板', secs: 60, by: '比才〈鬥牛士之歌〉副歌，Damrosch Orchestra，1903 年，公有領域（Quork QTar 降噪）', beats: true },
     { n: 3, key: 'C', name: 'Presto Passionato　熱情的急板', secs: 40, by: '舒曼 Presto passionato WoO 5/2，Martin Grütter，CC BY 3.0' },
     { n: 0, key: 'R', name: 'Da Capo　從頭再奏', secs: 2.4, by: '海頓《驚愕》第二樂章的主題，程式合成；1.5 秒的主題 → 全樂團巨響＋蜂鳴器' },
     { n: 4, key: 'V', name: 'Miserere　返始詠嘆調', secs: 45, by: '阿雷格里 Miserere，Cantores Carmeli Linz／Michael Stenov，CC BY-SA 4.0' }

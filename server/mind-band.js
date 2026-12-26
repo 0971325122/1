@@ -4,11 +4,11 @@
  *
  * 自己是指揮（bandLead，打法資料的 step 叫它）
  *   stageSpot  在哪裡登台：隊伍後方、敵人看不到的地方；走過去再升，喊「各就各位」並指定一個隊友守著
- *   bandLead   什麼時候換下一首、什麼時候留著從頭再奏（server/mind-songs.js 的 decide：沒有理由就演完，三首都演完返始詠嘆調會強一半；不為一個人用掉從頭再奏），
+ *   bandLead   什麼時候換下一首、什麼時候留著從頭再奏（server/mind-songs.js 的 decide：沒有理由就演完；不為一個人用掉從頭再奏；返始詠嘆調等到有人受傷，最多留幾秒），
  *              照台子掉血的速度算還撐幾秒，快碎了先下台；撐不住、隊友還在旁邊：叫大家別管他先走
  * 隊友是指揮
  *   bandBold   快到從頭再奏了（指揮頭上的樂譜看得到）：打得大膽一點，反正回得來
- *   onBeat     我方正在演奏中板：普攻和技能的命中對準拍子（等不到 0.35 秒才等）
+ *   onBeat     我方正在演奏中板：普攻的命中對準拍子（技能不會暴擊，不等）（等不到 0.35 秒才等）
  *   bandPlan / bandIdle   被指定守指揮台的人：待在台子旁邊，先打靠近台子的人；聽到「別管我，先走」就離開
  * 敵方有指揮台
  *   喊「先拆台」並挑一個最能打的人繞過去（razer），其他人離得近才順手打
@@ -37,6 +37,7 @@ P.toBeat = function (lead) {
   if (Math.abs(BEATS.off(t)) <= W) return 0; const w = BEATS.next(t) - t - W * 0.5; return g[1] < w + lead ? 0 : w;      // 這一首在那之前就結束了：不用等
 };
 P.offBeat = function (lead, cd, f) {
+  if (this.arm && this.arm.w.heft || this.look.me.c.luck) return false;         // 不會暴擊（歌利亞的大劍）、本來就一定暴擊（福爾圖娜）的：拍子沒有用
   if (f && f.val && this.arm && f.t.hp + (f.t.armor || 0) <= this.arm.dmg) return false;      // 這一下就打得倒：不等
   if (this.plan.id === 'last' || cd < 0.32) return false;                       // 很快的武器：等拍子反而少打一下
   const w = this.toBeat(lead); return w > 0 && w <= (cd > 0.66 && cd < 0.98 ? 0.5 : Math.min(WAIT, cd * 0.45));      // 間隔和一拍（大約一秒）差不多的武器：等一次就一直對得上，等久一點也划算
@@ -143,7 +144,7 @@ P.bandView = function (now) {
   for (const f of this.foes.values()) if (f.t.alive && now - f.t.t < 5) { them += (f.t.npc ? (f.t.max > 400 ? 1.5 : 0.25) : 1) * (0.35 + 0.65 * f.hp / f.t.max); foe = Math.min(foe, f.on ? f.d : 400); }
   if (L.mode.teams) { let n = 0; for (const id in L.roster) { const r = L.roster[id]; if (!r.npc && !r.owner && !this.podMine(r.id) && !(T.fell[id] !== undefined && now - T.fell[id] < (L.mode.respawn || CFG.RESPAWN_TIME))) n++; } const seen = [...this.foes.values()].filter((f) => f.t.alive && now - f.t.t < 5).length; them += Math.max(0, n - seen) * 0.8; }      // 沒看到的敵人也算在內
   const L2 = L.match[1], s = L.score, behind = s && L.mode.teams ? s[1 - m.team] > s[m.team] : false; V.turn = dead > 0 && L2 >= 0 && L2 < 25 && behind;      // 快結束、落後：這一放就可能翻回來
-  const d = podOf(this, m.id), h = this.look.hud, mp = h.mp || [], nx = mp[3] || 1; V.adv = us + them > 0 ? us / (us + them) : 0.5; V.nx = nx; V.sw = mp[5] <= 0.02; V.rIn = Math.max(h.uc || 0, nx === 4 ? mp[5] : nx < 4 ? 99 : 0); V.lose = lose; V.hurt = up ? hurt / up : 0; if (d && d[7]) this.lastSong = now; V.idle = now - (this.lastSong || (this.pods1 && this.pods1.t) || now); V.cur = d ? d[7] : 0; V.calm = calm; V.mates = mates; V.up = up; V.dead = dead; V.regain = regain; V.soon = soon; V.window = win - k.cast; V.foe = foe; return V;
+  const d = podOf(this, m.id), h = this.look.hud, mp = h.mp || [], nx = mp[3] || 1; V.adv = us + them > 0 ? us / (us + them) : 0.5; V.nx = nx; V.sw = mp[4] <= 0.02; V.rIn = Math.max(h.uc || 0, nx === 4 ? mp[4] : nx < 4 ? 99 : 0); V.lose = lose; V.hurt = up ? hurt / up : 0; if (d && d[7]) this.lastSong = now; V.idle = now - (this.lastSong || (this.pods1 && this.pods1.t) || now); V.cur = d ? d[7] : 0; V.calm = calm; V.mates = mates; V.up = up; V.dead = dead; V.regain = regain; V.soon = soon; V.window = win - k.cast; V.foe = foe; return V;
 };
 // 登台的地方：離敵人遠、他們看不到、離隊友不要太遠、不要在死巷裡
 P.stageSpot = function (now) {
@@ -172,7 +173,7 @@ P.bandLead = function (now, f) {
     this.stageGo = now + 0.3; return false;                                      // 往那裡走（bandWalk）
   }
   const q = this.pods1 || (this.pods1 = { t: now, hp: 0, loss: 0, hits: 0 });
-  if (mp[6] > 0) return true;                                                     // 舉棒中
+  if (mp[5] > 0) return true;                                                     // 舉棒中
   { const lost = q.hp ? Math.max(0, q.hp - mp[1]) : 0, dt = Math.max(0.001, now - (q.at || now - 0.066)); q.loss = q.loss * Math.exp(-dt / 0.9) + lost / 0.9; q.hp = mp[1]; q.at = now; }      // 每秒掉多少
   const ttb = q.loss > 6 ? mp[1] / q.loss : 99; if (now >= (this.viewT || 0)) { this.viewT = now + 0.2; this.viewV = this.bandView(now); } const v = this.viewV; v.ttb = ttb;
   if (this.vhold && now < this.vhold) { this.bits |= IN.CSKILL; return true; }      // 返始詠嘆調開放的時候，要按住 V 才是下台
@@ -190,7 +191,7 @@ P.bandLead = function (now, f) {
 // 我方的指揮快要可以從頭再奏了（畫面上那一排樂譜看得到輪到第幾首、還要幾秒）、台子也還穩：這幾秒打得大膽一點，換掉的血、倒下的人回得來
 P.bandBold = function (pl, now) {
   const T = this.tm; if (!T.on || pl.id === 'last' || this.isLead()) return;
-  for (const d of this.look.pods) if (d[0] !== this.look.id && d[12] === 4 && d[13] >= 0 && d[13] < 3 && d[3] && d[4] > d[5] * 0.35 && this.podMine(d[0])) { T.bold = now + 0.6; pl.wG *= 1.18; pl.wR *= 0.72; this.stats.bold = (this.stats.bold || 0) + 1; return; }
+  for (const d of this.look.pods) if (d[0] !== this.look.id && d[11] === 4 && d[12] >= 0 && d[12] < 3 && d[3] && d[4] > d[5] * 0.35 && this.podMine(d[0])) { T.bold = now + 0.6; pl.wG *= 1.18; pl.wR *= 0.72; this.stats.bold = (this.stats.bold || 0) + 1; return; }
 };
 // 沒有台子、被逼到了：血少又跑不掉、隊友趕過來也打不贏 → 叫他們別管我
 P.lastStand = function (now, f) {

@@ -19,7 +19,7 @@ conductor-moderato.mp3   (Conductor, E "Moderato")
   Performers: Damrosch Orchestra, recorded in 1903; noise-filtered in 2009 by Quork QTar; via Wikimedia Commons
   Source: https://commons.wikimedia.org/wiki/File:Toreador_song_cleaned.ogg
   License: public domain (PD-old, as stated on the file page)
-  Changes: trimmed to the refrain (1:07 to 1:54, two complete statements), faded in and out, mixed to mono, volume adjusted, converted to MP3.
+  Changes: trimmed to the refrain (1:07 to 2:09), faded in and out, mixed to mono, volume adjusted, converted to MP3.
 
 conductor-presto.mp3   (Conductor, C "Presto Passionato")
   Music: Robert Schumann, Presto passionato in G minor, WoO 5 No. 2 (c. 1835, public domain)

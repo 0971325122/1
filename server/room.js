@@ -3744,7 +3744,6 @@ class Room {
     if (a && a !== v && !o.pure && (v.dst || a.bld || a.zb === 2)) mult *= this.fateDealt(a, v, now);              // V0.33：命運目標、擊殺獎勵的傷害
     if ((v.orb || v.fur) && !o.pure) mult *= (v.orb || v.fur).k.taken;                                            // V0.43：環繞、Furioso 期間受到的傷害
     const beat = a && a !== v && a.sgF ? this.beatAt(a, now, o) : -1;                                            // V0.47：中板——在拍子上命中（-1 = 沒有）
-    if (!o.pure) { if (v.sgF) mult *= this.songTaken(v); if (a && a !== v && a.sgF) mult *= this.songDealt(a) * (beat >= 0 ? 1 + a.sgF.k.bonus * a.sgF.h : 1); }      // 慢板的減傷、急板與拍子的加成
     if (v.vow && !o.pure) mult *= v.vow.k.taken;                                                                  // 受害者的「誓約」（V0.10.1）：受到的傷害降低
     if (a && a !== v && !o.pure && (a.chr.fury || a.hv > 0)) mult *= this.dealtMult(a);      // V0.9.4：暴君的脈搏的固定加成、血稅的層數
     const aloft = this.aloft(v);                                                              //         升空中：受到的傷害打折，不會被擊退、暈眩
@@ -3756,7 +3755,7 @@ class Room {
       mult *= 1 + (CFG.CRIT_MULT - 1) * v.eq.critTaken;
     } else if (!o.nocrit && a && a !== v && this.critMode !== 'off') {
       const cw = WEAPONS[o.w];
-      const chance = (cw && cw.crit !== undefined ? cw.crit : CFG.CRIT_CHANCE) + (a.tied ? a.tied.crit : 0) + (a.bless > 0 ? this.phCrit(a) : 0);      // V0.33：被連結的人暴擊率提高；V0.43：加護
+      const chance = (cw && cw.crit !== undefined ? cw.crit : CFG.CRIT_CHANCE) + (a.tied ? a.tied.crit : 0) + (a.bless > 0 ? this.phCrit(a) : 0) + (beat >= 0 ? a.sgF.k.crit * a.sgF.h : 0);      // V0.33：被連結的人暴擊率提高；V0.43：加護；V0.48.2：中板的拍子
       if (this.critMode === 'always' || Math.random() < chance) {
         crit = 1;
         mult *= 1 + (CFG.CRIT_MULT - 1 + (a.bless > 0 ? Math.max(0, chance - 1) : 0)) * v.eq.critTaken;       // V0.43：加護的暴擊率超過 100% 的部分變成暴擊傷害。頭盔會減少暴擊多出來的傷害
@@ -3819,7 +3818,8 @@ class Room {
     if (v.ud || v.chr.undying) this.undyingGuard(v, now);      // V0.9.4：不墜王座——生命掉到門檻以下就進入「不會死」的狀態，狀態中生命最少剩 1
     if (v.hp <= 0 && v.tied && now >= v.lsUntil) this.fateSave(v, now);      // V0.33：金線——排在自己的保命被動前面（熱身完畢、保存神域的宣告留著）；不墜王座是掉到三成就先觸發，生命已經鎖住的時候不會用掉金線
     if (v.hp <= 0 && (v.chr.laststand || now < v.lsUntil)) this.lastStandGuard(v, now);      // V0.10.1：被動「保存神域的宣告」——致命傷害時不會死、自動展開神域，神域結束以前生命最少剩 1
-    const took = hp0 - v.hp + absorbed + ovAbs + (v.xph ? v.xph.took : 0);      // 這一下實際造成多少（扣掉的生命 + 護甲和護盾吸收的；V0.36：「保存」吸收的也算）
+    const lost = hp0 - v.hp;
+    const took = lost + absorbed + ovAbs + (v.xph ? v.xph.took : 0);      // 這一下實際造成多少（扣掉的生命 + 護甲和護盾吸收的；V0.36：「保存」吸收的也算）
     // V0.12：被魅惑的人受到的傷害，一部分轉成魅惑他的人的生命；武器的 hitHeal（暴食的渴望）真的打到人就回復
     if (v.charm && v.charm.leech > 0 && took > 0) this.charmLeech(v, took, now);
     if (a && a !== v && a.alive && took > 0 && o.kind === 'bullet' && WEAPONS[o.w] && WEAPONS[o.w].hitHeal) this.hitHeal(a, v, WEAPONS[o.w].hitHeal);
@@ -3828,7 +3828,7 @@ class Room {
     // 吸血：被動的增益（優雅的晚宴）加上手上近戰武器自己的（利爪）。每造成 1 點傷害回復 leech 點生命，零頭留著湊下一點；滿血時不累積
     if (a && a !== v && a.alive && took > 0) {
       const aw = o.kind === 'melee' ? WEAPONS[o.w] : null;
-      const lz = (a.pm ? a.pm.leech : 0) + (aw && aw.leech ? aw.leech : 0);
+      const lz = (a.pm ? a.pm.leech : 0) + (aw && aw.leech ? aw.leech : 0) + (a.sgF && a.sgF.k.leech ? a.sgF.k.leech * a.sgF.h : 0);      // V0.48.2：中板
       if (lz > 0 && this.canHeal(a)) {
         a.lz += took * lz;
         const h = Math.floor(a.lz + EPS);
@@ -3864,7 +3864,8 @@ class Room {
     if (hbAbs > 0 || ovAbs > 0) he.push(hbAbs);
     if (ovAbs > 0) he.push(ovAbs);
     this.events.push(he);
-    if (beat >= 0 && dealt > 0) this.beatHit(a, v, beat, now);      // V0.47
+    if (beat >= 0 && dealt > 0) this.events.push(['obt', a.id, v.id, Math.round(v.x), Math.round(v.y)]);      // V0.47：在拍子上打中了
+    if (v.sgF && v.sgF.k.refund && v.alive && v.hp > 0) this.songRefund(v, lost + podAbs);      // V0.48.2：慢板——受到的傷害一部分轉成治療
     if (dealt > 0 && a && a !== v && a.fan) this.phDealt(a, o);      // V0.43：九格記一筆
     if (rallied) this.events.push(['ry', v.id, v.hp, r2(RL.invuln), aid]);
     if (v.bo && this.boss && dealt > 0) this.boss.onDamage(v, a, dealt);      // V0.10：誰打了多少、救人的進度
@@ -4514,7 +4515,7 @@ class Room {
       if (this.orders) this.orders.snap(p, msg);                  // V0.42：cm 隊長、指令和回覆（只有自己這一隊的）
       if (p.fan || p.vex || this.rings.length) this.phSnap(p, msg, now);      // V0.43：rg / me.vf / me.vx
       this.goSnap(p, msg.me, now);                                // V0.45：gq / gl / bs2
-      if (this.anyMae || p.lag || p.wry) this.maeSnap(p, msg, now);      // V0.47：pd / vi / lo / me.sg / se / wy / lg / mp
+      if (this.anyMae || p.lag) this.maeSnap(p, msg, now);      // V0.47：pd / vi / lo / me.sog / se / lg / mp
       this.skinMe(p, msg.me, now);                                // V0.17：wr / fl
       if (anyMask) this.maskFor(p, msg);                          // V0.17：偽裝中的人換成化名——一定要是送出前的最後一步
       p.socket.emit('s', msg);
@@ -4844,7 +4845,7 @@ class Room {
       ...this.debugPhantomState(p),
       // V0.45（歌利亞）：go
       go: this.debugGoliathState(p),
-      // V0.47（樂團指揮）：pod、play、nx、full、dc、sgF、sgE、lag、wry、hes
+      // V0.47（樂團指揮）：pod、play、nx、dc、sgF、sgE、lag、hes
       ...this.debugMaestroState(p)
     };
   }
