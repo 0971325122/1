@@ -1011,7 +1011,7 @@
     if (lured) AL.under(g, e, v, now, x + ox, y + oy, ch, pose, dir, x, y, cdef);      // 腳下：第二型態的光、奪取的墨綠、被奪取的鎖鏈
     var DS = PA.DevilShot, hexed = !!DS && (!!ch.marksman || DS.burning(e));      // V0.16：魔彈射手，或身上燒著藍黑色火焰的人（任何角色）
     if (hexed) DS.under(g, e, v, now, x + ox, y + oy, ch, pose, dir, x, y, cdef);
-    var HZ = PA.Heist && PA.Heist.on ? PA.Heist : null;      // V0.22（偷禮物）：聖誕帽／鹿角、背上的袋子
+    var HZ = PA.Heist && PA.Heist.on ? PA.Heist : PA.Clash && PA.Clash.on ? PA.Clash : null;      // V0.22（偷禮物）：聖誕帽／鹿角、背上的袋子；V0.41（團隊擊倒賽）：背上的隊旗
     if (HZ) HZ.under(g, e, v, now, x + ox, y + oy, ch, pose, dir);
     if (ch.quartet && !bare) PA.Quartet.under(g, e, x + ox, y + oy, ch, pose, dir, cdef);      // V0.37：背在背上的長戟壓在人的底下
     if (behind && !bare) drawWeapon(e, v, now, x + ox, y + oy - up);
@@ -1586,6 +1586,7 @@
       if (st.links && st.links.length) FX.drawLinks(g, st.links, function (id) { for (var q = 0; q < st.ents.length; q++) if (st.ents[q].id === id) return st.ents[q].alive ? st.ents[q] : null; return null; }, st.zoneNow);
       drawItems(st);
       if (PA.Heist) { PA.Heist.drawGround(g, cam, now, st.ents); PA.Heist.drawItems(g, cam, now); }      // 偷禮物（V0.22）：腳下的隊伍圈、地上的禮物
+      if (PA.Clash) PA.Clash.drawGround(g, cam, now, st.ents);         // 團隊擊倒賽（V0.41）：腳下的隊伍圈
       if (PA.Yule) PA.Yule.drawItems(g, cam, now);         // 煙囪、地上的禮物盒、咬著人的盒子（V0.21）
       drawSkillGround(st);
       drawBloodNight(st);
@@ -1683,7 +1684,7 @@
           if (sxp < -80 || syp < -20 || sxp > o.w + 80 || syp > o.h + 40) continue;
           var name = o.names[e.id] || '', doing;
           if (e.skin) name = e.me ? '偽裝：' + e.skin : name + '（偽裝成 ' + e.skin + '）';      // V0.17（皮行者）：只有自己和隊友的這一欄有東西；敵人收到的本來就是另一個名字
-          var tl = PA.Heist ? PA.Heist.label(e, name) : null; if (tl) name = tl.name;      // V0.22：隊伍的記號和顏色
+          var tl = PA.Heist ? PA.Heist.label(e, name) : null; if (!tl && PA.Clash) tl = PA.Clash.label(e, name); if (tl) name = tl.name;      // V0.22：隊伍的記號和顏色
           var ask = actSkill(e, v);
           if (ask) doing = ask.name;
           else if (PA.CHARACTERS.pinOfBits(e.ps)) doing = '被釘住';          // V0.9.4：血之冊封的處決演出

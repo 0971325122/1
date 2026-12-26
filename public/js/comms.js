@@ -335,7 +335,7 @@
   function box(id, x, y, w, h) { if (talking) boxes.push([x, y, w, h, 3]); }
   function hit(a, x, y, w, h) { var ox = Math.min(a[0] + a[2], x + w) - Math.max(a[0], x), oy = Math.min(a[1] + a[3], y + h) - Math.max(a[1], y); return ox > 0 && oy > 0 ? ox * oy * a[4] : 0; }
   // 面板和正在顯示的提示：放在畫面上面那一層，短句躲到後面就看不到了（半秒量一次）
-  var PANELS = ['hud-score', 'hud-heist', 'hud-bag', 'hud-boss', 'hud-board', 'hud-info', 'hud-feed', 'hud-hp', 'hud-skills', 'hud-weapon', 'hud-comms', 'hud-toast', 'hud-stageup', 'hud-banner', 'thoughts'];
+  var PANELS = ['hud-score', 'hud-heist', 'hud-bag', 'hud-clash', 'hud-clash-me', 'hud-boss', 'hud-board', 'hud-info', 'hud-feed', 'hud-hp', 'hud-skills', 'hud-weapon', 'hud-comms', 'hud-toast', 'hud-stageup', 'hud-banner', 'thoughts'];
   function panels(now, dpr) {
     if (now < hudAt) return hudRects; hudAt = now + 0.4; hudRects.length = 0; var st = doc.getElementById('stage'), o = st && st.getBoundingClientRect ? st.getBoundingClientRect() : { left: 0, top: 0 };
     PANELS.forEach(function (id) {
@@ -414,7 +414,7 @@
   function layout(t) {
     if (t < spotAt) return; spotAt = t + 0.5; var touch = doc.body && doc.body.classList && doc.body.classList.contains('touch'), b = $('hud-board'), wp = $('hud-weapon'), s = el.box.style, W = root.innerWidth || 1280, mid, w, gap, key;
     if (!touch) { var y = b && b.offsetHeight ? b.offsetTop + b.offsetHeight + 8 : 0; key = 'd' + y; if (sig.at !== key) { sig.at = key; s.top = y ? y + 'px' : ''; s.right = ''; s.width = ''; sig.w = 0; } return; }
-    mid = ['hud-heist', 'hud-boss', 'hud-score'].map($).filter(function (e) { return e && e.offsetWidth; }).reduce(function (a, e) { var r = e.getBoundingClientRect(); return Math.max(a, r.right); }, W * 0.6);
+    mid = ['hud-heist', 'hud-clash', 'hud-boss', 'hud-score'].map($).filter(function (e) { return e && e.offsetWidth; }).reduce(function (a, e) { var r = e.getBoundingClientRect(); return Math.max(a, r.right); }, W * 0.6);
     gap = wp && wp.offsetWidth ? wp.getBoundingClientRect().left - mid - 14 : 90; w = Math.max(84, Math.min(132, gap)); key = 't' + [Math.round(mid), Math.round(gap), W].join();
     if (sig.at === key) return; sig.at = key; sig.w = 0; s.width = w + 'px';
     if (gap >= 84) { s.top = wp ? wp.offsetTop + 'px' : ''; s.right = (W - wp.getBoundingClientRect().left + 7) + 'px'; } else { s.top = (wp ? wp.offsetTop + wp.offsetHeight + 6 : 60) + 'px'; s.right = W - (wp ? wp.getBoundingClientRect().right : W - 6) + 'px'; }

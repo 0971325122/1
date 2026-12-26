@@ -6,7 +6,7 @@
  *   easy / normal / hard   server/bots.js 的 Bot，一行都沒有改（test/v32-bots.js 有一項逐刻比對；和舊版整份程式比用 tools/bots.js same）
  *   nightmare              server/nightmare.js（只看得到真人看得到的東西，照 server/playbook.js 的打法資料打）
  *
- * 要放一個電腦進房間的地方（單機的 server/local.js、偷禮物模式的 server/heist.js）一律用 make()，不要自己 new。
+ * 要放一個電腦進房間的地方（單機的 server/local.js、兩隊對抗的 server/teams.js）一律用 make()，不要自己 new。
  * make() 回傳的東西都有 p、tick()（在 room.step() 之前叫）、hurt(攻擊者編號)、stats、level。
  */
 const Bots = require('./bots.js');

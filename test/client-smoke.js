@@ -1824,6 +1824,33 @@ function runYulefiend() {
   return P;
 }
 
+// ====================================================================== V0.41：團隊擊倒賽
+function runClash(touch) {
+  console.log('\n── 團隊擊倒賽（V0.41，' + (touch ? '觸控' : '滑鼠鍵盤') + '）──');
+  const before = errors.length, err = () => (errors[before] || '').split('\n')[0], P = makePage({ seed: SEED + 31 + (touch ? 1 : 0), touch, event: { force: 'off' } }), PA = P.PA, Net = PA.Net, CL = PA.Clash;
+  const hidden = (id) => P.$(id).classList.contains('hidden'), dbg = (d, q) => P.dbg(Object.assign({ cmd: 'clash' }, d), q);
+  P.run(5); check('大廳：活動關著也列得出來，沒有活動的標籤；說明寫著目標分數', !!P.doc.querySelector('[data-mode="clash"]') && !/限定/.test(P.doc.querySelector('[data-mode="clash"]').textContent), err());
+  P.click(P.doc.querySelector('[data-mode="clash"]')); P.run(2); check('大廳：選幾名電腦會變成幾對幾、先到幾分', /3 對 3/.test(P.$('solo-opts').textContent) && /先到 30 分/.test(P.$('solo-opts').textContent), P.$('solo-opts').textContent.slice(0, 80));
+  P.$('join-form').dispatchEvent(makeEvent('submit', {})); P.run(60);
+  const room = P.srv().room, me = P.me(), my = me.team, foe = [...room.players.values()].find((q) => q.team !== my), pal = [...room.players.values()].find((q) => q.team === my && q !== me);
+  check('進場：3 對 3、上方是兩隊的比分、時間、先到幾分，自己那一隊有記號；原本的比分收起來', Net.joined && room.players.size === 6 && !hidden('hud-clash') && /^[56]:\d\d$/.test(P.text('hud-clash-time')) && P.text('hud-clash-note') === '先到 30' && P.$('hud-clash-' + my).classList.contains('mine') && P.$('hud').classList.contains('clash') && hidden('hud-heist'), err() || P.text('hud-clash-time'));
+  dbg({ freeze: true }); const cv = P.$('game'), st = () => cv.__stats.calls + cv.__stats.draws; let cur = 0, sum = 0, peak = 0, n = 0;
+  for (const k of ['drawGround', 'under', 'over']) { const f0 = CL[k]; CL[k] = function () { const c0 = st(), r = f0.apply(this, arguments); cur += st() - c0; return r; }; }
+  const run = (k) => P.run(k, () => { me.invulnUntil = room.time + 1; sum += cur; peak = Math.max(peak, cur); cur = 0; n++; }), X = 232, Y = 352;
+  P.dbg({ cmd: 'tp', x: me.x, y: me.y }); const at = room.freeSpot(me.x, me.y, 7); P.dbg({ cmd: 'tp', x: at.x + 40, y: at.y }, foe); P.dbg({ cmd: 'tp', x: at.x - 24, y: at.y }, pal); foe.invulnUntil = pal.invulnUntil = 1e9; run(30);
+  const la = CL.label({ id: pal.id }, 'x'), lb = CL.label({ id: foe.id }, 'x'); check('隊友和敵人：名字的記號、顏色、背上的旗子、腳下的圈都不一樣', la.name[0] !== lb.name[0] && la.color !== lb.color && ['f0', 'f1', 'r0', 'r1'].every((k) => Object.keys(CL.debug.store).some((q) => q.startsWith(k))), err() || JSON.stringify([la, lb]));
+  if (touch) check('自動瞄準只找敵人：隊友站得比較近也不會對準他', PA.Touch.mateOf({ id: pal.id }) && !PA.Touch.mateOf({ id: foe.id }), err());
+  foe.invulnUntil = 0; room.damage(foe, me, 1e6, { kind: 'bullet', w: 0, dir: 0, kb: 0, stun: 0, x: foe.x, y: foe.y }); run(20); check('打倒敵人：自己那一隊加 1 分，自己的擊倒數跟著變，擊倒訊息用隊伍的顏色', P.text('hud-clash-s' + my) === '1' && /擊倒 1/.test(P.text('hud-clash-me')) && (() => { const it = P.$('hud-feed').children, q = it[it.length - 1]; return q && q.children[0].style.color === CL.color(my) && q.children[2].style.color === CL.color(1 - my); })(), err() || P.text('hud-clash-s' + my));
+  PA.HUD.bigBoard(true); run(4); const big = P.$('hud-big-teams'); check('完整排行榜：分成兩欄，各三個人，寫著比分', P.$('hud-big-board').classList.contains('split') && big.children.length === 2 && [...big.children].every((q) => q.children[1].children.length === 4) && big.children[my].children[0].textContent.endsWith('1'), big.textContent.slice(0, 80)); PA.HUD.bigBoard(false);
+  run(60); const avg = Math.round(sum / n); check('這個模式自己的東西一幀的繪圖呼叫：平均不到 60 次、最多不到 120 次', avg < 60 && peak < 120, '平均 ' + avg + '、最多 ' + peak);
+  dbg({ score: [28, 28] }); run(5); dbg({ score: [29, 29], left: 0.3 }); run(60); check('平手：寫著延長、下一次擊倒獲勝', P.text('hud-clash-time') === '延長' && /下一次擊倒/.test(P.text('hud-clash-note')) && room.match.state === 1, P.text('hud-clash-time'));
+  dbg({ score: my ? [29, 30] : [30, 29] }); run(30);
+  check('結算：你們贏了、比分、擊倒最多的人、兩隊兩欄、贏的那一欄有框', room.match.state === 2 && !hidden('hud-end') && P.text('hud-end-title') === '你們贏了！' && /擊倒最多/.test(P.text('hud-end-top')) && /30/.test(P.text('hud-end-sub')) && P.$('hud-end').classList.contains('split') && P.$('hud-end-teams').children.length === 2 && P.$('hud-end-teams').children[my].classList.contains('win'), err() || P.text('hud-end-title'));
+  P.run(60 * 17); check('下一回合：比分歸零、結算收起來', room.match.state === 1 && hidden('hud-end') && P.text('hud-clash-s0').length === 1, err() || P.text('hud-clash-s0'));
+  const miss = ['under', 'over', 'drawGround', 'label', 'update', 'board', 'result'].filter((k) => !CL.debug.calls[k]); check('這個模式的畫面函式都有被叫到，沒有出錯', !miss.length && !Object.keys(CL.debug.errs).length && errors.length === before, miss.join() || err());
+  return P;
+}
+
 // ------------------------------------------------------------------ 偷禮物模式（V0.22，限時活動）
 function runHeist(touch) {
   console.log('\n── 偷禮物模式（V0.22，' + (touch ? '觸控' : '滑鼠鍵盤') + '）──');
@@ -2528,6 +2555,7 @@ if (want('miko')) try { runMiko(); } catch (e) { fail('測試流程中斷（巫�
 if (want('fortuna')) try { runFortuna(); } catch (e) { fail('測試流程中斷（福爾圖娜）：' + (e.stack || e.message)); }
 if (want('priest')) try { runPriest(); } catch (e) { fail('測試流程中斷（神父）：' + (e.stack || e.message)); }
 if (want('admin')) try { runAdmin(); } catch (e) { fail('測試流程中斷（神父的控制台）：' + (e.stack || e.message)); }
+if (want('clash')) for (const t of [false, true]) try { runClash(t); } catch (e) { fail('測試流程中斷（團隊擊倒賽）：' + (e.stack || e.message)); }
 if (want('heist')) for (const t of [false, true]) try { runHeist(t); } catch (e) { fail('測試流程中斷（偷禮物）：' + (e.stack || e.message)); }
 if (want('king')) try { runKing(); } catch (e) { fail('測試流程中斷（食腐者之王）：' + (e.stack || e.message)); }
 if (want('boss')) for (const id of ['boss_sovereign', 'boss_brandmgr']) try { runBoss(id); } catch (e) { fail('測試流程中斷（Boss 模式）：' + (e.stack || e.message)); }

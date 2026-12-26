@@ -25,6 +25,9 @@
  *   story       true = 照劇本演（server/story.js）：一到兩人、專用的地圖和角色，沒有勝負、不記戰績，地上沒有東西、電腦對手不進場。
  *               有哪些劇本在 shared/story.js
  *
+ * V0.41 團隊擊倒賽多的欄位（隊伍的部分和偷禮物一樣用 teams）：
+ *   clash       規則的數字（server/clash.js 照這裡跑）
+ *
  * V0.22 兩隊對抗的模式（偷禮物）多的欄位：
  *   teams       兩隊的名字與標記（第 0 個 = 紅隊、第 1 個 = 冰藍隊；名單裡送的是編號）
  *   maxPlayers  這個模式一間房最多幾個真人（沒寫 = 伺服器的上限）
@@ -176,7 +179,27 @@
     },
     event: { name: '聖誕限定', until: '2027-01-06', tz: 8 }      // 台灣時間 2027 年 1 月 6 日結束（1 月 7 日 0 點）為止
   };
-  var ORDER = ['ffa', 'timed', 'melee', 'highdmg', 'zombie', 'boss', 'story', 'heist'];
+  /*
+   * 團隊擊倒賽（V0.41）：紅隊對冰藍隊，打倒對方一個人得 1 分。先到目標分數（每隊人數 × each）、或時間到分數高的隊伍獲勝，平手就延長到下一次擊倒。
+   */
+  MODES.clash = {
+    id: 'clash', name: '團隊擊倒賽', desc: '紅隊對冰藍隊，隊友互相打不到。打倒對方一個人得 1 分，先到目標分數、或時間到分數高的隊伍獲勝。',
+    timeLimit: 360, scoreLimit: 0, damageMult: 1,
+    guns: true, melee: true, skills: true, throwables: true, pickups: true,
+    intermission: 15, rotateMap: true,
+    minPlayers: 1,
+    teams: [
+      { id: 'red', name: '紅隊', mark: '三角旗', color: '#e8483f', light: '#ff8d7a' },
+      { id: 'ice', name: '冰藍隊', mark: '燕尾旗', color: '#6cc6f0', light: '#c8f0ff' }
+    ],
+    clash: {
+      each: 10,              // 目標分數 = 開打時每隊幾個人 × 這個數字（人越多打得越快，固定一個數字的話 8 對 8 一分多鐘就結束）；開打後有人進出也不變
+      teamMin: 3,            // 真人不夠的時候，電腦把每一隊補到至少幾個人（連線）
+      teamMax: 8,            // 每一隊最多幾個人
+      soloMin: 1             // 單機：照選的電腦數量平分兩隊，最少可以 1 對 1
+    }
+  };
+  var ORDER = ['ffa', 'timed', 'clash', 'melee', 'highdmg', 'zombie', 'boss', 'story', 'heist'];
   /*
    * 限時活動的模式現在開不開（V0.22）。now = 現在的時間（毫秒）；force：'on' 一律開、'off' 一律關，其他照日期。不是活動的模式永遠開著。
    * 由伺服器判斷（server/index.js 的 PA_EVENT、單機模式的 server/local.js），大廳照伺服器的回答顯示。

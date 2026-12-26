@@ -114,7 +114,7 @@ function install(Room) {
     if (this.horde) this.horde.frozen = A.frozen;
     if (this.brood) this.brood.frozen = A.frozen;
     if (this.boss) this.boss.frozen = A.frozen;
-    if (this.heist) this.heist.frozen = A.frozen;
+    if (this.sides) this.sides.frozen = A.frozen;
   };
   // step() 開頭：無敵續上、電腦停住、指令放的電腦決定這一刻的操作
   P.adminTick = function (now) {
@@ -135,7 +135,7 @@ function install(Room) {
       if (this.horde) this.horde.frozen = true;
       if (this.brood) this.brood.frozen = true;
       if (this.boss) this.boss.frozen = true;
-      if (this.heist) this.heist.frozen = true;
+      if (this.sides) this.sides.frozen = true;
       for (const q of this.players.values()) if (q.bot && !q.zb && !q.bo && q.alive) this.adminHold(q);
     } else if (this.match.state !== STATE.ENDED) {
       for (const b of A.brains) { try { b.tick(); } catch (e) { /* 一個電腦出錯不能拖垮房間 */ } }
@@ -212,7 +212,7 @@ function install(Room) {
       return yes(label(v) + ' → ' + charName(id) + (lost ? '。你已經不是神父了：之後的指令會被拒絕，要回大廳選回神父' : ''));
     },
     bot(room, p, a) {
-      if (room.heist) return no('偷禮物模式的電腦由模式自己補位，不能用指令加');
+      if (room.sides) return no(room.mode.name + '的電腦由模式自己補位，不能用指令加');      // V0.41：兩隊對抗的模式都一樣，不然人數會不平
       const A = room.adminState(), L = lists(room);
       const c = a['角色'];
       if (c !== 'random' && !L.bots[c]) return no('電腦不會用「' + charName(c) + '」。可以用的：random、' + Object.keys(L.bots).join('、'));
@@ -264,12 +264,12 @@ function install(Room) {
       if (room.boss && room.boss.clearMinions) { n += room.boss.minionCount || 0; room.boss.clearMinions(); }
       if (room.brood) room.brood.clear();
       const gone = [];
-      for (const q of room.players.values()) if (q.bot && !q.zb && !q.bo && !(room.heist && !q.admBot)) gone.push(q);
+      for (const q of room.players.values()) if (q.bot && !q.zb && !q.bo && !(room.sides && !q.admBot)) gone.push(q);
       for (const q of gone) room.removePlayer(q.sid);
       n += gone.length;
       A.brains = [];
       A.dropped = true;                // server/local.js：單機版自己那幾個電腦的腦也跟著收掉
-      return yes('清場：收掉 ' + n + ' 個' + (room.heist ? '（偷禮物模式補位的電腦會自己補回來，沒有動）' : ''));
+      return yes('清場：收掉 ' + n + ' 個' + (room.sides ? '（' + room.mode.name + '補位的電腦由模式自己管，沒有動）' : ''));
     },
     wave(room, p, a) {
       if (!room.horde) return no('只有喪屍模式可以跳波次');
@@ -338,7 +338,7 @@ function install(Room) {
       case 'wave': return !room.horde ? '只有喪屍模式可以跳波次' : room.match.state !== STATE.PLAYING ? '對戰還沒開始' : '';
       case 'boss': return !room.boss ? '只有 Boss 模式可以用' : (!room.boss.p || !room.boss.p.alive) ? 'Boss 還沒出現' : '';
       case 'map': return modeMap(room) ? '這個模式的地圖是固定的' : '';
-      case 'bot': return room.heist ? '偷禮物模式的電腦由模式自己補位，不能用指令加' : '';
+      case 'bot': return room.sides ? room.mode.name + '的電腦由模式自己補位，不能用指令加' : '';
       case 'end': return room.match.state !== STATE.PLAYING ? '現在沒有進行中的對戰' : '';
     }
     return '';

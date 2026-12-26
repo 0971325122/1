@@ -192,7 +192,7 @@
   // 結算（hud.js）：hs = [獲勝的隊伍, 紅, 藍, 送最多的人, 幾分, 幾個, 延長]
   function result(hs, names) {
     var my = teamOf(Net().myId), T = Net().mode.teams;
-    return { win: hs[0] === my, title: (hs[0] === my ? '你們贏了！' : T[hs[0]].name + '獲勝'), score: T[0].name + ' ' + hs[1] + ' ： ' + hs[2] + ' ' + T[1].name, top: hs[3] ? { name: names[hs[3]] || ('玩家' + hs[3]), pts: hs[4], n: hs[5] } : null, ot: !!hs[6] };
+    return { win: hs[0] === my, title: hs[0] < 0 ? '平手' : hs[0] === my ? '你們贏了！' : T[hs[0]].name + '獲勝', score: T[0].name + ' ' + hs[1] + ' ： ' + hs[2] + ' ' + T[1].name, top: hs[3] ? { name: names[hs[3]] || ('玩家' + hs[3]), pts: hs[4], n: hs[5] } : null, ot: !!hs[6] };
   }
 
   function guard(name, fn, draws, fallback) {

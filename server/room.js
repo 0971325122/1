@@ -73,6 +73,7 @@ const MAPS = require('../shared/maps.js');
 const MODES = require('../shared/modes.js');
 const { Horde } = require('./zombies.js');
 const { BossFight } = require('./boss.js');         // V0.10：Boss 模式
+const { Clash } = require('./clash.js');            // V0.41：團隊擊倒賽（只有接點，找「V0.41」）
 const { Heist } = require('./heist.js');            // V0.22：偷禮物模式（只有接點，找「V0.22」）
 const { Story } = require('./story.js');            // V0.13：劇本模式（只有接點，找「V0.13」）
 const { Brood } = require('./brood.js');
@@ -181,7 +182,8 @@ class Room {
     this.minPlayers = this.mode.minPlayers || 2;
     this.radio = null;                 // V0.35：隊友之間傳話的線路（server/radio.js；有會說話的電腦才會開）
     this.nb = 0; this.shut = '';       // V0.22：補位的電腦幾個（不佔真人的人數）；shut = 房間要關了（限時活動結束），給大家看的話
-    this.heist = null;
+    this.heist = null;                 // 偷禮物模式（V0.22）才有的東西：禮物、煙囪
+    this.sides = null;                 // V0.41：兩隊對抗的模式（偷禮物、團隊擊倒賽）——分隊、比分、補位的電腦（server/teams.js）
     this.nz = 0;                       // 名單裡有幾個喪屍的名額（不佔真人的人數）
     this.npcSeq = this.maxPlayers + 1; // 喪屍和召喚物（V0.9.1）的編號：從 maxPlayers + 1 起跳，一直往上加
     this.brood = null;                 // 召喚物（V0.9.1，server/brood.js）：第一次有人召喚時才建立
@@ -238,6 +240,8 @@ class Room {
     this.horde = this.coop && this.mode.horde ? new Horde(this, this.mode.horde) : null;
     this.boss = this.coop && this.mode.boss ? new BossFight(this, this.mode.boss, opts.boss) : null;      // V0.10 Boss 模式（server/boss.js）
     if (this.mode.heist && !this.legacy) this.heist = new Heist(this, this.mode.heist, { level: opts.level, mate: opts.mate, team: opts.team, eventOpen: opts.eventOpen });      // V0.22 偷禮物
+    if (this.mode.clash && !this.legacy) this.sides = new Clash(this, this.mode.clash, { level: opts.level, mate: opts.mate, team: opts.team, eventOpen: opts.eventOpen });      // V0.41 團隊擊倒賽
+    else this.sides = this.heist;
     if (this.mode.story && !this.legacy) { this.story = new Story(this, opts.story); this.match.state = STATE.PLAYING; }      // V0.13 劇本模式（server/story.js）：沒有等待、結算
   }
 
@@ -259,14 +263,14 @@ class Room {
     if (!a || !b || a === b) return false;
     if (this.story) return this.story.ally(a, b);      // V0.13：劇本裡打得到誰由演出決定
     if (this.coop) return (a.zb === 1) === (b.zb === 1);
-    if (this.heist) return this.teamOf(a) === this.teamOf(b);      // V0.22：兩隊對抗，照隊伍
+    if (this.sides) return this.teamOf(a) === this.teamOf(b);      // V0.22：兩隊對抗，照隊伍
     if (this.ties.length && this.inCov(a, b)) return true;         // V0.33：盟約——只有這兩個人（和他們的召喚物）互相是隊友，跟第三個人的關係不變
     if (a.zb !== 2 && b.zb !== 2 && !a.thrall && !b.thrall) return false;
     return this.teamOf(a) === this.teamOf(b);
   }
   // 這個人算哪一隊（非合作模式）：平常自己一隊（編號就是隊伍）；眷屬算君王那一隊；召喚物算主人那一隊
   teamOf(p) {
-    if (this.heist) return p.team;                       // V0.22：召喚物在叫出來的時候就記了主人的隊伍（brood.js）
+    if (this.sides) return p.team;                       // V0.22：召喚物在叫出來的時候就記了主人的隊伍（brood.js）
     if (p.zb === 2) { const o = this.byId.get(p.mo); return o && o.sid === p.mos ? this.teamOf(o) : p.mo; }
     return p.thrall ? p.thrall.lord : p.id;
   }
@@ -275,7 +279,7 @@ class Room {
     const o = this.byId.get(oid), own = o && o.sid === osid ? o : null;
     if (this.story) return !own || this.story.ally(own, q);      // V0.13
     if (this.coop) return (own ? own.zb === 1 : false) === (q.zb === 1);
-    if (this.heist && !own) return this.heist.teamOfSid(osid) === q.team;      // V0.22：主人離開了，還是照他原本的隊伍
+    if (this.sides && !own) return this.sides.teamOfSid(osid) === q.team;      // V0.22：主人離開了，還是照他原本的隊伍
     return own ? this.ally(own, q) : (q.zb === 2 && q.mo === oid && q.mos === osid);
   }
 
@@ -354,7 +358,7 @@ class Room {
   addPlayer(socket, name, o) {
     o = o || {};
     if (this.full && !o.npc && !o.fill) return null;
-    const team = this.heist ? (o.fill || o.npc ? o.team || 0 : this.heist.enter()) : 0;      // V0.22：先分隊（位子滿了就請一個電腦離開）
+    const team = this.sides ? (o.fill || o.npc ? o.team || 0 : this.sides.enter()) : 0;      // V0.22：先分隊（位子滿了就請一個電腦離開）
     // 喪屍（V0.9，o.npc = 角色 id）：編號由 Horde 給（maxPlayers + 1 起跳），配置直接是那個角色、沒有裝備和投擲物
     const id = o.npc ? o.zid : this.freeIds.pop();
     const free = this.legacy && !o.loadout && !o.npc;
@@ -508,7 +512,7 @@ class Room {
   removePlayer(sid) {
     const p = this.players.get(sid);
     if (!p) return;
-    if (this.heist) this.heist.left(p);                  // V0.22：禮物留下來，記得他是哪一隊
+    if (this.sides) this.sides.left(p);                  // V0.22：禮物留下來，記得他是哪一隊
     if (p.fill) this.nb--;
     this.releaseAll(p);
     this.yuleClear(p); this.yuleSweep(p);                // V0.21
@@ -858,7 +862,7 @@ class Room {
 
   // at（V0.9）：指定地點（喪屍從哪裡冒出來）；不給 = 挑一個出生點
   spawn(p, at) {
-    const s = at || (this.heist ? this.heist.spot(p) : this.pickSpawn(p));      // V0.22：在自己的煙囪旁邊
+    const s = at || (this.sides ? this.sides.spot(p) : this.pickSpawn(p));      // V0.22：在自己的煙囪旁邊；V0.41：開場在自己那一半，之後離敵人遠、離隊友近
     p.x = s.x; p.y = s.y;
     p.alive = true;
     p.invulnUntil = p.zb || this.story ? 0 : this.time + CFG.SPAWN_INVULN;      // 喪屍、劇本（V0.13）沒有重生無敵
@@ -929,7 +933,7 @@ class Room {
     if (this.adm) this.adminTick(now);                     // V0.36.2：管理員指令留下來的效果（無敵、電腦停住、指令放的電腦）
     if (this.horde) this.horde.tick(now);                  // 喪屍模式（V0.9）：出喪屍、每隻喪屍送這一刻的操作（跟電腦對手一樣走 onInput）
     if (this.boss) this.boss.tick(now);                    // Boss 模式（V0.10）：流程、Boss 和小怪這一刻的操作
-    if (this.heist) this.heist.tick(now);                  // 偷禮物模式（V0.22）：補位的電腦這一刻的操作
+    if (this.sides) this.sides.tick(now);                  // 兩隊對抗（V0.22）：補位的電腦這一刻的操作
     if (this.story) this.story.tick();                     // 劇本模式（V0.13）：演出往前走、演員移動
     if (this.brood) this.brood.tick(now);                  // 召喚物（V0.9.1）：主人沒了、時間到的崩散；其餘的送這一刻的操作
     if (this.corpses.length && now - this.corpses[0].t > CORPSE_KEEP) this.corpses.shift();      // 太舊的屍體（V0.9.1）
@@ -985,7 +989,7 @@ class Room {
       this.priestAfter(now);                               // V0.36：不受動搖清掉這一刻新中的負面狀態、被固定在半空的人拉回原地、審判的釘落下
       this.updateItems(now);
     }
-    if (this.heist) this.heist.after(now);                 // V0.22：禮物出現、撿起來、送進煙囪
+    if (this.sides) this.sides.after(now);                 // V0.22：禮物出現、撿起來、送進煙囪
     if (this.adm) this.adminAfter();                       // V0.36.2
     this.updateMatch(now);
 
@@ -3873,6 +3877,7 @@ class Room {
     const credit = a && a !== v;
     if (credit) {
       a.kills++; a.acc.kills++; a.lastKillAt = now;
+      if (this.sides && !v.zb) this.sides.scored(a, v);         // V0.41：擊倒算分的模式
       a.streak++; streak = a.zb ? 0 : a.streak;                 // 喪屍（V0.9）不播連殺
       if (a.streak > a.acc.best) a.acc.best = a.streak;
       const wid = this.statKey(o.w);
@@ -3916,7 +3921,7 @@ class Room {
     if (m.state === STATE.WAITING) {
       if (this.liveCount >= this.minPlayers) this.startMatch(now, true);
     } else if (m.state === STATE.PLAYING) {
-      if (this.heist) { if (this.heist.over(now)) this.endMatch(now, null, this.heist.ot ? 'overtime' : 'time'); }      // V0.22：平手就延長到下一次得分
+      if (this.sides) { if (this.sides.over(now)) this.endMatch(now, null, this.sides.reason); }      // V0.22：平手就延長到下一次得分
       else if (this.endReq) this.endMatch(now, this.endReq.winner, this.endReq.reason);
       else if (this.timeLimit && now >= m.endsAt && !(this.boss && this.boss.state === 5)) this.endMatch(now, null, 'time');      // V0.10：Boss 已經倒下，時間到也算贏
       else if (this.coop) {
@@ -3941,7 +3946,7 @@ class Room {
     this.events.push(['start', m.round]);
     if (this.horde) this.horde.start(now);
     if (this.boss) this.boss.start(now);
-    if (this.heist) this.heist.start(now);               // V0.22
+    if (this.sides) this.sides.start(now);               // V0.22
   }
 
   // 排名：擊殺多的在前；同分比死亡少；再同分比誰先拿到最後一次擊殺
@@ -3961,7 +3966,7 @@ class Room {
   endMatch(now, winner, reason) {
     const m = this.match;
     const rank = this.ranking();
-    const hs = this.heist ? this.heist.summary() : null;      // V0.22：[獲勝的隊伍, 兩隊分數, 送最多的人…]
+    const hs = this.sides ? this.sides.summary() : null;      // V0.22：[獲勝的隊伍, 兩隊分數, 送最多（V0.41：擊倒最多）的人…]
     if (!winner && !this.coop && !hs) winner = rank.length && rank[0].kills > 0 ? rank[0] : null;   // 沒有人拿到任何擊殺就沒有贏家（喪屍模式沒有贏家）
     m.state = STATE.ENDED; m.nextAt = now + this.intermission;
     this.bullets.length = 0; this.grenades.length = 0;
@@ -3974,7 +3979,7 @@ class Room {
       this.breakCombo(p);
     }
     const bf = this.boss, won = !!bf && reason === 'slain';
-    const table = rank.map(p => (hs ? [p.id, p.name, p.kills, p.deaths, p.team, p.ht, p.hn] : bf ? [p.id, p.name, p.kills, p.deaths, Math.round(p.bd)] : [p.id, p.name, p.kills, p.deaths]));
+    const table = rank.map(p => (this.heist ? [p.id, p.name, p.kills, p.deaths, p.team, p.ht, p.hn] : hs ? [p.id, p.name, p.kills, p.deaths, p.team] : bf ? [p.id, p.name, p.kills, p.deaths, Math.round(p.bd)] : [p.id, p.name, p.kills, p.deaths]));
     const hd = this.horde, bs = bf ? bf.summary() : null;
     if (hd) hd.stop(now);
     if (bf) bf.stop();
@@ -3983,7 +3988,7 @@ class Room {
       duration: Math.round(now - m.startedAt),
       wave: hd ? hd.wave : 0,                  // 喪屍模式（V0.9）：撐到第幾波
       boss: bs ? bs.id : undefined, won: bf ? won : undefined,      // Boss 模式（V0.10）
-      winner: winner ? { id: winner.id, pid: winner.pid, name: winner.name, kills: winner.kills, deaths: winner.deaths } : (hs ? { id: 0, pid: null, name: this.mode.teams[hs[0]].name, kills: hs[1 + hs[0]], deaths: 0 } : null),
+      winner: winner ? { id: winner.id, pid: winner.pid, name: winner.name, kills: winner.kills, deaths: winner.deaths } : (hs && hs[0] >= 0 ? { id: 0, pid: null, name: this.mode.teams[hs[0]].name, kills: hs[1 + hs[0]], deaths: 0 } : null),
       players: rank.map(p => ({ id: p.id, pid: p.pid, name: p.name, kills: p.kills, deaths: p.deaths }))
     };
     this.lastResult = summary;
@@ -4000,7 +4005,7 @@ class Room {
   nextRound(now) {
     const m = this.match;
     if (this.shut) return;
-    if (this.heist && !this.heist.isOpen()) { this.shut = '「' + this.mode.name + '」的活動已經結束了，謝謝你來玩！'; return; }      // V0.22：這一場打完了，不再開下一場（index.js、local.js 會把大家送回大廳）
+    if (this.sides && !this.sides.isOpen()) { this.shut = '「' + this.mode.name + '」的活動已經結束了，謝謝你來玩！'; return; }      // V0.22：這一場打完了，不再開下一場（index.js、local.js 會把大家送回大廳）
     m.round++;
     if (this.adm && this.adm.map) { this.map = MAPS.get(this.adm.map); this.adm.map = null; }      // V0.36.2：管理員指令 map 指定的地圖
     else if (this.mode.rotateMap && !this.fixedMap) {
@@ -4025,7 +4030,7 @@ class Room {
     this.fxVer++;
     this.setupMap();
     this.events.push(['map', this.map.id]);
-    if (this.heist) this.heist.newRound();    // V0.22：重新分隊、換一批電腦
+    if (this.sides) this.sides.newRound();    // V0.22：重新分隊、換一批電腦
     for (const p of this.players.values()) {
       p.kills = 0; p.deaths = 0; p.streak = 0; p.lastKillAt = 0; p.combo = 0;
       p.cd = zeroCd(); p.ccd = this.zeroCcd(p); p.fcd = 0; p.thrNext = 0;
@@ -4083,7 +4088,7 @@ class Room {
     for (const p of this.players.values()) r.push(p.zb === 2 ? [p.id, '', 0, 0, 0, 0, p.chr.idx, 1, p.mo] : (p.zb ? [p.id, '', 0, 0, 0, 0, p.chr.idx, 1] :
       (p.thrall ? [p.id, p.name, p.kills, p.deaths, p.gone ? 1 : 0, 0, p.chr.idx, 0, 0, p.thrall.lord] : [p.id, p.name, p.kills, p.deaths, p.gone ? 1 : 0, 0, p.chr.idx])));
     // V0.22 偷禮物：第 12 個 = 隊伍、第 13 個 = 這一局送進多少分（中間沒有的補 0）
-    if (this.heist) for (const x of r) { const p = this.byId.get(x[0]); while (x.length < 11) x.push(0); x.push(p.team, p.ht); }
+    if (this.sides) for (const x of r) { const p = this.byId.get(x[0]); while (x.length < 11) x.push(0); x.push(p.team, p.ht); }
     return r;
   }
 
@@ -4403,7 +4408,7 @@ class Room {
       if (ab) msg.ab = ab;
       if (this.stacks.length || this.boxes.length || this.nights.length || this.yuleOn(p) || p.toy) this.yuleSnap(p, msg, dimR, now);      // V0.21：yc / yb / yx / yn / me.yu / yt / yd / yl
       if (this.wards.length || this.flames.length || this.worlds.length || this.mikoOn(p)) this.mikoSnap(p, msg, rows, dimR, now);      // V0.27：kw / kf / kz / me.of / mm / sn / sg
-      if (this.heist) this.heist.snap(p, msg, rows, dimR);        // V0.22：hs / hg / hk / me.hq / hd
+      if (this.sides) this.sides.snap(p, msg, rows, dimR);        // V0.22：hs / hg / hk / me.hq / hd；V0.41：hs
       if (this.radio) this.radio.snap(p, msg);                    // V0.35：rd 隊友說的話（敵人的封包裡沒有這一欄）
       this.skinMe(p, msg.me, now);                                // V0.17：wr / fl
       if (anyMask) this.maskFor(p, msg);                          // V0.17：偽裝中的人換成化名——一定要是送出前的最後一步
@@ -4421,7 +4426,7 @@ class Room {
   // 加入時回給客戶端的房間資訊
   info(p) {
     return {
-      mode: this.mode.id, map: this.map.id, legacy: this.legacy, team: this.heist ? p.team : undefined,
+      mode: this.mode.id, map: this.map.id, legacy: this.legacy, team: this.sides ? p.team : undefined,
       loadout: p.lo, free: p.free, skills: this.kOf(p), slots: p.slots, ch: p.chr.id,
       boss: this.boss ? this.boss.pick || 'random' : undefined,
       story: this.story ? this.story.info() : undefined,
@@ -4442,6 +4447,7 @@ class Room {
       case 'yule': { const r = this.debugYule(p, d); if (r) return r; break; }      // V0.21（server/yulefiend.js）
       case 'fate': this.debugFate(p, d); break;                                     // V0.33（server/fortuna.js）
       case 'miko': { const r = this.debugMiko(p, d); if (r) return r; break; }      // V0.27
+      case 'clash': return this.sides && !this.heist ? this.sides.debug(p, d) : null;      // V0.41 團隊擊倒賽（server/clash.js）
       case 'heist': return this.heist ? this.heist.debug(p, d) : null;      // V0.22 偷禮物模式（server/heist.js）
       case 'boss': return this.boss ? this.boss.debug(d) : null;      // V0.10 Boss 模式（server/boss.js）
       case 'story': return this.story ? this.story.debug(p, d) : null;      // V0.13 劇本模式（server/story.js）

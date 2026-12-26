@@ -26,6 +26,7 @@ const { Room } = require('./room.js');
 const { cleanOptions: cleanStory } = require('./story.js');
 const Bots = require('./bots.js');
 const Levels = require('./botlevels.js');
+const { Teams } = require('./teams.js');
 
 const BOT_COUNTS = [1, 3, 5, 7, 11, 15];
 const MAX_PLAYERS = 16;
@@ -154,8 +155,8 @@ class LocalServer {
     if (o.bots !== undefined) this.botCount = clampInt(o.bots, 0, MAX_PLAYERS - 1, this.botCount);
     if (Levels.has(o.level)) this.level = o.level;
     if (Levels.has(o.mate)) this.mate = o.mate;
-    const hz = this.room && this.room.heist;             // V0.22 偷禮物：下一次補人就照新的設定
-    if (hz) { hz.min = Math.max(3, Math.min(6, Math.round((this.botCount + 1) / 2))); hz.relevel(this.level, this.mateLevel); }
+    const hz = this.room && this.room.sides;             // V0.22 兩隊對抗：下一次補人就照新的設定
+    if (hz) { hz.resize(this.botCount); hz.relevel(this.level, this.mateLevel); }
     return { bots: this.botCount, level: this.level, mate: this.mateLevel };
   }
 
@@ -268,7 +269,7 @@ class LocalServer {
 
     const story = MODES.get(mode).story ? Object.assign(cleanStory(data.story), { seats: 1 }) : null;      // V0.13：單機的劇本只有自己一個人，沒有電腦對手
     const room = new Room('solo' + (this.roomSeq++), { maxPlayers: story ? 1 : MAX_PLAYERS, mode, map: mapId, boss: data.boss, story, hooks: {},
-      level: this.level, mate: this.mateLevel, team: Math.max(3, Math.min(6, Math.round((this.botCount + 1) / 2))), eventOpen: () => this.modeOpen(mode) });   // 每一場一個新編號：舊的重連金鑰不會接到新的一場
+      level: this.level, mate: this.mateLevel, team: Teams.sizeFor(MODES.get(mode), this.botCount), eventOpen: () => this.modeOpen(mode) });   // 每一場一個新編號：舊的重連金鑰不會接到新的一場
     room.solo = { bots: this.botCount, level: this.level, mate: this.mateLevel };
     this.room = room; this.brains = [];
     const loadout = Loadout.normalize(data.loadout && typeof data.loadout === 'object' ? data.loadout : null, { testChars: !!data.tk });
@@ -277,13 +278,13 @@ class LocalServer {
     if (!p) { this.closeRoom(); fn({ ok: false, error: '建立對戰失敗' }); return; }
     c.player = p;
     if (story) room.story.onMessage(p, ['ending', data.story && data.story.ending]);      // 結尾過場的設定（同 server/index.js）
-    if (room.heist) room.heist.sync();                   // V0.22 偷禮物：補位的電腦由房間自己管（server/heist.js），每一隊的人數照大廳選的電腦數量
+    if (room.sides) room.sides.sync();                   // V0.22 兩隊對抗：補位的電腦由房間自己管（server/teams.js），每一隊的人數照大廳選的電腦數量
     else if (!story) this.addBots(this.botCount);
     fn(Object.assign({ ok: true, id: p.id, room: room.id, name, max: room.maxPlayers, tick: room.tick, tickRate: CFG.TICK_RATE,
       version: CFG.VERSION, rk, solo: { bots: this.bots, level: this.level, mate: this.mateLevel } }, room.info(p)));
   }
 
-  get bots() { return this.room && this.room.heist ? this.room.heist.bots.length : this.brains.length; }
+  get bots() { return this.room && this.room.sides ? this.room.sides.bots.length : this.brains.length; }
 
   addBots(n) {
     const room = this.room;
@@ -345,7 +346,7 @@ class LocalServer {
   // 會提早想的電腦（夢魘）先把下一刻想好，工作才不會全部擠在模擬的那一幀（V0.32）。什麼時候想結果都一樣：看的是同一個畫面。
   // 有空檔就叫 think()，一次想一個（瀏覽器畫完一幀、下一幀還沒開始的時候；public/js/solo.js）；
   // 還沒想好的，在沒有模擬的那一幀想（left = 到下一刻之前還有幾幀，含這一幀，照這個分成幾份）；再來不及就等模擬的時候才想。
-  get crew() { return !this.room ? [] : this.room.heist ? this.room.heist.bots : this.brains; }
+  get crew() { return !this.room ? [] : this.room.sides ? this.room.sides.bots : this.brains; }
   get undecided() { let n = 0; for (const b of this.crew) if (b.early && !b.ready) n++; return n; }
   think() { for (const b of this.crew) if (b.early && !b.ready) { b.early(); return true; } return false; }
   early(left) { for (let n = Math.ceil(this.undecided / Math.max(1, left)); n > 0 && this.think(); n--); }

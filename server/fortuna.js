@@ -72,7 +72,7 @@ function install(Room, T) {
   // 右鍵做什麼：1 盟約（沒有隊友的模式）、2 繞在自己身上（合作模式只剩自己一個人）、0 不能用
   P.covMode = function (p) {
     if (!p.chr.covenant || this.story || this.mode.skills === false) return 0;
-    if (!this.coop && !this.heist) return 1;
+    if (!this.coop && !this.sides) return 1;
     for (const q of this.players.values()) if (q !== p && !q.zb && !q.gone && this.ally(p, q)) return 0;
     return 2;
   };

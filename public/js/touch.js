@@ -71,12 +71,13 @@
     if (at && fs.id >= 0) return fs.drag ? { x: at.x + Math.cos(fs.ang) * 60, y: at.y + Math.sin(fs.ang) * 60 } : { x: at.x, y: at.y };
     return o;
   }
-  // 這個人是不是自己人：合作模式的其他玩家、自己召喚的、同一個君王的眷屬
+  // 這個人是不是自己人：同一隊的人（兩隊對抗）、合作模式的其他玩家、自己召喚的、同一個君王的眷屬
   function mateOf(e) {
     var N = PA.Net, r = N && N.roster ? N.roster[e.id] : null, m = N && N.roster ? N.roster[N.myId] : null;
     if (PA.Story && PA.Story.on && !PA.Story.target(e)) return true;
     if (!r) return false;
     if (PA.Destiny && PA.Destiny.partner() === e.id) return true;      // 盟約裡的那一位（V0.33）
+    if (N.mode && N.mode.teams) return !!m && r.team !== undefined && r.team === m.team;      // V0.41：兩隊對抗（召喚物跟主人同一隊）
     return !!(N.mode && N.mode.coop && !r.npc) || (r.mo > 0 && r.mo === N.myId) || (r.lord > 0 && (r.lord === N.myId || (m && r.lord === m.lord))) || (!!m && m.lord > 0 && m.lord === e.id);
   }
   // 畫面上離 (x, y) 最近的敵人，牆擋著也算
@@ -432,7 +433,7 @@
 
     // ---- HUD 上可以點的東西：比分 = 完整排行榜（再點一次或點排行榜關閉）；武器欄 = 直接換到那一把
     var score = document.getElementById('hud-score'), big = document.getElementById('hud-big-board'), slots = document.getElementById('hud-slots');
-    if (score) score.addEventListener('pointerdown', function (e) { if (!active || !ingame || !enabled) return; e.preventDefault(); emit('board', !boardIsOn()); });
+    [score, document.getElementById('hud-clash')].forEach(function (n) { if (n) n.addEventListener('pointerdown', function (e) { if (!active || !ingame || !enabled) return; e.preventDefault(); emit('board', !boardIsOn()); }); });
     if (big) big.addEventListener('pointerdown', function (e) { if (!active || !ingame) return; e.preventDefault(); emit('board', false); });
     if (slots) slots.addEventListener('pointerdown', function (e) {
       if (!active || !ingame || !enabled) return;
@@ -978,7 +979,7 @@
     get firing() { return active && (fs.id >= 0 || latch.fire); },
     get canceling() { return active && latch.cancel; },
     get stick() { var m = active && enabled && mv.id >= 0 && mv.mag > MOVE_DEAD ? (mv.mag - MOVE_DEAD) / (1 - MOVE_DEAD) : 0; return { x: Math.cos(mv.ang || 0) * m, y: Math.sin(mv.ang || 0) * m }; },
-    aim: aim, bits: bits, hud: hud, drawOverlay: drawOverlay,
+    aim: aim, bits: bits, hud: hud, drawOverlay: drawOverlay, mateOf: mateOf,
     debug: function () {
       return {
         active: active, ingame: ingame, enabled: enabled, auto: autoTouch, alt: alt, aim: aimA, target: targetId,

@@ -240,7 +240,7 @@ function install(Room, T) {
     this.interrupt(q, now);
     q.kvx = 0; q.kvy = 0; q.moving = false; q.sprinting = false;
     this.breakCombo(q);
-    q.pin = { until: now + I.time, o: p.id, osid: p.sid, w: INVEST_W, x: q.x, y: q.y, c: !q.zb && !this.coop && !this.heist ? I.char : null };
+    q.pin = { until: now + I.time, o: p.id, osid: p.sid, w: INVEST_W, x: q.x, y: q.y, c: !q.zb && !this.coop && !this.sides ? I.char : null };
     this.events.push(['iv', p.id, 1, q.id, r1(q.x), r1(q.y), r2(I.time)]);
     return true;
   };

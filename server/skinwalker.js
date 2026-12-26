@@ -204,8 +204,8 @@ function install(Room, T) {
     return out;
   };
   // 名單的化名列
-  // V0.22 偷禮物：化名那一列多第 12 個 = 他真正的隊伍（頭飾、名字的記號不騙人，不然隊友會被自己人的標示害到）
-  P.skinRoster = function (q) { const s = q.wr.skin, r = [q.wr.alias, s.name, 0, 0, 0, 0, s.ch, s.foe, 0, 0, 1]; if (this.heist) r.push(q.team, 0); return r; };
+  // V0.22 兩隊對抗：化名那一列多第 12 個 = 他真正的隊伍（頭飾、名字的記號不騙人，不然隊友會被自己人的標示害到）
+  P.skinRoster = function (q) { const s = q.wr.skin, r = [q.wr.alias, s.name, 0, 0, 0, 0, s.ch, s.foe, 0, 0, 1]; if (this.sides) r.push(q.team, 0); return r; };
   // 組好的封包送給 p 之前（broadcast 的最後一步）。清單都是大家共用的陣列，所以一律換成新的，不能直接改
   P.maskFor = function (p, msg) {
     const m = this.masked(p);

@@ -53,6 +53,13 @@
         <div class="mid"><b id="hud-heist-time">5:00</b><span id="hud-heist-note"></span></div>
         <div class="team t1" id="hud-heist-1"><b id="hud-heist-s1">0</b><span id="hud-heist-n1">冰藍隊</span><canvas id="hud-heist-i1" width="15" height="13"></canvas></div>
       </div>
+      <!-- 團隊擊倒賽（V0.41）：兩隊的分數、離目標多遠、剩下的時間；下面一行是自己的擊倒和倒下；public/js/clash.js -->
+      <div id="hud-clash" class="panel hidden">
+        <div class="team t0" id="hud-clash-0"><canvas id="hud-clash-i0" width="15" height="13"></canvas><span id="hud-clash-n0">紅隊</span><b id="hud-clash-s0">0</b><i class="to"><i id="hud-clash-b0"></i></i></div>
+        <div class="mid"><b id="hud-clash-time">6:00</b><span id="hud-clash-note"></span></div>
+        <div class="team t1" id="hud-clash-1"><b id="hud-clash-s1">0</b><span id="hud-clash-n1">冰藍隊</span><canvas id="hud-clash-i1" width="15" height="13"></canvas><i class="to"><i id="hud-clash-b1"></i></i></div>
+      </div>
+      <div id="hud-clash-me" class="panel hidden"></div>
       <!-- 背著的禮物（和聖誕魔人自己的「禮物」是兩回事，那個在 hud-gifts） -->
       <div id="hud-bag" class="panel hidden"><span class="lbl">背袋</span><canvas id="hud-bag-pips" width="69" height="21"></canvas><span id="hud-bag-note"></span></div>
 
@@ -226,6 +233,7 @@
       <div id="hud-big-board" class="panel hidden">
         <div class="board-title">戰場排行（按住 Tab）</div>
         <table><thead><tr><th>#</th><th>玩家</th><th>擊殺</th><th>死亡</th><th class="ast">助攻</th><th class="dmg">傷害</th><th class="gift">送進</th></tr></thead><tbody id="hud-big-list"></tbody></table>
+        <div id="hud-big-teams" class="clash-teams"></div>
       </div>
 
       <div id="hud-end" class="panel hidden">
@@ -233,6 +241,7 @@
         <div id="hud-end-sub"></div>
         <div id="hud-end-top" class="hidden"></div>
         <table><thead><tr><th>#</th><th>玩家</th><th>擊殺</th><th>死亡</th><th class="ast">助攻</th><th class="dmg">傷害</th><th class="gift">送進</th></tr></thead><tbody id="hud-end-list"></tbody></table>
+        <div id="hud-end-teams" class="clash-teams"></div>
         <div id="hud-end-next"></div>
       </div>
     </div>
@@ -402,6 +411,7 @@
   <script src="js/yuletown.js"></script>
   <script src="js/heistart.js"></script>
   <script src="js/heist.js"></script>
+  <script src="js/clash.js"></script>
   <script src="js/quartet.js"></script>
   <script src="js/bossview.js"></script>
   <script src="js/frontier.js"></script>

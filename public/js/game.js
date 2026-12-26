@@ -127,6 +127,8 @@
   function tctx(quiet) { TCTX.me = Net.myId; TCTX.quiet = !!quiet; return TCTX; }
   // V0.22（偷禮物）：頭飾、袋子、禮物、比分都在 public/js/heist.js；事件格式在 server/heist.js 開頭
   var CM = PA.Comms, TH = PA.Thoughts;      // V0.35：隊友的話、思維顯示
+  function sides() { return HZ && HZ.on ? HZ : PA.Clash && PA.Clash.on ? PA.Clash : null; }      // V0.41：兩隊對抗的模式（偷禮物、團隊擊倒賽）是哪一個在畫
+  function feedCols(a, b) { var s = sides(); return s ? [a ? s.color(s.teamOf(a)) : '', s.color(s.teamOf(b))] : null; }      // 擊倒訊息裡兩個人的名字用隊伍的顏色
   var HZ = PA.Heist, HCTX = { HUD: HUD, quiet: false };
   function gctx(quiet) { GCTX.me = Net.myId; GCTX.quiet = !!quiet; return GCTX; }
   // 「無止境的飢餓」（V0.7.2，溫迪戈）：這個人目前第幾級（在快照的角色狀態裡；沒有這個被動的角色是 0）
@@ -1616,7 +1618,7 @@
         var dfx = charOfId(id).death;
         if (dfx && dfx.kind === 'fog' && !quiet) { FX.fogBurst(dx, dy, dfx.radius); Audio.play('smoke', dx, dy); }
         if (dW && dW.skill === 'recoilbullet') dlab = (charOfId(id).pact || {}).name || dW.name;
-        HUD.killFeed(killer && !selfKill ? nameOf(killer) : '', dw, nameOf(id), killer === me && !selfKill ? 'mine' : (id === me ? 'dead' : ''), dlab);
+        HUD.killFeed(killer && !selfKill ? nameOf(killer) : '', dw, nameOf(id), killer === me && !selfKill ? 'mine' : (id === me ? 'dead' : ''), dlab, feedCols(killer && !selfKill ? killer : 0, id));
         if (id === me) { HUD.death(true, killer && !selfKill ? nameOf(killer) : '', dw, dlab); HUD.combo(0); FX.shake(6, 0.35); }
         if (killer === me && id !== me) {                 // 擊殺提示與連殺
           var stx = streakText(streak);
@@ -1650,15 +1652,15 @@
         HUD.end(false); HUD.death(false);
         state.corpseN = 0; FX.reset(); lastNum = {};
         if (PA.BossView) PA.BossView.reset();
-        HUD.toast(Net.mode && Net.mode.boss ? Net.mode.name + '：合力打倒 Boss' : Net.mode && Net.mode.coop ? Net.mode.name + '開始，撐得越久越好' : '第 ' + e[1] + ' 回合開始' + (Net.mode ? '　' + Net.mode.name : '') + (HZ && HZ.on ? '　你是' + Net.mode.teams[HZ.teamOf(me)].name : ''), HZ && HZ.on ? HZ.color(HZ.teamOf(me)) : '#f4f4ec', 'kill');
+        HUD.toast(Net.mode && Net.mode.boss ? Net.mode.name + '：合力打倒 Boss' : Net.mode && Net.mode.coop ? Net.mode.name + '開始，撐得越久越好' : '第 ' + e[1] + ' 回合開始' + (Net.mode ? '　' + Net.mode.name : '') + (sides() ? '　你是' + Net.mode.teams[sides().teamOf(me)].name : ''), sides() ? sides().color(sides().teamOf(me)) : '#f4f4ec', 'kill');
         Audio.play('start');
         syncInput();
         break;
       }
       case 'end': {                                       // ['end', 贏家(0 = 沒有), 原因, 名次表, 幾秒後下一回合]
         HUD.bigBoard(false); HUD.death(false); HUD.combo(0);
-        HUD.end(true, { winner: e[1], reason: e[2], table: e[3] || [], sec: e[4] || 0, myId: me, mode: Net.mode, hs: Net.mode && Net.mode.heist ? e[5] || null : null, zw: Net.mode && (Net.mode.boss || Net.mode.heist) ? null : e[5] || null, bo: Net.mode && Net.mode.boss ? e[5] || null : null, as: e[6] || null });   // zw：喪屍模式（V0.9）[撐到第幾波, 撐了幾秒]
-        Audio.play('end', undefined, undefined, e[1] === me || e[2] === 'slain' || (HZ && HZ.on && e[5] && e[5][0] === HZ.teamOf(me)) ? 1 : 0);
+        HUD.end(true, { winner: e[1], reason: e[2], table: e[3] || [], sec: e[4] || 0, myId: me, mode: Net.mode, hs: Net.mode && Net.mode.teams ? e[5] || null : null, zw: Net.mode && (Net.mode.boss || Net.mode.teams) ? null : e[5] || null, bo: Net.mode && Net.mode.boss ? e[5] || null : null, as: e[6] || null });   // zw：喪屍模式（V0.9）[撐到第幾波, 撐了幾秒]
+        Audio.play('end', undefined, undefined, e[1] === me || e[2] === 'slain' || (sides() && e[5] && e[5][0] === sides().teamOf(me)) ? 1 : 0);
         syncInput();                                      // 結算期間凍結操作（Net.match.state 這時已經是 2）
         break;
       }
@@ -1786,7 +1788,7 @@
         else if (e[2] === 2) HUD.toast('第 ' + e[1] + ' 波清除！' + e[3] + ' 秒後下一波', '#8fffb0', 'kill');
         break;
       }
-      case 'left': if (!(PA.Heist && PA.Heist.on && /^電腦·/.test(nameOf(id)))) HUD.feed([nameOf(id), '離開了戰場']);      // V0.22：補位的電腦來來去去，不用說
+      case 'left': if (!(sides() && /^電腦·/.test(nameOf(id)))) HUD.feed([nameOf(id), '離開了戰場']);      // V0.22：補位的電腦來來去去，不用說
         delete vis[id]; dropSpear(id); break;
       case 'gone': HUD.feed([nameOf(id), '斷線了']); break;
       case 'back': HUD.feed([nameOf(id), '重新連線了']); break;
@@ -2175,6 +2177,7 @@
     FX.update(dt, state.ents);
     if (GD) GD.update(dt, t, state.ents);                 // 黑金的特效（V0.9.5）
     if (LV) LV.update(FX.stopped ? 0 : dt, t);            // 巨尾、踹（V0.19）
+    if (PA.Clash) PA.Clash.update(dt);                     // 團隊擊倒賽（V0.41）：比分
     if (HZ) HZ.update(dt, t);                             // 偷禮物（V0.22）：光點、比分、背袋
     if (CM) CM.update(dt, t, me && me.alive ? me : null, cam, state.ents);      // 隊友的話、小地圖（V0.35）
     if (TH) TH.update(t);                                 // 思維顯示（V0.35，單機加 &test）
@@ -2302,7 +2305,7 @@
     var k;
     if (full) { for (k in vis) delete vis[k]; nameCache = {}; }
     else for (k in vis) { vis[k].has = false; vis[k].downBy = 0; vis[k].grabTarget = 0; }
-    state.corpseN = 0; lastNum = {}; FX.reset(); if (GD) GD.reset(); if (WH) WH.reset(); if (AL) AL.reset(); if (DS) DS.reset(); if (GS) GS.reset(); if (LV) LV.reset(); if (YU) YU.reset(); if (KG) KG.reset(); if (FN) FN.reset(); if (HZ) HZ.reset(); if (CM) CM.reset(); fakes.length = 0; if (PA.BossView) PA.BossView.reset(); if (PA.Huh) PA.Huh.reset(); camSnap = true; acc = 0; hitMark = 0; zoomHold = 0;
+    state.corpseN = 0; lastNum = {}; FX.reset(); if (GD) GD.reset(); if (WH) WH.reset(); if (AL) AL.reset(); if (DS) DS.reset(); if (GS) GS.reset(); if (LV) LV.reset(); if (YU) YU.reset(); if (KG) KG.reset(); if (FN) FN.reset(); if (HZ) HZ.reset(); if (PA.Clash) PA.Clash.reset(); if (CM) CM.reset(); fakes.length = 0; if (PA.BossView) PA.BossView.reset(); if (PA.Huh) PA.Huh.reset(); camSnap = true; acc = 0; hitMark = 0; zoomHold = 0;
     if (LT) LT.reset();                                   // V0.36
     state.ents = EMPTY; state.spears.length = 0; spearOf = {};
     dimK = 0; state.dim = null;

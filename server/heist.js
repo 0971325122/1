@@ -7,11 +7,7 @@
  * 房間有 this.heist 才會跑，room.js 在固定的幾個地方呼叫它（找「V0.22」就看得到每一個接點）。
  *
  * ── 分隊 ────────────────────────────────────────────────────
- *   p.team  0 = 紅隊、1 = 冰藍隊；每個人（含電腦、召喚物）都有。room.js 的 ally()／teamOf()／allyOwner() 都看它。
- *   真人加入時進真人比較少的那一隊（一樣多就隨機），每一局重新隨機分。電腦由這裡自己管（this.bots，單機和連線都是）：
- *   兩隊都補到 max(teamMin, 真人比較多的那一隊)，真人進來就讓一個電腦離開、真人走了再補回來。
- *   電腦不算房間的人數（p.fill、room.nb）：只剩電腦的房間會關掉。
- *   主人已經離開的東西（還在飛的子彈、火、霧…）記得他原本是哪一隊（this.old），不會打到自己的隊友。
+ *   V0.41 起在 server/teams.js（和團隊擊倒賽共用）；這個類別繼承它。
  * ── 禮物 ────────────────────────────────────────────────────
  *   this.gifts  Map 編號 → { id, x, y, s: 1 小 / 3 大, no: 誰暫時不能撿, at: 到什麼時候 }
  *   p.bag       背著的 [分數, …]；p.bagT 在煙囪旁邊站到什麼時候可以再送一個；p.ht／p.hn 這一局送進多少分、幾個
@@ -40,104 +36,19 @@
  * 測試指令（PA_TEST_HOOKS）：heist { team, score: [紅, 藍], left: 還剩幾秒, bag: [1, 3, …], gift: { x, y, s }, clear: 1 清掉地上的, freeze: 電腦停住, bots: 0 = 不要電腦 }
  */
 const CFG = require('../shared/config.js');
-const MODES = require('../shared/modes.js');
-const Bots = require('./bots.js');
-const Levels = require('./botlevels.js');
+const { Teams } = require('./teams.js');
 
 const PR = CFG.PLAYER_R;
 const AIR_KINDS = { impale: 1, sever: 1, wrath: 1, assault: 1, lash: 1, pikes: 1, blink: 1, flue: 1, opening: 1 };      // 會飛起來或瞬間移動的技能（kind）
 
-class Heist {
+class Heist extends Teams {
   constructor(room, H, opts) {
-    this.room = room; this.H = H;
-    this.map = room.map.heist;
-    this.level = Levels.clean(opts.level, 'normal');
-    this.mate = Levels.clean(opts.mate, null);            // V0.32：和真人同一隊的電腦用哪一級（只有單機會給；null = 都用 level）
-    this.min = Math.max(0, Math.min(H.teamMax, opts.team === undefined ? H.teamMin : opts.team));
-    this.eventOpen = opts.eventOpen || (() => MODES.open(room.mode.id, Date.now()));
-    this.rnd = opts.rnd || Math.random;
-    this.bots = []; this.botSeq = 0; this.syncAt = 0; this.frozen = false;
-    this.old = new Map();                                // 離開的人（連線編號）→ 隊伍
-    this.score = [0, 0]; this.ot = false; this.mult = 1; // mult：得分的倍率（之後的規則會用到）
+    super(room, H, opts);                                // 分隊、補位的電腦（V0.41 抽到 server/teams.js）
+    this.H = H; this.map = room.map.heist;
+    this.mult = 1;                                       // 得分的倍率（之後的規則會用到）
     this.gifts = new Map(); this.treeAt = Infinity; this.scatAt = Infinity; this.pair = null;
-    this.cast = []; this.recast();
   }
-
-  // ------------------------------------------------------------------ 分隊與電腦
-  recast() {                                             // 這一局電腦用哪些角色：兩隊的第 k 個用一樣的，陣容才公平
-    const seen = new Set(), list = [];
-    Bots.ARCHETYPES.map((a, i) => [this.rnd(), a, i]).sort((x, y) => x[0] - y[0]).forEach(([, a, i]) => { if (!seen.has(a.c)) { seen.add(a.c); list.push(i); } });
-    this.cast = list;
-  }
-  humans(t) { let n = 0; for (const p of this.room.players.values()) if (!p.zb && !p.fill && (t === undefined || p.team === t)) n++; return n; }
-  // 真人加入之前：決定進哪一隊，位子滿了就先請一個電腦離開
-  enter() {
-    const a = this.humans(0), b = this.humans(1), t = a === b ? (this.rnd() < 0.5 ? 0 : 1) : (a < b ? 0 : 1);
-    if (!this.room.freeIds.length) this.dropBot(t) || this.dropBot(1 - t);
-    return t;
-  }
-  sync() {
-    const want = Math.max(this.min, this.humans(0), this.humans(1));
-    const lack = [0, 0];
-    for (let t = 0; t < 2; t++) {
-      let n = this.bots.filter((b) => b.p.team === t).length;
-      const need = this.min || this.humans() ? want - this.humans(t) : 0;
-      while (n > need && this.dropBot(t)) n--;
-      lack[t] = need - n;
-    }
-    // 兩隊輪流補（先後隨機）：同一刻誰先動作照進房間的順序，一次補完一整隊會讓那一隊佔便宜
-    let t = this.rnd() < 0.5 ? 0 : 1, k = 0;
-    while (lack[0] > 0 || lack[1] > 0) {
-      if (lack[t] <= 0) t = 1 - t;
-      if (!this.addBot(t)) break;
-      lack[t]--;
-      if (k++ % 2 === 0) t = 1 - t;                      // 甲乙乙甲甲乙…
-    }
-  }
-  addBot(t) {
-    const room = this.room;
-    if (!room.freeIds.length) return false;
-    const used = new Set(this.bots.map((b) => b.p.name)), free = Bots.NAMES.filter((n) => !used.has(Bots.NAME_PREFIX + n));
-    const k = this.bots.filter((b) => b.p.team === t).length + this.humans(t);
-    const p = room.addPlayer({ id: 'hbot-' + room.id + '-' + (++this.botSeq), emit() {} }, Bots.NAME_PREFIX + free[Math.floor(this.rnd() * free.length)],
-      { loadout: Bots.pickLoadout(this.rnd, this.cast[k % this.cast.length], room.mode.id), fill: true, team: t });
-    if (!p) return false;
-    this.bots.push(Levels.make(room, p, this.levelOf(t), this.rnd));
-    return true;
-  }
-  // V0.32：第 t 隊的電腦是哪一級。單機的真人那一隊用「隊友難度」，另一隊用「對手難度」
-  levelOf(t) { return this.mate && this.humans(t) ? this.mate : this.level; }
-  // 難度改了：場上的電腦換一個腦袋，人（位置、血量、背著的禮物）不變
-  relevel(level, mate) {
-    this.level = level; this.mate = mate;
-    this.bots = this.bots.map((b) => {
-      const want = this.levelOf(b.p.team);
-      if (b.level === want) return b;
-      if (Bots.LEVELS[b.level] && Bots.LEVELS[want]) { b.L = Bots.LEVELS[want]; return b; }      // 簡單、普通、困難是同一個腦袋，換一組數字就好
-      return Levels.make(this.room, b.p, want, this.rnd);
-    });
-  }
-  // 請一個電腦離開：先挑倒下的、再挑身上沒有禮物的
-  dropBot(t) {
-    let best = null, bs = Infinity;
-    for (const b of this.bots) {
-      if (b.p.team !== t) continue;
-      const s = (b.p.alive ? 10 : 0) + b.p.bag.length;
-      if (s < bs) { bs = s; best = b; }
-    }
-    if (!best) return false;
-    this.room.removePlayer(best.p.sid);
-    return true;
-  }
-  // room.removePlayer：人（或電腦）離開了
-  left(p) {
-    this.spill(p, 2);
-    this.old.set(p.sid, p.team);
-    if (this.old.size > 200) this.old.delete(this.old.keys().next().value);
-    this.bots = this.bots.filter((b) => b.p !== p);
-    this.syncAt = 0;
-  }
-  teamOfSid(sid) { const t = this.old.get(sid); return t === undefined ? -1 : t; }
+  left(p) { this.spill(p, 2); super.left(p); }           // 離開的人把禮物留下來
 
   // 在自己的煙囪旁邊復活：挑離隊友最遠的那一個點
   spot(p) {
@@ -153,17 +64,11 @@ class Heist {
   }
 
   // ------------------------------------------------------------------ 一局
-  isOpen() { return !!this.eventOpen(); }
-  // 新的一局（room.nextRound，還沒重生）：重新隨機分隊，真人平均分到兩邊
+  // 新的一局（room.nextRound，還沒重生）
   newRound() {
     this.sweep();
-    const hs = [];
-    for (const p of this.room.players.values()) { p.ht = 0; p.hn = 0; if (!p.zb && !p.fill) hs.push([this.rnd(), p]); }
-    const first = this.rnd() < 0.5 ? 0 : 1;
-    hs.sort((a, b) => a[0] - b[0]).forEach(([, p], i) => { p.team = (i + first) % 2; });
-    for (const b of this.bots.slice()) this.room.removePlayer(b.p.sid);      // 電腦也換一批（角色、隊伍）
-    this.recast(); this.sync();
-    this.room.rosterDirty = true;
+    for (const p of this.room.players.values()) { p.ht = 0; p.hn = 0; }
+    this.reshuffle();
   }
   start(now) {
     this.sweep();
@@ -192,16 +97,10 @@ class Heist {
   }
 
   // ------------------------------------------------------------------ 每個 tick
-  // 模擬之前（room.step 開頭）：電腦決定這一刻的操作
-  tick(now) {
-    if (now >= this.syncAt) { this.syncAt = now + 1; if (this.humans() || this.min) this.sync(); }
-    if (this.frozen) return;
-    for (const b of this.bots) b.tick();
-  }
   // 模擬之後：禮物出現、撿、送；被打到的電腦記下是誰打的
   after(now) {
     const room = this.room, H = this.H;
-    for (const e of room.events) if (e[0] === 'hit' && e[2]) { const b = this.bots.find((x) => x.p.id === e[1]); if (b) b.hurt(e[2]); }
+    super.after(now);
     if (room.match.state !== 1) return;
     if (now >= this.treeAt) { this.treeAt = now + H.treeEvery; this.underTree(now); }
     if (now >= this.scatAt) { this.scatAt = now + H.scatterEvery; this.scatter(now); }

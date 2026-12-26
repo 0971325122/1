@@ -1261,6 +1261,16 @@
       f.push('背著禮物時飛行、瞬移、鑽煙囪，禮物會留在原地');
       return f;
     }
+    if (m.clash) {                                      // 團隊擊倒賽（V0.41）
+      var kz = m.clash;
+      f.push('隨機分隊，最多 ' + kz.teamMax + ' 對 ' + kz.teamMax);
+      f.push('目標分數 = 每隊人數 × ' + kz.each + '（3 對 3 是 ' + 3 * kz.each + ' 分）');
+      f.push('時間 ' + clock(m.timeLimit) + '，平手就延長到下一次擊倒');
+      f.push('人不夠由電腦補到至少 ' + kz.teamMin + ' 對 ' + kz.teamMin + '，兩隊人數永遠一樣' + (PA.SOLO ? '（單機照你選的電腦數量，最少 ' + kz.soloMin + ' 對 ' + kz.soloMin + '）' : ''));
+      f.push('倒下 ' + (m.respawn || CFG.RESPAWN_TIME) + ' 秒後在離敵人遠、離隊友近的地方復活');
+      f.push('紅隊 ▲ 三角旗、腳下整圈；冰藍隊 ◆ 燕尾旗、腳下四段的圈');
+      return f;
+    }
     if (m.coop) {                                       // 喪屍模式（V0.9）：合作打電腦，沒有勝負
       f.push('所有玩家同一隊，互相打不到');
       f.push('喪屍一波一波出現，每波更多、更強');

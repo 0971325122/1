@@ -63,7 +63,7 @@ function flood(map, x0, y0) {
   await test('模式清單有「劇本」（之後 V0.22 再多一個活動模式），其他模式的順序沒動；有自己的地圖和角色、沒有勝負、地上沒有東西', () => {
     const M = MODES.get('story'), v = CFG.VERSION.split('.').map(Number);
     assert(v[0] > 0 || v[1] >= 13, '版本：' + CFG.VERSION);
-    assert(MODES.order.join() === 'ffa,timed,melee,highdmg,zombie,boss,story,heist', '模式清單：' + MODES.order);
+    assert(MODES.order.join() === 'ffa,timed,clash,melee,highdmg,zombie,boss,story,heist', '模式清單：' + MODES.order);
     assert(M.name === '劇本' && M.story && M.coop && !M.pickups && !M.timeLimit && !M.scoreLimit && !M.rotateMap, J(M));
     const s = DATA.get('winter');
     assert(s && s.name === '長冬' && s.map === 'pass' && DATA.ORDER[0] === 'winter', '劇本清單');

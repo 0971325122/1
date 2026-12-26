@@ -584,6 +584,37 @@ body.touch #hud-heist { top: var(--touch-t, 6px); font-size: var(--u); padding: 
 body.touch #hud-bag { top: calc(var(--touch-t, 6px) + var(--u) * 4); }
 #lobby-modes .lb-opt.event { border-color: #ffd24a; } #lobby-modes .lb-opt .ev { display: inline-block; margin-right: 0.45em; padding: 0 0.35em; background: #b8222c; color: #fff; font-size: 0.8em; }
 
+/* ---------- 團隊擊倒賽（V0.41；public/js/clash.js）：上方的比分、自己的擊倒數、分成兩隊兩欄的排行榜和結算 ---------- */
+#hud-clash { left: 50%; top: var(--u); transform: translateX(-50%); display: flex; align-items: center; gap: calc(var(--u) * 0.9); white-space: nowrap; padding: calc(var(--u) * 0.3) calc(var(--u) * 0.6) calc(var(--u) * 0.45); }
+#hud-clash.hidden, #hud-clash-me.hidden { display: none; }
+#hud-clash .team { position: relative; display: flex; align-items: center; gap: 0.45em; padding: 0.1em 0.5em 0.35em; font-size: var(--u); }
+#hud-clash .team b { font-size: 1.9em; line-height: 1.05; min-width: 1.35em; text-align: center; }
+#hud-clash .t0 { color: #ff8478; } #hud-clash .t1 { color: #8fdcff; }
+#hud-clash .to { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: #3a3646; } #hud-clash .to i { position: absolute; top: 0; bottom: 0; width: 0; background: #e8483f; left: 0; } #hud-clash .t1 .to i { left: auto; right: 0; background: #6cc6f0; }
+#hud-clash .team.mine { background: rgba(255, 255, 255, 0.07); }
+#hud-clash .team.mine::after { content: '你'; font-size: 0.75em; color: var(--ink); background: #f2c037; padding: 0 0.35em; }
+#hud-clash .t0.mine::after { order: -1; } #hud-clash .t1.mine::after { order: 9; }
+#hud-clash .bump b { color: #fff6cf; text-shadow: 0 0 6px #ffd24a; }
+#hud-clash canvas, .clash-teams canvas { width: calc(var(--u) * 2.1); height: calc(var(--u) * 1.82); image-rendering: pixelated; }
+#hud-clash .mid { display: flex; flex-direction: column; align-items: center; min-width: 3.6em; }
+#hud-clash-time { font-size: calc(var(--u) * 1.5); color: var(--text); } #hud-clash-time.hot { color: #ffd24a; }
+#hud-clash-note { font-size: calc(var(--u) * 0.8); color: #ffd24a; }
+#hud-clash-me { left: 50%; top: calc(var(--u) * 5.1); transform: translateX(-50%); font-size: calc(var(--u) * 0.85); white-space: nowrap; padding: calc(var(--u) * 0.15) calc(var(--u) * 0.7); color: var(--text); }
+#hud.clash #hud-score { display: none; }
+.clash-teams { display: none; }
+#hud-end.split > table, #hud-big-board.split > table { display: none; }
+#hud-end.split .clash-teams, #hud-big-board.split .clash-teams { display: flex; gap: calc(var(--u) * 1); align-items: flex-start; }
+#hud-big-board.split { background: rgba(20, 18, 28, 0.93); }
+#hud-end.split, #hud-big-board.split { min-width: calc(var(--u) * 42); max-width: 96vw; box-sizing: border-box; }
+.clash-teams .ct { flex: 1 1 0; min-width: 0; border-top: 4px solid #e8483f; background: rgba(232, 72, 63, 0.08); padding-bottom: 0.3em; }
+.clash-teams .ct.t1 { border-top: 4px dashed #6cc6f0; background: rgba(108, 198, 240, 0.08); }
+.clash-teams .ct.win { outline: 2px solid var(--gold); }
+.clash-teams .ct-head { display: flex; align-items: center; gap: 0.5em; padding: 0.3em 0.5em; font-size: calc(var(--u) * 1.15); color: #ff8478; white-space: nowrap; } .clash-teams .t1 .ct-head { color: #8fdcff; }
+.clash-teams .ct-head b { margin-left: auto; font-size: 1.6em; line-height: 1; } .clash-teams .you, .clash-teams .won { font-size: 0.7em; color: var(--ink); background: #f2c037; padding: 0 0.4em; } .clash-teams .won { background: #8fffb0; }
+.clash-teams table { table-layout: fixed; } .clash-teams th:first-child { width: 58%; } .clash-teams td.nm { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+body.touch #hud-clash { top: var(--touch-t, 6px); font-size: var(--u); padding: 0.15em 0.4em 0.3em; pointer-events: auto; touch-action: none; cursor: pointer; }
+body.touch #hud-clash-me { top: calc(var(--touch-t, 6px) + var(--u) * 4.4); }
+
 /* V0.27.2（巫女的三千大世界）：空間斬那一刻，其他人的畫面黑白一閃，介面跟著變黑白 */
 #hud.mono, #overlay.mono, #hurt.mono { filter: grayscale(1) contrast(1.4); }
 

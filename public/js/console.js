@@ -285,7 +285,7 @@
   // 測試場的標示放在上方比分面板的正下方（面板的高度看模式和螢幕），不要蓋住裡面的字
   function under() {
     var b = 0, y;
-    ['hud-score', 'hud-heist', 'hud-boss', 'hud-bag'].forEach(function (id) { var e = document.getElementById(id), r; if (!e || !e.offsetWidth || !e.getBoundingClientRect) return; r = e.getBoundingClientRect(); if (r.bottom > b && r.bottom < window.innerHeight * 0.45) b = r.bottom; });
+    ['hud-score', 'hud-heist', 'hud-clash', 'hud-clash-me', 'hud-boss', 'hud-bag'].forEach(function (id) { var e = document.getElementById(id), r; if (!e || !e.offsetWidth || !e.getBoundingClientRect) return; r = e.getBoundingClientRect(); if (r.bottom > b && r.bottom < window.innerHeight * 0.45) b = r.bottom; });
     y = Math.round(b + 4); if (b > 0 && y !== tmTop) { tmTop = y; E.tm.style.top = y + 'px'; }
   }
   // 每 0.25 秒看一次：資格沒了（換掉神父、離開戰場、斷線）就收起來；測試場的標示跟著伺服器

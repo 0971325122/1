@@ -252,6 +252,12 @@
     return { foe: !(m && m.coop), mate: !!(m && (m.coop || m.teams)) };
   }
 
+  // 選幾名電腦會變成幾對幾（和 server/teams.js 的 sizeFor 同一套算法）
+  function teamNote(id) {
+    var m = PA.MODES.get(id), T = m.heist || m.clash, n = Math.max(T.soloMin || T.teamMin, Math.min(T.teamMax, Math.round((opts.bots + 1) / 2)));
+    return '分成兩隊：' + n + ' 對 ' + n + '（連你在內）。' + (m.clash ? '先到 ' + n * m.clash.each + ' 分獲勝。' : '');
+  }
+
   // ------------------------------------------------------------------ 大廳：電腦的數量和難度
   var box = null;
   // 樣式沿用大廳的選項按鈕（lb-field、lb-opt），看起來跟模式、地圖那兩列一樣
@@ -280,7 +286,7 @@
     var r1 = make('div', 'lb-row'); r1.id = 'solo-bots';
     COUNTS.forEach(function (n) { r1.appendChild(chip(n + ' 名', n === opts.bots, function () { Solo.set({ bots: n }); }, { bots: n })); });
     f1.appendChild(r1);
-    if (side.mate) f1.appendChild(make('div', 'lb-info', side.foe ? '分成兩隊，每隊 3 到 6 人。' : modeId === 'boss' ? '電腦和你同一隊。Boss 的生命會跟著人數變多。' : '電腦和你同一隊。喪屍的數量會跟著人數變多。'));
+    if (side.mate) f1.appendChild(make('div', 'lb-info', side.foe ? teamNote(modeId) : modeId === 'boss' ? '電腦和你同一隊。Boss 的生命會跟著人數變多。' : '電腦和你同一隊。喪屍的數量會跟著人數變多。'));
     box.appendChild(f1);
     levelRow('solo-levels', '對手難度', 'level', side.foe, '這個模式的敵人有自己的強度，不看這裡');
     levelRow('solo-mates', '隊友難度', 'mate', side.mate, '這個模式沒有隊友');
