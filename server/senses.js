@@ -49,9 +49,9 @@ const BARS = 12;                 // 頭上的血條有幾格
 const STRIDE = 25, STRIDE_RUN = 32, STEP_HEAR = 230;
 const MUTE = new Set([ACT.AIR, ACT.LAND, ACT.BAT, ACT.POUNCE, ACT.ALOFT, ACT.VAULT, ACT.WRATH, ACT.ASSAULT, ACT.COCOON, ACT.CRUSADE, ACT.GULP, ACT.FLUE]);
 // 鏡頭外聽得到的聲音：事件 → [最遠幾 px, 哪一種]
-const SOUND = { shot: [430, 'shot'], sw: [240, 'swing'], cs: [380, 'skill'], sk: [380, 'skill'], fs: [300, 'skill'], hl: [430, 'skill'], fy: [300, 'skill'], ex: [480, 'boom'], cx: [400, 'boom'], hit: [280, 'fight'], gb: [320, 'skill'], tg: [320, 'skill'], bk: [320, 'skill'] };
+const SOUND = { shot: [430, 'shot'], hxf: [430, 'shot'], sw: [240, 'swing'], cs: [380, 'skill'], sk: [380, 'skill'], fs: [300, 'skill'], hl: [430, 'skill'], fy: [300, 'skill'], ex: [480, 'boom'], cx: [400, 'boom'], hit: [280, 'fight'], gb: [320, 'skill'], tg: [320, 'skill'], bk: [320, 'skill'] };
 // 事件的位置寫在第幾欄；沒列出來的，位置就是 e[1] 那個人站的地方
-const AT = { shot: 3, be: 2, hit: 4, spawn: 2, ex: 2, cx: 2, hl: 3, die: 4, tg: 3, sq: 2, zh: 1, dr: 1, lk: 1, bk: 2, kis: 3, pit: 3, df: 3, dn: 3, al: 3, dy: 3, sv: 2, rc: 2, wt: 4, hxf: 3, hxe: 2, ych: 3, ycx: 2, yp: 3, ymw: 3, yfl: 3, yfr: 1, ybl: 2, ygf: 3, mwd: 2, mhr: 2, mhm: 2, msz: 3, hsp: 2, hsl: 4, fbn: 4, amd: 2, fsv: 3 };
+const AT = { shot: 3, be: 2, hit: 4, spawn: 2, ex: 2, cx: 2, hl: 3, die: 4, tg: 3, sq: 2, zh: 1, dr: 1, lk: 1, bk: 2, kis: 3, pit: 3, df: 3, dn: 3, al: 3, dy: 3, sv: 2, rc: 2, wt: 4, hxf: 2, hxr: 2, hxe: 2, ych: 3, ycx: 2, yp: 3, ymw: 3, yfl: 3, yfr: 1, ybl: 2, ygf: 3, mwd: 2, mhr: 2, mhm: 2, msz: 3, hsp: 2, hsl: 4, fbn: 4, amd: 2, fsv: 3 };
 // 每個人都會知道的事（擊殺訊息、比賽流程、全場都聽得到的槍響）
 const PUBLIC = new Set(['left', 'gone', 'back', 'end', 'map', 'start', 'zw', 'bo', 'tl', 'hx7', 'hsd', 'hso', 'hsf', 'ynt']);
 
@@ -79,6 +79,7 @@ class Track {
     this.wind = null;                                                     // 正在蓄力：哪一招、什麼時候開始
     this.skin = false;                                                    // 殺過人（皮行者：手上有剝來的皮）
     this.stunAt = -1e9; this.got = 0;
+    this.lureTo = -1e9; this.lureFree = -1e9;                             // 被魅惑、嚇跑到什麼時候（頭上看得到）；什麼時候才會再被魅惑（結束後幾秒，遊戲說明寫的）
   }
 }
 
@@ -100,12 +101,12 @@ function open(id, o) {
   const look = {
     id, tick: 0, now: 0, map: MAPS.get(o.map), mode: o.mode, lag: LAG,
     me: { id, c: null, x: 0, y: 0, aim: 0, hp: 0, max: 100, w: 0, fl: 0, act: 0, bits: 0, lx: 0, alive: false, team: -1 },
-    hud: null, tracks: new Map(), roster: {}, events: [], own: [], heard: [], haz: [], nades: [], dots: null, flues: [], myTraps: [],
+    hud: null, tracks: new Map(), roster: {}, hexed: {}, events: [], own: [], heard: [], haz: [], nades: [], dots: null, flues: [], myTraps: [],
     items: new Map(), supply: [], points: [], boxes: new Map(), gifts: new Map(), traps: null, bags: new Map(),
     match: [0, -1, 1], wave: null, boss: null, score: null, lover: null, guide: null, night: null, pact: null, ties: [], lines: [], aim: 0, aimD: 0, cx: 0, cy: 0, round: 0, seenAt: 0,
     times: [], due: false, odd: false, stir: false, beat: BEAT
   };
-  const queue = [], alias = {}, pace = new Map(), fakes = [], ours = new Set(), ears = [], beat0 = (o.beat || 0) % BEAT, half = Math.floor((o.beat || 0) / BEAT) % 2; let round = 0;
+  const queue = [], alias = {}, who = {}, met = {}, pace = new Map(), fakes = [], ours = new Set(), ears = [], beat0 = (o.beat || 0) % BEAT, half = Math.floor((o.beat || 0) / BEAT) % 2; let round = 0;
   const raw = { it: [], sm: [], fg: [], fz: [], zn: [], ms: [], bs: [], hg: [] };      // 有變才送的清單：最近一次的樣子（鏡頭移過去才看得到）
   resetMap();
 
@@ -218,7 +219,7 @@ function open(id, o) {
       if (r[0] === id) continue;
       const vis = inView(r[1], r[2], EDGE), step = (r[6] & FL.ALIVE) !== 0 && footstep(r, vis, now);
       if (!vis) continue;
-      const c = CHARS.at(look.roster[r[0]] ? look.roster[r[0]].ch : 0), mx = barMax(c, r[8] || 0), seg = Math.min(BARS, Math.max(r[4] > 0 ? 1 : 0, Math.round(BARS * r[4] / mx)));
+      const c = who[r[0]] || CHARS.at(0), mx = barMax(c, r[8] || 0), seg = Math.min(BARS, Math.max(r[4] > 0 ? 1 : 0, Math.round(BARS * r[4] / mx)));
       rows.push([r[0], r[1], r[2], r[3], seg, r[5], r[6], r[7] || 0, r[8] || 0, r[9], r[10], lureBits(msg.sx, r[0]), mx, step ? 1 : 0]);
     }
     look.myTraps = NONE; if (msg.me.yt && msg.me.yt.length) { look.myTraps = []; for (const t of msg.me.yt) { const b = box.find((q) => q[0] === t[0]); if (b) { ours.add(b[0]); look.myTraps.push({ id: t[0], x: b[1], y: b[2], on: t[1] === 1 }); } } }
@@ -293,19 +294,22 @@ function open(id, o) {
     }
   }
 
-  // 名單（按 Tab 看得到的記分板）：名字、擊殺、死亡、角色、隊伍
+  // 名單（按 Tab 看得到的記分板）：名字、擊殺、死亡、隊伍。記分板上沒有寫角色（那一份放在 who，不給大腦）：roster 的 c 是「認出來的樣子」，親眼看到人才有（meet），在那之前是 null
   function setRoster(ro) {
     const keep = {};
     for (const r of ro) {
       if (r[10] === 1) alias[r[0]] = true;                 // 只給 footstep() 用，不放進 look
       const c = CHARS.at(r[6]);
-      keep[r[0]] = look.roster[r[0]] = { id: r[0], name: r[1], kills: r[2], deaths: r[3], ch: r[6], c, npc: r[7] === 1, owner: r[8] || 0, lord: r[9] || 0, team: r.length > 11 ? r[11] : -1 };
-      if (r[0] === id) { look.me.c = c; look.me.team = r.length > 11 ? r[11] : -1; }
-      const t = look.tracks.get(r[0]); if (t) dress(t);
+      who[r[0]] = c;
+      keep[r[0]] = look.roster[r[0]] = { id: r[0], name: r[1], kills: r[2], deaths: r[3], c: met[r[0]] || null, npc: r[7] === 1, owner: r[8] || 0, lord: r[9] || 0, team: r.length > 11 ? r[11] : -1 };
+      if (r[0] === id) { meet(id); look.me.c = c; look.me.team = r.length > 11 ? r[11] : -1; }
+      const t = look.tracks.get(r[0]); if (t) side(t);
     }
-    for (const k in look.roster) if (!keep[k]) { delete look.roster[k]; look.tracks.delete(+k); delete alias[k]; pace.delete(+k); }
+    for (const k in look.roster) if (!keep[k]) { delete look.roster[k]; delete who[k]; delete met[k]; look.tracks.delete(+k); delete alias[k]; pace.delete(+k); }
   }
-  function dress(t) { const r = look.roster[t.id]; if (r) { if (t.c !== r.c) { t.c = r.c; t.casts = {}; } t.team = r.team; t.npc = r.npc; t.lord = r.lord || r.owner; } else if (!t.c) t.c = CHARS.at(0); }
+  function side(t) { const r = look.roster[t.id]; if (r) { t.team = r.team; t.npc = r.npc; t.lord = r.lord || r.owner; } }
+  function meet(k) { const c = who[k], r = look.roster[k]; if (c) { met[k] = c; if (r) r.c = c; } }      // 知道這個人是哪個角色了
+  function dress(t) { const c = who[t.id]; if (c) { if (t.c !== c) { t.c = c; t.casts = {}; } meet(t.id); side(t); } else if (!t.c) t.c = CHARS.at(0); }      // 人在畫面上：看得出來是哪個角色
 
   // ------------------------------------------------------------------ 過了反應時間，這一格畫面才「看到」
   function see(f) {
@@ -313,7 +317,7 @@ function open(id, o) {
     if (!f.rows) return;
     look.seenAt = f.now; const tr = look.tracks, n = ++round;
     for (const r of f.rows) {
-      let t = tr.get(r[0]); if (!t) { t = new Track(r[0]); dress(t); tr.set(r[0], t); }
+      let t = tr.get(r[0]); if (!t) { t = new Track(r[0]); tr.set(r[0], t); } dress(t);
       const gap = f.now - t.t, alive = (r[6] & FL.ALIVE) !== 0, dx = r[1] - t.x, dy = r[2] - t.y, d = hyp(dx, dy);
       t.got = n;
       if (gap < 0.2 && d < 40 && t.alive) { t.vx = dx / gap; t.vy = dy / gap; }
@@ -365,6 +369,7 @@ function open(id, o) {
         return;
       case 'sw': if (t) t.swT = now; return;
       case 'shot': if (t) t.shotT = now; return;
+      case 'hxf': look.hexed[e[1]] = now; if (t) t.shotT = now; return;      // 魔彈從法陣射出來：還沒看過本人也知道是誰射的
       case 'fy': if (t && e[2] === 1) t.casts.fly = now; return;
       case 'uts': seal(look.tracks.get(e[2]), e[3], now); return;            // 只送給用道破的人：封住了哪一格
       case 'amd':                                                          // 修正：他連著的人，冷卻全部歸零（線大家都看得到）
@@ -373,6 +378,8 @@ function open(id, o) {
         return;
       case 'hl': if (t) { if (e[2] === 1) t.armless = true; else if (e[2] >= 4) t.armless = false; } return;
       case 'gk': if (t) t.brokenTo = now + e[2]; return;
+      case 'chm': if (t) { t.lureTo = now + e[2]; t.lureFree = t.lureTo + 3; } return;
+      case 'chx': if (t) { t.lureTo = now; t.lureFree = now + 3; } return;
       case 'la': if (t) { t.stunTo = Math.max(t.stunTo, now + e[2]); t.stunAt = now; } return;
       case 'hit':
         if (t) { t.hp -= e[3]; if (e[2] === id && e[3] > 0) t.arm = e[12] > 0 ? Math.max(0, (t.arm || 30) - e[12]) : (e[8] === 2 ? t.arm : 0); }
@@ -398,4 +405,4 @@ function open(id, o) {
   return { look, feed };
 }
 
-module.exports = { open, Track, barMax, LAG, BEAT, BARS };
+module.exports = { open, Track, barMax, LAG, BEAT, BARS, AT };

@@ -153,7 +153,7 @@ class Foe {
     this.t = t; this.id = t.id; this.x = t.x; this.y = t.y; this.vx = 0; this.vy = 0; this.d = 1e9; this.ang = 0; this.los = false; this.on = false; this.seen = false;
     this.okN = 2.1; this.okT = 3; this.guess = []; this.lt = -1; this.hx = []; this.hy = []; this.hv = []; this.ht = -1;                       // 「照他現在的方向推 0.25 秒」猜中了幾次 / 猜了幾次
     this.arm = {}; this.ring = null; this.cage = null; this.near = []; this.line = []; this.open = []; this.rush = null; this.wake = false; this.still = 0; this.sp = 80; this.chase = false; this.hp = 100;
-    this.blind = false; this.losT = -1e9; this.clear = false; this.hpe = 100.5; this.val = 100.5; this.v = 0; this.away = false; this.ready = 0; this.burst = 0; this.aura = null; this.wind = null;
+    this.push = 0.65; this.pushT = 0; this.kbT = -1e9; this.blind = false; this.losT = -1e9; this.clear = false; this.hpe = 100.5; this.val = 100.5; this.v = 0; this.away = false; this.ready = 0; this.burst = 0; this.aura = null; this.wind = null;
     this.sigT = -1e9; this.w0 = -1; this.lx0 = -1; this.fl0 = -1; this.act0 = -1; this.view = null;
   }
   // 大概每秒變幾次方向：直直走的人很好預判，一直換邊的人不好打
@@ -182,7 +182,7 @@ class Mind {
     this.intent = null; this.combo = null; this.whiff = null; this.path = null; this.job = null; this.dangers = []; this.bullets = new Map(); this.spears = new Map();
     this.swAt = -1e9; this.shotAt = -1e9; this.lockTo = -1e9; this.swapAt = -1e9; this.hx = []; this.hy = []; this.stuckAt = 0; this.stuckX = 0; this.stuckY = 0; this.kick = 0;
     this.near = []; this.mine = []; this.hurtAt = -1e9; this.hurtBy = 0; this.castAt = {}; this.lastHit = {}; this.scout = null; this.feint = null; this.setAt = -1e9; this.thrAt = -1e9; this.dazeAt = -1e9; this.memo = {};
-    this.wantRide = -1e9; this.away = null; this.slipTo = null; this.slipAt = 0; this.lastAt = 0; this.feintAt = 0; this.moveV = 0; this.brace = 0; this.lastGive = 0; this.sc = null; this.beams = []; this.sparV = null; this.rings = []; this.pack = []; this.lastKill = undefined; this.boxAt = {}; this.metAt = -1e9; this.metId = 0; this.patience = 5; this.itch = 0; this.vs = {}; this.duds = new Set(); this.camp = null; this.wantGift = 0; this.standOn = 0; this.standAt = 0;
+    this.wantRide = -1e9; this.away = null; this.slipTo = null; this.slipAt = 0; this.lastAt = 0; this.feintAt = 0; this.moveV = 0; this.brace = 0; this.lastGive = 0; this.sc = null; this.aimed = {}; this.beams = []; this.sparV = null; this.rings = []; this.pack = []; this.lastKill = undefined; this.boxAt = {}; this.metAt = -1e9; this.metId = 0; this.patience = 5; this.itch = 0; this.vs = {}; this.duds = new Set(); this.camp = null; this.wantGift = 0; this.standOn = 0; this.standAt = 0;
   }
 
   tick() {
@@ -389,13 +389,13 @@ class Mind {
     let gx = f.vx * slide, gy = f.vy * slide; f.wake = false;
     if (t.fl & (FL.STUN | FL.DOWN)) { f.vx = 0; f.vy = 0; f.wake = true; }      // 被打飛的速度不是他自己要走的方向；醒來之後多半會朝我過來
     if ((t.fl & FL.DASH) && t.rush && now - t.rush.t < 1) {                 // 衝刺有固定的距離，衝完就停
-      const run = hyp(t.x - t.rush.x, t.y - t.rush.y), v = hyp(t.vx, t.vy) || 1, go = Math.max(0, Math.min(t.rush.k.speed * lead, t.rush.k.distance - run)); gx = t.vx / v * go; gy = t.vy / v * go;
+      const run = hyp(t.x - t.rush.x, t.y - t.rush.y), v = hyp(t.vx, t.vy) || 1, to = hyp(t.x - m.x, t.y - m.y), hit = t.rush.k.pierce === false && ((m.x - t.x) * t.vx + (m.y - t.y) * t.vy) > 0.93 * to * v ? Math.max(0, to - 12) : 1e9, go = Math.max(0, Math.min(t.rush.k.speed * lead, t.rush.k.distance - run, hit)); gx = t.vx / v * go; gy = t.vy / v * go;
     }
     let q = glide(map, G, t.x, t.y, gx * 0.5, gy * 0.5); q = glide(map, G, q.x, q.y, gx * 0.5, gy * 0.5); f.x = q.x; f.y = q.y;
     f.rush = null;
     if ((t.fl & FL.DASH) && t.rush && now - t.rush.t < 1) {                 // 衝刺的終點看得出來：停在哪裡、還要幾秒、停下來之後收招多久
       const k = t.rush.k, a = hyp(t.vx, t.vy) > 60 ? Math.atan2(t.vy, t.vx) : t.aim, run = hyp(f.x - t.rush.x, f.y - t.rush.y), left = Math.max(0, k.distance - run), n = Math.ceil(left / 12); let x = f.x, y = f.y;
-      for (let i = 0; i < n; i++) { q = glide(map, G, x, y, Math.cos(a) * left / n, Math.sin(a) * left / n); if (hyp(q.x - x, q.y - y) < left / n * 0.4) break; x = q.x; y = q.y; }
+      for (let i = 0; i < n; i++) { q = glide(map, G, x, y, Math.cos(a) * left / n, Math.sin(a) * left / n); if (hyp(q.x - x, q.y - y) < left / n * 0.4) break; x = q.x; y = q.y; if (k.pierce === false && hyp(x - m.x, y - m.y) < 14) break; }      // 不貫穿的：撞到我就停在我面前
       f.rush = { x, y, t: left / k.speed, to: left / k.speed + (k.recover || 0.1), d: hyp(x - m.x, y - m.y), a: Math.atan2(y - m.y, x - m.x) };
     }
     const dx = f.x - m.x, dy = f.y - m.y; f.d = hyp(dx, dy); f.ang = Math.atan2(dy, dx);
@@ -416,7 +416,10 @@ class Mind {
     f.still = this.stillFor(t, now);
     if (now - f.sigT > 0.25 || f.w0 !== t.w || f.lx0 !== t.lx || f.fl0 !== (t.fl & (FL.EMPOWER | FL.FRENZY | FL.ONSLAUGHT)) || f.act0 !== t.act) this.arms(f, now);
     const fv = hyp(f.vx, f.vy), radial = fv > 1 ? -(f.vx * dx + f.vy * dy) / (fv * (f.d || 1)) : 0;
-    f.chase = radial > 0.8 && v > 40; f.away = radial < -0.6 && v > 40; f.v = f.wake ? 0 : v;
+    // 他自己想往哪裡走：剛被打到、正在往後彈的那一下不是他的意思。push = 最近一兩秒他多常朝著我走過來（0 ~ 1）
+    if (t.fl & (FL.FLINCH | FL.STUN | FL.DOWN | FL.DASH)) f.kbT = now; const own = now - f.kbT > 0.12;
+    if (t.seen && own) f.push += ((v > 30 ? clamp(0.5 + radial * 0.6, 0, 1) : 0.5) - f.push) * (1 - Math.exp(-Math.min(0.3, now - f.pushT) / 0.7)); f.pushT = now;
+    f.chase = radial > 0.8 && v > 40; f.away = radial < -0.6 && v > 40 && own; f.v = f.wake ? 0 : v;
     f.ready = Math.max(0, (f.arm.gun ? t.shotT : t.swT) + f.arm.cd - now);
     f.blind = !(t.fl & (FL.STUN | FL.DOWN)) && Math.abs(adiff(t.aim, f.ang + Math.PI)) > 1.3;      // 他現在沒有朝著我
     return true;
@@ -430,6 +433,7 @@ class Mind {
     else if (t.act === ACT.SANZEN) { const k = CH.skillOfKind(t.c, 'sanzen'); s = Math.max(s, (t.act0[ACT.SANZEN] || now) + (k ? k.total : 5) - now); }
     else if (t.act === ACT.OPENING || t.act === ACT.GNAW || t.act === ACT.FEED || t.act === ACT.HEXAIM || t.act === ACT.HEXCAST || t.act === ACT.HEXSKILL) s = Math.max(s, 0.4);
     if (CH.nailedOfBits(t.bits) || CH.pinOfBits(t.bits)) s = Math.max(s, 0.5);
+    if (t.act === ACT.LURE && !CH.lureOf(t.lx).flee) s = Math.max(s, t.lureTo - now, 0.12);      // 被魅惑：不能操作，慢慢往魅魔走
     return Math.max(0, s);
   }
 
@@ -492,7 +496,11 @@ class Mind {
   pSelf(f, R, dly) {
     const free = Math.max(0, (dly || 0) + 0.05 - f.still), run = f.sp * 1.3 * free;
     if (f.d + run < R - 2) return 1;
-    if (f.cage && f.cage.until - this.look.now > dly && hyp(f.cage.x - this.look.me.x, f.cage.y - this.look.me.y) + f.cage.r < R + 14) return 0.95;      // 跑不出結界
+    if (f.cage && f.cage.until - this.look.now > dly) {                                  // 他跑不出結界：看他在圈裡跑得到的地方有幾成打得到
+      const m = this.look.me, c = f.cage, e = c.r - 6; let n = 0;
+      for (let i = 0; i < 9; i++) { const dx = f.x + DX[i] * run * 0.8 - c.x, dy = f.y + DY[i] * run * 0.8 - c.y, q = Math.min(1, e / (hyp(dx, dy) || 1)); if (hyp(c.x + dx * q - m.x, c.y + dy * q - m.y) < R) n++; }
+      return 0.95 * n / 9;
+    }
     if (f.d > R) return 0;
     return clamp((R - f.d) / Math.max(8, run), 0, 1) * 0.9;
   }

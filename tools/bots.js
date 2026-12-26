@@ -94,6 +94,7 @@ async function matrix(la, lb, N, seed, rows) {
   await farm(jobs, (j, r) => { out[j.k] = r; });
   console.log(`${la}（列）對 ${lb}（欄），每格 ${half(N)} 場，平手和逾時算半場`); console.log(' '.repeat(12) + all.map((b) => b.slice(0, 9).padStart(10)).join('') + '      平均');
   for (const a of A) { let s = 0; console.log(a.padEnd(12) + all.map((b) => { const o = out[a + '/' + b], w = o ? (o.win + (o.draw + o.out) / 2) / o.n * 100 : NaN; s += w; return w.toFixed(0).padStart(10); }).join('') + (s / all.length).toFixed(1).padStart(10)); }
+  const slow = Object.keys(out).filter((k) => out[k].out / out[k].n >= 0.15).sort((x, y) => out[y].out / out[y].n - out[x].out / out[x].n); if (slow.length) console.log('常常打到逾時的（90 秒沒有人倒下，占幾成）：' + slow.map((k) => k + ' ' + Math.round(out[k].out / out[k].n * 100) + '%').join('、'));
 }
 
 // ------------------------------------------------------------------ 每一刻花多久（和單機一樣：電腦想 → 房間推進 → 送出畫面，場上另外有一位真人）

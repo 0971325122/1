@@ -10,6 +10,7 @@
 const CFG = require('../shared/config.js');
 const { THROWABLES } = require('../shared/weapons.js');
 const { Mind, hyp, clamp, adiff } = require('./mind.js');
+const Book = require('./playbook.js');
 
 const IN = CFG.IN, DT = CFG.DT, P = Mind.prototype, SPOT = { x: 0, y: 0 };
 const BY_CODE = {}; for (const k in THROWABLES) BY_CODE[THROWABLES[k].code] = THROWABLES[k];
@@ -18,7 +19,8 @@ const reach = (T, soft) => 8 + T.speed * (soft ? 0.55 : 1) / T.drag * (1 - Math.
 
 P.toss = function (now, f) {
   const h = this.look.hud; if (!h.th || !h.th[1] || this.busy || this.mounted || now < this.thrAt + 1.2 || this.look.mode.throwables === false) return;
-  const T = BY_CODE[h.th[0]]; if (!T || !f.seen || !this.hittable(f)) return;
+  const T = BY_CODE[h.th[0]], B = Book.of(this.look.me.c); if (!T || !f.seen || !this.hittable(f)) return;
+  if (B.hold && B.hold(this, f, now)) return;                            // 打法說先不要出手（例如穿著皮、還沒走到他背後）：丟東西也算出手
   const u = T.id === 'frag' ? this.tossFrag(T, f) : T.id === 'flash' ? this.tossFlash(T, f, now) : T.id === 'smoke' ? this.tossSmoke(T, f) : null; if (!u) return;
   this.look2(u.a, u.d, 4); if (Math.abs(adiff(u.a, this.aim)) > 0.12) return;
   if (u.soft) this.bits |= IN.ALT;
@@ -49,7 +51,7 @@ P.tossSmoke = function (T, f) {
 
 // 閃光彈快爆了：回傳 true = 這一刻先轉頭
 P.shield = function (now) {
-  const m = this.look.me, L = this.look, T = THROWABLES.flash;
+  const m = this.look.me, L = this.look, T = THROWABLES.flash; if (this.T && this.T.on && this.T.d < T.hideDist - 12) return false;      // 他就貼在旁邊：閃到了也還看得見他，轉頭反而把背給他打
   for (const g of L.nades) {
     if (g[1] !== T.code) continue; const q = this.nadeMem && this.nadeMem.get(g[0]); if (!q) continue;
     const at = q.t0 + T.fuse - L.lag * DT, dx = q.x + q.vx * 0.2 - m.x, dy = q.y + q.vy * 0.2 - m.y; if (now < at - 0.2 || now > at + 0.08 || hyp(dx, dy) > T.radius + 10 || !L.map.lineOfSight(m.x, m.y, clamp(m.x + dx, 1, L.map.PW - 1), clamp(m.y + dy, 1, L.map.PH - 1))) continue;

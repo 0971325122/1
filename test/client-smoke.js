@@ -2147,7 +2147,7 @@ function runLevels(touch) {
   mode('zombie'); const f2 = unused('solo-levels') && !unused('solo-mates'); mode('boss'); const f3 = unused('solo-levels') && !unused('solo-mates'); mode('heist'); const f4 = !unused('solo-levels') && !unused('solo-mates');
   check('用不到的那一列變暗並寫明原因：混戰沒有隊友、喪屍和 Boss 沒有電腦對手、偷禮物兩列都用', f1 && f2 && f3 && f4, [f1, f2, f3, f4].join());
   pick('solo-levels', 'nightmare'); pick('solo-mates', 'maggot'); const saved = JSON.parse(store.get(KEY));
-  check('對手、隊友分開選，存在這個瀏覽器；選夢魘會寫哪些角色有專屬打法', on('solo-levels') === 'nightmare' && on('solo-mates') === 'maggot' && saved.level === 'nightmare' && saved.mate === 'maggot' && saved.bots === 7 && /吸血鬼、溫迪戈、杜拉罕/.test(P.$('solo-opts').textContent), J(saved));
+  check('對手、隊友分開選，存在這個瀏覽器；選夢魘會寫哪些角色有專屬打法', on('solo-levels') === 'nightmare' && on('solo-mates') === 'maggot' && saved.level === 'nightmare' && saved.mate === 'maggot' && saved.bots === 7 && /每個正式角色都有自己的一套打法/.test(P.$('solo-opts').textContent), J(saved));
   // ---- 夢魘打一陣子
   mode('ffa'); P.$('join-form').dispatchEvent(makeEvent('submit', {})); P.run(60); const B = P.srv().brains, me = P.me();
   P.secs(20, () => { me.hp = me.maxHp; });

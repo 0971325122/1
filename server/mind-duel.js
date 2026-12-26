@@ -8,6 +8,7 @@
  * 走位（mind-move.js）拿這三個數字去比每一種走法。
  */
 const CFG = require('../shared/config.js');
+const Book = require('./playbook.js');
 const { Mind, hyp, clamp, DX, DY } = require('./mind.js');
 
 const FL = CFG.FL, PR = CFG.PLAYER_R, P = Mind.prototype;
@@ -52,7 +53,12 @@ P.spar = function (now, f) {
   const map = this.look.map, back = Math.round(Math.atan2(m.y - f.y, m.x - f.x) / (Math.PI / 4)); let rear = 0;
   for (let k = -1; k <= 1; k++) { const i = ((back + k) % 8 + 8) % 8 + 1; let x = m.x, y = m.y, go = 0; for (let j = 0; j < 6; j++) { const r = map.moveCircle(x, y, DX[i] * 16, DY[i] * 16, PR), g = hyp(r.x - x, r.y - y); x = r.x; y = r.y; if (g < 6) break; go += g * (k ? 0.75 : 1); } if (go > rear) rear = go; }
   q.rear = rear;
-  const follow = f.chase || f.wake ? 0.85 : f.away ? 0.25 : 0.65;
+  // 打一下就退、好了再進（打法資料的 dart）：退到他剛好搆不到的地方等下一次好，他追進來的那一刻先打到他、把他推開，他那一下就落空。
+  // 只在武器搆得到的距離和他差不多的時候划算：他比我長的話，退開只會被他白打
+  if (Book.of(m.c).dart && a.R >= b.R - 3 && !heavy(t) && !wall) {
+    const g = q.still > q.ra + 0.1 ? 2 : q.ra > 0.05 ? (rear > 0 ? 0 : 1) : f.chase && f.d > a.R + 14 ? 1 : 2; V3[0] = V3[1] = V3[2] = 0; V3[g] = 0.5; return V3;
+  }
+  const follow = f.chase || f.wake ? 0.85 : f.away ? 0.25 : 0.15 + 0.75 * f.push;
   V3[0] = V3[1] = V3[2] = -9;
   for (let c = -1; c <= 1; c++) for (let r = -1; r <= 1; r++) {
     const v = bout(q, c, r, true) * follow + bout(q, c, r, false) * (1 - follow), now0 = q.ra > 0.03 ? c : r; if (v > V3[now0 + 1]) V3[now0 + 1] = v;

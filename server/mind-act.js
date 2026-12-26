@@ -12,7 +12,7 @@ const { Nav, CELL } = require('./bots.js');       // 只用地圖的尋路
 const IN = CFG.IN, FL = CFG.FL, DT = CFG.DT, PR = CFG.PLAYER_R, HR = CFG.HIT_R, D2R = Math.PI / 180;
 const about = Book.about, P = Mind.prototype, SPOT = { x: 0, y: 0 };
 const DIST = [12, 20, 30, 40, 55, 70, 90, 110, 130, 150, 180, 210, 250, 300];      // 比較「在多遠的地方打」時看的幾個距離
-const AWAY = new Set(['retreat', 'kite', 'cut', 'deny']);                           // 這些計畫自己決定往哪裡走
+const AWAY = new Set(['retreat', 'kite', 'cut', 'deny', 'sneak']);                           // 這些計畫自己決定往哪裡走
 const NONE = {};
 const WINDOW = 3;                                                                   // 估一次交手大概幾秒
 
@@ -117,8 +117,9 @@ P.makePlan = function (now) {
     else if (!AWAY.has(pl.id) && pl.id !== 'last') this.tactic(f, pl, vs, kill);
     this.linkBand(f, pl);
     if (f.ring) this.breakRing(f, pl, now); else if (this.look.myTraps.length && !AWAY.has(pl.id)) this.lure(f, pl, now);
-    if (this.errand(f, pl, now)) { /* 模式的事情比較重要：要去哪裡已經決定了 */ }
-    else if (pl.cover <= 0 && !AWAY.has(pl.id)) {
+    // 模式的事情比較重要：前面的打法已經排了要走去哪裡的話，先放一邊，等它決定要不要改
+    const path = this.job; this.job = null; const err = this.errand(f, pl, now); if (!err && !this.job) this.job = path;
+    if (!err && pl.cover <= 0 && !AWAY.has(pl.id)) {
       if (!f.los) this.around(f, pl, now);
       else if ((!f.clear || f.d > 260) && pl.band && f.d > pl.band[1] + 6) { pl.free = 0.9; this.goTo(f.x, f.y, now); }      // 看得到人、但中間有東西擋著走不過去：照路走
     }
@@ -129,7 +130,7 @@ P.makePlan = function (now) {
 /*
  * 對這個角色的打法（打法資料的 vs）：
  *   key   他的關鍵技能：還沒交出來之前待在 idle 的距離，等他放掉（或等太久失去耐心）才進去
- *   way   'close' 貼上去打、'far' 保持距離，只在他動不了的時候靠近
+ *   way   'close' 貼上去打、'far' 保持距離，只在他動不了的時候靠近、'raid' 正面打不贏：等 by 那一招好了衝進去打一輪，沒好就離他遠一點
  *   cover 他打得比我遠：還沒貼到他身邊以前，走看不到的路線（躲在牆後，等他自己走近）
  */
 P.tactic = function (f, pl, vs, kill) {
@@ -137,6 +138,13 @@ P.tactic = function (f, pl, vs, kill) {
   if (vs.key && this.itch < 0.5 && this.hpf > 0.25) {
     let up = false; for (const q of vs.key) { const k = CH.skillOfKind(f.t.c, q); if (k && this.foeCd(f, k) < 0.4 && Mind.usable(f.t.c, k, f.t.bits, f.t.lx, f.t.skin)) up = true; }
     if (up) { pl.id = 'bait'; pl.band = (vs.idle || [f.arm.R + 40, f.arm.R + 110]).slice(); pl.wB = 0.45; pl.wG *= 0.7; pl.sprint = Math.max(pl.sprint, 0.6); return; }
+  }
+  if (vs.way === 'raid' && !this.arm.gun && this.itch < 0.6) {
+    const now = this.look.now, k = this.has(vs.by || 'dash') || CH.skillOfKind(this.look.me.c, vs.by || 'dash'), on = k && now - (this.castAt[k.uid] || -9) < (vs.stay || 0.95), up = this.mineCd(vs.by || 'dash') < 0.25;
+    if (on || f.still > 0.15) return;                                // 正在打這一輪
+    if (up) { pl.id = 'poke'; pl.band = (vs.band || [52, 118]).slice(); pl.wB = 0.35; pl.sprint = Math.max(pl.sprint, 0.6); }
+    else { pl.id = 'kite'; pl.band = [f.arm.R + 48, f.arm.R + 170]; pl.wB = 0.45; pl.wG = 0.35; pl.sprint = 1; if (f.d < f.arm.R + 46) this.flee(f, now, 0.35); }
+    return;
   }
   if (vs.cover && f.d > this.arm.R + 34 && this.itch < 0.6) { pl.cover = vs.cover; pl.wB *= 0.6; }
   if (vs.way === 'close') { const R = this.arm.gun ? 30 : this.arm.R; pl.band = [R * 0.35, R - 5]; pl.wB = 0.4; pl.sprint = 1; if (pl.id === 'poke' || pl.id === 'farm') pl.id = 'press'; }
@@ -387,6 +395,7 @@ P.attack = function (now, f) {
   const a = this.arm, m = this.look.me;
   if (this.busy || this.mounted || (this.unarmed && !a.bash) || a.circle) return;
   if (this.intent && !this.intent.sent && this.intent.v > 0.12) return;      // 準備放技能，不要剛好在這時候揮
+  { const B = Book.of(m.c); if (B.hold && B.hold(this, f, now)) return; }
   if (f.ring && this.hitRing(f, now)) return;
   if (a.gun) {
     if (!f.los || !f.seen) return;
@@ -429,12 +438,11 @@ P.guard = function (now) {
 
 // 兩套技能組：這一套都在冷卻、另一套有好的就換過去
 P.swapSet = function (now, f) {
-  const m = this.look.me, c = m.c; if (!c.sets || this.busy || now < this.setAt + 1.2) return;
+  const m = this.look.me, c = m.c; if (!c.sets || this.busy || this.muted || now < this.setAt + Math.max(0.5, c.sets.swap) || (m.fl & FL.SWING) || (this.combo && this.combo.hit)) return;
   if (!CH.setOpen(c, CH.lureOf(m.lx).stage)) return;
-  const other = CH.skillsFor(c, this.arm.w.id, this.set ? 0 : 1); let a = 0, b = 0;
-  for (const k of this.ready) a = Math.max(a, about(k).dmg * 0.01 + 0.1);
-  for (const k of other) if (k && (this.myCd[k.cdUid] || 0) <= now) { const s = about(k); if (s.max && f.d > s.max + s.r) continue; b = Math.max(b, s.dmg * 0.01 + 0.1); }
-  if (b > a + 0.12 && this.press(IN.SWAP)) this.setAt = now;
+  const B = Book.of(c), to = this.set ? 0 : 1, want = B.stance ? B.stance(this, f, now) : null; let b = 0;      // 這一套現在沒有想放的（不然就不會走到這裡）
+  for (const k of CH.skillsFor(c, this.arm.w.id, to)) if (k && this.mineCd(k.kind) < 0.05 && Mind.usable(c, k, m.bits, m.lx, false) && !this.spills(k.kind)) { const u = this.rate(k, f, now); if (u && u.v > b && !this.unsafe(k, about(k), u)) b = u.v; }
+  if ((b > (want === this.set ? 0.3 : 0.12) || (want === to && now > this.setAt + 1.5)) && this.press(IN.SWAP)) { this.setAt = now; this.stats.sets = (this.stats.sets || 0) + 1; }
 };
 
 // 換武器：在這個距離哪一把比較划算（換過去要 0.3 秒才能出手，差很多才換）

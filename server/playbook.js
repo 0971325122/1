@@ -7,7 +7,8 @@
  *
  *   KINDS   每一種技能（kind）是什麼形狀、多痛、多遠、多久會到。夢魘靠它估自己放不放得中，也靠它估對手身上還藏著什麼威脅。
  *           沒寫在這裡的新 kind 會照技能的欄位猜一個（guess），不會壞掉，但不會用得很聰明。
- *   BOOK    每個角色一份打法。沒有寫的角色用 BASIC（通用打法：照 KINDS 和武器資料自己算距離和時機）。
+ *   BOOK    每個角色一份打法：吸血鬼、溫迪戈、杜拉罕在這裡，另外六個在 server/playbook-more.js（格式一樣，由這個檔案最後呼叫進來）。
+ *           沒有寫的角色用 BASIC（通用打法：照 KINDS 和武器資料自己算距離和時機）。
  *
  * ---- 新增角色時怎麼補一份打法資料 ----
  *   1. 角色用了新的技能 kind：在 KINDS 加一行。欄位見下面 KINDS 的說明；最重要的是 shape、dmg、max、delay。
@@ -16,14 +17,18 @@
  *        style     一句話的打法（給人看）
  *        band      適合的距離：(M, f) => [近, 遠]（px）；回傳 null = 照雙方的數字自己算（近戰貼上去、槍站在打得準的地方）
  *        combos    連段：[{ id, steps: [技能 kind、'hit' 普攻、'w:武器id' 換武器…], need(M, f) 什麼時候才算（可省略）}]。
- *                  第一招打中（或放出來就算成功的招）才會接下一招，沒中就停手
+ *                  第一招打中（或放出來就算成功的招）才會接下一招，沒中就停手。下一招在另一套技能組也可以，會自己先按 X
  *        strong    強勢時機：(v) => 0 ~ 1。看自己 = 該上了；看別人用這個角色 = 先避開（超過 0.5 會拉開等它過去）
  *        weak      弱點：(v) => 0 ~ 1。看自己 = 小心；看別人用這個角色 = 趁虛而入
  *                  v 是「那個人現在的樣子」（mind-link.js 的 viewMe、viewOf）：c 角色、bits 角色狀態、fl 旗標、act 動作、lx 狀態、hpf 生命幾成、
  *                  armless 武器不在手上、mounted 騎著馬、w 武器 id、cd(kind) 那一招還要幾秒（別人的是照看過的推算）
- *        vs        對每個角色的優劣和做法：{ 角色id: { edge −1 ~ 1 誰占便宜, note 怎麼打（給人看）, way 'close'／'far', band, key 等他先交出來的招, idle 等的時候站多遠,
- *                  cover 沿著看不到的路線靠近, … } }。edge 照夢魘互打的勝率填；沒寫的對手由程式照雙方數值估
+ *        vs        對每個角色的優劣和做法：{ 角色id: { edge −1 ~ 1 誰占便宜, note 怎麼打（給人看）, way 'close' 貼上去／'far' 保持距離／'raid' 打一輪就走,
+ *                  band 站多遠, key 等他先交出來的招, idle 等的時候站多遠, cover 沿著看不到的路線靠近, … } }。
+ *                  edge 照夢魘互打的勝率填（0 = 五五波、1 = 穩贏），way、band、cover 也是量過哪一種贏比較多才寫的；沒寫的對手由程式照雙方數值估
  *        以下要更細的時候才寫：
+ *        dart      true = 近戰打完就退、好了再進（手短、出手快的角色；只在武器長度和他差不多的時候用）
+ *        stance    有兩套技能組的角色想待在哪一套：(M, f, now) => 0、1，或 null（哪一套有划算的招就換哪一套）
+ *        hold      這一刻普攻先不要出手：(M, f, now) => true（留給技能收、還沒走到背後…）
  *        prefer    挑目標時的加分：(M, f) => 分數（一般在 −1 ~ 1 之間）
  *        plan      每次想計畫的時候改計畫：(M, f, pl, now)。pl 的欄位見 mind-act.js 的 makePlan
  *        step      每次決定動作的時候都會先叫的特殊操作（上下馬…）：(M, f, now) => true 表示這一刻的動作已經決定好了
@@ -47,7 +52,7 @@ const HR = CFG.HIT_R, IN = CFG.IN, FL = CFG.FL;
  *   min max 打得到的距離；r 命中的半徑（line = 離那條線多近算中、spot / self = 圈多大）；arc 扇形幾度
  *   delay   按下去之後幾秒才會打到（不含飛行）；speed 飛多快（沒有 = 瞬間）；lock 放的時候自己有幾秒不能做別的事
  *   rush    自己會跟著衝過去；wall 牆擋得住（預設擋得住）；wind 先蓄力、時間到自己放出去；safe 放的時候自己是無敵的
- *   splash  停下來的地方還會炸開多大；time 持續幾秒；group 至少要打到幾個人才值得放
+ *   splash  停下來的地方還會炸開多大；time 持續幾秒；group 至少要打到幾個人才值得放；sure 放出來就算成功（連段不用等有沒有打中）
  */
 const KINDS = {
   // ---- 吸血鬼 ----
@@ -91,7 +96,7 @@ const KINDS = {
   // ---- 聖誕魔人 ----
   chimney: () => ({ shape: 'set' }),
   maw: (k) => ({ shape: 'set', dmg: k.damage, r: k.radius, cc: k.duration }),
-  yulenight: (k) => ({ shape: 'self', dmg: 30, max: 200, r: 200, delay: 0.3 }),
+  yulenight: (k) => ({ shape: 'self', dmg: 30, max: 200, r: 200, delay: 0.3, sure: true }),
   flue: () => ({ shape: 'util' }),
   // ---- 巫女 ----
   kagura: () => ({ shape: 'util' }),
@@ -168,10 +173,10 @@ const USE = {
   haze: (M, k, f, s) => (f.los && (f.still > 0.9 && f.d < s.r + 40 || (f.arm.gun ? f.d < 60 : f.d < 130 && f.d > 46 && f.chase)) ? { v: 0.32 + Math.min(0.3, f.still * 0.2), tol: 9 } : null),
   // 無我：貼得到人才開；期間不能放別的招，所以等別的招都用掉了再說
   muga: (M, k, f) => (f.los && f.d < M.arm.R + 20 && f.hpe > 25 && M.mineCd('homura') > 3 ? { v: 0.3, tol: 9 } : null),
-  // 結界：把貼身的人關在另一邊，自己站在外面打；圓心放遠一點，不要把自己也關進去
+  // 結界：把人關在圈裡，自己站在外面打（自己進出不受影響）。圓心放遠一點；貼在身邊的人就放在他後面一點，落下來之後自己走兩步就出去了
   kekkai(M, k, f, s, now) {
-    if (!f.los || f.ring || f.cage || f.d < 42 || f.d > 215 || M.rings.length) return null;
-    const p = M.pSpot(f, s.r, s.delay); M.leadTo(f, s.delay); const d = Math.min(s.max, Math.max(M.ld + 25, s.r + 16)); if (Math.abs(d - M.ld) > s.r - 14) return null;
+    if (!f.los || f.ring || f.cage || f.d > 215 || M.rings.length) return null;
+    const near = f.d < 48; M.leadTo(f, near ? 0 : s.delay); const p = near ? 0.8 : M.pSpot(f, s.r, s.delay), d = near ? f.d + 45 : Math.min(s.max, Math.max(M.ld + 25, s.r + 16)); if (Math.abs(d - M.ld) > s.r - 14) return null;
     const v = (f.arm.gun ? 0.12 : 0.3) * p + (M.mineCd('harae') < 1.5 ? 0.12 : 0) - 0.08; return v > 0 ? { v, a: M.la, d, tol: 0.2 } : null;
   },
   // 神樂：身上的麻煩夠多才跳；供奉滿了也可以拿來回血。跳的時候不能打人
@@ -255,15 +260,15 @@ BOOK.vampire = {
   },
   vs: {
     vampire: { edge: 0, note: '一樣的東西：先疊到滿溢的人贏。他開飢餓狂暴就拉開，等他血渴' },
-    wendigo: { edge: 0.3, note: '他走得慢、只有近戰：在戟搆不到的地方用血流磨，不要站在他正前方（盾、飛戟）' },
-    dullahan: { edge: 0.5, note: '他一定要衝過來才打得到我：保持橫著走，衝空的那一刻是還手的時間' },
-    lich: { edge: -0.5, way: 'far', band: [150, 200], cover: 1, note: '他打得比我遠、範圍又大：沿著牆走，站到血流剛好搆得到的邊緣，不要讓咒印疊滿' },
+    wendigo: { edge: 0.2, note: '他走得慢、只有近戰：在戟搆不到的地方用血流磨，不要站在他正前方（盾、飛戟）' },
+    dullahan: { edge: -0.25, note: '他一定要衝過來才打得到我：保持橫著走，衝空的那一刻是還手的時間' },
+    lich: { edge: -0.75, way: 'far', band: [150, 200], cover: 1, note: '他打得比我遠、範圍又大：沿著牆走，站到血流剛好搆得到的邊緣，不要讓咒印疊滿' },
     succubus: { edge: 0, way: 'far', band: [150, 200], note: '香霧和深淵都要靠近才有用：站遠一點磨，飛吻看得到、橫著走就閃得掉' },
-    marksman: { edge: 0.9, note: '他瞄準的時候身體不能動：找到人就贏了' },
-    skinwalker: { edge: 0.9, note: '搆不到我：看到走路沒有聲音的人先打再說' },
-    yulefiend: { edge: 0.2, note: '不要追進他的煙囪和禮物盒中間，讓他自己走出來' },
-    miko: { edge: 0, note: '結界擋得住血流：被隔開就等它消失；三千大世界展開的時候馬上往外飛' },
-    fortuna: { edge: 0.45, note: '她的線每下 12 左右、一秒多才一條：直接壓上去。開幕、狂暴等她用掉道破再放；被結盟就等三秒、站到她旁邊再剪斷' }
+    marksman: { edge: 0.95, note: '他瞄準的時候身體不能動：找到人就贏了' },
+    skinwalker: { edge: 0.95, note: '搆不到我：看到走路沒有聲音的人先打再說' },
+    yulefiend: { edge: -0.25, note: '不要追進他的煙囪和禮物盒中間，讓他自己走出來' },
+    miko: { edge: -0.25, note: '結界擋得住血流：被隔開就等它消失；三千大世界展開的時候馬上往外飛' },
+    fortuna: { edge: 0.4, note: '她的線每下 12 左右、一秒多才一條：直接壓上去。開幕、狂暴等她用掉道破再放；被結盟就等三秒、站到她旁邊再剪斷' }
   }
 };
 
@@ -299,13 +304,13 @@ BOOK.wendigo = {
   vs: {
     vampire: { edge: -0.2, way: 'far', note: '他會在遠處磨：不要追著跑，站在戟搆得到、爪子搆不到的地方，用飛戟等他靠近' },
     wendigo: { edge: 0, key: ['hurl'], idle: [90, 170], note: '誰的飛戟先中誰贏：站在橫著走就閃得掉的距離等他先擲，他擲出去之後手上沒有戟，那時候上' },
-    dullahan: { edge: 0.15, way: 'close', note: '他的衝撞撞不動第 2 級以上的我；第 2 級以前，他衝完那一下停在我旁邊的時候打' },
-    lich: { edge: -0.9, way: 'far', note: '走得慢、又沒有遠程可以還手，被放風箏放到死：不要單獨跟他打，等他沒有瞬移、或被別人纏住的時候再上' },
-    succubus: { edge: 0.4, way: 'far', note: '我的戟比她的尾巴長：站在她剛好搆不到的地方打；香霧開了就退' },
-    marksman: { edge: 0.9, note: '一戟就死，趕在契約解除之前找到他' },
-    skinwalker: { edge: 0.9, note: '好吃，先吃他' },
-    yulefiend: { edge: 0.3, way: 'far', note: '戟比樺樹枝長：站在盒子外面打，不要踩進去' },
-    miko: { edge: 0.1, way: 'far', note: '第 2 級以前會被結界關住；飛戟可以一下打碎結界' },
+    dullahan: { edge: 0.2, way: 'close', note: '他的衝撞撞不動第 2 級以上的我；第 2 級以前，他衝完那一下停在我旁邊的時候打' },
+    lich: { edge: -0.75, way: 'far', note: '走得慢、又沒有遠程可以還手，被放風箏放到死：不要單獨跟他打，等他沒有瞬移、或被別人纏住的時候再上' },
+    succubus: { edge: 0.25, way: 'far', note: '我的戟比她的尾巴長：站在她剛好搆不到的地方打；香霧開了就退' },
+    marksman: { edge: 0.85, note: '一戟就死，趕在契約解除之前找到他' },
+    skinwalker: { edge: 0.6, note: '好吃，先吃他' },
+    yulefiend: { edge: 0.45, way: 'far', note: '戟比樺樹枝長：站在盒子外面打，不要踩進去' },
+    miko: { edge: -0.05, way: 'far', note: '第 2 級以前會被結界關住；飛戟可以一下打碎結界' },
     fortuna: { edge: 0, way: 'close', note: '她跑得比我快、線又長，追不上就會被慢慢磨：舉著盾往牆角逼，用飛戟和超速進擊貼上去' }
   }
 };
@@ -324,16 +329,16 @@ BOOK.dullahan = {
   // 挑脆的、落單的；撞不動的溫迪戈先放著
   prefer: (M, f) => (1 - f.hpe / 130) * 0.5 - (CHARS.anchored(f.t.c, CHARS.hungerOfBits(f.t.c, f.t.bits)) && f.hpe > 45 ? 0.9 : 0),
   vs: {
-    vampire: { edge: -0.4, way: 'far', note: '貼著打會被爪子吸回來：只在衝得中的時候進去，打完一輪就走' },
-    wendigo: { edge: -0.1, note: '他還沒到第 2 級：蓄力擲戟的那一秒衝他；到了第 2 級撞不動，不正面打，繞著他等別人來' },
+    vampire: { edge: 0.25, way: 'far', note: '貼著打會被爪子吸回來：只在衝得中的時候進去，打完一輪就走' },
+    wendigo: { edge: -0.2, note: '他還沒到第 2 級：蓄力擲戟的那一秒衝他；到了第 2 級撞不動，不正面打，繞著他等別人來' },
     dullahan: { edge: 0, foot: true, note: '誰先衝空誰輸：站在橫著走就閃得掉的距離等他先衝；馬留著打完一輪之後離開用' },
-    lich: { edge: 0.1, cover: 1, note: '沿著牆靠近，騎馬兩三步就到他身邊；瞬移用掉之後他就跑不掉了' },
+    lich: { edge: -0.2, cover: 1, note: '沿著牆靠近，騎馬兩三步就到他身邊；瞬移用掉之後他就跑不掉了' },
     succubus: { edge: -0.7, way: 'far', note: '她的尾巴比劍長、又有魅惑：不要跟她互砍，抓她放完飛吻的空檔衝一輪就走' },
-    marksman: { edge: 0.9, note: '他瞄準的時候站著不動，衝過去就結束了' },
-    skinwalker: { edge: 0.9, note: '搆不到我' },
-    yulefiend: { edge: -0.6, foot: true, note: '他的盒子會吃掉衝撞：先看清楚地上有沒有盒子，等他追出來再衝；馬留著離開用' },
-    miko: { edge: 0, note: '結界會把我關住：看到符咒落下來先騎出去；她跳神樂的時候可以上' },
-    fortuna: { edge: 0.95, note: '她逃不掉：衝一輪就結束。有隊友被她連著的話先衝她，線就全斷了' }
+    marksman: { edge: 0.95, note: '他瞄準的時候站著不動，衝過去就結束了' },
+    skinwalker: { edge: 0.95, note: '搆不到我' },
+    yulefiend: { edge: -0.65, foot: true, note: '他的盒子會吃掉衝撞：先看清楚地上有沒有盒子，等他追出來再衝；馬留著離開用' },
+    miko: { edge: -0.6, note: '結界會把我關住：看到符咒落下來先騎出去；她跳神樂的時候可以上' },
+    fortuna: { edge: 0.9, note: '她逃不掉：衝一輪就結束。有隊友被她連著的話先衝她，線就全斷了' }
   },
   /*
    * 一輪的節奏：
@@ -421,17 +426,19 @@ BOOK.fortuna = {
   step: (M, f, now) => M.weave(now),
   // edge 照夢魘互打的勝率填（單挑；她本來就不是拿來單挑的）
   vs: {
-    vampire: { edge: -0.45, note: '血流只有 210 px：站在 220 ~ 245 磨，道破留給他的飢餓狂暴；開幕好了就不要讓他靠近' },
+    vampire: { edge: -0.4, note: '血流只有 210 px：站在 220 ~ 245 磨，道破留給他的飢餓狂暴；開幕好了就不要讓他靠近' },
     wendigo: { edge: 0, note: '他追不上我：一直退、線一直打，盾舉著就繞到旁邊；飛戟橫著走閃掉' },
-    lich: { edge: -0.6, note: '打得比我遠：靠牆走，道破先封他的瞬移或安息之臂；被圍上就結盟' },
-    dullahan: { edge: -0.95, note: '跑不贏他：道破一定留給狂野狩獵；衝過來就結盟，趁那幾秒走遠' },
+    lich: { edge: -0.35, note: '打得比我遠：靠牆走，道破先封他的瞬移或安息之臂；被圍上就結盟' },
+    dullahan: { edge: -0.9, note: '跑不贏他：道破一定留給狂野狩獵；衝過來就結盟，趁那幾秒走遠' },
     succubus: { edge: -0.95, note: '每一招都會魅惑：橫著走閃飛吻，香霧開了就跑，道破封她最大的那一招' },
     marksman: { edge: 0.55, note: '他瞄準的時候站著不動：線一直打，契約解除之前就磨死他' },
     skinwalker: { edge: -0.05, note: '看不出身分的人不要結盟；趴下來衝就橫著閃' },
-    yulefiend: { edge: -0.5, note: '靠近他絲線會被驚惶扣掉一大半：離他 100 px 以上，不要踩盒子' },
-    miko: { edge: -0.8, note: '結界擋得住絲線：被關住就等它消失；三千大世界一定要先封掉' },
+    yulefiend: { edge: -0.65, note: '靠近他絲線會被驚惶扣掉一大半：離他 100 px 以上，不要踩盒子' },
+    miko: { edge: -0.9, note: '結界擋得住絲線：被關住就等它消失；三千大世界一定要先封掉' },
     fortuna: { edge: 0, note: '一樣的東西：靠近到線飛得到、又閃得掉的距離對射；結盟只會讓對方回血，不要先用' }
   }
 };
+
+require('./playbook-more.js')(BOOK, { about, USE });      // 另外六個角色
 
 module.exports = { KINDS, USE, BOOK, BASIC, about, guess, strong, weak, of: book };

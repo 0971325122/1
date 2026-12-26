@@ -1,0 +1,290 @@
+'use strict';
+/*
+ * PIXEL ARENA V0.34 - 夢魘的打法資料（第二批：巫妖、巫女、聖誕魔人、魅魔、魔彈射手、皮行者）
+ *
+ * 格式和欄位的說明都在 server/playbook.js 開頭；這裡只是把另外六個角色分開放，檔案才不會太長。最後由 playbook.js 呼叫 install()。
+ */
+const CFG = require('../shared/config.js');
+const CHARS = require('../shared/characters.js');
+const { ACT } = require('../shared/weapons.js');
+
+const HR = CFG.HIT_R, IN = CFG.IN, FL = CFG.FL;
+const adiff = (a, b) => { let d = (a - b) % 6.283185307; if (d > 3.141592654) d -= 6.283185307; else if (d < -3.141592654) d += 6.283185307; return d; };
+
+module.exports = function install(BOOK, T) {
+  const { about, USE } = T;
+
+  // ================================================================== 巫妖
+  // 他身上有幾層咒印（頭上的標記，大家都看得到）
+  const marks = (f) => ((f.t.fl & FL.CURSE1) ? 1 : 0) + ((f.t.fl & FL.CURSE2) ? 2 : 0);
+  const full3 = new WeakMap();
+  // 引爆三層的時候這一招實際多痛（每層 12）
+  const blown = (M, k, s) => { let a = full3.get(k); if (!a) { const C = M.look.me.c.curse; a = Object.assign({}, s, { dmg: s.dmg + (C ? C.damage * C.max : 0) }); full3.set(k, a); } return a; };
+  // 咒印還沒刻滿先不引爆。例外：這一下就打得死他、自己快死了、上一招才剛引爆完正要接下一招（他身上沒有東西可以浪費）、
+  // 或僵持太久（咒言一直被閃掉，刻不上去）：先用技能打開局面
+  const ripe = (M, k, f, s, now) => {
+    const C = M.combo, next = C && C.hit && C.f === f && C.steps[C.i] === k.kind;
+    const n = marks(f), kill = f.hpe <= s.dmg * (s.shape === 'spot' ? 0.5 : 0.85) + n * 12;                      // 地上的圈他走得開，通常吃不滿
+    if (n < 3 && !kill && !(next && n < 2) && M.itch < 0.7 && M.plan.id !== 'last' && !(M.hpf < 0.35 && f.d < 90)) return null;
+    return M.rateShape(k, n >= 3 ? blown(M, k, s) : s, f, now);
+  };
+  BOOK.lich = {
+    style: '卷軸先刻滿三層咒印，再用技能引爆；空間巫術留著保命',
+    // 卷軸打得到、技能放得到、他又搆不到我的地方
+    band: (M, f) => (f.arm.gun ? [120, 190] : [Math.max(120, f.arm.R + 70), 205]),
+    combos: [
+      { id: '低語安息', steps: ['whisper', 'gravearms', 'firewave'] },                                    // 被拖慢的人走不出巨手的圈，每一下又會暈
+      { id: '漩渦安息', steps: ['vortex', 'gravearms'] },                                                // 漩渦把人往中間吸，巨手剛好捶在那裡
+      { id: '恐懼安息', steps: ['dread', 'gravearms', 'vortex'] },                                        // 混亂四秒：不能放技能，多痛三成
+      { id: '火浪低語', steps: ['firewave', 'whisper', 'gravearms'] },
+      { id: '安息火浪', steps: ['gravearms', 'firewave'] }                                               // 巨手每一下都會暈：火浪一定吃得滿
+    ],
+    strong: (v) => (v.cd('gravearms') < 0.3 && v.cd('firewave') < 0.3 ? 0.4 : 0),
+    weak: (v) => (v.cd('gravearms') > 2 && v.cd('firewave') > 2 ? 0.6 : 0) + (v.cd('blink') > 1 ? 0.3 : 0),      // 兩招都放掉了、又沒有瞬移：接下來十秒只剩卷軸
+    prefer: (M, f) => marks(f) * 0.15 + (f.hpe < 60 ? 0.3 : 0) - (f.t.c.id === 'lich' ? 0 : 0.1),
+    use: {
+      firewave: ripe, gravearms: ripe, vortex: ripe, tether: ripe,
+      // 窸窣（拖慢、變暗）、恐懼（不能放技能）也會引爆；但他已經貼上來的時候，先保命
+      whisper(M, k, f, s, now) { return marks(f) < 3 && f.d < f.arm.R + 34 && f.chase && !f.arm.gun ? M.rateShape(k, s, f, now) : ripe(M, k, f, s, now); },
+      dread(M, k, f, s, now) { return marks(f) < 3 && f.d < f.arm.R + 34 && f.chase && !f.arm.gun ? M.rateShape(k, s, f, now) : ripe(M, k, f, s, now); }
+    },
+    vs: {
+      vampire: { edge: 0.75, way: 'far', band: [195, 240], note: '夜宴打不到 210 px 以外：站在卷軸搆得到、血流搆不到的那一圈刻咒印；他飛過來就用窸窣拖住他' },
+      wendigo: { edge: 0.75, way: 'far', band: [150, 210], note: '走得慢又沒有遠程：一直退著刻咒印，滿三層再引爆；他蓄力擲戟的那一秒橫著走' },
+      lich: { edge: 0, note: '誰先刻滿三層誰先引爆：自己頭上疊到兩層就先躲到牆後，等咒印過期' },
+      dullahan: { edge: 0.2, note: '騎馬兩三步就到身邊：恐懼和窸窣留給他衝過來的時候，瞬移留到他衝空之後' },
+      succubus: { edge: 0.15, note: '飛吻看得到，橫著走就閃得掉；她要靠近才有香霧，走過來的路上剛好刻滿三層' },
+      marksman: { edge: 0.95, note: '他瞄準的時候站著不動：走到看得到他的地方，刻滿直接引爆' },
+      skinwalker: { edge: 0.9, note: '他撲過來只有 150 px：保持距離就碰不到我。走路沒有腳步聲的人先刻一層試試' },
+      yulefiend: { edge: -0.05, way: 'far', band: [195, 240], cover: 0.6, note: '不要走進他的禮物盒和煙囪；他走得慢，在外圍刻印，等他追出來再引爆' },
+      miko: { edge: 0.15, note: '結界擋得住咒言，又會把人連瞬移一起關住：符咒落下來先往外走；她身後有鳥居（供奉滿了）就離遠一點' },
+      fortuna: { edge: 0.35, note: '卷軸和絲線互相都閃得掉：先用窸窣或巨手逼她走位再刻印。道破會封掉一招，不要只靠安息之臂；被結盟就等三秒、站到她旁邊再剪斷' }
+    }
+  };
+
+  // ================================================================== 巫女
+  const offers = (M) => M.look.hud.of || 0;
+  // 看得出來、清得掉的增益有幾種（清淨事祓每清掉一種多 10 傷害）
+  const boons = (f) => { const t = f.t, x = CHARS.lureOf(t.lx); return (CHARS.mountedOfBits(t.bits) && t.c.mount ? 1 : 0) + ((t.fl & (FL.ONSLAUGHT | FL.EMPOWER)) ? 1 : 0) + ((t.fl & FL.FRENZY) ? 1 : 0) + (t.act === ACT.MUGA ? 1 : 0) + (x.haze ? 1 : 0) + (x.envy ? 1 : 0) + (x.sled ? 1 : 0) + (x.toy ? 1 : 0); };
+  const both = (M, s) => M.mineCd('kekkai') < s && M.mineCd('harae') < s;
+  /*
+   * 供奉滿了要走哪一套：
+   *   結界和清淨事祓都好了 → 用結界關住他，自己走出來，再用清淨事祓
+   *   結界還在冷卻（剛開過無我，兩招共用冷卻）、關不住的人（撞得碎）、一次圍上來三個、或對這個角色划不來（vs.seal 寫 0）→ 三千大世界
+   */
+  const sealing = (M, f, s) => both(M, s || 0.3) && M.vs.seal !== 0 && !f.t.c.boss && !CHARS.anchored(f.t.c, CHARS.hungerOfBits(f.t.c, f.t.bits)) && M.crowd(M.selfFoe, 110) < 3;
+  const since = (M, kind, now) => { const k = CHARS.skillOfKind(M.look.me.c, kind); return k ? now - (M.castAt[k.uid] || -99) : 99; };
+  BOOK.miko = {
+    style: '普攻疊供奉，滿了才放關鍵技能；結界關住人之後接清淨事祓',
+    band: () => null,
+    combos: [
+      { id: '封鎖淨化', steps: ['kekkai', 'harae'] },
+      { id: '炎象無我', steps: ['homura', 'muga', 'hit', 'hit'] }
+    ],
+    strong: (v) => (v.act === ACT.MUGA || v.act === ACT.SANZEN ? 1 : CHARS.lureOf(v.lx).torii ? 0.6 : 0),      // 身後浮現鳥居 = 供奉滿了
+    weak: (v) => (v.cd('muga') > 3 && v.cd('homura') > 3 && v.act !== ACT.MUGA ? 0.4 : 0),
+    // 平常待在荒魂（普攻帶火）；供奉滿了、又放得了結界和清淨事祓就換和魂
+    stance: (M, f, now) => (M.mineCd('harae') < 0.3 && (f.cage || since(M, 'kekkai', now) < 1.5) || (offers(M) >= 10 && sealing(M, f)) ? 0 : 1),
+    // 結界落下來了：走到清淨事祓蓋得住整個圈的地方（自己進出結界不受影響）
+    plan(M, f, pl, now) {
+      if (M.mineCd('harae') > 0.3 || !(f.cage || since(M, 'kekkai', now) < 1.2) || pl.id === 'retreat') return;
+      pl.id = 'combo'; pl.band = f.arm.gun ? [10, 60] : [f.arm.R + 8, 84]; pl.wB = 0.6; pl.sprint = 1;
+    },
+    use: {
+      // 供奉滿了才放；結界快好了就留給結界那一套（兩招共用冷卻），快打死的人也不浪費在他身上。快死的時候例外：展開的時候打不到我
+      sanzen(M, k, f, s, now) { return M.hpf < 0.3 || (offers(M) >= 10 && !sealing(M, f, 4) && (f.hpe > 45 || M.hpf < 0.5 || M.crowd(M.selfFoe, 110) > 1)) ? M.rateShape(k, s, f, now) : null; },
+      kekkai(M, k, f, s, now) { return offers(M) >= 10 && sealing(M, f) ? USE.kekkai(M, k, f, s, now) : null; },
+      // 關住了就接著淨化；沒關住的話，要他身上有兩種以上清得掉的東西才值得用滿的供奉
+      harae(M, k, f, s, now) {
+        if (f.cage) { const p = M.pSelf(f, k.radius, k.charge), late = f.cage.until - now < k.charge + 0.8; return p > (late ? 0.35 : 0.7) ? { v: 0.45 * p + boons(f) * 0.1, tol: 9 } : null; }
+        return offers(M) >= 10 && boons(f) > 1 ? M.rateShape(k, Object.assign({}, s, { max: k.ansRadius, r: k.ansRadius }), f, now) : null;
+      },
+      homura(M, k, f, s, now) { return offers(M) >= 10 && (M.mineCd('kekkai') < 5 || M.mineCd('harae') < 5) ? null : undefined; },
+      // 無我和結界共用冷卻：供奉快滿了、清淨事祓也還在，就留著給結界（快撐不住了例外）
+      muga(M, k, f, s, now) { return offers(M) >= 5 && M.mineCd('harae') < 6 && M.hpf > 0.45 ? null : f.los && f.d < M.arm.R + 20 && f.hpe > 25 ? { v: 0.35, tol: 9 } : null; }
+    },
+    vs: {
+      vampire: { edge: 0.25, note: '他要站在 90 ~ 150 px 磨：結界落在中間血流就過不來；他換成爪子貼上來就開無我' },
+      wendigo: { edge: 0.05, note: '第 2 級以前關得住他：結界之後接清淨事祓。第 2 級以後他會直接撞碎，留著無我換血' },
+      lich: { edge: -0.15, note: '他怕被關住（瞬移也出不去）：供奉滿了用結界關住再接清淨事祓' },
+      dullahan: { edge: 0.6, seal: 0, note: '衝撞進不了結界，清淨事祓會讓他下馬：等他衝空再放三千大世界' },
+      succubus: { edge: 0.65, note: '看到飛吻就跳神樂：跳的時候新中的也馬上清掉。她撲上來就用無我換血' },
+      marksman: { edge: 0.95, note: '他站著瞄準的時候走過去；法陣的線看得到，橫著走開就好' },
+      skinwalker: { edge: 0.95, note: '160 px 內看得穿他的偽裝，爪子又比御幣短：先打再說' },
+      yulefiend: { edge: 0.25, note: '160 px 內看得出哪個盒子是陷阱：繞過去打他；清淨事祓可以把地上的陷阱清掉' },
+      miko: { edge: 0, note: '誰先疊滿供奉誰先開大：看到她身後浮現鳥居就拉開，不要站進她的神龕' },
+      fortuna: { edge: 0.9, note: '絲線過不了結界，她又跑不贏：直接走過去打，供奉很快就滿；三千大世界等她用掉道破再放' }
+    }
+  };
+
+  // ================================================================== 皮行者
+  const worn = (M) => { const w = M.look.hud.wr; return w && w[0] === 2 ? w[1] : 0; };                       // 穿著皮，還剩幾秒
+  const behind = (f) => Math.abs(adiff(f.t.aim, f.ang + Math.PI)) > 1.45;                                     // 我在他背後那一半
+  // 可以動手了：貼到背後、或他正好動不了、或我已經露餡
+  const striking = (M, f, now) => { if (now < (M.memo.strike || 0)) return true; if (f.los && f.d < M.arm.R - 2 && (behind(f) || f.still > 0.3)) { M.memo.strike = now + 1; return true; } return now - M.hurtAt < 0.6; };
+  BOOK.skinwalker = {
+    style: '穿皮混到落單的人背後才動手；正面只打一下就退，好了再進去',
+    dart: true,
+    band: () => null,
+    combos: [
+      { id: '撲倒撕抓', steps: ['dash', 'hit', 'hit', 'hit'] },
+      { id: '恐懼撲倒', steps: ['shed', 'dash', 'hit', 'hit'] }
+    ],
+    strong: (v) => (v.cd('dash') < 0.3 ? 0.3 : 0),
+    weak: (v) => (v.cd('dash') > 1.5 ? 0.5 : 0),
+    // 落單的、背對著我的先下手
+    prefer(M, f) { let n = 0; for (const g of M.foes.values()) if (g !== f && g.on && Math.hypot(g.x - f.x, g.y - f.y) < 150) n++; return (worn(M) ? 0.35 : 0.12) * (1 - n) + (f.blind ? 0.2 : 0); },
+    // 穿著皮：走到他背後才動手。快穿不住了、或已經被看穿（被打）就不等了
+    plan(M, f, pl, now) {
+      const left = worn(M); if (!left) return;
+      if (striking(M, f, now) || left < 0.8) { pl.id = 'press'; pl.wG = 1.6; pl.wR = 0.6; pl.sprint = 1; return; }
+      const back = f.t.aim + Math.PI, near = f.d < 64 && !behind(f), side = Math.sin(f.ang + Math.PI - f.t.aim) > 0 ? 1 : -1, a = near ? f.t.aim + side * 1.9 : back, r = near ? 44 : 22;
+      pl.id = 'sneak'; pl.wG = 0; pl.wR = 0.4; pl.band = null; pl.free = 1; pl.sprint = f.d > 120 ? 1 : 0.2; M.goTo(f.x + Math.cos(a) * r, f.y + Math.sin(a) * r, now);
+    },
+    hold: (M, f, now) => worn(M) > 0.8 && !striking(M, f, now),
+    use: {
+      dash(M, k, f, s, now) { if (!worn(M)) return undefined; return Math.abs(adiff(f.t.aim, f.ang + Math.PI)) > 1.7 && f.los && f.clear && f.d > 18 && f.d < 105 && f.v < 130 ? (M.leadTo(f, f.d / s.speed), { v: 0.9, a: M.la, d: M.ld, tol: 0.12 }) : null; },
+      shed(M, k, f, s, now) { return !worn(M) && f.los && f.d < k.radius - 6 && M.look.me.hp <= M.look.me.max - k.heal * 0.7 && (M.hpf < 0.5 || M.crowd(M.selfFoe, k.radius) > 1) ? { v: 0.45 + (M.hpf < 0.4 ? 0.2 : 0), tol: 9 } : null; }
+    },
+    vs: {
+      vampire: { edge: -0.95, note: '爪子一樣短：打一下就退，等他換成夜宴、站著射的時候撲' },
+      wendigo: { edge: -0.6, way: 'raid', stay: 0.7, note: '戟比爪子長一倍：只在撲得中的時候衝進去打一輪就走，他舉盾的時候繞到背後' },
+      lich: { edge: -0.9, cover: 0.8, note: '他看得到我就搆不到他：沿著牆靠近，等他瞬移用掉再撲' },
+      dullahan: { edge: -0.95, note: '他的劍比爪子長、又跑得比我快：正面不要打，等他衝空、或他在打別人的時候從背後上' },
+      succubus: { edge: -0.95, note: '尾巴比爪子長，又會被魅惑：穿著皮才靠近她' },
+      marksman: { edge: 0.95, note: '他瞄準的時候站著不動：走到他身邊撲倒就結束了' },
+      skinwalker: { edge: 0, note: '不要黏在一起互抓：打一下就退、好了再進；誰先撲空誰輸' },
+      yulefiend: { edge: -0.65, note: '在他身邊每一下都少 5 傷害：等他離開煙囪和盒子，撲一輪就走' },
+      miko: { edge: -0.95, way: 'raid', stay: 0.7, note: '她 160 px 內看得穿偽裝：不要穿著皮靠近她，找別人' },
+      fortuna: { edge: 0.05, cover: 0.7, note: '結了盟她就看得到真身：沿著牆走到她身邊再撲，不要讓她先連上線' }
+    }
+  };
+
+  // ================================================================== 聖誕魔人
+  // 身邊有幾樣自己佈置好的東西（陷阱、煙囪）
+  const traps = (M, r) => M.look.myTraps.filter((t) => Math.hypot(t.x - M.look.me.x, t.y - M.look.me.y) < r).length;
+  const flues = (M, r) => M.look.flues.filter((t) => Math.hypot(t.x - M.look.me.x, t.y - M.look.me.y) < r).length;
+  BOOK.yulefiend = {
+    style: '先佈好煙囪和陷阱，站在陷阱後面把人引進去；被逼到就鑽煙囪',
+    band: () => null,
+    combos: [
+      { id: '驚魂抽打', steps: ['yulenight', 'hit', 'hit'] },
+      { id: '驚魂陷阱', steps: ['yulenight', 'maw', 'hit'] }                                              // 驚魂夜裡他只看得到身邊一圈：這時候放的盒子最容易踩
+    ],
+    strong: (v) => (v.act === ACT.CHAR_CAST ? 0.4 : 0),
+    weak: (v) => (v.cd('maw') > 3 && v.cd('flue') > 3 ? 0.4 : 0),
+    // 佈置好了就不要追出去：站在陷阱的另一邊等他過來。對面是槍就不等（他站在遠處打就好）
+    plan(M, f, pl, now) {
+      if (pl.id !== 'press' && pl.id !== 'poke') return;
+      if (f.arm.gun || f.hpe < 45 || f.still > 0.3 || f.d < M.arm.R + 12 || M.itch > 0.5) return;
+      if (traps(M, 150)) { pl.id = 'bait'; pl.band = [Math.max(80, f.arm.R + 34), 190]; pl.wB = 0.35; pl.wG *= 0.7; pl.sprint = 0.3; }
+      else if (M.mineCd('maw') < 1.5 && f.d > 80) { pl.band = [100, 200]; pl.wB = 0.3; pl.sprint = 0.3; }      // 陷阱快好了：先站遠一點等它
+    },
+    // 鑽煙囪過去打他：他就站在我的某一座煙囪旁邊，而且是拿槍的、一直不肯過來的、或只剩一口氣的
+    step(M, f, now) { if (f && f.on && f.seen && f.d > 110 && M.hpf > 0.6 && (f.arm.gun || M.itch > 0.4 || f.hpe < 45)) M.flueTo(f.x, f.y, 70, now); return false; },
+    use: {
+      // 有人往這裡來、還有一點距離：先放在腳邊（一秒之後才會咬人）
+      maw(M, k, f, s, now) { return f.los && !f.arm.gun && traps(M, 260) < (k.max || 2) && f.d > 50 && f.d < (f.chase ? 190 : 150) && !traps(M, 34) ? { v: 0.36, tol: 9 } : null; },
+      chimney(M, k, f, s, now) { return f.d > 60 && f.d < 220 && !flues(M, 150) && M.look.flues.length < (k.max || 3) ? { v: 0.3, tol: 9 } : null; },
+      // 驚魂夜：煙囪會伸出長爪——附近有煙囪、又有人在的時候
+      yulenight(M, k, f, s, now) { const n = M.near.filter((g) => g.los && g.d < 200).length; return f.los && f.d < 170 && (flues(M, 130) || n > 1) ? { v: 0.32 + 0.12 * (n - 1), tol: 9 } : null; }
+    },
+    vs: {
+      vampire: { edge: 0.25, note: '夜宴會在遠處磨我：不要在空地追他，鑽煙囪到他身邊再打' },
+      wendigo: { edge: -0.45, note: '戟比樺樹枝長：躲在陷阱後面，讓他踩進來再打' },
+      lich: { edge: 0.05, cover: 0.6, note: '他在遠處刻印：用牆擋著靠近，或鑽煙囪到他旁邊' },
+      dullahan: { edge: 0.65, note: '他一定會衝過來：陷阱放在自己前面，讓他衝進盒子裡' },
+      succubus: { edge: -0.05, note: '尾巴比樺樹枝短一點：站在她剛好搆不到的地方打，香霧開了就退到陷阱後面' },
+      marksman: { edge: 0.95, note: '找到他就贏了：瞄準的時候他聽得到鈴鐺，也來不及走' },
+      skinwalker: { edge: 0.65, note: '驚惶讓他每一下少 5 傷害，爪子又短：站著跟他換就好' },
+      yulefiend: { edge: 0, note: '誰先追進對方佈置的地方誰輸：站在自己的陷阱後面等' },
+      miko: { edge: -0.25, note: '她看得出哪個盒子是陷阱，不要指望她踩：靠樺樹枝的距離打，她供奉滿了就鑽煙囪離開' },
+      fortuna: { edge: 0.65, note: '絲線每下才 12，在驚惶裡又少 5：直接走過去；她一直退就把煙囪往前放' }
+    }
+  };
+
+  // ================================================================== 魔彈射手（瞄準、畫法陣在 mind-scope.js）
+  BOOK.marksman = {
+    style: '數著發數，前六發優先處理愛人；對面也是射手就等他先射，射完馬上離開瞄準',
+    band: () => null,
+    combos: [
+      { id: '傾洩第七', steps: ['downpour', 'seventh'] },
+      { id: '貫穿第七', steps: ['seeker', 'seventh'] }
+    ],
+    strong: () => 0,
+    weak: (v) => (v.act === ACT.HEXAIM || v.act === ACT.HEXCAST ? 0.9 : 0),      // 瞄準的時候本體站著不動
+    vs: {
+      vampire: { edge: -0.95, note: '他找得到我就結束了：離遠一點，射完就換地方；他站著開永恆血夜的時候射' },
+      wendigo: { edge: -0.85, note: '走得最慢，是最好射的：隔著整張地圖射他，不要讓他走到擲得到戟的距離' },
+      lich: { edge: -0.95, note: '他只有 70 生命，一發就倒：在他看不到的地方射，被他看到就先離開瞄準' },
+      dullahan: { edge: -0.95, note: '騎馬的時候不要射；等他衝空、站著斬首的那一秒' },
+      succubus: { edge: -0.95, note: '她放香霧、蓄力的時候走得慢：那時候射；人到了身邊就丟手榴彈' },
+      marksman: { edge: 0, note: '一起站定對射只是比運氣：先在外面走動、閃掉他那一發，趁他裝填的兩秒進去射' },
+      skinwalker: { edge: -0.95, note: '他會走到背後：聽到腳步聲、或看到走路沒有聲音的人就離開瞄準' },
+      yulefiend: { edge: -0.95, note: '聽到鈴鐺聲就離開瞄準；他走得慢，拉開之後再射' },
+      miko: { edge: -0.95, note: '子彈過不了結界：等結界消失再射；她詠唱、展開神龕的時候站著不動' },
+      fortuna: { edge: -0.55, note: '站著瞄準就會被線一直磨：離她 260 px 以上再瞄準，射完就換地方' }
+    }
+  };
+
+  // ================================================================== 魅魔
+  const stage = (M) => CHARS.lureOf(M.look.me.lx).stage;
+  // 魅惑得了嗎：正在魅惑中、剛結束三秒內都不行
+  const charmable = (f, t) => f.t.lureFree <= t && !f.t.c.boss;
+  // 不用再揮鞭、技能自己就會收掉他：人在我的深淵裡只剩幾跳、香霧快滿了、或有一招打得死他、馬上就好
+  const REAP = 1.7;
+  const reap = (M, f, now) => {
+    const m = M.look.me, hz = CHARS.skillOfKind(m.c, 'haze'), ab = CHARS.skillOfKind(m.c, 'abyss');
+    if (ab) for (const z of M.look.haz) if (z.k === 'pit' && z.o === m.id && now >= z.from && Math.hypot(z.x - f.x, z.y - f.y) < z.r && f.hpe <= ab.dps * Math.min(REAP, z.until - now)) return true;
+    if (hz && CHARS.lureOf(m.lx).haze && CHARS.lureOf(f.t.lx).desire >= hz.stacks - 2 && f.hpe <= hz.drain && f.d < hz.radius - 8) return true;
+    for (const k of CHARS.skillsFor(m.c, M.arm.w.id, M.set)) { const s = k && about(k); if (s && s.dmg >= f.hpe && !s.wind && k.kind !== 'abyss' && f.d < s.max - 10 && M.mineCd(k.kind) < 1.2) return true; }
+    return false;
+  };
+  BOOK.succubus = {
+    style: '用技能收人頭來升階；飛吻魅惑到人就貼上去連鞭，第二階段起兩組技能銜接著放',
+    band: () => null,
+    combos: [
+      { id: '飛吻連鞭', steps: ['kiss', 'hit', 'haze', 'hit', 'hit'] },
+      { id: '深淵飛吻', steps: ['abyss', 'kiss', 'hit', 'haze'] },
+      { id: '俯首粉碎', steps: ['pride', 'wrath', 'hit', 'envy'] },
+      { id: '飛吻粉碎', steps: ['kiss', 'pride', 'wrath', 'hit'] }
+    ],
+    strong: (v) => (CHARS.lureOf(v.lx).haze ? 0.8 : v.cd('kiss') < 0.3 && v.cd('haze') < 0.3 ? 0.4 : 0),
+    weak: (v) => (v.cd('kiss') > 1.5 && v.cd('haze') > 1.5 && !CHARS.lureOf(v.lx).haze ? 0.6 : 0),
+    // 還沒升到最高階：挑技能收得掉的人
+    prefer: (M, f) => (stage(M) < 3 && !f.t.npc && f.hpe < 45 ? 0.6 : 0) + (f.still > 0.4 ? 0.2 : 0),
+    // 還沒升到最高階、再一鞭就會打死他、技能又快收得掉他：普攻先停一下，留給技能
+    hold(M, f, now) {
+      if (stage(M) >= 3 || f.t.npc || f.hpe > M.arm.dmg * 1.15 || !reap(M, f, now)) { M.memo.hold = 0; return false; }
+      if (!M.memo.hold) M.memo.hold = now; return now - M.memo.hold < REAP;
+    },
+    // 等技能收掉他的時候不用站在他搆得到的地方
+    plan(M, f, pl, now) { if (M.memo.hold && now - M.memo.hold < REAP && !f.arm.gun && f.still < 0.2) { pl.id = 'poke'; pl.band = [f.arm.R + 12, 84]; pl.wB = 0.5; pl.wG = 0.4; } },
+    use: {
+      haze(M, k, f, s, now) { return M.stunner(f) < 1.1 && f.still < 0.9 ? null : USE.haze(M, k, f, s, now); },
+      abyss(M, k, f, s, now) { return f.still > 0.3 || f.d < 95 || f.hpe < 25 ? undefined : null; },
+      kiss(M, k, f, s, now) {
+        if (!M.hittable(f) || !f.los || f.ring || f.d > s.max - 8) return null;
+        const t = f.d / s.speed, on = charmable(f, now + t), kill = f.hpe <= s.dmg; if (!on && !kill) return null;      // 免疫的時候只剩 25 傷害：留著
+        if (!kill && stage(M) < 3 && !f.t.npc && f.hpe < s.dmg + M.arm.dmg * 2 && f.d < M.arm.R + 12 && M.hpf > 0.4 && M.adv > 0.8) return null;      // 再兩鞭就剩一個吻：留著收人頭
+        const lat = Math.abs(f.vx * Math.sin(f.ang) - f.vy * Math.cos(f.ang));
+        let p = f.still > t * 0.8 ? 0.95 : f.wind && f.wind.at - now > t * 0.7 ? 0.92 : M.cantCast(f, now) > t ? 0.85 : f.d < 30 ? 0.92 : f.d < 60 ? 0.86 : M.pLine(f, s.speed, s.r, 0) * (lat > 40 ? 0.75 : 0.95);
+        if (p < 0.55 && M.itch < 0.6 && !kill) return null;
+        M.leadTo(f, t); const v = M.worth(f, s.dmg, p, on ? M.followUp(k, s, f) : 0, 0) + M.stops(f, now + t) * p - (M.plan.id === 'last' ? 0 : 0.3) - (1 - p) * 0.2 + (kill && stage(M) < 3 ? 0.3 * p : 0);
+        return v > 0 ? { v, a: M.la, d: M.ld, tol: Math.max(0.05, Math.atan2(s.r * 0.6, f.d)) } : null;
+      }
+    },
+    vs: {
+      vampire: { edge: 0, note: '他站在 90 ~ 150 px 磨，剛好是飛吻的距離：他橫著走的時候不要送，等他停下來或貼上來' },
+      wendigo: { edge: -0.25, way: 'close', note: '站在戟的距離只會一直被打：貼到他身邊抽，他一下 0.75 秒、我一下 0.4 秒；魅惑在他身上只有一半的時間' },
+      lich: { edge: -0.15, cover: 0.8, note: '他打得比我遠：沿著牆靠近，飛吻送中一次就能連到底' },
+      dullahan: { edge: 0.7, note: '尾巴比他的劍長：站在他剛好搆不到的地方抽；他直直衝過來的時候送飛吻' },
+      succubus: { edge: 0, key: ['kiss'], idle: [150, 215], note: '誰的飛吻先中誰贏：站在看得到、來得及橫著走開的距離，等她先送出來' },
+      marksman: { edge: 0.95, note: '他瞄準的時候站著不動：飛吻一定中，抽到底' },
+      skinwalker: { edge: 0.95, note: '尾巴比爪子長：他撲空的那一下就是飛吻的時間' },
+      yulefiend: { edge: 0.05, note: '樺樹枝比尾巴長，又有驚惶：飛吻中了才貼上去，地上的盒子不要踩' },
+      miko: { edge: -0.65, way: 'far', note: '不要跟她互砍：站遠一點等她先出手，跳神樂會把魅惑、慾望全部清掉，等她跳完再送飛吻' },
+      fortuna: { edge: 0.95, note: '一個飛吻就換到一輪：走進 200 px 橫著靠近再送，魅惑到就貼上去抽到底' }
+    }
+  };
+};

@@ -73,6 +73,7 @@ P.zonesNow = function (now) {
   const bm = this.beams; bm.length = 0;
   for (const h of L.haz) if (h.k === 'hex' && h.ph < 5 && !this.ally(h.o)) {
     const ux = Math.cos(h.ang), uy = Math.sin(h.ang), both = h.ph === 4, w = both ? null : L.map.raycast(h.x, h.y, h.x + ux * 1300, h.y + uy * 1300);
+    { const dx = m.x - h.x, dy = m.y - h.y; if (Math.abs(dx * uy - dy * ux) < 60 && (both || dx * ux + dy * uy > -30)) this.aimed[h.o] = now; }      // 他正在打我
     bm.push({ x: h.x, y: h.y, ux, uy, both, r: both ? 16 : 10, v: both ? 4200 : 1100, len: w ? hyp(w.x - h.x, w.y - h.y) : 1300, at: h.ph === 2 ? now + 1.1 : h.at, dmg: both ? 150 : 90 });
   }
   // 手榴彈：照現在的位置和速度推它會停在哪裡、什麼時候炸

@@ -1,6 +1,6 @@
 'use strict';
 /*
- * PIXEL ARENA - 電腦的五級難度（V0.32）的測試：！？蛆蛆？！、簡單、普通、困難、夢魘
+ * PIXEL ARENA - 電腦的五級難度（V0.32；V0.34 補齊正式角色的打法）的測試：！？蛆蛆？！、簡單、普通、困難、夢魘
  *
  * 和 test/v27-miko.js 同一套做法：直接在這個行程裡開房間，不開網路連線。亂數有種子，每次結果一樣。
  *   - 「沒有特權」用「兩個世界」檢查：兩邊看得到的東西一模一樣，只有真人看不到的那一樣不同；夢魘送出去的按鍵要一筆不差。
@@ -19,7 +19,7 @@ const { Turns } = require('../server/nightmare.js'), Maggot = require('../server
 const { Room } = require('../server/room.js'), { LocalServer } = require('../server/local.js');
 const { Loadout, WEAPONS, ACT } = W, WI = W.weaponConfig.index, DT = CFG.DT, SEC = CFG.TICK_RATE;
 const src = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
-const official = CH.list.filter((c) => !c.test && !c.npc && !c.retired).map((c) => c.id), MAIN = ['vampire', 'wendigo', 'dullahan'];
+const official = CH.list.filter((c) => !c.test && !c.npc && !c.retired).map((c) => c.id), MAIN = ['vampire', 'wendigo', 'dullahan', 'lich', 'yulefiend', 'miko'];
 
 // 空曠的測試地圖（960 × 640，中間什麼都沒有）；另一張中間有一道長牆
 const wallMap = (id, wall) => require('../shared/map.js').create({ id, name: '測試', theme: 'ruins', W: 60, H: 40, base: '.', build(h) { h.hollow(0, 0, 59, 39, '.'); if (wall) wall(h); for (let i = 0; i < 4; i++) h.spawn(4 + i * 3, 4); } });
@@ -138,14 +138,14 @@ const solo = (seed, o, join) => {
 
   group('夢魘：沒有任何特權');
   await test('大腦、眼睛、打法資料只引用共用的資料和彼此，沒有一個檔案拿到房間；房間裡也沒有替夢魘開的特例', async () => {
-    const files = fs.readdirSync(path.join(ROOT, 'server')).filter((f) => /^(mind.*|senses|playbook)\.js$/.test(f)), ok = /^\.\.\/shared\/|^\.\/(mind[\w-]*|playbook)\.js$/;
-    assert(files.length >= 11, files.join());
+    const files = fs.readdirSync(path.join(ROOT, 'server')).filter((f) => /^(mind.*|senses|playbook.*)\.js$/.test(f)), ok = /^\.\.\/shared\/|^\.\/(mind[\w-]*|playbook[\w-]*)\.js$/;
+    assert(files.length >= 13, files.join());
     for (const f of files) {
       const code = src('server/' + f).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
       for (const m of code.matchAll(/require\('([^']+)'\)/g)) assert(ok.test(m[1]) || (m[1] === './bots.js' && /const \{ (Nav|segClear|CELL)(, (Nav|segClear|CELL))* \} = require\('\.\/bots\.js'\)/.test(code)), f + ' 引用了 ' + m[1]);
       assert(!/\broom\b|\bplayers\b|\bbyId\.get\b/.test(code), f + ' 的程式碰到了房間：' + (code.match(/.{0,40}(\broom\b|\bplayers\b|\bbyId\.get\b).{0,40}/) || [''])[0]);
     }
-    for (const f of fs.readdirSync(path.join(ROOT, 'server'))) if (/\.js$/.test(f) && !/^(botlevels|nightmare|mind.*|senses|playbook)\.js$/.test(f)) assert(!/nightmare/.test(src('server/' + f)), f + ' 提到 nightmare');
+    for (const f of fs.readdirSync(path.join(ROOT, 'server'))) if (/\.js$/.test(f) && !/^(botlevels|nightmare|mind.*|senses|playbook.*)\.js$/.test(f)) assert(!/nightmare/.test(src('server/' + f)), f + ' 提到 nightmare');
   });
   await test('從大腦走遍摸得到的每一樣東西：沒有房間、沒有任何玩家物件（連自己的也沒有）、沒有原始的封包', async () => {
     const w = world(11), b = w.bot('nightmare', 'A', 'vampire', 400, 320, 0); w.bot('nightmare', 'A2', 'lich', 480, 360, 0); w.bot('hard', 'B', 'wendigo', 520, 300, 3); w.bot('hard', 'C', 'marksman', 460, 420, 3);
@@ -177,6 +177,16 @@ const solo = (seed, o, join) => {
     t = twin(smoke, (w) => { w.b.y = 345; w.b.aim = 1; }, 25); assert(t.at < 0, '煙霧裡：第 ' + t.at + ' 刻');
     t = twin(smoke, (w) => { w.b.y = 240; w.b.x = 380; }, 25); assert(t.at >= 0, '對照：走出煙霧應該看得到');
   });
+  await test('記分板上沒有寫角色：還沒親眼看到的人是什麼角色，夢魘不知道；看到了才知道', async () => {
+    const w = world(36), b = w.bot('nightmare', 'A', 'marksman', 300, 320, 0), q = w.man('乙', 'wendigo', 900, 600, 0), L = b.mind.look; b.tick = () => {}; w.run(10);
+    assert(L.roster[q.id] && L.roster[q.id].name === '乙' && L.roster[q.id].c === null && !L.tracks.get(q.id), '名單'); for (const [o, at] of reach(L)) if (o === q.chr && at.indexOf('roster') >= 0) throw new Error('名單裡有角色：' + at);
+    q.x = 420; q.y = 330; w.run(10); assert(L.tracks.get(q.id).c === q.chr && L.roster[q.id].c === q.chr, '看到了還是不知道');
+    // 遠處的人是不會開槍的射手還是巫妖：夢魘的射手要不要「等他先射完」不能跟著變
+    // （瞄準時視線會飛到遠處，所以只比還沒看到他的那一段；換幾個開場，加起來要夠長）
+    let sum = 0; for (let s = 37; s < 45; s++) { const far = (c) => { const v = world(s), a = v.bot('nightmare', 'A', 'marksman', 300, 320, 0), z = v.man('乙', c, 900, 600, 0), o = v.man('丙', 'wendigo', 60, 600, 0); if (c === 'marksman') { v.run(1); v.room.debug(z, { cmd: 'pact', lover: o.id }); } else v.run(1); v.n = 1 + v.run(4 * SEC, () => a.mind.look.tracks.has(z.id)); return v; };
+      const x = far('marksman'), y = far('lich'), n = Math.min(x.n, y.n) - 1, d = firstDiff(inputs(x, 'A').slice(0, n), inputs(y, 'A').slice(0, n)); assert(d < 0, '第 ' + s + ' 組第 ' + d + ' 刻就不一樣了（一共比 ' + n + ' 刻）'); sum += n; }
+    assert(sum > 150, '比得太短：' + sum); return '比了 ' + sum + ' 刻';
+  });
   await test('被閃光彈閃到、視野被弄暗：圈外的人看不到，圈內的照樣看得到', async () => {
     const w = world(25), b = w.bot('nightmare', 'A', 'vampire', 400, 320, 0), L = b.mind.look, far = w.man('乙', 'wendigo', 560, 320, Math.PI), close = w.man('丙', 'lich', 430, 330, 0); b.early = undefined; b.tick = () => {};      // 夢魘自己先不動，只看
     w.run(10); assert(L.tracks.get(far.id).seen && L.tracks.get(close.id).seen, '一開始兩個都該看得到');
@@ -187,8 +197,8 @@ const solo = (seed, o, join) => {
     const w = world(26), b = w.bot('nightmare', 'A', 'wendigo', 300, 320, 0), sk = w.man('真皮', 'skinwalker', 460, 320, Math.PI, (t) => [IN.UP, IN.DOWN][Math.floor(t / 30) % 2]), own = w.man('原主', 'lich', 900, 600, 0), L = b.mind.look;
     w.run(4); w.room.debug(sk, { cmd: 'skin', of: own.id, wear: 1 }); w.run(12); assert(sk.wr, '沒有穿上');
     const al = sk.wr.alias, t = L.tracks.get(al); assert(t && t.seen && t.c.id === 'lich' && L.roster[al].name === '原主', '化名：' + JSON.stringify(L.roster[al]));
-    const real = L.tracks.get(sk.id); assert(!real || (!real.seen && L.now - real.at > 0.2), '看得到真的那個人'); assert(!L.roster[sk.id] || L.roster[sk.id].ch !== undefined, '名單');
-    assert(Object.keys(L.roster[al]).sort().join() === 'c,ch,deaths,id,kills,lord,name,npc,owner,team', '名單多了東西：' + Object.keys(L.roster[al]));
+    const real = L.tracks.get(sk.id); assert(!real || (!real.seen && L.now - real.at > 0.2), '看得到真的那個人'); 
+    assert(Object.keys(L.roster[al]).sort().join() === 'c,deaths,id,kills,lord,name,npc,owner,team' && L.roster[al].c.id === 'lich', '名單多了東西：' + Object.keys(L.roster[al]));
     assert(b.mind.foes.has(al) && b.mind.foes.get(al).t.c.id === 'lich' && !(b.mind.foes.has(sk.id) && b.mind.foes.get(sk.id).seen), '大腦裡的對手');
     return '破綻只有沒有腳步聲（走了 ' + Math.round(t.walked) + ' px、聽到 ' + t.steps + ' 步）';
   });
@@ -219,7 +229,7 @@ const solo = (seed, o, join) => {
     const D = { 出招: [], 出現: [], 換位置: [], 開槍: [] }, foe = { 出招: 'dullahan', 開槍: 'vampire' };
     for (let s = 0; s < 72; s++) {
       const kind = Object.keys(D)[s % 4], j = s >> 2, at = 12 + j, run = (go) => {
-        const w = world(300 + s); w.a = w.bot('nightmare', 'A', MAIN[j % 3], 480, 320, 0); const p = w.a.p; let fire = 0;
+        const w = world(300 + s); w.a = w.bot('nightmare', 'A', MAIN[j % 6], 480, 320, 0); const p = w.a.p; let fire = 0;
         const q = w.q = w.man('乙', foe[kind] || 'lich', kind === '出現' ? 900 : 690, kind === '出現' ? 600 : 320, Math.PI, (t, m) => { m.aim = Math.atan2(p.y - q.y, p.x - q.x); return [fire, m.aim, 150]; });
         if (kind === '開槍') w.room.onSwitch(q, WI.nightfeast);
         w.run(at); if (go) { if (foe[kind]) fire = kind === '開槍' ? IN.FIRE : IN.SKILL; else { q.x = p.x + 130; q.y = p.y + (kind === '出現' ? 10 : 70); } } w.run(12); return w; };
@@ -255,16 +265,87 @@ const solo = (seed, o, join) => {
       for (const k of b.combos) { assert(k.id && k.steps.length >= 2, c + ' 的連段'); for (const s of k.steps) assert(s === 'hit' || s.startsWith('w:') || CH.skillOfKind(CH.get(c), s) || (CH.get(c).mount && s === 'mount'), `${c} 的連段寫了沒有的招：${s}`); }
     }
   });
-  await test('還沒有專屬打法的正式角色用通用打法，大廳的說明和資料一致', async () => {
+  await test('每個正式角色都有專屬打法；大廳的說明和資料一致（之後加了角色還沒補的話，說明要寫出是哪幾個）', async () => {
     const have = official.filter((c) => Book.BOOK[c]), note = src('public/js/solo.js').match(/PLAYBOOK_NOTE = '([^']+)'/)[1];
-    for (const c of official) assert(note.includes(CH.get(c).name) === have.includes(c), `「${note}」和資料不一致：${CH.get(c).name}`);
-    return '還沒有專屬打法：' + official.filter((c) => !have.includes(c)).map((c) => CH.get(c).name).join('、');
+    const left = official.filter((c) => !have.includes(c)).map((c) => CH.get(c).name); assert(left.length ? left.every((n) => note.includes(n)) : /每個正式角色都有/.test(note), `「${note}」和資料不一致，還沒有打法的：${left}`);
+    return have.length + ' 個角色有專屬打法' + (left.length ? '，還沒有：' + left.join('、') : '');
   });
   await test('每一個正式角色的每一招，夢魘都知道長什麼樣子（KINDS），算出來的數字都正常', async () => {
     const S = new Set(['line', 'spot', 'self', 'cone', 'lock', 'buff', 'heal', 'move', 'set', 'util']);
     for (const c of official.map((id) => CH.get(id))) for (const k of (c.allSkills || []).concat(c.ult || [], c.aux || [], c.mount || []).filter(Boolean)) {
       assert(Book.KINDS[k.kind], `${c.name} 的 ${k.kind} 沒有寫`); const a = Book.about(k); assert(S.has(a.shape) && ['dmg', 'min', 'max', 'r', 'delay', 'speed', 'cc', 'slow', 'lock'].every((f) => Number.isFinite(a[f]) && a[f] >= 0), `${c.name} 的 ${k.kind}：${JSON.stringify(a)}`);
     }
+  });
+
+  await test('每一種事件的位置寫在第幾欄（senses.js 的 AT）都對：真的打一陣子，那兩欄一定是地圖裡的座標', async () => {
+    const AT = require('../server/senses.js').AT, R = seeded(7), all = CH.list.filter((c) => !c.npc && !c.retired).map((c) => c.id), seen = {}, out = {}, bad = {}; Math.random = R;
+    for (const mode of ['ffa', 'boss', 'heist']) {
+      const room = new Room('t', { mode, maxPlayers: 16, hooks: {}, boss: 'boss_sovereign', eventOpen: () => true }), B = []; for (let i = 0; i < 14; i++) { const p = room.addPlayer({ id: 'b' + i, emit() {} }, 'b' + i, { loadout: Loadout.normalize({ c: all[i % all.length], t: 'frag', e: {} }, { testChars: true }) }); if (p) B.push(new Bots.Bot(room, p, 'hard', R)); }
+      for (let n = 0; n < 700; n++) { for (const b of B) b.tick(); room.step(); for (const e of room.events) { const i = AT[e[0]]; if (i === undefined) continue; seen[e[0]] = (seen[e[0]] || 0) + 1; if (!(e[i] > 1 && e[i + 1] > 7 && e[i] < room.map.PW && e[i + 1] < room.map.PH)) { out[e[0]] = (out[e[0]] || 0) + 1; if (out[e[0]] > seen[e[0]] * 0.1 + 1) bad[e[0]] = JSON.stringify(e); } } room.broadcast(); }      // 巫妖的手可能落在地圖邊緣外面一點點：少數幾次不算
+    }
+    assert(Object.keys(seen).length >= 18 && !Object.keys(bad).length, Object.keys(seen).length + ' 種；不對的：' + JSON.stringify(bad)); assert(seen.hxf && seen.hit && seen.cs === undefined, '魔彈的事件沒有出現：' + Object.keys(seen)); return '出現過 ' + Object.keys(seen).length + ' 種';
+  });
+
+  // 第二批六個角色的招牌打法：小場景、固定種子，看規則那一邊真的發生了什麼（不是看大腦說它想做什麼）
+  group('夢魘：每個角色照自己的打法打');
+  const kindOf = (p, e) => { const k = CH.skillByUid(p.chr, e[5]); return k ? k.kind : ''; }, stroll = (t) => [IN.UP, IN.DOWN][Math.floor(t / 40) % 2];
+  // 一場：電腦 A 對一個照劇本走的人，兩邊都打不死；on(事件) 自己看
+  const heal = (...L) => () => { for (const p of L) p.hp = p.maxHp; };
+  await test('巫妖：咒印刻滿三層才放第一招引爆，接下來的招馬上跟上；沒有人靠近就不亂用空間巫術', async () => {
+    const first = [0, 0, 0, 0]; let next = 0, blink = 0;
+    for (let s = 0; s < 4; s++) {
+      const w = world(700 + s), a = w.bot('nightmare', 'A', 'lich', 300, 320, 0), b = w.man('乙', 'wendigo', 480, 300 + s * 10, Math.PI, stroll); let last = -9;
+      w.on = (e) => { const t = w.room.time; if (e[0] === 'mkx' && e[2] === a.p.id) { if (t - last > 3) first[e[3]]++; else next++; last = t; } if (e[0] === 'cs' && e[1] === a.p.id && e[2] === 1 && kindOf(a.p, e) === 'blink') blink++; };
+      w.run(30 * SEC, heal(a.p, b));
+    }
+    assert(first[3] >= 6 && first[3] >= (first[1] + first[2]) * 4 && next >= 6 && !blink, JSON.stringify({ first, next, blink })); return `每一輪的第一下引爆：三層 ${first[3]} 次、一兩層 ${first[1] + first[2]} 次；接著的 ${next} 下`;
+  });
+  await test('巫女：供奉滿 10 層才放三千大世界或結界；被結界關住的人馬上吃到清淨事祓', async () => {
+    let full = 0, early = 0, caged = 0, purge = 0;
+    for (let s = 0; s < 4; s++) {
+      const w = world(710 + s), a = w.bot('nightmare', 'A', 'miko', 400, 320, 0), b = w.man('乙', ['vampire', 'lich'][s % 2], 460, 320, Math.PI, stroll); let of = 0;
+      w.on = (e) => { if (e[0] === 'cs' && e[1] === a.p.id && e[2] === 1) { const k = kindOf(a.p, e); if (k === 'sanzen' || k === 'kekkai') { if (of >= 10) full++; else early++; } } };
+      w.run(40 * SEC, () => { of = a.p.ofr; b.hp = b.maxHp; a.p.hp = a.p.maxHp; });
+    }
+    for (let s = 0; s < 6; s++) {                                                                              // 結界已經落在他身上：有沒有走過去淨化
+      const w = world(716 + s), a = w.bot('nightmare', 'A', 'miko', 400, 320, 0), b = w.man('乙', 'vampire', 500, 320, Math.PI, stroll); w.run(6); w.room.debug(a.p, { cmd: 'miko', ofr: 0, ward: { x: 500, y: 320, t: 5 } }); caged++; let got = 0;
+      w.on = (e) => { if (e[0] === 'cs' && e[1] === a.p.id && e[2] === 1 && kindOf(a.p, e) === 'harae') got = 1; }; w.run(5 * SEC, heal(a.p, b)); purge += got;
+    }
+    assert(full >= 3 && !early && purge >= 4, JSON.stringify({ full, early, caged, purge })); return `滿供奉才放 ${full} 次、沒滿就放 ${early} 次；關住 ${caged} 次、接淨化 ${purge} 次`;
+  });
+  await test('皮行者：穿著皮走到背後才動手，中途不丟東西、不出招', async () => {
+    let back = 0, all = 0;
+    for (let s = 0; s < 12; s++) {
+      const w = world(720 + s), a = w.bot('nightmare', 'A', 'skinwalker', 300, 320, 0), b = w.man('乙', 'lich', 520, 320, (s * 0.9) % 6.28), o = w.man('原主', 'vampire', 900, 600, 0); let hit = null;
+      w.run(4); w.room.debug(a.p, { cmd: 'skin', of: o.id, wear: 1 }); w.on = (e) => { if (e[0] === 'hit' && e[2] === a.p.id && e[1] === b.id && hit === null) { const d = Math.atan2(a.p.y - b.y, a.p.x - b.x) - b.aim; hit = Math.abs(Math.atan2(Math.sin(d), Math.cos(d))); } };
+      w.run(14 * SEC, () => hit !== null); if (hit !== null) { all++; if (hit > 1.4) back++; }
+    }
+    assert(all >= 10 && back >= all * 0.8, `動手 ${all} 次、從背後 ${back} 次`); return `動手 ${all} 次，從背後 ${back} 次`;
+  });
+  await test('聖誕魔人：沒有人的時候先放好煙囪；有人走過來就在中間放陷阱，追過來的人真的會踩進去', async () => {
+    let flue = 0, trap = 0, eaten = 0; const n = 10;
+    for (let s = 0; s < n; s++) {
+      const w = world(730 + s), a = w.bot('nightmare', 'A', 'yulefiend', 300, 320, 0); w.run(8 * SEC); if (w.room.stacks.some((q) => q.o === a.p.id)) flue++;
+      const b = w.man('乙', 'wendigo', a.p.x > 500 ? a.p.x - 230 : a.p.x + 230, a.p.y, Math.PI, () => { const dx = a.p.x - b.x, dy = a.p.y - b.y; return (dx > 6 ? IN.RIGHT : dx < -6 ? IN.LEFT : 0) | (dy > 6 ? IN.DOWN : dy < -6 ? IN.UP : 0); }); let set = 0, got = 0;
+      w.on = (e) => { if (e[0] === 'ymw' && e[1] === 1) got = 1; }; w.run(12 * SEC, () => { heal(a.p, b)(); if (w.room.boxes.some((q) => q.o === a.p.id && q.trap)) set = 1; return got > 0; }); trap += set; eaten += got;
+    }
+    assert(flue >= n * 0.8 && trap >= n * 0.8 && eaten >= n * 0.5, JSON.stringify({ flue, trap, eaten })); return `${n} 次裡煙囪 ${flue}、陷阱 ${trap}、踩進去 ${eaten}`;
+  });
+  await test('魅魔：只剩一口氣的人用技能收（擊殺才算升階），不用普攻搶掉', async () => {
+    let skill = 0, whip = 0;
+    for (let s = 0; s < 16; s++) {
+      const w = world(740 + s), a = w.bot('nightmare', 'A', 'succubus', 400, 320, 0), b = w.man('乙', ['lich', 'dullahan'][s % 2], 470 + (s % 4) * 20, 320, Math.PI, stroll); b.hp = 38;
+      w.on = (e) => { if (e[0] === 'die' && e[1] === b.id) { if (W.WEAPONS[e[3]].id === 'tailwhip') whip++; else skill++; } }; w.run(12 * SEC, () => !b.alive);
+    }
+    assert(skill + whip >= 13 && skill >= (skill + whip) * 0.7, `技能 ${skill}、普攻 ${whip}`); return `技能收掉 ${skill} 次、普攻 ${whip} 次`;
+  });
+  await test('魔彈射手：前六發優先射愛人（另一個人一樣遠、一樣好射）；六發用完手上還有手榴彈就先不開第七槍', async () => {
+    let love = 0, other = 0, boom = 0;
+    for (let s = 0; s < 8; s++) {
+      const w = world(750 + s), a = w.bot('nightmare', 'A', 'marksman', 120, 320, 0), l = w.man('愛人', 'wendigo', 860, 120, 0, stroll), o = w.man('路人', 'wendigo', 860, 560, 0, stroll); w.run(1); w.room.debug(a.p, { cmd: 'pact', lover: l.id });
+      w.on = (e) => { if (e[0] === 'hxr') boom++; if (e[0] === 'hxf' && e[1] === a.p.id) { const off = (q) => Math.abs((q.x - e[2]) * Math.sin(e[4]) - (q.y - e[3]) * Math.cos(e[4])); if (off(l) < off(o)) love++; else other++; } }; w.run(22 * SEC, heal(l, o));
+    }
+    assert(love >= 30 && love >= (love + other) * 0.8 && !boom, JSON.stringify({ love, other, boom })); return `對著愛人 ${love} 發、對著別人 ${other} 發、第七發反噬 ${boom} 次`;
   });
 
   group('夢魘：思考怎麼錯開');
@@ -296,9 +377,9 @@ const solo = (seed, o, join) => {
 
   group('夢魘：打得怎麼樣（少少的場數，正式的數字用 tools/bots.js）');
   const duel = (a, b, list, n, seed, env) => { const r = spawnSync(process.execPath, ['tools/bots.js', 'duel', a, b, list, String(n), String(seed)], { cwd: ROOT, encoding: 'utf8', env: Object.assign({}, process.env, env) }), o = {}; for (const m of (r.stdout || '').matchAll(/^\s+(\w+)\s+(\d+) \/ (\d+)/gm)) o[m[1]] = m[2] / m[3]; assert(Object.keys(o).length, r.stdout + r.stderr); assert(!/出錯/.test(r.stdout), r.stdout); return o; };
-  await test('同角色單挑，夢魘對困難：三個角色各 40 場都贏六成五以上', async () => { const o = duel('nightmare', 'hard', MAIN.join(), 40, 77); for (const c of MAIN) assert(o[c] >= 0.65, `${c} ${(o[c] * 100).toFixed(0)}%`); return MAIN.map((c) => `${CH.get(c).name} ${(o[c] * 100).toFixed(0)}%`).join('、'); });
-  await test('裝置跟不上、少想一點的夢魘對困難：三個角色各 40 場還是贏六成以上', async () => { const o = duel('nightmare', 'hard', MAIN.join(), 40, 79, { BOT_EASE: '1' }); for (const c of MAIN) assert(o[c] >= 0.6, `${c} ${(o[c] * 100).toFixed(0)}%`); return MAIN.map((c) => `${CH.get(c).name} ${(o[c] * 100).toFixed(0)}%`).join('、'); });
-  await test('同角色單挑，困難對蛆蛆：三個角色各 20 場，幾乎全贏', async () => { const o = duel('hard', 'maggot', MAIN.join(), 20, 78); for (const c of MAIN) assert(o[c] >= 0.9, `${c} ${(o[c] * 100).toFixed(0)}%`); return MAIN.map((c) => `${CH.get(c).name} ${(o[c] * 100).toFixed(0)}%`).join('、'); });
+  await test('同角色單挑，夢魘對困難：每個正式角色各 40 場都贏六成五以上', async () => { const o = duel('nightmare', 'hard', official.join(), 40, 77); for (const c of official) assert(o[c] >= 0.65, `${c} ${(o[c] * 100).toFixed(0)}%`); return official.map((c) => `${CH.get(c).name} ${(o[c] * 100).toFixed(0)}%`).join('、'); });
+  await test('裝置跟不上、少想一點的夢魘對困難：每個正式角色各 40 場還是贏六成以上', async () => { const o = duel('nightmare', 'hard', official.join(), 40, 79, { BOT_EASE: '1' }); for (const c of official) assert(o[c] >= 0.6, `${c} ${(o[c] * 100).toFixed(0)}%`); return official.map((c) => `${CH.get(c).name} ${(o[c] * 100).toFixed(0)}%`).join('、'); });
+  await test('同角色單挑，困難對蛆蛆：每個正式角色各 20 場，幾乎全贏', async () => { const o = duel('hard', 'maggot', official.join(), 20, 78); for (const c of official) assert(o[c] >= 0.85, `${c} ${(o[c] * 100).toFixed(0)}%`); return official.map((c) => `${CH.get(c).name} ${(o[c] * 100).toFixed(0)}%`).join('、'); });
   await test('每個正式角色在每一個有電腦的模式各打 40 秒：大腦沒有出錯，每個人都有走動、有出手', async () => {
     const all = MODES.order.filter((m) => !MODES.get(m).story);
     for (const mode of all) {

@@ -6,10 +6,12 @@
  *   找誰    被詛咒的時候只打「愛人」：畫面邊緣有箭頭指著他（look.lover），沒有就照聽到的聲音、最後看到人的地方找
  *   畫哪裡  放開之後還要一秒才射出去。把「他那時候可能在的地方」列出來、各有多少機率，挑一條穿過最多機率的線；機會太小就再等一下
  *   保命    聽到腳步聲、被打、或有別人的法陣對著自己的身體：過一段反應時間就離開瞄準
+ *   對射    對面也是魔彈射手：兩個人一起站定對射只是比運氣。沒在瞄準的時候他的法陣看得到、走開就好，所以先等他射完，
+ *           趁他站著等下一發的兩秒再進去射他，自己射完馬上離開（nextShot）
  *   第七發  六發用完還沒殺死愛人：先用手榴彈，真的沒辦法了，趕在被人殺死之前自己開第七槍（不讓對方拿到擊殺）
  */
 const CFG = require('../shared/config.js');
-const { ACT } = require('../shared/weapons.js');
+const { ACT, WEAPONS } = require('../shared/weapons.js');
 const Book = require('./playbook.js');
 const { Mind, hyp, STEP, clamp } = require('./mind.js');
 
@@ -41,6 +43,9 @@ P.scope = function (now) {
     if (spent && !(now - z.spent > 5 && !(hud.th && hud.th[1]))) return false;
     // 站著瞄準就是活靶：下一發快好了（扣掉視線飛過去的時間）才進去，平常走動、撿東西、看看身邊
     const f = this.scopeTarget(z, now, cursed, pt[2]), fly = f ? clamp(f.d / FLY, 0.05, 1.3) : 0.6; if ((hud.hr || 0) > fly) return false;
+    // 對面的射手還沒射：先在外面走動，等他那一發出來。他一直不射的話（可能找不到我）就不等了
+    if (this.nextShot(now, f, cursed ? pt[2] : 0) < now + Math.max(fly, f ? 0 : 1) + HOLD + C.windup + 0.25) { if (!z.hold) z.hold = now; if (now - z.hold < PATIENT) return false; z.brave = now; } else z.brave = 0;
+    z.hold = 0;
     if ((this.beams.length && this.beamed(now + 0.3)) || this.zones && this.zones.some((q) => q.burst && hyp(q.x - m.x, q.y - m.y) < q.r + 10)) return false;
     return this.enterScope(now, z);
   }
@@ -64,6 +69,8 @@ P.scope = function (now) {
     this.keepEye(z); return true;
   }
   const f = this.scopeTarget(z, now, cursed, pt[2]); if (f) z.id = f.id;
+  // 找到人了才發現他也是射手、而且他那一發會比我先到：先出去，等他射完再回來
+  if (f && f.seen && ready && !z.brave && circleOf(f.t) && this.nextShot(now, f, 0) < now + HOLD + C.windup + 0.1) { if (this.press(IN.ALT)) { z.away = now + 0.25; this.stats.unscope = (this.stats.unscope || 0) + 1; } this.keepEye(z); return true; }
   // 射完了：技能好了就順手放，不然離開瞄準
   if (z.fired) { if (f && f.seen && !cursed && this.hittable(f) && this.scopeSkill(z, f, now)) return true; if ((hud.hr || 0) > 0.7 && this.press(IN.ALT)) z.fired = 0; this.keepEye(z); return true; }
   this.fly2(z, now, f, cursed);
@@ -75,6 +82,23 @@ P.scope = function (now) {
     if (o && o.p >= need) { z.draw = { x: o.x, y: o.y, a: o.a, t: now }; z.ready = 0; z.x = o.x; z.y = o.y; this.eyeTo(o.x, o.y); this.bits |= IN.FIRE; this.stats.shots = (this.stats.shots || 0) + 1; }
   }
   return true;
+};
+const PATIENT = 5;               // 對面的射手一直不射：最多等幾秒
+const CIRCLES = {}; let RIFLE = null; for (const w of WEAPONS) if (w.circle) RIFLE = CIRCLES[w.id] = w;      // 瞄準、畫法陣才射得出去的武器
+const circleOf = (t) => (t.c && CIRCLES[t.c.weapons[0]]) || null;
+/*
+ * 對面的射手最快什麼時候會有一發射到我身上（沒有這種人 = 無限大）。只知道親眼看過本人、或看過他的法陣的射手（記分板上沒有寫角色），
+ * 而且只算可能正在打我的：我要打的那一個、我的愛人、最近法陣對過我的、或場上就剩一兩個對手。他上一發什麼時候射的看得到，之後要重新裝填再畫、再等前搖
+ */
+P.nextShot = function (now, aim, lover) {
+  const L = this.look; let at = 1e9, n = 0; for (const k in L.roster) if (+k !== L.id && !this.ally(+k)) n++;
+  for (const k in L.roster) {
+    const id = +k, t = L.tracks.get(id); if (id === L.id || L.roster[k].npc || this.ally(id) || (t && !t.alive)) continue;
+    const w = t && t.c ? circleOf(t) : L.hexed[id] !== undefined || this.aimed[id] !== undefined ? RIFLE : null; if (!w) continue;
+    if (!(n <= 2 || id === lover || (aim && aim.id === id) || now - (this.aimed[id] || -1e9) < 8)) continue;
+    at = Math.min(at, Math.max(now, (L.hexed[id] || -1e9) + w.cooldown) + w.circle.windup + 0.12);
+  }
+  return at;
 };
 P.enterScope = function (now, z) { if (this.look.map.circleBlocked(this.look.me.x, this.look.me.y, PR - 1)) return false; this.di = 0; this.press(IN.FIRE); return true; };
 
