@@ -75,9 +75,9 @@
   function rushMove(f) { var k = (f & FL.ONSLAUGHT) && Net.char ? PA.CHARACTERS.skillOfKind(Net.char, 'onslaught') : null; return k ? k.moveMult : 0; }
   function charIdx(id) { var r = Net.roster[id]; return r ? r.ch : 0; }
   // V0.9.5（品牌經理）：技能施放中（伸手、舉錘衝鋒、躍起）位置和方向也由伺服器決定
-  function carried(row) { return !!row && (!!(row[6] & FROZEN) || !!((row[8] || 0) & PIN_BIT) || row[7] === ACT.AIR || row[7] === ACT.LAND || row[7] === ACT.BAT || row[7] === ACT.POUNCE || row[7] === ACT.DECREE || row[7] === ACT.CRUSADE || row[7] === ACT.VAULT || row[7] === ACT.BEHEAD || row[7] === ACT.WRATH || row[7] === ACT.LURE || row[7] === ACT.GULP || row[7] === ACT.FLUE); }      // V0.11：連斬中也是；V0.12：躍起俯衝中、被魅惑（由伺服器帶著走）      // V0.9.4：撲向目標中也是
+  function carried(row) { return !!row && (!!(row[6] & FROZEN) || !!((row[8] || 0) & PIN_BIT) || row[7] === ACT.AIR || row[7] === ACT.LAND || row[7] === ACT.BAT || row[7] === ACT.POUNCE || row[7] === ACT.DECREE || row[7] === ACT.CRUSADE || row[7] === ACT.VAULT || row[7] === ACT.BEHEAD || row[7] === ACT.WRATH || row[7] === ACT.LURE || row[7] === ACT.GULP || row[7] === ACT.FLUE || row[7] === ACT.SLIDE || row[7] === ACT.ORBIT || row[7] === ACT.FURIOSO); }      // V0.11：連斬中也是；V0.12：躍起俯衝中、被魅惑（由伺服器帶著走）      // V0.9.4：撲向目標中也是
   // 方向由伺服器決定的期間（畫自己的時候用伺服器的角度）：上面那些，加上噴出血流中（V0.9.4：方向只能慢慢轉）
-  function aimLocked(row) { return carried(row) || (!!row && (row[7] === ACT.SPRAY || row[7] === ACT.HEXSKILL || row[7] === ACT.HEXDOOM)); }      // V0.16：凝聚技能、第七發掉頭
+  function aimLocked(row) { return (carried(row) && row[7] !== ACT.SLIDE && row[7] !== ACT.ORBIT) || (!!row && (row[7] === ACT.SPRAY || row[7] === ACT.HEXSKILL || row[7] === ACT.HEXDOOM)); }      // V0.16：凝聚技能、第七發掉頭
   // 「保存神域」（V0.9.5）的層數在自己那一列的第 9 欄：移動速度倍率照同一個函式算；被釘子釘住的人走不動（方向照樣可以轉）
   function domainNow() { return PA.CHARACTERS.domainOfBits(Net.char, Net.mine ? (Net.mine[8] || 0) : 0); }
   function domainMove() { var ch = Net.char; return ch && ch.domain ? PA.CHARACTERS.domainMods(ch.domain, domainNow()).move : 1; }
@@ -86,6 +86,8 @@
   function rideMove() { var ch = Net.char; return ch && ch.mount && Net.mine && PA.CHARACTERS.mountedOfBits(Net.mine[8] || 0) ? ch.mount.moveMult : 1; }
   // 走路撞牆的半徑（eq.r）：穿著皮的時候照皮的主人（server/body.js 的 stepEq）
   function stepEq() {
+    var gr = Net.char && Net.char.grace, bl = gr && Net.me && Net.me.vf ? Net.me.vf[3] : 0;      // V0.43：加護-赫爾墨斯，每層體力消耗 ×0.95（伺服器 phDrain 的同一條公式）
+    if (bl > 0) { var q = {}, f; for (f in Net.eq) q[f] = Net.eq[f]; q.drainMult *= Math.pow(1 - gr.stamina, bl); return q; }
     var w = Net.wr && Net.wr[Net.myId], eq = Net.eq, b = w && PA.CHARACTERS.at(w.ch).stats.body, r = w ? (b ? b.walk : 0) : eq.r;
     if (r === eq.r) return eq;
     var o = {}; for (var k in eq) o[k] = eq[k]; o.r = r; return o;
@@ -172,7 +174,7 @@
     Net.sx = {}; Net.pits = [];                           // V0.12：魅魔這一類的狀態位元、場上的深淵
     Net.wr = {};                                          // V0.17（皮行者）：自己和隊友現在穿著誰的皮
     Net.ft = []; Net.fd = {}; Net.fb = {}; Net.as = {};      // V0.33：福爾圖娜的線、命運目標、獎勵、每個人的助攻
-    Net.kw = []; Net.kf = []; Net.kz = []; Net.yc = []; Net.yb = []; Net.yx = []; Net.yn = []; Net.ytl = {};      // V0.21：煙囪、地上的盒子、咬著人的盒子、聖誕驚魂夜；ytl = 自己和隊友放過的陷阱
+    Net.rg = []; Net.kw = []; Net.kf = []; Net.kz = []; Net.yc = []; Net.yb = []; Net.yx = []; Net.yn = []; Net.ytl = {};      // V0.21：煙囪、地上的盒子、咬著人的盒子、聖誕驚魂夜；ytl = 自己和隊友放過的陷阱
     Net.hc = null; Net.hb = null; Net.hp = null;          // V0.16：射擊法陣、會轉彎的魔彈、傾洩魔彈
     Net.sy = null;                                        // V0.13：劇本給自己的那一份
     Net.hs = null; Net.hg = []; Net.hk = {};              // V0.22：偷禮物模式
@@ -644,7 +646,7 @@
 
     // --- 換地圖（下一回合）：這個快照的位置已經是新地圖上的，先換圖、丟掉舊的快照與預測 ---
     if (s.e) for (i = 0; i < s.e.length; i++) if (s.e[i][0] === 'map') {
-      snaps = []; pending = []; errX = errY = 0; Net.mine = null; Net.items = []; Net.smokes = []; Net.fogs = []; Net.frosts = []; Net.zones = []; Net.links = []; Net.mists = []; Net.stains = []; Net.sx = {}; Net.pits = []; Net.wr = {}; Net.hc = Net.hb = Net.hp = null; Net.ft = []; Net.fd = {}; Net.fb = {}; Net.kw = []; Net.kf = []; Net.kz = []; Net.yc = []; Net.yb = []; Net.yx = []; Net.yn = []; Net.ytl = {};
+      snaps = []; pending = []; errX = errY = 0; Net.mine = null; Net.items = []; Net.smokes = []; Net.fogs = []; Net.frosts = []; Net.zones = []; Net.links = []; Net.mists = []; Net.stains = []; Net.sx = {}; Net.pits = []; Net.wr = {}; Net.hc = Net.hb = Net.hp = null; Net.ft = []; Net.fd = {}; Net.fb = {}; Net.rg = []; Net.kw = []; Net.kf = []; Net.kz = []; Net.yc = []; Net.yb = []; Net.yx = []; Net.yn = []; Net.ytl = {};
       setMap(s.e[i][1], true);
     }
 
@@ -698,6 +700,7 @@
     Net.tm = !!s.tm;            // V0.36.2：測試場（用過管理員指令，這一場不計戰績）
     Net.xs = s.xs || null;      // V0.36（神父；格式在 server/priest.js 開頭）：身上的釘、被 Close 的功能、被固定的人、Shift+Delete 的進度
     Net.ft = s.ft || EMPTY_FT; Net.fd = byId(s.fd); Net.fb = byId(s.fb); if (s.as) Net.as = byId(s.as);      // V0.33（福爾圖娜；格式在 server/fortuna.js 開頭）
+    Net.rg = s.rg || [];                                  // V0.43（魅影；格式在 server/phantom.js 開頭）：凝固的血
     Net.kw = s.kw || []; Net.kf = s.kf || []; Net.kz = s.kz || [];      // V0.27（巫女；格式在 server/miko.js 開頭）
     // V0.35：隊友說的話（格式在 server/radio.js 開頭）；有隊友的模式裡，有這一欄 = 同一隊有別人。自由混戰（V0.42）有人說話才有
     if (s.cm) { Net.cm = s.cm; emit('orders'); }

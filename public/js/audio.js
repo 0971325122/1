@@ -139,6 +139,26 @@
     if (bi >= 0) SWING[bi] = function (d) { noise(d, { dur: 0.2, f0: 1500, f1: 5200, type: 'bandpass', q: 1.6, vol: 0.7, attack: 0.05 }); [0.03, 0.06, 0.1].forEach(function (at) { noise(d, { dur: 0.08, f0: 4200, f1: 2600, type: 'bandpass', q: 3, vol: 0.3 }, at); }); };
   })();
 
+  // V0.43（魅影）：短杖展開的一聲喀，接著九種武器各自的破風；命中的聲音也各自不同，閉著眼睛也聽得出來是哪一種
+  (function () {
+    var ix = PA.weaponConfig && PA.weaponConfig.index ? PA.weaponConfig.index : {};
+    if (!(ix.phaxe >= 0)) return;
+    function snap(d, f) { noise(d, { dur: 0.025, f0: f, f1: f * 0.6, type: 'bandpass', q: 6, vol: 0.5 }); noise(d, { dur: 0.02, f0: f * 1.5, f1: f, type: 'bandpass', q: 7, vol: 0.35 }, 0.03); }
+    var SW = {
+      phaxe: function (d) { snap(d, 2600); whoosh(d, 0.13, 420, 1500, 0.55, 1); }, phawl: function (d) { snap(d, 5200); whoosh(d, 0.05, 3400, 8200, 0.36, 3); },
+      phsword: function (d) { snap(d, 3400); whoosh(d, 0.14, 1100, 4200, 0.42, 1.6); tone(d, { dur: 0.22, f0: 2350, f1: 2280, wave: 'sine', vol: 0.07 }, 0.04); }, phhammer: function (d) { snap(d, 1500); whoosh(d, 0.24, 160, 640, 0.62, 0.8); },
+      phgreat: function (d) { snap(d, 1900); whoosh(d, 0.3, 240, 1500, 0.68, 0.9); tone(d, { dur: 0.42, f0: 880, f1: 860, wave: 'triangle', vol: 0.1 }, 0.06); }, phlance: function (d) { snap(d, 3000); whoosh(d, 0.11, 700, 6400, 0.46, 2.4, 0.03); },
+      phwhip: function (d) { snap(d, 2200); whoosh(d, 0.16, 500, 5200, 0.34, 3); noise(d, { dur: 0.03, f0: 8200, f1: 2600, type: 'highpass', vol: 0.75, attack: 0.001 }, 0.15); }, phscythe: function (d) { snap(d, 2800); whoosh(d, 0.26, 2600, 500, 0.5, 1.4); tone(d, { dur: 0.3, f0: 1650, f1: 1240, wave: 'sine', vol: 0.08 }, 0.05); }
+    }, HT = {
+      phaxe: function (d) { noise(d, { dur: 0.07, f0: 3600, f1: 600, vol: 0.6 }); tone(d, { dur: 0.13, f0: 170, f1: 62, wave: 'sine', vol: 0.8 }); clickAt(d, 0.015, 900, 3, 0.6); }, phawl: function (d) { noise(d, { dur: 0.035, f0: 9000, f1: 4200, type: 'highpass', vol: 0.5 }); tone(d, { dur: 0.05, f0: 1400, f1: 500, wave: 'triangle', vol: 0.3 }); },
+      phsword: function (d) { bladeHit(d, 1); tone(d, { dur: 0.16, f0: 1900, f1: 1750, wave: 'triangle', vol: 0.12 }); }, phhammer: function (d) { tone(d, { dur: 0.24, f0: 120, f1: 38, wave: 'sine', vol: 1.1 }); tone(d, { dur: 0.3, f0: 690, f1: 660, wave: 'triangle', vol: 0.2 }); noise(d, { dur: 0.06, f0: 1300, f1: 260, vol: 0.7 }); },
+      phgreat: function (d) { bladeHit(d, 3); tone(d, { dur: 0.32, f0: 105, f1: 34, wave: 'sine', vol: 1 }); noise(d, { dur: 0.22, f0: 2400, f1: 420, type: 'bandpass', q: 0.9, vol: 0.55 }); }, phlance: function (d) { noise(d, { dur: 0.05, f0: 6800, f1: 2000, type: 'highpass', vol: 0.5 }); tone(d, { dur: 0.1, f0: 340, f1: 110, wave: 'sine', vol: 0.65 }); noise(d, { dur: 0.09, f0: 1100, f1: 300, vol: 0.4 }, 0.04); },
+      phwhip: function (d) { noise(d, { dur: 0.04, f0: 7600, f1: 1800, type: 'bandpass', q: 1.2, vol: 1, attack: 0.001 }); tone(d, { dur: 0.06, f0: 620, f1: 180, wave: 'triangle', vol: 0.35 }); }, phscythe: function (d) { noise(d, { dur: 0.16, f0: 1200, f1: 5200, type: 'bandpass', q: 1.8, vol: 0.55, attack: 0.02 }); tone(d, { dur: 0.18, f0: 420, f1: 130, wave: 'sine', vol: 0.55 }); }
+    };
+    Object.keys(SW).forEach(function (k) { SWING[ix[k]] = SW[k]; MELEE[ix[k]] = HT[k]; });
+    SHOT[ix.phgun] = function (d) { snap(d, 4200); noise(d, { dur: 0.22, f0: 4400, f1: 300, vol: 0.95 }, 0.03); tone(d, { dur: 0.16, f0: 260, f1: 52, wave: 'triangle', vol: 0.8 }, 0.03); noise(d, { dur: 0.4, f0: 900, f1: 240, vol: 0.18, attack: 0.03 }, 0.08); };
+  })();
+
   // V0.12（魅魔）：惡魔尾鞭——一聲又細又快的破風，尾巴收在一記鞭響；命中是清脆的抽打聲。代號照武器 id 找（暴食的渴望的聲音是下面的 mawshot / mawbite）
   (function () {
     var ix = PA.weaponConfig && PA.weaponConfig.index ? PA.weaponConfig.index : {}, tw = ix.tailwhip;
@@ -494,6 +514,19 @@
       tone(d, { dur: 0.6, f0: 520, f1: 1150, wave: 'sawtooth', vol: 0.34, attack: 0.03 }); tone(d, { dur: 0.6, f0: 554, f1: 1010, wave: 'sawtooth', vol: 0.3, attack: 0.03 });
       noise(d, { dur: 0.55, f0: 3600, f1: 900, type: 'bandpass', q: 1.2, vol: 0.7, attack: 0.02 }); noise(d, { dur: 0.25, f0: 2400, f1: 300, vol: 0.8 }); tone(d, { dur: 0.35, f0: 96, f1: 36, wave: 'sine', vol: 0.9 });
     },
+    // ---- V0.43（魅影）---- 布料、瓷器、金屬；大招像指揮棒敲譜架，一下比一下高、一下比一下近
+    phglide: function (d) { noise(d, { dur: 0.16, f0: 500, f1: 2600, type: 'bandpass', q: 0.8, vol: 0.5, attack: 0.02 }); noise(d, { dur: 0.09, f0: 3200, f1: 1200, type: 'bandpass', q: 1.4, vol: 0.22 }, 0.05); },
+    phmaskbreak: function (d) { clickAt(d, 0, 3600, 4, 1); clickAt(d, 0.03, 2600, 5, 0.9); [0.06, 0.1, 0.13, 0.19, 0.24, 0.33].forEach(function (at, i) { tone(d, { dur: 0.16, f0: 3100 - i * 210 + (i * 7 % 3) * 260, f1: 2700 - i * 180, wave: 'triangle', vol: 0.16 }, at); clickAt(d, at, 4800 - i * 300, 7, 0.4); }); tone(d, { dur: 0.5, f0: 98, f1: 46, wave: 'sine', vol: 0.8 }); },
+    phbless: function (d) { [659, 880, 1109, 1319, 1760].forEach(function (f, i) { tone(d, { dur: 0.7, f0: f, f1: f * 0.998, wave: 'triangle', vol: 0.17 }, i * 0.07); }); noise(d, { dur: 0.4, f0: 1800, f1: 6800, type: 'bandpass', q: 1, vol: 0.28, attack: 0.1 }); },
+    phready: function (d) { [523, 784, 1047].forEach(function (f, i) { tone(d, { dur: 0.35, f0: f, f1: f, wave: 'triangle', vol: 0.2 }, i * 0.08); }); clickAt(d, 0.24, 2400, 6, 0.6); },
+    phsever: function (d) { noise(d, { dur: 0.3, f0: 5200, f1: 500, type: 'bandpass', q: 1.1, vol: 0.8, attack: 0.004 }); [0, 0.04, 0.09].forEach(function (at) { clickAt(d, at, 5200, 6, 0.7); }); tone(d, { dur: 0.6, f0: 220, f1: 55, wave: 'sawtooth', vol: 0.24 }, 0.05); tone(d, { dur: 0.7, f0: 73, f1: 70, wave: 'sine', vol: 0.7 }, 0.05); },
+    phorbit: function (d) { for (var i = 0; i < 9; i++) noise(d, { dur: 0.13, f0: 700 + (i & 1) * 700, f1: 3000 + i * 160, type: 'bandpass', q: 1.8, vol: 0.4, attack: 0.03 }, i * 0.128); tone(d, { dur: 1.25, f0: 130, f1: 260, wave: 'sawtooth', vol: 0.12, attack: 0.1 }); },
+    phslice: function (d) { noise(d, { dur: 0.045, f0: 6200, f1: 2600, type: 'bandpass', q: 1.8, vol: 0.5 }); },
+    phclot: function (d) { noise(d, { dur: 0.2, f0: 900, f1: 220, vol: 0.5 }); [0.02, 0.06, 0.11, 0.17].forEach(function (at, i) { clickAt(d, at, 1500 + i * 420, 5, 0.5); }); tone(d, { dur: 0.25, f0: 160, f1: 70, wave: 'sine', vol: 0.6 }); },
+    phrush: function (d) { noise(d, { dur: 0.24, f0: 400, f1: 4200, type: 'bandpass', q: 0.9, vol: 0.8, attack: 0.03 }); tone(d, { dur: 0.22, f0: 180, f1: 420, wave: 'sawtooth', vol: 0.14 }); },
+    phmiss: function (d) { noise(d, { dur: 0.18, f0: 1800, f1: 400, type: 'bandpass', q: 1, vol: 0.4 }); tone(d, { dur: 0.3, f0: 196, f1: 147, wave: 'triangle', vol: 0.25 }); },
+    phbeat: function (d, n) { var f = [147, 165, 175, 196, 220, 247, 262, 294, 147][Math.max(0, Math.min(8, (n || 1) - 1))]; tone(d, { dur: 0.22, f0: f, f1: f * 0.99, wave: 'sawtooth', vol: 0.2 }); tone(d, { dur: 0.26, f0: f * 1.5, f1: f * 1.49, wave: 'triangle', vol: 0.18 }); tone(d, { dur: 0.12, f0: 92, f1: 44, wave: 'sine', vol: 0.7 }); clickAt(d, 0, 2600, 5, 0.5); },
+    phfinale: function (d) { [73, 147, 220, 294, 349, 440].forEach(function (f, i) { tone(d, { dur: 1.3, f0: f, f1: f * 0.995, wave: i < 2 ? 'sawtooth' : 'triangle', vol: 0.18, attack: 0.004 }); }); tone(d, { dur: 0.5, f0: 88, f1: 28, wave: 'sine', vol: 1.1 }); noise(d, { dur: 0.6, f0: 3800, f1: 240, vol: 0.7 }); [0.12, 0.2, 0.31, 0.42].forEach(function (at, i) { tone(d, { dur: 0.14, f0: 3000 - i * 240, f1: 2500, wave: 'triangle', vol: 0.1 }, at); }); },
     // ---- V0.33（福爾圖娜）---- 撥弦、錢幣、齒輪轉動的木頭聲
     threadcast: function (d) { tone(d, { dur: 0.3, f0: 1318, f1: 1312, wave: 'triangle', vol: 0.24 }); tone(d, { dur: 0.16, f0: 2637, f1: 2620, wave: 'sine', vol: 0.12 }); noise(d, { dur: 0.09, f0: 2600, f1: 7200, type: 'bandpass', q: 1.6, vol: 0.34, attack: 0.012 }); },
     threadhit: function (d) { noise(d, { dur: 0.05, f0: 5200, f1: 1500, vol: 0.6 }); tone(d, { dur: 0.09, f0: 340, f1: 130, wave: 'triangle', vol: 0.45 }); tone(d, { dur: 0.22, f0: 1760, f1: 1750, wave: 'triangle', vol: 0.18 }); },

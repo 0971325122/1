@@ -97,6 +97,13 @@
       { id: 'f-kill', n: '擊殺命運目標', at: far, aim: [150, 0], mortal: 1, go: [{ who: 0, cmd: 'hp', hp: 8 }], pre: [{ cmd: 'fate', boon: 1 }], steps: [tap(Q)].concat(hold(0.9, 1.2)), len: 5 },
       { id: 'f-e', n: 'E 道破', at: far, aim: [150, 0], steps: [tap(E)], len: 4 },
       { id: 'f-c', n: 'C 修正', at: far, aim: [150, 0], steps: [{ t: 0.3, alt: true }, { t: 0.5, alt: false }, tap(C, 1.6)], len: 7 } ] },
+    { g: '魅影（V0.43 的新角色，左邊的舊版沒有他）', c: 'phantom', list: [
+      { id: 'p-a', n: '變幻莫測', at: near, steps: hold(0.3, 5), len: 6.5 },
+      { id: 'p-slide', n: '空白鍵 滑步（取消收尾）', at: near, pre: [{ cmd: 'phantom', next: 'phgreat' }], steps: hold(0.3, 1.6).concat([tap(SP, 0.7)]), len: 4 },
+      { id: 'p-q', n: 'Q 斬斷思維', at: near, steps: [tap(Q)].concat(hold(0.7, 3)), len: 7 },
+      { id: 'p-e', n: 'E 環繞', at: mid, aim: [70, 0], steps: [tap(E)], len: 7 },
+      { id: 'p-c', n: 'C Furioso', at: mid, aim: [70, 0], pre: [{ cmd: 'phantom', got: 'all' }], steps: [tap(C)], len: 7 },
+      { id: 'p-mask', n: '面具碎裂', at: [[26, 0], [150, 70], [160, -70]], foes: ['wendigo'], steps: [{ t: 0.3, foe: [0, 32] }, { t: 2, foe: [0, 0] }], len: 5 } ] },
     { g: '狼之時刻（測試用）', c: 'wolf', list: [
       { id: 'o-a', n: '拳、拳、踢', at: near, steps: hold(0.3, 2.2), len: 4 },
       { id: 'o-q', n: 'Q 超速（連衝兩次）', at: [[70, 0], [150, 0], [160, -70]], me: [-30, 0], aim: [140, 0], steps: [tap(Q), tap(Q, 1.1)], len: 4 },

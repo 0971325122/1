@@ -4,7 +4,7 @@
  *
  * 場景工具在 test/squad.js（和 test/v35-comms.js 同一套做法：直接在這個行程裡開房間，亂數有種子，每次結果一樣）。
  *   - 每一種呼叫：擺出那個情形，看有沒有喊、喊的是不是真的、聽到的人有沒有照著做。
- *   - 十七套戰術：各擺一個適合的場面，看流程（提議 → 可以 → 倒數 → 同時執行 → 做完）走不走得完。
+ *   - 十八套戰術：各擺一個適合的場面，看流程（提議 → 可以 → 倒數 → 同時執行 → 做完）走不走得完。
  *   - 使用次數、完成率、成功率和勝率的正式數字用 node tools/bots.js team（印在最下面）；這裡只看有沒有壞掉。
  *
  *   執行： npm run test:tactics（TACT_ONLY=名稱的一部分，可以用 | 隔開：只跑那幾項，拆開同時跑的時候用）
@@ -29,9 +29,9 @@ const full = (p, k) => { p.hp = p.maxHp * (k || 1); };
     let most = ''; KINDS.forEach((K, k) => { if (!K) return; for (const sure of [0, 1]) for (const n of K.id === 'play' ? LINES.PLAYS.map((_, i) => i).slice(1) : [undefined, 0, 3, 17]) { const s = LINES.text(k, sure, 0, '', n); assert(s && [...s].length <= LINES.MAX && !/undefined|null|NaN/.test(s), `「${s}」太長或是空的`); if ([...s].length > [...most].length) most = s; } });
     assert(LINES.text(CODE.lover, 1, 0, '', 4) === '我是愛人，剩4發' && LINES.text(CODE.can, 1, 0, '', 3) === '差3秒' && LINES.text(CODE.can, 1, 0, '', 0) === '可以' && LINES.text(CODE.havecc, 1, 0, '', 5) === '5秒後好' && LINES.text(CODE.count, 1, 0, '', 3) === '三、二、一' && LINES.text(CODE.count, 1, 0, '', 0) === '好，開始', '帶數字的句子'); return `最長：「${most}」`;
   });
-  await test('十七套戰術的名稱照原文；資料寫得完整；文字沒有寫在伺服器的程式裡', async () => {
-    const want = '假跑／夾／釣魚／換班／騙招／賣我／散／關門／兩次大世界／撞進去／天花板／城牆／開飯／謝幕／自己人／關燈／看這邊'.split('／'); assert(LINES.PLAYS.slice(1).map((p) => p.name).join('／') === want.join('／'), LINES.PLAYS.slice(1).map((p) => p.name).join('／'));
-    assert(PLAYS.length === 17, '套數'); for (const D of PLAYS) { assert(LINES.PLAYS[D.code].id === D.id && D.how && typeof D.plan === 'function' && typeof D.done === 'function', D.id); if (D.id !== 'scatter') assert(D.span > 0 && LINES.FOR['p_' + D.id].includes(LINES.PLAYS[D.code].name), D.id); for (const r in D.need || {}) for (const k of D.need[r]) assert(CH.list.some((c) => !c.test && !c.npc && CH.skillOfKind(c, k)), D.id + ' 用到不存在的招 ' + k); }
+  await test('十八套戰術的名稱照原文；資料寫得完整；文字沒有寫在伺服器的程式裡', async () => {
+    const want = '假跑／夾／釣魚／換班／騙招／賣我／散／關門／兩次大世界／撞進去／天花板／城牆／開飯／謝幕／自己人／關燈／看這邊／獨舞'.split('／'); assert(LINES.PLAYS.slice(1).map((p) => p.name).join('／') === want.join('／'), LINES.PLAYS.slice(1).map((p) => p.name).join('／'));
+    assert(PLAYS.length === 18, '套數'); for (const D of PLAYS) { assert(LINES.PLAYS[D.code].id === D.id && D.how && typeof D.plan === 'function' && typeof D.done === 'function', D.id); if (D.id !== 'scatter') assert(D.span > 0 && LINES.FOR['p_' + D.id].includes(LINES.PLAYS[D.code].name), D.id); for (const r in D.need || {}) for (const k of D.need[r]) assert(CH.list.some((c) => !c.test && !c.npc && CH.skillOfKind(c, k)), D.id + ' 用到不存在的招 ' + k); }
     const bare = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, ''); for (const f of ['server/mind-call.js', 'server/mind-play.js', 'server/mind-talk.js', 'server/radio.js']) { const code = bare(f); for (const K of KINDS.slice(1)) assert(!code.includes("'" + K.saw + "'"), `${f} 裡寫了「${K.saw}」`); }
   });
 
@@ -55,6 +55,7 @@ const full = (p, k) => { p.hp = p.maxHp * (k || 1); };
     ['changed', { e: 'succubus', set: (w, e) => w.room.debug(e, { cmd: 'lure', kills: 2 }) }],
     ['ara', { e: 'miko', set: (w, e) => w.room.debug(e, { cmd: 'set', i: 1 }) }],
     ['seer', { e: 'fortuna', more: (w) => w.man('敵二', 'lich', OX + 60, OY + 40, 1) }],
+    ['quick', { e: 'phantom', set: (w, e) => w.room.debug(e, { cmd: 'phantom', msk: 0, scar: 1 }), hold: 1 }],
     ['flues', { e: 'yulefiend', set: (w, e) => w.room.debug(e, { cmd: 'yule', night: 6 }) }]
   ];
   for (const [id, o] of cases) await test(`「${KINDS[CODE[id]].saw}」：看到才喊、喊的是那個人、隊友聽到之後記住`, async () => {
@@ -162,7 +163,7 @@ const full = (p, k) => { p.hp = p.maxHp * (k || 1); };
     const p = go(0.8, 0.5), q = go(0.5, 0.8), r = go(0.6, 0.6); assert(p.y === 'A1' && p.a === 'lock' && p.b === 'lock', J(p)); assert(q.y === 'A0' && q.a === 'ram' && q.b === 'ram', J(q)); assert(r.y === 'A1' && r.a === 'lock' && r.b === 'lock', J(r));
   });
   await test('第一招沒中就喊「停」：後面的人馬上收手，留著的招不跟著丟；失敗兩次那一套就少喊，過一陣子才恢復', async () => {
-    const w = team(304, [['dullahan', -90, 0], ['miko', -110, 40]], [['lich', 40, 0]], { only: ['ram'] }), [A, B] = w.B, M = A.mind, N = B.mind; w.tough(w.E[0]); w.run(6); M.playAsk(BY.ram, { v: 0.9, a: A.p.id, b: B.p.id, x: 0, y: 0 }, M.foes.get(w.E[0].id), M.look.now); let t = 0; w.run(SEC * 8, () => { full(w.E[0]); w.put(w.E[0], OX + 40, OY + ((t++ % 2) ? 130 : -130)); return !!w.posts.find((q) => q.m.k === CODE.halt); });
+    const w = team(305, [['dullahan', -90, 0], ['miko', -110, 40]], [['lich', 40, 0]], { only: ['ram'] }), [A, B] = w.B, M = A.mind, N = B.mind; w.tough(w.E[0]); w.run(6); M.playAsk(BY.ram, { v: 0.9, a: A.p.id, b: B.p.id, x: 0, y: 0 }, M.foes.get(w.E[0].id), M.look.now); let t = 0; w.run(SEC * 8, () => { full(w.E[0]); w.put(w.E[0], OX + 40, OY + ((t++ % 2) ? 130 : -130)); return !!w.posts.find((q) => q.m.k === CODE.halt); });
     const h = w.posts.find((q) => q.m.k === CODE.halt); assert(h && say(h.m) === '停', '沒有喊停：' + w.posts.map((q) => KINDS[q.m.k].id).join()); w.run(9, () => full(w.E[0])); assert(!N.tm.play && N.tm.hush > N.look.now && N.playCast(CH.skillOfKind(B.p.chr, 'kekkai'), N.foes.get(w.E[0].id), N.look.now) < -0.3, '後面的人沒有收手');
     assert(M.failed('ram', M.look.now) === 1 && N.failed('ram', N.look.now) === 1, '沒有記下來'); M.tm.fails.ram = { n: 2, t: M.look.now }; const v0 = 0.45, bad = v0 - 0.17; assert(M.failed('ram', M.look.now) === 2 && bad < 0.4, '兩次之後'); assert(M.failed('ram', M.look.now + 41) === 1, '過一陣子沒有恢復');
   });
@@ -171,7 +172,7 @@ const full = (p, k) => { p.hp = p.maxHp * (k || 1); };
     const rows = v.tape.flatMap((s) => (s.rd || []).filter((r) => r[0] === m.id).map((r) => [s.t - t0, LINES.text(r[1], r[2], r[6], '', r[9])])); assert(rows.map((r) => r[1]).join() === '戰術：關門,三、二、一,停,需要支援' || rows.map((r) => r[1]).join() === '戰術：關門,三、二、一,停', J(rows)); assert(rows[1][0] <= 23 && rows[2][0] <= 48, '倒數、停太晚顯示：' + J(rows)); if (rows[3]) assert(rows[3][0] - rows[0][0] >= GAP, '其他的話也不用等了'); return J(rows);
   });
 
-  group('十七套戰術：擺一個適合的場面，從喊到做完');
+  group('十八套戰術：擺一個適合的場面，從喊到做完');
   const drift = (n) => (t) => [IN.UP, IN.DOWN][Math.floor(t / n) % 2], slow = (t) => (t % 60 < 6 ? IN.DOWN : t % 60 > 30 && t % 60 < 36 ? IN.UP : 0);
   const stage = {
     lock: { us: [['miko', -120, 0], ['vampire', -90, 40], ['dullahan', -90, -40]], them: [['wendigo', 40, 0, slow]], set: (w) => w.room.debug(w.B[0].p, { cmd: 'miko', ofr: 10 }) },
@@ -183,6 +184,7 @@ const full = (p, k) => { p.hp = p.maxHp * (k || 1); };
     finale: { us: [['fortuna', -120, 20], ['vampire', -80, -20]], them: [['wendigo', 30, 0, slow, 0.5]], keep: 0.5, set: (w) => w.room.debug(w.B[1].p, { cmd: 'blood', n: 95 }) },
     inside: { us: [['skinwalker', -110, 0], ['wendigo', -150, 30]], them: [['wendigo', 60, 0, slow]], pre: (w) => { w.own = w.man('原主', 'vampire', 1000, 640, 1); }, set: (w) => w.room.debug(w.B[0].p, { cmd: 'skin', of: w.own.id, wear: 1, left: 20 }) },
     dark: { us: [['yulefiend', -110, 0], ['wendigo', -90, 40]], them: [['vampire', 40, 0, slow]] },
+    solo: { us: [['phantom', -60, 0], ['dullahan', -110, 40]], them: [['lich', 30, 0, slow, 0.6]], keep: 0.6, set: (w) => w.room.debug(w.B[0].p, { cmd: 'phantom', prey: w.E[0].id }) },
     look: { us: [['succubus', -110, 0], ['dullahan', -120, 40]], them: [['lich', 40, 0, slow]] },
     fake: { us: [['lich', -60, 0], ['fortuna', -80, 30]], them: [['wendigo', 40, 0, 'chase']], ask: true },
     pinch: { us: [['wendigo', -110, 0], ['vampire', -120, 30], ['dullahan', -120, -30]], them: [['wendigo', 40, 0, slow]] },

@@ -27,7 +27,7 @@ function shot(shape, mat, seed, mark, hold, fade, cool, dim) {
   console.log('PIXEL ARENA 特效的停留與殘留測試');
   group('材質');
   await test('八個角色各有自己的材質，而且材質真的存在；六階顏色由亮到暗', () => {
-    const want = ['vampire', 'wendigo', 'lich', 'dullahan', 'succubus', 'marksman', 'yulefiend', 'miko', 'fortuna'], mains = new Set();
+    const want = ['vampire', 'wendigo', 'lich', 'dullahan', 'succubus', 'marksman', 'yulefiend', 'miko', 'fortuna', 'phantom'], mains = new Set();
     for (const id of want) { assert(CH.has(id), '沒有這個角色：' + id); const m = R.of({ id }); assert(m, id + ' 沒有材質'); for (const k of ['main', 'soft', 'mark']) assert(R.MATS[m[k]], id + ' 的 ' + k); mains.add(m.main); }
     assert(mains.size === want.length, '有兩個角色共用同一種材質');
     for (const k in R.MATS) { const r = R.MATS[k].ramp; assert(r.length === 6, k); for (let i = 1; i < 6; i++) assert(lum(r[i]) < lum(r[i - 1]), k + ' 第 ' + i + ' 階沒有比較暗'); }

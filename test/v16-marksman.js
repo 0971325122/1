@@ -578,7 +578,7 @@ function shoot(room, p, x, y, x2, y2, wait) { p.nextFire[p.w] = 0; draw(room, p,
       return srv.brains.map((x) => x.p.chr.id);
     };
     const list = (mode) => { const out = new Set(); for (let i = 0; i < 16; i++) for (const c of solo(mode, i / 16 + 0.001)) out.add(c); return [...out].sort().join(); };
-    assert(list('ffa') === 'dullahan,fortuna,lich,marksman,miko,skinwalker,succubus,vampire,wendigo,yulefiend', '自由混戰：' + list('ffa'));
+    assert(list('ffa') === 'dullahan,fortuna,lich,marksman,miko,phantom,skinwalker,succubus,vampire,wendigo,yulefiend', '自由混戰：' + list('ffa'));
     assert(list('boss') === 'dullahan,lich,succubus,vampire,wendigo', 'Boss：' + list('boss'));
     assert(Bots.ARCHETYPES.every((x) => !CH.get(x.c).test), '清單裡沒有測試用角色');
     return '自由混戰 10 種、Boss 5 種';

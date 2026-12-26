@@ -44,7 +44,7 @@
   var fy = -1;                                                                // 飛行鈕目前按著的手指
   var ax = { id: -1, sx: 0, sy: 0, dx: 0, dy: 0, drag: false };               // 附屬技能鈕（V0.8）
   var defer = [false, false, false];                                          // 這一格的技能是「放開才施放」（巫妖的技能）：按住時先不送按鍵
-  var LICHK = { guide: 1, utter: 1, firewave: 1, whisper: 1, gravearms: 1, vortex: 1, dread: 1, tether: 1, rite: 1, blight: 1, doom: 1, assault: 1, cocoon: 1, verdict: 1, impale: 1, crusade: 1, sever: 1, kiss: 1, abyss: 1, pride: 1, wrath: 1, envy: 1, mimic: 1, seeker: 1, downpour: 1, seventh: 1, kekkai: 1, homura: 1 };   // V0.27：尊神之名（落點）、森羅炎象（方向）。V0.9.2：暗黑強襲也是（拖曳決定準心指著誰；沒拖就自動挑搆得到的敵人）；V0.9.4：繭中謁見也是（拖曳決定血絲往哪裡甩）      // V0.9.5：品牌經理的四招也是（拖曳決定落點、目標、衝鋒的方向）
+  var LICHK = { orbit: 1, furioso: 1, guide: 1, utter: 1, firewave: 1, whisper: 1, gravearms: 1, vortex: 1, dread: 1, tether: 1, rite: 1, blight: 1, doom: 1, assault: 1, cocoon: 1, verdict: 1, impale: 1, crusade: 1, sever: 1, kiss: 1, abyss: 1, pride: 1, wrath: 1, envy: 1, mimic: 1, seeker: 1, downpour: 1, seventh: 1, kekkai: 1, homura: 1 };   // V0.27：尊神之名（落點）、森羅炎象（方向）。V0.9.2：暗黑強襲也是（拖曳決定準心指著誰；沒拖就自動挑搆得到的敵人）；V0.9.4：繭中謁見也是（拖曳決定血絲往哪裡甩）      // V0.9.5：品牌經理的四招也是（拖曳決定落點、目標、衝鋒的方向）
   var PRIESTK = { judgment: 1, torment: 1, erase: 1 }; LICHK.judgment = LICHK.torment = LICHK.erase = 1;      // V0.36（神父）：審判（落點）、受刑吧／Shift+Delete（準心要指在敵人附近）也是放開才施放；沒拖就自動挑搆得到的敵人
   // V0.9.1：食腐者之王的三個技能也是放開才施放（拖曳決定落點）
   // V0.12（魅魔這一類）：飛吻（方向）、深淵（落點）、烙印／奪取（準心要指在敵人附近）、躍起砸地（準心的距離 = 跳多遠）也是放開才施放；
@@ -460,7 +460,7 @@
   // 這一格現在是不是「放開才施放」的技能（V0.8 巫妖的六個技能：要先決定方向或落點）
   function aimOnRelease(i) { var d = curSkills[i]; return !!d && !!d.k && !!LICHK[d.k.kind]; }
   // 正在按（或剛放開）的技能裡，要自己挑目標的那一種（V0.9.2 暗黑強襲）搆得到多遠：自動瞄準照這個距離找人，不是照手上武器的距離
-  function skillReach() { for (var i = 0; i < 3; i++) { var d = curSkills[i]; if ((sk[i] >= 0 || latch.k[i]) && d && d.k && (d.k.kind === 'assault' || d.k.kind === 'impale' || d.k.kind === 'verdict' || d.k.kind === 'guide' || d.k.kind === 'utter' || d.k.kind === 'kekkai' || d.k.kind === 'homura' || LUREK[d.k.kind] || PRIESTK[d.k.kind])) return reachOf(d.k); } return 0; }      // V0.12：魅魔的五招照被動 noble 放大之後的距離找人
+  function skillReach() { for (var i = 0; i < 3; i++) { var d = curSkills[i]; if ((sk[i] >= 0 || latch.k[i]) && d && d.k && (d.k.kind === 'assault' || d.k.kind === 'impale' || d.k.kind === 'verdict' || d.k.kind === 'orbit' || d.k.kind === 'furioso' || d.k.kind === 'guide' || d.k.kind === 'utter' || d.k.kind === 'kekkai' || d.k.kind === 'homura' || LUREK[d.k.kind] || PRIESTK[d.k.kind])) return reachOf(d.k); } return 0; }      // V0.12：魅魔的五招照被動 noble 放大之後的距離找人
   // 附屬技能鈕拖曳的方向與距離（拖到底 = 最遠）
   function auxAim() {
     var K = view.aux, len = Math.sqrt(ax.dx * ax.dx + ax.dy * ax.dy), f = clamp((len - S.B * SKILL_DEAD) / (S.B * 2.2), 0, 1);
@@ -684,11 +684,13 @@
       var lack = need ? Math.max(0, need - (kk.kind === 'vow' ? Math.max(0, h.ob || 0) : (h.bl || 0))) : 0;      // V0.10.1：誓約消耗的是被動 oath 的層數
       if (kk && kk.kind === 'shed' && h.wr && h.wr[0] === 0) lack = -1;                          // V0.17：撕皮要身上有皮（-1 = 不亮，不寫數字）
                                         // 要消耗層數的技能（永恆血夜、體液循環）：層數不夠就不亮，按鈕上寫還差幾層
+      if (kk && kk.kind === 'furioso' && h.masq && h.masq.on) { lack = 9; for (var nk = 0; nk < 9; nk++) if (h.masq.got & (1 << nk)) lack--; }      // V0.43
       if (kk && kk.kind === 'gnaw' && kk.level > 0 && h.char && h.char.hunger) {               // 主動的食人巫術（V0.7.2）：飢餓的等級不夠，按鈕上寫還要再吃幾人
         var gtier = h.char.hunger.tiers[kk.level - 1];
         lack = gtier ? Math.max(0, gtier.at - (h.dk || 0)) : 0;
       }
       var timed = !kk ? 0 : (kk.uid === h.emu && h.em > 0 ? h.em : (kk.uid === h.fzu && h.fz > 0 ? h.fz : (kk.uid === h.odu && h.od > 0 ? h.od : 0)));   // 猩紅之爪、飢餓狂暴（V0.7.1）、超速進擊（V0.7.2）作用中
+      if (kk && kk.kind === 'unbind' && h.masq && h.masq.on) timed = h.masq.unb;                    // V0.43：斬斷思維還剩幾秒
       if (hazeOn) timed = hzv;                                                                    // V0.12：香霧展開中、奪取的加成生效中，那一顆也亮著
       else if (kk && kk.kind === 'envy' && ebs && ebs[0] > 0 && !timed) timed = ebs[0];
       var mine = !!kk && ((cfOn && (cfu >= 0 ? kk.uid === cfu : cfs === i)) || timed > 0);
@@ -714,18 +716,18 @@
     }
 
     // 角色的飛行：有飛行的角色才顯示；沒有血宴時不亮
-    var fdef = (h.char && h.char.flight && h.fc >= 0) ? h.char.flight : null, fid = fdef ? h.char.id : '';
+    var fdef = (h.char && (h.char.flight || h.char.slide) && h.fc >= 0) ? h.char.flight || h.char.slide : null, fid = fdef ? h.char.id : '';
     if (last.fly !== fid) {
       last.fly = fid;
       cls(el.fly, 'hidden', !fdef);
-      if (fdef) drawIcon(el.fly.cv, 'cfly', 'bat'); else clearIcon(el.fly.cv);
+      if (fdef) drawIcon(el.fly.cv, 'cfly', h.char.slide ? 'slide' : 'bat'); else clearIcon(el.fly.cv);
       el.fly.title = fdef ? fdef.name : '';
     }
     if (fdef) {
-      var fcd = Math.max(0, h.fc || 0), fch = fdef.cooldown > 0 ? Math.round(Math.min(1, fcd / fdef.cooldown) * 100) : 0;
+      var fcd = Math.max(0, h.fc || 0), fcool = fdef.cooldown || fdef.gap, fch = fcool > 0 ? Math.round(Math.min(1, fcd / fcool) * 100) : 0;
       var flack = h.char.passive ? Math.max(0, Math.max(fdef.need, fdef.cost) - (h.bl || 0)) : 0;
       if (last.flyCd !== fch) { last.flyCd = fch; el.fly.cd.style.height = fch + '%'; }
-      var fnt = fcd > 0.05 ? (fcd >= 1 ? String(Math.ceil(fcd)) : fcd.toFixed(1)) : (flack > 0 ? '-' + flack : '');
+      var fnt = h.char.slide ? '' : fcd > 0.05 ? (fcd >= 1 ? String(Math.ceil(fcd)) : fcd.toFixed(1)) : (flack > 0 ? '-' + flack : '');
       if (last.flyN !== fnt) { last.flyN = fnt; el.fly.num.textContent = fnt; }
       cls(el.fly, 'ready', fcd <= 0.05 && h.sk === 0 && h.alive && flack <= 0);
     }

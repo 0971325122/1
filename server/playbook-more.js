@@ -1,8 +1,8 @@
 'use strict';
 /*
- * PIXEL ARENA V0.34 - 夢魘的打法資料（第二批：巫妖、巫女、聖誕魔人、魅魔、魔彈射手、皮行者）
+ * PIXEL ARENA V0.34 - 夢魘的打法資料（第二批：巫妖、巫女、聖誕魔人、魅魔、魔彈射手、皮行者；V0.43 魅影）
  *
- * 格式和欄位的說明都在 server/playbook.js 開頭；這裡只是把另外六個角色分開放，檔案才不會太長。最後由 playbook.js 呼叫 install()。
+ * 格式和欄位的說明都在 server/playbook.js 開頭；這裡只是把另外七個角色分開放，檔案才不會太長。最後由 playbook.js 呼叫 install()。
  */
 const CFG = require('../shared/config.js');
 const CHARS = require('../shared/characters.js');
@@ -58,7 +58,8 @@ module.exports = function install(BOOK, T) {
       skinwalker: { edge: 0.9, note: '他撲過來只有 150 px：保持距離就碰不到我。走路沒有腳步聲的人先刻一層試試' },
       yulefiend: { edge: -0.05, way: 'far', band: [195, 240], cover: 0.6, note: '不要走進他的禮物盒和煙囪；他走得慢，在外圍刻印，等他追出來再引爆' },
       miko: { edge: 0.15, note: '結界擋得住咒言，又會把人連瞬移一起關住：符咒落下來先往外走；她身後有鳥居（供奉滿了）就離遠一點' },
-      fortuna: { edge: 0.35, note: '卷軸和絲線互相都閃得掉：先用窸窣或巨手逼她走位再刻印。道破會封掉一招，不要只靠安息之臂；被結盟就等三秒、站到她旁邊再剪斷' }
+      fortuna: { edge: 0.35, note: '卷軸和絲線互相都閃得掉：先用窸窣或巨手逼她走位再刻印。道破會封掉一招，不要只靠安息之臂；被結盟就等三秒、站到她旁邊再剪斷' },
+      phantom: { edge: -0.9, note: '他的面具先吃 50：卷軸慢慢刻，滿三層才引爆；恐懼對他沒有用（斬斷思維解得掉）' }
     }
   };
 
@@ -113,7 +114,8 @@ module.exports = function install(BOOK, T) {
       skinwalker: { edge: 0.95, note: '160 px 內看得穿他的偽裝，爪子又比御幣短：先打再說' },
       yulefiend: { edge: 0.25, note: '160 px 內看得出哪個盒子是陷阱：繞過去打他；清淨事祓可以把地上的陷阱清掉' },
       miko: { edge: 0, note: '誰先疊滿供奉誰先開大：看到她身後浮現鳥居就拉開，不要站進她的神龕' },
-      fortuna: { edge: 0.9, note: '絲線過不了結界，她又跑不贏：直接走過去打，供奉很快就滿；三千大世界等她用掉道破再放' }
+      fortuna: { edge: 0.9, note: '絲線過不了結界，她又跑不贏：直接走過去打，供奉很快就滿；三千大世界等她用掉道破再放' },
+      phantom: { edge: -0.25, note: '結界關住他，他的滑步也出不去；他開斬斷思維的六秒退到結界另一邊' }
     }
   };
 
@@ -156,7 +158,8 @@ module.exports = function install(BOOK, T) {
       skinwalker: { edge: 0, note: '不要黏在一起互抓：打一下就退、好了再進；誰先撲空誰輸' },
       yulefiend: { edge: -0.65, note: '在他身邊每一下都少 5 傷害：等他離開煙囪和盒子，撲一輪就走' },
       miko: { edge: -0.95, way: 'raid', stay: 0.7, note: '她 160 px 內看得穿偽裝：不要穿著皮靠近她，找別人' },
-      fortuna: { edge: 0.05, cover: 0.7, note: '結了盟她就看得到真身：沿著牆走到她身邊再撲，不要讓她先連上線' }
+      fortuna: { edge: 0.05, cover: 0.7, note: '結了盟她就看得到真身：沿著牆走到她身邊再撲，不要讓她先連上線' },
+      phantom: { edge: -0.95, note: '他的手比我長：等他抽到錐或槍、剛打完的時候撲一輪就走' }
     }
   };
 
@@ -199,7 +202,8 @@ module.exports = function install(BOOK, T) {
       skinwalker: { edge: 0.65, note: '驚惶讓他每一下少 5 傷害，爪子又短：站著跟他換就好' },
       yulefiend: { edge: 0, note: '誰先追進對方佈置的地方誰輸：站在自己的陷阱後面等' },
       miko: { edge: -0.25, note: '她看得出哪個盒子是陷阱，不要指望她踩：靠樺樹枝的距離打，她供奉滿了就鑽煙囪離開' },
-      fortuna: { edge: 0.65, note: '絲線每下才 12，在驚惶裡又少 5：直接走過去；她一直退就把煙囪往前放' }
+      fortuna: { edge: 0.65, note: '絲線每下才 12，在驚惶裡又少 5：直接走過去；她一直退就把煙囪往前放' },
+      phantom: { edge: 0.5, note: '他要貼上來才有傷害：驚惶裡每一下少 5，九種武器都虧；陷阱放在腳邊' }
     }
   };
 
@@ -223,7 +227,8 @@ module.exports = function install(BOOK, T) {
       skinwalker: { edge: -0.95, note: '他會走到背後：聽到腳步聲、或看到走路沒有聲音的人就離開瞄準' },
       yulefiend: { edge: -0.95, note: '聽到鈴鐺聲就離開瞄準；他走得慢，拉開之後再射' },
       miko: { edge: -0.95, note: '子彈過不了結界：等結界消失再射；她詠唱、展開神龕的時候站著不動' },
-      fortuna: { edge: -0.55, note: '站著瞄準就會被線一直磨：離她 260 px 以上再瞄準，射完就換地方' }
+      fortuna: { edge: -0.55, note: '站著瞄準就會被線一直磨：離她 260 px 以上再瞄準，射完就換地方' },
+      phantom: { edge: -0.95, note: '他只要半秒就滑到身邊：離他一個畫面以上再瞄準' }
     }
   };
 
@@ -284,7 +289,65 @@ module.exports = function install(BOOK, T) {
       skinwalker: { edge: 0.95, note: '尾巴比爪子長：他撲空的那一下就是飛吻的時間' },
       yulefiend: { edge: 0.05, note: '樺樹枝比尾巴長，又有驚惶：飛吻中了才貼上去，地上的盒子不要踩' },
       miko: { edge: -0.65, way: 'far', note: '不要跟她互砍：站遠一點等她先出手，跳神樂會把魅惑、慾望全部清掉，等她跳完再送飛吻' },
-      fortuna: { edge: 0.95, note: '一個飛吻就換到一輪：走進 200 px 橫著靠近再送，魅惑到就貼上去抽到底' }
+      fortuna: { edge: 0.95, note: '一個飛吻就換到一輪：走進 200 px 橫著靠近再送，魅惑到就貼上去抽到底' },
+      phantom: { edge: -0.95, note: '魅惑會被斬斷思維解掉：等他開完那六秒再送飛吻' }
+    }
+  };
+
+  // ================================================================== 魅影（V0.43）
+  // 下一把（自己的準心旁看得到；斬斷思維期間 -1）、還有哪幾種沒命中過
+  const GUN = 3, GREAT = 5, LANCE = 6, SCYTHE = 8, HAMMER = 4;
+  const need = (M, no) => { const vf = M.look.hud.vf; return !!vf && !(vf[1] & (1 << no)); };
+  BOOK.phantom = {
+    style: '看下一把決定站多遠：長的打他搆不到的地方，短的滑進去打完就滑走；先把九種都打中一次再開 Furioso，加護目標優先',
+    // 抽到槍就站遠一點；手比他長就站在他搆不到、我搆得到的地方；其他照數字算
+    band(M, f) {
+      if (M.arm.gun) return f.arm.gun ? [40, 130] : [f.arm.R + 16, 165];
+      return !f.arm.gun && M.arm.R > f.arm.R + 7 && f.still < 0.2 ? [f.arm.R + 1, M.arm.R - 4] : null;
+    },
+    combos: [
+      { id: 'Furioso', steps: ['furioso', 'hit', 'orbit'] },
+      { id: '解放環繞', steps: ['unbind', 'hit', 'hit', 'orbit'] },
+      { id: '環繞收尾', steps: ['orbit', 'hit', 'hit'] }
+    ],
+    strong: (v) => (CHARS.lureOf(v.lx).unbind ? 0.9 : CHARS.lureOf(v.lx).scar ? 0.35 : 0),                    // 斬斷思維那六秒先避開；傷痕是一直都快一點
+    weak: (v) => (v.cd('orbit') > 2 && v.cd('unbind') > 2 && !CHARS.lureOf(v.lx).unbind ? 0.5 : 0),          // 兩招都放掉了：只剩手上那一把
+    // 神明指定的人：親手殺掉才有加護
+    prefer(M, f) { const vf = M.look.hud.vf; return (vf && vf[4] === f.id ? 0.9 : 0) + (1 - f.hpe / 130) * 0.4; },
+    // 打一下就滑開，不站著互砍（量過：積極程度打六折贏比較多）。九種只差一兩種的時候積極一點，早點換到 Furioso
+    plan(M, f, pl) { if (pl.id === 'last') return; if (f.d > 90) { pl.wG *= 1.8; pl.wB += 0.3; } else if (pl.wG >= 1) pl.wG *= M.nineLeft() > 0 && M.nineLeft() < 3 ? 0.8 : 0.6; },
+    use: {
+      // 對近戰：環繞留著取消慢的那幾把的收尾、撐過他的斬斷思維、或血少的時候用；對遠程直接拿來貼近
+      orbit(M, k, f, s, now) {
+        const late = f.d < 70 && (M.atkAt - now > 0.35 || CHARS.lureOf(f.t.lx).unbind); if (!f.arm.gun && !late && !(f.d > 80 && M.look.now - M.metAt > 1.5) && !f.wind && M.hpf >= 0.45 && f.hpe > s.dmg && M.plan.id !== 'last') return null;
+        return USE.orbit(M, k, f, s, now);
+      },
+      unbind(M, k, f, s, now) {
+        return M.hittable(f) && M.atkAt - now < 0.2 && f.d < M.arm.R + 20 ? USE.unbind(M, k, f, s, now) : null;      // 貼到身邊、馬上要出手的那一刻才開：六秒很短
+      }
+    },
+    step(M, f, now) {
+      const m = M.look.me;
+      // 環繞快結束了：從準心那一側出來。打得贏就繞到他背後，不然就出在離其他人遠的那一邊
+      if (m.act === ACT.ORBIT) { let a = f ? f.t.aim + Math.PI : M.aim; if (f && (M.hpf < 0.35 || M.near.length > 2)) { let x = 0, y = 0; for (const g of M.near) if (g !== f) { x += m.x - g.x; y += m.y - g.y; } if (x || y) a = Math.atan2(y, x); } M.look2(a, 60, 12); return true; }
+      if (m.act === ACT.FURIOSO) { if (f) M.look2(f.ang, f.d, 12); return true; }
+      // 還沒碰到人：揮空也會換下一把。不想要的就先揮掉，換到缺的那一種、或手長的那幾種
+      const vf = M.look.hud.vf, no = vf ? vf[0] : -1; if (no < 0 || (m.fl & FL.INVULN) || !f || !f.on || M.busy || M.intent || f.d < 85 || f.d > 330 || (f.chase && f.d < 120) || now < M.atkAt - 0.02 || (no === GUN && f.los && f.d < 215)) return false;
+      const like = M.nineLeft() > 0 ? need(M, no) : no === GREAT || no === LANCE || no === SCYTHE || no === HAMMER; if (!like) M.bits |= IN.FIRE;
+      return false;
+    },
+    vs: {
+      vampire: { edge: 0.95, note: '血流磨得掉面具：不要在空地上走直線，滑到牆邊再切進去；他開永恆血夜就用環繞撐過' },
+      wendigo: { edge: 0.15, note: '只有長槍、鞭子和槍打得到戟外面：短的武器滑進去打一下就滑走；第 2 級以後 Furioso 的最後一下擊不飛他' },
+      lich: { edge: 0.9, cover: 0.6, note: '他只有 70 生命：沿著牆靠近，環繞接兩下就倒；恐懼用斬斷思維解掉' },
+      dullahan: { edge: 0.9, note: '他衝過來的時候橫著滑；衝空、站著斬首的那一秒是環繞的時間' },
+      succubus: { edge: 0.95, note: '斬斷思維留著解魅惑；香霧開了先滑出去' },
+      marksman: { edge: 0.95, note: '他瞄準的時候站著不動：滑過去錐他的背' },
+      skinwalker: { edge: 0.95, note: '他的手短：站在爪子搆不到的地方打，他趴下來衝就橫著滑' },
+      yulefiend: { edge: -0.5, note: '九種武器每一下都會被驚惶扣掉 5：不要追進煙囪和盒子中間，用環繞和 Furioso 打' },
+      miko: { edge: 0.25, note: '結界落下來先滑出去；三千大世界站在圈外等，收招的那一秒 Furioso' },
+      fortuna: { edge: 0.95, note: '貼上去就贏：絲線橫著滑得掉，道破用掉之後再開 Furioso' },
+      phantom: { edge: 0, note: '看他剛打完哪一把：慢的那幾把（大劍、錘子）打完就是我的時間；他的面具碎了先退三秒' }
     }
   };
 };

@@ -47,11 +47,11 @@ const EDGE = 6;                  // 人的中心在畫面外幾 px 以內，身�
 const BARS = 12;                 // 頭上的血條有幾格
 // 腳步聲：和 public/js/game.js 的 footsteps() 同一套數字
 const STRIDE = 25, STRIDE_RUN = 32, STEP_HEAR = 230;
-const MUTE = new Set([ACT.AIR, ACT.LAND, ACT.BAT, ACT.POUNCE, ACT.ALOFT, ACT.VAULT, ACT.WRATH, ACT.ASSAULT, ACT.COCOON, ACT.CRUSADE, ACT.GULP, ACT.FLUE]);
+const MUTE = new Set([ACT.AIR, ACT.LAND, ACT.BAT, ACT.POUNCE, ACT.ALOFT, ACT.VAULT, ACT.WRATH, ACT.ASSAULT, ACT.COCOON, ACT.CRUSADE, ACT.GULP, ACT.FLUE, ACT.ORBIT, ACT.FURIOSO, ACT.SLIDE]);
 // 鏡頭外聽得到的聲音：事件 → [最遠幾 px, 哪一種]
-const SOUND = { shot: [430, 'shot'], hxf: [430, 'shot'], sw: [240, 'swing'], cs: [380, 'skill'], sk: [380, 'skill'], fs: [300, 'skill'], hl: [430, 'skill'], fy: [300, 'skill'], ex: [480, 'boom'], cx: [400, 'boom'], hit: [280, 'fight'], gb: [320, 'skill'], tg: [320, 'skill'], bk: [320, 'skill'] };
+const SOUND = { shot: [430, 'shot'], hxf: [430, 'shot'], sw: [240, 'swing'], cs: [380, 'skill'], sk: [380, 'skill'], fs: [300, 'skill'], hl: [430, 'skill'], fy: [300, 'skill'], ex: [480, 'boom'], cx: [400, 'boom'], hit: [280, 'fight'], gb: [320, 'skill'], tg: [320, 'skill'], bk: [320, 'skill'], qmb: [320, 'skill'], qfs: [300, 'fight'] };
 // 事件的位置寫在第幾欄；沒列出來的，位置就是 e[1] 那個人站的地方
-const AT = { shot: 3, be: 2, hit: 4, spawn: 2, ex: 2, cx: 2, hl: 3, die: 4, tg: 3, sq: 2, zh: 1, dr: 1, lk: 1, bk: 2, kis: 3, pit: 3, df: 3, dn: 3, al: 3, dy: 3, sv: 2, rc: 2, wt: 4, xj: 4, xr: 3, xh: 3, hxf: 2, hxr: 2, hxe: 2, ych: 3, ycx: 2, yp: 3, ymw: 3, yfl: 3, yfr: 1, ybl: 2, ygf: 3, mwd: 2, mhr: 2, mhm: 2, msz: 3, hsp: 2, hsl: 4, fbn: 4, amd: 2, fsv: 3 };
+const AT = { shot: 3, be: 2, hit: 4, spawn: 2, ex: 2, cx: 2, hl: 3, die: 4, tg: 3, sq: 2, zh: 1, dr: 1, lk: 1, bk: 2, kis: 3, pit: 3, df: 3, dn: 3, al: 3, dy: 3, sv: 2, rc: 2, wt: 4, xj: 4, xr: 3, xh: 3, hxf: 2, hxr: 2, hxe: 2, ych: 3, ycx: 2, yp: 3, ymw: 3, yfl: 3, yfr: 1, ybl: 2, ygf: 3, mwd: 2, mhr: 2, mhm: 2, msz: 3, hsp: 2, hsl: 4, fbn: 4, amd: 2, fsv: 3, qsl: 3, qmb: 2, qfs: 5 };
 // 這些事件的 e[1] 不是玩家的編號（是東西的編號、代碼、座標…）：剛好和我的編號一樣也不是我的事
 const THING = new Set(['be', 'ex', 'cx', 'zh', 'dr', 'lk', 'mwd', 'hxe', 'ycx', 'yfr', 'sv', 'ymw', 'yp', 'ycl']);
 // 每個人都會知道的事（擊殺訊息、比賽流程、全場都聽得到的槍響）
@@ -248,6 +248,7 @@ function open(id, o) {
     if (msg.kw) for (const s of msg.kw) put({ k: 'ward', id: s[0], x: s[1], y: s[2], r: s[3], up: s[4] === 1, until: now + s[5] + (s[4] ? 0 : 4), hp: s[6], mine: s[7] === 1 });
     if (msg.kf) for (const s of msg.kf) put({ k: 'flame', id: s[0], x: s[1], y: s[2], ang: s[3], r: s[4], arc: s[5], until: now + s[6], mine: s[7] === 1 });
     if (msg.kz) for (const s of msg.kz) put({ k: 'world', id: s[0], x: s[1], y: s[2], r: s[3], born: now - s[4], until: now + 9, mine: s[6] === 1 });
+    if (msg.rg) for (const s of msg.rg) put({ k: 'clot', id: s[0], x: s[1], y: s[2], r: s[3], until: now + s[4], mine: s[5] === 1 });      // V0.43：凝固的血（一圈線，跨過去會變慢）
     if (msg.yc) for (const s of msg.yc) put({ k: 'stack', id: s[0], x: s[1], y: s[2], o: s[3], hp: s[4], r: 8, until: now + 9 });
     if (msg.yx) for (const s of msg.yx) put({ k: 'maw', id: s[0], x: s[1], y: s[2], hp: s[4], r: 8, until: now + 9 });
     const nades = msg.g && msg.g.length ? msg.g.filter((g) => inView(g[2], g[3], 4)) : NONE;
@@ -369,11 +370,13 @@ function open(id, o) {
           if (k.kind === 'mount') { if (e[2] === 2) t.casts[k.cdUid] = now; else if (e[2] === 1) t.casts[k.cdUid] = now + k.duration; }
           else if (k.kind === 'onslaught') { if (e[2] === 1) t.casts[k.cdUid] = now + k.duration; else if (e[2] === 2) t.casts[k.cdUid] = now; }
           else if (e[2] === 1) t.casts[k.cdUid] = now;
+          else if (k.missCooldown && e[2] === 5) t.casts[k.cdUid] = now - k.cooldown + k.missCooldown;      // V0.43：衝過去沒打中，冷卻比較短
           if (k.kind === 'shed' && e[2] === 1) t.skin = false;
           if (e[2] === 1 && k.distance && k.speed) { t.rush = { k, t: now, x: t.x, y: t.y }; } }
         return;
       case 'sw': if (t) t.swT = now; return;
       case 'shot': if (t) t.shotT = now; return;
+      case 'qsl': if (t && t.c && t.c.slide) { if (e[5]) { t.swT = -1e9; t.shotT = -1e9; } t.rush = { k: t.c.slide, t: now, x: e[3], y: e[4] }; } return;      // V0.43：滑步把收尾取消掉，馬上又能出手；滑多遠是固定的
       case 'hxf': look.hexed[e[1]] = now; if (t) t.shotT = now; return;      // 魔彈從法陣射出來：還沒看過本人也知道是誰射的
       case 'fy': if (t && e[2] === 1) t.casts.fly = now; return;
       case 'uts': seal(look.tracks.get(e[2]), e[3], now); return;            // 只送給用道破的人：封住了哪一格

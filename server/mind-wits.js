@@ -7,12 +7,13 @@
  *     feint    假裝撤退：手上有一招要對方直直追過來才打得中，他卻在旁邊繞——轉身走開一小段，等他追上來再放
  *     cut      他殘血要跑：不要跟在屁股後面追，走他接下來會到的地方（離他最近的急救包、或他前面一秒的位置）
  *   breakRing 我和他中間隔著他的結界：走到邊邊把它打破（打不完就閃著等它消失）
+ *   glideNow 滑步（V0.43）、breakFree 被控制時也按得出來的招（V0.43）
  *   slip     脫身：用走的一定會被打掉一大截、而手上有飛行、瞬移這一類的招 → 挑一個落腳的地方用掉它
  */
 const CFG = require('../shared/config.js');
 const CH = require('../shared/characters.js');
 const Book = require('./playbook.js');
-const { Mind, hyp, clamp, adiff } = require('./mind.js');
+const { Mind, hyp, clamp, adiff, gapsOf, glide, DB, SLOT } = require('./mind.js');
 
 const IN = CFG.IN, PR = CFG.PLAYER_R, HR = CFG.HIT_R;
 const about = Book.about, P = Mind.prototype;
@@ -104,4 +105,50 @@ P.slip = function (now, f) {
   }
   this.slipAt = now + 0.5; if (!b) return false;
   this.slipTo = b; return this.slip(now, f);
+};
+
+/*
+ * 滑步（V0.43，有 slide 的角色）：想好往哪裡走之後，看看用滑的划不划算。三種時候：
+ *   收尾   這一下已經打出去了，離下一次出手還久：滑掉收尾，落在下一把打得到他的地方，馬上再出手
+ *   貼近   好了、就差一點搆得到
+ *   閃     怎麼走都會被打掉一截：滑到他搆不到的地方
+ * 方向是走路的方向（真人也一樣），所以會改掉這一刻要按的方向鍵。回傳要按的方向
+ */
+const NOPE = new Set(['wait', 'hold', 'bait', 'lurk', 'fake']);
+P.glideNow = function (now, mv) {
+  const L = this.look, m = L.me, h = L.hud, S = m.c.slide, vf = h.vf; if (!S || !vf || vf[5] > 0 || now < this.glideAt || this.helpless || this.rooted || this.wind || this.mounted || CH.lureOf(m.lx).bound) return mv;
+  const cost = vf[6] > 0 ? 0 : S.cost * (this.eq.drainMult || 1) * (m.c.grace ? Math.pow(1 - m.c.grace.stamina, vf[3]) : 1); if (cost && (h.ex || this.st < cost + 2)) return mv;
+  const f = this.T, on = !!f && f.on && f.seen, w = this.lastForm, end = w ? this.swAt + (w.windup || 0) + (w.active || 0) : 0, left = this.atkAt - now, a = this.arm;
+  if (now < end - 0.02) return mv;                                              // 這一下還沒打出去
+  const flee = this.moveV < -0.3 && this.near.length > 0, away = this.plan.id === 'retreat' || this.plan.id === 'deny' || this.plan.id === 'kite' || this.plan.id === 'evade';
+  const cut = on && !away && left > 0.12 && f.d < a.R + S.distance && this.hittable(f), close = on && !away && !NOPE.has(this.plan.id) && left < 0.15 && !a.gun && f.los && f.d > a.R + 3 && f.d < a.R + S.distance + 12 && this.hittable(f) && this.moveV > -0.2 && (!cost || this.st > 30), run = away && on && f.d < f.arm.R + 40 && !f.arm.gun && (!cost || this.st > 30);
+  if (!flee && !cut && !close && !run) return mv;
+  const map = L.map, G = gapsOf(map), t = S.distance / S.speed, out = flee && !cut || run; let b = 0, bv = -1e9;
+  for (let i = 1; i < 9; i++) {
+    let q = glide(map, G, m.x, m.y, Mind.DX[i] * S.distance * 0.5, Mind.DY[i] * S.distance * 0.5), x = q.x, y = q.y; q = glide(map, G, x, y, Mind.DX[i] * S.distance * 0.5, Mind.DY[i] * S.distance * 0.5); x = q.x; y = q.y;
+    if (hyp(x - m.x, y - m.y) < S.distance * 0.5) continue; let v = DB[i] === (mv & 15) ? 0.12 : 0;
+    for (const z of this.zones || []) if (hyp(z.x - x, z.y - y) < (z.r || 0) + 4) v -= z.touch ? 2 : 0.6;
+    for (const r of this.rings) if ((hyp(x - r.x, y - r.y) < r.r) !== r.in) v -= 3;
+    for (const g of this.near) if (g !== f && !g.arm.gun) { const e = hyp(g.x - x, g.y - y); if (e < g.arm.R + 6) v -= 0.4; }
+    if (on) {
+      const o = this.where(f, t, { x: 0, y: 0 }), dx = o.x - x, dy = o.y - y, e = hyp(dx, dy);
+      if (out) v += clamp((e - f.arm.R) / 60, -1, 1);
+      else if (a.gun) v += e < 40 ? -0.5 : e < 150 ? 0.4 : 0;
+      else {
+        if (e > a.R - 3 || !map.lineOfSight(x, y, o.x, o.y)) { if (cut || close) v -= 1.2; } else v += 0.6;
+        if (e < 11) v -= 0.4;
+        if (!f.arm.gun && a.R > f.arm.R + 6 && e > f.arm.R + 1) v += 0.35;       // 我的比較長：落在他搆不到的地方
+        if (f.ready < 0.3 && f.still < 0.1 && !f.arm.gun && e > Math.min(f.arm.R, 50)) v += 1.5;                    // 他正要出手：先滑到搆不太到的地方，下一次再滑進來
+        if (Math.abs(adiff(Math.atan2(dy, dx), f.t.aim)) < 1.4) v += a.w.form && a.w.form.back ? 0.6 : 0.25;      // 他的背後
+      }
+    }
+    if (v > bv) { bv = v; b = i; }
+  }
+  if (!b || bv < (out ? -0.2 : 0.3) || !this.press(IN.FLY)) return mv;
+  this.glideAt = now + 0.25; this.stats.glides = (this.stats.glides || 0) + 1; this.di = b; this.diAt = now; return DB[b];
+};
+// 被恐懼、混亂、魅惑的時候也按得出來的那一招（V0.43 斬斷思維）：好了就馬上按
+P.breakFree = function () {
+  const m = this.look.me, c = m.c, k = c.fickle ? CH.skillOfKind(c, 'unbind') : null, x = k && CH.lureOf(m.lx); if (!k || this.look.hud.cds[k.slot] !== 0 || (m.fl & (CFG.FL.MUTE | CFG.FL.STUN | CFG.FL.DOWN))) return false;
+  return ((m.fl & CFG.FL.FEAR) !== 0 || x.charm || x.flee) && this.press(SLOT[k.slot]);
 };

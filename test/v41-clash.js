@@ -132,7 +132,7 @@ const OX = 232, OY = 352;                                // 軍事基地的空�
 
   group('隊友打不到');
   // 站在隊友和敵人中間，把這個角色的每一個按鍵、每一把武器、每一套技能都按過
-  const BAD = ['charm', 'grabbedBy', 'pin', 'nl', 'mk', 'dim', 'fear', 'link', 'mute', 'wt', 'bleeds', 'abj', 'bow', 'envd', 'hxf', 'nmk', 'bsl', 'fsl', 'grip', 'stunUntil', 'gbUntil', 'pan', 'tangle', 'ember', 'empt', 'bind', 'scorch', 'kneel', 'dst', 'blm', 'topUntil'];
+  const BAD = ['charm', 'vex', 'grabbedBy', 'pin', 'nl', 'mk', 'dim', 'fear', 'link', 'mute', 'wt', 'bleeds', 'abj', 'bow', 'envd', 'hxf', 'nmk', 'bsl', 'fsl', 'grip', 'stunUntil', 'gbUntil', 'pan', 'tangle', 'ember', 'empt', 'bind', 'scorch', 'kneel', 'dst', 'blm', 'topUntil'];
   const ids = CH.list ? CH.list.filter((c) => !c.npc && !c.retired && !/^t_/.test(c.id)).map((c) => c.id) : CH.filter((c) => !c.npc && !c.retired && !/^t_/.test(c.id)).map((c) => c.id);
   await test('每一個角色把所有按鍵按過一輪：隊友一滴血都沒少、沒有中任何負面狀態、沒有被推動；同樣距離的敵人都打得到（數字 = 有幾個鍵影響到敵人）', () => {
     const keys = [IN.FIRE, IN.FIRE, IN.SKILL, IN.SKILL2, IN.SKILL3, IN.THROW, IN.CSKILL, IN.FLY, IN.ULT, IN.ALT, IN.SWAP], out = []; assert(ids.length >= 16, ids.join());
@@ -188,7 +188,7 @@ const OX = 232, OY = 352;                                // 軍事基地的空�
     const r = mkRoom({ team: undefined, map: undefined }), a = join(r, '甲', undefined, 'priest'), b = join(r, '乙'), ctx = { admin: true, ip: '1' }, cmd = (line) => { let o = r.adminRun(a, line, ctx); if (o.confirm) o = r.adminRun(a, line, ctx); return o; }; a.chr.admin = a.chr.admin || true; run(r, 35);
     const even = (why) => { run(r, 40); const c = count(r); assert(c[0] === 3 && c[1] === 3, why + ' ' + J(c)); };
     even('開場'); let o = cmd('bot random 3 hard'); assert(!o.ok && /團隊擊倒賽/.test(o.msg), J(o)); even('放電腦'); o = cmd('clear'); assert(o.ok, J(o)); even('清場');
-    o = cmd('freeze on'); assert(o.ok && r.sides.frozen, J(o)); run(r, 5); let act = 0; run(r, 40, () => { for (const q of r.sides.bots) if (q.p.alive && (q.p.bits || q.p.moving)) act++; }); assert(!act, '沒有停住：' + act); cmd('freeze off'); assert(!r.sides.frozen);
+    o = cmd('freeze on'); assert(o.ok && r.sides.frozen, J(o)); run(r, 135); /* 停住那一刻放到一半的技能會放完（最長的是魅影的 Furioso，三秒多） */ let act = 0; run(r, 40, () => { for (const q of r.sides.bots) if (q.p.alive && (q.p.bits || q.p.moving)) act++; }); assert(!act, '沒有停住：' + act); cmd('freeze off'); assert(!r.sides.frozen);
     cl(r, a, { score: [4, 4] }); const s0 = J(r.sides.score), pal = r.sides.bots.find((q) => q.p.team === a.team && q.p.alive); if (pal) { cmd('kill #' + pal.p.id); assert(J(r.sides.score) === s0, '擊殺隊友加了分 ' + J(r.sides.score)); }
     const m0 = r.map.id; o = cmd('map ' + MAPS.order.find((x) => x !== m0)); assert(o.ok && r.map.id !== m0 && J(r.sides.score) === '[0,0]' && r.match.state === 1, J([o, r.map.id, r.sides.score])); even('換圖');
     cl(r, a, { score: [7, 7] }); o = cmd('end'); assert(o.ok, J(o)); run(r, 2); const e = b.evs.filter((x) => x[0] === 'end').pop(); assert(e && e[2] === 'admin' && e[5][0] === -1 && r.lastResult.winner === null, J(e)); run(r, sec(16)); assert(r.match.state === 1 && J(r.sides.score) === '[0,0]', '下一回合 ' + J(r.sides.score)); even('結束之後');

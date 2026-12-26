@@ -7,7 +7,7 @@
  *
  *   KINDS   每一種技能（kind）是什麼形狀、多痛、多遠、多久會到。夢魘靠它估自己放不放得中，也靠它估對手身上還藏著什麼威脅。
  *           沒寫在這裡的新 kind 會照技能的欄位猜一個（guess），不會壞掉，但不會用得很聰明。
- *   BOOK    每個角色一份打法：吸血鬼、溫迪戈、杜拉罕在這裡，另外六個在 server/playbook-more.js（格式一樣，由這個檔案最後呼叫進來）。
+ *   BOOK    每個角色一份打法：吸血鬼、溫迪戈、杜拉罕在這裡，另外七個在 server/playbook-more.js（格式一樣，由這個檔案最後呼叫進來）。
  *           沒有寫的角色用 BASIC（通用打法：照 KINDS 和武器資料自己算距離和時機）。
  *   測試用角色（比正式角色強很多）：怎麼躲、什麼時候才能打，寫在 server/playbook-rivals.js（分級、距離、十個正式角色對他的優劣）。
  *
@@ -111,6 +111,10 @@ const KINDS = {
   utter: (k) => ({ shape: 'lock', dmg: 15, max: k.range }),                       // 封一招、混亂兩秒（放不出技能、受傷 ×1.3）
   amend: () => ({ shape: 'util' }),
   covenant: (k) => ({ shape: 'line', dmg: 0, max: k.range, r: 13, speed: 560 }),
+  // ---- 魅影（V0.43）----
+  unbind: (k) => ({ shape: 'buff', time: k.duration, dmg: 0 }),
+  orbit: (k) => ({ shape: 'lock', dmg: k.hits * k.damage + k.bleed, max: k.range, lock: k.duration }),
+  furioso: (k) => ({ shape: 'line', dmg: 8 * k.damage + k.finish, max: k.range, r: k.hitRadius, speed: k.speed, rush: true, lock: 0.25 }),      // 第一下打中，剩下的就跟著他打完
   // ---- 測試用角色 ----
   collapse: (k) => ({ shape: 'spot', dmg: 100, max: k.range, r: k.radius, delay: k.delay || 0.45, hold: true, wall: false }),
   intimidate: (k) => ({ shape: 'self', dmg: 15, max: k.radius, r: k.radius, delay: 0.1 }),
@@ -210,6 +214,13 @@ const USE = {
     let n = 0; for (const g of M.near) if (g.los && g.d < 230) n++; const p = M.pLine(f, s.speed, s.r, 0); if (p < 0.4 || (n < 2 && M.hpf > 0.45)) return null;
     M.leadTo(f, f.d / s.speed); return { v: 0.55 * p + (n > 1 ? 0.2 : 0), a: M.la, d: M.ld, tol: Math.max(0.05, Math.atan2(8, f.d)) };
   },
+  // 斬斷思維：貼得到人才開；Furioso 好了、又衝得到就先放那一招
+  unbind: (M, k, f) => (f.los && f.d < M.arm.R + 58 && f.hpe > 25 && !(M.has('furioso') && f.d < 90) ? { v: 0.36 + (M.hpf < 0.4 ? 0.1 : 0), tol: 9 } : null),
+  // 環繞：一定打得中，期間只吃一半的傷害。他有很痛的招正要放、或我需要進場的時候更值得
+  orbit(M, k, f, s, now) {
+    if (!f.los || !M.hittable(f) || f.ring || f.d > s.max - 8) return null; const last = M.plan.id === 'last', wind = f.wind && f.wind.at - now < 1.1 ? 0.2 : 0;
+    const v = M.worth(f, s.dmg, 0.92, 0, 0.3) + wind + (f.d > M.arm.R + 20 ? 0.12 : 0) - M.price(k) * 0.8 - (last ? 0 : M.risk(s, f, 0.9) * 0.4); return v > 0 ? { v, a: f.ang, d: f.d, tol: 0.35 } : null;
+  },
   chimney: () => null, mimic: () => null, guise: () => null, flue: () => null
 };
 
@@ -275,7 +286,8 @@ BOOK.vampire = {
     skinwalker: { edge: 0.95, note: '搆不到我：看到走路沒有聲音的人先打再說' },
     yulefiend: { edge: -0.25, note: '不要追進他的煙囪和禮物盒中間，讓他自己走出來' },
     miko: { edge: -0.25, note: '結界擋得住血流：被隔開就等它消失；三千大世界展開的時候馬上往外飛' },
-    fortuna: { edge: 0.4, note: '她的線每下 12 左右、一秒多才一條：直接壓上去。開幕、狂暴等她用掉道破再放；被結盟就等三秒、站到她旁邊再剪斷' }
+    fortuna: { edge: 0.4, note: '她的線每下 12 左右、一秒多才一條：直接壓上去。開幕、狂暴等她用掉道破再放；被結盟就等三秒、站到她旁邊再剪斷' },
+    phantom: { edge: -0.95, note: '他只有槍打得到 220 px：在遠處用血流磨掉面具，碎了先退開四秒；疊到開幕再收' }
   }
 };
 
@@ -318,7 +330,8 @@ BOOK.wendigo = {
     skinwalker: { edge: 0.6, note: '好吃，先吃他' },
     yulefiend: { edge: 0.45, way: 'far', note: '戟比樺樹枝長：站在盒子外面打，不要踩進去' },
     miko: { edge: -0.05, way: 'far', note: '第 2 級以前會被結界關住；飛戟可以一下打碎結界' },
-    fortuna: { edge: 0, way: 'close', note: '她跑得比我快、線又長，追不上就會被慢慢磨：舉著盾往牆角逼，用飛戟和超速進擊貼上去' }
+    fortuna: { edge: 0, way: 'close', note: '她跑得比我快、線又長，追不上就會被慢慢磨：舉著盾往牆角逼，用飛戟和超速進擊貼上去' },
+    phantom: { edge: -0.15, note: '他的長槍、鞭子搆得到我，其他的搆不到：站在戟的距離打，飛戟等他環繞結束、落地的那一刻' }
   }
 };
 
@@ -345,7 +358,8 @@ BOOK.dullahan = {
     skinwalker: { edge: 0.95, note: '搆不到我' },
     yulefiend: { edge: -0.65, foot: true, note: '他的盒子會吃掉衝撞：先看清楚地上有沒有盒子，等他追出來再衝；馬留著離開用' },
     miko: { edge: -0.6, note: '結界會把我關住：看到符咒落下來先騎出去；她跳神樂的時候可以上' },
-    fortuna: { edge: 0.9, note: '她逃不掉：衝一輪就結束。有隊友被她連著的話先衝她，線就全斷了' }
+    fortuna: { edge: 0.9, note: '她逃不掉：衝一輪就結束。有隊友被她連著的話先衝她，線就全斷了' },
+    phantom: { edge: -0.9, note: '他血不多、一直滑：等他滑完那 0.4 秒再衝；斬首的扇形他滑得出去，留到他被撞暈' }
   },
   /*
    * 一輪的節奏：
@@ -442,10 +456,11 @@ BOOK.fortuna = {
     skinwalker: { edge: -0.05, note: '看不出身分的人不要結盟；趴下來衝就橫著閃' },
     yulefiend: { edge: -0.65, note: '靠近他絲線會被驚惶扣掉一大半：離他 100 px 以上，不要踩盒子' },
     miko: { edge: -0.9, note: '結界擋得住絲線：被關住就等它消失；三千大世界一定要先封掉' },
-    fortuna: { edge: 0, note: '一樣的東西：靠近到線飛得到、又閃得掉的距離對射；結盟只會讓對方回血，不要先用' }
+    fortuna: { edge: 0, note: '一樣的東西：靠近到線飛得到、又閃得掉的距離對射；結盟只會讓對方回血，不要先用' },
+    phantom: { edge: -0.95, note: '道破留給 Furioso 或環繞；他貼上來只要一秒，面具碎了就先結盟' }
   }
 };
 
-require('./playbook-more.js')(BOOK, { about, USE });      // 另外六個角色
+require('./playbook-more.js')(BOOK, { about, USE });      // 另外七個角色
 
 module.exports = { KINDS, USE, BOOK, BASIC, about, guess, strong, weak, of: book };

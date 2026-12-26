@@ -1,6 +1,6 @@
 'use strict';
 /*
- * PIXEL ARENA V0.38 - 夢魘的戰術資料：十七套，每一套一筆
+ * PIXEL ARENA V0.38 - 夢魘的戰術資料：十八套，每一套一筆
  *
  * 這個檔案只有「怎麼打」：什麼情形可以用、誰站哪個位置、每個位置做什麼、怎樣算打中第一招、怎樣算做完、怎樣算成功。
  * 流程（提議 → 可以／差幾秒 → 倒數 → 執行 → 停、兩人同時喊、失敗兩次就少用、統計）在 server/mind-play.js，名稱在 shared/lines.js 的 PLAYS。
@@ -16,6 +16,7 @@
  *   reach   每個位置要離他多近才做得到（px）：太遠就回「差幾秒」或「太遠了」
  *   quiet   這幾個位置的人在開始之前不出手（還在偽裝、還在埋伏）
  *   span    開始之後最多幾秒要做完；after 做完之後再看幾秒算不算成功；cut 他掉了幾成血算成功（沒寫 = 0.4；倒下一定算）
+ *   leave   （可省略）沒分到 a 的人在他剩幾點血以下的時候停手，留給 a 收（V0.43）
  *   own      第一招是我的招：等我自己覺得現在該放它的時候才喊（mind-play.js 的 playFirst），不為了湊戰術硬放
  *   cold    還沒打起來的時候才適合（要先站位置、要等他的）：我這兩秒沒有打到人、也沒有被打，才考慮
  *   plan(M, f, near, now)      要不要喊：回傳 { v 估計的好處 0 ~ 1, a, b, c 各個位置由誰來（編號）, x, y 要去的地方 }，null = 現在不適合。near = 旁邊會說話的隊友
@@ -317,6 +318,25 @@ const PLAYS = [
     move(M, p, role, f, pl, now) { if (p.st !== 'go' || !f) return false; if (p.key === 1 && (role !== 'a' || f.t.act === ACT.LURE)) return strike(M, f, pl, p); if (role === 'a') { pl.band = [60, 170]; pl.wB = 0.3; pl.sprint = 1; return false; } return false; },
     key(M, p, f, now) { if (f && (f.t.act === ACT.LURE || lx(f.t).charm || M.look.haz.some((h) => h.k === 'pit' && h.o === p.a && now >= h.from && hyp(h.x - f.x, h.y - f.y) < h.r))) return 1; const at = p.shots.abyss; return at ? (now - at > 1.1 ? -1 : 0) : now - p.go > 1.8 ? -1 : 0; },
     done(M, p, f, now) { if (p.key !== 1 || !f || now - p.keyAt < 0.4) return false; const b = M.whereIs(p.b), c = p.c && M.whereIs(p.c); return (!!b && from(b, f) < (M.shooter(b.c) ? 190 : 80)) || (!!c && from(c, f) < (M.shooter(c.c) ? 190 : 80)); }
+  },
+  // ================================================================== V0.43 魅影
+  {
+    id: 'solo', how: '隊友控制住魅影的加護目標（只有他自己知道是誰），停手讓他親手收尾', first: 'b', reach: { a: 150, b: 210 }, leave: 55, span: 5.5, after: 1.2,
+    plan(M, f, near, now) {
+      const m = M.look.me, vf = M.look.hud.vf; if (!m.c.grace || !vf || vf[4] !== f.id || f.t.npc || f.d > 170 || M.hpf < 0.3) return null;
+      const b = pick(near.filter((o) => from(o, f) < 230 && fit(o)), (o) => M.ccOf(o, now) + (from(o, f) < 150 ? 0.2 : 0)); if (!b || M.ccOf(b, now) <= 0 || lone(M, f, 130) > near.length) return null;
+      return { v: 0.5 + (f.hpe < 80 ? 0.12 : 0) + Math.min(0.12, M.ccOf(b, now) * 0.05) - (anchored(f) ? 0.15 : 0), a: m.id, b: b.id, x: f.x, y: f.y };
+    },
+    can: (M, p, role) => { if (role !== 'b') return 0; const s = M.ccLeft(); return s > 3 ? 'cd' : s; },
+    shot(M, p, role, f, now) {
+      if (role !== 'b' || p.st !== 'go' || !f || p.key || Object.keys(p.shots).length || !f.los || !M.hittable(f)) return null; const m = M.look.me; let b = null;
+      for (const k of m.c.allSkills) if (k && !k.evolved && about(k).cc >= 0.45 && M.upIn(k.kind) < 0.1 && (!b || about(k).cc > about(b).cc)) b = k;
+      if (!b) return null; if (M.ready.indexOf(b) < 0) return { kind: b.kind, prep: true }; const u = M.rate(b, f, now) || M.rateShape(b, about(b), f, now); return u ? { kind: b.kind, a: u.a === undefined ? f.ang : u.a, d: u.d || f.d, tol: u.tol || 0.3 } : null;
+    },
+    move(M, p, role, f, pl, now) { if (!f || !role) return false; if (role === 'a') return p.key === 1 || f.hpe < 55 ? strike(M, f, pl, p) : p.st === 'go' ? wait(M, f, pl, 60, 120) : false; return false; },
+    key(M, p, f, now) { return f && caught(f) ? 1 : now - p.go > 2.4 ? -1 : 0; },
+    done: (M, p, f, now) => !!(M.tm.fell[p.who] && M.tm.fell[p.who] > p.go) || (p.key === 1 && now - p.keyAt > 2.2),
+    won: (M, p) => M.tm.slain[p.who] === p.a
   }
 ];
 const BY = {}; for (const D of PLAYS) { D.code = LINES.PLAY[D.id]; BY[D.id] = D; BY[D.code] = D; }

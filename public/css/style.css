@@ -509,6 +509,27 @@ button.ghost:hover:not(:disabled) { background: #2b2e3a; color: var(--text); }
 #hud-skills.mute .skill.free:not(#hud-throw):not(#hud-set) .skill-icon { border-color: #f3d68a; box-shadow: none; }
 #hud-skills.mute .skill.free:not(#hud-throw):not(#hud-set) .skill-icon canvas { opacity: 1; filter: none; }
 
+/* ---- V0.43（魅影）：下一把武器、九格、面具、加護 ---- */
+#hud-masq { margin-bottom: calc(var(--u) * 0.55); padding-bottom: calc(var(--u) * 0.5); border-bottom: 2px dashed var(--line); font-size: calc(var(--u) * 0.8); }
+#hud-masq .mq-row { display: flex; align-items: center; gap: calc(var(--u) * 0.35); white-space: nowrap; }
+#hud-masq .lbl { color: var(--dim); font-size: 0.9em; }
+#hud-masq b { color: #eef0f7; overflow: hidden; text-overflow: ellipsis; }
+#hud-masq canvas { image-rendering: pixelated; flex: none; }
+#hud-masq-next { width: calc(var(--u) * 1.7); height: calc(var(--u) * 1.7); background: #14121c; outline: 1px solid #868a9a; }
+#hud-masq.blind #hud-masq-next { outline-color: #c82640; } #hud-masq.blind #hud-masq-name { color: #ff6a78; }
+#hud-masq-nine { display: grid; grid-template-columns: repeat(9, 1fr); gap: 2px; margin: calc(var(--u) * 0.35) 0 calc(var(--u) * 0.15); }
+#hud-masq-nine canvas { width: 100%; height: auto; aspect-ratio: 1; background: #14121c; opacity: 0.28; filter: grayscale(1); }
+#hud-masq-nine canvas.on { opacity: 1; filter: none; outline: 1px solid #94182c; }
+#hud-masq.full #hud-masq-nine canvas.on { outline-color: #eef0f7; }
+#hud-masq .mq-note { color: var(--dim); font-size: 0.9em; } #hud-masq.full .mq-note { color: #fff; }
+#hud-masq-bless { color: var(--dim) !important; margin-right: 0.5em; } #hud-masq-bless.on { color: #f0c24a !important; }
+#hud-masq-prey { color: #f0c24a !important; flex: 1 1 auto; min-width: 0; }
+#hud-masq .mq-bar { position: relative; height: calc(var(--u) * 0.95); margin-top: calc(var(--u) * 0.25); background: #14121c; }
+#hud-masq .mq-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: #77717f; }
+#hud-masq .mq-bar span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 0.86em; color: #fff; text-shadow: 0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000, 0 -1px 0 #000; }
+#hud-masq.scar .mq-bar { background: #5a0f1c; }
+#hud-lure .row.vx .lbl, #hud-lure .row.vx b { color: #ff8f96; }
+
 /* ---- V0.33（福爾圖娜）：小輪盤、盟約、連結、助攻 ---- */
 #hud-fate { margin-bottom: calc(var(--u) * 0.55); padding-bottom: calc(var(--u) * 0.5); border-bottom: 2px dashed var(--line); }
 #hud-fate .fate-row { display: flex; align-items: center; gap: calc(var(--u) * 0.6); }

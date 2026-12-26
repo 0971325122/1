@@ -21,7 +21,7 @@
  */
 const CFG = require('../shared/config.js');
 const CH = require('../shared/characters.js');
-const { WEAPONS, ACT, Loadout } = require('../shared/weapons.js');
+const { WEAPONS, ACT, Loadout, weaponConfig } = require('../shared/weapons.js');
 const { Nav, segClear, CELL } = require('./bots.js');       // 只用地圖的尋路和直線檢查
 const Book = require('./playbook.js');
 
@@ -37,7 +37,7 @@ const PX = new Float64Array(S + 1), PY = new Float64Array(S + 1), FD = new Float
 const MEMORY = 6;                                            // 看不到之後還記得幾秒
 const CLOSE = 130;
 const STUCK_ACTS = new Set([ACT.BEHEAD, ACT.OPENING, ACT.GNAW, ACT.LURE, ACT.AIR, ACT.BAT, ACT.WRATH, ACT.ASSAULT, ACT.POUNCE, ACT.FEED, ACT.COCOON, ACT.DECREE, ACT.CRUSADE, ACT.VAULT,
-  ACT.HEXAIM, ACT.HEXCAST, ACT.HEXSKILL, ACT.HEXDOOM, ACT.GULP, ACT.FLUE, ACT.HOMURA, ACT.SANZEN, ACT.RUSH, ACT.DRAGON]);
+  ACT.HEXAIM, ACT.HEXCAST, ACT.HEXSKILL, ACT.HEXDOOM, ACT.GULP, ACT.FLUE, ACT.HOMURA, ACT.SANZEN, ACT.RUSH, ACT.DRAGON, ACT.SLIDE, ACT.ORBIT, ACT.FURIOSO]);
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const hyp = (x, y) => Math.sqrt(x * x + y * y);              // 比 Math.hypot 快很多（走位一次要算上千次）
@@ -94,6 +94,12 @@ function armOf(c, wi, bits, fl, lx, act, o) {
   if (c.hunger) { const H = CH.hungerMods(c.hunger, CH.hungerOfBits(c, bits)); dmg += H.damageAdd; move *= H.moveMult; if (!gun) reach *= H.rangeMult; o.hun = H; } else o.hun = null;
   if (c.domain) { const D = CH.domainMods(c.domain, CH.domainOfBits(c, bits)); dmg *= D.damage; cd /= D.attackSpeed; move *= D.move; if (!gun) reach *= D.range; }
   if (c.craving) { const C = CH.cravingMods(c.craving, CH.lureOf(lx).stage); dmg *= C.damage; cd /= C.attackSpeed; move *= C.moveMult; reach *= C.range; }
+  if (c.fickle) {                                                // V0.43：每次攻擊隨機抽一種。看不到下一把的時候（別人的、斬斷思維期間自己的）照九種大概的樣子算
+    if (w.fickle) { dmg = 26; reach = 66; cd = 0.66; wu = 0.12; arc = 100; }      // 距離抓長一點：不知道下一把是不是長槍、鞭子
+    const S = CH.lureOf(lx); if (S.scar && c.mask) { cd /= 1 + c.mask.haste; move *= 1 + c.mask.move; }
+    if (S.unbind) { const k = CH.skillOfKind(c, 'unbind'); if (k) { cd /= 1 + k.haste; move *= 1 + k.move; } }
+    if (w.bleed) dmg += w.bleed.damage * 0.6;
+  }
   if (c.luck) dmg *= CFG.CRIT_MULT;                              // 好運：普攻必定暴擊
   if (fl & FL.EMPOWER) { const k = CH.skillOfKind(c, 'empower'); if (k && k.weapon === w.id) { dmg += k.damageAdd + k.bleedDps * cd; reach += k.rangeAdd; arc += k.arcAdd; } }
   if ((fl & FL.FRENZY) && gun) { const k = CH.skillOfKind(c, 'frenzy'); if (k) cd /= k.fireRate; }
@@ -156,6 +162,8 @@ class Foe {
     this.okN = 2.1; this.okT = 3; this.guess = []; this.lt = -1; this.hx = []; this.hy = []; this.hv = []; this.ht = -1;                       // 「照他現在的方向推 0.25 秒」猜中了幾次 / 猜了幾次
     this.arm = {}; this.ring = null; this.cage = null; this.near = []; this.line = []; this.open = []; this.rush = null; this.wake = false; this.still = 0; this.sp = 80; this.chase = false; this.hp = 100;
     this.push = 0.65; this.pushT = 0; this.kbT = -1e9; this.blind = false; this.losT = -1e9; this.clear = false; this.hpe = 100.5; this.val = 100.5; this.v = 0; this.away = false; this.ready = 0; this.burst = 0; this.aura = null; this.wind = null;
+    this.scar = false; this.scarT = -1e9;                              // V0.43：他的面具什麼時候碎的（剛碎的那幾秒先拉開）
+    this.nine = 0;                                                     // V0.43：看過他用哪幾種武器打中人（九種都有才放得出 Furioso）
     this.pop = -1e9; this.lowAt = 0; this.mob = false; this.reachT = -1; this.reach = 0; this.sigT = -1e9; this.w0 = -1; this.lx0 = -1; this.fl0 = -1; this.act0 = -1; this.view = null;
   }
   // 大概每秒變幾次方向：直直走的人很好預判，一直換邊的人不好打
@@ -177,6 +185,7 @@ class Mind {
     this.stance = ''; this.stanceAt = 0; this.den = null; this.duck = 0;      // V0.34.1（mind-rival.js）
     this.wk = { zones: null, T: null, hp: 100, open: null, G: null, wp: null, atk: 0, melee: false, shield: false, heavy: false, fr: 0, tm: 9, sw: -1, loot: [], run: 0, base: 0, close: false, can: false, cost: 0, best: 0, bdi: 0, brun: 0, di: 0 };
     this.ch = null; this.tm = null;                  // V0.35：思維鏈（mind-chain.js）、隊友交流（mind-talk.js）
+    this.lastCd = 0; this.lastForm = null; this.glideAt = 0;               // V0.43：剛剛出手的那一種要等多久（每次不一樣）、下次可以想要不要滑步的時間
     this.pb = null;                                  // V0.42：混戰的公開短句（mind-pub.js）
     this.reset();
   }
@@ -217,7 +226,7 @@ class Mind {
     this.self(now); this.scan(now); this.linkTick(now);
     this.think(now);
     this.act(now);
-    const mv = this.walk(now);
+    const mv = this.glideNow(now, this.walk(now));
     this.turnTo(now); this.press2(mv); const L = this.look;
     this.calm = !this.near.length && !this.intent && !this.dangers.length && !this.bullets.size && !this.spears.size && !this.beams.length && !L.nades.length && !(this.zones && this.zones.length) && !this.arm.circle;
   }
@@ -242,8 +251,9 @@ class Mind {
   // 自己的動作馬上知道（每一刻都看）
   ownNews(now) {
     const m = this.look.me; if (this.look.own.length) for (const e of this.look.own) {
-      if (e[0] === 'sw') this.swAt = now;
-      else if (e[0] === 'shot') this.shotAt = now;
+      if (e[0] === 'sw') { this.swAt = now; if (m.c.fickle) this.lastCd = this.paceOf(e[2]); }
+      else if (e[0] === 'shot') { this.shotAt = now; if (m.c.fickle) this.lastCd = this.paceOf(e[2]); }
+      else if (e[0] === 'qsl') { this.swAt = -1e9; this.shotAt = -1e9; }      // 滑步取消收尾：滑完就能再出手
       else if (e[0] === 'cs') {
         const k = CH.skillByUid(m.c, e[5]); if (!k) continue;
         if (e[2] === 1) { this.castAt[k.uid] = now; this.myCd[k.cdUid] = now + k.cooldown; this.link(k, now); this.lockTo = Math.max(this.lockTo, now + (about(k).wind ? 0 : about(k).lock)); this.stats.casts++; }
@@ -272,6 +282,7 @@ class Mind {
         case 'amd': this.teamAmend(e); break;
         case 'hit':
           this.tally(e); if (this.pb) this.pubHit(e, now);
+          { const F = this.foes.get(e[2]), W = WEAPONS[e[7]]; if (F && W && W.form && e[3] > 0) F.nine |= 1 << W.form.no; }
           if (e[1] === m.id) { if (e[2] !== m.id) { this.hurtAt = now; this.hurtBy = e[2]; } }
           else if (e[2] === m.id) { if (e[3] > 0) this.lastGive = now; this.lastHit[e[1]] = { t: now, at: seen, w: e[7], dmg: e[3] }; }
           break;
@@ -287,6 +298,7 @@ class Mind {
         case 'xr': if (e[2] === 1 && e[1] !== m.id && !this.ally(e[1])) this.falls(e[3], e[4], e[5], seen + e[6], 50); break;                // 他第二階段巨錘的光柱
         case 'wt': if (e[2] === 1 && e[1] !== m.id && !this.ally(e[1])) this.falls(e[4], e[5], TAIL.radius, seen + e[7], TAIL.damage); break;            // 巨尾的影子
         case 'cs':
+          if (f && e[2] === 2 && f.nine) { const k = CH.skillByUid(f.t.c, e[5]); if (k && k.kind === 'furioso') f.nine = 0; }      // V0.43：放完要重新集九種
           // 他朝準心的方向衝過來、射過來（衝撞、飛吻…）：從他出手的地方沿著那條線，算得出什麼時候到
           if (e[1] === m.id || !f || e[2] !== 1) break;
           { const k = CH.skillByUid(f.t.c, e[5]), s = k && about(k); if (!s || s.shape !== 'line' || s.wind || !s.speed || !this.hostile(f.t)) break;
@@ -317,7 +329,8 @@ class Mind {
 
   // ------------------------------------------------------------------ 自己
   self(now) {
-    const L = this.look, m = L.me, h = L.hud, c = m.c, a = armOf(c, m.w, m.bits, m.fl, m.lx, m.act, this.arm);
+    const L = this.look, m = L.me, h = L.hud, c = m.c, vf = c.fickle ? h.vf : null, a = armOf(c, vf && vf[0] >= 0 ? this.formAt(vf[0]) : m.w, m.bits, m.fl, m.lx, m.act, this.arm);
+    if (vf && c.grace && vf[3] > 0) { const n = vf[3], G = c.grace; a.dmg = (a.dmg + n * G.damage) * (1 + Math.min(1, n * G.crit) * (CFG.CRIT_MULT - 1)); a.cd = Math.max(c.fickle.minGap, a.cd / (1 + n * G.haste)); a.dps = a.dmg / a.cd; a.R = (a.gun ? a.R : a.R - HR) * (1 + n * G.range) + (a.gun ? 0 : HR); }      // 加護：自己知道有幾層
     this.hpf = m.hp / m.max; this.set = CH.setOfBits(c, m.bits); this.st = h.st;
     const eq = this.eq.moveMult / (CH.mods(c.id).moveMult || 1);      // 裝備的部分（角色自己的已經算在 armOf 裡）
     this.spd = CFG.BASE_SPEED * a.move * eq * (h.cm || 1) * (WEAPONS[m.w].moveMult || 1);
@@ -336,14 +349,14 @@ class Mind {
     this.mounted = CH.mountedOfBits(m.bits);
     this.muted = (m.fl & (FL.MUTE | FL.FEAR)) !== 0 || CH.nailedOfBits(m.bits) || CH.lureOf(m.lx).envied && h.mu > 0;
     this.busy = this.helpless || now < this.lockTo || !!this.wind || STUCK_ACTS.has(m.act);
-    this.atkAt = (a.gun ? this.shotAt : this.swAt) + a.cd;             // 下一次出得了手是什麼時候
+    this.atkAt = vf ? Math.max(this.shotAt, this.swAt) + this.lastCd : (a.gun ? this.shotAt : this.swAt) + a.cd;             // 下一次出得了手是什麼時候
     if (now < this.swapAt + 0.3) this.atkAt = Math.max(this.atkAt, this.swapAt + 0.3);
     this.unarmed = !!(c.hunger || CH.skillOfKind(c, 'hurl')) && this.spears.has(m.id) && !a.bash;
     // 現在按得下去的技能
     const ks = CH.skillsFor(c, a.w.id, this.set); this.ready = [];
     for (let i = 0; i < 3; i++) {
       let k = ks[i]; if (!k) continue; if (c.domain) k = CH.evolveOf(c, k, CH.domainOfBits(c, m.bits));
-      if (h.cds[i] === 0 && usable(c, k, m.bits, m.lx, h.wr && h.wr[0] > 0) && (k.kind !== 'bloodnight' || h.bl >= k.cost) && (k.kind !== 'transfuse' || h.bl >= k.minCost) && (k.kind !== 'vow' || h.ob >= k.cost)) this.ready.push(k);
+      if (h.cds[i] === 0 && usable(c, k, m.bits, m.lx, h.wr && h.wr[0] > 0) && (k.kind !== 'bloodnight' || h.bl >= k.cost) && (k.kind !== 'transfuse' || h.bl >= k.minCost) && (k.kind !== 'vow' || h.ob >= k.cost) && (k.kind !== 'furioso' || this.nineLeft() === 0)) this.ready.push(k);
     }
     if (c.pact && c.pact.unlock && h.pt && h.pt[0] < 2) this.ready.length = 0;      // 契約還沒解除：技能鎖著
     if (c.ult && CH.ultUnlocked(c, m.bits) && h.uc === 0) this.ready.push(c.ult);
@@ -357,6 +370,10 @@ class Mind {
     if (L.due) { this.hx.push(m.x); this.hy.push(m.y); if (this.hx.length > 4) { this.hx.shift(); this.hy.shift(); } }
     const n = this.hx.length; if (n >= 4) { this.ovx = (this.hx[2] - this.hx[0]) / (2 * STEP); this.ovy = (this.hy[2] - this.hy[0]) / (2 * STEP); } else { this.ovx = 0; this.ovy = 0; }
   }
+  // V0.43（魅影）：第 no 種武器的代號；出手之後要等多久；九種裡還有幾種沒命中過
+  formAt(no) { const c = this.look.me.c, w = WEAPONS[weaponConfig.index[c.weapons[0]]]; return weaponConfig.index[w.fickle[no]]; }
+  paceOf(i) { const w = this.lastForm = WEAPONS[i], m = this.look.me, c = m.c, S = CH.lureOf(m.lx), vf = this.look.hud.vf, u = S.unbind && CH.skillOfKind(c, 'unbind'); return w ? Math.max(c.fickle.minGap, w.cooldown / ((S.scar ? 1 + c.mask.haste : 1) * (u ? 1 + u.haste : 1) * (vf ? 1 + vf[3] * c.grace.haste : 1))) : 0.5; }
+  nineLeft() { const vf = this.look.hud.vf; if (!vf) return 9; let n = 9; for (let b = vf[1]; b; b &= b - 1) n--; return n; }
   // 吸血鬼：血宴到過「杯中滿溢」了沒（開幕、硬血長矛都開了）
   full() { const c = this.look.me.c; return !!c.ult && CH.ultUnlocked(c, this.look.me.bits); }
   has(kind) { for (const k of this.ready) if (k.kind === kind) return k; return null; }
@@ -403,6 +420,9 @@ class Mind {
     if (t.seen && t.t !== f.ht) { f.ht = t.t; f.hx.push(t.x); f.hy.push(t.y); f.hv.push(t.t); if (f.hx.length > 4) { f.hx.shift(); f.hy.shift(); f.hv.shift(); } }
     f.vx = t.vx; f.vy = t.vy;
     { const n = f.hx.length - 1, dt = n > 0 ? f.hv[n] - f.hv[0] : 0; if (dt > 0.1 && dt < 0.3 && !(t.fl & (FL.STUN | FL.FLINCH | FL.DASH))) { const ax = (f.hx[n] - f.hx[0]) / dt, ay = (f.hy[n] - f.hy[0]) / dt, av = hyp(ax, ay), iv = hyp(t.vx, t.vy); if (av > 25 && iv > 25 && (ax * t.vx + ay * t.vy) / (av * iv) > 0.7) { f.vx = ax; f.vy = ay; } } }
+    if (t.c.slide) {                                                      // V0.43：剛滑完的那一刻，量到的速度還是滑步的速度，不能照那個推
+      if (t.fl & FL.DASH) { f.hx.length = 0; f.hy.length = 0; f.hv.length = 0; } else { const v = hyp(f.vx, f.vy), top = f.sp * 1.3; if (v > top) { f.vx *= top / v; f.vy *= top / v; } }
+    }
     let gx = f.vx * slide, gy = f.vy * slide; f.wake = false;
     if (t.fl & (FL.STUN | FL.DOWN)) { f.vx = 0; f.vy = 0; f.wake = true; }      // 被打飛的速度不是他自己要走的方向；醒來之後多半會朝我過來
     if ((t.fl & FL.DASH) && t.rush && now - t.rush.t < 1) {                 // 衝刺有固定的距離，衝完就停
@@ -419,6 +439,7 @@ class Mind {
     if (f.d < 130 || (this.thoughts + f.id) % 2 === 0 || now - f.losT > 0.15) { f.los = clearLine(map, G, m.x, m.y, f.x, f.y); f.clear = f.los && f.d < 330 && (G.at((m.x + f.x) / 2, (m.y + f.y) / 2) > f.d / 2 + PR || segClear(map, m.x, m.y, f.x, f.y, PR - 0.5)); f.losT = now; }      // clear：兩個人之間走得過去，不會卡到牆角
     f.cage = null; for (const h of L.haz) if (h.k === 'ward' && h.up && h.mine && h.until > now && hyp(f.x - h.x, f.y - h.y) < h.r) f.cage = h;      // 被關在我（或隊友）的結界裡
     f.ring = null; for (const r of this.rings) if ((hyp(f.x - r.x, f.y - r.y) < r.r) !== r.in) f.ring = r;      // 我和他中間隔著一圈結界
+    { const s = CH.lureOf(t.lx).scar; if (s !== f.scar) { f.scar = s; if (s && now - t.since > 0.5) f.scarT = now; } }
     f.hp = Math.max(1, t.hp); f.hpe = f.hp + (t.arm > 0 ? Math.min(t.arm, f.hp) : (t.arm === 0 && this.lastHit[t.id] ? 0 : 14));      // 沒打過的人假設穿著輕甲
     f.val = Math.min(f.hpe, 160);                     // 算「打掉他幾成的命」用的：Boss、喪屍王這種血很多的，打一下一樣值得
     const v = hyp(t.vx, t.vy);
@@ -438,7 +459,7 @@ class Mind {
     if (t.fl & (FL.FLINCH | FL.STUN | FL.DOWN | FL.DASH)) f.kbT = now; const own = now - f.kbT > 0.12;
     if (t.seen && own) f.push += ((v > 30 ? clamp(0.5 + radial * 0.6, 0, 1) : 0.5) - f.push) * (1 - Math.exp(-Math.min(0.3, now - f.pushT) / 0.7)); f.pushT = now;
     f.chase = radial > 0.8 && v > 40; f.away = radial < -0.6 && v > 40 && own; f.v = f.wake ? 0 : v;
-    f.ready = Math.max(0, (f.arm.gun ? t.shotT : t.swT) + f.arm.cd - now);
+    f.ready = Math.max(0, (f.arm.w.fickle ? Math.max(t.shotT, t.swT) + f.arm.cd : (f.arm.gun ? t.shotT : t.swT) + f.arm.cd) - now);
     f.blind = !(t.fl & (FL.STUN | FL.DOWN)) && Math.abs(adiff(t.aim, f.ang + Math.PI)) > 1.3;      // 他現在沒有朝著我
     return true;
   }
@@ -481,6 +502,7 @@ class Mind {
       if (k.weapon && k.weapon !== a.w.id) continue;                                    // 另一把武器的技能：換武器要時間，先不算
       if (c.sets && k.set !== undefined && k.set >= 0 && k.set !== CH.setOfBits(c, t.bits)) continue;
       if (t.armless && k.kind === 'hurl') continue;
+      if (k.kind === 'furioso') { let n = 0; for (let b = f.nine; b; b &= b - 1) n++; if (n < 7) continue; }      // 看過他用七種以上打中人：差不多集齊了
       const s = about(k);
       if (!(s.dmg > 0 || s.cc > 0)) continue;
       const left = this.foeCd(f, k, now); if (left < 2.5) f.burst += s.dmg;

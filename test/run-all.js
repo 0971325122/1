@@ -95,6 +95,7 @@ const SUITES = [
   ['夢魘的特殊呼叫與戰術（V0.38）', 'test/v38-tactics.js'],
   ['團隊擊倒賽（V0.41）', 'test/v41-clash.js'],
   ['真人說話、隊長、指令（V0.42）', 'test/v42-orders.js'],
+  ['正式角色「魅影」（V0.43）', 'test/v43-phantom.js'],
   ['劇本模式（V0.13）', 'test/v13-story.js'],
   ['劇本模式：第二天起（V0.13）', 'test/v13-story-days.js'],
   ['劇本模式：最後一場到收尾（V0.13）', 'test/v13-story-end.js'],

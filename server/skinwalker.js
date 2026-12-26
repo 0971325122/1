@@ -70,11 +70,13 @@ const EV = {
   ymw: [2], ynt: [2], ycx: null, yp: null, yfr: null, ycl: null,
   // V0.36（神父）：xw / xh / xi / xb / xj / xp / xr 都是第 1 格
   xn: [1, 4], xc: [1, 4], xt: [1, 3], xd: [1, 3],
+  // V0.43（魅影）：qsl / qmb / qbl 都是第 1 格
+  qfs: [1, 2],
   die: null, left: null, gone: null, back: null, start: null, map: null, end: null, bo: null, zw: null, be: null, ex: null, hxe: null, mi: null
 };
 const DEF = [1];
 // 'cs' 的第 4 格是目標編號的那幾種技能（其他時候那一格是秒數、回復量…）
-const CS_TARGET = { gnaw: 1, opening: 1, assault: 1, feed: 1, cocoon: 1, impale: 1, pride: 1, envy: 1, wrath: 1 };
+const CS_TARGET = { gnaw: 1, opening: 1, assault: 1, feed: 1, cocoon: 1, impale: 1, pride: 1, envy: 1, wrath: 1, orbit: 1, furioso: 1 };
 const CS_PHASE = { 1: 1, 6: 1, 8: 1, 10: 1, 21: 1, 30: 1 };
 
 function install(Room, T) {

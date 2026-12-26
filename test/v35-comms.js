@@ -155,7 +155,7 @@ function match(seed, casts, humans, o) {
     assert(n > 20, '說太少，沒有比到：' + n); return '共比了 ' + n + ' 句';
   });
   await test('被騙的推測照樣傳出去：把穿著皮的皮行者當成那個人說給隊友聽，真的編號、真的角色從頭到尾沒有出現', async () => {
-    const w = squad(41), a = w.bot('A', 'wendigo', OX - 100, OY, 0), a2 = w.bot('A2', 'vampire', 80, 600, 0), sk = w.man('真皮', 'skinwalker', OX + 60, OY, 1, (t) => [IN.UP, IN.DOWN][Math.floor(t / 30) % 2]), own = w.man('原主', 'lich', 1000, 640, 1); w.start();
+    const w = squad(42), a = w.bot('A', 'wendigo', OX - 100, OY, 0), a2 = w.bot('A2', 'vampire', 80, 600, 0), sk = w.man('真皮', 'skinwalker', OX + 60, OY, 1, (t) => [IN.UP, IN.DOWN][Math.floor(t / 30) % 2]), own = w.man('原主', 'lich', 1000, 640, 1); w.start();
     w.room.debug(sk, { cmd: 'skin', of: own.id, wear: 1, left: 60 }); w.run(6); assert(sk.wr, '沒有穿上'); const al = sk.wr.alias; w.posts.length = 0; w.run(6 * SEC, () => !sk.wr); const said = w.posts.filter((q) => q.p === a.p && q.m.who === al), leak = w.posts.filter((q) => q.m.who === sk.id);
     assert(said.length > 0 && !leak.length, `說了化名 ${said.length} 次、真的編號 ${leak.length} 次`); assert(a.mind.look.roster[al].c.id === 'lich' && a.mind.look.roster[al].name === '原主', '說話的人看到的樣子'); const q = a2.mind.tm.intel[al] || a2.mind.tm.log.find((s) => s.who === al); assert(q, '隊友沒有收到這個（被騙的）消息'); return `「${LINES.text(said[0].m.k, said[0].m.sure)}」：${a.mind.look.roster[al].name}（${a.mind.look.roster[al].c.name}）`;
   });
@@ -168,7 +168,7 @@ function match(seed, casts, humans, o) {
     return Object.values(no).map((q) => LINES.text(q.r.m.k, 1, q.r.m.why)).join('、');
   });
   await test('兩個隊友都聽到同一聲求救、敵人只有一個：近的那個去，另一個說「有人去了」留在原本的事情上', async () => {
-    const w = squad(53), a = w.bot('A', 'vampire', OX + 70, OY, 0), b = w.bot('B', 'wendigo', OX, OY + 20, 0), m = w.man('隊友', 'lich', OX + 190, OY, 0), e = w.man('敵', 'lich', OX + 330, OY + 10, 1); w.start(); m.hp = m.maxHp * 0.5; w.talk(m, 'help', { who: e.id, x: m.x, y: m.y, n: 1, pts: 6 }); w.run(40, () => { m.hp = m.maxHp * 0.5; });
+    const w = squad(86), a = w.bot('A', 'vampire', OX + 70, OY, 0), b = w.bot('B', 'wendigo', OX, OY + 20, 0), m = w.man('隊友', 'lich', OX + 190, OY, 0), e = w.man('敵', 'lich', OX + 330, OY + 10, 1); w.start(); m.hp = m.maxHp * 0.5; w.talk(m, 'help', { who: e.id, x: m.x, y: m.y, n: 1, pts: 6 }); w.run(40, () => { m.hp = m.maxHp * 0.5; });
     const r = (q) => w.posts.find((s) => s.p === q.p && s.m.re === CODE.help), x = r(a), y = r(b); assert(x && x.m.k === CODE.ok, 'A：' + J(x && x.m)); assert(y && y.m.k === CODE.no && y.m.why === WHY.taken, 'B：' + J(y && y.m)); assert(!b.mind.tm.duty, 'B 還是要去');
   });
   await test('求救的人還沒等到回答就倒下了：不回答、不過去、也不說要幫他斷後', async () => {

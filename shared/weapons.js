@@ -56,6 +56,9 @@
  * （V0.19 的程式一律用欄位找：武器的 wallSlam、tail）
  * （V0.16 的程式一律用 id 找：weaponConfig.index.magicbullet、hexfireW、recoilW）
  * （V0.12 的程式也一律用 id 找：weaponConfig.index.tailwhip / gluttony；合併時代號往後挪不用改別的地方）
+ *   78    變幻莫測：角色「魅影」的專屬武器（charOnly；V0.43）——平時是一支銀頭短杖，出手的瞬間展開成抽到的那一種（fickle）
+ *   79~87 變幻莫測的九種樣子（V0.43，form；不能單獨拿在手上，只當作揮擊、子彈、擊殺的代號）：手斧、錐、手半劍、槍、錘子、大劍、長槍、鞭子、鐮刀
+ * （V0.43 的程式一律用欄位找：武器的 fickle、form）
  * 技能代號的 ofKind（V0.8.1）：這個代號固定是哪一種角色技能（擊殺訊息、特效照它找技能，不看格子）
  *
  * 時間單位：秒；距離單位：像素；角度單位：度（arc、spread）
@@ -548,7 +551,26 @@
           { dmg: 110, smash: true, ahead: 60, radius: 60, time: 1.1, windup: 0.5, kb: 300, nails: 2, push: 100, pushKb: 320 }
         ]
       }
-    }
+    },
+    // ------------------------------------------------------------ 78 ~ 87：變幻莫測（V0.43）——角色「魅影」的專屬武器，判定在 server/phantom.js。
+    // 平時是短杖；每次攻擊隨機抽一種（fickle 的清單），出手的瞬間展開、打完收回短杖。間隔、距離、角度全部照抽到的那一種。
+    // 使用者指定：每一種的傷害、間隔、距離、效果；前搖、判定多久、擊退、沒寫的角度是製作端定的。
+    // form 的欄位：no 第幾格（0 起，快照與 HUD 的九格用）、armor 無視護甲、back 從背後的傷害倍率、slow / slowTime 緩速、pull 最多往自己拉近幾 px
+    {
+      id: 'cane', name: '變幻莫測', type: 'melee', key: 0, charOnly: 'phantom', body: true, trait: '魅影專屬・每次攻擊隨機展開九種武器之一・攻擊時移動不減速',
+      damage: 25, range: 30, arc: 90, cooldown: 0.6, windup: 0.1, active: 0.08,      // 只有顯示用（九種的平均）；實際照抽到的那一種
+      knockback: 0, stun: 0, moveMult: 1.0, swingMoveMult: 1.0, arcColor: '#d9dce6',
+      fickle: ['phaxe', 'phawl', 'phsword', 'phgun', 'phhammer', 'phgreat', 'phlance', 'phwhip', 'phscythe']
+    },
+    { id: 'phaxe', name: '手斧', type: 'melee', key: 0, charOnly: 'phantom', body: true, trait: '變幻莫測・流血 3 秒共 9', damage: 22, range: 30, arc: 100, cooldown: 0.5, windup: 0.1, active: 0.08, knockback: 60, stun: 0, moveMult: 1.0, swingMoveMult: 1.0, arcColor: '#d9dce6', bleed: { damage: 9, time: 3, tick: 1 }, form: { no: 0 } },
+    { id: 'phawl', name: '錐', type: 'melee', key: 0, charOnly: 'phantom', body: true, trait: '變幻莫測・無視護甲・從背後傷害 ×2', damage: 14, range: 26, arc: 50, cooldown: 0.3, windup: 0.05, active: 0.06, knockback: 0, stun: 0, moveMult: 1.0, swingMoveMult: 1.0, arcColor: '#f4f4fa', form: { no: 1, armor: true, back: 2 } },
+    { id: 'phsword', name: '手半劍', type: 'melee', key: 0, charOnly: 'phantom', body: true, trait: '變幻莫測', damage: 24, range: 38, arc: 120, cooldown: 0.55, windup: 0.1, active: 0.08, knockback: 80, stun: 0, moveMult: 1.0, swingMoveMult: 1.0, arcColor: '#d9dce6', form: { no: 2 } },
+    { id: 'phgun', name: '槍', type: 'gun', key: 0, charOnly: 'phantom', auto: true, noAmmo: true, body: true, trait: '變幻莫測・唯一的遠程・不耗彈藥', damage: 30, cooldown: 0.8, mag: 0, reserve: 0, reload: 0, bulletSpeed: 760, range: 220, spread: 0, moveSpread: 0, pellets: 1, moveMult: 1.0, bloom: 0, bloomMax: 0, kick: 1.2, knockback: 60, form: { no: 3 } },
+    { id: 'phhammer', name: '錘子', type: 'melee', key: 0, charOnly: 'phantom', body: true, trait: '變幻莫測・暈眩 0.3 秒', damage: 32, range: 30, arc: 90, cooldown: 0.9, windup: 0.2, active: 0.08, knockback: 120, stun: 0.3, moveMult: 1.0, swingMoveMult: 1.0, arcColor: '#c9ccd6', form: { no: 4 } },
+    { id: 'phgreat', name: '大劍', type: 'melee', key: 0, charOnly: 'phantom', body: true, trait: '變幻莫測', damage: 38, range: 46, arc: 150, cooldown: 1, windup: 0.24, active: 0.1, knockback: 160, stun: 0, moveMult: 1.0, swingMoveMult: 1.0, arcColor: '#eef0f7', form: { no: 5 } },
+    { id: 'phlance', name: '長槍', type: 'melee', key: 0, charOnly: 'phantom', body: true, trait: '變幻莫測・直刺貫穿', damage: 26, range: 62, arc: 22, cooldown: 0.65, windup: 0.12, active: 0.07, knockback: 90, stun: 0, moveMult: 1.0, swingMoveMult: 1.0, arcColor: '#eef0f7', form: { no: 6 } },
+    { id: 'phwhip', name: '鞭子', type: 'melee', key: 0, charOnly: 'phantom', body: true, trait: '變幻莫測・緩速 25% 一秒', damage: 16, range: 75, arc: 40, cooldown: 0.5, windup: 0.12, active: 0.08, knockback: 0, stun: 0, moveMult: 1.0, swingMoveMult: 1.0, arcColor: '#8a2430', form: { no: 7, slow: 0.25, slowTime: 1 } },
+    { id: 'phscythe', name: '鐮刀', type: 'melee', key: 0, charOnly: 'phantom', body: true, trait: '變幻莫測・把人往自己拉近', damage: 28, range: 44, arc: 180, cooldown: 0.75, windup: 0.16, active: 0.1, knockback: 0, stun: 0, moveMult: 1.0, swingMoveMult: 1.0, arcColor: '#d9dce6', form: { no: 8, pull: 22 } }
   ];
   // 武器的 bleed 換算成流血那一套用的欄位（server/room.js 的 applyBleed）
   WEAPONS.forEach(function (w) { if (w.bleed) { w.bleed.bleedDps = w.bleed.damage / w.bleed.time; w.bleed.bleedTime = w.bleed.time; w.bleed.bleedTick = w.bleed.tick; } });
@@ -748,6 +770,10 @@
     MUGA: 54,          // 「無我」中（照樣走動、揮擊）
     SANZEN: 55,        // 三千大世界（不能走）
     TURN: 56,          // 正在切換和魂／荒魂（照樣走動，不能攻擊）
+    // ---- V0.43（魅影）----：三個都由伺服器決定位置
+    SLIDE: 57,         // 滑步
+    ORBIT: 58,         // 化成殘影繞著目標轉（kind: 'orbit'；位置就在目標身上，方向照樣可以轉）
+    FURIOSO: 59,       // Furioso 衝出去、連續出招中（kind: 'furioso'）
     BAT: 14,           // 角色的飛行（紅翼蝠王）：飛行途中位置由伺服器決定，打不到也抓不到
     AIR: 4,            // 全員——處刑！的滯空
     DRAGON: 5,         // 炎龍貫拳衝出去
@@ -886,7 +912,8 @@
       { name: '借來的臉', loadout: { c: 'skinwalker', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } },
       { name: '平安夜', loadout: { c: 'yulefiend', t: 'smoke', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } } },
       { name: '御神樂', loadout: { c: 'miko', t: 'flash', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } },
-      { name: '女神的絲線', loadout: { c: 'fortuna', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } }
+      { name: '女神的絲線', loadout: { c: 'fortuna', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } },
+      { name: '面具之後', loadout: { c: 'phantom', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } }
     ],
     /*
      * 舊配置（V0.6 以前：自己搭配主武器 p、副武器 s、拳頭技能 k，角色 c 可能是已經退役的「預設角色」）自動換成一個正式角色：
@@ -986,6 +1013,7 @@
     if (s.act) {
       if (s.act === ACT.AIR || s.act === ACT.LAND || s.act === ACT.BAT || s.act === ACT.ASSAULT || s.act === ACT.POUNCE) return { mult: 0, canSprint: false };
       if (s.act === ACT.DECREE || s.act === ACT.CRUSADE || s.act === ACT.VAULT) return { mult: 0, canSprint: false };      // V0.9.5：施放中不能自己走
+      if (s.act >= ACT.SLIDE && s.act <= ACT.FURIOSO) return { mult: 0, canSprint: false };                                  // V0.43：滑步、環繞、Furioso
       if (s.act === ACT.BEHEAD) return { mult: 0, canSprint: false };                                                       // V0.11：連斬中不能自己走
       if (s.act >= ACT.HEXAIM && s.act <= ACT.HEXDOOM) return { mult: 0, canSprint: false };                                // V0.16：瞄準、前搖、凝聚技能、第七發掉頭
       if (s.act === ACT.WRATH || s.act === ACT.LURE) return { mult: 0, canSprint: false };                                  // V0.12：躍起俯衝中、被魅惑（位置由伺服器決定）

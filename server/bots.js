@@ -72,6 +72,7 @@ const LEVEL_IDS = ['easy', 'normal', 'hard'];
 const BAND = {
   shotgun: [45, 100], smg: [75, 165], pistol: [100, 210], revolver: [110, 220],
   rifle: [130, 250], lmg: [140, 270], sniper: [190, 380],
+  phgun: [40, 165],               // 魅影抽到槍（V0.43）：射程 220，不用退開，下一把就是近戰了
   nightfeast: [70, 170],          // 吸血鬼的夜宴（V0.7.1）：射程短，貼近一點打
   scroll: [110, 200],             // 巫妖的卷軸（V0.8）：血薄，保持距離
   magicbullet: [170, 320],        // 魔彈射手的魔彈（V0.16）：怎麼用在 hexbot.js，這裡只給沒辦法瞄準的時候走位用
@@ -108,7 +109,10 @@ const ARCHETYPES = [
   { c: 'miko', t: 'frag', e: { h: 'helmet', b: 'light_vest', x: 'mobility' }, boss: false },
   // V0.33：福爾圖娜
   { c: 'fortuna', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' }, boss: false },
-  { c: 'fortuna', t: 'flash', e: { h: 'helmet', b: 'light_vest', x: 'mobility' }, boss: false }
+  { c: 'fortuna', t: 'flash', e: { h: 'helmet', b: 'light_vest', x: 'mobility' }, boss: false },
+  // V0.43：魅影
+  { c: 'phantom', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' }, boss: false },
+  { c: 'phantom', t: 'flash', e: { h: 'helmet', b: 'light_vest', x: 'mobility' }, boss: false }
 ];
 const NAMES = ['鐵鴉', '灰狼', '赤狐', '黑熊', '夜梟', '石蜥', '鋼蠍', '野豬', '雪豹', '毒蛇', '獵鷹', '狂牛', '銀蛛', '鐵鯊', '刺蝟'];
 const NAME_PREFIX = '電腦·';
@@ -376,6 +380,7 @@ class Bot {
       if (q.grabbedBy) s += 120;
       if (this.room.heist) s -= HeistBot.boost(this, q);      // V0.22：背著禮物的人優先
       if (this.order) s -= OrderBot.boost(this, this.order, q);      // V0.42
+      if (p.prey && p.prey.id === q.id && p.prey.sid === q.sid && !q.wr) s -= 80;      // V0.43：神明指定的人優先（披著別人的皮就認不出來）
       if (s < bestS) { bestS = s; best = q; }
     }
     if (best && best !== this.target) {
@@ -423,7 +428,7 @@ class Bot {
     this.err += (this.errGoal - this.err) * 0.25;
 
     let bits = 0, aimGoal = this.aim;
-    const w = WEAPONS[p.w];
+    const w = this.held();
 
     // 會用到的判斷每隔一段時間擲一次骰
     if (now >= this.skillRoll) { this.skillRoll = now + 0.6; this.skillOk = this.rnd() < this.L.skillP; }
@@ -542,8 +547,20 @@ class Bot {
   }
 
   // ---------------------------------------------------------------- 交戰
+  // 照哪一把武器打：每次攻擊隨機抽的（V0.43 魅影）看下一把；斬斷思維期間自己也看不到，照短杖的平均打
+  held() { const p = this.p; return p.fan && !p.unb ? WEAPONS[p.fan.next] : WEAPONS[p.w]; }
+  // V0.43：滑步——追得上來的距離就滑過去；剛打完慢的武器就滑掉收尾、馬上再出手。大約每 1 ~ 2 秒想一次
+  wantSlide(dist, reach, now) {
+    const p = this.p, S = p.chr.slide;
+    if (!S || now < (this.slideAt || 0) || now < p.fan.at || p.ex || p.st < S.cost + 25 || p.fear || (this.prevBits & IN.FLY)) return false;
+    const after = p.swing ? now >= p.swing.hitTo - 0.05 : p.nextFire[p.w] - now > 0.3;
+    if (!(dist > reach + 12 && dist < reach + 110) && !after) return false;
+    this.slideAt = now + 0.9 + this.rnd() * 1.1;
+    return this.rnd() < this.L.skillP;
+  }
+
   fight(q, dist, aimGoal, now) {
-    const p = this.p, room = this.room, L = this.L, w = WEAPONS[p.w];
+    const p = this.p, room = this.room, L = this.L, w = this.held();
     let bits = 0, move = null, sprint = false;
     const aimErr = Math.abs(angDiff(aimGoal, this.aim));
     const ready = now >= this.firstSeen;
@@ -572,7 +589,7 @@ class Bot {
       }
       return { bits, move, sprint: false };
     }
-    if (p.sk !== 0 || p.fs || p.dash || p.air || p.bh) return { bits, move: null, sprint: false };   // 出招中：交給伺服器（V0.11：連斬中也是）
+    if (p.sk !== 0 || p.fs || p.dash || p.air || p.bh || p.orb || p.fur) return { bits, move: null, sprint: false };   // 出招中：交給伺服器（V0.11：連斬中也是）
     // --- 角色技能進行中 ---
     if (p.chold) {                                        // 按住瞄準（坍縮）：準心已經跟著目標，按一下子就放開
       const k = p.chold.k;
@@ -753,6 +770,7 @@ class Bot {
       const gunFoe = WEAPONS[q.w] && WEAPONS[q.w].type === 'gun';
       if (dist > reach * 0.75) { move = { x: q.x, y: q.y }; sprint = dist > 50 && !w.shield; }
       else move = this.strafe(toQ, now, 0.5);
+      if (this.wantSlide(dist, reach, now)) { bits |= IN.FLY; if (!move) move = { x: q.x, y: q.y }; }
       if (w.shield && gunFoe && dist > reach + 6) bits |= IN.ALT;     // 盾牌：走近的路上舉盾擋子彈
       if (ready && !invuln && !busySwap && dist <= reach + 1 && aimErr < (w.arc || 90) * D2R * 0.4) {
         bits &= ~IN.ALT;
@@ -863,6 +881,10 @@ class Bot {
       case 'homura': return dist <= k.range * 0.85 && aimErr < 0.5 && room.map.lineOfSight(p.x, p.y, q.x, q.y) ? { move: null } : null;
       case 'muga': return dist <= 70 && room.map.lineOfSight(p.x, p.y, q.x, q.y) ? { move: { x: q.x, y: q.y } } : null;
       case 'sanzen': return this.mikoCrowd(k.radius * 0.75) >= (dist < k.radius * 0.5 ? 1 : 2) ? { move: null } : null;
+      // V0.43（魅影）：斬斷思維——貼上去的時候開，心神被控制時馬上開；環繞——準心對著他、看得到；Furioso——九格集齊了、對準了、路上沒牆（衝過去躲得掉，所以近一點才放）
+      case 'unbind': return p.fear || p.charm || (dist < 85 && room.map.lineOfSight(p.x, p.y, q.x, q.y)) ? { move: { x: q.x, y: q.y } } : null;
+      case 'orbit': return dist <= k.range - 10 && aimErr < 0.4 && !q.air && !q.pin && now >= q.invulnUntil && now >= (q.wuUntil || 0) && room.map.lineOfSight(p.x, p.y, q.x, q.y) ? { move: null } : null;
+      case 'furioso': return !!p.fan && p.fan.got === room.gotAll(p) && dist <= k.range * 0.65 && aimErr < 0.2 && !q.air && !q.pin && now >= q.invulnUntil && now >= (q.wuUntil || 0) && clear() ? { move: null } : null;
       case 'wrath': {
         const rm = room.lureRange(p), mine = !!q.bow && q.bow.by === p.id && q.bow.bysid === p.sid;
         return dist >= 20 && dist <= (mine ? k.markRange : k.range) * rm + k.radius * rm * 0.5 && aimErr < 0.5 && !q.air ? { move: null } : null;

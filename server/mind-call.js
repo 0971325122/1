@@ -76,6 +76,7 @@ P.callTick = function (now, mates) {
     if (c.pact && !T.freed[g.id] && (T.shots[g.id] || 0) >= 6 && !h.lf) this.callOut('dry', g.id, { sure: 0 }, now, 20, undefined, 12);      // 照槍聲數的：可能漏了一兩發
     if (c.offering && CH.setOfBits(c, t.bits) === 1 && g.d < 260 && this.foeCdOf(g, 'sanzen') < 0.5 && t.act !== ACT.SANZEN) this.callOut('ara', g.id, {}, now, 45, undefined, 8);
     if (t.act === ACT.SANZEN) this.callOut('world', g.id, {}, now, 12, undefined, 6.5);
+    if (c.mask && CH.lureOf(t.lx).scar) this.callOut('quick', g.id, {}, now, 600, undefined, 4.5);      // V0.43：面具碎了（每條命喊一次，他倒下就忘掉）
     if (c.ties && this.near.some((q) => q !== g && !q.t.npc)) this.callOut('seer', g.id, {}, now, 30, undefined, 20);
     if (t.walked > QUIET && !t.steps && !T.fake[g.id]) { T.fake[g.id] = true; this.callOut('silent', g.id, { sure: 0, self: 1 }, now, 30, undefined, 20); }      // 敵人那邊的人不會回答：直接當成皮行者
   }
@@ -155,7 +156,7 @@ P.ccLeft = function () { const m = this.look.me, c = m.c; let b = 99; if (this.m
 const close = (M, id) => M.near.some((f) => f.id === id && f.d < 300);      // 說的人就在我附近才算新情況：遠處的事記著就好，不用每聽一句就把打算重想一遍
 const warn = (kind, life) => (M, m, now) => { const T = M.tm; T.known[kind + ':' + (m.who || 0)] = { t: now, n: 9, seen: 0 }; if (kind === 'grown' || kind === 'changed') T.known[kind + ':' + m.who].n = 2; M.alertOf(kind, m.who || 0, now, life); if (m.who) T.intel[m.who] = { who: m.who, x: m.x, y: m.y, t: now - 0.2, own: false, sure: !!m.sure, from: m.from, bag: m.bag || 0 }; return { yes: true, news: close(M, m.who) }; };
 const CALL_HEAR = {
-  grown: warn('grown', 40), eating: warn('eating', 1.6), brim: warn('brim', 10), horse: warn('horse', 4), changed: warn('changed', 60), ara: warn('ara', 8), world: warn('world', 6), seer: warn('seer', 20),
+  grown: warn('grown', 40), eating: warn('eating', 1.6), brim: warn('brim', 10), horse: warn('horse', 4), changed: warn('changed', 60), ara: warn('ara', 8), world: warn('world', 6), seer: warn('seer', 20), quick: warn('quick', 4.5),
   flues(M, m, now) { M.tm.known['flues:' + m.who] = { t: now, n: 0, seen: 0 }; M.alertOf('flues', m.who, now, 7); return { yes: true, news: true }; },
   dry(M, m, now) { M.alertOf('dry', m.who, now, 15); M.tm.known['dry:' + m.who] = { t: now, n: 0, seen: 0 }; return { yes: true, news: close(M, m.who) }; },
   marked(M, m, now) { M.alertOf('marked', m.from, now, 5); M.tm.pressed = { who: m.who, until: now + 5 }; return { yes: true, news: true }; },
@@ -204,6 +205,7 @@ P.callPlan = function (f, pl, now) {
   if (c.devour && eating(t) && this.heeds('eating') && (this.arm.gun ? f.d < this.arm.R : f.d < 130) && S.theirs < S.ours + 0.9) return go('free');
   if (c.hunger && level(t) >= 2 && !m.c.hunger && (this.warned('grown', f.id, now)) && (S.ours < 1.3 || this.hpf < 0.45) && C.r1 < 1.3) return off('kite', R + 44, R + 150, S.ours < 1.3 ? 'lone' : 'hp');
   if (this.warned('brim', f.id, now) && !(t.bits & 8)) { if (S.ours > S.theirs + 0.3 && C.r > 1) return go('more'); if (S.ours < S.theirs && C.r < 0.9 && !this.arm.gun) { pl.cover = 0.6; return off('kite', 200, 290, 'ebb'); } }
+  if (this.warned('quick', f.id, now)) return off('kite', R + 44, R + 150, 'quick');                                    // V0.43：他剛變快，先不要貼著他
   if (c.mount && CH.mountedOfBits(t.bits) && this.heeds('horse')) { this.brace = 0; T.apart = { until: now + 0.5, x: f.x, y: f.y }; }
   if (this.warned('dry', f.id, now) && c.pact && S.theirs < S.ours + 0.6) return go('call');
   // 遠程的人離她遠一點打：魅魔第二階段打得遠、會瞬間貼上來；荒魂的巫女腳下隨時會展開神龕（半徑 120 px）

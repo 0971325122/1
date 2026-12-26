@@ -281,8 +281,25 @@
       ['時間', '先出現影子和地裂，' + num(k.delay, 2) + ' 秒後尾巴破土，按下之後一共 ' + num(k.delay + k.rise + k.fall, 2) + ' 秒砸到地上；期間可以繼續移動'],
       ['裂痕', '留在地上 ' + num(k.crack) + ' 秒，只是視覺效果'], ['彈匣容量', '不用彈藥'], ['暴擊率', pct(critOf(w))]];
   }
+  // 每次攻擊隨機展開的武器（V0.43 變幻莫測）：九種各自的數字，一種一行
+  function fickleStats(w) {
+    var list = w.fickle.map(function (id) { return PA.WEAPONS[PA.weaponConfig.index[id]]; });
+    return [['每次攻擊', '隨機展開下面 ' + list.length + ' 種裡的一種，不會連續兩次相同；攻擊時移動不減速']].concat(list.map(function (f) {
+      var F = f.form || {}, more = [];
+      if (f.bleed) more.push('流血 ' + num(f.bleed.time) + ' 秒共 ' + num(f.bleed.damage));
+      if (F.armor) more.push('無視護甲');
+      if (F.back) more.push('從背後傷害 ×' + num(F.back));
+      if (f.stun > 0) more.push('暈眩 ' + num(f.stun, 2) + ' 秒');
+      if (F.slow) more.push('緩速 ' + num(F.slow * 100) + '% ' + num(F.slowTime) + ' 秒');
+      if (F.pull) more.push('把人往自己拉近');
+      if (f.id === 'phlance') more.push('直刺貫穿');
+      if (f.type === 'gun') more.push('遠程，不用彈藥');
+      return [f.name, f.damage + ' 傷害、' + num(f.cooldown, 2) + ' 秒、' + f.range + ' px' + (f.arc ? '（' + f.arc + '°）' : '') + (more.length ? '；' + more.join('、') : '')];
+    }), [['暴擊率', pct(critOf(w))]]);
+  }
   function weaponStats(w) {
     var out = [];
+    if (w.fickle) return fickleStats(w);
     if (w.type === 'gun') {
       out.push(['傷害', w.pellets > 1 ? w.damage + ' × ' + w.pellets : String(w.damage)]);
       out.push(['攻擊速度', num(1 / w.cooldown) + ' 發/秒（' + (w.auto ? '全自動' : '半自動') + '）']);
@@ -464,6 +481,21 @@
     } else if (k.kind === 'amend') {
       out.push(['效果', '被連結（或盟約）的人所有主動技能的冷卻歸零；不包含別人的「修正」、投擲物、被動的冷卻']);
       out.push(['條件', '至少要連著一個人，不然不發動、不進冷卻']);
+    } else if (k.kind === 'unbind') {                             // ---- V0.43（魅影）----
+      out.push(['持續', num(k.duration) + ' 秒：攻速 +' + pct(k.haste) + '、移速 +' + pct(k.move) + '，滑步不耗體力']);
+      out.push(['踏近', '每次攻擊自動往目標踏近一步（最多 ' + num(k.step) + ' px，不會踏過頭）']);
+      out.push(['控制', '立刻清除並免疫恐懼、混亂、魅惑；被它們控制的時候也按得出來']);
+      out.push(['代價', '期間看不到下一把武器']);
+    } else if (k.kind === 'orbit') {
+      out.push(['目標', '準心附近、' + num(k.range) + ' px 內看得到的一名敵人；沒指到人不進冷卻']);
+      out.push(['旋轉', num(k.duration) + ' 秒內 ' + num(k.hits) + ' 次、每次 ' + num(k.damage) + ' 傷害，並流血 ' + num(k.bleedTime) + ' 秒共 ' + num(k.bleed)]);
+      out.push(['期間', '受到的傷害 ×' + num(k.taken, 2) + '；結束時從準心那一側出來']);
+      out.push(['凝固的血', '留在地上 ' + num(k.ringTime) + ' 秒：敵人跨過緩速 ' + pct(k.ringSlow) + '，自己踩上去移速 +' + pct(k.ringMove)]);
+    } else if (k.kind === 'furioso') {
+      out.push(['條件', '九種武器都命中過一次；死亡不會清空，用了重新累積']);
+      out.push(['發動', '衝向 ' + num(k.range) + ' px 內一名敵人，第一下命中才會發動；沒中只進入 ' + num(k.missCooldown) + ' 秒冷卻，九格留著']);
+      out.push(['連擊', num(k.duration) + ' 秒內依序打出九種武器，每下 ' + num(k.damage) + '，最後一下大劍 ' + num(k.finish) + ' 並擊飛（Boss 和第 2 級以上的溫迪戈不會）']);
+      out.push(['期間', '受到的傷害 ×' + num(k.taken, 2) + '，不會被打斷']);
     } else if (k.kind === 'judgment') {                           // ---- V0.36（神父）----
       out.push(['範圍', '準心指的地方（最遠 ' + num(k.range) + ' px）、半徑 ' + num(k.radius) + ' px；牆和掩體擋不住']);
       out.push(['落釘', num(k.warn) + ' 秒預兆後，' + num(k.nails) + ' 根釘每隔 ' + num(k.gap, 2) + ' 秒落下一根；範圍裡的每個人每一根都受 ' + num(k.damage) + ' 傷害、附加 ' + num(k.add) + ' 根釘']);
@@ -935,6 +967,17 @@
         add(b, add(h('div', 'lb-codex-head'), h('span', 'key', '擁有者'), icon('passive', r[1], 24), h('b', null, r[0].name), r[0].en ? h('span', 'dim', r[0].en) : null));
         if (r[0].desc) add(b, h('div', 'lb-desc', r[0].desc));
         add(b, statLine(r[2])); add(info, b);
+      });
+    }
+    if (c.fickle) {                                            // 魅影的滑步和三個被動（V0.43）
+      [['空白鍵', 'cfly', 'slide', c.slide, [['距離', num(c.slide.distance) + ' px，朝移動方向（沒按方向就朝準心）'], ['消耗', num(c.slide.cost) + ' 體力'], ['間隔', num(c.slide.gap, 2) + ' 秒'], ['取消', '打出去之後的收尾可以直接滑掉，滑完馬上能再出手']]],
+        ['被動', 'passive', 'fickle', c.fickle, [['九種武器', (PA.WEAPONS[PA.weaponConfig.index.cane].fickle || []).map(function (id) { return PA.WEAPONS[PA.weaponConfig.index[id]].name; }).join('、')], ['下一把', '只顯示在自己的準心旁'], ['攻擊間隔', '再快也不會短於 ' + num(c.fickle.minGap, 2) + ' 秒']]],
+        ['被動', 'passive', 'mask', c.mask, [['面具', c.mask.armor + ' 點，先於其他護甲、全額承受；無視護甲的攻擊會穿過去'], [c.mask.scarName, '移速 +' + pct(c.mask.move) + '、攻速 +' + pct(c.mask.haste) + '，保留到死亡']]],
+        ['被動', 'passive', 'grace', c.grace, [['每一層' + c.grace.stackName, '暴擊率 +' + pct(c.grace.crit) + '、體力消耗 −' + pct(c.grace.stamina) + '、攻擊範圍與攻速 +' + pct(c.grace.range) + '、攻擊力 +' + num(c.grace.damage)], ['死亡', '失去一半層數（無條件捨去）'], ['喪屍、Boss 模式', '改成指定一隻比較強的小怪']]]].forEach(function (r) {
+        var b = h('div', 'lb-char-skill');
+        add(b, add(h('div', 'lb-codex-head'), h('span', 'key', r[0]), icon(r[1], r[2], 24), h('b', null, r[3].name), r[3].en ? h('span', 'dim', r[3].en) : null));
+        if (r[3].desc) add(b, h('div', 'lb-desc', r[3].desc));
+        add(b, statLine(r[4])); add(info, b);
       });
     }
     if (c.ties) {                                              // 福爾圖娜的三個被動（V0.33）
@@ -1599,12 +1642,13 @@
       if (c.aux) wl.push((CH.auxKey || 'V') + '：' + c.aux.name);
       if (c.ult) wl.push((CH.ultKey || 'R') + '：' + c.ult.name);
       if (c.guise) wl.push((CH.mountKey || 'X') + '：' + c.guise.name);      // 穿上（V0.17）
+      if (c.slide) wl.push('空白鍵：' + c.slide.name);                        // 滑步（V0.43）
       if (c.mount) wl.push((CH.mountKey || 'X') + '：' + c.mount.name);      // 騎乘（V0.11）
       wl.forEach(function (line) { add(b, h('span', 'lb-card-sub', line)); });
       // V0.12：有註解的被動（角色資料的 note）自己一行，註解直接放在名稱正下方（字比較大、粗體、有底色）；其他的照舊列在同一行
       var lp = lurePassives(c), noted = lp.filter(function (x) { return !!x.note; });
-      var pas = [c.passive, c.resist, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim, c.pierce, c.rally, c.domain, c.oath, c.relic, c.laststand, c.rider, c.headless, c.pact, c.flay, c.scales, c.omen, c.terror, c.gifts, c.offering, c.sense, c.hell, c.luck, c.ties, c.foresee].concat(lp.filter(function (x) { return !x.note; })).filter(Boolean).map(function (x) { return x.name; });
-      add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : '沒有主動技能')), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (pas.length && (lp.length || c.curse || c.shade || c.wither || c.reclaim || c.pierce || c.rally || c.domain || c.oath || c.relic || c.laststand || c.rider || c.headless || c.pact || c.terror || c.offering || c.ties) ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
+      var pas = [c.passive, c.resist, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim, c.pierce, c.rally, c.domain, c.oath, c.relic, c.laststand, c.rider, c.headless, c.pact, c.flay, c.scales, c.omen, c.terror, c.gifts, c.offering, c.sense, c.hell, c.luck, c.ties, c.foresee, c.fickle, c.mask, c.grace].concat(lp.filter(function (x) { return !x.note; })).filter(Boolean).map(function (x) { return x.name; });
+      add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : '沒有主動技能')), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (pas.length && (lp.length || c.curse || c.shade || c.wither || c.reclaim || c.pierce || c.rally || c.domain || c.oath || c.relic || c.laststand || c.rider || c.headless || c.pact || c.terror || c.offering || c.ties || c.fickle) ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
       noted.forEach(function (x) { add(b, h('span', 'lb-card-sub', '被動：' + x.name), nameNote(x, 'card')); });
       add(r0, b);
     });

@@ -110,7 +110,7 @@ P.makePlan = function (now) {
     { const b = vs.band || (B.band && id !== 'retreat' && B.band(this, f)); if (b) pl.band = b.slice(); }
     if (this.dazed(f, now) && !dying) { pl.wG *= 1.4; pl.wR *= 0.55; pl.sprint = 1; if (!bw.gun) pl.wB += 0.3; }      // 他剛被我閃到：趁現在貼上去
     // 他正強（限時的強化、舉著盾衝過來…）：打不死他就先拉開，等他的時間過去
-    if (!kill && !this.ch.rush && Book.strong(this.viewOf(f)) > 0.5) this.waitOut(f, pl, now);
+    if (!kill && !this.ch.rush && (Book.strong(this.viewOf(f)) > 0.5 || now - f.scarT < 3)) this.waitOut(f, pl, now);      // scarT：V0.43，他的面具剛碎，變快了
     this.tempo(f, pl);
     this.situation(f, pl, now);
     if (B.plan) B.plan(this, f, pl, now);
@@ -254,6 +254,7 @@ P.act = function (now) {
   const L = this.look, m = L.me, f = this.T, B = Book.of(m.c);
   this.useSupply(now);
   if (f && f.on) this.look2(f.ang, f.d, 1); if (this.pb) this.pubLook(now);
+  if (this.breakFree()) { this.intent = null; return; }                 // V0.43：被控制時也按得出來的那一招
   if (this.helpless) { this.intent = null; return; }
   if (this.wind) { this.guide(now); return; }
   if (this.look.nades.length && this.shield(now)) return;

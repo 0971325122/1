@@ -57,6 +57,7 @@ P.zonesNow = function (now) {
       case 'pit': dps = 26; from = h.from; break;
       case 'pour': dps = 110; from = h.from; break;
       case 'flame': dps = 12; break;
+      case 'clot': if (Math.abs(hyp(h.x - m.x, h.y - m.y) - h.r) < 26) dps = 5; break;      // V0.43：凝固的血是一圈線，跨過去才會變慢；已經在圈裡、圈外很遠的時候不用管
       case 'world': dps = now - h.born < 0.9 ? 120 : 20; break;
       case 'stain': { const s = this.shun(h); if (s) { const z = area(out, h.x, h.y, h.r + s[0]); z.dps = s[1]; z.to = h.until - now; } continue; }      // 血跡：血宴君王會走過來收
       case 'ward': if (!h.up) { const z = area(out, h.x, h.y, h.r); z.cage = true; z.burst = 26; z.at = Math.max(0.05, h.until - 4 - now); } continue;      // 快落下來了：先跑出去，不要被關在裡面（立起來之後是 this.rings）

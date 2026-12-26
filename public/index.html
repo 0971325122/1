@@ -130,6 +130,7 @@
           <div class="row ft hidden" id="hud-lure-ft"><span class="lbl" id="hud-lure-ft-n">金線</span><span class="more" id="hud-lure-ft-m"></span><b id="hud-lure-ft-t"></b></div>
           <div class="row ft hidden" id="hud-lure-fs"><span class="lbl" id="hud-lure-fs-n">命運：移速</span><span class="more" id="hud-lure-fs-m"></span><b id="hud-lure-fs-t"></b></div>
           <div class="row ft hidden" id="hud-lure-fp"><span class="lbl" id="hud-lure-fp-n">命運：傷害</span><span class="more" id="hud-lure-fp-m"></span><b id="hud-lure-fp-t"></b></div>
+          <div class="row vx hidden" id="hud-lure-vx"><span class="lbl" id="hud-lure-vx-n">緩速</span><span class="more" id="hud-lure-vx-m"></span><b id="hud-lure-vx-t"></b></div>
           <!-- V0.27（巫女）：被赤紅絲線束縛、荒魂的火 -->
           <div class="row bd hidden" id="hud-lure-bd"><span class="lbl" id="hud-lure-bd-n">赤紅絲線</span><span class="more" id="hud-lure-bd-m"></span><b id="hud-lure-bd-t"></b></div>
           <div class="row hf hidden" id="hud-lure-hf"><span class="lbl" id="hud-lure-hf-n">荒魂之火</span><span class="more" id="hud-lure-hf-m"></span><b id="hud-lure-hf-t"></b></div>
@@ -162,6 +163,14 @@
           <div class="row"><canvas id="hud-offer-icon" width="12" height="12"></canvas><span class="lbl" id="hud-offer-name">供奉</span><b id="hud-offer-set"></b></div>
           <canvas id="hud-offer-pips" width="79" height="13"></canvas>
           <div id="hud-offer-note"></div>
+        </div>
+        <!-- V0.43（魅影）：下一把武器、九種武器命中過哪幾種、面具、加護與神明指定的人 -->
+        <div id="hud-masq" class="hidden">
+          <div class="mq-row"><canvas id="hud-masq-next" width="12" height="12"></canvas><span class="lbl">下一把</span><b id="hud-masq-name"></b></div>
+          <div id="hud-masq-nine"><canvas width="12" height="12"></canvas><canvas width="12" height="12"></canvas><canvas width="12" height="12"></canvas><canvas width="12" height="12"></canvas><canvas width="12" height="12"></canvas><canvas width="12" height="12"></canvas><canvas width="12" height="12"></canvas><canvas width="12" height="12"></canvas><canvas width="12" height="12"></canvas></div>
+          <div class="mq-note" id="hud-masq-count"></div>
+          <div class="mq-row"><span class="lbl">加護</span><b id="hud-masq-bless"></b><span class="lbl">目標</span><b id="hud-masq-prey"></b></div>
+          <div class="mq-bar"><i id="hud-masq-bar"></i><span id="hud-masq-mask"></span></div>
         </div>
         <!-- V0.33（福爾圖娜）：只有自己看得到的小輪盤——下一條線、下一個擊殺獎勵、下一次道破封哪一格 -->
         <div id="hud-fate" class="hidden">
@@ -389,6 +398,7 @@
   <script src="js/miko.js"></script>
   <script src="js/fortuna.js"></script>
   <script src="js/fortunabust.js"></script>
+  <script src="js/phantom.js"></script>
   <script src="js/figure.js"></script>
   <script src="js/vampire.js"></script>
   <script src="js/wendigo.js"></script>
@@ -423,6 +433,8 @@
   <script src="js/kagura.js"></script>
   <script src="js/fateart.js"></script>
   <script src="js/destiny.js"></script>
+  <script src="js/phantomart.js"></script>
+  <script src="js/masque.js"></script>
   <script src="js/diesirae.js"></script>
   <script src="js/liturgy.js"></script>
   <script src="js/yuletown.js"></script>

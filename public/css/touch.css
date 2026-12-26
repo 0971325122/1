@@ -194,6 +194,10 @@ body.touch #hud-aim { display: none; }
 #touch-set.mount.lack canvas { opacity: 0.35; }
 body.touch #hud-skin { margin-bottom: calc(var(--u) * 0.3); padding-bottom: calc(var(--u) * 0.3); }
 
+/* ---- V0.43（魅影）：面板窄一點，九格留著 ---- */
+body.touch #hud-masq { margin-bottom: calc(var(--u) * 0.3); padding-bottom: calc(var(--u) * 0.3); }
+body.touch #hud-masq .mq-note { display: none; }
+
 /* ---- V0.33（福爾圖娜）：小輪盤縮小、下面那一行只在有連結時出現 ---- */
 body.touch #hud-fate { margin-bottom: calc(var(--u) * 0.3); padding-bottom: calc(var(--u) * 0.3); }
 body.touch #hud-fate-dial { width: calc(var(--u) * 3.2); height: calc(var(--u) * 3.2); }

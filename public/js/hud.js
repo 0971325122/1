@@ -85,7 +85,7 @@
    * game.js 有放進 s 就用 s 的，沒有就直接讀 Net.me（兩邊是同一份伺服器資料）。
    * 對戰畫面只顯示被動 noble 的「狀態名」（noble.state），不顯示它的名稱（noble.name）——使用者指定的。
    */
-  var LURE_ROWS = ['cz', 'pn', 'tg', 'cl', 'eb', 'sd', 'ty', 'fl', 'ds', 'aj', 'bw', 'ed', 'hx', 'bd', 'hf', 'fc', 'fo', 'ft', 'fs', 'fp'], STAGE_NUM = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ'], stageUpTimer = null, lureSrcN = -1, lureSrcC = null;
+  var LURE_ROWS = ['cz', 'pn', 'tg', 'cl', 'eb', 'sd', 'ty', 'fl', 'ds', 'aj', 'bw', 'ed', 'hx', 'bd', 'hf', 'fc', 'fo', 'ft', 'fs', 'fp', 'vx'], STAGE_NUM = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ'], stageUpTimer = null, lureSrcN = -1, lureSrcC = null;
   function lureF(s, key) { if (s && s[key] !== undefined && s[key] !== null) return s[key]; var mm = PA.Net && PA.Net.me; return mm && mm[key] !== undefined ? mm[key] : null; }
   function secs(v) { return (Math.round(Math.max(0, v) * 10) / 10).toFixed(1) + ' 秒'; }
   function pctOf(v) { return Math.round(v * 100) + '%'; }
@@ -205,6 +205,29 @@
     sig = l.join('\n') || (s.alive ? (f[4] === 1 ? (s.fate.cov ? '' : '右鍵射出盟約，和一名敵人結盟') : (f[4] === 2 ? '右鍵把線繞在自己身上' : '射中隊友就能連結')) : '');
     if (last.ftL !== sig) { last.ftL = sig; el['hud-fate-ties'].textContent = sig; cls(el['hud-fate-ties'], 'on', l.length > 0); }
   }
+  // ---- V0.43（魅影這一類）：下一把武器、九種武器命中過哪幾種、面具還剩多少、幾層加護、神明指定了誰。s.masq 見 masque.js 的 hudOf
+  function nineLeft(got) { var n = 9, i; for (i = 0; i < 9; i++) if (got & (1 << i)) n--; return n; }
+  function slideCost(s) { return (PA.Net && PA.Net.eq ? PA.Net.eq.drainMult : 1) * Math.pow(1 - s.char.grace.stamina, s.masq ? s.masq.bless : 0); }
+  function masqHud(s, width) {
+    var box = el['hud-masq'], Q = PA.Masque, m = s.masq, K = s.char && s.char.fickle && m && m.on ? s.char : null, key = K ? K.id : '', i, sig, g, n;
+    if (!box || !Q) return;
+    if (last.mqC !== key) { last.mqC = key; last.mqG = last.mqN = last.mqP = last.mqS = undefined; cls(box, 'hidden', !K); if (K) box.title = K.fickle.name + '：' + K.fickle.desc; }
+    if (!K) return;
+    if (last.mqN !== m.next) { last.mqN = m.next; Q.iconTo(el['hud-masq-next'], m.next); el['hud-masq-name'].textContent = m.next < 0 ? '看不到' : Q.formAt(m.next).name; cls(box, 'blind', m.next < 0); }
+    if (last.mqG !== m.got) {
+      n = 0; for (i = 0; i < 9; i++) if (m.got & (1 << i)) n++;
+      if (last.mqG === undefined) for (i = 0; i < 9; i++) Q.iconTo(box.querySelectorAll('#hud-masq-nine canvas')[i], i);
+      g = box.querySelectorAll('#hud-masq-nine canvas'); for (i = 0; i < 9; i++) cls(g[i], 'on', !!(m.got & (1 << i))); cls(box, 'full', n === 9); if (n === 9 && last.mqG !== undefined && PA.Audio) PA.Audio.play('phready', undefined, undefined, undefined, 0.6);
+      last.mqG = m.got; el['hud-masq-count'].textContent = n === 9 ? 'Furioso 可以用了' : n + '／9';
+    }
+    sig = m.prey + '|' + m.bless; if (m.prey === -1 && last.mqP) sig = last.mqP.split('|')[0] + '|' + m.bless;
+    if (last.mqP !== sig) {
+      var old = last.mqP ? +last.mqP.split('|')[0] : 0, now0 = +sig.split('|')[0]; last.mqP = sig;
+      el['hud-masq-prey'].textContent = now0 > 0 ? (nameOf(now0) || (PA.Net.roster[now0] ? PA.CHARACTERS.at(PA.Net.roster[now0].ch).name : '')) : '—'; el['hud-masq-bless'].textContent = '×' + m.bless; cls(el['hud-masq-bless'], 'on', m.bless > 0);
+      if (now0 > 0 && now0 !== old && s.alive) PA.HUD.toast('神明指定了：' + el['hud-masq-prey'].textContent, '#f0c24a');
+    }
+    sig = m.scar ? 'x' : String(m.mask); if (last.mqS !== sig) { last.mqS = sig; cls(box, 'scar', m.scar); el['hud-masq-mask'].textContent = m.scar ? K.mask.scarName : '面具 ' + m.mask; width('hud-masq-bar', m.scar ? 0 : m.mask / Math.max(1, K.mask.armor)); }
+  }
   function nameOf(id) { var r = PA.Net && PA.Net.roster ? PA.Net.roster[id] : null; return r ? r.name : '玩家' + id; }
   // 右鍵的那一格（盟約／繞在自己身上）
   function covSlot(s) {
@@ -285,6 +308,7 @@
         'hud-pact', 'hud-pact-icon', 'hud-pact-name', 'hud-pact-left', 'hud-pact-ammo', 'hud-pact-note', 'hud-aim',
         'hud-offer', 'hud-offer-name', 'hud-offer-icon', 'hud-offer-set', 'hud-offer-pips', 'hud-offer-note', 'hud-gifts', 'hud-gifts-name', 'hud-gifts-pips', 'hud-gifts-note', 'hud-gifts-bar',
         'hud-fate', 'hud-fate-dial', 'hud-fate-line', 'hud-fate-bicon', 'hud-fate-boon', 'hud-fate-seal', 'hud-fate-ties', 'hud-cov', 'hud-cov-icon', 'hud-cov-cd', 'hud-cov-num', 'hud-cov-name',      // V0.33
+        'hud-masq', 'hud-masq-next', 'hud-masq-name', 'hud-masq-nine', 'hud-masq-count', 'hud-masq-prey', 'hud-masq-bless', 'hud-masq-mask', 'hud-masq-bar',      // V0.43
         'hud-skin', 'hud-skin-icon', 'hud-skin-name', 'hud-skin-note', 'hud-skin-bar'].forEach(function (id) { el[id] = $(id); });
       LURE_ROWS.forEach(function (k) { ['', '-n', '-m', '-t'].forEach(function (p) { el['hud-lure-' + k + p] = $('hud-lure-' + k + p); }); });
       for (var i = 0; i < 3; i++) ['hud-skill-', 'hud-skill-icon-', 'hud-skill-cd-', 'hud-skill-num-', 'hud-skill-name-'].forEach(function (p) { el[p + i] = $(p + i); });
@@ -666,7 +690,7 @@
       var czv = s.alive ? lureF(s, 'cz') : null, charmed = !!(czv && czv[0] > 0);
       if (el['hud-lure']) {
         var ajv = s.alive ? (lureF(s, 'aj') || 0) : 0, bwv = s.alive ? (lureF(s, 'bw') || 0) : 0, edv = s.alive ? (lureF(s, 'ed') || 0) : 0, dsv = s.alive ? (lureF(s, 'ds') || 0) : 0;
-        var hxv = s.alive ? s.hf || 0 : 0, flv = s.alive ? s.fl || 0 : 0, anyL = charmed || flv > 0 || ajv > 0 || bwv > 0 || edv > 0 || dsv > 0 || hxv > 0 || !!(s.alive && s.yl) || !!(s.alive && s.mm && (s.mm[2] > 0 || s.mm[3] > 0)), fat = s.alive && s.fate ? s.fate : null, fatOn = !!fat && !!(fat.cov || fat.tied || fat.mark || fat.fv); anyL = anyL || fatOn;
+        var hxv = s.alive ? s.hf || 0 : 0, flv = s.alive ? s.fl || 0 : 0, anyL = charmed || flv > 0 || ajv > 0 || bwv > 0 || edv > 0 || dsv > 0 || hxv > 0 || !!(s.alive && s.yl) || !!(s.alive && s.mm && (s.mm[2] > 0 || s.mm[3] > 0)) || !!(s.alive && s.masq && s.masq.vx), fat = s.alive && s.fate ? s.fate : null, fatOn = !!fat && !!(fat.cov || fat.tied || fat.mark || fat.fv); anyL = anyL || fatOn;
         if (last.lureOn !== anyL) { last.lureOn = anyL; cls(el['hud-lure'], 'hidden', !anyL); }
         if (anyL || last.lureWas) {
           last.lureWas = anyL;
@@ -693,6 +717,8 @@
           lureRow('ft', !!fto && !fcv, fto && fto[1] === 2 ? '銀線' : '金線', !fto ? '' : (!fto[3] ? '太遠了，暫時沒有作用' : (fto[1] === 2 ? '移速 +10%・冷卻加快' : (fat.fg > 0 ? '護命 ' + fat.fg + ' 秒後才能再發動' : '擋下一次致命傷'))), fto ? secs(fto[2]) : '', FTC.ties.name + '：' + FTC.ties.desc);
           lureRow('fs', ffv[0] > 0, '命運：移速', '+' + pctOf(FTC.foresee.move), ffv[0] > 0 ? secs(ffv[0]) : '');
           lureRow('fp', ffv[1] > 0, '命運：傷害', '+' + pctOf(FTC.foresee.dealt), ffv[1] > 0 ? secs(ffv[1]) : '');
+          var vxv = s.alive && s.masq ? s.masq.vx : null;
+          lureRow('vx', !!vxv, '緩速', vxv ? '移速 −' + vxv[1] + '%' : '', vxv ? secs(vxv[0]) : '', '被鞭子抽中，或跨過地上凝固的血');      // V0.43
           lureRow('fl', flv > 0, '恐懼', '不能操作，往反方向逃', flv > 0 ? secs(flv) : '', '恐懼：不能操作，不由自主往反方向逃');      // V0.17
           lureRow('ds', dsv > 0, '慾望', '滿了會被' + (lcm ? lcm.name : '魅惑'), dsv + '／' + (lhz ? lhz.stacks : 3), lhz ? lhz.name + '：' + lhz.desc : '慾望');
           lureRow('aj', ajv > 0, lab ? lab.state : '卑賤之物', '流血・移速 −' + pctOf(lab ? lab.slow : 0.25), ajv > 0 ? secs(ajv) : '', lab ? lab.state + '：' + lab.desc : '卑賤之物：流血、移動速度降低');
@@ -703,6 +729,7 @@
       }
       pactHud(s);                                           // V0.16（魔彈射手）
       fateHud(s, width); covSlot(s);                        // V0.33（福爾圖娜）
+      masqHud(s, width);                                    // V0.43（魅影）
       offerHud(s, width);                                   // V0.27（巫女）
       giftHud(s, width);                                    // V0.21（聖誕魔人）
       skinHud(s, width);                                    // V0.17（皮行者）
@@ -774,6 +801,7 @@
         var need = !kk ? 0 : (kk.kind === 'transfuse' ? kk.minCost : (kk.cost || 0));
         var lack = need ? Math.max(0, need - (kk.kind === 'vow' ? Math.max(0, s.ob || 0) : (s.bl || 0))) : 0;      // V0.10.1：誓約消耗的是被動 oath 的層數
                                         // 要消耗層數的技能（永恆血夜、體液循環）：層數不夠就不亮，圖示上寫還差幾層
+        if (kk && kk.kind === 'furioso' && s.masq && s.masq.on) lack = nineLeft(s.masq.got);      // V0.43：還有幾種武器沒命中過
         if (kk && kk.kind === 'gnaw' && kk.level > 0 && s.char && s.char.hunger) {             // 主動的食人巫術（V0.7.2）：飢餓的等級不夠就不亮，圖示上寫還要再吃幾人
           var gtier = s.char.hunger.tiers[kk.level - 1];
           lack = gtier ? Math.max(0, gtier.at - (s.dk || 0)) : 0;
@@ -781,6 +809,7 @@
         var timed = !kk ? 0 : (kk.uid === s.emu && s.em > 0 ? s.em : (kk.uid === s.fzu && s.fz > 0 ? s.fz : (kk.uid === s.odu && s.od > 0 ? s.od : 0)));   // 強化武器、飢餓狂暴、超速進擊：這個技能的效果還剩幾秒
         if (hazeOn) timed = hzv;                                                                  // V0.12：香霧展開中、奪取的加成生效中，那一格也亮著
         else if (kk && s.mm && (kk.kind === 'kagura' || kk.kind === 'muga')) timed = s.mm[kk.kind === 'kagura' ? 0 : 1];      // V0.27：神樂、無我還剩幾秒
+        else if (kk && kk.kind === 'unbind' && s.masq && s.masq.on) timed = s.masq.unb;      // V0.43：斬斷思維還剩幾秒
         else if (kk && kk.kind === 'envy' && ebs && ebs[0] > 0 && !timed) timed = ebs[0];
         var mine = !!kk && ((cfOn && (cfu >= 0 ? kk.uid === cfu : cfs === i)) || timed > 0);    // 這一格的角色技能正在作用（蓄力、施放、強化）
         // 超速進擊的冷卻要等結束才開始算（伺服器先記「持續 + 冷卻」），作用中顯示的是還剩幾秒，不然會看到 20
@@ -891,19 +920,20 @@
       }
 
       // ---- 角色的飛行（空白鍵）：有飛行的角色才顯示；沒有血宴時不亮
-      var fdef = (s.char && s.char.flight && s.fc >= 0) ? s.char.flight : null, fid = fdef ? s.char.id : '';
+      var fdef = (s.char && (s.char.flight || s.char.slide) && s.fc >= 0) ? s.char.flight || s.char.slide : null, fid = fdef ? s.char.id : '';
       if (last.fly !== fid) {
         last.fly = fid;
         cls(el['hud-fly'], 'hidden', !fdef);
         el['hud-fly-name'].textContent = fdef ? fdef.name : '';
         el['hud-fly'].title = fdef ? (fdef.name + '（空白鍵）' + (fdef.desc ? '：' + fdef.desc : '')) : '';
-        if (fdef) drawIcon(el['hud-fly-icon'], 'cfly', fdef.burstRadius > 0 ? 'wing' : 'bat');      // 落地會炸開的飛行（V0.9.4 夜翼君臨）用另一個圖示
+        if (fdef) drawIcon(el['hud-fly-icon'], 'cfly', s.char.slide ? 'slide' : (fdef.burstRadius > 0 ? 'wing' : 'bat'));      // 落地會炸開的飛行（V0.9.4 夜翼君臨）用另一個圖示
       }
       if (fdef) {
-        var fcd = Math.max(0, s.fc || 0), fch = fdef.cooldown > 0 ? Math.round(Math.min(1, fcd / fdef.cooldown) * 100) : 0;
+        var fcd = Math.max(0, s.fc || 0), fcool = fdef.cooldown || fdef.gap, fch = fcool > 0 ? Math.round(Math.min(1, fcd / fcool) * 100) : 0;
         var flack = s.char.passive ? Math.max(0, Math.max(fdef.need, fdef.cost) - (s.bl || 0)) : 0;
         if (last.fcdh !== fch) { last.fcdh = fch; el['hud-fly-cd'].style.height = fch + '%'; }
-        set('hud-fly-num', fcd > 0.05 ? (fcd >= 1 ? String(Math.ceil(fcd)) : fcd.toFixed(1)) : (flack > 0 ? '-' + flack : ''));
+        if (s.char.slide) { flack = (s.ex || s.st < fdef.cost * slideCost(s)) && !(s.masq && s.masq.unb > 0) ? 0.1 : 0; }      // V0.43：體力不夠滑不出去（不寫數字，只變灰）
+        set('hud-fly-num', s.char.slide ? '' : fcd > 0.05 ? (fcd >= 1 ? String(Math.ceil(fcd)) : fcd.toFixed(1)) : (flack > 0 ? '-' + flack : ''));
         cls(el['hud-fly'], 'lack', flack > 0);
         cls(el['hud-fly'], 'ready', fcd <= 0.05 && s.sk === 0 && s.alive && flack <= 0);
       }

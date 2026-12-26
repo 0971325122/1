@@ -52,6 +52,7 @@
     var N = Net(), l = [], i, q; function put(x, y, r, o) { if (o && (o === N.myId || own(o))) return; l.push([x, y, r]); }
     for (i = 0; i < N.yb.length; i++) if (!N.ytl[N.yb[i][0]]) put(N.yb[i][1], N.yb[i][2], 14, 0);
     for (i = 0; i < N.hg.length; i++) put(N.hg[i][1], N.hg[i][2], 14, 0); for (i = 0; i < N.yx.length; i++) put(N.yx[i][1], N.yx[i][2], 16, N.yx[i][3]); for (i = 0; i < N.yc.length; i++) put(N.yc[i][1], N.yc[i][2], 14, N.yc[i][3]);
+    for (i = 0; i < N.rg.length; i++) if (!N.rg[i][5]) put(N.rg[i][1], N.rg[i][2], N.rg[i][3] + 8, 0);      // 凝固的血（V0.43）
     for (i = 0; i < N.pits.length; i++) put(N.pits[i].x, N.pits[i].y, N.pits[i].r, N.pits[i].o); for (i = 0; i < N.fogs.length; i++) put(N.fogs[i].x, N.fogs[i].y, N.fogs[i].r, 0); for (i = 0; i < N.zones.length; i++) put(N.zones[i].x, N.zones[i].y, N.zones[i].r, N.zones[i].o); for (i = 0; i < N.frosts.length; i++) put(N.frosts[i].x, N.frosts[i].y, N.frosts[i].r, N.frosts[i].o); for (i = 0; i < N.mists.length; i++) put(N.mists[i].x, N.mists[i].y, N.mists[i].r, N.mists[i].o);
     for (i = 0; i < l.length; i++) { q = l[i]; if (Math.hypot(q[0] - p.x, q[1] - p.y) <= q[2]) return { x: q[0], y: q[1] }; } return null;
   }

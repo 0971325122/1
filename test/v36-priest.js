@@ -74,7 +74,7 @@ const as = (room, p, id) => { room.debug(p, { cmd: 'loadout', loadout: { c: id, 
 
   group('設定檔');
   await test('測試用角色：編號 41、武器代號 77；預設選不到、打開開關才帶得進場；電腦對手選不到', () => {
-    assert(PR.idx === 41 && CH.at(40).id === 'fortuna' && WI.lighthammer === 77 && WEAPONS.length === 78, '編號：' + [PR.idx, WI.lighthammer, WEAPONS.length]);
+    assert(PR.idx === 41 && CH.at(40).id === 'fortuna' && WI.lighthammer === 77 && WEAPONS.length >= 78, '編號：' + [PR.idx, WI.lighthammer, WEAPONS.length]);
     assert(PR.test && !PR.npc && !CH.visible(false).some((c) => c.id === 'priest') && !CH.allowed('priest', false) && CH.allowed('priest', true), '開關');
     assert(Loadout.normalize({ c: 'priest' }, { testChars: false }).c === CH.defaultId && Loadout.normalize({ c: 'priest' }, { testChars: true }).c === 'priest', '配置');
     assert(!Bots.ARCHETYPES.some((a) => a.c === 'priest'), '電腦對手的角色清單裡沒有他');

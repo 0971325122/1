@@ -67,6 +67,7 @@ P.playTick = function (now, mates) {
   }
   // ---- 開始了 ----
   if (D.id === 'feast' && !dead && on) T.spare = p.role === 'a' ? null : { who: p.who, by: p.a, until: Math.min(p.until, p.go + 1.6) };
+  if (D.leave && !dead && on) T.spare = p.role === 'a' ? null : { who: p.who, by: p.a, until: p.until, hold: D.leave };      // V0.43 獨舞：他剩這麼多血的時候就停手，讓 a 收
   if (dead) { p.key = 1; if (!p.ok) p.ok = now; this.playEnd(now, D.won && !D.won(this, p, null, now) ? 'done' : 'win'); return; }
   const judge = D.first ? p[D.first] : p.by;
   if (!p.key && D.key) {
@@ -201,14 +202,16 @@ P.playAct = function (now) {
 };
 // 留著不放的招、喊停之後收手
 P.playCast = function (k, f, now) {
-  const T = this.tm, p = T.play; if (T.hushed && now < T.hush && T.hushed.indexOf(k.kind) >= 0) return -0.6; if (!p || !p.role || !p.D.need) return 0; const l = p.D.need[p.role]; if (!l || l.indexOf(k.kind) < 0 || p.shots[k.kind]) return 0;
+  const T = this.tm, p = T.play; if (T.hushed && now < T.hush && T.hushed.indexOf(k.kind) >= 0) return -0.6; if (p && p.role === 'b' && p.D.leave && p.st !== 'go' && f.id === p.who && about(k).cc >= 0.45) return -9; if (!p || !p.role || !p.D.need) return 0; const l = p.D.need[p.role];      // leave：V0.43 獨舞，控制的招等數到一
+  if (!l || l.indexOf(k.kind) < 0 || p.shots[k.kind]) return 0;
   return f.id === p.who && f.hpe < about(k).dmg * 0.8 ? 0 : -9;      // 留著，等數到一；這一招就打得死他的話不用等
 };
 P.playSet = function () { const p = this.tm.play; return !!(p && p.role && p.D.need && p.D.need[p.role] && !p.ok); };      // 正在等的那一招在這一套技能組：不要換走
 // 講好留給隊友收的人：普攻、會打死他的招都先停。他反過來要打死我、或收的人走遠了就不等了
 P.spared = function (f, now) {
   const p = this.tm.play; if (p && p.role && p.st !== 'go' && p.D.quiet && p.D.quiet.indexOf(p.role) >= 0 && now - this.hurtAt > 0.6) return true;      // 還沒數到一：先不要出手
-  const s = this.tm.spare; if (!s || s.who !== f.id || now > s.until) return false; const o = this.whereIs(s.by); if (!o || this.hpf < 0.3 || (!(o.c && o.c.pact) && hyp(o.x - f.x, o.y - f.y) > 80)) { this.tm.spare = null; return false; }      // 收的人要就在他旁邊、馬上打得到；射手是從遠處收的 return f.hpe < 40;
+  const s = this.tm.spare; if (!s || s.who !== f.id || now > s.until) return false; const o = this.whereIs(s.by); if (!o || this.hpf < 0.3 || (!(o.c && o.c.pact) && hyp(o.x - f.x, o.y - f.y) > 80)) { this.tm.spare = null; return false; }      // 收的人要就在他旁邊、馬上打得到；射手是從遠處收的
+  return f.hpe < (s.hold || 40);
 };
 
 // ------------------------------------------------------------------ 戰術資料用得到的小工具
