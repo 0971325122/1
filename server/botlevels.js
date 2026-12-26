@@ -28,6 +28,7 @@ const nameOf = (id) => { const l = LIST.find((x) => x.id === id); return l ? l.n
 // p：room.addPlayer() 回傳的玩家。電腦不需要快照（夢魘例外：它要靠跟真人一樣的快照才看得到東西，make 會自己接上）
 function make(room, p, level, rnd) {
   p.socket = null; p.bot = true;
+  if (room.radio) room.radio.leave(p);                    // V0.35：場上換了難度，這個電腦不再跟隊友說話（夢魘會自己再接上）
   if (level === 'maggot') return new Maggot(room, p, rnd);
   if (level === 'nightmare') return makeNightmare(room, p, rnd);
   return new Bots.Bot(room, p, level, rnd);

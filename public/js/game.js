@@ -123,6 +123,7 @@
   var FN = PA.Destiny, FCTX = { V: V, entOf: entOf, posOf: posOf, charOfId: charOfId, nameOf: nameOf, HUD: HUD, me: 0, quiet: false };
   function fctx(quiet) { FCTX.me = Net.myId; FCTX.quiet = !!quiet; return FCTX; }
   // V0.22（偷禮物）：頭飾、袋子、禮物、比分都在 public/js/heist.js；事件格式在 server/heist.js 開頭
+  var CM = PA.Comms, TH = PA.Thoughts;      // V0.35：隊友的話、思維顯示
   var HZ = PA.Heist, HCTX = { HUD: HUD, quiet: false };
   function gctx(quiet) { GCTX.me = Net.myId; GCTX.quiet = !!quiet; return GCTX; }
   // 「無止境的飢餓」（V0.7.2，溫迪戈）：這個人目前第幾級（在快照的角色狀態裡；沒有這個被動的角色是 0）
@@ -168,9 +169,10 @@
     return slotCache.list;
   }
 
-  // 什麼時候接受操作：在房間裡、設定沒開、不是回合結算、不是重新連線中
+  // 什麼時候接受操作：在房間裡、設定沒開、不是回合結算、不是重新連線中、不是思維顯示的「暫停」（V0.35）
+  function holding() { return !!(PA.SOLO && PA.SOLO.hold); }
   function syncInput() {
-    var want = Net.joined && !HUD.settingsOpen && Net.match.state !== 2 && !Net.reconnecting;
+    var want = Net.joined && !HUD.settingsOpen && Net.match.state !== 2 && !Net.reconnecting && !holding();
     if (want !== inputWanted || Input.enabled !== want) { inputWanted = want; Input.setEnabled(want); }
   }
 
@@ -2136,6 +2138,7 @@
         if (lastMatchState === 2 && Net.match.state !== 2) HUD.end(false);
         lastMatchState = Net.match.state; syncInput();
       }
+      if (inputWanted === holding()) syncInput();         // 按了「暫停」或「繼續」
       var mp = Net.myPos();
       if (Touch && Touch.active) Touch.aim(mp, cam, rect, vscale(), state.ents, Net.weapon);   // 觸控：把瞄準方向寫進 Input.mouse，下面照舊計算
       var m = mouseView();
@@ -2158,6 +2161,8 @@
     if (GD) GD.update(dt, t, state.ents);                 // 黑金的特效（V0.9.5）
     if (LV) LV.update(FX.stopped ? 0 : dt, t);            // 巨尾、踹（V0.19）
     if (HZ) HZ.update(dt, t);                             // 偷禮物（V0.22）：光點、比分、背袋
+    if (CM) CM.update(dt, t, me && me.alive ? me : null, cam, state.ents);      // 隊友的話、小地圖（V0.35）
+    if (TH) TH.update(t);                                 // 思維顯示（V0.35，單機加 &test）
     if (YU) YU.update(dt, t, me);                         // 聖誕魔人的特效、驚魂夜、煙囪選單（V0.21）
     if (FN) FN.update(dt, t);                             // 福爾圖娜的特效（V0.33）
     if (KG) KG.update(dt, t, me);                         // 巫女的特效、畫面染紅、聲音變小（V0.27）
@@ -2281,7 +2286,7 @@
     var k;
     if (full) { for (k in vis) delete vis[k]; nameCache = {}; }
     else for (k in vis) { vis[k].has = false; vis[k].downBy = 0; vis[k].grabTarget = 0; }
-    state.corpseN = 0; lastNum = {}; FX.reset(); if (GD) GD.reset(); if (WH) WH.reset(); if (AL) AL.reset(); if (DS) DS.reset(); if (GS) GS.reset(); if (LV) LV.reset(); if (YU) YU.reset(); if (KG) KG.reset(); if (FN) FN.reset(); if (HZ) HZ.reset(); fakes.length = 0; if (PA.BossView) PA.BossView.reset(); if (PA.Huh) PA.Huh.reset(); camSnap = true; acc = 0; hitMark = 0; zoomHold = 0;
+    state.corpseN = 0; lastNum = {}; FX.reset(); if (GD) GD.reset(); if (WH) WH.reset(); if (AL) AL.reset(); if (DS) DS.reset(); if (GS) GS.reset(); if (LV) LV.reset(); if (YU) YU.reset(); if (KG) KG.reset(); if (FN) FN.reset(); if (HZ) HZ.reset(); if (CM) CM.reset(); fakes.length = 0; if (PA.BossView) PA.BossView.reset(); if (PA.Huh) PA.Huh.reset(); camSnap = true; acc = 0; hitMark = 0; zoomHold = 0;
     state.ents = EMPTY; state.spears.length = 0; spearOf = {};
     dimK = 0; state.dim = null;
   }
@@ -2404,6 +2409,7 @@
     });
     Net.on('damage', drawBoard);                          // Boss 模式（V0.10）：一秒一次的傷害統計
     Net.on('event', onEvent);
+    if (CM) Net.on('say', function (rows) { CM.onSay(rows, nowS()); });      // V0.35：隊友說的話
     // 換地圖：特效、屍體、鏡頭全部重來。新地圖的圖層由 Render 在畫的時候向 Sprites.mapLayer(PA.MAP) 拿。
     Net.on('map', function () { resetWorld(false); myLast.x = PA.MAP.PW / 2; myLast.y = PA.MAP.PH / 2; });
     Net.on('reconnecting', function () { HUD.net(true); syncInput(); });

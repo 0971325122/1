@@ -55,6 +55,9 @@
       <!-- 背著的禮物（和聖誕魔人自己的「禮物」是兩回事，那個在 hud-gifts） -->
       <div id="hud-bag" class="panel hidden"><span class="lbl">背袋</span><canvas id="hud-bag-pips" width="69" height="21"></canvas><span id="hud-bag-note"></span></div>
 
+      <!-- V0.35：隊上有會說話的電腦（夢魘）才出現——小地圖和看不到的隊友說的話；public/js/comms.js -->
+      <div id="hud-comms" class="hidden"><canvas id="hud-map" width="136" height="92"></canvas><div id="hud-comms-lines"></div></div>
+
       <div id="hud-feed"></div>
       <!-- V0.12：被動 craving 升階的大提示（HUD.stageUp）：層名・第幾階段、這一階的效果、獲得的狀態。要放在 hud-toast 前面：它出現的時候一般的提示往下讓（style.css 的 #hud-stageup.show ~ #hud-toast） -->
       <div id="hud-stageup"><div class="ttl" id="hud-stageup-title"></div><div class="fx" id="hud-stageup-note"></div><div class="got" id="hud-stageup-got"></div></div>
@@ -344,6 +347,7 @@
   <script src="/shared/modes.js"></script>
   <script src="/shared/progress.js"></script>
   <script src="/shared/story.js"></script>
+  <script src="/shared/lines.js"></script>
   <script src="js/settings.js"></script>
   <script src="js/tall.js"></script>
   <script src="js/knight.js"></script>
@@ -395,6 +399,8 @@
   <script src="js/molt.js"></script>
   <script src="js/story.js"></script>
   <script src="js/huh.js"></script>
+  <script src="js/comms.js"></script>
+  <script src="js/thoughts.js"></script>
   <script src="js/render.js"></script>
   <script src="js/game.js"></script>
 </body>

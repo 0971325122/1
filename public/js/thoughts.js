@@ -1,0 +1,144 @@
+/*
+ * PIXEL ARENA V0.35 - 思維顯示（PA.Thoughts）：選一個夢魘，即時看他在想什麼
+ *
+ * 只有單機加 &test（/?solo&test）的時候才有：對戰程式就在這個網頁裡跑，直接讀得到電腦的大腦。連線版的瀏覽器收不到這些東西，也沒有這個面板。
+ * 畫面左邊一個「思維」按鈕，點開之後：選哪一個夢魘 → 思維鏈（六步）→ 之前的決定（點一下可以回頭看）→ 收發的訊息 → 分工與對手的修正。
+ * 「暫停」讓對戰停住，可以慢慢看。
+ *
+ * 這裡不算任何東西，只把大腦記下來的代號和數字換成文字（shared/lines.js）：
+ *   mind.ch.log   思維鏈的記錄（格式在 server/mind-chain.js 開頭）      mind.ch.fix   跟每個對手交手之後的修正
+ *   mind.tm.log   收發的訊息（server/mind-talk.js 的 note）              mind.tm       集火、分工、答應過的事
+ */
+(function () {
+  'use strict';
+  var PA = window.PA = window.PA || {}, doc = document, el = null, open = false, pick = 0, pinned = 0, sigs = {}, nextAt = 0, seen = false, errSeen = false;
+  var EVERY = 0.2, KEEP = 'pa-thoughts';
+
+  function L() { return PA.LINES; }
+  function h(tag, cls, text) { var e = doc.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+  function crew() { var s = PA.SOLO && PA.SOLO.server; return s && s.room ? s.crew.filter(function (b) { return b && b.mind && b.mind.ch; }) : []; }
+  function allowed() { var N = PA.Net; return !!(PA.SOLO && N && N.joined && N.testChars && !(PA.Story && PA.Story.on)); }
+  function clock(sec) { return (sec < 10 ? sec.toFixed(1) : Math.round(sec)) + ' 秒前'; }
+
+  function build() {
+    var root = h('div', 'panel'), head = h('div', 'th-head'), t;
+    root.id = 'thoughts';
+    el = { root: root, tab: h('button', 'th-tab', '思維'), body: h('div', 'th-body'), who: h('div', 'th-who'), now: h('div', 'th-now'), past: h('div', 'th-past'), mail: h('div', 'th-mail'), more: h('div', 'th-more'), hold: h('button', 'th-hold', '暫停') };
+    el.tab.type = el.hold.type = 'button'; el.tab.title = '看電腦在想什麼（單機加 &test 才有）';
+    t = h('b', '', '思維顯示'); head.appendChild(t); head.appendChild(el.hold); var x = h('button', 'th-x', '✕'); x.type = 'button'; head.appendChild(x);
+    el.body.appendChild(head); el.body.appendChild(el.who); var s = h('div', 'th-scroll'); [el.now, el.past, el.mail, el.more].forEach(function (e) { s.appendChild(e); }); el.body.appendChild(s);
+    root.appendChild(el.tab); root.appendChild(el.body);
+    el.tab.addEventListener('click', function () { toggle(true); }); x.addEventListener('click', function () { toggle(false); });
+    el.hold.addEventListener('click', function () { if (PA.SOLO) { PA.SOLO.hold = !PA.SOLO.hold; paintHold(); } });
+    // 點面板不要變成開槍、換武器、拖搖桿
+    ['mousedown', 'wheel', 'contextmenu', 'touchstart', 'touchmove', 'touchend', 'pointerdown'].forEach(function (n) { root.addEventListener(n, function (e) { e.stopPropagation(); }, { passive: true }); });
+    var st = doc.getElementById('stage'); (st || doc.body).appendChild(root);
+    try { open = window.localStorage.getItem(KEEP) === '1'; } catch (e) { /* 無痕模式之類 */ }
+  }
+  function toggle(v) { open = v; if (!v && PA.SOLO) PA.SOLO.hold = false; paintHold(); sigs = {}; nextAt = 0; try { window.localStorage.setItem(KEEP, v ? '1' : '0'); } catch (e) { /* 不保存 */ } layout(); }
+  function paintHold() { var on = !!(PA.SOLO && PA.SOLO.hold); el.hold.textContent = on ? '繼續' : '暫停'; el.hold.classList.toggle('on', on); }
+  // 放在左邊、生命面板讓出來的地方：電腦在它上面（高度照剩下的空間），手機在它下面
+  function layout() {
+    el.root.classList.toggle('open', open); var hp = doc.getElementById('hud-hp'), st = doc.getElementById('stage'); if (!hp || !st || !hp.getBoundingClientRect) return;
+    var touch = doc.body.classList.contains('touch'), r = hp.getBoundingClientRect(), H = window.innerHeight || 700, s = el.root.style, key; if (!r.height) return;
+    var top = touch ? r.bottom + 5 : el.root.offsetTop, max = touch ? H - top - 6 : r.top - top - 6; key = Math.round(top) + ',' + Math.round(max); if (sigs.at === key) return; sigs.at = key;
+    s.top = touch ? Math.round(open ? Math.min(top, H * 0.42) : top) + 'px' : ''; s.maxHeight = Math.max(150, Math.round(open && touch ? H * 0.56 : max)) + 'px';
+  }
+  // 內容有變才重畫那一塊
+  function paint(key, box, sig, make) { if (sigs[key] === sig) return; sigs[key] = sig; box.textContent = ''; make(box); }
+
+  // ------------------------------------------------------------------ 代號 → 文字
+  function names(M) {
+    var r = M.look.roster, me = M.look.id;
+    return {
+      me: me,
+      n: function (id) { var q = r[id], s = q ? String(q.name || '').replace(/^電腦·/, '') : ''; return id === me ? '自己' : s ? s + (q.c ? '（' + q.c.name + '）' : '') : q && q.c ? q.c.name : '某人'; },      // 喪屍、小怪沒有名字
+      k: function (id, uid) { var c = id === me ? M.look.me.c : r[id] && r[id].c, k = PA.CHARACTERS.skillByUid(c, uid); return k ? k.name : '那一招'; }
+    };
+  }
+  function word(T, a, W) { var f = T[a[0]]; return typeof f === 'function' ? f(a, W.n, W.k) : f || a[0]; }
+  function step(box, no, title) { var d = h('div', 'th-step'); d.appendChild(h('i', '', String(no))); d.appendChild(h('span', 'th-t', title)); box.appendChild(d); return d; }
+  function list(d, a) { d.appendChild(h('span', 'th-v', a.length ? a.join('　') : '—')); }
+  function bar(v, cls) { var b = h('span', 'th-bar ' + cls), i = h('i'); i.style.width = Math.max(2, Math.min(100, v)) + '%'; b.appendChild(i); b.appendChild(h('em', '', String(v))); return b; }
+
+  function chain(box, rec, W, now) {
+    var X = L(), d, i, o, r;
+    d = h('div', 'th-title'); d.appendChild(h('b', '', X.PLAN[rec.pick] || rec.pick)); d.appendChild(h('span', '', (rec.who ? '對手：' + W.n(rec.who) + '　' : '') + clock(Math.max(0, now - rec.t)))); box.appendChild(d);
+    box.appendChild(h('div', 'th-trig', '為什麼重想：' + (X.TRIG[rec.trig] || rec.trig)));
+    list(step(box, 1, '看到'), rec.saw.map(function (a) { return word(X.SEE, a, W); }));
+    list(step(box, 2, '推測'), rec.guess.map(function (a) { return word(X.THINK, a, W); }));
+    d = step(box, 3, '有哪些選擇'); d.appendChild(h('i', '', '4')); d.appendChild(h('span', 'th-t', '各自的利害')); d.appendChild(h('span', 'th-key', '好處／風險（％）'));
+    var t = h('div', 'th-opts'); box.appendChild(t);
+    for (i = 0; i < rec.opts.length; i++) {
+      o = rec.opts[i]; r = h('div', 'th-opt' + (o.id === rec.pick ? ' on' : '')); r.appendChild(h('b', '', X.PLAN[o.id] || o.id)); r.appendChild(bar(o.gain, 'g')); r.appendChild(bar(o.risk, 'r'));
+      r.appendChild(h('span', 'th-why', (o.why || []).map(function (w) { return X.FOR[w] || w; }).join('、'))); t.appendChild(r);
+    }
+    d = step(box, 5, '決定'); d.appendChild(h('span', 'th-v', '「' + (X.PLAN[rec.pick] || rec.pick) + '」' + (rec.keep ? '（沒有新情況，照原本的）' : rec.close ? '（差不多，選有退路的）' : '')));
+    if (rec.flip.length) box.appendChild(h('div', 'th-sub', '改變主意的條件：' + rec.flip.map(function (a) { return word(X.FLIP, a, W); }).join('；')));
+    d = step(box, 6, '事後檢查'); d.appendChild(h('span', 'th-v', rec.after ? afterText(rec, W) : '還在進行'));
+  }
+  function afterText(rec, W) { var a = rec.after, s = (L().AFTER[a.how] || a.how) + '（' + a.t + ' 秒'; if (a.gave || a.took) s += '，打掉他 ' + (a.gave || 0) + '、挨了 ' + (a.took || 0); s += '）'; if (rec.who && a.fix && Math.abs(a.fix - 1) > 0.02) s += '　對他的判斷 ×' + a.fix; return s; }
+
+  function mailRow(m, W) {
+    var X = L(), K = X.KINDS[m.k], d = h('div', 'th-msg ' + m.dir), t = '「' + X.text(m.k, m.sure, m.dir === 'out' || !m.yes ? m.why : m.why) + '」';
+    d.appendChild(h('i', '', m.dir === 'out' ? '說' : '聽')); d.appendChild(h('span', '', m.dir === 'out' ? '自己' : W.n(m.from))); d.appendChild(h('b', '', t));
+    if (K && K.guess) d.appendChild(h('span', 'dim', m.sure ? '看到的' : '猜的'));
+    if (m.who && K && K.id !== 'ok' && K.id !== 'no') d.appendChild(h('span', 'dim', (K.id === 'go' || K.id === 'rear' ? '給 ' : '') + W.n(m.who)));
+    if (m.uid >= 0 && (m.who || K.id === 'ready')) d.appendChild(h('span', 'dim', '：' + W.k(K && (K.id === 'ult' || K.id === 'ready') ? (m.dir === 'out' ? W.me : m.from) : m.who, m.uid)));
+    if (K && K.id === 'focus' && (m.cc || m.tank || m.save)) d.appendChild(h('span', 'dim', '　先控制 ' + (m.cc ? W.n(m.cc) : '—') + '、站前面 ' + (m.tank ? W.n(m.tank) : '—') + '、留著救人 ' + (m.save ? W.n(m.save) : '—')));
+    if (m.dir === 'in' && m.yes !== undefined) d.appendChild(h('em', m.yes ? 'y' : 'n', m.yes ? '照做' : '不照做' + (m.no ? '：' + X.WHY[m.no] : '')));
+    return d;
+  }
+
+  // ------------------------------------------------------------------ 每 0.2 秒
+  function refresh() {
+    var C = crew(), N = PA.Net, my = N.roster[N.myId], X = L(), b, i;
+    if (!C.length) { pick = 0; paint('who', el.who, 'none', function (box) { box.appendChild(h('div', 'dim', '這一場沒有夢魘。回大廳把難度選成「夢魘」再進場。')); }); ['now', 'past', 'mail', 'more'].forEach(function (k) { paint(k, el[k], '', function () {}); }); return; }
+    b = C.filter(function (q) { return q.p.id === pick; })[0]; if (!b) { b = C[0]; pick = b.p.id; pinned = 0; }
+    paint('who', el.who, C.map(function (q) { var r = N.roster[q.p.id]; return q.p.id + (q.p.alive ? 'a' : 'd') + q.p.chr.id + (r ? r.team : ''); }).join() + '|' + pick, function (box) {
+      C.forEach(function (q) {
+        var r = N.roster[q.p.id], mate = N.mode.coop || (my && r && r.team !== undefined && r.team === my.team), a = h('button', 'th-chip' + (q.p.id === pick ? ' on' : '') + (q.p.alive ? '' : ' dead') + (mate ? ' mate' : ''));
+        a.type = 'button'; a.appendChild(h('b', '', q.p.chr.name)); a.appendChild(h('span', '', q.p.name.replace(/^電腦·/, '') + (N.mode.coop || N.mode.teams ? (mate ? '・隊友' : '・對手') : '')));
+        a.addEventListener('click', function () { pick = q.p.id; pinned = 0; sigs = {}; nextAt = 0; }); box.appendChild(a);
+      });
+    });
+    var M = b.mind, W = names(M), log = M.ch.log, now = M.look.now, rec = null, T = M.tm;
+    if (pinned) rec = log.filter(function (q) { return q.n === pinned; })[0] || null; if (!rec) { pinned = 0; rec = log[log.length - 1]; }
+    paint('now', el.now, rec ? pinned + '|' + rec.n + '|' + rec.pick + '|' + (rec.after ? 1 : 0) + '|' + Math.floor((now - rec.t) * (now - rec.t < 10 ? 2 : 1)) : '', function (box) {
+      if (!rec) { box.appendChild(h('div', 'dim', '還沒開始想。')); return; }
+      if (pinned) { var k = h('button', 'th-back', '← 回到現在'); k.type = 'button'; k.addEventListener('click', function () { pinned = 0; nextAt = 0; }); box.appendChild(k); }
+      chain(box, rec, W, now);
+    });
+    paint('past', el.past, log.map(function (q) { return q.n + q.pick + (q.after ? q.after.how : ''); }).join() + pinned, function (box) {
+      box.appendChild(h('div', 'th-h', '之前的決定（點一下回頭看）'));
+      for (i = log.length - 2; i >= Math.max(0, log.length - 9); i--) (function (q) {
+        var r = h('button', 'th-row' + (q.n === pinned ? ' on' : '')); r.type = 'button'; r.appendChild(h('b', '', X.PLAN[q.pick] || q.pick)); r.appendChild(h('span', 'dim', (q.who ? W.n(q.who) + '　' : '') + (X.TRIG[q.trig] || q.trig))); r.appendChild(h('em', '', q.after ? X.AFTER[q.after.how] || q.after.how : ''));
+        r.addEventListener('click', function () { pinned = q.n; nextAt = 0; }); box.appendChild(r);
+      })(log[i]);
+      if (log.length < 2) box.appendChild(h('div', 'dim', '還沒有。'));
+    });
+    paint('mail', el.mail, T.on ? T.log.length + '|' + (T.log.length ? T.log[T.log.length - 1].t + T.log[T.log.length - 1].dir + T.log[T.log.length - 1].k + T.log[T.log.length - 1].from : '') : 'off', function (box) {
+      box.appendChild(h('div', 'th-h', '收發的訊息')); if (!T.on) { box.appendChild(h('div', 'dim', '這個模式沒有隊友，不能私下傳訊息。')); return; }
+      for (i = T.log.length - 1; i >= Math.max(0, T.log.length - 9); i--) box.appendChild(mailRow(T.log[i], W)); if (!T.log.length) box.appendChild(h('div', 'dim', '還沒有。'));
+    });
+    var F = T.focus, D = T.duty, V = T.cover, fix = Object.keys(M.ch.fix).filter(function (id) { return Math.abs(M.ch.fix[id]) > 0.03 && M.look.roster[id]; }), role = { cc: '先控制', tank: '站前面承受傷害', save: '留著救人' }[T.role] || '';
+    paint('more', el.more, [F && F.who, T.role, D && D.who, V && V.who, fix.map(function (id) { return id + ':' + M.ch.fix[id].toFixed(2); })].join('|'), function (box) {
+      if (T.on) {
+        box.appendChild(h('div', 'th-h', '分工')); var a = [];
+        a.push(F ? '集火 ' + W.n(F.who) + '（' + (F.by === M.look.id ? '自己喊的' : W.n(F.by) + '喊的') + '）' + (role ? '，我負責' + role : '') : '現在沒有說好一起打誰'); if (D) a.push('答應去幫 ' + W.n(D.who)); if (V) a.push('幫 ' + W.n(V.who) + '擋著'); box.appendChild(h('div', 'th-v', a.join('；')));
+      }
+      box.appendChild(h('div', 'th-h', '跟對手交手之後的修正'));
+      if (!fix.length) box.appendChild(h('div', 'dim', '還沒有（兩邊加起來掉了大約四成五的血，才看得出跟預想的一不一樣）。'));
+      fix.forEach(function (id) { var v = Math.exp(M.ch.fix[id]); box.appendChild(h('div', 'th-v', W.n(id) + '　×' + v.toFixed(2) + (v > 1 ? '　比帳面上好打，大膽一點' : '　比帳面上難打，保守一點'))); });
+    });
+  }
+
+  function update(t) {
+    try {
+      var on = allowed(); if (!on && !el) return; if (!el) build();
+      if (on !== seen) { seen = on; el.root.classList.toggle('hidden', !on); if (!on && PA.SOLO) PA.SOLO.hold = false; paintHold(); sigs = {}; layout(); }
+      if (!on || t < nextAt) return; nextAt = t + EVERY; layout(); if (open) refresh();
+    } catch (e) { if (!errSeen) { errSeen = true; if (window.console) console.error('thoughts', e); } }
+  }
+  PA.Thoughts = { update: update, open: function (v) { if (el) toggle(v !== false); }, get isOpen() { return open && seen; }, choose: function (id) { pick = id; pinned = 0; sigs = {}; nextAt = 0; }, get picked() { return pick; }, get failed() { return errSeen; } };
+})();

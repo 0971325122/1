@@ -586,3 +586,43 @@ body.touch #hud-bag { top: calc(var(--touch-t, 6px) + var(--u) * 4); }
 
 /* V0.27.2（巫女的三千大世界）：空間斬那一刻，其他人的畫面黑白一閃，介面跟著變黑白 */
 #hud.mono, #overlay.mono, #hurt.mono { filter: grayscale(1) contrast(1.4); }
+
+/* ---------- 隊友的話（V0.35；public/js/comms.js）：小地圖、看不到的隊友說的話。位置由 comms.js 算（電腦在排行榜下面、手機在武器面板旁邊） ---------- */
+#hud-comms { right: var(--u); top: calc(var(--u) * 17); width: calc(var(--u) * 12.5); }
+#hud-map { display: block; width: 100%; box-sizing: border-box; border: 2px solid var(--ink); outline: 1px solid var(--line); outline-offset: -3px; image-rendering: pixelated; background: #1b1922; opacity: 0.9; }
+#hud-comms-lines { margin-top: 0.25em; font-size: calc(var(--u) * 0.85); line-height: 1.35; }
+#hud-comms-lines > div { display: none; }
+#hud-comms-lines > div.on { display: flex; gap: 0.45em; padding: 0.05em 0.45em; background: var(--panel); border-right: 3px solid var(--line); white-space: nowrap; }
+#hud-comms-lines > div.u2 { border-right-color: #ff4fa0; }
+#hud-comms-lines span { flex: 1; overflow: hidden; text-overflow: ellipsis; color: var(--dim); }
+#hud-comms-lines b { font-weight: 700; }
+body.touch #hud-comms { width: 100px; }
+body.touch #hud-comms-lines { font-size: calc(var(--u) * 0.75); }
+
+/* ---------- 思維顯示（V0.35；public/js/thoughts.js）：單機加 &test 才有 ---------- */
+#thoughts { position: absolute; left: var(--u); top: calc(var(--u) * 9.5); width: calc(var(--u) * 27); max-width: 46vw; max-height: calc(100% - var(--u) * 20); display: flex; flex-direction: column; padding: 0; background: none; border: 0; outline: 0; font-size: calc(var(--u) * 0.8); line-height: 1.45; pointer-events: none; }
+#thoughts.hidden { display: none; }
+#thoughts > * { pointer-events: auto; }
+#thoughts button { font: inherit; color: var(--text); background: #2b2e3a; border: 2px solid var(--ink); cursor: pointer; padding: 0.15em 0.55em; margin: 0; width: auto; box-shadow: none; }
+#thoughts .th-tab { align-self: flex-start; background: rgba(43, 46, 58, 0.92); border-left: 3px solid #c98bff; }
+#thoughts.open .th-tab { display: none; }
+#thoughts .th-body { display: none; min-height: 0; flex-direction: column; background: rgba(16, 14, 22, 0.93); border: 2px solid var(--ink); outline: 2px solid var(--line); outline-offset: -4px; padding: 0.55em 0.7em; }
+#thoughts.open .th-body { display: flex; }
+#thoughts .th-head { display: flex; align-items: center; gap: 0.5em; } #thoughts .th-head b { flex: 1; color: #c98bff; font-size: 1.15em; }
+#thoughts .th-hold.on { background: #c98bff; color: var(--ink); }
+#thoughts .th-who { display: flex; flex-wrap: wrap; gap: 0.3em; margin: 0.4em 0; }
+#thoughts .th-chip { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.2; opacity: 0.75; } #thoughts .th-chip span { font-size: 0.8em; color: var(--dim); }
+#thoughts .th-chip.on { opacity: 1; border-color: #c98bff; } #thoughts .th-chip.dead { opacity: 0.35; } #thoughts .th-chip.mate { border-left-color: var(--green); }
+#thoughts .th-scroll { overflow-y: auto; min-height: 0; touch-action: pan-y; scrollbar-width: thin; }
+#thoughts .dim { color: var(--dim); }
+#thoughts .th-title { display: flex; align-items: baseline; gap: 0.8em; border-top: 1px solid var(--line); padding-top: 0.35em; } #thoughts .th-title b { color: var(--gold); font-size: 1.3em; } #thoughts .th-title span { color: var(--dim); }
+#thoughts .th-trig, #thoughts .th-sub { color: var(--dim); } #thoughts .th-sub { padding-left: 1.75em; }
+#thoughts .th-step { display: flex; gap: 0.5em; margin-top: 0.3em; } #thoughts .th-step > i { flex: none; width: 1.3em; height: 1.45em; text-align: center; font-style: normal; background: #3a3350; color: #e4ccff; } #thoughts .th-step .th-t { flex: none; color: #e4ccff; } #thoughts .th-key { margin-left: auto; color: var(--dim); }
+#thoughts .th-opt { display: grid; grid-template-columns: 8.5em 4.2em 4.2em 1fr; gap: 0.4em; align-items: center; padding: 0.05em 0.3em 0.05em 1.75em; } #thoughts .th-opt.on { background: rgba(242, 192, 55, 0.16); } #thoughts .th-opt.on b { color: var(--gold); }
+#thoughts .th-why { color: var(--dim); line-height: 1.25; }
+#thoughts .th-bar { position: relative; height: 1.05em; background: #26232f; } #thoughts .th-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: #3f7d53; } #thoughts .th-bar.r i { background: #8d3a42; } #thoughts .th-bar em { position: absolute; left: 0.3em; top: 0; font-style: normal; font-size: 0.85em; line-height: 1.25; }
+#thoughts .th-h { margin-top: 0.6em; border-top: 1px solid var(--line); padding-top: 0.3em; color: #c98bff; }
+#thoughts .th-row { display: flex; gap: 0.6em; width: 100%; background: none; border: 0; border-left: 2px solid transparent; padding: 0.05em 0.3em; text-align: left; } #thoughts .th-row b { flex: none; } #thoughts .th-row span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #thoughts .th-row em { flex: none; font-style: normal; color: #a9c6b2; } #thoughts .th-row.on { border-left-color: var(--gold); }
+#thoughts .th-msg { display: flex; flex-wrap: wrap; gap: 0 0.5em; padding: 0.05em 0; } #thoughts .th-msg > i { font-style: normal; width: 1.4em; text-align: center; background: #26323f; color: #9fd0ff; } #thoughts .th-msg.out > i { background: #3a3350; color: #e4ccff; } #thoughts .th-msg em { font-style: normal; } #thoughts .th-msg em.y { color: #8fe6a4; } #thoughts .th-msg em.n { color: #ff9a6b; }
+body.touch #thoughts { left: var(--touch-l, 52px); width: 52vw; max-width: 380px; font-size: 10px; }
+body.touch #thoughts .th-opt { grid-template-columns: 7em 3.4em 3.4em 1fr; padding-left: 0.3em; }

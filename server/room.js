@@ -177,6 +177,7 @@ class Room {
     this.coop = !!this.mode.coop && !this.legacy;
     this.respawnTime = this.mode.respawn || CFG.RESPAWN_TIME;
     this.minPlayers = this.mode.minPlayers || 2;
+    this.radio = null;                 // V0.35：隊友之間傳話的線路（server/radio.js；有會說話的電腦才會開）
     this.nb = 0; this.shut = '';       // V0.22：補位的電腦幾個（不佔真人的人數）；shut = 房間要關了（限時活動結束），給大家看的話
     this.heist = null;
     this.nz = 0;                       // 名單裡有幾個喪屍的名額（不佔真人的人數）
@@ -4375,6 +4376,7 @@ class Room {
       if (this.stacks.length || this.boxes.length || this.nights.length || this.yuleOn(p) || p.toy) this.yuleSnap(p, msg, dimR, now);      // V0.21：yc / yb / yx / yn / me.yu / yt / yd / yl
       if (this.wards.length || this.flames.length || this.worlds.length || this.mikoOn(p)) this.mikoSnap(p, msg, rows, dimR, now);      // V0.27：kw / kf / kz / me.of / mm / sn / sg
       if (this.heist) this.heist.snap(p, msg, rows, dimR);        // V0.22：hs / hg / hk / me.hq / hd
+      if (this.radio) this.radio.snap(p, msg);                    // V0.35：rd 隊友說的話（敵人的封包裡沒有這一欄）
       this.skinMe(p, msg.me, now);                                // V0.17：wr / fl
       if (anyMask) this.maskFor(p, msg);                          // V0.17：偽裝中的人換成化名——一定要是送出前的最後一步
       p.socket.emit('s', msg);

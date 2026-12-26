@@ -164,7 +164,7 @@
 
   // ------------------------------------------------------------------ 推進對戰：每一幀依經過的時間跑 0～幾個 tick
   function shouldPause() {
-    if (document.hidden) return true;
+    if (document.hidden || Solo.hold) return true;      // hold：思維顯示的「暫停」（V0.35，public/js/thoughts.js）
     var N = PA.Net, H = PA.HUD;
     return !!(N && N.joined && H && H.settingsOpen);
   }
@@ -205,6 +205,7 @@
     active: true,
     standalone: standalone,
     server: null,
+    hold: false,
     counts: COUNTS.slice(),
     levels: LEVELS.slice(),
     get bots() { return opts.bots; },

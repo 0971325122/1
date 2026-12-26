@@ -12,7 +12,7 @@ const { Nav, CELL } = require('./bots.js');       // 只用地圖的尋路
 const IN = CFG.IN, FL = CFG.FL, DT = CFG.DT, PR = CFG.PLAYER_R, HR = CFG.HIT_R, D2R = Math.PI / 180;
 const about = Book.about, P = Mind.prototype, SPOT = { x: 0, y: 0 };
 const DIST = [12, 20, 30, 40, 55, 70, 90, 110, 130, 150, 180, 210, 250, 300];      // 比較「在多遠的地方打」時看的幾個距離
-const AWAY = new Set(['retreat', 'kite', 'cut', 'deny', 'sneak', 'evade']);                           // 這些計畫自己決定往哪裡走
+const AWAY = new Set(['retreat', 'kite', 'cut', 'deny', 'sneak', 'evade', 'gather', 'aid']);                           // 這些計畫自己決定往哪裡走
 const NONE = {};
 const WINDOW = 3;                                                                   // 估一次交手大概幾秒
 
@@ -21,6 +21,7 @@ P.think = function (now) {
   const L = this.look;
   if (now >= (this.pickAt || 0) || !this.T || !this.T.on) { this.pickAt = now + 0.15; const t = this.pick(now); if (t !== this.T) { this.T = t; this.planAt = 0; } }
   if (now >= (this.planAt || 0)) { this.planAt = now + 0.24 + this.phase * 0.01; this.makePlan(now); }
+  this.talk(now);                                                                    // V0.35：有沒有該跟隊友說的（mind-talk.js）
   // 重的工作（尋路、找掩護）：整個房間的夢魘輪流，每一刻最多做一件
   if (this.job && this.turns.take(L.id, L.tick)) { const j = this.job; this.job = null; j(); }
 };
@@ -37,7 +38,7 @@ P.pick = function (now) {
     if (f.still > 0.3) s += 0.3;
     const v = B.vs[f.t.c.id]; if (v && v.edge) s += v.edge * 0.4;
     if (B.prefer) s += B.prefer(this, f);
-    s += this.goalBoost(f) + this.heed(f, now);
+    s += this.goalBoost(f) + this.heed(f, now) + this.teamPick(f, now);
     if (s > bs) { bs = s; best = f; }
   }
   return best;
@@ -98,8 +99,7 @@ P.makePlan = function (now) {
     if (vs.edge) adv *= 1 + vs.edge * 0.5;
     this.adv = adv;
     const kill = f.hpe < 30 || f.hp / f.t.max < 0.22, dying = this.hpf < 0.3;
-    let id = adv > 0.8 || kill ? 'press' : 'poke';
-    if (dying && !kill && adv < 1.2 && f.d > 45) id = 'retreat';
+    const id = this.weigh(f, now, adv, kill, dying);      // V0.35：利害分析（mind-chain.js）。單挑的時候：adv 0.8 以上或殺得掉就開打、快死了又打不贏就退
     pl.id = id;
     if (bw.gun) pl.band = [Math.max(24, best - 18), best + 24]; else pl.band = [bw.R * 0.35, bw.R - 5];
     pl.wB = id === 'press' ? 0.3 : 0.22;
@@ -109,23 +109,24 @@ P.makePlan = function (now) {
     { const b = vs.band || (B.band && id !== 'retreat' && B.band(this, f)); if (b) pl.band = b.slice(); }
     if (this.dazed(f, now) && !dying) { pl.wG *= 1.4; pl.wR *= 0.55; pl.sprint = 1; if (!bw.gun) pl.wB += 0.3; }      // 他剛被我閃到：趁現在貼上去
     // 他正強（限時的強化、舉著盾衝過來…）：打不死他就先拉開，等他的時間過去
-    if (!kill && Book.strong(this.viewOf(f)) > 0.5) this.waitOut(f, pl, now);
+    if (!kill && !this.ch.rush && Book.strong(this.viewOf(f)) > 0.5) this.waitOut(f, pl, now);
     this.tempo(f, pl);
     this.situation(f, pl, now);
     if (B.plan) B.plan(this, f, pl, now);
     if (f.t.fl & FL.INVULN) { const R = f.arm.gun ? 90 : f.arm.R; pl.id = 'wait'; pl.band = [R + 50, R + 150]; pl.wB = 0.35; pl.wG = 0.1; }      // 剛重生、施放中無敵：打了也沒用，先拉開
-    else if (!AWAY.has(pl.id) && pl.id !== 'last') this.tactic(f, pl, vs, kill);
+    else if (!AWAY.has(pl.id) && pl.id !== 'last') this.tactic(f, pl, vs, kill || this.ch.rush);
     this.rival(f, pl, now, kill);                                        // V0.34.1：特別強的角色照另一套規矩（mind-rival.js）
     this.linkBand(f, pl);
     if (f.ring) this.breakRing(f, pl, now); else if (this.look.myTraps.length && !AWAY.has(pl.id)) this.lure(f, pl, now);
-    // 模式的事情比較重要：前面的打法已經排了要走去哪裡的話，先放一邊，等它決定要不要改
-    const path = this.job; this.job = null; const err = this.errand(f, pl, now); if (!err && !this.job) this.job = path;
-    if (!err && pl.cover <= 0 && !AWAY.has(pl.id)) {
+    // 前面的打法已經排了要走去哪裡的話，先放一邊：答應隊友的事、模式的目標、跟隊友講好的（V0.35，mind-talk.js）依序看要不要改，都不改才照原本的
+    const path = this.job; this.job = null; const word = this.keepWord(f, pl, now), done = word === 1 || (!word && this.errand(f, pl, now)) || this.teamPlan(f, pl, now); if (!done && !this.job) this.job = path;
+    if (!done && pl.cover <= 0 && !AWAY.has(pl.id)) {
       if (!f.los) this.around(f, pl, now);
       else if ((!f.clear || f.d > 260) && pl.band && f.d > pl.band[1] + 6) { pl.free = 0.9; this.goTo(f.x, f.y, now); }      // 看得到人、但中間有東西擋著走不過去：照路走
     }
   }
   if (pl.id !== was) this.stats.plans[pl.id] = (this.stats.plans[pl.id] || 0) + 1;
+  this.settle(now, f);                                   // 走完一次思維鏈，留下記錄
 };
 
 /*
@@ -190,10 +191,11 @@ P.flee = function (f, now, w) {
 P.roam = function (now) {
   const L = this.look, m = L.me, pl = this.plan; pl.id = 'roam'; pl.sprint = 0.3; this.stance = '';
   let g = null, gs = 0;
-  const o = this.objective(now); if (o) { this.goTo(o.x, o.y, now); pl.id = o.id; pl.sprint = o.run === false ? 0 : 1; return; }
-  if (this.escort(now, pl) || this.shy(now, pl)) return;
+  const o = this.objective(now); if (this.teamGo(now, o)) return;
+  if (o) { this.goTo(o.x, o.y, now); pl.id = o.id; pl.sprint = o.run === false ? 0 : 1; return; }
+  if (this.escort(now, pl) || this.shy(now, pl) || this.together(now, pl)) return;      // together：V0.35，跟隊友一起走（mind-talk.js）
   { const s = this.loot(this.hpf < 0.6 ? 700 : 420, 15); if (s) { this.goTo(s.x, s.y, now); pl.id = 'loot'; pl.sprint = 1; return; } }
-  for (const h of L.heard) { const age = now - h.t; if (age > 5 || this.wary(h.x, h.y, now)) continue; const v = 1 - age / 5 + (h.kind === 'shot' || h.kind === 'fight' ? 0.4 : 0) - hyp(h.x - m.x, h.y - m.y) / 900; if (v > gs) { gs = v; g = h; } }
+  for (const h of L.heard) { const age = now - h.t; if (age > 5 || this.wary(h.x, h.y, now) || this.mateNoise(h, now)) continue; const v = 1 - age / 5 + (h.kind === 'shot' || h.kind === 'fight' ? 0.4 : 0) - hyp(h.x - m.x, h.y - m.y) / 900; if (v > gs) { gs = v; g = h; } }
   for (const f of this.foes.values()) if (f.t.alive) { const age = now - f.t.t; if (age < MEM_HUNT && !this.wary(f.t.x, f.t.y, now)) { const v = 1.3 - age / MEM_HUNT - f.d / 1200; if (v > gs) { gs = v; g = { x: f.t.x + clamp(f.t.vx, -90, 90) * 0.6, y: f.t.y + clamp(f.t.vy, -90, 90) * 0.6 }; } } }
   if (g) { this.scout = null; this.goTo(g.x, g.y, now); pl.id = 'hunt'; return; }
   // 沒有線索：挑一個沒去過的補給點或出生點走過去
@@ -360,10 +362,10 @@ P.choose = function (now, f) {
   if (this.busy || this.muted || now < (this.castNext || 0)) return;
   if ((this.look.me.fl & FL.SWING) && !this.arm.bash && now < this.swAt + this.arm.wu + 0.05) return;      // 這一下還沒揮完
   let b = null, bk = null;
-  for (const k of this.ready) { if (this.spills(k.kind)) continue; let u = this.rate(k, f, now); if (this.stance) u = this.stall(k, u, f, now); if (u) u.v += this.linkBonus(k, f, now); if (u && u.v > 0 && (!b || u.v > b.v) && !this.unsafe(k, about(k), u)) { b = u; bk = k; } }
+  for (const k of this.ready) { if (this.spills(k.kind)) continue; let u = this.rate(k, f, now); if (this.stance) u = this.stall(k, u, f, now); if (u) u.v += this.linkBonus(k, f, now) + this.teamCast(k, f, now); if (u && u.v > 0 && (!b || u.v > b.v) && !this.unsafe(k, about(k), u)) { b = u; bk = k; } }
   if (!b) return;
   this.intent = { k: bk, f, until: now + 0.3, v: b.v };
-  if (!this.doIntent(now)) this.intent = null;
+  if (!this.doIntent(now)) this.intent = null; else this.teamCall(bk, f, now);
 };
 // 已經決定要放：準心轉過去，對準了就按下去
 P.doIntent = function (now) {

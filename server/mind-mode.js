@@ -26,6 +26,7 @@ P.bestGift = function () {
     if (g.own || this.duds.has(g.id)) continue;
     const d = hyp(g.x - m.x, g.y - m.y); let s = d - (g.big ? 90 : 0) - (g.id === this.wantGift ? 40 : 0);
     for (const t of L.tracks.values()) if (t.alive && t.seen && !this.hostile(t) && hyp(t.x - g.x, t.y - g.y) < d * 0.8) s += 150;
+    s += this.teamGift(g, d);                                                      // V0.35：畫面外的隊友說過自己在那附近
     for (const f of this.foes.values()) if (f.on && hyp(f.x - g.x, f.y - g.y) < 60) s += 60;
     if (s < bv) { bv = s; b = g; }
   }
@@ -48,7 +49,7 @@ P.objective = function (now) {
   // 背著一兩個、附近又沒有看得到的：禮物不夠搶，與其為了一個跑回家，不如順路到樹下等一個（樹下固定會出現）。有人在旁邊、傷得重就先回家
   if (w.n && (w.pts >= 3 || this.near.length || this.hpf < 0.65 || dt > home.d * 0.8)) return { x: home.x, y: home.y, id: 'carry' };
   if (this.hpf < 0.45) { const q = this.loot(260, 15); if (q) return { x: q.x, y: q.y, id: 'loot' }; }
-  if (L.guide && dt > 150) { const x = clamp(m.x + Math.cos(L.guide.a) * 170, 20, L.map.PW - 20), y = clamp(m.y + Math.sin(L.guide.a) * 170, 20, L.map.PH - 20); return { x, y, id: 'gift' }; }
+  if (L.guide && this.teamArrow(L.guide.a, dt, T)) { const x = clamp(m.x + Math.cos(L.guide.a) * 170, 20, L.map.PW - 20), y = clamp(m.y + Math.sin(L.guide.a) * 170, 20, L.map.PH - 20); return { x, y, id: 'gift' }; }
   // 樹下：每隔幾秒就會出現一個，待在自己家那一邊的外圍等（每個人的角度不一樣）
   if (dt > T.r + 60 || !this.camp || now > this.camp.until) { const h = H.stacks[m.team] || H.stacks[0], a = Math.atan2(h.y - T.y, h.x - T.x) + ((m.id * 0.37) % 1 - 0.5) * 3.4 + (this.rnd() - 0.5) * 0.5; this.camp = { x: T.x + Math.cos(a) * (T.r + 40), y: T.y + Math.sin(a) * (T.r + 40), until: now + 2.5 }; }
   return { x: this.camp.x, y: this.camp.y, id: 'gift', run: dt > 160 };

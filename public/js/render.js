@@ -1641,6 +1641,7 @@
       og.clearRect(0, 0, o.w, o.h);
       function toScreen(wx, wy) { return { x: (wx - cam.x) * k, y: (wy - cam.y) * k }; }
       og.textAlign = 'center'; og.textBaseline = 'alphabetic'; og.lineJoin = 'round';
+      var CM = PA.Comms && PA.Comms.on ? PA.Comms : null;
 
       if (o.showNames) {
         var px = Math.max(10, Math.round(k * 3.5));
@@ -1660,6 +1661,7 @@
           var wn = ' · ' + doing;
           var w1 = og.measureText(name).width, w2 = og.measureText(wn).width, x0 = sxp - (w1 + w2) / 2;
           var hurt = v && now - v.hurtT >= 0 && now - v.hurtT < 0.35;
+          if (CM) CM.box(e.id, x0, syp - px, w1 + w2, px * 1.25);          // V0.35：隊友的短句要讓開名字
           og.textAlign = 'left';
           og.lineWidth = Math.max(2, px / 4); og.strokeStyle = 'rgba(20,18,28,0.9)';
           og.strokeText(name, x0, syp); og.strokeText(wn, x0 + w1, syp);
@@ -1672,6 +1674,7 @@
       FX.drawOverlay(og, toScreen, k);
       if (PA.BossView && st.bo) PA.BossView.overlay(og, k, cam, st.ents, st.bo, now, PA.Net ? PA.Net.myId : 0);
       if (PA.Heist) PA.Heist.overlay(og, k, cam, o.w, o.h, st.selfEnt);      // V0.22：指向煙囪、禮物的箭頭
+      if (CM) CM.overlay(og, k, cam, o.w, o.h, st, function (e) { var v = st.vis[e.id]; return e.y - 16 - liftOf(e) - (v ? riseOf(e, v, now) : 0) - (charOf(e).overflow && PA.CHARACTERS.overflowOfBits(charOf(e), e.ps || 0) ? 3 : 0); });      // V0.35：隊友頭上的短句、集火的準星
       if (PA.Story && PA.Story.on) PA.Story.overlay(og, k, cam, o.w, o.h);      // 劇本（V0.13）：頭上的話、指路的箭頭、按 F 做什麼
 
       if (o.prompt) {

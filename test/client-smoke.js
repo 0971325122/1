@@ -297,6 +297,7 @@ function makePage(opts) {
     screen: { width: 1280, height: 720, orientation: { type: 'landscape-primary', lock() { return Promise.resolve(); }, unlock() {}, addEventListener() {} } },
     performance: { now: () => now },
     localStorage: { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => { store.set(k, String(v)); }, removeItem: (k) => { store.delete(k); } },
+    URLSearchParams,
     queueMicrotask(f) { micro.push(f); },
     requestAnimationFrame(f) { rafs.push(f); return rafs.length; },
     cancelAnimationFrame() {},
@@ -2176,6 +2177,54 @@ function runLevels(touch) {
 /*
  * 第二批（V0.31）：其餘角色的每一招
  */
+function runComms(touch) {
+  console.log('\n── 隊友之間的話、思維顯示（V0.35，' + (touch ? '觸控' : '滑鼠鍵盤') + '）──');
+  const before = errors.length, err = () => (errors[before] || '').split('\n')[0], KEY = 'pixel-arena-solo-v1', hid = (P, id) => !P.$(id) || P.$(id).classList.contains('hidden');
+  const enter = (n, mode, o) => { const P = makePage({ seed: SEED + 60 + n, touch, store: new Map([[KEY, J({ bots: 5, level: o.level || 'nightmare', mate: o.mate || 'nightmare' })]]), event: { force: 'on' }, search: o.search || '?solo&test' }); P.run(5); P.click(P.doc.querySelector('[data-mode="' + mode + '"]')); P.run(2); P.$('join-form').dispatchEvent(makeEvent('submit', {})); P.run(60); return P; };
+  const P = enter(1, 'heist', {}), PA = P.PA, CM = PA.Comms, LN = PA.LINES, room = P.room(), me = P.me(), pals = [...room.players.values()].filter((q) => q.team === me.team && q !== me);
+  // ---- 打一陣子：看誰說了什麼、畫在哪裡
+  const said = new Map(), bad = []; let all = 0, over = 0, cover = 0, cur = 0, sum = 0, peak = 0, n = 0, most = 0; const cv = P.$('overlay'), mp = P.$('hud-map'), st = () => cv.__stats.calls + cv.__stats.draws + mp.__stats.calls + mp.__stats.draws;
+  CM.debug.tap = (s, boxes, rects) => { all++; const hit = (b) => { const w = Math.min(b[0] + b[2], s.px + s.w) - Math.max(b[0], s.px), h = Math.min(b[1] + b[3], s.py + s.h) - Math.max(b[1], s.py); return w > 1 && h > 1 && w * h > b[2] * b[3] * 0.12; }; if (boxes.some((b) => b[4] === 3 && hit(b))) over++; if (rects.some((b) => b[4] === 2 && hit(b))) cover++; };
+  for (const k of ['overlay', 'update']) { const f0 = CM[k]; CM[k] = function () { const c0 = st(), r = f0.apply(this, arguments); cur += st() - c0; return r; }; }
+  const [a, b] = pals, near = () => { P.dbg({ cmd: 'tp', x: 444, y: 240 }); P.dbg({ cmd: 'tp', x: 484, y: 236 }, a); P.dbg({ cmd: 'tp', x: 470, y: 262 }, b); };
+  const watch = () => {
+    me.invulnUntil = room.time + 1; sum += cur; peak = Math.max(peak, cur); cur = 0; n++; most = Math.max(most, CM.debug.marks().length); const now = room.time;
+    for (const id in CM.debug.says()) { const s = CM.debug.says()[id], l = said.get(s.id) || []; if (!l.length || l[l.length - 1].t !== s.t) { if (l.length && s.t - l[l.length - 1].t < LN.GAP - 0.1) bad.push('太密：' + (s.t - l[l.length - 1].t).toFixed(2)); if ([...s.text].length > LN.MAX) bad.push('太長：' + s.text); if (!pals.some((q) => q.id === s.id)) bad.push('不是隊友：' + s.id); l.push({ t: s.t, text: s.text }); said.set(s.id, l); } }
+  };
+  near(); P.secs(28, watch); for (let i = 0; i < 4 && ([...said.values()].flat().length < 6 || all <= 60); i++) { near(); P.secs(14, watch); }      // 有的場次話比較少、隊友跑得遠：多看一下
+  const words = [...said.values()].flat();
+  check('隊友是夢魘：小地圖和短句都出現；說話的都是自己的隊友，不超過 10 個字，每個人 3 秒最多一句', CM.on && !hid(P, 'hud-comms') && words.length >= 6 && !bad.length && errors.length === before, err() || bad.join('、') || words.length + ' 句：' + [...new Set(words.map((w) => w.text))].join('、'));
+  check('短句不蓋住任何人的名字、血條，也不躲到面板後面', all > 60 && over / all < 0.04 && cover / all < 0.04, '畫了 ' + all + ' 次，壓到名字或血條 ' + over + '、面板 ' + cover);
+  check('小地圖看得到自己、隊友和標記，寫了話的時候底下有字', mp.width >= 60 && mp.__stats.calls + mp.__stats.draws > 200 && most >= 2, mp.width + '×' + mp.height + '，最多同時 ' + most + ' 個標記');
+  { // 標記：「撤退」「需要支援」說的是一個地方，不會貼到敵人身上；「發現敵人」畫面裡看得到才跟著他，走出畫面就停在最後看到的地方
+    let foe = null, back, help, p1, off, seen; const onSay = CM.onSay; CM.onSay = () => {};      // 這幾秒不收他們真的說的話，才不會蓋掉要檢查的
+    for (let go = 0; go < 5 && !(foe && foe.alive); go++) {      // 剛好在這幾秒倒下（例如魔彈射手的第七發）：倒下的人本來就不跟，換一個再看
+    foe = null; for (let i = 0; i < 40 && !foe; i++) { foe = P.bots().find((x) => x.team !== me.team && x.alive && !x.wr); if (!foe) P.secs(0.5); }      // 活著、沒有披著別人的皮
+    const say = (id, x, y) => [a.id, LN.CODE[id], 1, foe.id, x, y, 0, Math.round(a.x), Math.round(a.y)], mk = (id) => CM.debug.marks().find((q) => q.k === LN.CODE[id] && q.from === a.id), hold = (x, y) => { me.flashUntil = 0; room.smokes.length = 0; me.invulnUntil = foe.invulnUntil = room.time + 1; P.dbg({ cmd: 'tp', x: 444, y: 240 }); P.dbg({ cmd: 'tp', x, y }, foe); };
+    P.secs(0.8, () => hold(500, 240)); onSay([say('back', 100, 600), say('help', 420, 250), say('spot', 470, 200)], PA.Game.state.now); P.secs(0.5, () => hold(500, 240)); back = mk('back'); help = mk('help'); const on = mk('spot'); p1 = on && [on.x, on.y]; P.secs(0.6, () => hold(900, 240)); off = mk('spot'); seen = P.PA.Net.roster[foe.id];
+    }
+    CM.onSay = onSay;
+    check('小地圖的標記：撤退、求救留在說的那個地方；敵人在畫面裡才跟著他，走出畫面就不跟', !!back && back.x === 100 && back.y === 600 && !!help && help.x === 420 && help.y === 250 && !!p1 && Math.abs(p1[0] - 500) < 12 && !!off && Math.abs(off.x - 500) < 40 && !!seen, J([back && [back.x, back.y], help && [help.x, help.y], p1, off && [off.x, off.y]]));
+  }
+  check('這些東西一幀的繪圖呼叫：平均不到 120 次、最多不到 420 次', sum / n < 120 && peak < 420, '平均 ' + Math.round(sum / n) + '、最多 ' + peak);
+  // ---- 思維顯示
+  const TH = PA.Thoughts, box = P.$('thoughts'), q = (s) => box.querySelectorAll(s), C = P.srv().crew;
+  check('單機加 &test：有「思維」按鈕，還沒點開', !!box && !hid(P, 'thoughts') && !TH.isOpen && q('.th-tab').length === 1, err());
+  P.click(q('.th-tab')[0]); P.run(30); const chips = q('.th-chip'), full = () => q('.th-now')[0].textContent;
+  check('點開之後：每一個夢魘都選得到，標明隊友或對手', TH.isOpen && chips.length === C.length && chips.filter((c) => /隊友/.test(c.textContent)).length === 2, chips.map((c) => c.textContent).join('、'));
+  const M = C.find((c) => c.p === a); P.click(chips[C.indexOf(M)]); let six = true, opts = 9, seen = ''; P.secs(6, () => { me.invulnUntil = room.time + 1; const t = full(); if (t) { if (!/看到.*推測.*有哪些選擇.*各自的利害.*決定.*改變主意的條件.*事後檢查/.test(t)) { six = false; seen = t; } opts = Math.min(opts, q('.th-opt').length); if (/undefined|NaN|null|\[object/.test(box.textContent)) { six = false; seen = box.textContent; } } });
+  check('選一個隊友：即時列出六個步驟、至少三個選擇和各自的利害，文字都看得懂', TH.picked === a.id && six && opts >= 3 && opts < 9, err() || seen.slice(0, 200) || full().slice(0, 160));
+  check('也列出收發的訊息、照不照做和原因、分工', /收發的訊息/.test(box.textContent) && q('.th-msg').length > 0 && /分工/.test(box.textContent) && M.mind.tm.log.length > 0, q('.th-msg').slice(0, 3).map((d) => d.textContent).join(' / '));
+  const hold = q('.th-hold')[0]; P.click(hold); P.run(5); const t0 = room.tick; P.secs(1); const still = room.tick - t0, dead = !PA.Input.enabled; P.click(q('.th-row')[1]); P.run(20); const back = /回到現在/.test(full()); P.click(hold); P.secs(1);
+  check('暫停：對戰停住、自己也不能走動，可以回頭看之前的決定；繼續之後照跑', still <= 1 && dead && back && room.tick - t0 > 20 && PA.Input.enabled, [still, dead, back, room.tick - t0, PA.Input.enabled].join('、'));
+  P.click(q('.th-x')[0]); P.run(20); check('關掉之後記得是關的，對戰照常', !TH.isOpen && !TH.failed && P.store.get('pa-thoughts') === '0' && errors.length === before, err());
+  // ---- 不該出現的時候
+  const Q = enter(2, 'heist', { mate: 'hard', search: '?solo' }); { const foes = Q.bots().filter((x) => x.team !== Q.me().team); Q.dbg({ cmd: 'tp', x: 444, y: 240 }); foes.forEach((x, i) => Q.dbg({ cmd: 'tp', x: 500 + i * 26, y: 236 }, x)); } let heard = 0; for (let i = 0; i < 25 && !heard; i++) { Q.secs(1, () => { Q.me().invulnUntil = Q.room().time + 1; }); heard = Q.srv().crew.filter((x) => x.mind && x.mind.tm.log.length > 0).length; } Q.secs(2, () => { Q.me().invulnUntil = Q.room().time + 1; });
+  check('隊友不是夢魘：沒有小地圖、沒有短句（對手是夢魘也看不到他們說了什麼）；沒有加 &test 就沒有思維顯示', !Q.PA.Comms.on && hid(Q, 'hud-comms') && !Object.keys(Q.PA.Comms.debug.says()).length && heard > 0 && hid(Q, 'thoughts'), err() || [Q.PA.Comms.on, hid(Q, 'hud-comms'), Object.keys(Q.PA.Comms.debug.says()).length, heard, hid(Q, 'thoughts')].join());
+  if (!touch) { const F = enter(3, 'ffa', {}); F.secs(4, () => { F.me().hp = F.me().maxHp; }); check('混戰沒有隊友：沒有小地圖、沒有短句，思維顯示照樣看得到（寫著不能私下傳訊息）', !F.PA.Comms.on && hid(F, 'hud-comms') && !hid(F, 'thoughts') && (F.click(F.$('thoughts').querySelectorAll('.th-tab')[0]), F.run(30), /不能私下傳訊息/.test(F.$('thoughts').textContent)), err()); }
+  check('這一段的畫面函式都沒有出錯', !Object.keys(CM.debug.errors).length && errors.length === before, err() || Object.keys(CM.debug.errors).join());
+  return P;
+}
 function runImpact2() {
   console.log('\n── 其餘角色的打擊感與殘留（V0.31）──');
   const before = errors.length, err = () => (errors[before] || '').split('\n')[0];
@@ -2235,6 +2284,7 @@ if (want('skin')) try { runSkinwalker(); } catch (e) { fail('測試流程中斷�
 if (want('serpent')) try { runSerpent(); } catch (e) { fail('測試流程中斷（環繞世界之蛇）：' + (e.stack || e.message)); }
 if (want('yule')) try { runYulefiend(); } catch (e) { fail('測試流程中斷（聖誕魔人）：' + (e.stack || e.message)); }
 if (want('levels')) for (const t of [false, true]) try { runLevels(t); } catch (e) { fail('測試流程中斷（電腦難度）：' + (e.stack || e.message)); }
+if (want('comms') || want('commskeys') || want('commstouch')) for (const t of [false, true].filter((q) => want('comms') || want(q ? 'commstouch' : 'commskeys'))) try { runComms(t); } catch (e) { fail('測試流程中斷（隊友之間的話）：' + (e.stack || e.message)); }
 if (want('impact')) try { runImpact(); } catch (e) { fail('測試流程中斷（打擊感）：' + (e.stack || e.message)); }
 if (want('impact2')) try { runImpact2(); } catch (e) { fail('測試流程中斷（其餘角色的打擊感）：' + (e.stack || e.message)); }
 if (want('miko')) try { runMiko(); } catch (e) { fail('測試流程中斷（巫女）：' + (e.stack || e.message)); }

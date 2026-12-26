@@ -103,12 +103,12 @@ function open(id, o) {
   const look = {
     id, tick: 0, now: 0, map: MAPS.get(o.map), mode: o.mode, lag: LAG,
     me: { id, c: null, x: 0, y: 0, aim: 0, hp: 0, max: 100, w: 0, fl: 0, act: 0, bits: 0, lx: 0, alive: false, team: -1 },
-    hud: null, tracks: new Map(), roster: {}, hexed: {}, events: [], own: [], heard: [], haz: [], nades: [], dots: null, flues: [], myTraps: [],
+    hud: null, tracks: new Map(), roster: {}, hexed: {}, events: [], own: [], mail: [], heard: [], haz: [], nades: [], dots: null, flues: [], myTraps: [],
     items: new Map(), supply: [], points: [], boxes: new Map(), gifts: new Map(), traps: null, bags: new Map(),
     match: [0, -1, 1], wave: null, boss: null, score: null, lover: null, guide: null, night: null, pact: null, ties: [], lines: [], aim: 0, aimD: 0, cx: 0, cy: 0, round: 0, seenAt: 0,
     times: [], due: false, odd: false, stir: false, beat: BEAT
   };
-  const queue = [], alias = {}, who = {}, met = {}, pace = new Map(), fakes = [], ours = new Set(), ears = [], beat0 = (o.beat || 0) % BEAT, half = Math.floor((o.beat || 0) / BEAT) % 2; let round = 0;
+  const queue = [], post = [], alias = {}, who = {}, met = {}, pace = new Map(), fakes = [], ours = new Set(), ears = [], beat0 = (o.beat || 0) % BEAT, half = Math.floor((o.beat || 0) / BEAT) % 2; let round = 0;
   const raw = { it: [], sm: [], fg: [], fz: [], zn: [], ms: [], bs: [], hg: [] };      // 有變才送的清單：最近一次的樣子（鏡頭移過去才看得到）
   resetMap();
 
@@ -162,10 +162,11 @@ function open(id, o) {
   const lureBits = (sx, who) => { if (sx) for (const q of sx) if (q[0] === who) return q[1] || 0; return 0; };
 
   // ------------------------------------------------------------------ 收到一個封包：自己的部分馬上更新，別人的部分照鏡頭裁好、晚一點才看到
-  function feed(msg) {
+  // mail：這一刻聽到隊友說的話（server/radio.js 送來的，已經過了傳送的延遲）
+  function feed(msg, mail) {
     const now = msg.t * DT, m = look.me, due = look.due = (msg.t + beat0) % BEAT === 0;
     look.odd = due && ((msg.t + beat0) / BEAT + half) % 2 === 1;
-    look.tick = msg.t; look.now = now; look.hud = msg.me; look.match = msg.m; if (look.own.length) look.own = [];
+    look.tick = msg.t; look.now = now; look.hud = msg.me; look.match = msg.m; if (look.own.length) look.own = []; if (mail) for (const e of mail) post.push(e);
     if (msg.zw) look.wave = msg.zw;
     if (msg.bo) look.boss = msg.bo;
     if (msg.hs) look.score = msg.hs;
@@ -252,7 +253,8 @@ function open(id, o) {
     const nades = msg.g && msg.g.length ? msg.g.filter((g) => inView(g[2], g[3], 4)) : NONE;
     queue.push({ t: msg.t, now, rows, evs, haz, nades, boxes: msg.yb || null, bags: msg.hk || null, cx: look.cx, cy: look.cy, mx: m.x, my: m.y, cl: clear, sp: msg.sp, ft: msg.ft ? msg.ft.filter((t) => rows.some((r) => r[0] === t[0] || r[0] === t[1])).map((t) => ({ o: t[0], q: t[1], line: t[2], left: t[3], pact: t[4] === 1 })) : NONE });      // 線：有一頭在畫面裡就看得到
     if (look.events.length) { look.events = []; look.times = []; }
-    look.stir = false;
+    look.stir = false; if (look.mail.length) look.mail = [];
+    while (post.length) { look.mail.push(post.shift()); look.stir = true; }
     while (ears.length && ears[0].t <= now - LAG * DT + 0.001) { look.heard.push(ears.shift()); look.stir = true; if (look.heard.length > 24) look.heard.shift(); }
     while (queue.length && queue[0].t <= msg.t - LAG + BEAT - 1) see(queue.shift());      // 4 個 tick 前的畫面，和那之後一刻的事件
   }

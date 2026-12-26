@@ -7,13 +7,15 @@
  *   node tools/bots.js matrix <A 難度> <B 難度> [每格場數 40] [種子 1] [A 的角色,…]
  *       每個角色（列）對每個角色（欄）的勝率，平手算半場。
  *   node tools/bots.js rival <難度> <角色,…|all> <測試角色,…|all> [每組場數 60] [種子 1] [幾名 1]
- *       對上測試角色：勝率、平均活幾秒（活到最後、或把他打倒了都算 90 秒）。幾名大於 1 = 同一隊、沒有交流，角色照順序輪流。
+ *       對上測試角色：勝率、平均活幾秒（活到最後、或把他打倒了都算 90 秒）。幾名大於 1 = 同一隊，角色照順序輪流；難度寫 nightmare+mute = 不跟隊友交流。
  *       環境變數 SEE=1：他像真人一樣從上面看，牆後面的人也看得到（一般的電腦要直直看得到人才算）。
  *       測試角色由「困難」的電腦操作；遊戲裡電腦選不到的利刃、環繞世界之蛇用固定腳本代替（見 scripted），數字只能參考。
+ *   node tools/bots.js team <A 難度> <B 難度> [場數 200] [規則 last|meet|kills|heist] [陣容 mix|角色,角色,角色] [種子 1]
+ *       三對三的勝率（V0.35）。難度寫 nightmare+mute = 不跟隊友交流的夢魘。規則和怎麼算平手寫在 tools/bots-team.js 開頭。
  *   node tools/bots.js time <難度> [幾名 6] [模式 ffa] [秒數 120]
  *       每一刻（1/30 秒）花多久：平均、99%、最慢。同一場固定種子重跑 5 次、每一刻取最快的一次，濾掉別的程式搶 CPU 的雜訊。
  *   node tools/bots.js same <另一份程式的資料夾>
- *       簡單、普通、困難有沒有變：固定種子跑同一批場景（每個模式都有），每一刻的位置、血量、按鍵…都要一模一樣。
+ *       蛆蛆、簡單、普通、困難有沒有變：固定種子跑同一批場景（每個模式都有），每一刻的位置、血量、按鍵…都要一模一樣。
  *       例： git archive <舊的 commit> | tar -x -C 某個資料夾，再拿那個資料夾來比。
  *
  * 單挑的規則：
@@ -25,6 +27,7 @@
  */
 const path = require('path');
 const { spawn } = require('child_process');
+const Team = require('./bots-team.js');
 
 const HERE = path.join(__dirname, '..');
 const LIMIT = 90;                 // 單挑最多打幾秒
@@ -96,10 +99,10 @@ function rivalPlay(G, Lv, level, team, foe, seed, g, swap) {
   const sp = room.map.spawns, i = Math.floor(S() * sp.length); let j, t = 0; do { j = Math.floor(S() * sp.length); } while (++t < 200 && (j === i || Math.hypot(sp[i].x - sp[j].x, sp[i].y - sp[j].y) < 160));
   const kit = Math.floor(S() * 6), A = swap ? sp[j] : sp[i], B = swap ? sp[i] : sp[j], P = [], bots = [], side = (q) => (q.zb === 2 ? side(room.byId.get(q.mo) || q) : q.thrall ? 1 : q.side || 0);
   if (team.length > 1) {                                            // 同一隊：打不到彼此，記分板上也寫著同一隊
-    room.ally = (a, b) => !!a && !!b && a !== b && side(a) === side(b); const ro = room.roster.bind(room); room.roster = () => ro().map((r) => { while (r.length < 11) r.push(0); r.push(side(room.byId.get(r[0]))); return r; });
+    room.mode = Object.assign({}, room.mode, { teams: true }); room.ally = (a, b) => !!a && !!b && a !== b && side(a) === side(b); const ro = room.roster.bind(room); room.roster = () => ro().map((r) => { while (r.length < 11) r.push(0); r.push(side(room.byId.get(r[0]))); return r; });
   }
   const join = (k, c, at) => { const p = room.addPlayer({ id: 'r' + k, emit() {} }, 'P' + k, { loadout: gearOf(G, c, kit) }); p.side = k < 0 ? 1 : 0; const q = [[0, 0], [22, 0], [0, 22], [-22, 0]][Math.max(0, k)]; p.x = at.x; p.y = at.y; if (!room.map.circleBlocked(at.x + q[0], at.y + q[1], 8)) { p.x += q[0]; p.y += q[1]; } return p; };
-  const them = () => { const p = join(-1, foe, B); return { p, b: scripted(room, p, Lv.make(room, p, 'hard', R)) }; }, us = () => team.forEach((c, k) => { P[k] = join(k, c, A); bots[k] = Lv.make(room, P[k], level, R); });
+  const them = () => { const p = join(-1, foe, B); return { p, b: scripted(room, p, Lv.make(room, p, 'hard', R)) }; }, us = () => team.forEach((c, k) => { P[k] = join(k, c, A); bots[k] = Lv.make(room, P[k], level.split('+')[0], R); if (level.endsWith('+mute') && bots[k].mute) bots[k].mute(true); });
   let E; if (swap) { E = them(); us(); } else { us(); E = them(); }
   const life = team.map(() => LIMIT), cause = []; let win = false, left = team.length;
   for (let n = 0; n < LIMIT * G.CFG.TICK_RATE && left && !win; n++) {
@@ -160,7 +163,7 @@ async function rival(level, list, foes, N, seed, K) {
   const teams = K > 1 ? A.map((c, i) => Array.from({ length: K }, (_, k) => A[(i + k) % A.length]).join('+')) : A;
   for (const a of teams) for (const f of F) { out[a + '/' + f] = null; for (let left = half(N), s = seed; left > 0; left -= per, s++) jobs.push({ k: a + '/' + f, args: ['rival', level, a, f, Math.min(per, left), s] }); }
   await farm(jobs, (j, r) => { if (!r) return; const o = out[j.k]; if (!o) { out[j.k] = r; return; } for (const k in r) if (k !== 'by') o[k] += r[k]; for (const c in r.by) o.by[c] = (o.by[c] || 0) + r.by[c]; });
-  console.log(`${level}${K > 1 ? ' × ' + K + '（同一隊、沒有交流）' : ''} 對上測試角色（困難的電腦操作；利刃、環繞世界之蛇是固定腳本），每組 ${half(N)} 場，種子 ${seed} 起。勝率 % ／平均活幾秒（最多 ${LIMIT}）`);
+  console.log(`${level}${K > 1 ? ' × ' + K + '（同一隊）' : ''} 對上測試角色（困難的電腦操作；利刃、環繞世界之蛇是固定腳本），每組 ${half(N)} 場，種子 ${seed} 起。勝率 % ／平均活幾秒（最多 ${LIMIT}）`);
   const wide = K > 1 ? 34 : 12; console.log(' '.repeat(wide) + F.map((f) => f.padStart(15)).join('')); const sum = F.map(() => [0, 0, 0, 0]); let errs = 0;
   for (const a of teams) console.log(a.padEnd(wide) + F.map((f, i) => { const o = out[a + '/' + f]; if (!o) return '?'.padStart(15); sum[i][0] += o.win; sum[i][1] += o.n; sum[i][2] += o.t; sum[i][3] += o.lives; errs += o.errs; return ((o.win / o.n * 100).toFixed(0) + '% / ' + (o.t / o.lives).toFixed(1)).padStart(15); }).join(''));
   console.log('平均'.padEnd(wide - 2) + sum.map((s) => ((s[0] / s[1] * 100).toFixed(1) + '% / ' + (s[2] / s[3]).toFixed(1)).padStart(15)).join(''));
@@ -197,7 +200,7 @@ function time(level, K, mode, secs) {
 // ------------------------------------------------------------------ 三級有沒有變
 function scenes() {
   const L = [];
-  for (const level of ['easy', 'normal', 'hard']) {
+  for (const level of ['maggot', 'easy', 'normal', 'hard']) {
     for (const map of ['ruins', 'city', 'base']) L.push({ mode: 'ffa', map, level, bots: 7 });
     L.push({ mode: 'timed', map: 'warehouse', level, bots: 11 }, { mode: 'melee', map: 'ruins', level, bots: 5 }, { mode: 'highdmg', map: 'city', level, bots: 5 }, { mode: 'zombie', map: 'base', level, bots: 5 },
       { mode: 'boss', map: 'ruins', level, bots: 3, boss: 'boss_sovereign' }, { mode: 'boss', map: 'city', level, bots: 5, boss: 'boss_brandmgr' }, { mode: 'heist', level, bots: 7 });
@@ -237,10 +240,12 @@ async function same(other) {
 
 (async () => {
   const a = process.argv.slice(2), num = (v, d) => (v === undefined || !(+v > 0) ? d : +v);
+  if (a[0] === '--child' && a[1] === 'team') { const G = load(HERE); console.log('\n' + JSON.stringify(Team.child({ G, Lv: require(path.join(HERE, 'server/botlevels.js')), seeded, gearOf, everyone: everyone() }, a[2], a[3], a[4], +a[5], +a[6], +a[7], a[8]))); return; }
   if (a[0] === '--child') { console.log('\n' + JSON.stringify(a[1] === 'duel' ? duels(a[2], a[3], a[4], +a[5], +a[6]) : a[1] === 'rival' ? rivals(a[2], a[3], a[4], +a[5], +a[6]) : scene(a[2], +a[3], +a[4]))); return; }
   if (a[0] === 'duel' && a[3]) await duel(a[1], a[2], a[3], num(a[4], 400), num(a[5], 1));
   else if (a[0] === 'matrix' && a[2]) await matrix(a[1], a[2], num(a[3], 40), num(a[4], 1), a[5]);
   else if (a[0] === 'rival' && a[3]) await rival(a[1], a[2], a[3], num(a[4], 60), num(a[5], 1), num(a[6], 1));
+  else if (a[0] === 'team' && a[2]) await Team.run(farm, a[1], a[2], half(num(a[3], 200)), a[4] || 'last', a[5] || 'mix', num(a[6], 1));
   else if (a[0] === 'time' && a[1]) time(a[1], num(a[2], 6), a[3] || 'ffa', num(a[4], 120));
   else if (a[0] === 'same' && a[1]) await same(a[1]);
   else console.log(require('fs').readFileSync(__filename, 'utf8').split('*/')[0].split('\n').slice(2).map((l) => l.replace(/^ \* ?/, '')).join('\n'));

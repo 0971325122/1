@@ -18,6 +18,7 @@
  *   - 單機的裝置真的跟不上（畫面一直掉格）：每個夢魘改成一秒想 7.5 次，中間那一次只看出手的時機（ease）。工作少掉將近四成，對困難的勝率只少一點點。
  */
 const Senses = require('./senses.js');
+const { Radio } = require('./radio.js');
 const { Mind } = require('./mind.js');
 const CFG = require('../shared/config.js');
 
@@ -42,6 +43,7 @@ function makeNightmare(room, p, rnd) {
   const own = () => stream((rnd || Math.random)() * 4294967296);
   let turns = turnsOf.get(room); if (!turns) { turns = new Turns(); turnsOf.set(room, turns); }
   const eye = Senses.open(p.id, { map: room.map.id, mode: room.mode, rnd: own(), beat: turns.seat() });
+  const radio = room.radio || (room.radio = new Radio(room)); radio.join(p);      // V0.35：跟隊友說話的線路（server/radio.js；沒有隊友的模式什麼都不會送）
   let seq = p.ack || 0, fresh = false, ready = false;
   const todo = [];                                                 // 想好了、還沒按下去的
   const TAU = Math.PI * 2, hand = {
@@ -52,10 +54,11 @@ function makeNightmare(room, p, rnd) {
       todo.push(() => room.onInput(p, msg));
     },
     weapon(i) { todo.push(() => room.onSwitch(p, i)); }, reload() { todo.push(() => room.onReload(p)); },
-    use(i) { todo.push(() => room.onUse(p, i)); }, cut() { todo.push(() => room.onUse(p)); }, pick(i) { todo.push(() => { if (room.onPick) room.onPick(p, i); }); }
+    use(i) { todo.push(() => room.onUse(p, i)); }, cut() { todo.push(() => room.onUse(p)); }, pick(i) { todo.push(() => { if (room.onPick) room.onPick(p, i); }); },
+    say(m) { todo.push(() => radio.post(p, m)); }                 // 說一句話：和按鍵一樣，等輪到的那一刻才說出去
   };
   // 接上螢幕。中途換成夢魘的電腦（單機換難度）要把「有變才送」的清單整份重送一次
-  p.socket = { id: p.sid, emit(name, data) { if (name === 's') { try { eye.feed(data); fresh = true; } catch (e) { bot.stats.errors = (bot.stats.errors || 0) + 1; bot.lastError = e; } } } };      // 眼睛出錯也一樣，不能讓整個房間停下來
+  p.socket = { id: p.sid, emit(name, data) { if (name === 's') { try { eye.feed(data, radio.take(p, data.t)); fresh = true; } catch (e) { bot.stats.errors = (bot.stats.errors || 0) + 1; bot.lastError = e; } } } };      // 眼睛出錯也一樣，不能讓整個房間停下來
   p.itVer = 0; p.fxVer = 0; p.stVer = 0; if ('hgSig' in p) p.hgSig = null; room.rosterDirty = true;
   const mind = new Mind({ look: eye.look, hand, rnd: own(), turns, lo: p.lo });
   const think = () => {
@@ -77,6 +80,7 @@ function makeNightmare(room, p, rnd) {
       for (let i = 0; i < todo.length; i++) todo[i]();
       todo.length = 0;
     },
+    mute(on) { radio.mute(p, on); mind.tm.deal = !on; },      // 不說、不聽、也沒有事先講好的分工（量「有沒有交流」差多少的時候用，tools/bots.js 的 team）
     ease(on) { mind.slack = !!on; },                 // 裝置跟不上：少想一點（server/local.js 決定；只看裝置快慢，每個夢魘都一樣）
     hurt() { /* 被誰打到由畫面上的 hit 事件知道 */ }
   };

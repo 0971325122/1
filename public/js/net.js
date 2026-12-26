@@ -274,6 +274,7 @@
     match: { state: 0, left: -1, round: 0 },
     bo: null, bd: null,                   // Boss 模式（V0.10）：bo 狀態（格式見 server/boss.js 開頭）、bd 每個人打了 Boss 多少傷害 { 編號: 傷害 }
     zw: null,                             // 喪屍模式的波次（V0.9，見 onSnapshot）
+    rd: false,                            // 自己這一隊有會說話的電腦（V0.35，見 onSnapshot）
     story: null, sy: null,                // 劇本模式（V0.13）：這個房間 { script, seats, code }、伺服器給自己的那一份
     roster: {},                           // id -> {id, name, kills, deaths, gone, ch(角色編號)}
     me: null,                             // 最新快照裡只給自己的資料
@@ -647,6 +648,7 @@
     Net.yc = s.yc || []; Net.yb = s.yb || []; Net.yx = s.yx || []; Net.yn = s.yn || [];
     Net.ft = s.ft || EMPTY_FT; Net.fd = byId(s.fd); Net.fb = byId(s.fb); if (s.as) Net.as = byId(s.as);      // V0.33（福爾圖娜；格式在 server/fortuna.js 開頭）
     Net.kw = s.kw || []; Net.kf = s.kf || []; Net.kz = s.kz || [];      // V0.27（巫女；格式在 server/miko.js 開頭）
+    Net.rd = Array.isArray(s.rd); if (Net.rd && s.rd.length) emit('say', s.rd);      // V0.35：隊友說的話（格式在 server/radio.js 開頭）；有這一欄 = 隊上有會說話的電腦
     if (s.me && s.me.yt) for (i = 0; i < s.me.yt.length; i++) Net.ytl[s.me.yt[i][0]] = 1;
     onHex(s, t / 1000);                                    // V0.16：法陣、魔彈（有才送，每一次都送）
     if (Array.isArray(s.bd)) { var bdm = {}; for (i = 0; i < s.bd.length; i++) bdm[s.bd[i][0]] = s.bd[i][1]; Net.bd = bdm; emit('damage'); }
