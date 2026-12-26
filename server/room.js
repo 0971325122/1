@@ -74,6 +74,8 @@ const MODES = require('../shared/modes.js');
 const { Horde } = require('./zombies.js');
 const { BossFight } = require('./boss.js');         // V0.10：Boss 模式
 const { Clash } = require('./clash.js');            // V0.41：團隊擊倒賽（只有接點，找「V0.41」）
+const { Radio } = require('./radio.js');            // V0.42：真人說話（只有接點，找「V0.42」）
+const { Orders } = require('./orders.js');
 const { Heist } = require('./heist.js');            // V0.22：偷禮物模式（只有接點，找「V0.22」）
 const { Story } = require('./story.js');            // V0.13：劇本模式（只有接點，找「V0.13」）
 const { Brood } = require('./brood.js');
@@ -180,7 +182,8 @@ class Room {
     this.coop = !!this.mode.coop && !this.legacy;
     this.respawnTime = this.mode.respawn || CFG.RESPAWN_TIME;
     this.minPlayers = this.mode.minPlayers || 2;
-    this.radio = null;                 // V0.35：隊友之間傳話的線路（server/radio.js；有會說話的電腦才會開）
+    this.radio = this.legacy || this.mode.story ? null : new Radio(this);      // V0.35：隊友之間傳話的線路（server/radio.js）；V0.42 起一開始就有，真人也會說話
+    this.orders = this.radio ? new Orders(this, this.radio) : null;            // V0.42：真人的標記、輪盤、隊長（server/orders.js）
     this.nb = 0; this.shut = '';       // V0.22：補位的電腦幾個（不佔真人的人數）；shut = 房間要關了（限時活動結束），給大家看的話
     this.heist = null;                 // 偷禮物模式（V0.22）才有的東西：禮物、煙囪
     this.sides = null;                 // V0.41：兩隊對抗的模式（偷禮物、團隊擊倒賽）——分隊、比分、補位的電腦（server/teams.js）
@@ -520,6 +523,7 @@ class Room {
     this.fateClear(p);                                   // V0.33
     if (p.link) this.unlink(p);
     if (!p.gone) this.flushStats(p, false, false);
+    if (this.orders) this.orders.left(p);                // V0.42
     this.players.delete(sid);
     this.byId.delete(p.id);
     this.freeIds.push(p.id);
@@ -549,6 +553,7 @@ class Room {
     this.yuleClear(p);                                   // V0.21
     this.mikoClear(p);                                   // V0.27
     this.fateClear(p);                                   // V0.33
+    if (this.orders) this.orders.left(p);                // V0.42：隊長斷線就空出來
     this.events.push(['gone', p.id]);
     this.rosterDirty = true;
   }
@@ -561,7 +566,7 @@ class Room {
       p.sid = socket.id; p.socket = socket; p.gone = false; p.goneUntil = 0;
       this.players.set(socket.id, p);
       p.queue = []; p.lastSeq = 0; p.ack = 0; p.credit = 1; p.idleTicks = 0; p.bits = 0;
-      p.itVer = 0; p.fxVer = 0; p.stVer = 0; p.hgSig = null; p.rtt = null;
+      p.itVer = 0; p.fxVer = 0; p.stVer = 0; p.hgSig = null; p.cmSig = null; p.rtt = null;
       p.acc.since = this.time;
       p.respawnAt = this.time;
       if (this.story) this.story.back(p);                // V0.13：接回原本的地方
@@ -583,6 +588,8 @@ class Room {
   }
 
   // ------------------------------------------------------------------ 來自客戶端的訊息（全部先驗證；回傳 false 代表封包格式不合法）
+  // V0.42：真人說話（標記、輪盤、隊長的指令…）。回傳給瀏覽器的回應 { ok, why }；格式在 server/orders.js 開頭
+  onSay(p, data) { return this.orders ? this.orders.take(p, data) : { ok: 0, why: 'mode' }; }
   onInput(p, data) {
     // [序號, 按鍵, 瞄準角度] 或 [序號, 按鍵, 瞄準角度, 準心距離]（第 4 個數字 V0.3 才有，舊客戶端不送也可以）
     // 第 5 個數字（V0.27.1）只有「瞄準中而且用滾輪轉過法陣」才送：法陣現在指向哪個角度。只有 hexInput 會看，其他時候沒有作用
@@ -864,7 +871,7 @@ class Room {
   spawn(p, at) {
     const s = at || (this.sides ? this.sides.spot(p) : this.pickSpawn(p));      // V0.22：在自己的煙囪旁邊；V0.41：開場在自己那一半，之後離敵人遠、離隊友近
     p.x = s.x; p.y = s.y;
-    p.alive = true;
+    p.alive = true; p.bornAt = this.time;
     p.invulnUntil = p.zb || this.story ? 0 : this.time + CFG.SPAWN_INVULN;      // 喪屍、劇本（V0.13）沒有重生無敵
     p.grip = null;
     p.ex = 0;
@@ -991,6 +998,7 @@ class Room {
     }
     if (this.sides) this.sides.after(now);                 // V0.22：禮物出現、撿起來、送進煙囪
     if (this.adm) this.adminAfter();                       // V0.36.2
+    if (this.orders) this.orders.tick(now);                // V0.42：指令到期、隊長離開、替真人數三二一
     this.updateMatch(now);
 
     // 記下這個 tick 結束時每個人的位置（延遲補償用）
@@ -4031,6 +4039,7 @@ class Room {
     this.setupMap();
     this.events.push(['map', this.map.id]);
     if (this.sides) this.sides.newRound();    // V0.22：重新分隊、換一批電腦
+    if (this.orders) this.orders.round();     // V0.42
     for (const p of this.players.values()) {
       p.kills = 0; p.deaths = 0; p.streak = 0; p.lastKillAt = 0; p.combo = 0;
       p.cd = zeroCd(); p.ccd = this.zeroCcd(p); p.fcd = 0; p.thrNext = 0;
@@ -4410,6 +4419,7 @@ class Room {
       if (this.wards.length || this.flames.length || this.worlds.length || this.mikoOn(p)) this.mikoSnap(p, msg, rows, dimR, now);      // V0.27：kw / kf / kz / me.of / mm / sn / sg
       if (this.sides) this.sides.snap(p, msg, rows, dimR);        // V0.22：hs / hg / hk / me.hq / hd；V0.41：hs
       if (this.radio) this.radio.snap(p, msg);                    // V0.35：rd 隊友說的話（敵人的封包裡沒有這一欄）
+      if (this.orders) this.orders.snap(p, msg);                  // V0.42：cm 隊長、指令和回覆（只有自己這一隊的）
       this.skinMe(p, msg.me, now);                                // V0.17：wr / fl
       if (anyMask) this.maskFor(p, msg);                          // V0.17：偽裝中的人換成化名——一定要是送出前的最後一步
       p.socket.emit('s', msg);

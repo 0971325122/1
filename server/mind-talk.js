@@ -49,6 +49,7 @@ P.startTeam = function () {
     };
   }
   this.startCalls(T, T.round !== this.look.round);                 // V0.38：特殊呼叫（mind-call.js）、戰術（mind-play.js）
+  this.startOrders(T, T.round !== this.look.round);                // V0.42：真人說的情報、隊長的指令（mind-order.js）
   // 新的一回合：大家的冷卻都重來，之前聽說的都不算數了
   if (T.round !== this.look.round) { T.round = this.look.round; for (const k of ['told', 'sent', 'had', 'intel', 'heard', 'eye', 'calls']) T[k] = {}; }
   // 倒下：分工、答應過的事都取消；聽來的消息留著
@@ -71,7 +72,7 @@ P.knownMates = function (now) {
 };
 P.mateOf = function (id) { const T = this.tm; return T.box[id] || (T.box[id] = { id, x: 0, y: 0, hpf: 1, t: 0, seen: false, c: null, k: null, till: -1 }); };
 // 不重複說同一件事：也看得到那裡、會說話的隊友裡，編號比我小的有幾個。他們先說；說了我就不用再說（剛開場還不知道誰會說話：先當作都會）
-P.before = function (x, y, now) { const T = this.tm, me = this.look.me.id; if (!T.since) T.since = now; let n = 0; for (const o of this.knownMates(now)) if (o.id < me && hyp(o.x - x, o.y - y) < 250 && (now - T.since < 8 || (T.heard[o.id] && now - T.heard[o.id].t < 60))) n++; return n; };
+P.before = function (x, y, now) { const T = this.tm, me = this.look.me.id; if (!T.since) T.since = now; let n = 0; for (const o of this.knownMates(now)) if (o.id < me && hyp(o.x - x, o.y - y) < 250 && ((now - T.since < 8 && !T.heard[o.id]) || (this.talks(o.id) && now - T.heard[o.id].t < 60))) n++; return n; };
 // 名單上有幾個隊友（倒下的也算）：一個都沒有就不用說話
 P.teamSize = function (now) {
   const T = this.tm, L = this.look, m = L.me; if (now - T.teamAt < 1) return T.mates; T.teamAt = now; T.mates = 0;
@@ -94,7 +95,7 @@ P.say = function (id, o, now, gap) {
   T.said[key] = now; T.queue.push({ id, o, until: now + (o.sure === 0 ? 0.6 : 1.2) }); return true;
 };
 P.reply = function (id, m, now, o) { o = o || {}; o.who = m.from; o.re = m.k; return this.say(id, o, now, 1.5); };
-const RUSH = { play: 1, can: 1, count: 1, halt: 1, yours: 1 };      // 戰術的一來一往：不用等上一句說完（V0.38）
+const RUSH = { play: 1, can: 1, count: 1, halt: 1, yours: 1, aye: 1, late: 1, cant: 1 };      // 戰術的一來一往：不用等上一句說完（V0.38）
 const AT = { spot: 1, focus: 1, ult: 1, spent: 1, grown: 1, eating: 1, brim: 1, horse: 1, changed: 1, ara: 1, seer: 1, mine: 1, trade: 1 };      // 這幾種說的是「他在哪裡」：排隊的時候他會動，說出口的那一刻再看一次
 // 排隊的時候情況變了：招已經用掉、不去幫了、他倒下了，就不說出口（說出來就不是真的）
 P.stillSo = function (id, m) {
@@ -136,6 +137,7 @@ P.note = function (dir, m, now, v) { const L = this.tm.log; L.push({ t: Math.rou
 P.talk = function (now) {
   const T = this.tm, L = this.look, m = L.me; if (!T.on || !T.deal) return;
   if (T.later.length) this.answer(now);
+  this.orderTick(now);                                                // V0.42：隊長的指令還在不在、報上做得出來的戰術
   this.playTick(now, this.knownMates(now));                           // V0.38：正在做的戰術、要不要喊一套
   if (T.queue.length) this.sayOut(now);
   if (now < T.talkAt) return; T.talkAt = now + 0.2; if (!this.teamSize(now)) return;
@@ -241,7 +243,7 @@ P.teamWorth = function (g, mates) {
   return s;
 };
 P.callFocus = function (now, mates) {
-  const T = this.tm, F = T.focus, me = this.look.me; if (now - (T.focusSaid || -9) < 1.6) return;
+  const T = this.tm, F = T.focus, me = this.look.me; if (now - (T.focusSaid || -9) < 1.6 || (T.order && T.order.k === 'strike' && this.under(now) === 2)) return;      // V0.42：隊長已經說打誰了
   const close = mates.filter((o) => { const f = this.T; return hyp(o.x - f.x, o.y - f.y) < REACH; }); if (!close.length) { T.callAt = 0; return; }
   let b = null, bs = -9; for (const g of this.near) { if (!g.seen || g.d > 300 || !this.hittable(g) || (g.t.npc && (g.t.max < 100 || this.near.length < 2))) continue; const s = this.teamWorth(g, close) + (F && F.who === g.id ? 0.35 : 0) + (g === this.T ? 0.12 : 0); if (s > bs) { bs = s; b = g; } }
   if (!b) return;
@@ -261,7 +263,7 @@ P.ccOf = function (o, now) {
   return b;
 };
 P.share = function (g, mates, now) {
-  const me = this.look.me, T = this.tm, list = [{ me: true, id: me.id, c: me.c, x: me.x, y: me.y, hpf: this.hpf, k: null }]; for (const o of mates) if (T.heard[o.id] && now - T.heard[o.id].t < 40) list.push(o);      // 只分給會回話的人（真人不一定在聽）
+  const me = this.look.me, T = this.tm, list = [{ me: true, id: me.id, c: me.c, x: me.x, y: me.y, hpf: this.hpf, k: null }]; for (const o of mates) if (this.talks(o.id) && now - T.heard[o.id].t < 40) list.push(o);      // 只分給會回話的人（真人不一定在聽）
   const out = { cc: 0, tank: 0, save: 0 }, left = list.slice(), take = (score) => { let b = -1, bs = 0; left.forEach((o, i) => { const s = score(o); if (s > bs) { bs = s; b = i; } }); return b < 0 ? 0 : left.splice(b, 1)[0].id; };
   out.cc = take((o) => { const v = this.ccOf(o, now); return v ? v + 1 - hyp(o.x - g.x, o.y - g.y) / 400 : 0; });
   out.tank = take((o) => { const c = o.c; return c ? (o.me ? me.max || c.stats.hp : o.k ? o.k.max : c.stats.hp) / 100 * o.hpf + (c.resist ? 0.4 : 0) + 0.05 : 0.1; });
@@ -274,8 +276,8 @@ P.hear = function (now) {
   const T = this.tm, L = this.look, C = this.ch, alive = L.me.alive && !!L.me.c;
   for (const m of L.mail) {
     const K = KINDS[m.k]; if (!K) continue; const at = now - (L.tick - m.t) / CFG.TICK_RATE;
-    T.heard[m.from] = { x: m.mx || 0, y: m.my || 0, hpf: (m.hp || 0) / 100, t: at, n: m.n || 0, pts: m.pts || 0 }; T.at = -1;
-    const v = HEAR[K.id] ? HEAR[K.id](this, m, now, at, alive) : this.callHear(K.id, m, now, at, alive); this.note('in', m, now, v);
+    T.heard[m.from] = { x: m.mx || 0, y: m.my || 0, hpf: (m.hp || 0) / 100, t: at, n: m.n || 0, pts: m.pts || 0, man: !!m.man }; T.at = -1;
+    const v = K.man || K.cmd ? this.hearMan(K, m, now, at, alive) : HEAR[K.id] ? HEAR[K.id](this, m, now, at, alive) : this.callHear(K.id, m, now, at, alive); this.note('in', m, now, v);
     if (v && v.news && C.news.length < 4) C.news.push(['told', m.from, m.k, m.sure, m.why || 0, m.num]);
     if (v && alive) { if (v.yes) this.stats.agree = (this.stats.agree || 0) + 1; else if (v.no) this.stats.decline = (this.stats.decline || 0) + 1; }
   }
@@ -343,6 +345,7 @@ const HEAR = {
   ok(M, m, now) { const T = M.tm; if (T.doubt[m.from]) T.doubt[m.from] = -1; if (m.who === M.look.me.id && (m.re === CODE.help || m.re === CODE.focus)) { T.coming[m.from] = now + Math.min(8, (m.eta || 0) + 1.5); return { news: m.re === CODE.help }; } const c = T.calls[m.who]; if (c && m.re === CODE.help) c.took = (c.took || 0) + 1; return null; },
   no(M, m, now) { const T = M.tm; M.hearCant(m); if (m.who === M.look.me.id) { if (m.re !== CODE.play) delete T.coming[m.from]; return { news: m.re === CODE.help }; } return null; }
 };
+P.helpHim = function (m, now, at, alive) { return HEAR.help(this, m, now, at, alive); };      // V0.42：真人說「幫我」走同一套
 // 想好了要怎麼回答
 P.answer = function (now) {
   const T = this.tm; for (let i = 0; i < T.later.length; i++) {
@@ -362,7 +365,7 @@ P.answer = function (now) {
 // ------------------------------------------------------------------ 照做
 // 選目標的加分：講好集火的人、追著隊友打的人
 P.teamPick = function (f, now) {
-  const T = this.tm; if (!T.on) return 0; let s = T.deal ? this.playPick(f, now) + this.callPick(f, now) * this.handy(f) : 0; const F = T.focus;
+  const T = this.tm; if (!T.on) return 0; let s = T.deal ? this.playPick(f, now) + this.callPick(f, now) * this.handy(f) : 0; const F = T.focus; s += this.askPick(f, now);
   if (F && F.who === f.id && now < F.until) { const q = this.handy(f); s += (FOCUS + WEAK * (1 - Math.min(1, f.hp / f.t.max))) * q; }
   if (T.cover && now < T.cover.until) { if (T.peel === f.id) s += 0.5; } else if (T.peel) T.peel = 0;
   if (T.role === 'save') for (const o of this.knownMates(now)) if (o.seen && o.hpf < 0.4 && hyp(o.x - f.x, o.y - f.y) < 120) { s += 0.6; break; }      // 留著救人的：先打追著血少的隊友的那個
@@ -372,7 +375,7 @@ P.teamPick = function (f, now) {
 P.handy = function (f) { let d = 1e9; for (const g of this.near) if (g.seen && g.d < d) d = g.d; return clamp(1 - Math.max(0, f.d - Math.max(d, this.arm.gun ? this.arm.R * 0.8 : this.arm.R)) / EXTRA, 0, 1); };
 // 控制技能接著放，不要疊在一起
 P.teamCast = function (k, f, now) {
-  const T = this.tm; if (!T.on) return 0; let v = T.deal ? this.playCast(k, f, now) : 0; if (T.deal && about(k).dmg >= f.hpe * 0.8 && this.spared(f, now)) v -= 0.8; if (!cc(k)) return v; const F = T.focus, me = this.look.me.id, s = about(k);
+  const T = this.tm; if (!T.on) return 0; let v = T.deal ? this.playCast(k, f, now) : 0; v += this.askCast(k, f, now); if (T.deal && about(k).dmg >= f.hpe * 0.8 && this.spared(f, now)) v -= 0.8; if (!cc(k)) return v; const F = T.focus, me = this.look.me.id, s = about(k);
   if (F && F.who === f.id && now < F.until) { if (F.cc === me) v += f.still < 0.15 ? 0.25 : 0; else if (F.cc && now - F.t < 1.2 && f.still < 0.1) v -= WAIT; }
   if (T.hold && T.hold.who === f.id && now < T.hold.until) v -= HOLD;
   if (this.ch.s.near && f.still > (s.delay || 0) + 0.45) v -= CHAIN;

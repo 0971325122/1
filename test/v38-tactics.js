@@ -141,7 +141,7 @@ const full = (p, k) => { p.hp = p.maxHp * (k || 1); };
   });
   await test('沒有隊友的模式、簡單到困難、蛆蛆：不會有這些呼叫和戰術', async () => {
     for (const mode of ['ffa', 'timed', 'highdmg']) { const w = squad(254, { mode, map: 't_open35' }); for (const [i, c] of ['miko', 'fortuna', 'vampire', 'wendigo'].entries()) w.bot('n' + i, c, 300 + i * 70, 300, 0); w.run(SEC * 15); assert(!w.posts.length && w.bots.every((b) => !b.stats.play && !b.mind.tm.play && !b.stats.errors), mode); }
-    for (const lv of ['maggot', 'easy', 'normal', 'hard']) { const w = squad(255); for (const [i, c] of ['miko', 'fortuna', 'vampire', 'wendigo'].entries()) w.bot('n' + i, c, OX - 60 + i * 40, OY, i % 2, lv); w.run(SEC * 8); assert(w.room.radio === null && w.bots.every((b) => !b.mind), lv); }
+    for (const lv of ['maggot', 'easy', 'normal', 'hard']) { const w = squad(255); for (const [i, c] of ['miko', 'fortuna', 'vampire', 'wendigo'].entries()) w.bot('n' + i, c, OX - 60 + i * 40, OY, i % 2, lv); w.run(SEC * 8); assert(!w.posts.length && w.room.radio.ears.size === 0 && w.bots.every((b) => !b.mind), lv); }
   });
 
   group('戰術的流程');

@@ -102,13 +102,13 @@ P.failed = function (id, now) { const F = this.tm.fails[id]; if (!F || !F.n) ret
 
 // ------------------------------------------------------------------ 喊
 P.playCall = function (now, mates) {
-  const T = this.tm, m = this.look.me, f = this.T; T.playAt = now + EVERY; if (!f || !f.on || !f.seen || this.helpless || this.muted || this.wind || this.stance || (f.t.fl & CFG.FL.INVULN)) { T.wantAt = 0; return; }
+  const T = this.tm, m = this.look.me, f = this.T; T.playAt = now + EVERY; if (this.under(now) === 2 || !f || !f.on || !f.seen || this.helpless || this.muted || this.wind || this.stance || (f.t.fl & CFG.FL.INVULN)) { T.wantAt = 0; return; }
   if (this.load().n >= 2 || (this.heist() && (this.plan.id === 'carry' || this.plan.id === 'deliver'))) return;      // 背著禮物：先回家
   const boss = !!f.t.c.boss, horde = f.t.npc && !boss, near = this.partners(mates, f, now); if (!near.length) { T.wantAt = 0; return; }
   if (horde && this.near.length < 4) return;
   const cold = this.quiet(2); let b = null, D = null; for (const q of PLAYS) {
     if (q.id === 'scatter' || (q.cold && !cold) || (boss && !q.boss) || (horde && !q.horde) || (T.noPlay && T.noPlay.has(q.id)) || now < (T.skip[q.id] || 0)) continue; const r = q.plan(this, f, near, now); if (!r || (q.own && q.need[letter(r, m.id)])) continue;      // 要用到我的招的：等我自己覺得現在該放那一招的時候才喊（playFirst），不為了湊戰術硬放
-    const n = this.failed(q.id, now); if (n >= 2) r.v -= FAIL * (n - 1); if (T.want === q.id) r.v += 0.03; if (r.v >= LEAST && (!b || r.v > b.v)) { b = r; D = q; }
+    const n = this.failed(q.id, now); if (n >= 2) r.v -= FAIL * (n - 1); if (T.want === q.id) r.v += 0.03; if (r.v >= LEAST - (now < (T.bold || 0) ? 0.12 : 0) && (!b || r.v > b.v)) { b = r; D = q; }
   }
   if (!b) { T.wantAt = 0; T.want = ''; return; }
   // 輪到誰先喊
@@ -123,7 +123,7 @@ P.playCall = function (now, mates) {
 // 找得到誰一起做：會說話的、剛剛還看得到他在哪裡的，他的畫面裡也看得到那個敵人，而且沒有正在跟別的敵人貼身打
 P.partners = function (mates, f, now) {
   const T = this.tm, L = this.look, W = L.map.PW, H = L.map.PH; return mates.filter((o) => {
-    if (!o.c || !T.heard[o.id] || now - T.heard[o.id].t > 40 || now - o.t > 1.5) return false; const cx = clamp(o.x, HW, W - HW), cy = clamp(o.y, HH, H - HH); if (Math.abs(f.x - cx) > HW - 6 || Math.abs(f.y - cy) > HH - 6) return false;
+    if (!o.c || !this.talks(o.id) || now - T.heard[o.id].t > 40 || now - o.t > 1.5) return false; const cx = clamp(o.x, HW, W - HW), cy = clamp(o.y, HH, H - HH); if (Math.abs(f.x - cx) > HW - 6 || Math.abs(f.y - cy) > HH - 6) return false;
     const e = hyp(o.x - f.x, o.y - f.y); for (const g of this.foes.values()) if (g !== f && g.on && !g.t.npc) { const d = hyp(o.x - g.x, o.y - g.y); if (d < 90 && d < e - 40) return false; } return true;
   });
 };
@@ -138,7 +138,7 @@ P.playAsk = function (D, b, f, now) {
  * 回傳 true = 喊了，這一招先留著。快死了、這一招就打得死他的時候不等
  */
 P.playFirst = function (k, f, now) {
-  const T = this.tm; if (!T.on || !T.deal || T.play || now < T.hush || now < T.playAt - EVERY || (k.cooldown < 20 && (!this.quiet(1.5) || f.still > 0.2)) || this.plan.id === 'last' || this.hpf < 0.25 || f.hpe < about(k).dmg || this.muted || this.load().n >= 2) return false;
+  const T = this.tm; if (!T.on || !T.deal || T.play || (this.under(now) === 2 && !(T.order.k === 'strike' && T.order.who === f.id)) || now < T.hush || now < T.playAt - EVERY || (k.cooldown < 20 && (!this.quiet(1.5) || f.still > 0.2)) || this.plan.id === 'last' || this.hpf < 0.25 || f.hpe < about(k).dmg || this.muted || this.load().n >= 2) return false;
   for (const D of PLAYS) {
     let slot = ''; for (const s in D.need || {}) if (D.need[s].indexOf(k.kind) >= 0) slot = s; if (!slot || (D.own && slot !== D.first) || (T.noPlay && T.noPlay.has(D.id)) || now < (T.skip[D.id] || 0) || (f.t.c.boss ? !D.boss : f.t.npc)) continue; const near = this.partners(this.knownMates(now), f, now); if (!near.length) return false;
     const r = D.plan(this, f, near, now); if (!r) continue; const n = this.failed(D.id, now); if (n >= 2) r.v -= FAIL * (n - 1); if (r.v >= LEAST && r[slot] === this.look.me.id && this.playAsk(D, r, f, now)) return true;
@@ -160,7 +160,8 @@ P.playAble = function (p, now) {
 
 // ------------------------------------------------------------------ 聽（mind-talk.js 的 HEAR 叫）
 P.hearPlay = function (m, now, alive) {
-  const T = this.tm, D = BY[m.play], me = this.look.me; if (!D || !alive) return null; const old = T.play, role = letter(m, me.id);
+  const T = this.tm, D = BY[m.play], me = this.look.me; if (!D || !alive) return null; const old = T.play && m.v >= 99 ? null : T.play, role = letter(m, me.id);
+  if (m.v >= 99) { if (T.play) this.playEnd(now, T.play.st === 'go' ? 'part' : 'drop'); T.queue = T.queue.filter((q) => q.id !== 'play' && q.id !== 'count'); T.order = null; }      // V0.42：真人喊的一定聽，手上那一套、隊長之前的指令都放下
   if (old && old.by !== m.from) {
     if (old.st === 'go' || old.st === 'count' || old.by !== me.id) { if (role) { this.reply('no', m, now, { why: LINES.WHY_CODE.busy }); return { no: 'busy', news: false }; } return null; }      // 已經在做別的了
     if (old.v > m.v || (old.v === m.v && me.id < m.from)) return { no: 'better', news: false };                                                                                     // 兩個人同時喊：我的比較好，等他聽我的

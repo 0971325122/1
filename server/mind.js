@@ -177,11 +177,12 @@ class Mind {
     this.stance = ''; this.stanceAt = 0; this.den = null; this.duck = 0;      // V0.34.1（mind-rival.js）
     this.wk = { zones: null, T: null, hp: 100, open: null, G: null, wp: null, atk: 0, melee: false, shield: false, heavy: false, fr: 0, tm: 9, sw: -1, loot: [], run: 0, base: 0, close: false, can: false, cost: 0, best: 0, bdi: 0, brun: 0, di: 0 };
     this.ch = null; this.tm = null;                  // V0.35：思維鏈（mind-chain.js）、隊友交流（mind-talk.js）
+    this.pb = null;                                  // V0.42：混戰的公開短句（mind-pub.js）
     this.reset();
   }
 
   reset() {
-    this.startTeam(); this.startChain();
+    this.startTeam(); this.startChain(); this.startPub();
     this.aim = this.look.me.aim || 0; this.aimD = 100; this.prev = 0; this.tap = 0; this.want = null; this.calm = false; this.dozed = false; this.bits = 0; this.moveBits = 0; this.di = 0; this.diAt = -1e9; this.run = 0;
     this.T = null; this.plan = { id: 'roam', band: null, wB: 0, wG: 1, wR: 1, cover: 0, sprint: 0, free: 0, ambush: 0 };
     this.intent = null; this.combo = null; this.whiff = null; this.path = null; this.job = null; this.dangers = []; this.bullets = new Map(); this.spears = new Map();
@@ -192,7 +193,7 @@ class Mind {
 
   tick() {
     const L = this.look, m = L.me, now = L.now;
-    if (L.due && L.mail.length) this.hear(now);      // 倒下的時候也聽得到
+    if (L.due && L.mail.length) { if (this.pb) this.pubHear(now); else this.hear(now); }      // 倒下的時候也聽得到
     if (!m.alive || !m.c || L.match[0] === 2) { if (this.wasAlive) { this.reset(); this.wasAlive = false; } this.hand.send(0, this.aim, this.aimD); return; }
     if (!this.wasAlive) { this.reset(); this.wasAlive = true; this.stuckX = m.x; this.stuckY = m.y; this.stuckAt = now; }
     this.ownNews(now); if (L.pact || this.pactId) this.pactTick(now);
@@ -270,7 +271,7 @@ class Mind {
         case 'die': this.fallen(e, now); break;
         case 'amd': this.teamAmend(e); break;
         case 'hit':
-          this.tally(e);
+          this.tally(e); if (this.pb) this.pubHit(e, now);
           if (e[1] === m.id) { if (e[2] !== m.id) { this.hurtAt = now; this.hurtBy = e[2]; } }
           else if (e[2] === m.id) { if (e[3] > 0) this.lastGive = now; this.lastHit[e[1]] = { t: now, at: seen, w: e[7], dmg: e[3] }; }
           break;
@@ -543,4 +544,4 @@ class Mind {
 
 Mind.armOf = armOf; Mind.usable = usable; Mind.spacious = spacious; Mind.Foe = Foe;
 module.exports = { Mind, BEAT, STEP, danger, hyp, armOf, usable, spacious, gapsOf, clearLine, glide, drift, spareCc, follow, clamp, adiff, S, SH, PX, PY, FD, DX, DY, DB, SLOT };
-require('./mind-act.js'); require('./mind-link.js'); require('./mind-duel.js'); require('./mind-move.js'); require('./mind-wits.js'); require('./mind-kit.js'); require('./mind-toss.js'); require('./mind-mode.js'); require('./mind-scope.js'); require('./mind-fate.js'); require('./mind-rival.js'); require('./mind-chain.js'); require('./mind-talk.js'); require('./mind-call.js'); require('./mind-play.js');      // 其他的方法（出手、走位）裝到 Mind.prototype 上
+require('./mind-act.js'); require('./mind-link.js'); require('./mind-duel.js'); require('./mind-move.js'); require('./mind-wits.js'); require('./mind-kit.js'); require('./mind-toss.js'); require('./mind-mode.js'); require('./mind-scope.js'); require('./mind-fate.js'); require('./mind-rival.js'); require('./mind-chain.js'); require('./mind-talk.js'); require('./mind-call.js'); require('./mind-play.js'); require('./mind-order.js'); require('./mind-pub.js');      // 其他的方法（出手、走位）裝到 Mind.prototype 上

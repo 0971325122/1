@@ -117,15 +117,15 @@ function match(seed, casts, humans, o) {
     assert(rows.map((r) => r[1]).join() === 'help,back,spot,go' && at[0] <= 2, '應該是：急的先 → 等不到一秒的撤退 → 隔很久的發現敵人 → 你先走：' + txt);
     assert(at[1] - at[0] >= GAP && at[1] <= 100, '急的等超過 1 秒：' + txt); assert(at[2] - at[1] >= QUIET && at[2] - rows[2][2] <= 20, '不急的太密、或補說了很久以前的：' + txt); assert(at[3] >= 420, '對已經倒下的人說了：' + txt); return txt;
   });
-  await test('敵人看不到：三對三打 60 秒，兩隊的真人收到的每一個封包，說話的都是自己隊友；沒有隊友會說話的人連這一欄都沒有', async () => {
+  await test('敵人看不到：三對三打 60 秒，兩隊的真人收到的每一個封包，說話的都是自己隊友；同一隊沒有別人的時候連這一欄都沒有', async () => {
     const w = match(4, [['vampire', 'lich', 'wendigo'], ['dullahan', 'miko', 'succubus']], true); for (const p of w.h) p.tape.length = 0; w.run(60 * SEC); let n = [0, 0];
     w.h.forEach((p, t) => { for (const s of p.tape) { assert(Array.isArray(s.rd), '隊上有夢魘卻沒有 rd'); for (const r of s.rd) { const q = w.room.byId.get(r[0]); assert(q && q.team === t && q !== p, `第 ${t} 隊收到 ${q && q.name} 說的話`); assert((r.length === 9 || r.length === 10) && r.every((v) => typeof v === 'number'), J(r)); n[t]++; } } });
     assert(n[0] > 5 && n[1] > 5, '說太少：' + n); const has = (o) => { const v = squad(5, o); if (o.lv) v.bot('A', 'vampire', 300, 300, 0, o.lv); const h = v.man('人', 'lich', 340, 300, 0); h.tape = []; v.man('敵', 'lich', 700, 300, 1); v.run(60); return h.tape.some((s) => 'rd' in s); };
-    assert(!has({ lv: 'hard' }), '隊友是困難的電腦也送了 rd'); assert(!has({ mode: 'ffa', map: 't_open35', lv: 'nightmare' }), '自由混戰也送了 rd'); assert(has({ mode: 'zombie', map: 't_open35', lv: 'nightmare' }) && has({ mode: 'boss', map: 't_open35', lv: 'nightmare' }), '喪屍、Boss 模式應該要有'); return `兩隊各顯示 ${n.join('、')} 句`;
+    assert(has({ lv: 'hard' }), 'V0.42 起，隊友是別的電腦、真人也有這一欄（隊長的指令、標記要看得到）'); assert(!has({}), '同一隊沒有別人也送了 rd'); assert(!has({ mode: 'ffa', map: 't_open35', lv: 'nightmare' }), '自由混戰也送了 rd'); assert(has({ mode: 'zombie', map: 't_open35', lv: 'nightmare' }) && has({ mode: 'boss', map: 't_open35', lv: 'nightmare' }), '喪屍、Boss 模式應該要有'); return `兩隊各顯示 ${n.join('、')} 句`;
   });
-  await test('沒有隊友的模式不能私下傳訊息：混戰裡一句都送不出去；簡單、普通、困難、蛆蛆不會說話', async () => {
+  await test('沒有隊友的模式不能私下傳訊息：混戰裡夢魘不會自己開口（只有 V0.42 的公開短句說得出去）；簡單、普通、困難、蛆蛆不會說話', async () => {
     for (const mode of ['ffa', 'timed', 'melee', 'highdmg']) { const w = squad(6, { mode, map: 't_open35' }); for (let i = 0; i < 4; i++) w.bot('n' + i, official[i], 300 + i * 90, 300, 0); w.run(20 * SEC); assert(!w.posts.length && !w.room.radio.on && w.bots.every((b) => !b.mind.tm.on && !b.stats.errors), mode + ' 說了 ' + w.posts.length + ' 句'); }
-    for (const lv of ['maggot', 'easy', 'normal', 'hard']) { const w = squad(7); for (let i = 0; i < 4; i++) w.bot('n' + i, official[i], OX - 60 + i * 60, OY, i % 2, lv); w.run(10 * SEC); assert(w.room.radio === null, lv + ' 開了線路'); }
+    for (const lv of ['maggot', 'easy', 'normal', 'hard']) { const w = squad(7); for (let i = 0; i < 4; i++) w.bot('n' + i, official[i], OX - 60 + i * 60, OY, i % 2, lv); w.run(10 * SEC); assert(!w.posts.length && w.room.radio.ears.size === 0, lv + ' 說話了'); }
     const w = squad(8), a = w.bot('A', 'vampire', OX, OY, 0); w.bot('B', 'lich', OX + 60, OY, 0); w.man('敵', 'lich', 900, 600, 1); w.start(); assert(w.room.radio.ears.has(a.p), '沒有加入'); Levels.make(w.room, a.p, 'hard', seeded(1)); assert(!w.room.radio.ears.has(a.p), '換成困難之後還在線路上'); Levels.make(w.room, a.p, 'nightmare', seeded(1)); assert(w.room.radio.ears.has(a.p) && w.room.radio.mouths.has(a.p), '換回夢魘沒有接上'); Levels.make(w.room, a.p, 'maggot', seeded(1)); assert(!w.room.radio.ears.has(a.p) && !w.room.radio.mouths.has(a.p), '換成蛆蛆之後還在線路上');
   });
 

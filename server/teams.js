@@ -85,7 +85,7 @@ class Teams {
     this.bots = this.bots.map((b) => {
       const want = this.levelOf(b.p.team);
       if (b.level === want) return b;
-      if (Bots.LEVELS[b.level] && Bots.LEVELS[want]) { b.L = Bots.LEVELS[want]; return b; }      // 簡單、普通、困難是同一個腦袋，換一組數字就好
+      if (Bots.LEVELS[b.level] && Bots.LEVELS[want]) { b.L = Bots.LEVELS[want]; b.p.lvl = want; return b; }      // 簡單、普通、困難是同一個腦袋，換一組數字就好
       return Levels.make(this.room, b.p, want, this.rnd);
     });
   }

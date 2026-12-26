@@ -29,7 +29,9 @@
     controls: 'auto',     // 操作方式：auto 自動判斷 / touch 觸控 / mouse 鍵盤滑鼠（V0.2.1）
     touchSize: 1,         // 觸控按鈕大小倍率：0.85 小 / 1 普通 / 1.2 大（V0.2.1）
     autoAim: true,        // 觸控：攻擊鈕沒有拖曳時自動瞄準最近看得到的敵人（V0.2.1）
-    fullscreen: true      // 觸控：加入戰場時切換全螢幕並鎖定橫向（V0.2.1）
+    fullscreen: true,     // 觸控：加入戰場時切換全螢幕並鎖定橫向（V0.2.1）
+    comms: 'lite',        // 隊友交流：lite 精簡（只顯示和自己有關的）/ full 完整 / off 關閉（V0.42）
+    markKey: 'Mouse1', markKey2: 'KeyZ', replyKey: 'KeyT'      // 標記／輪盤（兩個鍵都可以）、回覆（V0.42）：'Mouse1' = 滑鼠中鍵，其他是鍵盤的 code
   };
   var data = {}, k, listeners = [];
   for (k in DEFAULTS) data[k] = DEFAULTS[k];
@@ -42,6 +44,8 @@
   if (['full', 'mild'].indexOf(data.ending) < 0) data.ending = DEFAULTS.ending;
   if (['short', 'std', 'long'].indexOf(data.residue) < 0) data.residue = DEFAULTS.residue;
   if (['side', 'top'].indexOf(data.serpentView) < 0) data.serpentView = DEFAULTS.serpentView;
+  if (['lite', 'full', 'off'].indexOf(data.comms) < 0) data.comms = DEFAULTS.comms;
+  ['markKey', 'markKey2', 'replyKey'].forEach(function (q) { if (!/^[A-Za-z0-9]{2,20}$/.test(data[q])) data[q] = DEFAULTS[q]; });
   if (!(data.touchSize >= 0.7 && data.touchSize <= 1.5)) data.touchSize = DEFAULTS.touchSize;
   PA.Settings = {
     data: data, defaults: DEFAULTS,

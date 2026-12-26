@@ -1,0 +1,55 @@
+'use strict';
+/*
+ * PIXEL ARENA V0.42 - 這個人現在看不看得到那個人（真人說話、標記的檢查用；server/orders.js、server/radio.js）
+ *
+ * 兩層都要過才算看得到：
+ *   rowSeen   伺服器有沒有把那個人送給他：和 room.broadcast() 過濾每一列的規則一樣（被閃到、視野變暗、煙霧擋住的連線）。
+ *             test/v42-orders.js 有一項拿真的封包逐一核對，broadcast() 的規則改了這裡沒跟著改就會不過
+ *   onScreen  那個位置在不在他的畫面裡：鏡頭 = 自己 + 往準心偏一點（和 public/js/game.js 的 updateCamera 一樣的倍率），再放寬 PAD 抵掉網路延遲和鏡頭的緩動
+ *
+ * 編號：穿著皮的皮行者在敵人眼裡是另一個編號（化名）。idFor(room, 誰在看, 那個人) = 他眼裡的編號；find 反過來，照他眼裡的編號找到是誰——
+ * 真的編號找不到穿著皮的人，所以送真的編號來標記等於「看不到」。
+ */
+const CFG = require('../shared/config.js');
+const { WEAPONS, THROWABLES, SKILLS, ACT } = require('../shared/weapons.js');
+const CHARS = require('../shared/characters.js');
+
+const HW = CFG.VIEW_W / 2, HH = CFG.VIEW_H / 2, PAD = 26;
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+
+function rowSeen(room, p, q) {
+  if (q === p || !q.alive || !p.alive) return true;
+  const now = room.time, dx = q.x - p.x, dy = q.y - p.y, d2 = dx * dx + dy * dy;
+  if (now < p.flashUntil && d2 > THROWABLES.flash.hideDist ** 2) return false;
+  const dim = room.sightOf(p); if (dim && d2 > dim * dim) return false;
+  if (room.smokes.length) { const eye = p.mz ? room.hexEye(p) : p; if (room.smoked(eye.x, eye.y, q.x, q.y)) return false; }
+  return true;
+}
+
+// 他的畫面現在照著哪裡：中心和半寬、半高
+function screenOf(room, p) {
+  const w = WEAPONS[p.w] || {}, act = room.actOf(p, room.time), hold = act === ACT.CHAR_HOLD ? CHARS.holdSkill(p.chr) : null; let z = 1, look = 0.28;
+  if (act === ACT.CHARGE_EXECUTE || act === ACT.AIR || act === ACT.LAND) { z = SKILLS.execute.viewZoom || 1.5; look = 0.18; }
+  else if (hold) { z = hold.viewZoom || 1.5; look = 0.18; }
+  else if (w.tail) { z = w.tail.viewZoom || 1; look = w.tail.look || look; }
+  else if (act === ACT.FOCUS) { z = SKILLS.headshot.viewZoom || 1.35; look = 0.55; }
+  else if (w.sniper && (p.bits & CFG.IN.ALT)) look = 0.8;
+  const hw = HW * z, hh = HH * z, map = room.map; let x = p.x, y = p.y;
+  if (p.mz) { const e = room.hexEye(p); x = e.x; y = e.y; }
+  else { x += clamp(Math.cos(p.aim) * p.aimD, -hw, hw) * look; y += clamp(Math.sin(p.aim) * p.aimD, -hh, hh) * look; }
+  return { x: clamp(x, hw, Math.max(hw, map.PW - hw)), y: clamp(y, hh, Math.max(hh, map.PH - hh)), hw, hh };
+}
+function onScreen(room, p, x, y, pad) { const s = screenOf(room, p), e = pad === undefined ? PAD : pad; return Math.abs(x - s.x) <= s.hw + e && Math.abs(y - s.y) <= s.hh + e; }
+
+// 看得到這個人：伺服器有送、在畫面裡、而且人在場上（鑽進煙囪裡的那一小段看不到）
+function seen(room, p, q, pad) { return q.alive && !q.gone && !(q.air && q.air.flue) && rowSeen(room, p, q) && onScreen(room, p, q.x, q.y, pad); }
+
+const masked = (room, viewer, q) => !!q.wr && q !== viewer && !room.ally(viewer, q) && !(viewer.chr.sense && room.sensed(viewer, q));
+function idFor(room, viewer, q) { return masked(room, viewer, q) ? q.wr.alias : q.id; }
+function find(room, viewer, id) { for (const q of room.players.values()) if (!q.gone && idFor(room, viewer, q) === id) return q; return null; }
+// 某一句話裡的編號（說話的人眼裡的）換成另一個人眼裡的。那層皮已經脫掉了：編號照舊（誰也對不上他現在的樣子，標記就停在原地）
+function relay(room, viewer, id) {
+  if (!id) return 0; for (const q of room.players.values()) if (q.wr && q.wr.alias === id) return idFor(room, viewer, q); return id;
+}
+
+module.exports = { rowSeen, screenOf, onScreen, seen, idFor, find, relay, PAD };

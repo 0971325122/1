@@ -207,6 +207,9 @@
     pickup: function (d) { tone(d, { dur: 0.08, f0: 660, wave: 'square', vol: 0.16 }); tone(d, { dur: 0.16, f0: 990, wave: 'square', vol: 0.16 }, 0.07); },
     kill: function (d) { tone(d, { dur: 0.1, f0: 880, wave: 'square', vol: 0.2 }); tone(d, { dur: 0.25, f0: 1320, wave: 'square', vol: 0.2 }, 0.09); },
     hurt: function (d) { tone(d, { dur: 0.12, f0: 150, f1: 70, wave: 'square', vol: 0.3 }); },
+    // V0.42 隊長的指令：短短兩聲往上；只對我下的多一聲、更亮
+    order: function (d) { tone(d, { dur: 0.07, f0: 587, wave: 'square', vol: 0.16 }); tone(d, { dur: 0.12, f0: 880, wave: 'square', vol: 0.16 }, 0.075); },
+    orderme: function (d) { tone(d, { dur: 0.07, f0: 587, wave: 'square', vol: 0.22 }); tone(d, { dur: 0.07, f0: 880, wave: 'square', vol: 0.22 }, 0.07); tone(d, { dur: 0.2, f0: 1175, wave: 'square', vol: 0.24 }, 0.14); tone(d, { dur: 0.2, f0: 2350, wave: 'triangle', vol: 0.1 }, 0.14); },
     ui: function (d) { tone(d, { dur: 0.05, f0: 700, f1: 900, wave: 'square', vol: 0.12 }); },
     step: function (d) { noise(d, { dur: 0.04, f0: 500, f1: 200, vol: 0.12 }); },
 

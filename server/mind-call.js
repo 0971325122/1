@@ -215,7 +215,7 @@ P.callPlan = function (f, pl, now) {
 // 這個做法真正的原因（思維鏈寫的就是它；之後計畫又被改掉的話就不算）
 P.note1 = function (why, id) { this.ch.said = { why, id: id || this.plan.id }; };
 // 分開走：散開中、或騎馬的人衝過來的時候，離隊友遠一點的走法加一點分（mind-move.js 的 judge 叫）
-P.apartAt = function (x, y) { const A = this.tm.apart; const e = A.r ? A.r + 8 - hyp(x - A.x, y - A.y) : 0; let v = e > 0 ? -0.3 - 0.9 * e / A.r : 0; for (const o of this.tm.list) if (o.seen) { const d = hyp(o.x - x, o.y - y); if (d < 64) v -= (64 - d) / 64 * 0.16; } return v; };
+P.apartAt = function (x, y) { const A = this.tm.apart; const e = A.r ? A.r + 8 - hyp(x - A.x, y - A.y) : 0; let v = e > 0 ? -0.3 - 0.9 * e / A.r : 0; for (const o of this.tm.list) if (o.seen) { const d = hyp(o.x - x, o.y - y), R = A.wide ? 115 : 64; if (d < R) v -= (R - d) / R * (A.wide ? 0.6 : 0.16); } return v; };      // wide：隊長喊散開（V0.42）
 
 // 聖誕驚魂夜：不撿地上的盒子（分不出是不是陷阱）、和隊友靠近一點
 P.boxShy = function () { const T = this.tm; return !!(this.look.night && T.on && T.deal && !T.noCall && this.heeds('flues')); };

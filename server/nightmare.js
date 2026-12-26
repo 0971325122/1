@@ -56,7 +56,10 @@ function makeNightmare(room, p, rnd) {
     },
     weapon(i) { todo.push(() => room.onSwitch(p, i)); }, reload() { todo.push(() => room.onReload(p)); },
     use(i) { todo.push(() => room.onUse(p, i)); }, cut() { todo.push(() => room.onUse(p)); }, pick(i) { todo.push(() => { if (room.onPick) room.onPick(p, i); }); },
-    say(m) { todo.push(() => radio.post(p, m)); }                 // 說一句話：和按鍵一樣，等輪到的那一刻才說出去
+    say(m) { todo.push(() => radio.post(p, m)); },                // 說一句話：和按鍵一樣，等輪到的那一刻才說出去
+    // V0.42：隊上誰是真人、隊長是誰（記分板和 HUD 上看得到的）；把現在做得出來的戰術報上去（變成隊長輪盤上的選項、給真人的建議）
+    team() { return room.orders ? room.orders.crewOf(p) : { men: [], cap: 0 }; },
+    offer(list) { if (room.orders) todo.push(() => room.orders.offer(p, list)); }
   };
   // 接上螢幕。中途換成夢魘的電腦（單機換難度）要把「有變才送」的清單整份重送一次
   p.socket = { id: p.sid, emit(name, data) { if (name === 's') { try { eye.feed(data, radio.take(p, data.t)); fresh = true; } catch (e) { bot.stats.errors = (bot.stats.errors || 0) + 1; bot.lastError = e; } } } };      // 眼睛出錯也一樣，不能讓整個房間停下來
@@ -78,7 +81,7 @@ function makeNightmare(room, p, rnd) {
       if (!fresh) return;                              // 還沒看到第一個畫面
       if (!ready) think();
       ready = false;
-      for (let i = 0; i < todo.length; i++) todo[i]();
+      for (let i = 0; i < todo.length; i++) todo[i]();      // 指令聽到的那一刻就回答、就動，沒有另外的等待（V0.42：0.2 秒傳到＋最多兩刻）
       todo.length = 0;
     },
     mute(on) { radio.mute(p, on); mind.tm.deal = !on; },      // 不說、不聽、也沒有事先講好的分工（量「有沒有交流」差多少的時候用，tools/bots.js 的 team）

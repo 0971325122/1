@@ -126,7 +126,7 @@
   var LT = PA.Liturgy, TCTX = { V: V, entOf: entOf, posOf: posOf, charOfId: charOfId, nameOf: nameOf, HUD: HUD, me: 0, quiet: false };
   function tctx(quiet) { TCTX.me = Net.myId; TCTX.quiet = !!quiet; return TCTX; }
   // V0.22（偷禮物）：頭飾、袋子、禮物、比分都在 public/js/heist.js；事件格式在 server/heist.js 開頭
-  var CM = PA.Comms, TH = PA.Thoughts;      // V0.35：隊友的話、思維顯示
+  var CM = PA.Comms, TH = PA.Thoughts, OR = PA.Orders;      // V0.35：隊友的話、思維顯示；V0.42：自己說話
   function sides() { return HZ && HZ.on ? HZ : PA.Clash && PA.Clash.on ? PA.Clash : null; }      // V0.41：兩隊對抗的模式（偷禮物、團隊擊倒賽）是哪一個在畫
   function feedCols(a, b) { var s = sides(); return s ? [a ? s.color(s.teamOf(a)) : '', s.color(s.teamOf(b))] : null; }      // 擊倒訊息裡兩個人的名字用隊伍的顏色
   var HZ = PA.Heist, HCTX = { HUD: HUD, quiet: false };
@@ -2162,7 +2162,7 @@
       aimPt.x = m.x + cam.x; aimPt.y = m.y + cam.y;
       aim = Math.atan2(aimPt.y - mp.y, aimPt.x - mp.x);
       aimDist = Math.max(0, Math.min(2000, Math.round(Math.hypot(aimPt.x - mp.x, aimPt.y - mp.y))));   // 準心離自己多遠：全員——處刑！的落點用
-      if (DS) DS.aim(t, entOf(Net.myId), aimPt, Input.mouse.left || !!(Touch && Touch.active && Touch.firing), Input.alt() || Input.mouse.right || !!(Touch && Touch.canceling), Input.enabled);      // V0.16：瞄準中準心在哪裡、法陣畫到哪了
+      if (DS) DS.aim(t, entOf(Net.myId), aimPt, (Input.mouse.left || !!(Touch && Touch.active && Touch.firing)) && !(OR && OR.open && !DS.drawing), Input.alt() || Input.mouse.right || !!(Touch && Touch.canceling), Input.enabled);      // V0.16：瞄準中準心在哪裡、法陣畫到哪了
       acc += dt;
       var n = 0;
       while (acc >= CFG.DT && n < 4) { Net.step(Input.sample(), aim, aimDist, DS ? DS.way : undefined); acc -= CFG.DT; n++; }
@@ -2180,6 +2180,7 @@
     if (PA.Clash) PA.Clash.update(dt);                     // 團隊擊倒賽（V0.41）：比分
     if (HZ) HZ.update(dt, t);                             // 偷禮物（V0.22）：光點、比分、背袋
     if (CM) CM.update(dt, t, me && me.alive ? me : null, cam, state.ents);      // 隊友的話、小地圖（V0.35）
+    if (OR) OR.update(dt, t);                             // 標記、輪盤、隊長（V0.42）
     if (TH) TH.update(t);                                 // 思維顯示（V0.35，單機加 &test）
     if (YU) YU.update(dt, t, me);                         // 聖誕魔人的特效、驚魂夜、煙囪選單（V0.21）
     if (FN) FN.update(dt, t);                             // 福爾圖娜的特效（V0.33）
@@ -2305,7 +2306,7 @@
     var k;
     if (full) { for (k in vis) delete vis[k]; nameCache = {}; }
     else for (k in vis) { vis[k].has = false; vis[k].downBy = 0; vis[k].grabTarget = 0; }
-    state.corpseN = 0; lastNum = {}; FX.reset(); if (GD) GD.reset(); if (WH) WH.reset(); if (AL) AL.reset(); if (DS) DS.reset(); if (GS) GS.reset(); if (LV) LV.reset(); if (YU) YU.reset(); if (KG) KG.reset(); if (FN) FN.reset(); if (HZ) HZ.reset(); if (PA.Clash) PA.Clash.reset(); if (CM) CM.reset(); fakes.length = 0; if (PA.BossView) PA.BossView.reset(); if (PA.Huh) PA.Huh.reset(); camSnap = true; acc = 0; hitMark = 0; zoomHold = 0;
+    state.corpseN = 0; lastNum = {}; FX.reset(); if (GD) GD.reset(); if (WH) WH.reset(); if (AL) AL.reset(); if (DS) DS.reset(); if (GS) GS.reset(); if (LV) LV.reset(); if (YU) YU.reset(); if (KG) KG.reset(); if (FN) FN.reset(); if (HZ) HZ.reset(); if (PA.Clash) PA.Clash.reset(); if (CM) CM.reset(); if (OR) OR.reset(); fakes.length = 0; if (PA.BossView) PA.BossView.reset(); if (PA.Huh) PA.Huh.reset(); camSnap = true; acc = 0; hitMark = 0; zoomHold = 0;
     if (LT) LT.reset();                                   // V0.36
     state.ents = EMPTY; state.spears.length = 0; spearOf = {};
     dimK = 0; state.dim = null;
@@ -2400,7 +2401,7 @@
     Input.on('aux', function () { if (YU && !drama() && Net.joined && Net.char && Net.char.aux && Net.char.aux.kind === 'flue') YU.openMenu(entOf(Net.myId), HUD); });      // V0.21：V 叫出煙囪選單
     Input.on('menu', function () { if (YU && YU.menu) { YU.closeMenu(); return; } if (drama()) ST.back(); else HUD.toggleSettings(); });
 
-    HUD.on('settings', function (on) { syncInput(); if (Touch) Touch.settings(on); });
+    HUD.on('settings', function (on) { syncInput(); if (Touch) Touch.settings(on); if (OR) OR.settings(on); });
     HUD.on('join', function (name) {
       if (Touch) Touch.enterGame();                   // 手機：全螢幕＋鎖橫向（要在按下按鈕的當下呼叫）
       // 先登入（帶著這個瀏覽器的身分；第一次會建立玩家資料），再帶著大廳選的模式、地圖、配置加入
@@ -2431,7 +2432,8 @@
     });
     Net.on('damage', drawBoard);                          // Boss 模式（V0.10）：一秒一次的傷害統計
     Net.on('event', onEvent);
-    if (CM) Net.on('say', function (rows) { CM.onSay(rows, nowS()); });      // V0.35：隊友說的話
+    if (CM) Net.on('say', function (rows) { if (OR) rows.forEach(OR.said); CM.onSay(rows, nowS()); });      // V0.35：隊友說的話
+    if (OR) OR.init();                                    // V0.42
     // 換地圖：特效、屍體、鏡頭全部重來。新地圖的圖層由 Render 在畫的時候向 Sprites.mapLayer(PA.MAP) 拿。
     Net.on('map', function () { resetWorld(false); myLast.x = PA.MAP.PW / 2; myLast.y = PA.MAP.PH / 2; });
     Net.on('reconnecting', function () { HUD.net(true); syncInput(); });
@@ -2463,6 +2465,8 @@
       return { fps: fps, cam: { x: cam.x, y: cam.y }, scale: scale, view: { w: View.w, h: View.h, z: viewZ }, ents: state.ents.length, corpses: state.corpseN, fx: FX.counts(),
         input: Input.enabled, slots: slotList().slice(), net: Net.debugState ? Net.debugState() : null, touch: Touch ? Touch.debug() : null };
     },
+    // V0.42：螢幕上的一點（clientX、clientY）是世界的哪裡；遊戲畫面在螢幕的哪一塊
+    toWorld: function (x, y) { var k = vscale(); return { x: (x - rect.x) / k + cam.x, y: (y - rect.y) / k + cam.y }; }, rect: function () { return rect; },
     aimPoint: function () { return aimPt; },              // 準心在世界的哪裡（V0.16，觸控畫目標的圈用）
     // 自己（或死掉時的鏡頭）在哪裡：巨尾的震動照離這裡多遠決定強弱（V0.19）
     earAt: function () { var me = Net.joined ? entOf(Net.myId) : null; return me && me.alive ? me : { x: cam.x + View.w / 2, y: cam.y + View.h / 2 }; },

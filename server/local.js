@@ -224,6 +224,7 @@ class LocalServer {
         case 'r': if (c.player && this.room) this.room.onReload(c.player); return;
         case 'u': if (c.player && this.room) this.room.onUse(c.player); return;
         case 'k': if (c.player && this.room) this.room.onPick(c.player, data); return;      // V0.21 煙囪選單
+        case 'c': if (c.player && this.room) { const r = this.room.onSay(c.player, data); if (r) fn(r); } return;      // V0.42 真人說話
         case 'y': if (c.player && this.room && this.room.story) this.room.story.onMessage(c.player, data); return;      // V0.13 劇本
         // V0.36.2 管理員指令（神父的控制台）：單機版沒有代碼，網址有加 &test（前端送 tu）才開放；檢查和執行跟線上是同一份（server/admin.js）
         case 'adm':

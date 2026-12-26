@@ -9,6 +9,9 @@
  *        id     程式裡用的名字        saw / guess  看到的／猜的怎麼寫（猜的要有「好像」；不會是猜的就不用寫 guess）
  *        num    有這一欄 = 這句話會帶一個數字：(數字, 是不是看到的) => 整句話（剩幾發、幾秒後好、哪一套戰術）
  *        chain  true = 接著同一個人的上一句說下去（倒數、停），不受「幾秒最多一句」限制，畫面上換掉同一個短句的字
+ *        now    true = 不用排隊、馬上顯示（V0.42：真人說的話有自己的限制，在 server/orders.js；回覆指令的人都要看得到）
+ *        man    真人的標記和情報（V0.42）      cmd  隊長的指令      re  回覆指令      pub  自由混戰的公開短句（只有這一種在混戰裡說得出去）
+ *        aim    要指著一個人才說得出口：'foe' 敵人、'mate' 隊友；at: true = 說的是那個地方
  *        u      多急 1 ~ 5：每個人一段時間只能說一句，同時想說好幾句的時候急的先說
  *        life   幾秒之後就不算數      mark         小地圖上畫什麼（MARKS 裡的名字；沒有 = 不畫）
  *      每一句（連同後面的原因）最多 MAX 個字，標點也算；自動測試會數。
@@ -22,7 +25,8 @@
   const MAX = 10;                       // 一句最多幾個字
   const GAP = 3;                        // 每個人幾秒最多顯示一句
   const HOLD = 2.4;                     // 頭上的短句停幾秒
-  const MARKS = ['', 'foe', 'maybe', 'help', 'focus', 'ult', 'back', 'rear', 'mate', 'warn', 'play'];
+  const MARKS = ['', 'foe', 'maybe', 'help', 'focus', 'ult', 'back', 'rear', 'mate', 'warn', 'play', 'eye', 'flag', 'care', 'trap', 'post'];
+  const STAY = 4;                       // 真人的標記留幾秒（V0.42）
 
   const KINDS = [null,
     { id: 'spot', saw: '發現敵人', guess: '好像有敵人', u: 2, life: 4, mark: 'foe' },
@@ -72,19 +76,72 @@
     { id: 'count', saw: '三、二、一', num: (n) => (n ? '三、二、一' : '好，開始'), u: 5, life: 2.5, chain: true },
     { id: 'halt', saw: '停', u: 5, life: 2, chain: true },
     { id: 'yours', saw: '聽你的', u: 3, life: 2 },
-    { id: 'scatter', saw: '散開', u: 5, life: 2.5, mark: 'warn' }
+    { id: 'scatter', saw: '散開', u: 5, life: 2.5, mark: 'warn' },
+    // ---- V0.42 真人說的話：標記（短按中鍵）、情報輪盤（長按）。伺服器怎麼檢查在 server/orders.js，夢魘怎麼解讀在 server/mind-order.js ----
+    { id: 'look', saw: '注意他', u: 4, life: STAY, mark: 'eye', man: true, now: true, aim: 'foe' },
+    { id: 'going', saw: '想去這裡', u: 3, life: STAY, mark: 'flag', man: true, now: true, at: true },
+    { id: 'care', saw: '照顧他', u: 4, life: STAY, mark: 'care', man: true, now: true, aim: 'mate' },
+    { id: 'trap', saw: '小心', u: 4, life: STAY, mark: 'trap', man: true, now: true, at: true },
+    { id: 'sweep', saw: '先清掉這個', u: 4, life: STAY, mark: 'eye', man: true, now: true, aim: 'foe' },
+    { id: 'here', saw: '這裡有人', u: 4, life: STAY, mark: 'eye', man: true, now: true, at: true },
+    { id: 'aidme', saw: '幫我', u: 5, life: STAY, mark: 'help', man: true, now: true },
+    { id: 'charge', saw: '我要上了', u: 4, life: STAY, mark: 'flag', man: true, now: true },
+    { id: 'leaving', saw: '我要退了', u: 4, life: STAY, mark: 'back', man: true, now: true },
+    { id: 'myult', saw: '我的大招好了', u: 3, life: STAY, mark: 'ult', man: true, now: true },
+    { id: 'upto', saw: '不知道，交給你們', u: 3, life: 3, man: true, now: true },
+    { id: 'boom', saw: '他要放大招了', u: 5, life: 3, mark: 'warn', man: true, now: true },
+    // ---- 隊長的指令（戰術用上面的 play，帶著 to、cmd 也算）----
+    { id: 'follow', saw: '跟我', u: 5, life: STAY, mark: 'flag', cmd: true, now: true },
+    { id: 'hold', saw: '守這裡', u: 5, life: STAY, mark: 'post', cmd: true, now: true, at: true },
+    { id: 'strike', saw: '集火他', u: 5, life: STAY, mark: 'focus', cmd: true, now: true, aim: 'foe' },
+    { id: 'fall', saw: '撤退', u: 5, life: STAY, mark: 'back', cmd: true, now: true },
+    { id: 'spread', saw: '散開', u: 5, life: 3, mark: 'warn', cmd: true, now: true },
+    { id: 'free', saw: '自由行動', u: 5, life: 2.5, cmd: true, now: true },
+    // ---- 回覆指令 ----
+    { id: 'aye', saw: '收到', u: 3, life: 2, re: true, now: true },
+    { id: 'late', saw: '差幾秒', num: (n) => (n > 0 ? '差' + n + '秒' : '差幾秒'), u: 3, life: 2, re: true, now: true },
+    { id: 'cant', saw: '做不到', u: 3, life: 3, re: true, now: true },
+    { id: 'okay', saw: '好', u: 2, life: 2, re: true, now: true },
+    // ---- 自由混戰的公開短句（server/mind-pub.js）：看得到說話的人才看得到，沒有約束力 ----
+    { id: 'gang', saw: '先打他', u: 4, life: STAY, mark: 'eye', pub: true, now: true, aim: 'foe' },
+    { id: 'with', saw: '一起？', u: 3, life: 3, pub: true, now: true },
+    { id: 'yes', saw: '好', u: 3, life: 3, pub: true, now: true },
+    { id: 'nope', saw: '不要', u: 3, life: 3, pub: true, now: true },
+    { id: 'truce', saw: '停火', u: 4, life: 3, pub: true, now: true },
+    { id: 'behind', saw: '後面有人', u: 4, life: 3, pub: true, now: true },
+    { id: 'keepoff', saw: '別過來', u: 4, life: 3, pub: true, now: true },
+    { id: 'thanks', saw: '謝了', u: 2, life: 3, pub: true, now: true }
   ];
+  /*
+   * 輪盤（V0.42）：每一頁有哪幾句，照順時針排，第一個在正上方。隊長的指令頁後面會再接上「現在用得出來的戰術」（最多 TACTS 個，代號由伺服器給）。
+   * boss = Boss 模式的情報頁（第一句換掉）；pub = 自由混戰
+   */
+  const WHEEL = {
+    info: ['here', 'aidme', 'charge', 'leaving', 'myult', 'upto'], boss: ['boom', 'aidme', 'charge', 'leaving', 'myult', 'upto'],
+    cmd: ['follow', 'hold', 'strike', 'fall', 'spread', 'free'], pub: ['gang', 'with', 'yes', 'nope', 'truce', 'behind', 'keepoff', 'thanks']
+  };
+  const TACTS = 2;
+  // 說不出去的原因（server/orders.js 回的代號 → 畫面上的提示）
+  const DENY = {
+    fast: '說太快了', quiet: '說太多了，先停一下', dead: '倒下的時候不能說話', wait: '還沒開打', unseen: '你現在看不到他', out: '那裡不在地圖上', foe: '那不是敵人', mate: '那不是隊友', target: '先指著一個人', nocap: '只有隊長能下指令', taken: '已經有隊長了',
+    human: '只能交給真人隊友', gone: '這套戰術現在用不出來了', none: '現在沒有要回的事', alone: '沒有隊友', mode: '這個模式不能這樣說'
+  };
   // 戰術的名稱。代號就是陣列的位置，只能往後加；怎麼打寫在 server/playbook-plays.js
   const PLAYS = [null,
     { id: 'fake', name: '假跑' }, { id: 'pinch', name: '夾' }, { id: 'bait', name: '釣魚' }, { id: 'swap', name: '換班' }, { id: 'draw', name: '騙招' }, { id: 'stay', name: '賣我' }, { id: 'scatter', name: '散' },
     { id: 'lock', name: '關門' }, { id: 'twice', name: '兩次大世界' }, { id: 'ram', name: '撞進去' }, { id: 'ceiling', name: '天花板' }, { id: 'wall', name: '城牆' }, { id: 'feast', name: '開飯' }, { id: 'finale', name: '謝幕' }, { id: 'inside', name: '自己人' }, { id: 'dark', name: '關燈' }, { id: 'look', name: '看這邊' }
   ];
+  // 建議給真人的戰術：分到這個位置的人要做什麼（V0.42；只有不用特定技能的位置會分給真人。沒有寫的 = 照平常打）
+  const JOB = {
+    fake: { a: '一起往後跑', b: '一起往後跑', c: '一起往後跑' }, pinch: { a: '從正面拖住他', b: '繞到他旁邊', c: '繞到他旁邊' }, bait: { a: '露面引他過來', b: '先躲起來', c: '先躲起來' }, swap: { a: '退下來', b: '換你上前' },
+    draw: { a: '引他先出招', b: '先等一下', c: '先等一下' }, stay: { a: '留下來擋', b: '先走', c: '先走' }, lock: { b: '進結界打他', c: '進結界打他' }, wall: { a: '舉盾走前面', b: '躲在他後面打', c: '躲在他後面打' }, feast: { a: '收掉他', b: '停手留給他' }, inside: { b: '從反方向上', c: '從反方向上' }, dark: { b: '貼上去', c: '貼上去' }, look: { b: '一起打他', c: '一起打他' }
+  };
   const PLAY = {}; PLAYS.forEach((p, i) => { if (p) { p.code = i; PLAY[p.id] = i; } });
   const CODE = {}; KINDS.forEach((k, i) => { if (k) { k.code = i; CODE[k.id] = i; } });
 
   // 「做不到」的原因。代號只能往後加
-  const WHY = [null, '血太少', '太遠了', '被纏住', '招還沒好', '背著禮物', '有人去了', '打不贏', '還能打', '在救人', '先殺這個', '看不到他', '先顧禮物'];
-  const WHY_ID = ['', 'hp', 'far', 'busy', 'cd', 'gift', 'taken', 'lose', 'fine', 'save', 'better', 'blind', 'goal'];
+  const WHY = [null, '血太少', '太遠了', '被纏住', '招還沒好', '背著禮物', '有人去了', '打不贏', '還能打', '在救人', '先殺這個', '看不到他', '先顧禮物', '聽不懂', '敵人太多', '走不掉'];
+  const WHY_ID = ['', 'hp', 'far', 'busy', 'cd', 'gift', 'taken', 'lose', 'fine', 'save', 'better', 'blind', 'goal', 'huh', 'many', 'stuck'];
   const WHY_CODE = {}; WHY_ID.forEach((k, i) => { if (k) WHY_CODE[k] = i; });
 
   /*
@@ -112,7 +169,7 @@
   const PLAN = {
     roam: '到處找人', press: '開打', poke: '邊拉邊打', retreat: '先退開', wait: '先等一下', kite: '拉開距離', bait: '騙他先出招', farm: '先疊血宴', combo: '接著放完連段',
     last: '跑不掉了，能換多少換多少', evade: '躲開他', deny: '跑遠一點，不讓他得利', cut: '截住要跑的人', feint: '假裝要退', break: '打破結界', lure: '引他踩陷阱', ride: '騎馬去撞他', finish: '收尾', escort: '跟著隊友', flank: '繞到他側面', lurk: '躲起來等他進來', lead: '引他過來', fake: '一起假裝撤退', behind: '躲在隊友後面打', shield: '舉盾走在前面', relief: '退到隊友後面換手', strike: '照戰術一起上', hold: '先等大家到位', spare: '留給隊友收', spread: '散開，不站在一起', guard: '守住入口', hunt: '去有動靜的地方',
-    loot: '去拿補給', gift: '去拿禮物', carry: '把禮物背回家', deliver: '送禮物', aid: '去幫隊友', gather: '跟隊友會合', cover: '斷後，讓隊友先走', join: '去隊友說的地方', sneak: '偷偷靠近', scout: '到處找人', swap: '換打別人'
+    loot: '去拿補給', gift: '去拿禮物', carry: '把禮物背回家', deliver: '送禮物', aid: '去幫隊友', follow: '跟著隊長', post: '守在隊長說的地方', push: '跟著隊友一起上', guide: '陪隊友去他想去的地方', ward: '守在隊友旁邊', gather: '跟隊友會合', cover: '斷後，讓隊友先走', join: '去隊友說的地方', sneak: '偷偷靠近', scout: '到處找人', swap: '換打別人'
   };
   const TRIG = {
     first: '剛遇到他', target: '換了對手', hurt: '我掉了不少血', foehp: '他掉了不少血', joined: '又來了一個敵人', gone: '有敵人離開了', mateup: '隊友到了', matedown: '隊友倒了或走了', cast: '他交了一招', recast: '他的招應該回來了',
@@ -128,7 +185,7 @@
   };
   const FOR = {
     kill: '殺得掉', hp: '血太少', more: '我們人多', less: '他們人多', third: '旁邊有人等著撿便宜', nocd: '我的招還沒好', cd: '我的招好了', open: '他的招剛交掉', dead: '倒下要等很久', last: '復活次數快用完了', ahead: '快結束了，現在領先', behind: '快結束了，落後要拚', gift: '倒下禮物會掉光', goal: '這是現在的目標', off: '殺他不加分', exit: '留得住退路',
-    mate: '隊友需要我', told: '隊友說的', maybe: '隊友也只是猜的', called: '我叫大家一起退', fix: '照上次跟他打的結果', soon: '隊友快到了', alone: '一個人打不贏', sure: '人到齊再打比較穩', still: '他現在動不了', strong: '他現在正強', fed: '死給他會讓他變強', near: '離得近', close: '差不多，選有退路的', keep: '沒有新情況，照原本的', far: '太遠', safe: '打不到我', slow: '傷害不高', job: '講好由我來', carrier: '他背著禮物', gone: '看不到人', noexit: '跑不掉了', key: '他的關鍵招還沒交', wall: '現在打不動他', plan: '這個角色適合這樣打', trap: '陷阱就在旁邊', ring: '結界擋在中間', unarmed: '武器不在手上', chain: '連段還沒放完', shy: '他不肯過來', guise: '他以為我是別人', feast: '血宴還沒滿', clue: '有線索可以追', call: '隊友喊的', lone: '沒有隊友在旁邊，不單獨打他', free: '他現在騰不出手', ebb: '拖過去他的血宴就會掉', seal3: '身上三層咒印，等它過期', dance: '她的神龕快來了', ram: '等他從馬上下來', night: '煙囪會抓人', spare: '講好留給隊友收', walk: '護送背滿禮物的隊友', regroup: '隊友快復活了，先退回去等人到齊', pack: '一起走才不會落單', full: '不缺東西', scout: '沒有別的線索'
+    mate: '隊友需要我', told: '隊友說的', maybe: '隊友也只是猜的', called: '我叫大家一起退', fix: '照上次跟他打的結果', soon: '隊友快到了', alone: '一個人打不贏', sure: '人到齊再打比較穩', still: '他現在動不了', strong: '他現在正強', fed: '死給他會讓他變強', near: '離得近', close: '差不多，選有退路的', keep: '沒有新情況，照原本的', far: '太遠', safe: '打不到我', slow: '傷害不高', job: '講好由我來', carrier: '他背著禮物', gone: '看不到人', noexit: '跑不掉了', key: '他的關鍵招還沒交', wall: '現在打不動他', plan: '這個角色適合這樣打', trap: '陷阱就在旁邊', ring: '結界擋在中間', unarmed: '武器不在手上', chain: '連段還沒放完', shy: '他不肯過來', guise: '他以為我是別人', feast: '血宴還沒滿', clue: '有線索可以追', call: '隊友喊的', lone: '沒有隊友在旁邊，不單獨打他', free: '他現在騰不出手', ebb: '拖過去他的血宴就會掉', seal3: '身上三層咒印，等它過期', dance: '她的神龕快來了', ram: '等他從馬上下來', night: '煙囪會抓人', spare: '講好留給隊友收', walk: '護送背滿禮物的隊友', regroup: '隊友快復活了，先退回去等人到齊', pack: '一起走才不會落單', order: '隊長的指令', asked: '真人隊友說的', deal: '跟他說好先停火', lied: '他騙過我', full: '不缺東西', scout: '沒有別的線索'
   };
   const FLIP = {
     hp: (a) => `自己的血掉到 ${a[1]}% 以下`, castback: (a, n, k) => `他的「${k(a[1], a[2])}」回來（約 ${a[3]} 秒後）`, join: () => '再多一個敵人', matedown: () => '隊友倒下或離開', mateup: () => '隊友到了', lost: () => '看不到他', stale: (a) => `${a[1]} 秒沒有進展`, foehp: (a) => `他的血掉到 ${a[1]}% 以下`, see: () => '看到敵人', mail: () => '隊友有新的消息', ready: (a, n, k) => `自己的「${k(a[1], a[2])}」好了`, done: () => '東西拿到了'
@@ -137,7 +194,7 @@
 
   PLAYS.forEach((p) => { if (p) FOR['p_' + p.id] = '戰術：' + p.name; });      // 照戰術走的時候，理由就是那一套的名字
 
-  const LINES = { MAX, GAP, HOLD, MARKS, KINDS, CODE, PLAYS, PLAY, WHY, WHY_ID, WHY_CODE, VOICE, text, PLAN, TRIG, SEE, THINK, FOR, FLIP, AFTER };
+  const LINES = { MAX, GAP, HOLD, STAY, MARKS, WHEEL, TACTS, DENY, JOB, KINDS, CODE, PLAYS, PLAY, WHY, WHY_ID, WHY_CODE, VOICE, text, PLAN, TRIG, SEE, THINK, FOR, FLIP, AFTER };
   if (typeof module !== 'undefined' && module.exports) module.exports = LINES;
   else (root.PA || (root.PA = {})).LINES = LINES;
 })(typeof window !== 'undefined' ? window : this);

@@ -289,6 +289,7 @@ P.judge = function (c, now) {
   // ---- 碰到就會死的人突然冒出來：先閃再說，不要還在他猜得到的地方（照原來的方向再走 0.4 秒會到的那一點） ----
   if (now < this.duck) v += Math.min(1, hyp(PX[4] - m.x - this.ovx * 0.4, PY[4] - m.y - this.ovy * 0.4) / 60) * 0.7;
   if (this.tm.apart && now < this.tm.apart.until) v += this.apartAt(PX[5], PY[5]); else if (L.night && this.boxShy()) v += this.huddleAt(PX[5], PY[5]);                       // V0.38：散開
+  if (this.tm.shy && this.tm.shy.length) v += this.shyAt(PX[5], PY[5]);      // V0.42：隊友說「小心」的地方
   // ---- 敵方的結界：換到另一邊的走法會被彈回來 ----
   for (const r of this.rings) for (let s = 1; s <= S; s++) { const d = hyp(PX[s] - r.x, PY[s] - r.y); if (r.in ? d > r.r - 2 : d < r.r + 2) { v -= (18 / myHp + 0.12) * (1 - 0.05 * s); break; } }
   // ---- 走向目的地 ----

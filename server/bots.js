@@ -19,6 +19,7 @@ const CFG = require('../shared/config.js');
 const W = require('../shared/weapons.js');
 const HeistBot = require('./heistbot.js');  // V0.22：偷禮物模式往哪裡走
 const FateBot = require('./fortunabot.js');  // V0.33：福爾圖娜
+const OrderBot = require('./orderbot.js');  // V0.42：照隊長的指令
 const HexBot = require('./hexbot.js');      // V0.16：瞄準 → 畫法陣 → 射擊的武器（魔彈射手）
 
 const STATUS = require('../shared/status.js');
@@ -291,6 +292,7 @@ class Bot {
     this.flee = null; this.fleeUntil = 0; this.dodged = new Set();
     this.useAt = 0; this.retreatUntil = 0;
     this.hx = null; this.hxKey = ''; this.hxOk = false; // V0.16：魔彈射手的瞄準（hexbot.js）；別人的法陣要不要躲
+    this.order = null; this.odSpot = null;              // V0.42：隊長的指令（server/orderbot.js）
     this.swapAt = 0;                                    // 下一次換技能組的時間（V0.8，有兩套技能的角色）
     this.giftAt = 0; this.flueAt = 0; this.boxOk = new Map();      // V0.21（聖誕魔人）：下一次處理禮物、鑽煙囪；每個盒子上不上當
     this.wasAlive = false;
@@ -373,6 +375,7 @@ class Bot {
       if (now < q.invulnUntil || (q.rt && now < q.wuUntil)) s += 160;      // 剛重生還有無敵的人、三千大世界施放中的巫女（V0.28.1）先不理
       if (q.grabbedBy) s += 120;
       if (this.room.heist) s -= HeistBot.boost(this, q);      // V0.22：背著禮物的人優先
+      if (this.order) s -= OrderBot.boost(this, this.order, q);      // V0.42
       if (s < bestS) { bestS = s; best = q; }
     }
     if (best && best !== this.target) {
@@ -394,6 +397,7 @@ class Bot {
     }
     if (!this.wasAlive) { this.reset(); this.wasAlive = true; this.aim = p.aim; this.stuckX = p.x; this.stuckY = p.y; this.stuckAt = now; }
 
+    this.order = OrderBot.of(this);                       // V0.42：隊長的指令（沒有就是 null，下面全部照舊）
     // 感知：每 3 個 tick 全面掃一次，其他 tick 只追蹤目前的目標
     if ((room.tick + this.phase) % 3 === 0) this.perceive(now);
     else if (this.target) {
@@ -436,7 +440,7 @@ class Bot {
     if (p.chr.ties) {                                     // V0.33：福爾圖娜（連結隊友、結盟、三個技能全部在 fortunabot.js）
       const o = FateBot.think(this, tgt, now);
       if (o) {
-        const hz = room.heist ? (tgt ? HeistBot.adjust(this, tgt, Math.hypot(tgt.x - p.x, tgt.y - p.y), now) : HeistBot.goal(this, now)) : null;
+        const hz = this.order ? OrderBot.move(this, this.order, tgt) : room.heist ? (tgt ? HeistBot.adjust(this, tgt, Math.hypot(tgt.x - p.x, tgt.y - p.y), now) : HeistBot.goal(this, now)) : null;
         let go = hz ? (hz.stay ? null : hz) : o.move, run = hz ? !hz.slow : o.sprint, mb = 0;
         if (flee) { go = { dir: flee }; run = true; }
         if (now < this.unstickUntil) mb = this.steerDir(this.unstickDir);
@@ -453,8 +457,9 @@ class Bot {
     let sprint = false;
 
     // V0.22：偷禮物模式——該回家、該去撿的時候，魔彈射手也先走路（不停下來瞄準）
-    const hzMove = room.heist && !p.mz && !flee ? (tgt ? HeistBot.adjust(this, tgt, Math.hypot(tgt.x - p.x, tgt.y - p.y), now) : HeistBot.goal(this, now)) : null;
-    if (hzMove && w.circle && (p.bag.length || !tgt || this.phase !== 2)) {
+    const od = this.order && !flee ? OrderBot.move(this, this.order, tgt) : null;      // V0.42：排在偷禮物的前面
+    const hzMove = this.order ? (p.mz ? null : od) : room.heist && !p.mz && !flee ? (tgt ? HeistBot.adjust(this, tgt, Math.hypot(tgt.x - p.x, tgt.y - p.y), now) : HeistBot.goal(this, now)) : null;
+    if (hzMove && w.circle && (od || p.bag.length || !tgt || this.phase !== 2)) {
       let mb = now < this.unstickUntil ? this.steerDir(this.unstickDir) : (hzMove.stay ? 0 : this.follow(hzMove.x, hzMove.y, now));
       this.checkStuck(mb, now);
       if (mb && !hzMove.slow && !p.ex && p.st > 20) mb |= IN.SPRINT;

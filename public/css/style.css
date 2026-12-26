@@ -629,6 +629,29 @@ body.touch #hud-clash-me { top: calc(var(--touch-t, 6px) + var(--u) * 4.4); }
 #hud-comms-lines b { font-weight: 700; }
 body.touch #hud-comms { width: 100px; }
 body.touch #hud-comms-lines { font-size: calc(var(--u) * 0.75); }
+/* ---------- V0.42 自己說話（public/js/orders.js）：隊長是誰、輪盤、自己的指令和回覆、按 T 的那一行、說不出去的原因 ---------- */
+#hud-cap { margin-top: 0.25em; padding: 0.05em 0.45em; font-size: calc(var(--u) * 0.78); line-height: 1.35; color: var(--dim); background: var(--panel); border-right: 3px solid var(--gold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#hud-cap.me { color: var(--gold); font-weight: 700; }
+#hud-cap.hidden, #wheel.hidden { display: none; }
+#wheel { position: absolute; pointer-events: none; z-index: 4; image-rendering: pixelated; }
+#hud-orders { left: 50%; bottom: calc(var(--u) * 7.6); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 0.25em; font-size: calc(var(--u) * 0.9); max-width: 70vw; }
+#hud-orders.hidden { display: none; }
+#hud-orders .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.25em 0.55em; padding: 0.15em 0.6em; background: rgba(28, 24, 14, 0.92); border: 2px solid var(--ink); outline: 1px solid var(--gold); outline-offset: -4px; }
+#hud-orders b { color: var(--gold); } #hud-orders i { font-style: normal; color: #ff9be0; }
+#hud-orders span { padding: 0 0.35em; background: #2b2e3a; color: var(--dim); white-space: nowrap; }
+#hud-orders span.s1 { color: #8fe6a4; } #hud-orders span.s2 { color: #ffe08a; } #hud-orders span.s3 { color: #ffb0a0; } #hud-orders span.s4 { opacity: 0.55; }
+#hud-ask { left: 50%; bottom: calc(var(--u) * 10.4); transform: translateX(-50%); display: none; font-size: calc(var(--u) * 1.15); font-weight: 700; white-space: nowrap; padding: 0.2em 0.8em; background: rgba(20, 18, 28, 0.94); border: 2px solid var(--ink); outline: 2px solid #4fe0d0; outline-offset: -5px; color: #d4fff8; }
+#hud-ask.show { display: block; }
+#hud-ask.ord { outline-color: var(--gold); color: var(--gold); }
+#hud-ask.me { font-size: calc(var(--u) * 1.4); background: #4a3712; color: #fffdf2; animation: askme 0.5s steps(2) 4; }
+#hud-ask.done { opacity: 0.7; }
+@keyframes askme { from { outline-color: #fffdf2; } to { outline-color: var(--gold); } }
+#hud-deny { left: 50%; top: 58%; transform: translateX(-50%); display: none; font-size: calc(var(--u) * 1); color: #ffd0c4; white-space: nowrap; text-shadow: 2px 2px 0 var(--ink), -2px 2px 0 var(--ink), 2px -2px 0 var(--ink), -2px -2px 0 var(--ink); }
+#hud-deny.show { display: block; }
+#hud-deny.quiet { padding: 0.15em 0.7em; background: rgba(90, 20, 26, 0.92); border: 2px solid var(--ink); color: #fff; text-shadow: none; }
+body.touch #hud-orders { bottom: auto; top: calc(var(--touch-t, 6px) + var(--u) * 8.4); font-size: calc(var(--u) * 0.8); max-width: 46vw; }
+body.touch #hud-ask { bottom: auto; top: calc(var(--touch-t, 6px) + var(--u) * 6.7); pointer-events: auto; touch-action: none; }
+#settings .keybind { min-width: 9.5em; margin: 0; } #settings .keybind.on { color: var(--ink); background: var(--gold); }
 
 /* ---------- 思維顯示（V0.35；public/js/thoughts.js）：單機加 &test 才有 ---------- */
 #thoughts { position: absolute; left: var(--u); top: calc(var(--u) * 9.5); width: calc(var(--u) * 27); max-width: 46vw; max-height: calc(100% - var(--u) * 20); display: flex; flex-direction: column; padding: 0; background: none; border: 0; outline: 0; font-size: calc(var(--u) * 0.8); line-height: 1.45; pointer-events: none; }

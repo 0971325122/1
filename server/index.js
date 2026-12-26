@@ -427,6 +427,8 @@ io.on('connection', (socket) => {
   socket.on('u', () => { if (player && allow(false)) room.onUse(player); });
   socket.on('k', (id) => { if (player && allow(false) && room.onPick(player, id) === false) badPacket(); });      // V0.21：聖誕魔人的煙囪選單選了哪一座
   socket.on('y', (d) => { if (player && allow(false) && room.story && room.story.onMessage(player, d) === false) badPacket(); });      // V0.13：劇本裡從畫面上點的（台詞往下、關文件…）
+  // V0.42：真人說話（標記、輪盤、隊長的指令）。格式和檢查在 server/orders.js；回應 { ok } 或 { ok: 0, why }
+  socket.on('c', (d, cb) => { if (!player || !allow(false)) return; const r = room.onSay(player, d); if (r === false) badPacket(); else fn(cb)(r); });
   socket.on('pg', (t, cb) => { if (allow(false) && typeof cb === 'function') cb(t); });
   if (TEST_HOOKS) socket.on('dbg', (d, cb) => { if (player && typeof cb === 'function') cb(room.debug(player, d)); });
   /*

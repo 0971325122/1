@@ -64,7 +64,11 @@
       <div id="hud-bag" class="panel hidden"><span class="lbl">背袋</span><canvas id="hud-bag-pips" width="69" height="21"></canvas><span id="hud-bag-note"></span></div>
 
       <!-- V0.35：隊上有會說話的電腦（夢魘）才出現——小地圖和看不到的隊友說的話；public/js/comms.js -->
-      <div id="hud-comms" class="hidden"><canvas id="hud-map" width="136" height="92"></canvas><div id="hud-comms-lines"></div></div>
+      <div id="hud-comms" class="hidden"><canvas id="hud-map" width="136" height="92"></canvas><div id="hud-comms-lines"></div><div id="hud-cap" class="hidden"></div></div>
+      <!-- V0.42：自己下的指令和每個隊友的回覆、要不要按 T（建議、隊長的指令）、說不出去的原因；public/js/orders.js -->
+      <div id="hud-orders" class="hidden"></div>
+      <div id="hud-ask"></div>
+      <div id="hud-deny"></div>
 
       <div id="hud-feed"></div>
       <!-- V0.12：被動 craving 升階的大提示（HUD.stageUp）：層名・第幾階段、這一階的效果、獲得的狀態。要放在 hud-toast 前面：它出現的時候一般的提示往下讓（style.css 的 #hud-stageup.show ~ #hud-toast） -->
@@ -246,6 +250,9 @@
       </div>
     </div>
 
+    <!-- V0.42：標記／輪盤（public/js/orders.js 畫） -->
+    <canvas id="wheel" class="hidden"></canvas>
+
     <!-- ===================== 主畫面（大廳） ===================== -->
     <div id="menu">
       <div class="menu-box wide">
@@ -273,6 +280,7 @@
             <div><span class="key">左半邊</span> 按住拖曳移動，推到底衝刺</div>
             <div><span class="key">右下大圓</span> 按住攻擊，拖曳瞄準（不拖會自動瞄準最近的敵人）</div>
             <div><span class="key">技能鈕</span> 角色的主動技能（要蓄力的按住、放開發動；蓄力中拖到「取消」再放開 = 取消）　<span class="key">投擲鈕</span> 拖曳瞄準，拖短一點是輕拋</div>
+            <div><span class="key">標記鈕</span> 點一下再點目標 = 標記，按住往外滑 = 輪盤（說話、當隊長下指令；另一根手指點輪盤中間換頁）</div>
             <div>點武器欄或<span class="key">⇄</span>換武器　點上方比分看排行　左上角<span class="key">Ⅱ</span>開設定</div>
             <div>加入後會切換全螢幕並鎖定橫向（可在設定關掉）</div>
           </div>
@@ -283,6 +291,7 @@
             <div><span class="key">Q</span><span class="key">E</span><span class="key">C</span> 角色的主動技能（數量看角色；要蓄力的按住、放開發動，蓄力中按右鍵取消）　<span class="key">空白</span> 角色的飛行</div>
             <div><span class="key">X</span> 換技能組　<span class="key">V</span> 附屬技能　<span class="key">R</span> 終結技（有的角色才有，例如吸血鬼的開幕）</div>
             <div><span class="key">F</span> 補給箱　<span class="key">Tab</span> 排行榜　<span class="key">Esc</span> 設定</div>
+            <div><span class="key">中鍵</span> 或 <span class="key">Z</span> 指著誰點一下 = 標記，按住 = 輪盤（說話、當隊長下指令）　<span class="key">T</span> 接受建議、回「收到」</div>
           </div>
         </section>
         <section id="pane-loadout" class="pane hidden"></section>
@@ -318,6 +327,14 @@
           <label class="set"><span>環繞世界之蛇的角色圖</span>
             <select data-key="serpentView"><option value="side">站立（256×256）</option><option value="top">俯視</option></select></label>
         </div>
+        <div class="set-group">隊友交流</div>
+        <label class="set"><span>隊友說的話</span>
+          <select data-key="comms"><option value="lite">精簡（和你有關的）</option><option value="full">完整</option><option value="off">關閉</option></select></label>
+        <div class="set"><span>標記／輪盤</span><button type="button" class="ghost keybind" id="key-markKey"></button></div>
+        <div class="set"><span>標記／輪盤（另一個鍵）</span><button type="button" class="ghost keybind" id="key-markKey2"></button></div>
+        <div class="set"><span>回覆（接受建議、收到）</span><button type="button" class="ghost keybind" id="key-replyKey"></button></div>
+        <div id="key-msg" class="set-note"></div>
+        <div id="mute-box" class="hidden"><div id="mute-list"></div></div>
         <div class="set-group">劇本</div>
         <label class="set"><span>結尾過場</span>
           <select data-key="ending"><option value="full">完整</option><option value="mild">溫和</option></select></label>
@@ -422,6 +439,7 @@
   <script src="js/story.js"></script>
   <script src="js/huh.js"></script>
   <script src="js/comms.js"></script>
+  <script src="js/orders.js"></script>
   <script src="js/thoughts.js"></script>
   <script src="js/render.js"></script>
   <script src="js/console.js"></script>

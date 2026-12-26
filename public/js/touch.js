@@ -12,6 +12,7 @@
  *                     V0.16：魔彈射手（手上的武器有 circle）——點一下攻擊搖桿進入瞄準，準心固定在畫面中央、左邊的搖桿改成移動視角（本體站著不動）；
  *                     按住攻擊搖桿 = 在準心的位置畫法陣，拖曳決定方向，放開射出（拖到「取消」放開 = 不射）；舉盾／瞄準那一顆變成「離開」。
  *                     三個技能放開才施放：瞄準中從準心往外拖、平常從自己往外拖，直接點 = 對準畫面上最近的敵人（牆後面的也算）
+ *                     V0.42：「標記」鈕——點一下再點目標 = 標記，按住往外滑 = 輪盤（說什麼、怎麼選在 orders.js）
  *   走到補給箱旁邊會出現「補給」按鈕（V0.7 起地上沒有武器可以撿）；左上角是設定，點上方比分看完整排行，點武器欄直接換武器
  *
  * 觸控和鍵盤滑鼠一樣，只把「這一步按了什麼」與瞄準角度交給 PA.Input → PA.Net，命中、傷害、技能全部仍由伺服器判定。
@@ -214,6 +215,8 @@
     el.set = iconButton('touch-set', L); cls(el.set, 'hidden', true);        // 換技能組（V0.8；有兩套技能的角色才顯示）
     el.ult = iconButton('touch-ult', L); cls(el.ult, 'hidden', true);        // 終結技（R，V0.8.1；有終結技的角色才顯示）
     el.cancel = mk('div', 'touch-cancel', 'tpill cancel hidden', L); el.cancel.textContent = '✕ 取消';   // 蓄力中拖到這裡放開 = 取消
+    el.pick = mk('div', 'touch-pick', null, L);                              // V0.42：等著點目標的時候蓋住整個畫面（在按鈕下面那一層的上面）
+    el.mark = button('touch-mark', 'text', L); mk('span', null, null, el.mark).textContent = '標記';
     el.thr = iconButton('touch-throw', L);
     el.swap = iconButton('touch-swap', L);
     el.reload = button('touch-reload', 'text', L); el.reload.cd = mk('i', null, 'fill', el.reload); mk('span', null, null, el.reload).textContent = '裝填';
@@ -414,6 +417,14 @@
       }
       ax.id = -1; ax.drag = false; cls(el.aux, 'down', false);
     });
+    // ---- V0.42 標記：點一下 = 等著點目標；按住往外滑 = 輪盤
+    track(el.mark, function (e) {
+      var O = PA.Orders; if (!enabled || !O || el.mark.id2 >= 0 || !O.touchDown(e.clientX, e.clientY, e.pointerId)) return false; el.mark.id2 = e.pointerId; cls(el.mark, 'down', true); return true;
+    }, function (e) { if (e.pointerId === el.mark.id2) PA.Orders.touchMove(e.clientX, e.clientY); }, function (e) {
+      if (e.pointerId !== el.mark.id2) return; el.mark.id2 = -1; cls(el.mark, 'down', false); PA.Orders.touchUp(e.clientX, e.clientY, e.type === 'pointerup');
+    });
+    el.mark.id2 = -1;
+    track(el.pick, function (e) { if (!enabled) return false; PA.Orders.pickAt(e.clientX, e.clientY); return true; }, null, function () {});
     tap(el.set, function () { latch.swap = true; });
     // ---- 終結技（R，V0.8.1 吸血鬼的開幕）：點一下就放。開著自動瞄準就先對準範圍內最近的敵人（伺服器挑準心方向上的那一個）
     tap(el.ult, function () {
@@ -828,6 +839,9 @@
       el.swap.title = swLock ? W[lockedW].name + '（' + stageName(h.char.craving, h.char.stageLocks[W[lockedW].id]) + '解鎖）' : (next >= 0 && W[next] ? '換成' + W[next].name : '');
     }
 
+    // V0.42 標記鈕：有人聽得到（有隊友，或自由混戰）才出現；等著點目標的時候亮著，被停住的時候寫還要幾秒
+    var O = PA.Orders, N = PA.Net, mk1 = !!O && N && N.mode && !N.mode.story && (N.rd || !(N.mode.coop || N.mode.teams)), pk = !!O && O.picking, qt = O ? O.quiet : 0;
+    cls(el.mark, 'hidden', !mk1); cls(el.mark, 'on', pk); cls(el.pick, 'on', pk && h.alive); var ms = qt > 0 ? String(Math.ceil(qt)) : pk ? '取消' : '標記'; if (last.mark !== ms) { last.mark = ms; el.mark.firstChild.textContent = ms; } cls(el.mark, 'quiet', qt > 0);
     // 情境按鈕：補給箱
     var txt = pr && h.alive ? pr.text : '';
     if (last.use !== txt) { last.use = txt; el.use.textContent = txt; cls(el.use, 'hidden', !txt); if (txt) layoutUse(); }
@@ -862,6 +876,7 @@
     var a4 = 196 * Math.PI / 180;
     place(el.fly, cx + Math.cos(a4) * d3, cy + Math.sin(a4) * d3, B, B);
     // 附屬技能（V）在第三圈的左上（226°）、換技能組（X）再過去（252°）；沒有飛行的角色，附屬技能放在飛行鈕的位置
+    place(el.mark, cx - d3, cy + B * 0.12, B * 1.02, B * 0.86);      // V0.42：飛行鈕下面（攻擊鈕正左方的第三圈）
     var a5 = 226 * Math.PI / 180, a6 = 252 * Math.PI / 180;
     place(el.aux, cx + Math.cos(a5) * d3, cy + Math.sin(a5) * d3, B, B);
     // 騎乘（V0.11）是主要的技能鈕：和其他技能鈕一樣大；C 那一格空著的角色（杜拉罕）就放在 C 的位置（開火鈕正上方，拇指搆得到）

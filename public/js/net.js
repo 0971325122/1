@@ -176,6 +176,7 @@
     Net.hc = null; Net.hb = null; Net.hp = null;          // V0.16：射擊法陣、會轉彎的魔彈、傾洩魔彈
     Net.sy = null;                                        // V0.13：劇本給自己的那一份
     Net.hs = null; Net.hg = []; Net.hk = {};              // V0.22：偷禮物模式
+    Net.cm = null; Net.rd = false;                        // V0.42
     snaps = []; base = null; pending = []; seq = 0; errX = errY = 0; switchAt = -1e9; wInit = false;
     pred.st = (Net.eq && Net.eq.stMax) || CFG.STAMINA_MAX; pred.ex = 0; pred.moving = false; pred.sprinting = false;
   }
@@ -315,7 +316,8 @@
     match: { state: 0, left: -1, round: 0 },
     bo: null, bd: null,                   // Boss 模式（V0.10）：bo 狀態（格式見 server/boss.js 開頭）、bd 每個人打了 Boss 多少傷害 { 編號: 傷害 }
     zw: null,                             // 喪屍模式的波次（V0.9，見 onSnapshot）
-    rd: false,                            // 自己這一隊有會說話的電腦（V0.35，見 onSnapshot）
+    rd: false,                            // 自己這一隊有別人（V0.35；V0.42 起不一定要是夢魘，見 onSnapshot）
+    cm: null,                             // V0.42：隊長、戰術、建議、自己的指令、對我還有效的指令（格式在 server/orders.js 開頭）
     story: null, sy: null,                // 劇本模式（V0.13）：這個房間 { script, seats, code }、伺服器給自己的那一份
     roster: {},                           // id -> {id, name, kills, deaths, gone, ch(角色編號)}
     me: null,                             // 最新快照裡只給自己的資料
@@ -504,6 +506,8 @@
     },
     reload: function () { if (Net.joined && online()) socket.emit('r'); },
     use: function () { if (Net.joined && online()) socket.emit('u'); },
+    // V0.42：說話（標記、輪盤、隊長的指令、回覆；格式在 server/orders.js 開頭）。cb(伺服器的回應)
+    say: function (d, cb) { if (Net.joined && online()) request('c', d, true, cb); },
     pickFlue: function (id) { if (Net.joined && online()) socket.emit('k', id); },         // V0.21：鑽煙囪，選單選好的那一座的編號
     sendStory: function (d) { if (Net.joined && online()) socket.emit('y', d); },          // 劇本（V0.13）：['next', 第幾句]、['close']、['alone']、['pick', 第幾次問, 第幾個]、['ending', 'full' | 'mild']
 
@@ -695,7 +699,9 @@
     Net.xs = s.xs || null;      // V0.36（神父；格式在 server/priest.js 開頭）：身上的釘、被 Close 的功能、被固定的人、Shift+Delete 的進度
     Net.ft = s.ft || EMPTY_FT; Net.fd = byId(s.fd); Net.fb = byId(s.fb); if (s.as) Net.as = byId(s.as);      // V0.33（福爾圖娜；格式在 server/fortuna.js 開頭）
     Net.kw = s.kw || []; Net.kf = s.kf || []; Net.kz = s.kz || [];      // V0.27（巫女；格式在 server/miko.js 開頭）
-    Net.rd = Array.isArray(s.rd); if (Net.rd && s.rd.length) emit('say', s.rd);      // V0.35：隊友說的話（格式在 server/radio.js 開頭）；有這一欄 = 隊上有會說話的電腦
+    // V0.35：隊友說的話（格式在 server/radio.js 開頭）；有隊友的模式裡，有這一欄 = 同一隊有別人。自由混戰（V0.42）有人說話才有
+    if (s.cm) { Net.cm = s.cm; emit('orders'); }
+    Net.rd = Array.isArray(s.rd) && !!(Net.mode.coop || Net.mode.teams); if (s.rd && s.rd.length) emit('say', s.rd);
     if (s.me && s.me.yt) for (i = 0; i < s.me.yt.length; i++) Net.ytl[s.me.yt[i][0]] = 1;
     onHex(s, t / 1000);                                    // V0.16：法陣、魔彈（有才送，每一次都送）
     if (Array.isArray(s.bd)) { var bdm = {}; for (i = 0; i < s.bd.length; i++) bdm[s.bd[i][0]] = s.bd[i][1]; Net.bd = bdm; emit('damage'); }

@@ -58,7 +58,8 @@ P.sides = function (f, now) {
   for (const g of this.foes.values()) {
     if (g === f || !g.on || g.t.npc || now - g.t.t > 2) continue;
     if (hyp(g.x - m.x, g.y - m.y) > 230 && hyp(g.x - f.x, g.y - f.y) > 170) continue;
-    const w = (0.35 + 0.65 * Math.min(1, g.hp / g.t.max)) * (g.still > 0.8 ? 0.5 : 1); if (T.on) S.theirs += w; else S.third += w;
+    const w = (0.35 + 0.65 * Math.min(1, g.hp / g.t.max)) * (g.still > 0.8 ? 0.5 : 1); if (this.pb && this.truced(g, now)) { if (this.pb.deals[g.id].who === f.id) S.ours += w * 0.6; continue; }      // V0.42：混戰裡說好停火、一起打的人
+    if (T.on) S.theirs += w; else S.third += w;
   }
   if (T.on) for (const id in T.intel) { const q = T.intel[id]; if (!q.who || q.who === f.id || now - q.t > 2.5 || !q.sure) continue; const g = this.foes.get(q.who); if (g && g.on && now - g.t.t < 2) continue; if (hyp(q.x - f.x, q.y - f.y) < 200) S.theirs += 0.8; }      // 隊友說看到的、自己看不到的
   // 倒下的代價
@@ -104,7 +105,7 @@ const opt = (O, i, id, v, gain, risk) => { const o = O[i] || (O[i] = { id: '', n
 P.weigh = function (f, now, adv, kill, dying) {
   const C = this.ch, S = this.sides(f, now), T = this.tm, alone = S.theirs === 1 && S.ours === 1 && !S.third && !S.soon;
   const r1 = adv * this.fixOf(f.id) / (1 + 0.35 * S.third) / S.cost / 0.8, r = alone ? r1 : dying ? r1 / S.theirs : r1 * Math.pow(S.ours / S.theirs, POW), O = C.opts;
-  const press = net(r) + (kill ? (S.theirs > 1.6 ? 0.6 : 2) : 0), poke = 0;
+  const press = net(r) + (kill ? (S.theirs > 1.6 ? 0.6 : 2) : 0) + (T.on ? this.askPress(f, now) : 0), poke = 0;      // askPress：真人隊友說要上了、隊長喊集火（V0.42）
   // 退開：快死了又打不贏；或是他們人多、打下去不划算。有人說要幫我斷後就早一點走
   const weak = dying || (T.on && this.hpf < 0.45 && now < T.safeTo);
   let back = weak && !kill && f.d > 45 ? 0.2 + (1.5 - r1) * 0.3 : S.theirs > S.ours + 0.2 ? 0.05 + (0.35 - r) * 0.5 : -0.4;
@@ -196,6 +197,7 @@ const SPECIAL = {      // [跟開打比，好處乘多少、風險乘多少, 原
   bait: [0.9, 0.5, 'key'], feint: [0.9, 0.6, 'shy'], cut: [1.4, 0.8, 'kill'], last: [1.1, 0.9, 'noexit'], evade: [0.35, 0.25, 'strong'], farm: [0.6, 0.4, 'feast'], combo: [1.4, 0.8, still('chain')], finish: [1.4, 0.9, still('kill')],
   kite: [0.35, 0.25, (M, f) => (M.unarmed && !M.arm.bash ? 'unarmed' : Book.strong(M.viewOf(f)) > 0.5 || CH.anchored(f.t.c, CH.hungerOfBits(f.t.c, f.t.bits)) ? 'strong' : M.ready.some(big) ? 'plan' : 'nocd')],
   wait: [0.1, 0.1, (M, f) => (f.ring && !(f.t.fl & FL.INVULN) ? 'ring' : 'wall')], break: [0.5, 0.4, 'ring'], deny: [0.2, 0.5, (M, f) => (M.load().n ? 'gift' : f.t.c.devour || f.t.c.guise || (f.t.c.passive && f.t.c.passive.killHeal) ? 'fed' : 'nocd')],
+  follow: [0.8, 0.5, 'order'], post: [0.7, 0.5, 'order'], push: [1.1, 0.8, 'asked'], guide: [0.7, 0.5, 'asked'], ward: [0.8, 0.6, 'asked'],
   lure: [0.8, 0.5, 'trap'], ride: [0.9, 0.6, 'cd'], escort: [0.6, 0.4, 'mate'], flank: [0.9, 0.5, 'plan'], lurk: [0.9, 0.3, 'plan'], lead: [0.9, 0.6, 'plan'], fake: [0.9, 0.5, 'plan'], behind: [0.9, 0.5, 'plan'], shield: [0.9, 0.7, 'plan'], relief: [0.6, 0.4, 'plan'], strike: [1.3, 0.8, 'plan'], hold: [0.8, 0.4, 'plan'], spare: [0.7, 0.5, 'spare'], spread: [0.7, 0.5, 'call'], guard: [0.7, 0.6, 'job'], sneak: [0.9, 0.4, 'guise'], aid: [1, 0.7, 'mate'], cover: [0.7, 0.6, 'job'], carry: [0.9, 0.4, 'goal'], deliver: [1.2, 0.4, 'goal'], gift: [0.8, 0.5, 'goal'], loot: [0.6, 0.4, 'hp']
 };
 P.special = function (id, f, C) { const s = SPECIAL[id] || [0.8, 0.6, 'plan'], g = C.r / (C.r + 1) * s[0], q = 1 / (C.r + 1) * s[1]; return { id, gain: pct(clamp(g, 0.02, 0.98)), risk: pct(clamp(q, 0.02, 0.98)), why: [because(s[2], this, f)] }; };

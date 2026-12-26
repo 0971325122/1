@@ -5,12 +5,13 @@
  * 滑鼠瞄準、左鍵攻擊/射擊、右鍵特殊操作（舉盾、狙擊穩定瞄準、輕拋投擲物、蓄力中取消）。
  * V0.4 改鍵：技能第二欄 F → E，互動 E → F。V0.7：V 鍵（V0.4 ~ V0.6 的角色專屬技能）拿掉，那個技能搬到 Q。
  * V0.8：V = 角色的附屬技能（巫妖的空間巫術）、X = 換技能組（有兩套技能的角色）；沒有的角色按了沒反應。
+ * V0.42：滑鼠中鍵或 Z = 標記、輪盤，T = 回覆（三個都能在設定改；做什麼在 orders.js）。輪盤開著的時候準心停在原地、普攻停住，角色照常移動。
  * 手機觸控在 touch.js：它的位元在 sample() 併進來，瀏覽器在觸控後模擬出來的滑鼠事件在這裡忽略。
  */
 (function () {
   'use strict';
   var PA = window.PA, IN = PA.CFG.IN;
-  var keys = {}, mouse = { x: 0, y: 0, left: false, right: false, inside: false };
+  var keys = {}, mouse = { x: 0, y: 0, left: false, right: false, inside: false }, raw = { x: 0, y: 0 };      // raw：滑鼠真正在哪裡（V0.42：輪盤開著的時候 mouse 停住）
   // 按一下就放開也至少送出一步（不然 30Hz 取樣可能漏掉很短的按鍵）
   var latch = { fire: false, k1: false, k2: false, k3: false, k4: false, k5: false, kx: false, kr: false, thr: false, alt: false };
   var handlers = {};
@@ -38,6 +39,7 @@
   }
   function onKeyDown(e) {
     if (PA.Console && PA.Console.key(e, typing(e), enabled)) return;      // V0.36.2：神父的控制台（～）和管理員參考書（P）；輸入文字時不觸發
+    if (PA.Orders && !typing(e) && !e.repeat && PA.Orders.key(e.code, true, enabled)) { e.preventDefault(); return; }      // V0.42：標記、輪盤、回覆（設定裡改按鍵的時候也在這裡）
     if (e.code === 'Escape') { emit('menu'); return; }
     if (typing(e) || !enabled) return;
     if (GAME_KEYS[e.code] || /^Digit[1-9]$/.test(e.code)) e.preventDefault();
@@ -59,7 +61,7 @@
     else if (/^Numpad[1-9]$/.test(e.code)) emit('weapon', +e.code.charAt(6) - 1);
   }
   function onKeyUp(e) {
-    keys[e.code] = false;
+    keys[e.code] = false; if (PA.Orders && PA.Orders.key(e.code, false, enabled)) return;
     if (e.code === 'Tab') emit('board', false);
   }
   // 這一下滾了幾格（往下 = 正）。wheelDelta 每一格固定 120，不受系統「一次捲幾行」影響；觸控板會是小數。沒有的瀏覽器照 deltaY 換算
@@ -74,7 +76,7 @@
   }
 
   PA.Input = {
-    mouse: mouse,
+    mouse: mouse, raw: raw,
     on: function (name, f) { handlers[name] = f; },
     emit: emit,                                  // 觸控按鈕（換武器、裝填、互動、設定…）走同一套處理
     setEnabled: function (v) { enabled = !!v; if (!v) clear(); if (PA.Touch) PA.Touch.enable(enabled); },
@@ -89,9 +91,15 @@
       window.addEventListener('keyup', onKeyUp);
       window.addEventListener('blur', clear);
       document.addEventListener('visibilitychange', function () { if (document.hidden) clear(); });
-      window.addEventListener('mousemove', function (e) { if (fromTouch(e)) return; mouse.x = e.clientX; mouse.y = e.clientY; mouse.inside = true; });
+      window.addEventListener('mousemove', function (e) { if (fromTouch(e)) return; raw.x = e.clientX; raw.y = e.clientY; if (PA.Orders) PA.Orders.move(raw.x, raw.y); if (PA.Orders && PA.Orders.frozen) return; mouse.x = e.clientX; mouse.y = e.clientY; mouse.inside = true; });
+      // V0.42：中鍵、側鍵 = 標記和輪盤。按下去就擋掉瀏覽器自己的捲動（中鍵）、上一頁（側鍵）
+      window.addEventListener('mousedown', function (e) {
+        if (e.button === 0 || e.button === 2 || fromTouch(e)) return; if (enabled || (PA.Net && PA.Net.joined)) e.preventDefault();
+        if (PA.Orders && PA.Orders.key('Mouse' + e.button, true, enabled)) e.preventDefault();
+      });
+      window.addEventListener('auxclick', function (e) { if (e.button !== 2 && PA.Net && PA.Net.joined) e.preventDefault(); });
       el.addEventListener('mousedown', function (e) {
-        if (!enabled || fromTouch(e)) return;
+        if (!enabled || fromTouch(e) || e.button === 1 || e.button > 2) return;
         e.preventDefault();
         if (PA.Audio) PA.Audio.init();
         if (e.button === 0) { mouse.left = true; latch.fire = true; emit('click'); }
@@ -100,9 +108,10 @@
       window.addEventListener('mouseup', function (e) {
         if (e.button === 0) mouse.left = false;
         else if (e.button === 2) mouse.right = false;
+        else if (PA.Orders) { PA.Orders.key('Mouse' + e.button, false, enabled); if (PA.Net && PA.Net.joined) e.preventDefault(); }
       });
       el.addEventListener('contextmenu', function (e) { e.preventDefault(); });
-      el.addEventListener('wheel', function (e) { if (!enabled) return; e.preventDefault(); if (emit('wheel', notches(e)) !== true) emit('cycle', e.deltaY > 0 ? 1 : -1); }, { passive: false });
+      el.addEventListener('wheel', function (e) { if (!enabled) return; e.preventDefault(); if (PA.Orders && PA.Orders.scroll(e.deltaY || e.deltaX)) return; if (emit('wheel', notches(e)) !== true) emit('cycle', e.deltaY > 0 ? 1 : -1); }, { passive: false });
     },
 
     // 每個模擬步呼叫一次，回傳這一步的輸入位元
@@ -127,6 +136,7 @@
       if (keys.KeyG || latch.thr) b |= IN.THROW;      // 投擲物（同時按住右鍵 = 輕拋）
       latch.fire = latch.k1 = latch.k2 = latch.k3 = latch.k4 = latch.k5 = latch.kx = latch.kr = latch.thr = latch.alt = false;
       if (PA.Touch) b = PA.Touch.bits(b);         // 觸控操作的位元（沒有在用觸控時原樣回傳）
+      if (PA.Orders && PA.Orders.open && !(PA.DevilShot && PA.DevilShot.drawing)) b &= ~IN.FIRE;      // V0.42：輪盤開著，普攻停住（魔彈的法陣畫到一半不算放開）
       return b;
     }
   };
