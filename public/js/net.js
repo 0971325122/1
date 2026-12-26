@@ -27,6 +27,10 @@
   })();
   // 管理員（V0.36.2，神父的控制台）：網址有沒有 test（單機版要有才開放）；輸入過的管理員代碼只放在這個變數裡，
   // 不存進瀏覽器（重新整理就要再輸入一次），只用來在斷線重連之後自動再驗證一次。
+  // 勾了「記住這台裝置」（V0.40.1）：存在瀏覽器的是伺服器發的通行證（PASS_KEY，30 天），不是代碼。
+  var PASS_KEY = 'pixel-arena-admin-pass-v1';
+  function adminPass() { try { return window.localStorage.getItem(PASS_KEY) || ''; } catch (e) { return ''; } }
+  function keepPass(v) { try { if (v) window.localStorage.setItem(PASS_KEY, v); else window.localStorage.removeItem(PASS_KEY); } catch (e) { /* 存不了就只在這次有效 */ } }
   var URL_TEST = (function () { try { return new URLSearchParams(window.location.search).has('test'); } catch (e) { return false; } })();
   var adminCode = '';
   // 快照第 8 欄是「正在做的動作」。滯空與落地硬直期間位置和方向也由伺服器決定。
@@ -252,25 +256,36 @@
   }
 
   // 向伺服器驗證管理員身分。線上：送代碼（伺服器比對主機的 PA_ADMIN_CODE）；單機：不用代碼，網址有 test 才送 tu
-  function adminAsk(code, cb) {
-    var d = { a: 'auth' }, solo = !!PA.SOLO || !!(Net.caps && Net.caps.solo);
+  // keep = 記住這台裝置；沒有給 code 就用瀏覽器裡的通行證
+  function adminAsk(code, cb, keep) {
+    var d = { a: 'auth' }, pass = '', solo = !!PA.SOLO || !!(Net.caps && Net.caps.solo);
     code = typeof code === 'string' ? code.trim().slice(0, 200) : '';
-    if (solo) { if (URL_TEST) d.tu = 1; } else d.code = code;
+    if (solo) { if (URL_TEST) d.tu = 1; } else if (code) { d.code = code; if (keep) d.keep = true; } else d.pass = pass = adminPass();
     request('adm', d, true, function (res) {
       var on = !!(res && res.ok);
       adminCode = on && !solo ? code : (res && res.reason ? '' : adminCode);      // 伺服器說不對就忘掉；只是沒回應的話留著，重連再試
+      if (!solo && code && on) keepPass(keep && typeof res.pass === 'string' ? res.pass : '');      // 輸入代碼而沒有勾：之前記住的也一起忘掉
+      if (pass && res && res.reason === 'pass') keepPass('');                                        // 過期了、代碼換過了
       Net.admin = on;
       emit('admin', on, res || { ok: false });
       if (cb) cb(res || { ok: false });
     });
   }
 
+  // 問完 caps 之後：該自動驗證的就驗證（單機看網址；線上用這次輸入過的代碼，或瀏覽器記住的通行證）
+  function autoAdmin(c) {
+    if (!c || !c.ok) return;
+    if (c.solo) { if (URL_TEST) adminAsk(''); return; }
+    if (c.adminSet && !c.admin && (adminCode || adminPass())) adminAsk(adminCode, null, !!adminPass());
+  }
+
   var Net = PA.Net = {
     admin: false,                         // V0.36.2：這條連線是不是管理員（伺服器說了算；每一條指令伺服器都會再檢查一次）
     tm: false,                            // V0.36.2：這一場是不是測試場（不計戰績）
     urlTest: URL_TEST,
-    adminAuth: function (code, cb) { if (online()) adminAsk(code, cb); else if (cb) cb({ ok: false, error: '尚未連上伺服器' }); },
-    adminOut: function (cb) { adminCode = ''; Net.admin = false; emit('admin', false, { ok: true }); request('adm', { a: 'out' }, true, cb); },
+    adminAuth: function (code, cb, keep) { if (online()) adminAsk(code, cb, keep); else if (cb) cb({ ok: false, error: '尚未連上伺服器' }); },
+    get adminKept() { return !!adminPass(); },      // 這個瀏覽器有沒有記住（V0.40.1）
+    adminOut: function (cb) { adminCode = ''; keepPass(''); Net.admin = false; emit('admin', false, { ok: true }); request('adm', { a: 'out' }, true, cb); },
     adminRun: function (line, cb) { request('adm', { a: 'run', line: String(line).slice(0, 200) }, true, cb); },
     testChars: false,                     // 這條連線能不能用測試用角色（伺服器說了算）
     events: {},                           // 限時活動的模式（V0.22）{ 模式: 開不開 }；伺服器回答之前當作沒開
@@ -281,7 +296,8 @@
     setOwnerCode: function (code, cb) {
       TEST_KEY = String(code || '').trim().slice(0, 64);
       try { if (TEST_KEY) window.localStorage.setItem(OWNER_KEY, TEST_KEY); else window.localStorage.removeItem(OWNER_KEY); } catch (e) { /* 存不了就只在這次有效 */ }
-      if (online()) askCaps(cb); else if (cb) cb({ ok: false, error: '尚未連上伺服器' });
+      if (!TEST_KEY) { adminCode = ''; keepPass(''); }                          // 擁有者代碼清掉：管理員也一起忘掉
+      if (online()) askCaps(function (c) { if (cb) cb(c); if (Net.admin && !(c && c.admin)) { Net.admin = false; emit('admin', false, { ok: true }); } autoAdmin(c); }); else if (cb) cb({ ok: false, error: '尚未連上伺服器' });
     },
     status: 'connecting',                 // connecting | online | offline | error
     statusText: '連線中…',
@@ -339,7 +355,7 @@
           Net.status = 'online'; Net.statusText = PA.SOLO ? '單機模式 · 不需要網路' : '已連線'; emit('status'); doPing();
           // V0.36.2：新的連線還不是管理員。單機（網址有 test）自動開；線上只有這一次開網頁輸入過代碼才自動再驗證
           if (Net.admin) { Net.admin = false; emit('admin', false, { ok: false }); }
-          askCaps(function (c) { if (c && c.ok && c.solo ? URL_TEST : !!adminCode) adminAsk(adminCode); });
+          askCaps(autoAdmin);
           if (Net.reconnecting) { tryResume(); return; }
           var id = loadIdent();
           if (id) Net.hello(PA.Settings.data.name || id.name || '');           // 回訪玩家：自動登入，大廳馬上有資料

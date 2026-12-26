@@ -10,7 +10,7 @@
  *   輸入文字的時候（任何輸入框）P 和 ～ 不觸發；控制台自己的輸入框裡，～ 是「關閉」。
  *   觸控：設定頁有「開啟控制台」「開啟參考書」兩個按鈕。
  *
- * 管理員代碼在「設定 → 擁有者模式」輸入，只放在記憶體（public/js/net.js），不存進瀏覽器；單機版沒有代碼，網址有 &test 就開放。
+ * 管理員代碼在「設定 → 擁有者模式」輸入，只放在記憶體（public/js/net.js），不存進瀏覽器；勾「記住這台裝置」存的是伺服器發的 30 天通行證，不是代碼（V0.40.1）；單機版沒有代碼，網址有 &test 就開放。
  * 伺服器回來的字一律當成純文字顯示（textContent）。指令的清單、說明、Tab 補完用 shared/admin.js（PA.ADMIN），跟伺服器是同一份。
  */
 (function () {
@@ -200,20 +200,22 @@
     E.row.classList.toggle('hidden', !canCode);
     E.msg.classList.toggle('hidden', !(canCode || (isSolo && n && n.urlTest && n.testChars)));
     E.open.classList.toggle('hidden', !allowed());
-    if (n && n.admin) say(isSolo ? '單機版（網址有 &test）：使用神父進場後，按 ～ 開控制台、按 P 開管理員參考書。' : '管理員模式已開啟：使用神父進場後，按 ～ 開控制台、按 P 開管理員參考書。用過影響對戰的指令，那一場會標記為測試場、不計戰績。', 'on');
+    if (n && n.adminKept && !isSolo) E.keep.checked = true;
+    if (n && n.admin) say(isSolo ? '單機版（網址有 &test）：使用神父進場後，按 ～ 開控制台、按 P 開管理員參考書。' : '管理員模式已開啟：使用神父進場後，按 ～ 開控制台、按 P 開管理員參考書。用過影響對戰的指令，那一場會標記為測試場、不計戰績。' + (n.adminKept ? '這台裝置已經記住，30 天內不用再輸入；按「登出」就會忘掉。' : ''), 'on');
     else if (res && res.reason === 'wrong') say('代碼不正確' + (res.left ? '，還可以再試 ' + res.left + ' 次。' : '。'), 'bad');
+    else if (res && res.reason === 'pass') say('這台裝置記住的已經失效（超過 30 天，或代碼換過了），請再輸入一次代碼。', 'bad');
     else if (res && res.reason === 'locked') say('輸入錯誤太多次，請 ' + minutes(res.wait) + ' 分鐘後再試。', 'bad');
     else if (res && res.reason === 'owner') say('要先在上面輸入擁有者代碼。', 'bad');
     else if (res && res.reason === 'off') say('這台伺服器沒有設定管理員代碼（主機的環境變數 PA_ADMIN_CODE）。', 'bad');
     else if (res && res.error) say(res.error, 'bad');
-    else say(canCode ? '管理員代碼跟擁有者代碼是分開的兩組；只在這一次開啟網頁的期間有效，不會存在這個瀏覽器。' : '', '');
+    else say(canCode ? '管理員代碼跟擁有者代碼是分開的兩組；沒有勾「記住這台裝置」的話，重新整理就要再輸入一次。共用的電腦不要勾。' : '', '');
   }
   function applyCode() {
     var v = E.code.value.trim();
     if (!v) { say('請先輸入代碼。', 'bad'); return; }
     say('檢查中…', '');
     E.code.value = '';
-    N().adminAuth(v, function (res) { syncSettings(res); });
+    N().adminAuth(v, function (res) { syncSettings(res); }, E.keep.checked);
   }
   function closeSettings() { if (PA.HUD && PA.HUD.toggleSettings) PA.HUD.toggleSettings(false); }
 
@@ -254,7 +256,8 @@
       E.row = h('div', 'set hidden'); E.row.id = 'admin-row';
       E.code = h('input'); E.code.type = 'password'; E.code.id = 'admin-code'; E.code.maxLength = 200; E.code.autocomplete = 'off'; E.code.spellcheck = false; E.code.placeholder = '輸入代碼';
       var ok = h('button', 'ghost', '套用'), out = h('button', 'ghost', '登出'); ok.type = out.type = 'button';
-      add(E.row, h('span', null, '管理員代碼'), add(h('span', 'owner-in'), E.code, ok, out));
+      E.keep = h('input'); E.keep.type = 'checkbox'; E.keep.id = 'admin-keep';
+      add(E.row, h('span', null, '管理員代碼'), add(h('span', 'owner-in adm-login'), E.code, ok, out, add(h('label', 'adm-keep'), E.keep, h('span', null, '記住這台裝置 30 天'))));
       E.msg = h('div', 'owner-msg hidden'); E.msg.id = 'admin-msg';
       E.open = h('div', 'set hidden'); E.open.id = 'admin-open';
       var b1 = h('button', 'ghost', '開啟控制台'), b2 = h('button', 'ghost', '開啟參考書'); b1.type = b2.type = 'button';
@@ -265,10 +268,10 @@
       ok.addEventListener('click', applyCode);
       E.code.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); applyCode(); } });
       E.code.addEventListener('keyup', function (e) { e.stopPropagation(); });
-      out.addEventListener('click', function () { E.code.value = ''; N().adminOut(function () { syncSettings(null); }); });
+      out.addEventListener('click', function () { E.code.value = ''; E.keep.checked = false; N().adminOut(function () { syncSettings(null); }); });
       b1.addEventListener('click', function () { closeSettings(); show(true); });
       b2.addEventListener('click', function () { closeSettings(); book(true); });
-    } else { E.row = h('div'); E.msg = h('div'); E.open = h('div'); E.code = h('input'); }
+    } else { E.row = h('div'); E.msg = h('div'); E.open = h('div'); E.code = h('input'); E.keep = h('input'); }
     built = true;
     var n = N();
     if (n && n.on) {

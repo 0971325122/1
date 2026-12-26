@@ -432,6 +432,8 @@ io.on('connection', (socket) => {
   /*
    * V0.36.2 管理員指令（神父的控制台）。不看 PA_TEST_HOOKS。
    *   { a: 'auth', code }  輸入管理員代碼 → 這條連線變成管理員（斷線就沒了，重連要再輸入一次）。回 { ok } 或 { ok: false, reason, left, wait }
+   *                        多帶 keep: true（記住這台裝置）→ 回的多一個 pass：30 天的通行證，瀏覽器存這個、不存代碼（V0.40.1）
+   *   { a: 'auth', pass }  用通行證代替代碼。失效了回 reason: 'pass'
    *                        這條連線要先通過擁有者代碼（caps），不然不比對、回 reason: 'owner'（V0.40）
    *   { a: 'out' }         這條連線不再是管理員
    *   { a: 'run', line }   一行指令。檢查和執行都在 server/admin.js 的 adminRun()——那裡每一次都重新檢查「是管理員、正在使用神父」
@@ -442,10 +444,11 @@ io.on('connection', (socket) => {
     cb = fn(cb);
     if (!d || typeof d !== 'object' || typeof d.a !== 'string') { badPacket(); cb({ ok: false, msg: '格式不正確' }); return; }
     if (d.a === 'auth') {
-      const r = isOwner ? adminGate.check(ip, d.code) : { ok: false, reason: 'owner' };
+      const byPass = d.pass !== undefined;
+      const r = !isOwner ? { ok: false, reason: 'owner' } : byPass ? adminGate.checkPass(d.pass) : adminGate.check(ip, d.code);
       isAdmin = r.ok === true;
-      console.log('[' + new Date().toISOString() + '] 管理員登入 ' + JSON.stringify({ ip, ok: isAdmin, reason: r.reason || '', player: player ? player.id : 0, name: player ? player.name : '' }));
-      cb(r.ok ? { ok: true } : { ok: false, reason: r.reason, left: r.left, wait: r.wait ? Math.ceil(r.wait / 1000) : 0 });
+      console.log('[' + new Date().toISOString() + '] 管理員登入 ' + JSON.stringify({ ip, ok: isAdmin, by: byPass ? '記住的裝置' : '代碼', keep: isAdmin && !byPass && d.keep === true, reason: r.reason || '', player: player ? player.id : 0, name: player ? player.name : '' }));
+      cb(r.ok ? (!byPass && d.keep === true ? { ok: true, pass: adminGate.issue() } : { ok: true }) : { ok: false, reason: r.reason, left: r.left, wait: r.wait ? Math.ceil(r.wait / 1000) : 0 });
     } else if (d.a === 'out') { isAdmin = false; cb({ ok: true }); }
     else if (d.a === 'run') {
       if (!player || !room) { cb({ ok: false, msg: '要先進入對戰' }); return; }

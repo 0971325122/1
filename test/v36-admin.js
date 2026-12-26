@@ -157,6 +157,18 @@ const bots = (room) => [...room.players.values()].filter((q) => q.bot && !q.zb);
     return '10 分鐘內錯 ' + Gate.TRIES + ' 次 → 鎖 ' + (Gate.LOCK_MS / 60000) + ' 分鐘';
   });
 
+  await test('記住這台裝置（V0.40.1）：通行證 30 天有效、伺服器重開照樣認得；過期、改過、別人的、換掉任何一組代碼都失效；裡面沒有代碼', () => {
+    let t = Date.now(); const mk = (o) => Gate.createGate(Object.assign({ code: CODE, ownerCode: OWNER, now: () => t }, o)), g = mk(), p = g.issue();
+    assert(p.length < 200 && g.checkPass(p).ok && mk().checkPass(p).ok, '剛發的、伺服器重開之後都要認得'); assert(g.issue() !== p, '每一張都不一樣');
+    assert(p.indexOf(CODE) < 0 && p.indexOf(OWNER) < 0 && p.indexOf(require('crypto').createHash('sha256').update(CODE).digest('hex')) < 0, '通行證裡有代碼或它的雜湊');
+    const part = p.split('.'), later = [part[0], +part[1] + 1000, part[2], part[3]].join('.'), flip = p.slice(0, -1) + (p.slice(-1) === '0' ? '1' : '0');
+    for (const bad of [later, flip, '', null, undefined, 5, {}, [p], p + '0', ' ' + p, '1.2.3', 'x'.repeat(5000)]) { const r = g.checkPass(bad); assert(!r.ok && r.reason === 'pass', '應該不收：' + String(bad).slice(0, 40)); }
+    assert(!mk({ code: CODE + 'x' }).checkPass(p).ok && !mk({ ownerCode: OWNER + 'x' }).checkPass(p).ok, '換掉代碼之後還認得'); assert(mk({ code: '' }).checkPass(p).reason === 'off' && mk({ code: '' }).issue() === '', '沒設代碼的時候不開');
+    for (let i = 0; i < 50; i++) g.checkPass(flip); assert(g.check('4.4.4.4', CODE).ok, '通行證不對不該算進錯誤次數');
+    for (let i = 0; i < Gate.TRIES; i++) g.check('4.4.4.4', 'no'); assert(g.locked('4.4.4.4') && g.checkPass(p).ok, '鎖住的時候，記住的裝置照樣進得來');
+    t += Gate.KEEP_MS - 1000; assert(g.checkPass(p).ok, '還沒到 30 天就失效'); t += 2000; assert(!g.checkPass(p).ok, '過了 30 天還有效'); return Gate.KEEP_MS / 86400000 + ' 天';
+  });
+
   await test('代碼不會被留下來：比對的東西裡只有雜湊，過程中沒有印出任何輸入', () => {
     const out = [], keep = console.log, keepE = console.error;
     console.log = (...a) => out.push(a.join(' ')); console.error = console.log;

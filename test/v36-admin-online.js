@@ -62,6 +62,15 @@ setTimeout(() => {
   call(v, 'join', { name: '吸血鬼', loadout: { c: 'vampire' }, tk: OWNER });
   ok(call(v, 'adm', { a: 'auth', code: ADMIN }).ok === true && call(v, 'adm', { a: 'run', line: 'god' }).denied === true, '是管理員、但沒有使用神父：拒絕');
 
+  keep('\n■ 記住這台裝置（V0.40.1）');
+  { const o = (ip) => { const s = mk(ip); call(s, 'caps', { tk: OWNER }); return s; }, k = o('198.51.100.6'), r0 = call(k, 'adm', { a: 'auth', code: ADMIN }), r = call(k, 'adm', { a: 'auth', code: ADMIN, keep: true });
+    ok(r0.ok && r0.pass === undefined && r.ok && typeof r.pass === 'string' && r.pass.indexOf(ADMIN) < 0, '有勾才發通行證，裡面沒有代碼'); global.PASS = r.pass;
+    const n = o('198.51.100.7'); call(n, 'join', { name: '記住的神父', loadout: { c: 'priest' }, tk: OWNER });
+    ok(call(n, 'adm', { a: 'auth', pass: r.pass }).ok === true && call(n, 'adm', { a: 'run', line: 'god' }).ok === true, '下一次連線用通行證：不用再輸入代碼，指令可以用');
+    const bad = call(n, 'adm', { a: 'auth', pass: r.pass.slice(0, -4) + '0000' }); ok(bad.ok === false && bad.reason === 'pass' && call(n, 'adm', { a: 'run', line: 'god' }).denied === true, '改過的通行證：不收，管理員身分也沒了');
+    const w = mk('198.51.100.8'); ok(call(w, 'adm', { a: 'auth', pass: r.pass }).reason === 'owner', '拿到通行證、但沒有擁有者代碼：不收');
+    const v2 = o('198.51.100.8'); call(v2, 'join', { name: '吸血鬼二', loadout: { c: 'vampire' }, tk: OWNER }); ok(call(v2, 'adm', { a: 'auth', pass: r.pass }).ok && call(v2, 'adm', { a: 'run', line: 'god' }).denied === true, '用通行證進來、但沒有使用神父：指令照樣被拒絕'); }
+
   keep('\n■ 連續輸入錯誤會暫時鎖住');
   const own = (ip, headers) => { const s = mk(ip, headers); call(s, 'caps', { tk: OWNER }); return s; };
   const z = mk('198.51.100.9'), zr = call(z, 'adm', { a: 'auth', code: ADMIN });
@@ -85,7 +94,7 @@ setTimeout(() => {
   const all = out.join('\n');
   ok(/管理員指令 \{.*"cmd":"god ".*"ok":true/.test(all) && /管理員指令 \{.*"cmd":"god ".*"ok":false/.test(all) && /"name":"神父"/.test(all) && /"ip":"198\.51\.100\.1"/.test(all) && /\[\d{4}-\d\d-\d\dT[\d:.]+Z\] 管理員指令/.test(all), '主機的紀錄裡有：時間、誰、哪個 IP、什麼指令、有沒有執行');
   ok(/管理員登入 \{.*"ok":true/.test(all) && /管理員登入 \{.*"ok":false/.test(all) && /暫時鎖定/.test(all), '登入成功、失敗、鎖定也有記');
-  ok(all.indexOf(ADMIN) < 0 && all.indexOf(OWNER) < 0 && ['guess', 'forge', 'many'].every((s) => all.indexOf(s) < 0), '紀錄裡沒有任何代碼，也沒有猜錯時輸入的字');
+  ok(all.indexOf(ADMIN) < 0 && all.indexOf(OWNER) < 0 && all.indexOf(global.PASS) < 0 && ['guess', 'forge', 'many'].every((s) => all.indexOf(s) < 0), '紀錄裡沒有任何代碼和通行證，也沒有猜錯時輸入的字');
   ok(/管理員模式：已設定管理員代碼/.test(all), '啟動時只說「已設定」，不印代碼');
 
   keep('\n結果：' + pass + ' 項通過，' + failed + ' 項失敗');

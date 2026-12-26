@@ -69,6 +69,12 @@
 #adm-console button, #adm-book button { box-shadow: none; }
 .adm-log, .adm-list { scrollbar-width: thin; scrollbar-color: #6d5f33 transparent; }
 
+/* 管理員代碼那一列：勾選框自己一行（V0.40.1） */
+#admin-row > span:first-child { white-space: nowrap; }
+.adm-login { flex-wrap: wrap; justify-content: flex-end; }
+.adm-keep { flex: 0 0 100%; display: flex; align-items: center; justify-content: flex-end; gap: 0.45em; cursor: pointer; font-size: 0.9em; }
+.adm-keep input { width: 1.2em; height: 1.2em; padding: 0; }
+
 #admin-row.hidden, #admin-open.hidden, #admin-msg.hidden { display: none; }
 
 @media (max-width: 700px), (max-height: 480px) {
