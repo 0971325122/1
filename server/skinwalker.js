@@ -72,11 +72,13 @@ const EV = {
   xn: [1, 4], xc: [1, 4], xt: [1, 3], xd: [1, 3],
   // V0.43（魅影）：qsl / qmb / qbl 都是第 1 格
   qfs: [1, 2],
+  // V0.45（歌利亞）：gsw / gsl 都是第 1 格
+  gsh: [1, 2], gwl: [1, 2], gtx: [1, 2], gld: [1, 2],
   die: null, left: null, gone: null, back: null, start: null, map: null, end: null, bo: null, zw: null, be: null, ex: null, hxe: null, mi: null
 };
 const DEF = [1];
 // 'cs' 的第 4 格是目標編號的那幾種技能（其他時候那一格是秒數、回復量…）
-const CS_TARGET = { gnaw: 1, opening: 1, assault: 1, feed: 1, cocoon: 1, impale: 1, pride: 1, envy: 1, wrath: 1, orbit: 1, furioso: 1 };
+const CS_TARGET = { gnaw: 1, opening: 1, assault: 1, feed: 1, cocoon: 1, impale: 1, pride: 1, envy: 1, wrath: 1, orbit: 1, furioso: 1, sortie: 1 };
 const CS_PHASE = { 1: 1, 6: 1, 8: 1, 10: 1, 21: 1, 30: 1 };
 
 function install(Room, T) {
@@ -201,6 +203,7 @@ function install(Room, T) {
       const a = this.byId.get(e[1]), k = a && a.chr.allSkills[e[5]], kind = k ? k.kind : '';
       if ((CS_TARGET[kind] && CS_PHASE[e[2]]) || e[2] === 21) swap(3);
       if ((kind === 'seeker' && (e[2] === 1 || e[2] === 5)) || (e[2] === 2 && CS_TARGET[kind])) swap(6);
+      if (kind === 'sortie' && (e[2] === 3 || e[2] === 4)) swap(3);      // V0.45：請求的對象
       if (e[2] === 13 && Array.isArray(e[9]) && e[9].some(i => m.has(i))) { if (out === e) out = e.slice(); out[9] = e[9].map(i => { const q = m.get(i); return q && q.wr ? q.wr.alias : i; }); }
     }
     return out;

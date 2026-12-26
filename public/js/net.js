@@ -75,9 +75,9 @@
   function rushMove(f) { var k = (f & FL.ONSLAUGHT) && Net.char ? PA.CHARACTERS.skillOfKind(Net.char, 'onslaught') : null; return k ? k.moveMult : 0; }
   function charIdx(id) { var r = Net.roster[id]; return r ? r.ch : 0; }
   // V0.9.5（品牌經理）：技能施放中（伸手、舉錘衝鋒、躍起）位置和方向也由伺服器決定
-  function carried(row) { return !!row && (!!(row[6] & FROZEN) || !!((row[8] || 0) & PIN_BIT) || row[7] === ACT.AIR || row[7] === ACT.LAND || row[7] === ACT.BAT || row[7] === ACT.POUNCE || row[7] === ACT.DECREE || row[7] === ACT.CRUSADE || row[7] === ACT.VAULT || row[7] === ACT.BEHEAD || row[7] === ACT.WRATH || row[7] === ACT.LURE || row[7] === ACT.GULP || row[7] === ACT.FLUE || row[7] === ACT.SLIDE || row[7] === ACT.ORBIT || row[7] === ACT.FURIOSO); }      // V0.11：連斬中也是；V0.12：躍起俯衝中、被魅惑（由伺服器帶著走）      // V0.9.4：撲向目標中也是
+  function carried(row) { return !!row && (!!(row[6] & FROZEN) || !!((row[8] || 0) & PIN_BIT) || row[7] === ACT.AIR || row[7] === ACT.LAND || row[7] === ACT.BAT || row[7] === ACT.POUNCE || row[7] === ACT.DECREE || row[7] === ACT.CRUSADE || row[7] === ACT.VAULT || row[7] === ACT.BEHEAD || row[7] === ACT.WRATH || row[7] === ACT.LURE || row[7] === ACT.GULP || row[7] === ACT.FLUE || row[7] === ACT.SLIDE || row[7] === ACT.ORBIT || row[7] === ACT.FURIOSO || row[7] === ACT.TOSSED || row[7] === ACT.SKID); }      // V0.11：連斬中也是；V0.12：躍起俯衝中、被魅惑（由伺服器帶著走）      // V0.9.4：撲向目標中也是
   // 方向由伺服器決定的期間（畫自己的時候用伺服器的角度）：上面那些，加上噴出血流中（V0.9.4：方向只能慢慢轉）
-  function aimLocked(row) { return (carried(row) && row[7] !== ACT.SLIDE && row[7] !== ACT.ORBIT) || (!!row && (row[7] === ACT.SPRAY || row[7] === ACT.HEXSKILL || row[7] === ACT.HEXDOOM)); }      // V0.16：凝聚技能、第七發掉頭
+  function aimLocked(row) { return (carried(row) && row[7] !== ACT.SLIDE && row[7] !== ACT.ORBIT) || (!!row && (row[7] === ACT.SPRAY || row[7] === ACT.HEXSKILL || row[7] === ACT.HEXDOOM || row[7] === ACT.CLEAVE)); }      // V0.16：凝聚技能、第七發掉頭
   // 「保存神域」（V0.9.5）的層數在自己那一列的第 9 欄：移動速度倍率照同一個函式算；被釘子釘住的人走不動（方向照樣可以轉）
   function domainNow() { return PA.CHARACTERS.domainOfBits(Net.char, Net.mine ? (Net.mine[8] || 0) : 0); }
   function domainMove() { var ch = Net.char; return ch && ch.domain ? PA.CHARACTERS.domainMods(ch.domain, domainNow()).move : 1; }

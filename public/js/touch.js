@@ -566,6 +566,10 @@
       if (enabled && Settings.data.autoAim && (tg = pickTarget(hkR + 10))) { a = Math.atan2(tg.y - me.y, tg.x - me.x); L = clamp(Math.hypot(tg.x - me.x, tg.y - me.y), hk.minRange, hkR); targetId = tg.id; }
       else L = hkR;
     }
+    else if (me && me.act === ACT.HOIST) {                     // V0.45：抓著隊友——沒拖曳就擲向 240 px 內最近的敵人，沒有就往前丟最遠
+      var so = PA.CHARACTERS.skillOfKind(PA.CHARACTERS.get('goliath'), 'sortie');
+      if (fs.id >= 0 && fs.drag) { a = fs.ang; L = so.throwRange; } else if (enabled && Settings.data.autoAim && (tg = pickTarget(so.throwRange + 20))) { a = Math.atan2(tg.y - me.y, tg.x - me.x); L = Math.min(so.throwRange, Math.hypot(tg.x - me.x, tg.y - me.y)); targetId = tg.id; } else { if (mv.id >= 0 && mv.mag > MOVE_DEAD) a = mv.ang; L = so.throwRange; }
+    }
     else if (th.id >= 0 && th.drag) { a = Math.atan2(th.dy, th.dx); L = throwDist(thCode, th.lob); }
     else if (fs.id >= 0 && fs.tail && tailOf()) { var tl = tailAim(); a = tl.a; L = tl.L; targetId = 0; }      // V0.19：巨尾
     else if (fs.id >= 0 && fs.drag) { a = fs.ang; L = steady ? 200 : 90; targetId = 0; }
@@ -691,11 +695,13 @@
         lack = gtier ? Math.max(0, gtier.at - (h.dk || 0)) : 0;
       }
       var timed = !kk ? 0 : (kk.uid === h.emu && h.em > 0 ? h.em : (kk.uid === h.fzu && h.fz > 0 ? h.fz : (kk.uid === h.odu && h.od > 0 ? h.od : 0)));   // 猩紅之爪、飢餓狂暴（V0.7.1）、超速進擊（V0.7.2）作用中
+      if (kk && kk.kind === 'champion' && h.go && h.go.on) timed = h.go.champ;                      // V0.45：勇士歌利亞還剩幾秒
+      if (kk && kk.kind === 'sortie' && h.go && h.go.on) { if (!h.go.mates) lack = -1; else if (h.go.ask) timed = h.go.left; if (last.soT !== !h.go.mates) { last.soT = !h.go.mates; b.title = last.soT ? '需要隊友' : def.name; if (last.soT) { b.need = b.need || mk('span', null, 'need', b); b.need.textContent = '需要隊友'; } if (b.need) cls(b.need, 'hidden', !last.soT); } } else if (b.need) { cls(b.need, 'hidden', true); last.soT = undefined; }      // 沒有隊友的模式：變灰、註明
       if (kk && kk.kind === 'unbind' && h.masq && h.masq.on) timed = h.masq.unb;                    // V0.43：斬斷思維還剩幾秒
       if (hazeOn) timed = hzv;                                                                    // V0.12：香霧展開中、奪取的加成生效中，那一顆也亮著
       else if (kk && kk.kind === 'envy' && ebs && ebs[0] > 0 && !timed) timed = ebs[0];
       var mine = !!kk && ((cfOn && (cfu >= 0 ? kk.uid === cfu : cfs === i)) || timed > 0);
-      var cn = kk && kk.kind === 'onslaught' && timed > 0 ? timed : (hazeWind ? (h.cf || 0) : (hazeOn ? hzv : cd));      // 香霧：蓄力中寫還要蓄幾秒、展開中寫還剩幾秒                            // 超速進擊作用中：顯示還剩幾秒（冷卻等結束才開始算）
+      var cn = kk && (kk.kind === 'onslaught' || kk.kind === 'champion' || kk.kind === 'sortie') && timed > 0 ? timed : (hazeWind ? (h.cf || 0) : (hazeOn ? hzv : cd));      // 香霧：蓄力中寫還要蓄幾秒、展開中寫還剩幾秒                            // 超速進擊作用中：顯示還剩幾秒（冷卻等結束才開始算）
       var again = kk && h.dg && h.dg[0] === kk.uid && h.dg[1] > 0 && h.dg[2] > 0 && h.alive ? h.dg : null;      // 衝刺之後還可以再衝（V0.9.2）：按鈕上寫還能衝幾次
       cls(b, 'again', !!again);
       var nt = again ? '×' + again[2] : (cn > 0.05 ? (cn >= 1 ? String(Math.ceil(cn)) : cn.toFixed(1)) : (lack > 0 && !mine ? '-' + lack : ''));

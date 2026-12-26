@@ -252,15 +252,17 @@ P.useSupply = function (now) {
 // ------------------------------------------------------------------ 出手
 P.act = function (now) {
   const L = this.look, m = L.me, f = this.T, B = Book.of(m.c);
-  this.useSupply(now);
+  if (L.hud.gq || this.tossBy) this.tossReply(now); if (!L.hud.gq) this.useSupply(now);      // V0.45：有隊友要丟我的時候 F 是同意，先想好再按
   if (f && f.on) this.look2(f.ang, f.d, 1); if (this.pb) this.pubLook(now);
   if (this.breakFree()) { this.intent = null; return; }                 // V0.43：被控制時也按得出來的那一招
   if (this.helpless) { this.intent = null; return; }
   if (this.wind) { this.guide(now); return; }
+  if (this.heftAim(now) || this.tossAim(now)) { this.intent = null; return; }      // V0.45：舉著大劍、抓著隊友
   if (this.look.nades.length && this.shield(now)) return;
   if (this.tm.play && this.playAct(now)) return;                        // V0.38：照戰術輪到我放的那一招
   if (this.arm.circle && this.scope(now)) return;
   if (this.dive(now) || this.slip(now, f) || (f && this.bolt(f, now)) || this.idle(now)) return;
+  if (this.look.hud.gl && this.tossTick(now)) return;                   // V0.45：請隊友讓我丟出去
   if (B.step && B.step(this, f, now)) return;
   if (!f || !f.on || (!f.seen && now - f.t.t > 0.7)) { this.intent = null; this.glance(now); this.guard(now); return; }
   if (this.intent && !this.doIntent(now)) this.intent = null;
@@ -301,6 +303,7 @@ P.risk = function (s, f, p) {
   for (let i = 0; i < 2; i++) {                                             // 打中（他會暈到什麼時候）、沒打中各算一次
     const free = lock - Math.max(f.still, i ? 0 : s.cc ? hit + s.cc : 0); if (free <= 0) continue; const w = i ? 1 - p : p; let loss = 0;
     for (const n of f.near) { if (f.d > n.R + 26 || n.ram) continue;
+      if (n.firm) { const e = f.t.swT + n.wu - this.look.now; if (e > 0 && e < lock + 0.15) loss = Math.max(loss, n.dmg); }      // V0.45：大劍已經舉起來了，打暈他也停不下來
       if (n.beats) { let sum = 0; for (const b of n.beats) if (b[0] > this.look.now + 0.1 && b[0] < this.look.now + lock) sum += b[1]; loss = Math.max(loss, sum); continue; }      // 他正在連斬：站著放技能就會把剩下的每一刀都吃完
       const left = free - Math.max(0, n.k ? this.foeCd(f, n.k) : f.ready) - n.wu; if (left > 0) loss = Math.max(loss, n.dmg * (n.k ? 0.6 : 1 + Math.floor(left / n.cd)) * Math.min(1, left / 0.2)); }
     for (const l of f.line) { if (f.d > l.max + 10) continue; const left = free - (l.at ? Math.max(0, l.at - this.look.now) : l.k ? Math.max(0, this.foeCd(f, l.k)) : 0) - (l.speed ? f.d / l.speed : 0); if (left > 0) loss = Math.max(loss, l.gun ? l.dmg * 2 * left : l.dmg * 0.65 * Math.min(1, left / 0.2)); }
@@ -406,6 +409,7 @@ P.attack = function (now, f) {
   if (this.intent && !this.intent.sent && this.intent.v > 0.12) return;      // 準備放技能，不要剛好在這時候揮
   { const B = Book.of(m.c); if (B.hold && B.hold(this, f, now)) return; }
   if (f.ring && this.hitRing(f, now)) return;
+  if (this.heftDodge(f, now, a.gun ? 0 : a.wu + a.act)) return;             // V0.45：他的大劍舉起來了，這一下揮完就來不及出去了
   if (a.gun) {
     if (!f.los || !f.seen) return;
     this.leadTo(f, f.d / a.speed); this.look2(this.la, this.ld, 3);
@@ -436,10 +440,10 @@ P.guard = function (now) {
     const dx = m.x - (b.x + b.ux * b.v * (now - b.t0)), dy = m.y - (b.y + b.uy * b.v * (now - b.t0)), al = dx * b.ux + dy * b.uy, off = Math.abs(dx * b.uy - dy * b.ux);
     if (al > 0 && al < b.v * 0.22 && off < 11) { need = 1; ang = Math.atan2(-b.uy, -b.ux); break; }
   }
-  if (!need) for (const f of this.near) for (const n of f.near) if (n.guard && f.los && f.d < n.R + 10 && f.still < 0.1) {
+  if (!need) for (const f of this.near) for (const n of f.near) if (n.guard && !(n.firm && this.wallBehind(f)) && f.los && f.d < n.R + 10 && (n.firm || f.still < 0.1)) {
     const sw = f.t.swT + n.wu + 0.12; if ((now < sw && now > f.t.swT) || f.ready < 0.12) { need = 1; ang = f.ang; }
   }
-  if (!need && this.brace > now && this.T && this.T.los && now > this.swAt + a.wu + a.act + 0.05) { need = 1; ang = this.T.ang; }      // 舉著盾走過去
+  if (!need && this.brace > now && this.T && this.T.los && !(this.T.arm.w && this.T.arm.w.heft && this.T.d < this.T.arm.R + 20 && this.wallBehind(this.T)) && now > this.swAt + a.wu + a.act + 0.05) { need = 1; ang = this.T.ang; }      // 舉著盾走過去
   if (!need) return;
   if (Math.abs(adiff(ang, this.aim)) > 1.4) this.look2(ang, 60, 4);
   this.bits |= IN.ALT;

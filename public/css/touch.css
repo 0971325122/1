@@ -194,6 +194,9 @@ body.touch #hud-aim { display: none; }
 #touch-set.mount.lack canvas { opacity: 0.35; }
 body.touch #hud-skin { margin-bottom: calc(var(--u) * 0.3); padding-bottom: calc(var(--u) * 0.3); }
 
+/* ---- V0.45（歌利亞）：沒有隊友的模式，出擊那一顆變灰、寫「需要隊友」 ---- */
+.tbtn .need { position: absolute; left: -20%; right: -20%; bottom: -0.2em; font-size: calc(var(--u) * 0.72); line-height: 1.1; color: #e8c27a; text-align: center; text-shadow: 0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000; pointer-events: none; }
+
 /* ---- V0.43（魅影）：面板窄一點，九格留著 ---- */
 body.touch #hud-masq { margin-bottom: calc(var(--u) * 0.3); padding-bottom: calc(var(--u) * 0.3); }
 body.touch #hud-masq .mq-note { display: none; }

@@ -22,7 +22,7 @@
   var slowT = 0;          // 慢動作剩餘秒數
   var stopT = 0;          // 命中停頓剩餘秒數（特效時間暫停）
   // 停頓的額度（V0.30）：每次停頓從這裡扣，照真實時間慢慢補回來。連打、好幾個人同時打中自己時，加起來最多佔三成的時間，不會一直卡住
-  var STOP_MAX = 0.18, BANK_MAX = 0.26, BANK_FILL = 0.3, stopBank = BANK_MAX;
+  var STOP_MAX = 0.24, BANK_MAX = 0.26, BANK_FILL = 0.3, stopBank = BANK_MAX;
   var shafts = [];                    // 長桿刺出去、掃過去的那一片（V0.44）
   var stabs = [], contacts = [];      // 命中的那一瞬間：停頓中唯一會動的亮光（照真實時間走）
   var RS = PA.Residue;    // 停留與殘留（public/js/residue.js，V0.30）
@@ -1622,7 +1622,7 @@
      * dur：輕 0.04、重 0.07、連段最後一下 0.1、大招 0.14 ~ 0.18（FX.STOP）；every = 這把武器幾秒打一下，比 0.3 秒快的照比例縮短。
      * 額度用完就停短一點、甚至不停（stopBank）。回傳這次真的多停了幾秒
      */
-    STOP: { light: 0.04, heavy: 0.07, finish: 0.1, big: 0.14, ult: 0.18 },
+    STOP: { light: 0.04, heavy: 0.07, finish: 0.1, big: 0.14, ult: 0.18, heft: 0.24 },      // heft（V0.45）：歌利亞的大劍，全遊戲最重的一下
     hitstop: function (dur, every) {
       if (!S().slowmo) return 0;
       if (every > 0 && every < 0.3) dur *= Math.max(0.35, every / 0.3);

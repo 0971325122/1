@@ -148,7 +148,7 @@
     return Math.round(16 * Math.min(1, Math.max(0, t) / 0.3) + Math.sin(now * 3) * 1.5);
   }
   // 血條、名字要多抬多高：處刑的滯空、升空
-  function riseOf(e, v, now) { return e.act === ACT.AIR || e.act === ACT.VAULT || e.act === ACT.WRATH ? Math.round((v && v.airH) || 0) : aloftH(e, v, now); }      // VAULT（V0.9.5）：高舉巨錘躍起；WRATH（V0.12）：躍起俯衝
+  function riseOf(e, v, now) { if (e.act === ACT.TOSSED && PA.Colossus) return PA.Colossus.rise(e, v, now);      /* V0.45：被歌利亞抓著、擲出去 */ return e.act === ACT.AIR || e.act === ACT.VAULT || e.act === ACT.WRATH ? Math.round((v && v.airH) || 0) : aloftH(e, v, now); }      // VAULT（V0.9.5）：高舉巨錘躍起；WRATH（V0.12）：躍起俯衝
   // 被壓在地上的這個人，是不是被包在血繭裡（壓著他的人正在放繭中謁見）
   function inCocoon(v) { var gb = v && v.downBy ? entById(v.downBy) : null; return !!gb && gb.act === ACT.COCOON; }
   // 漂浮的高度（上下慢慢晃）：倒地、被抓住時落回地上
@@ -837,9 +837,9 @@
     if (ht >= 0 && ht < 0.2) { k = Math.pow(1 - ht / 0.2, 1.6) * (2 + (v.hurtPow || 1) * 1.1); ox = Math.round(Math.cos(v.hurtDir) * k); oy = Math.round(Math.sin(v.hurtDir) * k); }
     else if (fl & FL.FLINCH) { ox = Math.round(Math.cos(v.hurtDir)); oy = Math.round(Math.sin(v.hurtDir)); }
     if ((fl & FL.GRAB) && !tall) { ox += Math.round(Math.cos(e.aim) * 2); oy += Math.round(Math.sin(e.aim) * 2) + 1; pose = 0; }     // 壓制姿勢：整個人往前壓低
-    var act = e.act, airH = act === ACT.AIR || act === ACT.VAULT || act === ACT.WRATH ? Math.round(v.airH || 0) : 0;      // WRATH（V0.12）：躍起俯衝，一樣是一道拋物線      // VAULT（V0.9.5）：高舉巨錘躍起，姿勢由 tallPose 挑
+    var act = e.act, airH = act === ACT.AIR || act === ACT.VAULT || act === ACT.WRATH ? Math.round(v.airH || 0) : (act === ACT.TOSSED ? riseOf(e, v, now) : 0);      // WRATH（V0.12）：躍起俯衝，一樣是一道拋物線      // VAULT（V0.9.5）：高舉巨錘躍起，姿勢由 tallPose 挑
     if (act === ACT.AIR) { dir = (v.airK || 0) < 0.6 ? (Math.floor(now * 16) & 7) : dir; pose = 2 + (Math.floor(now * 20) & 3); oy -= airH; }   // 空中翻滾，下墜時面向落點
-    else if (act === ACT.VAULT || act === ACT.WRATH) oy -= airH;
+    else if (act === ACT.VAULT || act === ACT.WRATH || act === ACT.TOSSED) oy -= airH;
     else if (act === ACT.LAND) { oy += 2; pose = 0; }
     else if (act === ACT.CHARGE_EXECUTE) { oy += 1; pose = 0; ox += Math.round((Math.random() - 0.5) * 1.4 * chargeK(SK.execute, v, now, fl)); }
     else if (act === ACT.DRAGON) { ox += Math.round(Math.cos(e.aim) * 2); oy += Math.round(Math.sin(e.aim) * 2); }
@@ -994,6 +994,7 @@
     else if (ch.serpent) { /* 環繞世界之蛇（V0.19）：影子是一條盤起來的巨蛇，在地面層就畫好了（leviathan.js） */ }
     else if (ch.knight) { g.fillStyle = 'rgba(10,8,16,0.4)'; FX.pdisc(g, x - Math.round(Math.cos(e.aim) * 6) + 1, y - Math.round(Math.sin(e.aim) * 6) + 2, 10); }      // 俯視的半人馬（V0.9.5）：影子在整個身體底下
     else if (ch.lazy) { g.fillStyle = 'rgba(10,8,16,0.2)'; g.fillRect(x - 13, y + 8, 27, 11); g.fillRect(x - 16, y + 10, 33, 7); g.fillRect(x - 9, y + 19, 19, 2); }      // 食腐者之王（64×64、漂浮）：影子大而淡
+    else if (ch.quartet === 'goliath') discStamp(x + 1, y + 5, 20, 'rgba(8,7,12,0.46)');      // 歌利亞（V0.45）：全角色最大的影子
     else if (ch.quartet === 'antler') discStamp(x + 1, y + 4, 11 + hlv * 2, 'rgba(10,8,16,0.42)');      // 溫迪戈：影子跟著體型變大
     else if (tall && flo > 0) { g.fillStyle = 'rgba(10,8,16,0.2)'; g.fillRect(x - 9, y + 7, 19, 7); g.fillRect(x - 11, y + 8, 23, 5); g.fillRect(x - 6, y + 14, 13, 1); }      // 高個子又漂浮：影子離身體遠一點、淡一點
     else if (tall) { g.fillStyle = 'rgba(10,8,16,0.42)'; g.fillRect(x - 7, y + 7, 15, 4); g.fillRect(x - 6, y + 11, 13, 1); }      // 高個子（48×48）：和體型大的角色一樣壓在身體下緣，寬一點
@@ -1056,6 +1057,7 @@
     if (GZ && GZ.marked(e, ch)) GZ.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.17：皮行者眼洞的光、恐懼中的人頭上扭曲的臉（任何角色）
     if (HZ) HZ.over(g, e, v, now, x + ox, y + oy, ch, pose, dir);
     if (PA.Yule && PA.Yule.marked(e, ch)) PA.Yule.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.21：角上的燈泡；驚惶、彩燈、煤炭的火、玩具劍（任何角色）
+    if (PA.Colossus && PA.Colossus.marked(e)) PA.Colossus.drawMark(g, e, now, x + ox, y + oy - 16 - lift);      // V0.45：頭上的請求（任何角色）
     if (PA.Masque && PA.Masque.marked(e, ch)) PA.Masque.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.43：展開的武器、神明指定的人頭上的標記（只有自己看得到）
     if (PA.Liturgy && PA.Liturgy.marked(e, ch)) PA.Liturgy.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.36：神父的巨錘；身上的釘、Close、刪除的進度條（任何角色）
     if (PA.Destiny && PA.Destiny.marked(e, ch)) PA.Destiny.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.33：頭上的輪盤標記、獎勵（任何角色）
@@ -1567,6 +1569,7 @@
       if (PA.Guise) PA.Guise.drawGround(g, cam, now);                  // 四足奔行的抓痕、丟在地上的皮、學舌的腳印（V0.17）
       if (PA.Leviathan) PA.Leviathan.drawGround(g, cam, now, st.ents, st.vis);      // 盤蛇影子、巨尾的影子和地裂（V0.19）
       if (PA.Destiny) PA.Destiny.drawLines(g, cam, now, st.ents);      // 連結、盟約的線（V0.33）
+      if (PA.Colossus) PA.Colossus.drawGround(g, cam, now, st.ents, st.vis);      // 大劍的刮痕、舉劍的範圍、落地的衝擊（V0.45）
       if (PA.Masque) PA.Masque.drawGround(g, cam, now, st.ents);       // 凝固的血、聚光燈（V0.43）
       if (PA.Liturgy) PA.Liturgy.drawGround(g, cam, now, st.ents, st.vis);      // 錘影、審判的範圍（V0.36）
       if (PA.Kagura) PA.Kagura.drawGround(g, cam, now);                // 三千大世界的神龕、森羅炎象的火、塌陷（V0.27）
@@ -1649,6 +1652,7 @@
       if (PA.Leviathan) PA.Leviathan.drawTop(g, cam, now);             // 巨尾、水花、鱗片碎片（V0.19）
       if (PA.Yule) PA.Yule.drawTop(g, cam, now, st.ents);              // 樺樹枝、長爪、煤灰、整人玩具、打開的禮物（V0.21）
       if (PA.Destiny) PA.Destiny.drawTop(g, cam, now, st.ents);        // 金幣、獎勵、道破的鎖、金線救命、斷掉的線（V0.33）
+      if (PA.Colossus) PA.Colossus.drawTop(g, cam, now);               // 重斬、牆上的裂痕、碎石（V0.45）
       if (PA.Masque) PA.Masque.drawTop(g, cam, now, st.ents, st.aimPt, st.selfEnt);      // 刀光、鞭子、面具碎片、碎布、環繞的殘影、準心旁的下一把（V0.43）
       if (PA.Liturgy) PA.Liturgy.drawTop(g, cam, now, st.ents);        // 落下的釘、敲釘的巨錘、永久刪除、方塊和光粒（V0.36）
       if (PA.Kagura) PA.Kagura.drawTop(g, cam, now, st.ents);          // 結界、鳥居、絲線、斬擊、白痕、森羅的光點（V0.27）

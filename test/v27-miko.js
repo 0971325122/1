@@ -303,13 +303,14 @@ const as = (room, p, id) => { p.testW = null; p.testK = null; room.debug(p, { cm
     const IDS = CH.list.filter((c) => !c.npc && !c.retired && !c.unshaken && !/^t_/.test(c.id)).map((c) => c.id), bad = [];      // V0.36：有「不受動搖」的角色（神父）綁不住，在 test/v36-priest.js 另外測
     for (const id of IDS) {
       as(room, B, id); setup(40, undefined, 0); B.maxHp = B.hp = 900; for (const w of B.chr.weapons) { room.debug(B, { cmd: 'miko', bind: 0 }); }
-      B.in.aim = Math.PI; B.in.d = 40; B.in.bits = IN.FIRE; run(room, 4); miko(B, { bind: 1.6 }); room.disarm(B, room.time); clearEv(); const n = B.thr.n, sn = B.gi;
+      B.in.aim = Math.PI; B.in.d = 40; B.in.bits = IN.FIRE; run(room, 4); miko(B, { bind: 1.6 }); const heft = !!B.gs;      // V0.45：大劍舉起來就打不斷，這一刀照樣揮完；不能再舉下一刀
+      room.disarm(B, room.time); clearEv(); const n = B.thr.n, sn = B.gi;
       for (const k of [IN.FIRE, Q, E, C, IN.CSKILL, IN.ULT, IN.THROW, IN.FLY]) { B.in.bits = k; run(room, 3); B.in.bits = 0; run(room, 2); }
-      const did = [...ev(A, 'sw', (e) => e[1] === B.id), ...ev(A, 'shot', (e) => e[1] === B.id), ...ev(A, 'fs', (e) => e[1] === B.id && e[3] === 1), ...ev(A, 'hit', (e) => e[2] === B.id && e[1] !== B.id && e[3] > 0), ...ev(A, 'cs', (e) => e[1] === B.id && (e[2] === 1 || e[2] === 5))];
+      const did = [...ev(A, 'sw', (e) => e[1] === B.id), ...ev(A, 'shot', (e) => e[1] === B.id), ...ev(A, 'fs', (e) => e[1] === B.id && e[3] === 1), ...ev(A, 'gsw', (e) => e[1] === B.id), ...ev(A, 'hit', (e) => e[2] === B.id && e[1] !== B.id && e[3] > 0 && !heft), ...ev(A, 'cs', (e) => e[1] === B.id && (e[2] === 1 || e[2] === 5))];
       const kagura = id === 'miko';                        // 巫女的神樂本來就解得掉絲線
       if (!kagura && (did.length || B.thr.n !== n || B.swing || !ev(B, 'mth').length)) bad.push(id + ':' + JSON.stringify(did.slice(0, 3)) + (B.thr.n !== n ? ' 丟了東西' : ''));
       miko(B, { bind: 0 }); run(room, sec(1.2)); clearEv(); B.in.bits = IN.FIRE; run(room, sec(1.2)); B.in.bits = 0;
-      if (!kagura && !B.mz && !B.air && !ev(A, 'sw', (e) => e[1] === B.id).length && !ev(A, 'shot', (e) => e[1] === B.id).length && !ev(A, 'wt', () => true).length) bad.push(id + ' 解開後打不出來');
+      if (!kagura && !B.mz && !B.air && !ev(A, 'sw', (e) => e[1] === B.id).length && !ev(A, 'gsw', (e) => e[1] === B.id).length && !ev(A, 'shot', (e) => e[1] === B.id).length && !ev(A, 'wt', () => true).length) bad.push(id + ' 解開後打不出來');
     }
     as(room, B, 't_tank27'); assert(IDS.length >= 9 && !bad.length, bad.join('；')); return IDS.length + ' 個角色';
   });

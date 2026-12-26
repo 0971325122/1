@@ -168,7 +168,7 @@ function match(seed, casts, humans, o) {
     return Object.values(no).map((q) => LINES.text(q.r.m.k, 1, q.r.m.why)).join('、');
   });
   await test('兩個隊友都聽到同一聲求救、敵人只有一個：近的那個去，另一個說「有人去了」留在原本的事情上', async () => {
-    const w = squad(86), a = w.bot('A', 'vampire', OX + 70, OY, 0), b = w.bot('B', 'wendigo', OX, OY + 20, 0), m = w.man('隊友', 'lich', OX + 190, OY, 0), e = w.man('敵', 'lich', OX + 330, OY + 10, 1); w.start(); m.hp = m.maxHp * 0.5; w.talk(m, 'help', { who: e.id, x: m.x, y: m.y, n: 1, pts: 6 }); w.run(40, () => { m.hp = m.maxHp * 0.5; });
+    const w = squad(87), a = w.bot('A', 'vampire', OX + 70, OY, 0), b = w.bot('B', 'dullahan', OX, OY + 20, 0), m = w.man('隊友', 'lich', OX + 190, OY, 0), e = w.man('敵', 'lich', OX + 330, OY + 10, 1); w.start(); m.hp = m.maxHp * 0.5; w.talk(m, 'help', { who: e.id, x: m.x, y: m.y, n: 1, pts: 6 }); w.run(40, () => { m.hp = m.maxHp * 0.5; });
     const r = (q) => w.posts.find((s) => s.p === q.p && s.m.re === CODE.help), x = r(a), y = r(b); assert(x && x.m.k === CODE.ok, 'A：' + J(x && x.m)); assert(y && y.m.k === CODE.no && y.m.why === WHY.taken, 'B：' + J(y && y.m)); assert(!b.mind.tm.duty, 'B 還是要去');
   });
   await test('求救的人還沒等到回答就倒下了：不回答、不過去、也不說要幫他斷後', async () => {

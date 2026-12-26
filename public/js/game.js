@@ -125,6 +125,9 @@
   // V0.43（魅影）：展開的武器、刀光、面具、加護、環繞、Furioso 都在 public/js/masque.js；事件格式在 server/phantom.js 開頭
   var MQ = PA.Masque, PCTX = { V: V, entOf: entOf, posOf: posOf, charOfId: charOfId, nameOf: nameOf, HUD: HUD, me: 0, quiet: false };
   function pctx(quiet) { PCTX.me = Net.myId; PCTX.quiet = !!quiet; return PCTX; }
+  // V0.45（歌利亞）：舉劍的範圍、重斬、推走、撞牆、出擊、勇士歌利亞都在 public/js/colossus.js；事件格式在 server/goliath.js 開頭
+  var CO = PA.Colossus, OCTX = { V: V, entOf: entOf, posOf: posOf, charOfId: charOfId, nameOf: nameOf, HUD: HUD, me: 0, quiet: false };
+  function octx(quiet) { OCTX.me = Net.myId; OCTX.quiet = !!quiet; return OCTX; }
   // V0.36（神父）：巨錘、釘與 Close、審判、受刑吧、Shift+Delete、系統視窗都在 public/js/liturgy.js；事件格式在 server/priest.js 開頭
   var LT = PA.Liturgy, TCTX = { V: V, entOf: entOf, posOf: posOf, charOfId: charOfId, nameOf: nameOf, HUD: HUD, me: 0, quiet: false };
   function tctx(quiet) { TCTX.me = Net.myId; TCTX.quiet = !!quiet; return TCTX; }
@@ -547,6 +550,8 @@
       var hxk = skill === 'hexfire' ? 'burn' : (skill === 'recoilbullet' ? 'recoil' : (ck0 ? ckind : 'bullet'));
       if (hxk !== 'burn' && hxk !== 'downpour') { FX.blood(hx, hy, dir, Math.min(2.4, pow * 1.1), true); if (dmg >= 40) FX.impact(hx, hy, dir, Math.min(2, 0.8 + dmg / 90)); }
       DS.onHit(hxk, hx, hy, dir, dmg, mine, t, id === me);
+    } else if (CO && Wd && (Wd.heft || hw === PA.weaponConfig.crashW)) {      // 歌利亞（V0.45）：大劍、被推去撞牆
+      CO.onHit(hw, hx, hy, dir, dmg, res, mine, id === me);
     } else if (MQ && ((Wd && Wd.form) || (ck0 && MQ.isMine(ck0)))) {      // 魅影（V0.43）：九種武器各自的命中、環繞、Furioso
       MQ.onHit(ck0 && MQ.isMine(ck0) ? ckind : '', hw, hx, hy, dir, dmg, fin, mine, id === me, av);
     } else if (KG && ((Wd && (Wd.id === 'shide' || Wd.id === 'hellfire')) || (ck0 && KG.isMine(ck0)))) {      // 巫女（V0.27）：紙垂、荒魂的火、六招
@@ -1131,6 +1136,7 @@
         if (YU && YU.isMine(ck) && YU.onSkill(e, cph, ck, t, yctx(quiet))) break;       // 聖誕魔人的煙囪、聖誕驚魂夜（V0.21）
         if (FN && FN.isMine(ck) && FN.onSkill(e, cph, ck, t, fctx(quiet))) break;       // 福爾圖娜的三種技能（V0.33）
         if (MQ && MQ.isMine(ck) && MQ.onSkill(e, cph, ck, t, pctx(quiet))) break;       // 魅影的三種技能（V0.43）
+        if (CO && CO.isMine(ck) && CO.onSkill(e, cph, ck, t, octx(quiet))) break;       // 歌利亞的兩種技能（V0.45）
         if (LT && LT.isMine(ck) && LT.onSkill(e, cph, ck, t, tctx(quiet))) break;       // 神父的三種技能（V0.36）
         if (KG && KG.isMine(ck) && KG.onSkill(e, cph, ck, t, kctx(quiet))) break;       // 巫女的六招（V0.27）
         if (GS && GS.isMine(ck) && GS.onSkill(e, cph, ck, t, sctx(quiet))) break;       // 皮行者的三種技能（V0.17）：演出都在 guise.js
@@ -1297,6 +1303,10 @@
       // 神父（V0.36；事件格式在 server/priest.js）
       case 'xw': case 'xh': case 'xi': case 'xn': case 'xc': case 'xb': case 'xj': case 'xt': case 'xd': case 'xp': case 'xr':
         if (LT) LT.onEvent(e, t, tctx(quiet));
+        break;
+      // 歌利亞（V0.45；事件格式在 server/goliath.js）
+      case 'gsw': case 'gsl': case 'gsh': case 'gwl': case 'gtx': case 'gld':
+        if (CO) CO.onEvent(e, t, octx(quiet));
         break;
       // 魅影（V0.43；事件格式在 server/phantom.js）
       case 'qsl': case 'qmb': case 'qbl': case 'qfs':
@@ -1895,7 +1905,7 @@
    * 學舌（事件 'mi'）的假腳步用同一個 foot()、同一套步距和音量，所以聽起來和真的一樣。
    */
   var STRIDE = 25, STRIDE_RUN = 32, HEAR = 300, NEAR = 170, STEP_MAX = 14, stepPool = STEP_MAX, fakes = [];
-  var MUTE_ACT = {}; [ACT.AIR, ACT.LAND, ACT.BAT, ACT.POUNCE, ACT.ALOFT, ACT.VAULT, ACT.WRATH, ACT.ASSAULT, ACT.COCOON, ACT.CRUSADE, ACT.GULP, ACT.FLUE, ACT.SLIDE, ACT.ORBIT, ACT.FURIOSO].forEach(function (a) { MUTE_ACT[a] = 1; });
+  var MUTE_ACT = {}; [ACT.AIR, ACT.LAND, ACT.BAT, ACT.POUNCE, ACT.ALOFT, ACT.VAULT, ACT.WRATH, ACT.ASSAULT, ACT.COCOON, ACT.CRUSADE, ACT.GULP, ACT.FLUE, ACT.SLIDE, ACT.ORBIT, ACT.FURIOSO, ACT.TOSSED, ACT.SKID].forEach(function (a) { MUTE_ACT[a] = 1; });
   function foot(x, y, run, kind, vol) {                   // kind：0 一般、1 沉重（體型大的）、2 離地漂浮（衣襬拖過去的聲音）
     // V0.17.1：聽不到的不算；上限只管遠處的（NEAR 以外）——身邊的每一步都要響，不然真人會被誤認成偽裝的皮行者
     var far = Audio.earDist(x, y);
@@ -1912,7 +1922,8 @@
     var run = !!(e.fl & FL.SPRINT), len = run ? STRIDE_RUN : STRIDE;
     if (v.stepD < len) return;
     v.stepD = Math.min(len, v.stepD - len); c = charOfId(e.id);
-    foot(e.x, e.y, run, c.look.float || c.phase || (c.craving && AL && PA.Sprites.char(0, e.ch).float && PA.CHARACTERS.cravingMods(c.craving, PA.CHARACTERS.lureOf(e.lx).stage).form) ? 2 : (c.look.size > 1 || c.look.knight ? 1 : 0), e.me ? 0.35 : 1);
+    foot(e.x, e.y, run, c.look.float || c.phase || (c.craving && AL && PA.Sprites.char(0, e.ch).float && PA.CHARACTERS.cravingMods(c.craving, PA.CHARACTERS.lureOf(e.lx).stage).form) ? 2 : (c.look.size > 1 || c.look.knight || (c.resist && c.resist.anchor) ? 1 : 0), e.me ? 0.35 : 1);
+    if (CO && CO.isGoliath(c)) CO.step(e, Audio.earDist(e.x, e.y));      // V0.45：腳步沉重，近處的人畫面微微震動
   }
   // 學舌：['mi', 0, 起點 x, y, 終點 x, y, 走幾秒, 槍的武器代號, 幾槍, 每槍間隔, 停下之後隔幾秒開槍]
   function addFake(e, t) {
@@ -2037,6 +2048,7 @@
       if (WH && shownAs(e).look.head === 'headless') WH.ambient(e, v, t, PA.Sprites.char(((e.cid || e.id) - 1) % 16, e.ch));      // 無頭騎士（V0.11）：往上飄的藍火、馬蹄印和馬蹄聲、衝撞的速度線
       if (DS && (e.lx || DS.isShooter(shownAs(e)))) DS.ambient(e, v, t, shownAs(e));      // V0.16：魔彈射手身邊的藍火星、身上燒著藍黑色火焰的人
       if (YU && (e.lx || YU.isFiend(shownAs(e)))) YU.ambient(e, v, t, shownAs(e));      // V0.21：麻袋漏的煤渣、化煙、拆禮物的紙屑；煤炭的火星、雪橇的雪、彩燈的火花（任何角色）
+      if (CO) CO.ambient(e, v, t, shownAs(e));            // V0.45：拖地的大劍、被推著滑的火花、落地後的氣流
       if (MQ) MQ.ambient(e, v, t, shownAs(e));            // V0.43：滑步的殘影、破披風掉的碎布、加護標記的金粉
       if (FN) FN.ambient(e, v, t, shownAs(e));            // V0.33：命運目標、獎勵的光點、輪盤的火星
       if (KG && (e.lx || KG.isMiko(shownAs(e)))) KG.ambient(e, v, t, shownAs(e));      // V0.27：神樂的紙花和鈴聲、荒魂的火星（任何角色身上的火）
@@ -2154,6 +2166,7 @@
   function findPrompt(me) {
     var best = 1e9, found = false, i, d2, MAP = PA.MAP, sups = MAP.supplies || [], key = Touch && Touch.active ? '' : '按 F ';
     state.nearItem = 0;
+    if (Net.me && Net.me.gq) { prompt.x = me.x; prompt.y = me.y + 34; prompt.text = key + '同意，讓 ' + nameOf(Net.me.gq[0]) + ' 把你擲出去（' + Math.ceil(Net.me.gq[1]) + '）'; prompt.color = '#f2c25a'; return prompt; }      // V0.45：伺服器也是先看這個
     for (i = 0; i < sups.length; i++) {
       var sp = sups[i], ddx = sp.x - me.x, ddy = sp.y - me.y; d2 = ddx * ddx + ddy * ddy;
       if ((Net.supplies & (1 << i)) && d2 <= CFG.SUPPLY_RADIUS * CFG.SUPPLY_RADIUS && d2 < best) {
@@ -2212,6 +2225,7 @@
     if (TH) TH.update(t);                                 // 思維顯示（V0.35，單機加 &test）
     if (YU) YU.update(dt, t, me);                         // 聖誕魔人的特效、驚魂夜、煙囪選單（V0.21）
     if (FN) FN.update(dt, t);                             // 福爾圖娜的特效（V0.33）
+    if (CO) CO.update(FX.stopped ? 0 : dt, t);            // 歌利亞的特效（V0.45）
     if (MQ) MQ.update(FX.stopped ? 0 : dt, t);            // 魅影的特效（V0.43）
     if (LT) LT.update(dt, t);                             // 神父的特效、系統視窗（V0.36）
     if (KG) KG.update(dt, t, me);                         // 巫女的特效、畫面染紅、聲音變小（V0.27）
@@ -2256,7 +2270,7 @@
     var spread = 0, showCross = Net.joined && Input.enabled && me && me.alive, pr = null, pr0 = null;
     state.nearItem = 0;
     if (me && me.alive) {
-      pr = drama() ? ST.prompt() : ((me.fl & (FL.DOWN | FL.GRAB | FL.DASH)) || me.act === ACT.AIR || me.act === ACT.BAT) ? null : findPrompt(me);
+      pr = drama() ? ST.prompt() : ((me.fl & (FL.DOWN | FL.GRAB | FL.DASH)) || me.act === ACT.AIR || me.act === ACT.BAT || me.act === ACT.TOSSED) ? null : findPrompt(me);
       var wp = W[Net.weapon];
       if (wp && wp.type === 'gun') {
         var steady = (wp.sniper && Input.alt()) || me.act === ACT.FOCUS, vme = vis[me.id];
@@ -2315,6 +2329,7 @@
       // V0.21（聖誕魔人）：yu 禮物 [幾個, 拆到還剩幾秒]（null = 沒有這個被動）、yl 自己身上的 [驚惶, 新雪橇, 空盒子, 彩燈, 煤炭 還剩幾秒, 玩具劍的倍率]、stk 自己有幾座煙囪
       h.yu = mm.yu || null; h.yl = mm.yl || null; h.stk = YU ? YU.myStacks().length : 0;
       // V0.27（巫女）：of 供奉幾層（undefined = 沒有這個被動）、mm [神樂, 無我, 被絲線束縛, 荒魂的火, 切換中 還剩幾秒]
+      h.go = CO ? CO.hudOf(mm) : null;                    // V0.45（歌利亞）：請求、勇士歌利亞還剩幾秒、有沒有隊友（格式在 colossus.js 的 hudOf）
       h.masq = MQ ? MQ.hudOf(mm) : null;                  // V0.43（魅影）：下一把、九格、面具、加護（格式在 masque.js 的 hudOf）
       h.fate = FN ? FN.hudOf(mm) : null;                  // V0.33（福爾圖娜）：輪盤、盟約、連結、獎勵（格式在 destiny.js 的 hudOf）
       h.of = mm.of; h.mm = mm.mm || null; h.bdSlow = !!(h.mm && h.mm[2] > 0 && mm.cm > 0); if (h.mm && h.mm[2] > 0 && !h.bdSlow) h.fe = Math.max(h.fe, h.mm[2]);      // 被絲線束縛：技能格變灰
@@ -2338,6 +2353,7 @@
     else for (k in vis) { vis[k].has = false; vis[k].downBy = 0; vis[k].grabTarget = 0; }
     state.corpseN = 0; lastNum = {}; FX.reset(); if (GD) GD.reset(); if (WH) WH.reset(); if (AL) AL.reset(); if (DS) DS.reset(); if (GS) GS.reset(); if (LV) LV.reset(); if (YU) YU.reset(); if (KG) KG.reset(); if (FN) FN.reset(); if (HZ) HZ.reset(); if (PA.Clash) PA.Clash.reset(); if (CM) CM.reset(); if (OR) OR.reset(); fakes.length = 0; if (PA.BossView) PA.BossView.reset(); if (PA.Huh) PA.Huh.reset(); camSnap = true; acc = 0; hitMark = 0; zoomHold = 0;
     if (MQ) MQ.reset();                                  // V0.43
+    if (CO) CO.reset();                                  // V0.45
     if (LT) LT.reset();                                   // V0.36
     state.ents = EMPTY; state.spears.length = 0; spearOf = {};
     dimK = 0; state.dim = null;

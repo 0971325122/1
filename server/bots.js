@@ -113,7 +113,10 @@ const ARCHETYPES = [
   { c: 'fortuna', t: 'flash', e: { h: 'helmet', b: 'light_vest', x: 'mobility' }, boss: false },
   // V0.43：魅影
   { c: 'phantom', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' }, boss: false },
-  { c: 'phantom', t: 'flash', e: { h: 'helmet', b: 'light_vest', x: 'mobility' }, boss: false }
+  { c: 'phantom', t: 'flash', e: { h: 'helmet', b: 'light_vest', x: 'mobility' }, boss: false },
+  // V0.45：歌利亞
+  { c: 'goliath', t: 'flash', e: { h: 'helmet', b: 'heavy_vest', x: 'mobility' }, boss: false },
+  { c: 'goliath', t: 'smoke', e: { h: 'tac_helmet', b: 'heavy_vest', x: 'mobility' }, boss: false }
 ];
 const NAMES = ['鐵鴉', '灰狼', '赤狐', '黑熊', '夜梟', '石蜥', '鋼蠍', '野豬', '雪豹', '毒蛇', '獵鷹', '狂牛', '銀蛛', '鐵鯊', '刺蝟'];
 const NAME_PREFIX = '電腦·';
@@ -295,7 +298,7 @@ class Bot {
     this.aimD = 0;
     this.lookAwayUntil = -1e9; this.lookAwayAng = 0;
     this.flee = null; this.fleeUntil = 0; this.dodged = new Set();
-    this.useAt = 0; this.retreatUntil = 0;
+    this.useAt = 0; this.retreatUntil = 0; this.askSeen = 0;
     this.hx = null; this.hxKey = ''; this.hxOk = false; // V0.16：魔彈射手的瞄準（hexbot.js）；別人的法陣要不要躲
     this.order = null; this.odSpot = null;              // V0.42：隊長的指令（server/orderbot.js）
     this.swapAt = 0;                                    // 下一次換技能組的時間（V0.8，有兩套技能的角色）
@@ -366,6 +369,7 @@ class Bot {
 
   perceive(now) {
     this.suspect(now);
+    if (this.room.hasMates()) this.tossAsk(now);
     const p = this.p;
     const vis = [];
     for (const q of this.room.players.values()) if (this.canSee(q, now)) vis.push(q);      // canSee 不算隊友（V0.9 喪屍模式）
@@ -590,7 +594,7 @@ class Bot {
       }
       return { bits, move, sprint: false };
     }
-    if (p.sk !== 0 || p.fs || p.dash || p.air || p.bh || p.orb || p.fur) return { bits, move: null, sprint: false };   // 出招中：交給伺服器（V0.11：連斬中也是）
+    if (p.sk !== 0 || p.fs || p.dash || p.air || p.bh || p.orb || p.fur || p.lf || p.skid) return { bits, move: null, sprint: false };   // 出招中：交給伺服器（V0.11：連斬中也是）
     // --- 角色技能進行中 ---
     if (p.chold) {                                        // 按住瞄準（坍縮）：準心已經跟著目標，按一下子就放開
       const k = p.chold.k;
@@ -886,6 +890,9 @@ class Bot {
       case 'unbind': return p.fear || p.charm || (dist < 85 && room.map.lineOfSight(p.x, p.y, q.x, q.y)) ? { move: { x: q.x, y: q.y } } : null;
       case 'orbit': return dist <= k.range - 10 && aimErr < 0.4 && !q.air && !q.pin && now >= q.invulnUntil && now >= (q.wuUntil || 0) && room.map.lineOfSight(p.x, p.y, q.x, q.y) ? { move: null } : null;
       case 'furioso': return !!p.fan && p.fan.got === room.gotAll(p) && dist <= k.range * 0.65 && aimErr < 0.2 && !q.air && !q.pin && now >= q.invulnUntil && now >= (q.wuUntil || 0) && clear() ? { move: null } : null;
+      // V0.45（歌利亞）：出擊——身邊有丟得動的隊友、對手在擲得到的地方；勇士歌利亞——快貼上去的時候開
+      case 'sortie': return !p.ask && dist > 70 && dist <= k.throwRange && aimErr < 0.5 && room.hasMates() && [...room.players.values()].some((o) => o.hp > o.maxHp * 0.4 && room.tossable(p, o, k.range + PR)) ? { move: null } : null;
+      case 'champion': return dist < 95 && room.map.lineOfSight(p.x, p.y, q.x, q.y) ? { move: { x: q.x, y: q.y } } : null;
       case 'wrath': {
         const rm = room.lureRange(p), mine = !!q.bow && q.bow.by === p.id && q.bow.bysid === p.sid;
         return dist >= 20 && dist <= (mine ? k.markRange : k.range) * rm + k.radius * rm * 0.5 && aimErr < 0.5 && !q.air ? { move: null } : null;
@@ -1061,6 +1068,13 @@ class Bot {
     return best;
   }
 
+  // V0.45：有隊友要把我擲出去。隔一下（反應時間）再看：殘血、背著禮物就不要，其他都答應
+  tossAsk(now) {
+    const p = this.p, by = this.room.askOf(p);
+    if (!by) { this.askSeen = 0; return; }
+    if (!this.askSeen) this.askSeen = now + this.L.react;
+    if (now >= this.askSeen && p.hp > p.maxHp * 0.4 && !(p.bag && p.bag.length)) this.room.acceptToss(p);
+  }
   tryUse(now) {
     if (now < this.useAt) return;
     const p = this.p, room = this.room, map = room.map;

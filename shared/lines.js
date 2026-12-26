@@ -112,7 +112,11 @@
     { id: 'keepoff', saw: '別過來', u: 4, life: 3, pub: true, now: true },
     { id: 'thanks', saw: '謝了', u: 2, life: 3, pub: true, now: true },
     // ---- V0.43 魅影：看到他的面具碎了（移速、攻速變快）----
-    { id: 'quick', saw: '他變快了', guess: '他好像變快了', u: 4, life: 4, mark: 'warn' }
+    { id: 'quick', saw: '他變快了', guess: '他好像變快了', u: 4, life: 4, mark: 'warn' },
+    // ---- V0.45 歌利亞：請隊友讓我丟出去、控場的人把敵人留在他劍下、敵方的歌利亞開大 ----
+    { id: 'toss', saw: '我丟你過去', u: 4, life: 3, mark: 'flag' },
+    { id: 'pinned', saw: '幫你按住了', u: 5, life: 2.5, mark: 'focus' },
+    { id: 'champ', saw: '他開大劍，散開', guess: '他好像開大劍了', u: 5, life: 4, mark: 'warn' }
   ];
   /*
    * 輪盤（V0.42）：每一頁有哪幾句，照順時針排，第一個在正上方。隊長的指令頁後面會再接上「現在用得出來的戰術」（最多 TACTS 個，代號由伺服器給）。
@@ -187,7 +191,7 @@
   };
   const FOR = {
     kill: '殺得掉', hp: '血太少', more: '我們人多', less: '他們人多', third: '旁邊有人等著撿便宜', nocd: '我的招還沒好', cd: '我的招好了', open: '他的招剛交掉', dead: '倒下要等很久', last: '復活次數快用完了', ahead: '快結束了，現在領先', behind: '快結束了，落後要拚', gift: '倒下禮物會掉光', goal: '這是現在的目標', off: '殺他不加分', exit: '留得住退路',
-    mate: '隊友需要我', told: '隊友說的', maybe: '隊友也只是猜的', called: '我叫大家一起退', fix: '照上次跟他打的結果', soon: '隊友快到了', alone: '一個人打不贏', sure: '人到齊再打比較穩', still: '他現在動不了', strong: '他現在正強', fed: '死給他會讓他變強', near: '離得近', close: '差不多，選有退路的', keep: '沒有新情況，照原本的', far: '太遠', safe: '打不到我', slow: '傷害不高', job: '講好由我來', carrier: '他背著禮物', gone: '看不到人', noexit: '跑不掉了', key: '他的關鍵招還沒交', wall: '現在打不動他', plan: '這個角色適合這樣打', trap: '陷阱就在旁邊', ring: '結界擋在中間', unarmed: '武器不在手上', chain: '連段還沒放完', shy: '他不肯過來', guise: '他以為我是別人', feast: '血宴還沒滿', clue: '有線索可以追', call: '隊友喊的', lone: '沒有隊友在旁邊，不單獨打他', free: '他現在騰不出手', ebb: '拖過去他的血宴就會掉', seal3: '身上三層咒印，等它過期', dance: '她的神龕快來了', ram: '等他從馬上下來', night: '煙囪會抓人', spare: '講好留給隊友收', walk: '護送背滿禮物的隊友', regroup: '隊友快復活了，先退回去等人到齊', pack: '一起走才不會落單', order: '隊長的指令', asked: '真人隊友說的', deal: '跟他說好先停火', lied: '他騙過我', full: '不缺東西', scout: '沒有別的線索', quick: '他剛變快，先拉開'
+    mate: '隊友需要我', told: '隊友說的', maybe: '隊友也只是猜的', called: '我叫大家一起退', fix: '照上次跟他打的結果', soon: '隊友快到了', alone: '一個人打不贏', sure: '人到齊再打比較穩', still: '他現在動不了', strong: '他現在正強', fed: '死給他會讓他變強', near: '離得近', close: '差不多，選有退路的', keep: '沒有新情況，照原本的', far: '太遠', safe: '打不到我', slow: '傷害不高', job: '講好由我來', carrier: '他背著禮物', gone: '看不到人', noexit: '跑不掉了', key: '他的關鍵招還沒交', wall: '現在打不動他', plan: '這個角色適合這樣打', trap: '陷阱就在旁邊', ring: '結界擋在中間', unarmed: '武器不在手上', chain: '連段還沒放完', shy: '他不肯過來', guise: '他以為我是別人', feast: '血宴還沒滿', clue: '有線索可以追', call: '隊友喊的', lone: '沒有隊友在旁邊，不單獨打他', free: '他現在騰不出手', ebb: '拖過去他的血宴就會掉', seal3: '身上三層咒印，等它過期', dance: '她的神龕快來了', ram: '等他從馬上下來', night: '煙囪會抓人', spare: '講好留給隊友收', walk: '護送背滿禮物的隊友', regroup: '隊友快復活了，先退回去等人到齊', pack: '一起走才不會落單', order: '隊長的指令', asked: '真人隊友說的', deal: '跟他說好先停火', lied: '他騙過我', full: '不缺東西', scout: '沒有別的線索', quick: '他剛變快，先拉開', champ: '他開了勇士歌利亞，先散開'
   };
   const FLIP = {
     hp: (a) => `自己的血掉到 ${a[1]}% 以下`, castback: (a, n, k) => `他的「${k(a[1], a[2])}」回來（約 ${a[3]} 秒後）`, join: () => '再多一個敵人', matedown: () => '隊友倒下或離開', mateup: () => '隊友到了', lost: () => '看不到他', stale: (a) => `${a[1]} 秒沒有進展`, foehp: (a) => `他的血掉到 ${a[1]}% 以下`, see: () => '看到敵人', mail: () => '隊友有新的消息', ready: (a, n, k) => `自己的「${k(a[1], a[2])}」好了`, done: () => '東西拿到了'

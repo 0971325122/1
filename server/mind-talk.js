@@ -375,7 +375,7 @@ P.teamPick = function (f, now) {
 P.handy = function (f) { let d = 1e9; for (const g of this.near) if (g.seen && g.d < d) d = g.d; return clamp(1 - Math.max(0, f.d - Math.max(d, this.arm.gun ? this.arm.R * 0.8 : this.arm.R)) / EXTRA, 0, 1); };
 // 控制技能接著放，不要疊在一起
 P.teamCast = function (k, f, now) {
-  const T = this.tm; if (!T.on) return 0; let v = T.deal ? this.playCast(k, f, now) : 0; v += this.askCast(k, f, now); if (T.deal && about(k).dmg >= f.hpe * 0.8 && this.spared(f, now)) v -= 0.8; if (!cc(k)) return v; const F = T.focus, me = this.look.me.id, s = about(k);
+  const T = this.tm; if (!T.on) return 0; let v = T.deal ? this.playCast(k, f, now) : 0; v += this.askCast(k, f, now); if (T.deal && about(k).dmg >= f.hpe * 0.8 && this.spared(f, now)) v -= 0.8; if (!cc(k)) return v; v += this.pinWorth(k, f, now); const F = T.focus, me = this.look.me.id, s = about(k);
   if (F && F.who === f.id && now < F.until) { if (F.cc === me) v += f.still < 0.15 ? 0.25 : 0; else if (F.cc && now - F.t < 1.2 && f.still < 0.1) v -= WAIT; }
   if (T.hold && T.hold.who === f.id && now < T.hold.until) v -= HOLD;
   if (this.ch.s.near && f.still > (s.delay || 0) + 0.45) v -= CHAIN;
@@ -453,9 +453,10 @@ P.teamArrow = function (a, dt, tree) {
  * 帶頭的人走慢一點，有人落後就停下來等一下；傷得重的人先去找補給。偷禮物的時候大家各撿各的，不用這一套。
  */
 P.together = function (now, pl) {
-  const T = this.tm, m = this.look.me; if (!T.on || !T.deal || this.heist() || this.hpf < 0.45) return false; let lead = null, far = 0;
+  const T = this.tm, m = this.look.me; if (!T.on || !T.deal || this.heist() || this.hpf < 0.45) return false; let lead = null, heavy = null, far = 0;
   if (this.gateStand(now, pl)) return true;      // 說好我守門（V0.38，mind-call.js）
-  for (const o of this.knownMates(now)) { const d = hyp(o.x - m.x, o.y - m.y); if (o.id < (lead ? lead.id : m.id)) lead = o; if (d > far && d < 420) far = d; }
+  for (const o of this.knownMates(now)) { const d = hyp(o.x - m.x, o.y - m.y); if (o.id < (lead ? lead.id : m.id)) lead = o; if (Mind.hefty(o.c)) heavy = heavy && heavy.id < o.id ? heavy : o; if (d > far && d < 420) far = d; }
+  if (Mind.hefty(m.c)) lead = null; else if (heavy) lead = heavy;      // V0.45：拿大劍的人走最前面，大家跟著他
   if (!lead) { if (far < 170) { T.waitTo = -1; return false; } if (T.waitTo < 0) T.waitTo = now + 2.5; if (now > T.waitTo) { if (now > T.waitTo + 4) T.waitTo = -1; return false; } pl.id = 'escort'; pl.sprint = 0; pl.free = 0; this.path = null; this.way('escort', 0.6, 0.2, 'pack'); return true; }      // 我帶頭
   const d = hyp(lead.x - m.x, lead.y - m.y), s = this.loot(this.hpf < 0.75 ? 420 : 200, 15); if (s && (d < 170 || this.hpf < 0.75) && hyp(s.x - lead.x, s.y - lead.y) < 330) { this.goTo(s.x, s.y, now); pl.id = 'loot'; pl.sprint = 1; return true; }      // 他附近的補給順路拿
   pl.id = 'escort'; this.way('escort', 0.6, 0.2, 'pack'); if (d < 90 && lead.seen) { pl.sprint = 0; pl.free = 0; this.path = null; return true; }

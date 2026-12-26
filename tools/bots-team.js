@@ -15,7 +15,8 @@
  *         meet   一樣是淘汰，但開打的時候兩隊就面對面（隔 210 px，隨機一個路口）：大家一開始就都看得到彼此。
  *         kills  三對三比擊倒：同一張地圖、沒有禮物，倒下 5 秒後在自己的煙囪旁邊復活，打 3 分鐘，擊倒多的贏，一樣多 = 平手。
  *         heist  真的打一場偷禮物（5 分鐘），照遊戲的規則：分數高的贏，平手就延長到下一次得分，所以不會有平手。
- *   陣容  mix    每一種開場隨機抽三個不同的正式角色；或自己指定，例： vampire,lich,miko。兩隊的角色、投擲物、裝備永遠一樣。
+ *   陣容  mix    每一種開場隨機抽三個不同的正式角色；或自己指定，例： vampire,lich,miko。除了 with: 以外，兩隊的角色、投擲物、裝備永遠一樣。
+ *         with:goliath   看一個角色在隊伍裡值多少（V0.45）：兩隊有兩個隨機的角色一樣，第三個 A 是他、B 是另一個隨機的角色。五成 = 和一般角色差不多。
  *   每一種開場打兩場，第二場兩隊互換邊、也互換進房間的先後。亂數有種子，同一份程式、同一條指令每次結果都一樣。
  *   勝率 = A 贏的場數 ÷ 分出勝負的場數；誤差是 95% 信賴區間。
  */
@@ -45,9 +46,9 @@ function game(ctx, A, B, cast, seed, g, swap, rule) {
   const { G, Lv, seeded, gearOf, everyone } = ctx, R = seeded(seed * 7919 + g * 104729 + (swap ? 1 : 0)), S = seeded(seed * 31 + g * 977); Math.random = R;
   const room = new G.Room('team', { maxPlayers: 16, mode: 'heist', hooks: {}, eventOpen: () => true, team: 0, testHooks: true }), H = room.heist, real = rule === 'heist', dm = rule === 'kills', max = real ? 340 : dm ? LONG : LIMIT; H.sync = () => {};
   if (!real) { const md = Object.assign({}, room.mode); delete md.heist; if (!dm) md.respawn = 9999; room.mode = md; }                  // 沒有禮物的規則：電腦也不會想去撿；倒下就不復活的規則：電腦也要知道，不要退回去等
-  const pool = everyone.slice(), list = cast === 'mix' ? Array.from({ length: N }, () => pool.splice(Math.floor(S() * pool.length), 1)[0]) : cast.split(','), kit = Math.floor(S() * 6), P = [];
+  const star = cast.slice(0, 5) === 'with:' ? cast.slice(5) : '', pool = everyone.filter((c) => c !== star), list = cast === 'mix' || star ? Array.from({ length: N }, () => pool.splice(Math.floor(S() * pool.length), 1)[0]) : cast.split(','), kit = Math.floor(S() * 6), P = [], foil = star ? pool[Math.floor(S() * pool.length)] : ''; if (star) list[0] = star;
   for (let i = 0; i < list.length; i++) for (const s of i % 2 ? [1, 0] : [0, 1]) {      // side 0 = A。swap 的時候 A 站右邊、晚進房間
-    const side = swap ? 1 - s : s, p = room.addPlayer({ id: 't' + side + i, emit() {} }, 'AB'[side] + i, { loadout: gearOf(G, list[i], kit + i), team: s, fill: true }), [lv, ...opt] = (side ? B : A).split('+'); p.fill = false; room.nb--;
+    const side = swap ? 1 - s : s, p = room.addPlayer({ id: 't' + side + i, emit() {} }, 'AB'[side] + i, { loadout: gearOf(G, star && side && !i ? foil : list[i], kit + i), team: s, fill: true }), [lv, ...opt] = (side ? B : A).split('+'); p.fill = false; room.nb--;
     const b = Lv.make(room, p, lv, R); tune(b, opt); P.push({ p, b, side, i });
   }
   const flip = A.split('+').includes('coin') ? coins(ctx, room, P, seeded(seed * 131 + g * 2 + (swap ? 1 : 0))) : null;

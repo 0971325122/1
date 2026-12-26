@@ -76,7 +76,9 @@
     { key: 'tied', name: '福爾圖娜的連結（盟約不算）', off: 'ties' },
     { key: 'blm', name: '擊殺獎勵的移速', off: 'zero', time: true },
     { key: 'bld', name: '擊殺獎勵的傷害', off: 'zero', time: true },
-    { key: 'unb', name: '斬斷思維，解放肉體（魅影）', off: 'now' }
+    { key: 'unb', name: '斬斷思維，解放肉體（魅影）', off: 'now' },
+    { key: 'gol', name: '勇士歌利亞', off: 'now' },
+    { key: 'bst', name: '被歌利亞擲出去、落地後的移速', off: 'now' }
   ];
   // ---------------------------------------------------------------- 層數類：減半（無條件進位；真的少了才算一項）
   var STACK = [

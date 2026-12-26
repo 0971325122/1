@@ -297,9 +297,17 @@
       return [f.name, f.damage + ' 傷害、' + num(f.cooldown, 2) + ' 秒、' + f.range + ' px' + (f.arc ? '（' + f.arc + '°）' : '') + (more.length ? '；' + more.join('、') : '')];
     }), [['暴擊率', pct(critOf(w))]]);
   }
+  // 舉起來要很久、中途打不斷的重武器（V0.45 大劍）
+  function heftStats(w) {
+    var h0 = w.heft, rest = w.cooldown - w.windup - w.active;
+    return [['傷害', w.damage + '（範圍內每個人都會被砍到）'], ['節奏', num(w.cooldown, 2) + ' 秒一下：舉劍 ' + num(w.windup, 2) + ' 秒、揮出 ' + num(w.active, 2) + ' 秒、收劍 ' + num(rest, 2) + ' 秒'], ['攻擊距離', w.range + ' px（' + w.arc + '°）'],
+      ['舉劍', '地上顯示範圍，敵我都看得到；可以慢慢走（移動速度 ×' + num(w.swingMoveMult, 2) + '）、轉方向，揮出的瞬間鎖定方向'], ['打不斷', '舉劍到揮完，受到的暈眩等控制等這一刀揮完才生效'],
+      ['打中舉盾的人', '傷害照格擋規則，但強制把他推走約 ' + num(h0.shove) + ' px（無視「不屈」；Boss、神父除外）；滑到牆或掩體再受 ' + num(h0.crash) + ' 傷害，盾擋不掉'], ['擊退', String(w.knockback)], ['彈匣容量', '不用彈藥'], ['暴擊率', '不會暴擊']];
+  }
   function weaponStats(w) {
     var out = [];
     if (w.fickle) return fickleStats(w);
+    if (w.heft) return heftStats(w);
     if (w.type === 'gun') {
       out.push(['傷害', w.pellets > 1 ? w.damage + ' × ' + w.pellets : String(w.damage)]);
       out.push(['攻擊速度', num(1 / w.cooldown) + ' 發/秒（' + (w.auto ? '全自動' : '半自動') + '）']);
@@ -482,6 +490,17 @@
     } else if (k.kind === 'amend') {
       out.push(['效果', '被連結（或盟約）的人所有主動技能的冷卻歸零；不包含別人的「修正」、投擲物、被動的冷卻']);
       out.push(['條件', '至少要連著一個人，不然不發動、不進冷卻']);
+    } else if (k.kind === 'sortie') {                             // ---- V0.45（歌利亞）----
+      out.push(['請求', num(k.range) + ' px 內的一名隊友，' + num(k.ask) + ' 秒內按 F 同意；沒同意只冷卻 ' + num(k.denyCooldown) + ' 秒']);
+      out.push(['擲出', num(k.lift, 2) + ' 秒後朝準心擲出，最遠 ' + num(k.throwRange) + ' px；飛得過掩體，撞到牆就落在牆前。飛行中不會受傷，也不能行動']);
+      out.push(['落地', '半徑 ' + num(k.radius) + ' px 內的敵人受 ' + num(k.damage) + ' 傷害、強制暈眩 ' + num(k.stun, 2) + ' 秒（無視減半類抗性）；Boss、神父、不動的目標只受傷害']);
+      out.push(['隊友', '落地後立刻可以行動，移速 +' + pct(k.boost) + ' 持續 ' + num(k.boostTime) + ' 秒']);
+      out.push(['擊殺', '算歌利亞的，隊友算助攻']);
+      out.push(['條件', '沒有隊友的模式不能用']);
+    } else if (k.kind === 'champion') {
+      out.push(['持續', num(k.duration) + ' 秒：移速變成 ' + num(k.speed) + ' px/秒']);
+      out.push(['大劍', num(k.swing, 2) + ' 秒一下（舉劍 ' + num(k.windup, 2) + ' 秒）；傷害、範圍不變']);
+      out.push(['冷卻', '從結束開始算；死亡不會重置']);
     } else if (k.kind === 'unbind') {                             // ---- V0.43（魅影）----
       out.push(['持續', num(k.duration) + ' 秒：攻速 +' + pct(k.haste) + '、移速 +' + pct(k.move) + '，滑步不耗體力']);
       out.push(['踏近', '每次攻擊自動往目標踏近一步（最多 ' + num(k.step) + ' px，不會踏過頭）']);
@@ -876,9 +895,10 @@
     var big48 = !!(c.look && c.look.head === 'regal');  // 48×48 的君王（V0.9.4）：預覽的框一樣要放大才裝得下
     var knC = !!(c.look && c.look.knight);              // 半人馬重甲騎士（V0.9.5，俯視的 48 格、連巨錘一起畫）：框要放大才裝得下
     var cell64 = !!(tallC && c.look.head === 'veil');   // 食腐者之王（64 格、枯枝伸到格子邊上）：大的 2 倍、小的 1 倍，剛好整格都放得下
+    var giant = !!(tallC && c.look.head === 'goliath'); // 歌利亞（V0.45，80 格加上一把大劍）：大的 2 倍、小的 1 倍
     var fullArt = artOf(c, 'full');      // 有全身像的：放在左邊那一欄的最上面，俯視的角色圖排在它下面
     if (PA.Sprites.standOn && PA.Sprites.standOn(c.look)) [2, 0, 6, 4].forEach(function (dir, i) { add(looks, charPreview(c.id, i ? 104 : 208, i ? 8 : 0, dir)); });      // 站立圖（試做）：正面 1:1，右、背面、左縮一半
-    else [2, 0, 6, 4].forEach(function (dir, i) { add(looks, charPreview(c.id, cell64 ? (i === 0 ? 128 : 64) : i === 0 ? (tallC || big48 || knC ? 96 : 64) : (tallC ? 56 : (big48 || knC ? 48 : 32)), i === 0 ? 0 : 2, dir, knC && i ? 1 : undefined)); });
+    else (giant ? [2, 0, 4] : [2, 0, 6, 4]).forEach(function (dir, i) { add(looks, charPreview(c.id, giant ? (i === 0 ? 192 : 96) : cell64 ? (i === 0 ? 128 : 64) : i === 0 ? (tallC || big48 || knC ? 96 : 64) : (tallC ? 56 : (big48 || knC ? 48 : 32)), i === 0 ? 0 : 2, dir, giant ? (i ? 1 : 2) : knC && i ? 1 : undefined)); });
     add(info, add(h('div', 'lb-codex-head'), h('b', null, c.name), c.title ? h('span', 'lb-title', '「' + c.title + '」') : null, c.en ? h('span', 'dim', c.en) : null, c.test ? h('span', 'lb-badge', '測試用') : null));      // 稱號（V0.9.1）
     if (c.desc) add(info, h('div', 'lb-desc', c.desc));
     add(info, statLine(charStats(c)));
@@ -1104,9 +1124,9 @@
     }
     if (c.resist) {                                            // 被動「不屈」：擊退、暈眩、硬直打折
       var rs = c.resist, rb = h('div', 'lb-char-skill'), mult = function (v) { return v <= 0 ? '完全免疫' : (v === 1 ? '不變' : '×' + num(v, 2)); };
-      add(rb, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', 'resist', 24), h('b', null, rs.name), rs.en ? h('span', 'dim', rs.en) : null));
+      add(rb, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', rs.anchor ? 'goliath' : 'resist', 24), h('b', null, rs.name), rs.en ? h('span', 'dim', rs.en) : null));
       if (rs.desc) add(rb, h('div', 'lb-desc', rs.desc));
-      add(rb, statLine([['擊退', mult(rs.knockback)], ['暈眩時間', mult(rs.stun)], ['受擊硬直', mult(rs.flinch)]]));
+      add(rb, statLine([['擊退', mult(rs.knockback)], ['暈眩時間', mult(rs.stun)], ['受擊硬直', mult(rs.flinch)]].concat(rs.noSlow ? [['緩速', '完全免疫（定身、束縛照樣有效）']] : [], rs.anchor ? [['衝撞', '不動的目標：杜拉罕撞到他會停下']] : [])));
       add(info, rb);
     }
     if (c.devour) {                                            // 被動「食人巫術」：擊殺時把對方吃掉回血
@@ -1649,7 +1669,7 @@
       // V0.12：有註解的被動（角色資料的 note）自己一行，註解直接放在名稱正下方（字比較大、粗體、有底色）；其他的照舊列在同一行
       var lp = lurePassives(c), noted = lp.filter(function (x) { return !!x.note; });
       var pas = [c.passive, c.resist, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim, c.pierce, c.rally, c.domain, c.oath, c.relic, c.laststand, c.rider, c.headless, c.pact, c.flay, c.scales, c.omen, c.terror, c.gifts, c.offering, c.sense, c.hell, c.luck, c.ties, c.foresee, c.fickle, c.mask, c.grace].concat(lp.filter(function (x) { return !x.note; })).filter(Boolean).map(function (x) { return x.name; });
-      add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : '沒有主動技能')), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (pas.length && (lp.length || c.curse || c.shade || c.wither || c.reclaim || c.pierce || c.rally || c.domain || c.oath || c.relic || c.laststand || c.rider || c.headless || c.pact || c.terror || c.offering || c.ties || c.fickle) ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
+      add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : '沒有主動技能')), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (pas.length && (lp.length || c.curse || c.shade || c.wither || c.reclaim || c.pierce || c.rally || c.domain || c.oath || c.relic || c.laststand || c.rider || c.headless || c.pact || c.terror || c.offering || c.ties || c.fickle || (c.resist && c.resist.anchor)) ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
       noted.forEach(function (x) { add(b, h('span', 'lb-card-sub', '被動：' + x.name), nameNote(x, 'card')); });
       add(r0, b);
     });

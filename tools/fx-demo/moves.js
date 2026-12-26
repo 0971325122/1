@@ -104,6 +104,10 @@
       { id: 'p-e', n: 'E 環繞', at: mid, aim: [70, 0], steps: [tap(E)], len: 7 },
       { id: 'p-c', n: 'C Furioso', at: mid, aim: [70, 0], pre: [{ cmd: 'phantom', got: 'all' }], steps: [tap(C)], len: 7 },
       { id: 'p-mask', n: '面具碎裂', at: [[26, 0], [150, 70], [160, -70]], foes: ['wendigo'], steps: [{ t: 0.3, foe: [0, 32] }, { t: 2, foe: [0, 0] }], len: 5 } ] },
+    { g: '歌利亞（V0.45 的新角色，左邊的舊版沒有他）', c: 'goliath', list: [
+      { id: 'g-a', n: '大劍', at: near, steps: hold(0.3, 5.5), len: 7 },
+      { id: 'g-guard', n: '大劍砍在盾上', at: near, foes: ['wendigo'], steps: [{ t: 0.3, foe: [0, 64] }].concat(hold(0.5, 0.4)), len: 4 },
+      { id: 'g-e', n: 'E 勇士歌利亞', at: near, steps: [tap(E)].concat(hold(0.7, 4)), len: 11 } ] },
     { g: '狼之時刻（測試用）', c: 'wolf', list: [
       { id: 'o-a', n: '拳、拳、踢', at: near, steps: hold(0.3, 2.2), len: 4 },
       { id: 'o-q', n: 'Q 超速（連衝兩次）', at: [[70, 0], [150, 0], [160, -70]], me: [-30, 0], aim: [140, 0], steps: [tap(Q), tap(Q, 1.1)], len: 4 },

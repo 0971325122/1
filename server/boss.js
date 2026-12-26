@@ -206,7 +206,7 @@ class BossFight {
       const dx = q.x - b.x, dy = q.y - b.y, d = Math.hypot(dx, dy);
       if (d > C.shiftRadius || q.air || q.grabbedBy || q.pin) continue;
       if (q.fs && q.fs.target === b.id) room.endGrab(q, 2);
-      const a = d > 0.5 ? Math.atan2(dy, dx) : this.rnd() * TAU, k = C.shiftPush * (1 - 0.5 * d / C.shiftRadius) * (q.chr.resist ? Math.max(0.5, q.chr.resist.knockback) : 1);
+      const a = d > 0.5 ? Math.atan2(dy, dx) : this.rnd() * TAU, k = C.shiftPush * (1 - 0.5 * d / C.shiftRadius) * (q.chr.resist ? q.chr.resist.anchor ? 0 : Math.max(0.5, q.chr.resist.knockback) : 1);      // anchor：V0.45，永遠推不動
       q.kvx = Math.cos(a) * k; q.kvy = Math.sin(a) * k;
     }
     room.events.push(['bo', 3, this.chr.idx, this.phase, Math.round(b.x), Math.round(b.y), C.shift, C.shiftRadius]);

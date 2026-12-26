@@ -228,7 +228,7 @@ P.judge = function (c, now) {
         let rdy = n.wait, loss = 0, close = 1e9;
         if (n.guard) {
           const te0 = f.t.swT + n.wu + n.act * 0.5 - now;                          // 已經揮出來、還沒打到的那一下
-          if (te0 > -0.06 && f.still < 0.05) { const g = at0(FD, te0) - n.R; if (g < 1) { loss += n.dmg; th = Math.min(th, Math.max(0, te0)); } }
+          if (te0 > (n.firm ? -0.16 : -0.06) && (n.firm || f.still < 0.05)) { const g = n.firm ? Math.min(at0(FD, te0 - 0.1), at0(FD, te0 + 0.05), at0(FD, te0 + 0.16)) - n.R - 5 : at0(FD, te0) - n.R; if (g < 1) { if (n.firm) v -= Math.min(1.2, n.dmg / myHp) * (c.shield && !this.wallBehind(f) ? 0.4 : clamp(1.1 - g / 60, 1.1, 2.2)) * Math.max(1, pl.wR); else loss += n.dmg; th = Math.min(th, Math.max(0, te0)); } }      // V0.45：舉著的大劍看得一清二楚，再急也不要站在裡面（提早 0.1 秒、多離 5 px 算，越裡面越要先走；揮完以前也不要急著進來）
         }
         if (n.beats) {                                                         // 已經在連斬了：每一刀什麼時候到、砍哪個方向都看得出來
           for (const b of n.beats) { const te = b[0] - now; if (te < -0.05 || te > S * SH) continue; const x = at0(PX, te) - f.x, y = at0(PY, te) - f.y; if (x * x + y * y < n.R * n.R && Math.abs(adiff(Math.atan2(y, x), n.ang)) < n.cone) loss += b[1]; }
@@ -238,11 +238,12 @@ P.judge = function (c, now) {
           if (g > (n.k ? -4 : 1)) continue;
           // 出手：打到的時候我還在不在範圍裡
           const te = t + n.wu + n.act * 0.5; let hit;
+          if (n.firm && n.wu > 0.6 && (n.R - FD[s]) / Math.max(40, this.spd * 1.25) + 0.3 < n.wu) break;      // V0.45：大劍舉起來要很久，看到他舉再走也來得及
           if (n.time) { let k = 0; for (let j = 0; j < 3; j++) if (at0(FD, te + n.time * j * 0.5) < n.R) k++; hit = k / 3; } else hit = at0(FD, te) + (tm < te && !heavy(f) ? a.kb * (1 - Math.exp(-9 * (te - tm))) : 0) < n.R ? 1 : 0;
           if (hit) { loss += n.dmg * hit * (1 - 0.35 * t) * (te > S * SH ? 0.6 : 1); if (n.guard) th = Math.min(th, te); }
           if (n.k) break; rdy = t + n.cd; h++;
         }
-        if (loss) { let r = loss / myHp * n.use; if (c.shield && n.guard && !n.k) r *= 0.35; v -= Math.min(1.2, r) * pl.wR; }
+        if (loss) { let r = loss / myHp * n.use; if (c.shield && n.guard && !n.k && !(n.firm && this.wallBehind(f))) r *= 0.35; v -= Math.min(1.2, r) * pl.wR; }
         else if (close < 9) v -= n.dmg / myHp * n.use * 0.2 * (1 - Math.max(0, close) / 9) * pl.wR;
       }
       // 他從遠處打得到我嗎：好了（或醒了）就會對著我出手。瞄的可能是我那一刻的位置，也可能照我的速度預判

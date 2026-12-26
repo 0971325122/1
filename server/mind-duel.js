@@ -40,6 +40,7 @@ const Q = {}, V3 = [0, 0, 0];
 // 現在靠近、站住、退開各值多少：回傳 [退開, 站住, 靠近]（不是近戰對近戰就回傳 null）
 P.spar = function (now, f) {
   const a = this.arm, b = f.arm, m = this.look.me, pl = this.plan, t = f.t;
+  if (a.w.heft || b.w.heft) return null;                                 // V0.45：大劍要舉 0.9 秒，不是一來一往的節奏，照走位那一套算
   if (a.gun || b.gun || this.unarmed || this.mounted || a.circle || f.d > 130 || !f.los) return null;
   const q = Q, wall = this.walled(f, now), armless = t.armless && !b.bash, beats = f.near.some((n) => n.beats);
   q.d = f.d; q.RA = a.R; q.wuA = a.wu; q.acA = a.act || 0.06; q.cdA = a.cd; q.dmA = a.dmg; q.spA = this.spd; q.smA = a.bash ? 1 : (a.w.swingMoveMult || 1); q.kbA = heavy(t) ? 0 : a.kb * CFG.KNOCKBACK_DECAY;

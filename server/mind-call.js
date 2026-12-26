@@ -37,7 +37,7 @@ const marks = (fl) => ((fl & FL.CURSE1) ? 1 : 0) + ((fl & FL.CURSE2) ? 2 : 0);
 
 P.startCalls = function (T, fresh) {
   if (!T.alert || fresh) { T.alert = {}; T.feast = {}; T.shots = {}; T.lovers = {}; T.ccs = {}; T.fake = {}; T.doubt = {}; T.known = {}; T.freed = {}; T.ties = {}; }
-  T.apart = null; T.sealing = null; T.scat = null; T.trading = null; T.rescue = 0; T.breach = null; T.gate = null; T.ccAt = 0; T.born = this.look.now;
+  T.apart = null; T.sealing = null; T.scat = null; T.trading = null; T.rescue = 0; T.breach = null; T.gate = null; T.pin = null; T.ccAt = 0; T.born = this.look.now;
 };
 // 量每一種呼叫各有多少用的時候，可以關掉其中幾種的「怎麼做」
 P.heeds = function (kind) { const D = this.tm.deaf; return !D || !D.has(kind); };
@@ -77,6 +77,7 @@ P.callTick = function (now, mates) {
     if (c.offering && CH.setOfBits(c, t.bits) === 1 && g.d < 260 && this.foeCdOf(g, 'sanzen') < 0.5 && t.act !== ACT.SANZEN) this.callOut('ara', g.id, {}, now, 45, undefined, 8);
     if (t.act === ACT.SANZEN) this.callOut('world', g.id, {}, now, 12, undefined, 6.5);
     if (c.mask && CH.lureOf(t.lx).scar) this.callOut('quick', g.id, {}, now, 600, undefined, 4.5);      // V0.43：面具碎了（每條命喊一次，他倒下就忘掉）
+    if (CH.lureOf(t.lx).champ) { this.callOut('champ', g.id, {}, now, 12, undefined, 5); if (g.d < 200) T.apart = { until: now + 0.6, x: g.x, y: g.y }; }      // V0.45：全員先散開
     if (c.ties && this.near.some((q) => q !== g && !q.t.npc)) this.callOut('seer', g.id, {}, now, 30, undefined, 20);
     if (t.walked > QUIET && !t.steps && !T.fake[g.id]) { T.fake[g.id] = true; this.callOut('silent', g.id, { sure: 0, self: 1 }, now, 30, undefined, 20); }      // 敵人那邊的人不會回答：直接當成皮行者
   }
@@ -118,6 +119,7 @@ P.callTick = function (now, mates) {
     if (!on && L.wave && !any) this.gateTick(now, mates);
   }
   if (md.heist) { const w = this.load(), H = this.heist(); if (H && w.n >= 3) { const home = this.homeSpot(H); let foe = w.pts >= 5; for (const g of this.foes.values()) if (g.t.alive && now - g.t.t < 4 && hyp(g.t.x - m.x, g.t.y - m.y) < 360) foe = true; for (const id in T.intel) { const q = T.intel[id]; if (q.who && now - q.t < 4 && hyp(q.x - m.x, q.y - m.y) < 360) foe = true; } if (home.d > 200 && foe) this.say('full', { who: 0, x: m.x, y: m.y }, now, 12); } }
+  if (mates.some((o) => o.seen && Mind.hefty(o.c))) this.pinTick(now);      // V0.45
   this.scatterTick(now, mates);
 };
 
@@ -156,7 +158,9 @@ P.ccLeft = function () { const m = this.look.me, c = m.c; let b = 99; if (this.m
 const close = (M, id) => M.near.some((f) => f.id === id && f.d < 300);      // 說的人就在我附近才算新情況：遠處的事記著就好，不用每聽一句就把打算重想一遍
 const warn = (kind, life) => (M, m, now) => { const T = M.tm; T.known[kind + ':' + (m.who || 0)] = { t: now, n: 9, seen: 0 }; if (kind === 'grown' || kind === 'changed') T.known[kind + ':' + m.who].n = 2; M.alertOf(kind, m.who || 0, now, life); if (m.who) T.intel[m.who] = { who: m.who, x: m.x, y: m.y, t: now - 0.2, own: false, sure: !!m.sure, from: m.from, bag: m.bag || 0 }; return { yes: true, news: close(M, m.who) }; };
 const CALL_HEAR = {
-  grown: warn('grown', 40), eating: warn('eating', 1.6), brim: warn('brim', 10), horse: warn('horse', 4), changed: warn('changed', 60), ara: warn('ara', 8), world: warn('world', 6), seer: warn('seer', 20), quick: warn('quick', 4.5),
+  grown: warn('grown', 40), eating: warn('eating', 1.6), brim: warn('brim', 10), horse: warn('horse', 4), changed: warn('changed', 60), ara: warn('ara', 8), world: warn('world', 6), seer: warn('seer', 20), quick: warn('quick', 4.5), champ: warn('champ', 5),
+  pinned(M, m, now, at, alive) { if (!alive) return null; M.tm.pin = { who: m.who, by: m.from, until: now + 1.6 }; return { yes: true, news: !!Mind.hefty(M.look.me.c) }; },      // V0.45：只有拿大劍的人要馬上重想
+  toss: () => ({ yes: true, news: false }),      // 要不要答應在 mind-heft.js 的 tossReply
   flues(M, m, now) { M.tm.known['flues:' + m.who] = { t: now, n: 0, seen: 0 }; M.alertOf('flues', m.who, now, 7); return { yes: true, news: true }; },
   dry(M, m, now) { M.alertOf('dry', m.who, now, 15); M.tm.known['dry:' + m.who] = { t: now, n: 0, seen: 0 }; return { yes: true, news: close(M, m.who) }; },
   marked(M, m, now) { M.alertOf('marked', m.from, now, 5); M.tm.pressed = { who: m.who, until: now + 5 }; return { yes: true, news: true }; },
@@ -206,6 +210,7 @@ P.callPlan = function (f, pl, now) {
   if (c.hunger && level(t) >= 2 && !m.c.hunger && (this.warned('grown', f.id, now)) && (S.ours < 1.3 || this.hpf < 0.45) && C.r1 < 1.3) return off('kite', R + 44, R + 150, S.ours < 1.3 ? 'lone' : 'hp');
   if (this.warned('brim', f.id, now) && !(t.bits & 8)) { if (S.ours > S.theirs + 0.3 && C.r > 1) return go('more'); if (S.ours < S.theirs && C.r < 0.9 && !this.arm.gun) { pl.cover = 0.6; return off('kite', 200, 290, 'ebb'); } }
   if (this.warned('quick', f.id, now)) return off('kite', R + 44, R + 150, 'quick');                                    // V0.43：他剛變快，先不要貼著他
+  if (CH.lureOf(t.lx).champ && this.heeds('champ')) return off('kite', R + 50, R + 160, 'champ');                        // V0.45：勇士歌利亞只有 8 秒，先散開
   if (c.mount && CH.mountedOfBits(t.bits) && this.heeds('horse')) { this.brace = 0; T.apart = { until: now + 0.5, x: f.x, y: f.y }; }
   if (this.warned('dry', f.id, now) && c.pact && S.theirs < S.ours + 0.6) return go('call');
   // 遠程的人離她遠一點打：魅魔第二階段打得遠、會瞬間貼上來；荒魂的巫女腳下隨時會展開神龕（半徑 120 px）

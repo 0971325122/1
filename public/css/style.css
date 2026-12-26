@@ -509,6 +509,10 @@ button.ghost:hover:not(:disabled) { background: #2b2e3a; color: var(--text); }
 #hud-skills.mute .skill.free:not(#hud-throw):not(#hud-set) .skill-icon { border-color: #f3d68a; box-shadow: none; }
 #hud-skills.mute .skill.free:not(#hud-throw):not(#hud-set) .skill-icon canvas { opacity: 1; filter: none; }
 
+/* ---- V0.45（歌利亞）：沒有隊友的模式，出擊那一格變灰、註明「需要隊友」 ---- */
+#hud-skills .skill.note .skill-icon canvas { opacity: 0.3; filter: grayscale(1); }
+#hud-skills .skill.note [id^="hud-skill-name"] { color: #e8c27a; }
+
 /* ---- V0.43（魅影）：下一把武器、九格、面具、加護 ---- */
 #hud-masq { margin-bottom: calc(var(--u) * 0.55); padding-bottom: calc(var(--u) * 0.5); border-bottom: 2px dashed var(--line); font-size: calc(var(--u) * 0.8); }
 #hud-masq .mq-row { display: flex; align-items: center; gap: calc(var(--u) * 0.35); white-space: nowrap; }

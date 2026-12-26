@@ -59,6 +59,9 @@
  *   78    變幻莫測：角色「魅影」的專屬武器（charOnly；V0.43）——平時是一支銀頭短杖，出手的瞬間展開成抽到的那一種（fickle）
  *   79~87 變幻莫測的九種樣子（V0.43，form；不能單獨拿在手上，只當作揮擊、子彈、擊殺的代號）：手斧、錐、手半劍、槍、錘子、大劍、長槍、鞭子、鐮刀
  * （V0.43 的程式一律用欄位找：武器的 fickle、form）
+ *   88    大劍：角色「歌利亞」的專屬武器（charOnly；V0.45）——舉劍很久、中途打不斷的重武器（heft，判定在 server/goliath.js）
+ *   89    被大劍推著滑行、撞到牆或掩體受到的傷害（V0.45；只當作擊殺的代號）
+ * （V0.45 的程式一律用欄位找：武器的 heft；撞牆的代號用 weaponConfig.crashW）
  * 技能代號的 ofKind（V0.8.1）：這個代號固定是哪一種角色技能（擊殺訊息、特效照它找技能，不看格子）
  *
  * 時間單位：秒；距離單位：像素；角度單位：度（arc、spread）
@@ -572,7 +575,17 @@
     { id: 'phgreat', name: '大劍', type: 'melee', key: 0, charOnly: 'phantom', body: true, trait: '變幻莫測', damage: 38, range: 46, arc: 150, cooldown: 1, windup: 0.24, active: 0.1, knockback: 160, stun: 0, moveMult: 1.0, swingMoveMult: 1.0, arcColor: '#eef0f7', form: { no: 5 } },
     { id: 'phlance', name: '長槍', type: 'melee', key: 0, charOnly: 'phantom', body: true, trait: '變幻莫測・直刺貫穿', damage: 26, range: 62, arc: 22, cooldown: 0.65, windup: 0.12, active: 0.07, knockback: 90, stun: 0, moveMult: 1.0, swingMoveMult: 1.0, arcColor: '#eef0f7', form: { no: 6 } },
     { id: 'phwhip', name: '鞭子', type: 'melee', key: 0, charOnly: 'phantom', body: true, trait: '變幻莫測・緩速 25% 一秒', damage: 16, range: 75, arc: 40, cooldown: 0.5, windup: 0.12, active: 0.08, knockback: 0, stun: 0, moveMult: 1.0, swingMoveMult: 1.0, arcColor: '#8a2430', form: { no: 7, slow: 0.25, slowTime: 1 } },
-    { id: 'phscythe', name: '鐮刀', type: 'melee', key: 0, charOnly: 'phantom', body: true, trait: '變幻莫測・把人往自己拉近', damage: 28, range: 44, arc: 180, cooldown: 0.75, windup: 0.16, active: 0.1, knockback: 0, stun: 0, moveMult: 1.0, swingMoveMult: 1.0, arcColor: '#d9dce6', form: { no: 8, pull: 22 } }
+    { id: 'phscythe', name: '鐮刀', type: 'melee', key: 0, charOnly: 'phantom', body: true, trait: '變幻莫測・把人往自己拉近', damage: 28, range: 44, arc: 180, cooldown: 0.75, windup: 0.16, active: 0.1, knockback: 0, stun: 0, moveMult: 1.0, swingMoveMult: 1.0, arcColor: '#d9dce6', form: { no: 8, pull: 22 } },
+    // ------------------------------------------------------------ 88：大劍（V0.45）——角色「歌利亞」的專屬武器。
+    // 使用者指定：傷害 115、2.6 秒一下（舉劍 0.9、揮出 0.15，其餘收劍）、距離 62、角度 140、不會暴擊、格擋時強制擊退 140 px、撞牆 40 傷害；擊退多遠、舉劍時走多快是製作端定的。
+    // heft 的欄位：shove 對方舉盾擋下時強制擊退幾 px、slide 滑行幾秒、crash 滑行中撞到牆或掩體的傷害
+    {
+      id: 'colossusblade', name: '大劍', type: 'melee', key: 0, charOnly: 'goliath', body: true, trait: '歌利亞專屬・舉劍很久但打不斷・範圍內每個人都砍到・擋得住也推得走',
+      damage: 115, range: 62, arc: 140, cooldown: 2.6, windup: 0.9, active: 0.15, crit: 0,
+      knockback: 340, stun: 0, moveMult: 1.0, swingMoveMult: 0.45, arcColor: '#c9ccd6',
+      heft: { shove: 140, slide: 0.5, crash: 40 }
+    },
+    { id: 'shield_crash', name: '撞牆', type: 'skill', skill: 'shieldcrash' }
   ];
   // 武器的 bleed 換算成流血那一套用的欄位（server/room.js 的 applyBleed）
   WEAPONS.forEach(function (w) { if (w.bleed) { w.bleed.bleedDps = w.bleed.damage / w.bleed.time; w.bleed.bleedTime = w.bleed.time; w.bleed.bleedTick = w.bleed.tick; } });
@@ -776,6 +789,12 @@
     SLIDE: 57,         // 滑步
     ORBIT: 58,         // 化成殘影繞著目標轉（kind: 'orbit'；位置就在目標身上，方向照樣可以轉）
     FURIOSO: 59,       // Furioso 衝出去、連續出招中（kind: 'furioso'）
+    // ---- V0.45（歌利亞）----
+    HEFT: 60,          // 舉起大劍中（可以慢慢走、轉方向；打不斷）
+    CLEAVE: 61,        // 大劍揮出去的那一下（方向鎖住）
+    HOIST: 62,         // 單手抓著隊友、正要擲出去（可以慢慢走、轉方向）
+    TOSSED: 63,        // 被歌利亞抓著、擲出去在空中飛（任何角色；打不到，不能行動）
+    SKID: 64,          // 舉著盾被大劍推著在地上滑（任何拿盾的角色；位置由伺服器決定）
     BAT: 14,           // 角色的飛行（紅翼蝠王）：飛行途中位置由伺服器決定，打不到也抓不到
     AIR: 4,            // 全員——處刑！的滯空
     DRAGON: 5,         // 炎龍貫拳衝出去
@@ -915,7 +934,8 @@
       { name: '平安夜', loadout: { c: 'yulefiend', t: 'smoke', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } } },
       { name: '御神樂', loadout: { c: 'miko', t: 'flash', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } },
       { name: '女神的絲線', loadout: { c: 'fortuna', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } },
-      { name: '面具之後', loadout: { c: 'phantom', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } }
+      { name: '面具之後', loadout: { c: 'phantom', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } },
+      { name: '黑鐵巨人', loadout: { c: 'goliath', t: 'flash', e: { h: 'helmet', b: 'heavy_vest', x: 'mobility' } } }
     ],
     /*
      * 舊配置（V0.6 以前：自己搭配主武器 p、副武器 s、拳頭技能 k，角色 c 可能是已經退役的「預設角色」）自動換成一個正式角色：
@@ -1016,6 +1036,9 @@
       if (s.act === ACT.AIR || s.act === ACT.LAND || s.act === ACT.BAT || s.act === ACT.ASSAULT || s.act === ACT.POUNCE) return { mult: 0, canSprint: false };
       if (s.act === ACT.DECREE || s.act === ACT.CRUSADE || s.act === ACT.VAULT) return { mult: 0, canSprint: false };      // V0.9.5：施放中不能自己走
       if (s.act >= ACT.SLIDE && s.act <= ACT.FURIOSO) return { mult: 0, canSprint: false };                                  // V0.43：滑步、環繞、Furioso
+      if (s.act === ACT.TOSSED || s.act === ACT.SKID) return { mult: 0, canSprint: false };                                  // V0.45：被擲出去、被推著滑
+      if (s.act === ACT.HEFT || s.act === ACT.CLEAVE) { m *= w.swingMoveMult; sprint = false; }                              // V0.45：舉劍、揮劍
+      if (s.act === ACT.HOIST) { m *= s.holdMove || 1; sprint = false; }                                                     // V0.45：抓著隊友
       if (s.act === ACT.BEHEAD) return { mult: 0, canSprint: false };                                                       // V0.11：連斬中不能自己走
       if (s.act >= ACT.HEXAIM && s.act <= ACT.HEXDOOM) return { mult: 0, canSprint: false };                                // V0.16：瞄準、前搖、凝聚技能、第七發掉頭
       if (s.act === ACT.WRATH || s.act === ACT.LURE) return { mult: 0, canSprint: false };                                  // V0.12：躍起俯衝中、被魅惑（位置由伺服器決定）
@@ -1042,6 +1065,7 @@
     ultW: WIDX.char_skill_r, diffuseW: WIDX.char_skill_diffuse,
     pikesW: WIDX.char_skill_pikes, undyingW: WIDX.undying_drain, flightBurstW: WIDX.flight_burst, investitureW: WIDX.investiture,      // V0.9.4
     nailW: WIDX.nail_pursuit, severW: WIDX.char_skill_sever,      // V0.9.5：釘子追擊、C 的強化版
+    crashW: WIDX.shield_crash,                                    // V0.45：被大劍推去撞牆
     mountW: WIDX.char_skill_mount,                                // V0.11：騎在馬上撞到人
     coalW: WIDX.gift_coal, prankW: WIDX.gift_prank,               // V0.21：禮物裡的煤炭、整人玩具
     covenantW: WIDX.covenant,                                     // V0.33：盟約的線

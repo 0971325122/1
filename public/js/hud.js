@@ -787,7 +787,7 @@
         id = def ? def.sig : '';
         if (last['skid' + i] !== id) {
           last['skid' + i] = id;
-          el['hud-skill-name-' + i].textContent = def ? def.name : '—';
+          el['hud-skill-name-' + i].textContent = def ? def.name : '—'; if (i === 0) { last.soN = undefined; cls(el['hud-skill-0'], 'note', false); }
           el['hud-skill-' + i].title = def ? (def.name + '（' + SKILL_KEYS[i] + '）' + (def.desc ? '：' + def.desc : '')) : '這個角色這一格沒有技能';
           var cv = el['hud-skill-icon-' + i];
           if (def) drawIcon(cv, def.id ? 'skill' : 'cskill', def.id || (cid + ':' + (def.k && def.k.uid !== undefined ? def.k.uid : i))); else cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
@@ -809,18 +809,24 @@
         var timed = !kk ? 0 : (kk.uid === s.emu && s.em > 0 ? s.em : (kk.uid === s.fzu && s.fz > 0 ? s.fz : (kk.uid === s.odu && s.od > 0 ? s.od : 0)));   // 強化武器、飢餓狂暴、超速進擊：這個技能的效果還剩幾秒
         if (hazeOn) timed = hzv;                                                                  // V0.12：香霧展開中、奪取的加成生效中，那一格也亮著
         else if (kk && s.mm && (kk.kind === 'kagura' || kk.kind === 'muga')) timed = s.mm[kk.kind === 'kagura' ? 0 : 1];      // V0.27：神樂、無我還剩幾秒
+        else if (kk && kk.kind === 'champion' && s.go && s.go.on) timed = s.go.champ;      // V0.45：勇士歌利亞還剩幾秒（冷卻等結束才開始算）
         else if (kk && kk.kind === 'unbind' && s.masq && s.masq.on) timed = s.masq.unb;      // V0.43：斬斷思維還剩幾秒
         else if (kk && kk.kind === 'envy' && ebs && ebs[0] > 0 && !timed) timed = ebs[0];
         var mine = !!kk && ((cfOn && (cfu >= 0 ? kk.uid === cfu : cfs === i)) || timed > 0);    // 這一格的角色技能正在作用（蓄力、施放、強化）
         // 超速進擊的冷卻要等結束才開始算（伺服器先記「持續 + 冷卻」），作用中顯示的是還剩幾秒，不然會看到 20
         // V0.12：香霧蓄力中寫還要蓄幾秒、展開中寫還剩幾秒（冷卻從散出來開始算，散掉之後才顯示）
-        var cn = kk && kk.kind === 'onslaught' && timed > 0 ? timed : (hazeWind ? (s.cf || 0) : (hazeOn ? hzv : cd));
+        var cn = kk && (kk.kind === 'onslaught' || kk.kind === 'champion') && timed > 0 ? timed : (hazeWind ? (s.cf || 0) : (hazeOn ? hzv : cd));
         // 衝刺之後還可以再衝（V0.9.2，狼之時刻的超速）：這一格現在按得下去，圖示上寫還能衝幾次，下面的條是剩下的時間
         var again = kk && s.dg && s.dg[0] === kk.uid && s.dg[1] > 0 && s.dg[2] > 0 && s.alive ? s.dg : null;
         if (again && bar < 0) bar = Math.min(1, again[1] / (kk.againWindow || 1));
         cls(el['hud-skill-' + i], 'again', !!again);
         set('hud-skill-num-' + i, again ? '×' + again[2] : (cn > 0.05 ? (cn >= 1 ? String(Math.ceil(cn)) : cn.toFixed(1)) : (lack > 0 && !mine ? '-' + lack : '')));
         var bare = !!kk && kk.kind === 'shed' && !!s.wr && s.wr[0] === 0;                        // V0.17：撕皮要身上有皮
+        if (kk && kk.kind === 'sortie') {                                                       // V0.45：沒有隊友的模式變灰並註明；等同意的時候寫還剩幾秒
+          var soSt = s.go && s.go.on && !s.go.mates ? 1 : (s.go && s.go.ask ? 2 : 0), soN = ['', '需要隊友', '等他同意'][soSt] || def.name; bare = soSt === 1;
+          if (last.soN !== soN) { last.soN = soN; el['hud-skill-name-' + i].textContent = soN; cls(el['hud-skill-' + i], 'note', soSt === 1); }
+          if (soSt === 2) { timed = s.go.left; mine = true; set('hud-skill-num-' + i, String(Math.ceil(timed))); }
+        }
         cls(el['hud-skill-' + i], 'lack', (lack > 0 || bare) && !mine);
         cls(el['hud-skill-' + i], 'ready', !!def && cd <= 0.05 && s.sk === 0 && s.alive && lack <= 0 && !bare && !mine && !last.pactSt);      // V0.16：被鎖鏈纏住的不亮
         if (def && def.k) {

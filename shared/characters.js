@@ -216,6 +216,7 @@
  *   resist  被動「不屈」這一類（null = 沒有）：被打中時的控制效果打折
  *           name 名稱、en 英文名、desc 說明、
  *           knockback 受到的擊退倍率（0 = 完全不會被擊退）、stun 暈眩時間倍率（0.5 = 減半）、flinch 受擊硬直時間倍率
+ *           V0.45：anchor true = 永遠是「不動的目標」（強制擊飛也推不動、會讓衝撞停下）、noSlow true = 不會被緩速（定身、束縛照樣有效）
  *
  *   devour  被動「食人巫術」這一類（null = 沒有）：擊殺敵人時把對方吃掉回復生命
  *           name 名稱、en 英文名、desc 說明、color 顏色、
@@ -457,6 +458,11 @@
  *           'orbit' 環繞（range、pick、duration、hits、damage、radius 繞多大一圈、bleed / bleedTime 流血共多少、taken 受到的傷害倍率；
  *           地上的圈 ringTime、ringSlow、ringSlowTime、ringMove、ringMoveTime、ringWidth）；
  *           'furioso' 連續出招（range、pick、speed 衝多快、hitRadius、missCooldown、duration、damage、finish 最後一下、knockback、stun、taken、leash）
+ *   ---- V0.45（歌利亞這一類；伺服器邏輯在 server/goliath.js，機制、事件、快照格式寫在那個檔案開頭）----
+ *   武器的 heft（shared/weapons.js）：舉起來要很久、中途完全打不斷的重武器
+ *   技能 kind: 'sortie' 出擊（range 多近的隊友、ask 等他同意幾秒、denyCooldown 沒同意的冷卻、lift 抓起來幾秒後擲出、liftMoveMult、
+ *           throwRange / throwMin 最遠最近擲多遠、speed 飛多快、radius 落地範圍、damage、stun 強制暈眩幾秒、boost / boostTime 落地後的移速）；
+ *           'champion' 勇士（duration、speed 移速變成多少 px/秒、swing 幾秒揮一下、windup 舉劍幾秒）：冷卻從結束開始算
  *   ---- V0.36（神父這一類；伺服器邏輯在 server/priest.js，機制、事件、快照格式寫在那個檔案開頭）----
  *   unshaken 固有能力「不受動搖」：免疫負面效果與強制效果（直接傷害照常）。name、en、desc、color；flash 同一個人最快幾秒顯示一次「無效」
  *   close   被動：自己的每一次命中附加釘——nailTime 一根釘持續幾秒（再命中重新計時）、need 滿幾根觸發 Close、time 關閉一項功能幾秒；nailName 釘的名字
@@ -496,7 +502,7 @@
   // 預設數值：和 shared/config.js 的 MAX_HP、BASE_SPEED、STAMINA_* 相同（V0.3 以前每個人都是這組）
   var BASE_STATS = { hp: 100, speed: 80, stamina: 100, staminaRegen: 24, staminaDrain: 36, hitR: 6 };      // hitR（V0.9.4）= shared/config.js 的 HIT_R
   var BASE_LOOK = { head: null, skin: null, hair: null, boots: null, pack: null, accent: null, build: 1, coat: null, longCoat: null, hoses: null, sheath: null, cape: null, lining: null, size: 1, plate: null, robe: null, float: null, rags: null, reach: null, souls: null, tall: null, shirt: null, vest: null, vestTrim: null, pants: null, cig: null, pockets: null, trim: null, knight: null, glow: null, flame: null };      // flame（V0.16）：槍身上火焰的顏色
-  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak', 'wolf', 'regal', 'headless', 'succubus', 'marksman', 'skinwalker', 'serpent', 'yulefiend', 'miko', 'fortuna', 'priest', 'phantom'];      // 'headless'（V0.11 杜拉罕）：沒有頭，頸部的斷口冒著火（48×48 的圖，public/js/rider.js）；'succubus'（V0.12 魅魔，public/js/lilim.js）；'marksman'（V0.16 魔彈射手，public/js/marksman.js）
+  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak', 'wolf', 'regal', 'headless', 'succubus', 'marksman', 'skinwalker', 'serpent', 'yulefiend', 'miko', 'fortuna', 'priest', 'phantom', 'goliath'];      // 'headless'（V0.11 杜拉罕）：沒有頭，頸部的斷口冒著火（48×48 的圖，public/js/rider.js）；'succubus'（V0.12 魅魔，public/js/lilim.js）；'marksman'（V0.16 魔彈射手，public/js/marksman.js）
   // 每一種技能的欄位與預設值
   // V0.9.5：'crusade'（衝鋒連錘）和 'sever'（它的強化版）欄位一樣；pin* / leap* / slam* 填 0 就沒有那一段
   var CRUSADE_DEF = {
@@ -593,6 +599,9 @@
     unbind: { duration: 6, haste: 0.3, move: 0.2, step: 14, seek: 40, recover: 0 },
     orbit: { range: 160, pick: 48, duration: 1.2, hits: 11, damage: 6, radius: 30, bleed: 15, bleedTime: 3, taken: 0.5, ringTime: 4, ringSlow: 0.4, ringSlowTime: 1, ringMove: 0.2, ringMoveTime: 0.5, ringWidth: 7, recover: 0.05 },
     furioso: { range: 140, pick: 48, speed: 640, hitRadius: 15, missCooldown: 8, duration: 3, damage: 14, finish: 45, knockback: 460, stun: 0.4, taken: 0.5, leash: 220, recover: 0.15 },
+    // V0.45（歌利亞；伺服器邏輯在 server/goliath.js）
+    sortie: { range: 40, ask: 3, denyCooldown: 1, lift: 0.4, liftMoveMult: 0.5, throwRange: 240, throwMin: 50, speed: 520, radius: 60, damage: 40, stun: 0.8, boost: 0.25, boostTime: 3 },
+    champion: { duration: 8, speed: 80, swing: 1, windup: 0.35 },
     // V0.33（福爾圖娜；伺服器邏輯在 server/fortuna.js）
     guide: { range: 280, pick: 44, duration: 8, bonus: 0.2, recover: 0.15 },
     utter: { range: 240, pick: 44, duration: 2, taken: 1.3, sealMax: 20, bossDelay: 3, recover: 0.15 },
@@ -620,7 +629,8 @@
     kagura: '神樂', kekkai: '結界', harae: '淨化', homura: '火斬', muga: '無我', sanzen: '奧義',
     guide: '命運目標', utter: '封住技能', amend: '重置冷卻', covenant: '結盟',
     judgment: '落釘', torment: '處刑', erase: '刪除',
-    unbind: '解放', orbit: '環繞', furioso: '九連擊'
+    unbind: '解放', orbit: '環繞', furioso: '九連擊',
+    sortie: '擲出隊友', champion: '勇士'
   };
   var KIND_COLORS = {
     dash: '#9fe8ff', heal: '#8fffb0', buff: '#f2c037', blast: '#ff8a3c', collapse: '#8c1220', bloodnight: '#c8102e', hurl: '#9fd8ff', empower: '#ff2a3c', transfuse: '#ff6b7a', frenzy: '#ff1f3d', gnaw: '#c8102e', onslaught: '#9fd8ff',
@@ -639,7 +649,8 @@
     kagura: '#f3d68a', kekkai: '#f6efe2', harae: '#ffe9b0', homura: '#ff4a2a', muga: '#ffffff', sanzen: '#d8152b',
     guide: '#f0c24a', utter: '#e9e6df', amend: '#ffe7a0', covenant: '#f0c24a',
     judgment: '#e8c66a', torment: '#fff3c4', erase: '#f4f1e6',
-    unbind: '#d8203c', orbit: '#a3142c', furioso: '#eef0f7'
+    unbind: '#d8203c', orbit: '#a3142c', furioso: '#eef0f7',
+    sortie: '#d8a860', champion: '#d23a22'
   };
   // 附屬技能（aux，按 V）的種類與預設值；被動「古老巫術」「陰影」的預設值
   // flue（V0.21）：鑽到自己放的煙囪（目的地由瀏覽器的選單送來，見 server/yulefiend.js 的 pickFlue）
@@ -700,9 +711,10 @@
   var ABJECT_DEF = { chance: 0.25, time: 3, damage: 15, tick: 0.5, slow: 0.25, lock: 4 };
   var LURE = { CHARM: 1, ABJECT: 2, BOW: 4, ENVIED: 8, DESIRE_SHIFT: 4, DESIRE_MASK: 3, STAGE_SHIFT: 6, STAGE_MASK: 3, NOBLE: 256, ENVY: 512, HAZE: 1024, HEXFIRE: 2048, TOPPLE: 4096, FLEE: 8192,
     PANIC: 16384, EMBER: 32768, TANGLE: 65536, SLED: 131072, TOY: 262144, EMPTY: 524288,
-    BOUND: 1 << 20, KNEEL: 1 << 21, SCORCH: 1 << 22, TORII: 1 << 23, HUH: 1 << 24, SCAR: 1 << 25, UNBIND: 1 << 26, VEX: 1 << 27 };      // V0.21：驚惶、煤炭燒著、被彩燈纏住、坐著雪橇、拿著玩具劍、空盒子的減速（任何角色）
+    BOUND: 1 << 20, KNEEL: 1 << 21, SCORCH: 1 << 22, TORII: 1 << 23, HUH: 1 << 24, SCAR: 1 << 25, UNBIND: 1 << 26, VEX: 1 << 27, CHAMP: 1 << 28 };      // V0.21：驚惶、煤炭燒著、被彩燈纏住、坐著雪橇、拿著玩具劍、空盒子的減速（任何角色）
   // V0.27（巫女）：BOUND 被赤紅絲線束縛、KNEEL 被重力壓得跪倒、SCORCH 被荒魂的火燒著（任何角色）；TORII 供奉滿了（身後的鳥居）
   // V0.43（魅影）：SCAR 面具碎了（苦痛的傷痕）、UNBIND 斬斷思維中；VEX 被鞭子、凝固的血緩速（任何角色）
+  // V0.45（歌利亞）：CHAMP 勇士歌利亞作用中
   // HEXFIRE（V0.16）：身上燒著魔彈的藍黑色火焰（任何角色）
   // HUH（V0.32）：恍神，停下來轉圈、頭上冒「？」（只有最弱的那一級電腦會，server/maggot.js）
   // V0.16：被動「契約漏洞」這一類（pact）的預設值
@@ -2853,6 +2865,36 @@
       icon: ['G....w....G.', '.G...w...G..', '..G..w..G...', '...G.w.G....', '....Gwr.....', 'wwwwwwwwwwww', '....rwG.....', '...G.w.r....', '..G..w..r...', '.G...w...r..', 'G....w....r.', '.....w......']
     }]
   });
+  // ------------------------------------------------------------------
+  // 「歌利亞」（正式角色，V0.45）：坦克／主攻手，純數值型。使用者指定的：生命 300、移速 48、受擊半徑 9、大劍的所有數字、格擋時的強制擊退、被動、兩個技能的數字、外觀；
+  //   其餘（製作端定的）列在 CHANGELOG.md 的 V0.45。伺服器邏輯在 server/goliath.js；角色圖 public/js/goliath.js、特效 public/js/colossus.js。
+  CHARACTERS.push({
+    id: 'goliath', name: '歌利亞', en: 'Goliath',
+    desc: '黑鐵重甲裡的無名巨人，頭盔只有一道細縫，沒有人看過他的臉。大劍拖在地上，一步一道刮痕。血最厚、走最慢、一刀最痛——但他追不上任何人，要靠隊友把人按住。',
+    stats: { hp: 300, speed: 48, hitR: 9 },              // 生命 300；移速 48 px/s（80 × 0.6）；受擊半徑 9 px（一般 6）
+    weapons: ['colossusblade'],                          // 大劍（數值在 shared/weapons.js）
+    look: {
+      head: 'goliath', tall: true,
+      coat: '#23242b', plate: true, vestTrim: '#4b4e5a', skin: '#0b0b0e', hair: '#17181d', boots: '#121318', pack: '#2f313b', accent: '#5e626f', glow: '#d23a22'      // 一整塊黑鐵；glow = 勇士歌利亞時甲縫透出的暗紅
+    },
+    resist: {
+      name: '歌利亞', en: 'Goliath',
+      desc: '不會被擊退、擊飛、緩速，也不會有受擊硬直；衝撞他的人會停下來。暈眩、抓取、魅惑、混亂照樣有效。',
+      knockback: 0, stun: 1, flinch: 0, anchor: true, noSlow: true
+    },
+    skills: [{
+      kind: 'sortie', name: '出擊', en: 'Sortie', color: '#d8a860',
+      desc: '對 40 px 內的一名隊友發出請求，他在 3 秒內按 F 同意，就單手把他抓起來，0.4 秒後朝準心擲出去（最遠 240 px，飛得過掩體、飛不過牆）。飛行中不會受傷。落地時半徑 60 px 內的敵人受到 40 傷害並暈眩 0.8 秒，隊友移速 +25% 持續 3 秒。沒同意只冷卻 1 秒。需要隊友。',
+      cooldown: 14, range: 40, ask: 3, denyCooldown: 1, lift: 0.4, liftMoveMult: 0.5,
+      throwRange: 240, throwMin: 50, speed: 520, radius: 60, damage: 40, stun: 0.8, boost: 0.25, boostTime: 3,
+      icon: ['.........yy.', '........ywwy', '......y.ywwy', '.....y...yy.', '...y....y...', '..y.........', '.oo..oo.....', 'oGGooGGo....', 'oGGGGGGo....', 'oGggggGo....', '.oGGGGo.....', '..oooo......']
+    }, {
+      kind: 'champion', name: '勇士歌利亞', en: 'Champion Goliath', color: '#d23a22',
+      desc: '8 秒內移速變成 80 px/s，大劍變成 1 秒一下（舉劍 0.35 秒）；傷害和範圍不變。冷卻從結束開始算，死亡不會重置。',
+      cooldown: 75, duration: 8, speed: 80, swing: 1, windup: 0.35,
+      icon: ['.....ww.....', '.....ww.....', '....wGGw....', '....wGGw....', '....wGGw....', '....wGGw....', '....wGGw....', '.rr.wGGw.rr.', '.rRRRRRRRRr.', '..r..GG..r..', '.....GG.....', '.....rr.....']
+    }]
+  });
   // ==================================================================
 
   var list = [], byId = {};
@@ -2860,7 +2902,7 @@
   var AUX_KEY = 'V', SET_KEY = 'X';         // 附屬技能的鍵、換技能組的鍵（V0.8）
   var ULT_KEY = 'R';                        // 終結技的鍵（V0.8.1）
   var WEAPON_MAX = 3;                       // 一個角色最多幾把專屬武器（按 1 / 2 / 3 切換）
-  var ONE_PER_CHAR = { behead: true, hurl: true, bloodnight: true, onslaught: true, rite: true, doom: true, assault: true, vow: true, proclaim: true, haze: true, wrath: true, envy: true, seeker: true, downpour: true, seventh: true, mimic: true, shed: true, chimney: true, maw: true, yulenight: true, kagura: true, kekkai: true, harae: true, homura: true, muga: true, sanzen: true, guide: true, utter: true, amend: true, unbind: true, orbit: true, furioso: true, judgment: true, torment: true, erase: true };      // 這幾種技能一個角色最多一個（狀態只有一份）
+  var ONE_PER_CHAR = { behead: true, hurl: true, bloodnight: true, onslaught: true, rite: true, doom: true, assault: true, vow: true, proclaim: true, haze: true, wrath: true, envy: true, seeker: true, downpour: true, seventh: true, mimic: true, shed: true, chimney: true, maw: true, yulenight: true, kagura: true, kekkai: true, harae: true, homura: true, muga: true, sanzen: true, guide: true, utter: true, amend: true, unbind: true, orbit: true, furioso: true, sortie: true, champion: true, judgment: true, torment: true, erase: true };      // 這幾種技能一個角色最多一個（狀態只有一份）
   function num(v, d, lo, hi) { v = typeof v === 'number' && isFinite(v) ? v : d; return Math.max(lo, Math.min(hi, v)); }
   function str(v, d) { return typeof v === 'string' && v ? v : d; }
   function color(v) { return typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : null; }
@@ -3077,7 +3119,7 @@
     }
     var rs = raw.resist;
     if (rs && typeof rs === 'object') {
-      c.resist = { name: str(rs.name, '不屈'), en: str(rs.en, ''), desc: str(rs.desc, ''), knockback: num(rs.knockback, 1, 0, 10), stun: num(rs.stun, 1, 0, 10), flinch: num(rs.flinch, 1, 0, 10) };
+      c.resist = { name: str(rs.name, '不屈'), en: str(rs.en, ''), desc: str(rs.desc, ''), knockback: num(rs.knockback, 1, 0, 10), stun: num(rs.stun, 1, 0, 10), flinch: num(rs.flinch, 1, 0, 10), anchor: !!rs.anchor, noSlow: !!rs.noSlow };
     }
     var dv = raw.devour;
     if (dv && typeof dv === 'object') {
@@ -3583,6 +3625,9 @@
           if (!c.fickle) throw new Error('角色「' + raw.id + "」的技能 'furioso' 要搭配被動 fickle（九種武器都命中過才能用）");
           out.range = Math.max(8, out.range); out.pick = Math.max(4, out.pick); out.speed = Math.max(100, out.speed); out.duration = Math.max(0.5, Math.min(20, out.duration));
         }
+        // V0.45（歌利亞）
+        if (k.kind === 'sortie') { out.range = Math.max(8, out.range); out.ask = Math.max(0.3, Math.min(30, out.ask)); out.lift = Math.max(0.05, Math.min(5, out.lift)); out.throwRange = Math.max(16, out.throwRange); out.throwMin = Math.min(out.throwMin, out.throwRange); out.speed = Math.max(60, out.speed); out.radius = Math.max(8, out.radius); out.boost = Math.min(5, out.boost); }
+        if (k.kind === 'champion') { out.duration = Math.max(0.2, Math.min(120, out.duration)); out.speed = Math.max(10, Math.min(400, out.speed)); out.swing = Math.max(0.2, out.swing); out.windup = Math.max(0.05, Math.min(out.swing * 0.8, out.windup)); }
         // V0.33（福爾圖娜）
         if (k.kind === 'guide' || k.kind === 'utter' || k.kind === 'amend') {
           if (!c.ties) throw new Error('角色「' + raw.id + "」的技能 '" + k.kind + "' 要搭配被動 ties");
@@ -4039,7 +4084,7 @@
   function riderBits(mounted, broken) { return (mounted ? MOUNT_BIT : 0) | (broken ? BREAK_BIT : 0); }
   function mountedOfBits(bits) { return !!((bits || 0) & MOUNT_BIT); }
   function brokenOfBits(bits) { return !!((bits || 0) & BREAK_BIT); }
-  function anchored(c, lv) { return !!(c && c.hunger && c.hunger.anchor > 0 && (lv || 0) >= c.hunger.anchor); }
+  function anchored(c, lv) { return !!(c && c.resist && c.resist.anchor) || !!(c && c.hunger && c.hunger.anchor > 0 && (lv || 0) >= c.hunger.anchor); }
   /*
    * V0.12（魅魔這一類；伺服器與瀏覽器共用）：
    *   cravingStage(C, 用主動技能擊殺幾人)  現在第幾階（出生就是第 1 階；每 per 人升一階）
@@ -4069,6 +4114,7 @@
       (o.bound ? LURE.BOUND : 0) | (o.kneel ? LURE.KNEEL : 0) | (o.scorch ? LURE.SCORCH : 0) | (o.torii ? LURE.TORII : 0) |      // V0.27
       (o.huh ? LURE.HUH : 0) |      // V0.32
       (o.scar ? LURE.SCAR : 0) | (o.unbind ? LURE.UNBIND : 0) | (o.vex ? LURE.VEX : 0) |      // V0.43
+      (o.champ ? LURE.CHAMP : 0) |      // V0.45
       (o.topple ? LURE.TOPPLE : 0) | (o.flee ? LURE.FLEE : 0);      // V0.17：被撲倒、被嚇得逃跑（任何角色）
   }
   function lureOf(bits) {
@@ -4080,7 +4126,7 @@
       topple: !!(bits & LURE.TOPPLE), flee: !!(bits & LURE.FLEE),
       panic: !!(bits & LURE.PANIC), ember: !!(bits & LURE.EMBER), tangle: !!(bits & LURE.TANGLE), sled: !!(bits & LURE.SLED), toy: !!(bits & LURE.TOY), empty: !!(bits & LURE.EMPTY),
       bound: !!(bits & LURE.BOUND), kneel: !!(bits & LURE.KNEEL), scorch: !!(bits & LURE.SCORCH), torii: !!(bits & LURE.TORII),
-      huh: !!(bits & LURE.HUH), scar: !!(bits & LURE.SCAR), unbind: !!(bits & LURE.UNBIND), vex: !!(bits & LURE.VEX)
+      huh: !!(bits & LURE.HUH), scar: !!(bits & LURE.SCAR), unbind: !!(bits & LURE.UNBIND), vex: !!(bits & LURE.VEX), champ: !!(bits & LURE.CHAMP)
     };
   }
 

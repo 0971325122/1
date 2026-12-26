@@ -384,10 +384,11 @@ const solo = (seed, o, join) => {
     const all = MODES.order.filter((m) => !MODES.get(m).story);
     for (const mode of all) {
       const R = seeded(500); Math.random = R; const s = solo(500, { level: 'nightmare', mate: 'nightmare', bots: MODES.get(mode).teams ? 11 : official.length }, { mode, boss: 'boss_brandmgr' }), B = s.crew, far = new Map();
-      B.forEach((b, i) => { b.p.lo = Loadout.normalize({ c: official[i % official.length], t: ['frag', 'flash', 'smoke'][i % 3], e: {} }); s.room.debug.call(Object.assign(Object.create(s.room), { testHooks: true }), b.p, { cmd: 'char', id: official[i % official.length] }); b.p.w = b.p.slots ? b.p.slots[0] : b.p.w; });
+      const off = all.indexOf(mode), pickC = (i) => official[(i + off) % official.length];      // 分隊的模式電腦只有 11 個，角色比較多：每個模式從不同的角色排起
+      B.forEach((b, i) => { b.p.lo = Loadout.normalize({ c: pickC(i), t: ['frag', 'flash', 'smoke'][i % 3], e: {} }); s.room.debug.call(Object.assign(Object.create(s.room), { testHooks: true }), b.p, { cmd: 'char', id: pickC(i) }); b.p.w = b.p.slots ? b.p.slots[0] : b.p.w; });
       for (let i = 0; i < 40 * SEC; i++) { for (const b of B) { const f = far.get(b) || { x: b.p.x, y: b.p.y, d: 0, act: 0 }; f.d += Math.hypot(b.p.x - f.x, b.p.y - f.y); f.x = b.p.x; f.y = b.p.y; if (b.p.bits & (IN.FIRE | IN.SKILL | IN.SKILL2 | IN.SKILL3)) f.act++; far.set(b, f); } s.step(); }
       for (const b of B) { const f = far.get(b); assert(!b.stats.errors, `${mode} 的 ${b.p.chr.name}：${b.lastError && b.lastError.stack}`); assert(f.d > 300, `${mode} 的 ${b.p.chr.name} 幾乎沒有走動（${Math.round(f.d)} px）`); }
-      assert(!s.errors && B.filter((b) => far.get(b).act > 0).length >= B.length - 1, mode + '：有人整場沒有出手'); assert(new Set(B.map((b) => b.p.chr.id)).size === official.length, mode + ' 沒有湊滿每一個正式角色');
+      assert(!s.errors && B.filter((b) => far.get(b).act > 0).length >= B.length - 1, mode + '：有人整場沒有出手'); assert(new Set(B.map((b) => b.p.chr.id)).size === Math.min(official.length, B.length), mode + ' 沒有湊滿每一個正式角色');
     }
     return official.length + ' 個角色、' + all.length + ' 個模式';
   });

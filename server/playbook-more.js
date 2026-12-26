@@ -59,7 +59,8 @@ module.exports = function install(BOOK, T) {
       yulefiend: { edge: -0.05, way: 'far', band: [195, 240], cover: 0.6, note: '不要走進他的禮物盒和煙囪；他走得慢，在外圍刻印，等他追出來再引爆' },
       miko: { edge: 0.15, note: '結界擋得住咒言，又會把人連瞬移一起關住：符咒落下來先往外走；她身後有鳥居（供奉滿了）就離遠一點' },
       fortuna: { edge: 0.35, note: '卷軸和絲線互相都閃得掉：先用窸窣或巨手逼她走位再刻印。道破會封掉一招，不要只靠安息之臂；被結盟就等三秒、站到她旁邊再剪斷' },
-      phantom: { edge: -0.9, note: '他的面具先吃 50：卷軸慢慢刻，滿三層才引爆；恐懼對他沒有用（斬斷思維解得掉）' }
+      phantom: { edge: -0.9, note: '他的面具先吃 50：卷軸慢慢刻，滿三層才引爆；恐懼對他沒有用（斬斷思維解得掉）' },
+      goliath: { edge: 0.7, way: 'far', band: [150, 215], note: '走得最慢的靶子：火、巨手、漩渦全部放得中，離他遠一點就好' }
     }
   };
 
@@ -115,7 +116,8 @@ module.exports = function install(BOOK, T) {
       yulefiend: { edge: 0.25, note: '160 px 內看得出哪個盒子是陷阱：繞過去打他；清淨事祓可以把地上的陷阱清掉' },
       miko: { edge: 0, note: '誰先疊滿供奉誰先開大：看到她身後浮現鳥居就拉開，不要站進她的神龕' },
       fortuna: { edge: 0.9, note: '絲線過不了結界，她又跑不贏：直接走過去打，供奉很快就滿；三千大世界等她用掉道破再放' },
-      phantom: { edge: -0.25, note: '結界關住他，他的滑步也出不去；他開斬斷思維的六秒退到結界另一邊' }
+      phantom: { edge: -0.25, note: '結界關住他，他的滑步也出不去；他開斬斷思維的六秒退到結界另一邊' },
+      goliath: { edge: 0.6, note: '結界關得住他：圈外打一輪、等他揮空；三千大世界等他收劍再展開，淨化清得掉他的勇士' }
     }
   };
 
@@ -159,7 +161,8 @@ module.exports = function install(BOOK, T) {
       yulefiend: { edge: -0.65, note: '在他身邊每一下都少 5 傷害：等他離開煙囪和盒子，撲一輪就走' },
       miko: { edge: -0.95, way: 'raid', stay: 0.7, note: '她 160 px 內看得穿偽裝：不要穿著皮靠近她，找別人' },
       fortuna: { edge: 0.05, cover: 0.7, note: '結了盟她就看得到真身：沿著牆走到她身邊再撲，不要讓她先連上線' },
-      phantom: { edge: -0.95, note: '他的手比我長：等他抽到錐或槍、剛打完的時候撲一輪就走' }
+      phantom: { edge: -0.95, note: '他的手比我長：等他抽到錐或槍、剛打完的時候撲一輪就走' },
+      goliath: { edge: -0.8, note: '爪子刮不動 300 生命：騙他揮空抓一下就走，不要留在劍的範圍裡' }
     }
   };
 
@@ -203,7 +206,8 @@ module.exports = function install(BOOK, T) {
       yulefiend: { edge: 0, note: '誰先追進對方佈置的地方誰輸：站在自己的陷阱後面等' },
       miko: { edge: -0.25, note: '她看得出哪個盒子是陷阱，不要指望她踩：靠樺樹枝的距離打，她供奉滿了就鑽煙囪離開' },
       fortuna: { edge: 0.65, note: '絲線每下才 12，在驚惶裡又少 5：直接走過去；她一直退就把煙囪往前放' },
-      phantom: { edge: 0.5, note: '他要貼上來才有傷害：驚惶裡每一下少 5，九種武器都虧；陷阱放在腳邊' }
+      phantom: { edge: 0.5, note: '他要貼上來才有傷害：驚惶裡每一下少 5，九種武器都虧；陷阱放在腳邊' },
+      goliath: { edge: 0, way: 'far', note: '驚惶讓那一刀少 5，不夠：把他引進煙囪和盒子中間慢慢磨，樺樹枝只在他收劍的時候抽' }
     }
   };
 
@@ -228,7 +232,8 @@ module.exports = function install(BOOK, T) {
       yulefiend: { edge: -0.95, note: '聽到鈴鐺聲就離開瞄準；他走得慢，拉開之後再射' },
       miko: { edge: -0.95, note: '子彈過不了結界：等結界消失再射；她詠唱、展開神龕的時候站著不動' },
       fortuna: { edge: -0.55, note: '站著瞄準就會被線一直磨：離她 260 px 以上再瞄準，射完就換地方' },
-      phantom: { edge: -0.95, note: '他只要半秒就滑到身邊：離他一個畫面以上再瞄準' }
+      phantom: { edge: -0.95, note: '他只要半秒就滑到身邊：離他一個畫面以上再瞄準' },
+      goliath: { edge: -0.9, note: '他走不快，但是一刀就沒命：離他一個畫面瞄準，走近了就換地方' }
     }
   };
 
@@ -290,7 +295,46 @@ module.exports = function install(BOOK, T) {
       yulefiend: { edge: 0.05, note: '樺樹枝比尾巴長，又有驚惶：飛吻中了才貼上去，地上的盒子不要踩' },
       miko: { edge: -0.65, way: 'far', note: '不要跟她互砍：站遠一點等她先出手，跳神樂會把魅惑、慾望全部清掉，等她跳完再送飛吻' },
       fortuna: { edge: 0.95, note: '一個飛吻就換到一輪：走進 200 px 橫著靠近再送，魅惑到就貼上去抽到底' },
-      phantom: { edge: -0.95, note: '魅惑會被斬斷思維解掉：等他開完那六秒再送飛吻' }
+      phantom: { edge: -0.95, note: '魅惑會被斬斷思維解掉：等他開完那六秒再送飛吻' },
+      goliath: { edge: 0.4, note: '魅惑對他有用，但是劍舉起來就停不了：等他揮完再送飛吻，抽兩下就退出去' }
+    }
+  };
+
+  // ================================================================== 歌利亞（V0.45）
+  const champ = (v) => CHARS.lureOf(v.lx).champ;
+  BOOK.goliath = {
+    style: '走在隊伍前面吸引火力，不追跑得掉的人。大劍留給被控住、逼到牆角、正在放招的人；勇士歌利亞等有人被控住或團戰打起來才開；先把突擊和坦克丟出去',
+    band: (M) => [M.arm.R * 0.3, M.arm.R - 14],
+    combos: [{ id: '勇士連斬', steps: ['champion', 'hit', 'hit', 'hit'] }, { id: '勇士一刀', steps: ['champion', 'hit'] }],
+    strong: (v) => (champ(v) ? 1 : 0),
+    weak: (v) => (!champ(v) && v.act !== ACT.HEFT && v.cd('champion') > 2 ? 0.35 : 0),                        // 慢就是代價：揮完那一刀，接下來一秒半什麼都做不了
+    hold: (M, f, now) => M.heftHold(f, now),
+    // 挑打得到的：動不了的、逼到牆角的、正在放招的、隊友說按住了的先；離得遠又跑得掉的不要
+    prefer(M, f) { const now = M.look.now, p = M.tm.pin; return (f.d < M.arm.R + 60 && M.trapped(f, now) ? 0.8 : 0) + (p && p.who === f.id && now < p.until ? 0.8 : 0) - Math.max(0, f.d - (champ({ lx: M.look.me.lx }) ? 200 : 110)) / 150 + (f.arm.gun ? 0 : 0.15); },
+    plan(M, f, pl, now) {
+      const up = champ({ lx: M.look.me.lx }), R = M.arm.R;
+      if (pl.id === 'retreat' && !up && f.sp > M.spd * 1.1 && f.d < R + 90) { pl.id = 'press'; pl.wG = 1.2; pl.wR = 0.9; }      // 跑不掉：轉身走只是把背給他打
+      if (pl.id === 'cut' && !up) pl.id = 'press';                                                               // 不追跑得掉的人
+      if (pl.id === 'last') { pl.band = [R * 0.3, R - 8]; return; }
+      if (up) { pl.id = 'press'; pl.band = [R * 0.25, R - 14]; pl.wB = 0.75; pl.wG = 1.4; pl.wR = 0.6; pl.sprint = 1; pl.cover = 0; return; }
+      if (pl.id === 'retreat') return;
+      if (M.trapped(f, now) && f.d < R + 50) { pl.id = 'press'; pl.band = [R * 0.25, R - 16]; pl.wB = 0.7; pl.sprint = 1; return; }
+      pl.band = [R * 0.3, R - 14]; pl.wB = 0.45; pl.sprint = f.d < R + 60 ? 1 : 0.4; pl.wR *= 0.8;
+      if (f.arm.gun && f.d > R + 20) { pl.cover = M.tm.on && M.knownMates(now).length ? 0 : 0.7; pl.wB = 0.35; }                  // 只有自己一個：躲在牆後面等他走近；有隊友就走在前面擋著
+    },
+    vs: {
+      vampire: { edge: -0.7, cover: 0.9, note: '他會一直退著射：躲在牆後面等他走近，有隊友就等隊友把他按住' },
+      wendigo: { edge: 0, note: '他舉盾就照砍：推到牆上再痛一次；飛戟躲不掉，趁戟不在他手上的三秒貼過去' },
+      dullahan: { edge: -0.1, note: '他撞不動我：停在我面前就是一刀' },
+      lich: { edge: -0.7, cover: 0.9, note: '走不到他身邊：沿著牆走，等隊友先抓住他' },
+      succubus: { edge: -0.4, note: '舉劍的時候魅惑不到我：她送飛吻的那一刻舉劍' },
+      marksman: { edge: 0.9, cover: 0.6, note: '他瞄準的時候站著不動：沿著牆走到他旁邊，一刀就結束' },
+      skinwalker: { edge: 0.8, note: '他一定要貼上來，等他撲過來就舉劍' },
+      yulefiend: { edge: 0, note: '不要追進盒子中間；他站在煙囪旁邊不動的時候開勇士' },
+      miko: { edge: -0.6, note: '她的結界會關住我：關住就站著等，她進來的時候舉劍' },
+      fortuna: { edge: 0, cover: 0.8, note: '追不到她：躲在牆後面，等她走近、或被隊友抓住' },
+      phantom: { edge: 0.35, note: '他血不多：滑進來的那一下舉劍，他環繞在我身上的時候照砍' },
+      goliath: { edge: 0, note: '誰先揮空誰輸：站在劍剛好搆不到的地方，等他收劍再上' }
     }
   };
 
@@ -347,7 +391,8 @@ module.exports = function install(BOOK, T) {
       yulefiend: { edge: -0.5, note: '九種武器每一下都會被驚惶扣掉 5：不要追進煙囪和盒子中間，用環繞和 Furioso 打' },
       miko: { edge: 0.25, note: '結界落下來先滑出去；三千大世界站在圈外等，收招的那一秒 Furioso' },
       fortuna: { edge: 0.95, note: '貼上去就贏：絲線橫著滑得掉，道破用掉之後再開 Furioso' },
-      phantom: { edge: 0, note: '看他剛打完哪一把：慢的那幾把（大劍、錘子）打完就是我的時間；他的面具碎了先退三秒' }
+      phantom: { edge: 0, note: '看他剛打完哪一把：慢的那幾把（大劍、錘子）打完就是我的時間；他的面具碎了先退三秒' },
+      goliath: { edge: -0.35, note: '一刀就是半條命：看到他舉劍馬上滑出去，揮空了再滑進去打；環繞不要在他舉劍的時候用' }
     }
   };
 };
