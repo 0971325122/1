@@ -2,11 +2,16 @@
  * PIXEL ARENA - 〈震怒之日〉（V0.36 第二批；神父進入第二階段之後全場同步播放的樂曲）
  *
  * 曲子：威爾第《安魂曲》的〈震怒之日〉（Dies irae，1874 年；作品本身是公有領域）。
- * 這個檔案裡的是**用程式合成的改編**：照開頭那一段的樣子編的——四記全體奏的重擊配上反拍的大鼓、合唱從高音半音階往下、弦樂的快速音階，
- * 16 小節循環。不是照總譜逐音、也不是真人的錄音；沒有用到任何錄音檔，所以沒有錄音的授權問題。
  *
- * 要換成真正的錄音：把有授權的檔案放在 public/audio/dies-irae.mp3（網址 audio/dies-irae.mp3）。有這個檔案就改播它，沒有就播合成的。
- * 錄音各有版權（曲子是公有領域，演奏和錄製不是），放進去以前要確認那一份錄音可以用在公開的網站上。
+ * 播的是真人的老錄音（V0.40.2）：public/audio/dies-irae.mp3，羅馬皇家歌劇院的管弦樂團與合唱團，義大利國家聲音檔案館（ICBSA）放在維基共享資源，
+ * 授權 CC BY-SA 4.0——**一定要標示出處**（設定頁最下面、README、public/audio/CREDITS.txt），剪過的這一份也用同樣的授權。
+ * 剪成從開頭到大約一分鐘，56.6 秒一圈。整個檔案每隔 LEN 秒一模一樣（最後 0.2 秒和開頭疊在一起，後面再多接 0.35 秒的開頭），所以從 FROM 循環到 FROM + LEN 接得起來，
+ * 瀏覽器解 MP3 時前面多出來的幾十毫秒也不影響。
+ * 換別的錄音要改 LEN，並先確認那一份可以用在公開的網站上（曲子是公有領域，演奏和錄製不是）。
+ *
+ * 錄音拿不到（單一檔案的單機版、網路斷了、WAIT 秒內沒載完）就播**用程式合成的改編**：照開頭那一段的樣子編的，16 小節循環，不是照總譜逐音。
+ * 開始播合成的之後，這一次就一直播合成的，不會中途換。
+ * 場上一出現神父就先下載（warm，liturgy.js 叫的），進第二階段時才不用等。
  *
  * 同步：伺服器的快照 xs.p 帶著「樂曲已經播了幾秒」，public/js/liturgy.js 每一幀呼叫 sync(on, 秒數)——
  *   on 變成 true：從那個秒數開始播（晚進場的人也對得上）；on 變成 false：立刻中斷（最後一擊）。
@@ -15,7 +20,7 @@
 (function () {
   'use strict';
   var PA = window.PA;
-  var FILE = 'audio/dies-irae.mp3';
+  var FILE = 'audio/dies-irae.mp3', LEN = 56.6, FROM = 0.06, GAIN = 0.6, WAIT = 6;
   var BEAT = 0.375, BAR = 4, BARS = 16, LOOP = BEAT * BAR * BARS;     // 四分音符 160 一分鐘；16 小節 = 24 秒
   var N = { G2: 98, A2: 110, Bb2: 116.54, B2: 123.47, C3: 130.81, Cs3: 138.59, D3: 146.83, Eb3: 155.56, F3: 174.61, Fs3: 185, G3: 196, A3: 220, Bb3: 233.08, C4: 261.63, D4: 293.66, Eb4: 311.13, F4: 349.23, Fs4: 369.99, G4: 392, A4: 440, Bb4: 466.16, C5: 523.25, D5: 587.33, Eb5: 622.25, E5: 659.25, F5: 698.46, Fs5: 739.99, G5: 783.99, A5: 880, Bb5: 932.33 };
   var GM = [N.G2, N.D3, N.G3, N.Bb3, N.D4, N.G4, N.Bb4, N.D5], D7 = [N.D3, N.A3, N.C4, N.Fs4, N.A4, N.D5], CM = [N.C3, N.G3, N.C4, N.Eb4, N.G4, N.C5], GMD = [N.D3, N.G3, N.Bb3, N.D4, N.G4, N.Bb4];
@@ -36,7 +41,7 @@
     { s: D7, d: [1, 2, 3], c: [[N.Fs5, 0, 3], [N.A5, 3, 1]], r: DOWN, b: [[N.D3, 0, 4]] },
     { s: GM, d: [0, 2, 2.5, 3, 3.5], c: [[N.G5, 0, 3]], b: [[N.G2, 0, 3]] }
   ];
-  var on = false, mode = '', gain = null, bus = null, t0 = 0, nextBar = 0, live = [], el = null, fileOK = 0, made = 0, starts = 0, stops = 0, pos0 = 0;
+  var on = false, mode = '', gain = null, bus = null, t0 = 0, nextBar = 0, live = [], fileOK = 0, made = 0, starts = 0, stops = 0, pos0 = 0;
 
   function vol() { return PA.Settings && PA.Settings.data ? PA.Settings.data.volume : 1; }
   function keep(node, end) { live.push([node, end]); made++; }
@@ -77,31 +82,41 @@
     for (i = 0; i < live.length; i++) { try { live[i][0].stop(); } catch (e2) { /* 已經停了 */ } }
     live.length = 0; gain = null; bus = null;
   }
-  // 有沒有放真正的錄音：只問一次
-  function probe() {
-    if (fileOK || typeof window.Audio !== 'function') { if (!fileOK) fileOK = -1; return; }
+  // 錄音：0 還沒要、1 下載中、2 可以播、-1 沒有（改播合成的）。raw 下載好的檔案、buf 解好的聲音（要等瀏覽器讓聲音開始才能解）
+  var raw = null, buf = null, src = null, since = 0;
+  function warm() {
+    if (fileOK) return;
+    if (typeof window.fetch !== 'function') { fileOK = -1; return; }
     fileOK = 1;
-    try {
-      el = new window.Audio(); el.preload = 'auto'; el.loop = true;
-      el.addEventListener('canplaythrough', function () { if (fileOK === 1) { fileOK = 2; if (on) swapToFile(); } });
-      el.addEventListener('error', function () { fileOK = -1; el = null; });
-      el.src = FILE;
-    } catch (e) { fileOK = -1; el = null; }
+    window.fetch(FILE).then(function (r) { if (!r.ok) throw new Error('沒有錄音'); return r.arrayBuffer(); }).then(function (b) { raw = b; }).catch(function () { fileOK = -1; });
   }
-  function now() { return mode === 'synth' && bus ? bus.ctx.currentTime - t0 : pos0 + (Date.now() - starts0) / 1000; }
+  function decode(b) {
+    var data = raw; raw = null;
+    b.ctx.decodeAudioData(data, function (d) { if (d && d.duration >= FROM + LEN) { buf = d; fileOK = 2; } else fileOK = -1; }, function () { fileOK = -1; });
+  }
+  function startFile(pos) {
+    bus = PA.Audio && PA.Audio.bus ? PA.Audio.bus() : null;
+    if (!bus) return;
+    var c = bus.ctx, t = c.currentTime + 0.02;
+    gain = c.createGain(); gain.gain.setValueAtTime(0.0001, t); gain.gain.linearRampToValueAtTime(GAIN, t + (pos > 0.3 ? 0.15 : 0.01)); gain.connect(bus.out);      // 半路接上的人淡入一下，免得爆一聲
+    src = c.createBufferSource(); src.buffer = buf; src.loop = true; src.loopStart = FROM; src.loopEnd = FROM + LEN;
+    src.connect(gain); src.start(t, FROM + pos % LEN); t0 = t - pos; mode = 'file';
+  }
+  function stopFile() {
+    if (src) { try { src.stop(); } catch (e) { /* 已經停了 */ } try { src.disconnect(); } catch (e2) { /* 已經拔掉了 */ } }
+    if (gain) { try { gain.disconnect(); } catch (e3) { /* 已經拔掉了 */ } }
+    src = null; gain = null; bus = null;
+  }
+  function silence() { if (mode === 'synth') stopSynth(); else if (mode === 'file') stopFile(); mode = ''; }
+  function now() { return mode && bus ? bus.ctx.currentTime - t0 : pos0 + (Date.now() - starts0) / 1000; }
   var starts0 = 0;
-  function swapToFile() {
-    var pos = now(), p;
-    if (!el || !(el.duration > 0)) return;
-    if (mode === 'synth') stopSynth();
-    try { el.currentTime = pos % el.duration; el.volume = Math.max(0, Math.min(1, vol() * 0.8)); p = el.play(); mode = 'file'; if (p && p.catch) p.catch(function () { mode = ''; fileOK = -1; }); } catch (e) { mode = ''; fileOK = -1; }
-  }
   function sync(want, pos) {
     if (!want) { if (on) stop(); return; }
-    if (!on) { on = true; starts++; pos0 = Math.max(0, pos || 0); starts0 = Date.now(); mode = ''; probe(); }
-    if (vol() <= 0) { if (mode) { stopSynth(); if (el && mode === 'file') el.pause(); mode = ''; } return; }
-    if (!mode) { if (fileOK === 2) swapToFile(); else startSynth(now()); }
-    if (mode === 'file' && el) el.volume = Math.max(0, Math.min(1, vol() * 0.8));
+    if (!on) { on = true; starts++; pos0 = Math.max(0, pos || 0); starts0 = Date.now(); mode = ''; since = Date.now(); warm(); }
+    if (vol() <= 0) { silence(); return; }
+    var b = PA.Audio && PA.Audio.bus ? PA.Audio.bus() : null;
+    if (b && raw) decode(b);
+    if (!mode) { if (fileOK === 2) startFile(now()); else if (fileOK < 0 || Date.now() - since > WAIT * 1000) startSynth(now()); }
     if (mode !== 'synth' || !bus) return;
     // 排接下來 0.4 秒裡要開始的小節
     var t = bus.ctx.currentTime, i;
@@ -112,14 +127,13 @@
   function stop() {
     if (!on) return;
     on = false; stops++;
-    if (mode === 'synth') stopSynth();
-    if (el && mode === 'file') { try { el.pause(); } catch (e) { /* 沒在播 */ } }
-    mode = '';
+    silence();
   }
   PA.DiesIrae = {
     sync: function (want, pos) { try { sync(want, pos); } catch (e) { if (!PA.DiesIrae.debug.err) { PA.DiesIrae.debug.err = String(e && e.message || e); if (window.console && console.error) console.error('[DiesIrae]', e); } } },
     stop: function () { try { stop(); } catch (e) { on = false; mode = ''; } },
-    LOOP: LOOP, FILE: FILE,
+    warm: function () { try { warm(); } catch (e) { fileOK = -1; } },
+    LOOP: LOOP, FILE: FILE, LEN: LEN, FROM: FROM,
     debug: { get on() { return on; }, get mode() { return mode; }, get made() { return made; }, get starts() { return starts; }, get stops() { return stops; }, get live() { return live.length; }, get pos() { return on ? now() : -1; }, err: '', score: SCORE }
   };
 })();

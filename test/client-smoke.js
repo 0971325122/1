@@ -2306,9 +2306,10 @@ function runComms(touch) {
   P.click(q('.th-x')[0]); P.run(20); check('關掉之後記得是關的，對戰照常', !TH.isOpen && !TH.failed && P.store.get('pa-thoughts') === '0' && errors.length === before, err());
   // ---- 神父的 Close 關掉「小地圖與隊友標示」（V0.40）：小地圖、標記、頭上的短句、名字真的都不見，時間到再回來
   { for (let i = 0; i < 20 && !me.alive; i++) { me.respawnAt = 0; P.secs(0.2); }      // 倒下的人不會被 Close
+    me.god = true;                                        // 倒下會解除 Close：這幾秒打不死
     P.dbg({ cmd: 'xclear' }); P.secs(0.5, () => { me.invulnUntil = room.time + 1; }); const on0 = CM.on && !hid(P, 'hud-comms'), draw = () => mp.__stats.calls + mp.__stats.draws; P.dbg({ cmd: 'xclose', f: 5 }); P.run(6);
     const off = !CM.on && hid(P, 'hud-comms') && PA.Liturgy.mapClosed(), d0 = draw(), tap0 = all; near(); P.secs(2.5, () => { me.invulnUntil = room.time + 1; }); const still = draw() === d0 && all === tap0 && hid(P, 'hud-comms'); P.secs(2, () => { me.invulnUntil = room.time + 1; });
-    check('神父的 Close 關掉「小地圖與隊友標示」：小地圖、標記、短句都消失 4 秒，之後再出現', on0 && off && still && CM.on && !hid(P, 'hud-comms') && draw() > d0, err() || [on0, off, still, CM.on, draw() - d0].join()); }
+    check('神父的 Close 關掉「小地圖與隊友標示」：小地圖、標記、短句都消失 4 秒，之後再出現', on0 && off && still && CM.on && !hid(P, 'hud-comms') && draw() > d0, err() || [on0, off, still, CM.on, draw() - d0].join()); me.god = false; }
   // ---- 不該出現的時候
   const Q = enter(2, 'heist', { mate: 'hard', search: '?solo' }); { const foes = Q.bots().filter((x) => x.team !== Q.me().team); Q.dbg({ cmd: 'tp', x: 444, y: 240 }); foes.forEach((x, i) => Q.dbg({ cmd: 'tp', x: 500 + i * 26, y: 236 }, x)); } let heard = 0; for (let i = 0; i < 25 && !heard; i++) { Q.secs(1, () => { Q.me().invulnUntil = Q.room().time + 1; }); heard = Q.srv().crew.filter((x) => x.mind && x.mind.tm.log.length > 0).length; } Q.secs(2, () => { Q.me().invulnUntil = Q.room().time + 1; });
   check('隊友不是夢魘：沒有小地圖、沒有短句（對手是夢魘也看不到他們說了什麼）；沒有加 &test 就沒有思維顯示', !Q.PA.Comms.on && hid(Q, 'hud-comms') && !Object.keys(Q.PA.Comms.debug.says()).length && heard > 0 && hid(Q, 'thoughts'), err() || [Q.PA.Comms.on, hid(Q, 'hud-comms'), Object.keys(Q.PA.Comms.debug.says()).length, heard, hid(Q, 'thoughts')].join());

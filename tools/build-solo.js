@@ -72,6 +72,7 @@ function buildFolder(root, outDir) {
   };
   styles.forEach(copy);
   scripts.forEach(copy);
+  fs.cpSync(path.join(root, 'public', 'audio'), path.join(outDir, 'audio'), { recursive: true });      // 神父的樂曲（V0.40.2）和出處；單一檔案的版本不帶，播合成的
   fs.mkdirSync(path.join(outDir, 'solo'), { recursive: true });
   const sim = bundle(root);
   fs.writeFileSync(path.join(outDir, 'solo', 'sim.js'), sim);

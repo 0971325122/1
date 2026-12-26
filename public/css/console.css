@@ -69,6 +69,10 @@
 #adm-console button, #adm-book button { box-shadow: none; }
 .adm-log, .adm-list { scrollbar-width: thin; scrollbar-color: #6d5f33 transparent; }
 
+/* 設定頁最下面的樂曲出處（授權要求標示） */
+.credit { margin-top: 1.1em; font-size: 0.75em; line-height: 1.6; color: var(--dim); }
+.credit a { color: inherit; }
+
 /* 管理員代碼那一列：勾選框自己一行（V0.40.1） */
 #admin-row > span:first-child { white-space: nowrap; }
 .adm-login { flex-wrap: wrap; justify-content: flex-end; }

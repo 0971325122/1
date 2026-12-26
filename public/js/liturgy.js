@@ -132,6 +132,7 @@
   function act(v, k, t) { v.ltK = k; v.ltT = t; }
   function pose(e, v, now, fl, cdef) {
     if (!MD) return -1;
+    if (PA.DiesIrae && cdef && cdef.diesirae) PA.DiesIrae.warm();      // 場上有神父：先把樂曲的錄音下載好（只會做一次）
     var P = MD.POSE, h = v.ltHm, u, k = v.ltK, t = v.ltT === undefined ? -1 : now - v.ltT, ph = phaseBy[e.id], b = ph ? P.P2 : 0, ra = riseAt[e.id];
     if (ph && ph[0] === 1) {                             // 進入第二階段的轉場：光輪熄滅，再亮起、布帶張開
       u = ra === undefined ? 0 : now - ra;

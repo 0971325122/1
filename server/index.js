@@ -100,7 +100,7 @@ const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
   '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8',
-  '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg'      // V0.36.2：〈震怒之日〉的錄音檔（public/audio/dies-irae.mp3，有放才會用到）
+  '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg'      // V0.36.2：〈震怒之日〉的錄音檔（public/audio/dies-irae.mp3）
 };
 
 function sendFile(res, file) {

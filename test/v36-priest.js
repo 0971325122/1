@@ -482,8 +482,26 @@ const as = (room, p, id) => { room.debug(p, { cmd: 'loadout', loadout: { c: id, 
     assert(first >= 100 && first < 101.6 && last > 128 && last < 131.5 && made.every((m) => m[2] > 20 && m[2] < 2000), '時間和音高：' + [first, last]);
     D.sync(false); assert(!D.debug.on && D.debug.stops === 1 && stopped.includes('gain') && stopped.includes('osc') && D.debug.live === 0, '中斷');
     const n0 = made.length; tNow += 1; D.sync(false); assert(made.length === n0, '停了就不再排');
-    D.sync(true, 0); assert(D.debug.on && D.debug.starts === 2, '下一次第二階段可以再播'); D.stop();
+    D.sync(true, 0); D.sync(true, 0); assert(D.debug.on && D.debug.starts === 2, '下一次第二階段可以再播'); D.stop();
     win.PA.Settings.data.volume = 0; D.sync(true, 3); const n1 = made.length; tNow += 2; D.sync(true, 5); assert(made.length === n1 && D.debug.on, '音量 0 的時候不出聲'); D.stop();
+  });
+
+  await test('真人錄音（V0.40.2）：先下載、照伺服器的秒數接上、循環那一段、半路進場的人；沒有錄音或太慢就播合成的；出處有寫', async () => {
+    const fs = require('fs'), path = require('path'), root = path.join(__dirname, '../public'), code = fs.readFileSync(path.join(root, 'js/diesirae.js'), 'utf8');
+    const boot = (ok, dur) => {
+      const w = { t: 50, src: [], stop: 0, urls: [] }, par = { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, value: 0 }, nd = () => ({ gain: par, frequency: par, detune: par, Q: par, connect() {}, disconnect() {}, start() {}, stop() {} });
+      const ctx = { get currentTime() { return w.t; }, createGain: nd, createOscillator: nd, createBiquadFilter: nd, createBufferSource() { const s = { connect() {}, disconnect() {}, start(t, off) { s.at = t; s.off = off; }, stop() { w.stop++; } }; w.src.push(s); return s; }, decodeAudioData(b, good, bad) { if (dur) good({ duration: dur }); else bad(); } };
+      const win = { PA: { Settings: { data: { volume: 0.8 } }, Audio: { bus: () => ({ ctx, out: {} }) } }, console, fetch(u) { w.urls.push(u); return ok === null ? new Promise(() => {}) : Promise.resolve({ ok, arrayBuffer: () => Promise.resolve(new ArrayBuffer(8)) }); } };
+      new Function('window', code)(win); w.D = win.PA.DiesIrae; return w;
+    }, tick = () => new Promise((r) => setTimeout(r, 5));
+    const a = boot(true, 56.95); a.D.warm(); a.D.warm(); await tick(); assert(a.urls.length === 1 && a.urls[0] === a.D.FILE && !a.src.length, '只下載一次、還不會播'); const { LEN, FROM } = a.D;
+    a.D.sync(true, 0); assert(a.D.debug.mode === 'file' && a.src[0].loop && a.src[0].loopStart === FROM && Math.abs(a.src[0].loopEnd - FROM - LEN) < 1e-9 && Math.abs(a.src[0].off - FROM) < 1e-9, '從頭播、循環'); a.t += 3; a.D.sync(true, 3); assert(a.src.length === 1 && Math.abs(a.D.debug.pos - 2.98) < 0.01, '不會重複播');
+    a.D.sync(false); assert(a.stop === 1 && !a.D.debug.on, '立刻中斷'); a.D.sync(true, LEN * 2 + 10); assert(Math.abs(a.src[1].off - FROM - 10) < 1e-6, '半路進場接在第 10 秒：' + a.src[1].off);
+    const b = boot(false); b.D.sync(true, 0); b.D.sync(true, 0); assert(b.D.debug.mode === '', '還在問的時候先等一下'); await tick(); b.D.sync(true, 0); assert(b.D.debug.mode === 'synth', '沒有錄音就播合成的');
+    const c = boot(true, 0); c.D.warm(); await tick(); c.D.sync(true, 0); c.D.sync(true, 0); assert(c.D.debug.mode === 'synth', '檔案壞掉也播合成的');
+    const d = boot(null), real = Date.now; d.D.sync(true, 0); try { Date.now = () => real() + 7000; d.D.sync(true, 7); } finally { Date.now = real; } assert(d.D.debug.mode === 'synth' && !d.D.debug.err, '等太久就播合成的');
+    const size = fs.statSync(path.join(root, 'audio/dies-irae.mp3')).size; assert(size > 3e5 && size < 1.2e6, '檔案大小 ' + size);
+    for (const f of ['public/index.html', 'README.md', 'public/audio/CREDITS.txt']) { const s = fs.readFileSync(path.join(__dirname, '..', f), 'utf8'); assert(/CC BY-SA 4\.0/.test(s) && /ICBSA/.test(s), f + ' 沒有標示出處'); } return Math.round(size / 1024) + ' KB';
   });
 
   finish();

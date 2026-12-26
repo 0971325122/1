@@ -1,0 +1,8 @@
+dies-irae.mp3
+  Music: Giuseppe Verdi, Messa da requiem, "Dies irae" (1874, public domain)
+  Performers: Orchestra and Choir of Teatro Reale dell'Opera di Roma (La voce del padrone)
+  Recording: Istituto centrale per i beni sonori ed audiovisivi (ICBSA), via Wikimedia Commons
+  Source: https://commons.wikimedia.org/wiki/File:ICBSA_Verdi_-_Messa_da_requiem_parte_03,_Dies_irae.ogg
+  License: CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/
+  Changes: trimmed to about one minute, joined into a loop, mixed to mono, volume adjusted, converted to MP3.
+  This edited file is shared under the same license (CC BY-SA 4.0).
