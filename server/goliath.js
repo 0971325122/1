@@ -18,6 +18,7 @@
  *   重甲（V0.47.1，角色的 plating）：damage() 裡問 magical()，不是法術的傷害打折。哪些算法術在 shared/status.js 的 MAGIC；「角色技能」共用的代號照攻擊者的角色找是哪一招。
  *   打不斷：舉劍到揮完，暈眩先記在 gs.stun、魅惑、恐懼、混亂、震懾先記在 gs.todo，揮完那一刻才開始算（時間是完整的）。被抓住、被釘住的話對方照樣貼上來，
  *           但這一刀照樣揮出去，揮完才真的動不了；踩到禮物陷阱要等揮完才會被吞。死亡才會讓這一刀消失。
+ *   無視護甲、硬直（V0.48.1，武器的 heft.armor、heft.stagger）：護甲、硬血甲冑、鱗片、面具都不吸收，溢血護盾、指揮台照樣擋；硬直 = 很短的暈眩，舉盾擋下就沒有，照「受擊硬直」的減免算。
  *   格擋：對方正舉著盾、而且真的擋到這一刀（damage() 回傳 2）就被推走。只看「正在舉盾」，所以之後新增的盾一樣適用。Boss、有「不受動搖」的人推不動；被抓住、被釘住的不推。
  *   撞牆：滑行的每一步都看有沒有走到該走的距離；被擋住就停下來，擋住他的是牆或掩體（擋子彈的東西）才受傷，水坑只是停下來。
  *   擲出：一格一格往前看，碰到建築牆、實心廢墟、門就停在前面；掩體、水坑飛得過去。落點站不下人就往回退。
@@ -109,7 +110,7 @@ function install(Room, T) {
     if (now >= s.hitAt - EPS) {
       if (s.ang === null) { s.ang = p.aim; this.events.push(['gsl', p.id, s.w, r2(s.ang), Math.round(p.x), Math.round(p.y)]); }
       this.meleeArc(p, s.ang, w.range, w.arc, s.hit, s.rw, (q, dir) => {
-        const up = q.blocking, res = this.damage(q, p, w.damage, { kind: 'melee', w: s.w, dir, kb: w.knockback, stun: w.stun, x: q.x, y: q.y, nocrit: true, fin: true });
+        const up = q.blocking, res = this.damage(q, p, w.damage, { kind: 'melee', w: s.w, dir, kb: w.knockback, stun: w.stun, x: q.x, y: q.y, nocrit: true, fin: true, pc: w.heft.armor ? { armor: true } : undefined, stagger: w.heft.stagger });
         if (up && res === 2 && q.alive) this.shoveGuard(q, p, dir, w.heft, now);
       }, w.damage);
       if (p.gs !== s) return;                            // 被反傷之類的打死了

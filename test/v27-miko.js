@@ -309,7 +309,7 @@ const as = (room, p, id) => { p.testW = null; p.testK = null; room.debug(p, { cm
       const did = [...ev(A, 'sw', (e) => e[1] === B.id), ...ev(A, 'shot', (e) => e[1] === B.id), ...ev(A, 'fs', (e) => e[1] === B.id && e[3] === 1), ...ev(A, 'gsw', (e) => e[1] === B.id), ...ev(A, 'hit', (e) => e[2] === B.id && e[1] !== B.id && e[3] > 0 && !heft), ...ev(A, 'cs', (e) => e[1] === B.id && (e[2] === 1 || e[2] === 5))];
       const kagura = id === 'miko';                        // 巫女的神樂本來就解得掉絲線
       if (!kagura && (did.length || B.thr.n !== n || B.swing || !ev(B, 'mth').length)) bad.push(id + ':' + JSON.stringify(did.slice(0, 3)) + (B.thr.n !== n ? ' 丟了東西' : ''));
-      miko(B, { bind: 0 }); run(room, sec(1.2)); clearEv(); B.in.bits = IN.FIRE; run(room, sec(1.2)); B.in.bits = 0;
+      miko(B, { bind: 0 }); run(room, sec(heft ? 2.2 : 1.2)); clearEv(); B.in.bits = IN.FIRE; run(room, sec(1.2)); B.in.bits = 0;
       if (!kagura && !B.mz && !B.air && !ev(A, 'sw', (e) => e[1] === B.id).length && !ev(A, 'gsw', (e) => e[1] === B.id).length && !ev(A, 'shot', (e) => e[1] === B.id).length && !ev(A, 'wt', () => true).length) bad.push(id + ' 解開後打不出來');
     }
     as(room, B, 't_tank27'); assert(IDS.length >= 9 && !bad.length, bad.join('；')); return IDS.length + ' 個角色';

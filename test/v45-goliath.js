@@ -69,24 +69,24 @@ const OX = 400, OY = 320;
   run(room, 2);
 
   group('設定檔');
-  await test('數值照需求：生命 300、移速 48、受擊半徑 9、大劍、被動、兩個技能；沒有 C、沒有終結技', () => {
+  await test('數值照需求：生命 300、移速 44、受擊半徑 16、走路半徑 7、大劍、被動、兩個技能；沒有 C、沒有終結技', () => {
     assert(!GO.test && !GO.npc && CH.allowed('goliath', false) && CH.visible(false).some((c) => c.id === 'goliath'), '不是正式角色');
-    assert(GO.stats.hp === 300 && GO.stats.speed === 48 && GO.stats.hitR === 9 && GO.weapons.join() === 'colossusblade', '生命、移速、受擊半徑、武器');
-    assert(BLADE.damage === 130 && BLADE.cooldown === 3.3 && BLADE.windup === 0.9 && BLADE.active === 0.15 && BLADE.range === 80 && BLADE.arc === 170 && BLADE.crit === 0 && BLADE.knockback > 0, '大劍');
-    assert(BLADE.heft.shove === 140 && BLADE.heft.crash === 40, '格擋'); assert(GO.plating && GO.plating.name === '重甲' && GO.plating.taken === 0.3, '重甲'); assert(GO.resist.knockback === 0 && GO.resist.flinch === 0 && GO.resist.stun === 1 && GO.resist.noSlow && CH.anchored(GO, 0), '被動');
+    assert(GO.stats.hp === 300 && GO.stats.speed === 44 && GO.stats.body.r === 16 && GO.stats.body.walk === 7 && GO.weapons.join() === 'colossusblade', '生命、移速、受擊半徑、武器');
+    assert(BLADE.damage === 130 && BLADE.cooldown === 4 && BLADE.windup === 0.9 && BLADE.active === 0.15 && BLADE.range === 80 && BLADE.arc === 170 && BLADE.crit === 0 && BLADE.knockback > 0, '大劍');
+    assert(BLADE.heft.shove === 140 && BLADE.heft.crash === 40 && BLADE.heft.armor === true && BLADE.heft.stagger === 0.3, '格擋'); assert(GO.plating && GO.plating.name === '重甲' && GO.plating.taken === 0.4, '重甲'); assert(GO.resist.knockback === 0 && GO.resist.flinch === 0 && GO.resist.stun === 1 && GO.resist.noSlow && CH.anchored(GO, 0), '被動');
     assert(GO.skills[2] === null && !GO.ult && !GO.flight && !GO.slide && !GO.sets && !GO.aux, '多了別的技能');
     assert(SOR.cooldown === 14 && SOR.range === 40 && SOR.ask === 3 && SOR.denyCooldown === 1 && SOR.lift === 0.4 && SOR.throwRange === 240 && SOR.radius === 60 && SOR.damage === 40 && SOR.stun === 0.8 && SOR.boost === 0.25 && SOR.boostTime === 3, 'Q');
-    assert(CHA.cooldown === 75 && CHA.duration === 8 && CHA.speed === 80 && CHA.swing === 1 && CHA.windup === 0.35, 'E');
+    assert(CHA.cooldown === 75 && CHA.duration === 5.5 && CHA.speed === 80 && CHA.swing === 1 && CHA.windup === 0.35, 'E');
   });
   await test('分類表：勇士歌利亞和落地後的移速算暫時的增益（清淨事祓清得掉，清掉照樣進冷卻）', () => {
     assert(ST.BUFF.some((b) => b.key === 'gol') && ST.BUFF.some((b) => b.key === 'bst')); set(); tap(room, A, E, 1); assert(A.gol); room.purge(A, room.time); run(room, 1); assert(!A.gol, '清不掉'); near(A.ccd[CHA.cdUid] - room.time, 75, 0.2, '冷卻');
   });
 
   group('大劍');
-  await test('舉劍 0.9 秒才砍下去、130 傷害、3.3 秒一下；範圍內每個人都會被砍到並擊退', () => {
+  await test('舉劍 0.9 秒才砍下去、130 傷害、4 秒一下；範圍內每個人都會被砍到並擊退', () => {
     set(); place(room, Y, OX + 30, OY + 40, 0); const y0 = Y.x; run(room, 1); A.in.bits = IN.FIRE; const t0 = room.time, hits = []; let up = 0;
     run(room, sec(6), () => { for (const e of A.evs) { if (e[0] === 'hit' && e[1] === X.id) hits.push(room.time); if (e[0] === 'hit' && e[1] === Y.id && !up) up = e[3]; } A.evs.length = 0; X.hp = 900; X.x = OX + 40; X.y = OY; X.kvx = X.kvy = 0; Y.hp = 900; }); A.in.bits = 0;
-    near(hits[0] - t0, 0.93, 0.07, '第一刀'); near(hits[1] - hits[0], 3.3, 0.07, '間隔'); assert(up === 130, '第二個人 ' + up); assert(Math.hypot(Y.x - y0, Y.y - OY - 40) > 20, '沒有擊退');
+    near(hits[0] - t0, 0.93, 0.07, '第一刀'); near(hits[1] - hits[0], 4, 0.07, '間隔'); assert(up === 130, '第二個人 ' + up); assert(Math.hypot(Y.x - y0, Y.y - OY - 40) > 20, '沒有擊退');
     return `第一刀 ${(hits[0] - t0).toFixed(2)} 秒、間隔 ${(hits[1] - hits[0]).toFixed(2)} 秒`;
   });
   await test('距離 80、角度 170；隔著牆砍不到；不會暴擊（必定暴擊的房間也一樣）；打不到隊友', () => {
@@ -94,12 +94,23 @@ const OX = 400, OY = 320;
     assert(hit(82, 0) === 130 && hit(92, 0) === 0, '距離'); const at = (deg, d) => hit(Math.cos(deg * Math.PI / 180) * d, Math.sin(deg * Math.PI / 180) * d); assert(at(81, 60) === 130 && at(-81, 60) === 130 && at(98, 60) === 0, '角度');
     assert(hit(70, 0, X, { ax: 690, ay: 200 }) === 0 && hit(20, 0, X, { ax: 690, ay: 200 }) === 130, '牆'); assert(hit(30, 0, M) === 0, '隊友'); room.critMode = 'always'; const c = hit(40, 0); room.critMode = 'off'; assert(c === 130, '暴擊了 ' + c);
   });
-  await test('重甲：不是法術的傷害少 30%（近戰、子彈、爆炸、技能、流血），法術全額；直接處決不打折；別的角色不受影響', () => {
+  await test('無視護甲：護甲、硬血甲冑、鱗片都不吸收，也不會被扣；溢血護盾照樣擋；出擊的落地照樣被護甲吸收', () => {
+    const cut = (o, f) => { set(); Object.assign(X, o); const h = X.hp; if (f) f(); else { tap(room, A, IN.FIRE, 1); run(room, sec(1.2)); } return [h - X.hp, X.armor, X.hb || 0, X.ov || 0].join(); };
+    assert(cut({ armor: 100 }) === '130,100,0,0', '護甲 ' + cut({ armor: 100 })); assert(cut({ hb: 40 }) === '130,0,40,0', '血甲 ' + cut({ hb: 40 })); X.hb = 0; assert(cut({ ov: 50 }) === '80,0,0,0', '護盾 ' + cut({ ov: 50 })); X.ov = 0;
+    set(); X.armor = 100; hurt(X, A, 40, { w: W.weaponConfig.charSkillWs[0], kind: 'skill' }); assert(X.armor < 100, '技能也無視了護甲'); as(room, X, 'serpent'); place(room, X, OX + 40, OY, 0); X.armor = 90; const h = X.hp; tap(room, A, IN.FIRE, 1); run(room, sec(1.2)); assert(h - X.hp === 130 && X.armor >= 90, '鱗片 ' + (h - X.hp)); as(room, X, 't_tank45');
+  });
+  await test('硬直：打中後 0.3 秒不能動、不能出手，會打斷蓄力；溫迪戈減半，歌利亞、不會被暈眩的、舉盾擋下的沒有', () => {
+    const stiff = (id, block) => { set(); as(room, X, id); place(room, X, OX + 40, OY, Math.PI); X.hp = X.maxHp; if (block) { X.in.bits = IN.ALT; } run(room, 1); X.evs.length = 0; tap(room, A, IN.FIRE, 1); run(room, 60, () => ev(X, 'hit').length); const t = Math.max(0, X.stunUntil - room.time); X.in.bits = 0; return Math.round(t * 100) / 100; };
+    near(stiff('t_tank45'), 0.3, 0.04, '一般'); near(stiff('wendigo'), 0.15, 0.04, '溫迪戈'); for (const id of ['goliath', 'wolf', 'priest', 'boss_sovereign']) assert(stiff(id) === 0, id + ' ' + stiff(id)); assert(stiff('wendigo', 1) === 0, '舉盾');
+    as(room, X, 't_tank45'); set(); tap(room, A, IN.FIRE, 1); run(room, 60, () => ev(X, 'hit').length); X.kvx = X.kvy = 0; X.evs.length = 0; const y = X.y; X.in.bits = IN.DOWN | IN.FIRE; run(room, 7); assert(Math.abs(X.y - y) < 0.01 && !ev(X, 'sw').length, '硬直中還能動'); run(room, 12); assert(X.y > y + 5, '硬直沒有結束'); X.in.bits = 0;
+    set(); as(room, X, 'succubus'); place(room, X, OX + 40, OY, Math.PI); tap(room, A, IN.FIRE, 1); run(room, 18); X.hp = 900; tap(room, X, IN.SKILL3, 1); assert(X.hw, '沒有開始蓄力（測試本身）'); run(room, 60, () => ev(X, 'hit').length); run(room, 2); assert(!X.hw, '沒有打斷蓄力'); as(room, X, 't_tank45');
+  });
+  await test('重甲：不是法術的傷害少 40%（近戰、子彈、爆炸、技能、流血），法術全額；直接處決不打折；別的角色不受影響', () => {
     const lich = join(room, '巫', 'lich', 1), take = (v, a, n, o) => { v.hp = v.maxHp; v.armor = 0; const h = v.hp; hurt(v, a, n, o); return h - v.hp; };
-    set(); assert(take(A, X, 100) === 70 && take(A, X, 100, { kind: 'bullet', w: WI.rifle }) === 70 && take(A, X, 100, { kind: 'explosion', w: WI.frag }) === 70, '武器');
-    assert(take(A, X, 10, { kind: 'skill', w: WI.bleed, pure: true }) === 7, '流血'); assert(take(A, X, 100, { kind: 'bullet', w: WI.nightfeast }) === 70, '夜宴不算法術'); assert(take(A, lich, 100, { kind: 'bullet', w: WI.scroll }) === 100 && take(A, lich, 100, { kind: 'skill', w: W.weaponConfig.charSkillWs[0] }) === 100, '法術');
-    as(room, X, 'wendigo'); assert(take(A, X, 100, { kind: 'skill', w: W.weaponConfig.charSkillWs[0] }) === 70, '毀滅之戟'); assert(take(A, X, 100, { kind: 'skill', w: W.weaponConfig.charSkillWs[0], magic: true }) === 100, '自己標的'); as(room, X, 't_tank45');
-    assert(take(A, X, 100, { slay: true }) === 100, '處決'); assert(take(X, A, 40) === 40 && take(A, null, 100) === 70, '別人'); room.removePlayer(lich.sid);
+    set(); assert(take(A, X, 100) === 60 && take(A, X, 100, { kind: 'bullet', w: WI.rifle }) === 60 && take(A, X, 100, { kind: 'explosion', w: WI.frag }) === 60, '武器');
+    assert(take(A, X, 10, { kind: 'skill', w: WI.bleed, pure: true }) === 6, '流血'); assert(take(A, X, 100, { kind: 'bullet', w: WI.nightfeast }) === 60, '夜宴不算法術'); assert(take(A, lich, 100, { kind: 'bullet', w: WI.scroll }) === 100 && take(A, lich, 100, { kind: 'skill', w: W.weaponConfig.charSkillWs[0] }) === 100, '法術');
+    as(room, X, 'wendigo'); assert(take(A, X, 100, { kind: 'skill', w: W.weaponConfig.charSkillWs[0] }) === 60, '毀滅之戟'); assert(take(A, X, 100, { kind: 'skill', w: W.weaponConfig.charSkillWs[0], magic: true }) === 100, '自己標的'); as(room, X, 't_tank45');
+    assert(take(A, X, 100, { slay: true }) === 100, '處決'); assert(take(X, A, 40) === 40 && take(A, null, 100) === 60, '別人'); room.removePlayer(lich.sid);
   });
   await test('重甲的分類表：每一把武器、每一個角色會造成傷害的技能都寫了是不是法術；同一個代號不會兩種混在一起', () => {
     const T = ST.MAGIC, miss = W.WEAPONS.filter((w) => w.skill !== 'charskill' && T.weapon[w.id] === undefined).map((w) => w.id); assert(!miss.length, '武器沒寫：' + miss); for (const id in T.weapon) assert(WI[id] !== undefined, '沒有這把武器：' + id);
@@ -152,15 +163,23 @@ const OX = 400, OY = 320;
   group('被動');
   await test('不會被擊退、緩速、硬直；暈眩、抓取、魅惑、混亂照樣有效', () => {
     set(); hurt(A, X, 5, { kb: 900 }); assert(A.kvx === 0 && !(room.time < A.flinchUntil), '擊退或硬直'); const m = room.modsOf(A, room.time).mult;
-    A.chill = 0.5; A.grip = { until: room.time + 2, slow: 0.5 }; A.dim = { until: room.time + 2, slow: 0.4, sight: 80 }; room.applyVex(A, 0.4, 2, room.time); A.pan = { until: room.time + 2, slow: 0.3, k: {} }; A.empt = { until: room.time + 2, slow: 0.5 }; near(room.slowOf(A), 1, 1e-9, '緩速'); near(room.lureMove(A), 1, 1e-9, '其他緩速'); near(m, 0.6 * A.eq.moveMult / 0.6, 1e-6); A.chill = 1; A.grip = A.dim = A.pan = A.empt = null;
+    A.chill = 0.5; A.grip = { until: room.time + 2, slow: 0.5 }; A.dim = { until: room.time + 2, slow: 0.4, sight: 80 }; room.applyVex(A, 0.4, 2, room.time); A.pan = { until: room.time + 2, slow: 0.3, k: {} }; A.empt = { until: room.time + 2, slow: 0.5 }; near(room.slowOf(A), 1, 1e-9, '緩速'); near(room.lureMove(A), 1, 1e-9, '其他緩速'); near(m, A.eq.moveMult, 1e-6); A.chill = 1; A.grip = A.dim = A.pan = A.empt = null;
     hurt(A, X, 1, { stun: 0.5 }); near(A.stunUntil - room.time, 0.5, 0.01, '暈眩'); A.stunUntil = 0; room.applyFear(A, X, { duration: 1, taken: 1.3 }, 1, room.time); assert(A.fear, '混亂'); A.fear = null;
     const f = room.findGrabTarget(X, { range: 60, arc: 360 }, 0); assert(f.target === A, '抓不到');
+  });
+  await test('碰撞體積：子彈、近戰、爆炸都照半徑 16 的圓，圓外打不到；走路貼牆離 7 px；皮行者穿上他的皮也一樣', () => {
+    const off = (dy, how) => { set({ x: -300 }); place(room, X, OX - 90, OY + dy, 0); place(room, Y, OX, OY - 280, 0); const h = A.hp; how(dy); return h > A.hp; };
+    const gun = () => { room.debug(X, { cmd: 'kit', w: ['rifle'] }); X.in.aim = 0; run(room, 2); room.fire ? room.debug(X, { cmd: 'cd0' }) : 0; tap(room, X, IN.FIRE, 1); run(room, 15); room.debug(X, { cmd: 'kit', w: null }); };
+    assert(off(13, gun) && off(-13, gun) && !off(26, gun), '子彈'); const d = (x, y) => room.distTo(A, x, y) - CFG.PLAYER_R; set(); near(d(OX + 100, OY), 84, 0.01, '範圍'); near(d(OX, OY - 50), 34, 0.01, '範圍'); assert(d(OX, OY) <= 0 && Number.isFinite(d(OX, OY)), '正中央'); near(room.distTo(X, X.x + 100, X.y), 100, 0.01, '一般人');
+    const near1 = (gap) => { set({ x: gap }); const h = A.hp; X.in.aim = Math.PI; tap(room, X, IN.FIRE, 1); run(room, 12); return h > A.hp; }, R = WEAPONS[WI.dagger].range; assert(near1(R + 13) && !near1(R + 20), '近戰');
+    set({ ax: 660, ay: 200 }); A.in.bits = IN.RIGHT; run(room, 60); near(720 - A.x, 7, 0.2, '貼牆'); set({ ax: 660, ay: 200, x: -30 }); X.in.bits = IN.RIGHT; run(room, 60); near(720 - X.x, 5, 0.2, '一般人貼牆'); X.in.bits = 0;
+    as(room, Y, 'skinwalker'); room.debug(Y, { cmd: 'skin', of: A.id, wear: 1 }); run(room, 1); assert(Y.wr && room.bodyOf(Y).r === 16 && room.walkR(Y) === 7, '皮'); as(room, Y, 't_tank45');
   });
   await test('杜拉罕的衝撞撞到他會停下，他一步也不動', () => {
     set({ x: 80 }); as(room, X, 'dullahan'); place(room, X, OX + 80, OY, Math.PI); const h = A.hp; tap(room, X, Q, 1); run(room, 20); assert(ev(X, 'cs', (e) => e[2] === 21).length === 1, '沒有停下'); assert(A.x === OX && h > A.hp, '被撞動了 ' + (A.x - OX)); assert(X.x > A.x, '穿過去了'); as(room, X, 't_tank45');
   });
-  await test('走路每秒 48 px，衝刺照一般倍率；被彩燈纏住還是走不動（定身不是緩速）', () => {
-    set({ x: 300 }); A.eq = Object.assign({}, A.eq, { moveMult: 0.6 }); A.in.bits = IN.RIGHT; let x = A.x; run(room, 30); near(A.x - x, 48, 0.5, '走路'); A.in.bits = IN.RIGHT | IN.SPRINT; x = A.x; run(room, 15); near(A.x - x, 48 * CFG.SPRINT_MULT / 2, 1, '衝刺'); A.tangle = room.time + 2; x = A.x; run(room, 5); assert(A.x - x < 0.01, '定身'); A.tangle = 0; A.in.bits = 0; room.debug(A, { cmd: 'loadout', loadout: { c: 'goliath', t: null, e: {} } });
+  await test('走路每秒 44 px，衝刺照一般倍率；被彩燈纏住還是走不動（定身不是緩速）', () => {
+    set({ x: 300 }); A.eq = Object.assign({}, A.eq, { moveMult: 0.55 }); A.in.bits = IN.RIGHT; let x = A.x; run(room, 30); near(A.x - x, 44, 0.5, '走路'); A.in.bits = IN.RIGHT | IN.SPRINT; x = A.x; run(room, 15); near(A.x - x, 44 * CFG.SPRINT_MULT / 2, 1, '衝刺'); A.tangle = room.time + 2; x = A.x; run(room, 5); assert(A.x - x < 0.01, '定身'); A.tangle = 0; A.in.bits = 0; room.debug(A, { cmd: 'loadout', loadout: { c: 'goliath', t: null, e: {} } });
   });
 
   group('出擊');
@@ -182,7 +201,7 @@ const OX = 400, OY = 320;
   });
   await test('落地：半徑 60 px 內 40 傷害、暈眩 0.8 秒，無視減半的抗性；不動的目標只受傷害；隊友和更遠的人沒事', () => {
     const land = (id, dx, lv) => { set({ m: 20, x: 200 }); as(room, X, id); place(room, X, OX + 200 + dx, OY, Math.PI); if (lv) room.debug(X, { cmd: 'hunger', n: lv, full: true }); X.hp = X.maxHp; A.in.d = 200; const h = X.hp; tap(room, A, Q, 1); room.onUse(M); run(room, 90, () => ev(A, 'gld').length); const r = [h - X.hp, Math.round(Math.max(0, X.stunUntil - room.time) * 10) / 10]; as(room, X, 't_tank45'); return r.join(); };
-    assert(land('t_tank45', 40) === '40,0.8', '一般 ' + land('t_tank45', 40)); assert(land('wendigo', 40) === '40,0.8', '溫迪戈'); assert(land('wendigo', 40, LV2) === '40,0', '第 2 級的溫迪戈 ' + land('wendigo', 40, LV2)); assert(land('goliath', 40) === '28,0', '歌利亞'); assert(land('t_tank45', 72) === '0,0', '太遠');
+    assert(land('t_tank45', 40) === '40,0.8', '一般 ' + land('t_tank45', 40)); assert(land('wendigo', 40) === '40,0.8', '溫迪戈'); assert(land('wendigo', 40, LV2) === '40,0', '第 2 級的溫迪戈 ' + land('wendigo', 40, LV2)); assert(land('goliath', 40) === '24,0', '歌利亞'); assert(land('t_tank45', 72) === '0,0', '太遠');
   });
   await test('落地打死人：算歌利亞的擊殺，被擲出去的隊友算助攻', () => { throwIt({ x: 200 }); X.hp = 20; const k = A.kills; room.onUse(M); run(room, 90, () => ev(A, 'gld').length); run(room, 1); assert(!X.alive && A.kills === k + 1 && M.kills === 0, '擊殺'); assert(M.asn === 1 && ev(M, 'ast').length === 1, '助攻 ' + M.asn); });
   await test('歌利亞抓著人的時候被暈眩：鬆手，隊友好好站著；揮劍中同意的，揮完才抓', () => {
@@ -195,10 +214,10 @@ const OX = 400, OY = 320;
   });
 
   group('勇士歌利亞');
-  await test('8 秒：移速 80、大劍 1 秒一下、舉劍 0.35 秒、傷害不變；冷卻 75 秒從結束開始算', () => {
-    set({ x: 40 }); tap(room, A, E, 1); assert(A.gol && CH.lureOf(X.snap.sx.find((r) => r[0] === A.id)[1]).champ, '別人看不到'); near(room.modsOf(A, room.time).mult, 80 / 80 * (A.eq.moveMult / 0.6), 1e-6, '移速');
+  await test('5.5 秒：移速 80、大劍 1 秒一下、舉劍 0.35 秒、傷害不變；冷卻 75 秒從結束開始算', () => {
+    set({ x: 40 }); const t0 = room.time; tap(room, A, E, 1); assert(A.gol && CH.lureOf(X.snap.sx.find((r) => r[0] === A.id)[1]).champ, '別人看不到'); near(room.modsOf(A, room.time).mult, A.eq.moveMult / 0.55, 1e-6, '移速');
     A.in.bits = IN.FIRE; const hits = [], up = []; run(room, sec(5), () => { for (const e of A.evs) { if (e[0] === 'hit') { hits.push(room.time); assert(e[3] === 130, '傷害 ' + e[3]); } if (e[0] === 'gsw') up.push(e[3]); } A.evs.length = 0; X.hp = 900; X.x = OX + 40; X.y = OY; X.kvx = X.kvy = 0; }); A.in.bits = 0; near(hits[2] - hits[1], 1, 0.05, '間隔'); assert(up[0] === 0.35, '舉劍 ' + up[0]);
-    run(room, sec(5), () => !A.gol); near(A.ccd[CHA.cdUid] - room.time, 75, 0.1, '冷卻'); return hits.length + ' 刀';
+    run(room, sec(5), () => !A.gol); near(room.time - t0, 5.5, 0.07, '持續'); near(A.ccd[CHA.cdUid] - room.time, 75, 0.1, '冷卻'); return hits.length + ' 刀';
   });
   await test('死亡提早結束，冷卻照算、重生不重置；收劍途中開也會照新的節奏', () => {
     set(); tap(room, A, E, 1); run(room, 10); A.hp = 1; hurt(A, X, 50); assert(!A.alive && !A.gol); near(A.ccd[CHA.cdUid] - room.time, 75, 0.1); A.respawnAt = room.time + 1; run(room, 40); assert(A.alive, '沒有重生'); assert(A.ccd[CHA.cdUid] - room.time > 70 && A.snap.me.cds[1] > 70, '重生後重置了');

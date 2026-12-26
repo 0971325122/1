@@ -210,7 +210,7 @@ P.callPlan = function (f, pl, now) {
   if (c.hunger && level(t) >= 2 && !m.c.hunger && (this.warned('grown', f.id, now)) && (S.ours < 1.3 || this.hpf < 0.45) && C.r1 < 1.3) return off('kite', R + 44, R + 150, S.ours < 1.3 ? 'lone' : 'hp');
   if (this.warned('brim', f.id, now) && !(t.bits & 8)) { if (S.ours > S.theirs + 0.3 && C.r > 1) return go('more'); if (S.ours < S.theirs && C.r < 0.9 && !this.arm.gun) { pl.cover = 0.6; return off('kite', 200, 290, 'ebb'); } }
   if (this.warned('quick', f.id, now)) return off('kite', R + 44, R + 150, 'quick');                                    // V0.43：他剛變快，先不要貼著他
-  if (CH.lureOf(t.lx).champ && this.heeds('champ')) return off('kite', R + 50, R + 160, 'champ');                        // V0.45：勇士歌利亞只有 8 秒，先散開
+  if (CH.lureOf(t.lx).champ && this.heeds('champ')) return off('kite', R + 50, R + 160, 'champ');                        // V0.45：勇士歌利亞只有 5.5 秒，先散開
   if (c.mount && CH.mountedOfBits(t.bits) && this.heeds('horse')) { this.brace = 0; T.apart = { until: now + 0.5, x: f.x, y: f.y }; }
   if (this.warned('dry', f.id, now) && c.pact && S.theirs < S.ours + 0.6) return go('call');
   // 遠程的人離她遠一點打：魅魔第二階段打得遠、會瞬間貼上來；荒魂的巫女腳下隨時會展開神龕（半徑 120 px）

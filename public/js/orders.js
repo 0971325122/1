@@ -59,7 +59,7 @@
   function own(id) { var N = Net(), a = N.roster[N.myId], r = N.roster[id]; return !!r && !r.npc && (N.mode.coop || (N.mode.teams && !!a && r.team === a.team)); }
   // 離那一點最近的人：{ e, mate }
   function whoAt(p, r) {
-    var es = PA.Game.state.ents, i, e, d, b = null, bd = 1e9, C = PA.CHARACTERS; for (i = 0; i < es.length; i++) { e = es[i]; if (e.me || !e.alive) continue; d = Math.hypot(e.x - p.x, e.y - p.y) - ((C.at(e.ch || 0).stats.hitR || 6) - 6); if (d < (r || PICK) && d < bd) { bd = d; b = e; } }
+    var es = PA.Game.state.ents, i, e, d, b = null, bd = 1e9, C = PA.CHARACTERS; for (i = 0; i < es.length; i++) { e = es[i]; if (e.me || !e.alive) continue; d = Math.hypot(e.x - p.x, e.y - p.y) - (((C.at(e.ch || 0).stats.body || 0).r || C.at(e.ch || 0).stats.hitR || 6) - 6); if (d < (r || PICK) && d < bd) { bd = d; b = e; } }
     return b ? { e: b, mate: PA.Touch.mateOf(b) } : null;
   }
   function markAt(p) {

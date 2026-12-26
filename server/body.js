@@ -4,6 +4,7 @@
  *   站著：一根直立的膠囊——中線從玩家位置往上 from ~ to，半徑 r（人物畫成站著的樣子，頭和身體都打得到）。
  *   躺著（被壓制、被撲倒）：一根橫的膠囊——中線左右各 half，半徑 flatR。
  *   walk：走路撞牆的半徑（其他人是 PLAYER_R）；放在 eq.r，伺服器和瀏覽器的移動預測都照它。
+ * from = to = 0、half = 0 就是一個大圓（V0.48.1 歌利亞）：爆炸、範圍、直線也都照這個圓算，不像 stats.hitR 只管子彈和近戰。
  * 沒有 body 的角色：這裡的函式直接回傳他本來的位置，判定和以前完全一樣。
  *
  * 用法：判定「打不打得到 q」時，先用 closest 這一類拿到要拿來算距離的點，後面照舊加 PLAYER_R（或 hitROf）。
@@ -39,7 +40,7 @@ function install(Room, T) {
   }
   P.closest = function (q, x, y, at) {
     const b = this.bodyOf(q); if (!b) return at || q;
-    const s = spine(this, q, b, at), dx = s.x1 - s.x0, dy = s.y1 - s.y0, t = Math.max(0, Math.min(1, ((x - s.x0) * dx + (y - s.y0) * dy) / (dx * dx + dy * dy)));
+    const s = spine(this, q, b, at), dx = s.x1 - s.x0, dy = s.y1 - s.y0, t = Math.max(0, Math.min(1, ((x - s.x0) * dx + (y - s.y0) * dy) / (dx * dx + dy * dy || 1)));
     return lean(s.x0 + dx * t, s.y0 + dy * t, x, y, s.r);
   };
   P.distTo = function (q, x, y) { const o = this.closest(q, x, y); return Math.hypot(o.x - x, o.y - y); };

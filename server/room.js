@@ -3707,7 +3707,7 @@ class Room {
    * 唯一會扣血的地方。回傳 1 = 命中、2 = 被盾牌削弱、3 = 無敵沒扣血。
    * a 可以是 null（丟手榴彈的人已經離開）。
    * o: { kind: 'bullet'|'melee'|'skill'|'grab'|'explosion', w, dir(攻擊行進方向), kb, stun, x, y,
-   *      sniper, shot(同一次射擊的編號), nocrit, forceCrit(必定暴擊：瞄準眉心), pierce(無視盾牌), fin(終結技), guardBreak(破防),
+   *      sniper, shot(同一次射擊的編號), nocrit, forceCrit(必定暴擊：瞄準眉心), pierce(無視盾牌), stagger(硬直幾秒：不能動、不能出手，V0.48.1), fin(終結技), guardBreak(破防),
    *      pure(固定傷害：不受模式倍率、強化、護甲影響), noflinch(不造成受擊硬直),
    *      slay(直接處決：不吃受害者被動的減傷),
    *      nobonus(不吃攻擊者被動的「每次攻擊多幾點傷害」：持續傷害用), nocombo(不算進連擊數：持續傷害用) }
@@ -3733,7 +3733,7 @@ class Room {
     if (a && a !== v && a.chr.sense) amount *= this.summonMult(a, v);                        // V0.27：被動 sense 對召喚物的傷害
     if (a && a !== v && a.zb) amount *= a.zdm;                                              // 喪屍（V0.9）：這一波的傷害成長
     if (a && a !== v && (a.toy || a.pan || v.pan)) amount = this.yuleAmount(v, a, amount, o, now);      // V0.21：驚惶（多受、少打幾點）、玩具劍
-    let mult = o.pure ? 1 : (this.mode.damageMult || 1), kb = o.kb || 0, stun = o.stun || 0, res = 1, crit = 0;
+    let mult = o.pure ? 1 : (this.mode.damageMult || 1), kb = o.kb || 0, stun = o.stun || 0, stiff = o.stagger || 0, res = 1, crit = 0;
     if (v.fear && !o.pure) mult *= v.fear.taken;                          // 混亂中（V0.8，響徹雲霄的恐懼）：受到的傷害增加
     if (v.buff && !o.pure) mult *= v.buff.taken;                          // 角色技能的強化：受到的傷害倍率
     if (v.bn && !o.pure) mult *= v.bn.k.damageTaken;   // 永恆血夜施放中：受到的傷害倍率
@@ -3778,13 +3778,15 @@ class Room {
         else if (o.kind === 'melee') mult *= braced ? vw.braceMelee : vw.passiveMelee;
         else mult *= braced ? vw.braceSkill : 0.85;
         kb *= braced ? vw.braceKnockback : 0.7;
+        if (braced) stiff = 0;
         if (braced) stun = o.guardBreak ? vw.guardBreakStun : 0;   // 全員——處刑！會破防
       }
     }
     const rs = v.chr.resist;                                    // 被動「不屈」：擊退、暈眩、受擊硬直打折
     // V0.11：o.force = 強制擊飛（騎馬衝撞）——「不屈」「不會被暈眩」這一類的減免不算（不動的目標由呼叫的人先把擊退和暈眩拿掉，見 server/dullahan.js 的 ramHit）
-    if (rs && !o.force) { kb *= rs.knockback; stun *= rs.stun; }
+    if (rs && !o.force) { kb *= rs.knockback; stun *= rs.stun; stiff *= rs.flinch; }
     if (v.chr.pierce && v.chr.pierce.noStun && !o.force) stun = 0;         // 被動「狼之時刻」（V0.9.2）：自己不會被暈眩
+    if (stiff > 0 && !(v.chr.pierce && v.chr.pierce.noStun)) stun = Math.max(stun, stiff);      // V0.48.1：大劍打中的硬直（不能動、不能出手），減免照「受擊硬直」算
     const firm = this.steadfast(v);                             // V0.27：荒魂使用技能的期間
     if (aloft || v.vow || firm) { kb = 0; stun = 0; }                  // 「誓約」生效中（V0.10.1）：不會被擊退、暈眩
     // V0.44：無止境的飢餓第 4 級——受到的所有傷害打折，固定傷害也算；直接處決（o.slay：即死年、釘刑這一類）不打折

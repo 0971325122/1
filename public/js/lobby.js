@@ -302,7 +302,7 @@
     var h0 = w.heft, rest = w.cooldown - w.windup - w.active;
     return [['傷害', w.damage + '（範圍內每個人都會被砍到）'], ['節奏', num(w.cooldown, 2) + ' 秒一下：舉劍 ' + num(w.windup, 2) + ' 秒、揮出 ' + num(w.active, 2) + ' 秒、收劍 ' + num(rest, 2) + ' 秒'], ['攻擊距離', w.range + ' px（' + w.arc + '°）'],
       ['舉劍', '地上顯示範圍，敵我都看得到；可以慢慢走（移動速度 ×' + num(w.swingMoveMult, 2) + '）、轉方向，揮出的瞬間鎖定方向'], ['打不斷', '舉劍到揮完，受到的暈眩等控制等這一刀揮完才生效'],
-      ['打中舉盾的人', '傷害照格擋規則，但強制把他推走約 ' + num(h0.shove) + ' px（無視「不屈」；Boss、神父除外）；滑到牆或掩體再受 ' + num(h0.crash) + ' 傷害，盾擋不掉'], ['擊退', String(w.knockback)], ['彈匣容量', '不用彈藥'], ['暴擊率', '不會暴擊']];
+      ['打中舉盾的人', '傷害照格擋規則，但強制把他推走約 ' + num(h0.shove) + ' px（無視「不屈」；Boss、神父除外）；滑到牆或掩體再受 ' + num(h0.crash) + ' 傷害，盾擋不掉'], ['無視護甲', '護甲吸收不到傷害；盾照樣擋得住'], ['硬直', '打中後 ' + num(h0.stagger, 2) + ' 秒不能動、不能出手（舉盾擋下的不算）'], ['擊退', String(w.knockback)], ['彈匣容量', '不用彈藥'], ['暴擊率', '不會暴擊']];
   }
   function weaponStats(w) {
     var out = [];
@@ -410,6 +410,7 @@
     out.push(['體力回復', num(s.staminaRegen) + '/秒' + diff(s.staminaRegen, b.staminaRegen)]);
     out.push(['衝刺消耗', num(s.staminaDrain) + '/秒' + diff(s.staminaDrain, b.staminaDrain)]);
     if (c.phase) out.push(['移動', '漂浮，可以穿過牆和掩體（牆照樣擋子彈和視線）']);      // V0.9.1 食腐者之王
+    if (s.body && s.body.from === s.body.to) out.push(['體型', '受擊半徑 ' + num(s.body.r) + ' px（一般 ' + num(b.hitR) + '）：子彈、近戰、爆炸和範圍都比較容易打到；走路的半徑 ' + num(s.body.walk) + ' px（一般 5），窄的地方比較難鑽']);      // 歌利亞（V0.48.1）
     if (s.hitR && b.hitR && s.hitR !== b.hitR) out.push(['體型', '受擊半徑 ' + num(s.hitR) + ' px（一般 ' + num(b.hitR) + '）：子彈和近戰普攻比較容易打到；走路撞牆的大小不變']);      // V0.9.4 血宴君王
     var ws = charWeapons(c);
     out.push(['武器', ws.length ? ws.map(function (w) { return w.name; }).join('、') : '拳頭']);
