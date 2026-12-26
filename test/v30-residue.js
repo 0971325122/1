@@ -12,7 +12,7 @@ const CH = require('../shared/characters.js');
 
 const SAMPLE = {
   arc: { r: 40, a: 0.4, half: 0.9, th: 5 }, claw: { r: 24, a: 0, half: 0.9, th: 3, gap: 4 }, thrust: { r: 46, a: 1, th: 6 }, ring: { r: 30, th: 6 }, pool: { r: 20 }, cone: { r: 30, a: 0, half: 0.6 },
-  fan: { r: 34, a: 0, half: 0.8 }, burst: { r: 40, n: 13 }, scorch: { r: 14 }, crack: { r: 30, n: 7, th: 2.5 }, gash: { r: 46, a: 0, th: 5, thorn: 1 }, runes: { r: 40 }, strands: { r: 34, n: 24 }
+  fan: { r: 34, a: 0, half: 0.8 }, burst: { r: 40, n: 13 }, scorch: { r: 14 }, crack: { r: 30, n: 7, th: 2.5 }, shaft: { r: 46, a: 0.4, half: 0.5, th: 20 }, gash: { r: 46, a: 0, th: 5, thorn: 1 }, runes: { r: 40 }, strands: { r: 34, n: 24 }
 };
 const lum = (c) => parseInt(c.substr(1, 2), 16) * 0.3 + parseInt(c.substr(3, 2), 16) * 0.59 + parseInt(c.substr(5, 2), 16) * 0.11;
 // 算一格：有幾個像素、平均是六階裡的第幾階、佔到哪裡

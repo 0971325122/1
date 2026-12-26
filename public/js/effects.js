@@ -23,6 +23,7 @@
   var stopT = 0;          // 命中停頓剩餘秒數（特效時間暫停）
   // 停頓的額度（V0.30）：每次停頓從這裡扣，照真實時間慢慢補回來。連打、好幾個人同時打中自己時，加起來最多佔三成的時間，不會一直卡住
   var STOP_MAX = 0.18, BANK_MAX = 0.26, BANK_FILL = 0.3, stopBank = BANK_MAX;
+  var shafts = [];                    // 長桿刺出去、掃過去的那一片（V0.44）
   var stabs = [], contacts = [];      // 命中的那一瞬間：停頓中唯一會動的亮光（照真實時間走）
   var RS = PA.Residue;    // 停留與殘留（public/js/residue.js，V0.30）
   var zoomT = 0;          // 鏡頭衝擊（靠 CSS 放大）
@@ -177,6 +178,21 @@
     arr.length = w;
   }
 
+  function drawShaft(g, s) {
+    var c = s.f(); if (!c) return;
+    var k = Math.min(1, s.age / s.dur * 1.5), a0 = s.a - s.side * s.half, a = s.half ? a0 + s.side * s.half * 2 * k : s.a, r = s.half ? s.r : Math.max(8, s.r * k), ca = Math.cos(a), sa = Math.sin(a), h = s.hw, fade = 1 - s.age / s.dur * 0.6, i, j;
+    function bar(w) { g.beginPath(); g.moveTo(c.x - sa * w, c.y + ca * w); g.lineTo(c.x + ca * r - sa * w, c.y + sa * r + ca * w); g.lineTo(c.x + ca * r + sa * w, c.y + sa * r - ca * w); g.lineTo(c.x + sa * w, c.y - ca * w); g.closePath(); g.fill(); }
+    if (s.half && k > 0.05) {                              // 掃過去的那一片：戟桿後面拖著的寒氣
+      g.globalAlpha = 0.24 * fade; g.fillStyle = s.c; g.beginPath(); g.moveTo(c.x, c.y); g.arc(c.x, c.y, r, a0, a, s.side < 0); g.closePath(); g.fill();
+      g.beginPath(); g.moveTo(c.x, c.y); g.lineTo(c.x + Math.cos(a0) * r, c.y + Math.sin(a0) * r); i = Math.sin(a0) * h * s.side; j = -Math.cos(a0) * h * s.side; g.lineTo(c.x + Math.cos(a0) * r + i, c.y + Math.sin(a0) * r + j); g.lineTo(c.x + i, c.y + j); g.closePath(); g.fill();
+    }
+    g.globalAlpha = 0.34 * fade; g.fillStyle = s.c; bar(h);
+    g.globalAlpha = 0.34 * fade; bar(h * 0.45);
+    g.fillStyle = '#dff4ff'; g.globalAlpha = 0.9 * fade; for (i = -1; i <= 1; i += 2) pline(g, c.x + ca * 8 - sa * h * i, c.y + sa * 8 + ca * h * i, c.x + ca * r - sa * h * i, c.y + sa * r + ca * h * i);
+    g.fillStyle = '#ffffff'; pline(g, c.x + ca * 9, c.y + sa * 9, c.x + ca * r, c.y + sa * r);
+    g.globalAlpha = 1;
+  }
+
   var FX = PA.FX = {
     time: 0,
     pline: pline, pring: pring, pdisc: pdisc,
@@ -187,7 +203,7 @@
       implosions.length = voids.length = 0; sigils.length = hands.length = 0; globs.length = curtains.length = 0; zaps.length = 0;
       whips.length = pins.length = 0; flows.length = 0;
       if (PA.Requiem) PA.Requiem.reset();
-      RS.reset(); stabs.length = contacts.length = 0; stopBank = BANK_MAX;
+      RS.reset(); stabs.length = shafts.length = contacts.length = 0; stopBank = BANK_MAX;
       shakeT = shakeMag = 0; shakeX = shakeY = 0; slowT = stopT = zoomT = 0;
     },
 
@@ -816,8 +832,9 @@
     },
     // 飛行中的長戟：每一幀呼叫，後面拖一條冰霧和碎冰
     // from（V0.30）：這把長戟自己記著上一段霜痕留在哪（每飛 24 px 留一段）
-    spearTrail: function (x, y, dir, from) {
-      if (from) { if (from.rx === undefined) { from.rx = x; from.ry = y; } else if (Math.hypot(x - from.rx, y - from.ry) >= 24) { RS.add('thrust', { x: from.rx, y: from.ry + 7, r: 30, a: dir, th: 7, m: 'ice', at: 0.05, t: 1 }); from.rx = x; from.ry = y; } }
+    // hw（V0.44）：打得到多寬（離飛行的那條線幾個像素），霜痕畫一樣寬
+    spearTrail: function (x, y, dir, from, hw) {
+      if (from) { if (from.rx === undefined) { from.rx = x; from.ry = y; } else if (Math.hypot(x - from.rx, y - from.ry) >= 24) { RS.add('shaft', { x: from.rx, y: from.ry + 7, r: 26, a: dir, half: 0, th: (hw || 14) * 2, m: 'chill', at: 0.05, t: 1 }); RS.add('thrust', { x: from.rx, y: from.ry + 7, r: 30, a: dir, th: 7, m: 'ice', at: 0.05, t: 0.6 }); from.rx = x; from.ry = y; } }
       if (!seen(x, y)) return;
       var bx = -Math.cos(dir), by = -Math.sin(dir), n = q() === 0 ? 1 : 3, i;
       for (i = 0; i < n; i++) spawn('spark', x + bx * rnd(0, 14) + rnd(-2, 2), y + by * rnd(0, 14) + rnd(-2, 2), bx * rnd(10, 60) + rnd(-12, 12), by * rnd(10, 60) + rnd(-12, 12), rnd(0.18, 0.4), 3, ICE[1 + (Math.random() * 4 | 0)], Math.random() < 0.4);
@@ -1542,6 +1559,14 @@
     // 刺出去的一下（V0.30）：一道從手上往前衝的亮光，衝到底換成地上的一條刺痕。from 從離身體多遠開始
     stab: function (follow, a, from, len, dur, col, thick, res) { if (stabs.length < 24) stabs.push({ f: follow, a: a, d0: from, len: len, dur: dur, age: 0, c: col, th: thick || 3, m: RS.cur ? RS.cur.main : RS.byColor(col), res: res }); },
 
+    /*
+     * 長桿打得到的地方（V0.44，戟與盾）：畫出來的就是伺服器 meleeArc 的 shaft 那一塊，一樣長、一樣寬。
+     * half = 左右各掃過多少（0 = 往前刺）、side 從哪一邊開始掃（1 從逆時針那一側）、r 多長、hw 半寬。打完在地上留一片一樣大的霜
+     */
+    shaft: function (follow, a, half, side, r, hw, dur, col) {
+      if (shafts.length < 16) shafts.push({ f: follow, a: a, half: half, side: side, r: r, hw: hw, age: 0, dur: dur, c: col, m: RS.cur ? (half ? RS.cur.soft : RS.cur.main) : RS.byColor(col) });      // 橫掃那一大片用淡的寒氣，不要蓋住地面
+    },
+
     // ---------------------------------------------------------------- 視覺子彈
     // dark：陰影射的（V0.8；從陰影的位置出發，畫成紫色、小一點）
     addBullet: function (id, owner, w, x, y, ang, dark) {
@@ -1715,6 +1740,11 @@
         RS.add('thrust', { x: at0.x + sc * ac.d0, y: at0.y + sn * ac.d0, r: ac.len - ac.d0, a: ac.a, th: ar.th || ac.th + 2, m: ar.m || ac.m, t: ar.t || 0.45 });
       }
       stabs.length = w;
+      for (w = 0, i = 0; i < shafts.length; i++) {
+        ac = shafts[i]; ac.age += dt; if (ac.age < ac.dur) { shafts[w++] = ac; continue; }
+        if ((at0 = ac.f())) RS.add('shaft', { x: at0.x, y: at0.y, r: ac.r, a: ac.a, half: ac.half, th: ac.hw * 2, m: ac.m, t: 0.5 });
+      }
+      shafts.length = w;
       for (w = 0, i = 0; i < blasts.length; i++) {          // 爆發的核心燒完：留一團暗下來的火、血霧、靈火
         var bz = blasts[i]; bz.age += dt; if (bz.age < bz.dur) { blasts[w++] = bz; continue; }
         if (bz.k !== 1) RS.add('pool', { x: bz.x, y: bz.y, r: bz.r * 1.1, m: BLAST_MAT[bz.k], t: 0.9 });
@@ -1934,6 +1964,7 @@
           }
         }
       }
+      for (i = 0; i < shafts.length; i++) drawShaft(g, shafts[i]);
       for (i = 0; i < stabs.length; i++) {
         var sb = stabs[i], sc = sb.f(); if (!sc) continue;
         var sk3 = Math.min(1, sb.age / sb.dur * 1.4), s1 = sb.d0 + (sb.len - sb.d0) * sk3, s0 = sb.d0 + (s1 - sb.d0) * 0.3, ca3 = Math.cos(sb.a), sa3 = Math.sin(sb.a);

@@ -131,6 +131,11 @@
       var c = Math.cos(o.a), n = Math.sin(o.a), u = (x * c + y * n) / o.r, v = -x * n + y * c; if (u < 0.02 || u > 1) return -1;
       var w = o.th * 0.5 * Math.pow(Math.sin(Math.PI * Math.pow(u, 0.7)), 0.6) * (0.7 + 0.6 * vn(u * o.r * 0.22, 3, s));
       return 1 - Math.abs(v + (vn(u * o.r * 0.1, 11, s) - 0.5) * 1.6) / Math.max(0.6, w + 0.3); } },
+    shaft: { box: function (o) {                             // 長桿刺過、掃過的整片（V0.44）：一根 th 寬的直桿，左右各轉 half；邊界就是打得到的範圍
+      if (!o.half) return lineBox(o); var b = sectorBox({ r: o.r, a: o.a, half: o.half }), w = o.th / 2; return [b[0] - w, b[1] - w, b[2] + w, b[3] + w]; },
+    at: function (x, y, o, s) {
+      var d = Math.sqrt(x * x + y * y), da = wrap(Math.atan2(y, x) - o.a), h = o.half || 0, k = da - Math.max(-h, Math.min(h, da)), u = d * Math.cos(k), v = Math.abs(d * Math.sin(k)), w = o.th / 2; if (u < 0 || u > o.r || v > w) return -1;
+      return Math.min(1, (w - v + 1) / 5, (o.r - u + 1) / 6) * 0.75 + (vn(x * 0.16 + 30, y * 0.16 + 30, s) - 0.5) * 0.7; } },
     ring: { box: around, at: function (x, y, o, s) {         // 衝擊波過後的一圈：斷斷續續
       var d = Math.sqrt(x * x + y * y), a = Math.atan2(y, x), g = vn(Math.cos(a) * 3.2 + 9, Math.sin(a) * 3.2 + 9, s); if (g < 0.4) return -1;
       return (1 - Math.abs(d - o.r * (0.93 + 0.12 * vn(Math.cos(a) * 2 + 5, Math.sin(a) * 2 + 5, s + 3))) / (o.th * (0.4 + g * 0.6))) * Math.min(1, (g - 0.4) * 5); } },
@@ -320,7 +325,7 @@
   function seen(x, y, r) { var F = PA && PA.FX; return !F || F.seen(x, y) || F.seen(x + r, y) || F.seen(x - r, y) || F.seen(x, y + r) || F.seen(x, y - r); }
   function norm(o, shape) {                                                                  // 方向、大小取整到幾種：影格才重複用得到
     var p = { r: Math.max(2, o.r > 40 ? Math.round(o.r / 8) * 8 : Math.round(o.r / 4) * 4) };
-    if (o.a !== undefined && shape !== 'pool' && shape !== 'ring' && shape !== 'scorch') p.a = Math.round(wrap(o.a) / (TAU / 16)) * (TAU / 16); else if (shape === 'crack' || shape === 'burst') p.a = 0;
+    if (o.a !== undefined && shape !== 'pool' && shape !== 'ring' && shape !== 'scorch') { var A = TAU / (shape === 'shaft' ? 32 : 16); p.a = Math.round(wrap(o.a) / A) * A; } else if (shape === 'crack' || shape === 'burst') p.a = 0;
     if (o.half !== undefined) p.half = Math.min(Math.PI, Math.round(o.half * 5) / 5); else if (shape === 'crack') p.half = 9;
     if (o.th) p.th = Math.round(o.th * 2) / 2; else if (shape === 'ring') p.th = 4; else if (shape === 'arc' || shape === 'claw' || shape === 'thrust') p.th = 3;
     if (o.n) p.n = o.n; if (o.thorn) p.thorn = 1; if (o.gap) p.gap = o.gap; if (o.dim) p.dim = o.dim;

@@ -224,7 +224,7 @@ const as = (room, p, id) => { p.testW = null; p.testK = null; room.debug(p, { cm
   });
   await test('第 2 級溫迪戈撞碎它、受 40；第 0 級被擋下', async () => {
     as(room, B, 'wendigo'); setup(); B.x = OX + 60; B.y = OY; ward(0); B.in.bits = IN.RIGHT; run(room, sec(1)); assert(room.wards.length === 1 && Math.hypot(B.x - OX, B.y - OY) < 95, '第 0 級闖出去了');
-    setup(); room.debug(B, { cmd: 'hunger', n: 5, full: true }); B.x = OX + 80; B.y = OY; B.armor = 0; ward(0); clearEv(); B.in.bits = IN.RIGHT; run(room, sec(0.8)); B.in.bits = 0;
+    setup(); room.debug(B, { cmd: 'hunger', n: 6, full: true }); B.x = OX + 80; B.y = OY; B.armor = 0; ward(0); clearEv(); B.in.bits = IN.RIGHT; run(room, sec(0.8)); B.in.bits = 0;
     const h = ev(A, 'hit', (e) => e[1] === B.id); assert(!room.wards.length && h.length === 1 && h[0][3] === 40, '硬闖 ' + JSON.stringify(h)); as(room, B, 't_tank27');
   });
   await test('巫女離開房間結界就收掉；被困的人斷線再回來不會出錯；手榴彈彈回去', async () => {
@@ -250,7 +250,7 @@ const as = (room, p, id) => { p.testW = null; p.testK = null; room.debug(p, { cm
     const harae = () => { tap(room, A, C, 2); run(room, sec(1.1)); };
     as(room, B, 'vampire'); setup(80); B.bf.n = 95; room.syncFeast(B); B.maxHp = 900; B.hp = 900; harae(); assert(B.bf.n <= 48 && B.bf.n > 40 && (B.bf.mask & 8), `血宴 ${B.bf.n} 增益 ${B.bf.mask}`);
     as(room, B, 'brandmgr'); setup(80); room.debug(B, { cmd: 'domain', n: 3 }); room.debug(B, { cmd: 'oath', n: 100 }); room.debug(B, { cmd: 'relic', n: 30 }); harae(); assert(B.gdb === 2 && B.ob === 50 && B.pv >= 15 && B.pv <= 25, `${B.gdb} ${B.ob} ${B.pv}`);
-    as(room, B, 'wendigo'); setup(80); room.debug(B, { cmd: 'hunger', n: 9, full: true }); harae(); assert(B.hl === 3 && B.dk === 9, '溫迪戈的等級被清掉了');
+    as(room, B, 'wendigo'); setup(80); room.debug(B, { cmd: 'hunger', n: 10, full: true }); harae(); assert(B.hl === 3 && B.dk === 10, '溫迪戈的等級被清掉了');
     as(room, B, 'succubus'); setup(80); room.debug(B, { cmd: 'lure', kills: 4 }); B.hp = B.maxHp = 500; harae(); assert(B.cvS === 3, '魅魔的階段被清掉了 ' + B.cvS);
     as(room, B, 't_tank27');
   });
@@ -314,7 +314,7 @@ const as = (room, p, id) => { p.testW = null; p.testK = null; room.debug(p, { cm
     as(room, B, 't_tank27'); assert(IDS.length >= 9 && !bad.length, bad.join('；')); return IDS.length + ' 個角色';
   });
   await test('神明回應最後一刀 80；第 2 級溫迪戈只減速 50%；施放期間巫女無敵、結束就收回；巫女不在了就中止、絲線消失', async () => {
-    as(room, B, 'wendigo'); setup(60, 60, 1, 10); D.x = OX + 40; room.debug(B, { cmd: 'hunger', n: 5, full: true }); B.maxHp = B.hp = 900; B.armor = 0; tap(room, A, C, 2); run(room, sec(1)); assert(B.bind && B.bind.slow === 0.5 && D.bind && !D.bind.slow, '束縛'); near(B.snap.me.cm, 0.5, 0.01, '溫迪戈的移速');
+    as(room, B, 'wendigo'); setup(60, 60, 1, 10); D.x = OX + 40; room.debug(B, { cmd: 'hunger', n: 6, full: true }); B.maxHp = B.hp = 900; B.armor = 0; tap(room, A, C, 2); run(room, sec(1)); assert(B.bind && B.bind.slow === 0.5 && D.bind && !D.bind.slow, '束縛'); near(B.snap.me.cm, 0.5, 0.01, '溫迪戈的移速');
     run(room, sec(5.6)); assert(ev(A, 'hit', (e) => e[1] === D.id).map((e) => e[3]).join() === '30,30,80', '傷害 ' + ev(A, 'hit', (e) => e[1] === D.id).map((e) => e[3]).join());
     as(room, B, 't_tank27'); setup(60, 60, 1); tap(room, A, C, 2); run(room, sec(1.2)); assert(B.bind, '沒束縛');
     const hurt = () => { A.invulnUntil = 0; return room.damage(A, D, 7, { kind: 'melee', w: 0, dir: 0, x: A.x, y: A.y, pure: true }); };

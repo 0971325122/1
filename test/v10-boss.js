@@ -192,7 +192,7 @@ function finishOff(room, A) {
     const { room, ps: [A], b } = fight('boss_sovereign', 1, ['wendigo']);
     A.invulnUntil = Infinity; const h = b.hp;
     room.debug(A, { cmd: 'boss', tp: { x: 560, y: 400 } });
-    room.debug(A, { cmd: 'hunger', n: 14, full: true }); room.debug(A, { cmd: 'tp', x: b.x - 16, y: b.y, aim: 0 });
+    room.debug(A, { cmd: 'hunger', n: 15, full: true }); room.debug(A, { cmd: 'tp', x: b.x - 16, y: b.y, aim: 0 });
     A.in.aim = 0; A.in.bits = 0; run(room, 2); A.in.bits = IN.SKILL2; run(room, 3); A.in.bits = 0; run(room, sec(2));
     assert(b.alive && b.hp < h && !b.grabbedBy, '生命 ' + h + ' → ' + b.hp + '，被抓住：' + b.grabbedBy);
     const { room: r2, ps: [C], b: b2 } = fight('boss_brandmgr', 1);

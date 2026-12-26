@@ -42,6 +42,7 @@ const MOVE_BITS = IN.UP | IN.DOWN | IN.LEFT | IN.RIGHT;
 const EPS = 1e-6;
 const DEG = Math.PI / 180;
 const CODE_MAX = 12;
+const FEED_AT = [3, 5, 9, 14];             // 劇本裡吃到第幾個升一級（見 feed）
 const BACK = 0.6;                            // 往後退的時候走多快
 
 const SCRIPTS = { winter: require('./story-winter.js'), scrawl: require('./story-scrawl.js') };
@@ -437,7 +438,8 @@ class Story {
   feed(key, n) {
     const p = this.body(key), H = p && p.chr.hunger; if (!H) return 0;
     const old = p.hg, was = p.hl;
-    p.dk = n; p.hl = CHARS.hungerLevel(H, n); p.hg = CHARS.hungerMods(H, p.hl);
+    // 劇本照自己的門檻升級（V0.44 起對戰的門檻是 3／6／10／15）：什麼時候變大是照演出排的，不跟著對戰的平衡改
+    p.dk = n; p.hl = Math.min(H.tiers.length, FEED_AT.filter((at) => n >= at).length); p.hg = CHARS.hungerMods(H, p.hl);
     p.maxHp = Math.max(1, p.maxHp + p.hg.hpAdd - old.hpAdd); p.hp = Math.min(p.hp, p.maxHp);
     if (p.hg.regen > 0 && !(old.regen > 0)) p.hgT = this.room.time + H.regenTick;
     return p.hl > was ? p.hl : 0;

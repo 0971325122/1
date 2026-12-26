@@ -285,7 +285,7 @@ P.glance = function (now) {
  * 分數 = 打掉對方幾成的命 × 打得中的機率 + 控制 − 價錢（冷卻愈久愈珍惜）
  */
 P.rate = function (k, f, now) {
-  const m = this.look.me, B = Book.of(m.c), s = about(k), own = (B.use && B.use[k.kind]) || Book.USE[k.kind];
+  const m = this.look.me, B = Book.of(m.c), s = about(k, this.arm.hun), own = (B.use && B.use[k.kind]) || Book.USE[k.kind];
   if (own) { const r = own(this, k, f, s, now); if (r !== undefined) return r; }
   return this.rateShape(k, s, f, now);
 };
@@ -387,13 +387,13 @@ P.doIntent = function (now) {
 
 // 蓄力中（毀滅之戟這一類，時間到自己放出去）：準心一路跟著，放出去的那一刻要指在他會到的地方。快放了還打不中就取消，冷卻短很多
 P.guide = function (now) {
-  const k = this.wind, s = about(k), h = this.look.hud, left = h.cf, f = this.T;
+  const k = this.wind, s = about(k, this.arm.hun), h = this.look.hud, left = h.cf, f = this.T;
   if (!f || !f.on) { if (left < 0.2 && k.cancelCooldown) this.press(IN.ALT); return; }
   if (s.shape === 'self') { if (left < 0.1 && k.cancelCooldown && f.d > s.r + 30) this.press(IN.ALT); return; }
   const t = left + (s.speed ? f.d / s.speed : 0);
-  this.leadTo(f, Math.min(t, 0.9)); this.look2(this.la, clamp(this.ld, k.minRange || 0, k.range), 9);
+  this.leadTo(f, Math.min(t, 0.9)); this.look2(this.la, clamp(this.ld, k.minRange || 0, s.max || k.range), 9);
   if (left < 0.14 && k.cancelCooldown) {
-    const p = f.seen && f.los ? Math.max(this.pLine(f, s.speed, s.r, 0), f.d < k.range ? this.pSpot(f, s.splash || 1, f.d / s.speed) * 0.5 : 0) : 0;
+    const p = f.seen && f.los ? Math.max(this.pLine(f, s.speed, s.r, 0), f.d < (s.max || k.range) ? this.pSpot(f, s.splash || 1, f.d / s.speed) * 0.5 : 0) : 0;
     if (p < 0.2 || !this.hittable(f)) { this.press(IN.ALT); this.stats.cancel = (this.stats.cancel || 0) + 1; }
   }
 };

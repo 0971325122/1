@@ -272,7 +272,9 @@
       id: 'halberd', name: '戟與盾', type: 'melee', key: 0, charOnly: 'wendigo', thrust: true, shield: true, trait: '溫迪戈專屬・長距離・舉盾',
       damage: 38, range: 50, arc: 30, cooldown: 0.75, windup: 0.18, active: 0.08,
       knockback: 160, stun: 0, moveMult: 1.0, swingMoveMult: 0.55,
-      chain: [{}, {}, { arc: 80, kb: 1.6, fin: true }],                  // 刺、刺、橫掃
+      chain: [{}, {}, { arc: 80, kb: 1.6, fin: true }],                  // 刺、刺、橫掃（arc 是加在上面的 30° 上：橫掃一共 110°）
+      // V0.44：從手到戟尖整條長桿都打得到人，寬 20 px，碰到身體任何一部分就算；橫掃是戟桿掃過的整片。長度和寬度都吃攻擊範圍的加成（server/room.js 的 meleeArc）
+      shaft: 20,
       // 盾：平常掛在手上沒有減傷（passiveArc 0），按住右鍵舉起來才擋。舉盾時正面 braceArc 度內的子彈和近戰普攻免疫；
       // 技能、爆炸、抓取不擋（guards，V0.8.1），從正面來也照吃。
       passiveArc: 0, passiveBullet: 1, passiveMelee: 1,

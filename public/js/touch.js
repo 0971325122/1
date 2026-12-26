@@ -100,6 +100,7 @@
   function reachOf(K) {
     if (!K || !(K.range > 0)) return 0;
     var C = PA.CHARACTERS;
+    if (K.kind === 'hurl' && view.ch) return C.hurlStats(K, C.hungerMods(view.ch.hunger, C.hungerLevel(view.ch.hunger, view.dk || 0))).range;      // V0.44：無止境的飢餓第 3 級起擲得更遠
     return K.range * (LUREK[K.kind] && view.ch && C.skillRangeMult ? C.skillRangeMult(view.ch, view.stage || 0) : 1);
   }
   var overCancel = false, cancelShown = false;                                // 蓄力中手指是不是拖到「取消」上面
@@ -561,9 +562,9 @@
       else L = Math.min(view.cs.range, 100);
     }
     else if (me && me.act === ACT.CHAR_WIND && view.hk) {      // 毀滅之戟蓄力中（沒拖曳）：落點自動對準最近的敵人，沒有就丟最遠
-      var hk = view.hk;
-      if (enabled && Settings.data.autoAim && (tg = pickTarget(hk.range + 10))) { a = Math.atan2(tg.y - me.y, tg.x - me.x); L = clamp(Math.hypot(tg.x - me.x, tg.y - me.y), hk.minRange, hk.range); targetId = tg.id; }
-      else L = hk.range;
+      var hk = view.hk, hkR = reachOf(hk);
+      if (enabled && Settings.data.autoAim && (tg = pickTarget(hkR + 10))) { a = Math.atan2(tg.y - me.y, tg.x - me.x); L = clamp(Math.hypot(tg.x - me.x, tg.y - me.y), hk.minRange, hkR); targetId = tg.id; }
+      else L = hkR;
     }
     else if (th.id >= 0 && th.drag) { a = Math.atan2(th.dy, th.dx); L = throwDist(thCode, th.lob); }
     else if (fs.id >= 0 && fs.tail && tailOf()) { var tl = tailAim(); a = tl.a; L = tl.L; targetId = 0; }      // V0.19：巨尾
@@ -662,7 +663,7 @@
     var skills = h.skills || [], cds = h.cds || [], charging = h.sk === 1, ss = h.ss === undefined ? -1 : h.ss, fo = h.fo || 0;
     var cid = h.char ? h.char.id : '', cfs = h.cfs === undefined ? -1 : h.cfs, cfu = h.cfu === undefined ? -1 : h.cfu, cfOn = (h.cf || 0) > 0;
     var stg = stageOf(h), hzv = h.alive ? (lureF(h, 'hz') || 0) : 0, ebs = h.alive ? lureF(h, 'eb') : null, czv = h.alive ? lureF(h, 'cz') : null;      // V0.12：階段、香霧還剩幾秒、奪取的加成、被魅惑
-    view.ch = h.char || null; view.stage = stg;
+    view.ch = h.char || null; view.stage = stg; view.dk = h.alive ? h.dk || 0 : 0;
     view.cs = h.char ? PA.CHARACTERS.holdSkill(h.char) : null;               // 按住瞄準的角色技能（坍縮）：自動瞄準用
     view.hk = h.char ? PA.CHARACTERS.skillOfKind(h.char, 'hurl') : null;     // 毀滅之戟：蓄力中自動瞄準用
     for (i = 0; i < 3; i++) {

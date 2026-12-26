@@ -117,7 +117,7 @@
  *           mistSlow 血霧裡的敵人移動速度減少多少（0.3 = −30%；和寒氣一樣，同時站在好幾片裡只算最慢的那一片）、
  *           walls 牆是否擋得住炸開和血霧（true = 從炸開的地方看不到的人不受影響）、recover 射出去後的硬直。
  *           炸開、血霧造成的傷害照樣累積被動的層數（血宴）。
- *     kind: 'gnaw'  抓住身前近身的一名敵人啃食（V0.7.2 溫迪戈的主動食人巫術）：分幾口咬，一共造成「對方生命上限 × hpFrac」的傷害，每咬一口回復自己一部分生命
+ *     kind: 'gnaw'  抓住身前近身的一名敵人啃食（V0.7.2 溫迪戈的主動食人巫術）：分幾口咬，一共造成「對方生命上限 × hpFrac ＋ damageAdd」的傷害，每咬一口回復自己一部分生命
  *           level 要成長到 hunger 的第幾級才能用（0 = 一開始就能用；沒到之前按了沒反應、不進冷卻）、
  *           range 抓得到多遠、arc 正面多大的角度、duration 啃食多久（被抓的人這段時間倒在地上不能動）、bites 分幾口、
  *           hpFrac 一共造成對方生命上限的多少（0.8 = 80%）、heal 一共回復自己生命上限的多少（0.3 = 30%；咬到一口回一口的份）、
@@ -223,11 +223,15 @@
  *           V0.6 的 after / hpBonus（殺夠多人生命上限提高）V0.7.2 起改寫在 hunger 的等級裡。
  *
  *   hunger  被動「無止境的飢餓」這一類（null = 沒有；要搭配 devour）：照同一條命用食人巫術吃掉幾個人，一級一級成長（效果累加，死亡後重置）
- *           name 名稱、en 英文名、desc 說明、color 顏色、regenTick 自動恢復每隔幾秒回一次
+ *           name 名稱、en 英文名、desc 說明、color 顏色、regenTick 自動恢復每隔幾秒回一次、calm 幾秒沒受傷也沒打中人算脫戰
  *           tiers 等級清單（最多 7 級），每一級 { at: 吃掉幾個人升到這一級, desc 說明, ...效果 }，效果（沒寫 = 沒有）：
  *             hpAdd 生命上限加多少、heal 食人巫術的恢復比例提高到多少（0.7 = 70%）、size 體型加多少（0.2 = 原本的 +20%；只影響畫面）、
- *             range 近戰攻擊距離加多少（0.2 = +20%；盾擊也算）、damageAdd 每一次攻擊多幾點傷害、moveAdd 移動速度加多少（0.15 = +15%）、
- *             regen 每 regenTick 秒自動恢復多少生命、hurlDamage / hurlRange 'hurl' 技能（毀滅之戟）的傷害、最遠距離加多少（0.25 = +25%）。
+ *             range 近戰攻擊距離加多少（0.2 = +20%；盾擊也算，長桿的寬度也跟著變）、damageAdd 每一次攻擊多幾點傷害、
+ *             moveAdd 移動速度加多少（0.15 = +15%，負的 = 變慢）、attackSpeed 攻擊速度加多少（−0.2 = 慢 20%，兩下的間隔 ÷ 0.8；普攻和盾擊都算）、
+ *             regen 每 regenTick 秒自動恢復多少生命、calmRegen 脫戰時每 regenTick 秒再多恢復多少（脫戰 = hunger.calm 秒內沒有受傷、也沒有打中敵人）、
+ *             taken 受到的所有傷害減少多少（0.3 = −30%，固定傷害也算；直接處決不算）、
+ *             hurlDamage / hurlRange 'hurl' 技能（毀滅之戟）的傷害、最遠距離加多少（0.25 = +25%）、hurlBlastDamage 落地衝擊再多幾點傷害、
+ *             hurlBlastRange 落地衝擊和寒氣的半徑加多少、hurlZoom 蓄力時視野放大幾倍（0 = 不放大；取最大的那一級）。
  *           要等級才能用的技能寫在技能自己的 level（例如 'gnaw'）。
  *
  *   passive 被動（null = 沒有）。目前只有一種：
@@ -509,7 +513,7 @@
     collapse: { radius: 56, range: 200, hpFrac: 1, delay: 0.45, pull: 260, viewZoom: 1.5, holdMoveMult: 0.6, maxHold: 8, cancelCooldown: 0.5, recover: 0.2, pure: true, walls: false },
     bloodnight: { cost: 80, duration: 5, radius: 90, dps: 40, tick: 0.25, moveMult: 1, damageTaken: 1, pure: true, walls: true },
     hurl: {
-      charge: 1, chargeMoveMult: 0.5, cancelCooldown: 2, recover: 0.25, range: 240, minRange: 60, speed: 420, hitRadius: 10, damage: 120, knockback: 160,
+      charge: 1, chargeMoveMult: 0.5, cancelCooldown: 2, recover: 0.25, range: 240, minRange: 60, speed: 420, hitRadius: 14, damage: 120, knockback: 160,
       blastRadius: 46, blastDamage: 60, blastStun: 1, blastKnockback: 220, frostTime: 4, frostRadius: 46, frostSlow: 0.4,
       stay: 3, returnSpeed: 520, returnDamage: 60
     },
@@ -520,7 +524,7 @@
       speed: 260, range: 200, hitRadius: 6, radius: 44, damage: 22, knockback: 0, bleedDps: 6, bleedTime: 3, bleedTick: 0.5,
       mistTime: 3, mistRadius: 44, mistDps: 8, mistTick: 0.5, mistSlow: 0.3, walls: true, recover: 0.15
     },
-    gnaw: { level: 0, range: 22, arc: 120, duration: 1.2, bites: 3, hpFrac: 0.8, heal: 0.3, pure: true, whiffCooldown: 2, holdDist: 12 },
+    gnaw: { level: 0, range: 22, arc: 120, duration: 1.2, bites: 3, hpFrac: 0.8, damageAdd: 0, heal: 0.3, pure: true, whiffCooldown: 2, holdDist: 12 },
     onslaught: {
       duration: 6, moveMult: 1.15, bashDamage: 30, bashKnockback: 320, bashStun: 0, bashRange: 22, bashArc: 110,
       bashCooldown: 0.55, bashWindup: 0.06, bashActive: 0.08, bashLunge: 10
@@ -754,7 +758,8 @@
   var EFFECTS = { armorMult: 1, hpMult: 1, hpAdd: 0, moveAdd: 0, damageAdd: 0, meleeRange: 0, attackSpeed: 1, regen: 0, drain: 0, leech: 0, noArmor: false, guard: 0, guardGain: 0, absorbMult: 1 };
   var TIER_MAX = 4;          // 增益、減益各最多幾項（狀態用位元送給瀏覽器：增益佔第 0~3 位，減益佔第 4~7 位）
   // 被動「無止境的飢餓」（hunger，V0.7.2）每一級可以寫的效果與「沒有這個效果」時的值；等級最多 7 級（快照的角色狀態第 3~5 位）
-  var HUNGER_EFFECTS = { hpAdd: 0, heal: 0, size: 0, range: 0, damageAdd: 0, moveAdd: 0, regen: 0, hurlDamage: 0, hurlRange: 0 };
+  var HUNGER_EFFECTS = { hpAdd: 0, heal: 0, size: 0, range: 0, damageAdd: 0, moveAdd: 0, attackSpeed: 0, regen: 0, calmRegen: 0, taken: 0, hurlDamage: 0, hurlRange: 0, hurlBlastDamage: 0, hurlBlastRange: 0, hurlZoom: 0 };
+  var HUNGER_MIN = { hpAdd: -100000, moveAdd: -0.9, attackSpeed: -0.9 }, HUNGER_CAP = { heal: 10, size: 10, taken: 0.9, hurlZoom: 3 };      // 可以是負的那幾種、有上限的那幾種
   var HUNGER_MAX = 7, HUNGER_SHIFT = 3;
 
   // ================================================================== 角色清單：新增角色就在這裡加一筆
@@ -993,18 +998,20 @@
         name: '無止境的飢餓', en: 'Endless Hunger', color: '#c8102e',
         desc: '同一條命用食人巫術吃掉越多敵人，就一級一級成長（效果累加）：體型變大、外觀更猙獰。死亡後重置。',
         regenTick: 1,           // 自動恢復每 1 秒回一次
+        calm: 5,                // 5 秒內沒有受傷、也沒有打中敵人 = 脫戰（第 3 級起脫戰時恢復得更快）
         anchor: 2,              // V0.11：第 2 級起是「不動的目標」——強制擊飛（杜拉罕的衝撞）撞不動、不會被它暈眩，衝撞在他面前停下
         tiers: [
           { at: 3, desc: '最大生命 +50；食人巫術的恢復量提高到 70%', hpAdd: 50, heal: 0.7 },
-          { at: 5, desc: '體型 +20%，攻擊範圍 +20%，每次攻擊傷害 +5', size: 0.2, range: 0.2, damageAdd: 5 },
-          // 「毀滅之戟的傷害與射程增強」：貫穿、落地衝擊、飛回的傷害都 +25%（120 → 150、60 → 75），最遠距離 +25%（240 → 300 px）
-          { at: 9, desc: '體型再 +10%，移速 +15%，每秒自動恢復 2 生命，毀滅之戟的傷害與射程 +25%', size: 0.1, moveAdd: 0.15, regen: 2, hurlDamage: 0.25, hurlRange: 0.25 },
-          { at: 14, desc: '體型再 +10%，攻擊範圍再 +15%，每次攻擊傷害再 +10，解鎖主動技能「食人巫術」（E）', size: 0.1, range: 0.15, damageAdd: 10 }
+          // V0.44：變大也變慢——移速 −10%、普攻和盾擊的間隔 ÷ 0.8（0.75 → 0.94 秒、0.55 → 0.69 秒）
+          { at: 6, desc: '體型 +25%，攻擊範圍 +20%，所有攻擊傷害 +10；移速 −10%，攻擊速度 −20%', size: 0.25, range: 0.2, damageAdd: 10, moveAdd: -0.1, attackSpeed: -0.2 },
+          // 毀滅之戟：最遠 300 → 450 px、衝擊 +10 傷害、衝擊和寒氣的半徑 60 → 72 px；射程超出平常的畫面，所以蓄力時視野放大
+          { at: 10, desc: '體型再 +10%，移速 +15%，每秒恢復 2 生命，脫戰後再 +4；毀滅之戟射程 +50%、衝擊波傷害 +10、範圍 +20%', size: 0.1, moveAdd: 0.15, regen: 2, calmRegen: 4, hurlRange: 0.5, hurlBlastDamage: 10, hurlBlastRange: 0.2, hurlZoom: 1.5 },
+          { at: 15, desc: '體型再 +10%，攻擊範圍再 +15%，所有傷害再 +15，最大生命再 +50，受到的傷害 −30%；移速 −5%；解鎖主動技能「食人巫術」（E）', size: 0.1, range: 0.15, damageAdd: 15, hpAdd: 50, moveAdd: -0.05, taken: 0.3 }
         ]
       },
       skills: [{
         kind: 'hurl', name: '毀滅之戟', en: 'Halberd of Ruin', color: '#9fd8ff',
-        desc: '蓄力 1 秒後朝準星擲出長戟：直線飛行、穿透路上所有敵人，每人 120 傷害。落地時爆開一圈衝擊（60 傷害、暈眩 1 秒），原地留下寒氣 4 秒，裡面的敵人移速 −40%。長戟 3 秒後自動飛回手上，飛回途中再次傷害路上的敵人。長戟不在手上時不能用長戟攻擊，只能舉盾（超速進擊的盾擊照樣能用）。蓄力中按右鍵取消。',
+        desc: '蓄力 1 秒後朝準星擲出長戟：直線飛行、穿透路上所有敵人，每人 120 傷害。落地時爆開一圈衝擊（60 傷害、暈眩 1 秒），原地留下寒氣 4 秒，裡面的敵人移速 −40%。長戟 3 秒後自動飛回手上，飛回途中再次傷害路上的敵人。長戟不在手上時不能用長戟攻擊，只能舉盾（超速進擊的盾擊照樣能用）。準心推到畫面邊緣就直接擲到最遠；「無止境的飢餓」第 3 級起蓄力時視野放大。蓄力中按右鍵取消。',
         cooldown: 16,           // 冷卻秒數（從擲出去開始算；V0.8.1 12 → 16）
         charge: 1,              // 蓄力 1 秒後擲出
         chargeMoveMult: 0.5,    // 蓄力時的移動速度倍率
@@ -1013,7 +1020,7 @@
         range: 300,             // 最遠飛 300 px（V0.8.1 240 → 300）
         minRange: 60,           // 準心貼在身上時至少也飛這麼遠
         speed: 420,             // 飛行速度 px/秒
-        hitRadius: 10,          // 飛行路徑的寬度
+        hitRadius: 14,          // 飛行路徑的寬度（離戟尖這麼近就算打中，去程和飛回都是；V0.44 10 → 14）
         damage: 120,            // 飛過去時打中每個人的傷害
         knockback: 160,
         blastRadius: 60,        // 落地衝擊的半徑（V0.8.1 46 → 60）
@@ -1028,9 +1035,9 @@
         returnDamage: 60,       // 飛回途中打中每個人的傷害
         icon: ['.........ww.', '........wwGw', '..c....wGGw.', '.c.c..wGgw..', '..c..oGgo...', '....oGgo.c..', '...oGgo.c.c.', '..oGgo...c..', '.oGgo.......', 'oGgo...c....', 'ogo...c.c...', '.o.....c....']
       }, {
-        // E：主動「食人巫術」（V0.7.2）。「無止境的飢餓」第 4 級（吃掉 14 人）才能用
+        // E：主動「食人巫術」（V0.7.2）。「無止境的飢餓」第 4 級（吃掉 15 人）才能用
         kind: 'gnaw', name: '食人巫術', en: 'Cannibal Rite', color: '#c8102e',
-        desc: '「無止境的飢餓」第 4 級（同一條命吃掉 14 人）才能用。抓住身前近身的一名敵人啃食：分 3 口咬，一共造成對方生命上限 80% 的傷害（固定傷害），並回復自己生命上限 30% 的生命。',
+        desc: '「無止境的飢餓」第 4 級（同一條命吃掉 15 人）才能用。抓住身前近身的一名敵人啃食：分 3 口咬，一共造成對方生命上限 80% ＋ 15 的傷害（固定傷害），並回復自己生命上限 30% 的生命。',
         level: 4,               // 要成長到第 4 級才能用
         cooldown: 15,           // 冷卻秒數（抓到人才算；沒抓到是 whiffCooldown）
         range: 22,              // 抓得到多遠（和拳頭的抓取技能差不多）
@@ -1038,6 +1045,7 @@
         duration: 1.2,          // 啃食 1.2 秒（被抓的人倒在地上不能動）
         bites: 3,               // 分 3 口咬（0.3、0.7、1.1 秒）
         hpFrac: 0.8,            // 一共造成對方生命上限 80% 的傷害
+        damageAdd: 15,          // 整招再多 15 點（分在幾口裡，不是每一口都加；V0.44）
         heal: 0.3,              // 一共回復自己生命上限 30% 的生命（咬到一口回一口的份）
         pure: true,             // 固定傷害：不受護甲、模式倍率影響
         whiffCooldown: 2,       // 沒抓到人（或被盾擋下）的冷卻
@@ -3086,7 +3094,7 @@
       if (!c.devour) throw new Error('角色「' + raw.id + '」的 hunger 要搭配 devour（吃掉幾個人是食人巫術算的）');
       var ho = {
         name: str(hg.name, '飢餓'), en: str(hg.en, ''), desc: str(hg.desc, ''), color: color(hg.color) || '#c8102e',
-        regenTick: num(hg.regenTick, 1, 0.1, 60), tiers: [], mods: null,
+        regenTick: num(hg.regenTick, 1, 0.1, 60), calm: num(hg.calm, 5, 0, 600), tiers: [], mods: null,
         anchor: Math.round(num(hg.anchor, 0, 0, HUNGER_MAX))      // V0.11：第幾級起是「不動的目標」（0 = 不會）
       };
       var rawTiers = Array.isArray(hg.tiers) ? hg.tiers : [];
@@ -3094,7 +3102,7 @@
       rawTiers.forEach(function (t) {
         var o = { at: Math.round(num(t && t.at, 1, 1, 100000)), desc: str(t && t.desc, '') };
         for (var ef in HUNGER_EFFECTS) if (HUNGER_EFFECTS.hasOwnProperty(ef)) {
-          o[ef] = num(t && t[ef], HUNGER_EFFECTS[ef], ef === 'hpAdd' ? -100000 : 0, ef === 'heal' || ef === 'size' ? 10 : 100000);
+          o[ef] = num(t && t[ef], HUNGER_EFFECTS[ef], HUNGER_MIN[ef] || 0, HUNGER_CAP[ef] || 100000);
         }
         ho.tiers.push(o);
       });
@@ -3946,20 +3954,33 @@
    *   hungerNext(H, 吃掉幾人)   → 下一級的門檻（已經滿級 = 0）
    *   hungerMods(H, 等級)       → 到這一級為止累加的效果
    *       { level, hpAdd, heal(0 = 照食人巫術原本的), size, range, damageAdd, moveAdd, regen, hurlDamage, hurlRange,
-   *         moveMult, rangeMult, sizeMult, hurlDamageMult, hurlRangeMult（上面幾個換算成倍率）}
+   *         moveMult, rangeMult, sizeMult, attackSpeedMult, takenMult, hurlDamageMult, hurlRangeMult（上面幾個換算成倍率），其他欄位見檔案開頭的 hunger }
    */
   function hungerSum(H, lv) {
-    var o = { level: lv, hpAdd: 0, heal: 0, size: 0, range: 0, damageAdd: 0, moveAdd: 0, regen: 0, hurlDamage: 0, hurlRange: 0 };
+    var o = { level: lv, hpAdd: 0, heal: 0, size: 0, range: 0, damageAdd: 0, moveAdd: 0, attackSpeed: 0, regen: 0, calmRegen: 0, taken: 0, hurlDamage: 0, hurlRange: 0, hurlBlastDamage: 0, hurlBlastRange: 0, hurlZoom: 0 };
     for (var i = 0; i < lv && i < H.tiers.length; i++) {
       var t = H.tiers[i];
       o.hpAdd += t.hpAdd; if (t.heal > o.heal) o.heal = t.heal;
       o.size += t.size; o.range += t.range; o.damageAdd += t.damageAdd; o.moveAdd += t.moveAdd; o.regen += t.regen;
-      o.hurlDamage += t.hurlDamage; o.hurlRange += t.hurlRange;
+      o.hurlDamage += t.hurlDamage; o.hurlRange += t.hurlRange; o.hurlBlastDamage += t.hurlBlastDamage; o.hurlBlastRange += t.hurlBlastRange;
+      o.attackSpeed += t.attackSpeed; o.calmRegen += t.calmRegen; o.taken += t.taken; if (t.hurlZoom > o.hurlZoom) o.hurlZoom = t.hurlZoom;
     }
     for (var f in o) if (o.hasOwnProperty(f)) o[f] = Math.round(o[f] * 1e6) / 1e6;      // 0.1 + 0.2 這種小數加起來去掉尾巴
     o.moveMult = Math.max(0.1, 1 + o.moveAdd); o.rangeMult = 1 + o.range; o.sizeMult = 1 + o.size;
     o.hurlDamageMult = 1 + o.hurlDamage; o.hurlRangeMult = 1 + o.hurlRange;
+    o.attackSpeedMult = Math.max(0.1, 1 + o.attackSpeed); o.takenMult = Math.max(0.1, 1 - o.taken);
     return o;
+  }
+  /*
+   * 'hurl' 這一招（毀滅之戟）在這一級實際的數字：伺服器判定、蓄力時的通道、觸控的落點、電腦對手都問這裡。
+   * 每次攻擊的 +傷害（damageAdd）不在裡面——那是打中的時候 server/room.js 的 damage() 加的。
+   */
+  function hurlStats(k, m) {
+    m = m || NO_HUNGER;
+    return {
+      range: k.range * m.hurlRangeMult, damage: Math.round(k.damage * m.hurlDamageMult), returnDamage: Math.round(k.returnDamage * m.hurlDamageMult),
+      blastDamage: Math.round(k.blastDamage * m.hurlDamageMult) + m.hurlBlastDamage, blastRadius: k.blastRadius * (1 + m.hurlBlastRange), frostRadius: k.frostRadius * (1 + m.hurlBlastRange)
+    };
   }
   var NO_HUNGER = hungerSum({ tiers: [] }, 0);
   function hungerLevel(H, eaten) {
@@ -4088,7 +4109,7 @@
     auxKey: AUX_KEY, setKey: SET_KEY, setShift: SET_SHIFT, shadeBit: SHADE_BIT, setOfBits: setOfBits, shadeOfBits: shadeOfBits,
     passiveMask: passiveMask, passiveMods: passiveMods, passiveMaxHp: passiveMaxHp, passiveKeep: passiveKeep,
     ultKey: ULT_KEY, ultKinds: ULT_KINDS, weaponUnlocked: weaponUnlocked, ultUnlocked: ultUnlocked,
-    hungerLevel: hungerLevel, hungerNext: hungerNext, hungerMods: hungerMods, hungerOfBits: hungerOfBits, hungerMax: HUNGER_MAX, hungerShift: HUNGER_SHIFT,
+    hungerLevel: hungerLevel, hungerNext: hungerNext, hungerMods: hungerMods, hurlStats: hurlStats, hungerOfBits: hungerOfBits, hungerMax: HUNGER_MAX, hungerShift: HUNGER_SHIFT,
     // V0.9.5（品牌經理這一類）
     evolveOf: evolveOf, domainMods: domainMods, pursuits: pursuits, brandBits: brandBits, nailedOfBits: nailedOfBits, domainOfBits: domainOfBits, oathOfBits: oathOfBits, nailBit: NAIL_BIT,
     relicTier: relicTier, relicMods: relicMods, brandBits2: brandBits2, markOfBits: markOfBits, vowOfBits: vowOfBits, relicOfBits: relicOfBits, evolving: evolving,      // V0.10.1

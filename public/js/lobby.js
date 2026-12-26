@@ -322,6 +322,7 @@
       out.push(['傷害', String(w.damage)]);
       out.push(['攻擊速度', num(1 / w.cooldown) + ' 下/秒']);
       out.push(['攻擊距離', w.range + ' px（' + w.arc + '°）']);
+      if (w.shaft) out.push(['長桿', '從手到戟尖整條都打得到人，寬 ' + num(w.shaft) + ' px' + (w.chain || []).map(function (st, si) { return st && st.arc ? '；第 ' + (si + 1) + ' 下橫掃 ' + (w.arc + st.arc) + '°，戟桿掃過的地方都算' : ''; }).join('')]);      // 戟與盾（V0.44）
       if (w.wallSlam) out.push(['踹到牆上', '被踹飛的人撞上牆或掩體：再受 ' + num(w.wallSlam.damage) + ' 傷害、暈眩 ' + num(w.wallSlam.stun, 2) + ' 秒']);      // 踹（V0.19）
       if (w.slam) out.push(['砸地', '揮擊沒打中人就砸在地上：一道衝擊波沿著揮擊方向往前跑 ' + num(w.slam.range) + ' px（寬 ' + num(w.slam.width) + ' px），路徑上的敵人各受 ' + num(w.slam.damage) + ' 傷害；牆擋得住']);      // 巨錘（V0.9.5）
       if (w.bleed) out.push(['流血', num(w.bleed.time) + ' 秒共 ' + num(w.bleed.damage) + ' 傷害（再打中只重新計時，不疊加）']);      // 樺樹枝（V0.21）
@@ -633,7 +634,7 @@
       if (k.damageTaken !== 1) out.push(['施放期間受到的傷害', '×' + num(k.damageTaken, 2) + (k.damageTaken < 1 ? '（減傷 ' + num((1 - k.damageTaken) * 100) + '%）' : '')]);
     } else if (k.kind === 'hurl') {
       out.push(['操作', '按一下開始蓄力，' + num(k.charge) + ' 秒後自動擲向準星']); out.push(['取消', '蓄力中按右鍵，冷卻 ' + num(k.cancelCooldown) + ' 秒']);
-      out.push(['飛行', '最遠 ' + num(k.range) + ' px，穿透敵人，牆擋得住']); out.push(['貫穿傷害', '每人 ' + num(k.damage)]);
+      out.push(['飛行', '最遠 ' + num(k.range) + ' px，穿透敵人（離戟尖 ' + num(k.hitRadius) + ' px 內），牆擋得住；準心推到畫面邊緣 = 最遠']); out.push(['貫穿傷害', '每人 ' + num(k.damage)]);
       out.push(['落地衝擊', '半徑 ' + num(k.blastRadius) + ' px，' + num(k.blastDamage) + ' 傷害' + (k.blastStun ? '，暈眩 ' + num(k.blastStun, 2) + ' 秒' : '')]);
       if (k.frostTime > 0) out.push(['寒氣', '半徑 ' + num(k.frostRadius) + ' px，留 ' + num(k.frostTime) + ' 秒，敵人移速 −' + num(k.frostSlow * 100) + '%']);
       out.push(['飛回', '落地 ' + num(k.stay) + ' 秒後自動飛回，途中每人 ' + num(k.returnDamage) + ' 傷害']);
@@ -671,7 +672,7 @@
       var hg = c && c.hunger, gt = hg && k.level ? hg.tiers[k.level - 1] : null;
       if (gt) out.push(['解鎖', '「' + hg.name + '」第 ' + k.level + ' 級（同一條命吃掉 ' + gt.at + ' 人）']);
       out.push(['抓取', '身前 ' + num(k.range) + ' px（' + num(k.arc) + '°），正面舉盾擋得住']);
-      out.push(['傷害', '對方生命上限的 ' + num(k.hpFrac * 100) + '%，分 ' + k.bites + ' 口、' + num(k.duration, 2) + ' 秒咬完' + (k.pure ? '（無視護甲）' : '')]);
+      out.push(['傷害', '對方生命上限的 ' + num(k.hpFrac * 100) + '%' + (k.damageAdd ? ' ＋ ' + num(k.damageAdd) : '') + '，分 ' + k.bites + ' 口、' + num(k.duration, 2) + ' 秒咬完' + (k.pure ? '（無視護甲）' : '')]);
       out.push(['回復', '自己生命上限的 ' + num(k.heal * 100) + '%（每咬一口回一部分）']);
       out.push(['沒抓到人的冷卻', num(k.whiffCooldown) + ' 秒']);
     } else if (k.kind === 'onslaught') {                    // 超速進擊（V0.7.2，溫迪戈）
@@ -811,8 +812,8 @@
   }
   // 「無止境的飢餓」每一級的樣子（V0.7.2）：同一個角色畫成那一級的體型和外觀，放大 2 倍
   function hungerPreview(id, lv) {
-    // 112：第 2 級起圖是 64 格，放大 2 倍，鹿角尖不會被框切掉（每一級同樣大的框，看得出變大）
-    var wrap = h('div', 'lb-hunger-lv'), c = document.createElement('canvas'); c.width = c.height = 112; c.className = 'lb-char-cv';
+    // 128：第 4 級的圖是 72 格，放大 2 倍，鹿角尖不會被框切掉（每一級同樣大的框，看得出變大）
+    var wrap = h('div', 'lb-hunger-lv'), c = document.createElement('canvas'); c.width = c.height = 128; c.className = 'lb-char-cv';
     try { if (PA.Sprites && PA.Sprites.drawChar) PA.Sprites.drawChar(c, id, 0, 0, 2, lv, 2); } catch (e) { /* 畫不出來就留空 */ }
     return add(wrap, c, h('span', 'dim', lv ? '第 ' + lv + ' 級' : '一開始'));
   }

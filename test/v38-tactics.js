@@ -47,7 +47,7 @@ const full = (p, k) => { p.hp = p.maxHp * (k || 1); };
   };
   const heard = (r) => { const by = r.said[0].p, q = r.a.p === by ? r.b : r.a; return q.mind.tm; };
   const cases = [
-    ['grown', { e: 'wendigo', set: (w, e) => w.room.debug(e, { cmd: 'hunger', n: 5, full: true }) }],
+    ['grown', { e: 'wendigo', set: (w, e) => w.room.debug(e, { cmd: 'hunger', n: 6, full: true }) }],
     ['eating', { e: 'wendigo', set: (w, e) => { e.eat = { left: 60, rate: 15, acc: 0, until: w.room.time + 4 }; }, each: (w, e) => { if (e.eat) e.eat.left = 60; }, t: 2 }],
     ['brim', { e: 'vampire', set: (w, e) => w.room.debug(e, { cmd: 'blood', n: 70 }), each: (w, e, a, b) => { for (const q of [a, b]) q.mind.tm.feast[e.id] = Math.max(82, q.mind.tm.feast[e.id] || 0); w.room.debug(e, { cmd: 'blood', n: 82 }); }, t: 3 }],
     ['marked', { e: 'lich', each: (w, e, a) => w.room.debug(a.p, { cmd: 'mark', n: 3 }), who: 0 }],
@@ -81,7 +81,7 @@ const full = (p, k) => { p.hp = p.maxHp * (k || 1); };
     const c = w.posts.find((q) => q.m.k === CODE.silent); assert(c && c.m.who === al && !c.m.sure, '沒有發現：' + J(c && c.m)); assert(!w.posts.some((q) => q.m.who === sk.id), '說出了真的編號');
   });
   await test('他升到第 2 級：一個人不跟他打、拉開距離；有隊友在旁邊照打；血少的人離遠一點', async () => {
-    const run = (mate, hp) => { const w = squad(230, { plain: true }), a = w.bot('A', 'dullahan', OX - 70, OY, 0), b = w.bot('B', 'vampire', mate ? OX - 60 : 90, mate ? OY + 40 : 600, 0), e = w.man('敵', 'wendigo', OX + 40, OY, 1); for (const q of [a, b]) q.limit({ only: [] }); w.start(); w.room.debug(e, { cmd: 'hunger', n: 5, full: true }); const ids = {}; w.run(SEC * 4, () => { full(e); full(a.p, hp); full(b.p); ids[a.mind.plan.id] = (ids[a.mind.plan.id] || 0) + 1; }); return ids; };
+    const run = (mate, hp) => { const w = squad(230, { plain: true }), a = w.bot('A', 'dullahan', OX - 70, OY, 0), b = w.bot('B', 'vampire', mate ? OX - 60 : 90, mate ? OY + 40 : 600, 0), e = w.man('敵', 'wendigo', OX + 40, OY, 1); for (const q of [a, b]) q.limit({ only: [] }); w.start(); w.room.debug(e, { cmd: 'hunger', n: 6, full: true }); const ids = {}; w.run(SEC * 4, () => { full(e); full(a.p, hp); full(b.p); ids[a.mind.plan.id] = (ids[a.mind.plan.id] || 0) + 1; }); return ids; };
     const solo1 = run(false, 1), low = run(true, 0.35); assert((solo1.kite || 0) + (solo1.gather || 0) + (solo1.retreat || 0) > 90 && !((solo1.press || 0) > 15), '一個人還是硬打：' + J(solo1)); assert((low.kite || 0) + (low.retreat || 0) + (low.loot || 0) + (low.relief || 0) > 60, '血少還是貼上去：' + J(low)); return J(solo1);
   });
 

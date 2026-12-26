@@ -455,8 +455,8 @@ class Room {
       // sawSkin 電腦對手看穿了哪一次偽裝（化名編號）
       skin: null, don: null, wr: null, topUntil: 0, sawSkin: 0,
       // V0.19（環繞世界之蛇；邏輯在 server/serpent.js）：slam 剛被踹飛 { o, osid, w, k, until }（任何角色）、pointUntil 抬手指著地面到什麼時候、
-      // hurtT 最後一次受傷的時間、scAcc 鱗片長回來的零頭
-      slam: null, pointUntil: 0, hurtT: -99, scAcc: 0,
+      // hurtT 最後一次受傷的時間、hitT 最後一次打中敵人的時間（V0.44，被盾擋下也算）、scAcc 鱗片長回來的零頭
+      slam: null, pointUntil: 0, hurtT: -99, hitT: -99, scAcc: 0,
       // V0.22（偷禮物；邏輯在 server/heist.js）：team 隊伍、fill 補位的電腦、bag 背著的禮物（各幾分）、bagT 下一個什麼時候送進去、
       // bagAt 上一個不在牆裡的位置、bagHint 下一次可以提示背滿的時間、ht / hn 這一局送進幾分、幾個、hgSig 上次送給他的禮物清單
       // V0.32：huh 恍神（頭上冒「？」）到什麼時候——只有最弱的那一級電腦會（server/maggot.js）
@@ -1095,7 +1095,7 @@ class Room {
     // --- 角色技能的持續效果（強化到期、持續回復、強化武器、飢餓狂暴）：不管正在做什麼都照算 ---
     if (p.buff || p.regen || p.emp || p.frz) this.tickChar(p, now);
     if (p.eat) this.tickEat(p, now);                                  // 食人巫術：進食中，生命慢慢回上來
-    if (p.hg.regen > 0 && p.chr.hunger) this.tickHunger(p, now);     // 無止境的飢餓第 3 級起：自動恢復
+    if ((p.hg.regen > 0 || p.hg.calmRegen > 0) && p.chr.hunger) this.tickHunger(p, now);     // 無止境的飢餓第 3 級起：自動恢復
     if (p.od && now >= p.od.until - EPS) this.endOnslaught(p, now, 0);   // 超速進擊時間到
     // --- 角色被動（血之歡喜）與永恆血夜：一樣不管正在做什麼都照算 ---
     if (p.bf) { this.tickFeast(p, now); if (!p.alive) return; }      // 減益的持續扣血可能把自己扣到死
@@ -1190,7 +1190,9 @@ class Room {
             if (sw.bleed && q.alive && this.lastDealt > 0) this.applyBleed(q, p, sw.bleed, now);      // V0.21：打到人就流血的武器（樺樹枝）
             if (p.chr.offering) this.mikoHit(p, q, s, now);      // V0.27：供奉、地獄變相的火
             if (ek && q.hp + q.armor < before) this.empowerHit(p, q, ek, now);    // 真的打到了（沒被無敵或盾完全擋掉）
-          }, sw.damage * (s.st.dmg || 1) + (ek ? ek.damageAdd : 0));
+          }, sw.damage * (s.st.dmg || 1) + (ek ? ek.damageAdd : 0),
+          // V0.44：長桿也打得到人（武器的 shaft = 多寬，吃攻擊範圍的加成）。half = 戟桿左右各掃過多少：刺擊不動、橫掃是整個角度
+          sw.shaft ? { half: s.st.arc ? (sw.arc + s.st.arc) * D2R / 2 : 0, hw: sw.shaft / 2 * p.hg.rangeMult } : null);
         }
         // V0.9.5：武器的 slam——判定結束時這一下一個人都沒打到，錘頭砸在地上，衝擊波沿著揮擊方向往前延伸
         if (sw.slam && !s.bash && !s.slammed && s.evaluated && now >= s.hitTo - EPS) { s.slammed = true; if (!s.hit.size || (p.pv && this.relicMods(p).always)) this.groundSlam(p, s, sw, now); }      // V0.10.1：約定之錘升到最後一階，打中人也放衝擊波
@@ -1289,7 +1291,7 @@ class Room {
 
   /*
    * 盾擊（超速進擊中按攻擊鍵，V0.7.2；數字在角色技能 'onslaught' 的 bash*）：用盾往前撞一下，打到身前扇形內的人造成傷害並擊退。
-   * 長戟擲出去了也能撞；兩下的間隔是 bashCooldown（不吃攻擊速度）；盾一直舉著。不暴擊。
+   * 長戟擲出去了也能撞；兩下的間隔是 bashCooldown（V0.44：無止境的飢餓的攻擊速度也算，其他的不算）；盾一直舉著。不暴擊。
    * 事件 ['sw', 玩家, 武器, 0, 1, 1]（第 6 欄 1 = 盾擊）；打中的 'hit' 事件的武器是那一格角色技能的代號（C = 34）
    */
   tryBash(p, now) {
@@ -1297,7 +1299,7 @@ class Room {
     if (!want || p.swing || now < p.bashAt - EPS) return;
     const k = p.od.k;
     p.firePressT = -1; p.chainStep = -1;
-    p.bashAt = now + k.bashCooldown;
+    p.bashAt = now + k.bashCooldown / p.hg.attackSpeedMult;
     p.swing = {
       w: p.w, bash: k, bw: charW(p.od.slot), hitFrom: now + k.bashWindup, hitTo: now + k.bashWindup + k.bashActive, end: now + k.bashWindup + k.bashActive + 0.03,
       hit: new Set(), evaluated: false, st: {}, rw: this.rewindTicks(p), emp: null
@@ -1317,7 +1319,7 @@ class Room {
   // ------------------------------------------------------------------ 技能（V0.7 起 Q / E / C 由角色決定）
   // 兩次攻擊的間隔：武器的 cooldown 除以角色被動給的攻擊速度倍率（沒有被動就是原本的值）；飢餓狂暴中的槍再除以它的射速倍率
   attackCd(p, w) {
-    let s = p.pm ? p.pm.attackSpeed : 1;
+    let s = (p.pm ? p.pm.attackSpeed : 1) * p.hg.attackSpeedMult;      // V0.44：無止境的飢餓第 2 級起變慢
     if (p.frz && w.type === 'gun') s *= p.frz.k.fireRate;
     if (p.gd) s *= this.brandMods(p).attackSpeed;       // V0.9.5：「保存神域」的攻擊速度
     if (p.zas !== 1) s *= p.zas;                         // V0.10：Boss 這個階段的攻擊速度
@@ -1611,7 +1613,7 @@ class Room {
   /*
    * 角色技能「啃食」（V0.7.2，溫迪戈的主動食人巫術；數字在 shared/characters.js 的 kind 'gnaw'）：
    * 抓住身前近身的一名敵人（和拳頭的抓取技能同一套：正面舉盾擋得住、無敵或剛被放開的人抓不到），分 bites 口咬，
-   * 一共造成「對方生命上限 × hpFrac」的傷害（抓到的那一刻算好）、回復自己「生命上限 × heal」的生命。
+   * 一共造成「對方生命上限 × hpFrac ＋ damageAdd」的傷害（抓到的那一刻算好）、回復自己「生命上限 × heal」的生命。
    * 事件：['cs', 施放者, 1, 抓到誰, 格, uid]、每一口回血 ['cs', 施放者, 7, 回了多少, 格, uid]、結束見 endGrab、
    *       沒抓到 ['cs', 施放者, 6, 被誰的盾擋下（0 = 沒人）, 格, uid]、等級不夠 ['cs', 施放者, 0, 還差幾人, 格, uid]（只送給自己）
    */
@@ -1628,7 +1630,7 @@ class Room {
       return;
     }
     p.ccd[u] = now + k.cooldown;
-    const n = k.bites, dmg = Math.round(q.maxHp * k.hpFrac), heal = Math.round(p.maxHp * k.heal);
+    const n = k.bites, dmg = Math.round(q.maxHp * k.hpFrac) + k.damageAdd, heal = Math.round(p.maxHp * k.heal);
     const part = (total, i) => { const each = Math.floor(total / n); return i === n - 1 ? total - each * (n - 1) : each; };
     const cfg = { hitTimes: [], damages: [], heals: [], duration: k.duration, holdDist: k.holdDist, w: charW(slot), pure: !!k.pure, nobonus: true };
     for (let i = 0; i < n; i++) { cfg.hitTimes.push(k.duration * (i + 0.75) / n); cfg.damages.push(part(dmg, i)); cfg.heals.push(part(heal, i)); }
@@ -2009,10 +2011,10 @@ class Room {
    *   1 擲出（x, y = 起點，後面是落點 x、y、飛行秒數）   2 落地（後面是衝擊打中幾人、衝擊半徑）
    *   3 開始飛回（x, y = 插著的位置）                    4 回到手上        5 主人死了或離開，武器消失
    */
-  // 「無止境的飢餓」（V0.7.2）的等級可以讓最遠距離與傷害變大：擲出去的當下決定（dm = 傷害倍率，飛回來的那一下也照它）
+  // 「無止境的飢餓」（V0.7.2）的等級可以讓最遠距離、衝擊變大：擲出去的當下決定（s.v = CHARS.hurlStats，飛回來的那一下也照它）
   throwSpear(p, k, now, slot) {
     const map = this.map, ux = Math.cos(p.aim), uy = Math.sin(p.aim);
-    const range = k.range * p.hg.hurlRangeMult, dm = p.hg.hurlDamageMult;
+    const v = CHARS.hurlStats(k, p.hg), range = v.range;
     const want = p.aimD > 0 ? p.aimD : range;                       // 沒有送準心距離的客戶端（電腦對手）：飛到最遠
     let len = Math.max(k.minRange, Math.min(range, want));
     const hit = map.raycast(p.x, p.y, p.x + ux * len, p.y + uy * len);
@@ -2021,7 +2023,7 @@ class Room {
     const id = this.nextSpear++;
     if (this.nextSpear > 60000) this.nextSpear = 1;
     p.thrown = true; p.swing = null; p.blocking = false;
-    this.spears.push({ id, o: p.id, osid: p.sid, k, dm, w: charW(slot), x: p.x, y: p.y, ux, uy, ang: p.aim, left: len, ph: 1, hit: new Set(), until: 0, t3: 0, fz: null });
+    this.spears.push({ id, o: p.id, osid: p.sid, k, v, w: charW(slot), x: p.x, y: p.y, ux, uy, ang: p.aim, left: len, ph: 1, hit: new Set(), until: 0, t3: 0, fz: null });
     this.events.push(['hl', p.id, 1, r1(p.x), r1(p.y), r1(x1), r1(y1), r2(len / k.speed)]);
   }
 
@@ -2058,9 +2060,9 @@ class Room {
         while (move > 0.001) {
           const st = Math.min(DASH_STEP, move);
           const wb = this.wards.length ? this.wardBlock(s.o, s.osid, s.x, s.y, s.x + s.ux * st, s.y + s.uy * st) : null;      // V0.27：撞在敵方的結界上就落在那裡
-          if (wb) { this.hitWard(wb.w, Math.round(k.damage * s.dm), wb.x, wb.y); s.left = 0; break; }
+          if (wb) { this.hitWard(wb.w, s.v.damage, wb.x, wb.y); s.left = 0; break; }
           s.x += s.ux * st; s.y += s.uy * st; move -= st; s.left -= st;
-          this.spearHits(s, own, Math.round(k.damage * s.dm), k.knockback);
+          this.spearHits(s, own, s.v.damage, k.knockback);
         }
         if (s.left <= 0.001) this.landSpear(s, own, now);
       } else if (s.ph === 2) {
@@ -2076,7 +2078,7 @@ class Room {
           if (d <= 8) { caught = true; break; }
           const st = Math.min(DASH_STEP, move, d);
           s.ang = Math.atan2(dy, dx); s.x += dx / d * st; s.y += dy / d * st; move -= st;
-          if (k.returnDamage > 0) this.spearHits(s, own, Math.round(k.returnDamage * s.dm), 0);
+          if (k.returnDamage > 0) this.spearHits(s, own, s.v.returnDamage, 0);
         }
         if (caught) {
           own.thrown = false;
@@ -2091,25 +2093,25 @@ class Room {
 
   // 落地：爆開一圈衝擊（牆擋得住），原地留下一片寒氣，武器插在這裡 stay 秒
   landSpear(s, own, now) {
-    const k = s.k, map = this.map;
+    const k = s.k, v = s.v, map = this.map;
     s.ph = 2; s.until = now + k.stay; s.left = 0;
     let n = 0;
     for (const q of this.players.values()) {
       if (q === own || !q.alive || q.air || this.ally(own, q)) continue;
       const qn = this.closest(q, s.x, s.y), dx = qn.x - s.x, dy = qn.y - s.y, d = Math.hypot(dx, dy);
-      if (d > k.blastRadius + CFG.PLAYER_R || !this.losTo(s.x, s.y, q)) continue;
+      if (d > v.blastRadius + CFG.PLAYER_R || !this.losTo(s.x, s.y, q)) continue;
       n++;
-      this.damage(q, own, Math.round(k.blastDamage * s.dm), {
+      this.damage(q, own, v.blastDamage, {
         kind: 'skill', w: s.w, dir: d > 0.5 ? Math.atan2(dy, dx) : s.ang, kb: k.blastKnockback, stun: k.blastStun, x: q.x, y: q.y, nocrit: true, fin: true
       });
     }
-    this.aoeShades(own, s.x, s.y, k.blastRadius, Math.round(k.blastDamage * s.dm), true);
+    this.aoeShades(own, s.x, s.y, v.blastRadius, v.blastDamage, true);
     if (k.frostTime > 0 && k.frostRadius > 0) {
-      s.fz = { x: Math.round(s.x), y: Math.round(s.y), r: k.frostRadius, until: now + k.frostTime, slow: k.frostSlow, o: s.o, osid: s.osid, stuck: 1, ang: s.ang };
+      s.fz = { x: Math.round(s.x), y: Math.round(s.y), r: v.frostRadius, until: now + k.frostTime, slow: k.frostSlow, o: s.o, osid: s.osid, stuck: 1, ang: s.ang };
       this.frosts.push(s.fz);
       this.fxVer++;
     }
-    this.events.push(['hl', s.o, 2, Math.round(s.x), Math.round(s.y), n, Math.round(k.blastRadius)]);
+    this.events.push(['hl', s.o, 2, Math.round(s.x), Math.round(s.y), n, Math.round(v.blastRadius)]);
   }
 
   // 寒氣：每個 tick 看誰站在別人的寒氣裡（留下寒氣的人自己不受影響），記下移動速度倍率；下一個 tick 的移動就會變慢
@@ -2280,7 +2282,7 @@ class Room {
         a.hl = lv; a.hg = CHARS.hungerMods(H, lv); up = lv;
         a.maxHp = Math.max(1, a.maxHp + a.hg.hpAdd - old.hpAdd);
         if (a.hp > a.maxHp) a.hp = a.maxHp;
-        if (a.hg.regen > 0 && !(old.regen > 0)) a.hgT = now + H.regenTick;     // 剛拿到自動恢復：從現在開始算
+        if (a.hg.regen + a.hg.calmRegen > 0 && !(old.regen + old.calmRegen > 0)) a.hgT = now + H.regenTick;     // 剛拿到自動恢復：從現在開始算
       }
     }
     const amount = Math.round(a.maxHp * Math.max(dv.heal, a.hg.heal));
@@ -2301,7 +2303,8 @@ class Room {
   tickHunger(p, now) {
     if (now < p.hgT - EPS) return;
     p.hgT = now + p.chr.hunger.regenTick;
-    if (p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + p.hg.regen);
+    const calm = now - Math.max(p.hurtT, p.hitT) >= p.chr.hunger.calm - EPS;      // V0.44：脫戰——這麼久沒有受傷、也沒有打中敵人
+    if (p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + p.hg.regen + (calm ? p.hg.calmRegen : 0));
   }
 
   // 超速進擊結束（reason 0 = 時間到、1 = 死亡）：這一刻才開始冷卻
@@ -3482,8 +3485,15 @@ class Room {
 
   // 扇形近戰判定：同一次揮擊對同一個目標只會命中一次（hitSet）。rw = 延遲補償回溯的 tick 數
   // shadeDmg：這一下打到別人的陰影（V0.8，巫妖）時扣陰影多少（不給 = 不打陰影）
-  meleeArc(p, aim, range, arcDeg, hitSet, rw, onHit, shadeDmg) {
+  // shaft：{ half 左右各掃過多少（弧度，0 = 不動）, hw 半寬 }——長桿（V0.44）：從身體到 range 的一根直桿，掃過的地方碰到身體任何一部分就算打中（不給 = 只有扇形）
+  meleeArc(p, aim, range, arcDeg, hitSet, rw, onHit, shadeDmg, shaft) {
     const half = arcDeg * D2R / 2, map = this.map;
+    const swept = (x, y) => (shaft ? aim + Math.max(-shaft.half, Math.min(shaft.half, angDiff(Math.atan2(y - p.y, x - p.x), aim))) : aim);      // 掃過去的時候最靠近 (x, y) 的那個角度
+    // (x, y) 半徑 r 的圓有沒有碰到轉到 a 角度的長桿：先換成沿著桿子、垂直桿子的距離
+    const touch = (x, y, r, a) => {
+      const dx = x - p.x, dy = y - p.y, c = Math.cos(a), s = Math.sin(a), u = dx * c + dy * s, v = Math.abs(dy * c - dx * s);
+      return Math.hypot(u - Math.max(0, Math.min(range, u)), Math.max(0, v - shaft.hw)) <= r;
+    };
     if (shadeDmg > 0) this.arcProps(p, aim, range, half, hitSet, shadeDmg);      // V0.21：煙囪、咬著人的盒子
     if (shadeDmg > 0 && this.wards.length) this.arcWards(p, aim, range, half, hitSet, shadeDmg);      // V0.27
     if (shadeDmg > 0) for (const q of this.players.values()) {
@@ -3491,7 +3501,7 @@ class Room {
       if (!s || !s.up || q === p || !q.alive || hitSet.has('s' + q.id) || this.ally(p, q)) continue;
       const sx = s.x - p.x, sy = s.y - p.y, sd = Math.hypot(sx, sy);
       if (sd > range + CFG.HIT_R) continue;
-      if (sd > CFG.PLAYER_R && Math.abs(angDiff(Math.atan2(sy, sx), aim)) > half) continue;
+      if (sd > CFG.PLAYER_R && Math.abs(angDiff(Math.atan2(sy, sx), aim)) > half && !(shaft && touch(s.x, s.y, CFG.HIT_R, swept(s.x, s.y)))) continue;
       if (!map.lineOfSight(p.x, p.y, s.x, s.y)) continue;
       hitSet.add('s' + q.id);
       this.hitShade(q, p, shadeDmg);
@@ -3499,10 +3509,16 @@ class Room {
     for (const q of this.players.values()) {
       if (q === p || !q.alive || q.air || hitSet.has(q.id) || this.ally(p, q)) continue;
       const qp = rw ? this.posAt(q, this.tick - rw) : q;
-      const qn = this.nearArc(q, p.x, p.y, aim, half, range + this.bodyR(q), qp), dx = qn.x - p.x, dy = qn.y - p.y, d = Math.hypot(dx, dy);
-      if (d > range + this.bodyR(q)) continue;                   // V0.9.4：身體大的角色（stats.hitR）比較容易被近戰打到
-      const dir = Math.atan2(dy, dx);
-      if (d > CFG.PLAYER_R && Math.abs(angDiff(dir, aim)) > half) continue;
+      const br = this.bodyR(q);
+      let qn = this.nearArc(q, p.x, p.y, aim, half, range + br, qp), dx = qn.x - p.x, dy = qn.y - p.y, d = Math.hypot(dx, dy), dir = Math.atan2(dy, dx);
+      // V0.9.4：身體大的角色（stats.hitR）比較容易被近戰打到
+      if (d > range + br || (d > CFG.PLAYER_R && Math.abs(angDiff(dir, aim)) > half)) {
+        if (!shaft) continue;
+        const sa = swept(qn.x, qn.y);
+        qn = this.nearLine(q, p.x, p.y, Math.cos(sa), Math.sin(sa), range, qp);
+        if (!touch(qn.x, qn.y, br, sa)) continue;
+        dx = qn.x - p.x; dy = qn.y - p.y; d = Math.hypot(dx, dy); dir = Math.atan2(dy, dx);
+      }
       if (!this.losTo(p.x, p.y, q, qp)) continue;      // 隔著牆或掩體打不到
       hitSet.add(q.id);
       onHit(q, d > 0.01 ? dir : aim);
@@ -3663,6 +3679,7 @@ class Room {
    * o: { kind: 'bullet'|'melee'|'skill'|'grab'|'explosion', w, dir(攻擊行進方向), kb, stun, x, y,
    *      sniper, shot(同一次射擊的編號), nocrit, forceCrit(必定暴擊：瞄準眉心), pierce(無視盾牌), fin(終結技), guardBreak(破防),
    *      pure(固定傷害：不受模式倍率、強化、護甲影響), noflinch(不造成受擊硬直),
+   *      slay(直接處決：不吃受害者被動的減傷),
    *      nobonus(不吃攻擊者被動的「每次攻擊多幾點傷害」：持續傷害用), nocombo(不算進連擊數：持續傷害用) }
    * 事件：['hit', 受害者, 攻擊者, 傷害, x, y, 方向, 武器, 結果, 剩餘生命, 暴擊, 攻擊者連擊數, 護甲吸收量, 終結技(, 硬血甲冑吸收量：V0.8.1，有才送)]
    */
@@ -3737,7 +3754,10 @@ class Room {
     if (v.chr.pierce && v.chr.pierce.noStun && !o.force) stun = 0;         // 被動「狼之時刻」（V0.9.2）：自己不會被暈眩
     const firm = this.steadfast(v);                             // V0.27：荒魂使用技能的期間
     if (aloft || v.vow || firm) { kb = 0; stun = 0; }                  // 「誓約」生效中（V0.10.1）：不會被擊退、暈眩
+    // V0.44：無止境的飢餓第 4 級——受到的所有傷害打折，固定傷害也算；直接處決（o.slay：即死年、釘刑這一類）不打折
+    if (v.hg.taken > 0 && !o.slay) mult *= v.hg.takenMult;
     let dmg = Math.max(0, Math.round(amount * mult));
+    if (a && a !== v) a.hitT = now;
     if (dmg > 0) v.hurtT = now;                                // V0.19：鱗片要多久沒受傷才長回來
     if (v.bo && this.boss) dmg = this.boss.capHit(v, dmg);     // V0.10：Boss 一次最多受到多少（擋掉「生命上限的幾 %」這一類的招式）
     // 護甲：先吸收一部分傷害，吸完為止。V0.8.1：硬血甲冑（特殊護甲條 v.hb）比一般護甲先吸收；

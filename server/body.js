@@ -10,7 +10,7 @@
  *   closest(q, x, y, at)                  離 (x, y) 最近的地方（圓形範圍）；at = 延遲補償回溯的位置
  *   distTo(q, x, y)                       (x, y) 到那個點多遠
  *   nearArc(q, x, y, 方向, 半角, 多遠, at)  扇形：碰得到的地方裡，最接近正前方的那一點
- *   nearLine(q, x, y, ux, uy, 長度)        直線：離那一段最近的地方
+ *   nearLine(q, x, y, ux, uy, 長度, at)    直線：離那一段最近的地方
  *   sweep(q, 半徑, segT, at)               子彈這一類：segT(圓心 x, 圓心 y, 半徑) 沿著中線逐點問，回傳最早打到的位置（-1 = 沒打到）
  *   losTo(x, y, q, at)                    中間有沒有被牆擋住：看得到腳、腰、頭其中一處就算看得到
  * 皮行者穿著有 body 的人的皮：形狀和走路的半徑都照那張皮。
@@ -56,9 +56,9 @@ function install(Room, T) {
     }
     return best;
   };
-  P.nearLine = function (q, x, y, ux, uy, len) {
-    const b = this.bodyOf(q); if (!b) return q;
-    const s = spine(this, q, b);
+  P.nearLine = function (q, x, y, ux, uy, len, at) {
+    const b = this.bodyOf(q); if (!b) return at || q;
+    const s = spine(this, q, b, at);
     let best = null, bd = 1e9;
     for (let i = 0; i <= STEPS; i++) {
       const px = s.x0 + (s.x1 - s.x0) * i / STEPS, py = s.y0 + (s.y1 - s.y0) * i / STEPS, a = Math.max(0, Math.min(len, (px - x) * ux + (py - y) * uy));

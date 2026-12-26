@@ -1464,7 +1464,7 @@
   /*
    * 毀滅之戟蓄力中的方向提示（每個人都看得到，才有機會躲）：一條從他身上沿著瞄準方向伸出去的通道——兩邊是長戟打得到的寬度，
    * 中間的亮點往前流動，盡頭一個箭頭；越接近擲出去越亮，最後四分之一秒紅白閃爍。牆擋得住的地方通道就停。
-   * 自己蓄力時通道停在準心的位置（落點），多畫落地衝擊與寒氣的範圍；別人只知道方向，所以通道畫到最遠。
+   * 自己蓄力時通道停在準心的位置（落點；準心推到畫面邊緣 = 最遠，st.hurlFar），多畫落地衝擊與寒氣的範圍；別人只知道方向，所以通道畫到最遠。
    */
   function drawHurlAim(st) {
     var now = st.now, MAP = PA.MAP, i, e, v, K, d;
@@ -1473,9 +1473,9 @@
       K = charSkillOf(e, 'hurl'); if (!K) continue;
       v = st.vis[e.id];
       // 最遠距離：無止境的飢餓第 3 級起變遠（V0.7.2）
-      var range = K.range * PA.CHARACTERS.hungerMods(charOf(e).hunger, hungerLv(e)).hurlRangeMult;
+      var HV = PA.CHARACTERS.hurlStats(K, PA.CHARACTERS.hungerMods(charOf(e).hunger, hungerLv(e))), range = HV.range;
       var c = v ? clamp01((now - v.chargeT) / (K.charge || 1)) : 0.5, a = e.aim, ux = Math.cos(a), uy = Math.sin(a), len = range, mine = !!(e.me && st.aimPt);
-      if (mine) len = Math.max(K.minRange, Math.min(range, Math.hypot(st.aimPt.x - e.x, st.aimPt.y - e.y)));
+      if (mine && !st.hurlFar) len = Math.max(K.minRange, Math.min(range, Math.hypot(st.aimPt.x - e.x, st.aimPt.y - e.y)));
       var hit = MAP && MAP.raycast ? MAP.raycast(e.x, e.y, e.x + ux * len, e.y + uy * len) : null;
       if (hit) len = Math.max(0, Math.hypot(hit.x - e.x, hit.y - e.y) - 3);
       var hot = c > 0.75, blink = Math.floor(now * 14) & 1, col = hot ? (blink ? '#ffffff' : '#ff5a5f') : '#9fd8ff', hr = K.hitRadius, ex = e.x + ux * len, ey = e.y + uy * len;
@@ -1487,8 +1487,8 @@
       for (d = 12; d < len; d++) if (((((d - now * 110) % 12) + 12) % 12) < 5) g.fillRect(Math.round(e.x + ux * d), Math.round(e.y + uy * d), 1, 1);
       FX.pline(g, ex, ey, ex - ux * 7 - uy * 6, ey - uy * 7 + ux * 6); FX.pline(g, ex, ey, ex - ux * 7 + uy * 6, ey - uy * 7 - ux * 6);
       if (mine) {
-        g.globalAlpha = 0.08 + 0.1 * c; g.fillStyle = '#9fd8ff'; FX.pdisc(g, ex, ey, K.blastRadius);
-        g.globalAlpha = 0.55 + 0.4 * c; g.fillStyle = col; dring(ex, ey, K.blastRadius, 3, now * 18); FX.pring(g, ex, ey, 3);
+        g.globalAlpha = 0.08 + 0.1 * c; g.fillStyle = '#9fd8ff'; FX.pdisc(g, ex, ey, HV.blastRadius);
+        g.globalAlpha = 0.55 + 0.4 * c; g.fillStyle = col; dring(ex, ey, HV.blastRadius, 3, now * 18); FX.pring(g, ex, ey, 3);
         g.globalAlpha = 0.14; g.fillStyle = '#f4f4ec'; dring(e.x, e.y, range, 2, now * 6);
       }
       g.globalAlpha = 0.5 + 0.45 * c; g.fillStyle = col; FX.pring(g, e.x, e.y + 4, Math.round(20 - 9 * c)); dring(e.x, e.y + 4, 14, 2, -now * 16);

@@ -255,7 +255,7 @@ const OX = 400, OY = 320;
   await test('期間不會被打斷；Boss、第 2 級以上的溫迪戈不會被擊飛', () => {
     set(60, 200, { got: 'all' }); A.in.d = 60; tap(room, A, C, 1); run(room, 12, () => A.fur && A.fur.ph === 1); let kept = true; run(room, sec(2.4), () => { room.damage(A, Y, 0.6, { kind: 'melee', w: WI.dagger, dir: 0, kb: 500, stun: 1, x: A.x, y: A.y, nocrit: true }); A.hp = 130; if (!A.fur) kept = false; }); assert(kept, '被打斷了'); run(room, sec(1));
     const push = (lv) => { as(room, X, 'wendigo'); set(60, 200, { got: 'all' }); if (lv) room.debug(X, { cmd: 'hunger', n: lv, full: true }); A.in.d = 60; tap(room, A, C, 1); let x = 0, y = 0, far = 0; run(room, sec(3.6), () => { X.hp = 150; far = Math.max(far, Math.hypot(X.kvx, X.kvy)); }); as(room, X, 't_tank43'); return far; };
-    assert(push(9) < 1, '高等級的溫迪戈被擊飛');
+    assert(push(10) < 1, '高等級的溫迪戈被擊飛');
   });
 
   group('其他角色和模式');

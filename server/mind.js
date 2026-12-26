@@ -91,7 +91,7 @@ function armOf(c, wi, bits, fl, lx, act, o) {
   const w = WEAPONS[wi] || WEAPONS[0], gun = w.type === 'gun';
   let dmg = w.damage * (w.pellets || 1), reach = w.range, cd = w.cooldown, move = c.stats.speed / CFG.BASE_SPEED, wu = w.windup || 0, arc = w.arc || 0;
   if (c.passive && bits) { const P = CH.passiveMods(c.passive, bits); dmg += P.damageAdd; cd /= P.attackSpeed; move *= P.moveMult; if (!gun) reach += P.meleeRange; }
-  if (c.hunger) { const H = CH.hungerMods(c.hunger, CH.hungerOfBits(c, bits)); dmg += H.damageAdd; move *= H.moveMult; if (!gun) reach *= H.rangeMult; o.hun = H; } else o.hun = null;
+  if (c.hunger) { const H = CH.hungerMods(c.hunger, CH.hungerOfBits(c, bits)); dmg += H.damageAdd; cd /= H.attackSpeedMult; move *= H.moveMult; if (!gun) reach *= H.rangeMult; o.hun = H; } else o.hun = null;
   if (c.domain) { const D = CH.domainMods(c.domain, CH.domainOfBits(c, bits)); dmg *= D.damage; cd /= D.attackSpeed; move *= D.move; if (!gun) reach *= D.range; }
   if (c.craving) { const C = CH.cravingMods(c.craving, CH.lureOf(lx).stage); dmg *= C.damage; cd /= C.attackSpeed; move *= C.moveMult; reach *= C.range; }
   if (c.fickle) {                                                // V0.43：每次攻擊隨機抽一種。看不到下一把的時候（別人的、斬斷思維期間自己的）照九種大概的樣子算
@@ -104,7 +104,7 @@ function armOf(c, wi, bits, fl, lx, act, o) {
   if (fl & FL.EMPOWER) { const k = CH.skillOfKind(c, 'empower'); if (k && k.weapon === w.id) { dmg += k.damageAdd + k.bleedDps * cd; reach += k.rangeAdd; arc += k.arcAdd; } }
   if ((fl & FL.FRENZY) && gun) { const k = CH.skillOfKind(c, 'frenzy'); if (k) cd /= k.fireRate; }
   o.bash = false;
-  if (fl & FL.ONSLAUGHT) { const k = CH.skillOfKind(c, 'onslaught'); if (k) { o.bash = true; dmg = k.bashDamage; reach = k.bashRange * (o.hun ? o.hun.rangeMult : 1); cd = k.bashCooldown; wu = k.bashWindup; arc = k.bashArc; move *= k.moveMult; } }
+  if (fl & FL.ONSLAUGHT) { const k = CH.skillOfKind(c, 'onslaught'); if (k) { o.bash = true; dmg = k.bashDamage + (o.hun ? o.hun.damageAdd : 0); reach = k.bashRange * (o.hun ? o.hun.rangeMult : 1); cd = k.bashCooldown / (o.hun ? o.hun.attackSpeedMult : 1); wu = k.bashWindup; arc = k.bashArc; move *= k.moveMult; } }
   if (act === ACT.MUGA) { const k = CH.skillOfKind(c, 'muga'); if (k) { dmg = k.damage; reach += k.rangeAdd; cd = k.every; wu = 0.03; move *= k.moveMult; } }
   if (CH.mountedOfBits(bits) && c.mount) move *= c.mount.moveMult;
   o.w = w; o.gun = gun; o.dmg = dmg; o.cd = cd; o.wu = wu; o.arc = arc; o.move = move;
@@ -441,6 +441,7 @@ class Mind {
     f.ring = null; for (const r of this.rings) if ((hyp(f.x - r.x, f.y - r.y) < r.r) !== r.in) f.ring = r;      // 我和他中間隔著一圈結界
     { const s = CH.lureOf(t.lx).scar; if (s !== f.scar) { f.scar = s; if (s && now - t.since > 0.5) f.scarT = now; } }
     f.hp = Math.max(1, t.hp); f.hpe = f.hp + (t.arm > 0 ? Math.min(t.arm, f.hp) : (t.arm === 0 && this.lastHit[t.id] ? 0 : 14));      // 沒打過的人假設穿著輕甲
+    if (t.c.hunger) f.hpe /= CH.hungerMods(t.c.hunger, CH.hungerOfBits(t.c, t.bits)).takenMult;      // V0.44：第 4 級的溫迪戈少受三成傷害
     f.val = Math.min(f.hpe, 160);                     // 算「打掉他幾成的命」用的：Boss、喪屍王這種血很多的，打一下一樣值得
     const v = hyp(t.vx, t.vy);
     // 他好不好預判：把 0.25 秒前猜的位置拿來對答案
@@ -491,8 +492,8 @@ class Mind {
     // 正在蓄力：時間到就會放出來，看得到、算得出什麼時候
     f.wind = null;
     if ((t.act === ACT.CHAR_WIND || t.act === ACT.HARAE) && t.wind) {
-      const k = t.wind.k, s = about(k), at = t.wind.t + (k.charge || s.delay); f.wind = { k, s, at };
-      if (s.shape === 'line') { const n = threat(s.max, k.damage || s.dmg); n.speed = s.speed; n.r = s.r; n.at = at; n.lead = 0.5; n.splash = s.splash; n.sd = k.blastDamage || 0; n.cc = s.cc; f.line.push(n); }
+      const k = t.wind.k, s = about(k, a.hun), at = t.wind.t + (k.charge || s.delay); f.wind = { k, s, at };
+      if (s.shape === 'line') { const n = threat(s.max, k.damage || s.dmg); n.speed = s.speed; n.r = s.r; n.at = at; n.lead = 0.5; n.splash = s.splash; n.sd = s.sd || k.blastDamage || 0; n.cc = s.cc; f.line.push(n); }
     }
     f.aura = auraOf(c, t.act, t.lx);
     const all = c.allSkills || []; f.open = [];
@@ -503,7 +504,7 @@ class Mind {
       if (c.sets && k.set !== undefined && k.set >= 0 && k.set !== CH.setOfBits(c, t.bits)) continue;
       if (t.armless && k.kind === 'hurl') continue;
       if (k.kind === 'furioso') { let n = 0; for (let b = f.nine; b; b &= b - 1) n++; if (n < 7) continue; }      // 看過他用七種以上打中人：差不多集齊了
-      const s = about(k);
+      const s = about(k, a.hun);
       if (!(s.dmg > 0 || s.cc > 0)) continue;
       const left = this.foeCd(f, k, now); if (left < 2.5) f.burst += s.dmg;
       if (s.shape === 'cone' || (s.shape === 'self' && s.r < 160 && !s.wind) || (s.shape === 'lock' && (s.max < 60 || (this.stance && this.rivalOf(t))))) { const n = threat(s.max, s.dmg + follow(f.open, k, spareCc(s, s.max * 0.6), a, t.armless)); n.wu = s.delay || 0.05; n.time = s.shape === 'cone' ? s.time : 0; n.cd = k.cooldown; n.k = k; n.use = 0.6; f.near.push(n); }

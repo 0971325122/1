@@ -23,6 +23,7 @@ const OrderBot = require('./orderbot.js');  // V0.42：照隊長的指令
 const HexBot = require('./hexbot.js');      // V0.16：瞄準 → 畫法陣 → 射擊的武器（魔彈射手）
 
 const STATUS = require('../shared/status.js');
+const CHARS = require('../shared/characters.js');
 const { WEAPONS, SKILLS, THROWABLES, Loadout } = W;
 const FISTS = W.weaponConfig.fists;
 const IN = CFG.IN, DT = CFG.DT, PR = CFG.PLAYER_R;
@@ -333,7 +334,7 @@ class Bot {
     } else {
       const sniper = !!WEAPONS[p.w].sniper;
       // 視野擴大的技能（全員——處刑！蓄力、瞄準眉心）對電腦對手一樣有效
-      const z = p.sk === 1 && p.skId === 'execute' ? SKILLS.execute.viewZoom : (p.focus ? SKILLS.headshot.viewZoom : 1);
+      const z = p.sk === 1 && p.skId === 'execute' ? SKILLS.execute.viewZoom : (p.focus ? SKILLS.headshot.viewZoom : (p.hw && p.hw.k.kind === 'hurl' && p.hg.hurlZoom || 1));
       const hw = CFG.VIEW_W / 2 * z + this.L.viewPad + (sniper ? 60 : 0), hh = CFG.VIEW_H / 2 * z + 30 + this.L.viewPad + (sniper ? 60 : 0);
       if (Math.abs(dx) > hw || Math.abs(dy) > hh) return false;
     }
@@ -597,7 +598,7 @@ class Bot {
       return { bits, move: null, sprint: false };
     }
     if (p.hw) {                                           // 蓄力中（毀滅之戟；V0.9.4 傾杯成河、苛政、環列儀仗）：準心對著目標，時間到伺服器自己放出去；太遠就邊蓄邊靠近
-      const hk = p.hw.k, hr = hk.kind === 'hurl' ? hk.range * p.hg.hurlRangeMult : (hk.radius || hk.range || 120) * 0.6;
+      const hk = p.hw.k, hr = hk.kind === 'hurl' ? CHARS.hurlStats(hk, p.hg).range : (hk.radius || hk.range || 120) * 0.6;
       return { bits, move: dist > hr ? { x: q.x, y: q.y } : null, sprint: false };
     }
     // V0.27（巫女）：三千大世界、揮出烈焰時站著；神樂、詠唱時離對手遠一點（詠唱要罩得到他）
@@ -790,7 +791,7 @@ class Bot {
       case 'bloodnight':                                  // 層數夠、目標在血河的範圍內
         return p.bf && p.bf.n >= k.cost && dist <= k.radius * 0.75 && room.map.lineOfSight(p.x, p.y, q.x, q.y) ? { move: { x: q.x, y: q.y } } : null;
       case 'hurl':                                        // 武器在手上、目標在擲得到的距離（飢餓的等級會讓它變遠）、中間沒有牆
-        return !p.thrown && dist >= k.minRange && dist <= k.range * p.hg.hurlRangeMult - 10 && aimErr < 0.12 && clear() ? { move: null } : null;
+        return !p.thrown && dist >= k.minRange && dist <= CHARS.hurlStats(k, p.hg).range - 10 && aimErr < 0.12 && clear() ? { move: null } : null;
       case 'collapse':                                    // 按住瞄準：目標在圓圈搆得到的地方
         return dist <= k.range + k.radius * 0.5 ? { move: null } : null;
       case 'dash':                                        // 有傷害的衝刺：對準了、路上沒牆；純位移的衝刺不用

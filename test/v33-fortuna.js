@@ -206,7 +206,7 @@ const aimAt = (a, q) => { a.in.aim = Math.atan2(q.y - a.y, q.x - a.x); a.in.d = 
   await test('修正之後每個角色的每一招馬上再放一次：沒有例外、數字正常', async () => {
     const r = mkRoom({ mode: 'zombie' }), a = join(r, 'a', 'fortuna'), b = join(r, 'b'); r.horde.frozen = true;
     for (const id of ALL) {
-      as(r, b, id); place(r, a, OX, OY, 0); place(r, b, OX + 60, OY, 0); r.debug(b, { cmd: 'blood', n: 100, keep: 8 }); r.debug(b, { cmd: 'hunger', n: 14, full: true }); r.debug(b, { cmd: 'lure', kills: 4 }); r.debug(b, { cmd: 'domain', n: 3 }); r.debug(b, { cmd: 'oath', n: 50 }); r.debug(b, { cmd: 'pact', free: 1 }); r.debug(b, { cmd: 'skin', c: 'lich', name: 'q' });
+      as(r, b, id); place(r, a, OX, OY, 0); place(r, b, OX + 60, OY, 0); r.debug(b, { cmd: 'blood', n: 100, keep: 8 }); r.debug(b, { cmd: 'hunger', n: 15, full: true }); r.debug(b, { cmd: 'lure', kills: 4 }); r.debug(b, { cmd: 'domain', n: 3 }); r.debug(b, { cmd: 'oath', n: 50 }); r.debug(b, { cmd: 'pact', free: 1 }); r.debug(b, { cmd: 'skin', c: 'lich', name: 'q' });
       const z = r.byId.get(r.debug(a, { cmd: 'zspawn', x: OX + 110, y: OY }).id); z.maxHp = z.hp = 90000; b.in.d = 50;
       for (let g = 0; g < 2; g++) { for (const k of [Q, E, C, IN.ULT, IN.CSKILL, IN.SWAP, IN.FLY]) for (let n = 0; n < 2; n++) { b.maxHp = b.hp = 900; tap(r, b, k, 2); run(r, n ? 20 : 6); r.amend(b, r.time); for (const v of [b.x, b.y, b.hp, ...b.ccd]) assert(Number.isFinite(v), id + ' 數字壞掉'); } }
       run(r, 30); r.debug(a, { cmd: 'zclear' }); if (!b.alive) { b.respawnAt = 0; run(r, 1); }
@@ -230,7 +230,7 @@ const aimAt = (a, q) => { a.in.aim = Math.atan2(q.y - a.y, q.x - a.x); a.in.d = 
     aimAt(X, F); X.in.bits = IN.FIRE; run(fa, 2); X.in.bits = 0; assert(fa.bullets.length, '沒有子彈'); fa.cutTie(fa.ties[0], 0); run(fa, 20); assert(ev(F, 'hit', (e) => e[1] === F.id).length >= 1, '結束後打不到'); as(fa, X, 't_tank33');
   });
   await test('正在進行的抓取、處決在結盟的那一刻放開；身上的流血、魅惑、命運目標清掉，第三人加的留著', async () => {
-    as(fa, X, 'wendigo'); setFa(16); fa.debug(X, { cmd: 'hunger', n: 14, full: true }); aimAt(X, F); tap(fa, X, E); assert(X.fs && F.grabbedBy === X.id, '沒抓到'); fa.covHit(F, X, fa.time); run(fa, 2); assert(!X.fs && !F.grabbedBy && F.alive, '沒有放開');
+    as(fa, X, 'wendigo'); setFa(16); fa.debug(X, { cmd: 'hunger', n: 15, full: true }); aimAt(X, F); tap(fa, X, E); assert(X.fs && F.grabbedBy === X.id, '沒抓到'); fa.covHit(F, X, fa.time); run(fa, 2); assert(!X.fs && !F.grabbedBy && F.alive, '沒有放開');
     as(fa, X, 't_tank33'); setFa(60); F.pin = { until: fa.time + 2, o: X.id, osid: X.sid, w: 0, x: F.x, y: F.y, c: null }; F.bleeds = [{ a: X.id, until: fa.time + 9 }, { a: Y.id, until: fa.time + 9, dps: 0, tick: 1, acc: 0, next: fa.time + 1 }]; X.dst = { by: F.id, bysid: F.sid, until: fa.time + 5 }; fa.covHit(F, X, fa.time); assert(!F.pin && F.bleeds.length === 1 && F.bleeds[0].a === Y.id && !X.dst, '沒清掉'); F.bleeds = null;
   });
   await test('召喚物照主人；君王的眷屬是第三個人', async () => {

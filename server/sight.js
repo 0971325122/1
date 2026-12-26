@@ -31,6 +31,7 @@ function screenOf(room, p) {
   const w = WEAPONS[p.w] || {}, act = room.actOf(p, room.time), hold = act === ACT.CHAR_HOLD ? CHARS.holdSkill(p.chr) : null; let z = 1, look = 0.28;
   if (act === ACT.CHARGE_EXECUTE || act === ACT.AIR || act === ACT.LAND) { z = SKILLS.execute.viewZoom || 1.5; look = 0.18; }
   else if (hold) { z = hold.viewZoom || 1.5; look = 0.18; }
+  else if (p.hw && p.hw.k.kind === 'hurl' && p.hg.hurlZoom > 1) { z = p.hg.hurlZoom; look = 0.18; }      // V0.44：毀滅之戟蓄力
   else if (w.tail) { z = w.tail.viewZoom || 1; look = w.tail.look || look; }
   else if (act === ACT.FOCUS) { z = SKILLS.headshot.viewZoom || 1.35; look = 0.55; }
   else if (w.sniper && (p.bits & CFG.IN.ALT)) look = 0.8;

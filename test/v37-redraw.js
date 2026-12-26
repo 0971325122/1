@@ -30,7 +30,7 @@ const near = (T, d, p, q, ok) => { let c = 0; const n = T.cell; for (let y = q[1
     for (const [id, lv] of ALL) {
       const T = sheet(id, lv), n = T.cell, seen = new Set(); let min = 1e9, edge = 0;
       for (let d = 0; d < 8; d++) for (let p = 0; p < T.poses; p++) { let k = 0, h = 0; cell(T, d, p, (x, y, i) => { k++; h = (Math.imul(h ^ (x * 97 + y * 8191 + T.data[i] * 7 + T.data[i + 1] * 131 + T.data[i + 2] * 1009), 16777619)) >>> 0; if (!x || !y || x === n - 1 || y === n - 1) edge++; }); min = Math.min(min, k); seen.add(h); }
-      assert(min > 260, id + lv + ' 最少只有 ' + min + ' 像素'); assert(seen.size === 8 * T.poses, id + lv + ' 有重複的格子：' + seen.size + '／' + 8 * T.poses); assert(edge <= 40, id + lv + ' 碰到邊 ' + edge + ' 個像素'); assert(T.w <= 4800 && T.h <= 512, id + lv + ' 圖集 ' + T.w + '×' + T.h);
+      assert(min > 260, id + lv + ' 最少只有 ' + min + ' 像素'); assert(seen.size === 8 * T.poses, id + lv + ' 有重複的格子：' + seen.size + '／' + 8 * T.poses); assert(edge <= 40, id + lv + ' 碰到邊 ' + edge + ' 個像素'); assert(T.w <= 4800 && T.h <= 576, id + lv + ' 圖集 ' + T.w + '×' + T.h);
       out.push(id + (lv || '') + ' ' + T.poses + ' 個姿勢');
     }
     return out.join('、');

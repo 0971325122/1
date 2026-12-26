@@ -2169,7 +2169,7 @@ function runPriest() {
   check('Shift+Delete：拉開超過 300 px 就中斷，顯示「刪除失敗」，冷卻縮短', ok(a.alive && cnt('xd', (e) => e[2] === 3 && e[4] === 2) === 1 && me.ccd[2] - P.room().time < 21 && played('ltfail')), err() || JSON.stringify([a.alive, cnt('xd'), me.ccd[2] - P.room().time]));
   // ---- 永久刪除的樣子（V0.40）：每個選得到的角色都要從腳開始變成方塊（含 V0.37 重畫的四個、溫迪戈第 4 級、站著的環繞世界之蛇）
   { hold = 50; P.dbg({ cmd: 'tp', x: spot.x, y: spot.y }); const bad = [], ids = PA.CHARACTERS.list.filter((c) => !c.npc && !c.retired).map((c) => c.id).concat('wendigo+');
-    for (const s of ids) { const id = s.replace('+', ''); as(id, a); if (s !== id) P.dbg({ cmd: 'hunger', n: 14, full: true }, a); run(6, aim); L.onEvent(['xd', Net.myId, 2, a.id, a.x, a.y], PA.Game.state.now, { me: Net.myId, quiet: false, V: () => ({}), entOf: (i) => PA.Game.state.ents.find((e) => e.id === i), charOfId: () => a.chr, nameOf: () => '', HUD: PA.HUD });
+    for (const s of ids) { const id = s.replace('+', ''); as(id, a); if (s !== id) P.dbg({ cmd: 'hunger', n: 15, full: true }, a); run(6, aim); L.onEvent(['xd', Net.myId, 2, a.id, a.x, a.y], PA.Game.state.now, { me: Net.myId, quiet: false, V: () => ({}), entOf: (i) => PA.Game.state.ents.find((e) => e.id === i), charOfId: () => a.chr, nameOf: () => '', HUD: PA.HUD });
       const g0 = L.debug.lists.shots.find((q) => q.k === 'gone'); let drew = 0; const cv0 = cv.__stats.draws; run(24, aim); drew = cv.__stats.draws - cv0; if (!g0 || !(g0.row > 2) || !drew || L.debug.errs.drawTop || (s !== id && g0.lv !== 4)) bad.push(s + ':' + JSON.stringify([!!g0, g0 && g0.row, g0 && g0.lv])); run(50, aim); }
     check('永久刪除：' + ids.length + ' 種樣子（每個角色、溫迪戈第 4 級）都從腳開始一格一格消失', ok(!bad.length), err() || bad.join('、')); }
   // ---- 不受動搖
@@ -2496,8 +2496,8 @@ function runRedraw() {
   const D = PA.Wendigo.POSE; setup('wendigo', 36); secs(0.5); fight(2.6); P.mouseDown(2); secs(0.7); P.mouseUp(2); secs(0.2); tap('KeyQ', 1.5); const thrown = !(Q.debug.errs.over) && got('wendigo', D.WIND, 3); secs(4); tap('KeyC', 0.3); fight(1.2); secs(5);
   check('溫迪戈：長戟、舉盾、毀滅之戟、超速進擊的盾擊都逐格換圖', got('wendigo', D.STAB, 4) >= 3 && got('wendigo', D.SWEEP, 4) >= 2 && got('wendigo', D.BRACE, 2) >= 1 && thrown === 3 && got('wendigo', D.THROW, 2) >= 1 && got('wendigo', D.BASH, 3) >= 2 && errors.length === before, err() || J([got('wendigo', D.STAB, 4), got('wendigo', D.SWEEP, 4), got('wendigo', D.BRACE, 2), thrown, got('wendigo', D.THROW, 2), got('wendigo', D.BASH, 3)]));
   const ix = CH.get('wendigo').idx, first = S.char(0, ix, 4).lv; for (let i = 0; i < 400 && S.char(0, ix, 4).lv < 4; i++) S.tick(); const last = S.char(0, ix, 4);
-  check('溫迪戈升級：下一級的圖在背後一小段一小段算，還沒好就先用低一級的頂著；第 4 級是 64 格、姿勢編號都一樣', first < 4 && last.lv === 4 && last.cell === 64 && last.poses === PA.Wendigo.POSES && S.char(0, ix, 0).cell === 48, J([first, last.lv, last.cell]));
-  P.dbg({ cmd: 'hunger', n: 14, full: true }); P.dbg({ cmd: 'cd0' }); P.dbg({ cmd: 'tp', x: me.x + 18, y: me.y }, foe); secs(0.4); tap('KeyE', 1.6);
+  check('溫迪戈升級：下一級的圖在背後一小段一小段算，還沒好就先用低一級的頂著；第 4 級是 72 格、姿勢編號都一樣', first < 4 && last.lv === 4 && last.cell === 72 && last.poses === PA.Wendigo.POSES && S.char(0, ix, 0).cell === 48, J([first, last.lv, last.cell]));
+  P.dbg({ cmd: 'hunger', n: 15, full: true }); P.dbg({ cmd: 'cd0' }); P.dbg({ cmd: 'tp', x: me.x + 18, y: me.y }, foe); secs(0.4); tap('KeyE', 1.6);
   check('溫迪戈第 4 級：啃食的四格都演到，血條抬得比第 0 級高', got('wendigo', D.GNAW, 4) >= 3 && Q.lift(me.chr, { ps: 0 }) < PA.Wendigo.LIFTS[4] && errors.length === before, err() || got('wendigo', D.GNAW, 4));
 
   const N = PA.Lich.POSE; setup('lich', 60); secs(0.8); fight(1.4); tap('KeyQ', 0.9); tap('KeyX', 0.4); tap('KeyE', 0.8);

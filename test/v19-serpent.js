@@ -141,7 +141,7 @@ const hold = (room, p, id) => { room.onSwitch(p, WI[id]); p.swapUntil = 0; };
     z.debug(a, { cmd: 'tail', x: b.x, y: b.y, in: 0.1 }); run(z, 8); assert(b.hp === hp, '隊友');
     setup(140, 215); B.invulnUntil = room.time + 99; B.hp = 900; room.debug(A, { cmd: 'tail', x: B.x, y: B.y, in: 0.1 }); run(room, 8); assert(B.hp === 900, '無敵');
     setup(140, 215); B.hp = 900; B.air = { ghost: true }; B.fs = null; room.debug(A, { cmd: 'tail', x: B.x, y: B.y, in: 0 }); room.updateTails(room.time); assert(B.hp === 900, '空中'); B.air = null;
-    room.debug(C, { cmd: 'char', id: 'wendigo' }); setup(140, 215); room.debug(C, { cmd: 'hunger', n: 5 }); C.hp = C.maxHp; const h1 = C.hp + C.armor; clearAll(room);
+    room.debug(C, { cmd: 'char', id: 'wendigo' }); setup(140, 215); room.debug(C, { cmd: 'hunger', n: 6 }); C.hp = C.maxHp; const h1 = C.hp + C.armor; clearAll(room);
     room.debug(A, { cmd: 'tail', x: B.x, y: B.y, in: 0.1 }); run(room, 5); assert(h1 - C.hp - C.armor === 100 && !ev(C, 'la').length && C.kvx === 0 && C.stunUntil <= room.time, '溫迪戈'); room.debug(C, { cmd: 'char', id: 't_tank19' }); room.debug(C, { cmd: 'kit', w: ['dagger'] });
   });
 

@@ -151,9 +151,14 @@ function guess(k) {
   if (k.range) return { shape: k.speed ? 'line' : 'lock', dmg, max: k.range, r: k.hitRadius || HR, speed: k.speed || 0 };
   return { shape: k.heal ? 'heal' : 'util', dmg, heal: k.heal || 0 };
 }
-const shapes = new WeakMap();
-// 這一招的樣子（同一個技能物件只算一次）
-function about(k) {
+const shapes = new WeakMap(), grown = new WeakMap();
+// 這一招的樣子（同一個技能物件只算一次）。hun = 無止境的飢餓現在的效果（V0.44）：毀滅之戟第 3 級起飛得更遠、炸得更大
+function about(k, hun) {
+  if (hun && k.kind === 'hurl' && hun.level > 0) {
+    let L = grown.get(k); if (!L) grown.set(k, L = []);
+    if (!L[hun.level]) { const v = CHARS.hurlStats(k, hun); L[hun.level] = Object.assign({}, about(k), { dmg: v.damage + hun.damageAdd + (v.blastDamage + hun.damageAdd) * 0.6, max: v.range, splash: v.blastRadius, sd: v.blastDamage + hun.damageAdd }); }
+    return L[hun.level];
+  }
   let a = shapes.get(k); if (a) return a;
   a = Object.assign({ shape: 'util', dmg: 0, min: 0, max: 0, r: 0, delay: 0, speed: 0, cc: 0, slow: 0, lock: 0, arc: 0, wall: true, rush: false, safe: false, time: 0, splash: 0, wind: false, heal: 0, group: 0, dps: 0, melee: false, gun: false, hold: false, k }, (KINDS[k.kind] || guess)(k));
   shapes.set(k, a);

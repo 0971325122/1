@@ -204,12 +204,19 @@
   function mouseView() { var k = vscale(); mv.x = (Input.mouse.x - rect.x) / k; mv.y = (Input.mouse.y - rect.y) / k; return mv; }
   // 視野倍率：看自己正在做什麼。放大就是把畫布的內部解析度調大，螢幕上的大小不變。
   var hiHold = -1;
+  // 毀滅之戟蓄力中（自己）：無止境的飢餓現在的效果、視野要不要放大、準心是不是推到畫面邊緣（= 直接擲到最遠；觸控的落點是算好的，不看邊緣）
+  var EDGE = 8;
+  function hurlMods() { return PA.CHARACTERS.hungerMods(charOfId(Net.myId).hunger, hungerLvOf(entOf(Net.myId) || {})); }
+  function hurling(act) { var k = act === ACT.CHAR_WIND ? cskillByAct(Net.myId, act) : null; return !!k && k.kind === 'hurl'; }
+  function hurlZoomed(act) { return hurling(act) && hurlMods().hurlZoom > 1; }
+  function atEdge(m) { return !(Touch && Touch.active) && (m.x <= EDGE || m.y <= EDGE || m.x >= View.w - EDGE || m.y >= View.h - EDGE); }
   function updateZoom(dt, t) {
     var act = Net.joined ? Net.myAct() : 0, want = 1;
     if (act === ACT.CHARGE_EXECUTE || act === ACT.AIR || act === ACT.LAND) { want = (SK.execute && SK.execute.viewZoom) || 1.5; zoomHold = t + 0.35; }
     else if (Net.joined && W[Net.weapon] && W[Net.weapon].tail && (entOf(Net.myId) || {}).alive) want = W[Net.weapon].tail.viewZoom || 1;      // 拿著巨尾（V0.19）：落點最遠 320 px，視野要夠大才指得到、也看得到尾巴揚起來
     else if (act === ACT.FOCUS) want = (SK.headshot && SK.headshot.viewZoom) || 1.35;
     else if (act === ACT.CHAR_HOLD) { var hk0 = Net.char ? PA.CHARACTERS.holdSkill(Net.char) : null; want = (hk0 && hk0.viewZoom) || 1.5; zoomHold = t + 0.5; }   // 按住角色技能瞄準：視野擴大，放開後等坍縮結算再拉回來
+    else if (hurlZoomed(act)) { want = hurlMods().hurlZoom; zoomHold = t + 0.5; }      // V0.44：毀滅之戟蓄力（飢餓第 3 級起射程超出平常的畫面）
     else if (t < zoomHold) want = viewZ;                 // 落地後停一下再拉回來
     viewZ += (want - viewZ) * (1 - Math.exp(-(want > viewZ ? 5 : 7) * dt));
     if (Math.abs(want - viewZ) < 0.004) viewZ = want;
@@ -256,7 +263,7 @@
       if (s.ph === 1) {
         var k = Math.min(1, (t - s.t0) / s.dur);
         s.x = s.x0 + (s.x1 - s.x0) * k; s.y = s.y0 + (s.y1 - s.y0) * k;
-        if (k < 1 && !document.hidden) FX.spearTrail(s.x, s.y - 7, s.ang, s);
+        if (k < 1 && !document.hidden) FX.spearTrail(s.x, s.y - 7, s.ang, s, s.hw);
         if (t - s.t0 > s.dur + 0.5) dropSpear(s.o);          // 落地的事件沒收到（離太遠）：不要一直掛在那裡
       } else {
         var own = entOf(s.o);
@@ -264,7 +271,7 @@
         if (own && own.alive) {
           var dx = own.x - s.x, dy = own.y - s.y, d = Math.sqrt(dx * dx + dy * dy), st = s.speed * dt;
           if (d <= Math.max(8, st)) s.hide = true;           // 到手邊了：等「回到手上」的事件
-          else { s.x += dx / d * st; s.y += dy / d * st; s.ang = Math.atan2(dy, dx); if (!document.hidden) FX.spearTrail(s.x, s.y - 7, s.ang, s); }
+          else { s.x += dx / d * st; s.y += dy / d * st; s.ang = Math.atan2(dy, dx); if (!document.hidden) FX.spearTrail(s.x, s.y - 7, s.ang, s, s.hw); }
         }
         if (t - s.t0 > 5) dropSpear(s.o);
       }
@@ -1452,7 +1459,7 @@
         var hph = e[2], hx2 = e[3], hy2 = e[4], hk = PA.CHARACTERS.skillOfKind(charOfId(id), 'hurl'), hs;
         if (hph === 1) {
           hs = addSpear(id, 1, hx2, hy2); hs.x1 = e[5]; hs.y1 = e[6]; hs.dur = Math.max(0.03, e[7] || 0.1); hs.t0 = t;
-          hs.ang = Math.atan2(e[6] - hy2, e[5] - hx2); hs.speed = (hk && hk.returnSpeed) || 520;
+          hs.ang = Math.atan2(e[6] - hy2, e[5] - hx2); hs.speed = (hk && hk.returnSpeed) || 520; hs.hw = hk && hk.hitRadius;
         } else if (hph === 2) {
           dropSpear(id);                                    // 插在地上的那一把跟著寒氣的清單畫
           if (quiet) break;
@@ -1461,7 +1468,7 @@
           if (nearCam(hx2, hy2, 110)) FX.shake(9, 0.4); else if (nearCam(hx2, hy2, 260)) FX.shake(4.5, 0.3); else if (nearCam(hx2, hy2, 460)) FX.shake(2, 0.22);
           if (id === me && !e[5]) HUD.toast('落地的衝擊沒有震到人', '#aab4c4');
         } else if (hph === 3) {
-          hs = addSpear(id, 3, hx2, hy2); hs.t0 = t; hs.speed = (hk && hk.returnSpeed) || 520;
+          hs = addSpear(id, 3, hx2, hy2); hs.t0 = t; hs.hw = hk && hk.hitRadius; hs.speed = (hk && hk.returnSpeed) || 520;
           p = posOf(id); if (p) hs.ang = Math.atan2(p.y - hy2, p.x - hx2);
           if (!quiet) { FX.spearCatch(hx2, hy2); FX.dust(hx2, hy2 + 2, 5, 30); Audio.play('dash', hx2, hy2, undefined, 0.6); }
         } else if (hph === 4) {
@@ -1854,9 +1861,16 @@
     }
     var tx = e.x + Math.cos(a) * (r - 2), ty = e.y + Math.sin(a) * (r - 2);
     if (style === 'guard') style = 'thrust';               // 戟與盾的長戟：刺擊和橫掃跟長柄武器一樣
+    if (sw.shaft) {                                        // V0.44：整條長桿都打得到——亮光和地上的霜照伺服器判定的長度、寬度、角度畫
+      var hwid = sw.shaft / 2 * hm.rangeMult, sSide = PA.Quartet && PA.Quartet.kindOf(shownAs(e)) ? -1 : v.swingSide;      // 角色圖的橫掃固定從右手邊掃到左手邊
+      FX.shaft(follow, a, extra ? half : 0, sSide, r, hwid, sw.active + (extra ? 0.1 : 0.06), sw.arcColor || '#9fd8ff');
+      if (extra) FX.arc(follow, a - sSide * half, a + sSide * half, r, sw.active + 0.07, '#ffffff', 2, null);
+      FX.sparks(tx, ty, a, extra ? 6 : 4, '#eef2f8'); FX.sparks(e.x + Math.cos(a) * r * 0.6, e.y + Math.sin(a) * r * 0.6, a, 2, '#cfd6e4');
+      return;
+    }
     if (style === 'sweep' || (style === 'thrust' && extra)) {
-      FX.arc(follow, a - v.swingSide * half, a + v.swingSide * half, r + 2, sw.active + 0.07, sw.arcColor || (blunt(sw) ? '#dcae6e' : '#eef2f8'), sw.damage >= 45 || v.swingFin ? 3 : 2, sw.id === 'halberd' ? { th: 7, t: 0.5 } : (sw.id === 'lance' ? { th: 6, t: 0.5 } : undefined));
-      if (sw.id === 'halberd' || sw.id === 'lance') { FX.arc(follow, a - v.swingSide * half, a + v.swingSide * half, r - 3, sw.active + 0.05, '#ffffff', 1, null); RS.add('cone', { x: e.x + Math.cos(a) * r * 0.5, y: e.y + Math.sin(a) * r * 0.5, r: 30, a: a, half: half, soft: 1, at: 0.12, t: 0.5 }); }      // V0.30：橫掃帶出一片寒氣／血霧
+      FX.arc(follow, a - v.swingSide * half, a + v.swingSide * half, r + 2, sw.active + 0.07, sw.arcColor || (blunt(sw) ? '#dcae6e' : '#eef2f8'), sw.damage >= 45 || v.swingFin ? 3 : 2, sw.id === 'lance' ? { th: 6, t: 0.5 } : undefined);
+      if (sw.id === 'lance') { FX.arc(follow, a - v.swingSide * half, a + v.swingSide * half, r - 3, sw.active + 0.05, '#ffffff', 1, null); RS.add('cone', { x: e.x + Math.cos(a) * r * 0.5, y: e.y + Math.sin(a) * r * 0.5, r: 30, a: a, half: half, soft: 1, at: 0.12, t: 0.5 }); }      // V0.30：橫掃帶出一片血霧
       if (sw.arcColor2) {                                  // 君主之刃（V0.9.4）：外面再一道金邊、裡面一道暗紅，劍尖甩出一串血珠
         FX.arc(follow, a - v.swingSide * half, a + v.swingSide * half, r + 5, sw.active + 0.12, sw.arcColor2, 1);
         FX.arc(follow, a - v.swingSide * half, a + v.swingSide * half, r - 3, sw.active + 0.1, '#8c1220', 2);
@@ -1866,8 +1880,7 @@
       FX.arc(follow, a - face * 2.3, a + face * 0.5, r + 2, sw.active + 0.1, '#ffd9a0', 3);
       FX.dust(tx, ty, v.swingFin ? 6 : 3, 36);
     } else if (style === 'thrust') {                      // 長柄：刺出去的那一線
-      FX.stab(follow, a, 9, r + 3, sw.active + 0.03, sw.arcColor || (sw.id === 'halberd' ? '#9fd8ff' : '#cfd6e4'), 3, { th: sw.id === 'halberd' ? 7 : 6, t: 0.45 });      // V0.30：一道往前衝的光，地上留一條刺痕
-      if (sw.id === 'halberd') RS.add('pool', { x: tx, y: ty, r: 9, m: 'chill', at: 0.12, t: 0.45 });
+      FX.stab(follow, a, 9, r + 3, sw.active + 0.03, sw.arcColor || '#cfd6e4', 3, { th: 6, t: 0.45 });      // V0.30：一道往前衝的光，地上留一條刺痕
       FX.sparks(tx, ty, a, 4, '#eef2f8'); FX.sparks(e.x + Math.cos(a) * r * 0.6, e.y + Math.sin(a) * r * 0.6, a, 2, '#cfd6e4');
     } else if (style === 'fists') {
       FX.sparks(tx, ty, a, v.swingFin ? 4 : 1, '#f4f4ec');
@@ -2119,7 +2132,7 @@
       if (me && me.alive && W[Net.weapon] && W[Net.weapon].sniper && Input.alt()) look = 0.8;            // 狙擊穩定瞄準：看得更遠
       if (me && me.alive && W[Net.weapon] && W[Net.weapon].tail) look = W[Net.weapon].tail.look || look;      // 巨尾（V0.19）：鏡頭多往落點靠
       if (me && me.alive && me.act === ACT.FOCUS) look = Math.max(look, 0.55);              // 瞄準眉心：鏡頭多往準心靠
-      if (me && me.alive && (me.act === ACT.CHARGE_EXECUTE || me.act === ACT.AIR || me.act === ACT.LAND || me.act === ACT.CHAR_HOLD)) look = 0.18;   // 處刑：視野已經放大，鏡頭穩一點
+      if (me && me.alive && (me.act === ACT.CHARGE_EXECUTE || me.act === ACT.AIR || me.act === ACT.LAND || me.act === ACT.CHAR_HOLD || hurlZoomed(me.act))) look = 0.18;   // 處刑：視野已經放大，鏡頭穩一點
       var hw = View.w / 2, hh = View.h / 2;
       var lx = Math.max(-hw, Math.min(hw, m.x - hw)), ly = Math.max(-hh, Math.min(hh, m.y - hh));
       if (!Input.enabled || !me || !me.alive) { lx = 0; ly = 0; }
@@ -2176,6 +2189,7 @@
       aimPt.x = m.x + cam.x; aimPt.y = m.y + cam.y;
       aim = Math.atan2(aimPt.y - mp.y, aimPt.x - mp.x);
       aimDist = Math.max(0, Math.min(2000, Math.round(Math.hypot(aimPt.x - mp.x, aimPt.y - mp.y))));   // 準心離自己多遠：全員——處刑！的落點用
+      state.hurlFar = hurling(Net.myAct()) && atEdge(m); if (state.hurlFar) aimDist = 2000;      // V0.44：推到畫面邊緣 = 最遠距離（伺服器會夾回射程）
       if (DS) DS.aim(t, entOf(Net.myId), aimPt, (Input.mouse.left || !!(Touch && Touch.active && Touch.firing)) && !(OR && OR.open && !DS.drawing), Input.alt() || Input.mouse.right || !!(Touch && Touch.canceling), Input.enabled);      // V0.16：瞄準中準心在哪裡、法陣畫到哪了
       acc += dt;
       var n = 0;
