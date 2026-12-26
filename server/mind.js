@@ -445,6 +445,7 @@ class Mind {
     { const s = CH.lureOf(t.lx).scar; if (s !== f.scar) { f.scar = s; if (s && now - t.since > 0.5) f.scarT = now; } }
     f.hp = Math.max(1, t.hp); f.hpe = f.hp + (t.arm > 0 ? Math.min(t.arm, f.hp) : (t.arm === 0 && this.lastHit[t.id] ? 0 : 14));      // 沒打過的人假設穿著輕甲
     if (t.c.hunger) f.hpe /= CH.hungerMods(t.c.hunger, CH.hungerOfBits(t.c, t.bits)).takenMult;      // V0.44：第 4 級的溫迪戈少受三成傷害
+    if (t.c.plating && !Book.magicArm(m)) f.hpe /= 1 - t.c.plating.taken;      // V0.47.1：重甲——我手上的不是法術就少痛三成
     if (L.pods.length) f.hpe += this.podHp(f.id);                        // V0.47：站在指揮台上的人，要先打掉台子
     f.val = Math.min(f.hpe, 160);                     // 算「打掉他幾成的命」用的：Boss、喪屍王這種血很多的，打一下一樣值得
     const v = hyp(t.vx, t.vy);

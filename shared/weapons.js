@@ -579,11 +579,11 @@
     { id: 'phwhip', name: '鞭子', type: 'melee', key: 0, charOnly: 'phantom', body: true, trait: '變幻莫測・緩速 25% 一秒', damage: 16, range: 75, arc: 40, cooldown: 0.5, windup: 0.12, active: 0.08, knockback: 0, stun: 0, moveMult: 1.0, swingMoveMult: 1.0, arcColor: '#8a2430', form: { no: 7, slow: 0.25, slowTime: 1 } },
     { id: 'phscythe', name: '鐮刀', type: 'melee', key: 0, charOnly: 'phantom', body: true, trait: '變幻莫測・把人往自己拉近', damage: 28, range: 44, arc: 180, cooldown: 0.75, windup: 0.16, active: 0.1, knockback: 0, stun: 0, moveMult: 1.0, swingMoveMult: 1.0, arcColor: '#d9dce6', form: { no: 8, pull: 22 } },
     // ------------------------------------------------------------ 88：大劍（V0.45）——角色「歌利亞」的專屬武器。
-    // 使用者指定：傷害 115、2.6 秒一下（舉劍 0.9、揮出 0.15，其餘收劍）、距離 62、角度 140、不會暴擊、格擋時強制擊退 140 px、撞牆 40 傷害；擊退多遠、舉劍時走多快是製作端定的。
+    // 使用者指定：傷害 130、3.3 秒一下（V0.47.1；原本 115、2.6 秒）、舉劍 0.9、揮出 0.15，其餘收劍、不會暴擊、格擋時強制擊退 140 px、撞牆 40 傷害；距離、角度（V0.47.1 要求更寬更長：62 → 80 px、140 → 170°）、擊退多遠、舉劍時走多快是製作端定的。
     // heft 的欄位：shove 對方舉盾擋下時強制擊退幾 px、slide 滑行幾秒、crash 滑行中撞到牆或掩體的傷害
     {
       id: 'colossusblade', name: '大劍', type: 'melee', key: 0, charOnly: 'goliath', body: true, trait: '歌利亞專屬・舉劍很久但打不斷・範圍內每個人都砍到・擋得住也推得走',
-      damage: 115, range: 62, arc: 140, cooldown: 2.6, windup: 0.9, active: 0.15, crit: 0,
+      damage: 130, range: 80, arc: 170, cooldown: 3.3, windup: 0.9, active: 0.15, crit: 0,
       knockback: 340, stun: 0, moveMult: 1.0, swingMoveMult: 0.45, arcColor: '#c9ccd6',
       heft: { shove: 140, slide: 0.5, crash: 40 }
     },

@@ -49,7 +49,7 @@ P.spar = function (now, f) {
   const s0 = now - this.swAt, s1 = now - t.swT;
   q.sa = s0 < a.wu + q.acA + 0.03 ? s0 : -1; q.ha = this.lastHit[f.id] && this.lastHit[f.id].t >= this.swAt ? 1 : 0; q.sh = s1 < b.wu + q.acH + 0.03 ? s1 : -1; q.hh = this.hurtBy === f.id && this.hurtAt >= t.swT ? 1 : 0;
   q.fa = (m.fl & FL.FLINCH) ? 0.07 : 0; q.fh = (t.fl & FL.FLINCH) ? 0.05 : 0; q.lockA = Math.max(0, this.lockTo - now);
-  q.hp = m.hp + Math.min(m.hp, this.look.hud.ar || 0) * 0.8; q.hpe = f.hpe; q.val = f.val; q.run = this.canRun && !this.look.hud.ex; q.st = this.st; q.wG = Math.max(0.1, pl.wG); q.wR = pl.wR;
+  q.hp = m.hp + Math.min(m.hp, this.look.hud.ar || 0) * 0.8; if (m.c.plating && !Book.magicArm(t)) q.hp /= 1 - m.c.plating.taken; q.hpe = f.hpe; q.val = f.val; q.run = this.canRun && !this.look.hud.ex; q.st = this.st; q.wG = Math.max(0.1, pl.wG); q.wR = pl.wR;
   // 後面還有多少地方可以退：退開的三個方向裡最空的那一個
   const map = this.look.map, back = Math.round(Math.atan2(m.y - f.y, m.x - f.x) / (Math.PI / 4)); let rear = 0;
   for (let k = -1; k <= 1; k++) { const i = ((back + k) % 8 + 8) % 8 + 1; let x = m.x, y = m.y, go = 0; for (let j = 0; j < 6; j++) { const r = map.moveCircle(x, y, DX[i] * 16, DY[i] * 16, PR), g = hyp(r.x - x, r.y - y); x = r.x; y = r.y; if (g < 6) break; go += g * (k ? 0.75 : 1); } if (go > rear) rear = go; }

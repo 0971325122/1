@@ -61,7 +61,7 @@ module.exports = function install(BOOK, T) {
       fortuna: { edge: 0.35, note: '卷軸和絲線互相都閃得掉：先用窸窣或巨手逼她走位再刻印。道破會封掉一招，不要只靠安息之臂；被結盟就等三秒、站到她旁邊再剪斷' },
       conductor: { edge: 0.8, note: '台上不會動：巨手、火全部丟在台子上；台上的人刻不了咒印、恐懼也沒用，只算傷害' },
       phantom: { edge: -0.9, note: '他的面具先吃 50：卷軸慢慢刻，滿三層才引爆；恐懼對他沒有用（斬斷思維解得掉）' },
-      goliath: { edge: 0.7, way: 'far', band: [150, 215], note: '走得最慢的靶子：火、巨手、漩渦全部放得中，離他遠一點就好' }
+      goliath: { edge: 0.45, way: 'far', band: [150, 215], note: '走得最慢的靶子：火、巨手、漩渦全部放得中，離他遠一點就好' }
     }
   };
 
@@ -119,7 +119,7 @@ module.exports = function install(BOOK, T) {
       fortuna: { edge: 0.9, note: '絲線過不了結界，她又跑不贏：直接走過去打，供奉很快就滿；三千大世界等她用掉道破再放' },
       conductor: { edge: 0.85, note: '結界把他和隊友隔開；三千大世界綁不住台上的人，只拿來砍台子' },
       phantom: { edge: -0.25, note: '結界關住他，他的滑步也出不去；他開斬斷思維的六秒退到結界另一邊' },
-      goliath: { edge: 0.6, note: '結界關得住他：圈外打一輪、等他揮空；三千大世界等他收劍再展開，淨化清得掉他的勇士' }
+      goliath: { edge: 0, note: '結界關得住他：圈外打一輪、等他揮空；三千大世界等他收劍再展開，淨化清得掉他的勇士' }
     }
   };
 
@@ -165,7 +165,7 @@ module.exports = function install(BOOK, T) {
       fortuna: { edge: 0.05, cover: 0.7, note: '結了盟她就看得到真身：沿著牆走到她身邊再撲，不要讓她先連上線' },
       conductor: { edge: 0.7, note: '敵方中板的時候腳步聲本來就不準，正好穿著皮摸到台子後面拆' },
       phantom: { edge: -0.95, note: '他的手比我長：等他抽到錐或槍、剛打完的時候撲一輪就走' },
-      goliath: { edge: -0.8, note: '爪子刮不動 300 生命：騙他揮空抓一下就走，不要留在劍的範圍裡' }
+      goliath: { edge: -0.95, note: '爪子刮不動 300 生命：騙他揮空抓一下就走，不要留在劍的範圍裡' }
     }
   };
 
@@ -211,7 +211,7 @@ module.exports = function install(BOOK, T) {
       fortuna: { edge: 0.65, note: '絲線每下才 12，在驚惶裡又少 5：直接走過去；她一直退就把煙囪往前放' },
       conductor: { edge: 0.7, note: '台上的人不會驚惶：煙囪放在台子旁邊，鑽過去用樺樹枝拆' },
       phantom: { edge: 0.5, note: '他要貼上來才有傷害：驚惶裡每一下少 5，九種武器都虧；陷阱放在腳邊' },
-      goliath: { edge: 0, way: 'far', note: '驚惶讓那一刀少 5，不夠：把他引進煙囪和盒子中間慢慢磨，樺樹枝只在他收劍的時候抽' }
+      goliath: { edge: -0.15, way: 'far', note: '驚惶讓那一刀少 5，不夠：把他引進煙囪和盒子中間慢慢磨，樺樹枝只在他收劍的時候抽' }
     }
   };
 
@@ -238,7 +238,7 @@ module.exports = function install(BOOK, T) {
       fortuna: { edge: -0.55, note: '站著瞄準就會被線一直磨：離她 260 px 以上再瞄準，射完就換地方' },
       conductor: { edge: 0.95, note: '台上的人站著不動，小地圖還標出他在哪裡：隔著整張地圖一直射' },
       phantom: { edge: -0.95, note: '他只要半秒就滑到身邊：離他一個畫面以上再瞄準' },
-      goliath: { edge: -0.9, note: '他走不快，但是一刀就沒命：離他一個畫面瞄準，走近了就換地方' }
+      goliath: { edge: -0.95, note: '他走不快，但是一刀就沒命：離他一個畫面瞄準，走近了就換地方' }
     }
   };
 
@@ -302,7 +302,7 @@ module.exports = function install(BOOK, T) {
       fortuna: { edge: 0.95, note: '一個飛吻就換到一輪：走進 200 px 橫著靠近再送，魅惑到就貼上去抽到底' },
       conductor: { edge: 0.8, note: '台上魅惑不到他，深淵也拉不動：躍起砸台子；他沒登台的時候一個飛吻就結束' },
       phantom: { edge: -0.95, note: '魅惑會被斬斷思維解掉：等他開完那六秒再送飛吻' },
-      goliath: { edge: 0.4, note: '魅惑對他有用，但是劍舉起來就停不了：等他揮完再送飛吻，抽兩下就退出去' }
+      goliath: { edge: -0.45, note: '魅惑對他有用，但是劍舉起來就停不了：等他揮完再送飛吻，抽兩下就退出去' }
     }
   };
 
@@ -313,7 +313,7 @@ module.exports = function install(BOOK, T) {
     band: (M) => [M.arm.R * 0.3, M.arm.R - 14],
     combos: [{ id: '勇士連斬', steps: ['champion', 'hit', 'hit', 'hit'] }, { id: '勇士一刀', steps: ['champion', 'hit'] }],
     strong: (v) => (champ(v) ? 1 : 0),
-    weak: (v) => (!champ(v) && v.act !== ACT.HEFT && v.cd('champion') > 2 ? 0.35 : 0),                        // 慢就是代價：揮完那一刀，接下來一秒半什麼都做不了
+    weak: (v) => (!champ(v) && v.act !== ACT.HEFT && v.cd('champion') > 2 ? 0.35 : 0),                        // 慢就是代價：揮完那一刀，接下來兩秒多什麼都做不了
     hold: (M, f, now) => M.heftHold(f, now),
     // 挑打得到的：動不了的、逼到牆角的、正在放招的、隊友說按住了的先；離得遠又跑得掉的不要
     prefer(M, f) { const now = M.look.now, p = M.tm.pin; return (f.d < M.arm.R + 60 && M.trapped(f, now) ? 0.8 : 0) + (p && p.who === f.id && now < p.until ? 0.8 : 0) - Math.max(0, f.d - (champ({ lx: M.look.me.lx }) ? 200 : 110)) / 150 + (f.arm.gun ? 0 : 0.15); },
@@ -329,19 +329,19 @@ module.exports = function install(BOOK, T) {
       if (f.arm.gun && f.d > R + 20) { pl.cover = M.tm.on && M.knownMates(now).length ? 0 : 0.7; pl.wB = 0.35; }                  // 只有自己一個：躲在牆後面等他走近；有隊友就走在前面擋著
     },
     vs: {
-      vampire: { edge: -0.7, cover: 0.9, note: '他會一直退著射：躲在牆後面等他走近，有隊友就等隊友把他按住' },
-      wendigo: { edge: 0, note: '他舉盾就照砍：推到牆上再痛一次；飛戟躲不掉，趁戟不在他手上的三秒貼過去' },
-      dullahan: { edge: -0.1, note: '他撞不動我：停在我面前就是一刀' },
-      lich: { edge: -0.7, cover: 0.9, note: '走不到他身邊：沿著牆走，等隊友先抓住他' },
-      succubus: { edge: -0.4, note: '舉劍的時候魅惑不到我：她送飛吻的那一刻舉劍' },
-      marksman: { edge: 0.9, cover: 0.6, note: '他瞄準的時候站著不動：沿著牆走到他旁邊，一刀就結束' },
-      skinwalker: { edge: 0.8, note: '他一定要貼上來，等他撲過來就舉劍' },
-      yulefiend: { edge: 0, note: '不要追進盒子中間；他站在煙囪旁邊不動的時候開勇士' },
-      miko: { edge: -0.6, note: '她的結界會關住我：關住就站著等，她進來的時候舉劍' },
+      vampire: { edge: -0.55, cover: 0.9, note: '他會一直退著射：躲在牆後面等他走近，有隊友就等隊友把他按住' },
+      wendigo: { edge: 0.5, note: '他舉盾就照砍：推到牆上再痛一次；飛戟躲不掉，趁戟不在他手上的三秒貼過去' },
+      dullahan: { edge: 0.4, note: '他撞不動我：停在我面前就是一刀' },
+      lich: { edge: -0.45, cover: 0.9, note: '走不到他身邊：沿著牆走，等隊友先抓住他' },
+      succubus: { edge: 0.45, note: '舉劍的時候魅惑不到我：她送飛吻的那一刻舉劍' },
+      marksman: { edge: 0.95, cover: 0.6, note: '他瞄準的時候站著不動：沿著牆走到他旁邊，一刀就結束' },
+      skinwalker: { edge: 0.95, note: '他一定要貼上來，等他撲過來就舉劍' },
+      yulefiend: { edge: 0.15, note: '不要追進盒子中間；他站在煙囪旁邊不動的時候開勇士' },
+      miko: { edge: 0, note: '她的結界會關住我：關住就站著等，她進來的時候舉劍' },
       fortuna: { edge: 0, cover: 0.8, note: '追不到她：躲在牆後面，等她走近、或被隊友抓住' },
-      phantom: { edge: 0.35, note: '他血不多：滑進來的那一下舉劍，他環繞在我身上的時候照砍' },
+      phantom: { edge: 0.75, note: '他血不多：滑進來的那一下舉劍，他環繞在我身上的時候照砍' },
       goliath: { edge: 0, note: '誰先揮空誰輸：站在劍剛好搆不到的地方，等他收劍再上' },
-      conductor: { edge: 0.6, note: '台子不會躲：走到旁邊一刀一刀砍，五刀就碎；他沒登台的時候追不上他，留給別人' }
+      conductor: { edge: 0.6, note: '台子不會躲：走到旁邊一刀一刀砍，四刀就碎；他沒登台的時候追不上他，留給別人' }
     }
   };
 
@@ -400,7 +400,7 @@ module.exports = function install(BOOK, T) {
       fortuna: { edge: 0.95, note: '貼上去就贏：絲線橫著滑得掉，道破用掉之後再開 Furioso' },
       conductor: { edge: 0.95, note: '他逃不掉：滑過去打，台子不會還手，正好把九種武器都打中一次' },
       phantom: { edge: 0, note: '看他剛打完哪一把：慢的那幾把（大劍、錘子）打完就是我的時間；他的面具碎了先退三秒' },
-      goliath: { edge: -0.35, note: '一刀就是半條命：看到他舉劍馬上滑出去，揮空了再滑進去打；環繞不要在他舉劍的時候用' }
+      goliath: { edge: -0.75, note: '一刀就是半條命：看到他舉劍馬上滑出去，揮空了再滑進去打；環繞不要在他舉劍的時候用' }
     }
   };
 
@@ -433,7 +433,7 @@ module.exports = function install(BOOK, T) {
       miko: { edge: -0.7, note: '被結界隔開就靠自己了：台子還夠厚就繼續演奏，結界八秒就消失' },
       fortuna: { edge: -0.5, note: '在台上她封不到我；沒登台的時候離她 260 px 以上' },
       phantom: { edge: -0.95, note: '滑一下就到台子旁邊：看到他的加護目標是我就先下台' },
-      goliath: { edge: -0.3, note: '他走得最慢、慢板又拖不慢他：離他一個畫面登台，看他走近就先下台；一刀 115，台子撐不過五刀' },
+      goliath: { edge: -0.3, note: '他走得最慢、慢板又拖不慢他：離他一個畫面登台，看他走近就先下台；一刀 130，台子撐不過四刀' },
       conductor: { edge: 0, note: '誰的台子先碎誰輸：叫最能打的人繞過去拆，自己先放慢板撐著' }
     }
   };

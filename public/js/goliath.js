@@ -136,10 +136,10 @@
     return G.maker({ cell: CELL, scale: SCALE, poses: POSES, lift: LIFT, ring: RING, line: C.outline, draw: function (E, i, info) { if (i >= POSE.FALL + 2) drawFall(E, C, i - POSE.FALL - 2, info); else drawStand(E, C, i, info); } });
   }
   /*
-   * 大劍（單獨一層）：原點 = 右手握的地方，劍柄在後面 8、劍尖在前面 31（放大 1.6 倍，一共 62 px）。沒有裝飾的一大片黑鐵，兩側的刃磨亮，中間一道血槽，刃上幾個缺口。
+   * 大劍（單獨一層）：原點 = 右手握的地方，劍柄在後面 8、劍尖在前面 36（放大 1.74 倍；V0.47.1 加長，揮出去時劍尖到得了 80 px）。沒有裝飾的一大片黑鐵，兩側的刃磨亮，中間一道血槽，刃上幾個缺口。
    * ang 劍尖指的方向、p 往上翹多少
    */
-  var LEN = 31, BUTT = 8, HALF = 3.5;
+  var LEN = 36, BUTT = 8, HALF = 3.5;
   function blade(look, ang, p) {
     var C = colorsOf(look || {});
     return G.single(180, SCALE, ang, C.outline, function (E) {

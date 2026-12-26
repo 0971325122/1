@@ -137,7 +137,30 @@
     dash: 1, assault: 1, feed: 1, impale: 1, crusade: 1, sever: 1, wrath: 1, blink: 1, flue: 1, opening: 1, flight: 1, mount: 1, execute: 1, rush: 1, dragon: 1, slide: 1, orbit: 1, furioso: 1
   };
 
+  // ---------------------------------------------------------------- 傷害是不是法術（V0.47.1）：被動「重甲」（角色的 plating）只減免不是法術的
+  // 分法：拿在手上砍的、射的、炸的、撞的、咬的、流的血、普通的火 = 0；咒語、魔法火、血術、神力、絲線這種憑空變出來的 = 1。
+  // **之後加新武器、新技能要在這裡補一筆**（test/v45-goliath.js 會檢查有沒有漏）。一招裡兩種都有的（品牌經理的金釘與巨錘），造成傷害的那一行另外寫 magic: true / false。
+  var MAGIC = {
+    // 武器代號（shared/weapons.js 的 id；代號共用的「角色技能」看下面的 skill）
+    weapon: {
+      scroll: 1, curse: 1, death_fog: 1, plague: 1, clotspear: 1, undying_drain: 1, flight_burst: 1, investiture: 1, nail_pursuit: 1, gluttony: 1,
+      magicbullet: 1, hexfire: 1, recoil_bullet: 1, shide: 1, hellfire: 1, goldthread: 1, covenant: 1, lighthammer: 1, baton: 1,
+      bat: 0, katana: 0, dagger: 0, machete: 0, shield: 0, pistol: 0, rifle: 0, sniper: 0, shotgun: 0, skull_crusher: 0, fists: 0, fireaxe: 0, hammer: 0, polearm: 0, smg: 0, lmg: 0, revolver: 0,
+      knuckle_barrage: 0, ground_pound: 0, overdrive_rush: 0, frag: 0, flash: 0, smoke: 0, execution_dive: 0, dragon_fist: 0, flay: 0, headshot: 0,
+      blade: 0, starvation: 0, claws: 0, nightfeast: 0, halberd: 0, bleed: 0, lance: 0, zbite: 0, zclaw: 0, scavclaw: 0, brawl: 0, kingsblade: 0, maul: 0, thornblade: 0, tailwhip: 0, boneclaw: 0, stomp: 0, worldtail: 0,
+      birch: 0, gift_coal: 0, gift_prank: 0, gohei: 0, cane: 0, phaxe: 0, phawl: 0, phsword: 0, phgun: 0, phhammer: 0, phgreat: 0, phlance: 0, phwhip: 0, phscythe: 0, colossusblade: 0, shield_crash: 0
+    },
+    // 角色技能的 kind（只列會造成傷害的）
+    skill: {
+      collapse: 1, bloodnight: 1, diffuse: 1, firewave: 1, whisper: 1, gravearms: 1, vortex: 1, dread: 1, tether: 1, rite: 1, blight: 1, doom: 1, cocoon: 1, torrent: 1, lash: 1, pikes: 1,
+      verdict: 1, impale: 1, revelation: 1, proclaim: 1, kiss: 1, abyss: 1, haze: 1, pride: 1, envy: 1, seeker: 1, downpour: 1, seventh: 1, kekkai: 1, harae: 1, homura: 1, muga: 1, sanzen: 1,
+      judgment: 1, torment: 1, erase: 1,
+      dash: 0, hurl: 0, gnaw: 0, onslaught: 0, opening: 0, assault: 0, feed: 0, crusade: 0, sever: 0, behead: 0, mount: 0, wrath: 0, maw: 0, yulenight: 0, orbit: 0, furioso: 0, sortie: 0
+    }
+  };
+
   return {
+    MAGIC: MAGIC,
     BAD: BAD, BUFF: BUFF, STACK: STACK, KEEP: KEEP, SUMMON: SUMMON, PROP: PROP, GROUND: GROUND, MOVES: MOVES,
     summonOf: function (chr) { return chr && SUMMON.hasOwnProperty(chr.id) ? SUMMON[chr.id] : null; }
   };

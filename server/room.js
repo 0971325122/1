@@ -3789,6 +3789,7 @@ class Room {
     if (aloft || v.vow || firm) { kb = 0; stun = 0; }                  // 「誓約」生效中（V0.10.1）：不會被擊退、暈眩
     // V0.44：無止境的飢餓第 4 級——受到的所有傷害打折，固定傷害也算；直接處決（o.slay：即死年、釘刑這一類）不打折
     if (v.hg.taken > 0 && !o.slay) mult *= v.hg.takenMult;
+    if (v.chr.plating && !o.slay && !this.magical(a, o)) mult *= 1 - v.chr.plating.taken;      // V0.47.1：重甲——不是法術的傷害打折（固定傷害也算，直接處決不算）
     let dmg = Math.max(0, Math.round(amount * mult));
     if (a && a !== v) a.hitT = now;
     if (dmg > 0) v.hurtT = now;                                // V0.19：鱗片要多久沒受傷才長回來
@@ -4869,7 +4870,7 @@ Serpent.install(Room, { EPS, r1, r2, nextAttackAt });
 Hex.install(Room, { EPS, r1, r2, uidOf, cdKey, skillW, normAngle, angDiff });
 require('./body').install(Room, { angDiff });      // 不是小圓的受擊形狀（環繞世界之蛇的站立圖）
 Phantom.install(Room, { EPS, r1, r2, uidOf, cdKey, charW, nextAttackAt, angDiff });      // V0.43：魅影（要排在 body 後面：它包了 stepEq）
-Goliath.install(Room, { EPS, r1, r2, uidOf, cdKey, charW, nextAttackAt, angDiff });      // V0.45：歌利亞（它包了 lureMove、slowOf、interrupt、applyCharm…，要排在那些檔案後面）
+Goliath.install(Room, { EPS, r1, r2, uidOf, cdKey, charW, skillW, nextAttackAt, angDiff });      // V0.45：歌利亞（它包了 lureMove、slowOf、interrupt、applyCharm…，要排在那些檔案後面）
 Maestro.install(Room, { EPS, r1, r2, uidOf, cdKey });      // V0.47：樂團指揮（要排在魅影後面：它包了 steadfast、lureMove、slowOf、attackCd、hitROf…）
 Admin.install(Room);                               // V0.36.2：管理員指令
 Priest.install(Room, { EPS, r1, r2, uidOf, cdKey, charW, nextAttackAt, angDiff });      // V0.36：要排在最後面（它包了 steadfast、sealable、covHit、sightOf、lureMove、modsOf）

@@ -1160,6 +1160,13 @@
       add(rb, statLine([['擊退', mult(rs.knockback)], ['暈眩時間', mult(rs.stun)], ['受擊硬直', mult(rs.flinch)]].concat(rs.noSlow ? [['緩速', '完全免疫（定身、束縛照樣有效）']] : [], rs.anchor ? [['衝撞', '不動的目標：杜拉罕撞到他會停下']] : [])));
       add(info, rb);
     }
+    if (c.plating) {                                           // 被動「重甲」（V0.47.1）
+      var pg = c.plating, gb = h('div', 'lb-char-skill');
+      add(gb, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', 'plating', 24), h('b', null, pg.name), pg.en ? h('span', 'dim', pg.en) : null));
+      if (pg.desc) add(gb, h('div', 'lb-desc', pg.desc));
+      add(gb, statLine([['非法術傷害', '-' + num(pg.taken * 100) + '%'], ['法術傷害', '不變']]));
+      add(info, gb);
+    }
     if (c.devour) {                                            // 被動「食人巫術」：擊殺時把對方吃掉回血
       var dv = c.devour, vb = h('div', 'lb-char-skill'), vf = [['每次擊殺', '回復生命上限的 ' + num(dv.heal * 100) + '%（' + num(c.stats.hp * dv.heal) + '）' + (dv.time > 0 ? '，' + num(dv.time, 2) + ' 秒內吃完' : '')]];
       add(vb, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', 'devour', 24), h('b', null, dv.name), dv.en ? h('span', 'dim', dv.en) : null));
@@ -1699,7 +1706,7 @@
       wl.forEach(function (line) { add(b, h('span', 'lb-card-sub', line)); });
       // V0.12：有註解的被動（角色資料的 note）自己一行，註解直接放在名稱正下方（字比較大、粗體、有底色）；其他的照舊列在同一行
       var lp = lurePassives(c), noted = lp.filter(function (x) { return !!x.note; });
-      var pas = [c.passive, c.resist, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim, c.pierce, c.rally, c.domain, c.oath, c.relic, c.laststand, c.rider, c.headless, c.pact, c.flay, c.scales, c.omen, c.terror, c.gifts, c.offering, c.sense, c.hell, c.luck, c.ties, c.foresee, c.fickle, c.mask, c.grace].concat(lp.filter(function (x) { return !x.note; })).filter(Boolean).map(function (x) { return x.name; });
+      var pas = [c.passive, c.resist, c.plating, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim, c.pierce, c.rally, c.domain, c.oath, c.relic, c.laststand, c.rider, c.headless, c.pact, c.flay, c.scales, c.omen, c.terror, c.gifts, c.offering, c.sense, c.hell, c.luck, c.ties, c.foresee, c.fickle, c.mask, c.grace].concat(lp.filter(function (x) { return !x.note; })).filter(Boolean).map(function (x) { return x.name; });
       add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : '沒有主動技能')), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (pas.length && (lp.length || c.curse || c.shade || c.wither || c.reclaim || c.pierce || c.rally || c.domain || c.oath || c.relic || c.laststand || c.rider || c.headless || c.pact || c.terror || c.offering || c.ties || c.fickle || (c.resist && c.resist.anchor)) ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
       noted.forEach(function (x) { add(b, h('span', 'lb-card-sub', '被動：' + x.name), nameNote(x, 'card')); });
       add(r0, b);

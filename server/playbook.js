@@ -41,7 +41,8 @@
  */
 const CFG = require('../shared/config.js');
 const CHARS = require('../shared/characters.js');
-const { ACT } = require('../shared/weapons.js');
+const { ACT, WEAPONS } = require('../shared/weapons.js');
+const STATUS = require('../shared/status.js');
 
 const HR = CFG.HIT_R, IN = CFG.IN, FL = CFG.FL;
 
@@ -309,7 +310,7 @@ BOOK.vampire = {
     fortuna: { edge: 0.4, note: '她的線每下 12 左右、一秒多才一條：直接壓上去。開幕、狂暴等她用掉道破再放；被結盟就等三秒、站到她旁邊再剪斷' },
     conductor: { edge: 0.95, note: '他自己幾乎沒有傷害：沒登台就直接收掉；站在台上要先拆 500 生命的台子，血流剛好拿來疊血宴' },
     phantom: { edge: -0.95, note: '他只有槍打得到 220 px：在遠處用血流磨掉面具，碎了先退開四秒；疊到開幕再收' },
-    goliath: { edge: 0.7, way: 'far', band: [105, 170], note: '他追不上我：血流在劍搆不到的地方一直磨；開大劍的八秒退到畫面邊緣，開幕留到最後' }
+    goliath: { edge: 0.55, way: 'far', band: [105, 170], note: '他追不上我：血流在劍搆不到的地方一直磨；開大劍的八秒退到畫面邊緣，開幕留到最後' }
   }
 };
 
@@ -355,7 +356,7 @@ BOOK.wendigo = {
     fortuna: { edge: 0, way: 'close', note: '她跑得比我快、線又長，追不上就會被慢慢磨：舉著盾往牆角逼，用飛戟和超速進擊貼上去' },
     conductor: { edge: 0.9, note: '飛戟、長戟拆台最快；他一登台就不會動，超速進擊過去站在旁邊砸' },
     phantom: { edge: -0.15, note: '他的長槍、鞭子搆得到我，其他的搆不到：站在戟的距離打，飛戟等他環繞結束、落地的那一刻' },
-    goliath: { edge: 0, note: '盾擋得住那一刀，但會被推 140 px：不要背對牆擋；等他揮完再進去戳，飛戟、超速進擊都等他收劍' }
+    goliath: { edge: -0.5, note: '盾擋得住那一刀，但會被推 140 px：不要背對牆擋；等他揮完再進去戳，飛戟、超速進擊都等他收劍' }
   }
 };
 
@@ -385,7 +386,7 @@ BOOK.dullahan = {
     fortuna: { edge: 0.9, note: '她逃不掉：衝一輪就結束。有隊友被她連著的話先衝她，線就全斷了' },
     conductor: { edge: 0.95, note: '台子推不動，衝撞只算傷害：下馬在旁邊連斬；沒登台的話一輪衝撞就倒' },
     phantom: { edge: -0.9, note: '他血不多、一直滑：等他滑完那 0.4 秒再衝；斬首的扇形他滑得出去，留到他被撞暈' },
-    goliath: { edge: 0.1, note: '撞不動他，衝過去只會停在劍下：在劍外面騙他揮空，收劍的那一秒進去砍兩下就走' }
+    goliath: { edge: -0.4, note: '撞不動他，衝過去只會停在劍下：在劍外面騙他揮空，收劍的那一秒進去砍兩下就走' }
   },
   /*
    * 一輪的節奏：
@@ -504,4 +505,7 @@ const ROLE = {
 };
 const roleOf = (c, v) => { const r = c && ROLE[c.id]; return !r ? 'assault' : v && r.now ? r.now(v) : r.main; };
 
-module.exports = { KINDS, USE, BOOK, BASIC, about, guess, strong, weak, of: book, ROLES, ROLE, roleOf };
+// V0.47.1：他手上的武器是不是法術（重甲擋不擋得住）
+const magicArm = (t) => { const w = WEAPONS[t.w]; return !!w && STATUS.MAGIC.weapon[w.id] === 1; };
+
+module.exports = { magicArm, KINDS, USE, BOOK, BASIC, about, guess, strong, weak, of: book, ROLES, ROLE, roleOf };

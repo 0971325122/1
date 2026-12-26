@@ -218,6 +218,8 @@
  *           knockback 受到的擊退倍率（0 = 完全不會被擊退）、stun 暈眩時間倍率（0.5 = 減半）、flinch 受擊硬直時間倍率
  *           V0.45：anchor true = 永遠是「不動的目標」（強制擊飛也推不動、會讓衝撞停下）、noSlow true = 不會被緩速（定身、束縛照樣有效）
  *
+ *   plating 被動「重甲」（V0.47.1；null = 沒有）：不是法術的傷害打折——name、en、desc、taken 減免多少（0.3 = 少受三成）。哪些算法術在 shared/status.js 的 MAGIC
+ *
  *   devour  被動「食人巫術」這一類（null = 沒有）：擊殺敵人時把對方吃掉回復生命
  *           name 名稱、en 英文名、desc 說明、color 顏色、
  *           heal 每次擊殺回復「生命上限 × 這個比例」（0.5 = 50%；hunger 的等級可以把它提高）、time 花幾秒吃完（生命在這段時間內慢慢回上來；被打死就沒了）。
@@ -2895,6 +2897,10 @@
       desc: '不會被擊退、擊飛、緩速，也不會有受擊硬直；衝撞他的人會停下來。暈眩、抓取、魅惑、混亂照樣有效。',
       knockback: 0, stun: 1, flinch: 0, anchor: true, noSlow: true
     },
+    plating: {                                           // V0.47.1（使用者指定：不是法術的傷害都少受 30%）
+      name: '重甲', en: 'Heavy Plate', taken: 0.3,
+      desc: '不是法術的傷害都少受 30%：刀劍、槍彈、爆炸、衝撞、撕咬、流血都算。咒語、魔法火、血術、神力、絲線照樣全額（夜宴的血流不算血術）。'
+    },
     skills: [{
       kind: 'sortie', name: '出擊', en: 'Sortie', color: '#d8a860',
       desc: '對 40 px 內的一名隊友發出請求，他在 3 秒內按 F 同意，就單手把他抓起來，0.4 秒後朝準心擲出去（最遠 240 px，飛得過掩體、飛不過牆）。飛行中不會受傷。落地時半徑 60 px 內的敵人受到 40 傷害並暈眩 0.8 秒，隊友移速 +25% 持續 3 秒。沒同意只冷卻 1 秒。需要隊友。',
@@ -3064,7 +3070,7 @@
       weapons: weapons,
       weapon: weapons[0] || null,          // 第一把（進場時拿在手上；'hurl' 擲出去的就是它）
       skills: [null, null, null],          // Q / E / C；角色自己的技能是物件（kind 見上面），沿用 weapons.js 的技能是 { kind: 'weapon', ref }
-      death: null, passive: null, flight: null, resist: null, devour: null, hunger: null,
+      death: null, passive: null, flight: null, resist: null, plating: null, devour: null, hunger: null,
       curse: null, shade: null, sets: null, aux: null,
       ult: null, ultTier: -1, locks: null,
       base: idStr(raw.base) ? raw.base : null,      // V0.10：這一筆是照哪個角色改的（可以拿那個角色的專屬武器）
@@ -3178,6 +3184,8 @@
     if (rs && typeof rs === 'object') {
       c.resist = { name: str(rs.name, '不屈'), en: str(rs.en, ''), desc: str(rs.desc, ''), knockback: num(rs.knockback, 1, 0, 10), stun: num(rs.stun, 1, 0, 10), flinch: num(rs.flinch, 1, 0, 10), anchor: !!rs.anchor, noSlow: !!rs.noSlow };
     }
+    var pl0 = raw.plating;
+    if (pl0 && typeof pl0 === 'object') c.plating = { name: str(pl0.name, '重甲'), en: str(pl0.en, ''), desc: str(pl0.desc, ''), taken: num(pl0.taken, 0.3, 0, 0.95) };      // V0.47.1
     var dv = raw.devour;
     if (dv && typeof dv === 'object') {
       if (dv.after !== undefined || dv.hpBonus !== undefined) {

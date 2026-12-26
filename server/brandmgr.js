@@ -462,7 +462,7 @@ function install(Room, T) {
     let n = 0;
     this.meleeArc(p, s.ang, k.strikeRange * this.brandMods(p).range, k.strikeArc, new Set(), 0, (q) => {
       n++;
-      this.damage(q, p, k.strikeDamage, { kind: 'skill', w: s.w, dir: s.ang, kb: k.strikeKnockback, stun: k.strikeStun, x: q.x, y: q.y, nocrit: true, chase: s.tok, hammer: true });
+      this.damage(q, p, k.strikeDamage, { kind: 'skill', w: s.w, dir: s.ang, kb: k.strikeKnockback, stun: k.strikeStun, x: q.x, y: q.y, nocrit: true, chase: s.tok, hammer: true, magic: false });
     }, k.strikeDamage);
     s.n++;
     this.events.push(['cs', p.id, 15, n, s.slot, s.uid, r1(p.x), r1(p.y), s.n]);
@@ -494,7 +494,7 @@ function install(Room, T) {
       if (q.nl && q.nl.o === p.id) q.nl = null;
       this.damage(q, p, dmg, {
         kind: 'skill', w: s.w, dir: d > 0.5 ? Math.atan2(q.y - p.y, q.x - p.x) : p.aim, kb: m.kb * (1 - 0.5 * Math.min(1, d / m.radius)), stun: m.stun,
-        x: q.x, y: q.y, nocrit: true, fin: true, chase: s.tok, hammer: true
+        x: q.x, y: q.y, nocrit: true, fin: true, chase: s.tok, hammer: true, magic: false
       });
       if (!p.alive || p.seq !== s) return;
     }
@@ -571,7 +571,7 @@ function install(Room, T) {
       }
       this.events.push(['cs', p.id, 10, hit ? hit.id : 0, s.slot, s.uid, r1(s.tx), r1(s.ty)]);
       if (hit) {
-        this.damage(hit, p, k.nailDamage, { kind: 'skill', w: s.w, dir: -DOWN, kb: 0, stun: 0, x: hit.x, y: hit.y, nocrit: true, pierce: true, chase: s.tok });
+        this.damage(hit, p, k.nailDamage, { kind: 'skill', w: s.w, dir: -DOWN, kb: 0, stun: 0, x: hit.x, y: hit.y, nocrit: true, pierce: true, chase: s.tok, magic: true });
         if (!p.alive || p.seq !== s) return;
         if (hit.alive) this.nailDown(hit, p, k.pin, now);
       }
@@ -591,7 +591,7 @@ function install(Room, T) {
         if (d > k.pinRange + PR) continue;
         if (d > PR && Math.abs(T.angDiff(Math.atan2(dy, dx), s.ang)) > half) continue;
         if (!this.losTo(p.x, p.y, q)) continue;
-        this.damage(q, p, k.pinDamage, { kind: 'skill', w: s.w, dir: DOWN, kb: 0, stun: 0, x: q.x, y: q.y, nocrit: true, pierce: true, chase: s.tok });
+        this.damage(q, p, k.pinDamage, { kind: 'skill', w: s.w, dir: DOWN, kb: 0, stun: 0, x: q.x, y: q.y, nocrit: true, pierce: true, chase: s.tok, magic: true });
         if (!p.alive || p.seq !== s) return;
         if (q.alive && this.nailDown(q, p, k.pinTime, now)) n++;
         list.push(q.id, Math.round(q.x), Math.round(q.y));

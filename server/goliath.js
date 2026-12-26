@@ -15,6 +15,7 @@
  *   q.bst   落地後的移速 { until, move }（任何角色）
  *   q.skid  舉著盾被推著滑 { ux, uy, t0, time, dist, gone 已經滑了多遠, o, osid, dmg }（任何拿盾的角色）
  * ── 規則 ────────────────────────────────────────────────────
+ *   重甲（V0.47.1，角色的 plating）：damage() 裡問 magical()，不是法術的傷害打折。哪些算法術在 shared/status.js 的 MAGIC；「角色技能」共用的代號照攻擊者的角色找是哪一招。
  *   打不斷：舉劍到揮完，暈眩先記在 gs.stun、魅惑、恐懼、混亂、震懾先記在 gs.todo，揮完那一刻才開始算（時間是完整的）。被抓住、被釘住的話對方照樣貼上來，
  *           但這一刀照樣揮出去，揮完才真的動不了；踩到禮物陷阱要等揮完才會被吞。死亡才會讓這一刀消失。
  *   格擋：對方正舉著盾、而且真的擋到這一刀（damage() 回傳 2）就被推走。只看「正在舉盾」，所以之後新增的盾一樣適用。Boss、有「不受動搖」的人推不動；被抓住、被釘住的不推。
@@ -42,6 +43,7 @@
 const CFG = require('../shared/config.js');
 const { WEAPONS, ACT, weaponConfig } = require('../shared/weapons.js');
 const CHARS = require('../shared/characters.js');
+const STATUS = require('../shared/status.js');
 
 const DT = CFG.DT, PR = CFG.PLAYER_R;
 const GO_KINDS = { sortie: 1, champion: 1 };
@@ -52,7 +54,12 @@ const SOLID = { wall: 1, door: 1 };
 
 function install(Room, T) {
   const P = Room.prototype;
-  const { EPS, r1, r2, uidOf, cdKey, charW, nextAttackAt } = T;
+  const { EPS, r1, r2, uidOf, cdKey, charW, skillW, nextAttackAt } = T;
+  // 這個角色的「角色技能」代號各是不是法術（同一個代號只要有一招是法術就算）
+  const magicCodes = (c) => {
+    if (!c._magic) { const m = {}; for (const k of c.allSkills || []) if (k && STATUS.MAGIC.skill[k.kind] !== undefined) { const w = skillW(k, k.slot === undefined ? 0 : k.slot); m[w] = Math.max(m[w] || 0, STATUS.MAGIC.skill[k.kind]); } Object.defineProperty(c, '_magic', { value: m }); }
+    return c._magic;
+  };
   const who = (room, id, sid) => { const q = room.byId.get(id); return q && q.sid === sid && !q.gone ? q : null; };
 
   // ------------------------------------------------------------------ 身上的狀態
@@ -74,6 +81,15 @@ function install(Room, T) {
   };
   // 這個模式有沒有隊友（出擊用得上嗎）
   P.hasMates = function () { return !!this.sides || !!this.coop; };
+
+  // ------------------------------------------------------------------ 重甲：這一下是不是法術
+  P.magical = function (a, o) {
+    if (o.magic !== undefined) return o.magic;
+    const w = WEAPONS[o.w]; if (!w) return false;
+    if (w.skill !== 'charskill') return STATUS.MAGIC.weapon[w.id] === 1;
+    if (w.ofKind) return STATUS.MAGIC.skill[w.ofKind] === 1;
+    return !!a && magicCodes(a.chr)[o.w] === 1;
+  };
 
   // ------------------------------------------------------------------ 大劍
   P.heftSwing = function (p, w, now, want) {

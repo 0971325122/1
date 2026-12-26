@@ -1793,6 +1793,7 @@
     // ---- V0.45（歌利亞）：大劍、撞牆、被動、兩個技能
     'weapon:colossusblade': ['.........www', '........wGGw', '.......wGGGw', '......wGGGw.', '.....wGGGw..', '....wGGGw...', '...wGGGw....', '.g.wGGw.....', '..ggww......', '..kgg.......', '.kk..g......', 'k...........'],
     'weapon:shield_crash': ['..oooooooooo', '..oGGoGGGoGG', '..ooGooooooo', '..GoGGGoGGGo', 'r.oooGooGooo', 'rrGGooooGGGo', 'r.oooGooooGo', '..GGoGGoGGGo', '..ooooGooooo', '..oGGGoGGoGG', '..oooooooooo', '............'],
+    'passive:plating': ['............', '.ooooooooo..', 'oGwGGGGGGgo.', 'oGGkGGGkGgo.', 'oGGGGGGGGgo.', 'ooooooooooo.', '.oGwGGGGGGgo', '.oGGkGGGkGgo', '.oGGGGGGGGgo', '.ooooooooooo', '..oggggggo..', '...oooooo...'],      // V0.47.1：一層疊一層的鐵片
     'passive:goliath': ['.oooooooooo.', '.oGGGGGGGGo.', '.oGwGGGGGGo.', '.oGGGGGGGGo.', '.ookkkkkkoo.', '.oGGGGGGGGo.', 'ooGGGggGGGoo', 'oGGGGggGGGGo', 'oGGGGggGGGGo', 'oGGGGggGGGGo', 'oggggggggggo', 'oooooooooooo'],
     'ckind:sortie': ['.........yy.', '........ywwy', '......y.ywwy', '.....y...yy.', '...y....y...', '..y.........', '.oo..oo.....', 'oGGooGGo....', 'oGGGGGGo....', 'oGggggGo....', '.oGGGGo.....', '..oooo......'],
     'ckind:champion': ['.....ww.....', '.....ww.....', '....wGGw....', '....wGGw....', '....wGGw....', '....wGGw....', '....wGGw....', '.rr.wGGw.rr.', '.rRRRRRRRRr.', '..r..GG..r..', '.....GG.....', '.....rr.....'],
@@ -2020,7 +2021,9 @@
   function drawQuart(g, Wc, Hc, ch, pose, dir, lv, scale) {
     var A = quartOf(ch.look), P = pose === 2 ? A.POSE.WALK : pose, f = quartFrame(ch.idx, lv, P, dir), n = f.cell, k = scale || Math.max(1, Math.floor((Math.min(Wc, Hc) + 8) / (n > 64 ? 62 : 28))), x = Math.round(Wc / 2 - n / 2 * k), y = Math.round(Hc / 2 - n / 2 * k), w, h, a, im, c;
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, Wc, Hc); g.imageSmoothingEnabled = false;
-    g.fillStyle = 'rgba(10,8,16,0.38)'; g.fillRect((Wc - 17 * k) >> 1, (Hc >> 1) + 7 * k, 17 * k, 4 * k); var back = f.wp && f.wp.back; if (!back) g.drawImage(f.img, x, y, n * k, n * k);      // back：V0.45，拖在身後的大劍先畫
+    var back = f.wp && f.wp.back, sx = 0, sy = 0;
+    if (back) { h = f.info.grip; a = dir * Math.PI / 4 + f.wp.a; w = A.LEN * A.SCALE; sx = -Math.round((h[0] - n / 2 + Math.cos(a) * w) * k * 0.34); sy = -Math.round((h[1] - n / 2 + Math.sin(a) * w) * k * 0.34); x += sx; y += sy; }      // V0.47.1：整個人往劍的反方向挪一點，劍尖才不會被框切掉
+    g.fillStyle = 'rgba(10,8,16,0.38)'; g.fillRect(((Wc - 17 * k) >> 1) + sx, (Hc >> 1) + 7 * k + sy, 17 * k, 4 * k); if (!back) g.drawImage(f.img, x, y, n * k, n * k);      // back：V0.45，拖在身後的大劍先畫
     if (f.wp && (scale || Hc > 60) && (w = A.halberd || A.katana || A.blade)) { h = f.info.grip || f.info.hands[1]; a = dir * Math.PI / 4 + f.wp.a; im = w(ch.look, a, f.wp.p, lv); c = mk(im.w, im.h); var q = ctxOf(c), d = q.createImageData(im.w, im.h); d.data.set(im.d); q.putImageData(d, 0, 0); g.drawImage(c, x + (h[0] - im.x) * k, y + (h[1] - im.y) * k, im.w * k, im.h * k); }
     if (back) g.drawImage(f.img, x, y, n * k, n * k);
   }
