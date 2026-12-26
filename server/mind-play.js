@@ -220,7 +220,7 @@ P.whereIs = function (id) { const m = this.look.me; if (id === m.id) return m.al
 P.upIn = function (kind) { const k = CH.skillOfKind(this.look.me.c, kind); return k && this.look.now - (this.castAt[k.uid] === undefined ? -9 : this.castAt[k.uid]) < 1.2 ? k.cooldown : k ? this.cdNow(k) : 99; };      // 放陷阱不會有事件（別人會知道那是陷阱），所以看技能列，不看自己記的
 P.hostileTo = function (id) { const t = this.look.tracks.get(id); return !!t && this.hostile(t); };
 P.isBig = big;
-P.shooter = (c) => { for (const w of c.weapons) { const W = WEAPONS.find((q) => q.id === w); if (W && W.type === 'gun') return true; } return false; };
+P.shooter = (c) => { if (c) for (const w of c.weapons) { const W = WEAPONS.find((q) => q.id === w); if (W && W.type === 'gun') return true; } return false; };
 // 還在成長、吃人頭有好處的角色
 P.grower = (c, bits, l) => (!!c.hunger && CH.hungerOfBits(c, bits) < 4) || (!!c.craving && CH.lureOf(l).stage < 3);
 // 他（me = 我自己）現在一下就收得掉這個人嗎：溫迪戈一戟（怎麼殺都算吃掉）、魅魔要用主動技能才算數

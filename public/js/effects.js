@@ -1579,6 +1579,7 @@
       b.rn = !!W.rune; b.dk = !!dark; b.gl = (Math.random() * 10) | 0;      // 咒言（卷軸，V0.8）：畫成一串發光的符文
       b.bo = !!W.bolt;                                     // 雷球（法術，V0.9.1）：青色的核、紅青兩色的雷纏著、拖著青光
       b.mw = !!W.maw;                                      // 巨口（暴食的渴望，V0.12）：一張張合的暗紫色大嘴，畫在 public/js/allure.js
+      b.wv = !!W.wave;                                     // 音波（指揮棒，V0.47）：畫在 public/js/ensemble.js
       b.ft = !!W.thread || W.id === 'covenant';           // 福爾圖娜的絲線、盟約（V0.33）：畫在 public/js/destiny.js
       b.sd = W.id === 'shide'; b.ang = ang; b.evil = false;                // 紙垂（V0.27）：畫在 public/js/kagura.js；evil = 荒魂時散出去的（燒著）
       // 彈道的殘留（V0.30）：自己有畫法的（食腐者之王、巨口）不留；狙擊步槍是整條線，不是一段一段
@@ -1917,6 +1918,7 @@
         }
         if (b.bo) { if (PA.Requiem) PA.Requiem.bolt(g, b); continue; }      // 食腐者之王的法術：一顆骷髏拖著殘魂
         if (b.mw && PA.Allure) { PA.Allure.maw(g, b); continue; }           // 暴食的渴望（V0.12）：長滿利齒的巨口
+        if (b.wv && PA.Ensemble) { PA.Ensemble.bullet(g, b); continue; }    // 音波（V0.47）
         if (b.ft && PA.Destiny) { PA.Destiny.bullet(g, b); continue; }      // 絲線、盟約（V0.33）
         if (b.sd && PA.Kagura) { PA.Kagura.bullet(g, b); continue; }        // 紙垂（V0.27）
         if (b.sr) {                                        // 血矛（V0.9.4）：暗紅的矛身、一截發亮的矛尖、尖端一點白，後面拖一道淡淡的血光

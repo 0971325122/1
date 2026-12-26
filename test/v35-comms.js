@@ -87,7 +87,7 @@ function match(seed, casts, humans, o) {
   await test('文字和邏輯分開：伺服器的程式裡沒有任何一句話的文字，送出去的只有代號和數字；角色自己的說法換得上去', async () => {
     const all = KINDS.slice(1).flatMap((k) => [k.saw, k.guess]).filter(Boolean).concat(LINES.WHY.filter(Boolean));
     for (const f of fs.readdirSync(path.join(ROOT, 'server'))) if (/\.js$/.test(f)) { const code = bare('server/' + f); for (const s of all) assert(!code.includes("'" + s + "'") && !code.includes('「' + s + '」'), `${f} 裡寫了「${s}」`); }
-    assert(!Object.keys(LINES.VOICE).length, '這一批先用中性短句'); LINES.VOICE.vampire = { spot: { saw: '測試甲', guess: '好像測試乙' } };
+    assert(Object.keys(LINES.VOICE).join() === 'conductor', '只有樂團指揮有自己的說法（V0.47）'); for (const k in LINES.VOICE.conductor) assert(CODE[k], '沒有這一種話：' + k); LINES.VOICE.vampire = { spot: { saw: '測試甲', guess: '好像測試乙' } };
     try { assert(LINES.text(CODE.spot, 1, 0, 'vampire') === '測試甲' && LINES.text(CODE.spot, 0, 0, 'vampire') === '好像測試乙' && LINES.text(CODE.help, 1, 0, 'vampire') === '需要支援' && LINES.text(CODE.spot, 1, 0, 'lich') === '發現敵人', '套不上去'); } finally { delete LINES.VOICE.vampire; }
   });
 

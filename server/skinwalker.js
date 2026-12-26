@@ -74,6 +74,8 @@ const EV = {
   qfs: [1, 2],
   // V0.45（歌利亞）：gsw / gsl 都是第 1 格
   gsh: [1, 2], gwl: [1, 2], gtx: [1, 2], gld: [1, 2],
+  // V0.47（樂團指揮）：opd / oms / ome / ohs 都是第 1 格；opg 送出的時候就已經是化名
+  obt: [1, 2], opg: null,
   die: null, left: null, gone: null, back: null, start: null, map: null, end: null, bo: null, zw: null, be: null, ex: null, hxe: null, mi: null
 };
 const DEF = [1];
@@ -198,6 +200,7 @@ function install(Room, T) {
     const swap = i => { const q = m.get(e[i]); if (q && q.wr) { if (out === e) out = e.slice(); out[i] = q.wr.alias; } };
     if (e[0] === 'sd' && e[2] !== 0 && e[2] !== 2) swap(1);
     else for (const i of at || DEF) swap(i);
+    if (e[0] === 'odc' && Array.isArray(e[5]) && e[5].some(r => m.has(r[0]))) { if (out === e) out = e.slice(); out[5] = e[5].map(r => { const q = m.get(r[0]); return q && q.wr ? [q.wr.alias].concat(r.slice(1)) : r; }); }      // V0.47
     if (e[0] === 'fbn' && Array.isArray(e[6]) && e[6].some(i => m.has(i))) { if (out === e) out = e.slice(); out[6] = e[6].map(i => { const q = m.get(i); return q && q.wr ? q.wr.alias : i; }); }
     if (e[0] === 'cs') {
       const a = this.byId.get(e[1]), k = a && a.chr.allSkills[e[5]], kind = k ? k.kind : '';

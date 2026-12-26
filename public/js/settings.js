@@ -19,6 +19,7 @@
     residue: 'std',       // 特效殘留多久：short 短 / std 標準 / long 長（V0.30）；特效品質「低」一律用短的
     dmgNumbers: true,     // 傷害數字（V0.2）
     volume: 0.6,          // 音量 0~1
+    music: 0.7,           // 樂章的音量 0~1（樂團指揮，V0.47）：接在總音量後面
     pixelPerfect: false,  // 只用整數倍放大
     showNames: true,
     mode: 'ffa',          // 大廳上次選的遊戲模式（V0.2）

@@ -705,3 +705,17 @@ body.touch #hud-ask { bottom: auto; top: calc(var(--touch-t, 6px) + var(--u) * 6
 #thoughts .th-msg { display: flex; flex-wrap: wrap; gap: 0 0.5em; padding: 0.05em 0; } #thoughts .th-msg > i { font-style: normal; width: 1.4em; text-align: center; background: #26323f; color: #9fd0ff; } #thoughts .th-msg.out > i { background: #3a3350; color: #e4ccff; } #thoughts .th-msg em { font-style: normal; } #thoughts .th-msg em.y { color: #8fe6a4; } #thoughts .th-msg em.n { color: #ff9a6b; }
 body.touch #thoughts { left: var(--touch-l, 52px); width: 52vw; max-width: 380px; font-size: 10px; }
 body.touch #thoughts .th-opt { grid-template-columns: 7em 3.4em 3.4em 1fr; padding-left: 0.3em; }
+
+/* ---- V0.47（樂團指揮）：指揮台的面板、樂章的狀態列、全場的生命 ---- */
+#hud-mae { margin-bottom: calc(var(--u) * 0.55); padding-bottom: calc(var(--u) * 0.5); border-bottom: 2px dashed var(--line); font-size: calc(var(--u) * 0.82); }
+#hud-mae .row { display: flex; align-items: baseline; gap: calc(var(--u) * 0.35); white-space: nowrap; }
+#hud-mae b { color: #eef2fa; overflow: hidden; text-overflow: ellipsis; } #hud-mae-time { margin-left: auto; color: #9fb8f0; }
+#hud-mae .bar { background: #141b30; margin-bottom: calc(var(--u) * 0.3); } #hud-mae-bar { background: #7fa6e8 !important; } #hud-mae.weak #hud-mae-bar { background: #eef2fa !important; } #hud-mae.off .bar { opacity: 0.4; }
+#hud-mae-pips { display: flex; gap: 2px; } #hud-mae-pips i { font-style: normal; width: 1.35em; text-align: center; background: #141b30; color: #6d7a99; border: 1px solid #22304f; } #hud-mae-pips i.on { background: #c9d3e6; color: #0b0f1c; border-color: #fff; }
+#hud-mae-wait { color: var(--dim); font-size: 0.92em; margin-left: auto; }
+#hud-mae-tip { display: none; margin-top: calc(var(--u) * 0.3); padding: 0.12em 0.45em; background: #1d2a4e; border-left: 3px solid #c9d3e6; color: #fff; font-weight: 700; white-space: nowrap; } #hud-mae-tip.on { display: block; }
+#hud-lure .row.sg .lbl, #hud-lure .row.sg b { color: #b8ccf6; } #hud-lure .row.se .lbl, #hud-lure .row.se b { color: #8791aa; } #hud-lure .row.wy .lbl, #hud-lure .row.wy b { color: #8791aa; }
+#hud-vitals { left: var(--u); top: calc(var(--u) * 13); width: calc(var(--u) * 10.5); display: flex; flex-direction: column; gap: 2px; font-size: calc(var(--u) * 0.72); line-height: 1.35; }
+#hud-vitals > div { position: relative; display: flex; justify-content: space-between; padding: 0 0.4em; background: rgba(11, 15, 28, 0.72); border-left: 2px solid #7fa6e8; overflow: hidden; }
+#hud-vitals > div > i { position: absolute; left: 0; top: 0; bottom: 0; background: #2a3f7c; } #hud-vitals > div > span, #hud-vitals > div > b { position: relative; color: #eef2fa; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#hud-vitals > .foe { border-left-color: #4c566e; } #hud-vitals > .foe > i { background: #3a4257; } #hud-vitals > .me { outline: 1px solid #c9d3e6; } #hud-vitals > .low > b { color: #fff; text-decoration: underline; }

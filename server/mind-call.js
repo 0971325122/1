@@ -188,7 +188,7 @@ const CALL_HEAR = {
     if (M.stake('aid', m.pts || 3, d) < M.goalNow(now)) return { no: 'goal', news: false }; if (M.tm.later.some((q) => q.m.k === CODE.full)) return null; M.tm.later.push({ at: now + s * 0.25, m, eta: s }); return { yes: true, news: true };
   }
 };
-P.callHear = function (id, m, now, at, alive) { const h = CALL_HEAR[id]; return h ? h(this, m, now, at, alive) : null; };
+P.callHear = function (id, m, now, at, alive) { const h = CALL_HEAR[id], b = h ? undefined : this.bandHear(id, m, now, at, alive); return h ? h(this, m, now, at, alive) : b === undefined ? null : b; };
 
 // ------------------------------------------------------------------ 怎麼做
 P.callPick = function (f, now) {

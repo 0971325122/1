@@ -409,6 +409,7 @@
       if (e.pointerId !== ax.id) return;
       var K = view.aux;
       if (K && K.kind === 'flue') { if (e.type === 'pointerup' && enabled) emit('aux'); }      // V0.21：鑽煙囪——叫出選單，用手指點煙囪
+      else if (K && K.kind === 'podium') { if (e.type === 'pointerup' && enabled) latch.aux = true; }      // V0.47：升起／下台，不用決定方向
       else if (K && e.type === 'pointerup' && enabled) {
         var al = ax.drag ? auxAim() : { a: (mv.id >= 0 && mv.mag > MOVE_DEAD ? mv.ang : aimA), L: K.range };
         hold.until = nowS() + THROW_HOLD; hold.a = al.a; hold.L = al.L; hold.lob = false; hold.skill = true; aimA = al.a;
@@ -430,7 +431,7 @@
     // ---- 終結技（R，V0.8.1 吸血鬼的開幕）：點一下就放。開著自動瞄準就先對準範圍內最近的敵人（伺服器挑準心方向上的那一個）
     tap(el.ult, function () {
       if (!enabled || el.ult.classList.contains('hidden')) return;
-      var K = view.ult, me = view.me, tg = K && me && Settings.data.autoAim ? pickTarget(K.range + K.pick * 0.5) : null;
+      var K = view.ult, me = view.me, tg = K && K.range && me && Settings.data.autoAim ? pickTarget(K.range + K.pick * 0.5) : null;
       if (tg) {
         var ua = Math.atan2(tg.y - me.y, tg.x - me.x);
         hold.until = nowS() + THROW_HOLD; hold.a = ua; hold.L = Math.hypot(tg.x - me.x, tg.y - me.y); hold.lob = false; hold.skill = true; aimA = ua; targetId = tg.id;
@@ -545,7 +546,7 @@
     view.me = me; view.ents = ents; view.cam = cam; view.mp = mp; view.w = w;
     var t = nowS(), wp = W[w], steady = alt && wp && wp.sniper, a = aimA, L = steady ? 200 : 64, tg = null;
     var wants = fs.id >= 0 || latch.fire || th.id >= 0 || sk[0] >= 0 || sk[1] >= 0 || sk[2] >= 0 || latch.k[0] || latch.k[1] || latch.k[2];
-    var axd = ax.id >= 0 && ax.drag && view.aux ? auxAim() : null;                // 正在拖附屬技能鈕：準星就是瞬移的落點
+    var axd = ax.id >= 0 && ax.drag && view.aux && view.aux.kind !== 'podium' ? auxAim() : null;                // 正在拖附屬技能鈕：準星就是瞬移的落點
     var ds = draggedSkill(), ACT = PA.ACT || {}, exe = PA.SKILLS && PA.SKILLS.execute;
     var leaping = !!(me && exe && me.act === ACT.CHARGE_EXECUTE);
     var hx = t < hold.until ? null : (hexing() && enabled ? hexPoint(cam) : (ds < 0 && hexKey() >= 0 && me && enabled && Settings.data.autoAim ? pickThrough(me.x, me.y) : null));      // V0.16
@@ -689,6 +690,7 @@
       var lack = need ? Math.max(0, need - (kk.kind === 'vow' ? Math.max(0, h.ob || 0) : (h.bl || 0))) : 0;      // V0.10.1：誓約消耗的是被動 oath 的層數
       if (kk && kk.kind === 'shed' && h.wr && h.wr[0] === 0) lack = -1;                          // V0.17：撕皮要身上有皮（-1 = 不亮，不寫數字）
                                         // 要消耗層數的技能（永恆血夜、體液循環）：層數不夠就不亮，按鈕上寫還差幾層
+      if (kk && kk.piece && h.mae && h.mae.on && h.mae.ph !== 1) lack = -1;                       // V0.47：還沒登台（-1 = 不亮，不寫數字）
       if (kk && kk.kind === 'furioso' && h.masq && h.masq.on) { lack = 9; for (var nk = 0; nk < 9; nk++) if (h.masq.got & (1 << nk)) lack--; }      // V0.43
       if (kk && kk.kind === 'gnaw' && kk.level > 0 && h.char && h.char.hunger) {               // 主動的食人巫術（V0.7.2）：飢餓的等級不夠，按鈕上寫還要再吃幾人
         var gtier = h.char.hunger.tiers[kk.level - 1];
@@ -697,6 +699,7 @@
       var timed = !kk ? 0 : (kk.uid === h.emu && h.em > 0 ? h.em : (kk.uid === h.fzu && h.fz > 0 ? h.fz : (kk.uid === h.odu && h.od > 0 ? h.od : 0)));   // 猩紅之爪、飢餓狂暴（V0.7.1）、超速進擊（V0.7.2）作用中
       if (kk && kk.kind === 'champion' && h.go && h.go.on) timed = h.go.champ;                      // V0.45：勇士歌利亞還剩幾秒
       if (kk && kk.kind === 'sortie' && h.go && h.go.on) { if (!h.go.mates) lack = -1; else if (h.go.ask) timed = h.go.left; if (last.soT !== !h.go.mates) { last.soT = !h.go.mates; b.title = last.soT ? '需要隊友' : def.name; if (last.soT) { b.need = b.need || mk('span', null, 'need', b); b.need.textContent = '需要隊友'; } if (b.need) cls(b.need, 'hidden', !last.soT); } } else if (b.need) { cls(b.need, 'hidden', true); last.soT = undefined; }      // 沒有隊友的模式：變灰、註明
+      if (kk && kk.piece && h.mae && h.mae.on && h.mae.play === kk.piece) timed = h.mae.playLeft;      // V0.47
       if (kk && kk.kind === 'unbind' && h.masq && h.masq.on) timed = h.masq.unb;                    // V0.43：斬斷思維還剩幾秒
       if (hazeOn) timed = hzv;                                                                    // V0.12：香霧展開中、奪取的加成生效中，那一顆也亮著
       else if (kk && kk.kind === 'envy' && ebs && ebs[0] > 0 && !timed) timed = ebs[0];
@@ -704,7 +707,7 @@
       var cn = kk && (kk.kind === 'onslaught' || kk.kind === 'champion' || kk.kind === 'sortie') && timed > 0 ? timed : (hazeWind ? (h.cf || 0) : (hazeOn ? hzv : cd));      // 香霧：蓄力中寫還要蓄幾秒、展開中寫還剩幾秒                            // 超速進擊作用中：顯示還剩幾秒（冷卻等結束才開始算）
       var again = kk && h.dg && h.dg[0] === kk.uid && h.dg[1] > 0 && h.dg[2] > 0 && h.alive ? h.dg : null;      // 衝刺之後還可以再衝（V0.9.2）：按鈕上寫還能衝幾次
       cls(b, 'again', !!again);
-      var nt = again ? '×' + again[2] : (cn > 0.05 ? (cn >= 1 ? String(Math.ceil(cn)) : cn.toFixed(1)) : (lack > 0 && !mine ? '-' + lack : ''));
+      var nt = again ? '×' + again[2] : (cn > 0.05 ? (cn >= 1 ? String(Math.ceil(cn)) : cn.toFixed(1)) : (lack >= 1 && !mine ? '-' + lack : ''));
       if (last['n' + i] !== nt) { last['n' + i] = nt; b.num.textContent = nt; }
       // V0.16：契約還沒解除——鎖鏈纏著（和 HUD 同一套影格，HUD.chainF：null 沒有、0 纏住、1 ~ 5 碎開）
       var chf = PA.HUD && PA.HUD.chainF !== undefined ? PA.HUD.chainF : null;
@@ -895,7 +898,8 @@
     else place(el.set, cx + Math.cos(a6) * d3, cy + Math.sin(a6) * d3, isMount ? B : B * 0.86, isMount ? B : B * 0.86);
     // 終結技（R，V0.8.1）：沒有附屬技能的角色放在附屬技能的位置；兩個都有的話放在換技能組的位置（沒有換技能組時）或飛行鈕下面
     var a7 = (view.gifts ? 196 : view.aux ? (view.sets ? 166 : 252) : 226) * Math.PI / 180;
-    place(el.ult, cx + Math.cos(a7) * d3, cy + Math.sin(a7) * d3, B, B);
+    var d7 = d3; if (view.aux && view.aux.kind === 'podium') { a7 = 238 * Math.PI / 180; d7 = d2; }      // V0.47：指揮的 R 是主要的技能，放近一點（他只有一把武器、不用裝填，第二圈空著），也不會被小地圖壓到
+    place(el.ult, cx + Math.cos(a7) * d7, cy + Math.sin(a7) * d7, B, B);
     place(el.cancel, Math.min(cx, w - S.r - pad - cw / 2), Math.max(S.t + pad + chh / 2, cy - d3 - chh * 0.2), cw, chh);
     S.cc = [parseFloat(el.cancel.style.left) || 0, parseFloat(el.cancel.style.top) || 0];
     S.ch = [Math.round(cx - d3 * 0.62 - cw / 2), Math.round(cy - d3 * 0.8 - chh / 2)];

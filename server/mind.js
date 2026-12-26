@@ -270,7 +270,7 @@ class Mind {
   }
   // 別人的事（過了反應時間才看得到）
   learn(now) {
-    const L = this.look, m = L.me; if (L.hud.yu) this.packed();
+    const L = this.look, m = L.me; if (L.hud.yu) this.packed(); this.bandLearn(now);
     for (let n = 0; n < L.events.length; n++) {
       const e = L.events[n], seen = L.times[n], f = this.foes.get(e[1]); if (this.tm.on) this.callLearn(e, now);
       switch (e[0]) {
@@ -347,7 +347,7 @@ class Mind {
       const k = CH.skillByUid(c, h.cfu); if (k) { this.wind = k; this.slowT = h.cf; this.slowK = k.chargeMoveMult || 0.5; this.canRun = false; }
     }
     if (m.fl & FL.BLOCK && a.w.braceMoveMult && !a.bash) { this.slowT = Math.max(this.slowT, 0.1); this.slowK = Math.min(this.slowK, a.w.braceMoveMult); }
-    this.rooted = (m.fl & (FL.STUN | FL.DOWN)) !== 0 || STUCK_ACTS.has(m.act) || CH.nailedOfBits(m.bits) || CH.pinOfBits(m.bits);
+    this.rooted = (m.act >= ACT.RISE && m.act <= ACT.DACAPO) || (m.fl & (FL.STUN | FL.DOWN)) !== 0 || STUCK_ACTS.has(m.act) || CH.nailedOfBits(m.bits) || CH.pinOfBits(m.bits);
     this.helpless = (m.fl & (FL.STUN | FL.DOWN)) !== 0 || m.act === ACT.LURE || CH.pinOfBits(m.bits);
     this.mounted = CH.mountedOfBits(m.bits);
     this.muted = (m.fl & (FL.MUTE | FL.FEAR)) !== 0 || CH.nailedOfBits(m.bits) || CH.lureOf(m.lx).envied && h.mu > 0;
@@ -445,6 +445,7 @@ class Mind {
     { const s = CH.lureOf(t.lx).scar; if (s !== f.scar) { f.scar = s; if (s && now - t.since > 0.5) f.scarT = now; } }
     f.hp = Math.max(1, t.hp); f.hpe = f.hp + (t.arm > 0 ? Math.min(t.arm, f.hp) : (t.arm === 0 && this.lastHit[t.id] ? 0 : 14));      // 沒打過的人假設穿著輕甲
     if (t.c.hunger) f.hpe /= CH.hungerMods(t.c.hunger, CH.hungerOfBits(t.c, t.bits)).takenMult;      // V0.44：第 4 級的溫迪戈少受三成傷害
+    if (L.pods.length) f.hpe += this.podHp(f.id);                        // V0.47：站在指揮台上的人，要先打掉台子
     f.val = Math.min(f.hpe, 160);                     // 算「打掉他幾成的命」用的：Boss、喪屍王這種血很多的，打一下一樣值得
     const v = hyp(t.vx, t.vy);
     // 他好不好預判：把 0.25 秒前猜的位置拿來對答案
@@ -570,4 +571,4 @@ class Mind {
 
 Mind.armOf = armOf; Mind.usable = usable; Mind.spacious = spacious; Mind.Foe = Foe;
 module.exports = { Mind, BEAT, STEP, danger, hyp, armOf, usable, spacious, gapsOf, clearLine, glide, drift, spareCc, follow, clamp, adiff, S, SH, PX, PY, FD, DX, DY, DB, SLOT };
-require('./mind-act.js'); require('./mind-link.js'); require('./mind-duel.js'); require('./mind-move.js'); require('./mind-wits.js'); require('./mind-kit.js'); require('./mind-toss.js'); require('./mind-mode.js'); require('./mind-scope.js'); require('./mind-fate.js'); require('./mind-rival.js'); require('./mind-chain.js'); require('./mind-talk.js'); require('./mind-call.js'); require('./mind-play.js'); require('./mind-order.js'); require('./mind-pub.js'); require('./mind-heft.js');      // 其他的方法（出手、走位）裝到 Mind.prototype 上
+require('./mind-band.js'); require('./mind-act.js'); require('./mind-link.js'); require('./mind-duel.js'); require('./mind-move.js'); require('./mind-wits.js'); require('./mind-kit.js'); require('./mind-toss.js'); require('./mind-mode.js'); require('./mind-scope.js'); require('./mind-fate.js'); require('./mind-rival.js'); require('./mind-chain.js'); require('./mind-talk.js'); require('./mind-call.js'); require('./mind-play.js'); require('./mind-order.js'); require('./mind-pub.js'); require('./mind-heft.js');      // 其他的方法（出手、走位）裝到 Mind.prototype 上

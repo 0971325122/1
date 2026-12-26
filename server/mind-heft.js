@@ -24,13 +24,15 @@ Mind.hefty = hefty;
 
 // 頭上轉著星星（被打暈、倒地）：不一定知道還有幾秒，先當作夠我揮一刀
 const stunned = (f) => (f.t.fl & (CFG.FL.STUN | CFG.FL.DOWN)) !== 0;
+// 站在指揮台上（V0.47）：不會走開
+const L_pod = (M, f) => M.look.pods.length > 0 && M.podHp(f.id) > 0;
 P.heldNow = function (f) { return f.still > 0.35 || stunned(f); };
 
 // ------------------------------------------------------------------ 自己拿大劍
 // 我現在舉劍，t 秒後揮下來打得到他的機會：他動不了就一定中；不然看他跑不跑得出去（後面有牆就跑不遠）
 P.heftOdds = function (f, now, t) {
   const a = this.arm, R = a.R - 3, m = this.look.me, free = Math.max(0, t - Math.max(f.still, stunned(f) ? 0.45 : 0, this.cantCast(f, now) * 0.6) - 0.22), G = gapsOf(this.look.map);
-  if (free <= 0) return f.d <= R ? 1 : 0;
+  if (free <= 0 || L_pod(this, f)) return f.d <= R ? 1 : 0;
   const run = Math.max(f.sp, 40) * 1.25 * free; let far = 0, near = 1e9;
   for (const s of FAN) { let x = f.x, y = f.y; const n = Math.max(1, Math.ceil(run / 14)), ux = Math.cos(f.ang + s) * run / n, uy = Math.sin(f.ang + s) * run / n; for (let i = 0; i < n; i++) { const q = glide(this.look.map, G, x, y, ux, uy); x = q.x; y = q.y; } const d = hyp(x - m.x, y - m.y); if (d > far) far = d; if (d < near) near = d; }
   if (far <= R) return 0.95;                                              // 逼到牆角了，怎麼跑都在劍下
@@ -52,7 +54,7 @@ P.heftAim = function (now) {
   this.look2(an, Math.max(30, d), 7); return true;
 };
 // 他被逼到牆角、動不了、正在放招：劍留給這種人
-P.trapped = function (f, now) { return this.heldNow(f) || !!f.wind || this.cantCast(f, now) > 0.35 || (f.d < this.arm.R && this.heftOdds(f, now, this.arm.wu + 0.05) > 0.9); };
+P.trapped = function (f, now) { return this.heldNow(f) || L_pod(this, f) || !!f.wind || this.cantCast(f, now) > 0.35 || (f.d < this.arm.R && this.heftOdds(f, now, this.arm.wu + 0.05) > 0.9); };
 
 // ------------------------------------------------------------------ 出擊：把隊友擲出去
 // 從 (x, y) 丟到 (tx, ty) 中間有沒有牆（掩體飛得過）
@@ -74,7 +76,7 @@ P.tossSpotFor = function (k, now) {
 // 每次決定動作的時候看一下要不要發請求。先挑突擊和坦克；血少的、正忙著打人的不丟
 P.tossTick = function (now) {
   const L = this.look, h = L.hud, m = L.me, k = h.gl && h.gl[3] ? this.has('sortie') : null; if (!k || !this.tm.on || this.busy || this.muted || h.gl[0] || now < (this.tossAt || 0) || m.act === ACT.HEFT) return false; this.tossAt = now + 0.2;
-  let q = null, qv = 0; for (const o of this.knownMates(now)) { const d = hyp(o.x - m.x, o.y - m.y); if (!o.seen || !o.c || d > k.range + 2 || o.hpf < 0.5 || (o.k.fl & CFG.FL.DOWN) || (this.look.bags.has(o.id))) continue; const r = Book.roleOf(o.c), v = (r === 'assault' ? 1 : r === 'tank' ? 0.9 : r === 'control' ? 0.35 : 0.15) + o.hpf * 0.3; let close = 1e9; for (const f of this.near) close = Math.min(close, hyp(f.x - o.x, f.y - o.y)); if (close < 55) continue; if (v > qv) { qv = v; q = o; } }
+  let q = null, qv = 0; for (const o of this.knownMates(now)) { const d = hyp(o.x - m.x, o.y - m.y); if (!o.seen || !o.c || d > k.range + 2 || o.hpf < 0.5 || (o.k.fl & CFG.FL.DOWN) || (this.look.bags.has(o.id)) || L_pod(this, o)) continue; const r = Book.roleOf(o.c), v = (r === 'assault' ? 1 : r === 'tank' ? 0.9 : r === 'control' ? 0.35 : 0.15) + o.hpf * 0.3; let close = 1e9; for (const f of this.near) close = Math.min(close, hyp(f.x - o.x, f.y - o.y)); if (close < 55) continue; if (v > qv) { qv = v; q = o; } }
   if (!q) return false; const s = this.tossSpotFor(k, now); if (!s || s.v + qv * 0.3 < 0.62) return false;
   this.look2(Math.atan2(q.y - m.y, q.x - m.x), 40, 8); if (this.off > 0.5) { this.tossAt = now; return true; }
   if (!this.press(SLOT[k.slot])) { this.tossAt = now; return true; } this.tossAt = now + 3.4; this.say('toss', { who: q.id, x: s.x, y: s.y }, now, 3); this.stats.asks = (this.stats.asks || 0) + 1; return true;
@@ -88,7 +90,7 @@ P.tossAim = function (now) {
 P.tossReply = function (now) {
   const L = this.look, g = L.hud.gq; if (!g || !this.hand.cut) { this.tossBy = 0; return; } if (this.tossBy !== g[0]) { this.tossBy = g[0]; this.tossSee = now + 0.3; this.tossDone = false; } if (this.tossDone || now < this.tossSee) return; this.tossDone = true;
   const t = L.tracks.get(g[0]), re = { from: g[0], k: CODE.toss }, no = (why) => this.reply('no', re, now, { why: LINES.WHY_CODE[why] });
-  if (this.hpf < 0.4) return no('hp'); if (this.load().n) return no('gift'); if (this.plan.id === 'last' || this.T && this.T.on && this.T.d < 50) return no('busy');
+  if (this.hpf < 0.4) return no('hp'); if (this.isLead()) return no('busy'); if (this.load().n) return no('gift'); if (this.plan.id === 'last' || this.T && this.T.on && this.T.d < 50) return no('busy');
   if (t) {
     let to = null, bs = 0.5; for (const f of this.foes.values()) if (f.on && now - f.t.t < 3) { const d = hyp(f.x - t.x, f.y - t.y), e = Math.abs(adiff(Math.atan2(f.y - t.y, f.x - t.x), t.aim)); if (d < 300 && d > 50 && e < bs) { bs = e; to = f; } }
     if (!to) for (const f of this.foes.values()) if (f.on && now - f.t.t < 3 && hyp(f.x - t.x, f.y - t.y) < 300 && (!to || f.d < to.d)) to = f;

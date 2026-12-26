@@ -258,7 +258,7 @@ function killsOf(room) { let k = 0; for (const p of room.players.values()) k += 
       const o = open({ bots: 7, level: 'hard' }, { mode, map: 'warehouse' });
       run(o.srv, 60 * TICK);
       const ids = new Set(o.srv.brains.map((b) => b.p.id));
-      const gunShots = o.events.filter((e) => e[0] === 'shot' && ids.has(e[1]) && WEAPONS[e[2]] && WEAPONS[e[2]].type === 'gun' && !WEAPONS[e[2]].anyMode).length;      // anyMode：福爾圖娜的絲線，近戰競技本來就能用
+      const gunShots = o.events.filter((e) => e[0] === 'shot' && ids.has(e[1]) && WEAPONS[e[2]] && WEAPONS[e[2]].type === 'gun' && !WEAPONS[e[2]].anyMode).length;      // anyMode：福爾圖娜的絲線，近戰競技本來就能用      // anyMode：福爾圖娜的絲線、樂團指揮的指揮棒本來就能帶進近戰競技
       const throws = o.events.filter((e) => e[0] === 'th' && ids.has(e[1])).length;
       const skills = o.events.filter((e) => (e[0] === 'sk' && e[2] !== 0 && ids.has(e[1])) || (e[0] === 'fs' && ids.has(e[1])) || (e[0] === 'cs' && (e[2] === 1 || e[2] === 5) && ids.has(e[1]))).length;
       const kills = killsOf(o.srv.room);

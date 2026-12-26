@@ -20,6 +20,8 @@ const W = require('../shared/weapons.js');
 const HeistBot = require('./heistbot.js');  // V0.22：偷禮物模式往哪裡走
 const FateBot = require('./fortunabot.js');  // V0.33：福爾圖娜
 const OrderBot = require('./orderbot.js');  // V0.42：照隊長的指令
+const MODES = require('../shared/modes.js');
+const BatonBot = require('./batonbot.js');  // V0.47：樂團指揮
 const HexBot = require('./hexbot.js');      // V0.16：瞄準 → 畫法陣 → 射擊的武器（魔彈射手）
 
 const STATUS = require('../shared/status.js');
@@ -116,7 +118,10 @@ const ARCHETYPES = [
   { c: 'phantom', t: 'flash', e: { h: 'helmet', b: 'light_vest', x: 'mobility' }, boss: false },
   // V0.45：歌利亞
   { c: 'goliath', t: 'flash', e: { h: 'helmet', b: 'heavy_vest', x: 'mobility' }, boss: false },
-  { c: 'goliath', t: 'smoke', e: { h: 'tac_helmet', b: 'heavy_vest', x: 'mobility' }, boss: false }
+  { c: 'goliath', t: 'smoke', e: { h: 'tac_helmet', b: 'heavy_vest', x: 'mobility' }, boss: false },
+  // V0.47：樂團指揮。team: true = 只有有隊友的模式才會選（自由混戰、限時死鬥…不選）
+  { c: 'conductor', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' }, boss: false, team: true },
+  { c: 'conductor', t: 'flash', e: { h: 'helmet', b: 'heavy_vest', x: 'mobility' }, boss: false, team: true }
 ];
 const NAMES = ['鐵鴉', '灰狼', '赤狐', '黑熊', '夜梟', '石蜥', '鋼蠍', '野豬', '雪豹', '毒蛇', '獵鷹', '狂牛', '銀蛛', '鐵鯊', '刺蝟'];
 const NAME_PREFIX = '電腦·';
@@ -447,8 +452,8 @@ class Bot {
     this.chooseWeapon(tgt, now);
 
     if (p.cov) FateBot.mind(this, now);                   // V0.33：被福爾圖娜結盟——要不要剪斷
-    if (p.chr.ties) {                                     // V0.33：福爾圖娜（連結隊友、結盟、三個技能全部在 fortunabot.js）
-      const o = FateBot.think(this, tgt, now);
+    if (p.chr.ties || (p.chr.aux && p.chr.aux.kind === 'podium')) {      // V0.33：福爾圖娜（連結隊友、結盟、三個技能全部在 fortunabot.js）；V0.47：樂團指揮（batonbot.js）
+      const o = p.chr.ties ? FateBot.think(this, tgt, now) : BatonBot.think(this, tgt, now);
       if (o) {
         const hz = this.order ? OrderBot.move(this, this.order, tgt) : room.heist ? (tgt ? HeistBot.adjust(this, tgt, Math.hypot(tgt.x - p.x, tgt.y - p.y), now) : HeistBot.goal(this, now)) : null;
         let go = hz ? (hz.stay ? null : hz) : o.move, run = hz ? !hz.slow : o.sprint, mb = 0;
@@ -1247,7 +1252,7 @@ function gauss(rnd) { let u = 0, v = 0; while (u === 0) u = rnd(); while (v === 
 
 // 隨機一組電腦對手的配置（經過 normalize，保證合法）。mode：模式的 id——Boss 模式的難度是照原本那幾個角色當隊友量的，所以跳過 boss: false 的（V0.18）
 function pickLoadout(rnd, i, mode) {
-  const list = mode === 'boss' ? ARCHETYPES.filter((x) => x.boss !== false) : ARCHETYPES;
+  const M = MODES.get(mode), list = mode === 'boss' ? ARCHETYPES.filter((x) => x.boss !== false) : M && (M.coop || M.teams) ? ARCHETYPES : ARCHETYPES.filter((x) => !x.team);      // V0.47：沒有隊友的模式不選樂團指揮
   const a = list[(i === undefined ? Math.floor((rnd || Math.random)() * list.length) : i) % list.length];
   return Loadout.normalize({ c: a.c, t: a.t, e: Object.assign({}, a.e) });
 }

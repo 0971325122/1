@@ -39,6 +39,7 @@ class Teams {
   recast() {                                             // 這一局電腦用哪些角色：兩隊的第 k 個用一樣的，陣容才公平
     const seen = new Set(), list = [];
     Bots.ARCHETYPES.map((a, i) => [this.rnd(), a, i]).sort((x, y) => x[0] - y[0]).forEach(([, a, i]) => { if (!seen.has(a.c)) { seen.add(a.c); list.push(i); } });
+    if (list.length > 1 && Bots.ARCHETYPES[list[0]].team) list.push(list.shift());      // V0.47：一隊只有一兩個人的時候，不要剛好全是樂團指揮
     this.cast = list;
   }
   humans(t) { let n = 0; for (const p of this.room.players.values()) if (!p.zb && !p.fill && (t === undefined || p.team === t)) n++; return n; }

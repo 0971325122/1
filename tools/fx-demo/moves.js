@@ -108,6 +108,13 @@
       { id: 'g-a', n: '大劍', at: near, steps: hold(0.3, 5.5), len: 7 },
       { id: 'g-guard', n: '大劍砍在盾上', at: near, foes: ['wendigo'], steps: [{ t: 0.3, foe: [0, 64] }].concat(hold(0.5, 0.4)), len: 4 },
       { id: 'g-e', n: 'E 勇士歌利亞', at: near, steps: [tap(E)].concat(hold(0.7, 4)), len: 11 } ] },
+    { g: '樂團指揮（V0.47 的新角色，左邊的舊版沒有他）', c: 'conductor', list: [
+      { id: 'c-a', n: '指揮棒', at: mid, steps: hold(0.3, 4), len: 5.5 },
+      { id: 'c-v', n: 'V 指揮台升起', at: mid, pre: [{ cmd: 'maestro', clear: 1 }], steps: [tap(V)], len: 8 },
+      { id: 'c-q', n: 'Q 如歌的慢板', at: mid, pre: [{ cmd: 'maestro', up: 1 }], steps: [tap(Q)], len: 12 },
+      { id: 'c-e', n: 'E 中板', at: mid, pre: [{ cmd: 'maestro', up: 1 }], steps: [tap(E)].concat(hold(0.7, 8)), len: 12 },
+      { id: 'c-c', n: 'C 熱情的急板', at: mid, pre: [{ cmd: 'maestro', up: 1 }], steps: [tap(C)], len: 12 },
+      { id: 'c-r', n: 'R 從頭再奏', at: mid, pre: [{ cmd: 'maestro', up: 1 }], steps: [tap(R)], len: 5 } ] },
     { g: '狼之時刻（測試用）', c: 'wolf', list: [
       { id: 'o-a', n: '拳、拳、踢', at: near, steps: hold(0.3, 2.2), len: 4 },
       { id: 'o-q', n: 'Q 超速（連衝兩次）', at: [[70, 0], [150, 0], [160, -70]], me: [-30, 0], aim: [140, 0], steps: [tap(Q), tap(Q, 1.1)], len: 4 },

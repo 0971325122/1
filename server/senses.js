@@ -47,15 +47,15 @@ const EDGE = 6;                  // 人的中心在畫面外幾 px 以內，身�
 const BARS = 12;                 // 頭上的血條有幾格
 // 腳步聲：和 public/js/game.js 的 footsteps() 同一套數字
 const STRIDE = 25, STRIDE_RUN = 32, STEP_HEAR = 230;
-const MUTE = new Set([ACT.AIR, ACT.LAND, ACT.BAT, ACT.POUNCE, ACT.ALOFT, ACT.VAULT, ACT.WRATH, ACT.ASSAULT, ACT.COCOON, ACT.CRUSADE, ACT.GULP, ACT.FLUE, ACT.ORBIT, ACT.FURIOSO, ACT.SLIDE, ACT.TOSSED, ACT.SKID]);
+const MUTE = new Set([ACT.AIR, ACT.LAND, ACT.BAT, ACT.POUNCE, ACT.ALOFT, ACT.VAULT, ACT.WRATH, ACT.ASSAULT, ACT.COCOON, ACT.CRUSADE, ACT.GULP, ACT.FLUE, ACT.ORBIT, ACT.FURIOSO, ACT.SLIDE, ACT.TOSSED, ACT.SKID, ACT.RISE, ACT.PODIUM, ACT.DACAPO]);
 // 鏡頭外聽得到的聲音：事件 → [最遠幾 px, 哪一種]
 const SOUND = { shot: [430, 'shot'], hxf: [430, 'shot'], sw: [240, 'swing'], cs: [380, 'skill'], sk: [380, 'skill'], fs: [300, 'skill'], hl: [430, 'skill'], fy: [300, 'skill'], ex: [480, 'boom'], cx: [400, 'boom'], hit: [280, 'fight'], gb: [320, 'skill'], tg: [320, 'skill'], bk: [320, 'skill'], qmb: [320, 'skill'], qfs: [300, 'fight'], gsw: [260, 'swing'], gsl: [320, 'swing'], gwl: [380, 'boom'], gtx: [320, 'skill'], gld: [420, 'boom'] };
 // 事件的位置寫在第幾欄；沒列出來的，位置就是 e[1] 那個人站的地方
-const AT = { shot: 3, be: 2, hit: 4, spawn: 2, ex: 2, cx: 2, hl: 3, die: 4, tg: 3, sq: 2, zh: 1, dr: 1, lk: 1, bk: 2, kis: 3, pit: 3, df: 3, dn: 3, al: 3, dy: 3, sv: 2, rc: 2, wt: 4, xj: 4, xr: 3, xh: 3, hxf: 2, hxr: 2, hxe: 2, ych: 3, ycx: 2, yp: 3, ymw: 3, yfl: 3, yfr: 1, ybl: 2, ygf: 3, mwd: 2, mhr: 2, mhm: 2, msz: 3, hsp: 2, hsl: 4, fbn: 4, amd: 2, fsv: 3, qsl: 3, qmb: 2, qfs: 5, gsl: 4, gsh: 4, gwl: 3, gtx: 6, gld: 3 };
+const AT = { shot: 3, be: 2, hit: 4, spawn: 2, ex: 2, cx: 2, hl: 3, die: 4, tg: 3, sq: 2, zh: 1, dr: 1, lk: 1, bk: 2, kis: 3, pit: 3, df: 3, dn: 3, al: 3, dy: 3, sv: 2, rc: 2, wt: 4, xj: 4, xr: 3, xh: 3, hxf: 2, hxr: 2, hxe: 2, ych: 3, ycx: 2, yp: 3, ymw: 3, yfl: 3, yfr: 1, ybl: 2, ygf: 3, mwd: 2, mhr: 2, mhm: 2, msz: 3, hsp: 2, hsl: 4, fbn: 4, amd: 2, fsv: 3, qsl: 3, qmb: 2, qfs: 5, gsl: 4, gsh: 4, gwl: 3, gtx: 6, gld: 3, obt: 3 };
 // 這些事件的 e[1] 不是玩家的編號（是東西的編號、代碼、座標…）：剛好和我的編號一樣也不是我的事
 const THING = new Set(['be', 'ex', 'cx', 'zh', 'dr', 'lk', 'mwd', 'hxe', 'ycx', 'yfr', 'sv', 'ymw', 'yp', 'ycl']);
 // 每個人都會知道的事（擊殺訊息、比賽流程、全場都聽得到的槍響）
-const PUBLIC = new Set(['left', 'gone', 'back', 'end', 'map', 'start', 'zw', 'bo', 'tl', 'hx7', 'hsd', 'hso', 'hsf', 'ynt']);
+const PUBLIC = new Set(['left', 'gone', 'back', 'end', 'map', 'start', 'zw', 'bo', 'tl', 'hx7', 'hsd', 'hso', 'hsf', 'ynt', 'opd', 'oms', 'ome', 'opg', 'odc']);
 
 // 寫在我的 HUD 上的事：第幾欄是我（V0.33：道破封住了我哪一格）
 const TOLD = { utk: 2 };
@@ -105,7 +105,7 @@ function open(id, o) {
     me: { id, c: null, x: 0, y: 0, aim: 0, hp: 0, max: 100, w: 0, fl: 0, act: 0, bits: 0, lx: 0, alive: false, team: -1 },
     hud: null, tracks: new Map(), roster: {}, hexed: {}, events: [], own: [], mail: [], heard: [], haz: [], nades: [], dots: null, flues: [], myTraps: [],
     items: new Map(), supply: [], points: [], boxes: new Map(), gifts: new Map(), traps: null, bags: new Map(),
-    match: [0, -1, 1], wave: null, boss: null, score: null, lover: null, guide: null, night: null, pact: null, ties: [], lines: [], aim: 0, aimD: 0, cx: 0, cy: 0, round: 0, seenAt: 0,
+    match: [0, -1, 1], wave: null, boss: null, score: null, pods: NONE, vitals: null, lows: NONE, deaf: false, lover: null, guide: null, night: null, pact: null, ties: [], lines: [], aim: 0, aimD: 0, cx: 0, cy: 0, round: 0, seenAt: 0,
     times: [], due: false, odd: false, stir: false, beat: BEAT
   };
   const queue = [], post = [], alias = {}, who = {}, met = {}, pace = new Map(), fakes = [], ours = new Set(), ears = [], beat0 = (o.beat || 0) % BEAT, half = Math.floor((o.beat || 0) / BEAT) % 2; let round = 0;
@@ -155,7 +155,7 @@ function open(id, o) {
     if (d > range || !m.alive) return;
     if (now - ear.t > 2) ear = { t: now, up: rnd() < 0.5 ? -1 : 1, d, y: m.y };
     else { if ((m.y - ear.y) * ear.up > 14) { if (d > ear.d + 8) ear.up = -ear.up; ear.d = d; ear.y = m.y; } ear.t = now; }
-    const r = d * (0.78 + rnd() * 0.5), sx = Math.max(-r, Math.min(r, dx * (0.85 + rnd() * 0.3)));
+    const r = d * (0.78 + rnd() * 0.5), sx = Math.max(-r, Math.min(r, look.deaf && kind === 'step' ? (rnd() * 2 - 1) * d : dx * (0.85 + rnd() * 0.3)));
     ears.push({ t: now, x: m.x + sx, y: m.y + Math.sqrt(Math.max(0, r * r - sx * sx)) * ear.up, kind, near: d < 150 });      // 過了反應時間才「聽到」（see 之前搬進 look.heard）
   }
 
@@ -170,6 +170,7 @@ function open(id, o) {
     if (msg.zw) look.wave = msg.zw;
     if (msg.bo) look.boss = msg.bo;
     if (msg.hs) look.score = msg.hs;
+    look.pods = msg.pd || NONE; look.vitals = msg.vi || null; look.lows = msg.lo || NONE; look.deaf = !!(msg.me.se && msg.me.se[0] === 2);      // V0.47（樂團指揮）：指揮台、慢板和急板的情報；敵方的中板 = 腳步聲的方向不準
     if (msg.ro) setRoster(msg.ro);
     if (msg.e) for (const e of msg.e) if (e[0] === 'map') { look.map = MAPS.get(e[1]); look.round++; queue.length = 0; raw.it = []; for (const k in raw) raw[k] = []; for (const t of look.tracks.values()) { t.casts = {}; t.seen = false; t.at = -1e9; } resetMap(); }
     for (const r of msg.p) if (r[0] === id) {

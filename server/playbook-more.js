@@ -1,8 +1,8 @@
 'use strict';
 /*
- * PIXEL ARENA V0.34 - 夢魘的打法資料（第二批：巫妖、巫女、聖誕魔人、魅魔、魔彈射手、皮行者；V0.43 魅影）
+ * PIXEL ARENA V0.34 - 夢魘的打法資料（第二批：巫妖、巫女、聖誕魔人、魅魔、魔彈射手、皮行者；V0.43 魅影、V0.47 樂團指揮）
  *
- * 格式和欄位的說明都在 server/playbook.js 開頭；這裡只是把另外七個角色分開放，檔案才不會太長。最後由 playbook.js 呼叫 install()。
+ * 格式和欄位的說明都在 server/playbook.js 開頭；這裡只是把另外八個角色分開放，檔案才不會太長。最後由 playbook.js 呼叫 install()。
  */
 const CFG = require('../shared/config.js');
 const CHARS = require('../shared/characters.js');
@@ -59,6 +59,7 @@ module.exports = function install(BOOK, T) {
       yulefiend: { edge: -0.05, way: 'far', band: [195, 240], cover: 0.6, note: '不要走進他的禮物盒和煙囪；他走得慢，在外圍刻印，等他追出來再引爆' },
       miko: { edge: 0.15, note: '結界擋得住咒言，又會把人連瞬移一起關住：符咒落下來先往外走；她身後有鳥居（供奉滿了）就離遠一點' },
       fortuna: { edge: 0.35, note: '卷軸和絲線互相都閃得掉：先用窸窣或巨手逼她走位再刻印。道破會封掉一招，不要只靠安息之臂；被結盟就等三秒、站到她旁邊再剪斷' },
+      conductor: { edge: 0.8, note: '台上不會動：巨手、火全部丟在台子上；台上的人刻不了咒印、恐懼也沒用，只算傷害' },
       phantom: { edge: -0.9, note: '他的面具先吃 50：卷軸慢慢刻，滿三層才引爆；恐懼對他沒有用（斬斷思維解得掉）' },
       goliath: { edge: 0.7, way: 'far', band: [150, 215], note: '走得最慢的靶子：火、巨手、漩渦全部放得中，離他遠一點就好' }
     }
@@ -116,6 +117,7 @@ module.exports = function install(BOOK, T) {
       yulefiend: { edge: 0.25, note: '160 px 內看得出哪個盒子是陷阱：繞過去打他；清淨事祓可以把地上的陷阱清掉' },
       miko: { edge: 0, note: '誰先疊滿供奉誰先開大：看到她身後浮現鳥居就拉開，不要站進她的神龕' },
       fortuna: { edge: 0.9, note: '絲線過不了結界，她又跑不贏：直接走過去打，供奉很快就滿；三千大世界等她用掉道破再放' },
+      conductor: { edge: 0.85, note: '結界把他和隊友隔開；三千大世界綁不住台上的人，只拿來砍台子' },
       phantom: { edge: -0.25, note: '結界關住他，他的滑步也出不去；他開斬斷思維的六秒退到結界另一邊' },
       goliath: { edge: 0.6, note: '結界關得住他：圈外打一輪、等他揮空；三千大世界等他收劍再展開，淨化清得掉他的勇士' }
     }
@@ -161,6 +163,7 @@ module.exports = function install(BOOK, T) {
       yulefiend: { edge: -0.65, note: '在他身邊每一下都少 5 傷害：等他離開煙囪和盒子，撲一輪就走' },
       miko: { edge: -0.95, way: 'raid', stay: 0.7, note: '她 160 px 內看得穿偽裝：不要穿著皮靠近她，找別人' },
       fortuna: { edge: 0.05, cover: 0.7, note: '結了盟她就看得到真身：沿著牆走到她身邊再撲，不要讓她先連上線' },
+      conductor: { edge: 0.7, note: '敵方中板的時候腳步聲本來就不準，正好穿著皮摸到台子後面拆' },
       phantom: { edge: -0.95, note: '他的手比我長：等他抽到錐或槍、剛打完的時候撲一輪就走' },
       goliath: { edge: -0.8, note: '爪子刮不動 300 生命：騙他揮空抓一下就走，不要留在劍的範圍裡' }
     }
@@ -206,6 +209,7 @@ module.exports = function install(BOOK, T) {
       yulefiend: { edge: 0, note: '誰先追進對方佈置的地方誰輸：站在自己的陷阱後面等' },
       miko: { edge: -0.25, note: '她看得出哪個盒子是陷阱，不要指望她踩：靠樺樹枝的距離打，她供奉滿了就鑽煙囪離開' },
       fortuna: { edge: 0.65, note: '絲線每下才 12，在驚惶裡又少 5：直接走過去；她一直退就把煙囪往前放' },
+      conductor: { edge: 0.7, note: '台上的人不會驚惶：煙囪放在台子旁邊，鑽過去用樺樹枝拆' },
       phantom: { edge: 0.5, note: '他要貼上來才有傷害：驚惶裡每一下少 5，九種武器都虧；陷阱放在腳邊' },
       goliath: { edge: 0, way: 'far', note: '驚惶讓那一刀少 5，不夠：把他引進煙囪和盒子中間慢慢磨，樺樹枝只在他收劍的時候抽' }
     }
@@ -232,6 +236,7 @@ module.exports = function install(BOOK, T) {
       yulefiend: { edge: -0.95, note: '聽到鈴鐺聲就離開瞄準；他走得慢，拉開之後再射' },
       miko: { edge: -0.95, note: '子彈過不了結界：等結界消失再射；她詠唱、展開神龕的時候站著不動' },
       fortuna: { edge: -0.55, note: '站著瞄準就會被線一直磨：離她 260 px 以上再瞄準，射完就換地方' },
+      conductor: { edge: 0.95, note: '台上的人站著不動，小地圖還標出他在哪裡：隔著整張地圖一直射' },
       phantom: { edge: -0.95, note: '他只要半秒就滑到身邊：離他一個畫面以上再瞄準' },
       goliath: { edge: -0.9, note: '他走不快，但是一刀就沒命：離他一個畫面瞄準，走近了就換地方' }
     }
@@ -295,6 +300,7 @@ module.exports = function install(BOOK, T) {
       yulefiend: { edge: 0.05, note: '樺樹枝比尾巴長，又有驚惶：飛吻中了才貼上去，地上的盒子不要踩' },
       miko: { edge: -0.65, way: 'far', note: '不要跟她互砍：站遠一點等她先出手，跳神樂會把魅惑、慾望全部清掉，等她跳完再送飛吻' },
       fortuna: { edge: 0.95, note: '一個飛吻就換到一輪：走進 200 px 橫著靠近再送，魅惑到就貼上去抽到底' },
+      conductor: { edge: 0.8, note: '台上魅惑不到他，深淵也拉不動：躍起砸台子；他沒登台的時候一個飛吻就結束' },
       phantom: { edge: -0.95, note: '魅惑會被斬斷思維解掉：等他開完那六秒再送飛吻' },
       goliath: { edge: 0.4, note: '魅惑對他有用，但是劍舉起來就停不了：等他揮完再送飛吻，抽兩下就退出去' }
     }
@@ -334,7 +340,8 @@ module.exports = function install(BOOK, T) {
       miko: { edge: -0.6, note: '她的結界會關住我：關住就站著等，她進來的時候舉劍' },
       fortuna: { edge: 0, cover: 0.8, note: '追不到她：躲在牆後面，等她走近、或被隊友抓住' },
       phantom: { edge: 0.35, note: '他血不多：滑進來的那一下舉劍，他環繞在我身上的時候照砍' },
-      goliath: { edge: 0, note: '誰先揮空誰輸：站在劍剛好搆不到的地方，等他收劍再上' }
+      goliath: { edge: 0, note: '誰先揮空誰輸：站在劍剛好搆不到的地方，等他收劍再上' },
+      conductor: { edge: 0.6, note: '台子不會躲：走到旁邊一刀一刀砍，五刀就碎；他沒登台的時候追不上他，留給別人' }
     }
   };
 
@@ -391,8 +398,43 @@ module.exports = function install(BOOK, T) {
       yulefiend: { edge: -0.5, note: '九種武器每一下都會被驚惶扣掉 5：不要追進煙囪和盒子中間，用環繞和 Furioso 打' },
       miko: { edge: 0.25, note: '結界落下來先滑出去；三千大世界站在圈外等，收招的那一秒 Furioso' },
       fortuna: { edge: 0.95, note: '貼上去就贏：絲線橫著滑得掉，道破用掉之後再開 Furioso' },
+      conductor: { edge: 0.95, note: '他逃不掉：滑過去打，台子不會還手，正好把九種武器都打中一次' },
       phantom: { edge: 0, note: '看他剛打完哪一把：慢的那幾把（大劍、錘子）打完就是我的時間；他的面具碎了先退三秒' },
       goliath: { edge: -0.35, note: '一刀就是半條命：看到他舉劍馬上滑出去，揮空了再滑進去打；環繞不要在他舉劍的時候用' }
+    }
+  };
+
+  // ================================================================== 樂團指揮（V0.47）：登台、選曲、從頭再奏都在 server/mind-band.js；這裡是沒登台的時候怎麼站、對上每個角色要注意什麼
+  BOOK.conductor = {
+    style: '在隊伍後方有掩體的地方登台，照情勢選曲；台子快碎了先下台，不等到被打碎；自己不拿來換人',
+    band: (M, f) => (f.arm.gun ? [120, 172] : [Math.max(110, f.arm.R + 70), 172]),
+    combos: [                                                                    // 只給人看：真的怎麼接在 server/mind-songs.js 的 choose（照局勢選，接得起來才接）
+      { id: '完整演出', steps: ['adagio', 'moderato', 'presto'] },
+      { id: '追擊', steps: ['moderato', 'presto'] }
+    ],
+    strong: () => 0,
+    weak: () => 0.8,                                                             // 沒登台的他隨時都好打；登了台要先拆台（podHp）
+    prefer: (M, f) => (1 - f.hpe / 130) * 0.4 + (M.helped(f) ? 0.4 : 0),
+    plan(M, f, pl, now) {
+      if (pl.id === 'last') return; pl.wG *= 0.6; pl.wR *= 1.3; if (M.heist() && f.d > 60) return;
+      if (M.behind(f, pl, now)) { if (f.d < (f.arm.gun ? 90 : f.arm.R + 60)) { pl.id = 'kite'; pl.sprint = 1; M.flee(f, now, 0.5); } return; }
+      if (f.d < (f.arm.gun ? 110 : f.arm.R + 70) && f.still < 0.3) { pl.id = 'kite'; pl.sprint = 1; M.flee(f, now, 0.5); }
+    },
+    step: (M, f, now) => M.bandLead(now, f),
+    vs: {
+      vampire: { edge: -0.95, note: '血流一直打台子，他的血宴反而越疊越高：離他一個掩體再登台' },
+      wendigo: { edge: -0.6, note: '長戟、飛戟拆台很快：看他往這裡走就先下台，隊友擋住他再上' },
+      lich: { edge: -0.7, note: '巨手和火都丟在台子上：開始掉血就下台換位置' },
+      dullahan: { edge: -0.95, note: '跑不贏他：一定要有人守著才登台' },
+      succubus: { edge: -0.8, note: '沒登台的時候一個飛吻就結束：在她看不到的地方登台，台上魅惑不到我' },
+      marksman: { edge: -0.6, note: '他打得到全地圖，小地圖又標出我在哪裡：挑兩邊都有牆的地方' },
+      skinwalker: { edge: -0.7, note: '走過來的「隊友」沒有腳步聲就喊人；慢板看得到每個人的生命，對不上的就是他' },
+      yulefiend: { edge: -0.6, note: '他會把煙囪放在台子旁邊：煙囪先請隊友拆掉' },
+      miko: { edge: -0.7, note: '被結界隔開就靠自己了：台子還夠厚就繼續演奏，結界八秒就消失' },
+      fortuna: { edge: -0.5, note: '在台上她封不到我；沒登台的時候離她 260 px 以上' },
+      phantom: { edge: -0.95, note: '滑一下就到台子旁邊：看到他的加護目標是我就先下台' },
+      goliath: { edge: -0.3, note: '他走得最慢、慢板又拖不慢他：離他一個畫面登台，看他走近就先下台；一刀 115，台子撐不過五刀' },
+      conductor: { edge: 0, note: '誰的台子先碎誰輸：叫最能打的人繞過去拆，自己先放慢板撐著' }
     }
   };
 };

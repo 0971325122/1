@@ -165,6 +165,7 @@ P.talk = function (now) {
     if (!g.seen || (g.t.npc && !(md.boss && g.t.max > 400))) continue; const all = g.t.c.allSkills; if (!all) continue;
     for (const k of all) { if (!k || k.evolved || k.cooldown < 6 || !big(k)) continue; const at = g.t.casts[k.cdUid], key = g.id + ':' + k.cdUid; if (at === undefined || at <= (T.sent[key] || -1e9) + 0.5 || now - at > 2.5 || at > now + 0.1 || now - at < 0.4 * this.before(g.x, g.y, now)) continue; T.sent[key] = at; this.say('spent', { who: g.id, uid: k.uid, x: g.x, y: g.y }, now, 0.5); }
   }
+  this.bandTalk(now, mates);                                         // V0.47：看到敵方的指揮台
   this.callTick(now, mates);                                         // V0.38：特殊呼叫
   // ---- 發現敵人：還沒有人說過、隊友看不到的 ----
   this.sightings(now, mates);
@@ -365,7 +366,7 @@ P.answer = function (now) {
 // ------------------------------------------------------------------ 照做
 // 選目標的加分：講好集火的人、追著隊友打的人
 P.teamPick = function (f, now) {
-  const T = this.tm; if (!T.on) return 0; let s = T.deal ? this.playPick(f, now) + this.callPick(f, now) * this.handy(f) : 0; const F = T.focus; s += this.askPick(f, now);
+  const T = this.tm; if (!T.on) return 0; let s = T.deal ? this.playPick(f, now) + this.callPick(f, now) * this.handy(f) + this.bandPick(f) : 0; const F = T.focus; s += this.askPick(f, now);
   if (F && F.who === f.id && now < F.until) { const q = this.handy(f); s += (FOCUS + WEAK * (1 - Math.min(1, f.hp / f.t.max))) * q; }
   if (T.cover && now < T.cover.until) { if (T.peel === f.id) s += 0.5; } else if (T.peel) T.peel = 0;
   if (T.role === 'save') for (const o of this.knownMates(now)) if (o.seen && o.hpf < 0.4 && hyp(o.x - f.x, o.y - f.y) < 120) { s += 0.6; break; }      // 留著救人的：先打追著血少的隊友的那個

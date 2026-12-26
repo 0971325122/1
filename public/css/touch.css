@@ -226,3 +226,8 @@ body.touch #flue-x { width: 40px; height: 36px; font-size: 16px; }
 body.touch #flue-map { max-height: 42vh; object-fit: contain; margin: 5px 0; }
 body.touch #flue-menu .flue-row { gap: 6px; }
 body.touch #flue-menu .flue-row button { min-height: 48px; font-size: 13px; padding: 4px 2px; justify-content: center; }
+
+/* ---- V0.47（樂團指揮）：面板窄一點；全場的生命放小、靠上 ---- */
+body.touch #hud-mae { margin-bottom: calc(var(--u) * 0.3); padding-bottom: calc(var(--u) * 0.3); }
+body.touch #hud-mae .lbl { display: none; }
+body.touch #hud-vitals { top: calc(var(--u) * 6.5); width: calc(var(--u) * 8.5); }

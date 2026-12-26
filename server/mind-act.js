@@ -121,7 +121,7 @@ P.makePlan = function (now) {
     if (f.ring) this.breakRing(f, pl, now); else if (this.look.myTraps.length && !AWAY.has(pl.id)) this.lure(f, pl, now);
     // 前面的打法已經排了要走去哪裡的話，先放一邊：答應隊友的事、模式的目標、跟隊友講好的（V0.35，mind-talk.js）依序看要不要改，都不改才照原本的
     const path = this.job; this.job = null; const ob = this.tm.on && !this.playing(f) ? this.obey(f, pl, now) : 0;      // V0.42：隊長的指令最先（mind-order.js）；1 = 往哪裡走決定了、2 = 照打，但下面這些先不管
-    const word = ob || this.playing(f) ? 0 : this.keepWord(f, pl, now), done = ob === 1 || word === 1 || (!ob && !word && this.askPlan(f, pl, now)) || (!ob && !word && this.errand(f, pl, now)) || (!ob && (this.tm.on && this.tm.deal && (this.playMove(f, pl, now) || (!this.playing(f) && this.callPlan(f, pl, now)))) || (!this.playing(f) && this.teamPlan(f, pl, now))); if (!done && !this.job) this.job = path;
+    const word = ob || this.playing(f) ? 0 : this.keepWord(f, pl, now), done = ob === 1 || (!ob && (this.bandWalk(f, pl, now) || this.bandPlan(f, pl, now))) || word === 1 || (!ob && !word && this.askPlan(f, pl, now)) || (!ob && !word && this.errand(f, pl, now)) || (!ob && (this.tm.on && this.tm.deal && (this.playMove(f, pl, now) || (!this.playing(f) && this.callPlan(f, pl, now)))) || (!this.playing(f) && this.teamPlan(f, pl, now))); if (!done && !this.job) this.job = path;
     if (!done && pl.cover <= 0 && !AWAY.has(pl.id)) {
       if (!f.los) this.around(f, pl, now);
       else if ((!f.clear || f.d > 260) && pl.band && f.d > pl.band[1] + 6) { pl.free = 0.9; this.goTo(f.x, f.y, now); }      // 看得到人、但中間有東西擋著走不過去：照路走
@@ -192,6 +192,7 @@ P.flee = function (f, now, w) {
 // 手上沒有目標：聽到聲音的地方 → 最後看到人的地方 → 缺什麼去拿什麼 → 到處找
 P.roam = function (now) {
   const L = this.look, m = L.me, pl = this.plan; pl.id = 'roam'; pl.sprint = 0.3; this.stance = ''; if (this.tm.on && this.obeyIdle(now, pl)) return;      // V0.42
+  if (this.bandWalk(null, pl, now) || this.bandIdle(now, pl)) return;                        // V0.47：指揮去登台、守台、拆台（mind-band.js）
   let g = null, gs = 0;
   const o = this.objective(now); if (this.teamGo(now, o)) return;
   if (o) { this.goTo(o.x, o.y, now); pl.id = o.id; pl.sprint = o.run === false ? 0 : 1; return; }
@@ -384,6 +385,7 @@ P.doIntent = function (now) {
   const diff = Math.abs(adiff(this.want.a, this.aim));
   if (diff - 0.45 > (u.tol || 0.3)) return true;                        // 這一刻轉不過去，下一刻再說
   const b = k.ult ? IN.ULT : k.aux ? IN.CSKILL : k.covenant ? IN.ALT : (k.mount || k.guise) ? IN.SWAP : SLOT[k.slot];
+  if (!I.sent && about(k).dmg > 0 && !about(k).wind && this.offBeat((about(k).delay || 0) + (about(k).speed ? f.d / about(k).speed : 0), 0.7)) { I.until = Math.max(I.until, now + 0.25); return true; }      // V0.47：中板——等到拍子上再放
   if (!I.sent && this.press(b)) I.sent = now;
   return true;
 };
@@ -415,6 +417,7 @@ P.attack = function (now, f) {
     this.leadTo(f, f.d / a.speed); this.look2(this.la, this.ld, 3);
     if (!this.hittable(f) || f.d > a.R * 0.98) return;
     const h = this.look.hud; if (h.m === 0) { if (h.r > 0) this.hand.reload(); return; }
+    if (this.offBeat(f.d / a.speed, a.cd, f)) return;                       // V0.47：中板——等到拍子上再打
     if (this.off < Math.atan2(HR + 2, f.d) + a.spread + 0.03) { if (a.w.auto) this.bits |= IN.FIRE; else if (now >= this.atkAt) this.press(IN.FIRE); }
     return;
   }
@@ -428,6 +431,7 @@ P.attack = function (now, f) {
   if (f.d < a.R + 60) this.look2(an, f.d, 3);
   if (now < this.atkAt - STEP - DT * 0.5 || !this.hittable(f) || !f.los) return;      // 下一次想的時候才好的，現在就先按著：好了的那一刻馬上揮出去
   if (f.t.fl & FL.BLOCK && f.t.brokenTo < now && Math.abs(adiff(f.t.aim, f.ang + Math.PI)) < 1.45 && !a.bash) return;      // 盾舉著、我在他正面：打不進去
+  if (this.offBeat(a.wu + Math.max(0, this.atkAt - now), a.cd, f)) return;      // V0.47
   if (d <= a.R - 2 && Math.abs(adiff(an, this.aim)) < a.arc * D2R * 0.5 + 0.35) this.bits |= IN.FIRE;
 };
 

@@ -7,7 +7,7 @@
  *
  *   KINDS   每一種技能（kind）是什麼形狀、多痛、多遠、多久會到。夢魘靠它估自己放不放得中，也靠它估對手身上還藏著什麼威脅。
  *           沒寫在這裡的新 kind 會照技能的欄位猜一個（guess），不會壞掉，但不會用得很聰明。
- *   BOOK    每個角色一份打法：吸血鬼、溫迪戈、杜拉罕在這裡，另外七個在 server/playbook-more.js（格式一樣，由這個檔案最後呼叫進來）。
+ *   BOOK    每個角色一份打法：吸血鬼、溫迪戈、杜拉罕在這裡，另外八個在 server/playbook-more.js（格式一樣，由這個檔案最後呼叫進來）。
  *           沒有寫的角色用 BASIC（通用打法：照 KINDS 和武器資料自己算距離和時機）。
  *   測試用角色（比正式角色強很多）：怎麼躲、什麼時候才能打，寫在 server/playbook-rivals.js（分級、距離、十個正式角色對他的優劣）。
  *
@@ -118,6 +118,8 @@ const KINDS = {
   // ---- 歌利亞（V0.45）----
   sortie: () => ({ shape: 'util' }),                                             // 把隊友擲出去：什麼時候用在 mind-heft.js
   champion: (k) => ({ shape: 'buff', melee: true, time: k.duration, dmg: 0 }),
+  // ---- 樂團指揮（V0.47）：三個樂章、從頭再奏都是全場的效果，不是拿來打人的；什麼時候放在 server/mind-band.js ----
+  adagio: () => ({ shape: 'util' }), moderato: () => ({ shape: 'util' }), presto: () => ({ shape: 'util' }), podium: () => ({ shape: 'util' }), dacapo: () => ({ shape: 'util' }),
   // ---- 測試用角色 ----
   collapse: (k) => ({ shape: 'spot', dmg: 100, max: k.range, r: k.radius, delay: k.delay || 0.45, hold: true, wall: false }),
   intimidate: (k) => ({ shape: 'self', dmg: 15, max: k.radius, r: k.radius, delay: 0.1 }),
@@ -305,6 +307,7 @@ BOOK.vampire = {
     yulefiend: { edge: -0.25, note: '不要追進他的煙囪和禮物盒中間，讓他自己走出來' },
     miko: { edge: -0.25, note: '結界擋得住血流：被隔開就等它消失；三千大世界展開的時候馬上往外飛' },
     fortuna: { edge: 0.4, note: '她的線每下 12 左右、一秒多才一條：直接壓上去。開幕、狂暴等她用掉道破再放；被結盟就等三秒、站到她旁邊再剪斷' },
+    conductor: { edge: 0.95, note: '他自己幾乎沒有傷害：沒登台就直接收掉；站在台上要先拆 500 生命的台子，血流剛好拿來疊血宴' },
     phantom: { edge: -0.95, note: '他只有槍打得到 220 px：在遠處用血流磨掉面具，碎了先退開四秒；疊到開幕再收' },
     goliath: { edge: 0.7, way: 'far', band: [105, 170], note: '他追不上我：血流在劍搆不到的地方一直磨；開大劍的八秒退到畫面邊緣，開幕留到最後' }
   }
@@ -350,6 +353,7 @@ BOOK.wendigo = {
     yulefiend: { edge: 0.45, way: 'far', note: '戟比樺樹枝長：站在盒子外面打，不要踩進去' },
     miko: { edge: -0.05, way: 'far', note: '第 2 級以前會被結界關住；飛戟可以一下打碎結界' },
     fortuna: { edge: 0, way: 'close', note: '她跑得比我快、線又長，追不上就會被慢慢磨：舉著盾往牆角逼，用飛戟和超速進擊貼上去' },
+    conductor: { edge: 0.9, note: '飛戟、長戟拆台最快；他一登台就不會動，超速進擊過去站在旁邊砸' },
     phantom: { edge: -0.15, note: '他的長槍、鞭子搆得到我，其他的搆不到：站在戟的距離打，飛戟等他環繞結束、落地的那一刻' },
     goliath: { edge: 0, note: '盾擋得住那一刀，但會被推 140 px：不要背對牆擋；等他揮完再進去戳，飛戟、超速進擊都等他收劍' }
   }
@@ -379,6 +383,7 @@ BOOK.dullahan = {
     yulefiend: { edge: -0.65, foot: true, note: '他的盒子會吃掉衝撞：先看清楚地上有沒有盒子，等他追出來再衝；馬留著離開用' },
     miko: { edge: -0.6, note: '結界會把我關住：看到符咒落下來先騎出去；她跳神樂的時候可以上' },
     fortuna: { edge: 0.9, note: '她逃不掉：衝一輪就結束。有隊友被她連著的話先衝她，線就全斷了' },
+    conductor: { edge: 0.95, note: '台子推不動，衝撞只算傷害：下馬在旁邊連斬；沒登台的話一輪衝撞就倒' },
     phantom: { edge: -0.9, note: '他血不多、一直滑：等他滑完那 0.4 秒再衝；斬首的扇形他滑得出去，留到他被撞暈' },
     goliath: { edge: 0.1, note: '撞不動他，衝過去只會停在劍下：在劍外面騙他揮空，收劍的那一秒進去砍兩下就走' }
   },
@@ -478,12 +483,13 @@ BOOK.fortuna = {
     yulefiend: { edge: -0.65, note: '靠近他絲線會被驚惶扣掉一大半：離他 100 px 以上，不要踩盒子' },
     miko: { edge: -0.9, note: '結界擋得住絲線：被關住就等它消失；三千大世界一定要先封掉' },
     fortuna: { edge: 0, note: '一樣的東西：靠近到線飛得到、又閃得掉的距離對射；結盟只會讓對方回血，不要先用' },
+    conductor: { edge: 0.6, note: '站在台上的人道破封不到、也結不了盟：絲線一直打台子，封他要在他登台之前' },
     phantom: { edge: -0.95, note: '道破留給 Furioso 或環繞；他貼上來只要一秒，面具碎了就先結盟' },
     goliath: { edge: 0, way: 'far', band: [150, 230], note: '他永遠追不到我：一直退、線一直打；道破先封他的勇士歌利亞' }
   }
 };
 
-require('./playbook-more.js')(BOOK, { about, USE });      // 另外七個角色
+require('./playbook-more.js')(BOOK, { about, USE });      // 另外八個角色
 
 /*
  * 每個角色在隊伍裡的位置（V0.45）：[主標籤, 副詞條…]。大腦用主標籤決定出擊先丟誰、跟著誰走；名稱寫在 ROLES，角色說明的「夢魘的打法」也用同一份。
@@ -493,7 +499,8 @@ const ROLES = { tank: '坦克', carry: '主攻手', assault: '突擊', control: 
 const ROLE = {
   vampire: { main: 'carry' }, wendigo: { main: 'tank' }, lich: { main: 'ranged' }, dullahan: { main: 'assault' }, succubus: { main: 'control' }, marksman: { main: 'ranged' }, skinwalker: { main: 'assault' },
   yulefiend: { main: 'control' }, miko: { main: 'control' }, fortuna: { main: 'support' }, phantom: { main: 'assault' },
-  goliath: { main: 'tank', now: (v) => (CHARS.lureOf(v.lx).champ ? 'carry' : 'tank'), traits: ['重甲', '投擲者', '一擊必殺'] }
+  goliath: { main: 'tank', now: (v) => (CHARS.lureOf(v.lx).champ ? 'carry' : 'tank'), traits: ['重甲', '投擲者', '一擊必殺'] },
+  conductor: { main: 'support', traits: ['指揮', '情報', '干擾'] }      // V0.47
 };
 const roleOf = (c, v) => { const r = c && ROLE[c.id]; return !r ? 'assault' : v && r.now ? r.now(v) : r.main; };
 

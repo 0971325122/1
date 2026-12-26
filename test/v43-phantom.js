@@ -280,7 +280,7 @@ const OX = 400, OY = 320;
   await test('夢魘：打法資料寫齊（自己對每個正式角色、每個正式角色對他、測試用角色）；下一把看得到就照它站位', () => {
     const all = CH.visible(false).map((c) => c.id).filter((id) => !/^t_/.test(id)), B = Book.BOOK.phantom; for (const id of all) { assert(B.vs[id] && B.vs[id].note, '少了對 ' + id); assert(Book.BOOK[id].vs.phantom && Book.BOOK[id].vs.phantom.note, id + ' 少了對魅影'); }
     const RV = require('../server/playbook-rivals.js').RIVALS; for (const k in RV) assert(RV[k].vs.phantom, k); for (const k of PH.skills) assert(Book.KINDS[k.kind], k.kind);
-    const w = squad(910, { plain: true }), a = w.bot('A', 'phantom', SX - 60, SY, 0), e = w.man('敵', 'vampire', SX + 10, SY, 1); w.start(); w.tough(e); w.tough(a.p); a.p.ccd.fill(w.room.time + 60); const seen = {};
+    const w = squad(912, { plain: true }), a = w.bot('A', 'phantom', SX - 60, SY, 0), e = w.man('敵', 'vampire', SX + 10, SY, 1); w.start(); w.tough(e); w.tough(a.p); a.p.ccd.fill(w.room.time + 60); const seen = {};
     for (const id of ['phlance', 'phawl', 'phgun', 'phgreat']) { w.room.debug(a.p, { cmd: 'phantom', next: id }); w.run(1); w.room.debug(a.p, { cmd: 'phantom', next: id }); w.run(1); seen[id] = a.mind.arm.w.id; }
     for (const id in seen) assert(seen[id] === id, JSON.stringify(seen)); w.room.debug(a.p, { cmd: 'phantom', unb: 5 }); w.run(2); assert(a.mind.arm.w.id === 'cane', '斬斷思維期間還看得到下一把：' + a.mind.arm.w.id);
   });

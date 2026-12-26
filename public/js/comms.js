@@ -513,8 +513,9 @@
   // 小地圖多寬：問一次要重新排版，所以記起來（面板搬動的時候 layout 會清掉）
   function wide(cv, t) { if (!sig.w || t > sig.wAt || t < sig.wAt - 2) { sig.w = cv.clientWidth || 160; sig.wAt = t + 1; } return sig.w; }
   function drawMap(t, me, cam, ents) {
-    var B = mapBase(), M = PA.MAP, cv = el.map, dpr = Math.min(3, root.devicePixelRatio || 1), cw = Math.round(wide(cv, t) * dpr), ch = Math.round(cw * B.height / B.width), g, i, m, f, s, N = Net(), X = function (x) { return x / M.PW * cw; }, Y = function (y) { return y / M.PH * ch; }, V = PA.View || PA.CFG;
+    var EN = PA.Ensemble, B = mapBase(), M = PA.MAP, cv = el.map, dpr = Math.min(3, root.devicePixelRatio || 1), cw = Math.round(wide(cv, t) * dpr), ch = Math.round(cw * B.height / B.width), g, i, m, f, s, N = Net(), X = function (x) { return x / M.PW * cw; }, Y = function (y) { return y / M.PH * ch; }, V = PA.View || PA.CFG;
     if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
+    if (EN && EN.mapOff()) { jam(cv.getContext('2d'), cw, ch, t); return; }      // V0.47：敵方正在演奏中板——小地圖失效
     g = cv.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(B, 0, 0, cw, ch); s = Math.max(1, Math.round(cw / 110)); var d = Math.max(2, Math.round(s * 1.2));
     var dot = function (x, y, c, r) { g.fillStyle = INK; g.fillRect(Math.round(X(x)) - r - s, Math.round(Y(y)) - r - s, 2 * (r + s), 2 * (r + s)); g.fillStyle = c; g.fillRect(Math.round(X(x)) - r, Math.round(Y(y)) - r, 2 * r, 2 * r); };
     if (M.heist && N.mode.heist) M.heist.stacks.forEach(function (q, j) { dot(q.x, q.y, j ? '#7fd4ff' : '#ff6a5e', d + s); });      // 兩隊的煙囪
@@ -527,7 +528,14 @@
       if (e && cam && e.x > cam.x && e.y > cam.y && e.x < cam.x + (V.w || PA.CFG.VIEW_W) && e.y < cam.y + (V.h || PA.CFG.VIEW_H)) { m.x = e.x; m.y = e.y; }
       stamp(g, m.mark, f, X(m.x), Y(m.y), s);
     }
+    if (EN) EN.drawMap(g, X, Y, s, t);                                       // V0.47：指揮台、中板報的位置、急板的殘血
     if (me) dot(me.x, me.y, (Math.floor(t * 2) & 1) ? '#ffe9a0' : '#f2c037', d + (s > 1 ? 1 : 0));
+  }
+  // 小地圖失效（V0.47）：一片深色，只剩幾條飄過去的五線譜
+  function jam(g, w, h, t) {
+    var i, x, u = Math.max(1, Math.round(w / 110)); g.fillStyle = '#0b0f1c'; g.fillRect(0, 0, w, h); g.fillStyle = '#2a3f7c';
+    for (i = 0; i < 5; i++) for (x = 0; x < w; x += 4 * u) g.fillRect(x, Math.round(h * 0.36 + i * h * 0.07 + Math.sin(x / w * 7 - t * 1.4 + i * 0.2) * h * 0.06), 4 * u, u);
+    g.fillStyle = '#c9d3e6'; for (i = 0; i < 4; i++) { x = ((i * 0.27 + t * 0.09) % 1) * w; g.fillRect(Math.round(x), Math.round(h * (0.36 + (i % 3) * 0.1) + Math.sin(x / w * 7 - t * 1.4) * h * 0.06), 3 * u, 2 * u); g.fillRect(Math.round(x) + 2 * u, Math.round(h * (0.36 + (i % 3) * 0.1) + Math.sin(x / w * 7 - t * 1.4) * h * 0.06) - 7 * u, u, 7 * u); }
   }
   // 看不到的隊友說的話：寫在小地圖下面，新的在上面
   function lines(t) {

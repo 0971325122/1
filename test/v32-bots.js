@@ -377,9 +377,10 @@ const solo = (seed, o, join) => {
 
   group('夢魘：打得怎麼樣（少少的場數，正式的數字用 tools/bots.js）');
   const duel = (a, b, list, n, seed, env) => { const r = spawnSync(process.execPath, ['tools/bots.js', 'duel', a, b, list, String(n), String(seed)], { cwd: ROOT, encoding: 'utf8', env: Object.assign({}, process.env, env) }), o = {}; for (const m of (r.stdout || '').matchAll(/^\s+(\w+)\s+(\d+) \/ (\d+)/gm)) o[m[1]] = m[2] / m[3]; assert(Object.keys(o).length, r.stdout + r.stderr); assert(!/出錯/.test(r.stdout), r.stdout); return o; };
-  await test('同角色單挑，夢魘對困難：每個正式角色各 40 場都贏六成五以上', async () => { const o = duel('nightmare', 'hard', official.join(), 40, 77); for (const c of official) assert(o[c] >= 0.65, `${c} ${(o[c] * 100).toFixed(0)}%`); return official.map((c) => `${CH.get(c).name} ${(o[c] * 100).toFixed(0)}%`).join('、'); });
-  await test('裝置跟不上、少想一點的夢魘對困難：每個正式角色各 40 場還是贏六成以上', async () => { const o = duel('nightmare', 'hard', official.join(), 40, 79, { BOT_EASE: '1' }); for (const c of official) assert(o[c] >= 0.6, `${c} ${(o[c] * 100).toFixed(0)}%`); return official.map((c) => `${CH.get(c).name} ${(o[c] * 100).toFixed(0)}%`).join('、'); });
-  await test('同角色單挑，困難對蛆蛆：每個正式角色各 20 場，幾乎全贏', async () => { const o = duel('hard', 'maggot', official.join(), 20, 78); for (const c of official) assert(o[c] >= 0.85, `${c} ${(o[c] * 100).toFixed(0)}%`); return official.map((c) => `${CH.get(c).name} ${(o[c] * 100).toFixed(0)}%`).join('、'); });
+  const duelers = official.filter((c) => c !== 'conductor');      // 樂團指揮不算單挑：電腦在沒有隊友的模式不會選他，兩個指揮對打大多是時間到（V0.47）
+  await test('同角色單挑，夢魘對困難：每個正式角色各 40 場都贏六成五以上', async () => { const o = duel('nightmare', 'hard', duelers.join(), 40, 77); for (const c of duelers) assert(o[c] >= 0.65, `${c} ${(o[c] * 100).toFixed(0)}%`); return duelers.map((c) => `${CH.get(c).name} ${(o[c] * 100).toFixed(0)}%`).join('、'); });
+  await test('裝置跟不上、少想一點的夢魘對困難：每個正式角色各 40 場還是贏六成以上', async () => { const o = duel('nightmare', 'hard', duelers.join(), 40, 79, { BOT_EASE: '1' }); for (const c of duelers) assert(o[c] >= 0.6, `${c} ${(o[c] * 100).toFixed(0)}%`); return duelers.map((c) => `${CH.get(c).name} ${(o[c] * 100).toFixed(0)}%`).join('、'); });
+  await test('同角色單挑，困難對蛆蛆：每個正式角色各 20 場，幾乎全贏', async () => { const o = duel('hard', 'maggot', duelers.join(), 20, 78); for (const c of duelers) assert(o[c] >= 0.85, `${c} ${(o[c] * 100).toFixed(0)}%`); return duelers.map((c) => `${CH.get(c).name} ${(o[c] * 100).toFixed(0)}%`).join('、'); });
   await test('每個正式角色在每一個有電腦的模式各打 40 秒：大腦沒有出錯，每個人都有走動、有出手', async () => {
     const all = MODES.order.filter((m) => !MODES.get(m).story);
     for (const mode of all) {

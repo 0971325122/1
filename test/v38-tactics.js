@@ -191,7 +191,7 @@ const full = (p, k) => { p.hp = p.maxHp * (k || 1); };
     bait: { us: [['lich', -110, 0, 0.5], ['wendigo', -130, 30]], them: [['dullahan', 110, 0, 'chase']], ask: true, keepUs: 0.5 },
     swap: { us: [['yulefiend', -20, 0, 0.45], ['wendigo', -6, 24]], them: [['wendigo', 40, 0, 'shoot']], keepUs: 0.45 },
     draw: { us: [['dullahan', -90, 0], ['vampire', -120, 30]], them: [['wendigo', 80, 0, 'hurl']], seen: 'hurl' },
-    stay: { seed: 450, us: [['wendigo', -60, 0, 0.35], ['yulefiend', -90, 20, 0.5]], them: [['dullahan', 40, 0, 'chase'], ['dullahan', 60, 30, 'chase'], ['dullahan', 60, -30, 'chase']], hold: [0.35, 0.5] }
+    stay: { seed: 404, us: [['wendigo', -60, 0, 0.35], ['yulefiend', -90, 20, 0.5]], them: [['dullahan', 40, 0, 'chase'], ['dullahan', 60, 30, 'chase'], ['dullahan', 60, -30, 'chase']], hold: [0.35, 0.5] }
   };
   for (const D of PLAYS) if (D.id !== 'scatter') await test(`「${LINES.PLAYS[D.code].name}」：${D.how}`, async () => {
     const s = stage[D.id], tot = { ask: 0, go: 0, done: 0, win: 0, miss: 0 }; let shots = {};

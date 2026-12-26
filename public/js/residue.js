@@ -58,6 +58,7 @@
     cloth:  { ramp: ['#d8dbe6', '#a3203a', '#5e1322', '#2e2430', '#1d1922', '#121016'], drift: [3, 5], spread: 9, block: 2, chip: 'flake', dens: 0.62 },     // 魅影：飄落的黑色碎布，邊緣帶一點暗紅（V0.43）
     iron:   { ramp: ['#d6dae6', '#8d93a4', '#5a5e6c', '#3b3d47', '#26272e', '#17181d'], drift: [0, 2], spread: 8, block: 3, chip: 'shard', dens: 0.85 },     // 歌利亞：鐵屑、翻起來的土（V0.45）
     porcelain: { ramp: ['#ffffff', '#e6e2df', '#b9b3b8', '#837d88', '#4d4854', '#26232c'], drift: [0, 3], spread: 9, block: 3, chip: 'shard', dens: 0.7 },    // 魅影：面具的碎片
+    note:   { ramp: ['#ffffff', '#9fb8f0', '#4a68b8', '#2a3f7c', '#18244a', '#0b0f1c'], drift: [2, -8], spread: 10, block: 2, chip: 'spark', dens: 0.42 },     // 樂團指揮：散開的音符（V0.47）
     silk:   { ramp: ['#fffdf2', '#f0cf72', '#b9913a', '#7d6230', '#4b3f2c', '#2a2520'], drift: [4, -7], spread: 8, block: 2, chip: 'flake', dens: 0.5 },      // 福爾圖娜：飄散的金絲（V0.33）
     ember:  { ramp: ['#ffe2a8', '#f0903a', '#b4522a', '#74342a', '#472826', '#2a1c1e'], drift: [0, -7], spread: 7, block: 2, chip: 'spark', dens: 0.7 },     // 火
     flesh:  { ramp: ['#ffd2b8', '#d08468', '#955044', '#673534', '#432427', '#28171b'], drift: [1, 4], spread: 7, block: 3, chip: 'flake', dens: 0.75 },    // 皮行者：撕碎的皮
@@ -75,7 +76,7 @@
   var BY_CHAR = {
     vampire: { main: 'blood', soft: 'mist', mark: 'blood' }, wendigo: { main: 'ice', soft: 'chill', mark: 'ice' }, dullahan: { main: 'blue', soft: 'blue', mark: 'blue' },
     lich: { main: 'rune', soft: 'rune', mark: 'rune' }, succubus: { main: 'allure', soft: 'allure', mark: 'allure' }, marksman: { main: 'hex', soft: 'hex', mark: 'hex' },
-    yulefiend: { main: 'soot', soft: 'soot', mark: 'soot' }, miko: { main: 'paper', soft: 'paper', mark: 'ember' }, fortuna: { main: 'silk', soft: 'silk', mark: 'silk' }, phantom: { main: 'cloth', soft: 'cloth', mark: 'stone' }, goliath: { main: 'iron', soft: 'dust', mark: 'iron' }, sovereign: { main: 'blood', soft: 'mist', mark: 'blood' }, boss_sovereign: { main: 'blood', soft: 'mist', mark: 'blood' },
+    yulefiend: { main: 'soot', soft: 'soot', mark: 'soot' }, miko: { main: 'paper', soft: 'paper', mark: 'ember' }, fortuna: { main: 'silk', soft: 'silk', mark: 'silk' }, phantom: { main: 'cloth', soft: 'cloth', mark: 'stone' }, goliath: { main: 'iron', soft: 'dust', mark: 'iron' }, conductor: { main: 'note', soft: 'note', mark: 'stone' }, sovereign: { main: 'blood', soft: 'mist', mark: 'blood' }, boss_sovereign: { main: 'blood', soft: 'mist', mark: 'blood' },
     skinwalker: { main: 'flesh', soft: 'flesh', mark: 'stone' }, wolf: { main: 'shade', soft: 'shade', mark: 'shade' }, blade: { main: 'void', soft: 'void', mark: 'void' },
     brandmgr: { main: 'gold', soft: 'gold', mark: 'gold' }, boss_brandmgr: { main: 'gold', soft: 'gold', mark: 'gold' }, nailsworn: { main: 'gold', soft: 'gold', mark: 'gold' },
     carrion: { main: 'ash', soft: 'ash', mark: 'ash' }, scavenger: { main: 'ash', soft: 'ash', mark: 'ash' }, serpent: { main: 'scale', soft: 'dust', mark: 'scale' },

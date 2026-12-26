@@ -116,7 +116,16 @@
     // ---- V0.45 歌利亞：請隊友讓我丟出去、控場的人把敵人留在他劍下、敵方的歌利亞開大 ----
     { id: 'toss', saw: '我丟你過去', u: 4, life: 3, mark: 'flag' },
     { id: 'pinned', saw: '幫你按住了', u: 5, life: 2.5, mark: 'focus' },
-    { id: 'champ', saw: '他開大劍，散開', guess: '他好像開大劍了', u: 5, life: 4, mark: 'warn' }
+    { id: 'champ', saw: '他開大劍，散開', guess: '他好像開大劍了', u: 5, life: 4, mark: 'warn' },
+    // ---- V0.47 樂團指揮（什麼時候說、聽到之後怎麼做在 server/mind-band.js）：登台、守台、急板、沒有對上拍子、從頭再奏、下台、叫大家別管他；敵方的指揮台 ----
+    { id: 'places', saw: '守著指揮台', u: 4, life: 5, mark: 'post' },
+    { id: 'stagehand', saw: '我守指揮台', u: 3, life: 4, mark: 'post' },
+    { id: 'forte', saw: '趁現在上', u: 5, life: 4, mark: 'play' },
+    { id: 'offbeat', saw: '沒對上拍子', u: 1, life: 3 },
+    { id: 'capo', saw: '全部重來', u: 5, life: 3, mark: 'back' },
+    { id: 'curtain', saw: '我下台了', u: 4, life: 3 },
+    { id: 'forsake', saw: '別管我，先走', u: 5, life: 4, mark: 'back' },
+    { id: 'smash', saw: '先拆台', u: 5, life: 5, mark: 'focus' }
   ];
   /*
    * 輪盤（V0.42）：每一頁有哪幾句，照順時針排，第一個在正上方。隊長的指令頁後面會再接上「現在用得出來的戰術」（最多 TACTS 個，代號由伺服器給）。
@@ -155,7 +164,13 @@
    *   VOICE.vampire = { spot: { saw: '…', guess: '好像…' }, no: { saw: '…' } }
    * 只換文字，種類、急不急、什麼時候說都不變；一樣最多 MAX 個字。
    */
-  const VOICE = {};
+  const VOICE = {
+    // 樂團指揮（V0.47）：嚴格、簡短
+    conductor: {
+      places: { saw: '各就各位' }, forte: { saw: '現在，強奏' }, offbeat: { saw: '漏拍了' }, capo: { saw: '從頭來過' }, curtain: { saw: '演出結束' }, forsake: { saw: '演出結束，走' },
+      help: { saw: '太慢了，過來' }, go: { saw: '你，下去' }, ok: { saw: '繼續' }, no: { saw: '不行' }, back: { saw: '收，退後' }, focus: { saw: '全體，他', guess: '好像該打他' }, spot: { saw: '有雜音', guess: '好像有雜音' }, ready: { saw: '下一首好了' }
+    }
+  };
 
   // 一句話的文字。k 種類代號、sure 看到的（不是猜的）、why 原因代號、who 說話的人的角色 id（可省略）
   // num：這句話帶的數字（剩幾發、幾秒、哪一套戰術…；沒有 = undefined 或 null）
@@ -191,7 +206,7 @@
   };
   const FOR = {
     kill: '殺得掉', hp: '血太少', more: '我們人多', less: '他們人多', third: '旁邊有人等著撿便宜', nocd: '我的招還沒好', cd: '我的招好了', open: '他的招剛交掉', dead: '倒下要等很久', last: '復活次數快用完了', ahead: '快結束了，現在領先', behind: '快結束了，落後要拚', gift: '倒下禮物會掉光', goal: '這是現在的目標', off: '殺他不加分', exit: '留得住退路',
-    mate: '隊友需要我', told: '隊友說的', maybe: '隊友也只是猜的', called: '我叫大家一起退', fix: '照上次跟他打的結果', soon: '隊友快到了', alone: '一個人打不贏', sure: '人到齊再打比較穩', still: '他現在動不了', strong: '他現在正強', fed: '死給他會讓他變強', near: '離得近', close: '差不多，選有退路的', keep: '沒有新情況，照原本的', far: '太遠', safe: '打不到我', slow: '傷害不高', job: '講好由我來', carrier: '他背著禮物', gone: '看不到人', noexit: '跑不掉了', key: '他的關鍵招還沒交', wall: '現在打不動他', plan: '這個角色適合這樣打', trap: '陷阱就在旁邊', ring: '結界擋在中間', unarmed: '武器不在手上', chain: '連段還沒放完', shy: '他不肯過來', guise: '他以為我是別人', feast: '血宴還沒滿', clue: '有線索可以追', call: '隊友喊的', lone: '沒有隊友在旁邊，不單獨打他', free: '他現在騰不出手', ebb: '拖過去他的血宴就會掉', seal3: '身上三層咒印，等它過期', dance: '她的神龕快來了', ram: '等他從馬上下來', night: '煙囪會抓人', spare: '講好留給隊友收', walk: '護送背滿禮物的隊友', regroup: '隊友快復活了，先退回去等人到齊', pack: '一起走才不會落單', order: '隊長的指令', asked: '真人隊友說的', deal: '跟他說好先停火', lied: '他騙過我', full: '不缺東西', scout: '沒有別的線索', quick: '他剛變快，先拉開', champ: '他開了勇士歌利亞，先散開'
+    mate: '隊友需要我', told: '隊友說的', maybe: '隊友也只是猜的', called: '我叫大家一起退', fix: '照上次跟他打的結果', soon: '隊友快到了', alone: '一個人打不贏', sure: '人到齊再打比較穩', still: '他現在動不了', strong: '他現在正強', fed: '死給他會讓他變強', near: '離得近', close: '差不多，選有退路的', keep: '沒有新情況，照原本的', far: '太遠', safe: '打不到我', slow: '傷害不高', job: '講好由我來', carrier: '他背著禮物', gone: '看不到人', noexit: '跑不掉了', key: '他的關鍵招還沒交', wall: '現在打不動他', plan: '這個角色適合這樣打', trap: '陷阱就在旁邊', ring: '結界擋在中間', unarmed: '武器不在手上', chain: '連段還沒放完', shy: '他不肯過來', guise: '他以為我是別人', feast: '血宴還沒滿', clue: '有線索可以追', call: '隊友喊的', lone: '沒有隊友在旁邊，不單獨打他', free: '他現在騰不出手', ebb: '拖過去他的血宴就會掉', seal3: '身上三層咒印，等它過期', dance: '她的神龕快來了', ram: '等他從馬上下來', night: '煙囪會抓人', spare: '講好留給隊友收', walk: '護送背滿禮物的隊友', regroup: '隊友快復活了，先退回去等人到齊', pack: '一起走才不會落單', order: '隊長的指令', asked: '真人隊友說的', deal: '跟他說好先停火', lied: '他騙過我', full: '不缺東西', scout: '沒有別的線索', quick: '他剛變快，先拉開', champ: '他開了勇士歌利亞，先散開', stage: '隊友在指揮台上', smash: '拆掉敵方的指揮台'
   };
   const FLIP = {
     hp: (a) => `自己的血掉到 ${a[1]}% 以下`, castback: (a, n, k) => `他的「${k(a[1], a[2])}」回來（約 ${a[3]} 秒後）`, join: () => '再多一個敵人', matedown: () => '隊友倒下或離開', mateup: () => '隊友到了', lost: () => '看不到他', stale: (a) => `${a[1]} 秒沒有進展`, foehp: (a) => `他的血掉到 ${a[1]}% 以下`, see: () => '看到敵人', mail: () => '隊友有新的消息', ready: (a, n, k) => `自己的「${k(a[1], a[2])}」好了`, done: () => '東西拿到了'

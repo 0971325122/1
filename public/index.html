@@ -71,6 +71,12 @@
       <div id="hud-deny"></div>
 
       <div id="hud-feed"></div>
+
+
+      <!-- V0.47（樂團指揮）：慢板的情報——全場每個人的生命 -->
+
+
+      <div id="hud-vitals" class="hidden"></div>
       <!-- V0.12：被動 craving 升階的大提示（HUD.stageUp）：層名・第幾階段、這一階的效果、獲得的狀態。要放在 hud-toast 前面：它出現的時候一般的提示往下讓（style.css 的 #hud-stageup.show ~ #hud-toast） -->
       <div id="hud-stageup"><div class="ttl" id="hud-stageup-title"></div><div class="fx" id="hud-stageup-note"></div><div class="got" id="hud-stageup-got"></div></div>
       <div id="hud-toast"></div>
@@ -131,6 +137,11 @@
           <div class="row ft hidden" id="hud-lure-fs"><span class="lbl" id="hud-lure-fs-n">命運：移速</span><span class="more" id="hud-lure-fs-m"></span><b id="hud-lure-fs-t"></b></div>
           <div class="row ft hidden" id="hud-lure-fp"><span class="lbl" id="hud-lure-fp-n">命運：傷害</span><span class="more" id="hud-lure-fp-m"></span><b id="hud-lure-fp-t"></b></div>
           <div class="row vx hidden" id="hud-lure-vx"><span class="lbl" id="hud-lure-vx-n">緩速</span><span class="more" id="hud-lure-vx-m"></span><b id="hud-lure-vx-t"></b></div>
+          <!-- V0.47（樂團指揮）：我方、敵方的樂章，急板之後的疲倦，被音波打到 -->
+          <div class="row sg hidden" id="hud-lure-sg"><span class="lbl" id="hud-lure-sg-n">♪ 慢板</span><span class="more" id="hud-lure-sg-m"></span><b id="hud-lure-sg-t"></b></div>
+          <div class="row se hidden" id="hud-lure-se"><span class="lbl" id="hud-lure-se-n">敵方慢板</span><span class="more" id="hud-lure-se-m"></span><b id="hud-lure-se-t"></b></div>
+          <div class="row wy hidden" id="hud-lure-wy"><span class="lbl" id="hud-lure-wy-n">曲終的疲倦</span><span class="more" id="hud-lure-wy-m"></span><b id="hud-lure-wy-t"></b></div>
+          <div class="row wy hidden" id="hud-lure-lg"><span class="lbl" id="hud-lure-lg-n">音波</span><span class="more" id="hud-lure-lg-m"></span><b id="hud-lure-lg-t"></b></div>
           <!-- V0.27（巫女）：被赤紅絲線束縛、荒魂的火 -->
           <div class="row bd hidden" id="hud-lure-bd"><span class="lbl" id="hud-lure-bd-n">赤紅絲線</span><span class="more" id="hud-lure-bd-m"></span><b id="hud-lure-bd-t"></b></div>
           <div class="row hf hidden" id="hud-lure-hf"><span class="lbl" id="hud-lure-hf-n">荒魂之火</span><span class="more" id="hud-lure-hf-m"></span><b id="hud-lure-hf-t"></b></div>
@@ -163,6 +174,13 @@
           <div class="row"><canvas id="hud-offer-icon" width="12" height="12"></canvas><span class="lbl" id="hud-offer-name">供奉</span><b id="hud-offer-set"></b></div>
           <canvas id="hud-offer-pips" width="79" height="13"></canvas>
           <div id="hud-offer-note"></div>
+        </div>
+        <!-- V0.47（樂團指揮）：指揮台的生命、正在演奏哪一首、完整演出接到第幾首、建議 -->
+        <div id="hud-mae" class="hidden">
+          <div class="row"><b id="hud-mae-name"></b><span id="hud-mae-time"></span></div>
+          <div class="bar thin"><i id="hud-mae-bar"></i></div>
+          <div class="row"><span class="lbl">完整演出</span><span id="hud-mae-pips"><i>Q</i><i>E</i><i>C</i></span><span id="hud-mae-wait"></span></div>
+          <div id="hud-mae-tip"></div>
         </div>
         <!-- V0.43（魅影）：下一把武器、九種武器命中過哪幾種、面具、加護與神明指定的人 -->
         <div id="hud-masq" class="hidden">
@@ -329,6 +347,7 @@
         <label class="set"><span>命中停頓與慢動作</span><input type="checkbox" data-key="slowmo"></label>
         <div class="set-group">其他</div>
         <label class="set"><span>音量</span><input type="range" min="0" max="1" step="0.05" data-key="volume" data-type="number"></label>
+        <label class="set"><span>樂章音量（樂團指揮）</span><input type="range" min="0" max="1" step="0.05" data-key="music" data-type="number"></label>
         <label class="set"><span>顯示玩家暱稱</span><input type="checkbox" data-key="showNames"></label>
         <label class="set"><span>整數倍放大（像素最銳利）</span><input type="checkbox" data-key="pixelPerfect"></label>
         <div id="set-serpent" class="hidden">
@@ -399,6 +418,7 @@
   <script src="js/fortuna.js"></script>
   <script src="js/fortunabust.js"></script>
   <script src="js/phantom.js"></script>
+  <script src="js/maestro.js"></script>
   <script src="js/figure.js"></script>
   <script src="js/vampire.js"></script>
   <script src="js/wendigo.js"></script>
@@ -438,6 +458,9 @@
   <script src="js/masque.js"></script>
   <script src="js/goliathart.js"></script>
   <script src="js/colossus.js"></script>
+  <script src="js/ensembleart.js"></script>
+  <script src="js/score.js"></script>
+  <script src="js/ensemble.js"></script>
   <script src="js/diesirae.js"></script>
   <script src="js/liturgy.js"></script>
   <script src="js/yuletown.js"></script>

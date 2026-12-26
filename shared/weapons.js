@@ -62,6 +62,8 @@
  *   88    大劍：角色「歌利亞」的專屬武器（charOnly；V0.45）——舉劍很久、中途打不斷的重武器（heft，判定在 server/goliath.js）
  *   89    被大劍推著滑行、撞到牆或掩體受到的傷害（V0.45；只當作擊殺的代號）
  * （V0.45 的程式一律用欄位找：武器的 heft；撞牆的代號用 weaponConfig.crashW）
+ *   90    指揮棒：角色「樂團指揮」的專屬武器（charOnly；V0.47）——揮出一道音波，打中的人攻擊變慢（wave，判定在 server/maestro.js）
+ * （V0.47 的程式一律用欄位找：武器的 wave）
  * 技能代號的 ofKind（V0.8.1）：這個代號固定是哪一種角色技能（擊殺訊息、特效照它找技能，不看格子）
  *
  * 時間單位：秒；距離單位：像素；角度單位：度（arc、spread）
@@ -585,7 +587,14 @@
       knockback: 340, stun: 0, moveMult: 1.0, swingMoveMult: 0.45, arcColor: '#c9ccd6',
       heft: { shove: 140, slide: 0.5, crash: 40 }
     },
-    { id: 'shield_crash', name: '撞牆', type: 'skill', skill: 'shieldcrash' }
+    { id: 'shield_crash', name: '撞牆', type: 'skill', skill: 'shieldcrash' },
+    // ------------------------------------------------------------ 90：指揮棒（V0.47）——角色「樂團指揮」的專屬武器。
+    // 使用者指定：8 傷害、0.7 秒一下、180 px、命中讓對方攻速 −10% 持續 1.5 秒。音波飛多快、近戰競技照樣帶（anyMode）是製作端定的。
+    {
+      id: 'baton', name: '指揮棒', type: 'gun', key: 0, charOnly: 'conductor', auto: true, noAmmo: true, anyMode: true, body: true, trait: '樂團指揮專屬・音波・命中讓對方攻速 −10% 一秒半・不耗彈藥',
+      damage: 8, cooldown: 0.7, mag: 0, reserve: 0, reload: 0, bulletSpeed: 460, range: 180, spread: 0, moveSpread: 0, pellets: 1, moveMult: 1.0,
+      bloom: 0, bloomMax: 0, kick: 0, knockback: 0, wave: { lag: 0.1, time: 1.5 }
+    }
   ];
   // 武器的 bleed 換算成流血那一套用的欄位（server/room.js 的 applyBleed）
   WEAPONS.forEach(function (w) { if (w.bleed) { w.bleed.bleedDps = w.bleed.damage / w.bleed.time; w.bleed.bleedTime = w.bleed.time; w.bleed.bleedTick = w.bleed.tick; } });
@@ -788,6 +797,10 @@
     // ---- V0.43（魅影）----：三個都由伺服器決定位置
     SLIDE: 57,         // 滑步
     ORBIT: 58,         // 化成殘影繞著目標轉（kind: 'orbit'；位置就在目標身上，方向照樣可以轉）
+    // ---- V0.47（樂團指揮）----：三個都不能走
+    RISE: 65,          // 指揮台正在升起
+    PODIUM: 66,        // 站在指揮台上
+    DACAPO: 67,        // 從頭再奏：舉棒
     FURIOSO: 59,       // Furioso 衝出去、連續出招中（kind: 'furioso'）
     // ---- V0.45（歌利亞）----
     HEFT: 60,          // 舉起大劍中（可以慢慢走、轉方向；打不斷）
@@ -935,7 +948,8 @@
       { name: '御神樂', loadout: { c: 'miko', t: 'flash', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } },
       { name: '女神的絲線', loadout: { c: 'fortuna', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } },
       { name: '面具之後', loadout: { c: 'phantom', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } },
-      { name: '黑鐵巨人', loadout: { c: 'goliath', t: 'flash', e: { h: 'helmet', b: 'heavy_vest', x: 'mobility' } } }
+      { name: '黑鐵巨人', loadout: { c: 'goliath', t: 'flash', e: { h: 'helmet', b: 'heavy_vest', x: 'mobility' } } },
+      { name: '各就各位', loadout: { c: 'conductor', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } }
     ],
     /*
      * 舊配置（V0.6 以前：自己搭配主武器 p、副武器 s、拳頭技能 k，角色 c 可能是已經退役的「預設角色」）自動換成一個正式角色：
@@ -1035,6 +1049,7 @@
     if (s.act) {
       if (s.act === ACT.AIR || s.act === ACT.LAND || s.act === ACT.BAT || s.act === ACT.ASSAULT || s.act === ACT.POUNCE) return { mult: 0, canSprint: false };
       if (s.act === ACT.DECREE || s.act === ACT.CRUSADE || s.act === ACT.VAULT) return { mult: 0, canSprint: false };      // V0.9.5：施放中不能自己走
+      if (s.act >= ACT.RISE && s.act <= ACT.DACAPO) return { mult: 0, canSprint: false };                                   // V0.47：指揮台上
       if (s.act >= ACT.SLIDE && s.act <= ACT.FURIOSO) return { mult: 0, canSprint: false };                                  // V0.43：滑步、環繞、Furioso
       if (s.act === ACT.TOSSED || s.act === ACT.SKID) return { mult: 0, canSprint: false };                                  // V0.45：被擲出去、被推著滑
       if (s.act === ACT.HEFT || s.act === ACT.CLEAVE) { m *= w.swingMoveMult; sprint = false; }                              // V0.45：舉劍、揮劍

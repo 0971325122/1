@@ -207,7 +207,7 @@ const OX = 400, OY = 320;
   const pace = (n) => (t) => [IN.UP, IN.DOWN][Math.floor(t / (n || 14)) % 2], champ = (w, p, t) => w.room.debug(p, { cmd: 'goliath', champ: t });
   await test('一般電腦：會選到歌利亞（Boss 模式不會）；會揮大劍、開勇士、把隊友丟出去；被請求的電腦會同意，殘血不會', () => {
     const l = Bots.ARCHETYPES.filter((a) => a.c === 'goliath'); assert(l.length >= 1 && l.every((a) => a.boss === false), '清單');
-    const go = (hp) => { const w = squad(700, { plain: true }), a = w.bot('A', 'goliath', SX - 150, SY, 0, 'hard'), m = w.bot('M', 'vampire', SX - 165, SY + 16, 0, 'hard'), e = w.man('敵', 'wendigo', SX + 40, SY, 1, pace()); w.start(); w.tough(e); w.tough(a.p); w.tough(m.p, hp); const c = {}; w.on = (v) => { if (v[1] === a.p.id || v[0] === 'gld') c[v[0] + (v[0] === 'cs' ? v[5] + ':' + v[2] : '')] = 1; }; w.run(sec(2), () => { if (!c.gld) w.put(m.p, a.p.x - 15, a.p.y + 10); }); w.run(sec(8)); return c; };
+    const go = (hp) => { const w = squad(700, { plain: true }), a = w.bot('A', 'goliath', SX - 150, SY, 0, 'hard'), m = w.bot('M', 'vampire', SX - 165, SY + 16, 0, 'hard'), e = w.man('敵', 'wendigo', SX + 40, SY, 1, pace()); const c = {}; w.on = (v) => { if (v[1] === a.p.id || v[0] === 'gld') c[v[0] + (v[0] === 'cs' ? v[5] + ':' + v[2] : '')] = 1; }; w.start(); w.tough(e); w.tough(a.p); w.tough(m.p, hp); w.run(sec(2), () => { if (!c.gld) w.put(m.p, a.p.x - 15, a.p.y + 10); }); w.run(sec(8)); return c; };
     const y = go(1), n = go(0.25); assert(y.gsw && y.gsl && y['cs1:1'] && y['cs0:3'] && y['cs0:1'] && y.gld, J(y)); assert(!n['cs0:1'] && !n.gld, '殘血的也同意了 ' + J(n));
   });
   await test('夢魘：打法資料寫齊（自己對每個正式角色、每個正式角色對他、測試用角色）；主標籤平常是坦克、勇士歌利亞期間是主攻手', () => {

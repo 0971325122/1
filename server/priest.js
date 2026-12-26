@@ -395,6 +395,7 @@ function install(Room, T) {
     if (s.hurt >= k.breakDamage) { this.endErase(p, 3); return; }
     if (now < s.until - EPS) return;
     p.xe = null;
+    if (q.pod && !q.bo) { this.events.push(['xd', p.id, 4, q.id]); this.podSave(q); return; }      // V0.47：站在指揮台上——刪掉的是台子
     if (q.chr.diesirae && !q.bo) {                       // 有「震怒之日」的人：刪除算一次即死（第一階段 → 進入第二階段；第二階段 → slayAs 點傷害）
       this.events.push(['xd', p.id, 4, q.id]);
       this.wrathSlay(q, p, { w: s.w, dir: Math.atan2(q.y - p.y, q.x - p.x) });
