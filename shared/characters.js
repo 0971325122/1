@@ -48,6 +48,7 @@
  *             出拳、踢腿的動作直接畫在角色圖裡；V0.9.2 的第一版是從斜上方看的全身。判定大小不變）。這一種圖另外看：head 'wolf' = 狼頭（毛色是 hair、亮面是 skin、眼睛是 accent；後腦一道長鬃毛、一隻耳朵掛著 accent 色的耳環）、
  *             coat 外套、shirt 襯衫、vest 背心（vestTrim = 背心上的花紋）、pants 長褲、boots 鞋、accent 金屬飾品（項鍊、腰鍊、耳環）的顏色、
  *             cig true = 嘴裡叼著一根菸（站著不動時偶爾冒出一縷煙）、pockets true = 站著不動時雙手插在口袋裡
+ *     V0.37：head 'slick'／'antler'／'crown'／'mask' 加上 tall true = 用重畫的 48×48 角色圖（public/js/vampire.js、wendigo.js、lich.js、blademan.js；顏色照舊從這裡拿）；沒寫 tall 的照舊用 16×16 的畫法
  *
  *   skills  主動技能清單（照順序放進 Q、E、C；最多 3 個，中間可以用 null 空一格）。每一個可以是：
  *     - 一個字串：沿用 shared/weapons.js 的技能（SKILLS 的 id，例如 'execute'、'dragon'、'flay'、'headshot'、'barrage'、'pound'、'rush'），
@@ -741,7 +742,7 @@
       stats: { hp: 200, speed: 104 },                    // 生命 200；移速 = 預設 80 × 1.3
       weapons: ['blade'],                                // 專屬武器（數值在 shared/weapons.js）
       look: {
-        head: 'mask', coat: '#34333f', longCoat: true, hoses: true, sheath: '#a01426',
+        head: 'mask', tall: true, coat: '#34333f', longCoat: true, hoses: true, sheath: '#a01426',
         skin: '#1c1b23', hair: '#16151c', boots: '#0e0d13', pack: '#4a4d5a', accent: '#17161d', build: 1.08
       },
       skills: [{
@@ -850,7 +851,7 @@
         recover: 0.08           // 落地後的硬直
       },
       look: {
-        head: 'slick', skin: '#f0ecf2', hair: '#1c1a24', coat: '#34313e', cape: true, lining: '#8e1322',
+        head: 'slick', tall: true, skin: '#f0ecf2', hair: '#1c1a24', coat: '#34313e', cape: true, lining: '#8e1322',
         boots: '#0f0e14', pack: '#34313e', accent: '#8e1322', build: 0.96
       },
       passive: {
@@ -931,7 +932,7 @@
       stats: { hp: 150, speed: 72 },                     // 生命 150；移速 = 基礎 80 × 0.9（−10%）
       weapons: ['halberd'],                              // 專屬武器「戟與盾」：左鍵長戟、右鍵舉盾（數值在 shared/weapons.js）
       look: {
-        head: 'antler', coat: '#4a4d59', plate: true, size: 1.25, build: 1.2,
+        head: 'antler', tall: true, coat: '#4a4d59', plate: true, size: 1.25, build: 1.2,
         skin: '#2b2a33', hair: '#d8d0bc', boots: '#1c1b22', pack: '#34353f', accent: '#6b4a3a'      // hair = 鹿角的顏色（骨白）；accent = 鏽斑
       },
       // 被動「不屈」：不會被擊退，暈眩和硬直時間減少
@@ -1033,7 +1034,7 @@
       stats: { hp: 70, speed: 80 },                      // 生命 70、移速正常
       weapons: ['scroll'],                               // 專屬武器「卷軸」：遠程、射速慢、傷害低、不耗彈藥（數值在 shared/weapons.js）
       look: {
-        head: 'crown', robe: true, float: true, build: 0.94,
+        head: 'crown', tall: true, robe: true, float: true, build: 0.94,
         coat: '#3b2a63', lining: '#1c1236',              // 深紫長袍；內襯與破下襬的暗部
         skin: '#d8d2bd', hair: '#b9923a',                // 骨頭的顏色；王冠（發黑的舊金）
         accent: '#5dffc4', boots: '#1c1236', pack: '#2a1c4a'   // accent = 眼窩裡的靈火、袍子上的符文
@@ -2198,7 +2199,7 @@
     derive('wendigo', {
       id: 'st_shield', name: '盾衛', en: 'Shieldbearer', desc: '北境關隘的守軍，隊伍裡塊頭最大的一個。',
       devour: null, hunger: null, skills: { 1: null },            // 兩個技能照舊（什麼時候能用由演出決定）
-      look: { cast: 'shield', head: 'helmet' }
+      look: { cast: 'shield', head: 'helmet', tall: null }      // 圖在 garrison.js
     }),
     {
       id: 'st_recruit', name: '新兵', en: 'Recruit', npc: true, desc: '剛分發到北境關隘。',

@@ -2106,8 +2106,8 @@ function runImpact() {
   S.shake = false; FX.shake(8, 0.4); P.run(2); check('關掉震動：完全不震', FX.shakeX === 0 && FX.shakeY === 0); S.shake = true;
 
   // 受擊影格
-  const ch = PA.Sprites.char(0, PA.CHARACTERS.get('vampire').idx), hurt = ch.hurt, lil = PA.Sprites.char(0, PA.CHARACTERS.get('succubus').idx);
-  check('受擊影格：畫在角色圖裡（前、後各一格）；沒有自己畫的角色重新算一格，同一格不重算', hurt && hurt.length === 2 && ch.sheet.width === ch.cell * 8 && PA.Sprites.hurtOf(lil, lil.sheet, 0, 0, '0:0', 3, 0) === PA.Sprites.hurtOf(lil, lil.sheet, 0, 0, '0:0', 3, 0) && PA.Rider.POSES === 24);
+  const ch = PA.Sprites.char(0, PA.CHARACTERS.get('zombie').idx), hurt = ch.hurt, qv = PA.Sprites.char(0, PA.CHARACTERS.get('vampire').idx), lil = PA.Sprites.char(0, PA.CHARACTERS.get('succubus').idx);
+  check('受擊影格：畫在角色圖裡（前、後各一格）；沒有自己畫的角色重新算一格，同一格不重算', hurt && hurt.length === 2 && ch.sheet.width === ch.cell * 8 && qv.hurt[0] === PA.Vampire.POSE.HURT && qv.hurt[1] === PA.Vampire.POSE.HURT + 1 && PA.Sprites.hurtOf(lil, lil.sheet, 0, 0, '0:0', 3, 0) === PA.Sprites.hurtOf(lil, lil.sheet, 0, 0, '0:0', 3, 0) && PA.Rider.POSES === 24);
 
   // 殘留：上限、滿了先讓最舊的走、長短設定、低品質
   const at = () => ({ x: me.x, y: me.y }), add = (o) => RS.add('pool', Object.assign(at(), { r: 12, m: 'blood', t: 0.5 }, o)), dur = () => { RS.reset(); return add({}).dur; };
@@ -2270,6 +2270,49 @@ function runImpact2() {
   calm(P, false); return P;
 }
 
+// ---------------------------------------------------------------- 最早的四個角色重畫成 48×48（V0.37）
+function runRedraw() {
+  console.log('\n── 四個角色重畫成 48×48（V0.37）──');
+  const before = errors.length, err = () => (errors[before] || '').split('\n')[0], P = makePage({ seed: SEED + 37, bots: 3 }), PA = P.PA, S = PA.Sprites, Q = PA.Quartet, CH = PA.CHARACTERS, IX = PA.weaponConfig.index;
+  P.run(5); P.$('join-form').dispatchEvent(makeEvent('submit', {})); P.run(40);
+  const room = P.srv().room, me = P.me(), bots = P.bots(), foe = bots[0]; P.srv().brains.forEach((b) => { b.tick = function () { this.send(this.p.__b || 0, this.p.__a || Math.PI); }; });
+  const seen = {}, body = [], proto = Object.getPrototypeOf(P.$('game').getContext('2d')); void proto; void body;
+  // 每一幀記下每個人畫的是哪一格
+  const pose0 = Q.pose; Q.pose = function (e, v, now, fl, c) { const p = pose0(e, v, now, fl, c), k = c.id; (seen[k] || (seen[k] = new Set())).add(p); return p; };
+  const keep = () => { me.hp = me.maxHp; foe.hp = foe.maxHp; };
+  const setup = (id, d, opts) => { P.dbg({ cmd: 'char', id }); P.dbg({ cmd: 'kit', w: null }); P.dbg({ cmd: 'reset' }); P.dbg({ cmd: 'cd0' }); openSpot(P); for (const b of bots) P.dbg({ cmd: 'tp', x: 40, y: 40 }, b); P.dbg({ cmd: 'char', id: (opts && opts.foe) || 'miko' }, foe); P.dbg({ cmd: 'reset' }, foe); P.dbg({ cmd: 'tp', x: me.x + d, y: me.y }, foe); P.run(6); seen[id] = new Set(); };
+  const aim = () => { const D = PA.Game.debug(), r = P.$('game').getBoundingClientRect(); P.mouseMove(r.left + (foe.x - D.cam.x) / D.view.w * r.width, r.top + (foe.y - D.cam.y) / D.view.h * r.height); }, got = (id, a, n) => { let c = 0; for (let i = 0; i < n; i++) if (seen[id].has(a + i)) c++; return c; };
+  const secs = (t) => P.secs(t, () => { keep(); aim(); }), tap = (k, t) => { P.key('keydown', k); secs(0.1); P.key('keyup', k); secs(t); }, fight = (t) => { P.mouseDown(0); secs(t); P.mouseUp(0); secs(0.2); };
+
+  const V = PA.Vampire.POSE; setup('vampire', 18); secs(0.6); fight(1.2); tap('KeyQ', 0.2); fight(0.9);
+  check('吸血鬼：站著、左右爪、撲擊、猩紅之爪都逐格換圖，沒有錯誤', S.char(0, me.chr.idx).quartet === 'slick' && got('vampire', V.IDLE, 6) >= 3 && got('vampire', V.RIGHT, 9) >= 7 && got('vampire', V.S.RIGHT, 9) >= 5 && errors.length === before, err() || J([got('vampire', V.IDLE, 6), got('vampire', V.RIGHT, 9), got('vampire', V.S.RIGHT, 9)]));
+  P.dbg({ cmd: 'blood', n: 95 }); secs(0.2); tap('Digit3', 0.5); const spear = me.w === IX.lance; fight(2.2); tap('Digit2', 0.5); fight(0.8); tap('KeyE', 0.4); tap('KeyC', 1);
+  check('吸血鬼：硬血長矛刺和橫掃、夜宴潑血和甩出血團、永恆血夜都有自己的格子', spear && got('vampire', V.STAB, 4) >= 3 && got('vampire', V.SWEEP, 4) >= 2 && got('vampire', V.POUR, 2) === 2 && got('vampire', V.GLOB, 3) >= 2 && got('vampire', V.NIGHT, 4) >= 3 && errors.length === before, err() || J([got('vampire', V.STAB, 4), got('vampire', V.SWEEP, 4), got('vampire', V.POUR, 2), got('vampire', V.GLOB, 3), got('vampire', V.NIGHT, 4)]));
+
+  const D = PA.Wendigo.POSE; setup('wendigo', 36); secs(0.5); fight(2.6); P.mouseDown(2); secs(0.7); P.mouseUp(2); secs(0.2); tap('KeyQ', 1.5); const thrown = !(Q.debug.errs.over) && got('wendigo', D.WIND, 3); secs(4); tap('KeyC', 0.3); fight(1.2); secs(5);
+  check('溫迪戈：長戟、舉盾、毀滅之戟、超速進擊的盾擊都逐格換圖', got('wendigo', D.STAB, 4) >= 3 && got('wendigo', D.SWEEP, 4) >= 2 && got('wendigo', D.BRACE, 2) >= 1 && thrown === 3 && got('wendigo', D.THROW, 2) >= 1 && got('wendigo', D.BASH, 3) >= 2 && errors.length === before, err() || J([got('wendigo', D.STAB, 4), got('wendigo', D.SWEEP, 4), got('wendigo', D.BRACE, 2), thrown, got('wendigo', D.THROW, 2), got('wendigo', D.BASH, 3)]));
+  const ix = CH.get('wendigo').idx, first = S.char(0, ix, 4).lv; for (let i = 0; i < 400 && S.char(0, ix, 4).lv < 4; i++) S.tick(); const last = S.char(0, ix, 4);
+  check('溫迪戈升級：下一級的圖在背後一小段一小段算，還沒好就先用低一級的頂著；第 4 級是 64 格、姿勢編號都一樣', first < 4 && last.lv === 4 && last.cell === 64 && last.poses === PA.Wendigo.POSES && S.char(0, ix, 0).cell === 48, J([first, last.lv, last.cell]));
+  P.dbg({ cmd: 'hunger', n: 14, full: true }); P.dbg({ cmd: 'cd0' }); P.dbg({ cmd: 'tp', x: me.x + 18, y: me.y }, foe); secs(0.4); tap('KeyE', 1.6);
+  check('溫迪戈第 4 級：啃食的四格都演到，血條抬得比第 0 級高', got('wendigo', D.GNAW, 4) >= 3 && Q.lift(me.chr, { ps: 0 }) < PA.Wendigo.LIFTS[4] && errors.length === before, err() || got('wendigo', D.GNAW, 4));
+
+  const N = PA.Lich.POSE; setup('lich', 60); secs(0.8); fight(1.4); tap('KeyQ', 0.9); tap('KeyX', 0.4); tap('KeyE', 0.8);
+  check('巫妖：漂浮、唸咒言、施法、換一套都逐格換圖；陰影分身也用同一套圖', got('lich', N.IDLE, 6) >= 3 && got('lich', N.WORD, 3) >= 2 && got('lich', N.CAST, 4) >= 3 && Q.shadePose({ shotT: 0, castT: -9 }, 0.55, false) === N.WORD + 1 && errors.length === before, err() || J([got('lich', N.IDLE, 6), got('lich', N.WORD, 3), got('lich', N.CAST, 4)]));
+  const B = PA.Blademan.POSE; setup('blade', 20); secs(0.5); fight(1.6); P.key('keydown', 'KeyQ'); secs(0.6); P.key('keyup', 'KeyQ'); secs(0.8);
+  check('利刃：兩刀、大迴旋、按住瞄準、放開都逐格換圖', got('blade', B.CUT_A, 8) >= 5 && got('blade', B.SPIN, 6) >= 4 && got('blade', B.AIM, 4) >= 3 && got('blade', B.CRUSH, 3) >= 2 && errors.length === before, err() || J([got('blade', B.CUT_A, 8), got('blade', B.SPIN, 6), got('blade', B.AIM, 4), got('blade', B.CRUSH, 3)]));
+
+  // 屍體：逐格倒下、最後散掉；被即死年化成灰的交給原本的畫法
+  const pix = []; const ga = { globalAlpha: 0.3, save() {}, restore() {}, fillRect() {}, drawImage(im) { pix.push([im, ga.globalAlpha]); } }, ok = [];
+  for (const id of ['vampire', 'wendigo', 'lich', 'blade']) { const sh = S.char(0, CH.get(id).idx), c = { x: 100, y: 100, ang: 0, t: 0, face: 2, ch: CH.get(id).idx, qPole: true }; const drew = []; for (const t of [0.05, 0.5, 5, 6.3, 6.9, 7.6]) { pix.length = 0; ga.globalAlpha = 0.3; drew.push(Q.corpse(ga, c, t, sh) === true && pix.length > 0 && pix[0][1] === 1); } ok.push(drew.every(Boolean) && Q.corpse(ga, Object.assign({ ash: 1 }, c), 1, sh) === false && S.corpse(0, sh && c.ch).width === 48 && S.downed(0, c.ch).width === 48); }
+  check('四個角色：倒下、躺著、散掉都畫得出來（不透明），被壓制的樣子也是 48×48', ok.every(Boolean) && errors.length === before, err() || J(ok));
+  for (const id of ['vampire', 'wendigo', 'lich', 'blade']) { setup(id, 60, { foe: id }); P.dbg({ cmd: 'wither', n: 9 }); P.dbg({ cmd: 'stun', t: 0.3 }, foe); secs(0.3); room.damage(foe, me, 5, { w: IX.claws, dir: 0 }); P.run(10); }
+  check('凋零、暈眩、受擊時照樣畫；整段沒有任何一個進入點出錯', Object.keys(Q.debug.errs).length === 0 && errors.length === before, err() || J(Object.keys(Q.debug.errs)));
+  // 其他角色的圖沒有動
+  const z = S.char(3, CH.get('zombie').idx), base = S.char(3, CH.byId ? CH.get(CH.baseId).idx : 0);
+  check('喪屍、基礎體格還是原本的 16×16，長兵器的圖也有留著給劇本和武器欄用', z.cell === 16 && !z.tall && base.cell === 16 && !!S.weapons[IX.halberd].shield && !!S.weapons[IX.lance], J([z.cell, base.cell]));
+  Q.pose = pose0; return P;
+}
+
 // SMOKE_ONLY=succubus 這樣可以只跑其中一段（開發時用；不給 = 全部）
 const ONLY = process.env.SMOKE_ONLY || '', want = (k) => !ONLY || ONLY.split(',').indexOf(k) >= 0;
 if (want('desktop')) try { runDesktop(); } catch (e) { fail('測試流程中斷（電腦）：' + (e.stack || e.message)); }
@@ -2287,6 +2330,7 @@ if (want('levels')) for (const t of [false, true]) try { runLevels(t); } catch (
 if (want('comms') || want('commskeys') || want('commstouch')) for (const t of [false, true].filter((q) => want('comms') || want(q ? 'commstouch' : 'commskeys'))) try { runComms(t); } catch (e) { fail('測試流程中斷（隊友之間的話）：' + (e.stack || e.message)); }
 if (want('impact')) try { runImpact(); } catch (e) { fail('測試流程中斷（打擊感）：' + (e.stack || e.message)); }
 if (want('impact2')) try { runImpact2(); } catch (e) { fail('測試流程中斷（其餘角色的打擊感）：' + (e.stack || e.message)); }
+if (want('redraw')) try { runRedraw(); } catch (e) { fail('測試流程中斷（四個角色重畫）：' + (e.stack || e.message)); }
 if (want('miko')) try { runMiko(); } catch (e) { fail('測試流程中斷（巫女）：' + (e.stack || e.message)); }
 if (want('fortuna')) try { runFortuna(); } catch (e) { fail('測試流程中斷（福爾圖娜）：' + (e.stack || e.message)); }
 if (want('heist')) for (const t of [false, true]) try { runHeist(t); } catch (e) { fail('測試流程中斷（偷禮物）：' + (e.stack || e.message)); }

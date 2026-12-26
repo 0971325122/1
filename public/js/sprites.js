@@ -959,6 +959,58 @@
     }
     g.putImageData(img, 0, 0); return (C[k] = cv);
   }
+  /*
+   * 最早的四個角色（V0.37：吸血鬼、溫迪戈、巫妖、利刃）：48×48，像素由 vampire.js、wendigo.js、lich.js、blademan.js 算，姿勢和長兵器在 quartet.js。
+   * 溫迪戈一級一張圖集。圖集交給背景執行緒（quartworker.js）算，這裡只把算好的貼到 canvas 上；開不起來才在這裡算，每隔幾幀算一個姿勢。
+   * 真的升級了還沒算好，就先用低一級的圖頂著，不會讓畫面停下來；第 0 級一定要有，還沒好就當場算完。
+   * 全白、黑影兩張剪影第一次用到才做。大廳、小頭像、倒在地上的樣子只要其中一格，用 quartFrame() 單獨算，不必等整張。
+   */
+  var QART = { slick: PA.Vampire, antler: PA.Wendigo, crown: PA.Lich, mask: PA.Blademan }, qJobs = {}, qQueue = [], qSent = {}, qFrames = {}, qWorker = null, qTick = 0;
+  function quartOf(look) { return look && look.tall && QART[look.head] ? QART[look.head] : null; }
+  function qJob(idx, lv) { return qJobs[idx + ':' + lv] || (qJobs[idx + ':' + lv] = quartOf(lookOf(idx)).maker(lookOf(idx), lv)); }
+  function tint(sheet, col) { var c = mk(sheet.width, sheet.height), g = ctxOf(c); g.drawImage(sheet, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = col; g.fillRect(0, 0, c.width, c.height); return c; }
+  // T = 算好的圖集；K = 背景執行緒順便算好的「每個像素是第幾種顏色」（沒有就自己算）
+  function genQuartet(idx, lv, T, K) {
+    var look = lookOf(idx), A = quartOf(look), sheet, g, im, white = null, dark = null; T = T || qJob(idx, lv).done(); delete qJobs[idx + ':' + lv];
+    sheet = mk(T.w, T.h); g = ctxOf(sheet); im = g.createImageData(T.w, T.h); im.data.set(T.data); g.putImageData(im, 0, 0);
+    if (K && K.ix) { sheet.ix = K.ix; sheet.pal = K.pal; } else keep(sheet, im.data, T.w, T.h, 0, 0);
+    return { sheet: sheet, get white() { return white || (white = tint(sheet, '#ffffff')); }, get dark() { return dark || (dark = tint(sheet, '#0e0a14')); }, cell: T.cell, tall: true, quartet: look.head, lv: lv, ax: T.ax, ay: T.ay, up: 0, ring: T.ring, cig: null, head: T.head, poses: T.poses, info: T.info, wp: T.wp,
+      hurt: [A.POSE.HURT, A.POSE.HURT + 1], dash: A.DASH, float: 0 };
+  }
+  // 對戰中要用的那一張；lv 還沒算好就先回傳比較低的一級
+  function quartSheet(idx, lv) {
+    var key = 'q:' + idx + ':', l; for (l = lv; l > 0; l--) if (charCache[key + l]) break;
+    if (!charCache[key + l]) charCache[key + l] = genQuartet(idx, l);
+    if (l < lv) qWant(idx, lv); else if (lv < 4 && quartOf(lookOf(idx)) === QART.antler) qWant(idx, lv + 1);      // 現在這一級有了：先準備下一級
+    return charCache[key + l];
+  }
+  // 排一張圖集：交給背景執行緒，沒有就自己排隊
+  function qWant(idx, lv) {
+    var k = 'q:' + idx + ':' + lv; if (charCache[k] || qSent[k]) return; qSent[k] = 1;
+    if (qWorker === null) {
+      try {
+        if (typeof window.Worker !== 'function') throw 0;
+        qWorker = new window.Worker('/js/quartworker.js');
+        qWorker.onmessage = function (m) { var d = m.data, q = d.key.split(':'); if (!charCache[d.key]) charCache[d.key] = genQuartet(+q[1], +q[2], d.T, d); };
+        qWorker.onerror = function () { qWorker = false; for (var j in qSent) if (!charCache[j]) { var q = j.split(':'); qQueue.push([+q[1], +q[2]]); } };      // 開不起來（單一檔案的單機版）：還沒好的自己算
+      } catch (e) { qWorker = false; }
+    }
+    if (qWorker) qWorker.postMessage({ key: k, head: lookOf(idx).head, look: lookOf(idx), lv: lv }); else qQueue.push([idx, lv]);
+  }
+  // 自己算的時候：算一個姿勢；全部算完回傳 true
+  function qStep() {
+    var q = qQueue[0]; if (!q) return true;
+    if (charCache['q:' + q[0] + ':' + q[1]] || qJob(q[0], q[1]).step()) { if (!charCache['q:' + q[0] + ':' + q[1]]) charCache['q:' + q[0] + ':' + q[1]] = genQuartet(q[0], q[1]); qQueue.shift(); }
+    return !qQueue.length;
+  }
+  // 只要一格：{ img, cell, info, wp }
+  function quartFrame(idx, lv, pose, dir) {
+    var k = [idx, lv, pose, dir].join(), f = qFrames[k], o, g, im; if (f) return f;
+    o = quartOf(lookOf(idx)).maker(lookOf(idx), lv).one(pose, dir);
+    f = qFrames[k] = { img: mk(o.cell, o.cell), cell: o.cell, info: o.info, wp: o.wp }; g = ctxOf(f.img); im = g.createImageData(o.cell, o.cell); im.data.set(o.d); g.putImageData(im, 0, 0); return f;
+  }
+  // 倒在地上的樣子（頭朝右，畫的時候再旋轉）：吸血鬼仰面、頭在後面，所以拿朝左的那一格
+  function quartDown(look, dead) { var A = quartOf(look), C = PA.CHARACTERS, i; for (i = 0; i < C.list.length; i++) if (C.list[i].look === look) break; return quartFrame(i, 0, dead ? A.LIE : A.DOWN, look.head === 'slick' ? 4 : 0).img; }
   function standOn(look) { return !!look && look.head === 'serpent' && !!look.tall && !!PA.SerpentStand && PA.Settings.data.serpentView !== 'top'; }
   function genTallSheet(look) {
     if (look.head === 'veil' && PA.Carrion) return lazySheet(look, PA.Carrion);
@@ -1267,6 +1319,7 @@
   // 屍體（頭朝右，繪製時再旋轉）
   function genCorpse(colorIdx, look) {
     if (look && look.head === 'veil' && look.tall) return genVeilDown(colorIdx, look, PA.Carrion.POSE.HEAP);
+    if (quartOf(look)) return quartDown(look, true);
     var col = PLAYER_COLORS[colorIdx % 16], c = mk(20, 14), g = ctxOf(c), lc = lookColors(colorIdx, look || {});
     var skin = lc.skin;
     function r(x, y, w, h, f) { g.fillStyle = f; g.fillRect(x, y, w, h); }
@@ -1332,6 +1385,7 @@
   // 被壓制倒地（還活著）：跟屍體同一個身形，但沒有血泊，雙手抱頭
   function genDowned(colorIdx, look) {
     if (look && look.head === 'veil' && look.tall) return genVeilDown(colorIdx, look, PA.Carrion.POSE.DOWN);
+    if (quartOf(look)) return quartDown(look, false);
     var col = PLAYER_COLORS[colorIdx % 16], c = mk(20, 14), g = ctxOf(c), lc = lookColors(colorIdx, look || {});
     var skin = lc.skin;
     function r(x, y, w, h, f) { g.fillStyle = f; g.fillRect(x, y, w, h); }
@@ -1845,6 +1899,7 @@
   function charPortrait(charId) {
     var C = PA.CHARACTERS, ch = C ? C.get(charId) : null; if (ch && standOn(ch.look)) return portraitCache[charId + ':stand'] || (portraitCache[charId + ':stand'] = standPortrait(ch.idx));
     if (portraitCache[charId]) return portraitCache[charId];
+    if (ch && quartOf(ch.look)) { var qf = quartFrame(ch.idx, 0, 0, 2), qc = mk(24, 24), qh = qf.info.head; ctxOf(qc).drawImage(qf.img, Math.max(0, Math.min(qf.cell - 24, qh[0] - 12)), Math.max(0, Math.min(qf.cell - 24, qh[1] - 13)), 24, 24, 0, 0, 24, 24); return (portraitCache[charId] = qc); }      // V0.37：頭和肩膀那一塊
     var sh = PA.Sprites.char(0, ch ? ch.idx : 0), n = sh.cell || S, c, g;
     if (sh.tall) {                                       // 高個子角色（48 格）：只取中間那一塊（24×24：頭、肩膀、鼻子），整格縮進小圖示會糊掉
       if (sh.knight) {                                   // 半人馬重甲騎士（V0.9.5，俯視）：取頭那一塊（20×20），肩甲和頭冠都放進來
@@ -1890,11 +1945,20 @@
    * 角色外觀預覽：把角色面向下方的站姿放大畫進 canvas（大廳的角色選擇用）。
    *   charId 角色代號、colorIdx 用哪個玩家顏色的外套（大廳預覽固定用同一個，進場後才知道自己的顏色）、pose 0~5
    */
+  // 最早的四個角色（V0.37）：只算這一格，不等整張圖集；手上的長兵器一起畫（超出框的切掉）
+  function drawQuart(g, Wc, Hc, ch, pose, dir, lv, scale) {
+    var A = quartOf(ch.look), P = pose === 2 ? A.POSE.WALK : pose, f = quartFrame(ch.idx, lv, P, dir), n = f.cell, k = scale || Math.max(1, Math.floor((Math.min(Wc, Hc) + 8) / 28)), x = Math.round(Wc / 2 - n / 2 * k), y = Math.round(Hc / 2 - n / 2 * k), w, h, a, im, c;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, Wc, Hc); g.imageSmoothingEnabled = false;
+    g.fillStyle = 'rgba(10,8,16,0.38)'; g.fillRect((Wc - 17 * k) >> 1, (Hc >> 1) + 7 * k, 17 * k, 4 * k); g.drawImage(f.img, x, y, n * k, n * k);
+    if (f.wp && (scale || Hc > 60) && (w = A.halberd || A.katana)) { h = f.info.grip || f.info.hands[1]; a = dir * Math.PI / 4 + f.wp.a; im = w(ch.look, a, f.wp.p, lv); c = mk(im.w, im.h); var q = ctxOf(c), d = q.createImageData(im.w, im.h); d.data.set(im.d); q.putImageData(d, 0, 0); g.drawImage(c, x + (h[0] - im.x) * k, y + (h[1] - im.y) * k, im.w * k, im.h * k); }
+  }
   // lv：「無止境的飢餓」第幾級（V0.7.2，圖鑑裡比較各級的樣子用）；scale：指定放大倍率（不給就照框的大小算）
   function drawChar(canvas, charId, colorIdx, pose, dir, lv, scale) {
     if (!canvas || !canvas.getContext) return;
     var g = canvas.getContext('2d'), Wc = canvas.width, Hc = canvas.height, C = PA.CHARACTERS;
-    var ch = C ? C.get(charId) : null, sh = PA.Sprites.char(colorIdx || 0, ch ? ch.idx : 0, lv || 0), sheet = sh.sheet, n = sh.cell || S;
+    var ch = C ? C.get(charId) : null;
+    if (ch && quartOf(ch.look)) { drawQuart(g, Wc, Hc, ch, pose || 0, dir === undefined ? 2 : dir, ch.hunger ? lv || 0 : 0, scale); return; }
+    var sh = PA.Sprites.char(colorIdx || 0, ch ? ch.idx : 0, lv || 0), sheet = sh.sheet, n = sh.cell || S;
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, Wc, Hc); g.imageSmoothingEnabled = false;
     if (sh.stand) {                                      // 站立圖（試做）：zs = 一個圖的像素畫成幾個；框比人矮（角色卡）就只畫頭和肩膀
       var df = sh.frame(dir === undefined ? 2 : dir, pose || 0, true), card = Hc < 90, zs = scale || (card ? Hc / 104 : Hc / 208), px = zs * 4;
@@ -2083,6 +2147,7 @@
     char: function (colorIdx, chIdx, lv) {
       var C = PA.CHARACTERS, ch = C ? C.at(chIdx || 0) : null;
       if (ch && ch.look && ch.look.knight && PA.Knight) { var kk = 'k:' + (chIdx || 0); return charCache[kk] || (charCache[kk] = genKnightSheet(ch.look, knightJobs[kk])); }      // 重甲騎士（V0.9.5）
+      if (ch && quartOf(ch.look)) return quartSheet(ch.idx, ch.hunger ? Math.max(0, Math.min(ch.hunger.tiers.length, lv || 0)) : 0);      // 最早的四個角色（V0.37）
       if (ch && ch.look && ch.look.tall && PA.Tall) { var tk = 't:' + (chIdx || 0) + (standOn(ch.look) ? ':stand' : ''); return charCache[tk] || (charCache[tk] = genTallSheet(ch.look)); }      // 高個子角色（V0.9.2）：外套顏色固定，不分玩家顏色
       lv = ch && ch.hunger ? Math.max(0, Math.min(ch.hunger.tiers.length, lv || 0)) : 0;
       var k = colorIdx + ':' + (chIdx || 0) + ':' + lv;
@@ -2092,7 +2157,10 @@
     downed: function (colorIdx, chIdx) { var k = colorIdx + ':' + (chIdx || 0); return downedCache[k] || (downedCache[k] = genDowned(colorIdx, lookOf(chIdx))); },
     drawChar: drawChar, standOn: standOn, hurtOf: hurtOf, cellPixels: cellPixels,
     // 每一幀畫面叫一次（render.js）：用到才算的角色圖（食腐者之王）排隊的那幾格，一次算一格
-    tick: function () { for (var i = 0; i < lazies.length; i++) lazies[i].tick(); },
+    tick: function () { for (var i = 0; i < lazies.length; i++) lazies[i].tick(); if (qQueue.length && ++qTick % 5 === 0) qStep(); },
+    // V0.37：一開遊戲就請背景執行緒先算這幾個角色的圖集；沒有背景執行緒的時候回傳還要不要繼續叫（一次算一個姿勢）
+    warm: function (list) { (list || []).forEach(function (c) { if (quartOf(c.look)) qWant(c.idx, 0); }); return qStep(); },
+    quartOf: quartOf,
     bats: bats, wings: wings, wingsBig: wingsBig,
     hasIcon: function (kind, id) { return !!ICON_ROWS[kind + ':' + id]; },      // 有沒有這個圖示（V0.9.4：角色自己的技能組圖示，沒有就用通用的）
     // V0.8（巫妖）：陰影分身用的剪影（整張角色圖塗成暗紫色）；安息之臂的手（reach 往上伸、slam 捶在地上；dark = 陰影放的那一種）

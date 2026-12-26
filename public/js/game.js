@@ -267,6 +267,7 @@
     var c;
     if (state.corpseN < CORPSE_MAX) { c = corpses[state.corpseN] || (corpses[state.corpseN] = {}); state.corpseN++; }
     else { c = corpses[0]; for (var i = 1; i < CORPSE_MAX; i++) corpses[i - 1] = corpses[i]; corpses[CORPSE_MAX - 1] = c; }   // 滿了：最舊的那具換成新的
+    c.qLv = 0; c.qPole = false;                           // V0.37：溫迪戈倒下時第幾級、手上有沒有長兵器（PA.Quartet.fell）
     c.face = undefined;                                   // 倒下時面向哪裡（V0.16；知道的才有）
     c.x = x; c.y = y; c.ang = ang; c.t = t; c.color = color; c.push = push; c.ch = ch || 0; c.who = who || 0; c.ash = 0;
   }
@@ -1113,6 +1114,7 @@
         if (KG && KG.isMine(ck) && KG.onSkill(e, cph, ck, t, kctx(quiet))) break;       // 巫女的六招（V0.27）
         if (GS && GS.isMine(ck) && GS.onSkill(e, cph, ck, t, sctx(quiet))) break;       // 皮行者的三種技能（V0.17）：演出都在 guise.js
         if (DS && DS.isMine(ck) && DS.onSkill(e, cph, ck, t, dctx(quiet))) break;       // 魔彈射手的三種技能（V0.16）：演出都在 devilshot.js
+        if (cph === 1 && PA.Quartet) PA.Quartet.onCast(v, ck.kind, t);      // V0.37：發動技能的那一下換姿勢
         if (cph === 3) {                                  // 開始按住瞄準
           v.chargeT = t;
           if (p && !quiet) Audio.play('chargebig', p.x, p.y, undefined, id === me ? 0.8 : 0.5);
@@ -1566,6 +1568,7 @@
         addCorpse(dx, dy, ddir, t, (id - 1) % 16, heavy ? 14 : 7, Net.roster[id] ? Net.roster[id].ch : 0, id);
         if (((DS && DS.isShooter(charOfId(id))) || (GS && GS.isWalker(charOfId(id))) || (LV && LV.isSerpent(charOfId(id))) || (YU && YU.isFiend(charOfId(id))) || (KG && KG.isMiko(charOfId(id))) || (FN && FN.isFate(charOfId(id)))) && (ent = entOf(id))) corpses[state.corpseN - 1].face = LV && LV.standOf(charOfId(id)) ? LV.row(ent, V(id)) : ((Math.round(ent.aim / (Math.PI / 4)) % 8) + 8) % 8;      // 魔彈射手（V0.16）：照倒下時的方向播倒下的動畫
         if (KG && KG.isMiko(charOfId(id)) && (ent = entOf(id))) corpses[state.corpseN - 1].set = PA.CHARACTERS.setOfBits(charOfId(id), ent.ps || 0) === 1 ? 1 : 0;      // V0.27：和魂、荒魂倒下的樣子不一樣
+        if (PA.Quartet && PA.Quartet.kindOf(charOfId(id))) PA.Quartet.fell(corpses[state.corpseN - 1], charOfId(id), entOf(id));      // V0.37
         v = vis[id]; if (v) { v.downBy = 0; v.grabTarget = 0; v.leap = null; v.airH = 0; v.chargeCode = 0; }
         dropSpear(id); if (AL) AL.onDeath(id, v);
         if (!quiet) {
@@ -1977,7 +1980,7 @@
         }
       }
       if (e.act === ACT.CHAR_WIND) {                      // 毀滅之戟蓄力中：冰屑往舉起來的戟尖聚；自己的畫面越來越抖
-        var wkk = cskillByAct(e.id, ACT.CHAR_WIND), wk = wkk ? Math.min(1, (t - v.chargeT) / (wkk.charge || 1)) : 0, wl = 24 - 10 * wk;
+        var wkk = cskillByAct(e.id, ACT.CHAR_WIND), wk = wkk ? Math.min(1, (t - v.chargeT) / (wkk.charge || 1)) : 0, wl = PA.Quartet && PA.Quartet.kindOf(shownAs(e)) ? 28 : 24 - 10 * wk;
         if (wkk && MONARCH[wkk.kind]) {                   // 血宴君王的蓄力（V0.9.4）：血珠從四周往掌心（或頭頂）聚，越蓄越多
           var gx0 = wkk.kind === 'torrent' ? e.x + Math.cos(e.aim) * 11 : e.x, gy0 = wkk.kind === 'torrent' ? e.y + Math.sin(e.aim) * 11 - 2 : e.y - 18;
           FX.royalGather(gx0, gy0, wk, !!wkk.grand); if (wk > 0.4) FX.royalGather(gx0, gy0, wk, !!wkk.grand); if (wk > 0.75) FX.royalGather(gx0, gy0, wk, !!wkk.grand);
@@ -2342,8 +2345,10 @@
     PA.Residue.warm();
     // V0.11：48×48 的角色圖第一次要用的時候才算（一張兩三百毫秒）。正式角色（電腦對手也會選）先趁在大廳閒著的時候算好，對戰中第一次遇到才不會頓一下
     setTimeout(function () {
-      try { PA.CHARACTERS.visible(false).forEach(function (c) { if (c.look && c.look.tall) PA.Sprites.char(0, c.idx); }); } catch (e) { /* 算不出來就等要用的時候再算 */ }
+      try { PA.CHARACTERS.visible(false).forEach(function (c) { if (c.look && c.look.tall && !PA.Sprites.quartOf(c.look)) PA.Sprites.char(0, c.idx); }); } catch (e) { /* 算不出來就等要用的時候再算 */ }
     }, 900);
+    // V0.37：吸血鬼、溫迪戈、巫妖的圖集一開始就交給背景執行緒算；沒有背景執行緒就趁在大廳閒著的時候一個姿勢一個姿勢算
+    setTimeout(function warm(first) { try { if (!PA.Sprites.warm(first === 1 ? PA.CHARACTERS.visible(false) : null)) setTimeout(warm, 30); } catch (e) { /* 等要用的時候再算 */ } }, 60, 1);
     Input.attach(document.getElementById('stage'));
     resize();
     window.addEventListener('resize', resize);

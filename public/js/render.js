@@ -58,7 +58,7 @@
   // 食腐者之王（64×64、漂浮）：抬 PA.Carrion.LIFT
   // 君王（V0.9.4，head 'regal'）的圖也是 48×48：抬 14
   // 半人馬重甲騎士（V0.9.5，俯視的 48×48）：身體和巨錘往四周伸出去 20 個像素左右，抬 12
-  function liftOf(e) { var c = charOf(e), sz = sizeOf(e); if (c.look.knight) return 12; if (c.look.head === 'marksman' && PA.DevilShot) return PA.DevilShot.lift(); if (c.look.head === 'serpent' && PA.Leviathan) return PA.Leviathan.lift(e);      /* 環繞世界之蛇（V0.19） */
+  function liftOf(e) { var c = charOf(e), sz = sizeOf(e); if (PA.Quartet && PA.Quartet.kindOf(c)) return PA.Quartet.lift(c, e);      /* 吸血鬼、溫迪戈、巫妖、利刃（V0.37） */ if (c.look.knight) return 12; if (c.look.head === 'marksman' && PA.DevilShot) return PA.DevilShot.lift(); if (c.look.head === 'serpent' && PA.Leviathan) return PA.Leviathan.lift(e);      /* 環繞世界之蛇（V0.19） */
     if (c.look.head === 'fortuna' && PA.Destiny) return PA.Destiny.lift();      /* 福爾圖娜（V0.33） */
     if (c.look.head === 'miko' && PA.Kagura) return PA.Kagura.lift();      /* 巫女（V0.27） */
     if (c.look.head === 'yulefiend' && PA.Yule) return PA.Yule.lift();      /* 聖誕魔人（V0.21） */
@@ -69,6 +69,7 @@
    *   揮擊中：照連段是第幾下（武器資料 chain 的 kick = 踢）；剛出過手或剛挨打：架式；其餘：雙手插口袋站著、走路。
    */
   function tallPose(e, v, now, fl) {
+    if (PA.Quartet && PA.Quartet.kindOf(charOf(e))) return PA.Quartet.pose(e, v, now, fl, charOf(e));      // 吸血鬼、溫迪戈、巫妖、利刃（V0.37）：姿勢在 public/js/quartet.js
     if (charOf(e).look.knight && PA.Gilded) return PA.Gilded.pose(e, v, now, fl);      // 重甲騎士（V0.9.5）：姿勢表在 public/js/gilded.js
     if (charOf(e).look.head === 'headless' && PA.WildHunt) return PA.WildHunt.pose(e, v, now, fl);      // 無頭騎士（V0.11）：走路和騎馬兩組姿勢，在 public/js/wildhunt.js
     if (charOf(e).look.head === 'veil' && PA.Carrion) return kingPose(e, v, now);
@@ -408,6 +409,7 @@
   function drawWeapon(e, v, now, x, y) {
     var fl = e.fl, a = e.aim, flip = Math.cos(a) < 0, side = flip ? -1 : 1, spr, hold, rot = a, st, k;
     var act = e.act, ck;
+    if (PA.Quartet && PA.Quartet.owns(charOf(e), e.w)) return;      // V0.37：武器畫在角色圖裡，長兵器和手上的光在 quartet.js 的 over()
     if (W[e.w] && (W[e.w].body || W[e.w].staff || W[e.w].maw) && (charOf(e).look.tall || charOf(e).look.knight)) return;      // V0.12：暴食的渴望（maw）的巨口是射出去的，手上不畫東西      // 拳腳（V0.9.2）、食腐者之王的黑杖、巨錘（V0.9.5）：動作和武器直接畫在 48×48 的角色圖裡
     handCol = charOf(e).look.skin || SKIN;
     // ---- 按住角色技能瞄準（坍縮）：刀垂在身側，空著的手伸向前方，掌心一顆黑核 ----
@@ -819,12 +821,12 @@
     if (fl & FL.DOWN) { if (inCocoon(v)) return; drawDowned(e, v, now); return; }
     if (PA.Guise && PA.Guise.toppled(e)) { drawDowned(e, v, now); return; }      // 被四足奔行撲倒（V0.17，任何角色）：倒在地上
     var hlv = hungerLv(e), ch = S.char(((e.cid || e.id) - 1) % 16, e.ch, hlv);      // 外套顏色看玩家編號，造型看角色；溫迪戈再看飢餓的等級（V0.7.2：越高越大、越猙獰）
-    var cell = ch.cell || 16, half = cell >> 1, tall = !!ch.tall, big = cell > 16 && !tall, huge = cell > 24 && !tall, cdef = charOf(e), cbits = charBits(e), lift = liftOf(e);      // 體型大的角色（溫迪戈）：圖是 24×24，飢餓第 2 級起 32×32
+    var cell = ch.cell || 16, half = cell >> 1, tall = !!ch.tall, big = cell > 16 && !tall, huge = cell > 24 && !tall, wide = ch.quartet ? 9 : (big ? 3 : 0), cdef = charOf(e), cbits = charBits(e), lift = liftOf(e);      // 體型大的角色（溫迪戈）：圖是 24×24，飢餓第 2 級起 32×32
     var up = tall ? (ch.up || 0) : 0;                      // 高個子角色的圖如果不是俯視（位置在腳底）：身上的東西（流血、寒氣、血晶）要往上移到胸口。V0.9.3 起是俯視，0      // 俯視的半人馬（V0.9.5）也是 0
     var dir = ((Math.round(e.aim / (Math.PI / 4)) % 8) + 8) % 8;
     if (ch.stand) dir = PA.Leviathan.row(e, v);            // 站立圖（試做）：正面、背面、側面
     var pose = v.moving ? 2 + (Math.floor(v.walk) & 3) : (((now * 1.6 + v.idle) % 2) < 1 ? 0 : 1);
-    if (ST && !tall && ST.shed(g, e, x, y, now, ch, dir, pose)) return;      // 劇本（V0.15）：外層剝落的那幾秒
+    if (ST && (!tall || ch.quartet) && ST.shed(g, e, x, y, now, ch, dir, pose)) return;      // 劇本（V0.15）：外層剝落的那幾秒
     var ht = now - v.hurtT, ox = 0, oy = 0, k;
     // 受擊：往被打的方向頓一下，傷害越高頓得越遠；硬直期間身體一直往後仰
     if (ht >= 0 && ht < 0.2) { k = Math.pow(1 - ht / 0.2, 1.6) * (2 + (v.hurtPow || 1) * 1.1); ox = Math.round(Math.cos(v.hurtDir) * k); oy = Math.round(Math.sin(v.hurtDir) * k); }
@@ -872,7 +874,7 @@
       if (now - v.ghostT > (ch.rider || ch.skinwalker || ch.serpent ? 0.07 : 0.03)) {                                                          // 殘影（騎馬衝撞的圖很大，殘影少留幾張、才不會把路上的人蓋住）
         v.ghostT = now;
         if (ch.stand) { /* 站立圖不留殘影 */ } else if (ch.lazy) FX.ghost(ch.frame(dir, PA.Carrion.POSE.MOVE).img, 0, 0, x, y, cell, ch.ax, ch.ay, 0.3);
-        else if (tall) FX.ghost(ch.dark || ch.white, (ch.rider ? PA.Rider.POSE.CHARGE : (ch.skinwalker ? PA.Skinwalker.POSE.RUN : (ch.serpent ? PA.Serpent.POSE.WALK + 2 : PA.Tall.POSE.DASH))) * cell, dir * cell, x, y, cell, ch.ax, ch.ay, ch.rider ? 0.18 : 0.3); else FX.ghost(ch.white, pose * 16, dir * 16, x, y);      // 無頭騎士（V0.11）：殘影是騎馬衝撞的那一格
+        else if (tall) FX.ghost(ch.dark || ch.white, (ch.rider ? PA.Rider.POSE.CHARGE : (ch.skinwalker ? PA.Skinwalker.POSE.RUN : (ch.serpent ? PA.Serpent.POSE.WALK + 2 : (ch.quartet ? ch.dash : PA.Tall.POSE.DASH)))) * cell, dir * cell, x, y, cell, ch.ax, ch.ay, ch.rider ? 0.18 : 0.3); else FX.ghost(ch.white, pose * 16, dir * 16, x, y);      // 無頭騎士（V0.11）：殘影是騎馬衝撞的那一格
       }
     }
 
@@ -899,58 +901,58 @@
 
     // 按住角色技能瞄準中：腳下一圈暗紅的虛線（對手看得到他在瞄準，但看不到瞄哪裡）
     if (act === ACT.CHAR_HOLD) {
-      g.globalAlpha = 0.7; g.fillStyle = '#8c1220'; dring(x, y + 3, 11, 2, now * 16);
-      g.fillStyle = '#14121c'; dring(x, y + 3, 8, 2, -now * 16);
+      g.globalAlpha = 0.7; g.fillStyle = '#8c1220'; dring(x, y + 3, ch.quartet ? 17 : 11, 2, now * 16);
+      g.fillStyle = '#14121c'; dring(x, y + 3, ch.quartet ? 14 : 8, 2, -now * 16);
       g.globalAlpha = 1;
     }
     // 角色技能的強化作用中：腳下一圈轉動的光（顏色是角色技能的顏色）
     if (fl & FL.BUFF) {
       var bk = charSkillOf(e, 'buff') || charOf(e).ult;      // V0.8.1：開幕的強化也是這個旗標（猩紅色的光）
       g.globalAlpha = 0.55 + 0.25 * Math.sin(now * 10); g.fillStyle = (bk && bk.color) || '#f2c037';
-      dring(x, y + 3, 9, 2, now * 18); FX.pring(g, x, y + 3, 6 + (Math.floor(now * 8) & 1));
+      dring(x, y + 3, ch.quartet ? 16 : 9, 2, now * 18); FX.pring(g, x, y + 3, (ch.quartet ? 13 : 6) + (Math.floor(now * 8) & 1));
       g.globalAlpha = 1;
     }
     // 吸血鬼 V0.7.1：飢餓狂暴中腳下一圈暗紅的火、跟著射速一閃一閃；猩紅之爪中腳下一圈細細的猩紅
     if (fl & FL.FRENZY) {
       var fzp = Math.floor(now * 16) & 1;
-      g.globalAlpha = 0.7; g.fillStyle = fzp ? '#ff1f3d' : '#c8102e'; dring(x, y + 3, 11 + fzp, 2, now * 24);
-      g.globalAlpha = 0.5; g.fillStyle = '#14121c'; dring(x, y + 3, 8, 2, -now * 20);
-      g.globalAlpha = 0.16 + 0.08 * fzp; g.fillStyle = '#ff1f3d'; FX.pdisc(g, x, y + 3, 10);
+      g.globalAlpha = 0.7; g.fillStyle = fzp ? '#ff1f3d' : '#c8102e'; dring(x, y + 3, 17 + fzp, 2, now * 24);
+      g.globalAlpha = 0.5; g.fillStyle = '#14121c'; dring(x, y + 3, 14, 2, -now * 20);
+      g.globalAlpha = 0.16 + 0.08 * fzp; g.fillStyle = '#ff1f3d'; FX.pdisc(g, x, y + 3, 16);
       g.globalAlpha = 1;
     }
-    if (fl & FL.EMPOWER) { g.globalAlpha = 0.55 + 0.2 * Math.sin(now * 12); g.fillStyle = '#ff2a3c'; dring(x, y + 3, 9, 2, now * 14); g.globalAlpha = 1; }
+    if (fl & FL.EMPOWER) { g.globalAlpha = 0.55 + 0.2 * Math.sin(now * 12); g.fillStyle = '#ff2a3c'; dring(x, y + 3, 16, 2, now * 14); g.globalAlpha = 1; }
     // 角色被動的增益、減益（吸血鬼的血宴）：每一種都有自己的樣子。這一段畫腳下的，頭上的在 drawStatusTop
     if (e.ps && cdef.passive) { drawStatusGround(e, x, y, now); if (e.ps & 64) ox += (Math.floor(now * 22) & 1) ? 1 : -1; }      // 劇烈的渴望：整個人在發抖
     // 無止境的飢餓（V0.7.2）：腳下一圈暗紅的符文跟著心跳一脹一縮，等級越高圈越大、心跳越快；第 3 級起多一圈往反方向轉，第 4 級整片血光
     if (hlv) {
-      var gt = (now * (0.9 + 0.25 * hlv)) % 1, gk = gt < 0.15 ? gt / 0.15 : Math.max(0, 1 - (gt - 0.15) / 0.5), gr = 10 + 2 * hlv, fy2 = y + (huge ? 6 : 4);
-      g.globalAlpha = 0.35 + 0.12 * hlv + 0.25 * gk; g.fillStyle = '#c8102e'; dring(x, fy2, gr + Math.round(2 * gk), 2, now * 6);
-      if (hlv >= 3) { g.globalAlpha = 0.4; g.fillStyle = '#14121c'; dring(x, fy2, gr + 3, 1, -now * 9); }
-      g.globalAlpha = 0.3; g.fillStyle = '#8c1220'; dring(x, fy2, gr - 3, 1, -now * 9);
-      g.globalAlpha = (hlv >= 4 ? 0.2 : 0.08) + 0.1 * gk; g.fillStyle = '#e5484d'; FX.pdisc(g, x, fy2, gr - 4);
+      var gt = (now * (0.9 + 0.25 * hlv)) % 1, gk = gt < 0.15 ? gt / 0.15 : Math.max(0, 1 - (gt - 0.15) / 0.5), gr = 15 + 3 * hlv, fy2 = y + 3;
+      g.globalAlpha = 0.35 + 0.12 * hlv + 0.25 * gk; ringStamp(x, fy2, gr + Math.round(2 * gk), 2, now * 6, '#c8102e');
+      if (hlv >= 3) { g.globalAlpha = 0.4; ringStamp(x, fy2, gr + 3, 1, -1, '#14121c'); }
+      g.globalAlpha = 0.3; ringStamp(x, fy2, gr - 3, 1, -1, '#8c1220');
+      g.globalAlpha = (hlv >= 4 ? 0.2 : 0.08) + 0.1 * gk; discStamp(x, fy2, gr - 4, '#e5484d');
       g.globalAlpha = 1;
     }
     // 超速進擊（V0.7.2）：腳下一圈冰藍的虛線往前轉
     if (fl & FL.ONSLAUGHT) {
-      g.globalAlpha = 0.6; g.fillStyle = (Math.floor(now * 12) & 1) ? '#dff4ff' : '#9fd8ff'; dring(x, y + (huge ? 6 : 4), 11 + (huge ? 3 : 0), 2, now * 30);
+      g.globalAlpha = 0.6; g.fillStyle = (Math.floor(now * 12) & 1) ? '#dff4ff' : '#9fd8ff'; dring(x, y + 3, 16 + 2 * hlv, 2, now * 30);
       g.globalAlpha = 1;
     }
     // 站在別人的寒氣裡：腳邊一圈結霜
     if (fl & FL.CHILL) {
-      g.globalAlpha = 0.8; g.fillStyle = '#dff4ff'; dring(x, y + 4, 7 + (big ? 3 : 0), 1, now * 4);
-      g.globalAlpha = 0.25; g.fillStyle = '#9fd8ff'; FX.pdisc(g, x, y + 4, 6 + (big ? 3 : 0));
+      g.globalAlpha = 0.8; g.fillStyle = '#dff4ff'; dring(x, y + 4, 7 + wide, 1, now * 4);
+      g.globalAlpha = 0.25; g.fillStyle = '#9fd8ff'; FX.pdisc(g, x, y + 4, 6 + wide);
       g.globalAlpha = 1;
     }
     // V0.8（巫妖）：腳下一個一直慢慢轉的小法陣（顏色看現在是哪一套技能）；被靈線串著、身上有咒印的人腳邊多一圈
     if (cdef.sets && !cdef.craving) {                      // （魅魔也有兩套技能組，但腳下的東西在 allure.js：V0.12）
       var LP = setPal(e);
-      g.globalAlpha = 0.42 + 0.12 * Math.sin(now * 3); FX.sigil(g, x, y + 4, 10, now * 1.1, LP[3], LP[5], 0, true);
+      g.globalAlpha = 0.42 + 0.12 * Math.sin(now * 3); if (ch.quartet) sigilStamp(x, y + 4, 17, now * 1.1, LP[3], LP[5]); else FX.sigil(g, x, y + 4, 10, now * 1.1, LP[3], LP[5], 0, true);
       g.globalAlpha = 1;
     }
-    if (fl & (FL.CURSE1 | FL.CURSE2)) { g.globalAlpha = 0.55; g.fillStyle = FX.SOUL[3]; dring(x, y + 4, 8 + (big ? 3 : 0), 1, -now * 10); g.globalAlpha = 1; }
+    if (fl & (FL.CURSE1 | FL.CURSE2)) { g.globalAlpha = 0.55; g.fillStyle = FX.SOUL[3]; dring(x, y + 4, 8 + wide, 1, -now * 10); g.globalAlpha = 1; }
     // 食腐者之王：凋零的人腳下一圈枯掉的痕跡；召喚物（食腐者）腳下一圈細線，自己的是灰綠、別人的是骨白
     var wlv = witherLv(fl), RQ = PA.Requiem, souls = RQ && cdef.look.souls, windK = 0;
-    if (wlv && RQ) RQ.witherFoot(g, x, y + 5, 7 + wlv + (big ? 3 : 0) + (tall ? (ch.lazy ? 9 : 4) : 0), wlv, now);
+    if (wlv && RQ) RQ.witherFoot(g, x, y + 5, 7 + wlv + wide + (tall ? (ch.lazy ? 9 : 4) : 0), wlv, now);
     if (cdef.summon) { var rk0 = PA.Net && PA.Net.roster && PA.Net.roster[e.id]; g.globalAlpha = 0.9; g.fillStyle = rk0 && rk0.mo === (PA.Net && PA.Net.myId) ? '#aebfae' : '#f1eddf'; dring(x, y + 4, 7, 2, now * 8); g.globalAlpha = 1; }
     if (souls) {                                           // 食腐者之王：蓄力莊嚴儀式時腳下的大法陣、繞著他盤旋上升的亡魂（繞到後面的先畫）
       if (act === ACT.CHAR_WIND) { var rsk = PA.CHARACTERS.windSkill(cdef); windK = rsk ? Math.max(0.05, clamp01((now - v.chargeT) / (rsk.charge || 1))) : 0; }
@@ -970,7 +972,7 @@
     }
     if (regal) drawRegalGround(e, x, y, now);              // 血宴君王（V0.9.4）：腳下的血紋章、脈搏、血稅、不墜王座
     var lordId = PA.Net && PA.Net.roster && PA.Net.roster[e.id] ? PA.Net.roster[e.id].lord : 0;      // 眷屬（V0.9.4）：腳下一圈金紅的鎖鏈
-    if (lordId) { g.globalAlpha = 0.8; g.fillStyle = '#c8102e'; dring(x, y + 4, 8 + (big ? 3 : 0), 2, now * 9); g.fillStyle = FX.GOLD[2]; dring(x, y + 4, 8 + (big ? 3 : 0), 2, now * 9 + 2); g.globalAlpha = 1; }
+    if (lordId) { g.globalAlpha = 0.8; g.fillStyle = '#c8102e'; dring(x, y + 4, 8 + wide, 2, now * 9); g.fillStyle = FX.GOLD[2]; dring(x, y + 4, 8 + wide, 2, now * 9 + 2); g.globalAlpha = 1; }
     var inWall = cdef.phase && PA.MAP && PA.MAP.circleBlocked && PA.MAP.circleBlocked(e.x, e.y, CFG.PLAYER_R);      // 穿牆（V0.9.1）：人在牆裡面時半透明
     var sure = !!(PA.Kagura && PA.Kagura.sure(e));          // 三千大世界的無敵（V0.28.1）：六秒都在閃太刺眼，改成穩定的金圈
     if ((fl & FL.INVULN) && !sure && (Math.floor(now * 12) & 1)) g.globalAlpha = 0.45;      // 重生無敵：閃爍
@@ -987,6 +989,7 @@
     else if (ch.serpent) { /* 環繞世界之蛇（V0.19）：影子是一條盤起來的巨蛇，在地面層就畫好了（leviathan.js） */ }
     else if (ch.knight) { g.fillStyle = 'rgba(10,8,16,0.4)'; FX.pdisc(g, x - Math.round(Math.cos(e.aim) * 6) + 1, y - Math.round(Math.sin(e.aim) * 6) + 2, 10); }      // 俯視的半人馬（V0.9.5）：影子在整個身體底下
     else if (ch.lazy) { g.fillStyle = 'rgba(10,8,16,0.2)'; g.fillRect(x - 13, y + 8, 27, 11); g.fillRect(x - 16, y + 10, 33, 7); g.fillRect(x - 9, y + 19, 19, 2); }      // 食腐者之王（64×64、漂浮）：影子大而淡
+    else if (ch.quartet === 'antler') discStamp(x + 1, y + 4, 11 + hlv * 2, 'rgba(10,8,16,0.42)');      // 溫迪戈：影子跟著體型變大
     else if (tall && flo > 0) { g.fillStyle = 'rgba(10,8,16,0.2)'; g.fillRect(x - 9, y + 7, 19, 7); g.fillRect(x - 11, y + 8, 23, 5); g.fillRect(x - 6, y + 14, 13, 1); }      // 高個子又漂浮：影子離身體遠一點、淡一點
     else if (tall) { g.fillStyle = 'rgba(10,8,16,0.42)'; g.fillRect(x - 7, y + 7, 15, 4); g.fillRect(x - 6, y + 11, 13, 1); }      // 高個子（48×48）：和體型大的角色一樣壓在身體下緣，寬一點
     else if (cell >= 48) { g.fillStyle = 'rgba(10,8,16,0.45)'; g.fillRect(x - 11, y + 8, 23, 6); g.fillRect(x - 9, y + 14, 19, 1); }      // 48×48 的君王（V0.9.4）：大一號的影子
@@ -996,7 +999,7 @@
     else { g.fillStyle = 'rgba(10,8,16,0.38)'; g.fillRect(x - 4, y + 4, 9, 3); g.fillRect(x - 3, y + 7, 7, 1); }
 
     var behind = Math.sin(e.aim) < -0.35;
-    if (low) ST.legs(g, e, x + ox, y + oy, half + 4);      // 劇本（V0.13）：坐在地上，兩條腿伸在前面
+    if (low) ST.legs(g, e, x + ox, y + oy, (ch.quartet ? 13 : half) + 4);      // 劇本（V0.13）：坐在地上，兩條腿伸在前面
     if (ch.knight && PA.Gilded) PA.Gilded.under(g, e, v, now, x + ox, y + oy, ch, pose, dir, x, y);      // 重甲騎士（V0.9.5）：腳下的神域光圈、輪廓的金光、背後的釘子
     if (ch.rider && WH) WH.under(g, e, v, now, x + ox, y + oy, ch, pose, dir);      // 無頭騎士（V0.11）：騎馬時腳下的幽藍光暈
     if (PA.Destiny && PA.Destiny.marked(e, ch)) PA.Destiny.under(g, e, v, now, x + ox, y + oy, ch, pose, dir);      // V0.33：身後的命運之輪、命運目標的圈、腳邊的微光（只有自己的畫面）
@@ -1007,6 +1010,7 @@
     if (hexed) DS.under(g, e, v, now, x + ox, y + oy, ch, pose, dir, x, y, cdef);
     var HZ = PA.Heist && PA.Heist.on ? PA.Heist : null;      // V0.22（偷禮物）：聖誕帽／鹿角、背上的袋子
     if (HZ) HZ.under(g, e, v, now, x + ox, y + oy, ch, pose, dir);
+    if (ch.quartet && !bare) PA.Quartet.under(g, e, x + ox, y + oy, ch, pose, dir, cdef);      // V0.37：背在背上的長戟壓在人的底下
     if (behind && !bare) drawWeapon(e, v, now, x + ox, y + oy - up);
     // 受擊影格（V0.30）：先整身閃白一下，再換成受擊的姿勢。正在出招、揮擊、蓄力、衝刺、被抓住的人不換——那是別人要看的預警，不能被蓋掉；連續挨打時閃白最快 0.2 秒一次
     var hurtF = null, wsw = W[v.swingW], hitB = 0;
@@ -1034,8 +1038,9 @@
     else g.drawImage(sheet, pose * cell, dir * cell, cell, cell, x - half + ox, y - half + oy, cell, cell);
     if (!behind && rise >= 1 && !bare) drawWeapon(e, v, now, x + ox, y + oy - up);
     if (ST) ST.shoving(g, e, x + ox, y + oy, now);
-    if (ST && stp === SPOSE.GULP) ST.hands(g, e, x + ox, y + oy, half);      // 劇本：兩隻手捧著的碗
+    if (ST && stp === SPOSE.GULP) ST.hands(g, e, x + ox, y + oy, ch.quartet ? 14 : half);      // 劇本：兩隻手捧著的碗
     g.globalAlpha = 1;
+    if (ch.quartet) PA.Quartet.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, cdef, bare);      // V0.37：長兵器、手上的光、舉盾的弧
     if (ch.knight && PA.Gilded) PA.Gilded.over(g, e, v, now, x + ox, y + oy, ch, pose, dir);
     if (ch.rider && WH) WH.over(g, e, v, now, x + ox, y + oy, ch, pose, dir);      // 無頭騎士（V0.11）：頸部斷口、鬃毛、尾巴會動的藍火
     if (WH && PA.CHARACTERS.brokenOfBits(e.ps || 0) && W[e.w] && W[e.w].shield) WH.drawBroken(g, e, x + ox, y + oy, now, lift);      // 被破防（V0.11，任何拿盾的角色）：頭上一面裂開的盾
@@ -1063,10 +1068,10 @@
       var kx = x - ch.ax + ox, ky = y - ch.ay + oy, cst = Math.max(clamp01(1 - (now - v.shotT) / 0.22) * (now >= v.shotT ? 0.6 : 0), v.castT !== undefined && now >= v.castT ? clamp01(1 - (now - v.castT) / 0.9) : 0);
       RQ.over(g, x, y, kx, ky, kf, now, cst, windK, e.id);
     }
-    if (e.ps && cdef.passive) drawStatusTop(e, x + ox, y + oy, now);
+    if (e.ps && cdef.passive) drawStatusTop(e, x + ox, y + oy, now, lift);
     if (fl & FL.HBLOOD) {                                  // 硬血甲冑（V0.8.1）：三片猩紅的血晶繞著肩膀轉
       for (var hbi = 0; hbi < 3; hbi++) {
-        var hba = now * 2.2 + hbi * 2.094, hbx = Math.round(x + ox + Math.cos(hba) * 9), hby = Math.round(y + oy - up - 2 + Math.sin(hba) * 4);
+        var hba = now * 2.2 + hbi * 2.094, hbx = Math.round(x + ox + Math.cos(hba) * (ch.quartet ? 14 : 9)), hby = Math.round(y + oy - up - (ch.quartet ? 0 : 2) + Math.sin(hba) * (ch.quartet ? 12 : 4));
         g.fillStyle = Math.sin(hba) > 0 ? '#c8102e' : '#8c1220'; g.fillRect(hbx - 1, hby, 3, 1); g.fillRect(hbx, hby - 1, 1, 3);
         g.fillStyle = '#ffd0d6'; g.fillRect(hbx, hby - 1, 1, 1);
       }
@@ -1149,12 +1154,14 @@
       var dir = ((Math.round(e.aim / (Math.PI / 4)) % 8) + 8) % 8, pose = v && v.moving ? 2 + (Math.floor(v.walk) & 3) : (((now * 1.6 + 0.7) % 2) < 1 ? 0 : 1);
       var bob = 3 + Math.round(Math.sin(now * 2.3 + 1.9 + (v ? v.idle : 0) * 3) * 1.2), ht = v ? now - (v.shHurtT === undefined ? -9 : v.shHurtT) : 9, hurt = ht >= 0 && ht < 0.18;
       var jx = hurt ? ((Math.floor(now * 40) & 1) ? 1 : -1) : 0;
-      g.fillStyle = 'rgba(10,8,16,0.22)'; g.fillRect(sx - 3, sy + 5, 7, 2);
-      g.globalAlpha = 0.5; g.fillStyle = FX.ARCANE[3]; dring(sx, sy + 4, 6, 1, now * 9);
+      if (ch.quartet) pose = PA.Quartet.shadePose(v, now, !!(v && v.moving));
+      g.fillStyle = 'rgba(10,8,16,0.22)'; g.fillRect(sx - 7, sy + 7, 15, 4);
+      g.globalAlpha = 0.5; ringStamp(sx, sy + 4, 11, 1, now * 9, FX.ARCANE[3]);
       g.globalAlpha = hurt ? 0.95 : 0.6 + 0.1 * Math.sin(now * 5 + e.id);
       g.drawImage(hurt && (Math.floor(now * 30) & 1) ? ch.white : sheet, pose * cell, dir * cell, cell, cell, sx - half + jx, sy - half - bob, cell, cell);
       g.globalAlpha = 0.95; g.fillStyle = (Math.floor(now * 9 + e.id) & 1) ? FX.SOUL[1] : FX.SOUL[2];      // 眼睛
-      var hx = sx + Math.cos(e.aim) * 1.8, hy = sy - bob + Math.sin(e.aim) * 1.8;
+      var hx = sx + Math.cos(e.aim) * 1.8, hy = sy - bob + Math.sin(e.aim) * 1.8, ey = ch.quartet ? ch.info[dir][pose].eyes : null;
+      if (ey) { for (var ei = 0; ei < 2; ei++) g.fillRect(sx - half + jx + ey[ei][0], sy - half - bob + ey[ei][1], 2, 1); g.globalAlpha = 1; continue; }      // V0.37：照那一格的眼窩
       g.fillRect(Math.round(hx - Math.sin(e.aim) * 1.1), Math.round(hy + Math.cos(e.aim) * 1.1), 1, 1); g.fillRect(Math.round(hx + Math.sin(e.aim) * 1.1), Math.round(hy - Math.cos(e.aim) * 1.1), 1, 1);
       g.globalAlpha = 1;
     }
@@ -1168,60 +1175,73 @@
    *   迫切的飢餓  紫色的圈一次次往身上收緊
    *   劇烈的渴望  身邊一圈黑紅的尖刺不停抖動（整個人也在發抖）
    */
+  /*
+   * 腳下的圈畫一次存起來，之後只貼圖（V0.37）：圈變大之後逐點畫的量也變大，八個人同框時慢的手機一幀會多好幾毫秒。
+   * key 決定長相（顏色、半徑、轉到第幾格），R 是最大半徑；draw 照平常的畫法畫在 (0, 0)。透明度貼的時候才算。
+   */
+  var stamps = {};
+  function stamp(key, R, x, y, draw) {
+    var c = stamps[key], was;
+    if (!c) { c = stamps[key] = document.createElement('canvas'); c.width = c.height = R * 2 + 3; was = g; g = c.getContext('2d'); g.translate(R + 1, R + 1); try { draw(); } finally { g = was; } }
+    g.drawImage(c, Math.round(x) - R - 1, Math.round(y) - R - 1);
+  }
+  // 一圈虛線：phase 是正的才會轉（和 dring 一樣，負的是實線）
+  function ringStamp(x, y, r, gap, phase, col) { var p = phase < 0 ? -1 : (phase | 0) % (gap * 2); stamp('d' + col + r + ',' + gap + ',' + p, r, x, y, function () { g.fillStyle = col; dring(0, 0, r, gap, p < 0 ? -1e6 : p); }); }
+  function lineStamp(x, y, r, col) { r = Math.round(r); stamp('r' + col + r, r, x, y, function () { g.fillStyle = col; FX.pring(g, 0, 0, r); }); }
+  function discStamp(x, y, r, col) { r = Math.round(r); stamp('o' + col + r, r, x, y, function () { g.fillStyle = col; FX.pdisc(g, 0, 0, r); }); }
+  function sigilStamp(x, y, r, rot, a, b) { var q = Math.floor(rot * 0.6 / 6.2832 * 64) & 63; stamp('s' + a + b + r + ',' + q, r, x, y, function () { FX.sigil(g, 0, 0, r, q / 64 * 6.2832 / 0.6, a, b, 0, true); }); }
   function drawStatusGround(e, x, y, now) {
-    var ps = e.ps, i, a, a2, k, fy = y + 3;
+    var ps = e.ps, i, a, a2, k, t, fy = y + 3;
     if (ps & 1) {
-      g.globalAlpha = 0.85;
-      for (i = 0; i < 6; i++) {
-        a = now * 0.9 + i * 1.0472; a2 = a + 1.0472;
-        g.fillStyle = '#c8102e'; FX.pline(g, x + Math.cos(a) * 12, fy + Math.sin(a) * 8, x + Math.cos(a2) * 12, fy + Math.sin(a2) * 8);
-      }
-      g.fillStyle = '#ffd0d6';
-      for (i = 0; i < 6; i++) { a = now * 0.9 + i * 1.0472; g.fillRect(Math.round(x + Math.cos(a) * 12), Math.round(fy + Math.sin(a) * 8), 1, 1); }
+      g.globalAlpha = 0.85; t = Math.floor(now * 0.9 / 1.0472 * 16) & 15;      // 六角形：轉 60 度就和原來一樣
+      stamp('x' + t, 19, x, fy, function () {
+        for (i = 0; i < 6; i++) { a = (t / 16 + i) * 1.0472; a2 = a + 1.0472; g.fillStyle = '#c8102e'; FX.pline(g, Math.cos(a) * 19, Math.sin(a) * 15, Math.cos(a2) * 19, Math.sin(a2) * 15); }
+        g.fillStyle = '#ffd0d6'; for (i = 0; i < 6; i++) { a = (t / 16 + i) * 1.0472; g.fillRect(Math.round(Math.cos(a) * 19), Math.round(Math.sin(a) * 15), 1, 1); }
+      });
     }
     if (ps & 2) {
-      var t = (now * 1.2) % 1;
+      t = (now * 1.2) % 1;
       k = t < 0.12 ? t / 0.12 : (t < 0.24 ? 1 - (t - 0.12) / 0.12 * 0.7 : (t < 0.36 ? 0.3 + 0.7 * (t - 0.24) / 0.12 : Math.max(0, 1 - (t - 0.36) / 0.4)));
-      g.globalAlpha = 0.1 + 0.16 * k; g.fillStyle = '#e5484d'; FX.pdisc(g, x, fy, 6 + 3 * k);
-      g.globalAlpha = 0.4 + 0.5 * k; g.fillStyle = '#ff6b7a'; FX.pring(g, x, fy, 7 + 4 * k);
+      g.globalAlpha = 0.1 + 0.16 * k; discStamp(x, fy, 13 + 3 * k, '#e5484d');
+      g.globalAlpha = 0.4 + 0.5 * k; lineStamp(x, fy, 14 + 4 * k, '#ff6b7a');
     }
     if (ps & 8) {                                          // 杯中滿溢（V0.8.1）：腳下一圈金色的杯緣慢慢轉，血從杯緣一滴一滴往外滿出來
-      g.globalAlpha = 0.85; g.fillStyle = '#f2c037'; dring(x, fy, 14, 3, now * 4);
-      g.globalAlpha = 0.6; g.fillStyle = '#c8102e'; FX.pring(g, x, fy, 12);
+      g.globalAlpha = 0.85; ringStamp(x, fy, 21, 3, now * 4, '#f2c037');
+      g.globalAlpha = 0.6; lineStamp(x, fy, 19, '#c8102e');
       for (i = 0; i < 6; i++) {
         a = i * 1.0472 + now * 0.4; k = (now * 0.9 + i * 0.37) % 1;
         g.globalAlpha = 0.9 * (1 - k); g.fillStyle = i & 1 ? '#ff2a3c' : '#c8102e';
-        g.fillRect(Math.round(x + Math.cos(a) * (12 + 6 * k)), Math.round(fy + Math.sin(a) * (8 + 4 * k)), 1, 1 + (k < 0.3 ? 1 : 0));
+        g.fillRect(Math.round(x + Math.cos(a) * (19 + 6 * k)), Math.round(fy + Math.sin(a) * (17 + 5 * k)), 1, 1 + (k < 0.3 ? 1 : 0));
       }
     }
-    if (ps & 16) { g.globalAlpha = 0.6; g.fillStyle = '#7d8496'; dring(x, fy, 8, 2, now * 5); }
+    if (ps & 16) { g.globalAlpha = 0.6; ringStamp(x, fy, 15, 2, now * 5, '#7d8496'); }
     if (ps & 32) {
       k = (now * 1.6) % 1;
-      g.globalAlpha = 0.25 + 0.6 * k; g.fillStyle = '#b668e8'; FX.pring(g, x, fy, 13 - 7 * k);
-      g.globalAlpha = 0.5; g.fillStyle = '#74389f'; dring(x, fy, 6, 1, -now * 9);
+      g.globalAlpha = 0.25 + 0.6 * k; lineStamp(x, fy, 22 - 9 * k, '#b668e8');
+      g.globalAlpha = 0.5; ringStamp(x, fy, 13, 1, -1, '#74389f');
     }
     if (ps & 64) {
       for (i = 0; i < 9; i++) {
         a = i * 0.698 + Math.sin(now * 3 + i) * 0.2; k = 3 + ((Math.floor(now * 16 + i * 5) % 4));
         g.globalAlpha = 0.9; g.fillStyle = i & 1 ? '#c8102e' : '#14121c';
-        FX.pline(g, x + Math.cos(a) * 8, fy - 3 + Math.sin(a) * 7, x + Math.cos(a) * (8 + k), fy - 3 + Math.sin(a) * (7 + k));
+        FX.pline(g, x + Math.cos(a) * 15, fy - 2 + Math.sin(a) * 14, x + Math.cos(a) * (15 + k), fy - 2 + Math.sin(a) * (14 + k));
       }
     }
     g.globalAlpha = 1;
   }
-  function drawStatusTop(e, x, y, now) {
-    var ps = e.ps, i, a;
+  function drawStatusTop(e, x, y, now, lift) {              // lift = 血條抬多高：金冠、驚嘆號浮在頭的上緣，不蓋住臉
+    var ps = e.ps, i, a, up = lift ? lift - 1 : 0, R = lift ? 15 : 9;
     if (ps & 4) {
-      var by = y - 11 + Math.round(Math.sin(now * 3) * 0.6);
+      var by = y - 11 - up + Math.round(Math.sin(now * 3) * 0.6);
       g.fillStyle = '#f2c037'; g.fillRect(x - 2, by, 5, 1); g.fillRect(x - 2, by - 1, 1, 1); g.fillRect(x, by - 2, 1, 2); g.fillRect(x + 2, by - 1, 1, 1);
       g.fillStyle = '#e5484d'; g.fillRect(x, by, 1, 1);
       for (i = 0; i < 2; i++) {
         a = now * 2.4 + i * 3.1416;
-        g.fillStyle = i ? '#ff6b7a' : '#ffd0d6'; g.fillRect(Math.round(x + Math.cos(a) * 9), Math.round(y - 1 + Math.sin(a) * 4), 1, 1);
-        g.fillStyle = '#c8102e'; g.fillRect(Math.round(x + Math.cos(a - 0.25) * 9), Math.round(y - 1 + Math.sin(a - 0.25) * 4), 1, 1);
+        g.fillStyle = i ? '#ff6b7a' : '#ffd0d6'; g.fillRect(Math.round(x + Math.cos(a) * R), Math.round(y - 1 + Math.sin(a) * R * 0.6), 1, 1);
+        g.fillStyle = '#c8102e'; g.fillRect(Math.round(x + Math.cos(a - 0.2) * R), Math.round(y - 1 + Math.sin(a - 0.2) * R * 0.6), 1, 1);
       }
     }
-    if (ps & 32) { if (Math.floor(now * 4) & 1) { g.fillStyle = '#b668e8'; g.fillRect(x + 5, y - 11, 1, 3); g.fillRect(x + 5, y - 7, 1, 1); } }      // 頭上一個閃爍的驚嘆號
+    if (ps & 32) { if (Math.floor(now * 4) & 1) { g.fillStyle = '#b668e8'; g.fillRect(x + 8, y - 11 - up, 1, 3); g.fillRect(x + 8, y - 7 - up, 1, 1); } }      // 頭上一個閃爍的驚嘆號
   }
   /*
    * 永恆血夜：以施放者為中心的血河。地上一片暗紅、一圈圈往外擴的血浪、十四條彎彎曲曲往外流的河道（亮帶往外跑，看得出流向），
@@ -1254,8 +1274,8 @@
         FX.pdisc(g, x + ux * end, y + uy * end, hit ? 1 : 1 + (Math.floor(now * 6 + j) & 1));       // 河口；撞到牆的地方濺起來
       }
       if (k.damageTaken < 1) {                               // 施放期間減傷：身邊一圈貼身的血幕
-        g.globalAlpha = 0.85; g.fillStyle = (Math.floor(now * 14) & 1) ? '#ffd0d6' : '#ff6b7a'; FX.pring(g, x, y - 1, 10);
-        g.globalAlpha = 0.6; g.fillStyle = '#c8102e'; dring(x, y - 1, 12, 2, -now * 20);
+        g.globalAlpha = 0.85; g.fillStyle = (Math.floor(now * 14) & 1) ? '#ffd0d6' : '#ff6b7a'; FX.pring(g, x, y, 18);
+        g.globalAlpha = 0.6; g.fillStyle = '#c8102e'; dring(x, y, 20, 2, -now * 20);
       }
       g.globalAlpha = 0.9; g.fillStyle = (Math.floor(now * 10) & 1) ? '#ff6b7a' : '#c8102e'; dring(x, y, r, 3, now * 12);
       g.globalAlpha = 0.5; g.fillStyle = '#5a0c18'; dring(x, y, r + 2, 3, now * 12 + 3);
@@ -1409,7 +1429,9 @@
     }
   }
 // 把長戟的圖畫在 (x, y)：rot 是戟尖指的方向。cut > 0 = 戟頭那一段不畫（插在地裡）；mid = true 以長桿中間為軸（飛行、旋轉用）
-  function drawHalberd(x, y, rot, cut, mid) {
+  function drawHalberd(x, y, rot, cut, mid, owner) {
+    var oe = owner ? entById(owner) : null, oc = oe ? charOf(oe) : PA.CHARACTERS.at(owner && PA.Net && PA.Net.roster && PA.Net.roster[owner] ? PA.Net.roster[owner].ch : 0);
+    if (PA.Quartet && PA.Quartet.pole(g, oc, oe && oc.hunger ? hungerLv(oe) : 0, x, y, rot, cut, mid)) return;      // V0.37：溫迪戈擲出去的和拿在手上的同一支；劇本裡的盾衛照舊
     var spr = GUARDW >= 0 ? S.weapons[GUARDW] : null; if (!spr) return;
     var w = spr.img.width - (cut || 0), h = spr.img.height;
     g.save(); g.translate(Math.round(x), Math.round(y)); g.rotate(rot); if (Math.cos(rot) < 0) g.scale(1, -1);
@@ -1425,7 +1447,7 @@
       f = fs[i]; if (!f.stuck || f.until - now <= 0) continue;
       var age = now - (f.born || now), wob = age < 0.4 ? Math.sin(age * 55) * 0.16 * (1 - age / 0.4) : 0;
       g.fillStyle = 'rgba(10,8,16,0.4)'; g.fillRect(Math.round(f.x - Math.cos(f.ang) * 12) - 6, Math.round(f.y - Math.sin(f.ang) * 12) + 3, 12, 2);
-      drawHalberd(f.x, f.y - 2, f.ang + wob, 8, false);
+      drawHalberd(f.x, f.y - 2, f.ang + wob, 8, false, f.o);
       g.fillStyle = '#dff4ff'; FX.pdisc(g, f.x, f.y, 2);      // 插進去的地方一小堆碎冰
       g.fillStyle = (Math.floor(now * 6) & 1) ? '#ffffff' : '#9fd8ff'; g.fillRect(Math.round(f.x) - 3, Math.round(f.y) + 1, 1, 1); g.fillRect(Math.round(f.x) + 2, Math.round(f.y) - 2, 1, 1); g.fillRect(Math.round(f.x) + 1, Math.round(f.y) + 2, 1, 1);
     }
@@ -1472,7 +1494,7 @@
       s = sp[i];
       if (s.hide || s.x < cam.x - 30 || s.y < cam.y - 30 || s.x > cam.x + View.w + 30 || s.y > cam.y + View.h + 30) continue;
       g.fillStyle = 'rgba(10,8,16,0.4)'; g.fillRect(Math.round(s.x) - 7, Math.round(s.y) + 4, 14, 2);
-      drawHalberd(s.x, s.y - 7, s.ph === 3 ? s.spin : s.ang, 0, true);
+      drawHalberd(s.x, s.y - 7, s.ph === 3 ? s.spin : s.ang, 0, true, s.o);
       g.fillStyle = (Math.floor(st.now * 20) & 1) ? '#ffffff' : '#9fd8ff';
       if (s.ph !== 3) FX.pdisc(g, s.x + Math.cos(s.ang) * 16, s.y - 7 + Math.sin(s.ang) * 16, 1);
     }
@@ -1548,6 +1570,7 @@
         if (on) { g.globalAlpha = 0.35 + 0.3 * Math.sin(now * 4 + i); g.fillStyle = '#8fffb0'; FX.pring(g, sp.x, sp.y, 9 + (Math.floor(now * 3 + i) & 1)); g.globalAlpha = 1; }
       }
 
+      if (PA.Quartet) PA.Quartet.tick();
       if (S.tick) S.tick();                                // 用到才算的角色圖（食腐者之王的 64×64）：這一幀可以花的時間重新算起
       // 食腐者之王（V0.9.1）：天色變暗、祭壇、死亡風暴、鐘盤都先畫——在所有人留在地上的法術、預警、物品和人的下面
       if (PA.Requiem) PA.Requiem.sky(g, cam, View.w, View.h);
@@ -1575,6 +1598,7 @@
         if (c.x < cam.x - 66 || c.y < cam.y - 30 || c.x > cam.x + View.w + 66 || c.y > cam.y + View.h + 66) continue;
         g.globalAlpha = age > 6 ? Math.max(0, 1 - (age - 6) / 2) : 1;
         var cimg = S.corpse(c.color, c.ch);
+        if (PA.Quartet && PA.Quartet.kindOf(PA.CHARACTERS.at(c.ch || 0)) && PA.Quartet.corpse(g, c, now, S.char(c.color, c.ch, c.qLv || 0))) continue;      // 吸血鬼、溫迪戈、巫妖、利刃（V0.37）：逐格倒下
         if (PA.Destiny && PA.CHARACTERS.at(c.ch || 0).look.head === 'fortuna' && PA.Destiny.corpse(g, c, now, S.char(c.color, c.ch))) continue;      // 福爾圖娜（V0.33）：逐格倒下，最後散成金絲
         if (PA.Kagura && PA.CHARACTERS.at(c.ch || 0).look.head === 'miko' && PA.Kagura.corpse(g, c, now, S.char(c.color, c.ch))) continue;      // 巫女（V0.27）：逐格倒下，最後化成符紙
         if (PA.Yule && PA.CHARACTERS.at(c.ch || 0).look.head === 'yulefiend' && PA.Yule.corpse(g, c, now, S.char(c.color, c.ch))) continue;      // 聖誕魔人（V0.21）：逐格倒下
@@ -1583,7 +1607,7 @@
         if (PA.DevilShot && PA.CHARACTERS.at(c.ch || 0).look.head === 'marksman' && PA.DevilShot.corpse(g, c, now, S.char(c.color, c.ch))) continue;      // 魔彈射手（V0.16）：逐格倒下
         if (PA.Requiem && PA.Requiem.corpse(g, c, now, PA.CHARACTERS.at(c.ch || 0).look.souls ? S.char(c.color, c.ch) : null, cimg)) continue;      // 食腐者之王塌落的長袍、被即死年化成灰的人
         g.save(); g.translate(Math.round(c.x + Math.cos(c.ang) * slide), Math.round(c.y + Math.sin(c.ang) * slide)); g.rotate(c.ang);
-        g.drawImage(cimg, -10, -7); g.restore();
+        g.drawImage(cimg, -(cimg.width >> 1), -(cimg.height >> 1)); g.restore();
       }
       g.globalAlpha = 1;
 

@@ -752,8 +752,8 @@
   }
   // 「無止境的飢餓」每一級的樣子（V0.7.2）：同一個角色畫成那一級的體型和外觀，放大 2 倍
   function hungerPreview(id, lv) {
-    // 64：第 2 級起圖是 32 格，放大 2 倍剛好 64，鹿角尖才不會被框切掉（每一級同樣大的框，看得出變大）
-    var wrap = h('div', 'lb-hunger-lv'), c = document.createElement('canvas'); c.width = c.height = 64; c.className = 'lb-char-cv';
+    // 112：第 2 級起圖是 64 格，放大 2 倍，鹿角尖不會被框切掉（每一級同樣大的框，看得出變大）
+    var wrap = h('div', 'lb-hunger-lv'), c = document.createElement('canvas'); c.width = c.height = 112; c.className = 'lb-char-cv';
     try { if (PA.Sprites && PA.Sprites.drawChar) PA.Sprites.drawChar(c, id, 0, 0, 2, lv, 2); } catch (e) { /* 畫不出來就留空 */ }
     return add(wrap, c, h('span', 'dim', lv ? '第 ' + lv + ' 級' : '一開始'));
   }

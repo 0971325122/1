@@ -746,7 +746,7 @@
     if (worn && now - worn.at < 0.3 && dark < 0.5) {
       var cell = ch.cell || 16, S = 64, a = new Uint32Array(S * S), b = new Uint32Array(S * S), f = PA.Garrison.frame(worn.look, worn.col, worn.dir, worn.armed, worn.item).data, n = Math.round(Math.sqrt(f.length / 4)), i, j, d;
       var put = function (to, data, n) { var p = new Uint32Array(data.buffer.slice(data.byteOffset, data.byteOffset + n * n * 4)), o = (S - n) >> 1; for (i = 0; i < n; i++) for (j = 0; j < n; j++) if (p[i * n + j] >>> 24 > 127) to[(i + o) * S + j + o] = p[i * n + j]; };
-      put(a, f, n); d = ch.sheet.getContext('2d').getImageData(0, worn.dir * cell, cell, cell).data; put(b, d, cell);
+      put(a, f, n); d = ch.sheet.getContext('2d').getImageData(ch.quartet ? PA.Wendigo.POSE.BARE * cell : 0, worn.dir * cell, cell, cell).data; put(b, d, cell);
       molt = { t0: now, a: a, b: b, S: S, f: -1, dir: worn.dir, cv: null };
     }
     worn = null; if (!molt) return false;

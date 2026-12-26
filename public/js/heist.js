@@ -73,7 +73,7 @@
     if (!on()) return;
     for (var i = 0; i < ents.length; i++) {
       var e = ents[i], c = C.at(e.ch || 0), L = c.look; if (!e.alive || !known2(e.id) || e.x < cam.x - 30 || e.y < cam.y - 30 || e.x > cam.x + View.w + 30 || e.y > cam.y + View.h + 30) continue;
-      put(g, ringImg(teamOf(e.id), c.summon ? 7 : (L.knight ? 17 : (L.tall ? 13 : (L.head === 'regal' ? 13 : (L.size > 1 ? 11 : 9)))), !!e.me), e.x, e.y + (L.tall || L.knight ? 1 : 3));
+      put(g, ringImg(teamOf(e.id), c.summon ? 7 : (L.knight ? 17 : (L.tall ? (L.size > 1 ? 17 : 13) : (L.head === 'regal' ? 13 : (L.size > 1 ? 11 : 9)))), !!e.me), e.x, e.y + (L.tall || L.knight ? 1 : 3));
     }
   }
 
