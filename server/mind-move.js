@@ -58,10 +58,12 @@ P.zonesNow = function (now) {
       case 'pour': dps = 110; from = h.from; break;
       case 'flame': dps = 12; break;
       case 'world': dps = now - h.born < 0.9 ? 120 : 20; break;
+      case 'stain': { const s = this.shun(h); if (s) { const z = area(out, h.x, h.y, h.r + s[0]); z.dps = s[1]; z.to = h.until - now; } continue; }      // 血跡：血宴君王會走過來收
       case 'ward': if (!h.up) { const z = area(out, h.x, h.y, h.r); z.cage = true; z.burst = 26; z.at = Math.max(0.05, h.until - 4 - now); } continue;      // 快落下來了：先跑出去，不要被關在裡面（立起來之後是 this.rings）
       case 'stack': if (L.night && L.night.o === h.o) { const z = area(out, h.x, h.y, 64); z.dps = 14; z.to = L.night.left; } continue;                       // 驚魂夜的時候他的煙囪會伸出長爪
       default: continue;
     }
+    if (h.k === 'zone' && h.kind === 5) { const s = this.shun(h); if (s) { const z = area(out, h.x, h.y, h.r + s[0]); z.dps = s[1]; z.to = h.until - now; } continue; }      // 召喚食腐者的祭壇
     if (dps) { const z = area(out, h.x, h.y, h.r + 4); z.dps = dps; z.from = from - now; z.to = h.until - now; z.arc = h.arc || 0; z.ang = h.ang || 0; }
   }
   // 來路不明的禮物盒：可能是會咬人的陷阱，也可能是壞禮物。自己放的才放心
@@ -137,7 +139,7 @@ P.walk = function (now) {
   // 腳邊值得順路拿的東西
   c.loot.length = 0;
   for (const q of L.points) if (q.up && Math.abs(q.x - m.x) < 130 && Math.abs(q.y - m.y) < 130) { const g = this.gainOf(q.kind); if (g > 5) c.loot.push(q.x, q.y, Math.min(0.5, g / c.hp)); }
-  this.sparV = c.T && c.melee && pl.wG > 0 && !pl.free && pl.id !== 'retreat' && pl.id !== 'kite' && pl.id !== 'bait' && pl.id !== 'feint' ? this.spar(now, c.T) : null;
+  this.sparV = c.T && c.melee && pl.wG > 0 && !pl.free && pl.id !== 'retreat' && pl.id !== 'kite' && pl.id !== 'bait' && pl.id !== 'feint' && pl.id !== 'evade' ? this.spar(now, c.T) : null;
   c.cost = pl.sprint >= 1 ? 0.004 : 0.02 + (1 - this.st / 100) * 0.05; c.close = !!(c.melee && c.T && c.T.d < 150 && pl.wG > 0 && !pl.free);
   this.brief(c, now);
   // 先用一種速度把九個方向（含站著）看過一遍，再對最好的幾個細看：換另一種速度、打到之後往後退
@@ -211,6 +213,13 @@ P.judge = function (c, now) {
     if (main && c.melee && !facing) for (let s = 1; s <= S; s++) if (s * SH + 0.03 >= c.atk && FD[s] < a.R - 3 && (s < 4 ? f.los : losE)) { tm = Math.max(c.atk, s * SH - 0.05); break; }      // 隔著牆打不到
     if (main) { c.tm = tm; if (c.sw > -0.04 && !facing && pl.wG > 0) { const g = at0(FD, c.sw + 0.02); if (g < a.R - 1) v += Math.min(1, a.dmg / f.val) * pl.wG; } }
     let th = 9;
+    // 隔空指定一個位置的（坍縮）：牆擋不住，看不看得到都一樣算。他可能抓我那一刻站的地方，也可能照我走的方向往前抓一點
+    for (const l of f.line) {
+      const tf = l.wait; if (!l.spot || tf > 0.75) continue; const mx = tf > 0.08 ? at0(PX, tf - 0.08) : m.x - this.ovx * (0.08 - tf), my = tf > 0.08 ? at0(PY, tf - 0.08) : m.y - this.ovy * (0.08 - tf);
+      const t1 = tf + l.delay, qx = at0(PX, t1), qy = at0(PY, t1); if (hyp(mx - at0(FX, tf), my - at0(FY, tf)) > l.max + l.r) continue; let p = 0;
+      for (let j = 0; j < 2; j++) { const k = j ? 0.35 : 0, ex = mx + (tf > 0.15 ? (PX[S] - PX[S - 1]) / SH : this.ovx) * k, ey = my + (tf > 0.15 ? (PY[S] - PY[S - 1]) / SH : this.ovy) * k; p += clamp((l.r + HR + 5 - hyp(qx - ex, qy - ey)) / 16, 0, 1) * (j ? 0.6 : 0.4); }
+      v -= Math.min(1, l.dmg / myHp) * p * l.use * (losE ? 1 : 0.8) * pl.wR;
+    }
     if (f.los || losE) {
       // 他貼身打得到我嗎：好了、搆得到就會出手；出了手就要等下一次
       for (const n of f.near) {
@@ -237,7 +246,7 @@ P.judge = function (c, now) {
       }
       // 他從遠處打得到我嗎：好了（或醒了）就會對著我出手。瞄的可能是我那一刻的位置，也可能照我的速度預判
       for (const l of f.line) {
-        const tf = l.wait; if (tf > 0.75 || !l.use) continue;
+        const tf = l.wait; if (tf > 0.75 || !l.use || l.spot) continue;
         const ax = at0(FX, tf), ay = at0(FY, tf), mx = tf > 0.08 ? at0(PX, tf - 0.08) : m.x - this.ovx * (0.08 - tf), my = tf > 0.08 ? at0(PY, tf - 0.08) : m.y - this.ovy * (0.08 - tf);
         const fly = l.delay + (l.speed ? hyp(mx - ax, my - ay) / l.speed : 0), at = tf + fly, px = at0(PX, at), py = at0(PY, at), dd = hyp(px - ax, py - ay);
         if (dd > l.max + 8) continue;
@@ -277,6 +286,8 @@ P.judge = function (c, now) {
     if (main && f.d < (f.blind ? 260 : 120)) v += Math.abs(adiff(Math.atan2(PY[4] - f.y, PX[4] - f.x), f.t.aim)) / Math.PI * (f.blind ? 0.12 : 0.06);
     if (main && !losE && pl.cover <= 0 && f.los) v -= 0.05;
   }
+  // ---- 碰到就會死的人突然冒出來：先閃再說，不要還在他猜得到的地方（照原來的方向再走 0.4 秒會到的那一點） ----
+  if (now < this.duck) v += Math.min(1, hyp(PX[4] - m.x - this.ovx * 0.4, PY[4] - m.y - this.ovy * 0.4) / 60) * 0.7;
   // ---- 敵方的結界：換到另一邊的走法會被彈回來 ----
   for (const r of this.rings) for (let s = 1; s <= S; s++) { const d = hyp(PX[s] - r.x, PY[s] - r.y); if (r.in ? d > r.r - 2 : d < r.r + 2) { v -= (18 / myHp + 0.12) * (1 - 0.05 * s); break; } }
   // ---- 走向目的地 ----

@@ -27,11 +27,15 @@ P.scope = function (now) {
   const z = this.sc || (this.sc = { on: false, x: m.x, y: m.y, v: 0, draw: null, heard: 0, away: 0, spent: 0, loot: 0, tryAt: 0, since: 0, id: 0 });
   const pt = hud.pt || [2, 0, 0], cursed = pt[0] === 1, spent = cursed && pt[1] >= (m.c.pact ? m.c.pact.shots : 6), ready = (hud.hr || 0) <= 0.01, on = act === ACT.HEXAIM || act === ACT.HEXCAST || (act === ACT.HEXSKILL && z.on);
   if (!spent) z.spent = 0; else if (!z.spent) z.spent = now;
+  // 六發打不死他：愛人是特別強的角色時不急著自己了斷，先躲著、丟手榴彈，過很久還是沒辦法才重來（V0.34.1）
+  const lt = spent && L.tracks.get(pt[2]), give = lt && this.rivalOf(lt) ? 25 : 5;
   if (act === ACT.HEXDOOM) return true;
   // 身邊看得到的人
   let near = null; for (const f of this.near) if (f.on && f.seen && f.d < 230 && (!near || f.d < near.d)) near = f;
+  // 特別強的角色在附近：站著瞄準來不及走，先躲（V0.34.1）。離得夠遠才架起來打
+  const big = this.hunted(now, on ? 0.3 : 0.5);
   if (!on) {
-    z.on = false; z.draw = null; if (act === ACT.HEXSKILL || this.busy || this.mounted) return false;
+    z.on = false; z.draw = null; if (act === ACT.HEXSKILL || this.busy || this.mounted || big) return false;
     if (near && near.los && near.d < 190) {
       // 有人貼過來：他正直直衝過來、還有一小段距離，就在自己面前畫一個等他撞上來；不然先跑（走一般的打法）
       const good = !cursed || near.id === pt[2];
@@ -40,7 +44,7 @@ P.scope = function (now) {
     }
     if (now < z.away || (this.near.length && this.near[0].d < 150)) return false;
     if (this.hpf < 0.6 && this.loot(520, 15)) return false;                                    // 血少了：先去撿急救包
-    if (spent && !(now - z.spent > 5 && !(hud.th && hud.th[1]))) return false;
+    if (spent && !(now - z.spent > give && !(hud.th && hud.th[1]))) return false;
     // 站著瞄準就是活靶：下一發快好了（扣掉視線飛過去的時間）才進去，平常走動、撿東西、看看身邊
     const f = this.scopeTarget(z, now, cursed, pt[2]), fly = f ? clamp(f.d / FLY, 0.05, 1.3) : 0.6; if ((hud.hr || 0) > fly) return false;
     // 對面的射手還沒射：先在外面走動，等他那一發出來。他一直不射的話（可能找不到我）就不等了
@@ -65,9 +69,10 @@ P.scope = function (now) {
     return true;
   }
   if (spent) {                                                 // 第七槍：被逼到了、或等夠久了
-    if (now - z.spent > 5 && ready && !(this.prev & IN.FIRE)) { this.bits |= IN.FIRE; z.draw = { x: z.x, y: z.y, a: this.rnd() * 6.28, t: now }; }
+    if (now - z.spent > give && ready && !(this.prev & IN.FIRE)) { this.bits |= IN.FIRE; z.draw = { x: z.x, y: z.y, a: this.rnd() * 6.28, t: now }; }
     this.keepEye(z); return true;
   }
+  if (big) { if (this.press(IN.ALT)) { z.away = now + 0.6; this.stats.unscope = (this.stats.unscope || 0) + 1; } this.keepEye(z); return true; }
   const f = this.scopeTarget(z, now, cursed, pt[2]); if (f) z.id = f.id;
   // 找到人了才發現他也是射手、而且他那一發會比我先到：先出去，等他射完再回來
   if (f && f.seen && ready && !z.brave && circleOf(f.t) && this.nextShot(now, f, 0) < now + HOLD + C.windup + 0.1) { if (this.press(IN.ALT)) { z.away = now + 0.25; this.stats.unscope = (this.stats.unscope || 0) + 1; } this.keepEye(z); return true; }

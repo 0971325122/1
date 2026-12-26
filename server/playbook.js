@@ -9,6 +9,7 @@
  *           沒寫在這裡的新 kind 會照技能的欄位猜一個（guess），不會壞掉，但不會用得很聰明。
  *   BOOK    每個角色一份打法：吸血鬼、溫迪戈、杜拉罕在這裡，另外六個在 server/playbook-more.js（格式一樣，由這個檔案最後呼叫進來）。
  *           沒有寫的角色用 BASIC（通用打法：照 KINDS 和武器資料自己算距離和時機）。
+ *   測試用角色（比正式角色強很多）：怎麼躲、什麼時候才能打，寫在 server/playbook-rivals.js（分級、距離、十個正式角色對他的優劣）。
  *
  * ---- 新增角色時怎麼補一份打法資料 ----
  *   1. 角色用了新的技能 kind：在 KINDS 加一行。欄位見下面 KINDS 的說明；最重要的是 shape、dmg、max、delay。
@@ -113,7 +114,7 @@ const KINDS = {
   // ---- 測試用角色 ----
   collapse: (k) => ({ shape: 'spot', dmg: 100, max: k.range, r: k.radius, delay: k.delay || 0.45, hold: true, wall: false }),
   intimidate: (k) => ({ shape: 'self', dmg: 15, max: k.radius, r: k.radius, delay: 0.1 }),
-  assault: (k) => ({ shape: 'lock', dmg: 80, max: k.range, cc: 1, lock: 1 }),
+  assault: (k) => ({ shape: 'lock', dmg: k.hits * k.damage + k.finishDamage, max: k.range, cc: 1, lock: 1 }),
   verdict: (k) => ({ shape: 'spot', dmg: k.damage || 60, max: k.range, r: k.radius, delay: 0.7 }),
   impale: (k) => ({ shape: 'lock', dmg: 80, max: k.range, cc: 1 }),
   crusade: (k) => ({ shape: 'line', dmg: 90, max: k.distance, r: 26, speed: k.speed || 260, delay: 0.4, rush: true }),
@@ -121,11 +122,14 @@ const KINDS = {
   revelation: (k) => ({ shape: 'self', dmg: 30, max: k.radius, r: k.radius, delay: 0.4 }),
   vow: () => ({ shape: 'buff', time: 8, dmg: 0 }),
   proclaim: (k) => ({ shape: 'self', dmg: 80, max: k.radius, r: k.radius, delay: 0.5 }),
-  feed: (k) => ({ shape: 'lock', dmg: 60, max: k.range, cc: 1.5, lock: 1.5 }),
+  feed: (k) => ({ shape: 'lock', dmg: k.damage, max: k.range, cc: 1.5, lock: 1.5 }),
   cocoon: (k) => ({ shape: 'line', dmg: 200, max: k.range, r: 12, speed: 900, cc: 4, lock: 4 }),
   torrent: (k) => ({ shape: 'line', dmg: 90, max: k.range, r: 20, delay: 3, wind: true, lock: 3 }),
   lash: (k) => ({ shape: 'self', dmg: 90, max: k.radius, r: k.radius, delay: 3, wind: true }),
   pikes: (k) => ({ shape: 'self', dmg: 60, max: k.range, r: k.range, delay: 3, wind: true }),
+  rite: () => ({ shape: 'set', wind: true, delay: 3, lock: 3 }),                     // 祭壇、即死年都走得開：在 zonesNow 裡避開
+  blight: (k) => ({ shape: 'spot', dmg: k.damage / k.tick * k.duration * 0.4, max: k.range, r: k.radius, delay: 0.2 }),
+  doom: (k) => ({ shape: 'spot', dmg: 50, max: k.range, r: k.radius, delay: k.delay }),
   heal: (k) => ({ shape: 'heal', heal: k.heal || 40 }),
   buff: (k) => ({ shape: 'buff', time: k.duration || 5, dmg: 0 }),
   blast: (k) => ({ shape: 'self', dmg: k.damage || 40, max: k.radius, r: k.radius, delay: 0.1 })

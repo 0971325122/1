@@ -52,6 +52,8 @@ const MUTE = new Set([ACT.AIR, ACT.LAND, ACT.BAT, ACT.POUNCE, ACT.ALOFT, ACT.VAU
 const SOUND = { shot: [430, 'shot'], hxf: [430, 'shot'], sw: [240, 'swing'], cs: [380, 'skill'], sk: [380, 'skill'], fs: [300, 'skill'], hl: [430, 'skill'], fy: [300, 'skill'], ex: [480, 'boom'], cx: [400, 'boom'], hit: [280, 'fight'], gb: [320, 'skill'], tg: [320, 'skill'], bk: [320, 'skill'] };
 // 事件的位置寫在第幾欄；沒列出來的，位置就是 e[1] 那個人站的地方
 const AT = { shot: 3, be: 2, hit: 4, spawn: 2, ex: 2, cx: 2, hl: 3, die: 4, tg: 3, sq: 2, zh: 1, dr: 1, lk: 1, bk: 2, kis: 3, pit: 3, df: 3, dn: 3, al: 3, dy: 3, sv: 2, rc: 2, wt: 4, hxf: 2, hxr: 2, hxe: 2, ych: 3, ycx: 2, yp: 3, ymw: 3, yfl: 3, yfr: 1, ybl: 2, ygf: 3, mwd: 2, mhr: 2, mhm: 2, msz: 3, hsp: 2, hsl: 4, fbn: 4, amd: 2, fsv: 3 };
+// 這些事件的 e[1] 不是玩家的編號（是東西的編號、代碼、座標…）：剛好和我的編號一樣也不是我的事
+const THING = new Set(['be', 'ex', 'cx', 'zh', 'dr', 'lk', 'mwd', 'hxe', 'ycx', 'yfr', 'sv', 'ymw', 'yp', 'ycl']);
 // 每個人都會知道的事（擊殺訊息、比賽流程、全場都聽得到的槍響）
 const PUBLIC = new Set(['left', 'gone', 'back', 'end', 'map', 'start', 'zw', 'bo', 'tl', 'hx7', 'hsd', 'hso', 'hsf', 'ynt']);
 
@@ -185,6 +187,7 @@ function open(id, o) {
     if (msg.fz) raw.fz = msg.fz.map((s) => ({ k: 'frost', x: s[0], y: s[1], r: s[2], until: now + s[3], o: s[6], stuck: s[4] === 1 }));
     if (msg.zn) raw.zn = msg.zn.map((s) => ({ k: 'zone', kind: s[0], x: s[1], y: s[2], r: s[3], until: now + s[4], born: now - s[5], o: s[6], ang: s[8], arc: s[9], p1: s[10], id: s[11] }));
     if (msg.ms) raw.ms = msg.ms.map((s) => ({ k: 'mist', x: s[0], y: s[1], r: s[2], until: now + s[3], o: s[4] }));
+    if (msg.bs) raw.bs = msg.bs.map((s) => ({ k: 'stain', x: s[1], y: s[2], r: 30, until: now + s[3], o: s[4] }));      // 地上的血跡：o = 誰收割得到
     if (msg.hg) raw.hg = msg.hg;
     // 自己和隊友放的盒子：放下去的那一刻（ybx 只送給看得到的人）記住是哪一個；裡面有陷阱的那幾個，自己人看得到標記（me.yt）
     const box = msg.yb || raw.hg;
@@ -192,7 +195,7 @@ function open(id, o) {
     // --- 事件：自己的馬上知道；別人的看得到才留，看不到的變成聲音 ---
     let evs = null;
     if (msg.e) for (const e0 of msg.e) {
-      const e = clean(e0), mine = e[1] === id;
+      const e = clean(e0), mine = e[1] === id && !THING.has(e[0]);
       if (TOLD[e[0]] && e[TOLD[e[0]]] === id) look.own.push(e);
       if (mine && e[0] !== 'hit' && e[0] !== 'die') look.own.push(e);
       if (e[0] === 'mi') { fakes.push({ e: e, t: now, d: STRIDE * 0.55, at: 0, shot: 0 }); continue; }
@@ -225,7 +228,7 @@ function open(id, o) {
     look.myTraps = NONE; if (msg.me.yt && msg.me.yt.length) { look.myTraps = []; for (const t of msg.me.yt) { const b = box.find((q) => q[0] === t[0]); if (b) { ours.add(b[0]); look.myTraps.push({ id: t[0], x: b[1], y: b[2], on: t[1] === 1 }); } } }
     // --- 場上看得到的東西 ---
     const haz = [], put = (h) => { if (h.until > now && inView(h.x, h.y, h.r || 0)) haz.push(h); };
-    for (const h of raw.sm) put(h); for (const h of raw.fg) put(h); for (const h of raw.fz) put(h); for (const h of raw.zn) put(h); for (const h of raw.ms) put(h);
+    for (const h of raw.sm) put(h); for (const h of raw.fg) put(h); for (const h of raw.fz) put(h); for (const h of raw.zn) put(h); for (const h of raw.ms) put(h); for (const h of raw.bs) put(h);
     if (msg.gf) for (const s of msg.gf) put({ k: 'field', o: s[0], x: s[1], y: s[2], r: s[3], until: now + s[4] });
     if (msg.ab) for (const s of msg.ab) put({ k: 'pit', o: s[1], x: s[2], y: s[3], r: s[4], until: now + s[5], from: now + s[6] });
     if (msg.hp) for (const s of msg.hp) put({ k: 'pour', o: s[7], x: s[1], y: s[2], r: s[3], from: now - s[4] + s[5], until: now - s[4] + s[5] + s[6] });

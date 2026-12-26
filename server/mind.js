@@ -15,6 +15,7 @@
  * 中間那一刻：準心繼續轉向原來要指的地方，按著的鍵（走路、普攻、舉盾）繼續按著，「按一下」的鍵放開。
  * 貼身的時候差一刻就差很多，所以目標在 CLOSE 以內時，中間那一刻也重新看一次時機和出手（只看附近的人，不重新想走位）。
  * 單機的裝置跟不上時（slack，由外殼打開）：每兩次只完整想一次，另一次只看時機；中間那一刻不看。
+ * 測試用角色比正式角色強很多，遇到的時候照另一套規矩（V0.34.1，server/mind-rival.js；分級在 server/playbook-rivals.js）。
  *
  * 分數的單位一律是「一條命的幾成」：打掉對方一半的血 = +0.5，自己被打掉三成 = −0.3，這樣才能互相比較。
  */
@@ -27,6 +28,7 @@ const Book = require('./playbook.js');
 const IN = CFG.IN, FL = CFG.FL, DT = CFG.DT, PR = CFG.PLAYER_R, HR = CFG.HIT_R, D2R = Math.PI / 180, TAU = Math.PI * 2, H2 = Math.SQRT1_2;
 const about = Book.about;
 const SLOT = [IN.SKILL, IN.SKILL2, IN.SKILL3];
+const TAIL = WEAPONS.find((w) => w.tail).tail;              // 從地底砸下來的尾巴（環繞世界之蛇）
 const DX = [0, 1, H2, 0, -H2, -1, -H2, 0, H2], DY = [0, 0, H2, 1, H2, 0, -H2, -1, -H2];
 const DB = [0, IN.RIGHT, IN.RIGHT | IN.DOWN, IN.DOWN, IN.LEFT | IN.DOWN, IN.LEFT, IN.LEFT | IN.UP, IN.UP, IN.RIGHT | IN.UP];
 const S = 8, SH = 0.1;                                       // 走位往前想幾步、一步幾秒
@@ -154,7 +156,7 @@ class Foe {
     this.okN = 2.1; this.okT = 3; this.guess = []; this.lt = -1; this.hx = []; this.hy = []; this.hv = []; this.ht = -1;                       // 「照他現在的方向推 0.25 秒」猜中了幾次 / 猜了幾次
     this.arm = {}; this.ring = null; this.cage = null; this.near = []; this.line = []; this.open = []; this.rush = null; this.wake = false; this.still = 0; this.sp = 80; this.chase = false; this.hp = 100;
     this.push = 0.65; this.pushT = 0; this.kbT = -1e9; this.blind = false; this.losT = -1e9; this.clear = false; this.hpe = 100.5; this.val = 100.5; this.v = 0; this.away = false; this.ready = 0; this.burst = 0; this.aura = null; this.wind = null;
-    this.sigT = -1e9; this.w0 = -1; this.lx0 = -1; this.fl0 = -1; this.act0 = -1; this.view = null;
+    this.pop = -1e9; this.lowAt = 0; this.mob = false; this.reachT = -1; this.reach = 0; this.sigT = -1e9; this.w0 = -1; this.lx0 = -1; this.fl0 = -1; this.act0 = -1; this.view = null;
   }
   // 大概每秒變幾次方向：直直走的人很好預判，一直換邊的人不好打
   get turn() { return -Math.log(clamp(this.okN / this.okT, 0.08, 0.97)) / 0.25; }
@@ -172,6 +174,7 @@ class Mind {
     this.la = 0; this.ld = 0; this.metSeen = 0; this.mounted = false; this.muted = false; this.nadeMem = new Map(); this.ovx = 0; this.ovy = 0; this.pickAt = 0; this.planAt = 0; this.ready = []; this.rooted = false; this.set = 0; this.slack = false; this.slowK = 1; this.slowT = 0;
     this.spd = 80; this.st = 100; this.unarmed = false; this.useAt = 0; this.vMe = null; this.selfFoe = { sp: 80 }; this.hisKit = []; this.wait = { id: 0, t: 0, d: 0, last: -9 }; this.waypoint = null; this.wind = null; this.zones = [];
     this.pactId = 0; this.cutAt = 0; this.mateList = []; this.mateBox = {}; this.saved = {}; this.metPact = {}; this.goldNow = false; this.goldT = 0;      // V0.33（mind-fate.js）
+    this.stance = ''; this.stanceAt = 0; this.den = null; this.duck = 0;      // V0.34.1（mind-rival.js）
     this.wk = { zones: null, T: null, hp: 100, open: null, G: null, wp: null, atk: 0, melee: false, shield: false, heavy: false, fr: 0, tm: 9, sw: -1, loot: [], run: 0, base: 0, close: false, can: false, cost: 0, best: 0, bdi: 0, brun: 0, di: 0 };
     this.reset();
   }
@@ -182,7 +185,7 @@ class Mind {
     this.intent = null; this.combo = null; this.whiff = null; this.path = null; this.job = null; this.dangers = []; this.bullets = new Map(); this.spears = new Map();
     this.swAt = -1e9; this.shotAt = -1e9; this.lockTo = -1e9; this.swapAt = -1e9; this.hx = []; this.hy = []; this.stuckAt = 0; this.stuckX = 0; this.stuckY = 0; this.kick = 0;
     this.near = []; this.mine = []; this.hurtAt = -1e9; this.hurtBy = 0; this.castAt = {}; this.lastHit = {}; this.scout = null; this.feint = null; this.setAt = -1e9; this.thrAt = -1e9; this.dazeAt = -1e9; this.memo = {};
-    this.wantRide = -1e9; this.away = null; this.slipTo = null; this.slipAt = 0; this.lastAt = 0; this.feintAt = 0; this.moveV = 0; this.brace = 0; this.lastGive = 0; this.sc = null; this.aimed = {}; this.beams = []; this.sparV = null; this.rings = []; this.pack = []; this.lastKill = undefined; this.boxAt = {}; this.metAt = -1e9; this.metId = 0; this.patience = 5; this.itch = 0; this.vs = {}; this.duds = new Set(); this.camp = null; this.wantGift = 0; this.standOn = 0; this.standAt = 0;
+    this.wantRide = -1e9; this.away = null; this.slipTo = null; this.slipAt = 0; this.lastAt = 0; this.feintAt = 0; this.moveV = 0; this.brace = 0; this.lastGive = 0; this.sc = null; this.aimed = {}; this.beams = []; this.sparV = null; this.rings = []; this.pack = []; this.lastKill = undefined; this.boxAt = {}; this.metAt = -1e9; this.metId = 0; this.patience = 5; this.itch = 0; this.vs = {}; this.duds = new Set(); this.camp = null; this.stance = ''; this.stanceAt = 0; this.den = null; this.duck = 0; this.wantGift = 0; this.standOn = 0; this.standAt = 0;
   }
 
   tick() {
@@ -272,6 +275,8 @@ class Mind {
           break;
         case 'gb': if (e[1] !== m.id && e[2] === 1) this.comes(e[4], e[5], e[6], e[7], seen, e[8], HR * 2, 26, 44); break;
         case 'tg': if (e[1] !== m.id) this.warn(e, seen); break;
+        case 'cx': if (e[1] === 1 && e[6] !== m.id && !this.ally(e[6])) this.falls(e[2], e[3], e[4], seen + e[5], 400); break;                          // 坍縮：圈裡的人直接倒下
+        case 'wt': if (e[2] === 1 && e[1] !== m.id && !this.ally(e[1])) this.falls(e[4], e[5], TAIL.radius, seen + e[7], TAIL.damage); break;            // 巨尾的影子
         case 'cs':
           // 他朝準心的方向衝過來、射過來（衝撞、飛吻…）：從他出手的地方沿著那條線，算得出什麼時候到
           if (e[1] === m.id || !f || e[2] !== 1) break;
@@ -294,6 +299,8 @@ class Mind {
     else { d.len = e[5]; d.w = (e[6] || 20) / 2; d.ang = e[7]; }
     this.dangers.push(d);
   }
+  // 幾秒後會砸在 (x, y) 的一圈
+  falls(x, y, r, at, dmg) { const d = danger('circle', x, y, at, at + 0.1, dmg); d.r = r; d.touch = 1; this.dangers.push(d); }
   // 沿著一條線過來的東西：從 (x, y) 到 (x1, y1)，t0 出發、每秒 v px
   comes(x, y, x1, y1, t0, v, r, dmg, splash) {
     const d = danger('line', x, y, t0, t0 + hyp(x1 - x, y1 - y) / v + 0.05, dmg); d.x1 = x1; d.y1 = y1; d.t0 = t0; d.v = v; d.r = r; d.splash = splash; this.dangers.push(d);
@@ -407,6 +414,7 @@ class Mind {
     const v = hyp(t.vx, t.vy);
     // 他好不好預判：把 0.25 秒前猜的位置拿來對答案
     if (t.seen && t.t !== f.lt) {
+      if (t.t - f.lt > 0.8) f.pop = now;                                   // 剛剛才冒出來（一陣子沒看到了）
       f.lt = t.t; const g = f.guess;
       while (g.length && g[0].t <= t.t + 0.01) { const q0 = g.shift(); if (t.t - q0.t < 0.05) { f.okN = f.okN * 0.93 + (hyp(q0.x - t.x, q0.y - t.y) < 10 ? 1 : 0); f.okT = f.okT * 0.93 + 1; } }
       if (t.fl & (FL.STUN | FL.DOWN | FL.DASH | FL.GRAB | FL.FLINCH)) g.length = 0;
@@ -445,7 +453,7 @@ class Mind {
     const riding = CH.mountedOfBits(t.bits);
     if (!riding && !(t.armless && !a.bash)) {
       if (a.gun) { if (!a.circle) { const n = threat(a.R, a.dps * 0.5); n.gun = true; n.speed = a.speed; n.r = HR; n.lead = 0.7; f.line.push(n); } }
-      else { const n = threat(a.R, a.dmg); n.wu = a.wu; n.act = a.act; n.cd = a.cd; n.use = 0.95; n.guard = true; f.near.push(n); }
+      else if (!a.w.tail) { const n = threat(a.R, a.dmg); n.wu = a.wu; n.act = a.act; n.cd = a.cd; n.use = 0.95; n.guard = true; f.near.push(n); }      // 巨尾是從地底砸下來的：看影子躲（learn 的 wt）
     }
     if (t.act === ACT.BEHEAD) { const k = CH.skillOfKind(c, 'behead'); if (k) { const T = [], t0 = t.act0[ACT.BEHEAD] || now; for (let i = 0; i < k.hits; i++) T.push([t0 + k.first + i * k.interval + (i === k.hits - 1 ? k.finishDelay : 0), i === k.hits - 1 ? k.finishDamage : k.damage]); const n = threat(k.range + HR + 3, k.damage); n.cone = k.arc * D2R / 2 + 0.12; n.ang = t.aim; n.beats = T; f.near.push(n); } }
     if (riding && c.mount) { const n = threat(c.mount.ramRadius + HR, c.mount.ramDamage + 8); n.cd = c.mount.ramEvery; n.ram = true; f.near.push(n); }
@@ -466,8 +474,9 @@ class Mind {
       const s = about(k);
       if (!(s.dmg > 0 || s.cc > 0)) continue;
       const left = this.foeCd(f, k, now); if (left < 2.5) f.burst += s.dmg;
-      if (s.shape === 'cone' || (s.shape === 'self' && s.r < 160 && !s.wind) || (s.shape === 'lock' && s.max < 60)) { const n = threat(s.max, s.dmg + follow(f.open, k, spareCc(s, s.max * 0.6), a, t.armless)); n.wu = s.delay || 0.05; n.time = s.shape === 'cone' ? s.time : 0; n.cd = k.cooldown; n.k = k; n.use = 0.6; f.near.push(n); }
+      if (s.shape === 'cone' || (s.shape === 'self' && s.r < 160 && !s.wind) || (s.shape === 'lock' && (s.max < 60 || (this.stance && this.rivalOf(t))))) { const n = threat(s.max, s.dmg + follow(f.open, k, spareCc(s, s.max * 0.6), a, t.armless)); n.wu = s.delay || 0.05; n.time = s.shape === 'cone' ? s.time : 0; n.cd = k.cooldown; n.k = k; n.use = 0.6; f.near.push(n); }
       else if (s.shape === 'line') { const n = threat(s.max, s.dmg + follow(f.open, k, spareCc(s, s.max * 0.5), a, t.armless)); n.speed = s.speed; n.r = s.r; n.use = s.wind ? 0 : 0.7; n.k = k; n.delay = s.wind ? 0 : s.delay; n.lead = 0.3; n.rush = s.rush; n.splash = s.splash; n.sd = s.splash ? s.dmg * 0.7 : 0; f.line.push(n); }
+      else if (s.shape === 'spot' && s.delay < 0.6 && s.dmg >= 60 && this.stance && this.rivalOf(t)) { const n = threat(s.max, 400); n.spot = true; n.r = s.r; n.k = k; n.delay = s.delay; n.use = 0.8; f.line.push(n); }      // 隔空一抓就沒命的（坍縮）
     }
   }
   // 他這一招還要幾秒才好（只照看過的推算）
@@ -519,9 +528,9 @@ class Mind {
   // 他正在連斬、連打（每一刀什麼時候到都看得出來）：還有幾刀的傷害沒砍完
   beating(f, now) { let sum = 0; for (const n of f.near) if (n.beats) for (const b of n.beats) if (b[0] > now + 0.03) sum += b[1]; return sum; }
   // 沒有無敵、選得到的人
-  hittable(f) { return !(f.t.fl & FL.INVULN) && f.t.act !== ACT.BAT && f.t.act !== ACT.AIR && f.t.act !== ACT.WRATH && f.t.act !== ACT.ASSAULT && f.t.act !== ACT.VAULT; }
+  hittable(f) { return !(this.stance && this.mercy(f)) && !(f.t.fl & FL.INVULN) && f.t.act !== ACT.BAT && f.t.act !== ACT.AIR && f.t.act !== ACT.WRATH && f.t.act !== ACT.ASSAULT && f.t.act !== ACT.VAULT; }
 }
 
 Mind.armOf = armOf; Mind.usable = usable; Mind.spacious = spacious; Mind.Foe = Foe;
 module.exports = { Mind, BEAT, STEP, danger, hyp, armOf, usable, spacious, gapsOf, clearLine, glide, drift, spareCc, follow, clamp, adiff, S, SH, PX, PY, FD, DX, DY, DB, SLOT };
-require('./mind-act.js'); require('./mind-link.js'); require('./mind-duel.js'); require('./mind-move.js'); require('./mind-wits.js'); require('./mind-kit.js'); require('./mind-toss.js'); require('./mind-mode.js'); require('./mind-scope.js'); require('./mind-fate.js');      // 其他的方法（出手、走位）裝到 Mind.prototype 上
+require('./mind-act.js'); require('./mind-link.js'); require('./mind-duel.js'); require('./mind-move.js'); require('./mind-wits.js'); require('./mind-kit.js'); require('./mind-toss.js'); require('./mind-mode.js'); require('./mind-scope.js'); require('./mind-fate.js'); require('./mind-rival.js');      // 其他的方法（出手、走位）裝到 Mind.prototype 上

@@ -36,13 +36,13 @@ P.tossFrag = function (T, f) {
 };
 P.tossFlash = function (T, f, now) {
   const id = this.plan.id; if (!f.los || f.d < 92 || f.d > 200 || f.still > 0.5 || this.hpf < 0.25 || now < this.dazeAt + 3) return null;
-  if (id !== 'press' && id !== 'farm' && id !== 'poke' && id !== 'bait' && id !== 'feint') return null;
+  if (id !== 'press' && id !== 'farm' && id !== 'poke' && id !== 'bait' && id !== 'feint' && id !== 'evade') return null;      // evade：甩掉特別強的角色，閃到他就有一兩秒可以離開
   if (Math.abs(adiff(f.t.aim, f.ang + Math.PI)) > 1.3) return null;      // 他背對著：閃不到多少，還會提醒他
   const m = this.look.me, r = reach(T); if (!this.look.map.lineOfSight(m.x + Math.cos(f.ang) * r, m.y + Math.sin(f.ang) * r, f.x, f.y)) return null;
   return { a: f.ang, d: f.d };
 };
 P.tossSmoke = function (T, f) {
-  const m = this.look.me, id = this.plan.id, run = id === 'retreat' || id === 'deny';
+  const m = this.look.me, id = this.plan.id, run = id === 'retreat' || id === 'deny' || id === 'evade';
   if (this.look.haz.some((z) => z.k === 'smoke' && hyp(z.x - m.x, z.y - m.y) < 90)) return null;
   if (run && f.los && f.d < 230) { const w = this.waypoint; if (!w) return null; const a = Math.atan2(w.y - m.y, w.x - m.x); return Math.abs(adiff(a, f.ang)) < 0.9 ? null : { a, d: 90, soft: f.d < 90 }; }
   if (!run && f.los && f.arm.gun && !this.arm.gun && f.d > 125 && f.d < 230 && this.adv < 1.3) return { a: f.ang, d: f.d };

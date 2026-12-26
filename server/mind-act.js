@@ -12,7 +12,7 @@ const { Nav, CELL } = require('./bots.js');       // 只用地圖的尋路
 const IN = CFG.IN, FL = CFG.FL, DT = CFG.DT, PR = CFG.PLAYER_R, HR = CFG.HIT_R, D2R = Math.PI / 180;
 const about = Book.about, P = Mind.prototype, SPOT = { x: 0, y: 0 };
 const DIST = [12, 20, 30, 40, 55, 70, 90, 110, 130, 150, 180, 210, 250, 300];      // 比較「在多遠的地方打」時看的幾個距離
-const AWAY = new Set(['retreat', 'kite', 'cut', 'deny', 'sneak']);                           // 這些計畫自己決定往哪裡走
+const AWAY = new Set(['retreat', 'kite', 'cut', 'deny', 'sneak', 'evade']);                           // 這些計畫自己決定往哪裡走
 const NONE = {};
 const WINDOW = 3;                                                                   // 估一次交手大概幾秒
 
@@ -37,7 +37,7 @@ P.pick = function (now) {
     if (f.still > 0.3) s += 0.3;
     const v = B.vs[f.t.c.id]; if (v && v.edge) s += v.edge * 0.4;
     if (B.prefer) s += B.prefer(this, f);
-    s += this.goalBoost(f);
+    s += this.goalBoost(f) + this.heed(f, now);
     if (s > bs) { bs = s; best = f; }
   }
   return best;
@@ -115,6 +115,7 @@ P.makePlan = function (now) {
     if (B.plan) B.plan(this, f, pl, now);
     if (f.t.fl & FL.INVULN) { const R = f.arm.gun ? 90 : f.arm.R; pl.id = 'wait'; pl.band = [R + 50, R + 150]; pl.wB = 0.35; pl.wG = 0.1; }      // 剛重生、施放中無敵：打了也沒用，先拉開
     else if (!AWAY.has(pl.id) && pl.id !== 'last') this.tactic(f, pl, vs, kill);
+    this.rival(f, pl, now, kill);                                        // V0.34.1：特別強的角色照另一套規矩（mind-rival.js）
     this.linkBand(f, pl);
     if (f.ring) this.breakRing(f, pl, now); else if (this.look.myTraps.length && !AWAY.has(pl.id)) this.lure(f, pl, now);
     // 模式的事情比較重要：前面的打法已經排了要走去哪裡的話，先放一邊，等它決定要不要改
@@ -187,18 +188,18 @@ P.flee = function (f, now, w) {
 
 // 手上沒有目標：聽到聲音的地方 → 最後看到人的地方 → 缺什麼去拿什麼 → 到處找
 P.roam = function (now) {
-  const L = this.look, m = L.me, pl = this.plan; pl.id = 'roam'; pl.sprint = 0.3;
+  const L = this.look, m = L.me, pl = this.plan; pl.id = 'roam'; pl.sprint = 0.3; this.stance = '';
   let g = null, gs = 0;
   const o = this.objective(now); if (o) { this.goTo(o.x, o.y, now); pl.id = o.id; pl.sprint = o.run === false ? 0 : 1; return; }
-  if (this.escort(now, pl)) return;
+  if (this.escort(now, pl) || this.shy(now, pl)) return;
   { const s = this.loot(this.hpf < 0.6 ? 700 : 420, 15); if (s) { this.goTo(s.x, s.y, now); pl.id = 'loot'; pl.sprint = 1; return; } }
-  for (const h of L.heard) { const age = now - h.t; if (age > 5) continue; const v = 1 - age / 5 + (h.kind === 'shot' || h.kind === 'fight' ? 0.4 : 0) - hyp(h.x - m.x, h.y - m.y) / 900; if (v > gs) { gs = v; g = h; } }
-  for (const f of this.foes.values()) if (f.t.alive) { const age = now - f.t.t; if (age < MEM_HUNT) { const v = 1.3 - age / MEM_HUNT - f.d / 1200; if (v > gs) { gs = v; g = { x: f.t.x + clamp(f.t.vx, -90, 90) * 0.6, y: f.t.y + clamp(f.t.vy, -90, 90) * 0.6 }; } } }
+  for (const h of L.heard) { const age = now - h.t; if (age > 5 || this.wary(h.x, h.y, now)) continue; const v = 1 - age / 5 + (h.kind === 'shot' || h.kind === 'fight' ? 0.4 : 0) - hyp(h.x - m.x, h.y - m.y) / 900; if (v > gs) { gs = v; g = h; } }
+  for (const f of this.foes.values()) if (f.t.alive) { const age = now - f.t.t; if (age < MEM_HUNT && !this.wary(f.t.x, f.t.y, now)) { const v = 1.3 - age / MEM_HUNT - f.d / 1200; if (v > gs) { gs = v; g = { x: f.t.x + clamp(f.t.vx, -90, 90) * 0.6, y: f.t.y + clamp(f.t.vy, -90, 90) * 0.6 }; } } }
   if (g) { this.scout = null; this.goTo(g.x, g.y, now); pl.id = 'hunt'; return; }
   // 沒有線索：挑一個沒去過的補給點或出生點走過去
   if (!this.scout || hyp(this.scout.x - m.x, this.scout.y - m.y) < 50 || now > this.scout.until) {
     const c = L.map.supplies.concat(L.map.spawns); let b = null, bv = -1e9;
-    for (let i = 0; i < 6; i++) { const s = c[Math.floor(this.rnd() * c.length)], d = hyp(s.x - m.x, s.y - m.y), v = (d > 120 ? 1 : 0) - Math.abs(d - 300) / 300 + this.rnd() * 0.6; if (v > bv) { bv = v; b = s; } }
+    for (let i = 0; i < 6; i++) { const s = c[Math.floor(this.rnd() * c.length)], d = hyp(s.x - m.x, s.y - m.y), v = (d > 120 ? 1 : 0) - Math.abs(d - 300) / 300 + this.rnd() * 0.6 - (this.wary(s.x, s.y, now) ? 2 : 0); if (v > bv) { bv = v; b = s; } }
     this.scout = { x: b.x, y: b.y, until: now + 12 };
   }
   this.goTo(this.scout.x, this.scout.y, now);
@@ -253,7 +254,7 @@ P.act = function (now) {
   if (this.wind) { this.guide(now); return; }
   if (this.look.nades.length && this.shield(now)) return;
   if (this.arm.circle && this.scope(now)) return;
-  if (this.slip(now, f) || this.idle(now)) return;
+  if (this.dive(now) || this.slip(now, f) || (f && this.bolt(f, now)) || this.idle(now)) return;
   if (B.step && B.step(this, f, now)) return;
   if (!f || !f.on || (!f.seen && now - f.t.t > 0.7)) { this.intent = null; this.glance(now); this.guard(now); return; }
   if (this.intent && !this.doIntent(now)) this.intent = null;
@@ -269,6 +270,7 @@ P.glance = function (now) {
   const L = this.look, m = L.me; let g = null, gt = now - 1.6;
   for (const h of L.heard) if (h.t > gt) { gt = h.t; g = h; }
   if (g) { this.look2(Math.atan2(g.y - m.y, g.x - m.x), 170, 0.5); return; }
+  if (this.stance && this.want) return;                                  // 正在躲人：看著他會來的那一邊（shy 指好了）
   const w = this.waypoint; if (w) this.look2(Math.atan2(w.y - m.y, w.x - m.x), 140, 0.3);
 };
 
@@ -358,7 +360,7 @@ P.choose = function (now, f) {
   if (this.busy || this.muted || now < (this.castNext || 0)) return;
   if ((this.look.me.fl & FL.SWING) && !this.arm.bash && now < this.swAt + this.arm.wu + 0.05) return;      // 這一下還沒揮完
   let b = null, bk = null;
-  for (const k of this.ready) { if (this.spills(k.kind)) continue; const u = this.rate(k, f, now); if (u) u.v += this.linkBonus(k, f, now); if (u && u.v > 0 && (!b || u.v > b.v) && !this.unsafe(k, about(k), u)) { b = u; bk = k; } }
+  for (const k of this.ready) { if (this.spills(k.kind)) continue; let u = this.rate(k, f, now); if (this.stance) u = this.stall(k, u, f, now); if (u) u.v += this.linkBonus(k, f, now); if (u && u.v > 0 && (!b || u.v > b.v) && !this.unsafe(k, about(k), u)) { b = u; bk = k; } }
   if (!b) return;
   this.intent = { k: bk, f, until: now + 0.3, v: b.v };
   if (!this.doIntent(now)) this.intent = null;
@@ -368,7 +370,7 @@ P.doIntent = function (now) {
   const I = this.intent, f = I.f, k = I.k;
   if (I.sent) { if (now - I.sent > 0.12 || (this.castAt[k.uid] || -1) >= I.sent - 0.01) { this.castNext = now + 0.05; return false; } }
   if (now > I.until || !f.on || this.ready.indexOf(k) < 0) return false;
-  const u = this.rate(k, f, now); if (!u) return false;
+  let u = this.rate(k, f, now); if (this.stance) u = this.stall(k, u, f, now); if (!u) return false;
   this.look2(u.a === undefined ? f.ang : u.a, u.d || f.d, 6);
   const diff = Math.abs(adiff(this.want.a, this.aim));
   if (diff - 0.45 > (u.tol || 0.3)) return true;                        // 這一刻轉不過去，下一刻再說

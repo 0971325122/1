@@ -6,6 +6,10 @@
  *       單挑勝率。角色寫 vampire = 兩邊同角色；寫 vampire/lich = A 用吸血鬼、B 用巫妖。
  *   node tools/bots.js matrix <A 難度> <B 難度> [每格場數 40] [種子 1] [A 的角色,…]
  *       每個角色（列）對每個角色（欄）的勝率，平手算半場。
+ *   node tools/bots.js rival <難度> <角色,…|all> <測試角色,…|all> [每組場數 60] [種子 1] [幾名 1]
+ *       對上測試角色：勝率、平均活幾秒（活到最後、或把他打倒了都算 90 秒）。幾名大於 1 = 同一隊、沒有交流，角色照順序輪流。
+ *       環境變數 SEE=1：他像真人一樣從上面看，牆後面的人也看得到（一般的電腦要直直看得到人才算）。
+ *       測試角色由「困難」的電腦操作；遊戲裡電腦選不到的利刃、環繞世界之蛇用固定腳本代替（見 scripted），數字只能參考。
  *   node tools/bots.js time <難度> [幾名 6] [模式 ffa] [秒數 120]
  *       每一刻（1/30 秒）花多久：平均、99%、最慢。同一場固定種子重跑 5 次、每一刻取最快的一次，濾掉別的程式搶 CPU 的雜訊。
  *   node tools/bots.js same <另一份程式的資料夾>
@@ -34,7 +38,7 @@ const load = (root) => ({
 // ------------------------------------------------------------------ 單挑一場
 function gearOf(G, c, i) {
   const l = G.Bots.ARCHETYPES.filter((a) => a.c === c), a = l.length ? l[i % l.length] : { t: 'frag', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } };
-  return G.W.Loadout.normalize({ c, t: a.t, e: Object.assign({}, a.e) });
+  return G.W.Loadout.normalize({ c, t: a.t, e: Object.assign({}, a.e) }, { testChars: true });
 }
 function play(G, Lv, la, lb, ca, cb, seed, g, swap) {
   const R = seeded(seed * 7919 + g * 104729 + (swap ? 1 : 0)), S = seeded(seed * 31 + g * 977); Math.random = R;
@@ -60,6 +64,59 @@ function play(G, Lv, la, lb, ca, cb, seed, g, swap) {
 function duels(la, lb, pair, n, seed) {
   const G = load(HERE), Lv = require(path.join(HERE, 'server/botlevels.js')), [ca, cb] = pair.split('/'), o = { win: 0, lose: 0, draw: 0, out: 0, n: 0, t: 0, errs: 0 };
   for (let g = 0; g < n / 2; g++) for (const s of [0, 1]) { const x = play(G, Lv, la, lb, ca, cb || ca, seed, g, s); o[x.r]++; o.n++; o.t += x.t; o.errs += x.errs; }
+  return o;
+}
+
+// ------------------------------------------------------------------ 對上測試角色
+/*
+ * 電腦不會操作的兩個角色：底下還是「困難」的電腦，只多教它這個角色最基本的用法。
+ *   利刃          坍縮照對方走的方向往前抓半步（放出去 0.45 秒才結算）
+ *   環繞世界之蛇  貼身用踹，其他時候用巨尾，落點往對方走的方向抓一段（影子出現 1.1 秒才砸下）
+ */
+function scripted(room, p, b) {
+  if (process.env.SEE) {                                                // 像真人從上面看：牆後面的人也看得到（只看得到，招要不要隔牆照原本的規則）
+    const map = room.map, see = b.canSee.bind(b); b.canSee = (q, now) => { const f = map.lineOfSight; map.lineOfSight = () => true; try { return see(q, now); } finally { map.lineOfSight = f; } };
+  }
+  const id = p.chr.id, send = b.send.bind(b), lead = id === 'blade' ? 0.35 : id === 'serpent' ? 0.6 : 0; if (!lead) return b;
+  b.send = (bits, aim) => {
+    const q = b.target;
+    if (q && q.alive) {
+      const d = Math.hypot(q.x - p.x, q.y - p.y);
+      if (id === 'serpent' && room.time > (b.swapT || 0)) { const w = p.chr.weapons, i = room.constructor.W.index[d < 40 ? w[0] : w[1]]; if (p.w !== i) { room.onSwitch(p, i); b.swapT = room.time + 0.6; } }
+      if (p.chold || (id === 'serpent' && d >= 40)) { const x = q.x + b.tvx * lead - p.x, y = q.y + b.tvy * lead - p.y; aim = Math.atan2(y, x); b.aimD = Math.hypot(x, y); }
+    }
+    send(bits, aim);
+  };
+  return b;
+}
+// K 個同隊的人對一個測試角色，一條命。回傳 { win, t: [每個人活了幾秒] }
+function rivalPlay(G, Lv, level, team, foe, seed, g, swap) {
+  const R = seeded(seed * 7919 + g * 104729 + (swap ? 1 : 0)), S = seeded(seed * 31 + g * 977); Math.random = R; G.Room.W = G.W.weaponConfig;
+  const maps = G.MAPS.order, room = new G.Room('rival', { maxPlayers: 8, mode: 'ffa', map: maps[Math.floor(S() * maps.length)], hooks: {}, testHooks: true });
+  const sp = room.map.spawns, i = Math.floor(S() * sp.length); let j, t = 0; do { j = Math.floor(S() * sp.length); } while (++t < 200 && (j === i || Math.hypot(sp[i].x - sp[j].x, sp[i].y - sp[j].y) < 160));
+  const kit = Math.floor(S() * 6), A = swap ? sp[j] : sp[i], B = swap ? sp[i] : sp[j], P = [], bots = [], side = (q) => (q.zb === 2 ? side(room.byId.get(q.mo) || q) : q.thrall ? 1 : q.side || 0);
+  if (team.length > 1) {                                            // 同一隊：打不到彼此，記分板上也寫著同一隊
+    room.ally = (a, b) => !!a && !!b && a !== b && side(a) === side(b); const ro = room.roster.bind(room); room.roster = () => ro().map((r) => { while (r.length < 11) r.push(0); r.push(side(room.byId.get(r[0]))); return r; });
+  }
+  const join = (k, c, at) => { const p = room.addPlayer({ id: 'r' + k, emit() {} }, 'P' + k, { loadout: gearOf(G, c, kit) }); p.side = k < 0 ? 1 : 0; const q = [[0, 0], [22, 0], [0, 22], [-22, 0]][Math.max(0, k)]; p.x = at.x; p.y = at.y; if (!room.map.circleBlocked(at.x + q[0], at.y + q[1], 8)) { p.x += q[0]; p.y += q[1]; } return p; };
+  const them = () => { const p = join(-1, foe, B); return { p, b: scripted(room, p, Lv.make(room, p, 'hard', R)) }; }, us = () => team.forEach((c, k) => { P[k] = join(k, c, A); bots[k] = Lv.make(room, P[k], level, R); });
+  let E; if (swap) { E = them(); us(); } else { us(); E = them(); }
+  const life = team.map(() => LIMIT), cause = []; let win = false, left = team.length;
+  for (let n = 0; n < LIMIT * G.CFG.TICK_RATE && left && !win; n++) {
+    for (const b of swap ? [E.b].concat(bots) : bots.concat([E.b])) if (b.p.alive || !b.done) b.tick();
+    room.step();
+    for (const e of room.events) {
+      if (e[0] === 'hit') { const k = P.findIndex((p) => p.id === e[1]); if (k >= 0) bots[k].hurt(e[2]); else if (e[1] === E.p.id) E.b.hurt(e[2]); }
+      if (e[0] === 'die') { if (e[1] === E.p.id) win = true; const k = P.findIndex((p) => p.id === e[1]); if (k >= 0 && life[k] === LIMIT) { life[k] = n / G.CFG.TICK_RATE; left--; cause.push(e[3]); } }
+    }
+    for (let k = 0; k < P.length; k++) if (life[k] < LIMIT) { P[k].respawnAt = Infinity; bots[k].done = true; }
+    room.broadcast();
+  }
+  return { win, life, cause, errs: bots.reduce((a, b) => a + (b.stats.errors || 0), 0), hp: Math.max(0, E.p.hp) / E.p.maxHp };
+}
+function rivals(level, team, foe, n, seed) {
+  const G = load(HERE), Lv = require(path.join(HERE, 'server/botlevels.js')), o = { win: 0, out: 0, n: 0, t: 0, lives: 0, errs: 0, hp: 0, by: {} };
+  for (let g = 0; g < n / 2; g++) for (const s of [0, 1]) { const x = rivalPlay(G, Lv, level, team.split('+'), foe, seed, g, s); o.n++; if (x.win) o.win++; else if (x.life.some((t) => t === LIMIT)) o.out++; for (const t of x.life) { o.t += t; o.lives++; } o.errs += x.errs; o.hp += x.hp; for (const c of x.cause) { const w = G.W.WEAPONS[c]; o.by[w ? w.id : c] = (o.by[w ? w.id : c] || 0) + 1; } }
   return o;
 }
 
@@ -95,6 +152,20 @@ async function matrix(la, lb, N, seed, rows) {
   console.log(`${la}（列）對 ${lb}（欄），每格 ${half(N)} 場，平手和逾時算半場`); console.log(' '.repeat(12) + all.map((b) => b.slice(0, 9).padStart(10)).join('') + '      平均');
   for (const a of A) { let s = 0; console.log(a.padEnd(12) + all.map((b) => { const o = out[a + '/' + b], w = o ? (o.win + (o.draw + o.out) / 2) / o.n * 100 : NaN; s += w; return w.toFixed(0).padStart(10); }).join('') + (s / all.length).toFixed(1).padStart(10)); }
   const slow = Object.keys(out).filter((k) => out[k].out / out[k].n >= 0.15).sort((x, y) => out[y].out / out[y].n - out[x].out / out[x].n); if (slow.length) console.log('常常打到逾時的（90 秒沒有人倒下，占幾成）：' + slow.map((k) => k + ' ' + Math.round(out[k].out / out[k].n * 100) + '%').join('、'));
+}
+
+const testers = () => load(HERE).CH.list.filter((c) => c.test && !c.npc).map((c) => c.id);
+async function rival(level, list, foes, N, seed, K) {
+  const A = list === 'all' ? everyone() : list.split(','), F = foes === 'all' ? testers() : foes.split(','), out = {}, jobs = [], per = Math.min(half(N), 20);
+  const teams = K > 1 ? A.map((c, i) => Array.from({ length: K }, (_, k) => A[(i + k) % A.length]).join('+')) : A;
+  for (const a of teams) for (const f of F) { out[a + '/' + f] = null; for (let left = half(N), s = seed; left > 0; left -= per, s++) jobs.push({ k: a + '/' + f, args: ['rival', level, a, f, Math.min(per, left), s] }); }
+  await farm(jobs, (j, r) => { if (!r) return; const o = out[j.k]; if (!o) { out[j.k] = r; return; } for (const k in r) if (k !== 'by') o[k] += r[k]; for (const c in r.by) o.by[c] = (o.by[c] || 0) + r.by[c]; });
+  console.log(`${level}${K > 1 ? ' × ' + K + '（同一隊、沒有交流）' : ''} 對上測試角色（困難的電腦操作；利刃、環繞世界之蛇是固定腳本），每組 ${half(N)} 場，種子 ${seed} 起。勝率 % ／平均活幾秒（最多 ${LIMIT}）`);
+  const wide = K > 1 ? 34 : 12; console.log(' '.repeat(wide) + F.map((f) => f.padStart(15)).join('')); const sum = F.map(() => [0, 0, 0, 0]); let errs = 0;
+  for (const a of teams) console.log(a.padEnd(wide) + F.map((f, i) => { const o = out[a + '/' + f]; if (!o) return '?'.padStart(15); sum[i][0] += o.win; sum[i][1] += o.n; sum[i][2] += o.t; sum[i][3] += o.lives; errs += o.errs; return ((o.win / o.n * 100).toFixed(0) + '% / ' + (o.t / o.lives).toFixed(1)).padStart(15); }).join(''));
+  console.log('平均'.padEnd(wide - 2) + sum.map((s) => ((s[0] / s[1] * 100).toFixed(1) + '% / ' + (s[2] / s[3]).toFixed(1)).padStart(15)).join(''));
+  if (process.env.WHY) for (const k in out) if (out[k]) console.log('  ' + k + '　逾時 ' + out[k].out + '　他剩 ' + (out[k].hp / out[k].n * 100).toFixed(0) + '%　死於 ' + Object.keys(out[k].by).sort((x, y) => out[k].by[y] - out[k].by[x]).map((c) => c + ' ' + out[k].by[c]).join('、'));
+  if (errs) console.log('  !! 程式出錯 ' + errs + ' 次');
 }
 
 // ------------------------------------------------------------------ 每一刻花多久（和單機一樣：電腦想 → 房間推進 → 送出畫面，場上另外有一位真人）
@@ -166,9 +237,10 @@ async function same(other) {
 
 (async () => {
   const a = process.argv.slice(2), num = (v, d) => (v === undefined || !(+v > 0) ? d : +v);
-  if (a[0] === '--child') { console.log('\n' + JSON.stringify(a[1] === 'duel' ? duels(a[2], a[3], a[4], +a[5], +a[6]) : scene(a[2], +a[3], +a[4]))); return; }
+  if (a[0] === '--child') { console.log('\n' + JSON.stringify(a[1] === 'duel' ? duels(a[2], a[3], a[4], +a[5], +a[6]) : a[1] === 'rival' ? rivals(a[2], a[3], a[4], +a[5], +a[6]) : scene(a[2], +a[3], +a[4]))); return; }
   if (a[0] === 'duel' && a[3]) await duel(a[1], a[2], a[3], num(a[4], 400), num(a[5], 1));
   else if (a[0] === 'matrix' && a[2]) await matrix(a[1], a[2], num(a[3], 40), num(a[4], 1), a[5]);
+  else if (a[0] === 'rival' && a[3]) await rival(a[1], a[2], a[3], num(a[4], 60), num(a[5], 1), num(a[6], 1));
   else if (a[0] === 'time' && a[1]) time(a[1], num(a[2], 6), a[3] || 'ffa', num(a[4], 120));
   else if (a[0] === 'same' && a[1]) await same(a[1]);
   else console.log(require('fs').readFileSync(__filename, 'utf8').split('*/')[0].split('\n').slice(2).map((l) => l.replace(/^ \* ?/, '')).join('\n'));

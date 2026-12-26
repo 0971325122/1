@@ -97,7 +97,7 @@ P.slip = function (now, f) {
   for (let i = 0; i < 12; i++) for (const q of [1, 0.6]) {
     const a = i * Math.PI / 6, to = this.landAt(a, Math.max(key.min, key.max * q)); if (to.d < key.max * 0.3) continue;
     let v = open(to.x, to.y) * 0.4 - Math.abs(adiff(a, this.aim)) * 0.06;
-    for (const g of this.near) { const d = hyp(g.x - to.x, g.y - to.y); v += Math.min(1, d / 180) * (g === f ? 1 : 0.6); if (!map.lineOfSight(g.x, g.y, to.x, to.y)) v += 0.35; }
+    for (const g of this.near) { const d = hyp(g.x - to.x, g.y - to.y); v += Math.min(1, d / 180) * (g === f ? 1 : 0.6); if (!map.lineOfSight(g.x, g.y, to.x, to.y)) v += this.stance ? 1 : 0.35; }
     for (const z of this.zones || []) if (hyp(z.x - to.x, z.y - to.y) < (z.r || 0) + 6) v -= 1;
     for (const r of this.rings) if ((hyp(to.x - r.x, to.y - r.y) < r.r) !== r.in) v -= 2;
     if (v > bv) { bv = v; b = { a, d: Math.max(key.min, key.max * q), bit: key.bit, until: now + 0.3 }; }
