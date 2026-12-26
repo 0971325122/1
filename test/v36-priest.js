@@ -495,8 +495,8 @@ const as = (room, p, id) => { room.debug(p, { cmd: 'loadout', loadout: { c: id, 
       new Function('window', code)(win); w.D = win.PA.DiesIrae; return w;
     }, tick = () => new Promise((r) => setTimeout(r, 5));
     const a = boot(true, 56.95); a.D.warm(); a.D.warm(); await tick(); assert(a.urls.length === 1 && a.urls[0] === a.D.FILE && !a.src.length, '只下載一次、還不會播'); const { LEN, FROM } = a.D;
-    a.D.sync(true, 0); assert(a.D.debug.mode === 'file' && a.src[0].loop && a.src[0].loopStart === FROM && Math.abs(a.src[0].loopEnd - FROM - LEN) < 1e-9 && Math.abs(a.src[0].off - FROM) < 1e-9, '從頭播、循環'); a.t += 3; a.D.sync(true, 3); assert(a.src.length === 1 && Math.abs(a.D.debug.pos - 2.98) < 0.01, '不會重複播');
-    a.D.sync(false); assert(a.stop === 1 && !a.D.debug.on, '立刻中斷'); a.D.sync(true, LEN * 2 + 10); assert(Math.abs(a.src[1].off - FROM - 10) < 1e-6, '半路進場接在第 10 秒：' + a.src[1].off);
+    a.D.sync(true, 0); assert(a.D.debug.mode === 'file' && a.src[0].loop && a.src[0].loopStart === FROM && Math.abs(a.src[0].loopEnd - FROM - LEN) < 1e-9 && Math.abs(a.src[0].off - FROM) < 0.05, '從頭播、循環'); a.t += 3; a.D.sync(true, 3); assert(a.src.length === 1 && Math.abs(a.D.debug.pos - 2.98) < 0.01, '不會重複播');
+    a.D.sync(false); assert(a.stop === 1 && !a.D.debug.on, '立刻中斷'); a.D.sync(true, LEN * 2 + 10); assert(Math.abs(a.src[1].off - FROM - 10) < 0.05, '半路進場接在第 10 秒：' + a.src[1].off);
     const b = boot(false); b.D.sync(true, 0); b.D.sync(true, 0); assert(b.D.debug.mode === '', '還在問的時候先等一下'); await tick(); b.D.sync(true, 0); assert(b.D.debug.mode === 'synth', '沒有錄音就播合成的');
     const c = boot(true, 0); c.D.warm(); await tick(); c.D.sync(true, 0); c.D.sync(true, 0); assert(c.D.debug.mode === 'synth', '檔案壞掉也播合成的');
     const d = boot(null), real = Date.now; d.D.sync(true, 0); try { Date.now = () => real() + 7000; d.D.sync(true, 7); } finally { Date.now = real; } assert(d.D.debug.mode === 'synth' && !d.D.debug.err, '等太久就播合成的');

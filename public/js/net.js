@@ -250,6 +250,7 @@
       Net.caps = (res && res.ok) ? res : null;
       if (Net.caps && Net.caps.events) Net.events = Net.caps.events;      // V0.22：限時活動的模式現在開不開（伺服器說了算）
       if (on !== Net.testChars || ev0 !== JSON.stringify(Net.events)) { Net.testChars = on; emit('caps', on); }
+      if (PA.soloLink) PA.soloLink();          // V0.41.1：大廳「單機模式」的連結要不要帶 &test
       emit('owner', on);
       if (cb) cb(res || { ok: false });
     });

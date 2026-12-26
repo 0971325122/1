@@ -318,6 +318,7 @@ function makePage(opts) {
   win.clearInterval = win.clearTimeout;
   if (opts.touch) win.ontouchstart = null;
   if (opts.idle) win.requestIdleCallback = (f) => idles.push(f);      // V0.32：瀏覽器的空檔。每一幀畫完之後叫，還剩 opts.idle 毫秒（每問一次少 1 毫秒）
+  if (opts.io) win.io = opts.io;                  // V0.41.1：線上版的頁面（search: ''）用的假連線
   if (opts.event) win.PA_EVENT = opts.event;      // V0.22：限時活動強制開或關（真的伺服器附在 /solo/sim.js 前面）
   const ctx = vm.createContext(win);
   // 亂數固定種子：同一個 SEED 每次跑出來的對戰都一樣，出問題才重現得了
@@ -2148,7 +2149,7 @@ function runPriest() {
   check('被刪除：三秒後死亡，視窗收掉', ok(!me.alive && !L.debug.wins.del), err() || JSON.stringify([me.alive, !!L.debug.wins.del]));
   me.respawnAt = 0; run(40);
   // ---- 第二階段（第二批）：轉場的安靜、樂曲、黑金巨錘和光柱、「保存」那一圈字、護盾碎掉、最後一擊樂曲中斷
-  const D = PA.DiesIrae, hit = (n) => P.room().damage(me, a, n, { kind: 'melee', w: a.w, dir: 0, kb: 0, stun: 0, x: me.x, y: me.y });
+  const D = PA.DiesIrae, hit = (n) => P.room().damage(me, a, n, { kind: 'melee', w: a.w, dir: 0, kb: 0, stun: 0, x: me.x, y: me.y, nocrit: true });
   as('priest'); as('vampire', a); P.dbg({ cmd: 'tp', x: spot.x, y: spot.y }); hold = 50; run(30, aim); fresh(); me.invulnUntil = 0;
   hit(9999); run(6, aim); const ph1 = L.debug.phase(Net.myId), q1 = L.debug.quiet, on1 = D && D.debug.on, rs = L.debug.rise(Net.myId), pose1 = L.pose({ id: Net.myId }, {}, rs + 0.2), pose1b = L.pose({ id: Net.myId }, {}, rs + 0.8);
   check('第二階段：致命傷不會死，生命鎖在 1、得到 300 護盾；轉場中全場安靜、樂曲還沒開始、光輪熄滅', ok(me.alive && me.xph && me.xph.sh === 300 && ph1 && ph1[0] === 1 && ph1[1] === 300 && q1 > 0 && !on1 && played('ltrise') && cnt('xp', (e) => e[2] === 1) === 1 && pose1 === PA.Priest.POSE.DARK && pose1b === PA.Priest.POSE.P2 + PA.Priest.POSE.CAST), err() || JSON.stringify([me.alive, ph1, q1, on1, pose1, pose1b]));
@@ -2441,6 +2442,28 @@ function runAdmin() {
   const down = (P, code, target) => { const ev = makeEvent('keydown', Object.assign({ code, key: code }, target ? { target } : {})); P.win.dispatchEvent(ev); return ev; };
   const up = (P, code) => P.key('keyup', code);
   const cls = (el, c) => el.classList.contains(c);
+
+  // ---- 一般網頁的「單機模式」連結（V0.41.1）：伺服器說這個瀏覽器能用測試用角色才帶 &test
+  {
+    const CODE = 'k' + SEED, asked = [], up = [], online = (Q) => { while (up.length) up.shift()(); Q.run(3); };
+    const io = () => {
+      const on = {}, s = { connected: true, io: { engine: { close() {} } }, on(n, f) { on[n] = f; if (n === 'connect') up.push(f); }, emit(n, ...a) {
+        const cb = a[a.length - 1]; if (typeof cb !== 'function') return;
+        if (n === 'caps') { asked.push(a[0].tk); cb({ ok: true, testChars: a[0].tk === CODE, all: false, codeSet: true, events: {}, adminSet: false, admin: false }); } else if (n !== 'pg') cb({ ok: false, error: '測試' });
+      } };
+      return s;
+    };
+    const W = makePage({ seed: SEED, search: '', io }); W.run(5); online(W);
+    const link = () => W.$('solo-link'), href = () => link().childNodes[0].href, note = () => link().childNodes[1].textContent;
+    const h0 = href(), n0 = note();
+    W.PA.Net.setOwnerCode('wrong'); W.run(3); const h1 = href();
+    W.PA.Net.setOwnerCode(CODE); W.run(3); const h2 = href(), n2 = note();
+    W.PA.Net.setOwnerCode(''); W.run(3); const h3 = href(), n3 = note();
+    check('一般網頁的「單機模式」：沒有擁有者代碼或代碼不對，連結和以前一樣', errors.length === before && !W.PA.SOLO && h0 === '/?solo' && h1 === '/?solo' && !/控制台/.test(n0), err() || [h0, h1, n0].join());
+    check('擁有者模式開著：連結自己帶上 &test，網址裡沒有代碼；清掉代碼就變回來', errors.length === before && h2 === '/?solo&test' && /控制台/.test(n2) && h3 === '/?solo' && n3 === n0, err() || [h2, n2, h3, asked.length].join());
+    const again = makePage({ seed: SEED, search: '', io, store: new Map([['pixel-arena-owner-v1', CODE]]) }); again.run(5); online(again);
+    check('瀏覽器記得擁有者代碼：打開網頁就是帶 &test 的連結', errors.length === before && again.$('solo-link').childNodes[0].href === '/?solo&test', err());
+  }
 
   // ---- 單機、網址沒有 &test：神父本人也打不開
   const P0 = boot({});

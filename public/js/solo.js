@@ -39,9 +39,9 @@
   function ready(f) { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', f); else f(); }
   function $(id) { return document.getElementById(id); }
   function make(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
-  function urlWith(solo) {
+  function urlWith(solo, test) {
     var L = window.location, path = L.pathname || '/';
-    return path + (solo ? '?solo' : '');
+    return path + (solo ? '?solo' + (test ? '&test' : '') : '');
   }
 
   // ------------------------------------------------------------------ 樣式（線上和單機都用得到：入口連結、單機選項、暫停說明）
@@ -70,10 +70,19 @@
       var row = make('div', 'solo-link-row');
       row.id = 'solo-link';
       var a = make('a', 'solo-link', '單機模式');
-      a.href = urlWith(true);
+      var note = make('span', 'solo-link-note');
       row.appendChild(a);
-      row.appendChild(make('span', 'solo-link-note', '　跟電腦對手打，不用連線'));
+      row.appendChild(note);
       conn.parentNode.insertBefore(row, conn.nextSibling);
+      // V0.41.1：伺服器說這個瀏覽器能用測試用角色（擁有者模式），連結就自己帶上 &test（單機的測試用角色、神父的控制台）。
+      // 只決定連結長什麼樣子：單機照舊只看網址有沒有 &test。
+      function sync() {
+        var on = !!(PA.Net && PA.Net.testChars);
+        a.href = urlWith(true, on);
+        note.textContent = '　跟電腦對手打，不用連線' + (on ? '（可以用測試用角色和神父的控制台）' : '');
+      }
+      sync();
+      PA.soloLink = sync;      // net.js 問完伺服器之後叫（這個檔案比 net.js 早載入，不能先掛監聽）
     });
     return;
   }

@@ -1131,7 +1131,7 @@ V0.8 起還可以寫 `curse`（被動「古老巫術」這一類：帶 `rune: tr
 
 | 情況 | 做法 |
 | --- | --- |
-| 單機模式 | 網址加 `&test`：`http://localhost:3000/?solo&test`（只有自己和電腦對手，不用設環境變數） |
+| 單機模式 | 網址加 `&test`：`http://localhost:3000/?solo&test`（只有自己和電腦對手，不用設環境變數）。擁有者模式開著的話，點大廳的「單機模式」連結會自己帶上 `&test`（V0.41.1） |
 | 自己電腦上的伺服器 | 啟動時設 `PA_TEST_CHARS=1`：這台伺服器上每個人都選得到 |
 | **線上的伺服器，用擁有者代碼（V0.4.2，建議）** | 主機的環境變數設 `PA_OWNER_CODE=自己取的代碼`（至少 4 個字）。之後照平常的網址開遊戲，按「設定」，最下面的「擁有者模式」輸入代碼、按「套用」。顯示「擁有者模式已開啟」後，到「配置」分頁就選得到利刃。代碼會記在這個瀏覽器，下次不用再輸入；按「清除」就忘掉 |
 | 線上的伺服器，用網址 | 把 `PA_TEST_CHARS` 設成一組自己知道的字串（至少 4 個字，例如 `PA_TEST_CHARS=my-secret`），然後用 `https://你的網址/?test=my-secret` 開。網址沒帶對字串的人看不到這個角色，就算硬把它塞進配置，加入時也會被伺服器換成吸血鬼 |
@@ -1353,7 +1353,7 @@ $env:PA_TEST_CHARS = '1'; npm start
 - **Q 審判**：一秒預兆後三根方釘落下，每根 45。**E 受刑吧**：把身上有釘的人固定在半空，一根釘敲 60。**C Shift+Delete**：3 秒後永久刪除，不留屍體、不觸發保命；離太遠或打他 120 傷害就中斷。
 - **第二階段**：第一次受到致命傷時生命鎖在 1，得到 300 護盾，範圍 +50%，第三段多一道光柱，全場同步播放〈震怒之日〉。護盾打破後，再受任何傷害就死。樂曲是真人的老錄音（V0.40.2；從開頭到大約一分鐘循環），拿不到檔案時改播程式合成的。
 - **樂曲出處**：Giuseppe Verdi《Messa da requiem》〈Dies irae〉，Orchestra and Choir of Teatro Reale dell'Opera di Roma，錄音來自 [Istituto centrale per i beni sonori ed audiovisivi（ICBSA），維基共享資源](https://commons.wikimedia.org/wiki/File:ICBSA_Verdi_-_Messa_da_requiem_parte_03,_Dies_irae.ogg)，授權 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。剪成約一分鐘的循環、轉成單聲道 MP3；剪過的版本同樣以 CC BY-SA 4.0 釋出。
-- **控制台和管理員參考書**（只有擁有者）：主機設好環境變數 `PA_ADMIN_CODE`（至少 8 個字、不能和擁有者代碼一樣），在「設定 → 擁有者模式」先輸入擁有者代碼，再輸入管理員代碼（勾「記住這台裝置」就 30 天內不用再輸入，V0.40.1；瀏覽器存的是伺服器發的通行證，不是代碼）；用神父進場後按 ～ 開控制台、按 P 開參考書。16 個指令：`help god hp cd tp char bot freeze kill clear wave boss map end phase2 close`。每一條伺服器都重新檢查「是管理員、正在用神父」。用過會影響對戰的指令，那一場就是「測試場」，所有人不計戰績和排行榜。單機版不用代碼，網址用 `/?solo&test`。
+- **控制台和管理員參考書**（只有擁有者）：主機設好環境變數 `PA_ADMIN_CODE`（至少 8 個字、不能和擁有者代碼一樣），在「設定 → 擁有者模式」先輸入擁有者代碼，再輸入管理員代碼（勾「記住這台裝置」就 30 天內不用再輸入，V0.40.1；瀏覽器存的是伺服器發的通行證，不是代碼）；用神父進場後按 ～ 開控制台、按 P 開參考書。16 個指令：`help god hp cd tp char bot freeze kill clear wave boss map end phase2 close`。每一條伺服器都重新檢查「是管理員、正在用神父」。用過會影響對戰的指令，那一場就是「測試場」，所有人不計戰績和排行榜。單機版不用代碼，網址用 `/?solo&test`；擁有者模式開著的瀏覽器，直接點一般網頁大廳的「單機模式」就是這個網址（V0.41.1）。
 
 ![控制台和管理員參考書](docs/screenshot-v40-console.png)
 
