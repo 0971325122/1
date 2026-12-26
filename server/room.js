@@ -4842,7 +4842,7 @@ class Room {
       ...this.debugPhantomState(p),
       // V0.45（歌利亞）：go
       go: this.debugGoliathState(p),
-      // V0.47（樂團指揮）：pod、play、mvStep、dc、sgF、sgE、lag、wry、hes
+      // V0.47（樂團指揮）：pod、play、nx、full、dc、sgF、sgE、lag、wry、hes
       ...this.debugMaestroState(p)
     };
   }

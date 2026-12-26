@@ -137,7 +137,7 @@
           <div class="row ft hidden" id="hud-lure-fs"><span class="lbl" id="hud-lure-fs-n">命運：移速</span><span class="more" id="hud-lure-fs-m"></span><b id="hud-lure-fs-t"></b></div>
           <div class="row ft hidden" id="hud-lure-fp"><span class="lbl" id="hud-lure-fp-n">命運：傷害</span><span class="more" id="hud-lure-fp-m"></span><b id="hud-lure-fp-t"></b></div>
           <div class="row vx hidden" id="hud-lure-vx"><span class="lbl" id="hud-lure-vx-n">緩速</span><span class="more" id="hud-lure-vx-m"></span><b id="hud-lure-vx-t"></b></div>
-          <!-- V0.47（樂團指揮）：我方、敵方的樂章，急板之後的疲倦，被音波打到 -->
+          <!-- V0.47、V0.48（樂團指揮）：指揮台的生命、正在演奏哪一首、一排樂譜（已用、演奏中、下一首）、建議 -->
           <div class="row sg hidden" id="hud-lure-sg"><span class="lbl" id="hud-lure-sg-n">♪ 慢板</span><span class="more" id="hud-lure-sg-m"></span><b id="hud-lure-sg-t"></b></div>
           <div class="row se hidden" id="hud-lure-se"><span class="lbl" id="hud-lure-se-n">敵方慢板</span><span class="more" id="hud-lure-se-m"></span><b id="hud-lure-se-t"></b></div>
           <div class="row wy hidden" id="hud-lure-wy"><span class="lbl" id="hud-lure-wy-n">曲終的疲倦</span><span class="more" id="hud-lure-wy-m"></span><b id="hud-lure-wy-t"></b></div>
@@ -179,7 +179,8 @@
         <div id="hud-mae" class="hidden">
           <div class="row"><b id="hud-mae-name"></b><span id="hud-mae-time"></span></div>
           <div class="bar thin"><i id="hud-mae-bar"></i></div>
-          <div class="row"><span class="lbl">完整演出</span><span id="hud-mae-pips"><i>Q</i><i>E</i><i>C</i></span><span id="hud-mae-wait"></span></div>
+          <div id="hud-mae-score"><i>Q</i><i>E</i><i>C</i><i>R</i><i>V</i></div>
+          <div id="hud-mae-wait"></div>
           <div id="hud-mae-tip"></div>
         </div>
         <!-- V0.43（魅影）：下一把武器、九種武器命中過哪幾種、面具、加護與神明指定的人 -->
@@ -383,6 +384,12 @@
         </div>
         <div id="owner-msg" class="owner-msg"></div>
         <div class="credit">神父第二階段的樂曲：威爾第〈震怒之日〉，羅馬皇家歌劇院管弦樂團與合唱團，錄音來自 <a href="https://commons.wikimedia.org/wiki/File:ICBSA_Verdi_-_Messa_da_requiem_parte_03,_Dies_irae.ogg" target="_blank" rel="noopener">ICBSA／維基共享資源</a>（<a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>），經過剪輯。</div>
+        <div class="credit">樂團指揮的樂曲：<br>
+          慢板　貝多芬《悲愴》第二樂章，Paul Pitman，<a href="https://commons.wikimedia.org/wiki/File:Beethoven,_Sonata_No._8_in_C_Minor_Pathetique,_Op._13_-_II._Adagio_cantabile.ogg" target="_blank" rel="noopener">Musopen／維基共享資源</a>（<a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener">CC0</a>）<br>
+          中板　比才《卡門》〈鬥牛士之歌〉，Damrosch Orchestra，1903 年，<a href="https://commons.wikimedia.org/wiki/File:Toreador_song_cleaned.ogg" target="_blank" rel="noopener">維基共享資源</a>（公有領域，Quork QTar 降噪）<br>
+          急板　舒曼 Presto passionato WoO 5/2，Martin Grütter，<a href="https://imslp.org/wiki/Presto,_H/K_WoO_5,2_(Schumann,_Robert)" target="_blank" rel="noopener">IMSLP #167307</a>（<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>）<br>
+          返始詠嘆調　阿雷格里 Miserere，Cantores Carmeli Linz／Michael Stenov，<a href="https://imslp.org/wiki/Miserere_(Allegri,_Gregorio)" target="_blank" rel="noopener">IMSLP #577802</a>（<a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>，剪過的這一份也用同樣的授權）<br>
+          都剪成一段完整的樂句、混成單聲道、淡入淡出、調整音量、轉成 MP3；從頭再奏的海頓《驚愕》主題用程式合成</div>
         <div class="set-buttons">
           <button id="close-settings" type="button">返回</button>
           <button id="leave" type="button" class="ghost hidden">離開戰場</button>
@@ -394,6 +401,7 @@
   <!-- 如果前端和伺服器不在同一個網域，在這裡填伺服器網址，例如 window.PA_SERVER_URL = 'https://your-server.example.com'; -->
   <script>window.PA_SERVER_URL = window.PA_SERVER_URL || '';</script>
   <script src="/shared/config.js"></script>
+  <script src="/shared/beats.js"></script>
   <script src="/shared/characters.js"></script>
   <script src="/shared/weapons.js"></script>
   <script src="/shared/map.js"></script>

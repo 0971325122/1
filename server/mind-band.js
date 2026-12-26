@@ -4,9 +4,10 @@
  *
  * 自己是指揮（bandLead，打法資料的 step 叫它）
  *   stageSpot  在哪裡登台：隊伍後方、敵人看不到的地方；走過去再升，喊「各就各位」並指定一個隊友守著
- *   bandLead   選曲（server/mind-songs.js 的 choose：優勢急板、均勢中板、劣勢慢板，接得起來就接成完整演出）、從頭再奏（worthIt：不為一個人用掉）、
+ *   bandLead   什麼時候換下一首、什麼時候留著從頭再奏（server/mind-songs.js 的 decide：沒有理由就演完，三首都演完返始詠嘆調會強一半；不為一個人用掉從頭再奏），
  *              照台子掉血的速度算還撐幾秒，快碎了先下台；撐不住、隊友還在旁邊：叫大家別管他先走
  * 隊友是指揮
+ *   bandBold   快到從頭再奏了（指揮頭上的樂譜看得到）：打得大膽一點，反正回得來
  *   onBeat     我方正在演奏中板：普攻和技能的命中對準拍子（等不到 0.35 秒才等）
  *   bandPlan / bandIdle   被指定守指揮台的人：待在台子旁邊，先打靠近台子的人；聽到「別管我，先走」就離開
  * 敵方有指揮台
@@ -17,11 +18,12 @@
 const CFG = require('../shared/config.js');
 const CH = require('../shared/characters.js');
 const { ACT, weaponConfig } = require('../shared/weapons.js');
+const BEATS = require('../shared/beats.js');
 const Songs = require('./mind-songs.js');
 const Book = require('./playbook.js');
 const { Mind, hyp, clamp, gapsOf, clearLine } = require('./mind.js');
 
-const P = Mind.prototype, IN = CFG.IN, about = Book.about, BIT = { adagio: IN.SKILL, moderato: IN.SKILL2, presto: IN.SKILL3 };
+const P = Mind.prototype, IN = CFG.IN, about = Book.about, BIT = { adagio: IN.SKILL, moderato: IN.SKILL2, presto: IN.SKILL3, aria: IN.CSKILL, dacapo: IN.ULT };
 const GUARD = 62;                // 守在離指揮台多近的地方
 const WARD = 185;                // 離指揮台這麼近的敵人由守的人先打
 const WAIT = 0.35;               // 等拍子最多等幾秒
@@ -31,13 +33,13 @@ const isPod = (c) => !!c && !!c.aux && c.aux.kind === 'podium';
 // ------------------------------------------------------------------ 拍子
 // 還要等幾秒出手才會落在拍子上（0 = 現在就可以）；lead = 按下去之後幾秒打到
 P.toBeat = function (lead) {
-  const g = this.look.hud.sg; if (!g || g[0] !== 2) return 0; const k = CH.skillOfKind(CH.get('conductor'), 'moderato'), t = g[3] + lead + CFG.DT, e = t % k.beat, W = k.window - 0.07;
-  if (e <= W || k.beat - e <= W) return 0; const w = k.beat - e - W * 0.5; return g[1] < w + lead ? 0 : w;      // 這一首在那之前就結束了：不用等
+  const g = this.look.hud.sog; if (!g || g[0] !== 2) return 0; const t = g[3] + lead + CFG.DT, W = CH.skillOfKind(CH.get('conductor'), 'moderato').window - 0.07;
+  if (Math.abs(BEATS.off(t)) <= W) return 0; const w = BEATS.next(t) - t - W * 0.5; return g[1] < w + lead ? 0 : w;      // 這一首在那之前就結束了：不用等
 };
 P.offBeat = function (lead, cd, f) {
   if (f && f.val && this.arm && f.t.hp + (f.t.armor || 0) <= this.arm.dmg) return false;      // 這一下就打得倒：不等
   if (this.plan.id === 'last' || cd < 0.32) return false;                       // 很快的武器：等拍子反而少打一下
-  const w = this.toBeat(lead); return w > 0 && w <= (cd > 0.5 && cd < 0.86 ? 0.6 : Math.min(WAIT, cd * 0.55));      // 間隔和一拍差不多的武器：等一次就一直對得上，等久一點也划算
+  const w = this.toBeat(lead); return w > 0 && w <= (cd > 0.66 && cd < 0.98 ? 0.5 : Math.min(WAIT, cd * 0.45));      // 間隔和一拍（大約一秒）差不多的武器：等一次就一直對得上，等久一點也划算
 };
 
 // ------------------------------------------------------------------ 每次想的時候
@@ -58,6 +60,7 @@ P.fighter = function (mates, x, y, me) {
 };
 P.bandTalk = function (now, mates) {
   const T = this.tm, L = this.look;
+  if (this.heist()) { T.gard = null; T.raze = null; T.quit = null; return; }      // 偷禮物：三個人裡少一個人搬就輸了，不守台、不繞去拆台（V0.48 量過：分數從對方的四分之一變成八成）
   this.takePost(now, mates);
   // 敵方的指揮台：大家的小地圖上都有
   for (const d of L.pods) {
@@ -114,7 +117,7 @@ P.bandIdle = function (now, pl) {
 
 // ------------------------------------------------------------------ 聽（mind-call.js 的 CALL_HEAR 用）
 const HEAR = {
-  places(M, m, now, at, alive) { const T = M.tm; (T.posts || (T.posts = {}))[m.from] = { by: m.who, t: now, seen: now }; if (!alive || m.who !== M.look.id) return { yes: true, news: false }; if (M.hpf < 0.3) return { no: 'hp', news: false }; T.gard = { by: m.from, x: m.x, y: m.y, until: now + 40 }; M.planAt = 0; M.say('stagehand', { who: m.from, x: m.x, y: m.y }, now, 6); return { yes: true, news: true }; },
+  places(M, m, now, at, alive) { const T = M.tm; if (M.heist()) return { yes: true, news: false }; (T.posts || (T.posts = {}))[m.from] = { by: m.who, t: now, seen: now }; if (!alive || m.who !== M.look.id) return { yes: true, news: false }; if (M.hpf < 0.3) return { no: 'hp', news: false }; T.gard = { by: m.from, x: m.x, y: m.y, until: now + 40 }; M.planAt = 0; M.say('stagehand', { who: m.from, x: m.x, y: m.y }, now, 6); return { yes: true, news: true }; },
   smash(M, m, now, at, alive) { const T = M.tm; T.known['smash:' + m.who] = { t: now, n: 0, seen: 0 }; if (!alive) return null; if (m.tank === M.look.id && M.hpf > 0.4) { T.raze = { who: m.who, x: m.x, y: m.y, until: now + 14 }; M.planAt = 0; return { yes: true, news: true }; } return { yes: true, news: false }; },
   forsake(M, m, now, at, alive) {      // 指揮撐不住了：守台、幫忙都放掉，往講好的地方退
     const T = M.tm; T.gard = null; delete T.calls[m.from]; if (T.duty && T.duty.who === m.from) T.duty = null; if (T.cover && T.cover.who === m.from) T.cover = null; T.later = T.later.filter((q) => q.m.from !== m.from); if (!alive) return null;
@@ -126,21 +129,21 @@ P.bandHear = function (id, m, now, at, alive) { return HEAR[id] ? HEAR[id](this,
 
 // ================================================================== 自己是指揮
 P.isLead = function () { return isPod(this.look.me.c); };
-// 雙方的情況，照看得到的算（格式和 server/maestro.js 的 bandView 一樣，server/mind-songs.js 的 choose、worthIt 共用）
+// 雙方的情況，照看得到的算（格式和 server/maestro.js 的 bandView 一樣，server/mind-songs.js 的 decide、worthIt 共用）
 P.bandView = function (now) {
-  const L = this.look, m = L.me, T = this.tm, k = m.c.ult, V = this.bv || (this.bv = {}); let us = 0, them = 0, mates = 0, up = 0, dead = 0, regain = 0, soon = false, win = 9, foe = 1e9, calm = !this.near.length; const teams = !!(L.mode.coop || L.mode.teams), hp = {};
+  const L = this.look, m = L.me, T = this.tm, k = m.c.ult, V = this.bv || (this.bv = {}); let us = 0, them = 0, mates = 0, up = 0, dead = 0, regain = 0, soon = false, win = 9, lose = 0, hurt = 0, foe = 1e9, calm = !this.near.length; const teams = !!(L.mode.coop || L.mode.teams), hp = {};
   if (L.vitals) for (const r of L.vitals) hp[r[0]] = r[1] / r[2];
   if (teams) for (const id in L.roster) {
     const r = L.roster[id]; if (r.id === m.id || r.npc || r.owner || !this.podMine(r.id)) continue; mates++; const t = L.tracks.get(r.id), h = T.heard[id], fell = T.fell[id], back = (t && t.alive && t.t > (fell || -9) + 0.3) || (h && h.t > (fell || -9) + 0.3), down = fell !== undefined && !back;
     if (down) { if (now - fell < k.back) { dead++; regain += k.revive; win = Math.min(win, k.back - (now - fell)); } continue; }
     up++; const f = hp[id] !== undefined ? hp[id] : t && now - t.t < 4 ? t.hp / t.max : h && now - h.t < 6 ? h.hpf : 0.8, was = this.past1 && this.past1[id]; us += 0.35 + 0.65 * f;
-    if (was && was.length) regain += Math.max(0, was[0][1] - f); if (f < 0.25) soon = true;      // was：他大約 back 秒前的生命
+    hurt += 1 - f; if (was && was.length) { regain += Math.max(0, was[0][1] - f); lose += Math.max(0, f - was[0][1]); } if (f < 0.25) soon = true;      // was：他大約 back 秒前的生命
     this.past1 = this.past1 || {}; const q = this.past1[id] || (this.past1[id] = []); if (!q.length || now - q[q.length - 1][0] > 0.5) q.push([now, f]); while (q.length && now - q[0][0] > k.back + 0.3) q.shift();
   } else us = 0.35 + 0.65 * this.hpf;
   for (const f of this.foes.values()) if (f.t.alive && now - f.t.t < 5) { them += (f.t.npc ? (f.t.max > 400 ? 1.5 : 0.25) : 1) * (0.35 + 0.65 * f.hp / f.t.max); foe = Math.min(foe, f.on ? f.d : 400); }
   if (L.mode.teams) { let n = 0; for (const id in L.roster) { const r = L.roster[id]; if (!r.npc && !r.owner && !this.podMine(r.id) && !(T.fell[id] !== undefined && now - T.fell[id] < (L.mode.respawn || CFG.RESPAWN_TIME))) n++; } const seen = [...this.foes.values()].filter((f) => f.t.alive && now - f.t.t < 5).length; them += Math.max(0, n - seen) * 0.8; }      // 沒看到的敵人也算在內
   const L2 = L.match[1], s = L.score, behind = s && L.mode.teams ? s[1 - m.team] > s[m.team] : false; V.turn = dead > 0 && L2 >= 0 && L2 < 25 && behind;      // 快結束、落後：這一放就可能翻回來
-  const g = this.look.hud.sg, d = podOf(this, m.id), cd = this.look.hud.cds; V.adv = us + them > 0 ? us / (us + them) : 0.5; V.ready = [0, 1, 2].map((i) => cd[i] === 0); V.cur = d ? d[7] : 0; V.left = d ? d[8] : 0; V.step = this.look.hud.mp ? this.look.hud.mp[3] : 0; V.calm = calm; V.mates = mates; V.up = up; V.dead = dead; V.regain = regain; V.soon = soon; V.window = win - k.cast; V.foe = foe; return V;
+  const d = podOf(this, m.id), h = this.look.hud, mp = h.mp || [], nx = mp[3] || 1; V.adv = us + them > 0 ? us / (us + them) : 0.5; V.nx = nx; V.sw = mp[5] <= 0.02; V.rIn = Math.max(h.uc || 0, nx === 4 ? mp[5] : nx < 4 ? 99 : 0); V.lose = lose; V.hurt = up ? hurt / up : 0; if (d && d[7]) this.lastSong = now; V.idle = now - (this.lastSong || (this.pods1 && this.pods1.t) || now); V.cur = d ? d[7] : 0; V.calm = calm; V.mates = mates; V.up = up; V.dead = dead; V.regain = regain; V.soon = soon; V.window = win - k.cast; V.foe = foe; return V;
 };
 // 登台的地方：離敵人遠、他們看不到、離隊友不要太遠、不要在死巷裡
 P.stageSpot = function (now) {
@@ -159,7 +162,9 @@ P.stageSpot = function (now) {
 P.bandLead = function (now, f) {
   const L = this.look, m = L.me, h = L.hud, mp = h.mp; if (!mp) return false; const d = podOf(this, m.id), T = this.tm, k = m.c.aux;
   if (mp[0] < 0) {
-    this.pods1 = null; if (this.muted || this.busy || h.vc > 0) return this.lastStand(now, f);
+    this.pods1 = null;
+    if (this.heist() && this.objective(now)) return false;      // 有禮物可以搬：先去搬
+    if (this.muted || this.busy || h.vc > 0 || Songs.idle(mp[3], h.uc)) return this.lastStand(now, f);
     if (h.hq && h.hq.length) return false;                                       // 背著禮物：先送回家
     const hot = f && f.on && f.los && f.d < 125 && !f.t.npc; if (hot) return this.lastStand(now, f);
     if (now >= (this.stageT || 0)) { this.stageT = now + 0.6; this.stagePt = this.stageSpot(now); } const s = this.stagePt; if (!s) return false;
@@ -167,14 +172,25 @@ P.bandLead = function (now, f) {
     this.stageGo = now + 0.3; return false;                                      // 往那裡走（bandWalk）
   }
   const q = this.pods1 || (this.pods1 = { t: now, hp: 0, loss: 0, hits: 0 });
-  if (mp[5] > 0) return true;                                                     // 舉棒中
+  if (mp[6] > 0) return true;                                                     // 舉棒中
   { const lost = q.hp ? Math.max(0, q.hp - mp[1]) : 0, dt = Math.max(0.001, now - (q.at || now - 0.066)); q.loss = q.loss * Math.exp(-dt / 0.9) + lost / 0.9; q.hp = mp[1]; q.at = now; }      // 每秒掉多少
-  const ttb = q.loss > 6 ? mp[1] / q.loss : 99; if (now >= (this.viewT || 0)) { this.viewT = now + 0.2; this.viewV = this.bandView(now); } const v = this.viewV;
-  if (mp[0] === 1 && h.uc === 0 && ttb > m.c.ult.cast + 0.2 && Songs.worthIt(v) && this.press(IN.ULT)) { this.say('capo', { x: m.x, y: m.y }, now, 5); this.stats.capo = (this.stats.capo || 0) + 1; return true; }
-  if ((ttb < 1.15 && mp[1] < mp[2] * 0.55) || (mp[0] === 0 && f && f.on && f.d < 90 && ttb < 2.2)) { if (this.press(IN.CSKILL)) { this.stats.stepdown = (this.stats.stepdown || 0) + 1; this.say('curtain', { x: m.x, y: m.y }, now, 5); this.lastStand(now, f); } return true; }      // 不等到被打碎：碎了要暈 1.5 秒、等 30 秒
-  if (mp[0] === 1 && now - (q.songAt || -9) > 0.6) { const c = Songs.choose(v); if (c && this.press(BIT[c])) { this.stats.songs = (this.stats.songs || 0) + 1; if (c === 'presto') this.say('forte', { x: m.x, y: m.y }, now, 6); q.hits = 0; q.song = c; q.songAt = now; } else if (q.song === 'moderato' && now - q.songAt > 9.2) { if (!q.hits && this.near.length && v.mates) this.say('offbeat', { x: m.x, y: m.y }, now, 20); q.song = ''; } }
+  const ttb = q.loss > 6 ? mp[1] / q.loss : 99; if (now >= (this.viewT || 0)) { this.viewT = now + 0.2; this.viewV = this.bandView(now); } const v = this.viewV; v.ttb = ttb;
+  if (this.vhold && now < this.vhold) { this.bits |= IN.CSKILL; return true; }      // 返始詠嘆調開放的時候，要按住 V 才是下台
+  if ((ttb < 1.15 && mp[1] < mp[2] * 0.55) || (mp[0] === 0 && f && f.on && f.d < 90 && ttb < 2.2)) { if (this.press(IN.CSKILL)) { if (mp[3] === 5 && mp[0] === 1) { this.vhold = now + m.c.aux.hold + 0.12; this.tap &= ~IN.CSKILL; } this.stats.stepdown = (this.stats.stepdown || 0) + 1; this.say('curtain', { x: m.x, y: m.y }, now, 5); this.lastStand(now, f); } return true; }      // 不等到被打碎：碎了要暈 1.5 秒、等 30 秒
+  if (mp[0] === 1 && now - (q.songAt || -9) > 0.6) {
+    const c = Songs.decide(v), go = c && c !== 'hold' && (c !== 'dacapo' || ttb > m.c.ult.cast + 0.2);
+    if (go && this.press(BIT[c])) {
+      q.songAt = now; if (c === 'dacapo') { this.say('capo', { x: m.x, y: m.y }, now, 5); this.stats.capo = (this.stats.capo || 0) + 1; return true; }
+      this.stats.songs = (this.stats.songs || 0) + 1; if (c === 'presto') this.say('forte', { x: m.x, y: m.y }, now, 6); q.hits = 0; q.song = c;
+    } else if (q.song === 'moderato' && now - q.songAt > 12) { if (!q.hits && this.near.length && v.mates) this.say('offbeat', { x: m.x, y: m.y }, now, 20); q.hits = 0; q.songAt = now; }      // 十幾秒沒有一下打在拍子上
+  }
   if (f && f.on && f.seen) this.attack(now, f); else this.glance(now);
   return true;
+};
+// 我方的指揮快要可以從頭再奏了（畫面上那一排樂譜看得到輪到第幾首、還要幾秒）、台子也還穩：這幾秒打得大膽一點，換掉的血、倒下的人回得來
+P.bandBold = function (pl, now) {
+  const T = this.tm; if (!T.on || pl.id === 'last' || this.isLead()) return;
+  for (const d of this.look.pods) if (d[0] !== this.look.id && d[12] === 4 && d[13] >= 0 && d[13] < 3 && d[3] && d[4] > d[5] * 0.35 && this.podMine(d[0])) { T.bold = now + 0.6; pl.wG *= 1.18; pl.wR *= 0.72; this.stats.bold = (this.stats.bold || 0) + 1; return; }
 };
 // 沒有台子、被逼到了：血少又跑不掉、隊友趕過來也打不贏 → 叫他們別管我
 P.lastStand = function (now, f) {

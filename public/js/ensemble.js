@@ -1,5 +1,5 @@
 /*
- * PIXEL ARENA - 角色「樂團指揮」的畫面（V0.47）：姿勢、指揮台、沒有臉的樂手、音波、飄散的音符、畫面邊緣的五線譜、拍子的提示、小地圖上的標記、樂曲的同步、倒下
+ * PIXEL ARENA - 角色「樂團指揮」的畫面（V0.47；V0.48 改成照順序演奏、錄音）：姿勢、指揮台、沒有臉的樂手、音波、飄散的音符、畫面邊緣的五線譜、拍子的提示、小地圖上的標記、樂曲的同步、倒下
  *
  * 伺服器的事件、快照格式寫在 server/maestro.js 開頭；這裡只管畫面和聲音，判定都在伺服器。
  * 角色圖是 public/js/maestro.js（PA.Maestro），其他的像素影格是 public/js/ensembleart.js（PA.EnsembleArt），樂曲是 public/js/score.js（PA.Score）。
@@ -9,7 +9,7 @@
  *   effects.js  音波 → bullet()      comms.js  小地圖 → mapOff()、drawMap()
  *   game.js     shot 事件 → onShot()；其餘事件 → onEvent()；cs（還沒登台）→ onSkill()；onHit() → onHit()；foot() → astray()；frameBody() → update()；resetWorld → reset()；HUD → hudOf()
  *
- * 全圖的效果只畫在畫面邊緣（淡光＋飄過的五線譜），樂手和指揮台畫在人的底下，不會擋住視線。拍子的脈動每 0.8 秒一次、慢慢亮慢慢暗，不閃。
+ * 全圖的效果只畫在畫面邊緣（淡光＋飄過的五線譜），樂手和指揮台畫在人的底下，不會擋住視線。拍子的脈動大約一秒一次（照 shared/beats.js）、慢慢亮慢慢暗，不閃。
  * 效能：每一格第一次用到才算、貼到小畫布上存起來（img()）；音符最多 BITS 個。每個進入點都包了 guard()。
  */
 (function () {
@@ -20,8 +20,8 @@
   function Net() { return PA.Net; }
   function pdl() { return PA.Net.pd || NONE; }
   var NONE = [], TAU = Math.PI * 2, S = A.S, B = A.B, K = A.K, hash = A.hash, BITS = 90;
-  var PIECE = ['', 'adagio', 'moderato', 'presto'], KINDS = { adagio: 1, moderato: 1, presto: 1, podium: 1, dacapo: 1 };
-  var TIPS = ['', 'V', 'Q', 'E', 'C', 'R', 'V'], TIPT = ['', '登台', '慢板', '中板', '急板', '從頭再奏', '下台'];
+  var PIECE = ['', 'adagio', 'moderato', 'presto', 'aria'], KINDS = { adagio: 1, moderato: 1, presto: 1, podium: 1, dacapo: 1 };
+  var TIPS = ['', 'V', 'Q', 'E', 'C', 'R', '長按 V', '短按 V', ''], TIPT = ['', '登台', '慢板', '中板', '急板', '從頭再奏', '下台', '返始詠嘆調', '先留著從頭再奏'];
   var errSeen = {}, calls = {}, store = {}, made = 0, bits = [], shots = [], pods = {}, pings = [], lowN = 0, edge = { f: 0, e: 0 }, scroll = 0, wasSong = [0, 0], deafAng = {}, shown = null;
 
   function rnd(a, b) { return a + Math.random() * (b - a); }
@@ -31,7 +31,7 @@
   function isMine(ck) { return !!ck && !!KINDS[ck.kind]; }
   function isLead(c) { return !!c && !!c.look && c.look.head === 'maestro'; }
   function lead() { return C.get('conductor'); }
-  function songOf(n) { return n > 0 ? C.skillOfKind(lead(), PIECE[n]) : null; }
+  function songOf(n) { return n === 4 ? lead().aux.aria : n > 0 ? C.skillOfKind(lead(), PIECE[n]) : null; }
   function q16(a) { return ((Math.round(a / TAU * 16) % 16) + 16) % 16; }
   function img(key, make) {
     var s = store[key], P, c, g, im; if (s) return s;
@@ -65,22 +65,23 @@
     var s = PS, d = e.act === ACT.RISE || e.act === ACT.PODIUM || e.act === ACT.DACAPO ? pdOf(e.id) : null, k; if (v.moving) v.mdMv = now;
     s.t = now + (v.idle || 0); s.moving = v.mdMv !== undefined && now - v.mdMv >= 0 && now - v.mdMv < 0.09; s.phase = v.walk || 0; s.wave = v.shotT !== undefined && now - v.shotT >= 0 ? now - v.shotT : undefined; s.rise = undefined; s.stage = false; s.beat = undefined; s.high = undefined; s.fall = undefined;
     if (e.act === ACT.RISE) { k = cdef.aux && cdef.aux.rise || 5; s.rise = d ? 1 - d[6] / k : 0.5; s.moving = false; }
-    if (e.act === ACT.PODIUM) { s.stage = true; s.moving = false; if (d && d[7]) s.beat = (d[9] + age(now)) / beatOf(d[7]); }
+    if (e.act === ACT.PODIUM) { s.stage = true; s.moving = false; if (d && d[7]) s.beat = beatsOf(d[7], d[9] + age(now)); }
     if (e.act === ACT.DACAPO) { k = cdef.ult && cdef.ult.cast || 1.5; s.high = d ? k - d[11] : 0.5; s.moving = false; }
     return MD.pick(s);
   }
   // 快照到現在過了多久：快照每 1/30 秒一次，中間照時間補，拍子才不會一格一格跳
   var snapAt = 0;
   function age(now) { return Math.max(0, Math.min(0.12, now - snapAt)); }
-  function beatOf(n) { return n === 1 ? 1 : n === 2 ? songOf(2).beat : 1 / 3; }
+  // 這一首演奏到第幾拍（有小數；整數 = 剛好在拍子上）。中板照錄音的拍點，其他的只給樂手的動作用
+  function beatsOf(n, t) { if (n !== 2) return t / (n === 1 ? 1 : n === 3 ? 1 / 3 : 2); var T = PA.BEATS, i = T.nearest(t); if (T.T[i] > t && i > 0) i--; return i + (i < T.T.length - 1 ? Math.max(0, t - T.T[i]) / (T.T[i + 1] - T.T[i]) : 0); }
   function lift() { return MD ? MD.LIFT : 8; }
-  function marked(e, ch) { return !!(ch && ch.maestro) || !!(Net().me && e.me && (Net().me.lg || Net().me.sg)) || !!hes[e.id]; }
+  function marked(e, ch) { return !!(ch && ch.maestro) || !!(Net().me && e.me && (Net().me.lg || Net().me.sog)) || !!hes[e.id]; }
   var hes = {};      // 急板的前搖：誰、到什麼時候
 
   // 自己腳下：中板的拍子——一圈銀點往內收，收到最小的那一刻就是重拍
   function under(g, e, v, now, x, y, ch, p, dir) {
-    var m = Net().me, i, a, r, k, n; if (!e.me || !m || !m.sg || m.sg[0] !== 2 || !e.alive) return;
-    k = ((m.sg[3] + age(now)) / beatOf(2)) % 1; r = 12 + (1 - k) * 13; n = 18; g.fillStyle = k > 0.85 || k < 0.15 ? S[4] : B[4];
+    var m = Net().me, i, a, r, k, n; if (!e.me || !m || !m.sog || m.sog[0] !== 2 || !e.alive) return;
+    k = beatsOf(2, m.sog[3] + age(now)) % 1; r = 12 + (1 - k) * 13; n = 18; g.fillStyle = k > 0.85 || k < 0.15 ? S[4] : B[4];
     for (i = 0; i < n; i++) { a = i / n * TAU; g.fillRect(Math.round(x + Math.cos(a) * r), Math.round(y + 3 + Math.sin(a) * r * 0.86), k > 0.85 || k < 0.15 ? 2 : 1, 1); }
     g.fillStyle = B[2]; for (i = 0; i < 12; i++) { a = i / 12 * TAU; g.fillRect(Math.round(x + Math.cos(a) * 12), Math.round(y + 3 + Math.sin(a) * 10.4), 1, 1); }
   }
@@ -96,7 +97,7 @@
       d = l[i]; if (!seen(d[1], d[2], 90)) continue; o = pods[d[0]] || (pods[d[0]] = { t0: now, up: d[3] ? now - 9 : 0 }); o.x = d[1]; o.y = d[2]; o.at = now; o.n = d[7]; if (d[3] && !o.up) o.up = now;
       st = d[3] ? 6 : Math.min(5, Math.floor((1 - d[6] / Math.max(0.1, lead().aux.rise)) * 5.99)); cr = !d[3] ? 0 : d[4] < d[5] * 0.2 ? 3 : d[4] < d[5] * 0.45 ? 2 : d[4] < d[5] * 0.7 ? 1 : 0;
       mid(g, podImg(st, cr), d[1], d[2] + 3);
-      if (!o.up) continue; a = Math.floor((now - o.up) / 0.12); k = d[7] ? (d[9] + age(now)) / beatOf(d[7]) : 0;
+      if (!o.up) continue; a = Math.floor((now - o.up) / 0.12); k = d[7] ? beatsOf(d[7], d[9] + age(now)) : 0;
       orchestra(g, d[1], d[2], now, function (j) { return Math.min(5, a - (j % 7)); }, d[7] ? function (j) { return 1 + (Math.floor(k * 2) + (j % 2)) % 4; } : null);
     }
     // 台子不在了：樂手一個一個沉回地上
@@ -112,7 +113,7 @@
     for (i = 0; i < l.length; i++) {
       d = l[i]; if (!seen(d[1], d[2], 40)) continue; x = Math.round(d[1]); y = Math.round(d[2]) + 27; w = 34; k = clamp01(d[4] / d[5]);
       g.fillStyle = K[0]; g.fillRect(x - w / 2 - 1, y - 1, w + 2, 5); g.fillStyle = K[3]; g.fillRect(x - w / 2, y, w, 3); g.fillStyle = k < 0.3 ? S[1] : B[4]; g.fillRect(x - w / 2, y, Math.max(1, Math.round(w * k)), 3); g.fillStyle = S[3]; g.fillRect(x - w / 2, y, Math.max(1, Math.round(w * k)), 1);
-      if (d[7] && !low()) stave(g, x, y + 7, w, now, d[8] / songOf(d[7])[d[10] ? 'fullDuration' : 'duration']);
+      if (d[7] && !low()) stave(g, x, y + 7, w, now, d[8] / songOf(d[7]).duration);
     }
     for (i = 0; i < shots.length; i++) { s = shots[i]; if (s.k === 'line') recall(g, s); else if (s.k === 'ring') ringOf(g, s); }
     for (i = 0; i < bits.length; i++) { b = bits[i]; f = b.t / b.dur; mid(g, noteImg(b.k, f < 0.55 ? 0 : 3 + (f > 0.8 ? 1 : 0), b.d), b.x + Math.sin(b.t * 3 + b.s) * 3, b.y); }
@@ -159,7 +160,7 @@
   function drawScreen(g, cam, W, H, now) {
     var m = Net().me, f = edge.f, e = edge.e, k, i, y, x, n; if (f < 0.02 && e < 0.02) return; W = Math.round(W); H = Math.round(H);
     if (f > 0.02) {
-      k = shown === 2 && m && m.sg ? ((m.sg[3] + age(now)) / beatOf(2)) % 1 : 0.5; k = Math.min(k, 1 - k) * 2;      // 0 = 正在重拍上
+      k = shown === 2 && m && m.sog ? beatsOf(2, m.sog[3] + age(now)) % 1 : 0.5; k = Math.min(k, 1 - k) * 2;      // 0 = 正在重拍上
       g.globalAlpha = f * (shown === 2 ? 0.34 + 0.4 * (1 - k) * (1 - k) : 0.42); g.drawImage(edgeImg(W, H, false), 0, 0);
       staff(g, W, 9, now, f * 0.5, false, shown || 1);
     }
@@ -172,7 +173,7 @@
     return img('sf' + (foe ? 1 : 0), function () { var P = A.Pix(WAVE, 14), i, x, k, Y, h = (foe ? K[0] : S[1]).slice(1), c = [0, 2, 4].map(function (q) { return parseInt(h.substr(q, 2), 16); }); for (i = 0; i < 5; i++) for (x = 0; x < WAVE; x++) { Y = Math.round(2 + i * 2 + Math.sin((x >> 3 << 3) * WF + i * 0.12) * 2); k = (Y * WAVE + x) * 4; P.d[k] = c[0]; P.d[k + 1] = c[1]; P.d[k + 2] = c[2]; P.d[k + 3] = 255; } return P; });
   }
   function staff(g, W, y, now, al, foe, n) {
-    var i, x, sp = [0, 16, 26, 58][n] * (foe ? -1 : 1), off = scroll * sp, c = low() ? 4 : 7; g.globalAlpha = al * 0.62;
+    var i, x, sp = [0, 16, 26, 58, 12][n] * (foe ? -1 : 1), off = scroll * sp, c = low() ? 4 : 7; g.globalAlpha = al * 0.62;
     for (x = -Math.round(((off % WAVE) + WAVE) % WAVE); x < W; x += WAVE) g.drawImage(staffImg(foe), x, y - 2);
     g.globalAlpha = al; for (i = 0; i < c; i++) { x = ((i / c * (W + 40) + off) % (W + 40) + W + 40) % (W + 40) - 20; mid(g, noteImg(i % 7 === 3 ? 3 : i % 3, 0, foe), x, y + 4 + Math.sin((x + off) * WF) * 2 + ((i * 5) % 7 - 3)); }
   }
@@ -191,7 +192,7 @@
   function mate(id) { var N = Net(), a = N.roster[id], b = N.roster[N.myId]; return !!a && !!b && (!!(N.mode && N.mode.coop) || (a.team !== undefined && a.team >= 0 && a.team === b.team)); }
 
   // ---------------------------------------------------------------- 事件。ctx = { me, quiet, V, entOf, posOf, nameOf, charOfId, HUD }
-  function onSkill(e, ph, ck, t, ctx) { if (ph === 0 && e[1] === ctx.me) { var m = Net().me.mp; ctx.HUD.toast(m && m[0] === 0 ? '指揮台還在升起' : m && m[0] === 1 ? '正在舉棒' : '先按 V 登上指揮台', S[2]); if (Audio()) Audio().play('dry'); } return true; }
+  function onSkill(e, ph, ck, t, ctx) { if (ph === 0 && e[1] === ctx.me) { var m = Net().me.mp, w = e[3], nx = m ? m[3] : 1, NXT = ['', '慢板（Q）', '中板（E）', '急板（C）', '從頭再奏（R）', '返始詠嘆調（短按 V）或慢板（Q）']; ctx.HUD.toast(w === 1 || w === 3 ? '還沒輪到，下一首是' + NXT[nx] : w === 2 ? '這一首再演奏 ' + Math.ceil(m ? m[5] : 1) + ' 秒才能換' : w === 4 ? '急板再演奏 ' + Math.ceil(m ? m[5] : 1) + ' 秒才能從頭再奏' : m && m[0] === 0 ? '指揮台還在升起' : m && m[0] === 1 ? '正在舉棒' : '先按 V 登上指揮台', S[2]); if (Audio()) Audio().play('dry'); } return true; }
   function onShot(id, wi, x, y, a, t, ctx) { var v = ctx.V(id), me = id === ctx.me; v.shotT = t; if (ctx.quiet) return; x += Math.cos(a) * 14; y += Math.sin(a) * 14; if (Math.random() < 0.6) noteAt(x, y, { vx: Math.cos(a) * 26, vy: Math.sin(a) * 26 - 6, dur: 0.9 }); if (Audio()) Audio().play('batonwave', x, y, undefined, me ? 0.8 : 0.5); }
   function onHit(x, y, dir, dmg, mine, onMe) {
     var X = FX(); shot('ring', x, y, 0.24, { r0: 3, r1: 14, c: S[3] }); notes(x, y, 2, 3, 24, { dur: 1.1 }); if (Audio()) Audio().play('batonhit', x, y, undefined, mine ? 1 : 0.5);
@@ -212,22 +213,24 @@
         if (e[2] === 2) { shot('ring', e[3], e[4], 0.7, { r0: 20, r1: 64, c: B[4] }); notes(e[3], e[4], 8, 20, 30); } else if (e[2] === 4) { FX().impact(e[3], e[4], 0, 1.6); FX().shake(me ? 7 : 3, 0.3); for (i = 0; i < 3; i++) shot('ring', e[3], e[4], 0.3 + i * 0.12, { r0: 8, r1: 30 + i * 16, c: i ? S[1] : S[4], w: 2 }); notes(e[3], e[4], 16, 14, 90, { dur: 2.2 }); RS.add('burst', { x: e[3], y: e[4], r: 34, m: 'note', at: 0.1, t: 2.4 }); RS.mark('crack', { x: e[3], y: e[4], r: 24, m: 'stone', t: 5 }); }
         return;
       case 'oms':
-        k = songOf(e[2]); if (own) H.toast('♪ ' + k.en + '　' + SAY[e[2]][0] + (Net().mode && (Net().mode.coop || Net().mode.teams) ? '' : '（減半）'), S[3]); else H.toast('♪ 敵方：' + k.en + '　' + SAY[e[2]][1], B[4]);
-        if (e[4] && H.banner) H.banner('完整演出', own ? '急板 ' + Math.round(e[3]) + ' 秒' : '', ctx.charOfId(id), true, me); p = pdOf(id); if (!q && p) { shot('ring', p[1], p[2], 0.6, { r0: 22, r1: 90, c: S[3] }); notes(p[1], p[2], e[4] ? 18 : 9, 22, 60, { dur: 2 }); }
+        k = songOf(e[2]); if (own) H.toast('♪ ' + k.en + '　' + SAY[e[2]][0] + (e[4] ? '（強化）' : '') + (Net().mode && (Net().mode.coop || Net().mode.teams) ? '' : '（減半）'), S[3]); else H.toast('♪ 敵方：' + k.en + (SAY[e[2]][1] ? '　' + SAY[e[2]][1] : ''), B[4]);
+        if (e[2] === 4 && H.banner) H.banner(k.name, own ? (e[4] ? '三首都完整演完：效果 1.5 倍' : k.en) : '', ctx.charOfId(id), true, me); p = pdOf(id); if (!q && p) { shot('ring', p[1], p[2], 0.6, { r0: 22, r1: 90, c: S[3] }); notes(p[1], p[2], e[4] ? 18 : 9, 22, 60, { dur: 2 }); }
         return;
-      case 'ome': if (e[3] === 0 && PA.Score && playing.id === id) { PA.Score.finale(e[2]); playing.hold = t + 0.6; } return;
+      case 'ome': if (e[3] === 0 && PA.Score && playing.id === id) playing.hold = t + Math.max(0.6, PA.Score.finale(e[2]) || 0); return;
       case 'opg': pings = e[2].map(function (r) { return { id: r[0], x: r[1], y: r[2], big: r[3] === 1, t: t }; }); return;
+      case 'ocl': if (q) return; shot('ring', e[2], e[3], 0.4, { r0: 16, r1: 5, c: S[4] }); noteAt(e[2], e[3] - 10, { vy: -26, vx: 0, dur: 1.2 }); return;
       case 'obt': if (q) return; shot('ring', e[3], e[4], 0.22, { r0: 5, r1: 20, c: S[4], w: 2 }); noteAt(e[3], e[4] - 8, { vy: -30, vx: 0, dur: 0.8, k: 2 }); if (me && S0) S0.play('beathit', e[3], e[4], undefined, 1); return;
       case 'ohs': hes[id] = t + e[2] + 0.05; if (me && S0) S0.play('hesitate', undefined, undefined, undefined, 0.8); return;
       case 'odc':
-        if (e[2] === 1) { H.toast((me ? '從頭再奏：舉棒' : ctx.nameOf(id) + '：從頭再奏'), own ? S[4] : S[2]); if (S0 && !q) S0.play('dacapocast', e[3], e[4], undefined, 1, 900); if (!q) notes(e[3], e[4], 8, 30, -30, { dur: 1.4 }); return; }
-        if (e[2] === 3) { if (me) H.toast('從頭再奏中斷', S[2]); return; }
-        if (H.banner && own) H.banner('Da Capo', '從頭再奏', ctx.charOfId(id), true, me); if (q) return; if (S0) S0.play('dacapo', undefined, undefined, undefined, own ? 1 : 0.5); shot('ring', e[3], e[4], 0.8, { r0: 20, r1: 120, c: S[4], w: 2 });
-        for (i = 0; i < e[5].length; i++) { r = e[5][i]; shot('line', r[1], r[2], 0.9, { x1: r[3], y1: r[4] }); notes(r[3], r[4], r[5] ? 12 : 6, 8, 46, { dur: 2 }); shot('ring', r[3], r[4], 0.5, { r0: 26, r1: 6, c: S[4] }); if (r[0] === ctx.me) H.toast(r[5] ? '你回來了' : '回到 8 秒前', S[4]); }
+        if (e[2] === 1) { H.toast((me ? '從頭再奏：舉棒' : ctx.nameOf(id) + '：從頭再奏'), own ? S[4] : S[2]); if (PA.Score) PA.Score.capo(1); if (!q) notes(e[3], e[4], 8, 30, -30, { dur: 1.4 }); return; }
+        if (e[2] === 3) { if (PA.Score) PA.Score.capo(3); if (me) H.toast('從頭再奏中斷', S[2]); return; }
+        if (PA.Score) PA.Score.capo(2); FX().shake(own ? 7 : 5, 0.35);      // 巨響的那一下，畫面同時震一次（照「減少震動」的設定）
+        if (H.banner && own) H.banner('Da Capo', '從頭再奏', ctx.charOfId(id), true, me); if (q) return; shot('ring', e[3], e[4], 0.8, { r0: 20, r1: 120, c: S[4], w: 2 });
+        for (i = 0; i < e[5].length; i++) { r = e[5][i]; shot('line', r[1], r[2], 0.9, { x1: r[3], y1: r[4] }); notes(r[3], r[4], r[5] ? 12 : 6, 8, 46, { dur: 2 }); shot('ring', r[3], r[4], 0.5, { r0: 26, r1: 6, c: S[4] }); if (r[0] === ctx.me && !me) H.toast(r[5] ? '你回來了' : '回到 8 秒前', S[4]); }
         return;
     }
   }
-  var SAY = [null, ['每秒回復 4 生命、受傷 −15%', '移速、攻速 −10%'], ['跟著拍子打：傷害 +30%、冷卻 −0.3 秒', '小地圖失效，腳步聲不準'], ['移速、攻速 +20%、傷害 +10%', '放技能前多 0.3 秒，冷卻變慢']];
+  var SAY = [null, ['每秒回復 3 生命、受傷 −15%', '移速、攻速 −10%'], ['跟著拍子打：傷害 +30%、冷卻 −0.3 秒', '小地圖失效，腳步聲不準'], ['移速、攻速 +20%、傷害 +10%', '放技能前多 0.3 秒，冷卻變慢'], ['清除負面狀態、回血、傷害 +15%', '']];
 
   // ---------------------------------------------------------------- 每一幀
   var playing = { id: 0, hold: 0 }, lastSnap = -1;
@@ -235,15 +238,15 @@
     var N = Net(), i, b, m = N.me, l = pdl(), best = null, own, tick = N.latestTick; if (lastSnap !== tick) { lastSnap = tick; snapAt = t; }
     scroll += dt; for (i = bits.length - 1; i >= 0; i--) { b = bits[i]; b.t += dt; if (b.t >= b.dur) { bits.splice(i, 1); continue; } b.x += b.vx * dt; b.y += b.vy * dt; b.vx *= Math.exp(-1.4 * dt); b.vy += (-8 - b.vy) * Math.min(1, dt * 1.6); }
     for (i = shots.length - 1; i >= 0; i--) { shots[i].t += dt; if (shots[i].t >= shots[i].dur) shots.splice(i, 1); }
-    var f = m && m.sg ? m.sg[0] : 0, e = m && m.se ? m.se[0] : 0; if (f) shown = f; if (e) wasSong[1] = e; edge.f += ((f ? 1 : 0) - edge.f) * Math.min(1, dt * 3.5); edge.e += ((e ? 1 : 0) - edge.e) * Math.min(1, dt * 3.5);
+    var f = m && m.sog ? m.sog[0] : 0, e = m && m.se ? m.se[0] : 0; if (f) shown = f; if (e) wasSong[1] = e; edge.f += ((f ? 1 : 0) - edge.f) * Math.min(1, dt * 3.5); edge.e += ((e ? 1 : 0) - edge.e) * Math.min(1, dt * 3.5);
     if (pings.length && t - pings[0].t > 2.1) pings = [];
     // 樂曲：自己那一隊的優先（拍子要聽得到），沒有就聽敵方的
     for (i = 0; i < l.length; i++) if (l[i][7]) { own = l[i][0] === N.myId || mate(l[i][0]); if (!best || (own && !best.own) || (own === best.own && l[i][9] < best.d[9])) best = { d: l[i], own: own }; }
     if (PA.Score) { if (best) { playing.id = best.d[0]; PA.Score.sync(best.d[7], best.d[9] + age(t), !!(PA.DiesIrae && PA.DiesIrae.debug.on)); } else if (t > playing.hold) { playing.id = 0; PA.Score.sync(0, 0, false); } }
-    if (N.roster && Object.keys(N.roster).some(function (k) { return isLead(C.at(N.roster[k].ch)); })) warmUp();
+    if (N.roster && Object.keys(N.roster).some(function (k) { return isLead(C.at(N.roster[k].ch)); })) { warmUp(); if (PA.Score && PA.Score.warm) PA.Score.warm(); }      // 錄音：場上有他才下載
   }
   // 演奏中：指揮棒和樂團身邊慢慢冒出音符
-  function ambient(e, v, t, cd) { if (!isLead(cd) || !e.alive || e.act !== ACT.PODIUM) return; var d = pdOf(e.id); if (!d || !d[7]) return; if (t - (v.mdNt || 0) < [0, 0.7, 0.4, 0.22][d[7]]) return; v.mdNt = t; var s = SEAT[(Math.random() * SEAT.length) | 0]; noteAt(e.x + Math.cos(s[1]) * s[0], e.y + Math.sin(s[1]) * s[0], { dur: rnd(1.4, 2.4) }); }
+  function ambient(e, v, t, cd) { if (!isLead(cd) || !e.alive || e.act !== ACT.PODIUM) return; var d = pdOf(e.id); if (!d || !d[7]) return; if (t - (v.mdNt || 0) < [0, 0.7, 0.4, 0.22, 0.55][d[7]]) return; v.mdNt = t; var s = SEAT[(Math.random() * SEAT.length) | 0]; noteAt(e.x + Math.cos(s[1]) * s[0], e.y + Math.sin(s[1]) * s[0], { dur: rnd(1.4, 2.4) }); }
 
   // ---------------------------------------------------------------- 倒下：四格逐格播完，最後從邊緣開始散成音符
   function corpse(g, c, now, ch) {
@@ -256,13 +259,13 @@
   function reset() { bits.length = shots.length = 0; pings = []; pods = {}; hes = {}; edge.f = edge.e = 0; shown = null; playing.id = 0; playing.hold = 0; if (PA.Score) PA.Score.stop(); }
 
   // ---------------------------------------------------------------- 給 HUD 的
-  // { on 自己是指揮, ph, hp, max, step, wait, cast, tip, song 我方的 [第幾首, 剩幾秒, 幾折], foe 敵方的, weary, lag, vi }
+  // { on 自己是指揮, ph, hp, max, nx 輪到第幾首, done 完整演完的位元, wait 還要幾秒才能換下一首, cast, tip, play 正在演奏第幾首, playLeft, boost, song 我方的 [第幾首, 剩幾秒, 幾折, , 強化], foe 敵方的, weary, lag, vi, mate 隊友的指揮 [輪到第幾首, 從頭再奏還要幾秒] }
   var HO = {};
   function hudOf(mm) {
-    var p = mm.mp, d; HO.on = !!p; HO.song = mm.sg || null; HO.foe = mm.se || null; HO.weary = mm.wy || null; HO.lag = mm.lg || 0; HO.vi = Net().vi; if (!p) return HO;
-    HO.ph = p[0]; HO.hp = p[1]; HO.max = p[2]; HO.step = p[3]; HO.wait = p[4]; HO.cast = p[5]; HO.tip = p[6]; d = p[0] >= 0 ? pdOf(Net().myId) : null; HO.left = d ? d[6] : 0; HO.play = d ? d[7] : 0; HO.playLeft = d ? d[8] : 0; HO.full = !!(d && d[10]); return HO;
+    var p = mm.mp, d; HO.on = !!p; HO.song = mm.sog || null; HO.foe = mm.se || null; HO.weary = mm.wy || null; HO.lag = mm.lg || 0; HO.vi = Net().vi; HO.mate = null; for (var i = 0, l = pdl(); i < l.length; i++) if (l[i][12] && l[i][0] !== Net().myId && l[i][3]) HO.mate = [l[i][12], l[i][13]]; if (!p) return HO;
+    HO.ph = p[0]; HO.hp = p[1]; HO.max = p[2]; HO.nx = p[3]; HO.done = p[4]; HO.wait = p[5]; HO.cast = p[6]; HO.tip = p[7]; d = p[0] >= 0 ? pdOf(Net().myId) : null; HO.left = d ? d[6] : 0; HO.play = d ? d[7] : 0; HO.playLeft = d ? d[8] : 0; HO.boost = !!(d && d[10]); return HO;
   }
-  function tipText(n) { return n ? (n === 1 || n === 6 ? '建議：' + TIPT[n] + ' → 按 V' : '建議：' + TIPT[n] + ' → 按 ' + TIPS[n]) : ''; }
+  function tipText(n, nx) { return !n ? '' : '建議：' + TIPT[n] + (n === 8 ? '' : ' → ' + (n === 6 && nx !== 5 ? '按 V' : TIPS[n].charAt(1) ? TIPS[n] : '按 ' + TIPS[n])); }
 
   function guard(name, fn, draws, fallback) {
     return function (g) {

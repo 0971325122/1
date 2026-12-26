@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>樂團指揮試聽</title>
+<style>
+:root { --bg: #0b0f1c; --panel: #141b30; --line: #2a3a63; --ink: #eef2fa; --dim: #9aa6c4; --blue: #7fa6e8; --silver: #c9d3e6; --gold: #efe6c8; color-scheme: dark; }
+* { box-sizing: border-box; } body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif; }
+main { max-width: 860px; margin: 0 auto; padding: 24px 16px 60px; } h1 { font-size: 24px; margin: 0 0 4px; } p { margin: 0 0 12px; } .dim { color: var(--dim); font-size: 14px; }
+.vol { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 16px 0; } .vol label { display: flex; align-items: center; gap: 8px; } input[type=range] { width: 160px; accent-color: var(--blue); }
+.piece { background: var(--panel); border-left: 4px solid var(--silver); padding: 14px 16px; margin: 0 0 12px; } .piece h2 { font-size: 18px; margin: 0; } .piece .dim { margin: 2px 0 10px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } button { font: inherit; color: var(--ink); background: #1d2a4e; border: 1px solid var(--line); padding: 8px 16px; min-height: 44px; cursor: pointer; } button:hover { border-color: var(--blue); } button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; } button.on { background: var(--silver); color: #0b0f1c; } button:disabled { opacity: 0.45; cursor: default; }
+.time { font-variant-numeric: tabular-nums; margin-left: auto; color: var(--dim); } canvas { display: block; width: 100%; height: 84px; margin-top: 10px; background: #0d1326; cursor: pointer; touch-action: manipulation; } #beats { height: 120px; } .tag { font-size: 13px; padding: 1px 8px; border: 1px solid var(--line); color: var(--dim); } .tag.no { color: var(--gold); border-color: var(--gold); }
+#lamp { width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--silver); background: transparent; }
+</style></head><body><main>
+<h1>樂團指揮試聽</h1>
+<p>用的是遊戲裡同一份錄音、拍點表和播放程式。點波形可以跳到那個位置。</p>
+<div class="vol"><label>主音量 <input id="v0" type="range" min="0" max="100" value="80"></label><label>樂章音量 <input id="v1" type="range" min="0" max="100" value="70"></label></div>
+<div id="list"></div>
+<script>/*SCRIPTS*/</script>
+<script>
+(function () {
+  'use strict';
+  var PA = window.PA, S, ctx = null, out = null, S0 = { volume: 0.8, music: 0.7 }, subs = [], cur = null, t0 = 0, raf = 0, bufs = {}, waves = {}, click = false, nextClick = 0;
+  PA.Settings = { data: S0, on: function (f) { subs.push(f); } }; PA.Audio = { bus: function () { return ctx && ctx.state === 'running' ? { ctx: ctx, out: out } : null; } };
+  function bytes(b64) { var s = atob(b64), a = new Uint8Array(s.length), i; for (i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a.buffer; }
+  // 遊戲的播放程式用 fetch 拿錄音：這裡直接給它包在頁面裡的那一份
+  var synthOnly = false; window.fetch = function (u) { var d = window.AUDIO[u]; return synthOnly || !d ? Promise.reject(new Error('沒有錄音')) : Promise.resolve({ ok: true, arrayBuffer: function () { return Promise.resolve(bytes(d)); } }); };
+  S = window.PA.Score; var synth = null;
+  function wake() { if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)(); out = ctx.createGain(); out.gain.value = S0.volume; out.connect(ctx.destination); S.warm(); } if (ctx.state !== 'running') return ctx.resume(); return Promise.resolve(); }
+  var ITEMS = [
+    { n: 1, key: 'Q', name: 'Adagio Cantabile　如歌的慢板', secs: 45, by: '貝多芬《悲愴》第二樂章，Paul Pitman，CC0' },
+    { n: 2, key: 'E', name: 'Moderato　中板', secs: 45, by: '比才〈鬥牛士之歌〉副歌，Damrosch Orchestra，1903 年，公有領域（Quork QTar 降噪）', beats: true },
+    { n: 3, key: 'C', name: 'Presto Passionato　熱情的急板', secs: 40, by: '舒曼 Presto passionato WoO 5/2，Martin Grütter，CC BY 3.0' },
+    { n: 0, key: 'R', name: 'Da Capo　從頭再奏', secs: 2.4, by: '海頓《驚愕》第二樂章的主題，程式合成；1.5 秒的主題 → 全樂團巨響＋蜂鳴器' },
+    { n: 4, key: 'V', name: 'Miserere　返始詠嘆調', secs: 45, by: '阿雷格里 Miserere，Cantores Carmeli Linz／Michael Stenov，CC BY-SA 4.0' }
+  ];
+  var list = document.getElementById('list');
+  ITEMS.forEach(function (q) {
+    var d = document.createElement('section'), F = q.n ? S.FILES[q.n] : null, has = !!(F && window.AUDIO[F.src]); q.has = has; d.className = 'piece';
+    d.innerHTML = '<h2></h2><p class="dim"></p><div class="row"></div>'; d.querySelector('h2').textContent = q.key + '　' + q.name; d.querySelector('.dim').textContent = q.by; list.appendChild(d); q.row = d.querySelector('.row'); q.el = d;
+    if (q.n && !has) { var tg = document.createElement('span'); tg.className = 'tag no'; tg.textContent = '錄音還沒放進來'; q.row.appendChild(tg); }
+    if (q.n) { q.b = btn(q, has ? '播放錄音' : '播放錄音', function () { play(q, 0, false); }); q.b.disabled = !has; q.s = btn(q, '播放合成版', function () { play(q, 0, true); }); } else q.b = btn(q, '播放', function () { play(q, 0, false); });
+    if (q.beats) { q.c = btn(q, '加上拍點的滴答聲', function () { click = !click; q.c.classList.toggle('on', click); }); q.lamp = document.createElement('span'); q.lamp.id = 'lamp'; q.lamp.title = '判定範圍內會亮'; q.row.appendChild(q.lamp); }
+    q.t = document.createElement('span'); q.t.className = 'time'; q.row.appendChild(q.t);
+    if (q.n) { q.cv = document.createElement('canvas'); if (q.beats) q.cv.id = 'beats'; d.appendChild(q.cv); q.cv.addEventListener('click', function (e) { var r = q.cv.getBoundingClientRect(); play(q, (e.clientX - r.left) / r.width * span(q), cur && cur.q === q ? cur.syn : !has); }); }
+    if (q.beats) { var p = document.createElement('p'); p.className = 'dim'; p.style.marginTop = '8px'; p.textContent = '每一條直線是一個重拍（' + PA.BEATS.T.length + ' 個），線兩邊的淡色是判定範圍（前後 0.12 秒）。間隔 ' + minmax() + ' 秒，跟著真人的速度變。'; d.appendChild(p); }
+  });
+  function minmax() { var T = PA.BEATS.T, a = 9, b = 0, i; for (i = 1; i < T.length; i++) { a = Math.min(a, T[i] - T[i - 1]); b = Math.max(b, T[i] - T[i - 1]); } return a.toFixed(2) + ' ~ ' + b.toFixed(2); }
+  function btn(q, text, f) { var b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.addEventListener('click', f); q.row.appendChild(b); return b; }
+  function span(q) { return Math.max(q.secs, q.n && S.FILES[q.n].len || 0); }
+  function halt() { if (cur) { var c = cur; cur = null; (c.syn ? synth : S).stop(); mark(c.q, null); c.q.t.textContent = ''; draw(c.q, -1); } }
+  function mark(q, w) { if (q.b) { q.b.classList.toggle('on', w === 'rec'); q.b.textContent = w === 'rec' ? '停止' : q.n ? '播放錄音' : '播放'; } if (q.s) { q.s.classList.toggle('on', w === 'syn'); q.s.textContent = w === 'syn' ? '停止' : '播放合成版'; } }
+  function play(q, from, syn) {
+    if (cur && cur.q === q && cur.syn === syn && !from) { halt(); return; }
+    wake().then(function () {
+      halt(); if (syn && !synth) { synthOnly = true; synth = window.PA.ScoreMake(); synth.warm(); synthOnly = false; }
+      t0 = ctx.currentTime - from; cur = { q: q, syn: syn, done: 0 }; nextClick = 0; mark(q, syn ? 'syn' : 'rec'); if (!q.n) S.capo(1); if (!raf) raf = requestAnimationFrame(tick);
+    });
+  }
+  function tick() {
+    raf = 0; if (!cur) return; var q = cur.q, t = ctx.currentTime - t0, P = cur.syn ? synth : S;
+    if (q.n) { if (t < q.secs) P.sync(q.n, t, false); else if (!cur.done) { cur.done = 1; if (cur.syn) P.finale(q.n); } if (t > span(q) + (cur.syn ? 2 : 0.1)) { halt(); return; } }
+    else { if (t >= 1.5 && !cur.done) { cur.done = 1; S.capo(2); } if (t > 3) { halt(); return; } }
+    q.t.textContent = t.toFixed(1) + ' / ' + span(q).toFixed(1) + ' 秒';
+    if (q.beats) { q.lamp.style.background = Math.abs(PA.BEATS.off(t)) <= 0.12 ? '#efe6c8' : 'transparent'; if (click) { var n = PA.BEATS.next(Math.max(nextClick, t)); if (n < t + 0.15) { tock(t0 + n); nextClick = n + 0.01; } } }
+    draw(q, t); raf = requestAnimationFrame(tick);
+  }
+  function tock(at) { var o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 1800; g.gain.setValueAtTime(0.0001, at); g.gain.linearRampToValueAtTime(0.35, at + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.05); o.connect(g); g.connect(out); o.start(at); o.stop(at + 0.06); }
+  // 波形
+  function draw(q, t) {
+    var c = q.cv; if (!c) return; var r = c.getBoundingClientRect(), k = window.devicePixelRatio || 1, W = Math.round(r.width * k), H = Math.round(r.height * k); if (!W) return; if (c.width !== W || c.height !== H) { c.width = W; c.height = H; } var g = c.getContext('2d'), L = span(q), w = waves[q.n], i, x, h, T = PA.BEATS.T; g.clearRect(0, 0, W, H);
+    if (q.beats) { g.fillStyle = 'rgba(239,230,200,0.13)'; for (i = 0; i < T.length; i++) g.fillRect((T[i] - 0.12) / L * W, 0, 0.24 / L * W, H); }
+    if (w) { g.fillStyle = '#7fa6e8'; for (x = 0; x < W; x += 2) { h = w[Math.floor(x / W * w.length)] * H * 0.92; g.fillRect(x, (H - h) / 2, 1.4, Math.max(1, h)); } }
+    if (q.beats) { g.fillStyle = '#efe6c8'; for (i = 0; i < T.length; i++) g.fillRect(Math.round(T[i] / L * W), 0, Math.max(1, k), H); }
+    g.fillStyle = 'rgba(201,211,230,0.5)'; g.fillRect(Math.round(q.secs / L * W), 0, 1, H); if (t >= 0) { g.fillStyle = '#fff'; g.fillRect(Math.round(t / L * W), 0, 2 * k, H); }
+  }
+  ITEMS.forEach(function (q) { if (!q.n) return; draw(q, -1); var F = S.FILES[q.n], d = window.AUDIO[F.src]; if (!d) return; var oc = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, 44100); oc.decodeAudioData(bytes(d), function (b) { var x = b.getChannelData(0), n = 900, o = [], i, j, m, s = Math.floor(x.length / n), sk = b.duration > F.len + 0.02 ? Math.round(0.025 * 44100) : 0; for (i = 0; i < n; i++) { m = 0; for (j = 0; j < s; j += 4) m = Math.max(m, Math.abs(x[i * s + j + sk] || 0)); o.push(m); } waves[q.n] = o; q.dur = b.duration; draw(q, -1); }); });
+  window.addEventListener('resize', function () { ITEMS.forEach(function (q) { draw(q, cur && cur.q === q ? ctx.currentTime - t0 : -1); }); });
+  document.getElementById('v0').addEventListener('input', function () { S0.volume = this.value / 100; if (out) out.gain.value = S0.volume; });
+  document.getElementById('v1').addEventListener('input', function () { S0.music = this.value / 100; subs.forEach(function (f) { f('music'); }); });
+  window.LISTEN = { ITEMS: ITEMS, play: play, halt: halt, get cur() { return cur; }, get ctx() { return ctx; }, get out() { return out; }, S: S };
+})();
+</script>
+</main></body></html>

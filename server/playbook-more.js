@@ -404,13 +404,13 @@ module.exports = function install(BOOK, T) {
     }
   };
 
-  // ================================================================== 樂團指揮（V0.47）：登台、選曲、從頭再奏都在 server/mind-band.js；這裡是沒登台的時候怎麼站、對上每個角色要注意什麼
+  // ================================================================== 樂團指揮（V0.47）：登台、換曲、從頭再奏都在 server/mind-band.js；這裡是沒登台的時候怎麼站、對上每個角色要注意什麼
   BOOK.conductor = {
-    style: '在隊伍後方有掩體的地方登台，照情勢選曲；台子快碎了先下台，不等到被打碎；自己不拿來換人',
+    style: '在隊伍後方有掩體的地方登台，照順序演奏，三首盡量演完（返始詠嘆調會強一半），從頭再奏留到救得回最多人的時候；台子快碎了先下台，不等到被打碎；自己不拿來換人',
     band: (M, f) => (f.arm.gun ? [120, 172] : [Math.max(110, f.arm.R + 70), 172]),
-    combos: [                                                                    // 只給人看：真的怎麼接在 server/mind-songs.js 的 choose（照局勢選，接得起來才接）
-      { id: '完整演出', steps: ['adagio', 'moderato', 'presto'] },
-      { id: '追擊', steps: ['moderato', 'presto'] }
+    combos: [                                                                    // 只給人看：順序是固定的，什麼時候換在 server/mind-songs.js 的 decide
+      { id: '一輪', steps: ['adagio', 'moderato', 'presto', 'dacapo'] },
+      { id: '返始', steps: ['dacapo', 'adagio'] }                               // 中間短按 V 演奏返始詠嘆調
     ],
     strong: () => 0,
     weak: () => 0.8,                                                             // 沒登台的他隨時都好打；登了台要先拆台（podHp）

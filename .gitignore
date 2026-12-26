@@ -7,3 +7,6 @@ npm-debug.log*
 dist/
 # 劇本的製作資料只留在本機
 docs/private/
+
+# 樂團指揮錄音的原始檔（剪好的在 public/audio；怎麼剪見 tools/conductor-audio.js）
+audio-src/

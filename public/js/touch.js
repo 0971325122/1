@@ -400,6 +400,7 @@
     track(el.aux, function (e) {
       if (!enabled || ax.id >= 0 || el.aux.classList.contains('hidden')) return false;
       ax.id = e.pointerId; ax.sx = e.clientX; ax.sy = e.clientY; ax.dx = ax.dy = 0; ax.drag = false; cls(el.aux, 'down', true);
+      if (view.aux && view.aux.kind === 'podium') latch.aux = true;      // V0.48：按下去就算，按著不放 = 長按（返始詠嘆調開放時下台）
       return true;
     }, function (e) {
       if (e.pointerId !== ax.id) return;
@@ -409,7 +410,7 @@
       if (e.pointerId !== ax.id) return;
       var K = view.aux;
       if (K && K.kind === 'flue') { if (e.type === 'pointerup' && enabled) emit('aux'); }      // V0.21：鑽煙囪——叫出選單，用手指點煙囪
-      else if (K && K.kind === 'podium') { if (e.type === 'pointerup' && enabled) latch.aux = true; }      // V0.47：升起／下台，不用決定方向
+      else if (K && K.kind === 'podium') { /* 按下去的時候已經算了 */ }
       else if (K && e.type === 'pointerup' && enabled) {
         var al = ax.drag ? auxAim() : { a: (mv.id >= 0 && mv.mag > MOVE_DEAD ? mv.ang : aimA), L: K.range };
         hold.until = nowS() + THROW_HOLD; hold.a = al.a; hold.L = al.L; hold.lob = false; hold.skill = true; aimA = al.a;
@@ -599,7 +600,7 @@
     var holding = sk[0] >= 0 || sk[1] >= 0 || sk[2] >= 0;
     for (var i = 0; i < 3; i++) if ((sk[i] >= 0 && !defer[i]) || latch.k[i]) b |= SLOT_BITS[i];
     if (latch.fly) b |= IN.FLY;
-    if (latch.aux) b |= IN.CSKILL;                         // 附屬技能（V0.8）
+    if (latch.aux || (ax.id >= 0 && view.aux && view.aux.kind === 'podium')) b |= IN.CSKILL;                         // 附屬技能（V0.8）
     if (latch.swap) b |= IN.SWAP;                          // 換技能組（V0.8）
     if (latch.ult) b |= IN.ULT;                            // 終結技（V0.8.1）
     if (latch.thr) b |= IN.THROW;
@@ -690,7 +691,7 @@
       var lack = need ? Math.max(0, need - (kk.kind === 'vow' ? Math.max(0, h.ob || 0) : (h.bl || 0))) : 0;      // V0.10.1：誓約消耗的是被動 oath 的層數
       if (kk && kk.kind === 'shed' && h.wr && h.wr[0] === 0) lack = -1;                          // V0.17：撕皮要身上有皮（-1 = 不亮，不寫數字）
                                         // 要消耗層數的技能（永恆血夜、體液循環）：層數不夠就不亮，按鈕上寫還差幾層
-      if (kk && kk.piece && h.mae && h.mae.on && h.mae.ph !== 1) lack = -1;                       // V0.47：還沒登台（-1 = 不亮，不寫數字）
+      if (kk && kk.piece && h.mae && h.mae.on && (h.mae.ph !== 1 || !(h.mae.nx === kk.piece || (kk.piece === 1 && h.mae.nx === 5)) || (h.mae.nx === kk.piece && h.mae.wait > 0.05))) lack = -1;      // V0.47：還沒登台、V0.48：還沒輪到（-1 = 不亮，不寫數字）
       if (kk && kk.kind === 'furioso' && h.masq && h.masq.on) { lack = 9; for (var nk = 0; nk < 9; nk++) if (h.masq.got & (1 << nk)) lack--; }      // V0.43
       if (kk && kk.kind === 'gnaw' && kk.level > 0 && h.char && h.char.hunger) {               // 主動的食人巫術（V0.7.2）：飢餓的等級不夠，按鈕上寫還要再吃幾人
         var gtier = h.char.hunger.tiers[kk.level - 1];

@@ -521,8 +521,11 @@
       out.push(['升起', num(k.rise) + ' 秒升到最高，期間不能移動；升起中生命從 ' + num(k.baseHp) + ' 慢慢長到 ' + num(k.hp)]);
       out.push(['在台上', '不能移動，可以普攻、丟投擲物；不受任何負面狀態影響，推不動、抓不到']);
       out.push(['指揮台', num(k.hp) + ' 生命，替他承受所有傷害（處決、即死也是：台子直接碎掉）；比人大，比較好打中']);
-      out.push(['下台', '再按一次 V；冷卻 ' + num(k.cooldown) + ' 秒']);
-      out.push(['被打碎', '演奏中斷、暈眩 ' + num(k.stun) + ' 秒，' + num(k.broken) + ' 秒後才能再升起']);
+      out.push(['順序', 'Q → E → C → R → V → 回到 Q。用過就鎖住，從頭再奏之後才全部重新開放；每首至少演奏 ' + num(k.minPlay) + ' 秒才能換下一首，沒演完的部分放棄']);
+      out.push(['下台', '再按一次 V（返始詠嘆調開放時改成長按 ' + num(k.hold, 1) + ' 秒）；冷卻 ' + num(k.cooldown) + ' 秒']);
+      out.push(['被打碎', '演奏中斷、暈眩 ' + num(k.stun) + ' 秒，' + num(k.broken) + ' 秒後才能再升起；正在演奏的那首算用掉，重新升台後從下一首接著演（倒下也一樣）']);
+      out.push(['返始詠嘆調', '從頭再奏之後短按 V，' + num(k.aria.duration) + ' 秒，只能用一次；直接開始慢板就放棄。清除全隊負面狀態（之後每 ' + num(k.aria.every) + ' 秒再清一次）、每秒回復 ' + num(k.aria.heal) + '、受到的傷害 −' + pct(k.aria.taken) + '、傷害 +' + pct(k.aria.dealt) + '（不用對拍子）、移速與攻速 +' + pct(k.aria.move)]);
+      out.push(['完整演完', 'Q、E、C 都演到最後、沒有提早換：返始詠嘆調的數值 ×' + num(k.aria.boost, 1)]);
       out.push(['敵我', '兩邊各有一名指揮可以同時演奏；同隊兩名指揮，後面開始的取代前面的，效果不疊加']);
       out.push(['沒有隊友的模式', '我方效果給自己，數值 ×' + num(k.solo, 2) + '；敵方效果不變']);
     } else if (k.kind === 'adagio') {
@@ -531,22 +534,21 @@
       out.push(['敵方', '移速 −' + pct(k.slow) + '、攻速 −' + pct(k.lag)]);
       out.push(['情報', '我方看得到全場所有人的生命']);
     } else if (k.kind === 'moderato') {
-      out.push(['演奏', num(k.duration) + ' 秒，每 ' + num(k.beat, 2) + ' 秒一拍（腳下的圈收到最小、畫面邊緣最亮、定音鼓的那一下）']);
+      out.push(['演奏', num(k.duration) + ' 秒，重拍跟著錄音走，大約一秒一次、真人演奏會浮動（腳下的圈收到最小、畫面邊緣最亮的那一刻）']);
       out.push(['我方', '攻擊在拍子前後 ' + num(k.window, 2) + ' 秒內命中：傷害 +' + pct(k.bonus) + '，所有技能冷卻 −' + num(k.cut) + ' 秒（一拍最多一次）；流血、燃燒、爆炸不算']);
       out.push(['敵方', '小地圖失效，腳步聲的方向變得不準']);
-      out.push(['情報', '每 ' + num(k.ping) + ' 秒顯示一次全部敵人的位置，並看得到誰的大招已經好了（有 R 的看 R，其他看 C）']);
+      out.push(['情報', '每 ' + num(k.ping) + ' 秒顯示一次全部敵人的位置，並看得到誰的大招已經好了（有 R 的看 R，其他看 C 或冷卻最長的那一招）']);
     } else if (k.kind === 'presto') {
       out.push(['演奏', num(k.duration) + ' 秒；結束後我方 ' + num(k.wearyTime) + ' 秒內移速 −' + pct(k.weary)]);
       out.push(['我方', '移速 +' + pct(k.move) + '、攻速 +' + pct(k.haste) + '、傷害 +' + pct(k.dealt)]);
       out.push(['敵方', '放技能前多 ' + num(k.delay) + ' 秒前搖，冷卻恢復變慢 ' + pct(k.drag)]);
       out.push(['情報', '生命低於 ' + pct(k.low) + ' 的敵人，全隊都看得到']);
-      out.push(['完整演出', '照 Q → E → C 的順序，上一首還在演奏、或結束後 ' + num(c && c.aux ? c.aux.grace : 1) + ' 秒內接上：急板延長到 ' + num(k.fullDuration) + ' 秒，結束後不會變慢']);
     } else if (k.kind === 'dacapo') {
-      out.push(['條件', '要在指揮台上；舉棒 ' + num(k.cast) + ' 秒，被打碎就中斷（不進冷卻）']);
+      out.push(['條件', '急板開始 ' + num(c && c.aux ? c.aux.minPlay : 15) + ' 秒之後，要在指揮台上；舉棒 ' + num(k.cast) + ' 秒，被打碎就中斷（不進冷卻）']);
       out.push(['隊友', '回到 ' + num(k.back) + ' 秒前的位置和生命；這段時間裡重生過的人回到重生的那一刻']);
       out.push(['倒下的隊友', num(k.back) + ' 秒內倒下的復活，生命 ' + pct(k.revive) + '；被永久刪除的人救不回來']);
-      out.push(['之後', '指揮台立刻降下，不論剩多少生命']);
-      out.push(['沒有隊友的模式', '自己回到 ' + num(k.back) + ' 秒前的位置，生命補回差額的一半']);
+      out.push(['之後', '指揮台留著；Q、E、C 全部重新開放，並開放一次返始詠嘆調']);
+      out.push(['沒有隊友的模式', '自己的生命和指揮台，各補回 ' + num(k.back) + ' 秒內失去的一半']);
     } else if (k.kind === 'judgment') {                           // ---- V0.36（神父）----
       out.push(['範圍', '準心指的地方（最遠 ' + num(k.range) + ' px）、半徑 ' + num(k.radius) + ' px；牆和掩體擋不住']);
       out.push(['落釘', num(k.warn) + ' 秒預兆後，' + num(k.nails) + ' 根釘每隔 ' + num(k.gap, 2) + ' 秒落下一根；範圍裡的每個人每一根都受 ' + num(k.damage) + ' 傷害、附加 ' + num(k.add) + ' 根釘']);

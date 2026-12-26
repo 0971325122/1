@@ -228,18 +228,27 @@
     }
     sig = m.scar ? 'x' : String(m.mask); if (last.mqS !== sig) { last.mqS = sig; cls(box, 'scar', m.scar); el['hud-masq-mask'].textContent = m.scar ? K.mask.scarName : '面具 ' + m.mask; width('hud-masq-bar', m.scar ? 0 : m.mask / Math.max(1, K.mask.armor)); }
   }
-  // ---- V0.47（樂團指揮）：指揮台還剩多少、正在演奏哪一首、完整演出接到第幾首、建議；慢板的時候另外一塊「全場的生命」。s.mae 見 ensemble.js 的 hudOf
+  // ---- V0.47（樂團指揮）：指揮台還剩多少、正在演奏哪一首、一排樂譜（V0.48）、建議；慢板的時候另外一塊「全場的生命」。s.mae 見 ensemble.js 的 hudOf
   function maeHud(s, width) {
     var box = el['hud-mae'], Q = PA.Ensemble, m = s.mae, on = !!(box && Q && m && m.on && s.alive), sig, i, p, k;
     if (!box || !Q) return;
     if (last.maeOn !== on) { last.maeOn = on; cls(box, 'hidden', !on); if (on) box.title = s.char.aux ? s.char.aux.name + '：' + s.char.aux.desc : ''; }
     if (on) {
       k = m.play ? Q.songOf(m.play) : null;
-      sig = m.cast > 0 ? '從頭再奏' : k ? '♪ ' + k.en + (m.full ? '（完整演出）' : '') : m.ph === 1 ? '指揮台　可以演奏' : m.ph === 0 ? '指揮台升起中' : '不在指揮台上'; if (last.maeN !== sig) { last.maeN = sig; el['hud-mae-name'].textContent = sig; }
+      sig = m.cast > 0 ? '從頭再奏' : k ? '♪ ' + k.en + (m.boost ? '（強化）' : '') : m.ph === 1 ? '指揮台　可以演奏' : m.ph === 0 ? '指揮台升起中' : '不在指揮台上'; if (last.maeN !== sig) { last.maeN = sig; el['hud-mae-name'].textContent = sig; }
       sig = m.cast > 0 ? secs(m.cast) : k ? secs(m.playLeft) : m.ph === 0 ? secs(m.left) : ''; if (last.maeT !== sig) { last.maeT = sig; el['hud-mae-time'].textContent = sig; }
       width('hud-mae-bar', m.ph >= 0 ? m.hp / Math.max(1, m.max) : 0); cls(box, 'weak', m.ph === 1 && m.hp < m.max * 0.3); cls(box, 'off', m.ph < 0);
-      sig = m.step + '|' + (m.wait > 0 ? secs(m.wait) : ''); if (last.maeS !== sig) { last.maeS = sig; p = el['hud-mae-pips'].children; for (i = 0; i < 3; i++) cls(p[i], 'on', m.step > i); el['hud-mae-wait'].textContent = m.wait > 0 ? secs(m.wait) + '內接上' : (m.step === 1 ? '接著按 E' : m.step === 2 ? '接著按 C' : ''); }
-      sig = Q.tipText(m.tip); if (last.maeP !== sig) { last.maeP = sig; el['hud-mae-tip'].textContent = sig; cls(el['hud-mae-tip'], 'on', !!sig); }
+      // 一排樂譜：用過的打勾（完整演完的是實心音符）、正在演奏的亮著寫剩幾秒、下一首有框、還鎖著的是暗的
+      sig = m.nx + '|' + m.done + '|' + (m.play || 0) + '|' + Math.ceil(m.playLeft || 0) + '|' + (m.cast > 0 ? 1 : 0); if (last.maeS !== sig) {
+        last.maeS = sig; p = el['hud-mae-score'].children;
+        for (i = 0; i < 5; i++) {
+          var n5 = i + 1, now5 = i < 3 ? m.play === n5 : i === 3 ? m.cast > 0 : m.play === 4, used = !now5 && (m.nx === 5 ? false : m.play === 4 || i === 4 ? false : i < 3 ? n5 < m.nx : false), next = !now5 && (m.nx === 5 ? i === 4 || i === 0 : i < 4 && n5 === m.nx);
+          p[i].className = (now5 ? 'now' : used ? 'used' : next ? 'next' : 'lock') + (used && (m.done >> i) & 1 ? ' full' : '');
+          p[i].textContent = 'QECRV'.charAt(i) + (now5 && i !== 3 ? ' ' + Math.ceil(m.playLeft) : used ? ((m.done >> i) & 1 ? ' ♪' : ' –') : '');
+        }
+      }
+      sig = m.ph !== 1 || m.cast > 0 ? '' : m.nx === 5 ? '短按 V 返始詠嘆調　長按 V 下台' : m.wait > 0.05 ? (m.nx === 4 ? 'R 還要 ' : 'QEC'.charAt(m.nx - 1) + ' 還要 ') + secs(m.wait) : m.nx === 4 ? ((s.uc || 0) > 0.05 ? 'R 冷卻中 ' + secs(s.uc) : '可以從頭再奏') : m.play ? '可以換下一首' : ''; if (last.maeW !== sig) { last.maeW = sig; el['hud-mae-wait'].textContent = sig; }
+      sig = Q.tipText(m.tip, m.nx); if (last.maeP !== sig) { last.maeP = sig; el['hud-mae-tip'].textContent = sig; cls(el['hud-mae-tip'], 'on', !!sig); }
     }
     vitals(s, m && s.alive ? m.vi : null);
   }
@@ -334,7 +343,7 @@
         'hud-pact', 'hud-pact-icon', 'hud-pact-name', 'hud-pact-left', 'hud-pact-ammo', 'hud-pact-note', 'hud-aim',
         'hud-offer', 'hud-offer-name', 'hud-offer-icon', 'hud-offer-set', 'hud-offer-pips', 'hud-offer-note', 'hud-gifts', 'hud-gifts-name', 'hud-gifts-pips', 'hud-gifts-note', 'hud-gifts-bar',
         'hud-fate', 'hud-fate-dial', 'hud-fate-line', 'hud-fate-bicon', 'hud-fate-boon', 'hud-fate-seal', 'hud-fate-ties', 'hud-cov', 'hud-cov-icon', 'hud-cov-cd', 'hud-cov-num', 'hud-cov-name',      // V0.33
-        'hud-mae', 'hud-mae-name', 'hud-mae-time', 'hud-mae-bar', 'hud-mae-pips', 'hud-mae-wait', 'hud-mae-tip', 'hud-vitals',      // V0.47
+        'hud-mae', 'hud-mae-name', 'hud-mae-time', 'hud-mae-bar', 'hud-mae-score', 'hud-mae-wait', 'hud-mae-tip', 'hud-vitals',      // V0.47
         'hud-masq', 'hud-masq-next', 'hud-masq-name', 'hud-masq-nine', 'hud-masq-count', 'hud-masq-prey', 'hud-masq-bless', 'hud-masq-mask', 'hud-masq-bar',      // V0.43
         'hud-skin', 'hud-skin-icon', 'hud-skin-name', 'hud-skin-note', 'hud-skin-bar'].forEach(function (id) { el[id] = $(id); });
       LURE_ROWS.forEach(function (k) { ['', '-n', '-m', '-t'].forEach(function (p) { el['hud-lure-' + k + p] = $('hud-lure-' + k + p); }); });
@@ -747,7 +756,7 @@
           var vxv = s.alive && s.masq ? s.masq.vx : null;
           lureRow('vx', !!vxv, '緩速', vxv ? '移速 −' + vxv[1] + '%' : '', vxv ? secs(vxv[0]) : '', '被鞭子抽中，或跨過地上凝固的血');      // V0.43
           var mae = s.alive ? s.mae : null, msg = mae && mae.song, mfo = mae && mae.foe, EQ = PA.Ensemble;      // V0.47（樂團指揮）
-          lureRow('sg', !!msg && !(mae.on && mae.play), msg ? '♪ ' + EQ.songOf(msg[0]).en : '', msg ? EQ.say[msg[0]][0] + (msg[2] < 100 ? '（減半）' : '') : '', msg ? secs(msg[1]) : '', msg ? EQ.songOf(msg[0]).desc : '');
+          lureRow('sg', !!msg && !(mae.on && mae.play), msg ? '♪ ' + EQ.songOf(msg[0]).en : '', msg ? EQ.say[msg[0]][0] + (msg[4] ? '（強化）' : '') + (msg[2] < 100 ? '（減半）' : '') + (mae.mate && mae.mate[1] >= 0 && mae.mate[1] <= 15 ? '　快從頭再奏了' : '') : '', msg ? secs(msg[1]) : '', msg ? EQ.songOf(msg[0]).desc : '');
           lureRow('se', !!mfo, mfo ? '敵方　' + EQ.songOf(mfo[0]).en : '', mfo ? EQ.say[mfo[0]][1] : '', mfo ? secs(mfo[1]) : '', mfo ? EQ.songOf(mfo[0]).desc : '');
           lureRow('wy', !!(mae && mae.weary), '曲終的疲倦', mae && mae.weary ? '移速 −' + mae.weary[1] + '%' : '', mae && mae.weary ? secs(mae.weary[0]) : '', '急板結束之後的幾秒');
           lureRow('lg', !!(mae && mae.lag > 0), '音波', '攻速 −10%', mae && mae.lag > 0 ? secs(mae.lag) : '', '被指揮棒的音波打中');
@@ -834,7 +843,8 @@
         var need = !kk ? 0 : (kk.kind === 'transfuse' ? kk.minCost : (kk.cost || 0));
         var lack = need ? Math.max(0, need - (kk.kind === 'vow' ? Math.max(0, s.ob || 0) : (s.bl || 0))) : 0;      // V0.10.1：誓約消耗的是被動 oath 的層數
                                         // 要消耗層數的技能（永恆血夜、體液循環）：層數不夠就不亮，圖示上寫還差幾層
-        if (kk && kk.piece && s.mae && s.mae.on && s.mae.ph !== 1) lack = 0.1;      // V0.47：還沒登台不能演奏（只變灰，不寫數字）
+        if (kk && kk.piece && s.mae && s.mae.on && (s.mae.ph !== 1 || !(s.mae.nx === kk.piece || (kk.piece === 1 && s.mae.nx === 5)))) lack = 0.1;      // V0.47：還沒登台、V0.48：還沒輪到這一首（只變灰，不寫數字）
+        if (kk && kk.piece && s.mae && s.mae.on && s.mae.ph === 1 && s.mae.nx === kk.piece && s.mae.wait > 0.05) { cd = s.mae.wait; h = Math.round(Math.min(1, cd / s.char.aux.minPlay) * 100); if (last['cdh' + i] !== h) { last['cdh' + i] = h; el['hud-skill-cd-' + i].style.height = h + '%'; } }      // 上一首還沒演滿 15 秒
         if (kk && kk.kind === 'furioso' && s.masq && s.masq.on) lack = nineLeft(s.masq.got);      // V0.43：還有幾種武器沒命中過
         if (kk && kk.kind === 'gnaw' && kk.level > 0 && s.char && s.char.hunger) {             // 主動的食人巫術（V0.7.2）：飢餓的等級不夠就不亮，圖示上寫還要再吃幾人
           var gtier = s.char.hunger.tiers[kk.level - 1];
@@ -898,7 +908,7 @@
         var ucd = Math.max(0, s.uc || 0), uch = udef.cooldown > 0 ? Math.round(Math.min(1, ucd / udef.cooldown) * 100) : 0;
         var uOpen = PA.CHARACTERS.ultUnlocked(s.char, s.ps || 0), uTier = udef.tier >= 0 && s.char.passive ? s.char.passive.buffs[udef.tier] : null;
         var uLack = uOpen || !uTier ? 0 : Math.max(1, uTier.at - (s.bl || 0)), uOn = (s.cfu === udef.uid && (s.cf || 0) > 0);
-        if (udef.kind === 'dacapo' && s.mae) { uOn = s.mae.cast > 0; if (s.mae.ph !== 1) uLack = 0.1; }      // V0.47：要在指揮台上
+        if (udef.kind === 'dacapo' && s.mae) { uOn = s.mae.cast > 0; if (s.mae.ph !== 1 || s.mae.nx !== 4 || s.mae.wait > 0.05) uLack = 0.1; }      // V0.47：要在指揮台上；V0.48：急板開始 15 秒之後
         if (last.ucdh !== uch) { last.ucdh = uch; el['hud-ult-cd'].style.height = uch + '%'; }
         set('hud-ult-num', ucd > 0.05 ? (ucd >= 1 ? String(Math.ceil(ucd)) : ucd.toFixed(1)) : (uLack >= 1 ? '-' + uLack : ''));
         cls(el['hud-ult'], 'lack', uLack > 0);

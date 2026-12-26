@@ -1,25 +1,37 @@
 'use strict';
 /*
- * PIXEL ARENA V0.47 - 樂團指揮：現在該演奏哪一首、從頭再奏值不值得（電腦、夢魘、給真人的建議共用）
+ * PIXEL ARENA V0.48 - 樂團指揮：什麼時候換下一首、什麼時候放從頭再奏（一般電腦、夢魘、給真人的建議共用）
  *
+ * 順序是固定的（Q 慢板 → E 中板 → C 急板 → R 從頭再奏 → V 返始詠嘆調 → 回到 Q），所以不用選哪一首，只要決定：
+ *   這一首要演完，還是提早換下一首（三首都完整演完，返始詠嘆調會強一半，所以沒有理由就不要提早）
+ *   從頭再奏現在就放，還是先留著（一次救回最多人；放完三首才會重新開放，所以也不能一直不放）
  * 只看傳進來的數字，不碰房間：一般電腦和建議的數字由 server/maestro.js 的 bandView 算，夢魘的由 server/mind-band.js 照自己看得到的算。
  */
-const PIECES = ['', 'adagio', 'moderato', 'presto'];
+const PIECES = ['', 'adagio', 'moderato', 'presto', 'aria'];
+const HOLD = 9;                  // 三首都用完、沒有音樂了，從頭再奏最多再留幾秒
 
 /*
- * 現在該演奏哪一首（電腦、夢魘、給真人的建議共用；只看傳進來的數字）。回傳 'adagio' / 'moderato' / 'presto' 或 ''（繼續演奏、都還沒好）。
- *   adv    我方佔多少（0 ~ 1，0.5 = 均勢）     ready  三首好了沒       cur 正在演奏第幾首（0 = 沒有）、left 還剩幾秒
- *   step   完整演出接到第幾首了（1 = 演過慢板、2 = 演過中板）         calm  現在沒有人在打
+ * 下一步要按什麼：'adagio' / 'moderato' / 'presto' / 'aria' / 'dacapo'，'hold' = 從頭再奏好了但是先留著，'' = 繼續演奏
+ *   nx     輪到第幾首（1 ~ 3 = Q、E、C，4 = 從頭再奏，5 = 返始詠嘆調開放中）      cur 正在演奏第幾首（0 = 沒有）      sw 這一首演奏夠久了，可以換
+ *   adv    我方佔多少（0 ~ 1，0.5 = 均勢）    calm 現在沒有人在打    hurt 隊友平均少了幾成生命    rIn 從頭再奏還要幾秒才能放（冷卻、急板的 15 秒）
+ *   ttb    照現在掉血的速度，台子還撐幾秒
+ *   lose   現在倒回去的話，大家一共會少掉多少生命（÷ 上限的加總）    idle 沒有音樂幾秒了    其餘見 worthIt
  */
-function choose(o) {
-  if (o.cur && o.left > 0.35) return '';
-  const r = o.ready, first = (l) => { for (const i of l) if (r[i - 1]) return PIECES[i]; return ''; };
-  if (o.step === 1 && r[1] && o.adv > 0.3) return 'moderato';       // 慢板 → 中板 → 急板接得起來就接：最後那一首多四秒、結束不會變慢
-  if (o.step === 2 && r[2]) return 'presto';
-  if (o.adv >= 0.58) return first([3, 2, 1]);
-  if (o.adv <= 0.42) return first([1, 2, 3]);
-  if (o.calm && r[0] && r[1] && r[2]) return 'adagio';              // 還沒打起來、三首都好了：從頭演完整的一套
-  return first([2, 1]);
+function decide(o) {
+  if (o.nx === 4) {
+    if (o.rIn > 0) return '';
+    if (worthIt(o) || o.ttb < 5) return 'dacapo';                    // 台子快撐不住了：現在不放，等重新升台又是半分鐘
+    if (o.cur) return 'hold';                                       // 急板還在演奏：留著，等到救得回最多人
+    if (!o.mates) return 'dacapo';                                  // 沒有隊友的模式：重新開放三首最要緊
+    if (o.idle < HOLD && (!o.calm || o.lose > 0.3 * o.up)) return 'hold';      // 還在打（下一刻可能就有人倒）、大家剛補好血：再等一下
+    return 'dacapo';
+  }
+  if (o.cur && !o.sw) return '';
+  if (!o.cur) return o.nx === 5 ? 'aria' : PIECES[o.nx];
+  const rush = o.adv <= 0.3 && !o.calm && o.rIn < 20;               // 快輸了：早一點走到從頭再奏
+  if (o.cur === 1) return rush || (o.adv >= 0.66 && !o.calm && o.hurt < 0.12) ? 'moderato' : '';      // 大家都很健康又正在打：回血用不到，換拍子的加成
+  if (o.cur === 2) return rush || (o.adv >= 0.68 && !o.calm) ? 'presto' : '';                         // 佔上風：用急板追
+  return '';                                                        // 急板、返始詠嘆調都演到完
 }
 /*
  * 從頭再奏值不值得：不為了救一個人用掉。
@@ -32,4 +44,9 @@ function worthIt(o) {
   return !(o.soon && o.window > 2.6);                    // 還有人快倒了、又等得起：再等一下，一次救回最多人
 }
 
-module.exports = { PIECES, choose, worthIt };
+/*
+ * 現在上台有沒有東西可以演：輪到從頭再奏、冷卻又還很久的時候，上去只是當靶子
+ */
+function idle(nx, cd) { return nx === 4 && cd > 8; }
+
+module.exports = { PIECES, decide, worthIt, idle };

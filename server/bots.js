@@ -634,7 +634,7 @@ class Bot {
     //           有兩套技能組的角色每隔幾秒換一套（兩套共用冷卻，換了不會比較快，只是讓兩套都會用到）---
     const aux = skills && !laden ? p.chr.aux : null;
     if (aux && aux.kind === 'flue') this.yuleFlue(q, dist, now);      // V0.21：鑽煙囪（送訊息，不是按鍵）
-    else if (aux && !p.fear && now >= p.ccd[aux.cdUid] && now >= p.lockUntil && now >= p.stunUntil && p.hp < p.maxHp * 0.5 && dist < 70 && this.skillOk && !(this.prevBits & IN.CSKILL)) {
+    else if (aux && aux.kind !== 'podium' && !p.fear && now >= p.ccd[aux.cdUid] && now >= p.lockUntil && now >= p.stunUntil && p.hp < p.maxHp * 0.5 && dist < 70 && this.skillOk && !(this.prevBits & IN.CSKILL)) {
       this.aimD = aux.range; this.skillOk = false; this.stats.skills++;
       return { bits: bits | IN.CSKILL, move: { dir: this.awayDir(toQ) }, sprint: true };
     }

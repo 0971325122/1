@@ -6,3 +6,32 @@ dies-irae.mp3
   License: CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/
   Changes: trimmed to about one minute, joined into a loop, mixed to mono, volume adjusted, converted to MP3.
   This edited file is shared under the same license (CC BY-SA 4.0).
+
+conductor-adagio.mp3   (Conductor, Q "Adagio Cantabile")
+  Music: Ludwig van Beethoven, Piano Sonata No. 8 in C minor "Pathetique", Op. 13, II. Adagio cantabile (1798, public domain)
+  Performer: Paul Pitman (Musopen), via Wikimedia Commons
+  Source: https://commons.wikimedia.org/wiki/File:Beethoven,_Sonata_No._8_in_C_Minor_Pathetique,_Op._13_-_II._Adagio_cantabile.ogg
+  License: CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/
+  Changes: trimmed to the first 47 seconds (three four-bar phrases), faded in and out, mixed to mono, volume adjusted, converted to MP3.
+
+conductor-moderato.mp3   (Conductor, E "Moderato")
+  Music: Georges Bizet, "Toreador Song" refrain from Carmen, orchestral arrangement (1875, public domain)
+  Performers: Damrosch Orchestra, recorded in 1903; noise-filtered in 2009 by Quork QTar; via Wikimedia Commons
+  Source: https://commons.wikimedia.org/wiki/File:Toreador_song_cleaned.ogg
+  License: public domain (PD-old, as stated on the file page)
+  Changes: trimmed to the refrain (1:07 to 1:54, two complete statements), faded in and out, mixed to mono, volume adjusted, converted to MP3.
+
+conductor-presto.mp3   (Conductor, C "Presto Passionato")
+  Music: Robert Schumann, Presto passionato in G minor, WoO 5 No. 2 (c. 1835, public domain)
+  Performer: Martin Gruetter (Martin Grütter; listed on IMSLP as Combey Utah)
+  Source: https://imslp.org/wiki/Presto,_H/K_WoO_5,2_(Schumann,_Robert) (IMSLP #167307)
+  License: CC BY 3.0 https://creativecommons.org/licenses/by/3.0/
+  Changes: trimmed to the first 42 seconds, faded in and out, mixed to mono, volume adjusted, converted to MP3.
+
+conductor-aria.mp3   (Conductor, V "Miserere")
+  Music: Gregorio Allegri, Miserere mei, Deus (c. 1638, public domain)
+  Performers: Cantores Carmeli Linz, conducted by Michael Stenov; live recording, Karmelitenkirche Linz, 2006
+  Source: https://imslp.org/wiki/Miserere_(Allegri,_Gregorio) (IMSLP #577802)
+  License: CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/
+  Changes: excerpt from 3:10 to 3:55, faded in and out, mixed to mono, volume adjusted, converted to MP3.
+  This edited file is shared under the same license (CC BY-SA 4.0).

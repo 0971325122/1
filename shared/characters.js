@@ -610,9 +610,9 @@
     sortie: { range: 40, ask: 3, denyCooldown: 1, lift: 0.4, liftMoveMult: 0.5, throwRange: 240, throwMin: 50, speed: 520, radius: 60, damage: 40, stun: 0.8, boost: 0.25, boostTime: 3 },
     champion: { duration: 8, speed: 80, swing: 1, windup: 0.35 },
     // V0.47（樂團指揮；伺服器邏輯在 server/maestro.js）
-    adagio: { duration: 10, heal: 4, taken: 0.15, slow: 0.1, lag: 0.1 },
-    moderato: { duration: 10, beat: 0.8, window: 0.12, bonus: 0.3, cut: 0.3, ping: 2 },
-    presto: { duration: 8, fullDuration: 12, move: 0.2, haste: 0.2, dealt: 0.1, delay: 0.3, drag: 0.3, low: 0.3, weary: 0.1, wearyTime: 3 },
+    adagio: { duration: 45, heal: 3, taken: 0.15, slow: 0.1, lag: 0.1 },      // V0.48：照順序演奏，沒有冷卻
+    moderato: { duration: 45, window: 0.12, bonus: 0.3, cut: 0.3, ping: 2 },      // 拍點照錄音：shared/beats.js
+    presto: { duration: 40, move: 0.2, haste: 0.2, dealt: 0.1, delay: 0.3, drag: 0.3, low: 0.3, weary: 0.1, wearyTime: 3 },
     // V0.33（福爾圖娜；伺服器邏輯在 server/fortuna.js）
     guide: { range: 280, pick: 44, duration: 8, bonus: 0.2, recover: 0.15 },
     utter: { range: 240, pick: 44, duration: 2, taken: 1.3, sealMax: 20, bossDelay: 3, recover: 0.15 },
@@ -668,7 +668,7 @@
   // 附屬技能（aux，按 V）的種類與預設值；被動「古老巫術」「陰影」的預設值
   // flue（V0.21）：鑽到自己放的煙囪（目的地由瀏覽器的選單送來，見 server/yulefiend.js 的 pickFlue）
   var AUX_KINDS = { blink: { range: 260, minRange: 0, recover: 0.2 }, flue: { travel: 0.4, radius: 60, recover: 0.15 },
-    podium: { rise: 5, hp: 500, baseHp: 100, hitR: 14, stun: 1.5, broken: 30, grace: 1, solo: 0.5 } };      // V0.47
+    podium: { rise: 5, hp: 500, baseHp: 100, hitR: 14, stun: 1.5, broken: 30, minPlay: 15, hold: 0.5, solo: 0.5 } };      // V0.47
   // 終結技（ult，按 R；V0.8.1）的種類與預設值
   var ULT_KINDS = {
     opening: {
@@ -2931,29 +2931,34 @@
     },
     aux: {
       kind: 'podium', name: '沉默的樂團', en: 'The Silent Orchestra', color: '#c9d3e6',
-      desc: '按 V 原地升起指揮台，5 秒後升到最高，期間不能移動。升到最高才能演奏，效果覆蓋全圖。指揮台有 500 生命，替他承受所有傷害，他在台上不受任何負面狀態影響。台上不能移動，可以普攻。再按一次 V 下台，冷卻 12 秒；被打碎會中斷演奏、暈眩 1.5 秒，30 秒後才能再升起。敵人的小地圖會標出指揮台。沒有隊友的模式，我方效果只給自己、數值減半。',
-      cooldown: 12, rise: 5, hp: 500, baseHp: 100, hitR: 14, stun: 1.5, broken: 30, grace: 1, solo: 0.5,
+      desc: '按 V 原地升起指揮台，5 秒後升到最高，期間不能移動。升到最高才能演奏，效果覆蓋全圖。只能照 Q → E → C → R 的順序，每一首用過就鎖住，從頭再奏之後才全部重新開放；每首至少演奏 15 秒才能提早換下一首。指揮台有 500 生命，替他承受所有傷害，他在台上不受任何負面狀態影響、不能移動，可以普攻。再按一次 V 下台，冷卻 12 秒；被打碎會中斷演奏、暈眩 1.5 秒，30 秒後才能再升起——正在演奏的那首算用掉，重新升台後從下一首接著演。敵人的小地圖會標出指揮台。沒有隊友的模式，我方效果只給自己、數值減半。',
+      cooldown: 12, rise: 5, hp: 500, baseHp: 100, hitR: 14, stun: 1.5, broken: 30, minPlay: 15, hold: 0.5, solo: 0.5,
+      aria: {
+        name: '返始詠嘆調', en: 'Miserere', color: '#efe6c8',
+        desc: '只有從頭再奏之後能用一次：短按 V 演奏 45 秒（長按 V 下台）；直接開始慢板就視為放棄。開始時清除全隊的負面狀態，之後每 5 秒再清一次。我方每秒回復 2 生命、受到的傷害 −8%、傷害 +15%（不用對拍子）、移速與攻速 +10%。Q、E、C 都完整演完、沒有跳過，以上數值變成 1.5 倍。',
+        duration: 45, heal: 2, taken: 0.08, dealt: 0.15, move: 0.1, haste: 0.1, every: 5, boost: 1.5
+      },
       icon: ['.....ww.....', '....wwww....', '....UwwU....', '...UUUUUU...', '...UUwwUU...', '....UUUU....', '..GGGGGGGG..', '..GkkkkkkG..', '.GGGGGGGGGG.', '.GkkkkkkkkG.', 'GGGGGGGGGGGG', '............']
     },
     skills: [{
       kind: 'adagio', name: 'Adagio Cantabile', en: '如歌的慢板', color: '#7fa6e8',
-      desc: '演奏 10 秒。我方每秒回復 4 生命、受到的傷害 −15%；敵方移速、攻速 −10%。我方看得到全場所有人的生命。',
-      cooldown: 20, duration: 10, heal: 4, taken: 0.15, slow: 0.1, lag: 0.1,
+      desc: '演奏 45 秒。我方每秒回復 3 生命、受到的傷害 −15%；敵方移速、攻速 −10%。我方看得到全場所有人的生命。',
+      duration: 45, heal: 3, taken: 0.15, slow: 0.1, lag: 0.1,
       icon: ['............', '.UUUUUUUUUU.', '......w.....', '.UUUUUwwUUU.', '......w.w...', '.UUUUUwUUUU.', '......w.....', '.UUwwwwUUUU.', '..wwwww.....', '.UUwwwUUUUU.', '............', '............']
     }, {
       kind: 'moderato', name: 'Moderato', en: '中板', color: '#c9d3e6',
-      desc: '演奏 10 秒，每 0.8 秒一拍。我方的攻擊在拍子前後 0.12 秒內命中，傷害 +30%、技能冷卻 −0.3 秒。敵方小地圖失效，腳步聲的方向變得不準。我方每 2 秒看到一次全部敵人的位置，也看得到誰的大招已經好了。',
-      cooldown: 20, duration: 10, beat: 0.8, window: 0.12, bonus: 0.3, cut: 0.3, ping: 2,
+      desc: '演奏 45 秒，拍子跟著錄音走（大約一秒一個重拍，真人演奏，速度會浮動）。我方的攻擊在重拍前後 0.12 秒內命中，傷害 +30%、技能冷卻 −0.3 秒。敵方小地圖失效，腳步聲的方向變得不準。我方每 2 秒看到一次全部敵人的位置，也看得到誰的大招已經好了。',
+      duration: 45, window: 0.12, bonus: 0.3, cut: 0.3, ping: 2,
       icon: ['............', '....wwwwwww.', '....w.....w.', '....wwwwwww.', '....w.....w.', '.UUUwUUUUUw.', '....w.....w.', '.UwwwUUUwww.', '.wwww..wwww.', '.UwwUUUUwwU.', '............', '............']
     }, {
       kind: 'presto', name: 'Presto Passionato', en: '熱情的急板', color: '#f2f5fb',
-      desc: '演奏 8 秒。我方移速、攻速 +20%，傷害 +10%；敵方放技能前多 0.3 秒前搖，冷卻恢復變慢 30%；生命低於三成的敵人全隊都看得到。結束後我方 3 秒內移速 −10%。照 Q → E → C 的順序、中間不間斷，就是完整演出：急板延長到 12 秒，結束後不會變慢。',
-      cooldown: 35, duration: 8, fullDuration: 12, move: 0.2, haste: 0.2, dealt: 0.1, delay: 0.3, drag: 0.3, low: 0.3, weary: 0.1, wearyTime: 3,
+      desc: '演奏 40 秒。我方移速、攻速 +20%，傷害 +10%；敵方放技能前多 0.3 秒前搖，冷卻恢復變慢 30%；生命低於三成的敵人全隊都看得到。結束後我方 3 秒內移速 −10%。開始 15 秒之後就可以從頭再奏。',
+      duration: 40, move: 0.2, haste: 0.2, dealt: 0.1, delay: 0.3, drag: 0.3, low: 0.3, weary: 0.1, wearyTime: 3,
       icon: ['..wwwwwwwww.', '..w.w.w.w.w.', '..wwwwwwwww.', '..w.w.w.w.w.', '..wwwwwwwww.', '..w.w.w.w.w.', '..w.w.w.w.w.', 'UwwUwUwwUwUU', 'ww.ww.ww.ww.', 'UUUUUUUUUUUU', '............', '............']
     }],
     ult: {
       kind: 'dacapo', name: 'Da Capo', en: '從頭再奏', color: '#9fb8f0',
-      desc: '在指揮台上舉棒 1.5 秒，全體隊友回到 8 秒前的位置和生命；8 秒內倒下的隊友會復活，生命為三成（被永久刪除的人救不回來）。敵人不受影響。施放後指揮台立刻降下。沒有隊友的模式改成自己回到 8 秒前的位置，生命只補回差額的一半。',
+      desc: '在指揮台上舉棒 1.5 秒，全體隊友回到 8 秒前的位置和生命；8 秒內倒下的隊友會復活，生命為三成（被永久刪除的人救不回來）。敵人不受影響。急板開始 15 秒之後才能用。施放後指揮台留著，Q、E、C 全部重新開放，並開放一次返始詠嘆調（短按 V）。沒有隊友的模式：自己的生命和指揮台各補回 8 秒內失去的一半。',
       cooldown: 120, cast: 1.5, back: 8, revive: 0.3,
       icon: ['...wwwwww...', '..w......w..', '.w........w.', 'w..U.U.....w', 'w.......U..w', 'w..U.U..w...', '.......www..', '.w....wwwww.', '..w.....w...', '...w....w...', '....wwww....', '............']
     }
@@ -2965,6 +2970,9 @@
   var AUX_KEY = 'V', SET_KEY = 'X';         // 附屬技能的鍵、換技能組的鍵（V0.8）
   var ULT_KEY = 'R';                        // 終結技的鍵（V0.8.1）
   var WEAPON_MAX = 3;                       // 一個角色最多幾把專屬武器（按 1 / 2 / 3 切換）
+  // 返始詠嘆調（V0.48；指揮台的 aria）：第四首，不在 Q／E／C 裡，從頭再奏之後短按 V 演奏
+  var ARIA = { duration: 45, heal: 2, taken: 0.08, dealt: 0.15, move: 0.1, haste: 0.1, every: 5, boost: 1.5 };
+  function ariaOf(a) { var o = { kind: 'aria', piece: 4, name: (a && a.name) || '返始詠嘆調', en: (a && a.en) || '', desc: (a && a.desc) || '', color: color(a && a.color) || '#efe6c8' }, f; for (f in ARIA) o[f] = num(a && a[f], ARIA[f], 0, 1000); o.duration = Math.max(0.5, o.duration); o.every = Math.max(0.2, o.every); o.boost = Math.max(1, o.boost); return o; }
   var ONE_PER_CHAR = { behead: true, hurl: true, bloodnight: true, onslaught: true, rite: true, doom: true, assault: true, vow: true, proclaim: true, haze: true, wrath: true, envy: true, seeker: true, downpour: true, seventh: true, mimic: true, shed: true, chimney: true, maw: true, yulenight: true, kagura: true, kekkai: true, harae: true, homura: true, muga: true, sanzen: true, guide: true, utter: true, amend: true, unbind: true, orbit: true, furioso: true, sortie: true, champion: true, adagio: true, moderato: true, presto: true, judgment: true, torment: true, erase: true };      // 這幾種技能一個角色最多一個（狀態只有一份）
   function num(v, d, lo, hi) { v = typeof v === 'number' && isFinite(v) ? v : d; return Math.max(lo, Math.min(hi, v)); }
   function str(v, d) { return typeof v === 'string' && v ? v : d; }
@@ -3697,8 +3705,9 @@
         if (k.kind === 'adagio' || k.kind === 'moderato' || k.kind === 'presto') {
           if (!raw.aux || raw.aux.kind !== 'podium') throw new Error('角色「' + raw.id + "」的技能 '" + k.kind + "' 要搭配 aux 'podium'（站在指揮台上才能演奏）");
           out.duration = Math.max(0.5, Math.min(120, out.duration)); out.piece = k.kind === 'adagio' ? 1 : (k.kind === 'moderato' ? 2 : 3);      // piece：快照、事件裡第幾個樂章
-          if (k.kind === 'moderato') { out.beat = Math.max(0.2, out.beat); out.window = Math.min(out.beat / 2, out.window); out.ping = Math.max(0.2, out.ping); }
-          if (k.kind === 'presto') { out.fullDuration = Math.max(out.duration, out.fullDuration); out.drag = Math.min(0.9, out.drag); }
+          if (k.kind === 'moderato') { out.window = Math.min(0.4, out.window); out.ping = Math.max(0.2, out.ping); }
+          if (k.kind === 'presto') out.drag = Math.min(0.9, out.drag);
+          out.cooldown = 0;                                 // V0.48：不看冷卻，照順序開放（server/maestro.js 的 p.opus）
         }
         // V0.33（福爾圖娜）
         if (k.kind === 'guide' || k.kind === 'utter' || k.kind === 'amend') {
@@ -3805,7 +3814,7 @@
         if (!c.allSkills.some(function (k) { return k && k.kind === 'chimney'; })) throw new Error('角色「' + raw.id + "」的 aux 'flue' 要搭配技能 'chimney'（鑽的是自己放的煙囪）");
         ao.travel = Math.max(0.05, Math.min(5, ao.travel));
       }
-      if (ax.kind === 'podium') { ao.rise = Math.max(0.1, ao.rise); ao.hp = Math.max(1, Math.round(ao.hp)); ao.baseHp = Math.max(1, Math.min(ao.hp, Math.round(ao.baseHp))); ao.solo = Math.min(1, ao.solo); }
+      if (ax.kind === 'podium') { ao.rise = Math.max(0.1, ao.rise); ao.hp = Math.max(1, Math.round(ao.hp)); ao.baseHp = Math.max(1, Math.min(ao.hp, Math.round(ao.baseHp))); ao.solo = Math.min(1, ao.solo); ao.minPlay = Math.min(600, ao.minPlay); ao.hold = Math.max(0.1, ao.hold); ao.aria = ariaOf(ax.aria); }
       ao.uid = c.allSkills.length; c.allSkills.push(ao);
       c.aux = ao;
     }

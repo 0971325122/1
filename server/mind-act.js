@@ -113,6 +113,7 @@ P.makePlan = function (now) {
     if (!kill && !this.ch.rush && (Book.strong(this.viewOf(f)) > 0.5 || now - f.scarT < 3)) this.waitOut(f, pl, now);      // scarT：V0.43，他的面具剛碎，變快了
     this.tempo(f, pl);
     this.situation(f, pl, now);
+    if (this.look.pods.length) this.bandBold(pl, now);      // V0.48：快到從頭再奏
     if (B.plan) B.plan(this, f, pl, now);
     if (f.t.fl & FL.INVULN) { const R = f.arm.gun ? 90 : f.arm.R; pl.id = 'wait'; pl.band = [R + 50, R + 150]; pl.wB = 0.35; pl.wG = 0.1; }      // 剛重生、施放中無敵：打了也沒用，先拉開
     else if (!AWAY.has(pl.id) && pl.id !== 'last') this.tactic(f, pl, vs, kill || this.ch.rush);

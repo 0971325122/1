@@ -342,7 +342,7 @@ function install(Room, T) {
     const out = [];
     if (this.mode.skills === false) return out;
     const add = (slot, at, cd, set) => out.push({ slot, left: Math.max(0, at - now), cd, set });
-    const own = (k, slot) => { const c = cdKey(k, k.slot); add(slot, q.ccd[c] || 0, k.cooldown, t => { q.ccd[c] = Math.max(q.ccd[c] || 0, t); }); };
+    const own = (k, slot) => { if (!(k.cooldown > 0)) return; const c = cdKey(k, k.slot); add(slot, q.ccd[c] || 0, k.cooldown, t => { q.ccd[c] = Math.max(q.ccd[c] || 0, t); }); };
     if (!q.chr.pact || this.pactOpen(q)) {
       const ks = this.kOf(q), cs = this.cOf(q);
       for (let i = 0; i < 3; i++) {
