@@ -36,7 +36,7 @@ P.startChain = function () {
   let C = this.ch;
   if (!C) {
     C = this.ch = {
-      log: [], n: 0, cur: null, fix: {}, gave: {}, took: {}, book: {}, r: 1, r1: 1, adv: 1, born: true, core: 'poke', rush: false, close: false, trig: '', opts: [], why: [], news: [],
+      log: [], n: 0, cur: null, fix: {}, gave: {}, took: {}, book: {}, r: 1, r1: 1, adv: 1, born: true, core: 'poke', rush: false, close: false, trig: '', opts: [], why: [], news: [], said: null, home: 0,
       s: { ours: 1, theirs: 1, third: 0, soon: 0, eta: 99, near: 0, cost: 1, team: false },
       at: { who: 0, hpf: 1, fhp: 1, theirs: 1, ours: 1, third: 0, cast: -1e9, back: 1e9, ready: 0, still: false, gave: 0, took: 0, t: -1e9, stale: 1e9 }
     };
@@ -109,6 +109,7 @@ P.weigh = function (f, now, adv, kill, dying) {
   const weak = dying || (T.on && this.hpf < 0.45 && now < T.safeTo);
   let back = weak && !kill && f.d > 45 ? 0.2 + (1.5 - r1) * 0.3 : S.theirs > S.ours + 0.2 ? 0.05 + (0.35 - r) * 0.5 : -0.4;
   if (T.on && now < T.leaveTo && !kill) back = Math.max(back, 0.45);
+  C.home = !alone && !kill && T.on && T.deal && this.waitMates(f, now, S) ? 1 : 0; if (C.home) back = Math.max(back, press + 0.1, 0.35);      // V0.38：少了人，先退回去等他復活
   const load = this.look.bags.has(f.id);      // 他背著禮物：打倒了就全掉出來，不用等人到齊
   O.length = Math.min(O.length, 4); opt(O, 0, 'press', press); opt(O, 1, 'poke', poke, 0.3, 0.3); opt(O, 2, 'retreat', back);
   // 會合：隊友幾秒內會到，先拖住、往他們那邊靠，人到齊再打
@@ -132,6 +133,7 @@ P.settle = function (now, f) {
   if (!C.trig && c && c.who === f.id && (c.plan === plan || now - c.t < 0.5)) return;
   const L = this.look, m = L.me, S = C.s, rec = this.open(now, f.id, C.trig || 'edge'), saw = rec.saw, g = rec.guess;
   // 聖誕魔人站在自己的陷阱後面等他過來，打法資料用的也是 bait 這個計畫：記錄上要寫真正的原因，不是「騙他先出招」
+  const said = C.said && C.said.id === plan ? C.said.why : ''; C.said = null;      // 照戰術走的寫戰術的名字，照隊友喊的做的寫那件事（V0.38）
   const id = plan === 'bait' && L.myTraps.some((t) => hyp(t.x - m.x, t.y - m.y) < 150) ? 'lure' : plan; rec.plan = plan;
   saw.push(['foe', f.id, Math.round(f.d), pct(f.hp / f.t.max)], ['me', pct(this.hpf)]);
   if (f.still > 0.3) saw.push(['still', Math.round(f.still * 10) / 10]);
@@ -153,7 +155,7 @@ P.settle = function (now, f) {
   // 帳面上比出來的，就照帳面；打法資料、模式的目標、跟隊友講好的事直接決定的，寫出那個原因，利害也要跟著算進去
   const me = rec.opts.find((o) => o.id === id); rec.pick = id;
   if (id === C.core) { if (C.close) rec.close = true; if (C.keep) rec.keep = true; }
-  else { if (me) me.why = ['plan']; else rec.opts.push(this.special(id, f, C)); this.settled(rec, f); }
+  else { if (me) me.why = ['plan']; else rec.opts.push(this.special(id, f, C)); if (said) rec.opts.find((q) => q.id === id).why = [said]; this.settled(rec, f); }
   const A = C.at, fl = rec.flip;
   const low = (v, cut) => pct(Math.max(v - cut, v >= 0.3 ? 0.3 : 0)); if (low(A.hpf, 0.16) > 2) fl.push(['hp', low(A.hpf, 0.16)]); if (low(A.fhp, 0.2) > 2) fl.push(['foehp', low(A.fhp, 0.2)]);      // 和 fresh 的門檻一樣
   if (A.back < now + 12) fl.push(['castback', f.id, C.backUid, Math.max(1, Math.round(A.back - now))]);
@@ -184,7 +186,7 @@ P.whyOf = function (id, f, S) {
     if (kill) w.push('kill'); if (f.still > 0.3) w.push('still'); if (S.ours > S.theirs + 0.3) w.push('more'); else if (S.theirs > S.ours + 0.3) w.push('less');
     if (S.third > 0.3) w.push('third'); if (this.ready.some(big)) w.push('cd'); else w.push('nocd'); if (S.cost > 1.08) w.push(this.load().n ? 'gift' : this.look.mode.boss ? 'last' : 'ahead'); else if (S.cost < 0.95) w.push('behind'); if (Math.abs(C.fix[f.id] || 0) > 0.08) w.push('fix'); if (this.look.bags.has(f.id)) w.push('carrier');
   } else if (id === 'poke') w.push('exit', 'slow');
-  else if (id === 'retreat') { w.push('exit'); if (this.hpf < 0.45) w.push('hp'); if (S.theirs > S.ours + 0.3) w.push('less'); if (this.tm.on && this.look.now < this.tm.leaveTo) w.push(this.tm.leaveMine ? 'called' : 'told'); }
+  else if (id === 'retreat') { w.push('exit'); if (this.hpf < 0.45) w.push('hp'); if (S.theirs > S.ours + 0.3) w.push('less'); if (C.home) w.push('regroup'); if (this.tm.on && this.look.now < this.tm.leaveTo) w.push(this.tm.leaveMine ? 'called' : 'told'); }
   else if (id === 'gather') w.push('soon', S.ours < S.theirs ? 'alone' : 'sure');
   return w;
 };
@@ -194,7 +196,7 @@ const SPECIAL = {      // [跟開打比，好處乘多少、風險乘多少, 原
   bait: [0.9, 0.5, 'key'], feint: [0.9, 0.6, 'shy'], cut: [1.4, 0.8, 'kill'], last: [1.1, 0.9, 'noexit'], evade: [0.35, 0.25, 'strong'], farm: [0.6, 0.4, 'feast'], combo: [1.4, 0.8, still('chain')], finish: [1.4, 0.9, still('kill')],
   kite: [0.35, 0.25, (M, f) => (M.unarmed && !M.arm.bash ? 'unarmed' : Book.strong(M.viewOf(f)) > 0.5 || CH.anchored(f.t.c, CH.hungerOfBits(f.t.c, f.t.bits)) ? 'strong' : M.ready.some(big) ? 'plan' : 'nocd')],
   wait: [0.1, 0.1, (M, f) => (f.ring && !(f.t.fl & FL.INVULN) ? 'ring' : 'wall')], break: [0.5, 0.4, 'ring'], deny: [0.2, 0.5, (M, f) => (M.load().n ? 'gift' : f.t.c.devour || f.t.c.guise || (f.t.c.passive && f.t.c.passive.killHeal) ? 'fed' : 'nocd')],
-  lure: [0.8, 0.5, 'trap'], ride: [0.9, 0.6, 'cd'], escort: [0.6, 0.4, 'mate'], sneak: [0.9, 0.4, 'guise'], aid: [1, 0.7, 'mate'], cover: [0.7, 0.6, 'job'], carry: [0.9, 0.4, 'goal'], deliver: [1.2, 0.4, 'goal'], gift: [0.8, 0.5, 'goal'], loot: [0.6, 0.4, 'hp']
+  lure: [0.8, 0.5, 'trap'], ride: [0.9, 0.6, 'cd'], escort: [0.6, 0.4, 'mate'], flank: [0.9, 0.5, 'plan'], lurk: [0.9, 0.3, 'plan'], lead: [0.9, 0.6, 'plan'], fake: [0.9, 0.5, 'plan'], behind: [0.9, 0.5, 'plan'], shield: [0.9, 0.7, 'plan'], relief: [0.6, 0.4, 'plan'], strike: [1.3, 0.8, 'plan'], hold: [0.8, 0.4, 'plan'], spare: [0.7, 0.5, 'spare'], spread: [0.7, 0.5, 'call'], guard: [0.7, 0.6, 'job'], sneak: [0.9, 0.4, 'guise'], aid: [1, 0.7, 'mate'], cover: [0.7, 0.6, 'job'], carry: [0.9, 0.4, 'goal'], deliver: [1.2, 0.4, 'goal'], gift: [0.8, 0.5, 'goal'], loot: [0.6, 0.4, 'hp']
 };
 P.special = function (id, f, C) { const s = SPECIAL[id] || [0.8, 0.6, 'plan'], g = C.r / (C.r + 1) * s[0], q = 1 / (C.r + 1) * s[1]; return { id, gain: pct(clamp(g, 0.02, 0.98)), risk: pct(clamp(q, 0.02, 0.98)), why: [because(s[2], this, f)] }; };
 

@@ -258,7 +258,7 @@ class Mind {
   learn(now) {
     const L = this.look, m = L.me; if (L.hud.yu) this.packed();
     for (let n = 0; n < L.events.length; n++) {
-      const e = L.events[n], seen = L.times[n], f = this.foes.get(e[1]);
+      const e = L.events[n], seen = L.times[n], f = this.foes.get(e[1]); if (this.tm.on) this.callLearn(e, now);
       switch (e[0]) {
         case 'shot': {
           if (e[1] === m.id || !f) break;
@@ -363,6 +363,7 @@ class Mind {
   // ------------------------------------------------------------------ 對手
   ally(id) { const t = this.look.tracks.get(id), k = this.look.pact; return id === this.look.id || (!!k && k.id === id) || (!!t && !this.hostile(t)); }
   hostile(t) {
+    if (this.tm && this.tm.fake[t.id] && this.tm.on) return true;      // V0.38：走路沒聲音、問了又不回答的「隊友」
     const m = this.look.me, md = this.look.mode, me = this.look.roster[m.id];
     if (t.lord && t.lord === m.id) return false;
     if (this.look.pact && (t.id === this.look.pact.id || (t.lord && t.lord === this.look.pact.id))) return false;      // V0.33：盟約——他和他的召喚物這段時間是隊友
@@ -540,4 +541,4 @@ class Mind {
 
 Mind.armOf = armOf; Mind.usable = usable; Mind.spacious = spacious; Mind.Foe = Foe;
 module.exports = { Mind, BEAT, STEP, danger, hyp, armOf, usable, spacious, gapsOf, clearLine, glide, drift, spareCc, follow, clamp, adiff, S, SH, PX, PY, FD, DX, DY, DB, SLOT };
-require('./mind-act.js'); require('./mind-link.js'); require('./mind-duel.js'); require('./mind-move.js'); require('./mind-wits.js'); require('./mind-kit.js'); require('./mind-toss.js'); require('./mind-mode.js'); require('./mind-scope.js'); require('./mind-fate.js'); require('./mind-rival.js'); require('./mind-chain.js'); require('./mind-talk.js');      // 其他的方法（出手、走位）裝到 Mind.prototype 上
+require('./mind-act.js'); require('./mind-link.js'); require('./mind-duel.js'); require('./mind-move.js'); require('./mind-wits.js'); require('./mind-kit.js'); require('./mind-toss.js'); require('./mind-mode.js'); require('./mind-scope.js'); require('./mind-fate.js'); require('./mind-rival.js'); require('./mind-chain.js'); require('./mind-talk.js'); require('./mind-call.js'); require('./mind-play.js');      // 其他的方法（出手、走位）裝到 Mind.prototype 上

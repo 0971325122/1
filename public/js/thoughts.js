@@ -7,6 +7,7 @@
  *
  * 這裡不算任何東西，只把大腦記下來的代號和數字換成文字（shared/lines.js）：
  *   mind.ch.log   思維鏈的記錄（格式在 server/mind-chain.js 開頭）      mind.ch.fix   跟每個對手交手之後的修正
+ *   mind.tm.play、plays   正在做的戰術、最近做過的（server/mind-play.js）    mind.tm.alert   隊友或自己喊過、還算數的警告（server/mind-call.js）
  *   mind.tm.log   收發的訊息（server/mind-talk.js 的 note）              mind.tm       集火、分工、答應過的事
  */
 (function () {
@@ -23,10 +24,10 @@
   function build() {
     var root = h('div', 'panel'), head = h('div', 'th-head'), t;
     root.id = 'thoughts';
-    el = { root: root, tab: h('button', 'th-tab', '思維'), body: h('div', 'th-body'), who: h('div', 'th-who'), now: h('div', 'th-now'), past: h('div', 'th-past'), mail: h('div', 'th-mail'), more: h('div', 'th-more'), hold: h('button', 'th-hold', '暫停') };
+    el = { root: root, tab: h('button', 'th-tab', '思維'), body: h('div', 'th-body'), who: h('div', 'th-who'), now: h('div', 'th-now'), past: h('div', 'th-past'), mail: h('div', 'th-mail'), play: h('div', 'th-play'), more: h('div', 'th-more'), hold: h('button', 'th-hold', '暫停') };
     el.tab.type = el.hold.type = 'button'; el.tab.title = '看電腦在想什麼（單機加 &test 才有）';
     t = h('b', '', '思維顯示'); head.appendChild(t); head.appendChild(el.hold); var x = h('button', 'th-x', '✕'); x.type = 'button'; head.appendChild(x);
-    el.body.appendChild(head); el.body.appendChild(el.who); var s = h('div', 'th-scroll'); [el.now, el.past, el.mail, el.more].forEach(function (e) { s.appendChild(e); }); el.body.appendChild(s);
+    el.body.appendChild(head); el.body.appendChild(el.who); var s = h('div', 'th-scroll'); [el.now, el.play, el.past, el.mail, el.more].forEach(function (e) { s.appendChild(e); }); el.body.appendChild(s);
     root.appendChild(el.tab); root.appendChild(el.body);
     el.tab.addEventListener('click', function () { toggle(true); }); x.addEventListener('click', function () { toggle(false); });
     el.hold.addEventListener('click', function () { if (PA.SOLO) { PA.SOLO.hold = !PA.SOLO.hold; paintHold(); } });
@@ -80,7 +81,7 @@
   function afterText(rec, W) { var a = rec.after, s = (L().AFTER[a.how] || a.how) + '（' + a.t + ' 秒'; if (a.gave || a.took) s += '，打掉他 ' + (a.gave || 0) + '、挨了 ' + (a.took || 0); s += '）'; if (rec.who && a.fix && Math.abs(a.fix - 1) > 0.02) s += '　對他的判斷 ×' + a.fix; return s; }
 
   function mailRow(m, W) {
-    var X = L(), K = X.KINDS[m.k], d = h('div', 'th-msg ' + m.dir), t = '「' + X.text(m.k, m.sure, m.dir === 'out' || !m.yes ? m.why : m.why) + '」';
+    var X = L(), K = X.KINDS[m.k], d = h('div', 'th-msg ' + m.dir), t = '「' + X.text(m.k, m.sure, m.why, '', m.num) + '」';
     d.appendChild(h('i', '', m.dir === 'out' ? '說' : '聽')); d.appendChild(h('span', '', m.dir === 'out' ? '自己' : W.n(m.from))); d.appendChild(h('b', '', t));
     if (K && K.guess) d.appendChild(h('span', 'dim', m.sure ? '看到的' : '猜的'));
     if (m.who && K && K.id !== 'ok' && K.id !== 'no') d.appendChild(h('span', 'dim', (K.id === 'go' || K.id === 'rear' ? '給 ' : '') + W.n(m.who)));
@@ -90,10 +91,28 @@
     return d;
   }
 
+  // ---- 戰術與警告（V0.38）----
+  var STEP = { ask: '等大家回答', set: '等大家到位', count: '倒數', go: '執行中' }, HOW = { win: '成功', done: '做完了，沒有效果', part: '沒做完', miss: '第一招沒中，喊停', drop: '還沒開始就取消' };
+  function warns(T, now) { var o = [], k, id; for (k in T.alert) for (id in T.alert[k]) if (T.alert[k][id].till > now && L().CODE[k]) o.push([k, +id]); return o; }
+  function playSig(T, now) { var p = T.play; return (p ? [p.id, p.st, p.by, p.key, p.ok ? 1 : 0, Object.keys(p.yes).length].join() : '') + '|' + T.plays.map(function (q) { return q.id + Math.round(q.t * 10); }).join() + '|' + warns(T, now).join(';') + '|' + Object.keys(T.fails).map(function (k) { return k + T.fails[k].n; }).join() + '|' + (T.spare && T.spare.until > now ? T.spare.who : ''); }
+  function plays(box, T, W, now) {
+    var X = L(), p = T.play, P = function (id) { return (X.PLAYS[X.PLAY[id]] || {}).name || id; }, a, i, q, f;
+    box.appendChild(h('div', 'th-h', '戰術'));
+    if (!p) box.appendChild(h('div', 'dim', '現在沒有。'));
+    else {
+      box.appendChild(h('div', 'th-v', '「' + P(p.id) + '」　' + STEP[p.st] + (p.who ? '　目標：' + W.n(p.who) : '') + '　' + (p.by === W.me ? '自己喊的' : W.n(p.by) + '喊的') + '（估計好處 ' + p.v + '）'));
+      a = [['a', p.a], ['b', p.b], ['c', p.c]].filter(function (r) { return r[1]; }).map(function (r) { return W.n(r[1]) + (p.yes[r[1]] !== undefined ? (p.yes[r[1]] > 0.35 ? '：差 ' + Math.ceil(p.yes[r[1]]) + ' 秒' : '：可以') : ''); }); box.appendChild(h('div', 'th-sub', '位置：' + a.join('、') + (p.role ? '' : '（我沒有分到位置，跟著打）') + (p.st === 'go' ? '；第一招：' + (p.key > 0 ? '中了' : '還不知道') + (p.ok ? '；做完了，看有沒有效果' : '') : '')));
+    }
+    for (i = T.plays.length - 1; i >= Math.max(0, T.plays.length - 4); i--) { q = T.plays[i]; f = h('div', 'th-sub', P(q.id) + (q.who ? '（' + W.n(q.who) + '）' : '') + '：' + HOW[q.how]); box.appendChild(f); }
+    a = Object.keys(T.fails).filter(function (k) { return T.fails[k].n >= 2; }); if (a.length) box.appendChild(h('div', 'dim', '失敗過兩次以上，先少用：' + a.map(P).join('、')));
+    a = warns(T, now).map(function (r) { return '「' + X.KINDS[X.CODE[r[0]]].saw + '」' + (r[1] ? '（' + W.n(r[1]) + '）' : ''); }); if (T.spare && T.spare.until > now) a.push('把 ' + W.n(T.spare.who) + ' 留給 ' + W.n(T.spare.by));
+    if (a.length) box.appendChild(h('div', 'th-v', '記著的呼叫：' + a.join('、')));
+  }
+
   // ------------------------------------------------------------------ 每 0.2 秒
   function refresh() {
     var C = crew(), N = PA.Net, my = N.roster[N.myId], X = L(), b, i;
-    if (!C.length) { pick = 0; paint('who', el.who, 'none', function (box) { box.appendChild(h('div', 'dim', '這一場沒有夢魘。回大廳把難度選成「夢魘」再進場。')); }); ['now', 'past', 'mail', 'more'].forEach(function (k) { paint(k, el[k], '', function () {}); }); return; }
+    if (!C.length) { pick = 0; paint('who', el.who, 'none', function (box) { box.appendChild(h('div', 'dim', '這一場沒有夢魘。回大廳把難度選成「夢魘」再進場。')); }); ['now', 'play', 'past', 'mail', 'more'].forEach(function (k) { paint(k, el[k], '', function () {}); }); return; }
     b = C.filter(function (q) { return q.p.id === pick; })[0]; if (!b) { b = C[0]; pick = b.p.id; pinned = 0; }
     paint('who', el.who, C.map(function (q) { var r = N.roster[q.p.id]; return q.p.id + (q.p.alive ? 'a' : 'd') + q.p.chr.id + (r ? r.team : ''); }).join() + '|' + pick, function (box) {
       C.forEach(function (q) {
@@ -109,6 +128,7 @@
       if (pinned) { var k = h('button', 'th-back', '← 回到現在'); k.type = 'button'; k.addEventListener('click', function () { pinned = 0; nextAt = 0; }); box.appendChild(k); }
       chain(box, rec, W, now);
     });
+    paint('play', el.play, T.on ? playSig(T, now) : 'off', function (box) { if (T.on) plays(box, T, W, now); });
     paint('past', el.past, log.map(function (q) { return q.n + q.pick + (q.after ? q.after.how : ''); }).join() + pinned, function (box) {
       box.appendChild(h('div', 'th-h', '之前的決定（點一下回頭看）'));
       for (i = log.length - 2; i >= Math.max(0, log.length - 9); i--) (function (q) {

@@ -14,6 +14,8 @@
  *   why   「做不到」的原因                          re    回答哪一種話（那一種的代號）
  *   mx, my, hp, n   說話的人自己在哪裡、血剩幾成（百分比）、身邊看到幾個敵人
  *   pts, bag        偷禮物：說話的人身上背著幾分、說的那個人背上看得到幾分
+ *   num             這句話帶的數字：剩幾發、幾秒後好、哪一套戰術（V0.38，shared/lines.js 的 num）
+ *   play, v, a, b, c, tx, ty   戰術：哪一套、喊的人估的好處（0 ~ 99）、各個位置由誰來、要去的地方（V0.38，server/mind-play.js）
  *   cc, tank, save  分工：誰先控制、誰站前面、誰留著救人（編號，0 = 沒有）        eta  自己幾秒後到
  * 線路加上去的：id 這一句的編號、from 誰說的、t 第幾刻說的。
  *
@@ -23,7 +25,8 @@
  *   - 顯示給真人看的（頭上短句、小地圖標記）：每個人 GAP 秒最多一句，同時想說好幾句的時候最急的先；等超過 LATE 就不顯示了，免得講的是過去的事。
  *     不急的話（收到、做不到、發現敵人…）離上一句要 QUIET 才說：留空檔給急的，畫面也不會一直在跳。說的那個人已經倒下了（大家都看得到的事）也不顯示。
  *     送給畫面的格式（封包的 rd，只有這一刻新的；自己這一隊裡有會說話的人才有這一欄，沒有新的就是空的）：
- *       [說話的人, 哪一種, 看到的 1／猜的 0, 說的是誰, x, y, 原因, 說話的人的 x, y]
+ *       [說話的人, 哪一種, 看到的 1／猜的 0, 說的是誰, x, y, 原因, 說話的人的 x, y（, 帶的數字）]      最後一欄有帶數字才有
+ *   - 倒數、停（chain）是接著自己上一句說下去：不算新的一句，不用等 GAP，也不會讓下一句等更久。
  *
  * 之後的批次可以直接接上：真人說話（標記、輪盤、隊長的指令）一樣呼叫 post(玩家, 內容)，會走同一條路、送到同一批人手上。
  */
@@ -35,7 +38,7 @@ const DELAY = Math.round(0.2 * RATE);
 const GAP = Math.round(LINES.GAP * RATE);
 const QUIET = 6 * RATE;                 // 不急的話（u 2 以下）離上一句至少這麼久
 const LATE = RATE;                      // 急的話（u 4 以上）最多等這麼久
-const KEEP = ['who', 'x', 'y', 'uid', 'cd', 'why', 're', 'mx', 'my', 'hp', 'n', 'cc', 'tank', 'save', 'eta', 'pts', 'bag'];
+const KEEP = ['who', 'x', 'y', 'uid', 'cd', 'why', 're', 'mx', 'my', 'hp', 'n', 'cc', 'tank', 'save', 'eta', 'pts', 'bag', 'num', 'play', 'v', 'a', 'b', 'c', 'tx', 'ty'];
 const MOST = 40;                        // 一個信箱最多放幾句（不會放到這麼多；防呆）
 
 class Radio {
@@ -66,6 +69,7 @@ class Radio {
     }
     let s = this.mouths.get(p); if (!s) this.mouths.set(p, (s = { wait: [], last: -1e9 }));
     // 急的可以等一下；不急的先等一下下（馬上有更急的就讓給它），輪不到就算了
+    if (K.chain) { s.link = { m: o, till: room.tick + 6 }; this.said++; return o.id; }      // 接著上一句說：馬上換字
     s.wait.push({ m: o, u: K.u, from: room.tick + (K.u <= 2 ? 5 : 0), till: room.tick + (K.u >= 4 ? LATE : 20) });
     this.said++;
     return o.id;
@@ -82,15 +86,18 @@ class Radio {
     const now = this.room.tick; if (this.at === now) return; this.at = now; this.out.length = 0;
     for (const [p, s] of this.mouths) {
       if (this.gone(p)) { this.mouths.delete(p); continue; }
+      // 接著說：前一句（那套戰術的名字）有顯示出來才接；沒有顯示的話就當作新的一句，照舊要離上一句夠久
+      if (s.link) { const l = s.link; s.link = null; if (l.till >= now && p.alive && (s.play || now - s.last >= GAP)) { if (!s.play) s.last = now; s.play = LINES.KINDS[l.m.k].id !== 'halt'; this.put(p, l.m); continue; } }
       if (!s.wait.length) continue;
       const stale = (w) => { if (w.till < now) return true; const q = w.m.who ? this.room.byId.get(w.m.who) : null; return !!q && !q.alive; };
       if (s.wait.some(stale)) s.wait = s.wait.filter((w) => !stale(w));
       if (!s.wait.length || now - s.last < GAP || !p.alive) continue;
       let b = null; for (const w of s.wait) if ((w.u > 2 || now - s.last >= QUIET) && (!b || w.u >= b.u)) b = w; if (!b || now < b.from) continue;
-      const m = b.m; s.last = now; s.wait = s.wait.filter((w) => w !== b && w.u >= 4);      // 不急的就不補說了，免得講的是過去的事
-      this.out.push({ p, row: [m.from, m.k, m.sure, m.who || 0, Math.round(m.x || 0), Math.round(m.y || 0), m.why || 0, Math.round(m.mx || 0), Math.round(m.my || 0)] });
+      const m = b.m; s.last = now; s.play = LINES.KINDS[m.k].id === 'play'; s.wait = s.wait.filter((w) => w !== b && w.u >= 4);      // 不急的就不補說了，免得講的是過去的事
+      this.put(p, m);
     }
   }
+  put(p, m) { const row = [m.from, m.k, m.sure, m.who || 0, Math.round(m.x || 0), Math.round(m.y || 0), m.why || 0, Math.round(m.mx || 0), Math.round(m.my || 0)]; if (m.num !== undefined) row.push(m.num); this.out.push({ p, row }); }
   // room.broadcast：這一位真人看得到哪幾句（電腦走 take，不用再送一次）
   snap(p, msg) {
     if (!this.on || p.bot || p.fill || this.ears.has(p)) return;

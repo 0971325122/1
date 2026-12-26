@@ -21,6 +21,7 @@ const Senses = require('./senses.js');
 const { Radio } = require('./radio.js');
 const { Mind } = require('./mind.js');
 const CFG = require('../shared/config.js');
+const LINES = require('../shared/lines.js');
 
 // 重的工作輪流做：每一刻只有排在最前面的那一個可以做。只記得幾號在排隊，沒有任何遊戲資訊（也不留著別人的大腦）
 class Turns {
@@ -81,6 +82,13 @@ function makeNightmare(room, p, rnd) {
       todo.length = 0;
     },
     mute(on) { radio.mute(p, on); mind.tm.deal = !on; },      // 不說、不聽、也沒有事先講好的分工（量「有沒有交流」差多少的時候用，tools/bots.js 的 team）
+    /*
+     * 關掉一部分（量每一樣各有多少用，tools/bots.js 的 team）：talk = 只有第一批的交流；nocall = 沒有特殊呼叫；no = 不用這幾套戰術（代號陣列）；only = 只用這幾套；
+     * deaf = 照樣喊，但是聽到、看到這幾種的時候不照做（shared/lines.js 的 id）
+     */
+    limit(o) {
+      const T = mind.tm, all = LINES.PLAYS.slice(1).map((q) => q.id); T.noCall = !!(o.talk || o.nocall); T.deaf = o.deaf ? new Set(o.deaf) : o.talk ? new Set(['regroup']) : null; T.noPlay = new Set(o.talk ? all : o.only ? all.filter((id) => o.only.indexOf(id) < 0) : o.no || []);
+    },
     ease(on) { mind.slack = !!on; },                 // 裝置跟不上：少想一點（server/local.js 決定；只看裝置快慢，每個夢魘都一樣）
     hurt() { /* 被誰打到由畫面上的 hit 事件知道 */ }
   };

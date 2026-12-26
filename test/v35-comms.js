@@ -79,7 +79,8 @@ function match(seed, casts, humans, o) {
   group('文字');
   await test('十一種訊息都有，照需求的寫法；每一句（連同原因、猜的加「好像」）都不超過 10 個字', async () => {
     const want = '發現敵人／需要支援／集火他／我要開大／技能好了／他的招交掉了／撤退／我斷後／你先走／收到／做不到'.split('／');
-    assert(KINDS.slice(1).map((k) => k.saw).join('／') === want.join('／'), KINDS.slice(1).map((k) => k.saw).join('／')); let most = '';
+    assert(KINDS.slice(1, 12).map((k) => k.saw).join('／') === want.join('／'), KINDS.slice(1, 12).map((k) => k.saw).join('／'));      // 第 12 種起是 V0.38 的呼叫和戰術（test/v38-tactics.js）
+    let most = '';
     KINDS.forEach((K, k) => { if (!K) return; for (const sure of [0, 1]) for (let why = 0; why < LINES.WHY.length; why++) { if (why && K.id !== 'no') continue; const s = LINES.text(k, sure, why); assert(s && [...s].length <= LINES.MAX && !/undefined|null/.test(s), `「${s}」太長或是空的`); if (!sure) assert(s.includes('好像'), `猜的沒有加「好像」：${s}`); if ([...s].length > [...most].length) most = s; } assert(K.u >= 1 && K.u <= 5 && K.life > 0 && LINES.CODE[K.id] === k && (!K.mark || LINES.MARKS.includes(K.mark)), J(K)); });
     assert(LINES.WHY.length === LINES.WHY_ID.length && LINES.GAP === 3 && LINES.MAX === 10, '原因的代號'); return `最長的一句：「${most}」`;
   });
@@ -118,7 +119,7 @@ function match(seed, casts, humans, o) {
   });
   await test('敵人看不到：三對三打 60 秒，兩隊的真人收到的每一個封包，說話的都是自己隊友；沒有隊友會說話的人連這一欄都沒有', async () => {
     const w = match(4, [['vampire', 'lich', 'wendigo'], ['dullahan', 'miko', 'succubus']], true); for (const p of w.h) p.tape.length = 0; w.run(60 * SEC); let n = [0, 0];
-    w.h.forEach((p, t) => { for (const s of p.tape) { assert(Array.isArray(s.rd), '隊上有夢魘卻沒有 rd'); for (const r of s.rd) { const q = w.room.byId.get(r[0]); assert(q && q.team === t && q !== p, `第 ${t} 隊收到 ${q && q.name} 說的話`); assert(r.length === 9 && r.every((v) => typeof v === 'number'), J(r)); n[t]++; } } });
+    w.h.forEach((p, t) => { for (const s of p.tape) { assert(Array.isArray(s.rd), '隊上有夢魘卻沒有 rd'); for (const r of s.rd) { const q = w.room.byId.get(r[0]); assert(q && q.team === t && q !== p, `第 ${t} 隊收到 ${q && q.name} 說的話`); assert((r.length === 9 || r.length === 10) && r.every((v) => typeof v === 'number'), J(r)); n[t]++; } } });
     assert(n[0] > 5 && n[1] > 5, '說太少：' + n); const has = (o) => { const v = squad(5, o); if (o.lv) v.bot('A', 'vampire', 300, 300, 0, o.lv); const h = v.man('人', 'lich', 340, 300, 0); h.tape = []; v.man('敵', 'lich', 700, 300, 1); v.run(60); return h.tape.some((s) => 'rd' in s); };
     assert(!has({ lv: 'hard' }), '隊友是困難的電腦也送了 rd'); assert(!has({ mode: 'ffa', map: 't_open35', lv: 'nightmare' }), '自由混戰也送了 rd'); assert(has({ mode: 'zombie', map: 't_open35', lv: 'nightmare' }) && has({ mode: 'boss', map: 't_open35', lv: 'nightmare' }), '喪屍、Boss 模式應該要有'); return `兩隊各顯示 ${n.join('、')} 句`;
   });

@@ -21,7 +21,7 @@ P.spills = function (kind) { return !!(this.look.hud.hq && this.look.hud.hq.leng
 
 // 最划算的禮物：近的、大的優先；隊友比較近的讓給他
 P.bestGift = function () {
-  const L = this.look, m = L.me; let b = null, bv = 1e9;
+  const L = this.look, m = L.me; let b = null, bv = 1e9; if (this.boxShy()) { this.wantGift = 0; return null; }      // 驚魂夜（V0.38）：地上的盒子可能是陷阱
   for (const g of L.gifts.values()) {
     if (g.own || this.duds.has(g.id)) continue;
     const d = hyp(g.x - m.x, g.y - m.y); let s = d - (g.big ? 90 : 0) - (g.id === this.wantGift ? 40 : 0);

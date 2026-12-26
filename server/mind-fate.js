@@ -92,8 +92,8 @@ P.weave = function (now) {
     const e = o.tie, fresh = !!e && e.left > REFRESH, safe = this.saved[o.id] !== undefined && now - this.saved[o.id] < K.saveLock;
     const urgent = gold && o.hpf < 0.5 && !safe && !(e && e.line === F.GOLD);
     if ((fresh || used >= K.max) && !urgent) continue;
-    if (gold && !urgent && !safe && o.hpf > 0.65 && now - this.goldT < HOLD) continue;      // 金線先留著，看誰會受傷
-    const s = 1 + (urgent ? 2 : 0) + (gold ? 1 - o.hpf : this.pending(o.t, now) / 80) + (e ? 0.3 : 0) - o.d / 1000;
+    if (gold && !urgent && !safe && o.hpf > 0.65 && now - this.goldT < HOLD && !this.askedTie(o.id, now)) continue;      // 金線先留著，看誰會受傷
+    const s = 1 + (urgent ? 2 : 0) + (gold ? 1 - o.hpf : this.pending(o.t, now) / 80) + (e ? 0.3 : 0) - o.d / 1000 + this.askedTie(o.id, now);
     if (s > bs) { bs = s; b = o; }
   }
   if (!b || now < this.atkAt - 0.25) return false;
@@ -101,6 +101,8 @@ P.weave = function (now) {
   this.look2(a, b.d, 7); if (now >= this.atkAt - CFG.DT && this.off < Math.max(0.05, Math.atan2(7, b.d))) this.bits |= IN.FIRE;
   return true;
 };
+// 「給我連結」：六秒內跟我要過的優先（血最少的 1、準備開大的 0.6）。V0.38
+P.askedTie = function (id, now) { const q = this.tm.ties && this.tm.ties[id]; return q && now - q.t < 6 ? q.w : 0; };
 // 沒有對手的時候：跟著最需要我的那個隊友
 P.escort = function (now, pl) {
   const k = this.look.pact, w = k && !k.mine && this.look.tracks.get(k.id);

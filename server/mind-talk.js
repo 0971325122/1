@@ -48,10 +48,11 @@ P.startTeam = function () {
       sayAt: 0, talkAt: 0, teamAt: -9, mates: 0, focus: null, duty: null, hold: null, role: '', peel: 0, cover: null, callAt: 0, safeTo: -1, leaveTo: -1, leaveMine: false, leaveX: 0, leaveY: 0, later: [], base: 0, baseAt: -9, waitTo: -1
     };
   }
+  this.startCalls(T, T.round !== this.look.round);                 // V0.38：特殊呼叫（mind-call.js）、戰術（mind-play.js）
   // 新的一回合：大家的冷卻都重來，之前聽說的都不算數了
   if (T.round !== this.look.round) { T.round = this.look.round; for (const k of ['told', 'sent', 'had', 'intel', 'heard', 'eye', 'calls']) T[k] = {}; }
   // 倒下：分工、答應過的事都取消；聽來的消息留著
-  T.focus = null; T.duty = null; T.hold = null; T.role = ''; T.peel = 0; T.cover = null; T.callAt = 0; T.safeTo = -1; T.leaveTo = -1; T.queue.length = 0; T.later.length = 0; T.coming = {}; T.at = -1;
+  T.focus = null; T.duty = null; T.hold = null; T.role = ''; T.peel = 0; T.cover = null; T.callAt = 0; T.safeTo = -1; T.leaveTo = -1; T.queue.length = 0; T.later.length = 0; T.coming = {}; T.at = -1; this.startPlays(T);
 };
 
 // ------------------------------------------------------------------ 知道的隊友
@@ -77,8 +78,8 @@ P.teamSize = function (now) {
   for (const id in L.roster) { const r = L.roster[id]; if (r.id !== m.id && !r.npc && !r.owner && (L.mode.coop || (r.team >= 0 && r.team === m.team))) T.mates++; }
   return T.mates;
 };
-P.teamFallen = function (e) {
-  const T = this.tm, id = e[1]; delete T.heard[id]; delete T.coming[id]; delete T.intel[id]; delete T.calls[id];
+P.teamFallen = function (e, now) {
+  const T = this.tm, id = e[1]; T.fell[id] = now; T.slain[id] = e[2]; delete T.heard[id]; delete T.coming[id]; delete T.intel[id]; delete T.calls[id];
   if (T.focus && T.focus.who === id) { T.focus = null; T.role = ''; } if (T.duty && T.duty.who === id) T.duty = null; if (T.cover && T.cover.who === id) T.cover = null;
 };
 
@@ -93,7 +94,8 @@ P.say = function (id, o, now, gap) {
   T.said[key] = now; T.queue.push({ id, o, until: now + (o.sure === 0 ? 0.6 : 1.2) }); return true;
 };
 P.reply = function (id, m, now, o) { o = o || {}; o.who = m.from; o.re = m.k; return this.say(id, o, now, 1.5); };
-const AT = { spot: 1, focus: 1, ult: 1, spent: 1 };      // 這幾種說的是「他在哪裡」：排隊的時候他會動，說出口的那一刻再看一次
+const RUSH = { play: 1, can: 1, count: 1, halt: 1, yours: 1 };      // 戰術的一來一往：不用等上一句說完（V0.38）
+const AT = { spot: 1, focus: 1, ult: 1, spent: 1, grown: 1, eating: 1, brim: 1, horse: 1, changed: 1, ara: 1, seer: 1, mine: 1, trade: 1 };      // 這幾種說的是「他在哪裡」：排隊的時候他會動，說出口的那一刻再看一次
 // 排隊的時候情況變了：招已經用掉、不去幫了、他倒下了，就不說出口（說出來就不是真的）
 P.stillSo = function (id, m) {
   const T = this.tm, him = m.who ? this.look.tracks.get(m.who) : null;
@@ -102,26 +104,39 @@ P.stillSo = function (id, m) {
   if (id === 'focus') return !!T.focus && T.focus.by === this.look.me.id && T.focus.who === m.who && (!him || him.alive);      // 已經改成照別人喊的了
   if (id === 'ok') return m.re === CODE.help ? !!T.duty && T.duty.who === m.who : m.re === CODE.focus ? !!T.focus && T.focus.by === m.who : true;
   if (id === 'rear' || id === 'go') return !!T.cover && T.cover.who === m.who;
+  // V0.38
+  if (id === 'play') return !!T.play && T.play.by === this.look.me.id && T.play.D.code === m.play && T.play.st === 'ask' && !T.play.sent;
+  if (id === 'can') return !!T.play && T.play.by === m.who && !!T.play.role;
+  if (id === 'eating') return !!him && him.alive && (him.act === ACT.GNAW || (him.bits & 4) !== 0);
+  if (id === 'horse') return !!him && him.alive && CH.mountedOfBits(him.bits);
+  if (id === 'world') return !!him && him.act === ACT.SANZEN;
+  if (id === 'mine') return !!him && him.alive && !(T.spare && T.spare.who === m.who);
+  if (id === 'full') return this.load().n >= 2;
+  if (id === 'rescue') return !!this.look.boss && this.look.boss[8] === m.who && T.rescue === this.look.me.id;      // 別人先說要去了
+  if (id === 'count' || id === 'halt' || id === 'yours') return true;
   return id === 'no' || !him || him.alive;
 };
 P.sayOut = function (now) {
-  const T = this.tm, Q = T.queue; if (now < T.sayAt) return; let b = -1;
+  const T = this.tm, Q = T.queue; if (now < T.sayAt && !Q.some((q) => RUSH[q.id] || q.o.re === CODE.play)) return; let b = -1;
   for (let i = Q.length - 1; i >= 0; i--) { if (now > Q[i].until) { Q.splice(i, 1); if (b >= 0) b--; continue; } if (b < 0 || KINDS[CODE[Q[i].id]].u >= KINDS[CODE[Q[b].id]].u) b = i; }
   if (b < 0) return; const q = Q.splice(b, 1)[0], me = this.look.me, m = Object.assign({}, q.o);
   if (!this.stillSo(q.id, m)) return;
+  if (q.id === 'havecc') { const b = this.ccLeft(); if (b > 15) q.id = 'nocc'; else { m.num = b < 0.4 ? 0 : Math.ceil(b); m.eta = b; } }      // 排隊的時候可能剛好用掉了：說出口的那一刻再看一次
   T.sayAt = now + PAUSE;
   m.k = CODE[q.id]; if (m.sure === undefined) m.sure = 1; if (AT[q.id] && m.sure && m.who) { const f = this.foes.get(m.who); if (f) { m.x = f.seen ? f.x : f.t.x; m.y = f.seen ? f.y : f.t.y; } } if (q.id === 'spent' && m.sure) { const t = this.look.tracks.get(m.who), k = t && CH.skillByUid(t.c, m.uid), at = k ? t.casts[k.cdUid] : undefined; if (at === undefined) return; m.cd = now - at; } m.mx = me.x; m.my = me.y; m.hp = Math.round(this.hpf * 100);
   let n = 0; for (const f of this.near) if (f.seen && f.d < 260) n++; m.n = n;
   const w = this.load(); if (w.n) m.pts = w.pts; if (m.who) { const b = this.bagOf(m.who); if (b) m.bag = b; }
+  if (q.id === 'play') T.play.sent = now;
   this.hand.say(m); this.note('out', m, now); const s = this.stats.say || (this.stats.say = {}); s[q.id] = (s[q.id] || 0) + 1;
 };
 // 他背上看得到幾分的禮物
 P.bagOf = function (id) { const b = this.look.bags.get(id); return b ? b.n + 2 * (b.big || 0) : 0; };
-P.note = function (dir, m, now, v) { const L = this.tm.log; L.push({ t: Math.round(now * 10) / 10, dir, from: m.from || this.look.id, k: m.k, sure: m.sure ? 1 : 0, who: m.who || 0, why: m.why || 0, uid: m.uid === undefined ? -1 : m.uid, cc: m.cc || 0, tank: m.tank || 0, save: m.save || 0, yes: v && (v.yes || v.no) ? !!v.yes : undefined, no: v && v.no ? WHY[v.no] : 0 }); if (L.length > LOG) L.shift(); };
+P.note = function (dir, m, now, v) { const L = this.tm.log; L.push({ t: Math.round(now * 10) / 10, dir, from: m.from || this.look.id, k: m.k, sure: m.sure ? 1 : 0, who: m.who || 0, why: m.why || 0, num: m.num, play: m.play || 0, uid: m.uid === undefined ? -1 : m.uid, cc: m.cc || 0, tank: m.tank || 0, save: m.save || 0, yes: v && (v.yes || v.no) ? !!v.yes : undefined, no: v && v.no ? WHY[v.no] : 0 }); if (L.length > LOG) L.shift(); };
 
 P.talk = function (now) {
   const T = this.tm, L = this.look, m = L.me; if (!T.on || !T.deal) return;
   if (T.later.length) this.answer(now);
+  this.playTick(now, this.knownMates(now));                           // V0.38：正在做的戰術、要不要喊一套
   if (T.queue.length) this.sayOut(now);
   if (now < T.talkAt) return; T.talkAt = now + 0.2; if (!this.teamSize(now)) return;
   const mates = this.knownMates(now), f = this.T, on = !!f && f.on && f.seen, S = this.ch.s, md = L.mode, C = this.ch;
@@ -148,6 +163,7 @@ P.talk = function (now) {
     if (!g.seen || (g.t.npc && !(md.boss && g.t.max > 400))) continue; const all = g.t.c.allSkills; if (!all) continue;
     for (const k of all) { if (!k || k.evolved || k.cooldown < 6 || !big(k)) continue; const at = g.t.casts[k.cdUid], key = g.id + ':' + k.cdUid; if (at === undefined || at <= (T.sent[key] || -1e9) + 0.5 || now - at > 2.5 || at > now + 0.1 || now - at < 0.4 * this.before(g.x, g.y, now)) continue; T.sent[key] = at; this.say('spent', { who: g.id, uid: k.uid, x: g.x, y: g.y }, now, 0.5); }
   }
+  this.callTick(now, mates);                                         // V0.38：特殊呼叫
   // ---- 發現敵人：還沒有人說過、隊友看不到的 ----
   this.sightings(now, mates);
   // ---- 技能好了：旁邊有隊友、正在打 ----
@@ -171,6 +187,16 @@ P.rally = function (mates, f) {
   };
   for (const s of map.spawns) tryAt(s.x, s.y, 0); L.supply.forEach((s) => tryAt(s.x, s.y, s.up && this.hpf < 0.7 ? 0.4 : 0));
   return b || { x: m.x, y: m.y };
+};
+/*
+ * 隊友倒下了、現在人比他們少，而這個模式過幾秒就會復活（V0.38）：先退回自己家那邊，等人到齊再打，不要剩幾個人就跟他們耗。
+ * 復活的人從家裡出來，所以往家裡退是兩邊一起靠近。已經在家附近就不用再退；要往敵人那邊跑才回得了家也不退
+ */
+P.home = function () { const L = this.look, H = L.map.heist, m = L.me; return L.mode.teams && H && m.team >= 0 ? H.stacks[m.team] : null; };
+P.waitMates = function (f, now, S) {
+  const T = this.tm, L = this.look, h = this.home(); if (!h || L.mode.coop || !this.heeds('regroup') || f.t.npc || S.theirs < S.ours + 0.45) return false; const back = L.mode.respawn || CFG.RESPAWN_TIME; if (back > 20) return false; let n = 0;      // 要等很久、或不會復活的規則就不等
+  for (const id in T.fell) { const r = L.roster[id], t = L.tracks.get(+id); if (r && r.team === L.me.team && +id !== L.me.id && now - T.fell[id] < back + 2.5 && !(t && t.alive && now - t.t < 1 && t.t > T.fell[id] + 1)) n++; }
+  return n > 0 && hyp(h.x - L.me.x, h.y - L.me.y) > 130 && !this.badWay(h.x, h.y, f);
 };
 // 照大家講好的地方退，會不會是往敵人那邊跑
 P.badWay = function (x, y, f) { const m = this.look.me; return !!f && f.on && f.d < 260 && Math.cos(Math.atan2(y - m.y, x - m.x) - f.ang) > 0.35; };
@@ -230,6 +256,7 @@ P.myRole = function () { const T = this.tm, F = T.focus, me = this.look.me.id; T
 // 誰有控制：自己看冷卻，隊友看他的角色和看過他放的招（他說過好了的也算）
 P.ccOf = function (o, now) {
   if (o.me) { let b = 0; for (const k of this.ready) if (cc(k)) b = Math.max(b, about(k).cc); return b; }
+  { const q = this.tm.ccs[o.id]; if (q && now - q.t < 15) return q.at <= now + 0.4 ? 0.6 : 0; }      // 他自己說過好了沒有（V0.38）
   let b = 0; for (const k of (o.c && o.c.allSkills) || []) { if (!k || k.evolved || !cc(k)) continue; if (o.k && !Mind.usable(o.c, k, o.k.bits, o.k.lx, o.k.skin)) continue; const at = o.k ? o.k.casts[k.cdUid] : undefined; if (at !== undefined && at + k.cooldown > now + 0.5) continue; b = Math.max(b, about(k).cc); }
   return b;
 };
@@ -248,8 +275,8 @@ P.hear = function (now) {
   for (const m of L.mail) {
     const K = KINDS[m.k]; if (!K) continue; const at = now - (L.tick - m.t) / CFG.TICK_RATE;
     T.heard[m.from] = { x: m.mx || 0, y: m.my || 0, hpf: (m.hp || 0) / 100, t: at, n: m.n || 0, pts: m.pts || 0 }; T.at = -1;
-    const v = HEAR[K.id] ? HEAR[K.id](this, m, now, at, alive) : null; this.note('in', m, now, v);
-    if (v && v.news && C.news.length < 4) C.news.push(['told', m.from, m.k, m.sure, m.why || 0]);
+    const v = HEAR[K.id] ? HEAR[K.id](this, m, now, at, alive) : this.callHear(K.id, m, now, at, alive); this.note('in', m, now, v);
+    if (v && v.news && C.news.length < 4) C.news.push(['told', m.from, m.k, m.sure, m.why || 0, m.num]);
     if (v && alive) { if (v.yes) this.stats.agree = (this.stats.agree || 0) + 1; else if (v.no) this.stats.decline = (this.stats.decline || 0) + 1; }
   }
 };
@@ -261,6 +288,7 @@ function reject(M, m, now, foe) {
   const T = M.tm, w = M.load(), f = M.T, near = f && f.on && f.seen && f.d < 130 ? f : null, eta = etaTo(M, m.x || m.mx, m.y || m.my);
   if (w.n && w.pts >= 2) return 'gift';
   if (M.hpf < 0.3) return 'hp';
+  const p = T.play; if (p && p.role && !p.ok && (p.st === 'go' || p.st === 'count') && p.who !== foe && eta > 0.6) return 'busy';      // 正照戰術走到一半
   if (eta > (M.heist() ? LATE : 6)) return 'far';
   if (m.k === CODE.help && M.heist() && M.stake('aid', (m.pts || 0) + (m.bag || 0), hyp(m.x - M.look.me.x, m.y - M.look.me.y)) < M.goalNow(now)) return 'goal';
   if (f && f.on && f.seen && !f.t.npc && f.id !== foe && f.d < BUSY && hyp(f.x - m.x, f.y - m.y) > 140) return f.hpe < 35 ? 'better' : 'busy';      // 正在跟別人打：轉身就走等於白挨打
@@ -311,8 +339,9 @@ const HEAR = {
     if (M.hpf > 0.5) { T.later.push({ at: now, m, no: 'fine' }); return { no: 'fine', news: true }; }
     T.safeTo = now + 4; T.later.push({ at: now, m, eta: 0 }); return { yes: true, news: true };
   },
-  ok(M, m, now) { const T = M.tm; if (m.who === M.look.me.id && (m.re === CODE.help || m.re === CODE.focus)) { T.coming[m.from] = now + Math.min(8, (m.eta || 0) + 1.5); return { news: m.re === CODE.help }; } const c = T.calls[m.who]; if (c && m.re === CODE.help) c.took = (c.took || 0) + 1; return null; },
-  no(M, m, now) { const T = M.tm; if (m.who === M.look.me.id) { delete T.coming[m.from]; return { news: m.re === CODE.help }; } return null; }
+  play(M, m, now, at, alive) { return M.hearPlay(m, now, alive); }, can(M, m, now) { return M.hearCan(m, now); }, count(M, m, now, at) { return M.hearCount(m, now, at); }, halt(M, m, now) { return M.hearHalt(m, now); }, yours: () => null,
+  ok(M, m, now) { const T = M.tm; if (T.doubt[m.from]) T.doubt[m.from] = -1; if (m.who === M.look.me.id && (m.re === CODE.help || m.re === CODE.focus)) { T.coming[m.from] = now + Math.min(8, (m.eta || 0) + 1.5); return { news: m.re === CODE.help }; } const c = T.calls[m.who]; if (c && m.re === CODE.help) c.took = (c.took || 0) + 1; return null; },
+  no(M, m, now) { const T = M.tm; M.hearCant(m); if (m.who === M.look.me.id) { if (m.re !== CODE.play) delete T.coming[m.from]; return { news: m.re === CODE.help }; } return null; }
 };
 // 想好了要怎麼回答
 P.answer = function (now) {
@@ -325,6 +354,7 @@ P.answer = function (now) {
       T.duty = { id: 'aid', who: m.from, foe: m.who || 0, x: m.x, y: m.y, until: now + Math.min(8, q.eta + 3), pts: (m.pts || 0) + (m.bag || 0) };
       if ((m.hp || 100) < 40 && q.eta < 1.5 && this.hpf > 0.5 && (!this.T || this.T.id !== m.who || holds(this))) { this.say('rear', { who: m.from, x: this.look.me.x, y: this.look.me.y }, now, 5); T.cover = { who: m.from, until: now + 3.5 }; T.peel = m.who || 0; }
     }
+    if (m.k === CODE.full) T.duty = { id: 'aid', who: m.from, foe: 0, x: m.x, y: m.y, until: now + 7, pts: m.pts || 3, walk: true };      // 護送（V0.38）
     this.reply('ok', m, now, { eta: q.eta });
   }
 };
@@ -332,15 +362,17 @@ P.answer = function (now) {
 // ------------------------------------------------------------------ 照做
 // 選目標的加分：講好集火的人、追著隊友打的人
 P.teamPick = function (f, now) {
-  const T = this.tm; if (!T.on) return 0; let s = 0; const F = T.focus;
-  if (F && F.who === f.id && now < F.until) { let d = 1e9; for (const g of this.near) if (g.seen && g.d < d) d = g.d; const q = clamp(1 - Math.max(0, f.d - Math.max(d, this.arm.gun ? this.arm.R * 0.8 : this.arm.R)) / EXTRA, 0, 1); s += (FOCUS + WEAK * (1 - Math.min(1, f.hp / f.t.max))) * q; }
+  const T = this.tm; if (!T.on) return 0; let s = T.deal ? this.playPick(f, now) + this.callPick(f, now) * this.handy(f) : 0; const F = T.focus;
+  if (F && F.who === f.id && now < F.until) { const q = this.handy(f); s += (FOCUS + WEAK * (1 - Math.min(1, f.hp / f.t.max))) * q; }
   if (T.cover && now < T.cover.until) { if (T.peel === f.id) s += 0.5; } else if (T.peel) T.peel = 0;
   if (T.role === 'save') for (const o of this.knownMates(now)) if (o.seen && o.hpf < 0.4 && hyp(o.x - f.x, o.y - f.y) < 120) { s += 0.6; break; }      // 留著救人的：先打追著血少的隊友的那個
   return s;
 };
+// 順不順手（0 ~ 1）：打得到、或跟離我最近的敵人差不多遠是 1，要多走 EXTRA px 就是 0（硬拉過去會轉身挨打）
+P.handy = function (f) { let d = 1e9; for (const g of this.near) if (g.seen && g.d < d) d = g.d; return clamp(1 - Math.max(0, f.d - Math.max(d, this.arm.gun ? this.arm.R * 0.8 : this.arm.R)) / EXTRA, 0, 1); };
 // 控制技能接著放，不要疊在一起
 P.teamCast = function (k, f, now) {
-  const T = this.tm; if (!T.on || !cc(k)) return 0; const F = T.focus, me = this.look.me.id, s = about(k); let v = 0;
+  const T = this.tm; if (!T.on) return 0; let v = T.deal ? this.playCast(k, f, now) : 0; if (T.deal && about(k).dmg >= f.hpe * 0.8 && this.spared(f, now)) v -= 0.8; if (!cc(k)) return v; const F = T.focus, me = this.look.me.id, s = about(k);
   if (F && F.who === f.id && now < F.until) { if (F.cc === me) v += f.still < 0.15 ? 0.25 : 0; else if (F.cc && now - F.t < 1.2 && f.still < 0.1) v -= WAIT; }
   if (T.hold && T.hold.who === f.id && now < T.hold.until) v -= HOLD;
   if (this.ch.s.near && f.still > (s.delay || 0) + 0.45) v -= CHAIN;
@@ -364,6 +396,7 @@ P.teamPlan = function (f, pl, now) {
     if (b && !(bd > 70 && !f.arm.gun && f.d < f.arm.R + 30 && f.sp >= this.spd * 1.2)) {      // 他貼著我、又跑不贏他：轉身只會挨打
       const R = f.arm.gun ? 130 : f.arm.R + 50; pl.id = 'gather'; pl.band = [R, R + 90]; pl.wB = 0.35; pl.wG = 0.7; pl.wR = 1.1; pl.sprint = 0.8; pl.cover = 0; if (bd > 70) { pl.free = 0.55; this.goTo(b.x, b.y, now); } return true; }
   }
+  if (C.core === 'retreat' && C.home && !pl.free) { const h = this.home(); pl.id = 'retreat'; pl.sprint = 1; pl.free = 0.7; pl.cover = 0; this.goTo(h.x, h.y, now); return true; }
   if (C.core === 'retreat' && now < T.leaveTo) { if (pl.free || this.badWay(T.leaveX, T.leaveY, f)) return false; pl.id = 'retreat'; pl.sprint = 1; pl.free = 0.5; this.goTo(T.leaveX, T.leaveY, now); return true; }      // 要去拿補給、或那邊有敵人：照自己的退法
   if (T.cover && now < T.cover.until && T.peel === f.id && C.r > 0.8) { pl.id = 'cover'; pl.wG *= 1.15; pl.sprint = 1; if (pl.band && !this.arm.gun) pl.band = [this.arm.R * 0.35, this.arm.R - 5]; return false; }
   if (F && F.who === f.id && now < F.until) {
@@ -418,6 +451,7 @@ P.teamArrow = function (a, dt, tree) {
  */
 P.together = function (now, pl) {
   const T = this.tm, m = this.look.me; if (!T.on || !T.deal || this.heist() || this.hpf < 0.45) return false; let lead = null, far = 0;
+  if (this.gateStand(now, pl)) return true;      // 說好我守門（V0.38，mind-call.js）
   for (const o of this.knownMates(now)) { const d = hyp(o.x - m.x, o.y - m.y); if (o.id < (lead ? lead.id : m.id)) lead = o; if (d > far && d < 420) far = d; }
   if (!lead) { if (far < 170) { T.waitTo = -1; return false; } if (T.waitTo < 0) T.waitTo = now + 2.5; if (now > T.waitTo) { if (now > T.waitTo + 4) T.waitTo = -1; return false; } pl.id = 'escort'; pl.sprint = 0; pl.free = 0; this.path = null; this.way('escort', 0.6, 0.2, 'pack'); return true; }      // 我帶頭
   const d = hyp(lead.x - m.x, lead.y - m.y), s = this.loot(this.hpf < 0.75 ? 420 : 200, 15); if (s && (d < 170 || this.hpf < 0.75) && hyp(s.x - lead.x, s.y - lead.y) < 330) { this.goTo(s.x, s.y, now); pl.id = 'loot'; pl.sprint = 1; return true; }      // 他附近的補給順路拿

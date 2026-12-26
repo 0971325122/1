@@ -21,7 +21,7 @@
   'use strict';
   // . 透明　o 黑框　c 這個標記的顏色　l 它的亮色　w 白
   var INK = '#14121c', WHITE = '#fffdf2';
-  var COLOR = { foe: ['#ff5a4f', '#ffd0c4'], maybe: ['#ffd84a', '#fff6c8'], help: ['#ff4fa0', '#ffd3e8'], focus: ['#ff9b3d', '#ffe2bd'], ult: ['#c98bff', '#f3e2ff'], back: ['#6fe08a', '#d8ffe0'], rear: ['#6cb8ff', '#dcefff'], mate: ['#8fe6a4', '#e4ffe9'] };
+  var COLOR = { foe: ['#ff5a4f', '#ffd0c4'], maybe: ['#ffd84a', '#fff6c8'], help: ['#ff4fa0', '#ffd3e8'], focus: ['#ff9b3d', '#ffe2bd'], ult: ['#c98bff', '#f3e2ff'], back: ['#6fe08a', '#d8ffe0'], rear: ['#6cb8ff', '#dcefff'], mate: ['#8fe6a4', '#e4ffe9'], warn: ['#ffcf33', '#fff3bd'], play: ['#4fe0d0', '#d4fff8'] };
   var GLYPH = {
     foe: [[
       '....o....',
@@ -165,6 +165,64 @@
       '..occco..',
       '...oco...',
       '....o....']],
+    // 警告：黃色的三角，驚嘆號一長一短地跳（V0.38）
+    warn: [[
+      '....o....',
+      '...oco...',
+      '...oco...',
+      '..ocooo..',
+      '..occoco.',
+      '.occcocco',
+      '.occcccco',
+      'occccocco',
+      'ooooooooo'], [
+      '....o....',
+      '...olo...',
+      '...oloo..',
+      '..olccoo.',
+      '..occocco',
+      '.oclcocco',
+      '.occcocco',
+      'occcccccc',
+      'ooooooooo'], [
+      '...ooo...',
+      '...olo...',
+      '..olllo..',
+      '..olwlo..',
+      '.ollwllo.',
+      '.ollwllo.',
+      'olllllllo',
+      'ollllwllo',
+      'ooooooooo']],
+    // 戰術：三支箭頭一起往中間收，碰在一起爆一下（V0.38）
+    play: [[
+      'c.......c',
+      'lc.....cl',
+      '.lc...cl.',
+      '.........',
+      '....w....',
+      '.........',
+      '....l....',
+      '...lcl...',
+      '...c.c...'], [
+      '.........',
+      '.c.....c.',
+      '.lc...cl.',
+      '..lc.cl..',
+      '....w....',
+      '....l....',
+      '...lcl...',
+      '...c.c...',
+      '.........'], [
+      '....c....',
+      '.c..l..c.',
+      '..l.w.l..',
+      '...lwl...',
+      'clwwwwwlc',
+      '...lwl...',
+      '..l.w.l..',
+      '.c..l..c.',
+      '....c....']],
     mate: [[
       '..ooo..',
       '.occco.',
@@ -236,7 +294,9 @@
   // ================================================================== 以下只在瀏覽器裡用
   var PA = root.PA, doc = root.document, store = {}, says = {}, marks = [], boxes = [], hudRects = [], hudAt = -1, shown = false, el = null, sig = {}, mapAt = -1, spotAt = -1, base = null, baseOf = null, widths = {}, errSeen = {}, talking = false;      // talking：有人的話還在顯示（沒有的時候大部分的工作都跳過）
   var KNOW = 4;      // 隊友說話時的位置，小地圖上留幾秒
-  var FOLLOW = { spot: 1, focus: 1, ult: 1 };      // 這幾種說的是「他在哪裡」：他在畫面裡的時候標記跟著他。其他的（退到哪裡、誰需要支援、誰斷後）說的是一個地方
+  var FOLLOW = { spot: 1, focus: 1, ult: 1, grown: 1, eating: 1, brim: 1, horse: 1, changed: 1, dry: 1, silent: 1, ara: 1, seer: 1, mine: 1, trade: 1 };      // 這幾種說的是「他在哪裡」：他在畫面裡的時候標記跟著他。其他的（退到哪裡、誰需要支援、誰斷後）說的是一個地方
+
+  var BESIDE = { focus: 1, play: 1, warn: 1 };      // 這幾種標記也畫在那個人的名字旁邊
 
   function L() { return PA.LINES; }
   function Net() { return PA.Net; }
@@ -246,6 +306,9 @@
     P.px.forEach(function (p) { g.fillStyle = p[2]; g.fillRect(p[0], p[1], 1, 1); });
     return (store[key] = c);
   }
+  // 倒數：三、二、一一個字一個字出來，每個字 0.25 秒
+  var BEAT = 0.25;
+  function shownText(s, now) { return s.count ? s.text.slice(0, 1 + 2 * Math.min(2, Math.max(0, Math.floor((now - s.t0) / BEAT)))) : s.text; }
   function stamp(g, mark, f, x, y, s) { var c = img(mark, f); g.imageSmoothingEnabled = false; g.drawImage(c, Math.round(x - c.width * s / 2), Math.round(y - c.height * s / 2), c.width * s, c.height * s); }
   function nameOf(id) { var r = Net().roster[id]; return (r && r.name) || '隊友'; }
   function charOf(id) { var r = Net().roster[id]; return r ? PA.CHARACTERS.at(r.ch).id : ''; }
@@ -254,8 +317,10 @@
   // 伺服器送來的新的話
   function onSay(rows, t) {
     rows.forEach(function (r) {
-      var K = L().KINDS[r[1]]; if (!K) return;
-      says[r[0]] = { id: r[0], k: r[1], sure: r[2], who: r[3], x: r[7], y: r[8], t: t, text: L().text(r[1], r[2], r[6], charOf(r[0])), u: K.u, mark: K.mark ? (r[2] ? K.mark : 'maybe') : '', slot: 0 };
+      var K = L().KINDS[r[1]], was = says[r[0]]; if (!K) return;
+      // 接著上一句說的（倒數、停）：同一個短句換字，不用重新冒出來
+      var same = K.chain && was && t - was.t < L().HOLD;
+      says[r[0]] = { id: r[0], k: r[1], sure: r[2], who: r[3], x: r[7], y: r[8], t: same ? t - 0.1 : t, t0: t, count: K.id === 'count' && r[9] !== 0, text: L().text(r[1], r[2], r[6], charOf(r[0]), r[9]), u: K.u, mark: K.mark ? (r[2] ? K.mark : 'maybe') : same ? was.mark : '', slot: same ? was.slot : 0 };
       // 小地圖：說的那個地方（看到敵人、集火、開大…），同一個人、同一件事只留最新的
       if (K.mark) { var m = { k: r[1], from: r[0], who: r[3], mark: r[2] ? K.mark : 'maybe', x: r[4], y: r[5], t: t, life: K.life }; marks = marks.filter(function (q) { return !(q.k === m.k && (q.from === m.from || (m.who && q.who === m.who))); }); marks.push(m); if (marks.length > 14) marks.shift(); }
       if (r[0] === Net().myId || !r[7]) return;
@@ -304,11 +369,13 @@
       s = says[e.id]; if (s && s.t <= now && x > 6 && x < W - 6 && y > px && y < H) { s.near = true; s.cx = x; s.by = y - px * 1.25; list.push(s); }
     }
     // 說好一起打的人：名字左邊放一個準星，才知道「他」是誰
-    for (i = 0; i < marks.length; i++) if (marks[i].mark === 'focus' && marks[i].who) { var q = marks[i], f = frameAt('focus', now - q.t, q.life); if (!f) continue; for (var j = 0; j < st.ents.length; j++) if (st.ents[j].id === q.who && st.ents[j].alive) { e = st.ents[j]; var g = Math.max(1, Math.round(k * 0.6)), qx = (e.x - cam.x) * k, qy = (top(e) - cam.y) * k; stamp(og, 'focus', f, qx - 8 * k - 6 * g, qy + 4 * k, g); boxes.push([qx - 8 * k - 11 * g, qy + 4 * k - 5 * g, 10 * g, 10 * g, 2]); } }
+    // 戰術的目標、要小心的人也一樣，圖不同；同一個人有好幾個就只畫最新的
+    var onWho = {}; for (i = 0; i < marks.length; i++) if (marks[i].who && BESIDE[marks[i].mark]) onWho[marks[i].who] = marks[i];
+    for (i = 0; i < marks.length; i++) if (marks[i].who && onWho[marks[i].who] === marks[i]) { var q = marks[i], f = frameAt(q.mark, now - q.t, q.life); if (!f) continue; for (var j = 0; j < st.ents.length; j++) if (st.ents[j].id === q.who && st.ents[j].alive) { e = st.ents[j]; var g = Math.max(1, Math.round(k * 0.6)), qx = (e.x - cam.x) * k, qy = (top(e) - cam.y) * k; stamp(og, q.mark, f, qx - 8 * k - 6 * g, qy + 4 * k, g); boxes.push([qx - 8 * k - 11 * g, qy + 4 * k - 5 * g, 10 * g, 10 * g, 2]); } }
     if (list.length) {
       list.sort(function (a, b) { return b.u - a.u || b.t - a.t; });      // 急的先挑位置
       og.font = font; og.textAlign = 'left'; og.textBaseline = 'middle';
-      for (i = 0; i < list.length; i++) { s = list[i]; var ic = s.mark ? 9 * u : 0, w = Math.ceil(widthOf(og, font, s.text)) + ic + (ic ? u * 3 : 0) + u * 6, h = px + u * 5; if (!place(s, s.cx, s.by, w, h, W, H)) continue; s.w = w; s.h = h; if (api.debug.tap) api.debug.tap(s, boxes, hudRects); boxes.push([s.px, s.py, w, h, 4]); bubble(og, s, w, h, u, px, now); }
+      for (i = 0; i < list.length; i++) { s = list[i]; var ic = s.mark ? 9 * u : 0, tx = shownText(s, now), w = Math.ceil(widthOf(og, font, s.text)) + ic + (ic ? u * 3 : 0) + u * 6, h = px + u * 5; if (!place(s, s.cx, s.by, w, h, W, H)) continue; s.w = w; s.h = h; s.now = tx; if (api.debug.tap) api.debug.tap(s, boxes, hudRects); boxes.push([s.px, s.py, w, h, 4]); bubble(og, s, w, h, u, px, now); }
       og.textAlign = 'center'; og.textBaseline = 'alphabetic';
     }
     boxes.length = 0;
@@ -327,7 +394,7 @@
     r(C, x + u * 2, y + u, w - u * 4, u); r(C, x + u * 2, y + h - u * 2, w - u * 4, u); r(C, x + u, y + u * 2, u, h - u * 4); r(C, x + w - u * 2, y + u * 2, u, h - u * 4);
     var at = x + u * 3;
     if (s.mark) { stamp(og, s.mark, frameAt(s.mark, Math.max(IN.length * IN_T, age), 99), at + 4.5 * u, y + h / 2, u); at += u * 12; }
-    og.fillStyle = s.u >= 4 ? '#ffffff' : '#efeadb'; og.fillText(s.text, at, y + h / 2 + u * 0.4);
+    og.fillStyle = s.u >= 4 ? '#ffffff' : '#efeadb'; og.fillText(s.now || s.text, at, y + h / 2 + u * 0.4);
   }
 
   // ------------------------------------------------------------------ 小地圖

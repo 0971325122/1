@@ -12,7 +12,7 @@ const { Nav, CELL } = require('./bots.js');       // 只用地圖的尋路
 const IN = CFG.IN, FL = CFG.FL, DT = CFG.DT, PR = CFG.PLAYER_R, HR = CFG.HIT_R, D2R = Math.PI / 180;
 const about = Book.about, P = Mind.prototype, SPOT = { x: 0, y: 0 };
 const DIST = [12, 20, 30, 40, 55, 70, 90, 110, 130, 150, 180, 210, 250, 300];      // 比較「在多遠的地方打」時看的幾個距離
-const AWAY = new Set(['retreat', 'kite', 'cut', 'deny', 'sneak', 'evade', 'gather', 'aid']);                           // 這些計畫自己決定往哪裡走
+const AWAY = new Set(['retreat', 'kite', 'cut', 'deny', 'sneak', 'evade', 'gather', 'aid', 'flank', 'lurk', 'fake', 'behind', 'relief']);                           // 這些計畫自己決定往哪裡走
 const NONE = {};
 const WINDOW = 3;                                                                   // 估一次交手大概幾秒
 
@@ -119,7 +119,7 @@ P.makePlan = function (now) {
     this.linkBand(f, pl);
     if (f.ring) this.breakRing(f, pl, now); else if (this.look.myTraps.length && !AWAY.has(pl.id)) this.lure(f, pl, now);
     // 前面的打法已經排了要走去哪裡的話，先放一邊：答應隊友的事、模式的目標、跟隊友講好的（V0.35，mind-talk.js）依序看要不要改，都不改才照原本的
-    const path = this.job; this.job = null; const word = this.keepWord(f, pl, now), done = word === 1 || (!word && this.errand(f, pl, now)) || this.teamPlan(f, pl, now); if (!done && !this.job) this.job = path;
+    const path = this.job; this.job = null; const word = this.playing(f) ? 0 : this.keepWord(f, pl, now), done = word === 1 || (!word && this.errand(f, pl, now)) || (this.tm.on && this.tm.deal && (this.playMove(f, pl, now) || (!this.playing(f) && this.callPlan(f, pl, now)))) || (!this.playing(f) && this.teamPlan(f, pl, now)); if (!done && !this.job) this.job = path;
     if (!done && pl.cover <= 0 && !AWAY.has(pl.id)) {
       if (!f.los) this.around(f, pl, now);
       else if ((!f.clear || f.d > 260) && pl.band && f.d > pl.band[1] + 6) { pl.free = 0.9; this.goTo(f.x, f.y, now); }      // 看得到人、但中間有東西擋著走不過去：照路走
@@ -255,6 +255,7 @@ P.act = function (now) {
   if (this.helpless) { this.intent = null; return; }
   if (this.wind) { this.guide(now); return; }
   if (this.look.nades.length && this.shield(now)) return;
+  if (this.tm.play && this.playAct(now)) return;                        // V0.38：照戰術輪到我放的那一招
   if (this.arm.circle && this.scope(now)) return;
   if (this.dive(now) || this.slip(now, f) || (f && this.bolt(f, now)) || this.idle(now)) return;
   if (B.step && B.step(this, f, now)) return;
@@ -363,7 +364,7 @@ P.choose = function (now, f) {
   if ((this.look.me.fl & FL.SWING) && !this.arm.bash && now < this.swAt + this.arm.wu + 0.05) return;      // 這一下還沒揮完
   let b = null, bk = null;
   for (const k of this.ready) { if (this.spills(k.kind)) continue; let u = this.rate(k, f, now); if (this.stance) u = this.stall(k, u, f, now); if (u) u.v += this.linkBonus(k, f, now) + this.teamCast(k, f, now); if (u && u.v > 0 && (!b || u.v > b.v) && !this.unsafe(k, about(k), u)) { b = u; bk = k; } }
-  if (!b) return;
+  if (!b || (this.tm.on && this.playFirst(bk, f, now))) return;      // V0.38：旁邊的隊友配合得上，先喊戰術再一起放
   this.intent = { k: bk, f, until: now + 0.3, v: b.v };
   if (!this.doIntent(now)) this.intent = null; else this.teamCall(bk, f, now);
 };
@@ -398,6 +399,7 @@ P.guide = function (now) {
 P.attack = function (now, f) {
   const a = this.arm, m = this.look.me;
   if (this.busy || this.mounted || (this.unarmed && !a.bash) || a.circle) return;
+  if ((this.tm.spare || this.tm.play) && this.spared(f, now)) return;                      // V0.38：講好留給隊友收
   if (this.intent && !this.intent.sent && this.intent.v > 0.12) return;      // 準備放技能，不要剛好在這時候揮
   { const B = Book.of(m.c); if (B.hold && B.hold(this, f, now)) return; }
   if (f.ring && this.hitRing(f, now)) return;
@@ -443,7 +445,7 @@ P.guard = function (now) {
 // 兩套技能組：這一套都在冷卻、另一套有好的就換過去
 P.swapSet = function (now, f) {
   const m = this.look.me, c = m.c; if (!c.sets || this.busy || this.muted || now < this.setAt + Math.max(0.5, c.sets.swap) || (m.fl & FL.SWING) || (this.combo && this.combo.hit)) return;
-  if (!CH.setOpen(c, CH.lureOf(m.lx).stage)) return;
+  if (!CH.setOpen(c, CH.lureOf(m.lx).stage) || this.playSet()) return;
   const B = Book.of(c), to = this.set ? 0 : 1, want = B.stance ? B.stance(this, f, now) : null; let b = 0;      // 這一套現在沒有想放的（不然就不會走到這裡）
   for (const k of CH.skillsFor(c, this.arm.w.id, to)) if (k && this.mineCd(k.kind) < 0.05 && Mind.usable(c, k, m.bits, m.lx, false) && !this.spills(k.kind)) { const u = this.rate(k, f, now); if (u && u.v > b && !this.unsafe(k, about(k), u)) b = u.v; }
   if ((b > (want === this.set ? 0.3 : 0.12) || (want === to && now > this.setAt + 1.5)) && this.press(IN.SWAP)) { this.setAt = now; this.stats.sets = (this.stats.sets || 0) + 1; }
