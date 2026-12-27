@@ -49,9 +49,9 @@ const BARS = 12;                 // 頭上的血條有幾格
 const STRIDE = 25, STRIDE_RUN = 32, STEP_HEAR = 230;
 const MUTE = new Set([ACT.AIR, ACT.LAND, ACT.BAT, ACT.POUNCE, ACT.ALOFT, ACT.VAULT, ACT.WRATH, ACT.ASSAULT, ACT.COCOON, ACT.CRUSADE, ACT.GULP, ACT.FLUE, ACT.ORBIT, ACT.FURIOSO, ACT.SLIDE, ACT.TOSSED, ACT.SKID, ACT.RISE, ACT.PODIUM, ACT.DACAPO]);
 // 鏡頭外聽得到的聲音：事件 → [最遠幾 px, 哪一種]
-const SOUND = { shot: [430, 'shot'], hxf: [430, 'shot'], sw: [240, 'swing'], cs: [380, 'skill'], sk: [380, 'skill'], fs: [300, 'skill'], hl: [430, 'skill'], fy: [300, 'skill'], ex: [480, 'boom'], cx: [400, 'boom'], hit: [280, 'fight'], gb: [320, 'skill'], tg: [320, 'skill'], bk: [320, 'skill'], qmb: [320, 'skill'], qfs: [300, 'fight'], gsw: [260, 'swing'], gsl: [320, 'swing'], gwl: [380, 'boom'], gtx: [320, 'skill'], gld: [420, 'boom'] };
+const SOUND = { shot: [430, 'shot'], hxf: [430, 'shot'], sw: [240, 'swing'], cs: [380, 'skill'], sk: [380, 'skill'], fs: [300, 'skill'], hl: [430, 'skill'], fy: [300, 'skill'], ex: [480, 'boom'], cx: [400, 'boom'], hit: [280, 'fight'], gb: [320, 'skill'], tg: [320, 'skill'], bk: [320, 'skill'], qmb: [320, 'skill'], vkw: [480, 'skill'], vmd: [300, 'boom'], qfs: [300, 'fight'], gsw: [260, 'swing'], gsl: [320, 'swing'], gwl: [380, 'boom'], gtx: [320, 'skill'], gld: [420, 'boom'] };
 // 事件的位置寫在第幾欄；沒列出來的，位置就是 e[1] 那個人站的地方
-const AT = { shot: 3, be: 2, hit: 4, spawn: 2, ex: 2, cx: 2, hl: 3, die: 4, tg: 3, sq: 2, zh: 1, dr: 1, lk: 1, bk: 2, kis: 3, pit: 3, df: 3, dn: 3, al: 3, dy: 3, sv: 2, rc: 2, wt: 4, xj: 4, xr: 3, xh: 3, hxf: 2, hxr: 2, hxe: 2, ych: 3, ycx: 2, yp: 3, ymw: 3, yfl: 3, yfr: 1, ybl: 2, ygf: 3, mwd: 2, mhr: 2, mhm: 2, msz: 3, hsp: 2, hsl: 4, fbn: 4, amd: 2, fsv: 3, qsl: 3, qmb: 2, qfs: 5, gsl: 4, gsh: 4, gwl: 3, gtx: 6, gld: 3, obt: 3 };
+const AT = { shot: 3, be: 2, hit: 4, spawn: 2, ex: 2, cx: 2, hl: 3, die: 4, tg: 3, sq: 2, zh: 1, dr: 1, lk: 1, bk: 2, kis: 3, pit: 3, df: 3, dn: 3, al: 3, dy: 3, sv: 2, rc: 2, wt: 4, xj: 4, xr: 3, xh: 3, hxf: 2, hxr: 2, hxe: 2, ych: 3, ycx: 2, yp: 3, ymw: 3, yfl: 3, yfr: 1, ybl: 2, ygf: 3, mwd: 2, mhr: 2, mhm: 2, msz: 3, hsp: 2, hsl: 4, fbn: 4, amd: 2, fsv: 3, qsl: 3, qmb: 2, vkw: 2, vcd: 2, vsp: 2, vmd: 3, vml: 3, qfs: 5, gsl: 4, gsh: 4, gwl: 3, gtx: 6, gld: 3, obt: 3 };
 // 這些事件的 e[1] 不是玩家的編號（是東西的編號、代碼、座標…）：剛好和我的編號一樣也不是我的事
 const THING = new Set(['be', 'ex', 'cx', 'zh', 'dr', 'lk', 'mwd', 'hxe', 'ycx', 'yfr', 'sv', 'ymw', 'yp', 'ycl']);
 // 每個人都會知道的事（擊殺訊息、比賽流程、全場都聽得到的槍響）
@@ -176,6 +176,7 @@ function open(id, o) {
     for (const r of msg.p) if (r[0] === id) {
       m.x = r[1]; m.y = r[2]; m.aim = r[3]; m.hp = r[4]; m.w = r[5]; m.fl = r[6]; m.act = r[7] || 0; m.bits = r[8] || 0; m.lx = lureBits(msg.sx, id);
       m.alive = (r[6] & FL.ALIVE) !== 0;
+      { const q = msg.mo && msg.mo.find((o) => o[0] === id); m.mo = q ? [q[1], q[2]] : null; }      // V0.51：停在自己身上的蝴蝶
       m.max = msg.me.mh || (m.c ? barMax(m.c, m.bits) : 100);
       break;
     }
@@ -224,8 +225,8 @@ function open(id, o) {
       if (r[0] === id) continue;
       const vis = inView(r[1], r[2], EDGE), step = (r[6] & FL.ALIVE) !== 0 && footstep(r, vis, now);
       if (!vis) continue;
-      const c = who[r[0]] || CHARS.at(0), mx = barMax(c, r[8] || 0), seg = Math.min(BARS, Math.max(r[4] > 0 ? 1 : 0, Math.round(BARS * r[4] / mx)));
-      rows.push([r[0], r[1], r[2], r[3], seg, r[5], r[6], r[7] || 0, r[8] || 0, r[9], r[10], lureBits(msg.sx, r[0]), mx, step ? 1 : 0]);
+      const mq = msg.mo ? msg.mo.find((q) => q[0] === r[0]) : null, c = who[r[0]] || CHARS.at(0), mx = barMax(c, r[8] || 0), seg = Math.min(BARS, Math.max(r[4] > 0 ? 1 : 0, Math.round(BARS * r[4] / mx)));
+      rows.push([r[0], r[1], r[2], r[3], seg, r[5], r[6], r[7] || 0, r[8] || 0, r[9], r[10], lureBits(msg.sx, r[0]), mx, step ? 1 : 0, mq ? [mq[1], mq[2]] : null]);      // 最後一個：停在他身上的蝴蝶（V0.51）
     }
     look.myTraps = NONE; if (msg.me.yt && msg.me.yt.length) { look.myTraps = []; for (const t of msg.me.yt) { const b = box.find((q) => q[0] === t[0]); if (b) { ours.add(b[0]); look.myTraps.push({ id: t[0], x: b[1], y: b[2], on: t[1] === 1 }); } } }
     // --- 場上看得到的東西 ---
@@ -283,7 +284,7 @@ function open(id, o) {
     const d = hyp(r[1] - s.x, r[2] - s.y); s.x = r[1]; s.y = r[2];
     const ro = look.roster[r[0]];
     if (!(d > 0.2) || d > 30) { s.d = Math.max(s.d, STRIDE * 0.55); return false; }
-    if (alias[r[0]] || (ro && ro.npc) || (r[6] & (FL.DOWN | FL.DASH | FL.GRAB)) || MUTE.has(r[7] || 0) || CHARS.mountedOfBits(r[8] || 0)) return false;
+    if (alias[r[0]] || (ro && ro.npc) || (ro && ro.c && ro.c.silent) || (r[6] & (FL.DOWN | FL.DASH | FL.GRAB)) || MUTE.has(r[7] || 0) || CHARS.mountedOfBits(r[8] || 0)) return false;
     const len = (r[6] & FL.SPRINT) ? STRIDE_RUN : STRIDE;
     s.d += d; if (s.d < len) return false;
     s.d = Math.min(len, s.d - len);
@@ -335,7 +336,7 @@ function open(id, o) {
       if (r[7] !== t.act && r[7]) t.act0[r[7]] = f.now;
       if (r[7] === ACT.HEFT && t.act !== ACT.HEFT && f.now - t.swT > 1) t.swT = f.now;      // V0.45：走進畫面的時候大劍已經舉著：不知道舉多久了，先當作剛舉
       if (r[7] === ACT.BURY && t.act !== ACT.BURY && f.now - t.swT > 4) t.swT = f.now - 1;      // V0.50：走進畫面的時候已經在拔劍：先當作剛揮完
-      t.x = r[1]; t.y = r[2]; t.t = f.now; t.aim = r[3]; t.w = r[5]; t.fl = r[6]; t.act = r[7]; t.bits = r[8]; t.sx = r[9] === undefined ? null : r[9]; t.sy = r[10] === undefined ? null : r[10]; t.lx = r[11];
+      t.x = r[1]; t.y = r[2]; t.t = f.now; t.aim = r[3]; t.w = r[5]; t.fl = r[6]; t.act = r[7]; t.bits = r[8]; t.sx = r[9] === undefined ? null : r[9]; t.sy = r[10] === undefined ? null : r[10]; t.lx = r[11]; t.mo = r[14];
       const lo = (r[4] - 0.5) / BARS * r[12], hi = Math.min(r[12], (r[4] + 0.5) / BARS * r[12]);
       if (!t.seen && f.now - t.at > 1.5 || t.max !== r[12]) t.hp = r[4] / BARS * r[12];
       t.max = r[12]; t.seg = r[4]; t.hp = r[4] ? Math.max(Math.max(1, lo), Math.min(hi, t.hp)) : 0;

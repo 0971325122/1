@@ -77,6 +77,7 @@ const BAND = {
   rifle: [130, 250], lmg: [140, 270], sniper: [190, 380],
   phgun: [40, 165],               // 魅影抽到槍（V0.43）：射程 220，不用退開，下一把就是近戰了
   nightfeast: [70, 170],          // 吸血鬼的夜宴（V0.7.1）：射程短，貼近一點打
+  dirge: [120, 200],              // 女妖的咒言（V0.51）：血薄，保持距離
   scroll: [110, 200],             // 巫妖的卷軸（V0.8）：血薄，保持距離
   magicbullet: [170, 320],        // 魔彈射手的魔彈（V0.16）：怎麼用在 hexbot.js，這裡只給沒辦法瞄準的時候走位用
   gluttony: [70, 160]             // 魅魔的暴食的渴望（V0.12）：射程 200，中距離邊打邊回血
@@ -121,7 +122,10 @@ const ARCHETYPES = [
   { c: 'goliath', t: 'smoke', e: { h: 'tac_helmet', b: 'heavy_vest', x: 'mobility' }, boss: false },
   // V0.47：樂團指揮。team: true = 只有有隊友的模式才會選（自由混戰、限時死鬥…不選）
   { c: 'conductor', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' }, boss: false, team: true },
-  { c: 'conductor', t: 'flash', e: { h: 'helmet', b: 'heavy_vest', x: 'mobility' }, boss: false, team: true }
+  { c: 'conductor', t: 'flash', e: { h: 'helmet', b: 'heavy_vest', x: 'mobility' }, boss: false, team: true },
+  // V0.51：女妖
+  { c: 'banshee', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' }, boss: false },
+  { c: 'banshee', t: 'flash', e: { h: 'helmet', b: 'light_vest', x: 'mobility' }, boss: false }
 ];
 const NAMES = ['鐵鴉', '灰狼', '赤狐', '黑熊', '夜梟', '石蜥', '鋼蠍', '野豬', '雪豹', '毒蛇', '獵鷹', '狂牛', '銀蛛', '鐵鯊', '刺蝟'];
 const NAME_PREFIX = '電腦·';
@@ -601,7 +605,7 @@ class Bot {
       }
       return { bits, move, sprint: false };
     }
-    if (p.sk !== 0 || p.fs || p.dash || p.air || p.bh || p.orb || p.fur || p.lf || p.skid) return { bits, move: null, sprint: false };   // 出招中：交給伺服器（V0.11：連斬中也是）
+    if (p.sk !== 0 || p.fs || p.dash || p.air || p.bh || (p.kn && !p.kn.ph) || p.orb || p.fur || p.lf || p.skid) return { bits, move: null, sprint: false };   // 出招中：交給伺服器（V0.11：連斬中也是）
     // --- 角色技能進行中 ---
     if (p.chold) {                                        // 按住瞄準（坍縮）：準心已經跟著目標，按一下子就放開
       const k = p.chold.k;
@@ -899,6 +903,13 @@ class Bot {
       case 'furioso': return !!p.fan && p.fan.got === room.gotAll(p) && dist <= k.range * 0.65 && aimErr < 0.2 && !q.air && !q.pin && now >= q.invulnUntil && now >= (q.wuUntil || 0) && clear() ? { move: null } : null;
       // V0.45（歌利亞）：出擊——身邊有丟得動的隊友、對手在擲得到的地方；勇士歌利亞——快貼上去的時候開
       case 'sortie': return !p.ask && dist > 70 && dist <= k.throwRange && aimErr < 0.5 && room.hasMates() && [...room.players.values()].some((o) => o.hp > o.maxHp * 0.4 && room.tossable(p, o, k.range + PR)) ? { move: null } : null;
+      // V0.51（女妖）：Q——打得到就放；E——在扇形裡；C——圈裡有兩個人身上停著蝴蝶、或打得死他、或十層淚水而且有人在圈裡
+      case 'condole': return dist <= k.range + 20 && aimErr < 0.35 && !q.air ? { move: null } : null;
+      case 'lament': return dist <= k.range * 0.85 && aimErr < 0.5 && room.map.lineOfSight(p.x, p.y, q.x, q.y) ? { move: null } : null;
+      case 'keening': {
+        const t = room.tearsOf(p), r = k.radius * (1 + t.wide) - 24; if (dist > r) return null; let n = 0; for (const o of room.players.values()) if (o !== p && o.alive && !o.air && o.mth && !room.ally(p, o) && Math.hypot(o.x - p.x, o.y - p.y) < r) n++;
+        const d = q.mth ? q.mth.d.n * k.perDeath : 0; return n >= 2 || q.hp + q.armor * 0.5 <= k.damage + d || (t.endless && dist < r * 0.7) ? { move: null } : null;
+      }
       case 'champion': return dist < 95 && room.map.lineOfSight(p.x, p.y, q.x, q.y) ? { move: { x: q.x, y: q.y } } : null;
       case 'wrath': {
         const rm = room.lureRange(p), mine = !!q.bow && q.bow.by === p.id && q.bow.bysid === p.sid;

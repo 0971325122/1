@@ -120,6 +120,9 @@ const KINDS = {
   sortie: () => ({ shape: 'util' }),                                             // 把隊友擲出去：什麼時候用在 mind-heft.js
   champion: (k) => ({ shape: 'buff', melee: true, time: k.duration, dmg: 0 }),
   // ---- 樂團指揮（V0.47）：三個樂章、從頭再奏都是全場的效果，不是拿來打人的；什麼時候放在 server/mind-band.js ----
+  condole: (k) => ({ shape: 'spot', dmg: k.damage, max: k.range, r: k.radius, delay: k.delay, lock: k.recover }),      // 女妖（V0.51）
+  lament: (k) => ({ shape: 'cone', dmg: k.damage, max: k.range, arc: k.arc, slow: k.slow, lock: k.recover }),
+  keening: (k) => ({ shape: 'self', dmg: k.damage + k.perDeath, max: k.radius, r: k.radius, delay: k.charge, lock: k.charge, wind: true, wall: false }),
   adagio: () => ({ shape: 'util' }), moderato: () => ({ shape: 'util' }), presto: () => ({ shape: 'util' }), podium: () => ({ shape: 'util' }), dacapo: () => ({ shape: 'util' }),
   // ---- 測試用角色 ----
   collapse: (k) => ({ shape: 'spot', dmg: 100, max: k.range, r: k.radius, delay: k.delay || 0.45, hold: true, wall: false }),
@@ -299,6 +302,7 @@ BOOK.vampire = {
     frenzy(M, k, f, s, now) { return (f.t.fl & FL.FRENZY) && f.d < 200 ? null : USE.frenzy(M, k, f, s, now); }
   },
   vs: {
+    banshee: { edge: -0.85, note: '咒言飛得慢、橫著走就閃得掉：血流一樣搆得到她；她開始哭就往外飛' },
     vampire: { edge: 0, note: '一樣的東西：先疊到滿溢的人贏。他開飢餓狂暴就拉開，等他血渴' },
     wendigo: { edge: 0.2, note: '他走得慢、只有近戰：在戟搆不到的地方用血流磨，不要站在他正前方（盾、飛戟）' },
     dullahan: { edge: -0.25, note: '他一定要衝過來才打得到我：保持橫著走，衝空的那一刻是還手的時間' },
@@ -345,6 +349,7 @@ BOOK.wendigo = {
     if (M.arm.bash) { pl.wB = 0.4; pl.sprint = 1; } else if (hurl < 0.3 && f.chase && !f.arm.gun && f.d > 70 && f.d < 260) pl.wB = 0.2;
   },
   vs: {
+    banshee: { edge: -0.8, note: '舉盾擋得住咒言，蝴蝶就停不上來；她的技能擋不住，看到黑蝶聚過來先走開' },
     vampire: { edge: -0.2, way: 'far', note: '他會在遠處磨：不要追著跑，站在戟搆得到、爪子搆不到的地方，用飛戟等他靠近' },
     wendigo: { edge: 0, key: ['hurl'], idle: [90, 170], note: '誰的飛戟先中誰贏：站在橫著走就閃得掉的距離等他先擲，他擲出去之後手上沒有戟，那時候上' },
     dullahan: { edge: 0.2, way: 'close', note: '他的衝撞撞不動第 2 級以上的我；第 2 級以前，他衝完那一下停在我旁邊的時候打' },
@@ -375,6 +380,7 @@ BOOK.dullahan = {
   // 挑脆的、落單的；撞不動的溫迪戈先放著
   prefer: (M, f) => (1 - f.hpe / 130) * 0.5 - (CHARS.anchored(f.t.c, CHARS.hungerOfBits(f.t.c, f.t.bits)) && f.hpe > 45 ? 0.9 : 0),
   vs: {
+    banshee: { edge: -0.65, note: '她只有 90 生命、又逃不快：吟唱的那一秒衝過去就打斷了' },
     vampire: { edge: 0.25, way: 'far', note: '貼著打會被爪子吸回來：只在衝得中的時候進去，打完一輪就走' },
     wendigo: { edge: -0.2, note: '他還沒到第 2 級：蓄力擲戟的那一秒衝他；到了第 2 級撞不動，不正面打，繞著他等別人來' },
     dullahan: { edge: 0, foot: true, note: '誰先衝空誰輸：站在橫著走就閃得掉的距離等他先衝；馬留著打完一輪之後離開用' },
@@ -475,6 +481,7 @@ BOOK.fortuna = {
   step: (M, f, now) => M.weave(now),
   // edge 照夢魘互打的勝率填（單挑；她本來就不是拿來單挑的）
   vs: {
+    banshee: { edge: -0.7, note: '道破留給她的輓歌：吟唱的時候封下去就斷了；離剛死過人的地方遠一點' },
     vampire: { edge: -0.4, note: '血流只有 210 px：站在 220 ~ 245 磨，道破留給他的飢餓狂暴；開幕好了就不要讓他靠近' },
     wendigo: { edge: 0, note: '他追不上我：一直退、線一直打，盾舉著就繞到旁邊；飛戟橫著走閃掉' },
     lich: { edge: -0.35, note: '打得比我遠：靠牆走，道破先封他的瞬移或安息之臂；被圍上就結盟' },

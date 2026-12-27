@@ -346,7 +346,7 @@ P.rateShape = function (k, s, f, now) {
     case 'lock': if (f.d > s.max - 5) return null; p = 0.96; tol = 0.35; break;
     default: return null;
   }
-  const v = this.worth(f, s.dmg, p, this.followUp(k, s, f), s.slow) + (this.tm.job ? this.roleWorth(k, s, f, p, a, d, now) : 0) + (s.cc > 0.2 && !s.wind ? this.stops(f, now + s.delay + (s.speed ? f.d / s.speed : 0)) * p : 0) - w - (this.plan.id === 'last' ? 0 : this.risk(s, f, p) * 0.8);
+  const v = this.worth(f, s.dmg, p, this.followUp(k, s, f), s.slow) + (this.tm.job ? this.roleWorth(k, s, f, p, a, d, now) : 0) + this.mothBreak(f, s, k) * p + (s.cc > 0.2 && !s.wind ? this.stops(f, now + s.delay + (s.speed ? f.d / s.speed : 0)) * p : 0) - w - (this.plan.id === 'last' ? 0 : this.risk(s, f, p) * 0.8);
   return v > 0 ? { v, a, d, tol } : null;
 };
 P.crowd = function (f, r) { let n = 0; for (const g of this.foes.values()) if (g.on && g.seen && hyp(g.x - f.x, g.y - f.y) <= r) n++; return n; };

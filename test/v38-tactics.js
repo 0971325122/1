@@ -60,7 +60,7 @@ const full = (p, k) => { p.hp = p.maxHp * (k || 1); };
   ];
   for (const [id, o] of cases) await test(`「${KINDS[CODE[id]].saw}」：看到才喊、喊的是那個人、隊友聽到之後記住`, async () => {
     const r = scene(Object.assign({ id }, o)); assert(r.said.length, '沒有喊；說了 ' + r.w.posts.map((q) => KINDS[q.m.k].id).join()); if (o.who !== 0) assert(r.m.who === r.e.id, '喊錯人：' + J(r.m)); assert(r.said.length <= 3, '一直重複喊：' + r.said.length); const T = heard(r), key = id === 'marked' ? r.said[0].p.id : r.e.id; assert(T.alert[id] && T.alert[id][key], '隊友沒有記住 ' + J(T.alert));
-    const none = scene(Object.assign({ id }, o, { set: null, each: null, more: null, e: id === 'seer' || id === 'flues' ? 'lich' : o.e })); assert(!none.said.length, '沒有那回事也喊了：' + (none.said[0] && say(none.said[0].m))); return `${r.said[0].p.name}：「${say(r.m)}」`;
+    const none = scene(Object.assign({ id }, o, { set: null, each: o.hold ? (w, e) => { e.msk = e.chr.mask.armor; } : null, more: null, e: id === 'seer' || id === 'flues' ? 'lich' : o.e })); assert(!none.said.length, '沒有那回事也喊了：' + (none.said[0] && say(none.said[0].m))); return `${r.said[0].p.name}：「${say(r.m)}」`;
   });
 
   await test('「別進去，等她收招」：外面的人不走進神龕，等她收招的那一刻才上', async () => {
@@ -68,7 +68,8 @@ const full = (p, k) => { p.hp = p.maxHp * (k || 1); };
     assert(r.w.saw, '她沒有放出來'); assert(r.said.length, '沒有喊'); assert(!r.w.bad, r.w.bad + ' 走進去了');
   });
   await test('「我是愛人」帶著還剩幾發，射一發說一次；射滿六發說「他不敢開了」，大家壓上去', async () => {
-    const r = scene({ id: 'lover', e: 'marksman', t: 1.5, set: (w, e, a) => w.room.debug(e, { cmd: 'pact', lover: a.p.id, n: 1 }), script: () => 0 }); assert(r.said.length && r.said[0].p === r.a.p && say(r.m) === '我是愛人，剩5發', J(r.m)); assert(r.b.mind.tm.lovers[r.a.p.id].n === 5, '隊友沒有記住');
+    const r = scene({ id: 'lover', e: 'marksman', t: 1.5, set: (w, e, a) => w.room.debug(e, { cmd: 'pact', lover: a.p.id, n: 1 }), script: () => 0 }), five = r.said.find((q) => q.m.num === 5); assert(five && five.p === r.a.p && say(five.m) === '我是愛人，剩5發', J(r.m));      // 他一開場就可能選了 A 當愛人：先說的「剩6發」也是真話
+    assert(r.b.mind.tm.lovers[r.a.p.id].n === 5, '隊友沒有記住');
     r.w.room.debug(r.e, { cmd: 'pact', lover: r.a.p.id, n: 3 }); r.w.run(SEC * 1.5, () => { full(r.a.p); full(r.e); full(r.b.p); }); const l = r.w.posts.filter((q) => q.m.k === CODE.lover).map((q) => say(q.m)); assert(l.includes('我是愛人，剩3發'), l.join());
     r.w.room.debug(r.e, { cmd: 'pact', lover: r.a.p.id, n: 6 }); r.w.run(SEC * 2, () => { full(r.a.p); full(r.e); full(r.b.p); }); const d = r.w.posts.find((q) => q.m.k === CODE.dry); assert(d && d.p === r.a.p && d.m.sure, '沒有喊「他不敢開了」'); assert(r.b.mind.tm.alert.dry[r.e.id], '隊友沒有記住'); return l.concat(say(d.m)).join('、');
   });

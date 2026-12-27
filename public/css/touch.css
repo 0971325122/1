@@ -198,6 +198,11 @@ body.touch #hud-skin { margin-bottom: calc(var(--u) * 0.3); padding-bottom: calc
 .tbtn .need { position: absolute; left: -20%; right: -20%; bottom: -0.2em; font-size: calc(var(--u) * 0.72); line-height: 1.1; color: #e8c27a; text-align: center; text-shadow: 0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000; pointer-events: none; }
 
 /* ---- V0.43（魅影）：面板窄一點，九格留著 ---- */
+/* V0.51（女妖）：手機上只留階段名稱、幾層、最新的一行 */
+body.touch #hud-elegy { margin-bottom: calc(var(--u) * 0.3); }
+body.touch #hud-elegy .el-page { padding: calc(var(--u) * 0.2) calc(var(--u) * 0.4); }
+body.touch #hud-elegy-lines { padding: 0; } body.touch #hud-elegy-lines p { display: none; } body.touch #hud-elegy-lines p:last-child { display: block; }
+body.touch #hud-elegy .el-foot #hud-elegy-burst { display: none; }
 body.touch #hud-masq { margin-bottom: calc(var(--u) * 0.3); padding-bottom: calc(var(--u) * 0.3); }
 body.touch #hud-masq .mq-note { display: none; }
 

@@ -66,6 +66,8 @@
  * （V0.47 的程式一律用欄位找：武器的 wave）
  *   91    巨劍：測試用角色「歌利亞勇士」的專屬武器（charOnly；V0.50）——同一套重武器（heft），多了 bury：揮完劍砍進地裡，要拔出來
  * （V0.50 的程式一律用欄位找：武器的 heft.bury）
+ *   92    咒言：角色「女妖」的專屬武器（charOnly；V0.51）——命中輪流附上生蝶、死蝶（moth，判定在 server/banshee.js）
+ *   93    死蝶引爆（V0.51；只當作傷害和擊殺的代號，weaponConfig.mothW）
  * 技能代號的 ofKind（V0.8.1）：這個代號固定是哪一種角色技能（擊殺訊息、特效照它找技能，不看格子）
  *
  * 時間單位：秒；距離單位：像素；角度單位：度（arc、spread）
@@ -608,7 +610,16 @@
       damage: 150, range: 150, arc: 220, cooldown: 3, windup: 0.8, active: 0.2, crit: 0,
       knockback: 420, stun: 0, moveMult: 1.0, swingMoveMult: 0.45, arcColor: '#ff7a3c',
       heft: { shove: 140, slide: 0.5, crash: 40, bury: { time: 2, move: 0.3 } }
-    }
+    },
+    // ------------------------------------------------------------ 92：咒言（V0.51）——角色「女妖」的專屬武器。
+    // 使用者指定：平射、10 傷害、0.5 秒一發、230 px、不耗彈藥、牆與掩體擋得住、命中輪流附上生蝶和死蝶。飛多快、不暴擊、近戰競技照樣帶（anyMode）是製作端定的。
+    {
+      id: 'dirge', name: '咒言', type: 'gun', key: 0, charOnly: 'banshee', auto: true, noAmmo: true, anyMode: true, body: true, moth: true, trait: '女妖專屬・命中輪流附上生蝶與死蝶・不耗彈藥',
+      damage: 10, cooldown: 0.5, mag: 0, reserve: 0, reload: 0, bulletSpeed: 330, range: 230, spread: 0, moveSpread: 0, pellets: 1, moveMult: 1.0,
+      bloom: 0, bloomMax: 0, kick: 0, knockback: 0, crit: 0
+    },
+    // ------------------------------------------------------------ 93：死蝶引爆（V0.51）——被動「四散之蝶」引爆與傳播造成的傷害與擊殺
+    { id: 'moth_burst', name: '死蝶', type: 'skill', skill: 'mothburst' }
   ];
   // 武器的 bleed 換算成流血那一套用的欄位（server/room.js 的 applyBleed）
   WEAPONS.forEach(function (w) { if (w.bleed) { w.bleed.bleedDps = w.bleed.damage / w.bleed.time; w.bleed.bleedTime = w.bleed.time; w.bleed.bleedTick = w.bleed.tick; } });
@@ -824,6 +835,9 @@
     SPENT: 68,         // V0.49.1：大劍揮完的後搖（站在原地，不能走、不能出手；方向鎖住）
     BURY: 69,          // V0.50（歌利亞勇士）：劍砍進地裡，正在拔出來（方向鎖住、走得很慢、不能出手）
     SKID: 64,          // 舉著盾被大劍推著在地上滑（任何拿盾的角色；位置由伺服器決定）
+    // ---- V0.51（女妖）----：兩個都可以慢慢走，不能攻擊
+    KEEN: 70,          // 吟唱「輓歌」
+    WAIL: 71,          // 「無盡悲嘆」持續哭泣中
     BAT: 14,           // 角色的飛行（紅翼蝠王）：飛行途中位置由伺服器決定，打不到也抓不到
     AIR: 4,            // 全員——處刑！的滯空
     DRAGON: 5,         // 炎龍貫拳衝出去
@@ -965,7 +979,8 @@
       { name: '女神的絲線', loadout: { c: 'fortuna', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } },
       { name: '面具之後', loadout: { c: 'phantom', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } },
       { name: '黑鐵巨人', loadout: { c: 'goliath', t: 'flash', e: { h: 'helmet', b: 'heavy_vest', x: 'mobility' } } },
-      { name: '各就各位', loadout: { c: 'conductor', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } }
+      { name: '各就各位', loadout: { c: 'conductor', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } },
+      { name: '未編成的輓歌', loadout: { c: 'banshee', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } }
     ],
     /*
      * 舊配置（V0.6 以前：自己搭配主武器 p、副武器 s、拳頭技能 k，角色 c 可能是已經退役的「預設角色」）自動換成一個正式角色：
@@ -1070,6 +1085,7 @@
       if (s.act === ACT.TOSSED || s.act === ACT.SKID || s.act === ACT.SPENT) return { mult: 0, canSprint: false };           // V0.45：被擲出去、被推著滑、大劍揮完的後搖
       if (s.act === ACT.HEFT || s.act === ACT.CLEAVE) { m *= w.swingMoveMult; sprint = false; }                              // V0.45：舉劍、揮劍
       if (s.act === ACT.BURY) { m *= w.heft && w.heft.bury ? w.heft.bury.move : 1; sprint = false; }                         // V0.50：拔劍
+      if (s.act === ACT.KEEN || s.act === ACT.WAIL) { m *= s.holdMove || 1; sprint = false; }                                // V0.51：哭的時候慢慢走
       if (s.act === ACT.HOIST) { m *= s.holdMove || 1; sprint = false; }                                                     // V0.45：抓著隊友
       if (s.act === ACT.BEHEAD) return { mult: 0, canSprint: false };                                                       // V0.11：連斬中不能自己走
       if (s.act >= ACT.HEXAIM && s.act <= ACT.HEXDOOM) return { mult: 0, canSprint: false };                                // V0.16：瞄準、前搖、凝聚技能、第七發掉頭
@@ -1097,6 +1113,7 @@
     ultW: WIDX.char_skill_r, diffuseW: WIDX.char_skill_diffuse,
     pikesW: WIDX.char_skill_pikes, undyingW: WIDX.undying_drain, flightBurstW: WIDX.flight_burst, investitureW: WIDX.investiture,      // V0.9.4
     nailW: WIDX.nail_pursuit, severW: WIDX.char_skill_sever,      // V0.9.5：釘子追擊、C 的強化版
+    mothW: WIDX.moth_burst,                                       // V0.51：死蝶引爆
     crashW: WIDX.shield_crash,                                    // V0.45：被大劍推去撞牆
     mountW: WIDX.char_skill_mount,                                // V0.11：騎在馬上撞到人
     coalW: WIDX.gift_coal, prankW: WIDX.gift_prank,               // V0.21：禮物裡的煤炭、整人玩具

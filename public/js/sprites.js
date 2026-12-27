@@ -1031,8 +1031,9 @@
     var pr = look.head === 'priest' && !!PA.Priest;       // 神父（V0.36，public/js/priest.js）：64×64，黑影的邊是金色的
     var pm = look.head === 'phantom' && !!PA.Phantom;     // 魅影（V0.43，public/js/phantom.js）：黑影的邊是暗紅的
     var mo = look.head === 'maestro' && !!PA.Maestro;     // 樂團指揮（V0.47，public/js/maestro.js）：黑影的邊是銀藍的
+    var ba = look.head === 'banshee' && !!PA.Banshee;     // 女妖（V0.51，public/js/banshee.js）：黑影的邊是淡藍的
     var sp = look.head === 'serpent' && !!PA.Serpent;     // 環繞世界之蛇（V0.19，public/js/serpent.js）：黑影的邊是青綠的
-    var T = (hl ? PA.Rider : (li ? PA.Lilim : (mm ? PA.Marksman : (sw ? PA.Skinwalker : (sp ? PA.Serpent : (yf ? PA.Yulefiend : (mi ? PA.Miko : (fo ? PA.Fortuna : (pr ? PA.Priest : (pm ? PA.Phantom : (mo ? PA.Maestro : PA.Tall))))))))))).build(look), n = T.cell, total = T.w * T.h, i, x, y, k;
+    var T = (hl ? PA.Rider : (li ? PA.Lilim : (mm ? PA.Marksman : (sw ? PA.Skinwalker : (sp ? PA.Serpent : (yf ? PA.Yulefiend : (mi ? PA.Miko : (fo ? PA.Fortuna : (pr ? PA.Priest : (pm ? PA.Phantom : (mo ? PA.Maestro : (ba ? PA.Banshee : PA.Tall)))))))))))).build(look), n = T.cell, total = T.w * T.h, i, x, y, k;
     var sheet = mk(T.w, T.h), g = ctxOf(sheet), img = g.createImageData(T.w, T.h), d = img.data;
     var white = mk(T.w, T.h), gw = ctxOf(white), wimg = gw.createImageData(T.w, T.h), wd = wimg.data;
     var dark = mk(T.w, T.h), gd = ctxOf(dark), dimg = gd.createImageData(T.w, T.h), dd = dimg.data;
@@ -1051,12 +1052,13 @@
       else if (pr) { dd[k] = edge ? 217 : 13; dd[k + 1] = edge ? 168 : 12; dd[k + 2] = edge ? 58 : 18; dd[k + 3] = 255; }      // V0.36
       else if (pm) { dd[k] = edge ? 200 : 26; dd[k + 1] = edge ? 38 : 8; dd[k + 2] = edge ? 64 : 14; dd[k + 3] = 255; }      // V0.43
       else if (mo) { dd[k] = edge ? 127 : 8; dd[k + 1] = edge ? 166 : 10; dd[k + 2] = edge ? 232 : 20; dd[k + 3] = 255; }      // V0.47
+      else if (ba) { dd[k] = edge ? 143 : 11; dd[k + 1] = edge ? 196 : 9; dd[k + 2] = edge ? 236 : 16; dd[k + 3] = 255; }      // V0.51
       else if (sw) { dd[k] = edge ? 154 : 24; dd[k + 1] = edge ? 58 : 12; dd[k + 2] = edge ? 50 : 12; dd[k + 3] = 255; }
       else if (sp) { dd[k] = edge ? 87 : 8; dd[k + 1] = edge ? 216 : 16; dd[k + 2] = edge ? 192 : 36; dd[k + 3] = 255; }
       else { dd[k] = edge ? 138 : 14; dd[k + 1] = edge ? 92 : 10; dd[k + 2] = edge ? 200 : 24; dd[k + 3] = 255; }
     }
     g.putImageData(img, 0, 0); gw.putImageData(wimg, 0, 0); gd.putImageData(dimg, 0, 0); keep(sheet, d, T.w, T.h, 0, 0);
-    return { sheet: sheet, white: white, dark: dark, cell: n, tall: true, ax: T.ax, ay: T.ay, up: T.up || 0, ring: T.ring || 15, cig: T.cig, head: T.head, poses: T.poses, info: T.info || null, rider: hl, lilim: li, marksman: mm, skinwalker: sw, serpent: sp, yulefiend: yf, miko: mi, fortuna: fo, phantom: pm, maestro: mo, float: T.float || 0 };      // lilim（V0.12）：info[方向][姿勢] = 頭、眼睛、手、尾巴尖、翼尖的位置；float = 第二型態離地漂浮抬高幾個像素
+    return { sheet: sheet, white: white, dark: dark, cell: n, tall: true, ax: T.ax, ay: T.ay, up: T.up || 0, ring: T.ring || 15, cig: T.cig, head: T.head, poses: T.poses, info: T.info || null, rider: hl, lilim: li, marksman: mm, skinwalker: sw, serpent: sp, yulefiend: yf, miko: mi, fortuna: fo, phantom: pm, banshee: ba, maestro: mo, float: T.float || 0 };      // lilim（V0.12）：info[方向][姿勢] = 頭、眼睛、手、尾巴尖、翼尖的位置；float = 第二型態離地漂浮抬高幾個像素
   }
 
   /*
@@ -1142,7 +1144,13 @@
     r(16, 5, 4, 6, H0); r(17, 6, 2, 1, '#e6e9ef'); r(17, 9, 2, 1, '#7d8494'); if (!dead) r(20, 7, 1, 2, look.skin || '#e8d2c2');
     r(16, 2, 2, 2, '#f4f5f8'); r(16, 12, 2, 2, '#f4f5f8'); r(18, 14, 5, 1, '#ffffff'); r(17, 14, 1, 1, '#b08c6c');
   }
-  // 魅影（V0.43）倒在地上的樣子：趴著、頭在右邊，披風整片攤在背上，暗紅的內襯翻出一圈；短杖脫手
+  // 女妖（V0.51）倒在地上的樣子：喪服攤成一片，蕾絲的邊，面紗下兩道淚痕
+  function drawBansheeDown(r, look, dead) {
+    var K0 = look.coat || '#1a1720', K1 = '#2c2738', K2 = '#40394f', A0 = '#8f86ab', G0 = look.glow || '#bfe4ff';
+    r(0, 3, 16, 10, PAL.outline); r(2, 1, 11, 14, PAL.outline); r(13, 4, 7, 8, PAL.outline); r(1, 4, 14, 8, K0); r(3, 2, 9, 12, K0); r(1, 4, 1, 8, A0); r(3, 2, 9, 1, A0); r(3, 13, 9, 1, A0); r(4, 5, 9, 1, K1); r(3, 8, 11, 1, K2); r(4, 11, 9, 1, K1);
+    r(14, 5, 5, 6, K2); r(15, 5, 3, 1, '#5d547a'); r(18, 5, 1, 6, '#0c0a10'); r(18, 6, 2, 1, G0); r(18, 9, 2, 1, dead ? '#5f8fb8' : G0); r(15, 2, 2, 1, look.skin || '#cfd3e2'); r(15, 13, 2, 1, look.skin || '#cfd3e2');
+  }
+  // 魅影（V0.43）倒在地上的樣子
   function drawPhantomDown(r, look, dead) {
     var K0 = look.coat || '#1b1a22', KD = '#2c2736', R0 = look.lining || '#7c1424', H0 = look.hair || '#1c1a22', M0 = look.vest || '#f4f2ee';
     r(1, 2, 15, 12, PAL.outline); r(2, 1, 11, 14, PAL.outline); r(14, 4, 6, 8, PAL.outline); r(0, 5, 3, 2, look.boots || '#0f0e14'); r(0, 9, 3, 2, look.boots || '#0f0e14');
@@ -1363,7 +1371,8 @@
     if (look && look.tall && look.head === 'marksman') { drawMarksmanDown(r, look, true); return c; }      // 魔彈射手（V0.16）
     if (look && look.tall && look.head === 'yulefiend') { drawYuleDown(r, look, true); return c; }      // 聖誕魔人（V0.21）
     if (look && look.tall && look.head === 'maestro') { drawMaestroDown(r, look, true); return c; }      // 樂團指揮（V0.47）
-    if (look && look.tall && look.head === 'phantom') { drawPhantomDown(r, look, true); return c; }      // 魅影（V0.43）
+    if (look && look.tall && look.head === 'phantom') { drawPhantomDown(r, look, true); return c; }      
+    if (look && look.tall && look.head === 'banshee') { drawBansheeDown(r, look, true); return c; }      // 女妖（V0.51）      // 魅影（V0.43）
     if (look && look.tall && (look.head === 'goliath' || look.head === 'paragon')) { drawGoliathDown(r, look); return c; }      // 歌利亞（V0.45）
     if (look && look.tall && look.head === 'fortuna') { drawFortunaDown(r, look, true); return c; }      // 福爾圖娜（V0.33）
     if (look && look.tall && look.head === 'miko') { drawMikoDown(r, look, true); return c; }      // 巫女（V0.27）
@@ -1432,7 +1441,8 @@
     if (look && look.tall && look.head === 'marksman') { drawMarksmanDown(r, look, false); return c; }      // 魔彈射手（V0.16）
     if (look && look.tall && look.head === 'yulefiend') { drawYuleDown(r, look, false); return c; }      // 聖誕魔人（V0.21）
     if (look && look.tall && look.head === 'maestro') { drawMaestroDown(r, look, false); return c; }      // 樂團指揮（V0.47）
-    if (look && look.tall && look.head === 'phantom') { drawPhantomDown(r, look, false); return c; }      // 魅影（V0.43）
+    if (look && look.tall && look.head === 'phantom') { drawPhantomDown(r, look, false); return c; }
+    if (look && look.tall && look.head === 'banshee') { drawBansheeDown(r, look, false); return c; }      // 女妖（V0.51）      // 魅影（V0.43）
     if (look && look.tall && look.head === 'fortuna') { drawFortunaDown(r, look, false); return c; }      // 福爾圖娜（V0.33）
     if (look && look.tall && look.head === 'miko') { drawMikoDown(r, look, false); return c; }      // 巫女（V0.27）
     if (look && look.tall && look.head === 'skinwalker') { drawSkinwalkerDown(r, look, false); return c; }      // 皮行者（V0.17）
@@ -1621,6 +1631,7 @@
     if (WIX.gohei >= 0) list[WIX.gohei] = { img: pix(['......wW.wW.', '.ooooowwWww.', 'orbbbbbrwWwW', '.oooooWwwWw.', '......wW.wW.'], { o: '#14121c', r: '#c8202f', b: '#b98a52', w: '#f6efe2', W: '#d8d0cc' }), px: 2, py: 2, hold: 3, len: 11 };      // 御幣（V0.27）：畫在角色圖裡，這張是後備
     if (WIX.goldthread >= 0) list[WIX.goldthread] = list[WIX.covenant] = { img: pix(['.......yy...', 'oooo.yy..yy.', 'owGyy......y', 'oooo........'], { o: '#14121c', w: '#f6f4ef', G: '#b98a2a', y: '#f0c24a' }), px: 2, py: 2, hold: 3, len: 11 };      // 絲線、盟約（V0.33）：手上沒有拿東西，這張只有圖鑑在用
     if (WIX.cane >= 0) [WIX.cane].concat((PA.WEAPONS[WIX.cane].fickle || []).map(function (id) { return WIX[id]; })).forEach(function (wi) { list[wi] = { img: pix(['.........oo.', 'ooooooooowwo', 'oTTTTTTTTGwo', 'ooooooooommo', '.........oo.'], { o: '#14121c', T: '#6a4c46', G: '#aab4c4', w: '#eef0f7', m: '#7d8496' }), px: 2, py: 2, hold: 3, len: 11 }; });      // 變幻莫測（V0.43）：手上的武器由 masque.js 畫，這張是後備
+    if (WIX.dirge >= 0) list[WIX.dirge] = { img: pix(['............', 'oooooooooooo', 'okwkwwkwkwko', 'oooooooooooo'], { o: '#14121c', k: '#1a1622', w: '#b3a9d2' }), px: 2, py: 2, hold: 3, len: 11 };      // 咒言（V0.51）：從面紗下飄出來，手上沒有東西，這張是後備
     if (WIX.baton >= 0) list[WIX.baton] = { img: pix(['............', 'oooooooooooo', 'occwwwwwwwwo', 'oooooooooooo'], { o: '#14121c', c: '#b08c6c', w: '#ffffff' }), px: 2, py: 2, hold: 3, len: 11 };      // 指揮棒（V0.47）：畫在角色圖裡，這張是後備
     if (WIX.lighthammer >= 0) list[WIX.lighthammer] = { img: pix(['........wwww', 'oooooooowyyw', 'oyyyyyyywyyw', 'oooooooowyyw', '........wwww'], { o: '#14121c', w: '#fff6d8', y: '#d9a83a' }), px: 2, py: 2, hold: 3, len: 11 };      // 光之巨錘（V0.36）：平常不顯現、揮的時候畫在 liturgy.js，這張只有圖鑑在用
     if (WIX.colossusblade >= 0) list[WIX.colossusblade] = { img: pix(['.........oooooooooooo.', 'oooooooooGGGGGGGGGGGwo', 'oTTTTTTooggggggggggwwo', 'oooooooooGGGGGGGGGGGwo', '.........oooooooooooo.'], { o: '#14121c', T: '#3c2b28', G: '#8d93a4', g: '#33353f', w: '#ffffff' }), px: 3, py: 2, hold: 3, len: 20 };      // 大劍（V0.45）：手上的由 quartet.js 畫，這張是後備
@@ -1800,6 +1811,14 @@
     // ---- V0.45（歌利亞）：大劍、撞牆、被動、兩個技能
     'weapon:colossusblade': ['.........www', '........wGGw', '.......wGGGw', '......wGGGw.', '.....wGGGw..', '....wGGGw...', '...wGGGw....', '.g.wGGw.....', '..ggww......', '..kgg.......', '.kk..g......', 'k...........'],
     'weapon:titansword': ['........wwww', '.......wGrGw', '......wGrGGw', '.....wGrGGw.', '....wGrGGw..', '...wGrGGw...', '.g.GrGGw....', '.ggrGGw.....', '..gggw......', '..kggg......', '.kk..gg.....', 'kk..........'],      // V0.50
+    // ---- V0.51（女妖）：咒言、死蝶、兩個被動
+    'weapon:dirge': ['............', '.GG.G..GG.G.', '.G.GG.GG.GG.', '..G.G..G..G.', '............', '...G.GG.G...', '...GG.G.GG..', '............', '......w...w.', '......wwUww.', '.......wUw..', '......w...w.'],
+    'weapon:moth_burst': ['.R........R.', '.RR..rr..RR.', '..RRr..rRR..', '...RRrrRR...', '.r..RwwR..r.', 'r..rwwwwr..r', 'r..rwwwwr..r', '.r..RwwR..r.', '...RRrrRR...', '..RRr..rRR..', '.RR..rr..RR.', '.R........R.'],
+    'passive:moths': ['ww..........', 'wUw.w.......', '.wUUw.......', '..wUUw......', '.wUwwUw.....', '.ww..ww.....', '......R....R', '......RR..RR', '.......RrrR.', '......RrRRrR', '......RR..RR', '............'],
+    'passive:tears': ['.....w......', '.....U......', '....wUw.....', '....UUU.....', '...wUUUw....', '...UUUUU....', '..wUUwUUw...', '..UUUwUUU...', '..UUUUUUU.w.', '...UUUUU..U.', '....UUU..wUw', '..........U.'],
+    'ckind:condole': ['.R........R.', 'RrR..RR..RrR', 'RrrRRrrRRrrR', '.RrrRrrRrrR.', '..RRRwwRRR..', '...RwwwwR...', '..RRRwwRRR..', '.RrrRrrRrrR.', 'RrrRRrrRRrrR', 'RrR..RR..RrR', '.R........R.', '............'],
+    'ckind:lament': ['............', '.ww......ww.', 'wUUw.ww.wUUw', 'wUUUwUUwUUUw', '.wUUUwwUUUw.', '..wwUwwUww..', '...wUwwUw...', '..wUUwwUUw..', '..wUw..wUw..', '...w....w...', '............', '............'],
+    'ckind:keening': ['....GGGG....', '...GmmmmG...', '..GmmmmmmG..', '..GmwmmwmG..', '..GmUmmUmG..', 'w.GmUmmUmG.w', '..GmUwwUmG..', 'w..GmwwmG..w', '.w..GwwG..w.', 'w.w..GG..w.w', '.w........w.', '..ww....ww..'],
     'passive:war': ['.....R......', '....RR..R...', '...RrR.RR...', '...RrrRrR...', '..RrwwrrR...', '..RrwwwrR.w.', '...RrwrR.wGw', '....RRR.wGw.', '..g....wGw..', '..gg..wGw...', '...ggwGw....', '..kkggg.....'],
     'weapon:shield_crash': ['..oooooooooo', '..oGGoGGGoGG', '..ooGooooooo', '..GoGGGoGGGo', 'r.oooGooGooo', 'rrGGooooGGGo', 'r.oooGooooGo', '..GGoGGoGGGo', '..ooooGooooo', '..oGGGoGGoGG', '..oooooooooo', '............'],
     'passive:plating': ['............', '.ooooooooo..', 'oGwGGGGGGgo.', 'oGGkGGGkGgo.', 'oGGGGGGGGgo.', 'ooooooooooo.', '.oGwGGGGGGgo', '.oGGkGGGkGgo', '.oGGGGGGGGgo', '.ooooooooooo', '..oggggggo..', '...oooooo...'],      // V0.47.1：一層疊一層的鐵片
@@ -1949,6 +1968,7 @@
     }
     if (kind === 'skill' && typeof id === 'number') id = SKILL_BY_W[id];
     if (kind === 'throw' && typeof id === 'number') id = THROW_BY_CODE[id];
+    if (kind === 'cendless') { var ek = PA.CHARACTERS.get(String(id)).skills[2].endless, ec = 'endless:' + id; return { img: cskillCache[ec] || (cskillCache[ec] = pix(ek.icon, IP)), diag: false }; }      // V0.51：十層淚水的 C
     if (kind === 'cskill') return { img: charSkillIcon(id), diag: false };
     if (kind === 'char') return { img: charPortrait(id), diag: false };
     var img = uiIcon(kind + ':' + id);

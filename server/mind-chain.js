@@ -151,6 +151,7 @@ P.settle = function (now, f) {
   if (S.third > 0.3) g.push(['third', Math.max(1, Math.round(S.third))]);
   if (Math.abs(C.fix[f.id] || 0) > 0.08) g.push(['fix', this.fixOf(f.id)]);
   if (f.chase) g.push(['come']); else if (f.away) g.push(['run']);
+  this.mothGuess(f, g);      // V0.51：蝴蝶
   this.hears(rec);
   for (const o of C.opts) rec.opts.push({ id: o.id, gain: pct(o.gain), risk: pct(o.risk), why: this.whyOf(o.id, f, S) });
   // 帳面上比出來的，就照帳面；打法資料、模式的目標、跟隊友講好的事直接決定的，寫出那個原因，利害也要跟著算進去
@@ -247,7 +248,7 @@ P.tally = function (e) {
 // 有人倒下（擊殺訊息大家都看得到）
 P.fallen = function (e, now) {
   const C = this.ch, c = C.cur; if (c && c.who === e[1]) { this.after(now, e[2] === this.look.me.id || (C.gave[e[1]] || 0) - c.gave > 8 ? 'killed' : 'left'); C.cur = null; C.at.who = 0; }
-  if (this.tm.on) this.teamFallen(e, now);
+  this.mothFell(e, now); if (this.tm.on) this.teamFallen(e, now);
 };
 P.after = function (now, how, who, pick) {
   const C = this.ch, c = C.cur; if (!c || c.after) return; const L = this.look;

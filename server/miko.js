@@ -146,6 +146,7 @@ function install(Room, T) {
 
   // ------------------------------------------------------------------ 清除負面狀態、淨化
   const OFF = {
+    moths: (room, p) => { p.mth = null; },                // V0.51：停在身上的蝴蝶（女妖的淚水不受影響）
     ties: (room, p) => room.purgeTies(p),                 // V0.33：被連結的線
     charm: (room, p, now) => room.endCharm(p, now),
     link: (room, p) => room.unlink(p),
@@ -169,6 +170,7 @@ function install(Room, T) {
     const v = p[d.key];
     if (d.off === 'one') { if (v === 1) return 0; p[d.key] = 1; return 1; }
     if (!v) return 0;
+    if (d.key === 'mth' && !v.l.n && !v.d.n) { p.mth = null; return 0; }
     const on = d.time ? v > now : !(typeof v === 'object' && Number.isFinite(v.until) && v.until <= now);
     if (d.off === 'zero') p[d.key] = 0;
     else if (d.off === 'null') p[d.key] = null;

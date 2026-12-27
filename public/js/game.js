@@ -131,6 +131,9 @@
   // V0.47（樂團指揮）：指揮台、樂團、音波、邊緣的五線譜、情報、樂曲的同步都在 public/js/ensemble.js；事件格式在 server/maestro.js 開頭
   var EN = PA.Ensemble, ECTX = { V: V, entOf: entOf, posOf: posOf, charOfId: charOfId, nameOf: nameOf, HUD: HUD, me: 0, quiet: false };
   function ectx(quiet) { ECTX.me = Net.myId; ECTX.quiet = !!quiet; return ECTX; }
+  // V0.51（女妖）：蝴蝶、咒言、引爆、哭聲、小白花都在 public/js/elegy.js；事件格式在 server/banshee.js 開頭
+  var EL = PA.Elegy, BCTX = { V: V, entOf: entOf, posOf: posOf, charOfId: charOfId, nameOf: nameOf, HUD: HUD, me: 0, quiet: false };
+  function bctx(quiet) { BCTX.me = Net.myId; BCTX.quiet = !!quiet; return BCTX; }
   // V0.36（神父）：巨錘、釘與 Close、審判、受刑吧、Shift+Delete、系統視窗都在 public/js/liturgy.js；事件格式在 server/priest.js 開頭
   var LT = PA.Liturgy, TCTX = { V: V, entOf: entOf, posOf: posOf, charOfId: charOfId, nameOf: nameOf, HUD: HUD, me: 0, quiet: false };
   function tctx(quiet) { TCTX.me = Net.myId; TCTX.quiet = !!quiet; return TCTX; }
@@ -556,6 +559,8 @@
       DS.onHit(hxk, hx, hy, dir, dmg, mine, t, id === me);
     } else if (CO && Wd && (Wd.heft || hw === PA.weaponConfig.crashW)) {      // 歌利亞（V0.45）：大劍、被推去撞牆
       CO.onHit(hw, hx, hy, dir, dmg, res, mine, id === me);
+    } else if (EL && ((Wd && Wd.moth) || hw === PA.weaponConfig.mothW || (ck0 && EL.isMine(ck0)))) {      // 女妖（V0.51）：咒言、死蝶引爆、三種技能
+      EL.onHit(ck0 && EL.isMine(ck0) ? ckind : '', hw, hx, hy, dir, dmg, fin, mine, id === me);
     } else if (EN && Wd && Wd.wave) {                   // 音波（V0.47）
       FX.blood(hx, hy, dir, 0.3, false); EN.onHit(hx, hy, dir, dmg, mine, id === me);
     } else if (MQ && ((Wd && Wd.form) || (ck0 && MQ.isMine(ck0)))) {      // 魅影（V0.43）：九種武器各自的命中、環繞、Furioso
@@ -965,6 +970,7 @@
         var a0 = list[1], kick = Wp.kick || 2, big = Wp.sniper ? 4 : (Wp.pellets > 1 ? 3 : (kick >= 3 ? 2 : 1));
         for (var i = 0; i < list.length; i += 2) { var vb = FX.addBullet(list[i], id, wi, x, y - (skp ? 14 : 0), list[i + 1], byShade); if (vb && skp) { vb.sp = skp.speed; vb.max = skp.range; }
           if (vb && e[6] !== 3 && e[7] > 0) vb.max = e[7];      // V0.12：這一發的射程比武器資料寫的遠（被動 craving 的攻擊範圍）——照伺服器說的飛
+          if (vb && Wp.moth) vb.mt = e[6] === 5 ? 2 : 1;      // V0.51：這一發附的是生蝶還是死蝶
           if (vb) { vb.hx = vb.hy = undefined; if (Wp.bolt && PA.Requiem) { var bh = PA.Requiem.spot(x, y, a0, v.kMv ? 'BOLT_MOVE' : 'BOLT', 0, 'tip'); vb.hx = bh.x - vb.x; vb.hy = bh.y - vb.y; } }      // 食腐者之王的法術：看起來從杖頂飛出來（requiem.js 的 bolt）
         }
         if (pap) {                                         // 御幣第三下散出去的五張（V0.27）
@@ -986,6 +992,7 @@
           break;
         }
         var ml = spr ? spr.hold + spr.len : 10;
+        if (Wp.moth && EL) { EL.onShot(id, wi, x, y, a0, t, bctx(quiet)); break; }      // 咒言（V0.51）
         if (Wp.wave && EN) { EN.onShot(id, wi, x, y, a0, t, ectx(quiet)); break; }      // 指揮棒揮出音波（V0.47）
         if (Wp.form && MQ) { MQ.onShot(id, wi, x, y, a0, t, pctx(quiet)); break; }      // 變幻莫測抽到槍（V0.43）
         if ((Wp.thread || Wp.id === 'covenant') && FN) { FN.onShot(id, wi, x, y, a0, t, fctx(quiet)); break; }      // 絲線、盟約（V0.33）：從指尖射出去，沒有火光和彈殼
@@ -1142,6 +1149,7 @@
         if (AL && AL.isMine(ck) && AL.onSkill(e, cph, ck, t, actx(quiet))) break;       // 魅魔的六種技能（V0.12）：演出都在 allure.js
         if (YU && YU.isMine(ck) && YU.onSkill(e, cph, ck, t, yctx(quiet))) break;       // 聖誕魔人的煙囪、聖誕驚魂夜（V0.21）
         if (FN && FN.isMine(ck) && FN.onSkill(e, cph, ck, t, fctx(quiet))) break;       // 福爾圖娜的三種技能（V0.33）
+        if (EL && EL.isMine(ck) && EL.onSkill(e, cph, ck, t, bctx(quiet))) break;       // 女妖的三種技能（V0.51）
         if (EN && EN.isMine(ck) && EN.onSkill(e, cph, ck, t, ectx(quiet))) break;       // 樂團指揮：還沒登台（V0.47）
         if (MQ && MQ.isMine(ck) && MQ.onSkill(e, cph, ck, t, pctx(quiet))) break;       // 魅影的三種技能（V0.43）
         if (CO && CO.isMine(ck) && CO.onSkill(e, cph, ck, t, octx(quiet))) break;       // 歌利亞的兩種技能（V0.45）
@@ -1321,6 +1329,10 @@
       case 'opd': case 'oms': case 'ome': case 'opg': case 'obt': case 'ohs': case 'odc':
         if (e[0] === 'odc' && e[2] === 2) e[5].forEach(function (r) { if (r[5]) for (var ci = state.corpseN - 1; ci >= 0; ci--) if (corpses[ci].who === r[0] && t - corpses[ci].t < 10) takeCorpse(corpses[ci].x, corpses[ci].y, r[0]); });      // 復活的人：地上的屍體不見了
         if (EN) EN.onEvent(e, t, ectx(quiet));
+        break;
+      // 女妖（V0.51；事件格式在 server/banshee.js）
+      case 'vma': case 'vml': case 'vmd': case 'vmi': case 'vcd': case 'vsp': case 'vkw': case 'vtr':
+        if (EL) EL.onEvent(e, t, bctx(quiet));
         break;
       // 魅影（V0.43；事件格式在 server/phantom.js）
       case 'qsl': case 'qmb': case 'qbl': case 'qfs':
@@ -1620,8 +1632,9 @@
         var killer = e[2], dw = e[3], dx = e[4], dy = e[5], ddir = e[6], streak = e[7] || 0, dW = W[dw];
         var heavy = !!dW && (dW.type === 'skill' || dW.type === 'throw' || dW.damage >= 45);
         addCorpse(dx, dy, ddir, t, (id - 1) % 16, heavy ? 14 : 7, Net.roster[id] ? Net.roster[id].ch : 0, id);
-        if (((DS && DS.isShooter(charOfId(id))) || (GS && GS.isWalker(charOfId(id))) || (LV && LV.isSerpent(charOfId(id))) || (YU && YU.isFiend(charOfId(id))) || (KG && KG.isMiko(charOfId(id))) || (FN && FN.isFate(charOfId(id))) || (MQ && MQ.isPhantom(charOfId(id))) || (EN && EN.isLead(charOfId(id)))) && (ent = entOf(id))) corpses[state.corpseN - 1].face = LV && LV.standOf(charOfId(id)) ? LV.row(ent, V(id)) : ((Math.round(ent.aim / (Math.PI / 4)) % 8) + 8) % 8;      // 魔彈射手（V0.16）：照倒下時的方向播倒下的動畫
+        if (((DS && DS.isShooter(charOfId(id))) || (GS && GS.isWalker(charOfId(id))) || (LV && LV.isSerpent(charOfId(id))) || (YU && YU.isFiend(charOfId(id))) || (KG && KG.isMiko(charOfId(id))) || (FN && FN.isFate(charOfId(id))) || (MQ && MQ.isPhantom(charOfId(id))) || (EN && EN.isLead(charOfId(id))) || (EL && EL.isBanshee(charOfId(id)))) && (ent = entOf(id))) corpses[state.corpseN - 1].face = LV && LV.standOf(charOfId(id)) ? LV.row(ent, V(id)) : ((Math.round(ent.aim / (Math.PI / 4)) % 8) + 8) % 8;      // 魔彈射手（V0.16）：照倒下時的方向播倒下的動畫
         if (KG && KG.isMiko(charOfId(id)) && (ent = entOf(id))) corpses[state.corpseN - 1].set = PA.CHARACTERS.setOfBits(charOfId(id), ent.ps || 0) === 1 ? 1 : 0;      // V0.27：和魂、荒魂倒下的樣子不一樣
+        if (EL && EL.isBanshee(charOfId(id)) && (ent = entOf(id))) corpses[state.corpseN - 1].tear = EL.tierOf(PA.CHARACTERS.tearsOfBits(charOfId(id), ent.ps || 0));      // V0.51：倒下時裙襬有多長
         if (MQ && MQ.isPhantom(charOfId(id)) && (ent = entOf(id))) corpses[state.corpseN - 1].scar = PA.CHARACTERS.lureOf(ent.lx || 0).scar;      // V0.43：面具碎了的倒下的樣子不一樣
         if (PA.Quartet && PA.Quartet.kindOf(charOfId(id))) PA.Quartet.fell(corpses[state.corpseN - 1], charOfId(id), entOf(id));      // V0.37
         if (LT && LT.erased(id, t)) state.corpseN = Math.max(0, state.corpseN - 1);      // V0.36：被 Shift+Delete 永久刪除的人不留屍體（消失的樣子畫在 liturgy.js）
@@ -2064,6 +2077,7 @@
       if (DS && (e.lx || DS.isShooter(shownAs(e)))) DS.ambient(e, v, t, shownAs(e));      // V0.16：魔彈射手身邊的藍火星、身上燒著藍黑色火焰的人
       if (YU && (e.lx || YU.isFiend(shownAs(e)))) YU.ambient(e, v, t, shownAs(e));      // V0.21：麻袋漏的煤渣、化煙、拆禮物的紙屑；煤炭的火星、雪橇的雪、彩燈的火花（任何角色）
       if (CO) CO.ambient(e, v, t, shownAs(e));            // V0.45：拖地的大劍、被推著滑的火花、落地後的氣流
+      if (EL) EL.ambient(e, v, t, shownAs(e));            // V0.51：飄過的地方落下的碎光、哭的時候湧出來的蝴蝶
       if (EN) EN.ambient(e, v, t, shownAs(e));            // V0.47：演奏中，樂團身邊冒出來的音符
       if (MQ) MQ.ambient(e, v, t, shownAs(e));            // V0.43：滑步的殘影、破披風掉的碎布、加護標記的金粉
       if (FN) FN.ambient(e, v, t, shownAs(e));            // V0.33：命運目標、獎勵的光點、輪盤的火星
@@ -2242,6 +2256,7 @@
     if (YU) YU.update(dt, t, me);                         // 聖誕魔人的特效、驚魂夜、煙囪選單（V0.21）
     if (FN) FN.update(dt, t);                             // 福爾圖娜的特效（V0.33）
     if (CO) CO.update(FX.stopped ? 0 : dt, t);            // 歌利亞的特效（V0.45）
+    if (EL) EL.update(FX.stopped ? 0 : dt, t);            // 女妖的特效（V0.51）
     if (EN) EN.update(dt, t);                             // 樂團指揮的特效、樂曲（V0.47）
     if (MQ) MQ.update(FX.stopped ? 0 : dt, t);            // 魅影的特效（V0.43）
     if (LT) LT.update(dt, t);                             // 神父的特效、系統視窗（V0.36）
@@ -2347,6 +2362,7 @@
       h.yu = mm.yu || null; h.yl = mm.yl || null; h.stk = YU ? YU.myStacks().length : 0;
       // V0.27（巫女）：of 供奉幾層（undefined = 沒有這個被動）、mm [神樂, 無我, 被絲線束縛, 荒魂的火, 切換中 還剩幾秒]
       h.go = CO ? CO.hudOf(mm) : null;                    // V0.45（歌利亞）：請求、勇士歌利亞還剩幾秒、有沒有隊友（格式在 colossus.js 的 hudOf）
+      h.elegy = EL ? EL.hudOf(mm) : null;                 // V0.51（女妖）：淚水、下一發、身上的蝴蝶、不能回復（格式在 elegy.js 的 hudOf）
       h.mae = EN ? EN.hudOf(mm) : null;                   // V0.47（樂團指揮）：指揮台、完整演出、建議；我方敵方的樂章（格式在 ensemble.js 的 hudOf）
       h.masq = MQ ? MQ.hudOf(mm) : null;                  // V0.43（魅影）：下一把、九格、面具、加護（格式在 masque.js 的 hudOf）
       h.fate = FN ? FN.hudOf(mm) : null;                  // V0.33（福爾圖娜）：輪盤、盟約、連結、獎勵（格式在 destiny.js 的 hudOf）
@@ -2370,6 +2386,7 @@
     if (full) { for (k in vis) delete vis[k]; nameCache = {}; }
     else for (k in vis) { vis[k].has = false; vis[k].downBy = 0; vis[k].grabTarget = 0; }
     state.corpseN = 0; lastNum = {}; FX.reset(); if (GD) GD.reset(); if (WH) WH.reset(); if (AL) AL.reset(); if (DS) DS.reset(); if (GS) GS.reset(); if (LV) LV.reset(); if (YU) YU.reset(); if (KG) KG.reset(); if (FN) FN.reset(); if (HZ) HZ.reset(); if (PA.Clash) PA.Clash.reset(); if (CM) CM.reset(); if (OR) OR.reset(); fakes.length = 0; if (PA.BossView) PA.BossView.reset(); if (PA.Huh) PA.Huh.reset(); camSnap = true; acc = 0; hitMark = 0; zoomHold = 0;
+    if (EL) EL.reset();                                  // V0.51
     if (EN) EN.reset();                                  // V0.47
     if (MQ) MQ.reset();                                  // V0.43
     if (CO) CO.reset();                                  // V0.45

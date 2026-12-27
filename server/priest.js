@@ -122,7 +122,7 @@ function install(Room, T) {
     let fresh = false;
     if (p.kvx || p.kvy) { p.kvx = 0; p.kvy = 0; }
     for (const d of STATUS.BAD) {
-      if (!this.wipeBad(p, d, now)) continue;
+      if (d.firm || !this.wipeBad(p, d, now)) continue;    // firm：V0.51，女妖的蝴蝶照樣停得住
       const seen = p.xik || (p.xik = {});
       if (!(now - seen[d.key] < NOTE_GAP)) fresh = true;
       seen[d.key] = now;

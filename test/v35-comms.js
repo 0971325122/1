@@ -168,8 +168,9 @@ function match(seed, casts, humans, o) {
     return Object.values(no).map((q) => LINES.text(q.r.m.k, 1, q.r.m.why)).join('、');
   });
   await test('兩個隊友都聽到同一聲求救、敵人只有一個：近的那個去，另一個說「有人去了」留在原本的事情上', async () => {
-    const w = squad(87), a = w.bot('A', 'vampire', OX + 70, OY, 0), b = w.bot('B', 'dullahan', OX - 60, OY + 20, 0), m = w.man('隊友', 'lich', OX + 190, OY, 0), e = w.man('敵', 'lich', OX + 330, OY + 10, 1); w.start(); m.hp = m.maxHp * 0.5; w.talk(m, 'help', { who: e.id, x: m.x, y: m.y, n: 1, pts: 6 }); w.run(40, () => { m.hp = m.maxHp * 0.5; });
-    const r = (q) => w.posts.find((s) => s.p === q.p && s.m.re === CODE.help), x = r(a), y = r(b); assert(x && x.m.k === CODE.ok, 'A：' + J(x && x.m)); assert(y && y.m.k === CODE.no && y.m.why === WHY.taken, 'B：' + J(y && y.m)); assert(!b.mind.tm.duty, 'B 還是要去');
+    // 遠的那個隨機分到「顧禮物」的時候會說「先顧禮物」（也是對的，大約一半）：換幾個種子，至少要有兩次說「有人去了」
+    let took = 0; for (let g = 0; g < 8; g++) { const w = squad(87 + g), a = w.bot('A', 'vampire', OX + 70, OY, 0), b = w.bot('B', 'dullahan', OX - 60, OY + 20, 0), m = w.man('隊友', 'lich', OX + 190, OY, 0), e = w.man('敵', 'lich', OX + 330, OY + 10, 1); w.start(); m.hp = m.maxHp * 0.5; w.talk(m, 'help', { who: e.id, x: m.x, y: m.y, n: 1, pts: 6 }); w.run(40, () => { m.hp = m.maxHp * 0.5; });
+    const r = (q) => w.posts.find((s) => s.p === q.p && s.m.re === CODE.help), x = r(a), y = r(b); assert(x && x.m.k === CODE.ok, 'A：' + J(x && x.m)); assert(y && y.m.k === CODE.no && (y.m.why === WHY.taken || y.m.why === 12), 'B：' + J(y && y.m)); assert(!b.mind.tm.duty, 'B 還是要去'); if (y.m.why === WHY.taken) took++; } assert(took >= 2, '說「有人去了」的只有 ' + took); return `八次裡「有人去了」${took}、「先顧禮物」${8 - took}`;
   });
   await test('求救的人還沒等到回答就倒下了：不回答、不過去、也不說要幫他斷後', async () => {
     const w = squad(54), a = w.bot('A', 'vampire', OX + 70, OY, 0); w.man('近的', 'wendigo', OX + 150, OY + 20, 0); const m = w.man('隊友', 'lich', OX + 190, OY, 0), e = w.man('敵', 'lich', OX + 330, OY + 10, 1); w.start(); m.hp = m.maxHp * 0.3; w.run(4, () => { m.hp = m.maxHp * 0.3; });

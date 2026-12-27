@@ -77,6 +77,8 @@ const EV = {
   gsh: [1, 2], gwl: [1, 2], gtx: [1, 2], gld: [1, 2],
   // V0.47（樂團指揮）：opd / oms / ome / ohs 都是第 1 格；opg 送出的時候就已經是化名
   obt: [1, 2], opg: null,
+  // V0.51（女妖）：vtr / vcd / vkw / vsp 都是第 1 格
+  vma: [1, 2], vml: [1, 2], vmd: [1, 2], vmi: [1, 2],
   die: null, left: null, gone: null, back: null, start: null, map: null, end: null, bo: null, zw: null, be: null, ex: null, hxe: null, mi: null
 };
 const DEF = [1];
@@ -245,6 +247,7 @@ function install(Room, T) {
     if (msg.fz) msg.fz = cols(msg.fz, [6]);
     if (msg.gf) msg.gf = cols(msg.gf, [0]);
     if (msg.ab) msg.ab = cols(msg.ab, [1]);
+    if (msg.mo) msg.mo = cols(msg.mo, [0]);               // V0.51：停在身上的蝴蝶
     if (msg.yc) msg.yc = cols(msg.yc, [3]);
     if (msg.yn) msg.yn = cols(msg.yn, [0]);
     if (msg.hk) msg.hk = cols(msg.hk, [0]);

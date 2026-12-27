@@ -53,6 +53,7 @@
   function holdMove(act) {
     if (act === ACT.UNWRAP) return Net.char && Net.char.gifts ? Net.char.gifts.openMoveMult : 1;      // V0.21（聖誕魔人）：正在拆禮物
     if (act === ACT.KAGURA || act === ACT.HARAE) return 1;      // V0.27（巫女）：倍率已經算在 cm 裡
+    if (act === ACT.KEEN || act === ACT.WAIL) { var kw0 = Net.char && PA.CHARACTERS.skillOfKind(Net.char, 'keening'); return kw0 ? (act === ACT.WAIL && kw0.endless ? kw0.endless.moveMult : kw0.chargeMoveMult) : 1; }      // V0.51（女妖）：吟唱、無盡悲嘆
     if (act === ACT.DON) return Net.char && Net.char.guise ? Net.char.guise.donMoveMult : 1;      // V0.17（皮行者）：正在穿皮
     var C = PA.CHARACTERS, ch = Net.char, mm = Net.me, k = !ch || !mm ? null : (mm.cfu >= 0 ? C.skillByUid(ch, mm.cfu) : (mm.cfs >= 0 ? C.skillAt(ch, mm.cfs) : null));
     if (!ch) return 1;
@@ -174,6 +175,7 @@
     Net.sx = {}; Net.pits = [];                           // V0.12：魅魔這一類的狀態位元、場上的深淵
     Net.wr = {};                                          // V0.17（皮行者）：自己和隊友現在穿著誰的皮
     Net.ft = []; Net.fd = {}; Net.fb = {}; Net.as = {};      // V0.33：福爾圖娜的線、命運目標、獎勵、每個人的助攻
+    Net.mo = [];                                          // V0.51（女妖）
     Net.pd = []; Net.vi = null; Net.lo = [];              // V0.47（樂團指揮；格式在 server/maestro.js 開頭）：指揮台、全場的生命、殘血的敵人
     Net.rg = []; Net.kw = []; Net.kf = []; Net.kz = []; Net.yc = []; Net.yb = []; Net.yx = []; Net.yn = []; Net.ytl = {};      // V0.21：煙囪、地上的盒子、咬著人的盒子、聖誕驚魂夜；ytl = 自己和隊友放過的陷阱
     Net.hc = null; Net.hb = null; Net.hp = null;          // V0.16：射擊法陣、會轉彎的魔彈、傾洩魔彈
@@ -701,6 +703,7 @@
     Net.tm = !!s.tm;            // V0.36.2：測試場（用過管理員指令，這一場不計戰績）
     Net.xs = s.xs || null;      // V0.36（神父；格式在 server/priest.js 開頭）：身上的釘、被 Close 的功能、被固定的人、Shift+Delete 的進度
     Net.ft = s.ft || EMPTY_FT; Net.fd = byId(s.fd); Net.fb = byId(s.fb); if (s.as) Net.as = byId(s.as);      // V0.33（福爾圖娜；格式在 server/fortuna.js 開頭）
+    Net.mo = s.mo || [];                                  // V0.51（女妖；格式在 server/banshee.js 開頭）：停在每個人身上的蝴蝶
     Net.pd = s.pd || []; Net.vi = s.vi || null; Net.lo = s.lo || [];      // V0.47（樂團指揮；格式在 server/maestro.js 開頭）
     Net.rg = s.rg || [];                                  // V0.43（魅影；格式在 server/phantom.js 開頭）：凝固的血
     Net.kw = s.kw || []; Net.kf = s.kf || []; Net.kz = s.kz || [];      // V0.27（巫女；格式在 server/miko.js 開頭）

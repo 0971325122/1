@@ -49,6 +49,7 @@ module.exports = function install(BOOK, T) {
       dread(M, k, f, s, now) { return marks(f) < 3 && f.d < f.arm.R + 34 && f.chase && !f.arm.gun ? M.rateShape(k, s, f, now) : ripe(M, k, f, s, now); }
     },
     vs: {
+      banshee: { edge: -0.45, note: '卷軸比咒言遠：在 230 px 外面刻印；她三層淚水之後就一樣遠了，先收掉她' },
       vampire: { edge: 0.75, way: 'far', band: [195, 240], note: '夜宴打不到 210 px 以外：站在卷軸搆得到、血流搆不到的那一圈刻咒印；他飛過來就用窸窣拖住他' },
       wendigo: { edge: 0.75, way: 'far', band: [150, 210], note: '走得慢又沒有遠程：一直退著刻咒印，滿三層再引爆；他蓄力擲戟的那一秒橫著走' },
       lich: { edge: 0, note: '誰先刻滿三層誰先引爆：自己頭上疊到兩層就先躲到牆後，等咒印過期' },
@@ -107,6 +108,7 @@ module.exports = function install(BOOK, T) {
       muga(M, k, f, s, now) { return offers(M) >= 5 && M.mineCd('harae') < 6 && M.hpf > 0.45 ? null : f.los && f.d < M.arm.R + 20 && f.hpe > 25 ? { v: 0.35, tol: 9 } : null; }
     },
     vs: {
+      banshee: { edge: 0.55, note: '結界擋得住咒言；清淨事祓清得掉隊友身上的蝴蝶，看到快滿了就揮' },
       vampire: { edge: 0.25, note: '他要站在 90 ~ 150 px 磨：結界落在中間血流就過不來；他換成爪子貼上來就開無我' },
       wendigo: { edge: 0.05, note: '第 2 級以前關得住他：結界之後接清淨事祓。第 2 級以後他會直接撞碎，留著無我換血' },
       lich: { edge: -0.15, note: '他怕被關住（瞬移也出不去）：供奉滿了用結界關住再接清淨事祓' },
@@ -153,6 +155,7 @@ module.exports = function install(BOOK, T) {
       shed(M, k, f, s, now) { return !worn(M) && f.los && f.d < k.radius - 6 && M.look.me.hp <= M.look.me.max - k.heal * 0.7 && (M.hpf < 0.5 || M.crowd(M.selfFoe, k.radius) > 1) ? { v: 0.45 + (M.hpf < 0.4 ? 0.2 : 0), tol: 9 } : null; }
     },
     vs: {
+      banshee: { edge: -0.95, note: '她走路也沒有聲音，沒辦法靠腳步聲找她：看蝴蝶在哪裡；撲倒她正在吟唱的那一秒' },
       vampire: { edge: -0.95, note: '爪子一樣短：打一下就退，等他換成夜宴、站著射的時候撲' },
       wendigo: { edge: -0.6, way: 'raid', stay: 0.7, note: '戟比爪子長一倍：只在撲得中的時候衝進去打一輪就走，他舉盾的時候繞到背後' },
       lich: { edge: -0.9, cover: 0.8, note: '他看得到我就搆不到他：沿著牆靠近，等他瞬移用掉再撲' },
@@ -199,6 +202,7 @@ module.exports = function install(BOOK, T) {
       yulenight(M, k, f, s, now) { const n = M.near.filter((g) => g.los && g.d < 200).length; return f.los && f.d < 170 && (flues(M, 130) || n > 1) ? { v: 0.32 + 0.12 * (n - 1), tol: 9 } : null; }
     },
     vs: {
+      banshee: { edge: -0.5, note: '驚惶讓她每一發只剩一半：煙囪放近一點，不要跟她在空地上對射' },
       vampire: { edge: 0.25, note: '夜宴會在遠處磨我：不要在空地追他，鑽煙囪到他身邊再打' },
       wendigo: { edge: -0.45, note: '戟比樺樹枝長：躲在陷阱後面，讓他踩進來再打' },
       lich: { edge: 0.05, cover: 0.6, note: '他在遠處刻印：用牆擋著靠近，或鑽煙囪到他旁邊' },
@@ -226,6 +230,7 @@ module.exports = function install(BOOK, T) {
     strong: () => 0,
     weak: (v) => (v.act === ACT.HEXAIM || v.act === ACT.HEXCAST ? 0.9 : 0),      // 瞄準的時候本體站著不動
     vs: {
+      banshee: { edge: -0.95, note: '離她 330 px 以上再瞄準：她搆不到；身上停了四隻黑蝶會被炸 45' },
       vampire: { edge: -0.95, note: '他找得到我就結束了：離遠一點，射完就換地方；他站著開永恆血夜的時候射' },
       wendigo: { edge: -0.85, note: '走得最慢，是最好射的：隔著整張地圖射他，不要讓他走到擲得到戟的距離' },
       lich: { edge: -0.95, note: '他只有 70 生命，一發就倒：在他看不到的地方射，被他看到就先離開瞄準' },
@@ -290,6 +295,7 @@ module.exports = function install(BOOK, T) {
       }
     },
     vs: {
+      banshee: { edge: -0.05, note: '飛吻和香霧都打得斷她的哭聲：等她吟唱再出手' },
       vampire: { edge: 0, note: '他站在 90 ~ 150 px 磨，剛好是飛吻的距離：他橫著走的時候不要送，等他停下來或貼上來' },
       wendigo: { edge: -0.25, way: 'close', note: '站在戟的距離只會一直被打：貼到他身邊抽，他一下 0.75 秒、我一下 0.4 秒；魅惑在他身上只有一半的時間' },
       lich: { edge: -0.15, cover: 0.8, note: '他打得比我遠：沿著牆靠近，飛吻送中一次就能連到底' },
@@ -330,6 +336,7 @@ module.exports = function install(BOOK, T) {
       if (f.arm.gun && f.d > R + 20) { pl.cover = M.tm.on && M.knownMates(now).length ? 0 : 0.7; pl.wB = 0.35; }                  // 只有自己一個：躲在牆後面等他走近；有隊友就走在前面擋著
     },
     vs: {
+      banshee: { edge: -0.4, note: '她的東西全是法術，重甲擋不住：不要追，舉劍逼她退；她吟唱的時候走過去，一刀就倒' },
       vampire: { edge: -0.35, cover: 0.9, note: '他會一直退著射：躲在牆後面等他走近，有隊友就等隊友把他按住' },
       wendigo: { edge: 0.35, note: '他舉盾就照砍：推到牆上再痛一次；飛戟躲不掉，趁戟不在他手上的三秒貼過去' },
       dullahan: { edge: 0.75, note: '他撞不動我：停在我面前就是一刀' },
@@ -389,6 +396,7 @@ module.exports = function install(BOOK, T) {
       return false;
     },
     vs: {
+      banshee: { edge: 0.95, note: '滑過去就贏：她手短的時候沒有東西擋；混亂用斬斷思維解掉' },
       vampire: { edge: 0.95, note: '血流磨得掉面具：不要在空地上走直線，滑到牆邊再切進去；他開永恆血夜就用環繞撐過' },
       wendigo: { edge: 0.15, note: '只有長槍、鞭子和槍打得到戟外面：短的武器滑進去打一下就滑走；第 2 級以後 Furioso 的最後一下擊不飛他' },
       lich: { edge: 0.9, cover: 0.6, note: '他只有 70 生命：沿著牆靠近，環繞接兩下就倒；恐懼用斬斷思維解掉' },
@@ -423,6 +431,7 @@ module.exports = function install(BOOK, T) {
     },
     step: (M, f, now) => M.bandLead(now, f),
     vs: {
+      banshee: { edge: -0.1, note: '台上每一刻都會清掉蝴蝶，她只剩一發 10 的咒言；沒登台的時候離她遠一點' },
       vampire: { edge: -0.95, note: '血流一直打台子，他的血宴反而越疊越高：離他一個掩體再登台' },
       wendigo: { edge: -0.6, note: '長戟、飛戟拆台很快：看他往這裡走就先下台，隊友擋住他再上' },
       lich: { edge: -0.7, note: '巨手和火都丟在台子上：開始掉血就下台換位置' },
@@ -436,6 +445,82 @@ module.exports = function install(BOOK, T) {
       phantom: { edge: -0.95, note: '滑一下就到台子旁邊：看到他的加護目標是我就先下台' },
       goliath: { edge: -0.45, note: '他走得最慢、慢板又拖不慢他：離他一個畫面登台，看他走近就先下台；一刀 130，台子撐不過四刀' },
       conductor: { edge: 0, note: '誰的台子先碎誰輸：叫最能打的人繞過去拆，自己先放慢板撐著' }
+    }
+  };
+
+  // ================================================================== 女妖（V0.51）：先掛蝶再放技能；讀誰快滿了、誰會被傳染、下一個死的人在哪裡都在 server/mind-moth.js
+  const T4 = (M, f) => M.mothsOf(f.t);
+  // 盲點：身上快滿的人，太想等那一隻蝴蝶停上去，錯過了現在就能收掉的那一下（一個人 8 秒一次，等 0.8 秒）
+  const greedy = (M, f, now) => {
+    const q = T4(M, f), b = M.memo.greed || (M.memo.greed = {}); if (Math.max(q[0], q[1]) < 2 || Math.max(q[0], q[1]) > 3 || M.plan.id === 'last') return false;
+    const o = b[f.id]; if (!o || now - o > 8) { b[f.id] = now; M.stats.greedy = (M.stats.greedy || 0) + 1; M.ch.said = { id: M.plan.id, why: 'moths' }; return true; } return now - o < 0.8;
+  };
+  // 圈裡的人各會吃到多少：[有蝴蝶的幾個, 一共多少傷害, 打得死幾個]
+  const crowd = (M, k, r) => {
+    let n = 0, sum = 0, kill = 0; for (const g of M.near) { if (!M.hittable(g) || g.d > r) continue; const q = T4(M, g), dmg = k.damage + q[1] * k.perDeath + (q[1] ? M.mothNear(g, 70) * 12 : 0); if (q[0] + q[1] > 0) n++; sum += Math.min(1, dmg / g.val); if (dmg >= g.hpe) kill++; } return [n, sum, kill];
+  };
+  BOOK.banshee = {
+    style: '站在咒言搆得到、他搆不到的地方先掛蝶，兩三層了再用技能引爆；敵人站在一起先疊死蝶讓它傳過去，輓歌留給兩個人以上身上有蝴蝶、或能直接收掉人的時候',
+    band(M, f) {
+      if (M.look.me.act === ACT.WAIL) return [10, 100];                          // 無盡悲嘆：往人堆裡走
+      const R = M.arm.R; return f.arm.gun ? [Math.min(110, R - 60), R - 25] : [Math.min(Math.max(120, f.arm.R + 70), R - 45), R - 18];
+    },
+    combos: [
+      { id: '白蝶黑蝶', steps: ['lament', 'hit', 'condole', 'hit'] },
+      { id: '輓歌', steps: ['condole', 'hit', 'keening'] }
+    ],
+    strong: (v) => (v.act === ACT.WAIL ? 1 : CHARS.tearsOfBits(v.c, v.bits) >= 10 && v.cd('keening') < 0.5 ? 0.6 : CHARS.tearsOfBits(v.c, v.bits) >= 6 ? 0.2 : 0),
+    weak: (v) => (v.act === ACT.KEEN ? 0.8 : v.cd('condole') > 2 && v.cd('lament') > 2 && v.act !== ACT.WAIL ? 0.5 : 0),      // 吟唱中、兩招都放掉了
+    // 快滿的、旁邊有人可以傳染的、快死的優先
+    prefer(M, f) { const q = T4(M, f); return (q[1] >= 2 ? 0.15 * q[1] : 0) + (q[0] >= 2 ? 0.08 * q[0] : 0) + Math.min(0.4, M.mothNear(f, 70) * 0.2) + (1 - f.hpe / 130) * 0.5; },
+    plan(M, f, pl, now) {
+      M.mothRipe(f, now); if (M.look.me.act === ACT.WAIL) { pl.id = 'press'; pl.wB = 0.7; pl.wR *= 0.6; pl.cover = 0; return; }
+      if (pl.id === 'last' || pl.id === 'retreat') return;
+      // 她血薄：近戰貼過來就一直退，邊退邊掛蝶
+      if (!f.arm.gun && f.d < f.arm.R + 46 && f.still < 0.3 && f.hpe > 30) { pl.id = 'kite'; pl.sprint = 1; pl.wB = 0.6; M.flee(f, now, 0.45); }
+      // 兩個人以上身上有蝴蝶、輓歌好了：走近到哭聲罩得住他們的地方；十層就直接走進人堆
+      const k = M.has('keening'); if (k && M.hpf > 0.35 && !(f.wind && f.wind.at - now < 1.2)) {
+        const t = CHARS.tearMods(M.look.me.c, CHARS.tearsOfBits(M.look.me.c, M.look.me.bits)), r = k.radius * (1 + t.wide); if (t.endless ? f.d < 260 : crowd(M, k, 235)[0] >= 2) { pl.id = 'press'; pl.band = [36, r - 58]; pl.wB = 0.95; pl.wR *= 0.55; pl.cover = 0; pl.sprint = 1; M.ch.said = { id: 'press', why: 'moth' }; }
+      }
+      const q = T4(M, f); if (q[0] + q[1] > 0) pl.wG *= 1.15;                    // 蝴蝶六秒就散：掛上去了就繼續打
+    },
+    step(M, f, now) { const m = M.look.me; if (m.act !== ACT.KEEN && m.act !== ACT.WAIL) return false; if (f) M.look2(f.ang, f.d, 8); return true; },
+    use: {
+      // 黑蝶：打得死、會引爆、有人死在旁邊（小白花只有自己看得到）、會傳給別人的時候分數高
+      condole(M, k, f, s, now) {
+        if (f.d > s.max + s.r * 0.4) return null; const q = T4(M, f), wide = 1 + (CHARS.tearMods(M.look.me.c, CHARS.tearsOfBits(M.look.me.c, M.look.me.bits)) || { wide: 0 }).wide; let grave = 0; for (const g of M.look.hud.gv || []) if (g[2] > 0.4 && Math.hypot(g[0] - f.x, g[1] - f.y) < k.radius * wide - 8) grave = 1;
+        const stacks = k.stacks + (grave ? k.graveStacks : 0), pop = q[1] + stacks >= 4, dmg = k.damage + (grave ? k.graveDamage : 0) + (pop ? 45 + M.mothNear(f, 70) * 25 : 6);
+        if (k.damage >= f.hpe && greedy(M, f, now)) return null;
+        const u = M.rateShape(k, Object.assign({}, s, { dmg, r: k.radius * wide }), f, now); if (!u) return null; if (!pop && !grave && q[1] === 0 && f.hpe > dmg && M.metAt > now - 1.2) return null;      // 先掛一兩隻再放
+        return u;
+      },
+      // 白蝶：貼過來的人拖慢；生蝶已經兩層的人馬上會暈；血少的人四秒不能回血
+      lament(M, k, f, s, now) {
+        if (!f.los || f.d > s.max - 8) return null; const q = T4(M, f), low = f.hp / f.t.max < k.low + 0.1, pop = q[0] + (low ? k.lowStacks : k.stacks) >= 4; if (k.damage >= f.hpe && greedy(M, f, now)) return null;
+        const u = M.rateShape(k, Object.assign({}, s, { dmg: k.damage + (pop ? 30 : 4) }), f, now); if (!u) return null; u.v += (pop ? 0.25 : 0) + (f.chase && !f.arm.gun ? 0.12 : 0) + (low ? 0.1 : 0) + M.mothBreak(f, { cc: pop ? 0.6 : 0 }, k); return u;
+      },
+      // 輓歌：兩個人以上身上有蝴蝶、或能直接收掉人才放；他有打斷的招又貼在身邊的時候不放。十層的無盡悲嘆：一直往人堆走，圈裡有人就值得
+      keening(M, k, f, s, now) {
+        const me = M.look.me, t = CHARS.tearMods(me.c, CHARS.tearsOfBits(me.c, me.bits)), r = k.radius * (1 + t.wide), c = crowd(M, k, r - 14 - (t.endless ? 30 : f.sp * 0.18)), stop = f.still < 0.6 && ((M.stunner(f) < 0.6 && f.d < 58) || (f.wind && f.wind.s.cc > 0 && f.wind.at - now < 1.1));
+        if (t.endless) return f.d < r - 40 && !stop && (c[0] >= 1 || M.near.length > 1 || f.hpe < 110) ? { v: 0.7 + c[1] * 0.2, tol: 9 } : null;
+        if (stop || (c[0] < 2 && !c[2])) return null; return { v: 0.3 + c[1] * 0.5 + c[2] * 0.4, tol: 9 };
+      }
+    },
+    vs: {
+      vampire: { edge: 0.85, note: '血流的射程比我短：站在 220 px 上掛蝶；他開永恆血夜就往外退' },
+      wendigo: { edge: 0.8, note: '他舉盾的時候咒言沒有用：用黑蝶、白蝶打，盾擋不住；飛戟橫著走閃掉' },
+      lich: { edge: 0.45, cover: 0.5, note: '他打得比我遠、血比我少：沿著牆靠近，兩招連著放，陰影擋得掉咒言' },
+      dullahan: { edge: 0.65, note: '他一衝過來就到了：白蝶留著拖慢他，衝空的那一秒疊死蝶' },
+      succubus: { edge: 0.05, note: '飛吻橫著走閃掉；她貼上來就先放白蝶再退' },
+      marksman: { edge: 0.95, note: '他瞄準的時候站著不動：走進 230 px 一直打，黑蝶一定中' },
+      skinwalker: { edge: 0.95, note: '手短：保持 150 px 以上；走過來的隊友沒有腳步聲也不一定是我這一種' },
+      yulefiend: { edge: 0.5, note: '驚惶裡每一發只剩一半：不要走進煙囪旁邊，用黑蝶炸他的盒子' },
+      miko: { edge: -0.55, note: '結界擋得住咒言，她又清得掉蝴蝶：等她揮完清淨事祓再疊' },
+      fortuna: { edge: 0.7, note: '一樣遠：橫著走對射；輓歌等她用掉道破' },
+      phantom: { edge: -0.95, note: '面具先吃 50：不要讓他貼上來，白蝶拖慢他，生蝶滿了他要用斬斷思維解' },
+      goliath: { edge: 0.4, note: '他追不上我，重甲又擋不住法術：在劍搆不到的地方一直掛蝶，他開大劍就退出畫面' },
+      conductor: { edge: 0.1, note: '台上的人身上停不住蝴蝶：趁他沒登台收掉；登台了就打他的隊友' },
+      banshee: { edge: 0, note: '一樣的東西：先疊到淚水的人贏；她吟唱的時候用白蝶滿層打斷她' }
     }
   };
 };

@@ -73,6 +73,7 @@ P.zonesNow = function (now) {
     if (!b.own && hyp(b.x - m.x, b.y - m.y) < 190) { const z = area(out, b.x, b.y, 30); z.touch = 75; z.from = t0 + 0.85 - now; }      // 放下去一秒之後才會咬人
   }
   // 魔彈射手的法陣：畫好之後一秒射出去，路徑大家都看得到（ph 2 還在畫、3 前搖、4 第七發魔彈：穿過他自己的一整條線）
+  this.mothGraves(now, (x, y, r, dps, left) => { if (hyp(x - m.x, y - m.y) < r + 130) { const z = area(out, x, y, r); z.dps = dps; z.to = left; } });      // V0.51：對手有女妖，剛死過人的地方不站
   const bm = this.beams; bm.length = 0;
   for (const h of L.haz) if (h.k === 'hex' && h.ph < 5 && !this.ally(h.o)) {
     const ux = Math.cos(h.ang), uy = Math.sin(h.ang), both = h.ph === 4, w = both ? null : L.map.raycast(h.x, h.y, h.x + ux * 1300, h.y + uy * 1300);

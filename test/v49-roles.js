@@ -23,7 +23,7 @@ function scene(us, them, o) {
 
   group('定位表（shared/roles.js）');
   await test('每個正式角色都有主標籤和副詞條，照需求的表；九種主標籤，沒有「遠程」；會改變打法的副詞條七種', async () => {
-    const want = { wendigo: '坦克｜盾衛、成長、近身戰 → 坦克｜戰爭巨獸、破陣者、殲滅者', goliath: '坦克｜重甲、投擲者、威懾者 → 主攻手｜超級戰士、一擊必殺', vampire: '主攻手｜疊層成長、持續作戰、飛行脫身 → 主攻手｜超級戰士、威懾者', marksman: '主攻手｜狙擊、保護單位、無視防禦、先殺愛人', dullahan: '突擊｜破陣者、騎馬開戰、擊飛、快進快出', phantom: '突擊｜高機動、鎖定目標、滾雪球 → 突擊｜超級戰士', lich: '控場｜術士、聚人、禁用技能、瞬移保命', succubus: '控場｜魅惑拉人、需要收頭、階段成長 → 主攻手｜超級戰士', miko: '控場｜封路、淨化、剋召喚物 → 突擊｜術士、範圍壓制', fortuna: '輔助｜調度者、保護單位、免死、標記目標', conductor: '指揮｜調度者、保護單位、全圖情報、干擾', yulefiend: '特種｜陷阱、伏擊、煙囪轉移', skinwalker: '滲透｜偽裝、假情報、背後偷襲、恐懼' };
+    const want = { wendigo: '坦克｜盾衛、成長、近身戰 → 坦克｜戰爭巨獸、破陣者、殲滅者', goliath: '坦克｜重甲、投擲者、威懾者 → 主攻手｜超級戰士、一擊必殺', vampire: '主攻手｜疊層成長、持續作戰、飛行脫身 → 主攻手｜超級戰士、威懾者', marksman: '主攻手｜狙擊、保護單位、無視防禦、先殺愛人', dullahan: '突擊｜破陣者、騎馬開戰、擊飛、快進快出', phantom: '突擊｜高機動、鎖定目標、滾雪球 → 突擊｜超級戰士', lich: '控場｜術士、聚人、禁用技能、瞬移保命', succubus: '控場｜魅惑拉人、需要收頭、階段成長 → 主攻手｜超級戰士', miko: '控場｜封路、淨化、剋召喚物 → 突擊｜術士、範圍壓制', fortuna: '輔助｜調度者、保護單位、免死、標記目標', conductor: '指揮｜調度者、保護單位、全圖情報、干擾', yulefiend: '特種｜陷阱、伏擊、煙囪轉移', banshee: '主攻手｜術士、階段成長、範圍壓制、戰術斬首目標 → 主攻手｜術士、階段成長、範圍壓制、戰術斬首目標、超級戰士', skinwalker: '滲透｜偽裝、假情報、背後偷襲、恐懼' };
     for (const id in want) { const r = Roles.DATA[id].map((f) => Roles.MAIN[f.main].name + '｜' + f.tags.join('、')).join(' → '); assert(r === want[id], id + ' ' + r); }
     for (const c of CH.list) if (!c.retired && !c.npc && !c.test) assert(Roles.has(c), c.id + ' 沒有定位'); assert(Roles.LIST.map((k) => Roles.MAIN[k].name).join('、') === '坦克、突擊、主攻手、控場、輔助、滲透、指揮、特種、玩家'); assert(Object.keys(Roles.TRAIT).map((k) => Roles.TRAIT[k].name).join('、') === '術士、超級戰士、調度者、保護單位、狙擊、破陣者、威懾者'); return Object.keys(want).length + ' 個';
   });

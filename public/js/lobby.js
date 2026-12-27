@@ -314,6 +314,7 @@
       out.push(['傷害', w.pellets > 1 ? w.damage + ' × ' + w.pellets : String(w.damage)]);
       out.push(['攻擊速度', num(1 / w.cooldown) + ' 發/秒（' + (w.auto ? '全自動' : '半自動') + '）']);
       out.push(['攻擊距離', w.circle ? '全地圖（從法陣射出去，被牆擋下）' : w.range + ' px']);
+      if (w.moth) out.push(['蝴蝶', '命中輪流附上生蝶、死蝶各一層（沒造成傷害就不附）；飛行速度 ' + num(w.bulletSpeed) + ' px/秒，牆和掩體擋得住']);      // 咒言（V0.51）
       if (w.wave) out.push(['音波', '打中的人攻速 −' + num(w.wave.lag * 100) + '%，' + num(w.wave.time) + ' 秒；飛行速度 ' + num(w.bulletSpeed) + ' px/秒，被牆擋下，沒有擊退']);      // 指揮棒（V0.47）
       if (w.thread) out.push(['碰到隊友', '不會傷人，改成把他「連結」；飛行速度 ' + num(w.bulletSpeed) + ' px/秒，被牆擋下，沒有擊退']);      // 絲線（V0.33）
       if (w.circle) circleStats(w.circle).forEach(function (r) { out.push(r); });      // V0.16 魔彈：瞄準、畫法陣、射擊
@@ -552,6 +553,19 @@
       out.push(['不會重置的', '從頭再奏自己的冷卻、福爾圖娜的「修正」；倒下的人不會復活']);
       out.push(['敵我', '兩邊各有一名指揮可以同時演奏；同隊兩名指揮，後面開始的取代前面的，效果不疊加']);
       out.push(['沒有隊友的模式', '我方效果給自己，數值 ×' + num(k.solo, 2) + '（不受緩速、狂亂照樣有）；敵方效果不變']);
+    } else if (k.kind === 'condole') {                            // ---- V0.51（女妖）----
+      out.push(['落點', '準心的位置，最遠 ' + num(k.range) + ' px；' + num(k.delay, 2) + ' 秒後炸開，半徑 ' + num(k.radius) + ' px（六層淚水起 +20%），圓心看得到的人才算']);
+      out.push(['命中', num(k.damage) + ' 傷害，附上 ' + k.stacks + ' 層死蝶']);
+      out.push(['亡者', '範圍裡 ' + num(k.graveTime) + ' 秒內有人死過（不分敵我、不管幾個）：傷害 +' + num(k.graveDamage) + '，死蝶多 ' + k.graveStacks + ' 層。地上的小白花只有自己看得到']);
+    } else if (k.kind === 'lament') {
+      out.push(['範圍', '身前 ' + num(k.range) + ' px、' + num(k.arc) + '°（六層淚水起距離 +20%），牆擋得住']);
+      out.push(['命中', num(k.damage) + ' 傷害，附上 ' + k.stacks + ' 層生蝶，緩速 ' + pct(k.slow) + ' ' + num(k.slowTime) + ' 秒']);
+      out.push(['彌留者', '打完之後生命低於 ' + pct(k.low) + '：改成附上 ' + k.lowStacks + ' 層，' + num(k.noHeal) + ' 秒內不管什麼方法都無法回復生命']);
+    } else if (k.kind === 'keening') {
+      out.push(['吟唱', num(k.charge) + ' 秒，可以用一半速度走，不能攻擊；被暈眩、抓住、混亂、震懾會中斷，按右鍵取消（' + num(k.cancelCooldown) + ' 秒後才能再放）']);
+      out.push(['哭聲', '半徑 ' + num(k.radius) + ' px（六層淚水起 +20%），穿牆，' + num(k.damage) + ' 傷害']);
+      out.push(['引爆', '範圍內所有蝴蝶馬上引爆：每層死蝶 +' + num(k.perDeath) + ' 傷害（各算一次引爆，也會傳播），每層生蝶混亂 ' + num(k.perLife, 1) + ' 秒']);
+      if (k.endless) out.push(['十層淚水：' + k.endless.name, '冷卻 ' + num(k.endless.cooldown) + ' 秒（從開始哭算）。' + num(k.endless.duration) + ' 秒內每 ' + num(k.endless.every) + ' 秒一聲，' + num(k.endless.damage) + ' 傷害、生蝶死蝶各 ' + k.endless.stacks + ' 層，最後一聲全部引爆；用一半速度走，被暈眩或抓住會中斷']);
     } else if (k.kind === 'adagio') {
       out.push(['演奏', num(k.duration) + ' 秒，要站在升好的指揮台上；效果覆蓋全圖']);
       out.push(['我方', '受到的傷害有 ' + pct(k.refund) + ' 轉成治療：扣掉的生命馬上還一部分（護甲擋掉的不算；打死的那一下不會還）；指揮台受的傷害一樣還給台子']);
@@ -1189,6 +1203,15 @@
       add(rb, statLine([['擊退', mult(rs.knockback)], ['暈眩時間', rs.noStun ? '完全免疫（拔劍的時候例外）' : mult(rs.stun)], ['受擊硬直', mult(rs.flinch)]].concat(rs.noSlow ? [['緩速', '完全免疫（定身、束縛照樣有效）']] : [], rs.anchor ? [['衝撞', '不動的目標：杜拉罕撞到他會停下']] : [])));
       add(info, rb);
     }
+    if (c.moths) {                                             // 女妖的兩個被動（V0.51）
+      var mt0 = c.moths, te0 = c.tears, IL = te0 && te0.ills;
+      [['moths', mt0, [['持續', '生蝶、死蝶各 ' + num(mt0.time) + ' 秒，再附上重新計時'], ['生蝶滿 ' + mt0.need + ' 層', '混亂 ' + num(mt0.confuse, 1) + ' 秒（受傷 ×' + num(mt0.taken, 2) + '、不能放技能）＋暈眩 ' + num(mt0.stun, 2) + ' 秒；' + num(mt0.lock) + ' 秒內不會再累積生蝶'], ['死蝶滿 ' + mt0.need + ' 層', '引爆 ' + num(mt0.damage) + ' 傷害；' + num(mt0.spread) + ' px 內看得到的其他敵人各 ' + num(mt0.spreadDamage) + ' 傷害、沾上 ' + mt0.spreadStacks + ' 層死蝶'], ['連鎖', '一個傳一個；同一波裡每個人最多引爆一次'], ['Boss、神父', '不混亂、不暈眩，改成 ' + num(mt0.griefTime) + ' 秒內受到的傷害 +' + pct(mt0.grief)]]],
+        te0 ? ['tears', te0, [['得到', '擊殺 1 人，或引爆死蝶 ' + te0.bursts + ' 次；喪屍 ' + te0.horde + ' 隻算 1 次，召喚物不算'], ['死亡', '失去一半（無條件捨去）；新的一局歸零']].concat(te0.stages.map(function (s) { return [s.at + ' 層　' + s.name, s.note]; }), [['隨機負面效果', '緩速 ' + pct(IL.slow) + '、視野剩 ' + num(IL.sight) + ' px、流血共 ' + num(IL.bleed) + '、攻速 −' + pct(IL.lag) + '、受到的治療 −' + pct(IL.heal) + '、不能舉盾（有盾的人才會抽到）；同一種不疊加']])] : null].forEach(function (r) {
+        if (!r) return; var b = h('div', 'lb-char-skill');
+        add(b, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', r[0], 24), h('b', null, r[1].name), r[1].en ? h('span', 'dim', r[1].en) : null));
+        if (r[1].desc) add(b, h('div', 'lb-desc', r[1].desc)); add(b, statLine(r[2])); add(info, b);
+      });
+    }
     if (c.war) {                                               // 被動「越戰越勇」（V0.50）
       var wr = c.war, wrb = h('div', 'lb-char-skill'), ww = PA.WEAPONS[PA.weaponConfig.index[c.weapons[0]]], h0 = CH.heftOf(c, ww, 0), h5 = CH.heftOf(c, ww, wr.max);
       add(wrb, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', 'war', 24), h('b', null, wr.name), wr.en ? h('span', 'dim', wr.en) : null));
@@ -1743,8 +1766,8 @@
       wl.forEach(function (line) { add(b, h('span', 'lb-card-sub', line)); });
       // V0.12：有註解的被動（角色資料的 note）自己一行，註解直接放在名稱正下方（字比較大、粗體、有底色）；其他的照舊列在同一行
       var lp = lurePassives(c), noted = lp.filter(function (x) { return !!x.note; });
-      var pas = [c.passive, c.resist, c.war, c.plating, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim, c.pierce, c.rally, c.domain, c.oath, c.relic, c.laststand, c.rider, c.headless, c.pact, c.flay, c.scales, c.omen, c.terror, c.gifts, c.offering, c.sense, c.hell, c.luck, c.ties, c.foresee, c.fickle, c.mask, c.grace].concat(lp.filter(function (x) { return !x.note; })).filter(Boolean).map(function (x) { return x.name; });
-      add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : '沒有主動技能')), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (pas.length && (lp.length || c.curse || c.shade || c.wither || c.reclaim || c.pierce || c.rally || c.domain || c.oath || c.relic || c.laststand || c.rider || c.headless || c.pact || c.terror || c.offering || c.ties || c.fickle || (c.resist && c.resist.anchor)) ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
+      var pas = [c.passive, c.resist, c.war, c.plating, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim, c.pierce, c.rally, c.domain, c.oath, c.relic, c.laststand, c.rider, c.headless, c.pact, c.flay, c.scales, c.omen, c.terror, c.gifts, c.offering, c.sense, c.hell, c.luck, c.ties, c.foresee, c.fickle, c.mask, c.grace, c.moths, c.tears].concat(lp.filter(function (x) { return !x.note; })).filter(Boolean).map(function (x) { return x.name; });
+      add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : '沒有主動技能')), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (pas.length && (lp.length || c.curse || c.shade || c.wither || c.reclaim || c.pierce || c.rally || c.domain || c.oath || c.relic || c.laststand || c.rider || c.headless || c.pact || c.terror || c.offering || c.ties || c.moths || c.fickle || (c.resist && c.resist.anchor)) ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
       noted.forEach(function (x) { add(b, h('span', 'lb-card-sub', '被動：' + x.name), nameNote(x, 'card')); });
       add(r0, b);
     });

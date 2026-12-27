@@ -100,6 +100,7 @@ function armOf(c, wi, bits, fl, lx, act, o) {
     if (S.unbind) { const k = CH.skillOfKind(c, 'unbind'); if (k) { cd /= 1 + k.haste; move *= 1 + k.move; } }
     if (w.bleed) dmg += w.bleed.damage * 0.6;
   }
+  if (c.tears && w.moth) { const T = CH.tearMods(c, CH.tearsOfBits(c, bits)); reach = Math.floor(reach * (1 + T.range)); dmg += 5; if (T.shotIll) dmg += 3; }      // V0.51：蝴蝶疊滿的傷害攤到每一發
   if (c.luck) dmg *= CFG.CRIT_MULT;                              // 好運：普攻必定暴擊
   if (fl & FL.EMPOWER) { const k = CH.skillOfKind(c, 'empower'); if (k && k.weapon === w.id) { dmg += k.damageAdd + k.bleedDps * cd; reach += k.rangeAdd; arc += k.arcAdd; } }
   if ((fl & FL.FRENZY) && gun) { const k = CH.skillOfKind(c, 'frenzy'); if (k) cd /= k.fireRate; }
@@ -130,6 +131,7 @@ function usable(c, k, bits, lx, skin) {
 // 跟著他走的一圈（香霧、永恆血夜…）：多大、待在裡面每秒大概要付多少（香霧吸滿三秒會被魅惑兩秒、抽走 40）
 function auraOf(c, act, lx) {
   if (c.craving && CH.lureOf(lx).haze) { const k = CH.skillOfKind(c, 'haze'); if (k) return { r: k.radius * (CH.lureOf(lx).noble && c.noble ? c.noble.skillRange : 1) + 4, dps: (k.drain + k.charm * 25) / (k.every * k.stacks) }; }
+  if (act === ACT.WAIL) { const k = CH.skillOfKind(c, 'keening'); if (k && k.endless) return { r: k.radius * 1.2 + 4, dps: 42 }; }      // V0.51：無盡悲嘆——每秒 25，最後一聲全部引爆
   if (act === ACT.CHAR_CAST) { const k = CH.skillOfKind(c, 'bloodnight'); if (k) return { r: k.radius + 4, dps: k.dps }; }
   return null;
 }
@@ -347,6 +349,7 @@ class Mind {
     if (m.act === ACT.CHAR_WIND || m.act === ACT.HARAE) {
       const k = CH.skillByUid(c, h.cfu); if (k) { this.wind = k; this.slowT = h.cf; this.slowK = k.chargeMoveMult || 0.5; this.canRun = false; }
     }
+    if (m.act === ACT.KEEN || m.act === ACT.WAIL) { const k = CH.skillOfKind(c, 'keening'); if (k) { if (m.act === ACT.KEEN) this.wind = k; this.slowT = Math.max(0.1, h.bn ? h.bn[4] : 0.5); this.slowK = m.act === ACT.WAIL && k.endless ? k.endless.moveMult : k.chargeMoveMult; this.canRun = false; } }      // V0.51
     if (m.fl & FL.BLOCK && a.w.braceMoveMult && !a.bash) { this.slowT = Math.max(this.slowT, 0.1); this.slowK = Math.min(this.slowK, a.w.braceMoveMult); }
     this.rooted = (m.act >= ACT.RISE && m.act <= ACT.DACAPO) || (m.fl & (FL.STUN | FL.DOWN)) !== 0 || STUCK_ACTS.has(m.act) || CH.nailedOfBits(m.bits) || CH.pinOfBits(m.bits);
     this.helpless = (m.fl & (FL.STUN | FL.DOWN)) !== 0 || m.act === ACT.LURE || CH.pinOfBits(m.bits);
@@ -500,7 +503,7 @@ class Mind {
     if (riding && c.mount) { const n = threat(c.mount.ramRadius + HR, c.mount.ramDamage + 8); n.cd = c.mount.ramEvery; n.ram = true; f.near.push(n); }
     // 正在蓄力：時間到就會放出來，看得到、算得出什麼時候
     f.wind = null;
-    if ((t.act === ACT.CHAR_WIND || t.act === ACT.HARAE) && t.wind) {
+    if ((t.act === ACT.CHAR_WIND || t.act === ACT.HARAE || t.act === ACT.KEEN) && t.wind) {
       const k = t.wind.k, s = about(k, a.hun), at = t.wind.t + (k.charge || s.delay); f.wind = { k, s, at };
       if (s.shape === 'line') { const n = threat(s.max, k.damage || s.dmg); n.speed = s.speed; n.r = s.r; n.at = at; n.lead = 0.5; n.splash = s.splash; n.sd = s.sd || k.blastDamage || 0; n.cc = s.cc; f.line.push(n); }
     }
@@ -576,4 +579,4 @@ class Mind {
 
 Mind.armOf = armOf; Mind.usable = usable; Mind.spacious = spacious; Mind.Foe = Foe;
 module.exports = { Mind, BEAT, STEP, danger, hyp, armOf, usable, spacious, gapsOf, clearLine, glide, drift, spareCc, follow, clamp, adiff, S, SH, PX, PY, FD, DX, DY, DB, SLOT };
-require('./mind-band.js'); require('./mind-act.js'); require('./mind-link.js'); require('./mind-duel.js'); require('./mind-move.js'); require('./mind-wits.js'); require('./mind-kit.js'); require('./mind-toss.js'); require('./mind-maul.js'); require('./mind-mode.js'); require('./mind-scope.js'); require('./mind-fate.js'); require('./mind-rival.js'); require('./mind-chain.js'); require('./mind-talk.js'); require('./mind-call.js'); require('./mind-play.js'); require('./mind-order.js'); require('./mind-pub.js'); require('./mind-heft.js'); require('./mind-role.js'); require('./mind-man.js'); require('./mind-trait.js'); require('./mind-foil.js');      // 其他的方法（出手、走位）裝到 Mind.prototype 上
+require('./mind-band.js'); require('./mind-act.js'); require('./mind-link.js'); require('./mind-duel.js'); require('./mind-move.js'); require('./mind-wits.js'); require('./mind-kit.js'); require('./mind-toss.js'); require('./mind-maul.js'); require('./mind-moth.js'); require('./mind-mode.js'); require('./mind-scope.js'); require('./mind-fate.js'); require('./mind-rival.js'); require('./mind-chain.js'); require('./mind-talk.js'); require('./mind-call.js'); require('./mind-play.js'); require('./mind-order.js'); require('./mind-pub.js'); require('./mind-heft.js'); require('./mind-role.js'); require('./mind-man.js'); require('./mind-trait.js'); require('./mind-foil.js');      // 其他的方法（出手、走位）裝到 Mind.prototype 上

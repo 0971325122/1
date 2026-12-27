@@ -281,7 +281,7 @@ const OX = 400, OY = 320;
     const all = CH.visible(false).map((c) => c.id).filter((id) => !/^t_/.test(id)), B = Book.BOOK.phantom; for (const id of all) { assert(B.vs[id] && B.vs[id].note, '少了對 ' + id); assert(Book.BOOK[id].vs.phantom && Book.BOOK[id].vs.phantom.note, id + ' 少了對魅影'); }
     const RV = require('../server/playbook-rivals.js').RIVALS; for (const k in RV) assert(RV[k].vs.phantom, k); for (const k of PH.skills) assert(Book.KINDS[k.kind], k.kind);
     const w = squad(912, { plain: true }), a = w.bot('A', 'phantom', SX - 60, SY, 0), e = w.man('敵', 'vampire', SX + 10, SY, 1); w.start(); w.tough(e); w.tough(a.p); a.p.ccd.fill(w.room.time + 60); const seen = {};
-    for (const id of ['phlance', 'phawl', 'phgun', 'phgreat']) { w.room.debug(a.p, { cmd: 'phantom', next: id }); w.run(1); w.room.debug(a.p, { cmd: 'phantom', next: id }); w.run(1); seen[id] = a.mind.arm.w.id; }
+    for (const id of ['phlance', 'phawl', 'phgun', 'phgreat']) { for (let i = 0; i < 8 && seen[id] !== id; i++) { w.room.debug(a.p, { cmd: 'phantom', next: id }); w.run(1); seen[id] = a.mind.arm.w.id; } }      // 剛好在這一刻揮出去的話，下一把馬上又換了：再設一次
     for (const id in seen) assert(seen[id] === id, JSON.stringify(seen)); w.room.debug(a.p, { cmd: 'phantom', unb: 5 }); w.run(2); assert(a.mind.arm.w.id === 'cane', '斬斷思維期間還看得到下一把：' + a.mind.arm.w.id);
   });
   await test('夢魘：會滑掉收尾、會放三招、九格集齊才放 Furioso；加護目標優先；沒有出錯', () => {

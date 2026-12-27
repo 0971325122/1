@@ -115,7 +115,7 @@ P.stillSo = function (id, m) {
   if (id === 'mine') return !!him && him.alive && !(T.spare && T.spare.who === m.who);
   if (id === 'full') return this.load().n >= 2;
   if (id === 'rescue') return !!this.look.boss && this.look.boss[8] === m.who && T.rescue === this.look.me.id;      // 別人先說要去了
-  if (id === 'count' || id === 'halt' || id === 'yours') return true;
+  if (id === 'count' || id === 'halt' || id === 'yours' || id === 'jeer') return true;      // jeer：V0.51，罵的就是倒下的人
   return id === 'no' || !him || him.alive;
 };
 P.sayOut = function (now) {

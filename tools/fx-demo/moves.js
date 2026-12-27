@@ -116,6 +116,12 @@
       { id: 'c-c', n: 'C 熱情的急板', at: mid, pre: [{ cmd: 'maestro', up: 1, nx: 3 }], steps: [tap(C)], len: 12 },
       { id: 'c-r', n: 'R 從頭再奏', at: mid, pre: [{ cmd: 'maestro', up: 1, nx: 4 }], steps: [tap(R)], len: 5 } ,
       { id: 'c-v2', n: 'V 返始詠嘆調', at: mid, pre: [{ cmd: 'maestro', up: 1, nx: 5 }], steps: [tap(V)], len: 12 } ] },
+    { g: '女妖（V0.51 的新角色，左邊的舊版沒有她）', c: 'banshee', list: [
+      { id: 'b-a', n: '咒言', at: mid, steps: hold(0.3, 5), len: 6.5 },
+      { id: 'b-q', n: 'Q 予逝者以祝賀', at: mid, aim: [70, 0], steps: [tap(Q)], len: 4 },
+      { id: 'b-e', n: 'E 予彌留者以哀悼', at: mid, aim: [70, 0], steps: [tap(E)], len: 4 },
+      { id: 'b-c', n: 'C 輓歌', at: mid, steps: hold(0.3, 2.4).concat([tap(C, 3)]), len: 7 },
+      { id: 'b-c2', n: 'C 無盡悲嘆（十層淚水）', at: mid, pre: [{ cmd: 'banshee', tears: 10 }], steps: [tap(C)], len: 8 } ] },
     { g: '狼之時刻（測試用）', c: 'wolf', list: [
       { id: 'o-a', n: '拳、拳、踢', at: near, steps: hold(0.3, 2.2), len: 4 },
       { id: 'o-q', n: 'Q 超速（連衝兩次）', at: [[70, 0], [150, 0], [160, -70]], me: [-30, 0], aim: [140, 0], steps: [tap(Q), tap(Q, 1.1)], len: 4 },

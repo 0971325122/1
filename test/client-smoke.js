@@ -437,7 +437,7 @@ function runDesktop() {
   // ---- 角色選擇。正式清單是吸血鬼（V0.5）和溫迪戈（V0.6），V0.7 拿掉了沒有能力的預設角色。
   //      這裡在頁面和頁面裡的對戰程式各加同一筆測試角色，確認「加一筆資料」之後大廳、HUD、觸控按鈕都會自己長出來
   const chars0 = P.$('lo-chars') ? P.$('lo-chars').querySelectorAll('.lb-char') : [];
-  check('配置頁有角色選擇：選單是吸血鬼、溫迪戈、巫妖、杜拉罕、魅魔、魔彈射手、皮行者、聖誕魔人、巫女、福爾圖娜、魅影、歌利亞、樂團指揮（V0.47；退役的基礎體格、沒開開關的測試用角色「利刃」都看不到），預設選吸血鬼', chars0.length === PA.CHARACTERS.visible().length && chars0.length === 13 && chars0[12].getAttribute('data-id') === 'conductor' && /沉默的樂團/.test(chars0[12].textContent) && /Da Capo/.test(chars0[12].textContent) && chars0[11].getAttribute('data-id') === 'goliath' && /勇士歌利亞/.test(chars0[11].textContent) && /出擊/.test(chars0[11].textContent) && chars0[10].getAttribute('data-id') === 'phantom' && /變幻莫測/.test(chars0[10].textContent) && /Furioso/.test(chars0[10].textContent) && chars0[9].getAttribute('data-id') === 'fortuna' && /命運女神的加護/.test(chars0[9].textContent) && /修正/.test(chars0[9].textContent) && /三千大世界/.test(chars0[8].textContent) && chars0[7].getAttribute('data-id') === 'yulefiend' && /聖誕驚魂夜/.test(chars0[7].textContent) && /恐怖至極/.test(chars0[7].textContent) && chars0[4].getAttribute('data-id') === 'succubus' && chars0[5].getAttribute('data-id') === 'marksman' && /契約漏洞/.test(chars0[5].textContent) && chars0[6].getAttribute('data-id') === 'skinwalker' && /四足奔行/.test(chars0[6].textContent) && chars0[2].getAttribute('data-id') === 'lich' && /空間巫術/.test(chars0[2].textContent) && chars0[3].getAttribute('data-id') === 'dullahan' && /奔馳吧/.test(chars0[3].textContent) && /夢魘騎士/.test(chars0[3].textContent) && !lop.includes('利刃') && !lop.includes('基礎體格') && chars0[0].classList.contains('on') && chars0[0].getAttribute('data-id') === 'vampire' && chars0[1].getAttribute('data-id') === 'wendigo' && /永恆血夜/.test(chars0[0].textContent) && /血之歡喜/.test(chars0[0].textContent),
+  check('配置頁有角色選擇：選單是吸血鬼、溫迪戈、巫妖、杜拉罕、魅魔、魔彈射手、皮行者、聖誕魔人、巫女、福爾圖娜、魅影、歌利亞、樂團指揮、女妖（V0.51；退役的基礎體格、沒開開關的測試用角色「利刃」都看不到），預設選吸血鬼', chars0.length === PA.CHARACTERS.visible().length && chars0.length === 14 && chars0[13].getAttribute('data-id') === 'banshee' && /輓歌/.test(chars0[13].textContent) && /四散之蝶/.test(chars0[13].textContent) && chars0[12].getAttribute('data-id') === 'conductor' && /沉默的樂團/.test(chars0[12].textContent) && /Da Capo/.test(chars0[12].textContent) && chars0[11].getAttribute('data-id') === 'goliath' && /勇士歌利亞/.test(chars0[11].textContent) && /出擊/.test(chars0[11].textContent) && chars0[10].getAttribute('data-id') === 'phantom' && /變幻莫測/.test(chars0[10].textContent) && /Furioso/.test(chars0[10].textContent) && chars0[9].getAttribute('data-id') === 'fortuna' && /命運女神的加護/.test(chars0[9].textContent) && /修正/.test(chars0[9].textContent) && /三千大世界/.test(chars0[8].textContent) && chars0[7].getAttribute('data-id') === 'yulefiend' && /聖誕驚魂夜/.test(chars0[7].textContent) && /恐怖至極/.test(chars0[7].textContent) && chars0[4].getAttribute('data-id') === 'succubus' && chars0[5].getAttribute('data-id') === 'marksman' && /契約漏洞/.test(chars0[5].textContent) && chars0[6].getAttribute('data-id') === 'skinwalker' && /四足奔行/.test(chars0[6].textContent) && chars0[2].getAttribute('data-id') === 'lich' && /空間巫術/.test(chars0[2].textContent) && chars0[3].getAttribute('data-id') === 'dullahan' && /奔馳吧/.test(chars0[3].textContent) && /夢魘騎士/.test(chars0[3].textContent) && !lop.includes('利刃') && !lop.includes('基礎體格') && chars0[0].classList.contains('on') && chars0[0].getAttribute('data-id') === 'vampire' && chars0[1].getAttribute('data-id') === 'wendigo' && /永恆血夜/.test(chars0[0].textContent) && /血之歡喜/.test(chars0[0].textContent),
     chars0.length + ' 個角色；說明「' + P.text('lo-char-detail').slice(0, 60) + '…」');
   const vdet = P.text('lo-char-detail');
   // V0.49 定位：角色卡和說明都有主標籤、副詞條；型態不同的用箭頭；測試用角色不顯示
@@ -448,7 +448,7 @@ function runDesktop() {
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="play"]')); P.run(2);
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="loadout"]')); P.run(2);
   const chars1 = P.$('lo-chars').querySelectorAll('.lb-char');
-  check('加一筆角色資料：配置頁多一張角色卡（有外觀預覽）', chars1.length === 14 && chars1[13].getAttribute('data-id') === 't_smoke' && !!chars1[13].querySelector('canvas') && /煙霧測試員/.test(chars1[13].textContent), chars1.length + ' 張');
+  check('加一筆角色資料：配置頁多一張角色卡（有外觀預覽）', chars1.length === 15 && chars1[14].getAttribute('data-id') === 't_smoke' && !!chars1[14].querySelector('canvas') && /煙霧測試員/.test(chars1[14].textContent), chars1.length + ' 張');
   P.click(P.doc.querySelector('#lo-chars [data-id="t_smoke"]')); P.run(2);
   check('沒有寫定位的角色（測試用角色）：角色卡不顯示定位，也不會出錯', roleOf('t_smoke') === '' && !P.doc.querySelector('#lo-char-detail .lb-role'));
   const cdet = P.text('lo-char-detail');
@@ -461,7 +461,7 @@ function runDesktop() {
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="codex"]'));
   P.run(2);
   const codex = P.$('pane-codex').textContent;
-  check('圖鑑有角色一欄（吸血鬼、溫迪戈、巫妖、杜拉罕、魅魔、魔彈射手、皮行者、聖誕魔人、巫女、福爾圖娜、魅影、歌利亞、樂團指揮、測試角色）', /角色（14）/.test(codex) && /指揮台/.test(codex) && /返始詠嘆調/.test(codex) && /貫穿魔彈/.test(codex) && /剝皮/.test(codex) && /恐怖至極/.test(codex) && /侍神者/.test(codex) && /盟約/.test(codex) && /道破/.test(codex) && /魅魔/.test(codex) && /杜拉罕/.test(codex) && /狂野狩獵/.test(codex) && /斬首/.test(codex) && /無頭騎士/.test(codex) && /吸血鬼/.test(codex) && /血之歡喜/.test(codex) && /巫妖/.test(codex) && /古老巫術/.test(codex) && /陰影/.test(codex) && /燎原烈火/.test(codex) && /融合之線/.test(codex) && /空間巫術/.test(codex) && !!P.$('codex-chars') && !/基礎體格/.test(codex));
+  check('圖鑑有角色一欄（吸血鬼、溫迪戈、巫妖、杜拉罕、魅魔、魔彈射手、皮行者、聖誕魔人、巫女、福爾圖娜、魅影、歌利亞、樂團指揮、女妖、測試角色）', /角色（15）/.test(codex) && /四散之蝶/.test(codex) && /無盡悲嘆/.test(codex) && /指揮台/.test(codex) && /返始詠嘆調/.test(codex) && /貫穿魔彈/.test(codex) && /剝皮/.test(codex) && /恐怖至極/.test(codex) && /侍神者/.test(codex) && /盟約/.test(codex) && /道破/.test(codex) && /魅魔/.test(codex) && /杜拉罕/.test(codex) && /狂野狩獵/.test(codex) && /斬首/.test(codex) && /無頭騎士/.test(codex) && /吸血鬼/.test(codex) && /血之歡喜/.test(codex) && /巫妖/.test(codex) && /古老巫術/.test(codex) && /陰影/.test(codex) && /燎原烈火/.test(codex) && /融合之線/.test(codex) && /空間巫術/.test(codex) && !!P.$('codex-chars') && !/基礎體格/.test(codex));
   check('圖鑑的溫迪戈：專屬武器「戟與盾」（V0.8.1 舉盾只擋子彈和近戰普攻）、兩個被動、毀滅之戟的說明都列出來', /溫迪戈/.test(codex) && /戟與盾/.test(codex) && /不屈/.test(codex) && /食人巫術/.test(codex) && /毀滅之戟/.test(codex) && /免疫子彈和近戰普攻/.test(codex) && /技能、爆炸、抓取擋不住/.test(codex));     // V0.8.1：盾只擋子彈和近戰普攻
   check('圖鑑保留武器資料和 7 個武器技能，沒有碎顱猛擊', /武器資料/.test(codex) && /武器技能（7）/.test(codex) && /全員——處刑！/.test(codex) && /炎龍貫拳/.test(codex) && !/碎顱/.test(codex) && !!P.$('codex-skills'));
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="play"]'));
@@ -845,7 +845,7 @@ function runBrand() {
   // 只算品牌經理自己那幾個繪圖函式送出去的繪圖呼叫
   const cv = P.$('game'), st = () => cv.__stats.calls + cv.__stats.draws, G = PA.Gilded;
   let cur = 0;
-  for (const k of ['drawGround', 'drawTop', 'under', 'over']) { const f0 = G[k]; G[k] = function () { const a = st(); const r = f0.apply(this, arguments); cur += st() - a; return r; }; }
+  for (const k of ['drawBloom', 'drawGround', 'drawTop', 'under', 'over']) { const f0 = G[k]; G[k] = function () { const a = st(); const r = f0.apply(this, arguments); cur += st() - a; return r; }; }
   let sum = 0, peak = 0, n = 0, maxRifts = 0, maxNails = 0;
   const aimAt = (b) => { const d = PA.Game.debug(); P.mouseMove((b.x - d.cam.x) * d.scale, (b.y - d.cam.y) * d.scale); };
   P.dbg({ cmd: 'domain', n: 3 }); P.dbg({ cmd: 'oath', n: 100 });
@@ -922,7 +922,7 @@ function runDullahan() {
   // 只算杜拉罕自己那幾個繪圖函式送出去的繪圖呼叫
   const cv = P.$('game'), st = () => cv.__stats.calls + cv.__stats.draws, WHX = PA.WildHunt;
   let cur = 0;
-  for (const k of ['drawGround', 'drawTop', 'under', 'over', 'drawBroken']) { const f0 = WHX[k]; WHX[k] = function () { const a = st(); const r = f0.apply(this, arguments); cur += st() - a; return r; }; }
+  for (const k of ['drawBloom', 'drawGround', 'drawTop', 'under', 'over', 'drawBroken']) { const f0 = WHX[k]; WHX[k] = function () { const a = st(); const r = f0.apply(this, arguments); cur += st() - a; return r; }; }
   let sum = 0, peak = 0, n = 0, rode = 0, maxParts = 0, hudOn = false;
   const aimAt = (b) => { const d = PA.Game.debug(); P.mouseMove((b.x - d.cam.x) * d.scale, (b.y - d.cam.y) * d.scale); };
   const ev0 = P.evlog.length;
@@ -995,7 +995,7 @@ function runBrand2() {
   // 只算品牌經理自己那幾個繪圖函式送出去的繪圖呼叫
   const cv = P.$('game'), st = () => cv.__stats.calls + cv.__stats.draws, G = PA.Gilded;
   let cur = 0;
-  for (const k of ['drawGround', 'drawTop', 'under', 'over', 'drawMarked']) { const f0 = G[k]; G[k] = function () { const a = st(); const r = f0.apply(this, arguments); cur += st() - a; return r; }; }
+  for (const k of ['drawBloom', 'drawGround', 'drawTop', 'under', 'over', 'drawMarked']) { const f0 = G[k]; G[k] = function () { const a = st(); const r = f0.apply(this, arguments); cur += st() - a; return r; }; }
   let sum = 0, peak = 0, n = 0, fsum = 0, fn = 0, fpeak = 0, maxWarns = 0, sawLock = false, sawVow = false, sawField = false;
   const aimAt = (b) => { const d = PA.Game.debug(); P.mouseMove((b.x - d.cam.x) * d.scale, (b.y - d.cam.y) * d.scale); };
   const ev0 = P.evlog.length;
@@ -1068,7 +1068,7 @@ function runSuccubus() {
   // 只算魅魔自己那幾個繪圖函式送出去的繪圖呼叫
   const cv = P.$('game'), st = () => cv.__stats.calls + cv.__stats.draws;
   let cur = 0;
-  for (const k of ['drawGround', 'drawTop', 'under', 'over', 'maw']) { const f0 = AL[k]; AL[k] = function () { const a = st(); const r = f0.apply(this, arguments); cur += st() - a; return r; }; }
+  for (const k of ['drawBloom', 'drawGround', 'drawTop', 'under', 'over', 'maw']) { const f0 = AL[k]; AL[k] = function () { const a = st(); const r = f0.apply(this, arguments); cur += st() - a; return r; }; }
   let sum = 0, peak = 0, n = 0, maxParts = 0, maxPits = 0, sawCharmBit = false, sawHazeBit = false, sawDesire = false, sawAir = false, lockedX = 0, farShot = 0, sawEdge = false, myCharm = false, crackMax = 0;
   const aimAt = (b) => { const d = PA.Game.debug(); P.mouseMove((b.x - d.cam.x) * d.scale, (b.y - d.cam.y) * d.scale); };
   const ev0 = P.evlog.length;
@@ -1165,7 +1165,7 @@ function runMarksman() {
   // 只算自己那幾個繪圖函式送出去的繪圖呼叫
   const cv = P.$('game'), st = () => cv.__stats.calls + cv.__stats.draws;
   let cur = 0, sum = 0, peak = 0, n = 0, edge = -1, hp = 9000;
-  for (const k of ['drawGround', 'drawTop', 'drawScreen', 'under', 'over', 'mark', 'corpse']) { const f0 = DS[k]; DS[k] = function () { const c0 = st(); const r = f0.apply(this, arguments); cur += st() - c0; return r; }; }
+  for (const k of ['drawBloom', 'drawGround', 'drawTop', 'drawScreen', 'under', 'over', 'mark', 'corpse']) { const f0 = DS[k]; DS[k] = function () { const c0 = st(); const r = f0.apply(this, arguments); cur += st() - c0; return r; }; }
   const run = (k, each) => P.run(k, (i) => {
     for (const q of bots) { q.bits = 0; q.queue = []; q.invulnUntil = 0; q.maxHp = 9000; if (q.alive) q.hp = q === a ? hp : 9000; }
     if (me.alive && !me.md) me.hp = me.maxHp; me.invulnUntil = 0;
@@ -1262,7 +1262,7 @@ function runSkinwalker() {
   P.dbg({ cmd: 'char', id: 'skinwalker' }); P.dbg({ cmd: 'kit', w: null }); P.dbg({ cmd: 'reset' });
   openSpot(P); P.secs(0.5);
   const cv = P.$('game'), st = () => cv.__stats.calls + cv.__stats.draws; let cur = 0, sum = 0, peak = 0, n = 0;
-  for (const k of ['drawGround', 'drawTop', 'over', 'corpse']) { const f0 = GS[k]; GS[k] = function () { const c0 = st(), r = f0.apply(this, arguments); cur += st() - c0; return r; }; }
+  for (const k of ['drawBloom', 'drawGround', 'drawTop', 'over', 'corpse']) { const f0 = GS[k]; GS[k] = function () { const c0 = st(), r = f0.apply(this, arguments); cur += st() - c0; return r; }; }
   const run = (k, each) => P.run(k, (i) => {
     for (const q of bots) { q.bits = 0; q.queue = []; q.invulnUntil = 0; } me.invulnUntil = 0; if (me.alive) me.hp = me.maxHp; if (each) each(i);
     sum += cur; peak = Math.max(peak, cur); cur = 0; n++;
@@ -1692,7 +1692,7 @@ function runSerpent() {
   const bots = P.bots(), a = bots[0], me = P.me(), snd = [], cv = P.$('game'), st = () => cv.__stats.calls + cv.__stats.draws; let cur = 0, sum = 0, peak = 0, n = 0;
   const pl = PA.Audio.play; PA.Audio.play = function (k) { snd.push(k); return pl.apply(PA.Audio, arguments); };
   P.dbg({ cmd: 'char', id: 'serpent' }); P.dbg({ cmd: 'kit', w: null }); P.dbg({ cmd: 'reset' }); const spot = openSpot(P); P.secs(0.5);
-  for (const k of ['drawGround', 'drawTop', 'drawAim', 'corpse']) { const f0 = LV[k]; LV[k] = function () { const c0 = st(), r = f0.apply(this, arguments); cur += st() - c0; return r; }; }
+  for (const k of ['drawBloom', 'drawGround', 'drawTop', 'drawAim', 'corpse']) { const f0 = LV[k]; LV[k] = function () { const c0 = st(), r = f0.apply(this, arguments); cur += st() - c0; return r; }; }
   const run = (k, each) => P.run(k, (i) => { for (const q of bots) { q.bits = 0; q.queue = []; q.invulnUntil = 0; if (q.alive) q.hp = q.maxHp; } if (each) each(i); sum += cur; peak = Math.max(peak, cur); cur = 0; n++; });
   const at = (x, y) => { const d = PA.Game.debug(), k = d.scale / d.view.z; P.mouseMove((x - d.cam.x) * k, (y - d.cam.y) * k); }, tap = (k) => { P.key('keydown', k); run(4); P.key('keyup', k); };
   const hurtMe = (d) => { me.invulnUntil = 0; P.room().damage(me, null, d, { kind: 'bullet', w: 0, dir: 0, kb: 0, stun: 0, x: me.x, y: me.y }); };
@@ -1967,7 +1967,7 @@ function runMiko() {
   const bots = P.bots(), a = bots[0], me = P.me(), snd = [], cv = P.$('game'), st = () => cv.__stats.calls + cv.__stats.draws; let cur = 0, sum = 0, peak = 0, n = 0, duck = 1;
   const pl = PA.Audio.play; PA.Audio.play = function (k) { snd.push(k); return pl.apply(PA.Audio, arguments); }; PA.Audio.duck = (k) => { duck = Math.min(duck, k); duckNow = k; }; let duckNow = 1;
   P.dbg({ cmd: 'char', id: 'miko' }); P.dbg({ cmd: 'kit', w: null }); P.dbg({ cmd: 'reset' }); const spot = openSpot(P); P.secs(0.5);
-  for (const k of ['drawGround', 'drawTop', 'drawScreen', 'under', 'over', 'corpse', 'bullet']) { const f0 = K[k]; K[k] = function () { const c0 = st(), r = f0.apply(this, arguments); cur += st() - c0; return r; }; }
+  for (const k of ['drawBloom', 'drawGround', 'drawTop', 'drawScreen', 'under', 'over', 'corpse', 'bullet']) { const f0 = K[k]; K[k] = function () { const c0 = st(), r = f0.apply(this, arguments); cur += st() - c0; return r; }; }
   const run = (k, each) => P.run(k, (i) => { for (const q of bots) { q.bits = 0; q.queue = []; q.invulnUntil = 0; if (q.alive) q.hp = q.maxHp; } if (each) each(i); sum += cur; peak = Math.max(peak, cur); cur = 0; n++; });
   const at = (x, y) => { const d = PA.Game.debug(), k = d.scale / d.view.z; P.mouseMove((x - d.cam.x) * k, (y - d.cam.y) * k); }, aim = () => at(spot.x + 60, spot.y), tap = (k) => { P.key('keydown', k); run(4, aim); P.key('keyup', k); };
   const cnt = (t, f) => P.evlog.filter((e) => e[0] === t && (!f || f(e))).length, far = () => bots.forEach((q, i) => P.dbg({ cmd: 'tp', x: 40 + i * 14, y: 40 }, q)), home = () => P.dbg({ cmd: 'tp', x: spot.x, y: spot.y, aim: 0 });
@@ -2042,7 +2042,7 @@ function runConductor(touch) {
   check('樂團指揮：加入團隊擊倒賽', Net.joined && !!P.me() && !!D && errors.length === before, err()); if (!Net.joined || !D) return P;
   const room = P.srv().room, me = P.me(), my = me.team, all = [...room.players.values()], foe = all.find((q) => q.team !== my), pal = all.find((q) => q.team === my && q !== me), snd = [], synced = [], cv = P.$('game'), st = () => cv.__stats.calls + cv.__stats.draws; let cur = 0, sum = 0, peak = 0, n = 0;
   P.dbg({ cmd: 'clash', freeze: true }); const pl = PA.Audio.play; PA.Audio.play = function (k) { snd.push(k); return pl.apply(PA.Audio, arguments); }; const sy = PA.Score.sync; PA.Score.sync = function (k, t, duck) { synced.push([k, t, duck]); return sy.apply(PA.Score, arguments); }; const capo = [], cp0 = PA.Score.capo; PA.Score.capo = function (k) { capo.push(k); return cp0.apply(PA.Score, arguments); }; const row = () => [...P.$('hud-mae-score').children].map((q) => q.className.split(' ')[0] + ':' + q.textContent).join('|');
-  for (const k of ['drawGround', 'drawTop', 'drawScreen', 'under', 'over', 'corpse', 'bullet']) { const f0 = D[k]; D[k] = function () { const c0 = st(), r = f0.apply(this, arguments); cur += st() - c0; return r; }; }
+  for (const k of ['drawBloom', 'drawGround', 'drawTop', 'drawScreen', 'under', 'over', 'corpse', 'bullet']) { const f0 = D[k]; D[k] = function () { const c0 = st(), r = f0.apply(this, arguments); cur += st() - c0; return r; }; }
   const as = (c, q) => { P.dbg({ cmd: 'char', id: c }, q); P.dbg({ cmd: 'kit', w: null }, q); P.dbg({ cmd: 'reset' }, q); }, mae = (d, q) => P.dbg(Object.assign({ cmd: 'maestro' }, d), q);
   as('conductor'); const spot = openSpot(P); P.secs(0.5); cur = 0;
   const others = all.filter((q) => q !== me), run = (k, each) => P.run(k, (i) => { for (const q of others) { q.bits = 0; q.queue = []; } if (each) each(i); sum += cur; peak = Math.max(peak, cur); cur = 0; n++; });
@@ -2083,7 +2083,7 @@ function runPhantom() {
   calm(P, true);
   const bots = P.bots(), a = bots[0], me = P.me(), room = P.room ? P.room() : P.srv().room, snd = [], cv = P.$('game'), st = () => cv.__stats.calls + cv.__stats.draws; let cur = 0, peak = 0, sum = 0, n = 0;
   const pl = PA.Audio.play; PA.Audio.play = function (k, x, y, w) { snd.push(k + (k === 'swing' || k === 'melee' || k === 'shot' ? ':' + (W[w] ? W[w].id : w) : '')); return pl.apply(PA.Audio, arguments); };
-  for (const k of ['drawGround', 'drawTop', 'under', 'over', 'corpse', 'drawScreen']) { const f0 = D[k]; D[k] = function () { const c0 = st(), r = f0.apply(this, arguments); cur += st() - c0; return r; }; }
+  for (const k of ['drawBloom', 'drawGround', 'drawTop', 'under', 'over', 'corpse', 'drawScreen']) { const f0 = D[k]; D[k] = function () { const c0 = st(), r = f0.apply(this, arguments); cur += st() - c0; return r; }; }
   const as = (c, q) => { P.dbg({ cmd: 'char', id: c }, q); P.dbg({ cmd: 'kit', w: null }, q); P.dbg({ cmd: 'reset' }, q); };
   as('phantom'); const spot = openSpot(P); P.secs(0.5); cur = 0;      // 開場那半秒不算（一次加了三十幀）
   const run = (k, each) => P.run(k, (i) => { for (const q of bots) { q.bits = 0; q.queue = []; q.invulnUntil = 0; } if (each) each(i); sum += cur; peak = Math.max(peak, cur); cur = 0; n++; });
@@ -2136,6 +2136,32 @@ function runParagon() {
   as('paragon', a); me.respawnAt = 0; run(10); as('vampire'); set(120); a.aim = Math.PI; a.firePressT = room.time; let mk = 0; const mk0 = D.mark; D.mark = function (g, e) { if (e.id === a.id && e.act === PA.ACT.BURY) mk++; return mk0.apply(this, arguments); }; P.run(110, () => aim()); D.mark = mk0; check('敵方的他在拔劍：頭上有記號', ok(mk > 20), why([mk, a.gs, a.bury]));
   return P;
 }
+// V0.51
+function runBanshee(touch) {
+  console.log('\n── 女妖（V0.51，' + (touch ? '觸控' : '滑鼠鍵盤') + '）：咒言、蝴蝶、三個技能、連鎖、輓歌手稿、小白花、無盡悲嘆、倒下、每一幀畫多少東西 ──');
+  const before = errors.length, err = () => (errors[before] || '').split('\n')[0], P = makePage({ seed: SEED + 51 + (touch ? 1 : 0), touch, event: { force: 'off' } }), PA = P.PA, Net = PA.Net, D = PA.Elegy;
+  P.run(5); P.$('join-form').dispatchEvent(makeEvent('submit', {})); P.run(60); check('女妖：加入單機的自由混戰', Net.joined && !!P.me() && !!D && errors.length === before, err()); if (!Net.joined || !D) return P; calm(P, true);
+  const room = P.srv().room, me = P.me(), all = [...room.players.values()].filter((q) => q !== me), a = all[0], b = all[1], snd = [], cv = P.$('game'), st = () => cv.__stats.calls + cv.__stats.draws; let cur = 0, peak = 0, sum = 0, n = 0;
+  const pl = PA.Audio.play; PA.Audio.play = function (k) { snd.push(k); return pl.apply(PA.Audio, arguments); }; for (const k of ['drawBloom', 'drawGround', 'drawTop', 'drawScreen', 'under', 'over', 'bullet', 'corpse']) { const f0 = D[k]; D[k] = function () { const c0 = st(), r = f0.apply(this, arguments); cur += st() - c0; return r; }; }
+  const as = (c, q) => { P.dbg({ cmd: 'char', id: c }, q); P.dbg({ cmd: 'kit', w: null }, q); P.dbg({ cmd: 'reset' }, q); }; as('banshee'); as('vampire', a); as('wendigo', b); const spot = openSpot(P); P.secs(0.5); cur = 0;
+  let tx = 60; const run = (k, each) => P.run(k, (i) => { for (const q of all) { q.bits = 0; q.queue = []; } if (each) each(i); sum += cur; peak = Math.max(peak, cur); cur = 0; n++; }), aim = () => { if (touch) return; const d = PA.Game.debug(), k = d.scale / d.view.z; P.mouseMove((spot.x + tx - d.cam.x) * k, (spot.y - d.cam.y) * k); }, bs = (d, q) => P.dbg(Object.assign({ cmd: 'banshee' }, d), q);
+  const cnt = (t, f) => P.evlog.filter((e) => e[0] === t && (!f || f(e))).length, played = (...k) => k.every((s) => snd.includes(s)), ok = (more) => errors.length === before && !Object.keys(D.debug.errors).length && !!more, why = (x) => err() || Object.keys(D.debug.errors).join() || JSON.stringify(x), vis = (id) => !P.$(id).classList.contains('hidden');
+  const put = (q, x, y) => { P.dbg({ cmd: 'reset' }, q); P.dbg({ cmd: 'tp', x, y, aim: Math.PI }, q); q.hp = q.maxHp; q.armor = 0; q.invulnUntil = 0; }, set = (t) => { room.mothSweep(); room.corpses.length = 0; put(me, spot.x, spot.y); P.dbg({ cmd: 'cd0' }); bs({ clear: 1 }); bs({ tears: t || 0 }); all.forEach((q, i) => put(q, 40 + i * 16, 40)); put(a, spot.x + 60, spot.y); put(b, spot.x + 70, spot.y + 34); P.evlog.length = 0; snd.length = 0; run(8, aim); };
+  const cast = (i, w) => { me.aim = 0; me.kPressT[i] = room.time; run(w || 6, aim); };
+  set(0); check('手稿：0 層「未編成的輓歌」，三個技能的名字都在', ok(vis('hud-elegy') && P.text('hud-elegy-name') === '未編成的輓歌' && P.text('hud-elegy-n') === '0／10' && P.text('hud-skill-name-0') === '予逝者以祝賀' && P.text('hud-skill-name-2') === '輓歌'), why([P.text('hud-elegy'), P.text('hud-skill-name-2')]));
+  if (!touch) { P.mouseDown(0); run(70, aim); P.mouseUp(0); run(20, aim); const mo = Net.mo.find((r) => r[0] === a.id); check('咒言：一行字飛出去，生蝶、死蝶停在他身上，下一發是哪一種寫在手稿下面', ok(played('dirge', 'mothhit') && mo && mo[1] >= 1 && mo[2] >= 1 && /下一發：(生|死)蝶/.test(P.text('hud-elegy-next'))), why([mo, snd.slice(0, 6), P.text('hud-elegy-next')])); }
+  set(4); P.dbg({ cmd: 'corpse', x: spot.x + 62, y: spot.y + 8, age: 1 }); run(4, aim); check('小白花：死過人的地方自己看得到；手稿翻到「哀言」那一頁', ok(Net.me.gv && Net.me.gv.length === 1 && P.text('hud-elegy-name') === '哀言' && P.$('hud-elegy-lines').children.length === 2), why([Net.me.gv, P.text('hud-elegy')]));
+  room.debug(me, { cmd: 'tp', x: spot.x, y: spot.y, aim: 0 }); me.aimD = 60; me.kPressT[0] = room.time; run(24, () => { aim(); me.aim = 0; me.aimD = 60; }); check('Q：黑蝶聚過來再炸開', ok(cnt('vcd') === 1 && played('blackswarm', 'mothburst') && D.debug.moths > 0), why([cnt('vcd'), snd.slice(0, 6), D.debug.moths]));
+  set(0); cast(1, 10); check('E：白蝶', ok(played('whiteswarm') && cnt('cs', (e) => e[5] === 1 && e[2] === 1) === 1), why(snd.slice(0, 6)));
+  set(0); bs({ moth: { l: 0, d: 3, by: me.id } }, a); bs({ moth: { l: 0, d: 2, by: me.id } }, b); room.addMoth(a, me, true, 1, room.time); run(30, aim); check('連鎖：兩個人接連引爆', ok(cnt('vmd') === 2 && played('mothburst') && D.debug.bits > 0), why(cnt('vmd')));
+  set(0); cast(2, 100); check('C：吟唱、哭聲', ok(cnt('vkw') === 1 && played('keen', 'wail')), why([cnt('vkw'), snd.slice(0, 8)]));
+  set(10); run(10, aim); check('十層：手稿寫完、C 換成「無盡悲嘆」', ok(P.text('hud-elegy-name') === '輓歌' && P.$('hud-elegy').classList.contains('full') && P.text('hud-skill-name-2') === '無盡悲嘆'), why([P.text('hud-elegy-name'), P.text('hud-skill-name-2')]));
+  cast(2, 80); const mid1 = D.debug.dark; run(260, aim); check('無盡悲嘆：天色變暗、五聲、結束後亮回來', ok(cnt('vkw') === 5 && mid1 > 0.5), why([cnt('vkw'), mid1])); run(120, aim); check('哭完之後畫面恢復', ok(D.debug.dark < 0.1), why(D.debug.dark));
+  if (touch) { const t0 = P.$('touch-aux'); check('觸控：沒有錯誤，手稿照樣在', ok(vis('hud-elegy')), why(t0 && t0.className)); }
+  set(3); bs({ moth: { l: 2, d: 3, by: a.id } }); bs({ noheal: 3 }); bs({ grief: 3 }); run(6, aim); check('自己身上的狀態：蝴蝶幾層、無法回復、哀傷', ok(vis('hud-lure-mo') && /生 2／4\s*死 3／4/.test(P.text('hud-lure-mo-m')) && vis('hud-lure-nh') && vis('hud-lure-gr')), why([P.text('hud-lure-mo-m')]));
+  me.hp = 1; room.damage(me, a, 99, { kind: 'melee', w: a.w, dir: 0, kb: 0, stun: 0, x: me.x, y: me.y, nocrit: true }); run(60, aim); check('倒下：失去一半淚水；每一幀畫的東西不多', ok(!me.alive && me.tr === 2 && peak < 2600 && sum / n < 700), why([me.tr, '最多', peak, '平均', Math.round(sum / n)]));
+  console.log('    ' + '女妖自己的畫面：每一幀最多 ' + peak + ' 次、平均 ' + Math.round(sum / n) + ' 次'); return P;
+}
 function runGoliath() {
   console.log('\n── 歌利亞（V0.45）：舉劍的範圍、重斬、推盾撞牆、出擊（請求、同意、擲出、落地）、勇士歌利亞、沒有隊友、倒下、觸控、每一幀畫多少東西 ──');
   const before = errors.length, err = () => (errors[before] || '').split('\n')[0];
@@ -2143,7 +2169,7 @@ function runGoliath() {
   const P = start({ seed: SEED + 47 }, 'clash'), PA = P.PA, Net = PA.Net, D = PA.Colossus; check('歌利亞：加入單機的團隊擊倒賽', Net.joined && !!P.me() && !!D && errors.length === before, err()); if (!Net.joined || !D) return P;
   const room = P.srv().room, me = P.me(), all = [...room.players.values()].filter((q) => q !== me), pal = all.find((q) => q.team === me.team), foes = all.filter((q) => q.team !== me.team), a = foes[0], snd = [], cv = P.$('game'), st = () => cv.__stats.calls + cv.__stats.draws; let cur = 0, peak = 0, sum = 0, n = 0;
   P.dbg({ cmd: 'clash', freeze: true }); const pl = PA.Audio.play; PA.Audio.play = function (k) { snd.push(k); return pl.apply(PA.Audio, arguments); };
-  for (const k of ['drawGround', 'drawTop', 'under', 'over', 'corpse', 'drawScreen']) if (D[k]) { const f0 = D[k]; D[k] = function () { const c0 = st(), r = f0.apply(this, arguments); cur += st() - c0; return r; }; }
+  for (const k of ['drawBloom', 'drawGround', 'drawTop', 'under', 'over', 'corpse', 'drawScreen']) if (D[k]) { const f0 = D[k]; D[k] = function () { const c0 = st(), r = f0.apply(this, arguments); cur += st() - c0; return r; }; }
   const as = (c, q) => { P.dbg({ cmd: 'char', id: c }, q); P.dbg({ cmd: 'kit', w: null }, q); P.dbg({ cmd: 'reset' }, q); }; as('goliath'); const spot = openSpot(P); P.secs(0.5); cur = 0;
   const run = (k, each) => P.run(k, (i) => { for (const q of all) { q.bits = 0; q.queue = []; q.invulnUntil = 0; } if (each) each(i); sum += cur; peak = Math.max(peak, cur); cur = 0; n++; });
   let tx = 45; const aim = () => { const d = PA.Game.debug(), k = d.scale / d.view.z; P.mouseMove((spot.x + tx - d.cam.x) * k, (spot.y - d.cam.y) * k); }, tap = (k, w) => { P.key('keydown', k); run(w || 4, aim); P.key('keyup', k); run(1, aim); }, click = () => { P.mouseDown(0); run(4, aim); P.mouseUp(0); };
@@ -2238,7 +2264,7 @@ function runPriest() {
   calm(P, true);
   const bots = P.bots(), a = bots[0], me = P.me(), snd = [], cv = P.$('game'), st = () => cv.__stats.calls + cv.__stats.draws; let cur = 0, sum = 0, peak = 0, n = 0, ground = 0;
   const pl = PA.Audio.play; PA.Audio.play = function (k) { snd.push(k); return pl.apply(PA.Audio, arguments); };
-  for (const k of ['drawGround', 'drawTop', 'under', 'over']) { const f0 = L[k]; L[k] = function () { const c0 = st(), r = f0.apply(this, arguments); cur += st() - c0; if (k === 'drawGround') ground += st() - c0; return r; }; }
+  for (const k of ['drawBloom', 'drawGround', 'drawTop', 'under', 'over']) { const f0 = L[k]; L[k] = function () { const c0 = st(), r = f0.apply(this, arguments); cur += st() - c0; if (k === 'drawGround') ground += st() - c0; return r; }; }
   const as = (c, q) => { P.dbg({ cmd: 'char', id: c }, q); P.dbg({ cmd: 'kit', w: null }, q); P.dbg({ cmd: 'reset' }, q); };
   as('priest'); const spot = openSpot(P); P.secs(0.5);
   let hold = 50;                                           // 每一幀把對手放回我面前幾像素（0 = 不管他）
@@ -2767,6 +2793,7 @@ if (want('fortuna')) try { runFortuna(); } catch (e) { fail('測試流程中斷�
 if (want('conductor')) for (const t of [false, true]) try { runConductor(t); } catch (e) { fail('測試流程中斷（樂團指揮）：' + (e.stack || e.message)); }
 if (want('phantom')) try { runPhantom(); } catch (e) { fail('測試流程中斷（魅影）：' + (e.stack || e.message)); }
 if (want('paragon')) try { runParagon(); } catch (e) { fail('測試流程中斷（歌利亞勇士）：' + (e.stack || e.message)); }
+if (want('banshee')) for (const t of [false, true]) try { runBanshee(t); } catch (e) { fail('測試流程中斷（女妖）：' + (e.stack || e.message)); }
 if (want('goliath')) try { runGoliath(); } catch (e) { fail('測試流程中斷（歌利亞）：' + (e.stack || e.message)); }
 if (want('priest')) try { runPriest(); } catch (e) { fail('測試流程中斷（神父）：' + (e.stack || e.message)); }
 if (want('admin')) try { runAdmin(); } catch (e) { fail('測試流程中斷（神父的控制台）：' + (e.stack || e.message)); }
