@@ -143,6 +143,8 @@ class Nav {
     const N = cols * rows;
     const walk = this.walk = new Uint8Array(N);
     let open = 0;
+    const off = map.doors.filter(d => d.type === 'wreck' && d.open);      // V0.54：水晶燈的殘骸平常不在，路線一律當作它在（從旁邊繞過去）
+    for (const d of off) map.setDoor(d.id, false);
     for (let j = 0; j < rows; j++) {
       for (let i = 0; i < cols; i++) {
         const x = i * CELL, y = j * CELL;
@@ -150,6 +152,7 @@ class Nav {
         if (!map.circleBlocked(x, y, NAV_R)) { walk[j * cols + i] = 1; open++; }
       }
     }
+    for (const d of off) map.setDoor(d.id, true);
     this.open = open;
     this.g = new Float32Array(N);
     this.f = new Float32Array(N);
@@ -353,7 +356,7 @@ class Bot {
       if (Math.abs(dx) > hw || Math.abs(dy) > hh) return false;
     }
     if (!room.map.lineOfSight(p.x, p.y, q.x, q.y)) return false;
-    if (room.smokes.length && room.smoked(p.x, p.y, q.x, q.y)) return false;
+    if (room.hazy && room.smoked(p.x, p.y, q.x, q.y)) return false;
     return true;
   }
 
@@ -389,7 +392,7 @@ class Bot {
     let best = null, bestS = Infinity;
     for (const q of vis) {
       const d = Math.hypot(q.x - p.x, q.y - p.y);
-      let s = d + q.hp * 0.6;
+      let s = d + this.room.hpSeen(p, q) * 0.6;
       if (q === this.target) s -= 90;
       if (q.id === this.alertId && now < this.alertUntil) s -= 60;
       if (now < q.invulnUntil || (q.rt && now < q.wuUntil)) s += 160;      // 剛重生還有無敵的人、三千大世界施放中的巫女（V0.28.1）先不理
@@ -893,7 +896,7 @@ class Bot {
       // 清淨事祓——對手身上有增益、附近有召喚物、或他快死了；森羅炎象——扇形裡看得到；無我——貼身；三千大世界——罩得到兩個人，或一個貼得夠近的
       case 'kagura': return p.ofr >= p.chr.offering.max && p.hp < p.maxHp * 0.6 ? { move: { dir: this.awayDir(Math.atan2(q.y - p.y, q.x - p.x)) } } : null;
       case 'kekkai': return dist <= k.range * 0.95 && aimErr < 0.4 && !q.air && !room.unmovable(q) ? { move: null } : null;
-      case 'harae': return dist <= k.radius * 0.75 && (this.mikoWorth(q, k.radius) >= 1 || q.hp <= k.damage) ? { move: null } : null;
+      case 'harae': return dist <= k.radius * 0.75 && (this.mikoWorth(q, k.radius) >= 1 || room.hpSeen(p, q) <= k.damage) ? { move: null } : null;
       case 'homura': return dist <= k.range * 0.85 && aimErr < 0.5 && room.map.lineOfSight(p.x, p.y, q.x, q.y) ? { move: null } : null;
       case 'muga': return dist <= 70 && room.map.lineOfSight(p.x, p.y, q.x, q.y) ? { move: { x: q.x, y: q.y } } : null;
       case 'sanzen': return this.mikoCrowd(k.radius * 0.75) >= (dist < k.radius * 0.5 ? 1 : 2) ? { move: null } : null;
@@ -908,7 +911,7 @@ class Bot {
       case 'lament': return dist <= k.range * 0.85 && aimErr < 0.5 && room.map.lineOfSight(p.x, p.y, q.x, q.y) ? { move: null } : null;
       case 'keening': {
         const t = room.tearsOf(p), r = k.radius * (1 + t.wide) - 24; if (dist > r) return null; let n = 0; for (const o of room.players.values()) if (o !== p && o.alive && !o.air && o.mth && !room.ally(p, o) && Math.hypot(o.x - p.x, o.y - p.y) < r) n++;
-        const d = q.mth ? q.mth.d.n * k.perDeath : 0; return n >= 2 || q.hp + q.armor * 0.5 <= k.damage + d || (t.endless && dist < r * 0.7) ? { move: null } : null;
+        const d = q.mth ? q.mth.d.n * k.perDeath : 0; return n >= 2 || room.hpSeen(p, q) + q.armor * 0.5 <= k.damage + d || (t.endless && dist < r * 0.7) ? { move: null } : null;
       }
       // V0.53（女妖的第二組）：圈裡有人就放；曲調在打架的時候放
       case 'resound': return dist <= k.radius - 10 && !q.air && now >= q.invulnUntil && now >= (q.wuUntil || 0) ? { move: null } : null;

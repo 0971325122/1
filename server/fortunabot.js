@@ -74,7 +74,7 @@ function think(bot, tgt, now) {
     }
     if (!want || want.bit === IN.FIRE) {
       if (now >= p.ccd[sk[1].cdUid] && td < sk[1].range - 10 && see(tgt)) want = { q: tgt, bit: IN.SKILL2, ok: true };
-      else if (now >= p.ccd[sk[0].cdUid] && td < sk[0].range - 10 && see(tgt) && (helped || ratio(tgt) < 0.8 || !mates.length)) want = { q: tgt, bit: IN.SKILL, ok: true };
+      else if (now >= p.ccd[sk[0].cdUid] && td < sk[0].range - 10 && see(tgt) && (helped || room.hpSeen(p, tgt) < 0.8 * tgt.maxHp || !mates.length)) want = { q: tgt, bit: IN.SKILL, ok: true };
     }
   }
   if (!want && tgt) want = { q: tgt, bit: IN.FIRE, ok: shoot && td < W.range * 0.95 && now >= tgt.invulnUntil && see(tgt) };

@@ -415,6 +415,7 @@ function install(Room, T) {
       this.damage(q, p, Math.min(k.damageMax, k.damage + k.per * c), o);
     }
     for (const q of this.players.values()) if (q.air && q.sh && q.sh.up && q !== p && !this.ally(p, q) && Math.hypot(q.sh.x - x, q.sh.y - y) <= r) this.breakShade(q, p.id);
+    if (this.lamp) this.lampBlast(p, x, y, r, k.damage, false);      // V0.54：水晶燈
     this.eachProp(p, (o, R, kind) => { if (kind === 1 && Math.hypot(o.x - x, o.y - y) <= r + R) { n++; this.hitProp(o, kind, k.big); } });      // 大型的召喚物：煙囪
     this.events.push(['mhr', p.id, r1(x), r1(y), r, ans, n]);
   };
@@ -424,6 +425,7 @@ function install(Room, T) {
     const k = s.k, w = skillW(k, s.slot);
     p.lockUntil = Math.max(p.lockUntil, now + k.recover);
     this.events.push(['mhm', p.id, r1(p.x), r1(p.y), r2(s.ang), k.range, k.arc]);
+    if (this.lamp) this.lampFan(p, p.x, p.y, s.ang, k.arc, k.range, k.damage, true);      // V0.54
     this.flames.push({ id: nextId(this), o: p.id, osid: p.sid, x: r1(p.x), y: r1(p.y), ang: s.ang, range: k.range, arc: k.arc, until: now + (s.ans ? k.ansBurnTime : k.burnTime), next: now + k.burnTick, k, w });
     this.meleeArc(p, s.ang, k.range, k.arc, new Set(), 0, (q, dir) => {
       this.damage(q, p, k.damage, { kind: 'skill', w, dir, kb: k.knockback, stun: 0, x: q.x, y: q.y, nocrit: true });

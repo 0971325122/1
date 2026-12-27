@@ -15,6 +15,7 @@ const MIN_SPAWNS = 16;           // 一個房間 16 人
 const MIN_SPAWN_DIST = 48;       // 重生點之間至少隔 3 格
 const COVER_DIST = 5 * T;        // 重生點周圍這個距離內要有掩體
 const WIDE_R = 15;               // 「兩格寬通道」檢查用的半徑：直徑 30 px，2 格（32 px）的門剛好過得去，再窄就過不去
+const MIN_MASK = 60;             // 半邊面具離重生點至少多遠
 const ITEM_KINDS = ['weapon', 'ammo', 'med', 'armor', 'throw'];
 const ITEM_MIN = { weapon: 6, ammo: 4, med: 4, armor: 2, throw: 4 };
 const SUPPLY_MIN = 4, SUPPLY_MAX = 6;
@@ -25,7 +26,7 @@ const wantAscii = asciiAt >= 0;
 const asciiId = wantAscii && args[asciiAt + 1] && args[asciiAt + 1][0] !== '-' ? args[asciiAt + 1] : null;
 
 // ---------- ASCII：地磚 + 物件（大寫）+ 重生點 @ + 物品點 * ----------
-const OBJ_CHAR = { car: 'C', barrier: 'B', crate: 'K', barrel: 'O', container: 'N', sandbag: 'A', machine: 'M', pillar: 'P', supply: '$' };
+const OBJ_CHAR = { seats: '=', stand: 'j', piano: 'J', harp: 'J', urn: 'u', throne: 'H', trunk: 'T', flat: 'F', crates: 'K', rack: 'R', statue: 'S', vanity: 'V', dress: 'D', ropes: 'o', bench: 'n', chair: 'i', column: 'P', booth: 'V', car: 'C', barrier: 'B', crate: 'K', barrel: 'O', container: 'N', sandbag: 'A', machine: 'M', pillar: 'P', supply: '$' };
 function ascii(MAP) {
   const rows = MAP.tiles.map(r => r.slice());
   const put = (px, py, c) => { const tx = Math.floor(px / T), ty = Math.floor(py / T); if (rows[ty] && rows[ty][tx] !== undefined) rows[ty][tx] = c; };
@@ -166,6 +167,35 @@ function checkMap(MAP, own) {
       if (MAP.circleBlocked(s.x, s.y, R + 2)) bad('GIFT BLOCKED  ' + k + ' #' + i + ' ' + tile(s));
       else { let ok = false; for (let a = 0; a < 16 && !ok; a++) for (let d = 0; d <= 14 && !ok; d += 7) if (wide.at(s.x + Math.cos(a / 8 * Math.PI) * d, s.y + Math.sin(a / 8 * Math.PI) * d)) ok = true; if (!ok) bad('GIFT UNREACHABLE  ' + k + ' #' + i + ' ' + tile(s)); }
     }));
+  }
+
+  // 8. 歌劇院（V0.54）：牆左右對稱、每個房間至少兩個出口、面具的位置走得到而且不在重生點旁邊或水晶燈正下方、殘骸掉下來也不會把路堵死
+  if (MAP.opera) {
+    const O = MAP.opera, K = O.lamp;
+    for (let y = 0; y < MAP.H; y++) for (let x = 0; x < MAP.W / 2; x++) if (MAP.tiles[y][x] !== MAP.tiles[y][MAP.W - 1 - x]) bad('NOT MIRRORED  地磚 (' + x + ', ' + y + ')');
+    const walk = (x, y) => MAP.tiles[y] && MAP.tiles[y][x] !== undefined && '#X~'.indexOf(MAP.tiles[y][x]) < 0;
+    O.areas.forEach(a => {
+      let n = 0;      // 繞著房間的外圈走一圈，數有幾段連續的開口
+      const ring = [];
+      for (let x = a.x0; x <= a.x1; x++) ring.push(walk(x, a.y0 - 1) && walk(x, a.y0)); ring.push(false);
+      for (let y = a.y0; y <= a.y1; y++) ring.push(walk(a.x1 + 1, y) && walk(a.x1, y)); ring.push(false);
+      for (let x = a.x1; x >= a.x0; x--) ring.push(walk(x, a.y1 + 1) && walk(x, a.y1)); ring.push(false);
+      for (let y = a.y1; y >= a.y0; y--) ring.push(walk(a.x0 - 1, y) && walk(a.x0, y)); ring.push(false);
+      ring.forEach((v, i) => { if (v && !ring[i - 1]) n++; });
+      if (n < 2) bad('ONE EXIT  ' + a.name + ' 只有 ' + n + ' 個出口');
+    });
+    const wide = flood(MAP, WIDE_R, MAP.spawns);
+    if (O.mask.spots.length < 20) bad('MASK COUNT  面具的位置只有 ' + O.mask.spots.length + ' 個');
+    O.mask.spots.forEach((s, i) => {
+      if (MAP.circleBlocked(s.x, s.y, R + 1)) bad('MASK BLOCKED  #' + i + ' ' + tile(s));
+      else { let ok = false; for (let q = 0; q < 16 && !ok; q++) for (let d = 0; d <= 12 && !ok; d += 6) if (wide.at(s.x + Math.cos(q / 8 * Math.PI) * d, s.y + Math.sin(q / 8 * Math.PI) * d)) ok = true; if (!ok) bad('MASK UNREACHABLE  #' + i + ' ' + tile(s)); }
+      MAP.spawns.forEach((p, j) => { const d = Math.hypot(p.x - s.x, p.y - s.y); if (d < MIN_MASK) bad('MASK NEAR SPAWN  #' + i + ' ' + tile(s) + ' 離重生點 #' + j + ' ' + tile(p) + ' 只有 ' + d.toFixed(0) + ' px'); });
+      if (Math.hypot(s.x - K.x, s.y - K.y) < K.hitR + 24) bad('MASK UNDER LAMP  #' + i + ' ' + tile(s));
+    });
+    O.areas.forEach(a => { if (!O.mask.spots.some(s => s.x >= a.x0 * T && s.x < (a.x1 + 1) * T && s.y >= a.y0 * T && s.y < (a.y1 + 1) * T)) bad('NO MASK  ' + a.name + ' 沒有面具會出現的位置'); });
+    const wreck = MAP.doors.filter(d => d.type === 'wreck'); wreck.forEach(d => MAP.setDoor(d.id, false));
+    const g = flood(MAP, R + 0.5, MAP.spawns); MAP.spawns.concat(MAP.items).forEach(p => { if (!g.at(p.x, p.y)) bad('WRECK BLOCKS  殘骸掉下來之後走不到 ' + tile(p)); }); pockets(g).forEach(p => bad('WRECK POCKET  殘骸圍出走不到的空地，約在 (' + p.tx + ', ' + p.ty + ')'));
+    wreck.forEach(d => MAP.setDoor(d.id, true));
   }
 
   return {

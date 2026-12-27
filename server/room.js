@@ -63,6 +63,9 @@
  * V0.10.1：品牌經理追加被動 relic（約定之錘：p.pv 層「保存」，每幾層巨錘升一階）、laststand（保存神域的宣告：致命傷害時不會死、自動展開神域）、
  * 「釘的標記」（q.nmk）、第二套技能組（revelation / vow / proclaim；this.shocks、this.fields）。一樣只有接點：找「V0.10.1」。
  *
+ * V0.54（歌劇院）：地圖自己的機關——大水晶燈（this.lamp）、半邊面具（p.lar 特殊護甲、敵人看不到他的狀態）、布幕（map.veils 擋視線）。
+ * 邏輯在 server/opera.js，這個檔案裡只有接點：找「V0.54」。
+ *
  * V0.22（偷禮物模式）：兩隊對抗。每個人有 p.team，ally()／teamOf()／allyOwner() 照隊伍判斷；禮物、煙囪、計分、電腦補位在
  * server/heist.js（this.heist），這個檔案裡只有接點：找「V0.22」。
  */
@@ -87,6 +90,7 @@ const Maestro = require('./maestro');    // 樂團指揮這一類角色的機制
 const Phantom = require('./phantom');    // 魅影這一類角色的機制（V0.43）
 const Moth = require('./banshee');       // 女妖這一類角色的機制（V0.51）
 const Awe = require('./awe');            // 遇到「歌利亞勇士」的反應（V0.50）
+const Opera = require('./opera.js');         // V0.54：歌劇院這張地圖的規則（水晶燈、半邊面具）
 const Goliath = require('./goliath');    // 歌利亞這一類角色的機制（V0.45）
 const Miko = require('./miko');            // 巫女這一類角色的機制（V0.27）
 const Skin = require('./skinwalker.js');         // V0.17
@@ -130,7 +134,7 @@ const CREDIT_MAX = 4;            // 一次最多補跑幾步（吸收網路抖�
 const SWAP_DELAY = 0.3;          // 換武器後多久才能攻擊
 const FIRE_BUFFER = 0.15;        // 半自動武器的按鍵緩衝
 const SLOT_BITS = [IN.SKILL, IN.SKILL2, IN.SKILL3];
-const KIND = { weapon: 1, ammo: 2, med: 3, armor: 4, 'throw': 5 };
+const KIND = { weapon: 1, ammo: 2, med: 3, armor: 4, 'throw': 5, mask: 6 };      // mask：V0.54，半邊面具（只在歌劇院出現）
 // 下一次可以出手的時間。伺服器每 1/30 秒才看一次，冷卻如果不是 tick 的整數倍（例如衝鋒槍 0.07 秒），
 // 直接用「現在 + 冷卻」會每次都被進位到下一個 tick，實際射速就比設定值慢。
 // 所以連續出手時從「上一次本來可以出手的時間」往後排，長期平均射速就等於設定值；中間停過手則從現在算起。
@@ -172,7 +176,7 @@ class Room {
     this.mode = MODES.get(opts.mode) || MODES.get('ffa');
     if (this.mode.maxPlayers && !this.legacy) this.maxPlayers = this.mode.maxPlayers;      // V0.22：這個模式自己的人數上限
     this.fixedMap = !!opts.map;
-    this.map = MAPS.get(opts.map || MAPS.order[0]);
+    this.map = MAPS.room(opts.map || MAPS.order[0]);
     if (this.mode.story && !this.legacy) { this.map = MAPS.fresh(Story.mapOf(opts.story)); this.fixedMap = true; }      // V0.13：劇本用自己的地圖，每個房間一份（門的狀態不一樣）
     if (this.mode.map && !this.legacy) { this.map = MAPS.get(this.mode.map); this.fixedMap = true; }      // V0.22：模式專用的地圖
     this.critMode = opts.critMode || 'normal';
@@ -312,6 +316,7 @@ class Room {
       this.points.push(pt);
       this.spawnPoint(pt);
     });
+    this.operaSetup();                           // V0.54：水晶燈、半邊面具（別的地圖什麼都不做）
     this.itVer++;
   }
 
@@ -467,6 +472,7 @@ class Room {
       // bagAt 上一個不在牆裡的位置、bagHint 下一次可以提示背滿的時間、ht / hn 這一局送進幾分、幾個、hgSig 上次送給他的禮物清單
       // V0.32：huh 恍神（頭上冒「？」）到什麼時候——只有最弱的那一級電腦會（server/maggot.js）
       huh: 0,
+      lar: 0,                   // V0.54（歌劇院；邏輯在 server/opera.js）：半邊面具的特殊護甲還剩多少
       team, fill: !!o.fill, bag: [], bagT: 0, bagAt: null, bagHint: 0, ht: 0, hn: 0, hgSig: null,
       slots: null, armor: 0, thr: { id: null, n: 0 },
       // 測試指令（PA_TEST_HOOKS）才會用到：testW 指定帶哪幾把武器、testK 指定 Q / E / C 放哪些武器技能（測試保留下來的武器與技能）
@@ -757,7 +763,9 @@ class Room {
   // 走過去自動撿：急救包、彈藥、護甲、投擲物。回傳是否真的拿了。
   takeItem(p, it) {
     if (!this.items.has(it.id)) return false;
-    if (it.kind === KIND.med) {
+    if (it.kind === KIND.mask) {                        // V0.54：半邊面具（下一個什麼時候出現由 server/opera.js 排）
+      if (!this.larTakeItem(p)) return false;
+    } else if (it.kind === KIND.med) {
       if (!this.canHeal(p)) return false;              // V0.9.4：有溢血護盾的角色滿血也能撿（多的變成護盾）
       this.heal(p, IT.med.heal);
     } else if (it.kind === KIND.ammo) {
@@ -931,6 +939,7 @@ class Room {
     this.phSpawn(p);                                     // V0.43：戴上面具
     this.goDrop(p, this.time); this.warClear(p);         // V0.45、V0.50
     this.maeSpawn(p);                                    // V0.47
+    p.lar = 0;                                           // V0.54
     this.mothClear(p);                                   // V0.51
     p.bag = []; p.bagT = 0;                              // V0.22
     p.seq = null; p.nl = null; p.gd = 0; p.gdb = 0; p.gdx = 0; p.ob = 0; p.pv = 0;        // V0.9.5：層數從頭來（equip 之後由 brandSpawn 給出生的那幾層）
@@ -1032,6 +1041,7 @@ class Room {
       this.mothAfter(now);                                 // V0.51：黑蝶炸開、死蝶的連鎖、不能回復的人對帳
       this.priestAfter(now);                               // V0.36：不受動搖清掉這一刻新中的負面狀態、被固定在半空的人拉回原地、審判的釘落下
       this.updateItems(now);
+      this.operaTick(now);                                 // V0.54：水晶燈掉下來、換新的；半邊面具出現
     }
     if (!frozen) this.aweTick(now);                        // V0.50
     if (this.sides) this.sides.after(now);                 // V0.22：禮物出現、撿起來、送進煙囪
@@ -1523,7 +1533,7 @@ class Room {
         x: q.x, y: q.y, nocrit: true, fin: true, guardBreak: X.full        // 蓄滿才會破防
       });
     }
-    this.aoeShades(p, p.x, p.y, X.radius, X.damageMax, true);       // 圈裡別人的陰影（V0.8）也會被砸散
+    this.aoeShades(p, p.x, p.y, X.radius, X.damageMax, true, true);       // 圈裡別人的陰影（V0.8）也會被砸散
     // ['xl', 玩家, 2 = 落地, x, y, 打中幾個人, 傷害半徑, 蓄力 %]
     this.events.push(['xl', p.id, 2, Math.round(p.x), Math.round(p.y), n, Math.round(X.radius), Math.round(X.k * 100)]);
   }
@@ -2107,6 +2117,7 @@ class Room {
           if (wb) { this.hitWard(wb.w, s.v.damage, wb.x, wb.y); s.left = 0; break; }
           s.x += s.ux * st; s.y += s.uy * st; move -= st; s.left -= st;
           this.spearHits(s, own, s.v.damage, k.knockback);
+          if (this.lamp && !s.hit.has('lamp') && this.lampPass(s.x, s.y, s.x, s.y)) { s.hit.add('lamp'); this.lampHit(s.o, s.osid, s.v.damage); }      // V0.54
         }
         if (s.left <= 0.001) this.landSpear(s, own, now);
       } else if (s.ph === 2) {
@@ -2123,6 +2134,7 @@ class Room {
           const st = Math.min(DASH_STEP, move, d);
           s.ang = Math.atan2(dy, dx); s.x += dx / d * st; s.y += dy / d * st; move -= st;
           if (k.returnDamage > 0) this.spearHits(s, own, s.v.returnDamage, 0);
+          if (this.lamp && k.returnDamage > 0 && !s.hit.has('lamp') && this.lampPass(s.x, s.y, s.x, s.y)) { s.hit.add('lamp'); this.lampHit(s.o, s.osid, s.v.returnDamage); }
         }
         if (caught) {
           own.thrown = false;
@@ -2582,6 +2594,7 @@ class Room {
         if (wb) { this.hitWard(wb.w, k.damage, wb.x, wb.y); touch = true; break; }
         g.x += g.ux * st; g.y += g.uy * st; move -= st; g.left -= st;
         touch = this.globTouch(g, own);
+        if (this.lamp) this.lampFly(g, g.x, g.y, g.x, g.y, k.damage * 0.5);      // V0.54：飛過水晶燈（炸開的那一下另外算）
       }
       if (touch || g.left <= 0.001) { this.burstGlob(g, own, now); continue; }
       gs[keep++] = g;
@@ -2879,7 +2892,9 @@ class Room {
   }
   // 範圍攻擊掃到的陰影（a 自己的不算；walls = 牆擋不擋得住）
   // V0.21：煙囪、咬著人的盒子也在這裡一起掃
-  aoeShades(a, x, y, r, dmg, walls) {
+  // V0.54：歌劇院的水晶燈也在這裡一起掃。body = 自己的身體或兵器砸下來的（近戰，打不到掛在上面的燈）
+  aoeShades(a, x, y, r, dmg, walls, body) {
+    if (this.lamp && !body) this.lampBlast(a, x, y, r, dmg, walls);
     this.aoeProps(a, x, y, r, dmg, walls);
     if (this.wards.length) this.aoeWards(a, x, y, r, dmg);      // V0.27：掃到結界的那一圈
     for (const q of this.players.values()) {
@@ -3079,6 +3094,7 @@ class Room {
           const s = q.sh;
           if (s && s.up && !z.hit.has('s' + q.id) && inside(s.x, s.y, CFG.HIT_R)) { z.hit.add('s' + q.id); this.hitShade(q, a, k.damage * pw); }
         }
+        if (this.lamp && !z.hit.has('lamp') && this.lampFan(a || this.byId.get(ctx.o), z.x, z.y, z.ang, z.arc, front, k.damage * pw, !!k.walls)) z.hit.add('lamp');      // V0.54：火浪燒到水晶燈
         if (now >= z.next - EPS) {                         // 燒過的地面：每隔 burnTick 秒一跳
           z.next += k.burnTick; z.acc += k.burnDps * k.burnTick * pw;
           const dmg = Math.floor(z.acc + EPS);
@@ -3475,6 +3491,7 @@ class Room {
         const rem = 1 - hit.t;
         dx = g.vx * DT * rem; dy = g.vy * DT * rem;
       }
+      if (this.lamp) this.lampNade(g, gx0, gy0);                // V0.54：飛過水晶燈
       if (this.wards.length) this.wardBounce(g, gx0, gy0);      // V0.27：撞在敵方的結界上彈回去
       if (now >= g.at - EPS) { this.explode(g, T, now); continue; }
       gs[keep++] = g;
@@ -3620,6 +3637,7 @@ class Room {
       const wall = map.raycast(b.x, b.y, x1, y1), tWall0 = wall ? wall.t : 2;
       const wb = this.wards.length ? this.wardBlock(b.o, b.osid, b.x, b.y, x1, y1) : null;      // V0.27：敵方的結界擋子彈（裡外都擋）
       const tWall = wb ? Math.min(tWall0, wb.t) : tWall0;
+      if (this.lamp && !b.lmp) { const k = Math.min(1, tWall); this.lampFly(b, b.x, b.y, b.x + ux * len * k, b.y + uy * len * k, (b.dmg !== undefined ? b.dmg : w.damage || 0) * (b.pw || 1)); }      // V0.54：飛過水晶燈，照樣往前飛
       // 線段 vs 圓：回傳打到的位置（0 ~ 1），沒打到回 -1。r = 那個人的受擊半徑（V0.9.4：角色資料的 stats.hitR）
       const segT = (cx, cy, r) => {
         const fx = b.x - cx, fy = b.y - cy, c = fx * fx + fy * fy - r * r;
@@ -3733,6 +3751,7 @@ class Room {
    *      sniper, shot(同一次射擊的編號), nocrit, forceCrit(必定暴擊：瞄準眉心), pierce(無視盾牌), stagger(硬直幾秒：不能動、不能出手，V0.48.1), fin(終結技), guardBreak(破防),
    *      pure(固定傷害：不受模式倍率、強化、護甲影響), noflinch(不造成受擊硬直),
    *      slay(直接處決：不吃受害者被動的減傷),
+   *      raw(真實傷害，V0.54 水晶燈：就是這個數字，所有減傷、護甲、面具、護盾、指揮台都不算), by(擊殺算誰的；給了就不看 a，null = 不算任何人的),
    *      nobonus(不吃攻擊者被動的「每次攻擊多幾點傷害」：持續傷害用), nocombo(不算進連擊數：持續傷害用) }
    * 事件：['hit', 受害者, 攻擊者, 傷害, x, y, 方向, 武器, 結果, 剩餘生命, 暴擊, 攻擊者連擊數, 護甲吸收量, 終結技(, 硬血甲冑吸收量：V0.8.1，有才送)]
    */
@@ -3819,15 +3838,17 @@ class Room {
     // V0.44：無止境的飢餓第 4 級——受到的所有傷害打折，固定傷害也算；直接處決（o.slay：即死年、釘刑這一類）不打折
     if (v.hg.taken > 0 && !o.slay) mult *= v.hg.takenMult;
     if (v.chr.plating && !o.slay && !this.magical(a, o)) mult *= 1 - v.chr.plating.taken;      // V0.47.1：重甲——不是法術的傷害打折（固定傷害也算，直接處決不算）
+    if (o.raw) { mult = 1; kb = 0; }
     let dmg = Math.max(0, Math.round(amount * mult));
     if (a && a !== v) a.hitT = now;
     if (dmg > 0) v.hurtT = now;                                // V0.19：鱗片要多久沒受傷才長回來
     if (v.bo && this.boss) dmg = this.boss.capHit(v, dmg);     // V0.10：Boss 一次最多受到多少（擋掉「生命上限的幾 %」這一類的招式）
     // 護甲：先吸收一部分傷害，吸完為止。V0.8.1：硬血甲冑（特殊護甲條 v.hb）比一般護甲先吸收；
     // 吸收的比例 × 被動的 absorbMult（杯中滿溢的「護甲的效果 +50%」，最多 90%），兩條加起來一次最多吸收這個比例
-    const podAbs = v.pod && dmg > 0 ? this.podTake(v, dmg, now) : 0;      // V0.47：指揮台替他承受全部
+    const podAbs = v.pod && dmg > 0 && !o.raw ? this.podTake(v, dmg, now) : 0;      // V0.47：指揮台替他承受全部
     let absorbed = 0, hbAbs = 0;
-    const msk = v.msk > 0 && dmg > 0 && !podAbs && !(pc && pc.armor) ? this.maskTake(v, dmg) : 0;      // V0.43：面具排在所有護甲前面，全額承受
+    const larAbs = v.lar > 0 && dmg > 0 && !podAbs && !o.pure && !o.slay && !(pc && pc.armor) ? this.larTake(v, dmg) : 0;      // V0.54：半邊面具最先扣、全額吸收；真實傷害（固定傷害、無視護甲、直接處決）不經過它
+    const msk = larAbs + (v.msk > 0 && dmg - larAbs > 0 && !podAbs && !o.raw && !(pc && pc.armor) ? this.maskTake(v, dmg - larAbs) : 0);      // V0.43：面具排在所有護甲前面，全額承受
     if ((v.armor > 0 || v.hb > 0) && dmg - msk > 0 && !podAbs && !o.pure && !(pc && pc.armor)) {      // 無視護甲的攻擊者（V0.9.2）：兩條護甲都不吸收
       let want = Math.round((dmg - msk) * Math.min(0.9, (v.eq.absorb || CFG.ARMOR_ABSORB) * (v.pm ? v.pm.absorbMult : 1)));
       if (v.hb > 0 && want > 0) { hbAbs = Math.min(v.hb, want); v.hb -= hbAbs; want -= hbAbs; }
@@ -3838,7 +3859,7 @@ class Room {
     absorbed += msk + podAbs;
     // V0.9.4：溢血護盾（被動 overflow）排在護甲後面、生命前面，剩下的傷害先扣它（固定傷害也擋）
     let ovAbs = 0;
-    if (v.ov > 0 && dmg - absorbed > 0) { ovAbs = Math.min(v.ov, dmg - absorbed); v.ov -= ovAbs; }
+    if (v.ov > 0 && dmg - absorbed > 0 && !o.raw) { ovAbs = Math.min(v.ov, dmg - absorbed); v.ov -= ovAbs; }
     const xphAbs = v.xph ? this.wrathShield(v, dmg - absorbed - ovAbs, o, now) : 0;      // V0.36：神父的第二階段——特殊護盾「保存」還在的時候生命不動
     const hp0 = v.hp;
     v.hp = Math.max(0, v.hp - Math.max(0, dmg - absorbed - ovAbs - xphAbs));
@@ -3922,7 +3943,7 @@ class Room {
     // V0.9.5：攻擊者的被動 oath——這一次攻擊（o.chase 是那一次攻擊的記號）第一次真的打到人，就追加釘子追擊
     if (dealt > 0 && o.chase && a && a !== v && a.ob > 0) this.oathChase(a, v, o.chase, now);
     this.priestDamage(v, a, dealt, o, now);                    // V0.36：命中附加釘；不受動搖擋下擊退、暈眩的提示；Shift+Delete 途中受了多少傷
-    if (v.hp <= 0) this.kill(v, a, o);
+    if (v.hp <= 0) this.kill(v, o.by !== undefined ? o.by : a, o);      // by：V0.54，水晶燈砸死的算最後打中它的人
     if (lk) this.shareLink(lk, v, dealt);
     if (v.ebb) v.ebb.hp = v.hp;                         // V0.51：保命被動把生命拉回來不算回復
     this.lastDealt = dealt;                             // 最後才記：上面的 kill、shareLink 裡面可能又呼叫了 damage()
@@ -3962,6 +3983,7 @@ class Room {
     if (v.od) this.endOnslaught(v, now, 1);              // 超速進擊中死掉：結束、開始冷卻
     if (v.bn) { this.events.push(['cs', v.id, 2, v.bn.n, v.bn.slot, uidOf(v.bn.k, v.bn.slot)]); v.bn = null; }
     v.hb = 0; v.hbz = 0;                                 // 硬血甲冑（V0.8.1）沒了
+    v.lar = 0;                                           // 半邊面具（V0.54）沒了
     v.wt = null;                                         // 身上的凋零（V0.9.1）
     v.rd = null; v.mute = null; v.wuUntil = 0;           // V0.9.2：可以再衝的時間、身上的震懾
     // V0.9.4：持續施放中的技能結束；溢血護盾、血稅、脈搏、不墜王座的狀態清掉；眷屬再死一次就解除（下一次重生變回原本的角色）
@@ -4076,6 +4098,7 @@ class Room {
     if (this.horde) this.horde.start(now);
     if (this.boss) this.boss.start(now);
     if (this.sides) this.sides.start(now);               // V0.22
+    this.operaStart(now);                                // V0.54：開場幾秒後出現第一個半邊面具
   }
 
   // 排名：擊殺多的在前；同分比死亡少；再同分比誰先拿到最後一次擊殺
@@ -4136,10 +4159,10 @@ class Room {
     if (this.shut) return;
     if (this.sides && !this.sides.isOpen()) { this.shut = '「' + this.mode.name + '」的活動已經結束了，謝謝你來玩！'; return; }      // V0.22：這一場打完了，不再開下一場（index.js、local.js 會把大家送回大廳）
     m.round++;
-    if (this.adm && this.adm.map) { this.map = MAPS.get(this.adm.map); this.adm.map = null; }      // V0.36.2：管理員指令 map 指定的地圖
+    if (this.adm && this.adm.map) { this.map = MAPS.room(this.adm.map); this.adm.map = null; }      // V0.36.2：管理員指令 map 指定的地圖
     else if (this.mode.rotateMap && !this.fixedMap) {
       const i = MAPS.order.indexOf(this.map.id);
-      this.map = MAPS.get(MAPS.order[(i + 1) % MAPS.order.length]);
+      this.map = MAPS.room(MAPS.order[(i + 1) % MAPS.order.length]);
     }
     this.bullets.length = 0; this.grenades.length = 0; this.smokes.length = 0; this.collapses.length = 0; this.fogs.length = 0; this.spears.length = 0; this.frosts.length = 0;
     this.zones.length = 0; for (const g of this.links.slice()) this.endLink(g);
@@ -4231,6 +4254,7 @@ class Room {
   evVisible(p, e) { return this.evNear(p, e) || (!!p.mz && this.evNear(this.hexEye(p), e)); }
   evNear(p, e) {
     const R = CFG.EVENT_RANGE;
+    if (e[0][0] === 'l' && e[0][1] === 'm') return true;                                    // V0.54：水晶燈——全場都看得到、聽得到
     if (this.story) { const v = this.story.sees(p, e); if (v !== undefined) return v; }      // V0.13
     if (this.heist) { const v = this.heist.sees(p, e); if (v !== undefined) return v; }      // V0.22
     if (e[0][0] === 'y') { const v = this.yuleSees(p, e); if (v !== undefined) return v; }   // V0.21
@@ -4346,7 +4370,10 @@ class Room {
   near(p, x, y, r) { const dx = p.x - x, dy = p.y - y; return dx * dx + dy * dy <= r * r; }
 
   // 視線是否被煙霧擋住：兩人連線穿過任何一團煙，而且距離超過 revealDist
+  // V0.54：隔著固定的布幕（歌劇院）也一樣看不到。hazy = 這個房間現在有沒有需要檢查的東西
+  get hazy() { return this.smokes.length > 0 || this.map.veils.length > 0; }
   smoked(ax, ay, bx, by) {
+    if (this.map.veils.length && this.map.veiled(ax, ay, bx, by)) return true;
     const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
     for (const s of this.smokes) {
       if (len2 <= s.reveal * s.reveal) continue;
@@ -4405,7 +4432,7 @@ class Room {
       // V0.8：被「古老的窸窣」罩住的人視野變暗，只送身邊 sight 像素內的人
       let rows = ps;
       const blind = p.alive && now < p.flashUntil, dimR = p.alive ? this.sightOf(p) : 0;      // V0.21：聖誕驚魂夜也縮小視野（sightOf 取短的）
-      if (p.alive && (blind || dimR || this.smokes.length)) {
+      if (p.alive && (blind || dimR || this.hazy)) {
         rows = [];
         const eye = p.mz ? this.hexEye(p) : p;            // V0.16：瞄準中從準心那裡看，煙擋住的是準心到那個人的連線
         for (let i = 0; i < pl.length; i++) {
@@ -4413,7 +4440,7 @@ class Room {
           if (q !== p && q.alive) {
             if (blind && !this.near(p, q.x, q.y, hideDist)) continue;
             if (dimR && !this.near(p, q.x, q.y, dimR)) continue;
-            if (this.smokes.length && this.smoked(eye.x, eye.y, q.x, q.y)) continue;
+            if (this.hazy && this.smoked(eye.x, eye.y, q.x, q.y)) continue;
           }
           rows.push(ps[i]);
         }
@@ -4553,7 +4580,9 @@ class Room {
       if (this.anyMae || p.lag) this.maeSnap(p, msg, now);      // V0.47：pd / vi / lo / me.sog / se / lg / mp
       if (this.anyMoth || p.ebb || p.grf || p.hym || p.tinn) this.mothSnap(p, msg, now);      // V0.51：mo / me.bn / me.gv / me.eb / me.gr
       this.skinMe(p, msg.me, now);                                // V0.17：wr / fl
-      if (anyMask) this.maskFor(p, msg);                          // V0.17：偽裝中的人換成化名——一定要是送出前的最後一步
+      if (this.lamp) this.operaSnap(p, msg, now);                 // V0.54：lm 水晶燈
+      if (anyMask) this.maskFor(p, msg);                          // V0.17：偽裝中的人換成化名——這一步和下一步一定要是送出前的最後兩步
+      if (this.lamp) this.larVeil(p, msg);                        // V0.54：lar；戴著半邊面具的敵人，狀態全部拿掉
       p.socket.emit('s', msg);
     }
   }
@@ -4593,6 +4622,7 @@ class Room {
       case 'phantom': this.debugPhantom(p, d); break;                               // V0.43（server/phantom.js）
       case 'fate': this.debugFate(p, d); break;                                     // V0.33（server/fortuna.js）
       case 'miko': { const r = this.debugMiko(p, d); if (r) return r; break; }      // V0.27
+      case 'opera': this.debugOpera(p, d); break;                                   // V0.54（server/opera.js）
       case 'clash': return this.sides && !this.heist ? this.sides.debug(p, d) : null;      // V0.41 團隊擊倒賽（server/clash.js）
       case 'heist': return this.heist ? this.heist.debug(p, d) : null;      // V0.22 偷禮物模式（server/heist.js）
       case 'boss': return this.boss ? this.boss.debug(d) : null;      // V0.10 Boss 模式（server/boss.js）
@@ -4887,7 +4917,9 @@ class Room {
       // V0.45（歌利亞）：go
       go: this.debugGoliathState(p),
       // V0.47（樂團指揮）：pod、play、nx、dc、sgF、sgE、lag、hes
-      ...this.debugMaestroState(p)
+      ...this.debugMaestroState(p),
+      // V0.54（歌劇院）：lar、lamp、lars、masks
+      ...this.debugOperaState(p)
     };
   }
 }
@@ -4918,6 +4950,7 @@ Awe.install(Room);      // V0.50
 Goliath.install(Room, { EPS, r1, r2, uidOf, cdKey, charW, skillW, nextAttackAt, angDiff });      // V0.45：歌利亞（它包了 lureMove、slowOf、interrupt、applyCharm…，要排在那些檔案後面）
 Maestro.install(Room, { EPS, r1, r2, uidOf, cdKey });      // V0.47：樂團指揮（要排在魅影後面：它包了 steadfast、lureMove、slowOf、attackCd、hitROf…）
 Moth.install(Room, { EPS, r1, r2, uidOf, cdKey, skillW });      // V0.51：女妖（它包了 canHeal、silence，要排在血宴君王後面、神父前面）
+Opera.install(Room, { EPS, r1, r2 });              // V0.54：歌劇院
 Admin.install(Room);                               // V0.36.2：管理員指令
 Priest.install(Room, { EPS, r1, r2, uidOf, cdKey, charW, nextAttackAt, angDiff });      // V0.36：要排在最後面（它包了 steadfast、sealable、covHit、sightOf、lureMove、modsOf）
 

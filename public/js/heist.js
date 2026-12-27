@@ -208,6 +208,7 @@
   PA.Heist = {
     get on() { return on(); }, teamOf: teamOf, sign: function (t) { return SIGN[t]; }, color: function (t) { return COL[t]; }, markImg: markImg,
     under: guard('under', under, true), over: guard('over', over, true), drawGround: guard('drawGround', drawGround, true), drawItems: guard('drawItems', drawItems, true), drawTop: guard('drawTop', drawTop, true),
+    headAt: headAt,                                       // V0.54：半邊面具也照這個位置戴
     label: guard('label', label, false, null), overlay: guard('overlay', overlay, true), onEvent: guard('onEvent', onEvent), update: guard('update', update), result: result, reset: reset,
     debug: { calls: calls, errs: errSeen, store: store, bits: bits, gulps: gulps }
   };

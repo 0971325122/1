@@ -98,7 +98,7 @@ function install(Room, T) {
     let n = 0;
     if (own) {
       const at = this.events.length;                       // 'wt' 2 排在它造成的傷害前面：畫面先砸下、再跳數字
-      this.aoeShades(own, t.x, t.y, k.radius, k.outer, false);
+      this.aoeShades(own, t.x, t.y, k.radius, k.outer, false, true);
       for (const q of [...this.players.values()]) {
         if (q === own || !q.alive || q.air || this.ally(own, q)) continue;
         const qn = this.closest(q, t.x, t.y), dx = qn.x - t.x, dy = qn.y - t.y, d2 = dx * dx + dy * dy;

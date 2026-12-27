@@ -4449,6 +4449,10 @@
     return bits & ((HUNGER_MAX << HUNGER_SHIFT) | (1 << SET_SHIFT) | (c && c.shade ? SHADE_BIT : 0) | (c && c.harvest ? HARVEST_MASK << HARVEST_SHIFT : 0) | (c && c.war ? WAR_MASK << WAR_SHIFT : 0) | (c && c.tears ? TEAR_MASK << TEAR_SHIFT : 0) |
       (c && c.domain ? DOMAIN_MAX << DOMAIN_SHIFT : 0) | (c && c.oath ? OATH_MAX << OATH_SHIFT : 0) | (c && c.relic ? RELIC_MAX << RELIC_SHIFT : 0));
   }
+  // V0.54（歌劇院的半邊面具）：敵人戴著面具的時候，角色狀態那一欄還看得到哪些——武器擲出去了、正在進食、第幾套技能組、陰影在不在、騎著馬；層數、增益、減益都不留
+  function plainBits(c, bits) {
+    return (bits || 0) & (MOUNT_BIT | (c && c.passive ? 0 : 2 | 4 | (c && c.sets ? 1 << SET_SHIFT : 0) | (c && c.shade ? SHADE_BIT : 0)));
+  }
   function skinLure(bits) { return (bits || 0) & ((LURE.STAGE_MASK << LURE.STAGE_SHIFT) | LURE.NOBLE | LURE.SCAR); }
 
   return {
@@ -4474,6 +4478,7 @@
     // V0.12（魅魔這一類）
     fateNames: FATE_NAMES, fateNote: fateNote,
     fate: FATE,                                          // V0.33
+    plainBits: plainBits,      // V0.54
     lure: LURE, lureBits: lureBits, lureOf: lureOf, cravingStage: cravingStage, cravingNext: cravingNext, cravingMods: cravingMods,
     stageWeaponOpen: stageWeaponOpen, setOpen: setOpen, nobleOn: nobleOn, skillRangeMult: skillRangeMult,
     enableTest: enableTest, allowed: allowed, visible: visible, get testEnabled() { return testOn; },

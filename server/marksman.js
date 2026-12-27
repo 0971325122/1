@@ -240,6 +240,7 @@ function install(Room, T) {
           const want = Math.atan2(q.y - b.y, q.x - b.x), mx = b.k.turn * D2R * DT;
           b.ang = normAngle(b.ang + Math.max(-mx, Math.min(mx, angDiff(want, b.ang))));
         }
+        if (this.lamp) this.lampFly(b, b.x, b.y, b.x + Math.cos(b.ang) * len, b.y + Math.sin(b.ang) * len, b.dmg);      // V0.54
         if (this.boltSweep(b, own, len, now) && !b.free) b.free = now + b.k.through;      // 打中鎖定的目標：貫穿過去
         if (now >= b.until - EPS || (b.free && now >= b.free - EPS)) done = true;
       } else {
@@ -249,6 +250,7 @@ function install(Room, T) {
           if (wb) { len = Math.max(0.01, len * wb.t); done = true; b.wall = true; this.hitWard(wb.w, b.dmg, wb.x, wb.y); }
         }
         this.boltSweep(b, own, len, now);
+        if (this.lamp) this.lampFly(b, b.x, b.y, b.x + Math.cos(b.ang) * len, b.y + Math.sin(b.ang) * len, b.dmg);      // V0.54：飛過水晶燈
         b.left -= len;
       }
       b.x += Math.cos(b.ang) * len; b.y += Math.sin(b.ang) * len;

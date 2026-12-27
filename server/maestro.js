@@ -337,7 +337,7 @@ function install(Room, T) {
           else if (q.alive) { const e = this.pastOf(q, back, now); if (e) { regain += Math.max(0, e.hp - q.hp) / q.maxHp; lose += Math.max(0, q.hp - e.hp) / q.maxHp; } hurt += 1 - q.hp / q.maxHp; if (q.hp < q.maxHp * 0.25 && now - q.hurtT < 1.5) soon = true; }
         }
         if (q.alive && q !== p) { us += 0.35 + 0.65 * q.hp / q.maxHp; if (now - q.hurtT < 2 || now - q.hitT < 2) calm = false; }
-      } else if (q.alive) { them += w * (0.35 + 0.65 * q.hp / q.maxHp); foe = Math.min(foe, Math.hypot(q.x - p.x, q.y - p.y)); }
+      } else if (q.alive) { them += w * (0.35 + 0.65 * this.hpSeen(p, q) / q.maxHp); foe = Math.min(foe, Math.hypot(q.x - p.x, q.y - p.y)); }
     }
     if (!this.hasTeams()) us = 0.35 + 0.65 * p.hp / p.maxHp;
     const s = p.play, o = opusOf(p), min = p.chr.aux.minPlay;

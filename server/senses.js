@@ -31,6 +31,8 @@
  *   guide   偷禮物模式還背得動的時候，身邊指著最近禮物的箭頭 { a 角度 }
  *   night   別人的聖誕驚魂夜 { o 誰, left 還剩幾秒 }
  *   pact、ties、lines  盟約、我連出去的線、看得到的別人的線（V0.33，格式見 server/mind-fate.js）
+ *   lamp   歌劇院的大水晶燈 { ph 0 掛著 1 正在掉 2 沒有 3 正在降下來, hp 耐久, at 這個階段什麼時候結束, wreck 殘骸留到什麼時候 }（耐久條大家都看得到；沒有燈的地圖是 null）
+ *   戴著半邊面具的敵人（V0.54）：伺服器沒有送他的生命和狀態。t.lar > 0，t.hp 從最後一次知道的數字開始，只照看到的傷害往下扣
  *   flues、myTraps  自己的煙囪（鑽煙囪的選單上看得到）、自己和隊友放的陷阱
  */
 const CFG = require('../shared/config.js');
@@ -42,7 +44,9 @@ const hyp = (x, y) => Math.sqrt(x * x + y * y);
 const DT = CFG.DT, FL = CFG.FL, HW = CFG.VIEW_W / 2, HH = CFG.VIEW_H / 2;
 const BEAT = 2;                  // 大腦幾個 tick 想一次
 const LAG = 4;                   // 別人的動作晚幾個 tick 才看得到。輪到自己的時候一次看完「4 個 tick 前」和「3 個 tick 前」的事，加上按鍵要到下一個 tick 才生效：別人出招、開槍、聲音平均 0.15 秒，走位改變平均 0.18 秒
-const KINDS = { ammo: 2, med: 3, armor: 4, throw: 5 };      // 地上的東西在封包裡的代號（和 server/room.js 的 KIND 一樣）
+const KINDS = { ammo: 2, med: 3, armor: 4, throw: 5 }, MASK = 6;      // MASK：V0.54 半邊面具，出現的位置不固定
+const LAR = 30;                  // 面具一開始有多少（shared/opera.js 的 armor；遊戲說明寫的）
+//      // 地上的東西在封包裡的代號（和 server/room.js 的 KIND 一樣）
 const EDGE = 6;                  // 人的中心在畫面外幾 px 以內，身體還露在畫面裡
 const BARS = 12;                 // 頭上的血條有幾格
 // 腳步聲：和 public/js/game.js 的 footsteps() 同一套數字
@@ -81,6 +85,7 @@ class Track {
     this.wind = null;                                                     // 正在蓄力：哪一招、什麼時候開始
     this.skin = false;                                                    // 殺過人（皮行者：手上有剝來的皮）
     this.stunAt = -1e9; this.got = 0;
+    this.lar = 0;                                                         // V0.54：臉上戴著半邊面具（看不到他的狀態），估計還擋得掉多少（0 = 沒戴）
     this.lureTo = -1e9; this.lureFree = -1e9;                             // 被魅惑、嚇跑到什麼時候（頭上看得到）；什麼時候才會再被魅惑（結束後幾秒，遊戲說明寫的）
   }
 }
@@ -101,7 +106,7 @@ function barMax(c, bits) {
 function open(id, o) {
   const rnd = o.rnd || Math.random;
   const look = {
-    id, tick: 0, now: 0, map: MAPS.get(o.map), mode: o.mode, lag: LAG,
+    id, tick: 0, now: 0, map: o.mapOf ? o.mapOf() : MAPS.get(o.map), lamp: null, mode: o.mode, lag: LAG,
     me: { id, c: null, x: 0, y: 0, aim: 0, hp: 0, max: 100, w: 0, fl: 0, act: 0, bits: 0, lx: 0, alive: false, team: -1 },
     hud: null, tracks: new Map(), roster: {}, hexed: {}, events: [], own: [], mail: [], heard: [], haz: [], nades: [], dots: null, flues: [], myTraps: [],
     items: new Map(), supply: [], points: [], boxes: new Map(), gifts: new Map(), traps: null, bags: new Map(),
@@ -173,10 +178,11 @@ function open(id, o) {
     look.pods = msg.pd || NONE; look.vitals = msg.vi || null; look.lows = msg.lo || NONE; look.deaf = !!(msg.me.se && msg.me.se[0] === 2 && CHARS.skillOfKind(CHARS.get('conductor'), 'moderato').jam);      // V0.47（樂團指揮）：指揮台、慢板和急板的情報；敵方的中板 jam = 腳步聲的方向不準
     { const b = msg.me.bx; look.ring = b ? (b[4] > 0 ? 2 : b[3] > 0 ? 1 : 0) : 0; }      // V0.53（女妖）
     if (msg.ro) setRoster(msg.ro);
-    if (msg.e) for (const e of msg.e) if (e[0] === 'map') { look.map = MAPS.get(e[1]); look.round++; queue.length = 0; raw.it = []; for (const k in raw) raw[k] = []; for (const t of look.tracks.values()) { t.casts = {}; t.seen = false; t.at = -1e9; } resetMap(); }
+    if (msg.e) for (const e of msg.e) if (e[0] === 'map') { look.map = o.mapOf ? o.mapOf() : MAPS.get(e[1]); look.round++; queue.length = 0; raw.it = []; for (const k in raw) raw[k] = []; for (const t of look.tracks.values()) { t.casts = {}; t.seen = false; t.at = -1e9; } resetMap(); }
     for (const r of msg.p) if (r[0] === id) {
       m.x = r[1]; m.y = r[2]; m.aim = r[3]; m.hp = r[4]; m.w = r[5]; m.fl = r[6]; m.act = r[7] || 0; m.bits = r[8] || 0; m.lx = lureBits(msg.sx, id);
       m.alive = (r[6] & FL.ALIVE) !== 0;
+      { const q = msg.lar && msg.lar.find((o) => o[0] === id); m.lar = q ? q[2] : 0; }      // V0.54：自己的半邊面具還剩多少
       { const q = msg.mo && msg.mo.find((o) => o[0] === id); m.mo = q ? [q[1], q[2]] : null; }      // V0.51：停在自己身上的蝴蝶
       m.max = msg.me.mh || (m.c ? barMax(m.c, m.bits) : 100);
       break;
@@ -227,7 +233,7 @@ function open(id, o) {
       const vis = inView(r[1], r[2], EDGE), step = (r[6] & FL.ALIVE) !== 0 && footstep(r, vis, now);
       if (!vis) continue;
       const mq = msg.mo ? msg.mo.find((q) => q[0] === r[0]) : null, c = who[r[0]] || CHARS.at(0), mx = barMax(c, r[8] || 0), seg = Math.min(BARS, Math.max(r[4] > 0 ? 1 : 0, Math.round(BARS * r[4] / mx)));
-      rows.push([r[0], r[1], r[2], r[3], seg, r[5], r[6], r[7] || 0, r[8] || 0, r[9], r[10], lureBits(msg.sx, r[0]), mx, step ? 1 : 0, mq ? [mq[1], mq[2]] : null]);      // 最後一個：停在他身上的蝴蝶（V0.51）
+      rows.push([r[0], r[1], r[2], r[3], seg, r[5], r[6], r[7] || 0, r[8] || 0, r[9], r[10], lureBits(msg.sx, r[0]), mx, step ? 1 : 0, mq ? [mq[1], mq[2]] : null, msg.lar && msg.lar.some((q) => q[0] === r[0] && q[1] === 1) ? 1 : 0]);      // 最後一個：停在他身上的蝴蝶（V0.51）
     }
     look.myTraps = NONE; if (msg.me.yt && msg.me.yt.length) { look.myTraps = []; for (const t of msg.me.yt) { const b = box.find((q) => q[0] === t[0]); if (b) { ours.add(b[0]); look.myTraps.push({ id: t[0], x: b[1], y: b[2], on: t[1] === 1 }); } } }
     // --- 場上看得到的東西 ---
@@ -255,7 +261,7 @@ function open(id, o) {
     if (msg.yc) for (const s of msg.yc) put({ k: 'stack', id: s[0], x: s[1], y: s[2], o: s[3], hp: s[4], r: 8, until: now + 9 });
     if (msg.yx) for (const s of msg.yx) put({ k: 'maw', id: s[0], x: s[1], y: s[2], hp: s[4], r: 8, until: now + 9 });
     const nades = msg.g && msg.g.length ? msg.g.filter((g) => inView(g[2], g[3], 4)) : NONE;
-    queue.push({ t: msg.t, now, rows, evs, haz, nades, boxes: msg.yb || null, bags: msg.hk || null, cx: look.cx, cy: look.cy, mx: m.x, my: m.y, cl: clear, sp: msg.sp, ft: msg.ft ? msg.ft.filter((t) => rows.some((r) => r[0] === t[0] || r[0] === t[1])).map((t) => ({ o: t[0], q: t[1], line: t[2], left: t[3], pact: t[4] === 1 })) : NONE });      // 線：有一頭在畫面裡就看得到
+    queue.push({ t: msg.t, now, rows, evs, haz, nades, lm: msg.lm || null, boxes: msg.yb || null, bags: msg.hk || null, cx: look.cx, cy: look.cy, mx: m.x, my: m.y, cl: clear, sp: msg.sp, ft: msg.ft ? msg.ft.filter((t) => rows.some((r) => r[0] === t[0] || r[0] === t[1])).map((t) => ({ o: t[0], q: t[1], line: t[2], left: t[3], pact: t[4] === 1 })) : NONE });      // 線：有一頭在畫面裡就看得到
     if (look.events.length) { look.events = []; look.times = []; }
     look.stir = false; if (look.mail.length) look.mail = [];
     while (post.length) { look.mail.push(post.shift()); look.stir = true; }
@@ -338,6 +344,9 @@ function open(id, o) {
       if (r[7] === ACT.HEFT && t.act !== ACT.HEFT && f.now - t.swT > 1) t.swT = f.now;      // V0.45：走進畫面的時候大劍已經舉著：不知道舉多久了，先當作剛舉
       if (r[7] === ACT.BURY && t.act !== ACT.BURY && f.now - t.swT > 4) t.swT = f.now - 1;      // V0.50：走進畫面的時候已經在拔劍：先當作剛揮完
       t.x = r[1]; t.y = r[2]; t.t = f.now; t.aim = r[3]; t.w = r[5]; t.fl = r[6]; t.act = r[7]; t.bits = r[8]; t.sx = r[9] === undefined ? null : r[9]; t.sy = r[10] === undefined ? null : r[10]; t.lx = r[11]; t.mo = r[14];
+      // 戴著半邊面具（V0.54）：沒有血條可以看，留著自己估的（沒看過這個人 = 當作滿的）
+      if (r[15]) { if (!t.lar) { t.lar = LAR; if (t.t0 === undefined || t.hp <= 0) t.hp = t.max = r[12]; } t.hp = Math.max(1, Math.min(t.hp, t.max || r[12])); t.seg = Math.max(1, Math.round(BARS * t.hp / (t.max || r[12]))); t.t0 = f.now; t.alive = alive; t.seen = true; t.at = f.now; continue; }
+      t.lar = 0; t.t0 = f.now;
       const lo = (r[4] - 0.5) / BARS * r[12], hi = Math.min(r[12], (r[4] + 0.5) / BARS * r[12]);
       if (!t.seen && f.now - t.at > 1.5 || t.max !== r[12]) t.hp = r[4] / BARS * r[12];
       t.max = r[12]; t.seg = r[4]; t.hp = r[4] ? Math.max(Math.max(1, lo), Math.min(hi, t.hp)) : 0;
@@ -345,6 +354,7 @@ function open(id, o) {
       if (!(r[6] & FL.STUN) && t.stunTo > f.now + 0.2 && f.now - t.stunAt > 0.1) t.stunTo = f.now;      // 醒得比預計早（「不屈」…）
     }
     for (const t of tr.values()) if (t.got !== n) t.seen = false;
+    look.lamp = f.lm ? { ph: f.lm[0], hp: f.lm[1], at: f.now + f.lm[2], wreck: f.lm[3] ? f.now + f.lm[3] : 0 } : null;
     look.haz = f.haz; look.nades = f.nades; look.lines = f.ft;
     if (look.bags.size) look.bags.clear(); if (f.bags) for (const b of f.bags) { const t = tr.get(b[0]); if (t && t.got === n) look.bags.set(b[0], { n: b[1], big: b[2] }); }
     if (n % 3 === 1) ground(f);
@@ -396,13 +406,15 @@ function open(id, o) {
       case 'chx': if (t) { t.lureTo = now; t.lureFree = now + 3; } return;
       case 'la': if (t) { t.stunTo = Math.max(t.stunTo, now + e[2]); t.stunAt = now; } return;
       case 'hit':
+        if (t && t.lar) { const n = Math.min(t.lar - 1, e[3]); t.lar -= n; t.hp = Math.max(1, t.hp - Math.max(0, e[3] - n)); return; }      // V0.54：先扣他的面具（還戴著就至少剩 1）
         if (t) { t.hp -= e[3]; if (e[2] === id && e[3] > 0) t.arm = e[12] > 0 ? Math.max(0, (t.arm || 30) - e[12]) : (e[8] === 2 ? t.arm : 0); }
         return;
       case 'die':
         if (t) { t.alive = false; t.hp = 0; t.armless = false; t.stunTo = -1e9; t.skin = false; }
         { const q = look.tracks.get(e[2]); if (q && q !== t) q.skin = true; }            // 殺了人的皮行者手上會有一張皮（擊殺訊息大家都看得到）
         return;
-      case 'spawn': if (t) { t.alive = true; t.hp = t.max; t.arm = 0; } return;
+      case 'spawn': if (t) { t.alive = true; t.hp = t.max; t.arm = 0; t.lar = 0; } return;
+      case 'hfg': if (t && t.lar) t.lar = LAR; return;                         // V0.54：又撿了一個，補滿
       case 'left': look.tracks.delete(e[1]); return;
     }
   }

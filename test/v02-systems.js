@@ -826,7 +826,9 @@ function trackItems(bot) {
         });
         assert(minD >= 40, '有兩個人的出生點太近：' + minD.toFixed(1));
         const o = crowd[15];
-        assert(o.roster.length === 16 && o.snap.p.length === 16 && o.match[0] === 1, '第 16 個人應該看到 16 個人、比賽進行中：' + J([o.roster.length, o.snap.p.length, o.match]));
+        // 歌劇院（V0.54）：隔著舞台兩側布幕的人伺服器不會送，其他地圖一定是 16 個
+        const me = pos[15], behind = MAP.veils.length ? pos.filter((p, i) => i < 15 && MAP.veiled(me.x, me.y, p.x, p.y)).length : 0;
+        assert(o.roster.length === 16 && o.snap.p.length === 16 - behind && o.match[0] === 1, '第 16 個人應該看到 ' + (16 - behind) + ' 個人、比賽進行中：' + J([o.roster.length, o.snap.p.length, o.match]));
         // 地面物品 = 這張地圖的刷新點（出生點剛好在護甲片旁邊的人會直接撿走，那一個要扣掉）
         const taken = MAP.items.map((d, i) => ({ d, id: i + 1 })).filter((e) => e.d.kind === 'armor' && pos.some((p) => Math.hypot(p.x - e.d.x, p.y - e.d.y) <= CFG.PICKUP_RADIUS)).map((e) => e.id);
         const expect = MAP.items.map((d, i) => [i + 1, d.x, d.y, KIND[d.kind]]).filter((e) => e[3] !== KIND.weapon && taken.indexOf(e[0]) < 0);   // V0.7：武器刷新點不放東西
@@ -839,12 +841,12 @@ function trackItems(bot) {
     }
     for (const b of crowd) b.leave();
 
-    await test('地圖資料檢查工具 tools/check-map.js：5 張地圖和活動模式專用的一張都沒有問題', async () => {
-      assert(eq(MAPS.order, ['ruins', 'city', 'warehouse', 'base', 'underground']), '地圖清單不符規格：' + J(MAPS.order));
+    await test('地圖資料檢查工具 tools/check-map.js：6 張地圖和活動模式專用的一張都沒有問題', async () => {
+      assert(eq(MAPS.order, ['ruins', 'city', 'warehouse', 'base', 'underground', 'opera']), '地圖清單不符規格：' + J(MAPS.order));
       const r = spawnSync(process.execPath, ['tools/check-map.js'], { cwd: H.ROOT, encoding: 'utf8', timeout: 20000 });
       const lines = r.stdout.split('\n').filter((l) => /problems \d+/.test(l));
       assert(r.status === 0, '結束代碼應該是 0，實際 ' + r.status + '：' + r.stderr);
-      assert(lines.length === 6 && lines.every((l) => / problems 0$/.test(l.trim())), '應該有 6 行 problems 0（五張地圖加偷禮物專用的一張，V0.22）：\n' + r.stdout);
+      assert(lines.length === 7 && lines.every((l) => / problems 0$/.test(l.trim())), '應該有 7 行 problems 0（六張地圖加偷禮物專用的一張，V0.22）：\n' + r.stdout);
       assert(MAPS.order.every((id, i) => lines[i].indexOf(id + ' ') === 0), '輸出的地圖順序不對');
       assert(r.stderr === '', '不該有錯誤輸出：' + r.stderr);
       return '結束代碼 0；' + lines.map((l) => l.split(' ')[0] + ' problems 0').join('、');
