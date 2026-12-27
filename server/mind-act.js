@@ -97,9 +97,9 @@ P.makePlan = function (now) {
       const a = mine / f.val, b = take / (m.hp + (L.hud.ar || 0) * 0.7), sc = Math.log((a + 0.02) / (b + 0.02)) + Math.min(1, a * 4) * 0.9 - Math.abs(d - f.d) / 500;
       if (sc > bs) { bs = sc; best = d; adv = (a + 0.02) / (b + 0.02); bw = w || bw; }
     }
-    if (vs.edge) adv *= 1 + vs.edge * 0.5;
+    if (vs.edge) adv *= 1 + vs.edge * (this.roleOn() && this.human(f.id) ? 0.3 : 0.5);      // V0.49：真人不一定照角色的套路打，少猜一點、多看記下來的習慣（mind-man.js）
     this.adv = adv;
-    const kill = f.hpe < 30 || f.hp / f.t.max < 0.22, dying = this.hpf < 0.3;
+    const kill = f.hpe < 30 || f.hp / f.t.max < 0.22, dying = this.hpf < 0.3 + this.roleEarly();
     const id = this.weigh(f, now, adv, kill, dying);      // V0.35：利害分析（mind-chain.js）。單挑的時候：adv 0.8 以上或殺得掉就開打、快死了又打不贏就退
     pl.id = id;
     if (bw.gun) pl.band = [Math.max(24, best - 18), best + 24]; else pl.band = [bw.R * 0.35, bw.R - 5];
@@ -122,7 +122,7 @@ P.makePlan = function (now) {
     if (f.ring) this.breakRing(f, pl, now); else if (this.look.myTraps.length && !AWAY.has(pl.id)) this.lure(f, pl, now);
     // 前面的打法已經排了要走去哪裡的話，先放一邊：答應隊友的事、模式的目標、跟隊友講好的（V0.35，mind-talk.js）依序看要不要改，都不改才照原本的
     const path = this.job; this.job = null; const ob = this.tm.on && !this.playing(f) ? this.obey(f, pl, now) : 0;      // V0.42：隊長的指令最先（mind-order.js）；1 = 往哪裡走決定了、2 = 照打，但下面這些先不管
-    const word = ob || this.playing(f) ? 0 : this.keepWord(f, pl, now), done = ob === 1 || (!ob && (this.bandWalk(f, pl, now) || this.bandPlan(f, pl, now))) || word === 1 || (!ob && !word && this.askPlan(f, pl, now)) || (!ob && !word && this.errand(f, pl, now)) || (!ob && (this.tm.on && this.tm.deal && (this.playMove(f, pl, now) || (!this.playing(f) && this.callPlan(f, pl, now)))) || (!this.playing(f) && this.teamPlan(f, pl, now))); if (!done && !this.job) this.job = path;
+    const word = ob || this.playing(f) ? 0 : this.keepWord(f, pl, now), done = ob === 1 || (!ob && (this.bandWalk(f, pl, now) || this.bandPlan(f, pl, now))) || word === 1 || (!ob && !word && this.askPlan(f, pl, now)) || (!ob && !word && !this.toHold() && this.errand(f, pl, now)) || (!ob && (this.tm.on && this.tm.deal && (this.playMove(f, pl, now) || (!this.playing(f) && this.callPlan(f, pl, now)))) || (!this.playing(f) && (this.teamPlan(f, pl, now) || (!ob && this.rolePlan(f, pl, now))))); if (!done && !this.job) this.job = path;
     if (!done && pl.cover <= 0 && !AWAY.has(pl.id)) {
       if (!f.los) this.around(f, pl, now);
       else if ((!f.clear || f.d > 260) && pl.band && f.d > pl.band[1] + 6) { pl.free = 0.9; this.goTo(f.x, f.y, now); }      // 看得到人、但中間有東西擋著走不過去：照路走
@@ -221,9 +221,9 @@ P.gainOf = function (kind) {
   return 0;
 };
 // 這附近值得去拿的東西：回傳最划算的 { x, y, gain, i 補給箱第幾個 }
-P.loot = function (max, least) {
+P.loot = function (max, least, ok) {      // ok(x, y, 補多少, 多遠)（V0.49，可省略）：這個地方值不值得去
   const L = this.look, m = L.me; let b = null, bv = 0;
-  const put = (x, y, gain, i) => { if (gain < (least || 1)) return; const d = hyp(x - m.x, y - m.y); if (d > max) return; let v = gain / (d + 90); for (const f of this.foes.values()) if (f.on && hyp(f.x - x, f.y - y) < d * 0.8) v *= 0.5; if (v > bv) { bv = v; b = { x, y, gain, i }; } };
+  const put = (x, y, gain, i) => { if (gain < (least || 1)) return; const d = hyp(x - m.x, y - m.y); if (d > max || (ok && !ok(x, y, gain, d))) return; let v = gain / (d + 90); for (const f of this.foes.values()) if (f.on && hyp(f.x - x, f.y - y) < d * 0.8) v *= 0.5; if (v > bv) { bv = v; b = { x, y, gain, i }; } };
   for (const q of L.points) if (q.up) put(q.x, q.y, this.gainOf(q.kind));
   const box = this.gainOf(3); if (box) L.supply.forEach((s, i) => { if (s.up && !((this.memo.dud || {})[i] > L.now)) { const q = standBy(L.map, s); if (q) put(q.x, q.y, box * 0.9, i); } });
   return b;
@@ -290,8 +290,8 @@ P.glance = function (now) {
  */
 P.rate = function (k, f, now) {
   const m = this.look.me, B = Book.of(m.c), s = about(k, this.arm.hun), own = (B.use && B.use[k.kind]) || Book.USE[k.kind];
-  if (own) { const r = own(this, k, f, s, now); if (r !== undefined) return r; }
-  return this.rateShape(k, s, f, now);
+  if (own) { const r = own(this, k, f, s, now); if (r !== undefined) return this.tm.job ? this.roleRate(k, s, f, now, r) : r; }      // roleRate：V0.49，對隊友的價值（mind-role.js）
+  const r = this.rateShape(k, s, f, now); return this.tm.job ? this.roleRate(k, s, f, now, r) : r;
 };
 P.price = function (k) { const id = this.plan.id; return (0.08 + k.cooldown * 0.005) * (id === 'last' ? 0 : id === 'press' ? 0.8 : id === 'poke' ? 1 : 1.3); };
 P.worth = function (f, dmg, p, more, slow) {
@@ -346,7 +346,7 @@ P.rateShape = function (k, s, f, now) {
     case 'lock': if (f.d > s.max - 5) return null; p = 0.96; tol = 0.35; break;
     default: return null;
   }
-  const v = this.worth(f, s.dmg, p, this.followUp(k, s, f), s.slow) + (s.cc > 0.2 && !s.wind ? this.stops(f, now + s.delay + (s.speed ? f.d / s.speed : 0)) * p : 0) - w - (this.plan.id === 'last' ? 0 : this.risk(s, f, p) * 0.8);
+  const v = this.worth(f, s.dmg, p, this.followUp(k, s, f), s.slow) + (this.tm.job ? this.roleWorth(k, s, f, p, a, d, now) : 0) + (s.cc > 0.2 && !s.wind ? this.stops(f, now + s.delay + (s.speed ? f.d / s.speed : 0)) * p : 0) - w - (this.plan.id === 'last' ? 0 : this.risk(s, f, p) * 0.8);
   return v > 0 ? { v, a, d, tol } : null;
 };
 P.crowd = function (f, r) { let n = 0; for (const g of this.foes.values()) if (g.on && g.seen && hyp(g.x - f.x, g.y - f.y) <= r) n++; return n; };
@@ -409,7 +409,7 @@ P.attack = function (now, f) {
   if (this.busy || this.mounted || (this.unarmed && !a.bash) || a.circle) return;
   if ((this.tm.spare || this.tm.play) && this.spared(f, now)) return;                      // V0.38：講好留給隊友收
   if (this.intent && !this.intent.sent && this.intent.v > 0.12) return;      // 準備放技能，不要剛好在這時候揮
-  { const B = Book.of(m.c); if (B.hold && B.hold(this, f, now)) return; }
+  { const s = this.tm.play ? this.playSwing(f, now) : 0; if (s === 1) return; if (s !== 2) { const B = Book.of(m.c); if (B.hold && B.hold(this, f, now)) return; } }      // playSwing：V0.49，照戰術等一下再揮、或現在就揮
   if (f.ring && this.hitRing(f, now)) return;
   if (this.heftDodge(f, now, a.gun ? 0 : a.wu + a.act)) return;             // V0.45：他的大劍舉起來了，這一下揮完就來不及出去了
   if (a.gun) {

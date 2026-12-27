@@ -71,7 +71,7 @@
     { id: 'gate', saw: '我守門', u: 3, life: 6, mark: 'rear' },
     { id: 'full', saw: '我背滿了，護送', u: 4, life: 5, mark: 'help' },
     // ---- 戰術（server/mind-play.js；有哪幾套在下面的 PLAYS）----
-    { id: 'play', saw: '戰術', num: (n) => '戰術：' + (PLAYS[n] ? PLAYS[n].name : ''), u: 4, life: 4, mark: 'play' },
+    { id: 'play', saw: '戰術', num: (n) => (PLAYS[n] && PLAYS[n].say) || '戰術：' + (PLAYS[n] ? PLAYS[n].name : ''), u: 4, life: 4, mark: 'play' },
     { id: 'can', saw: '可以', num: (n) => (n > 0 ? '差' + n + '秒' : '可以'), u: 3, life: 3 },
     { id: 'count', saw: '三、二、一', num: (n) => (n ? '三、二、一' : '好，開始'), u: 5, life: 2.5, chain: true },
     { id: 'halt', saw: '停', u: 5, life: 2, chain: true },
@@ -125,7 +125,15 @@
     { id: 'capo', saw: '全部重來', u: 5, life: 3, mark: 'back' },
     { id: 'curtain', saw: '我下台了', u: 4, life: 3 },
     { id: 'forsake', saw: '別管我，先走', u: 5, life: 4, mark: 'back' },
-    { id: 'smash', saw: '先拆台', u: 5, life: 5, mark: 'focus' }
+    { id: 'smash', saw: '先拆台', u: 5, life: 5, mark: 'focus' },
+    // ---- V0.49 定位與分工（server/mind-role.js）：接手站前面、有人繞到後排旁邊 ----
+    { id: 'front', saw: '我頂前面', u: 4, life: 3, mark: 'rear' },
+    { id: 'sneak', saw: '後面有人', u: 5, life: 3, mark: 'warn' },
+    // ---- V0.49 識破（server/mind-foil.js）：一個人單獨露面、正面只剩坦克、歌利亞抓起了人、被融合之線串住 ----
+    { id: 'fishy', saw: '他在釣魚', guess: '好像在釣魚', u: 4, life: 4, mark: 'eye' },
+    { id: 'core', saw: '要挖後排，靠攏', guess: '好像要挖後排', u: 5, life: 4, mark: 'warn' },
+    { id: 'lob', saw: '他要丟人過來', u: 5, life: 2, mark: 'warn' },
+    { id: 'strung', saw: '被串住，分開', u: 5, life: 3, mark: 'warn' }
   ];
   /*
    * 輪盤（V0.42）：每一頁有哪幾句，照順時針排，第一個在正上方。隊長的指令頁後面會再接上「現在用得出來的戰術」（最多 TACTS 個，代號由伺服器給）。
@@ -144,12 +152,20 @@
   // 戰術的名稱。代號就是陣列的位置，只能往後加；怎麼打寫在 server/playbook-plays.js
   const PLAYS = [null,
     { id: 'fake', name: '假跑' }, { id: 'pinch', name: '夾' }, { id: 'bait', name: '釣魚' }, { id: 'swap', name: '換班' }, { id: 'draw', name: '騙招' }, { id: 'stay', name: '賣我' }, { id: 'scatter', name: '散' },
-    { id: 'lock', name: '關門' }, { id: 'twice', name: '兩次大世界' }, { id: 'ram', name: '撞進去' }, { id: 'ceiling', name: '天花板' }, { id: 'wall', name: '城牆' }, { id: 'feast', name: '開飯' }, { id: 'finale', name: '謝幕' }, { id: 'inside', name: '自己人' }, { id: 'dark', name: '關燈' }, { id: 'look', name: '看這邊' }, { id: 'solo', name: '獨舞' }
+    { id: 'lock', name: '關門' }, { id: 'twice', name: '兩次大世界' }, { id: 'ram', name: '撞進去' }, { id: 'ceiling', name: '天花板' }, { id: 'wall', name: '城牆' }, { id: 'feast', name: '開飯' }, { id: 'finale', name: '謝幕' }, { id: 'inside', name: '自己人' }, { id: 'dark', name: '關燈' }, { id: 'look', name: '看這邊' }, { id: 'solo', name: '獨舞' },
+    // V0.49：看定位的八套、依模式的三套（server/playbook-squad.js）
+    { id: 'dig', name: '挖心' }, { id: 'turn', name: '轉火' }, { id: 'cross', name: '十字' }, { id: 'block', name: '封路' }, { id: 'net', name: '收網' }, { id: 'decoy', name: '引開' }, { id: 'starve', name: '餓他' }, { id: 'allin', name: '梭哈' }, { id: 'empty', name: '搬空' }, { id: 'grind', name: '絞肉機' }, { id: 'shift', name: '輪班' },
+    // V0.49：角色組合的十套（server/playbook-combo.js）。say = 喊的時候不說「戰術：名稱」，改說這一句
+    { id: 'cannon', name: '砲彈' }, { id: 'cell', name: '死牢' }, { id: 'verdict', name: '重判' }, { id: 'rouse', name: '甦醒' }, { id: 'domino', name: '骨牌' }, { id: 'courier', name: '快遞' }, { id: 'herd', name: '趕羊' }, { id: 'bath', name: '血池' }, { id: 'tempo', name: '聽拍子' }, { id: 'encore', name: '重來', say: '放手打，我拉你們' }
   ];
   // 建議給真人的戰術：分到這個位置的人要做什麼（V0.42；只有不用特定技能的位置會分給真人。沒有寫的 = 照平常打）
   const JOB = {
     fake: { a: '一起往後跑', b: '一起往後跑', c: '一起往後跑' }, pinch: { a: '從正面拖住他', b: '繞到他旁邊', c: '繞到他旁邊' }, bait: { a: '露面引他過來', b: '先躲起來', c: '先躲起來' }, swap: { a: '退下來', b: '換你上前' },
-    draw: { a: '引他先出招', b: '先等一下', c: '先等一下' }, stay: { a: '留下來擋', b: '先走', c: '先走' }, lock: { b: '進結界打他', c: '進結界打他' }, wall: { a: '舉盾走前面', b: '躲在他後面打', c: '躲在他後面打' }, feast: { a: '收掉他', b: '停手留給他' }, inside: { b: '從反方向上', c: '從反方向上' }, dark: { b: '貼上去', c: '貼上去' }, look: { b: '一起打他', c: '一起打他' }, solo: { a: '親手收掉他', b: '控制他，留給他收' }
+    draw: { a: '引他先出招', b: '先等一下', c: '先等一下' }, stay: { a: '留下來擋', b: '先走', c: '先走' }, lock: { b: '進結界打他', c: '進結界打他' }, wall: { a: '舉盾走前面', b: '躲在他後面打', c: '躲在他後面打' }, feast: { a: '收掉他', b: '停手留給他' }, inside: { b: '從反方向上', c: '從反方向上' }, dark: { b: '貼上去', c: '貼上去' }, look: { b: '一起打他', c: '一起打他' }, solo: { a: '親手收掉他', b: '控制他，留給他收' },
+    dig: { a: '正面拖住他們', b: '繞過去打他', c: '繞過去打他' }, turn: { a: '改打他', b: '改打他', c: '改打他' }, cross: { a: '在這一邊打', b: '到另一邊打' }, block: { b: '從正面壓上', c: '從正面壓上' }, net: { a: '一起往前推', b: '一起往前推', c: '一起往前推' }, decoy: { b: '打後面的人', c: '打後面的人' },
+    starve: { a: '先退，別給他收', b: '擋住他' }, allin: { c: '大招全放' }, empty: { a: '去搬禮物', b: '拖住他們', c: '拖住他們' }, grind: { a: '堵住這裡', b: '站在後面打', c: '站在後面打' }, shift: { a: '退下去回血', b: '換你吸引他' },
+    cannon: { b: '讓他丟你過去', c: '從正面一起上' }, cell: { b: '進結界砍他', c: '進結界打他' }, verdict: { b: '現在砍他', c: '一起打他' }, rouse: { a: '勇士完再開一次' }, domino: { a: '先把他們串住', b: '打這一個就好', c: '打這一個就好' }, courier: { c: '從正面拖住他' },
+    herd: { b: '等他跑過來' }, bath: { a: '把人吸在一起' }, tempo: { a: '對準拍子打', b: '對準拍子打', c: '對準拍子打' }, encore: { b: '放手打', c: '放手打' }
   };
   const PLAY = {}; PLAYS.forEach((p, i) => { if (p) { p.code = i; PLAY[p.id] = i; } });
   const CODE = {}; KINDS.forEach((k, i) => { if (k) { k.code = i; CODE[k.id] = i; } });
@@ -190,7 +206,7 @@
   const PLAN = {
     roam: '到處找人', press: '開打', poke: '邊拉邊打', retreat: '先退開', wait: '先等一下', kite: '拉開距離', bait: '騙他先出招', farm: '先疊血宴', combo: '接著放完連段',
     last: '跑不掉了，能換多少換多少', evade: '躲開他', deny: '跑遠一點，不讓他得利', cut: '截住要跑的人', feint: '假裝要退', break: '打破結界', lure: '引他踩陷阱', ride: '騎馬去撞他', finish: '收尾', escort: '跟著隊友', flank: '繞到他側面', lurk: '躲起來等他進來', lead: '引他過來', fake: '一起假裝撤退', behind: '躲在隊友後面打', shield: '舉盾走在前面', relief: '退到隊友後面換手', strike: '照戰術一起上', hold: '先等大家到位', spare: '留給隊友收', spread: '散開，不站在一起', guard: '守住入口', hunt: '去有動靜的地方',
-    loot: '去拿補給', gift: '去拿禮物', carry: '把禮物背回家', deliver: '送禮物', aid: '去幫隊友', follow: '跟著隊長', post: '守在隊長說的地方', push: '跟著隊友一起上', guide: '陪隊友去他想去的地方', ward: '守在隊友旁邊', gather: '跟隊友會合', cover: '斷後，讓隊友先走', join: '去隊友說的地方', sneak: '偷偷靠近', scout: '到處找人', swap: '換打別人'
+    loot: '去拿補給', gift: '去拿禮物', carry: '把禮物背回家', deliver: '送禮物', aid: '去幫隊友', follow: '跟著隊長', post: '守在隊長說的地方', push: '跟著隊友一起上', guide: '陪隊友去他想去的地方', ward: '守在隊友旁邊', gather: '跟隊友會合', cover: '斷後，讓隊友先走', join: '去隊友說的地方', sneak: '偷偷靠近', scout: '到處找人', swap: '換打別人', camp: '一起到補給旁邊整隊'
   };
   const TRIG = {
     first: '剛遇到他', target: '換了對手', hurt: '我掉了不少血', foehp: '他掉了不少血', joined: '又來了一個敵人', gone: '有敵人離開了', mateup: '隊友到了', matedown: '隊友倒了或走了', cast: '他交了一招', recast: '他的招應該回來了',
@@ -206,7 +222,9 @@
   };
   const FOR = {
     kill: '殺得掉', hp: '血太少', more: '我們人多', less: '他們人多', third: '旁邊有人等著撿便宜', nocd: '我的招還沒好', cd: '我的招好了', open: '他的招剛交掉', dead: '倒下要等很久', last: '復活次數快用完了', ahead: '快結束了，現在領先', behind: '快結束了，落後要拚', gift: '倒下禮物會掉光', goal: '這是現在的目標', off: '殺他不加分', exit: '留得住退路',
-    mate: '隊友需要我', told: '隊友說的', maybe: '隊友也只是猜的', called: '我叫大家一起退', fix: '照上次跟他打的結果', soon: '隊友快到了', alone: '一個人打不贏', sure: '人到齊再打比較穩', still: '他現在動不了', strong: '他現在正強', fed: '死給他會讓他變強', near: '離得近', close: '差不多，選有退路的', keep: '沒有新情況，照原本的', far: '太遠', safe: '打不到我', slow: '傷害不高', job: '講好由我來', carrier: '他背著禮物', gone: '看不到人', noexit: '跑不掉了', key: '他的關鍵招還沒交', wall: '現在打不動他', plan: '這個角色適合這樣打', trap: '陷阱就在旁邊', ring: '結界擋在中間', unarmed: '武器不在手上', chain: '連段還沒放完', shy: '他不肯過來', guise: '他以為我是別人', feast: '血宴還沒滿', clue: '有線索可以追', call: '隊友喊的', lone: '沒有隊友在旁邊，不單獨打他', free: '他現在騰不出手', ebb: '拖過去他的血宴就會掉', seal3: '身上三層咒印，等它過期', dance: '她的神龕快來了', ram: '等他從馬上下來', night: '煙囪會抓人', spare: '講好留給隊友收', walk: '護送背滿禮物的隊友', regroup: '隊友快復活了，先退回去等人到齊', pack: '一起走才不會落單', order: '隊長的指令', asked: '真人隊友說的', deal: '跟他說好先停火', lied: '他騙過我', full: '不缺東西', scout: '沒有別的線索', quick: '他剛變快，先拉開', champ: '他開了勇士歌利亞，先散開', stage: '隊友在指揮台上', smash: '拆掉敵方的指揮台'
+    mate: '隊友需要我', told: '隊友說的', maybe: '隊友也只是猜的', called: '我叫大家一起退', fix: '照上次跟他打的結果', soon: '隊友快到了', alone: '一個人打不贏', sure: '人到齊再打比較穩', still: '他現在動不了', strong: '他現在正強', fed: '死給他會讓他變強', near: '離得近', close: '差不多，選有退路的', keep: '沒有新情況，照原本的', far: '太遠', safe: '打不到我', slow: '傷害不高', job: '講好由我來', carrier: '他背著禮物', gone: '看不到人', noexit: '跑不掉了', key: '他的關鍵招還沒交', wall: '現在打不動他', plan: '這個角色適合這樣打', trap: '陷阱就在旁邊', ring: '結界擋在中間', unarmed: '武器不在手上', chain: '連段還沒放完', shy: '他不肯過來', guise: '他以為我是別人', feast: '血宴還沒滿', clue: '有線索可以追', call: '隊友喊的', lone: '沒有隊友在旁邊，不單獨打他', free: '他現在騰不出手', ebb: '拖過去他的血宴就會掉', seal3: '身上三層咒印，等它過期', dance: '她的神龕快來了', ram: '等他從馬上下來', night: '煙囪會抓人', spare: '講好留給隊友收', walk: '護送背滿禮物的隊友', regroup: '隊友快復活了，先退回去等人到齊', pack: '一起走才不會落單', order: '隊長的指令', asked: '真人隊友說的', deal: '跟他說好先停火', lied: '他騙過我', full: '不缺東西', scout: '沒有別的線索', quick: '他剛變快，先拉開', champ: '他開了勇士歌利亞，先散開', stage: '隊友在指揮台上', smash: '拆掉敵方的指揮台', r_wait: '分工：還沒開戰，先等', r_swap: '分工：血不夠，換人站前面', r_step: '分工：前面沒有人頂，先退一步', r_far: '分工：拉開才架得起來', r_out: '分工：招交完了，先退出來', r_heal: '分工：換我退下去補血', r_up: '分工：他們少人，一起壓上去',
+    r_storm: '他正強，拉開等時間過去', r_ebb: '他的強勢剛結束，反打', r_draw: '先騙他把招交出來', r_dry: '他的招交完了，趁現在', r_awe: '不正面硬闖，等他先出手', r_spent: '強勢過了，先退下來', r_nest: '開過槍，換個地方', r_vip: '守在要保護的人旁邊', r_chief: '我指揮，不接戰', r_den: '在佈置好的地方等他們來',
+    r_fishy: '可能是釣魚，不追', r_tight: '可能要挖後排，靠在一起', r_strung: '被線串住，先離開', r_safe: '領先又快結束了，守住就好',
   };
   const FLIP = {
     hp: (a) => `自己的血掉到 ${a[1]}% 以下`, castback: (a, n, k) => `他的「${k(a[1], a[2])}」回來（約 ${a[3]} 秒後）`, join: () => '再多一個敵人', matedown: () => '隊友倒下或離開', mateup: () => '隊友到了', lost: () => '看不到他', stale: (a) => `${a[1]} 秒沒有進展`, foehp: (a) => `他的血掉到 ${a[1]}% 以下`, see: () => '看到敵人', mail: () => '隊友有新的消息', ready: (a, n, k) => `自己的「${k(a[1], a[2])}」好了`, done: () => '東西拿到了'

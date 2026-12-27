@@ -10,8 +10,11 @@
  *   倒數 count  「三、二、一」：一次說完，帶著「幾秒後開始」，所以大家數到的是同一刻
  *   執行 go     每個人照自己的位置走位、放招。出第一招的人看有沒有中，沒中就說「停」，後面的人立刻收手（留著的招 HUSH 秒內不跟著丟）
  *   做完        看他有沒有倒下、掉了幾成血，記下成功還是失敗；失敗（停、或做完了沒有效果）兩次之後那一套就少用
+ *               第一步就沒騙到人、沒打中（停）算「被看穿」一次，同一場兩次之後整場都少用（this.tm.seen，不會忘）
+ *   選哪一套    照估的好處挑最高的；差不到 TIE 就選步驟少的（資料的 steps）。V0.49 的那幾套好處是「成功的機會 × 好處 − 失敗的機會 × 賠多少」（odds），這一場成功、失敗過會跟著調（this.tm.rec）
+ *   真人        不會分到關鍵的位置（只收到建議，mind-order.js）；他自己放了其中一招，做得到下一步的人直接接上（mind-foil.js 的 joinMan）
  *
- *   誰喊        有開場控制技能的人先、其次是看到最多敵人的人；其他人多等一下（RANK 秒），前面的人喊了就聽他的。
+ *   誰喊        指揮先（mind-role.js 的 chief；要用到自己的招的那幾套除外），再來是有開場控制技能的人、看到最多敵人的人；其他人多等一下（RANK 秒），前面的人喊了就聽他的。
  *   同時喊      比估的好處，大的那一套算數（一樣大就聽編號小的），另一個人說「聽你的」。估的好處 99 = 一定聽他的（留給之後真人喊的戰術）
  *
  * this.tm.play（現在這一套；沒有就是 null）：
@@ -37,13 +40,14 @@ const RANK = 0.3;               // 輪到前面的人先喊：每一位多等幾
 const LEAST = 0.4;              // 估的好處至少多少才喊
 const FAIL = 0.17, FORGET = 40; // 失敗兩次之後少算幾分；幾秒之後忘掉一次
 const EVERY = 0.35;             // 幾秒看一次有沒有適合的
+const TIE = 0.05;               // 好處差不到這麼多就選步驟少的
 const AGAIN = 6;                // 做完之後隔幾秒才再喊下一套：一直喊、一直停下來等，不如好好打
 const SKIP = 15;                // 有人說做不到（招還沒好、還鎖著…）的那一套，幾秒內不再問
 const AWAY = new Set(['gather', 'escort', 'join', 'hunt', 'roam']);
 const letter = (p, id) => (p.a === id ? 'a' : p.b === id ? 'b' : p.c === id ? 'c' : '');
 const others = (p) => [p.a, p.b, p.c].filter((id, i, l) => id && id !== p.by && l.indexOf(id) === i);
 
-P.startPlays = function (T) { T.play = null; T.playAt = 0; T.wantAt = 0; T.want = ''; T.hush = 0; T.hushed = null; T.spare = null; T.skip = {}; if (!T.fails) { T.fails = {}; T.plays = []; T.fell = {}; T.slain = {}; if (!T.noPlay) T.noPlay = null; } };
+P.startPlays = function (T) { T.play = null; T.playAt = 0; T.wantAt = 0; T.want = ''; T.hush = 0; T.hushed = null; T.spare = null; T.skip = {}; if (!T.rec) T.rec = {}; if (!T.fails) { T.fails = {}; T.plays = []; T.fell = {}; T.slain = {}; if (!T.noPlay) T.noPlay = null; } };
 
 // ------------------------------------------------------------------ 每次想的時候
 P.playTick = function (now, mates) {
@@ -69,6 +73,7 @@ P.playTick = function (now, mates) {
   if (D.id === 'feast' && !dead && on) T.spare = p.role === 'a' ? null : { who: p.who, by: p.a, until: Math.min(p.until, p.go + 1.6) };
   if (D.leave && !dead && on) T.spare = p.role === 'a' ? null : { who: p.who, by: p.a, until: p.until, hold: D.leave };      // V0.43 獨舞：他剩這麼多血的時候就停手，讓 a 收
   if (dead) { p.key = 1; if (!p.ok) p.ok = now; this.playEnd(now, D.won && !D.won(this, p, null, now) ? 'done' : 'win'); return; }
+  if (!p.key && D.broke && D.broke(this, p, on, now)) { if (mine) { this.say('halt', { who: p.who, play: D.code }, now, 0); this.sayOut(now); } this.playEnd(now, 'part'); return; }      // V0.49：第一招還沒出就做不下去了（要丟的人跑走了…）：不算被看穿
   const judge = D.first ? p[D.first] : p.by;
   if (!p.key && D.key) {
     const k = D.key(this, p, on, now); if (k > 0) { p.key = 1; p.keyAt = now; this.planAt = 0; }
@@ -92,6 +97,7 @@ P.mark = function (id, what) { const S = this.stats.play || (this.stats.play = {
 P.playEnd = function (now, how) {
   const T = this.tm, p = T.play; if (!p) return; const mine = p.by === this.look.me.id; T.play = null; T.spare = null; T.playAt = now + (how === 'drop' ? 1.2 : AGAIN); T.wantAt = 0; this.planAt = 0;
   if (p.st === 'go') {
+    { const r = T.rec[p.id] || (T.rec[p.id] = { w: 0, l: 0 }); if (how === 'win') r.w++; else if (how !== 'drop') r.l++; if (how === 'miss') T.seen[p.id] = (T.seen[p.id] || 0) + 1; if (how === 'miss' && p.D.back === 'step' && p.role) T.stepTo = now + 0.8; }      // V0.49：第一步沒中的退路是大家先退一步
     if (mine) { if (how === 'win' || how === 'done') this.mark(p.id, 'done'); if (how === 'win') this.mark(p.id, 'win'); if (how === 'miss') this.mark(p.id, 'miss'); }
     const F = T.fails[p.id] || (T.fails[p.id] = { n: 0, t: now }); if (how === 'win') F.n = Math.max(0, F.n - 1); else F.n = Math.min(4, F.n + 1); F.t = now;
     if (how === 'miss') { T.hush = now + HUSH; T.hushed = p.D.need && p.role ? p.D.need[p.role] || null : null; }
@@ -105,22 +111,26 @@ P.failed = function (id, now) { const F = this.tm.fails[id]; if (!F || !F.n) ret
 P.playCall = function (now, mates) {
   const T = this.tm, m = this.look.me, f = this.T; T.playAt = now + EVERY; if (this.under(now) === 2 || !f || !f.on || !f.seen || this.helpless || this.muted || this.wind || this.stance || (f.t.fl & CFG.FL.INVULN)) { T.wantAt = 0; return; }
   if (this.load().n >= 2 || (this.heist() && (this.plan.id === 'carry' || this.plan.id === 'deliver'))) return;      // 背著禮物：先回家
-  const boss = !!f.t.c.boss, horde = f.t.npc && !boss, near = this.partners(mates, f, now); if (!near.length) { T.wantAt = 0; return; }
+  const boss = !!f.t.c.boss, horde = f.t.npc && !boss, near = this.partners(mates, f, now), J = this.roleOn() ? T.job : null; if (!near.length) { T.wantAt = 0; return; }
   if (horde && this.near.length < 4) return;
   const cold = this.quiet(2); let b = null, D = null; for (const q of PLAYS) {
-    if (q.id === 'scatter' || (q.cold && !cold) || (boss && !q.boss) || (horde && !q.horde) || (T.noPlay && T.noPlay.has(q.id)) || now < (T.skip[q.id] || 0)) continue; const r = q.plan(this, f, near, now); if (!r || (q.own && q.need[letter(r, m.id)])) continue;      // 要用到我的招的：等我自己覺得現在該放那一招的時候才喊（playFirst），不為了湊戰術硬放
-    const n = this.failed(q.id, now); if (n >= 2) r.v -= FAIL * (n - 1); if (T.want === q.id) r.v += 0.03; if (r.v >= LEAST - (now < (T.bold || 0) ? 0.12 : 0) && (!b || r.v > b.v)) { b = r; D = q; }
+    if (q.id === 'scatter' || !this.playFits(q, J) || (q.cold && !cold) || (boss && !q.boss) || (horde && !q.horde) || (T.noPlay && T.noPlay.has(q.id)) || now < (T.skip[q.id] || 0)) continue; const r = q.plan(this, f, near, now); if (!r || (q.own && q.need[letter(r, m.id)])) continue;      // 要用到我的招的：等我自己覺得現在該放那一招的時候才喊（playFirst），不為了湊戰術硬放
+    r.v -= this.worn(q, now); if (T.want === q.id) r.v += 0.03; if (r.v >= LEAST - (now < (T.bold || 0) ? 0.12 : 0) && (!b || (Math.abs(r.v - b.v) < TIE ? (q.steps || 2) < (D.steps || 2) || ((q.steps || 2) === (D.steps || 2) && r.v > b.v) : r.v > b.v))) { b = r; D = q; }
   }
   if (!b) { T.wantAt = 0; T.want = ''; return; }
   // 輪到誰先喊
   if (T.want !== D.id || !T.wantAt) {
     const cc = this.ccOf({ me: true }, now) > 0, seen = this.near.filter((g) => g.seen).length; let k = 0;
-    if (!(b.a === m.id && (D.quick || (D.need && D.need.a)))) for (const o of near) { const his = this.ccOf(o, now) > 0, n = (T.heard[o.id] || {}).n || 0; if (his !== cc ? his : n !== seen ? n > seen : o.id < m.id) k++; }
+    if (!(b.a === m.id && (D.quick || (D.need && D.need.a)))) { if (J && J.chief && J.chief !== m.id && near.some((o) => o.id === J.chief)) k++; if (!(J && J.chief === m.id)) for (const o of near) { const his = this.ccOf(o, now) > 0, n = (T.heard[o.id] || {}).n || 0; if (his !== cc ? his : n !== seen ? n > seen : o.id < m.id) k++; } }
     T.want = D.id; T.wantAt = now + k * RANK;
   }
   if (now < T.wantAt) { T.playAt = Math.min(T.playAt, T.wantAt); return; }
   this.playAsk(D, b, f, now);
 };
+// 這一套現在用不用：關掉的（off）不用、看定位的那幾套要有分工，看模式的只在那個模式。關掉的只有指名要量、要測的時候（tools/bots.js 的 +only）才用得出來
+P.playFits = function (D, J) { return (!D.off || !!(this.tm.tryOff && this.tm.tryOff.has(D.id))) && (!(D.squad || D.combo) || !!J) && (!D.mode || D.mode === this.look.mode.id); };
+// 失敗過、被看穿過：少算幾分
+P.worn = function (D, now) { const n = this.failed(D.id, now), s = this.tm.seen && this.tm.seen[D.id] || 0; return (n >= 2 ? FAIL * (n - 1) : 0) + (s >= 2 ? 0.2 : 0); };
 // 找得到誰一起做：會說話的、剛剛還看得到他在哪裡的，他的畫面裡也看得到那個敵人，而且沒有正在跟別的敵人貼身打
 P.partners = function (mates, f, now) {
   const T = this.tm, L = this.look, W = L.map.PW, H = L.map.PH; return mates.filter((o) => {
@@ -131,8 +141,8 @@ P.partners = function (mates, f, now) {
 // 這幾秒沒有打到人、也沒有被打：還沒真的打起來
 P.quiet = function (sec) { const now = this.look.now; return now - this.hurtAt > sec && (!this.lastGive || now - this.lastGive > sec); };
 P.playAsk = function (D, b, f, now) {
-  const T = this.tm, m = this.look.me; T.wantAt = 0; T.want = ''; const v = Math.round(clamp(b.v, 0, 0.98) * 100), msg = { who: f.id, play: D.code, num: D.code, v, a: b.a || 0, b: b.b || 0, c: b.c || 0, x: Math.round(b.x), y: Math.round(b.y), tx: b.tx || 0 };
-  if (!this.say('play', msg, now, 1)) return false; T.play = this.newPlay(D, m.id, msg, now); this.mark(D.id, 'ask'); this.sayOut(now); return true;
+  const T = this.tm, m = this.look.me; T.wantAt = 0; T.want = ''; const v = Math.round(clamp(b.v, 0, 0.98) * 100), msg = { who: D.crowd ? 0 : b.who || f.id, play: D.code, num: D.code, v, a: b.a || 0, b: b.b || 0, c: b.c || 0, x: Math.round(b.x), y: Math.round(b.y), tx: b.tx || 0 };
+  if (!this.say('play', msg, now, 1)) return false; T.play = this.newPlay(D, m.id, msg, now); T.play.odds = b.odds || null; this.mark(D.id, 'ask'); this.sayOut(now); return true;
 };
 /*
  * 正要自己放一招，而旁邊的隊友配合得上（冷卻不到 20 秒的小招，打到一半的時候機會稍縱即逝，不等）：先喊那一套，大家數到同一刻再放，不要自己一個人先丟掉。
@@ -140,9 +150,9 @@ P.playAsk = function (D, b, f, now) {
  */
 P.playFirst = function (k, f, now) {
   const T = this.tm; if (!T.on || !T.deal || T.play || (this.under(now) === 2 && !(T.order.k === 'strike' && T.order.who === f.id)) || now < T.hush || now < T.playAt - EVERY || (k.cooldown < 20 && (!this.quiet(1.5) || f.still > 0.2)) || this.plan.id === 'last' || this.hpf < 0.25 || f.hpe < about(k).dmg || this.muted || this.load().n >= 2) return false;
-  for (const D of PLAYS) {
-    let slot = ''; for (const s in D.need || {}) if (D.need[s].indexOf(k.kind) >= 0) slot = s; if (!slot || (D.own && slot !== D.first) || (T.noPlay && T.noPlay.has(D.id)) || now < (T.skip[D.id] || 0) || (f.t.c.boss ? !D.boss : f.t.npc)) continue; const near = this.partners(this.knownMates(now), f, now); if (!near.length) return false;
-    const r = D.plan(this, f, near, now); if (!r) continue; const n = this.failed(D.id, now); if (n >= 2) r.v -= FAIL * (n - 1); if (r.v >= LEAST && r[slot] === this.look.me.id && this.playAsk(D, r, f, now)) return true;
+  const J = this.roleOn() ? T.job : null; for (const D of PLAYS) {
+    if (!this.playFits(D, J)) continue; let slot = ''; for (const s in D.need || {}) if (D.need[s].indexOf(k.kind) >= 0) slot = s; if (D.starts && D.starts(k)) slot = 'a'; if (!slot || (D.own && slot !== D.first) || (T.noPlay && T.noPlay.has(D.id)) || now < (T.skip[D.id] || 0) || (f.t.c.boss ? !D.boss : f.t.npc && !D.horde)) continue; const near = this.partners(this.knownMates(now), f, now); if (!near.length) return false;
+    const r = D.plan(this, f, near, now); if (!r) continue; r.v -= this.worn(D, now); if (r.v >= LEAST && r[slot] === this.look.me.id && this.playAsk(D, r, f, now)) return true;
   }
   return false;
 };
@@ -152,7 +162,7 @@ P.newPlay = function (D, by, m, now) {
 // 我這個位置做不做得到：回傳要幾秒，或做不到的原因
 P.playAble = function (p, now) {
   const D = p.D, f = this.foes.get(p.who), m = this.look.me, r = p.role, w = this.load(); if (!r) return 0;
-  if (this.helpless || this.muted) return 'busy'; if (w.n && w.pts >= 2) return 'gift'; if (this.hpf < 0.2 && !(D.id === 'swap' || D.id === 'stay')) return 'hp'; if (!f || !f.on) return 'blind';
+  if (this.helpless || this.muted) return 'busy'; if (w.n && w.pts >= 2) return 'gift'; if (this.hpf < 0.2 && !(D.id === 'swap' || D.id === 'stay')) return 'hp'; if (D.loose && D.loose.indexOf(r) >= 0) return 0; if (!f || !f.on) return 'blind';
   const g = this.T, T = this.tm; if (!D.quick && !f.seen) return 'far'; if (!D.quick && T.duty && now < T.duty.until && T.duty.foe !== f.id) return 'busy';      // 說好要去幫別人了
   if (g && g.on && g.seen && g !== f && !g.t.npc && !D.quick && (g.d < 90 ? f.d > g.d + 40 : g.d < 200 && !this.quiet(1.2))) return 'busy';      // 正在跟別人打
   let s = 0; for (const k of (D.need && D.need[r]) || []) { const K = CH.skillOfKind(m.c, k); if (!K || !Mind.usable(m.c, K, m.bits, m.lx, true) || (K.ult && !this.full())) return 'cd'; s = Math.max(s, K.ult ? this.look.hud.uc || 0 : this.upIn(k)); } if (s > 3) return 'cd';
@@ -173,17 +183,17 @@ P.hearPlay = function (m, now, alive) {
   this.reply('can', m, now, { eta: s, num: s > 0.35 ? Math.ceil(s) : 0 }); return { yes: true, news: true };
 };
 P.hearCan = function (m, now) { const p = this.tm.play; if (p && p.st === 'ask' && p.by === this.look.me.id && letter(p, m.from)) p.yes[m.from] = m.eta || 0; return null; };
-P.hearCant = function (m) { const p = this.tm.play; if (p && p.st !== 'go' && p.by === this.look.me.id && m.who === p.by && m.re === CODE.play && letter(p, m.from)) p.no = m.from; };
+P.hearCant = function (m) { const p = this.tm.play; if (p && p.st !== 'go' && p.by === this.look.me.id && m.who === p.by && m.re === CODE.play && letter(p, m.from)) { const l = letter(p, m.from); if (p.D.extra && p.D.extra.indexOf(l) >= 0) { p[l] = 0; if (others(p).length) return; } p.no = m.from; } };      // V0.49：少了這個位置也做得起來的，就少他一個照做
 P.hearCount = function (m, now, at) { const p = this.tm.play; if (!p || p.by !== m.from || p.D.code !== m.play || p.st === 'go') return null; p.st = 'count'; p.at = at + (m.eta || 0); p.until = p.at + 2; return { yes: true, news: false }; };
 P.hearHalt = function (m, now) { const p = this.tm.play; if (!p || p.D.code !== m.play || !(p.by === m.from || letter(p, m.from))) return null; const was = p.st; this.playEnd(now, was === 'go' ? 'miss' : 'drop'); return { yes: true, news: was === 'go' }; };
 
 // ------------------------------------------------------------------ 照做
 P.playPick = function (f, now) {
-  const T = this.tm, p = T.play; if (!p || p.who !== f.id || p.ok) return 0; const q = this.handy(f); return p.role ? 0.15 + 0.5 * q : p.st === 'go' || p.st === 'count' ? 0.2 * q : 0;      // 只輕輕拉一把，而且搆得到才拉：硬要他丟下眼前的人去打別人，轉身就是挨打（V0.35 量過）
+  const T = this.tm, p = T.play; if (p && p.D.pick && !p.ok) return p.D.pick(this, p, p.role, f, now); if (!p || p.who !== f.id || p.ok) return 0; const q = this.handy(f); return p.role ? 0.15 + 0.5 * q : p.st === 'go' || p.st === 'count' ? 0.2 * q : 0;      // 只輕輕拉一把，而且搆得到才拉：硬要他丟下眼前的人去打別人，轉身就是挨打（V0.35 量過）
 };
 // 排計畫的時候。f = 現在的對手（可能不是戰術要打的那一個；沒有對手是 null）。回傳 true = 往哪裡走已經決定了
 P.playMove = function (f, pl, now) {
-  const p = this.tm.play; if (!p || pl.id === 'last' && p.id !== 'stay') return false; const g = this.foes.get(p.who), t = g && g.on ? g : null; if (f && t && f !== t && f.d < 80 && p.id !== 'stay') return false;      // 別的敵人貼著我：先顧眼前
+  const p = this.tm.play; if (!p || pl.id === 'last' && p.id !== 'stay') return false; const g = this.foes.get(p.who), t = p.D.crowd ? f : g && g.on ? g : null; if (f && t && f !== t && f.d < 80 && p.id !== 'stay' && !(p.D.loose && p.D.loose.indexOf(p.role) >= 0)) return false;      // 別的敵人貼著我：先顧眼前
   const was = pl.id; let r = !!p.D.move && p.D.move(this, p, p.role, t, pl, now);
   // 有位置、要出的招還沒出：先走到打得到、看得到他的地方，不要跑去撿東西
   const R = p.role && p.D.reach && p.D.reach[p.role], N = p.role && p.D.need && p.D.need[p.role];
@@ -202,10 +212,14 @@ P.playAct = function (now) {
 };
 // 留著不放的招、喊停之後收手
 P.playCast = function (k, f, now) {
-  const T = this.tm, p = T.play; if (T.hushed && now < T.hush && T.hushed.indexOf(k.kind) >= 0) return -0.6; if (p && p.role === 'b' && p.D.leave && p.st !== 'go' && f.id === p.who && about(k).cc >= 0.45) return -9; if (!p || !p.role || !p.D.need) return 0; const l = p.D.need[p.role];      // leave：V0.43 獨舞，控制的招等數到一
+  const T = this.tm, p = T.play; if (T.hushed && now < T.hush && T.hushed.indexOf(k.kind) >= 0) return -0.6; if (p && p.role === 'b' && p.D.leave && p.st !== 'go' && f.id === p.who && about(k).cc >= 0.45) return -9; if (p && p.role && p.D.hold && !p.ok && p.D.hold(this, p, p.role, k, now)) return f.id === p.who && f.hpe < about(k).dmg * 0.8 ? 0 : -9; if (!p || !p.role || !p.D.need) return 0; const l = p.D.need[p.role];      // leave：V0.43 獨舞，控制的招等數到一
   if (!l || l.indexOf(k.kind) < 0 || p.shots[k.kind]) return 0;
   return f.id === p.who && f.hpe < about(k).dmg * 0.8 ? 0 : -9;      // 留著，等數到一；這一招就打得死他的話不用等
 };
+// 普攻現在可不可以出手（資料的 swing）：1 先不要、2 現在就出、0 照平常。大劍要提早舉，所以要和別人的招對好
+P.playSwing = function (f, now) { const p = this.tm.play; return p && p.role && p.D.swing && !p.ok && (p.st !== 'ask' && f.id === p.who || p.D.toss) ? p.D.swing(this, p, p.role, now) : 0; };
+// 說好由我拖住對方、別人去搬（搬空）：自己不要跑去撿
+P.toHold = function () { const p = this.tm.play; return !!(p && p.st === 'go' && p.D.mode === 'heist' && p.role && p.role !== 'a'); };
 P.playSet = function () { const p = this.tm.play; return !!(p && p.role && p.D.need && p.D.need[p.role] && !p.ok); };      // 正在等的那一招在這一套技能組：不要換走
 // 講好留給隊友收的人：普攻、會打死他的招都先停。他反過來要打死我、或收的人走遠了就不等了
 P.spared = function (f, now) {

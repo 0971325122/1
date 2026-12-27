@@ -259,7 +259,7 @@ class Mind {
       else if (e[0] === 'qsl') { this.swAt = -1e9; this.shotAt = -1e9; }      // 滑步取消收尾：滑完就能再出手
       else if (e[0] === 'cs') {
         const k = CH.skillByUid(m.c, e[5]); if (!k) continue;
-        if (e[2] === 1) { this.castAt[k.uid] = now; this.myCd[k.cdUid] = now + k.cooldown; this.link(k, now); this.lockTo = Math.max(this.lockTo, now + (about(k).wind ? 0 : about(k).lock)); this.stats.casts++; }
+        if (e[2] === 1) { this.castAt[k.uid] = now; this.tm.offerAt = 0; this.myCd[k.cdUid] = now + k.cooldown; this.link(k, now); this.lockTo = Math.max(this.lockTo, now + (about(k).wind ? 0 : about(k).lock)); this.stats.casts++; }
         else if (e[2] === 2 || e[2] === 6 || e[2] === 4) { if (k.kind === 'dash' || k.kind === 'behead') this.lockTo = now + (k.recover || 0.15); this.memo['end' + k.uid] = now; }
       } else if (e[0] === 'fy') { if (e[2] === 1) this.lockTo = now + e[5]; }
       else if (e[0] === 'w') this.swapAt = now;
@@ -284,7 +284,7 @@ class Mind {
         case 'die': this.fallen(e, now); break;
         case 'amd': this.teamAmend(e); break;
         case 'hit':
-          this.tally(e); if (this.pb) this.pubHit(e, now);
+          this.tally(e); if (this.pb) this.pubHit(e, now); else if (this.tm.on) this.roleHit(e, now);
           { const F = this.foes.get(e[2]), W = WEAPONS[e[7]]; if (F && W && W.form && e[3] > 0) F.nine |= 1 << W.form.no; }
           if (e[1] === m.id) { if (e[2] !== m.id) { this.hurtAt = now; this.hurtBy = e[2]; } }
           else if (e[2] === m.id) { if (e[3] > 0) this.lastGive = now; this.lastHit[e[1]] = { t: now, at: seen, w: e[7], dmg: e[3] }; }
@@ -573,4 +573,4 @@ class Mind {
 
 Mind.armOf = armOf; Mind.usable = usable; Mind.spacious = spacious; Mind.Foe = Foe;
 module.exports = { Mind, BEAT, STEP, danger, hyp, armOf, usable, spacious, gapsOf, clearLine, glide, drift, spareCc, follow, clamp, adiff, S, SH, PX, PY, FD, DX, DY, DB, SLOT };
-require('./mind-band.js'); require('./mind-act.js'); require('./mind-link.js'); require('./mind-duel.js'); require('./mind-move.js'); require('./mind-wits.js'); require('./mind-kit.js'); require('./mind-toss.js'); require('./mind-mode.js'); require('./mind-scope.js'); require('./mind-fate.js'); require('./mind-rival.js'); require('./mind-chain.js'); require('./mind-talk.js'); require('./mind-call.js'); require('./mind-play.js'); require('./mind-order.js'); require('./mind-pub.js'); require('./mind-heft.js');      // 其他的方法（出手、走位）裝到 Mind.prototype 上
+require('./mind-band.js'); require('./mind-act.js'); require('./mind-link.js'); require('./mind-duel.js'); require('./mind-move.js'); require('./mind-wits.js'); require('./mind-kit.js'); require('./mind-toss.js'); require('./mind-mode.js'); require('./mind-scope.js'); require('./mind-fate.js'); require('./mind-rival.js'); require('./mind-chain.js'); require('./mind-talk.js'); require('./mind-call.js'); require('./mind-play.js'); require('./mind-order.js'); require('./mind-pub.js'); require('./mind-heft.js'); require('./mind-role.js'); require('./mind-man.js'); require('./mind-trait.js'); require('./mind-foil.js');      // 其他的方法（出手、走位）裝到 Mind.prototype 上

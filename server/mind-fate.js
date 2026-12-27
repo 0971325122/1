@@ -102,7 +102,7 @@ P.weave = function (now) {
   return true;
 };
 // 「給我連結」：六秒內跟我要過的優先（血最少的 1、準備開大的 0.6）。V0.38
-P.askedTie = function (id, now) { const q = this.tm.ties && this.tm.ties[id]; return q && now - q.t < 6 ? q.w : 0; };
+P.askedTie = function (id, now) { const T = this.tm, q = T.ties && T.ties[id]; return Math.max(q && now - q.t < 6 ? q.w : 0, T.job && T.job.star === id ? 0.9 : 0, T.play && T.play.D.tie && T.play[T.play.D.tie] === id ? 0.95 : 0); };      // V0.49：正強的超級戰士優先連
 // 沒有對手的時候：跟著最需要我的那個隊友
 P.escort = function (now, pl) {
   const k = this.look.pact, w = k && !k.mine && this.look.tracks.get(k.id);

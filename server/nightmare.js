@@ -59,6 +59,8 @@ function makeNightmare(room, p, rnd) {
     say(m) { todo.push(() => radio.post(p, m)); },                // 說一句話：和按鍵一樣，等輪到的那一刻才說出去
     // V0.42：隊上誰是真人、隊長是誰（記分板和 HUD 上看得到的）；把現在做得出來的戰術報上去（變成隊長輪盤上的選項、給真人的建議）
     team() { return room.orders ? room.orders.crewOf(p) : { men: [], cap: 0 }; },
+    // V0.49：看出一個真人隊友實際的打法（server/mind-man.js）：房間記著，下一局補電腦的時候照這個算他
+    style(id, main) { todo.push(() => { for (const q of room.players.values()) if (q.id === id) (room.manStyle || (room.manStyle = new Map())).set(q.sid, main); }); },
     offer(list) { if (room.orders) todo.push(() => room.orders.offer(p, list)); }
   };
   // 接上螢幕。中途換成夢魘的電腦（單機換難度）要把「有變才送」的清單整份重送一次
@@ -90,7 +92,8 @@ function makeNightmare(room, p, rnd) {
      * deaf = 照樣喊，但是聽到、看到這幾種的時候不照做（shared/lines.js 的 id）
      */
     limit(o) {
-      const T = mind.tm, all = LINES.PLAYS.slice(1).map((q) => q.id); T.noCall = !!(o.talk || o.nocall); T.deaf = o.deaf ? new Set(o.deaf) : o.talk ? new Set(['regroup']) : null; T.noPlay = new Set(o.talk ? all : o.only ? all.filter((id) => o.only.indexOf(id) < 0) : o.no || []);
+      const T = mind.tm, all = LINES.PLAYS.slice(1).map((q) => q.id); T.noCall = !!(o.talk || o.nocall); T.deaf = o.deaf ? new Set(o.deaf) : o.talk ? new Set(['regroup']) : null; T.noRole = !!(o.talk || o.norole); if (T.noRole) { T.job = null; T.post = null; T.crewL = []; } if (o.rk) for (const q of o.rk) { const [k, v] = q.split('='); T.rk[k] = +v; }
+      T.tryOff = o.only ? new Set(o.only) : null; T.noPlay = new Set(o.talk ? all : o.only ? all.filter((id) => o.only.indexOf(id) < 0) : o.no || []);
     },
     ease(on) { mind.slack = !!on; },                 // 裝置跟不上：少想一點（server/local.js 決定；只看裝置快慢，每個夢魘都一樣）
     hurt() { /* 被誰打到由畫面上的 hit 事件知道 */ }

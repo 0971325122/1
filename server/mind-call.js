@@ -46,16 +46,16 @@ P.alertOf = function (kind, who, now, life) { const a = this.tm.alert[kind] || (
 // 喊一種警告：我知道、隊友也喊過的就不用再喊。n = 這件事現在到第幾級（等級、階段…升了才再喊一次）
 P.callOut = function (id, who, o, now, gap, n, life) {
   const T = this.tm, key = id + ':' + who, q = T.known[key]; if (q && now - q.t < gap && !(n !== undefined && n > q.n)) return false; const f = who && this.foes.get(who), x = o.x === undefined && f ? f.x : o.x, y = o.y === undefined && f ? f.y : o.y;
-  const w = 0.3 * this.before(x || this.look.me.x, y || this.look.me.y, now); if (o.sure !== 0 && w && !o.self) { if (!q || !q.seen || now - q.seen > 3) { T.known[key] = { t: q ? q.t : -1e9, n: q ? q.n : -1, seen: now }; return false; } if (now - q.seen < w) return false; }      // 編號小的隊友也看得到：讓他先說
+  const w = (T.noRole ? 0.3 : 0.45) * this.before(x || this.look.me.x, y || this.look.me.y, now); if (o.sure !== 0 && w && !o.self) { if (!q || !q.seen || now - q.seen > 3) { T.known[key] = { t: q ? q.t : -1e9, n: q ? q.n : -1, seen: now }; return false; } if (now - q.seen < w) return false; }      // 編號小的隊友也看得到：讓他先說
   delete o.self; o.who = who || 0; o.x = x; o.y = y; if (!this.say(id, o, now, 1)) return false; T.known[key] = { t: now, n: n === undefined ? 0 : n, seen: 0 }; this.alertOf(id, who, now, life); return true;
 };
 
 // ------------------------------------------------------------------ 每次收到新的事件：數血宴、數子彈
 P.callLearn = function (e, now) {
-  const T = this.tm; if (!T.on || !T.deal) return;
+  const T = this.tm; if (!T.on || !T.deal) return; if (e[0] === 'cs' && this.roleOn()) this.foilLearn(e, now);
   if (e[0] === 'hit') { const t = this.look.tracks.get(e[2]); if (e[3] > 0 && t && t.c && t.c.passive && t.c.passive.kind === 'bloodfeast' && e[1] !== e[2]) T.feast[e[2]] = (T.feast[e[2]] || 0) + e[3] / 10 * ((t.fl & FL.FRENZY) ? 2 : 1); }
   else if (e[0] === 'hxf') T.shots[e[1]] = (T.shots[e[1]] || 0) + 1;
-  else if (e[0] === 'die') { delete T.feast[e[1]]; delete T.shots[e[1]]; delete T.freed[e[1]]; delete T.lovers[e[1]]; delete T.ccs[e[1]]; for (const k in T.alert) delete T.alert[k][e[1]]; for (const k in T.known) if (k.endsWith(':' + e[1])) delete T.known[k]; const L = T.lovers; for (const k in L) if (L[k].by === e[1]) delete L[k]; }
+  else if (e[0] === 'die') { delete T.fan[e[1]]; delete T.peak[e[1]]; delete T.feast[e[1]]; delete T.shots[e[1]]; delete T.freed[e[1]]; delete T.lovers[e[1]]; delete T.ccs[e[1]]; for (const k in T.alert) delete T.alert[k][e[1]]; for (const k in T.known) if (k.endsWith(':' + e[1])) delete T.known[k]; const L = T.lovers; for (const k in L) if (L[k].by === e[1]) delete L[k]; }
   else if (e[0] === 'cs' && e[2] === 1) { const t = this.look.tracks.get(e[1]); if (t && t.c && t.c.pact) T.freed[e[1]] = true; }      // 放得出技能 = 契約已經解除
 };
 // 這個吸血鬼現在大概幾層：看得到的樣子（15、35、60 層各有不同）是下限，加上看到他打出去的傷害
@@ -110,7 +110,7 @@ P.callTick = function (now, mates) {
   if (md.boss && L.boss) {
     for (const g of this.near) if (g.t.npc && g.wind && g.wind.at - now > 0.7 && (g.wind.s.dmg >= 60 || g.wind.s.r >= 80)) this.callOut('bigmove', g.id, {}, now, 4, undefined, 3);
     for (const d of this.dangers) if (d.at - now > 0.45 && (d.r >= 70 || d.len >= 150) && hyp(d.x - m.x, d.y - m.y) < 260) { this.callOut('bigmove', L.boss[2], { x: d.x, y: d.y }, now, 4, undefined, 3); break; }
-    const held = L.boss[8]; if (held && held !== m.id && this.hpf > 0.3 && !T.rescue) { const t = L.tracks.get(held), q = T.heard[held], him = t && now - t.t < 3 ? t : q && now - q.t < 6 ? q : null; let k = him ? 0 : 1; if (!him) { for (const id in T.heard) if (+id < m.id && +id !== held && L.roster[id]) k++; } else for (const o of mates) if (o.id !== held && o.hpf > 0.35 && hyp(o.x - him.x, o.y - him.y) + (o.id < m.id ? -25 : 25) < hyp(m.x - him.x, m.y - him.y)) k++; if (!T.heldAt || T.heldWho !== held) { T.heldAt = now; T.heldWho = held; } if (now >= T.heldAt + k * 0.45 && this.say('rescue', { who: held, x: (him || m).x, y: (him || m).y }, now, 5)) T.rescue = m.id; }
+    const held = L.boss[8]; if (held && held !== m.id && this.hpf > 0.3 && !T.rescue) { const t = L.tracks.get(held), q = T.heard[held], him = t && now - t.t < 3 ? t : q && now - q.t < 6 ? q : null; let k = him ? 0 : 1; if (!him) { for (const id in T.heard) if (+id < m.id && +id !== held && L.roster[id]) k++; } else for (const o of mates) if (o.id !== held && o.hpf > 0.35 && hyp(o.x - him.x, o.y - him.y) + (o.id < m.id ? -25 : 25) < hyp(m.x - him.x, m.y - him.y)) k++; if (!T.heldAt || T.heldWho !== held) { T.heldAt = now; T.heldWho = held; } if (now >= T.heldAt + k * (T.noRole ? 0.45 : 0.65) && this.say('rescue', { who: held, x: (him || m).x, y: (him || m).y }, now, 5)) T.rescue = m.id; }
     if (!held) { T.rescue = 0; T.heldAt = 0; }
     if (L.boss[7] === 1 && L.boss[0] === 3 && !T.known.onelife) { let k = 0; for (const id in T.heard) if (+id < m.id && L.roster[id]) k++; if (now - (T.oneAt || (T.oneAt = now)) >= 1.3 * k) { T.known.onelife = { t: now, n: 0 }; this.say('onelife', { x: m.x, y: m.y }, now, 60); } }
   } else if (md.coop) {
@@ -188,7 +188,7 @@ const CALL_HEAR = {
     if (M.stake('aid', m.pts || 3, d) < M.goalNow(now)) return { no: 'goal', news: false }; if (M.tm.later.some((q) => q.m.k === CODE.full)) return null; M.tm.later.push({ at: now + s * 0.25, m, eta: s }); return { yes: true, news: true };
   }
 };
-P.callHear = function (id, m, now, at, alive) { const h = CALL_HEAR[id], b = h ? undefined : this.bandHear(id, m, now, at, alive); return h ? h(this, m, now, at, alive) : b === undefined ? null : b; };
+P.callHear = function (id, m, now, at, alive) { const h = CALL_HEAR[id] || require('./mind-foil.js').FOIL_HEAR[id], b = h ? undefined : this.bandHear(id, m, now, at, alive); return h ? h(this, m, now, at, alive) : b === undefined ? null : b; };
 
 // ------------------------------------------------------------------ 怎麼做
 P.callPick = function (f, now) {

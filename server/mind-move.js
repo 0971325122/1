@@ -129,6 +129,7 @@ P.walk = function (now) {
   // 卡住了：換個方向走開
   if (now - this.stuckAt > 0.5) {
     if (this.di && hyp(m.x - this.stuckX, m.y - this.stuckY) < 5) { this.kick = now + 0.35; this.kickD = 1 + Math.floor(this.rnd() * 8); this.path = null; }
+    else if (!this.di && wp && wp.last && this.plan.id === 'loot' && !this.near.length && hyp(m.x - this.stuckX, m.y - this.stuckY) < 5 && hyp(wp.x - m.x, wp.y - m.y) > 3) { this.kick = now + 0.3; this.kickD = dirOf(wp.x - m.x, wp.y - m.y); }      // V0.49：差幾步就到補給了，卻因為旁邊是箱子停下來：直接走過去
     this.stuckX = m.x; this.stuckY = m.y; this.stuckAt = now;
   }
   const a = this.arm, c = this.wk, can = this.canRun && !L.hud.ex && this.st > 6;
@@ -291,6 +292,7 @@ P.judge = function (c, now) {
   // ---- 碰到就會死的人突然冒出來：先閃再說，不要還在他猜得到的地方（照原來的方向再走 0.4 秒會到的那一點） ----
   if (now < this.duck) v += Math.min(1, hyp(PX[4] - m.x - this.ovx * 0.4, PY[4] - m.y - this.ovy * 0.4) / 60) * 0.7;
   if (this.tm.apart && now < this.tm.apart.until) v += this.apartAt(PX[5], PY[5]); else if (L.night && this.boxShy()) v += this.huddleAt(PX[5], PY[5]);                       // V0.38：散開
+  if (this.tm.post) v += this.postAt(PX[5], PY[5]);                          // V0.49：照定位站（mind-role.js）
   if (this.tm.shy && this.tm.shy.length) v += this.shyAt(PX[5], PY[5]);      // V0.42：隊友說「小心」的地方
   // ---- 敵方的結界：換到另一邊的走法會被彈回來 ----
   for (const r of this.rings) for (let s = 1; s <= S; s++) { const d = hyp(PX[s] - r.x, PY[s] - r.y); if (r.in ? d > r.r - 2 : d < r.r + 2) { v -= (18 / myHp + 0.12) * (1 - 0.05 * s); break; } }

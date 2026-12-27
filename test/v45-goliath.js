@@ -10,6 +10,7 @@
 const H = require('./harness.js');
 const { group, assert, near, finish, CFG, IN } = H;
 const CH = require('../shared/characters.js'), ST = require('../shared/status.js'), W = require('../shared/weapons.js');
+const Roles = require('../shared/roles.js');
 const Goliath = require('../server/goliath.js'), { Room } = require('../server/room.js');
 const test = (n, f) => (process.env.GO_ONLY && n.indexOf(process.env.GO_ONLY) < 0 ? null : H.test(n, f));
 const { WEAPONS, ACT } = W, WI = W.weaponConfig.index;
@@ -243,9 +244,9 @@ const OX = 400, OY = 320;
     const y = go(1), n = go(0.25); assert(y.gsw && y.gsl && y['cs1:1'] && y['cs0:3'] && y['cs0:1'] && y.gld, J(y)); assert(!n['cs0:1'] && !n.gld, '殘血的也同意了 ' + J(n));
   });
   await test('夢魘：打法資料寫齊（自己對每個正式角色、每個正式角色對他、測試用角色）；主標籤平常是坦克、勇士歌利亞期間是主攻手', () => {
-    const all = CH.visible(false).map((c) => c.id).filter((id) => !/^t_/.test(id)), B = Book.BOOK.goliath; for (const id of all) { assert(B.vs[id] && B.vs[id].note, '少了對 ' + id); assert(Book.BOOK[id].vs.goliath && Book.BOOK[id].vs.goliath.note, id + ' 少了對歌利亞'); assert(Book.ROLES[Book.roleOf(CH.get(id))], id + ' 沒有主標籤'); }
+    const all = CH.visible(false).map((c) => c.id).filter((id) => !/^t_/.test(id)), B = Book.BOOK.goliath; for (const id of all) { assert(B.vs[id] && B.vs[id].note, '少了對 ' + id); assert(Book.BOOK[id].vs.goliath && Book.BOOK[id].vs.goliath.note, id + ' 少了對歌利亞'); assert(Roles.has(CH.get(id)), id + ' 沒有主標籤'); }
     const RV = require('../server/playbook-rivals.js').RIVALS; for (const k in RV) assert(RV[k].vs.goliath, k); for (const k of GO.skills) if (k) assert(Book.KINDS[k.kind], k.kind);
-    assert(Book.roleOf(GO, { lx: 0 }) === 'tank' && Book.roleOf(GO, { lx: CH.lure.CHAMP }) === 'carry' && Book.ROLE.goliath.traits.join() === '重甲,投擲者,一擊必殺', '標籤');
+    assert(Roles.of(GO, 0, 0).main === 'tank' && Roles.of(GO, 0, CH.lure.CHAMP).main === 'carry' && Roles.of(GO, 0, 0).tags.join() === '重甲,投擲者,威懾者' && Roles.of(GO, 0, CH.lure.CHAMP).tags.join() === '超級戰士,一擊必殺', '標籤');
   });
   await test('夢魘自己：動不了的人馬上砍、砍得中；跑得掉的不追、不對著空氣揮', () => {
     let stun = 0, hit = 0, air = 0; for (let g = 0; g < 4; g++) { const w = squad(710 + g, { plain: true }), a = w.bot('A', 'goliath', SX - 30, SY, 0), e = w.man('敵', 'wendigo', SX + 14, SY, 1); w.start(); w.tough(e); w.tough(a.p); a.p.ccd.fill(w.room.time + 90); w.on = (v) => { if (v[0] === 'gsw' && v[1] === a.p.id) stun++; if (v[0] === 'hit' && v[2] === a.p.id) hit++; }; w.run(sec(4.5), () => { e.stunUntil = w.room.time + 1; }); assert(!a.stats.errors, a.lastError && a.lastError.stack);

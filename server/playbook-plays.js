@@ -1,6 +1,6 @@
 'use strict';
 /*
- * PIXEL ARENA V0.38 - 夢魘的戰術資料：十八套，每一套一筆
+ * PIXEL ARENA V0.38 - 夢魘的戰術資料：十八套，每一套一筆（V0.49 看定位、看模式的十一套在 server/playbook-squad.js，角色組合的十套在 server/playbook-combo.js，由這裡載入接在後面）
  *
  * 這個檔案只有「怎麼打」：什麼情形可以用、誰站哪個位置、每個位置做什麼、怎樣算打中第一招、怎樣算做完、怎樣算成功。
  * 流程（提議 → 可以／差幾秒 → 倒數 → 執行 → 停、兩人同時喊、失敗兩次就少用、統計）在 server/mind-play.js，名稱在 shared/lines.js 的 PLAYS。
@@ -229,7 +229,7 @@ const PLAYS = [
       if (role !== 'b' || p.st !== 'go' || p.shots.downpour || !f || now - p.go > 1) return null; const o = M.where(f, 0.8, { x: 0, y: 0 }), q = spot(M, o.x, o.y, 30); q.kind = 'downpour'; return q;
     },
     move(M, p, role, f, pl, now) { if (!f || role !== 'a' || p.key === 1) return false; pl.band = [f.arm.gun ? 110 : Math.max(100, f.arm.R + 50), 205]; pl.wB = 0.5; pl.sprint = 1; return false; },
-    key(M, p, f, now) { const at = p.shots.vortex; if (M.look.me.id !== p.a) { const z = f && M.look.haz.find((h) => h.k === 'zone' && h.kind === 3 && !M.hostileTo(h.o) && hyp(h.x - f.x, h.y - f.y) < h.r); return z ? 1 : 0; } if (!at) return now - p.go > 2.2 ? -1 : 0; if (now - at < 0.5) return 0; return f && M.look.haz.some((h) => h.k === 'zone' && h.o === p.a && hyp(h.x - f.x, h.y - f.y) < h.r) ? 1 : now - at > 0.8 ? -1 : 0; },
+    key(M, p, f, now) { const at = p.shots.vortex; if (M.look.me.id !== p.a) { const z = f && M.look.haz.find((h) => h.k === 'zone' && h.kind === 2 && !M.hostileTo(h.o) && hyp(h.x - f.x, h.y - f.y) < h.r); return z ? 1 : 0; } if (!at) return now - p.go > 2.2 ? -1 : 0; if (now - at < 0.5) return 0; return f && M.look.haz.some((h) => h.k === 'zone' && h.o === p.a && hyp(h.x - f.x, h.y - f.y) < h.r) ? 1 : now - at > 0.8 ? -1 : 0; },
     done: (M, p, f, now) => p.key === 1 && now - p.go > 3.2
   },
   {
@@ -339,6 +339,8 @@ const PLAYS = [
     won: (M, p) => M.tm.slain[p.who] === p.a
   }
 ];
+const U = { hyp, clamp, adiff, pick, from, lone, fit, strike, go, wait, spot, caught, hot, has, anchored, lx };
+PLAYS.push(...require('./playbook-squad.js')(U)); PLAYS.push(...require('./playbook-combo.js')(U));
 const BY = {}; for (const D of PLAYS) { D.code = LINES.PLAY[D.id]; BY[D.id] = D; BY[D.code] = D; }
 
 module.exports = { PLAYS, BY };

@@ -26,6 +26,7 @@ const { Room } = require('./room.js');
 const { cleanOptions: cleanStory } = require('./story.js');
 const Bots = require('./bots.js');
 const Levels = require('./botlevels.js');
+const Lineup = require('./lineup.js');
 const { Teams } = require('./teams.js');
 
 const BOT_COUNTS = [1, 3, 5, 7, 11, 15];
@@ -292,10 +293,13 @@ class LocalServer {
     const names = Bots.NAMES.slice();
     for (let i = names.length - 1; i > 0; i--) { const j = Math.floor(this.rnd() * (i + 1)); const t = names[i]; names[i] = names[j]; names[j] = t; }
     const start = Math.floor(this.rnd() * Bots.ARCHETYPES.length);
+    // V0.49：夢魘隊友看隊上缺什麼定位來挑角色（喪屍、Boss）
+    const mates = room.coop && Levels.picks(this.mateLevel) ? Bots.ARCHETYPES.map((a, i) => i).filter((i) => room.mode.id !== 'boss' || Bots.ARCHETYPES[i].boss !== false).map((i) => [this.rnd(), i]).sort((a, b) => a[0] - b[0]).map((q) => q[1]) : null, have = [...room.players.values()].filter((p) => !p.zb).map((p) => ({ c: p.chr.id }));
     for (let i = 0; i < n && !room.full; i++) {
+      const seat = mates ? Lineup.pick(mates, have, n) : -1, as = seat >= 0 ? Bots.loadoutOf(seat) : null; if (as) have.push({ c: as.c });
       const sock = { id: 'bot-' + (i + 1), emit() {} };
       const name = Bots.NAME_PREFIX + (names[i % names.length] || ('電腦' + (i + 1)));
-      const p = room.addPlayer(sock, name, { loadout: Bots.pickLoadout(this.rnd, start + i, room.mode.id), pid: null, rk: null });
+      const p = room.addPlayer(sock, name, { loadout: as || Bots.pickLoadout(this.rnd, start + i, room.mode.id), pid: null, rk: null });
       if (!p) break;
       this.brains.push(Levels.make(room, p, room.coop ? this.mateLevel : this.level, this.rnd));      // V0.32：合作的模式（喪屍、Boss）裡電腦是隊友
     }

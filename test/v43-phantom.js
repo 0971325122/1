@@ -299,7 +299,7 @@ const OX = 400, OY = 320;
 
   group('不洩漏、角色圖');
   await test('加護目標、下一把、九格、加護幾層：別人的封包裡都沒有；目標穿著皮的時候本人也認不出來', () => {
-    const r = mkRoom(), a = join(r, 'A', 'phantom'), b = join(r, 'B', 'skinwalker'), c = join(r, 'C', 'vampire'); place(r, a, OX, OY, 0); place(r, b, OX + 60, OY, 0); place(r, c, OX + 90, OY + 40, 0); ph(r, a, { prey: b.id, bless: 5 }); run(r, 2);
+    const r = mkRoom(), a = join(r, 'A', 'phantom'), b = join(r, 'B', 'skinwalker'), c = join(r, 'C', 'vampire'); place(r, a, OX, OY, 0); place(r, b, OX + 60, OY, 0); place(r, c, OX + 90, OY + 40, 0); run(r, 2); ph(r, a, { prey: b.id, bless: 5 }); run(r, 1);      // 先跑兩刻：剛進場會自己抽一個目標
     assert(a.snap.me.vf && a.snap.me.vf[4] === b.id && !b.snap.me.vf && !c.snap.me.vf, '沒穿皮'); r.debug(b, { cmd: 'skin', of: c.id, wear: 1, left: 20 }); run(r, 2); assert(a.snap.me.vf[4] === -1, '穿著皮還認得出來：' + a.snap.me.vf[4]);
   });
   await test('角色圖 48×48：八個方向、每一格都不一樣、沒有碰到邊；有面具的那一套看得到面具，碎了的看得到傷痕和暗紅內襯', () => {

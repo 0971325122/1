@@ -50,6 +50,7 @@ P.startTeam = function () {
   }
   this.startCalls(T, T.round !== this.look.round);                 // V0.38：特殊呼叫（mind-call.js）、戰術（mind-play.js）
   this.startOrders(T, T.round !== this.look.round);                // V0.42：真人說的情報、隊長的指令（mind-order.js）
+  this.startRoles(T, T.round !== this.look.round);                 // V0.49：定位與分工（mind-role.js）
   // 新的一回合：大家的冷卻都重來，之前聽說的都不算數了
   if (T.round !== this.look.round) { T.round = this.look.round; for (const k of ['told', 'sent', 'had', 'intel', 'heard', 'eye', 'calls']) T[k] = {}; }
   // 倒下：分工、答應過的事都取消；聽來的消息留著
@@ -138,6 +139,7 @@ P.talk = function (now) {
   const T = this.tm, L = this.look, m = L.me; if (!T.on || !T.deal) return;
   if (T.later.length) this.answer(now);
   this.orderTick(now);                                                // V0.42：隊長的指令還在不在、報上做得出來的戰術
+  if (this.roleOn()) { this.divide(now); this.sneakTick(now, this.knownMates(now)); this.foilTick(now, this.knownMates(now)); }      // V0.49：分工、有沒有人繞到後面、看不看得出他們在用什麼戰術
   this.playTick(now, this.knownMates(now));                           // V0.38：正在做的戰術、要不要喊一套
   if (T.queue.length) this.sayOut(now);
   if (now < T.talkAt) return; T.talkAt = now + 0.2; if (!this.teamSize(now)) return;
@@ -251,7 +253,8 @@ P.callFocus = function (now, mates) {
   if (F && F.who === b.id && (F.by !== me.id || F.until - now > 1.5)) return;                  // 已經在集火他了
   if (F && F.by !== me.id && now - F.t < 2.5) return;                                           // 隊友剛喊過：先照他的
   // 有控制開場的人先喊；其他人等一下下，別人先喊了就照他的
-  if (!T.callAt) { const mine = this.ccOf({ me: true }, now) > 0; let k = 0; for (const o of close) { const his = this.ccOf(o, now) > 0; if (his !== mine ? his : o.id < me.id) k++; } T.callAt = now + k * 0.35; } if (now < T.callAt) return; T.callAt = 0;
+  const J = this.roleOn() && T.rk.lead ? T.job : null, chief = J && J.lead && (J.lead === me.id || close.some((o) => o.id === J.lead)) ? J.lead : 0;      // V0.49：主攻手決定集火誰
+  if (!T.callAt) { const mine = this.ccOf({ me: true }, now) > 0; let k = 0; for (const o of close) { const his = this.ccOf(o, now) > 0; if (chief ? o.id === chief : his !== mine ? his : o.id < me.id) k++; } T.callAt = now + (chief === me.id ? 0 : k * 0.35); } if (now < T.callAt) return; T.callAt = 0;
   const j = this.share(b, close, now); if (!this.say('focus', { who: b.id, x: b.x, y: b.y, cc: j.cc, tank: j.tank, save: j.save }, now, 1.5)) return;
   T.focusSaid = now; T.focus = { who: b.id, by: me.id, x: b.x, y: b.y, t: now, until: now + 5, cc: j.cc, tank: j.tank, save: j.save }; this.myRole();
 };
@@ -310,7 +313,8 @@ const HEAR = {
     T.calls[m.from] = { x: m.x, y: m.y, who: m.who || 0, n: m.n || 1, t: now, took: 0 };
     const no = reject(M, m, now, m.who); if (no) { T.later.push({ at: now + 0.1, m, no }); return { no, news: true }; }
     // 有隊友比我近、又有空：先讓他回答，免得大家都去
-    const eta = etaTo(M, m.x, m.y); let wait = 0; for (const o of M.knownMates(now)) if (o.id !== m.from && o.hpf > 0.35 && hyp(o.x - m.x, o.y - m.y) + 30 < hyp(M.look.me.x - m.x, M.look.me.y - m.y)) wait = 0.4;
+    const eta = etaTo(M, m.x, m.y); let wait = 0; for (const o of M.knownMates(now)) if (o.id !== m.from && o.hpf > 0.35 && hyp(o.x - m.x, o.y - m.y) + 30 < hyp(M.look.me.x - m.x, M.look.me.y - m.y)) wait = T.noRole ? 0.4 : 0.75;      // V0.49：主攻手會先喊集火，兩句話隔 PAUSE 秒，所以多等一下
+   
     T.later.push({ at: now + wait, m, eta }); return { yes: true, news: true };
   },
   focus(M, m, now, at, alive) {
@@ -342,6 +346,7 @@ const HEAR = {
     if (M.hpf > 0.5) { T.later.push({ at: now, m, no: 'fine' }); return { no: 'fine', news: true }; }
     T.safeTo = now + 4; T.later.push({ at: now, m, eta: 0 }); return { yes: true, news: true };
   },
+  front: () => ({ yes: true, news: false }), sneak(M, m, now, at, alive) { return M.hearSneak(m, now, alive); },      // V0.49
   play(M, m, now, at, alive) { return M.hearPlay(m, now, alive); }, can(M, m, now) { return M.hearCan(m, now); }, count(M, m, now, at) { return M.hearCount(m, now, at); }, halt(M, m, now) { return M.hearHalt(m, now); }, yours: () => null,
   ok(M, m, now) { const T = M.tm; if (T.doubt[m.from]) T.doubt[m.from] = -1; if (m.who === M.look.me.id && (m.re === CODE.help || m.re === CODE.focus)) { T.coming[m.from] = now + Math.min(8, (m.eta || 0) + 1.5); return { news: m.re === CODE.help }; } const c = T.calls[m.who]; if (c && m.re === CODE.help) c.took = (c.took || 0) + 1; return null; },
   no(M, m, now) { const T = M.tm; M.hearCant(m); if (m.who === M.look.me.id) { if (m.re !== CODE.play) delete T.coming[m.from]; return { news: m.re === CODE.help }; } return null; }
@@ -366,7 +371,7 @@ P.answer = function (now) {
 // ------------------------------------------------------------------ 照做
 // 選目標的加分：講好集火的人、追著隊友打的人
 P.teamPick = function (f, now) {
-  const T = this.tm; if (!T.on) return 0; let s = T.deal ? this.playPick(f, now) + this.callPick(f, now) * this.handy(f) + this.bandPick(f) : 0; const F = T.focus; s += this.askPick(f, now);
+  const T = this.tm; if (!T.on) return 0; let s = T.deal ? this.playPick(f, now) + this.callPick(f, now) * this.handy(f) + this.bandPick(f) : 0; const F = T.focus; s += this.askPick(f, now) + this.rolePick(f, now);
   if (F && F.who === f.id && now < F.until) { const q = this.handy(f); s += (FOCUS + WEAK * (1 - Math.min(1, f.hp / f.t.max))) * q; }
   if (T.cover && now < T.cover.until) { if (T.peel === f.id) s += 0.5; } else if (T.peel) T.peel = 0;
   if (T.role === 'save') for (const o of this.knownMates(now)) if (o.seen && o.hpf < 0.4 && hyp(o.x - f.x, o.y - f.y) < 120) { s += 0.6; break; }      // 留著救人的：先打追著血少的隊友的那個
@@ -376,7 +381,7 @@ P.teamPick = function (f, now) {
 P.handy = function (f) { let d = 1e9; for (const g of this.near) if (g.seen && g.d < d) d = g.d; return clamp(1 - Math.max(0, f.d - Math.max(d, this.arm.gun ? this.arm.R * 0.8 : this.arm.R)) / EXTRA, 0, 1); };
 // 控制技能接著放，不要疊在一起
 P.teamCast = function (k, f, now) {
-  const T = this.tm; if (!T.on) return 0; let v = T.deal ? this.playCast(k, f, now) : 0; v += this.askCast(k, f, now); if (T.deal && about(k).dmg >= f.hpe * 0.8 && this.spared(f, now)) v -= 0.8; if (!cc(k)) return v; v += this.pinWorth(k, f, now); const F = T.focus, me = this.look.me.id, s = about(k);
+  const T = this.tm; if (!T.on) return 0; let v = T.deal ? this.playCast(k, f, now) : 0; v += this.askCast(k, f, now) + this.roleCast(k, f, now); if (T.deal && about(k).dmg >= f.hpe * 0.8 && this.spared(f, now)) v -= 0.8; if (!cc(k)) return v; v += this.pinWorth(k, f, now); const F = T.focus, me = this.look.me.id, s = about(k);
   if (F && F.who === f.id && now < F.until) { if (F.cc === me) v += f.still < 0.15 ? 0.25 : 0; else if (F.cc && now - F.t < 1.2 && f.still < 0.1) v -= WAIT; }
   if (T.hold && T.hold.who === f.id && now < T.hold.until) v -= HOLD;
   if (this.ch.s.near && f.still > (s.delay || 0) + 0.45) v -= CHAIN;
@@ -454,15 +459,18 @@ P.teamArrow = function (a, dt, tree) {
  * 帶頭的人走慢一點，有人落後就停下來等一下；傷得重的人先去找補給。偷禮物的時候大家各撿各的，不用這一套。
  */
 P.together = function (now, pl) {
-  const T = this.tm, m = this.look.me; if (!T.on || !T.deal || this.heist() || this.hpf < 0.45) return false; let lead = null, heavy = null, far = 0;
+  const T = this.tm, m = this.look.me; if (!T.on || !T.deal || this.heist()) return false; if (this.hpf < 0.45) return this.roleCamp(now, pl); let lead = null, heavy = null, far = 0;
   if (this.gateStand(now, pl)) return true;      // 說好我守門（V0.38，mind-call.js）
+  if (!(T.gate && now < T.gate.until) && (this.roleGear(now, pl) || this.roleCamp(now, pl))) return true;       // V0.49：有人傷得重、還沒回來，一起到補給旁邊整隊（mind-role.js）
   for (const o of this.knownMates(now)) { const d = hyp(o.x - m.x, o.y - m.y); if (o.id < (lead ? lead.id : m.id)) lead = o; if (Mind.hefty(o.c)) heavy = heavy && heavy.id < o.id ? heavy : o; if (d > far && d < 420) far = d; }
   if (Mind.hefty(m.c)) lead = null; else if (heavy) lead = heavy;      // V0.45：拿大劍的人走最前面，大家跟著他
+  const W = this.roleTrail(now); if (W) lead = W.lead;                    // V0.49：坦克帶頭，其他人照定位跟在後面（mind-role.js）
   if (!lead) { if (far < 170) { T.waitTo = -1; return false; } if (T.waitTo < 0) T.waitTo = now + 2.5; if (now > T.waitTo) { if (now > T.waitTo + 4) T.waitTo = -1; return false; } pl.id = 'escort'; pl.sprint = 0; pl.free = 0; this.path = null; this.way('escort', 0.6, 0.2, 'pack'); return true; }      // 我帶頭
-  const d = hyp(lead.x - m.x, lead.y - m.y), s = this.loot(this.hpf < 0.75 ? 420 : 200, 15); if (s && (d < 170 || this.hpf < 0.75) && hyp(s.x - lead.x, s.y - lead.y) < 330) { this.goTo(s.x, s.y, now); pl.id = 'loot'; pl.sprint = 1; return true; }      // 他附近的補給順路拿
-  pl.id = 'escort'; this.way('escort', 0.6, 0.2, 'pack'); if (d < 90 && lead.seen) { pl.sprint = 0; pl.free = 0; this.path = null; return true; }
+  const d = hyp(lead.x - m.x, lead.y - m.y); if (T.job && T.gate && lead.id === T.gate.by && now < T.gate.until && d < 200) { const Q = T.stand && now - T.stand.t < 1 ? T.stand : (T.stand = { x: m.x, y: m.y, t: 0 }); Q.t = now; this.goTo(Q.x, Q.y, now); pl.id = 'escort'; pl.sprint = 0; this.way('escort', 0.6, 0.2, 'pack'); return true; }      // V0.49：他守門，我們就待在原地，不要跟著他跑（他是照我們的位置站的）
+  const s = this.loot(this.hpf < 0.75 ? 420 : 200, 15); if (s && (d < 170 || this.hpf < 0.75) && hyp(s.x - lead.x, s.y - lead.y) < 330) { this.goTo(s.x, s.y, now); pl.id = 'loot'; pl.sprint = 1; return true; }      // 他附近的補給順路拿
+  pl.id = 'escort'; this.way('escort', 0.6, 0.2, 'pack'); if (d < 90 && lead.seen && (!W || hyp(lead.x + W.dx - m.x, lead.y + W.dy - m.y) < 40)) { pl.sprint = 0; pl.free = 0; this.path = null; return true; }
   // 不要全部擠在同一點：照編號站在他後面不同的方向
-  const a = Math.atan2(m.y - lead.y, m.x - lead.x) + ((m.id * 0.61) % 1 - 0.5) * 1.6, x = clamp(lead.x + Math.cos(a) * 55, 20, this.look.map.PW - 20), y = clamp(lead.y + Math.sin(a) * 55, 20, this.look.map.PH - 20); this.goTo(x, y, now); pl.sprint = d > 150 ? 1 : 0.3; return true;
+  const a = Math.atan2(m.y - lead.y, m.x - lead.x) + ((m.id * 0.61) % 1 - 0.5) * 1.6, x = clamp(lead.x + (W ? W.dx : Math.cos(a) * 55), 20, this.look.map.PW - 20), y = clamp(lead.y + (W ? W.dy : Math.sin(a) * 55), 20, this.look.map.PH - 20); this.goTo(x, y, now); pl.sprint = d > 150 ? 1 : 0.3; return true;
 };
 P.teamGo = function (now, o) {
   const T = this.tm, m = this.look.me, pl = this.plan; if (!T.on || !T.deal) return false;

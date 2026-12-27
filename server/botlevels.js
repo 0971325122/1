@@ -23,6 +23,7 @@ const LIST = [
 const IDS = LIST.map((l) => l.id);
 const has = (id) => typeof id === 'string' && IDS.indexOf(id) >= 0;
 const clean = (id, d) => (has(id) ? id : d);
+const picks = (id) => id === 'nightmare';      // 這一級會看隊上缺什麼定位來挑角色（V0.49，server/lineup.js）
 const nameOf = (id) => { const l = LIST.find((x) => x.id === id); return l ? l.name : ''; };
 
 // p：room.addPlayer() 回傳的玩家。電腦不需要快照（夢魘例外：它要靠跟真人一樣的快照才看得到東西，make 會自己接上）
@@ -34,4 +35,4 @@ function make(room, p, level, rnd) {
   return new Bots.Bot(room, p, level, rnd);
 }
 
-module.exports = { LIST, IDS, has, clean, nameOf, make };
+module.exports = { LIST, IDS, has, clean, picks, nameOf, make };

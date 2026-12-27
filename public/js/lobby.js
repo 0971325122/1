@@ -399,6 +399,27 @@
   function stageName(C, n) { var t = C && C.tiers ? C.tiers[n - 1] : null; return t && t.name ? t.name : '第 ' + n + ' 階段'; }
   // 名稱的註解（角色資料的 note，V0.12 被動 noble）：直接放在名稱正下方——字比一般說明大、加粗、加底色，永遠展開（不放進任何會收合或滑過去才出現的地方）
   function nameNote(o, extra) { return o && o.note ? h('div', 'lb-name-note' + (extra ? ' ' + extra : ''), o.note) : null; }
+  /*
+   * 定位（V0.49，資料在 shared/roles.js）：主標籤＋副詞條，會變型態的用箭頭接著寫。副詞條也變了的（溫迪戈）各寫一行。
+   * note = 完整說明用：後面加一句站哪裡，和會改變打法的副詞條各一句。測試用角色沒有寫定位，不顯示
+   */
+  function roleTags(c, note) {
+    var R = PA.ROLES, l = R && R.has(c) ? R.forms(c) : null; if (!l) return null;
+    var box = h('div', 'lb-role' + (note ? ' full' : '')), row = null, last = '';
+    l.forEach(function (f, i) {
+      var tags = f.tags.join('・'), same = i > 0 && tags === last;
+      if (!same) { row = h('div', 'lb-role-row'); add(box, row); }
+      if (i) add(row, h('span', 'lb-role-to', '→'));
+      add(row, h('b', 'lb-role-main r-' + f.main, R.MAIN[f.main].name)); if (f.name) add(row, h('span', 'lb-role-form', f.name));
+      if (!same) add(box, h('div', 'lb-role-tags', tags)); last = tags;
+    });
+    if (note) {
+      var told = {}; add(box, h('div', 'lb-role-tags dim', R.MAIN[l[0].main].name + '：' + R.MAIN[l[0].main].note));
+      l.forEach(function (f) { for (var k in f.is) if (!told[k]) { told[k] = 1; add(box, h('div', 'lb-role-tags dim', R.TRAIT[k].name + '：' + R.TRAIT[k].note)); } });
+      add(box, h('div', 'lb-role-tags dim', '你選這個角色的時候，電腦隊友會把你當成「' + R.label(l[0].main, true) + '」，再看你實際的打法補位。'));
+    }
+    return box;
+  }
   // 角色的被動（V0.12 加的那幾個）：角色卡要列名字用
   function lurePassives(c) { return [c.craving, c.noble, c.abject].filter(Boolean); }
   function charStats(c) {
@@ -935,6 +956,7 @@
     if (PA.Sprites.standOn && PA.Sprites.standOn(c.look)) [2, 0, 6, 4].forEach(function (dir, i) { add(looks, charPreview(c.id, i ? 104 : 208, i ? 8 : 0, dir)); });      // 站立圖（試做）：正面 1:1，右、背面、左縮一半
     else (giant ? [2, 0, 4] : [2, 0, 6, 4]).forEach(function (dir, i) { add(looks, charPreview(c.id, giant ? (i === 0 ? 192 : 96) : cell64 ? (i === 0 ? 128 : 64) : i === 0 ? (tallC || big48 || knC ? 96 : 64) : (tallC ? 56 : (big48 || knC ? 48 : 32)), i === 0 ? 0 : 2, dir, giant ? (i ? 1 : 2) : knC && i ? 1 : undefined)); });
     add(info, add(h('div', 'lb-codex-head'), h('b', null, c.name), c.title ? h('span', 'lb-title', '「' + c.title + '」') : null, c.en ? h('span', 'dim', c.en) : null, c.test ? h('span', 'lb-badge', '測試用') : null));      // 稱號（V0.9.1）
+    var rt = roleTags(c, true); if (rt) add(info, rt);
     if (c.desc) add(info, h('div', 'lb-desc', c.desc));
     add(info, statLine(charStats(c)));
     charWeapons(c).forEach(function (w, wi) {                  // 武器：固定的，照順序放在 1 / 2 / 3
@@ -1696,7 +1718,7 @@
       var keysOf = function (list) { return (list || []).map(function (k, i) { return k ? SKILL_KEYS[i] + '：' + k.name : ''; }).filter(Boolean); };
       var ks = keysOf(c.skills), wl = [];
       if (c.weaponSkills) charWeapons(c).forEach(function (w) { var wk = keysOf(c.weaponSkills[w.id]); if (wk.length) wl.push(w.name + '　' + wk.join('　')); });   // 技能跟著武器變的角色：一把武器一行
-      add(b, artOf(c, 'bust') || charPreview(c.id, c.look && c.look.tall && c.look.head === 'veil' ? 64 : 48), h('span', 'lb-card-name', c.name), c.title ? h('span', 'lb-card-sub lb-title', '「' + c.title + '」') : null, h('span', 'lb-card-sub', charWeapons(c).map(function (w) { return w.name + (c.stageLocks && c.stageLocks.hasOwnProperty(w.id) && c.craving ? '（🔒' + stageName(c.craving, c.stageLocks[w.id]) + '解鎖）' : ''); }).join('、') || '拳頭'));      // V0.12：要升階才能用的武器標出來
+      add(b, artOf(c, 'bust') || charPreview(c.id, c.look && c.look.tall && c.look.head === 'veil' ? 64 : 48), h('span', 'lb-card-name', c.name), c.title ? h('span', 'lb-card-sub lb-title', '「' + c.title + '」') : null, roleTags(c), h('span', 'lb-card-sub', charWeapons(c).map(function (w) { return w.name + (c.stageLocks && c.stageLocks.hasOwnProperty(w.id) && c.craving ? '（🔒' + stageName(c.craving, c.stageLocks[w.id]) + '解鎖）' : ''); }).join('、') || '拳頭'));      // V0.12：要升階才能用的武器標出來
       if (c.sets) c.sets.list.forEach(function (gs, gsi) {      // 兩套技能組（V0.8）：一套一行；V0.12：要升階才換得過去的那一套標出來
         var gk = keysOf(gs.own);
         if (gk.length) wl.push(gs.name + (gsi > 0 && c.sets.lockStage > 0 && c.craving ? '（🔒' + stageName(c.craving, c.sets.lockStage) + '解鎖）' : '') + '　' + gk.join('　'));

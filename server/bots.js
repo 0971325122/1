@@ -1256,5 +1256,7 @@ function pickLoadout(rnd, i, mode) {
   const a = list[(i === undefined ? Math.floor((rnd || Math.random)() * list.length) : i) % list.length];
   return Loadout.normalize({ c: a.c, t: a.t, e: Object.assign({}, a.e) });
 }
+// ARCHETYPES 的第 i 組（V0.49，server/lineup.js 挑的）
+function loadoutOf(i) { const a = ARCHETYPES[i]; return Loadout.normalize({ c: a.c, t: a.t, e: Object.assign({}, a.e) }); }
 
-module.exports = { Bot, Nav, CELL, LEVELS, LEVEL_IDS, ARCHETYPES, NAMES, NAME_PREFIX, BAND, pickLoadout, segClear };
+module.exports = { Bot, Nav, CELL, LEVELS, LEVEL_IDS, ARCHETYPES, NAMES, NAME_PREFIX, BAND, pickLoadout, loadoutOf, segClear };

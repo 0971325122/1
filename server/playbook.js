@@ -492,20 +492,7 @@ BOOK.fortuna = {
 
 require('./playbook-more.js')(BOOK, { about, USE });      // 另外八個角色
 
-/*
- * 每個角色在隊伍裡的位置（V0.45）：[主標籤, 副詞條…]。大腦用主標籤決定出擊先丟誰、跟著誰走；名稱寫在 ROLES，角色說明的「夢魘的打法」也用同一份。
- * 有些角色某段時間會換位置（歌利亞平常是坦克、勇士歌利亞期間是主攻手）：寫成 now(v)
- */
-const ROLES = { tank: '坦克', carry: '主攻手', assault: '突擊', control: '控場', ranged: '遠程', support: '輔助' };
-const ROLE = {
-  vampire: { main: 'carry' }, wendigo: { main: 'tank' }, lich: { main: 'ranged' }, dullahan: { main: 'assault' }, succubus: { main: 'control' }, marksman: { main: 'ranged' }, skinwalker: { main: 'assault' },
-  yulefiend: { main: 'control' }, miko: { main: 'control' }, fortuna: { main: 'support' }, phantom: { main: 'assault' },
-  goliath: { main: 'tank', now: (v) => (CHARS.lureOf(v.lx).champ ? 'carry' : 'tank'), traits: ['重甲', '投擲者', '一擊必殺'] },
-  conductor: { main: 'support', traits: ['指揮', '情報', '干擾'] }      // V0.47
-};
-const roleOf = (c, v) => { const r = c && ROLE[c.id]; return !r ? 'assault' : v && r.now ? r.now(v) : r.main; };
-
 // V0.47.1：他手上的武器是不是法術（重甲擋不擋得住）
 const magicArm = (t) => { const w = WEAPONS[t.w]; return !!w && STATUS.MAGIC.weapon[w.id] === 1; };
 
-module.exports = { magicArm, KINDS, USE, BOOK, BASIC, about, guess, strong, weak, of: book, ROLES, ROLE, roleOf };
+module.exports = { magicArm, KINDS, USE, BOOK, BASIC, about, guess, strong, weak, of: book };      // 每個角色在隊伍裡的定位在 shared/roles.js

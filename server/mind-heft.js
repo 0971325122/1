@@ -14,6 +14,7 @@ const CH = require('../shared/characters.js');
 const { WEAPONS, ACT, weaponConfig } = require('../shared/weapons.js');
 const LINES = require('../shared/lines.js');
 const Book = require('./playbook.js');
+const { PLAYS } = require('./playbook-plays.js');
 const { Mind, hyp, clamp, adiff, SLOT, gapsOf, glide } = require('./mind.js');
 
 const P = Mind.prototype, about = Book.about, HR = CFG.HIT_R, PR = CFG.PLAYER_R, CODE = LINES.CODE, D2R = Math.PI / 180;
@@ -33,8 +34,9 @@ P.heldNow = function (f) { return f.still > 0.35 || stunned(f); };
 P.heftOdds = function (f, now, t) {
   const a = this.arm, R = a.R - 3, m = this.look.me, free = Math.max(0, t - Math.max(f.still, stunned(f) ? 0.45 : 0, this.cantCast(f, now) * 0.6) - 0.22), G = gapsOf(this.look.map);
   if (free <= 0 || L_pod(this, f)) return f.d <= R ? 1 : 0;
-  const run = Math.max(f.sp, 40) * 1.25 * free; let far = 0, near = 1e9;
-  for (const s of FAN) { let x = f.x, y = f.y; const n = Math.max(1, Math.ceil(run / 14)), ux = Math.cos(f.ang + s) * run / n, uy = Math.sin(f.ang + s) * run / n; for (let i = 0; i < n; i++) { const q = glide(this.look.map, G, x, y, ux, uy); x = q.x; y = q.y; } const d = hyp(x - m.x, y - m.y); if (d > far) far = d; if (d < near) near = d; }
+  // C：關在結界裡，跑不出那個圈（V0.49）
+  const run = Math.max(f.sp, 40) * 1.25 * free, C = f.cage && f.cage.until > now + t ? f.cage : null; let far = 0, near = 1e9;
+  for (const s of FAN) { let x = f.x, y = f.y; const n = Math.max(1, Math.ceil(run / 14)), ux = Math.cos(f.ang + s) * run / n, uy = Math.sin(f.ang + s) * run / n; for (let i = 0; i < n; i++) { const q = glide(this.look.map, G, x, y, ux, uy); x = q.x; y = q.y; } if (C) { const e = hyp(x - C.x, y - C.y), r = C.r - 6; if (e > r) { x = C.x + (x - C.x) * r / e; y = C.y + (y - C.y) * r / e; } } const d = hyp(x - m.x, y - m.y); if (d > far) far = d; if (d < near) near = d; }
   if (far <= R) return 0.95;                                              // 逼到牆角了，怎麼跑都在劍下
   const p = clamp((R - f.d) / Math.max(12, far - f.d), 0, 1);
   return clamp(p * 0.55 + (f.chase ? 0.3 : 0) + (f.arm.gun || f.away ? 0 : 0.12) + (f.wind ? 0.2 : 0), 0, 0.9) * (f.d - (f.chase ? f.v * t : 0) <= R ? 1 : 0);
@@ -64,32 +66,42 @@ P.tossClear = function (x, y, tx, ty) {
   return true;
 };
 // 丟到誰身上最划算：落點 60 px 內有幾個人、會不會丟進人堆
-P.tossSpotFor = function (k, now) {
+P.tossSpotFor = function (k, now, who, more) {      // who = 只看這個人；more(對手) = 這個人多幾分（V0.49）
   const m = this.look.me; let b = null, bv = 0;
   for (const f of this.foes.values()) {
-    if (!f.on || now - f.t.t > 0.8 || f.d < 62 || f.d > k.throwRange + 25 || !this.hittable(f)) continue; this.where(f, k.lift + f.d / k.speed + 0.35, SPOT); const x = SPOT.x, y = SPOT.y, d = hyp(x - m.x, y - m.y);
+    if ((who && f.id !== who) || !f.on || now - f.t.t > 0.8 || f.d < 62 || f.d > k.throwRange + 25 || !this.hittable(f)) continue; this.where(f, k.lift + f.d / k.speed + 0.35, SPOT); const x = SPOT.x, y = SPOT.y, d = hyp(x - m.x, y - m.y);
     if (d > k.throwRange + 20 || !this.tossClear(m.x, m.y, x, y)) continue; let n = 0, crowd = 0; for (const g of this.foes.values()) if (g.on && now - g.t.t < 2) { const e = hyp(g.x - x, g.y - y); if (e < k.radius - 8) n++; if (e < 130) crowd++; }
-    const v = 0.35 + 0.25 * (n - 1) + (f.arm.gun ? 0.2 : 0) + (f.still > 0.3 || f.wind ? 0.15 : 0) + (f.hpe < 70 ? 0.2 : 0) + (f === this.T ? 0.1 : 0) - Math.max(0, crowd - 2) * 0.35; if (v > bv) { bv = v; b = { f, x, y, v, d }; }
+    const v = 0.35 + 0.25 * (n - 1) + (f.arm.gun ? 0.2 : 0) + (f.still > 0.3 || f.wind ? 0.15 : 0) + (f.hpe < 70 ? 0.2 : 0) + (f === this.T ? 0.1 : 0) + (more ? more(f) : 0) - Math.max(0, crowd - 2) * 0.35; if (v > bv) { bv = v; b = { f, x, y, v, d }; }
   }
   return b;
 };
 // 每次決定動作的時候看一下要不要發請求。先挑突擊和坦克；血少的、正忙著打人的不丟
 P.tossTick = function (now) {
-  const L = this.look, h = L.hud, m = L.me, k = h.gl && h.gl[3] ? this.has('sortie') : null; if (!k || !this.tm.on || this.busy || this.muted || h.gl[0] || now < (this.tossAt || 0) || m.act === ACT.HEFT) return false; this.tossAt = now + 0.2;
-  let q = null, qv = 0; for (const o of this.knownMates(now)) { const d = hyp(o.x - m.x, o.y - m.y); if (!o.seen || !o.c || d > k.range + 2 || o.hpf < 0.5 || (o.k.fl & CFG.FL.DOWN) || (this.look.bags.has(o.id)) || L_pod(this, o)) continue; const r = Book.roleOf(o.c), v = (r === 'assault' ? 1 : r === 'tank' ? 0.9 : r === 'control' ? 0.35 : 0.15) + o.hpf * 0.3; let close = 1e9; for (const f of this.near) close = Math.min(close, hyp(f.x - o.x, f.y - o.y)); if (close < 55) continue; if (v > qv) { qv = v; q = o; } }
-  if (!q) return false; const s = this.tossSpotFor(k, now); if (!s || s.v + qv * 0.3 < 0.62) return false;
+  const L = this.look, h = L.hud, m = L.me, k = h.gl && h.gl[3] ? this.has('sortie') : null; if (this.tm.play && this.tm.play.D.toss && !this.tm.play.ok) return false;      // V0.49：照戰術丟（playbook-combo.js）
+  if (!k || !this.tm.on || this.busy || this.muted || h.gl[0] || now < (this.tossAt || 0) || m.act === ACT.HEFT) return false; this.tossAt = now + 0.2;
+  let q = null, qv = 0; for (const o of this.knownMates(now)) { const d = hyp(o.x - m.x, o.y - m.y); if (!o.seen || !o.c || d > k.range + 2 || o.hpf < 0.5 || (o.k.fl & CFG.FL.DOWN) || (this.look.bags.has(o.id)) || L_pod(this, o)) continue; const r = this.kindOf(o.k).main, v = (r === 'raid' ? 1 : r === 'tank' ? 0.9 : r === 'control' ? 0.35 : 0.15) + o.hpf * 0.3; let close = 1e9; for (const f of this.near) close = Math.min(close, hyp(f.x - o.x, f.y - o.y)); if (close < 55) continue; if (v > qv) { qv = v; q = o; } }
+  if (!q) return false; const s = this.tossSpotFor(k, now); if (!s || s.v + qv * 0.3 < 0.62) return false; if (this.playToss(now) || !this.tossSure(q, now)) return false;
   this.look2(Math.atan2(q.y - m.y, q.x - m.x), 40, 8); if (this.off > 0.5) { this.tossAt = now; return true; }
   if (!this.press(SLOT[k.slot])) { this.tossAt = now; return true; } this.tossAt = now + 3.4; this.say('toss', { who: q.id, x: s.x, y: s.y }, now, 3); this.stats.asks = (this.stats.asks || 0) + 1; return true;
 };
+// 現在按下去，請求會送給這個隊友嗎：送給 40 px 裡最近的人（差不多近的挑準心那一邊的）
+P.tossSure = function (q, now) { const m = this.look.me, a = Math.atan2(q.y - m.y, q.x - m.x), d = hyp(q.x - m.x, q.y - m.y); for (const o of this.knownMates(now)) if (o.id !== q.id && !this.look.bags.has(o.id)) { const e = hyp(o.x - m.x, o.y - m.y); if (e < 46 && e + Math.abs(adiff(Math.atan2(o.y - m.y, o.x - m.x), a)) * 8 < d + 2) return false; } return true; };
+// 要丟人了：跟大家一起上的話更好（砲彈、快遞），先喊那一套。回傳 true = 喊了
+P.playToss = function (now) {
+  const T = this.tm, f = this.T; if (!this.roleOn() || !T.job || T.play || !f || !f.on || !f.seen || now < T.hush || this.under(now) === 2 || this.muted || this.load().n) return false; const near = this.partners(this.knownMates(now), f, now); if (!near.length) return false; let b = null, D = null;
+  for (const q of PLAYS) { if (!q.toss || !this.playFits(q, T.job) || (T.noPlay && T.noPlay.has(q.id)) || now < (T.skip[q.id] || 0)) continue; const r = q.plan(this, f, near, now); if (!r) continue; r.v -= this.worn(q, now); if (r.v >= 0.4 && (!b || r.v > b.v)) { b = r; D = q; } }
+  return !!b && this.playAsk(D, b, f, now);
+};
 // 抓在手上：指著落點
 P.tossAim = function (now) {
-  const L = this.look, m = L.me; if (m.act !== ACT.HOIST) return false; const k = CH.skillOfKind(m.c, 'sortie'), s = k && this.tossSpotFor(k, now); if (s) this.tossTo = { f: s.f, t: now };
+  const L = this.look, m = L.me; if (m.act !== ACT.HOIST) return false; const k = CH.skillOfKind(m.c, 'sortie'), p = this.tm.play, D = p && p.D.toss && p.role === 'a' ? p.D : null, s = k && ((D && (D.aim ? D.aim(this, p, k, now) : this.tossSpotFor(k, now, p.who))) || this.tossSpotFor(k, now)); if (s) this.tossTo = { f: s.f, t: now };
   if (s) this.look2(Math.atan2(s.y - m.y, s.x - m.x), Math.max(k.throwMin, Math.min(k.throwRange, s.d)), 9); return true;
 };
 // 隊友要把我擲出去：殘血、背著禮物、那邊敵人太多就不要；不答應會講原因。想 0.3 秒再決定（看得到他準心指哪裡）
 P.tossReply = function (now) {
   const L = this.look, g = L.hud.gq; if (!g || !this.hand.cut) { this.tossBy = 0; return; } if (this.tossBy !== g[0]) { this.tossBy = g[0]; this.tossSee = now + 0.3; this.tossDone = false; } if (this.tossDone || now < this.tossSee) return; this.tossDone = true;
   const t = L.tracks.get(g[0]), re = { from: g[0], k: CODE.toss }, no = (why) => this.reply('no', re, now, { why: LINES.WHY_CODE[why] });
+  { const p = this.tm.play; if (p && p.D.toss && p.st === 'go' && p.b === L.id && p.a === g[0] && this.hpf > 0.3) { this.hand.cut(); this.stats.rides = (this.stats.rides || 0) + 1; return; } }      // V0.49：講好的
   if (this.hpf < 0.4) return no('hp'); if (this.isLead()) return no('busy'); if (this.load().n) return no('gift'); if (this.plan.id === 'last' || this.T && this.T.on && this.T.d < 50) return no('busy');
   if (t) {
     let to = null, bs = 0.5; for (const f of this.foes.values()) if (f.on && now - f.t.t < 3) { const d = hyp(f.x - t.x, f.y - t.y), e = Math.abs(adiff(Math.atan2(f.y - t.y, f.x - t.x), t.aim)); if (d < 300 && d > 50 && e < bs) { bs = e; to = f; } }

@@ -54,6 +54,7 @@ P.unwatched = function (now) { for (const f of this.foes.values()) if (f.on && n
 // 可以鑽的煙囪裡離所有對手最遠的那一座（鑽之前要冒 0.4 秒的煙，那段時間打不到）
 P.flue = function (now) {
   const c = this.look.me.c, k = c.aux; if (!k || k.kind !== 'flue' || this.look.hud.vc !== 0 || !this.look.flues.length || now < (this.flueAt || 0)) return false;
+  { const p = this.tm.play; if (p && p.D.toss && p.role === 'b' && !(p.D.id === 'courier' ? p.pop : p.land) && this.hpf > 0.4) return false; }      // V0.49：講好要被丟過去了，不要自己先鑽走；快遞要留著等一下從那座煙囪出來
   let b = null, bd = 130; for (const s of this.look.flues) { let d = 1e9; for (const f of this.foes.values()) if (f.on) d = Math.min(d, hyp(f.x - s.x, f.y - s.y)); if (d > bd) { bd = d; b = s; } }
   if (!b) return false; this.hand.pick(b.id); this.flueAt = now + 1; this.stats.slips = (this.stats.slips || 0) + 1; return true;
 };

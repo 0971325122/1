@@ -24,11 +24,11 @@ MAPS.byId.t_open35 = require('../shared/map.js').create({ id: 't_open35', name: 
 const OX = 444, OY = 240;
 function squad(seed, o) {
   const R = seeded(seed), w = { bots: [], men: [], log: {}, posts: [], hits: [], at: new Map(), on: null }; Math.random = R;
-  const room = w.room = new Room('t', Object.assign({ testHooks: true, maxPlayers: 12, mode: 'heist', team: 0, critMode: 'off', hooks: {}, eventOpen: () => true }, o)); if (room.heist) room.heist.sync = () => {}; if (o && o.plain) { const md = Object.assign({}, room.mode); delete md.heist; room.mode = md; }      // plain：同一張地圖、同樣分兩隊，但是沒有禮物的事（不會跑去撿）
+  const room = w.room = new Room('t', Object.assign({ testHooks: true, maxPlayers: 12, mode: 'heist', team: 0, critMode: 'off', hooks: {}, eventOpen: () => true }, o)); if (room.sides) room.sides.sync = () => {}; if (o && o.plain) { const md = Object.assign({}, room.mode); delete md.heist; room.mode = md; }      // plain：同一張地圖、同樣分兩隊，但是沒有禮物的事（不會跑去撿）
   const onInput = room.onInput.bind(room); room.onInput = (p, d) => { (w.log[p.name] || (w.log[p.name] = [])).push(d.slice(1).join()); return onInput(p, d); };
   const add = (name, c, x, y, aim, team) => {
-    const p = room.addPlayer({ id: 's-' + name, emit(n, m) { if (n === 's' && p.tape) p.tape.push(JSON.parse(J(m))); } }, name, { loadout: Loadout.normalize({ c, t: 'frag', e: {} }, { testChars: true }), team: team || 0, fill: !!room.heist });
-    if (room.heist) { p.fill = false; room.nb--; } w.at.set(p, [x, y, aim || 0]); return p;
+    const p = room.addPlayer({ id: 's-' + name, emit(n, m) { if (n === 's' && p.tape) p.tape.push(JSON.parse(J(m))); } }, name, { loadout: Loadout.normalize({ c, t: 'frag', e: {} }, { testChars: true }), team: team || 0, fill: !!room.sides });
+    if (room.sides) { p.fill = false; room.nb--; } w.at.set(p, [x, y, aim || 0]); return p;
   };
   const wire = () => { const r = room.radio; if (!r || r.taped) return; r.taped = true; const post = r.post.bind(r); r.post = (p, m) => { const id = post(p, m); if (id) { const q = { t: room.tick, p, m: Object.assign({}, m), id }; w.posts.push(q); if (w.said) w.said(q); } return id; }; };
   w.man = (name, c, x, y, team, script) => { const p = add(name, c, x, y, 0, team); w.men.push({ p, aim: 0, seq: 0, script: script || (() => 0) }); return p; };

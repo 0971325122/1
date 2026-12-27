@@ -12,6 +12,7 @@
  *       測試角色由「困難」的電腦操作；遊戲裡電腦選不到的利刃、環繞世界之蛇、神父用固定腳本代替（見 scripted），數字只能參考。
  *   node tools/bots.js team <A 難度> <B 難度> [場數 200] [規則 last|meet|kills|heist] [陣容 mix|角色,角色,角色] [種子 1]
  *       三對三的勝率（V0.35）。難度寫 nightmare+mute = 不跟隊友交流的夢魘。規則和怎麼算平手寫在 tools/bots-team.js 開頭。
+ *       陣容 mix4 = 四對四。畫出各定位站在哪裡：node tools/bots-post.js。
  *   node tools/bots.js time <難度> [幾名 6] [模式 ffa] [秒數 120]
  *       每一刻（1/30 秒）花多久：平均、99%、最慢。同一場固定種子重跑 5 次、每一刻取最快的一次，濾掉別的程式搶 CPU 的雜訊。
  *   node tools/bots.js same <另一份程式的資料夾>
@@ -244,7 +245,9 @@ async function same(other) {
   console.log(bad ? `${bad} 個場景不一樣` : `${L.length} 個場景（各 60 秒）每一刻都一模一樣`); if (bad) process.exitCode = 1;
 }
 
-(async () => {
+// 給 tools/bots-post.js（畫各定位站在哪裡）用：開一場三對三需要的東西
+module.exports = { context: () => ({ G: load(HERE), Lv: require(path.join(HERE, 'server/botlevels.js')), seeded, gearOf, everyone: everyone() }) };
+if (require.main === module) (async () => {
   const a = process.argv.slice(2), num = (v, d) => (v === undefined || !(+v > 0) ? d : +v);
   if (a[0] === '--child' && a[1] === 'team') { const G = load(HERE); console.log('\n' + JSON.stringify(Team.child({ G, Lv: require(path.join(HERE, 'server/botlevels.js')), seeded, gearOf, everyone: everyone() }, a[2], a[3], a[4], +a[5], +a[6], +a[7], a[8]))); return; }
   if (a[0] === '--child') { console.log('\n' + JSON.stringify(a[1] === 'duel' ? duels(a[2], a[3], a[4], +a[5], +a[6]) : a[1] === 'rival' ? rivals(a[2], a[3], a[4], +a[5], +a[6]) : scene(a[2], +a[3], +a[4]))); return; }

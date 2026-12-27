@@ -269,7 +269,7 @@ P.study = function (f, now, adv) {
   q.t = now; q.s += Math.log(clamp(adv, 0.15, 6)); q.n++;
   const a = ((C.gave[f.id] || 0) - q.gave) / Math.min(160, f.t.max), b = ((C.took[f.id] || 0) - q.took) / (this.look.me.max || 100); if (a + b < 0.45 || q.n < 4) return;
   const err = clamp(Math.log((a + 0.08) / (b + 0.08)) - q.s / q.n, -1.2, 1.2);
-  C.fix[f.id] = clamp((C.fix[f.id] || 0) * 0.85 + err * 0.15, -0.35, 0.3); q.gave = C.gave[f.id] || 0; q.took = C.took[f.id] || 0; q.s = 0; q.n = 0;
+  const w = this.roleOn() && this.human(f.id) ? 0.25 : 0.15; C.fix[f.id] = clamp((C.fix[f.id] || 0) * (1 - w) + err * w, -0.35, 0.3); q.gave = C.gave[f.id] || 0; q.took = C.took[f.id] || 0; q.s = 0; q.n = 0;
 };
 
 module.exports = { big, KEEP };

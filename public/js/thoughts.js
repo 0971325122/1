@@ -3,6 +3,7 @@
  *
  * 只有單機加 &test（/?solo&test）的時候才有：對戰程式就在這個網頁裡跑，直接讀得到電腦的大腦。連線版的瀏覽器收不到這些東西，也沒有這個面板。
  * 畫面左邊一個「思維」按鈕，點開之後：選哪一個夢魘 → 思維鏈（六步）→ 之前的決定（點一下可以回頭看）→ 收發的訊息 → 分工與對手的修正。
+ * 分工那一塊（V0.49）：這場誰負責什麼（mind.tm.job，server/mind-role.js）、正在用的戰術、為什麼選它。
  * 「暫停」讓對戰停住，可以慢慢看。
  *
  * 這裡不算任何東西，只把大腦記下來的代號和數字換成文字（shared/lines.js）：
@@ -24,10 +25,10 @@
   function build() {
     var root = h('div', 'panel'), head = h('div', 'th-head'), t;
     root.id = 'thoughts';
-    el = { root: root, tab: h('button', 'th-tab', '思維'), body: h('div', 'th-body'), who: h('div', 'th-who'), now: h('div', 'th-now'), past: h('div', 'th-past'), mail: h('div', 'th-mail'), play: h('div', 'th-play'), more: h('div', 'th-more'), hold: h('button', 'th-hold', '暫停') };
+    el = { root: root, tab: h('button', 'th-tab', '思維'), body: h('div', 'th-body'), who: h('div', 'th-who'), now: h('div', 'th-now'), past: h('div', 'th-past'), mail: h('div', 'th-mail'), job: h('div', 'th-job'), play: h('div', 'th-play'), more: h('div', 'th-more'), hold: h('button', 'th-hold', '暫停') };
     el.tab.type = el.hold.type = 'button'; el.tab.title = '看電腦在想什麼（單機加 &test 才有）';
     t = h('b', '', '思維顯示'); head.appendChild(t); head.appendChild(el.hold); var x = h('button', 'th-x', '✕'); x.type = 'button'; head.appendChild(x);
-    el.body.appendChild(head); el.body.appendChild(el.who); var s = h('div', 'th-scroll'); [el.now, el.play, el.past, el.mail, el.more].forEach(function (e) { s.appendChild(e); }); el.body.appendChild(s);
+    el.body.appendChild(head); el.body.appendChild(el.who); var s = h('div', 'th-scroll'); [el.now, el.job, el.play, el.past, el.mail, el.more].forEach(function (e) { s.appendChild(e); }); el.body.appendChild(s);
     root.appendChild(el.tab); root.appendChild(el.body);
     el.tab.addEventListener('click', function () { toggle(true); }); x.addEventListener('click', function () { toggle(false); });
     el.hold.addEventListener('click', function () { if (PA.SOLO) { PA.SOLO.hold = !PA.SOLO.hold; paintHold(); } });
@@ -104,15 +105,40 @@
       a = [['a', p.a], ['b', p.b], ['c', p.c]].filter(function (r) { return r[1]; }).map(function (r) { return W.n(r[1]) + (p.yes[r[1]] !== undefined ? (p.yes[r[1]] > 0.35 ? '：差 ' + Math.ceil(p.yes[r[1]]) + ' 秒' : '：可以') : ''); }); box.appendChild(h('div', 'th-sub', '位置：' + a.join('、') + (p.role ? '' : '（我沒有分到位置，跟著打）') + (p.st === 'go' ? '；第一招：' + (p.key > 0 ? '中了' : '還不知道') + (p.ok ? '；做完了，看有沒有效果' : '') : '')));
     }
     for (i = T.plays.length - 1; i >= Math.max(0, T.plays.length - 4); i--) { q = T.plays[i]; f = h('div', 'th-sub', P(q.id) + (q.who ? '（' + W.n(q.who) + '）' : '') + '：' + HOW[q.how]); box.appendChild(f); }
-    a = Object.keys(T.fails).filter(function (k) { return T.fails[k].n >= 2; }); if (a.length) box.appendChild(h('div', 'dim', '失敗過兩次以上，先少用：' + a.map(P).join('、')));
+    a = Object.keys(T.fails).filter(function (k) { return T.fails[k].n >= 2 || (T.seen && T.seen[k] >= 2); }); if (a.length) box.appendChild(h('div', 'dim', '失敗過、或被看穿兩次以上，先少用：' + a.map(P).join('、')));
     a = warns(T, now).map(function (r) { return '「' + X.KINDS[X.CODE[r[0]]].saw + '」' + (r[1] ? '（' + W.n(r[1]) + '）' : ''); }); if (T.spare && T.spare.until > now) a.push('把 ' + W.n(T.spare.who) + ' 留給 ' + W.n(T.spare.by));
     if (a.length) box.appendChild(h('div', 'th-v', '記著的呼叫：' + a.join('、')));
+  }
+
+  // ---- 分工（V0.49，server/mind-role.js）----
+  var JOB = [['chief', '指揮'], ['open', '開戰'], ['front', '承傷'], ['lead', '輸出'], ['cc', '接控制'], ['back', '看後面'], ['rear', '斷後'], ['last', '收尾'], ['guard', '保護']];
+  var STYLE = { run: '沒有坦克：打帶跑', pick: '沒有控場：先抓落單的', early: '沒有輔助：早一點撤', trade: '沒有主攻手：用控制和突擊慢慢換', safe: '領先又快結束了：守住，不追人' };
+  function jobSig(T) { var J = T.job; return J ? [J.open, J.front, J.lead, J.cc.join('.'), J.back, J.rear, J.last, J.fill, J.chief, J.guard, J.vip, J.star, T.sneak ? T.sneak.who : 0].join() + JSON.stringify(J.style) + T.crewL.map(function (o) { return o.id + o.main + o.card + o.name + o.alive; }).join() + '|' + (T.play ? T.play.id + T.play.st : '') : ''; }
+  // 認得出角色的對手各是哪一種定位；真人一樣寫成「玩家・…」（只是標出來，不會因為是真人就先打他）
+  function rivals(M) { var R = PA.ROLES, l = []; M.foes.forEach(function (f) { if (f.t && f.t.c && !f.t.npc && f.t.alive) l.push([f.id, R.label(M.kindOf(f.t).main, M.human(f.id))]); }); return l.slice(0, 8); }
+  function jobs(box, T, W, M) {
+    var J = T.job, R = PA.ROLES, X = L(), p = T.play, me = null, a, k;
+    box.appendChild(h('div', 'th-h', '這場的分工')); if (!J || T.crewL.length < 2) { box.appendChild(h('div', 'dim', J ? '身邊沒有認得出角色的隊友，不用分。' : '還沒分。')); return; }
+    T.crewL.forEach(function (o) { if (o.me) me = o; });
+    a = JOB.map(function (r) {
+      var v = J[r[0]], s = r[0] === 'cc' ? v.map(W.n).join(' → ') : v ? W.n(v) : ''; if (!s) s = r[0] === 'open' ? '控制還沒好，先不主動開' : r[0] === 'last' ? '誰快誰收' : r[0] === 'front' ? '沒有人，不正面站' : r[0] === 'guard' ? '' : '—';
+      if (r[0] === 'guard' && s) s += '留在' + W.n(J.vip) + '身邊';
+      return s ? r[1] + '：' + s + (r[0] === 'front' && J.fill ? '（補位）' : r[0] === 'chief' && J.acting ? '（暫代）' : '') : '';
+    }).filter(Boolean); if (J.staff) a.push('參謀：' + W.n(J.staff)); if (J.star) a.push('圍著' + W.n(J.star) + '打（超級戰士）');
+    if (me) box.appendChild(h('div', 'th-v', '我是' + R.MAIN[me.main].name + (me.name ? '（' + me.name + '）' : '') + (me.tags.length ? '：' + me.tags.join('・') : '')));
+    box.appendChild(h('div', 'th-v', a.join('；')));
+    // 全隊的定位。真人寫成「玩家・坦克」；打法和角色的定位差很多的時候，寫他現在實際像哪一種
+    box.appendChild(h('div', 'th-sub', '隊伍：' + T.crewL.map(function (o) { return W.n(o.id) + ' ' + R.label(o.card, o.man) + (o.main !== o.card ? '（打法像' + R.MAIN[o.main].name + '）' : o.name ? '（' + o.name + '）' : '') + (o.alive ? '' : '，倒下了'); }).join('、')));
+    a = rivals(M); if (a.length) box.appendChild(h('div', 'th-sub', '對手：' + a.map(function (q) { return W.n(q[0]) + ' ' + q[1]; }).join('、')));
+    a = []; for (k in STYLE) if (J.style[k]) a.push(STYLE[k]); if (T.sneak) a.push('有人在後面：' + W.n(T.sneak.who)); if (a.length) box.appendChild(h('div', 'th-sub', a.join('；')));
+    box.appendChild(h('div', 'th-v', '正在用的戰術：' + (p ? '「' + ((X.PLAYS[X.PLAY[p.id]] || {}).name || p.id) + '」' : '沒有，各自照定位打')));
+    if (p) box.appendChild(h('div', 'th-sub', '為什麼選它：' + p.D.how + '。' + (p.odds ? '成功的機會約 ' + p.odds[0] + '%，做成了值 ' + p.odds[1] + '，沒成賠 ' + p.odds[2] : p.man ? W.n(p.by) + '先動手了，直接接上' : '估計好處 ' + p.v) + (T.seen && T.seen[p.id] ? '，這場被看穿過 ' + T.seen[p.id] + ' 次' : '') + (T.fails[p.id] && T.fails[p.id].n ? '，這場失敗過 ' + T.fails[p.id].n + ' 次' : '')));
   }
 
   // ------------------------------------------------------------------ 每 0.2 秒
   function refresh() {
     var C = crew(), N = PA.Net, my = N.roster[N.myId], X = L(), b, i;
-    if (!C.length) { pick = 0; paint('who', el.who, 'none', function (box) { box.appendChild(h('div', 'dim', '這一場沒有夢魘。回大廳把難度選成「夢魘」再進場。')); }); ['now', 'play', 'past', 'mail', 'more'].forEach(function (k) { paint(k, el[k], '', function () {}); }); return; }
+    if (!C.length) { pick = 0; paint('who', el.who, 'none', function (box) { box.appendChild(h('div', 'dim', '這一場沒有夢魘。回大廳把難度選成「夢魘」再進場。')); }); ['now', 'job', 'play', 'past', 'mail', 'more'].forEach(function (k) { paint(k, el[k], '', function () {}); }); return; }
     b = C.filter(function (q) { return q.p.id === pick; })[0]; if (!b) { b = C[0]; pick = b.p.id; pinned = 0; }
     paint('who', el.who, C.map(function (q) { var r = N.roster[q.p.id]; return q.p.id + (q.p.alive ? 'a' : 'd') + q.p.chr.id + (r ? r.team : ''); }).join() + '|' + pick, function (box) {
       C.forEach(function (q) {
@@ -128,6 +154,7 @@
       if (pinned) { var k = h('button', 'th-back', '← 回到現在'); k.type = 'button'; k.addEventListener('click', function () { pinned = 0; nextAt = 0; }); box.appendChild(k); }
       chain(box, rec, W, now);
     });
+    paint('job', el.job, T.on ? jobSig(T) + rivals(M).join() : 'off', function (box) { if (T.on) jobs(box, T, W, M); });
     paint('play', el.play, T.on ? playSig(T, now) : 'off', function (box) { if (T.on) plays(box, T, W, now); });
     paint('past', el.past, log.map(function (q) { return q.n + q.pick + (q.after ? q.after.how : ''); }).join() + pinned, function (box) {
       box.appendChild(h('div', 'th-h', '之前的決定（點一下回頭看）'));
@@ -144,7 +171,7 @@
     var F = T.focus, D = T.duty, V = T.cover, fix = Object.keys(M.ch.fix).filter(function (id) { return Math.abs(M.ch.fix[id]) > 0.03 && M.look.roster[id]; }), role = { cc: '先控制', tank: '站前面承受傷害', save: '留著救人' }[T.role] || '';
     paint('more', el.more, [F && F.who, T.role, D && D.who, V && V.who, fix.map(function (id) { return id + ':' + M.ch.fix[id].toFixed(2); })].join('|'), function (box) {
       if (T.on) {
-        box.appendChild(h('div', 'th-h', '分工')); var a = [];
+        box.appendChild(h('div', 'th-h', '集火')); var a = [];
         a.push(F ? '集火 ' + W.n(F.who) + '（' + (F.by === M.look.id ? '自己喊的' : W.n(F.by) + '喊的') + '）' + (role ? '，我負責' + role : '') : '現在沒有說好一起打誰'); if (D) a.push('答應去幫 ' + W.n(D.who)); if (V) a.push('幫 ' + W.n(V.who) + '擋著'); box.appendChild(h('div', 'th-v', a.join('；')));
       }
       box.appendChild(h('div', 'th-h', '跟對手交手之後的修正'));

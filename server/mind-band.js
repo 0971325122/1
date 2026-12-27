@@ -21,6 +21,7 @@ const { ACT, weaponConfig } = require('../shared/weapons.js');
 const BEATS = require('../shared/beats.js');
 const Songs = require('./mind-songs.js');
 const Book = require('./playbook.js');
+const { BY } = require('./playbook-plays.js');
 const { Mind, hyp, clamp, gapsOf, clearLine } = require('./mind.js');
 
 const P = Mind.prototype, IN = CFG.IN, about = Book.about, BIT = { adagio: IN.SKILL, moderato: IN.SKILL2, presto: IN.SKILL3, aria: IN.CSKILL, dacapo: IN.ULT };
@@ -97,7 +98,7 @@ P.bandPick = function (f) {
 };
 // 看得到對手：守台、拆台。回傳 true = 往哪裡走已經決定了
 P.bandPlan = function (f, pl, now) {
-  const T = this.tm, m = this.look.me; if (!T.on || pl.id === 'last') return false; const G = T.gard, R = T.raze;
+  const T = this.tm, m = this.look.me; if (!T.on || pl.id === 'last' || (T.play && T.play.id === 'encore' && T.play.st === 'go' && f.d < 260)) return false; const G = T.gard, R = T.raze;      // 放手打的時候守台的人也上（V0.49）
   if (T.quit && now < T.quit.until) { if (f.d < 90 && f.chase && this.spd < f.sp) return false; pl.id = 'retreat'; pl.sprint = 1; pl.free = 0.7; pl.cover = 0; pl.wG *= 0.5; this.goTo(T.quit.x, T.quit.y, now); this.way('retreat', 0.7, 0.2, 'told'); return true; }
   if (G && this.hpf > 0.25) {
     const d = hyp(G.x - m.x, G.y - m.y), e = hyp(f.x - G.x, f.y - G.y); if (e < WARD || d < GUARD + 30 && f.d < 150) { if (pl.id === 'retreat') return false; pl.wG *= 1.15; return false; }      // 靠近台子的：照開打的計畫打
@@ -178,6 +179,7 @@ P.bandLead = function (now, f) {
   const ttb = q.loss > 6 ? mp[1] / q.loss : 99; if (now >= (this.viewT || 0)) { this.viewT = now + 0.2; this.viewV = this.bandView(now); } const v = this.viewV; v.ttb = ttb;
   if (this.vhold && now < this.vhold) { this.bits |= IN.CSKILL; return true; }      // 返始詠嘆調開放的時候，要按住 V 才是下台
   if ((ttb < 1.15 && mp[1] < mp[2] * 0.55) || (mp[0] === 0 && f && f.on && f.d < 90 && ttb < 2.2)) { if (this.press(IN.CSKILL)) { if (mp[3] === 5 && mp[0] === 1) { this.vhold = now + m.c.aux.hold + 0.12; this.tap &= ~IN.CSKILL; } this.stats.stepdown = (this.stats.stepdown || 0) + 1; this.say('curtain', { x: m.x, y: m.y }, now, 5); this.lastStand(now, f); } return true; }      // 不等到被打碎：碎了要暈 1.5 秒、等 30 秒
+  if (mp[0] === 1 && v.nx === 4) this.bandEncore(now);
   if (mp[0] === 1 && now - (q.songAt || -9) > 0.6) {
     const c = Songs.decide(v), go = c && c !== 'hold' && (c !== 'dacapo' || ttb > m.c.ult.cast + 0.2);
     if (go && this.press(BIT[c])) {
@@ -187,6 +189,20 @@ P.bandLead = function (now, f) {
   }
   if (f && f.on && f.seen) this.attack(now, f); else this.glance(now);
   return true;
+};
+/*
+ * 重來（V0.49，playbook-combo.js 的 encore）：從頭再奏好了、台子還穩、大家正在打，叫大家放手換掉對方，再把人拉回來。
+ * 已經有人倒了、或沒有人在打：照平常的時機放就好。回傳站哪個位置，null = 現在不適合
+ */
+P.encoreFor = function (now) {
+  const L = this.look, v = this.viewV, mp = L.hud.mp, d = podOf(this, L.id); if (!v || !d || !mp || mp[0] !== 1 || mp[6] > 0 || v.nx !== 4 || v.rIn > 0.4 || v.ttb < 9 || v.dead || v.adv < 0.22 || this.heist()) return null;
+  const foes = [...this.foes.values()].filter((f) => f.t.alive && now - f.t.t < 2.5 && (!f.t.npc || f.t.c.boss)); if (!foes.length) return null; const gap = (o) => { let e = 1e9; for (const f of foes) e = Math.min(e, hyp((f.on ? f.x : f.t.x) - o.x, (f.on ? f.y : f.t.y) - o.y)); return e; };
+  const us = this.knownMates(now).filter((o) => this.talks(o.id) && now - o.t < 1.5 && o.hpf > 0.3 && gap(o) < 150).sort((p, q) => gap(p) - gap(q)); if (!us.length || !foes.some((f) => this.tm.hot[f.id] && now - this.tm.hot[f.id].t < 1.2) || us.length + 1 < Math.min(3, v.up + 1)) return null;      // 真的打起來了、大家都在，才值得放手換
+  return { b: us[0].id, c: us[1] ? us[1].id : 0, x: us[0].x, y: us[0].y, n: us.length, m: foes.length, adv: v.adv };
+};
+P.bandEncore = function (now) {
+  const T = this.tm, D = BY.encore; if (!T.on || !T.deal || T.play || !this.roleOn() || now < (this.encoreAt || 0) || now < T.hush || (T.noPlay && T.noPlay.has('encore')) || now < (T.skip.encore || 0) || this.under(now) === 2) return false; this.encoreAt = now + 0.5;
+  const r = D.plan(this, null, null, now); return !!r && r.v - this.worn(D, now) >= 0.4 && this.playAsk(D, r, { id: 0 }, now);
 };
 // 我方的指揮快要可以從頭再奏了（畫面上那一排樂譜看得到輪到第幾首、還要幾秒）、台子也還穩：這幾秒打得大膽一點，換掉的血、倒下的人回得來
 P.bandBold = function (pl, now) {

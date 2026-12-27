@@ -39,7 +39,7 @@ const OFFER = 0.5, LEAST = 0.4;
 const TURN = { charge: 4.5, look: 5, sweep: 7, care: 8, going: 7, trap: 7, myult: 7 };      // 每一種情報算數幾秒
 const slot = (r, id) => (r.a === id ? 'a' : r.b === id ? 'b' : r.c === id ? 'c' : '');
 
-P.startOrders = function (T, fresh) { if (!T.asked || fresh) { T.asked = {}; T.order = null; T.refused = null; T.manAt = {}; } T.offerAt = 0; };
+P.startOrders = function (T, fresh) { if (!T.asked || fresh) { T.asked = {}; T.order = null; T.refused = null; T.manAt = {}; } T.offerAt = 0; T.keep = null; T.keepTo = 0; };
 P.crewNow = function (now) { const T = this.tm; if (T.crew && now - T.crewAt < 0.2) return T.crew; T.crewAt = now; return (T.crew = this.hand.team ? this.hand.team() : { men: [], cap: 0 }); };
 // 會自己回答的隊友（夢魘）才算得上「說好一起做」；真人聽得到，但不一定會回
 P.talks = function (id) { const h = this.tm.heard[id]; return !!h && !h.man; };
@@ -153,7 +153,7 @@ P.askPress = function (f, now) { const q = this.askedOf('charge', now); let s = 
 P.askCast = function (k, f, now) {
   let v = 0; const s = about(k), q = this.askedOf('myult', now); if (q && s.cc >= 0.45 && f.still < 0.2) { const o = this.whereIs(q.from); if (o && hyp(f.x - o.x, f.y - o.y) < 200) v += 0.25; }
   const O = this.tm.order; if (O && O.k === 'strike' && this.under(now) === 2) v += O.who === f.id ? (big(k) ? 0.3 : 0.1) : -0.2; if (O && O.k === 'fall' && this.under(now) === 2 && s.rush) v -= 0.6;
-  const g = this.tm.crew && this.tm.crew.sug, D = g && BY[g.play], l = D && D.need && D.need[g.slot]; if (l && l.indexOf(k.kind) >= 0 && f.hpe > s.dmg) v -= 0.5; return v;      // 建議還在等真人按 T：要用到的招先留著（最多 2 秒）
+  const T = this.tm, g = T.crew && T.crew.sug || (now < T.keepTo ? T.keep : null), D = g && BY[g.play], l = D && D.need && D.need[g.slot]; if (l && l.indexOf(k.kind) >= 0 && f.hpe > s.dmg) v -= 0.5; return v;      // 建議還在等真人按 T：要用到的招先留著（最多 2 秒）
 };
 /*
  * 看得到對手、排計畫的時候（makePlan 最後那一段最先問這裡）。
@@ -213,11 +213,13 @@ P.offers = function (now, crew) {
   const T = this.tm, f = this.T, out = []; if (!f || !f.on || !f.seen || this.helpless || this.muted || this.wind || this.stance || (f.t.fl & CFG.FL.INVULN) || this.look.me.act === ACT.MUGA || this.load().n >= 2) { this.hand.offer(out); return; }
   const all = this.knownMates(now), bots = this.partners(all, f, now), men = all.filter((o) => o.seen && crew.men.indexOf(o.id) >= 0 && hyp(o.x - f.x, o.y - f.y) < 300), boss = !!f.t.c.boss, horde = f.t.npc && !boss, held = this.under(now) === 2; if (!bots.length && !men.length) { this.hand.offer(out); return; }
   for (const D of PLAYS) {
-    if (D.id === 'scatter' || (boss && !D.boss) || (horde && !D.horde) || (T.noPlay && T.noPlay.has(D.id))) continue; let r = bots.length ? D.plan(this, f, bots, now) : null, man = 0;
-    if (!r && men.length) { r = D.plan(this, f, bots.concat(men), now); if (r) for (const o of men) { const s = slot(r, o.id); if (!s) continue; man = 1; if ((D.need && D.need[s]) || D.first === s || (D.reach && D.reach[s] && hyp(o.x - f.x, o.y - f.y) > D.reach[s])) { r = null; break; } } }      // 要真人幫忙的：只給他不用特定技能、也不用出第一招的位置
-    if (!r) continue; const n = this.failed(D.id, now), v = r.v - (n >= 2 ? 0.17 * (n - 1) : 0) - (man ? 0.05 : 0); if (v < LEAST) continue;
-    out.push({ play: D.code, v, who: f.id, a: r.a || 0, b: r.b || 0, c: r.c || 0, x: Math.round(r.x), y: Math.round(r.y), tx: r.tx || 0, man, held, span: D.span, quick: !!D.quick });
+    if (D.id === 'scatter' || !this.playFits(D, this.roleOn() ? T.job : null) || (boss && !D.boss) || (horde && !D.horde) || (T.noPlay && T.noPlay.has(D.id))) continue; let r = bots.length ? D.plan(this, f, bots, now) : null, man = 0;
+    if (!r && men.length) { r = D.plan(this, f, bots.concat(men), now); if (r) for (const o of men) { const s = slot(r, o.id); if (!s) continue; man = 1; if ((D.need && D.need[s]) || D.first === s || (D.hold && s !== 'c') || (D.reach && D.reach[s] && hyp(o.x - f.x, o.y - f.y) > D.reach[s])) { r = null; break; } } }      // 要真人幫忙的：只給他不用特定技能、也不用出第一招的位置
+    if (!r) continue; const v = r.v - this.worn(D, now) - (man ? 0.05 : 0); if (v < LEAST) continue;
+    out.push({ play: D.code, v, who: r.who || f.id, a: r.a || 0, b: r.b || 0, c: r.c || 0, x: Math.round(r.x), y: Math.round(r.y), tx: r.tx || 0, man, held, span: D.span, quick: !!D.quick });
   }
+  // 剛報了一套要真人幫忙、又要用到我的招的：建議跳出來之前先留一下，不然他按了 T 才發現招已經放掉（十秒內只留一次，不會一直等）
+  if (now - (T.keepAt || -99) > 10) for (const o of out) { const D = BY[o.play], l = slot(o, this.look.me.id); if (o.man && D.need && D.need[l]) { T.keepAt = now; T.keepTo = now + 0.6; T.keep = { play: o.play, slot: l }; break; } }
   this.hand.offer(out);
 };
 

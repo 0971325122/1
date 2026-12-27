@@ -375,6 +375,15 @@ button.ghost:hover:not(:disabled) { background: #2b2e3a; color: var(--text); }
 .skill.cskill .skill-icon { background: #2f2a3a; }
 
 /* 角色的稱號（V0.9.1，食腐者之王「戰爭之神」） */
+/* 定位（V0.49）：主標籤一種顏色，副詞條小字 */
+.lb-role { width: 100%; line-height: 1.35; text-align: center; } .lb-role.full { text-align: left; margin: 0.25em 0; }
+.lb-role-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.15em 0.35em; margin-top: 0.2em; }
+.lb-role.full .lb-role-row { justify-content: flex-start; }
+.lb-role-main { display: inline-block; padding: 0 0.45em; border: 1px solid currentColor; font-weight: bold; letter-spacing: 0.08em; }
+.lb-role-main.r-tank { color: #8fb7e8; } .lb-role-main.r-raid { color: #ff9a5c; } .lb-role-main.r-carry { color: #ff7480; }
+.lb-role-main.r-control { color: #6fd8b4; } .lb-role-main.r-support { color: #f0d27a; } .lb-role-main.r-scout { color: #c9a2ff; }
+.lb-role-main.r-chief { color: #f4f0e2; } .lb-role-main.r-special { color: #b9d86a; }
+.lb-role-form, .lb-role-to, .lb-role-tags { font-size: 0.86em; color: var(--dim); } .lb-role-tags { margin-top: 0.25em; } .lb-role-to { color: var(--text); font-size: 1.1em; }
 .lb-title { color: #ff8a96; letter-spacing: 0.05em; }
 
 /* V0.11（杜拉罕）：騎乘（X）那一格——騎著的時候是幽藍的框，不是蓄力中的紅框 */

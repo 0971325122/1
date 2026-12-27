@@ -17,6 +17,7 @@
 const MODES = require('../shared/modes.js');
 const Bots = require('./bots.js');
 const Levels = require('./botlevels.js');
+const Lineup = require('./lineup.js');
 
 class Teams {
   constructor(room, T, opts) {
@@ -73,10 +74,16 @@ class Teams {
     const used = new Set(this.bots.map((b) => b.p.name)), free = Bots.NAMES.filter((n) => !used.has(Bots.NAME_PREFIX + n));
     const k = this.bots.filter((b) => b.p.team === t).length + this.humans(t);
     const p = room.addPlayer({ id: 'hbot-' + room.id + '-' + (++this.botSeq), emit() {} }, Bots.NAME_PREFIX + free[Math.floor(this.rnd() * free.length)],
-      { loadout: Bots.pickLoadout(this.rnd, this.cast[k % this.cast.length], room.mode.id), fill: true, team: t });
+      { loadout: Bots.pickLoadout(this.rnd, this.seatOf(t, k), room.mode.id), fill: true, team: t });
     if (!p) return false;
     this.bots.push(Levels.make(room, p, this.levelOf(t), this.rnd));
     return true;
+  }
+  // 第 t 隊的第 k 個電腦用哪個角色。V0.49：場上有夢魘的話，兩隊都照隊上缺什麼定位來補（server/lineup.js），候選的順序兩隊一樣，陣容才公平
+  seatOf(t, k) {
+    const as = this.cast[k % this.cast.length]; if (!Levels.picks(this.level) && !Levels.picks(this.mate)) return as;
+    const have = [...this.room.players.values()].filter((p) => !p.zb && !p.gone && p.team === t).map((p) => ({ c: p.chr.id, main: p.fill ? '' : Lineup.styleOf(this.room, p) })), i = Lineup.pick(this.cast, have, Math.max(this.min, this.humans(0), this.humans(1)) - this.humans(t));
+    return i < 0 ? as : i;
   }
   // V0.32：第 t 隊的電腦是哪一級。單機的真人那一隊用「隊友難度」，另一隊用「對手難度」
   levelOf(t) { return this.mate && this.humans(t) ? this.mate : this.level; }

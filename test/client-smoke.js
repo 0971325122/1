@@ -440,6 +440,9 @@ function runDesktop() {
   check('配置頁有角色選擇：選單是吸血鬼、溫迪戈、巫妖、杜拉罕、魅魔、魔彈射手、皮行者、聖誕魔人、巫女、福爾圖娜、魅影、歌利亞、樂團指揮（V0.47；退役的基礎體格、沒開開關的測試用角色「利刃」都看不到），預設選吸血鬼', chars0.length === PA.CHARACTERS.visible().length && chars0.length === 13 && chars0[12].getAttribute('data-id') === 'conductor' && /沉默的樂團/.test(chars0[12].textContent) && /Da Capo/.test(chars0[12].textContent) && chars0[11].getAttribute('data-id') === 'goliath' && /勇士歌利亞/.test(chars0[11].textContent) && /出擊/.test(chars0[11].textContent) && chars0[10].getAttribute('data-id') === 'phantom' && /變幻莫測/.test(chars0[10].textContent) && /Furioso/.test(chars0[10].textContent) && chars0[9].getAttribute('data-id') === 'fortuna' && /命運女神的加護/.test(chars0[9].textContent) && /修正/.test(chars0[9].textContent) && /三千大世界/.test(chars0[8].textContent) && chars0[7].getAttribute('data-id') === 'yulefiend' && /聖誕驚魂夜/.test(chars0[7].textContent) && /恐怖至極/.test(chars0[7].textContent) && chars0[4].getAttribute('data-id') === 'succubus' && chars0[5].getAttribute('data-id') === 'marksman' && /契約漏洞/.test(chars0[5].textContent) && chars0[6].getAttribute('data-id') === 'skinwalker' && /四足奔行/.test(chars0[6].textContent) && chars0[2].getAttribute('data-id') === 'lich' && /空間巫術/.test(chars0[2].textContent) && chars0[3].getAttribute('data-id') === 'dullahan' && /奔馳吧/.test(chars0[3].textContent) && /夢魘騎士/.test(chars0[3].textContent) && !lop.includes('利刃') && !lop.includes('基礎體格') && chars0[0].classList.contains('on') && chars0[0].getAttribute('data-id') === 'vampire' && chars0[1].getAttribute('data-id') === 'wendigo' && /永恆血夜/.test(chars0[0].textContent) && /血之歡喜/.test(chars0[0].textContent),
     chars0.length + ' 個角色；說明「' + P.text('lo-char-detail').slice(0, 60) + '…」');
   const vdet = P.text('lo-char-detail');
+  // V0.49 定位：角色卡和說明都有主標籤、副詞條；型態不同的用箭頭；測試用角色不顯示
+  const roleOf = (id) => { const e = P.doc.querySelector('#lo-chars [data-id="' + id + '"] .lb-role'); return e ? e.textContent : ''; };
+  check('角色卡有主標籤和副詞條，型態不同的用箭頭（V0.49）', roleOf('vampire') === '主攻手疊層成長・持續作戰・飛行脫身→主攻手杯中滿溢＋永恆血夜超級戰士・威懾者' && roleOf('wendigo') === '坦克盾衛・成長・近身戰→坦克第 2 級起戰爭巨獸・破陣者・殲滅者' && roleOf('succubus') === '控場魅惑拉人・需要收頭・階段成長→主攻手第三階段超級戰士' && roleOf('miko') === '控場和魂封路・淨化・剋召喚物→突擊荒魂術士・範圍壓制' && [...chars0].every((e) => e.querySelector('.lb-role')) && /主攻手.*疊層成長・持續作戰/.test(vdet), [roleOf('vampire'), roleOf('wendigo'), roleOf('succubus'), roleOf('miko')].join('｜'));
   check('吸血鬼的說明：生命 100、專屬武器利爪、Q 永恆血夜、紅翼蝠王', /生命\s*100/.test(vdet) && /利爪/.test(vdet) && /永恆血夜/.test(vdet) && /紅翼蝠王/.test(vdet), vdet.slice(0, 120));
   PA.CHARACTERS.define(TEST_CHAR); P.win.PA_SOLO_SIM.require('/shared/characters.js').define(TEST_CHAR);
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="play"]')); P.run(2);
@@ -447,6 +450,7 @@ function runDesktop() {
   const chars1 = P.$('lo-chars').querySelectorAll('.lb-char');
   check('加一筆角色資料：配置頁多一張角色卡（有外觀預覽）', chars1.length === 14 && chars1[13].getAttribute('data-id') === 't_smoke' && !!chars1[13].querySelector('canvas') && /煙霧測試員/.test(chars1[13].textContent), chars1.length + ' 張');
   P.click(P.doc.querySelector('#lo-chars [data-id="t_smoke"]')); P.run(2);
+  check('沒有寫定位的角色（測試用角色）：角色卡不顯示定位，也不會出錯', roleOf('t_smoke') === '' && !P.doc.querySelector('#lo-char-detail .lb-role'));
   const cdet = P.text('lo-char-detail');
   check('選了新角色：顯示它的數值、武器和兩個技能（Q 角色自己的、E 保留下來的武器技能）', P.doc.querySelector('#lo-chars [data-id="t_smoke"]').classList.contains('on') && /生命\s*130/.test(cdet) && /手槍/.test(cdet) && /拳頭/.test(cdet) && /測試強化/.test(cdet) && /冷卻\s*6 秒/.test(cdet) && /移動速度\s*×1\.3/.test(cdet) && /炎龍貫拳/.test(cdet), cdet);
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="play"]')); P.run(2);
@@ -641,8 +645,8 @@ function runDesktop() {
   P.dbg({ cmd: 'cd0' });
   P.secs(0.8, each);
   check('換成匕首、Q 放抽筋剝皮', J(ids()) === J(['flay', null, null]) && Net.weapon === widx('dagger'), J(ids()));
-  // 電腦對手的角色是隨機的：聖誕魔人在旁邊會讓我驚惶、每刀少 5 傷害，先換掉（V0.27 修）
-  for (const q of P.bots()) if (q.chr.terror) { P.dbg({ cmd: 'char', id: 'vampire' }, q); P.dbg({ cmd: 'kit', w: null }, q); }
+  // 電腦對手的角色是隨機的：聖誕魔人在旁邊會讓我驚惶、每刀少 5 傷害，先換掉（V0.27 修）；歌利亞的重甲每刀少受四成，也換掉（V0.49 修）
+  for (const q of P.bots()) if (q.chr.terror || q.chr.plating) { P.dbg({ cmd: 'char', id: 'vampire' }, q); P.dbg({ cmd: 'kit', w: null }, q); }
   home(); P.mouseMove(900, 360); P.run(6, each);
   P.key('keydown', 'KeyQ');
   P.secs(1.0, each);
@@ -2431,8 +2435,12 @@ function runComms(touch) {
   const M = C.find((c) => c.p === a); P.click(chips[C.indexOf(M)]); let six = true, opts = 9, seen = ''; P.secs(6, () => { me.invulnUntil = room.time + 1; const t = full(); if (t) { if (!/看到.*推測.*有哪些選擇.*各自的利害.*決定.*改變主意的條件.*事後檢查/.test(t)) { six = false; seen = t; } opts = Math.min(opts, q('.th-opt').length); if (/undefined|NaN|null|\[object/.test(box.textContent)) { six = false; seen = box.textContent; } } });
   check('選一個隊友：即時列出六個步驟、至少三個選擇和各自的利害，文字都看得懂', TH.picked === a.id && six && opts >= 3 && opts < 9, err() || seen.slice(0, 200) || full().slice(0, 160));
   check('也列出收發的訊息、照不照做和原因、分工', /收發的訊息/.test(box.textContent) && q('.th-msg').length > 0 && /分工/.test(box.textContent) && M.mind.tm.log.length > 0, q('.th-msg').slice(0, 3).map((d) => d.textContent).join(' / '));
+  { let t = ''; for (let i = 0; i < 12 && !/承傷：/.test(t); i++) { P.secs(0.5, () => { me.invulnUntil = room.time + 1; a.hp = a.maxHp; }); t = q('.th-job')[0].textContent; } check('思維顯示有這場的分工（V0.49）：我是哪一種定位、七件事各是誰、正在用的戰術', /這場的分工.*我是(坦克|突擊|主攻手|控場|輔助|滲透|指揮|特種).*指揮：.*開戰：.*承傷：.*輸出：.*接控制：.*看後面：.*斷後：.*收尾：.*正在用的戰術：/.test(t) && !/undefined|null|NaN/.test(t), t.slice(0, 200)); }
+  // V0.49：真人寫成「玩家・…」；戰術寫得出成功的機會
+  { let t = ''; const mates = q('.th-chip').filter((e) => /隊友/.test(e.textContent)); if (mates[0]) mates[0].click ? mates[0].click() : 0; for (let i = 0; i < 12 && !/玩家・/.test(t); i++) { P.secs(0.5, () => { me.invulnUntil = room.time + 1; a.hp = a.maxHp; }); t = q('.th-job')[0].textContent; } check('思維顯示的隊伍名單：真人寫成「玩家・定位」', /隊伍：.*玩家・(坦克|突擊|主攻手|控場|輔助|滲透|指揮|特種)/.test(t), t.slice(0, 260)); }
   { // 戰術與呼叫（V0.38）：面板有這一塊；讓選到的那個隊友喊一套，名字、進行到哪一步、位置、目標都寫得出來；標記畫在對手名字旁邊
-    const F = M.mind.T || [...M.mind.foes.values()][0]; let txt = '', bub = '', mark = false; for (let i = 0; i < 10 && !(/倒數|執行中|等大家/.test(txt) && mark); i++) { near(); const foe = P.bots().find((x) => x.team !== me.team && x.alive); if (foe) P.dbg({ cmd: 'tp', x: 560, y: 240 }, foe); P.secs(0.6); const f = foe && M.mind.foes.get(foe.id); if (!f || !f.on) continue; M.mind.tm.play = null; M.mind.playAsk(require('../server/playbook-plays.js').BY.pinch, { v: 0.9, a: a.id, b: b.id, x: f.x, y: f.y }, f, M.mind.look.now); P.secs(1.6, () => { me.invulnUntil = room.time + 1; const t = q('.th-play')[0].textContent; if (/倒數|執行中|等大家/.test(t)) txt = t; const s = CM.debug.says()[a.id]; if (s) bub = s.text; if (CM.debug.marks().some((m) => m.mark === 'play')) mark = true; }); }
+    const F = M.mind.T || [...M.mind.foes.values()][0]; let txt = '', bub = '', mark = false; for (let i = 0; i < 10 && !(/倒數|執行中|等大家/.test(txt) && mark); i++) { near(); const foe = P.bots().find((x) => x.team !== me.team && x.alive); if (foe) P.dbg({ cmd: 'tp', x: 560, y: 240 }, foe); P.secs(0.6); const f = foe && M.mind.foes.get(foe.id); if (!f || !f.on) continue; M.mind.tm.play = null; M.mind.playAsk(require('../server/playbook-plays.js').BY.pinch, { v: 0.9, a: a.id, b: b.id, x: f.x, y: f.y }, f, M.mind.look.now); P.secs(1.6, () => { me.invulnUntil = room.time + 1; const t = q('.th-play')[0].textContent; if (/戰術「夾」.*(倒數|執行中|等大家)/.test(t)) txt = t;      // 隊友可能剛好自己先喊了別的一套：那個不算
+ const s = CM.debug.says()[a.id]; if (s) bub = s.text; if (CM.debug.marks().some((m) => m.mark === 'play')) mark = true; }); }
     check('思維顯示列得出正在做的戰術：名字、哪一步、目標、位置；小地圖有戰術的標記', /戰術「夾」.*(等大家回答|等大家到位|倒數|執行中).*目標：.*位置：/.test(txt) && mark && !/undefined|null|NaN/.test(txt), txt.slice(0, 160) + '｜' + bub + '｜' + mark);
   }
   const hold = q('.th-hold')[0]; P.click(hold); P.run(5); const t0 = room.tick; P.secs(1); const still = room.tick - t0, dead = !PA.Input.enabled; P.click(q('.th-row')[1]); P.run(20); const back = /回到現在/.test(full()); P.click(hold); P.secs(1);
