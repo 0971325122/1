@@ -498,7 +498,7 @@ function install(Room, T) {
       });
       if (!p.alive || p.seq !== s) return;
     }
-    this.aoeShades(p, p.x, p.y, m.radius, m.dmg, true);
+    this.aoeShades(p, p.x, p.y, m.radius, m.dmg, true, true);
     this.events.push(['cs', p.id, 12, n, s.slot, s.uid, r1(p.x), r1(p.y), Math.round(m.radius)]);
     s.ph = 'recover'; s.at = now + m.recover;
   };

@@ -231,6 +231,7 @@ class Mind {
   ponder(now) {
     this.bits = 0; this.tap = 0; this.want = null; this.thoughts++;
     this.self(now); this.scan(now); this.linkTick(now);
+    if (this.look.lamp) this.lampTick(now, this.tm.on ? this.knownMates(now) : []);      // V0.54：歌劇院的水晶燈
     this.think(now);
     this.act(now);
     const mv = this.glideNow(now, this.walk(now));
@@ -454,6 +455,7 @@ class Mind {
     if (this.arm && this.arm.w.heft && this.arm.w.heft.armor) f.hpe = f.hp;                          // V0.48.1：我的大劍無視護甲
     if (t.c.hunger) f.hpe /= CH.hungerMods(t.c.hunger, CH.hungerOfBits(t.c, t.bits)).takenMult;      // V0.44：第 4 級的溫迪戈少受三成傷害
     if (t.c.plating && !Book.magicArm(m)) f.hpe /= 1 - t.c.plating.taken;      // V0.47.1：重甲——我手上的不是法術就少痛四成
+    if (t.lar) f.hpe += t.lar;                                           // V0.54：半邊面具還擋得掉多少（自己估的）
     if (L.pods.length) f.hpe += this.podHp(f.id);                        // V0.47：站在指揮台上的人，要先打掉台子
     f.val = Math.min(f.hpe, 160);                     // 算「打掉他幾成的命」用的：Boss、喪屍王這種血很多的，打一下一樣值得
     const v = hyp(t.vx, t.vy);
@@ -581,4 +583,4 @@ class Mind {
 
 Mind.armOf = armOf; Mind.usable = usable; Mind.spacious = spacious; Mind.Foe = Foe;
 module.exports = { Mind, BEAT, STEP, danger, hyp, armOf, usable, spacious, gapsOf, clearLine, glide, drift, spareCc, follow, clamp, adiff, S, SH, PX, PY, FD, DX, DY, DB, SLOT };
-require('./mind-band.js'); require('./mind-act.js'); require('./mind-link.js'); require('./mind-duel.js'); require('./mind-move.js'); require('./mind-wits.js'); require('./mind-kit.js'); require('./mind-toss.js'); require('./mind-maul.js'); require('./mind-moth.js'); require('./mind-mode.js'); require('./mind-scope.js'); require('./mind-fate.js'); require('./mind-rival.js'); require('./mind-chain.js'); require('./mind-talk.js'); require('./mind-call.js'); require('./mind-play.js'); require('./mind-order.js'); require('./mind-pub.js'); require('./mind-heft.js'); require('./mind-lead.js'); require('./mind-role.js'); require('./mind-man.js'); require('./mind-trait.js'); require('./mind-foil.js'); require('./mind-reason.js');      // 其他的方法（出手、走位）裝到 Mind.prototype 上
+require('./mind-band.js'); require('./mind-act.js'); require('./mind-link.js'); require('./mind-duel.js'); require('./mind-move.js'); require('./mind-wits.js'); require('./mind-kit.js'); require('./mind-toss.js'); require('./mind-maul.js'); require('./mind-moth.js'); require('./mind-mode.js'); require('./mind-scope.js'); require('./mind-fate.js'); require('./mind-rival.js'); require('./mind-chain.js'); require('./mind-talk.js'); require('./mind-call.js'); require('./mind-play.js'); require('./mind-order.js'); require('./mind-pub.js'); require('./mind-heft.js'); require('./mind-lead.js'); require('./mind-role.js'); require('./mind-man.js'); require('./mind-trait.js'); require('./mind-foil.js'); require('./mind-reason.js'); require('./mind-opera.js');      // 其他的方法（出手、走位）裝到 Mind.prototype 上

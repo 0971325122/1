@@ -508,6 +508,7 @@ function install(Room, T) {
         if (!p.alive || p.chan !== s) return;
       }
     }
+    if (dmg > 0 && this.lamp && this.lampPass(p.x, p.y, p.x + ux * len, p.y + uy * len)) this.lampHit(p.id, p.sid, dmg);      // V0.54：血流噴到水晶燈
     if (dmg > 0) for (const q of this.players.values()) {            // 路上別人的陰影（V0.8）
       const sh = q.sh;
       if (!sh || !sh.up || q === p || !q.alive || this.ally(p, q)) continue;

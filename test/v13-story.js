@@ -81,12 +81,12 @@ function flood(map, x0, y0) {
     return ids.length + ' 個';
   });
   await test('劇本的地圖約 70 × 46 格，不在對戰地圖的清單裡（不輪替、選不到），沒有重生點、補給、物品；每次拿到的都是各自一份', () => {
-    assert(MAPS.list.length === 5 && MAPS.order.indexOf('pass') < 0 && !MAPS.byId.pass, '不能混進對戰地圖');
+    assert(MAPS.list.length === 6 && MAPS.order.indexOf('pass') < 0 && !MAPS.byId.pass, '不能混進對戰地圖');
     const m = MAPS.get('pass'), a = MAPS.fresh('pass'), b = MAPS.fresh('pass');
     assert(m.id === 'pass' && m.W === 70 && m.H === 46 && !m.supplies.length && !m.items.length, [m.W, m.H].join('×'));
     a.setDoor('mess', true);
     assert(a.door('mess').open && !b.door('mess').open && a !== b, '門的狀態各自獨立');
-    assert(MAPS.list.every(x => x.doors.length === 0 && x.doorBits() === 0), '對戰地圖沒有門');
+    assert(MAPS.list.every(x => x.opera ? x.doors.every(d => d.type === 'wreck') : x.doors.length === 0 && x.doorBits() === 0), '對戰地圖沒有門（歌劇院只有水晶燈的殘骸）');
     assert(MAPS.fresh('nope') === null && MAPS.get('nope') === MAPS.list[0], '查不到的地圖照舊');
     const z = m.zones.map(q => q.id); for (const id of ['cmd', 'mess', 'kitchen', 'store', 'dorm', 'med', 'stable', 'square', 'west']) assert(z.indexOf(id) >= 0, '少了 ' + id);
     return a.doors.length + ' 個可以開關的東西、' + z.length + ' 個區域';

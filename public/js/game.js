@@ -1330,6 +1330,10 @@
         if (e[0] === 'odc' && e[2] === 2) e[5].forEach(function (r) { if (r[5]) for (var ci = state.corpseN - 1; ci >= 0; ci--) if (corpses[ci].who === r[0] && t - corpses[ci].t < 10) takeCorpse(corpses[ci].x, corpses[ci].y, r[0]); });      // 復活的人：地上的屍體不見了
         if (EN) EN.onEvent(e, t, ectx(quiet));
         break;
+      // 歌劇院（V0.54；事件格式在 server/opera.js）：水晶燈、半邊面具
+      case 'lmh': case 'lmf': case 'lmc': case 'lmw': case 'lmn': case 'hfg': case 'hfh': case 'hfb':
+        if (PA.OperaHouse) PA.OperaHouse.onEvent(e, t, bctx(quiet));
+        break;
       // 女妖（V0.51；事件格式在 server/banshee.js）
       case 'vma': case 'vml': case 'vmd': case 'vmi': case 'vcd': case 'vsp': case 'vkw': case 'vtr':
         if (EL) EL.onEvent(e, t, bctx(quiet));
@@ -2256,6 +2260,7 @@
     if (YU) YU.update(dt, t, me);                         // 聖誕魔人的特效、驚魂夜、煙囪選單（V0.21）
     if (FN) FN.update(dt, t);                             // 福爾圖娜的特效（V0.33）
     if (CO) CO.update(FX.stopped ? 0 : dt, t);            // 歌利亞的特效（V0.45）
+    if (PA.OperaHouse) PA.OperaHouse.update(FX.stopped ? 0 : dt, t);      // 歌劇院的水晶燈（V0.54）
     if (EL) EL.update(FX.stopped ? 0 : dt, t);            // 女妖的特效（V0.51）
     if (EN) EN.update(dt, t);                             // 樂團指揮的特效、樂曲（V0.47）
     if (MQ) MQ.update(FX.stopped ? 0 : dt, t);            // 魅影的特效（V0.43）
@@ -2386,6 +2391,7 @@
     if (full) { for (k in vis) delete vis[k]; nameCache = {}; }
     else for (k in vis) { vis[k].has = false; vis[k].downBy = 0; vis[k].grabTarget = 0; }
     state.corpseN = 0; lastNum = {}; FX.reset(); if (GD) GD.reset(); if (WH) WH.reset(); if (AL) AL.reset(); if (DS) DS.reset(); if (GS) GS.reset(); if (LV) LV.reset(); if (YU) YU.reset(); if (KG) KG.reset(); if (FN) FN.reset(); if (HZ) HZ.reset(); if (PA.Clash) PA.Clash.reset(); if (CM) CM.reset(); if (OR) OR.reset(); fakes.length = 0; if (PA.BossView) PA.BossView.reset(); if (PA.Huh) PA.Huh.reset(); camSnap = true; acc = 0; hitMark = 0; zoomHold = 0;
+    if (PA.OperaHouse) PA.OperaHouse.reset();            // V0.54
     if (EL) EL.reset();                                  // V0.51
     if (EN) EN.reset();                                  // V0.47
     if (MQ) MQ.reset();                                  // V0.43

@@ -12,7 +12,7 @@ const { Nav, CELL } = require('./bots.js');       // 只用地圖的尋路
 const IN = CFG.IN, FL = CFG.FL, DT = CFG.DT, PR = CFG.PLAYER_R, HR = CFG.HIT_R, D2R = Math.PI / 180;
 const about = Book.about, P = Mind.prototype, SPOT = { x: 0, y: 0 };
 const DIST = [12, 20, 30, 40, 55, 70, 90, 110, 130, 150, 180, 210, 250, 300];      // 比較「在多遠的地方打」時看的幾個距離
-const AWAY = new Set(['retreat', 'kite', 'cut', 'deny', 'sneak', 'evade', 'gather', 'aid', 'flank', 'lurk', 'fake', 'behind', 'relief', 'follow', 'post', 'guide', 'ward', 'stay', 'probe']);                           // 這些計畫自己決定往哪裡走
+const AWAY = new Set(['retreat', 'kite', 'cut', 'deny', 'sneak', 'evade', 'gather', 'aid', 'flank', 'lurk', 'fake', 'behind', 'relief', 'follow', 'post', 'guide', 'ward', 'stay', 'probe', 'lamplure']);                           // 這些計畫自己決定往哪裡走
 const NONE = {};
 const WINDOW = 3;                                                                   // 估一次交手大概幾秒
 
@@ -120,6 +120,7 @@ P.makePlan = function (now) {
     else if (!AWAY.has(pl.id) && pl.id !== 'last') this.tactic(f, pl, vs, kill || this.ch.rush);
     this.rival(f, pl, now, kill);                                        // V0.34.1：特別強的角色照另一套規矩（mind-rival.js）
     this.linkBand(f, pl);
+    if (this.look.lamp && !AWAY.has(pl.id)) this.lampLure(f, pl, now);      // V0.54：引他走到水晶燈底下
     if (f.ring) this.breakRing(f, pl, now); else if (this.look.myTraps.length && !AWAY.has(pl.id)) this.lure(f, pl, now);
     // 前面的打法已經排了要走去哪裡的話，先放一邊：答應隊友的事、模式的目標、跟隊友講好的（V0.35，mind-talk.js）依序看要不要改，都不改才照原本的
     const path = this.job; this.job = null; const ob = this.tm.on && !this.playing(f) ? this.obey(f, pl, now) : 0;      // V0.42：隊長的指令最先（mind-order.js）；1 = 往哪裡走決定了、2 = 照打，但下面這些先不管
@@ -207,9 +208,10 @@ P.roam = function (now) {
   for (const f of this.foes.values()) if (f.t.alive) { const age = now - f.t.t; if (age < MEM_HUNT && !this.wary(f.t.x, f.t.y, now) && !this.reasonShy(f.id, now)) { const v = 1.3 - age / MEM_HUNT - f.d / 1200; if (v > gs) { gs = v; gf = f; g = { x: f.t.x + clamp(f.t.vx, -90, 90) * 0.6, y: f.t.y + clamp(f.t.vy, -90, 90) * 0.6 }; } } }
   if (gf && !gf.t.npc && this.reasonOnce('trap:' + gf.id, gf.t.t)) this.reasonAsk('chase', 'trap', gf.id, now);                          // 要去他最後出現的地方找：先想一下是不是陷阱
   if (g) { this.scout = null; this.goTo(g.x, g.y, now); pl.id = 'hunt'; return; }
+  if (L.lamp) { const s = this.lampGoal(); if (s) { this.scout = null; this.goTo(s.x, s.y, now); pl.id = 'lampset'; return; } }      // V0.54：趁沒有人的時候先去把水晶燈打殘
   // 沒有線索：挑一個沒去過的補給點或出生點走過去
   if (!this.scout || hyp(this.scout.x - m.x, this.scout.y - m.y) < 50 || now > this.scout.until) {
-    const c = L.map.supplies.concat(L.map.spawns); let b = null, bv = -1e9;
+    const c = L.map.supplies.concat(L.map.spawns, L.lamp ? this.lampSpots() : []); let b = null, bv = -1e9;      // V0.54：歌劇院的大廳也常常去看看
     for (let i = 0; i < 6; i++) { const s = c[Math.floor(this.rnd() * c.length)], d = hyp(s.x - m.x, s.y - m.y), v = (d > 120 ? 1 : 0) - Math.abs(d - 300) / 300 + this.rnd() * 0.6 - (this.wary(s.x, s.y, now) ? 2 : 0); if (v > bv) { bv = v; b = s; } }
     this.scout = { x: b.x, y: b.y, until: now + 12 };
   }
@@ -222,6 +224,7 @@ P.gainOf = function (kind) {
   const m = this.look.me, h = this.look.hud, miss = m.max - m.hp;
   if (kind === 3) return miss < 8 ? 0 : Math.min(40, miss);
   if (kind === 4) { const cap = CFG.ITEMS.armor.max * ((m.c.scales && m.c.scales.mult) || 1) - (h.ar || 0); return cap < 6 ? 0 : Math.min(30, cap) * 0.9; }
+  if (kind === 6) return 30 - (m.lar || 0) < 8 ? 0 : (30 - (m.lar || 0)) * 1.1;      // V0.54：半邊面具——全額吸收，還會把狀態藏起來
   if (kind === 5) return this.lo.t && h.th && h.th[1] === 0 ? 8 : 0;
   return 0;
 };
@@ -230,6 +233,7 @@ P.loot = function (max, least, ok) {      // ok(x, y, 補多少, 多遠)（V0.49
   const L = this.look, m = L.me; let b = null, bv = 0;
   const put = (x, y, gain, i) => { if (gain < (least || 1)) return; const d = hyp(x - m.x, y - m.y); if (d > max || (ok && !ok(x, y, gain, d))) return; let v = gain / (d + 90); for (const f of this.foes.values()) if (f.on && hyp(f.x - x, f.y - y) < d * 0.8) v *= 0.5; if (v > bv) { bv = v; b = { x, y, gain, i }; } };
   for (const q of L.points) if (q.up) put(q.x, q.y, this.gainOf(q.kind));
+  for (const q of L.items.values()) if (q.kind === 6) put(q.x, q.y, this.gainOf(6));      // V0.54：看到地上有半邊面具
   const box = this.gainOf(3); if (box) L.supply.forEach((s, i) => { if (s.up && !((this.memo.dud || {})[i] > L.now)) { const q = standBy(L.map, s); if (q) put(q.x, q.y, box * 0.9, i); } });
   return b;
 };
@@ -271,7 +275,7 @@ P.act = function (now) {
   if (this.dive(now) || this.maulSlip(now) || this.slip(now, f) || (f && this.bolt(f, now)) || this.idle(now)) return;
   if (this.look.hud.gl && this.tossTick(now)) return;                   // V0.45：請隊友讓我丟出去
   if (B.step && B.step(this, f, now)) return;
-  if (!f || !f.on || (!f.seen && now - f.t.t > 0.7)) { this.intent = null; this.glance(now); this.guard(now); return; }
+  if (!f || !f.on || (!f.seen && now - f.t.t > 0.7)) { this.intent = null; if (!(L.lamp && this.lampPrep(now))) this.glance(now); this.guard(now); return; }
   if (this.intent && !this.doIntent(now)) this.intent = null;
   if (!this.intent) this.choose(now, f);
   if (!this.intent) { this.swapSet(now, f); this.changeWeapon(now, f); }
@@ -413,6 +417,7 @@ P.attack = function (now, f) {
   const a = this.arm, m = this.look.me;
   if (this.busy || this.mounted || (this.unarmed && !a.bash) || a.circle) return;
   if ((this.tm.spare || this.tm.play) && this.spared(f, now)) return;                      // V0.38：講好留給隊友收
+  if (this.look.lamp && this.lampShot(f, now)) return;                    // V0.54：把水晶燈打下來比較划算
   if (this.intent && !this.intent.sent && this.intent.v > 0.12) return;      // 準備放技能，不要剛好在這時候揮
   { const s = this.tm.play ? this.playSwing(f, now) : 0; if (s === 1) return; if (s !== 2) { const B = Book.of(m.c); if (B.hold && B.hold(this, f, now)) return; } }      // playSwing：V0.49，照戰術等一下再揮、或現在就揮
   if (f.ring && this.hitRing(f, now)) return;

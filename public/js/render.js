@@ -1062,6 +1062,7 @@
     if (lured) AL.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift, cdef, ents);      // V0.12：心形的眼睛、頭上的愛心與慾望層數、俯首的王冠、卑賤之物的荊棘、唇印
     var GZ = PA.Guise;
     if (GZ && GZ.marked(e, ch)) GZ.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.17：皮行者眼洞的光、恐懼中的人頭上扭曲的臉（任何角色）
+    if (PA.OperaHouse && PA.MAP.opera) PA.OperaHouse.face(g, e, v, now, x + ox, y + oy, ch, pose, dir);      // V0.54：臉上的半邊面具（任何角色）
     if (HZ) HZ.over(g, e, v, now, x + ox, y + oy, ch, pose, dir);
     if (PA.Yule && PA.Yule.marked(e, ch)) PA.Yule.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.21：角上的燈泡；驚惶、彩燈、煤炭的火、玩具劍（任何角色）
     if (PA.Titan && e.act === ACT.BURY) PA.Titan.mark(g, e, now, x + ox, y + oy - 27 - lift);      // V0.50：劍拔不出來
@@ -1308,6 +1309,7 @@
     if (charOf(e).boss) return;                           // Boss（V0.10）的血條在畫面上方（hud.js）
     if (PA.Story && PA.Story.on && (!PA.Story.armed() || !charOf(e).look.foe || PA.Frontier.covered(e.x, e.y))) return;      // 劇本（V0.13）：拿著武器的時候才畫，只畫對面那一邊的；蓋在屋頂底下的不畫
     var lift = liftOf(e), x = Math.round(e.x), y = Math.round(e.y) - riseOf(e, v, now) - lift;      // 處刑的滯空、升空（V0.9.4）：血條跟著往上
+    if (PA.OperaHouse && PA.MAP.opera && PA.OperaHouse.bars(g, e, x, y)) return;      // V0.54：戴著半邊面具的敵人看不到生命，只畫一個面具記號
     // 生命條（低血量時閃爍）
     g.fillStyle = '#14121c'; g.fillRect(x - 7, y - 14, 14, 4);
     g.fillStyle = '#3a2630'; g.fillRect(x - 6, y - 13, 12, 2);
@@ -1355,6 +1357,7 @@
       img = S.itemIcon ? S.itemIcon(it.kind, it.sub) : null;
       if (img) g.drawImage(img, x - (img.width >> 1), y - (img.height >> 1) + bob);
       else { g.fillStyle = it.kind === 3 ? '#4cc76a' : (it.kind === 4 ? '#7fc8ff' : '#f2c037'); g.fillRect(x - 3, y - 3 + bob, 6, 6); }
+      if (it.kind === 6) { g.globalAlpha = 0.28 + 0.2 * Math.sin(now * 3 + it.id); g.fillStyle = '#fff6dc'; FX.pring(g, x, y, 9 + (Math.floor(now * 2 + it.id) & 1)); g.globalAlpha *= 0.5; FX.pring(g, x, y, 12); g.globalAlpha = 1; }      // V0.54：半邊面具微微發光
       if (it.id === st.nearItem) { g.globalAlpha = 0.6 + 0.3 * Math.sin(now * 8); g.fillStyle = '#ffffff'; FX.pring(g, x, y, 9); g.globalAlpha = 1; }
       else if (it.kind === 1) { g.globalAlpha = 0.25 + 0.15 * Math.sin(now * 4 + it.id); g.fillStyle = '#f2c037'; FX.pring(g, x, y, 8); g.globalAlpha = 1; }
     }
@@ -1573,6 +1576,7 @@
       FX.drawGround(g, cam);
       if (MAP.theme === 'pass' && PA.Story) PA.Story.ground(g, cam, View.w, View.h, now);      // 關隘（V0.13）：腳印、門、火焰、地上的人
       if (MAP.theme === 'yule' && PA.Yuletown) PA.Yuletown.ground(g, cam, View.w, View.h, now);      // 聖誕街區（V0.22）：彩燈、樹頂的星星、煙囪的火
+      if (MAP.opera && PA.OperaHouse) PA.OperaHouse.ground(g, cam, View.w, View.h, now);      // 歌劇院（V0.54）：燭火、水晶燈掉下來之後變暗、影子、殘骸
       if (PA.Gilded) PA.Gilded.drawGround(g, cam, now, st.ents);       // 金色預警、地裂（V0.9.5）
       if (PA.WildHunt) PA.WildHunt.drawGround(g, cam, now);            // 馬蹄印、荊棘形的斬痕（V0.11）
       if (PA.DevilShot) PA.DevilShot.drawGround(g, cam, now, st.ents);      // 射擊法陣和路徑、傾洩魔彈的影子、燒焦的彈道（V0.16）
@@ -1675,6 +1679,7 @@
       if (PA.Kagura) PA.Kagura.drawTop(g, cam, now, st.ents);          // 結界、鳥居、絲線、斬擊、白痕、森羅的光點（V0.27）
       if (PA.Heist) PA.Heist.drawTop(g, cam, now);                     // 禮物掉進煙囪、金色的光點（V0.22）
       if (MAP.theme === 'yule' && PA.Yuletown) PA.Yuletown.over(g, cam, View.w, View.h, now);      // 飄雪（V0.22）
+      if (MAP.opera && PA.OperaHouse) PA.OperaHouse.over(g, cam, View.w, View.h, now, st.selfEnt);      // 歌劇院（V0.54）：布幕、水晶燈、碎玻璃、耐久條
       if (PA.Allure) PA.Allure.drawTop(g, cam, now, st.ents);          // 飛吻、鞭痕、愛心與黑羽、影手、光束（V0.12）
       if (MAP.theme === 'pass' && PA.Story) PA.Story.over(g, cam, View.w, View.h, now);        // 關隘（V0.13）：屋頂、煙、霧、光、飄雪
       if (st.fogs && st.fogs.length) FX.drawFog(g, cam, st.fogs, st.fogNow);       // 死亡黑霧：蓋在人身上（半透明），血條和名字還看得到
@@ -1723,7 +1728,7 @@
           else if (PA.CHARACTERS.pinOfBits(e.ps)) doing = '被釘住';          // V0.9.4：血之冊封的處決演出
           else if (e.fl & FL.DOWN) doing = '被壓制';
           else doing = W[e.w] ? W[e.w].name : '';
-          var wn = ' · ' + doing;
+          var wn = PA.OperaHouse && PA.MAP.opera && PA.OperaHouse.hides(e) ? '' : ' · ' + doing;      // V0.54：戴著半邊面具的敵人只看得到名字
           var w1 = og.measureText(name).width, w2 = og.measureText(wn).width, x0 = sxp - (w1 + w2) / 2;
           var hurt = v && now - v.hurtT >= 0 && now - v.hurtT < 0.35;
           if (CM) CM.box(e.id, x0, syp - px, w1 + w2, px * 1.25);          // V0.35：隊友的短句要讓開名字
@@ -1737,6 +1742,7 @@
       }
 
       FX.drawOverlay(og, toScreen, k);
+      if (PA.MAP.opera && PA.OperaHouse) PA.OperaHouse.hudBar(og, k, o.w, now);      // V0.54：畫面上方的水晶燈耐久
       if (PA.BossView && st.bo) PA.BossView.overlay(og, k, cam, st.ents, st.bo, now, PA.Net ? PA.Net.myId : 0);
       if (PA.Heist) PA.Heist.overlay(og, k, cam, o.w, o.h, st.selfEnt);      // V0.22：指向煙囪、禮物的箭頭
       if (CM) CM.overlay(og, k, cam, o.w, o.h, st, function (e) { var v = st.vis[e.id]; return e.y - 16 - liftOf(e) - (v ? riseOf(e, v, now) : 0) - (charOf(e).overflow && PA.CHARACTERS.overflowOfBits(charOf(e), e.ps || 0) ? 3 : 0); });      // V0.35：隊友頭上的短句、集火的準星

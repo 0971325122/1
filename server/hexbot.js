@@ -35,7 +35,7 @@ function pick(bot, now) {
   let best = null, bs = Infinity;
   for (const q of room.players.values()) {
     if (!foe(room, p, q) || q.air) continue;
-    const s = Math.hypot(q.x - p.x, q.y - p.y) * 0.5 + q.hp + (now < q.invulnUntil ? 400 : 0) - (q.id === bot.hx.id ? 60 : 0);
+    const s = Math.hypot(q.x - p.x, q.y - p.y) * 0.5 + room.hpSeen(p, q) + (now < q.invulnUntil ? 400 : 0) - (q.id === bot.hx.id ? 60 : 0);
     if (s < bs) { bs = s; best = q; }
   }
   return best;

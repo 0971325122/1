@@ -22,7 +22,7 @@ function rowSeen(room, p, q) {
   const now = room.time, dx = q.x - p.x, dy = q.y - p.y, d2 = dx * dx + dy * dy;
   if (now < p.flashUntil && d2 > THROWABLES.flash.hideDist ** 2) return false;
   const dim = room.sightOf(p); if (dim && d2 > dim * dim) return false;
-  if (room.smokes.length) { const eye = p.mz ? room.hexEye(p) : p; if (room.smoked(eye.x, eye.y, q.x, q.y)) return false; }
+  if (room.hazy) { const eye = p.mz ? room.hexEye(p) : p; if (room.smoked(eye.x, eye.y, q.x, q.y)) return false; }
   return true;
 }
 

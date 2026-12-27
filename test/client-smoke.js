@@ -2162,6 +2162,26 @@ function runBanshee(touch) {
   me.hp = 1; room.damage(me, a, 99, { kind: 'melee', w: a.w, dir: 0, kb: 0, stun: 0, x: me.x, y: me.y, nocrit: true }); run(60, aim); check('倒下：失去一半淚水；每一幀畫的東西不多', ok(!me.alive && me.tr === 2 && peak < 2600 && sum / n < 700), why([me.tr, '最多', peak, '平均', Math.round(sum / n)]));
   console.log('    ' + '女妖自己的畫面：每一幀最多 ' + peak + ' 次、平均 ' + Math.round(sum / n) + ' 次'); return P;
 }
+// V0.54
+function runOpera(touch) {
+  console.log('\n── 歌劇院（V0.54，' + (touch ? '觸控' : '滑鼠鍵盤') + '）：地圖、燭火、布幕、水晶燈（打到、搖晃、斷裂、掉落、殘骸、換新的）、半邊面具 ──');
+  const before = errors.length, err = () => (errors[before] || '').split('\n')[0], P = makePage({ seed: SEED + 52 + (touch ? 1 : 0), touch, event: { force: 'off' } }), PA = P.PA, Net = PA.Net, D = PA.OperaHouse;
+  P.run(5); P.click(P.doc.querySelector('[data-map="opera"]')); P.run(2); P.$('join-form').dispatchEvent(makeEvent('submit', {})); P.run(60); check('歌劇院：選得到這張地圖、加入單機的自由混戰', Net.joined && PA.MAP.id === 'opera' && D.on && errors.length === before, err()); if (!Net.joined || !D.on) return P;
+  const room = P.srv().room, me = P.me(), all = [...room.players.values()].filter((q) => q !== me), a = all[0], b = all[1], snd = [], K = PA.MAP.opera.lamp, cv = P.$('game'), st = () => cv.__stats.calls + cv.__stats.draws; let peak = 0, base = 0;
+  const pl = PA.Audio.play; PA.Audio.play = function (k) { snd.push(k); return pl.apply(PA.Audio, arguments); }; const played = (...k) => k.every((s) => snd.includes(s)), ok = (more) => errors.length === before && !D.calls.errors.length && !!more, why = (x) => D.calls.errors.join() || err() || JSON.stringify(x);
+  const run = (n) => { let c = st(); peak = 0; P.run(n, () => { for (const q of all) { q.bits = 0; q.queue = []; q.thr.n = 0; } room.grenades.length = 0; const v = st(); peak = Math.max(peak, v - c); c = v; }); }, op = (o, q) => P.dbg(Object.assign({ cmd: 'opera' }, o), q), tp = (q, x, y) => { P.dbg({ cmd: 'tp', x, y, aim: 0 }, q); q.invulnUntil = 0; q.hp = q.maxHp; };
+  P.srv().brains.forEach((q) => { q.tick = () => {}; });      // 電腦停住：不然牠們的手榴彈、近戰會先動到燈和面具
+  const until = (f, n) => { for (let i = 0; i < (n || 40) && !f(); i++) run(6); return f(); };      // 電腦忙的時候單機伺服器會慢幾格，等到看得到為止
+  tp(me, K.x - 100, K.y); tp(a, K.x + 60, K.y); tp(b, K.x + 90, K.y + 30); run(130); room.lamp.hp = K.hp; until(() => Net.lm && Net.lm[1] === K.hp); base = peak; check('水晶燈掛著：封包有耐久、畫得出來', ok(Net.lm && Net.lm[0] === 0 && Net.lm[1] === K.hp), why(Net.lm));
+  room.lampHit(me.id, me.sid, 110); run(100); room.lamp.hp = 90; room.lampHit(me.id, me.sid, 60); until(() => Net.lm[1] === 30 && played('lampsnap')); check('打到、剩一半搖晃、剩四分之一斷裂：都有自己的聲音', ok(played('lamphit', 'lampcreak', 'lampsnap') && Net.lm[1] === 30), why([Net.lm, snd.slice(0, 9)]));
+  tp(me, K.x - 100, K.y); tp(a, K.x, K.y); room.lampHit(me.id, me.sid, 99); let mid = 0; until(() => { if (D.state().ph === 1) mid = 1; return D.state().ph === 2; }); run(6); check('掉落：影子、巨響、碎玻璃往四周飛、大廳變暗；移動預測知道殘骸擋人', ok(mid === 1 && played('lampfall', 'lampcrash') && D.state().ph === 2 && D.bits.length > 20 && D.state().dark > 0.8 && PA.MAP.circleBlocked(K.x, K.y, 5)), why([mid, D.state().ph, D.bits.length, D.state().dark]));
+  check('掉落那一刻每一幀多畫的東西有上限（手機 90 片、電腦 190 片）', D.bits.length <= (touch ? 90 : 190), '最多一幀 ' + peak + ' 次，平常 ' + base + ' 次');
+  op({ wreck: 0.1, at: 0.4 }); run(60); check('殘骸清掉、新的降下來', ok(!PA.MAP.circleBlocked(K.x, K.y, 5) && D.state().ph === 3 && played('lampdown')), why(Net.lm)); run(280); check('新的掛好了：亮回來、耐久回滿', ok(Net.lm[0] === 0 && Net.lm[1] === K.hp && D.state().dark < 0.1), why([Net.lm, D.state().dark]));
+  all.forEach((q, i) => tp(q, K.x - 60 + i * 30, K.y + 70)); tp(me, K.x - 100, K.y + 40); P.dbg({ cmd: 'char', id: 'phantom' }, b); op({ mask: 30 }, a); op({ mask: 30 }, b); op({ put: { x: me.x, y: me.y } }); run(20);
+  check('半邊面具：撿到有提示和聲音；敵人的狀態看不到、自己的照常', ok(me.lar === 30 && played('maskon') && D.hides({ id: a.id }) && !D.hides({ id: me.id })), why([me.lar, Net.lar]));
+  room.damage(a, me, 12, { kind: 'bullet', w: 0, dir: 0, x: a.x, y: a.y, nocrit: true }); run(6); room.damage(a, me, 40, { kind: 'bullet', w: 0, dir: 0, x: a.x, y: a.y, nocrit: true }); run(20); check('打在面具上、面具碎掉：狀態馬上看得到', ok(played('maskhit', 'maskoff') && !D.hides({ id: a.id })), why([Net.lar, snd.slice(-6)]));
+  tp(me, 288, 200); tp(a, 340, 200); run(30); check('站在布幕旁邊、舞台上，全程沒有出錯', ok(true), why(0)); return P;
+}
 function runGoliath() {
   console.log('\n── 歌利亞（V0.45）：舉劍的範圍、重斬、推盾撞牆、出擊（請求、同意、擲出、落地）、勇士歌利亞、沒有隊友、倒下、觸控、每一幀畫多少東西 ──');
   const before = errors.length, err = () => (errors[before] || '').split('\n')[0];
@@ -2861,6 +2881,7 @@ if (want('fortuna')) try { runFortuna(); } catch (e) { fail('測試流程中斷�
 if (want('conductor')) for (const t of [false, true]) try { runConductor(t); } catch (e) { fail('測試流程中斷（樂團指揮）：' + (e.stack || e.message)); }
 if (want('phantom')) try { runPhantom(); } catch (e) { fail('測試流程中斷（魅影）：' + (e.stack || e.message)); }
 if (want('paragon')) try { runParagon(); } catch (e) { fail('測試流程中斷（歌利亞勇士）：' + (e.stack || e.message)); }
+if (want('opera')) for (const t of [false, true]) try { runOpera(t); } catch (e) { fail('測試流程中斷（歌劇院）：' + (e.stack || e.message)); }
 if (want('banshee')) for (const t of [false, true]) try { runBanshee(t); } catch (e) { fail('測試流程中斷（女妖）：' + (e.stack || e.message)); }
 if (want('goliath')) try { runGoliath(); } catch (e) { fail('測試流程中斷（歌利亞）：' + (e.stack || e.message)); }
 if (want('priest')) try { runPriest(); } catch (e) { fail('測試流程中斷（神父）：' + (e.stack || e.message)); }

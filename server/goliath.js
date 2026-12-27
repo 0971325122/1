@@ -299,7 +299,7 @@ function install(Room, T) {
   };
   P.tossLand = function (q, a, now) {
     const k = a.k, own = who(this, a.o, a.osid), at = this.events.length; let n = 0;
-    if (own) this.aoeShades(own, q.x, q.y, k.radius, k.damage, true);
+    if (own) this.aoeShades(own, q.x, q.y, k.radius, k.damage, true, true);
     for (const v of [...this.players.values()]) {
       if (v === q || v === own || !v.alive || v.gone || v.air || this.ally(q, v) || (own && this.ally(own, v))) continue;
       const d = this.distTo(v, q.x, q.y);

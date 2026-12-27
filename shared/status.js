@@ -148,7 +148,7 @@
     weapon: {
       scroll: 1, curse: 1, death_fog: 1, plague: 1, clotspear: 1, undying_drain: 1, flight_burst: 1, investiture: 1, nail_pursuit: 1, gluttony: 1,
       dirge: 1, moth_burst: 1, magicbullet: 1, hexfire: 1, recoil_bullet: 1, shide: 1, hellfire: 1, goldthread: 1, covenant: 1, lighthammer: 1, baton: 1,
-      bat: 0, katana: 0, dagger: 0, machete: 0, shield: 0, pistol: 0, rifle: 0, sniper: 0, shotgun: 0, skull_crusher: 0, fists: 0, fireaxe: 0, hammer: 0, polearm: 0, smg: 0, lmg: 0, revolver: 0,
+      chandelier: 0, bat: 0, katana: 0, dagger: 0, machete: 0, shield: 0, pistol: 0, rifle: 0, sniper: 0, shotgun: 0, skull_crusher: 0, fists: 0, fireaxe: 0, hammer: 0, polearm: 0, smg: 0, lmg: 0, revolver: 0,
       knuckle_barrage: 0, ground_pound: 0, overdrive_rush: 0, frag: 0, flash: 0, smoke: 0, execution_dive: 0, dragon_fist: 0, flay: 0, headshot: 0,
       blade: 0, starvation: 0, claws: 0, nightfeast: 0, halberd: 0, bleed: 0, lance: 0, zbite: 0, zclaw: 0, scavclaw: 0, brawl: 0, kingsblade: 0, maul: 0, thornblade: 0, tailwhip: 0, boneclaw: 0, stomp: 0, worldtail: 0,
       birch: 0, gift_coal: 0, gift_prank: 0, gohei: 0, cane: 0, phaxe: 0, phawl: 0, phsword: 0, phgun: 0, phhammer: 0, phgreat: 0, phlance: 0, phwhip: 0, phscythe: 0, colossusblade: 0, titansword: 0, shield_crash: 0

@@ -40,14 +40,15 @@
    *   h.deco(type,cx,cy,w,h,v)      只畫、不擋人的擺設（w、h 是像素）
    *   h.lamp(cx,cy,r,kind,till)     燈火：照亮半徑 r 格；till = 亮到第幾個階段（1～3）
    *   h.zone(id,x0,y0,x1,y1,opt)    有名字的區域（含牆）；opt.roof = 有屋頂的房間（人在外面時看不到裡面）、opt.doors = 屬於它的門
-   *   h.door(id,type,cx,cy,w,h,v)   可以開關的東西（門、雪堆）：關著擋人，開了就不擋。狀態用 setDoor／doorBits／setDoorBits 改，每張地圖各自一份
+   *   h.veil(cx,cy,w,h)             固定的布幕（V0.54，歌劇院；w、h 是像素）：擋視線，不擋人也不擋子彈。隔著布幕的兩個人看不到對方（和煙霧一樣由伺服器藏起來）
+   *   h.door(id,type,cx,cy,w,h,v)   可以開關的東西（門、雪堆；V0.54 水晶燈的殘骸）：關著擋人，開了就不擋。狀態用 setDoor／doorBits／setDoorBits 改，每張地圖各自一份
    */
   function createMap(def) {
   var W = def.W, H = def.H;
   function build() {
     var g = [], x, y;
     for (y = 0; y < H; y++) { g.push([]); for (x = 0; x < W; x++) g[y].push(def.base || ':'); }
-    var objects = [], spawns = [], supplies = [], items = [], marks = [], decos = [], lamps = [], zones = [], doors = [];
+    var objects = [], spawns = [], supplies = [], items = [], marks = [], decos = [], lamps = [], zones = [], doors = [], veils = [];
     function fill(x0, y0, x1, y1, c) {
       for (var yy = y0; yy <= y1; yy++) for (var xx = x0; xx <= x1; xx++) g[yy][xx] = c;
     }
@@ -79,10 +80,11 @@
       deco: function (type, cx, cy, w, hh, v) { decos.push({ type: type, x: Math.round(cx * T - w / 2), y: Math.round(cy * T - hh / 2), w: w, h: hh, v: v || 0 }); },
       lamp: function (cx, cy, r, kind, till) { lamps.push({ x: cx * T, y: cy * T, r: r * T, kind: kind || 'lantern', till: till || 1 }); },
       zone: function (id, x0, y0, x1, y1, o) { zones.push({ id: id, x: x0 * T, y: y0 * T, w: (x1 - x0 + 1) * T, h: (y1 - y0 + 1) * T, roof: !!(o && o.roof), doors: (o && o.doors) || [] }); },
+      veil: function (cx, cy, w, hh) { veils.push({ x: Math.round(cx * T - w / 2), y: Math.round(cy * T - hh / 2), w: w, h: hh }); },
       door: function (id, type, cx, cy, w, hh, v) { doors.push({ id: id, type: type, x: Math.round(cx * T - w / 2), y: Math.round(cy * T - hh / 2), w: w, h: hh, v: v || 0, open: false }); }
     };
     def.build(h);
-    return { g: g, objects: objects, spawns: spawns, supplies: supplies, items: items, marks: marks, decos: decos, lamps: lamps, zones: zones, doors: doors };
+    return { g: g, objects: objects, spawns: spawns, supplies: supplies, items: items, marks: marks, decos: decos, lamps: lamps, zones: zones, doors: doors, veils: veils };
   }
 
   // ---------- 把地磚合併成矩形 ----------
@@ -242,6 +244,24 @@
 
   function lineOfSight(x0, y0, x1, y1) { return !raycast(x0, y0, x1, y1); }
 
+  // 兩點之間有沒有隔著布幕（V0.54）：貼得很近（VEIL_NEAR）就看得到
+  var VEIL_NEAR = 26;
+  function veiled(x0, y0, x1, y1) {
+    var l = raw.veils, dx = x1 - x0, dy = y1 - y0, i, k, a, b, t0, t1, p, u, lo, hi;
+    if (!l.length || dx * dx + dy * dy <= VEIL_NEAR * VEIL_NEAR) return false;
+    for (i = 0; i < l.length; i++) {
+      t0 = 0; t1 = 1;
+      for (k = 0; k < 2; k++) {
+        p = k ? y0 : x0; u = k ? dy : dx; lo = k ? l[i].y : l[i].x; hi = lo + (k ? l[i].h : l[i].w);
+        if (Math.abs(u) < 1e-9) { if (p < lo || p > hi) { t0 = 2; break; } continue; }
+        a = (lo - p) / u; b = (hi - p) / u; if (a > b) { var s = a; a = b; b = s; }
+        if (a > t0) t0 = a; if (b < t1) t1 = b;
+      }
+      if (t0 <= t1) return true;
+    }
+    return false;
+  }
+
   /*
    * 玩家移動一步（固定步長 CFG.DT）。伺服器與客戶端預測都用這個函式，
    * 所以同樣的輸入一定得到同樣的結果。
@@ -288,6 +308,7 @@
     decos: raw.decos, lamps: raw.lamps, zones: raw.zones, doors: raw.doors,      // V0.13：劇本的地圖才有內容
     setDoor: setDoor, doorBits: doorBits, setDoorBits: setDoorBits, door: function (id) { return doorById[id] || null; },
     resolveCircle: resolveCircle, moveCircle: moveCircle, movePhase: movePhase, circleBlocked: circleBlocked,
+    veils: raw.veils, veiled: veiled,
     raycast: raycast, lineOfSight: lineOfSight, stepPlayer: stepPlayer,
     ascii: function () { return raw.g.map(function (r) { return r.join(''); }).join('\n'); }
   };

@@ -1820,6 +1820,7 @@
     'ckind:lament': ['............', '.ww......ww.', 'wUUw.ww.wUUw', 'wUUUwUUwUUUw', '.wUUUwwUUUw.', '..wwUwwUww..', '...wUwwUw...', '..wUUwwUUw..', '..wUw..wUw..', '...w....w...', '............', '............'],
     'ckind:keening': ['....GGGG....', '...GmmmmG...', '..GmmmmmmG..', '..GmwmmwmG..', '..GmUmmUmG..', 'w.GmUmmUmG.w', '..GmUwwUmG..', 'w..GmwwmG..w', '.w..GwwG..w.', 'w.w..GG..w.w', '.w........w.', '..ww....ww..'],
     'passive:war': ['.....R......', '....RR..R...', '...RrR.RR...', '...RrrRrR...', '..RrwwrrR...', '..RrwwwrR.w.', '...RrwrR.wGw', '....RRR.wGw.', '..g....wGw..', '..gg..wGw...', '...ggwGw....', '..kkggg.....'],
+    'weapon:chandelier': ['.....oo.....', '.....yy.....', '.w..w..w..w.', '.y..y..y..y.', 'yyyyyyyyyyyy', 'YYYYYYYYYYYY', '.c.c.cc.c.c.', '.w.c.ww.c.w.', '...YYYYYY...', '....c..c....', '....wccw....', '.....ww.....'],
     'weapon:shield_crash': ['..oooooooooo', '..oGGoGGGoGG', '..ooGooooooo', '..GoGGGoGGGo', 'r.oooGooGooo', 'rrGGooooGGGo', 'r.oooGooooGo', '..GGoGGoGGGo', '..ooooGooooo', '..oGGGoGGoGG', '..oooooooooo', '............'],
     'passive:plating': ['............', '.ooooooooo..', 'oGwGGGGGGgo.', 'oGGkGGGkGgo.', 'oGGGGGGGGgo.', 'ooooooooooo.', '.oGwGGGGGGgo', '.oGGkGGGkGgo', '.oGGGGGGGGgo', '.ooooooooooo', '..oggggggo..', '...oooooo...'],      // V0.47.1：一層疊一層的鐵片
     'passive:goliath': ['.oooooooooo.', '.oGGGGGGGGo.', '.oGwGGGGGGo.', '.oGGGGGGGGo.', '.ookkkkkkoo.', '.oGGGGGGGGo.', 'ooGGGggGGGoo', 'oGGGGggGGGGo', 'oGGGGggGGGGo', 'oGGGGggGGGGo', 'oggggggggggo', 'oooooooooooo'],
@@ -1933,6 +1934,7 @@
   };
   var itemCache = {};
   function itemIcon(kind, sub) {
+    if (kind === 6 && PA.OperaHouse) return PA.OperaHouse.itemIcon();      // V0.54：半邊面具
     var key = kind + ':' + (sub | 0), c = itemCache[key];
     if (c) return c;
     if (kind === 1) {
@@ -1961,7 +1963,7 @@
       var i = weaponIndex(id);
       if (THROW_BY_W[i]) return { img: uiIcon('throw:' + THROW_BY_W[i]), diag: false };
       if (i === 10) return { img: uiIcon('weapon:fists'), diag: false };
-      if (PA.WEAPONS && PA.WEAPONS[i] && (PA.WEAPONS[i].body || PA.WEAPONS[i].maw || /^gift_/.test(PA.WEAPONS[i].id)) && uiIcon('weapon:' + PA.WEAPONS[i].id)) return { img: uiIcon('weapon:' + PA.WEAPONS[i].id), diag: false };      // 空手的武器（V0.9.2 拳腳）
+      if (PA.WEAPONS && PA.WEAPONS[i] && (PA.WEAPONS[i].body || PA.WEAPONS[i].maw || PA.WEAPONS[i].id === 'chandelier' || /^gift_/.test(PA.WEAPONS[i].id)) && uiIcon('weapon:' + PA.WEAPONS[i].id)) return { img: uiIcon('weapon:' + PA.WEAPONS[i].id), diag: false };      // 空手的武器（V0.9.2 拳腳）
       if (SKILL_BY_W[i]) return { img: uiIcon('skill:' + SKILL_BY_W[i]), diag: false };
       var w = PA.Sprites.weapons && PA.Sprites.weapons[i];
       return w ? { img: w.img, diag: true } : null;
@@ -2233,6 +2235,7 @@
       map = map || PA.MAP;
       if (map.theme === 'pass' && PA.Frontier) return PA.Frontier.layer(map);      // V0.13：劇本的地圖自己畫（frontier.js）
       if (map.theme === 'yule' && PA.Yuletown) return PA.Yuletown.layer(map);      // V0.22：聖誕街區（yuletown.js）
+      if (map.theme === 'opera' && PA.OperaHouse) return PA.OperaHouse.layer(map);      // V0.54：歌劇院（operahouse.js）
       var key = map.id || 'ruins';
       if (!layerCache[key] || layerCache[key].src !== map) layerCache[key] = { src: map, canvas: buildMapLayer(map) };
       return layerCache[key].canvas;

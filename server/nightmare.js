@@ -51,7 +51,7 @@ const stream = (seed) => { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f
 function makeNightmare(room, p, rnd) {
   const own = () => stream((rnd || Math.random)() * 4294967296);
   let turns = turnsOf.get(room); if (!turns) { turns = new Turns(); turnsOf.set(room, turns); }
-  const eye = Senses.open(p.id, { map: room.map.id, mode: room.mode, rnd: own(), beat: turns.seat() });
+  const eye = Senses.open(p.id, { map: room.map.id, mapOf: () => room.map, mode: room.mode, rnd: own(), beat: turns.seat() });
   const radio = room.radio || (room.radio = new Radio(room)); radio.join(p);      // V0.35：跟隊友說話的線路（server/radio.js；沒有隊友的模式什麼都不會送）
   let seq = p.ack || 0, fresh = false, ready = false;
   const todo = [];                                                 // 想好了、還沒按下去的

@@ -449,6 +449,7 @@ function install(Room, T) {
         if (k.walls && map.raycast(b.x, b.y, nx, ny)) { end = 1; break; }
         if (this.wards.length && this.wardBlock(b.o, b.osid, b.x, b.y, nx, ny)) { end = 1; break; }      // V0.27：敵方的結界
         b.x = nx; b.y = ny; b.left -= st; go -= st;
+        if (this.lamp) this.lampFly(b, nx, ny, nx, ny, k.damage);      // V0.54：飛過水晶燈
         for (const q of this.players.values()) {
           if (!q.alive || q.air || q.gone || q.id === b.o || this.allyOwner(b.o, b.osid, q)) continue;
           if (this.distTo(q, b.x, b.y) <= k.hitRadius + this.hitROf(q)) { hit = q; break; }
