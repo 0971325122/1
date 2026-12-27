@@ -569,7 +569,7 @@
   var extra = {}, made = {};
   if (PASS) extra[PASS.id] = PASS;
   if (YULETOWN) extra[YULETOWN.id] = YULETOWN;      // V0.22「偷禮物」專用
-  if (CASINO) extra[CASINO.DEF.id] = CASINO.DEF;    // V0.56「賭場」專用（230×130；門會開關，伺服器每個房間各一份）
+  if (CASINO) extra[CASINO.DEF.id] = CASINO.DEF;    // V0.56「賭場」專用（四層並排放 289×188；門會開關，伺服器每個房間各一份）
   function fresh(id) {
     if (!extra.hasOwnProperty(id)) return null;
     var m = ruins.create(extra[id]);

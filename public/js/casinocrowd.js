@@ -30,10 +30,15 @@
     table: function (o, add) { [[-0.9, 0.4], [0.9, 0.5], [0.1, -1]].forEach(function (d, i) { if (K2(i, o.x | 0) > 0.18) add(o.x + d[0] * 17, o.y + d[1] * 17, dirOf(-d[0], -d[1]), 'meal'); }); },
     barc: function (o, add) { var r1 = o.w / 2, i, a; for (i = 0; i < 11; i++) { a = Math.PI * (i + 0.5) / 11; if (K2(i, 31) > 0.2) add(o.x + Math.cos(a) * (r1 + 9), o.y + Math.sin(a) * (r1 * 0.96 + 9), dirOf(-Math.cos(a), -Math.sin(a)), 'meal'); } },
     big: function (o, add) { for (var i = 0; i < 9; i++) { var a = i / 9 * TAU + 0.5; if (a > 4.2 && a < 5.2) continue; add(o.x + Math.cos(a) * (o.w / 2 + 10), o.y + Math.sin(a) * (o.h / 2 + 10), dirOf(-Math.cos(a), -Math.sin(a)), 'card'); } },
-    seat: function (o, add) { add(o.x, o.y, dirOf(124.8 * T - o.x, 26 * T - o.y), 'lot'); },
+    seat: function (o, add) { var F = C.floors[0]; add(o.x, o.y, dirOf((F.at[0] + 124.8) * T - o.x, (F.at[1] + 16) * T - o.y), 'lot'); },
+    // V0.58：拳場的看台、教堂的長椅、舊館的賭桌和手搖機器
+    bleach: function (o, add) { var B = C.byId.cage, F = C.floors[B.f], cx = (F.at[0] + 94) * T, hz = o.w > o.h, r, i; for (r = 0; r < 2; r++) for (i = r ? 14 : 5; i + 10 < (hz ? o.w : o.h); i += 19) if (hz) add(o.x - o.w / 2 + 6 + i, o.y - 6 + r * 12, 2, 'ring'); else add(o.x + (r ? 6 : -6), o.y - o.h / 2 + 6 + i, o.x < cx ? 0 : 4, 'ring'); },
+    pew: function (o, add) { [-26, 0, 26].forEach(function (q) { add(o.x + q, o.y + 3, 6, 'pray'); }); },
+    oldt: function (o, add) { for (var i = 0; i < 6; i++) { var a = i / 6 * TAU + 0.4, x = o.x + Math.cos(a) * (o.w / 2 + 8), y = o.y + Math.sin(a) * (o.h / 2 + 7); add(x, y, dirOf(o.x - x, o.y - y), 'card'); } },
+    crank: function (o, add) { add(o.x + (o.flip ? -20 : 20), o.y + 2, o.flip ? 0 : 4, 'slot'); },
     stand: function (o, add) { for (var r = 0; r < 2; r++) for (var i = r ? 14 : 4; i + 12 < o.w; i += 20) add(o.x - o.w / 2 + 6 + i, o.y - o.h / 2 + 7 + r * 12, 6, 'fan'); },
     sofa: function (o, add) { var hz = o.w > o.h, n = Math.max(1, Math.floor((hz ? o.w : o.h) / 24)); for (var i = 0; i < n; i++) if (hz) add(o.x - o.w / 2 + (i + 0.5) * o.w / n, o.y + 3, 2, 'lounge'); else add(o.x + 3, o.y - o.h / 2 + (i + 0.5) * o.h / n, 0, 'lounge'); },
-    bench: function (o, add) { var hz = o.w > o.h, up = o.y > 100 * T && o.f === 0; for (var i = 0; i < 2; i++) if (hz) add(o.x + (i ? 14 : -14), o.y + (up ? -2 : 3), up ? 6 : 2, 'lounge'); else add(o.x - 3, o.y + (i ? 14 : -14), 4, 'lounge'); },
+    bench: function (o, add) { var hz = o.w > o.h, up = o.y > (C.floors[0].at[1] + 90) * T && o.f === 0; for (var i = 0; i < 2; i++) if (hz) add(o.x + (i ? 14 : -14), o.y + (up ? -2 : 3), up ? 6 : 2, 'lounge'); else add(o.x - 3, o.y + (i ? 14 : -14), 4, 'lounge'); },
     chair: function (o, add) { add(o.x, o.y, o.y < C.floors[2].box.y + 9 * T ? 2 : 6, 'card'); },
     vend: function (o, add) { add(o.x, o.y + 27, 6, 'wait'); }, vendbad: function (o, add) { add(o.x, o.y + 27, 6, 'mad'); },
     cart: function (o, add) { add(o.x - 8, o.y + 22, 6, 'wait'); add(o.x + 16, o.y + 40, 6, 'wait'); },
@@ -47,7 +52,8 @@
   // 每一種位置會做的動作：[動作, 幾成的時間]；sit = 坐著
   var ACTS = {
     slot: ['play', 'play', 'play', 'play', 'drink', 'play'], bet: ['bet', 'bet', 'stand', 'bet', 'drink', 'talk'], watch: ['stand', 'talk', 'clap', 'drink', 'stand'], card: ['sit', 'sittalk', 'sit', 'sitdrink', 'bet', 'sit'],
-    meal: ['sitdrink', 'sittalk', 'sit', 'sittalk', 'sitdrink'], lot: ['sit', 'sit', 'sit', 'sittalk'], fan: ['sit', 'sittalk', 'sit', 'sitdrink'], lounge: ['sit', 'sittalk', 'sitdrink', 'sit'], wait: ['stand', 'stand', 'talk', 'stand'], mad: ['point', 'stand', 'point', 'talk'], idle: ['stand', 'stand', 'drink', 'stand']
+    meal: ['sitdrink', 'sittalk', 'sit', 'sittalk', 'sitdrink'], lot: ['sit', 'sit', 'sit', 'sittalk'], fan: ['sit', 'sittalk', 'sit', 'sitdrink'], lounge: ['sit', 'sittalk', 'sitdrink', 'sit'], wait: ['stand', 'stand', 'talk', 'stand'], mad: ['point', 'stand', 'point', 'talk'], idle: ['stand', 'stand', 'drink', 'stand'],
+    ring: ['sit', 'cheer', 'sit', 'sittalk', 'clap', 'cheer', 'sit'], pray: ['sit', 'sit', 'sit', 'sit', 'bow']
   };
 
   /*
@@ -60,7 +66,7 @@
     alley: { use: {}, roam: 1, looks: ['coatC'] },
     hall: { use: { sofa: 0.7, counter: 0.7 }, chat: [[68, 61, 3], [82.4, 61.4, 2], [70, 83, 3], [81, 82.6, 2], [61, 76, 2], [89.4, 67, 3], [75, 59.4, 2]], roam: 8, looks: ALL, serve: 1 },
     north: { use: { bench: 0.55 }, chat: [[30, 42, 2], [51, 41.6, 3], [84.4, 41.4, 2]], roam: 7, looks: ALL },
-    coin: { use: { slots: 0.52, dice: 0.55, roul: 0.5, bigwheel: 0.8, cart: 0.8 }, move: 0.4, chat: [[42.6, 55.6, 2], [28.6, 75, 2]], roam: 4, looks: ALL, serve: 1 },
+    coin: { use: { slots: 0.52, dice: 0.55, roul: 0.5, bigwheel: 0.8, cart: 0.8 }, move: 0.4, chat: [[42.6, 55.6, 2], [28.6, 75, 2]], roam: 4, rush: 22, looks: ALL, serve: 1 },
     track: { use: { stand: 0.62, counter: 0.7 }, chat: [[58.6, 32, 3], [18, 31, 2]], roam: 5, looks: ALL },
     dining: { use: { dine: 0.62, sofa: 0.6, roul: 0.2, cardt: 0.3 }, looks: ['tux', 'wine', 'ivory', 'tophat', 'red', 'violet', 'midnight', 'pearl', 'emerald'], serve: 3 },
     link: { use: {}, chat: [[99.6, 14, 2]], roam: 2, looks: ['tux', 'ivory', 'pearl', 'midnight', 'tophat'] },
@@ -75,7 +81,10 @@
     long: { use: { chair: 0.3 }, looks: ['tophat', 'smoke', 'plume', 'bald'] },
     foyer: { use: { sofa: 0.5 }, looks: ['tux', 'midnight'] },
     roof: { use: {}, chat: [[13, 28, 2]], looks: ['smoke', 'plume'] },
-    vault: { use: {}, chat: [[37, 25.6, 1]], looks: ['tophat'] }
+    vault: { use: {}, chat: [[37, 25.6, 1]], looks: ['tophat'] },
+    // V0.58 的新區域
+    pawn: { use: { bench: 0.8 }, looks: ['coatC', 'tweed', 'coatA'] }, tailor: { use: {}, roam: 1, looks: ['ivory', 'pearl', 'goldie'] }, chapel: { use: { pew: 0.2 }, looks: ['midnight', 'coatA', 'tweed', 'plume'] }, deep: { use: { bench: 0.5 }, roam: 3, looks: ['tophat', 'midnight', 'smoke', 'violet'] },
+    under: { use: { bench: 0.5 }, chat: [[69, 24, 3]], looks: ['smoke', 'mustard', 'red', 'bald'] }, ring: { use: { bleach: 0.62 }, chat: [[82, 27.4, 3], [104.4, 44.2, 2]], roam: 4, looks: ALL }, old: { use: { oldt: 0.72, crank: 0.45 }, roam: 2, looks: ['blank1', 'blank2', 'blank3'] }
   };
 
   var guests = [], byArea = {};
@@ -90,6 +99,7 @@
       for (i = 0; i < order.length; i++) { if (Q.move && i + 1 < order.length && H(i, A.i + 40) < Q.move && order[i].acts !== 'wait') { guest('move', [order[i], order[i + 1]]); i++; } else guest('stay', [order[i]]); }
       (Q.chat || []).forEach(function (c, k) { group((F.at[0] + c[0]) * T, (F.at[1] + c[1]) * T, c[2], k + A.i * 3).forEach(function (q) { if (c[2] === 1) q.acts = 'idle'; guest('stay', [q]); }); });
       for (i = 0; i < (Q.roam || 0); i++) { s = guest('roam', []); s.ready = false; s.umb = !!Q.umb && H(i, 91) < 0.62; }
+      for (i = 0; i < (Q.rush || 0); i++) { s = guest('roam', []); s.ready = false; s.rush = true; }      // V0.58：人多的時候才出現
       for (i = 0; i < (Q.serve || 0); i++) { s = guest('serve', [], (A.i + i) & 1 ? 'waiter' : 'waitress'); s.ready = false; }
       // 手機只留四成：打散，不要一整區的人都不見
       list.forEach(function (g) { g.few = H(g.i, 23) < 0.4 || g.kind === 'serve' || (g.st[0] && g.st[0].acts === 'chat' && H(g.st[0].g, 29) < 0.5); if (g.st[0] && g.st[0].acts === 'chat') g.few = H(g.st[0].g, 29) < 0.5; }); byArea[A.id] = list;
@@ -153,7 +163,7 @@
 
   // ================================================================== 工作人員：扮相、面向、在做什麼、說話時是哪一種人
   var JOB = {
-    '放貸人': ['shark', 0, 'stand', 'shark'], '舊貨商': ['shark', 0, 'stand', 'junk'], '車伕': ['coachman', 2, 'stand', 'coachman'], '註冊櫃檯': ['clerk', 6, 'work', 'clerk'], '衣帽間': ['coatroom', 6, 'work', 'coatroom'], '看門警衛': ['guard', 2, 'stand', 'guard'],
+    '放貸人': ['shark', 2, 'stand', 'shark'], '裁縫': ['tailor', 2, 'work', 'tailor'], '醫生': ['doctor', 2, 'work', 'doctor'], '場主': ['promoter', 6, 'stand', 'promoter'], '擂台冠軍': ['champion', 4, 'stand', 'champion'], '落魄的賭客': ['drifter', 2, 'sit', 'drifter'], '櫃檯後的人': ['blank1', 2, 'stand', 'faceless'], '看不清臉的人': ['blank3', 2, 'deal', 'faceless'], '舊貨商': ['shark', 0, 'stand', 'junk'], '車伕': ['coachman', 2, 'stand', 'coachman'], '註冊櫃檯': ['clerk', 6, 'work', 'clerk'], '衣帽間': ['coatroom', 6, 'work', 'coatroom'], '看門警衛': ['guard', 2, 'stand', 'guard'],
     '投注員': ['bookie', 4, 'deal', 'bookie'], '馬伕': ['groom', 0, 'work', 'groom'], '領班': ['host', 2, 'stand', 'host'], '拍賣師': ['auctioneer', 1, 'point', 'auctioneer'], '情報販子': ['broker', 0, 'stand', 'broker'], '酒保': ['barman', 2, 'work', 'barman'], '琴師': ['pianist', 0, 'keys', 'pianist'],
     '廚師': ['chef', 4, 'work', 'chef'], '荷官': ['dealer', 2, 'deal', 'dealer'], '莊家': ['banker', 2, 'deal', 'banker'], '女神': ['goddess', 3, 'stand', 'goddess'], '警衛長': ['warden', 6, 'stand', 'warden'], '監控員': ['monitor', 6, 'work', 'monitor'], '清潔工': ['cleaner', 4, 'work', 'cleaner'], '經理': ['manager', 2, 'work', 'manager']
   };
@@ -167,9 +177,15 @@
   function race(t) { var F = FEED, u = F ? t - F.start : -99; if (F && F.born === 'now') F.born = t; RACE.n = F ? F.n : 0; RACE.u = u; RACE.run = !!F && F.run && u >= 0 && u < G.RACE.run + 1; RACE.left = G.RACE.run - u; return RACE; }
   function laps(k, t) { return FEED && FEED.run && t > FEED.start ? G.run(FEED, k, t - FEED.start) : 0; }
   function trouble(t) { return FEED && FEED.run && t > FEED.start ? G.incident(FEED, t - FEED.start) : null; }
+  // V0.58：開跑前輪流暖身（開跑前 98 ～ 14 秒，一匹 7 秒）：沿著跑道小跑一小段再走回來；精神好的跑得比較遠
+  var WARM = { from: 98, to: 14, one: 7 };
+  function warm(k, t, look, out) {
+    var u = FEED.start - t, c = (u - WARM.to) / WARM.one, p, d, v, q; if (u >= WARM.from || u < WARM.to || Math.floor(c) % HERD !== HERD - 1 - k) return false; p = 1 - (c - Math.floor(c)); d = (0.055 + 0.012 * look) * Math.sin(Math.PI * p); q = C.steed(k, d); v = (0.055 + 0.012 * look) * Math.PI / WARM.one * Math.cos(Math.PI * p) * q.sp;
+    out.x = q.x; out.y = q.y; out.v = Math.abs(v); out.run = false; out.dir = ((Math.round((v < 0 ? q.a + Math.PI : q.a) / (TAU / 16)) % 16) + 16) % 16; out.fr = Math.abs(v) < 4 ? 0 : Math.floor(d * q.sp / 7) & 3; return true;
+  }
   function steed(k, t, out) {
     var R = race(t), d = laps(k, t), q = C.steed(k, d), v = R.run || (FEED && FEED.run) ? (laps(k, t + 0.1) - d) * q.sp / 0.1 : 0, w, look = FEED && FEED.look ? FEED.look[k] : 0; out.x = q.x; out.y = q.y; out.v = Math.max(0, v); out.run = v > 70; out.d = d * q.sp; out.dir = ((Math.round(q.a / (TAU / 16)) % 16) + 16) % 16; out.fr = v < 4 ? 0 : Math.floor(out.d / (out.run ? 15 : 7)) & 3;
-    if (FEED && !FEED.run) { w = typeof FEED.born === 'number' ? (t - FEED.born - k * 0.7) / 6 : 1; if (w < 1) { w = Math.max(0, w); out.x = HOME.x + (q.x - HOME.x) * w; out.y = HOME.y + (q.y - HOME.y) * w; out.v = 40; out.dir = ((Math.round(Math.atan2(q.y - HOME.y, q.x - HOME.x) / (TAU / 16)) % 16) + 16) % 16; out.fr = Math.floor(t * 5 + k) & 3; } else if (look > 0 && H(Math.floor(t * 3), k + 40) < 0.18 * look) out.fr = 1 + (Math.floor(t * 6) & 1); }      // 新的一場：從馬廄走到起跑線；精神好的會刨地
+    if (FEED && !FEED.run) { w = typeof FEED.born === 'number' ? (t - FEED.born - k * 0.7) / 6 : 1; if (w < 1) { w = Math.max(0, w); out.x = HOME.x + (q.x - HOME.x) * w; out.y = HOME.y + (q.y - HOME.y) * w; out.v = 40; out.dir = ((Math.round(Math.atan2(q.y - HOME.y, q.x - HOME.x) / (TAU / 16)) % 16) + 16) % 16; out.fr = Math.floor(t * 5 + k) & 3; } else if (!warm(k, t, look || 0, out) && look > 0 && H(Math.floor(t * 3), k + 40) < 0.18 * look) out.fr = 1 + (Math.floor(t * 6) & 1); }      // 新的一場：從馬廄走到起跑線；精神好的會刨地
     return out;
   }
 
@@ -194,7 +210,7 @@
     s.t = stamp; g.drawImage(s.c, s.x, s.y, CE, CE, Math.round(x) - CE / 2, Math.round(y) - CE / 2, CE, CE);
   }
   // 玩家站得很近的時候，客人往旁邊讓一點（只是畫面）
-  function yieldTo(o, ents) { var i, e, dx, dy, d; if (!ents) return; for (i = 0; i < ents.length; i++) { e = ents[i]; if (!e.alive) continue; dx = o.x - e.x; dy = o.y - e.y; d = dx * dx + dy * dy; if (d > 400 || d < 0.01) continue; d = Math.sqrt(d); o.x += dx / d * (20 - d) * 0.6; o.y += dy / d * (20 - d) * 0.6; } }
+  function yieldTo(o, ents) { var i, e, dx, dy, d; if (!ents) return; for (i = 0; i < ents.length; i++) { e = ents[i]; if (!e.alive) continue; dx = o.x - e.x; dy = o.y - e.y; d = dx * dx + dy * dy; var far = e.me && PA.Nook && PA.Nook.smelly() ? 46 : 20; if (d > far * far || d < 0.01) continue; d = Math.sqrt(d); o.x += dx / d * (far - d) * 0.6; o.y += dy / d * (far - d) * 0.6; } }      // V0.58：從下水道出來的人，客人離得遠一點
   function inView(x, y, cam, vw, vh, m) { return x > cam.x - m && y > cam.y - m && x < cam.x + vw + m && y < cam.y + vh + m; }
   function boxIn(A, cam, vw, vh) { var F = C.floors[A.f], B = A.box ? [A.box] : A.rects, i, r; for (i = 0; i < B.length; i++) { r = B[i]; if ((F.at[0] + r[2] + 2) * T > cam.x && (F.at[0] + r[0] - 1) * T < cam.x + vw && (F.at[1] + r[3] + 2) * T > cam.y && (F.at[1] + r[1] - 1) * T < cam.y + vh) return true; } return false; }
 
@@ -207,15 +223,15 @@
     for (id in byArea) {
       if (!boxIn(C.byId[id], cam, vw, vh)) continue; l = byArea[id];
       for (i = 0; i < l.length; i++) {
-        q = l[i]; if (q.off || (few && !q.few)) continue; if (!q.ready) { if (paths <= 0) continue; paths--; if (!prep(q, blocked, few ? 2 : 3)) { paths = 0; continue; } }
+        q = l[i]; if (q.off || (few && !q.few) || (q.rush && !PA.NOOK.rush(t))) continue; if (!q.ready) { if (paths <= 0) continue; paths--; if (!prep(q, blocked, few ? 2 : 3)) { paths = 0; continue; } }
         pose(q, t, O); if (scares.length) fright(q, O, t); if (pulls.length && O.act !== 'panic') attract(q, O, t); if (!inView(O.x, O.y, cam, vw, vh, 24)) continue; yieldTo(O, ents); lines.push({ y: O.y, x: O.x, q: q, fr: O.fr, dir: O.dir, a: id, look: q.look, act: O.act, win: O.win });
       }
     }
-    for (i = 0; i < staff.length; i++) { q = staff[i]; if (q.live && PA.CasinoLaw && PA.CasinoLaw.guard(i) !== undefined) continue; if (!inView(q.x, q.y, cam, vw, vh, 24)) continue; var a = q.act, dr = q.dir, m = S0.me, dx = m ? m.x - q.x : 999, dy = m ? m.y - q.y : 999, cl = dx * dx + dy * dy < q.far * q.far; if (cl && (a === 'stand' || a === 'work')) { dr = dirOf(dx, dy); if (a === 'work') a = 'talk'; else a = Math.floor(t / 3) & 1 ? 'talk' : 'stand'; } lines.push({ y: q.y, x: q.x, q: q, fr: K.at(a, Math.floor(t / K.ANIM[a].sec + q.ph)), dir: dr, a: q.area || 'staffW', look: q.look, act: a, win: false }); }
+    for (i = 0; i < staff.length; i++) { q = staff[i]; if (q.live && PA.CasinoLaw && PA.CasinoLaw.guard(i) !== undefined) continue; if (!inView(q.x, q.y, cam, vw, vh, 24) || PA.NookScene && PA.NookScene.absent(q, t)) continue; var a = q.name === '荷官' && PA.NOOK && PA.NOOK.away(t) ? 'stand' : q.act, dr = q.dir, m = S0.me, dx = m ? m.x - q.x : 999, dy = m ? m.y - q.y : 999, cl = dx * dx + dy * dy < q.far * q.far; if (cl && (a === 'stand' || a === 'work')) { dr = dirOf(dx, dy); if (a === 'work') a = 'talk'; else a = Math.floor(t / 3) & 1 ? 'talk' : 'stand'; } lines.push({ y: q.y, x: q.x, q: q, fr: K.at(a, Math.floor(t / K.ANIM[a].sec + q.ph)), dir: dr, a: q.area || 'staffW', look: q.look, act: a, win: false }); }
     lines.sort(function (a0, b) { return a0.y - b.y; });
     for (i = 0; i < lines.length; i++) { q = lines[i]; man(g, q.q, q.look, q.fr, q.dir, q.a, q.x, q.y); if (q.win) win(g, q, t); }
     // 頭上的短句：聊天的人偶爾說一句
-    var me = S0.me; if (me && PA.CasinoTalk) for (i = 0; i < lines.length && chat.length < (few ? 1 : 3); i++) { q = lines[i]; if (!q.q.kind || !/talk/.test(q.act)) continue; j = Math.floor(t / 4.4 + q.q.ph); if (H(j, q.q.i + 9) > 0.3 || Math.abs(q.x - me.x) > 170 || Math.abs(q.y - me.y) > 100) continue; if (chat.some(function (c) { return Math.abs(c.x - q.x) < 96 && Math.abs(c.y - q.y) < 26; })) continue; chat.push({ x: q.x, y: q.y - 20, s: PA.CasinoTalk.murmur(q.a, H(j, q.q.i)), k: 0 }); }
+    var me = S0.me; if (me && PA.CasinoTalk) for (i = 0; i < lines.length && chat.length < (few ? 1 : 3); i++) { q = lines[i]; if (!q.q.kind || !/talk/.test(q.act)) continue; j = Math.floor(t / 4.4 + q.q.ph); if (H(j, q.q.i + 9) > (q.a === 'bar' ? 0.26 + 0.5 * PA.NOOK.late(t) : 0.3) || Math.abs(q.x - me.x) > 170 || Math.abs(q.y - me.y) > 100) continue; if (chat.some(function (c) { return Math.abs(c.x - q.x) < 96 && Math.abs(c.y - q.y) < 26; })) continue; chat.push({ x: q.x, y: q.y - 20, s: PA.CasinoTalk.murmur(q.a, H(j, q.q.i)), k: 0 }); }
     return lines.length;
   }
   // 開跑前看得出來的樣子：精神好的身邊發亮，狀態差的喘氣、低著頭
@@ -256,7 +272,7 @@
   // 要在同一區，或是看得到他（站在門口的時候）。附近沒有固定的工作人員，才輪到走過來的巡邏警衛
   function nearest(me) {
     var b = null, bd = 1e9, i, q, d, A = me && (C.areaAt(me.x, me.y) || {}).id; if (!me) return null;
-    for (i = 0; i < staff.length; i++) { q = staff[i]; if (q.live && PA.CasinoLaw) { d = PA.CasinoLaw.guard(i); if (d === null) continue; q.ex = d ? d.x : q.x; q.ey = d ? d.y : q.y; } else { q.ex = q.x; q.ey = q.y; } d = Math.hypot(q.ex - me.x, q.ey - me.y); if (d < q.far && d < bd && (A === q.area || PA.MAP.lineOfSight(me.x, me.y, q.ex, q.ey))) { bd = d; b = q; } }
+    for (i = 0; i < staff.length; i++) { q = staff[i]; if (PA.NookScene && PA.NookScene.absent(q, PA.Casino.state.ct)) continue; if (q.live && PA.CasinoLaw) { d = PA.CasinoLaw.guard(i); if (d === null) continue; q.ex = d ? d.x : q.x; q.ey = d ? d.y : q.y; } else { q.ex = q.x; q.ey = q.y; } d = Math.hypot(q.ex - me.x, q.ey - me.y); if (d < q.far && d < bd && (A === q.area || PA.MAP.lineOfSight(me.x, me.y, q.ex, q.ey))) { bd = d; b = q; } }
     if (b || !PA.CasinoLaw || !PA.CasinoLaw.patrol) return b; d = PA.CasinoLaw.patrol(me.x, me.y, TALK); if (!d || A !== (C.areaAt(d.x, d.y) || {}).id && !PA.MAP.lineOfSight(me.x, me.y, d.x, d.y)) return null;
     q = walkers[d.id] || (walkers[d.id] = { i: -1, id: d.id, name: '巡邏警衛' }); q.role = d.mood === 5 ? 'hired' : d.mood === 6 ? 'loom' : 'patrol'; q.name = d.mood === 5 ? '隨行的警衛' : '巡邏警衛'; q.ex = d.x; q.ey = d.y; return q;
   }
@@ -271,9 +287,9 @@
     var S0 = PA.Casino.state, me = S0.me, q = PA.Casino.mapOpen ? null : nearest(me), px = Math.max(11, Math.round(k * (touchy() ? 3.6 : 3.9))), i, c; if (!q) near = null; else if (!near || near.q !== q) near = { q: q, at: t };
     for (i = 0; i < chat.length; i++) { c = chat[i]; if (q && Math.abs(c.x - q.ex) < 110 && Math.abs(c.y - q.ey) < 60) continue; bubble(og, (c.x - cam.x) * k, (c.y - cam.y) * k, Math.round(px * 0.84), '', c.s, 0, w, true); }
     i = near ? Math.floor((t - near.at) / 5) : 0; if (near && q.role === 'hired' && i % 4) return;      // 隨行的那一位一直都在旁邊，每 20 秒才說一句
-    if (near && PA.CasinoTalk && !(PA.Pit && (PA.Pit.open === 'menu' || PA.Pit.calling(q.ex, q.ey)))) bubble(og, (q.ex - cam.x) * k, (q.ey - 22 - cam.y) * k, px, q.name, PA.CasinoTalk.say(q.role, S0.lv + (PA.Knack ? PA.Knack.airs() : 0), i, q, S0.mood || 0), 0, w, false);
+    if (near && PA.CasinoTalk && !(PA.Pit && (PA.Pit.open === 'menu' || PA.Pit.calling(q.ex, q.ey)))) bubble(og, (q.ex - cam.x) * k, (q.ey - 22 - cam.y) * k, px, q.name, near.s = q.role === 'drifter' && i === 0 && PA.Nook && PA.Nook.knows() ? PA.NookLines.LAST : PA.Nook && PA.Nook.smelly() && i === 0 && !/guard|warden|patrol|drifter|faceless/.test(q.role) ? '……您身上是什麼味道？' : PA.CasinoTalk.say(q.role, PA.NookLines ? PA.NookLines.polite(S0.lv + (PA.Knack ? PA.Knack.airs() : 0), PA.Nook.fit()) : S0.lv, i, q, S0.mood || 0), 0, w, false);
   }
-  api.begin = begin; api.draw = draw; api.man = man; api.bubble = bubble; api.panic = panic; api.gather = gather; api.uproar = uproar; api.overlay = overlay; api.clock = clock; api.nearest = nearest; api.talker = talker; api.place = place; api.debug = function () { return { slots: used, horses: store.n, pages: pages.length, made: made, chat: chat, near: near && near.q.name, guests: guests.length }; };
+  api.begin = begin; api.draw = draw; api.man = man; api.bubble = bubble; api.panic = panic; api.gather = gather; api.uproar = uproar; api.overlay = overlay; api.clock = clock; api.nearest = nearest; api.talker = talker; api.place = place; api.debug = function () { return { slots: used, horses: store.n, pages: pages.length, made: made, chat: chat, near: near && near.q.name, said: near && near.s, guests: guests.length }; };
   api.now = function (t) { return clockOff === null ? t : t + clockOff; };
   return api;
 });

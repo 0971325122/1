@@ -684,7 +684,7 @@
       Net.sy = syn; if (PA.MAP.setDoorBits) PA.MAP.setDoorBits(syn.dr || 0);
       if (drama()) PA.Story.sync(syn);
     }
-    if (s.cz && PA.Casino) PA.Casino.sync(s.cz); if (s.ch && PA.Cheat) PA.Cheat.sync(s.ch); if ((s.gt !== undefined || s.gm || s.hr) && PA.Pit) PA.Pit.net(s);            // V0.56（賭場；格式在 server/casino.js 開頭）：哪些門開著、自己的會員等級。門擋不擋人要在下面的校正之前換好
+    if (s.cz && PA.Casino) PA.Casino.sync(s.cz); if ((s.nk || s.nw || s.nd !== undefined) && PA.Nook) PA.Nook.net(s);      /* V0.58：格式在 server/nook.js 開頭 */ if (s.ch && PA.Cheat) PA.Cheat.sync(s.ch); if ((s.gt !== undefined || s.gm || s.hr) && PA.Pit) PA.Pit.net(s);            // V0.56（賭場；格式在 server/casino.js 開頭）：哪些門開著、自己的會員等級。門擋不擋人要在下面的校正之前換好
     // V0.12：sx = 每個人身上魅魔這一類的狀態位元（只列不是 0 的人，每一次都送；沒送 = 大家都是 0）、ab = 場上的深淵（有才送，每一次都送）
     var sxm = {};
     if (Array.isArray(s.sx)) for (i = 0; i < s.sx.length; i++) sxm[s.sx[i][0]] = s.sx[i][1] | 0;

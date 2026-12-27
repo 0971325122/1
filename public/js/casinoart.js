@@ -2,15 +2,15 @@
  * PIXEL ARENA - 賭場（V0.56）的像素圖：地板、牆、家具、打光；大地圖的底圖
  *
  * 只算像素，不碰 canvas，Node 也能載入（tools/casino-image.js 畫俯視圖、測試用）。放到畫面上的是 public/js/casino.js。
- * 地圖太大（230×130 格 = 3680×2080 px），不一次畫完：chunk(cx, cy) 算一塊 128×128 px（8×8 格），走到哪裡算到哪裡。
+ * 地圖太大（289×188 格 = 4624×3008 px），不一次畫完：chunk(cx, cy) 算一塊 128×128 px（8×8 格），走到哪裡算到哪裡。
  * 每一塊只看世界座標，所以怎麼切、先算哪一塊，接起來都一樣。
  *
  * 光：先照材質上色，再乘上「那一區的環境光＋附近的燈」（分成幾階、用網點散開）。每一區的環境光、地板、牆都不一樣，遠遠就認得出來。
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('../../shared/casino.js'), Math);
-  else { root.PA = root.PA || {}; root.PA.CasinoArt = factory(root.PA.CASINO, Math); }
-})(typeof self !== 'undefined' ? self : this, function (C, Math) {      // Math 當參數傳進來：每個像素要用好幾次，區域變數比全域的快（測試用的假瀏覽器差很多倍）
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('../../shared/casino.js'), Math, require('./casinoartmore.js'));
+  else { root.PA = root.PA || {}; root.PA.CasinoArt = factory(root.PA.CASINO, Math, root.PA.CasinoArtMore); }
+})(typeof self !== 'undefined' ? self : this, function (C, Math, MORE) {      // Math 當參數傳進來：每個像素要用好幾次，區域變數比全域的快（測試用的假瀏覽器差很多倍）
   'use strict';
   var T = 16, CH = 128, TAU = Math.PI * 2, W = C.W, H = C.H;
   function hx(s) { var v = parseInt(s.slice(1), 16); return [v >> 16, (v >> 8) & 255, v & 255]; }
@@ -32,7 +32,7 @@
 
   // ---- 每一格是什麼（沒開放的樓層整塊是實心的）----
   var G = new Array(W * H), R = new Array(W * H), x, y;
-  C.floors.forEach(function (F) { if (C.isOpen(F.i)) for (y = 0; y < F.h; y++) for (x = 0; x < F.w; x++) G[(F.at[1] + y) * W + F.at[0] + x] = F.g[y][x]; });
+  C.floors.forEach(function (F) { if (C.isOpen(F.i)) for (y = F.y0; y < F.h; y++) for (x = 0; x < F.w; x++) G[(F.at[1] + y) * W + F.at[0] + x] = F.g[y][x]; });
   for (y = 0; y < H; y++) for (x = 0; x < W; x++) { var k0 = y * W + x, A0 = C.roomAt(x, y); if (!G[k0]) G[k0] = '#'; R[k0] = A0 ? A0.id : ''; }
   function tile(tx, ty) { return tx < 0 || ty < 0 || tx >= W || ty >= H ? '#' : G[ty * W + tx]; }
   function room(tx, ty) { return tx < 0 || ty < 0 || tx >= W || ty >= H ? '' : R[ty * W + tx]; }
@@ -152,7 +152,7 @@
       case '~': return [8, 7, 12];                         // 挑空：大廳的畫面是動的，另外畫（casino.js）
       case 'D': d = doorway(tx, ty); c = step(d === 'u' ? SERV : MARB, 0.2 + n * 0.5); if (d !== 'u' && (lx === 0 || ly === 0 || lx === 15 || ly === 15)) c = GOLD[1]; return c;
     }
-    return VOIDC[1];
+    return (MX && MX.floor(px, py, ch, n, s)) || VOIDC[1];
   }
   var HX2 = {}; function hx2(s) { return HX2[s] || (HX2[s] = hx(s)); }
   function doorway(tx, ty) { for (var i = 0; i < 4; i++) { var c = tile(tx + AR[i][0], ty + AR[i][1]); if ('ukGMZV'.indexOf(c) >= 0) return 'u'; } return 'm'; }
@@ -165,7 +165,7 @@
   }
 
   // ================================================================== 燈
-  var LIGHTS = [];
+  var LIGHTS = [], LATE = [], MX = null;      // LATE、MX：V0.58 的擺設和新區域（casinoartmore.js），等工具都準備好才算
   function light(px, py, r, a, q) { LIGHTS.push([px, py, r, a, q || [255, 200, 130]]); }
   var P = C.props.filter(function (o) { return o.open; });
   P.forEach(function (o) {
@@ -176,12 +176,13 @@
       case 'neon': n = Math.round(o.w / 56); for (i = 0; i < n; i++) light(o.x - o.w / 2 + (i + 0.5) * o.w / n, o.y + 26, 74, 0.62, o.x > HX + 200 ? [120, 220, 255] : (o.x < HX - 200 ? [255, 180, 80] : [255, 90, 190])); break;
       case 'chandelier': light(o.x, o.y, 330, 0.85, [255, 220, 160]); light(o.x, o.y, 120, 0.3, [255, 236, 190]); break;
       case 'slots': n = Math.max(1, Math.round(Math.max(o.w, o.h) / 48)); for (i = 0; i < n; i++) light(o.w > o.h ? o.x - o.w / 2 + (i + 0.5) * o.w / n : o.x, o.w > o.h ? o.y : o.y - o.h / 2 + (i + 0.5) * o.h / n, 62, 0.62, i & 1 ? [120, 240, 255] : [255, 214, 90]); break;
-      case 'dice': light(o.x, o.y, 58, 0.72, [255, 226, 170]); break; case 'roul': light(o.x, o.y, 62, o.f || o.y < 700 ? 0.62 : 0.76, [255, 230, 180]); break; case 'cardt': light(o.x, o.y, 58, 0.72, [255, 224, 170]); break; case 'bigwheel': light(o.x, o.y, 84, 0.95, [255, 222, 140]); break; case 'jackt': light(o.x, o.y + 6, 62, 0.8, [255, 236, 190]); break; case 'dine': light(o.x, o.y, 44, 0.62, [255, 190, 100]); break; case 'cart': light(o.x, o.y + 12, 46, 0.6, [255, 220, 130]); break;
+      case 'dice': light(o.x, o.y, 58, 0.72, [255, 226, 170]); break; case 'roul': light(o.x, o.y, 62, o.f || o.y < (F0.at[1] + 34) * T ? 0.62 : 0.76, [255, 230, 180]); break; case 'cardt': light(o.x, o.y, 58, 0.72, [255, 224, 170]); break; case 'bigwheel': light(o.x, o.y, 84, 0.95, [255, 222, 140]); break; case 'jackt': light(o.x, o.y + 6, 62, 0.8, [255, 236, 190]); break; case 'dine': light(o.x, o.y, 44, 0.62, [255, 190, 100]); break; case 'cart': light(o.x, o.y + 12, 46, 0.6, [255, 220, 130]); break;
       case 'fire': light(o.x, o.y + 20, 104, 1.05, [255, 150, 70]); break; case 'barc': light(o.x, o.y + 30, 128, 1.15, [255, 170, 90]); break; case 'stage': light(o.x, o.y, 78, 0.95, [200, 150, 255]); break; case 'table': light(o.x, o.y, 42, 0.7, [255, 160, 84]); break;
       case 'podium': light(o.x, o.y, 92, 1, [255, 232, 180]); break; case 'stove': light(o.x, o.y, 44, 0.3, [255, 170, 90]); break; case 'fountain': light(o.x, o.y, 90, 0.45, [170, 220, 255]); break; case 'board': light(o.x - 14, o.y, 56, 0.6, [255, 230, 150]); break;
       case 'pool': if (o.f === 1) light(o.x, o.y, 118, 1.5, [255, 214, 140]); else light(o.x, o.y, 62, 1.15, [255, 220, 160]); break; case 'wheel': light(o.x, o.y, 96, 0.5, [255, 190, 236]); break; case 'sign': for (i = 0; i < 4; i++) light(o.x - o.w / 2 + (i + 0.5) * o.w / 4, o.y - 14, 92, 0.85, [255, 90, 160]); break;
       case 'screens': for (i = 0; i < 4; i++) light(o.x - o.w / 2 + (i + 0.5) * o.w / 4, o.y + 22, 70, 0.8, [90, 230, 220]); break; case 'longt': for (i = 0; i < 4; i++) light(o.x - o.w / 2 + (i + 0.5) * o.w / 4, o.y, 76, 0.85, [255, 214, 150]); break; case 'pond': light(o.x, o.y, 110, 0.4, [170, 230, 255]); break; case 'desk': light(o.x, o.y, 52, 0.6, [255, 220, 150]); break; case 'cash': light(o.x, o.y, 40, 0.4, [255, 220, 110]); break;
       case 'counter': light(o.x, o.y + (o.w > o.h ? 10 : 0), 56, 0.45, [255, 210, 140]); break; case 'statue': light(o.x, o.y, 96, 0.35, [255, 240, 200]); break; case 'dark': light(o.x, o.y, 58, -0.55, [255, 255, 255]); break;
+      default: LATE.push(o);
     }
   });
   (function () {                                           // 賽馬場的投光燈、廚房和電梯廳的頂燈、餐廳落地窗透進來的月光
@@ -357,10 +358,14 @@
   FX.steps = function (Q, o, x, y, w, h) { for (var j = 0; j < h; j++) { var u = o.flip ? h - 1 - j : j, k = u & 7, d = u / h; for (var i = 0; i < w; i++) { var c = k === 0 ? STEEL[3] : k === 7 ? INK : step(o.red ? RED : SERV, 0.5 - d * 0.4 + k / 30); Q.put(x + i, y + j, [c[0] * (1 - d * 0.55), c[1] * (1 - d * 0.55), c[2] * (1 - d * 0.5)]); } } Q.rect(x, y, 2, h, o.red ? GOLD[2] : STEEL[1]); Q.rect(x + w - 2, y, 2, h, o.red ? GOLD[2] : STEEL[1]); };
   FX.ladderway = FX.steps;
   FX.vent = function (Q, o, x, y, w, h) { box(Q, x, y - 3, w, h + 3, STEEL[2], STEEL[4], STEEL[0]); for (var j = 3; j < h - 4; j += 5) { Q.rect(x + 4, y + j, w - 8, 3, INK); Q.rect(x + 4, y + j + 3, w - 8, 1, STEEL[4]); } [[2, 0], [w - 4, 0], [2, h - 4], [w - 4, h - 4]].forEach(function (p) { Q.rect(x + p[0], y + p[1], 2, 2, STEEL[4]); }); };
-  C.links.forEach(function (l) { if (!C.isOpen(l.f)) return; var b = l.box, o = { t: l.lift ? 'car' : l.id === 'vent' ? 'vent' : 'steps', x: b.x + b.w / 2, y: b.y + b.h / 2, w: b.w, h: b.h, f: l.f, soft: 1, open: true, staff: l.id === 'stafflift', red: l.id === 'stairs', flip: l.id === 'stairs' && l.f === 0 }; if (l.id !== 'jump' && l.id !== 'stairs') P.push(o); });
+  C.links.forEach(function (l) { if (!C.isOpen(l.f)) return; var b = l.box, o = { t: l.lift ? 'car' : { vent: 'vent', gvent: 'vent', gvent2: 'vent', sewer: 'ladder', sewer2: 'manhole', crypt: 'hatch', crypt2: 'hatch', dumb: 'dumbbox', dumb2: 'dumbbox' }[l.id] || 'steps', x: b.x + b.w / 2, y: b.y + b.h / 2, w: b.w, h: b.h, f: l.f, soft: 1, open: true, staff: l.id === 'stafflift', red: l.id === 'stairs', flip: l.id === 'stairs' && l.f === 0 }; if (l.id !== 'jump' && l.id !== 'stairs') P.push(o); });
+
+  // V0.58：新區域和新擺設
+  if (MORE) { MX = MORE.install({ C: C, FX: FX, LOOK: LOOK, pal: pal, hx: hx, hash: hash, noise: noise, step: step, up: up, box: box, ball: ball, stool: stool, edge: edge, tile: tile, solid: solid, INK: INK, GOLD: GOLD, WOOD: WOOD, STEEL: STEEL, MARB: MARB, RED: RED, CRM: CRM, WHITE: WHITE, GLASS: GLASS, SERV: SERV, FIRE: FIRE, LEAF: LEAF }); LATE.forEach(function (o) { MX.light(o, light); }); }
+  function sea(tx, ty) { return !!MX && MX.isSea(tx, ty); }
 
   // 每一件家具會碰到哪裡（影子、椅子會超出一點）
-  var ORDER = { carpet: 0, puddle: 0, stage: 1, neon: 1, car: 0, steps: 0, vent: 1, pool: 0 }, BOX = P.map(function (o) { var m = o.t === 'statue' ? 12 : 34; return { o: o, x0: o.x - o.w / 2 - m, y0: o.y - o.h / 2 - m, x1: o.x + o.w / 2 + m, y1: o.y + o.h / 2 + m }; });
+  var ORDER = { carpet: 0, puddle: 0, stage: 1, neon: 1, car: 0, steps: 0, vent: 1, pool: 0, dais: 0, manhole: 0, hatch: 0, ladder: 0 }, BOX = P.map(function (o) { var m = o.t === 'statue' ? 12 : 34; return { o: o, x0: o.x - o.w / 2 - m, y0: o.y - o.h / 2 - m, x1: o.x + o.w / 2 + m, y1: o.y + o.h / 2 + m }; });
   BOX.sort(function (a, b) { var p = ORDER[a.o.t] === undefined ? 5 : ORDER[a.o.t], q = ORDER[b.o.t] === undefined ? 5 : ORDER[b.o.t]; return p - q || a.o.y + a.o.h / 2 - b.o.y - b.o.h / 2; });
 
   /*
@@ -369,12 +374,12 @@
    */
   function job(cx, cy) {
     var x0 = cx * CH, y0 = cy * CH, Q = Pix(x0, y0, CH, CH), d = Q.d, i, j, k, px, py, tx, ty, c, ch, near = [], any = false, phase = 0, row = 0;
-    for (ty = y0 >> 4; ty < (y0 + CH) >> 4 && !any; ty++) for (tx = x0 >> 4; tx < (x0 + CH) >> 4; tx++) if (!solid(tile(tx, ty)) || wallOf(tx, ty) || view(tx, ty) || GLASSY[ty * W + tx]) { any = true; break; }
+    for (ty = y0 >> 4; ty < (y0 + CH) >> 4 && !any; ty++) for (tx = x0 >> 4; tx < (x0 + CH) >> 4; tx++) if (!solid(tile(tx, ty)) || wallOf(tx, ty) || view(tx, ty) || sea(tx, ty) || GLASSY[ty * W + tx]) { any = true; break; }
     function floorRow() {
       py = y0 + row; if (!any) { for (px = x0; px < x0 + CH; px++) Q.put(px, py, wallPixel(px, py, px >> 4, py >> 4)); return; }
       for (px = x0; px < x0 + CH; px++) {
       tx = px >> 4; ty = py >> 4; ch = tile(tx, ty); k = ((py - y0) * CH + px - x0) * 4;
-      if (solid(ch)) c = view(tx, ty) ? garden(px, py) : wallPixel(px, py, tx, ty);
+      if (solid(ch)) c = view(tx, ty) ? garden(px, py) : sea(tx, ty) ? MX.sea(px, py) : wallPixel(px, py, tx, ty);
       else { c = floorAt(px, py, ch); var s = 0; if ((py & 15) < 7 && solid(tile(tx, ty - 1))) s = 0.42 - (py & 15) * 0.045; else if ((px & 15) < 3 && solid(tile(tx - 1, ty))) s = 0.26; if (s) c = [c[0] + (INK[0] - c[0]) * s, c[1] + (INK[1] - c[1]) * s, c[2] + (INK[2] - c[2]) * s]; }
       d[k] = c[0]; d[k + 1] = c[1]; d[k + 2] = c[2]; d[k + 3] = 255;
     }
@@ -384,6 +389,8 @@
     for (ty = y0 >> 4; ty < (y0 + CH) >> 4; ty++) for (tx = x0 >> 4; tx < (x0 + CH) >> 4; tx++) if (tile(tx, ty) === '~') { X = tx * T; Y = ty * T; [[0, -1], [0, 1], [-1, 0], [1, 0]].forEach(function (q) { var o = tile(tx + q[0], ty + q[1]); if (o === '~' || solid(o)) return; for (var u = 0; u < 16; u++) { var rx = q[0] ? (q[0] < 0 ? X : X + 12) : X + u, ry = q[1] ? (q[1] < 0 ? Y : Y + 12) : Y + u; if (q[1]) { Q.rect(rx, ry, 1, 4, [0, 0, 0]); Q.put(rx, ry, GOLD[4]); Q.put(rx, ry + 1, GOLD[3]); Q.put(rx, ry + 2, u % 5 === 0 ? GOLD[3] : GOLD[1]); } else { Q.put(rx, ry, GOLD[4]); Q.put(rx + 1, ry, GOLD[3]); Q.put(rx + 2, ry, u % 5 === 0 ? GOLD[3] : GOLD[1]); Q.put(rx + 3, ry, [0, 0, 0]); } } }); }
     // 跑道的欄杆：白色的橫桿，隔一段一根柱子
     for (ty = y0 >> 4; ty < (y0 + CH) >> 4; ty++) for (tx = x0 >> 4; tx < (x0 + CH) >> 4; tx++) if (tile(tx, ty) === 'f') { var X = tx * T + 8, Y = ty * T + 8, e = false; [[1, 0], [0, 1], [1, 1], [-1, 1], [-1, 0], [0, -1], [-1, -1], [1, -1]].forEach(function (q) { if (tile(tx + q[0], ty + q[1]) !== 'f' || (q[0] && q[1] && (tile(tx + q[0], ty) === 'f' || tile(tx, ty + q[1]) === 'f'))) return; e = true; for (var u = 0; u <= 8; u++) { Q.mix(X + q[0] * u + 1, Y + q[1] * u + 5, INK, 0.35); Q.rect(X + q[0] * u, Y + q[1] * u - 1, 2, 3, u % 8 < 4 ? WHITE : CRM[2]); } }); ball(Q, X, Y, 3.6, [CRM[0], CRM[1], CRM[2], CRM[3]]); void e; }
+    // 擂台的鐵籠：一根一根的鐵柱、菱形的網
+    for (ty = y0 >> 4; ty < (y0 + CH) >> 4; ty++) for (tx = x0 >> 4; tx < (x0 + CH) >> 4; tx++) if (tile(tx, ty) === 'C') { X = tx * T; Y = ty * T; var side = tile(tx, ty - 1) === 'C' && tile(tx, ty + 1) === 'C' && tile(tx - 1, ty) !== 'C', u1; for (u1 = 0; u1 < 16; u1++) for (var u2 = 0; u2 < (side ? 5 : 9); u2++) if ((u1 + u2) % 5 === 0 || (u1 - u2 + 20) % 5 === 0) { if (side) Q.put(X + 6 + u2, Y + u1, STEEL[2]); else Q.put(X + u1, Y + 3 + u2, STEEL[2]); } if (side) { Q.rect(X + 5, Y, 1, 16, STEEL[3]); Q.rect(X + 11, Y, 1, 16, STEEL[1]); } else { Q.rect(X, Y + 2, 16, 1, STEEL[4]); Q.rect(X, Y + 12, 16, 1, STEEL[1]); Q.shade(X, Y + 13, 16, 3, 0.4); } if ((tx + ty) % 4 === 0) ball(Q, X + 8, Y + 7, 3.4, [STEEL[0], STEEL[1], STEEL[3], STEEL[4]]); }
     for (i = 0; i < BOX.length; i++) if (BOX[i].x1 > x0 && BOX[i].y1 > y0 && BOX[i].x0 < x0 + CH && BOX[i].y0 < y0 + CH) draw(Q, BOX[i].o);
     for (i = 0; i < SCONCE.length; i++) { c = SCONCE[i]; if (c[0] < x0 - 8 || c[1] < y0 - 10 || c[0] > x0 + CH + 8 || c[1] > y0 + CH + 8) continue; if (c[2] === 1) { Q.rect(c[0] - 2, c[1] + 1, 5, 2, GOLD[3]); Q.rect(c[0] - 1, c[1] + 3, 3, 2, GOLD[1]); Q.rect(c[0] - 2, c[1] - 3, 5, 4, LOOK[c[3]].sconce); Q.rect(c[0] - 1, c[1] - 2, 3, 2, WHITE); } else { Q.rect(c[0] - 1, c[1] - 4, 2, 3, STEEL[1]); ball(Q, c[0], c[1], 2.6, [FIRE[1], FIRE[2], FIRE[3], FIRE[3]]); } }
     // ---- 打光（2×2 一格）----
@@ -392,7 +399,7 @@
     function lightRow() {
       j = row; for (i = 0; i < CH; i += 2) {
       px = x0 + i + 1; py = y0 + j + 1; tx = px >> 4; ty = py >> 4; var am = ambOf(tx, ty), r = am[0], g = am[1], b = am[2], lit = !solid(tile(tx, ty)) || wallOf(tx, ty);
-      if (view(tx, ty)) { r = g = b = 1; lit = false; } if (lit) for (k = 0; k < near.length; k++) { var l = near[k], q = 1 - Math.sqrt((px - l[0]) * (px - l[0]) + (py - l[1]) * (py - l[1])) / l[2]; if (q <= 0) continue; q = q * q * (3 - 2 * q) * l[3] * 0.62; r += q * l[4][0] / 255; g += q * l[4][1] / 255; b += q * l[4][2] / 255; } else if (!view(tx, ty)) r = g = b = 1;
+      if (view(tx, ty) || sea(tx, ty)) { r = g = b = 1; lit = false; } if (lit) for (k = 0; k < near.length; k++) { var l = near[k], q = 1 - Math.sqrt((px - l[0]) * (px - l[0]) + (py - l[1]) * (py - l[1])) / l[2]; if (q <= 0) continue; q = q * q * (3 - 2 * q) * l[3] * 0.62; r += q * l[4][0] / 255; g += q * l[4][1] / 255; b += q * l[4][2] / 255; } else if (!view(tx, ty) && !sea(tx, ty)) r = g = b = 1;
       for (var m = 0; m < 4; m++) { var dx = m & 1, dy = m >> 1, dt = (hash(px + dx, py + dy) - 0.5) * 0.06; k = ((j + dy) * CH + i + dx) * 4; d[k] *= Math.max(0.12, Math.min(1.45, Math.floor((r + dt) * 16) / 16)); d[k + 1] *= Math.max(0.12, Math.min(1.42, Math.floor((g + dt) * 16) / 16)); d[k + 2] *= Math.max(0.14, Math.min(1.5, Math.floor((b + dt) * 16) / 16)); }
     }
     }
@@ -412,8 +419,9 @@
   var VIEW = []; C.floors.forEach(function (F) { if (C.isOpen(F.i)) F.notes.forEach(function (n) { if (n.t === 'view') VIEW.push([F.at[0] + n.r[0], F.at[1] + n.r[1], F.at[0] + n.r[2], F.at[1] + n.r[3]]); }); });
   function view(tx, ty) { for (var i = 0; i < VIEW.length; i++) if (tx >= VIEW[i][0] && tx <= VIEW[i][2] && ty >= VIEW[i][1] && ty <= VIEW[i][3]) return true; return false; }
   var NG = pal('#0f1f2c', '#15303a', '#1c4246', '#275650', '#3a6f5e'), NW = pal('#132a4c', '#1b3a66', '#2a5488', '#5f8fc0');
-  function garden(px, py) {
-    var n = noise(px, py, 17) * 0.6 + noise(px, py, 5) * 0.4, s = hash(px, py), v = VIEW[0], cx = (v[0] + v[2] + 1) * 8, cy = (v[1] + v[3] + 1) * 8 + 10, u = (px - cx) / 110, w = (py - cy) / 46, d = u * u + w * w, i, c = step(NG, 0.1 + n * 0.6 + s * 0.08);
+  function garden(px, py) {      // V0.58：庭院縮短了（北邊是深海廊），水池跟著小一點
+   
+    var n = noise(px, py, 17) * 0.6 + noise(px, py, 5) * 0.4, s = hash(px, py), v = VIEW[0], cx = (v[0] + v[2] + 1) * 8, cy = (v[1] + v[3] + 1) * 8 + 6, u = (px - cx) / 104, w = (py - cy) / 32, d = u * u + w * w, i, c = step(NG, 0.1 + n * 0.6 + s * 0.08);
     if (d < 1) { c = step(NW, 0.1 + n * 0.45); if (Math.abs(px - cx + 30) < 9 - Math.abs(py - cy + 8) * 0.6 && (py & 3) < 2) c = hx2('#e8eefc'); if (s > 0.995) c = NW[3]; return c; } if (d < 1.12) return STEEL[1];
     for (i = 0; i < 26; i++) { var ax = v[0] * T + hash(i, 61) * (v[2] - v[0] + 1) * T, ay = v[1] * T + hash(i, 62) * (v[3] - v[1] + 1) * T, r = 9 + hash(i, 63) * 13, e = Math.sqrt((px - ax) * (px - ax) + (py - ay) * (py - ay)) / r; if (e < 1 && (ax - cx) * (ax - cx) / 17000 + (ay - cy) * (ay - cy) / 3600 > 1.1) { if (e > 0.85 && s < 0.4) continue; c = step(NG, 0.55 - ((px - ax) + (py - ay)) / r * 0.3 + (s - 0.5) * 0.4); if (i % 4 === 0 && e < 0.16) c = FIRE[2]; } }
     return c;
@@ -422,10 +430,10 @@
   // ================================================================== 大地圖的底圖：一格 = S 個點
   var MAPC = { gallery: '#8a6a52', landing: '#8a6a52', red: '#a02336', green: '#3f8a4c', box1: '#8a3f66', box2: '#8a3f66', box3: '#8a3f66', box4: '#8a3f66', boss: '#7a5434', staff2: '#4a463c', long: '#3a3b66', foyer: '#5f7290', goddess: '#e08fbc', roof: '#465066', hallB: '#4c5256', guard: '#5f7f9c', watch: '#3b6a72', cell1: '#4a4854', cell2: '#4a4854', pipes: '#40444a', vault: '#8f9a96', inner: '#b0964a', liftB: '#5f7290', yard: '#33405e', alley: '#2b3142', hall: '#b0935c', north: '#7a4456', coin: '#a040a0', staffW: '#4a463c', staffE: '#4a463c', prep: '#4a463c', track: '#6f8a55', dining: '#a8703f', lounge: '#8a4438', link: '#6d5190', auction: '#6a55b0', lift0: '#6d8097', jack: '#2a8a60', bar: '#54356e', kitchen: '#9aa8b0' };
   function plan(fi, S) {
-    var F = C.floors[fi], w = F.w * S, h = F.h * S, Q = Pix(0, 0, w, h), tx, ty, i, j, r, c, ch, q;
-    for (ty = 0; ty < F.h; ty++) for (tx = 0; tx < F.w; tx++) {
-      ch = F.g[ty][tx]; r = room(F.at[0] + tx, F.at[1] + ty); if (solid(ch)) { c = null; for (i = 0; i < 8; i++) if ((F.g[ty + AR[i][1]] || [])[tx + AR[i][0]] && !solid(F.g[ty + AR[i][1]][tx + AR[i][0]])) { c = hx2('#d9cfb8'); break; } if (!c) continue; }
-      else c = ch === '~' ? hx2('#1a1420') : ch === 's' ? hx2('#c99a63') : ch === 'g' ? hx2('#4d8a42') : ch === 'f' ? hx2('#f0e6cf') : ch === 't' ? hx2('#d3be98') : hx2(MAPC[r] || '#6b6476');
+    var F = C.floors[fi], w = F.w * S, h = F.rows * S, Q = Pix(0, F.y0 * S, w, h), tx, ty, i, j, r, c, ch, q; if (MX) for (r in MX.MAPC) MAPC[r] = MX.MAPC[r];      // V0.58：最上面一排是 F.y0（地面層往北多了 28 排）
+    for (ty = F.y0; ty < F.h; ty++) for (tx = 0; tx < F.w; tx++) {
+      ch = F.g[ty][tx]; r = room(F.at[0] + tx, F.at[1] + ty); if (solid(ch) && sea(F.at[0] + tx, F.at[1] + ty)) c = hx2('#0c2540'); else if (solid(ch)) { c = null; for (i = 0; i < 8; i++) if ((F.g[ty + AR[i][1]] || [])[tx + AR[i][0]] && !solid(F.g[ty + AR[i][1]][tx + AR[i][0]])) { c = hx2('#d9cfb8'); break; } if (!c) continue; }
+      else c = ch === '~' ? hx2('#1a1420') : ch === 's' ? hx2('#c99a63') : ch === 'g' ? hx2('#4d8a42') : ch === 'f' ? hx2('#f0e6cf') : ch === 'C' ? hx2('#a5afbb') : ch === 't' ? hx2('#d3be98') : hx2(MAPC[r] || '#6b6476');
       for (j = 0; j < S; j++) for (i = 0; i < S; i++) { q = solid(ch) ? c : up(c, ((tx + ty) & 1) ? 0 : 7); Q.put(tx * S + i, ty * S + j, q); }
     }
     F.props.forEach(function (o) { if (o.soft && o.t !== 'barc' || o.t === 'rope' || o.t === 'barp') return; if (o.t === 'pond' || o.t === 'bush' || o.t === 'cash' || o.t === 'boxes' || o.t === 'wheel' || o.t === 'big' || o.t === 'cardt' || o.t === 'bigwheel') { Q.oval(o.x * S, o.y * S, o.w / 2 * S, o.h / 2 * S, function (px, py) { Q.put(px, py, { pond: hx2('#57a3c8'), bush: LEAF[3], cash: GOLD[3], boxes: GOLD[2], wheel: WHITE, big: RED[2], cardt: hx2('#2a7a56'), bigwheel: GOLD[4] }[o.t]); }); return; } var x = (o.x - o.w / 2) * S, y = (o.y - o.h / 2) * S, q = o.t === 'statue' || o.t === 'gold' ? GOLD[4] : o.t === 'slots' ? hx2('#ffd34d') : o.t === 'dice' ? RED[3] : o.t === 'jackt' ? hx2('#7fe0b0') : o.t === 'fountain' ? hx2('#8fd0e6') : hx2('#241d2c'); if (o.t === 'barc') Q.oval(o.x * S, o.y * S, o.w / 2 * S, o.h / 2 * S, function (px, py, k, dx, dy) { if (dy >= 0 && k > 0.78) Q.put(px, py, hx2('#d9a05a')); }); else if (o.round) Q.oval(o.x * S, o.y * S, o.w / 2 * S, o.h / 2 * S, function (px, py) { Q.put(px, py, q); }); else Q.rect(x, y, Math.max(1, o.w * S), Math.max(1, o.h * S), q); });
@@ -437,5 +445,5 @@
   // 會員卡的小圖（12×9）
   function card(lv) { var q = CARD[lv].map(hx), Q = Pix(0, 0, 13, 9); Q.rect(0, 0, 13, 9, INK); Q.rect(1, 1, 11, 7, q[0]); Q.rect(1, 1, 11, 1, q[1]); Q.rect(1, 7, 11, 1, q[2]); Q.rect(2, 3, 3, 2, lv === 0 ? q[2] : GOLD[4]); for (var i = 6; i < 11; i++) Q.put(i, 3, q[2]); Q.put(6, 5, q[2]); Q.put(7, 5, q[2]); Q.put(9, 5, q[1]); if (lv >= 7 && lv < 99) { Q.put(10, 5, WHITE); Q.put(10, 4, q[1]); } return Q; }
 
-  return { CH: CH, chunk: chunk, job: job, plan: plan, card: card, CARD: CARD, MAPC: MAPC, LOOK: LOOK, LIGHTS: LIGHTS, SCONCE: SCONCE, hx: hx, GOLD: GOLD, hash: hash, grass: grass, PROPS: P };
+  return { CH: CH, chunk: chunk, job: job, plan: plan, card: card, CARD: CARD, MAPC: MAPC, LOOK: LOOK, LIGHTS: LIGHTS, SCONCE: SCONCE, hx: hx, GOLD: GOLD, hash: hash, grass: grass, PROPS: P, more: function () { return MX; } };
 });

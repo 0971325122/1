@@ -58,7 +58,7 @@ const crossed = (p, d) => (d.axis === 'y' ? p.y - (d.leafBox.y + 4) : p.x - (d.l
   });
 
   group('門禁');
-  const gates = C.doors.filter((d) => d.shut && d.kind !== 'brick');
+  const gates = C.doors.filter((d) => d.shut && !{ brick: 1, mirror: 1, grate: 1, cage: 1, boards: 1 }[d.kind]);      // 鏡子、鐵柵、擂台、釘木板的門另外開（test/v58-nook.js）
   await test('每個等級、每一道門：等級夠就自動打開走得過去，不夠就擋住、說明要哪一級（' + gates.length + ' 道門 × 13 種等級）', () => {
     const r = mkRoom(), p = join(r, 'a'); run(r, 2);
     for (const d of gates) for (const lv of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, C.NO]) {

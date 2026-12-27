@@ -12,7 +12,7 @@ const place = (withProps) => ENG.create({
   id: 'plan', name: 'plan', W: P.W, H: P.H, base: 'X',
   build(h) {
     for (const F of P.floors) {
-      for (let y = 0; y < F.h; y++) for (let x = 0; x < F.w; x++) h.set(F.at[0] + x, F.at[1] + y, F.g[y][x] === '#' ? '#' : (P.LOW.includes(F.g[y][x]) ? '~' : ':'));
+      for (let y = F.y0; y < F.h; y++) for (let x = 0; x < F.w; x++) h.set(F.at[0] + x, F.at[1] + y, F.g[y][x] === '#' ? '#' : (P.LOW.includes(F.g[y][x]) ? '~' : ':'));
       if (withProps) for (const o of F.props) if (!o.soft) {
         let w = o.w, hh = o.h; if (o.rot) { const a = o.rot * Math.PI / 180, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a)); w = o.w * c + o.h * s; hh = o.w * s + o.h * c; }
         h.obj(o.t, F.at[0] + o.x, F.at[1] + o.y, w * T, hh * T);
@@ -21,7 +21,7 @@ const place = (withProps) => ENG.create({
     h.spawn(75, 110);
   }
 });
-for (const F of P.floors) { if (F.at[0] + F.w > P.W || F.at[1] + F.h > P.H) fail(F.name + ' 超出 ' + P.W + '×' + P.H); for (const G of P.floors) if (G !== F && F.at[0] < G.at[0] + G.w && G.at[0] < F.at[0] + F.w && F.at[1] < G.at[1] + G.h && G.at[1] < F.at[1] + F.h) fail(F.name + ' 和 ' + G.name + ' 疊在一起'); }
+for (const F of P.floors) { if (F.at[0] + F.w > P.W || F.at[1] + F.h > P.H || F.at[1] + F.y0 < 1) fail(F.name + ' 超出 ' + P.W + '×' + P.H); for (const G of P.floors) if (G !== F && F.at[0] < G.at[0] + G.w && G.at[0] < F.at[0] + F.w && F.at[1] + F.y0 < G.at[1] + G.h && G.at[1] + G.y0 < F.at[1] + F.h) fail(F.name + ' 和 ' + G.name + ' 疊在一起'); }
 const full = place(true), bare = place(false), GW = P.W * T / ST, GH = P.H * T / ST, N = GW * GH;
 const grid = (map, r) => { const a = new Uint8Array(N); for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) if (!map.circleBlocked(i * ST, j * ST, r)) a[j * GW + i] = 1; return a; };
 const walk = grid(full, CFG.PLAYER_R + 0.5), wide2 = grid(full, 15), wide4 = grid(bare, 31);
@@ -33,7 +33,7 @@ for (const F of P.floors) {
   if (F.id === 'G') { const A = all.hall; for (let y = 54; y <= 89; y++) for (let x = 53; x <= 96; x++) if (F.g[y][x] === 'h') areaOf[idx(F, x, y)] = A; for (let y = 47; y <= 54; y++) for (let x = 68; x <= 81; x++) areaOf[idx(F, x, y)] = A; for (let y = 91; y <= 93; y++) for (let x = 68; x <= 81; x++) areaOf[idx(F, x, y)] = all.yard; }
   for (const d of F.doors) { d.F = F; for (let y = d.r[1]; y <= d.r[3]; y++) for (let x = d.r[0]; x <= d.r[2]; x++) { doorOf[idx(F, x, y)] = d; areaOf[idx(F, x, y)] = null; } }
 }
-P.floors.forEach((F) => { for (let y = 0; y < F.h; y++) for (let x = 0; x < F.w; x++) if (!'#~f'.includes(F.g[y][x]) && !areaOf[idx(F, x, y)] && !doorOf[idx(F, x, y)]) fail(F.name + ' (' + x + ',' + y + ') 可以走，但不屬於任何一區'); });
+P.floors.forEach((F) => { for (let y = F.y0; y < F.h; y++) for (let x = 0; x < F.w; x++) if (!'#~fC'.includes(F.g[y][x]) && !areaOf[idx(F, x, y)] && !doorOf[idx(F, x, y)]) fail(F.name + ' (' + x + ',' + y + ') 可以走，但不屬於任何一區'); });
 const tileOf = (k) => { const x = (k % GW) * ST, y = ((k / GW) | 0) * ST; return Math.min(P.H - 1, (y / T) | 0) * P.W + Math.min(P.W - 1, (x / T) | 0); };
 
 // ---------- 走路的距離：從大門往外算（反方向的 Dijkstra）；allow(門) 決定哪些門走得過 ----------
@@ -66,7 +66,7 @@ const front = nearest(walk, center(FL.G, FL.G.doors[0].r)), notBrick = (d) => d.
 // 1. 沒有封死的角落：所有走得進去的地方都連得到大門（員工門也算，磚牆不算）
 {
   const D = dist(walk, front, notBrick, () => true, 124, true, true), seen = new Uint8Array(N); let pk = 0;
-  for (let k = 0; k < N; k++) if (walk[k] && D[k] > 1e8 && !seen[k] && !(doorIx[k] >= 0 && doors[doorIx[k]].kind === 'brick')) { const q = [k]; seen[k] = 1; let n = 0; while (q.length) { const c = q.pop(); n++; for (const m of [1, -1, GW, -GW]) if (walk[c + m] && D[c + m] > 1e8 && !seen[c + m]) { seen[c + m] = 1; q.push(c + m); } } if (n > 3) { pk++; const t = tileOf(k), F = P.floors.find((f) => t % P.W >= f.at[0] && t % P.W < f.at[0] + f.w && ((t / P.W) | 0) >= f.at[1] && ((t / P.W) | 0) < f.at[1] + f.h); fail('走不到的角落 ' + F.name + ' (' + (t % P.W - F.at[0]) + ',' + (((t / P.W) | 0) - F.at[1]) + ') 約 ' + n + ' 點'); } }
+  for (let k = 0; k < N; k++) if (walk[k] && D[k] > 1e8 && !seen[k] && !(doorIx[k] >= 0 && doors[doorIx[k]].kind === 'brick')) { const q = [k]; seen[k] = 1; let n = 0; while (q.length) { const c = q.pop(); n++; for (const m of [1, -1, GW, -GW]) if (walk[c + m] && D[c + m] > 1e8 && !seen[c + m]) { seen[c + m] = 1; q.push(c + m); } } if (n > 3) { pk++; const t = tileOf(k), F = P.floors.find((f) => t % P.W >= f.at[0] && t % P.W < f.at[0] + f.w && ((t / P.W) | 0) >= f.at[1] + f.y0 && ((t / P.W) | 0) < f.at[1] + f.h); fail('走不到的角落 ' + F.name + ' (' + (t % P.W - F.at[0]) + ',' + (((t / P.W) | 0) - F.at[1]) + ') 約 ' + n + ' 點'); } }
   say('1. 走不到的角落：' + pk + ' 處');
 }
 // 2. 出口數
@@ -84,7 +84,7 @@ P.RANKS.forEach((nm, r) => {
   say('   ' + nm + '：' + got.size + ' 區' + (r ? '（多了 ' + (want.filter((i) => all[i].gate === r).map((i) => all[i].name).join('、') || '沒有') + '）' : '（' + want.map((i) => all[i].name).join('、') + '）'));
 });
 // 4. 寬度：會員走的門至少 4 格（馬廄後門和女神之間的側門 3 格），員工門 2 格；帶著家具仍然有 2 格寬的路通到每一區
-for (const F of P.floors) for (const d of F.doors) { const len = d.r[2] - d.r[0] === d.r[3] - d.r[1] ? d.r[2] - d.r[0] + 1 : 0, across = F.g[d.r[1]][d.r[0] - 1] === '#' && F.g[d.r[1]][d.r[2] + 1] === '#' ? d.r[2] - d.r[0] + 1 : d.r[3] - d.r[1] + 1; d.wide = across || len; if (d.wide < 2) fail('門太窄 ' + d.id + ' ' + d.wide); }
+for (const F of P.floors) for (const d of F.doors) { const len = d.r[2] - d.r[0] === d.r[3] - d.r[1] ? d.r[2] - d.r[0] + 1 : 0, across = F.g[d.r[1]][d.r[0] - 1] === '#' && F.g[d.r[1]][d.r[2] + 1] === '#' ? d.r[2] - d.r[0] + 1 : d.r[3] - d.r[1] + 1; d.wide = d.ax ? d.r[2] - d.r[0] + 1 : across || len; if (d.wide < 2) fail('門太窄 ' + d.id + ' ' + d.wide); }
 {
   const a2 = dist(wide2, nearest(wide2, center(FL.G, FL.G.doors[0].r)), notBrick, () => true, 124, true, true), got = new Set(); for (let k = 0; k < N; k++) if (wide2[k] && a2[k] < 1e8) { const A = areaOf[tileOf(k)]; if (A) got.add(A.id); }
   Object.values(all).filter((A) => !A.part && !got.has(A.id)).forEach((A) => fail(A.name + ' 進去的路不到 2 格寬'));
@@ -104,5 +104,5 @@ for (const F of P.floors) for (const d of F.doors) { const len = d.r[2] - d.r[0]
 for (const F of P.floors) for (const n of F.npcs) { if (full.circleBlocked((F.at[0] + n.x) * T, (F.at[1] + n.y) * T, CFG.PLAYER_R)) fail('NPC 卡住 ' + n.name + ' ' + F.name + ' (' + n.x + ',' + n.y + ')'); }
 for (const F of P.floors) for (const o of F.props) if (!o.soft && F.g[Math.floor(o.y)] && F.g[Math.floor(o.y)][Math.floor(o.x)] === '#') fail('家具在牆裡 ' + o.t + ' ' + F.name + ' (' + o.x + ',' + o.y + ')');
 for (const F of P.floors) for (const d of F.doors) for (const o of F.props) if (!o.soft && o.x + o.w / 2 > d.r[0] && o.x - o.w / 2 < d.r[2] + 1 && o.y + o.h / 2 > d.r[1] && o.y - o.h / 2 < d.r[3] + 1) fail('家具擋住門 ' + o.t + ' → ' + d.id);
-let cells = 0; for (const F of P.floors) { const n = F.g.flat().filter((c) => !'#~f'.includes(c)).length; cells += n; say('   ' + F.name + ' ' + F.w + '×' + F.h + '，可走 ' + n + ' 格'); } say('   合計可走 ' + cells + ' 格，碰撞矩形 ' + full.rects.length + ' 個');
+let cells = 0; for (const F of P.floors) { let n = 0; for (let y = F.y0; y < F.h; y++) for (const c of F.g[y]) if (!'#~fC'.includes(c)) n++; cells += n; say('   ' + F.name + ' ' + F.w + '×' + F.rows + '，可走 ' + n + ' 格'); } say('   合計可走 ' + cells + ' 格，碰撞矩形 ' + full.rects.length + ' 個');
 say(bad.length ? '\n有 ' + bad.length + ' 個問題：\n - ' + bad.join('\n - ') : '\n全部通過'); process.exit(bad.length ? 1 : 0);

@@ -1,8 +1,8 @@
 /*
  * PIXEL ARENA - 賭場（V0.56，社交模式專用的地圖；伺服器與瀏覽器共用）
  *
- * 四層樓放在同一張地圖裡：地面層 150×110、二樓 70×54、頂樓 40×33、地下室 60×40。版面是使用者確認過的設計稿（docs/casino/ 的圖）。
- * 設計稿把四層擠在 230×130 裡；真正的地圖把樓層之間拉開 20 格以上（玩家看不到），穿牆的範圍招式才不會打到隔壁樓層。
+ * 四層樓放在同一張地圖裡：地面層 150×138（V0.58 往北多 28 排）、二樓 70×54、頂樓 40×33、地下室 112×56。V0.58 新增的區域、通道和擺設在 shared/casinomore.js。版面是使用者確認過的設計稿（docs/casino/ 的圖）。
+ * 設計稿把四層擠在大約 260×150 裡；真正的地圖把樓層之間拉開 20 格以上（玩家看不到），穿牆的範圍招式才不會打到隔壁樓層。
  *   node docs/casino/check.js      逐條檢查（連通、出口、門禁、寬度、跑到大門幾秒）
  *   node docs/casino/draw.js       畫成設計圖
  * 規則在 server/casino.js，畫面在 public/js/casino.js（像素圖 casinoart.js）。
@@ -27,18 +27,19 @@
  *   plan         設計稿的原始資料（docs/casino 的檢查和畫圖用）
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory();
-  else { root.PA = root.PA || {}; root.PA.CASINO = factory(); }
-})(typeof self !== 'undefined' ? self : this, function () {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./casinomore.js'));
+  else { root.PA = root.PA || {}; root.PA.CASINO = factory(root.PA.CASINO_MORE); }
+})(typeof self !== 'undefined' ? self : this, function (MORE) {
 'use strict';
 const OPEN = ['G', '2', 'R', 'B'], T = 16;
-const W = 246, H = 172;
+const W = 289, H = 188;
 const RANKS = ['所有人', '生鐵', '紫水晶', '青金', '白金', '琥珀', '紅寶石', '鑽石', '祖母綠', '黃金', '藍鑽', '粉鑽'];
 const NO = 99;
 
-function floor(id, name, w, h, at) {
-  const g = Array.from({ length: h }, () => Array(w).fill('#'));
-  const F = { id, name, w, h, at, g, areas: [], doors: [], props: [], links: [], npcs: [], notes: [] };
+// up：這一層往北多幾排（V0.58）。原本的座標都不用動：多出來的那幾排是負的 y（F.y0 = −up），F.rows = 一共幾排
+function floor(id, name, w, h, at, up) {
+  const g = Array.from({ length: h }, () => Array(w).fill('#')), y0 = -(up || 0); for (let y = y0; y < 0; y++) g[y] = Array(w).fill('#');
+  const F = { id, name, w, h, y0, rows: h - y0, at, g, areas: [], doors: [], props: [], links: [], npcs: [], notes: [] };
   F.fill = (r, c) => { for (let y = r[1]; y <= r[3]; y++) for (let x = r[0]; x <= r[2]; x++) g[y][x] = c; };
   // 一區：id、名稱、門禁、地板字元、範圍（可以好幾塊）；o.size = 需求寫的尺寸、o.kind = 'main' 主要通道 / 'staff' 員工通道 / 'room'
   F.area = (id2, nm, gate, c, rects, o) => { rects.forEach((r) => F.fill(r, c)); F.areas.push(Object.assign({ id: id2, name: nm, gate, c, rects, kind: 'room', floor: id }, o)); };
@@ -50,10 +51,10 @@ function floor(id, name, w, h, at) {
   F.npc = (nm, x, y, o) => { F.npcs.push(Object.assign({ name: nm, x, y }, o)); };
   return F;
 }
-const ell = (F, cx, cy, rx, ry, c, only) => { for (let y = 0; y < F.h; y++) for (let x = 0; x < F.w; x++) { const u = (x + 0.5 - cx) / rx, v = (y + 0.5 - cy) / ry; if (u * u + v * v <= 1 && (!only || only.includes(F.g[y][x]))) F.g[y][x] = c; } };
+const ell = (F, cx, cy, rx, ry, c, only) => { for (let y = F.y0; y < F.h; y++) for (let x = 0; x < F.w; x++) { const u = (x + 0.5 - cx) / rx, v = (y + 0.5 - cy) / ry; if (u * u + v * v <= 1 && (!only || only.includes(F.g[y][x]))) F.g[y][x] = c; } };
 
 // ================================================================== 地面層 150×110
-const G = floor('G', '地面層', 150, 110, [0, 10]);
+const G = floor('G', '地面層', 150, 110, [0, 38], 28);
 {
   // ---------- 外場、後巷 ----------
   G.area('yard', '外場', 0, 'o', [[1, 91, 148, 108]], { size: '150×20', kind: 'main' });
@@ -67,8 +68,7 @@ const G = floor('G', '地面層', 150, 110, [0, 10]);
   for (const x of [20, 46, 64, 86, 116, 144]) { G.prop('lamp', x, 96.5, 0.7, 0.7); G.prop('lamp', x === 86 ? 82 : x - 8, 104.5, 0.7, 0.7); }
   for (let i = 0; i < 3; i++) G.prop('carriage', 15 + i * 11, 94.2, 7, 2.8);
   G.prop('neon', 75, 90.4, 34, 0.8, { soft: 1 }); G.prop('neon', 30, 90.4, 26, 0.8, { soft: 1 }); G.prop('neon', 118, 90.4, 22, 0.8, { soft: 1 });
-  G.prop('crate', 1.8, 33, 1.5, 3); G.prop('bin', 5.1, 40, 1.3, 1.3); G.prop('crate', 1.8, 58, 1.5, 3); G.prop('bin', 1.7, 76, 1.3, 2.4); G.prop('crate', 5, 83, 1.6, 2.4); G.prop('crate', 5, 25, 1.6, 2);
-  G.npc('放貸人', 2, 67);
+  G.prop('crate', 1.8, 33, 1.5, 3); G.prop('bin', 5.1, 40, 1.3, 1.3); G.prop('crate', 1.8, 58, 1.5, 3); G.prop('bin', 1.7, 76, 1.3, 2.4); G.prop('crate', 5, 72, 1.6, 2.4); G.prop('crate', 5, 25, 1.6, 2);
   G.npc('車伕', 26, 97.6);
   G.npc('舊貨商', 2, 50);                                                                 // V0.57：後巷賣出千工具的人
 
@@ -115,7 +115,7 @@ const G = floor('G', '地面層', 150, 110, [0, 10]);
   G.door('staffCoin', [11, 68, 11, 69], NO, 'coin', 'staffW', 'staff');
 
   // ---------- 賽馬場 ----------
-  G.area('track', '賽馬場', 3, 'r', [[8, 3, 63, 36]], { size: '56×34' });
+  G.area('track', '賽馬場', 3, 'r', [[8, 1, 63, 36]], { size: '56×36' });
   G.door('trackSW', [13, 37, 16, 38], 3, 'north', 'track');
   G.door('trackSE', [55, 37, 58, 38], 3, 'north', 'track');
   G.door('stable', [6, 18, 7, 20], 3, 'alley', 'track', 'gate');
@@ -140,7 +140,7 @@ const G = floor('G', '地面層', 150, 110, [0, 10]);
   G.fill([83, 15, 83, 26], '#'); G.fill([83, 26, 95, 26], '#'); G.fill([83, 18, 83, 21], 'l'); G.fill([87, 26, 90, 26], 'l');
   G.door('dineW', [69, 37, 72, 38], 4, 'north', 'dining');
   G.door('dineE', [79, 37, 82, 38], 4, 'north', 'dining');
-  G.notes.push({ t: 'view', name: '夜景庭院（落地窗外，只能看）', r: [66, 3, 95, 13] });
+  G.notes.push({ t: 'view', name: '夜景庭院（落地窗外，只能看）', r: [66, 7, 95, 13] });
   for (const [x, y] of [[69.6, 19], [74.6, 18], [79.4, 19.4], [69.4, 25], [74.8, 24.4], [79.6, 25.6], [69.8, 31], [75.4, 30.6], [81.4, 31.2]]) G.prop('dine', x, y, 1.9, 1.9, { round: 1 });
   G.prop('fire', 90, 15.5, 4, 1); G.prop('sofa', 87, 19.2, 1.3, 3.4); G.prop('sofa', 90, 18.6, 2, 1.2);
   G.prop('roul', 92, 22.8, 4.6, 2.2, { game: 'french' }); G.npc('荷官', 92, 21); G.prop('cardt', 88.6, 31.6, 5.4, 2.8, { round: 1, game: 'holdem' }); G.npc('荷官', 88.6, 29.4);
@@ -149,7 +149,7 @@ const G = floor('G', '地面層', 150, 110, [0, 10]);
   // ---------- 展示廊、拍賣廳、電梯廳 ----------
   G.area('link', '展示廊', 4, 'n', [[97, 7, 102, 20], [97, 7, 109, 11]], { kind: 'main' });
   G.door('loungeE', [96, 17, 96, 20], 4, 'dining', 'link', 'open', 'n');
-  G.area('auction', '拍賣廳', 5, 'a', [[111, 4, 140, 27]], { size: '30×24（含準備室）' });
+  G.area('auction', '拍賣廳', 5, 'a', [[111, 4, 140, 27], [111, 1, 116, 3]], { size: '30×24（含準備室）' });
   G.fill([111, 18, 121, 27], '#');
   G.area('prep', '準備室', NO, 'u', [[111, 19, 120, 27]], {});
   G.door('aucW', [110, 7, 110, 10], 5, 'link', 'auction');
@@ -203,6 +203,7 @@ const G = floor('G', '地面層', 150, 110, [0, 10]);
 }
 
 // ================================================================== 二樓 70×54
+MORE.ground(G, NO, ell);                                                                 // V0.58：典當行、裁縫店、小教堂、深海廊、舊館（shared/casinomore.js）
 const S = floor('2', '二樓', 70, 54, [175, 1]);
 {
   S.area('gallery', '迴廊', 6, 'i', [[16, 24, 53, 49]], { size: '繞挑空一圈，寬 4～5', kind: 'main' });
@@ -243,6 +244,7 @@ const S = floor('2', '二樓', 70, 54, [175, 1]);
 }
 
 // ================================================================== 頂樓 40×33
+MORE.second(S, NO);
 const R = floor('R', '頂樓', 40, 33, [175, 76]);
 {
   R.area('long', '長桌廳', 10, 'q', [[1, 1, 28, 18]], { size: '28×18' });
@@ -265,7 +267,8 @@ const R = floor('R', '頂樓', 40, 33, [175, 76]);
 }
 
 // ================================================================== 地下室 60×40
-const B = floor('B', '地下室', 60, 40, [175, 130]);
+MORE.roof(R, NO);
+const B = floor('B', '地下室', 112, 56, [175, 130]);
 {
   B.area('hallB', '員工通道（地下）', NO, 'u', [[1, 1, 58, 3], [1, 16, 58, 19], [1, 4, 4, 15], [55, 4, 58, 15], [42, 4, 45, 15]], { kind: 'staff', size: '寬 3～4' });
   B.area('guard', '警衛室', NO, 'G', [[12, 5, 25, 14]], { size: '14×10' });
@@ -293,6 +296,8 @@ const B = floor('B', '地下室', 60, 40, [175, 130]);
   B.npc('警衛長', 44.8, 27.6, { guard: 1 }); B.npc('監控員', 34, 10.4, { guard: 1 });
 }
 
+MORE.basement(B, NO);
+
 // 樓層之間：a、b = [樓層, 連接的 id]；t = 走過去要幾秒（設計值）；one = 只能從 a 到 b
 const TRAVEL = [
   { id: 'stairs', a: ['G', 'stairs'], b: ['2', 'stairs'], t: 1 },
@@ -302,7 +307,7 @@ const TRAVEL = [
   { id: 'staffstairs', a: ['G', 'staffstairs'], b: ['B', 'staffstairs'], t: 1 },
   { id: 'vent', a: ['R', 'vent'], b: ['G', 'vent'], t: 2, one: 1 },
   { id: 'jump', a: ['2', 'jump'], b: ['G', 'hallcenter'], t: 0.6, one: 1 }
-];
+].concat(MORE.TRAVEL);
 // 迴廊挑空的左上角 (21, 28) 對到大廳的 (61, 63)：1:1，跳下去就落在正下方
 const VOID = { from: [21, 28], to: [61, 63] };
 
@@ -312,7 +317,7 @@ const floors = [G, S, R, B], areas = [], doors = [], links = [], props = [], npc
 const areaGrid = new Uint8Array(W * H), HALL = G.areas.find((A) => A.id === 'hall'), YARD = G.areas.find((A) => A.id === 'yard');
 const open = (F) => OPEN.indexOf(F.id) >= 0, gpx = (F, r) => ({ x: (F.at[0] + r[0]) * T, y: (F.at[1] + r[1]) * T, w: (r[2] - r[0] + 1) * T, h: (r[3] - r[1] + 1) * T });
 floors.forEach((F, fi) => {
-  F.i = fi; F.box = { x: F.at[0] * T, y: F.at[1] * T, w: F.w * T, h: F.h * T };
+  F.i = fi; F.box = { x: F.at[0] * T, y: (F.at[1] + F.y0) * T, w: F.w * T, h: F.rows * T };
   F.areas.forEach((A) => { A.i = areas.length; A.f = fi; areas.push(A); byId[A.id] = A; });
   const put = (x, y, A) => { areaGrid[(F.at[1] + y) * W + F.at[0] + x] = A ? A.i + 1 : 0; };
   F.areas.forEach((A) => A.rects.forEach((r) => { for (let y = r[1]; y <= r[3]; y++) for (let x = r[0]; x <= r[2]; x++) if (F.g[y][x] !== '#') put(x, y, A); }));
@@ -325,7 +330,7 @@ floors.forEach((F, fi) => {
     for (let y = d.r[1]; y <= d.r[3]; y++) for (let x = d.r[0]; x <= d.r[2]; x++) put(x, y, null);
     // 走過這道門是上下走（axis 'y'）還是左右走（'x'）：看門的兩邊是不是牆
     const wall = (x, y) => (F.g[y] || [])[x] === '#', b = gpx(F, d.r), m = d.leaf === undefined ? 0.5 : d.leaf;
-    d.axis = wall(d.r[0] - 1, d.r[1]) && wall(d.r[2] + 1, d.r[1]) ? 'y' : 'x';
+    d.axis = d.ax || (wall(d.r[0] - 1, d.r[1]) && wall(d.r[2] + 1, d.r[1]) ? 'y' : 'x');
     d.box = b;
     d.leafBox = d.axis === 'y' ? { x: b.x, y: Math.round(b.y + b.h * m - LEAF / 2), w: b.w, h: LEAF } : { x: Math.round(b.x + b.w * m - LEAF / 2), y: b.y, w: LEAF, h: b.h };
     // 裡面（b）在門的哪一邊：+1 = 座標大的那一邊
@@ -375,7 +380,7 @@ function mirror(x, y) {
   if (within(HOLE, x + DX, y + DY) && floorAt(x, y) === G) return { x: x + DX, y: y + DY, up: false };      // 大廳裡的人，從迴廊往下看
   return null;
 }
-const DESK = { 註冊櫃檯: 'desk', 衣帽間: 'coat', 車伕: 'exit', 酒保: 'bar', 情報販子: 'intel', 放貸人: 'loan', 馬伕: 'groom', 經理: 'boss', 警衛長: 'vault', 舊貨商: 'fence' }, REACH = { bar: 104, groom: 40, boss: 62, vault: 60, loan: 40, intel: 44, fence: 40 }, RESTS = { dining: 1, lounge: 1 };
+const DESK = { 註冊櫃檯: 'desk', 衣帽間: 'coat', 車伕: 'exit', 酒保: 'bar', 情報販子: 'intel', 放貸人: 'loan', 馬伕: 'groom', 經理: 'boss', 警衛長: 'vault', 舊貨商: 'fence', 裁縫: 'tailor', 醫生: 'doctor', 場主: 'ring', 櫃檯後的人: 'oldbar' }, REACH = { bar: 104, groom: 40, boss: 62, vault: 60, loan: 62, intel: 44, fence: 40, tailor: 46, doctor: 56, ring: 62, oldbar: 56 }, RESTS = { dining: 1, lounge: 1 };
 function tableAt(x, y) { const F = floorAt(x, y); let best = null, bd = 30; if (!F) return null; for (const q of tables) { if (q.f !== F.i || q.game === 'race') continue; const d = Math.hypot(Math.max(Math.abs(x - q.x) - q.w / 2, 0), Math.max(Math.abs(y - q.y) - q.h / 2, 0)); if (d < bd) { bd = d; best = q; } } return best; }
 function machineAt(x, y) { let best = null, bd = 15; for (const m of machineList) { const d = Math.hypot(x - m.x, y - m.y); if (d < bd) { bd = d; best = m; } } return best && floorAt(x, y) && floorAt(x, y).i === best.f ? best : null; }
 function useAt(x, y) {
@@ -396,7 +401,7 @@ function useAt(x, y) {
   for (const q of tables) if (q.game === 'race' && q.f === F.i && x < q.x && q.x - x < 46 && Math.abs(y - q.y) < q.h / 2 + 8) return { kind: 'race', table: q };
   { const A = roomAt(Math.floor(x / T), Math.floor(y / T)); if (A && RESTS[A.id]) for (const o of props) if ((o.t === 'dine' || o.t === 'sofa') && o.f === F.i && Math.hypot(Math.max(Math.abs(x - o.x) - o.w / 2, 0), Math.max(Math.abs(y - o.y) - o.h / 2, 0)) < 22) return { kind: 'rest', prop: o }; if (A && A.id === 'watch') for (const o of props) if (o.t === 'screens' && Math.abs(x - o.x) < o.w / 2 && y - o.y < 76) return { kind: 'watch', prop: o }; }
   for (const o of props) if ((o.t === 'vend' || o.t === 'vendbad') && o.f === F.i && Math.abs(x - o.x) < 20 && y > o.y && y - o.y < 40) return { kind: 'vend', prop: o, bad: o.t === 'vendbad' };
-  for (const d of doors) { if (d.f !== F.i) continue; const b = d.leafBox, g = Math.hypot(Math.max(b.x - x, 0, x - b.x - b.w), Math.max(b.y - y, 0, y - b.y - b.h)); if (d.kind === 'brick' && g < 22 && (areaAt(x, y) || {}).id === d.a) return { kind: 'brick', door: d }; if (d.id === 'front' && g < 34 && (areaAt(x, y) || {}).id === 'yard') return { kind: 'exit', door: d }; }
+  for (const d of doors) { if (d.f !== F.i) continue; const b = d.leafBox, g = Math.hypot(Math.max(b.x - x, 0, x - b.x - b.w), Math.max(b.y - y, 0, y - b.y - b.h)); if (d.kind === 'grate' && g < 26) return { kind: 'grate', door: d }; if (d.kind === 'brick' && g < 22 && (areaAt(x, y) || {}).id === d.a) return { kind: 'brick', door: d }; if (d.id === 'front' && g < 34 && (areaAt(x, y) || {}).id === 'yard') return { kind: 'exit', door: d }; }
   return null;
 }
 /*
@@ -414,7 +419,7 @@ function gear(eq, lo) {
 const DEF = {
   id: 'casino', name: '賭場', theme: 'casino', W, H, base: 'X',
   build(h) {
-    floors.forEach((F) => { if (open(F)) for (let y = 0; y < F.h; y++) for (let x = 0; x < F.w; x++) h.set(F.at[0] + x, F.at[1] + y, F.g[y][x] === 'f' ? '~' : F.g[y][x]); });
+    floors.forEach((F) => { if (open(F)) for (let y = F.y0; y < F.h; y++) for (let x = 0; x < F.w; x++) h.set(F.at[0] + x, F.at[1] + y, F.g[y][x] === 'f' || F.g[y][x] === 'C' ? '~' : F.g[y][x]); });
     props.forEach((o, i) => {
       if (!o.open || o.soft) return; let w = o.w, hh = o.h;
       if (o.rot) { const a = o.rot * Math.PI / 180, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a)); w = o.w * c + o.h * s; hh = o.w * s + o.h * c; }
@@ -427,6 +432,6 @@ const DEF = {
 return {
   DEF, W, H, T, OPEN, RANKS, NO, floors, areas, doors, links, props, npcs, byId, wakes, front, VOID,
   tables, machines, tableAt, machineAt, steed, TRACK, floorAt, areaAt, roomAt, linkAt, partner, mirror, useAt, HOLE, RING, DX, DY, gear, isOpen: (fi) => open(floors[fi]),
-  plan: { W, H, RANKS, NO, floors, TRAVEL, VOID, SOLID: '#', LOW: '~f' }
+  plan: { W, H, RANKS, NO, floors, TRAVEL, VOID, SOLID: '#', LOW: '~fC' }
 };
 });

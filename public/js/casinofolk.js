@@ -113,6 +113,17 @@
   L('coatB', { f: 1, gown: '#8a3340', trim: '#e0b84a', hair: 2, skin: 0, style: 'long', fur: '#8a6a52', umb: '#b8303c' });
   L('coatC', { coat: '#6b5136', shirt: '#dcd0b4', hair: 4, skin: 0, style: 'part', long: 1, umb: '#4a6a4e' });
   L('coatD', { f: 1, gown: '#465a8a', trim: '#b8c8f0', hair: 7, skin: 2, style: 'bun', umb: '#d0a03a' });
+  // V0.58：新區域的人
+  L('oldgown', { coat: '#3f2a4e', shirt: '#e8dcc4', bow: '#c9a05a', hair: 5, skin: 0, hat: 'top', hatc: '#2a1c36', band: '#c9a05a', tails: 1, pocket: '#c9a05a', cane: 1 });
+  L('tailor', { coat: '#c9b8a0', vest: '#5a3a5e', shirt: '#ffffff', tie: '#d8ad4b', hair: 5, skin: 0, style: 'part', apron: '#e8dcc4', sleeve: '#f0ebe0' });
+  L('doctor', { coat: '#eef4f4', shirt: '#b8d4d8', tie: '#3b6a88', hair: 4, skin: 1, style: 'slick', long: 1, glove: '#dcecec' });
+  L('promoter', { coat: '#7a2a24', vest: '#2a1f2e', shirt: '#f0ebe0', bow: '#e0b84a', hair: 1, skin: 2, hat: 'fedora', hatc: '#4a1c18', cigar: 1, wide: 1.16 });
+  L('champion', { coat: '#8a3b30', vest: '#d8ad4b', shirt: '#c79b78', hair: 0, skin: 3, style: 'bald', wide: 1.34, glove: '#c4242f' });
+  L('drifter', { coat: '#5b5040', shirt: '#8a7f6a', tie: '#3a2f28', hair: 4, skin: 0, style: 'curl', beard: 1, long: 1 });
+  L('watchman', { coat: '#4a4436', shirt: '#8a7f6a', hair: 4, skin: 1, hat: 'flat', hatc: '#3a3428', long: 1, beard: 1 });
+  L('blank1', { coat: '#2f2a26', shirt: '#8f8676', bow: '#1c1814', hair: 0, skin: 4, hat: 'top', hatc: '#221e1a', band: '#5a4a34', tails: 1 });
+  L('blank2', { f: 1, gown: '#4a3a34', trim: '#8f7a5c', hair: 0, skin: 4, hat: 'wide', hatc: '#2c2420', feather: '#6b5a48' });
+  L('blank3', { coat: '#3f372e', shirt: '#8f8676', tie: '#1c1814', hair: 0, skin: 4, hat: 'fedora', hatc: '#2c2620' });
   // 工作人員
   L('dealer', { coat: '#f0ebe0', vest: '#2a1f2e', bow: '#c4243c', hair: 0, skin: 0, style: 'slick', pants: '#22202a', visor: '#2f8a5c', sleeve: '#f0ebe0' });
   L('dealerF', { coat: '#f0ebe0', vest: '#7a2338', bow: '#1c1620', hair: 1, skin: 1, style: 'bun', pants: '#22202a', sleeve: '#f0ebe0' });

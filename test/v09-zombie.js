@@ -371,7 +371,7 @@ const hitOf = (p, f) => ev(p, 'hit', f);
     for (const f of [file, file + '-wal', file + '-shm']) try { fs.unlinkSync(f); } catch (e) { /* 沒有就算了 */ }
     const s = new Store({ file });
     try {
-      assert(s.version === 11, '結構版本：' + s.version);
+      assert(s.version === 12, '結構版本：' + s.version);
       const cols = s.db.prepare('PRAGMA table_info(player_stats)').all().map((c) => c.name);
       const mcols = s.db.prepare('PRAGMA table_info(matches)').all().map((c) => c.name);
       assert(cols.includes('best_wave') && mcols.includes('wave'), '欄位：' + JSON.stringify([cols, mcols]));

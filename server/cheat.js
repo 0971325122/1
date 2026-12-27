@@ -31,7 +31,7 @@
  */
 const C = require('../shared/casino.js');
 const G = require('../shared/gamble.js');
-const X = require('../shared/cheat.js');
+const X = require('../shared/cheat.js'), { watched } = require('../shared/nook.js');
 const { RULES: R, TRICKS, TOOLS, LACK, PLAIN, CATS } = X;
 
 const int = (v) => Number.isInteger(v), gapOf = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -76,7 +76,7 @@ class Sleight {
     for (const g of this.casino.law.guards) if (g.loom && g.loom.id === p.id && g.z.alive && gapOf(g.z, p) < 90 && !this.knack.dazedGuard(g)) l.push(g.z); return l;
   }
   crowd(p) { const l = []; for (const q of this.room.players.values()) if (!q.cg && this.sees(q, p) && !this.blind(q)) l.push(q); return l; }
-  camera(p) { const A = C.areaAt(p.x, p.y); return !!A && A.id === 'jack'; }
+  camera(p) { return watched(p.x, p.y, this.now); }      // V0.58：四支監視器會轉、有一支是壞的，站在死角就拍不到
   eye(p, id) { const c = this.st(p), q = id ? this.by(id) : null; c.eye = q && q !== p && gapOf(q, p) < 260 ? q.id : 0; c.sent = ''; return true; }
 
   // ------------------------------------------------------------------ 訊息

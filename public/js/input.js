@@ -57,6 +57,7 @@
     else if (e.code === 'KeyG') latch.thr = true;
     else if (e.code === 'KeyR') { latch.kr = true; emit('reload'); }    // R：裝填，也是終結技（V0.8.1；兩個都送，伺服器看角色有沒有）
     else if (e.code === 'KeyF') emit('use');
+    else if (e.code === 'KeyH') emit('tinker');     // V0.58：賭場，同一個地方的第二件事
     else if (e.code === 'KeyN') emit('member');     // V0.56：賭場的會員卡
     else if (e.code === 'KeyM') emit('map');        // V0.56：賭場的大地圖
     else if (e.code === 'Tab') emit('board', true);

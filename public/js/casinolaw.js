@@ -26,7 +26,7 @@
 
   // ================================================================== 快照、事件
   function sync(q) {
-    var i, o; S.on = true; S.at = clock(); S.chips = q.c === undefined ? S.chips : q.c; S.stars = q.s || 0; S.held = q.h ? { until: S.at + q.h[0], fine: q.h[1] } : null; S.jail = q.j ? { until: S.at + q.j[0], dig: q.j[1] } : null; S.dress = q.g ? S.at + q.g : 0; S.best = q.b || S.best; if (!q.o) S.out = null;
+    var i, o; S.on = true; S.at = clock(); S.chips = q.c === undefined ? S.chips : q.c; S.stars = q.s || 0; S.held = q.h ? { until: S.at + q.h[0], fine: q.h[1] } : null; S.jail = q.j ? { until: S.at + q.j[0], dig: q.j[1], need: q.j[2] } : null; S.dress = q.g ? S.at + q.g : 0; S.best = q.b || S.best; if (!q.o) S.out = null;
     if (!q.d) return; S.flags = {}; for (i = 0; q.w && i < q.w.length; i++) S.flags[q.w[i][0]] = q.w[i][1]; o = S.guards; S.guards = {}; S.posts = {};
     for (i = 0; q.n && i < q.n.length; i++) { var g = q.n[i], was = o[g[0]]; S.guards[g[0]] = { post: g[1], mood: g[2], t: was && was.mood === g[2] ? was.t : S.at }; if (g[1] >= 0) S.posts[g[1]] = g[0]; if (g[2] === 1 && was && was.mood !== 1) shout[g[0]] = { s: ['站住！', '別跑！', '抓住他！', '把武器放下！'][g[0] % 4], until: S.at + 1.6 }; } S.piles = q.q || [];
   }
@@ -39,7 +39,7 @@
     if (e[0] === 'cu') { var A = C.areas[e[3]]; shout[e[2]] = { s: !A ? '有人請您離開，跟我來。' : '這裡要' + (A && C.RANKS[A.gate] ? C.RANKS[A.gate] + '會員' : '會員卡') + '，請跟我出來。', until: clock() + 4 }; return true; }
     if (e[0] === 'cb') { cue('cuff', e[4], e[5]); if (PA.FX) PA.FX.dust(e[4], e[5], 8, 40); if (me && PA.Casino.mapOpen) PA.Casino.close(); return true; }
     if (e[0] === 'cy') { toast(e[2] ? '付了 ' + e[3] + ' 籌碼罰金，下次小心' : '關進小黑屋 ' + e[3] + ' 秒', e[2] ? '#ffe9b0' : '#ff9a9e'); cue(e[2] ? 'cash' : 'cell'); return true; }
-    if (e[0] === 'cd') { if (S.jail) S.jail.dig = e[2]; var b = C.doors[e[4]].leafBox; if (PA.FX) PA.FX.dust(b.x + b.w / 2, b.y - 2, 5, 26); cue('brick', b.x, b.y); if (e[2] >= e[3]) toast('磚塊挖開了，快鑽出去！', '#8fffb0'); return true; }
+    if (e[0] === 'cd') { if (S.jail) { S.jail.dig = e[2]; S.jail.need = e[3]; } var b = C.doors[e[4]].leafBox; if (PA.FX) PA.FX.dust(b.x + b.w / 2, b.y - 2, 5, 26); cue('brick', b.x, b.y); if (e[2] >= e[3]) toast('磚塊挖開了，快鑽出去！', '#8fffb0'); return true; }
     if (e[0] === 'cr') { card(e[2], '走近同樣顏色的門就會打開。每局最多可以下注 50。按 N 看下一級要多少信用。' + (PA.Pit && PA.Pit.state.z.nd ? '（這台伺服器沒有資料庫，等級只在這次連線有效）' : '')); cue('stamp'); return true; }
     if (e[0] === 'cq') { S.out = { n: e[2], net: e[3], best: e[4], total: e[5] }; cue('cash'); if (PA.Pit) PA.Pit.leave(); return true; }
     if (e[0] === 'ci') { toast('撿到 ' + e[2] + ' 籌碼', '#ffd34d'); cue('cash'); return true; }
@@ -49,7 +49,7 @@
   function prompt(u, key) {
     var M = rule(); if (!M || S.held || S.out) return null; var L = M.law, lv = PA.Casino.state.lv; M = M.money;
     if (u.kind === 'table' || PA.Pit && PA.Pit.prompt(u, key) !== null) return PA.Pit ? PA.Pit.prompt(u, key) : null; if (u.kind === 'desk') return lv > 0 ? null : key + '註冊會員（' + M.register + ' 籌碼）'; if (u.kind === 'coat') return key + '衣帽間（換裝、寄放武器）';
-    if (u.kind === 'vend') return key + '買一瓶飲料（' + M.drink + ' 籌碼，生命 +' + M.heal + '）'; if (u.kind === 'brick') return S.jail ? key + '挖鬆動的磚（' + S.jail.dig + '／' + L.dig + '）' : null;
+    if (u.kind === 'vend') return key + '買一瓶飲料（' + M.drink + ' 籌碼，生命 +' + M.heal + '）'; if (u.kind === 'brick') return S.jail ? key + '挖鬆動的磚（' + S.jail.dig + '／' + (S.jail.need || L.dig) + '）' : null;
     if (u.kind !== 'exit') return null; return S.stars ? '被通緝，不能兌現離場' : clock() < S.sure ? key + '再按一次，兌現離場' : key + '兌現離場（帶走 ' + S.chips + ' 籌碼）';
   }
   function frozen() { return S.on && !!(S.held || S.out || PA.Pit && PA.Pit.frozen()); }
@@ -65,8 +65,8 @@
   // ================================================================== 警衛、換了裝的人
   var GUEST = ['tux', 'navy', 'tweed', 'green', 'smoke', 'red', 'violet', 'teal', 'goldie', 'mustard'], who = {};
   function actor(g, e, v, now) {
-    if (!S.on || !PA.CasinoCrowd || !e.alive) return false; var G = S.guards[e.id], dg = S.flags[e.id] & 16; if (!G && !dg) return false; if (PA.CHARACTERS.at(e.ch).id !== 'cz_guard' && G) return false;
-    var look = G ? (G.post >= 0 && C.npcs[G.post].name === '警衛長' ? 'warden' : 'guard') : GUEST[e.id % GUEST.length], down = (e.fl & PA.CFG.FL.DOWN) || (e.fl & PA.CFG.FL.STUN), act = down ? 'panic' : v.moving ? (G && G.mood === 1 ? 'run' : 'walk') : G && G.mood === 1 ? 'seize' : G && G.mood === 2 ? 'point' : G && G.mood === 4 ? 'bow' : 'stand', A = K.ANIM[act], fr = K.at(act, v.moving && !down ? Math.floor((v.walk || 0) * 0.7) : Math.floor(now / A.sec + e.id)), dir = ((Math.round(e.aim / (Math.PI / 4)) % 8) + 8) % 8, area = (C.areaAt(e.x, e.y) || { id: 'hall' }).id, w = who[e.id] || (who[e.id] = {}), hit = now - v.hurtT;
+    if (!S.on || !PA.CasinoCrowd || !e.alive) return false; var G = S.guards[e.id], dg = S.flags[e.id] & 16, wear = PA.NookScene && !G ? PA.NookScene.look(e.id) : null; if (!G && !dg && !wear) return false;      // wear：V0.58 穿制服、換了衣服 if (PA.CHARACTERS.at(e.ch).id !== 'cz_guard' && G) return false;
+    var look = G ? (G.post >= 0 && C.npcs[G.post].name === '警衛長' ? 'warden' : 'guard') : dg ? GUEST[e.id % GUEST.length] : wear, down = (e.fl & PA.CFG.FL.DOWN) || (e.fl & PA.CFG.FL.STUN), act = down ? 'panic' : v.moving ? (G && G.mood === 1 ? 'run' : 'walk') : G && G.mood === 1 ? 'seize' : G && G.mood === 2 ? 'point' : G && G.mood === 4 ? 'bow' : 'stand', A = K.ANIM[act], fr = K.at(act, v.moving && !down ? Math.floor((v.walk || 0) * 0.7) : Math.floor(now / A.sec + e.id)), dir = ((Math.round(e.aim / (Math.PI / 4)) % 8) + 8) % 8, area = (C.areaAt(e.x, e.y) || { id: 'hall' }).id, w = who[e.id] || (who[e.id] = {}), hit = now - v.hurtT;
     PA.CasinoCrowd.man(g, w, look, fr, dir, area, e.x, e.y); if (hit >= 0 && hit < 0.1) { g.globalAlpha = 0.6; g.fillStyle = '#ffffff'; PA.FX.pdisc(g, Math.round(e.x), Math.round(e.y), 9); g.globalAlpha = 1; } return true;
   }
   function vis(x, y, cam, vw, vh, m) { return x > cam.x - m && y > cam.y - m && x < cam.x + vw + m && y < cam.y + vh + m; }
@@ -103,7 +103,7 @@
   function update(t, box) {
     if (!S.on || !build(box)) return; var now = clock(), i, g, sig, s = [], M = rule(), id; if (!M) return; S.chased = false; for (id in S.guards) if (S.guards[id].mood === 1) S.chased = true;
     text(el.n, num(S.chips)); sig = S.stars + (S.stars && S.chased && Math.floor(t * 4) & 1 ? 'b' : ''); if (sig !== el.sig) { el.sig = sig; g = el.stars.getContext('2d'); g.clearRect(0, 0, 44, 7); for (i = 0; i < 5; i++) g.drawImage(star(i < S.stars && sig.length === 1), i * 9, 0); }
-    if (S.jail) s.push('小黑屋：還要 ' + Math.max(0, Math.ceil(S.jail.until - now)) + ' 秒'); if (S.dress > now) s.push('換裝中：' + Math.ceil(S.dress - now) + ' 秒'); if (S.stars && !S.jail && !S.held) s.push(S.chased ? '警衛在追你' : '躲開警衛的視線，每 ' + M.law.calm + ' 秒少一顆星'); el.info.classList.toggle('hidden', !s.length); text(el.info, s.join('　'));
+    if (S.jail) s.push('小黑屋：還要 ' + Math.max(0, Math.ceil(S.jail.until - now)) + ' 秒'); if (S.dress > now) s.push('換裝中：' + Math.ceil(S.dress - now) + ' 秒'); if (S.stars && !S.jail && !S.held) s.push(S.chased ? '警衛在追你' : '躲開警衛的視線，每 ' + M.law.calm + ' 秒少一顆星'); if (PA.Nook) PA.Nook.info(s); el.info.classList.toggle('hidden', !s.length); text(el.info, s.join('　'));
     el.held.classList.toggle('hidden', !S.held); if (S.held) { id = PA.Casino.state.lv; text(el.heldB, id === 5 || id === 6 ? '警衛請你到旁邊談談' : id === 11 ? '警衛長：「老闆問，您今晚還好嗎？」' : id >= 7 ? '「抱歉，這一次得請您配合。」' : '被警衛抓住了'); text(el.heldT, '通緝 ' + S.stars + ' 顆星，罰金 ' + S.held.fine + ' 籌碼。' + Math.max(0, Math.ceil(S.held.until - now)) + ' 秒後自動決定。'); text(el.pay, (touchy() ? '' : '1　') + '付 ' + S.held.fine + ' 籌碼' + (S.chips < S.held.fine ? '（不夠）' : '')); el.pay.disabled = S.chips < S.held.fine; text(el.cell, (touchy() ? '' : '2　') + '進小黑屋 ' + M.law.jail + ' 秒'); }
     if (el.cardAt && now > el.cardAt) { el.cardAt = 0; el.card.classList.add('hidden'); } el.out.classList.toggle('hidden', !S.out); if (S.out) { text(el.outT, S.out.net >= 0 ? '這一趟淨賺 ' + num(S.out.net) + ' 籌碼' : '這一趟淨賠 ' + num(-S.out.net) + ' 籌碼'); text(el.outP, '兌現了 ' + num(S.out.n) + '。最高一趟淨賺 ' + num(S.out.best) + '，一共' + (S.out.total >= 0 ? '淨賺 ' : '淨賠 ') + num(Math.abs(S.out.total)) + '。'); id = PA.Net.loadout && PA.Net.loadout.c; text(el.again, '再玩一次（' + num(PA.GAMBLE.RULES.start[id] || PA.GAMBLE.RULES.start.other) + ' 籌碼）'); }
   }

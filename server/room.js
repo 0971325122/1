@@ -3770,7 +3770,7 @@ class Room {
     this.lastDealt = 0;                                 // V0.9.4：這一次實際造成多少傷害（扣掉的生命 + 護甲和護盾吸收的），呼叫的人可以接著讀
     if (!v.alive || this.match.state === STATE.ENDED) return 3;
     if (this.story && !this.story.canHurt(v, a)) return 3;      // V0.13：劇本裡只有演出說可以的才打得到
-    if (this.casino && this.casino.safe(v)) return 3;   // V0.56：被警衛抓住、已經離場的人打不到
+    if (this.casino && this.casino.safe(v, a)) return 3;   // V0.56：被警衛抓住、已經離場的人打不到；V0.58：拳場鐵籠裡外互相打不到
     if (v.air && v.air.toss && !v.air.held) return 3;   // V0.45：被擲出去、還在飛的隊友不會受傷（流血、燃燒這種已經在身上的也是）
     if (this.ally(a, v)) return 3;                      // 合作模式（V0.9）：同一隊打不到（各種攻擊在找目標時就跳過隊友了，這裡再擋一次）
     const aid = a ? a.id : 0;
@@ -3964,7 +3964,7 @@ class Room {
 
   kill(v, a, o) {
     const now = this.time;
-    if (this.casino && this.casino.safe(v)) return;      // V0.56：被警衛抓住、已經離場
+    if (this.casino && (this.casino.safe(v, a) || this.casino.knock(v))) return;      // V0.56：被警衛抓住、已經離場；V0.58：在拳場倒下只算敗場
     if (v.god && !(o && o.admin)) return;                // V0.36.2：管理員指令 god——處決、即死這些不經過 damage() 的也不會死
     if (v.pod && !(o && o.admin) && this.podSave(v)) return;      // V0.47：處決、即死——指揮台碎掉，他沒事
     if (this.story) { v.alive = false; v.hp = 0; v.respawnAt = Infinity; v.swing = null; v.moving = false; v.kvx = 0; v.kvy = 0; this.story.killed(v, a); return; }      // V0.13：倒下之後怎麼演交給劇本（不記擊殺、不重生）

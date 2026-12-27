@@ -21,6 +21,7 @@
  */
 const C = require('../shared/casino.js');
 const G = require('../shared/gamble.js');
+const { sandPower } = require('../shared/nook.js');
 const CFG = require('../shared/config.js');
 const { RULES, GAMES } = G;
 
@@ -194,10 +195,11 @@ class RaceTable extends Table {
       this.phase = 'run'; this.R = { seed: Math.floor(this.rnd() * 4294967296), hs: this.hs, order: null, seed2: 0 }; this.ver++; this.pit.room.events.push(['GB', this.n]); return;
     }
     const t = now - this.startAt; if (!this.R.order && t >= G.RACE.turn) {                    // 剩最後一圈：抽名次
-      const J = this.jockey, w = this.hs.map((h, i) => G.power(h, this.form[i]) * (J && J.k === i ? 1 + (G.RACE.rider - 1) * Math.min(1, J.hit / 3) : 1) * this.pit.cheat.drive(i)); this.R.order = this.pit.fate(this, G.finishOrder(w, this.rnd)); this.R.seed2 = Math.floor(this.rnd() * 4294967296); this.ver++;
+      const J = this.jockey, w = this.hs.map((h, i) => G.power(h, this.form[i]) * (J && J.k === i ? 1 + (G.RACE.rider - 1) * Math.min(1, J.hit / 3) : 1) * this.pit.cheat.drive(i) * sandPower(h, this.pit.casino.nook.sand));      // V0.58：沙地越亂，耐力好的越佔便宜
+      this.R.order = this.pit.fate(this, G.finishOrder(w, this.rnd)); this.R.seed2 = Math.floor(this.rnd() * 4294967296); this.ver++;
     }
     if (this.phase === 'run' && t >= G.RACE.run + 1) {
-      const o = this.R.order; this.last = [this.n, o.slice(0, 3), this.hs.map((h) => h[0])]; this.phase = 'done'; this.doneAt = now + 12; this.pit.call(this, o.slice(0, 2)); if (this.jockey) { this.pit.ride(this.jockey.p, -1, false); if (o[0] === this.jockey.k) this.pit.casino.mood(this.jockey.p, 1); }
+      const o = this.R.order; this.last = [this.n, o.slice(0, 3), this.hs.map((h) => h[0])]; this.phase = 'done'; this.doneAt = now + 12; this.pit.casino.nook.raced(); this.pit.call(this, o.slice(0, 2)); if (this.jockey) { this.pit.ride(this.jockey.p, -1, false); if (o[0] === this.jockey.k) this.pit.casino.mood(this.jockey.p, 1); }
       for (const [p, b] of this.bets) { if (this.gone(p)) continue; let back = 0; for (const [i, n] of b.due) if (G.raceHit(i, o)) back += n; this.pit.settle(p, b.total, back, G.raceRisk(this.hs, this.odds, b.m, this.boost), { game: 'race' }); p.cz.raceWon = [this.n, b.total, back]; p.cz.raceVer = 0; } this.ver++; return;
     }
     if (this.phase === 'done' && now >= this.doneAt) { this.startAt += G.RACE.every; this.make(); }
@@ -227,8 +229,8 @@ class Pit {
   // 一局結束：把籌碼加回去、記信用、贏了讓籌碼飛過來；o = { game, bets }
   settle(p, paid, back, credit, o) {
     if (this.gone(p)) return; const s = p.cz, net = back - paid; this.give(p, back); this.cheat.settled(p, paid, net); s.turn = (s.turn || 0) + paid; if (credit > 0) this.casino.credit(p, credit);
-    s.run = net > 0 ? Math.max(1, (s.run || 0) + 1) : net < 0 ? Math.min(-1, (s.run || 0) - 1) : s.run || 0; s.swing = (s.swing || 0) + net; if (p.gst) this.patrons.result(p, net, o);
-    if (net > 0) { const top = G.cap(s.lv), big = net >= paid * 100 || (net >= paid * 30 && net >= 500) ? 2 : (net >= paid * 7 && net >= 40) || (top < Infinity && net >= top * 0.9 && net >= 100) ? 1 : 0; this.room.events.push(['GW', p.id, Math.round(p.x), Math.round(p.y), net, big]); this.lastWin[o.game] = { p, bets: o.bets || null, t: this.room.time }; if (big && !p.gst) this.casino.mood(p, 1); }
+    s.run = net > 0 ? Math.max(1, (s.run || 0) + 1) : net < 0 ? Math.min(-1, (s.run || 0) - 1) : s.run || 0; s.swing = (s.swing || 0) + net; if (net < 0) this.casino.nook.fell(p, paid); if (p.gst) this.patrons.result(p, net, o);
+    if (net > 0) { const top = G.cap(s.lv), big = net >= paid * 100 || (net >= paid * 30 && net >= 500) ? 2 : (net >= paid * 7 && net >= 40) || (top < Infinity && net >= top * 0.9 && net >= 100) ? 1 : 0; this.room.events.push(['GW', p.id, Math.round(p.x), Math.round(p.y), net, big]); this.lastWin[o.game] = { p, bets: o.bets || null, t: this.room.time }; if (big) this.casino.nook.heard(big > 1 ? 'jackpot' : 'big', null); if (big && !p.gst) this.casino.mood(p, 1); }
   }
   gone(p) { return this.room.byId.get(p.id) !== p; }
   // 荷官報結果
@@ -237,7 +239,7 @@ class Pit {
   // ------------------------------------------------------------------ 坐下、離開
   sit(p, d) {
     const s = p.cz, t = this.tables[d.i]; if (s.seat || s.mach) return false; if (s.lv < 1) return this.tell(p, WHY.guest); if (s.lv < d.lv) return this.tell(p, WHY.rank, d.lv);
-    if (t.locked && !t.asked.has(p.id)) return this.tell(p, WHY.locked); const no = this.cheat.barred(p, d); if (no) { if (!p.gst) this.room.events.push(['GC', p.id, 15, Math.max(0, no)]); return false; } const old = t.seatOf(p); if (old) { old.away = false; old.head = false; s.seat = { t, i: old.i }; this.place(p, d.seats[old.i]); t.ver++; return true; }      // 剛離開、那一局還沒打完：坐回原本的位子
+    if (!this.casino.nook.maySit(p, d)) return false; if (t.locked && !t.asked.has(p.id)) return this.tell(p, WHY.locked); const no = this.cheat.barred(p, d); if (no) { if (!p.gst) this.room.events.push(['GC', p.id, 15, Math.max(0, no)]); return false; } const old = t.seatOf(p); if (old) { old.away = false; old.head = false; s.seat = { t, i: old.i }; this.place(p, d.seats[old.i]); t.ver++; return true; }      // 剛離開、那一局還沒打完：坐回原本的位子
     const i = t.free(p.x, p.y); if (i < 0) { if (!p.gst && this.patrons && this.patrons.yield(t)) return this.sit(p, d); return this.tell(p, WHY.full); }
     s.seat = { t, i }; t.sit(p, i); this.place(p, d.seats[i]); this.room.events.push(['GJ', p.id, d.i, i]); s.seatVer = 0; return true;
   }

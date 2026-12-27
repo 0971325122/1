@@ -82,6 +82,7 @@ class Knacks {
   dazedGuard(g) { return this.now < (g.dazed || 0); }
   loose(p) { return this.has(p, 'wine') ? R.wine.loose : 1; }
   slow(p) { return this.has(p, 'wine'); }
+  sober(p) { const c = p.cz.ch; if (c && c.fx) delete c.fx.wine; }      // V0.58：醫務室解酒
   soft(p) { const k = p.cz.ch && p.cz.ch.kn; return k && k.on && k.on.tipsy ? R.tipsy.soft : 1; }
   lens(p) { const k = p.cz.ch && p.cz.ch.kn; return k && k.on && k.on.patrol ? R.patrol.camera : 1; }
   airs(p) { const k = p.cz.ch && p.cz.ch.kn; return k && k.on && k.on.airs ? R.airs.up : 0; }

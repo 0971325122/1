@@ -45,7 +45,7 @@ exports.install = function (Casino) {
   // 工作人員當場抓到不守規矩的人：扣信用、降級、趕下桌、算犯規（一般千術的懲罰在 server/cheat.js 的 caught）
   P.caught = function (p, why) { this.pit.up(p); const n = this.debit(p, why || 'cheat'); this.law.crime(p, 'cheat'); this.sayTo(p, SAY.caught, n); return n; };
   P.card = function (p, on) { const s = p.cz; if (s.base < 1 && s.trial === null) return this.sayTo(p, SAY.nocard); s.hid = !on; this.rerank(p); this.sayTo(p, SAY.card, on ? 1 : 0); if (s.hid && s.seat && s.seat.t.d.lv > 0) this.pit.up(p); return true; };
-  P.bell = function (p) { this.room.events.push(['GE', p.id, Math.round(p.x), Math.round(p.y)]); };      // 老虎機的頭獎：整個廳都聽得到
+  P.bell = function (p) { this.nook.heard('jackpot', p); this.room.events.push(['GE', p.id, Math.round(p.x), Math.round(p.y)]); };      // 老虎機的頭獎：整個廳都聽得到
   // NPC 看你做過的事：好的往上、壞的往下（−2 ～ 2）；第一句話看等級，之後的態度看這個
   P.mood = function (p, d) { const s = p.cz; if (!s) return; const n = Math.max(-2, Math.min(2, (s.mood || 0) + d)); if (n !== s.mood) { s.mood = n; s.ver = 0; } };
   P.net = function (s) { return s.chips + s.box - s.seed; };
@@ -69,7 +69,6 @@ exports.install = function (Casino) {
     if (u.kind === 'groom') return this.pit.cheat.groomAway() ? this.sayTo(p, SAY.gone) : this.menu(p, 'groom', [p.chr.id === 'dullahan' && this.pit.race.phase === 'open' && !this.pit.race.jockey ? 1 : 0, this.pit.cheat.groomShy() ? 1 : 0]);
     if (u.kind === 'vault') return this.menu(p, 'vault', [s.box, lv >= RULES.box.lv ? 1 : 0]);
     if (u.kind === 'boss') return s.grudge ? this.sayTo(p, SAY.grudge) : this.menu(p, 'boss', [s.proof ? 1 : 0]);
-    if (u.kind === 'loan') return this.menu(p, 'loan', [s.debt]);
     if (u.kind === 'fence') return this.menu(p, 'fence');
     if (u.kind === 'guard') return this.menu(p, 'guard', [this.nearby(p, RULES.slander.near).slice(0, 5).map((q) => q.id), lv >= RULES.expel.lv ? this.nearby(p, RULES.slander.near, (q) => q.cz.lv < Math.min(6, lv - 3)).slice(0, 5).map((q) => q.id) : 0]);
     return false;
@@ -79,6 +78,7 @@ exports.install = function (Casino) {
   P.choose = function (p, k, i, arg) {
     const s = p.cz, kind = MENU[k], now = this.room.time, R = RULES; if (!kind || !this.free(p) || s.seat || s.mach || s.jail) return false; if (!this.at(p, kind)) return this.sayTo(p, SAY.far);
     if (kind === 'coat') { if (i === 0) return this.dressUp(p); if (s.lv < R.coat.lv) return this.sayTo(p, SAY.rank, R.coat.lv); s.coat = !s.coat; if (s.coat) this.law.sheath(p); s.ver = 0; return this.sayTo(p, s.coat ? SAY.stored : SAY.back); }
+    if (kind === 'bar' && i === 9) return this.nook.treat(p, arg);      // V0.58：請某個人喝一杯
     if (kind === 'bar') {
       const d = R.drinks[i]; if (!d || s.lv < R.order.lv) return false; if (d.heal && !d.treat && p.hp >= p.maxHp) return this.note(p, 13); if (!this.pay(p, d.cost)) return true;
       if (d.treat) { this.room.heal(p, d.heal); for (const q of this.nearby(p, 150)) this.room.heal(q, d.heal); this.mood(p, 1); return this.sayTo(p, SAY.treat); } if (d.speed) { s.fast = { until: now + d.last, mult: 1 + d.speed }; return this.sayTo(p, SAY.fast, d.last); } this.room.heal(p, d.heal); return this.sayTo(p, SAY.drink, d.heal);
@@ -106,7 +106,7 @@ exports.install = function (Casino) {
   P.accuse = function (p, q) {
     const s = p.cz, t = q.cz, now = this.room.time, S = RULES.slander; if (now < (s.accAt || 0)) return this.sayTo(p, SAY.vow); s.accAt = now + 30; const real = (t.log || []).some((e) => now - e.t < S.look && (!e.v || e.v === p.id || e.k !== 'hurt')); if (real) { this.law.crime(q, 'hurt'); this.law.alertAll(q); this.room.events.push(['GA', p.id, q.id, 1]); this.mood(p, 1); return this.sayTo(p, SAY.believed); }
     if (s.lv <= t.lv) { const n = this.debit(p, 'slander'); this.mood(p, -1); return this.sayTo(p, SAY.doubted, n); }
-    this.law.crime(q, 'draw'); this.law.alertAll(q); this.room.events.push(['GA', p.id, q.id, 0]); this.sayTo(p, SAY.believed);
+    this.nook.lie(); this.law.crime(q, 'draw'); this.law.alertAll(q); this.room.events.push(['GA', p.id, q.id, 0]); this.sayTo(p, SAY.believed);
     // 有監視器、或有第三個人在場：過一陣子調出紀錄來，誣賴的人扣三倍
     const A = C.areaAt(p.x, p.y), seen = (A && A.id === 'jack') || this.nearby(p, S.near).some((w) => w !== q); if (seen) this.reviews.push({ by: p, on: q, at: now + S.review, hi: s.lv }); return true;
   };
@@ -120,17 +120,17 @@ exports.install = function (Casino) {
     let any = w.kind === 'pry' ? w.rig : false; if (w.kind === 'look') for (const q of this.room.players.values()) if (q.cz && q.cz.rigged) any = true; if (!any) { this.sayTo(p, w.kind === 'pry' ? SAY.noproof : SAY.nowatch); return; } s.proof = w.kind === 'pry' ? 1 : 2; s.ver = 0; this.sayTo(p, SAY.proof);
   };
   // 當眾公開：客人鼓譟、賭場等級上升、經理從此記恨
-  P.expose = function (p) { const s = p.cz, A = C.areaAt(p.x, p.y); if (!s.proof) return this.sayTo(p, SAY.noproof); if (!A || !PUBLIC[A.id]) return this.sayTo(p, SAY.nocrowd); s.proof = null; s.grudge = 1; s.dirty = true; this.pit.level++; this.mood(p, 1); this.ver++; this.save(p); this.room.events.push(['GP', p.id, Math.round(p.x), Math.round(p.y), this.pit.level]); return true; };
+  P.expose = function (p) { const s = p.cz, A = C.areaAt(p.x, p.y); if (!s.proof) return this.sayTo(p, SAY.noproof); if (!A || !PUBLIC[A.id]) return this.sayTo(p, SAY.nocrowd); s.proof = null; s.grudge = 1; s.dirty = true; this.pit.level++; this.nook.heard('expose', p); this.mood(p, 1); this.ver++; this.save(p); this.room.events.push(['GP', p.id, Math.round(p.x), Math.round(p.y), this.pit.level]); return true; };
 
   // ------------------------------------------------------------------ 坐下休息（白金以上）：走動就停
-  P.rest = function (p) { const s = p.cz; if (s.lv < RULES.rest.lv) return this.sayTo(p, SAY.rank, RULES.rest.lv); if (s.rest) { s.rest = null; return this.sayTo(p, SAY.unrest); } s.rest = { x: p.x, y: p.y, at: this.room.time + 1 }; return this.sayTo(p, SAY.rest, RULES.rest.heal); };
-  P.moveOf = function (p) { const f = p.cz && p.cz.fast; return f && this.room.time < f.until ? f.mult : 1; };
+  P.rest = function (p) { const s = p.cz; if (s.lv < RULES.rest.lv) return this.sayTo(p, SAY.rank, RULES.rest.lv); if (s.rest) { s.rest = null; return this.sayTo(p, SAY.unrest); } s.rest = { x: p.x, y: p.y, at: this.room.time + 1, a: (C.areaAt(p.x, p.y) || {}).id, talk: this.room.time + 6 }; return this.sayTo(p, SAY.rest, RULES.rest.heal); };
+  P.moveOf = function (p) { const f = p.cz && p.cz.fast; return (f && this.room.time < f.until ? f.mult : 1) * this.nook.moveOf(p); };
   P.lifeTick = function (now) {
     for (const p of this.room.players.values()) {
       const s = p.cz; if (!s || p.cg) continue; if (s.fast && now >= s.fast.until) s.fast = null; if (s.work) this.workTick(p, s, now);
       if (s.rest) { if (!p.alive || s.held || Math.hypot(p.x - s.rest.x, p.y - s.rest.y) > 5) s.rest = null; else if (now >= s.rest.at) { s.rest.at = now + 1; if (p.hp < p.maxHp) this.room.heal(p, RULES.rest.heal); } }
       if (s.dirty && now >= (s.saveAt || 0) && !p.gst) { s.saveAt = now + RULES.save; this.save(p); }
-      if (s.chips <= 0 && !s.box && !s.seat && !s.mach && !s.out && p.alive && !p.gst && !s.broke && !this.pit.race.bets.has(p)) { s.broke = true; this.sayTo(p, SAY.broke, this.seedOf(p)); } else if (s.chips > 0) s.broke = false;
+      if (s.chips <= 0 && !s.box && !s.seat && !s.mach && !s.out && p.alive && !p.gst && !s.broke && !this.pit.race.bets.has(p)) { s.broke = true; this.nook.heard('broke', p); this.sayTo(p, SAY.broke, this.seedOf(p)); } else if (s.chips > 0) s.broke = false;
     }
     if (this.reviews.length) this.reviewTick(now); this.pinkTick(now);
   };

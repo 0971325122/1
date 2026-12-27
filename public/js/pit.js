@@ -74,7 +74,7 @@
     if (k === 'GS') { q = N().roster[e[1]]; S.says[e[1]] = { s: PA.CasinoTalk.patron(q ? PA.CHARACTERS.at(q.ch).id : '', e[4], Math.random()), until: t + 3.2 }; return true; }
     if (k === 'GJ') { if (e[2] >= 0) cue('chips'); return true; }
     if (k === 'GZ') { if (!me) { q = C.machines[e[2]]; if (q && e[4]) cue('reel', q.x, q.y, 0.16); } return true; }
-    if (k === 'GE') { if (PA.CasinoCrowd.gather) PA.CasinoCrowd.gather(e[2], e[3], 2); cue('bell', e[2], e[3], 0.5); cue('coins', e[2], e[3], 0.5); say(who(e[1]) + '開出了頭獎！', '#ffd34d'); return true; }
+    if (k === 'GE') { if (PA.CasinoCrowd.gather) PA.CasinoCrowd.gather(e[2], e[3], 2); cue('bell', e[2], e[3], 0.5); cue('coins', e[2], e[3], 0.5); if (PA.Nook) PA.Nook.jackpot(t); say(who(e[1]) + '開出了頭獎！', '#ffd34d'); return true; }
     if (k === 'GF') { if (me) say('服務生送來一杯免費飲料，生命 +10', '#ffe9b0'); cue('glass', e[2], e[3], 0.3); S.tray = { x: e[2], y: e[3], t: t }; return true; }
     if (k === 'GP') { if (PA.CasinoCrowd.uproar) PA.CasinoCrowd.uproar(e[2], e[3]); cue('boo', e[2], e[3], 0.6); say((me ? '你' : who(e[1])) + '公開了做局的證據！賭場等級升到 ' + e[4], '#ffb84d'); return true; }
     if (k === 'GB') { cue('bell', undefined, undefined, 0.12); if (S.open === 'race') hide(); if (S.hr && S.hr.b) say('開跑了！', '#ffd34d'); return true; }
@@ -99,7 +99,7 @@
     ['mousedown', 'mouseup', 'wheel', 'contextmenu', 'touchstart', 'touchmove', 'touchend', 'click'].forEach(function (n) { el.root.addEventListener(n, function (e) { e.stopPropagation(); if (n === 'contextmenu') e.preventDefault(); }, { passive: n !== 'contextmenu' }); });
     el.scene.addEventListener('click', function (e) { e.stopPropagation(); var r = el.scene.getBoundingClientRect(); if (ui && ui.tap) ui.tap((e.clientX - r.left) / r.width * 320, (e.clientY - r.top) / r.height * 112); });
     el.race = mk('div', 'panel hidden', hud); el.race.id = 'pit-race'; el.ask = mk('div', 'panel hidden', hud); el.ask.id = 'pit-ask'; el.askT = mk('span', '', el.ask, ''); el.askB = btn(el.ask, '過去看看', function () { var q = S.invite; S.invite = null; if (q) { var d = C.tables[q.t]; PA.Casino.setDest(d.seats[0].x, d.seats[0].y); say('地上的箭頭會帶你過去'); } });
-    window.addEventListener('keydown', key, true); if (PA.Cheat) PA.Cheat.mount(el); return el;
+    if (PA.Cheat) PA.Cheat.mount(el); window.addEventListener('keydown', key, true); return el;      // 出千的選單先收按鍵：它疊在賭桌上面，不然空白鍵、數字鍵會先被賭桌拿走
   }
   // 面板開著的時候按鍵歸它；按過的不會再傳給遊戲
   function key(e) {
@@ -215,7 +215,7 @@
 
   // ================================================================== 服務的選單
   // 最上面是那個人說的話：第一次是照會員等級的那一句，之後每打開一次換一句；升了一階又從招呼開始（台詞在 casinotalk.js）
-  var TALKER = { coat: '衣帽間', bar: '酒保', intel: '情報販子', groom: '馬伕', vault: '警衛長', boss: '經理', loan: '放貸人', fence: '舊貨商' }, told = {};
+  var TALKER = { coat: '衣帽間', bar: '酒保', intel: '情報販子', groom: '馬伕', vault: '警衛長', boss: '經理', loan: '放貸人', fence: '舊貨商', pawn: '放貸人', tailor: '裁縫', doctor: '醫生', ring: '場主' }, told = {};
   function voice(kind, node) {
     var W = PA.CasinoCrowd, st = PA.Casino.state, q = W && W.talker && (kind === 'guard' || TALKER[kind]) ? W.talker(TALKER[kind], st.me) : null, s, key; if (!q || !PA.CasinoTalk) return null; key = q.key + '.' + PA.CasinoTalk.tier(lv());
     s = PA.CasinoTalk.say(q.role, lv() + (PA.Knack ? PA.Knack.airs() : 0), told[key] || 0, q, st.mood || 0); told[key] = (told[key] || 0) + 1; if (!node) { node = mk('p', 'pt-say', el.body); mk('b', '', node); mk('span', '', node); } text(node.children[0], q.name); text(node.children[1], s.charAt(0) === '（' ? s : '「' + s + '」'); return node;
@@ -223,9 +223,9 @@
   function menu() {
     var M = S.menu, L = PA.CasinoLaw.state, z = S.z, U = { opts: [] }, law = N().mode.casino.law, d = M.data, k = { coat: 0, bar: 1, intel: 2, groom: 3, vault: 4, guard: 5, boss: 6, loan: 7, fence: 8 }[M.kind]; el.sub.textContent = '';
     function opt(label, note, f, off) { var b = btn(el.body, '', function () { f(); }, 'pt-opt'); mk('b', '', b, (touchy() ? '' : (U.opts.length + 1) + '　') + label); if (note) mk('i', '', b, note); b.disabled = !!off; U.opts.push(b); } function pickI(i, a) { return function () { N().casino(a === undefined ? ['m', k, i] : ['m', k, i, a]); hide(); }; } function p(s) { mk('p', '', el.body, s); } function title(s, c) { text(el.title, s); if (c) text(el.sub, c); }
-    var said = M.kind === 'boss' && d[0] ? null : voice(M.kind);
+    var said = M.kind === 'boss' && d[0] ? null : voice(M.kind); if (M.nook) { if (!PA.Nook.menu(M, { opt: opt, p: p, title: title, hide: hide })) return null; opt('離開', '', hide); U.digit = function (i) { if (U.opts[i]) U.opts[i].click(); }; U.main = function () {}; U.draw = function () {}; return U; }      // V0.58
     if (M.kind === 'coat') { title('衣帽間'); opt('換裝（' + law.dress + ' 籌碼）', law.dressed + ' 秒內警衛認不出你', pickI(0), d[1] || L.chips < law.dress); opt(d[0] ? '領回武器' : '寄放武器', d[0] ? '' : '寄放之後按攻擊鍵不會把武器拔出來', pickI(1), lv() < R.coat.lv); }
-    else if (M.kind === 'bar') { title('吧台', '身上 ' + num(L.chips)); R.drinks.forEach(function (q, i) { opt(q.name + '（' + q.cost + ' 籌碼）', q.note, pickI(i), L.chips < q.cost); }); }
+    else if (M.kind === 'bar') { title('吧台', '身上 ' + num(L.chips)); R.drinks.forEach(function (q, i) { opt(q.name + '（' + q.cost + ' 籌碼）', q.note, pickI(i), L.chips < q.cost); }); if (PA.Nook) PA.Nook.treats({ opt: opt, hide: hide }); }
     else if (M.kind === 'intel') { title('情報販子', '身上 ' + num(L.chips)); R.intel.forEach(function (q, i) { opt(q.name + '（' + q.cost + ' 籌碼）', '', pickI(i), L.chips < q.cost); }); }
     else if (M.kind === 'groom') { title('馬廄'); p(d[1] ? '「這一場我不收錢。真想知道的話，幫我刷馬 ' + PA.CHEAT.RULES.groom.brush + ' 秒。」一場最多問兩匹。' : '想知道哪一匹今天的狀態？一匹 ' + R.tip + ' 籌碼，一場最多問兩匹。'); (S.hr ? S.hr.h : []).forEach(function (h, i) { opt((d[1] ? '刷 ' : '') + (i + 1) + ' 號 ' + G.HORSES[h[0]], '', pickI(d[1] ? 2 : 0, i), !d[1] && L.chips < R.tip || !!S.hr.r); }); if (!d[1]) p('打聽消息也算內幕下注，別讓人看到你塞錢。'); if (d[0]) opt('下場騎馬', '杜拉罕限定。騎最不被看好的那一匹；這一場不能下注', pickI(1)); }
     else if (M.kind === 'vault') { title('保管箱', '箱子裡 ' + num(d[0])); opt('全部存進去（' + num(L.chips) + '）', '倒下的時候不會掉，離場時照樣算進淨賺', pickI(0), !d[1] || !L.chips); opt('全部拿出來', '', pickI(1), !d[0]); opt('雇用警衛（' + num(R.hire.cost) + ' 籌碼）', '跟著你 ' + Math.round(R.hire.last / 60) + ' 分鐘，有人打你他會出手', pickI(2), lv() < R.hire.lv || L.chips < R.hire.cost); if (!d[1]) p('要「' + rank(R.box.lv) + '」以上的會員才能用。'); }
@@ -233,7 +233,7 @@
     else if (M.kind === 'boss') { title('經理'); p(d[0] ? '「您手上那份東西，我們可以談談。」' : '拿得出做局的證據，他才肯談。'); opt('交出證據，拿 ' + R.rig.settle + ' 籌碼', '答應他不說出去，之後就不能公開了', pickI(0), !d[0]); }
     else if (M.kind === 'loan') { title('放貸人'); opt('借錢', '還在準備', pickI(0), true); opt('打工還債', '還在準備', pickI(1), true); opt('抵押東西', '還在準備', pickI(2), true); }
     else if (M.kind === 'fence') { title('舊貨商', '身上 ' + num(L.chips) + '　口袋 ' + (PA.Cheat && PA.Cheat.state.ch && PA.Cheat.state.ch.b || []).length + '／' + PA.CHEAT.RULES.bag); p('走大門進去的時候，守門人有時候會搜口袋。'); PA.CHEAT.TOOLS.forEach(function (q, i) { opt(q.name + '（' + q.cost + ' 籌碼）', q.note, function () { N().casino(['h', 'buy', i]); hide(); }, L.chips < q.cost); }); }      // V0.57
-    else if (M.kind === 'broke') { title('籌碼用完了'); p('不會出局，隨時可以繼續逛。'); p('走回大門離場、再進一次場，會重新拿到 ' + d + ' 籌碼；會員等級和信用都還在。'); opt('帶我去大門', '地上會出現箭頭', function () { PA.Casino.setDest(C.front[1].x, C.front[1].y - 60); hide(); }); opt('借錢、打工、抵押', '後巷的放貸人，還在準備', function () { var n = C.npcs.filter(function (q) { return q.name === '放貸人'; })[0]; PA.Casino.setDest(n.x + 20, n.y + 24); hide(); }); }
+    else if (M.kind === 'broke') { title('籌碼用完了'); p('不會出局，隨時可以繼續逛。'); p('走回大門離場、再進一次場，會重新拿到 ' + d + ' 籌碼；會員等級和信用都還在。'); opt('帶我去大門', '地上會出現箭頭', function () { PA.Casino.setDest(C.front[1].x, C.front[1].y - 60); hide(); }); opt('把技能押給放貸人', '後巷口的典當行，馬上拿到籌碼', function () { var n = C.npcs.filter(function (q) { return q.name === '放貸人'; })[0]; PA.Casino.setDest(n.x + 20, n.y + 24); hide(); }); }
     else if (M.kind === 'pink') { title('老闆的邀請'); p('一只粉色耳釘放在絲絨墊上，沒有署名。'); p('戴上它，今晚你就是粉鑽：下注沒有上限，女神之間的門會為你打開。全場只有一位，離場就要還回去。'); opt('戴上耳釘', '', function () { N().casino(['m', 90, 1]); hide(); }); opt('不用了，謝謝', '', function () { N().casino(['m', 90, 0]); hide(); }); }
     else return null; opt('離開', '', hide); U.digit = function (i) { if (U.opts[i]) U.opts[i].click(); }; U.main = function () {}; U.draw = function () {}; void z; return U;
   }
@@ -243,7 +243,7 @@
     if (redraw && S.open !== 'card') return null; if (redraw) { el.body.textContent = ''; el.foot.textContent = ''; } var U = { digit: null, main: function () {} }, z = S.z, b = z.ba || 0, L = PA.CasinoLaw.state, T = G.TIERS, h = mk('div', 'pt-card', el.body), c = mk('canvas', '', h), i = mk('div', '', h), n = lv() === 11 ? 11 : b, nx; c.width = 13; c.height = 9; c.getContext('2d').drawImage(PA.Casino.cardImg(n), 0, 0); text(el.title, '會員卡'); text(el.sub, z.hd ? '收起來了' : '別在胸前，大家都看得到'); mk('b', '', i, n ? rank(n) + '會員' : '遊客（還沒註冊）'); mk('p', '', i, T[n].card + '。每局最多下注 ' + num(n ? G.cap(n) : 0) + '。');
     if (b > 0 && b < G.TOP) { nx = T[b + 1]; var q = mk('div', 'pt-prog', i), f = mk('i', '', q); f.style.width = Math.min(100, (z.cr - T[b].credit) / (nx.credit - T[b].credit) * 100) + '%'; mk('p', '', i, '信用 ' + num(z.cr) + '，離「' + nx.name + '」還差 ' + num(Math.max(0, nx.credit - z.cr))); } else if (b) mk('p', '', i, '信用 ' + num(z.cr) + '。再上去只有老闆能邀請。'); else mk('p', '', i, '到大廳左下角的櫃檯付 50 籌碼註冊。');
     var l = mk('div', 'pt-tiers', el.body); for (var k = 1; k <= 11; k++) { var r = mk('div', k <= n ? 'got' : k === n + 1 ? 'next' : '', l), d = mk('canvas', '', r); d.width = 13; d.height = 9; d.getContext('2d').drawImage(PA.Casino.cardImg(k), 0, 0); mk('b', '', r, T[k].name); mk('em', '', r, k === 1 ? '註冊' : k === 11 ? '老闆邀請' : num(T[k].credit)); mk('i', '', r, k === 11 ? '無上限' : num(T[k].max)); mk('span', '', r, T[k].open); }
-    var s = []; if (L.best) s.push('最高淨賺 ' + num(L.best[0]) + '，一共淨賺 ' + num(L.best[1])); if (z.bx) s.push('保管箱 ' + num(z.bx)); if (z.dt) s.push('欠債 ' + num(z.dt)); if (z.nd) s.push('這台伺服器沒有資料庫：等級只在這次連線有效，離開就沒了'); if (z.gd) s.push('經理記恨你'); s.forEach(function (x) { mk('p', 'pt-info', el.body, x); });
+    var s = []; if (L.best) s.push('最高淨賺 ' + num(L.best[0]) + '，一共淨賺 ' + num(L.best[1])); if (z.bx) s.push('保管箱 ' + num(z.bx)); if (z.dt) s.push('欠債 ' + num(z.dt)); if (z.nd) s.push('這台伺服器沒有資料庫：等級只在這次連線有效，離開就沒了'); if (z.gd) s.push('經理記恨你'); s.forEach(function (x) { mk('p', 'pt-info', el.body, x); }); if (PA.Nook) PA.Nook.card(el.body, { mk: mk, btn: btn, hide: hide });
     if (b) btn(el.foot, z.hd ? '把卡片別回胸前' : '把卡片收起來', function () { N().casino(['card', z.hd ? 1 : 0]); }); if (z.pf) { btn(el.foot, '當眾公開做局的證據', function () { N().casino(['m', 91, 0]); hide(); }, 'hot'); mk('span', 'pt-info', el.foot, '或拿去經理室私下談'); }
     if (PA.Casino.state.test) { var x = mk('span', 'pt-test', el.foot, '試走用（正式版不會有）：'); [1000, 100000, 5000000].forEach(function (v) { btn(x, '+' + num(v), function () { N().casino(['cash', v]); }, 'pt-small'); }); } U.at = z.cr + '.' + b + (z.hd || '') + (z.pf || '') + (z.bx || 0); U.draw = function () { var y = S.z; if (y.cr + '.' + y.ba + (y.hd || '') + (y.pf || '') + (y.bx || 0) !== U.at) ui = card(true); }; return U;
   }

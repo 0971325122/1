@@ -19,11 +19,12 @@ const CFG = require('../shared/config.js');
 const SAY = { blind: 40, warned: 38, pardon: 39 };      // casinoperk.js 的 SAY
 const C = require('../shared/casino.js');
 const { RULES } = require('../shared/gamble.js');
+const { watched } = require('../shared/nook.js');      // V0.58：監視器會轉、有死角
 const { IN } = CFG, T = C.T, W = C.W, H = C.H;
 const MOVE = IN.UP | IN.DOWN | IN.LEFT | IN.RIGHT, HANDS = IN.FIRE | IN.ALT | IN.THROW;
 const POSTS = C.npcs.map((n, i) => ({ n, i })).filter((q) => q.n.name === '看門警衛' || q.n.name === '警衛長');
 const BEATS = ['hall', 'north', 'coin', 'track', 'jack', 'bar', 'gallery', 'hallB', 'hallB'];      // 巡邏的警衛各走哪一區
-const OUTSIDE = { yard: 1, alley: 1 }, CAMERAS = { jack: 1 };      // 外面拔武器不算犯規；有監視器的地方一直算「被看到」
+const OUTSIDE = { yard: 1, alley: 1, pawn: 1, under: 1 };      // 外面、典當行、地下前廳：拔武器不算犯規
 const BASE = { draw: 1, skill: 1, trespass: 1, hurt: 2, escape: 2, kill: 3, ko: 3, cheat: 3, rob: 3, tamper: 2, sham: 1, dodge: 1, scam: 3, grand: 4 }, KINDS = Object.keys(BASE);
 const DIR = [[1, 0, IN.RIGHT], [1, 1, IN.RIGHT | IN.DOWN], [0, 1, IN.DOWN], [-1, 1, IN.LEFT | IN.DOWN], [-1, 0, IN.LEFT], [-1, -1, IN.LEFT | IN.UP], [0, -1, IN.UP], [1, -1, IN.RIGHT | IN.UP]];
 const gap = (b, x, y) => Math.hypot(Math.max(b.x - x, 0, x - b.x - b.w), Math.max(b.y - y, 0, y - b.y - b.h));
@@ -52,7 +53,7 @@ function navOf(map) {
 // 一區裡可以走動、可以站的格子：門都關著也連在一起的最大那一塊（大樓梯的絨繩後面、門後的小角落不算，不然會有人被關在裡面）
 function cellsOf(map, A) {
   const walk = navOf(map), F = C.floors[A.f], seen = new Set(), own = (m) => walk[m] && SHUT[m] && (C.roomAt(m % W, Math.floor(m / W)) === A || C.areaAt((m % W + 0.5) * T, (Math.floor(m / W) + 0.5) * T) === A); let best = [];
-  for (let y = F.at[1]; y < F.at[1] + F.h; y++) for (let x = F.at[0]; x < F.at[0] + F.w; x++) { const i = y * W + x; if (seen.has(i) || !own(i)) continue; const l = [i]; seen.add(i); for (let h = 0; h < l.length; h++) for (const m of [l[h] - 1, l[h] + 1, l[h] - W, l[h] + W]) if (!seen.has(m) && own(m)) { seen.add(m); l.push(m); } if (l.length > best.length) best = l; }
+  for (let y = F.at[1] + F.y0; y < F.at[1] + F.h; y++) for (let x = F.at[0]; x < F.at[0] + F.w; x++) { const i = y * W + x; if (seen.has(i) || !own(i)) continue; const l = [i]; seen.add(i); for (let h = 0; h < l.length; h++) for (const m of [l[h] - 1, l[h] + 1, l[h] - W, l[h] + W]) if (!seen.has(m) && own(m)) { seen.add(m); l.push(m); } if (l.length > best.length) best = l; }
   return best.map((m) => [(m % W + 0.5) * T, (Math.floor(m / W) + 0.5) * T]);
 }
 // 從 (x, y) 往外 far 步以內，每一格離多遠（0 = 走不到，1 = 就是這一格）
@@ -88,7 +89,7 @@ class Law {
     return bits & ~HANDS;
   }
   skill(p, k) { const s = p.cz; if (s && s.in && !p.zb && isHarmful(k)) this.crime(p, 'skill'); }
-  hurt(a, v) { if (a.zb === 2) a = this.room.byId.get(a.mo); if (!a || a === v || !a.cz || a.cg) return; if (!v.cg && (v.zb || !v.cz)) return; a.cz.hot = this.room.time; if (a.gst) return; this.crime(a, 'hurt', v); if (v.cg) this.alert(v.cg, a); else { this.c.pit.up(v); this.guardsFor(v, a); } }
+  hurt(a, v) { if (!a) return; if (a.zb === 2) a = this.room.byId.get(a.mo); if (!a || a === v || !a.cz || a.cg) return; if (!v.cg && (v.zb || !v.cz)) return; a.cz.hot = this.room.time; if (a.gst) return; this.crime(a, 'hurt', v); if (v.cg) this.alert(v.cg, a); else { this.c.pit.up(v); this.guardsFor(v, a); } }
   fell(v, a) {
     if (a && a.zb === 2) a = this.room.byId.get(a.mo); const s = v.cz, now = this.room.time;
     if (v.cg) { const g = v.cg; g.down = now + this.cfg.back; g.mode = 'down'; g.tgt = 0; g.mood = 0; if (g.door) this.forced.set(g.door.i, g.down); this.c.ver++; if (a && a.cz && !a.cg && !a.gst) this.crime(a, 'ko'); return; }
@@ -98,10 +99,10 @@ class Law {
   // ------------------------------------------------------------------ 通緝星
   // hard = 證據掉在桌上（V0.57）：會員等級的待遇不算數
   crime(p, kind, on, hard) {
-    const s = this.st(p), now = this.room.time; if (s.held || s.jail || s.out || !p.alive) return; const base = BASE[kind], old = s.stars, lv = s.lv + this.c.pit.cheat.knack.airs(p); s.log.push({ t: now, k: kind, v: on ? on.id : 0 }); if (s.log.length > 12) s.log.shift();
+    const s = this.st(p), now = this.room.time; if (s.held || s.jail || s.out || !p.alive || this.c.nook.ring.fighter(p)) return; const base = BASE[kind], old = s.stars, lv = s.lv + this.c.pit.cheat.knack.airs(p); s.log.push({ t: now, k: kind, v: on ? on.id : 0 }); if (s.log.length > 12) s.log.shift();
     if (base === 1 && !old && !hard) {                               // 輕微犯規：看會員等級
       if (lv >= 7) { if (kind === 'draw') this.c.sayTo(p, SAY.blind); return; } if (lv >= 3 && !s.warned) { s.warned = true; s.grace = Math.max(s.grace, now + 2); this.c.sayTo(p, SAY.warned); return; } if (lv >= RULES.pardon.lv && !s.pardon) { s.pardon = true; s.grace = Math.max(s.grace, now + 2); this.c.sayTo(p, SAY.pardon); return; }
-    } if (s.dg) { s.dg = 0; this.c.ver++; }
+    } if (s.dg && !(s.fake && base === 1)) { s.dg = 0; s.fake = false; this.c.ver++; } if (kind !== 'trespass' && s.nk && s.nk.uni) { s.nk.uni = 0; s.nk.ver = 0; this.c.nook.ver++; } this.c.nook.log(p, 'crime', KINDS.indexOf(kind));      // V0.58：假身分的衣服撐得住一次輕微犯規；穿著制服犯規就穿幫
     if (s.stars < base) s.stars = base; else if ((kind === 'hurt' || kind === 'kill' || kind === 'ko') && now >= s.bump) s.stars = Math.min(5, s.stars + 1); else { s.seenAt = now; return; }
     s.bump = now + this.cfg.again; s.seenAt = now; this.room.events.push(['cp', p.id, Math.round(p.x), Math.round(p.y), KINDS.indexOf(kind), s.stars]); if (s.stars !== old) { s.ver = 0; this.c.ver++; }
   }
@@ -127,22 +128,22 @@ class Law {
     if (inn !== s.in) { s.in = inn; s.drawAt = 0; s.armed = !inn; s.ver = 0; this.c.ver++; }                                 // 進門：自動收起來；走出去：不管
     if (s.drawAt && now >= s.drawAt) { s.drawAt = 0; s.armed = true; s.hot = now; s.ver = 0; this.c.ver++; }
     if (s.in && s.armed && now - s.hot > this.cfg.sheath && !p.swing) this.sheath(p);
-    if (s.dg && now >= s.dg) { s.dg = 0; s.ver = 0; this.c.ver++; }
+    if (s.dg && now >= s.dg) { s.dg = 0; s.fake = false; s.ver = 0; this.c.ver++; }
     if (s.held && now >= s.held.until) this.settle(p, s.chips >= s.held.fine);
     else if (s.jail) { if (A && A.id !== s.jail.cell) { s.jail = null; s.ver = 0; this.crime(p, 'escape'); } else if (now >= s.jail.until) this.release(p); }
-    if (s.stars && !s.held) { if (A && CAMERAS[A.id] && !s.dg) s.seenAt = now; if (now - s.seenAt >= this.cfg.calm) { s.stars--; s.seenAt = now; s.ver = 0; this.c.ver++; } }
+    if (s.stars && !s.held) { if (!s.dg && watched(p.x, p.y, now)) s.seenAt = now; if (now - s.seenAt >= this.cfg.calm) { s.stars--; s.seenAt = now; s.ver = 0; this.c.ver++; } }
     if (s.grab > 0 && now > s.grabT + 0.25) s.grab = 0;
   }
 
   // ------------------------------------------------------------------ 警衛看到了誰
   sees(g, p, now) {
-    const z = g.z, d = Math.hypot(p.x - z.x, p.y - z.y); if (d > this.cfg.sight || C.floorAt(p.x, p.y) !== C.floorAt(z.x, z.y)) return false;
+    const z = g.z, d = Math.hypot(p.x - z.x, p.y - z.y); if (d > this.cfg.sight * this.c.nook.sightOf(p) || this.c.nook.unseen(p, d) || this.c.nook.holy(p) || C.floorAt(p.x, p.y) !== C.floorAt(z.x, z.y)) return false;
     if (d > 60 && g.mode === 'calm') { const a = Math.atan2(p.y - z.y, p.x - z.x) - z.aim; if (Math.cos(a) < 0.2) return false; } void now; return this.room.map.lineOfSight(z.x, z.y, p.x, p.y);
   }
   watch(g, L, now) {
     if (now < g.z.stunUntil) return;
     let eye = null, bow = false; for (const p of L) {
-      const s = p.cz; if (s.held || s.jail || s.out || s.ride || now < s.grace || p.air || !this.sees(g, p, now)) continue; if (s.lv >= 10 && !s.stars && Math.hypot(p.x - g.z.x, p.y - g.z.y) < 54) bow = true; else if (s.lv === 0 && s.in && !s.stars && !eye) eye = p; if (s.lv === 11 && s.stars) { if (!s.askBoss) s.askBoss = now + 6; continue; } const A = C.areaAt(p.x, p.y), d = Math.hypot(p.x - g.z.x, p.y - g.z.y), known = !s.dg || d < 34;
+      const s = p.cz; if (s.held || s.jail || s.out || s.ride || now < s.grace || p.air || this.c.nook.ring.fighter(p) || !this.sees(g, p, now)) continue; if (s.lv >= 10 && !s.stars && Math.hypot(p.x - g.z.x, p.y - g.z.y) < 54) bow = true; else if (s.lv === 0 && s.in && !s.stars && !eye) eye = p; if (s.lv === 11 && s.stars) { if (!s.askBoss) s.askBoss = now + 6; continue; } const A = C.areaAt(p.x, p.y), d = Math.hypot(p.x - g.z.x, p.y - g.z.y), known = !s.dg || d < (s.fake ? 13 : 34);
       if (A && A.gate === C.NO && s.lv < C.NO && known && !s.stars) this.crime(p, 'trespass');
       if (s.stars && known) { s.seenAt = now; if (g.mode !== 'chase' || g.tgt !== p.id) this.alert(g, p); g.last = { x: p.x, y: p.y, t: now }; }
       else if (!s.stars && A && A.gate !== C.NO && A.gate > s.lv && g.mode === 'calm') { s.odd = (s.odd || 0) + 1; if (s.odd >= 4) { s.odd = 0; g.mode = 'usher'; g.tgt = p.id; g.since = now; this.mood(g, 2); this.room.events.push(['cu', p.id, g.z.id, A.i]); } }
@@ -179,6 +180,9 @@ class Law {
     const z = g.z, R = this.room; if (this.frozen) { this.input(g, 0, z.aim); return; } const p = g.tgt ? R.byId.get(g.tgt) : null, s = p && p.cz;
     if (g.mode === 'chase') {
       if (!s || !this.real(p) || s.held || s.jail || !s.stars || C.floorAt(p.x, p.y) !== C.floorAt(z.x, z.y)) { this.stand(g, s && s.held ? 1.6 : 0.6); return; }
+      const W0 = this.c.nook.asylum(p); if (W0) {            // V0.58：躲進小教堂——不進去，在門口等
+        g.last = { x: W0.x, y: W0.y, t: now }; const k = (g.off - 2.5) * 13; if (Math.hypot(W0.x + k - z.x, W0.y - z.y) < 12) this.input(g, 0, -Math.PI / 2); else { if (!g.field || g.fieldAt !== -7) { g.field = spread(NAV, W0.x + k, W0.y, 260, g.field); g.fieldAt = -7; } this.toward(g, g.field, { x: W0.x + k, y: W0.y }, IN.SPRINT, 99); } return;
+      }
       const d = Math.hypot(p.x - z.x, p.y - z.y), see = g.last && now - g.last.t < 0.5; if (!see && now - g.last.t > this.cfg.search) { this.stand(g, 0.8); return; }
       if (d < this.cfg.reach && now >= z.stunUntil && !p.air && now >= s.grace) { if (now > s.grabT) s.grab += 1 / CFG.TICK_RATE; s.grabT = now; p.grip = { until: now + 0.25, slow: this.cfg.hold }; if (s.grab >= this.cfg.grab) { this.arrest(p, g); return; } }
       if (see || !g.last) { this.toward(g, this.fieldOf(p, now), p, IN.SPRINT, d); return; }
@@ -226,13 +230,14 @@ class Law {
   // ------------------------------------------------------------------ 抓到了：罰金或小黑屋
   arrest(p, g) {
     this.c.pit.up(p); const s = this.st(p), now = this.room.time, fine = Math.round(this.cfg.fine * s.stars * (s.lv >= RULES.fine.lv ? RULES.fine.mult : 1)), aside = s.lv === 5 || s.lv === 6 ? 1 : 0; s.rest = null; s.work = null; s.held = { until: now + this.cfg.choose, fine, by: g.z.id }; s.grab = 0; s.dg = 0; this.sheath(p); s.armed = false; this.room.releaseAll(p); p.swing = null; p.kvx = p.kvy = 0; p.chold = null; p.hw = null; p.grip = null; s.ver = 0; this.c.ver++;
-    this.room.events.push(['cb', p.id, g.z.id, fine, Math.round(p.x), Math.round(p.y), aside]);
+    this.c.nook.heard('arrest', p); this.room.events.push(['cb', p.id, g.z.id, fine, Math.round(p.x), Math.round(p.y), aside]);
   }
   settle(p, pay) { const s = this.st(p); if (!s.held) return false; if (pay && s.chips < s.held.fine) return false; const fine = s.held.fine; s.held = null; s.stars = 0; s.grace = this.room.time + this.cfg.grace; s.ver = 0; this.c.ver++; if (pay) { s.chips -= fine; s.paidFor = fine; this.room.events.push(['cy', p.id, 1, fine]); } else { this.room.events.push(['cy', p.id, 0, this.cfg.jail]); this.lock(p); } return true; }
   lock(p) { const s = this.st(p), n = (id) => { let k = 0; for (const q of this.room.players.values()) if (q.cz && q.cz.jail && q.cz.jail.cell === id) k++; return k; }, cell = n('cell1') <= n('cell2') ? 'cell1' : 'cell2', r = C.byId[cell].rects[0], F = C.floors[C.byId[cell].f]; this.c.move(p, (F.at[0] + (r[0] + r[2] + 1) / 2) * T, (F.at[1] + r[1] + 1.6) * T, 5, null, 0); s.jail = { until: this.room.time + this.cfg.jail, cell, dig: 0, at: 0 }; s.in = true; s.armed = false; }
   release(p) { const s = this.st(p); s.jail = null; s.stars = 0; s.grace = this.room.time + this.cfg.grace; s.ver = 0; this.c.ver++; const F = C.floors[0]; this.c.move(p, (F.at[0] + 75) * T, (F.at[1] + 86.4) * T, 6, null, 0); }
-  // 挖鬆動的磚
-  dig(p, d) { const s = this.st(p), now = this.room.time; if (!s.jail || now < s.jail.at) return true; s.jail.at = now + this.cfg.digEvery; s.jail.dig++; s.ver = 0; this.room.events.push(['cd', p.id, s.jail.dig, this.cfg.dig, d.i]); if (s.jail.dig >= this.cfg.dig) { this.bricks.set(d.i, now + 9); s.jail.dig = 0; } return true; }
+  // 挖鬆動的磚。V0.58：磚後面是上一個人挖到一半的洞，再挖一陣子才通；沒挖完的進度留給下一個人
+  need(j) { return this.cfg.dig + this.c.nook.holeOf(j.cell); }
+  dig(p, d) { const s = this.st(p), now = this.room.time; if (!s.jail || now < s.jail.at) return true; const J = s.jail, need = this.need(J); J.at = now + this.cfg.digEvery; J.dig++; s.ver = 0; if (J.dig > this.cfg.dig) this.c.nook.scoop(J.cell); if (J.dig === this.cfg.dig) this.c.nook.tell(p, 'hole'); const n = J.dig > this.cfg.dig ? this.need(J) - this.cfg.dig + J.dig : need; this.room.events.push(['cd', p.id, J.dig, n, d.i]); if (J.dig >= this.cfg.dig && this.c.nook.holeOf(J.cell) <= 0) { this.bricks.set(d.i, now + 9); J.dig = 0; this.c.nook.tunnel[J.cell] = 0; } return true; }
   // 請出去：送到那一區門外、他進得去的那一邊
   usher(p, A) { const s = this.st(p); let to = null, bd = 1e9; for (const d of C.doors) { if (!d.shut || d.b !== A.id || !C.byId[d.a] || C.byId[d.a].gate > s.lv) continue; const b = d.leafBox, x = b.x + b.w / 2 - (d.axis === 'x' ? d.side * 30 : 0), y = b.y + b.h / 2 - (d.axis === 'y' ? d.side * 30 : 0), k = Math.hypot(x - p.x, y - p.y); if (k < bd) { bd = k; to = { x, y }; } } if (!to) { const F = C.floors[0]; to = { x: (F.at[0] + 75) * T, y: (F.at[1] + 86.4) * T }; } this.room.releaseAll(p); s.grace = this.room.time + this.cfg.grace; this.c.move(p, to.x, to.y, 7, null, 0); }
 

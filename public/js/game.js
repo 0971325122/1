@@ -1336,6 +1336,7 @@
         break;
       case 'GA': case 'GB': case 'GE': case 'GF': case 'GI': case 'GJ': case 'GK': case 'GN': case 'GP': case 'GQ': case 'GR': case 'GS': case 'GU': case 'GW': case 'GX': case 'GZ': case 'GT': case 'GC': case 'GH':      // 第 6 批：賭局（格式在 server/gamble.js、casinoperk.js、patrons.js）
       case 'cp': case 'cu': case 'cb': case 'cy': case 'cd': case 'cr': case 'cq': case 'ci': case 'cx':      // 第 5 批：犯規、警衛、罰金、小黑屋、註冊、離場、撿籌碼、一句話
+      case 'Nt': case 'Np': case 'Nm': case 'Nb': case 'Ns': case 'Nq': case 'Nl': case 'Nw':      // V0.58：賭場的小東西（格式在 server/nook.js）
       case 'cg': case 'cf': case 'cl': case 'ck': if (PA.Casino) PA.Casino.onEvent(e, t); break;      // 賭場（V0.56；事件格式在 server/casino.js）：被擋在門外、到了另一層、電梯出發、上鎖
       // 女妖（V0.51；事件格式在 server/banshee.js）
       case 'vma': case 'vml': case 'vmd': case 'vmi': case 'vcd': case 'vsp': case 'vkw': case 'vtr': case 'vst': case 'vhy':
@@ -2514,6 +2515,7 @@
     Input.on('board', function (on) { if (drama()) ST.board(on); else HUD.bigBoard(on && Net.joined && Net.match.state !== 2); });
     Input.on('aux', function () { if (YU && !drama() && Net.joined && Net.char && Net.char.aux && Net.char.aux.kind === 'flue') YU.openMenu(entOf(Net.myId), HUD); });      // V0.21：V 叫出煙囪選單
     Input.on('member', function () { if (PA.Pit && PA.Casino && PA.Casino.playing()) PA.Pit.card(); });      // V0.56：N 鍵，賭場的會員卡
+    Input.on('tinker', function () { if (PA.Nook && PA.Casino && PA.Casino.playing()) PA.Nook.tinker(); });      // V0.58：H 鍵
     Input.on('map', function () { if (PA.Casino && PA.Casino.playing()) PA.Casino.toggle(); });      // V0.56：M 鍵，賭場的大地圖
     Input.on('menu', function () { if (PA.Casino && PA.Casino.close()) return; if (YU && YU.menu) { YU.closeMenu(); return; } if (drama()) ST.back(); else HUD.toggleSettings(); });
 

@@ -95,7 +95,7 @@ exports.make = function (Table, X) {
     after(k) { for (let i = 1; i <= this.play.length; i++) { const j = (k + i) % this.play.length; if (!this.play[j].out && !this.gone(this.play[j].p)) { this.turn = j; return; } } }
     // 不在的人：第一個喊就喊最少的；別人喊的還算可信就加一個，不然就開
     auto(s) { if (!this.bid) { this.say(s, [1, 6]); return; } const [n, f] = this.bid, mine = G.countFace(s.dice, f); if (n + 1 <= this.total() && G.atLeast(this.total() - s.n, n + 1 - mine) > 0.45) this.say(s, [n + 1, f]); else this.open(s); }
-    say(s, b) { this.bid = b; this.by = s; this.after(this.turn); this.set('turn', RULES.think); }
+    say(s, b) { if (s.dice && s.dice.length && G.countFace(s.dice, b[1]) === 0) this.pit.casino.nook.lie(); this.bid = b; this.by = s; this.after(this.turn); this.set('turn', RULES.think); }
     open(s) { this.pit.cheat.opening(this, s); const all = [], [n, f] = this.bid; for (const q of this.play) if (!q.out) for (const x of q.dice) all.push(x); const k = G.countFace(all, f); this.shown = { k, lose: k >= n ? s : this.by, who: s }; this.set('open', 3.8); }
     move(p, s, d) {
       if (this.phase !== 'turn' || this.play[this.turn] !== s) return false;
