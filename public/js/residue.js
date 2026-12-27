@@ -80,7 +80,7 @@
     yulefiend: { main: 'soot', soft: 'soot', mark: 'soot' }, miko: { main: 'paper', soft: 'paper', mark: 'ember' }, fortuna: { main: 'silk', soft: 'silk', mark: 'silk' }, phantom: { main: 'cloth', soft: 'cloth', mark: 'stone' }, goliath: { main: 'iron', soft: 'dust', mark: 'iron' }, paragon: { main: 'iron', soft: 'dust', mark: 'iron' }, conductor: { main: 'note', soft: 'note', mark: 'stone' }, banshee: { main: 'elegy', soft: 'elegy', mark: 'elegy' }, sovereign: { main: 'blood', soft: 'mist', mark: 'blood' }, boss_sovereign: { main: 'blood', soft: 'mist', mark: 'blood' },
     skinwalker: { main: 'flesh', soft: 'flesh', mark: 'stone' }, wolf: { main: 'shade', soft: 'shade', mark: 'shade' }, blade: { main: 'void', soft: 'void', mark: 'void' },
     brandmgr: { main: 'gold', soft: 'gold', mark: 'gold' }, boss_brandmgr: { main: 'gold', soft: 'gold', mark: 'gold' }, nailsworn: { main: 'gold', soft: 'gold', mark: 'gold' },
-    carrion: { main: 'ash', soft: 'ash', mark: 'ash' }, scavenger: { main: 'ash', soft: 'ash', mark: 'ash' }, serpent: { main: 'scale', soft: 'dust', mark: 'scale' },
+    carrion: { main: 'ash', soft: 'ash', mark: 'ash' }, scavenger: { main: 'ash', soft: 'ash', mark: 'ash' }, cz_guard: { main: 'dust', soft: 'dust', mark: 'dust' }, serpent: { main: 'scale', soft: 'dust', mark: 'scale' },
     zombie: { main: 'rot', soft: 'rot', mark: 'stone' }, infected: { main: 'rot', soft: 'rot', mark: 'stone' }, bloodling: { main: 'blood', soft: 'mist', mark: 'blood' },
     priest: { main: 'gold', soft: 'white', mark: 'gold' },      // 神父（V0.36）：黑金的碎片、白光
     miko2: { main: 'ember', soft: 'ember', mark: 'ember' }      // 巫女的荒魂（of() 的第二個參數 = 第幾套技能組）

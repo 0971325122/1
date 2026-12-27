@@ -79,6 +79,7 @@ const { BossFight } = require('./boss.js');         // V0.10：Boss 模式
 const { Clash } = require('./clash.js');            // V0.41：團隊擊倒賽（只有接點，找「V0.41」）
 const { Radio } = require('./radio.js');            // V0.42：真人說話（只有接點，找「V0.42」）
 const { Orders } = require('./orders.js');
+const { Casino } = require('./casino.js');          // V0.56：賭場模式（只有接點，找「V0.56」）
 const { Heist } = require('./heist.js');            // V0.22：偷禮物模式（只有接點，找「V0.22」）
 const { Story } = require('./story.js');            // V0.13：劇本模式（只有接點，找「V0.13」）
 const { Brood } = require('./brood.js');
@@ -165,7 +166,7 @@ class Room {
    *   boss        Boss 模式（V0.10）打哪一隻（shared/modes.js 的 boss.list 裡的 id）；不指定就每一場隨機
    *   legacy      測試用的 V0.1 相容房：所有武器都能切換、沒有比賽時限（只有 testHooks 開啟時才可能出現）
    *   critMode    'normal' | 'off' | 'always'（測試用）
-   *   hooks       { onStats(delta), onMatchEnd(summary) }  由 index.js 接到資料庫
+   *   hooks       { onStats(delta), onMatchEnd(summary), onCasino(玩家編號, 會員資料)（V0.56） }  由 index.js 接到資料庫
    */
   constructor(id, opts) {
     opts = opts || {};
@@ -178,7 +179,7 @@ class Room {
     this.fixedMap = !!opts.map;
     this.map = MAPS.room(opts.map || MAPS.order[0]);
     if (this.mode.story && !this.legacy) { this.map = MAPS.fresh(Story.mapOf(opts.story)); this.fixedMap = true; }      // V0.13：劇本用自己的地圖，每個房間一份（門的狀態不一樣）
-    if (this.mode.map && !this.legacy) { this.map = MAPS.get(this.mode.map); this.fixedMap = true; }      // V0.22：模式專用的地圖
+    if (this.mode.map && !this.legacy) { this.map = this.mode.casino ? MAPS.fresh(this.mode.map) : MAPS.get(this.mode.map); this.fixedMap = true; }      // V0.22：模式專用的地圖；V0.56：賭場的門會開關，每個房間各一份
     this.critMode = opts.critMode || 'normal';
     this.hooks = opts.hooks || {};
     this.limits = !this.legacy;        // 是否啟用時限、擊殺上限與結算
@@ -195,6 +196,7 @@ class Room {
     this.orders = this.radio ? new Orders(this, this.radio) : null;            // V0.42：真人的標記、輪盤、隊長（server/orders.js）
     this.nb = 0; this.shut = '';       // V0.22：補位的電腦幾個（不佔真人的人數）；shut = 房間要關了（限時活動結束），給大家看的話
     this.heist = null;                 // 偷禮物模式（V0.22）才有的東西：禮物、煙囪
+    this.casino = this.mode.casino && !this.legacy ? new Casino(this, this.mode.casino) : null;      // V0.56 賭場：門禁、只傳附近的人（server/casino.js）
     this.sides = null;                 // V0.41：兩隊對抗的模式（偷禮物、團隊擊倒賽）——分隊、比分、補位的電腦（server/teams.js）
     this.nz = 0;                       // 名單裡有幾個喪屍的名額（不佔真人的人數）
     this.npcSeq = this.maxPlayers + 1; // 喪屍和召喚物（V0.9.1）的編號：從 maxPlayers + 1 起跳，一直往上加
@@ -280,6 +282,7 @@ class Room {
     if (this.coop) return (a.zb === 1) === (b.zb === 1);
     if (this.sides) return this.teamOf(a) === this.teamOf(b);      // V0.22：兩隊對抗，照隊伍
     if (this.ties.length && this.inCov(a, b)) return true;         // V0.33：盟約——只有這兩個人（和他們的召喚物）互相是隊友，跟第三個人的關係不變
+    if (a.cg && b.cg) return true;                       // V0.56：賭場的警衛是同一隊
     if (a.zb !== 2 && b.zb !== 2 && !a.thrall && !b.thrall) return false;
     return this.teamOf(a) === this.teamOf(b);
   }
@@ -510,7 +513,7 @@ class Room {
 
   // 把累積的統計交給外面（資料庫）。match: 這次是否算打完一場；win: 是否獲勝
   flushStats(p, match, win) {
-    if (this.story) { this.resetAcc(p); return null; }      // V0.13：劇本不記戰績
+    if (this.story || this.casino) { this.resetAcc(p); return null; }      // V0.13：劇本不記戰績；V0.56：賭場也不記
     if (this.testMatch) { this.resetAcc(p); if (p.gone) p.acc.since = Infinity; return null; }      // V0.36.2：測試場（用過管理員指令）——所有人不計戰績和排行榜
     const a = p.acc;
     const delta = {
@@ -547,11 +550,12 @@ class Room {
     if (this.orders) this.orders.left(p);                // V0.42
     this.players.delete(sid);
     this.byId.delete(p.id);
-    this.freeIds.push(p.id);
+    if (p.zb && p.id > this.maxPlayers) this.nz--; else this.freeIds.push(p.id);      // V0.56：賭場的夢魘賭客會離場；電腦控制的編號不回收
     for (const q of this.players.values()) if (q.thrall && q.thrall.lord === p.id && q.thrall.sid === p.sid) this.thrallEnd(q);      // 君王離開了（V0.9.4）：眷屬解除
     this.events.push(['left', p.id]);
     this.rosterDirty = true;
     if (this.story) this.story.leave(p);                 // V0.13
+    if (this.casino) this.casino.left(p);                // V0.56：存信用、桌上的注留給還在的人
   }
 
   // 連線中斷：角色離場，但名額與戰績保留 RESUME_WINDOW 秒，重新連上可以接回來
@@ -559,6 +563,7 @@ class Room {
     const p = this.players.get(sid);
     if (!p || p.gone) return;
     if (this.heist) this.heist.spill(p, 2);              // V0.22
+    if (this.casino) this.casino.parted(p);              // V0.56：接回來的時候站在原本的地方
     this.releaseAll(p);
     this.flushStats(p, false, false);
     p.downAt = p.alive ? null : p.respawnAt;             // V0.10：Boss 模式倒下的時候斷線，重新連上也還是倒下的
@@ -589,7 +594,7 @@ class Room {
       p.sid = socket.id; p.socket = socket; p.gone = false; p.goneUntil = 0;
       this.players.set(socket.id, p);
       p.queue = []; p.lastSeq = 0; p.ack = 0; p.credit = 1; p.idleTicks = 0; p.bits = 0;
-      p.itVer = 0; p.fxVer = 0; p.stVer = 0; p.hgSig = null; p.cmSig = null; p.rtt = null;
+      p.itVer = 0; p.fxVer = 0; p.stVer = 0; p.hgSig = null; p.cmSig = null; p.rtt = null; if (p.cz) { p.cz.ver = p.cz.wver = p.cz.seatVer = p.cz.raceVer = 0; }
       p.acc.since = this.time;
       p.respawnAt = this.time;
       if (this.story) this.story.back(p);                // V0.13：接回原本的地方
@@ -738,6 +743,7 @@ class Room {
 
   onUse(p) {
     if (this.story) { this.story.use(p); return; }       // V0.13：F 鍵交給劇本
+    if (this.casino && this.casino.use(p)) return;       // V0.56：通風口、跳下迴廊、包廂上鎖
     if (p.alive && this.match.state !== STATE.ENDED && this.acceptToss(p)) return;      // V0.45：有隊友要把我擲出去——同意（排在補給箱前面；正在做別的事、被暈眩也按得到）
     if (!p.alive || this.time < p.stunUntil || this.busy(p) || this.match.state === STATE.ENDED) return;
     const map = this.map;
@@ -828,6 +834,7 @@ class Room {
     const cid = p.thrall ? p.thrall.c : (p.free ? (p.freeC || CHARS.baseId) : p.lo.c);
     p.chr = CHARS.get(cid);
     p.eq = Loadout.equipMods(p.free ? { c: p.chr.id } : (p.thrall ? { c: p.chr.id, t: p.lo.t, e: p.lo.e } : p.lo));    // 裝備 × 角色數值（移動、體力、生命上限）
+    if (this.casino) this.casino.gear(p);                // V0.56：賭場裡不耗體力，移動輔助裝備改成移速 +5%
     p.maxHp = p.eq.maxHp;
     // 「無止境的飢餓」（V0.7.2）的等級跟著這一條命吃掉的人數走（中途被測試指令換成別的角色就沒了）：生命上限加上這一級的 hpAdd
     if (!p.chr.devour) { p.dk = 0; p.eat = null; }
@@ -906,7 +913,7 @@ class Room {
 
   // at（V0.9）：指定地點（喪屍從哪裡冒出來）；不給 = 挑一個出生點
   spawn(p, at) {
-    const s = at || (this.sides ? this.sides.spot(p) : this.pickSpawn(p));      // V0.22：在自己的煙囪旁邊；V0.41：開場在自己那一半，之後離敵人遠、離隊友近
+    const s = at || (this.casino ? this.casino.spot(p) : this.sides ? this.sides.spot(p) : this.pickSpawn(p));      // V0.22：在自己的煙囪旁邊；V0.41：開場在自己那一半，之後離敵人遠、離隊友近
     p.x = s.x; p.y = s.y;
     p.alive = true; p.bornAt = this.time;
     p.invulnUntil = p.zb || this.story ? 0 : this.time + CFG.SPAWN_INVULN;      // 喪屍、劇本（V0.13）沒有重生無敵
@@ -984,6 +991,7 @@ class Room {
     if (this.boss) this.boss.tick(now);                    // Boss 模式（V0.10）：流程、Boss 和小怪這一刻的操作
     if (this.sides) this.sides.tick(now);                  // 兩隊對抗（V0.22）：補位的電腦這一刻的操作
     if (this.story) this.story.tick();                     // 劇本模式（V0.13）：演出往前走、演員移動
+    if (this.casino) this.casino.tick(now);                // 賭場（V0.56）：門開關、把賴在門口的人推出去
     if (this.brood) this.brood.tick(now);                  // 召喚物（V0.9.1）：主人沒了、時間到的崩散；其餘的送這一刻的操作
     if (this.corpses.length && now - this.corpses[0].t > CORPSE_KEEP) this.corpses.shift();      // 太舊的屍體（V0.9.1）
 
@@ -1092,11 +1100,12 @@ class Room {
     const s2 = p.bsl || p.fsl ? s * this.brandSlow(p, this.time) : s;      // V0.10.1：啟示的減速、站在別人的神域裡
     const s3 = p.abj || p.pitS || p.envd ? s2 * this.lureSlow(p, this.time) : s2;      // V0.12：卑賤之物、站在深淵裡、被奪取
     const s4 = p.vex ? s3 * this.vexOf(p) : s3;             // V0.43：鞭子、凝固的血
+    if (this.casino) return s4 * this.casino.moveOf(p);  // V0.56：吧台的冰咖啡
     return p.bo && this.boss ? Math.max(1 - this.boss.cfg.slowMax, s4) : s4;
   }
 
   skipInput(p, inp) {
-    const bits = this.story ? this.story.gate(p, inp[1]) : inp[1];      // V0.13
+    const bits = this.story ? this.story.gate(p, inp[1]) : this.casino ? this.casino.gate(p, inp[1]) : inp[1];      // V0.13；V0.56：賭場裡武器收著
     p.ack = inp[0];
     this.noteEdges(p, p.bits, bits);
     if (p.mz) this.hexInput(p, p.bits, bits, inp);        // V0.16
@@ -1105,7 +1114,7 @@ class Room {
 
   applyInput(p, inp) {
     if (p.aweTo > 0 && this.aweHeld(p)) inp = [inp[0], 0, p.aim, p.aimD];      // V0.50：看到那一位，愣住了
-    const now = this.time, prev = p.bits, bits = this.story ? this.story.gate(p, inp[1]) : inp[1];      // V0.13：劇本決定這一刻哪些按鍵有用
+    const now = this.time, prev = p.bits, bits = this.story ? this.story.gate(p, inp[1]) : this.casino ? this.casino.gate(p, inp[1]) : inp[1];      // V0.13：劇本決定這一刻哪些按鍵有用；V0.56：賭場裡武器收著、被抓住不能動
     p.ack = inp[0];
     p.bits = bits;
     this.noteEdges(p, prev, bits);
@@ -1880,6 +1889,7 @@ class Room {
     if (now < p.ccd[cdKey(k, slot)] && !again) return false;       // 冷卻由伺服器計時（跟著技能走：換武器不會重置，也不會互相影響；共用冷卻的兩招看同一格）
     const ev = (ph, n) => { const e = ['cs', p.id, ph, n, slot, u]; this.events.push(e); return e; };
     p.kPressT[slot] = -1;
+    if (this.casino) this.casino.skill(p, k);            // V0.56：會傷人、控制人的技能算犯規
     if (p.chr.pact && !this.pactOpen(p)) { this.events.push(['pct', p.id, 0, 0, 0]); return true; }      // V0.16：契約還沒解除，主動技能鎖著
     if (Skin.SKIN_KINDS[k.kind]) return this.startSkinSkill(p, slot, k, now, ev);      // 皮行者的學舌、撕皮（V0.17，server/skinwalker.js）
     if (this.boundMove(p, k.kind)) return true;          // V0.27：被絲線束縛，不能衝刺、瞬移（不進冷卻）
@@ -2480,7 +2490,7 @@ class Room {
   // 每個 tick：算飢餓到第幾項減益、流失層數、自動回復、持續扣血
   tickFeast(p, now) {
     const b = p.bf, P = b.P;
-    if (this.limits && this.match.state !== STATE.PLAYING) b.last += DT;      // 還沒開打（房間裡沒有對手可以打）：飢餓不計時
+    if ((this.limits && this.match.state !== STATE.PLAYING) || this.casino) b.last += DT;      // 還沒開打（房間裡沒有對手可以打）：飢餓不計時；V0.56：賭場裡大部分時間不打架，也不計時（不然逛 42 秒就餓死）
     let dirty = false;
     // V0.5.3：有增益時，每 stepDown 秒沒造成傷害掉回上一階段——層數降到最高那一項增益的門檻以下，計時重新開始
     if (P.stepDown > 0 && now - b.last >= P.stepDown - EPS) {
@@ -3760,6 +3770,7 @@ class Room {
     this.lastDealt = 0;                                 // V0.9.4：這一次實際造成多少傷害（扣掉的生命 + 護甲和護盾吸收的），呼叫的人可以接著讀
     if (!v.alive || this.match.state === STATE.ENDED) return 3;
     if (this.story && !this.story.canHurt(v, a)) return 3;      // V0.13：劇本裡只有演出說可以的才打得到
+    if (this.casino && this.casino.safe(v)) return 3;   // V0.56：被警衛抓住、已經離場的人打不到
     if (v.air && v.air.toss && !v.air.held) return 3;   // V0.45：被擲出去、還在飛的隊友不會受傷（流血、燃燒這種已經在身上的也是）
     if (this.ally(a, v)) return 3;                      // 合作模式（V0.9）：同一隊打不到（各種攻擊在找目標時就跳過隊友了，這裡再擋一次）
     const aid = a ? a.id : 0;
@@ -3919,6 +3930,7 @@ class Room {
     if (rallied) this.events.push(['ry', v.id, v.hp, r2(RL.invuln), aid]);
     if (v.bo && this.boss && dealt > 0) this.boss.onDamage(v, a, dealt);      // V0.10：誰打了多少、救人的進度
     if (this.story && dealt > 0) this.story.hurt(v, a);        // V0.13
+    if (this.casino && dealt > 0 && a && a !== v) this.casino.hurt(a, v);      // V0.56：打傷人算犯規
     // V0.8（巫妖）：咒言（卷軸的子彈）真的打到人就刻下一層咒印；被靈線串著的人受到的傷害照比例傳給串在一起的其他人
     const lk = !o.nolink && dealt > 0 ? v.link : null;
     if (o.mark && dealt > 0 && a && a !== v && a.chr.curse && v.hp > 0) this.applyMark(v, a, now);
@@ -3952,6 +3964,7 @@ class Room {
 
   kill(v, a, o) {
     const now = this.time;
+    if (this.casino && this.casino.safe(v)) return;      // V0.56：被警衛抓住、已經離場
     if (v.god && !(o && o.admin)) return;                // V0.36.2：管理員指令 god——處決、即死這些不經過 damage() 的也不會死
     if (v.pod && !(o && o.admin) && this.podSave(v)) return;      // V0.47：處決、即死——指揮台碎掉，他沒事
     if (this.story) { v.alive = false; v.hp = 0; v.respawnAt = Infinity; v.swing = null; v.moving = false; v.kvx = 0; v.kvy = 0; this.story.killed(v, a); return; }      // V0.13：倒下之後怎麼演交給劇本（不記擊殺、不重生）
@@ -3962,6 +3975,7 @@ class Room {
     v.alive = false; v.hp = 0; v.deaths++; v.acc.deaths++;
     v.respawnAt = v.zb ? Infinity : (this.boss ? this.boss.onDown(v, now) : now + this.respawnTime);      // V0.10：Boss 模式用掉全隊共用的復活次數
     if (v.bo && this.boss) this.boss.onSlain(v, a, now);
+    if (this.casino) this.casino.downed(v, a);           // V0.56：掉三成籌碼，等一下在外場的長椅上醒來；警衛倒下、打倒人算犯規
     if (this.heist) this.heist.spill(v, 0);              // V0.22：背著的禮物全部掉出來
     if (a && a !== v && a.fan) this.graceKill(a, v, now);      // V0.43：親手擊殺神明指定的人
     if (o.toss) this.tossAssist(a, v, o);                // V0.45：擲出去的隊友落地打死的——他算助攻
@@ -4257,6 +4271,7 @@ class Room {
     if (e[0][0] === 'l' && e[0][1] === 'm') return true;                                    // V0.54：水晶燈——全場都看得到、聽得到
     if (this.story) { const v = this.story.sees(p, e); if (v !== undefined) return v; }      // V0.13
     if (this.heist) { const v = this.heist.sees(p, e); if (v !== undefined) return v; }      // V0.22
+    if (this.casino) { const v = this.casino.sees(p, e); if (v !== undefined) return v; }    // V0.56
     if (e[0][0] === 'y') { const v = this.yuleSees(p, e); if (v !== undefined) return v; }   // V0.21
     if (e[0][0] === 'm') { const v = this.mikoSees(p, e); if (v !== undefined) return v; }   // V0.27
     { const v = this.fateSees(p, e); if (v !== undefined) return v; }                        // V0.33
@@ -4367,7 +4382,7 @@ class Room {
       }
     }
   }
-  near(p, x, y, r) { const dx = p.x - x, dy = p.y - y; return dx * dx + dy * dy <= r * r; }
+  near(p, x, y, r) { const dx = p.x - x, dy = p.y - y; return dx * dx + dy * dy <= r * r && !(this.casino && this.casino.apart(p.x, p.y, x, y)); }      // V0.56：賭場不同樓層的事一律看不到
 
   // 視線是否被煙霧擋住：兩人連線穿過任何一團煙，而且距離超過 revealDist
   // V0.54：隔著固定的布幕（歌劇院）也一樣看不到。hazy = 這個房間現在有沒有需要檢查的東西
@@ -4446,6 +4461,7 @@ class Room {
         }
       }
       if (this.story) rows = this.story.rows(p, rows);      // V0.13：這個人看不到的人不送
+      if (this.casino) rows = this.casino.rows(p, rows);    // V0.56：只送同一層、附近的人
       const a = p.ammo[p.w], w = WEAPONS[p.w], ks = this.kOf(p), cs = this.cOf(p);
       const msg = {
         t: this.tick, p: rows, sp, m: mm, zw: zw || undefined, bo, bd: bdm,
@@ -4573,6 +4589,7 @@ class Room {
       if (this.stacks.length || this.boxes.length || this.nights.length || this.yuleOn(p) || p.toy) this.yuleSnap(p, msg, dimR, now);      // V0.21：yc / yb / yx / yn / me.yu / yt / yd / yl
       if (this.wards.length || this.flames.length || this.worlds.length || this.mikoOn(p)) this.mikoSnap(p, msg, rows, dimR, now);      // V0.27：kw / kf / kz / me.of / mm / sn / sg
       if (this.sides) this.sides.snap(p, msg, rows, dimR);        // V0.22：hs / hg / hk / me.hq / hd；V0.41：hs
+      if (this.casino) this.casino.snap(p, msg);                  // V0.56：cz 門的狀態、自己的會員等級（有變才送）
       if (this.radio) this.radio.snap(p, msg);                    // V0.35：rd 隊友說的話（敵人的封包裡沒有這一欄）
       if (this.orders) this.orders.snap(p, msg);                  // V0.42：cm 隊長、指令和回覆（只有自己這一隊的）
       if (p.fan || p.vex || this.rings.length) this.phSnap(p, msg, now);      // V0.43：rg / me.vf / me.vx

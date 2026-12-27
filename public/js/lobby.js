@@ -1417,6 +1417,7 @@
   }
   function modeFacts(m) {
     var f = [];
+    if (m.casino) return ['最多 ' + m.maxPlayers + ' 人，隨時進出', '沒有時間限制、沒有勝負，不記戰績', '不耗體力，倒下 ' + m.respawn + ' 秒後在外場醒來', '骰子、撲克、輪盤、賽馬、老虎機；下注累積信用，升級開放更多區域', '籌碼只能在遊戲裡用，不能用錢買，也不能換成現實的東西'];      // 賭場（V0.56）
     if (m.story) return ['一到兩個人', '有自己的地圖、角色和對白', '沒有勝負，不記戰績'];      // 劇本模式（V0.13）
     if (m.boss) {                                       // Boss 模式（V0.10）
       f.push('所有玩家同一隊，互相打不到');
@@ -1486,8 +1487,8 @@
   }
   // 限時活動的模式（V0.22）：伺服器說沒開就不列出來；開著的排在最前面
   function eventShut(id) { var m = modeOf(id), n = net(); return !!(m && m.event && !(n && n.events && n.events[id])); }
-  function curMode() { return eventShut(S.mode) ? 'ffa' : S.mode; }      // 選過的活動模式關掉了：當作自由混戰（設定不改，活動再開就回來）
-  function openModes() { var o = ((PA.MODES && PA.MODES.order) || []).filter(function (id) { return !eventShut(id); }), e = o.filter(function (id) { return modeOf(id).event; }); return e.concat(o.filter(function (id) { return !modeOf(id).event; })); }
+  function curMode() { var m = modeOf(S.mode); return eventShut(S.mode) || (m && m.trial && !(net() && net().testChars)) ? 'ffa' : S.mode; }      // 選過的活動模式關掉了：當作自由混戰（設定不改，活動再開就回來）
+  function openModes() { var o = ((PA.MODES && PA.MODES.order) || []).filter(function (id) { return !eventShut(id); }), e = o.filter(function (id) { return modeOf(id).event; }); e = e.concat(o.filter(function (id) { return !modeOf(id).event; })); return net() && net().testChars && PA.MODES.trials ? e.concat(PA.MODES.trials) : e; }      // V0.56：還在製作的模式，只有能用測試用角色的人看得到
   // 劇本模式（V0.13）：演哪一部、幾個人（和暗號）、從哪一場開始——玩到過的才列得出來
   function isStory() { var m = modeOf(S.mode); return !!(m && m.story && PA.Story && PA.STORY); }
   function storySeats() { return PA.SOLO ? 1 : PA.Story.setup.seats; }
@@ -1617,7 +1618,7 @@
 
     // 地圖
     if (m && m.map) {                                    // 模式專用的地圖（V0.22）：不能選
-      var fm = h('div', 'lb-field'), md = PA.MAPS.get(m.map); add(fm, h('div', 'lb-label', '地圖'), h('div', 'lb-info', md.name + '：' + md.W + ' × ' + md.H + ' 格，左右對稱，紅隊的煙囪在最左邊、冰藍隊的在最右邊，中央是大聖誕樹。')); add(root, fm);
+      var fm = h('div', 'lb-field'), md = PA.MAPS.get(m.map); add(fm, h('div', 'lb-label', '地圖'), h('div', 'lb-info', md.name + '：' + md.W + ' × ' + md.H + ' 格' + (m.casino ? '，四層樓。' : '，左右對稱，紅隊的煙囪在最左邊、冰藍隊的在最右邊，中央是大聖誕樹。'))); add(root, fm);
     }
     var f2 = h('div', 'lb-field'); add(f2, h('div', 'lb-label', '地圖'));
     var row2 = h('div', 'lb-row'); row2.id = 'lobby-maps';

@@ -126,6 +126,7 @@ class ClientSocket {
 }
 
 // ------------------------------------------------------------------ 本機伺服器
+const CASINO_KEY = 'pa_casino_member';      // V0.56：單機的賭場會員資料存在這個瀏覽器
 class LocalServer {
   constructor(opts) {
     opts = opts || {};
@@ -226,6 +227,7 @@ class LocalServer {
         case 'u': if (c.player && this.room) this.room.onUse(c.player); return;
         case 'k': if (c.player && this.room) this.room.onPick(c.player, data); return;      // V0.21 煙囪選單
         case 'c': if (c.player && this.room) { const r = this.room.onSay(c.player, data); if (r) fn(r); } return;      // V0.42 真人說話
+        case 'z': if (c.player && this.room && this.room.casino) this.room.casino.onMessage(c.player, data); return;      // V0.56 賭場
         case 'y': if (c.player && this.room && this.room.story) this.room.story.onMessage(c.player, data); return;      // V0.13 劇本
         // V0.36.2 管理員指令（神父的控制台）：單機版沒有代碼，網址有加 &test（前端送 tu）才開放；檢查和執行跟線上是同一份（server/admin.js）
         case 'adm':
@@ -264,13 +266,14 @@ class LocalServer {
     }
 
     const mode = MODES.get(data.mode) ? data.mode : 'ffa';
+    if (MODES.get(mode).trial && !data.tk) { fn({ ok: false, error: '「' + MODES.get(mode).name + '」還在製作中，還沒開放' }); return; }      // V0.56
     if (!this.modeOpen(mode)) { fn({ ok: false, error: '「' + MODES.get(mode).name + '」的活動已經結束了', events: this.events() }); return; }      // V0.22
     const mapId = typeof data.map === 'string' && MAPS.byId[data.map] ? data.map : null;
     // 單機設定也可以跟著加入一起送（solo.js 會帶上），不送就用目前的設定
     if (data.solo && typeof data.solo === 'object') this.configure(data.solo);
 
     const story = MODES.get(mode).story ? Object.assign(cleanStory(data.story), { seats: 1 }) : null;      // V0.13：單機的劇本只有自己一個人，沒有電腦對手
-    const room = new Room('solo' + (this.roomSeq++), { maxPlayers: story ? 1 : MAX_PLAYERS, mode, map: mapId, boss: data.boss, story, hooks: {},
+    const room = new Room('solo' + (this.roomSeq++), { maxPlayers: story ? 1 : MAX_PLAYERS, mode, map: mapId, boss: data.boss, story, hooks: { onCasino: (pid, d) => { try { localStorage.setItem(CASINO_KEY, JSON.stringify(d)); } catch (e) { /* 無痕模式：不存 */ } } },
       level: this.level, mate: this.mateLevel, team: Teams.sizeFor(MODES.get(mode), this.botCount), eventOpen: () => this.modeOpen(mode) });   // 每一場一個新編號：舊的重連金鑰不會接到新的一場
     room.solo = { bots: this.botCount, level: this.level, mate: this.mateLevel };
     this.room = room; this.brains = [];
@@ -281,6 +284,7 @@ class LocalServer {
     c.player = p;
     if (story) room.story.onMessage(p, ['ending', data.story && data.story.ending]);      // 結尾過場的設定（同 server/index.js）
     if (room.sides) room.sides.sync();                   // V0.22 兩隊對抗：補位的電腦由房間自己管（server/teams.js），每一隊的人數照大廳選的電腦數量
+    else if (room.casino) { room.casino.enter(p, { test: true }); try { room.casino.member(p, JSON.parse(localStorage.getItem(CASINO_KEY) || 'null')); } catch (e) { /* 沒有存過 */ } }      // V0.56 賭場：沒有電腦對手；單機要加 ?test 才進得來，所以一定可以調會員等級試走
     else if (!story) this.addBots(this.botCount);
     fn(Object.assign({ ok: true, id: p.id, room: room.id, name, max: room.maxPlayers, tick: room.tick, tickRate: CFG.TICK_RATE,
       version: CFG.VERSION, rk, solo: { bots: this.bots, level: this.level, mate: this.mateLevel } }, room.info(p)));

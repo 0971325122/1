@@ -41,6 +41,7 @@
   function out(x, y, vol, range) {
     var g = ctx.createGain(), pan = 0, k = 1;
     if (x !== undefined) {
+      if (PA.CasinoSound && PA.CasinoSound.on) { var cz = PA.CasinoSound.hear(x, y, ear); x = cz.x; y = cz.y; vol *= cz.k; }      // V0.56（賭場）：包廂隔音、迴廊聽得到樓下
       var dx = x - ear.x, dy = y - ear.y, d = Math.sqrt(dx * dx + dy * dy);
       k = Math.max(0, 1 - d / (range || 520)); k = k * k;
       pan = Math.max(-1, Math.min(1, dx / 260));
@@ -948,6 +949,8 @@
     names: function () { return Object.keys(S); },
     setEar: function (x, y) { ear.x = x; ear.y = y; },
     earDist: function (x, y) { return Math.hypot(x - ear.x, y - ear.y); },      // V0.17.1：離聽的位置多遠
+    ear: function () { return ear; },
+    kit: function () { return ctx && ctx.state === 'running' && !silent && PA.Settings.data.volume > 0 ? { ctx: ctx, master: master, noise: noise, tone: tone, out: out, buf: noiseBuf } : null; },      // V0.56：賭場的環境音自己安排（casinosound.js）
     ambient: ambient, hush: hush, duck: duck,
     bus: function () { return ctx && ctx.state === 'running' && !silent ? { ctx: ctx, out: master } : null; },      // V0.36：樂曲（public/js/diesirae.js）接在同一個音量後面
     // name: 音效名稱；x, y: 世界座標（省略 = 介面音）；arg: 該音效的參數；vol: 額外音量倍率

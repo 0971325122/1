@@ -199,6 +199,7 @@
     // 角色：伺服器說了算（res.ch）；數值已經併在 equipMods 裡（移動速度、體力、生命上限）
     Net.char = PA.CHARACTERS.get(typeof res.ch === 'string' ? res.ch : (Net.loadout && Net.loadout.c));
     Net.eq = PA.Loadout.equipMods(Net.loadout ? Net.loadout : { c: Net.char.id });
+    if (Net.mode.casino) Net.eq = PA.CASINO.gear(Net.eq, Net.loadout);      // V0.56：賭場裡不耗體力（和 server/casino.js 同一個函式）
     var m = Array.isArray(res.match) ? res.match : [0, 0, 1];
     Net.match = { state: m[0], left: -1, round: m[2] };
     resumeKey = typeof res.rk === 'string' ? { room: res.room, rk: res.rk } : null;
@@ -444,6 +445,7 @@
     },
 
     // 沒加入房間時切換大廳背景的地圖；加入中不做事
+    casino: function (d) { if (Net.joined && online()) socket.emit('z', d); },      // V0.56：賭場的訊息（格式在 server/casino.js 開頭）
     previewMap: function (id) { if (!Net.joined) setMap(id || 'ruins', false); },
 
     leave: function () {
@@ -526,6 +528,7 @@
       aim = Math.round(aim * 1000) / 1000;
       dist = Math.max(0, Math.min(2000, Math.round(dist || 0)));
       var dm = drama(); if (dm) bits = dm.gate(bits);
+      if (Net.mode.casino && PA.CasinoLaw && PA.CasinoLaw.frozen()) bits = 0;      // V0.56：被警衛抓住、已經離場——不能動（伺服器也是這樣算）
       socket.emit('i', typeof way === 'number' ? [seq, bits, aim, dist, Math.round(way * 1000) / 1000] : [seq, bits, aim, dist]);
       var alive = !!(Net.mine && (Net.mine[6] & FL.ALIVE)) && Net.match.state !== 2;      // 結算畫面：伺服器不移動任何人
       var m = { mult: 0, canSprint: false };
@@ -681,6 +684,7 @@
       Net.sy = syn; if (PA.MAP.setDoorBits) PA.MAP.setDoorBits(syn.dr || 0);
       if (drama()) PA.Story.sync(syn);
     }
+    if (s.cz && PA.Casino) PA.Casino.sync(s.cz); if ((s.gt !== undefined || s.gm || s.hr) && PA.Pit) PA.Pit.net(s);            // V0.56（賭場；格式在 server/casino.js 開頭）：哪些門開著、自己的會員等級。門擋不擋人要在下面的校正之前換好
     // V0.12：sx = 每個人身上魅魔這一類的狀態位元（只列不是 0 的人，每一次都送；沒送 = 大家都是 0）、ab = 場上的深淵（有才送，每一次都送）
     var sxm = {};
     if (Array.isArray(s.sx)) for (i = 0; i < s.sx.length; i++) sxm[s.sx[i][0]] = s.sx[i][1] | 0;
@@ -794,7 +798,7 @@
       if (myChar && myChar !== Net.char) {
         Net.char = myChar;
         var lo2 = {}; for (var lk in (Net.loadout || {})) lo2[lk] = Net.loadout[lk];
-        lo2.c = myChar.id; Net.eq = PA.Loadout.equipMods(lo2);
+        lo2.c = myChar.id; Net.eq = PA.Loadout.equipMods(lo2); if (Net.mode.casino) Net.eq = PA.CASINO.gear(Net.eq, lo2);
       }
       emit('roster', first ? [] : joinedIds);
     }

@@ -33,6 +33,8 @@
  *   maxPlayers  這個模式一間房最多幾個真人（沒寫 = 伺服器的上限）
  *   map         固定用哪一張地圖（shared/maps.js 的 only）
  *   heist       規則的數字（server/heist.js 照這裡跑）
+ *   casino      （V0.56 賭場）規則的數字（server/casino.js 照這裡跑）：沒有時間限制、沒有勝負、不記戰績，隨時進出
+ *   trial       true = 還在製作：只有能用測試用角色的人（單機 ?solo&test、擁有者模式、PA_TEST_CHARS）看得到、進得去；不在 order 裡，另外列在 trials
  *   event       限時活動：到 until 那一天結束（時區 tz）為止開放，之後大廳不列、也開不了新的一場；open() 判斷
  */
 (function (root, factory) {
@@ -199,6 +201,58 @@
       soloMin: 1             // 單機：照選的電腦數量平分兩隊，最少可以 1 對 1
     }
   };
+  /*
+   * 賭場（V0.56，分五批製作中）：社交模式。沒有時間限制、沒有勝負，隨時進出；四層樓的大地圖，門禁看會員等級。
+   */
+  MODES.casino = {
+    id: 'casino', name: '賭場', desc: '一座四層樓的賭場，沒有時間限制、沒有勝負，隨時進出。會員等級越高，能走進去的地方越多。衝刺和技能都不耗體力。',
+    timeLimit: 0, scoreLimit: 0, damageMult: 1,
+    guns: true, melee: true, skills: true, throwables: true, pickups: false,
+    intermission: 0, rotateMap: false,
+    respawn: 10, minPlayers: 1, maxPlayers: 30, map: 'casino', trial: true,
+    casino: {
+      every: 2,              // 門禁每幾個 tick 算一次（1/30 秒一個）
+      door: {
+        near: 36,            // 離門多近算「走過來了」（px）
+        touch: 13,           // 等級不夠：離門多近算「被擋住」
+        hold: 0.6,           // 沒有人需要之後幾秒關上
+        shove: 1.2,          // 關門時間到了，等級不夠的人還站在門口：再過幾秒推回外面
+        tell: 2.5            // 同一道門隔幾秒才再說明一次
+      },
+      lift: { wait: 1 },     // 電梯選了樓層之後幾秒出發：那時候站在裡面的人一起走
+      fall: { hurt: 8, slow: 0.5 },      // 從迴廊跳下去受多少傷（最少留 1 點生命）、落地之後慢幾秒（滑通風口也一樣）
+      ajar: { every: [45, 75], last: 7 },      // 每隔幾秒有一道員工門沒關好、開著幾秒
+      money: {
+        start: 200,          // 每次進場的籌碼
+        register: 50,        // 註冊成為生鐵會員要付多少
+        drop: 0.3,           // 倒下的時候掉幾成
+        pile: 60,            // 掉在地上的籌碼留幾秒
+        drink: 5, heal: 10,  // 飲料機：一瓶多少、回復多少生命
+        extra: 0.2, eat: 0.3 // 會吞錢的那一台：多掉一罐的機率、吞掉不給的機率
+      },
+      law: {
+        draw: 0.35,          // 把武器拔出來要幾秒
+        sheath: 7,           // 幾秒沒用武器就自己收起來
+        calm: 15,            // 幾秒沒被看到就少一顆星
+        again: 5,            // 同一件事一直做：隔幾秒才再多一顆星
+        sight: 210,          // 警衛看得到多遠（px）
+        search: 6,           // 跟丟之後在最後看到的地方找幾秒
+        call: 460,           // 多近的警衛會一起來
+        squad: [2, 3, 4, 6, 9],      // 1～5 顆星：幾個警衛一起追
+        reach: 19, grab: 0.6,        // 貼多近算抓著、抓幾秒算抓到
+        hold: 0.4,           // 被抓著的時候慢多少
+        fine: 20,            // 罰金：每顆星多少籌碼
+        choose: 10,          // 被抓到之後幾秒內要選；不選的話付得起就付
+        grace: 4,            // 放走之後幾秒內警衛不理你
+        jail: 60,            // 小黑屋關幾秒
+        dig: 16, digEvery: 0.45,     // 鬆動的磚要挖幾下、兩下最少隔幾秒
+        back: 25,            // 警衛倒下之後幾秒有人來接班（那段時間他守的門開著）
+        dress: 15, dressed: 90       // 衣帽間換裝：多少籌碼、維持幾秒
+      },
+      view: { x: 420, y: 270 }      // 只傳離自己多近的人（px；畫面是 480×270，視野放大 1.5 倍時看得到 360×203）
+    }
+  };
+  var TRIALS = ['casino'];
   var ORDER = ['ffa', 'timed', 'clash', 'melee', 'highdmg', 'zombie', 'boss', 'story', 'heist'];
   /*
    * 限時活動的模式現在開不開（V0.22）。now = 現在的時間（毫秒）；force：'on' 一律開、'off' 一律關，其他照日期。不是活動的模式永遠開著。
@@ -219,5 +273,5 @@
    */
   var RETIRED = { rotation: '武器輪替（已移除）' };
   function name(id) { return MODES.hasOwnProperty(id) ? MODES[id].name : (RETIRED.hasOwnProperty(id) ? RETIRED[id] : String(id || '')); }
-  return { list: MODES, order: ORDER, retired: RETIRED, name: name, open: open, eventEnd: eventEnd, get: function (id) { return MODES.hasOwnProperty(id) ? MODES[id] : null; } };
+  return { list: MODES, order: ORDER, trials: TRIALS, retired: RETIRED, name: name, open: open, eventEnd: eventEnd, get: function (id) { return MODES.hasOwnProperty(id) ? MODES[id] : null; } };
 });

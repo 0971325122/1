@@ -817,6 +817,7 @@
     var x = Math.round(e.x), y = Math.round(e.y), fl = e.fl;
     var ST = PA.Story && PA.Story.on ? PA.Story : null, stp = ST ? ST.posed(e.id) : 0, low = !!stp && (stp === SPOSE.SIT || stp === SPOSE.EAT || stp === SPOSE.DRINK || stp === SPOSE.GROUND || stp === SPOSE.GULP), bare = !!ST && (!(ST.sy && ST.sy.ar) || low || stp === SPOSE.KNEEL);      // 劇本（V0.13）：沒有要打、或蹲著坐著的時候，武器不拿在手上
     if (ST && charOf(e).look.cast) { ST.actor(g, e, v, now, function (wx, wy) { drawWeapon(e, v, now, wx, wy); }); return; }      // 劇本裡的人：姿勢很多，自己一套圖
+    if (PA.MAP.casino && PA.CasinoLaw) { if (PA.CasinoLaw.actor(g, e, v, now)) return; bare = bare || PA.CasinoLaw.sheathed(e.id); }      // V0.56：警衛、換了裝的人；武器收著不畫
     if (e.act === ACT.BAT) { if (charOf(e).flight && charOf(e).flight.burstRadius > 0) drawWings(e, now); else drawBat(e, now); return; }      // V0.9.4：落地會炸開的飛行（夜翼君臨）是一片大紅翼
     if (PA.Yule && PA.Yule.hidden(e)) return;              // 被禮物盒吞進去了（V0.21，任何角色）：只看得到盒子
     if (PA.Masque && PA.Masque.hidden(e)) return;          // 環繞中（V0.43）：只看得到殘影
@@ -1569,13 +1570,15 @@
       g.fillStyle = '#14121c'; g.fillRect(0, 0, View.w, View.h);
       g.translate(-cam.x, -cam.y);
       // 地圖（只畫鏡頭範圍）
-      var layer = S.mapLayer ? S.mapLayer(MAP) : S.map;
+      var layer = MAP.casino && PA.Casino ? null : S.mapLayer ? S.mapLayer(MAP) : S.map;      // V0.56：賭場太大，分塊畫（casino.js）
+      if (MAP.casino && PA.Casino) PA.Casino.base(g, cam, View.w, View.h);
       var sx = Math.max(0, cam.x), sy = Math.max(0, cam.y), sw = Math.min(MAP.PW - sx, View.w + cam.x - sx), sh = Math.min(MAP.PH - sy, View.h + cam.y - sy);
       if (layer && sw > 0 && sh > 0) g.drawImage(layer, sx, sy, sw, sh, sx, sy, sw, sh);
 
       FX.drawGround(g, cam);
       if (MAP.theme === 'pass' && PA.Story) PA.Story.ground(g, cam, View.w, View.h, now);      // 關隘（V0.13）：腳印、門、火焰、地上的人
       if (MAP.theme === 'yule' && PA.Yuletown) PA.Yuletown.ground(g, cam, View.w, View.h, now);      // 聖誕街區（V0.22）：彩燈、樹頂的星星、煙囪的火
+      if (MAP.casino && PA.Casino) PA.Casino.ground(g, cam, View.w, View.h, now, st.ents, function (q) { var vq = st.vis[q.id]; if (vq) drawPlayer(q, vq, now); });      // 賭場（V0.56）：會動的擺設、門、帶路的箭頭
       if (MAP.opera && PA.OperaHouse) PA.OperaHouse.ground(g, cam, View.w, View.h, now);      // 歌劇院（V0.54）：燭火、水晶燈掉下來之後變暗、影子、殘骸
       if (PA.Gilded) PA.Gilded.drawGround(g, cam, now, st.ents);       // 金色預警、地裂（V0.9.5）
       if (PA.WildHunt) PA.WildHunt.drawGround(g, cam, now);            // 馬蹄印、荊棘形的斬痕（V0.11）
@@ -1679,6 +1682,7 @@
       if (PA.Kagura) PA.Kagura.drawTop(g, cam, now, st.ents);          // 結界、鳥居、絲線、斬擊、白痕、森羅的光點（V0.27）
       if (PA.Heist) PA.Heist.drawTop(g, cam, now);                     // 禮物掉進煙囪、金色的光點（V0.22）
       if (MAP.theme === 'yule' && PA.Yuletown) PA.Yuletown.over(g, cam, View.w, View.h, now);      // 飄雪（V0.22）
+      if (MAP.casino && PA.Casino) PA.Casino.over(g, cam, View.w, View.h, now, st.selfEnt, st.ents, function (q) { var vq = st.vis[q.id]; if (vq) drawPlayer(q, vq, now); });      // 賭場（V0.56）：大吊燈、霓虹字
       if (MAP.opera && PA.OperaHouse) PA.OperaHouse.over(g, cam, View.w, View.h, now, st.selfEnt);      // 歌劇院（V0.54）：布幕、水晶燈、碎玻璃、耐久條
       if (PA.Allure) PA.Allure.drawTop(g, cam, now, st.ents);          // 飛吻、鞭痕、愛心與黑羽、影手、光束（V0.12）
       if (MAP.theme === 'pass' && PA.Story) PA.Story.over(g, cam, View.w, View.h, now);        // 關隘（V0.13）：屋頂、煙、霧、光、飄雪
@@ -1728,7 +1732,7 @@
           else if (PA.CHARACTERS.pinOfBits(e.ps)) doing = '被釘住';          // V0.9.4：血之冊封的處決演出
           else if (e.fl & FL.DOWN) doing = '被壓制';
           else doing = W[e.w] ? W[e.w].name : '';
-          var wn = PA.OperaHouse && PA.MAP.opera && PA.OperaHouse.hides(e) ? '' : ' · ' + doing;      // V0.54：戴著半邊面具的敵人只看得到名字
+          var wn = PA.OperaHouse && PA.MAP.opera && PA.OperaHouse.hides(e) || PA.MAP.casino && PA.CasinoLaw && PA.CasinoLaw.sheathed(e.id) ? '' : ' · ' + doing;      // V0.54：戴著半邊面具的敵人只看得到名字
           var w1 = og.measureText(name).width, w2 = og.measureText(wn).width, x0 = sxp - (w1 + w2) / 2;
           var hurt = v && now - v.hurtT >= 0 && now - v.hurtT < 0.35;
           if (CM) CM.box(e.id, x0, syp - px, w1 + w2, px * 1.25);          // V0.35：隊友的短句要讓開名字
@@ -1746,6 +1750,7 @@
       if (PA.BossView && st.bo) PA.BossView.overlay(og, k, cam, st.ents, st.bo, now, PA.Net ? PA.Net.myId : 0);
       if (PA.Heist) PA.Heist.overlay(og, k, cam, o.w, o.h, st.selfEnt);      // V0.22：指向煙囪、禮物的箭頭
       if (PA.Elegy) PA.Elegy.overlay(og, k, cam, now);      // 女妖的三行歌詞（V0.53）
+      if (PA.MAP.casino && PA.Casino) PA.Casino.overlay(og, k, cam, o.w, o.h);      // V0.56：賭場的人說的話
       if (CM) CM.overlay(og, k, cam, o.w, o.h, st, function (e) { var v = st.vis[e.id]; return e.y - 16 - liftOf(e) - (v ? riseOf(e, v, now) : 0) - (charOf(e).overflow && PA.CHARACTERS.overflowOfBits(charOf(e), e.ps || 0) ? 3 : 0); });      // V0.35：隊友頭上的短句、集火的準星
       if (PA.Story && PA.Story.on) PA.Story.overlay(og, k, cam, o.w, o.h);      // 劇本（V0.13）：頭上的話、指路的箭頭、按 F 做什麼
 

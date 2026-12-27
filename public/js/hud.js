@@ -821,7 +821,7 @@
       skinHud(s, width);                                    // V0.17（皮行者）
       width('hud-st-bar', s.st / (s.stMax || CFG.STAMINA_MAX));
       // 大劍（V0.49.1）：體力條上標出一刀要多少，不夠就變成暗紅
-      var hw = W[s.w], hc = hw && hw.heft && !(s.go && s.go.champ > 0) ? hw.heft.stamina || 0 : 0, sc = s.ex || (hc && s.st < hc * (s.stMax || CFG.STAMINA_MAX) - 0.05) ? (hc ? '#a8483c' : '#7a5d6a') : '#3e9be6';
+      var hw = W[s.w], hc = hw && hw.heft && !(PA.Net.eq && PA.Net.eq.free) && !(s.go && s.go.champ > 0) ? hw.heft.stamina || 0 : 0, sc = s.ex || (hc && s.st < hc * (s.stMax || CFG.STAMINA_MAX) - 0.05) ? (hc ? '#a8483c' : '#7a5d6a') : '#3e9be6';
       if (last.hc !== hc) { last.hc = hc; el['hud-st-need'].style.left = hc * 100 + '%'; cls(el['hud-st-need'], 'hidden', !hc); }
       if (last.sc !== sc) { last.sc = sc; el['hud-st-bar'].style.background = sc; }
 

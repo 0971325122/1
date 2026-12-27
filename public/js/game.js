@@ -1334,6 +1334,9 @@
       case 'lmh': case 'lmf': case 'lmc': case 'lmw': case 'lmn': case 'hfg': case 'hfh': case 'hfb':
         if (PA.OperaHouse) PA.OperaHouse.onEvent(e, t, bctx(quiet));
         break;
+      case 'GA': case 'GB': case 'GE': case 'GF': case 'GI': case 'GJ': case 'GK': case 'GN': case 'GP': case 'GQ': case 'GR': case 'GS': case 'GU': case 'GW': case 'GX': case 'GZ':      // 第 6 批：賭局（格式在 server/gamble.js、casinoperk.js、patrons.js）
+      case 'cp': case 'cu': case 'cb': case 'cy': case 'cd': case 'cr': case 'cq': case 'ci': case 'cx':      // 第 5 批：犯規、警衛、罰金、小黑屋、註冊、離場、撿籌碼、一句話
+      case 'cg': case 'cf': case 'cl': case 'ck': if (PA.Casino) PA.Casino.onEvent(e, t); break;      // 賭場（V0.56；事件格式在 server/casino.js）：被擋在門外、到了另一層、電梯出發、上鎖
       // 女妖（V0.51；事件格式在 server/banshee.js）
       case 'vma': case 'vml': case 'vmd': case 'vmi': case 'vcd': case 'vsp': case 'vkw': case 'vtr': case 'vst': case 'vhy':
         if (EL) EL.onEvent(e, t, bctx(quiet));
@@ -1693,6 +1696,7 @@
       case 'spawn': {
         v = V(id); v.spawnT = t; v.has = false; v.hurtT = -9; v.swingT = -9; v.downBy = 0; v.grabTarget = 0; v.punchT = -9; v.leap = null; v.airH = 0; v.chargeCode = 0;
         if (charOfId(id).boss) break;                     // Boss（V0.10）的降臨在 'bo' 事件
+        if (PA.MAP.casino && isNpc(id)) break;            // 賭場的警衛（V0.56）：來接班，沒有特效
         if (isNpc(id)) {                                  // 喪屍（V0.9）：從地底爬出來，沒有重生的光柱；食腐者（V0.9.1）從祭壇四周的地裡爬出來
           if (!quiet) { if (charOfId(id).summon) { PA.Requiem.broodRise(e[2], e[3]); if (nearCam(e[2], e[3], 220)) Audio.play('spawn', e[2], e[3], undefined, 0.25); } else FX.zombieRise(e[2], e[3], charOfId(id).look.accent); }
           break;
@@ -1850,7 +1854,7 @@
         else if (e[2] === 2) HUD.toast('第 ' + e[1] + ' 波清除！' + e[3] + ' 秒後下一波', '#8fffb0', 'kill');
         break;
       }
-      case 'left': if (!(sides() && /^電腦·/.test(nameOf(id)))) HUD.feed([nameOf(id), '離開了戰場']);      // V0.22：補位的電腦來來去去，不用說
+      case 'left': if (Net.mode && Net.mode.casino) { if (!isNpc(id)) HUD.feed([nameOf(id), '離開了賭場']); } else if (!(sides() && /^電腦·/.test(nameOf(id)))) HUD.feed([nameOf(id), '離開了戰場']);      // V0.22：補位的電腦來來去去，不用說
         delete vis[id]; dropSpear(id); break;
       case 'gone': HUD.feed([nameOf(id), '斷線了']); break;
       case 'back': HUD.feed([nameOf(id), '重新連線了']); break;
@@ -1951,6 +1955,7 @@
     var r = Net.roster[e.id], c;
     if (drama() || e.skin || (r && (r.alias || r.npc)) || (e.fl & (FL.DOWN | FL.DASH | FL.GRAB)) || MUTE_ACT[e.act] || PA.CHARACTERS.mountedOfBits(e.ps || 0)) return;
     if (charOfId(e.id).silent) return;                     // V0.36：移動沒有腳步聲的角色（神父）
+    if (PA.CasinoArt && PA.MAP && PA.MAP.casino && PA.CasinoArt.grass(e.x, e.y + 8)) return;      // V0.56：溫室的草地，踩上去沒有聲音
     v.stepD = (v.stepD || 0) + d;
     var run = !!(e.fl & FL.SPRINT), len = run ? STRIDE_RUN : STRIDE;
     if (v.stepD < len) return;
@@ -2170,6 +2175,7 @@
     if (!Net.joined) {                                    // 主畫面：鏡頭在地圖上慢慢巡航
       var tt = nowS() * 0.07;
       tx = MAP.PW / 2 + Math.cos(tt) * Math.max(0, MAP.PW / 2 - 300); ty = MAP.PH / 2 + Math.sin(tt * 1.7) * Math.max(0, MAP.PH / 2 - 180);
+      if (MAP.casino) { var cb = MAP.casino.floors[0].box; tx = cb.x + cb.w / 2 + Math.cos(tt) * (cb.w / 2 - 300); ty = cb.y + cb.h / 2 + Math.sin(tt * 1.7) * (cb.h / 2 - 180); }      // V0.56：樓層之間是空的，只在地面層巡航
     } else {
       if (isOut()) {                                       // Boss 模式（V0.10）復活次數用完：鏡頭跟著還站著的隊友
         for (var wi = 0; wi < state.ents.length; wi++) if (state.ents[wi].alive && !state.ents[wi].me && !isNpc(state.ents[wi].id)) { myLast.x = state.ents[wi].x; myLast.y = state.ents[wi].y; break; }
@@ -2201,6 +2207,7 @@
   function findPrompt(me) {
     var best = 1e9, found = false, i, d2, MAP = PA.MAP, sups = MAP.supplies || [], key = Touch && Touch.active ? '' : '按 F ';
     state.nearItem = 0;
+    if (PA.Casino && PA.Casino.on()) { var czp = PA.Casino.prompt(me, key); if (czp) return czp; }      // V0.56：通風口、跳下迴廊、包廂上鎖
     if (Net.me && Net.me.gq) { prompt.x = me.x; prompt.y = me.y + 34; prompt.text = key + '同意，讓 ' + nameOf(Net.me.gq[0]) + ' 把你擲出去（' + Math.ceil(Net.me.gq[1]) + '）'; prompt.color = '#f2c25a'; return prompt; }      // V0.45：伺服器也是先看這個
     for (i = 0; i < sups.length; i++) {
       var sp = sups[i], ddx = sp.x - me.x, ddy = sp.y - me.y; d2 = ddx * ddx + ddy * ddy;
@@ -2262,6 +2269,7 @@
     if (FN) FN.update(dt, t);                             // 福爾圖娜的特效（V0.33）
     if (CO) CO.update(FX.stopped ? 0 : dt, t);            // 歌利亞的特效（V0.45）
     if (PA.OperaHouse) PA.OperaHouse.update(FX.stopped ? 0 : dt, t);      // 歌劇院的水晶燈（V0.54）
+    if (PA.Casino) PA.Casino.update(dt, t, me);           // 賭場的門、小地圖、大地圖（V0.56）
     if (EL) EL.update(FX.stopped ? 0 : dt, t, state.ents);            // 女妖的特效（V0.51）
     if (EN) EN.update(dt, t);                             // 樂團指揮的特效、樂曲（V0.47）
     if (MQ) MQ.update(FX.stopped ? 0 : dt, t);            // 魅影的特效（V0.43）
@@ -2276,6 +2284,7 @@
     for (var i = state.corpseN - 1; i >= 0; i--) if (t - corpses[i].t > 8) {      // 過期的屍體：跟最後一具交換後縮短
       var c = corpses[i]; state.corpseN--; corpses[i] = corpses[state.corpseN]; corpses[state.corpseN] = c;
     }
+    if (PA.Casino && PA.Casino.state.snap) { PA.Casino.state.snap = false; camSnap = true; }      // V0.56：到了另一層樓，鏡頭直接跳過去
     updateCamera(dt, me);
     FX.view(cam);
     var ear = drama() ? ST.ear() : me;
@@ -2393,6 +2402,7 @@
     else for (k in vis) { vis[k].has = false; vis[k].downBy = 0; vis[k].grabTarget = 0; }
     state.corpseN = 0; lastNum = {}; FX.reset(); if (GD) GD.reset(); if (WH) WH.reset(); if (AL) AL.reset(); if (DS) DS.reset(); if (GS) GS.reset(); if (LV) LV.reset(); if (YU) YU.reset(); if (KG) KG.reset(); if (FN) FN.reset(); if (HZ) HZ.reset(); if (PA.Clash) PA.Clash.reset(); if (CM) CM.reset(); if (OR) OR.reset(); fakes.length = 0; if (PA.BossView) PA.BossView.reset(); if (PA.Huh) PA.Huh.reset(); camSnap = true; acc = 0; hitMark = 0; zoomHold = 0;
     if (PA.OperaHouse) PA.OperaHouse.reset();            // V0.54
+    if (PA.Casino && full) PA.Casino.reset();            // V0.56
     if (EL) EL.reset();                                  // V0.51
     if (EN) EN.reset();                                  // V0.47
     if (MQ) MQ.reset();                                  // V0.43
@@ -2470,6 +2480,7 @@
       Audio.play('dry');
     }
     Input.on('weapon', function (i) {
+      if (PA.Casino && PA.Casino.liftKey(i)) return;    // V0.56：站在電梯裡的時候，數字鍵是選樓層
       if (YU && YU.menuKey(i)) return;                  // V0.21：煙囪選單開著的時候，1、2、3 是選煙囪
       if (drama()) { ST.number(i); return; }            // 劇本（V0.13）：數字鍵 = 選一個
       var l = slotList();
@@ -2489,7 +2500,9 @@
     Input.on('click', function () { if (drama()) ST.click(); });
     Input.on('board', function (on) { if (drama()) ST.board(on); else HUD.bigBoard(on && Net.joined && Net.match.state !== 2); });
     Input.on('aux', function () { if (YU && !drama() && Net.joined && Net.char && Net.char.aux && Net.char.aux.kind === 'flue') YU.openMenu(entOf(Net.myId), HUD); });      // V0.21：V 叫出煙囪選單
-    Input.on('menu', function () { if (YU && YU.menu) { YU.closeMenu(); return; } if (drama()) ST.back(); else HUD.toggleSettings(); });
+    Input.on('member', function () { if (PA.Pit && PA.Casino && PA.Casino.playing()) PA.Pit.card(); });      // V0.56：N 鍵，賭場的會員卡
+    Input.on('map', function () { if (PA.Casino && PA.Casino.playing()) PA.Casino.toggle(); });      // V0.56：M 鍵，賭場的大地圖
+    Input.on('menu', function () { if (PA.Casino && PA.Casino.close()) return; if (YU && YU.menu) { YU.closeMenu(); return; } if (drama()) ST.back(); else HUD.toggleSettings(); });
 
     HUD.on('settings', function (on) { syncInput(); if (Touch) Touch.settings(on); if (OR) OR.settings(on); });
     HUD.on('join', function (name) {
@@ -2518,7 +2531,7 @@
     Net.on('roster', function (joined) {
       rebuildNames();
       drawBoard();
-      if (!Net.story) (joined || []).forEach(function (id) { if (id !== Net.myId && !isNpc(id)) HUD.feed([nameOf(id), '加入了戰場']); });
+      if (!Net.story) (joined || []).forEach(function (id) { if (id !== Net.myId && !isNpc(id)) HUD.feed([nameOf(id), Net.mode && Net.mode.casino ? '走進了賭場' : '加入了戰場']); });
     });
     Net.on('damage', drawBoard);                          // Boss 模式（V0.10）：一秒一次的傷害統計
     Net.on('event', onEvent);

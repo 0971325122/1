@@ -222,6 +222,7 @@ const hooks = {
     }));
   },
   onMatchEnd(summary) { if (store.enabled) quiet(store.recordMatch(summary)); },
+  onCasino(pid, d) { if (store.enabled && pid) quiet(store.casinoSave(pid, d)); },      // V0.56：賭場的會員等級、帶走多少籌碼
   // V0.36.2：管理員指令的紀錄——誰、什麼時候、哪個房間、什麼指令、有沒有執行。寫進主機的紀錄（Render 的 Logs 頁看得到），不受 LOG_LEVEL 影響
   onAdmin(e) {
     console.log('[' + e.at + '] 管理員指令 ' + JSON.stringify({ room: e.room, mode: e.mode, player: e.id, name: e.name, pid: e.pid, ip: e.ip, cmd: e.cmd, ok: e.ok, note: e.note }));
@@ -427,6 +428,7 @@ io.on('connection', (socket) => {
       if (no !== joinNo) { cb({ ok: false, error: '已經離開了' }); return; }
     }
     const mode = MODES.get(data.mode) ? data.mode : 'ffa';
+    if (!legacy && MODES.get(mode).trial && !testAllowed(data.tk, ip)) { cb({ ok: false, error: '「' + MODES.get(mode).name + '」還在製作中，還沒開放' }); return; }      // V0.56
     if (!legacy && !modeOpen(mode)) { cb({ ok: false, error: '「' + MODES.get(mode).name + '」的活動已經結束了', events: eventCaps() }); return; }      // V0.22
     const mapId = !MODES.get(mode).map && typeof data.map === 'string' && MAPS.byId[data.map] ? data.map : null;
     const M = MODES.get(mode), boss = M.boss && typeof data.boss === 'string' && M.boss.list.indexOf(data.boss) >= 0 ? data.boss : null;      // Boss 模式（V0.10）
@@ -444,6 +446,8 @@ io.on('connection', (socket) => {
     const p = r.addPlayer(socket, name, { loadout, pid: ident ? ident.id : null, rk });
     if (!p) { cb({ ok: false, error: '房間滿了，請再試一次' }); return; }
     room = r; player = p;
+    if (r.casino && store.enabled && ident) quiet(Promise.resolve(store.casinoOf(ident.id)).then((d) => { if (r.casino && r.players.get(socket.id) === p) r.casino.member(p, d); }));      // V0.56：讀出會員等級
+    if (r.casino) r.casino.enter(p, { test: testAllowed(data.tk, ip), nodb: !(store.enabled && ident) });      // V0.56：能用測試用角色的人可以自己調會員等級試走
     if (r.story) r.story.onMessage(p, ['ending', data.story && data.story.ending]);      // V0.13：結尾過場的設定，每個人各自一份（之後改了再送一次）
     if (store.enabled && ident) {
       try { quiet(store.touchName(ident.id, name)); if (Number.isInteger(data.slot)) quiet(store.useLoadout(ident.id, data.slot)); } catch (e) { /* 不影響加入 */ }
@@ -473,6 +477,7 @@ io.on('connection', (socket) => {
   socket.on('u', () => { if (player && allow(false)) room.onUse(player); });
   socket.on('k', (id) => { if (player && allow(false) && room.onPick(player, id) === false) badPacket(); });      // V0.21：聖誕魔人的煙囪選單選了哪一座
   socket.on('y', (d) => { if (player && allow(false) && room.story && room.story.onMessage(player, d) === false) badPacket(); });      // V0.13：劇本裡從畫面上點的（台詞往下、關文件…）
+  socket.on('z', (d) => { if (player && allow(false) && room.casino && room.casino.onMessage(player, d) === false) badPacket(); });      // V0.56：賭場（格式在 server/casino.js 開頭）
   // V0.42：真人說話（標記、輪盤、隊長的指令）。格式和檢查在 server/orders.js；回應 { ok } 或 { ok: 0, why }
   socket.on('c', (d, cb) => { if (!player || !allow(false)) return; const r = room.onSay(player, d); if (r === false) badPacket(); else fn(cb)(r); });
   socket.on('pg', (t, cb) => { if (allow(false) && typeof cb === 'function') cb(t); });

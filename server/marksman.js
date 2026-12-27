@@ -298,7 +298,7 @@ function install(Room, T) {
   P.tickPact = function (p, now) {
     const t = p.pt;
     if (!t) {
-      if (this.coop || this.story || !p.chr.pact.unlock) p.pt = { st: PT.EXEMPT, n: 0, id: 0, sid: null };      // 沒有敵方玩家的模式：不觸發詛咒，技能直接解鎖
+      if (this.coop || this.story || this.casino || !p.chr.pact.unlock) p.pt = { st: PT.EXEMPT, n: 0, id: 0, sid: null };      // 沒有敵方玩家的模式：不觸發詛咒，技能直接解鎖
       else this.pactDraw(p, 0);
       return;
     }

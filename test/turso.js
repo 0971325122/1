@@ -146,7 +146,7 @@ const rejects = async (p, re, what) => { let e = null; try { await p; } catch (x
     try {
       assert(await T.start() === false && T.enabled === false, '應該是停用');
       F.down = false; for (let i = 0; i < 300 && !T.enabled; i++) await sleep(10);
-      assert(T.enabled && T.version === 8, '沒有自己連上');
+      assert(T.enabled && T.version === 10, '沒有自己連上');
     } finally { T.close(); await F.stop(); }
   });
   await test('排行榜短時間內重複問只查一次（亂填排序也一樣）；有新戰績就重新查', async () => {
@@ -168,7 +168,7 @@ const rejects = async (p, re, what) => { let e = null; try { await p; } catch (x
     const local = path.join(H.ROOT, 'data', 'pixel-arena.db'), had = fs.existsSync(local);
     let S = await H.startServer(PORT, env(F));
     try {
-      const hz = await H.getJson(PORT, '/healthz'); assert(hz.db === true && hz.dbKind === 'turso' && hz.schema === 8, J(hz));
+      const hz = await H.getJson(PORT, '/healthz'); assert(hz.db === true && hz.dbKind === 'turso' && hz.schema === 10, J(hz));
       const A = new H.Bot('甲', PORT); await A.connect();
       // hello 還沒回來就送 join：要等登入完成，這一場才有主人
       const ph = A.call('hello', { name: '甲' }), pj = A.call('join', { name: '甲', mode: 'ffa', map: 'city', loadout: { c: 'wendigo' }, slot: 0 });

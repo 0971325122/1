@@ -3120,6 +3120,12 @@
     }] }]
     }
   });
+  // V0.56 第 5 批：賭場的警衛（電腦控制，選不到；樣子由 public/js/casinofolk.js 畫，規則在 server/casinolaw.js）。只會抓人，不會打人
+  CHARACTERS.push({
+    id: 'cz_guard', name: '警衛', en: 'Guard', npc: true, desc: '賭場的警衛。看到犯規的人會追上來。',
+    stats: { hp: 160, speed: 76 }, weapons: ['fists'],      // 移速比一般人慢一點點：一直衝刺甩得掉一個，甩不掉一群
+    look: { head: 'hair', coat: '#2c3352', skin: '#dba67c', hair: '#2a1d18', boots: '#1c1a22', pack: '#252b47', accent: '#e0b84a', build: 1.1 }
+  });
   // ==================================================================
 
   var list = [], byId = {};

@@ -1,0 +1,54 @@
+/* PIXEL ARENA - 賭場模式（V0.56；public/js/casino.js）：右上角的會員卡和小地圖、大地圖 */
+#hud.casino #hud-score, #hud.casino #hud-board, #hud.casino #hud-hp .bar.st { display: none; }
+#hud-casino { right: var(--u); top: var(--u); width: calc(var(--u) * 14); padding: calc(var(--u) * 0.45) calc(var(--u) * 0.55); pointer-events: auto; cursor: pointer; }
+#hud-casino .cz-head { display: flex; align-items: center; gap: 0.5em; margin-bottom: 0.3em; }
+#hud-casino .cz-card { width: calc(var(--u) * 1.95); height: calc(var(--u) * 1.35); image-rendering: pixelated; }
+#hud-casino .cz-mini { display: block; width: 100%; image-rendering: pixelated; background: #14111b; border: 2px solid var(--ink); }
+#hud-casino .cz-foot { display: flex; justify-content: space-between; gap: 0.6em; margin-top: 0.25em; font-size: calc(var(--u) * 0.85); white-space: nowrap; }
+#hud-casino .cz-foot span { overflow: hidden; text-overflow: ellipsis; color: #ffe9b0; } #hud-casino .cz-foot i { font-style: normal; color: var(--dim); }
+body.touch #hud-casino { right: auto; left: 50%; transform: translateX(-50%); top: var(--touch-t, 6px); width: calc(var(--u) * 9.5); font-size: var(--u); z-index: 2; touch-action: none; }
+body.touch #hud-casino .cz-foot i { display: none; }
+
+#casino-map { position: absolute; inset: 0; z-index: 4; display: flex; align-items: center; justify-content: center; background: rgba(8, 6, 12, 0.6); cursor: default; }
+#casino-map .cz-win { width: min(96vw, 128vh); height: 94vh; display: flex; flex-direction: column; gap: calc(var(--u) * 0.45); background: rgba(20, 18, 28, 0.95); }
+#casino-map .cz-top { display: flex; align-items: center; gap: 0.9em; flex-wrap: wrap; } #casino-map .cz-top > b { color: #ffe3a0; font-size: 1.15em; margin-right: auto; }
+#casino-map button { font: inherit; font-size: 0.88em; color: var(--text); background: #2b2e3a; border: 2px solid var(--ink); padding: 0.18em 0.6em; cursor: pointer; } #casino-map button:hover { background: #3b3f4e; }
+#casino-map button.on { background: #7a5520; color: #fff3cf; } #casino-map button:disabled { opacity: 0.4; cursor: default; background: #2b2e3a; }
+#casino-map .cz-tabs { display: flex; gap: 0.3em; }
+#casino-map .cz-canvas { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; } #casino-map .cz-canvas canvas { background: #14111b; border: 2px solid var(--ink); cursor: crosshair; }
+#casino-map .cz-legend { display: flex; flex-wrap: wrap; gap: 0.2em 0.9em; font-size: calc(var(--u) * 0.85); } #casino-map .cz-legend span { display: inline-flex; align-items: center; gap: 0.35em; }
+#casino-map .cz-legend canvas { width: calc(var(--u) * 1.45); height: calc(var(--u) * 1); image-rendering: pixelated; } #casino-map em { font-style: normal; } #casino-map .no { width: 0.9em; height: 0.9em; background: #5a5560; border: 2px solid var(--ink); }
+#casino-map .cz-note { color: var(--dim); font-size: calc(var(--u) * 0.88); min-height: 1.3em; }
+#casino-map .cz-test { display: flex; flex-wrap: wrap; gap: 0.25em; align-items: center; font-size: calc(var(--u) * 0.88); }
+/* 矮的螢幕（手機橫拿）：地圖放左邊、說明放右邊，地圖才夠大 */
+@media (max-height: 560px) {
+  #casino-map .cz-win { width: 98vw; height: 98vh; display: grid; grid-template-columns: minmax(0, 1fr) 13.5em; grid-template-rows: auto auto auto 1fr; gap: 0.3em 0.7em; font-size: 11px; }
+  #casino-map .cz-top { grid-column: 1 / 3; } #casino-map .cz-canvas { grid-column: 1; grid-row: 2 / 5; }
+  #casino-map .cz-legend, #casino-map .cz-note, #casino-map .cz-test { grid-column: 2; font-size: 11px; } #casino-map .cz-test { align-content: flex-start; overflow: auto; }
+  #casino-map .cz-legend canvas { width: 16px; height: 11px; }
+}
+body.touch #casino-map .cz-legend { gap: 0 0.7em; } body.touch #casino-map button { min-height: 30px; min-width: 34px; }
+#casino-map .cz-tabs button.me::after { content: '●'; color: #ff5a8a; margin-left: 0.35em; font-size: 0.8em; }
+
+/* 電梯：站進去就出現 */
+#casino-lift { left: 50%; bottom: calc(var(--u) * 8.4); transform: translateX(-50%); pointer-events: auto; z-index: 3; min-width: calc(var(--u) * 17); display: flex; flex-direction: column; gap: 0.25em; }
+#casino-lift > b { color: #ffe3a0; }
+#casino-lift button { display: flex; align-items: center; gap: 0.6em; font: inherit; color: var(--text); background: #2b2e3a; border: 2px solid var(--ink); padding: 0.28em 0.6em; cursor: pointer; text-align: left; }
+#casino-lift button:hover:not(:disabled) { background: #7a5520; } #casino-lift button:disabled { opacity: 0.62; cursor: default; }
+#casino-lift button.here { opacity: 0.75; background: #22303a; } #casino-lift button.want { outline: 2px solid #ffd34d; } #casino-lift button.go { opacity: 1; background: #7a5520; }
+#casino-lift em { font-style: normal; flex: 1; } #casino-lift i { font-style: normal; color: var(--dim); font-size: 0.85em; } #casino-lift canvas { width: 26px; height: 18px; image-rendering: pixelated; }
+body.touch #casino-lift { bottom: auto; top: calc(var(--touch-t, 6px) + var(--u) * 11); min-width: 0; padding: 6px 8px; font-size: 13px; } body.touch #casino-lift .key { display: none; } body.touch #casino-lift button { min-height: 36px; min-width: 170px; }
+
+/* 換樓層的那一下：黑幕一階一階退掉 */
+#casino-fade { position: absolute; inset: 0; background: #08060c; opacity: 0; pointer-events: none; z-index: 1; }
+#casino-fade.on { animation: czfade 0.45s steps(6) forwards; }
+@keyframes czfade { 0% { opacity: 1; } 25% { opacity: 1; } 100% { opacity: 0; } }
+
+/* 第 5 批：籌碼、通緝星、面板 */
+#hud-casino .cz-cash { display: flex; align-items: center; gap: 0.4em; margin-bottom: 0.3em; } #hud-casino .cz-cash b { color: #ffd34d; flex: 1; } #hud-casino .cz-cash canvas { width: calc(var(--u) * 1.2); height: calc(var(--u) * 1.2); image-rendering: pixelated; } #hud-casino .cz-cash .cz-stars { width: calc(var(--u) * 5.5); height: calc(var(--u) * 0.88); }
+#casino-info { left: 50%; top: calc(var(--u) * 1); transform: translateX(-50%); color: #ffb8bb; white-space: nowrap; } body.touch #casino-info { top: auto; bottom: 34px; font-size: 13px; padding: 3px 8px; }
+#casino-held, #casino-out, #casino-card { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); z-index: 5; text-align: center; padding: calc(var(--u) * 1.2) calc(var(--u) * 1.8); pointer-events: auto; cursor: default; max-width: 92vw; box-sizing: border-box; }
+#casino-held > b, #casino-out > b, #casino-card > b { display: block; font-size: 1.35em; color: #ffe3a0; } #casino-held > b { color: #ff9a9e; } #casino-held p, #casino-out p, #casino-card p { margin: 0.6em 0 0.9em; } #casino-card p { margin-bottom: 0; color: var(--dim); }
+#casino-card canvas { width: 156px; height: 108px; image-rendering: pixelated; display: block; margin: 0 auto 0.8em; animation: czcard 0.5s steps(5); }
+@keyframes czcard { 0% { transform: scaleX(0.05); } 100% { transform: scaleX(1); } }
+.cz-pick { display: flex; gap: 0.7em; justify-content: center; flex-wrap: wrap; } .cz-pick button { font: inherit; color: var(--text); background: #2b2e3a; border: 2px solid var(--ink); padding: 0.55em 1em; cursor: pointer; } .cz-pick button:hover:not(:disabled) { background: #7a5520; } .cz-pick button:disabled { opacity: 0.55; cursor: default; } body.touch .cz-pick button { min-height: 44px; }

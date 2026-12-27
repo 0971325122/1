@@ -121,7 +121,7 @@ function install(Room, T) {
     this.events.push(bury > 0 ? ['gsw', p.id, p.w, r2(up), r2(on), r2(bury)] : ['gsw', p.id, p.w, r2(up), r2(on)]);
   };
   // 這一刀要幾點體力（勇士歌利亞作用中不用）
-  P.heftCost = function (p, w) { return p.gol ? 0 : (w.heft.stamina || 0) * p.eq.stMax; };
+  P.heftCost = function (p, w) { return p.gol || p.eq.free ? 0 : (w.heft.stamina || 0) * p.eq.stMax; };
   P.tickHeft = function (p, now) {
     const s = p.gs, w = WEAPONS[s.w];
     if (now >= s.hitAt - EPS) {

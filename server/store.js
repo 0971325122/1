@@ -31,6 +31,7 @@ PROGRESS.UNLOCKS.forEach(u => { UNLOCK_BY_ID[u.id] = u; });
 
 function sha(s) { return crypto.createHash('sha256').update(String(s)).digest('hex'); }
 function nowSec() { return Math.floor(Date.now() / 1000); }
+let lastRev = 0; function casinoRev() { lastRev = Math.max(lastRev + 1, Date.now()); return lastRev; }      // 賭場資料寫入的先後（V0.56）
 function int(v) { v = Number(v); return Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0; }
 
 function listMigrations() {
@@ -95,6 +96,11 @@ class StoreLogic {
     ]));
     yield* this.checkUnlocks(id);
   }
+
+  // ------------------------------------------------------------------ 賭場的會員資料（V0.56）
+  *casinoOf(id) { const r = yield get('SELECT level, credit, debt, best, total, grudge FROM casino_members WHERE player_id = ?', id); return r ? { level: r.level, credit: r.credit, debt: r.debt, best: r.best, total: r.total, grudge: r.grudge } : { level: 0, credit: 0, debt: 0, best: 0, total: 0, grudge: 0 }; }
+  // 等級和信用會升也會降，所以整筆蓋過去；d.rev 是寫的先後，比較舊的（重送、晚到的）不會蓋掉比較新的。最高淨賺只會往上
+  *casinoSave(id, d) { yield run('INSERT INTO casino_members (player_id, level, credit, debt, best, total, grudge, rev, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(player_id) DO UPDATE SET level = excluded.level, credit = excluded.credit, debt = excluded.debt, best = MAX(best, excluded.best), total = excluded.total, grudge = excluded.grudge, rev = excluded.rev, updated_at = excluded.updated_at WHERE excluded.rev >= rev', id, int(d.level), int(d.credit), int(d.debt), int(d.best), Number.isSafeInteger(d.total) ? d.total : 0, d.grudge ? 1 : 0, casinoRev(), nowSec()); }
 
   *touchName(id, name) { yield run('UPDATE players SET name = ?, last_seen = ? WHERE id = ?', name, nowSec(), id); }
 
@@ -324,7 +330,7 @@ class Store {
       enabled: false, kind: 'off', reason, version: 0,
       hello() { return null; }, profile() { return null; }, saveLoadouts() { return null; },
       setTitle() { return null; }, addStats() { return null; }, recordMatch() {}, useLoadout() {}, loadoutAt() { return null; },
-      leaderboard() { return []; }, recentMatches() { return []; }, touchName() {}, close() {}
+      leaderboard() { return []; }, recentMatches() { return []; }, touchName() {}, casinoOf() { return null; }, casinoSave() {}, close() {}
     };
   }
 
@@ -387,7 +393,7 @@ class Store {
 
 // 對外的方法：StoreLogic 有的，Store 都有一個同名、直接回傳結果的版本
 const logic = new StoreLogic();
-const METHODS = ['hello', 'touchName', 'profile', 'leaderboard', 'recentMatches', 'saveLoadouts', 'useLoadout', 'loadoutAt', 'setTitle', 'addStats', 'recordMatch'];
+const METHODS = ['hello', 'touchName', 'profile', 'leaderboard', 'recentMatches', 'saveLoadouts', 'useLoadout', 'loadoutAt', 'setTitle', 'addStats', 'recordMatch', 'casinoOf', 'casinoSave'];
 for (const m of METHODS) Store.prototype[m] = function (...args) { return this.drive(logic[m](...args)); };
 
 module.exports = { Store, logic, listMigrations, nowSec, VERSION: CFG.VERSION };

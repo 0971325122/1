@@ -56,6 +56,8 @@
     else if (e.code === 'KeyG') latch.thr = true;
     else if (e.code === 'KeyR') { latch.kr = true; emit('reload'); }    // R：裝填，也是終結技（V0.8.1；兩個都送，伺服器看角色有沒有）
     else if (e.code === 'KeyF') emit('use');
+    else if (e.code === 'KeyN') emit('member');     // V0.56：賭場的會員卡
+    else if (e.code === 'KeyM') emit('map');        // V0.56：賭場的大地圖
     else if (e.code === 'Tab') emit('board', true);
     else if (/^Digit[1-9]$/.test(e.code)) emit('weapon', +e.code.charAt(5) - 1);
     else if (/^Numpad[1-9]$/.test(e.code)) emit('weapon', +e.code.charAt(6) - 1);
@@ -136,6 +138,7 @@
       if (keys.KeyG || latch.thr) b |= IN.THROW;      // 投擲物（同時按住右鍵 = 輕拋）
       latch.fire = latch.k1 = latch.k2 = latch.k3 = latch.k4 = latch.k5 = latch.kx = latch.kr = latch.thr = latch.alt = false;
       if (PA.Touch) b = PA.Touch.bits(b);         // 觸控操作的位元（沒有在用觸控時原樣回傳）
+      if (PA.Casino && PA.Casino.mapOpen) b &= ~(IN.FIRE | IN.ALT);      // V0.56：大地圖開著，點地圖不算攻擊
       if (PA.Orders && PA.Orders.open && !(PA.DevilShot && PA.DevilShot.drawing)) b &= ~IN.FIRE;      // V0.42：輪盤開著，普攻停住（魔彈的法陣畫到一半不算放開）
       return b;
     }
