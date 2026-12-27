@@ -324,12 +324,13 @@ function install(Room, T) {
   // ------------------------------------------------------------------ 給真人的建議
   // 場上的情況：我方佔多少、放得出哪幾首、從頭再奏救得到幾個人（電腦的指揮也用，server/batonbot.js）
   P.bandView = function (p, now) {
-    let us = 0, them = 0, mates = 0, dead = 0, regain = 0, soon = false, lose = 0, hurt = 0, window = 9, foe = 1e9, calm = true, up = 0;
+    let us = 0, them = 0, mates = 0, dead = 0, regain = 0, soon = false, lose = 0, hurt = 0, window = 9, foe = 1e9, calm = true, up = 0, other = false;
     const k = p.chr.ult, back = k ? k.back : 8;
     for (const q of this.players.values()) {
       if (q.gone || q.zb === 2) continue;
       const mine = q === p || this.ally(p, q), w = q.bo ? 1.5 : q.zb ? 0.25 : 1;
       if (mine) {
+        if (q !== p && q.play) other = true;
         if (q !== p && !q.zb) {
           mates++; if (q.alive) up++;
           if (this.savable(q, back, now)) { dead++; regain += k ? k.revive : 0; window = Math.min(window, back - (now - q.fellAt)); }
@@ -341,7 +342,7 @@ function install(Room, T) {
     if (!this.hasTeams()) us = 0.35 + 0.65 * p.hp / p.maxHp;
     const s = p.play, o = opusOf(p), min = p.chr.aux.minPlay;
     return { adv: us + them > 0 ? us / (us + them) : 0.5, nx: o.nx, cur: s ? s.k.piece : 0, sw: !!s && now - s.t0 >= min, rIn: k ? Math.max(0, p.ccd[k.cdUid] - now, o.nx === 4 ? o.c0 + min - now : o.nx < 4 ? 99 : 0) : 99, idle: s ? 0 : now - p.quiet,
-      calm: calm && foe > 260, mates, up, dead, regain, lose, hurt: up ? hurt / up : 0, soon, window: window - (k ? k.cast : 0), foe, turn: false,
+      calm: calm && foe > 260, mates, up, dead, regain, lose, hurt: up ? hurt / up : 0, soon, window: window - (k ? k.cast : 0), foe, turn: false, other,
       podium: now >= p.ccd[p.chr.aux.cdUid] };
   };
   P.tipOf = function (p, now) {

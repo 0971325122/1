@@ -224,6 +224,12 @@ const CR = (v) => Math.round(100 * (1 + (CFG.CRIT_MULT - 1) * v.eq.critTaken)); 
     let up = 0, songs = 0; for (let g = 0; g < 3; g++) { const w = squad(700 + g, { plain: true }), a = w.bot('A', 'conductor', SX - 150, SY, 0, 'normal'), b = w.bot('B', 'vampire', SX - 60, SY, 0, 'normal'), e = w.bot('C', 'wendigo', SX + 60, SY, 1, 'normal'); w.start(); w.tough(b.p); w.tough(e.p); w.on = (v) => { if (v[1] !== a.p.id) return; if (v[0] === 'opd' && v[2] === 2) up++; if (v[0] === 'oms') songs++; }; w.run(sec(70)); assert(!a.lastError, String(a.lastError)); }
     assert(up >= 2 && songs >= 3, `登台 ${up}、演奏 ${songs}`); return `登台 ${up} 次、演奏 ${songs} 首`;
   });
+  await test('隊上已經有人在演奏：一般電腦和夢魘的指揮都等他演完，不會蓋掉；演完才接著演自己的', () => {
+    for (const lv of ['normal', 'hard', 'nightmare']) {
+      const w = squad(900, { plain: true }), a = w.man('真人', 'conductor', SX - 150, SY, 0), b = w.bot('電腦', 'conductor', SX - 120, SY + 60, 0, lv), c = w.bot('C', 'vampire', SX - 60, SY, 0, lv), e = w.man('敵', 'wendigo', SX + 300, SY, 1); w.start(); w.tough(c.p); w.tough(e); mae(w.room, a, { up: 1 }); mae(w.room, b.p, { up: 1 }); w.run(sec(2)); assert(b.p.play, lv + ' 自己一個人的時候要會演奏');
+      let cut = 0, own = 0; w.on = (v) => { if (v[0] === 'ome' && v[1] === a.id && v[3] === 3) cut++; if (v[0] === 'oms' && v[1] === b.p.id) own++; }; mae(w.room, a, { song: 1 }); w.run(sec(6)); assert(a.play && !cut && !own, lv + ' 蓋掉了真人的 ' + [cut, own]); mae(w.room, a, { left: 0 }); w.run(sec(3)); assert(own >= 1, lv + ' 之後沒有接著演'); assert(!b.lastError, String(b.lastError));
+    }
+  });
   await test('打法資料寫齊：自己對每個正式角色、每個正式角色對他、測試用角色、每一種技能', () => {
     const all = CH.visible(false).map((c) => c.id).filter((id) => !/^t_/.test(id)), B = Book.BOOK.conductor; for (const id of all) { assert(B.vs[id] && B.vs[id].note, '少了對 ' + id); assert(Book.BOOK[id].vs.conductor && Book.BOOK[id].vs.conductor.note, id + ' 少了對他'); }
     const RV = require('../server/playbook-rivals.js').RIVALS; for (const k in RV) assert(RV[k].vs.conductor, k); for (const k of CO.skills.concat([POD, DC])) assert(Book.KINDS[k.kind], k.kind);
