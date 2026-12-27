@@ -124,7 +124,7 @@ exports.install = function (Casino) {
 
   // ------------------------------------------------------------------ 坐下休息（白金以上）：走動就停
   P.rest = function (p) { const s = p.cz; if (s.lv < RULES.rest.lv) return this.sayTo(p, SAY.rank, RULES.rest.lv); if (s.rest) { s.rest = null; return this.sayTo(p, SAY.unrest); } s.rest = { x: p.x, y: p.y, at: this.room.time + 1, a: (C.areaAt(p.x, p.y) || {}).id, talk: this.room.time + 6 }; return this.sayTo(p, SAY.rest, RULES.rest.heal); };
-  P.moveOf = function (p) { const f = p.cz && p.cz.fast; return (f && this.room.time < f.until ? f.mult : 1) * this.nook.moveOf(p); };
+  P.moveOf = function (p) { const f = p.cz && p.cz.fast; return (f && this.room.time < f.until ? f.mult : 1) * this.nook.moveOf(p) * this.lounge.moveOf(p); };
   P.lifeTick = function (now) {
     for (const p of this.room.players.values()) {
       const s = p.cz; if (!s || p.cg) continue; if (s.fast && now >= s.fast.until) s.fast = null; if (s.work) this.workTick(p, s, now);

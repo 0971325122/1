@@ -61,7 +61,8 @@
   }
   var nameCache = {};                                  // 玩家離開後名單就沒有他了，訊息列還是要叫得出名字
   function nameOf(id) { var r = Net.roster[id]; if (r) nameCache[id] = r.npc ? PA.CHARACTERS.at(r.ch).name : r.name; return nameCache[id] || ('玩家' + id); }   // 喪屍（V0.9）叫牠的角色名
-  function isNpc(id) { var r = Net.roster[id]; return !!(r && r.npc); }
+  var npcWas = {};      // V0.59：名單比「離開」早到，先記得哪些是電腦控制的人
+  function isNpc(id) { var r = Net.roster[id]; return r ? !!r.npc : !!npcWas[id]; }
   function entOf(id) { for (var i = 0; i < state.ents.length; i++) if (state.ents[i].id === id) return state.ents[i]; return null; }
   function posOf(id) { var e = entOf(id); return e ? e : null; }                        // 回傳的物件有 x, y（就是那位玩家本身）
   function nearCam(x, y, r) { var dx = x - (cam.x + View.w / 2), dy = y - (cam.y + View.h / 2); return dx * dx + dy * dy < r * r; }
@@ -1336,6 +1337,7 @@
         break;
       case 'GA': case 'GB': case 'GE': case 'GF': case 'GI': case 'GJ': case 'GK': case 'GN': case 'GP': case 'GQ': case 'GR': case 'GS': case 'GU': case 'GW': case 'GX': case 'GZ': case 'GT': case 'GC': case 'GH':      // 第 6 批：賭局（格式在 server/gamble.js、casinoperk.js、patrons.js）
       case 'cp': case 'cu': case 'cb': case 'cy': case 'cd': case 'cr': case 'cq': case 'ci': case 'cx':      // 第 5 批：犯規、警衛、罰金、小黑屋、註冊、離場、撿籌碼、一句話
+      case 'Lt': case 'Lm': case 'Lb': case 'Lw': case 'Lq': case 'Lp': case 'Lk': case 'Lh': case 'Lr': case 'Lg': case 'Ln':      // V0.59：休閒樓層（格式在 server/lounge.js）
       case 'Nt': case 'Np': case 'Nm': case 'Nb': case 'Ns': case 'Nq': case 'Nl': case 'Nw':      // V0.58：賭場的小東西（格式在 server/nook.js）
       case 'cg': case 'cf': case 'cl': case 'ck': if (PA.Casino) PA.Casino.onEvent(e, t); break;      // 賭場（V0.56；事件格式在 server/casino.js）：被擋在門外、到了另一層、電梯出發、上鎖
       // 女妖（V0.51；事件格式在 server/banshee.js）
@@ -2546,7 +2548,7 @@
     Net.on('roster', function (joined) {
       rebuildNames();
       drawBoard();
-      if (!Net.story) (joined || []).forEach(function (id) { if (id !== Net.myId && !isNpc(id)) HUD.feed([nameOf(id), Net.mode && Net.mode.casino ? '走進了賭場' : '加入了戰場']); });
+      for (var nk in Net.roster) npcWas[nk] = Net.roster[nk].npc; if (!Net.story) (joined || []).forEach(function (id) { if (id !== Net.myId && !isNpc(id)) HUD.feed([nameOf(id), Net.mode && Net.mode.casino ? '走進了賭場' : '加入了戰場']); });
     });
     Net.on('damage', drawBoard);                          // Boss 模式（V0.10）：一秒一次的傷害統計
     Net.on('event', onEvent);

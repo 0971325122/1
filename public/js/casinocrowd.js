@@ -43,7 +43,12 @@
     vend: function (o, add) { add(o.x, o.y + 27, 6, 'wait'); }, vendbad: function (o, add) { add(o.x, o.y + 27, 6, 'mad'); },
     cart: function (o, add) { add(o.x - 8, o.y + 22, 6, 'wait'); add(o.x + 16, o.y + 40, 6, 'wait'); },
     counter: function (o, add) { if (o.w > o.h) { add(o.x, o.y - 22, 2, 'wait'); add(o.x - 6, o.y - 48, 2, 'wait'); add(o.x + 8, o.y - 74, 2, 'wait'); } else for (var i = 0; i < 6; i++) add(o.x - 24, o.y - o.h / 2 + 24 + i * 34, 0, 'wait'); },
-    carriage: function (o, add) { add(o.x - 6, o.y + 40, 6, 'wait'); }
+    carriage: function (o, add) { add(o.x - 6, o.y + 40, 6, 'wait'); },
+    // V0.59：休閒樓層的家具
+    ltable: function (o, add) { for (var i = 8; i < o.w - 6; i += 18) { add(o.x - o.w / 2 + i, o.y - o.h / 2 - 7, 2, 'meal'); add(o.x - o.w / 2 + i, o.y + o.h / 2 + 7, 6, 'meal'); } }, rtable: function (o, add) { for (var i = 0; i < 5; i++) { var a = i / 5 * TAU + 0.4; add(o.x + Math.cos(a) * 27, o.y + Math.sin(a) * 27, dirOf(-Math.cos(a), -Math.sin(a)), 'meal'); } },
+    dish: function (o, add) { add(o.x - 14, o.y + 26, 6, 'wait'); add(o.x + 16, o.y + 26, 6, 'wait'); }, stable: function (o, add) { [[-1, 0.2], [1, -0.1]].forEach(function (d) { add(o.x + d[0] * 18, o.y + d[1] * 18, dirOf(-d[0], -d[1]), 'meal'); }); }, cseat: function (o, add) { for (var i = 8; i < o.w; i += 17) add(o.x - o.w / 2 + i, o.y + 2, 6, 'lounge'); },
+    billiard: function (o, add) { add(o.x - o.w / 2 - 12, o.y, 0, 'watch'); add(o.x + 20, o.y + o.h / 2 + 12, 6, 'watch'); }, claw: function (o, add) { add(o.x, o.y + 25, 6, 'slot'); }, arcab: function (o, add) { add(o.x, o.y + 25, 6, 'slot'); }, mole: function (o, add) { add(o.x, o.y + 27, 6, 'bet'); }, punch: function (o, add) { add(o.x + 18, o.y + 18, 5, 'watch'); },
+    lounger: function (o, add) { add(o.x, o.y + 4, 2, 'lounge'); }, saunabench: function (o, add) { for (var i = 14; i < o.w; i += 34) add(o.x - o.w / 2 + i, o.y + 2, o.y > C.floors[5].box.y + 50 * T ? 6 : 2, 'lounge'); }, rdesk: function (o, add) { for (var i = 14; i < o.w - 8; i += 32) { add(o.x - o.w / 2 + i, o.y - o.h / 2 - 8, 2, 'lot'); add(o.x - o.w / 2 + i, o.y + o.h / 2 + 8, 6, 'lot'); } }, armchair: function (o, add) { add(o.x, o.y + 3, 2, 'lounge'); }, dancefloor: function (o, add) { for (var i = 0; i < 26; i++) add(o.x - 130 + (i % 9) * 32 + H(i, 3) * 14, o.y - 74 + Math.floor(i / 9) * 56 + H(i, 4) * 26, Math.floor(H(i, 5) * 8), 'dance'); }
   };
   function K2(a, b) { return HA(a, b); }
   var HA = null;                                           // casinoart.js 的 hash：畫椅子用的是它，空的椅子才會對得上（下面 bind）
@@ -53,7 +58,7 @@
   var ACTS = {
     slot: ['play', 'play', 'play', 'play', 'drink', 'play'], bet: ['bet', 'bet', 'stand', 'bet', 'drink', 'talk'], watch: ['stand', 'talk', 'clap', 'drink', 'stand'], card: ['sit', 'sittalk', 'sit', 'sitdrink', 'bet', 'sit'],
     meal: ['sitdrink', 'sittalk', 'sit', 'sittalk', 'sitdrink'], lot: ['sit', 'sit', 'sit', 'sittalk'], fan: ['sit', 'sittalk', 'sit', 'sitdrink'], lounge: ['sit', 'sittalk', 'sitdrink', 'sit'], wait: ['stand', 'stand', 'talk', 'stand'], mad: ['point', 'stand', 'point', 'talk'], idle: ['stand', 'stand', 'drink', 'stand'],
-    ring: ['sit', 'cheer', 'sit', 'sittalk', 'clap', 'cheer', 'sit'], pray: ['sit', 'sit', 'sit', 'sit', 'bow']
+    ring: ['sit', 'cheer', 'sit', 'sittalk', 'clap', 'cheer', 'sit'], pray: ['sit', 'sit', 'sit', 'sit', 'bow'], dance: ['cheer', 'clap', 'cheer', 'talk', 'cheer']
   };
 
   /*
@@ -84,7 +89,12 @@
     vault: { use: {}, chat: [[37, 25.6, 1]], looks: ['tophat'] },
     // V0.58 的新區域
     pawn: { use: { bench: 0.8 }, looks: ['coatC', 'tweed', 'coatA'] }, tailor: { use: {}, roam: 1, looks: ['ivory', 'pearl', 'goldie'] }, chapel: { use: { pew: 0.2 }, looks: ['midnight', 'coatA', 'tweed', 'plume'] }, deep: { use: { bench: 0.5 }, roam: 3, looks: ['tophat', 'midnight', 'smoke', 'violet'] },
-    under: { use: { bench: 0.5 }, chat: [[69, 24, 3]], looks: ['smoke', 'mustard', 'red', 'bald'] }, ring: { use: { bleach: 0.62 }, chat: [[82, 27.4, 3], [104.4, 44.2, 2]], roam: 4, looks: ALL }, old: { use: { oldt: 0.72, crank: 0.45 }, roam: 2, looks: ['blank1', 'blank2', 'blank3'] }
+    under: { use: { bench: 0.5 }, chat: [[69, 24, 3]], looks: ['smoke', 'mustard', 'red', 'bald'] }, ring: { use: { bleach: 0.62 }, chat: [[82, 27.4, 3], [104.4, 44.2, 2]], roam: 4, looks: ALL }, old: { use: { oldt: 0.72, crank: 0.45 }, roam: 2, looks: ['blank1', 'blank2', 'blank3'] },
+    // V0.59
+    atrium: { use: { sofa: 0.6 }, chat: [[52, 30, 3], [88, 31, 2], [52, 42, 2], [87.6, 42, 3], [70, 46.4, 2]], roam: 9, looks: ALL, serve: 1 }, buffet: { use: { ltable: 0.42, rtable: 0.4, dish: 0.3 }, chat: [[31, 27.6, 2]], roam: 4, looks: ALL, serve: 1 }, den: { use: { armchair: 1 }, chat: [[41.4, 47.6, 2]], roam: 1, looks: ['tweed', 'green', 'mustard', 'teal', 'coral'] }, sweets: { use: { stable: 0.7 }, chat: [[55, 60.4, 2]], looks: W1.concat(['ivory', 'mustard']), serve: 1 },
+    arcade: { use: { claw: 0.5, arcab: 0.6, mole: 0.4, punch: 0.5 }, chat: [[117, 15.6, 3], [104, 17, 2]], roam: 5, looks: ALL }, cueroom: { use: { billiard: 0.5, sofa: 0.6 }, chat: [[111, 36.4, 2]], roam: 2, looks: M1 }, dance: { use: { dancefloor: 0.62, stable: 0.5, sofa: 0.6 }, roam: 1, looks: ALL, serve: 1 }, cinema: { use: { cseat: 0.3 }, looks: ['midnight', 'navy', 'smoke', 'violet', 'teal'] },
+    quiet: { use: { bench: 0.3 }, roam: 2, looks: ['ivory', 'navy', 'pearl', 'tweed'] }, terrace: { use: { bench: 0.5 }, chat: [[50, 42.6, 1]], looks: ['smoke', 'midnight'] }, hotel: { use: { sofa: 0.4 }, chat: [[78, 20, 2]], roam: 1, looks: ['tux', 'pearl', 'tweed'] }, bath: { use: { saunabench: 0.4 }, chat: [[8, 38.4, 2]], roam: 1, looks: ['robe'] }, library: { use: { rdesk: 0.36, armchair: 0.5 }, roam: 1, looks: ['tweed', 'smoke', 'ivory', 'pearl'] },
+    museum: { use: { bench: 0.5 }, chat: [[16, -21.4, 2], [25, -6, 1]], roam: 2, looks: ['tux', 'ivory', 'pearl', 'midnight', 'plume'] }, skypool: { use: { lounger: 0.4, stable: 0.5 }, chat: [[48, 16.4, 2]], roam: 2, looks: ['robe', 'ivory', 'coral', 'teal'] }, dock: { use: { bench: 0.4 }, chat: [[44, 57.6, 1]], roam: 1, looks: COATS }
   };
 
   var guests = [], byArea = {};
@@ -165,6 +175,7 @@
   var JOB = {
     '放貸人': ['shark', 2, 'stand', 'shark'], '裁縫': ['tailor', 2, 'work', 'tailor'], '醫生': ['doctor', 2, 'work', 'doctor'], '場主': ['promoter', 6, 'stand', 'promoter'], '擂台冠軍': ['champion', 4, 'stand', 'champion'], '落魄的賭客': ['drifter', 2, 'sit', 'drifter'], '櫃檯後的人': ['blank1', 2, 'stand', 'faceless'], '看不清臉的人': ['blank3', 2, 'deal', 'faceless'], '舊貨商': ['shark', 0, 'stand', 'junk'], '車伕': ['coachman', 2, 'stand', 'coachman'], '註冊櫃檯': ['clerk', 6, 'work', 'clerk'], '衣帽間': ['coatroom', 6, 'work', 'coatroom'], '看門警衛': ['guard', 2, 'stand', 'guard'],
     '投注員': ['bookie', 4, 'deal', 'bookie'], '馬伕': ['groom', 0, 'work', 'groom'], '領班': ['host', 2, 'stand', 'host'], '拍賣師': ['auctioneer', 1, 'point', 'auctioneer'], '情報販子': ['broker', 0, 'stand', 'broker'], '酒保': ['barman', 2, 'work', 'barman'], '琴師': ['pianist', 0, 'keys', 'pianist'],
+    '主廚': ['chef', 2, 'work', 'bigchef'], '收銀員': ['clerk', 2, 'work', 'cashier'], '桌遊室老闆': ['bookie', 2, 'stand', 'gamer'], '甜點師': ['patissier', 6, 'work', 'patissier'], '兌獎員': ['dealerF', 4, 'stand', 'prizer'], '計分員': ['host', 2, 'stand', 'marker'], 'DJ': ['dj', 2, 'work', 'dj'], '放映師': ['cleaner', 6, 'work', 'reelman'], '旅館櫃檯': ['clerk', 2, 'work', 'reception'], '浴場老闆娘': ['okami', 2, 'stand', 'okami'], '圖書管理員': ['librarian', 2, 'work', 'librarian'], '館員': ['host', 4, 'stand', 'curator'], '救生員': ['lifeguard', 4, 'stand', 'lifeguard'], '碼頭老人': ['oldman', 4, 'stand', 'fisher'],      // V0.59
     '廚師': ['chef', 4, 'work', 'chef'], '荷官': ['dealer', 2, 'deal', 'dealer'], '莊家': ['banker', 2, 'deal', 'banker'], '女神': ['goddess', 3, 'stand', 'goddess'], '警衛長': ['warden', 6, 'stand', 'warden'], '監控員': ['monitor', 6, 'work', 'monitor'], '清潔工': ['cleaner', 4, 'work', 'cleaner'], '經理': ['manager', 2, 'work', 'manager']
   };
   var FAR = { '酒保': 104 };      // 吧台很深，點得到酒的地方都離他 69 px 以上

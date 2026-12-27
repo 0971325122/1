@@ -585,6 +585,8 @@
     extra: extra,
     fresh: fresh,
     room: function (id) { return byId[id] && byId[id].opera ? makeOpera() : (byId[id] || (extra.hasOwnProperty(id) ? (made[id] || (made[id] = fresh(id))) : ruins)); },
+    // V0.59：賭場的某一層（瀏覽器用；座標和整張地圖一樣）。m.floor = 第幾層
+    casinoFloor: CASINO ? function (fi) { var m = ruins.create(CASINO.defOf(fi)); m.casino = CASINO; m.floor = fi; CASINO.doors.forEach(function (d) { if (d.f === fi && !d.shut) m.setDoor(d.id, true); }); return m; } : null,
     only: YULETOWN ? [YULETOWN.id] : [],
     get: function (id) { return byId[id] || (extra.hasOwnProperty(id) ? (made[id] || (made[id] = fresh(id))) : ruins); }
   };

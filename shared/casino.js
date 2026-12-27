@@ -27,12 +27,12 @@
  *   plan         設計稿的原始資料（docs/casino 的檢查和畫圖用）
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./casinomore.js'));
-  else { root.PA = root.PA || {}; root.PA.CASINO = factory(root.PA.CASINO_MORE); }
-})(typeof self !== 'undefined' ? self : this, function (MORE) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./casinomore.js'), require('./casinofloors.js'));
+  else { root.PA = root.PA || {}; root.PA.CASINO = factory(root.PA.CASINO_MORE, root.PA.CASINO_FLOORS); }
+})(typeof self !== 'undefined' ? self : this, function (MORE, LEVELS) {
 'use strict';
-const OPEN = ['G', '2', 'R', 'B'], T = 16;
-const W = 289, H = 188;
+const OPEN = ['G', '2', 'R', 'B', '3', '4', 'L'], T = 16;
+const W = 412, H = 242;
 const RANKS = ['所有人', '生鐵', '紫水晶', '青金', '白金', '琥珀', '紅寶石', '鑽石', '祖母綠', '黃金', '藍鑽', '粉鑽'];
 const NO = 99;
 
@@ -203,8 +203,8 @@ const G = floor('G', '地面層', 150, 110, [0, 38], 28);
 }
 
 // ================================================================== 二樓 70×54
-MORE.ground(G, NO, ell);                                                                 // V0.58：典當行、裁縫店、小教堂、深海廊、舊館（shared/casinomore.js）
-const S = floor('2', '二樓', 70, 54, [175, 1]);
+LEVELS.ground(G, NO); MORE.ground(G, NO, ell);                                                                 // V0.58：典當行、裁縫店、小教堂、深海廊、舊館（shared/casinomore.js）
+const S = floor('2', '二樓', 70, 54, [175, 27], 26);
 {
   S.area('gallery', '迴廊', 6, 'i', [[16, 24, 53, 49]], { size: '繞挑空一圈，寬 4～5', kind: 'main' });
   S.fill([21, 28, 48, 45], '~');                                                       // 挑空：看得到樓下
@@ -244,8 +244,8 @@ const S = floor('2', '二樓', 70, 54, [175, 1]);
 }
 
 // ================================================================== 頂樓 40×33
-MORE.second(S, NO);
-const R = floor('R', '頂樓', 40, 33, [175, 76]);
+MORE.second(S, NO); LEVELS.second(S, NO);
+const R = floor('R', '頂樓', 92, 33, [175, 104]);
 {
   R.area('long', '長桌廳', 10, 'q', [[1, 1, 28, 18]], { size: '28×18' });
   R.area('foyer', '頂樓前廳', 10, 'v', [[30, 1, 38, 17]], { kind: 'main', size: '9×17' });
@@ -267,8 +267,8 @@ const R = floor('R', '頂樓', 40, 33, [175, 76]);
 }
 
 // ================================================================== 地下室 60×40
-MORE.roof(R, NO);
-const B = floor('B', '地下室', 112, 56, [175, 130]);
+MORE.roof(R, NO); LEVELS.roof(R, NO);
+const B = floor('B', '地下室', 112, 68, [175, 160]);
 {
   B.area('hallB', '員工通道（地下）', NO, 'u', [[1, 1, 58, 3], [1, 16, 58, 19], [1, 4, 4, 15], [55, 4, 58, 15], [42, 4, 45, 15]], { kind: 'staff', size: '寬 3～4' });
   B.area('guard', '警衛室', NO, 'G', [[12, 5, 25, 14]], { size: '14×10' });
@@ -296,7 +296,11 @@ const B = floor('B', '地下室', 112, 56, [175, 130]);
   B.npc('警衛長', 44.8, 27.6, { guard: 1 }); B.npc('監控員', 34, 10.4, { guard: 1 });
 }
 
-MORE.basement(B, NO);
+MORE.basement(B, NO); LEVELS.basement(B, NO);
+
+// ================================================================== V0.59：三樓、四樓、電梯裡（shared/casinofloors.js）
+const L3 = floor('3', '三樓', 130, 70, [0, 170]), L4 = floor('4', '四樓', 100, 60, [310, 1]), LC = floor('L', '電梯裡', 11, 10, [310, 90]);
+LEVELS.third(L3, NO); LEVELS.fourth(L4, NO); LEVELS.cab(LC);
 
 // 樓層之間：a、b = [樓層, 連接的 id]；t = 走過去要幾秒（設計值）；one = 只能從 a 到 b
 const TRAVEL = [
@@ -307,13 +311,14 @@ const TRAVEL = [
   { id: 'staffstairs', a: ['G', 'staffstairs'], b: ['B', 'staffstairs'], t: 1 },
   { id: 'vent', a: ['R', 'vent'], b: ['G', 'vent'], t: 2, one: 1 },
   { id: 'jump', a: ['2', 'jump'], b: ['G', 'hallcenter'], t: 0.6, one: 1 }
-].concat(MORE.TRAVEL);
+].concat(MORE.TRAVEL, LEVELS.TRAVEL);
 // 迴廊挑空的左上角 (21, 28) 對到大廳的 (61, 63)：1:1，跳下去就落在正下方
 const VOID = { from: [21, 28], to: [61, 63] };
 
 // ================================================================== 整理成遊戲用的資料（整張地圖的像素座標）
+const LOW = '~fC$';                     // 擋人、看得過去的格子
 const LEAF = 8;                          // 門板多厚（px）
-const floors = [G, S, R, B], areas = [], doors = [], links = [], props = [], npcs = [], byId = {};
+const floors = [G, S, R, B, L3, L4, LC], STACK = [2, 5, 4, 1, 0, 3], CAB = 6, areas = [], doors = [], links = [], props = [], npcs = [], byId = {};
 const areaGrid = new Uint8Array(W * H), HALL = G.areas.find((A) => A.id === 'hall'), YARD = G.areas.find((A) => A.id === 'yard');
 const open = (F) => OPEN.indexOf(F.id) >= 0, gpx = (F, r) => ({ x: (F.at[0] + r[0]) * T, y: (F.at[1] + r[1]) * T, w: (r[2] - r[0] + 1) * T, h: (r[3] - r[1] + 1) * T });
 floors.forEach((F, fi) => {
@@ -386,6 +391,7 @@ function machineAt(x, y) { let best = null, bd = 15; for (const m of machineList
 function useAt(x, y) {
   const F = floorAt(x, y), l = linkAt(x, y); if (!F) return null;
   if (l && l.use) return { kind: 'vent', link: l };
+  for (const d of doors) if (d.kind === 'lift' && d.f === F.i) { const b = d.leafBox, g = Math.hypot(Math.max(b.x - x, 0, x - b.x - b.w), Math.max(b.y - y, 0, y - b.y - b.h)); if (g < 46 && x < b.x) return { kind: 'call', door: d }; }      // V0.59：公共電梯的鈴
   for (const q of links) if (q.use && q.f === F.i && Math.hypot(x - Math.max(q.box.x, Math.min(q.box.x + q.box.w, x)), y - Math.max(q.box.y, Math.min(q.box.y + q.box.h, y))) <= 20) return { kind: 'vent', link: q };      // 站在旁邊也滑得下去
   if (F === S2 && within(RING, x, y) && !within(HOLE, x, y)) {
     const qx = Math.max(HOLE.x, Math.min(HOLE.x + HOLE.w, x)), qy = Math.max(HOLE.y, Math.min(HOLE.y + HOLE.h, y)), d = Math.hypot(x - qx, y - qy);
@@ -418,20 +424,30 @@ function gear(eq, lo) {
 
 const DEF = {
   id: 'casino', name: '賭場', theme: 'casino', W, H, base: 'X',
-  build(h) {
-    floors.forEach((F) => { if (open(F)) for (let y = F.y0; y < F.h; y++) for (let x = 0; x < F.w; x++) h.set(F.at[0] + x, F.at[1] + y, F.g[y][x] === 'f' || F.g[y][x] === 'C' ? '~' : F.g[y][x]); });
+  build(h) { build(h, () => true, null); }
+};
+/*
+ * V0.59：每一層單獨載入。defOf(第幾層) = 只有那一層（二樓另外帶著看得到的大廳那一塊）的地圖；座標和整張地圖一樣，所以伺服器送來的位置不用換算。
+ * 瀏覽器走進電梯或樓梯才建下一層（public/js/casino.js 的 loadFloor）；伺服器用整張的 DEF。
+ */
+function build(h, has, only) {
+    floors.forEach((F) => { if (open(F) && has(F.i)) for (let y = F.y0; y < F.h; y++) for (let x = 0; x < F.w; x++) h.set(F.at[0] + x, F.at[1] + y, LOW.indexOf(F.g[y][x]) >= 0 ? '~' : F.g[y][x]); });
+    if (only) only(h);
     props.forEach((o, i) => {
-      if (!o.open || o.soft) return; let w = o.w, hh = o.h;
+      if (!o.open || o.soft || !has(o.f)) return; let w = o.w, hh = o.h;
       if (o.rot) { const a = o.rot * Math.PI / 180, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a)); w = o.w * c + o.h * s; hh = o.w * s + o.h * c; }
       h.obj('casino', o.x / T, o.y / T, Math.round(w), Math.round(hh), i);
     });
-    doors.forEach((d) => { const b = d.leafBox; h.door(d.id, 'gate', (b.x + b.w / 2) / T, (b.y + b.h / 2) / T, b.w, b.h, d.i); });
+    doors.forEach((d) => { if (!has(d.f)) return; const b = d.leafBox; h.door(d.id, 'gate', (b.x + b.w / 2) / T, (b.y + b.h / 2) / T, b.w, b.h, d.i); });
     front.concat(wakes).forEach((s) => h.spawn(s.x / T, s.y / T));
-  }
-};
+}
+const HALLWAY = [53, 47, 96, 89];
+function defOf(fi) {
+  return { id: 'casino', name: '賭場', theme: 'casino', W, H, base: 'X', build(h) { build(h, (i) => i === fi, fi !== S.i ? null : (q) => { for (let y = HALLWAY[1]; y <= HALLWAY[3]; y++) for (let x = HALLWAY[0]; x <= HALLWAY[2]; x++) { const c = G.g[y][x]; q.set(G.at[0] + x, G.at[1] + y, LOW.indexOf(c) >= 0 ? '~' : c); } props.forEach((o, i) => { if (o.f === 0 && !o.soft && !o.rot && areaAt(o.x, o.y) === HALL) q.obj('casino', o.x / T, o.y / T, Math.round(o.w), Math.round(o.h), i); }); }); } };
+}
 return {
-  DEF, W, H, T, OPEN, RANKS, NO, floors, areas, doors, links, props, npcs, byId, wakes, front, VOID,
+  DEF, defOf, STACK, CAB, W, H, T, OPEN, RANKS, NO, floors, areas, doors, links, props, npcs, byId, wakes, front, VOID,
   tables, machines, tableAt, machineAt, steed, TRACK, floorAt, areaAt, roomAt, linkAt, partner, mirror, useAt, HOLE, RING, DX, DY, gear, isOpen: (fi) => open(floors[fi]),
-  plan: { W, H, RANKS, NO, floors, TRAVEL, VOID, SOLID: '#', LOW: '~fC' }
+  plan: { W, H, RANKS, NO, floors, TRAVEL, VOID, SOLID: '#', LOW }
 };
 });

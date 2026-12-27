@@ -149,6 +149,15 @@
   L('banker', { coat: '#1b1a2c', vest: '#3f2f6a', shirt: '#e8e4f0', bow: '#e0b84a', hair: 5, skin: 4, style: 'slick', tails: 1, glove: '#ffffff', wide: 1.08 });
   L('goddess', { f: 1, gown: '#ffd6ea', trim: '#ffffff', hairc: '#ff9acb', skin: 4, style: 'flow', gem: '#ffe08a', crown: '#ffe08a', big: 1.12 });
 
+  // V0.59：樓上的工作人員和客人
+  L('dj', { coat: '#2a1a4a', shirt: '#ff58d0', hair: 7, skin: 1, style: 'afro', phones: 1, chain: 1 });
+  L('lifeguard', { coat: '#d64a4e', shirt: '#ffffff', pants: '#d64a4e', hair: 2, skin: 2, style: 'part', visor: '#ffffff', sleeve: '#e8c4a0' });
+  L('oldman', { coat: '#4a5a5e', shirt: '#a89a7a', hair: 4, skin: 1, hat: 'flat', hatc: '#3a4648', beard: 1, long: 1 });
+  L('librarian', { f: 1, gown: '#3a4a3a', trim: '#d8c89a', hair: 5, skin: 0, style: 'bun', jacket: '#5a6a4a' });
+  L('patissier', { f: 1, gown: '#ffd0dc', trim: '#ffffff', hair: 2, skin: 0, style: 'bun', jacket: '#ffffff', apron: '#ffe6ee' });
+  L('okami', { f: 1, gown: '#2f5a6a', trim: '#f0e0b0', hair: 7, skin: 0, style: 'bun', jacket: '#3f7a8a' });
+  L('robe', { coat: '#f0ece0', shirt: '#e8c4a0', pants: '#e8c4a0', hair: 3, skin: 1, style: 'slick', long: 1 });
+
   function dress(L0) {                                       // 扮相 → 每一種料子的四階顏色（算一次留著）
     if (L0.m) return L0.m; var c = hx(L0.f ? L0.gown : L0.coat), m = L0.m = {};
     m.coat = tones(c); m.coatD = tones(mul(c, 0.78)); m.skin = tones(SKIN[L0.skin || 0], 0.14); m.hair = tones(L0.hairc || HAIR[L0.hair || 0], 0.26); m.shirt = tones(L0.shirt || '#efe8d6', 0.3); m.pants = tones(L0.pants || mix(mul(c, 0.55), [30, 28, 38], 0.4)); m.shoe = tones(L0.f ? L0.trim : '#241c20', 0.3); m.vest = L0.vest ? tones(L0.vest) : null;

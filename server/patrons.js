@@ -61,10 +61,11 @@ class Patrons {
   // ------------------------------------------------------------------ 每個 tick
   tick(now) {
     if (!this.casino.law.ready || this.frozen) return; let hum = 0; for (const p of this.room.players.values()) if (!p.zb && !p.gone) hum++; const want = this.max !== null ? this.max : Math.max(3, RULES.nights - Math.floor(hum / 4));
-    if (now >= this.next) { this.next = now + (this.used < want ? 0.12 : 8); if (this.list.length < want) { this.add({ door: this.used >= want }); this.used++; } else if (this.list.length > want + 1) { const g = this.list.find((q) => q.state === 'roam' && !q.t && !this.seen(q.z.x, q.z.y)); if (g) this.drop(g); } }
+    if (now >= this.next) { const n = this.list.filter((g) => !g.lounge).length; this.next = now + (this.used < want ? 0.12 : 8); if (n < want) { this.add({ door: this.used >= want }); this.used++; } else if (n > want + 1) { const g = this.list.find((q) => !q.lounge && q.state === 'roam' && !q.t && !this.seen(q.z.x, q.z.y)); if (g) this.drop(g); } }
     for (const g of this.list.slice()) { const z = g.z; if (!z.alive) { if (!g.dead) g.dead = now + 14; else if (now >= g.dead) this.drop(g); continue; } this.live(g, now); }
   }
   live(g, now) {
+    if (g.lounge) { this.casino.lounge.live(g, now); return; }      // V0.59：在休閒樓層的夢魘歸 server/lounge.js 管
     const s = g.z.cz, law = this.casino.law; if (s.seat || s.mach) { this.casino.law.input(g, 0, g.z.aim); if (now >= g.at) this.play(g, now); return; }
     if (g.t || g.m || g.goal) {                             // 正在走過去
       const to = g.m || (g.t && g.t.d) || g.goal, q = g.m ? g.m : g.t ? this.near(g) : g.goal; if (!q) { this.lose(g); return; } const d = Math.hypot(q.x - g.z.x, q.y - g.z.y); void to;
@@ -153,13 +154,15 @@ class Patrons {
   // ------------------------------------------------------------------ 真人的桌子缺人：叫一位過來
   // 自己慢慢晃過來的不算「已經叫到了」（可能要走四十秒），一樣可以叫他快一點
   summon(t) {
-    let on = 0; for (const g of this.list) if (g.t === t && g.rush) on++; const free = t.seats.filter((q) => !q).length; if (on >= free || this.frozen) return null; const need = Math.max(t.worst() * 3, 60), fit = (g) => g.z.alive && g.z.cz.lv >= t.d.lv && t.afford(g.z) && g.z.cz.chips >= t.worst() * 2 && !(g.t === t && g.rush) && !(g.z.cz.seat && (g.z.cz.seat.t === t || g.z.cz.seat.t.live(g.z.cz.seat.t.seatOf(g.z)) || g.z.cz.seat.t.humans)) && g.state !== 'out'; let b = null, bd = 1e9;
-    for (const g of this.list) { if (!fit(g)) continue; const d = Math.hypot(g.z.x - t.d.x, g.z.y - t.d.y) + (C.floorAt(g.z.x, g.z.y).i === t.d.f ? 0 : 3000) - (g.S.like[t.g.id] || 0) * 40; if (d < bd) { bd = d; b = g; } }
+    let on = 0; for (const g of this.list) if (g.t === t && g.rush) on++; const free = t.seats.filter((q) => !q).length; if (on >= free || this.frozen) return null; const need = Math.max(t.worst() * 3, 60), fit = (g) => !g.lounge && g.z.alive && g.z.cz.lv >= t.d.lv && t.afford(g.z) && g.z.cz.chips >= t.worst() * 2 && !(g.t === t && g.rush) && !(g.z.cz.seat && (g.z.cz.seat.t === t || g.z.cz.seat.t.live(g.z.cz.seat.t.seatOf(g.z)) || g.z.cz.seat.t.humans)) && g.state !== 'out'; let b = null, bd = 1e9;
+    for (const g of this.list) { if (!fit(g)) continue; const d = Math.hypot(g.z.x - t.d.x, g.z.y - t.d.y) + (C.floorAt(g.z.x, g.z.y).i === t.d.f ? 0 : 3000) - (g.S.like[t.g.id] || 0) * 40 - this.fans(t, g) * 60; if (d < bd) { bd = d; b = g; } }
     if (!b) {                                               // 沒有人夠格：換一位進來（把一位沒人看到的送走）
-      const o = this.list.find((g) => g.t !== t && !this.seen(g.z.x, g.z.y) && !(g.z.cz.seat && g.z.cz.seat.t.humans)); if (o) this.drop(o); else if (this.list.length >= RULES.nights + 6) return null; const l = CAST.filter((c) => !this.list.some((g) => g.who === c)).sort((x, y) => (STYLE[y].like[t.g.id] || 0) - (STYLE[x].like[t.g.id] || 0) + (this.rnd() - 0.5) * 3); b = this.add({ who: l[0], lv: Math.max(t.d.lv, G.TIERS.findIndex((q) => q.max >= t.worst())) }); if (!b) return null; b.z.cz.chips = b.z.cz.seed = Math.max(b.z.cz.chips, Math.round(need * (1 + this.rnd() * 2)));
+      const o = this.list.find((g) => !g.lounge && g.t !== t && !this.seen(g.z.x, g.z.y) && !(g.z.cz.seat && g.z.cz.seat.t.humans)); if (o) this.drop(o); else if (this.list.filter((g) => !g.lounge).length >= RULES.nights + 6) return null; const l = CAST.filter((c) => !this.list.some((g) => g.who === c)).sort((x, y) => (STYLE[y].like[t.g.id] || 0) - (STYLE[x].like[t.g.id] || 0) + (this.rnd() - 0.5) * 3); b = this.add({ who: l[0], lv: Math.max(t.d.lv, G.TIERS.findIndex((q) => q.max >= t.worst())) }); if (!b) return null; b.z.cz.chips = b.z.cz.seed = Math.max(b.z.cz.chips, Math.round(need * (1 + this.rnd() * 2)));
     }
     if (b.z.cz.seat || b.z.cz.mach) this.pit.up(b.z); this.lose(b); if (!this.seen(b.z.x, b.z.y)) { const q = this.entry(t); if (q) { b.z.x = q.x; b.z.y = q.y; b.z.hFrom = this.room.tick; b.px = q.x; b.py = q.y; } } b.t = t; b.state = 'go'; b.rush = true; b.giveUp = this.room.time + 14; b.f = t.d.f; if (this.rnd() < 0.4) this.say(b, 'come'); return b;
   }
+  // V0.59：和這一桌的真人一起吃過飯的夢魘，比較願意過來
+  fans(t, g) { let n = 0; for (const q of t.sitting()) if (!q.p.gst) n = Math.max(n, this.casino.lounge.fondOf(q.p, g.who)); return n; }
   // 從哪裡走過來：同一區裡離桌子遠一點、真人看不太到的地方；小房間就在門邊
   entry(t) { const A = C.areaAt(t.d.seats[0].x, t.d.seats[0].y); if (!A) return null; const l = this.spots(A.id); let b = null, bs = -1e9; for (let i = 0; i < 30; i++) { const q = l[G.pick(this.rnd, l.length)]; if (!q) break; const d = Math.hypot(q[0] - t.d.x, q[1] - t.d.y); let s = -Math.abs(d - 190); for (const p of this.room.players.values()) if (!p.zb && p.alive && Math.hypot(p.x - q[0], p.y - q[1]) < 120) s -= 300; if (s > bs) { bs = s; b = q; } } return b && { x: b[0], y: b[1] }; }
   yield(t) { for (const q of t.sitting()) if (q.p.gst && !t.live(q)) { this.leave(q.p.gst); return true; } return false; }

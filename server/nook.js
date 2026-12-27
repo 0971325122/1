@@ -73,9 +73,9 @@ class Nook {
   ctx(p) { const s = p.cz; return { lv: s.lv, hatch: this.now < this.hatchUntil, lot: this.auction.phase === 'lot', show: this.auction.phase !== 'rest' }; }
   // F：沒有別的用途的時候輪到最近的那一個
   use(p) { const q = N.pick(p.x, p.y, this.ctx(p))[0]; return q ? this.act(p, q.i) : false; }
-  busy(p) { const s = p.cz; return !this.c.free(p) || s.seat || s.mach || s.jail && 0 || s.out || this.ring.fighter(p); }
+  busy(p) { const s = p.cz; return !this.c.free(p) || s.seat || s.mach || s.jail && 0 || s.out || this.ring.fighter(p) || this.c.lounge.busy(p); }
   act(p, i) {
-    const q = SPOTS[i]; if (!q || this.busy(p)) return false; const F = C.floorAt(p.x, p.y), k = this.st(p); if (!F || F.i !== q.f || N.reach(q, p.x, p.y) > q.r + 8 || !N.allow(q, this.ctx(p))) return false; if (this.now < (k.tap || 0)) return true; k.tap = this.now + 0.35; if (k.work) return true; const f = this['on_' + q.id]; return f ? f.call(this, p, q, k) !== false : false;
+    const q = SPOTS[i]; if (!q || this.busy(p)) return false; const F = C.floorAt(p.x, p.y), k = this.st(p); if (!F || F.i !== q.f || N.reach(q, p.x, p.y) > q.r + 8 || !N.allow(q, this.ctx(p))) return false; if (this.now < (k.tap || 0)) return true; k.tap = this.now + 0.35; if (k.work) return true; if (this.c.lounge.handles(q)) return this.c.lounge.act(p, q); const f = this['on_' + q.id]; return f ? f.call(this, p, q, k) !== false : false;
   }
   // 要花時間的事：站著別動
   start(p, q, sec, extra) { const k = this.st(p); k.sit = null; k.work = Object.assign({ q, until: this.now + sec, x: p.x, y: p.y }, extra); this.room.events.push(['Nb', p.id, sec]); this.touch(p); return true; }
@@ -95,7 +95,7 @@ class Nook {
   // 口袋裡的東西：用掉，或送給旁邊的人
   pocket(p, i, to) {
     const k = this.st(p), q = k.bag[i]; if (!q || this.busy(p)) return; const I = ITEMS[q[0]];
-    if (!to) { if (!I.use) return void this.tell(p, 'nouse'); k.bag.splice(i, 1); if (I.id === 'skel') { p.cz.pass = { until: this.now + R.skel, lv: C.NO }; this.tell(p, 'skel', R.skel); } this.touch(p); return; }
+    if (!to) { if (!I.use) return void this.tell(p, 'nouse'); k.bag.splice(i, 1); if (this.c.lounge.useItem(p, I.id, q[1])) { this.touch(p); return; } if (I.id === 'skel') { p.cz.pass = { until: this.now + R.skel, lv: C.NO }; this.tell(p, 'skel', R.skel); } this.touch(p); return; }
     const o = this.room.byId.get(to); if (!I.gift || !o || o === p || !o.cz || !o.alive || o.zb && !o.gst || C.floorAt(o.x, o.y) !== C.floorAt(p.x, p.y) || Math.hypot(o.x - p.x, o.y - p.y) > 60) return void this.tell(p, 'far'); if (!o.gst && this.st(o).bag.length >= R.bag) return void this.tell(p, 'theirbag');
     k.bag.splice(i, 1); if (!o.gst) { this.st(o).bag.push(q); this.touch(o); } this.touch(p); this.c.mood(p, 1); this.c.mood(o, 1); this.world('flower', o.x, o.y, o, q[0]); this.tell(p, 'gave', q[0], o.id); this.tell(o, 'got', q[0], p.id); this.log(p, 'gift', o.id);
   }
@@ -104,7 +104,7 @@ class Nook {
   // 走路的速度倍率：硬幣廳人多的時候擠不動
   moveOf(p) { const A = C.areaAt(p.x, p.y), k = p.cz && p.cz.nk; let m = A && A.id === 'coin' && N.rush(this.now) ? R.rush.slow : 1; if (k && k.hide) m *= 0.6; return m; }
   // 警衛看得到多遠：硬幣廳人多的時候好躲
-  sightOf(p) { const A = C.areaAt(p.x, p.y); return A && A.id === 'coin' && N.rush(this.now) ? R.rush.sight : 1; }
+  sightOf(p) { const A = C.areaAt(p.x, p.y); return (A && A.id === 'coin' && N.rush(this.now) ? R.rush.sight : 1) * this.c.lounge.seen(p); }
   holy(p) { const A = C.areaAt(p.x, p.y); return !!A && A.id === 'chapel'; }
   // 警衛看不到、認不出來：躲在植物後面、穿著制服（要貼到面前才認得出來）
   unseen(p, d) { const k = p.cz && p.cz.nk; if (!k) return false; return !!(k.hide || (this.now < k.uni && (d > 26 || !p.cz.stars))); }

@@ -8,8 +8,8 @@
  * 光：先照材質上色，再乘上「那一區的環境光＋附近的燈」（分成幾階、用網點散開）。每一區的環境光、地板、牆都不一樣，遠遠就認得出來。
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('../../shared/casino.js'), Math, require('./casinoartmore.js'));
-  else { root.PA = root.PA || {}; root.PA.CasinoArt = factory(root.PA.CASINO, Math, root.PA.CasinoArtMore); }
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('../../shared/casino.js'), Math, [require('./casinoartmore.js'), require('./loungeart.js')]);
+  else { root.PA = root.PA || {}; root.PA.CasinoArt = factory(root.PA.CASINO, Math, [root.PA.CasinoArtMore, root.PA.LoungeArt]); }
 })(typeof self !== 'undefined' ? self : this, function (C, Math, MORE) {      // Math 當參數傳進來：每個像素要用好幾次，區域變數比全域的快（測試用的假瀏覽器差很多倍）
   'use strict';
   var T = 16, CH = 128, TAU = Math.PI * 2, W = C.W, H = C.H;
@@ -32,10 +32,11 @@
 
   // ---- 每一格是什麼（沒開放的樓層整塊是實心的）----
   var G = new Array(W * H), R = new Array(W * H), x, y;
-  C.floors.forEach(function (F) { if (C.isOpen(F.i)) for (y = F.y0; y < F.h; y++) for (x = 0; x < F.w; x++) G[(F.at[1] + y) * W + F.at[0] + x] = F.g[y][x]; });
-  for (y = 0; y < H; y++) for (x = 0; x < W; x++) { var k0 = y * W + x, A0 = C.roomAt(x, y); if (!G[k0]) G[k0] = '#'; R[k0] = A0 ? A0.id : ''; }
-  function tile(tx, ty) { return tx < 0 || ty < 0 || tx >= W || ty >= H ? '#' : G[ty * W + tx]; }
-  function room(tx, ty) { return tx < 0 || ty < 0 || tx >= W || ty >= H ? '' : R[ty * W + tx]; }
+  // V0.59：每一層單獨載入——走到哪一層才把那一層的格子、燈光、擺設排好（need）；floorOf = 這個位置（或最近的）是哪一層
+  var SETS = []; function fill(F) { for (y = F.y0; y < F.h; y++) for (x = 0; x < F.w; x++) { var k0 = (F.at[1] + y) * W + F.at[0] + x, A0 = C.roomAt(F.at[0] + x, F.at[1] + y); G[k0] = F.g[y][x]; R[k0] = A0 ? A0.id : ''; } }
+  function floorOf(tx, ty) { var b = 0, bd = 1e9; C.floors.forEach(function (F, i) { var dx = Math.max(F.at[0] - tx, 0, tx - F.at[0] - F.w + 1), dy = Math.max(F.at[1] + F.y0 - ty, 0, ty - F.at[1] - F.h + 1), d = Math.max(dx, dy); if (d < bd) { bd = d; b = i; } }); return b; }
+  function tile(tx, ty) { return tx < 0 || ty < 0 || tx >= W || ty >= H ? '#' : G[ty * W + tx] || '#'; }
+  function room(tx, ty) { return tx < 0 || ty < 0 || tx >= W || ty >= H ? '' : R[ty * W + tx] || ''; }
   function solid(c) { return c === '#'; }
 
   /*
@@ -94,7 +95,8 @@
   var HALL = C.byId.hall, F0 = C.floors[0], HX = (F0.at[0] + 75) * T, HY = (F0.at[1] + 72) * T, TRX = (F0.at[0] + 37) * T, TRY = (F0.at[1] + 15.5) * T;
   // 溫室的石板小路（其他地方是草：踩上去沒有腳步聲，見 grass()）
   function slab(px, py) { var gx = px - (C.floors[1].at[0] + 55.4) * T, gy = (py - (C.floors[1].at[1] + 11.6) * T) * 1.5, r2 = Math.sqrt(gx * gx + gy * gy) + noise(px, py, 22) * 26; return (r2 > 118 && r2 < 158) || (Math.abs(gy + 26) < 22 + noise(px, 5, 17) * 9 && gx < -118) || (Math.abs(gx + 108 - noise(3, py, 19) * 12) < 22 && gy > 110); }
-  function grass(x, y) { return room(x >> 4, y >> 4) === 'green' && !slab(Math.round(x), Math.round(y)); }
+  var HUSH = { quiet: 1, hotel: 1, library: 1, suite1: 1, suite2: 1, suite3: 1, suite4: 1, suite5: 1 };      // V0.59：四樓的地毯很厚，走路沒有聲音
+  function grass(x, y) { var r = room(x >> 4, y >> 4); return !!HUSH[r] || r === 'green' && !slab(Math.round(x), Math.round(y)); }
   function floorAt(px, py, ch) {
     var tx = px >> 4, ty = py >> 4, lx = px & 15, ly = py & 15, n = noise(px, py, 19) * 0.6 + noise(px + 700, py, 6) * 0.4, s = hash(px, py), c, u, v, a, d, k;
     switch (ch) {
@@ -149,10 +151,10 @@
       case 'G': u = Math.floor(px / 12); v = Math.floor(py / 12); c = ((u + v) & 1) ? step(STEEL, 0.34 + n * 0.3) : step(pal2.navy, 0.45 + n * 0.4); if (px % 12 === 0 || py % 12 === 0) c = STEEL[0]; return c;
       case 'M': u = Math.floor(px / 20); v = Math.floor(py / 20); c = step(pal2.onyx, 0.22 + hash(u, v) * 0.28 + n * 0.2); if (px % 20 === 0 || py % 20 === 0) c = pal2.onyx[0]; if ((px % 20 - 10) * (px % 20 - 10) + (py % 20 - 10) * (py % 20 - 10) < 5 && hash(u, v + 5) > 0.5) c = INK; return c;
       case 'V': u = px % 10; v = py % 10; c = step(STEEL, 0.2 + n * 0.32 + s * 0.05); if ((Math.floor(px / 10) + Math.floor(py / 10)) & 1 ? u === v && u > 2 && u < 8 : u + v === 9 && u > 2 && u < 8) c = up(c, 26); if (px % 80 === 0 || py % 80 === 0) c = STEEL[0]; return c;      // 金庫：花紋鋼板
-      case '~': return [8, 7, 12];                         // 挑空：大廳的畫面是動的，另外畫（casino.js）
+      case '~': if (tx >= C.floors[5].at[0]) return city(px, py); return [8, 7, 12];                         // 挑空：大廳的畫面是動的，另外畫（casino.js）
       case 'D': d = doorway(tx, ty); c = step(d === 'u' ? SERV : MARB, 0.2 + n * 0.5); if (d !== 'u' && (lx === 0 || ly === 0 || lx === 15 || ly === 15)) c = GOLD[1]; return c;
     }
-    return (MX && MX.floor(px, py, ch, n, s)) || VOIDC[1];
+    for (k = 0; k < MX.length; k++) { c = MX[k].floor(px, py, ch, n, s); if (c) return c; } return VOIDC[1];
   }
   var HX2 = {}; function hx2(s) { return HX2[s] || (HX2[s] = hx(s)); }
   function doorway(tx, ty) { for (var i = 0; i < 4; i++) { var c = tile(tx + AR[i][0], ty + AR[i][1]); if ('ukGMZV'.indexOf(c) >= 0) return 'u'; } return 'm'; }
@@ -165,10 +167,10 @@
   }
 
   // ================================================================== 燈
-  var LIGHTS = [], LATE = [], MX = null;      // LATE、MX：V0.58 的擺設和新區域（casinoartmore.js），等工具都準備好才算
+  var LIGHTS = [], MX = [];                                // MX：V0.58、V0.59 的擺設和新區域（casinoartmore.js、loungeart.js）
   function light(px, py, r, a, q) { LIGHTS.push([px, py, r, a, q || [255, 200, 130]]); }
   var P = C.props.filter(function (o) { return o.open; });
-  P.forEach(function (o) {
+  function propLight(o) {
     var i, n;
     switch (o.t) {
       case 'lamp': light(o.x, o.y, 122, 1.35, [255, 186, 92]); break;
@@ -182,26 +184,28 @@
       case 'pool': if (o.f === 1) light(o.x, o.y, 118, 1.5, [255, 214, 140]); else light(o.x, o.y, 62, 1.15, [255, 220, 160]); break; case 'wheel': light(o.x, o.y, 96, 0.5, [255, 190, 236]); break; case 'sign': for (i = 0; i < 4; i++) light(o.x - o.w / 2 + (i + 0.5) * o.w / 4, o.y - 14, 92, 0.85, [255, 90, 160]); break;
       case 'screens': for (i = 0; i < 4; i++) light(o.x - o.w / 2 + (i + 0.5) * o.w / 4, o.y + 22, 70, 0.8, [90, 230, 220]); break; case 'longt': for (i = 0; i < 4; i++) light(o.x - o.w / 2 + (i + 0.5) * o.w / 4, o.y, 76, 0.85, [255, 214, 150]); break; case 'pond': light(o.x, o.y, 110, 0.4, [170, 230, 255]); break; case 'desk': light(o.x, o.y, 52, 0.6, [255, 220, 150]); break; case 'cash': light(o.x, o.y, 40, 0.4, [255, 220, 110]); break;
       case 'counter': light(o.x, o.y + (o.w > o.h ? 10 : 0), 56, 0.45, [255, 210, 140]); break; case 'statue': light(o.x, o.y, 96, 0.35, [255, 240, 200]); break; case 'dark': light(o.x, o.y, 58, -0.55, [255, 255, 255]); break;
-      default: LATE.push(o);
+      default: for (i = 0; i < MX.length; i++) MX[i].light(o, light);
     }
-  });
-  (function () {                                           // 賽馬場的投光燈、廚房和電梯廳的頂燈、餐廳落地窗透進來的月光
-    var ox = F0.at[0] * T, oy = F0.at[1] * T, i; [[18, 5], [56, 5], [18, 27], [56, 27], [37, 4], [37, 28]].forEach(function (q) { light(ox + q[0] * T, oy + q[1] * T, 210, 0.5, [255, 250, 225]); });
-    for (i = 0; i < 5; i++) light(ox + 101.5 * T, oy + (33 + i * 7) * T, 92, 0.5, [236, 246, 255]); [127, 134].forEach(function (q) { light(ox + q * T, oy + 33 * T, 74, 0.6, [210, 230, 255]); }); for (i = 0; i < 6; i++) light(ox + (68.5 + i * 5) * T, oy + 15 * T, 62, 0.42, [130, 170, 255]);
+  }
+  function roomLight(fi) {                                           // 賽馬場的投光燈、廚房和電梯廳的頂燈、餐廳落地窗透進來的月光
+    var ox = F0.at[0] * T, oy = F0.at[1] * T, i; if (fi === 0) { [[18, 5], [56, 5], [18, 27], [56, 27], [37, 4], [37, 28]].forEach(function (q) { light(ox + q[0] * T, oy + q[1] * T, 210, 0.5, [255, 250, 225]); });
+    for (i = 0; i < 5; i++) light(ox + 101.5 * T, oy + (33 + i * 7) * T, 92, 0.5, [236, 246, 255]); [127, 134].forEach(function (q) { light(ox + q * T, oy + 33 * T, 74, 0.6, [210, 230, 255]); }); for (i = 0; i < 6; i++) light(ox + (68.5 + i * 5) * T, oy + 15 * T, 62, 0.42, [130, 170, 255]); }
     // 樓上樓下：梯廳、頂樓前廳、金庫、會員電梯廳的頂燈；長桌廳落地窗的月光；溫室的月光
-    [[1, 35.5, 6, 92, 0.6, [255, 220, 170]], [1, 36, 14, 92, 0.6, [255, 220, 170]], [2, 34.5, 6, 88, 0.55, [200, 220, 255]], [2, 34.5, 14, 88, 0.55, [200, 220, 255]], [3, 57, 24.5, 70, 0.6, [210, 230, 255]], [3, 36, 25, 100, 0.4, [235, 245, 255]], [3, 48, 25, 100, 0.4, [235, 245, 255]], [3, 36, 34, 100, 0.45, [255, 226, 150]], [3, 47, 34, 100, 0.45, [255, 226, 150]], [3, 18.5, 9.5, 110, 0.4, [225, 240, 255]], [1, 47, 6, 150, 0.35, [190, 240, 255]], [1, 62, 15, 150, 0.35, [190, 240, 255]], [1, 61.5, 31, 96, 0.4, [255, 214, 150]]].forEach(function (q) { var F = C.floors[q[0]]; if (C.isOpen(q[0])) light((F.at[0] + q[1]) * T, (F.at[1] + q[2]) * T, q[3], q[4], q[5]); });
-    if (C.isOpen(2)) for (i = 0; i < 6; i++) light((C.floors[2].at[0] + 3.5 + i * 5) * T, (C.floors[2].at[1] + 18.6) * T, 76, 0.42, [130, 160, 255]);
-  })();
+    [[1, 35.5, 6, 92, 0.6, [255, 220, 170]], [1, 36, 14, 92, 0.6, [255, 220, 170]], [2, 34.5, 6, 88, 0.55, [200, 220, 255]], [2, 34.5, 14, 88, 0.55, [200, 220, 255]], [3, 57, 24.5, 70, 0.6, [210, 230, 255]], [3, 36, 25, 100, 0.4, [235, 245, 255]], [3, 48, 25, 100, 0.4, [235, 245, 255]], [3, 36, 34, 100, 0.45, [255, 226, 150]], [3, 47, 34, 100, 0.45, [255, 226, 150]], [3, 18.5, 9.5, 110, 0.4, [225, 240, 255]], [1, 47, 6, 150, 0.35, [190, 240, 255]], [1, 62, 15, 150, 0.35, [190, 240, 255]], [1, 61.5, 31, 96, 0.4, [255, 214, 150]]].forEach(function (q) { var F = C.floors[q[0]]; if (q[0] === fi) light((F.at[0] + q[1]) * T, (F.at[1] + q[2]) * T, q[3], q[4], q[5]); });
+    if (fi === 2) for (i = 0; i < 6; i++) light((C.floors[2].at[0] + 3.5 + i * 5) * T, (C.floors[2].at[1] + 18.6) * T, 76, 0.42, [130, 160, 255]);
+  }
   // 壁燈、燈泡：掛在朝南的牆面上
-  var SCONCE = [], MARKS = [];
-  for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
+  var SCONCE = [];
+  function sconces(F, P) {
+  for (y = F.at[1] + F.y0; y < F.at[1] + F.h; y++) for (x = F.at[0]; x < F.at[0] + F.w; x++) {
     if (!solid(tile(x, y)) || solid(tile(x, y + 1)) || !solid(tile(x - 1, y)) || !solid(tile(x + 1, y)) || tile(x, y + 1) === 'D' || tile(x - 1, y + 1) === 'D' || tile(x + 1, y + 1) === 'D') continue;
     var rr = room(x, y + 1), L0 = LOOK[rr]; if (!L0) continue; var col = L0.sconce || L0.bulb; if (!col || (x + (y % 3)) % L0.every !== 2) continue;
     if (P.some(function (o) { return !o.soft && Math.abs(o.x - x * T - 8) < o.w / 2 + 8 && o.y - o.h / 2 < y * T + 34 && o.y > y * T; })) continue;
     SCONCE.push([x * T + 8, y * T + 9, L0.sconce ? 1 : 0, rr]); light(x * T + 8, y * T + 22, L0.sconce ? 66 : 74, L0.sconce ? 0.7 : 0.85, col);
   }
   // 東、西兩面牆和中間沒有牆面的窄通道也要有燈：員工通道每隔幾格一顆燈泡
-  C.floors.forEach(function (F) { if (C.isOpen(F.i)) F.areas.forEach(function (A) { if (A.kind !== 'staff' && A.id !== 'alley') return; A.rects.forEach(function (r) { if (r[3] - r[1] < 8) return; for (var j = r[1] + 5; j < r[3] - 1; j += A.id === 'alley' ? 11 : 8) { var bx = (F.at[0] + (A.id === 'alley' ? r[2] : (r[0] + r[2] + 1) / 2)) * T + (A.id === 'alley' ? 12 : 0), by = (F.at[1] + j) * T; SCONCE.push([bx, by, 2, A.id]); light(bx - (A.id === 'alley' ? 8 : 0), by, 62, 0.8, [255, 204, 120]); } }); }); });
+  F.areas.forEach(function (A) { if (A.kind !== 'staff' && A.id !== 'alley') return; A.rects.forEach(function (r) { if (r[3] - r[1] < 8) return; for (var j = r[1] + 5; j < r[3] - 1; j += A.id === 'alley' ? 11 : 8) { var bx = (F.at[0] + (A.id === 'alley' ? r[2] : (r[0] + r[2] + 1) / 2)) * T + (A.id === 'alley' ? 12 : 0), by = (F.at[1] + j) * T; SCONCE.push([bx, by, 2, A.id]); light(bx - (A.id === 'alley' ? 8 : 0), by, 62, 0.8, [255, 204, 120]); } }); });
+  }
 
   // ================================================================== 一塊
   function Pix(x0, y0, w, h) {
@@ -218,7 +222,7 @@
     return Q;
   }
   // 玻璃牆（經理室的單向玻璃、長桌廳的落地窗）；頂樓四周往下看是整座城市的夜景
-  var GLASSY = new Uint8Array(W * H); C.floors.forEach(function (F) { if (C.isOpen(F.i)) F.notes.forEach(function (n) { if (n.t !== 'glass') return; for (var j = n.r[1]; j <= n.r[3]; j++) for (var i = n.r[0]; i <= n.r[2]; i++) if (solid(tile(F.at[0] + i, F.at[1] + j))) GLASSY[(F.at[1] + j) * W + F.at[0] + i] = 1; }); });
+  var GLASSY = new Uint8Array(W * H); function glaze(F) { F.notes.forEach(function (n) { if (n.t !== 'glass') return; for (var j = n.r[1]; j <= n.r[3]; j++) for (var i = n.r[0]; i <= n.r[2]; i++) if (solid(tile(F.at[0] + i, F.at[1] + j))) GLASSY[(F.at[1] + j) * W + F.at[0] + i] = 1; }); }
   function pane(px, py, tx, ty) { var hz = GLASSY[ty * W + tx - 1] || GLASSY[ty * W + tx + 1], hz2 = hz && !(GLASSY[(ty - 1) * W + tx] || GLASSY[(ty + 1) * W + tx]), u = hz2 ? px : py, v = hz2 ? py & 15 : px & 31, m = hz2 ? 16 : 32; if (v < 2 || v > m - 3) return GOLD[v < 1 || v > m - 2 ? 1 : 3]; if (u % 40 < 2) return GOLD[2]; var g = (px + py) % 40; return g < 5 || (g > 8 && g < 10) ? GLASS[2] : step([GLASS[0], hx2('#3b6a88'), hx2('#335d7a')], noise(px, py, 15)); }
   var RF = C.floors[2]; function cityAt(tx, ty) { if (!C.isOpen(2)) return false; var x0 = RF.at[0], y0 = RF.at[1]; if (tx < x0 - 17 || ty < y0 - 12 || tx > x0 + RF.w + 16 || ty > y0 + RF.h + 11) return false; return !wallOf(tx, ty); }
   function city(px, py) {                                  // 很遠的下面：一塊一塊的屋頂、路燈、車燈
@@ -361,30 +365,37 @@
   C.links.forEach(function (l) { if (!C.isOpen(l.f)) return; var b = l.box, o = { t: l.lift ? 'car' : { vent: 'vent', gvent: 'vent', gvent2: 'vent', sewer: 'ladder', sewer2: 'manhole', crypt: 'hatch', crypt2: 'hatch', dumb: 'dumbbox', dumb2: 'dumbbox' }[l.id] || 'steps', x: b.x + b.w / 2, y: b.y + b.h / 2, w: b.w, h: b.h, f: l.f, soft: 1, open: true, staff: l.id === 'stafflift', red: l.id === 'stairs', flip: l.id === 'stairs' && l.f === 0 }; if (l.id !== 'jump' && l.id !== 'stairs') P.push(o); });
 
   // V0.58：新區域和新擺設
-  if (MORE) { MX = MORE.install({ C: C, FX: FX, LOOK: LOOK, pal: pal, hx: hx, hash: hash, noise: noise, step: step, up: up, box: box, ball: ball, stool: stool, edge: edge, tile: tile, solid: solid, INK: INK, GOLD: GOLD, WOOD: WOOD, STEEL: STEEL, MARB: MARB, RED: RED, CRM: CRM, WHITE: WHITE, GLASS: GLASS, SERV: SERV, FIRE: FIRE, LEAF: LEAF }); LATE.forEach(function (o) { MX.light(o, light); }); }
-  function sea(tx, ty) { return !!MX && MX.isSea(tx, ty); }
+  var KIT = { C: C, FX: FX, LOOK: LOOK, pal: pal, hx: hx, hash: hash, noise: noise, step: step, up: up, box: box, ball: ball, stool: stool, edge: edge, tile: tile, solid: solid, INK: INK, GOLD: GOLD, WOOD: WOOD, STEEL: STEEL, MARB: MARB, RED: RED, CRM: CRM, WHITE: WHITE, GLASS: GLASS, SERV: SERV, FIRE: FIRE, LEAF: LEAF }; MORE.forEach(function (q) { if (q) MX.push(q.install(KIT)); });
+  function sea(tx, ty) { return !!MX[0] && MX[0].isSea(tx, ty); }
+  function mapc() { MX.forEach(function (q) { for (var r in q.MAPC) MAPC[r] = q.MAPC[r]; }); }
 
   // 每一件家具會碰到哪裡（影子、椅子會超出一點）
-  var ORDER = { carpet: 0, puddle: 0, stage: 1, neon: 1, car: 0, steps: 0, vent: 1, pool: 0, dais: 0, manhole: 0, hatch: 0, ladder: 0 }, BOX = P.map(function (o) { var m = o.t === 'statue' ? 12 : 34; return { o: o, x0: o.x - o.w / 2 - m, y0: o.y - o.h / 2 - m, x1: o.x + o.w / 2 + m, y1: o.y + o.h / 2 + m }; });
-  BOX.sort(function (a, b) { var p = ORDER[a.o.t] === undefined ? 5 : ORDER[a.o.t], q = ORDER[b.o.t] === undefined ? 5 : ORDER[b.o.t]; return p - q || a.o.y + a.o.h / 2 - b.o.y - b.o.h / 2; });
+  var ORDER = { carpet: 0, puddle: 0, stage: 1, neon: 1, car: 0, steps: 0, vent: 1, pool: 0, dais: 0, manhole: 0, hatch: 0, ladder: 0 }, BOX = [];
+  function boxOf(o) { var m = o.t === 'statue' ? 12 : 34; return { o: o, x0: o.x - o.w / 2 - m, y0: o.y - o.h / 2 - m, x1: o.x + o.w / 2 + m, y1: o.y + o.h / 2 + m }; }
+  function order(l) { return l.sort(function (a, b) { var p = ORDER[a.o.t] === undefined ? 5 : ORDER[a.o.t], q = ORDER[b.o.t] === undefined ? 5 : ORDER[b.o.t]; return p - q || a.o.y + a.o.h / 2 - b.o.y - b.o.h / 2; }); }
+  // 載入一層：第一次走進去（或電梯正要去）的時候算一次，留著；MS = 花了幾毫秒
+  function need(fi) {
+    var F = C.floors[fi], L = SETS[fi], t0; if (!L) { t0 = now(); fill(F); glaze(F); L = SETS[fi] = { L: LIGHTS = [], S: SCONCE = [], B: null }; var l = P.filter(function (o) { return o.f === fi; }); l.forEach(propLight); roomLight(fi); MX.forEach(function (q) { if (q.room) q.room(fi, light); }); sconces(F, l); L.B = order(l.map(boxOf)); L.ms = now() - t0; } LIGHTS = L.L; SCONCE = L.S; BOX = L.B; return L;
+  }
 
   /*
    * 一塊分成好幾步算：job(cx, cy).run(ms) 算大約 ms 毫秒就停下來，算完回傳 true（圖在 .Q）。
    * 走路的時候先算外面一圈，一次只花一點點時間，手機也不會頓；chunk() = 一次算完。
    */
   function job(cx, cy) {
-    var x0 = cx * CH, y0 = cy * CH, Q = Pix(x0, y0, CH, CH), d = Q.d, i, j, k, px, py, tx, ty, c, ch, near = [], any = false, phase = 0, row = 0;
+    var x0 = cx * CH, y0 = cy * CH, Q = Pix(x0, y0, CH, CH), d = Q.d, i, j, k, px, py, tx, ty, c, ch, near = [], any = false, phase = 0, row = 0, fi0 = floorOf((x0 + CH / 2) >> 4, (y0 + CH / 2) >> 4); need(fi0);
     for (ty = y0 >> 4; ty < (y0 + CH) >> 4 && !any; ty++) for (tx = x0 >> 4; tx < (x0 + CH) >> 4; tx++) if (!solid(tile(tx, ty)) || wallOf(tx, ty) || view(tx, ty) || sea(tx, ty) || GLASSY[ty * W + tx]) { any = true; break; }
     function floorRow() {
       py = y0 + row; if (!any) { for (px = x0; px < x0 + CH; px++) Q.put(px, py, wallPixel(px, py, px >> 4, py >> 4)); return; }
       for (px = x0; px < x0 + CH; px++) {
       tx = px >> 4; ty = py >> 4; ch = tile(tx, ty); k = ((py - y0) * CH + px - x0) * 4;
-      if (solid(ch)) c = view(tx, ty) ? garden(px, py) : sea(tx, ty) ? MX.sea(px, py) : wallPixel(px, py, tx, ty);
+      if (solid(ch)) c = view(tx, ty) ? garden(px, py) : sea(tx, ty) ? MX[0].sea(px, py) : wallPixel(px, py, tx, ty);
       else { c = floorAt(px, py, ch); var s = 0; if ((py & 15) < 7 && solid(tile(tx, ty - 1))) s = 0.42 - (py & 15) * 0.045; else if ((px & 15) < 3 && solid(tile(tx - 1, ty))) s = 0.26; if (s) c = [c[0] + (INK[0] - c[0]) * s, c[1] + (INK[1] - c[1]) * s, c[2] + (INK[2] - c[2]) * s]; }
       d[k] = c[0]; d[k + 1] = c[1]; d[k + 2] = c[2]; d[k + 3] = 255;
     }
     }
     function things() {
+    need(fi0);
     // 迴廊的欄杆：金色的扶手和一根一根的小柱子
     for (ty = y0 >> 4; ty < (y0 + CH) >> 4; ty++) for (tx = x0 >> 4; tx < (x0 + CH) >> 4; tx++) if (tile(tx, ty) === '~') { X = tx * T; Y = ty * T; [[0, -1], [0, 1], [-1, 0], [1, 0]].forEach(function (q) { var o = tile(tx + q[0], ty + q[1]); if (o === '~' || solid(o)) return; for (var u = 0; u < 16; u++) { var rx = q[0] ? (q[0] < 0 ? X : X + 12) : X + u, ry = q[1] ? (q[1] < 0 ? Y : Y + 12) : Y + u; if (q[1]) { Q.rect(rx, ry, 1, 4, [0, 0, 0]); Q.put(rx, ry, GOLD[4]); Q.put(rx, ry + 1, GOLD[3]); Q.put(rx, ry + 2, u % 5 === 0 ? GOLD[3] : GOLD[1]); } else { Q.put(rx, ry, GOLD[4]); Q.put(rx + 1, ry, GOLD[3]); Q.put(rx + 2, ry, u % 5 === 0 ? GOLD[3] : GOLD[1]); Q.put(rx + 3, ry, [0, 0, 0]); } } }); }
     // 跑道的欄杆：白色的橫桿，隔一段一根柱子
@@ -430,7 +441,7 @@
   // ================================================================== 大地圖的底圖：一格 = S 個點
   var MAPC = { gallery: '#8a6a52', landing: '#8a6a52', red: '#a02336', green: '#3f8a4c', box1: '#8a3f66', box2: '#8a3f66', box3: '#8a3f66', box4: '#8a3f66', boss: '#7a5434', staff2: '#4a463c', long: '#3a3b66', foyer: '#5f7290', goddess: '#e08fbc', roof: '#465066', hallB: '#4c5256', guard: '#5f7f9c', watch: '#3b6a72', cell1: '#4a4854', cell2: '#4a4854', pipes: '#40444a', vault: '#8f9a96', inner: '#b0964a', liftB: '#5f7290', yard: '#33405e', alley: '#2b3142', hall: '#b0935c', north: '#7a4456', coin: '#a040a0', staffW: '#4a463c', staffE: '#4a463c', prep: '#4a463c', track: '#6f8a55', dining: '#a8703f', lounge: '#8a4438', link: '#6d5190', auction: '#6a55b0', lift0: '#6d8097', jack: '#2a8a60', bar: '#54356e', kitchen: '#9aa8b0' };
   function plan(fi, S) {
-    var F = C.floors[fi], w = F.w * S, h = F.rows * S, Q = Pix(0, F.y0 * S, w, h), tx, ty, i, j, r, c, ch, q; if (MX) for (r in MX.MAPC) MAPC[r] = MX.MAPC[r];      // V0.58：最上面一排是 F.y0（地面層往北多了 28 排）
+    var F = C.floors[fi], w = F.w * S, h = F.rows * S, Q = Pix(0, F.y0 * S, w, h), tx, ty, i, j, r, c, ch, q; need(fi); mapc();      // V0.58：最上面一排是 F.y0（地面層往北多了 28 排）
     for (ty = F.y0; ty < F.h; ty++) for (tx = 0; tx < F.w; tx++) {
       ch = F.g[ty][tx]; r = room(F.at[0] + tx, F.at[1] + ty); if (solid(ch) && sea(F.at[0] + tx, F.at[1] + ty)) c = hx2('#0c2540'); else if (solid(ch)) { c = null; for (i = 0; i < 8; i++) if ((F.g[ty + AR[i][1]] || [])[tx + AR[i][0]] && !solid(F.g[ty + AR[i][1]][tx + AR[i][0]])) { c = hx2('#d9cfb8'); break; } if (!c) continue; }
       else c = ch === '~' ? hx2('#1a1420') : ch === 's' ? hx2('#c99a63') : ch === 'g' ? hx2('#4d8a42') : ch === 'f' ? hx2('#f0e6cf') : ch === 'C' ? hx2('#a5afbb') : ch === 't' ? hx2('#d3be98') : hx2(MAPC[r] || '#6b6476');
@@ -445,5 +456,5 @@
   // 會員卡的小圖（12×9）
   function card(lv) { var q = CARD[lv].map(hx), Q = Pix(0, 0, 13, 9); Q.rect(0, 0, 13, 9, INK); Q.rect(1, 1, 11, 7, q[0]); Q.rect(1, 1, 11, 1, q[1]); Q.rect(1, 7, 11, 1, q[2]); Q.rect(2, 3, 3, 2, lv === 0 ? q[2] : GOLD[4]); for (var i = 6; i < 11; i++) Q.put(i, 3, q[2]); Q.put(6, 5, q[2]); Q.put(7, 5, q[2]); Q.put(9, 5, q[1]); if (lv >= 7 && lv < 99) { Q.put(10, 5, WHITE); Q.put(10, 4, q[1]); } return Q; }
 
-  return { CH: CH, chunk: chunk, job: job, plan: plan, card: card, CARD: CARD, MAPC: MAPC, LOOK: LOOK, LIGHTS: LIGHTS, SCONCE: SCONCE, hx: hx, GOLD: GOLD, hash: hash, grass: grass, PROPS: P, more: function () { return MX; } };
+  return { CH: CH, chunk: chunk, job: job, plan: plan, card: card, CARD: CARD, MAPC: MAPC, LOOK: LOOK, need: need, floorOf: floorOf, loaded: function () { return SETS.map(function (q) { return q ? Math.round(q.ms * 10) / 10 : -1; }); }, hx: hx, GOLD: GOLD, hash: hash, grass: grass, PROPS: P, more: function () { return MX[0]; }, lounge: function () { return MX[1]; } };
 });

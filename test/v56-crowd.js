@@ -14,7 +14,7 @@ const M = MAPS.fresh('casino'), wall = (x, y, r) => M.circleBlocked(x, y, r), T 
   X.build(A.hash);
   group('客人');
   await test('該熱鬧的地方有人：硬幣廳最多、樓上越高越少；每一個都有自己的扮相', () => {
-    const n = (id) => X.guests.filter((g) => g.area === id).length, f = (i) => X.guests.filter((g) => C.byId[g.area].f === i && !{ ring: 1, under: 1 }[g.area]).length, all = X.guests.filter((g) => !g.rush).length; assert(all > 250 && all < 450, all); assert(X.guests.some((g) => g.rush && g.area === 'coin'), 'V0.58：人多的時候多出來的客人'); assert(n('coin') >= 40 && n('hall') >= 25 && n('track') >= 40, [n('coin'), n('hall'), n('track')].join()); assert(f(0) > f(1) * 5 && f(1) > f(2) * 2 && f(3) <= 3, [f(0), f(1), f(2), f(3)].join()); assert(X.guests.every((g) => K.LOOKS[g.look]), '沒有這種扮相');
+    const n = (id) => X.guests.filter((g) => g.area === id).length, f = (i) => X.guests.filter((g) => C.byId[g.area].f === i && !{ ring: 1, under: 1, dock: 1, museum: 1, skypool: 1 }[g.area]).length, all = X.guests.filter((g) => !g.rush && C.byId[g.area].f < 4).length; assert(all > 250 && all < 450, all); assert(X.guests.some((g) => g.rush && g.area === 'coin'), 'V0.58：人多的時候多出來的客人'); assert(n('coin') >= 40 && n('hall') >= 25 && n('track') >= 40, [n('coin'), n('hall'), n('track')].join()); assert(f(0) > f(1) * 5 && f(1) > f(2) * 2 && f(3) <= 3, [f(0), f(1), f(2), f(3)].join()); assert(X.guests.every((g) => K.LOOKS[g.look]), '沒有這種扮相');
   });
   await test('每個人站的位置只有自己一個人用，不會兩個人疊在同一張椅子上', () => {
     const s = []; X.guests.forEach((g) => g.st.forEach((q) => s.push([q.x, q.y, g]))); for (let i = 0; i < s.length; i++) for (let j = i + 1; j < s.length; j++) if (Math.abs(s[i][0] - s[j][0]) < 9 && Math.abs(s[i][1] - s[j][1]) < 9) assert(false, s[i][2].area + ' ' + s[i][2].i + ' 和 ' + s[j][2].i);

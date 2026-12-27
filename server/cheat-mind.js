@@ -33,7 +33,7 @@ class CheatMind {
 
   // ------------------------------------------------------------------ 線索
   book(g, q) { const n = g.notes || (g.notes = new Map()); let e = n.get(q.id); if (!e) n.set(q.id, e = { p: q, odds: {}, at: this.now, hot: -1e9, seen: {}, why: [] }); return e; }
-  clue(g, q, cat, lr, why) { if (this.sl.knack.fond(g.z, q)) return; const e = this.book(g, q), k = Math.pow(0.5, (this.now - e.at) / FADE); for (const c in e.odds) e.odds[c] = Math.pow(e.odds[c], k); e.at = this.now; e.odds[cat] = (e.odds[cat] || 1) * lr; e.hot = this.now; e.why.push([cat, why, Math.round(lr * 10) / 10]); if (e.why.length > 8) e.why.shift(); g.judge = Math.min(g.judge || 1e9, this.now + 0.7 + this.rnd() * 1.6); }
+  clue(g, q, cat, lr, why) { if (this.sl.knack.fond(g.z, q) || this.pit.casino.lounge.friend(g.who, q)) return; const e = this.book(g, q), k = Math.pow(0.5, (this.now - e.at) / FADE); for (const c in e.odds) e.odds[c] = Math.pow(e.odds[c], k); e.at = this.now; e.odds[cat] = (e.odds[cat] || 1) * lr; e.hot = this.now; e.why.push([cat, why, Math.round(lr * 10) / 10]); if (e.why.length > 8) e.why.shift(); g.judge = Math.min(g.judge || 1e9, this.now + 0.7 + this.rnd() * 1.6); }
   // 把握：先驗 × 線索 × 連贏，最多 CAP
   belief(g, q, cat) { const e = g.notes && g.notes.get(q.id); if (!e) return 0; let o = PRIOR / (1 - PRIOR) * Math.pow(e.odds[cat] || 1, Math.pow(0.5, (this.now - e.at) / FADE)); const run = q.cz.run || 0; for (const [n, k] of WINS) if (run >= n) { o *= k; break; } return Math.min(CAP, o / (1 + o)); }
   saw(q, p, code, size) {

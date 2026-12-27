@@ -39,9 +39,9 @@
   // ================================================================== 腳邊的提示
   function ctx() { return { lv: PA.Casino.state.lv, hatch: S.w.h > 0 && left(S.w.h) > 0, lot: S.w.a[0] === 2, show: S.w.a[0] > 0 }; }
   // 這一幀旁邊按得到的東西；taken = F 已經有別的用途
-  function scan(me, taken) { var L0 = PA.CasinoLaw.state; S.near = me && !L0.held && !S.paper && !S.game && !(PA.Pit && (PA.Pit.open || PA.Pit.frozen())) ? N.pick(me.x, me.y, ctx()) : []; S.alt = S.near[taken ? 0 : 1] || null; return S.near; }
-  function prompt(me, key) { var q = S.near[0]; if (!q) return null; pr.x = me.x; pr.y = me.y + 32; pr.act = q.act.length > 4 ? '使用' : q.act; pr.text = key + (S.k && S.k.s && /^(sit|pool|wind|nap)$/.test(q.id) ? '站起來' : S.k && S.k.h && q.id === 'hide' ? '出來' : q.act); return pr; }
-  function tinker() { var q = S.alt || S.near[0]; if (S.paper) { close(); return; } if (q && PA.Casino.playing()) send('n', q.i); }
+  function scan(me, taken) { var L0 = PA.CasinoLaw.state; S.near = me && !L0.held && !S.paper && !S.game && !(PA.Pit && (PA.Pit.open || PA.Pit.frozen())) ? N.pick(me.x, me.y, ctx()).filter(function (q) { return !q.lu || !PA.Lounge || (!PA.Lounge.frozen() && PA.Lounge.can(q)); }) : []; S.alt = S.near[taken ? 0 : 1] || null; return S.near; }
+  function prompt(me, key) { var q = S.near[0]; if (!q) return null; pr.x = me.x; pr.y = me.y + 32; pr.act = q.act.length > 4 ? '使用' : q.act; pr.text = key + (S.k && S.k.s && /^(sit|pool|wind|nap)$/.test(q.id) ? '站起來' : S.k && S.k.h && q.id === 'hide' ? '出來' : (q.lu && PA.Lounge && PA.Lounge.label(q)) || q.act); return pr; }
+  function tinker() { var q = S.alt || S.near[0]; if (S.paper) { close(); return; } if (!S.alt && PA.Lounge && PA.Lounge.share()) return; if (q && PA.Casino.playing()) send('n', q.i); }
   var KIND = { tailor: '找裁縫', doctor: '找醫生', ring: '找場主', oldbar: '走到櫃檯前', loan: '跟放貸人說話', grate: '拉開鐵柵' }, WAY = { vent: '從通風口滑到後巷（回不來）', gvent: '鑽進通風口', sewer: '往上爬', crypt: '推開地窖的門', crypt2: '推開地窖的門', dumb: '鑽進送餐梯', dumb2: '鑽進送餐梯' };
   function useText(u, key) { return u.kind === 'desk' && has('ticket') ? key + '兌現撿到的賭票' : KIND[u.kind] ? key + KIND[u.kind] : null; }
 
@@ -120,7 +120,7 @@
     el.board.classList.toggle('hidden', !t || !!(PA.Pit && PA.Pit.open)); text(el.boardT, t); text(el.boardP, p);
   }
   function update(dt, t, me, ct) {
-    if (!build()) return; S.ct = ct; var q = S.paper, a = S.alt, show = a && me && !S.paper && !S.game && !PA.Casino.mapOpen && !(PA.Pit && PA.Pit.open); el.alt.classList.toggle('hidden', !show); if (show) { text(el.altT, a.act); el.altK.classList.toggle('hidden', touchy()); }
+    if (!build()) return; S.ct = ct; var q = S.paper, a = S.alt, show = a && me && !S.paper && !S.game && !PA.Casino.mapOpen && !(PA.Pit && PA.Pit.open); el.alt.classList.toggle('hidden', !show); if (show) { text(el.altT, (a.lu && PA.Lounge && PA.Lounge.label(a)) || a.act); el.altK.classList.toggle('hidden', touchy()); }
     if (q) { PA.NookPaper.draw(el.cv.getContext('2d'), q.id, q.d, now() - q.t, H()); if (!me || Math.hypot(me.x - q.x, me.y - q.y) > 34) close(); } if (S.game) { drawGame(); if (!me && S.game) endGame(); } if (S.marks && now() > S.marks.until) S.marks = null; board(me); q = S.k && S.k.s === 2; el.nap.className = q ? 'on' : ''; void dt; void t;
   }
   // 右上角那一行：臭、制服、躲著（casinolaw.js 的 info）

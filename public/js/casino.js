@@ -15,8 +15,8 @@
   var PA = window.PA, C = PA.CASINO, A = PA.CasinoArt, View = PA.View || { w: PA.CFG.VIEW_W, h: PA.CFG.VIEW_H }, T = 16, CH = A.CH, INK = '#0e0b12', SEEN_KEY = 'pa_casino_seen';
   var pend = null, cost = { n: 0, ms: 0, max: 0 }, early = 0;      // early：先算好了幾塊；pend：正在一點一點先算的那一塊
   var cache = {}, count = 0, frameNo = 0, coldAt = -1e9, spare = [], images = {}, doorK = null, flash = {}, dyn = null;
-  var W = PA.CasinoCrowd, Z = PA.CasinoSound, G2 = PA.CasinoLight, LW = PA.CasinoLaw, NK = PA.Nook, NS = PA.NookScene, warmTill = 0;      // 客人和工作人員、聲音（第 4 批）
-  var S = { ct: 0, lv: 0, test: false, area: null, link: null, seen: loadSeen(), dest: null, fields: {}, via: null, locked: {}, going: null, floor: 0, view: 0, snap: false, path: null, blocked: null, pathAt: 0, mapAt: 0, sig: '', known: 0 }, el = null, api;
+  var W = PA.CasinoCrowd, Z = PA.CasinoSound, G2 = PA.CasinoLight, LW = PA.CasinoLaw, NK = PA.Nook, NS = PA.NookScene, LU = PA.Lounge, LS = PA.LoungeScene, warmTill = 0;      // 客人和工作人員、聲音（第 4 批）
+  var S = { open: {}, load: null, ct: 0, lv: 0, test: false, area: null, link: null, seen: loadSeen(), dest: null, fields: {}, via: null, locked: {}, going: null, floor: 0, view: 0, snap: false, path: null, blocked: null, pathAt: 0, mapAt: 0, sig: '', known: 0 }, el = null, api;
 
   function N() { return PA.Net; }
   function on() { return !!(PA.MAP && PA.MAP.casino); }
@@ -45,6 +45,7 @@
       if (e) { e.t = frameNo; g.drawImage(e.c, x * CH, y * CH); } else { g.fillStyle = '#14111b'; g.fillRect(x * CH, y * CH, CH, CH); }
     }
     if (!made && pend) { if (cache[pend.cy * 1000 + pend.cx]) pend = null; else if (pend.run(touchy() ? 2.5 : 3)) { keep(pend); pend = null; early++; } }      // 先算好外面一圈：一幀只花兩三毫秒，算不完下一幀接著算
+    else if (!made && api.ahead && (S.soon = !S.soon) && (comingUp(), pend)) { /* 下一幀開始算 */ }
     else if (!made && api.ahead) {                         // 挑下一塊：走的方向優先
       var ring = []; for (y = y0 - 2; y <= y1 + 2; y++) for (x = x0 - 2; x <= x1 + 2; x++) { if (x < 0 || y < 0 || x >= MX || y >= MY || cache[y * 1000 + x]) continue; ring.push([x, y, Math.max(x0 - x, x - x1, y0 - y, y - y1) * 3 - ((x + 0.5) * CH - cam.x - vw / 2) * dx * 0.01 - ((y + 0.5) * CH - cam.y - vh / 2) * dy * 0.01]); }
       if (ring.length) { for (i = 1, e = ring[0]; i < ring.length; i++) if (ring[i][2] < e[2]) e = ring[i]; pend = A.job(e[0], e[1]); }
@@ -72,6 +73,23 @@
       g.globalAlpha = 0.4; g.fillStyle = INK; PA.FX.pdisc(g, x + 5, y + 14, 13); g.globalAlpha = 1; g.save(); g.translate(-C.DX, -C.DY); drawOne(e); g.restore(); g.globalAlpha = 1; y -= 27 + (Math.floor(now * 3) & 1); g.fillStyle = INK; g.fillRect(x - 5, y - 1, 11, 8); g.fillStyle = '#ffd34d'; for (var k = 0; k < 4; k++) g.fillRect(x - k, y + k, k * 2 + 1, 1); g.fillRect(x - 1, y + 4, 3, 2); }
   }
 
+  /*
+   * V0.59：每一層單獨載入。走進另一層的那一刻：換成那一層的碰撞地圖、把那一層的燈光和擺設排好、丟掉別層的圖塊；S.load = { f 第幾層, ms 花了多久 }
+   *   follow(x, y)  伺服器說我在這裡（net.js 每次校正之前叫）：不同層就載入，回傳 true
+   *   ready(x, y)   先算好那附近的圖塊（電梯在走、站在樓梯口的時候），一幀算一點點
+   */
+  function loadFloor(fi) {
+    var t0 = clock(), k, F = C.floors[fi], m = PA.MAPS.casinoFloor(fi); PA.MAP = m; C.doors.forEach(function (d) { if (d.f === fi && d.shut) m.setDoor(d.id, !!S.open[d.i]); }); A.need(fi); if (fi === 1) A.need(0); for (k in cache) { var e = cache[k], q = A.floorOf((e.cx * CH + 64) >> 4, (e.cy * CH + 64) >> 4); if (q !== fi && !(fi === 1 && q === 0)) { delete cache[k]; count--; if (spare.length < 16) spare.push(e.c); } }
+    if (pend && A.floorOf((pend.cx * CH + 64) >> 4, (pend.cy * CH + 64) >> 4) !== fi) pend = null; doorK = C.doors.map(function (d) { return S.open[d.i] ? 1 : 0; }); if (W && W.floor) W.floor(fi); S.load = { f: fi, name: F.name, ms: Math.round((clock() - t0) * 10) / 10, n: (S.load ? S.load.n : 0) + 1 };
+  }
+  function follow(x, y) { var F = C.floorAt(x, y); if (!F || PA.MAP.floor === F.i) return false; loadFloor(F.i); return true; }
+  function ready(x, y) { var i, j, cx = Math.floor(x / CH), cy = Math.floor(y / CH), b = null, bd = 1e9; if (pend) return; for (j = cy - 1; j <= cy + 1; j++) for (i = cx - 2; i <= cx + 2; i++) { if (i < 0 || j < 0 || cache[j * 1000 + i]) continue; var d = Math.abs(i - cx) + Math.abs(j - cy); if (d < bd) { bd = d; b = [i, j]; } } if (b) pend = A.job(b[0], b[1]); }
+  // 等一下要去哪裡：電梯正要去的那一層、腳邊樓梯通到的地方
+  function comingUp() {
+    var me = S.me, LC = PA.Lounge && PA.Lounge.cab(), l, t, F, i, d, b = null, bd = 90; if (!me) return; if (LC && LC.to >= 0 && S.floor === C.CAB) { l = C.links.filter(function (q) { return q.pub && q.f === LC.to; })[0]; ready(l.box.x - 30, l.box.y + 48); return; }
+    for (i = 0; i < C.links.length; i++) { l = C.links[i]; if (l.f !== S.floor || !l.walk || !l.land) continue; d = Math.hypot(l.box.x + l.box.w / 2 - me.x, l.box.y + l.box.h / 2 - me.y); if (d < bd) { bd = d; b = l; } } if (!b) return; t = C.links.filter(function (q) { return q.id === b.id && q !== b && q.walk; })[0]; if (t) { F = C.floors[t.f]; ready((F.at[0] + t.land[0]) * T, (F.at[1] + t.land[1]) * T); }
+  }
+
   // ================================================================== 會動的擺設（一格一格換，不是淡入淡出）
   // 霓虹字：5×7 的點陣
   var FONT = { C: ['.###.', '#...#', '#....', '#....', '#....', '#...#', '.###.'], A: ['.###.', '#...#', '#...#', '#####', '#...#', '#...#', '#...#'], S: ['.####', '#....', '#....', '.###.', '....#', '....#', '####.'], I: ['###', '.#.', '.#.', '.#.', '.#.', '.#.', '###'], N: ['#...#', '##..#', '#.#.#', '#.#.#', '#..##', '#...#', '#...#'], O: ['.###.', '#...#', '#...#', '#...#', '#...#', '#...#', '.###.'], B: ['####.', '#...#', '#...#', '####.', '#...#', '#...#', '####.'], R: ['####.', '#...#', '#...#', '####.', '#.#..', '#..#.', '#...#'] };
@@ -92,12 +110,12 @@
   }
   function ground(g, cam, vw, vh, now, ents, drawOne) {
     if (S.floor === 1 || !playing()) below(g, cam, vw, vh, now, ents, drawOne);
-    things(g, cam, vw, vh, now); if (NS) NS.ground(g, cam, vw, vh, now); if (PA.Pit && playing()) PA.Pit.ground(g, cam, vw, vh); doors(g, cam, vw, vh, now); lenses(g, cam, vw, vh, now); guide(g, cam, vw, vh, now); folk(g, cam, vw, vh, ents);
+    things(g, cam, vw, vh, now); if (NS) NS.ground(g, cam, vw, vh, now); if (LS && playing()) LS.ground(g, cam, vw, vh, clock() / 1000, ents); if (PA.Pit && playing()) PA.Pit.ground(g, cam, vw, vh); doors(g, cam, vw, vh, now); lenses(g, cam, vw, vh, now); guide(g, cam, vw, vh, now); folk(g, cam, vw, vh, ents);
   }
   function folk(g, cam, vw, vh, ents) { if (LW) LW.ground(g, cam, vw, vh, S.ct); if (G2) G2.floor(g, cam, vw, vh, S.ct); if (W && playing()) W.draw(g, cam, vw, vh, S.ct, ents); }
   // 監視器的視線（V0.58）：伺服器用同一個時間表判斷有沒有拍到；壞掉的那一支沒有紅燈
   function lenses(g, cam, vw, vh, now) { var l = PA.NOOK.cams(S.ct), q = PA.NOOK.RULES.cam, i, o; for (i = 0; i < l.length; i++) { o = l[i]; if (o.x < cam.x - q.reach || o.y < cam.y - q.reach || o.x > cam.x + vw + q.reach || o.y > cam.y + vh + q.reach || o.dead) continue; g.fillStyle = '#ff5a5a'; g.globalAlpha = 0.09; g.beginPath(); g.moveTo(o.x, o.y); g.arc(o.x, o.y, q.reach, o.a - q.half, o.a + q.half); g.closePath(); g.fill(); g.globalAlpha = 1; if (Math.floor(now * 2) & 1) g.fillRect(Math.round(o.x) + 2, Math.round(o.y), 2, 2); } }
-  function overlay(og, k, cam, w, h) { if (!W || !playing()) return; W.overlay(og, k, cam, w, h, S.ct); if (NS) NS.overlay(og, k, cam, w, h, clock() / 1000); if (LW) LW.overlay(og, k, cam, w); if (PA.Pit) PA.Pit.overlay(og, k, cam, w, h); }
+  function overlay(og, k, cam, w, h) { if (!W || !playing()) return; W.overlay(og, k, cam, w, h, S.ct); if (NS) NS.overlay(og, k, cam, w, h, clock() / 1000); if (LS) LS.overlay(og, k, cam, w, h, clock() / 1000); if (LW) LW.overlay(og, k, cam, w); if (PA.Pit) PA.Pit.overlay(og, k, cam, w, h); }
   function things(g, cam, vw, vh, now) {
     var l = list(), i, j, k, o, f = Math.floor(now * 8), n, hz, x, y, a, s;
     for (i = 0; i < l.length; i++) {
@@ -136,7 +154,7 @@
       d = C.doors[i]; if (!d.shut || !C.isOpen(d.f)) continue; b = d.leafBox; if (b.x > cam.x + vw + 24 || b.y > cam.y + vh + 24 || b.x + b.w < cam.x - 24 || b.y + b.h < cam.y - 24) continue;
       k = Math.round((doorK ? doorK[i] : 0) * 5) / 5; staff = d.gate === C.NO; col = colorOf(d.gate); hot = flash[i] > now && (Math.floor(now * 12) & 1); L = d.axis === 'y' ? b.w : b.h; len = Math.max(5, Math.round(L / 2 * (1 - k * 0.84))); th = 10; ok = S.lv >= d.gate;
       if (d.kind === 'brick') { if (!d.found) continue; } if (d.rope || d.kind === 'vault') { (d.rope ? ropeDoor : roundDoor)(g, d, b, k, hot, ok, col, now); continue; }
-      if (NS && NS.door(g, d, b, k, now)) continue; if (d.kind === 'secret') { if (k < 0.99) secretDoor(g, d, b, k); continue; }
+      if (NS && NS.door(g, d, b, k, now)) continue; if (LS && LS.door(g, d, b, k)) continue; if (d.kind === 'secret') { if (k < 0.99) secretDoor(g, d, b, k); continue; }
       for (s = 0; s < 2; s++) {                            // 左右（上下）兩片，往兩邊滑開
         m = s ? L - len : 0; x = d.axis === 'y' ? b.x + m : b.x - 1; y = d.axis === 'y' ? b.y - 1 : b.y + m; var w = d.axis === 'y' ? len : th, h = d.axis === 'y' ? th : len;
         g.fillStyle = 'rgba(8,6,12,0.4)'; g.fillRect(x + 1, y + h, w, 3); g.fillStyle = INK; g.fillRect(x, y, w, h); g.fillStyle = staff ? '#6a727e' : '#6b3f27'; g.fillRect(x + 1, y + 1, w - 2, h - 2); g.fillStyle = staff ? '#98a2ae' : '#9a6238'; if (d.axis === 'y') g.fillRect(x + 1, y + 1, w - 2, 2); else g.fillRect(x + 1, y + 1, 2, h - 2);
@@ -170,7 +188,7 @@
   // ================================================================== 最上層：大吊燈、霓虹字
   function ringOf(g, cx, cy, r, w, cols, n, f) { for (var i = 0; i < n; i++) { var a = i / n * Math.PI * 2; g.fillStyle = cols[(i + f) % cols.length]; g.fillRect(Math.round(cx + Math.cos(a) * r) - (w >> 1), Math.round(cy + Math.sin(a) * r) - (w >> 1), w, w); } }
   function over(g, cam, vw, vh, now, self, ents, drawOne) {
-    var i, s, c; if (S.floor === 0 && playing()) above(g, cam, vw, vh, now, ents, drawOne); if (S.floor === 1) glassRoof(g, cam, vw, vh); if (NS) NS.over(g, cam, vw, vh, now, ents, self); if (G2) G2.air(g, cam, vw, vh, S.ct); if (LW) LW.over(g, cam, vw, vh, now, ents); if (PA.Pit && playing()) PA.Pit.over(g, cam, vw, vh, now, ents);
+    var i, s, c; if (S.floor === 0 && playing()) above(g, cam, vw, vh, now, ents, drawOne); if (S.floor === 1) glassRoof(g, cam, vw, vh); if (NS) NS.over(g, cam, vw, vh, now, ents, self); if (LS && playing()) LS.over(g, cam, vw, vh, clock() / 1000, ents, drawOne); if (G2) G2.air(g, cam, vw, vh, S.ct); if (LW) LW.over(g, cam, vw, vh, now, ents); if (PA.Pit && playing()) PA.Pit.over(g, cam, vw, vh, now, ents);
     for (i = 0; i < SIGNS.length; i++) { s = SIGNS[i]; c = neonText(s.s, s.k, s.c, s.g); if (s.p[0] + c.width < cam.x || s.p[0] - c.width > cam.x + vw || s.p[1] + 40 < cam.y || s.p[1] - 40 > cam.y + vh) continue; var off = A.hash(Math.floor(now * 9), i) > 0.965; g.globalAlpha = off ? 0.35 : 1; g.drawImage(c, Math.round(s.p[0] - c.width / 2), Math.round(s.p[1] - c.height / 2)); g.globalAlpha = 1; }
     lampOver(g, cam, vw, vh, now, self);
   }
@@ -188,8 +206,8 @@
   // ================================================================== 帶路（同一層直接走；別的樓層先走到合適的樓梯或電梯）：從目的地往外算一次距離，箭頭順著距離變小的方向排
   var CELL = 8, nav = {};
   function navOf(fi) {
-    if (nav[fi]) return nav[fi]; var F = C.floors[fi], M = PA.MAP, b = F.box, w = Math.floor(b.w / CELL) + 1, h = Math.floor(b.h / CELL) + 1, walk = new Uint8Array(w * h), leaf = new Int16Array(w * h).fill(-1), i, j, x, y, was = [];
-    C.doors.forEach(function (d) { was.push(isOpen(d)); if (d.f === fi) M.setDoor(d.id, true); }); for (j = 0; j < h; j++) for (i = 0; i < w; i++) { x = b.x + i * CELL; y = b.y + j * CELL; if (!M.circleBlocked(x, y, 7)) walk[j * w + i] = 1; } C.doors.forEach(function (d, n) { if (d.f === fi) M.setDoor(d.id, was[n]); });
+    if (nav[fi]) return nav[fi]; var F = C.floors[fi], M = PA.MAP.floor === fi || PA.MAP.floor === undefined ? PA.MAP : PA.MAPS.casinoFloor(fi), b = F.box, w = Math.floor(b.w / CELL) + 1, h = Math.floor(b.h / CELL) + 1, walk = new Uint8Array(w * h), leaf = new Int16Array(w * h).fill(-1), i, j, x, y, was = [];
+    C.doors.forEach(function (d) { was.push(!!S.open[d.i] || !d.shut); if (d.f === fi) M.setDoor(d.id, true); }); for (j = 0; j < h; j++) for (i = 0; i < w; i++) { x = b.x + i * CELL; y = b.y + j * CELL; if (!M.circleBlocked(x, y, 7)) walk[j * w + i] = 1; } C.doors.forEach(function (d, n) { if (d.f === fi) M.setDoor(d.id, was[n]); });
     C.doors.forEach(function (d) { if (d.f !== fi || !d.shut) return; var q = d.leafBox; for (j = Math.floor((q.y - b.y) / CELL) - 1; j <= Math.ceil((q.y + q.h - b.y) / CELL) + 1; j++) for (i = Math.floor((q.x - b.x) / CELL) - 1; i <= Math.ceil((q.x + q.w - b.x) / CELL) + 1; i++) { x = b.x + i * CELL; y = b.y + j * CELL; if (i >= 0 && j >= 0 && i < w && j < h && x >= q.x - 4 && x <= q.x + q.w + 4 && y >= q.y - 4 && y <= q.y + q.h + 4) leaf[j * w + i] = d.i; } });
     // 走上去就會換樓層的樓梯：除非就是要去搭它，不然路線要繞開（多留 12 px）
     var step = new Uint8Array(w * h); C.links.forEach(function (l) { if (l.f !== fi || !l.walk) return; var q = l.box; for (j = Math.max(0, Math.ceil((q.y - 12 - b.y) / CELL)); j < h && b.y + j * CELL <= q.y + q.h + 12; j++) for (i = Math.max(0, Math.ceil((q.x - 12 - b.x) / CELL)); i < w && b.x + i * CELL <= q.x + q.w + 12; i++) step[j * w + i] = l.i + 1; });
@@ -263,9 +281,9 @@
     ['mousedown', 'touchstart'].forEach(function (n) { el.box.addEventListener(n, function (e) { e.stopPropagation(); if (n === 'touchstart') { e.preventDefault(); toggle(); } }); }); el.box.addEventListener('click', function (e) { e.stopPropagation(); toggle(); });
     // 大地圖
     el.map = mk('div', 'hidden', stage); el.map.id = 'casino-map'; var w = mk('div', 'cz-win panel', el.map), h = mk('div', 'cz-top', w); el.title = mk('b', '', h, ''); el.tabs = mk('div', 'cz-tabs', h); el.x = mk('button', 'cz-x', h, '✕'); el.x.type = 'button';
-    el.tab = []; [2, 1, 0, 3].forEach(function (i) { var F = C.floors[i], b = mk('button', '', el.tabs, F.name); b.type = 'button'; b.disabled = !C.isOpen(i); b.addEventListener('click', function (e) { e.stopPropagation(); S.view = i; drawBig(clock() / 1000, true); }); el.tab[i] = b; });
+    el.tab = []; C.STACK.forEach(function (i) { var F = C.floors[i], b = mk('button', '', el.tabs, F.name); b.type = 'button'; b.disabled = !C.isOpen(i); b.addEventListener('click', function (e) { e.stopPropagation(); S.view = i; drawBig(clock() / 1000, true); }); el.tab[i] = b; });
     // 電梯：站進去就出現，由上到下排
-    el.lift = mk('div', 'panel hidden', hud); el.lift.id = 'casino-lift'; el.liftT = mk('b', '', el.lift, ''); el.liftB = [2, 1, 0, 3].map(function (i, n) { var b = mk('button', '', el.lift); b.type = 'button'; mk('span', 'key', b, String(n + 1)); mk('em', '', b, C.floors[i].name); var c = mk('canvas', '', b); c.width = 13; c.height = 9; b.need = mk('i', '', b, ''); b.card = c; b.fi = i; ['mousedown', 'touchstart'].forEach(function (k) { b.addEventListener(k, function (e) { e.stopPropagation(); if (k === 'touchstart') { e.preventDefault(); press(i); } }); }); b.addEventListener('click', function (e) { e.stopPropagation(); press(i); }); return b; });
+    el.lift = mk('div', 'panel hidden', hud); el.lift.id = 'casino-lift'; el.liftT = mk('b', '', el.lift, ''); el.liftB = C.STACK.map(function (i, n) { var b = mk('button', '', el.lift); b.type = 'button'; b.key = mk('span', 'key', b, String(n + 1)); mk('em', '', b, C.floors[i].name); var c = mk('canvas', '', b); c.width = 13; c.height = 9; b.need = mk('i', '', b, ''); b.card = c; b.fi = i; ['mousedown', 'touchstart'].forEach(function (k) { b.addEventListener(k, function (e) { e.stopPropagation(); if (k === 'touchstart') { e.preventDefault(); press(i); } }); }); b.addEventListener('click', function (e) { e.stopPropagation(); press(i); }); return b; });
     el.fade = mk('div', '', stage); el.fade.id = 'casino-fade';
     el.wrap = mk('div', 'cz-canvas', w); el.big = mk('canvas', '', el.wrap); el.legend = mk('div', 'cz-legend', w); el.note = mk('div', 'cz-note', w); el.test = mk('div', 'cz-test hidden', w);
     C.RANKS.forEach(function (n, i) { var s = mk('span', '', el.legend), c = mk('canvas', '', s); c.width = 13; c.height = 9; c.getContext('2d').drawImage(cardImg(i), 0, 0); mk('em', '', s, i ? n : '所有人'); }); (function () { var s = mk('span', '', el.legend); mk('i', 'no', s); mk('em', '', s, '員工專用'); })();
@@ -275,12 +293,12 @@
     return el;
   }
   // 電梯的按鈕：選樓層（伺服器再檢查一次等級）
-  function press(fi) { var l = S.link; if (l && l.lift && l.f !== fi && !S.going) N().casino(['go', fi]); }
-  function liftKey(i) { if (playing() && LW && LW.key(i)) return true; if (!playing() || !el || !S.link || !S.link.lift) return false; var b = el.liftB[i]; if (b && !b.disabled) press(b.fi); return i < 4; }
+  function press(fi) { var l = S.link; if (l && l.pub) { N().casino(['go', fi]); return; } if (l && l.lift && l.f !== fi && !S.going) N().casino(['go', fi]); }
+  function liftKey(i) { if (playing() && LW && LW.key(i)) return true; if (!playing() || !el || !S.link || !S.link.lift) return false; var b = el.liftB.filter(function (q) { return !q.classList.contains('hidden') && q.key.textContent === String(i + 1); })[0]; if (b && !b.disabled) press(b.fi); return i < 4; }      // V0.59：按面板上寫的那個數字
   function liftDraw(t) {
-    var l = S.link && S.link.lift && S.me ? S.link : null, sg; el.lift.classList.toggle('hidden', !l); if (!l) { el.liftSig = ''; return; } if (S.going && t > S.going.at + 0.6) S.going = null;
+    var l = S.link && S.link.lift && S.me ? S.link : null, sg; if (l && l.pub && PA.Lounge) { PA.Lounge.panel(el, l, t); return; } el.lift.classList.remove('pub'); el.lift.classList.toggle('hidden', !l); if (!l) { el.liftSig = ''; return; } if (S.going && t > S.going.at + 0.6) S.going = null;
     sg = [l.i, S.lv, S.going ? S.going.to : -1, S.dest ? S.dest.f : -1].join(); if (sg === el.liftSig) return; el.liftSig = sg; text(el.liftT, S.going ? '往' + C.floors[S.going.to].name + '，門要關了…' : l.name);
-    el.liftB.forEach(function (b) { var q = C.partner(l, b.fi), here = l.f === b.fi, no = !q || (!here && S.lv < q.need); b.disabled = here || no || !!S.going; b.classList.toggle('hidden', !q); b.classList.toggle('here', here); b.classList.toggle('want', !!S.dest && S.dest.f === b.fi && !here); b.classList.toggle('go', !!S.going && S.going.to === b.fi); text(b.need, here ? '你在這裡' : no ? '要' + C.RANKS[q ? q.need : 0] : ''); if (q && b.cv !== q.need) { b.cv = q.need; var g = b.card.getContext('2d'); g.clearRect(0, 0, 13, 9); if (q.need > 0) g.drawImage(cardImg(q.need), 0, 0); } });
+    el.liftB.forEach(function (b) { var q = C.partner(l, b.fi), here = l.f === b.fi, no = !q || (!here && S.lv < q.need); b.disabled = here || no || !!S.going; b.classList.toggle('hidden', !q || (C.floors[b.fi].id === 'L')); if (!q) { text(b.need, ''); return; } b.classList.remove('lit'); b.classList.toggle('here', here); b.classList.toggle('want', !!S.dest && S.dest.f === b.fi && !here); b.classList.toggle('go', !!S.going && S.going.to === b.fi); text(b.key, String(el.liftB.filter(function (x) { return x.fi !== C.CAB && C.partner(l, x.fi); }).indexOf(b) + 1)); text(b.need, here ? '你在這裡' : no ? '要' + C.RANKS[q ? q.need : 0] : ''); if (q && b.cv !== q.need) { b.cv = q.need; var g = b.card.getContext('2d'); g.clearRect(0, 0, 13, 9); if (q.need > 0) g.drawImage(cardImg(q.need), 0, 0); } });
   }
   function boxesOf(A0) { return A0.box ? [A0.box, [68, 47, 81, 54]] : A0.rects; }
   // 樓層圖：去過的區域是亮的，沒去過的是暗的
@@ -296,10 +314,10 @@
     if (NK) NK.marks(g, F); if (me) { x = Math.round((me.x - F.box.x) / T); y = Math.round((me.y - F.box.y) / T); g.fillStyle = INK; g.fillRect(x - 3, y - 3, 7, 7); g.fillStyle = Math.floor(t * 3) & 1 ? '#ffffff' : '#ff5a8a'; g.fillRect(x - 2, y - 2, 5, 5); }
   }
   function text(n, s) { if (n && n.textContent !== s) n.textContent = s; }
-  function hudText() { var lv = S.lv, g = el.card.getContext('2d'); if (el.cardLv !== lv) { el.cardLv = lv; g.clearRect(0, 0, 13, 9); g.drawImage(cardImg(lv), 0, 0); } text(el.rank, lv > 0 && lv < C.NO ? rankName(lv) + '會員' : rankName(lv)); text(el.area, (S.floor ? C.floors[S.floor].name + '・' : '') + (S.area ? S.area.name.replace(/（.*）/, '').replace(/・.*$/, '') : '外場')); text(el.key, touchy() ? '點開大地圖' : 'M 地圖'); }
+  function hudText() { var lv = S.lv, g = el.card.getContext('2d'); if (el.cardLv !== lv) { el.cardLv = lv; g.clearRect(0, 0, 13, 9); g.drawImage(cardImg(lv), 0, 0); } text(el.rank, lv > 0 && lv < C.NO ? rankName(lv) + '會員' : rankName(lv)); text(el.area, (S.floor && S.floor !== C.CAB ? C.floors[S.floor].name + '・' : '') + (S.area ? S.area.name.replace(/（.*）/, '').replace(/・.*$/, '') : '外場')); text(el.key, touchy() ? '點開大地圖' : 'M 地圖'); }
 
   // ================================================================== 大地圖
-  var NAMES = { pawn: [14, 84], tailor: [44.4, 83], chapel: [138.4, 79], deep: [87, 1.4], old: [33.4, -13.8], staffT: [29.4, 80], under: [67.6, 23], infirm: [67.6, 11], ring: [93.4, 45], depot: [89.6, 12.6], sewer: [100, 53], yard: [40, 100], alley: [4.6, 70, 1], hall: [75, 60], north: [48, 42], coin: [31.8, 56], staffW: [9.6, 62, 1], track: [37, 11], dining: [75, 28], link: [100, 14, 1], auction: [124, 12], prep: [116, 23.5], lift0: [130.6, 33], jack: [126, 50], bar: [113, 84], kitchen: [101.4, 46, 1], staffE: [107.4, 42, 1],
+  var NAMES = { museum: [30, -13.4], skypool: [66, 20.6], dock: [44, 49.6], atrium: [70, 41.4], buffet: [30, 23.4], den: [30.6, 43.4], sweets: [57, 60], arcade: [106, 10.6], cueroom: [111, 36], dance: [64.6, 16], cinema: [98, 54], quiet: [22, 30], terrace: [50, 42], hotel: [80, 21], bath: [15, 42.4], library: [29, 18], stackway: [48, 19.4, 1], suite1: [61, 11, 1], suite2: [69, 11, 1], suite3: [77, 11, 1], suite4: [85, 11, 1], suite5: [94, 11, 1], pawn: [14, 84], tailor: [44.4, 83], chapel: [138.4, 79], deep: [87, 1.4], old: [33.4, -13.8], staffT: [29.4, 80], under: [67.6, 23], infirm: [67.6, 11], ring: [93.4, 45], depot: [89.6, 12.6], sewer: [100, 53], yard: [40, 100], alley: [4.6, 70, 1], hall: [75, 60], north: [48, 42], coin: [31.8, 56], staffW: [9.6, 62, 1], track: [37, 11], dining: [75, 28], link: [100, 14, 1], auction: [124, 12], prep: [116, 23.5], lift0: [130.6, 33], jack: [126, 50], bar: [113, 84], kitchen: [101.4, 46, 1], staffE: [107.4, 42, 1],
     gallery: [35, 25.6], landing: [37.8, 12, 1], red: [15.6, 19], green: [55, 6], box1: [9, 26], box2: [9, 35], box3: [9, 44], box4: [61, 47.6], boss: [61.4, 32.6], staff2: [35, 51.4],
     long: [14.6, 14.6], foyer: [34, 9], goddess: [32.6, 30.4], roof: [14, 23.4], hallB: [22, 17.2], guard: [18.4, 12], watch: [33.6, 12], cell1: [7.6, 22.6], cell2: [17.6, 22.6], pipes: [14.4, 30.8], vault: [41.6, 24.2], inner: [41.6, 33.4], liftB: [56.4, 24, 1] };
   var HIDDEN = { sewer: 1, sewer2: 1, crypt: 1, crypt2: 1, dumb: 1, dumb2: 1, gvent: 1, gvent2: 1 }, SECRET = { mirror: 1, boards: 1, grate: 1, cage: 1 };      // V0.58：藏起來的通道、不是用會員卡開的門，地圖上不畫
@@ -314,7 +332,7 @@
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
     F.areas.forEach(function (Q) { var p = NAMES[Q.id], known = S.seen[Q.id], s, v, i, sz = p && p[2] ? fs * 0.72 : fs; if (!p || Q.part) return; s = known ? Q.name.replace(/（.*）/, '') : '？'; g.font = '700 ' + sz + 'px "Microsoft JhengHei","Noto Sans TC","PingFang TC",sans-serif'; g.lineWidth = sz * 0.28; g.strokeStyle = INK; g.fillStyle = known ? '#fff8e6' : '#77708a'; v = p[2] ? s.split('') : [s]; for (i = 0; i < v.length; i++) { var y = (p[1] + 0.5 - F.y0) * k + (i - (v.length - 1) / 2) * sz * 1.08; g.strokeText(v[i], (p[0] + 0.5) * k, y); g.fillText(v[i], (p[0] + 0.5) * k, y); } if (!p[2] && Q.gate > 0) { var c = cardImg(Q.gate), z = Math.max(1, Math.round(sz / 13)); g.drawImage(c, (p[0] + 0.5) * k - 6.5 * z, (p[1] + 0.5 - F.y0) * k + sz * 0.72, 13 * z, 9 * z); } });
     // 樓梯、電梯、通風口
-    C.links.forEach(function (l) { if (l.f !== F.i || l.id === 'jump' || HIDDEN[l.id] || (l.gate === C.NO && !S.seen[l.area])) return; var x = X(l.box.x), y = Y(l.box.y), bw = l.box.w / T * k, bh = l.box.h / T * k, st = l.gate === C.NO; g.fillStyle = INK; g.fillRect(x - dpr, y - dpr, bw + 2 * dpr, bh + 2 * dpr); g.fillStyle = st ? '#8a6a24' : '#1f7a64'; g.fillRect(x, y, bw, bh); var fz = Math.max(9 * dpr, Math.min(bh * 0.8, bw / 2.3, fs)); g.font = '700 ' + fz + 'px "Microsoft JhengHei","Noto Sans TC","PingFang TC",sans-serif'; g.lineWidth = fz * 0.25; g.strokeStyle = INK; g.fillStyle = st ? '#ffe0a0' : '#b6ffe8'; var tx = l.lift ? '電梯' : l.id === 'vent' ? '通風' : '樓梯'; g.strokeText(tx, x + bw / 2, y + bh / 2); g.fillText(tx, x + bw / 2, y + bh / 2); });
+    C.links.forEach(function (l) { if (l.f !== F.i || l.id === 'jump' || HIDDEN[l.id] || (l.gate === C.NO && !S.seen[l.area])) return; var x = X(l.box.x), y = Y(l.box.y), bw = l.box.w / T * k, bh = l.box.h / T * k, st = l.gate === C.NO; g.fillStyle = INK; g.fillRect(x - dpr, y - dpr, bw + 2 * dpr, bh + 2 * dpr); g.fillStyle = st ? '#8a6a24' : '#1f7a64'; g.fillRect(x, y, bw, bh); var fz = Math.max(9 * dpr, Math.min(bh * 0.8, bw / 2.3, fs)); g.font = '700 ' + fz + 'px "Microsoft JhengHei","Noto Sans TC","PingFang TC",sans-serif'; g.lineWidth = fz * 0.25; g.strokeStyle = INK; g.fillStyle = st ? '#ffe0a0' : '#b6ffe8'; var tx = l.lift ? '電梯' : l.id === 'vent' ? '通風' : /^well/.test(l.id) ? (C.links.some(function (q) { return q.id === l.id && q.f !== l.f && C.STACK.indexOf(q.f) < C.STACK.indexOf(l.f); }) ? '往上' : '往下') : '樓梯'; g.strokeText(tx, x + bw / 2, y + bh / 2); g.fillText(tx, x + bw / 2, y + bh / 2); });
     if (S.path && F.i === S.floor) { g.fillStyle = S.blocked ? '#ff6b70' : '#ffd34d'; var r = Math.max(1.5 * dpr, k * 0.22), sh = Math.floor(t * 6) % 3; for (var i = sh; i < S.path.length; i += 3) g.fillRect(X(S.path[i][0]) - r, Y(S.path[i][1]) - r, r * 2, r * 2); }
     if (S.dest && S.dest.f === F.i) { var u = Math.max(5 * dpr, k * 0.7), dx = X(S.dest.x), dy = Y(S.dest.y); g.fillStyle = INK; g.fillRect(dx - 1.5 * dpr, dy - u * 2.6, 3 * dpr, u * 2.6); g.beginPath(); g.moveTo(dx, dy - u * 2.8); g.lineTo(dx + u * 2, dy - u * 2); g.lineTo(dx, dy - u * 1.1); g.closePath(); g.lineWidth = 2 * dpr; g.strokeStyle = INK; g.stroke(); g.fillStyle = '#ffd34d'; g.fill(); }
     if (me && F.i === S.floor) { var ms = Math.max(5 * dpr, k * 0.62), mx = X(me.x), my = Y(me.y); g.save(); g.translate(mx, my); g.rotate(me.aim || 0); g.beginPath(); g.moveTo(ms * 1.6, 0); g.lineTo(-ms, -ms); g.lineTo(-ms * 0.4, 0); g.lineTo(-ms, ms); g.closePath(); g.lineWidth = 3 * dpr; g.strokeStyle = INK; g.stroke(); g.fillStyle = Math.floor(t * 3) & 1 ? '#ffffff' : '#ff5a8a'; g.fill(); g.restore(); }
@@ -330,7 +348,7 @@
 
   // ================================================================== 每一幀
   function update(dt, t, me) {
-    if (!playing()) { if (Z && Z.on) Z.off(); if (el && !el.off) { el.off = true; el.hud.classList.remove('casino'); el.box.classList.add('hidden'); el.lift.classList.add('hidden'); if (LW) LW.reset(); if (PA.Pit) PA.Pit.reset(); if (NK) NK.reset(); close(); } return; }
+    if (!playing()) { if (Z && Z.on) Z.off(); if (el && !el.off) { el.off = true; el.hud.classList.remove('casino'); el.box.classList.add('hidden'); el.lift.classList.add('hidden'); if (LW) LW.reset(); if (PA.Pit) PA.Pit.reset(); if (NK) NK.reset(); if (LU) LU.reset(); close(); } return; }
     if (!build()) return; if (el.off !== false) { el.off = false; el.hud.classList.add('casino'); el.box.classList.remove('hidden'); }
     if (W) S.ct = W.clock(t); if (Z) Z.update(dt, S.ct, S.area, PA.Audio.ear ? PA.Audio.ear() : { x: me ? me.x : 0, y: me ? me.y : 0 });
     doorStep(dt); S.me = me && me.alive ? me : null; if (S.me) { var fl = C.floorAt(me.x, me.y); if (fl && fl.i !== S.floor) { S.floor = fl.i; if (S.dest) { S.path = null; S.pathAt = 0; } } }
@@ -339,19 +357,19 @@
       S.link = L;
       if (S.dest) { if (S.dest.f === S.floor && Math.hypot(me.x - S.dest.x, me.y - S.dest.y) < 18) { clearDest(); if (PA.HUD) PA.HUD.toast('到了', '#ffd34d'); } else if (t > S.pathAt + 0.15 || t < S.pathAt - 1) { S.pathAt = t; S.path = trace(me); } }
     } else { S.link = null; if (S.path) S.path = null; }
-    liftDraw(t); if (NK) NK.update(dt, t, S.me, S.ct); if (LW) LW.update(t, el.box); if (PA.Pit) { PA.Pit.update(dt, t, S.me); PA.Pit.hud(el.box); }
+    liftDraw(t); if (NK) NK.update(dt, t, S.me, S.ct); if (LU) LU.update(dt, t, S.me, S.ct); if (LW) LW.update(t, el.box); if (PA.Pit) { PA.Pit.update(dt, t, S.me); PA.Pit.hud(el.box); }
     if (t > S.mapAt + 0.1 || t < S.mapAt - 1) { S.mapAt = t; hudText(); hudDraw(t, S.me); if (api.mapOpen) drawBig(t); }
   }
   // 快照的 cz：哪些門開著、自己的等級
   function sync(q) {
-    var M = PA.MAP, i, open = {}; if (!M || !M.casino) return; if (LW) LW.sync(q); if (PA.Pit) PA.Pit.sync(q); if (S.lv !== q.l) { S.lv = q.l; if (S.dest) replan(); } S.test = !!q.t; if (!q.d) return; for (i = 0; i < q.d.length; i++) open[q.d[i]] = 1; C.doors.forEach(function (d) { if (d.shut) M.setDoor(d.id, !!open[d.i]); });
+    var M = PA.MAP, i, open = {}; if (!M || !M.casino) return; if (LW) LW.sync(q); if (PA.Pit) PA.Pit.sync(q); if (S.lv !== q.l) { S.lv = q.l; if (S.dest) replan(); } S.test = !!q.t; if (!q.d) return; for (i = 0; i < q.d.length; i++) open[q.d[i]] = 1; S.open = open; C.doors.forEach(function (d) { if (d.shut) M.setDoor(d.id, !!open[d.i]); });
     S.locked = {}; (q.k || []).forEach(function (n) { S.locked[n] = 1; }); if (!doorK || S.fresh) { S.fresh = false; doorK = C.doors.map(function (d) { return open[d.i] ? 1 : 0; }); }
   }
   function onEvent(e, t) {
-    if (!playing()) return false; if (e[0].charCodeAt(0) === 78) return !!NK && NK.event(e, t); if (e[0].charCodeAt(0) === 71) return !!PA.Pit && PA.Pit.event(e); if (LW && LW.event(e, t)) return true; var me = e[1] === N().myId;
+    if (!playing()) return false; if (e[0].charCodeAt(0) === 78) return !!NK && NK.event(e, t); if (e[0].charCodeAt(0) === 76) return !!LU && LU.event(e, clock() / 1000); if (e[0].charCodeAt(0) === 71) return !!PA.Pit && PA.Pit.event(e); if (LW && LW.event(e, t)) return true; var me = e[1] === N().myId;
     if (e[0] === 'cf') {                                   // 到了另一層：鏡頭直接跳過去，畫面黑一下
-      if (me) { S.snap = true; S.going = null; coldAt = -1e9; if (el) { el.fade.className = ''; void el.fade.offsetWidth; el.fade.className = 'on'; } if (e[2] === 4) { if (PA.HUD) PA.HUD.toastNext('從迴廊跳下來，受了 ' + e[6] + ' 點傷', '#ff9a9e'); if (PA.FX) PA.FX.shake(4, 0.25); } }
-      if (PA.FX && (e[2] === 3 || e[2] === 4)) PA.FX.dust(e[4], e[5] + 4, 14, 60); if (me && NK) NK.close(); if (PA.Audio) PA.Audio.play(e[2] === 2 ? 'door' : e[2] === 4 ? 'step' : 'swap', e[4], e[5]); return true;
+      if (me) { S.snap = true; S.going = null; coldAt = -1e9; if (el && e[2] !== 8) { el.fade.className = ''; void el.fade.offsetWidth; el.fade.className = 'on'; } if (e[2] === 4) { if (PA.HUD) PA.HUD.toastNext('從迴廊跳下來，受了 ' + e[6] + ' 點傷', '#ff9a9e'); if (PA.FX) PA.FX.shake(4, 0.25); } }
+      if (PA.FX && (e[2] === 3 || e[2] === 4)) PA.FX.dust(e[4], e[5] + 4, 14, 60); if (me && NK) NK.close(); if (PA.Audio && e[2] !== 8) PA.Audio.play(e[2] === 2 ? 'door' : e[2] === 4 ? 'step' : 'swap', e[4], e[5]); return true;
     }
     if (e[0] === 'cl') { if (S.link && S.link.i === e[1]) S.going = { to: e[2], at: t + e[3] }; if (PA.Audio) PA.Audio.play('door', C.links[e[1]].box.x, C.links[e[1]].box.y); return true; }
     if (e[0] === 'ck') { if (PA.HUD) PA.HUD.toast(e[3] ? '門鎖上了，外面的人進不來' : '門開鎖了', '#ffe9b0'); if (PA.Audio) PA.Audio.play('swap'); return true; }
@@ -361,12 +379,12 @@
   // 腳邊按 F 能做什麼（game.js 的 findPrompt）
   var pr = { x: 0, y: 0, text: '', color: '#ffe9b0', act: '' };
   function prompt(me, key) {
-    if (!playing()) return null; var u = C.useAt(me.x, me.y), gp0 = !u || (u.kind === 'desk' && S.lv > 0) ? (PA.Pit ? PA.Pit.guardPrompt(me, key) : null) : null, own = NK && u ? NK.useText(u, key) : null; if (NK) NK.scan(me, !!u || !!gp0);      // V0.58：F 有別的用途的時候，小東西改用 H
+    if (!playing()) return null; var u = C.useAt(me.x, me.y), gp0 = !u || (u.kind === 'desk' && S.lv > 0) ? (PA.Pit ? PA.Pit.guardPrompt(me, key) : null) : null, own = (NK && u ? NK.useText(u, key) : null) || (LU && u ? LU.useText(u, key) : null); if (NK) NK.scan(me, !!u || !!gp0);      // V0.58：F 有別的用途的時候，小東西改用 H
     if (own) { pr.text = own; pr.x = me.x; pr.y = me.y + 32; pr.act = '使用'; return pr; } if (!u || (u.kind === 'desk' && S.lv > 0)) { var gp = gp0; if (!gp) return !u && NK ? NK.prompt(me, key) : null; pr.text = gp; pr.x = me.x; pr.y = me.y + 32; pr.act = '說話'; return pr; } if (u.kind !== 'vent' && u.kind !== 'jump' && u.kind !== 'lock') { pr.text = LW ? LW.prompt(u, key) : null; if (!pr.text) return null; pr.x = me.x; pr.y = me.y + (u.kind === 'desk' || u.kind === 'coat' || u.kind === 'bar' ? -20 : 32); pr.act = '使用'; return pr; } pr.x = me.x; pr.y = me.y + 32; pr.act = u.kind === 'vent' ? '滑下去' : u.kind === 'jump' ? '跳下去' : S.locked[u.door.i] ? '開鎖' : '上鎖';
     pr.text = key + (u.kind === 'vent' ? (NK && NK.way(u.link.id)) || '從通風口滑到後巷（回不來）' : u.kind === 'jump' ? '翻過欄杆跳下去（受一點傷）' : S.locked[u.door.i] ? '打開門鎖' : '把門鎖上'); return pr;
   }
-  function reset() { if (LW) LW.reset(); if (PA.Pit) PA.Pit.reset(); if (NK) NK.reset(); S.area = null; S.link = null; S.going = null; S.locked = {}; S.floor = 0; S.me = null; S.fresh = true; flash = {}; clearDest(); close(); }
+  function reset() { if (LW) LW.reset(); if (PA.Pit) PA.Pit.reset(); if (NK) NK.reset(); if (LU) LU.reset(); S.area = null; S.link = null; S.going = null; S.locked = {}; S.floor = 0; S.me = null; S.fresh = true; flash = {}; clearDest(); close(); }
 
   // ahead：要不要先算外面一圈（測試用的假瀏覽器時鐘不會走，一幀會算滿一整塊，所以測試關掉）
-  api = PA.Casino = { mapOpen: false, ahead: true, base: base, ground: ground, over: over, update: update, sync: sync, onEvent: onEvent, reset: reset, overlay: overlay, cardImg: cardImg, prompt: prompt, liftKey: liftKey, press: press, trace: trace, nav: reach, toggle: toggle, close: close, setDest: setDest, clearDest: clearDest, on: on, playing: playing, state: S, debug: function () { return { chunks: count, early: early, frame: frameNo, avg: cost.n ? cost.ms / cost.n : 0, max: cost.max, clear: function () { cost = { n: 0, ms: 0, max: 0 }; } }; } };
+  api = PA.Casino = { mapOpen: false, ahead: true, base: base, ground: ground, over: over, update: update, sync: sync, onEvent: onEvent, reset: reset, overlay: overlay, cardImg: cardImg, prompt: prompt, liftKey: liftKey, press: press, trace: trace, nav: reach, toggle: toggle, close: close, setDest: setDest, clearDest: clearDest, follow: follow, loadFloor: loadFloor, neon: neonText, on: on, playing: playing, state: S, debug: function () { return { chunks: count, early: early, frame: frameNo, avg: cost.n ? cost.ms / cost.n : 0, max: cost.max, clear: function () { cost = { n: 0, ms: 0, max: 0 }; } }; } };
 })();

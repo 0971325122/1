@@ -159,7 +159,7 @@
   }
 
   function setMap(id, always) {
-    var m = PA.MAPS.get(id), changed = m !== PA.MAP;
+    var m = id === 'casino' && PA.MAPS.casinoFloor ? (PA.MAP && PA.MAP.casino ? PA.MAP : PA.MAPS.casinoFloor(0)) : PA.MAPS.get(id), changed = m !== PA.MAP;      // V0.59：賭場一次只載一層（casino.js 的 loadFloor 換）
     PA.MAP = m; Net.mapId = m.id;
     if (changed || always) emit('map', m);
   }
@@ -528,7 +528,7 @@
       aim = Math.round(aim * 1000) / 1000;
       dist = Math.max(0, Math.min(2000, Math.round(dist || 0)));
       var dm = drama(); if (dm) bits = dm.gate(bits);
-      if (Net.mode.casino && PA.CasinoLaw && PA.CasinoLaw.frozen()) bits = 0;      // V0.56：被警衛抓住、已經離場——不能動（伺服器也是這樣算）
+      if (Net.mode.casino && PA.CasinoLaw && (PA.CasinoLaw.frozen() || PA.Lounge && PA.Lounge.frozen())) bits = 0;      // V0.56：被警衛抓住、已經離場——不能動（伺服器也是這樣算）
       socket.emit('i', typeof way === 'number' ? [seq, bits, aim, dist, Math.round(way * 1000) / 1000] : [seq, bits, aim, dist]);
       var alive = !!(Net.mine && (Net.mine[6] & FL.ALIVE)) && Net.match.state !== 2;      // 結算畫面：伺服器不移動任何人
       var m = { mult: 0, canSprint: false };
@@ -684,7 +684,7 @@
       Net.sy = syn; if (PA.MAP.setDoorBits) PA.MAP.setDoorBits(syn.dr || 0);
       if (drama()) PA.Story.sync(syn);
     }
-    if (s.cz && PA.Casino) PA.Casino.sync(s.cz); if ((s.nk || s.nw || s.nd !== undefined) && PA.Nook) PA.Nook.net(s);      /* V0.58：格式在 server/nook.js 開頭 */ if (s.ch && PA.Cheat) PA.Cheat.sync(s.ch); if ((s.gt !== undefined || s.gm || s.hr) && PA.Pit) PA.Pit.net(s);            // V0.56（賭場；格式在 server/casino.js 開頭）：哪些門開著、自己的會員等級。門擋不擋人要在下面的校正之前換好
+    if (s.cz && PA.Casino) PA.Casino.sync(s.cz); if ((s.nk || s.nw || s.nd !== undefined) && PA.Nook) PA.Nook.net(s); if (PA.Lounge && (s.lu || s.lw || s.lc !== undefined || s.ln !== undefined)) PA.Lounge.net(s);      /* V0.58：格式在 server/nook.js 開頭 */ if (s.ch && PA.Cheat) PA.Cheat.sync(s.ch); if ((s.gt !== undefined || s.gm || s.hr) && PA.Pit) PA.Pit.net(s);            // V0.56（賭場；格式在 server/casino.js 開頭）：哪些門開著、自己的會員等級。門擋不擋人要在下面的校正之前換好
     // V0.12：sx = 每個人身上魅魔這一類的狀態位元（只列不是 0 的人，每一次都送；沒送 = 大家都是 0）、ab = 場上的深淵（有才送，每一次都送）
     var sxm = {};
     if (Array.isArray(s.sx)) for (i = 0; i < s.sx.length; i++) sxm[s.sx[i][0]] = s.sx[i][1] | 0;
@@ -805,6 +805,7 @@
 
     // --- 自己：伺服器校正 ---
     if (mine) {
+      if (PA.MAP.casino && PA.Casino && PA.Casino.follow(mine[1], mine[2])) { pending = []; errX = errY = 0; }      // V0.59：到了另一層，先把那一層載好
       var alive = !!(mine[6] & FL.ALIVE), map0 = PA.MAP, eq = stepEq();
       while (pending.length && pending[0].seq <= s.me.a) pending.shift();
       var ox = pred.x, oy = pred.y;

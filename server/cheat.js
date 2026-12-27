@@ -111,7 +111,7 @@ class Sleight {
   begin(p, k, a, b) {
     const q = TRICKS[k], c = this.st(p); if (!q || c.mg || !this.casino.free(p)) return false; if (q.arg && (!int(a) || ((q.arg === 'say' || q.arg === 'rumor' || q.arg === 'order') && !int(b)))) return false; const no = this.lack(p, k, a, b); if (no) return this.gc(p, 1, k, no);      // 要選的沒選
     if (!q.grade) return this['do_' + q.id](p, this.tableOf(p), a, b, 0) !== false;
-    const z = X.zone(this.rnd, this.lv(p, q.id)); c.mg = { k, a, b, z, t0: this.now }; c.sent = ''; this.gc(p, 2, k, z.dur, z.at, z.p, z.g); return z;
+    const z = X.zone(this.rnd, this.lv(p, q.id)), nv = this.pit.casino.lounge.nerve(p); z.g += nv; z.p += nv / 4; c.mg = { k, a, b, z, t0: this.now }; c.sent = ''; this.gc(p, 2, k, z.dur, z.at, z.p, z.g); return z;
   }
   release(p, ms) {
     const c = this.st(p), m = c.mg; if (!m) return false; if (m.kn) return this.knack.release(p, m, ms); c.mg = null; c.sent = ''; const real = this.now - m.t0; let sec = int(ms) ? ms / 1000 : real; if (Math.abs(sec - real) > R.play.slack) sec = real;      // 差太多就照伺服器量到的
@@ -149,7 +149,7 @@ class Sleight {
     if (c.mg && now > c.mg.t0 + c.mg.z.dur + R.play.slack) this.release(p, 1e6 | 0);      // 一直沒放開 = 失手
     if (s.seat || s.mach) this.fidget(p, c, now); const inn = INSIDE(p), hide = inn && (c.sleeve || c.die);
     if (inn !== c.inn) { if (inn && c.inn === false && !p.gst && c.bag.length && this.frontDoor(p) && this.rnd() < R.door) this.pat(p, c); c.inn = inn; }
-    if (hide) c.susp += R.susp.hide * dt * this.knack.soft(p); else if (c.susp > 0) c.susp = Math.max(0, c.susp - R.susp.fall * dt);
+    if (hide) c.susp += R.susp.hide * dt * this.knack.soft(p); else if (c.susp > 0) c.susp = Math.max(0, c.susp - R.susp.fall * dt * this.pit.casino.lounge.calm(p));
     if (c.warnAt && now - c.warnAt >= R.susp.calm) { if (c.at < c.warnAt) c.susp = Math.min(c.susp, R.susp.back); c.warnAt = 0; }
     if (c.ask && now >= c.ask.until) this.answer(p, 0, true);
     if (c.susp >= R.susp.warn && !c.warned) { c.warned = true; c.warnAt = now; if (c.susp > R.susp.full - 4) c.susp = R.susp.full - 4; const t = s.seat && s.seat.t; if (t && t.until !== Infinity) { t.until += 1.4; t.ver++; } this.gc(p, 5); this.gh(p.x, p.y, 1, t ? t.d.i : -1, p.id); }

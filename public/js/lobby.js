@@ -1653,7 +1653,7 @@
 
     // 地圖
     if (m && m.map) {                                    // 模式專用的地圖（V0.22）：不能選
-      var fm = h('div', 'lb-field'), md = PA.MAPS.get(m.map); add(fm, h('div', 'lb-label', '地圖'), h('div', 'lb-info', md.name + '：' + md.W + ' × ' + md.H + ' 格' + (m.casino ? '，四層樓。' : '，左右對稱，紅隊的煙囪在最左邊、冰藍隊的在最右邊，中央是大聖誕樹。'))); add(root, fm);
+      var fm = h('div', 'lb-field'), md = PA.MAPS.get(m.map); add(fm, h('div', 'lb-label', '地圖'), h('div', 'lb-info', md.name + '：' + md.W + ' × ' + md.H + ' 格' + (m.casino ? '，六層樓，走到哪一層才載入哪一層。' : '，左右對稱，紅隊的煙囪在最左邊、冰藍隊的在最右邊，中央是大聖誕樹。'))); add(root, fm);
     }
     var f2 = h('div', 'lb-field'); add(f2, h('div', 'lb-label', '地圖'));
     var row2 = h('div', 'lb-row'); row2.id = 'lobby-maps';

@@ -202,10 +202,10 @@
     }
   };
   /*
-   * 賭場（V0.56，分五批製作中）：社交模式。沒有時間限制、沒有勝負，隨時進出；四層樓的大地圖，門禁看會員等級。
+   * 賭場（V0.56，分五批製作中）：社交模式。沒有時間限制、沒有勝負，隨時進出；六層樓，一層一塊地圖（V0.59），門禁看會員等級。
    */
   MODES.casino = {
-    id: 'casino', name: '賭場', desc: '一座四層樓的賭場，沒有時間限制、沒有勝負，隨時進出。會員等級越高，能走進去的地方越多。衝刺和技能都不耗體力。',
+    id: 'casino', name: '賭場', desc: '一座六層樓的賭場，沒有時間限制、沒有勝負，隨時進出。會員等級越高，能走進去的地方越多。衝刺和技能都不耗體力。',
     timeLimit: 0, scoreLimit: 0, damageMult: 1,
     guns: true, melee: true, skills: true, throwables: true, pickups: false,
     intermission: 0, rotateMap: false,

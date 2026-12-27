@@ -14,9 +14,9 @@
  * t = 房間的時間（伺服器 room.time、瀏覽器共用的時鐘），所以每個人看到的是同一件事。
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./casino.js'));
-  else { root.PA = root.PA || {}; root.PA.NOOK = factory(root.PA.CASINO); }
-})(typeof self !== 'undefined' ? self : this, function (C) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./casino.js'), require('./lounge.js'));
+  else { root.PA = root.PA || {}; root.PA.NOOK = factory(root.PA.CASINO, root.PA.LOUNGE); }
+})(typeof self !== 'undefined' ? self : this, function (C, LOUNGE) {
 'use strict';
 const T = 16, TAU = Math.PI * 2;
 
@@ -74,6 +74,7 @@ const ITEMS = [
   { id: 'l0', name: '會走錯的座鐘', keep: 1, gift: 1, lot: 180 }, { id: 'l1', name: '裝著雪的玻璃球', keep: 1, gift: 1, lot: 120 }, { id: 'l2', name: '沒有人認得的錢幣', keep: 1, gift: 1, lot: 150 }, { id: 'l3', name: '缺了一顆的珍珠項鍊', keep: 1, gift: 1, lot: 300 }, { id: 'l4', name: '左手的手套', keep: 1, gift: 1, lot: 90 }, { id: 'l5', name: '畫著門的畫', keep: 1, gift: 1, lot: 260 },
   { id: 'jar', name: '一罐光', lot: 200 }
 ];
+ITEMS.push(...LOUNGE.ITEMS);      // V0.59：休閒樓層的東西（只能加在最後，保管箱裡存的是編號）
 const itemAt = {}; ITEMS.forEach((q, i) => { q.i = i; itemAt[q.id] = i; });
 
 // 選單（協定送第幾種）：tailor 裁縫 doctor 醫生 confess 告解 song 點歌、彈琴 snack 零食車 meal 點餐 bell 包廂的鈴 rail 迴廊的欄杆 knock 敲牆 file 經理的抽屜 find 監控室找人 keep 保管箱 ring 拳場 oldt 舊館的賭桌 oldbar 舊館的櫃檯 sign 紅廳簽名 pawn 典當行
@@ -122,6 +123,7 @@ function by(id, t, r, act, o) { let n = 0; C.props.forEach((p, k) => { if (p.t !
   // 拳場、倉庫、舊館
   by('fight', 'poster', 22, '看海報'); by('champ', 'champ', 24, '跟他說話'); by('gong', 'gong', 14, '敲一下'); by('rack', 'rack2', 13, '翻找'); by('trunk', 'trunks', 13, '打開');
   by('crank', 'crank', 15, '搖一下'); by('oldt', 'oldt', 16, '坐下'); by('photo', 'photos', 26, '看照片');
+  LOUNGE.spots(spot, by, SPOTS);      // V0.59 休閒樓層
 }
 const byFloor = C.floors.map((F, i) => SPOTS.filter((q) => q.f === i));
 const reach = (q, x, y) => (q.w ? Math.hypot(Math.max(Math.abs(x - q.x) - q.w / 2, 0), Math.max(Math.abs(y - q.y) - q.h / 2, 0)) : Math.hypot(x - q.x, y - q.y));

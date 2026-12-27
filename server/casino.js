@@ -36,6 +36,7 @@
  *   第 6 批的快照（也在 cz）：cr 信用、ba 真正的等級、hd 1 = 卡片收起來、nd 1 = 沒有資料庫（等級只在這次連線有效）、bx 保管箱、pf 證據、at 工作人員對你的態度、dt 欠債、ct 1 = 武器寄放著、sd 進場時的籌碼、gd 1 = 經理記恨；w 的每一列多第三個 = 別在胸前的卡是第幾級、旗標 32 = 坐著賭、64 = 騎在馬上
  *   第 6 批的其他訊息和事件（G 開頭）寫在 server/gamble.js、casinoperk.js、patrons.js 開頭
  *   V0.58：每一區的小東西、新區域在 server/nook.js（N 開頭的事件、快照 nk／nw／nd，瀏覽器送 ['n'…]）
+ *   V0.59：公共電梯在 server/cab.js（快照 lc），休閒樓層在 server/lounge.js（L 開頭的事件和訊息、快照 lu／lw）
  *   瀏覽器 → 伺服器 socket 'z'：['lv', 0 ~ 11 或 99] 試走用，直接改自己的會員等級（只有能用測試用角色的人有用）；['GO', 第幾層] 電梯選樓層。F 鍵走原本的 'u'
  */
 const CFG = require('../shared/config.js');
@@ -44,14 +45,16 @@ const { Law } = require('./casinolaw.js');
 const { Pit } = require('./gamble.js');
 const Perk = require('./casinoperk.js');
 const { Nook } = require('./nook.js');
+const { Cab } = require('./cab.js');          // V0.59 公共電梯
+const { Lounge } = require('./lounge.js');    // V0.59 休閒樓層
 const { RULES, tierOf } = require('../shared/gamble.js');
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const gap = (b, x, y) => Math.hypot(x - clamp(x, b.x, b.x + b.w), y - clamp(y, b.y, b.y + b.h));      // 離一個矩形多遠
-const HOW = { walk: 1, lift: 2, vent: 3, jump: 4, jail: 5, free: 6, usher: 7 };
+const HOW = { walk: 1, lift: 2, vent: 3, jump: 4, jail: 5, free: 6, usher: 7, cab: 8 };
 const NOTE = { poor: 1, member: 2, watched: 3, dressed: 4, wanted: 5, sure: 6, drink: 10, extra: 11, eaten: 12, full: 13, dress: 14 };
 const HIDE = require('../shared/nook.js').RULES.hide.near;
-const HARD = { boards: 1, grate: 1, cage: 1 };      // V0.58：釘著木板的、鐵柵、擂台的門：從哪一邊走近都不會自己打開
+const HARD = { boards: 1, grate: 1, cage: 1, lift: 1 };      // V0.58：釘著木板的、鐵柵、擂台的門：從哪一邊走近都不會自己打開
 const STAFF = C.doors.filter((d) => d.shut && d.kind === 'staff' && C.byId[d.a] && C.byId[d.a].gate < C.NO);      // 從會員區通往員工區的門：偶爾會沒關好
 
 class Casino {
@@ -63,7 +66,7 @@ class Casino {
     this.rides = new Map();                                                 // 要出發的電梯：哪一座 → { to, at }
     this.law = new Law(this, cfg.law); this.piles = []; this.pileId = 1;      // 警衛與通緝；掉在地上的籌碼
     this.ajar = null; this.nextAjar = this.pickAjar(0); this.nextDoor = this.pickDoor();      // 沒關好的員工門 { i, until }；下一扇是哪一扇（情報販子知道）
-    this.pit = new Pit(this); this.nook = new Nook(this); this.reviews = [];                            // 賭局；等著調紀錄的指控
+    this.pit = new Pit(this); this.nook = new Nook(this); this.cab = new Cab(this); this.lounge = new Lounge(this); this.reviews = [];                            // 賭局；等著調紀錄的指控
   }
 
   // ------------------------------------------------------------------ 玩家
@@ -78,29 +81,29 @@ class Casino {
 
   // 從哪裡進場：第一次在紅毯前面；倒下的人在外場的長椅上醒來；斷線接回來的人站在原本的地方
   spot(p) {
-    const s = this.stateOf(p), k = s.keep; s.keep = null; if (k) return k;
+    const s = this.stateOf(p), k = s.keep; s.keep = null; if (k) return (C.floorAt(k.x, k.y) || {}).i === C.CAB ? this.cab.landing(0) : k; const bed = s.woke && this.lounge.bed(p); if (bed) { s.woke = false; return bed; }
     const l = s.woke ? C.wakes : C.front, busy = (q) => { let n = 0; for (const o of this.room.players.values()) if (o !== p && o.alive && Math.hypot(o.x - q.x, o.y - q.y) < 14) n++; return n; }; s.woke = false;
     let best = l[0], bn = 1e9; for (const q of l) { const n = busy(q) + Math.random() * 0.5; if (n < bn) { bn = n; best = q; } } return best;
   }
   downed(p, by) {
     if (!p.cg) { this.pit.up(p); const s = this.stateOf(p), n = Math.floor(s.chips * this.cfg.money.drop); s.woke = true; if (n > 0) { s.chips -= n; s.ver = 0; this.piles.push({ id: this.pileId++, x: Math.round(p.x), y: Math.round(p.y), n, until: this.room.time + this.cfg.money.pile, by: by && by !== p && by.cz && !by.cg ? by.id : 0, sid: by ? by.sid : null }); this.ver++; } }
-    this.nook.heard(p.cg ? 'ko' : 'kill', by && by !== p ? by : null, p.id); if (!p.cg) this.nook.heard('down', p); this.law.fell(p, by);
+    this.lounge.downed(p); this.nook.heard(p.cg ? 'ko' : 'kill', by && by !== p ? by : null, p.id); if (!p.cg) this.nook.heard('down', p); this.law.fell(p, by);
   }
   // 把人打倒、撿走他掉的籌碼 = 搶劫：扣信用、算犯規
   pickPiles(now) {
     for (let i = this.piles.length - 1; i >= 0; i--) { const q = this.piles[i]; let who = null; for (const p of this.room.players.values()) if (p.alive && !p.gone && !p.zb && !this.safe(p) && !(q.coin && p.cz && (p.cz.seat || p.cz.mach)) && Math.hypot(p.x - q.x, p.y - q.y) < 13) { who = p; break; } if (!who && now < q.until) continue; this.piles.splice(i, 1); this.ver++; if (who) { const s = this.stateOf(who); s.chips += q.n; s.ver = 0; this.room.events.push(['ci', who.id, q.n]); if (q.by === who.id && q.sid === who.sid) { const d = this.debit(who, 'rob'); this.law.crime(who, 'rob'); this.mood(who, -2); if (d) this.sayTo(who, Perk.SAY.robbed, d); } } }
   }
-  parted(p) { this.pit.up(p, true); this.stateOf(p).keep = p.alive ? { x: p.x, y: p.y } : null; }      // 斷線：記住站在哪裡
+  parted(p) { this.pit.up(p, true); this.lounge.parted(p); this.stateOf(p).keep = p.alive ? { x: p.x, y: p.y } : null; }      // 斷線：記住站在哪裡
   gear(p) { p.eq = C.gear(p.eq, p.lo); }                                      // 不耗體力、移動輔助裝備 +5%
 
   // 會員資料：伺服器從資料庫讀到的 { level, credit, debt, best, total, grudge }
   member(p, d) { const s = this.stateOf(p); if (!d) return; s.base = Math.max(s.base, d.level | 0); s.credit += Math.max(0, Math.floor(+d.credit || 0)); if (s.base) s.base = Math.max(s.base, tierOf(s.credit)); s.debt = Math.max(s.debt, Math.floor(+d.debt || 0)); s.best = Math.max(s.best, Math.floor(+d.best || 0)); s.total += Math.floor(+d.total || 0); s.grudge = s.grudge || (d.grudge ? 1 : 0); this.pit.cheat.learn(p, d.knack); this.nook.load(p, d.nook); this.rerank(p); }
   // 試走的時候拿過免費籌碼（s.play）就不記錄
   save(p) { const s = this.stateOf(p), f = this.room.hooks.onCasino; s.dirty = false; if (f && !s.play && !p.gst) try { f(p.pid, { level: s.base, credit: s.credit, debt: s.debt, best: s.best, total: s.total, grudge: s.grudge, knack: s.knack ? JSON.stringify(s.knack) : '', nook: this.nook.dump(p) }); } catch (e) { /* 存不進去不影響遊戲 */ } }
-  left(p) { const s = p.cz; if (!s || p.zb) return; if (s.dirty) this.save(p); this.nook.left(p); this.pit.drop(p); this.law.left(p); }      // 離開房間
+  left(p) { const s = p.cz; if (!s || p.zb) return; if (s.dirty) this.save(p); this.nook.left(p); this.lounge.left(p); this.pit.drop(p); this.law.left(p); }      // 離開房間
   note(p, code, n) { this.room.events.push(['cx', p.id, code, n || 0]); return true; }
   // V0.58：在拳場的鐵籠裡打的人照自己的操作、不算犯規；鐵籠裡外互相打不到；倒下只算敗場（knock）
-  gate(p, bits) { const R = this.nook.ring; if (R.fighter(p)) { if (p.cz) p.cz.raw = bits; return R.gate(p, bits); } return this.law.gate(p, this.nook.gate(p, bits)); }
+  gate(p, bits) { const R = this.nook.ring; if (R.fighter(p)) { if (p.cz) p.cz.raw = bits; return R.gate(p, bits); } return this.law.gate(p, this.lounge.gate(p, this.nook.gate(p, bits))); }
   safe(p, a) { return this.law.safe(p) || this.nook.ring.shield(p, a); }
   knock(p) { return this.nook.ring.knock(p); }
   skill(p, k) { if (!this.nook.ring.fighter(p)) this.law.skill(p, k); }
@@ -110,6 +113,7 @@ class Casino {
 
   onMessage(p, d) {
     if (!Array.isArray(d) || typeof d[0] !== 'string' || d.length > 5) return false; const s0 = this.stateOf(p); if (d[0] === 'n' || d[0] === 'nm' || d[0] === 'nq' || d[0] === 'ni') return this.nook.message(p, d);      // V0.58：小東西（格式在 server/nook.js 開頭）
+    if (d[0].charCodeAt(0) === 76) return this.lounge.message(p, d);      // V0.59：L 開頭 = 休閒樓層（格式在 server/lounge.js 開頭）
     if (d[0] === 'g') { if (d.length < 2 || typeof d[1] !== 'string') return false; for (let i = 2; i < d.length; i++) if (!Number.isInteger(d[i]) && !(Array.isArray(d[i]) && d[i].length <= 13 && d[i].every(Number.isInteger))) return false; this.pit.act(p, d); return true; }      // 賭桌
     if (d[0] === 'h') return d.length >= 2 ? (this.pit.cheat.act(p, d), true) : false;      // 出千、抓千（V0.57；格式在 server/cheat.js 開頭）
     if (d[0] === 'm') { if (d.length < 3 || !d.slice(1).every(Number.isInteger)) return false; if (d[1] === 90) { if (s0.asked && this.room.time < s0.asked) { s0.asked = 1; if (d[2] === 1 && s0.base >= 10 && ![...this.room.players.values()].some((q) => q.cz && q.cz.pink)) { s0.pink = true; this.rerank(p); this.room.events.push(['GU', p.id, 11, 1]); } } return true; } if (d[1] === 91) { if (d[2] === 0) this.expose(p); else if (d[2] === 1) this.pry(p); return true; } this.choose(p, d[1], d[2], d[3]); return true; }      // 選單；90 = 老闆的邀請；91 = 公開證據、拆機器
@@ -118,7 +122,7 @@ class Casino {
     if (d[0] === 'card' && (d[1] === 0 || d[1] === 1)) { this.card(p, d[1] === 1); return true; }
     if (d[0] === 'cash' && d[1] > 0 && d[1] <= 1e7) { if (s0.test) { s0.chips += d[1]; s0.seed += d[1]; s0.play = true; s0.ver = 0; } return true; }      // 試走用：拿免費籌碼（之後這一趟不記錄）
     if (d[0] === 'fine' && (d[1] === 0 || d[1] === 1)) { if (!this.law.settle(p, d[1] === 1) && this.stateOf(p).held) this.note(p, NOTE.poor); return true; }
-    if (d[0] === 'again' && d[1] === 1) { const s = this.stateOf(p); if (s.out) { s.out = false; s.chips = s.seed = this.seedOf(p); s.box = 0; s.play = false; s.pink = false; s.asked = 0; s.coat = false; s.warned = s.pardon = false; s.slots.clear(); s.allRig = 0; s.away3 = 0; s.proof = null; s.hush = false; s.mood = 0; this.pit.cheat.renew(p); this.nook.renew(p); this.rerank(p); s.woke = false; s.keep = null; s.ver = 0; this.room.spawn(p); } return true; }
+    if (d[0] === 'again' && d[1] === 1) { const s = this.stateOf(p); if (s.out) { s.out = false; s.chips = s.seed = this.seedOf(p); s.box = 0; s.play = false; s.pink = false; s.asked = 0; s.coat = false; s.warned = s.pardon = false; s.slots.clear(); s.allRig = 0; s.away3 = 0; s.proof = null; s.hush = false; s.mood = 0; this.pit.cheat.renew(p); this.nook.renew(p); this.lounge.renew(p); this.rerank(p); s.woke = false; s.keep = null; s.ver = 0; this.room.spawn(p); } return true; }
     if (d[0] === 'go' && d[1] >= 0 && d[1] < C.floors.length) { this.ride(p, d[1]); return true; }
     return false;
   }
@@ -128,7 +132,7 @@ class Casino {
 
   // 把人放到另一層的 (x, y)：位置紀錄重新開始（延遲補償不會回溯到原本那一層）
   move(p, x, y, how, link, hurt) {
-    const o = { x: 0, y: 0 }; this.room.map.resolveCircle(x, y, (p.eq && p.eq.r) || CFG.PLAYER_R, o);
+    this.lounge.up(p); const o = { x: 0, y: 0 }; this.room.map.resolveCircle(x, y, (p.eq && p.eq.r) || CFG.PLAYER_R, o);
     p.x = o.x; p.y = o.y; p.kvx = 0; p.kvy = 0; p.hFrom = this.room.tick; this.stateOf(p).tellDoor = -1;
     this.room.events.push(['cf', p.id, how, link ? link.i : -1, Math.round(p.x), Math.round(p.y), hurt || 0]);
   }
@@ -142,7 +146,7 @@ class Casino {
 
   // 電梯選樓層：等級要夠（回地面層誰都可以）。同一座已經要出發了就不用再按
   ride(p, fi) {
-    const l = C.linkAt(p.x, p.y), t = l && l.lift && l.f !== fi ? C.partner(l, fi) : null; if (!t || !this.free(p) || !C.isOpen(fi) || this.rides.has(l.i) || this.stateOf(p).lv < t.need) return false;
+    if (this.cab.inside(p)) return this.cab.press(p, fi); const l = C.linkAt(p.x, p.y), t = l && l.lift && l.f !== fi ? C.partner(l, fi) : null; if (!t || !this.free(p) || !C.isOpen(fi) || this.rides.has(l.i) || this.stateOf(p).lv < t.need) return false;
     const w = this.cfg.lift.wait; this.rides.set(l.i, { to: t, at: this.room.time + w }); this.room.events.push(['cl', l.i, fi, w]); return true;
   }
   depart(now) {
@@ -154,9 +158,10 @@ class Casino {
 
   // F 鍵：通風口、跳下迴廊、包廂上鎖。回傳 true = 用掉了這一下
   use(p) {
-    const s = this.stateOf(p), now = this.room.time; if (s.ride) return this.pit.race.spur(p); if (s.seat || s.mach) return this.pit.up(p); if (!this.free(p)) return false;
+    const s = this.stateOf(p), now = this.room.time; if (this.lounge.busy(p)) { this.lounge.leaveTable(p); return true; } if (s.ride) return this.pit.race.spur(p); if (s.seat || s.mach) return this.pit.up(p); if (!this.free(p)) return false;
     const u = C.useAt(p.x, p.y); if (u && u.kind === 'desk' && this.nook.cash(p)) return true;      // V0.58：兌現撿到的賭票
     if (!u || (u.kind === 'desk' && s.lv > 0)) { if (s.in && !s.jail && this.guardNear(p)) { if (now < s.busyAt) return true; s.busyAt = now + 0.4; return this.openMenu(p, { kind: 'guard' }); } if (!u) return this.nook.use(p); }
+    if (u.kind === 'call') return this.cab.call(p, u.door.f);
     if (u.kind === 'vent') { const from = u.link, t = C.links.find((l) => l !== from && l.id === (from.pair || from.id)); if (!t) return false; if (!this.nook.passage(p, from, now)) return true; const at = this.landOf(t); this.move(p, at.x, at.y, HOW.vent, t); p.flinchUntil = Math.max(p.flinchUntil, now + this.cfg.fall.slow); return true; }
     if (u.kind === 'jump') { const h = Math.max(0, Math.min(this.cfg.fall.hurt, p.hp - 1)); p.hp -= h; this.move(p, u.x, u.y, HOW.jump, null, h); p.flinchUntil = Math.max(p.flinchUntil, now + this.cfg.fall.slow); return true; }
     if (u.kind === 'grate') { this.nook.hold('grate', 4); this.nook.world('grate', p.x, p.y, p, 0); return true; }
@@ -192,11 +197,11 @@ class Casino {
   // ------------------------------------------------------------------ 每個 tick
   tick(now) {
     if (this.rides.size) this.depart(now);
-    this.law.tick(now); if (this.piles.length) this.pickPiles(now); this.pit.tick(now); this.nook.tick(now); if (this.room.tick % 3 === 0) this.lifeTick(now);
+    this.law.tick(now); if (this.piles.length) this.pickPiles(now); this.pit.tick(now); this.nook.tick(now); this.cab.tick(now); this.lounge.tick(now); if (this.room.tick % 3 === 0) this.lifeTick(now);
     if (this.room.tick % this.cfg.every) return;
     const D = this.cfg.door, map = this.room.map, near = new Set(), under = new Map(), full = new Set(); let changed = false;
     if (this.ajar && now >= this.ajar.until) this.ajar = null; else if (!this.ajar && now >= this.nextAjar) { this.ajar = { i: this.nextDoor, until: now + this.cfg.ajar.last }; this.nextDoor = this.pickDoor(); this.nextAjar = this.pickAjar(this.ajar.until); }
-    if (this.ajar) near.add(this.ajar.i); this.law.doorsFor(near, D); this.pit.patrons.doorsFor(near, D); this.nook.doorsFor(near);
+    if (this.ajar) near.add(this.ajar.i); this.law.doorsFor(near, D); this.pit.patrons.doorsFor(near, D); this.nook.doorsFor(near); this.cab.doorsFor(near);
     for (const p of this.room.players.values()) {
       if (!p.alive || p.gone || p.zb) continue;
       const l = C.linkAt(p.x, p.y); if (l && l.walk && this.free(p)) this.walk(p, l);
@@ -204,7 +209,7 @@ class Casino {
       let blocked = null;
       for (const d of this.perFloor[F.i]) {
         const g = gap(d.leafBox, p.x, p.y); if (g > D.near) continue;
-        const inside = (d.axis === 'y' ? p.y - (d.leafBox.y + d.leafBox.h / 2) : p.x - (d.leafBox.x + d.leafBox.w / 2)) * d.side > 0, ok = !this.locked.has(d.i) && d.kind !== 'brick' && (!HARD[d.kind] || s.lv >= C.NO || (d.kind === 'boards' && inside)) && !s.jail && (s.lv >= d.gate || inside || (s.pass && now < s.pass.until && s.pass.lv >= d.gate));
+        const inside = (d.axis === 'y' ? p.y - (d.leafBox.y + d.leafBox.h / 2) : p.x - (d.leafBox.x + d.leafBox.w / 2)) * d.side > 0, ok = !this.locked.has(d.i) && !(d.lock && !inside && g < 24 && this.lounge.denied(p, d)) && d.kind !== 'brick' && (!HARD[d.kind] || (s.lv >= C.NO && d.kind !== 'lift') || (d.kind === 'boards' && inside)) && !s.jail && (s.lv >= d.gate || inside || (s.pass && now < s.pass.until && s.pass.lv >= d.gate));
         if (g < CFG.PLAYER_R + 1.5) under.set(d.i, (under.get(d.i) || []).concat([p]));      // 站在門板底下（門關著的話就是貼著門）
         if (ok) near.add(d.i); else if (g < D.touch && !inside && d.kind !== 'brick' && d.kind !== 'mirror' && !HARD[d.kind]) blocked = d;
       }
@@ -254,6 +259,7 @@ class Casino {
   // 事件：回傳 true / false = 送不送；undefined = 照原本的規則（位置型的事件都會經過 room.near，那裡已經擋掉別的樓層）
   sees(p, e) {
     if (e[0].charCodeAt(0) === 78 && e[0].length === 2) return this.nook.sees(p, e);      // V0.58：N 開頭
+    if (e[0].charCodeAt(0) === 76 && e[0].length === 2) return this.lounge.sees(p, e);      // V0.59：L 開頭
     if (e[0].charCodeAt(0) === 71) { const g = this.gsees(p, e); if (g !== undefined) return g; }
     if (e[0] === 'cg' || e[0] === 'ck' || e[0] === 'cu' || e[0] === 'cy' || e[0] === 'cr' || e[0] === 'cq' || e[0] === 'ci' || e[0] === 'cx' || e[0] === 'cd') return e[1] === p.id;
     if (e[0] === 'cp') return e[1] === p.id || this.room.near(p, e[2], e[3], this.cfg.view.x); if (e[0] === 'cb') return e[1] === p.id || (!e[6] && this.room.near(p, e[4], e[5], this.cfg.view.x));      // 琥珀、紅寶石：請到旁邊談，別人看不到
@@ -270,7 +276,7 @@ class Casino {
   }
 
   snap(p, msg) {
-    this.pit.snap(p, msg); this.nook.snap(p, msg); const s = this.stateOf(p), all = s.wver !== this.ver; if (s.ver && !all) return; s.ver = 1; s.wver = this.ver;
+    this.pit.snap(p, msg); this.nook.snap(p, msg); this.cab.snap(p, msg); this.lounge.snap(p, msg); const s = this.stateOf(p), all = s.wver !== this.ver; if (s.ver && !all) return; s.ver = 1; s.wver = this.ver;
     msg.cz = { d: all ? C.doors.filter((d) => d.shut && this.hold[d.i] >= 0).map((d) => d.i) : undefined, k: all && this.locked.size ? [...this.locked] : undefined, l: s.lv, t: s.test ? 1 : undefined, c: s.chips };
     const z = msg.cz, now = this.room.time, w = []; if (s.stars) z.s = s.stars; if (s.held) z.h = [Math.max(0, Math.round((s.held.until - now) * 10) / 10), s.held.fine]; if (s.jail) z.j = [Math.max(0, Math.round((s.jail.until - now) * 10) / 10), s.jail.dig, this.law.need(s.jail)]; if (s.dg) z.g = Math.round(s.dg - now); if (s.total || s.best) z.b = [s.best, s.total]; if (s.out) z.o = 1;
     z.cr = s.credit; z.ba = s.base; z.sd = s.seed; if (s.hid) z.hd = 1; if (s.nodb) z.nd = 1; if (s.box) z.bx = s.box; if (s.proof) z.pf = s.proof; if (s.mood) z.at = s.mood; if (s.debt) z.dt = s.debt; if (s.coat) z.ct = 1; if (s.grudge) z.gd = 1; if (this.pit.level > 1) z.hl = this.pit.level;
