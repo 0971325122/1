@@ -1,5 +1,18 @@
 # 更新紀錄
 
+## 未發佈：玩家資料可以放在 Turso（2026-12-27）
+
+版本號等要部署時再定（`VERSION` 沒有改）。遊戲規則、數值、協定都沒有變。
+
+- 新的環境變數 `TURSO_DATABASE_URL`、`TURSO_AUTH_TOKEN`：兩個都設、而且沒設 `PA_DB`，玩家資料就存在 Turso，重啟和重新部署都不會歸零。不設就跟以前一樣用本機檔案。設定步驟在 README 第 6 節。
+- `server/store.js`：查詢和計算的邏輯抽成一份（`StoreLogic`），本機檔案和 Turso 共用；本機檔案的行為和資料表結構不變。
+- `server/turso.js`（新）：用 Node 內建的 `fetch` 走 Turso 的 SQL over HTTP，沒有新增套件。戰績排隊寫入、斷線重試、同一筆只算一次；連不上時照常可玩，不會改存本機、不會發新身分。
+- `server/index.js`：登入、讀資料、加入房間改成可以等資料庫；加入的途中離開就作廢。`/healthz` 多一欄 `dbKind`（`sqlite`／`turso`／`off`）。關閉前先把排隊的戰績寫完。
+- `npm run check:turso`（新）：用 `.env` 的設定檢查真的 Turso 連不連得上。
+- 測試：`test/turso.js`（`npm run test:turso`，14 項），用照公開規格寫的假 Turso（`test/fake-turso.js`）；`v02-systems.js` 加 `PA_TEST_TURSO=1` 可以把玩家資料那一組改跑在假 Turso 上。
+
+製作端定的：請求最多等 4 秒；重試間隔 0.5 ～ 30 秒；排隊最多 2000 筆；關閉時最多等 8 秒；排行榜快取 5 秒；`write_log` 留 3 天。
+
 ## V0.53（女妖更新：6、10 層效果、第二技能組；2026-12-27）
 
 歌劇院（V0.54）先上線了，所以這一版上線時的版本號是 **0.54.1**。

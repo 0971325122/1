@@ -77,6 +77,8 @@
     "test:solo": "node test/solo-sim.js",
     "test:solo-client": "node test/solo-client.js",
     "build:solo": "node tools/build-solo.js",
+    "test:turso": "node test/turso.js",
+    "check:turso": "node tools/check-turso.js",
     "check:map": "node tools/check-map.js"
   },
   "dependencies": {

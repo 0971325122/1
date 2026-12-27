@@ -71,6 +71,7 @@
 
 - 網址：https://pixel-arena-i10j.onrender.com（Render 免費方案；GitHub repo `0971325122/1`）。
 - 閒置約 15 分鐘會休眠；重啟或重新部署，戰績都會歸零（沒有掛磁碟）。
+- 玩家資料可以改放在 Turso（還沒發佈，分支 `claude/turso-store`）：設 `TURSO_DATABASE_URL`、`TURSO_AUTH_TOKEN`，說明在 README 第 6 節，要記得的事寫在 `server/turso.js` 開頭。查詢都寫在 `server/store.js` 的 `StoreLogic`（generator），改一份兩邊都會變；有加減的寫入要包在帶 `once` 的 `tx`，不然重送會算兩次。
 - **push 到 main 就會自動部署**，所以只改文件時不要 push，等下次真的要發版再一起推。
 - `render.yaml`、`.node-version` 要保留；`dist/` 不進 git（已在 .gitignore）。
 - 部署後要確認：`/healthz` 回報的版本（來自 `shared/config.js` 的 `VERSION`）、主頁、`/?solo` 都開得起來。
@@ -726,6 +727,7 @@
 
 ## 測試
 
+- 還沒發佈（Turso）：多一套 `test/turso.js`（`npm run test:turso`，14 項）。測試一律設 `PA_DB`，所以不會連到真的 Turso。
 - V0.54：多一套 `test/v54-opera.js`（`npm run test:opera`，27 項；`OP_ONLY=文字`），前端煙霧測試多 `runOpera()`（`SMOKE_ONLY=opera`）。幾套會開伺服器的測試同時跑要給不同的 `TEST_PORT`（每套隔 20 以上），不然會搶到同一個連接埠。
 - V0.48：套數不變，`test/v47-conductor.js` 32 → 38 項，前端煙霧測試一共 560 項。整套拆開、6 份同時跑過一次（2026-12-27，Windows）：不過的改好後各自重跑過，整套沒有再重跑；剩已知的 3 項（SIGTERM 正常關閉、重啟後資料還在、stderr 是空的）。拿掉指揮的配置後，其他角色的電腦和 V0.47.1 比 41 個場景一模一樣。
 - V0.47 起**四十九套**加地圖檢查（V0.42、V0.43、V0.45 各多一套），多的是 `test/v47-conductor.js`（`npm run test:conductor`，32 項；`CON_ONLY=文字` 只跑名字符合的幾項）；前端煙霧測試多 `runConductor()`（29 項），一共 552 項，`SMOKE_ONLY` 多一個 `conductor`。整套拆開、6 份同時跑（2026-12-27，Windows，接到歌利亞之後）：名單數量和抽到特定角色才會不過的測試改好後各自重跑過，整套沒有再重跑；剩已知的 3 項（SIGTERM 正常關閉、重啟後資料還在、stderr 是空的），和原本就偶發的「思維顯示列得出正在做的戰術」（`SEED=64941`）。蛆蛆的團隊擊倒賽偶爾延長到打不完（新舊兩版都大約四分之一），測試是挑種子過的，**還沒修**。

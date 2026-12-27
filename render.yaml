@@ -17,6 +17,11 @@ services:
         value: "1"
       - key: MAX_CONN_PER_IP
         value: "4"
+      # 玩家資料放在 Turso（免費方案的磁碟重啟就清空）：值在 Render 的 Environment 頁面自己填，不要寫在這裡
+      - key: TURSO_DATABASE_URL
+        sync: false
+      - key: TURSO_AUTH_TOKEN
+        sync: false
       # - key: PA_DB
       #   value: /var/data/pixel-arena.db
     # disk:

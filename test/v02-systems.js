@@ -877,7 +877,9 @@ function trackItems(bot) {
   // ================================================================== 六、玩家資料
   await section(6, '六、玩家資料、統計與排行榜（規格 13、17）', async () => {
     const file = H.dbFile('systems-' + BASE_PORT + '.db');
-    const ENV = { PA_TEST_HOOKS: '1', PA_TEST_CRIT: 'off', PA_DB: file };
+    // PA_TEST_TURSO=1：同一組測試改跑在假的 Turso 上（資料還是放在 file，所以重啟伺服器那一項照樣有意義）
+    const T = process.env.PA_TEST_TURSO === '1' ? await require('./fake-turso.js').start({ file }) : null;
+    const ENV = Object.assign({ PA_TEST_HOOKS: '1', PA_TEST_CRIT: 'off' }, T ? { PA_DB: undefined, TURSO_DATABASE_URL: T.url, TURSO_AUTH_TOKEN: T.token } : { PA_DB: file });
     let srv = await startServer('資料庫伺服器', ENV), port = srv.port;
     const DEF = Loadout.normalize(null);
     const P1 = lo();                                                           // 第 1 組：吸血鬼（下面的戰績測試加入後用測試指令換成手槍＋拳頭）
@@ -1061,7 +1063,7 @@ function trackItems(bot) {
         return `重啟後：${r.profile.kills} 殺 ${r.profile.deaths} 死、等級 ${r.profile.level}、稱號「${r.profile.title}」、配置 ${r.profile.loadouts.length} 組、排行榜 ${bd.rows.length} 列，都和重啟前相同`;
       });
     } finally {
-      await srv.stop();
+      await srv.stop(); if (T) await T.stop();
       for (const suffix of ['', '-wal', '-shm']) { try { fs.unlinkSync(file + suffix); } catch (e) { /* 沒有就算了 */ } }
     }
 

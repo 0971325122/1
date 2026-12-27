@@ -5,7 +5,7 @@
  *   - Socket.IO 即時連線（沿用 V0.1 的架構）
  *   - 房間管理：每房最多 16 人；依遊戲模式（與指定的地圖）分房，滿了自動開新房
  *   - 固定 30Hz 的權威模擬迴圈
- *   - 玩家資料（SQLite）：身分、Loadout、統計、排行榜
+ *   - 玩家資料（本機的 SQLite 檔案，或雲端的 Turso）：身分、Loadout、統計、排行榜
  *   - 伺服器心跳（量測延遲供延遲補償使用）、斷線保留與重新連線、異常封包處理
  */
 const http = require('http');
@@ -21,6 +21,7 @@ const CHARS = require('../shared/characters.js');
 const { Room } = require('./room.js');
 const { cleanOptions: cleanStory } = require('./story.js');
 const { Store } = require('./store.js');
+const Turso = require('./turso.js');
 
 // ---------------------------------------------------------------- 環境變數
 function envInt(name, def, min, max) {
@@ -93,7 +94,14 @@ const BAD_PACKET_LIMIT = 20;     // 累積這麼多個格式不合法的封包�
 
 function log() { if (!QUIET) console.log.apply(console, ['[' + new Date().toISOString() + ']'].concat([].slice.call(arguments))); }
 
-const store = Store.open({ file: DB_FILE, log });
+// 玩家資料放哪裡：有設 TURSO_DATABASE_URL（而且沒設 PA_DB）就用 Turso，不然用本機檔案。Turso 設錯了或連不上都不會改用本機檔案，理由見 server/turso.js。
+// Turso 的方法回傳 Promise、本機檔案的直接回傳結果，所以下面一律用 await（或 Promise.resolve）接；store.enabled 之後可能從 false 變成 true（連上了）。
+const store = (() => {
+  try { const t = Turso.fromEnv(process.env, log); if (t) return t; }
+  catch (e) { log('Turso 的設定有問題，玩家資料這次不會保存：' + e.message); return Store.disabled(e.message); }
+  return Store.open({ file: DB_FILE, log });
+})();
+const quiet = (p) => Promise.resolve(p).catch(() => { /* 寫入失敗不影響對戰；turso.js 自己會記 */ });
 
 // ---------------------------------------------------------------- 靜態檔案
 const MIME = {
@@ -146,14 +154,17 @@ const server = http.createServer((req, res) => {
       players: totalPlayers(),
       rooms: rooms.map(r => ({ id: r.id, players: r.liveCount, max: r.maxPlayers, mode: r.mode.id, map: r.map.id, state: r.match.state })),
       maxPlayersPerRoom: MAX_PLAYERS, maxRooms: MAX_ROOMS,
-      db: !!store.enabled, schema: store.enabled ? store.version : 0
+      db: !!store.enabled, schema: store.enabled ? store.version : 0, dbKind: store.kind      // dbKind：sqlite 本機檔案、turso 雲端、off 沒有存
     });
     return;
   }
   if (url === '/api/leaderboard') {
     let sort = 'kills';
     try { sort = new URLSearchParams(parts[1] || '').get('sort') || 'kills'; } catch (e) { sort = 'kills'; }
-    sendJson(res, { ok: true, db: !!store.enabled, sort, rows: store.enabled ? store.leaderboard(sort, 20) : [] });
+    (async () => {
+      try { sendJson(res, { ok: true, db: !!store.enabled, sort, rows: store.enabled ? await store.leaderboard(sort, 20) : [] }); }
+      catch (e) { log('讀取排行榜失敗', e.message); sendJson(res, { ok: false, db: true, sort, rows: [] }); }
+    })();
     return;
   }
   if (url === '/solo/sim.js') { sendSoloSim(res); return; }
@@ -205,11 +216,12 @@ function cleanName(raw) {
 const hooks = {
   onStats(delta) {
     if (!store.enabled) return;
-    const fresh = store.addStats(delta);
-    const s = socketsByPlayer.get(delta.pid);
-    if (s && fresh && fresh.length) s.emit('unlock', fresh);
+    quiet(Promise.resolve(store.addStats(delta)).then((fresh) => {
+      const s = socketsByPlayer.get(delta.pid);
+      if (s && fresh && fresh.length) s.emit('unlock', fresh);
+    }));
   },
-  onMatchEnd(summary) { if (store.enabled) store.recordMatch(summary); },
+  onMatchEnd(summary) { if (store.enabled) quiet(store.recordMatch(summary)); },
   // V0.36.2：管理員指令的紀錄——誰、什麼時候、哪個房間、什麼指令、有沒有執行。寫進主機的紀錄（Render 的 Logs 頁看得到），不受 LOG_LEVEL 影響
   onAdmin(e) {
     console.log('[' + e.at + '] 管理員指令 ' + JSON.stringify({ room: e.room, mode: e.mode, player: e.id, name: e.name, pid: e.pid, ip: e.ip, cmd: e.cmd, ok: e.ok, note: e.note }));
@@ -264,6 +276,8 @@ io.on('connection', (socket) => {
 
   let room = null, player = null;
   let ident = null;                    // { id, pid }：這條連線登入的資料庫玩家
+  let helloing = null;                 // 正在登入（Turso 要等網路）：加入房間要等它，不然這一場的戰績會沒有主人
+  let joinNo = 0, joining = false;     // 加入房間的途中離開或斷線：joinNo 變了，那一次加入就作廢
   let bad = 0;
   let isAdmin = false;                 // V0.36.2：這條連線通過了管理員代碼（只有下面的 adm / auth 會改成 true）
   let isOwner = false;                 // V0.40：這條連線能用測試用角色（caps 檢查過）。不是的話連管理員代碼都不能試
@@ -300,49 +314,63 @@ io.on('connection', (socket) => {
     if (!data || typeof data !== 'object') { badPacket(); cb({ ok: false, error: '格式不正確' }); return; }
     const name = cleanName(data.name);
     if (!store.enabled) { cb({ ok: true, db: false, name, reason: store.reason }); return; }
-    try {
-      const h = store.hello(data.pid, data.token, name);
+    const before = helloing;
+    const mine = helloing = (async () => {
+      if (before) await before;                // 連續送兩次：一次一次來
+      const h = await store.hello(data.pid, data.token, name);
+      if (!socket.connected) return;
       if (ident) socketsByPlayer.delete(ident.id);
       ident = { id: h.id, pid: h.pid };
       socketsByPlayer.set(h.id, socket);
-      const out = { ok: true, db: true, name, pid: h.pid, created: h.created, profile: store.profile(h.id) };
+      const out = { ok: true, db: true, name, pid: h.pid, created: h.created, profile: await store.profile(h.id) };
       if (h.token) out.token = h.token;          // 只有新建立時才會回傳一次
       cb(out);
-    } catch (e) { log('hello 失敗', e.message); cb({ ok: false, db: true, error: '讀取玩家資料失敗' }); }
+    })().catch((e) => { log('hello 失敗', e.message); cb({ ok: false, db: true, error: '讀取玩家資料失敗' }); })
+      .then(() => { if (helloing === mine) helloing = null; });
   });
 
-  socket.on('profile', (cb) => {
+  socket.on('profile', async (cb) => {
     if (!allow(false)) return;
     cb = fn(cb);
     if (!store.enabled || !ident) { cb({ ok: false, db: !!store.enabled }); return; }
     if (player) { try { room.flushStats(player, false, false); } catch (e) { /* 忽略 */ } }   // 先把這場到目前為止的統計寫進去
-    cb({ ok: true, profile: store.profile(ident.id) });
+    const id = ident.id;
+    try {
+      if (store.settle) await store.settle(2500);        // Turso：剛剛交出去的統計寫完再讀
+      cb({ ok: true, profile: await store.profile(id) });
+    } catch (e) { log('讀取玩家資料失敗', e.message); cb({ ok: false, db: true, error: '讀取玩家資料失敗' }); }
   });
 
-  socket.on('saveLoadouts', (data, cb) => {
+  socket.on('saveLoadouts', async (data, cb) => {
     if (!allow(false)) return;
     cb = fn(cb);
     if (!data || typeof data !== 'object' || !Array.isArray(data.list)) { badPacket(); cb({ ok: false, error: '格式不正確' }); return; }
     if (!store.enabled || !ident) { cb({ ok: false, db: !!store.enabled, error: '這台伺服器沒有開啟資料儲存' }); return; }
     if (!data.list.length) { cb({ ok: false, error: '至少要有一組配置' }); return; }
-    try { cb({ ok: true, profile: store.saveLoadouts(ident.id, data.list, data.active) }); }
+    try { cb({ ok: true, profile: await store.saveLoadouts(ident.id, data.list, data.active) }); }
     catch (e) { log('saveLoadouts 失敗', e.message); cb({ ok: false, error: '儲存失敗' }); }
   });
 
-  socket.on('title', (item, cb) => {
+  socket.on('title', async (item, cb) => {
     if (!allow(false)) return;
     cb = fn(cb);
     if (typeof item !== 'string' || item.length > 24) { badPacket(); cb({ ok: false }); return; }
     if (!store.enabled || !ident) { cb({ ok: false }); return; }
-    const pr = store.setTitle(ident.id, item);
-    cb(pr ? { ok: true, profile: pr } : { ok: false, error: '還沒解鎖這個稱號' });
+    try {
+      const pr = await store.setTitle(ident.id, item);
+      cb(pr ? { ok: true, profile: pr } : { ok: false, error: '還沒解鎖這個稱號' });
+    } catch (e) { log('換稱號失敗', e.message); cb({ ok: false, error: '儲存失敗' }); }
   });
 
-  socket.on('board', (data, cb) => {
+  socket.on('board', async (data, cb) => {
     if (!allow(false)) return;
     cb = fn(cb);
     const sort = data && typeof data.sort === 'string' ? data.sort : 'kills';
-    cb({ ok: true, db: !!store.enabled, sort, rows: store.enabled ? store.leaderboard(sort, 20) : [], matches: store.enabled ? store.recentMatches(8) : [] });
+    if (!store.enabled) { cb({ ok: true, db: false, sort, rows: [], matches: [] }); return; }
+    try {
+      const [rows, matches] = await Promise.all([store.leaderboard(sort, 20), store.recentMatches(8)]);
+      cb({ ok: true, db: true, sort, rows, matches });
+    } catch (e) { log('讀取排行榜失敗', e.message); cb({ ok: false, db: true, error: '讀取排行榜失敗' }); }
   });
 
   // ---- 這條連線能不能用測試用角色（大廳用它決定角色選單要不要顯示；真正把關在加入房間時）
@@ -357,9 +385,16 @@ io.on('connection', (socket) => {
   });
 
   // ---- 進出房間
-  socket.on('join', (data, cb) => {
+  // 本機檔案：從頭到尾同步，跟以前一樣。Turso：可能要等登入完成、等讀配置，等的時候這個人還沒有進房間
+  socket.on('join', async (data, cb) => {
     if (!allow(false)) return;
     cb = fn(cb);
+    if (joining) { cb({ ok: false, error: '正在加入房間' }); return; }
+    const no = ++joinNo;
+    if (helloing) {
+      joining = true; await helloing; joining = false;
+      if (no !== joinNo) { cb({ ok: false, error: '已經離開了' }); return; }
+    }
     if (player) { cb({ ok: false, error: '已經在房間裡了' }); return; }
     if (data !== undefined && data !== null && typeof data !== 'object') { badPacket(); cb({ ok: false, error: '格式不正確' }); return; }
     data = data || {};
@@ -381,6 +416,16 @@ io.on('connection', (socket) => {
 
     // 沒有指定模式：正式環境 = 自由混戰；測試掛鉤開啟時 = V0.1 相容房（讓 V0.1 的測試原封不動地跑）
     const legacy = TEST_HOOKS && data.mode === undefined;
+    // 存在資料庫裡的那一組配置。要在找房間之前拿到：等網路的時候，找好的房間可能會滿或關掉
+    let saved = null;
+    if (store.enabled && ident && Number.isInteger(data.slot) && (!legacy || data.loadout)) {
+      try {
+        saved = store.loadoutAt(ident.id, data.slot);
+        if (saved && typeof saved.then === 'function') { joining = true; saved = await saved; }
+      } catch (e) { log('讀取配置失敗，改用瀏覽器送來的那一份', e.message); saved = null; }
+      joining = false;
+      if (no !== joinNo) { cb({ ok: false, error: '已經離開了' }); return; }
+    }
     const mode = MODES.get(data.mode) ? data.mode : 'ffa';
     if (!legacy && !modeOpen(mode)) { cb({ ok: false, error: '「' + MODES.get(mode).name + '」的活動已經結束了', events: eventCaps() }); return; }      // V0.22
     const mapId = !MODES.get(mode).map && typeof data.map === 'string' && MAPS.byId[data.map] ? data.map : null;
@@ -392,7 +437,7 @@ io.on('connection', (socket) => {
     let loadout = null;
     if (!legacy || data.loadout) {
       let src = data.loadout && typeof data.loadout === 'object' ? data.loadout : null;
-      if (store.enabled && ident && Number.isInteger(data.slot)) src = store.loadoutAt(ident.id, data.slot) || src;
+      if (saved) src = saved;
       loadout = Loadout.normalize(src, { testChars: testAllowed(data.tk, ip) });      // 測試用角色：沒有權限的人會被換回預設角色
     }
     const rk = crypto.randomBytes(12).toString('hex');
@@ -401,7 +446,7 @@ io.on('connection', (socket) => {
     room = r; player = p;
     if (r.story) r.story.onMessage(p, ['ending', data.story && data.story.ending]);      // V0.13：結尾過場的設定，每個人各自一份（之後改了再送一次）
     if (store.enabled && ident) {
-      try { store.touchName(ident.id, name); if (Number.isInteger(data.slot)) store.useLoadout(ident.id, data.slot); } catch (e) { /* 不影響加入 */ }
+      try { quiet(store.touchName(ident.id, name)); if (Number.isInteger(data.slot)) quiet(store.useLoadout(ident.id, data.slot)); } catch (e) { /* 不影響加入 */ }
     }
     log('加入', r.id, '#' + p.id, name, '(' + r.size + '/' + r.maxPlayers + ')');
     cb(Object.assign({ ok: true, id: p.id, room: r.id, name, max: r.maxPlayers, tick: r.tick, tickRate: CFG.TICK_RATE,
@@ -409,6 +454,7 @@ io.on('connection', (socket) => {
   });
 
   function leaveRoom(keep) {
+    joinNo++;
     if (!player) return;
     log(keep ? '連線中斷（保留 ' + RESUME_WINDOW + ' 秒）' : '離開', room.id, '#' + player.id, player.name);
     if (keep) room.detachPlayer(socket.id); else room.removePlayer(socket.id);
@@ -498,22 +544,30 @@ const loop = setInterval(() => {
   }
 }, 8);
 
-server.listen(PORT, HOST, () => {
+const ready = store.start ? store.start() : null;         // Turso：先試著連一次再開始收人，連不上也照樣開
+const listen = () => server.listen(PORT, HOST, () => {
   const addr = server.address();
   log('PIXEL ARENA v' + CFG.VERSION + ' 已啟動：http://' + (HOST === '0.0.0.0' ? 'localhost' : HOST) + ':' + addr.port +
     '（每房 ' + MAX_PLAYERS + ' 人，最多 ' + MAX_ROOMS + ' 房' + (TEST_HOOKS ? '，測試掛鉤已開啟' : '') +
     (TEST_CHARS_ALL ? '，測試用角色：所有人可選' : (TEST_CHARS_KEY ? '，擁有者模式：輸入擁有者代碼的人可用測試用角色' : ((TEST_CHARS_RAW && TEST_CHARS_RAW !== '0') || OWNER_CODE_RAW ? '，擁有者代碼太短（至少 4 個字），擁有者模式沒有開啟' : ''))) +
     (adminGate.enabled ? '，管理員模式：已設定管理員代碼' : (adminGate.why === 'short' ? '，管理員代碼太短（至少 8 個字），管理員模式沒有開啟' : (adminGate.why === 'same' ? '，管理員代碼不能跟擁有者代碼一樣，管理員模式沒有開啟' : ''))) +
-    '，玩家資料：' + (store.enabled ? 'SQLite 第 ' + store.version + ' 版結構' : '未保存（' + store.reason + '）') + '）');
+    '，玩家資料：' + (store.enabled ? (store.kind === 'turso' ? 'Turso' : 'SQLite') + ' 第 ' + store.version + ' 版結構' : '未保存（' + store.reason + '）') + '）');
 });
+if (ready) ready.then(listen); else listen();
 
 function shutdown() {
   log('收到關閉訊號，正在停止…');
   clearInterval(loop);
   for (const r of rooms) for (const p of r.players.values()) { if (!p.gone) { try { r.flushStats(p, false, false); } catch (e) { /* 忽略 */ } } }
   io.emit('kick', '伺服器重新啟動中，請稍後重新整理');
-  io.close(() => { store.close(); process.exit(0); });
-  setTimeout(() => { store.close(); process.exit(0); }, 2000).unref();
+  let leaving = false;
+  const bye = async () => {
+    if (leaving) return; leaving = true;
+    if (store.drain) await store.drain(8000);        // Turso：還在排隊的戰績寫完再走（Render 會等 30 秒）
+    store.close(); process.exit(0);
+  };
+  io.close(bye);
+  setTimeout(bye, 2000).unref();
 }
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
