@@ -179,6 +179,11 @@ const blame = (r, p, q, cat) => { ch(p) && (ch(p).lock = 0); h(r, p, 'blame', q.
   });
   await test('賽馬四招都有破綻、都抓得到；新的一場全部重來', () => { for (const [id, a, b] of [['rumor', 2, 1], ['oddsplay', 1]]) { const { r, p, q, S, B } = track(); race(r, p, 1, 1000); const rn = r.casino.pit.rnd; void rn; fix(r, 1, () => trick(r, p, id, a, b)); assert(gt(q, ID[id].tell).length === 1, id + ' 沒破綻 ' + JSON.stringify([gt(q), p.evs.slice(-4), lacks(r, p, id, a, b)])); assert(blame(r, q, p, 'race') && p.cz.stars === 0 && gc(p, 8)[0][4] === 1, id); assert(q.cz.chips === 11000, '賭注沒給抓到的人 ' + q.cz.chips); B.make(); assert(!S.word && !S.push && !S.owned, '沒清掉'); } });
 
+  await test('介面：每一塊浮在畫面上的面板都有自己的定位（少了會跑到畫面左上角）', () => {
+    const fs = require('fs'), path = require('path'), R0 = path.join(__dirname, '..', 'public'), css = fs.readFileSync(path.join(R0, 'css', 'cheat.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''), ids = new Set(), at = new Set(); for (const f of ['cheat.js', 'knack.js']) for (const m of fs.readFileSync(path.join(R0, 'js', f), 'utf8').matchAll(/\.id = '(cheat[a-z-]*)'/g)) ids.add(m[1]);
+    for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) if (/position:\s*(absolute|fixed)/.test(m[2])) for (const q of m[1].split(',')) at.add((/#[a-z-]+$/.exec(q.trim()) || [''])[0]); assert(ids.size >= 10, '只找到 ' + [...ids]); const no = [...ids].filter((q) => !at.has('#' + q)); assert(!no.length, '沒有定位：' + no);
+  });
+
   group('夢魘');
   const nights = (game, who, seats) => { const r = mkRoom(), p = join(r, 'a', 'vampire', 6, 5000), t = seat(r, tableOf(game), p), P = r.casino.pit.patrons, l = who.map((w, i) => { const x = P.add({ who: w, lv: 6 }); x.z.cz.chips = x.z.cz.seed = 5000; put(r, x.z, t.d.seats[i + 1]); r.casino.pit.sit(x.z, t.d); x.state = 'sit'; x.left = 99; return x; }); void seats; return { r, p, t, S: sl(r), M: sl(r).mind, l }; };
   await test('誠實程度：歌利亞和巫女怎樣都不出千；皮行者、魅影、魅魔最常；其他人看輸贏', () => {

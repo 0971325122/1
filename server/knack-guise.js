@@ -41,10 +41,12 @@ exports.install = function (Knacks) {
 
   // ================================================================== 杜拉罕：夢魘馬
   P.can_steed = function (p, a, b) { const T = this.pit.race; if (this.st(p).horse) return 26; if (gap(p, DOOR) > 90) return 27; if (T.phase !== 'open' || T.startAt - this.now < R.steed.lead + G.RACE.shut) return NO.shut; if (this.horse || (T.jockey && T.jockey.p === p)) return NO.on; return a === undefined || (a >= 0 && a < G.RACE.n && (b === undefined || b === 0 || b === 1)) ? 0 : NO.foe; };
-  P.do_steed = function (p, a, b) { this.horse = { by: p, k: a, full: b === 0 ? 0 : 1, n: this.pit.race.n, in: false, until: this.now + R.steed.lead, half: this.now + R.steed.lead * 0.5 }; return { later: true, delay: 3 }; };
+  P.do_steed = function (p, a, b) { const n = this.steeds(p, true); this.horse = { by: p, k: a, full: b === 0 ? 0 : 1, n: this.pit.race.n, again: n, in: false, until: this.now + R.steed.lead, half: this.now + R.steed.lead * 0.5 }; return { later: true, delay: 3, odd: 1 + n * R.steed.again.odd }; };
+  // 最近（rest 秒內）換過幾次；記在人身上，重新連線也算
+  P.steeds = function (p, add) { const g = this.tag(p), l = (this.stabled.get(g) || []).filter((t) => this.now - t < R.steed.rest), n = l.length; if (add) { l.push(this.now); this.stabled.set(g, l); } return n; };
   P.tickGuise = function (now) {
-    const h = this.horse, T = this.pit.race; if (!h) return; const p = h.by; if (this.pit.gone(p) || T.n !== h.n) { this.horse = null; return; } if (h.in) { if (T.phase === 'open' && now >= (h.look || 0)) { h.look = now + 4; T.ver++; } if (T.phase === 'run' && !h.ran) { h.ran = true; this.slip(p, 'steed', this.rnd() < 0.3, 8); } return; }
-    if (gap(p, DOOR) > 150 || !p.alive) { this.horse = null; this.sl.st(p).sent = ''; return; } if (h.half && now >= h.half) { h.half = 0; if (!this.sl.groomAway() && this.rnd() < R.steed.meet) { this.horse = null; this.sl.st(p).susp += 30; this.gc(p, 53, 1); this.slip(p, 'steed', true, 0.2, true); return; } } if (now >= h.until) { h.in = true; T.ver++; this.gc(p, 53, 0); this.sl.st(p).sent = ''; }
+    const h = this.horse, T = this.pit.race; if (!h) return; const p = h.by; if (this.pit.gone(p) || T.n !== h.n) { this.horse = null; return; } if (h.in) { if (T.phase === 'open' && now >= (h.look || 0)) { h.look = now + 4; T.ver++; } if (T.phase === 'run' && !h.ran) { h.ran = true; this.slip(p, 'steed', this.rnd() < R.steed.eyes + h.again * R.steed.again.eyes, 8); } return; }
+    if (gap(p, DOOR) > 150 || !p.alive) { this.horse = null; this.sl.st(p).sent = ''; return; } if (h.half && now >= h.half) { h.half = 0; if (!this.sl.groomAway() && this.rnd() < R.steed.meet + h.again * R.steed.again.meet) { this.horse = null; this.sl.st(p).susp += 30; this.gc(p, 53, 1); this.slip(p, 'steed', true, 0.2, true); return; } } if (now >= h.until) { h.in = true; T.ver++; this.gc(p, 53, 0); this.sl.st(p).sent = ''; }
   };
   // 眼睛裡的火有多亮：1、2 是普通的馬，3 是換進去的
   P.glows = function (T) { return T.hs.map((_, i) => (this.horse && this.horse.in && this.horse.n === T.n && this.horse.k === i ? 3 : 1 + ((T.n * 7 + i * 5) % 3 === 0 ? 1 : 0))); };

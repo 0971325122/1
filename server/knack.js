@@ -20,7 +20,7 @@
  *         54 他問了你一件只有本人知道的事 [誰]   55 問的結果 [誰, 0 沒問題 1 答不出來]   56 他要你把手攤開 [誰]   57 摸到的東西 [0 牌 1 骰子 2 籌碼, 多少]   58 你不能進門 [還要幾秒]   59 被威懾 [誰, 幾秒]
  *   事件 GH 的代號 20 起（附近都看得到）：20 敬酒 [誰, 給誰, 0 拒絕 1 喝了 2 都在演]   21 整張桌子安靜下來 [誰]   22 把頭留在座位上 [誰, 幾秒]   23 頭掉下來、滾到桌子中間 [誰, 第幾桌]   24 酒打翻了 [誰]   25 好幾個人一起衝動 [誰]   26 契約燒起來 [誰, 給誰]   27 被直接打出去 [誰]
  *         30 全場熄燈 [誰, 幾秒]（全場都看得到）   31 桌上多了一朵玫瑰   32 遞手套 [誰, 給誰]   33 巡視 [誰]
- *   快照 ch.n：{ k: [[第幾招, 缺什麼, 還要冷卻幾秒]…], on: [[第幾招, 還剩幾秒]…], fx: [[哪一種, 還剩幾秒, 誰]…], p 契約, h 1 = 馬被扣住, x 空位（熄燈的時候可以換過去） }
+ *   快照 ch.n：{ k: [[第幾招, 缺什麼, 還要冷卻幾秒]…], on: [[第幾招, 還剩幾秒]…], fx: [[哪一種, 還剩幾秒, 誰]…], p 契約, h 1 = 馬被扣住, z 最近換過幾次馬, x 空位（熄燈的時候可以換過去） }
  */
 const C = require('../shared/casino.js');
 const G = require('../shared/gamble.js');
@@ -32,7 +32,7 @@ const LACK = { cool: 9, on: 16, locked: 23, foe: 24, seat: 22 };
 const PLAIN = { wine: 52, airs: 61, pulse: 58, loom: 60, patrol: 61, mask: 60, steed: 59, night: 60, charm: 60, rash: 56, tipsy: 52, pact: 59, guise: 61, opera: 61, gent: 61 };      // 沒露餡的時候，別人看到的普通動作
 
 class Knacks {
-  constructor(sl) { this.sl = sl; this.pit = sl.pit; this.casino = sl.casino; this.room = sl.room; this.banned = new Map(); this.locked = new Map(); this.pacts = []; this.roses = []; this.glow = null; }
+  constructor(sl) { this.sl = sl; this.pit = sl.pit; this.casino = sl.casino; this.room = sl.room; this.banned = new Map(); this.locked = new Map(); this.stabled = new Map(); this.pacts = []; this.roses = []; this.glow = null; }
   get rnd() { return this.pit.rnd; }
   get now() { return this.sl.now; }
   st(p) { const c = this.sl.st(p); return c.kn.on ? c.kn : (c.kn = { cd: {}, on: {}, last: null, n: 0, quiz: 0, shy: false, horse: false, key: null, borrow: null }); }
@@ -62,7 +62,7 @@ class Knacks {
   release(p, m, ms) { const c = this.sl.st(p), real = this.now - m.t0; let sec = Number.isInteger(ms) ? ms / 1000 : real; c.mg = null; c.sent = ''; if (Math.abs(sec - real) > X.RULES.play.slack) sec = real; const no = this.lack(p, m.k, m.a, m.b); if (no) return this.gc(p, 3, 100 + m.k, no); return this.perform(p, m.k, m.a, m.b, X.timing(m.z, sec)); }
   perform(p, i, a, b, t) {
     const q = KNACKS[i], k = this.st(p), c = this.sl.st(p), link = this.linked(p, q.id), w = this.sl.watchers(p).length; k.cd[q.id] = this.now + R.cool; let r = {}; if (t < 2) { const pre = link && LINKS[q.id]; if (pre && k.on[pre] && pre !== 'tipsy') this.stop(p, pre, 'link'); r = this['do_' + q.id](p, a, b, t, link) || {}; if (r.on) k.on[q.id] = Object.assign({ until: this.now + r.on }, r.data); else if (!r.later) k.last = { id: q.id, end: this.now }; }
-    this.gc(p, 4, 100 + i, t, 0, 0); const S = R.seen, base = w ? S.watch[t] + S.more * (w - 1) : S.free[t], x = this.rnd() < Math.min(S.top, base * q.size * this.loose(p)); c.at = this.now; c.susp += R.susp[t] * (w ? X.RULES.susp.watch : 1) * (this.sl.camera(p) ? 1 + (X.RULES.susp.camera - 1) * this.lens(p) : 1) * this.soft(p) * (r.heat || 1) + (x ? X.RULES.susp.seen : 0); c.sent = '';
+    this.gc(p, 4, 100 + i, t, 0, 0); const S = R.seen, base = w ? S.watch[t] + S.more * (w - 1) : S.free[t], x = this.rnd() < Math.min(S.top, base * q.size * this.loose(p) * (r.odd || 1)); c.at = this.now; c.susp += R.susp[t] * (w ? X.RULES.susp.watch : 1) * (this.sl.camera(p) ? 1 + (X.RULES.susp.camera - 1) * this.lens(p) : 1) * this.soft(p) * (r.heat || 1) + (x ? X.RULES.susp.seen : 0); c.sent = '';
     this.sl.leave(p, { k: 100 + i, cat: 'knack', grade: 3, tell: q.tell, as: PLAIN[q.id], size: t === 2 ? 2 : t === 0 ? 0 : 1, t: this.sl.tableOf(p), seen: x || !!r.loud, loud: t === 2 || !!r.loud, src: r.src }, r.delay); return true;
   }
   // 專屬的破綻再出現一次（作用中、作用結束的時候）
@@ -134,7 +134,7 @@ class Knacks {
   // ------------------------------------------------------------------ 送給本人
   snap(p, now) {
     const l = this.list(p), k = this.st(p), o = {}, c = p.cz.ch; if (l.length && p.cz.base >= 1) o.k = l.map((q) => [q.i, this.lack(p, q.i), Math.max(0, Math.ceil((k.cd[q.id] || 0) - now))]); const on = Object.keys(k.on); if (on.length) o.on = on.map((id) => [K.byId[id].i, Math.max(0, Math.ceil(k.on[id].until - now))]);
-    if (c.fx) { const f = FX.map((n, i) => (c.fx[n] && now < c.fx[n].until ? [i, Math.ceil(c.fx[n].until - now), c.fx[n].by ? this.sl.as(c.fx[n].by) : 0] : null)).filter((q) => q && q[0] !== 5); if (f.length) o.fx = f; } const u = this.pactSnap(p, now); if (u) o.p = u; if (k.horse) o.h = 1; if (now < this.sl.dark && this.mine(p, K.byId.opera)) { const s = this.seats(p); if (s.length) o.x = s; } return Object.keys(o).length ? o : undefined;
+    if (c.fx) { const f = FX.map((n, i) => (c.fx[n] && now < c.fx[n].until ? [i, Math.ceil(c.fx[n].until - now), c.fx[n].by ? this.sl.as(c.fx[n].by) : 0] : null)).filter((q) => q && q[0] !== 5); if (f.length) o.fx = f; } const u = this.pactSnap(p, now); if (u) o.p = u; if (k.horse) o.h = 1; if (this.mine(p, K.byId.steed)) { const n = this.steeds(p); if (n) o.z = n; } if (now < this.sl.dark && this.mine(p, K.byId.opera)) { const s = this.seats(p); if (s.length) o.x = s; } return Object.keys(o).length ? o : undefined;
   }
   // 偽裝中的人：賭場自己的清單也換成化名（server/skinwalker.js 的 maskFor 最後叫）
   mask(p, msg, m) { const id = (i) => { const q = m.get(i); return q ? q.wr.alias : i; }, z = msg.cz; if (z && z.w) z.w = z.w.map((r) => (m.has(r[0]) ? [id(r[0])].concat(r.slice(1)) : r)); if (z && z.n) for (const q of m.values()) if (q.wr.skin.guard) z.n = z.n.concat([[q.wr.alias, -1, 0]]); const t = msg.gt; if (t && t.s) t.s = t.s.map((r) => (m.has(r[1]) ? [r[0], id(r[1])].concat(r.slice(2)) : r)); if (t && t.ho) t.ho = id(t.ho); if (msg.ch) { if (msg.ch.v) msg.ch.v = id(msg.ch.v); if (msg.ch.u) msg.ch.u = id(msg.ch.u); } }
