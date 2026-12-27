@@ -192,11 +192,13 @@ class Mind {
     this.lastCd = 0; this.lastForm = null; this.glideAt = 0;               // V0.43：剛剛出手的那一種要等多久（每次不一樣）、下次可以想要不要滑步的時間
     this.tossAt = 0; this.tossTo = null; this.tossBy = 0; this.tossSee = 0; this.tossDone = false; this.maulT = -1;      // V0.45（mind-heft.js）、V0.50（mind-maul.js）
     this.pb = null;                                  // V0.42：混戰的公開短句（mind-pub.js）
+    this.cmd = null;                                 // 指揮型角色的指揮邏輯（mind-lead.js）
+    this.rs = null;                                  // 推理模式（mind-reason.js）
     this.reset();
   }
 
   reset() {
-    this.startTeam(); this.startChain(); this.startPub();
+    this.startTeam(); this.startChain(); this.startPub(); this.startReason();
     this.aim = this.look.me.aim || 0; this.aimD = 100; this.prev = 0; this.tap = 0; this.want = null; this.calm = false; this.dozed = false; this.bits = 0; this.moveBits = 0; this.di = 0; this.diAt = -1e9; this.run = 0;
     this.T = null; this.plan = { id: 'roam', band: null, wB: 0, wG: 1, wR: 1, cover: 0, sprint: 0, free: 0, ambush: 0 };
     this.intent = null; this.combo = null; this.whiff = null; this.path = null; this.job = null; this.dangers = []; this.bullets = new Map(); this.spears = new Map();
@@ -579,4 +581,4 @@ class Mind {
 
 Mind.armOf = armOf; Mind.usable = usable; Mind.spacious = spacious; Mind.Foe = Foe;
 module.exports = { Mind, BEAT, STEP, danger, hyp, armOf, usable, spacious, gapsOf, clearLine, glide, drift, spareCc, follow, clamp, adiff, S, SH, PX, PY, FD, DX, DY, DB, SLOT };
-require('./mind-band.js'); require('./mind-act.js'); require('./mind-link.js'); require('./mind-duel.js'); require('./mind-move.js'); require('./mind-wits.js'); require('./mind-kit.js'); require('./mind-toss.js'); require('./mind-maul.js'); require('./mind-moth.js'); require('./mind-mode.js'); require('./mind-scope.js'); require('./mind-fate.js'); require('./mind-rival.js'); require('./mind-chain.js'); require('./mind-talk.js'); require('./mind-call.js'); require('./mind-play.js'); require('./mind-order.js'); require('./mind-pub.js'); require('./mind-heft.js'); require('./mind-role.js'); require('./mind-man.js'); require('./mind-trait.js'); require('./mind-foil.js');      // 其他的方法（出手、走位）裝到 Mind.prototype 上
+require('./mind-band.js'); require('./mind-act.js'); require('./mind-link.js'); require('./mind-duel.js'); require('./mind-move.js'); require('./mind-wits.js'); require('./mind-kit.js'); require('./mind-toss.js'); require('./mind-maul.js'); require('./mind-moth.js'); require('./mind-mode.js'); require('./mind-scope.js'); require('./mind-fate.js'); require('./mind-rival.js'); require('./mind-chain.js'); require('./mind-talk.js'); require('./mind-call.js'); require('./mind-play.js'); require('./mind-order.js'); require('./mind-pub.js'); require('./mind-heft.js'); require('./mind-lead.js'); require('./mind-role.js'); require('./mind-man.js'); require('./mind-trait.js'); require('./mind-foil.js'); require('./mind-reason.js');      // 其他的方法（出手、走位）裝到 Mind.prototype 上

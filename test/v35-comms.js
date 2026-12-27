@@ -104,7 +104,7 @@ function match(seed, casts, humans, o) {
     const w = squad(2), a = w.bot('A', 'vampire', OX, OY, 0), b = w.bot('B', 'vampire', OX + 50, OY, 0), m = w.man('隊友', 'lich', OX + 30, OY - 30, 0); w.start(); const box = (q) => w.room.radio.ears.get(q.p).box;
     box(a).length = box(b).length = 0; w.talk(m, 'spent', { who: 3, uid: 2, cd: 1.234567, name: '秘密', real: { hp: 3 }, ccd: [1, 2], x: NaN, y: Infinity, skin: 7 }); const q = box(a)[box(a).length - 1], r = box(b)[box(b).length - 1];
     assert(q && Object.keys(q).every((k) => ['id', 'from', 't', 'k', 'sure'].concat(KEEP).includes(k)) && Object.values(q).every((v) => typeof v === 'number' && Number.isFinite(v)), J(q)); assert(q.cd === 1.23 && q.x === undefined && q.skin === undefined, J(q)); assert(q !== r && J(q) === J(r), '兩個人拿到同一個物件');
-    assert(w.room.radio.post(m, { k: 99 }) === 0 && w.room.radio.post(m, null) === 0, '不認得的話也送出去了');
+    assert(w.room.radio.post(m, { k: 9999 }) === 0 && w.room.radio.post(m, null) === 0, '不認得的話也送出去了');
   });
   await test('畫面上每個人 3 秒最多一句，最急的先；急的最多等 1 秒（再晚就是過去的事了），不急的離上一句 6 秒以上才顯示；說的那個人已經倒下就不顯示', async () => {
     const w = squad(3); w.bot('A', 'vampire', 900, 600, 0); const m = w.man('隊友', 'lich', OX + 30, OY - 30, 0), v = w.man('看的人', 'lich', OX, OY, 0), x = w.man('倒下的', 'lich', 120, 600, 0); v.tape = []; w.start(); v.tape.length = 0;

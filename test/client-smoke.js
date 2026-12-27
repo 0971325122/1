@@ -2499,6 +2499,15 @@ function runComms(touch) {
   }
   const hold = q('.th-hold')[0]; P.click(hold); P.run(5); const t0 = room.tick; P.secs(1); const still = room.tick - t0, dead = !PA.Input.enabled; P.click(q('.th-row')[1]); P.run(20); const back = /回到現在/.test(full()); P.click(hold); P.secs(1);
   check('暫停：對戰停住、自己也不能走動，可以回頭看之前的決定；繼續之後照跑', still <= 1 && dead && back && room.tick - t0 > 20 && PA.Input.enabled, [still, dead, back, room.tick - t0, PA.Input.enabled].join('、'));
+  { // 推理板（夢魘的推理模式）：分頁切得過去；讓選到的那個隊友想一題，八個步驟、線索、假設、做法都寫得出來；開關按得動；切回思維鏈照舊
+    const tabs = q('.th-page'), RS = M.mind.rs, foe = P.bots().find((x) => x.team !== me.team && x.alive); let txt = '', okTab = tabs.length >= 2 && /推理板/.test(tabs.map((t) => t.textContent).join());
+    if (okTab) { P.click(tabs.find((t) => /推理板/.test(t.textContent))); P.run(10); }
+    for (let i = 0; i < 12 && !/結論.*驗證.*檢討/.test(txt.replace(/還在想/, '')); i++) { near(); if (foe && foe.alive) P.dbg({ cmd: 'tp', x: 560, y: 240 }, foe); P.secs(0.4); const f = foe && M.mind.foes.get(foe.id); if (f && f.on && !RS.cur) { RS.wait = null; RS.asked = {}; RS.restAt = 0; M.mind.reasonOpen({ trig: 'odd', q: 'intent', who: foe.id, pr: 3 }, M.mind.look.now); } P.secs(0.8, () => { me.invulnUntil = room.time + 1; }); const b = q('.th-rsn')[0]; txt = b ? b.textContent : ''; if (RS.log.length && RS.log[RS.log.length - 1].st !== 5) txt = ''; }
+    check('推理板：題目、起因、線索與可信度、假設的機率變化、找矛盾、往後推三步、結論、驗證、檢討都列得出來', okTab && TH.page === 'rsn' && /為什麼停下來想.*線索.*假設.*找矛盾.*往後推三步.*結論.*驗證.*檢討.*之前的推理/.test(txt) && q('.th-hyp').length >= 3 && q('.th-act').length >= 2 && !/undefined|NaN|null|\[object/.test(txt) && !TH.failed, err() || txt.slice(0, 220));
+    const sw = q('.th-rsw')[0]; if (sw) { P.click(sw); P.run(10); } const off = !RS.on && /推理模式已關閉/.test(q('.th-rsn')[0].textContent); if (sw) { P.click(q('.th-rsw')[0]); P.run(10); }
+    if (okTab) { P.click(q('.th-page').find((t) => /思維鏈/.test(t.textContent))); P.run(10); }
+    check('推理板的開關關得掉、開得回來；切回思維鏈那一頁照舊', off && RS.on && TH.page === 'chain' && /看到.*推測/.test(full()) && errors.length === before, err() || [off, RS.on, TH.page].join('、'));
+  }
   P.click(q('.th-x')[0]); P.run(20); check('關掉之後記得是關的，對戰照常', !TH.isOpen && !TH.failed && P.store.get('pa-thoughts') === '0' && errors.length === before, err());
   // ---- 神父的 Close 關掉「小地圖與隊友標示」（V0.40）：小地圖、標記、頭上的短句、名字真的都不見，時間到再回來
   { for (let i = 0; i < 20 && !me.alive; i++) { me.respawnAt = 0; P.secs(0.2); }      // 倒下的人不會被 Close
@@ -2769,6 +2778,64 @@ function runAdmin() {
   check('整段沒有腳本錯誤', errors.length === before, err());
 }
 
+// ====================================================================== 指揮室（思維顯示的第二頁；指揮邏輯在 server/mind-lead.js）
+function runLead(touch) {
+  console.log('\n── 指揮室：指揮型夢魘在想什麼（' + (touch ? '觸控' : '滑鼠鍵盤') + '）──');
+  const before = errors.length, err = () => (errors[before] || '').split('\n')[0], KEY = 'pixel-arena-solo-v1';
+  // 這一段從「這一隊沒有指揮型角色」開始看：亂數種子每次不同，抽到樂團指揮這一類（shared/characters.js 帶 command 的）就先換成一般角色，不然他一進場就會自己指揮
+  const plain = (P) => { const room = P.room(), hooks = room.testHooks; room.testHooks = true; for (const c of P.srv().crew) if (c.p.chr && c.p.chr.command) room.debug(c.p, { cmd: 'char', id: 'vampire' }); room.testHooks = hooks; };
+  const enter = (n, mode) => { const P = makePage({ seed: SEED + 90 + n, touch, store: new Map([[KEY, J({ bots: 7, level: 'nightmare', mate: 'nightmare' })]]), event: { force: 'on' }, search: '?solo&test' }); P.run(5); P.click(P.doc.querySelector('[data-mode="' + mode + '"]')); P.run(2); P.$('join-form').dispatchEvent(makeEvent('submit', {})); P.run(3); plain(P); P.run(57); return P; };
+  const P = enter(1, 'clash'), PA = P.PA, TH = PA.Thoughts, Z = PA.LINES.LEAD, box = P.$('thoughts'), q = (s) => box.querySelectorAll(s), room = P.room(), me = P.me(), C = P.srv().crew, keep = () => { me.invulnUntil = room.time + 1; }, text = () => q('.th-cmd')[0].textContent;
+  P.click(q('.th-tab')[0]); P.run(20, keep);
+  check('思維面板有三個分頁「思維鏈」「指揮室」「推理板」，預設是思維鏈，原本的內容照常', q('.th-page').map((t) => t.textContent).join() === '思維鏈,指揮室,推理板' && TH.page === 'chain' && !box.classList.contains('cmd') && q('.th-page')[0].classList.contains('on') && q('.th-now')[0].textContent.length > 20, err());
+  P.click(q('.th-page')[1]); P.run(20, keep);
+  check('點「指揮室」：這一隊沒有指揮型角色的時候，寫著這一隊沒有指揮，有一個「暫代指揮」的按鈕', TH.page === 'cmd' && box.classList.contains('cmd') && /沒有指揮/.test(text()) && q('.th-cmd .th-back').length === 1 && /暫代指揮/.test(q('.th-cmd .th-back')[0].textContent) && C.every((c) => !c.mind.cmd.on), err() || text().slice(0, 60));
+  // ---- 讓對面那一隊（四個都是夢魘）的第一個人暫代
+  const foe = C.find((c) => c.p.team !== me.team); TH.choose(foe.p.id); P.run(20, keep); P.click(q('.th-cmd .th-back')[0]); let rows = 0, steps = 9, seen = {}, logs = 0, bad = '';
+  P.secs(14, () => { keep(); foe.p.invulnUntil = room.time + 1; const D = foe.mind.cmd; if (!D.on || !D.plan || !q('.th-cmd .th-plan').length) return;      /* 這 14 秒看的是頁面，不讓他剛好倒下（亂數種子每次不同） */ seen[D.state] = 1; rows = Math.max(rows, q('.th-cmd .th-foe').length - 1); steps = Math.min(steps, q('.th-cmd .th-step').length); logs = Math.max(logs, q('.th-cmd .th-log').length); if (q('.th-cmd .th-step').length > 3) bad = '主計畫超過三步'; });
+  const D = foe.mind.cmd, t = text(), heads = q('.th-cmd .th-h').map((e) => e.textContent).join('|');
+  check('按下去之後他開始指揮：最上面是局勢、怎麼打和權責（隊長），下面依序是對方的打算、局勢圖、主計畫、備案、取捨、學到的、每個人的工作、指揮紀錄', D.on && D.force && D.role === 'lead' && /權責：隊長（沒有真人隊長，由指揮下令）/.test(t) && q('.th-cmd .th-role').length === 1 && new RegExp('局勢：(' + Object.keys(Z.STATE).map((k) => Z.STATE[k]).join('|') + ')').test(t) && heads === '對方的打算（猜的）|局勢圖|主計畫|備案|取捨|學到的（對這一隊敵人）|每個人的工作|指揮紀錄' && errors.length === before, err() || heads);
+  check('比的是五項：人數、血量、關鍵技能、位置、比分，各有一條往左往右的長條', q('.th-cmd .th-c5').length === 5 && q('.th-cmd .th-bal').length === 5 && ['人數', '血量', '關鍵技能', '位置', '比分'].every((k) => t.indexOf(k) >= 0) && /合計 [+−-]?\d/.test(t), q('.th-cmd .th-c5').length + ' 列');
+  check('局勢圖一個敵人一列（位置、血量、招、最後出現、可信度）；主計畫三步以內，寫著目標或地點、理由、什麼時候放棄；備案一行', rows === 4 && steps >= 1 && !bad && /理由：/.test(t) && /什麼時候放棄：/.test(t) && new RegExp('備案(' + Object.keys(Z.PLAN).map((k) => Z.PLAN[k]).join('|') + ')').test(t), bad || rows + ' 個敵人、最少 ' + steps + ' 步');
+  check('每個人的工作：四個人各一列（指揮自己也在裡面），旁邊是最近一道指令和隊友的回覆；指揮紀錄有內容', q('.th-cmd .th-task').length === 5 && /（指揮自己）/.test(t) && logs >= 1, q('.th-cmd .th-task').length + ' 列、紀錄 ' + logs + ' 行、下了 ' + foe.mind.stats.lead.sent + ' 道');
+  check('每一句話都是 shared/lines.js 裡的字：畫面上沒有 undefined、NaN、[object', !/undefined|NaN|\[object/.test(box.textContent), (box.textContent.match(/.{0,12}(undefined|NaN|\[object).{0,12}/) || [''])[0]);
+  // ---- 取捨、學到的（第二批）：先看平常的樣子，再暫停、把指揮的資料換成一組已知的，看每一種寫法都畫得出來
+  check('指揮室有「取捨」和「學到的」兩段：沒有事的時候也各有一行說明，不是空的', /取捨(現在沒有要取捨的事|斷後：|正在問隊友|救|不救)/.test(t) && /學到的（對這一隊敵人）(還沒有。|.{2,8}有效 \d+ 次|習慣：|上一句檢討)/.test(t), (t.match(/取捨.{0,40}/) || [''])[0]);
+  P.click(q('.th-hold')[0]); P.run(5);
+  { const ids = D.crew.filter((o) => !o.me).map((o) => o.id), eid = +Object.keys(D.board)[0], now = foe.mind.look.now, keepD = D.deal, keepL = D.learn;
+    D.deal = { ask: null, askAt: now, rear: { id: ids[0], vol: false, self: false, t: now, until: now + 5, num: 5, gain: 1, f: [1, 1, 0, 0, 0], foe: eid, x: 0, y: 0 }, save: { who: ids[1], yes: false, by: 0, why: 'cost', t: now, n: [1, 3] }, last: ids[2], skip: {}, told: 0 };
+    D.learn = Object.assign({}, keepL, { plans: { chase: { n: 3, ok: 1, bad: 2, streak: 0 }, setup: { n: 2, ok: 1, bad: 1, streak: 1 } }, ban: { chase: { until: now + 20, alt: 'setup' } }, avoid: { [eid]: now + 9 }, habits: { [eid]: 3, 0: 0 }, review: 2, reviewAt: now - 3 });
+    TH.show('cmd'); P.run(12); const t2 = text();
+    check('取捨寫得出來：誰斷後（指定的）、拖幾秒、換到什麼、為什麼選他；不救誰、理由、那裡是幾個對幾個；上一次斷後的是誰', /斷後：.{1,8}（指定）/.test(t2) && /拖 5 秒，換到：其他人先走/.test(t2) && /沒有人自願，指定損失最小的人：招都交了、血最少/.test(t2) && /不救/.test(t2) && /去救會賠上更多人/.test(t2) && /我們 1 個對他們 3 個/.test(t2) && /上一次斷後的是/.test(t2) && q('.th-cmd .th-deal').length === 2, (t2.match(/取捨.{0,150}/) || [''])[0]);
+    check('學到的寫得出來：每一種計畫有效幾次、失敗幾次，連續失敗兩次先改用哪一種；敵人殘血往哪邊跑；打誰失敗兩次先換人；上一句檢討', q('.th-cmd .th-learn').length === 2 && /追擊有效 1 次、失敗 2 次連續失敗兩次，先改用找機會開戰（還有 \d+ 秒）/.test(t2) && /剛失敗 1 次，再一次就換打法/.test(t2) && /殘血會往西邊跑/.test(t2) && /他們整隊殘血會往北邊跑/.test(t2) && /失敗兩次，有別人可以打就先換人/.test(t2) && /上一句檢討：下次不追那麼深/.test(t2) && !/undefined|NaN|\[object/.test(t2), (t2.match(/學到的.{0,200}/) || [''])[0]);
+    D.deal.rear = { id: foe.p.id, vol: false, self: true, t: now, until: now + 4, num: 4, gain: 3, f: [0, 0, 1, 1, 1], foe: 0, x: 0, y: 0 }; D.deal.save = { who: ids[1], yes: true, by: ids[2], why: 'worth', t: now, n: [2, 2] }; TH.show('cmd'); P.run(12); const t3 = text();
+    check('指揮自己留下斷後、決定救人的時候也寫得出來', /斷後：.{1,8}（指揮自己）/.test(t3) && /換到：等倒下的隊友回來/.test(t3) && /算下來我自己留下損失最小：離目標最遠、離敵人最近、沒有別人可以選/.test(t3) && /救.{1,8}　派.{1,8}去。他還有招、救得回來/.test(t3) && !/undefined|NaN|\[object/.test(t3), (t3.match(/取捨.{0,150}/) || [''])[0]);
+    // ---- 權責（第三批）：參謀、暫代、另一位指揮負責情報，各畫一次
+    { const keepR = D.role, keepOn = D.on, keepCap = D.cap, keepChief = D.chief, other = C.find((c) => c.p.team === foe.p.team && c !== foe), oR = other.mind.cmd.role, heads = () => q('.th-cmd .th-h').map((e) => e.textContent).join('|');
+      D.role = 'staff'; D.on = false; D.cap = ids[0]; other.mind.cmd.role = 'intel'; TH.show('cmd'); P.run(12); const t4 = text(), h4 = heads();
+      check('權責寫得出來（有真人隊長 = 參謀）：標題是「參謀」，寫著不下令、只給建議和情報、隊長是誰；計畫和分工都標成「建議的」；另一位指揮負責情報', /參謀：/.test(t4) && /權責：參謀（隊上有真人隊長：不下令，只給建議和情報）　隊長：/.test(t4) && /只是他的建議/.test(t4) && /建議的計畫/.test(h4) && /建議的分工/.test(h4) && /不下令（聽隊長的）/.test(t4) && /另一位指揮.{1,12}後到，負責情報/.test(t4) && q('.th-cmd .th-role').length === 1 && !q('.th-cmd')[0].classList.contains('old') && !/undefined|NaN|\[object/.test(t4), (t4.match(/權責.{0,80}/) || [t4.slice(0, 80)])[0] + h4);
+      D.role = 'vice'; D.on = true; D.chief = ids[1]; other.mind.cmd.role = oR; TH.show('cmd'); P.run(12); const t5 = text();
+      check('權責寫得出來（指揮倒下 = 暫代）：標題是「暫代指揮」，寫著等誰回來、回來就交還', /暫代指揮：/.test(t5) && /權責：暫代（指揮倒下，等他回來）　指揮：.{1,12}，他回來就交還/.test(t5) && /主計畫/.test(heads()) && !/undefined|NaN|\[object/.test(t5), (t5.match(/權責.{0,60}/) || [t5.slice(0, 80)])[0]);
+      D.role = keepR; D.on = keepOn; D.cap = keepCap; D.chief = keepChief; }
+    D.deal = keepD; D.learn = keepL; }
+  P.click(q('.th-hold')[0]); P.run(10, keep);
+  // ---- 暫停、切回去、取消
+  P.click(q('.th-hold')[0]); const t0 = room.time; P.run(40); const held = room.time === t0; P.click(q('.th-hold')[0]); P.run(10, keep);
+  P.click(q('.th-page')[0]); P.run(20, keep); const back = TH.page === 'chain' && !box.classList.contains('cmd') && q('.th-now')[0].textContent.length > 20; P.click(q('.th-page')[1]); P.run(20, keep);
+  check('「暫停」在指揮室一樣有用；切回思維鏈、再切回來都正常', held && back && TH.page === 'cmd' && errors.length === before, err() || [held, back].join());
+  const off = q('.th-cmd .th-back').find((b) => /取消暫代/.test(b.textContent)); P.click(off); P.secs(1.5, keep);
+  check('按「取消暫代」：他不再指揮，頁面回到「這一隊現在沒有指揮」', !D.on && !D.force && /沒有指揮/.test(text()) && !!off, text().slice(0, 40));
+  // ---- 自己這一隊（有真人）：真人不被個別下令
+  const pal = C.find((c) => c.p.team === me.team); TH.choose(pal.p.id); P.run(20, keep); P.click(q('.th-cmd .th-back')[0]); let manRow = false, solo1 = false; P.secs(8, () => { keep(); if (!pal.p.alive) { pal.p.alive = true; pal.p.hp = pal.p.maxHp; } pal.p.invulnUntil = room.time + 1; if (pal.mind.cmd.on && /真人：(不個別下令|.{2,6}（對全隊說的）)/.test(text())) manRow = true; if (Object.keys(pal.mind.cmd.orders).some((id) => +id === me.id && !pal.mind.cmd.orders[id].all)) solo1 = true; });
+  check('讓自己的隊友暫代：真人那一列寫著「真人：」（不個別下令，或是對全隊說的那一道）；指令清單裡沒有只對真人下的', manRow && !solo1 && errors.length === before, err() || [manRow, solo1].join() + text().slice(0, 60));
+  // ---- 指揮倒下
+  pal.p.invulnUntil = 0; room.kill(pal.p, null, { w: 0, dir: 0 }); let viced = false, downSeen = false;
+  P.secs(3.4, () => { keep(); for (const c of C) if (c.p.team === me.team && c !== pal && c.p.alive) c.p.invulnUntil = room.time + 1; if (!viced && /指揮倒下了/.test(text()) && q('.th-cmd')[0].classList.contains('old')) downSeen = true; if (!viced && C.some((c) => c !== pal && c.mind.cmd.role === 'vice') && /暫代指揮：/.test(text()) && /權責：暫代/.test(text())) viced = true; });
+  check('指揮倒下：幾秒內有隊友暫代，頁面換成暫代的那個夢魘，寫著「暫代指揮」和等誰回來（還沒有人接的那一小段寫著指揮倒下了）', viced && errors.length === before, err() || [viced, downSeen].join() + text().slice(0, 60));
+  if (!touch) { const F = enter(2, 'ffa'); F.click(F.$('thoughts').querySelectorAll('.th-tab')[0]); F.run(20); F.click(F.$('thoughts').querySelectorAll('.th-page')[1]); F.run(30); check('混戰沒有兩隊：指揮室寫著這個模式沒有兩隊對抗，沒有暫代的按鈕', /沒有兩隊對抗/.test(F.$('thoughts').querySelectorAll('.th-cmd')[0].textContent) && !F.$('thoughts').querySelectorAll('.th-cmd .th-back').length, err()); }
+  check('整段沒有腳本錯誤，夢魘也沒有出錯', errors.length === before && C.every((c) => !c.stats.errors), err() || (C.find((c) => c.lastError) || { lastError: '' }).lastError);
+}
+
 // SMOKE_ONLY=succubus 這樣可以只跑其中一段（開發時用；不給 = 全部）
 const ONLY = process.env.SMOKE_ONLY || '', want = (k) => !ONLY || ONLY.split(',').indexOf(k) >= 0;
 if (want('desktop')) try { runDesktop(); } catch (e) { fail('測試流程中斷（電腦）：' + (e.stack || e.message)); }
@@ -2785,6 +2852,7 @@ if (want('yule')) try { runYulefiend(); } catch (e) { fail('測試流程中斷�
 if (want('levels')) for (const t of [false, true]) try { runLevels(t); } catch (e) { fail('測試流程中斷（電腦難度）：' + (e.stack || e.message)); }
 if (want('comms') || want('commskeys') || want('commstouch')) for (const t of [false, true].filter((q) => want('comms') || want(q ? 'commstouch' : 'commskeys'))) try { runComms(t); } catch (e) { fail('測試流程中斷（隊友之間的話）：' + (e.stack || e.message)); }
 if (want('orders') || want('orderskeys') || want('orderstouch')) for (const t of [false, true].filter((q) => want('orders') || want(q ? 'orderstouch' : 'orderskeys'))) try { runOrders(t); } catch (e) { fail('測試流程中斷（標記、輪盤、隊長）：' + (e.stack || e.message)); }
+if (want('lead')) for (const t of [false, true]) try { runLead(t); } catch (e) { fail('測試流程中斷（指揮室）：' + (e.stack || e.message)); }
 if (want('impact')) try { runImpact(); } catch (e) { fail('測試流程中斷（打擊感）：' + (e.stack || e.message)); }
 if (want('impact2')) try { runImpact2(); } catch (e) { fail('測試流程中斷（其餘角色的打擊感）：' + (e.stack || e.message)); }
 if (want('redraw')) try { runRedraw(); } catch (e) { fail('測試流程中斷（四個角色重畫）：' + (e.stack || e.message)); }

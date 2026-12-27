@@ -2949,6 +2949,7 @@
   //   其餘（製作端定的）列在 CHANGELOG.md 的 V0.47。伺服器邏輯在 server/maestro.js；角色圖 public/js/maestro.js、特效 public/js/ensemble.js、樂曲 public/js/score.js。
   CHARACTERS.push({
     id: 'conductor', name: '樂團指揮', en: 'Conductor',
+    command: true,                                       // 指揮型角色：夢魘操作他的時候會替整隊想、下指令（server/mind-lead.js；兩隊對抗的模式才有）
     desc: '銀灰短髮、深藍燕尾服、白手套，手上一支白色指揮棒。登台之後，一整團沒有臉的黑色樂手會在他身後站起來——拿著樂器，一點聲音也沒有，直到他舉起指揮棒。',
     stats: { hp: 110, speed: 80 },
     weapons: ['baton'],
@@ -3182,7 +3183,7 @@
         knight: l.knight ? true : null, glow: color(l.glow),                             // V0.9.5
         cast: idStr(l.cast) ? l.cast : null, foe: l.foe ? true : null                    // V0.13：劇本角色的扮相；foe = 頭上有血條的那一邊
       },
-      test: !!raw.test, retired: !!raw.retired, npc: !!raw.npc,
+      test: !!raw.test, retired: !!raw.retired, npc: !!raw.npc, command: !!raw.command,      // command：指揮型角色（server/mind-lead.js）
       title: str(raw.title, ''), phase: !!raw.phase, summon: !!raw.summon && !!raw.npc,      // V0.9.1
       wither: null, reclaim: null,
       pierce: null, rally: null,                                                  // V0.9.2

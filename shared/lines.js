@@ -144,7 +144,25 @@
     { id: 'swarm', saw: '我有死蝶，離遠點', u: 4, life: 3, mark: 'warn' },
     { id: 'hush', saw: '她要哭了，打斷她', guess: '她好像要哭了', u: 5, life: 2, mark: 'focus' },
     { id: 'ripe', saw: '他快滿了', u: 3, life: 4, mark: 'focus' },
-    { id: 'jeer', saw: '我先替你哭吧', num: (n) => JEER[n] || JEER[0], u: 1, life: 3 }
+    { id: 'jeer', saw: '我先替你哭吧', num: (n) => JEER[n] || JEER[0], u: 1, life: 3 },
+    // ---- 指揮型角色（server/mind-lead.js）：少了要緊的情報，問隊友。看得到的人回「發現敵人」----
+    { id: 'where', saw: '誰看得到他', u: 3, life: 4, mark: 'eye' },
+    // ---- 指揮的取捨與檢討（server/mind-lead.js；lead = 交給指揮邏輯解讀）----
+    { id: 'whorear', saw: '誰能斷後', u: 5, life: 3, mark: 'rear', lead: true },
+    { id: 'cover', saw: '你斷後', num: (n) => (n > 0 ? '拖' + n + '秒' : '你斷後'), u: 5, life: STAY, mark: 'rear', lead: true, now: true },      // 後面接換到什麼（WHY 的 gain_*）：「拖5秒，我們先走」
+    { id: 'review', saw: '下次換個打法', num: (n) => REVIEW[n] || '下次換個打法', u: 2, life: 4, lead: true },
+    // ---- 指揮的權責（server/mind-lead.js 的「七、權責」）----
+    // 參謀的建議（隊上有真人隊長的時候指揮不下令，只說這幾句；夢魘隊友聽到不會照做，真人看得到話和記號）
+    { id: 'adv_hit', saw: '建議集火他', u: 3, life: 4, mark: 'focus' },
+    { id: 'adv_join', saw: '建議先靠攏', u: 3, life: 4, mark: 'flag' },
+    { id: 'adv_hold', saw: '建議退到這裡', u: 3, life: 4, mark: 'post' },
+    { id: 'adv_out', saw: '建議這波先撤', u: 4, life: 4, mark: 'back' },
+    // 情報：局勢（帶數字 1 ~ 4）、對方的打算（帶數字 1 ~ 4；參謀和負責情報的指揮說）
+    { id: 'sit', saw: '局勢有變', num: (n) => SIT[n] || '局勢有變', u: 2, life: 3 },
+    { id: 'intent', saw: '注意他們', num: (n) => INTENT[n] || '注意他們', u: 3, life: 4, mark: 'warn' },
+    // 指揮倒下：利害判斷最完整的夢魘暫代；指揮回來了就交還
+    { id: 'deputy', saw: '我暫代指揮', u: 4, life: 3, lead: true },      // 和指令走同一條路（不用等說話的空檔）：大家要馬上知道現在聽誰的
+    { id: 'handback', saw: '指揮交還', u: 2, life: 3 }
   ];
   /*
    * 輪盤（V0.42）：每一頁有哪幾句，照順時針排，第一個在正上方。隊長的指令頁後面會再接上「現在用得出來的戰術」（最多 TACTS 個，代號由伺服器給）。
@@ -182,8 +200,14 @@
   const CODE = {}; KINDS.forEach((k, i) => { if (k) { k.code = i; CODE[k.id] = i; } });
 
   // 「做不到」的原因。代號只能往後加
-  const WHY = [null, '血太少', '太遠了', '被纏住', '招還沒好', '背著禮物', '有人去了', '打不贏', '還能打', '在救人', '先殺這個', '看不到他', '先顧禮物', '聽不懂', '敵人太多', '走不掉'];
-  const WHY_ID = ['', 'hp', 'far', 'busy', 'cd', 'gift', 'taken', 'lose', 'fine', 'save', 'better', 'blind', 'goal', 'huh', 'many', 'stuck'];
+  const WHY = [null, '血太少', '太遠了', '被纏住', '招還沒好', '背著禮物', '有人去了', '打不贏', '還能打', '在救人', '先殺這個', '看不到他', '先顧禮物', '聽不懂', '敵人太多', '走不掉', '我們先走', '拿下目標', '等人回來'];
+  const WHY_ID = ['', 'hp', 'far', 'busy', 'cd', 'gift', 'taken', 'lose', 'fine', 'save', 'better', 'blind', 'goal', 'huh', 'many', 'stuck', 'gain_go', 'gain_goal', 'gain_wait'];      // gain_*：指揮指定斷後的時候說換到什麼
+  // 指揮的一句話檢討（review 帶的數字）：只說下次怎麼做，不說誰做錯。代號只能往後加
+  const REVIEW = [null, '下次先靠攏再打', '下次不追那麼深', '下次等他們交招', '下次早一點撤', '下次先打落單的', '下次換個打法'];
+  const REVIEW_ID = ['', 'close', 'deep', 'cd', 'early', 'lone', 'other'];
+  // 指揮當參謀、負責情報時說的局勢和對方的打算（sit、intent 帶的數字）。代號只能往後加
+  const SIT = [null, '我們占優', '現在均勢', '我們吃虧', '這波輸了'];
+  const INTENT = [null, '他們想換掉人', '有人要繞後', '他們在等招', '他們要壓上來'];
   const WHY_CODE = {}; WHY_ID.forEach((k, i) => { if (k) WHY_CODE[k] = i; });
 
   /*
@@ -195,7 +219,9 @@
     // 樂團指揮（V0.47）：嚴格、簡短
     conductor: {
       places: { saw: '各就各位' }, forte: { saw: '現在，強奏' }, offbeat: { saw: '漏拍了' }, capo: { saw: '從頭來過' }, curtain: { saw: '演出結束' }, forsake: { saw: '演出結束，走' },
-      help: { saw: '太慢了，過來' }, go: { saw: '你，下去' }, ok: { saw: '繼續' }, no: { saw: '不行' }, back: { saw: '收，退後' }, focus: { saw: '全體，他', guess: '好像該打他' }, spot: { saw: '有雜音', guess: '好像有雜音' }, ready: { saw: '下一首好了' }
+      help: { saw: '太慢了，過來' }, go: { saw: '你，下去' }, ok: { saw: '繼續' }, no: { saw: '不行' }, back: { saw: '收，退後' }, focus: { saw: '全體，他', guess: '好像該打他' }, spot: { saw: '有雜音', guess: '好像有雜音' }, ready: { saw: '下一首好了' },
+      // 指揮邏輯（server/mind-lead.js）的幾句：一樣嚴格、簡短
+      where: { saw: '他在哪，回報' }, whorear: { saw: '誰留下' }, adv_hit: { saw: '建議：打他' }, adv_join: { saw: '建議：集合' }, adv_hold: { saw: '建議：退到這' }, adv_out: { saw: '建議：收場' }
     }
   };
 
@@ -217,7 +243,8 @@
   const PLAN = {
     roam: '到處找人', press: '開打', poke: '邊拉邊打', retreat: '先退開', wait: '先等一下', kite: '拉開距離', bait: '騙他先出招', farm: '先疊血宴', combo: '接著放完連段',
     last: '跑不掉了，能換多少換多少', evade: '躲開他', deny: '跑遠一點，不讓他得利', cut: '截住要跑的人', feint: '假裝要退', break: '打破結界', lure: '引他踩陷阱', ride: '騎馬去撞他', finish: '收尾', escort: '跟著隊友', flank: '繞到他側面', lurk: '躲起來等他進來', lead: '引他過來', fake: '一起假裝撤退', behind: '躲在隊友後面打', shield: '舉盾走在前面', relief: '退到隊友後面換手', strike: '照戰術一起上', hold: '先等大家到位', spare: '留給隊友收', spread: '散開，不站在一起', guard: '守住入口', hunt: '去有動靜的地方',
-    loot: '去拿補給', gift: '去拿禮物', carry: '把禮物背回家', deliver: '送禮物', aid: '去幫隊友', follow: '跟著隊長', post: '守在隊長說的地方', push: '跟著隊友一起上', guide: '陪隊友去他想去的地方', ward: '守在隊友旁邊', gather: '跟隊友會合', cover: '斷後，讓隊友先走', join: '去隊友說的地方', sneak: '偷偷靠近', scout: '到處找人', swap: '換打別人', camp: '一起到補給旁邊整隊'
+    loot: '去拿補給', gift: '去拿禮物', carry: '把禮物背回家', deliver: '送禮物', aid: '去幫隊友', follow: '跟著隊長', post: '守在隊長說的地方', push: '跟著隊友一起上', guide: '陪隊友去他想去的地方', ward: '守在隊友旁邊', gather: '跟隊友會合', cover: '斷後，讓隊友先走', join: '去隊友說的地方', sneak: '偷偷靠近', scout: '到處找人', swap: '換打別人', camp: '一起到補給旁邊整隊',
+    stay: '先不跟進去', probe: '先在外面試探', ambush: '守著等他過來', jump: '趁他沒發現偷襲'
   };
   const TRIG = {
     first: '剛遇到他', target: '換了對手', hurt: '我掉了不少血', foehp: '他掉了不少血', joined: '又來了一個敵人', gone: '有敵人離開了', mateup: '隊友到了', matedown: '隊友倒了或走了', cast: '他交了一招', recast: '他的招應該回來了',
@@ -243,9 +270,120 @@
   };
   const AFTER = { killed: '打倒他了', died: '被他打倒了', better: '比預想的順利', same: '和預想的差不多', worse: '比預想的吃虧', left: '還沒分出高下就分開了', none: '沒有打起來', done: '做到了', met: '半路遇到敵人', next: '改做別的事', on: '繼續做同一件事', fell: '半路被打倒了' };
 
-  PLAYS.forEach((p) => { if (p) FOR['p_' + p.id] = '戰術：' + p.name; });      // 照戰術走的時候，理由就是那一套的名字
+  /*
+   * 推理模式的用詞（思維顯示的「推理板」用）。大腦只記代號和數字（server/mind-reason.js、server/mind-cases.js），這裡才變成文字。
+   *   Q 題目、TRIG 為什麼停下來想、SRC 線索的來源（可信度由高到低）、CLUE 線索、HYP 每一題的假設、ACT 做法、REPLY 他怎麼回應、NEXT 我再怎麼接、
+   *   HOW 怎麼選的、TEST 看到什麼代表猜錯、END 驗證的結果。CLUE、TEST 的每一項是 [代號, 數字或編號…]，n(編號) = 那個人的名字、k(編號, uid) = 他那一招的名字。
+   * ---- 新增一題、一種線索、一個假設要補什麼 ----  server/mind-cases.js 加資料，這裡補同一個代號的文字（test/reason.js 會檢查每一個代號都有字）。
+   */
+  const REASON = {
+    Q: { where: '他在哪', kit: '他還有什麼招', intent: '他想做什麼', trap: '是不是陷阱', who: '他是誰', team: '敵隊的計畫', aware: '他怎麼看我' },
+    TRIG: {
+      odd: '線索互相矛盾', missing: '重要的人不見了', ult: '要交大招', chase: '要追進看不到的地方', rear: '要留下來斷後', play: '要喊團隊戰術',
+      stuck: '同樣的方法失敗兩次', stale: '僵持太久', doubt: '懷疑有人假扮', bait: '懷疑是陷阱', redo: '剛才猜錯，重想一次', own: '這個角色的特別時機'
+    },
+    SRC: ['親眼看到', '聽到聲音', '隊友回報', '過去的習慣', '該出現卻沒出現'],
+    CLUE: {
+      // ---- 他在哪 ----
+      last: (a) => `${a[0]} 秒前最後看到他，離我 ${a[1]}`, heading: (a) => (a[0] > 0 ? '他那時候正朝我這邊走' : a[0] < 0 ? '他那時候正往遠處走' : '他那時候沒有在移動'), hurt: (a) => `他那時候血剩 ${a[0]}%`,
+      step: (a) => `${a[0]} 秒前那邊有${a[1] ? '打鬥聲' : '腳步聲'}`, said: (a, n) => `${n(a[0])}${a[2] ? '說看到他' : '猜他'}在離我 ${a[1]} 的地方`, empty: () => '那個位置在我畫面裡，沒有人',
+      noshow: (a) => `繞過來早該到了（${a[0]} 秒前），還是沒出現`, wont: (a) => `他上次也是這樣，後來${a[0]}`,
+      // ---- 他還有什麼招 ----
+      cast: (a, n, k) => `${a[2]} 秒前看到他放「${k(a[0], a[1])}」，冷卻 ${a[3]} 秒`, never: (a, n, k) => `盯了他 ${a[2]} 秒沒看到他放「${k(a[0], a[1])}」（可能漏看了）`, heardcd: (a, n, k) => `隊友說他的「${k(a[0], a[1])}」${a[3]} 秒前交掉了`,
+      gap: (a) => `才剛遇到他（${a[0]} 秒），那一招多半還沒用過`, bold: () => '他站得很大膽，敢待在我打得到的地方', shy: () => '他站得很保守，一直待在邊緣', chance: (a) => `他有 ${a[0]} 秒的好機會卻沒放`, blank: () => '他看起來的樣子可能是假的',
+      // ---- 他想做什麼 ----
+      low: (a) => `他血只剩 ${a[0]}%`, stays: (a) => `殘血卻不跑，已經 ${a[0]} 秒`, backs: (a) => `他一直往後退，已經 ${a[0]} 秒`, strongback: () => '他明明占優勢卻在退', comes: () => '他正朝我衝過來',
+      cdsoon: (a, n, k) => `他的「${k(a[0], a[1])}」再 ${a[2]} 秒就好`, cdup: (a, n, k) => `他的「${k(a[0], a[1])}」應該好了`, friends: (a) => `他附近有 ${a[0]} 個同伴`, nofriends: () => '他的同伴都倒了，或離得很遠', tospot: (a) => '他退的方向是' + ['補給', '他們家', '他的同伴', '看不到的角落'][a[0]],
+      glance: () => '他退得很慢，還一直面對我', hidden: (a) => `還有 ${a[0]} 個敵人不知道在哪`,
+      // ---- 是不是陷阱 ----
+      easy: (a) => `他血只剩 ${a[0]}%，看起來很好收`, one: (a) => `只看到 ${a[0]} 個人，還有 ${a[1]} 個不知道在哪`, lastat: (a, n) => `${n(a[0])}${a[1]} 秒前還在那附近`, sound: (a) => `${a[0]} 秒前那邊有別的聲音`, corner: () => '他退進去的地方我看不到',
+      open: () => '那裡很空曠，藏不了人', snares: (a) => `路上有 ${a[0]} 個來路不明的盒子`, setter: () => '他是會佈置陷阱的角色', keyup: (a, n, k) => `他的「${k(a[0], a[1])}」還沒交`, sameway: (a) => `他已經往同一個地方退了 ${a[0]} 次`, quiet: () => '那一帶剛剛都在我畫面裡，沒看到別人', alldown: () => '其他敵人都倒了，或剛在別處看到',
+      // ---- 他是誰 ----
+      nostep: (a) => `在我身邊走了 ${a[0]}，一步聲音都沒有`, steps: () => '聽得到他的腳步聲', twin: (a) => (a[0] ? '同名的人現在在別的地方' : '同名的人剛倒下，還沒到復活的時間'), idle: (a) => `他有 ${a[0]} 秒打得到人卻不出手`, skinner: (a) => (a[0] ? '敵方的皮行者手上有皮，而且不見了' : '敵方的皮行者現在在別處'), struck: () => '他出手了（穿著皮不能出手）',
+      // ---- 敵隊的計畫 ----
+      bunch: (a) => `看到 ${a[0]} 個敵人站在一起`, apart: (a) => `看到的敵人散得很開（${a[0]}）`, miss: (a) => `有 ${a[0]} 個敵人不見了`, sneaky: (a) => `不見的人裡有 ${a[0]} 個會繞後的角色`, athome: () => '他們待在自己家附近沒有過來', score: (a) => `比分 ${a[0]}：${a[1]}`,
+      onone: (a, n) => `有 ${a[0]} 個敵人同時盯著${n(a[1])}`, rear: (a) => `${a[0]} 秒前後面有不是隊友的聲音`, saidrear: (a, n) => `${n(a[0])}說後面有敵人`, comp: (a) => (a[0] ? '他們的陣容適合守著等' : '他們的陣容適合抓落單的'), clearrear: () => '後面剛剛都在我畫面裡，沒有人', stage: () => '他們的指揮台立著',
+      // ---- 他怎麼看我 ----
+      turned: (a) => `他背對我已經 ${a[0]} 秒`, busy: () => '他正在跟別人打', hitme: () => '我們剛剛才互相打到', inview: (a) => (a[0] ? `我在他的畫面裡 ${a[1]} 秒了` : '我不在他的畫面裡'), noise: (a) => (a[0] ? '我剛剛開過槍' : '他聽得到我的腳步聲'), faced: () => '我一靠近他就轉過來了',
+      edge: (a) => `他一直站在我大招剛好打不到的地方（${a[0]} 秒）`, sawult: () => '他看過我把大招交掉', kept: () => '他被壓著打也不交位移',
+      // ---- 都用得到 ----
+      habit: (a, n) => `之前對${n(a[0])}驗證過 ${a[3]} 次，${a[4]} 次是「${(REASON.HYP[a[1]] || {})[a[2]] || a[2]}」`
+    },
+    HYP: {
+      where: { on: '照原本的方向走了', hide: '躲在原地附近', flank: '繞過來找我', heal: '去拿補給了', told: '在隊友說的地方', other: '我沒想到的情況' },
+      kit: { ready: '那一招好了', soon: '快好了', spent: '還在冷卻', other: '我沒想到的情況' },
+      intent: { flee: '想逃', stall: '在等技能', mates: '在等同伴', lure: '想引我過去', fight: '想跟我硬打', flank: '想繞到後面', other: '我沒想到的情況' },
+      trap: { real: '不是陷阱', ambush: '有人埋伏', snare: '等我進去放招', other: '我沒想到的情況' },
+      who: { real: '真的是本人', skin: '皮行者假扮的', other: '我沒想到的情況' },
+      team: { group: '抱團推過來', pick: '抓落單的', flank: '有人繞後', turtle: '守著等我們過去', other: '我沒想到的情況' },
+      aware: { unaware: '他沒發現我', knows: '他知道我在', wary: '他在防我的大招', other: '我沒想到的情況' }
+    },
+    ACT: {
+      hunt: '過去找他', watch: '守著等他來', regroup: '先靠向隊友或補給', commit: '現在就放', bait: '先逼他交招', hold: '先留著', press: '壓上去', cut: '繞去截他', stay: '不跟進去', back: '先退開',
+      go: '追進去', probe: '先在外面試探', trust: '照常對待', test: '盯著他，先不靠近', strike: '當成皮行者打', together: '跟隊友靠在一起', guard: '回頭顧後面', push: '一起壓上去', split: '各打各的', jump: '趁他沒發現偷襲', normal: '照平常打', feint: '假動作騙他先動'
+    },
+    REPLY: {
+      run: '他繼續跑', spring: '埋伏的人衝出來', snap: '他對我放那一招', fight: '他回頭跟我打', wait: '他在原地等', dodge: '他用那一招躲掉', eat: '他躲不掉', burn: '他把那一招交掉', none: '他沒有反應', arrive: '他從旁邊冒出來', gone: '他不在那裡', found: '在那裡找到他',
+      helped: '他的同伴趕到', back: '他退得更遠', turn: '他轉過來', stab: '他從背後出手', expose: '他露出破綻', pass: '沒有事發生', collapse: '他們一起壓上來', pickoff: '他們去抓落單的人', behind: '有人從後面出來', sit: '他們不出來'
+    },
+    NEXT: {
+      finish: '我把他收掉', out: '我馬上退出來', trade: '我硬換一輪', hit: '我接著打', follow: '我接著放招', wait: '我等下一次機會', turn: '我轉過去迎擊', search: '我換地方找', chase: '我追上去', keep: '我守住位置', flee: '我先走', group: '我們一起打', guard: '我擋住後面', pull: '我們不進去'
+    },
+    HOW: { sure: '把握高，照最可能的做', safe: '把握低，選猜錯也不會死的', probe: '把握低，先小小試探' },
+    TEST: {
+      seen: (a) => `他在別的地方出現（離我猜的位置超過 ${a[0]}）`, arrive: (a) => `${a[0]} 秒內他沒有從那邊過來`, used: (a, n, k) => `他馬上放出「${k(a[0], a[1])}」`, unused: (a, n, k) => `他有機會卻沒放「${k(a[0], a[1])}」`, second: () => '有第二個敵人出現在我旁邊', nothing: (a) => `${a[0]} 秒內什麼事都沒有`, caught: () => '我被他的招或陷阱控住',
+      turns: () => '我還沒打到他，他就轉過來', away: () => '我一靠近他就退開', stand: () => '他沒有拉開距離', leaves: () => '他一路跑遠', attacks: () => '他回頭打我', hits: () => '他出手打人', sound: () => '聽到他的腳步聲', showrear: () => '有敵人從後面或側面出現', together: () => '看到他們兩個以上一起過來', stayhome: () => '他們一直沒有過來', stillback: () => '我打到他的時候他還背對著我', reveal: () => '他露出皮行者的真面目'
+    },
+    END: { right: '猜對了', wrong: '猜錯了，馬上改', unknown: '沒有機會驗證', moot: '問題已經不存在', late: '時間到，用目前最好的答案' },
+    // 思維鏈那一頁的理由（照推理的結論改了做法的時候）
+    WHY: { where: '推理：他應該在那邊', kit: '推理：他那一招的狀況', intent: '推理：他的打算', trap: '推理：可能是陷阱', who: '推理：他可能是假的', team: '推理：敵隊的計畫', aware: '推理：他有沒有發現我' }
+  };
 
-  const LINES = { MAX, GAP, HOLD, STAY, MARKS, WHEEL, TACTS, DENY, JOB, KINDS, CODE, PLAYS, PLAY, WHY, WHY_ID, WHY_CODE, VOICE, text, PLAN, TRIG, SEE, THINK, FOR, FLIP, AFTER };
+  PLAYS.forEach((p) => { if (p) FOR['p_' + p.id] = '戰術：' + p.name; });      // 照戰術走的時候，理由就是那一套的名字
+  for (const q in REASON.WHY) FOR['rsn_' + q] = REASON.WHY[q];      // 照推理的結論走的時候，理由寫是哪一題（r_ 開頭是定位分工用的，V0.49）
+
+  /*
+   * 指揮室的用詞（思維顯示的「指揮室」那一頁；大腦只記代號和數字，格式在 server/mind-lead.js 開頭）。
+   * n(編號) = 那個人的名字；STEP、OUT 的每一項是 [代號, 數字…]。
+   */
+  const LEAD = {
+    STATE: { adv: '優勢', even: '均勢', behind: '劣勢', lost: '敗勢' },
+    STATE_DO: { adv: '擴大戰果，不讓對方喘息，但不追過頭', even: '製造一次好的開戰機會，不隨便接戰', behind: '拖時間、等人、等招，不要一個一個送', lost: '這一波已經輸了：保住最多的人' },
+    SCORE: { n: '人數', hp: '血量', key: '關鍵技能', pos: '位置', goal: '比分' },
+    PLAN: { chase: '追擊', setup: '找機會開戰', stall: '拖時間等人', save: '全員撤退', goal: '照模式的目標' },
+    AREA: ['西北', '北邊', '東北', '西邊', '中央', '東邊', '西南', '南邊', '東南'],
+    SRC: ['親眼看到', '隊友看到', '隊友猜的'],
+    GUESS: { dive: (a, n) => `想先換掉${n(a[1])}（${a[2]} 個人圍著他）`, flank: (a, n) => (a[2] ? `${n(a[1])}繞到我們背後了` : `${n(a[1])}不見了，可能在繞後`), wait: (a) => `保持距離，在等技能（${a[2]} 個人有招還沒好）`, push: (a) => `正要壓上來（${a[2]} 個人朝我們走）`, '': () => '還看不出來' },
+    ROLE: { lead: '隊長（沒有真人隊長，由指揮下令）', staff: '參謀（隊上有真人隊長：不下令，只給建議和情報）', intel: '情報（同隊另一位指揮先到，由他主導）', vice: '暫代（指揮倒下，等他回來）', act: '代理（主導的指揮倒下，輪到後到的指揮）' },
+    ADV: { hit: '集火他', join: '先靠攏', hold: '退到集合點', out: '這波先撤' },
+    WHY: { man: '真人隊友已經在打他，那裡人數不輸', inherit: '接著剛才的指令做', still: '他現在動不了', lone: '他落單了', spent: '他的招交完了', low: '他血最少', local: '那裡我們人比較多', more: '整體是我們占優', nogap: '對方還沒有破綻', theywait: '對方也在等，不先動', waitmate: '等倒下的隊友回來', waitcd: '等關鍵技能', less: '現在打不划算', lostwave: '人數不到對方的一半', carrier: '他背著禮物', gifts: '這個模式比的是禮物' },
+    STEP: {
+      focus: (a, n) => `全隊集火${n(a[1])}`, next: () => '打倒就換下一個', cutoff: (a, n) => `他殘血會往${LEAD.DIR[a[2]]}跑，${LEAD.DIR[a[2]]}先站人`, leash: () => '追太遠、或追到對方家門口就停', strike: (a, n) => `一起上，先打${n(a[1])}`, regroup: () => '打完靠攏，人到齊再打下一波', close: () => '脫隊的人先回來靠攏', waitgap: () => '等對方有人落單、動不了或招交完', strikeall: () => '有破綻就一起上',
+      fallto: () => '退到集合點', holdfor: (a) => (a[1] ? `守住，等 ${a[1]} 個隊友回來` : '守住，等招好'), allout: () => '全員撤退', nofight: () => '這一波不接戰', goal: () => '各自顧模式的目標', cutcarrier: () => '看到背著禮物的人就攔'
+    },
+    GAIN: [null, '其他人先走', '拿下模式的目標', '等倒下的隊友回來'],
+    RWHY: (a) => { const t = []; if (a[0]) t.push('招都交了'); if (a[1]) t.push('血最少'); if (a[2]) t.push('離目標最遠'); if (a[3]) t.push('離敵人最近'); if (a[4]) t.push('沒有別人可以選'); return t.join('、') || '損失最小'; },
+    DEAL: { even: '去了那裡人數不輸', late: '沒有人趕得到', cost: '去救會賠上更多人', busy: '正要收掉另一個人', worth: '他還有招、救得回來', gone: '他快倒了，救不回來', goal: '先顧模式的目標' },
+    VERDICT: { ok: '有效', bad: '失敗', even: '沒有分出高下' },
+    DIR: ['北邊', '東邊', '南邊', '西邊'],
+    OUT: { lose1: () => '我們倒一個人、或對方到齊，就不追了', outnum: () => '對方人比我們多就先退', even: () => '人數和血量追平就回頭打' },
+    JOB: { open: '開場', hit: '輸出', guard: '保護', join: '歸隊', hold: '守集合點', out: '撤退', rest: '血少，先顧自己', free: '照自己的判斷', play: '正在做戰術', fight: '正在打，打完再退', rear: '斷後', cut: '堵他的退路', stage: '在台上指揮', post: '守指揮台', man: '真人，自己決定' },
+    ANS: { '-1': '已通知', 0: '沒有異議', 1: '收到', 2: '晚一點到', 3: '做不到' },      // 夢魘隊友照做就不回話（省下說話的空檔），做不到才說
+    LOG: {
+      state: (a) => `局勢：${LEAD.STATE[a[0]]} → ${LEAD.STATE[a[1]]}`, plan: (a, n) => `主計畫：${LEAD.PLAN[a[0]]}${a[1] ? '（' + n(a[1]) + '）' : ''}`, swap: (a, n) => `條件不成立，改用備案：${LEAD.PLAN[a[0]]}${a[1] ? '（' + n(a[1]) + '）' : ''}`,
+      order: (a, n) => `下令：${a[1] ? n(a[1]) : '全隊'}，${text(CODE[a[0]], 1)}${a[2] ? '（' + n(a[2]) + '）' : a[0] === 'hold' || a[0] === 'fall' ? '（' + LEAD.AREA[a[3]] + '）' : ''}`, cant: (a, n) => `${n(a[0])}回：做不到${a[2] && WHY[a[2]] ? '，' + WHY[a[2]] : ''} → 重排`, ask: (a, n) => `問隊友：誰看得到${n(a[0])}`, guess: (a, n) => `對方的打算：${LEAD.GUESS[a[0]](a, n)}`,
+      drop: (a, n) => `${n(a[0])}打不到了（太遠、進了他們家、或我們人不夠）`,
+      askrear: (a) => `問隊友：誰能斷後（拖 ${a[0]} 秒，換到：${LEAD.GAIN[a[1]]}）`, vol: (a, n) => `${n(a[0])}自願斷後`, pick: (a, n) => `沒有人自願，指定${n(a[0])}斷後：${LEAD.RWHY(a.slice(3))}。換到：${LEAD.GAIN[a[2]]}`, selfrear: (a) => `我自己斷後，其他人走。換到：${LEAD.GAIN[a[0]]}`,
+      rearno: (a, n) => `${n(a[0])}回：做不到${a[1] && WHY[a[1]] ? '，' + WHY[a[1]] : ''} → 換人`, rearman: (a, n) => `${n(a[0])}是真人：不指定，只問了一聲`, rearend: (a, n) => `${n(a[0])}斷後結束${a[1] ? '（倒下了）' : ''}`,
+      save: (a, n) => `救${n(a[0])}：派${n(a[1])}去，${LEAD.DEAL[a[2]]}`, leave: (a, n) => `不救${n(a[0])}：${LEAD.DEAL[a[1]]}`,
+      judge: (a, n) => `${LEAD.PLAN[a[0]]}${a[2] ? '（' + n(a[2]) + '）' : ''}：${LEAD.VERDICT[a[1]]}`, ban: (a) => `${LEAD.PLAN[a[0]]}連續失敗兩次，改用${LEAD.PLAN[a[1]]}`, unban: (a) => `再試一次${LEAD.PLAN[a[0]]}`, avoid: (a, n) => `打${n(a[0])}失敗兩次，有別人可以打就先換人`,
+      habit: (a, n) => `發現${a[0] ? n(a[0]) + '的習慣' : '他們的習慣'}：殘血往${LEAD.DIR[a[1]]}跑`, review: (a) => `檢討：${REVIEW[a[0]]}`,
+      vice: (a, n) => `${n(a[0])}倒下了，由我暫代（我的利害判斷有 ${a[1]}% 完整，最先說）`, act: (a, n) => `${n(a[0])}倒下了，我是後到的指揮，由我接手`, handback: (a, n) => `${n(a[0])}回來了，指揮交還給他`, inherit: (a, n) => `接手：接著${n(a[0])}剛才的指令做（${LEAD.PLAN[a[1]]}${a[2] ? '，' + n(a[2]) : ''}），先不改口`,
+      advise: (a, n) => `向真人隊長建議：${LEAD.ADV[a[0]]}${a[1] ? '（' + n(a[1]) + '）' : ''}`, withman: (a, n) => `真人隊友${n(a[0])}已經在打${n(a[1])}：不必等他聽令，改成跟他一起打`
+    }
+  };
+
+  const LINES = { MAX, GAP, HOLD, STAY, MARKS, WHEEL, TACTS, DENY, JOB, KINDS, CODE, PLAYS, PLAY, WHY, WHY_ID, WHY_CODE, REVIEW, REVIEW_ID, SIT, INTENT, VOICE, text, PLAN, TRIG, SEE, THINK, FOR, FLIP, AFTER, LEAD, REASON };
   if (typeof module !== 'undefined' && module.exports) module.exports = LINES;
   else (root.PA || (root.PA = {})).LINES = LINES;
 })(typeof window !== 'undefined' ? window : this);

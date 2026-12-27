@@ -31,6 +31,9 @@
   function me() { var N = Net(), es = PA.Game.state.ents, i; for (i = 0; i < es.length; i++) if (es[i].id === N.myId) return es[i]; return null; }
   function nameOf(id) { var r = Net().roster[id]; return ((r && r.name) || '隊友').replace(/^電腦·/, ''); }
   function captain() { var c = Net().cm; return c ? c[0] : 0; }
+  function leader() { var c = Net().cm; return c && !c[0] && c[5] ? c[5] : 0; }      // 沒有真人隊長的時候替隊伍下指令的指揮（夢魘；cm 第 6 欄，有才有）
+  function acting() { var c = Net().cm; return !!c && c[6] === 1; }                    // 第 7 欄：1 = 指揮倒下了，現在是別人暫代；2 = 有真人隊長，第 6 欄那一位在當參謀
+  function adviser() { var c = Net().cm; return c && c[0] && c[6] === 2 && c[5] ? c[5] : 0; }
   function mates() { var N = Net(), a = N.roster[N.myId], o = [], k, r; for (k in N.roster) { r = N.roster[k]; if (r.id !== N.myId && !r.npc && !r.gone && !r.mo && !r.alias && (N.mode.coop || (N.mode.teams && a && r.team === a.team))) o.push(r); } return o; }
   function isHuman(r) { return !/^電腦·/.test(r.name || ''); }
   function cls(n, c, on) { if (n && n.classList.contains(c) !== !!on) n.classList.toggle(c, !!on); }
@@ -151,7 +154,7 @@
     else if (o && !off) { if (last.oid !== o[0]) { last.oid = o[0]; askAt = t; } if (t - askAt < L.STAY && !PA.Comms.muted[c[0]]) { s = '隊長' + (o[5] ? '對你' : '') + '說：' + label([o[0], o[1], o[2], 0, o[6]]) + (o[7] ? '　✓' : ' → ' + how + (touch ? '' : ' ') + '回「收到」'); k = 'ord' + (o[5] ? ' me' : '') + (o[7] ? ' done' : ''); } }
     if (last.ask !== s + k) { last.ask = s + k; text(el.ask, s); el.ask.className = s ? 'show ' + k : ''; }
     var left = quiet - t, d = left > 0 ? '說太多了，' + left.toFixed(1) + ' 秒後才能再說' : note && t < note.until ? note.s : pick ? '點一下要標記的地方或人' : ''; if (last.deny !== d) { last.deny = d; text(el.deny, d); cls(el.deny, 'show', !!d); cls(el.deny, 'quiet', left > 0); }
-    var cap = team() && Net().rd ? (captain() ? '隊長：' + (captain() === Net().myId ? '你' : nameOf(captain())) : '沒有隊長（輪盤換頁可以當）') : ''; if (last.cap !== cap) { last.cap = cap; text(el.cap, cap); cls(el.cap, 'hidden', !cap); cls(el.cap, 'me', captain() === Net().myId); }
+    var cap = team() && Net().rd ? (captain() ? '隊長：' + (captain() === Net().myId ? '你' : nameOf(captain())) + (adviser() ? '　參謀：' + nameOf(adviser()) : '') : leader() ? (acting() ? '暫代指揮：' : '指揮：') + nameOf(leader()) + '（輪盤換頁可以接手）' : '沒有隊長（輪盤換頁可以當）') : ''; if (last.cap !== cap) { last.cap = cap; text(el.cap, cap); cls(el.cap, 'hidden', !cap); cls(el.cap, 'me', captain() === Net().myId); }
   }
 
   // ------------------------------------------------------------------ 設定：三個按鍵、靜音哪個隊友

@@ -25,7 +25,7 @@ const LINES = require('../shared/lines.js');
 
 // 重的工作輪流做：每一刻只有排在最前面的那一個可以做。只記得幾號在排隊，沒有任何遊戲資訊（也不留著別人的大腦）
 class Turns {
-  constructor() { this.tick = -1; this.q = []; this.seats = 0; }
+  constructor() { this.tick = -1; this.q = []; this.seats = 0; this.mTick = -1; this.mq = []; }
   seat() { return this.seats++; }                                             // 進房間的先後：決定排在單數刻還是雙數刻
   take(who, tick) {
     let e = this.q.find((o) => o.who === who); if (!e) { e = { who, at: tick }; this.q.push(e); } else e.at = tick;
@@ -33,6 +33,14 @@ class Turns {
     while (this.q.length && this.q[0].at < tick - 2) this.q.shift();           // 排到一半死了、離開了
     if (this.q[0] !== e) return false;
     this.q.shift(); this.tick = tick; return true;
+  }
+  // 推理模式（server/mind-reason.js）：整個房間同一刻只有一名夢魘在推理。和上面的重工作分開排，一樣是排隊輪流、每一刻一小段
+  muse(who, tick) {
+    let e = this.mq.find((o) => o.who === who); if (!e) { e = { who, at: tick }; this.mq.push(e); } else e.at = tick;
+    if (this.mTick === tick) return false;
+    while (this.mq.length && this.mq[0].at < tick - 2) this.mq.shift();
+    if (this.mq[0] !== e) return false;
+    this.mq.shift(); this.mTick = tick; return true;
   }
 }
 const turnsOf = new WeakMap();
@@ -61,7 +69,10 @@ function makeNightmare(room, p, rnd) {
     team() { return room.orders ? room.orders.crewOf(p) : { men: [], cap: 0 }; },
     // V0.49：看出一個真人隊友實際的打法（server/mind-man.js）：房間記著，下一局補電腦的時候照這個算他
     style(id, main) { todo.push(() => { for (const q of room.players.values()) if (q.id === id) (room.manStyle || (room.manStyle = new Map())).set(q.sid, main); }); },
-    offer(list) { if (room.orders) todo.push(() => room.orders.offer(p, list)); }
+    offer(list) { if (room.orders) todo.push(() => room.orders.offer(p, list)); },
+    // 指揮型角色：報上「我是指揮」（先到的主導；有真人隊長的時候不算數），以及對隊友下指令——和說話一樣，等輪到的那一刻才送出去（server/mind-lead.js）
+    lead(on, vice) { if (room.orders) todo.push(() => room.orders.claim(p, on, vice)); },      // vice：指揮倒下，我這個一般的夢魘先暫代（權責）
+    order(m) { if (room.orders) todo.push(() => room.orders.bid(p, m)); }
   };
   // 接上螢幕。中途換成夢魘的電腦（單機換難度）要把「有變才送」的清單整份重送一次
   p.socket = { id: p.sid, emit(name, data) { if (name === 's') { try { eye.feed(data, radio.take(p, data.t)); fresh = true; } catch (e) { bot.stats.errors = (bot.stats.errors || 0) + 1; bot.lastError = e; } } } };      // 眼睛出錯也一樣，不能讓整個房間停下來
@@ -92,9 +103,12 @@ function makeNightmare(room, p, rnd) {
      * deaf = 照樣喊，但是聽到、看到這幾種的時候不照做（shared/lines.js 的 id）
      */
     limit(o) {
+      if (o.reason) { const skip = {}; for (const k of o.reason.slice(1)) skip[k] = true; bot.reason(o.reason[0] !== 'off', o.reason[0] === 'shadow', skip); }      // reason:off = 關掉推理模式；reason:shadow = 照樣推理、但是結論不拿來用；reason:on/trap/hunt = 開著，但是這幾個地方不照結論改（量測用，名字見 mind-reason.js 的 skip）
       const T = mind.tm, all = LINES.PLAYS.slice(1).map((q) => q.id); T.noCall = !!(o.talk || o.nocall); T.deaf = o.deaf ? new Set(o.deaf) : o.talk ? new Set(['regroup']) : null; T.noRole = !!(o.talk || o.norole); if (T.noRole) { T.job = null; T.post = null; T.crewL = []; } if (o.rk) for (const q of o.rk) { const [k, v] = q.split('='); T.rk[k] = +v; }
       T.tryOff = o.only ? new Set(o.only) : null; T.noPlay = new Set(o.talk ? all : o.only ? all.filter((id) => o.only.indexOf(id) < 0) : o.no || []);
     },
+    lead(on, mute, never) { mind.cmd.force = !!on; mind.cmd.mute = on && mute ? mute : null; mind.cmd.never = !!never; },      // never：指揮型角色也不指揮（量「只會放技能、不會下令」的版本，tools/bots.js 的 +nocmd）             // 讓這個夢魘暫代指揮（現在還沒有指揮型角色：量測用 tools/bots.js 的 +cmd，試看用思維顯示的「指揮室」）
+    reason(on, shadow, skip) { mind.rs.on = !!on; mind.rs.shadow = !!shadow; mind.rs.skip = skip || {}; if (!on) { mind.rs.cur = null; mind.rs.wait = null; mind.rs.hold = {}; } },      // 推理模式的開關（量「有沒有推理」差多少的時候用，tools/bots-reason.js）
     ease(on) { mind.slack = !!on; },                 // 裝置跟不上：少想一點（server/local.js 決定；只看裝置快慢，每個夢魘都一樣）
     hurt() { /* 被誰打到由畫面上的 hit 事件知道 */ }
   };

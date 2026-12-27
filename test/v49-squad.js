@@ -54,7 +54,7 @@ const clean = (w) => { const b = w.B.find((q) => q.stats.errors); assert(!b, b &
   group('擺一個適合的場面，從喊到做完');
   for (const D of NEW) await test(`「${LINES.PLAYS[D.code].name}」：${D.how}`, async () => {
     const s = S[D.id], tot = { ask: 0, go: 0, done: 0, win: 0, miss: 0 };
-    for (let g = 0; g < 6 && !tot.done; g++) {
+    for (let g = 0; g < 20 && !tot.done; g++) {      // 擺不擺得出來要看開局（「十字」60 局大約開始 13 ~ 20 次），多試幾個
       const w = team((s.seed || 1400) + g * 7, s.us, s.them, { only: [D.id], room: s.room, set: s.set, x: s.x, y: s.y, gifts: s.gifts }); for (const e of w.E) if (e.alive) w.tough(e);
       if (s.bold) for (const b of w.B) { const say = b.mind.weigh; b.mind.weigh = function () { const r = say.apply(this, arguments); this.ch.r = 0.8; this.ch.s.near = true; return r; }; }      // 局面差一點點輸
       if (s.zombie) { w.room.debug(w.B[0].p, { cmd: 'zfreeze', on: true }); for (let i = 0; i < 8; i++) w.room.debug(w.B[0].p, { cmd: 'zspawn', x: 590 + (i % 4) * 16, y: 292 + Math.floor(i / 4) * 24, kind: 'zombie', aim: Math.PI }); }

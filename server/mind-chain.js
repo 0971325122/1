@@ -67,6 +67,7 @@ P.sides = function (f, now) {
   if (w.n) c += Math.min(0.5, w.pts * 0.12);
   if (md.boss && L.boss) c += L.boss[7] <= 0 ? 0.5 : L.boss[7] === 1 ? 0.25 : 0;
   if (md.teams && L.score && m.team >= 0 && L.match[1] >= 0 && L.match[1] < 25) c *= L.score[m.team] > L.score[1 - m.team] ? 1.15 : 0.85;
+  this.reasonSides(f, S, now);                           // 推理模式：可能有埋伏的時候，看不到的敵人照機率算進去（mind-reason.js）
   S.cost = c; return S;
 };
 P.fixOf = function (id) { const v = this.ch.fix[id]; return v ? Math.exp(v) : 1; };
@@ -111,6 +112,7 @@ P.weigh = function (f, now, adv, kill, dying) {
   let back = weak && !kill && f.d > 45 ? 0.2 + (1.5 - r1) * 0.3 : S.theirs > S.ours + 0.2 ? 0.05 + (0.35 - r) * 0.5 : -0.4;
   if (T.on && now < T.leaveTo && !kill) back = Math.max(back, 0.45);
   C.home = !alone && !kill && T.on && T.deal && this.waitMates(f, now, S) ? 1 : 0; if (C.home) back = Math.max(back, press + 0.1, 0.35);      // V0.38：少了人，先退回去等他復活
+  if (T.on && now < T.standTo) { back = Math.min(back, -0.2); C.home = 0; }      // 正在替隊伍斷後（自願的、或指揮指定的，mind-lead.js）：這幾秒不走
   const load = this.look.bags.has(f.id);      // 他背著禮物：打倒了就全掉出來，不用等人到齊
   O.length = Math.min(O.length, 4); opt(O, 0, 'press', press); opt(O, 1, 'poke', poke, 0.3, 0.3); opt(O, 2, 'retreat', back);
   // 會合：隊友幾秒內會到，先拖住、往他們那邊靠，人到齊再打
@@ -199,6 +201,7 @@ const SPECIAL = {      // [跟開打比，好處乘多少、風險乘多少, 原
   kite: [0.35, 0.25, (M, f) => (M.unarmed && !M.arm.bash ? 'unarmed' : Book.strong(M.viewOf(f)) > 0.5 || CH.anchored(f.t.c, CH.hungerOfBits(f.t.c, f.t.bits)) ? 'strong' : M.ready.some(big) ? 'plan' : 'nocd')],
   wait: [0.1, 0.1, (M, f) => (f.ring && !(f.t.fl & FL.INVULN) ? 'ring' : 'wall')], break: [0.5, 0.4, 'ring'], deny: [0.2, 0.5, (M, f) => (M.load().n ? 'gift' : f.t.c.devour || f.t.c.guise || (f.t.c.passive && f.t.c.passive.killHeal) ? 'fed' : 'nocd')],
   follow: [0.8, 0.5, 'order'], post: [0.7, 0.5, 'order'], push: [1.1, 0.8, 'asked'], guide: [0.7, 0.5, 'asked'], ward: [0.8, 0.6, 'asked'],
+  stay: [0.3, 0.2, 'plan'], probe: [0.6, 0.35, 'plan'], jump: [1.3, 0.8, 'plan'],      // 推理模式的做法（mind-reason.js；原因由 note1 寫成推理的那一題）
   lure: [0.8, 0.5, 'trap'], ride: [0.9, 0.6, 'cd'], escort: [0.6, 0.4, 'mate'], flank: [0.9, 0.5, 'plan'], lurk: [0.9, 0.3, 'plan'], lead: [0.9, 0.6, 'plan'], fake: [0.9, 0.5, 'plan'], behind: [0.9, 0.5, 'plan'], shield: [0.9, 0.7, 'plan'], relief: [0.6, 0.4, 'plan'], strike: [1.3, 0.8, 'plan'], hold: [0.8, 0.4, 'plan'], spare: [0.7, 0.5, 'spare'], spread: [0.7, 0.5, 'call'], guard: [0.7, 0.6, 'job'], sneak: [0.9, 0.4, 'guise'], aid: [1, 0.7, 'mate'], cover: [0.7, 0.6, 'job'], carry: [0.9, 0.4, 'goal'], deliver: [1.2, 0.4, 'goal'], gift: [0.8, 0.5, 'goal'], loot: [0.6, 0.4, 'hp']
 };
 P.special = function (id, f, C) { const s = SPECIAL[id] || [0.8, 0.6, 'plan'], g = C.r / (C.r + 1) * s[0], q = 1 / (C.r + 1) * s[1]; return { id, gain: pct(clamp(g, 0.02, 0.98)), risk: pct(clamp(q, 0.02, 0.98)), why: [because(s[2], this, f)] }; };

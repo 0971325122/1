@@ -109,15 +109,16 @@ P.failed = function (id, now) { const F = this.tm.fails[id]; if (!F || !F.n) ret
 
 // ------------------------------------------------------------------ 喊
 P.playCall = function (now, mates) {
-  const T = this.tm, m = this.look.me, f = this.T; T.playAt = now + EVERY; if (this.under(now) === 2 || !f || !f.on || !f.seen || this.helpless || this.muted || this.wind || this.stance || (f.t.fl & CFG.FL.INVULN)) { T.wantAt = 0; return; }
+  const T = this.tm, m = this.look.me, f = this.T; T.playAt = now + EVERY; if ((this.under(now) === 2 && !T.order.lead) || !f || !f.on || !f.seen || this.helpless || this.muted || this.wind || this.stance || (f.t.fl & CFG.FL.INVULN)) { T.wantAt = 0; return; }
   if (this.load().n >= 2 || (this.heist() && (this.plan.id === 'carry' || this.plan.id === 'deliver'))) return;      // 背著禮物：先回家
   const boss = !!f.t.c.boss, horde = f.t.npc && !boss, near = this.partners(mates, f, now), J = this.roleOn() ? T.job : null; if (!near.length) { T.wantAt = 0; return; }
   if (horde && this.near.length < 4) return;
   const cold = this.quiet(2); let b = null, D = null; for (const q of PLAYS) {
     if (q.id === 'scatter' || !this.playFits(q, J) || (q.cold && !cold) || (boss && !q.boss) || (horde && !q.horde) || (T.noPlay && T.noPlay.has(q.id)) || now < (T.skip[q.id] || 0)) continue; const r = q.plan(this, f, near, now); if (!r || (q.own && q.need[letter(r, m.id)])) continue;      // 要用到我的招的：等我自己覺得現在該放那一招的時候才喊（playFirst），不為了湊戰術硬放
-    r.v -= this.worn(q, now); if (T.want === q.id) r.v += 0.03; if (r.v >= LEAST - (now < (T.bold || 0) ? 0.12 : 0) && (!b || (Math.abs(r.v - b.v) < TIE ? (q.steps || 2) < (D.steps || 2) || ((q.steps || 2) === (D.steps || 2) && r.v > b.v) : r.v > b.v))) { b = r; D = q; }
+    r.v -= this.worn(q, now); if (T.want === q.id) r.v += 0.03; r.v += this.reasonPlay(q, f, now, false); if (r.v >= LEAST - (now < (T.bold || 0) ? 0.12 : 0) && (!b || (Math.abs(r.v - b.v) < TIE ? (q.steps || 2) < (D.steps || 2) || ((q.steps || 2) === (D.steps || 2) && r.v > b.v) : r.v > b.v))) { b = r; D = q; }
   }
   if (!b) { T.wantAt = 0; T.want = ''; return; }
+  this.reasonPlay(D, f, now, true);                         // 推理模式：要開團隊戰術了，想一下敵隊的計畫（不等它：戰術照喊，結論出來之後影響接下來幾秒要不要再喊；mind-reason.js）
   // 輪到誰先喊
   if (T.want !== D.id || !T.wantAt) {
     const cc = this.ccOf({ me: true }, now) > 0, seen = this.near.filter((g) => g.seen).length; let k = 0;
@@ -149,7 +150,7 @@ P.playAsk = function (D, b, f, now) {
  * 回傳 true = 喊了，這一招先留著。快死了、這一招就打得死他的時候不等
  */
 P.playFirst = function (k, f, now) {
-  const T = this.tm; if (!T.on || !T.deal || T.play || (this.under(now) === 2 && !(T.order.k === 'strike' && T.order.who === f.id)) || now < T.hush || now < T.playAt - EVERY || (k.cooldown < 20 && (!this.quiet(1.5) || f.still > 0.2)) || this.plan.id === 'last' || this.hpf < 0.25 || f.hpe < about(k).dmg || this.muted || this.load().n >= 2) return false;
+  const T = this.tm; if (!T.on || !T.deal || T.play || (this.under(now) === 2 && !T.order.lead && !(T.order.k === 'strike' && T.order.who === f.id)) || now < T.hush || now < T.playAt - EVERY || (k.cooldown < 20 && (!this.quiet(1.5) || f.still > 0.2)) || this.plan.id === 'last' || this.hpf < 0.25 || f.hpe < about(k).dmg || this.muted || this.load().n >= 2) return false;
   const J = this.roleOn() ? T.job : null; for (const D of PLAYS) {
     if (!this.playFits(D, J)) continue; let slot = ''; for (const s in D.need || {}) if (D.need[s].indexOf(k.kind) >= 0) slot = s; if (D.starts && D.starts(k)) slot = 'a'; if (!slot || (D.own && slot !== D.first) || (T.noPlay && T.noPlay.has(D.id)) || now < (T.skip[D.id] || 0) || (f.t.c.boss ? !D.boss : f.t.npc && !D.horde)) continue; const near = this.partners(this.knownMates(now), f, now); if (!near.length) return false;
     const r = D.plan(this, f, near, now); if (!r) continue; r.v -= this.worn(D, now); if (r.v >= LEAST && r[slot] === this.look.me.id && this.playAsk(D, r, f, now)) return true;

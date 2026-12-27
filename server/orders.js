@@ -29,7 +29,8 @@
  *
  * ── 快照的 cm（有隊友的模式才有；有變才送）────────────────────────
  *   [隊長的編號（0 = 沒有）, [[戰術, 打誰], …]（只給隊長）, 建議 [戰術, 打誰, 我的位置（1 ~ 3 = a ~ c，0 = 沒有）] 或 0,
- *    自己下的指令 [[第幾道, 哪一種話, 說的是誰, 只對誰, 戰術, [[隊友, 狀態, 數字], …]], …], 對我還有效的指令 [第幾道, 哪一種話, 說的是誰, x, y, 是不是只對我, 戰術, 回過了沒有] 或 0]
+ *    自己下的指令 [[第幾道, 哪一種話, 說的是誰, 只對誰, 戰術, [[隊友, 狀態, 數字], …]], …], 對我還有效的指令 [第幾道, 哪一種話, 說的是誰, x, y, 是不是只對我, 戰術, 回過了沒有] 或 0
+ *    （, 指揮的編號）]      最後一欄：沒有真人隊長、而且隊上有指揮型角色的夢魘在下指令的時候才有
  *   狀態：0 還沒回、1 ✓、2 還要幾秒（數字）、3 ✕（數字 = 原因，shared/lines.js 的 WHY）、4 倒下了
  */
 const LINES = require('../shared/lines.js');
@@ -58,7 +59,11 @@ class Orders {
     radio.tap = (p, K, o) => this.heard(p, K, o);
   }
   // cap 隊長（玩家物件）、list 還有效的指令、offers 夢魘報的戰術、sug 現在的建議、sugAt／told 上次建議的時間、run 正在喊的戰術
-  fresh() { return { cap: null, list: [], offers: new Map(), sug: null, sugAt: -99, told: {}, run: null }; }
+  // lead：指揮型角色的夢魘（server/mind-lead.js）。沒有真人隊長的時候由他下指令；真人一當隊長他就不算數（改當參謀，只給建議），真人不當了再輪到他
+  // 權責：staff 報到過的指揮（照先後；第一個就是 lead，其他的負責情報）、vice 指揮倒下的時候暫代的一般夢魘。現在說了算的是 chair()
+  fresh() { return { cap: null, list: [], offers: new Map(), sug: null, sugAt: -99, told: {}, run: null, lead: null, leadAt: -99, staff: [], vice: null }; }
+  // 現在替隊伍下指令的夢魘：主導的指揮站著就是他；他倒下了 → 下一位站著的指揮 → 暫代的夢魘；都沒有就還是他（等他回來）。有真人隊長 = 沒有
+  chair(S) { const l = S.lead; if (S.cap || !l) return null; if (l.alive) return l; for (const q of S.staff) if (q !== l && q.alive && !q.gone) return q; const v = S.vice; return v && v.alive && !v.gone ? v : l; }
   ix(p) { return this.room.mode.teams ? (p.team ? 1 : 0) : 0; }
   of(p) { return this.side[this.ix(p)]; }
   man(p) { let s = this.men.get(p); if (!s) this.men.set(p, (s = { last: -99, times: [], hush: 0, sel: null, spoke: null })); return s; }
@@ -66,7 +71,7 @@ class Orders {
   mates(p) { const out = []; for (const q of this.room.players.values()) if (!q.gone && this.radio.mates(q, p)) out.push(q); return out; }
   // 夢魘看得到的：隊上哪幾個是真人（名單上本來就看得出來誰是電腦）、隊長是誰（大家的畫面上都有）
   // sug：現在有一條建議在等真人按 T，裡面有我的位置——要用到的招先留一下
-  crewOf(p) { if (!this.radio.on) return { men: [], cap: 0, sug: 0 }; const S = this.of(p), c = S.cap, g = S.sug, o = g && this.room.time - S.sugAt < 2 ? g.o : null; return { sug: o && (o.a === p.id || o.b === p.id || o.c === p.id) ? { play: o.play, slot: o.a === p.id ? 'a' : o.b === p.id ? 'b' : 'c' } : 0, men: this.mates(p).filter((q) => this.human(q)).map((q) => q.id), cap: c ? c.id : 0 }; }
+  crewOf(p) { if (!this.radio.on) return { men: [], cap: 0, sug: 0, lead: 0 }; const S = this.of(p), c = S.cap, g = S.sug, o = g && this.room.time - S.sugAt < 2 ? g.o : null; return { sug: o && (o.a === p.id || o.b === p.id || o.c === p.id) ? { play: o.play, slot: o.a === p.id ? 'a' : o.b === p.id ? 'b' : 'c' } : 0, men: this.mates(p).filter((q) => this.human(q)).map((q) => q.id), cap: c ? c.id : 0, lead: (this.chair(S) || 0).id || 0, chief: S.lead && !S.lead.gone ? S.lead.id : 0 }; }      // lead 現在下指令的（暫代的也算）、chief 主導的那一位指揮（有真人隊長的時候 lead = 0、chief 還在：他當參謀）
 
   // ------------------------------------------------------------------ 收訊息。回傳 false = 格式不對，不然是給瀏覽器的回應
   take(p, d) {
@@ -138,6 +143,31 @@ class Orders {
     const q = this.room.byId.get(b); if (!q || !this.radio.mates(p, q)) return no('mate'); if (!this.human(q)) return no('human'); this.crown(S, q); return YES;
   }
   crown(S, p) { S.cap = p; this.drop(S); }
+  // ------------------------------------------------------------------ 指揮型角色的夢魘
+  // 報到：先到的主導，後到的排在後面（負責情報；主導的倒下時照順序接手）。真人、不是自己這一隊的不能報
+  // vice = 一般的夢魘說「我暫代」：只有主導的指揮倒下、沒有別的指揮站著、也還沒有人暫代的時候才算數（先說的那一個；指揮一回來就交還，見 tick）
+  claim(p, on, vice) {
+    if (!this.radio.on || this.human(p) || p.zb) return; const S = this.of(p);
+    if (vice) { if (!on) { if (S.vice === p) S.vice = null; return; } const b = this.chair(S); if (S.lead && !S.cap && p.alive && b === S.lead && !b.alive && S.staff.indexOf(p) < 0) { S.vice = p; this.mark(); } return; }
+    const i = S.staff.indexOf(p);
+    if (!on) { if (i >= 0) S.staff.splice(i, 1); if (S.lead === p) { S.lead = S.staff[0] || null; S.vice = null; if (!S.cap) this.drop(S); } return; }
+    if (i < 0) S.staff.push(p); if (!S.lead || S.lead.gone || this.of(S.lead) !== S) S.lead = S.staff[0];
+  }
+  /*
+   * 指揮下的一道指令。m 由他自己填（他看到的、聽來的；自己的位置和血量），這裡只管「能不能說」、記進還有效的清單、加上第幾道。
+   * 規則和真人隊長一樣：站著、比賽正在打、兩道之間至少 GAP 秒、只對一個人的要是自己的隊友；有真人隊長的時候一律不算數。
+   * 「集火他」說的可以是隊友回報、他自己現在看不到的人（真人隊長要自己看得到才能標）。「照顧他」是情報不是指令，只帶著對象送出去；指揮才能說的那幾句（shared/lines.js 帶 lead 的：誰能斷後、拖幾秒、檢討）也是。回傳第幾道（0 = 沒有說出去）
+   */
+  bid(p, m) {
+    const S = this.of(p), K = m && KINDS[m.k], now = this.room.time; if (!this.radio.on || this.chair(S) !== p || S.cap || !K || !(K.cmd || K.id === 'care' || K.lead) || !p.alive || this.room.match.state !== 1 || now - S.leadAt < GAP - 0.01) return 0;
+    const one = m.to ? this.room.byId.get(m.to) : null; if (m.to && !(one && one.alive && !one.gone && this.radio.mates(p, one))) return 0;
+    const q = K.aim && m.who ? Sight.find(this.room, p, m.who) : null; if (K.aim && !(q && q.alive && (K.aim === 'foe' ? !this.room.ally(p, q) : this.radio.mates(p, q)))) return 0;
+    S.leadAt = now; const c = Object.assign({}, m); delete c.man; delete c.oid; if (one) c.to = one.id; else delete c.to;
+    if (!K.cmd) return this.radio.post(p, c) ? -1 : 0;
+    if (S.run) this.halt(S, !one);
+    const o = this.put(S, p, one, { k: K, code: K.code, q: K.aim === 'foe' ? q : null, sid: q && K.aim === 'foe' ? q.sid : '', who: m.who || 0, x: m.x, y: m.y, until: now + (SHORT[K.id] || LIFE) }, now);
+    c.oid = o.id; return this.radio.post(p, c) ? o.id : 0;
+  }
   drop(S) { if (S.run) this.halt(S, true); S.list = []; S.run = null; S.sug = null; this.mark(); }
   mark() { this.any = this.side.some((S) => S.list.length > 0); }
 
@@ -218,6 +248,9 @@ class Orders {
     if (!this.radio.on) return;
     for (const S of this.side) {
       if (S.cap && (S.cap.gone || !this.human(S.cap) || this.of(S.cap) !== S)) this.crown(S, null);
+      if (S.staff.length) { const ok = (q) => !(q.gone || this.human(q) || this.of(q) !== S || this.room.byId.get(q.id) !== q); if (!S.staff.every(ok)) S.staff = S.staff.filter(ok); }
+      if (S.lead && S.staff[0] !== S.lead) { S.lead = S.staff[0] || null; S.vice = null; if (!S.cap) this.drop(S); this.mark(); }
+      if (S.vice && (!S.lead || S.lead.alive || S.cap || S.vice.gone || this.of(S.vice) !== S || this.room.byId.get(S.vice.id) !== S.vice)) { S.vice = null; this.mark(); }      // 指揮回來了：交還
       if (S.list.length) { const n = S.list.length; S.list = S.list.filter((o) => now < o.until && !o.by.gone && !(o.q && (!o.q.alive || o.q.gone || o.q.sid !== o.sid)) && !(o.k.id === 'follow' && !o.by.alive) && (!o.to || !o.to.gone)); if (S.list.length !== n) this.mark(); }
       this.tickRun(S, now);
     }
@@ -246,14 +279,15 @@ class Orders {
     const cap = S.cap === p, tact = cap ? this.best(S, now).slice(0, LINES.TACTS).map((o) => [o.play, id(o.who)]).sort((a, b) => a[0] - b[0]) : 0, g = S.sug && S.sug.to === p ? S.sug.o : null;
     const own = S.list.filter((o) => o.by === p).map((o) => [o.id, o.code, id(o.who), o.to ? o.to.id : 0, o.play || 0, this.crew(o).map((q) => { const a = o.ans.get(q); return !q.alive && !(a && a[0] === 1) ? [q.id, 4, 0] : !a ? [q.id, 0, 0] : a[0] === 2 && now >= a[2] ? [q.id, 1, 0] : [q.id, a[0], a[0] === 2 ? Math.max(1, Math.ceil(a[2] - now)) : a[1]]; })]);
     const f = this.forWho(p), mine = f ? [f.id, f.code, id(f.who), Math.round(f.x), Math.round(f.y), f.to === p ? 1 : 0, f.play || 0, f.ans.has(p) ? 1 : 0] : 0;
-    const cm = [S.cap ? S.cap.id : 0, tact, g ? [g.play, id(g.who), g.a === p.id ? 1 : g.b === p.id ? 2 : g.c === p.id ? 3 : 0] : 0, own, mine], sig = JSON.stringify(cm); if (p.cmSig === sig) return; p.cmSig = sig; msg.cm = cm;
+    const cm = [S.cap ? S.cap.id : 0, tact, g ? [g.play, id(g.who), g.a === p.id ? 1 : g.b === p.id ? 2 : g.c === p.id ? 3 : 0] : 0, own, mine]; { const b = this.chair(S); if (b) cm.push(b.id, b === S.lead ? 0 : 1); else if (S.cap && S.lead) cm.push(S.lead.id, 2); }      // 第 6、7 欄（有才有）：現在替隊伍下指令的指揮（夢魘），0 = 就是他、1 = 暫代；有真人隊長的時候是參謀（2）
+    const sig = JSON.stringify(cm); if (p.cmSig === sig) return; p.cmSig = sig; msg.cm = cm;
   }
 
   // ------------------------------------------------------------------ 進出、換場
-  left(p) { this.men.delete(p); for (const S of this.side) { if (S.cap === p) this.crown(S, null); S.offers.delete(p); for (const o of S.list) { o.ans.delete(p); o.skip.delete(p); } if (S.sug && S.sug.to === p) S.sug = null; } }
+  left(p) { this.men.delete(p); for (const S of this.side) { const i = S.staff.indexOf(p); if (i >= 0) S.staff.splice(i, 1); if (S.vice === p) S.vice = null; if (S.lead === p) { S.lead = S.staff[0] || null; S.vice = null; if (!S.cap) this.drop(S); } if (S.cap === p) this.crown(S, null); S.offers.delete(p); for (const o of S.list) { o.ans.delete(p); o.skip.delete(p); } if (S.sug && S.sug.to === p) S.sug = null; } }
   back(p) { p.cmSig = null; }
   // 新的一回合：指令全部取消。兩隊的模式重新分過隊，隊長也重選；合作的模式隊長留著
-  round() { for (const S of this.side) { const c = S.cap; this.drop(S); S.offers.clear(); S.told = {}; S.sugAt = -99; S.cap = this.room.mode.teams ? null : c; } for (const s of this.men.values()) { s.sel = null; s.spoke = null; } }
+  round() { for (const S of this.side) { const c = S.cap; this.drop(S); S.offers.clear(); S.told = {}; S.sugAt = -99; S.cap = this.room.mode.teams ? null : c; if (this.room.mode.teams) { S.lead = null; S.staff = []; S.vice = null; } } for (const s of this.men.values()) { s.sel = null; s.spoke = null; } }
 }
 
 module.exports = { Orders, GAP, SPAN, MOST, HUSH, LIFE, BASIC, SUG };

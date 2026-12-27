@@ -48,7 +48,7 @@ async function main() {
   group('擺一個適合的場面，從喊到做完');
   for (const D of NEW) await test(`「${LINES.PLAYS[D.code].name}」：${D.how}`, async () => {
     const s = S[D.id], tot = { ask: 0, go: 0, done: 0, win: 0, miss: 0 };
-    for (let g = 0; g < 6 && !tot.done; g++) {
+    for (let g = 0; g < 14 && !tot.done; g++) {      // 開局擺不擺得出來要看運氣（「重來」48 個開局大約一半喊得出來），多試幾個
       const w = team((s.seed || 1600) + g * 7, s.us, s.them, { only: [D.id], set: s.set });
       w.run((s.sec || 45) * SEC, () => { if (s.keep) s.keep(w); for (const e of w.E) if (e.alive) full(e); for (const b of w.B) if (b.p.alive) full(b.p, s.hurt && b.mind.tm.play && b.mind.tm.play.st === 'go' ? s.hurt : 1); return sum(w, D.id).done > 0; }); clean(w); const o = sum(w, D.id); for (const k in tot) tot[k] += o[k];
     }
