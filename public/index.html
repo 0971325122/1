@@ -10,6 +10,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Crect width='8' height='8' fill='%2314121c'/%3E%3Crect x='1' y='1' width='6' height='6' fill='%23e5484d'/%3E%3Crect x='3' y='2' width='2' height='4' fill='%23f4f4ec'/%3E%3Crect x='2' y='3' width='4' height='2' fill='%23f4f4ec'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/lobby.css">
+  <link rel="stylesheet" href="css/pick.css">
   <link rel="stylesheet" href="css/touch.css">
   <link rel="stylesheet" href="css/story.css">
   <link rel="stylesheet" href="css/console.css">
@@ -303,7 +304,7 @@
     <div id="menu">
       <div class="menu-box wide">
         <h1 class="title"><span>PIXEL</span> <span class="red">ARENA</span></h1>
-        <div class="subtitle">16 人公開即時對戰 · V0.4</div>
+        <div class="subtitle">16 人公開即時對戰 · V<span id="menu-ver"></span></div>
         <nav id="lobby-tabs">
           <button type="button" class="tab on" data-tab="play">對戰</button>
           <button type="button" class="tab" data-tab="loadout">Loadout 配置</button>
@@ -318,7 +319,10 @@
             <label for="name">暱稱</label>
             <input id="name" type="text" maxlength="14" placeholder="輸入你的暱稱" spellcheck="false">
             <div id="lobby-play"></div>
-            <button id="join" type="submit" disabled>快速加入</button>
+            <div class="join-row">
+              <button id="choose" type="button" disabled>選擇角色</button>
+              <button id="join" type="submit" disabled>快速加入</button>
+            </div>
           </form>
           <div id="conn"><i id="conn-dot"></i><span id="conn-text">連線中…</span></div>
           <div id="menu-msg"></div>
@@ -347,6 +351,9 @@
       </div>
     </div>
 
+    <!-- V0.55：全螢幕選角（public/js/pick.js 畫） -->
+    <div id="pick" class="hidden"></div>
+
     <!-- ===================== 設定 ===================== -->
     <div id="settings" class="hidden">
       <div class="menu-box">
@@ -360,6 +367,8 @@
           <select data-key="quality" data-type="number"><option value="0">低</option><option value="1">中</option><option value="2">高</option></select></label>
         <label class="set"><span>特效殘留</span>
           <select data-key="residue"><option value="short">短</option><option value="std">標準</option><option value="long">長</option></select></label>
+        <label class="set"><span>選角動畫</span>
+          <select data-key="pickAnim"><option value="full">播放</option><option value="still">只留靜止圖</option></select></label>
         <div class="set-group">打擊感</div>
         <label class="set"><span>畫面震動</span><input type="checkbox" data-key="shake"></label>
         <label class="set"><span>傷害數字</span><input type="checkbox" data-key="dmgNumbers"></label>
@@ -473,6 +482,11 @@
   <script src="js/hud.js"></script>
   <script src="js/touch.js"></script>
   <script src="js/lobby.js"></script>
+  <script src="js/pickinfo.js"></script>
+  <script src="js/pickart.js"></script>
+  <script src="js/pickstage.js"></script>
+  <script src="js/pickanim.js"></script>
+  <script src="js/pick.js"></script>
   <script src="js/gilded.js"></script>
   <script src="js/wildhunt.js"></script>
   <script src="js/allure.js"></script>

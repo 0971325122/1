@@ -16,6 +16,7 @@
     quality: 2,           // 特效品質：0 低 / 1 中 / 2 高
     shake: true,          // 畫面震動
     slowmo: true,         // 命中停頓，和重擊、大招命中時的短暫慢動作
+    pickAnim: 'full',     // 選角動畫（V0.55）：full 播放 / still 只留靜止圖
     residue: 'std',       // 特效殘留多久：short 短 / std 標準 / long 長（V0.30）；特效品質「低」一律用短的
     dmgNumbers: true,     // 傷害數字（V0.2）
     volume: 0.6,          // 音量 0~1
@@ -44,6 +45,7 @@
   } catch (e) { /* 無痕模式之類讀不到就用預設 */ }
   if (['auto', 'touch', 'mouse'].indexOf(data.controls) < 0) data.controls = DEFAULTS.controls;
   if (['full', 'mild'].indexOf(data.ending) < 0) data.ending = DEFAULTS.ending;
+  if (['full', 'still'].indexOf(data.pickAnim) < 0) data.pickAnim = DEFAULTS.pickAnim;
   if (['short', 'std', 'long'].indexOf(data.residue) < 0) data.residue = DEFAULTS.residue;
   if (['side', 'top'].indexOf(data.serpentView) < 0) data.serpentView = DEFAULTS.serpentView;
   if (['lite', 'full', 'off'].indexOf(data.comms) < 0) data.comms = DEFAULTS.comms;

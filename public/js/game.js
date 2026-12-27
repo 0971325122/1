@@ -2230,6 +2230,7 @@
     var dt = Math.min(0.1, Math.max(0, (ms - lastT) / 1000)); lastT = ms;
     var t = nowS(), me = null;
     frames++; if (ms - fpsT >= 500) { fps = Math.round(frames * 1000 / (ms - fpsT)); frames = 0; fpsT = ms; }
+    if (PA.Pick && PA.Pick.covers && !Net.joined) return;      // V0.55：選角畫面整個蓋住了，後面的地圖不用畫
 
     updateZoom(dt, t);
     if (Net.joined) {
@@ -2412,12 +2413,24 @@
     dimK = 0; state.dim = null;
   }
 
+  // 在大廳先算好的角色圖：算一個，沒有了回傳 false
+  var sheetQ = null;
+  function oneSheet() {
+    try {
+      if (!sheetQ) sheetQ = PA.CHARACTERS.visible(false).filter(function (c) { return c.look && c.look.tall && !PA.Sprites.quartOf(c.look); });
+      var c = sheetQ.shift(); if (c) PA.Sprites.char(0, c.idx);
+    } catch (e) { /* 算不出來就等要用的時候再算 */ }
+    return !!sheetQ && sheetQ.length > 0;
+  }
+  function finishSheets() { while (oneSheet()); }
+
   function goMenu(msg) {
     Input.setEnabled(false); inputWanted = false; lastMatchState = -1;
     if (Touch) Touch.leaveGame();
     resetWorld(true);
     HUD.net(false); HUD.end(false);
     if (ST) ST.leave();
+    if (PA.Pick) PA.Pick.close();
     HUD.showMenu(msg || '');
     if (PA.Lobby && PA.Lobby.show) PA.Lobby.show();
   }
@@ -2460,11 +2473,11 @@
     HUD.init();
     if (Touch) Touch.init();
     if (PA.Lobby && PA.Lobby.init) PA.Lobby.init();
+    if (PA.Pick) PA.Pick.init();
     PA.Residue.warm();
     // V0.11：48×48 的角色圖第一次要用的時候才算（一張兩三百毫秒）。正式角色（電腦對手也會選）先趁在大廳閒著的時候算好，對戰中第一次遇到才不會頓一下
-    setTimeout(function () {
-      try { PA.CHARACTERS.visible(false).forEach(function (c) { if (c.look && c.look.tall && !PA.Sprites.quartOf(c.look)) PA.Sprites.char(0, c.idx); }); } catch (e) { /* 算不出來就等要用的時候再算 */ }
-    }, 900);
+    // V0.55：一次算一個（全部連著算會讓大廳停好幾秒）；選角畫面正在換角色的時候先讓開；按了進場就把剩下的一次算完（finishSheets），不會拖到對戰中
+    setTimeout(function next() { if (PA.Pick && PA.Pick.busy) { setTimeout(next, 300); return; } if (oneSheet()) setTimeout(next, 60); }, 900);
     // V0.37：吸血鬼、溫迪戈、巫妖的圖集一開始就交給背景執行緒算；沒有背景執行緒就趁在大廳閒著的時候一個姿勢一個姿勢算
     setTimeout(function warm(first) { try { if (!PA.Sprites.warm(first === 1 ? PA.CHARACTERS.visible(false) : null)) setTimeout(warm, 30); } catch (e) { /* 等要用的時候再算 */ } }, 60, 1);
     Input.attach(document.getElementById('stage'));
@@ -2508,7 +2521,7 @@
     HUD.on('join', function (name) {
       if (Touch) Touch.enterGame();                   // 手機：全螢幕＋鎖橫向（要在按下按鈕的當下呼叫）
       // 先登入（帶著這個瀏覽器的身分；第一次會建立玩家資料），再帶著大廳選的模式、地圖、配置加入
-      Net.hello(name, function (hres) {
+      setTimeout(function () { finishSheets(); Net.hello(name, function (hres) {
         if (!hres || !hres.ok) { HUD.joinFailed((hres && hres.error) || '登入失敗'); return; }
         var sel = (PA.Lobby && PA.Lobby.selection) ? PA.Lobby.selection() : {};
         Net.join({ name: name, mode: sel.mode, map: sel.map, boss: sel.boss, loadout: sel.loadout, slot: sel.slot, story: sel.story }, function (res) {
@@ -2521,7 +2534,7 @@
           lastMatchState = -1; syncInput();
           if (!Net.story) HUD.toast('歡迎，' + (res.name || Net.myName || name), '#f4f4ec');
         });
-      });
+      }); }, 30);      // 先讓「加入中…」畫出來
     });
     HUD.on('leave', function () { Net.leave(); goMenu(''); });
 

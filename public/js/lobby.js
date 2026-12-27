@@ -23,6 +23,7 @@
   var EQUIP_SLOTS = WC.equipSlots || { h: '頭部', b: '身體', x: '特殊' };
   var WIDX = WC.index || {};
   var LOCAL_KEY = 'pixel-arena-loadouts-v2';
+  var PICK_KEY = 'pixel-arena-pick-v1';             // V0.55：上次出戰的角色，和每個角色各自的投擲物、裝備
   var CH = PA.CHARACTERS || { list: [], get: function () { return null; } };      // 角色設定檔（shared/characters.js）
   var SKILL_KEYS = CH.slotKeys || ['Q', 'E', 'C'];
   // 角色選單和圖鑑要列出哪些角色：測試用角色只有伺服器說可以時才會出現
@@ -53,7 +54,8 @@
     dirty: false, activeLocal: false, localTouched: false, uploadTried: false,
     saving: false, msg: '', msgBad: false, netKey: '',
     sort: 'kills', board: null, boardState: 'idle', boardSeq: 0,
-    titleMsg: '', titleBad: false
+    titleMsg: '', titleBad: false,
+    pick: null, activeJson: ''                       // V0.55 選角：{ c: 上次的角色, g: { 角色: { t, e } } }；activeJson = 使用中那一組配置上次看到的內容
   };
   var el = {}, inited = false, saveTimer = null;
 
@@ -148,6 +150,37 @@
   }
   function dropLocal() { try { window.localStorage.removeItem(LOCAL_KEY); } catch (e) { /* ignore */ } }
 
+  // ------------------------------------------------------------------ 選角（V0.55）：下一場用誰、帶什麼
+  /*
+   * 選角畫面（pick.js）和「快速加入」用的是同一份：上次的角色＋他自己的投擲物和裝備，存在這個瀏覽器。
+   * 配置頁存的那幾組照舊；把哪一組「設為使用中」、或改了使用中的那一組，選角就跟著換成它。反過來選角不會去改存好的配置。
+   * 還沒選過 = 用使用中的那一組。存的是原樣：測試用角色的開關還沒開的時候先不用它，開了就回來。
+   */
+  function readPick() {
+    try {
+      var o = JSON.parse(window.localStorage.getItem(PICK_KEY) || 'null');
+      if (o && typeof o.c === 'string' && o.g && typeof o.g === 'object') return { c: o.c, g: o.g };
+    } catch (e) { /* 讀不到就當作沒有 */ }
+    return null;
+  }
+  function activeData() { var p = S.presets[S.active]; return norm(p ? p.data : null); }
+  // 這個角色要帶的投擲物和裝備：上次用的；沒用過 = 他的範例配置；再沒有就用預設的
+  function gearOf(id) {
+    var g = S.pick && Object.prototype.hasOwnProperty.call(S.pick.g, id) ? S.pick.g[id] : null, ex;
+    if (!g && !S.pick && activeData().c === id) g = activeData();
+    if (!g) { ex = (LO.examples || []).filter(function (q) { return q.loadout.c === id; })[0]; g = ex ? ex.loadout : norm(null); }
+    return norm({ c: id, t: g.t, e: g.e });
+  }
+  function current() { return S.pick && CH.allowed && CH.allowed(S.pick.c) ? gearOf(S.pick.c) : activeData(); }
+  function choose(d) {
+    d = norm(d);
+    if (!S.pick) S.pick = { c: d.c, g: {} };
+    S.pick.c = d.c; S.pick.g[d.c] = { t: d.t, e: d.e };
+    try { window.localStorage.setItem(PICK_KEY, JSON.stringify(S.pick)); } catch (e) { /* 存不了就只在這次有效 */ }
+    return d;
+  }
+  function seenActive() { S.activeJson = JSON.stringify(activeData()); }
+
   // ------------------------------------------------------------------ 配置的狀態
   function recompute() { S.dirty = S.source === 'server' && (JSON.stringify(S.presets) !== S.server || S.active !== S.serverActive); }
   function serverList(profile) { return sanitize(profile.loadouts.map(function (l) { return { name: l.name, data: l.data }; })); }
@@ -170,7 +203,7 @@
     S.source = 'server';
     S.serverActive = serverActive(profile, list.length);
     if (!S.activeLocal || S.active >= list.length) { S.active = S.serverActive; S.activeLocal = false; }
-    clampIdx(); recompute();
+    clampIdx(); recompute(); seenActive();
   }
   // 新玩家第一次拿到玩家資料時，伺服器上只有一組沒用過的預設配置
   function pristine(profile) {
@@ -213,6 +246,7 @@
     } else if (S.tab === 'profile') renderProfile();
   }
   function changed() {
+    if (JSON.stringify(activeData()) !== S.activeJson) { choose(activeData()); seenActive(); }      // V0.55：改了使用中的那一組，選角跟著換
     if (S.source === 'local') { S.localTouched = true; writeLocal(); }
     else recompute();
     S.msg = '';
@@ -1614,6 +1648,7 @@
     // 劇本模式（V0.13）：地圖、角色都固定，所以地圖、配置（和單機的電腦對手）都不列
     var play = isStory(), so = $('solo-opts'); if (so) so.classList.toggle('hidden', play);
     if (PA.HUD && PA.HUD.joinLabel) PA.HUD.joinLabel(play ? '開始' : null);
+    var go = $('choose'); if (go) go.classList.toggle('hidden', play);      // V0.55：劇本的角色是固定的，跳過選角
     if (play) { storyFields(root); return; }
 
     // 地圖
@@ -1636,34 +1671,46 @@
     else mi.textContent = (PA.SOLO ? '隨機挑一張地圖。' : '加入這個模式裡還有空位的房間，地圖由房間決定。') + (m && m.rotateMap ? '每場結束後會換下一張地圖。' : '');
     add(f2, mi); if (!(m && m.map)) add(root, f2);
 
-    // 出戰配置
-    var f3 = h('div', 'lb-field'); add(f3, h('div', 'lb-label', '出戰配置'));
-    var row3 = h('div', 'lb-row');
-    var sel = h('select', 'lb-select'); sel.id = 'lobby-active';
+    // 出戰的角色（V0.55：在選角畫面換；存好的配置也可以從這裡套用）
+    var now = current(), saved = same(now, activeData());
+    var f3 = h('div', 'lb-field'); add(f3, h('div', 'lb-label', '出戰的角色'), summary(now));
+    var row3 = h('div', 'lb-row lb-from');
+    var sel = h('select', 'lb-select'); sel.id = 'lobby-active'; sel.setAttribute('aria-label', '套用存好的配置');
+    if (!saved) { var none = h('option', null, '套用存好的配置…'); none.value = ''; add(sel, none); }
     for (i = 0; i < S.presets.length; i++) { var o = h('option', null, (i + 1) + '. ' + S.presets[i].name); o.value = String(i); add(sel, o); }
-    sel.value = String(S.active);
-    sel.addEventListener('change', function () { setActive(parseInt(sel.value, 10) || 0); });
+    sel.value = saved ? String(S.active) : '';
+    sel.addEventListener('change', function () { if (sel.value !== '') setActive(parseInt(sel.value, 10) || 0); });
     add(row3, sel, btn('lb-btn ghost2', '編輯配置', function () { S.sel = S.active; showTab('loadout'); }));
     add(f3, row3);
-    var cur = S.presets[S.active];
-    if (cur) {
-      add(f3, summary(cur.data));
-      var notes = [];
-      var cc = CH.get(cur.data.c), all = charWeapons(cc), used = modeWeapons(cc, m);
-      var gone = all.filter(function (w) { return used.indexOf(w) < 0; }).map(function (w) { return w.name; });
-      if (gone.length) notes.push('這個模式不能用槍：「' + cc.name + '」的' + gone.join('、') + '不會帶進場' + (used.length && all.indexOf(used[0]) < 0 ? '，改用' + used[0].name : '') + '。');
-      if (m && !m.skills) notes.push('這個模式不能用 Q／E／C 技能。');
-      if (m && !m.throwables) notes.push('這個模式沒有投擲物。');
-      if (S.source === 'server' && syncedSlot() === null) notes.push('這組配置有還沒儲存的變更：這一場會照畫面上的內容出戰，但還沒存進玩家資料。');
+    if (S.presets[S.active]) {
+      var notes = limits(CH.get(now.c), m).map(function (t) { return t + '。'; });
+      if (saved && S.source === 'server' && syncedSlot() === null) notes.push('這組配置有還沒儲存的變更：這一場會照畫面上的內容出戰，但還沒存進玩家資料。');
       var sn = storageNote(); if (sn) notes.push(sn);
       if (notes.length) { var nb = h('div', 'lb-note'); nb.id = 'lobby-mode-note'; notes.forEach(function (t) { add(nb, h('div', null, t)); }); add(f3, nb); }
     }
     add(root, f3);
   }
 
+  // 這個角色在這個模式的限制（選角畫面、大廳都用這一份）
+  function limits(cc, m) {
+    var out = [], alone = !!m && !m.coop && !m.teams;
+    if (!cc || !m) return out;
+    var all = charWeapons(cc), used = modeWeapons(cc, m);
+    var gone = all.filter(function (w) { return used.indexOf(w) < 0; }).map(function (w) { return w.name; });
+    if (gone.length) out.push('這個模式不能用槍：' + gone.join('、') + '不會帶進場' + (used.length && all.indexOf(used[0]) < 0 ? '，改用' + used[0].name : ''));
+    if (!m.skills) out.push('這個模式不能用 Q／E／C 技能');
+    if (!m.throwables) out.push('這個模式沒有投擲物');
+    if (alone) (cc.allSkills || []).forEach(function (k) {
+      if (k && k.kind === 'sortie') out.push('「' + k.name + '」需要隊友，這個模式用不到');
+      if (k && k.kind === 'podium') out.push('這個模式沒有隊友，演奏只對自己有效、數值減半');
+    });
+    return out;
+  }
+
   function setActive(i) {
     if (i < 0 || i >= S.presets.length) return;
     S.active = i; S.activeLocal = true;
+    choose(activeData()); seenActive();
     if (S.source === 'local') { S.localTouched = true; writeLocal(); } else recompute();
     renderPlay(); renderLoadout();
   }
@@ -2078,7 +2125,7 @@
         S.presets = sanitize(local.list); S.localTouched = !!local.touched;
         S.active = Number.isInteger(local.active) ? local.active : 0;
       } else S.presets = sanitize(null);
-      clampIdx(); S.sel = S.active;
+      clampIdx(); S.sel = S.active; S.pick = readPick(); seenActive();
 
       if (el.tabs) el.tabs.addEventListener('click', function (e) {
         var t = e.target;
@@ -2095,7 +2142,7 @@
         N.on('caps', function () {
           var n = net(), loc = readLocal();
           if (S.source === 'server' && n && n.profile) { if (!S.dirty) adoptServer(n.profile); }
-          else if (loc) { S.presets = sanitize(loc.list); clampIdx(); }
+          else if (loc) { S.presets = sanitize(loc.list); clampIdx(); seenActive(); }
           refreshPanes();
         });
         N.on('admin', function () { refreshPanes(); });      // V0.36.2：管理員驗證通過（或失效）：神父的擁有者專屬被動跟著出現（或收起來）
@@ -2137,11 +2184,17 @@
      */
     selection: function () {
       clampIdx();
-      var p = S.presets[S.active];
-      var out = { mode: curMode(), map: (modeOf(curMode()) || {}).map ? '' : S.map, boss: S.mode === 'boss' ? S.boss : '', loadout: norm(p ? p.data : null), slot: syncedSlot() };
+      var d = current();
+      var out = { mode: curMode(), map: (modeOf(curMode()) || {}).map ? '' : S.map, boss: S.mode === 'boss' ? S.boss : '', loadout: d, slot: same(d, activeData()) ? syncedSlot() : null };
       if (isStory()) { out.map = ''; out.story = PA.Story.join(S.script, storySeats()); }      // 劇本（V0.13）
       return out;
     },
+
+    // V0.55 給選角畫面（pick.js）用的
+    current: current, gearOf: gearOf, choose: choose,
+    refresh: function () { if (S.tab === 'play') renderPlay(); else if (S.tab === 'loadout') renderLoadout(); },
+    chars: charList, weapons: charWeapons, limits: limits, detail: charDetail, roleTags: roleTags, mode: function () { return modeOf(curMode()); },
+    where: function () { var m = modeOf(curMode()); return m ? m.name + '　' + (m.map ? mapName(m.map) : S.map ? mapName(S.map) : '不指定地圖') : ''; },
 
     showTab: showTab,
     get tab() { return S.tab; },

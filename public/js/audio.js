@@ -892,6 +892,30 @@
       noise(d, { dur: 0.6, f0: 900, f1: 600, type: 'bandpass', q: 2, vol: 0.05, attack: 0.1 }, 0.45);
     },
     held: function (d) { noise(d, { dur: 0.12, f0: 1500, f1: 1100, type: 'bandpass', q: 3, vol: 0.09, attack: 0.02 }); tone(d, { dur: 0.1, f0: 190, f1: 150, wave: 'sine', vol: 0.06 }, 0.05); noise(d, { dur: 0.3, f0: 800, f1: 1000, type: 'bandpass', q: 3, vol: 0.04, attack: 0.12 }, 0.55); },      // 憋著氣
+    // V0.55 選角動畫：重甲踩進雪裡、長戟拖過雪地、戟尾頓在地上、砸進雪地、手掌貼上玻璃、玻璃裂開
+    stgstep: function (d) { tone(d, { dur: 0.3, f0: 74, f1: 30, wave: 'sine', vol: 0.8 }); noise(d, { dur: 0.2, f0: 1500, f1: 380, vol: 0.34, attack: 0.02 }); noise(d, { dur: 0.12, f0: 2700, f1: 1100, type: 'bandpass', q: 1.4, vol: 0.14 }, 0.07); clickAt(d, 0.05, 1500, 5, 0.1); clickAt(d, 0.13, 1150, 5, 0.07); },
+    stgdrag: function (d) { noise(d, { dur: 1.1, f0: 900, f1: 520, type: 'bandpass', q: 1.2, vol: 0.24, attack: 0.3 }); noise(d, { dur: 0.9, f0: 2600, f1: 1900, type: 'bandpass', q: 4, vol: 0.06, attack: 0.3 }); },
+    stgplant: function (d) { tone(d, { dur: 0.34, f0: 112, f1: 40, wave: 'sine', vol: 0.9 }); noise(d, { dur: 0.16, f0: 1300, f1: 300, vol: 0.4 }); tone(d, { dur: 0.6, f0: 432, f1: 424, wave: 'triangle', vol: 0.07 }); },
+    stgslam: function (d) { tone(d, { dur: 0.9, f0: 92, f1: 24, wave: 'sine', vol: 1.2 }); noise(d, { dur: 0.35, f0: 2200, f1: 180, vol: 0.9 }); noise(d, { dur: 1.3, f0: 1700, f1: 500, type: 'bandpass', q: 0.6, vol: 0.34, attack: 0.12 }); tone(d, { dur: 0.7, f0: 318, f1: 300, wave: 'triangle', vol: 0.1 }); },
+    stgpalm: function (d) { tone(d, { dur: 0.16, f0: 168, f1: 78, wave: 'sine', vol: 0.7 }); noise(d, { dur: 0.06, f0: 1100, f1: 420, vol: 0.25 }); noise(d, { dur: 0.5, f0: 1900, f1: 2500, type: 'bandpass', q: 7, vol: 0.07, attack: 0.14 }, 0.05); },
+    stgcrack: function (d) { for (var i = 0; i < 7; i++) clickAt(d, i * 0.014 + Math.random() * 0.05, 3000 + Math.random() * 4200, 7, 0.42 - i * 0.03); noise(d, { dur: 0.09, f0: 6800, f1: 3400, type: 'highpass', vol: 0.3 }); tone(d, { dur: 0.22, f0: 2900 + Math.random() * 600, f1: 2500, wave: 'triangle', vol: 0.06 }); },
+    stgrune: function (d) { [523, 784, 1047].forEach(function (f, i) { tone(d, { dur: 0.9 - i * 0.12, f0: f, f1: f * 1.012, wave: 'sine', vol: 0.12, attack: 0.05 }, i * 0.05); }); noise(d, { dur: 0.6, f0: 900, f1: 5200, type: 'bandpass', q: 3, vol: 0.12, attack: 0.18 }); },      // 法陣、符文亮起
+    stgneck: function (d) { for (var i = 0; i < 4; i++) { clickAt(d, i * 0.05 + Math.random() * 0.03, 420 + Math.random() * 520, 4, 0.5 - i * 0.06); tone(d, { dur: 0.04, f0: 190 - i * 18, f1: 90, wave: 'triangle', vol: 0.3 }, i * 0.05); } },      // 脖子轉過頭
+    stgsnuff: function (d) { noise(d, { dur: 0.3, f0: 1300, f1: 260, vol: 0.34, attack: 0.03 }); noise(d, { dur: 0.7, f0: 4200, f1: 2600, type: 'highpass', vol: 0.04, attack: 0.1 }, 0.12); },      // 火被吹熄
+    stgdrape: function (d) { noise(d, { dur: 0.75, f0: 700, f1: 1500, type: 'bandpass', q: 0.7, vol: 0.3, attack: 0.2 }); noise(d, { dur: 0.5, f0: 2600, f1: 1700, type: 'bandpass', q: 1.1, vol: 0.1, attack: 0.15 }, 0.12); },      // 一層紗簾滑過去
+    stgcurtain: function (d) { noise(d, { dur: 1.7, f0: 420, f1: 700, type: 'bandpass', q: 0.8, vol: 0.4, attack: 0.4 }); for (var i = 0; i < 9; i++) clickAt(d, 0.1 + i * 0.16 + Math.random() * 0.04, 1500 + Math.random() * 700, 6, 0.09); },      // 厚布幕沿著軌道拉開
+    stgwing: function (d) { noise(d, { dur: 0.42, f0: 260, f1: 620, type: 'bandpass', q: 0.9, vol: 0.45, attack: 0.12 }); },      // 皮翼張開
+    stglamp: function (d) { clickAt(d, 0, 1700, 5, 0.5); tone(d, { dur: 0.09, f0: 210, f1: 120, wave: 'square', vol: 0.12 }); tone(d, { dur: 0.7, f0: 100, f1: 99, wave: 'sawtooth', vol: 0.025, attack: 0.05 }, 0.04); },      // 聚光燈的開關
+    stgcane: function (d) { tone(d, { dur: 0.13, f0: 260, f1: 120, wave: 'triangle', vol: 0.8 }); clickAt(d, 0, 2100, 5, 0.5); noise(d, { dur: 0.9, f0: 900, f1: 500, type: 'bandpass', q: 0.8, vol: 0.07, attack: 0.02 }, 0.05); },      // 短杖敲一下木地板，空劇院的回音
+    stgwood: function (d) { tone(d, { dur: 0.08, f0: 124, f1: 62, wave: 'sine', vol: 0.5 }); noise(d, { dur: 0.04, f0: 900, f1: 320, vol: 0.2 }); },      // 皮鞋踩在木頭上
+    stgtune: function (d) { [220, 293.7, 440, 659.3].forEach(function (f, i) { var w = 1 + (Math.random() - 0.5) * 0.02; tone(d, { dur: 1.15, f0: f * w * 0.985, f1: f * (1 + (Math.random() - 0.5) * 0.004), wave: 'sawtooth', vol: 0.035, attack: 0.3 }, i * 0.11); }); },      // 各自在調音
+    stgbows: function (d) { [98, 146.8, 196, 293.7, 440, 587.3].forEach(function (f, i) { [1, 1.004].forEach(function (k) { tone(d, { dur: 1.1, f0: f * k, f1: f * k, wave: 'sawtooth', vol: 0.075 - i * 0.006, attack: 0.03 }); }); }); noise(d, { dur: 0.16, f0: 2600, f1: 1400, type: 'bandpass', q: 0.8, vol: 0.2, attack: 0.01 }); },      // 所有的弓一起落下
+    stgglass: function (d) { [2350, 3520, 5270].forEach(function (f, i) { tone(d, { dur: 0.5 - i * 0.12, f0: f * (1 + Math.random() * 0.01), f1: f * 0.995, wave: 'sine', vol: 0.16 - i * 0.04 }); }); clickAt(d, 0, 3200, 7, 0.5); clickAt(d, 0.11, 2700, 7, 0.25); clickAt(d, 0.19, 2900, 8, 0.14); noise(d, { dur: 0.5, f0: 900, f1: 420, type: 'bandpass', q: 0.9, vol: 0.16, attack: 0.06 }, 0.08); },      // 酒杯倒在木桌上，酒流出來
+    stgtick: function (d) { clickAt(d, 0, 2600, 9, 0.5); tone(d, { dur: 0.05, f0: 720, f1: 540, wave: 'triangle', vol: 0.16 }); clickAt(d, 0.06, 1500, 8, 0.12); },      // 大時鐘走一格
+    stgscale: function (d) { tone(d, { dur: 0.5, f0: 140, f1: 66, wave: 'triangle', vol: 0.5 }); [1720, 2480].forEach(function (f, i) { tone(d, { dur: 0.6 - i * 0.2, f0: f, f1: f * 0.99, wave: 'sine', vol: 0.1 }, 0.03 + i * 0.03); }); for (var i = 0; i < 5; i++) clickAt(d, 0.04 + i * 0.05 + Math.random() * 0.02, 3000 + Math.random() * 1400, 9, 0.16); },      // 秤盤沉下去，鍊子抖了一下
+    stgchime: function (d) { [98, 196.5, 261, 392, 587].forEach(function (f, i) { tone(d, { dur: 2.2 - i * 0.32, f0: f, f1: f * 0.998, wave: 'sine', vol: 0.34 - i * 0.055, attack: 0.004 }); }); clickAt(d, 0, 900, 4, 0.5); },      // 十二點，「噹」一聲
+    stgpages: function (d) { for (var i = 0; i < 4; i++) noise(d, { dur: 0.16, f0: 2400 + Math.random() * 1200, f1: 1300, type: 'bandpass', q: 0.9, vol: 0.2, attack: 0.05 }, i * 0.16 + Math.random() * 0.04); },      // 書頁自己翻動
+    stgbell: function (d) { [2093, 2637, 3322, 4186].forEach(function (f, i) { tone(d, { dur: 1.1 - i * 0.18, f0: f * (1 + Math.random() * 0.004), f1: f, wave: 'sine', vol: 0.11 - i * 0.02 }, i * 0.012); }); [0.09, 0.17, 0.28].forEach(function (at) { clickAt(d, at, 5200 + Math.random() * 1500, 9, 0.1); }); },      // 神樂鈴
     paper: function (d) { noise(d, { dur: 0.12, f0: 3600, f1: 5200, type: 'bandpass', q: 1.1, vol: 0.26, attack: 0.03 }); noise(d, { dur: 0.1, f0: 2500, f1: 3900, type: 'bandpass', q: 1.4, vol: 0.18, attack: 0.02 }, 0.1); }
   };
 
@@ -906,11 +930,15 @@
       for (i = 0; i < n; i++) c[i] = Math.random() * 2 - 1;
       var layer = function (type, f, q, at) { var s = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = buf; s.loop = true; fl.type = type; fl.frequency.value = f; fl.Q.value = q; g.gain.value = 0; s.connect(fl); fl.connect(g); g.connect(master); s.start(0, at); return { g: g, f: fl }; };
       var sway = function (param, hz, depth) { var os = ctx.createOscillator(), g = ctx.createGain(); os.frequency.value = hz; g.gain.value = depth; os.connect(g); g.connect(param); os.start(); };
+      var rn = layer('highpass', 2300, 0.4, 3), rn2 = layer('bandpass', 620, 0.8, 6);      // V0.55：雨打在玻璃上
+      var rm = layer('lowpass', 120, 0.5, 2);      // V0.55：大房間裡很低的空氣聲
       var w = layer('bandpass', 430, 1.1, 0), w2 = layer('bandpass', 980, 3.2, 2), f = layer('lowpass', 210, 0.6, 4), p = layer('bandpass', 430, 1.3, 5), p2 = layer('bandpass', 760, 1.6, 1);
       sway(w.f.frequency, 0.09, 170); sway(w2.f.frequency, 0.063, 260); sway(p.f.frequency, 3.1, 120); sway(p2.f.frequency, 4.3, 170);
-      amb = { wind: w.g, wind2: w2.g, fire: f.g, crowd: p.g, crowd2: p2.g };
+      amb = { wind: w.g, wind2: w2.g, fire: f.g, crowd: p.g, crowd2: p2.g, rain: rn.g, rain2: rn2.g, room: rm.g };
     }
     amb.wind.gain.setTargetAtTime(o.wind * 0.42, t, 0.5); amb.wind2.gain.setTargetAtTime(o.wind * 0.12, t, 0.7);
+    amb.rain.gain.setTargetAtTime((o.rain || 0) * 0.055, t, 0.4); amb.rain2.gain.setTargetAtTime((o.rain || 0) * 0.13, t, 0.4); amb.room.gain.setTargetAtTime((o.room || 0) * 0.5, t, 0.5);
+    if (o.rain > 0.05 && !silent) for (k = 0; k < 9; k++) { var dr = out(undefined, undefined, o.rain); if (dr) clickAt(dr, 0.3 + k * 0.6 + Math.random() * 0.5, 900 + Math.random() * 1500, 6, 0.1); }      // 幾滴比較大的雨珠
     amb.fire.gain.setTargetAtTime(o.fire * 0.9, t, 0.3);
     amb.crowd.gain.setTargetAtTime(o.crowd * 0.13, t, 0.5); amb.crowd2.gain.setTargetAtTime(o.crowd * 0.06, t, 0.5);
     if (o.fire > 0.05 && t > popAt && !silent) { popAt = t + 0.12 + Math.random() * 0.7; var d = out(undefined, undefined, o.fire * 1.6); if (d) clickAt(d, 0, 1700 + Math.random() * 2600, 4, 0.3); }      // 柴火劈啪
