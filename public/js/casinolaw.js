@@ -5,7 +5,7 @@
  *   sync(cz) 快照      event(e, t) 事件（處理了回傳 true）      prompt(u, key) 腳邊按 F 能做什麼      update(t) 右上角、面板
  *   actor(g, e, v, now) 警衛和換了裝的人用客人那一套圖來畫（回傳 true = 畫好了）      sheathed(id) 武器收著，不畫
  *   ground() 地上的籌碼、鬆動的磚      over() 頭上的星星和驚嘆號      overlay() 警衛喊的話
- *   frozen() 被抓住、已經離場：移動預測要停住      key(第幾個) 數字鍵選罰金或小黑屋      guard(第幾個 NPC) 站崗的警衛現在在哪裡
+ *   frozen() 被抓住、已經離場：移動預測要停住      key(第幾個) 數字鍵選罰金或小黑屋      guard(第幾個 NPC) 站崗的警衛現在在哪裡      patrol(x, y, 多遠) 最近的巡邏警衛
  */
 (function () {
   'use strict';
@@ -54,7 +54,13 @@
   }
   function frozen() { return S.on && !!(S.held || S.out || PA.Pit && PA.Pit.frozen()); }
   function sheathed(id) { return S.on && !!(S.flags[id] & 8); }
-  function guard(post) { if (!Object.keys(S.guards).length) return undefined; var id = S.posts[post], g = id && S.guards[id], e = g && !g.mood ? posOf(id) : null; return e && e.alive ? e : null; }
+  // 警衛的狀態：1 追人、2 請人出去的時候不聊天（他們會自己喊話）；盯著看（3）、低頭（4）、站得比較近（6）照樣說話；被雇用（5）的跟著人走，算在 patrol 那邊
+  function guard(post) { if (!Object.keys(S.guards).length) return undefined; var id = S.posts[post], g = id && S.guards[id], e = g && g.mood !== 1 && g.mood !== 2 && g.mood !== 5 && !shout[id] ? posOf(id) : null; return e && e.alive ? e : null; }
+  // 按 F 說話的對象：最近的警衛，不管站崗還是巡邏（正在追人的除外）→ { id, post, mood }
+  function closest(x, y, r) { var id, g, e, d, b = null; for (id in S.guards) { g = S.guards[id]; if (g.mood === 1) continue; e = posOf(+id); if (!e || !e.alive) continue; d = Math.hypot(e.x - x, e.y - y); if (d < r) { r = d; b = { id: +id, post: g.post, mood: g.mood }; } } return b; }
+  function shouting(id) { return !!shout[id]; }
+  // 巡邏的警衛（沒有固定崗位）裡離 (x, y) 最近、可以說話的那一位 → { id, mood, x, y }
+  function patrol(x, y, r) { var id, g, e, d, b = null; for (id in S.guards) { g = S.guards[id]; if (g.post >= 0 && g.mood !== 5 || g.mood === 1 || g.mood === 2 || shout[id]) continue; e = posOf(+id); if (!e || !e.alive) continue; d = Math.hypot(e.x - x, e.y - y); if (d < r) { r = d; b = { id: +id, mood: g.mood, x: e.x, y: e.y }; } } return b; }
 
   // ================================================================== 警衛、換了裝的人
   var GUEST = ['tux', 'navy', 'tweed', 'green', 'smoke', 'red', 'violet', 'teal', 'goldie', 'mustard'], who = {};
@@ -103,5 +109,5 @@
   }
   function hide() { if (el) ['info', 'held', 'card', 'out'].forEach(function (k) { el[k].classList.add('hidden'); }); }
   function reset() { S.on = false; S.chips = 0; S.stars = 0; S.held = S.jail = S.out = null; S.dress = 0; S.best = null; S.flags = {}; S.guards = {}; S.posts = {}; S.piles = []; S.sure = 0; shout = {}; hide(); }
-  PA.CasinoLaw = { sync: sync, event: event, prompt: prompt, update: update, actor: actor, sheathed: sheathed, ground: ground, over: over, overlay: overlay, frozen: frozen, key: key, guard: guard, hide: hide, reset: reset, card: card, state: S };
+  PA.CasinoLaw = { sync: sync, event: event, prompt: prompt, update: update, actor: actor, sheathed: sheathed, ground: ground, over: over, overlay: overlay, frozen: frozen, key: key, guard: guard, patrol: patrol, closest: closest, shouting: shouting, hide: hide, reset: reset, card: card, state: S };
 })();

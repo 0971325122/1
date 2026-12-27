@@ -213,17 +213,24 @@
   }
 
   // ================================================================== 服務的選單
+  // 最上面是那個人說的話：第一次是照會員等級的那一句，之後每打開一次換一句；升了一階又從招呼開始（台詞在 casinotalk.js）
+  var TALKER = { coat: '衣帽間', bar: '酒保', intel: '情報販子', groom: '馬伕', vault: '警衛長', boss: '經理', loan: '放貸人' }, told = {};
+  function voice(kind, node) {
+    var W = PA.CasinoCrowd, st = PA.Casino.state, q = W && W.talker && (kind === 'guard' || TALKER[kind]) ? W.talker(TALKER[kind], st.me) : null, s, key; if (!q || !PA.CasinoTalk) return null; key = q.key + '.' + PA.CasinoTalk.tier(lv());
+    s = PA.CasinoTalk.say(q.role, lv(), told[key] || 0, q, st.mood || 0); told[key] = (told[key] || 0) + 1; if (!node) { node = mk('p', 'pt-say', el.body); mk('b', '', node); mk('span', '', node); } text(node.children[0], q.name); text(node.children[1], s.charAt(0) === '（' ? s : '「' + s + '」'); return node;
+  }
   function menu() {
     var M = S.menu, L = PA.CasinoLaw.state, z = S.z, U = { opts: [] }, law = N().mode.casino.law, d = M.data, k = { coat: 0, bar: 1, intel: 2, groom: 3, vault: 4, guard: 5, boss: 6, loan: 7 }[M.kind]; el.sub.textContent = '';
     function opt(label, note, f, off) { var b = btn(el.body, '', function () { f(); }, 'pt-opt'); mk('b', '', b, (touchy() ? '' : (U.opts.length + 1) + '　') + label); if (note) mk('i', '', b, note); b.disabled = !!off; U.opts.push(b); } function pickI(i, a) { return function () { N().casino(a === undefined ? ['m', k, i] : ['m', k, i, a]); hide(); }; } function p(s) { mk('p', '', el.body, s); } function title(s, c) { text(el.title, s); if (c) text(el.sub, c); }
+    var said = M.kind === 'boss' && d[0] ? null : voice(M.kind);
     if (M.kind === 'coat') { title('衣帽間'); opt('換裝（' + law.dress + ' 籌碼）', law.dressed + ' 秒內警衛認不出你', pickI(0), d[1] || L.chips < law.dress); opt(d[0] ? '領回武器' : '寄放武器', d[0] ? '' : '寄放之後按攻擊鍵不會把武器拔出來', pickI(1), lv() < R.coat.lv); }
     else if (M.kind === 'bar') { title('吧台', '身上 ' + num(L.chips)); R.drinks.forEach(function (q, i) { opt(q.name + '（' + q.cost + ' 籌碼）', q.note, pickI(i), L.chips < q.cost); }); }
     else if (M.kind === 'intel') { title('情報販子', '身上 ' + num(L.chips)); R.intel.forEach(function (q, i) { opt(q.name + '（' + q.cost + ' 籌碼）', '', pickI(i), L.chips < q.cost); }); }
     else if (M.kind === 'groom') { title('馬廄'); p('想知道哪一匹今天的狀態？一匹 ' + R.tip + ' 籌碼，一場最多問兩匹。'); (S.hr ? S.hr.h : []).forEach(function (h, i) { opt((i + 1) + ' 號 ' + G.HORSES[h[0]], '', pickI(0, i), L.chips < R.tip || !!S.hr.r); }); if (d[0]) opt('下場騎馬', '杜拉罕限定。騎最不被看好的那一匹；這一場不能下注', pickI(1)); }
     else if (M.kind === 'vault') { title('保管箱', '箱子裡 ' + num(d[0])); opt('全部存進去（' + num(L.chips) + '）', '倒下的時候不會掉，離場時照樣算進淨賺', pickI(0), !d[1] || !L.chips); opt('全部拿出來', '', pickI(1), !d[0]); opt('雇用警衛（' + num(R.hire.cost) + ' 籌碼）', '跟著你 ' + Math.round(R.hire.last / 60) + ' 分鐘，有人打你他會出手', pickI(2), lv() < R.hire.lv || L.chips < R.hire.cost); if (!d[1]) p('要「' + rank(R.box.lv) + '」以上的會員才能用。'); }
-    else if (M.kind === 'guard') { title('警衛'); if (d[0].length) p('要指控誰？警衛會先相信等級高的人；誣賴別人被揭穿會扣信用。'); else p('附近沒有別人。'); d[0].forEach(function (id) { opt('指控 ' + who(id), S.rank[id] ? rank(S.rank[id]) : '遊客', pickI(0, id)); }); (d[1] || []).forEach(function (id) { opt('請 ' + who(id) + ' 出去', '黃金以上會員', pickI(1, id)); }); }
-    else if (M.kind === 'boss') { title('經理'); p(d[0] ? '「您手上那份東西，我們可以談談。」' : '「每一台機器都很公平。您有什麼證據嗎？」'); opt('交出證據，拿 ' + R.rig.settle + ' 籌碼', '答應他不說出去，之後就不能公開了', pickI(0), !d[0]); }
-    else if (M.kind === 'loan') { title('放貸人'); p('「缺錢？」'); opt('借錢', '還在準備', pickI(0), true); opt('打工還債', '還在準備', pickI(1), true); opt('抵押東西', '還在準備', pickI(2), true); }
+    else if (M.kind === 'guard') { title('警衛'); if (d[0].length) p('要指控誰？警衛會先相信等級高的人；誣賴別人被揭穿會扣信用。'); else p('有人出千、搶劫，可以找警衛指控。現在附近沒有別人。'); d[0].forEach(function (id) { opt('指控 ' + who(id), S.rank[id] ? rank(S.rank[id]) : '遊客', pickI(0, id)); }); (d[1] || []).forEach(function (id) { opt('請 ' + who(id) + ' 出去', '黃金以上會員', pickI(1, id)); }); if (said) opt('再聊幾句', '', function () { voice('guard', said); }); }
+    else if (M.kind === 'boss') { title('經理'); p(d[0] ? '「您手上那份東西，我們可以談談。」' : '拿得出做局的證據，他才肯談。'); opt('交出證據，拿 ' + R.rig.settle + ' 籌碼', '答應他不說出去，之後就不能公開了', pickI(0), !d[0]); }
+    else if (M.kind === 'loan') { title('放貸人'); opt('借錢', '還在準備', pickI(0), true); opt('打工還債', '還在準備', pickI(1), true); opt('抵押東西', '還在準備', pickI(2), true); }
     else if (M.kind === 'broke') { title('籌碼用完了'); p('不會出局，隨時可以繼續逛。'); p('走回大門離場、再進一次場，會重新拿到 ' + d + ' 籌碼；會員等級和信用都還在。'); opt('帶我去大門', '地上會出現箭頭', function () { PA.Casino.setDest(C.front[1].x, C.front[1].y - 60); hide(); }); opt('借錢、打工、抵押', '後巷的放貸人，還在準備', function () { var n = C.npcs.filter(function (q) { return q.name === '放貸人'; })[0]; PA.Casino.setDest(n.x + 20, n.y + 24); hide(); }); }
     else if (M.kind === 'pink') { title('老闆的邀請'); p('一只粉色耳釘放在絲絨墊上，沒有署名。'); p('戴上它，今晚你就是粉鑽：下注沒有上限，女神之間的門會為你打開。全場只有一位，離場就要還回去。'); opt('戴上耳釘', '', function () { N().casino(['m', 90, 1]); hide(); }); opt('不用了，謝謝', '', function () { N().casino(['m', 90, 0]); hide(); }); }
     else return null; opt('離開', '', hide); U.digit = function (i) { if (U.opts[i]) U.opts[i].click(); }; U.main = function () {}; U.draw = function () {}; void z; return U;

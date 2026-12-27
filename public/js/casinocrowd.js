@@ -157,7 +157,8 @@
     '投注員': ['bookie', 4, 'deal', 'bookie'], '馬伕': ['groom', 0, 'work', 'groom'], '領班': ['host', 2, 'stand', 'host'], '拍賣師': ['auctioneer', 1, 'point', 'auctioneer'], '情報販子': ['broker', 0, 'stand', 'broker'], '酒保': ['barman', 2, 'work', 'barman'], '琴師': ['pianist', 0, 'keys', 'pianist'],
     '廚師': ['chef', 4, 'work', 'chef'], '荷官': ['dealer', 2, 'deal', 'dealer'], '莊家': ['banker', 2, 'deal', 'banker'], '女神': ['goddess', 3, 'stand', 'goddess'], '警衛長': ['warden', 6, 'stand', 'warden'], '監控員': ['monitor', 6, 'work', 'monitor'], '清潔工': ['cleaner', 4, 'work', 'cleaner'], '經理': ['manager', 2, 'work', 'manager']
   };
-  var staff = C.npcs.map(function (n, i) { var J = JOB[n.name] || JOB['荷官'], A = C.areaAt(n.x, n.y); return { i: i, name: n.name, x: n.x, y: n.y, f: n.f, area: A ? A.id : '', look: n.name === '荷官' && (i & 1) ? 'dealerF' : J[0], dir: n.dir === undefined ? J[1] : n.dir, act: J[2], role: n.role || J[3], ph: H(i, 9) * 20, live: J[3] === 'guard' || J[3] === 'warden' }; });      // live：第 5 批起是真的會追人的警衛，位置看伺服器
+  var FAR = { '酒保': 104 };      // 吧台很深，點得到酒的地方都離他 69 px 以上
+  var staff = C.npcs.map(function (n, i) { var J = JOB[n.name] || JOB['荷官'], A = C.areaAt(n.x, n.y); return { i: i, name: n.name, x: n.x, y: n.y, f: n.f, area: A ? A.id : '', look: n.name === '荷官' && (i & 1) ? 'dealerF' : J[0], dir: n.dir === undefined ? J[1] : n.dir, act: J[2], role: n.role || J[3], ph: H(i, 9) * 20, live: J[3] === 'guard' || J[3] === 'warden', far: FAR[n.name] || TALK }; });      // live：第 5 批起是真的會追人的警衛，位置看伺服器
 
   // ================================================================== 賽馬：六匹馬、每 3 分鐘一場。賽程和名次是伺服器抽的（feed()），跑的樣子用 shared/gamble.js 的 run() 算，每個人看到一樣
   var LAP = G.RACE.every, HERD = G.RACE.n, FEED = null, TK = C.props.filter(function (o) { return o.t === 'track'; })[0], RACE = { run: false, left: 0, n: 0, u: 0 }, HOME = (function () { var F = C.floors[0]; return { x: (F.at[0] + 17) * T, y: (F.at[1] + 27.4) * T }; })();
@@ -210,7 +211,7 @@
         pose(q, t, O); if (scares.length) fright(q, O, t); if (pulls.length && O.act !== 'panic') attract(q, O, t); if (!inView(O.x, O.y, cam, vw, vh, 24)) continue; yieldTo(O, ents); lines.push({ y: O.y, x: O.x, q: q, fr: O.fr, dir: O.dir, a: id, look: q.look, act: O.act, win: O.win });
       }
     }
-    for (i = 0; i < staff.length; i++) { q = staff[i]; if (q.live && PA.CasinoLaw && PA.CasinoLaw.guard(i) !== undefined) continue; if (!inView(q.x, q.y, cam, vw, vh, 24)) continue; var a = q.act, dr = q.dir, m = S0.me, dx = m ? m.x - q.x : 999, dy = m ? m.y - q.y : 999, cl = dx * dx + dy * dy < TALK * TALK; if (cl && (a === 'stand' || a === 'work')) { dr = dirOf(dx, dy); if (a === 'work') a = 'talk'; else a = Math.floor(t / 3) & 1 ? 'talk' : 'stand'; } lines.push({ y: q.y, x: q.x, q: q, fr: K.at(a, Math.floor(t / K.ANIM[a].sec + q.ph)), dir: dr, a: q.area || 'staffW', look: q.look, act: a, win: false }); }
+    for (i = 0; i < staff.length; i++) { q = staff[i]; if (q.live && PA.CasinoLaw && PA.CasinoLaw.guard(i) !== undefined) continue; if (!inView(q.x, q.y, cam, vw, vh, 24)) continue; var a = q.act, dr = q.dir, m = S0.me, dx = m ? m.x - q.x : 999, dy = m ? m.y - q.y : 999, cl = dx * dx + dy * dy < q.far * q.far; if (cl && (a === 'stand' || a === 'work')) { dr = dirOf(dx, dy); if (a === 'work') a = 'talk'; else a = Math.floor(t / 3) & 1 ? 'talk' : 'stand'; } lines.push({ y: q.y, x: q.x, q: q, fr: K.at(a, Math.floor(t / K.ANIM[a].sec + q.ph)), dir: dr, a: q.area || 'staffW', look: q.look, act: a, win: false }); }
     lines.sort(function (a0, b) { return a0.y - b.y; });
     for (i = 0; i < lines.length; i++) { q = lines[i]; man(g, q.q, q.look, q.fr, q.dir, q.a, q.x, q.y); if (q.win) win(g, q, t); }
     // 頭上的短句：聊天的人偶爾說一句
@@ -233,19 +234,46 @@
 
   // ================================================================== 說話（高解析度那一層）
   function wrap(og, s, w) { var out = [], l = '', i; for (i = 0; i < s.length; i++) { if (og.measureText(l + s[i]).width > w && l && !/[，。！？、：」…]/.test(s[i])) { out.push(l); l = ''; } l += s[i]; } if (l) out.push(l); return out; }
+  // 畫面上的面板（會員卡、生命、武器…）壓在這一層上面，泡泡要避開。每 0.4 秒量一次位置 → [[左, 上, 右, 下]]
+  var PANEL = ['hud-casino', 'hud-hp', 'hud-weapon', 'hud-skills', 'casino-info'], boxes = { at: -1e9, l: [] };
+  function panels(og) {
+    var n = performance.now(), c = og.canvas, r, k, l = []; if (c === boxes.c && n >= boxes.at && n - boxes.at < 400) return boxes.l; boxes.at = n; boxes.c = c;
+    if (c && c.getBoundingClientRect) { r = c.getBoundingClientRect(); k = r.width ? c.width / r.width : 1; PANEL.forEach(function (id) { var e = document.getElementById(id), q; if (!e || e.classList.contains('hidden')) return; q = e.getBoundingClientRect(); if (q.width > 0 && q.height > 0) l.push([(q.left - r.left) * k - 4, (q.top - r.top) * k - 4, (q.left + q.width - r.left) * k + 4, (q.top + q.height - r.top) * k + 4]); }); }
+    return (boxes.l = l);
+  }
+  function hits(l, X, Y, w, h) { for (var i = 0; i < l.length; i++) if (X < l[i][2] && X + w > l[i][0] && Y < l[i][3] && Y + h > l[i][1]) return l[i]; return null; }
+  // 泡泡放哪裡：頭上 → 往左或往右讓開（還在他旁邊）→ 腳下 → 被擋住的面板下面。x、y = 他頭上那一點；回傳 [左, 上, 是不是在腳下]
+  function place(og, x, y, w, h, W, k) {
+    var l = panels(og), X = Math.max(4, Math.min(W - w - 4, x - w / 2)), Y = Math.max(4, y - h), p = hits(l, X, Y, w, h), t; if (!p) return [X, Y, 0];
+    t = [[p[0] - w, Y, 0], [p[2], Y, 0], [X, y + k * 44, 1]].filter(function (q) { return q[0] >= 2 && q[0] + w <= W - 2 && x > q[0] - k * 8 && x < q[0] + w + k * 8 && !hits(l, q[0], q[1], w, h); }).sort(function (a, b) { return a[2] - b[2] || Math.abs(a[0] - X) - Math.abs(b[0] - X); }); return t[0] || [X, p[3], 0];
+  }
   function bubble(og, x, y, px, who, text, w, W, dim) {
-    og.font = '700 ' + px + 'px "Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif'; var L = wrap(og, text, px * 15), h = (L.length + (who ? 1.05 : 0)) * px * 1.32 + px * 0.7, i, bw = who ? og.measureText(who).width : 0; for (i = 0; i < L.length; i++) bw = Math.max(bw, og.measureText(L[i]).width); bw += px * 1.2; var u = Math.max(2, Math.round(px / 6)); x = Math.max(bw / 2 + 4, Math.min(W - bw / 2 - 4, x)); var X = Math.round(x - bw / 2), Y = Math.round(Math.max(4, y - h));
-    og.fillStyle = '#0e0b12'; og.fillRect(X - u, Y, bw + u * 2, h); og.fillRect(X, Y - u, bw, h + u * 2); og.fillStyle = dim ? '#2a2536' : '#f6ecd6'; og.fillRect(X, Y, bw, h); og.fillStyle = '#0e0b12'; og.fillRect(Math.round(x) - u * 2, Y + h, u * 5, u * 2); og.fillStyle = dim ? '#2a2536' : '#f6ecd6'; og.fillRect(Math.round(x) - u, Y + h - u, u * 3, u * 2);
+    og.font = '700 ' + px + 'px "Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif'; var L = wrap(og, text, px * (touchy() ? 12 : 15)), h = (L.length + (who ? 1.05 : 0)) * px * 1.32 + px * 0.7, i, bw = who ? og.measureText(who).width : 0; for (i = 0; i < L.length; i++) bw = Math.max(bw, og.measureText(L[i]).width); bw += px * 1.2; var u = Math.max(2, Math.round(px / 6)), at = place(og, x, y, bw, h, W, px / 3.8), X = Math.round(at[0]), Y = Math.round(at[1]); if (dim && (at[2] || Math.abs(at[0] + bw / 2 - x) > bw || Y > y)) return; x = Math.max(X + u * 5, Math.min(X + bw - u * 5, x));
+    og.fillStyle = '#0e0b12'; og.fillRect(X - u, Y, bw + u * 2, h); og.fillRect(X, Y - u, bw, h + u * 2); og.fillStyle = dim ? '#2a2536' : '#f6ecd6'; og.fillRect(X, Y, bw, h); og.fillStyle = '#0e0b12'; og.fillRect(Math.round(x) - u * 2, at[2] ? Y - u * 2 : Y + h, u * 5, u * 2); og.fillStyle = dim ? '#2a2536' : '#f6ecd6'; og.fillRect(Math.round(x) - u, at[2] ? Y - u : Y + h - u, u * 3, u * 2);
     og.textAlign = 'left'; og.textBaseline = 'alphabetic'; var yy = Y + px * 1.25; if (who) { og.fillStyle = '#a03a3a'; og.fillText(who, X + px * 0.6, yy); yy += px * 1.36; } og.fillStyle = dim ? '#cfc6e0' : '#2a1d1a'; for (i = 0; i < L.length; i++) { og.fillText(L[i], X + px * 0.6, yy); yy += px * 1.32; } og.textAlign = 'center'; void w;
   }
   // 離得最近的工作人員；說的話每 5 秒換一句，走開再回來從頭說
-  function nearest(me) { var b = null, bd = TALK * TALK, i, q, d; if (!me) return null; for (i = 0; i < staff.length; i++) { q = staff[i]; if (q.live && PA.CasinoLaw) { d = PA.CasinoLaw.guard(i); if (d === null) continue; q.ex = d ? d.x : q.x; q.ey = d ? d.y : q.y; } else { q.ex = q.x; q.ey = q.y; } d = (q.ex - me.x) * (q.ex - me.x) + (q.ey - me.y) * (q.ey - me.y); if (d < bd && (C.areaAt(me.x, me.y) || {}).id === q.area) { bd = d; b = q; } } return b; }
+  // 要在同一區，或是看得到他（站在門口的時候）。附近沒有固定的工作人員，才輪到走過來的巡邏警衛
+  function nearest(me) {
+    var b = null, bd = 1e9, i, q, d, A = me && (C.areaAt(me.x, me.y) || {}).id; if (!me) return null;
+    for (i = 0; i < staff.length; i++) { q = staff[i]; if (q.live && PA.CasinoLaw) { d = PA.CasinoLaw.guard(i); if (d === null) continue; q.ex = d ? d.x : q.x; q.ey = d ? d.y : q.y; } else { q.ex = q.x; q.ey = q.y; } d = Math.hypot(q.ex - me.x, q.ey - me.y); if (d < q.far && d < bd && (A === q.area || PA.MAP.lineOfSight(me.x, me.y, q.ex, q.ey))) { bd = d; b = q; } }
+    if (b || !PA.CasinoLaw || !PA.CasinoLaw.patrol) return b; d = PA.CasinoLaw.patrol(me.x, me.y, TALK); if (!d || A !== (C.areaAt(d.x, d.y) || {}).id && !PA.MAP.lineOfSight(me.x, me.y, d.x, d.y)) return null;
+    q = walkers[d.id] || (walkers[d.id] = { i: -1, id: d.id, name: '巡邏警衛' }); q.role = d.mood === 5 ? 'hired' : d.mood === 6 ? 'loom' : 'patrol'; q.name = d.mood === 5 ? '隨行的警衛' : '巡邏警衛'; q.ex = d.x; q.ey = d.y; return q;
+  }
+  var walkers = {};
+  // 選單最上面要說話的人 → { name, role, key }；name 不給 = 離我最近的警衛
+  function talker(name, me) {
+    var i, g; if (name) { for (i = 0; i < staff.length; i++) if (staff[i].name === name) return { name: name, role: staff[i].role, key: name }; return null; }
+    g = me && PA.CasinoLaw && PA.CasinoLaw.closest(me.x, me.y, 60); if (!g) return { name: '警衛', role: 'guard', key: 'guard' };
+    if (g.mood === 5) return { name: '隨行的警衛', role: 'hired', key: 'g' + g.id }; if (g.post < 0) return { name: '巡邏警衛', role: g.mood === 6 ? 'loom' : 'patrol', key: 'g' + g.id }; return { name: staff[g.post].name, role: staff[g.post].role, key: 'g' + g.id };
+  }
   function overlay(og, k, cam, w, h, t) {
     var S0 = PA.Casino.state, me = S0.me, q = PA.Casino.mapOpen ? null : nearest(me), px = Math.max(11, Math.round(k * (touchy() ? 3.6 : 3.9))), i, c; if (!q) near = null; else if (!near || near.q !== q) near = { q: q, at: t };
-    for (i = 0; i < chat.length; i++) { c = chat[i]; if (q && Math.abs(c.x - q.x) < 110 && Math.abs(c.y - q.y) < 60) continue; bubble(og, (c.x - cam.x) * k, (c.y - cam.y) * k, Math.round(px * 0.84), '', c.s, 0, w, true); }
-    if (near && PA.CasinoTalk && !(PA.Pit && PA.Pit.calling(q.ex, q.ey))) bubble(og, (q.ex - cam.x) * k, (q.ey - 22 - cam.y) * k, px, q.name, PA.CasinoTalk.say(q.role, S0.lv, Math.floor((t - near.at) / 5), q, S0.mood || 0), 0, w, false);
+    for (i = 0; i < chat.length; i++) { c = chat[i]; if (q && Math.abs(c.x - q.ex) < 110 && Math.abs(c.y - q.ey) < 60) continue; bubble(og, (c.x - cam.x) * k, (c.y - cam.y) * k, Math.round(px * 0.84), '', c.s, 0, w, true); }
+    i = near ? Math.floor((t - near.at) / 5) : 0; if (near && q.role === 'hired' && i % 4) return;      // 隨行的那一位一直都在旁邊，每 20 秒才說一句
+    if (near && PA.CasinoTalk && !(PA.Pit && (PA.Pit.open === 'menu' || PA.Pit.calling(q.ex, q.ey)))) bubble(og, (q.ex - cam.x) * k, (q.ey - 22 - cam.y) * k, px, q.name, PA.CasinoTalk.say(q.role, S0.lv, i, q, S0.mood || 0), 0, w, false);
   }
-  api.begin = begin; api.draw = draw; api.man = man; api.bubble = bubble; api.panic = panic; api.gather = gather; api.uproar = uproar; api.overlay = overlay; api.clock = clock; api.nearest = nearest; api.debug = function () { return { slots: used, horses: store.n, pages: pages.length, made: made, chat: chat, near: near && near.q.name, guests: guests.length }; };
+  api.begin = begin; api.draw = draw; api.man = man; api.bubble = bubble; api.panic = panic; api.gather = gather; api.uproar = uproar; api.overlay = overlay; api.clock = clock; api.nearest = nearest; api.talker = talker; api.place = place; api.debug = function () { return { slots: used, horses: store.n, pages: pages.length, made: made, chat: chat, near: near && near.q.name, guests: guests.length }; };
   api.now = function (t) { return clockOff === null ? t : t + clockOff; };
   return api;
 });
