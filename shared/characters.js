@@ -2909,7 +2909,7 @@
       icon: ['.........yy.', '........ywwy', '......y.ywwy', '.....y...yy.', '...y....y...', '..y.........', '.oo..oo.....', 'oGGooGGo....', 'oGGGGGGo....', 'oGggggGo....', '.oGGGGo.....', '..oooo......']
     }, {
       kind: 'champion', name: '勇士歌利亞', en: 'Champion Goliath', color: '#d23a22',
-      desc: '5.5 秒內移速變成 80 px/s，大劍變成 1 秒一下（舉劍 0.35 秒）；傷害和範圍不變。冷卻從結束開始算，死亡不會重置。',
+      desc: '5.5 秒內移速變成 80 px/s，大劍變成 1 秒一下（舉劍 0.35 秒），揮劍不耗體力、沒有後搖；傷害和範圍不變。冷卻從結束開始算，死亡不會重置。',
       cooldown: 75, duration: 5.5, speed: 80, swing: 1, windup: 0.35,
       icon: ['.....ww.....', '.....ww.....', '....wGGw....', '....wGGw....', '....wGGw....', '....wGGw....', '....wGGw....', '.rr.wGGw.rr.', '.rRRRRRRRRr.', '..r..GG..r..', '.....GG.....', '.....rr.....']
     }]

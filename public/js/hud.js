@@ -316,7 +316,7 @@
 
     init: function () {
       ['hud', 'menu', 'settings', 'hud-info', 'hud-kills', 'hud-deaths', 'hud-board-list', 'hud-count', 'hud-feed', 'hud-toast',
-        'hud-mode', 'hud-timer', 'hud-goal', 'hud-combo', 'hud-net', 'hud-hp', 'hud-hp-num', 'hud-hp-bar', 'hud-ar-num', 'hud-ar-bar', 'hud-st-bar',
+        'hud-mode', 'hud-timer', 'hud-goal', 'hud-combo', 'hud-net', 'hud-hp', 'hud-hp-num', 'hud-hp-bar', 'hud-ar-num', 'hud-ar-bar', 'hud-st-bar', 'hud-st-need',
         'hud-skill-bar', 'hud-throw', 'hud-throw-icon', 'hud-throw-num', 'hud-throw-name',
         'hud-weapon-name', 'hud-mag', 'hud-res', 'hud-reload-bar', 'hud-slots', 'hud-death', 'hud-death-by', 'hud-death-count',
         'hud-big-board', 'hud-big-list', 'hud-big-teams', 'hud-end-teams', 'hud-end', 'hud-end-title', 'hud-end-sub', 'hud-end-top', 'hud-end-list', 'hud-end-next',
@@ -775,7 +775,9 @@
       giftHud(s, width);                                    // V0.21（聖誕魔人）
       skinHud(s, width);                                    // V0.17（皮行者）
       width('hud-st-bar', s.st / (s.stMax || CFG.STAMINA_MAX));
-      var sc = s.ex ? '#7a5d6a' : '#3e9be6';
+      // 大劍（V0.49.1）：體力條上標出一刀要多少，不夠就變成暗紅
+      var hw = W[s.w], hc = hw && hw.heft && !(s.go && s.go.champ > 0) ? hw.heft.stamina || 0 : 0, sc = s.ex || (hc && s.st < hc * (s.stMax || CFG.STAMINA_MAX) - 0.05) ? (hc ? '#a8483c' : '#7a5d6a') : '#3e9be6';
+      if (last.hc !== hc) { last.hc = hc; el['hud-st-need'].style.left = hc * 100 + '%'; cls(el['hud-st-need'], 'hidden', !hc); }
       if (last.sc !== sc) { last.sc = sc; el['hud-st-bar'].style.background = sc; }
 
       // ---- 武器

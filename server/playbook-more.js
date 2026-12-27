@@ -313,7 +313,7 @@ module.exports = function install(BOOK, T) {
     band: (M) => [M.arm.R * 0.3, M.arm.R - 14],
     combos: [{ id: '勇士連斬', steps: ['champion', 'hit', 'hit', 'hit'] }, { id: '勇士一刀', steps: ['champion', 'hit'] }],
     strong: (v) => (champ(v) ? 1 : 0),
-    weak: (v) => (!champ(v) && v.act !== ACT.HEFT && v.cd('champion') > 2 ? 0.35 : 0),                        // 慢就是代價：揮完那一刀，接下來快三秒什麼都做不了
+    weak: (v) => (v.act === ACT.SPENT ? 0.7 : !champ(v) && v.act !== ACT.HEFT && v.cd('champion') > 2 ? 0.35 : 0),      // 慢就是代價：揮完那一刀，一秒站著不能動，再兩秒才舉得起下一刀
     hold: (M, f, now) => M.heftHold(f, now),
     // 挑打得到的：動不了的、逼到牆角的、正在放招的、隊友說按住了的先；離得遠又跑得掉的不要
     prefer(M, f) { const now = M.look.now, p = M.tm.pin; return (f.d < M.arm.R + 60 && M.trapped(f, now) ? 0.8 : 0) + (p && p.who === f.id && now < p.until ? 0.8 : 0) - Math.max(0, f.d - (champ({ lx: M.look.me.lx }) ? 200 : 110)) / 150 + (f.arm.gun ? 0 : 0.15); },
@@ -324,13 +324,14 @@ module.exports = function install(BOOK, T) {
       if (pl.id === 'last') { pl.band = [R * 0.3, R - 8]; return; }
       if (up) { pl.id = 'press'; pl.band = [R * 0.25, R - 14]; pl.wB = 0.75; pl.wG = 1.4; pl.wR = 0.6; pl.sprint = 1; pl.cover = 0; return; }
       if (pl.id === 'retreat') return;
+      if (M.heftWait(f, now) && f.d < R + 90) { pl.id = 'bait'; pl.band = [R + 6, R + 30]; pl.wB = 0.9; pl.sprint = 0.6; return; }                 // V0.49.1：他的大劍也好了，先出手的會被抓後搖
       if (M.trapped(f, now) && f.d < R + 50) { pl.id = 'press'; pl.band = [R * 0.25, R - 16]; pl.wB = 0.7; pl.sprint = 1; return; }
       pl.band = [R * 0.3, R - 14]; pl.wB = 0.45; pl.sprint = f.d < R + 60 ? 1 : 0.4; pl.wR *= 0.8;
       if (f.arm.gun && f.d > R + 20) { pl.cover = M.tm.on && M.knownMates(now).length ? 0 : 0.7; pl.wB = 0.35; }                  // 只有自己一個：躲在牆後面等他走近；有隊友就走在前面擋著
     },
     vs: {
       vampire: { edge: -0.35, cover: 0.9, note: '他會一直退著射：躲在牆後面等他走近，有隊友就等隊友把他按住' },
-      wendigo: { edge: 0.5, note: '他舉盾就照砍：推到牆上再痛一次；飛戟躲不掉，趁戟不在他手上的三秒貼過去' },
+      wendigo: { edge: 0.35, note: '他舉盾就照砍：推到牆上再痛一次；飛戟躲不掉，趁戟不在他手上的三秒貼過去' },
       dullahan: { edge: 0.75, note: '他撞不動我：停在我面前就是一刀' },
       lich: { edge: -0.65, cover: 0.9, note: '走不到他身邊：沿著牆走，等隊友先抓住他' },
       succubus: { edge: 0.9, note: '舉劍的時候魅惑不到我：她送飛吻的那一刻舉劍' },

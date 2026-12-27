@@ -239,6 +239,7 @@ const USE = {
     if ((M.heldNow(f) || pin) && f.d < M.arm.R + 80 * (Math.max(f.still, 0.3) + 0.5) && f.hpe > 40) return { v: 0.7 + late, tol: 9 };
     if (mates && foes >= 2 && f.d < reach + 60) return { v: 0.5 + late, tol: 9 };
     if (last && f.d < reach) return { v: 0.8, tol: 9 };
+    if (!mates && f.arm.w.heft && f.d < reach + 6) return { v: 0.75, tol: 9 };      // V0.49.1：對手也是大劍——變身沒有後搖，先開的人佔便宜
     return !mates && f.d < reach && (f.chase || f.d < M.arm.R - 14) && f.hpe > 60 ? { v: 0.4 + late, tol: 9 } : null;
   },
   sortie: () => null,
@@ -356,7 +357,7 @@ BOOK.wendigo = {
     fortuna: { edge: 0, way: 'close', note: '她跑得比我快、線又長，追不上就會被慢慢磨：舉著盾往牆角逼，用飛戟和超速進擊貼上去' },
     conductor: { edge: 0.9, note: '飛戟、長戟拆台最快；他一登台就不會動，超速進擊過去站在旁邊砸' },
     phantom: { edge: -0.15, note: '他的長槍、鞭子搆得到我，其他的搆不到：站在戟的距離打，飛戟等他環繞結束、落地的那一刻' },
-    goliath: { edge: -0.5, note: '盾擋得住那一刀，但會被推 140 px：不要背對牆擋；等他揮完再進去戳，飛戟、超速進擊都等他收劍' }
+    goliath: { edge: -0.35, note: '盾擋得住那一刀，但會被推 140 px：不要背對牆擋；他揮完會站一秒，那時候進去戳、丟飛戟、超速進擊' }
   }
 };
 
@@ -386,7 +387,7 @@ BOOK.dullahan = {
     fortuna: { edge: 0.9, note: '她逃不掉：衝一輪就結束。有隊友被她連著的話先衝她，線就全斷了' },
     conductor: { edge: 0.95, note: '台子推不動，衝撞只算傷害：下馬在旁邊連斬；沒登台的話一輪衝撞就倒' },
     phantom: { edge: -0.9, note: '他血不多、一直滑：等他滑完那 0.4 秒再衝；斬首的扇形他滑得出去，留到他被撞暈' },
-    goliath: { edge: -0.75, note: '撞不動他，衝過去只會停在劍下：在劍外面騙他揮空，收劍的那一秒進去砍兩下就走' }
+    goliath: { edge: -0.75, note: '撞不動他，衝過去只會停在劍下：在劍外面騙他揮空，他揮完站著的那一秒進去砍兩下就走' }
   },
   /*
    * 一輪的節奏：

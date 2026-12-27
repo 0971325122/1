@@ -299,8 +299,8 @@
   }
   // 舉起來要很久、中途打不斷的重武器（V0.45 大劍）
   function heftStats(w) {
-    var h0 = w.heft, rest = w.cooldown - w.windup - w.active;
-    return [['傷害', w.damage + '（範圍內每個人都會被砍到）'], ['節奏', num(w.cooldown, 2) + ' 秒一下：舉劍 ' + num(w.windup, 2) + ' 秒、揮出 ' + num(w.active, 2) + ' 秒、收劍 ' + num(rest, 2) + ' 秒'], ['攻擊距離', w.range + ' px（' + w.arc + '°）'],
+    var h0 = w.heft, rest = w.cooldown - w.windup - w.active - (h0.recover || 0);
+    return [['傷害', w.damage + '（範圍內每個人都會被砍到）'], ['節奏', num(w.cooldown, 2) + ' 秒一下：舉劍 ' + num(w.windup, 2) + ' 秒、揮出 ' + num(w.active, 2) + ' 秒、後搖 ' + num(h0.recover, 2) + ' 秒、收劍 ' + num(rest, 2) + ' 秒'], ['後搖', '揮完站在原地 ' + num(h0.recover, 2) + ' 秒：不能走、不能轉、不能放技能，攻擊間隔照樣在算'], ['體力', '每一刀消耗 ' + pct(h0.stamina) + '，不夠就舉不起來；勇士歌利亞作用中不耗體力、也沒有後搖'], ['攻擊距離', w.range + ' px（' + w.arc + '°）'],
       ['舉劍', '地上顯示範圍，敵我都看得到；可以慢慢走（移動速度 ×' + num(w.swingMoveMult, 2) + '）、轉方向，揮出的瞬間鎖定方向'], ['打不斷', '舉劍到揮完，受到的暈眩等控制等這一刀揮完才生效'],
       ['打中舉盾的人', '傷害照格擋規則，但強制把他推走約 ' + num(h0.shove) + ' px（無視「不屈」；Boss、神父除外）；滑到牆或掩體再受 ' + num(h0.crash) + ' 傷害，盾擋不掉'], ['無視護甲', '護甲吸收不到傷害；盾照樣擋得住'], ['硬直', '打中後 ' + num(h0.stagger, 2) + ' 秒不能動、不能出手（舉盾擋下的不算）'], ['擊退', String(w.knockback)], ['彈匣容量', '不用彈藥'], ['暴擊率', '不會暴擊']];
   }

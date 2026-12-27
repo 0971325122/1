@@ -74,7 +74,7 @@ const OX = 400, OY = 320;
     assert(!GO.test && !GO.npc && CH.allowed('goliath', false) && CH.visible(false).some((c) => c.id === 'goliath'), '不是正式角色');
     assert(GO.stats.hp === 300 && GO.stats.speed === 44 && GO.stats.body.r === 16 && GO.stats.body.walk === 7 && GO.weapons.join() === 'colossusblade', '生命、移速、受擊半徑、武器');
     assert(BLADE.damage === 130 && BLADE.cooldown === 4 && BLADE.windup === 0.9 && BLADE.active === 0.15 && BLADE.range === 80 && BLADE.arc === 170 && BLADE.crit === 0 && BLADE.knockback > 0, '大劍');
-    assert(BLADE.heft.shove === 140 && BLADE.heft.crash === 40 && BLADE.heft.armor === true && BLADE.heft.stagger === 0.3, '格擋'); assert(GO.plating && GO.plating.name === '重甲' && GO.plating.taken === 0.4, '重甲'); assert(GO.resist.knockback === 0 && GO.resist.flinch === 0 && GO.resist.stun === 1 && GO.resist.noSlow && CH.anchored(GO, 0), '被動');
+    assert(BLADE.heft.shove === 140 && BLADE.heft.crash === 40 && BLADE.heft.armor === true && BLADE.heft.stagger === 0.3 && BLADE.heft.recover === 1 && BLADE.heft.stamina === 0.3, '格擋、後搖、體力'); assert(GO.plating && GO.plating.name === '重甲' && GO.plating.taken === 0.4, '重甲'); assert(GO.resist.knockback === 0 && GO.resist.flinch === 0 && GO.resist.stun === 1 && GO.resist.noSlow && CH.anchored(GO, 0), '被動');
     assert(GO.skills[2] === null && !GO.ult && !GO.flight && !GO.slide && !GO.sets && !GO.aux, '多了別的技能');
     assert(SOR.cooldown === 14 && SOR.range === 40 && SOR.ask === 3 && SOR.denyCooldown === 1 && SOR.lift === 0.4 && SOR.throwRange === 240 && SOR.radius === 60 && SOR.damage === 40 && SOR.stun === 0.8 && SOR.boost === 0.25 && SOR.boostTime === 3, 'Q');
     assert(CHA.cooldown === 75 && CHA.duration === 5.5 && CHA.speed === 80 && CHA.swing === 1 && CHA.windup === 0.35, 'E');
@@ -118,6 +118,22 @@ const OX = 400, OY = 320;
     const HURT = ['damage', 'dps', 'hpFrac', 'bossDamage', 'strikeDamage', 'nailDamage', 'pinDamage', 'burnDps', 'tickDamage', 'blastDamage', 'bashDamage', 'clawDamage', 'drain', 'slash1', 'burstDamage'], bad = [];
     for (const c of CH.list) for (const k of c.allSkills || []) if (k && k.kind !== 'weapon' && HURT.some((f) => k[f] > 0) && T.skill[k.kind] === undefined) bad.push(c.id + '/' + k.kind); assert(!bad.length, '技能沒寫：' + bad);
     const mix = []; for (const c of CH.list) { const m = {}; for (const k of c.allSkills || []) { if (!k || T.skill[k.kind] === undefined || k.kind === 'sever' || k.kind === 'crusade' || k.kind === 'impale') continue; const key = (k.set === 1 ? 'b' : 'a') + k.slot + (k.kind === 'diffuse' || k.kind === 'pikes' ? k.kind : ''); if (m[key] !== undefined && m[key] !== T.skill[k.kind]) mix.push(c.id + '/' + k.kind); m[key] = T.skill[k.kind]; } } assert(!mix.length, '混在一起：' + mix);
+  });
+  await test('後搖：揮完一秒不能走、不能轉、不能放技能、不能丟東西；攻擊間隔照樣在算；控制馬上生效；勇士歌利亞沒有', () => {
+    const swing = () => { tap(room, A, IN.FIRE, 1); run(room, 60, () => !A.gs); };
+    set({ x: 200 }); const t0 = room.time; swing(); near(room.time - t0, 1.1, 0.1, '揮完'); near(go(room, A).spent, 1, 0.04, '後搖'); A.in.bits = IN.RIGHT | E; A.in.aim = 1; const x = A.x, thr = J(A.thr || A.th || 0); run(room, 27);
+    assert(Math.abs(A.x - x) < 0.01 && !A.gol && Math.abs(A.aim) < 0.01, '後搖中走得動、轉得動或放得出技能'); assert(A.snap.p.find((r) => r[0] === A.id)[7] === ACT.SPENT, '動作代號'); assert(J(A.thr || A.th || 0) === thr, '丟了東西');
+    A.in.bits = IN.RIGHT; run(room, 6); assert(A.x > x + 1 && Math.abs(A.aim - 1) < 0.01, '一秒之後還動不了');
+    set({ x: 200 }); A.in.bits = IN.FIRE; const at = []; run(room, 250, () => { const e = ev(A, 'gsw').length; if (e > at.length) at.push(room.time); }); A.in.bits = 0; assert(at.length >= 2, '只揮了 ' + at.length); near(at[1] - at[0], 4, 0.05, '間隔');
+    set(); swing(); assert(room.time < A.spent, '沒有後搖'); hurt(A, X, 1, { stun: 0.5 }); assert(room.time < A.stunUntil, '後搖中的暈眩沒有馬上生效');
+    set({ x: 200 }); room.debug(A, { cmd: 'goliath', champ: 5 }); swing(); assert(A.spent === 0 && room.time >= A.lockUntil, '勇士歌利亞也有後搖');
+    set({ x: 200 }); swing(); A.hp = 1; hurt(A, X, 500, { nobonus: true }); assert(!A.alive); place(room, A, OX, OY, 0); assert(A.spent === 0, '重生還留著後搖');
+  });
+  await test('體力：開始舉的時候扣 30%，不夠就舉不起來（給提示），回復夠了按著就會舉；勇士歌利亞不扣；衝刺和揮劍用同一條', () => {
+    set({ x: 200 }); assert(A.st === 100); tap(room, A, IN.FIRE, 1); assert(A.gs && A.st < 73 && A.st >= 70, '扣成 ' + A.st); run(room, 130);
+    set({ x: 200 }); A.st = 20; A.in.bits = IN.FIRE; run(room, 5); assert(!A.gs && ev(A, 'dry').length === 1, '體力不夠也舉得起來、或沒有提示'); const t = room.time; run(room, 60, () => !!A.gs); near(room.time - t, 0.27, 0.12, '回復到 30 的時間'); assert(A.st < 3, '扣完剩 ' + A.st); A.in.bits = 0; run(room, 130);
+    set({ x: 200 }); room.debug(A, { cmd: 'goliath', champ: 5 }); A.st = 5; A.ex = 1; tap(room, A, IN.FIRE, 1); assert(A.gs && A.st >= 5, '勇士歌利亞扣了體力'); run(room, 60);
+    set({ x: 200 }); A.st = 10; tap(room, A, IN.FIRE, 1); run(room, 30); assert(!A.gs, '點一下不該記到體力夠了才舉');
   });
   await test('舉劍時可以慢慢走、可以轉方向；揮出的瞬間鎖定方向', () => {
     set({ x: 200 }); A.in.bits = IN.FIRE | IN.RIGHT; run(room, 3); A.in.bits = IN.RIGHT; const x = A.x; run(room, 15); const v = (A.x - x) / 0.5; assert(v > 10 && v < 40, '舉劍時每秒走 ' + v.toFixed(0)); assert(A.snap.p.find((r) => r[0] === A.id)[7] === ACT.HEFT, '動作代號'); A.in.bits = 0;
@@ -220,9 +236,9 @@ const OX = 400, OY = 320;
     A.in.bits = IN.FIRE; const hits = [], up = []; run(room, sec(5), () => { for (const e of A.evs) { if (e[0] === 'hit') { hits.push(room.time); assert(e[3] === 130, '傷害 ' + e[3]); } if (e[0] === 'gsw') up.push(e[3]); } A.evs.length = 0; X.hp = 900; X.x = OX + 40; X.y = OY; X.kvx = X.kvy = 0; }); A.in.bits = 0; near(hits[2] - hits[1], 1, 0.05, '間隔'); assert(up[0] === 0.35, '舉劍 ' + up[0]);
     run(room, sec(5), () => !A.gol); near(room.time - t0, 5.5, 0.07, '持續'); near(A.ccd[CHA.cdUid] - room.time, 75, 0.1, '冷卻'); return hits.length + ' 刀';
   });
-  await test('死亡提早結束，冷卻照算、重生不重置；收劍途中開也會照新的節奏', () => {
+  await test('死亡提早結束，冷卻照算、重生不重置；後搖結束、還在收劍的時候開也會照新的節奏', () => {
     set(); tap(room, A, E, 1); run(room, 10); A.hp = 1; hurt(A, X, 50); assert(!A.alive && !A.gol); near(A.ccd[CHA.cdUid] - room.time, 75, 0.1); A.respawnAt = room.time + 1; run(room, 40); assert(A.alive, '沒有重生'); assert(A.ccd[CHA.cdUid] - room.time > 70 && A.snap.me.cds[1] > 70, '重生後重置了');
-    set({ x: 200 }); tap(room, A, IN.FIRE, 1); run(room, sec(1.1)); assert(!A.gs && A.nextFire[A.w] - room.time > 1.2); tap(room, A, E, 1); assert(A.nextFire[A.w] - room.time < 0.1, '還要等 ' + (A.nextFire[A.w] - room.time));
+    set({ x: 200 }); tap(room, A, IN.FIRE, 1); run(room, sec(2.1)); assert(!A.gs && A.nextFire[A.w] - room.time > 1.2); tap(room, A, E, 1); assert(A.nextFire[A.w] - room.time < 0.1, '還要等 ' + (A.nextFire[A.w] - room.time));
   });
 
   group('其他模式');

@@ -50,7 +50,7 @@
     if (e.act === ACT.HEFT) { s.raise = r ? clamp01((now - r.t) / r.up) : 1; return GO.pick(s); }
     if (e.act === ACT.HOIST) { s.hoist = v.goLift === undefined ? 1 : now - v.goLift; return GO.pick(s); }
     if (v.goToss !== undefined && now - v.goToss >= 0) s.toss = now - v.goToss;
-    if (v.goCut !== undefined) { t = now - v.goCut - 0.15; cd = r && r.up < 0.6 ? 0.36 : 0.95; if (t >= 0 && t < cd) { s.recover = t; s.slow = cd; } }
+    if (v.goCut !== undefined) { t = now - v.goCut - 0.15; cd = r && r.up < 0.6 ? 0.36 : 1; if (t >= 0 && t < cd) { s.recover = t; s.slow = cd; } }
     if (v.goRoar !== undefined && now - v.goRoar >= 0) s.roar = now - v.goRoar;
     return GO.pick(s);
   }
@@ -206,6 +206,8 @@
   var HO = {};
   function hudOf(mm) { var l = mm.gl; HO.on = !!l; HO.ask = l ? l[0] : 0; HO.left = l ? l[1] : 0; HO.champ = l ? l[2] : 0; HO.mates = !!(l && l[3]); HO.gq = mm.gq || null; HO.boost = mm.bs2 || 0; return HO; }
 
+  // 體力不夠、舉不起來（V0.49.1；伺服器的 'dry'）
+  function tired(e, H) { var w = e && WP[e.w]; if (w && w.heft && w.heft.stamina) H.toast('體力不足：揮一刀要 ' + Math.round(w.heft.stamina * 100) + '% 體力', '#c9c6d2'); }
   function guard(name, fn, draws, fallback) {
     return function (g) {
       calls[name] = (calls[name] || 0) + 1; if (draws && g && g.save) g.save();
@@ -216,7 +218,7 @@
   }
   PA.Colossus = {
     isMine: isMine, isGoliath: isGoliath, marked: marked, hudOf: hudOf, rise: guard('rise', rise, false, 0), pose: guard('pose', pose, false, 0), over: guard('over', over, true), drawMark: guard('drawMark', drawMark, true), drawGround: guard('drawGround', drawGround, true), drawTop: guard('drawTop', drawTop, true),
-    update: guard('update', update), ambient: guard('ambient', ambient), step: guard('step', step), onHit: guard('onHit', onHit), onSkill: guard('onSkill', onSkill, false, true), onEvent: guard('onEvent', onEvent), reset: reset,
+    update: guard('update', update), ambient: guard('ambient', ambient), step: guard('step', step), onHit: guard('onHit', onHit), onSkill: guard('onSkill', onSkill, false, true), onEvent: guard('onEvent', onEvent), tired: guard('tired', tired), reset: reset,
     debug: { calls: calls, errs: errSeen, lists: { bits: bits, shots: shots, scars: scars }, get asks() { return asks; }, store: store }
   };
 })();

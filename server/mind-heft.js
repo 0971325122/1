@@ -30,6 +30,8 @@ const L_pod = (M, f) => M.look.pods.length > 0 && M.podHp(f.id) > 0;
 P.heldNow = function (f) { return f.still > 0.35 || stunned(f); };
 
 // ------------------------------------------------------------------ 自己拿大劍
+// 下一刀要留幾點體力（V0.49.1；不是大劍、勇士歌利亞作用中 = 0）
+P.heftNeed = function (m) { const w = this.arm.w; return w.heft && w.heft.stamina && !CH.lureOf(m.lx).champ ? w.heft.stamina * this.eq.stMax : 0; };
 // 我現在舉劍，t 秒後揮下來打得到他的機會：他動不了就一定中；不然看他跑不跑得出去（後面有牆就跑不遠）
 P.heftOdds = function (f, now, t) {
   const a = this.arm, R = a.R - 3, m = this.look.me, free = Math.max(0, t - Math.max(f.still, stunned(f) ? 0.45 : 0, this.cantCast(f, now) * 0.6) - 0.22), G = gapsOf(this.look.map);
@@ -41,9 +43,14 @@ P.heftOdds = function (f, now, t) {
   const p = clamp((R - f.d) / Math.max(12, far - f.d), 0, 1);
   return clamp(p * 0.55 + (f.chase ? 0.3 : 0) + (f.arm.gun || f.away ? 0 : 0.12) + (f.wind ? 0.2 : 0), 0, 0.9) * (f.d - (f.chase ? f.v * t : 0) <= R ? 1 : 0);
 };
+// 對手也拿大劍（V0.49.1）：揮完要站一秒，他的劍還好著的話先出手的吃虧——等他先揮。他揮過了、動不了、有人幫忙的時候就不等
+P.heftWait = function (f, now) {
+  const a = this.arm; if (!a.w.heft || !f.arm.w || !f.arm.w.heft || this.plan.id === 'last' || CH.lureOf(this.look.me.lx).champ || CH.lureOf(f.t.lx).champ || f.still > 0.3) return false;
+  return f.ready < 1.2 && f.t.act !== ACT.HEFT && f.t.act !== ACT.CLEAVE && !(this.tm.on && this.knownMates(now).some((o) => hyp(o.x - f.x, o.y - f.y) < 180));
+};
 // 打法資料的 hold：這一刀值得舉嗎。旁邊有別人也在劍下就一起算；身邊有隊友會幫我控人的時候挑一點
 P.heftHold = function (f, now) {
-  const a = this.arm; if (!a.w.heft) return false; let p = 0; for (const g of this.near) if (g.los && this.hittable(g) && g.d < a.R + 30) p += this.heftOdds(g, now, a.wu + 0.05);
+  const a = this.arm; if (!a.w.heft) return false; if (this.heftWait(f, now)) return true; let p = 0; for (const g of this.near) if (g.los && this.hittable(g) && g.d < a.R + 30) p += this.heftOdds(g, now, a.wu + 0.05);
   const mates = this.tm.on && this.knownMates(now).some((o) => hyp(o.x - f.x, o.y - f.y) < 180);
   return p < (this.plan.id === 'last' ? 0.05 : mates ? 0.3 : 0.2);
 };

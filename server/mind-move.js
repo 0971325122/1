@@ -132,7 +132,7 @@ P.walk = function (now) {
     else if (!this.di && wp && wp.last && this.plan.id === 'loot' && !this.near.length && hyp(m.x - this.stuckX, m.y - this.stuckY) < 5 && hyp(wp.x - m.x, wp.y - m.y) > 3) { this.kick = now + 0.3; this.kickD = dirOf(wp.x - m.x, wp.y - m.y); }      // V0.49：差幾步就到補給了，卻因為旁邊是箱子停下來：直接走過去
     this.stuckX = m.x; this.stuckY = m.y; this.stuckAt = now;
   }
-  const a = this.arm, c = this.wk, can = this.canRun && !L.hud.ex && this.st > 6;
+  const a = this.arm, c = this.wk, can = this.canRun && !L.hud.ex && this.st > (this.keep && this.T && this.T.on && this.T.d < 130 && pl.id !== 'retreat' ? this.keep + 4 : 6);      // V0.49.1：快搆得到人就留著下一刀的體力
   // 這一次走位共用的數字
   c.zones = this.zonesNow(now); c.T = this.T && this.T.on ? this.T : null; c.hp = m.hp + Math.min(m.hp, L.hud.ar || 0) * 0.8; c.open = spacious(map); c.G = gapsOf(map); c.wp = wp;
   c.atk = Math.max(0, this.atkAt - now) + a.wu; c.melee = (!a.gun && !this.unarmed && !this.mounted) || a.bash;

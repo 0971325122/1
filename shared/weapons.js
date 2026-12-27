@@ -581,12 +581,13 @@
     // ------------------------------------------------------------ 88：大劍（V0.45）——角色「歌利亞」的專屬武器。
     // 使用者指定：傷害 130、3.3 秒一下（V0.47.1；原本 115、2.6 秒）、舉劍 0.9、揮出 0.15，其餘收劍、不會暴擊、格擋時強制擊退 140 px、撞牆 40 傷害；距離、角度（V0.47.1 要求更寬更長：62 → 80 px、140 → 170°）、擊退多遠、舉劍時走多快是製作端定的。
     // heft 的欄位：shove 對方舉盾擋下時強制擊退幾 px、slide 滑行幾秒、crash 滑行中撞到牆或掩體的傷害、armor true = 無視護甲（盾照樣擋得住）、
-    //             stagger 打中人的硬直幾秒（V0.48.1：不能動、不能出手；舉盾擋下的不算，「受擊硬直」的減免照算）
+    //             stagger 打中人的硬直幾秒（V0.48.1：不能動、不能出手；舉盾擋下的不算，「受擊硬直」的減免照算）、
+    //             recover 揮完之後的後搖幾秒（V0.49.1：站在原地，不能走、不能出手、不能放技能；攻擊間隔照樣在算）、stamina 每一刀要幾成體力（不夠就舉不起來）。勇士歌利亞作用中這兩樣都沒有
     {
-      id: 'colossusblade', name: '大劍', type: 'melee', key: 0, charOnly: 'goliath', body: true, trait: '歌利亞專屬・舉劍很久但打不斷・無視護甲・範圍內每個人都砍到・擋得住也推得走',
+      id: 'colossusblade', name: '大劍', type: 'melee', key: 0, charOnly: 'goliath', body: true, trait: '歌利亞專屬・舉劍很久但打不斷・無視護甲・一刀 30% 體力・範圍內每個人都砍到・擋得住也推得走',
       damage: 130, range: 80, arc: 170, cooldown: 4, windup: 0.9, active: 0.15, crit: 0,
       knockback: 340, stun: 0, moveMult: 1.0, swingMoveMult: 0.45, arcColor: '#c9ccd6',
-      heft: { shove: 140, slide: 0.5, crash: 40, armor: true, stagger: 0.3 }
+      heft: { shove: 140, slide: 0.5, crash: 40, armor: true, stagger: 0.3, recover: 1, stamina: 0.3 }
     },
     { id: 'shield_crash', name: '撞牆', type: 'skill', skill: 'shieldcrash' },
     // ------------------------------------------------------------ 90：指揮棒（V0.47）——角色「樂團指揮」的專屬武器。
@@ -808,6 +809,7 @@
     CLEAVE: 61,        // 大劍揮出去的那一下（方向鎖住）
     HOIST: 62,         // 單手抓著隊友、正要擲出去（可以慢慢走、轉方向）
     TOSSED: 63,        // 被歌利亞抓著、擲出去在空中飛（任何角色；打不到，不能行動）
+    SPENT: 68,         // V0.49.1：大劍揮完的後搖（站在原地，不能走、不能出手；方向鎖住）
     SKID: 64,          // 舉著盾被大劍推著在地上滑（任何拿盾的角色；位置由伺服器決定）
     BAT: 14,           // 角色的飛行（紅翼蝠王）：飛行途中位置由伺服器決定，打不到也抓不到
     AIR: 4,            // 全員——處刑！的滯空
@@ -1052,7 +1054,7 @@
       if (s.act === ACT.DECREE || s.act === ACT.CRUSADE || s.act === ACT.VAULT) return { mult: 0, canSprint: false };      // V0.9.5：施放中不能自己走
       if (s.act >= ACT.RISE && s.act <= ACT.DACAPO) return { mult: 0, canSprint: false };                                   // V0.47：指揮台上
       if (s.act >= ACT.SLIDE && s.act <= ACT.FURIOSO) return { mult: 0, canSprint: false };                                  // V0.43：滑步、環繞、Furioso
-      if (s.act === ACT.TOSSED || s.act === ACT.SKID) return { mult: 0, canSprint: false };                                  // V0.45：被擲出去、被推著滑
+      if (s.act === ACT.TOSSED || s.act === ACT.SKID || s.act === ACT.SPENT) return { mult: 0, canSprint: false };           // V0.45：被擲出去、被推著滑、大劍揮完的後搖
       if (s.act === ACT.HEFT || s.act === ACT.CLEAVE) { m *= w.swingMoveMult; sprint = false; }                              // V0.45：舉劍、揮劍
       if (s.act === ACT.HOIST) { m *= s.holdMove || 1; sprint = false; }                                                     // V0.45：抓著隊友
       if (s.act === ACT.BEHEAD) return { mult: 0, canSprint: false };                                                       // V0.11：連斬中不能自己走

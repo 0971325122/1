@@ -7,6 +7,7 @@
  *
  * ── 玩家身上 ─────────────────────────────────────────────────
  *   p.gs    正在揮大劍 { w, t0, hitAt, endAt, ang（null = 還在舉劍，方向跟著準心；揮出去的瞬間鎖定）, hit 打過誰, rw, stun 這段時間欠下的暈眩, todo 欠下的其他控制, lift 揮劍中被抓住 }
+ *   p.spent 大劍揮完的後搖到什麼時候（V0.49.1；不能攻擊、放技能、丟東西走共用的 p.lockUntil，這一欄只管不能走、方向鎖住）
  *   p.gsAt  上一刀是什麼時候開始舉的（開勇士歌利亞的時候用來重算下一刀）
  *   p.ask   對隊友的請求 { q, qsid, until, k, slot, uid, ok 他什麼時候同意的（0 = 還沒） }
  *   p.lf    單手抓著隊友 { q, qsid, at 幾秒擲出去, k, slot, uid }
@@ -19,6 +20,8 @@
  *   打不斷：舉劍到揮完，暈眩先記在 gs.stun、魅惑、恐懼、混亂、震懾先記在 gs.todo，揮完那一刻才開始算（時間是完整的）。被抓住、被釘住的話對方照樣貼上來，
  *           但這一刀照樣揮出去，揮完才真的動不了；踩到禮物陷阱要等揮完才會被吞。死亡才會讓這一刀消失。
  *   無視護甲、硬直（V0.48.1，武器的 heft.armor、heft.stagger）：護甲、硬血甲冑、鱗片、面具都不吸收，溢血護盾、指揮台照樣擋；硬直 = 很短的暈眩，舉盾擋下就沒有，照「受擊硬直」的減免算。
+ *   體力、後搖（V0.49.1，武器的 heft.stamina、heft.recover）：開始舉的那一刻扣體力，不夠就舉不起來；揮完站著 recover 秒，攻擊間隔照樣在算。後搖不是「打不斷」：控制在揮完那一刻就生效。
+ *           勇士歌利亞作用中開始舉的那一刀兩樣都沒有。其他來源的攻速照比例縮短後搖（和舉劍、揮出一樣）
  *   格擋：對方正舉著盾、而且真的擋到這一刀（damage() 回傳 2）就被推走。只看「正在舉盾」，所以之後新增的盾一樣適用。Boss、有「不受動搖」的人推不動；被抓住、被釘住的不推。
  *   撞牆：滑行的每一步都看有沒有走到該走的距離；被擋住就停下來，擋住他的是牆或掩體（擋子彈的東西）才受傷，水坑只是停下來。
  *   擲出：一格一格往前看，碰到建築牆、實心廢墟、門就停在前面；掩體、水坑飛得過去。落點站不下人就往回退。
@@ -50,7 +53,7 @@ const DT = CFG.DT, PR = CFG.PLAYER_R;
 const GO_KINDS = { sortie: 1, champion: 1 };
 const CRASH_W = weaponConfig.crashW;
 const REACH_SLACK = 24;          // 同意的那一刻隊友可以比請求時再遠一點（兩邊都在走路）
-const LIFT_WAIT = 1.4;           // 同意之後最多等幾秒（歌利亞剛好在揮劍）
+const LIFT_WAIT = 2.4;           // 同意之後最多等幾秒（歌利亞剛好在揮劍、在後搖）
 const SOLID = { wall: 1, door: 1 };
 
 function install(Room, T) {
@@ -64,10 +67,10 @@ function install(Room, T) {
   const who = (room, id, sid) => { const q = room.byId.get(id); return q && q.sid === sid && !q.gone ? q : null; };
 
   // ------------------------------------------------------------------ 身上的狀態
-  P.goInit = function (p) { Object.assign(p, { gs: null, gsAt: -99, ask: null, lf: null, gol: null, bst: null, skid: null }); };
+  P.goInit = function (p) { Object.assign(p, { gs: null, spent: 0, gsAt: -99, ask: null, lf: null, gol: null, bst: null, skid: null }); };
   // 正在做的事全部放掉（死亡、離開、重生、換場、換角色）。勇士歌利亞提早結束也照樣進冷卻
   P.goDrop = function (p, now) {
-    p.gs = null; p.skid = null; p.bst = null;
+    p.gs = null; p.spent = 0; p.skid = null; p.bst = null;
     if (p.ask) this.endAsk(p, now);
     if (p.lf) this.dropMate(p, now);
     if (p.gol) this.endChampion(p, now);
@@ -78,6 +81,7 @@ function install(Room, T) {
     if (p.gs) return p.gs.ang === null ? ACT.HEFT : ACT.CLEAVE;
     if (p.lf) return ACT.HOIST;
     if (p.skid) return ACT.SKID;
+    if (this.time < p.spent - EPS) return ACT.SPENT;
     return 0;
   };
   // 這個模式有沒有隊友（出擊用得上嗎）
@@ -95,16 +99,24 @@ function install(Room, T) {
   // ------------------------------------------------------------------ 大劍
   P.heftSwing = function (p, w, now, want) {
     if (!want || p.gs || p.lf || now < p.nextFire[p.w]) return;
+    const cost = this.heftCost(p, w);
+    if (cost > 0 && p.st < cost - EPS) {                // 體力不夠：舉不起來（按著不放的話，回復夠了就會舉）
+      if (now - p.lastDry > 0.8) { p.lastDry = now; this.events.push(['dry', p.id]); }
+      p.firePressT = -1; return;
+    }
     const rate = this.attackCd(p, w) / w.cooldown, k = p.gol && p.gol.k;      // 其他來源的攻速照比例算在整個動作上
     const cd = (k ? k.swing : w.cooldown) * rate, up = (k ? k.windup : w.windup) * rate, on = w.active * rate;
     p.firePressT = -1; p.chainStep = -1; p.gsAt = now;
+    if (cost > 0) { p.st = Math.max(0, p.st - cost); if (p.st <= EPS) p.ex = 1; }
     p.nextFire[p.w] = nextAttackAt(p.nextFire[p.w], now, cd);
-    p.gs = { w: p.w, t0: now, hitAt: now + up, endAt: now + up + on, ang: null, hit: new Set(), rw: this.rewindTicks(p), stun: 0, todo: [] };
+    p.gs = { w: p.w, t0: now, hitAt: now + up, endAt: now + up + on, ang: null, hit: new Set(), rw: this.rewindTicks(p), rest: k ? 0 : (w.heft.recover || 0) * rate, stun: 0, todo: [] };
     if (p.wr) this.exposeSkin(p, 1);
     if (p.invulnUntil > now) p.invulnUntil = now;        // 一出手就失去重生無敵
     p.acc.wu[w.id] = (p.acc.wu[w.id] || 0) + 1;
     this.events.push(['gsw', p.id, p.w, r2(up), r2(on)]);
   };
+  // 這一刀要幾點體力（勇士歌利亞作用中不用）
+  P.heftCost = function (p, w) { return p.gol ? 0 : (w.heft.stamina || 0) * p.eq.stMax; };
   P.tickHeft = function (p, now) {
     const s = p.gs, w = WEAPONS[s.w];
     if (now >= s.hitAt - EPS) {
@@ -117,6 +129,7 @@ function install(Room, T) {
     }
     if (now < s.endAt - EPS) return;
     p.gs = null;                                         // 揮完了：這段時間欠下的控制現在才開始算
+    if (s.rest > 0) { p.spent = s.endAt + s.rest; p.lockUntil = Math.max(p.lockUntil, p.spent); }      // 後搖
     if (s.stun > 0) { p.stunUntil = Math.max(p.stunUntil, now + s.stun); this.breakCombo(p); }
     for (const fn of s.todo) if (p.alive) fn(now);
   };
@@ -342,7 +355,7 @@ function install(Room, T) {
     const now = this.time;
     return {
       gs: p.gs ? { ang: p.gs.ang, stun: p.gs.stun, todo: p.gs.todo.length, up: p.gs.hitAt - p.gs.t0, left: p.gs.endAt - now } : null, ask: p.ask ? { q: p.ask.q, ok: !!p.ask.ok, left: p.ask.until - now } : null,
-      lift: p.lf ? p.lf.q : 0, champ: p.gol ? p.gol.until - now : 0, boost: p.bst ? p.bst.until - now : 0, skid: p.skid ? p.skid.gone : -1, toss: !!(p.air && p.air.toss)
+      spent: Math.max(0, p.spent - now), lift: p.lf ? p.lf.q : 0, champ: p.gol ? p.gol.until - now : 0, boost: p.bst ? p.bst.until - now : 0, skid: p.skid ? p.skid.gone : -1, toss: !!(p.air && p.air.toss)
     };
   };
 

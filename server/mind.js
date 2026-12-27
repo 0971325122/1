@@ -36,7 +36,7 @@ const BEAT = 2, STEP = BEAT * DT;                            // 幾個 tick 想�
 const PX = new Float64Array(S + 1), PY = new Float64Array(S + 1), FD = new Float64Array(S + 1), OUT = { x: 0, y: 0 };
 const MEMORY = 6;                                            // 看不到之後還記得幾秒
 const CLOSE = 130;
-const STUCK_ACTS = new Set([ACT.BEHEAD, ACT.OPENING, ACT.GNAW, ACT.LURE, ACT.AIR, ACT.BAT, ACT.WRATH, ACT.ASSAULT, ACT.POUNCE, ACT.FEED, ACT.COCOON, ACT.DECREE, ACT.CRUSADE, ACT.VAULT, ACT.TOSSED, ACT.SKID,
+const STUCK_ACTS = new Set([ACT.BEHEAD, ACT.OPENING, ACT.GNAW, ACT.LURE, ACT.AIR, ACT.BAT, ACT.WRATH, ACT.ASSAULT, ACT.POUNCE, ACT.FEED, ACT.COCOON, ACT.DECREE, ACT.CRUSADE, ACT.VAULT, ACT.TOSSED, ACT.SKID, ACT.SPENT,
   ACT.HEXAIM, ACT.HEXCAST, ACT.HEXSKILL, ACT.HEXDOOM, ACT.GULP, ACT.FLUE, ACT.HOMURA, ACT.SANZEN, ACT.RUSH, ACT.DRAGON, ACT.SLIDE, ACT.ORBIT, ACT.FURIOSO]);
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -353,6 +353,7 @@ class Mind {
     this.muted = (m.fl & (FL.MUTE | FL.FEAR)) !== 0 || CH.nailedOfBits(m.bits) || CH.lureOf(m.lx).envied && h.mu > 0;
     this.busy = this.helpless || now < this.lockTo || !!this.wind || STUCK_ACTS.has(m.act) || m.act === ACT.HEFT || m.act === ACT.CLEAVE || m.act === ACT.HOIST;
     this.atkAt = vf ? Math.max(this.shotAt, this.swAt) + this.lastCd : (a.gun ? this.shotAt : this.swAt) + a.cd;             // 下一次出得了手是什麼時候
+    { const n = this.heftNeed(m); this.keep = n; if (n > this.st) this.atkAt = Math.max(this.atkAt, now + (n - this.st) / (CFG.STAMINA_REGEN * (this.eq.regenMult || 1))); }      // V0.49.1：大劍要體力，不夠就要等回復
     if (now < this.swapAt + 0.3) this.atkAt = Math.max(this.atkAt, this.swapAt + 0.3);
     this.unarmed = !!(c.hunger || CH.skillOfKind(c, 'hurl')) && this.spears.has(m.id) && !a.bash;
     // 現在按得下去的技能
@@ -477,6 +478,7 @@ class Mind {
     else if (t.stunTo > now) s = t.stunTo - now;
     if (t.act === ACT.BEHEAD) { const k = CH.skillOfKind(t.c, 'behead'); s = Math.max(s, (t.act0[ACT.BEHEAD] || now) + (k ? k.total + k.recover : 0.6) - now); }
     else if (t.act === ACT.SANZEN) { const k = CH.skillOfKind(t.c, 'sanzen'); s = Math.max(s, (t.act0[ACT.SANZEN] || now) + (k ? k.total : 5) - now); }
+    else if (t.act === ACT.SPENT) s = Math.max(s, (t.act0[ACT.SPENT] || now) + (Mind.hefty(t.c) ? Mind.hefty(t.c).heft.recover : 0.5) - now, 0.1);      // V0.49.1：大劍揮完站著不能動
     else if (t.act === ACT.OPENING || t.act === ACT.GNAW || t.act === ACT.FEED || t.act === ACT.HEXAIM || t.act === ACT.HEXCAST || t.act === ACT.HEXSKILL || t.act === ACT.SKID) s = Math.max(s, 0.4);
     if (CH.nailedOfBits(t.bits) || CH.pinOfBits(t.bits)) s = Math.max(s, 0.5);
     if (t.act === ACT.LURE && !CH.lureOf(t.lx).flee) s = Math.max(s, t.lureTo - now, 0.12);      // 被魅惑：不能操作，慢慢往魅魔走

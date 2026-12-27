@@ -1683,7 +1683,7 @@
         break;
       }
       case 'rl': p = posOf(id); if (p && !quiet) Audio.play('reload', p.x, p.y, e[2], id === me ? 1 : 0.6); break;
-      case 'dry': p = posOf(id); if (p && !quiet) Audio.play('dry', p.x, p.y); break;
+      case 'dry': p = posOf(id); if (p && !quiet) Audio.play('dry', p.x, p.y); if (id === me && CO && !quiet) CO.tired(entOf(id), HUD); break;
       case 'w': p = posOf(id); if (p && !quiet && id !== me) Audio.play('swap', p.x, p.y, undefined, 0.5); break;
       case 'pick': {
         var sups = PA.MAP.supplies || [], sp = sups[e[2]];

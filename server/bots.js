@@ -323,6 +323,8 @@ class Bot {
     this.alertX = q.x + (this.rnd() - 0.5) * 30; this.alertY = q.y + (this.rnd() - 0.5) * 30;
   }
 
+  // 衝刺要留多少體力：一般 20；拿大劍的要留下一刀的（V0.49.1），不然會一直停在 20、永遠舉不起來
+  spare() { const w = WEAPONS[this.p.w]; return w.heft ? 20 + this.room.heftCost(this.p, w) : 20; }
   send(bits, aim) {
     this.aim = normAngle(aim);
     this.room.onInput(this.p, [++this.seq, bits & CFG.IN_MAX, Math.round(this.aim * 1000) / 1000, clamp(Math.round(this.aimD || 0), 0, 2000)]);
@@ -464,7 +466,7 @@ class Bot {
         this.checkStuck(mb, now);
         this.aimD = o.aimD;
         const mx = this.L.turn * (p.flashUntil > now ? 0.5 : 1);
-        this.send(o.bits | mb | (mb && run && !p.ex && p.st > 20 ? IN.SPRINT : 0), this.aim + clamp(angDiff(o.aim, this.aim), -mx, mx));
+        this.send(o.bits | mb | (mb && run && !p.ex && p.st > this.spare() ? IN.SPRINT : 0), this.aim + clamp(angDiff(o.aim, this.aim), -mx, mx));
         return;
       }
     }
@@ -477,7 +479,7 @@ class Bot {
     if (hzMove && w.circle && (od || p.bag.length || !tgt || this.phase !== 2)) {
       let mb = now < this.unstickUntil ? this.steerDir(this.unstickDir) : (hzMove.stay ? 0 : this.follow(hzMove.x, hzMove.y, now));
       this.checkStuck(mb, now);
-      if (mb && !hzMove.slow && !p.ex && p.st > 20) mb |= IN.SPRINT;
+      if (mb && !hzMove.slow && !p.ex && p.st > this.spare()) mb |= IN.SPRINT;
       const ma = Math.atan2(hzMove.y - p.y, hzMove.x - p.x);
       this.send(mb, hzMove.stay ? this.aim : this.aim + clamp(angDiff(ma, this.aim), -this.L.turn, this.L.turn));
       return;
@@ -494,7 +496,7 @@ class Bot {
       }
       this.aimD = o.aimD;
       const mx = this.L.turn * (p.flashUntil > now ? 0.5 : 1);
-      this.send(o.bits | mb | (mb && run && !p.ex && p.st > 20 ? IN.SPRINT : 0), o.turn ? this.aim + clamp(angDiff(o.aim, this.aim), -mx, mx) : o.aim);
+      this.send(o.bits | mb | (mb && run && !p.ex && p.st > this.spare() ? IN.SPRINT : 0), o.turn ? this.aim + clamp(angDiff(o.aim, this.aim), -mx, mx) : o.aim);
       return;
     }
 
@@ -538,7 +540,7 @@ class Bot {
     else if (move) mb = move.dir !== undefined ? this.steerDir(move.dir) : this.follow(move.x, move.y, now);
     if (mb && room.wards.length && this.wardAhead(mb)) mb = 0;      // V0.27：前面是敵方的結界，停在邊界前面，不去撞
     bits |= mb;
-    if (mb && sprint && !p.ex && p.st > 20) bits |= IN.SPRINT;
+    if (mb && sprint && !p.ex && p.st > this.spare()) bits |= IN.SPRINT;
     this.checkStuck(mb, now);
 
     // 轉身（有最大速度）
