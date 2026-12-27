@@ -85,7 +85,7 @@
    * game.js 有放進 s 就用 s 的，沒有就直接讀 Net.me（兩邊是同一份伺服器資料）。
    * 對戰畫面只顯示被動 noble 的「狀態名」（noble.state），不顯示它的名稱（noble.name）——使用者指定的。
    */
-  var LURE_ROWS = ['cz', 'pn', 'tg', 'cl', 'eb', 'sd', 'ty', 'fl', 'ds', 'aj', 'bw', 'ed', 'hx', 'bd', 'hf', 'fc', 'fo', 'ft', 'fs', 'fp', 'vx', 'mo', 'nh', 'hh', 'gr', 'sg', 'se', 'lg'], STAGE_NUM = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ'], stageUpTimer = null, lureSrcN = -1, lureSrcC = null;
+  var LURE_ROWS = ['cz', 'pn', 'tg', 'cl', 'eb', 'sd', 'ty', 'fl', 'ds', 'aj', 'bw', 'ed', 'hx', 'bd', 'hf', 'fc', 'fo', 'ft', 'fs', 'fp', 'vx', 'mo', 'nh', 'hh', 'gr', 'hy', 'nt', 'rg', 'sg', 'se', 'lg'], STAGE_NUM = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ'], stageUpTimer = null, lureSrcN = -1, lureSrcC = null;
   function lureF(s, key) { if (s && s[key] !== undefined && s[key] !== null) return s[key]; var mm = PA.Net && PA.Net.me; return mm && mm[key] !== undefined ? mm[key] : null; }
   function secs(v) { return (Math.round(Math.max(0, v) * 10) / 10).toFixed(1) + ' 秒'; }
   function pctOf(v) { return Math.round(v * 100) + '%'; }
@@ -97,7 +97,7 @@
   function stageLocked(ch, wid, stage) { return !!ch && !!ch.stageLocks && !!PA.CHARACTERS.stageWeaponOpen && !PA.CHARACTERS.stageWeaponOpen(ch, wid, stage); }
   // 第二套技能組是不是還鎖著（有 Net.setOpen 就問它，沒有就照階段自己算）
   function setLocked(ch, stage) {
-    if (!ch || !ch.sets || !(ch.sets.lockStage > 0)) return false;
+    if (!ch || !ch.sets || !(ch.sets.lockStage > 0 || ch.sets.lockTears > 0)) return false;
     var N = PA.Net;
     try { if (N && typeof N.setOpen === 'function') return !N.setOpen(); } catch (e) { /* 照階段自己算 */ }
     return PA.CHARACTERS.setOpen ? !PA.CHARACTERS.setOpen(ch, stage) : false;
@@ -230,18 +230,21 @@
   }
   // ---- V0.51（女妖這一類）：輓歌手稿。每得到一層淚水多寫一行，換階段時整頁翻過去。s.elegy 見 elegy.js 的 hudOf
   var ELEGY = ['今夜有人沒有回家', '燈還亮著，門沒有關', '我數過所有的名字', '數到一半，雨停了', '白的蝶停在他手上', '黑的蝶停在他心口', '花留給還醒著的人', '土留給我', '我哭的時候，誰都別應', '因為下一個名字是你'];
+  // 背面（第二組技能，V0.53）：字是倒過來寫的
+  var VERSO = ['這首歌從未唱過', '我不在此處', '你們會活著', '安靜，聽'];
   function elegyHud(s) {
-    var box = el['hud-elegy'], m = s.elegy, T = s.char && s.char.tears, on = !!(box && T && m && m.on), i, d, st, from, sig; if (!box) return;
+    var box = el['hud-elegy'], m = s.elegy, T = s.char && s.char.tears, on = !!(box && T && m && m.on), i, d, st, from, sig, back = !!s.gi; if (!box) return;
     if (last.elOn !== on) { last.elOn = on; cls(box, 'hidden', !on); last.elN = last.elS = last.elF = undefined; if (on) box.title = T.name + '：' + T.desc; } if (!on) return;
     st = T.stages[m.stage]; from = st.at;
-    if (last.elN !== m.tears) {
-      var flip = last.elS !== undefined && last.elS !== m.stage, more = last.elN !== undefined && m.tears > last.elN; last.elN = m.tears; last.elS = m.stage;
-      el['hud-elegy-name'].textContent = st.name; el['hud-elegy-n'].textContent = m.tears + '／' + T.max; d = el['hud-elegy-lines']; while (d.firstChild) d.removeChild(d.firstChild);
-      for (i = Math.max(1, from); i <= m.tears; i++) { var p = document.createElement('p'); p.textContent = ELEGY[i - 1] || ''; if (i === m.tears && more) p.className = 'new'; d.appendChild(p); }      // 這一頁：從這個階段的第一行開始
+    if (last.elN !== m.tears || last.elB !== back) {
+      var flip = (last.elS !== undefined && last.elS !== m.stage) || (last.elB !== undefined && last.elB !== back), more = !back && last.elB === back && last.elN !== undefined && m.tears > last.elN; last.elN = m.tears; last.elS = m.stage; last.elB = back; cls(box, 'back', back);
+      el['hud-elegy-name'].textContent = back ? s.char.sets.list[1].name : st.name; el['hud-elegy-n'].textContent = m.tears + '／' + T.max; d = el['hud-elegy-lines']; while (d.firstChild) d.removeChild(d.firstChild);
+      if (back) VERSO.forEach(function (v) { var p1 = document.createElement('p'); p1.textContent = v; d.appendChild(p1); });
+      else for (i = Math.max(1, from); i <= m.tears; i++) { var p = document.createElement('p'); p.textContent = ELEGY[i - 1] || ''; if (i === m.tears && more) p.className = 'new'; d.appendChild(p); }      // 這一頁：從這個階段的第一行開始
       if (!m.tears) { p = document.createElement('p'); p.className = 'blank'; p.textContent = '（還沒有人寫下第一行）'; d.appendChild(p); }
       cls(box, 'full', m.tears >= T.max); if (flip) { var pg = el['hud-elegy-page']; pg.classList.remove('flip'); void pg.offsetWidth; pg.classList.add('flip'); }      // 整頁翻過去
     }
-    sig = (m.next ? 'd' : 'l') + m.bursts + '|' + m.horde; if (last.elF !== sig) { last.elF = sig; el['hud-elegy-next'].textContent = '下一發：' + (m.next ? '死蝶' : '生蝶'); cls(el['hud-elegy-next'], 'dead', !!m.next); el['hud-elegy-burst'].textContent = m.tears >= T.max ? '寫完了' : '引爆 ' + m.bursts + '／' + T.bursts + (m.horde ? '　喪屍 ' + m.horde + '／' + T.horde : ''); }
+    sig = (m.tears >= T.max ? 'x' : '') + (m.next ? 'd' : 'l') + m.bursts + '|' + m.horde; if (last.elF !== sig) { last.elF = sig; el['hud-elegy-next'].textContent = '下一發：' + (m.next ? '死蝶' : '生蝶'); cls(el['hud-elegy-next'], 'dead', !!m.next); el['hud-elegy-burst'].textContent = m.tears >= T.max ? 'X 翻面' : '引爆 ' + m.bursts + '／' + T.bursts + (m.horde ? '　喪屍 ' + m.horde + '／' + T.horde : ''); }
   }
   // ---- V0.47（樂團指揮）：指揮台還剩多少、正在演奏哪一首、一排樂譜（V0.48）、建議；慢板的時候另外一塊「全場的生命」。s.mae 見 ensemble.js 的 hudOf
   function maeHud(s, width) {
@@ -757,7 +760,7 @@
       var czv = s.alive ? lureF(s, 'cz') : null, charmed = !!(czv && czv[0] > 0);
       if (el['hud-lure']) {
         var ajv = s.alive ? (lureF(s, 'aj') || 0) : 0, bwv = s.alive ? (lureF(s, 'bw') || 0) : 0, edv = s.alive ? (lureF(s, 'ed') || 0) : 0, dsv = s.alive ? (lureF(s, 'ds') || 0) : 0;
-        var hxv = s.alive ? s.hf || 0 : 0, flv = s.alive ? s.fl || 0 : 0, anyL = charmed || flv > 0 || ajv > 0 || bwv > 0 || edv > 0 || dsv > 0 || hxv > 0 || !!(s.alive && s.yl) || !!(s.alive && s.mm && (s.mm[2] > 0 || s.mm[3] > 0)) || !!(s.alive && s.masq && s.masq.vx) || !!(s.alive && s.elegy && (s.elegy.life || s.elegy.death || s.elegy.no > 0 || s.elegy.half > 0 || s.elegy.grief > 0)) || !!(s.alive && s.mae && ((s.mae.song && !(s.mae.on && s.mae.play)) || s.mae.foe || s.mae.lag > 0)), fat = s.alive && s.fate ? s.fate : null, fatOn = !!fat && !!(fat.cov || fat.tied || fat.mark || fat.fv); anyL = anyL || fatOn;
+        var hxv = s.alive ? s.hf || 0 : 0, flv = s.alive ? s.fl || 0 : 0, anyL = charmed || flv > 0 || ajv > 0 || bwv > 0 || edv > 0 || dsv > 0 || hxv > 0 || !!(s.alive && s.yl) || !!(s.alive && s.mm && (s.mm[2] > 0 || s.mm[3] > 0)) || !!(s.alive && s.masq && s.masq.vx) || !!(s.alive && s.elegy && (s.elegy.verso || s.elegy.life || s.elegy.death || s.elegy.no > 0 || s.elegy.half > 0 || s.elegy.grief > 0)) || !!(s.alive && s.mae && ((s.mae.song && !(s.mae.on && s.mae.play)) || s.mae.foe || s.mae.lag > 0)), fat = s.alive && s.fate ? s.fate : null, fatOn = !!fat && !!(fat.cov || fat.tied || fat.mark || fat.fv); anyL = anyL || fatOn;
         if (last.lureOn !== anyL) { last.lureOn = anyL; cls(el['hud-lure'], 'hidden', !anyL); }
         if (anyL || last.lureWas) {
           last.lureWas = anyL;
@@ -791,6 +794,11 @@
           lureRow('nh', !!ely && ely.no > 0, '無法回復', '回復生命沒有作用', ely && ely.no > 0 ? secs(ely.no) : '');
           lureRow('hh', !!ely && ely.half > 0 && !(ely.no > 0), '治療減半', '受到的治療 −50%', ely && ely.half > 0 ? secs(ely.half) : '');
           lureRow('gr', !!ely && ely.grief > 0, '哀傷', '受到的傷害 +10%', ely && ely.grief > 0 ? secs(ely.grief) : '');
+          var vso = ely && ely.verso, VR = CHS.skillOfKind(ELC, 'rewrite');      // V0.53（女妖的第二組）
+          lureRow('hy', !!vso && vso.boonT > 0, CHS.truths[2], vso && vso.boonT > 0 ? PA.Verso.boonText(vso.boon) : '', vso ? secs(vso.boonT) : '', VR.name + '：' + VR.desc);
+          lureRow('nt', !!vso && vso.absent > 0, CHS.truths[1], '無敵、不受控制', vso ? secs(vso.absent) : '');
+          if (vso && vso.hush > 0 && s.act === PA.ACT.KEEN) vso.hush = 0;      // 自己在唱
+          lureRow('rg', !!vso && (vso.ring > 0 || vso.hush > 0), vso && vso.hush > 0 ? '聲音不見了' : '耳鳴', vso && vso.hush > 0 ? '快離開她身邊' : '聽不清腳步聲', vso ? secs(vso.hush > 0 ? vso.hush : vso.ring) : '');
           var mae = s.alive ? s.mae : null, msg = mae && mae.song, mfo = mae && mae.foe, EQ = PA.Ensemble;      // V0.47（樂團指揮）
           lureRow('sg', !!msg && !(mae.on && mae.play), msg ? '♪ ' + EQ.songOf(msg[0]).en : '', msg ? EQ.say[msg[0]][0] + (msg[2] < 100 ? '（減半）' : '') + (mae.mate && mae.mate[1] >= 0 && mae.mate[1] <= 15 ? '　快從頭再奏了' : '') : '', msg ? secs(msg[1]) : '', msg ? EQ.songOf(msg[0]).desc : '');
           lureRow('se', !!mfo, mfo ? '敵方　' + EQ.songOf(mfo[0]).en : '', mfo ? EQ.say[mfo[0]][1] : '', mfo ? secs(mfo[1]) : '', mfo ? EQ.songOf(mfo[0]).desc : '');
@@ -995,14 +1003,14 @@
       }
       // ---- 技能組（X，V0.8）：有兩套技能的角色才顯示；寫現在是哪一套
       // V0.12：第二套要被動 craving 升到某一階才換得過去（sets.lockStage）——還鎖著的時候那一格畫第二套的圖示、打上鎖，下面寫第幾階段解鎖
-      var sets = (s.char && s.char.sets) || null, gi = sets ? (s.gi ? 1 : 0) : 0, gLock = !!sets && gi === 0 && setLocked(s.char, stgNow), gsig = sets ? s.char.id + ':' + gi + (gLock ? ':L' : '') : '';
+      var sets = (s.char && s.char.sets) || null, gi = sets ? (s.gi ? 1 : 0) : 0, gLock = !!sets && gi === 0 && setLocked(s.char, stgNow), gsig = sets ? s.char.id + ':' + gi + (gLock ? ':L' + (sets.lockTears && s.elegy ? s.elegy.need : '') : '') : '';
       if (last.set !== gsig) {
-        var gOpened = !!sets && !gLock && last.set === s.char.id + ':0:L';      // 剛解鎖：閃一下
+        var gOpened = !!sets && !gLock && String(last.set).indexOf(s.char.id + ':0:L') === 0;      // 剛解鎖：閃一下
         last.set = gsig;
         cls(el['hud-set'], 'hidden', !sets);
         if (sets) {
           var gset = sets.list[gi], gshow = gLock ? 1 : gi, gown = function (g) { return g.own.filter(Boolean).map(function (k) { return k.key + ' ' + k.name; }).join('、'); };
-          var glk = gLock ? stageName(s.char.craving, sets.lockStage) + '解鎖' : '';
+          var glk = !gLock ? '' : sets.lockTears ? '還要 ' + (s.elegy ? s.elegy.need : sets.lockTears) + ' 層淚水' : stageName(s.char.craving, sets.lockStage) + '解鎖';
           el['hud-set-name'].textContent = gLock ? glk : gset.name;
           el['hud-set-num'].textContent = gLock ? '🔒' : String(gi + 1);
           el['hud-set'].title = sets.name + '（X 換另一套）：' + gset.name + '　' + gown(gset) + (gLock ? '\n🔒 ' + sets.list[1].name + '（' + glk + '）：' + gown(sets.list[1]) : '');

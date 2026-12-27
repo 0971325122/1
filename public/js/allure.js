@@ -789,7 +789,7 @@
         if (me) { F.shake(noble ? 6 : 4.5, 0.4); F.hitstop(0.06); } else if (ctx.near(x, y, 240)) F.shake(2.5, 0.3);
         return;
       }
-      case 'stl': if (me) { ctx.HUD.toast('第 ' + (e[2] || 2) + ' 階段解鎖第二組技能', '#aab4c4'); if (A) A.play('dry'); } return;
+      case 'stl': if (me) { ctx.HUD.toast(e[3] > 0 ? '還要 ' + e[3] + ' 層淚水' : '第 ' + (e[2] || 2) + ' 階段解鎖第二組技能', '#aab4c4'); if (A) A.play('dry'); } return;
       case 'chm': {                                       // ['chm', 被魅惑的人, 幾秒, 誰, 來源]
         v.charmBy = e[3] || 0; v.charmT = t;
         cdef = e[3] ? ctx.charOfId(e[3]) : null;

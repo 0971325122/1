@@ -48,7 +48,7 @@ P.link = function (k, now) {
 P.stepOpen = function (n) {
   if (n === 'hit' || n.slice(0, 2) === 'w:') return true;
   const m = this.look.me, k = CH.skillOfKind(m.c, n); if (!k || this.mineCd(n) > 0.7) return false;
-  const lx = CH.lureOf(m.lx); return !m.c.sets || k.set === this.set || !(k.set >= 0) || CH.setOpen(m.c, lx.stage);
+  const lx = CH.lureOf(m.lx); return !m.c.sets || k.set === this.set || !(k.set >= 0) || CH.setOpen(m.c, lx.stage, CH.tearsOfBits(m.c, m.bits));
 };
 P.linkAt = function (C, k, now) {
   const s = about(k); C.t = now; C.hit = free(k); C.by = now + (s.wind ? 0 : s.delay) + (s.speed ? s.max / s.speed : 0) + 0.3;      // 最晚什麼時候會知道有沒有中
@@ -83,7 +83,7 @@ P.stepLate = function (C, now) {
 // 下一招在另一套技能組：先按 X 換過去（還在冷卻、還鎖著的就算了）
 P.toSet = function (kind, now) {
   const c = this.look.me.c; if (!c.sets || this.busy || now < this.setAt + c.sets.swap + 0.05) return false;
-  const k = CH.skillOfKind(c, kind); if (!k || !(k.set >= 0) || k.set === this.set || this.mineCd(kind) > 0.15 || !CH.setOpen(c, CH.lureOf(this.look.me.lx).stage)) return false;
+  const k = CH.skillOfKind(c, kind); if (!k || !(k.set >= 0) || k.set === this.set || this.mineCd(kind) > 0.15 || !CH.setOpen(c, CH.lureOf(this.look.me.lx).stage, CH.tearsOfBits(c, this.look.me.bits))) return false;
   if (!this.press(IN.SWAP)) return false; this.setAt = now; this.stats.sets = (this.stats.sets || 0) + 1; return true;
 };
 // 這一招現在因為連段要加減多少分

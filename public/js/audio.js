@@ -12,6 +12,9 @@
   var ear = { x: 0, y: 0 };
   var lastPlay = {};
 
+  var veilF = null, veilG = null, harshG = null, harshC = null, veilOn = -1, CLEAR = 20000, HARSH_MAX = 0.3;      // HARSH_MAX：蜂鳴、耳鳴最大只到這裡，音量開到最大也一樣
+  function harshVol() { return Math.min(HARSH_MAX, PA.Settings.data.volume * 0.5); }
+
   function init() {
     if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
     var AC = window.AudioContext || window.webkitAudioContext;
@@ -22,13 +25,16 @@
       comp.threshold.value = -14; comp.ratio.value = 6; comp.attack.value = 0.002; comp.release.value = 0.12;
       master = ctx.createGain(); master.gain.value = PA.Settings.data.volume;
       mute = ctx.createGain(); mute.gain.value = silent ? 0 : 1;      // V0.13：hush()，劇本用來把聲音全部關掉、再打開
-      master.connect(comp); comp.connect(mute); mute.connect(ctx.destination);
+      // V0.53：veilF、veilG = 沉默和耳鳴的時候把其他聲音關小、變模糊；harshG → harshC 是蜂鳴和耳鳴自己的一條路（有上限，不經過 veil）
+      veilF = ctx.createBiquadFilter(); veilF.type = 'lowpass'; veilF.frequency.value = CLEAR; veilG = ctx.createGain(); veilG.gain.value = 1;
+      harshG = ctx.createGain(); harshG.gain.value = harshVol(); harshC = ctx.createDynamicsCompressor(); harshC.threshold.value = -30; harshC.ratio.value = 20; harshC.attack.value = 0.001; harshC.release.value = 0.1;
+      master.connect(comp); comp.connect(veilF); veilF.connect(veilG); veilG.connect(mute); harshG.connect(harshC); harshC.connect(mute); mute.connect(ctx.destination);
       noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
       var d = noiseBuf.getChannelData(0);
       for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     } catch (e) { ctx = null; }
   }
-  PA.Settings.on(function (k, v) { if (k === 'volume' && master) master.gain.value = v; });
+  PA.Settings.on(function (k, v) { if (k === 'volume' && master) { master.gain.value = v; harshG.gain.value = harshVol(); } });
 
   // 依世界座標算音量與左右偏移；x 為 undefined 表示介面音（不衰減）
   // range（V0.17）：聽得到多遠，不給就是 520
@@ -546,6 +552,9 @@
     keen: function (d) { [0, 0.26, 0.5, 0.7].forEach(function (at, i) { noise(d, { dur: 0.16, f0: 1500, f1: 3200, type: 'bandpass', q: 2, vol: 0.2, attack: 0.08 }, at); tone(d, { dur: 0.22, f0: 330 + i * 34, f1: 294 + i * 34, wave: 'triangle', vol: 0.2, attack: 0.05 }, at); }); tone(d, { dur: 1, f0: 165, f1: 330, wave: 'sine', vol: 0.22, attack: 0.7 }); },
     wail: function (d, n) { n = Math.max(1, Math.min(5, n || 1)); var V = [1, 0.75, 1.19, 0.5, 1.5, 0.89, 1.33, 0.667, 1.06], c = [1, 3, 5, 7, 9][n - 1], i, f, at, v; for (i = 0; i < c; i++) { f = 640 * V[i]; at = i * 0.045 + (i % 2) * 0.03; v = 0.26 / Math.sqrt(c); tone(d, { dur: 0.34, f0: f * 0.82, f1: f * 1.24, wave: 'triangle', vol: v, attack: 0.07 }, at); tone(d, { dur: 0.72, f0: f * 1.24, f1: f * 0.66, wave: 'triangle', vol: v, attack: 0.05 }, at + 0.26); tone(d, { dur: 0.6, f0: f * 2.5, f1: f * 1.3, wave: 'sine', vol: v * 0.3, attack: 0.08 }, at + 0.28); } noise(d, { dur: 0.95, f0: 900, f1: 2600, type: 'bandpass', q: 1.1, vol: 0.26 + n * 0.05, attack: 0.18 }); tone(d, { dur: 0.7, f0: 82, f1: 52, wave: 'sine', vol: 0.45 }); },
     teardrop: function (d) { tone(d, { dur: 0.16, f0: 1320, f1: 660, wave: 'sine', vol: 0.3 }); tone(d, { dur: 0.3, f0: 1760, f1: 1740, wave: 'sine', vol: 0.12 }, 0.08); noise(d, { dur: 0.18, f0: 2600, f1: 4200, type: 'bandpass', q: 3, vol: 0.14, attack: 0.04 }, 0.14); },
+    // ---- V0.53（女妖的第二組）---- 倒著放的回音（越來越大聲、突然斷掉，再遠遠地回來）；三種現實：n 0 從未唱過、1 我不在此處、2 你們會活著
+    echoback: function (d) { [523, 392, 294].forEach(function (f, i) { tone(d, { dur: 0.26, f0: f, f1: f * 1.5, wave: 'triangle', vol: 0.2, attack: 0.24 }, i * 0.02); }); noise(d, { dur: 0.28, f0: 500, f1: 3400, type: 'bandpass', q: 1.4, vol: 0.5, attack: 0.25 }); tone(d, { dur: 0.3, f0: 120, f1: 46, wave: 'sine', vol: 0.8 }, 0.27); [0.42, 0.66, 0.9].forEach(function (at, i) { tone(d, { dur: 0.24, f0: 784, f1: 523, wave: 'sine', vol: 0.16 / (i + 1), attack: 0.03 }, at); noise(d, { dur: 0.16, f0: 2200, f1: 900, type: 'bandpass', q: 2, vol: 0.16 / (i + 1), attack: 0.03 }, at); }); },
+    truth: function (d, n) { [0, 0.05, 0.1].forEach(function (at) { noise(d, { dur: 0.05, f0: 3200, f1: 5200, type: 'bandpass', q: 4, vol: 0.25 }, at); }); noise(d, { dur: 0.12, f0: 5200, f1: 1200, type: 'bandpass', q: 1.5, vol: 0.45 }, 0.32); noise(d, { dur: 0.1, f0: 4600, f1: 1000, type: 'bandpass', q: 1.5, vol: 0.4 }, 0.42); [[659, 440, 587], [880, 831, 1245], [523, 659, 784]][n || 0].forEach(function (f, i) { tone(d, { dur: 0.9, f0: f, f1: f * (n === 1 ? 0.97 : 1.002), wave: n === 2 ? 'triangle' : 'sine', vol: 0.2, attack: 0.02 }, 0.55 + i * 0.09); }); },
     elegypage: function (d) { noise(d, { dur: 0.32, f0: 900, f1: 5200, type: 'bandpass', q: 0.9, vol: 0.5, attack: 0.08 }); noise(d, { dur: 0.08, f0: 2400, f1: 800, vol: 0.4 }, 0.3); [220, 262, 330, 440].forEach(function (f, i) { tone(d, { dur: 1.1, f0: f, f1: f * 0.997, wave: 'triangle', vol: 0.13, attack: 0.03 }, 0.3 + i * 0.09); }); },
     batonwave: function (d) { noise(d, { dur: 0.09, f0: 2200, f1: 6400, type: 'bandpass', q: 2.2, vol: 0.3, attack: 0.02 }); tone(d, { dur: 0.22, f0: 880, f1: 874, wave: 'triangle', vol: 0.16 }); tone(d, { dur: 0.16, f0: 1319, f1: 1312, wave: 'sine', vol: 0.1 }, 0.03); },
     batonhit: function (d) { tone(d, { dur: 0.14, f0: 587, f1: 392, wave: 'triangle', vol: 0.32 }); noise(d, { dur: 0.05, f0: 3000, f1: 900, vol: 0.35 }); },
@@ -896,7 +905,30 @@
   // V0.27（三千大世界）：聲音變小（k = 剩幾成，1 = 恢復）。和 hush() 用同一個音量；劇本把聲音關掉的時候不動它
   function duck(k) { if (mute && ctx && !silent) mute.gain.setTargetAtTime(k, ctx.currentTime, 0.12); }
 
+  // V0.53（女妖的「沉默的旋律」）。mode：0 正常、1 耳鳴（其他聲音變模糊，left = 1 剛開始 ~ 0 快好了）、2 站在沉默裡（全部聽不到）
+  function veil(mode, left) {
+    if (!veilG || !ctx) return; var key = mode === 1 ? 1 + Math.ceil(left * 6) / 10 : mode; if (key === veilOn) return; veilOn = key; var t = ctx.currentTime, lift = mode === 1 ? Math.max(0, 1 - left / 0.5) : 1;      // 後半段慢慢變清楚
+    veilG.gain.setTargetAtTime(mode === 2 ? 0 : mode === 1 ? 0.45 + 0.4 * lift : 1, t, mode === 2 ? 0.015 : 0.08);
+    veilF.frequency.setTargetAtTime(mode === 1 ? 420 + 2600 * lift : CLEAR, t, 0.05);
+  }
+  // 蜂鳴（burst）、耳鳴（ring，n = 幾秒）：走自己的那一條路，音量有上限。設定開了「減少刺耳音效」就改成低沉的悶響
+  function harsh(kind, x, y, n) {
+    if (!ctx || ctx.state !== 'running' || PA.Settings.data.volume <= 0 || silent) return;
+    try {
+      var g = ctx.createGain(), d = x === undefined ? 0 : Math.hypot(x - ear.x, y - ear.y), k = Math.max(0, 1 - d / 520), soft = !!PA.Settings.data.softNoise, f; if (k <= 0.05) return; g.gain.value = k; g.connect(harshG);
+      if (kind === 'ring') {
+        if (soft) { tone(g, { dur: n, f0: 96, f1: 74, wave: 'sine', vol: 0.2, attack: 0.15 }); return; }
+        tone(g, { dur: n, f0: 2960, f1: 2900, wave: 'sine', vol: 0.16, attack: 0.05 }); tone(g, { dur: n * 0.8, f0: 3010, f1: 2990, wave: 'sine', vol: 0.08, attack: 0.1 }); return;
+      }
+      if (soft) { tone(g, { dur: 0.7, f0: 86, f1: 40, wave: 'sine', vol: 1 }); noise(g, { dur: 0.5, f0: 260, f1: 90, vol: 0.5, attack: 0.02 }); return; }
+      f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 2600; f.connect(g);
+      [0, 0.1, 0.2, 0.32].forEach(function (at, i) { tone(f, { dur: 0.09 + (i === 3 ? 0.3 : 0), f0: 311, f1: 305, wave: 'square', vol: 0.4 }, at); tone(f, { dur: 0.09 + (i === 3 ? 0.3 : 0), f0: 330, f1: 326, wave: 'sawtooth', vol: 0.3 }, at); });
+      noise(f, { dur: 0.75, f0: 2400, f1: 900, type: 'bandpass', q: 0.6, vol: 0.8, attack: 0.003 }); tone(g, { dur: 0.5, f0: 92, f1: 44, wave: 'sine', vol: 0.7 });
+    } catch (e) { /* 聲音失敗不影響遊戲 */ }
+  }
+
   PA.Audio = {
+    veil: veil, harsh: harsh, harshMax: HARSH_MAX,      // V0.53
     init: init,
     get ready() { return !!ctx; },
     names: function () { return Object.keys(S); },
@@ -911,6 +943,7 @@
       var key = name + (arg === undefined ? '' : arg), now = ctx.currentTime;
       if (lastPlay[key] && now - lastPlay[key] < 0.018) return;
       lastPlay[key] = now;
+      if (name === 'foot' && veilOn >= 1 && veilOn < 2) vol = (vol === undefined ? 1 : vol) * 0.3;      // 耳鳴的時候聽不清腳步聲（V0.53）
       try { var d = out(x, y, vol === undefined ? 1 : vol, range); if (d) S[name](d, arg); } catch (e) { /* 聲音失敗不影響遊戲 */ }
     }
   };

@@ -12,7 +12,7 @@ const CH = require('../shared/characters.js'), ST = require('../shared/status.js
 const { Room } = require('../server/room.js'), Moth = require('../server/banshee.js');
 const test = (n, f) => (process.env.BS_ONLY && n.indexOf(process.env.BS_ONLY) < 0 ? null : H.test(n, f));
 const { WEAPONS } = W, WI = W.weaponConfig.index;
-const BS = CH.get('banshee'), DIRGE = WEAPONS[WI.dirge], [CON, LAM, KEE] = BS.skills, M = BS.moths, T = BS.tears;
+const BS = CH.get('banshee'), DIRGE = WEAPONS[WI.dirge], [CON, LAM, KEE] = BS.sets.list[0].skills, M = BS.moths, T = BS.tears;
 const Q = IN.SKILL, E = IN.SKILL2, C = IN.SKILL3;
 
 CH.define({ id: 't_tank51', name: '測試厚血', stats: { hp: 900 }, weapons: ['dagger'] });
@@ -144,9 +144,6 @@ const OX = 400, OY = 420;
     const names = Moth.ILLS; set(); for (let i = 0; i < names.length; i++) { bs(room, X, { ill: i, illT: 2, by: A.id }); } near(S(room, X).vex.slow, 0.25, 1e-6, '緩速'); assert(X.dim && X.dim.sight === 100 && X.dim.slow === 0, '視野'); near(X.lag.by, 0.15, 1e-6, '攻速'); near(S(room, X).halfheal, 2, 0.05, '治療'); near(S(room, X).guardOff, 2, 0.05, '舉盾');
     assert(X.bleeds.length === 1, '流血'); bs(room, X, { ill: 0, illT: 2, by: A.id }); near(S(room, X).vex.slow, 0.25, 1e-6, '疊加了'); const h = X.hp; run(room, sec(2.2)); assert(h - X.hp === 12, '流血共 ' + (h - X.hp));
   });
-  await test('十層：普攻濺射 35 px、六成傷害、不附蝴蝶', () => {
-    set([[OX + 60, OY], [OX + 60, OY + 30], [OX + 60, OY + 60]], { tears: 10 }); shoot(1); assert(Y.maxHp - Y.hp === 6 && !S(room, Y).moth, '濺射 ' + (Y.maxHp - Y.hp)); assert(Z.hp === Z.maxHp, '太遠'); assert(ev(X, 'vmi').length === 1 && ev(X, 'vmi')[0][4] === 1, '普攻的負面效果 1 秒');
-  });
   await test('不能回復、治療減半：不管是哪一種來源', () => {
     set(); X.hp = 300; bs(room, X, { noheal: 1 }); room.heal(X, 50); run(room, 1); assert(X.hp === 300, '回復了 ' + X.hp); X.hp += 40; run(room, 1); assert(X.hp === 300, '直接加的也算'); assert(!room.canHeal(X), 'canHeal'); run(room, sec(1)); room.heal(X, 50); run(room, 1); assert(X.hp === 350, '時間到了');
     bs(room, X, { half: 1 }); room.heal(X, 50); run(room, 1); assert(X.hp === 375, '減半 ' + X.hp); room.damage(X, Y, 25, { kind: 'skill', w: 0, dir: 0, x: 0, y: 0, nocrit: true }); run(room, 2); assert(X.hp === 350, '受傷照算 ' + X.hp);
@@ -196,17 +193,17 @@ const OX = 400, OY = 420;
   const says = (w, id) => w.posts.filter((p) => LINES.KINDS[p.m.k].id === id);
   await test('一般電腦：會選到女妖（Boss 模式不會）；會打咒言、放三招', () => {
     const l = Bots.ARCHETYPES.filter((a) => a.c === 'banshee'); assert(l.length >= 1 && l.every((a) => a.boss === false), '清單'); let shots = 0; const cast = {};
-    for (let g = 0; g < 3; g++) { const w = squad(1500 + g, { plain: true }), a = w.bot('A', 'banshee', SX - 90, SY, 0, 'hard'), e = w.man('甲', 'wendigo', SX + 40, SY, 1), f = w.man('乙', 'lich', SX + 60, SY + 40, 1); w.start(); w.tough(e); w.tough(f); w.tough(a.p); w.on = (v) => { if (v[1] !== a.p.id) return; if (v[0] === 'shot') shots++; if (v[0] === 'cs') cast[v[5] + ':' + v[2]] = 1; }; w.run(sec(22)); }
+    for (let g = 0; g < 3; g++) { const w = squad(1500 + g, { plain: true }), a = w.bot('A', 'banshee', SX - 90, SY, 0, 'hard'), e = w.man('甲', 'wendigo', SX + 40, SY, 1), f = w.man('乙', 'lich', SX + 60, SY + 40, 1); w.start(); w.tough(e); w.tough(f); w.tough(a.p); w.on = (v) => { if (v[1] !== a.p.id) return; if (v[0] === 'shot') shots++; if (v[0] === 'cs') cast[v[4] + ':' + v[2]] = 1; }; w.run(sec(22)); }
     assert(shots > 25 && cast['0:1'] && cast['1:1'] && cast['2:1'], JSON.stringify({ shots, cast })); return shots + ' 發';
   });
   await test('夢魘：打法資料寫齊（自己對每個正式角色、每個正式角色對她、測試用角色、三種技能）', () => {
     const all = CH.visible(false).map((c) => c.id).filter((id) => !/^t_/.test(id)), B = Book.BOOK.banshee; for (const id of all) { assert(B.vs[id] && B.vs[id].note, '少了對 ' + id); assert(Book.BOOK[id].vs.banshee && Book.BOOK[id].vs.banshee.note, id + ' 少了對女妖'); }
-    const RV = require('../server/playbook-rivals.js').RIVALS; for (const k in RV) assert(RV[k].vs.banshee, k); for (const k of BS.skills) assert(Book.KINDS[k.kind] && B.use[k.kind], k.kind);
+    const RV = require('../server/playbook-rivals.js').RIVALS; for (const k in RV) assert(RV[k].vs.banshee, k); for (const k of [...BS.sets.list[0].skills, ...BS.sets.list[1].skills]) assert(Book.KINDS[k.kind] && B.use[k.kind], k.kind);
   });
   await test('夢魘：先掛蝶再放技能；輓歌只在兩個人以上身上有蝴蝶、或收得掉人的時候放；沒有出錯', () => {
     let q0 = 0, bad = 0, c = 0, greedy = 0; for (let g = 0; g < 4; g++) {
       const w = squad(1510 + g, { plain: true }), a = w.bot('A', 'banshee', SX - 120, SY, 0), e = w.man('甲', 'wendigo', SX + 30, SY, 1, (t) => [IN.UP, IN.DOWN][Math.floor(t / 14) % 2]), f = w.man('乙', 'wendigo', SX + 40, SY + 40, 1); w.start(); w.tough(e); w.tough(f); w.tough(a.p); let shots = 0;
-      w.on = (v) => { if (v[1] !== a.p.id) return; if (v[0] === 'shot') shots++; if (v[0] === 'cs' && v[5] === 0 && v[2] === 1 && !shots) q0++; if (v[0] === 'cs' && v[5] === 2 && v[2] === 5) { c++; const n = [e, f].filter((q) => q.mth).length; if (n < 2 && !(e.hp <= 100 || f.hp <= 100)) bad++; } };
+      w.on = (v) => { if (v[1] !== a.p.id) return; if (v[0] === 'shot') shots++; if (v[0] === 'cs' && v[4] === 0 && v[2] === 1 && !shots) q0++; if (v[0] === 'cs' && v[4] === 2 && v[2] === 5) { c++; const n = [e, f].filter((q) => q.mth).length; if (n < 2 && !(e.hp <= 100 || f.hp <= 100)) bad++; } };
       w.run(sec(25)); assert(!a.stats.errors, a.lastError && a.lastError.stack); greedy += a.mind.stats.greedy || 0; }
     assert(!q0 && c >= 2 && bad <= c * 0.35, JSON.stringify({ q0, c, bad })); return '輓歌 ' + c + ' 次';
   });

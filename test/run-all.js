@@ -107,6 +107,7 @@ const SUITES = [
   ['夢魘的角色組合戰術（V0.49）', 'test/v49-combo.js'],
   ['測試用角色「歌利亞勇士」（V0.50）', 'test/v50-paragon.js'],
   ['正式角色「女妖」（V0.51）', 'test/v51-banshee.js'],
+  ['女妖更新：第二技能組（V0.53）', 'test/v53-verso.js'],
   ['夢魘的指揮邏輯（第一批）', 'test/lead.js'],
   ['夢魘的推理模式（第 1 批）', 'test/reason.js'],
   ['劇本模式（V0.13）', 'test/v13-story.js'],

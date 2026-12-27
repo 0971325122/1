@@ -566,6 +566,19 @@
       out.push(['哭聲', '半徑 ' + num(k.radius) + ' px（六層淚水起 +20%），穿牆，' + num(k.damage) + ' 傷害']);
       out.push(['引爆', '範圍內所有蝴蝶馬上引爆：每層死蝶 +' + num(k.perDeath) + ' 傷害（各算一次引爆，也會傳播），每層生蝶混亂 ' + num(k.perLife, 1) + ' 秒']);
       if (k.endless) out.push(['十層淚水：' + k.endless.name, '冷卻 ' + num(k.endless.cooldown) + ' 秒（從開始哭算）。' + num(k.endless.duration) + ' 秒內每 ' + num(k.endless.every) + ' 秒一聲，' + num(k.endless.damage) + ' 傷害、生蝶死蝶各 ' + k.endless.stacks + ' 層，最後一聲全部引爆；用一半速度走，被暈眩或抓住會中斷']);
+    } else if (k.kind === 'resound') {                            // ---- V0.53（女妖的第二組）：範圍已經是十層淚水的數字 ----
+      out.push(['發動', '沒有前搖，按下立刻生效；半徑 ' + num(k.radius) + ' px，穿牆']);
+      out.push(['命中', '強制混亂 ' + num(k.confuse, 1) + ' 秒、暈眩 ' + num(k.stun, 1) + ' 秒，不看減半類的抗性；沒有傷害']);
+      out.push(['免疫', 'Boss、神父；完全免疫控制的狀態也照舊']);
+    } else if (k.kind === 'rewrite') {
+      out.push([CH.truths[0], '自己隨機一個冷卻中的技能歸零，包括這一招（三分之一）']);
+      out.push([CH.truths[1], num(k.absent) + ' 秒內無法被攻擊，也不受控制；照常攻擊和放技能（三分之一）']);
+      out.push([CH.truths[2], '半徑 ' + num(k.radius) + ' px 內的友方（包括自己）各得到 ' + k.boonMin + ' ～ ' + k.boonMax + ' 種，' + num(k.boonTime) + ' 秒（三分之一）']);
+      out.push(['正面效果', '移速 +' + pct(k.move) + '、攻速 +' + pct(k.haste) + '、傷害 +' + pct(k.dealt) + '、受到的傷害 −' + pct(k.taken) + '、每秒回復 ' + num(k.regen) + '、立刻清除負面狀態']);
+    } else if (k.kind === 'stillsong') {
+      out.push(['吟唱', num(k.charge, 1) + ' 秒，範圍內的人什麼都聽不到；被控制會中斷，按右鍵取消（' + num(k.cancelCooldown) + ' 秒後才能再放）']);
+      out.push(['噪音', '半徑 ' + num(k.radius) + ' px，穿牆，最大生命 ' + pct(k.percent) + ' 的固定傷害；對 Boss 最多 ' + num(k.bossMax)]);
+      out.push(['耳鳴', num(k.ring) + ' 秒：其他聲音變模糊，聽不清腳步聲。設定裡的「減少刺耳音效」可以把噪音換成低沉的悶響']);
     } else if (k.kind === 'adagio') {
       out.push(['演奏', num(k.duration) + ' 秒，要站在升好的指揮台上；效果覆蓋全圖']);
       out.push(['我方', '受到的傷害有 ' + pct(k.refund) + ' 轉成治療：扣掉的生命馬上還一部分（護甲擋掉的不算；打死的那一下不會還）；指揮台受的傷害一樣還給台子']);
@@ -1007,12 +1020,12 @@
     if (c.sets) {                                              // 兩套技能組（V0.8）：一套一段，按 X 換
       anyK = true;
       add(info, h('div', 'lb-desc dim', c.sets.name + '：共 ' + c.sets.list.length + ' 套，戰鬥中按 ' + (CH.setKey || 'X') + ' 換另一套，Q／E／C 跟著換' + (c.sets.shared ? '；同一個鍵位的兩招共用冷卻' : '；兩套的冷卻分開計算')
-        + (c.sets.lockStage > 0 && c.craving ? '。第二套要「' + c.craving.name + '」升到' + stageName(c.craving, c.sets.lockStage) + '才換得過去（之前按 ' + (CH.setKey || 'X') + ' 沒有作用）' : '')));
+        + (c.sets.lockStage > 0 && c.craving ? '。第二套要「' + c.craving.name + '」升到' + stageName(c.craving, c.sets.lockStage) + '才換得過去（之前按 ' + (CH.setKey || 'X') + ' 沒有作用）' : '') + (c.sets.lockTears > 0 ? '。第二套要 ' + c.sets.lockTears + ' 層淚水才換得過去，掉到以下自動換回第一套' : '')));
       c.sets.list.forEach(function (gs, gi) {
         var gh = h('div', 'lb-char-skill lb-char-set');
         add(gh, add(h('div', 'lb-codex-head'), h('span', 'key', CH.setKey || 'X'), icon('cset', PA.Sprites && PA.Sprites.hasIcon && PA.Sprites.hasIcon('cset', c.id + ':' + gi) ? c.id + ':' + gi : gi, 24), h('b', null, gs.name), gs.en ? h('span', 'dim', gs.en) : null,
           h('span', 'dim', gs.own.filter(Boolean).map(function (k) { return k.key + ' ' + k.name; }).join('、')),
-          gi > 0 && c.sets.lockStage > 0 && c.craving ? h('span', 'lb-badge lb-lockbadge', '🔒 ' + stageName(c.craving, c.sets.lockStage) + '解鎖') : null));      // V0.12：第二套要升階才換得過去
+          gi > 0 && c.sets.lockStage > 0 && c.craving ? h('span', 'lb-badge lb-lockbadge', '🔒 ' + stageName(c.craving, c.sets.lockStage) + '解鎖') : gi > 0 && c.sets.lockTears > 0 ? h('span', 'lb-badge lb-lockbadge', '🔒 ' + c.sets.lockTears + ' 層淚水解鎖') : null));      // V0.12：第二套要升階才換得過去
         add(info, gh);
         gs.own.forEach(function (k, si) {
           if (!k) return;
@@ -1755,7 +1768,7 @@
       add(b, artOf(c, 'bust') || charPreview(c.id, c.look && c.look.tall && c.look.head === 'veil' ? 64 : 48), h('span', 'lb-card-name', c.name), c.title ? h('span', 'lb-card-sub lb-title', '「' + c.title + '」') : null, roleTags(c), h('span', 'lb-card-sub', charWeapons(c).map(function (w) { return w.name + (c.stageLocks && c.stageLocks.hasOwnProperty(w.id) && c.craving ? '（🔒' + stageName(c.craving, c.stageLocks[w.id]) + '解鎖）' : ''); }).join('、') || '拳頭'));      // V0.12：要升階才能用的武器標出來
       if (c.sets) c.sets.list.forEach(function (gs, gsi) {      // 兩套技能組（V0.8）：一套一行；V0.12：要升階才換得過去的那一套標出來
         var gk = keysOf(gs.own);
-        if (gk.length) wl.push(gs.name + (gsi > 0 && c.sets.lockStage > 0 && c.craving ? '（🔒' + stageName(c.craving, c.sets.lockStage) + '解鎖）' : '') + '　' + gk.join('　'));
+        if (gk.length) wl.push(gs.name + (gsi > 0 && c.sets.lockStage > 0 && c.craving ? '（🔒' + stageName(c.craving, c.sets.lockStage) + '解鎖）' : gsi > 0 && c.sets.lockTears > 0 ? '（🔒' + c.sets.lockTears + ' 層淚水）' : '') + '　' + gk.join('　'));
       });
       if (c.covenant) wl.push('右鍵：' + c.covenant.name);
       if (c.aux) wl.push((CH.auxKey || 'V') + '：' + c.aux.name);

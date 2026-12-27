@@ -100,7 +100,7 @@ function armOf(c, wi, bits, fl, lx, act, o) {
     if (S.unbind) { const k = CH.skillOfKind(c, 'unbind'); if (k) { cd /= 1 + k.haste; move *= 1 + k.move; } }
     if (w.bleed) dmg += w.bleed.damage * 0.6;
   }
-  if (c.tears && w.moth) { const T = CH.tearMods(c, CH.tearsOfBits(c, bits)); reach = Math.floor(reach * (1 + T.range)); dmg += 5; if (T.shotIll) dmg += 3; }      // V0.51：蝴蝶疊滿的傷害攤到每一發
+  if (c.tears && w.moth) { const T = CH.tearMods(c, CH.tearsOfBits(c, bits)); reach = Math.floor(reach * (1 + T.range)); dmg += 5; if (T.shotIll) dmg += 3; cd /= 1 + T.haste; }      // V0.51：蝴蝶疊滿的傷害攤到每一發
   if (c.luck) dmg *= CFG.CRIT_MULT;                              // 好運：普攻必定暴擊
   if (fl & FL.EMPOWER) { const k = CH.skillOfKind(c, 'empower'); if (k && k.weapon === w.id) { dmg += k.damageAdd + k.bleedDps * cd; reach += k.rangeAdd; arc += k.arcAdd; } }
   if ((fl & FL.FRENZY) && gun) { const k = CH.skillOfKind(c, 'frenzy'); if (k) cd /= k.fireRate; }
@@ -123,7 +123,7 @@ function usable(c, k, bits, lx, skin) {
   if (k.ult) return CH.ultUnlocked(c, bits);
   if (k.kind === 'shed') return !!skin;                       // 要先有剝來的皮
   if (k.kind === 'bloodnight') return (bits & 4) !== 0;      // 60 層以上的樣子看得出來，80 層要猜
-  if (c.sets && c.sets.lockStage && k.set === 1) return CH.setOpen(c, CH.lureOf(lx).stage);
+  if (c.sets && (c.sets.lockStage || c.sets.lockTears) && k.set === 1) return CH.setOpen(c, CH.lureOf(lx).stage, CH.tearsOfBits(c, bits));
   if (k.weapon && !CH.weaponUnlocked(c, k.weapon, bits)) return false;
   return true;
 }
@@ -351,7 +351,7 @@ class Mind {
     if (m.act === ACT.CHAR_WIND || m.act === ACT.HARAE) {
       const k = CH.skillByUid(c, h.cfu); if (k) { this.wind = k; this.slowT = h.cf; this.slowK = k.chargeMoveMult || 0.5; this.canRun = false; }
     }
-    if (m.act === ACT.KEEN || m.act === ACT.WAIL) { const k = CH.skillOfKind(c, 'keening'); if (k) { if (m.act === ACT.KEEN) this.wind = k; this.slowT = Math.max(0.1, h.bn ? h.bn[4] : 0.5); this.slowK = m.act === ACT.WAIL && k.endless ? k.endless.moveMult : k.chargeMoveMult; this.canRun = false; } }      // V0.51
+    if (m.act === ACT.KEEN || m.act === ACT.WAIL) { const k = CH.skillOfKind(c, m.act === ACT.KEEN && this.set ? 'stillsong' : 'keening'); if (k) { if (m.act === ACT.KEEN) this.wind = k; this.slowT = Math.max(0.1, h.bn ? h.bn[4] : 0.5); this.slowK = m.act === ACT.WAIL && k.endless ? k.endless.moveMult : k.chargeMoveMult; this.canRun = false; } }      // V0.51
     if (m.fl & FL.BLOCK && a.w.braceMoveMult && !a.bash) { this.slowT = Math.max(this.slowT, 0.1); this.slowK = Math.min(this.slowK, a.w.braceMoveMult); }
     this.rooted = (m.act >= ACT.RISE && m.act <= ACT.DACAPO) || (m.fl & (FL.STUN | FL.DOWN)) !== 0 || STUCK_ACTS.has(m.act) || CH.nailedOfBits(m.bits) || CH.pinOfBits(m.bits);
     this.helpless = (m.fl & (FL.STUN | FL.DOWN)) !== 0 || m.act === ACT.LURE || CH.pinOfBits(m.bits);

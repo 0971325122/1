@@ -123,6 +123,9 @@ const KINDS = {
   condole: (k) => ({ shape: 'spot', dmg: k.damage, max: k.range, r: k.radius, delay: k.delay, lock: k.recover }),      // 女妖（V0.51）
   lament: (k) => ({ shape: 'cone', dmg: k.damage, max: k.range, arc: k.arc, slow: k.slow, lock: k.recover }),
   keening: (k) => ({ shape: 'self', dmg: k.damage + k.perDeath, max: k.radius, r: k.radius, delay: k.charge, lock: k.charge, wind: true, wall: false }),
+  resound: (k) => ({ shape: 'self', dmg: 0, max: k.radius, r: k.radius, delay: 0.02, cc: k.stun, lock: 0, wall: false }),      // V0.53：女妖的第二組
+  rewrite: () => ({ shape: 'util' }),
+  stillsong: (k) => ({ shape: 'self', dmg: 36, max: k.radius, r: k.radius, delay: k.charge, lock: k.charge, wind: true, wall: false }),      // 最大生命的三成，每個人不一樣：抓一個大概
   adagio: () => ({ shape: 'util' }), moderato: () => ({ shape: 'util' }), presto: () => ({ shape: 'util' }), podium: () => ({ shape: 'util' }), dacapo: () => ({ shape: 'util' }),
   // ---- 測試用角色 ----
   collapse: (k) => ({ shape: 'spot', dmg: 100, max: k.range, r: k.radius, delay: k.delay || 0.45, hold: true, wall: false }),

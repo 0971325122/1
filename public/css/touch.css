@@ -202,6 +202,7 @@ body.touch #hud-skin { margin-bottom: calc(var(--u) * 0.3); padding-bottom: calc
 body.touch #hud-elegy { margin-bottom: calc(var(--u) * 0.3); }
 body.touch #hud-elegy .el-page { padding: calc(var(--u) * 0.2) calc(var(--u) * 0.4); }
 body.touch #hud-elegy-lines { padding: 0; } body.touch #hud-elegy-lines p { display: none; } body.touch #hud-elegy-lines p:last-child { display: block; }
+body.touch #hud-elegy.back #hud-elegy-lines p:last-child { display: none; } body.touch #hud-elegy.back #hud-elegy-lines p:nth-child(2) { display: block; }
 body.touch #hud-elegy .el-foot #hud-elegy-burst { display: none; }
 body.touch #hud-masq { margin-bottom: calc(var(--u) * 0.3); padding-bottom: calc(var(--u) * 0.3); }
 body.touch #hud-masq .mq-note { display: none; }

@@ -8,6 +8,7 @@
  *   game.js     shot 事件 → onShot()；cs 事件 → onSkill()；v 開頭的事件 → onEvent()；onHit() → onHit()；updateVis() → ambient()；frameBody() → update()；resetWorld → reset()
  *   effects.js  畫子彈 → bullet()
  *
+ * 手稿背面（V0.53，第二組技能）的畫面在 public/js/verso.js，由這裡轉過去。
  * 小白花只從 Net.me.gv 來，伺服器只送給本人。蝴蝶是逐格的像素圖（四格拍翅膀），每一格第一次用到才畫、存起來（img()）。每個進入點都包了 guard()。
  */
 (function () {
@@ -16,7 +17,7 @@
   function FX() { return PA.FX; }
   function Audio() { return PA.Audio; }
   function Net() { return PA.Net; }
-  var TAU = Math.PI * 2, NONE = [], KINDS = { condole: 1, lament: 1, keening: 1 };
+  var TAU = Math.PI * 2, NONE = [], KINDS = { condole: 1, lament: 1, keening: 1, resound: 2, rewrite: 2, stillsong: 2 }, VS = PA.Verso;      // 2 = 手稿背面的，畫在 verso.js（V0.53）
   // 顏色：L 生蝶（暗 → 亮）、D 死蝶（黑 → 暗紅 → 亮紅）、K 夜色和墨
   var L = ['#2c4660', '#5f8fb8', '#8fc4ec', '#bfe4ff', '#f4fbff'], D = ['#0f0a10', '#241119', '#4a1522', '#8a2036', '#d2445c'], K = ['#0b0910', '#1a1622', '#3a3348', '#6e6590', '#b3a9d2'];
   var errSeen = {}, calls = {}, store = {}, made = 0, moths = [], bits = [], shots = [], dark = 0, landed = {}, MAX = 190;
@@ -81,19 +82,20 @@
   }
   function lift() { return MD ? MD.LIFT : 8; }
   function mothsOn(id) { var l = Net().mo || NONE, i; for (i = 0; i < l.length; i++) if (l[i][0] === id) return l[i]; return null; }
-  function marked(e, ch) { return !!(ch && ch.banshee) || !!(Net().mo && Net().mo.length && mothsOn(e.id)); }
+  function marked(e, ch) { return !!(ch && ch.banshee) || VS.marked(e.id) || !!(Net().mo && Net().mo.length && mothsOn(e.id)); }
 
   // 人的底下：吟唱的時候一圈一圈的字往她收進來；十層淚水腳下一圈淚水的漣漪
   function under(g, e, v, now, x, y, ch, p, dir) {
     if (!ch || !ch.banshee) return; var c = C.at(e.ch), n = tearsOf(e, c), i, a, r, f;
     if (n >= c.tears.max) { f = Math.floor(now * 6) % 9; for (var k = 0; k < 2; k++) { r = 8 + ((f + k * 4) % 9) * 1.8; g.fillStyle = r > 18 ? L[0] : L[1]; for (i = 0; i < 26; i++) { if (hash(i, k + (f >> 1)) < (r - 6) / 22) continue; a = i / 26 * TAU; g.fillRect(Math.round(x + Math.cos(a) * r), Math.round(y + 7 + Math.sin(a) * r * 0.62), 1, 1); } } }
-    if (e.act === ACT.KEEN) { f = now * 1.6 % 1; for (i = 0; i < 18; i++) { a = i / 18 * TAU + (i & 1) * 0.12; r = 13 + (1 - (f + (i % 3) / 3) % 1) * 34; glyph(g, Math.round(x + Math.cos(a) * r) - 1, Math.round(y + Math.sin(a) * r) - 2, i + Math.floor(now * 1.6) * 7, r < 26 ? L[4] : r < 36 ? K[4] : K[3]); } }
+    if (e.act === ACT.KEEN && !C.setOfBits(c, e.ps || 0)) { f = now * 1.6 % 1; for (i = 0; i < 18; i++) { a = i / 18 * TAU + (i & 1) * 0.12; r = 13 + (1 - (f + (i % 3) / 3) % 1) * 34; glyph(g, Math.round(x + Math.cos(a) * r) - 1, Math.round(y + Math.sin(a) * r) - 2, i + Math.floor(now * 1.6) * 7, r < 26 ? L[4] : r < 36 ? K[4] : K[3]); } }
   }
   // 圍著她轉的蝴蝶：一圈歪歪扭扭的軌跡，一白一黑。n 隻
   function orbitOf(i, n, now, wide) { var w = 0.55 + hash(i, 3) * 0.5, a = now * w * (i & 1 ? 1 : -1) + i / n * TAU, r = (14 + hash(i, 5) * 8) * wide + Math.sin(now * 1.7 + i * 2.1) * 3; return [Math.cos(a) * r, Math.sin(a) * r * 0.86 - 5 + Math.sin(now * 2.6 + i) * 3]; }
   // 停在身上的位置：左右肩、背、腰…八個固定的點，生蝶在前半、死蝶在後半，輪流
   var SPOT = [[-6, -9], [5, -4], [-3, 0], [7, -11], [6, 2], [-7, -3], [1, -12], [0, -5], [-9, -7], [9, -7]];
   function over(g, e, v, now, x, y, ch, p, dir, liftH) {
+    VS.over(g, e, v, now, x, y);
     var m = mothsOn(e.id), i, q, n, f, k;
     if (m && !(e.act === ACT.AIR || e.act === ACT.BAT)) {
       for (k = 0; k < 2; k++) for (i = 0; i < m[1 + k]; i++) {
@@ -131,7 +133,7 @@
     var f = s.t / s.dur, i, j, n, a, r; for (j = 0; j < s.n; j++) { r = s.r * clamp01(f * 1.35 - j * 0.12); if (r < 6 || r >= s.r) continue; n = Math.round(r * 1.5); g.fillStyle = [s.c, s.c2, K[3]][j % 3]; for (i = 0; i < n; i++) { if (hash(i >> 1, j + 3) < 0.04 + f * 0.5) continue; a = i / n * TAU; var rr = r + Math.sin(a * 9 + j * 2 + s.t * 14) * 2.4; g.fillRect(Math.round(s.x + Math.cos(a) * rr), Math.round(s.y + Math.sin(a) * rr), j < 2 ? 2 : 1, j < 2 ? 2 : 1); } }
   }
   function drawTop(g, cam, now, ents) {
-    var i, s, m, f, x, y; g.globalAlpha = 1;
+    var i, s, m, f, x, y; g.globalAlpha = 1; VS.drawTop(g, cam, now);
     for (i = 0; i < shots.length; i++) { s = shots[i]; if (s.t >= 0 && s.k === 'wave' && seen(s.x, s.y, s.r)) wave(g, s); }
     for (i = 0; i < bits.length; i++) { m = bits[i]; f = m.t / m.dur; x = Math.round(m.x); y = Math.round(m.y); if (m.n >= 0) { if (f > 0.7 && (m.n & 1)) continue; glyph(g, x, y, m.n, m.c); } else { g.fillStyle = f > 0.6 ? K[1] : m.c; g.fillRect(x, y, f > 0.5 ? 1 : m.s, f > 0.5 ? 1 : m.s); } }
     for (i = 0; i < moths.length; i++) {
@@ -144,6 +146,7 @@
    */
   function wailer(ents) { var i, me = Net().mine, e; if (!ents || !me) return null; for (i = 0; i < ents.length; i++) { e = ents[i]; if (e.act === ACT.WAIL && e.alive && Math.hypot(e.x - me[1], e.y - me[2]) < 330) return e; } return null; }
   function drawScreen(g, cam, W, H, now, ents) {
+    VS.drawScreen(g, cam, W, H, now); g.globalAlpha = 1;
     var e = wailer(ents), i, n, x, y, r, q, big; dark += ((e ? 1 : 0) - dark) * 0.07; if (dark < 0.03) { dark = e ? dark : 0; return; }
     q = Math.ceil(dark * 3) / 3; g.globalAlpha = 1; g.fillStyle = 'rgba(9,9,24,' + (0.5 * q).toFixed(2) + ')'; g.fillRect(0, 0, W, H);
     n = Math.round((low() ? 40 : 130) * dark);
@@ -154,8 +157,8 @@
   }
 
   // ---------------------------------------------------------------- 每一幀
-  function update(dt, t) {
-    var i, m, h, d; if (dt <= 0) return;
+  function update(dt, t, ents) {
+    var i, m, h, d; api.now = t; VS.update(dt, t, ents); if (dt <= 0) return;
     for (i = moths.length - 1; i >= 0; i--) {
       m = moths[i]; m.t += dt; if (m.t >= m.dur) { if (m.burn) ash(m.x, m.y, 2, 16); moths.splice(i, 1); continue; } if (m.t < 0) continue;
       if (m.home) { h = m.home; d = Math.hypot(h[0] - m.x, h[1] - m.y) || 1; m.vx += ((h[0] - m.x) / d * m.pull - m.vx) * Math.min(1, dt * 7); m.vy += ((h[1] - m.y) / d * m.pull - m.vy) * Math.min(1, dt * 7); if (d < 5) { m.t = m.dur; } }
@@ -186,6 +189,7 @@
   }
   function onSkill(e, ph, ck, t, ctx) {
     var id = e[1], me = id === ctx.me, v = ctx.V(id), p = ctx.entOf(id), H = ctx.HUD, S0 = Audio(), q = ctx.quiet, i, n, a, r;
+    if (KINDS[ck.kind] === 2) return VS.onSkill(e, ph, ck, t, ctx);
     if (ck.kind === 'condole') {
       if (ph !== 1) return true; v.bsCa = t; if (q) return true; shot('pit', e[6], e[7], e[3], { r: e[8] }); n = low() ? 8 : 16;
       for (i = 0; i < n; i++) { a = i / n * TAU + rnd(-0.1, 0.1); r = e[8] * rnd(0.9, 1.15); moth(e[6] + Math.cos(a) * r, e[7] + Math.sin(a) * r, 0, 0, e[3] + 0.05, { k: 1, home: [e[6], e[7]], pull: r / Math.max(0.1, e[3]) * 1.25, tiny: i & 1, z: 0.5 }); }
@@ -207,6 +211,7 @@
   function onEvent(e, t, ctx) {
     var S0 = Audio(), X = FX(), q = ctx.quiet, id = e[1], me = id === ctx.me, H = ctx.HUD, p, i, n, by = e[2] === ctx.me, st;
     switch (e[0]) {
+      case 'vst': case 'vhy': VS.onEvent(e, t, ctx); return;
       case 'vma': if (q) return; p = ctx.entOf(id); if (!p) return; i = e[3] === 2 ? 1 : 0; n = SPOT[((e[4] - 1) * 2 + i) % 10]; moth(p.x + rnd(-16, 16), p.y - 18, 0, 0, 0.22, { k: i, home: [p.x + n[0], p.y + n[1]], pull: 110, z: 0.6 }); if (S0 && (me || by) && t - (landed.t || 0) > 0.05) { landed.t = t; S0.play('mothland', p.x, p.y, e[4], me || by ? 0.7 : 0.3); } if (me && e[4] === 3) H.toast(i ? '身上的死蝶快滿了：離隊友遠一點' : '身上的生蝶快滿了', i ? D[4] : L[3]); return;
       case 'vml':                                         // 生蝶一起飛起來
         if (me) H.toast(e[5] ? '哀傷：受到的傷害 +10%' : '生蝶一起飛了起來：混亂', L[3]); if (q) return; for (i = 0; i < 9; i++) moth(e[3] + rnd(-8, 8), e[4] + rnd(-8, 4), rnd(-46, 46), rnd(-30, -4), rnd(0.8, 1.4), { k: 0, up: 46, tiny: i % 3 === 0 }); X.ring(e[3], e[4], 4, 24, 0.3, L[4]); X.ring(e[3], e[4], 2, 15, 0.24, L[2]);
@@ -214,12 +219,12 @@
       case 'vmd':                                         // 死蝶燒成灰燼炸開，往四周飛出去
         if (q) return; n = her().moths.spread; swarm(e[3], e[4], 12, n * 3.4, 0.42, { k: 1, burn: 1, drag: 2.4 }); ash(e[3], e[4], 16, 120); X.ring(e[3], e[4], 6, n, 0.28, D[3]); X.ring(e[3], e[4], 3, n * 0.55, 0.22, D[4]);
         if (S0) S0.play('mothburst', e[3], e[4], e[5], me || by ? 1 : 0.65); if (by) X.shake(3 + Math.min(3, e[5]), 0.18); RS.add('burst', { x: e[3], y: e[4], r: 30, m: 'elegy', at: 0.2, t: 1.4 }); RS.mark('scorch', { x: e[3], y: e[4] + 3, r: 14, m: 'elegy', t: 3 }); return;
-      case 'vmi': if (me) H.toast(ILL[e[3]] + '（' + e[4] + ' 秒）', '#b3a9d2'); return;
+      case 'vmi': if (me && (e[4] > 1.2 || t - (landed.ill || -9) > 1.2)) { landed.ill = t; H.toast(ILL[e[3]] + (e.length > 5 ? '、' + ILL[e[5]] : '') + '（' + e[4] + ' 秒）', '#b3a9d2'); } return;      // 普攻的每一發都附：不要一直跳
       case 'vcd':
         if (q) return; n = e[4]; swarm(e[2], e[3], 28, n * 3.2, 0.62, { k: 1, drag: 2.6 }); ash(e[2], e[3], 18, 110); X.ring(e[2], e[3], 6, n, 0.26, D[4]); X.ring(e[2], e[3], 4, n * 0.7, 0.22, D[2]); st = e[6] || NONE;
         for (i = 0; i + 1 < st.length; i += 2) { swarm(st[i], st[i + 1], 9, 80, 1, { k: 1, up: 34 }); X.ring(st[i], st[i + 1], 3, 18, 0.34, '#ffffff'); if (S0 && !i) S0.play('mothbloom', st[i], st[i + 1], undefined, 0.5); }      // 亡者身上湧出來的
         if (S0) S0.play('mothburst', e[2], e[3], 0, me ? 0.9 : 0.6); RS.add('burst', { x: e[2], y: e[3], r: n * 0.85, m: 'elegy', at: 0.24, t: 1.2 }); return;
-      case 'vsp': if (q) return; X.ring(e[2], e[3], 4, e[4], 0.2, K[4]); words(e[2], e[3], 6, 90); return;
+      case 'vsp': if (q) return; i = e[6] === 5 ? 1 : 0; X.ring(e[2], e[3], 4, e[4], 0.2, K[4]); X.ring(e[2], e[3], 2, e[4] * 0.6, 0.16, i ? D[4] : L[3]); words(e[2], e[3], 9, 130); swarm(e[2], e[3], 4, e[4] * 4, 0.34, { k: i, burn: i, drag: 3 }); if (S0) S0.play('mothhit', e[2], e[3], undefined, by || me ? 0.6 : 0.35); RS.add('ring', { x: e[2], y: e[3], r: e[4] * 0.8, th: 5, m: 'elegy', at: 0.12, t: 0.5 }); return;      // 普攻在落點炸開（V0.53）
       case 'vkw':
         if (q) return; n = e[6]; shot('wave', e[2], e[3], e[5] ? 0.6 : 0.72, { r: e[4], n: e[5] === 1 ? 3 : 5, c: L[4], c2: e[5] ? D[4] : L[2] }); swarm(e[2], e[3], e[5] === 1 ? 16 : 28, e[4] * 1.9, 1, { drag: 1.5 }); swarm(e[2], e[3], e[5] === 1 ? 12 : 18, e[4] * 1.7, 1, { k: 1, drag: 1.5 }); words(e[2], e[3], 14, e[4] * 1.4);
         if (S0) S0.play('wail', e[2], e[3], e[5] ? n : 1, me ? 1 : 0.9); X.shake((e[5] === 1 ? 2.5 : 5) * (me || nearMe(e[2], e[3], e[4] + 60) ? 1 : 0.4), 0.3); RS.add('ring', { x: e[2], y: e[3], r: e[4] * 0.92, th: 8, m: 'elegy', at: 0.4, t: 1.1 }); return;
@@ -243,14 +248,16 @@
 
   // ---------------------------------------------------------------- HUD 要的東西。沒有這些欄位 = 0
   function hudOf(mm) {
-    var b = mm && mm.bn, m = mothsOn(Net().myId), c = her().tears; if (!b && !m && !(mm && (mm.eb || mm.gr))) return null;
-    return { on: !!b, tears: b ? b[0] : 0, bursts: b ? b[1] : 0, horde: b ? b[2] : 0, next: b ? b[3] : 0, left: b ? b[4] : 0, stage: b ? C.tearMods(her(), b[0]).stage : 0, endless: !!b && b[0] >= c.max, life: m ? m[1] : 0, death: m ? m[2] : 0, lifeT: m ? m[3] : 0, deathT: m ? m[4] : 0, no: mm.eb ? mm.eb[0] : 0, half: mm.eb ? mm.eb[1] : 0, grief: mm.gr || 0 };
+    var b = mm && mm.bn, m = mothsOn(Net().myId), c = her().tears; if (!b && !m && !(mm && (mm.eb || mm.gr || mm.bx))) return null;
+    return { on: !!b, verso: VS.hudOf(mm), need: b ? Math.max(0, (her().sets.lockTears || 0) - b[0]) : 0, tears: b ? b[0] : 0, bursts: b ? b[1] : 0, horde: b ? b[2] : 0, next: b ? b[3] : 0, left: b ? b[4] : 0, stage: b ? C.tearMods(her(), b[0]).stage : 0, endless: !!b && b[0] >= c.max, life: m ? m[1] : 0, death: m ? m[2] : 0, lifeT: m ? m[3] : 0, deathT: m ? m[4] : 0, no: mm.eb ? mm.eb[0] : 0, half: mm.eb ? mm.eb[1] : 0, grief: mm.gr || 0 };
   }
-  function reset() { moths.length = 0; bits.length = 0; shots.length = 0; dark = 0; }
+  // 翻面（X）：紙頁翻過去，字散開
+  function onSwap(id, p, back, t, ctx) { words(p.x, p.y - 6, 14, 100); swarm(p.x, p.y - 4, 8, 90, 0.8, { k: back ? 1 : 0, up: 10 }); FX().ring(p.x, p.y, back ? 20 : 4, back ? 4 : 20, 0.25, back ? '#7fd4ea' : L[3]); if (Audio()) Audio().play('elegypage', p.x, p.y, undefined, id === ctx.me ? 0.8 : 0.4); }
+  function reset() { VS.reset(); moths.length = 0; bits.length = 0; shots.length = 0; dark = 0; }
 
   function guard(name, fn, dflt, draws) { return function (g) { calls[name] = (calls[name] || 0) + 1; if (draws && g && g.save) g.save(); try { return fn.apply(null, arguments); } catch (err) { if (!errSeen[name]) { errSeen[name] = 1; if (window.console) console.error('[女妖] ' + name + '：', err); } return dflt; } finally { if (draws && g && g.restore) g.restore(); } }; }
   var api = { KINDS: KINDS, isMine: isMine, isBanshee: isBanshee, lift: lift, mothImg: mothImg, tierOf: tierOf, debug: { calls: calls, errors: errSeen, get moths() { return moths.length; }, get bits() { return bits.length; }, get shots() { return shots.length; }, get made() { return made; }, get dark() { return dark; } } };
   api.pose = guard('pose', pose, -1); api.marked = guard('marked', marked, false); api.under = guard('under', under, undefined, true); api.over = guard('over', over, undefined, true); api.bullet = guard('bullet', bullet, undefined, true); api.drawBloom = guard('drawBloom', drawBloom, undefined, true); api.drawGround = guard('drawGround', drawGround, undefined, true); api.drawTop = guard('drawTop', drawTop, undefined, true); api.drawScreen = guard('drawScreen', drawScreen, undefined, true);
-  api.update = guard('update', update); api.ambient = guard('ambient', ambient); api.onHit = guard('onHit', onHit); api.onShot = guard('onShot', onShot); api.onSkill = guard('onSkill', onSkill, true); api.onEvent = guard('onEvent', onEvent); api.corpse = guard('corpse', corpse, false, true); api.hudOf = guard('hudOf', hudOf, null); api.reset = reset;
+  api.update = guard('update', update); api.ambient = guard('ambient', ambient); api.onHit = guard('onHit', onHit); api.onShot = guard('onShot', onShot); api.onSkill = guard('onSkill', onSkill, true); api.onEvent = guard('onEvent', onEvent); api.corpse = guard('corpse', corpse, false, true); api.hudOf = guard('hudOf', hudOf, null); api.onSwap = guard('onSwap', onSwap); api.overlay = guard('overlay', VS.overlay, undefined, true); api.reset = reset; api.now = 0;
   PA.Elegy = api;
 })();

@@ -1819,6 +1819,8 @@
     'ckind:condole': ['.R........R.', 'RrR..RR..RrR', 'RrrRRrrRRrrR', '.RrrRrrRrrR.', '..RRRwwRRR..', '...RwwwwR...', '..RRRwwRRR..', '.RrrRrrRrrR.', 'RrrRRrrRRrrR', 'RrR..RR..RrR', '.R........R.', '............'],
     'ckind:lament': ['............', '.ww......ww.', 'wUUw.ww.wUUw', 'wUUUwUUwUUUw', '.wUUUwwUUUw.', '..wwUwwUww..', '...wUwwUw...', '..wUUwwUUw..', '..wUw..wUw..', '...w....w...', '............', '............'],
     'ckind:keening': ['....GGGG....', '...GmmmmG...', '..GmmmmmmG..', '..GmwmmwmG..', '..GmUmmUmG..', 'w.GmUmmUmG.w', '..GmUwwUmG..', 'w..GmwwmG..w', '.w..GwwG..w.', 'w.w..GG..w.w', '.w........w.', '..ww....ww..'],
+    'cset:banshee:0': ['.wwwwwwwww..', '.wkkkkkkkw..', '.wwwwwwwww..', '.wkkkkkwww..', '.wwwwwwwww..', '.wkkkkkkkw..', '.wwwwwwwww..', '.wkkkwwUUw..', '.wwwwwwUUw..', '.wkkkkkwww..', '.wwwwwwwww..', '............'],
+    'cset:banshee:1': ['..kkkkkkkkk.', '..kkkkkkkkk.', '..kkkGGGGGk.', '..kUUkkkkkk.', '..kUUkkGGGk.', '..kkkkkkkkk.', '..kGGGGGGGk.', '..kkkkkkkkk.', '..kkkGGGGGk.', '..kkkkkkkkk.', '..kGGGGGGGk.', '..kkkkkkkkk.'],      // V0.53：手稿的正面、背面（字是倒的）
     'passive:war': ['.....R......', '....RR..R...', '...RrR.RR...', '...RrrRrR...', '..RrwwrrR...', '..RrwwwrR.w.', '...RrwrR.wGw', '....RRR.wGw.', '..g....wGw..', '..gg..wGw...', '...ggwGw....', '..kkggg.....'],
     'weapon:shield_crash': ['..oooooooooo', '..oGGoGGGoGG', '..ooGooooooo', '..GoGGGoGGGo', 'r.oooGooGooo', 'rrGGooooGGGo', 'r.oooGooooGo', '..GGoGGoGGGo', '..ooooGooooo', '..oGGGoGGoGG', '..oooooooooo', '............'],
     'passive:plating': ['............', '.ooooooooo..', 'oGwGGGGGGgo.', 'oGGkGGGkGgo.', 'oGGGGGGGGgo.', 'ooooooooooo.', '.oGwGGGGGGgo', '.oGGkGGGkGgo', '.oGGGGGGGGgo', '.ooooooooooo', '..oggggggo..', '...oooooo...'],      // V0.47.1：一層疊一層的鐵片
@@ -1968,7 +1970,7 @@
     }
     if (kind === 'skill' && typeof id === 'number') id = SKILL_BY_W[id];
     if (kind === 'throw' && typeof id === 'number') id = THROW_BY_CODE[id];
-    if (kind === 'cendless') { var ek = PA.CHARACTERS.get(String(id)).skills[2].endless, ec = 'endless:' + id; return { img: cskillCache[ec] || (cskillCache[ec] = pix(ek.icon, IP)), diag: false }; }      // V0.51：十層淚水的 C
+    if (kind === 'cendless') { var ek = PA.CHARACTERS.skillOfKind(PA.CHARACTERS.get(String(id)), 'keening').endless, ec = 'endless:' + id; return { img: cskillCache[ec] || (cskillCache[ec] = pix(ek.icon, IP)), diag: false }; }      // V0.51：十層淚水的 C
     if (kind === 'cskill') return { img: charSkillIcon(id), diag: false };
     if (kind === 'char') return { img: charPortrait(id), diag: false };
     var img = uiIcon(kind + ':' + id);

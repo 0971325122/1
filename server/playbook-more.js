@@ -459,23 +459,50 @@ module.exports = function install(BOOK, T) {
   const crowd = (M, k, r) => {
     let n = 0, sum = 0, kill = 0; for (const g of M.near) { if (!M.hittable(g) || g.d > r) continue; const q = T4(M, g), dmg = k.damage + q[1] * k.perDeath + (q[1] ? M.mothNear(g, 70) * 12 : 0); if (q[0] + q[1] > 0) n++; sum += Math.min(1, dmg / g.val); if (dmg >= g.hpe) kill++; } return [n, sum, kill];
   };
+  // ---- V0.53：手稿背面（十層才換得過去）。兩組同一格共用冷卻，所以先想好這一格要留給哪一招
+  const tearsNow = (M) => CHARS.tearsOfBits(M.look.me.c, M.look.me.bits), verso = (M) => CHARS.setOpen(M.look.me.c, 0, tearsNow(M));
+  const held = (g) => g.still > 0.5 || (g.t.fl & CFG.FL.FEAR) !== 0, stiff = (g) => !!g.t.c.unshaken || !!g.t.c.boss;
+  const inside = (M, r, ok) => { let n = 0; for (const g of M.near) if (g.seen && g.d < r && M.hittable(g) && (!ok || ok(g))) n++; return n; };
+  // 圈裡有人正要放大招、或是我血少又被貼上來：迴響沒有前搖，馬上打斷
+  const perilous = (M, now) => M.near.some((g) => g.seen && g.d < 174 && !stiff(g) && M.hittable(g) && ((g.wind && g.wind.at - now < 1.6 && (g.wind.s.dmg >= 35 || g.wind.s.cc > 0.2)) || g.t.act === ACT.WAIL || (!g.arm.gun && g.d < g.arm.R + 26 && M.hpf < 0.6)));
+  const echoNow = (M, now) => M.mineCd('resound') < 0.08 && (inside(M, 172, (g) => !stiff(g)) >= 2 || perilous(M, now));
+  // 沉默的旋律：控住兩個人以上，或三成的血就收得掉
+  const songNow = (M) => { const k = CHARS.skillOfKind(M.look.me.c, 'stillsong'); if (M.mineCd('stillsong') > 0.08) return 0; const r = k.radius - 10; let n = 0, kill = 0; for (const g of M.near) { if (!g.seen || !M.hittable(g) || g.d > (held(g) ? r : r - g.sp * k.charge)) continue; if (held(g)) n++; if (g.hpe <= g.t.max * k.percent) kill++; } return kill ? 1 + kill * 0.2 : n >= 2 ? 0.7 + n * 0.1 : 0; };
+  // 扭曲現實：被集火、招都在冷卻、或隊友聚在身邊的時候
+  const tuneNow = (M, f) => {
+    if (M.mineCd('rewrite') > 0.08 || !f || !f.on || f.d > 330) return 0; const mob = inside(M, 230), hot = M.hpf < 0.55 && f.d < f.arm.R + 60, dry = M.mineCd('condole') > 2 && M.mineCd('keening') > 2; let mates = 0;
+    if (M.tm.on) for (const o of M.knownMates(M.look.now)) if (o.seen && Math.hypot(o.x - M.look.me.x, o.y - M.look.me.y) < 190) mates++;
+    return (mob >= 2 && M.hpf < 0.8) || hot ? 0.6 : dry ? 0.4 : mates ? 0.3 + mates * 0.1 : 0;
+  };
+  // 被困住的人：正面的無盡悲嘆哭得完，蝴蝶也掛得滿
+  const trapped = (f, now) => (!!f.cage && f.cage.until > now) || f.still > 1.3;
+  const wantVerso = (M, f, now) => verso(M) && !(trapped(f, now) && f.d < 200 && M.mineCd('keening') < 0.08 && inside(M, 172) < 2) && (echoNow(M, now) || songNow(M) > 0 || (tuneNow(M, f) >= 0.6));
   BOOK.banshee = {
-    style: '站在咒言搆得到、他搆不到的地方先掛蝶，兩三層了再用技能引爆；敵人站在一起先疊死蝶讓它傳過去，輓歌留給兩個人以上身上有蝴蝶、或能直接收掉人的時候',
+    style: '站在咒言搆得到、他搆不到的地方先掛蝶，兩三層了再用技能引爆；敵人站在一起先疊死蝶讓它傳過去，輓歌留給兩個人以上身上有蝴蝶、或能直接收掉人的時候。十層之後翻到背面：迴響打斷大招、救自己或控住一群人，控住兩個人就接沉默的旋律；有人被困住就翻回正面哭',
+    stance: (M, f, now) => (verso(M) ? (wantVerso(M, f, now) || tuneNow(M, f) >= 0.3 && M.set ? 1 : 0) : null),
     band(M, f) {
       if (M.look.me.act === ACT.WAIL) return [10, 100];                          // 無盡悲嘆：往人堆裡走
       const R = M.arm.R; return f.arm.gun ? [Math.min(110, R - 60), R - 25] : [Math.min(Math.max(120, f.arm.R + 70), R - 45), R - 18];
     },
     combos: [
       { id: '白蝶黑蝶', steps: ['lament', 'hit', 'condole', 'hit'] },
-      { id: '輓歌', steps: ['condole', 'hit', 'keening'] }
+      { id: '輓歌', steps: ['condole', 'hit', 'keening'] },
+      { id: '迴響沉默', steps: ['resound', 'stillsong'], need: (M) => inside(M, 180, held) >= 2 || songNow(M) > 0 }
     ],
-    strong: (v) => (v.act === ACT.WAIL ? 1 : CHARS.tearsOfBits(v.c, v.bits) >= 10 && v.cd('keening') < 0.5 ? 0.6 : CHARS.tearsOfBits(v.c, v.bits) >= 6 ? 0.2 : 0),
+    strong: (v) => (v.act === ACT.WAIL ? 1 : CHARS.tearsOfBits(v.c, v.bits) >= 10 && (v.cd('keening') < 0.5 || v.cd('resound') < 0.5) ? 0.6 : CHARS.tearsOfBits(v.c, v.bits) >= 6 ? 0.2 : 0),
     weak: (v) => (v.act === ACT.KEEN ? 0.8 : v.cd('condole') > 2 && v.cd('lament') > 2 && v.act !== ACT.WAIL ? 0.5 : 0),      // 吟唱中、兩招都放掉了
     // 快滿的、旁邊有人可以傳染的、快死的優先
     prefer(M, f) { const q = T4(M, f); return (q[1] >= 2 ? 0.15 * q[1] : 0) + (q[0] >= 2 ? 0.08 * q[0] : 0) + Math.min(0.4, M.mothNear(f, 70) * 0.2) + (1 - f.hpe / 130) * 0.5; },
     plan(M, f, pl, now) {
       M.mothRipe(f, now); if (M.look.me.act === ACT.WAIL) { pl.id = 'press'; pl.wB = 0.7; pl.wR *= 0.6; pl.cover = 0; return; }
+      const bx = M.look.hud.bx, open = verso(M);
+      // 曲調的結果：打不到我就壓上去；變強了就打；都不是、血又少就先走
+      if (bx && bx[2] > 0.3) { pl.id = 'press'; pl.wR *= 0.2; pl.cover = 0; pl.sprint = 1; pl.band = [30, open && M.mineCd('resound') < 0.5 ? 140 : M.arm.R - 40]; M.ch.said = { id: 'press', why: 'absent' }; return; }
+      if (bx && bx[0] && bx[1] > 1 && M.hpf > 0.35 && pl.id !== 'last') { pl.id = 'press'; pl.wG *= 1.25; pl.wR *= 0.8; M.ch.said = { id: 'press', why: 'boon' }; }
       if (pl.id === 'last' || pl.id === 'retreat') return;
+      if (open && M.hpf < 0.35 && M.mineCd('rewrite') > 11 && M.mineCd('resound') > 1 && f.hpe > 30) { pl.id = 'retreat'; pl.band = [240, 400]; pl.wR *= 1.3; pl.sprint = 1; return; }
+      // 迴響好了、敵人擠在一起：走進去開戰
+      if (open && M.hpf > 0.45 && M.mineCd('resound') < 0.3 && inside(M, 290, (g) => !stiff(g)) >= 2 && !trapped(f, now)) { pl.id = 'press'; pl.band = [40, 140]; pl.wB = 0.9; pl.wR *= 0.6; pl.cover = 0; pl.sprint = 1; M.ch.said = { id: 'press', why: 'echo' }; return; }
       // 她血薄：近戰貼過來就一直退，邊退邊掛蝶
       if (!f.arm.gun && f.d < f.arm.R + 46 && f.still < 0.3 && f.hpe > 30) { pl.id = 'kite'; pl.sprint = 1; pl.wB = 0.6; M.flee(f, now, 0.45); }
       // 兩個人以上身上有蝴蝶、輓歌好了：走近到哭聲罩得住他們的地方；十層就直接走進人堆
@@ -488,7 +515,7 @@ module.exports = function install(BOOK, T) {
     use: {
       // 黑蝶：打得死、會引爆、有人死在旁邊（小白花只有自己看得到）、會傳給別人的時候分數高
       condole(M, k, f, s, now) {
-        if (f.d > s.max + s.r * 0.4) return null; const q = T4(M, f), wide = 1 + (CHARS.tearMods(M.look.me.c, CHARS.tearsOfBits(M.look.me.c, M.look.me.bits)) || { wide: 0 }).wide; let grave = 0; for (const g of M.look.hud.gv || []) if (g[2] > 0.4 && Math.hypot(g[0] - f.x, g[1] - f.y) < k.radius * wide - 8) grave = 1;
+        if (f.d > s.max + s.r * 0.4 || (k.damage < f.hpe && verso(M) && (echoNow(M, now) || (M.mineCd('stillsong') < 1 && inside(M, 230, (g) => !stiff(g)) >= 2)))) return null; const q = T4(M, f), wide = 1 + (CHARS.tearMods(M.look.me.c, CHARS.tearsOfBits(M.look.me.c, M.look.me.bits)) || { wide: 0 }).wide; let grave = 0; for (const g of M.look.hud.gv || []) if (g[2] > 0.4 && Math.hypot(g[0] - f.x, g[1] - f.y) < k.radius * wide - 8) grave = 1;
         const stacks = k.stacks + (grave ? k.graveStacks : 0), pop = q[1] + stacks >= 4, dmg = k.damage + (grave ? k.graveDamage : 0) + (pop ? 45 + M.mothNear(f, 70) * 25 : 6);
         if (k.damage >= f.hpe && greedy(M, f, now)) return null;
         const u = M.rateShape(k, Object.assign({}, s, { dmg, r: k.radius * wide }), f, now); if (!u) return null; if (!pop && !grave && q[1] === 0 && f.hpe > dmg && M.metAt > now - 1.2) return null;      // 先掛一兩隻再放
@@ -496,15 +523,20 @@ module.exports = function install(BOOK, T) {
       },
       // 白蝶：貼過來的人拖慢；生蝶已經兩層的人馬上會暈；血少的人四秒不能回血
       lament(M, k, f, s, now) {
+        if (verso(M) && k.damage < f.hpe && tuneNow(M, f) >= 0.6) return null;      // 這一格留給曲調
         if (!f.los || f.d > s.max - 8) return null; const q = T4(M, f), low = f.hp / f.t.max < k.low + 0.1, pop = q[0] + (low ? k.lowStacks : k.stacks) >= 4; if (k.damage >= f.hpe && greedy(M, f, now)) return null;
         const u = M.rateShape(k, Object.assign({}, s, { dmg: k.damage + (pop ? 30 : 4) }), f, now); if (!u) return null; u.v += (pop ? 0.25 : 0) + (f.chase && !f.arm.gun ? 0.12 : 0) + (low ? 0.1 : 0) + M.mothBreak(f, { cc: pop ? 0.6 : 0 }, k); return u;
       },
       // 輓歌：兩個人以上身上有蝴蝶、或能直接收掉人才放；他有打斷的招又貼在身邊的時候不放。十層的無盡悲嘆：一直往人堆走，圈裡有人就值得
       keening(M, k, f, s, now) {
         const me = M.look.me, t = CHARS.tearMods(me.c, CHARS.tearsOfBits(me.c, me.bits)), r = k.radius * (1 + t.wide), c = crowd(M, k, r - 14 - (t.endless ? 30 : f.sp * 0.18)), stop = f.still < 0.6 && ((M.stunner(f) < 0.6 && f.d < 58) || (f.wind && f.wind.s.cc > 0 && f.wind.at - now < 1.1));
+        if (t.endless && wantVerso(M, f, now) && (echoNow(M, now) || songNow(M) > 0)) return null;      // 翻到背面放沉默的旋律
         if (t.endless) return f.d < r - 40 && !stop && (c[0] >= 1 || M.near.length > 1 || f.hpe < 110) ? { v: 0.7 + c[1] * 0.2, tol: 9 } : null;
         if (stop || (c[0] < 2 && !c[2])) return null; return { v: 0.3 + c[1] * 0.5 + c[2] * 0.4, tol: 9 };
-      }
+      },
+      resound(M, k, f, s, now) { if (!echoNow(M, now)) return null; const n = inside(M, k.radius - 8, (g) => !stiff(g)); return { v: 0.55 + n * 0.2 + (perilous(M, now) ? 0.4 : 0), tol: 9 }; },
+      stillsong(M, k, f, s, now) { const v = songNow(M); if (!v || M.near.some((g) => g.seen && !held(g) && g.d < 62 && M.stunner(g) < 0.5)) return null; return { v, tol: 9 }; },
+      rewrite(M, k, f, s, now) { const v = tuneNow(M, f); return v ? { v, tol: 9 } : null; }
     },
     vs: {
       vampire: { edge: 0.85, note: '血流的射程比我短：站在 220 px 上掛蝶；他開永恆血夜就往外退' },

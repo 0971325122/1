@@ -1112,7 +1112,7 @@ class Room {
     const map = this.map;
     if (p.chr.unshaken || p.xn || p.xc || p.xh || p.hm || p.xt || p.xe) { this.tickPriest(p, now); if (!p.alive) return; }      // V0.36：不受動搖、釘與 Close 到期、巨錘打下去、受刑吧、Shift+Delete
     if (this.goOn(p)) { this.tickGoliath(p, now); if (!p.alive) return; }      // V0.45：大劍、請求、抓著隊友、勇士歌利亞、落地後的移速
-    if (p.mth || p.grf || p.kn) { this.tickMoth(p, now); if (!p.alive) return; }      // V0.51：身上的蝴蝶到期、哀傷、吟唱和哭聲
+    if (this.mothOn(p)) { this.tickMoth(p, now); if (!p.alive) return; }      // V0.51：身上的蝴蝶到期、哀傷、吟唱和哭聲
     if (p.fan || p.vex) this.tickPhantom(p, now);        // V0.43：斬斷思維到期、神明的加護的目標、身上的緩速
     if (this.mikoOn(p)) { this.tickMiko(p, now); if (!p.alive) return; }      // V0.27：神樂、詠唱、三千大世界、絲線、荒魂的火
     // --- V0.12：身上的魅惑、卑賤之物、俯首、奪取到期；香霧；被魅惑的人由伺服器帶著走向對方 ---
@@ -2736,7 +2736,7 @@ class Room {
     if (!S || now - p.xPressT > CFG.SKILL_BUFFER) { p.xPressT = -1; return; }
     if (stunned || now < p.setAt - EPS) return;
     p.xPressT = -1;
-    if (!p.gi && !CHARS.setOpen(p.chr, p.cvS)) { this.events.push(['stl', p.id, S.lockStage]); return; }      // V0.12：第二套還鎖著（被動 craving 的階段不夠）
+    if (!p.gi && !CHARS.setOpen(p.chr, p.cvS, p.tr)) { this.events.push(['stl', p.id, S.lockStage, S.lockTears ? S.lockTears - p.tr : 0]); return; }      // V0.12：第二套還鎖著（被動 craving 的階段不夠）；V0.53：還要幾層淚水
     p.gi = p.gi ? 0 : 1; p.setAt = now + S.swap;
     this.syncSkills(p);                                  // Q / E / C 換成另一套；冷卻記在技能上（共用冷卻的兩招是同一格），不會因為換了就好
     if (p.chr.offering) { p.turnUntil = now + S.swap; p.lockUntil = Math.max(p.lockUntil, p.turnUntil); p.swing = null; p.chainStep = -1; }      // V0.27：切換的這段時間不能攻擊、不能放技能
@@ -3663,12 +3663,14 @@ class Room {
           { const po = this.byId.get(b.o); this.hitProp(hitO, hitK, (b.dmg !== undefined ? b.dmg : w.damage) * (b.pw || 1) * this.propMult(po && po.sid === b.osid ? po : null)); }
           if (w.pierce) { (b.hit || (b.hit = new Set())).add((hitK === 1 ? 'c' : 'b') + hitO.id); continue; }
           this.events.push(['be', b.id, Math.round(b.x + ux * len * tHit), Math.round(b.y + uy * len * tHit), 0]);
+          if (b.mt) this.mothPop(b, b.x + ux * len * tHit, b.y + uy * len * tHit, now, null, 0);      // V0.53：打在東西上也會炸
           ended = true;
         } else if (hitS) {                                     // 打在陰影上：扣陰影的血，子彈消失（貫穿的繼續飛）
           const sx = b.x + ux * len * tHit, sy = b.y + uy * len * tHit, so = this.byId.get(b.o);
           this.hitShade(hitS, so && so.sid === b.osid ? so : null, (b.dmg !== undefined ? b.dmg : w.damage) * (b.pw || 1));
           if (w.pierce) { (b.hit || (b.hit = new Set())).add('s' + hitS.id); continue; }
           this.events.push(['be', b.id, Math.round(sx), Math.round(sy), 4]);
+          if (b.mt) this.mothPop(b, sx, sy, now, null, 0);
           ended = true;
         } else if (hitP) {
           const hx = b.x + ux * len * tHit, hy = b.y + uy * len * tHit;
@@ -3691,7 +3693,7 @@ class Room {
           if (b.pw) dmg *= b.pw;                                 // 陰影射的（V0.8）：威力照陰影的比例
           if (owner) res = this.damage(hitP, owner, dmg, { kind: 'bullet', w: b.w, dir: b.ang, kb: (b.kb !== undefined ? b.kb : (w.knockback || 0)) * (b.pw || 1), stun: 0, x: hx, y: hy, sniper: !!w.sniper, shot: b.shot, forceCrit: !!b.crit, mark: !!w.rune, nocrit: !!b.nocrit });
           if (w.wave && owner && (res === 1 || res === 2)) this.waveHit(hitP, w, now);      // V0.47：音波——打中的人攻擊變慢
-          if (b.mt && owner) this.mothShot(owner, hitP, b, hx, hy, now);      // V0.51：咒言——命中附上蝴蝶、緩速、濺射
+          if (b.mt && owner) this.mothShot(owner, hitP, b, hx, hy, now);      // V0.51：咒言——命中附上蝴蝶、緩速；V0.53：在落點炸開
           if (b.sw && owner) this.mikoHit(owner, hitP, b.sw, now);      // V0.27：紙垂命中也算普攻
           if (w.pierce) { (b.hit || (b.hit = new Set())).add(hitP.id); continue; }      // 貫穿：不送 be，子彈照樣往前飛（打中的那一下看 hit 事件）
           this.events.push(['be', b.id, Math.round(hx), Math.round(hy), res]);   // res: 1 命中 2 被盾擋下 3 無敵 4 打在別人的陰影上（V0.8）
@@ -3703,12 +3705,15 @@ class Room {
       if (wb && wb.t <= tWall0) {
         this.events.push(['be', b.id, Math.round(wb.x), Math.round(wb.y), 0]);
         this.hitWard(wb.w, (b.dmg !== undefined ? b.dmg : w.damage) * (b.pw || 1), wb.x, wb.y);
+        if (b.mt) this.mothPop(b, wb.x, wb.y, now, null, 0);
         continue;
       }
       if (wall && tWall <= 1) {
         this.events.push(['be', b.id, Math.round(wall.x), Math.round(wall.y), 0]);
+        if (b.mt) this.mothPop(b, wall.x, wall.y, now, null, 0);      // V0.53：撞牆、飛到最遠都會炸
         continue;
       }
+      if (done && b.mt) this.mothPop(b, x1, y1, now, null, 0);
       if (done) continue;                        // 飛到最大射程，客戶端自己會讓它消失
       b.x = x1; b.y = y1; b.dist += len;
       bs[keep++] = b;
@@ -3754,6 +3759,8 @@ class Room {
     if (a && a !== v && (a.toy || a.pan || v.pan)) amount = this.yuleAmount(v, a, amount, o, now);      // V0.21：驚惶（多受、少打幾點）、玩具劍
     let mult = o.pure ? 1 : (this.mode.damageMult || 1), kb = o.kb || 0, stun = o.stun || 0, stiff = o.stagger || 0, res = 1, crit = 0;
     if (v.grf && now < v.grf.until && !o.pure) mult *= 1 + v.grf.add;     // V0.51：哀傷
+    if (v.hym && !o.pure) mult *= this.hymnMult(v, 'taken');              // V0.53：「你們會活著」
+    if (a && a !== v && a.hym && !o.pure) mult *= this.hymnMult(a, 'dealt');
     if (v.fear && !o.pure) mult *= v.fear.taken;                          // 混亂中（V0.8，響徹雲霄的恐懼）：受到的傷害增加
     if (v.buff && !o.pure) mult *= v.buff.taken;                          // 角色技能的強化：受到的傷害倍率
     if (v.bn && !o.pure) mult *= v.bn.k.damageTaken;   // 永恆血夜施放中：受到的傷害倍率
@@ -4544,7 +4551,7 @@ class Room {
       if (p.fan || p.vex || this.rings.length) this.phSnap(p, msg, now);      // V0.43：rg / me.vf / me.vx
       this.goSnap(p, msg.me, now);                                // V0.45：gq / gl / bs2
       if (this.anyMae || p.lag) this.maeSnap(p, msg, now);      // V0.47：pd / vi / lo / me.sog / se / lg / mp
-      if (this.anyMoth || p.ebb || p.grf) this.mothSnap(p, msg, now);      // V0.51：mo / me.bn / me.gv / me.eb / me.gr
+      if (this.anyMoth || p.ebb || p.grf || p.hym || p.tinn) this.mothSnap(p, msg, now);      // V0.51：mo / me.bn / me.gv / me.eb / me.gr
       this.skinMe(p, msg.me, now);                                // V0.17：wr / fl
       if (anyMask) this.maskFor(p, msg);                          // V0.17：偽裝中的人換成化名——一定要是送出前的最後一步
       p.socket.emit('s', msg);

@@ -788,7 +788,7 @@
     var sets = (h.char && h.char.sets) || null, gi = sets ? (h.gi ? 1 : 0) : 0, gsk = !!(h.char && h.char.guise && h.wr), mnt = gsk ? h.char.guise : (!sets && h.char && h.char.mount && h.mt ? h.char.mount : null);      // V0.17（皮行者）：同一顆 X 鈕是穿上／脫下剝來的皮
     var mtv = gsk ? [h.wr[0] === 2 ? h.wr[1] : 0, h.wr[4] || 0] : h.mt;
     // V0.12：第二套要被動 craving 升到某一階才換得過去（sets.lockStage）——還鎖著的時候畫第二套的圖示、變暗、打上鎖
-    var gLock = !!sets && gi === 0 && sets.lockStage > 0 && (PA.Net && typeof PA.Net.setOpen === 'function' ? !PA.Net.setOpen() : !PA.CHARACTERS.setOpen(h.char, stg));
+    var gLock = !!sets && gi === 0 && (sets.lockStage > 0 || sets.lockTears > 0) && (PA.Net && typeof PA.Net.setOpen === 'function' ? !PA.Net.setOpen() : !PA.CHARACTERS.setOpen(h.char, stg));
     var gsig = gft ? 'g:' + h.char.id : sets ? h.char.id + ':' + gi + (gLock ? ':L' : '') : (mnt ? 'm:' + h.char.id : '');
     view.sets = sets || mnt || gft;
     if (last.set !== gsig) {
@@ -798,7 +798,7 @@
       if (sets) {
         var gshow = gLock ? 1 : gi, gown = PA.Sprites && PA.Sprites.hasIcon && PA.Sprites.hasIcon('cset', h.char.id + ':' + gshow);      // 角色有自己的技能組圖示就用它
         drawIcon(el.set.cv, 'cset', gown ? h.char.id + ':' + gshow : gshow); el.set.num.textContent = gLock ? '🔒' : String(gi + 1);
-        el.set.title = gLock ? sets.list[1].name + '（' + stageName(h.char.craving, sets.lockStage) + '解鎖）' : sets.list[gi].name; cls(el.set, 'two', gi === 1); el.set.cd.style.height = '0%';
+        el.set.title = gLock ? sets.list[1].name + '（' + (sets.lockTears ? sets.lockTears + ' 層淚水' : stageName(h.char.craving, sets.lockStage)) + '解鎖）' : sets.list[gi].name; cls(el.set, 'two', gi === 1); el.set.cd.style.height = '0%';
       }
       else if (gft) { drawIcon(el.set.cv, 'ckind', 'unwrap'); el.set.num.textContent = ''; el.set.title = '打開禮物'; cls(el.set, 'two', false); el.set.cd.style.height = '0%'; last.giftN = -1; }
       else if (mnt) { drawIcon(el.set.cv, 'cskill', h.char.id + ':' + mnt.uid); el.set.num.textContent = ''; el.set.title = mnt.name; cls(el.set, 'two', false); last.mntN = null; last.mntCd = -1; }

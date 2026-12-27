@@ -124,7 +124,7 @@ function install(Room, T) {
     if (!C) { p.cvS = 0; p.cvK = 0; if (p.hz && !p.chr.allSkills.some(k => k === p.hz.k)) this.endHaze(p, 3); return; }
     p.cvS = CHARS.cravingStage(C, p.cvK);
     p.maxHp += this.lureMods(p).hpAdd;
-    if (p.gi && !CHARS.setOpen(p.chr, p.cvS)) p.gi = 0;
+    if (p.gi && !CHARS.setOpen(p.chr, p.cvS, p.tr)) p.gi = 0;
     if (p.hz && !p.chr.allSkills.some(k => k === p.hz.k)) this.endHaze(p, 3);
   };
   // 重生、死亡：這一條命累積的東西清掉
@@ -148,7 +148,7 @@ function install(Room, T) {
     p.cvS = Math.max(1, Math.min(C.tiers.length, st));
     const add = this.lureMods(p).hpAdd - before.hpAdd;
     if (add) { p.maxHp = Math.max(1, p.maxHp + add); p.hp = Math.max(1, Math.min(p.maxHp, p.hp + Math.max(0, add))); }
-    if (p.gi && !CHARS.setOpen(p.chr, p.cvS)) { p.gi = 0; this.syncSkills(p); }
+    if (p.gi && !CHARS.setOpen(p.chr, p.cvS, p.tr)) { p.gi = 0; this.syncSkills(p); }
     if (!this.weaponOpen(p, p.w) && p.slots) { const w0 = p.slots.find(i => this.weaponOpen(p, i)); if (w0 !== undefined && w0 !== p.w) this.setWeapon(p, w0); }
     this.events.push(['crv', p.id, p.cvS, p.cvK, why || 1, !nobleWas && CHARS.nobleOn(p.chr, p.cvS) ? 1 : 0]);
   };

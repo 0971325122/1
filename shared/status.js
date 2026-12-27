@@ -55,7 +55,8 @@
     { key: 'lag', name: '音波的攻速減緩（樂團指揮，V0.47）', off: 'null' },
     { key: 'mth', name: '停在身上的蝴蝶（女妖，V0.51）', off: 'moths', firm: true },      // firm：「不受動搖」清不掉（使用者指定：神父照樣會被停滿，只是改成受到的傷害增加）
     { key: 'grf', name: '哀傷：受到的傷害增加（女妖）', off: 'null', firm: true },
-    { key: 'ebb', name: '不能回復、治療減半（女妖）', off: 'null' }
+    { key: 'ebb', name: '不能回復、治療減半（女妖）', off: 'null' },
+    { key: 'tinn', name: '耳鳴（女妖，V0.53）', off: 'zero', time: true }
   ];
   // 不在上面的（清不掉）：被抓住、被吞進盒子、血之冊封的釘住（處決演出）、站在別人的聖誕驚魂夜裡的視野、魔彈射手的契約、玩家自己的減益（血之歡喜的血渴、飢餓）
 
@@ -82,7 +83,8 @@
     { key: 'bld', name: '擊殺獎勵的傷害', off: 'zero', time: true },
     { key: 'unb', name: '斬斷思維，解放肉體（魅影）', off: 'now' },
     { key: 'gol', name: '勇士歌利亞', off: 'now' },
-    { key: 'bst', name: '被歌利亞擲出去、落地後的移速', off: 'now' }
+    { key: 'bst', name: '被歌利亞擲出去、落地後的移速', off: 'now' },
+    { key: 'hym', name: '「你們會活著」的正面效果（女妖，V0.53）', off: 'null' }
   ];
   // ---------------------------------------------------------------- 層數類：減半（無條件進位；真的少了才算一項）
   var STACK = [
@@ -99,7 +101,7 @@
   var KEEP = [
     '溫迪戈吃人的等級（無止境的飢餓）', '吸血鬼的「杯中滿溢」與硬血甲冑', '魅魔的階段與「高貴的品格」', '魔彈射手解除契約', '眷屬（血之冊封）',
     '護甲、巨獸鱗片', '魅影的面具、苦痛的傷痕、加護-赫爾墨斯', '不墜王座、熱身完畢、保存神域的宣告（保命被動）', '重生無敵', '背著的禮物、收著的皮、聖誕魔人的禮物',
-    '正在施放的招式（永恆血夜、噴血流、升空、蓄力、瞄準、聖誕驚魂夜、三千大世界、神樂）', '樂團指揮的指揮台與正在演奏的樂章（全場的效果，不在個人身上）', '女妖的淚水'
+    '正在施放的招式（永恆血夜、噴血流、升空、蓄力、瞄準、聖誕驚魂夜、三千大世界、神樂）', '樂團指揮的指揮台與正在演奏的樂章（全場的效果，不在個人身上）', '女妖的淚水', '女妖的「我不在此處」（這段時間本來就打不到她）'
   ];
 
   // ---------------------------------------------------------------- 召喚物：森羅的傷害 +30%；清淨事祓：small 直接消失、large 受 100 傷害
@@ -157,7 +159,7 @@
     skill: {
       collapse: 1, bloodnight: 1, diffuse: 1, firewave: 1, whisper: 1, gravearms: 1, vortex: 1, dread: 1, tether: 1, rite: 1, blight: 1, doom: 1, cocoon: 1, torrent: 1, lash: 1, pikes: 1,
       verdict: 1, impale: 1, revelation: 1, proclaim: 1, kiss: 1, abyss: 1, haze: 1, pride: 1, envy: 1, seeker: 1, downpour: 1, seventh: 1, kekkai: 1, harae: 1, homura: 1, muga: 1, sanzen: 1,
-      judgment: 1, torment: 1, erase: 1, condole: 1, lament: 1, keening: 1,
+      judgment: 1, torment: 1, erase: 1, condole: 1, lament: 1, keening: 1, stillsong: 1,
       dash: 0, hurl: 0, gnaw: 0, onslaught: 0, opening: 0, assault: 0, feed: 0, crusade: 0, sever: 0, behead: 0, mount: 0, wrath: 0, maw: 0, yulenight: 0, orbit: 0, furioso: 0, sortie: 0
     }
   };

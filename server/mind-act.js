@@ -116,6 +116,7 @@ P.makePlan = function (now) {
     this.situation(f, pl, now);
     if (this.look.pods.length) this.bandBold(pl, now);      // V0.48：快到從頭再奏
     if (B.plan) B.plan(this, f, pl, now);
+    if (f.t.fl & FL.INVULN && f.t.c.moths) this.ch.said = { id: 'wait', why: 'notme' };      // V0.53：「我不在此處」
     if (f.t.fl & FL.INVULN) { const R = f.arm.gun ? 90 : f.arm.R; pl.id = 'wait'; pl.band = [R + 50, R + 150]; pl.wB = 0.35; pl.wG = 0.1; }      // 剛重生、施放中無敵：打了也沒用，先拉開
     else if (!AWAY.has(pl.id) && pl.id !== 'last') this.tactic(f, pl, vs, kill || this.ch.rush);
     this.rival(f, pl, now, kill);                                        // V0.34.1：特別強的角色照另一套規矩（mind-rival.js）
@@ -462,7 +463,7 @@ P.guard = function (now) {
 // 兩套技能組：這一套都在冷卻、另一套有好的就換過去
 P.swapSet = function (now, f) {
   const m = this.look.me, c = m.c; if (!c.sets || this.busy || this.muted || now < this.setAt + Math.max(0.5, c.sets.swap) || (m.fl & FL.SWING) || (this.combo && this.combo.hit)) return;
-  if (!CH.setOpen(c, CH.lureOf(m.lx).stage) || this.playSet()) return;
+  if (!CH.setOpen(c, CH.lureOf(m.lx).stage, CH.tearsOfBits(c, m.bits)) || this.playSet()) return;
   const B = Book.of(c), to = this.set ? 0 : 1, want = B.stance ? B.stance(this, f, now) : null; let b = 0;      // 這一套現在沒有想放的（不然就不會走到這裡）
   for (const k of CH.skillsFor(c, this.arm.w.id, to)) if (k && this.mineCd(k.kind) < 0.05 && Mind.usable(c, k, m.bits, m.lx, false) && !this.spills(k.kind)) { const u = this.rate(k, f, now); if (u && u.v > b && !this.unsafe(k, about(k), u)) b = u.v; }
   if ((b > (want === this.set ? 0.3 : 0.12) || (want === to && now > this.setAt + 1.5)) && this.press(IN.SWAP)) { this.setAt = now; this.stats.sets = (this.stats.sets || 0) + 1; }

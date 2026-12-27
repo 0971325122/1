@@ -1331,7 +1331,7 @@
         if (EN) EN.onEvent(e, t, ectx(quiet));
         break;
       // 女妖（V0.51；事件格式在 server/banshee.js）
-      case 'vma': case 'vml': case 'vmd': case 'vmi': case 'vcd': case 'vsp': case 'vkw': case 'vtr':
+      case 'vma': case 'vml': case 'vmd': case 'vmi': case 'vcd': case 'vsp': case 'vkw': case 'vtr': case 'vst': case 'vhy':
         if (EL) EL.onEvent(e, t, bctx(quiet));
         break;
       // 魅影（V0.43；事件格式在 server/phantom.js）
@@ -1393,6 +1393,7 @@
           if (stc.look.head === 'regal') { FX.ring(p.x, p.y, 20, 5, 0.25, e[2] ? FX.GOLD[2] : '#ff2a3c'); FX.ring(p.x, p.y, 3, 16, 0.22, '#ffffff'); FX.royalSpray(p.x, p.y - 6, 10, 90, e[2] ? 0.7 : 0.1); }      // 血宴君王（V0.9.4）：饗宴是血紅、統治是金色
           else if (stc.craving && AL) AL.onSwap(id, p, !!e[2], t, actx(quiet));      // 魅魔（V0.12）：愛心碎裂成黑羽／黑羽聚成愛心
           else if (stc.offering && KG) { KG.onSwap(id, p, !!e[2], t, kctx(quiet)); if (id === me && stg) HUD.toast(stg.name + '：' + stg.own.filter(Boolean).map(function (k) { return k.key + ' ' + k.name; }).join('　'), stg.color); break; }      // 巫女（V0.27）：鈴聲變調
+          else if (stc.tears && EL) EL.onSwap(id, p, !!e[2], t, bctx(quiet));      // 女妖（V0.53）：把手稿翻面
           else FX.setSwap(p.x, p.y - 2, !!e[2]);
           Audio.play('swap', p.x, p.y, undefined, id === me ? 1 : 0.5);
         }
@@ -2256,7 +2257,7 @@
     if (YU) YU.update(dt, t, me);                         // 聖誕魔人的特效、驚魂夜、煙囪選單（V0.21）
     if (FN) FN.update(dt, t);                             // 福爾圖娜的特效（V0.33）
     if (CO) CO.update(FX.stopped ? 0 : dt, t);            // 歌利亞的特效（V0.45）
-    if (EL) EL.update(FX.stopped ? 0 : dt, t);            // 女妖的特效（V0.51）
+    if (EL) EL.update(FX.stopped ? 0 : dt, t, state.ents);            // 女妖的特效（V0.51）
     if (EN) EN.update(dt, t);                             // 樂團指揮的特效、樂曲（V0.47）
     if (MQ) MQ.update(FX.stopped ? 0 : dt, t);            // 魅影的特效（V0.43）
     if (LT) LT.update(dt, t);                             // 神父的特效、系統視窗（V0.36）

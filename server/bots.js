@@ -667,7 +667,7 @@ class Bot {
     // V0.17：剝來的皮——對手還遠就穿上，走到爪子打得到再出手
     if (skills && this.wantSkin(q, dist)) return { bits: bits | IN.SWAP, move: null, sprint: false };
     // V0.12：第二套要被動 craving 升到解鎖的那一階才換得過去（魅魔的第二階段）；還鎖著就不按
-    if (skills && p.chr.sets && !p.chr.offering && now >= this.swapAt && (p.gi || W.CHARACTERS.setOpen(p.chr, p.cvS))) {
+    if (skills && p.chr.sets && !p.chr.offering && now >= this.swapAt && (p.gi || W.CHARACTERS.setOpen(p.chr, p.cvS, p.tr))) {
       const first = this.swapAt === 0;
       this.swapAt = now + 4 + this.rnd() * 5;
       if (!first && !(this.prevBits & IN.SWAP)) bits |= IN.SWAP;
@@ -910,6 +910,10 @@ class Bot {
         const t = room.tearsOf(p), r = k.radius * (1 + t.wide) - 24; if (dist > r) return null; let n = 0; for (const o of room.players.values()) if (o !== p && o.alive && !o.air && o.mth && !room.ally(p, o) && Math.hypot(o.x - p.x, o.y - p.y) < r) n++;
         const d = q.mth ? q.mth.d.n * k.perDeath : 0; return n >= 2 || q.hp + q.armor * 0.5 <= k.damage + d || (t.endless && dist < r * 0.7) ? { move: null } : null;
       }
+      // V0.53（女妖的第二組）：圈裡有人就放；曲調在打架的時候放
+      case 'resound': return dist <= k.radius - 10 && !q.air && now >= q.invulnUntil && now >= (q.wuUntil || 0) ? { move: null } : null;
+      case 'rewrite': return dist <= 220 ? { move: null } : null;
+      case 'stillsong': return dist <= k.radius - 40 && !q.air && now >= (q.wuUntil || 0) ? { move: null } : null;
       case 'champion': return dist < 95 && room.map.lineOfSight(p.x, p.y, q.x, q.y) ? { move: { x: q.x, y: q.y } } : null;
       case 'wrath': {
         const rm = room.lureRange(p), mine = !!q.bow && q.bow.by === p.id && q.bow.bysid === p.sid;

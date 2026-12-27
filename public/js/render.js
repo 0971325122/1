@@ -1739,6 +1739,7 @@
       FX.drawOverlay(og, toScreen, k);
       if (PA.BossView && st.bo) PA.BossView.overlay(og, k, cam, st.ents, st.bo, now, PA.Net ? PA.Net.myId : 0);
       if (PA.Heist) PA.Heist.overlay(og, k, cam, o.w, o.h, st.selfEnt);      // V0.22：指向煙囪、禮物的箭頭
+      if (PA.Elegy) PA.Elegy.overlay(og, k, cam, now);      // 女妖的三行歌詞（V0.53）
       if (CM) CM.overlay(og, k, cam, o.w, o.h, st, function (e) { var v = st.vis[e.id]; return e.y - 16 - liftOf(e) - (v ? riseOf(e, v, now) : 0) - (charOf(e).overflow && PA.CHARACTERS.overflowOfBits(charOf(e), e.ps || 0) ? 3 : 0); });      // V0.35：隊友頭上的短句、集火的準星
       if (PA.Story && PA.Story.on) PA.Story.overlay(og, k, cam, o.w, o.h);      // 劇本（V0.13）：頭上的話、指路的箭頭、按 F 做什麼
 

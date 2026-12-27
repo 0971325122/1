@@ -53,7 +53,7 @@
   function holdMove(act) {
     if (act === ACT.UNWRAP) return Net.char && Net.char.gifts ? Net.char.gifts.openMoveMult : 1;      // V0.21（聖誕魔人）：正在拆禮物
     if (act === ACT.KAGURA || act === ACT.HARAE) return 1;      // V0.27（巫女）：倍率已經算在 cm 裡
-    if (act === ACT.KEEN || act === ACT.WAIL) { var kw0 = Net.char && PA.CHARACTERS.skillOfKind(Net.char, 'keening'); return kw0 ? (act === ACT.WAIL && kw0.endless ? kw0.endless.moveMult : kw0.chargeMoveMult) : 1; }      // V0.51（女妖）：吟唱、無盡悲嘆
+    if (act === ACT.KEEN || act === ACT.WAIL) { var kw0 = Net.char && PA.CHARACTERS.skillOfKind(Net.char, act === ACT.KEEN && Net.setNow() ? 'stillsong' : 'keening'); return kw0 ? (act === ACT.WAIL && kw0.endless ? kw0.endless.moveMult : kw0.chargeMoveMult) : 1; }      // V0.51（女妖）：吟唱、無盡悲嘆
     if (act === ACT.DON) return Net.char && Net.char.guise ? Net.char.guise.donMoveMult : 1;      // V0.17（皮行者）：正在穿皮
     var C = PA.CHARACTERS, ch = Net.char, mm = Net.me, k = !ch || !mm ? null : (mm.cfu >= 0 ? C.skillByUid(ch, mm.cfu) : (mm.cfs >= 0 ? C.skillAt(ch, mm.cfs) : null));
     if (!ch) return 1;
@@ -492,7 +492,7 @@
     // 第二套技能組現在換不換得過去（沒有兩套的角色 = false；不用升階的角色 = true）
     lureOf: function (id) { return PA.CHARACTERS.lureOf(Net.sx[id] || 0); },
     stageNow: stageNow,
-    setOpen: function () { return PA.CHARACTERS.setOpen(Net.char, stageNow()); },
+    setOpen: function () { return PA.CHARACTERS.setOpen(Net.char, stageNow(), Net.me && Net.me.bn ? Net.me.bn[0] : 0); },      // V0.53：淚水
     switchWeapon: function (idx) {
       var w = PA.WEAPONS[idx];
       if (!Net.joined || Net.reconnecting || !w || idx === localW) return false;
