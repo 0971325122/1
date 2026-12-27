@@ -1,0 +1,85 @@
+'use strict';
+/*
+ * 聖誕魔人的立體身體（只在製作時用）。照對戰中的樣子：高大的山羊角惡魔，彎角往兩旁撐開再捲下來、角上纏著壞掉的燈泡；長吻、垂出來的長舌；破爛的聖誕袍，領口、袖口、前襟是髒掉的白毛，下襬撕成一條一條；
+ * 羊腿和分成兩瓣的蹄；左手（畫面右邊）抓著背上大麻袋的袋口，袋子裡有東西在頂；右手（畫面左邊）一把樺樹枝；腰間掛著鈴鐺。
+ * 單位是公尺：頭頂約 2.4、角尖約 2.8。面向鏡頭（+z）。
+ */
+const E = require('./engine.js'), { Scene, T, add3, lerp3, norm3, knee, n3, fbm, tex, smooth, mix, clamp } = E, TAU = Math.PI * 2;
+const hair = (seed, k) => (x, y, z) => { const c = fbm(x * 5 + seed, y * 3, z * 5), g = n3(x * 46 + c * 6 + seed, y * 9 + c * 3, z * 46), h = n3(x * 20 + c * 4, y * 5, z * 20 + seed); tex(g * 0.5 + h * 1.1, (k || 0.62) + g * 0.28 + h * 0.36); };
+const cloth = (x, y, z) => { const w = n3(x * 70, y * 70, z * 70), d = fbm(x * 4 + 2, y * 4, z * 4 + 1); tex(w * 0.14 + d * 0.6, 0.65 + w * 0.05 + d * 0.5 - smooth(0.6, 0.72, d) * 0.25); };
+const burlap = (x, y, z, q) => { const a = Math.sin(x * 170 + z * 70) * Math.sin(y * 170), d = fbm(x * 3 + 5, y * 3, z * 3), f = Math.sin(x * 9 + y * 5 + d * 9) * 0.5; if (q && q.B > 0.57 && z > 0) { const px = (x - 0.24) * 0.95 + (y - 0.2) * 0.3, py = -(x - 0.24) * 0.3 + (y - 0.2) * 0.95, e = Math.max(Math.abs(px), Math.abs(py) * 1.1) / 0.105; if (e < 1) { tex(1.4 + d * 0.5, e > 0.8 && Math.sin(px * 190 + py * 190) > 0 ? 1.7 : 0.42 + d * 0.3); return; } }      // 一塊補丁
+  tex(a * 0.07 + d * 0.8 + f * 0.7, 0.66 + a * 0.03 + d * 0.5 + f * 0.1); };
+
+/*
+ * P = { root, yaw, lean, twist, sway, breath, head { pitch, yaw, roll }, eye 眼睛多亮 0～1, jaw 嘴張多開 0～1, tongue 舌頭多長 0～1, lick 舌尖往旁邊甩, wind 0～1 一輪（布條、舌頭、鈴鐺）,
+ *       lump 麻袋裡的東西頂出來 [[x, y, 多大], …], rod { p 右手（相對 root）, d 枝條往哪指 }, left 左手（相對 root）}
+ */
+module.exports = function body(P) {
+  const S = new Scene(), info = {}, w = (P.wind || 0) * TAU, br = P.breath || 0;
+  const FUR = S.mat({ a: 0.21, s: 0.1, p: 7, tex: hair(1), b: 0.022 }), MANE = S.mat({ a: 0.13, s: 0.12, p: 8, tex: hair(4), b: 0.03 }), WOOL = S.mat({ a: 0.54, s: 0.05, p: 6, b: 0.035, tex: (x, y, z) => { const g = fbm(x * 26, y * 26, z * 26), h = n3(x * 60, y * 60, z * 60); tex(g * 0.9, 0.66 + g * 0.5); } }), HOOF = S.mat({ a: 0.12, s: 0.55, p: 14, tex: hair(8), b: 0.006 }), HORN = S.mat({ a: 0.46, s: 0.28, p: 12, b: 0.02, tex: (x, y, z, q) => { const g = n3(x * 30, y * 6, z * 30), k = Math.sin((q.hv !== undefined ? q.hv : 0) + y * 62); tex(k * 0.8 + g * 0.5, 0.66 + g * 0.3 + k * 0.22); } });
+  const SACK = S.mat({ a: 0.31, s: 0.04, p: 6, tex: burlap, b: 0.022 }), BELT = S.mat({ a: 0.07, s: 0.4, p: 12, b: 0.006, tex: (x, y, z) => { const g = n3(x * 40, y * 40, z * 40); tex(g, 0.7 + g * 0.5); } }), RUST = S.mat({ a: 0.36, s: 0.9, p: 14, b: 0.014, tex: (x, y, z) => { const g = fbm(x * 16, y * 16, z * 16); tex(g, 0.55 + g * 0.8); } }), TWIG = S.mat({ a: 0.2, b: 0.01, s: 0.1, tex: hair(3) }), BIRCH = S.mat({ a: 0.5, s: 0.1, b: 0.01, tex: (x, y, z) => { const k = smooth(0.62, 0.7, n3(x * 9, y * 46, z * 9)); tex(-k, 1 - k * 0.75); } });
+  const SLEEVE = S.mat({ a: 0.3, s: 0.05, p: 6, b: 0.02, tex: cloth }), SKIN = S.mat({ a: 0.17, s: 0.3, p: 10, tex: hair(6), b: 0.01 }), PIT = S.mat({ a: 0.008 }), TOOTH = S.mat({ a: 0.7, s: 0.3, p: 14 }), TONGUE = S.mat({ a: 0.13, s: 0.3, p: 14, b: 0.004, tex: (x, y, z) => { const g = n3(x * 60, y * 60, z * 60); tex(g, 0.8 + g * 0.3, 0.12); } }), EYE = S.mat({ em: 0.32 + 0.66 * (P.eye || 0) }), DEAD = S.mat({ a: 0.24, s: 1.2, p: 24 }), WIRE = S.mat({ a: 0.05, s: 0.2 });
+  const root = new T(null, P.root).at([0, 0, 0], 0, P.yaw || 0, 0), pel = root.at([0, 1.08 + (P.hip || 0), 0], (P.lean || 0) * 0.3, 0, 0), chest = pel.at([0, 0.62, 0.02], (P.lean || 0) * 0.7 - br * 1.5, P.twist || 0, P.sway || 0);
+
+  // ---- 羊腿：膝蓋往前、飛節往後，蹄子分成兩瓣
+  for (const s of [1, -1]) {
+    const f = P.foot ? P.foot[s > 0 ? 0 : 1] : [s * 0.25, 0.137, s > 0 ? 0.0 : -0.1], F = root.p(f), hp = pel.p([s * 0.16, -0.02, -0.03]), hk = root.p([f[0] - s * 0.01, f[1] + 0.36, f[2] - 0.2]), kn = knee(hp, hk, 0.355, 0.365, [s * 0.18, 0, 1]);
+    S.group(0.07); S.cone(hp, kn, 0.12, 0.088, FUR); S.cone(kn, hk, 0.084, 0.058, FUR); S.cone(hk, F, 0.05, 0.05, FUR); S.ell(new T(root.R, hk).at([0, 0.03, -0.03]), [0.055, 0.1, 0.07], MANE);
+    for (let j = 0; j < 7; j++) { const a = j / 7 * TAU; S.cone(add3(F, [Math.sin(a) * 0.035, 0.07, Math.cos(a) * 0.035]), add3(F, [Math.sin(a) * 0.105, -0.045, Math.cos(a) * 0.105]), 0.034, 0.01, FUR); }
+    S.group(0); for (const e of [1, -1]) { const b = root.at(add3(f, [e * 0.043, -0.04, 0.02]), 0, e * -7, 0); S.sdf(b.at([0, 0, 0.03]), (x, y, z) => { const k = 1 + (0.03 - y) * 3.4; return Math.max(Math.hypot(x / 0.042, (z - (0.03 - y) * 0.5) / (0.075 * k)) - 1, 0) * 0.04 + Math.min(0, Math.max((Math.abs(x) - 0.042) * 0.8, y - 0.06)) + Math.max(0, Math.abs(y) - 0.06); }, 0.2, HOOF, 0.7); }
+  }
+  // ---- 破袍子：肩膀 → 束腰 → 往外散開，下襬撕成長短不一的布條。前襟一道白毛
+  const HEM = (a) => { const i = Math.floor((a + Math.PI) / TAU * 17), q = ((a + Math.PI) / TAU * 17) % 1; return -1.24 + 0.32 * n3(i * 1.9, 3, 7) + 0.2 * Math.pow(Math.abs(q - 0.5) * 2, 1.6) + Math.sin(w + i * 1.3) * 0.012; };
+  const ROBE = S.mat({ a: 0.3, s: 0.05, p: 6, b: 0.02, tex: (x, y, z) => {
+    cloth(x, y, z); if (y < -0.5 && Math.hypot(x, z / 0.86) < (0.28 + 0.35 * smooth(-0.42, -1.15, y)) * 0.885) { tex(0, 0.1); return; }      // 袍子裡面是暗的
+    if (z > 0.0) { const a = Math.atan2(x, z), wd = 0.21 + (fbm(y * 9, a * 2, 3) - 0.5) * 0.12 + (y < -0.4 ? 0.1 : 0) * 0; if (Math.abs(a) < wd * (y > -0.35 ? 1.1 : 0.66)) { const g = fbm(x * 26, y * 26, z * 26), h = n3(x * 60, y * 60, z * 60); tex(1.2 + g * 1.2, 1.1 + g * 1.0 + h * 0.1); return; }
+      if (Math.abs(x + 0.2) < 0.07 && Math.abs(y + 0.62) < 0.075) { const e = Math.max(Math.abs(x + 0.2) / 0.07, Math.abs(y + 0.62) / 0.075); tex(0.9 + n3(x * 80, y * 80, 1) * 0.4, e > 0.82 && ((x * 60 + y * 60) % 1 + 1) % 1 < 0.5 ? 2.0 : 0.45); } } } });
+  S.group(0.04); const RB = S.turn(chest, -1.3, 0.3, 1, 0.86, (y, a) => {
+    const v = -y, sh = y > 0.02 ? 0.335 * Math.pow(Math.max(0, 1 - Math.pow((y - 0.02) / 0.3, 2.2)), 0.6) + 0.02 : 0.355, waist = 0.265 + 0.09 * smooth(-0.46, -0.1, y), skirt = 0.28 + 0.35 * smooth(-0.42, -1.15, y), f = smooth(0.5, 0.9, v);
+    return (y > -0.46 ? Math.min(sh, waist + br * 0.008) : skirt) + (Math.sin(a * 9 + 0.8 + Math.sin(w + v * 4) * 0.35) * 0.6 + Math.sin(a * 17 + 2) * 0.35) * (0.008 + 0.034 * f) + 0.012 * Math.sin(y * 21 + a * 3) * smooth(0.0, -0.3, y) * (1 - f); }, ROBE, 1.45); RB.hem = HEM;
+  // 腰帶、扣環、鈴鐺
+  S.group(0); S.turn(chest, -0.52, -0.39, 1, 0.82, (y, a) => 0.33 + 0.004 * Math.sin(a * 5), BELT, 0.62); S.sdf(chest.at([0.0, -0.455, 0.285]), (x, y, z) => { const d = Math.max(Math.abs(x) - 0.085, Math.abs(y) - 0.085), i = Math.max(Math.abs(x) - 0.055, Math.abs(y) - 0.055); return Math.max(d, -i, Math.abs(z) - 0.014); }, 0.14, RUST, 0.9);
+  const bell = (x, y, r, k) => { const yb = y - 0.1 - r, sk = 0.28 + 0.35 * smooth(-0.42, -1.15, yb) + 0.035, c = chest.at([x, y, Math.max(0.3 - Math.abs(x) * 0.42, 0.86 * Math.sqrt(sk * sk - x * x) + r)], 0, 0, Math.sin(w + k) * 5), b = c.at([0, -0.1 - r, 0]); S.group(0); S.cone(c.p([0, 0, 0]), c.p([0, -0.1, 0]), 0.008, 0.008, WIRE); S.ell(b, [r, r, r], RUST); S.ell(b.at([0, 0.02, 0]), [r * 1.07, r * 0.13, r * 1.07], RUST); S.box(b.at([0, -r * 0.5, r * 0.7]), [r * 0.1, r * 0.42, r * 0.4], 0.004, PIT); S.ell(b.at([0, -r * 0.18, r * 0.92]), [r * 0.2, r * 0.2, r * 0.15], PIT); }; bell(-0.2, -0.5, 0.075, 0); bell(-0.06, -0.52, 0.045, 1.4); bell(0.21, -0.5, 0.055, 2.2);
+  // ---- 領口一圈髒白毛，搭到肩膀上
+  S.group(0.05); for (let j = 0; j < 18; j++) { const a = j / 18 * TAU, r = 0.27 + 0.02 * Math.sin(j * 5); S.ell(chest.at([Math.sin(a) * r * 1.22, 0.215 + Math.cos(j * 2.3) * 0.02 - Math.max(0, Math.cos(a)) * 0.15, Math.cos(a) * r * 0.86 + 0.02]), [0.092, 0.075, 0.085], WOOL); }
+  for (const s of [1, -1]) for (let j = 0; j < 7; j++) S.cone(chest.p([s * (0.2 + j * 0.028), 0.2 - j * 0.004, 0.2 - j * 0.055]), chest.p([s * (0.3 + j * 0.022), 0.08 - (j & 1) * 0.045, 0.22 - j * 0.06]), 0.055, 0.012, WOOL);
+  // ---- 頭：羊的長臉。HU 是直立的（角和耳朵長在上面），H 是臉：+z 往鼻子（往下）、+y 是臉朝外的那一面
+  const hd = P.head || {}, HU = chest.at([0, 0.5, 0.25], 4 + (hd.pitch || 0) * 0.5, hd.yaw || 0, hd.roll || 0), HK = 1.18, H = HU.at([0, 0.02, 0.0], 50 + (hd.pitch || 0) * 0.5), h = (x, y, z) => H.p([x * HK, y * HK, z * HK]), u = (x, y, z) => HU.p([x, y, z]), he = (x, y, z, ax, ay, az) => H.at([x * HK, y * HK, z * HK], ax, ay, az), hr = (r) => r.map((v) => v * HK);
+  S.group(0.07); S.cone(chest.p([0, 0.14, 0.02]), u(0, -0.02, -0.08), 0.17, 0.14, MANE);
+  for (let j = 0; j < 19; j++) { const a = (j / 18 - 0.5) * Math.PI * 1.5, q = j % 3, L = [0.2, 0.27, 0.23][q] * (1 - 0.18 * Math.abs(Math.sin(a))); S.group(0.025); const b = u(Math.sin(a) * 0.15, 0.06 - Math.abs(Math.sin(a)) * 0.02, -0.08 + Math.cos(a) * 0.07), m = add3(b, [Math.sin(a) * 0.12, -L * 0.5, 0.03 + Math.cos(a) * 0.03]), e = add3(m, [Math.sin(a) * 0.05 + Math.sin(w + j) * 0.006, -L * 0.6, 0.015]); S.cone(b, m, 0.05, 0.042, MANE); S.cone(m, e, 0.042, 0.005, MANE); }      // 頸子一圈往下披的鬃毛
+  const FACE = S.mat({ a: 0.27, s: 0.16, p: 8, b: 0.018, tex: (x, y, z) => { hair(1)(x * 1.3, y * 1.3, z * 0.8); } }), LID = S.mat({ a: 0.1, s: 0.2, p: 9, tex: hair(6), b: 0.01 });
+  S.group(0.06); S.ell(he(0, 0.0, 0.0), hr([0.125, 0.12, 0.13]), FACE); S.cone(h(0, 0.01, 0.06), h(0, -0.01, 0.3), 0.098 * HK, 0.066 * HK, FACE); S.cone(h(0, 0.06, 0.06), h(0, 0.045, 0.27), 0.045 * HK, 0.034 * HK, FACE); S.ell(he(0, 0.0, 0.335, 10), hr([0.074, 0.058, 0.062]), SKIN); for (const s of [1, -1]) { S.ell(he(s * 0.085, -0.03, 0.11), hr([0.045, 0.07, 0.1]), FACE); S.ell(he(s * 0.045, 0.015, 0.36, 0, s * 30), hr([0.034, 0.03, 0.03]), SKIN); }
+  for (const s of [1, -1]) { S.group(0.02); S.cone(h(s * 0.03, 0.1, 0.085), h(s * 0.128, 0.068, 0.0), 0.027 * HK, 0.022 * HK, FACE); }      // 皺起來的眉骨：往中間壓低
+  const jw = P.jaw || 0, J = he(0, -0.055, 0.1, 6 + jw * 24); S.group(0.04); S.cone(J.p([0, -0.02, 0.02]), J.p([0, -0.02, 0.25]), 0.07, 0.048, FACE); for (let j = -2; j <= 2; j++) S.cone(J.p([j * 0.022, -0.04, 0.2 - Math.abs(j) * 0.02]), J.p([j * 0.03, -0.075, 0.4 - Math.abs(j) * 0.05]), 0.032, 0.005, MANE);      // 山羊鬍
+  S.group(0); S.ell(he(0, -0.058, 0.3, 4), hr([0.056, 0.016 + jw * 0.02, 0.085]), PIT); for (const s of [1, -1]) { S.ell(he(s * 0.036, 0.03, 0.385, 30, s * 30, s * 24), hr([0.018, 0.013, 0.014]), PIT); for (let j = 0; j < 5; j++) { const z = 0.24 + j * 0.034, x = 0.062 - j * 0.006; S.cone(h(s * x, -0.035, z), h(s * x * 0.96, -0.074 - (j === 3 ? 0.02 : 0), z + 0.012), 0.0105, 0.002, TOOTH); S.cone(J.p([s * (0.058 - j * 0.006), 0.012, 0.13 + j * 0.032]), J.p([s * (0.056 - j * 0.006), 0.042, 0.135 + j * 0.032]), 0.009, 0.002, TOOTH); } }
+  for (const s of [1, -1]) { S.ell(he(s * 0.078, 0.066, 0.075, -8, s * 26, s * -34), hr([0.043, 0.024, 0.032]), LID); if ((P.eye || 0) > 0.01) S.ell(he(s * 0.081, 0.078, 0.078, -8, s * 26, s * -34), hr([0.031, 0.019, 0.0135 * Math.min(1, 0.55 + P.eye)]), EYE); }
+  // 耳朵往兩邊垂
+  for (const s of [1, -1]) { S.group(0.03); const a = u(s * 0.13, 0.06, 0.0), b = u(s * 0.27, 0.04 + (P.ear || 0) * 0.03, 0.0), c = u(s * 0.39, -0.04 + (P.ear || 0) * 0.05, 0.03); S.cone(a, b, 0.034, 0.052, FACE); S.cone(b, c, 0.052, 0.006, FACE); }
+  // 舌頭：長長一條垂到胸前，尖端捲起來
+  if (P.tongue > 0.05) { const tl = P.tongue, lk = P.lick || 0; let q = h(0, -0.062, 0.33); const t0 = h(0, -0.05, 0.41), pts = [[0, 0, 0], [0.008 + lk * 0.01, -0.1, 0.035], [0.02 + lk * 0.03, -0.22, 0.03], [0.045 + lk * 0.055, -0.33, 0.02], [0.09 + lk * 0.075, -0.4, 0.02], [0.14 + lk * 0.085, -0.385, 0.025], [0.155 + lk * 0.085, -0.335, 0.03]]; S.group(0.02); pts.forEach((v, j) => { const e = add3(t0, [v[0], v[1] * tl, v[2]]); S.cone(q, e, 0.035 - j * 0.0034, 0.035 - (j + 1) * 0.0036, TONGUE); q = e; }); }
+  // ---- 角：往外撐開、往上彎，再捲下來；一節一節的橫紋。纏著電線和壞掉的燈泡
+  const HN = [[0.07, 0.12, -0.05], [0.13, 0.3, -0.1], [0.26, 0.45, -0.14], [0.43, 0.5, -0.13], [0.57, 0.42, -0.08], [0.61, 0.28, -0.02], [0.55, 0.18, 0.03]], HR = [0.062, 0.058, 0.052, 0.046, 0.037, 0.026, 0.006]; info.bulb = [];
+  for (const s of [1, -1]) {
+    const pt = (t) => { const i = Math.min(5, Math.floor(t)), k = t - i, p0 = HN[Math.max(0, i - 1)], p1 = HN[i], p2 = HN[i + 1], p3 = HN[Math.min(6, i + 2)]; return u(...[0, 1, 2].map((j) => { const v = 0.5 * (2 * p1[j] + (p2[j] - p0[j]) * k + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * k * k + (3 * p1[j] - p0[j] - 3 * p2[j] + p3[j]) * k * k * k); return j ? v * (s < 0 ? 0.985 : 1) : v * s; })); }, rr = (t) => { const i = Math.min(5, Math.floor(t)); return mix(HR[i], HR[i + 1], t - i); };
+    S.group(0.02); for (let j = 0; j < 18; j++) { const t = j / 18 * 6, u = (j + 1) / 18 * 6; S.cone(pt(t), pt(u), rr(t), rr(u), HORN).hv = j * 2.1; }
+    S.group(0); let last = null; for (let j = 0; j <= 26; j++) { const t = 0.5 + j / 26 * 4.4, c = pt(t), a = j * 1.15, r = rr(t) + 0.006, q = add3(c, [Math.cos(a) * r * 0.5, Math.sin(a) * r * 0.8, Math.sin(a + 1) * r]); if (last) S.cone(last, q, 0.0065, 0.0065, WIRE); last = q; if (j % 6 === 3) { S.cone(q, add3(q, [0, -0.025, 0.012]), 0.011, 0.011, WIRE); S.ell(new T(null, add3(q, [0, -0.052, 0.018])), [0.017, 0.028, 0.017], DEAD); info.bulb.push(add3(q, [0, -0.052, 0.03])); } }
+  }
+  // ---- 大麻袋：揹在左肩後面，裡面的東西頂出一個一個鼓包
+  const SK = chest.at([0.47, -0.02 + br * 0.01, -0.62], 0, 0, -10); S.group(0.16); S.ell(SK, [0.5, 0.58, 0.42], SACK); S.ell(SK.at([-0.05, -0.28, 0]), [0.46, 0.4, 0.42], SACK); (P.lump || [[0.32, 0.1, 0.16], [0.1, -0.35, 0.18]]).forEach(([x, y, r]) => { S.ell(SK.at([x, y, 0.22]), [r, r, r], SACK); });
+  // 袋口：從袋子收窄、越過肩膀上面，再到左手裡；手上面露出一小截布
+  const mouth = root.p(P.left || [0.4, 1.86, 0.34]), over = chest.p([0.47, 0.4, -0.06]), mdir = norm3(add3(mouth, over, -1)); S.group(0.07); S.cone(SK.p([-0.03, 0.4, 0.12]), over, 0.22, 0.105, SACK); S.cone(over, add3(mouth, mdir, -0.05), 0.105, 0.046, SACK); S.cone(add3(mouth, mdir, -0.06), add3(mouth, mdir, 0.07), 0.042, 0.045, SACK); S.group(0.02); for (let j = 0; j < 5; j++) S.cone(add3(mouth, mdir, 0.06), add3(add3(mouth, mdir, 0.15 + (j & 1) * 0.04), [-0.06 + j * 0.03, -0.02 - (j & 1) * 0.03, 0.02]), 0.036, 0.022, SACK);
+  // ---- 手臂：寬袖、髒白毛的袖口、毛手和爪子
+  const rh = root.p((P.rod && P.rod.p) || [-0.62, 1.16, 0.2]);
+  for (const s of [1, -1]) {
+    const a = chest.p([s * 0.31, 0.12 + br * 0.008, 0]), hnd = s > 0 ? mouth : rh, el = knee(a, hnd, 0.38, 0.4, s > 0 ? [1, -0.9, 0.2] : [-0.7, -0.4, -0.5]), HD = s < 0 ? norm3((P.rod && P.rod.d) || [-0.3, 0.9, 0.2]) : mdir, v = add3(el, hnd, -1), k = v[0] * HD[0] + v[1] * HD[1] + v[2] * HD[2], wr = add3(hnd, norm3(add3(v, HD, -k)), 0.085), cu = lerp3(wr, el, 0.24), dr = norm3(add3(wr, el, -1));      // 手腕在握的東西旁邊，袖口才不會被樹枝、麻袋穿過去
+    S.group(0.05); S.cone(a, el, 0.145, 0.125, SLEEVE); S.cone(el, cu, 0.12, 0.115, SLEEVE); S.group(0.045); for (let j = 0; j < 5; j++) { const c = j < 3 ? lerp3(a, el, 0.36 + j * 0.24) : lerp3(el, cu, (j - 3) * 0.42 + 0.3), q = j < 3 ? norm3(add3(el, a, -1)) : dr, t = 1.7 * Math.sin(j * 3.1), x = norm3([q[1], -q[0], 0]), z = [x[1] * q[2] - x[2] * q[1], x[2] * q[0] - x[0] * q[2], x[0] * q[1] - x[1] * q[0]]; S.ell(new T([x[0], q[0], z[0], x[1], q[1], z[1], x[2], q[2], z[2]], c).at([0.006, 0, 0.006], t * 9, 0, t * 7), [0.142 - j * 0.003, 0.024, 0.142 - j * 0.003], SLEEVE); }
+    S.group(0.04); for (let j = 0; j < 8; j++) { const t = j / 8 * TAU, o = norm3([Math.cos(t), Math.sin(t) * 0.9, Math.sin(t)]), k2 = o[0] * dr[0] + o[1] * dr[1] + o[2] * dr[2], q = norm3([o[0] - dr[0] * k2, o[1] - dr[1] * k2, o[2] - dr[2] * k2]); S.ell(new T(null, add3(add3(cu, dr, 0.0), q, 0.078)), [0.05, 0.045, 0.05], WOOL); }
+    S.group(0.03); S.cone(cu, wr, 0.055, 0.044, FUR); S.cone(wr, hnd, 0.046, 0.05, FUR); S.ell(new T(null, hnd), [0.06, 0.06, 0.06], FUR);
+    const D = HD; for (let j = 0; j < 4; j++) { const b = add3(hnd, D, 0.05 - j * 0.032), k = add3(b, [s * 0.045, -0.004, 0.056]), e = add3(k, [-s * 0.062, -0.012, 0.02]); S.group(0.012); S.cone(b, k, 0.021, 0.019, FUR); S.cone(k, e, 0.019, 0.013, FUR); S.group(0); S.cone(e, add3(e, [-s * 0.034, -0.02, 0.004]), 0.011, 0.002, HOOF); }
+    if (s < 0) {      // 樺樹枝
+      const b = add3(hnd, D, 0.2), x = norm3([D[1], -D[0], 0]), z = [x[1] * D[2] - x[2] * D[1], x[2] * D[0] - x[0] * D[2], x[0] * D[1] - x[1] * D[0]], bend = P.rod && P.rod.bend || 0; S.group(0); S.cone(add3(hnd, D, -0.14), b, 0.026, 0.034, BIRCH); S.cone(add3(hnd, D, 0.13), add3(hnd, D, 0.17), 0.042, 0.042, WOOL);
+      for (let j = 0; j < 17; j++) { const u = (j / 16 - 0.5) * 2, v = Math.sin(j * 2.4), L = 0.62 - Math.abs(u) * 0.12 + 0.07 * Math.sin(j * 5.1), at = (k, sp) => add3(add3(add3(b, D, L * k), x, (u * 0.2 * sp + bend * k * k * 0.2 + 0.012 * Math.sin(j * 3 + k * 7)) ), z, v * 0.1 * sp), p0 = add3(add3(b, x, u * 0.026), z, v * 0.02), p1 = at(0.4, 0.5), p2 = at(0.75, 0.95), p3 = at(1, 1.35); S.cone(p0, p1, 0.0085, 0.0072, TWIG); S.cone(p1, p2, 0.0072, 0.0055, TWIG); S.cone(p2, p3, 0.0055, 0.003, TWIG); if (j % 2) { const q = add3(add3(p2, x, (u > 0 ? 1 : -1) * 0.07), D, 0.1); S.cone(p2, q, 0.0048, 0.0025, TWIG); } }
+    }
+  }
+  info.eyes = [1, -1].map((s) => h(s * 0.083, 0.09, 0.08)); info.head = H; S.info = info; S.root = P.root; return S;
+};

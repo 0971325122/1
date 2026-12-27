@@ -40,6 +40,7 @@
   function onKeyDown(e) {
     if (PA.Console && PA.Console.key(e, typing(e), enabled)) return;      // V0.36.2：神父的控制台（～）和管理員參考書（P）；輸入文字時不觸發
     if (PA.Orders && !typing(e) && !e.repeat && PA.Orders.key(e.code, true, enabled)) { e.preventDefault(); return; }      // V0.42：標記、輪盤、回覆（設定裡改按鍵的時候也在這裡）
+    if (PA.Pick && PA.Pick.key(e, typing(e))) { e.preventDefault(); return; }      // V0.55：選角畫面的方向鍵、Enter、Esc
     if (e.code === 'Escape') { emit('menu'); return; }
     if (typing(e) || !enabled) return;
     if (GAME_KEYS[e.code] || /^Digit[1-9]$/.test(e.code)) e.preventDefault();

@@ -338,7 +338,7 @@
         'hud-skill-bar', 'hud-throw', 'hud-throw-icon', 'hud-throw-num', 'hud-throw-name',
         'hud-weapon-name', 'hud-mag', 'hud-res', 'hud-reload-bar', 'hud-slots', 'hud-death', 'hud-death-by', 'hud-death-count',
         'hud-big-board', 'hud-big-list', 'hud-big-teams', 'hud-end-teams', 'hud-end', 'hud-end-title', 'hud-end-sub', 'hud-end-top', 'hud-end-list', 'hud-end-next',
-        'name', 'join', 'join-form', 'conn', 'conn-text', 'menu-msg', 'open-settings', 'close-settings',
+        'name', 'join', 'choose', 'menu-ver', 'join-form', 'conn', 'conn-text', 'menu-msg', 'open-settings', 'close-settings',
         'leave', 'hurt', 'flash', 'stain-val', 'hud-ammo',
         'hud-fly', 'hud-fly-icon', 'hud-fly-cd', 'hud-fly-num', 'hud-fly-name',
         'hud-blood', 'hud-blood-icon', 'hud-blood-name', 'hud-blood-num', 'hud-blood-max', 'hud-blood-hunger', 'hud-blood-bar', 'hud-blood-ticks', 'hud-blood-starve', 'hud-blood-states',
@@ -372,16 +372,9 @@
       // 主畫面：加入
       el.name.value = PA.Settings.data.name || '';
       el.join.textContent = joinText;
-      el['join-form'].addEventListener('submit', function (e) {
-        e.preventDefault();
-        PA.Audio.init();
-        if (el.join.disabled) return;
-        var name = el.name.value.trim();
-        PA.Settings.set('name', name);
-        HUD.message('');
-        el.join.disabled = true; el.join.textContent = JOINING_TEXT;
-        if (handlers.join) handlers.join(name);
-      });
+      if (el['menu-ver']) el['menu-ver'].textContent = PA.CFG.VERSION;      // 單機模式整行換掉了（solo.js），沒有這一格
+      el['join-form'].addEventListener('submit', function (e) { e.preventDefault(); HUD.join(); });
+      el.choose.addEventListener('click', function () { PA.Audio.init(); if (el.choose.disabled || !PA.Pick) return; PA.Audio.play('ui'); PA.Settings.set('name', el.name.value.trim()); HUD.message(''); PA.Pick.open(); });      // V0.55
       el['open-settings'].addEventListener('click', function () { HUD.toggleSettings(true); });
       el['close-settings'].addEventListener('click', function () { HUD.toggleSettings(false); });
       el.leave.addEventListener('click', function () { HUD.leave(); });
@@ -422,14 +415,25 @@
       if (!(PA.Touch && PA.Touch.active)) setTimeout(function () { try { el.name.focus(); } catch (e) { /* ignore */ } }, 0);
     },
     showGame: function () {
-      cls(el.menu, 'hidden', true); cls(el.hud, 'hidden', false); cls(el.leave, 'hidden', false);
+      cls(el.menu, 'hidden', true); cls(el.hud, 'hidden', false); cls(el.leave, 'hidden', false); if (PA.Pick) PA.Pick.entered();
       cls(el['hud-end'], 'hidden', true); cls(el['hud-net'], 'hidden', true);
       el['hud-feed'].textContent = ''; last = {};
       el.join.textContent = joinText;
       try { el.name.blur(); } catch (e) { /* ignore */ }
     },
     message: function (msg) { el['menu-msg'].textContent = msg; },
-    joinFailed: function (msg) { el.join.textContent = joinText; HUD.message(msg); HUD.connection(); },
+    // 進場：大廳的「快速加入」和選角畫面的「出戰」都走這裡。回傳 false = 現在不能加入（還沒連上、正在加入）
+    join: function () {
+      PA.Audio.init();
+      if (el.join.disabled) return false;
+      var name = el.name.value.trim();
+      PA.Settings.set('name', name);
+      HUD.message('');
+      el.join.disabled = el.choose.disabled = true; el.join.textContent = JOINING_TEXT;
+      if (handlers.join) handlers.join(name);
+      return true;
+    },
+    joinFailed: function (msg) { el.join.textContent = joinText; HUD.message(msg); HUD.connection(); if (PA.Pick) PA.Pick.failed(msg); },
     // 加入鈕上面的字（V0.13：大廳選了劇本時不叫「快速加入」）；不給 = 平常的
     joinLabel: function (t) { joinText = t || JOIN_TEXT; if (el.join && el.join.textContent !== JOINING_TEXT) el.join.textContent = joinText; },
     leave: function () { HUD.toggleSettings(false); if (handlers.leave) handlers.leave(); },
@@ -438,7 +442,8 @@
       if (N.status === 'online' && N.ping >= 0) txt += ' · 延遲 ' + N.ping + ' ms';
       el.conn.className = N.status;
       el['conn-text'].textContent = txt;
-      if (!N.joined && el.join.textContent !== JOINING_TEXT) el.join.disabled = N.status !== 'online';
+      if (!N.joined && el.join.textContent !== JOINING_TEXT) el.join.disabled = el.choose.disabled = N.status !== 'online';
+      if (PA.Pick) PA.Pick.status();
     },
     get settingsOpen() { return !el.settings.classList.contains('hidden'); },
     get menuOpen() { return !el.menu.classList.contains('hidden'); },

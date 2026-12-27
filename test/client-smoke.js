@@ -2856,9 +2856,93 @@ function runLead(touch) {
   check('整段沒有腳本錯誤，夢魘也沒有出錯', errors.length === before && C.every((c) => !c.stats.errors), err() || (C.find((c) => c.lastError) || { lastError: '' }).lastError);
 }
 
+// ====================================================================== V0.55：全螢幕選角畫面
+// 事先畫好的角色圖（public/art/pick.png）：ok = 載得到；不然就是載不到、當場算
+function pickPage(o, ok) { const P = makePage(o); P.win.Image = function () { const e = new El('img', P.doc); e._w = 512; e._h = 253; P.win.setTimeout(() => { const f = ok ? e.onload : e.onerror; if (f) f(); }, 0); return e; }; return P; }
+function runPick(touch) {
+  const tag = touch ? '觸控' : '鍵盤滑鼠'; console.log('\n── 選角畫面（' + tag + '）──');
+  const before = errors.length, err = () => (errors[before] || '').split('\n')[0], store = new Map(), KEY = 'pixel-arena-pick-v1';
+  const P = pickPage({ seed: SEED + 300, touch, store, event: { force: 'off' } }, true), PA = P.PA, Net = PA.Net, K = PA.Pick, L = PA.Lobby; P.run(5);
+  const q = (s) => P.doc.querySelectorAll(s), cell = (id) => P.doc.querySelector('.pk-cell[data-id="' + id + '"]'), info = () => q('.pk-info')[0].textContent, mode = (id) => { P.click(P.doc.querySelector('[data-mode="' + id + '"]')); P.run(2); }, open = () => { P.click(P.$('choose')); P.run(3); }, slot = (s) => P.doc.querySelector('.pk-slot[data-slot="' + s + '"]'), shut = () => P.$('pick').classList.contains('hidden');
+  check('大廳有「選擇角色」和快速加入兩個按鈕，選角畫面一開始是關著的', !P.$('choose').disabled && !P.$('join').disabled && shut() && !K.isOpen, err());
+  open();
+  check('按「選擇角色」：打開選角畫面，每個正式角色一格，都有頭像、名字、定位顏色；沒有測試用角色', K.isOpen && !shut() && q('.pk-cell').length === PA.CHARACTERS.visible(false).length && q('.pk-cell').every((b) => b.querySelector('canvas') && b.querySelector('.pk-name').textContent && b.querySelector('.lb-role-main')) && !q('.pk-test').length, q('.pk-cell').length + ' 格');
+  check('同一種定位排在一起，坦克在最前面', (() => { const l = q('.pk-cell').map((b) => PA.ROLES.of(PA.CHARACTERS.get(b.getAttribute('data-id'))).main); return l[0] === 'tank' && l.every((r, i) => !i || r === l[i - 1] || l.indexOf(r) === i); })());
+  check('還沒選過：預設就是使用中的配置那個角色', K.id === 'vampire' && cell('vampire').classList.contains('on') && /吸血鬼/.test(info()));
+  P.click(cell('lich')); P.run(2);
+  check('點一格：換角色，右邊是定位、一句話、難度、五條長條和技能圖示', K.id === 'lich' && cell('lich').classList.contains('on') && !cell('vampire').classList.contains('on') && /控場/.test(info()) && info().indexOf(PA.PickInfo.get('lich').play) >= 0 && q('.pk-hard .on').length === 3 && q('.pk-bar').length === 5 && q('.pk-skill').length === 8, q('.pk-skill').length + ' 個圖示');
+  P.click(cell('vampire')); P.click(cell('lich')); P.run(1); P.click(q('.pk-skill')[1]); P.run(1); const pop = q('.pk-pop')[0];
+  check('點技能圖示：展開說明（名字、哪一套、說明文字），再點一下收起來', !pop.classList.contains('hidden') && /燎原烈火/.test(pop.textContent) && /第一套/.test(pop.textContent) && pop.textContent.length > 60 && (P.click(q('.pk-skill')[1]), pop.classList.contains('hidden')));
+  // ---- 投擲物和裝備：每個角色各記各的
+  P.click(slot('t')); P.click(P.doc.querySelector('.pk-opt[data-v="frag"]')); P.click(slot('b')); P.click(P.doc.querySelector('.pk-opt[data-v="heavy_vest"]')); P.click(slot('h')); P.click(P.doc.querySelector('.pk-opt[data-v=""]'));
+  P.click(cell('miko')); P.click(slot('t')); P.click(P.doc.querySelector('.pk-opt[data-v="smoke"]')); P.click(cell('lich')); P.run(1); const g = L.current(), saved = JSON.parse(store.get(KEY));
+  check('換投擲物、裝備只換這個角色的，換來換去各自記得', g.c === 'lich' && g.t === 'frag' && g.e.b === 'heavy_vest' && g.e.h === null && L.gearOf('miko').t === 'smoke' && L.gearOf('miko').e.b !== 'heavy_vest' && saved.c === 'lich' && saved.g.miko.t === 'smoke', J(g));
+  // ---- 詳細資料、鍵盤、返回
+  P.click(q('.pk-detail')[0]); P.run(1); const more = q('.pk-more')[0], d0 = !more.classList.contains('hidden') && /空間巫術/.test(more.textContent) && /生命/.test(more.textContent) && more.querySelector('.lb-char-detail'); P.key('keydown', 'Escape'); P.run(1);
+  check('「詳細資料」用圖鑑的內容；Esc 先關它，不會直接離開', !!d0 && more.classList.contains('hidden') && K.isOpen);
+  const ids = q('.pk-cell').map((b) => b.getAttribute('data-id')); P.click(cell(ids[0])); P.key('keydown', 'ArrowRight'); const k1 = K.id; P.key('keydown', 'ArrowLeft'); const k2 = K.id; P.key('keydown', 'ArrowLeft'); const k3 = K.id; P.key('keydown', 'ArrowDown'); const k4 = K.id;
+  check('方向鍵換角色，到邊上就停住', k1 === ids[1] && k2 === ids[0] && k3 === ids[0] && k4 !== ids[0] && ids.indexOf(k4) > 1, [k1, k2, k3, k4].join());
+  for (let i = 0; i < 60; i++) P.click(cell(ids[i % ids.length])); P.click(cell('lich')); P.run(3);
+  check('連續快速切換 60 次：停在最後選的，沒有錯誤', K.id === 'lich' && /巫妖/.test(info()) && errors.length === before, err());
+  P.key('keydown', 'Escape'); P.run(2);
+  check('Esc 回大廳：大廳顯示剛剛選的角色，選角畫面收起來', !K.isOpen && shut() && /巫妖/.test(P.$('pane-play').textContent) && !P.doc.body.classList.contains('picking'));
+  // ---- 模式的限制
+  mode('melee'); open(); P.click(cell('marksman')); const lim1 = q('.pk-limit').map((e) => e.textContent).join(), off = slot('t').disabled; P.click(q('.pk-back')[0]); mode('ffa'); open(); P.click(cell('goliath')); const lim2 = q('.pk-limit').map((e) => e.textContent).join(); P.click(q('.pk-back')[0]); mode('clash'); open(); P.click(cell('goliath')); const lim3 = q('.pk-limit').length; P.click(cell('lich')); P.click(q('.pk-back')[0]); mode('ffa');
+  check('顯示這個模式的限制：近戰競技沒有投擲物；歌利亞在沒有隊友的模式寫「出擊」需要隊友，有隊友的模式不寫', /沒有投擲物/.test(lim1) && off && /出擊.*需要隊友/.test(lim2) && lim3 === 0, [lim1, lim2, lim3].join(' / '));
+  // ---- 出戰
+  open(); P.click(cell('dullahan')); P.run(1); if (touch) P.click(P.$('pick-go')); else P.key('keydown', 'Enter');
+  const dark = P.$('pick').classList.contains('going'); P.run(60);
+  check('出戰（' + (touch ? '點按鈕' : 'Enter') + '）：畫面收黑、用選的角色進場、選角畫面收起來', dark && Net.joined && Net.char.id === 'dullahan' && !K.isOpen && shut() && !!P.me(), Net.char && Net.char.id);
+  PA.HUD.leave(); P.run(5); P.$('join-form').dispatchEvent(makeEvent('submit', {})); P.run(40);
+  check('回大廳按「快速加入」：直接用上次的角色和裝備', Net.joined && Net.char.id === 'dullahan'); PA.HUD.leave(); P.run(5);
+  // ---- 存好的配置
+  P.click(P.doc.querySelector('#lobby-tabs [data-tab="loadout"]')); P.run(1); const lo0 = L.debug().presets[0].data.c; P.click(P.doc.querySelector('#lo-chars [data-id="fortuna"]')); P.run(1); P.click(P.doc.querySelector('#lobby-tabs [data-tab="play"]')); P.run(1);
+  check('選角不會改掉存好的配置；在配置頁改了使用中的那一組，選角跟著換', lo0 === 'vampire' && L.current().c === 'fortuna' && L.selection().loadout.c === 'fortuna');
+  mode('story'); check('劇本模式跳過選角：沒有「選擇角色」，按鈕寫「開始」', P.$('choose').classList.contains('hidden') && P.$('join').textContent === '開始'); mode('ffa');
+}
+// 選角動畫：假的載入和解圖（內容不重要，看的是三段怎麼接、換角色、出戰、載不到、靜止圖）
+function runPickAnim() {
+  console.log('\n── 選角動畫 ──');
+  const before = errors.length, err = () => (errors[before] || '').split('\n')[0], dir = path.join(ROOT, 'public'), got = [];
+  const enter = (o) => { o = o || {}; const P = pickPage({ seed: SEED + 310, search: '?solo&test', store: o.store || new Map(), event: { force: 'off' }, touch: !!o.touch }, true), w = P.win; w.TextDecoder = TextDecoder; w.URL = URL; w.Blob = function (l) { this.size = l[0].length; };
+    w.fetch = (u) => { got.push(u); return o.dead ? Promise.resolve({ ok: false, status: 404 }) : Promise.resolve({ ok: true, arrayBuffer: () => { const b = fs.readFileSync(path.join(dir, u)); return vm.runInContext('(function (l) { return new Uint8Array(l).buffer; })', w)(b); } }); }; w.createImageBitmap = () => { const e = new El('canvas', P.doc); e.width = 640; e.height = 360; return Promise.resolve(e); };
+    const ch = P.PA.Sprites.char; P.PA.Sprites.char = function () { return P.PA.Net.joined ? ch.apply(this, arguments) : null; };      // 進場前先算好全部角色圖那一步，在這裡很慢而且和動畫無關
+    P.run(5); P.click(P.$('choose')); return P; };
+  // 解圖走真的 Promise（微任務），所以一小段一小段推進、中間讓出去
+  const go = async (P, s, each) => { for (let i = 0; i < s * 60; i++) { P.run(1); await new Promise((r) => setImmediate(r)); if (each) each(); } };
+  return (async () => {
+    let P = enter(), A = P.PA.PickAnim, cell = (id) => P.click(P.doc.querySelector('.pk-cell[data-id="' + id + '"]')), segs = []; const note = () => { const d = A.debug(), k = d.id + ' ' + d.seg; if (d.seg && segs[segs.length - 1] !== k) segs.push(k); };
+    cell('wendigo'); await go(P, 9, note);
+    check('選有動畫的角色：登場播完接停留，停留一直循環', segs.join() === 'wendigo in,wendigo stay' && A.debug().n > 60, segs.join() + '，第 ' + A.debug().n + ' 格');
+    segs = []; cell('blade'); await go(P, 0.3, note); const off = A.debug().id === ''; cell('wendigo'); await go(P, 1.5, note);
+    check('換到沒有動畫的角色（測試用）就停；同一次選角再回來，直接從停留開始', off && segs.join() === 'wendigo stay', segs.join());
+    segs = []; const n0 = got.length; for (const id of ['banshee', 'wendigo', 'banshee', 'wolf', 'wendigo', 'banshee', 'blade']) { cell(id); P.run(2); } await go(P, 0.5, note);
+    check('一路快速按過去：不會去載經過的動畫，也不會疊在一起', got.length === n0 && segs.length === 0 && A.debug().id === '', (got.length - n0) + ' 個檔案');
+    cell('banshee'); await go(P, 3, note); P.click(P.$('pick-go')); const lv = P.$('pick').classList.contains('leaving') && !P.PA.Net.joined; segs = []; await go(P, 1, note); const mid = !P.PA.Net.joined; await go(P, 1.6, note);
+    check('出戰：介面收起來、播出戰的動作，播完才進場（播的時候人還沒有上場）', lv && mid && segs[0] === 'banshee out' && P.PA.Net.joined && P.PA.Net.char.id === 'banshee' && !P.PA.Pick.isOpen, segs.join() + ' ' + P.PA.Net.joined);
+    P = enter({ touch: true }); A = P.PA.PickAnim; cell('wendigo'); await go(P, 2.4); P.click(P.$('pick-go')); await go(P, 0.4); P.$('pick').dispatchEvent(makeEvent('pointerdown', {})); await go(P, 0.5); check('出戰的動作可以再按一下跳過', P.PA.Net.joined || P.$('pick').classList.contains('going')); await go(P, 1);
+    P = enter({ store: new Map([['pixel-arena-settings-v1', J({ pickAnim: 'still' })]]) }); A = P.PA.PickAnim; got.length = 0; cell('wendigo'); await go(P, 1); const st = A.debug(); P.click(P.$('pick-go')); await go(P, 1.2);
+    check('設定選「只留靜止圖」：不載整段動畫，出戰直接進場', st.mode === 'still' && !st.seg && !got.some((u) => /wendigo\.bin/.test(u)) && P.PA.Net.joined, got.join());
+    P = enter({ dead: true }); cell('wendigo'); await go(P, 1); P.click(P.$('pick-go')); await go(P, 1.2); check('動畫檔載不到：改用放大的角色圖，照樣選得了、進得了場', P.PA.Net.joined && P.PA.Net.char.id === 'wendigo' && errors.length === before, err());
+  })();
+}
+// 選角畫面第三段：重新整理還記得、測試用角色（跟操作方式無關，只跑一次；角色圖每一頁都要重算，拆開才能同時跑）
+function runPickTest() {
+  console.log('\n── 選角畫面（重新整理、測試用角色）──');
+  const before = errors.length, err = () => (errors[before] || '').split('\n')[0], store = new Map([['pixel-arena-pick-v1', J({ c: 'fortuna', g: { fortuna: { t: 'smoke', e: { h: null, b: 'light_vest', x: 'mobility' } } } })]]);
+  const Q = pickPage({ seed: SEED + 301, store, search: '?solo&test' }); Q.run(5); Q.click(Q.$('choose')); Q.run(3); const tests = Q.doc.querySelectorAll('.pk-cell').map((b) => !!b.querySelector('.pk-test'));
+  check('重新整理還記得上次的角色；開了測試用角色才看得到，排在最後並標「測試」', Q.PA.Pick.id === 'fortuna' && Q.PA.Lobby.current().t === 'smoke' && tests.filter(Boolean).length === Q.PA.CHARACTERS.visible(true).filter((c) => c.test).length && tests.indexOf(true) === Q.PA.CHARACTERS.visible(false).length && tests.lastIndexOf(false) < tests.indexOf(true), tests.length + ' 格');
+  for (const b of Q.doc.querySelectorAll('.pk-cell')) { Q.click(b); Q.run(1); } Q.run(40);
+  check('角色圖的檔案載不到：改成當場算，每個角色（含測試用）都點得開，沒有錯誤', errors.length === before, err());
+  Q.click(Q.doc.querySelector('.pk-cell[data-id="blade"]')); const R = makePage({ seed: SEED + 302, store }); R.run(5);
+  check('上次選的是測試用角色、這次沒有開：改用存好的配置，不會出錯', R.PA.Lobby.current().c === R.PA.Lobby.debug().presets[0].data.c && errors.length === before, R.PA.Lobby.current().c);
+}
+
 // SMOKE_ONLY=succubus 這樣可以只跑其中一段（開發時用；不給 = 全部）
 const ONLY = process.env.SMOKE_ONLY || '', want = (k) => !ONLY || ONLY.split(',').indexOf(k) >= 0;
 if (want('desktop')) try { runDesktop(); } catch (e) { fail('測試流程中斷（電腦）：' + (e.stack || e.message)); }
+if (want('pick') || want('picktest')) try { runPickTest(); } catch (e) { fail('測試流程中斷（選角畫面的測試用角色）：' + (e.stack || e.message)); }
+if (want('pick') || want('pickkeys') || want('picktouch')) for (const t of [false, true].filter((q) => want('pick') || want(q ? 'picktouch' : 'pickkeys'))) try { runPick(t); } catch (e) { fail('測試流程中斷（選角畫面）：' + (e.stack || e.message)); }
 if (want('touch')) try { runTouch(); } catch (e) { fail('測試流程中斷（觸控）：' + (e.stack || e.message)); }
 if (want('brand')) try { runBrand(); } catch (e) { fail('測試流程中斷（品牌經理）：' + (e.stack || e.message)); }
 if (want('brand2')) try { runBrand2(); } catch (e) { fail('測試流程中斷（品牌經理第二套）：' + (e.stack || e.message)); }
@@ -2893,6 +2977,8 @@ if (want('boss')) for (const id of ['boss_sovereign', 'boss_brandmgr']) try { ru
 if (want('scrawl')) for (const t of [false, true]) try { runScrawl(t); } catch (e) { fail('測試流程中斷（第二部劇本）：' + (e.stack || e.message)); }
 if (want('story') || want('storykeys') || want('storytouch')) for (const t of [false, true].filter((q) => want('story') || want(q ? 'storytouch' : 'storykeys'))) try { runStory(t); } catch (e) { fail('測試流程中斷（劇本）：' + (e.stack || e.message)); }
 
+const later = want('pick') || want('pickanim') ? runPickAnim().catch((e) => fail('測試流程中斷（選角動畫）：' + (e.stack || e.message))) : Promise.resolve();
+later.then(() => {
 console.log('');
 if (errors.length) { console.log('前端程式丟出的錯誤（' + errors.length + ' 種）：'); errors.forEach((e) => console.log('  ✗ ' + String(e).split('\n').slice(0, 6).join('\n      '))); }
 check('整個過程前端程式沒有丟出任何錯誤或警告', errors.length === 0, errors.length ? errors.length + ' 種' : '');
@@ -2900,3 +2986,4 @@ const bad = checks.filter((c) => !c.ok).length;
 console.log('（亂數種子 SEED=' + SEED + '）');
 console.log('\n結果：' + (checks.length - bad) + ' 項通過，' + bad + ' 項失敗' + (skipped ? '，' + skipped + ' 項略過' : ''));
 process.exit(bad ? 1 : 0);
+});
