@@ -396,4 +396,4 @@ const logic = new StoreLogic();
 const METHODS = ['hello', 'touchName', 'profile', 'leaderboard', 'recentMatches', 'saveLoadouts', 'useLoadout', 'loadoutAt', 'setTitle', 'addStats', 'recordMatch', 'casinoOf', 'casinoSave'];
 for (const m of METHODS) Store.prototype[m] = function (...args) { return this.drive(logic[m](...args)); };
 
-module.exports = { Store, logic, listMigrations, nowSec, VERSION: CFG.VERSION };
+module.exports = { Store, METHODS, logic, listMigrations, nowSec, VERSION: CFG.VERSION };

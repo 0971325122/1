@@ -13,7 +13,7 @@
  * 要記得的：
  *   - 連不上的時候不會改存到本機檔案。改存的話，玩家的瀏覽器會拿到新的身分、把 Turso 上的舊身分蓋掉，之後就找不回來了。
  *     所以連上之前 enabled 是 false（遊戲照常可玩），背景每隔一段時間再試；連上之後某一次失敗，就只有那一次失敗。
- *   - addStats／recordMatch／useLoadout／touchName 排隊依序寫，失敗了留在隊伍裡重試。每一筆有代號（once），記在 write_log 表：
+ *   - addStats／recordMatch／useLoadout／touchName／casinoSave 排隊依序寫，失敗了留在隊伍裡重試。每一筆有代號（once），記在 write_log 表：
  *     送出去之後斷線、不知道有沒有寫進去時，帶同一個代號重送，不會算兩次。
  *   - 對戰的迴圈不等資料庫：房間交出統計就繼續跑。
  */
@@ -267,8 +267,9 @@ class TursoStore {
   recordMatch(s) { return this.later('recordMatch', [s]); }
   useLoadout(id, slot) { return this.later('useLoadout', [id, slot]); }
   touchName(id, name) { return this.later('touchName', [id, name]); }
+  casinoSave(id, d) { return this.later('casinoSave', [id, d]); }
 }
-for (const m of ['hello', 'profile', 'saveLoadouts', 'loadoutAt']) TursoStore.prototype[m] = function (...args) { return this.drive(logic[m](...args)); };
+for (const m of ['hello', 'profile', 'saveLoadouts', 'loadoutAt', 'casinoOf']) TursoStore.prototype[m] = function (...args) { return this.drive(logic[m](...args)); };
 TursoStore.prototype.setTitle = async function (...args) { const r = await this.drive(logic.setTitle(...args)); this.cache.clear(); return r; };
 
 function sqlError(e) {

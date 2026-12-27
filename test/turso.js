@@ -10,7 +10,7 @@ const path = require('path');
 const fs = require('fs');
 const H = require('./harness.js');
 const Fake = require('./fake-turso.js');
-const { Store } = require('../server/store.js');
+const { Store, METHODS } = require('../server/store.js');
 const { TursoStore, fromEnv, splitSql, cleanUrl } = require('../server/turso.js');
 const { assert, group, finish, sleep } = H;
 // 一項最多 25 秒：卡住要當成失敗，不能一直等
@@ -95,6 +95,27 @@ const rejects = async (p, re, what) => { let e = null; try { await p; } catch (x
       const l = await play(L), t = await play(T);
       l.forEach((x, i) => assert(eq(x, t[i]), '第 ' + i + ' 項不一樣：\n本機 ' + J(x) + '\nTurso ' + J(t[i])));
       return l.length + ' 個結果逐項相同';
+    } finally { T.close(); L.close(); await F.stop(); }
+  });
+
+  await test('本機檔案有的方法 Turso 都要有（V0.56.0 漏了賭場的兩個，一進賭場整台伺服器就結束）', () => {
+    const miss = METHODS.filter((m) => typeof TursoStore.prototype[m] !== 'function');
+    assert(!miss.length, 'server/turso.js 少了：' + miss.join('、'));
+    return METHODS.length + ' 個方法';
+  });
+  await test('賭場的會員資料：和本機檔案一樣；寫入時斷線、500、沒收到回應，最後都寫得進去', async () => {
+    const F = await Fake.start(), L = new Store({ file: ':memory:' }), T = mk(F);
+    try {
+      await T.connect();
+      const play = async (s) => {
+        const id = (await s.hello(null, null, '甲')).id, out = [await s.casinoOf(id)];
+        for (const d of [{ level: 3, credit: 1600, best: 230, total: 230 }, { level: 2, credit: 10, debt: 5, best: 1, total: -9, grudge: 1 }]) { await s.casinoSave(id, d); out.push(await s.casinoOf(id)); }
+        return { id, out };
+      };
+      const l = await play(L), t = await play(T);
+      assert(eq(l.out, t.out) && t.out[1].level === 3 && t.out[2].best === 230, '不一樣：\n本機 ' + J(l.out) + '\nTurso ' + J(t.out));
+      F.faults.push('refuse', '500', 'lost'); await T.casinoSave(t.id, { level: 4, credit: 7 });
+      const c = await T.casinoOf(t.id); assert(c.level === 4 && c.credit === 7, '故障之後：' + J(c));
     } finally { T.close(); L.close(); await F.stop(); }
   });
 
@@ -202,6 +223,19 @@ const rejects = async (p, re, what) => { let e = null; try { await p; } catch (x
       const w = await H.getJson(PORT + 1, '/api/leaderboard'); assert(w.ok === false && w.db === true, J(w));
       const n = A.snapCount; await sleep(500); assert(A.snapCount > n + 5, '對戰停住了');
       A.leave();
+    } finally { await S.stop(); await F.stop(); }
+  });
+  await test('登入之後進賭場、離開：伺服器還活著，別的房間的人沒有斷線', async () => {
+    const F = await Fake.start(), S = await H.startServer(PORT + 3, env(F, { PA_TEST_CHARS: '1' }));
+    try {
+      const A = new H.Bot('甲', PORT + 3), B = new H.Bot('乙', PORT + 3);
+      await A.connect(); await B.connect(); await A.call('hello', { name: '甲' }); await B.call('hello', { name: '乙' });
+      assert((await A.call('join', { name: '甲', mode: 'ffa', map: 'city', slot: 0 })).ok, '甲加入自由混戰');
+      const j = await B.call('join', { name: '乙', mode: 'casino', slot: 0 }); assert(j.ok, '乙進賭場：' + J(j.error));
+      await sleep(600); assert((await B.call('leave')).ok, '乙離開賭場');
+      const n = A.snapCount; await sleep(500); assert(A.snapCount > n + 5, '甲的對戰停住了');
+      assert((await H.getJson(PORT + 3, '/healthz')).players === 1, '人數不對');
+      A.leave(); B.leave();
     } finally { await S.stop(); await F.stop(); }
   });
   await test('關閉伺服器：還沒寫完的戰績寫完才結束', async () => {
