@@ -39,7 +39,7 @@ exports.make = function (Table, X) {
     move() { return false; }
     put(s, n) { n = Math.min(n, s.p.cz.chips); this.pit.take(s.p, n); s.paid += n; this.pot += n; return n; }
     // 一局結束：獎池抽 3%，剩下的照 share（[座位, 多少]）分；每個人放進去多少就算多少信用
-    close(share, note) { for (const q of this.play) q.won = 0; for (const [s, n] of share) s.won += n; for (const q of this.play) this.pit.settle(q.p, q.paid, q.won, q.credit === undefined ? q.paid : q.credit, { game: this.g.id }); this.res = note || null; this.pit.call(this, share.length ? [share[0][0].p.id, share[0][1]] : [0, 0]); for (const q of this.play) q.in = false; this.set('show', 5); }
+    close(share, note) { for (const q of this.play) q.won = 0; for (const [s, n] of share) s.won += n; for (const q of this.play) this.pit.settle(q.p, q.paid, q.won, q.credit === undefined ? q.paid : q.credit, { game: this.g.id }); this.res = note || null; this.pit.call(this, share.length ? [share[0][0].p.id, share[0][1]] : [0, 0]); this.pit.cheat.collect(this); for (const q of this.play) q.in = false; this.set('show', 5); }
     rake(n) { return n - Math.round(n * RULES.rake); }
     tick(now) {
       if (this.busy) { this.run(now); return; }
@@ -85,7 +85,7 @@ exports.make = function (Table, X) {
   // ================================================================== 吹牛
   class BluffTable extends Versus {
     begin() { for (const s of this.play) { this.put(s, this.stake); s.n = this.g.dice; } this.play = G.shuffle(this.play.slice(), this.rnd); this.turn = 0; this.deal(); }
-    deal() { for (const s of this.play) s.dice = s.out ? [] : Array.from({ length: s.n }, () => 1 + G.pick(this.rnd, 6)).sort(); this.bid = null; this.by = null; this.shown = null; this.set('turn', RULES.think); }
+    deal() { for (const s of this.play) s.dice = s.out ? [] : this.pit.cheat.handDice(this, s); this.bid = null; this.by = null; this.shown = null; this.set('turn', RULES.think); }
     total() { return this.play.reduce((a, s) => a + (s.out ? 0 : s.n), 0); }
     run(now) {
       const L = this.alive(); if (L.length <= 1) { this.close(L[0] ? [[L[0], this.rake(this.pot)]] : []); return; }
@@ -96,7 +96,7 @@ exports.make = function (Table, X) {
     // 不在的人：第一個喊就喊最少的；別人喊的還算可信就加一個，不然就開
     auto(s) { if (!this.bid) { this.say(s, [1, 6]); return; } const [n, f] = this.bid, mine = G.countFace(s.dice, f); if (n + 1 <= this.total() && G.atLeast(this.total() - s.n, n + 1 - mine) > 0.45) this.say(s, [n + 1, f]); else this.open(s); }
     say(s, b) { this.bid = b; this.by = s; this.after(this.turn); this.set('turn', RULES.think); }
-    open(s) { const all = [], [n, f] = this.bid; for (const q of this.play) if (!q.out) for (const x of q.dice) all.push(x); const k = G.countFace(all, f); this.shown = { k, lose: k >= n ? s : this.by, who: s }; this.set('open', 3.8); }
+    open(s) { this.pit.cheat.opening(this, s); const all = [], [n, f] = this.bid; for (const q of this.play) if (!q.out) for (const x of q.dice) all.push(x); const k = G.countFace(all, f); this.shown = { k, lose: k >= n ? s : this.by, who: s }; this.set('open', 3.8); }
     move(p, s, d) {
       if (this.phase !== 'turn' || this.play[this.turn] !== s) return false;
       if (d[0] === 'open') { if (!this.bid) return false; this.open(s); return true; }
@@ -110,7 +110,7 @@ exports.make = function (Table, X) {
 
   // ================================================================== 十三張：四家互比，一道一份、打槍六份；開局先押 18 份在桌上，結算退回來
   class ThirteenTable extends Versus {
-    begin() { const d = G.shuffle(G.deck(1), this.rnd); this.play.forEach((s, k) => { this.put(s, this.worst()); s.cards = d.slice(k * 13, k * 13 + 13); s.set = G.arrange(s.cards); s.ok = false; s.credit = this.stake * 9; }); this.pot = 0; this.set('set', this.g.time); }
+    begin() { const d = this.pit.cheat.deck(this); this.play.forEach((s, k) => { this.put(s, this.worst()); s.cards = d.slice(k * 13, k * 13 + 13); s.set = G.arrange(s.cards); s.ok = false; s.credit = this.stake * 9; }); this.pot = 0; this.set('set', this.g.time); }
     run(now) {
       if (this.phase === 'set') { if (now < this.until && this.play.some((s) => !s.ok && !this.idle(s))) return; for (const s of this.play) if (!G.legal(s.set)) s.set = G.arrange(s.cards); this.score(); this.set('cmp', 7.5); return; }
       if (now < this.until) return; const share = []; let cut = 0; for (const s of this.play) { const n = s.units * this.stake, k = n > 0 ? Math.round(n * RULES.rake) : 0; cut += k; share.push([s, this.worst() + n - k]); } void cut; share.sort((a, b) => b[1] - a[1]); this.close(share);
@@ -133,8 +133,9 @@ exports.make = function (Table, X) {
   class HoldemTable extends Versus {
     constructor(pit, d) { super(pit, d); this.button = -1; }
     begin() {
-      const d = G.shuffle(G.deck(1), this.rnd); this.deckLeft = d; this.board = []; this.street = 0; this.play.sort((a, b) => a.i - b.i);
+      this.board = []; this.street = 0; this.play.sort((a, b) => a.i - b.i);
       let k = this.play.findIndex((s) => s.i > this.button); if (k < 0) k = 0; this.button = this.play[k].i; this.play = this.play.slice(k).concat(this.play.slice(0, k));      // play[0] = 莊家位
+      const d = this.pit.cheat.deck(this); this.deckLeft = d;
       for (const s of this.play) { s.cards = [d.pop(), d.pop()]; s.max = Math.min(s.p.cz.chips, G.cap(s.p.cz.lv)); s.bet = 0; s.fold = false; s.did = false; s.tell = null; s.say = ''; }
       const n = this.play.length, sb = n === 2 ? 0 : 1, bb = (sb + 1) % n; this.blind(this.play[sb], Math.max(1, Math.floor(this.stake / 2))); this.blind(this.play[bb], this.stake); this.high = this.stake; this.more = this.stake; this.turn = (bb + 1) % n; this.sbi = this.play[sb].i; this.bbi = this.play[bb].i; this.go();
     }

@@ -90,9 +90,9 @@ class Casino {
   gear(p) { p.eq = C.gear(p.eq, p.lo); }                                      // 不耗體力、移動輔助裝備 +5%
 
   // 會員資料：伺服器從資料庫讀到的 { level, credit, debt, best, total, grudge }
-  member(p, d) { const s = this.stateOf(p); if (!d) return; s.base = Math.max(s.base, d.level | 0); s.credit += Math.max(0, Math.floor(+d.credit || 0)); if (s.base) s.base = Math.max(s.base, tierOf(s.credit)); s.debt = Math.max(s.debt, Math.floor(+d.debt || 0)); s.best = Math.max(s.best, Math.floor(+d.best || 0)); s.total += Math.floor(+d.total || 0); s.grudge = s.grudge || (d.grudge ? 1 : 0); this.rerank(p); }
+  member(p, d) { const s = this.stateOf(p); if (!d) return; s.base = Math.max(s.base, d.level | 0); s.credit += Math.max(0, Math.floor(+d.credit || 0)); if (s.base) s.base = Math.max(s.base, tierOf(s.credit)); s.debt = Math.max(s.debt, Math.floor(+d.debt || 0)); s.best = Math.max(s.best, Math.floor(+d.best || 0)); s.total += Math.floor(+d.total || 0); s.grudge = s.grudge || (d.grudge ? 1 : 0); this.pit.cheat.learn(p, d.knack); this.rerank(p); }
   // 試走的時候拿過免費籌碼（s.play）就不記錄
-  save(p) { const s = this.stateOf(p), f = this.room.hooks.onCasino; s.dirty = false; if (f && !s.play && !p.gst) try { f(p.pid, { level: s.base, credit: s.credit, debt: s.debt, best: s.best, total: s.total, grudge: s.grudge }); } catch (e) { /* 存不進去不影響遊戲 */ } }
+  save(p) { const s = this.stateOf(p), f = this.room.hooks.onCasino; s.dirty = false; if (f && !s.play && !p.gst) try { f(p.pid, { level: s.base, credit: s.credit, debt: s.debt, best: s.best, total: s.total, grudge: s.grudge, knack: s.knack ? JSON.stringify(s.knack) : '' }); } catch (e) { /* 存不進去不影響遊戲 */ } }
   left(p) { const s = p.cz; if (!s || p.zb) return; if (s.dirty) this.save(p); this.pit.drop(p); this.law.left(p); }      // 離開房間
   note(p, code, n) { this.room.events.push(['cx', p.id, code, n || 0]); return true; }
   gate(p, bits) { return this.law.gate(p, bits); }
@@ -105,13 +105,14 @@ class Casino {
   onMessage(p, d) {
     if (!Array.isArray(d) || typeof d[0] !== 'string' || d.length > 5) return false; const s0 = this.stateOf(p);
     if (d[0] === 'g') { if (d.length < 2 || typeof d[1] !== 'string') return false; for (let i = 2; i < d.length; i++) if (!Number.isInteger(d[i]) && !(Array.isArray(d[i]) && d[i].length <= 13 && d[i].every(Number.isInteger))) return false; this.pit.act(p, d); return true; }      // 賭桌
+    if (d[0] === 'h') return d.length >= 2 ? (this.pit.cheat.act(p, d), true) : false;      // 出千、抓千（V0.57；格式在 server/cheat.js 開頭）
     if (d[0] === 'm') { if (d.length < 3 || !d.slice(1).every(Number.isInteger)) return false; if (d[1] === 90) { if (s0.asked && this.room.time < s0.asked) { s0.asked = 1; if (d[2] === 1 && s0.base >= 10 && ![...this.room.players.values()].some((q) => q.cz && q.cz.pink)) { s0.pink = true; this.rerank(p); this.room.events.push(['GU', p.id, 11, 1]); } } return true; } if (d[1] === 91) { if (d[2] === 0) this.expose(p); else if (d[2] === 1) this.pry(p); return true; } this.choose(p, d[1], d[2], d[3]); return true; }      // 選單；90 = 老闆的邀請；91 = 公開證據、拆機器
     if (!Array.isArray(d) || d.length !== 2 || !Number.isInteger(d[1])) return false;
     if (d[0] === 'lv' && (d[1] === C.NO || (d[1] >= 0 && d[1] < C.RANKS.length))) { if (this.stateOf(p).test) this.setLevel(p, d[1]); return true; }
     if (d[0] === 'card' && (d[1] === 0 || d[1] === 1)) { this.card(p, d[1] === 1); return true; }
     if (d[0] === 'cash' && d[1] > 0 && d[1] <= 1e7) { if (s0.test) { s0.chips += d[1]; s0.seed += d[1]; s0.play = true; s0.ver = 0; } return true; }      // 試走用：拿免費籌碼（之後這一趟不記錄）
     if (d[0] === 'fine' && (d[1] === 0 || d[1] === 1)) { if (!this.law.settle(p, d[1] === 1) && this.stateOf(p).held) this.note(p, NOTE.poor); return true; }
-    if (d[0] === 'again' && d[1] === 1) { const s = this.stateOf(p); if (s.out) { s.out = false; s.chips = s.seed = this.seedOf(p); s.box = 0; s.play = false; s.pink = false; s.asked = 0; s.coat = false; s.warned = s.pardon = false; s.slots.clear(); s.allRig = 0; s.away3 = 0; s.proof = null; s.hush = false; s.mood = 0; this.rerank(p); s.woke = false; s.keep = null; s.ver = 0; this.room.spawn(p); } return true; }
+    if (d[0] === 'again' && d[1] === 1) { const s = this.stateOf(p); if (s.out) { s.out = false; s.chips = s.seed = this.seedOf(p); s.box = 0; s.play = false; s.pink = false; s.asked = 0; s.coat = false; s.warned = s.pardon = false; s.slots.clear(); s.allRig = 0; s.away3 = 0; s.proof = null; s.hush = false; s.mood = 0; this.pit.cheat.renew(p); this.rerank(p); s.woke = false; s.keep = null; s.ver = 0; this.room.spawn(p); } return true; }
     if (d[0] === 'go' && d[1] >= 0 && d[1] < C.floors.length) { this.ride(p, d[1]); return true; }
     return false;
   }
@@ -194,7 +195,7 @@ class Casino {
       let blocked = null;
       for (const d of this.perFloor[F.i]) {
         const g = gap(d.leafBox, p.x, p.y); if (g > D.near) continue;
-        const inside = (d.axis === 'y' ? p.y - (d.leafBox.y + d.leafBox.h / 2) : p.x - (d.leafBox.x + d.leafBox.w / 2)) * d.side > 0, ok = !this.locked.has(d.i) && d.kind !== 'brick' && !s.jail && (s.lv >= d.gate || inside);
+        const inside = (d.axis === 'y' ? p.y - (d.leafBox.y + d.leafBox.h / 2) : p.x - (d.leafBox.x + d.leafBox.w / 2)) * d.side > 0, ok = !this.locked.has(d.i) && d.kind !== 'brick' && !s.jail && (s.lv >= d.gate || inside || (s.pass && now < s.pass.until && s.pass.lv >= d.gate));
         if (g < CFG.PLAYER_R + 1.5) under.set(d.i, (under.get(d.i) || []).concat([p]));      // 站在門板底下（門關著的話就是貼著門）
         if (ok) near.add(d.i); else if (g < D.touch && !inside && d.kind !== 'brick') blocked = d;
       }
@@ -255,7 +256,7 @@ class Casino {
   // 第 6 批的事件給誰看
   gsees(p, e) {
     const k = e[0], me = e[1] === p.id, near = (x, y, r) => this.room.near(p, x, y, r || 330); if (k === 'GX' || k === 'GN' || k === 'GQ' || k === 'GK' || k === 'GI') return me; if (k === 'GU' || k === 'GP' || k === 'GB') return true; if (k === 'GW') return me || (e[5] > 0 && near(e[2], e[3])); if (k === 'GE') return near(e[2], e[3], 1100); if (k === 'GF' || k === 'GS') return me || near(e[2], e[3]);
-    if (k === 'GR') { const t = C.tables[e[1]]; return near(t.x, t.y, t.game === 'race' ? 900 : 330); } if (k === 'GJ') return me; if (k === 'GZ') { const m = C.machines[e[2]]; return me || near(m.x, m.y); } if (k === 'GA') return me || e[2] === p.id; return undefined;
+    if (k === 'GR') { const t = C.tables[e[1]]; return near(t.x, t.y, t.game === 'race' ? 900 : 330); } if (k === 'GJ') return me; if (k === 'GZ') { const m = C.machines[e[2]]; return me || near(m.x, m.y); } if (k === 'GA') return me || e[2] === p.id; if (k === 'GT' || k === 'GC') return me; if (k === 'GH') return near(e[1], e[2], this.pit.cheat.reach(e)); return undefined;
   }
 
   snap(p, msg) {

@@ -13,6 +13,7 @@
  *   'h' 要牌 's' 停牌 'd' 加倍 'p' 分牌（黑傑克）   'join' 1／0 要不要加入下一局   'stake' 多少（自己開桌）   'ask' 邀請附近的人   'lock' 1／0 只讓邀請的人坐   'who' 第幾位 指定荷官
  *   'roll' 擲   'bid' 幾個 幾點、'open' 不信（吹牛）   'set' [13 張的順序]、'auto'、'ok'（十三張）   'fold'、'call'、'raise' 加到多少、'all'、'tell' 哪一種小動作（德州）
  *   'spin' 多少（老虎機）   'race' 第幾格 多少（賽馬，在投注櫃檯旁邊才行）
+ *   出千、抓千是另一種訊息 ['h', …]，寫在 server/cheat.js 開頭（V0.57）
  * 協定（伺服器 → 瀏覽器）：
  *   快照 gt = 自己那一桌的樣子（有變才送；離開送 0），欄位見各個 view()；gm = 自己那一台老虎機；hr = 賽馬（有變才送）
  *   事件 ['GR', 第幾桌, 結果] 荷官報結果（附近的人都聽得到）   ['GW', 玩家, x, y, 淨贏多少, 0 一般／1 大獎／2 頭獎]   ['GX', 玩家, 代號, 數字] 只給本人的一句話（WHY）
@@ -54,7 +55,7 @@ class Table {
   // 這個人已經不在房間裡
   gone(p) { return this.pit.room.byId.get(p.id) !== p; }
   // 不會自己操作的人：離開座位、斷線、不在房間了
-  idle(s) { return s.away || s.p.gone || this.gone(s.p); }
+  idle(s) { return s.away || s.head || s.p.gone || this.gone(s.p); }
   left() { return this.until === Infinity ? 0 : Math.max(0, Math.round((this.until - this.now) * 10) / 10); }
   base(p) { const s = this.seatOf(p); return { i: this.d.i, g: this.g.id, ph: this.phase, u: this.left(), n: this.round, me: s ? s.i : -1, min: this.min, dl: this.dealer || undefined }; }
   view(p) { return this.base(p); }
@@ -115,7 +116,9 @@ class JackTable extends Table {
   open() { this.round++; this.house = []; this.turn = -1; for (const s of this.sitting()) { s.bet = 0; s.hands = []; s.won = 0; s.ok = false; } this.set('bet', RULES.bet); }
   live(s) { return s.hands.length > 0 && this.phase !== 'pay'; }
   onLeave(s) { if (this.phase === 'bet' && s.bet && s.p.cz.cut) s.away = true, this.seats[s.i] = s; else if (this.phase === 'bet' && s.bet) { this.pit.give(s.p, s.bet); s.bet = 0; } }
-  draw() { if (!this.shoe.length) this.shoe = G.shuffle(G.deck(this.g.decks), this.rnd); return this.shoe.pop(); }
+  // 牌靴裡每一張都有自己的編號（第幾副 × 52 + 牌）：摺過的牌認得出來（V0.57）。to = 發給誰（null = 莊家）
+  fill() { this.shoe = G.shuffle(Array.from({ length: 52 * this.g.decks }, (_, i) => i), this.rnd); this.cx.known = null; }
+  draw(to) { if (!this.shoe.length) this.fill(); return this.pit.cheat.pull(this, to || null); }
   act(p, d) {
     const s = this.seatOf(p), P = this.pit; if (!s) return false;
     if (d[0] === 'b') { if (this.phase !== 'bet') return P.tell(p, WHY.late); const n = d[2]; if (!int(n) || n < 1) return false; if (s.bet + n < this.min) return P.tell(p, WHY.min, this.min); if (s.bet + n > G.cap(p.cz.lv)) return P.tell(p, WHY.cap, G.cap(p.cz.lv)); if (n > p.cz.chips) return P.tell(p, WHY.poor, n); P.take(p, n); s.bet += n; this.ver++; return true; }
@@ -128,9 +131,9 @@ class JackTable extends Table {
   can(s) { const h = s.hands[this.hand], n = s.p.cz.chips, two = h && h.c.length === 2; return { d: two && !h.aces && n >= h.bet, p: two && !h.aces && s.hands.length < 4 && G.jackOf(h.c[0]) === G.jackOf(h.c[1]) && n >= h.bet }; }
   move(s, a) {
     const h = s.hands[this.hand], can = this.can(s), P = this.pit; if (!h || h.end) return false;
-    if (a === 'h') { h.c.push(this.draw()); if (G.points(h.c).n >= 21) h.end = 1; } else if (a === 's') h.end = 1;
-    else if (a === 'd') { if (!can.d) return false; P.take(s.p, h.bet); h.bet *= 2; h.two = 1; h.c.push(this.draw()); h.end = 1; }
-    else { if (!can.p) return false; P.take(s.p, h.bet); const aces = G.jackOf(h.c[0]) === 11, k = { c: [h.c.pop()], bet: h.bet, split: 1 }; h.split = 1; h.c.push(this.draw()); k.c.push(this.draw()); if (aces) { h.aces = k.aces = 1; h.end = k.end = 1; } else { if (G.points(h.c).n === 21) h.end = 1; if (G.points(k.c).n === 21) k.end = 1; } s.hands.splice(this.hand + 1, 0, k); }
+    if (a === 'h') { h.c.push(this.draw(s.p)); if (G.points(h.c).n >= 21) h.end = 1; } else if (a === 's') h.end = 1;
+    else if (a === 'd') { if (!can.d) return false; P.take(s.p, h.bet); h.bet *= 2; h.two = 1; h.c.push(this.draw(s.p)); h.end = 1; }
+    else { if (!can.p) return false; P.take(s.p, h.bet); const aces = G.jackOf(h.c[0]) === 11, k = { c: [h.c.pop()], bet: h.bet, split: 1 }; h.split = 1; h.c.push(this.draw(s.p)); k.c.push(this.draw(s.p)); if (aces) { h.aces = k.aces = 1; h.end = k.end = 1; } else { if (G.points(h.c).n === 21) h.end = 1; if (G.points(k.c).n === 21) k.end = 1; } s.hands.splice(this.hand + 1, 0, k); }
     this.ver++; if (h.end) this.next(); else this.until = this.now + RULES.think; return true;
   }
   next() {
@@ -138,16 +141,16 @@ class JackTable extends Table {
     this.finish();
   }
   deal() {
-    if (this.shoe.length < 78) this.shoe = G.shuffle(G.deck(this.g.decks), this.rnd); const L = [...this.sitting()].filter((s) => s.bet > 0 && !this.gone(s.p)); if (!L.length) { this.open(); return; }
-    for (const s of L) { s.hands = [{ c: [this.draw(), this.draw()], bet: s.bet }]; s.p.cz.last = s.p.cz.last || {}; s.p.cz.last.jack = s.bet; } this.house = [this.draw(), this.draw()];
+    if (this.shoe.length < 78) this.fill(); const L = [...this.sitting()].filter((s) => s.bet > 0 && !this.gone(s.p)); if (!L.length) { this.open(); return; }
+    for (const s of L) { s.hands = [{ c: [], bet: s.bet }]; s.hands[0].c.push(this.draw(s.p)); s.hands[0].c.push(this.draw(s.p)); s.p.cz.last = s.p.cz.last || {}; s.p.cz.last.jack = s.bet; } this.house = [this.draw(null)]; this.house.push(this.draw(null));
     const up = G.jackOf(this.house[0]), nat = (up >= 10) && G.isJack(this.house); for (const s of L) if (nat || G.isJack(s.hands[0].c)) s.hands[0].end = 1; this.turn = -1; this.set('deal', 0.8 + L.length * 0.35);
   }
   // 莊家補牌：還有人沒爆、也不是全部黑傑克才需要
-  finish() { const L = []; for (const s of this.sitting()) for (const h of s.hands) L.push(h); if (L.some((h) => G.points(h.c).n <= 21 && !(G.isJack(h.c) && !h.split))) while (G.dealerHits(this.house)) this.house.push(this.draw()); this.turn = -1; this.set('house', 1.2 + (this.house.length - 2) * 0.75); }
+  finish() { const L = []; for (const s of this.sitting()) for (const h of s.hands) L.push(h); if (L.some((h) => G.points(h.c).n <= 21 && !(G.isJack(h.c) && !h.split))) while (G.dealerHits(this.house)) this.house.push(this.draw(null)); this.turn = -1; this.set('house', 1.2 + (this.house.length - 2) * 0.75); }
   pay() {
     const D = G.points(this.house).n, nat = G.isJack(this.house);
     for (const s of this.sitting()) { if (!s.hands.length) continue; let paid = 0, back = 0; for (const h of s.hands) { const n = G.points(h.c).n, bj = G.isJack(h.c) && !h.split, r = n > 21 ? 0 : bj ? (nat ? 1 : 2.5) : nat ? 0 : D > 21 || n > D ? 2 : n === D ? 1 : 0; h.r = r; paid += h.bet; back += Math.floor(h.bet * r); } s.won = back; this.pit.settle(s.p, paid, back, paid, { game: 'jack' }); }
-    this.pit.call(this, [D, nat ? 1 : 0]);
+    this.pit.call(this, [D, nat ? 1 : 0]); this.pit.cheat.collect(this);
   }
   tick(now) {
     if (this.phase === 'idle') return;
@@ -157,8 +160,8 @@ class JackTable extends Table {
     if (this.phase === 'house') { this.pay(); this.set('pay', 3.6); return; } for (const s of this.sitting()) s.hands = s.away ? [] : s.hands; this.sweep(); if (this.people) this.open(); else { this.phase = 'idle'; this.ver++; }
   }
   view(p) {
-    const v = this.base(p), s = this.seatOf(p), open = this.phase === 'house' || this.phase === 'pay'; v.d = this.house.map((c, i) => (i === 1 && !open ? -1 : c)); if (this.phase === 'deal') v.new = 1;
-    v.s = [...this.sitting()].map((q) => [q.i, q.p.id, q.bet, q.hands.map((h) => [h.c, h.bet, h.end ? 1 : 0, h.r === undefined ? -1 : h.r, h.split ? 1 : 0])]); if (this.phase === 'play') { v.t = this.turn; v.k = this.hand; if (s && s.i === this.turn) { const c = this.can(s); v.can = (c.d ? 1 : 0) + (c.p ? 2 : 0); } } if (this.phase === 'pay' && s && s.hands.length) v.w = s.won; if (s && s.ok) v.ok = 1; return v;
+    const v = this.base(p), s = this.seatOf(p), open = this.phase === 'house' || this.phase === 'pay'; v.d = this.house.map((c, i) => (i === 1 && !open ? -1 : c % 52)); if (this.phase === 'deal') v.new = 1;
+    v.s = [...this.sitting()].map((q) => [q.i, q.p.id, q.bet, q.hands.map((h) => [h.c.map((c) => c % 52), h.bet, h.end ? 1 : 0, h.r === undefined ? -1 : h.r, h.split ? 1 : 0])]); if (this.phase === 'play') { v.t = this.turn; v.k = this.hand; if (s && s.i === this.turn) { const c = this.can(s); v.can = (c.d ? 1 : 0) + (c.p ? 2 : 0); } } if (this.phase === 'pay' && s && s.hands.length) v.w = s.won; if (s && s.ok) v.ok = 1; return v;
   }
 }
 
@@ -168,7 +171,7 @@ class RaceTable extends Table {
   make() {
     this.n++; this.hs = G.stable(this.rnd); this.form = this.hs.map(() => G.formOf(this.rnd)); this.jockey = null; this.boost = null; this.odds = G.raceOdds(this.hs); this.R = null; this.bets.clear(); this.phase = 'open';
     // 看得出來的樣子：六成準，其他的時候看起來隨便
-    this.look = this.form.map((f) => (this.rnd() < 0.6 ? f : G.formOf(this.rnd))); this.ver++;
+    this.look = this.form.map((f) => (this.rnd() < 0.6 ? f : G.formOf(this.rnd))); this.ver++; if (this.pit.cheat) this.pit.cheat.newRace();
   }
   spots() { return G.RACE_SPOTS; }
   // 押一格。同一場可以分好幾次押，全部加起來不超過等級上限
@@ -177,11 +180,11 @@ class RaceTable extends Table {
     if (!int(spot) || spot >= G.RACE_SPOTS || !int(n) || n < 1) return false; const on = b ? b.m.get(spot) || 0 : 0; if (on + n < this.min) return P.tell(p, WHY.min, this.min); if (had + n > G.cap(p.cz.lv)) return P.tell(p, WHY.cap, G.cap(p.cz.lv)); if (n > p.cz.chips) return P.tell(p, WHY.poor, n);
     P.take(p, n); if (!b) this.bets.set(p, { m: new Map(), due: new Map(), total: 0 }); const q = this.bets.get(p); q.m.set(spot, on + n); q.due.set(spot, (q.due.get(spot) || 0) + Math.floor(n * this.odds[spot])); q.total += n; p.cz.raceVer = 0; return true;      // due：照下注那一刻的賠率
   }
-  clear(p) { const b = this.bets.get(p); if (!b || this.phase !== 'open' || this.now > this.startAt - G.RACE.shut) return this.pit.tell(p, WHY.late); this.pit.give(p, b.total); this.bets.delete(p); p.cz.raceVer = 0; return true; }
+  clear(p) { const b = this.bets.get(p); if (!b || this.phase !== 'open' || this.now > this.startAt - G.RACE.shut) return this.pit.tell(p, WHY.late); this.pit.give(p, b.total - this.pit.cheat.unbet(p, b.total)); this.bets.delete(p); p.cz.raceVer = 0; return true; }      // V0.57：正在誤導賠率的人要付手續費
   // 杜拉罕下場騎一匹：那一匹的強度變高（賠率跟著改），這一場他不能下注
   mount(p) {
-    if (this.phase !== 'open' || this.jockey || p.chr.id !== 'dullahan' || this.now > this.startAt - G.RACE.shut || this.now < this.startAt - 60) return false; if (this.bets.has(p)) this.clear(p); let k = 0; for (let i = 1; i < 6; i++) if (G.power(this.hs[i], 0) < G.power(this.hs[k], 0)) k = i;      // 騎最不被看好的那一匹，比較公平
-    this.jockey = { p, k, hit: 0, tries: 0 }; this.boost = this.hs.map((_, i) => (i === k ? 1 + (G.RACE.rider - 1) / 2 : 1)); this.odds = G.raceOdds(this.hs, this.boost); this.pit.ride(p, k, true); this.ver++; return true;
+    if (this.phase !== 'open' || this.jockey || p.chr.id !== 'dullahan' || this.pit.cheat.knack.grounded(p) || this.now > this.startAt - G.RACE.shut || this.now < this.startAt - 60) return false; if (this.bets.has(p)) this.clear(p); let k = 0; for (let i = 1; i < 6; i++) if (G.power(this.hs[i], 0) < G.power(this.hs[k], 0)) k = i;      // 騎最不被看好的那一匹，比較公平
+    this.jockey = { p, k, hit: 0, tries: 0 }; this.boost = this.hs.map((_, i) => (i === k ? 1 + (G.RACE.rider - 1) / 2 : 1)); this.pit.cheat.requote(); this.pit.ride(p, k, true); this.ver++; return true;
   }
   // 騎在馬上按 F：在前兩圈每 6 秒一次的節奏點附近按最有用
   spur(p) { const J = this.jockey; if (!J || J.p !== p || this.phase !== 'run') return false; const t = this.now - this.startAt; if (t > G.RACE.turn - 1 || t < 2) return true; const beat = Math.floor((t - 2) / 6), off = Math.abs(((t - 2) % 6) - 3); if (J.beat === beat) return true; J.beat = beat; J.tries++; const good = off < 0.45 ? 1 : off < 1 ? 0.5 : 0; J.hit += good; this.pit.room.events.push(['GX', p.id, WHY.tip, good ? (good === 1 ? 2 : 1) : 0]); return true; }
@@ -191,7 +194,7 @@ class RaceTable extends Table {
       this.phase = 'run'; this.R = { seed: Math.floor(this.rnd() * 4294967296), hs: this.hs, order: null, seed2: 0 }; this.ver++; this.pit.room.events.push(['GB', this.n]); return;
     }
     const t = now - this.startAt; if (!this.R.order && t >= G.RACE.turn) {                    // 剩最後一圈：抽名次
-      const J = this.jockey, w = this.hs.map((h, i) => G.power(h, this.form[i]) * (J && J.k === i ? 1 + (G.RACE.rider - 1) * Math.min(1, J.hit / 3) : 1)); this.R.order = this.pit.fate(this, G.finishOrder(w, this.rnd)); this.R.seed2 = Math.floor(this.rnd() * 4294967296); this.ver++;
+      const J = this.jockey, w = this.hs.map((h, i) => G.power(h, this.form[i]) * (J && J.k === i ? 1 + (G.RACE.rider - 1) * Math.min(1, J.hit / 3) : 1) * this.pit.cheat.drive(i)); this.R.order = this.pit.fate(this, G.finishOrder(w, this.rnd)); this.R.seed2 = Math.floor(this.rnd() * 4294967296); this.ver++;
     }
     if (this.phase === 'run' && t >= G.RACE.run + 1) {
       const o = this.R.order; this.last = [this.n, o.slice(0, 3), this.hs.map((h) => h[0])]; this.phase = 'done'; this.doneAt = now + 12; this.pit.call(this, o.slice(0, 2)); if (this.jockey) { this.pit.ride(this.jockey.p, -1, false); if (o[0] === this.jockey.k) this.pit.casino.mood(this.jockey.p, 1); }
@@ -210,7 +213,7 @@ class Pit {
   constructor(casino) {
     this.casino = casino; this.room = casino.room; this.rnd = random; this.level = 1; this.sleight = null;
     const V = require('./gambleplay.js').make(Table, { WHY, int }), KIND = { spots: SpotTable, jack: JackTable, race: RaceTable, chain: V.ChainTable, last: V.LastTable, bluff: V.BluffTable, thirteen: V.ThirteenTable, holdem: V.HoldemTable };
-    this.tables = C.tables.map((d) => new KIND[GAMES[d.game].kind](this, d)); this.race = this.tables.find((t) => t.g.kind === 'race'); this.ring = new Map(); this.lastWin = {}; this.gift = []; this.patrons = new (require('./patrons.js').Patrons)(this);
+    this.tables = C.tables.map((d) => new KIND[GAMES[d.game].kind](this, d)); this.race = this.tables.find((t) => t.g.kind === 'race'); this.ring = new Map(); this.lastWin = {}; this.gift = []; this.patrons = new (require('./patrons.js').Patrons)(this); this.cheat = new (require('./cheat.js').Sleight)(this);
   }
 
   // ------------------------------------------------------------------ 籌碼
@@ -218,13 +221,12 @@ class Pit {
   give(p, n) { if (!n) return; p.cz.chips += n; p.cz.ver = 0; }
   tell(p, code, n) { if (!p.gst) this.room.events.push(['GX', p.id, code, n === undefined || n === Infinity ? 0 : n]); return false; }
   /*
-   * 出千的接口：開獎的結果都從這裡經過。之後做出千的時候，把 this.sleight 換成 (桌子, 結果) → 結果 就能動手腳；
-   * 被抓到叫 casino.caught(玩家, 'cheat')，會扣信用、趕下桌、算犯規。現在沒有人換掉它，所以結果都是公平的。
+   * 出千的接口：開獎的結果都從這裡經過。this.sleight =（桌子, 結果）→ 結果，由 server/cheat.js 接上（V0.57）；沒有人動手腳的時候原樣送回來。
    */
   fate(t, out) { return this.sleight ? this.sleight(t, out) : out; }
   // 一局結束：把籌碼加回去、記信用、贏了讓籌碼飛過來；o = { game, bets }
   settle(p, paid, back, credit, o) {
-    if (this.gone(p)) return; const s = p.cz, net = back - paid; this.give(p, back); s.turn = (s.turn || 0) + paid; if (credit > 0) this.casino.credit(p, credit);
+    if (this.gone(p)) return; const s = p.cz, net = back - paid; this.give(p, back); this.cheat.settled(p, paid, net); s.turn = (s.turn || 0) + paid; if (credit > 0) this.casino.credit(p, credit);
     s.run = net > 0 ? Math.max(1, (s.run || 0) + 1) : net < 0 ? Math.min(-1, (s.run || 0) - 1) : s.run || 0; s.swing = (s.swing || 0) + net; if (p.gst) this.patrons.result(p, net, o);
     if (net > 0) { const top = G.cap(s.lv), big = net >= paid * 100 || (net >= paid * 30 && net >= 500) ? 2 : (net >= paid * 7 && net >= 40) || (top < Infinity && net >= top * 0.9 && net >= 100) ? 1 : 0; this.room.events.push(['GW', p.id, Math.round(p.x), Math.round(p.y), net, big]); this.lastWin[o.game] = { p, bets: o.bets || null, t: this.room.time }; if (big && !p.gst) this.casino.mood(p, 1); }
   }
@@ -235,12 +237,12 @@ class Pit {
   // ------------------------------------------------------------------ 坐下、離開
   sit(p, d) {
     const s = p.cz, t = this.tables[d.i]; if (s.seat || s.mach) return false; if (s.lv < 1) return this.tell(p, WHY.guest); if (s.lv < d.lv) return this.tell(p, WHY.rank, d.lv);
-    if (t.locked && !t.asked.has(p.id)) return this.tell(p, WHY.locked); const old = t.seatOf(p); if (old) { old.away = false; s.seat = { t, i: old.i }; this.place(p, d.seats[old.i]); t.ver++; return true; }      // 剛離開、那一局還沒打完：坐回原本的位子
+    if (t.locked && !t.asked.has(p.id)) return this.tell(p, WHY.locked); const no = this.cheat.barred(p, d); if (no) { if (!p.gst) this.room.events.push(['GC', p.id, 15, Math.max(0, no)]); return false; } const old = t.seatOf(p); if (old) { old.away = false; old.head = false; s.seat = { t, i: old.i }; this.place(p, d.seats[old.i]); t.ver++; return true; }      // 剛離開、那一局還沒打完：坐回原本的位子
     const i = t.free(p.x, p.y); if (i < 0) { if (!p.gst && this.patrons && this.patrons.yield(t)) return this.sit(p, d); return this.tell(p, WHY.full); }
     s.seat = { t, i }; t.sit(p, i); this.place(p, d.seats[i]); this.room.events.push(['GJ', p.id, d.i, i]); s.seatVer = 0; return true;
   }
   place(p, q) { p.x = q.x; p.y = q.y; p.kvx = p.kvy = 0; p.aim = q.dir * Math.PI / 4; p.hFrom = this.room.tick; }
-  up(p, cut) { const s = p.cz; s.cut = !!cut; if (s.seat) { s.seat.t.leave(p); s.seat = null; s.gtOff = true; } if (s.mach) this.quit(p); return true; }
+  up(p, cut) { const s = p.cz; s.cut = !!cut; if (s.seat) { const t = s.seat.t; t.leave(p); s.seat = null; s.gtOff = true; this.cheat.left(p, t); } if (s.mach) this.quit(p); return true; }
 
   // ------------------------------------------------------------------ 老虎機。每台機器記每個人在上面淨贏多少；坐下時暗中決定一個 480～510 的數字
   machine(p, m) {
@@ -283,16 +285,19 @@ class Pit {
     for (const p of this.room.players.values()) { const s = p.cz; if (!s) continue; if (s.mach && s.mach.res && now >= s.mach.until) this.reel(p, s.mach); if ((s.seat || s.mach) && (!p.alive || s.held || s.jail || s.out || p.gone)) this.up(p); }
     for (const t of this.tables) t.tick(now);
     for (let i = this.gift.length - 1; i >= 0; i--) { const q = this.gift[i]; if (now < q.at) continue; this.gift.splice(i, 1); if (this.gone(q.p) || !q.p.alive) continue; this.room.heal(q.p, 10); this.room.events.push(['GF', q.p.id, Math.round(q.p.x), Math.round(q.p.y)]); }
-    if (this.patrons) this.patrons.tick(now);
+    if (this.patrons) this.patrons.tick(now); this.cheat.tick(now);
   }
   // 有人離開房間：桌上的留給還在的人
-  drop(p) { const s = p.cz; if (s && s.mach) { this.ring.delete(s.mach.m.id); s.mach = null; } for (const t of this.tables) { const q = t.seatOf && t.seatOf(p); if (q) { q.away = true; t.ver++; } if (t.bets && t.phase === 'bet') t.bets.delete(p); } if (s) s.seat = null; }
+  drop(p) { const s = p.cz; if (s) this.cheat.renew(p); if (s && s.mach) { this.ring.delete(s.mach.m.id); s.mach = null; } for (const t of this.tables) { const q = t.seatOf && t.seatOf(p); if (q) { q.away = true; t.ver++; } if (t.bets && t.phase === 'bet') t.bets.delete(p); } if (s) s.seat = null; }
 
   snap(p, msg) {
     const s = p.cz, t = s.seat && s.seat.t;
-    if (t && s.seatVer !== t.ver) { msg.gt = t.view(p); s.seatVer = t.ver; s.gtOff = false; } else if (s.mach && s.seatVer === 0) { const M = s.mach; msg.gm = { i: M.m.id, r: M.res ? M.res.r : undefined, k: M.res ? M.res.k : undefined, u: M.res ? Math.max(0, Math.round((M.until - this.room.time) * 10) / 10) : 0, late: M.res && M.res.rig ? 1 : undefined, hot: this.rigged(p, M.q) ? 1 : undefined }; s.seatVer = 1; s.gtOff = false; } else if (s.gtOff && !t && !s.mach) { s.gtOff = false; msg.gt = 0; }
-    if (s.raceVer !== this.race.ver) { s.raceVer = this.race.ver; msg.hr = this.race.view(p); }
+    if (t && s.seatVer !== t.ver) { msg.gt = this.view(t, p); s.seatVer = t.ver; s.gtOff = false; } else if (s.mach && s.seatVer === 0) { const M = s.mach; msg.gm = { i: M.m.id, r: M.res ? M.res.r : undefined, k: M.res ? M.res.k : undefined, u: M.res ? Math.max(0, Math.round((M.until - this.room.time) * 10) / 10) : 0, late: M.res && M.res.rig ? 1 : undefined, hot: this.rigged(p, M.q) ? 1 : undefined }; s.seatVer = 1; s.gtOff = false; } else if (s.gtOff && !t && !s.mach) { s.gtOff = false; msg.gt = 0; }
+    if (s.raceVer !== this.race.ver) { s.raceVer = this.race.ver; msg.hr = this.view(this.race, p); }
+    this.cheat.snap(p, msg);
   }
+  // 桌子的樣子加上出千的那一部分（摺過的牌、只有本人知道的事）
+  view(t, p) { const v = this.cheat.see(t, p, t.view(p)); if (t === this.race) { v.g = this.cheat.knack.glows(t); v.ga = this.cheat.knack.gazes(t); } else { const f = this.cheat.knack.faces(t); if (f) v.fc = f; } return v; }
 }
 
 module.exports = { Pit, WHY, random, Table, SpotTable, JackTable, RaceTable };

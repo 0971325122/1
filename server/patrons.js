@@ -34,7 +34,7 @@ const STYLE = {
   phantom: { bet: 0.12, ev: 0.4, bluff: 0.6, nerve: 0.7, stay: [4, 10], slow: 0.8, like: { holdem: 3, sicbo: 3, bluff: 3, wheel54: 2 }, kit: 'fickle' },   // 每一局換一種押法
   banshee: { bet: 0.06, ev: 0.7, bluff: 0.35, nerve: 0.35, stay: [6, 12], slow: 1.3, like: { french: 4, race: 3, thirteen: 2, chain: 2 }, kit: 'gloomy' }   // 總是押比較不被看好的那一邊
 };
-const CAST = Object.keys(STYLE), SPEAK = { win: 0, lose: 1, big: 2, broke: 3, sulk: 4, stop: 5, copy: 6, allin: 7, liar: 8, come: 9 };
+const CAST = Object.keys(STYLE), SPEAK = { win: 0, lose: 1, big: 2, broke: 3, sulk: 4, stop: 5, copy: 6, allin: 7, liar: 8, come: 9, accuse: 10, gotcha: 11, sorry: 12, check: 13, busted: 14 };
 const STAKE = { chain: 1, last: 1, bluff: 1, thirteen: 1, holdem: 1 };
 
 class Patrons {
@@ -48,7 +48,7 @@ class Patrons {
     const zid = R.nextNpcId(), z = R.addPlayer({ id: 'cp' + zid, emit() {} }, '', { npc: who, zid }); if (!z) return null; const s = this.casino.stateOf(z), lv = o.lv || Math.min(8, 1 + Math.floor(Math.pow(this.rnd(), 1.4) * (who === 'lich' || who === 'conductor' ? 6 : 5)));
     const g = { z, who, S: STYLE[who], seq: 0, px: 0, py: 0, stuck: 0, post: -1, mode: 'calm', f: 0, field: null, goal: null, state: 'roam', at: R.time + 1 + this.rnd() * 3, left: 0, row: 0, spot: null, wait: 0, tilt: 0, t: null, m: null };
     z.gst = g; z.zb = 1; s.base = lv; s.credit = Math.round((G.TIERS[lv].credit || 0) * (1 + this.rnd() * 0.5)); s.in = true; s.armed = false; s.chips = s.seed = Math.round(Math.max(60, Math.min(G.cap(lv), 40000) * (0.8 + this.rnd() * 2.4))); s.lv = lv; this.list.push(g);
-    const q = o.at || (o.door ? C.front[G.pick(this.rnd, C.front.length)] : this.somewhere(this.areaFor(g))); R.spawn(z, { x: q.x, y: q.y }); z.invulnUntil = 0; g.px = z.x; g.py = z.y; this.casino.ver++; return g;
+    const q = o.at || (o.door ? C.front[G.pick(this.rnd, C.front.length)] : this.somewhere(this.areaFor(g))); R.spawn(z, { x: q.x, y: q.y }); this.pit.cheat.mind.arm(g); z.invulnUntil = 0; g.px = z.x; g.py = z.y; this.casino.ver++; return g;
   }
   drop(g) { const z = g.z; this.pit.up(z); this.pit.drop(z); this.room.removePlayer(z.sid); const i = this.list.indexOf(g); if (i >= 0) this.list.splice(i, 1); this.casino.ver++; }
   // 這一位去得了的地面層區域
@@ -86,26 +86,26 @@ class Patrons {
     if (g.S.like.race && s.lv >= 3 && r() < 0.5) this.races(g);
   }
   // 賽馬：看公開的三項和看得到的樣子，不知道真正的狀態
-  races(g) { const T0 = this.pit.race, v = T0.view(g.z); if (v.r || v.u < 6 || g.z.cz.lv < 3) return; const w = v.h.map((h, i) => G.power(h, v.l[i] * 0.6) * v.o[i]); let k = 0; for (let i = 1; i < 6; i++) if (w[i] > w[k]) k = i; const n = this.size(g, T0.min); if (n) T0.put(g.z, k, n); }
+  races(g) { const T0 = this.pit.race, v = T0.view(g.z); if (v.r || v.u < 6 || g.z.cz.lv < 3) return; const w = v.h.map((h, i) => G.power(h, v.l[i] * 0.6) * (this.pit.cheat.word && this.pit.cheat.word.k === i ? (this.pit.cheat.word.up ? 1.5 : 0.6) : 1) * v.o[i]); let k = 0; for (let i = 1; i < 6; i++) if (w[i] > w[k]) k = i; const n = this.size(g, T0.min); if (n) T0.put(g.z, k, n); }
 
   // 這一次押多少：照個性抓身上的幾成，落在最低和上限之間
   size(g, min) {
-    const s = g.z.cz, S = g.S, top = Math.min(G.cap(s.lv), s.chips); if (top < min) return 0; let k = S.bet; if (S.kit === 'allin') return top; if (S.kit === 'greedy' && s.run > 0) k *= 1 + s.run * 0.8; if (S.kit === 'poised' && s.run > 1) k *= 1.5; if (g.tilt > 0) k *= 2.2; k *= 0.8 + this.rnd() * 0.5; let n = Math.max(min, Math.min(top, s.chips * k)); const step = n >= 1000 ? 100 : n >= 100 ? 10 : n >= 20 ? 5 : 1; n = Math.max(min, Math.floor(n / step) * step); return Math.min(n, top);
+    const s = g.z.cz, S = g.S, top = Math.min(G.cap(s.lv), s.chips); if (top < min) return 0; let k = S.bet; if (S.kit === 'allin') return top; if (S.kit === 'greedy' && s.run > 0) k *= 1 + s.run * 0.8; if (S.kit === 'poised' && s.run > 1) k *= 1.5; if (g.tilt > 0) k *= 2.2; k *= 0.8 + this.rnd() * 0.5; k *= this.pit.cheat.knack.bold(g.z); let n = Math.max(min, Math.min(top, s.chips * k)); const step = n >= 1000 ? 100 : n >= 100 ? 10 : n >= 20 ? 5 : 1; n = Math.max(min, Math.floor(n / step) * step); return Math.min(n, top);
   }
   leave(g, why) { if (why) this.say(g, why); this.pit.up(g.z); g.state = 'roam'; g.t = g.m = g.goal = null; g.field = null; g.at = this.room.time + 1.5 + this.rnd() * 4; g.tilt = 0; if (why === 'sulk') { g.goal = this.somewhere('hall'); g.giveUp = this.room.time + 40; } }
 
   // ------------------------------------------------------------------ 坐著的時候：看自己看得到的東西，決定下一步
   play(g, now) {
-    const s = g.z.cz, S = g.S, pace = S.slow * (0.7 + this.rnd() * 0.8); g.at = now + 0.7 * pace; if (s.mach) { this.slot(g, now); return; } const t = s.seat.t, v = t.view(g.z), k = t.g.kind;
+    const s = g.z.cz, S = g.S, pace = S.slow * (0.7 + this.rnd() * 0.8); g.at = now + 0.7 * pace; if (s.mach) { this.slot(g, now); return; } const t = s.seat.t, v = this.pit.view(t, g.z), k = t.g.kind;
     if (k === 'spots') this.spots1(g, v, t, now); else if (k === 'jack') this.jack(g, v, t, now); else this.versus(g, v, t, k, now);
   }
   enough(g) { return g.left <= 0 || g.z.cz.chips < 5; }
   slot(g, now) { const s = g.z.cz, M = s.mach; if (now < M.until + 0.3) return; if (this.enough(g) || s.chips < 5) { this.leave(g, s.chips < 5 ? 'broke' : 0); return; } g.left--; const l = [50, 20, 5].filter((n) => n <= Math.min(s.chips, G.cap(s.lv))); const n = g.S.kit === 'allin' ? l[0] : l[l.length - 1 - (s.chips > 600 && l.length > 1 ? 1 : 0)]; this.pit.act(g.z, ['g', 'spin', n]); g.at = now + 2.6 + this.rnd() * 2; }
   spots1(g, v, t, now) {
-    if (v.ph !== 'bet') { g.betR = -1; return; } if (g.betR === v.n) return; if (this.enough(g) || g.z.cz.chips < t.min) { this.leave(g, g.z.cz.chips < 5 ? 'broke' : 0); return; } if (v.u < 1.2 || (this.rnd() < 0.35 && v.u > 5)) return; g.betR = v.n; g.left--;
+    if (v.ph !== 'bet') { g.betR = -1; if (v.ph === 'spin') this.pit.cheat.mind.late(g, t); return; } if (g.betR === v.n) return; if (this.enough(g) || g.z.cz.chips < t.min) { this.leave(g, g.z.cz.chips < 5 ? 'broke' : 0); return; } if (v.u < 1.2 || (this.rnd() < 0.35 && v.u > 5)) return; g.betR = v.n; g.left--;
     const S = g.S, r = this.rnd, L = t.g.spots, n = this.size(g, t.min); if (!n) return; if (S.kit === 'allin') this.say(g, 'allin');
-    const id = (q) => t.g.at[q], even = L.filter((q) => q.even || q.pay === 1).map((q) => q.i), cheap = L.map((q) => [this.edge(t.g, q.i), q.i]).sort((a, b) => a[0] - b[0]), best = cheap.filter((q) => q[0] < cheap[0][0] + 0.004).map((q) => q[1]); let pickI;
-    if (S.kit === 'mimic') { const w = this.pit.lastWin[t.g.id]; if (w && w.bets && w.p !== g.z && now - w.t < 60) { pickI = [...w.bets].sort((a, b) => b[1] - a[1])[0][0]; if (r() < 0.4) this.say(g, 'copy'); } }
+    const id = (q) => t.g.at[q], even = L.filter((q) => q.even || q.pay === 1).map((q) => q.i), cheap = L.map((q) => [this.edge(t.g, q.i), q.i]).sort((a, b) => a[0] - b[0]), best = cheap.filter((q) => q[0] < cheap[0][0] + 0.004).map((q) => q[1]); let pickI = this.pit.cheat.mind.lean(g, t);
+    if (pickI !== undefined) { this.pit.act(g.z, ['g', 'b', pickI, n]); return; } if (S.kit === 'mimic') { const w = this.pit.lastWin[t.g.id]; if (w && w.bets && w.p !== g.z && now - w.t < 60) { pickI = [...w.bets].sort((a, b) => b[1] - a[1])[0][0]; if (r() < 0.4) this.say(g, 'copy'); } }
     if (S.kit === 'sulky' && g.tilt > 0 && g.spot !== null && g.spot < L.length) pickI = g.spot;                        // 鬧脾氣：偏要押同一格，押更大
     if (S.kit === 'sniper') { if (g.lock === undefined || !L[g.lock] || L[g.lock].num === undefined) { const q = L.filter((x) => x.num !== undefined); if (q.length) g.lock = q[G.pick(r, q.length)].i; } if (g.lock !== undefined && L[g.lock]) pickI = g.lock; }
     if (S.kit === 'prankster' || S.kit === 'fickle') { const m = S.kit === 'fickle' ? 1 + G.pick(r, 3) : 3; let c = Math.max(t.min, Math.floor(n / m)), room = Math.min(g.z.cz.chips, G.cap(g.z.cz.lv)); for (let i = 0; i < m && room >= c; i++) { this.pit.act(g.z, ['g', 'b', G.pick(r, L.length), c]); room -= c; } return; }
@@ -115,7 +115,7 @@ class Patrons {
   edge(g, i) { g.edges = g.edges || []; if (g.edges[i] === undefined) { let e = 0; for (const [o, p] of g.all()) e += p * g.back(i, o); g.edges[i] = 1 - e; } return g.edges[i]; }
   jack(g, v, t, now) {
     const me = v.s.find((q) => q[0] === v.me); if (!me) return; if (v.ph === 'bet') { if (me[2]) return; if (this.enough(g) || g.z.cz.chips < t.min) { this.leave(g, g.z.cz.chips < 5 ? 'broke' : 0); return; } if (v.u < 1 || this.rnd() < 0.3) return; g.left--; const n = this.size(g, t.min); if (n) this.pit.act(g.z, ['g', 'b', 0, n]); if (n && g.S.kit === 'allin') this.say(g, 'allin'); return; }
-    if (v.ph !== 'play' || v.t !== v.me) return; const h = me[3][v.k]; if (!h) return; let a = G.basic(h[0], v.d[0], !!(v.can & 1), !!(v.can & 2)); const n = G.points(h[0]).n; if (g.S.ev < 0.7 && this.rnd() < 0.18) a = n < 17 ? 'h' : 's'; if (g.S.kit === 'greedy' && n === 17 && this.rnd() < 0.3) a = 'h'; this.pit.act(g.z, ['g', a]); g.at = now + (0.8 + this.rnd() * 0.9) * g.S.slow;
+    if (v.ph !== 'play' || v.t !== v.me) return; const h = me[3][v.k]; if (!h) return; let a = G.basic(h[0], v.d[0], !!(v.can & 1), !!(v.can & 2)); const n = G.points(h[0]).n; if (this.pit.cheat.mind.flip(g)) a = a === 'h' ? 's' : 'h'; if (g.S.ev < 0.7 && this.rnd() < 0.18) a = n < 17 ? 'h' : 's'; if (g.S.kit === 'greedy' && n === 17 && this.rnd() < 0.3) a = 'h'; this.pit.act(g.z, ['g', a]); g.at = now + (0.8 + this.rnd() * 0.9) * g.S.slow;
   }
   versus(g, v, t, k, now) {
     const me = v.s.find((q) => q[0] === v.me); if (!me) return; const act = (...a) => this.pit.act(g.z, ['g', ...a]), r = this.rnd;
@@ -131,7 +131,7 @@ class Patrons {
   bluff(g, v, act, now) {
     const r = this.rnd, S = g.S, mine = v.my, rest = v.all - mine.length, cnt = (f) => G.countFace(mine, f); let top = 6; for (let f = 2; f <= 6; f++) if (cnt(f) >= cnt(top)) top = f; g.at = now + (0.8 + r() * 1.2) * S.slow; if (g.mull !== v.n * 100 + (v.bid ? v.bid[0] * 7 + v.bid[1] : 0)) { g.mull = v.n * 100 + (v.bid ? v.bid[0] * 7 + v.bid[1] : 0); return; }
     if (!v.bid) { const n = Math.max(1, Math.min(v.all, Math.round(cnt(top) + rest / 3 * (0.35 + S.bluff * 0.7) + (r() - 0.5)))); act('bid', n, r() < S.bluff * 0.4 ? 2 + G.pick(r, 5) : top); return; }
-    const [n, f] = v.bid, ok = G.atLeast(rest, n - cnt(f)); if (ok < 0.28 + (1 - S.nerve) * 0.16 - S.bluff * 0.08) { act('open'); return; }
+    if (this.pit.cheat.mind.flip(g)) { act('open'); return; } const [n, f] = v.bid, ok = G.atLeast(rest, n - cnt(f)); if (ok < 0.28 + (1 - S.nerve) * 0.16 - S.bluff * 0.08) { act('open'); return; }
     // 找一個比上一個大、又最可信的喊法
     let best = null, bp = -1; for (let q = 2; q <= 6; q++) { const m = q > f ? n : n + 1; if (m > v.all) continue; const p = G.atLeast(rest, m - cnt(q)) + (r() - 0.5) * 0.14; if (p > bp) { bp = p; best = [m, q]; } } if (!best || bp < ok * 0.55 - S.bluff * 0.25) { act('open'); return; } if (r() < S.bluff * 0.22 && best[0] + 1 <= v.all) best[0]++; if (S.kit === 'liar' && r() < 0.3) this.say(g, 'liar'); act('bid', best[0], best[1]);
   }
@@ -139,8 +139,8 @@ class Patrons {
   chance(my, board, foes) { const seen = new Set(my.concat(board)), left = []; for (let c = 0; c < 52; c++) if (!seen.has(c)) left.push(c); const N = 44, k = Math.min(foes, 4), r = this.rnd; let w = 0; for (let i = 0; i < N; i++) { const need = 5 - board.length + 2 * k; for (let j = 0; j < need; j++) { const q = j + G.pick(r, left.length - j), t = left[j]; left[j] = left[q]; left[q] = t; } const b = board.concat(left.slice(0, 5 - board.length)), me = G.best(my.concat(b)); let ok = 1; for (let f = 0; f < k; f++) { const at = 5 - board.length + f * 2, s = G.best([left[at], left[at + 1]].concat(b)); if (s > me) { ok = 0; break; } if (s === me) ok = 0.5; } w += ok; } return w / N; }
   holdem(g, v, act, now) {
     const r = this.rnd, S = g.S, q = v.q.find((x) => x[0] === v.me), foes = v.q.filter((x) => x[0] !== v.me && x[3] !== 1).length; if (g.brood !== v.n * 10 + v.str + v.hi) { g.brood = v.n * 10 + v.str + v.hi; g.p = this.chance(v.my, v.bo, foes); const strong = g.p > 1.4 / (foes + 1), sly = r() < 0.6 ? strong : !strong; if (r() < 0.45) act('tell', sly ? 0 : r() < 0.5 ? 1 : 2); g.at = now + (1.2 + r() * 2.6) * S.slow * (r() < 0.15 ? 2 : 1); return; }      // 小動作：六成是真的
-    const need = v.hi - q[2], pot = v.pot, odds = need / (pot + need), fair = 1 / (foes + 1), p = g.p + (S.nerve - 0.5) * 0.08 + (g.tilt > 0 ? 0.08 : 0); if (S.kit === 'allin' && (p > fair * 0.9 || r() < 0.25)) { this.say(g, 'allin'); act('all'); return; }
-    const bluff = r() < S.bluff * 0.16; if (p > fair * 1.75 || bluff) { const to = Math.min(v.max, Math.max(v.more, Math.floor(v.hi + pot * (0.4 + r() * 0.5)))); if (to > v.hi && r() < 0.75) { if (act('raise', to) !== false) { /* 不夠加就改跟 */ } if (v.t === v.me && this.pit.tables[v.i].view(g.z).t !== v.me) return; } act('call'); return; }
+    const need = v.hi - q[2], pot = v.pot, odds = need / (pot + need), fair = 1 / (foes + 1), p = g.p + (S.nerve - 0.5) * 0.08 + (g.tilt > 0 ? 0.08 : 0) + this.pit.cheat.knack.misread(g.z, this.pit.tables[v.i]), KN = this.pit.cheat.knack; if (need && !KN.rash(g.z) && KN.folds(g.z)) { act('fold'); return; } if (KN.rash(g.z) && r() < 0.55) { const to = Math.min(v.max, Math.max(v.more, Math.floor(v.hi + pot * 0.8))); if (to > v.hi && act('raise', to) !== false && this.pit.tables[v.i].view(g.z).t !== v.me) return; act('call'); return; } if (S.kit === 'allin' && (p > fair * 0.9 || r() < 0.25)) { this.say(g, 'allin'); act('all'); return; }
+    const H = g.hint && this.room.time < g.hint.until ? g.hint.b : -1; g.hint = null; if (need && (H === 3 || H === 1 || this.pit.cheat.mind.flip(g))) { act('fold'); return; } if (H === 2 || H === 0) { act('call'); return; } const bluff = r() < S.bluff * 0.16; if (p > fair * 1.75 || bluff) { const to = Math.min(v.max, Math.max(v.more, Math.floor(v.hi + pot * (0.4 + r() * 0.5)))); if (to > v.hi && r() < 0.75) { if (act('raise', to) !== false) { /* 不夠加就改跟 */ } if (v.t === v.me && this.pit.tables[v.i].view(g.z).t !== v.me) return; } act('call'); return; }
     if (!need || p > odds * (1.15 - S.nerve * 0.3) + 0.02) act('call'); else act('fold');
   }
 

@@ -122,6 +122,7 @@
     api.level = c; bed.crowd.g.setTargetAtTime(c * MIX.crowd, t, 0.45); bed.crowd.f.setTargetAtTime(cut, t, 0.45); bed.wide.g.setTargetAtTime(c * MIX.wide, t, 0.6); bed.wind.g.setTargetAtTime(R[2] * 0.26, t, 0.7); bed.gust.g.setTargetAtTime(R[2] * 0.09, t, 0.9); bed.rain.g.setTargetAtTime(R[3] * 0.055, t, 0.6); bed.hum.g.setTargetAtTime(R[4] * 0.03, t, 0.5);
   }
   function off() { var K = bed && PA.Audio && PA.Audio.kit && PA.Audio.kit(), k; api.on = false; cur = null; lastBeat = null; if (!K || api.level === 0) return; api.level = 0; for (k in bed) bed[k].g.setTargetAtTime(0, K.ctx.currentTime, 0.2); }
+  api.add = function (n, f) { if (!S[n]) S[n] = f; };      // V0.57：出千的小動作（cheatart.js）
   api.update = update; api.off = off; api.hear = hear; api.jackpot = jackpot; api.cue = cue; api.level = 0; api.debug = function () { return { bed: !!bed, room: cur && cur.id, level: api.level, babble: walla ? walla.v : 0 }; };
   return api;
 });

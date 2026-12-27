@@ -1334,7 +1334,7 @@
       case 'lmh': case 'lmf': case 'lmc': case 'lmw': case 'lmn': case 'hfg': case 'hfh': case 'hfb':
         if (PA.OperaHouse) PA.OperaHouse.onEvent(e, t, bctx(quiet));
         break;
-      case 'GA': case 'GB': case 'GE': case 'GF': case 'GI': case 'GJ': case 'GK': case 'GN': case 'GP': case 'GQ': case 'GR': case 'GS': case 'GU': case 'GW': case 'GX': case 'GZ':      // 第 6 批：賭局（格式在 server/gamble.js、casinoperk.js、patrons.js）
+      case 'GA': case 'GB': case 'GE': case 'GF': case 'GI': case 'GJ': case 'GK': case 'GN': case 'GP': case 'GQ': case 'GR': case 'GS': case 'GU': case 'GW': case 'GX': case 'GZ': case 'GT': case 'GC': case 'GH':      // 第 6 批：賭局（格式在 server/gamble.js、casinoperk.js、patrons.js）
       case 'cp': case 'cu': case 'cb': case 'cy': case 'cd': case 'cr': case 'cq': case 'ci': case 'cx':      // 第 5 批：犯規、警衛、罰金、小黑屋、註冊、離場、撿籌碼、一句話
       case 'cg': case 'cf': case 'cl': case 'ck': if (PA.Casino) PA.Casino.onEvent(e, t); break;      // 賭場（V0.56；事件格式在 server/casino.js）：被擋在門外、到了另一層、電梯出發、上鎖
       // 女妖（V0.51；事件格式在 server/banshee.js）

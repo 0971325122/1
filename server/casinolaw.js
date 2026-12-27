@@ -24,7 +24,7 @@ const MOVE = IN.UP | IN.DOWN | IN.LEFT | IN.RIGHT, HANDS = IN.FIRE | IN.ALT | IN
 const POSTS = C.npcs.map((n, i) => ({ n, i })).filter((q) => q.n.name === '看門警衛' || q.n.name === '警衛長');
 const BEATS = ['hall', 'north', 'coin', 'track', 'jack', 'bar', 'gallery', 'hallB', 'hallB'];      // 巡邏的警衛各走哪一區
 const OUTSIDE = { yard: 1, alley: 1 }, CAMERAS = { jack: 1 };      // 外面拔武器不算犯規；有監視器的地方一直算「被看到」
-const BASE = { draw: 1, skill: 1, trespass: 1, hurt: 2, escape: 2, kill: 3, ko: 3, cheat: 3, rob: 3, tamper: 2 }, KINDS = Object.keys(BASE);
+const BASE = { draw: 1, skill: 1, trespass: 1, hurt: 2, escape: 2, kill: 3, ko: 3, cheat: 3, rob: 3, tamper: 2, sham: 1, dodge: 1, scam: 3, grand: 4 }, KINDS = Object.keys(BASE);
 const DIR = [[1, 0, IN.RIGHT], [1, 1, IN.RIGHT | IN.DOWN], [0, 1, IN.DOWN], [-1, 1, IN.LEFT | IN.DOWN], [-1, 0, IN.LEFT], [-1, -1, IN.LEFT | IN.UP], [0, -1, IN.UP], [1, -1, IN.RIGHT | IN.UP]];
 const gap = (b, x, y) => Math.hypot(Math.max(b.x - x, 0, x - b.x - b.w), Math.max(b.y - y, 0, y - b.y - b.h));
 
@@ -96,10 +96,11 @@ class Law {
   }
 
   // ------------------------------------------------------------------ 通緝星
-  crime(p, kind, on) {
-    const s = this.st(p), now = this.room.time; if (s.held || s.jail || s.out || !p.alive) return; const base = BASE[kind], old = s.stars; s.log.push({ t: now, k: kind, v: on ? on.id : 0 }); if (s.log.length > 12) s.log.shift();
-    if (base === 1 && !old) {                               // 輕微犯規：看會員等級
-      if (s.lv >= 7) { if (kind === 'draw') this.c.sayTo(p, SAY.blind); return; } if (s.lv >= 3 && !s.warned) { s.warned = true; s.grace = Math.max(s.grace, now + 2); this.c.sayTo(p, SAY.warned); return; } if (s.lv >= RULES.pardon.lv && !s.pardon) { s.pardon = true; s.grace = Math.max(s.grace, now + 2); this.c.sayTo(p, SAY.pardon); return; }
+  // hard = 證據掉在桌上（V0.57）：會員等級的待遇不算數
+  crime(p, kind, on, hard) {
+    const s = this.st(p), now = this.room.time; if (s.held || s.jail || s.out || !p.alive) return; const base = BASE[kind], old = s.stars, lv = s.lv + this.c.pit.cheat.knack.airs(p); s.log.push({ t: now, k: kind, v: on ? on.id : 0 }); if (s.log.length > 12) s.log.shift();
+    if (base === 1 && !old && !hard) {                               // 輕微犯規：看會員等級
+      if (lv >= 7) { if (kind === 'draw') this.c.sayTo(p, SAY.blind); return; } if (lv >= 3 && !s.warned) { s.warned = true; s.grace = Math.max(s.grace, now + 2); this.c.sayTo(p, SAY.warned); return; } if (lv >= RULES.pardon.lv && !s.pardon) { s.pardon = true; s.grace = Math.max(s.grace, now + 2); this.c.sayTo(p, SAY.pardon); return; }
     } if (s.dg) { s.dg = 0; this.c.ver++; }
     if (s.stars < base) s.stars = base; else if ((kind === 'hurt' || kind === 'kill' || kind === 'ko') && now >= s.bump) s.stars = Math.min(5, s.stars + 1); else { s.seenAt = now; return; }
     s.bump = now + this.cfg.again; s.seenAt = now; this.room.events.push(['cp', p.id, Math.round(p.x), Math.round(p.y), KINDS.indexOf(kind), s.stars]); if (s.stars !== old) { s.ver = 0; this.c.ver++; }
@@ -183,6 +184,9 @@ class Law {
       if (see || !g.last) { this.toward(g, this.fieldOf(p, now), p, IN.SPRINT, d); return; }
       if (Math.hypot(g.last.x - z.x, g.last.y - z.y) < 20) { this.input(g, 0, z.aim + 0.09); return; }      // 到了最後看到的地方：左右看看
       if (!g.field || g.fieldAt !== g.last.t) { g.field = spread(NAV, g.last.x, g.last.y, 90, g.field); g.fieldAt = g.last.t; } this.toward(g, g.field, g.last, IN.SPRINT, 99); return;
+    }
+    if (g.mode === 'search') {                              // V0.57：過來搜身（碰到人之後的事在 server/cheat.js 的 escort）
+      if (!s || !this.real(p) && !p.gst || s.held || s.jail || !(s.ch && s.ch.search) || C.floorAt(p.x, p.y) !== C.floorAt(z.x, z.y)) { this.stand(g, 0.6); return; } const d = Math.hypot(p.x - z.x, p.y - z.y); this.toward(g, this.fieldOf(p, now), p, 0, d); return;
     }
     if (g.mode === 'usher') {                               // 請等級不夠的人出去
       const A = s && C.areaAt(p.x, p.y); if (!s || !this.real(p) && !p.gst || s.held || !A || (A.gate <= s.lv && !g.force) || (g.force && OUTSIDE[A.id]) || C.floorAt(p.x, p.y) !== C.floorAt(z.x, z.y) || now - g.since > 14) { g.force = false; this.stand(g, 0.6); return; } if (s.stars) { this.alert(g, p); return; }

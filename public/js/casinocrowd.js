@@ -153,7 +153,7 @@
 
   // ================================================================== 工作人員：扮相、面向、在做什麼、說話時是哪一種人
   var JOB = {
-    '放貸人': ['shark', 0, 'stand', 'shark'], '車伕': ['coachman', 2, 'stand', 'coachman'], '註冊櫃檯': ['clerk', 6, 'work', 'clerk'], '衣帽間': ['coatroom', 6, 'work', 'coatroom'], '看門警衛': ['guard', 2, 'stand', 'guard'],
+    '放貸人': ['shark', 0, 'stand', 'shark'], '舊貨商': ['shark', 0, 'stand', 'junk'], '車伕': ['coachman', 2, 'stand', 'coachman'], '註冊櫃檯': ['clerk', 6, 'work', 'clerk'], '衣帽間': ['coatroom', 6, 'work', 'coatroom'], '看門警衛': ['guard', 2, 'stand', 'guard'],
     '投注員': ['bookie', 4, 'deal', 'bookie'], '馬伕': ['groom', 0, 'work', 'groom'], '領班': ['host', 2, 'stand', 'host'], '拍賣師': ['auctioneer', 1, 'point', 'auctioneer'], '情報販子': ['broker', 0, 'stand', 'broker'], '酒保': ['barman', 2, 'work', 'barman'], '琴師': ['pianist', 0, 'keys', 'pianist'],
     '廚師': ['chef', 4, 'work', 'chef'], '荷官': ['dealer', 2, 'deal', 'dealer'], '莊家': ['banker', 2, 'deal', 'banker'], '女神': ['goddess', 3, 'stand', 'goddess'], '警衛長': ['warden', 6, 'stand', 'warden'], '監控員': ['monitor', 6, 'work', 'monitor'], '清潔工': ['cleaner', 4, 'work', 'cleaner'], '經理': ['manager', 2, 'work', 'manager']
   };
@@ -271,7 +271,7 @@
     var S0 = PA.Casino.state, me = S0.me, q = PA.Casino.mapOpen ? null : nearest(me), px = Math.max(11, Math.round(k * (touchy() ? 3.6 : 3.9))), i, c; if (!q) near = null; else if (!near || near.q !== q) near = { q: q, at: t };
     for (i = 0; i < chat.length; i++) { c = chat[i]; if (q && Math.abs(c.x - q.ex) < 110 && Math.abs(c.y - q.ey) < 60) continue; bubble(og, (c.x - cam.x) * k, (c.y - cam.y) * k, Math.round(px * 0.84), '', c.s, 0, w, true); }
     i = near ? Math.floor((t - near.at) / 5) : 0; if (near && q.role === 'hired' && i % 4) return;      // 隨行的那一位一直都在旁邊，每 20 秒才說一句
-    if (near && PA.CasinoTalk && !(PA.Pit && (PA.Pit.open === 'menu' || PA.Pit.calling(q.ex, q.ey)))) bubble(og, (q.ex - cam.x) * k, (q.ey - 22 - cam.y) * k, px, q.name, PA.CasinoTalk.say(q.role, S0.lv, i, q, S0.mood || 0), 0, w, false);
+    if (near && PA.CasinoTalk && !(PA.Pit && (PA.Pit.open === 'menu' || PA.Pit.calling(q.ex, q.ey)))) bubble(og, (q.ex - cam.x) * k, (q.ey - 22 - cam.y) * k, px, q.name, PA.CasinoTalk.say(q.role, S0.lv + (PA.Knack ? PA.Knack.airs() : 0), i, q, S0.mood || 0), 0, w, false);
   }
   api.begin = begin; api.draw = draw; api.man = man; api.bubble = bubble; api.panic = panic; api.gather = gather; api.uproar = uproar; api.overlay = overlay; api.clock = clock; api.nearest = nearest; api.talker = talker; api.place = place; api.debug = function () { return { slots: used, horses: store.n, pages: pages.length, made: made, chat: chat, near: near && near.q.name, guests: guests.length }; };
   api.now = function (t) { return clockOff === null ? t : t + clockOff; };

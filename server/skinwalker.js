@@ -79,9 +79,12 @@ const EV = {
   obt: [1, 2], opg: null,
   // V0.51（女妖）：vtr / vcd / vkw / vsp 都是第 1 格
   vma: [1, 2], vml: [1, 2], vmd: [1, 2], vmi: [1, 2],
+  // V0.57（賭場）：GT 是 [收的人, 誰]；GC 送出的時候就已經是化名；GH 每一種不一樣，在 maskEvent 另外換；GX GN GQ GR GJ GK GB 只給本人或裡面沒有玩家
+  GT: [2], GC: null, GH: null, GI: [2], GA: [2], GX: null, GN: null, GQ: null, GR: null, GJ: null, GK: null, GB: null, cu: null, cx: null, cd: null, cl: null,
   die: null, left: null, gone: null, back: null, start: null, map: null, end: null, bo: null, zw: null, be: null, ex: null, hxe: null, mi: null
 };
 const DEF = [1];
+const GHWHO = { 1: [5], 2: [4, 5], 4: [4, 5], 5: [4], 6: [4], 20: [4, 5], 21: [4], 22: [4], 23: [4], 24: [4], 25: [4], 26: [4, 5], 27: [4], 30: [4], 32: [4, 5], 33: [4] };      // server/knack.js 開頭寫的那些事件，第幾格是玩家編號
 // 'cs' 的第 4 格是目標編號的那幾種技能（其他時候那一格是秒數、回復量…）
 const CS_TARGET = { gnaw: 1, opening: 1, assault: 1, feed: 1, cocoon: 1, impale: 1, pride: 1, envy: 1, wrath: 1, orbit: 1, furioso: 1, sortie: 1 };
 const CS_PHASE = { 1: 1, 6: 1, 8: 1, 10: 1, 21: 1, 30: 1 };
@@ -203,6 +206,7 @@ function install(Room, T) {
     const swap = i => { const q = m.get(e[i]); if (q && q.wr) { if (out === e) out = e.slice(); out[i] = q.wr.alias; } };
     if (e[0] === 'sd' && e[2] !== 0 && e[2] !== 2) swap(1);
     else for (const i of at || DEF) swap(i);
+    if (e[0] === 'GH') for (const i of GHWHO[e[3]] || []) swap(i);      // V0.57
     if (e[0] === 'odc' && Array.isArray(e[5]) && e[5].some(r => m.has(r[0]))) { if (out === e) out = e.slice(); out[5] = e[5].map(r => { const q = m.get(r[0]); return q && q.wr ? [q.wr.alias].concat(r.slice(1)) : r; }); }      // V0.47
     if (e[0] === 'fbn' && Array.isArray(e[6]) && e[6].some(i => m.has(i))) { if (out === e) out = e.slice(); out[6] = e[6].map(i => { const q = m.get(i); return q && q.wr ? q.wr.alias : i; }); }
     if (e[0] === 'cs') {
@@ -255,6 +259,7 @@ function install(Room, T) {
     if (msg.fd) msg.fd = cols(msg.fd, [0, 1]);
     if (msg.fb) msg.fb = cols(msg.fb, [0]);
     if (msg.xs) { const x = msg.xs, o = msg.xs = {}; if (x.n) o.n = cols(x.n, [0]); if (x.c) o.c = cols(x.c, [0]); if (x.h) o.h = cols(x.h, [0]); if (x.e) o.e = cols(x.e, [0, 1]); if (x.p) o.p = cols(x.p, [0]); }      // V0.36：釘、Close、固定、刪除的進度、第二階段
+    if (this.casino) this.casino.pit.cheat.knack.mask(p, msg, m);      // V0.57：賭場的會員卡、座位
   };
   // 給自己的欄位
   P.skinMe = function (p, me, now) {

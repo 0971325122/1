@@ -7,7 +7,7 @@
  * 會員卡別在胸前，所有人看得到等級；可以收起來，收起來就跟遊客一樣，什麼待遇都沒有。
  * 粉鑽只由老闆邀請：藍鑽會員這一趟淨賺夠多、而且場上沒有別的粉鑽。只在這一趟有效，全場同時最多一位。
  * 服務（站在旁邊按 F 打開選單，再選一項；每一次都重新檢查人在不在旁邊、等級夠不夠）：
- *   coat 換裝、寄放武器   bar 點酒   intel 買情報   groom 打聽馬、下場騎馬   vault 保管箱、雇用警衛   guard 指控、請人出去   boss 找經理私了   loan 借錢、打工、抵押（只有入口）
+ *   coat 換裝、寄放武器   bar 點酒   intel 買情報   groom 打聽馬（V0.57：不收錢的時候幫忙刷馬）、下場騎馬   vault 保管箱、雇用警衛   guard 指控、請人出去   boss 找經理私了   loan 借錢、打工、抵押（只有入口）   fence 後巷的舊貨商（V0.57：買東西走 ['h', 'buy', …]）
  * 證據：機器正在對你做局的時候把它拆開，或到監控室翻紀錄。私下找經理賠 500；當眾公開，賭場等級上升，經理從此記恨。
  *
  * 協定（瀏覽器 → 伺服器）：['m', 哪一種, 第幾項, 參數]   ['card', 1 別上／0 收起來]   ['cash', 多少] 試走用
@@ -16,10 +16,10 @@
  */
 const C = require('../shared/casino.js');
 const G = require('../shared/gamble.js');
-const { RULES } = G;
+const { RULES } = G, CHEAT = require('../shared/cheat.js').RULES;
 
-const SAY = { soon: 1, stored: 2, back: 3, drink: 4, fast: 5, treat: 6, rank: 7, poor: 8, horse: 9, noslot: 10, slot: 11, door: 12, tip: 13, tipped: 14, boxin: 15, boxout: 16, hired: 17, noguard: 18, proof: 19, pry: 20, noproof: 21, paid: 22, grudge: 23, nocrowd: 24, rest: 25, unrest: 26, card: 27, nocard: 28, ride: 29, noride: 30, pink: 31, far: 32, expel: 33, believed: 34, doubted: 35, exposed: 36, slandered: 37, warned: 38, pardon: 39, blind: 40, robbed: 41, broke: 42, vow: 43, aside: 44, nowatch: 45, caught: 46, search: 47, ridden: 48 };
-const MENU = ['coat', 'bar', 'intel', 'groom', 'vault', 'guard', 'boss', 'loan'];
+const SAY = { soon: 1, stored: 2, back: 3, drink: 4, fast: 5, treat: 6, rank: 7, poor: 8, horse: 9, noslot: 10, slot: 11, door: 12, tip: 13, tipped: 14, boxin: 15, boxout: 16, hired: 17, noguard: 18, proof: 19, pry: 20, noproof: 21, paid: 22, grudge: 23, nocrowd: 24, rest: 25, unrest: 26, card: 27, nocard: 28, ride: 29, noride: 30, pink: 31, far: 32, expel: 33, believed: 34, doubted: 35, exposed: 36, slandered: 37, warned: 38, pardon: 39, blind: 40, robbed: 41, broke: 42, vow: 43, aside: 44, nowatch: 45, caught: 46, search: 47, ridden: 48, gone: 49, shy: 50, brush: 51, brushed: 52 };
+const MENU = ['coat', 'bar', 'intel', 'groom', 'vault', 'guard', 'boss', 'loan', 'fence'];
 const PUBLIC = { hall: 1, coin: 1, jack: 1, bar: 1, track: 1, dining: 1, north: 1 };
 
 exports.SAY = SAY; exports.MENU = MENU;
@@ -28,17 +28,21 @@ exports.install = function (Casino) {
   P.sayTo = function (p, code, n) { if (!p.gst) this.room.events.push(['GN', p.id, code, n || 0]); return true; };
 
   // ------------------------------------------------------------------ 等級與信用
-  P.rankOf = function (s) { return s.hid ? 0 : s.trial !== null ? s.trial : s.pink ? 11 : s.base; };
+  P.rankOf = function (s) { return s.as !== undefined && s.as !== null ? s.as : s.hid ? 0 : s.trial !== null ? s.trial : s.pink ? 11 : s.base; };
   P.rerank = function (p) { const s = p.cz, n = this.rankOf(s); if (s.lv !== n) { s.lv = n; this.ver++; } s.ver = 0; };
   P.credit = function (p, n) {
     const s = p.cz; if (s.base < 1 || n <= 0) return; s.credit += Math.round(n); s.dirty = true; s.ver = 0; const to = G.tierOf(s.credit); if (to <= s.base) return; s.base = to; if (s.trial !== null && s.trial < to) s.trial = null; this.rerank(p); this.room.events.push(['GU', p.id, to, 1]); this.save(p);
   };
   // why = cheat / rob / debt / slander；times = 扣幾倍。回傳扣了多少
   P.debit = function (p, why, times) {
-    const s = p.cz, q = RULES.penalty[why]; if (!q || s.base < 1) return 0; const n = Math.min(s.credit, Math.round(Math.max(q.min, s.credit * q.rate) * (times || 1))); s.credit -= n; s.dirty = true; s.ver = 0; const to = G.tierOf(s.credit); if (s.pink) { s.pink = false; }
+    const s = p.cz, q = RULES.penalty[why]; if (!q || s.base < 1) return 0; return this.dock(p, Math.round(Math.max(q.min, s.credit * q.rate) * (times || 1)));
+  };
+  // 扣幾點信用（V0.57：千術的懲罰是固定的點數），不夠門檻就降級
+  P.dock = function (p, k) {
+    const s = p.cz; if (s.base < 1 || k <= 0) return 0; const n = Math.min(s.credit, Math.round(k)); s.credit -= n; s.dirty = true; s.ver = 0; const to = G.tierOf(s.credit); if (s.pink) { s.pink = false; }
     if (to < s.base) { s.base = to; if (s.trial !== null) s.trial = null; this.room.events.push(['GU', p.id, to, 0]); } this.rerank(p); this.save(p); return n;
   };
-  // 出千的接口：之後做出千的時候，被看到就叫這一個。扣信用、降級、趕下桌、算犯規
+  // 工作人員當場抓到不守規矩的人：扣信用、降級、趕下桌、算犯規（一般千術的懲罰在 server/cheat.js 的 caught）
   P.caught = function (p, why) { this.pit.up(p); const n = this.debit(p, why || 'cheat'); this.law.crime(p, 'cheat'); this.sayTo(p, SAY.caught, n); return n; };
   P.card = function (p, on) { const s = p.cz; if (s.base < 1 && s.trial === null) return this.sayTo(p, SAY.nocard); s.hid = !on; this.rerank(p); this.sayTo(p, SAY.card, on ? 1 : 0); if (s.hid && s.seat && s.seat.t.d.lv > 0) this.pit.up(p); return true; };
   P.bell = function (p) { this.room.events.push(['GE', p.id, Math.round(p.x), Math.round(p.y)]); };      // 老虎機的頭獎：整個廳都聽得到
@@ -62,10 +66,11 @@ exports.install = function (Casino) {
     if (u.kind === 'coat') return this.menu(p, 'coat', [s.coat ? 1 : 0, s.dg ? 1 : 0]);
     if (u.kind === 'bar') return lv < RULES.order.lv ? this.sayTo(p, SAY.rank, RULES.order.lv) : this.menu(p, 'bar');
     if (u.kind === 'intel') return lv < RULES.broker.lv ? this.sayTo(p, SAY.rank, RULES.broker.lv) : this.menu(p, 'intel');
-    if (u.kind === 'groom') return this.menu(p, 'groom', [p.chr.id === 'dullahan' && this.pit.race.phase === 'open' && !this.pit.race.jockey ? 1 : 0]);
+    if (u.kind === 'groom') return this.pit.cheat.groomAway() ? this.sayTo(p, SAY.gone) : this.menu(p, 'groom', [p.chr.id === 'dullahan' && this.pit.race.phase === 'open' && !this.pit.race.jockey ? 1 : 0, this.pit.cheat.groomShy() ? 1 : 0]);
     if (u.kind === 'vault') return this.menu(p, 'vault', [s.box, lv >= RULES.box.lv ? 1 : 0]);
     if (u.kind === 'boss') return s.grudge ? this.sayTo(p, SAY.grudge) : this.menu(p, 'boss', [s.proof ? 1 : 0]);
     if (u.kind === 'loan') return this.menu(p, 'loan', [s.debt]);
+    if (u.kind === 'fence') return this.menu(p, 'fence');
     if (u.kind === 'guard') return this.menu(p, 'guard', [this.nearby(p, RULES.slander.near).slice(0, 5).map((q) => q.id), lv >= RULES.expel.lv ? this.nearby(p, RULES.slander.near, (q) => q.cz.lv < Math.min(6, lv - 3)).slice(0, 5).map((q) => q.id) : 0]);
     return false;
   };
@@ -83,7 +88,7 @@ exports.install = function (Casino) {
       if (!this.pay(p, d.cost)) return true; if (d.id === 'door') { const j = this.ajar ? this.ajar.i : this.nextDoor; return this.sayTo(p, SAY.door, j); } const T = this.pit.race, w = T.hs.map((h, k2) => [G.power(h, T.form[k2]), k2]).sort((a, b) => b[0] - a[0]); this.tipOn(p, w[0][1]); return this.sayTo(p, SAY.horse, w[0][1]);
     }
     if (kind === 'groom') {
-      if (i === 1) { if (this.pit.race.mount(p)) return this.sayTo(p, SAY.ride); return this.sayTo(p, SAY.noride); } if (!Number.isInteger(arg) || arg < 0 || arg > 5 || this.pit.race.phase !== 'open') return false; const T = this.pit.race; if (s.tips && s.tips.n === T.n && s.tips.m.has(arg)) return this.sayTo(p, SAY.tipped, arg); if (s.tips && s.tips.n === T.n && s.tips.m.size >= 2) return this.sayTo(p, SAY.vow); if (!this.pay(p, R.tip)) return true; this.tipOn(p, arg); return this.sayTo(p, SAY.tip, arg * 10 + T.form[arg] + 2);
+      if (i === 1) { if (this.pit.race.mount(p)) return this.sayTo(p, SAY.ride); return this.sayTo(p, SAY.noride); } if (!Number.isInteger(arg) || arg < 0 || arg > 5 || this.pit.race.phase !== 'open') return false; const T = this.pit.race; if (s.tips && s.tips.n === T.n && s.tips.m.has(arg)) return this.sayTo(p, SAY.tipped, arg); if (s.tips && s.tips.n === T.n && s.tips.m.size >= 2) return this.sayTo(p, SAY.vow); if (i === 2) { if (s.work) return true; s.work = { kind: 'brush', until: now + CHEAT.groom.brush, x: p.x, y: p.y, k: arg, n: T.n }; return this.sayTo(p, SAY.brush, CHEAT.groom.brush); } if (this.pit.cheat.groomShy()) return this.sayTo(p, SAY.shy); if (!this.pay(p, R.tip)) return true; this.tipOn(p, arg); this.pit.cheat.tipped(p); return this.sayTo(p, SAY.tip, arg * 10 + T.form[arg] + 2);
     }
     if (kind === 'vault') {
       if (i === 2) { if (s.lv < R.hire.lv) return this.sayTo(p, SAY.rank, R.hire.lv); const g = this.law.recruit(p); if (!g) return this.sayTo(p, SAY.noguard); if (!this.pay(p, R.hire.cost)) { this.law.dismiss(g); return true; } return this.sayTo(p, SAY.hired, R.hire.last); }
@@ -111,7 +116,7 @@ exports.install = function (Casino) {
   P.pry = function (p) { const s = p.cz, M = s.mach; if (!M || s.work) return false; s.work = { kind: 'pry', until: this.room.time + 4, x: p.x, y: p.y, rig: this.pit.rigged(p, M.q) }; this.law.noise(p); return this.sayTo(p, SAY.pry, 4); };
   P.search = function (p) { const s = p.cz; if (s.work) return true; s.work = { kind: 'look', until: this.room.time + 3, x: p.x, y: p.y }; return this.sayTo(p, SAY.search, 3); };
   P.workTick = function (p, s, now) {
-    const w = s.work; if (!p.alive || s.held || s.jail || Math.hypot(p.x - w.x, p.y - w.y) > 6 || (w.kind === 'pry' && !s.mach)) { s.work = null; return; } if (now < w.until) return; s.work = null;
+    const w = s.work; if (!p.alive || s.held || s.jail || Math.hypot(p.x - w.x, p.y - w.y) > 6 || (w.kind === 'pry' && !s.mach)) { s.work = null; return; } if (now < w.until) return; s.work = null; if (w.kind === 'brush') { const T = this.pit.race; if (w.n !== T.n || T.phase !== 'open') return; this.tipOn(p, w.k); this.pit.cheat.tipped(p); this.sayTo(p, SAY.brushed, w.k * 10 + T.form[w.k] + 2); return; }
     let any = w.kind === 'pry' ? w.rig : false; if (w.kind === 'look') for (const q of this.room.players.values()) if (q.cz && q.cz.rigged) any = true; if (!any) { this.sayTo(p, w.kind === 'pry' ? SAY.noproof : SAY.nowatch); return; } s.proof = w.kind === 'pry' ? 1 : 2; s.ver = 0; this.sayTo(p, SAY.proof);
   };
   // 當眾公開：客人鼓譟、賭場等級上升、經理從此記恨

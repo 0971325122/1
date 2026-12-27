@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="css/console.css">
   <link rel="stylesheet" href="css/casino.css">
   <link rel="stylesheet" href="css/pit.css">
+  <link rel="stylesheet" href="css/cheat.css">
 </head>
 <body>
   <div id="stage">
@@ -375,6 +376,7 @@
         <label class="set"><span>命中停頓與慢動作</span><input type="checkbox" data-key="slowmo"></label>
         <div class="set-group">其他</div>
         <label class="set"><span>音量</span><input type="range" min="0" max="1" step="0.05" data-key="volume" data-type="number"></label>
+        <label class="set"><span>賭場裡帶有暗示的邀請（關掉就改成到酒吧聊天）</span><input type="checkbox" data-key="nightOut"></label>
         <label class="set"><span>減少刺耳音效（蜂鳴、耳鳴改成低沉的悶響）</span><input type="checkbox" data-key="softNoise"></label>
         <label class="set"><span>樂章音量（樂團指揮）</span><input type="range" min="0" max="1" step="0.05" data-key="music" data-type="number"></label>
         <label class="set"><span>顯示玩家暱稱</span><input type="checkbox" data-key="showNames"></label>
@@ -438,6 +440,8 @@
   <script src="/shared/opera.js"></script>
   <script src="/shared/casino.js"></script>
   <script src="/shared/gamble.js"></script>
+  <script src="/shared/cheat.js"></script>
+  <script src="/shared/knack.js"></script>
   <script src="/shared/maps.js"></script>
   <script src="/shared/modes.js"></script>
   <script src="/shared/progress.js"></script>
@@ -527,6 +531,9 @@
   <script src="js/pitart.js"></script>
   <script src="js/pit.js"></script>
   <script src="js/pitscene.js"></script>
+  <script src="js/cheatart.js"></script>
+  <script src="js/cheat.js"></script>
+  <script src="js/knack.js"></script>
   <script src="js/casino.js"></script>
   <script src="js/heistart.js"></script>
   <script src="js/heist.js"></script>

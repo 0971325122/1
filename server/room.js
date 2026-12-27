@@ -2755,7 +2755,7 @@ class Room {
     const S = p.chr.sets;
     if (!S && p.chr.gifts) { this.tryUnwrap(p, now, stunned); return; }     // V0.21：X 是自己打開禮物
     if (!S && p.chr.guise) { this.trySkin(p, now, stunned); return; }       // V0.17：X 是穿上／脫下剝來的皮
-    if (!S && p.chr.mount) { this.tryMount(p, now, stunned); return; }      // V0.11：沒有兩套技能組、會騎乘的角色——X 是上馬／下馬
+    if (!S && p.chr.mount) { if (this.casino && !p.ride && this.casino.pit.cheat.knack.grounded(p)) { p.xPressT = -1; return; } this.tryMount(p, now, stunned); return; }      // V0.11：沒有兩套技能組、會騎乘的角色——X 是上馬／下馬
     if (!S || now - p.xPressT > CFG.SKILL_BUFFER) { p.xPressT = -1; return; }
     if (stunned || now < p.setAt - EPS) return;
     p.xPressT = -1;

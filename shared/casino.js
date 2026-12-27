@@ -70,6 +70,7 @@ const G = floor('G', '地面層', 150, 110, [0, 10]);
   G.prop('crate', 1.8, 33, 1.5, 3); G.prop('bin', 5.1, 40, 1.3, 1.3); G.prop('crate', 1.8, 58, 1.5, 3); G.prop('bin', 1.7, 76, 1.3, 2.4); G.prop('crate', 5, 83, 1.6, 2.4); G.prop('crate', 5, 25, 1.6, 2);
   G.npc('放貸人', 2, 67);
   G.npc('車伕', 26, 97.6);
+  G.npc('舊貨商', 2, 50);                                                                 // V0.57：後巷賣出千工具的人
 
   // ---------- 大廳：橢圓，左下註冊、右下衣帽間 ----------
   G.area('hall', '大廳', 0, 'h', [], { size: '44×36', box: [53, 54, 96, 89] });
@@ -374,7 +375,7 @@ function mirror(x, y) {
   if (within(HOLE, x + DX, y + DY) && floorAt(x, y) === G) return { x: x + DX, y: y + DY, up: false };      // 大廳裡的人，從迴廊往下看
   return null;
 }
-const DESK = { 註冊櫃檯: 'desk', 衣帽間: 'coat', 車伕: 'exit', 酒保: 'bar', 情報販子: 'intel', 放貸人: 'loan', 馬伕: 'groom', 經理: 'boss', 警衛長: 'vault' }, REACH = { bar: 104, groom: 40, boss: 62, vault: 60, loan: 40, intel: 44 }, RESTS = { dining: 1, lounge: 1 };
+const DESK = { 註冊櫃檯: 'desk', 衣帽間: 'coat', 車伕: 'exit', 酒保: 'bar', 情報販子: 'intel', 放貸人: 'loan', 馬伕: 'groom', 經理: 'boss', 警衛長: 'vault', 舊貨商: 'fence' }, REACH = { bar: 104, groom: 40, boss: 62, vault: 60, loan: 40, intel: 44, fence: 40 }, RESTS = { dining: 1, lounge: 1 };
 function tableAt(x, y) { const F = floorAt(x, y); let best = null, bd = 30; if (!F) return null; for (const q of tables) { if (q.f !== F.i || q.game === 'race') continue; const d = Math.hypot(Math.max(Math.abs(x - q.x) - q.w / 2, 0), Math.max(Math.abs(y - q.y) - q.h / 2, 0)); if (d < bd) { bd = d; best = q; } } return best; }
 function machineAt(x, y) { let best = null, bd = 15; for (const m of machineList) { const d = Math.hypot(x - m.x, y - m.y); if (d < bd) { bd = d; best = m; } } return best && floorAt(x, y) && floorAt(x, y).i === best.f ? best : null; }
 function useAt(x, y) {
