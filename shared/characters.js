@@ -218,6 +218,10 @@
  *           knockback 受到的擊退倍率（0 = 完全不會被擊退）、stun 暈眩時間倍率（0.5 = 減半）、flinch 受擊硬直時間倍率
  *           V0.45：anchor true = 永遠是「不動的目標」（強制擊飛也推不動、會讓衝撞停下）、noSlow true = 不會被緩速（定身、束縛照樣有效）
  *
+ *           V0.50：noStun true = 完全不會被暈眩——除了拔劍的那幾秒（武器的 heft.bury）。釘住、魅惑、混亂的時間照 stun 的倍率，不受影響
+ *   war     被動「越戰越勇」這一類（V0.50；null = 沒有）：每擊殺一人 1 層——name、en、desc、color、max 最多幾層、time 幾秒沒有再擊殺就掉一層、
+ *           faster 每層重武器的舉劍和拔劍縮短幾成、damage 每層重武器多幾點傷害、horde 幾隻喪屍算一次擊殺。層數在快照的角色狀態裡（warOfBits）；邏輯在 server/goliath.js
+ *   awe     別的角色遇到他會說一句話、敵方的電腦會停一下（V0.50）：{ foe: { 角色id: 一句 }, ally: { 角色id: 一句 }, pause 停幾秒 }；邏輯在 server/awe.js
  *   plating 被動「重甲」（V0.47.1；null = 沒有）：不是法術的傷害打折——name、en、desc、taken 減免多少（0.3 = 少受三成）。哪些算法術在 shared/status.js 的 MAGIC
  *
  *   devour  被動「食人巫術」這一類（null = 沒有）：擊殺敵人時把對方吃掉回復生命
@@ -509,7 +513,7 @@
   // 預設數值：和 shared/config.js 的 MAX_HP、BASE_SPEED、STAMINA_* 相同（V0.3 以前每個人都是這組）
   var BASE_STATS = { hp: 100, speed: 80, stamina: 100, staminaRegen: 24, staminaDrain: 36, hitR: 6 };      // hitR（V0.9.4）= shared/config.js 的 HIT_R
   var BASE_LOOK = { head: null, skin: null, hair: null, boots: null, pack: null, accent: null, build: 1, coat: null, longCoat: null, hoses: null, sheath: null, cape: null, lining: null, size: 1, plate: null, robe: null, float: null, rags: null, reach: null, souls: null, tall: null, shirt: null, vest: null, vestTrim: null, pants: null, cig: null, pockets: null, trim: null, knight: null, glow: null, flame: null };      // flame（V0.16）：槍身上火焰的顏色
-  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak', 'wolf', 'regal', 'headless', 'succubus', 'marksman', 'skinwalker', 'serpent', 'yulefiend', 'miko', 'fortuna', 'priest', 'phantom', 'goliath', 'maestro'];      // 'headless'（V0.11 杜拉罕）：沒有頭，頸部的斷口冒著火（48×48 的圖，public/js/rider.js）；'succubus'（V0.12 魅魔，public/js/lilim.js）；'marksman'（V0.16 魔彈射手，public/js/marksman.js）
+  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak', 'wolf', 'regal', 'headless', 'succubus', 'marksman', 'skinwalker', 'serpent', 'yulefiend', 'miko', 'fortuna', 'priest', 'phantom', 'goliath', 'maestro', 'paragon'];      // 'headless'（V0.11 杜拉罕）：沒有頭，頸部的斷口冒著火（48×48 的圖，public/js/rider.js）；'succubus'（V0.12 魅魔，public/js/lilim.js）；'marksman'（V0.16 魔彈射手，public/js/marksman.js）
   // 每一種技能的欄位與預設值
   // V0.9.5：'crusade'（衝鋒連錘）和 'sever'（它的強化版）欄位一樣；pin* / leap* / slam* 填 0 就沒有那一段
   var CRUSADE_DEF = {
@@ -693,6 +697,8 @@
   // 快照的角色狀態（第 9 欄）裡，有這幾種被動的角色多用的位元：第 0 位 = 身上有溢血護盾、第 8 位 = 不墜王座的狀態中、
   // 第 9 ~ 11 位 = 暴君的脈搏幾層、第 12 ~ 16 位 = 血稅幾層（第 6 位照舊是第幾套技能組）
   var OV_BIT = 1, UD_BIT = 256, FURY_SHIFT = 9, FURY_MASK = 7, HARVEST_SHIFT = 12, HARVEST_MASK = 31;
+  // V0.50：「越戰越勇」幾層——第 9 ~ 11 位（和暴君的脈搏同一格，兩個被動不會在同一個角色身上）
+  var WAR_DEF = { max: 5, time: 15, faster: 0.1, damage: 15, horde: 5 }, WAR_SHIFT = 9, WAR_MASK = 7;
   // 被釘住（血之冊封的處決演出）：第 19 位。這一個不分角色——被釘住的可以是任何角色（有「血之歡喜」的角色那一欄是增益減益的位元，只用到第 0~7 位，所以也放得下）。
   // 原本想放在狀態旗標（FL），但 32 位元的旗標已經用完了（最後一個是 V0.9.2 的 FL.MUTE）
   var PIN_BIT = 524288;
@@ -2963,6 +2969,45 @@
       icon: ['...wwwwww...', '..w......w..', '.w........w.', 'w..U.U.....w', 'w.......U..w', 'w..U.U..w...', '.......www..', '.w....wwwww.', '..w.....w...', '...w....w...', '....wwww....', '............']
     }
   });
+  // ------------------------------------------------------------------
+  // 「歌利亞勇士」（測試用角色，V0.50）：歌利亞一族裡最強的那一位，正式角色「歌利亞」是同族的後輩（後輩的 E「勇士歌利亞」就是借他的名號）。
+  //   使用者指定的：生命 600、移速 80、受擊半徑 14、走路照一般大小、巨劍和「越戰越勇」的所有數字、被動、出擊和歌利亞完全相同；其餘（製作端定的）列在 CHANGELOG.md 的 V0.50。
+  //   伺服器邏輯在 server/goliath.js（和歌利亞同一份）、別人遇到他的反應在 server/awe.js；角色圖 public/js/paragon.js、特效 public/js/colossus.js、public/js/titan.js。
+  (function () {
+    var G = null, i, sortie = {}, k; for (i = 0; i < CHARACTERS.length; i++) if (CHARACTERS[i].id === 'goliath') G = CHARACTERS[i];
+    for (k in G.skills[0]) sortie[k] = G.skills[0][k];      // 出擊：同一筆資料抄過來，歌利亞的改了他也跟著改
+    CHARACTERS.push({
+      id: 'paragon', name: '歌利亞勇士', title: '真正的那一位', en: 'Champion of Goliath', test: true,
+      desc: '測試用角色。歌利亞一族最強的戰士，傳說裡真正的那一位。黑鐵重甲的每一道縫都透著暗紅的光，沒有人看過他的臉。巨劍扛在肩上，比他整個人還長；走過的地方，灰塵會先跳起來。',
+      stats: { hp: 600, speed: 80, body: { r: 14, from: 0, to: 0, half: 0, flatR: 14, walk: 5 } },
+      weapons: ['titansword'],
+      look: {
+        head: 'paragon', tall: true,
+        coat: '#23242b', plate: true, vestTrim: '#4b4e5a', skin: '#0b0b0e', hair: '#17181d', boots: '#121318', pack: '#2f313b', accent: '#5e626f', glow: '#d23a22'      // 和歌利亞同一套黑鐵；甲縫的光一直亮著
+      },
+      resist: {
+        name: '歌利亞', en: 'Goliath',
+        desc: '不會被擊退、擊飛、緩速，也不會有受擊硬直；衝撞他的人會停下來。不會被暈眩，只有揮完劍、正在拔劍的那 2 秒例外。抓取、魅惑、混亂照樣有效，但舉劍到揮完打不斷，揮完才生效。',
+        knockback: 0, stun: 1, flinch: 0, anchor: true, noSlow: true, noStun: true
+      },
+      war: {
+        name: '越戰越勇', en: 'Battle-Hardened', color: '#ff7a3c', max: 5, time: 15, faster: 0.1, damage: 15, horde: 5,
+        desc: '每殺一個人獲得 1 層，最多 5 層，持續 15 秒，再殺人就重新計時。每層讓舉劍和拔劍縮短 10%、巨劍傷害 +15。時間到一次掉一層；死亡全部清空。喪屍每 5 隻算一次，召喚物不算。'
+      },
+      awe: {                                               // 每一句最多 10 個字（標點也算）
+        pause: 0.6,
+        foe: {
+          goliath: '……是您', vampire: '這血……不該碰', wendigo: '他……是真的？', lich: '卷軸上寫過他', dullahan: '馬……不肯往前', succubus: '哎呀，這位不好騙呢', marksman: '這一發，先別浪費', skinwalker: '這張皮，剝不下來',
+          yulefiend: '名單上……沒有他', miko: '好重的……戰意', fortuna: '這條線，我剪不動', phantom: '終於……等到你了', conductor: '這不在我的樂譜上'
+        },
+        ally: {
+          goliath: '請讓我跟著您', vampire: '今晚，會很豐盛', wendigo: '傳說……站在我旁邊', lich: '今天要寫進卷軸', dullahan: '能與您並肩，值了', succubus: '有你在，我就放心玩囉', marksman: '你開路，我收尾', skinwalker: '好險，你是這邊的',
+          yulefiend: '好孩子名單，加一', miko: '戰神……與我們同在', fortuna: '這一局，線很清楚', phantom: '能同台，是我的榮幸', conductor: '最強音，交給你'
+        }
+      },
+      skills: [sortie]
+    });
+  })();
   // ==================================================================
 
   var list = [], byId = {};
@@ -3078,7 +3123,7 @@
       weapons: weapons,
       weapon: weapons[0] || null,          // 第一把（進場時拿在手上；'hurl' 擲出去的就是它）
       skills: [null, null, null],          // Q / E / C；角色自己的技能是物件（kind 見上面），沿用 weapons.js 的技能是 { kind: 'weapon', ref }
-      death: null, passive: null, flight: null, resist: null, plating: null, devour: null, hunger: null,
+      death: null, passive: null, flight: null, resist: null, war: null, awe: null, plating: null, devour: null, hunger: null,
       curse: null, shade: null, sets: null, aux: null,
       ult: null, ultTier: -1, locks: null,
       base: idStr(raw.base) ? raw.base : null,      // V0.10：這一筆是照哪個角色改的（可以拿那個角色的專屬武器）
@@ -3190,7 +3235,21 @@
     }
     var rs = raw.resist;
     if (rs && typeof rs === 'object') {
-      c.resist = { name: str(rs.name, '不屈'), en: str(rs.en, ''), desc: str(rs.desc, ''), knockback: num(rs.knockback, 1, 0, 10), stun: num(rs.stun, 1, 0, 10), flinch: num(rs.flinch, 1, 0, 10), anchor: !!rs.anchor, noSlow: !!rs.noSlow };
+      c.resist = { name: str(rs.name, '不屈'), en: str(rs.en, ''), desc: str(rs.desc, ''), knockback: num(rs.knockback, 1, 0, 10), stun: num(rs.stun, 1, 0, 10), flinch: num(rs.flinch, 1, 0, 10), anchor: !!rs.anchor, noSlow: !!rs.noSlow, noStun: !!rs.noStun };
+    }
+    // V0.50：被動「越戰越勇」；遇到他的人說的話
+    var wa = raw.war;
+    if (wa && typeof wa === 'object') {
+      c.war = {
+        name: str(wa.name, '越戰越勇'), en: str(wa.en, ''), desc: str(wa.desc, ''), color: color(wa.color) || '#ff7a3c', max: Math.round(num(wa.max, WAR_DEF.max, 1, WAR_MASK)), time: num(wa.time, WAR_DEF.time, 0.1, 600),
+        faster: num(wa.faster, WAR_DEF.faster, 0, 1), damage: num(wa.damage, WAR_DEF.damage, 0, 100000), horde: Math.round(num(wa.horde, WAR_DEF.horde, 1, 1000))
+      };
+      c.war.faster = Math.min(c.war.faster, 0.9 / c.war.max);      // 疊滿最多快九成
+    }
+    var aw = raw.awe;
+    if (aw && typeof aw === 'object') {
+      c.awe = { pause: num(aw.pause, 0, 0, 5), foe: {}, ally: {} };
+      ['foe', 'ally'].forEach(function (s) { for (var w in aw[s]) c.awe[s][w] = str(aw[s][w], ''); });
     }
     var pl0 = raw.plating;
     if (pl0 && typeof pl0 === 'object') c.plating = { name: str(pl0.name, '重甲'), en: str(pl0.en, ''), desc: str(pl0.desc, ''), taken: num(pl0.taken, 0.3, 0, 0.95) };      // V0.47.1
@@ -3993,6 +4052,13 @@
   function undyingOfBits(c, bits) { return !!(c && c.undying && !c.passive && ((bits || 0) & UD_BIT)); }
   function furyOfBits(c, bits) { return c && c.fury && !c.passive ? ((bits || 0) >> FURY_SHIFT) & FURY_MASK : 0; }
   function harvestOfBits(c, bits) { return c && c.harvest && !c.passive ? ((bits || 0) >> HARVEST_SHIFT) & HARVEST_MASK : 0; }
+  function warOfBits(c, bits) { return c && c.war && !c.passive ? ((bits || 0) >> WAR_SHIFT) & WAR_MASK : 0; }      // V0.50
+  function warBits(n) { return Math.min(WAR_MASK, n | 0) << WAR_SHIFT; }
+  // 重武器（heft）現在的數字：n = 越戰越勇幾層、champ = 勇士歌利亞的技能（沒開就不給）。伺服器、夢魘、畫面共用
+  function heftOf(c, w, n, champ) {
+    var W = c && c.war, k = W ? 1 - W.faster * (n || 0) : 1, b = w.heft && w.heft.bury ? w.heft.bury.time * k : 0, up = (champ ? champ.windup : w.windup) * k;
+    return { up: up, on: w.active, bury: b, cd: champ ? champ.swing : (w.heft && w.heft.bury ? up + w.active + b : w.cooldown), dmg: w.damage + (W ? W.damage * (n || 0) : 0) };
+  }
   // 那一欄 → 這個人是不是被釘住了（血之冊封的處決演出；哪個角色都看得出來）
   function pinOfBits(bits) { return !!((bits || 0) & PIN_BIT); }
   // 伺服器組那一欄用：護盾、狀態、兩種層數 → 位元
@@ -4221,13 +4287,14 @@
   function skinBits(c, bits) {
     bits = bits || 0;
     if (c && c.passive) return bits & 15;                                  // 血之歡喜：只留增益
-    return bits & ((HUNGER_MAX << HUNGER_SHIFT) | (1 << SET_SHIFT) | (c && c.shade ? SHADE_BIT : 0) | (c && c.harvest ? HARVEST_MASK << HARVEST_SHIFT : 0) |
+    return bits & ((HUNGER_MAX << HUNGER_SHIFT) | (1 << SET_SHIFT) | (c && c.shade ? SHADE_BIT : 0) | (c && c.harvest ? HARVEST_MASK << HARVEST_SHIFT : 0) | (c && c.war ? WAR_MASK << WAR_SHIFT : 0) |
       (c && c.domain ? DOMAIN_MAX << DOMAIN_SHIFT : 0) | (c && c.oath ? OATH_MAX << OATH_SHIFT : 0) | (c && c.relic ? RELIC_MAX << RELIC_SHIFT : 0));
   }
   function skinLure(bits) { return (bits || 0) & ((LURE.STAGE_MASK << LURE.STAGE_SHIFT) | LURE.NOBLE | LURE.SCAR); }
 
   return {
     skinBits: skinBits, skinLure: skinLure,      // V0.17
+    warOfBits: warOfBits, warBits: warBits, heftOf: heftOf,      // V0.50
     gifts: GIFTS, giftNote: giftNote,            // V0.21
     list: list, byId: byId, defaultId: DEFAULT_ID, baseId: 'default', base: BASE_STATS, baseLook: BASE_LOOK,
     kinds: KINDS, kindNames: KIND_NAMES, tierMax: TIER_MAX, slotKeys: SLOT_KEYS, weaponMax: WEAPON_MAX,

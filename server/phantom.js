@@ -424,7 +424,7 @@ function install(Room, T) {
     f.n++;
     const dir = Math.hypot(q.x - p.x, q.y - p.y) > 0.5 ? Math.atan2(q.y - p.y, q.x - p.x) : p.aim, free = !this.unmovable(q);
     this.events.push(['qfs', p.id, q.id, f.n, w, Math.round(p.x), Math.round(p.y), r2(dir), last ? 1 : 0]);
-    this.damage(q, p, last ? k.finish : k.damage, { kind: 'skill', w: charW(f.slot), dir, kb: last && free ? k.knockback : 0, stun: last && free ? k.stun : 0, x: q.x, y: q.y, nocrit: true, fin: last });
+    this.damage(q, p, last ? k.finish : k.damage, { kind: 'skill', w: charW(f.slot), dir, kb: last && free ? k.knockback : 0, stun: last && (free || this.openStun(q)) ? k.stun : 0, x: q.x, y: q.y, nocrit: true, fin: last });
   };
   P.furMiss = function (p, now) {
     const f = p.fur; p.fur = null; p.moving = false; p.lockUntil = Math.max(p.lockUntil, now + 0.2);

@@ -8,6 +8,8 @@
  * ── 玩家身上 ─────────────────────────────────────────────────
  *   p.gs    正在揮大劍 { w, t0, hitAt, endAt, ang（null = 還在舉劍，方向跟著準心；揮出去的瞬間鎖定）, hit 打過誰, rw, stun 這段時間欠下的暈眩, todo 欠下的其他控制, lift 揮劍中被抓住 }
  *   p.spent 大劍揮完的後搖到什麼時候（V0.49.1；不能攻擊、放技能、丟東西走共用的 p.lockUntil，這一欄只管不能走、方向鎖住）
+ *   p.bury  劍砍進地裡、正在拔 { t0, until, time, w }（V0.50，武器的 heft.bury）：不能攻擊、轉向、放技能、丟東西，走得很慢；不會被暈眩的人（resist.noStun）只有這時候暈得到
+ *   p.war   越戰越勇（V0.50，角色的 war）{ n 幾層, until 什麼時候掉一層 }        p.warZ  打死了幾隻喪屍（還沒湊滿一次）
  *   p.gsAt  上一刀是什麼時候開始舉的（開勇士歌利亞的時候用來重算下一刀）
  *   p.ask   對隊友的請求 { q, qsid, until, k, slot, uid, ok 他什麼時候同意的（0 = 還沒） }
  *   p.lf    單手抓著隊友 { q, qsid, at 幾秒擲出去, k, slot, uid }
@@ -27,7 +29,8 @@
  *   擲出：一格一格往前看，碰到建築牆、實心廢墟、門就停在前面；掩體、水坑飛得過去。落點站不下人就往回退。
  *
  * ── 事件（都只給畫面用；沒寫的都是附近的人看得到）─────────────────────
- *   ['gsw', 玩家, 武器代號, 舉劍幾秒, 揮出幾秒]                開始舉劍
+ *   ['gsw', 玩家, 武器代號, 舉劍幾秒, 揮出幾秒(, 拔劍幾秒)]      開始舉劍（V0.50：有 heft.bury 的武器多第 6 個）
+ *   ['gwr', 玩家, 幾層, 0 掉一層 1 多一層 2 已經滿了、重新計時]     越戰越勇（V0.50）
  *   ['gsl', 玩家, 武器代號, 角度, x, y]                      揮出去（排在這一刀的 hit 前面）
  *   ['gsh', 被推的人, 玩家, 角度, x, y, 滑幾 px, 幾秒]           盾擋下大劍、被推著滑
  *   ['gwl', 被推的人, 玩家, x, y, 角度]                       滑到牆邊撞上去（x, y 是人的位置，角度是往牆裡的方向）
@@ -41,8 +44,9 @@
  *   me.gq   有隊友要把我擲出去 [歌利亞的編號, 還剩幾秒]        只有本人
  *   me.gl   [請求中的隊友編號（0 = 沒有）, 請求還剩幾秒, 勇士歌利亞還剩幾秒, 1 = 這個模式有隊友]     只有歌利亞本人
  *   me.bs2  落地後的移速還剩幾秒
+ *   me.wa   [越戰越勇幾層, 還剩幾秒掉一層, 打死了幾隻喪屍]（V0.50；別人看角色狀態 warOfBits）
  *
- * 測試指令（PA_TEST_HOOKS）：goliath { ask: 編號, accept: 1, champ: 幾秒, skid: { ang, by }, boost: 幾秒, clear: 1 }
+ * 測試指令（PA_TEST_HOOKS）：goliath { ask: 編號, accept: 1, champ: 幾秒, skid: { ang, by }, boost: 幾秒, war: 幾層, warT: 還剩幾秒, bury: 幾秒, clear: 1 }
  */
 const CFG = require('../shared/config.js');
 const { WEAPONS, ACT, weaponConfig } = require('../shared/weapons.js');
@@ -67,10 +71,10 @@ function install(Room, T) {
   const who = (room, id, sid) => { const q = room.byId.get(id); return q && q.sid === sid && !q.gone ? q : null; };
 
   // ------------------------------------------------------------------ 身上的狀態
-  P.goInit = function (p) { Object.assign(p, { gs: null, spent: 0, gsAt: -99, ask: null, lf: null, gol: null, bst: null, skid: null }); };
+  P.goInit = function (p) { Object.assign(p, { gs: null, spent: 0, gsAt: -99, ask: null, lf: null, gol: null, bst: null, skid: null, bury: null, war: null, warZ: 0 }); };
   // 正在做的事全部放掉（死亡、離開、重生、換場、換角色）。勇士歌利亞提早結束也照樣進冷卻
   P.goDrop = function (p, now) {
-    p.gs = null; p.spent = 0; p.skid = null; p.bst = null;
+    p.gs = null; p.spent = 0; p.skid = null; p.bst = null; p.bury = null;
     if (p.ask) this.endAsk(p, now);
     if (p.lf) this.dropMate(p, now);
     if (p.gol) this.endChampion(p, now);
@@ -79,6 +83,7 @@ function install(Room, T) {
   P.goBits = function (p) { return { champ: !!p.gol }; };
   P.goAct = function (p) {
     if (p.gs) return p.gs.ang === null ? ACT.HEFT : ACT.CLEAVE;
+    if (p.bury && p.alive && !p.charm && !p.grabbedBy && !p.air && !p.pin) return ACT.BURY;
     if (p.lf) return ACT.HOIST;
     if (p.skid) return ACT.SKID;
     if (this.time < p.spent - EPS) return ACT.SPENT;
@@ -98,42 +103,46 @@ function install(Room, T) {
 
   // ------------------------------------------------------------------ 大劍
   P.heftSwing = function (p, w, now, want) {
-    if (!want || p.gs || p.lf || now < p.nextFire[p.w]) return;
+    if (!want || p.gs || p.bury || p.lf || now < p.nextFire[p.w]) return;
     const cost = this.heftCost(p, w);
     if (cost > 0 && p.st < cost - EPS) {                // 體力不夠：舉不起來（按著不放的話，回復夠了就會舉）
       if (now - p.lastDry > 0.8) { p.lastDry = now; this.events.push(['dry', p.id]); }
       p.firePressT = -1; return;
     }
-    const rate = this.attackCd(p, w) / w.cooldown, k = p.gol && p.gol.k;      // 其他來源的攻速照比例算在整個動作上
-    const cd = (k ? k.swing : w.cooldown) * rate, up = (k ? k.windup : w.windup) * rate, on = w.active * rate;
+    const rate = this.attackCd(p, w) / w.cooldown, h = CHARS.heftOf(p.chr, w, p.war ? p.war.n : 0, p.gol && p.gol.k);      // 其他來源的攻速照比例算在整個動作上
+    const cd = h.cd * rate, up = h.up * rate, on = h.on * rate, bury = h.bury * rate;
     p.firePressT = -1; p.chainStep = -1; p.gsAt = now;
     if (cost > 0) { p.st = Math.max(0, p.st - cost); if (p.st <= EPS) p.ex = 1; }
     p.nextFire[p.w] = nextAttackAt(p.nextFire[p.w], now, cd);
-    p.gs = { w: p.w, t0: now, hitAt: now + up, endAt: now + up + on, ang: null, hit: new Set(), rw: this.rewindTicks(p), rest: k ? 0 : (w.heft.recover || 0) * rate, stun: 0, todo: [] };
+    p.gs = { w: p.w, t0: now, hitAt: now + up, endAt: now + up + on, ang: null, hit: new Set(), rw: this.rewindTicks(p), rest: p.gol ? 0 : (w.heft.recover || 0) * rate, stun: 0, todo: [], bury, dmg: 0 };
     if (p.wr) this.exposeSkin(p, 1);
     if (p.invulnUntil > now) p.invulnUntil = now;        // 一出手就失去重生無敵
     p.acc.wu[w.id] = (p.acc.wu[w.id] || 0) + 1;
-    this.events.push(['gsw', p.id, p.w, r2(up), r2(on)]);
+    this.events.push(bury > 0 ? ['gsw', p.id, p.w, r2(up), r2(on), r2(bury)] : ['gsw', p.id, p.w, r2(up), r2(on)]);
   };
   // 這一刀要幾點體力（勇士歌利亞作用中不用）
   P.heftCost = function (p, w) { return p.gol ? 0 : (w.heft.stamina || 0) * p.eq.stMax; };
   P.tickHeft = function (p, now) {
     const s = p.gs, w = WEAPONS[s.w];
     if (now >= s.hitAt - EPS) {
-      if (s.ang === null) { s.ang = p.aim; this.events.push(['gsl', p.id, s.w, r2(s.ang), Math.round(p.x), Math.round(p.y)]); }
+      if (s.ang === null) { s.ang = p.aim; s.dmg = CHARS.heftOf(p.chr, w, p.war ? p.war.n : 0).dmg; this.events.push(['gsl', p.id, s.w, r2(s.ang), Math.round(p.x), Math.round(p.y)]); }
       this.meleeArc(p, s.ang, w.range, w.arc, s.hit, s.rw, (q, dir) => {
-        const up = q.blocking, res = this.damage(q, p, w.damage, { kind: 'melee', w: s.w, dir, kb: w.knockback, stun: w.stun, x: q.x, y: q.y, nocrit: true, fin: true, pc: w.heft.armor ? { armor: true } : undefined, stagger: w.heft.stagger });
+        const up = q.blocking, res = this.damage(q, p, s.dmg, { kind: 'melee', w: s.w, dir, kb: w.knockback, stun: w.stun, x: q.x, y: q.y, nocrit: true, fin: true, pc: w.heft.armor ? { armor: true } : undefined, stagger: w.heft.stagger });
         if (up && res === 2 && q.alive) this.shoveGuard(q, p, dir, w.heft, now);
-      }, w.damage);
+      }, s.dmg);
       if (p.gs !== s) return;                            // 被反傷之類的打死了
     }
     if (now < s.endAt - EPS) return;
     p.gs = null;                                         // 揮完了：這段時間欠下的控制現在才開始算
     if (s.rest > 0) { p.spent = s.endAt + s.rest; p.lockUntil = Math.max(p.lockUntil, p.spent); }      // 後搖
+    if (s.bury > 0) { p.bury = { t0: now, until: now + s.bury, time: s.bury, w: s.w }; p.nextFire[s.w] = Math.max(p.nextFire[s.w], now + s.bury); }      // V0.50：劍砍進地裡，拔出來才能再揮
     if (s.stun > 0) { p.stunUntil = Math.max(p.stunUntil, now + s.stun); this.breakCombo(p); }
     for (const fn of s.todo) if (p.alive) fn(now);
   };
   // damage() 裡：這個人正在揮大劍 → 暈眩先記著。回傳 true = 記下來了
+  // V0.50：完全不會被暈眩的人（resist.noStun）——只有拔劍的時候暈得到。openStun：不動的目標平常撞不暈，這時候可以
+  P.stunProof = function (v) { return !!(v.chr.resist && v.chr.resist.noStun) && !v.bury; };
+  P.openStun = function (v) { return !!v.bury && !!(v.chr.resist && v.chr.resist.noStun); };
   P.holdStun = function (v, t) { if (!v.gs) return false; v.gs.stun = Math.max(v.gs.stun, t); return true; };
 
   // ------------------------------------------------------------------ 大劍命中格擋：推著走
@@ -179,7 +188,7 @@ function install(Room, T) {
 
   // ------------------------------------------------------------------ 出擊：把隊友擲出去
   P.tossable = function (p, q, far) {
-    return q !== p && q.alive && !q.gone && !q.zb && !q.bo && this.ally(p, q) && !q.air && !q.grabbedBy && !q.fs && !q.pin && !q.nl && !q.xh && !q.bind && !q.gs && !q.lf && !q.pod && Math.hypot(q.x - p.x, q.y - p.y) <= far;
+    return q !== p && q.alive && !q.gone && !q.zb && !q.bo && this.ally(p, q) && !q.air && !q.grabbedBy && !q.fs && !q.pin && !q.nl && !q.xh && !q.bind && !q.gs && !q.bury && !q.lf && !q.pod && Math.hypot(q.x - p.x, q.y - p.y) <= far;
   };
   P.startGoliath = function (p, slot, k, now, ev) {
     const u = uidOf(k, slot), key = cdKey(k, slot);
@@ -227,7 +236,7 @@ function install(Room, T) {
   P.tickAsk = function (p, now) {
     const a = p.ask, q = who(this, a.q, a.qsid);
     if (!q || !q.alive || !this.ally(p, q) || Math.hypot(q.x - p.x, q.y - p.y) > a.k.range + (a.ok ? REACH_SLACK * 2 : REACH_SLACK) || now >= a.until - EPS) { this.endAsk(p, now); return; }
-    if (!a.ok || p.gs || p.grabbedBy || p.pin || now < p.stunUntil || p.charm || p.fear || p.mute || now < p.lockUntil) return;
+    if (!a.ok || p.gs || p.bury || p.grabbedBy || p.pin || now < p.stunUntil || p.charm || p.fear || p.mute || now < p.lockUntil) return;
     if (!this.tossable(p, q, 1e9)) return;               // 他還在做別的事（在空中、正壓著別人）：等一下
     p.ask = null; p.ccd[a.key] = now + a.k.cooldown;
     if (p.invulnUntil > now) p.invulnUntil = now;
@@ -305,7 +314,7 @@ function install(Room, T) {
   };
   // 強制暈眩：不看減半類抗性、不看盾。Boss、不受動搖、不動的目標、完全不會被暈眩的人不受影響
   P.hardStun = function (v, t, now) {
-    if (!(t > 0) || this.unmovable(v) || this.steadfast(v) || this.aloft(v) || v.vow || v.grabbedBy || v.pin || (v.chr.pierce && v.chr.pierce.noStun)) return false;
+    if (!(t > 0) || (this.unmovable(v) && !this.openStun(v)) || this.steadfast(v) || this.aloft(v) || v.vow || v.grabbedBy || v.pin || (v.chr.pierce && v.chr.pierce.noStun)) return false;
     if (this.holdStun(v, t)) return true;
     v.stunUntil = Math.max(v.stunUntil, now + t); this.breakCombo(v);
     return true;
@@ -324,11 +333,32 @@ function install(Room, T) {
     this.events.push(['cs', p.id, 2, 0, g.slot, g.uid]);
   };
 
+  // ------------------------------------------------------------------ 越戰越勇（V0.50，角色的 war）
+  // kill() 裡：a 打死了 v。召喚物走不到這裡（kill 一開始就擋掉了）；喪屍、Boss 的小怪湊滿 horde 隻才算一次
+  P.warKill = function (a, v, now) {
+    const W = a.chr.war; if (!W || !a.alive) return;
+    if (v.zb && ++a.warZ < W.horde) return;
+    if (v.zb) a.warZ = 0;
+    const n = a.war ? a.war.n : 0, up = Math.min(W.max, n + 1);
+    a.war = { n: up, until: now + W.time };
+    this.events.push(['gwr', a.id, up, up > n ? 1 : 2]);
+  };
+  P.warClear = function (p) { p.war = null; p.warZ = 0; };
+  P.tickWar = function (p, now) {
+    if (!p.chr.war) { this.warClear(p); return; }
+    if (now < p.war.until - EPS) return;
+    p.war.n--; p.war.until = now + p.chr.war.time;       // 一次掉一層，下一層再算一次
+    this.events.push(['gwr', p.id, p.war.n, 0]);
+    if (p.war.n <= 0) p.war = null;
+  };
+
   // ------------------------------------------------------------------ 每個 tick（updatePlayer 最前面，不管正在做什麼都照算）
-  P.goOn = function (p) { return !!(p.gs || p.ask || p.lf || p.gol || p.bst); };
+  P.goOn = function (p) { return !!(p.gs || p.ask || p.lf || p.gol || p.bst || p.bury || p.war); };
   P.tickGoliath = function (p, now) {
     if (p.bst && now >= p.bst.until - EPS) p.bst = null;
     if (p.gol && now >= p.gol.until - EPS) this.endChampion(p, now);
+    if (p.war) this.tickWar(p, now);
+    if (p.bury && now >= p.bury.until - EPS) p.bury = null;
     if (p.gs) this.tickHeft(p, now);
     if (!p.alive) return;
     if (p.ask) this.tickAsk(p, now);
@@ -338,14 +368,17 @@ function install(Room, T) {
   P.goSnap = function (p, me, now) {
     if (p.bst) me.bs2 = r2(Math.max(0, p.bst.until - now));
     if (p.chr.weapons.length && this.hasGo(p.chr)) me.gl = [p.ask ? p.ask.q : 0, p.ask ? r2(Math.max(0, p.ask.until - now)) : 0, p.gol ? r2(Math.max(0, p.gol.until - now)) : 0, this.hasMates() ? 1 : 0];
+    if (p.chr.war) me.wa = [p.war ? p.war.n : 0, p.war ? r2(Math.max(0, p.war.until - now)) : 0, p.warZ];
     const a = this.askOf(p); if (a) me.gq = [a.id, r2(Math.max(0, a.ask.until - now))];
   };
   P.hasGo = function (c) { return c._go !== undefined ? c._go : (c._go = !!CHARS.skillOfKind(c, 'sortie') || !!CHARS.skillOfKind(c, 'champion')); };
 
   P.debugGoliath = function (p, d) {
     const now = this.time;
-    if (d.clear) { this.goDrop(p, now); p.nextFire[p.w] = 0; for (let i = 0; i < p.ccd.length; i++) p.ccd[i] = 0; }
+    if (d.clear) { this.goDrop(p, now); this.warClear(p); p.nextFire[p.w] = 0; for (let i = 0; i < p.ccd.length; i++) p.ccd[i] = 0; }
     if (Number.isInteger(d.ask)) { const k = CHARS.skillOfKind(p.chr, 'sortie'), q = this.byId.get(d.ask); if (k && q) p.ask = { q: q.id, qsid: q.sid, until: now + k.ask, k, slot: k.slot || 0, uid: k.uid, key: cdKey(k, k.slot || 0), ok: 0 }; }
+    if (Number.isInteger(d.war) && p.chr.war) p.war = d.war > 0 ? { n: Math.min(p.chr.war.max, d.war), until: now + (d.warT > 0 ? d.warT : p.chr.war.time) } : null;
+    if (Number.isFinite(d.bury)) p.bury = d.bury > 0 ? { t0: now, until: now + d.bury, time: d.bury, w: p.w } : null;
     if (d.accept) this.acceptToss(p);
     if (Number.isFinite(d.champ)) { const k = CHARS.skillOfKind(p.chr, 'champion'); if (k && d.champ > 0) p.gol = { until: now + d.champ, k, slot: k.slot === undefined ? 1 : k.slot, uid: k.uid, key: cdKey(k, k.slot === undefined ? 1 : k.slot) }; else if (p.gol) this.endChampion(p, now); }
     if (d.skid) { const o = this.byId.get(d.skid.by) || p, w = WEAPONS.find(x => x.heft); this.shoveGuard(p, o, d.skid.ang, w.heft, now); }
@@ -355,7 +388,8 @@ function install(Room, T) {
     const now = this.time;
     return {
       gs: p.gs ? { ang: p.gs.ang, stun: p.gs.stun, todo: p.gs.todo.length, up: p.gs.hitAt - p.gs.t0, left: p.gs.endAt - now } : null, ask: p.ask ? { q: p.ask.q, ok: !!p.ask.ok, left: p.ask.until - now } : null,
-      spent: Math.max(0, p.spent - now), lift: p.lf ? p.lf.q : 0, champ: p.gol ? p.gol.until - now : 0, boost: p.bst ? p.bst.until - now : 0, skid: p.skid ? p.skid.gone : -1, toss: !!(p.air && p.air.toss)
+      spent: Math.max(0, p.spent - now), lift: p.lf ? p.lf.q : 0, champ: p.gol ? p.gol.until - now : 0, boost: p.bst ? p.bst.until - now : 0, skid: p.skid ? p.skid.gone : -1, toss: !!(p.air && p.air.toss),
+      bury: p.bury ? p.bury.until - now : 0, war: p.war ? { n: p.war.n, left: p.war.until - now } : null, warZ: p.warZ
     };
   };
 

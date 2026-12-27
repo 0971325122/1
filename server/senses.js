@@ -334,6 +334,7 @@ function open(id, o) {
       if (r[13]) t.steps++;
       if (r[7] !== t.act && r[7]) t.act0[r[7]] = f.now;
       if (r[7] === ACT.HEFT && t.act !== ACT.HEFT && f.now - t.swT > 1) t.swT = f.now;      // V0.45：走進畫面的時候大劍已經舉著：不知道舉多久了，先當作剛舉
+      if (r[7] === ACT.BURY && t.act !== ACT.BURY && f.now - t.swT > 4) t.swT = f.now - 1;      // V0.50：走進畫面的時候已經在拔劍：先當作剛揮完
       t.x = r[1]; t.y = r[2]; t.t = f.now; t.aim = r[3]; t.w = r[5]; t.fl = r[6]; t.act = r[7]; t.bits = r[8]; t.sx = r[9] === undefined ? null : r[9]; t.sy = r[10] === undefined ? null : r[10]; t.lx = r[11];
       const lo = (r[4] - 0.5) / BARS * r[12], hi = Math.min(r[12], (r[4] + 0.5) / BARS * r[12]);
       if (!t.seen && f.now - t.at > 1.5 || t.max !== r[12]) t.hp = r[4] / BARS * r[12];

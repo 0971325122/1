@@ -324,6 +324,7 @@
         'leave', 'hurt', 'flash', 'stain-val', 'hud-ammo',
         'hud-fly', 'hud-fly-icon', 'hud-fly-cd', 'hud-fly-num', 'hud-fly-name',
         'hud-blood', 'hud-blood-icon', 'hud-blood-name', 'hud-blood-num', 'hud-blood-max', 'hud-blood-hunger', 'hud-blood-bar', 'hud-blood-ticks', 'hud-blood-starve', 'hud-blood-states',
+        'hud-war', 'hud-war-icon', 'hud-war-name', 'hud-war-pips', 'hud-war-note', 'hud-war-bar',
         'hud-devour', 'hud-devour-icon', 'hud-devour-name', 'hud-devour-pips', 'hud-devour-note', 'hud-devour-bar',
         'hud-lich', 'hud-lich-icon', 'hud-lich-name', 'hud-lich-note', 'hud-lich-bar', 'hud-skills',
         'hud-wither', 'hud-wither-icon', 'hud-wither-n', 'hud-wither-note', 'hud-wither-bar',
@@ -537,6 +538,20 @@
         width('hud-blood-starve', !s.alive ? 0 : (more ? 1 - nextIn / span : 1));
         cls(el['hud-blood'], 'starving', stage > 0 && s.alive);
         cls(el['hud-blood'], 'warn', stage === 0 && s.alive && nextIn <= span * 0.4);
+      }
+      // ---- 越戰越勇（歌利亞勇士，V0.50）：一格一層，右邊寫巨劍多痛、還剩幾秒掉一層；喪屍模式寫打死了幾隻
+      var WR = (s.char && s.char.war) || null, wrid = WR ? s.char.id : '';
+      if (last.war !== wrid) {
+        last.war = wrid; last.warN = null;
+        if (el['hud-war']) {
+          cls(el['hud-war'], 'hidden', !WR);
+          if (WR) { el['hud-war-name'].textContent = WR.name; el['hud-war'].title = WR.name + (WR.desc ? '：' + WR.desc : ''); drawIcon(el['hud-war-icon'], 'passive', 'war'); el['hud-war-pips'].textContent = ''; for (i = 0; i < WR.max; i++) el['hud-war-pips'].appendChild(document.createElement('i')); }
+        }
+      }
+      if (WR && el['hud-war']) {
+        var wv = s.alive && s.go && s.go.war ? s.go.war : [0, 0, 0], wtx = (wv[0] ? '傷害 +' + WR.damage * wv[0] + '　' + Math.ceil(wv[1]) + ' 秒' : '殺人就會變強') + (s.mode && s.mode.horde ? '　喪屍 ' + wv[2] + '/' + WR.horde : '');
+        if (last.warN !== wtx) { last.warN = wtx; el['hud-war-note'].textContent = wtx; for (i = 0; i < WR.max; i++) cls(el['hud-war-pips'].children[i], 'on', i < wv[0]); cls(el['hud-war'], 'full', wv[0] >= WR.max); }
+        width('hud-war-bar', wv[0] ? wv[1] / WR.time : 0);
       }
       // ---- 無止境的飢餓（溫迪戈，V0.7.2）：一格一級，右邊寫這一條命吃了幾人、下一級的門檻；下面細的那條是往下一級的進度
       var HG = (s.char && s.char.hunger) || null, hgid = HG ? s.char.id : '';

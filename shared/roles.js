@@ -45,6 +45,8 @@
   const DATA = {
     wendigo: [{ main: 'tank', tags: ['盾衛', '成長', '近身戰'] }, { main: 'tank', name: '第 2 級起', tags: ['戰爭巨獸', '破陣者', '殲滅者'], on: level(2) }],
     goliath: [{ main: 'tank', tags: ['重甲', '投擲者', '威懾者'] }, { main: 'carry', name: '勇士歌利亞', tags: ['超級戰士', '一擊必殺'], brief: true, on: (c, bits, lx) => !!CH.lureOf(lx).champ }],
+    // 測試用角色裡只有他寫了定位（V0.50，使用者指定）：越戰越勇 3 層起一刀 195，改當主攻手
+    paragon: [{ main: 'tank', tags: ['武神', '殲滅者', '威懾者'] }, { main: 'carry', name: '越戰越勇 3 層起', tags: ['武神', '殲滅者', '威懾者'], on: (c, bits) => CH.warOfBits(c, bits) >= 3 }],
     // 杯中滿溢（狀態位元 8）之後，正在放永恆血夜
     vampire: [{ main: 'carry', tags: ['疊層成長', '持續作戰', '飛行脫身'] }, { main: 'carry', name: '杯中滿溢＋永恆血夜', tags: ['超級戰士', '威懾者'], brief: true, on: (c, bits, lx, x) => !!(bits & 8) && !!x && x.act === ACT.CHAR_CAST }],
     marksman: [{ main: 'carry', tags: ['狙擊', '保護單位', '無視防禦', '先殺愛人'] }],

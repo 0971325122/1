@@ -115,6 +115,7 @@ P.cinch = function (f) {
 // 血渴拖到第二階段以上：一直在扣血，造成一點傷害就全部解除
 P.famished = function () { const m = this.look.me; return !!(m.c.passive && m.c.passive.kind === 'bloodfeast') && ((m.bits >> 4) & 6) !== 0; };
 P.sizeUp = function (f, R, now) {
+  if (R.maul && this.mauls(f)) return this.maulMood(f, R, now);                                    // V0.50：揮完要拔劍的巨劍（mind-maul.js）
   const edge = (R.vs[this.look.me.c.id] || NO)[0], v = this.viewOf(f), low = f.hp / f.t.max;
   v.domain = f.t.c.domain ? CH.domainOfBits(f.t.c, f.t.bits) : 0;
   if (R.low && low < R.low.at) { if (!(f.lowAt > 0)) f.lowAt = now; if (now - f.lowAt < R.low.time) return 'away'; } else f.lowAt = 0;
@@ -136,6 +137,7 @@ P.rival = function (f, pl, now, kill) {
   const R = this.rivalOf(f.t); if (!R) { this.stance = ''; return false; }
   const was = this.stance, S = this.sizeUp(f, R, now); if (S === 'team') { this.stance = ''; return false; }
   const reach = this.reachOf(f, now), low = f.hp / f.t.max; this.stance = S; if (was !== S) this.stanceAt = now;
+  if (R.maul && this.mauls(f)) return this.maulPlan(f, R, pl, now, S, was);
   this.itch = 0; pl.cover = 0; pl.ambush = 0; if (R.duck && now - f.pop < R.duck && f.d < reach + 40) this.duck = f.pop + R.duck;
   if (S === 'last') { pl.id = 'last'; pl.wR = 0.3; pl.wG = 1.7; pl.wB = 0.35; pl.sprint = 1; pl.free = 0; pl.band = this.arm.gun ? [20, this.arm.R * 0.7] : [this.arm.R * 0.3, this.arm.R - 4]; return true; }
   if (S === 'fight' && R.whiff && !this.arm.gun && f.still < 0.15 && f.ready < 0.2 && !this.cinch(f)) { pl.id = 'bait'; pl.band = [f.arm.R + 10, f.arm.R + 60]; pl.wB = 0.45; pl.wG = 0.7; return true; }      // 等他揮空才靠近
@@ -206,6 +208,7 @@ const HOLDS = {
   kekkai: [4, 0.8], sanzen: [6, 0.55], utter: [2, 0.75], covenant: [15, 1], diffuse: [3, 0.35], opening: [1, 0.2]
 };
 P.stall = function (k, u, f, now) {
+  if (this.mauls(f) && this.rivalOf(f.t)) return this.maulCast(k, u, f, now);                      // V0.50
   const s = about(k), h = HOLDS[k.kind], S = this.stance; if (!S || S === 'fight' || S === 'last') return u;
   if (s.rush || k.kind === 'wrath' || k.kind === 'mount') return null;                             // 位移留著逃（bolt）
   const reach = this.reachOf(f, now), R0 = this.rivalOf(f.t);
@@ -235,8 +238,8 @@ P.moves = function () {
  * 圈已經畫在身上（坍縮、巨尾），走的來不及出去：馬上用位移。轉身要時間，所以挑「轉得最少、又出得了圈」的方向——
  * 從他旁邊衝過去也比留在原地好。會飛起來的（紅翼蝠王、暴怒的粉碎）、瞬移的，不管往哪裡都躲得掉
  */
-P.dive = function (now) {
-  let z = null; const m = this.look.me; for (const d of this.dangers) if (d.touch && d.dmg >= m.hp * 0.8 && d.at - now > 0.04 && d.at - now < 0.8 && hyp(d.x - m.x, d.y - m.y) < d.r + HR + 2 && (!z || d.at < z.at)) z = d;
+P.dive = function (now, zone) {
+  let z = zone || null; const m = this.look.me; if (!z) for (const d of this.dangers) if (d.touch && d.dmg >= m.hp * 0.8 && d.at - now > 0.04 && d.at - now < 0.8 && hyp(d.x - m.x, d.y - m.y) < d.r + HR + 2 && (!z || d.at < z.at)) z = d;
   if (!z || this.busy || this.muted || this.mounted || CH.lureOf(m.lx).bound) return false;
   const T = z.at - now, R = z.r + HR + 4; if (R - hyp(z.x - m.x, z.y - m.y) < this.spd * (this.st > 12 ? 1.4 : 1) * (T - 0.05)) return false;      // 走得出去
   if (this.flue(now)) return true; const map = this.look.map, key = this.slipKey(); let b = null, bv = -1e9;

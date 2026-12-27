@@ -2110,6 +2110,32 @@ function runPhantom() {
   return P;
 }
 
+// V0.50
+function runParagon() {
+  console.log('\n── 歌利亞勇士（V0.50）：巨劍、裂開的地面、拔劍、越戰越勇、別人說的話、出擊、倒下、每一幀畫多少東西 ──');
+  const before = errors.length, err = () => (errors[before] || '').split('\n')[0];
+  const start = (o, mode) => { const p = makePage(Object.assign({ event: { force: 'off' } }, o)); p.run(5); if (mode) { p.click(p.doc.querySelector('[data-mode="' + mode + '"]')); p.run(2); } p.$('join-form').dispatchEvent(makeEvent('submit', {})); p.run(60); if (p.PA.Net.joined) calm(p, true); return p; };
+  const P = start({ seed: SEED + 50 }, 'clash'), PA = P.PA, Net = PA.Net, D = PA.Titan, CO = PA.Colossus; check('歌利亞勇士：加入單機的團隊擊倒賽', Net.joined && !!P.me() && !!D && errors.length === before, err()); if (!Net.joined || !D) return P;
+  const room = P.srv().room, me = P.me(), all = [...room.players.values()].filter((q) => q !== me), pal = all.find((q) => q.team === me.team), a = all.find((q) => q.team !== me.team), snd = [], cv = P.$('game'), st = () => cv.__stats.calls + cv.__stats.draws; let cur = 0, peak = 0, sum = 0, n = 0;
+  P.dbg({ cmd: 'clash', freeze: true }); const pl = PA.Audio.play; PA.Audio.play = function (k) { snd.push(k); return pl.apply(PA.Audio, arguments); };
+  for (const [O, k] of [[CO, 'drawGround'], [CO, 'drawTop'], [CO, 'over'], [D, 'mark']]) { const f0 = O[k]; O[k] = function () { const c0 = st(), r = f0.apply(this, arguments); cur += st() - c0; return r; }; }
+  const as = (c, q) => { P.dbg({ cmd: 'char', id: c }, q); P.dbg({ cmd: 'kit', w: null }, q); P.dbg({ cmd: 'reset' }, q); }; as('paragon'); const spot = openSpot(P); P.secs(0.5); cur = 0;
+  const run = (k, each) => P.run(k, (i) => { for (const q of all) { q.bits = 0; q.queue = []; q.invulnUntil = 0; } if (each) each(i); sum += cur; peak = Math.max(peak, cur); cur = 0; n++; });
+  let tx = 45; const aim = () => { const d = PA.Game.debug(), k = d.scale / d.view.z; P.mouseMove((spot.x + tx - d.cam.x) * k, (spot.y - d.cam.y) * k); }, tap = (k, w) => { P.key('keydown', k); run(w || 4, aim); P.key('keyup', k); run(1, aim); }, click = () => { P.mouseDown(0); run(4, aim); P.mouseUp(0); };
+  const cnt = (t, f) => P.evlog.filter((e) => e[0] === t && (!f || f(e))).length, played = (...k) => k.every((s) => snd.includes(s)), ok = (more) => errors.length === before && !Object.keys(CO.debug.errs).length && !Object.keys(PA.Quartet.debug.errs).length && !!more, why = (x) => err() || Object.values(CO.debug.errs)[0] || JSON.stringify(x), ent = (id) => PA.Game.state.ents.find((e) => (id ? e.id === id : e.me));
+  const put = (q, x, y) => { P.dbg({ cmd: 'reset' }, q); P.dbg({ cmd: 'tp', x, y, aim: Math.PI }, q); q.hp = q.maxHp; q.armor = 0; }, set = (d, m) => { tx = d; P.dbg({ cmd: 'goliath', clear: 1 }); put(me, spot.x, spot.y); all.forEach((q, i) => put(q, 40 + i * 16, 40)); put(a, spot.x + d, spot.y); if (m) put(pal, spot.x - m, spot.y + 6); P.evlog.length = 0; snd.length = 0; run(8, aim); };
+  as('goliath', a); as('goliath', pal); a.awed = pal.awed = null; set(60, 40); run(20, aim); const says = PA.Comms.debug.says(); check('歌利亞遇到他：敵方「……是您」、隊友「請讓我跟著您」，頭上看得到', ok(says[a.id] && says[a.id].text === '……是您' && says[pal.id] && says[pal.id].text === '請讓我跟著您'), why([says[a.id], says[pal.id]]));
+  check('生命 600；只有 Q，越戰越勇的面板在', ok(P.text('hud-skill-name-0') === '出擊' && me.maxHp === 600 && !P.$('hud-war').classList.contains('hidden') && P.$('hud-war-pips').children.length === 5), why([P.text('hud-skill-name-0'), me.maxHp, P.$('hud-war').className]));
+  as('vampire', a); set(60); a.hp = a.maxHp = 900; click(); run(20, aim); const up = ent().act === PA.ACT.HEFT; run(50, aim); const dig = ent().act === PA.ACT.BURY, dec = D.debug.decals.length; run(20, aim);
+  check('巨劍：舉劍、重斬、地面裂開一大片、劍砍進地裡', ok(up && dig && dec === 1 && cnt('gsw') === 1 && cnt('gsl') === 1 && cnt('hit', (e) => e[2] === Net.myId) === 1 && played('goraise', 'ticleave', 'tihit', 'tibury')), why([up, dig, dec, snd.slice(-10)]));
+  { const a0 = ent().aim; tx = -80; run(20, aim); const locked = Math.abs(ent().aim - a0) < 0.05, m0 = P.$('hud-skill-0'); run(80, aim); check('拔劍的時候方向鎖住，拔出來有聲音，之後又能轉', ok(locked && played('tipull', 'tifree') && Math.abs(ent().aim - a0) > 1 && !!m0), why([locked, ent().aim, a0])); }
+  P.dbg({ cmd: 'goliath', war: 4 }); set(60); P.dbg({ cmd: 'goliath', war: 4 }); a.hp = 1; a.maxHp = 900; run(4, aim); room.damage(a, me, 999, { kind: 'melee', w: me.w, dir: 0, kb: 0, stun: 0, x: a.x, y: a.y, nocrit: true }); run(20, aim); check('越戰越勇滿層：劍刃燒紅、甲縫變亮、面板寫著傷害 +75', ok(D.stacks(ent()) === 5 && D.hot(ent(), 1) > 0 && D.level(ent(), 1) >= 3 && /\+75/.test(P.text('hud-war-note')) && P.$('hud-war').classList.contains('full') && played('tiwar')), why([D.stacks(ent()), P.text('hud-war-note'), snd.slice(-5)]));
+  as('vampire', a); put(a, spot.x + 60, spot.y); click(); run(60, aim); check('滿層的一刀：裂縫裡燒著光', ok(D.debug.decals.some((o) => o.hot)), why([D.debug.decals.length]));
+  as('vampire', pal); set(150, 20); a.hp = a.maxHp; tap('KeyQ', 3); run(6, aim); room.onUse(pal); run(80, aim); check('出擊：抓起隊友擲出去、落地', ok(cnt('gtx') === 1 && cnt('gld') === 1 && played('golift', 'gotoss', 'goland')), why([cnt('gtx'), cnt('gld')]));
+  set(60); run(4, aim); me.hp = 1; me.armor = 0; room.damage(me, a, 99, { kind: 'melee', w: a.w, dir: 0, kb: 0, stun: 0, x: me.x, y: me.y, nocrit: true }); run(60, aim); check('倒下、屍體都畫得出來；每一幀畫的東西不多', ok(!me.alive && peak < 1100 && sum / n < 330), why(['最多', peak, '平均', Math.round(sum / n)]));
+  as('paragon', a); me.respawnAt = 0; run(10); as('vampire'); set(120); a.aim = Math.PI; a.firePressT = room.time; let mk = 0; const mk0 = D.mark; D.mark = function (g, e) { if (e.id === a.id && e.act === PA.ACT.BURY) mk++; return mk0.apply(this, arguments); }; P.run(110, () => aim()); D.mark = mk0; check('敵方的他在拔劍：頭上有記號', ok(mk > 20), why([mk, a.gs, a.bury]));
+  return P;
+}
 function runGoliath() {
   console.log('\n── 歌利亞（V0.45）：舉劍的範圍、重斬、推盾撞牆、出擊（請求、同意、擲出、落地）、勇士歌利亞、沒有隊友、倒下、觸控、每一幀畫多少東西 ──');
   const before = errors.length, err = () => (errors[before] || '').split('\n')[0];
@@ -2740,6 +2766,7 @@ if (want('miko')) try { runMiko(); } catch (e) { fail('測試流程中斷（巫�
 if (want('fortuna')) try { runFortuna(); } catch (e) { fail('測試流程中斷（福爾圖娜）：' + (e.stack || e.message)); }
 if (want('conductor')) for (const t of [false, true]) try { runConductor(t); } catch (e) { fail('測試流程中斷（樂團指揮）：' + (e.stack || e.message)); }
 if (want('phantom')) try { runPhantom(); } catch (e) { fail('測試流程中斷（魅影）：' + (e.stack || e.message)); }
+if (want('paragon')) try { runParagon(); } catch (e) { fail('測試流程中斷（歌利亞勇士）：' + (e.stack || e.message)); }
 if (want('goliath')) try { runGoliath(); } catch (e) { fail('測試流程中斷（歌利亞）：' + (e.stack || e.message)); }
 if (want('priest')) try { runPriest(); } catch (e) { fail('測試流程中斷（神父）：' + (e.stack || e.message)); }
 if (want('admin')) try { runAdmin(); } catch (e) { fail('測試流程中斷（神父的控制台）：' + (e.stack || e.message)); }

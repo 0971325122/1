@@ -77,7 +77,7 @@ function install(Room, T) {
     const heavy = this.unmovable(q), R = p.chr.rider;
     const free = !q.grabbedBy && !q.pin && !q.nl && !q.vow && !this.steadfast(q) && !this.aloft(q);      // 這些狀態本來就撞不動（damage() 會把擊退、暈眩拿掉），只是不送「撞飛」的事件
     const res = this.damage(q, p, o.damage, {
-      kind: 'skill', w: o.w, dir: o.dir, kb: heavy ? 0 : o.kb, stun: heavy ? 0 : o.stun, x: q.x, y: q.y, nocrit: true, fin: !!o.fin,
+      kind: 'skill', w: o.w, dir: o.dir, kb: heavy ? 0 : o.kb, stun: heavy && !this.openStun(q) ? 0 : o.stun, x: q.x, y: q.y, nocrit: true, fin: !!o.fin,
       pc: R || undefined,                    // 被動「夢魘騎士」：無視護甲和盾牌
       force: !heavy && !!o.force             // 強制擊飛：「不屈」這一類的減免不算
     });

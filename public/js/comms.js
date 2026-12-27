@@ -390,6 +390,9 @@
     mapAt = -1; talking = true;
   }
 
+  // V0.50：角色自己說的一句話（不是隊友交流：敵人也看得到、不上小地圖、關掉隊友短句的時候也不顯示）
+  function speak(id, text, t) { if (mode() === 'off' || (muted[id] && id !== Net().myId)) return; says[id] = { id: id, k: 0, sure: 1, who: 0, x: 0, y: 0, t: t, t0: t, cmd: 0, count: false, text: text, u: 3, mark: '', slot: 0 }; talking = true; }
+
   // ------------------------------------------------------------------ 頭上的短句
   function box(id, x, y, w, h) { if (talking || marks.length) boxes.push([x, y, w, h, 3]); }
   function hit(a, x, y, w, h) { var ox = Math.min(a[0] + a[2], x + w) - Math.max(a[0], x), oy = Math.min(a[1] + a[3], y + h) - Math.max(a[1], y); return ox > 0 && oy > 0 ? ox * oy * a[4] : 0; }
@@ -540,7 +543,7 @@
   // 看不到的隊友說的話：寫在小地圖下面，新的在上面
   function lines(t) {
     if (!talking && sig.l === '') return;
-    var a = [], i, max = doc.body.classList.contains('touch') ? 2 : 3, key; for (i in says) if (!says[i].near && t - says[i].t < L().HOLD + 0.6) a.push(says[i]);
+    var a = [], i, max = doc.body.classList.contains('touch') ? 2 : 3, key; for (i in says) if (says[i].k && !says[i].near && t - says[i].t < L().HOLD + 0.6) a.push(says[i]);
     a.sort(function (p, q) { return q.u - p.u || q.t - p.t; }); a.length = Math.min(max, a.length); key = a.map(function (s) { return s.id + s.text; }).join('|'); if (sig.l === key) return; sig.l = key;
     for (i = 0; i < 3; i++) {
       var R = el.row[i]; if (!R) { R = el.row[i] = { d: doc.createElement('div'), n: doc.createElement('span'), t: doc.createElement('b') }; R.d.appendChild(R.n); R.d.appendChild(R.t); el.lines.appendChild(R.d); }
@@ -558,7 +561,7 @@
   // 特效出錯不能讓整個畫面停住：記一次，畫布的狀態還回去
   function guard(name, fn) { return function (g) { var c = g && g.save ? g : null; if (c) c.save(); try { return fn.apply(null, arguments); } catch (err) { boxes.length = 0; if (!errSeen[name]) { errSeen[name] = 1; if (root.console) root.console.error('comms ' + name, err); } } finally { if (c) c.restore(); } }; }
 
-  api.onSay = guard('onSay', onSay); api.box = box; api.overlay = guard('overlay', overlay); api.update = guard('update', update);
+  api.speak = speak; api.onSay = guard('onSay', onSay); api.box = box; api.overlay = guard('overlay', overlay); api.update = guard('update', update);
   api.colorOf = colorOf; api.human = human; api.stamp = stamp; api.muted = muted; api.concerns = concerns;
   api.mute = function (id, on) { if (on) { muted[id] = 1; delete says[id]; marks = marks.filter(function (m) { return m.from !== id; }); } else delete muted[id]; };
   api.reset = function () { for (var q in muted) delete muted[q]; lastMe = null; says = {}; marks = []; boxes.length = 0; sig = {}; mapAt = spotAt = hudAt = -1; widths = {}; talking = false; };

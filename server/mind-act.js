@@ -263,7 +263,7 @@ P.act = function (now) {
   if (this.look.nades.length && this.shield(now)) return;
   if (this.tm.play && this.playAct(now)) return;                        // V0.38：照戰術輪到我放的那一招
   if (this.arm.circle && this.scope(now)) return;
-  if (this.dive(now) || this.slip(now, f) || (f && this.bolt(f, now)) || this.idle(now)) return;
+  if (this.dive(now) || this.maulSlip(now) || this.slip(now, f) || (f && this.bolt(f, now)) || this.idle(now)) return;
   if (this.look.hud.gl && this.tossTick(now)) return;                   // V0.45：請隊友讓我丟出去
   if (B.step && B.step(this, f, now)) return;
   if (!f || !f.on || (!f.seen && now - f.t.t > 0.7)) { this.intent = null; this.glance(now); this.guard(now); return; }
@@ -439,12 +439,13 @@ P.attack = function (now, f) {
 P.guard = function (now) {
   const a = this.arm, m = this.look.me; if (!a.shield || a.bash || this.busy || this.look.hud.gk > 0) return;
   if (this.bits & IN.FIRE) return;
+  for (const f of this.near) if (this.mauls(f) && f.d < f.arm.R + 30 && this.maulUp(f, now)) return;      // V0.50：巨劍不要擋——擋得住也會被推去撞牆，舉著盾還走不快
   let need = 0, ang = 0;
   for (const b of this.bullets.values()) {
     const dx = m.x - (b.x + b.ux * b.v * (now - b.t0)), dy = m.y - (b.y + b.uy * b.v * (now - b.t0)), al = dx * b.ux + dy * b.uy, off = Math.abs(dx * b.uy - dy * b.ux);
     if (al > 0 && al < b.v * 0.22 && off < 11) { need = 1; ang = Math.atan2(-b.uy, -b.ux); break; }
   }
-  if (!need) for (const f of this.near) for (const n of f.near) if (n.guard && !(n.firm && this.wallBehind(f)) && f.los && f.d < n.R + 10 && (n.firm || f.still < 0.1)) {
+  if (!need) for (const f of this.near) for (const n of f.near) if (n.guard && !n.bury && !(n.firm && this.wallBehind(f)) && f.los && f.d < n.R + 10 && (n.firm || f.still < 0.1)) {
     const sw = f.t.swT + n.wu + 0.12; if ((now < sw && now > f.t.swT) || f.ready < 0.12) { need = 1; ang = f.ang; }
   }
   if (!need && this.brace > now && this.T && this.T.los && !(this.T.arm.w && this.T.arm.w.heft && this.T.d < this.T.arm.R + 20 && this.wallBehind(this.T)) && now > this.swAt + a.wu + a.act + 0.05) { need = 1; ang = this.T.ang; }      // 舉著盾走過去

@@ -515,7 +515,7 @@ function install(Room, T) {
       if (q === p || !q.alive || q.gone || q.air || this.ally(p, q)) continue;
       const qn = this.closest(q, w.x, w.y), d = Math.hypot(qn.x - w.x, qn.y - w.y);
       if (d > w.r + PR) continue;
-      this.damage(q, p, dmg, { kind: 'skill', w: w.w, dir: d > 0.5 ? Math.atan2(qn.y - w.y, qn.x - w.x) : w.ang, kb: 0, stun: kneel && !this.unmovable(q) ? kneel : 0, x: q.x, y: q.y, nocrit: true, pierce: true, fin: kneel > 0 || dmg >= w.k.slash3 });
+      this.damage(q, p, dmg, { kind: 'skill', w: w.w, dir: d > 0.5 ? Math.atan2(qn.y - w.y, qn.x - w.x) : w.ang, kb: 0, stun: kneel && (!this.unmovable(q) || this.openStun(q)) ? kneel : 0, x: q.x, y: q.y, nocrit: true, pierce: true, fin: kneel > 0 || dmg >= w.k.slash3 });
       if (kneel && q.alive && q.stunUntil > now) q.kneel = q.stunUntil;
     }
     this.aoeShades(p, w.x, w.y, w.r, dmg, false);

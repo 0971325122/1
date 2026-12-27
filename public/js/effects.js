@@ -1623,11 +1623,12 @@
      * dur：輕 0.04、重 0.07、連段最後一下 0.1、大招 0.14 ~ 0.18（FX.STOP）；every = 這把武器幾秒打一下，比 0.3 秒快的照比例縮短。
      * 額度用完就停短一點、甚至不停（stopBank）。回傳這次真的多停了幾秒
      */
-    STOP: { light: 0.04, heavy: 0.07, finish: 0.1, big: 0.14, ult: 0.18, heft: 0.24 },      // heft（V0.45）：歌利亞的大劍，全遊戲最重的一下
+    STOP: { light: 0.04, heavy: 0.07, finish: 0.1, big: 0.14, ult: 0.18, heft: 0.24, titan: 0.34 },      // heft（V0.45）：歌利亞的大劍，全遊戲最重的一下
     hitstop: function (dur, every) {
       if (!S().slowmo) return 0;
       if (every > 0 && every < 0.3) dur *= Math.max(0.35, every / 0.3);
-      var more = Math.min(Math.min(STOP_MAX, dur) - Math.max(0, stopT), stopBank);
+      if (dur > STOP_MAX) stopBank = Math.max(stopBank, dur);                        // V0.50：歌利亞勇士的巨劍——唯一超過上限的一下，兩秒才一次，不吃平常的額度
+      var more = Math.min(Math.min(Math.max(STOP_MAX, dur > STOP_MAX ? dur : 0), dur) - Math.max(0, stopT), stopBank);
       if (more <= 0 || (stopT <= 0 && more < 0.01)) return 0;
       stopBank -= more; stopT = Math.max(0, stopT) + more;
       if (dur >= 0.07 && zoomT < 0.1) zoomT = 0.1;

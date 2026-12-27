@@ -155,6 +155,19 @@ html, body { margin: 0; height: 100%; background: #0c0b11; overflow: hidden; col
 #hud-blood-states span.buff.keep.on { color: #fff; text-shadow: 1px 1px 0 #14121c; box-shadow: 0 0 0 1px #f2c037 inset; }
 /* 溫迪戈的「無止境的飢餓」（V0.7.2）：一格一級（亮了 = 到了那一級），右邊寫吃了幾人、下一級的門檻；下面細的那條是往下一級的進度。
    升級時整塊閃一下（.up），滿級整排變亮紅（.gorged） */
+/* ---- V0.50（歌利亞勇士）：越戰越勇幾層、還剩幾秒 ---- */
+#hud-war { margin-bottom: calc(var(--u) * 0.55); padding-bottom: calc(var(--u) * 0.5); border-bottom: 2px dashed var(--line); }
+#hud-war .row { flex-wrap: nowrap; white-space: nowrap; align-items: center; }
+#hud-war .lbl { margin-right: 0.4em; flex: none; }
+#hud-war-icon { width: calc(var(--u) * 1.1); height: calc(var(--u) * 1.1); image-rendering: pixelated; margin-right: 0.3em; }
+#hud-war-pips { display: flex; gap: 0.22em; }
+#hud-war-pips i { width: calc(var(--u) * 0.5); height: calc(var(--u) * 0.8); border: 1px solid var(--line); background: transparent; }
+#hud-war-pips i.on { background: #d23a22; border-color: var(--ink); }
+#hud-war-note { margin-left: auto; padding-left: 0.5em; font-size: calc(var(--u) * 0.72); color: var(--dim); }
+#hud-war .bar { margin-top: calc(var(--u) * 0.3); }
+#hud-war-bar { background: #d23a22; width: 0; }
+#hud-war.full #hud-war-pips i, #hud-war.full #hud-war-bar { background: #ff7a3c; border-color: var(--ink); }
+#hud-war.full #hud-war-note { color: #ffd9a0; font-weight: 700; }
 #hud-devour { margin-bottom: calc(var(--u) * 0.55); padding-bottom: calc(var(--u) * 0.5); border-bottom: 2px dashed var(--line); }
 #hud-devour .row { flex-wrap: nowrap; white-space: nowrap; align-items: center; }
 #hud-devour .lbl { margin-right: 0.4em; flex: none; }

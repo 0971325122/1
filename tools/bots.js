@@ -9,7 +9,7 @@
  *   node tools/bots.js rival <難度> <角色,…|all> <測試角色,…|all> [每組場數 60] [種子 1] [幾名 1]
  *       對上測試角色：勝率、平均活幾秒（活到最後、或把他打倒了都算 90 秒）。幾名大於 1 = 同一隊，角色照順序輪流；難度寫 nightmare+mute = 不跟隊友交流。
  *       環境變數 SEE=1：他像真人一樣從上面看，牆後面的人也看得到（一般的電腦要直直看得到人才算）。
- *       測試角色由「困難」的電腦操作；遊戲裡電腦選不到的利刃、環繞世界之蛇、神父用固定腳本代替（見 scripted），數字只能參考。
+ *       測試角色由「困難」的電腦操作；遊戲裡電腦選不到的利刃、環繞世界之蛇、神父、歌利亞勇士用固定腳本代替（見 scripted），數字只能參考。
  *   node tools/bots.js team <A 難度> <B 難度> [場數 200] [規則 last|meet|kills|heist] [陣容 mix|角色,角色,角色] [種子 1]
  *       三對三的勝率（V0.35）。難度寫 nightmare+mute = 不跟隊友交流的夢魘。規則和怎麼算平手寫在 tools/bots-team.js 開頭。
  *       陣容 mix4 = 四對四。畫出各定位站在哪裡：node tools/bots-post.js。
@@ -74,18 +74,26 @@ function duels(la, lb, pair, n, seed) {
 
 // ------------------------------------------------------------------ 對上測試角色
 /*
- * 電腦不會操作的三個角色：底下還是「困難」的電腦，只多教它這個角色最基本的用法。
+ * 電腦不會操作的四個角色：底下還是「困難」的電腦，只多教它這個角色最基本的用法。
  *   利刃          坍縮照對方走的方向往前抓半步（放出去 0.45 秒才結算）
  *   環繞世界之蛇  貼身用踹，其他時候用巨尾，落點往對方走的方向抓一段（影子出現 1.1 秒才砸下）
+ *   歌利亞勇士    看得到的人走進 148 px 就舉劍（困難的電腦自己會等到貼身才出手，那樣太弱）；舉劍的時候一直轉向最近的人，揮下來之前照他走的方向往前抓一點
  *   神父          走近就揮錘；三個技能好了就放：永久刪除 → 身上有兩根釘就受刑吧 → 審判（落點抓半步）
  */
 function scripted(room, p, b) {
   if (process.env.SEE) {                                                // 像真人從上面看：牆後面的人也看得到（只看得到，招要不要隔牆照原本的規則）
     const map = room.map, see = b.canSee.bind(b); b.canSee = (q, now) => { const f = map.lineOfSight; map.lineOfSight = () => true; try { return see(q, now); } finally { map.lineOfSight = f; } };
   }
-  const id = p.chr.id, send = b.send.bind(b), lead = id === 'blade' ? 0.35 : id === 'serpent' ? 0.6 : id === 'priest' ? 0.4 : 0; if (!lead) return b;
+  const id = p.chr.id, send = b.send.bind(b), lead = id === 'blade' ? 0.35 : id === 'serpent' ? 0.6 : id === 'priest' ? 0.4 : id === 'paragon' ? 0.15 : 0; if (!lead) return b;
   b.send = (bits, aim) => {
-    const q = b.target;
+    let q = b.target;
+    if (id === 'paragon' && p.alive) {                                  // 最近的、砍得到的那一個；沒有就照原本的電腦走過去
+      let bd = 1e9; for (const o of room.players.values()) if (o !== p && o.alive && !o.air && !room.ally(p, o)) { const d = Math.hypot(o.x - p.x, o.y - p.y); if (d < bd && room.map.lineOfSight(p.x, p.y, o.x, o.y)) { bd = d; q = o; } }
+      bits &= ~G_IN.FIRE; if (q && bd < 148 && room.time >= p.invulnUntil) bits |= G_IN.FIRE;
+      if (q && q.alive && (bd < 1e9 || p.gs)) { const l = p.gs ? Math.max(0, p.gs.hitAt - room.time) * 0.6 : lead, x = q.x + (b.tvx || 0) * l - p.x, y = q.y + (b.tvy || 0) * l - p.y; aim = Math.atan2(y, x); b.aimD = Math.hypot(x, y); }
+      if (bd > 60 && bd < 1e9 && !p.gs && !p.bury && !room.map.raycast(p.x, p.y, q.x, q.y)) { const a = Math.atan2(q.y - p.y, q.x - p.x), i = Math.round(a / (Math.PI / 4)) & 7; bits = (bits & ~15) | [G_IN.RIGHT, G_IN.RIGHT | G_IN.DOWN, G_IN.DOWN, G_IN.LEFT | G_IN.DOWN, G_IN.LEFT, G_IN.LEFT | G_IN.UP, G_IN.UP, G_IN.RIGHT | G_IN.UP][i] | (p.st > 25 ? G_IN.SPRINT : 0); }
+      send(bits, aim); return;
+    }
     if (q && q.alive) {
       const d = Math.hypot(q.x - p.x, q.y - p.y);
       if (id === 'serpent' && room.time > (b.swapT || 0)) { const w = p.chr.weapons, i = room.constructor.W.index[d < 40 ? w[0] : w[1]]; if (p.w !== i) { room.onSwitch(p, i); b.swapT = room.time + 0.6; } }
@@ -111,22 +119,23 @@ function rivalPlay(G, Lv, level, team, foe, seed, g, swap) {
   const join = (k, c, at) => { const p = room.addPlayer({ id: 'r' + k, emit() {} }, 'P' + k, { loadout: gearOf(G, c, kit) }); p.side = k < 0 ? 1 : 0; const q = [[0, 0], [22, 0], [0, 22], [-22, 0]][Math.max(0, k)]; p.x = at.x; p.y = at.y; if (!room.map.circleBlocked(at.x + q[0], at.y + q[1], 8)) { p.x += q[0]; p.y += q[1]; } return p; };
   const them = () => { const p = join(-1, foe, B); return { p, b: scripted(room, p, Lv.make(room, p, 'hard', R)) }; }, us = () => team.forEach((c, k) => { P[k] = join(k, c, A); bots[k] = Lv.make(room, P[k], level.split('+')[0], R); if (level.endsWith('+mute') && bots[k].mute) bots[k].mute(true); });
   let E; if (swap) { E = them(); us(); } else { us(); E = them(); }
-  const life = team.map(() => LIMIT), cause = []; let win = false, left = team.length;
+  const life = team.map(() => LIMIT), cause = [], dig = [0, 0, 0, 0]; let win = false, left = team.length, wasDig = false, hitDig = false;      // dig：他拔劍時挨的傷害、全部挨的傷害、拔劍幾次、其中幾次有被打到（V0.50）
   for (let n = 0; n < LIMIT * G.CFG.TICK_RATE && left && !win; n++) {
     for (const b of swap ? [E.b].concat(bots) : bots.concat([E.b])) if (b.p.alive || !b.done) b.tick();
     room.step();
     for (const e of room.events) {
-      if (e[0] === 'hit') { const k = P.findIndex((p) => p.id === e[1]); if (k >= 0) bots[k].hurt(e[2]); else if (e[1] === E.p.id) E.b.hurt(e[2]); }
+      if (e[0] === 'hit') { const k = P.findIndex((p) => p.id === e[1]); if (k >= 0) bots[k].hurt(e[2]); else if (e[1] === E.p.id) { E.b.hurt(e[2]); dig[1] += e[3]; if (E.p.bury) { dig[0] += e[3]; hitDig = true; } } }
       if (e[0] === 'die') { if (e[1] === E.p.id) win = true; const k = P.findIndex((p) => p.id === e[1]); if (k >= 0 && life[k] === LIMIT) { life[k] = n / G.CFG.TICK_RATE; left--; cause.push(e[3]); } }
     }
+    if (!!E.p.bury !== wasDig) { wasDig = !wasDig; if (wasDig) { dig[2]++; hitDig = false; } else if (hitDig) dig[3]++; }
     for (let k = 0; k < P.length; k++) if (life[k] < LIMIT) { P[k].respawnAt = Infinity; bots[k].done = true; }
     room.broadcast();
   }
-  return { win, life, cause, errs: bots.reduce((a, b) => a + (b.stats.errors || 0), 0), hp: Math.max(0, E.p.hp) / E.p.maxHp };
+  return { win, life, cause, dig, errs: bots.reduce((a, b) => a + (b.stats.errors || 0), 0), hp: Math.max(0, E.p.hp) / E.p.maxHp };
 }
 function rivals(level, team, foe, n, seed) {
-  const G = load(HERE), Lv = require(path.join(HERE, 'server/botlevels.js')), o = { win: 0, out: 0, n: 0, t: 0, lives: 0, errs: 0, hp: 0, by: {} };
-  for (let g = 0; g < n / 2; g++) for (const s of [0, 1]) { const x = rivalPlay(G, Lv, level, team.split('+'), foe, seed, g, s); o.n++; if (x.win) o.win++; else if (x.life.some((t) => t === LIMIT)) o.out++; for (const t of x.life) { o.t += t; o.lives++; } o.errs += x.errs; o.hp += x.hp; for (const c of x.cause) { const w = G.W.WEAPONS[c]; o.by[w ? w.id : c] = (o.by[w ? w.id : c] || 0) + 1; } }
+  const G = load(HERE), Lv = require(path.join(HERE, 'server/botlevels.js')), o = { win: 0, out: 0, n: 0, t: 0, lives: 0, errs: 0, hp: 0, d0: 0, d1: 0, d2: 0, d3: 0, by: {} };
+  for (let g = 0; g < n / 2; g++) for (const s of [0, 1]) { const x = rivalPlay(G, Lv, level, team.split('+'), foe, seed, g, s); o.n++; if (x.win) o.win++; else if (x.life.some((t) => t === LIMIT)) o.out++; for (const t of x.life) { o.t += t; o.lives++; } o.errs += x.errs; o.hp += x.hp; x.dig.forEach((v, i) => { o['d' + i] += v; }); for (const c of x.cause) { const w = G.W.WEAPONS[c]; o.by[w ? w.id : c] = (o.by[w ? w.id : c] || 0) + 1; } }
   return o;
 }
 
@@ -170,11 +179,11 @@ async function rival(level, list, foes, N, seed, K) {
   const teams = K > 1 ? A.map((c, i) => Array.from({ length: K }, (_, k) => A[(i + k) % A.length]).join('+')) : A;
   for (const a of teams) for (const f of F) { out[a + '/' + f] = null; for (let left = half(N), s = seed; left > 0; left -= per, s++) jobs.push({ k: a + '/' + f, args: ['rival', level, a, f, Math.min(per, left), s] }); }
   await farm(jobs, (j, r) => { if (!r) return; const o = out[j.k]; if (!o) { out[j.k] = r; return; } for (const k in r) if (k !== 'by') o[k] += r[k]; for (const c in r.by) o.by[c] = (o.by[c] || 0) + r.by[c]; });
-  console.log(`${level}${K > 1 ? ' × ' + K + '（同一隊）' : ''} 對上測試角色（困難的電腦操作；利刃、環繞世界之蛇是固定腳本），每組 ${half(N)} 場，種子 ${seed} 起。勝率 % ／平均活幾秒（最多 ${LIMIT}）`);
+  console.log(`${level}${K > 1 ? ' × ' + K + '（同一隊）' : ''} 對上測試角色（困難的電腦操作；利刃、環繞世界之蛇、歌利亞勇士是固定腳本），每組 ${half(N)} 場，種子 ${seed} 起。勝率 % ／平均活幾秒（最多 ${LIMIT}）`);
   const wide = K > 1 ? 34 : 12; console.log(' '.repeat(wide) + F.map((f) => f.padStart(15)).join('')); const sum = F.map(() => [0, 0, 0, 0]); let errs = 0;
   for (const a of teams) console.log(a.padEnd(wide) + F.map((f, i) => { const o = out[a + '/' + f]; if (!o) return '?'.padStart(15); sum[i][0] += o.win; sum[i][1] += o.n; sum[i][2] += o.t; sum[i][3] += o.lives; errs += o.errs; return ((o.win / o.n * 100).toFixed(0) + '% / ' + (o.t / o.lives).toFixed(1)).padStart(15); }).join(''));
   console.log('平均'.padEnd(wide - 2) + sum.map((s) => ((s[0] / s[1] * 100).toFixed(1) + '% / ' + (s[2] / s[3]).toFixed(1)).padStart(15)).join(''));
-  if (process.env.WHY) for (const k in out) if (out[k]) console.log('  ' + k + '　逾時 ' + out[k].out + '　他剩 ' + (out[k].hp / out[k].n * 100).toFixed(0) + '%　死於 ' + Object.keys(out[k].by).sort((x, y) => out[k].by[y] - out[k].by[x]).map((c) => c + ' ' + out[k].by[c]).join('、'));
+  if (process.env.WHY) for (const k in out) if (out[k]) console.log('  ' + k + '　逾時 ' + out[k].out + '　他剩 ' + (out[k].hp / out[k].n * 100).toFixed(0) + '%' + (out[k].d2 ? '　拔劍 ' + out[k].d2 + ' 次、' + (out[k].d3 / out[k].d2 * 100).toFixed(0) + '% 有被打到，挨的傷害 ' + (out[k].d0 / Math.max(1, out[k].d1) * 100).toFixed(0) + '% 在拔劍時' : '') + '　死於 ' + Object.keys(out[k].by).sort((x, y) => out[k].by[y] - out[k].by[x]).map((c) => c + ' ' + out[k].by[c]).join('、'));
   if (errs) console.log('  !! 程式出錯 ' + errs + ' 次');
 }
 

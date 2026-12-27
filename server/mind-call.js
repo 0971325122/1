@@ -78,6 +78,8 @@ P.callTick = function (now, mates) {
     if (t.act === ACT.SANZEN) this.callOut('world', g.id, {}, now, 12, undefined, 6.5);
     if (c.mask && CH.lureOf(t.lx).scar) this.callOut('quick', g.id, {}, now, 600, undefined, 4.5);      // V0.43：面具碎了（每條命喊一次，他倒下就忘掉）
     if (CH.lureOf(t.lx).champ) { this.callOut('champ', g.id, {}, now, 12, undefined, 5); if (g.d < 200) T.apart = { until: now + 0.6, x: g.x, y: g.y }; }      // V0.45：全員先散開
+    if (c.war && t.act === ACT.BURY && g.d < 300) this.callOut('wedged', g.id, {}, now, 9, undefined, 1.6);      // V0.50（怎麼打在 mind-maul.js）
+    if (c.war && CH.warOfBits(c, t.bits) >= 3) this.callOut('rage', g.id, {}, now, 20, CH.warOfBits(c, t.bits), 8);
     if (c.ties && this.near.some((q) => q !== g && !q.t.npc)) this.callOut('seer', g.id, {}, now, 30, undefined, 20);
     if (t.walked > QUIET && !t.steps && !T.fake[g.id]) { T.fake[g.id] = true; this.callOut('silent', g.id, { sure: 0, self: 1 }, now, 30, undefined, 20); }      // 敵人那邊的人不會回答：直接當成皮行者
   }
@@ -158,7 +160,7 @@ P.ccLeft = function () { const m = this.look.me, c = m.c; let b = 99; if (this.m
 const close = (M, id) => M.near.some((f) => f.id === id && f.d < 300);      // 說的人就在我附近才算新情況：遠處的事記著就好，不用每聽一句就把打算重想一遍
 const warn = (kind, life) => (M, m, now) => { const T = M.tm; T.known[kind + ':' + (m.who || 0)] = { t: now, n: 9, seen: 0 }; if (kind === 'grown' || kind === 'changed') T.known[kind + ':' + m.who].n = 2; M.alertOf(kind, m.who || 0, now, life); if (m.who) T.intel[m.who] = { who: m.who, x: m.x, y: m.y, t: now - 0.2, own: false, sure: !!m.sure, from: m.from, bag: m.bag || 0 }; return { yes: true, news: close(M, m.who) }; };
 const CALL_HEAR = {
-  grown: warn('grown', 40), eating: warn('eating', 1.6), brim: warn('brim', 10), horse: warn('horse', 4), changed: warn('changed', 60), ara: warn('ara', 8), world: warn('world', 6), seer: warn('seer', 20), quick: warn('quick', 4.5), champ: warn('champ', 5),
+  grown: warn('grown', 40), eating: warn('eating', 1.6), brim: warn('brim', 10), horse: warn('horse', 4), changed: warn('changed', 60), ara: warn('ara', 8), world: warn('world', 6), seer: warn('seer', 20), quick: warn('quick', 4.5), champ: warn('champ', 5), wedged: warn('wedged', 1.6), rage: warn('rage', 8),
   pinned(M, m, now, at, alive) { if (!alive) return null; M.tm.pin = { who: m.who, by: m.from, until: now + 1.6 }; return { yes: true, news: !!Mind.hefty(M.look.me.c) }; },      // V0.45：只有拿大劍的人要馬上重想
   toss: () => ({ yes: true, news: false }),      // 要不要答應在 mind-heft.js 的 tossReply
   flues(M, m, now) { M.tm.known['flues:' + m.who] = { t: now, n: 0, seen: 0 }; M.alertOf('flues', m.who, now, 7); return { yes: true, news: true }; },

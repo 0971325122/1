@@ -95,5 +95,5 @@ P.linkBonus = function (k, f, now) {
 // 下一步要多近才搆得到
 P.linkBand = function (f, pl) {
   const C = this.combo; if (!C || !C.hit || C.f !== f) return; const n = C.steps[C.i], k = n === 'hit' || n.slice(0, 2) === 'w:' ? null : CH.skillOfKind(this.look.me.c, n), s = k && about(k), R = s && s.max ? s.max : this.arm.gun ? 0 : this.arm.R;
-  if (!R || R > 120) return; pl.id = 'combo'; pl.band = [2, Math.max(12, R - 9)]; pl.wB = Math.max(pl.wB, 0.6); pl.sprint = 1; pl.free = 0; pl.cover = 0;
+  if (!R || R > 120 || (this.mauls(f) && this.stance !== 'fight')) return; pl.id = 'combo'; pl.band = [2, Math.max(12, R - 9)]; pl.wB = Math.max(pl.wB, 0.6); pl.sprint = 1; pl.free = 0; pl.cover = 0;
 };

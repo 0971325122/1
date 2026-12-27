@@ -1313,6 +1313,7 @@
         if (LT) LT.onEvent(e, t, tctx(quiet));
         break;
       // 歌利亞（V0.45；事件格式在 server/goliath.js）
+      case 'gwr': case 'awe':                              // V0.50：越戰越勇、別人遇到他說的話
       case 'gsw': case 'gsl': case 'gsh': case 'gwl': case 'gtx': case 'gld':
         if (CO) CO.onEvent(e, t, octx(quiet));
         break;

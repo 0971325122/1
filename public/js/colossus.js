@@ -24,7 +24,8 @@
   function clamp01(v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
   function seen(x, y, m) { var f = FX(); return f && f.seen ? f.seen(x, y, m) : true; }
   function isMine(ck) { return !!ck && !!KINDS[ck.kind]; }
-  function isGoliath(c) { return !!c && !!c.look && c.look.head === 'goliath'; }
+  function isTitan(c) { return !!PA.Titan && PA.Titan.is(c); }      // V0.50：歌利亞勇士
+  function isGoliath(c) { return !!c && !!c.look && (c.look.head === 'goliath' || c.look.head === 'paragon'); }
   function champ(e) { return !!((e.lx || 0) & C.lure.CHAMP); }
   function qn(a, n) { return ((Math.round(a / TAU * n) % n) + n) % n; }
   function img(key, make) {
@@ -44,7 +45,7 @@
 
   // ---------------------------------------------------------------- 角色圖的姿勢（quartet.js 叫它；s 已經放好 t、moving、phase）
   function pose(e, v, now, s) {
-    var r = v.goRaise, t, cd;
+    var r = v.goRaise, t, cd; if (isTitan(C.at(e.ch || 0))) return PA.Titan.pose(e, v, now, s);
     s.champ = champ(e);
     if (e.act === ACT.CLEAVE || (v.goCut !== undefined && now - v.goCut >= 0 && now - v.goCut < 0.15)) { s.cleave = clamp01((now - (v.goCut === undefined ? now : v.goCut)) / 0.15); return GO.pick(s); }
     if (e.act === ACT.HEFT) { s.raise = r ? clamp01((now - r.t) / r.up) : 1; return GO.pick(s); }
@@ -56,7 +57,7 @@
   }
   // 甲縫透出來的光：圖集裡用記號色畫的像素，每一格找一次，蓋上暗紅
   function glow(ch, p, dir, k) {
-    var key = 'sg' + dir + ',' + p + ',' + k; return img(key, function () {
+    var key = 'sg' + ch.quartet + dir + ',' + p + ',' + k; return img(key, function () {
       var n = ch.cell, src = PA.Sprites.cellPixels(ch.sheet, p * n, dir * n, n), d = new Uint8ClampedArray(n * n * 4), i, M = GO.SEAM, col = E[k], r = parseInt(col.substr(1, 2), 16), g0 = parseInt(col.substr(3, 2), 16), b = parseInt(col.substr(5, 2), 16);
       for (i = 0; i < n * n * 4; i += 4) if (src[i + 3] && src[i] === M[0] && src[i + 1] === M[1] && src[i + 2] === M[2]) { d[i] = r; d[i + 1] = g0; d[i + 2] = b; d[i + 3] = 255; }
       return { w: n, h: n, d: d };
@@ -64,11 +65,11 @@
   }
   // 人的上面：甲縫的光（作用中一明一暗，結束時一階一階暗掉）、細縫裡兩點紅
   function over(g, e, v, now, x, y, ch, p, dir) {
-    var on = champ(e), t, k = -1, I = ch.info[dir][p], i, a, b;
-    if (on) { v.goHot = now; k = [1, 2, 2, 1][Math.floor(now * 4) & 3]; } else if (v.goHot !== undefined) { t = now - v.goHot; if (t >= 0 && t < 1.8) k = t < 0.5 ? 2 : (t < 1.1 ? 1 : 0); }
+    var on = champ(e), t, k = -1, I = ch.info[dir][p], i, a, b, ti = ch.quartet === 'paragon' && PA.Titan;
+    if (ti) k = ti.level(e, now); else if (on) { v.goHot = now; k = [1, 2, 2, 1][Math.floor(now * 4) & 3]; } else if (v.goHot !== undefined) { t = now - v.goHot; if (t >= 0 && t < 1.8) k = t < 0.5 ? 2 : (t < 1.1 ? 1 : 0); }
     if (k < 0) return;
     g.drawImage(glow(ch, p, dir, k), x - ch.ax, y - ch.ay);
-    if (I && I.slit) { a = I.slit[0]; b = I.slit[1]; g.fillStyle = E[Math.min(3, k + 1)]; for (i = 0; i < 2; i++) { t = i ? 0.72 : 0.28; g.fillRect(Math.round(x - ch.ax + a[0] + (b[0] - a[0]) * t), Math.round(y - ch.ay + a[1] + (b[1] - a[1]) * t), 1, 1); } }
+    if (I && I.slit && (!ti || ti.stacks(e) > 2)) { a = I.slit[0]; b = I.slit[1]; g.fillStyle = E[Math.min(3, k + 1)]; for (i = 0; i < 2; i++) { t = i ? 0.72 : 0.28; g.fillRect(Math.round(x - ch.ax + a[0] + (b[0] - a[0]) * t), Math.round(y - ch.ay + a[1] + (b[1] - a[1]) * t), 1, 1); } }
   }
   // 被抓著、在空中飛的人離地多高
   function rise(e, v, now) {
@@ -91,8 +92,9 @@
       o = scars[i]; if (!seen((o.x0 + o.x1) / 2, (o.y0 + o.y1) / 2, 20)) continue; k = o.t / o.dur; g.globalAlpha = k < 0.5 ? 0.6 : (k < 0.8 ? 0.4 : 0.2); g.fillStyle = '#17161a'; FX().pline(g, o.x0, o.y0, o.x1, o.y1); if (k < 0.8) { g.globalAlpha *= 0.6; g.fillStyle = D[3]; FX().pline(g, o.x0, o.y0 + 1, o.x1, o.y1 + 1); }
     }
     g.globalAlpha = 1;
+    if (PA.Titan) PA.Titan.ground(g, now, ents, vis);      // V0.50：巨劍的範圍、裂開的地面、拔劍
     if (ents) for (i = 0; i < ents.length; i++) {
-      e = ents[i]; if (!e.alive || (e.act !== ACT.HEFT && e.act !== ACT.CLEAVE) || !seen(e.x, e.y, 80)) continue; v = vis[e.id]; r = v && v.goRaise;
+      e = ents[i]; if (!e.alive || (PA.Titan && e.w === PA.Titan.W) || (e.act !== ACT.HEFT && e.act !== ACT.CLEAVE) || !seen(e.x, e.y, 80)) continue; v = vis[e.id]; r = v && v.goRaise;
       k = e.act === ACT.CLEAVE ? A.STEP : (r ? Math.min(A.STEP, Math.floor(clamp01((now - r.t) / Math.max(0.05, r.up - 0.08)) * A.STEP)) : 4);
       mid(g, sectorImg(qn(e.act === ACT.CLEAVE && v && v.goAng !== undefined ? v.goAng : e.aim, 64), k, R, foeOf(e.id)), e.x, e.y);
     }
@@ -105,7 +107,7 @@
     var i, o, f, q, R = WP[BL].range + 6;
     for (i = 0; i < shots.length; i++) {
       o = shots[i]; f = o.t / o.dur;
-      if (o.k === 'cut') { q = qn(o.a, 32); f = Math.min(A.CLEAVE - 1, Math.floor(f * A.CLEAVE)); mid(g, cutImg(q, f, R, o.red), o.x, o.y); }
+      if (o.big) PA.Titan.cut(g, o); else if (o.k === 'cut') { q = qn(o.a, 32); f = Math.min(A.CLEAVE - 1, Math.floor(f * A.CLEAVE)); mid(g, cutImg(q, f, R, o.red), o.x, o.y); }
       else if (o.k === 'crack') { q = qn(o.a, 16); f = Math.min(A.CRACK - 1, Math.floor(o.t / 0.05)); var old = o.t > o.dur * 0.88 ? 2 : (o.t > o.dur * 0.72 ? 1 : 0); mid(g, img('wc' + q + ',' + f + ',' + old, function () { return A.wallcrack(q, f, old); }), o.x, o.y); }
       else if (o.k === 'grit') { f = Math.min(2, Math.floor(f * 3)); mid(g, gritImg(f, o.i), o.x, o.y); }
     }
@@ -121,10 +123,12 @@
     for (i = bits.length - 1; i >= 0; i--) {
       b = bits[i]; b.t += dt; if (b.t >= b.dur) { bits.splice(i, 1); continue; } if (b.land) continue;
       b.x += b.vx * dt; b.y += b.vy * dt; b.vx *= Math.exp(-b.drag * dt); b.vy *= Math.exp(-b.drag * dt);
+      if (b.k === -2) { b.z = Math.max(0, b.z + b.vz * dt); b.vz -= 260 * dt; }      // V0.50：被腳步震得跳起來的灰塵
       if (b.k >= 0) { b.z += b.vz * dt; b.vz -= 320 * dt; if (b.z <= 0) { b.z = 0; if (b.vz < -50) { b.vz *= -0.3; b.vx *= 0.5; b.vy *= 0.5; } else b.land = 1; } }
     }
     for (i = shots.length - 1; i >= 0; i--) { b = shots[i]; b.t += dt; if (b.t >= b.dur) shots.splice(i, 1); }
     for (i = scars.length - 1; i >= 0; i--) { b = scars[i]; b.t += dt; if (b.t >= b.dur) scars.splice(i, 1); }
+    if (PA.Titan) PA.Titan.update(dt);
     for (k in asks) if (t - asks[k].t > asks[k].dur) delete asks[k];
   }
   // 劍尖在地上的哪裡（拖著走的時候）
@@ -135,6 +139,7 @@
     if (v.goBoost !== undefined && t < v.goBoost && v.moving && t - (v.goB || 0) > 0.07) { v.goB = t; d = Math.random() * 10 - 5; bit(e.x - Math.cos(e.aim) * 6 + d, e.y + 5 + rnd(-3, 3), rnd(-8, 8), rnd(-8, 2), 0.35, { c: Math.random() < 0.5 ? '#f2c25a' : D[4], s: 2 }); }
     if (e.act === ACT.SKID && t - (v.goS || 0) > 0.03) { v.goS = t; spray(e.x + rnd(-6, 6), e.y + 7, 3, 70, [E[4], E[3], D[4]], undefined, 0, 0.25); addScar(v, 'goK1', e.x - 5, e.y + 8, 2.6); addScar(v, 'goK2', e.x + 5, e.y + 8, 2.6); } else if (e.act !== ACT.SKID) v.goK1 = v.goK2 = null;
     if (!isGoliath(cdef) || e.skin) return;
+    if (isTitan(cdef)) { PA.Titan.ambient(e, v, t); return; }
     if (!(e.fl & (FL.DOWN | FL.STUN)) && !champ(e) && e.act === 0 && !(v.goCut !== undefined && t - v.goCut < 1)) {      // 拖著大劍：刮痕和火花
       p = tipOf(e);
       if (v.moving) { addScar(v, 'goT', p[0], p[1], 3.4); if (t - (v.goG || 0) > 0.11 && Math.random() < 0.75) { v.goG = t; shot('grit', p[0], p[1], 0.16, { i: (Math.random() * 5) | 0 }); if (Math.random() < 0.3) spray(p[0], p[1], 2, 60, [E[4], E[3]], e.aim + Math.PI, 0.8, 0.22); } } else v.goT = null;
@@ -147,13 +152,14 @@
     if (o && d < 16) { if (scars.length > 220) scars.shift(); scars.push({ x0: Math.round(o[0]), y0: Math.round(o[1]), x1: Math.round(x), y1: Math.round(y), t: 0, dur: dur }); } v[key] = [x, y];
   }
   // 踏一步（game.js 的 footsteps）：近處的人畫面微微震一下，揚一點灰
-  function step(e, d) { if (d < NEAR) FX().shake(0.5 + 1.1 * (1 - d / NEAR), 0.1); if (seen(e.x, e.y)) spray(e.x, e.y + 9, 4, 34, [D[2], D[3]], undefined, 0, 0.35); }
+  function step(e, d) { if (isTitan(C.at(e.ch || 0))) { PA.Titan.step(e, d); return; } if (d < NEAR) FX().shake(0.5 + 1.1 * (1 - d / NEAR), 0.1); if (seen(e.x, e.y)) spray(e.x, e.y + 9, 4, 34, [D[2], D[3]], undefined, 0, 0.35); }
 
   // ---------------------------------------------------------------- 打中
   function onHit(w, x, y, dir, dmg, res, mine, onMe) {
     var X = FX(), S0 = Audio(), i;
     if (w === WC.crashW) { X.blood(x, y, dir, 1, true); X.strike(2, x, y, dir, mine, { onMe: onMe, col: D[4], mute: 1 }); return; }
     if (res === 2) return;
+    if (PA.Titan && w === PA.Titan.W) { PA.Titan.onHit(x, y, dir, mine, onMe); return; }
     X.blood(x, y, dir, 3, true); X.impact(x, y, dir, 2.6); spray(x, y, 16, 230, [S[4], S[3], E[3]], dir, 0.7, 0.4); spray(x, y, 10, 120, [D[3], D[2]], undefined, 0, 0.6); rubble(x, y + 4, 4, 120, dir, 0.8, 90);
     X.ring(x, y, 4, 30, 0.24, S[4]); X.strike(4, x, y, dir, mine, { onMe: onMe, col: '#ffffff', mute: 1 });
     if (S0) S0.play('gohit', x, y, undefined, mine ? 1 : 0.7);
@@ -182,9 +188,11 @@
   function onEvent(e, t, ctx) {
     var S0 = Audio(), X = FX(), q = ctx.quiet, id = e[1], me = id === ctx.me, by = e[2], mine = me || by === ctx.me, v = ctx.V(id), p = ctx.entOf(id), a, x, y, f;
     switch (e[0]) {
-      case 'gsw': v.goRaise = { t: t, up: e[3], on: e[4] }; v.goCut = undefined; if (q || !p) return; if (S0) S0.play('goraise', p.x, p.y, e[3] < 0.6 ? 1 : 0, me ? 1 : 0.8); f = tipOf(p); spray(f[0], f[1], 8, 90, [E[4], E[3], D[4]], undefined, 0, 0.3); return;
+      case 'gwr': if (PA.Titan) PA.Titan.onWar(e, t, ctx); return;      // V0.50
+      case 'awe': if (PA.Titan) PA.Titan.onAwe(e, t, ctx); return;
+      case 'gsw': v.goRaise = { t: t, up: e[3], on: e[4], bury: e[5] }; v.goCut = undefined; if (q || !p) return; if (S0) S0.play('goraise', p.x, p.y, e[3] < 0.6 ? 1 : 0, me ? 1 : 0.8); if (e[5]) return; f = tipOf(p); spray(f[0], f[1], 8, 90, [E[4], E[3], D[4]], undefined, 0, 0.3); return;
       case 'gsl':
-        a = e[3]; x = e[4]; y = e[5]; v.goCut = t; v.goAng = a; if (q) return; f = p && champ(p); shot('cut', x, y, 0.34, { a: a, red: f });
+        a = e[3]; x = e[4]; y = e[5]; v.goCut = t; v.goAng = a; if (q) return; if (PA.Titan && e[2] === PA.Titan.W) { PA.Titan.swing(a, x, y, me, p, t, v); return; } f = p && champ(p); shot('cut', x, y, 0.34, { a: a, red: f });
         if (S0) S0.play('gocleave', x, y, undefined, me ? 1 : 0.85); X.dust(x + Math.cos(a) * 30, y + Math.sin(a) * 30, 14, 90);
         RS.add('arc', { x: x, y: y, r: WP[BL].range, a: a, half: 1.2, th: 13, m: 'iron', dim: 0.6, at: 0.3, t: 1 }); RS.mark('arc', { x: x, y: y, r: WP[BL].range - 6, a: a, half: 1.18, th: 7, m: 'iron', t: 7 });      // 地上一道長長的劍痕
         if (me) X.shake(4.5, 0.25); else if (seen(x, y)) X.shake(2.4, 0.2); return;
@@ -194,17 +202,22 @@
       case 'gwl':
         x = e[3]; y = e[4]; a = e[5]; if (q) return; shot('crack', x + Math.cos(a) * 9, y + Math.sin(a) * 9, 7, { a: a }); rubble(x + Math.cos(a) * 8, y + Math.sin(a) * 8, 13, 130, a + Math.PI, 1.3, 120); spray(x, y, 18, 130, [D[4], D[3], D[2]], a + Math.PI, 1.2, 0.8); X.dust(x, y, 14, 80);
         if (S0) S0.play('gocrash', x, y, undefined, mine ? 1 : 0.8); if (mine) { X.hitstop(X.STOP.big); X.shake(10, 0.5); } else if (seen(x, y)) X.shake(4, 0.3); RS.mark('scorch', { x: x, y: y + 3, r: 14, m: 'stone', t: 5 }); return;
-      case 'gtx': f = Math.sqrt((e[3] - e[6]) * (e[3] - e[6]) + (e[4] - e[7]) * (e[4] - e[7])); v.goFly = { t: t, dur: e[5], len: f }; if (q) return; if (S0) S0.play('gotoss', e[6], e[7], undefined, mine ? 1 : 0.7); X.dust(e[6], e[7] + 6, 8, 60); if (mine) X.shake(3, 0.2); return;
+      case 'gtx': if (!q && isTitan(C.get(ctx.charOfId(by).id))) { X.dust(e[6], e[7] + 8, 16, 110); rubble(e[6], e[7] + 8, 7, 110, undefined, 0, 120); X.ring(e[6], e[7] + 6, 8, 44, 0.3, D[4]); X.shake(mine ? 7 : seen(e[6], e[7]) ? 3 : 0, 0.3); }      // V0.50：擲出去的動作更大
+        f = Math.sqrt((e[3] - e[6]) * (e[3] - e[6]) + (e[4] - e[7]) * (e[4] - e[7])); v.goFly = { t: t, dur: e[5], len: f }; if (q) return; if (S0) S0.play('gotoss', e[6], e[7], undefined, mine ? 1 : 0.7); X.dust(e[6], e[7] + 6, 8, 60); if (mine) X.shake(3, 0.2); return;
       case 'gld':
         x = e[3]; y = e[4]; v.goFly = null; v.goBoost = t + 3; if (q) return; shot('land', x, y, 0.62, { r: e[5], foe: foeOf(id) }); rubble(x, y, 9, 150, undefined, 0, 110); spray(x, y, 18, 190, [D[4], D[3], '#ffffff'], undefined, 0, 0.5); X.ring(x, y, 8, e[5], 0.3, '#ffffff');
-        if (S0) S0.play('goland', x, y, undefined, mine ? 1 : 0.8); if (mine) { X.shake(8, 0.4); if (e[6]) X.hitstop(X.STOP.big); } else if (seen(x, y)) X.shake(3.5, 0.25); RS.mark('crack', { x: x, y: y + 3, r: 30, m: 'stone', t: 5 }); RS.add('ring', { x: x, y: y, r: e[5] - 4, th: 6, m: 'dust', dim: 1, at: 0.5, t: 0.9 }); return;
+        if (S0) S0.play('goland', x, y, undefined, mine ? 1 : 0.8); if (mine) { X.shake(8, 0.4); if (e[6]) X.hitstop(X.STOP.big); } else if (seen(x, y)) X.shake(3.5, 0.25); RS.mark('crack', { x: x, y: y + 3, r: 30, m: 'stone', t: 5 }); RS.add('ring', { x: x, y: y, r: e[5] - 4, th: 6, m: 'dust', dim: 1, at: 0.5, t: 0.9 });
+        if (isTitan(C.get(ctx.charOfId(by).id))) {        // V0.50：震波更明顯（範圍、傷害一樣）
+          rubble(x, y, 12, 210, undefined, 0, 170); spray(x, y, 30, 260, [D[4], D[3], E[3]], undefined, 0, 0.7); X.ring(x, y, 4, e[5], 0.42, E[3]); X.ring(x, y, 12, e[5] - 2, 0.55, '#ffffff'); X.dust(x, y, 20, 120); X.shake(mine ? 13 : seen(x, y) ? 6 : 0, 0.55); RS.mark('crack', { x: x, y: y + 3, r: 56, n: 9, th: 3, m: 'stone', t: 6 });
+        }
+        return;
     }
   }
-  function reset() { bits.length = shots.length = scars.length = 0; asks = {}; glowOf = {}; }
+  function reset() { bits.length = shots.length = scars.length = 0; asks = {}; glowOf = {}; if (PA.Titan) PA.Titan.reset(); }
 
   // 給 HUD 的（格式見 server/goliath.js 的 me.gl、me.gq、me.bs2）
   var HO = {};
-  function hudOf(mm) { var l = mm.gl; HO.on = !!l; HO.ask = l ? l[0] : 0; HO.left = l ? l[1] : 0; HO.champ = l ? l[2] : 0; HO.mates = !!(l && l[3]); HO.gq = mm.gq || null; HO.boost = mm.bs2 || 0; return HO; }
+  function hudOf(mm) { var l = mm.gl; HO.on = !!l; HO.ask = l ? l[0] : 0; HO.left = l ? l[1] : 0; HO.champ = l ? l[2] : 0; HO.mates = !!(l && l[3]); HO.gq = mm.gq || null; HO.boost = mm.bs2 || 0; HO.war = mm.wa || null; return HO; }
 
   // 體力不夠、舉不起來（V0.49.1；伺服器的 'dry'）
   function tired(e, H) { var w = e && WP[e.w]; if (w && w.heft && w.heft.stamina) H.toast('體力不足：揮一刀要 ' + Math.round(w.heft.stamina * 100) + '% 體力', '#c9c6d2'); }
@@ -217,6 +230,7 @@
     };
   }
   PA.Colossus = {
+    kit: { img: img, mid: mid, seen: seen, foeOf: foeOf, bit: bit, spray: spray, rubble: rubble, shot: shot },      // titan.js（V0.50）共用
     isMine: isMine, isGoliath: isGoliath, marked: marked, hudOf: hudOf, rise: guard('rise', rise, false, 0), pose: guard('pose', pose, false, 0), over: guard('over', over, true), drawMark: guard('drawMark', drawMark, true), drawGround: guard('drawGround', drawGround, true), drawTop: guard('drawTop', drawTop, true),
     update: guard('update', update), ambient: guard('ambient', ambient), step: guard('step', step), onHit: guard('onHit', onHit), onSkill: guard('onSkill', onSkill, false, true), onEvent: guard('onEvent', onEvent), tired: guard('tired', tired), reset: reset,
     debug: { calls: calls, errs: errSeen, lists: { bits: bits, shots: shots, scars: scars }, get asks() { return asks; }, store: store }

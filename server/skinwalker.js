@@ -73,6 +73,7 @@ const EV = {
   // V0.43（魅影）：qsl / qmb / qbl 都是第 1 格
   qfs: [1, 2],
   // V0.45（歌利亞）：gsw / gsl 都是第 1 格
+  awe: [1, 2],                                          // V0.50
   gsh: [1, 2], gwl: [1, 2], gtx: [1, 2], gld: [1, 2],
   // V0.47（樂團指揮）：opd / oms / ome / ohs 都是第 1 格；opg 送出的時候就已經是化名
   obt: [1, 2], opg: null,

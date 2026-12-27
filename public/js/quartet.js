@@ -14,9 +14,9 @@
 (function () {
   'use strict';
   var PA = window.PA, CFG = PA.CFG, FL = CFG.FL, ACT = PA.ACT, W = PA.WEAPONS, C = PA.CHARACTERS, SPOSE = PA.STORY.POSE, TAU = Math.PI * 2, g = null;
-  var V0 = PA.Vampire, WD = PA.Wendigo, LI = PA.Lich, BL = PA.Blademan, GO = PA.Goliath, IX = PA.weaponConfig.index;
+  var V0 = PA.Vampire, WD = PA.Wendigo, LI = PA.Lich, BL = PA.Blademan, GO = PA.Goliath, PG = PA.Paragon, IX = PA.weaponConfig.index;
   var HOLD = {}; HOLD[IX.claws] = 'claws'; HOLD[IX.nightfeast] = 'cup'; HOLD[IX.lance] = 'spear';
-  var OWN = { slick: [IX.claws, IX.nightfeast, IX.lance], antler: [IX.halberd], crown: [IX.scroll], mask: [IX.blade], goliath: [IX.colossusblade] };
+  var OWN = { slick: [IX.claws, IX.nightfeast, IX.lance], antler: [IX.halberd], crown: [IX.scroll], mask: [IX.blade], goliath: [IX.colossusblade], paragon: [IX.titansword] };
   var STEPS = 48, SPEND = 3, KEEP = 360, store = {}, lru = [], spent = 0, errSeen = {}, last = {};
   function FX() { return PA.FX; }
   function ms() { return window.performance && performance.now ? performance.now() : Date.now(); }
@@ -25,15 +25,15 @@
   function levelOf(c, e) { return c.hunger ? C.hungerOfBits(c, e.ps || 0) : 0; }
   // 手上這把武器是畫在角色圖裡（或這裡）的
   function owns(c, w) { var k = kindOf(c); return !!k && (OWN[k].indexOf(w) >= 0 || (k === 'crown' && !!W[w] && !!W[w].fists)); }
-  function lift(c, e) { return c.look.head === 'antler' ? WD.LIFTS[levelOf(c, e)] : (c.look.head === 'crown' ? LI.LIFT + 3 : (c.look.head === 'goliath' ? GO.LIFT : 8)); }
+  function lift(c, e) { return c.look.head === 'antler' ? WD.LIFTS[levelOf(c, e)] : (c.look.head === 'crown' ? LI.LIFT + 3 : (c.look.head === 'goliath' ? GO.LIFT : (c.look.head === 'paragon' ? PG.LIFT : 8))); }
 
   // ---------------------------------------------------------------- 長兵器的圖：第一次用到才算；這一幀算太久就先用上一張
   function canvasOf(s) { var c = document.createElement('canvas'), q, im; c.width = s.w; c.height = s.h; q = c.getContext('2d'); im = q.createImageData(s.w, s.h); im.data.set(s.d); q.putImageData(im, 0, 0); c.px = s.x; c.py = s.y; return c; }
   function poleImg(kind, look, ang, p, lv, cut) {
-    var q = ((Math.round(ang / TAU * STEPS) % STEPS) + STEPS) % STEPS, pp = Math.round(p * 10) / 10, key = kind + lv + ',' + q + ',' + pp + ',' + (cut || 0), c = store[key], t0, a, s;
+    var ST = kind === 'paragon' ? 72 : STEPS, q = ((Math.round(ang / TAU * ST) % ST) + ST) % ST, pp = Math.round(p * 10) / 10, key = kind + lv + ',' + q + ',' + pp + ',' + (cut || 0), c = store[key], t0, a, s;
     if (c) return c;
     if (spent > SPEND && last[kind + lv]) return last[kind + lv];
-    t0 = ms(); a = q / STEPS * TAU; s = kind === 'slick' ? V0.spear(look, a, pp) : (kind === 'antler' ? WD.halberd(look, a, pp, lv, cut) : (kind === 'goliath' ? GO.blade(look, a, pp) : BL.katana(look, a, pp)));
+    t0 = ms(); a = q / ST * TAU; s = kind === 'slick' ? V0.spear(look, a, pp) : (kind === 'antler' ? WD.halberd(look, a, pp, lv, cut) : (kind === 'goliath' ? GO.blade(look, a, pp) : kind === 'paragon' ? PG.blade(look, a, pp, lv, cut) : BL.katana(look, a, pp)));
     c = store[key] = canvasOf(s); lru.push(key); if (lru.length > KEEP) delete store[lru.shift()]; spent += ms() - t0; return (last[kind + lv] = c);
   }
   // 每一幀叫一次：這一幀可以花的時間重新算起
@@ -86,7 +86,7 @@
       if (s.empty && W[e.w] && W[e.w].fists) s.swing = swing(v, now, [e.w], 0.12);
       return LI.pick(s);
     }
-    if (k === 'goliath') return PA.Colossus ? PA.Colossus.pose(e, v, now, s) : GO.pick(s);      // V0.45
+    if (k === 'goliath' || k === 'paragon') return PA.Colossus ? PA.Colossus.pose(e, v, now, s) : (k === 'paragon' ? PG : GO).pick(s);      // V0.45、V0.50
     if (k === 'mask') { s.aim = act === ACT.CHAR_HOLD; if (cast === 'collapse') s.crush = ct; s.swing = swing(v, now, OWN.mask, 0.16); return BL.pick(s); }
     return -1;
   }
@@ -99,11 +99,11 @@
   // ---------------------------------------------------------------- 人的上面：長兵器、手上的光、舉盾的弧
   function spot(ch, dir, p, key, i, x, y) { var I = ch.info[dir][p], q = I && I[key]; if (q && i !== undefined) q = q[i]; return q ? [x - ch.ax + q[0], y - ch.ay + q[1]] : null; }
   function fist(x, y, a, b) { g.fillStyle = a; g.fillRect(Math.round(x) - 1, Math.round(y) - 1, 3, 3); g.fillStyle = b; g.fillRect(Math.round(x) - 1, Math.round(y) - 1, 2, 1); }
-  var FIST = { slick: ['#c9c2d2', '#ffffff'], antler: ['#5d6272', '#a9b5d0'], mask: ['#26242e', '#5c5a6c'], goliath: ['#2b2d36', '#6d7280'] };
+  var FIST = { slick: ['#c9c2d2', '#ffffff'], antler: ['#5d6272', '#a9b5d0'], mask: ['#26242e', '#5c5a6c'], goliath: ['#2b2d36', '#6d7280'], paragon: ['#2b2d36', '#6d7280'] };
   function weapon(e, ch, c, p, dir, x, y, k, lv) {
     var q = ch.wp[p], h, a, im, r, H = FIST[k]; if (!q) return null;
     h = spot(ch, dir, p, 'grip', undefined, x, y) || spot(ch, dir, p, 'hands', 1, x, y); if (!h) return null;
-    a = e.aim + q.a; im = poleImg(k, c.look, a, q.p, lv); g.drawImage(im, Math.round(h[0]) - im.px, Math.round(h[1]) - im.py);
+    a = e.aim + q.a; im = poleImg(k, c.look, a, q.p, lv, q.cut); g.drawImage(im, Math.round(h[0]) - im.px, Math.round(h[1]) - im.py);
     if (!ch.info[dir][p].grip || k !== 'antler') fist(h[0], h[1], H[0], H[1]);
     if (q.g2) { r = q.g2 / Math.sqrt(1 + q.p * q.p); fist(h[0] + Math.cos(a) * r, h[1] + Math.sin(a) * r, H[0], H[1]); }
     return { x: h[0], y: h[1], a: a, c: 1 / Math.sqrt(1 + q.p * q.p) };
@@ -130,6 +130,7 @@
       if ((e.fl & FL.BLOCK) && e.w === IX.halberd) guardArc(e, c, now, x, y, lv);
       return;
     }
+    if (k === 'paragon') { if (PA.Colossus) PA.Colossus.over(gg, e, v, now, x, y, ch, p, dir); if (e.w === IX.titansword && !bare) weapon(e, ch, c, p, dir, x, y, k, PA.Titan ? PA.Titan.hot(e, now) : 0); return; }      // V0.50：甲縫的光在劍的底下
     if (k === 'goliath') { if (e.w === IX.colossusblade && !bare && !(ch.wp[p] && ch.wp[p].back)) weapon(e, ch, c, p, dir, x, y, k, 0); if (PA.Colossus) PA.Colossus.over(gg, e, v, now, x, y, ch, p, dir); return; }      // V0.45
     if (k === 'slick') {
       if (act === ACT.CHAR_CAST) for (i = 0; i < 2; i++) { h = spot(ch, dir, p, 'hands', i, x, y); if (!h) continue; kk = Math.round(Math.sin(now * 9 + i * 3)); g.fillStyle = f ? '#ff6b7a' : '#c8102e'; F.pdisc(g, h[0] + Math.cos(e.aim) * 3, h[1] + Math.sin(e.aim) * 3 + kk, 2); g.fillStyle = '#ffd0d6'; g.fillRect(Math.round(h[0] + Math.cos(e.aim) * 3), Math.round(h[1] + Math.sin(e.aim) * 3 + kk) - 1, 1, 1); }
@@ -155,10 +156,10 @@
   function onCast(v, kind, t) { v.qKind = kind; v.qAt = t; }
   // 倒下：記住面向哪裡、第幾級、手上有沒有長兵器
   function fell(corpse, c, e) {
-    if (!kindOf(c) || !e) return; corpse.face = ((Math.round(e.aim / (Math.PI / 4)) % 8) + 8) % 8; corpse.qLv = levelOf(c, e); corpse.qPole = (c.look.head === 'antler' && e.w === IX.halberd && !((e.ps || 0) & 2)) || (c.look.head === 'mask' && e.w === IX.blade) || c.look.head === 'goliath';
+    if (!kindOf(c) || !e) return; corpse.face = ((Math.round(e.aim / (Math.PI / 4)) % 8) + 8) % 8; corpse.qLv = levelOf(c, e); corpse.qPole = (c.look.head === 'antler' && e.w === IX.halberd && !((e.ps || 0) & 2)) || (c.look.head === 'mask' && e.w === IX.blade) || c.look.head === 'goliath' || c.look.head === 'paragon';
   }
   // 屍體：五格逐格倒下；最後各自散掉——吸血鬼化成灰、溫迪戈結霜碎開、巫妖被靈火燒完、利刃化成黑煙
-  var GONE = { slick: ['#ff6b7a', '#8c1220', '#3a3440'], antler: ['#ffffff', '#9fd8ff', '#5d7fa0'], crown: ['#d8fff0', '#5dffc4', '#1f8f6c'], mask: ['#8a2636', '#2c2836', '#121018'], goliath: ['#8d93a4', '#3b3d47', '#17181d'] }, MOD = { slick: V0, antler: WD, crown: LI, mask: BL, goliath: GO };      // 歌利亞（V0.45）：化成鐵屑
+  var GONE = { slick: ['#ff6b7a', '#8c1220', '#3a3440'], antler: ['#ffffff', '#9fd8ff', '#5d7fa0'], crown: ['#d8fff0', '#5dffc4', '#1f8f6c'], mask: ['#8a2636', '#2c2836', '#121018'], goliath: ['#8d93a4', '#3b3d47', '#17181d'], paragon: ['#d23a22', '#3b3d47', '#17181d'] }, MOD = { slick: V0, antler: WD, crown: LI, mask: BL, goliath: GO, paragon: PG };      // 歌利亞（V0.45）：化成鐵屑
   function hash(a, b) { var h = (a * 374761393 + b * 668265263) >>> 0; h = ((h ^ (h >>> 13)) * 1274126177) >>> 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
   function goneImg(ch, k, dir, p, f) {
     var key = 'g' + k + ch.lv + dir + ',' + p + ',' + f, c = store[key], n = ch.cell, src, q, im, d, x, y, i, r, th = (f + 1) / 10, P = GONE[k]; if (c) return c;

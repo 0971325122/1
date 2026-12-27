@@ -103,6 +103,7 @@ const SUITES = [
   ['夢魘的定位與分工（V0.49）', 'test/v49-roles.js'],
   ['夢魘看定位的戰術、識破、真人（V0.49）', 'test/v49-squad.js'],
   ['夢魘的角色組合戰術（V0.49）', 'test/v49-combo.js'],
+  ['測試用角色「歌利亞勇士」（V0.50）', 'test/v50-paragon.js'],
   ['劇本模式（V0.13）', 'test/v13-story.js'],
   ['劇本模式：第二天起（V0.13）', 'test/v13-story-days.js'],
   ['劇本模式：最後一場到收尾（V0.13）', 'test/v13-story-end.js'],

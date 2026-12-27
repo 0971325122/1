@@ -965,7 +965,7 @@
    * 真的升級了還沒算好，就先用低一級的圖頂著，不會讓畫面停下來；第 0 級一定要有，還沒好就當場算完。
    * 全白、黑影兩張剪影第一次用到才做。大廳、小頭像、倒在地上的樣子只要其中一格，用 quartFrame() 單獨算，不必等整張。
    */
-  var QART = { slick: PA.Vampire, antler: PA.Wendigo, crown: PA.Lich, mask: PA.Blademan, goliath: PA.Goliath }, qJobs = {}, qQueue = [], qSent = {}, qFrames = {}, qWorker = null, qTick = 0;
+  var QART = { slick: PA.Vampire, antler: PA.Wendigo, crown: PA.Lich, mask: PA.Blademan, goliath: PA.Goliath, paragon: PA.Paragon }, qJobs = {}, qQueue = [], qSent = {}, qFrames = {}, qWorker = null, qTick = 0;
   function quartOf(look) { return look && look.tall && QART[look.head] ? QART[look.head] : null; }
   function qJob(idx, lv) { return qJobs[idx + ':' + lv] || (qJobs[idx + ':' + lv] = quartOf(lookOf(idx)).maker(lookOf(idx), lv)); }
   function tint(sheet, col) { var c = mk(sheet.width, sheet.height), g = ctxOf(c); g.drawImage(sheet, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = col; g.fillRect(0, 0, c.width, c.height); return c; }
@@ -984,6 +984,9 @@
     if (l < lv) qWant(idx, lv); else if (lv < 4 && quartOf(lookOf(idx)) === QART.antler) qWant(idx, lv + 1);      // 現在這一級有了：先準備下一級
     return charCache[key + l];
   }
+  // 請同一個背景執行緒算一張特效影格（V0.50）：art 模組名、fn 函式名、args 參數；算好叫 back({ w, h, d })。沒有背景執行緒回傳 false，自己算
+  var artBack = {}, artN = 0;
+  function artJob(art, fn, args, back) { if (!qWorker) return false; var k = 'art:' + (++artN); artBack[k] = back; qWorker.postMessage({ key: k, art: art, fn: fn, args: args }); return true; }
   // 排一張圖集：交給背景執行緒，沒有就自己排隊
   function qWant(idx, lv) {
     var k = 'q:' + idx + ':' + lv; if (charCache[k] || qSent[k]) return; qSent[k] = 1;
@@ -991,7 +994,7 @@
       try {
         if (typeof window.Worker !== 'function') throw 0;
         qWorker = new window.Worker('/js/quartworker.js');
-        qWorker.onmessage = function (m) { var d = m.data, q = d.key.split(':'); if (!charCache[d.key]) charCache[d.key] = genQuartet(+q[1], +q[2], d.T, d); };
+        qWorker.onmessage = function (m) { var d = m.data, q = d.key.split(':'); if (d.art) { if (artBack[d.key]) artBack[d.key](d); delete artBack[d.key]; return; } if (!charCache[d.key]) charCache[d.key] = genQuartet(+q[1], +q[2], d.T, d); };
         qWorker.onerror = function () { qWorker = false; for (var j in qSent) if (!charCache[j]) { var q = j.split(':'); qQueue.push([+q[1], +q[2]]); } };      // 開不起來（單一檔案的單機版）：還沒好的自己算
       } catch (e) { qWorker = false; }
     }
@@ -1003,10 +1006,13 @@
     if (charCache['q:' + q[0] + ':' + q[1]] || qJob(q[0], q[1]).step()) { if (!charCache['q:' + q[0] + ':' + q[1]]) charCache['q:' + q[0] + ':' + q[1]] = genQuartet(q[0], q[1]); qQueue.shift(); }
     return !qQueue.length;
   }
+  // 靜止的圖（大廳、小頭像）：記號色的縫直接塗成暗紅；遊戲裡會動的光在 colossus.js
+  function seamGlow(d, M) { for (var i = 0; i < d.length; i += 4) if (d[i + 3] && d[i] === M[0] && d[i + 1] === M[1] && d[i + 2] === M[2]) { d[i] = 210; d[i + 1] = 58; d[i + 2] = 34; } }
   // 只要一格：{ img, cell, info, wp }
   function quartFrame(idx, lv, pose, dir) {
     var k = [idx, lv, pose, dir].join(), f = qFrames[k], o, g, im; if (f) return f;
     o = quartOf(lookOf(idx)).maker(lookOf(idx), lv).one(pose, dir);
+    if (lookOf(idx).head === 'paragon') seamGlow(o.d, PA.Paragon.SEAM);      // V0.50：甲縫永遠透著光
     f = qFrames[k] = { img: mk(o.cell, o.cell), cell: o.cell, info: o.info, wp: o.wp }; g = ctxOf(f.img); im = g.createImageData(o.cell, o.cell); im.data.set(o.d); g.putImageData(im, 0, 0); return f;
   }
   // 倒在地上的樣子（頭朝右，畫的時候再旋轉）：吸血鬼仰面、頭在後面，所以拿朝左的那一格
@@ -1358,7 +1364,7 @@
     if (look && look.tall && look.head === 'yulefiend') { drawYuleDown(r, look, true); return c; }      // 聖誕魔人（V0.21）
     if (look && look.tall && look.head === 'maestro') { drawMaestroDown(r, look, true); return c; }      // 樂團指揮（V0.47）
     if (look && look.tall && look.head === 'phantom') { drawPhantomDown(r, look, true); return c; }      // 魅影（V0.43）
-    if (look && look.tall && look.head === 'goliath') { drawGoliathDown(r, look); return c; }      // 歌利亞（V0.45）
+    if (look && look.tall && (look.head === 'goliath' || look.head === 'paragon')) { drawGoliathDown(r, look); return c; }      // 歌利亞（V0.45）
     if (look && look.tall && look.head === 'fortuna') { drawFortunaDown(r, look, true); return c; }      // 福爾圖娜（V0.33）
     if (look && look.tall && look.head === 'miko') { drawMikoDown(r, look, true); return c; }      // 巫女（V0.27）
     if (look && look.tall && look.head === 'skinwalker') { drawSkinwalkerDown(r, look, true); return c; }      // 皮行者（V0.17）
@@ -1618,6 +1624,7 @@
     if (WIX.baton >= 0) list[WIX.baton] = { img: pix(['............', 'oooooooooooo', 'occwwwwwwwwo', 'oooooooooooo'], { o: '#14121c', c: '#b08c6c', w: '#ffffff' }), px: 2, py: 2, hold: 3, len: 11 };      // 指揮棒（V0.47）：畫在角色圖裡，這張是後備
     if (WIX.lighthammer >= 0) list[WIX.lighthammer] = { img: pix(['........wwww', 'oooooooowyyw', 'oyyyyyyywyyw', 'oooooooowyyw', '........wwww'], { o: '#14121c', w: '#fff6d8', y: '#d9a83a' }), px: 2, py: 2, hold: 3, len: 11 };      // 光之巨錘（V0.36）：平常不顯現、揮的時候畫在 liturgy.js，這張只有圖鑑在用
     if (WIX.colossusblade >= 0) list[WIX.colossusblade] = { img: pix(['.........oooooooooooo.', 'oooooooooGGGGGGGGGGGwo', 'oTTTTTTooggggggggggwwo', 'oooooooooGGGGGGGGGGGwo', '.........oooooooooooo.'], { o: '#14121c', T: '#3c2b28', G: '#8d93a4', g: '#33353f', w: '#ffffff' }), px: 3, py: 2, hold: 3, len: 20 };      // 大劍（V0.45）：手上的由 quartet.js 畫，這張是後備
+    if (WIX.titansword >= 0) list[WIX.titansword] = { img: pix(['........oooooooooooooooooo.', 'oooooooowGGGGGGGGGGGGGGGGwo', 'oTTTTTooGrrrrrrrrrrrrrGGGwo', 'oooooooowGGGGGGGGGGGGGGGGwo', '........oooooooooooooooooo.'], { o: '#14121c', T: '#3c2b28', G: '#8d93a4', r: '#33353f', w: '#ffffff' }), px: 3, py: 2, hold: 3, len: 24 };      // 巨劍（V0.50）：後備
     if (WIX.shide >= 0) list[WIX.shide] = { img: pix(['.www...', '..WWW..', '...www.', '..WWW..'], { w: '#ffffff', W: '#d8d0cc' }), px: 3, py: 2, hold: 0, len: 6 };
     // 骨爪（皮行者，V0.17）：畫在角色圖裡（武器的 body），武器欄和擊殺訊息用圖示 'weapon:boneclaw'；這裡放一張後備的圖
     if (WIX.boneclaw >= 0) list[WIX.boneclaw] = { img: pix(['..oooooooo.', '.oRwwwwwwwo', 'oRRoooooooo', 'oRRwwwwwwwo', 'oRRoooooooo', '.oRwwwwwwwo', '..oooooooo.'], { o: '#14121c', R: '#7a2f2c', w: '#e8dcc0' }), px: 2, py: 3, hold: 3, len: 10 };
@@ -1792,6 +1799,8 @@
     'weapon:phscythe': ['...wwwww....', '..wGGGGGwoo.', '.wGGmm.Gwko.', '.wGm....oko.', 'wGm.....oko.', 'wm......oko.', 'w......oko..', '.......oko..', '......oko...', '......oko...', '.....oko....', '.....oo.....'],
     // ---- V0.45（歌利亞）：大劍、撞牆、被動、兩個技能
     'weapon:colossusblade': ['.........www', '........wGGw', '.......wGGGw', '......wGGGw.', '.....wGGGw..', '....wGGGw...', '...wGGGw....', '.g.wGGw.....', '..ggww......', '..kgg.......', '.kk..g......', 'k...........'],
+    'weapon:titansword': ['........wwww', '.......wGrGw', '......wGrGGw', '.....wGrGGw.', '....wGrGGw..', '...wGrGGw...', '.g.GrGGw....', '.ggrGGw.....', '..gggw......', '..kggg......', '.kk..gg.....', 'kk..........'],      // V0.50
+    'passive:war': ['.....R......', '....RR..R...', '...RrR.RR...', '...RrrRrR...', '..RrwwrrR...', '..RrwwwrR.w.', '...RrwrR.wGw', '....RRR.wGw.', '..g....wGw..', '..gg..wGw...', '...ggwGw....', '..kkggg.....'],
     'weapon:shield_crash': ['..oooooooooo', '..oGGoGGGoGG', '..ooGooooooo', '..GoGGGoGGGo', 'r.oooGooGooo', 'rrGGooooGGGo', 'r.oooGooooGo', '..GGoGGoGGGo', '..ooooGooooo', '..oGGGoGGoGG', '..oooooooooo', '............'],
     'passive:plating': ['............', '.ooooooooo..', 'oGwGGGGGGgo.', 'oGGkGGGkGgo.', 'oGGGGGGGGgo.', 'ooooooooooo.', '.oGwGGGGGGgo', '.oGGkGGGkGgo', '.oGGGGGGGGgo', '.ooooooooooo', '..oggggggo..', '...oooooo...'],      // V0.47.1：一層疊一層的鐵片
     'passive:goliath': ['.oooooooooo.', '.oGGGGGGGGo.', '.oGwGGGGGGo.', '.oGGGGGGGGo.', '.ookkkkkkoo.', '.oGGGGGGGGo.', 'ooGGGggGGGoo', 'oGGGGggGGGGo', 'oGGGGggGGGGo', 'oGGGGggGGGGo', 'oggggggggggo', 'oooooooooooo'],
@@ -2021,10 +2030,11 @@
   function drawQuart(g, Wc, Hc, ch, pose, dir, lv, scale) {
     var A = quartOf(ch.look), P = pose === 2 ? A.POSE.WALK : pose, f = quartFrame(ch.idx, lv, P, dir), n = f.cell, k = scale || Math.max(1, Math.floor((Math.min(Wc, Hc) + 8) / (n > 64 ? 62 : 28))), x = Math.round(Wc / 2 - n / 2 * k), y = Math.round(Hc / 2 - n / 2 * k), w, h, a, im, c;
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, Wc, Hc); g.imageSmoothingEnabled = false;
-    var back = f.wp && f.wp.back, sx = 0, sy = 0;
+    var back = f.wp && f.wp.back, sx = 0, sy = 0, far = ch.look.head === 'paragon' && Hc > 100;
+    if (far) { h = f.info.grip; a = dir * Math.PI / 4 + f.wp.a; w = A.LEN * A.SCALE; sx = -Math.round((h[0] - n / 2 + Math.cos(a) * w) * k * 0.4); sy = -Math.round((h[1] - n / 2 + Math.sin(a) * w) * k * 0.4); x += sx; y += sy; }      // V0.50：扛在肩上的巨劍比人還長，一樣往反方向挪
     if (back) { h = f.info.grip; a = dir * Math.PI / 4 + f.wp.a; w = A.LEN * A.SCALE; sx = -Math.round((h[0] - n / 2 + Math.cos(a) * w) * k * 0.34); sy = -Math.round((h[1] - n / 2 + Math.sin(a) * w) * k * 0.34); x += sx; y += sy; }      // V0.47.1：整個人往劍的反方向挪一點，劍尖才不會被框切掉
     g.fillStyle = 'rgba(10,8,16,0.38)'; g.fillRect(((Wc - 17 * k) >> 1) + sx, (Hc >> 1) + 7 * k + sy, 17 * k, 4 * k); if (!back) g.drawImage(f.img, x, y, n * k, n * k);      // back：V0.45，拖在身後的大劍先畫
-    if (f.wp && (scale || Hc > 60) && (w = A.halberd || A.katana || A.blade)) { h = f.info.grip || f.info.hands[1]; a = dir * Math.PI / 4 + f.wp.a; im = w(ch.look, a, f.wp.p, lv); c = mk(im.w, im.h); var q = ctxOf(c), d = q.createImageData(im.w, im.h); d.data.set(im.d); q.putImageData(d, 0, 0); g.drawImage(c, x + (h[0] - im.x) * k, y + (h[1] - im.y) * k, im.w * k, im.h * k); }
+    if (f.wp && (scale || Hc > 60) && (ch.look.head !== 'paragon' || far) && (w = A.halberd || A.katana || A.blade)) { h = f.info.grip || f.info.hands[1]; a = dir * Math.PI / 4 + f.wp.a; im = w(ch.look, a, f.wp.p, lv); c = mk(im.w, im.h); var q = ctxOf(c), d = q.createImageData(im.w, im.h); d.data.set(im.d); q.putImageData(d, 0, 0); g.drawImage(c, x + (h[0] - im.x) * k, y + (h[1] - im.y) * k, im.w * k, im.h * k); }
     if (back) g.drawImage(f.img, x, y, n * k, n * k);
   }
   // lv：「無止境的飢餓」第幾級（V0.7.2，圖鑑裡比較各級的樣子用）；scale：指定放大倍率（不給就照框的大小算）
@@ -2235,7 +2245,7 @@
     tick: function () { for (var i = 0; i < lazies.length; i++) lazies[i].tick(); if (qQueue.length && ++qTick % 5 === 0) qStep(); },
     // V0.37：一開遊戲就請背景執行緒先算這幾個角色的圖集；沒有背景執行緒的時候回傳還要不要繼續叫（一次算一個姿勢）
     warm: function (list) { (list || []).forEach(function (c) { if (quartOf(c.look)) qWant(c.idx, 0); }); return qStep(); },
-    quartOf: quartOf,
+    quartOf: quartOf, artJob: artJob,
     bats: bats, wings: wings, wingsBig: wingsBig,
     hasIcon: function (kind, id) { return !!ICON_ROWS[kind + ':' + id]; },      // 有沒有這個圖示（V0.9.4：角色自己的技能組圖示，沒有就用通用的）
     // V0.8（巫妖）：陰影分身用的剪影（整張角色圖塗成暗紫色）；安息之臂的手（reach 往上伸、slam 捶在地上；dark = 陰影放的那一種）

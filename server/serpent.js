@@ -107,7 +107,7 @@ function install(Room, T) {
         const heavy = this.unmovable(q), free = !q.grabbedBy && !q.pin && !q.nl && !this.aloft(q);
         const res = this.damage(q, own, inner ? k.damage : k.outer, {
           kind: 'skill', w: t.w, dir, x: q.x, y: q.y, nocrit: true, fin: inner,
-          kb: heavy || inner ? 0 : k.knockback, stun: heavy ? 0 : (inner ? k.stun : k.launch)
+          kb: heavy || inner ? 0 : k.knockback, stun: heavy && !this.openStun(q) ? 0 : (inner ? k.stun : k.launch)
         });
         if (res === 3) continue;
         n++;

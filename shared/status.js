@@ -89,7 +89,8 @@
     { key: 'gdb', name: '保存神域', off: 'domain' },
     { key: 'ob', name: '漆黑之神的加護', off: 'oath' },
     { key: 'pv', name: '保存', off: 'relic' },
-    { key: 'ofr', name: '供奉', off: 'offering' }
+    { key: 'ofr', name: '供奉', off: 'offering' },
+    { key: 'war', name: '越戰越勇', off: 'halfN' }
   ];
   // ---------------------------------------------------------------- 永久成長與保命：完全不影響（列出來是為了寫清楚，程式不看）
   var KEEP = [
@@ -147,7 +148,7 @@
       bat: 0, katana: 0, dagger: 0, machete: 0, shield: 0, pistol: 0, rifle: 0, sniper: 0, shotgun: 0, skull_crusher: 0, fists: 0, fireaxe: 0, hammer: 0, polearm: 0, smg: 0, lmg: 0, revolver: 0,
       knuckle_barrage: 0, ground_pound: 0, overdrive_rush: 0, frag: 0, flash: 0, smoke: 0, execution_dive: 0, dragon_fist: 0, flay: 0, headshot: 0,
       blade: 0, starvation: 0, claws: 0, nightfeast: 0, halberd: 0, bleed: 0, lance: 0, zbite: 0, zclaw: 0, scavclaw: 0, brawl: 0, kingsblade: 0, maul: 0, thornblade: 0, tailwhip: 0, boneclaw: 0, stomp: 0, worldtail: 0,
-      birch: 0, gift_coal: 0, gift_prank: 0, gohei: 0, cane: 0, phaxe: 0, phawl: 0, phsword: 0, phgun: 0, phhammer: 0, phgreat: 0, phlance: 0, phwhip: 0, phscythe: 0, colossusblade: 0, shield_crash: 0
+      birch: 0, gift_coal: 0, gift_prank: 0, gohei: 0, cane: 0, phaxe: 0, phawl: 0, phsword: 0, phgun: 0, phhammer: 0, phgreat: 0, phlance: 0, phwhip: 0, phscythe: 0, colossusblade: 0, titansword: 0, shield_crash: 0
     },
     // 角色技能的 kind（只列會造成傷害的）
     skill: {

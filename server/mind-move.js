@@ -229,7 +229,7 @@ P.judge = function (c, now) {
         let rdy = n.wait, loss = 0, close = 1e9;
         if (n.guard) {
           const te0 = f.t.swT + n.wu + n.act * 0.5 - now;                          // 已經揮出來、還沒打到的那一下
-          if (te0 > (n.firm ? -0.16 : -0.06) && (n.firm || f.still < 0.05)) { const g = n.firm ? Math.min(at0(FD, te0 - 0.1), at0(FD, te0 + 0.05), at0(FD, te0 + 0.16)) - n.R - 5 : at0(FD, te0) - n.R; if (g < 1) { if (n.firm) v -= Math.min(1.2, n.dmg / myHp) * (c.shield && !this.wallBehind(f) ? 0.4 : clamp(1.1 - g / 60, 1.1, 2.2)) * Math.max(1, pl.wR); else loss += n.dmg; th = Math.min(th, Math.max(0, te0)); } }      // V0.45：舉著的大劍看得一清二楚，再急也不要站在裡面（提早 0.1 秒、多離 5 px 算，越裡面越要先走；揮完以前也不要急著進來）
+          if (te0 > (n.firm ? -0.16 : -0.06) && (n.firm || f.still < 0.05)) { const g = n.firm ? Math.min(at0(FD, te0 - 0.1), at0(FD, te0 + 0.05), at0(FD, te0 + 0.16)) - n.R - 5 : at0(FD, te0) - n.R; if (g < 1) { if (n.firm) v -= Math.min(1.2, n.dmg / myHp) * (c.shield && !this.wallBehind(f) ? 0.4 : clamp(1.1 - g / 60, 1.1, 2.2)) * Math.max(1, pl.wR) * (n.bury ? this.maulCover(f, at0(PX, Math.max(0, te0)), at0(PY, Math.max(0, te0)), Math.max(0, te0)) : 1); else loss += n.dmg; th = Math.min(th, Math.max(0, te0)); } }      // V0.45：舉著的大劍看得一清二楚，再急也不要站在裡面（提早 0.1 秒、多離 5 px 算，越裡面越要先走；揮完以前也不要急著進來）
         }
         if (n.beats) {                                                         // 已經在連斬了：每一刀什麼時候到、砍哪個方向都看得出來
           for (const b of n.beats) { const te = b[0] - now; if (te < -0.05 || te > S * SH) continue; const x = at0(PX, te) - f.x, y = at0(PY, te) - f.y; if (x * x + y * y < n.R * n.R && Math.abs(adiff(Math.atan2(y, x), n.ang)) < n.cone) loss += b[1]; }

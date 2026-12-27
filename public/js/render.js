@@ -996,6 +996,7 @@
     else if (ch.serpent) { /* 環繞世界之蛇（V0.19）：影子是一條盤起來的巨蛇，在地面層就畫好了（leviathan.js） */ }
     else if (ch.knight) { g.fillStyle = 'rgba(10,8,16,0.4)'; FX.pdisc(g, x - Math.round(Math.cos(e.aim) * 6) + 1, y - Math.round(Math.sin(e.aim) * 6) + 2, 10); }      // 俯視的半人馬（V0.9.5）：影子在整個身體底下
     else if (ch.lazy) { g.fillStyle = 'rgba(10,8,16,0.2)'; g.fillRect(x - 13, y + 8, 27, 11); g.fillRect(x - 16, y + 10, 33, 7); g.fillRect(x - 9, y + 19, 19, 2); }      // 食腐者之王（64×64、漂浮）：影子大而淡
+    else if (ch.quartet === 'paragon') discStamp(x + 1, y + 6, 25, 'rgba(8,7,12,0.5)');      // 歌利亞勇士（V0.50）
     else if (ch.quartet === 'goliath') discStamp(x + 1, y + 5, 20, 'rgba(8,7,12,0.46)');      // 歌利亞（V0.45）：全角色最大的影子
     else if (ch.quartet === 'antler') discStamp(x + 1, y + 4, 11 + hlv * 2, 'rgba(10,8,16,0.42)');      // 溫迪戈：影子跟著體型變大
     else if (tall && flo > 0) { g.fillStyle = 'rgba(10,8,16,0.2)'; g.fillRect(x - 9, y + 7, 19, 7); g.fillRect(x - 11, y + 8, 23, 5); g.fillRect(x - 6, y + 14, 13, 1); }      // 高個子又漂浮：影子離身體遠一點、淡一點
@@ -1060,6 +1061,7 @@
     if (GZ && GZ.marked(e, ch)) GZ.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.17：皮行者眼洞的光、恐懼中的人頭上扭曲的臉（任何角色）
     if (HZ) HZ.over(g, e, v, now, x + ox, y + oy, ch, pose, dir);
     if (PA.Yule && PA.Yule.marked(e, ch)) PA.Yule.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.21：角上的燈泡；驚惶、彩燈、煤炭的火、玩具劍（任何角色）
+    if (PA.Titan && e.act === ACT.BURY) PA.Titan.mark(g, e, now, x + ox, y + oy - 27 - lift);      // V0.50：劍拔不出來
     if (PA.Colossus && PA.Colossus.marked(e)) PA.Colossus.drawMark(g, e, now, x + ox, y + oy - 16 - lift);      // V0.45：頭上的請求（任何角色）
     if (PA.Ensemble && PA.Ensemble.marked(e, ch)) PA.Ensemble.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.47：急板的前搖（節拍器，任何角色）
     if (PA.Masque && PA.Masque.marked(e, ch)) PA.Masque.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.43：展開的武器、神明指定的人頭上的標記（只有自己看得到）

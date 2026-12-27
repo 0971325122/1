@@ -64,6 +64,8 @@
  * （V0.45 的程式一律用欄位找：武器的 heft；撞牆的代號用 weaponConfig.crashW）
  *   90    指揮棒：角色「樂團指揮」的專屬武器（charOnly；V0.47）——揮出一道音波，打中的人攻擊變慢（wave，判定在 server/maestro.js）
  * （V0.47 的程式一律用欄位找：武器的 wave）
+ *   91    巨劍：測試用角色「歌利亞勇士」的專屬武器（charOnly；V0.50）——同一套重武器（heft），多了 bury：揮完劍砍進地裡，要拔出來
+ * （V0.50 的程式一律用欄位找：武器的 heft.bury）
  * 技能代號的 ofKind（V0.8.1）：這個代號固定是哪一種角色技能（擊殺訊息、特效照它找技能，不看格子）
  *
  * 時間單位：秒；距離單位：像素；角度單位：度（arc、spread）
@@ -596,6 +598,16 @@
       id: 'baton', name: '指揮棒', type: 'gun', key: 0, charOnly: 'conductor', auto: true, noAmmo: true, anyMode: true, body: true, trait: '樂團指揮專屬・音波・命中讓對方攻速 −10% 一秒半・不耗彈藥',
       damage: 8, cooldown: 0.7, mag: 0, reserve: 0, reload: 0, bulletSpeed: 460, range: 180, spread: 0, moveSpread: 0, pellets: 1, moveMult: 1.0,
       bloom: 0, bloomMax: 0, kick: 0, knockback: 0, wave: { lag: 0.1, time: 1.5 }
+    },
+    // ------------------------------------------------------------ 91：巨劍（V0.50）——測試用角色「歌利亞勇士」的專屬武器。
+    // 使用者指定：傷害 150、距離 150 px、角度 220°、舉劍 0.8、揮出 0.2、後搖 2 秒（移速剩三成）、不會暴擊、格擋時強制擊退 140 px、撞牆 40 傷害；擊退多遠、舉劍時走多快是製作端定的。
+    // 沒有寫無視護甲、硬直，所以沒有（歌利亞的大劍有）。
+    // heft.bury（V0.50）：揮完劍砍進地裡 time 秒——不能攻擊、轉向、放技能、丟東西，移速 × move；cooldown = 舉劍 + 揮出 + bury.time
+    {
+      id: 'titansword', name: '巨劍', type: 'melee', key: 0, charOnly: 'paragon', body: true, trait: '歌利亞勇士專屬・舉劍打不斷・範圍內每個人都砍到・擋得住也推得走・揮完要兩秒才拔得出來',
+      damage: 150, range: 150, arc: 220, cooldown: 3, windup: 0.8, active: 0.2, crit: 0,
+      knockback: 420, stun: 0, moveMult: 1.0, swingMoveMult: 0.45, arcColor: '#ff7a3c',
+      heft: { shove: 140, slide: 0.5, crash: 40, bury: { time: 2, move: 0.3 } }
     }
   ];
   // 武器的 bleed 換算成流血那一套用的欄位（server/room.js 的 applyBleed）
@@ -810,6 +822,7 @@
     HOIST: 62,         // 單手抓著隊友、正要擲出去（可以慢慢走、轉方向）
     TOSSED: 63,        // 被歌利亞抓著、擲出去在空中飛（任何角色；打不到，不能行動）
     SPENT: 68,         // V0.49.1：大劍揮完的後搖（站在原地，不能走、不能出手；方向鎖住）
+    BURY: 69,          // V0.50（歌利亞勇士）：劍砍進地裡，正在拔出來（方向鎖住、走得很慢、不能出手）
     SKID: 64,          // 舉著盾被大劍推著在地上滑（任何拿盾的角色；位置由伺服器決定）
     BAT: 14,           // 角色的飛行（紅翼蝠王）：飛行途中位置由伺服器決定，打不到也抓不到
     AIR: 4,            // 全員——處刑！的滯空
@@ -1056,6 +1069,7 @@
       if (s.act >= ACT.SLIDE && s.act <= ACT.FURIOSO) return { mult: 0, canSprint: false };                                  // V0.43：滑步、環繞、Furioso
       if (s.act === ACT.TOSSED || s.act === ACT.SKID || s.act === ACT.SPENT) return { mult: 0, canSprint: false };           // V0.45：被擲出去、被推著滑、大劍揮完的後搖
       if (s.act === ACT.HEFT || s.act === ACT.CLEAVE) { m *= w.swingMoveMult; sprint = false; }                              // V0.45：舉劍、揮劍
+      if (s.act === ACT.BURY) { m *= w.heft && w.heft.bury ? w.heft.bury.move : 1; sprint = false; }                         // V0.50：拔劍
       if (s.act === ACT.HOIST) { m *= s.holdMove || 1; sprint = false; }                                                     // V0.45：抓著隊友
       if (s.act === ACT.BEHEAD) return { mult: 0, canSprint: false };                                                       // V0.11：連斬中不能自己走
       if (s.act >= ACT.HEXAIM && s.act <= ACT.HEXDOOM) return { mult: 0, canSprint: false };                                // V0.16：瞄準、前搖、凝聚技能、第七發掉頭

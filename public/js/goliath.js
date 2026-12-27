@@ -30,7 +30,7 @@
       steel: [[52, 55, 66], [88, 93, 108], [138, 145, 163], [206, 213, 226]], blade: [[36, 38, 46], [62, 65, 77], [96, 101, 116], [150, 157, 175]]
     };
     C.ridge = fixed(mix(edge, cold, 0.55)); C.rim = fixed(mix(trim, edge, 0.7)); C.nick = fixed(mix(edge, cold, 0.2)); C.rivet = fixed(mix(edge, cold, 0.75)); C.seam = fixed(SEAM); C.slit = fixed([3, 3, 5]); C.edge = fixed([222, 228, 238]); C.fuller = fixed([44, 46, 56]); C.edge2 = fixed(mix(edge, cold, 0.7));
-    C.outline = [10, 10, 14];
+    C.hotEdge = fixed([255, 236, 190]); C.outline = [10, 10, 14];
     return C;
   }
 
@@ -96,8 +96,10 @@
     else { w = i - POSE.FALL; P.lean = [-1.4, 2.4][w]; P.low = [2, 9][w]; P.twist = [0.24, 0.1][w]; P.turn = [-0.3, -0.12][w]; P.tilt = [0.6, 0][w]; P.L = [[1, -12, 12], [[4, -14, 12], [7, -12, 4]][w]]; P.R = [[0, 12, 12], [[-1, 14, 10], [4, 13, 4]][w]]; P.wp = { a: [2.3, 1.3][w], p: [-0.24, 0][w] }; P.head = [[1.6, 0, 6.4], [3.4, 0, 5]][w]; }
     return P;
   }
-  function drawStand(E, C, pi, info) {
-    var P = poseOf(pi), low = P.low, T = [P.lean, 0, 18 - low], ct = Math.cos(P.twist), st = Math.sin(P.twist), i, s;
+  // more（V0.50）：再往身上加東西的函式 (E, C, up, P)，paragon.js 用來多畫幾道透光的縫
+  function drawStand(E, C, pi, info) { drawBody(E, C, poseOf(pi), info); }
+  function drawBody(E, C, P, info, more) {
+    var low = P.low, T = [P.lean, 0, 18 - low], ct = Math.cos(P.twist), st = Math.sin(P.twist), i, s;
     function up(f, r, u) { return [T[0] + f * ct - r * st, T[1] + f * st + r * ct, T[2] + u]; }
     function mv(v) { return [v[0] + P.lean * 0.35, v[1], Math.max(3, v[2] - low * 0.6)]; }
     var hip = [P.lean * 0.35 - 0.6, 0, 11 - low * 0.55];
@@ -115,6 +117,7 @@
     arm(E, C, up(0, -9.4, -1), mv(P.L[0]), info.hands[0], 16); arm(E, C, up(0, 9.4, -1), mv(P.R[0]), info.hands[1], 20);
     pauldron(E, C, up, -1); pauldron(E, C, up, 1);
     helm(E, C, up(P.head[0], P.head[1], P.head[2]), P, info);
+    if (more) more(E, C, up, P);
     if (P.wp) info.wp = P.wp;
   }
   // 倒下的後三格：往前轟然倒地，大劍脫手摔在右手邊
@@ -140,19 +143,22 @@
    * ang 劍尖指的方向、p 往上翹多少
    */
   var LEN = 36, BUTT = 8, HALF = 3.5;
-  function blade(look, ang, p) {
-    var C = colorsOf(look || {});
-    return G.single(180, SCALE, ang, C.outline, function (E) {
+  function blade(look, ang, p) { return bladeOf(look, ang, p, { cell: 180, scale: SCALE, len: LEN, butt: BUTT, half: HALF }); }
+  // B（V0.50）：{ cell 畫布多大, scale, len, butt, half 半個刃寬, cut 劍尖那一頭有多長插在地裡（不畫）, hot 刃燒紅到第幾階 0 ~ 2 }
+  function bladeOf(look, ang, p, B) {
+    var C = colorsOf(look || {}), LEN = B.len, BUTT = B.butt, HALF = B.half, cut = B.cut || 0, HOT = B.hot ? [[60, 14, 10], [110, 24, 16], [150, 36, 22], [226, 84, 34]] : null, HE = B.hot > 1 ? [[90, 18, 12], [178, 42, 26], [236, 88, 40], [255, 184, 104]] : [[70, 16, 12], [140, 30, 20], [205, 58, 32], [255, 136, 70]];
+    return G.single(B.cell, B.scale, ang, C.outline, function (E) {
       var d = norm([1, 0, p]), O = [0, 0, 20], a = along(O, d, -BUTT), h = along(O, d, 1.6), sd = [0, 1, 0], i;
       E.tube(a, h, 1.3, 1.3, C.wrap, 5); for (i = 0; i < 4; i++) E.tube(along(a, d, 1.6 + i * 1.9), along(a, d, 2.2 + i * 1.9), 1.55, 1.55, C.dark, 6); E.ball(a, [2, 2, 1.8], C.steel, 7);
       E.tube(along(h, sd, -6), along(h, sd, 6), 1.4, 1.4, C.plate, 8); E.ball(along(h, sd, -6), [1.7, 1.7, 1.5], C.steel, 9); E.ball(along(h, sd, 6), [1.7, 1.7, 1.5], C.steel, 9);      // 護手
       E.cloth(function (u, v) {
-        var x = 2.8 + u * (LEN - 2.8), s = v * 2 - 1, w = HALF * (u < 0.1 ? 0.8 + u * 2 : (u > 0.88 ? 1 - (u - 0.88) / 0.12 * 0.9 : 1)); return along(along(along(O, d, x), sd, s * w), [0, 0, 1], 0.9 * (1 - Math.abs(s)));
-      }, 96, 26, function (u, v) {
-        var s = Math.abs(v * 2 - 1), k = Math.round(u * 40); if (s > 0.8 && hash(k >> 1, v > 0.5 ? 3 : 8, 2) < 0.1) return null;      // 缺口
+        var x = 2.8 + u * (LEN - 2.8), s, w; if (cut && x > LEN - cut) return null; s = v * 2 - 1, w = HALF * (u < 0.1 ? 0.8 + u * 2 : (u > 0.88 ? 1 - (u - 0.88) / 0.12 * 0.9 : 1)); return along(along(along(O, d, x), sd, s * w), [0, 0, 1], 0.9 * (1 - Math.abs(s)));
+      }, Math.round(96 * LEN / 36), 26, function (u, v) {
+        var s = Math.abs(v * 2 - 1), k = Math.round(u * LEN / 0.9); if (s > 0.8 && hash(k >> 1, v > 0.5 ? 3 : 8, 2) < 0.1) return null;      // 缺口
+        if (HOT && (s > 0.62 || u > 0.94)) return HE; if (HOT && s < 0.16 && u < 0.72) return HE; if (HOT && hash(k, Math.round(v * 5), 9) < 0.3) return HOT;
         if (s > 0.74 || u > 0.95) return C.steel; if (s < 0.16 && u < 0.72) return [C.fuller, C.fuller, C.fuller, C.fuller].map(function (c) { return c.slice(0, 3); }); return hash(k, Math.round(v * 5), 4) < 0.06 ? C.steel : C.blade;
       }, 10);
-      E.line(along(along(O, d, 4), sd, -HALF * 0.94), along(along(O, d, LEN - 5), sd, -HALF * 0.94), C.edge, 11, 0.5);
+      E.line(along(along(O, d, 4), sd, -HALF * 0.94), along(along(O, d, LEN - 5 - cut), sd, -HALF * 0.94), B.hot ? C.hotEdge : C.edge, 11, 0.5);
     });
   }
 
@@ -174,5 +180,6 @@
     if (s.champ) return s.moving ? POSE.SHOULDERWALK + w : POSE.SHOULDER + ((t / 0.3) | 0) % 4;
     return s.moving ? POSE.WALK + w : POSE.IDLE + ((t / 0.42) | 0) % 4;
   }
-  return { maker: maker, build: function (look) { return maker(look).done(); }, blade: blade, pick: pick, CELL: CELL, SCALE: SCALE, SEAM: SEAM, LEN: LEN, BUTT: BUTT, LIFT: LIFT, RING: RING, POSES: POSES, POSE: POSE, DASH: POSE.WALK + 1, LIE: POSE.FALL + 4, DOWN: POSE.FALL + 3 };
+  var parts = { colorsOf: colorsOf, body: drawBody, fall: drawFall, bladeOf: bladeOf, base: base, shoulder: shoulder, walk: walk, poseOf: poseOf };      // V0.50：歌利亞勇士（paragon.js）用同一套甲
+  return { parts: parts, maker: maker, build: function (look) { return maker(look).done(); }, blade: blade, pick: pick, CELL: CELL, SCALE: SCALE, SEAM: SEAM, LEN: LEN, BUTT: BUTT, LIFT: LIFT, RING: RING, POSES: POSES, POSE: POSE, DASH: POSE.WALK + 1, LIE: POSE.FALL + 4, DOWN: POSE.FALL + 3 };
 });
