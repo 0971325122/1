@@ -92,7 +92,7 @@ const mods = (lv) => CH.hungerMods(HG, lv);
     assert(T[0].hpAdd === 50 && T[0].heal === 0.7, '3 人：最大生命 +50、恢復 70%：' + JSON.stringify(T[0]));
     assert(T[1].size === 0.25 && T[1].range === 0.2 && T[1].damageAdd === 10 && T[1].moveAdd === -0.1 && T[1].attackSpeed === -0.2 && HG.anchor === 2, '6 人：體型 +25%、範圍 +20%、傷害 +10、移速 −10%、攻速 −20%、不動的目標：' + JSON.stringify(T[1]));
     assert(T[2].size === 0.1 && T[2].moveAdd === 0.15 && T[2].regen === 2 && T[2].calmRegen === 4 && HG.calm === 5 && T[2].hurlDamage === 0 && T[2].hurlRange === 0.5 && T[2].hurlBlastDamage === 10 && T[2].hurlBlastRange === 0.2 && T[2].hurlZoom === 1.5, '10 人：體型 +10%、移速 +15%、恢復 2（脫戰 +4）、毀滅之戟：' + JSON.stringify(T[2]));
-    assert(T[3].size === 0.1 && T[3].range === 0.15 && T[3].damageAdd === 15 && T[3].hpAdd === 50 && T[3].moveAdd === -0.05 && T[3].taken === 0.3, '15 人：體型 +10%、範圍 +15%、傷害 +15、生命 +50、移速 −5%、減傷 30%：' + JSON.stringify(T[3]));
+    assert(T[3].size === 0.1 && T[3].range === 0.15 && T[3].damageAdd === 15 && T[3].hpAdd === 50 && T[3].moveAdd === -0.05 && T[2].taken === 0.3 && T[3].taken === 0, '15 人：體型 +10%、範圍 +15%、傷害 +15、生命 +50、移速 −5%、減傷 30%：' + JSON.stringify(T[3]));
     assert(GN && GN.kind === 'gnaw' && GN.key === 'E' && GN.name === '食人巫術' && GN.level === 4 && GN.hpFrac === 0.8 && GN.damageAdd === 15 && GN.heal === 0.3, '主動食人巫術（E，第 4 級解鎖、80%、回 30%）：' + JSON.stringify(GN));
     assert(ON && ON.kind === 'onslaught' && ON.key === 'C' && ON.name === '超速進擊' && ON.duration === 6 && ON.moveMult === 1.15, '超速進擊（C，6 秒、移速 +15%）：' + JSON.stringify(ON));
     assert(HU && HU.kind === 'hurl' && HU.key === 'Q', '毀滅之戟還在 Q');
@@ -110,8 +110,8 @@ const mods = (lv) => CH.hungerMods(HG, lv);
     return '第 4 級：體型 ×' + m4.sizeMult + '、範圍 ×' + m4.rangeMult + '、傷害 +' + m4.damageAdd + '、移速 ×' + m4.moveMult;
   });
   await test('使用者給的核對表：每一級的生命、移速、普攻、毀滅之戟（飛行／衝擊波／飛回）、普攻和盾擊的間隔', () => {
-    const rows = [0, 1, 2, 3, 4].map((lv) => { const m = mods(lv), h = CH.hurlStats(HU, m); return [WE.stats.hp + m.hpAdd, Math.round(WE.stats.speed * m.moveMult), HB.damage + m.damageAdd, h.damage + m.damageAdd, h.blastDamage + m.damageAdd, h.returnDamage + m.damageAdd]; });
-    const want = [[150, 200, 200, 200, 250], [72, 72, 65, 76, 72], [38, 38, 48, 48, 63], [120, 120, 130, 130, 145], [60, 60, 70, 80, 95], [60, 60, 70, 70, 85]];
+    const rows = [0, 1, 2, 3, 4].map((lv) => { const m = mods(lv), h = CH.hurlStats(HU, m); return [WE.stats.hp + m.hpAdd, Math.round(WE.stats.speed * m.moveMult), HB.damage + m.damageAdd, h.hit, h.blastDamage + m.damageAdd, h.returnDamage + m.damageAdd]; });
+    const want = [[150, 200, 200, 200, 250], [72, 72, 65, 76, 72], [38, 38, 48, 48, 63], [120, 120, 130, 130, 250], [60, 60, 70, 80, 95], [60, 60, 70, 70, 85]];
     want.forEach((w, i) => assert(rows.map((r) => r[i]).join() === w.join(), '第 ' + (i + 1) + ' 列：' + rows.map((r) => r[i])));
     const h3 = CH.hurlStats(HU, mods(3)); near(h3.range, 450, 1e-6, '射程'); near(h3.blastRadius, 72, 1e-6, '衝擊波'); near(h3.frostRadius, 72, 1e-6, '寒氣'); assert(HU.hitRadius === 14, '判定半徑');
     near(HB.cooldown / mods(2).attackSpeedMult, 0.94, 0.005, '普攻間隔'); near(ON.bashCooldown / mods(2).attackSpeedMult, 0.69, 0.005, '盾擊間隔');
@@ -220,13 +220,13 @@ const mods = (lv) => CH.hungerMods(HG, lv);
     run(room, sec(HU.stay + 1.5));
     return '傷害 ' + r2.dmg + ' → ' + r3.dmg + '；落點 ' + r2.dist.toFixed(0) + ' → ' + r3.dist.toFixed(0) + ' px';
   });
-  await test('+傷害是溫迪戈打別人的每一下都加；第 3 級以前挨打不打折', () => {
+  await test('+傷害是溫迪戈打別人的每一下都加；第 3 級起挨打 −30%', () => {
     setChar(B, 't_tank2'); duel(40, { lv: 4 });
     const b0 = B.hp; hit(B, A, 10, { dir: 0 });
     assert(b0 - B.hp === 10 + mods(4).damageAdd, '溫迪戈打乙：' + (b0 - B.hp));
     duel(40, { lv: 3 }); const a0 = A.hp; hit(A, B, 10, { dir: Math.PI });
-    assert(a0 - A.hp === 10, '乙打第 3 級的溫迪戈：' + (a0 - A.hp));
-    return '10 → 35；第 3 級挨打照樣 10';
+    assert(a0 - A.hp === 7, '乙打第 3 級的溫迪戈：' + (a0 - A.hp));
+    return '10 → 35；第 3 級挨打 10 → 7';
   });
   await test('第 4 級：受到的所有傷害 −30%，固定傷害也算；直接處決不打折', () => {
     const took = (o) => { duel(40, { lv: 4 }); const h = A.hp; hit(A, B, 100, Object.assign({ dir: Math.PI }, o)); return h - A.hp; };
@@ -391,7 +391,7 @@ const mods = (lv) => CH.hungerMods(HG, lv);
     duel(250, { lv: 3 }); room.debug(A, { cmd: 'cd0' });
     tap(IN.SKILL3); run(room, 1);
     const v3 = walk1s();
-    near(v3, WE.stats.speed * ON.moveMult * mods(3).moveMult, 3, '第 3 級 + 超速進擊');
+    near(v3, WE.stats.speed * ON.moveMult * mods(3).rushMult, 3, '第 3 級 + 超速進擊');
     return '1 秒走 ' + v.toFixed(1) + ' px（平常 ' + WE.stats.speed + '、舉盾 ' + (WE.stats.speed * HB.braceMoveMult) + '）；第 3 級 ' + v3.toFixed(1);
   });
   await test('期間按攻擊鍵改成盾擊：' + ON.bashDamage + ' 傷害並擊退；每 ' + ON.bashCooldown + ' 秒一下；揮擊事件多一欄「盾擊」', () => {

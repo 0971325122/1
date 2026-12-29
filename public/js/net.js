@@ -68,9 +68,9 @@
   // （原本要有寒氣或窸窣的旗標才算，品牌經理的啟示、神域的減速就預測不到）
   function chillMove() { return Net.me && typeof Net.me.cm === 'number' ? Net.me.cm : 1; }      // V0.21：被彩燈纏住的時候是 0
   // 「無止境的飢餓」（V0.7.2）的等級在自己那一列的第 9 欄：移動速度倍率照同一個函式算
-  function hungerMove() {
-    var C = PA.CHARACTERS, ch = Net.char;
-    return ch && ch.hunger ? C.hungerMods(ch.hunger, C.hungerOfBits(ch, Net.mine ? (Net.mine[8] || 0) : 0)).moveMult : 1;
+  function hungerMove(f) {
+    var C = PA.CHARACTERS, ch = Net.char, m = ch && ch.hunger ? C.hungerMods(ch.hunger, C.hungerOfBits(ch, Net.mine ? (Net.mine[8] || 0) : 0)) : null;
+    return m ? (f & FL.ONSLAUGHT ? m.rushMult : m.moveMult) : 1;      // V0.61：超速進擊中不算飢餓自己的減速
   }
   // 超速進擊中（V0.7.2，伺服器用旗標告訴我們）：盾一直舉著、移動速度 = 基礎 × 這個倍率（0 = 沒有）
   function rushMove(f) { var k = (f & FL.ONSLAUGHT) && Net.char ? PA.CHARACTERS.skillOfKind(Net.char, 'onslaught') : null; return k ? k.moveMult : 0; }
@@ -540,7 +540,7 @@
           steady: !!(bits & IN.ALT), swinging: swing, act: actOf(Net.mine), stunned: stun,
           frozen: carried(Net.mine) || nailed(Net.mine),
           flinch: (f & FL.FLINCH) ? CFG.FLINCH_MULT : 0,
-          eqMove: Net.eq.moveMult * buffMove(f) * passMove() * chillMove() * hungerMove() * domainMove() * rideMove() * (PA.MAP.tokyo && PA.Tokyo ? PA.Tokyo.slow() : 1) * (dm ? dm.speed() : 1),
+          eqMove: Net.eq.moveMult * buffMove(f) * passMove() * chillMove() * hungerMove(f) * domainMove() * rideMove() * (PA.MAP.tokyo && PA.Tokyo ? PA.Tokyo.slow() : 1) * (dm ? dm.speed() : 1),
           holdMove: holdMove(actOf(Net.mine)),
           rush: rush
         });
@@ -745,7 +745,7 @@
     if (s.fz) {                                             // 寒氣：清單有變才會送。原本就在的那幾片保留出現的時間（畫面的淡入不會重來）
       var fz = [], tz = t / 1000, oldz = Net.frosts || [], zj;
       for (i = 0; i < s.fz.length; i++) {
-        var zr = s.fz[i], zo = { x: zr[0], y: zr[1], r: zr[2], until: tz + zr[3], born: tz, stuck: !!zr[4], ang: zr[5] || 0, o: zr[6] || 0 };
+        var zr = s.fz[i], zo = { x: zr[0], y: zr[1], r: zr[2], until: tz + zr[3], born: tz, stuck: !!zr[4], ang: zr[5] || 0, o: zr[6] || 0, ruin: !!zr[7] };
         for (zj = 0; zj < oldz.length; zj++) if (oldz[zj].x === zo.x && oldz[zj].y === zo.y && oldz[zj].o === zo.o) { zo.born = oldz[zj].born; break; }
         fz.push(zo);
       }

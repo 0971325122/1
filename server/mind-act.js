@@ -409,6 +409,7 @@ P.guide = function (now) {
   const k = this.wind, s = about(k, this.arm.hun), h = this.look.hud, left = h.cf, f = this.T;
   if (!f || !f.on) { if (left < 0.2 && k.cancelCooldown) this.press(IN.ALT); return; }
   if (s.shape === 'self') { if (left < 0.1 && k.cancelCooldown && f.d > s.r + 30) this.press(IN.ALT); return; }
+  if (s.ruin && this.ruinGuide(left, s)) return;                         // V0.61：第 4 級的毀滅之戟——瞄最多人排成一線、站得近的地方
   const t = left + (s.speed ? f.d / s.speed : 0);
   this.leadTo(f, Math.min(t, 0.9)); this.look2(this.la, clamp(this.ld, k.minRange || 0, s.max || k.range), 9);
   if (left < 0.14 && k.cancelCooldown) {

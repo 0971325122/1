@@ -91,7 +91,7 @@ function armOf(c, wi, bits, fl, lx, act, o) {
   const w = WEAPONS[wi] || WEAPONS[0], gun = w.type === 'gun';
   let dmg = w.damage * (w.pellets || 1), reach = w.range, cd = w.cooldown, move = c.stats.speed / CFG.BASE_SPEED, wu = w.windup || 0, arc = w.arc || 0;
   if (c.passive && bits) { const P = CH.passiveMods(c.passive, bits); dmg += P.damageAdd; cd /= P.attackSpeed; move *= P.moveMult; if (!gun) reach += P.meleeRange; }
-  if (c.hunger) { const H = CH.hungerMods(c.hunger, CH.hungerOfBits(c, bits)); dmg += H.damageAdd; cd /= H.attackSpeedMult; move *= H.moveMult; if (!gun) reach *= H.rangeMult; o.hun = H; } else o.hun = null;
+  if (c.hunger) { const H = CH.hungerMods(c.hunger, CH.hungerOfBits(c, bits)); dmg += H.damageAdd; cd /= H.attackSpeedMult; move *= fl & FL.ONSLAUGHT ? H.rushMult : H.moveMult; if (!gun) reach *= H.rangeMult; o.hun = H; } else o.hun = null;
   if (c.domain) { const D = CH.domainMods(c.domain, CH.domainOfBits(c, bits)); dmg *= D.damage; cd /= D.attackSpeed; move *= D.move; if (!gun) reach *= D.range; }
   if (c.craving) { const C = CH.cravingMods(c.craving, CH.lureOf(lx).stage); dmg *= C.damage; cd /= C.attackSpeed; move *= C.moveMult; reach *= C.range; }
   if (c.fickle) {                                                // V0.43：每次攻擊隨機抽一種。看不到下一把的時候（別人的、斬斷思維期間自己的）照九種大概的樣子算
@@ -454,7 +454,7 @@ class Mind {
     { const s = CH.lureOf(t.lx).scar; if (s !== f.scar) { f.scar = s; if (s && now - t.since > 0.5) f.scarT = now; } }
     f.hp = Math.max(1, t.hp); f.hpe = f.hp + (t.arm > 0 ? Math.min(t.arm, f.hp) : (t.arm === 0 && this.lastHit[t.id] ? 0 : 14));      // 沒打過的人假設穿著輕甲
     if (this.arm && this.arm.w.heft && this.arm.w.heft.armor) f.hpe = f.hp;                          // V0.48.1：我的大劍無視護甲
-    if (t.c.hunger) f.hpe /= CH.hungerMods(t.c.hunger, CH.hungerOfBits(t.c, t.bits)).takenMult;      // V0.44：第 4 級的溫迪戈少受三成傷害
+    if (t.c.hunger) f.hpe /= CH.hungerMods(t.c.hunger, CH.hungerOfBits(t.c, t.bits)).takenMult;      // V0.44：第 3 級起的溫迪戈少受三成傷害
     if (t.c.plating && !Book.magicArm(m)) f.hpe /= 1 - t.c.plating.taken;      // V0.47.1：重甲——我手上的不是法術就少痛四成
     if (t.lar) f.hpe += t.lar;                                           // V0.54：半邊面具還擋得掉多少（自己估的）
     if (L.pods.length) f.hpe += this.podHp(f.id);                        // V0.47：站在指揮台上的人，要先打掉台子
@@ -510,7 +510,7 @@ class Mind {
     f.wind = null;
     if ((t.act === ACT.CHAR_WIND || t.act === ACT.HARAE || t.act === ACT.KEEN) && t.wind) {
       const k = t.wind.k, s = about(k, a.hun), at = t.wind.t + (k.charge || s.delay); f.wind = { k, s, at };
-      if (s.shape === 'line') { const n = threat(s.max, k.damage || s.dmg); n.speed = s.speed; n.r = s.r; n.at = at; n.lead = 0.5; n.splash = s.splash; n.sd = s.sd || k.blastDamage || 0; n.cc = s.cc; f.line.push(n); }
+      if (s.shape === 'line') { const n = threat(s.max, s.hit || k.damage || s.dmg); n.speed = s.speed; n.r = s.r; n.at = at; n.lead = 0.5; n.splash = s.splash; n.sd = s.sd || k.blastDamage || 0; n.cc = s.cc; f.line.push(n); }
     }
     f.aura = auraOf(c, t.act, t.lx);
     const all = c.allSkills || []; f.open = [];
@@ -584,4 +584,4 @@ class Mind {
 
 Mind.armOf = armOf; Mind.usable = usable; Mind.spacious = spacious; Mind.Foe = Foe;
 module.exports = { Mind, BEAT, STEP, danger, hyp, armOf, usable, spacious, gapsOf, clearLine, glide, drift, spareCc, follow, clamp, adiff, S, SH, PX, PY, FD, DX, DY, DB, SLOT };
-require('./mind-tokyo.js'); require('./mind-band.js'); require('./mind-act.js'); require('./mind-link.js'); require('./mind-duel.js'); require('./mind-move.js'); require('./mind-wits.js'); require('./mind-kit.js'); require('./mind-toss.js'); require('./mind-maul.js'); require('./mind-moth.js'); require('./mind-mode.js'); require('./mind-scope.js'); require('./mind-fate.js'); require('./mind-rival.js'); require('./mind-chain.js'); require('./mind-talk.js'); require('./mind-call.js'); require('./mind-play.js'); require('./mind-order.js'); require('./mind-pub.js'); require('./mind-heft.js'); require('./mind-lead.js'); require('./mind-role.js'); require('./mind-man.js'); require('./mind-trait.js'); require('./mind-foil.js'); require('./mind-reason.js'); require('./mind-opera.js');      // 其他的方法（出手、走位）裝到 Mind.prototype 上
+require('./mind-ruin.js'); require('./mind-tokyo.js'); require('./mind-band.js'); require('./mind-act.js'); require('./mind-link.js'); require('./mind-duel.js'); require('./mind-move.js'); require('./mind-wits.js'); require('./mind-kit.js'); require('./mind-toss.js'); require('./mind-maul.js'); require('./mind-moth.js'); require('./mind-mode.js'); require('./mind-scope.js'); require('./mind-fate.js'); require('./mind-rival.js'); require('./mind-chain.js'); require('./mind-talk.js'); require('./mind-call.js'); require('./mind-play.js'); require('./mind-order.js'); require('./mind-pub.js'); require('./mind-heft.js'); require('./mind-lead.js'); require('./mind-role.js'); require('./mind-man.js'); require('./mind-trait.js'); require('./mind-foil.js'); require('./mind-reason.js'); require('./mind-opera.js');      // 其他的方法（出手、走位）裝到 Mind.prototype 上

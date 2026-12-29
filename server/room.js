@@ -1078,7 +1078,7 @@ class Room {
       stunned: now < p.stunUntil,
       frozen: !!p.fs || !!p.grabbedBy || !!p.dash || !!p.air || !!p.pn || !!p.pin || !!p.seq || !!p.nl || !!p.bh,      // V0.9.5：技能施放中、被釘子釘住；V0.11：連斬中
       flinch: now < p.flinchUntil ? CFG.FLINCH_MULT : 0,
-      eqMove: p.eq.moveMult * (p.buff ? p.buff.moveMult : 1) * (p.pm ? p.pm.moveMult : 1) * this.slowOf(p) * p.hg.moveMult * p.zsp * (p.gd ? this.brandMods(p).move : 1) * (p.ride ? p.ride.k.moveMult : 1) * this.lureMove(p) * (this.tk ? this.tkMove(p) : 1) * (this.story ? this.story.moveMult(p) : 1),      // V0.9.5：「保存神域」的移動速度；V0.11：騎乘中；V0.12：craving 的階段、奪取的加成
+      eqMove: p.eq.moveMult * (p.buff ? p.buff.moveMult : 1) * (p.pm ? p.pm.moveMult : 1) * this.slowOf(p) * (p.od ? p.hg.rushMult : p.hg.moveMult) * p.zsp * (p.gd ? this.brandMods(p).move : 1) * (p.ride ? p.ride.k.moveMult : 1) * this.lureMove(p) * (this.tk ? this.tkMove(p) : 1) * (this.story ? this.story.moveMult(p) : 1),      // V0.9.5：「保存神域」的移動速度；V0.11：騎乘中；V0.12：craving 的階段、奪取的加成
       holdMove: p.chold ? p.chold.k.holdMoveMult : (p.hw ? p.hw.k.chargeMoveMult : (p.bn ? p.bn.k.moveMult : (p.chan ? p.chan.k.moveMult : (p.don ? p.don.k.donMoveMult : (p.unw ? p.unw.k.openMoveMult : (p.lf ? p.lf.k.liftMoveMult : p.kn ? this.mothHold(p) : 1)))))),
       rush: p.od ? p.od.k.moveMult : 0                 // 超速進擊（V0.7.2）：舉盾、盾擊都不減速，改成基礎速度 × 這個倍率
     });
@@ -1626,6 +1626,7 @@ class Room {
     const half = cfg.arc * D2R / 2, now = this.time, map = this.map;
     const through = !!(p.chr.pierce && p.chr.pierce.shield);     // 被動「狼之時刻」這一類（V0.9.2）：盾擋不住
     let best = null, bestD = 1e9, blocked = null;
+    const ax = p.x + Math.cos(p.aim) * p.aimD, ay = p.y + Math.sin(p.aim) * p.aimD, pick = !!cfg.nearAim && p.aimD > 0;      // V0.61：離準心最近的優先
     for (const q of this.players.values()) {
       if (q === p || !q.alive || q.air || this.ally(p, q)) continue;
       if (this.tk && this.tkSafe(q)) continue;            // V0.60：在電車上
@@ -1640,7 +1641,8 @@ class Room {
       // 正面舉盾擋得住抓取
       const qw = WEAPONS[q.w];
       if (!through && qw.shield && q.blocking && (!qw.guards || qw.guards.indexOf('grab') >= 0) && Math.abs(angDiff(dir + Math.PI, q.aim)) <= qw.braceArc * D2R / 2) { blocked = q; continue; }
-      if (d < bestD) { bestD = d; best = q; }
+      const rank = pick ? Math.hypot(qn.x - ax, qn.y - ay) : d;
+      if (rank < bestD) { bestD = rank; best = q; }
     }
     return { target: best, blocked };
   }
@@ -1701,7 +1703,7 @@ class Room {
     const part = (total, i) => { const each = Math.floor(total / n); return i === n - 1 ? total - each * (n - 1) : each; };
     const cfg = { hitTimes: [], damages: [], heals: [], duration: k.duration, holdDist: k.holdDist, w: charW(slot), pure: !!k.pure, nobonus: true };
     for (let i = 0; i < n; i++) { cfg.hitTimes.push(k.duration * (i + 0.75) / n); cfg.damages.push(part(dmg, i)); cfg.heals.push(part(heal, i)); }
-    p.fs = { id: 'gnaw', cfg, code: 0, ck: k, slot, uid: u, target: q.id, t0: now, n: 0, aim: p.aim };
+    p.fs = { id: 'gnaw', cfg, code: 0, ck: k, slot, uid: u, target: q.id, t0: now, n: 0, aim: p.aim, from: k.pull > 0 ? { x: q.x - p.x, y: q.y - p.y, time: k.pull } : null };      // from（V0.61）：從原本站的地方拉過來
     this.seize(p, q, now);
     this.events.push(['cs', p.id, 1, q.id, slot, u]);
   }
@@ -1715,7 +1717,9 @@ class Room {
       p.x = b.x; p.y = b.y;
       return;
     }
-    const o = this.firm(() => this.map.moveCircle(p.x, p.y, Math.cos(f.aim) * d, Math.sin(f.aim) * d, CFG.PLAYER_R));      // firm（V0.60）：抓著的時候留在塔上，放開那一下的擊飛才會出去
+    let dx = Math.cos(f.aim) * d, dy = Math.sin(f.aim) * d;
+    if (f.from) { const t = Math.min(1, (this.time - f.t0) / f.from.time), s = 1 - (1 - t) * (1 - t); dx = f.from.x + (dx - f.from.x) * s; dy = f.from.y + (dy - f.from.y) * s; }
+    const o = this.firm(() => this.map.moveCircle(p.x, p.y, dx, dy, CFG.PLAYER_R));      // firm（V0.60）：抓著的時候留在塔上，放開那一下的擊飛才會出去
     q.x = o.x; q.y = o.y;
   }
 
@@ -2081,6 +2085,7 @@ class Room {
    *   hit 這一趟打過誰（去程、回程各算一次）、fz 落地留下的那片寒氣
    * 事件 ['hl', 主人, 階段, x, y, ...]：
    *   1 擲出（x, y = 起點，後面是落點 x、y、飛行秒數）   2 落地（後面是衝擊打中幾人、衝擊半徑）
+   *   1、2、3、4 的最後一個（V0.61）：1 = 黑紅色的特效（飢餓第 4 級）
    *   3 開始飛回（x, y = 插著的位置）                    4 回到手上        5 主人死了或離開，武器消失
    */
   // 「無止境的飢餓」（V0.7.2）的等級可以讓最遠距離、衝擊變大：擲出去的當下決定（s.v = CHARS.hurlStats，飛回來的那一下也照它）
@@ -2096,16 +2101,16 @@ class Room {
     if (this.nextSpear > 60000) this.nextSpear = 1;
     p.thrown = true; p.swing = null; p.blocking = false;
     this.spears.push({ id, o: p.id, osid: p.sid, k, v, w: charW(slot), x: p.x, y: p.y, ux, uy, ang: p.aim, left: len, ph: 1, hit: new Set(), until: 0, t3: 0, fz: null });
-    this.events.push(['hl', p.id, 1, r1(p.x), r1(p.y), r1(x1), r1(y1), r2(len / k.speed)]);
+    this.events.push(['hl', p.id, 1, r1(p.x), r1(p.y), r1(x1), r1(y1), r2(len / k.speed), v.ruin ? 1 : 0]);
   }
 
   // 武器掃過的這一小段有沒有打到人：每人一趟只算一次，滯空中的人打不到
-  spearHits(s, own, dmg, kb) {
+  spearHits(s, own, dmg, kb, final) {
     for (const q of this.players.values()) {
       if (q === own || !q.alive || q.air || s.hit.has(q.id) || this.ally(own, q)) continue;
       if (this.distTo(q, s.x, s.y) > s.k.hitRadius) continue;
       s.hit.add(q.id);
-      this.damage(q, own, dmg, { kind: 'skill', w: s.w, dir: s.ang, kb, stun: 0, x: q.x, y: q.y, nocrit: true, fin: true });
+      this.damage(q, own, dmg, { kind: 'skill', w: s.w, dir: s.ang, kb, stun: 0, x: q.x, y: q.y, nocrit: true, fin: true, nobonus: !!final });      // final（V0.61）：不再加「每次攻擊多幾點」
     }
     for (const q of this.players.values()) {              // 路上別人的陰影（V0.8）：一樣每趟一次
       const sh = q.sh;
@@ -2134,7 +2139,7 @@ class Room {
           const wb = this.wards.length ? this.wardBlock(s.o, s.osid, s.x, s.y, s.x + s.ux * st, s.y + s.uy * st) : null;      // V0.27：撞在敵方的結界上就落在那裡
           if (wb) { this.hitWard(wb.w, s.v.damage, wb.x, wb.y); s.left = 0; break; }
           s.x += s.ux * st; s.y += s.uy * st; move -= st; s.left -= st;
-          this.spearHits(s, own, s.v.damage, k.knockback);
+          this.spearHits(s, own, s.v.damage, k.knockback, s.v.final);
           if (this.lamp && !s.hit.has('lamp') && this.lampPass(s.x, s.y, s.x, s.y)) { s.hit.add('lamp'); this.lampHit(s.o, s.osid, s.v.damage); }      // V0.54
         }
         if (s.left <= 0.001) this.landSpear(s, own, now);
@@ -2142,7 +2147,7 @@ class Room {
         if (now >= s.until - EPS) {
           s.ph = 3; s.t3 = now; s.hit = new Set();
           if (s.fz) { s.fz.stuck = 0; this.fxVer++; }
-          this.events.push(['hl', s.o, 3, Math.round(s.x), Math.round(s.y)]);
+          this.events.push(['hl', s.o, 3, Math.round(s.x), Math.round(s.y), s.v.ruin ? 1 : 0]);
         }
       } else {
         let move = k.returnSpeed * DT, caught = now - s.t3 > 4;      // 保險：飛太久（主人一直跑）就直接回到手上
@@ -2156,7 +2161,7 @@ class Room {
         }
         if (caught) {
           own.thrown = false;
-          this.events.push(['hl', s.o, 4, Math.round(own.x), Math.round(own.y)]);
+          this.events.push(['hl', s.o, 4, Math.round(own.x), Math.round(own.y), s.v.ruin ? 1 : 0]);
           continue;
         }
       }
@@ -2181,11 +2186,11 @@ class Room {
     }
     this.aoeShades(own, s.x, s.y, v.blastRadius, v.blastDamage, true);
     if (k.frostTime > 0 && k.frostRadius > 0) {
-      s.fz = { x: Math.round(s.x), y: Math.round(s.y), r: v.frostRadius, until: now + k.frostTime, slow: k.frostSlow, o: s.o, osid: s.osid, stuck: 1, ang: s.ang };
+      s.fz = { x: Math.round(s.x), y: Math.round(s.y), r: v.frostRadius, until: now + k.frostTime, slow: k.frostSlow, o: s.o, osid: s.osid, stuck: 1, ang: s.ang, ruin: v.ruin ? 1 : 0 };
       this.frosts.push(s.fz);
       this.fxVer++;
     }
-    this.events.push(['hl', s.o, 2, Math.round(s.x), Math.round(s.y), n, Math.round(v.blastRadius)]);
+    this.events.push(['hl', s.o, 2, Math.round(s.x), Math.round(s.y), n, Math.round(v.blastRadius), v.ruin ? 1 : 0]);
   }
 
   // 寒氣：每個 tick 看誰站在別人的寒氣裡（留下寒氣的人自己不受影響），記下移動速度倍率；下一個 tick 的移動就會變慢
@@ -4579,7 +4584,7 @@ class Room {
         // 死亡留下的霧：[x, y, 半徑, 還剩幾秒, 留下霧的角色編號]
         msg.fg = fogs || (fogs = this.fogs.map(f => [f.x, f.y, f.r, r1(f.until - now), f.ch]));
         // 寒氣：[x, y, 半徑, 還剩幾秒, 武器是不是還插在這裡, 武器插著的角度, 留下寒氣的人]
-        msg.fz = frosts || (frosts = this.frosts.map(f => [f.x, f.y, f.r, r1(f.until - now), f.stuck ? 1 : 0, r2(f.ang || 0), f.o]));
+        msg.fz = frosts || (frosts = this.frosts.map(f => [f.x, f.y, f.r, r1(f.until - now), f.stuck ? 1 : 0, r2(f.ang || 0), f.o].concat(f.ruin ? [1] : [])));      // 最後一個（V0.61）：1 = 黑紅色的霧（有才送）
         // V0.8（巫妖）留在場上的東西：[種類（見 ZONE）, x, y, 半徑, 還剩幾秒, 已經過了幾秒, 施放者, 是不是陰影放的, 方向, 扇形角度, 附加數字, 編號]
         //   附加數字：火浪 = 蔓延速度、漩渦與安息之臂 = 施放後幾秒才開始、黑影 = 幾秒擴散到底
         msg.zn = zones || (zones = this.zones.map(z => [z.kind, r1(z.x), r1(z.y), z.r, r2(z.until - now), r2(now - z.born), z.ctx.o, z.ctx.shade ? 1 : 0, r2(z.ang || 0), z.arc || 0, z.p1 || 0, z.id]));

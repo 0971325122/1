@@ -125,7 +125,7 @@
     if (k === 'antler') {
       if (bare) return;
       if (!((e.ps || 0) & 2) && e.w === IX.halberd && !(ch.wp[p] && ch.wp[p].back)) w = weapon(e, ch, c, p, dir, x, y, k, lv);
-      if (act === ACT.CHAR_WIND && w) { q = C.windSkill(c); kk = clamp01((now - v.chargeT) / ((q && q.charge) || 1)); h = WD.LEN * WD.SCALE[lv] * w.c; i = [w.x + Math.cos(w.a) * h, w.y + Math.sin(w.a) * h]; g.fillStyle = Math.floor(now * 16) & 1 ? '#ffffff' : '#9fd8ff'; F.pdisc(g, i[0], i[1], 1 + 2 * kk); g.fillStyle = '#dff4ff'; F.pring(g, i[0], i[1], 3 + Math.round(4 * kk)); }
+      if (act === ACT.CHAR_WIND && w) { q = C.windSkill(c); kk = clamp01((now - v.chargeT) / ((q && q.charge) || 1)); h = WD.LEN * WD.SCALE[lv] * w.c; i = [w.x + Math.cos(w.a) * h, w.y + Math.sin(w.a) * h]; if (PA.Ruin && PA.Ruin.of(c, lv)) { PA.Ruin.wind(g, e, w, i, x, y, kk, now); } else { g.fillStyle = Math.floor(now * 16) & 1 ? '#ffffff' : '#9fd8ff'; F.pdisc(g, i[0], i[1], 1 + 2 * kk); g.fillStyle = '#dff4ff'; F.pring(g, i[0], i[1], 3 + Math.round(4 * kk)); } }
       if (act === ACT.GNAW) { kk = now - v.punchT; h = spot(ch, dir, p, 'mouth', undefined, x, y); if (h && kk >= 0 && kk < 0.14) { g.fillStyle = Math.floor(now * 30) & 1 ? '#ffd0d6' : '#e5484d'; F.pdisc(g, h[0], h[1], 3 - Math.floor(kk / 0.07)); } }
       if ((e.fl & FL.BLOCK) && e.w === IX.halberd) guardArc(e, c, now, x, y, lv);
       return;

@@ -296,6 +296,7 @@ P.judge = function (c, now) {
   // ---- 碰到就會死的人突然冒出來：先閃再說，不要還在他猜得到的地方（照原來的方向再走 0.4 秒會到的那一點） ----
   if (now < this.duck) v += Math.min(1, hyp(PX[4] - m.x - this.ovx * 0.4, PY[4] - m.y - this.ovy * 0.4) / 60) * 0.7;
   if (this.tm.apart && now < this.tm.apart.until) v += this.apartAt(PX[5], PY[5]); else if (L.night && this.boxShy()) v += this.huddleAt(PX[5], PY[5]);                       // V0.38：散開
+  v += this.ruinFlee(now);                                                  // V0.61：黑紅色蓄力——橫著跑開，離開落點
   if (map.tokyo) { v += this.edgeAt(PX[5], PY[5], now) * (now < (this.tkInner || 0) ? 1.6 : 1) + (c.T ? this.shoveSpot(c.T, PX[4], PY[4]) : 0); }      // V0.60：不背對邊緣、往外逼人、不站在軌道上
   if (this.tm.post) v += this.postAt(PX[5], PY[5]);                          // V0.49：照定位站（mind-role.js）
   if (this.tm.shy && this.tm.shy.length) v += this.shyAt(PX[5], PY[5]);      // V0.42：隊友說「小心」的地方

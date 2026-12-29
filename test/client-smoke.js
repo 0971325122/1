@@ -2182,6 +2182,20 @@ function runOpera(touch) {
   room.damage(a, me, 12, { kind: 'bullet', w: 0, dir: 0, x: a.x, y: a.y, nocrit: true }); run(6); room.damage(a, me, 40, { kind: 'bullet', w: 0, dir: 0, x: a.x, y: a.y, nocrit: true }); run(20); check('打在面具上、面具碎掉：狀態馬上看得到', ok(played('maskhit', 'maskoff') && !D.hides({ id: a.id })), why([Net.lar, snd.slice(-6)]));
   tp(me, 288, 200); tp(a, 340, 200); run(30); check('站在布幕旁邊、舞台上，全程沒有出錯', ok(true), why(0)); return P;
 }
+// V0.61
+function runRuin(touch) {
+  console.log('\n── 溫迪戈第 4 級（V0.61，' + (touch ? '觸控' : '滑鼠鍵盤') + '）：黑紅色的蓄力、投出、命中、落地、霧、飛回、爪痕；前三級照舊冰藍 ──');
+  const before = errors.length, err = () => (errors[before] || '').split('\n')[0], P = makePage({ seed: SEED + 63 + (touch ? 1 : 0), touch, event: { force: 'off' } }), PA = P.PA, Net = PA.Net, D = PA.Ruin;
+  P.run(5); P.click(P.doc.querySelector('[data-map="city"]')); P.run(2); P.$('join-form').dispatchEvent(makeEvent('submit', {})); P.run(60); if (!Net.joined) { check('加入', false, err()); return P; }
+  const room = P.srv().room, me = P.me(), all = [...room.players.values()].filter((q) => q !== me), a = all[0], b = all[1], snd = [], pl = PA.Audio.play; PA.Audio.play = function (k) { snd.push(k); return pl.apply(PA.Audio, arguments); };
+  P.srv().brains.forEach((q) => { q.tick = () => {}; }); const ok = (m) => errors.length === before && !D.calls.errors.length && !!m, why = (x) => D.calls.errors.join() || err() || JSON.stringify(x), run = (n) => P.run(n, () => { for (const q of all) { q.bits = 0; q.queue = []; } }), until = (f, n) => { for (let i = 0; i < (n || 50) && !f(); i++) run(4); return f(); };
+  const tp = (q, x, y) => { P.dbg({ cmd: 'tp', x, y, aim: 0 }, q); q.invulnUntil = 0; q.hp = q.maxHp; }; let X = 200, Y = 392; for (let y = 60, f = 0; y < PA.MAP.PH - 60 && !f; y += 8) for (let x = 60; x < PA.MAP.PW - 260 && !f; x += 8) { let c = 1; for (let d = 0; d < 190 && c; d += 6) if (PA.MAP.circleBlocked(x + d, y, 12)) c = 0; if (c) { X = x; Y = y; f = 1; } } P.dbg({ cmd: 'char', id: 'wendigo' }, me); P.dbg({ cmd: 'kit', w: null }, me); all.forEach((q, i) => tp(q, 900, 60 + i * 30));
+  { const oi = room.onInput.bind(room); room.onInput = (p, d) => { if (p === me) { d = d.slice(); d[2] = 0; d[3] = 150; } return oi(p, d); }; }
+  const fire = (lv) => { P.dbg({ cmd: 'hunger', n: lv === 4 ? 15 : 10, full: true }, me); tp(me, X, Y); tp(a, X + 70, Y); a.maxHp = a.hp = 900; run(12); snd.length = 0; me.hw = { t0: room.time, slot: 0, k: me.chr.skills[0] }; room.events.push(['cs', me.id, 5, 1, 0, 0]); };
+  fire(3); until(() => room.spears.some((s) => s.ph === 2)); run(10); check('第 3 級：照舊是冰藍色，黑紅色的東西一樣都沒有', ok(!snd.some((s) => /^ruin/.test(s)) && !D.live().cracks && Net.frosts.length && !Net.frosts[0].ruin), why([snd.filter((s) => /^ruin/.test(s)), D.live()])); until(() => !me.thrown, 90); run(10);
+  fire(4); run(25); check('第 4 級蓄力：低沉的呼吸聲', ok(snd.includes('ruincharge')), why([snd, D.live()])); let rib = 0; until(() => { rib = Math.max(rib, D.live().ribbons); return room.spears.some((s) => s.ph === 2); }); run(6); check('投出、貫穿、落地：尾跡、裂縫、衝擊波、黑紅色的霧', ok(rib > 5 && snd.includes('ruinthrow') && snd.includes('ruinhit') && snd.includes('ruinland') && D.live().cracks === 1 && Net.frosts.some((q) => q.ruin && q.r === 140)), why([rib, snd.filter((s) => /^ruin/.test(s)), D.live(), Net.frosts]));
+  until(() => D.live().cracks === 0, 80); check('裂縫約 3 秒後熄滅；長戟被拔起來、飛回手上', ok(until(() => !me.thrown, 90) && snd.includes('ruinback')), why([D.live(), me.thrown])); tp(me, X, Y); tp(b, X + 30, Y + 10); run(10); b.grabImmuneUntil = 0; me.ccd = me.ccd.map(() => 0); room.startGnaw(me, 1, me.chr.skills[1], room.time); run(4); check('食人巫術：爪痕、抓到人', ok(D.live().claws === 1 && snd.includes('ruingrip') && me.fs), why([D.live(), !!me.fs])); run(60); check('東西有上限、會自己清掉', ok(D.live().parts <= 260 && D.live().ribbons <= 151), why(D.live())); return P;
+}
 // V0.60
 function runTokyo(touch) {
   console.log('\n── 東京（V0.60，' + (touch ? '觸控' : '滑鼠鍵盤') + '）：三層、出入口、塔邊走路、掉下去、塔底、電車、坐車、小地圖 ──');
@@ -3181,6 +3195,7 @@ if (want('conductor')) for (const t of [false, true]) try { runConductor(t); } c
 if (want('phantom')) try { runPhantom(); } catch (e) { fail('測試流程中斷（魅影）：' + (e.stack || e.message)); }
 if (want('paragon')) try { runParagon(); } catch (e) { fail('測試流程中斷（歌利亞勇士）：' + (e.stack || e.message)); }
 if (want('opera')) for (const t of [false, true]) try { runOpera(t); } catch (e) { fail('測試流程中斷（歌劇院）：' + (e.stack || e.message)); }
+if (want('ruin') || want('ruinkeys') || want('ruintouch')) for (const t of [false, true].filter((q) => want('ruin') || want(q ? 'ruintouch' : 'ruinkeys'))) try { runRuin(t); } catch (e) { fail('測試流程中斷（溫迪戈第 4 級）：' + (e.stack || e.message)); }
 if (want('tokyo') || want('tokyokeys') || want('tokyotouch')) for (const t of [false, true].filter((q) => want('tokyo') || want(q ? 'tokyotouch' : 'tokyokeys'))) try { runTokyo(t); } catch (e) { fail('測試流程中斷（東京）：' + (e.stack || e.message)); }
 if (want('casino') || want('casinokeys') || want('casinotouch')) for (const t of [false, true].filter((q) => want('casino') || want(q ? 'casinotouch' : 'casinokeys'))) try { runCasino(t); } catch (e) { fail('測試流程中斷（賭場）：' + (e.stack || e.message)); }
 if (want('casino') || want('casinofloors') || want('casinofloorstouch')) for (const t of [false, true].filter((q) => want('casino') || want(q ? 'casinofloorstouch' : 'casinofloors'))) try { runCasinoFloors(t); } catch (e) { fail('測試流程中斷（賭場的樓層）：' + (e.stack || e.message)); }

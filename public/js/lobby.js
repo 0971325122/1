@@ -775,6 +775,7 @@
       out.push(['飛行', '最遠 ' + num(k.range) + ' px，穿透敵人（離戟尖 ' + num(k.hitRadius) + ' px 內），牆擋得住；準心推到畫面邊緣 = 最遠']); out.push(['貫穿傷害', '每人 ' + num(k.damage)]);
       out.push(['落地衝擊', '半徑 ' + num(k.blastRadius) + ' px，' + num(k.blastDamage) + ' 傷害' + (k.blastStun ? '，暈眩 ' + num(k.blastStun, 2) + ' 秒' : '')]);
       if (k.frostTime > 0) out.push(['寒氣', '半徑 ' + num(k.frostRadius) + ' px，留 ' + num(k.frostTime) + ' 秒，敵人移速 −' + num(k.frostSlow * 100) + '%']);
+      var hm = c && c.hunger ? c.hunger.mods[c.hunger.mods.length - 1] : null; if (hm && hm.hurlFinal) out.push(['「' + c.hunger.name + '」第 ' + hm.level + ' 級', '直接命中 ' + num(hm.hurlFinal) + '（不再加其他等級的傷害），衝擊和寒氣的半徑 ' + num(hm.hurlRadius) + ' px，特效變成黑紅色']);      // V0.61
       out.push(['飛回', '落地 ' + num(k.stay) + ' 秒後自動飛回，途中每人 ' + num(k.returnDamage) + ' 傷害']);
       out.push(['長戟不在手上時', '不能用長戟攻擊，可以舉盾（超速進擊的盾擊照樣能用）']);
     } else if (k.kind === 'empower') {
@@ -809,7 +810,7 @@
     } else if (k.kind === 'gnaw') {                         // 主動的食人巫術（V0.7.2，溫迪戈）
       var hg = c && c.hunger, gt = hg && k.level ? hg.tiers[k.level - 1] : null;
       if (gt) out.push(['解鎖', '「' + hg.name + '」第 ' + k.level + ' 級（同一條命吃掉 ' + gt.at + ' 人）']);
-      out.push(['抓取', '身前 ' + num(k.range) + ' px（' + num(k.arc) + '°），正面舉盾擋得住']);
+      out.push(['抓取', '身前 ' + num(k.range) + ' px（' + num(k.arc) + '°）' + (k.nearAim ? '，好幾個人就抓離準心最近的' : '') + '，正面舉盾擋得住']);
       out.push(['傷害', '對方生命上限的 ' + num(k.hpFrac * 100) + '%' + (k.damageAdd ? ' ＋ ' + num(k.damageAdd) : '') + '，分 ' + k.bites + ' 口、' + num(k.duration, 2) + ' 秒咬完' + (k.pure ? '（無視護甲）' : '')]);
       out.push(['回復', '自己生命上限的 ' + num(k.heal * 100) + '%（每咬一口回一部分）']);
       out.push(['沒抓到人的冷卻', num(k.whiffCooldown) + ' 秒']);

@@ -1468,12 +1468,13 @@
   function drawFrosts(st) {
     var fs = st.frosts, now = st.frostNow, i, f;
     if (!fs || !fs.length) return;
-    FX.drawFrost(g, st.cam, fs, now);
+    FX.drawFrost(g, st.cam, fs.filter(function (q) { return !q.ruin; }), now); if (PA.Ruin) PA.Ruin.fog(g, st.cam, fs, now);      // V0.61：第 4 級是黑紅色的霧
     for (i = 0; i < fs.length; i++) {
       f = fs[i]; if (!f.stuck || f.until - now <= 0) continue;
       var age = now - (f.born || now), wob = age < 0.4 ? Math.sin(age * 55) * 0.16 * (1 - age / 0.4) : 0;
       g.fillStyle = 'rgba(10,8,16,0.4)'; g.fillRect(Math.round(f.x - Math.cos(f.ang) * 12) - 6, Math.round(f.y - Math.sin(f.ang) * 12) + 3, 12, 2);
       drawHalberd(f.x, f.y - 2, f.ang + wob, 8, false, f.o);
+      if (f.ruin) { if (PA.Ruin) PA.Ruin.planted(g, f, now); continue; }
       g.fillStyle = '#dff4ff'; FX.pdisc(g, f.x, f.y, 2);      // 插進去的地方一小堆碎冰
       g.fillStyle = (Math.floor(now * 6) & 1) ? '#ffffff' : '#9fd8ff'; g.fillRect(Math.round(f.x) - 3, Math.round(f.y) + 1, 1, 1); g.fillRect(Math.round(f.x) + 2, Math.round(f.y) - 2, 1, 1); g.fillRect(Math.round(f.x) + 1, Math.round(f.y) + 2, 1, 1);
     }
@@ -1495,16 +1496,16 @@
       if (mine && !st.hurlFar) len = Math.max(K.minRange, Math.min(range, Math.hypot(st.aimPt.x - e.x, st.aimPt.y - e.y)));
       var hit = MAP && MAP.raycast ? MAP.raycast(e.x, e.y, e.x + ux * len, e.y + uy * len) : null;
       if (hit) len = Math.max(0, Math.hypot(hit.x - e.x, hit.y - e.y) - 3);
-      var hot = c > 0.75, blink = Math.floor(now * 14) & 1, col = hot ? (blink ? '#ffffff' : '#ff5a5f') : '#9fd8ff', hr = K.hitRadius, ex = e.x + ux * len, ey = e.y + uy * len;
-      g.globalAlpha = 0.07 + 0.1 * c; g.fillStyle = '#9fd8ff';
+      var hot = c > 0.75, blink = Math.floor(now * 14) & 1, col = hot ? (blink ? '#ffffff' : '#ff5a5f') : '#9fd8ff', hr = K.hitRadius, ex = e.x + ux * len, ey = e.y + uy * len, cA = HV.ruin ? '#c8102e' : '#9fd8ff', cB = HV.ruin ? '#6e0f1c' : '#5fb0e8'; if (HV.ruin && !hot) col = '#e5283c';      // V0.61
+      g.globalAlpha = 0.07 + 0.1 * c; g.fillStyle = cA;
       for (d = 12; d < len; d += 2) FX.pline(g, e.x + ux * d - uy * (hr - 1), e.y + uy * d + ux * (hr - 1), e.x + ux * d + uy * (hr - 1), e.y + uy * d - ux * (hr - 1));
-      g.globalAlpha = 0.35 + 0.55 * c; g.fillStyle = hot ? col : '#5fb0e8';
+      g.globalAlpha = 0.35 + 0.55 * c; g.fillStyle = hot ? col : cB;
       for (d = 12; d < len; d += hot ? 2 : 3) { g.fillRect(Math.round(e.x + ux * d - uy * hr), Math.round(e.y + uy * d + ux * hr), 1, 1); g.fillRect(Math.round(e.x + ux * d + uy * hr), Math.round(e.y + uy * d - ux * hr), 1, 1); }
       g.globalAlpha = 0.5 + 0.5 * c; g.fillStyle = col;
       for (d = 12; d < len; d++) if (((((d - now * 110) % 12) + 12) % 12) < 5) g.fillRect(Math.round(e.x + ux * d), Math.round(e.y + uy * d), 1, 1);
       FX.pline(g, ex, ey, ex - ux * 7 - uy * 6, ey - uy * 7 + ux * 6); FX.pline(g, ex, ey, ex - ux * 7 + uy * 6, ey - uy * 7 - ux * 6);
       if (mine) {
-        g.globalAlpha = 0.08 + 0.1 * c; g.fillStyle = '#9fd8ff'; FX.pdisc(g, ex, ey, HV.blastRadius);
+        g.globalAlpha = 0.08 + 0.1 * c; g.fillStyle = cA; FX.pdisc(g, ex, ey, HV.blastRadius);
         g.globalAlpha = 0.55 + 0.4 * c; g.fillStyle = col; dring(ex, ey, HV.blastRadius, 3, now * 18); FX.pring(g, ex, ey, 3);
         g.globalAlpha = 0.14; g.fillStyle = '#f4f4ec'; dring(e.x, e.y, range, 2, now * 6);
       }
@@ -1520,6 +1521,7 @@
       s = sp[i];
       if (s.hide || s.x < cam.x - 30 || s.y < cam.y - 30 || s.x > cam.x + View.w + 30 || s.y > cam.y + View.h + 30) continue;
       g.fillStyle = 'rgba(10,8,16,0.4)'; g.fillRect(Math.round(s.x) - 7, Math.round(s.y) + 4, 14, 2);
+      if (s.ruin && PA.Ruin) { var sa = s.ang + (s.ph === 3 ? Math.PI : 0) + PA.Ruin.sway(st.now, s.o); PA.Ruin.coil(g, s.x, s.y - 7, sa, st.now, 0); drawHalberd(s.x, s.y - 7, sa, 0, true, s.o); PA.Ruin.coil(g, s.x, s.y - 7, sa, st.now, 1); continue; }      // V0.61：能量纏著它扭動；飛回來是被拖著走，不打轉
       drawHalberd(s.x, s.y - 7, s.ph === 3 ? s.spin : s.ang, 0, true, s.o);
       g.fillStyle = (Math.floor(st.now * 20) & 1) ? '#ffffff' : '#9fd8ff';
       if (s.ph !== 3) FX.pdisc(g, s.x + Math.cos(s.ang) * 16, s.y - 7 + Math.sin(s.ang) * 16, 1);
@@ -1590,6 +1592,7 @@
       if (PA.Leviathan) PA.Leviathan.drawGround(g, cam, now, st.ents, st.vis);      // 盤蛇影子、巨尾的影子和地裂（V0.19）
       if (PA.Destiny) PA.Destiny.drawLines(g, cam, now, st.ents);      // 連結、盟約的線（V0.33）
       if (PA.Colossus) PA.Colossus.drawGround(g, cam, now, st.ents, st.vis);      // 大劍的刮痕、舉劍的範圍、落地的衝擊（V0.45）
+      if (PA.Ruin) PA.Ruin.ground(g, cam, now, st.ents);               // 第 4 級的毀滅之戟：地面的裂縫、蓄力時吸過去的光（V0.61）
       if (PA.Elegy) PA.Elegy.drawGround(g, cam, now);                  // 黑蝶的預告（V0.51）
       if (PA.Ensemble) PA.Ensemble.drawGround(g, cam, now);            // 指揮台、沒有臉的樂手（V0.47）
       if (PA.Masque) PA.Masque.drawGround(g, cam, now, st.ents);       // 凝固的血、聚光燈（V0.43）
@@ -1678,6 +1681,7 @@
       if (PA.Yule) PA.Yule.drawTop(g, cam, now, st.ents);              // 樺樹枝、長爪、煤灰、整人玩具、打開的禮物（V0.21）
       if (PA.Destiny) PA.Destiny.drawTop(g, cam, now, st.ents);        // 金幣、獎勵、道破的鎖、金線救命、斷掉的線（V0.33）
       if (PA.Colossus) PA.Colossus.drawTop(g, cam, now);               // 重斬、牆上的裂痕、碎石（V0.45）
+      if (PA.Ruin) PA.Ruin.top(g, cam, now);                           // 尾跡、衝擊波、爪痕（V0.61）
       if (PA.Elegy) PA.Elegy.drawTop(g, cam, now, st.ents);            // 飛著的蝴蝶、哭聲、灰燼（V0.51）
       if (PA.Ensemble) PA.Ensemble.drawTop(g, cam, now, st.ents);      // 台子的生命、音符、從頭再奏、情報的標記（V0.47）
       if (PA.Masque) PA.Masque.drawTop(g, cam, now, st.ents, st.aimPt, st.selfEnt);      // 刀光、鞭子、面具碎片、碎布、環繞的殘影、準心旁的下一把（V0.43）

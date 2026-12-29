@@ -267,13 +267,14 @@
     spearOf[owner] = s; state.spears.push(s);
     return s;
   }
+  function ruinOf(id) { var e = entOf(id); return !!(PA.Ruin && e && PA.Ruin.of(charOfId(id), hungerLvOf(e))); }      // V0.61：飢餓第 4 級的溫迪戈，毀滅之戟是黑紅色的
   function updateSpears(dt, t) {
     for (var i = state.spears.length - 1; i >= 0; i--) {
       var s = state.spears[i];
       if (s.ph === 1) {
         var k = Math.min(1, (t - s.t0) / s.dur);
         s.x = s.x0 + (s.x1 - s.x0) * k; s.y = s.y0 + (s.y1 - s.y0) * k;
-        if (k < 1 && !document.hidden) FX.spearTrail(s.x, s.y - 7, s.ang, s, s.hw);
+        if (k < 1 && !document.hidden) (s.ruin && PA.Ruin ? PA.Ruin.trail : FX.spearTrail)(s.x, s.y - 7, s.ang, s, s.hw);
         if (t - s.t0 > s.dur + 0.5) dropSpear(s.o);          // 落地的事件沒收到（離太遠）：不要一直掛在那裡
       } else {
         var own = entOf(s.o);
@@ -281,7 +282,7 @@
         if (own && own.alive) {
           var dx = own.x - s.x, dy = own.y - s.y, d = Math.sqrt(dx * dx + dy * dy), st = s.speed * dt;
           if (d <= Math.max(8, st)) s.hide = true;           // 到手邊了：等「回到手上」的事件
-          else { s.x += dx / d * st; s.y += dy / d * st; s.ang = Math.atan2(dy, dx); if (!document.hidden) FX.spearTrail(s.x, s.y - 7, s.ang, s, s.hw); }
+          else { s.x += dx / d * st; s.y += dy / d * st; s.ang = Math.atan2(dy, dx); if (!document.hidden) (s.ruin && PA.Ruin ? PA.Ruin.trail : FX.spearTrail)(s.x, s.y - 7, s.ang, s, s.hw); }
         }
         if (t - s.t0 > 5) dropSpear(s.o);
       }
@@ -454,12 +455,13 @@
       FX.impact(hx, hy, dir, 2);
       strike(3, hx, hy, dir, mine, { onMe: id === me, col: '#e5484d' }); if (mine) FX.slowmo(0.22);
     } else if (ckind === 'hurl') {                     // 毀滅之戟：被長戟貫穿、或被落地的衝擊震到
-      FX.spearHit(hx, hy, dir); FX.blood(hx, hy, dir, Math.min(3, pow * 1.2), true);
+      var ruin = ruinOf(att); if (ruin) PA.Ruin.pierce(hx, hy, dir, dmg >= 150, mine || id === me); else FX.spearHit(hx, hy, dir);
+      FX.blood(hx, hy, dir, Math.min(3, pow * 1.2), true);
       if (dmg >= 100) { FX.blood(hx, hy, dir + 0.5, 1.6, true); FX.blood(hx, hy, dir - 0.5, 1.6, true); }
       FX.impact(hx, hy, dir, Math.min(2, 0.8 + dmg / 60));
       Audio.play('dashhit', hx, hy);
-      strike(dmg >= 100 ? 3 : 1, hx, hy, dir, mine, { onMe: id === me, col: '#9fd8ff' }); spray(hx, hy, dir, dmg, 1);
-      if (mine) { FX.shake(4 + dmg / 14, 0.3); if (dmg >= 100 && att === me) FX.slowmo(0.12); } else if (nearCam(hx, hy, 220)) FX.shake(2.5, 0.2);
+      strike(dmg >= 100 ? 3 : 1, hx, hy, dir, mine, { onMe: id === me, col: ruin ? '#e5283c' : '#9fd8ff' }); spray(hx, hy, dir, dmg, 1); if (ruin && dmg >= 150) Audio.play('ruinhit', hx, hy);
+      if (mine) { FX.shake(4 + Math.min(150, dmg) / 14, 0.3); if (dmg >= 100 && att === me) FX.slowmo(0.12); } else if (nearCam(hx, hy, 220)) FX.shake(2.5, 0.2);
     } else if (ckind === 'opening') {                  // 開幕（V0.8.1）：每一刀一道猩紅的斬痕，最後一擊交叉斬下、血往四面炸開
       if (av) { av.punchT = t; av.punchSide = -av.punchSide || 1; av.punchFin = fin; }
       FX.openingSlash(hx, hy, dir, av ? av.punchSide : 1, fin);
@@ -677,7 +679,7 @@
       else if (skill === 'undying') dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#f2c037', 0.9, false);      // V0.9.4（血宴君王）：一跳一跳的合併成一個數字
       else if (ckind === 'torrent') dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#ff6b7a', 0.95, false);
       else if (ckind === 'feed' || ckind === 'lash' || ckind === 'pikes') dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#ff2a3c', 1.2, false);
-      else if (fin && skill) FX.dmg(hx, hy - 4, dmg + '!', crit ? CRIT_COL : (skill === 'charskill' ? (ckind === 'hurl' ? '#9fd8ff' : (GK[ckind] ? '#ffd84a' : (ckind === 'doom' ? '#dfe9d8' : '#e5484d'))) : '#ff8a3c'), skill === 'charskill' ? (ckind === 'sever' ? 2.8 : 2.3) : 1.9);
+      else if (fin && skill) FX.dmg(hx, hy - 4, dmg + '!', crit ? CRIT_COL : (skill === 'charskill' ? (ckind === 'hurl' ? (ruinOf(att) ? '#ff5a6a' : '#9fd8ff') : (GK[ckind] ? '#ffd84a' : (ckind === 'doom' ? '#dfe9d8' : '#e5484d'))) : '#ff8a3c'), skill === 'charskill' ? (ckind === 'sever' ? 2.8 : 2.3) : 1.9);
       else dmgNumber(id, att, dmg, hx, hy, col, 1 + dmg / 60, crit);
     }
     if (id === me) { if (skill !== 'deathfog' && skill !== 'bleed' && skill !== 'hexfire' && skill !== 'hellfire' && !(ckind === 'homura' && dmg < 10) && skill !== 'nailpursuit' && !river && !lichDot && !mistTick && skill !== 'undying' && ckind !== 'torrent' && ckind !== 'abyss') { FX.shake(Math.min(14, 2 + dmg / 10), 0.18); Audio.play('hurt'); } HUD.hurt(dmg); }
@@ -698,7 +700,7 @@
     var id = e[1], me = Net.myId, v = V(id), p = posOf(id), ent = entOf(id), other, tv, tp;
     if (cph === 6) {
       other = e[3] || 0;
-      if (p && ent && !quiet) { FX.dust(p.x + Math.cos(ent.aim) * 10, p.y + Math.sin(ent.aim) * 10, 5, 34); Audio.play('whiff', p.x, p.y, undefined, 0.6); }
+      if (p && ent && !quiet) { if (PA.Ruin) { PA.Ruin.claw(p.x, p.y, ent.aim, ck.range, ck.arc); Audio.play('ruingrip', p.x, p.y, undefined, 0.8); } FX.dust(p.x + Math.cos(ent.aim) * 10, p.y + Math.sin(ent.aim) * 10, 5, 34); Audio.play('whiff', p.x, p.y, undefined, 0.6); }
       if (other) { tp = posOf(other); if (tp && !quiet) { FX.sparks(tp.x, tp.y, Math.random() * 6.28, 8, '#cfe9ff'); Audio.play('shield', tp.x, tp.y); } }
       if (id === me) HUD.toast(ck.name + (other ? '：被盾擋下了' : '：沒抓到人'), '#aab4c4');
       return true;
@@ -710,6 +712,7 @@
       tv.downAng = (p && tp) ? Math.atan2(tp.y - p.y, tp.x - p.x) : (ent ? ent.aim : 0);
       if (!quiet && (tp || p)) {
         var gp = tp || p;
+        if (PA.Ruin && ent && p) { PA.Ruin.claw(p.x, p.y, ent.aim, ck.range, ck.arc); Audio.play('ruingrip', p.x, p.y); }      // V0.61：爪痕和判定一樣大
         FX.gnawGrab(p ? p.x : gp.x, p ? p.y : gp.y, gp.x, gp.y, ent ? ent.aim : 0);
         Audio.play('grab', gp.x, gp.y); Audio.play('flaycut', gp.x, gp.y, 1, 0.6);
       }
@@ -1213,7 +1216,8 @@
           } else if (ck.kind === 'collapse') {               // 特效在 cx 事件（以坍縮的位置為準）
             Audio.play('release', p.x, p.y); FX.ring(p.x, p.y, 14, 3, 0.2, '#e5484d');
           } else if (ck.kind === 'hurl') {                   // 毀滅之戟：擲出去的那一下；飛行、落地、飛回來在 hl 事件
-            if (ent) FX.spearThrow(p.x + Math.cos(ent.aim) * 8, p.y + Math.sin(ent.aim) * 8 - 3, ent.aim);
+            if (ent && ruinOf(id)) { PA.Ruin.launch(p.x + Math.cos(ent.aim) * 8, p.y + Math.sin(ent.aim) * 8 - 3, ent.aim); Audio.play('ruinthrow', p.x, p.y); }
+            else if (ent) FX.spearThrow(p.x + Math.cos(ent.aim) * 8, p.y + Math.sin(ent.aim) * 8 - 3, ent.aim);
             Audio.play('release', p.x, p.y); Audio.play('swing', p.x, p.y, Net.weapon, 1);
             if (id === me) FX.shake(4, 0.2);
           } else if (ck.kind === 'bloodnight') {             // 永恆血夜：發動的那一下；之後每一幀的血河在 updateVis 和 render.js
@@ -1511,10 +1515,11 @@
         var hph = e[2], hx2 = e[3], hy2 = e[4], hk = PA.CHARACTERS.skillOfKind(charOfId(id), 'hurl'), hs;
         if (hph === 1) {
           hs = addSpear(id, 1, hx2, hy2); hs.x1 = e[5]; hs.y1 = e[6]; hs.dur = Math.max(0.03, e[7] || 0.1); hs.t0 = t;
-          hs.ang = Math.atan2(e[6] - hy2, e[5] - hx2); hs.speed = (hk && hk.returnSpeed) || 520; hs.hw = hk && hk.hitRadius;
+          hs.ang = Math.atan2(e[6] - hy2, e[5] - hx2); hs.speed = (hk && hk.returnSpeed) || 520; hs.hw = hk && hk.hitRadius; hs.ruin = !!e[8];
         } else if (hph === 2) {
           dropSpear(id);                                    // 插在地上的那一把跟著寒氣的清單畫
           if (quiet) break;
+          if (e[7] && PA.Ruin) { PA.Ruin.land(hx2, hy2, e[6]); Audio.play('ruinland', hx2, hy2, undefined, 1.1, 900); } else
           FX.spearLand(hx2, hy2, e[6] || (hk && hk.blastRadius) || 46);
           Audio.play('slambig', hx2, hy2, undefined, 0.75); Audio.play('hittail', hx2, hy2, 3, 0.8);
           if (nearCam(hx2, hy2, 110)) FX.shake(9, 0.4); else if (nearCam(hx2, hy2, 260)) FX.shake(4.5, 0.3); else if (nearCam(hx2, hy2, 460)) FX.shake(2, 0.22);
@@ -1522,11 +1527,13 @@
         } else if (hph === 3) {
           hs = addSpear(id, 3, hx2, hy2); hs.t0 = t; hs.hw = hk && hk.hitRadius; hs.speed = (hk && hk.returnSpeed) || 520;
           p = posOf(id); if (p) hs.ang = Math.atan2(p.y - hy2, p.x - hx2);
-          if (!quiet) { FX.spearCatch(hx2, hy2); FX.dust(hx2, hy2 + 2, 5, 30); Audio.play('dash', hx2, hy2, undefined, 0.6); }
+          hs.ruin = !!e[5]; if (hs.ruin && !quiet && PA.Ruin) { PA.Ruin.pull(hx2, hy2, hs.ang); Audio.play('ruinback', hx2, hy2); }
+          else if (!quiet) { FX.spearCatch(hx2, hy2); FX.dust(hx2, hy2 + 2, 5, 30); Audio.play('dash', hx2, hy2, undefined, 0.6); }
         } else if (hph === 4) {
           dropSpear(id);
-          if (!quiet) { FX.spearCatch(hx2, hy2 - 3); Audio.play('swap', hx2, hy2, undefined, id === me ? 1 : 0.6); }
-          if (id === me) HUD.toast('長戟回到手上', '#9fd8ff');
+          if (!quiet && e[5] && PA.Ruin) { PA.Ruin.caught(hx2, hy2 - 3); Audio.play('swap', hx2, hy2, undefined, id === me ? 1 : 0.6); }
+          else if (!quiet) { FX.spearCatch(hx2, hy2 - 3); Audio.play('swap', hx2, hy2, undefined, id === me ? 1 : 0.6); }
+          if (id === me) HUD.toast('長戟回到手上', e[5] ? '#ff5a6a' : '#9fd8ff');
         } else { dropSpear(id); if (!quiet) FX.dust(hx2, hy2, 4, 24); }
         break;
       }
@@ -2087,6 +2094,9 @@
         } else if (wkk && AL && AL.isMine(wkk)) {                // 粉紅慾望（V0.12）：往身上聚的粉紅光點在 allure.js 的 ambient
         } else if (wkk && wkk.kind === 'rite') {                 // 莊嚴儀式：法陣和盤旋的亡魂在 render.js，這裡只有自己畫面的震動
           if (e.me && wk > 0.6 && t - v.rumbleT > 0.12) { v.rumbleT = t; FX.shake(0.7, 0.1); }
+        } else if (ruinOf(e.id)) {                              // V0.61：第 4 級——畫面在 ruin.js，這裡只有聲音和自己畫面的震動
+          if (t - (v.ruinS || 0) > 1.4) { v.ruinS = t; Audio.play('ruincharge', e.x, e.y, undefined, e.me ? 1 : 0.8, 700); }
+          if (e.me && wk > 0.4 && t - v.rumbleT > 0.1) { v.rumbleT = t; FX.shake(1 + wk, 0.1); }
         } else {
           FX.frostGather(e.x + Math.cos(e.aim) * wl, e.y + Math.sin(e.aim) * wl - 3 * wk, wk); if (wk > 0.5) FX.frostGather(e.x + Math.cos(e.aim) * wl, e.y + Math.sin(e.aim) * wl - 3 * wk, wk);
           if (e.me && wk > 0.6 && t - v.rumbleT > 0.1) { v.rumbleT = t; FX.shake(0.9, 0.1); }
@@ -2104,7 +2114,7 @@
       if (KG && (e.lx || KG.isMiko(shownAs(e)))) KG.ambient(e, v, t, shownAs(e));      // V0.27：神樂的紙花和鈴聲、荒魂的火星（任何角色身上的火）
       if (GS && (e.lx || GS.isWalker(shownAs(e)))) GS.ambient(e, v, t, shownAs(e));      // V0.17：皮行者沿路的抓痕、恐懼中的人冒冷汗
       if (AL && (e.lx || shownAs(e).craving)) AL.ambient(e, v, t, shownAs(e));      // V0.12：魅魔身邊的愛心與光點、香霧裡飄落的光點；被魅惑的人頭上冒愛心、卑賤之物的滴落
-      if ((e.fl & FL.CHILL) && Math.random() < 0.35) FX.frostMote(e.x, e.y);          // 站在寒氣裡：身上飄冰晶
+      if ((e.fl & FL.CHILL) && Math.random() < 0.35) (PA.Ruin && PA.Ruin.fogAt(e.x, e.y) ? PA.Ruin.mote : FX.frostMote)(e.x, e.y);          // 站在寒氣裡：身上飄冰晶
       // V0.9.4（血宴君王）：噴血流時沿路濺血、升空時往下滴血、撲出去拖著血影；身上不時落下血珠和金屑；脈搏每多一層心跳一下；被釘住的人一直滴血
       if (e.act === ACT.SPRAY) {
         var sk1 = chanSkill(e.id, ACT.SPRAY);
@@ -2282,6 +2292,7 @@
     if (YU) YU.update(dt, t, me);                         // 聖誕魔人的特效、驚魂夜、煙囪選單（V0.21）
     if (FN) FN.update(dt, t);                             // 福爾圖娜的特效（V0.33）
     if (CO) CO.update(FX.stopped ? 0 : dt, t);            // 歌利亞的特效（V0.45）
+    if (PA.Ruin) PA.Ruin.update(FX.stopped ? 0 : dt, t);  // 第 4 級的毀滅之戟（V0.61）
     if (PA.Tokyo) PA.Tokyo.update(FX.stopped ? 0 : dt, t, me, state.ents);      // 東京（V0.60）
     if (PA.OperaHouse) PA.OperaHouse.update(FX.stopped ? 0 : dt, t);      // 歌劇院的水晶燈（V0.54）
     if (PA.Casino) PA.Casino.update(dt, t, me);           // 賭場的門、小地圖、大地圖（V0.56）
@@ -2416,6 +2427,7 @@
     if (full) { for (k in vis) delete vis[k]; nameCache = {}; }
     else for (k in vis) { vis[k].has = false; vis[k].downBy = 0; vis[k].grabTarget = 0; }
     state.corpseN = 0; lastNum = {}; FX.reset(); if (GD) GD.reset(); if (WH) WH.reset(); if (AL) AL.reset(); if (DS) DS.reset(); if (GS) GS.reset(); if (LV) LV.reset(); if (YU) YU.reset(); if (KG) KG.reset(); if (FN) FN.reset(); if (HZ) HZ.reset(); if (PA.Clash) PA.Clash.reset(); if (CM) CM.reset(); if (OR) OR.reset(); fakes.length = 0; if (PA.BossView) PA.BossView.reset(); if (PA.Huh) PA.Huh.reset(); camSnap = true; acc = 0; hitMark = 0; zoomHold = 0;
+    if (PA.Ruin) PA.Ruin.reset();
     if (PA.Tokyo) PA.Tokyo.reset();                      // V0.60
     if (PA.OperaHouse) PA.OperaHouse.reset();            // V0.54
     if (PA.Casino && full) PA.Casino.reset();            // V0.56

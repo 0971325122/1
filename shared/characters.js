@@ -239,6 +239,7 @@
  *             taken 受到的所有傷害減少多少（0.3 = −30%，固定傷害也算；直接處決不算）、
  *             hurlDamage / hurlRange 'hurl' 技能（毀滅之戟）的傷害、最遠距離加多少（0.25 = +25%）、hurlBlastDamage 落地衝擊再多幾點傷害、
  *             hurlBlastRange 落地衝擊和寒氣的半徑加多少、hurlZoom 蓄力時視野放大幾倍（0 = 不放大；取最大的那一級）。
+ *             V0.61：hurlFinal 直接命中的最終傷害（不再加 damageAdd）、hurlRadius 落地衝擊和寒氣的半徑直接指定幾 px、hurlRuin 1 = 換成黑紅色的特效。
  *           要等級才能用的技能寫在技能自己的 level（例如 'gnaw'）。
  *
  *   passive 被動（null = 沒有）。目前只有一種：
@@ -558,7 +559,7 @@
       speed: 260, range: 200, hitRadius: 6, radius: 44, damage: 22, knockback: 0, bleedDps: 6, bleedTime: 3, bleedTick: 0.5,
       mistTime: 3, mistRadius: 44, mistDps: 8, mistTick: 0.5, mistSlow: 0.3, walls: true, recover: 0.15
     },
-    gnaw: { level: 0, range: 22, arc: 120, duration: 1.2, bites: 3, hpFrac: 0.8, damageAdd: 0, heal: 0.3, pure: true, whiffCooldown: 2, holdDist: 12 },
+    gnaw: { level: 0, range: 22, arc: 120, duration: 1.2, bites: 3, hpFrac: 0.8, damageAdd: 0, heal: 0.3, pure: true, whiffCooldown: 2, holdDist: 12, pull: 0, nearAim: false },
     onslaught: {
       duration: 6, moveMult: 1.15, bashDamage: 30, bashKnockback: 320, bashStun: 0, bashRange: 22, bashArc: 110,
       bashCooldown: 0.55, bashWindup: 0.06, bashActive: 0.08, bashLunge: 10
@@ -829,7 +830,7 @@
   var EFFECTS = { armorMult: 1, hpMult: 1, hpAdd: 0, moveAdd: 0, damageAdd: 0, meleeRange: 0, attackSpeed: 1, regen: 0, drain: 0, leech: 0, noArmor: false, guard: 0, guardGain: 0, absorbMult: 1 };
   var TIER_MAX = 4;          // 增益、減益各最多幾項（狀態用位元送給瀏覽器：增益佔第 0~3 位，減益佔第 4~7 位）
   // 被動「無止境的飢餓」（hunger，V0.7.2）每一級可以寫的效果與「沒有這個效果」時的值；等級最多 7 級（快照的角色狀態第 3~5 位）
-  var HUNGER_EFFECTS = { hpAdd: 0, heal: 0, size: 0, range: 0, damageAdd: 0, moveAdd: 0, attackSpeed: 0, regen: 0, calmRegen: 0, taken: 0, hurlDamage: 0, hurlRange: 0, hurlBlastDamage: 0, hurlBlastRange: 0, hurlZoom: 0 };
+  var HUNGER_EFFECTS = { hpAdd: 0, heal: 0, size: 0, range: 0, damageAdd: 0, moveAdd: 0, attackSpeed: 0, regen: 0, calmRegen: 0, taken: 0, hurlDamage: 0, hurlRange: 0, hurlBlastDamage: 0, hurlBlastRange: 0, hurlZoom: 0, hurlFinal: 0, hurlRadius: 0, hurlRuin: 0 };
   var HUNGER_MIN = { hpAdd: -100000, moveAdd: -0.9, attackSpeed: -0.9 }, HUNGER_CAP = { heal: 10, size: 10, taken: 0.9, hurlZoom: 3 };      // 可以是負的那幾種、有上限的那幾種
   var HUNGER_MAX = 7, HUNGER_SHIFT = 3;
 
@@ -1076,8 +1077,8 @@
           // V0.44：變大也變慢——移速 −10%、普攻和盾擊的間隔 ÷ 0.8（0.75 → 0.94 秒、0.55 → 0.69 秒）
           { at: 6, desc: '體型 +25%，攻擊範圍 +20%，所有攻擊傷害 +10；移速 −10%，攻擊速度 −20%', size: 0.25, range: 0.2, damageAdd: 10, moveAdd: -0.1, attackSpeed: -0.2 },
           // 毀滅之戟：最遠 300 → 450 px、衝擊 +10 傷害、衝擊和寒氣的半徑 60 → 72 px；射程超出平常的畫面，所以蓄力時視野放大
-          { at: 10, desc: '體型再 +10%，移速 +15%，每秒恢復 2 生命，脫戰後再 +4；毀滅之戟射程 +50%、衝擊波傷害 +10、範圍 +20%', size: 0.1, moveAdd: 0.15, regen: 2, calmRegen: 4, hurlRange: 0.5, hurlBlastDamage: 10, hurlBlastRange: 0.2, hurlZoom: 1.5 },
-          { at: 15, desc: '體型再 +10%，攻擊範圍再 +15%，所有傷害再 +15，最大生命再 +50，受到的傷害 −30%；移速 −5%；解鎖主動技能「食人巫術」（E）', size: 0.1, range: 0.15, damageAdd: 15, hpAdd: 50, moveAdd: -0.05, taken: 0.3 }
+          { at: 10, desc: '體型再 +10%，移速 +15%，每秒恢復 2 生命，脫戰後再 +4；毀滅之戟射程 +50%、衝擊波傷害 +10、範圍 +20%；受到的傷害 −30%', size: 0.1, moveAdd: 0.15, regen: 2, calmRegen: 4, hurlRange: 0.5, hurlBlastDamage: 10, hurlBlastRange: 0.2, hurlZoom: 1.5, taken: 0.3 },
+          { at: 15, desc: '體型再 +10%，攻擊範圍再 +15%，所有傷害再 +15，最大生命再 +50；移速 −5%；毀滅之戟直接命中 250 傷害、衝擊和寒氣的半徑 140 px；解鎖主動技能「食人巫術」（E）', size: 0.1, range: 0.15, damageAdd: 15, hpAdd: 50, moveAdd: -0.05, hurlFinal: 250, hurlRadius: 140, hurlRuin: 1 }
         ]
       },
       skills: [{
@@ -1111,8 +1112,10 @@
         desc: '「無止境的飢餓」第 4 級（同一條命吃掉 15 人）才能用。抓住身前近身的一名敵人啃食：分 3 口咬，一共造成對方生命上限 80% ＋ 15 的傷害（固定傷害），並回復自己生命上限 30% 的生命。',
         level: 4,               // 要成長到第 4 級才能用
         cooldown: 15,           // 冷卻秒數（抓到人才算；沒抓到是 whiffCooldown）
-        range: 22,              // 抓得到多遠（和拳頭的抓取技能差不多）
-        arc: 120,               // 正面 120° 內
+        range: 40,              // 抓得到多遠（V0.61 22 → 40）
+        arc: 160,               // 正面 160° 內（V0.61 120 → 160）
+        nearAim: true,          // 好幾個人在範圍內：抓離準心最近的（V0.61）
+        pull: 0.15,             // 抓到之後花 0.15 秒拉到面前（第一口在 0.3 秒）
         duration: 1.2,          // 啃食 1.2 秒（被抓的人倒在地上不能動）
         bites: 3,               // 分 3 口咬（0.3、0.7、1.1 秒）
         hpFrac: 0.8,            // 一共造成對方生命上限 80% 的傷害
@@ -1120,7 +1123,7 @@
         heal: 0.3,              // 一共回復自己生命上限 30% 的生命（咬到一口回一口的份）
         pure: true,             // 固定傷害：不受護甲、模式倍率影響
         whiffCooldown: 2,       // 沒抓到人（或被盾擋下）的冷卻
-        holdDist: 12,           // 被抓的人在自己前面 12 px
+        holdDist: 34,           // 被抓的人在自己前面 34 px（V0.61 12 → 34：第 4 級的體型才不會把他整個蓋住）
         icon: ['b.b......b.b', '.bb......bb.', '..bkkkkkkb..', '.kkgggggggk.', 'kgrrggggrrgk', 'kggggggggggk', 'kowowowowowk', 'kRRRRRRRRRRk', 'kowowowowowk', '.kggggggggk.', '..kRkkkkRk..', '...R....R...']
       }, {
         // C：「超速進擊」（V0.7.2）
@@ -4315,16 +4318,18 @@
    *         moveMult, rangeMult, sizeMult, attackSpeedMult, takenMult, hurlDamageMult, hurlRangeMult（上面幾個換算成倍率），其他欄位見檔案開頭的 hunger }
    */
   function hungerSum(H, lv) {
-    var o = { level: lv, hpAdd: 0, heal: 0, size: 0, range: 0, damageAdd: 0, moveAdd: 0, attackSpeed: 0, regen: 0, calmRegen: 0, taken: 0, hurlDamage: 0, hurlRange: 0, hurlBlastDamage: 0, hurlBlastRange: 0, hurlZoom: 0 };
+    var o = { level: lv, hpAdd: 0, heal: 0, size: 0, range: 0, damageAdd: 0, moveAdd: 0, attackSpeed: 0, regen: 0, calmRegen: 0, taken: 0, hurlDamage: 0, hurlRange: 0, hurlBlastDamage: 0, hurlBlastRange: 0, hurlZoom: 0, hurlFinal: 0, hurlRadius: 0, hurlRuin: 0, rushAdd: 0 };
     for (var i = 0; i < lv && i < H.tiers.length; i++) {
       var t = H.tiers[i];
       o.hpAdd += t.hpAdd; if (t.heal > o.heal) o.heal = t.heal;
-      o.size += t.size; o.range += t.range; o.damageAdd += t.damageAdd; o.moveAdd += t.moveAdd; o.regen += t.regen;
+      o.size += t.size; o.range += t.range; o.damageAdd += t.damageAdd; o.moveAdd += t.moveAdd; o.rushAdd += Math.max(0, t.moveAdd); o.regen += t.regen;
       o.hurlDamage += t.hurlDamage; o.hurlRange += t.hurlRange; o.hurlBlastDamage += t.hurlBlastDamage; o.hurlBlastRange += t.hurlBlastRange;
       o.attackSpeed += t.attackSpeed; o.calmRegen += t.calmRegen; o.taken += t.taken; if (t.hurlZoom > o.hurlZoom) o.hurlZoom = t.hurlZoom;
+      if (t.hurlFinal > 0) o.hurlFinal = t.hurlFinal; if (t.hurlRadius > 0) o.hurlRadius = t.hurlRadius; if (t.hurlRuin > 0) o.hurlRuin = 1;      // V0.61：後面的級蓋掉前面的
     }
     for (var f in o) if (o.hasOwnProperty(f)) o[f] = Math.round(o[f] * 1e6) / 1e6;      // 0.1 + 0.2 這種小數加起來去掉尾巴
-    o.moveMult = Math.max(0.1, 1 + o.moveAdd); o.rangeMult = 1 + o.range; o.sizeMult = 1 + o.size;
+    o.moveMult = Math.max(0.1, 1 + o.moveAdd); o.rushMult = 1 + o.rushAdd;      // rushMult（V0.61）：超速進擊中用的，只算加速、不算飢餓自己的減速
+    o.rangeMult = 1 + o.range; o.sizeMult = 1 + o.size;
     o.hurlDamageMult = 1 + o.hurlDamage; o.hurlRangeMult = 1 + o.hurlRange;
     o.attackSpeedMult = Math.max(0.1, 1 + o.attackSpeed); o.takenMult = Math.max(0.1, 1 - o.taken);
     return o;
@@ -4335,9 +4340,11 @@
    */
   function hurlStats(k, m) {
     m = m || NO_HUNGER;
+    var add = m.damageAdd || 0, rad = m.hurlRadius;                // V0.61：rad = 落地範圍直接指定；final = 直接命中的最終傷害（不再加 damageAdd）；ruin = 黑紅色的特效
     return {
-      range: k.range * m.hurlRangeMult, damage: Math.round(k.damage * m.hurlDamageMult), returnDamage: Math.round(k.returnDamage * m.hurlDamageMult),
-      blastDamage: Math.round(k.blastDamage * m.hurlDamageMult) + m.hurlBlastDamage, blastRadius: k.blastRadius * (1 + m.hurlBlastRange), frostRadius: k.frostRadius * (1 + m.hurlBlastRange)
+      hit: m.hurlFinal || Math.round(k.damage * m.hurlDamageMult) + add, final: m.hurlFinal, ruin: m.hurlRuin,      // hit = 每人實際吃到多少
+      range: k.range * m.hurlRangeMult, damage: m.hurlFinal || Math.round(k.damage * m.hurlDamageMult), returnDamage: Math.round(k.returnDamage * m.hurlDamageMult),
+      blastDamage: Math.round(k.blastDamage * m.hurlDamageMult) + m.hurlBlastDamage, blastRadius: rad || k.blastRadius * (1 + m.hurlBlastRange), frostRadius: rad || k.frostRadius * (1 + m.hurlBlastRange)
     };
   }
   var NO_HUNGER = hungerSum({ tiers: [] }, 0);

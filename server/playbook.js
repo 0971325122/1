@@ -168,7 +168,7 @@ const shapes = new WeakMap(), grown = new WeakMap();
 function about(k, hun) {
   if (hun && k.kind === 'hurl' && hun.level > 0) {
     let L = grown.get(k); if (!L) grown.set(k, L = []);
-    if (!L[hun.level]) { const v = CHARS.hurlStats(k, hun); L[hun.level] = Object.assign({}, about(k), { dmg: v.damage + hun.damageAdd + (v.blastDamage + hun.damageAdd) * 0.6, max: v.range, splash: v.blastRadius, sd: v.blastDamage + hun.damageAdd }); }
+    if (!L[hun.level]) { const v = CHARS.hurlStats(k, hun); L[hun.level] = Object.assign({}, about(k), { dmg: v.hit + (v.blastDamage + hun.damageAdd) * 0.6, max: v.range, splash: v.blastRadius, sd: v.blastDamage + hun.damageAdd, hit: v.hit, ruin: v.ruin }); }
     return L[hun.level];
   }
   let a = shapes.get(k); if (a) return a;
@@ -351,6 +351,8 @@ BOOK.wendigo = {
     }
     if (M.arm.bash) { pl.wB = 0.4; pl.sprint = 1; } else if (hurl < 0.3 && f.chase && !f.arm.gun && f.d > 70 && f.d < 260) pl.wB = 0.2;
   },
+  // V0.61：第 4 級的毀滅之戟打的是一整條線和一大圈，照能打到幾個人估；其他級照一般的算（server/mind-ruin.js）
+  use: { hurl: (M, k, f, s, now) => (s.ruin ? M.ruinUse(k, f, s, now) : undefined) },
   vs: {
     banshee: { edge: -0.8, note: '舉盾擋得住咒言，蝴蝶就停不上來；她的技能擋不住，看到黑蝶聚過來先走開' },
     vampire: { edge: -0.2, way: 'far', note: '他會在遠處磨：不要追著跑，站在戟搆得到、爪子搆不到的地方，用飛戟等他靠近' },
