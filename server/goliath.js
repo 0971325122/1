@@ -148,7 +148,7 @@ function install(Room, T) {
   // ------------------------------------------------------------------ 大劍命中格擋：推著走
   P.shoveGuard = function (q, by, dir, k, now) {
     if (!(k.shove > 0) || q.bo || q.chr.unshaken || q.air || q.grabbedBy || q.pin || q.nl || q.xh || q.skid) return false;
-    q.kvx = 0; q.kvy = 0; q.swing = null;
+    q.kvx = 0; q.kvy = 0; q.swing = null; this.tkMark(q, by);
     q.skid = { ux: Math.cos(dir), uy: Math.sin(dir), t0: now, time: k.slide, dist: k.shove, gone: 0, o: by.id, osid: by.sid, dmg: k.crash };
     this.events.push(['gsh', q.id, by.id, r2(dir), Math.round(q.x), Math.round(q.y), Math.round(k.shove), r2(k.slide)]);
     return true;
@@ -279,7 +279,7 @@ function install(Room, T) {
     q.x = p.x; q.y = p.y; q.aim = p.aim; q.kvx = 0; q.kvy = 0;
     if (now < f.at - EPS) return;
     p.lf = null;
-    const k = f.k, want = Math.max(k.throwMin, Math.min(k.throwRange, p.aimD > 0 ? p.aimD : k.throwRange * 0.6)), s = this.tossSpot(p, p.aim, want, this.walkR(q));
+    const k = f.k, want = Math.max(k.throwMin, Math.min(k.throwRange, p.aimD > 0 ? p.aimD : k.throwRange * 0.6)), s = this.firm(() => this.tossSpot(p, p.aim, want, this.walkR(q)));      // firm（V0.60）：不能把隊友丟到塔外
     const dur = Math.max(0.12, Math.hypot(s.x - p.x, s.y - p.y) / k.speed);
     if (this.heist) this.heist.spill(q, 1);              // 會飛起來的招式：背著的禮物留在原地
     q.air = { toss: 1, x0: p.x, y0: p.y, x1: s.x, y1: s.y, t0: now, dur, o: p.id, osid: p.sid, k, slot: f.slot };

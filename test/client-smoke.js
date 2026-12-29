@@ -2182,6 +2182,23 @@ function runOpera(touch) {
   room.damage(a, me, 12, { kind: 'bullet', w: 0, dir: 0, x: a.x, y: a.y, nocrit: true }); run(6); room.damage(a, me, 40, { kind: 'bullet', w: 0, dir: 0, x: a.x, y: a.y, nocrit: true }); run(20); check('打在面具上、面具碎掉：狀態馬上看得到', ok(played('maskhit', 'maskoff') && !D.hides({ id: a.id })), why([Net.lar, snd.slice(-6)]));
   tp(me, 288, 200); tp(a, 340, 200); run(30); check('站在布幕旁邊、舞台上，全程沒有出錯', ok(true), why(0)); return P;
 }
+// V0.60
+function runTokyo(touch) {
+  console.log('\n── 東京（V0.60，' + (touch ? '觸控' : '滑鼠鍵盤') + '）：三層、出入口、塔邊走路、掉下去、塔底、電車、坐車、小地圖 ──');
+  const before = errors.length, err = () => (errors[before] || '').split('\n')[0], P = makePage({ seed: SEED + 61 + (touch ? 1 : 0), touch, event: { force: 'off' } }), PA = P.PA, Net = PA.Net, D = PA.Tokyo;
+  P.run(5); P.click(P.doc.querySelector('[data-mode="clash"]')); P.click(P.doc.querySelector('[data-map="tokyo"]')); P.run(2); P.$('join-form').dispatchEvent(makeEvent('submit', {})); P.run(60); check('東京：選得到這張地圖、加入單機的團隊擊倒賽', Net.joined && PA.MAP.id === 'tokyo' && D.on && errors.length === before, err()); if (!Net.joined || !D.on) return P;
+  const room = P.srv().room, me = P.me(), all = [...room.players.values()].filter((q) => q !== me), b = all.find((q) => q.team !== me.team), snd = [], K = PA.MAP.tokyo, T = 16, TX = K.tower[0], TY = K.tower[1], MY = K.station[1];
+  const pl = PA.Audio.play; PA.Audio.play = function (k) { snd.push(k); return pl.apply(PA.Audio, arguments); }; const played = (...k) => k.every((s) => snd.includes(s)), ok = (more) => errors.length === before && !D.calls.errors.length && !!more, why = (x) => D.calls.errors.join() || err() || JSON.stringify(x);
+  const quiet = () => { for (const q of all) { q.bits = 0; q.queue = []; q.thr.n = 0; } room.grenades.length = 0; }, run = (n) => P.run(n, quiet), tp = (q, x, y) => { P.dbg({ cmd: 'tp', x: x * T, y: y * T, aim: 0 }, q); q.kvx = q.kvy = 0; q.invulnUntil = 0; q.hp = q.maxHp; q.tkh = null; }, until = (f, n) => { for (let i = 0; i < (n || 40) && !f(); i++) run(6); return f(); }, tk = (o) => P.dbg(Object.assign({ cmd: 'tokyo' }, o));
+  for (const q of room.sides.bots || []) q.tick = () => {}; all.forEach((q, i) => tp(q, 60 + i, 45.8)); tp(me, 36, 26); run(40); check('街道：螢幕、招牌、行人、雨都畫得出來', ok(D.floor() === 0), why(D.floor()));
+  tp(me, 33, 8); until(() => D.floor() === 2); run(20); check('站進電梯：一秒後到展望台，小地圖換成塔上那一層', ok(D.floor() === 2 && D.view().f === 2 && played('tkding')), why([D.floor(), me.x, me.y]));
+  tp(me, TX + 0.6, TY + 14); run(8); if (!touch) { P.key('keydown', 'KeyA'); run(60); P.key('keyup', 'KeyA'); } check('在塔邊一直往外走：停在邊緣，預測和伺服器一樣', ok(me.alive && PA.MAP.sunk(me.x, me.y) <= 0 && PA.MAP.sunk(Net.myPos().x, Net.myPos().y) <= 1), why([me.x, Net.myPos()]));
+  P.dbg({ cmd: 'char', id: 'vampire' }, b); tp(me, TX + 4, TY + 14); tp(b, TX + 0.6, TY + 14); run(10); room.damage(b, me, 1, { kind: 'skill', w: 0, dir: Math.PI, kb: 400, stun: 0, x: b.x, y: b.y, nocrit: true }); until(() => D.fallers.length > 0); run(20); check('推下去：人影掉下去、有聲音、算我的擊殺，半空沒有屍體', ok(D.fallers.length === 1 && played('tkfall') && !b.alive && me.kills === 1), why([D.fallers.length, me.kills, snd.slice(-5)]));
+  const f = D.fallers[0]; if (f) { tp(me, f.lx / T, f.ly / T + 3.5); until(() => played('tkthud'), 30); } run(20); check('塔底：影子、巨響、塵土', ok(played('tkthud') && D.floor() === 0), why(snd.slice(-6)));
+  tp(me, 20, MY + 4); tk({ next: 5.3 }); until(() => D.state().ph === 1); run(20); until(() => D.state().ph === 3, 70); run(20); check('電車：響鈴、進站、開門；車身擋人、車門走得進去', ok(played('tkchime', 'tkarrive', 'tkdoor') && PA.MAP.circleBlocked(10 * T, K.train.y0 * T + 3, 4) && !PA.MAP.circleBlocked(14 * T, K.train.y0 * T + 3, 4)), why([D.state().ph, snd.slice(-8)]));
+  tp(me, 20, MY + 8); run(20); const ab = D.aboard(me.x, me.y); until(() => D.floor() === 3, 80); const rode = D.floor() === 3; run(30); check('上車：開走之後在電車裡，小地圖還是地鐵站', ok(ab && rode && D.view().f === 1), why([ab, rode, D.floor()])); until(() => D.floor() === 0, 60); check('到站：在街道的出口', ok(D.floor() === 0 && me.alive), why([D.floor(), me.x / T, me.y / T]));
+  tp(me, 20, MY + 4); tk({ ph: 4, at: 0.1 }); run(60); check('電車開走：雨水和報紙被風捲起來', ok(D.bits.length > 5 && played('tkdepart')), why([D.bits.length, snd.slice(-4)])); return P;
+}
 // V0.59：瀏覽器一次只載一層，要問別層的牆就看那一層自己的地圖
 const floorMaps = {}, wallOf = (PA) => (f, x, y, r) => (floorMaps[f] || (floorMaps[f] = PA.MAPS.casinoFloor(f))).circleBlocked(x, y, r);
 // V0.59
@@ -3164,6 +3181,7 @@ if (want('conductor')) for (const t of [false, true]) try { runConductor(t); } c
 if (want('phantom')) try { runPhantom(); } catch (e) { fail('測試流程中斷（魅影）：' + (e.stack || e.message)); }
 if (want('paragon')) try { runParagon(); } catch (e) { fail('測試流程中斷（歌利亞勇士）：' + (e.stack || e.message)); }
 if (want('opera')) for (const t of [false, true]) try { runOpera(t); } catch (e) { fail('測試流程中斷（歌劇院）：' + (e.stack || e.message)); }
+if (want('tokyo') || want('tokyokeys') || want('tokyotouch')) for (const t of [false, true].filter((q) => want('tokyo') || want(q ? 'tokyotouch' : 'tokyokeys'))) try { runTokyo(t); } catch (e) { fail('測試流程中斷（東京）：' + (e.stack || e.message)); }
 if (want('casino') || want('casinokeys') || want('casinotouch')) for (const t of [false, true].filter((q) => want('casino') || want(q ? 'casinotouch' : 'casinokeys'))) try { runCasino(t); } catch (e) { fail('測試流程中斷（賭場）：' + (e.stack || e.message)); }
 if (want('casino') || want('casinofloors') || want('casinofloorstouch')) for (const t of [false, true].filter((q) => want('casino') || want(q ? 'casinofloorstouch' : 'casinofloors'))) try { runCasinoFloors(t); } catch (e) { fail('測試流程中斷（賭場的樓層）：' + (e.stack || e.message)); }
 if (want('casino') || want('casinofolk') || want('casinofolktouch')) for (const t of [false, true].filter((q) => want('casino') || want(q ? 'casinofolktouch' : 'casinofolk'))) try { runCasinoFolk(t); } catch (e) { fail('測試流程中斷（賭場的人和聲音）：' + (e.stack || e.message)); }

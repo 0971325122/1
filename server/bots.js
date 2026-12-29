@@ -24,6 +24,7 @@ const MODES = require('../shared/modes.js');
 const BatonBot = require('./batonbot.js');  // V0.47：樂團指揮
 const HexBot = require('./hexbot.js');      // V0.16：瞄準 → 畫法陣 → 射擊的武器（魔彈射手）
 
+const Edge = require('./edge.js');          // V0.60：不要自己衝下東京塔
 const STATUS = require('../shared/status.js');
 const CHARS = require('../shared/characters.js');
 const { WEAPONS, SKILLS, THROWABLES, Loadout } = W;
@@ -133,11 +134,12 @@ const NAME_PREFIX = '電腦·';
 // ------------------------------------------------------------------ 尋路（每張地圖算一次）
 const CELL = 8;                 // 尋路格子大小（px）：節點在 (i*8, j*8)，一格寬的走道中間一定有節點
 const NAV_R = PR + 0.6;         // 節點周圍要留多少空間才算走得過去
-const navCache = new Map();     // 地圖物件 -> Nav
+const navCache = new Map();     // 地圖物件 -> Nav（V0.60 的東京每個房間各有一份地圖，但是路都一樣：用 map.tokyo 當鑰匙，大家共用一份）
 
 class Nav {
   constructor(map) {
     this.map = map;
+    const K = this.tokyo = map.tokyo || null;          // V0.60：軌道不當成路（真的站在軌道上的人，最近的節點就是月台邊）
     const cols = this.cols = Math.floor(map.PW / CELL) + 1;
     const rows = this.rows = Math.floor(map.PH / CELL) + 1;
     const N = cols * rows;
@@ -149,11 +151,17 @@ class Nav {
       for (let i = 0; i < cols; i++) {
         const x = i * CELL, y = j * CELL;
         if (x < NAV_R || y < NAV_R || x > map.PW - NAV_R || y > map.PH - NAV_R) continue;
-        if (!map.circleBlocked(x, y, NAV_R)) { walk[j * cols + i] = 1; open++; }
+        if (!map.circleBlocked(x, y, NAV_R) && !(K && K.onTrack(x, y))) { walk[j * cols + i] = 1; open++; }
       }
     }
     for (const d of off) map.setDoor(d.id, true);
     this.open = open;
+    // 樓層連接（V0.60）：hops[踏板的節點] = 走進去會到哪個節點；back = 反過來。cost 換算成幾格路
+    this.hops = null;
+    if (K) {
+      this.hops = new Map(); this.back = new Map();
+      for (const l of K.links) { const a = this.nearest(l.cx, l.cy), o = K.links[l.to].land, b = this.nearest(o.x, o.y), c = 3 + l.wait * 10; this.hops.set(a, { l, to: b, cost: c }); if (!this.back.has(b)) this.back.set(b, []); this.back.get(b).push({ from: a, cost: c }); }
+    }
     this.g = new Float32Array(N);
     this.f = new Float32Array(N);
     this.from = new Int32Array(N);
@@ -164,8 +172,8 @@ class Nav {
   }
 
   static of(map) {
-    let n = navCache.get(map);
-    if (!n) { n = new Nav(map); navCache.set(map, n); }
+    const key = map.tokyo || map; let n = navCache.get(key);
+    if (!n) { n = new Nav(map); navCache.set(key, n); }
     return n;
   }
 
@@ -192,7 +200,21 @@ class Nav {
    * A*（八方向；斜走時兩邊都要空，避免切牆角）。回傳路徑點 [x0, y0, x1, y1, ...]（不含起點）。
    * 到不了就回傳離終點最近的那一段；完全沒辦法就回傳 null。
    */
+  // V0.60：從 (x, y) 到另一層的 (gx, gy) 先走哪一個連接。回傳 { l, d }（d = 大概多遠）
+  route(x, y, gx, gy, deep) {
+    const K = this.tokyo, a = K.floorAt(x, y), b = K.floorAt(gx, gy); if (a < 0 || b < 0 || a === 3 || b === 3) return null;
+    let best = null;
+    for (const l of K.links) {
+      if (l.f !== a) continue; const o = K.links[l.to], here = Math.hypot(l.cx - x, l.cy - y) + 20 + l.wait * 80; let rest;
+      if (o.f === b) rest = Math.hypot(o.land.x - gx, o.land.y - gy); else if (deep) continue; else { const r = this.route(o.land.x, o.land.y, gx, gy, true); if (!r) continue; rest = r.d; }
+      if (!best || here + rest < best.d) best = { l, d: here + rest };
+    }
+    return best;
+  }
   find(x0, y0, x1, y1, maxExpand) {
+    if (this.tokyo && this.tokyo.floorAt(x0, y0) !== this.tokyo.floorAt(x1, y1)) {      // 在別層：先走到踏板上
+      const r = this.route(x0, y0, x1, y1); if (!r) return null; x1 = r.l.cx; y1 = r.l.cy;
+    }
     const s = this.nearest(x0, y0), t = this.nearest(x1, y1);
     if (s < 0 || t < 0) return null;
     if (s === t) { const one = [x1, y1]; one.found = true; return one; }
@@ -334,6 +356,7 @@ class Bot {
   spare() { const w = WEAPONS[this.p.w]; return w.heft ? 20 + this.room.heftCost(this.p, w) : 20; }
   send(bits, aim) {
     this.aim = normAngle(aim);
+    if (this.room.tk) bits = Edge.wary(this.room, this.p, bits, this.aim, this.aimD);      // V0.60
     this.room.onInput(this.p, [++this.seq, bits & CFG.IN_MAX, Math.round(this.aim * 1000) / 1000, clamp(Math.round(this.aimD || 0), 0, 2000)]);
     this.prevBits = bits;
   }
@@ -1225,6 +1248,8 @@ class Bot {
 
   follow(x, y, now) {
     const p = this.p, map = this.room.map;
+    if (p.hopN !== this.hopN) { this.hopN = p.hopN; this.path = null; this.repathAt = 0; }      // V0.60：到了另一層，路重新找
+    if (this.room.tk) { const q = this.room.tk; if (this.room.tkSafe(p)) return 0; if (q.K.onTrack(p.x, p.y)) return this.steerDir(p.y < (q.K.train.y0 + 2) * 16 ? -Math.PI / 2 : Math.PI / 2); }      // 坐車的時候不動；掉在軌道上先爬上來
     const dGoal = Math.hypot(x - p.x, y - p.y);
     if (dGoal < 4) return 0;
     // 直接走得到就不用尋路

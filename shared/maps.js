@@ -2,7 +2,7 @@
  * PIXEL ARENA - V0.2 地圖清單（伺服器與瀏覽器共用）
  *
  * shared/map.js 內建 V0.1 的「都市廢墟」，並提供地圖工廠 ruins.create(def)。
- * 這個檔案用同一個工廠再建四張新地圖，加上歌劇院（V0.54，shared/opera.js），然後把六張地圖整理成一份清單：
+ * 這個檔案用同一個工廠再建四張新地圖，加上歌劇院（V0.54，shared/opera.js）、東京（V0.60，shared/tokyo.js），然後把七張地圖整理成一份清單：
  *   list   地圖陣列（依 order 的順序）      order  地圖 id 的順序（選圖、輪替都照這個）
  *   byId   用 id 查地圖                     get(id) 查不到就回傳都市廢墟
  *   劇本的地圖（V0.13，extra）不在 list／order／byId 裡：選不到、不輪替、不套用下面的規則。
@@ -24,9 +24,9 @@
  * 座標單位是「格」（16 px），物件、重生點、物品點的座標是中心點，可以帶小數。
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./map.js'), require('./pass.js'), require('./yuletown.js'), require('./opera.js'), require('./casino.js'));
-  else { root.PA = root.PA || {}; root.PA.MAPS = factory(root.PA.MAP_ENGINE, root.PA.MAP_PASS, root.PA.MAP_YULETOWN, root.PA.MAP_OPERA, root.PA.CASINO); }
-})(typeof self !== 'undefined' ? self : this, function (ruins, PASS, YULETOWN, OPERA, CASINO) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./map.js'), require('./pass.js'), require('./yuletown.js'), require('./opera.js'), require('./casino.js'), require('./tokyo.js'));
+  else { root.PA = root.PA || {}; root.PA.MAPS = factory(root.PA.MAP_ENGINE, root.PA.MAP_PASS, root.PA.MAP_YULETOWN, root.PA.MAP_OPERA, root.PA.CASINO, root.PA.MAP_TOKYO); }
+})(typeof self !== 'undefined' ? self : this, function (ruins, PASS, YULETOWN, OPERA, CASINO, TOKYO) {
   'use strict';
 
   // ---------- 各地圖共用的小工具 ----------
@@ -561,7 +561,9 @@
 
   // V0.54：歌劇院。opera = 水晶燈、面具這些只有這張地圖有的東西；殘骸平常不在
   function makeOpera() { var m = ruins.create(OPERA); m.opera = OPERA.opera; m.doors.forEach(function (d) { m.setDoor(d.id, true); }); return m; }
-  var list = [ruins, city, warehouse, base, underground, makeOpera()];
+  // V0.60：東京。tokyo = 樓層、連接、電車；電車平常不在（車身是會開關的矩形，所以每個房間一份）
+  function makeTokyo() { var m = ruins.create(TOKYO); m.tokyo = TOKYO.tokyo; m.doors.forEach(function (d) { m.setDoor(d.id, true); }); return m; }
+  var list = [ruins, city, warehouse, base, underground, makeOpera(), makeTokyo()];
   var order = [], byId = {};
   for (var i = 0; i < list.length; i++) { order.push(list[i].id); byId[list[i].id] = list[i]; }
 
@@ -584,7 +586,7 @@
     byId: byId,
     extra: extra,
     fresh: fresh,
-    room: function (id) { return byId[id] && byId[id].opera ? makeOpera() : (byId[id] || (extra.hasOwnProperty(id) ? (made[id] || (made[id] = fresh(id))) : ruins)); },
+    room: function (id) { return byId[id] && byId[id].opera ? makeOpera() : byId[id] && byId[id].tokyo ? makeTokyo() : (byId[id] || (extra.hasOwnProperty(id) ? (made[id] || (made[id] = fresh(id))) : ruins)); },
     // V0.59：賭場的某一層（瀏覽器用；座標和整張地圖一樣）。m.floor = 第幾層
     casinoFloor: CASINO ? function (fi) { var m = ruins.create(CASINO.defOf(fi)); m.casino = CASINO; m.floor = fi; CASINO.doors.forEach(function (d) { if (d.f === fi && !d.shut) m.setDoor(d.id, true); }); return m; } : null,
     only: YULETOWN ? [YULETOWN.id] : [],

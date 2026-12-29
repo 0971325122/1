@@ -529,6 +529,7 @@
       dist = Math.max(0, Math.min(2000, Math.round(dist || 0)));
       var dm = drama(); if (dm) bits = dm.gate(bits);
       if (Net.mode.casino && PA.CasinoLaw && (PA.CasinoLaw.frozen() || PA.Lounge && PA.Lounge.frozen())) bits = 0;      // V0.56：被警衛抓住、已經離場——不能動（伺服器也是這樣算）
+      if (PA.MAP.tokyo && PA.Tokyo && PA.Tokyo.aboard(pred.x, pred.y)) bits &= IN.UP | IN.DOWN | IN.LEFT | IN.RIGHT | IN.SPRINT;      // V0.60：在電車上只能走路
       socket.emit('i', typeof way === 'number' ? [seq, bits, aim, dist, Math.round(way * 1000) / 1000] : [seq, bits, aim, dist]);
       var alive = !!(Net.mine && (Net.mine[6] & FL.ALIVE)) && Net.match.state !== 2;      // 結算畫面：伺服器不移動任何人
       var m = { mult: 0, canSprint: false };
@@ -539,7 +540,7 @@
           steady: !!(bits & IN.ALT), swinging: swing, act: actOf(Net.mine), stunned: stun,
           frozen: carried(Net.mine) || nailed(Net.mine),
           flinch: (f & FL.FLINCH) ? CFG.FLINCH_MULT : 0,
-          eqMove: Net.eq.moveMult * buffMove(f) * passMove() * chillMove() * hungerMove() * domainMove() * rideMove() * (dm ? dm.speed() : 1),
+          eqMove: Net.eq.moveMult * buffMove(f) * passMove() * chillMove() * hungerMove() * domainMove() * rideMove() * (PA.MAP.tokyo && PA.Tokyo ? PA.Tokyo.slow() : 1) * (dm ? dm.speed() : 1),
           holdMove: holdMove(actOf(Net.mine)),
           rush: rush
         });
@@ -708,6 +709,7 @@
     Net.tm = !!s.tm;            // V0.36.2：測試場（用過管理員指令，這一場不計戰績）
     Net.xs = s.xs || null;      // V0.36（神父；格式在 server/priest.js 開頭）：身上的釘、被 Close 的功能、被固定的人、Shift+Delete 的進度
     Net.ft = s.ft || EMPTY_FT; Net.fd = byId(s.fd); Net.fb = byId(s.fb); if (s.as) Net.as = byId(s.as);      // V0.33（福爾圖娜；格式在 server/fortuna.js 開頭）
+    if (s.tk && PA.Tokyo) PA.Tokyo.sync(s.tk, s.me);      // V0.60（東京）：電車的階段——要在移動預測之前（車身擋不擋人）
     Net.lm = s.lm || null; Net.lar = s.lar || null; if (PA.OperaHouse && PA.MAP.opera) PA.OperaHouse.wreckage();      // V0.54（歌劇院；格式在 server/opera.js 開頭）：水晶燈、誰戴著半邊面具
     Net.mo = s.mo || [];                                  // V0.51（女妖；格式在 server/banshee.js 開頭）：停在每個人身上的蝴蝶
     Net.pd = s.pd || []; Net.vi = s.vi || null; Net.lo = s.lo || [];      // V0.47（樂團指揮；格式在 server/maestro.js 開頭）

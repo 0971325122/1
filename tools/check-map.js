@@ -53,8 +53,14 @@ function flood(MAP, r, starts) {
   const q = [];
   const idx = (px, py) => Math.round(py / STEP) * GW + Math.round(px / STEP);
   for (const s of starts) { const k = idx(s.x, s.y); if (free[k] && !seen[k]) { seen[k] = 1; q.push(k); break; } }   // 從第一個沒被擋住的起點開始
+  // V0.60：分樓層的地圖——走到踏板就等於到了另一頭；上了電車等於到了「電車裡」那一塊
+  const K = MAP.tokyo, C = K && K.train, hop = (k) => {
+    const x = k % GW, y = (k - x) / GW, px = x * STEP, py = y * STEP, l = K.linkAt(px, py), to = l ? K.links[l.to].land : K.onTrack(px, py) ? { x: px + C.dx, y: py } : null; if (!to) return;
+    const j = idx(to.x, to.y); if (free[j] && !seen[j]) { seen[j] = 1; q.push(j); }
+  };
   while (q.length) {
     const k = q.pop(), x = k % GW, y = (k - x) / GW;
+    if (K) hop(k);
     if (x + 1 < GW && free[k + 1] && !seen[k + 1]) { seen[k + 1] = 1; q.push(k + 1); }
     if (x > 0 && free[k - 1] && !seen[k - 1]) { seen[k - 1] = 1; q.push(k - 1); }
     if (y + 1 < GH && free[k + GW] && !seen[k + GW]) { seen[k + GW] = 1; q.push(k + GW); }
@@ -196,6 +202,27 @@ function checkMap(MAP, own) {
     const wreck = MAP.doors.filter(d => d.type === 'wreck'); wreck.forEach(d => MAP.setDoor(d.id, false));
     const g = flood(MAP, R + 0.5, MAP.spawns); MAP.spawns.concat(MAP.items).forEach(p => { if (!g.at(p.x, p.y)) bad('WRECK BLOCKS  殘骸掉下來之後走不到 ' + tile(p)); }); pockets(g).forEach(p => bad('WRECK POCKET  殘骸圍出走不到的空地，約在 (' + p.tx + ', ' + p.ty + ')'));
     wreck.forEach(d => MAP.setDoor(d.id, true));
+  }
+
+  // 9. 東京（V0.60）：三層都走得到、踏板成對、塔上至少三條路、塔的外圍都是半空、重生點只在街道上、街道左右大致公平
+  if (MAP.tokyo) {
+    const K = MAP.tokyo, F = K.floors, wide = flood(MAP, WIDE_R, MAP.spawns);
+    MAP.spawns.forEach((s, i) => { if (K.floorAt(s.x, s.y) !== 0) bad('SPAWN FLOOR  #' + i + ' ' + tile(s) + ' 不在街道上'); if (K.links.some(l => Math.hypot(l.cx - s.x, l.cy - s.y) < 40)) bad('SPAWN ON EXIT  #' + i + ' ' + tile(s) + ' 緊貼著出入口'); });
+    K.links.forEach(l => {
+      const o = K.links[l.to]; if (!o || o.to !== l.i || o.id !== l.id || o.f === l.f) bad('LINK PAIR  ' + l.name + ' 沒有成對');
+      if (K.floorAt(l.cx, l.cy) !== l.f || K.floorAt(l.land.x, l.land.y) !== l.f) bad('LINK FLOOR  ' + l.name);
+      if (MAP.circleBlocked(l.land.x, l.land.y, WIDE_R) || !wide.at(l.land.x, l.land.y)) bad('LINK LAND  ' + l.name + ' ' + F[l.f].name + ' 的落腳處太窄或走不到');
+      if (K.linkAt(l.land.x, l.land.y)) bad('LINK LOOP  ' + l.name + ' 一出來又踩到踏板');
+      if (MAP.sunk(l.land.x, l.land.y) > -4) bad('LINK EDGE  ' + l.name + ' 一出來就在邊緣');
+    });
+    const up = K.links.filter(l => l.f === 2).length; if (up < 3) bad('TOWER WAYS  只有 ' + up + ' 條路能下塔');
+    const S = F[0], half = [0, 0], cnt = [0, 0]; let gap = 0;
+    for (let y = S.y0 + 1; y < S.y1; y++) for (let x = S.x0 + 1; x < S.x1; x++) if ('#X~'.indexOf(MAP.tiles[y][x]) < 0) half[x < 36 ? 0 : 1]++;
+    MAP.spawns.forEach(s => cnt[s.x < 36 * T ? 0 : 1]++);
+    if (Math.abs(half[0] - half[1]) > 0.1 * (half[0] + half[1]) / 2) bad('UNFAIR  左右可以走的地方差太多：' + half); if (Math.abs(cnt[0] - cnt[1]) > 2) bad('UNFAIR  左右重生點 ' + cnt);
+    const W2 = F[2]; for (let y = W2.y0; y <= W2.y1; y++) for (let x = W2.x0; x <= W2.x1; x++) { if (MAP.tiles[y][x] === 'V') gap++; else if (MAP.tiles[y][x] === 'X' && x > W2.x0 && x < W2.x1 && y > W2.y0 && y < W2.y1) bad('TOWER WALL  塔外面不該有牆 (' + x + ', ' + y + ')'); }
+    const off = K.floors.map((f, i) => MAP.supplies.concat(MAP.items).filter(q => K.floorAt(q.x, q.y) === i).length);
+    console.log('  三層：' + F.slice(0, 3).map((f, i) => f.name + ' 補給 ' + off[i]).join('、') + '；街道左右可走 ' + half.join(' / ') + ' 格、重生點 ' + cnt.join(' / ') + '；半空 ' + gap + ' 格；樓層連接 ' + K.links.length / 2 + ' 組');
   }
 
   return {

@@ -122,6 +122,7 @@ P.makePlan = function (now) {
     this.rival(f, pl, now, kill);                                        // V0.34.1：特別強的角色照另一套規矩（mind-rival.js）
     this.linkBand(f, pl);
     if (this.look.lamp && !AWAY.has(pl.id)) this.lampLure(f, pl, now);      // V0.54：引他走到水晶燈底下
+    if (this.look.map.tokyo && !this.trainRide(pl, now) && !AWAY.has(pl.id)) this.towerShy(f, pl, now);      // V0.60：趕上車逃走；不追出鋼梁
     if (f.ring) this.breakRing(f, pl, now); else if (this.look.myTraps.length && !AWAY.has(pl.id)) this.lure(f, pl, now);
     // 前面的打法已經排了要走去哪裡的話，先放一邊：答應隊友的事、模式的目標、跟隊友講好的（V0.35，mind-talk.js）依序看要不要改，都不改才照原本的
     const path = this.job; this.job = null; const ob = this.tm.on && !this.playing(f) ? this.obey(f, pl, now) : 0;      // V0.42：隊長的指令最先（mind-order.js）；1 = 往哪裡走決定了、2 = 照打，但下面這些先不管
@@ -191,6 +192,7 @@ P.flee = function (f, now, w) {
   };
   for (const s of map.spawns) tryAt(s.x, s.y, 0); for (const s of map.supplies) tryAt(s.x, s.y, 0);
   for (const q of this.look.points) if (q.up) { const g = this.gainOf(q.kind); if (g > 10) tryAt(q.x, q.y, g / 25); }
+  if (this.look.map.tokyo) for (const l of this.tokyoExits()) tryAt(l.x, l.y, l.more);      // V0.60：樓梯、電梯也是一條退路
   if (b) { this.away = { x: b.x, y: b.y, until: now + 1.5 }; this.goTo(b.x, b.y, now); }
 };
 
@@ -208,7 +210,9 @@ P.roam = function (now) {
   for (const h of L.heard) { const age = now - h.t; if (age > 5 || this.wary(h.x, h.y, now) || this.mateNoise(h, now)) continue; const v = 1 - age / 5 + (h.kind === 'shot' || h.kind === 'fight' ? 0.4 : 0) - hyp(h.x - m.x, h.y - m.y) / 900; if (v > gs) { gs = v; g = h; } }
   for (const f of this.foes.values()) if (f.t.alive) { const age = now - f.t.t; if (age < MEM_HUNT && !this.wary(f.t.x, f.t.y, now) && !this.reasonShy(f.id, now)) { const v = 1.3 - age / MEM_HUNT - f.d / 1200; if (v > gs) { gs = v; gf = f; g = { x: f.t.x + clamp(f.t.vx, -90, 90) * 0.6, y: f.t.y + clamp(f.t.vy, -90, 90) * 0.6 }; } } }
   if (gf && !gf.t.npc && this.reasonOnce('trap:' + gf.id, gf.t.t)) this.reasonAsk('chase', 'trap', gf.id, now);                          // 要去他最後出現的地方找：先想一下是不是陷阱
+  if (gf && L.map.tokyo) g = this.tokyoTrail(gf, g, now);                       // V0.60：他走樓梯跑了，跟過去
   if (g) { this.scout = null; this.goTo(g.x, g.y, now); pl.id = 'hunt'; return; }
+  if (L.map.tokyo) { const s = this.tokyoGoal(now); if (s) { this.scout = null; this.goTo(s.x, s.y, now); pl.id = s.id; pl.sprint = 0.5; return; } }      // V0.60：上塔拿補給、去地鐵站看看
   if (L.lamp) { const s = this.lampGoal(); if (s) { this.scout = null; this.goTo(s.x, s.y, now); pl.id = 'lampset'; return; } }      // V0.54：趁沒有人的時候先去把水晶燈打殘
   // 沒有線索：挑一個沒去過的補給點或出生點走過去
   if (!this.scout || hyp(this.scout.x - m.x, this.scout.y - m.y) < 50 || now > this.scout.until) {
@@ -418,6 +422,7 @@ P.attack = function (now, f) {
   const a = this.arm, m = this.look.me;
   if (this.busy || this.mounted || (this.unarmed && !a.bash) || a.circle) return;
   if ((this.tm.spare || this.tm.play) && this.spared(f, now)) return;                      // V0.38：講好留給隊友收
+  if (this.look.map.tokyo && this.shoveNow(f, now)) return;               // V0.60：推得下去就推
   if (this.look.lamp && this.lampShot(f, now)) return;                    // V0.54：把水晶燈打下來比較划算
   if (this.intent && !this.intent.sent && this.intent.v > 0.12) return;      // 準備放技能，不要剛好在這時候揮
   { const s = this.tm.play ? this.playSwing(f, now) : 0; if (s === 1) return; if (s !== 2) { const B = Book.of(m.c); if (B.hold && B.hold(this, f, now)) return; } }      // playSwing：V0.49，照戰術等一下再揮、或現在就揮

@@ -1331,6 +1331,11 @@
         if (e[0] === 'odc' && e[2] === 2) e[5].forEach(function (r) { if (r[5]) for (var ci = state.corpseN - 1; ci >= 0; ci--) if (corpses[ci].who === r[0] && t - corpses[ci].t < 10) takeCorpse(corpses[ci].x, corpses[ci].y, r[0]); });      // 復活的人：地上的屍體不見了
         if (EN) EN.onEvent(e, t, ectx(quiet));
         break;
+      // 東京（V0.60；事件格式在 server/tokyo.js）：掉下塔、落地、拉回邊緣、換樓層
+      case 'tkd': case 'tkl': case 'tkb': case 'tkh':
+        if (PA.Tokyo) PA.Tokyo.onEvent(e, t, bctx(quiet)); if (e[0] === 'tkh' && e[1] === me) camSnap = true;
+        if (e[0] === 'tkl' && !isNpc(e[1])) addCorpse(e[2], e[3], 0, t, (e[1] - 1) % 16, 0, Net.roster[e[1]] ? Net.roster[e[1]].ch : 0, e[1]);
+        break;
       // 歌劇院（V0.54；事件格式在 server/opera.js）：水晶燈、半邊面具
       case 'lmh': case 'lmf': case 'lmc': case 'lmw': case 'lmn': case 'hfg': case 'hfh': case 'hfb':
         if (PA.OperaHouse) PA.OperaHouse.onEvent(e, t, bctx(quiet));
@@ -1642,6 +1647,7 @@
       case 'die': {                                       // ['die', 倒下的人, 擊殺者(0 = 沒有), 武器, x, y, 方向, 擊殺者的連殺數]
         var killer = e[2], dw = e[3], dx = e[4], dy = e[5], ddir = e[6], streak = e[7] || 0, dW = W[dw];
         var heavy = !!dW && (dW.type === 'skill' || dW.type === 'throw' || dW.damage >= 45);
+        var plunge = !!PA.Tokyo && PA.Tokyo.fell(dw);      // V0.60：掉下東京塔——半空不留屍體、不噴血，落地才有（tkl）
         addCorpse(dx, dy, ddir, t, (id - 1) % 16, heavy ? 14 : 7, Net.roster[id] ? Net.roster[id].ch : 0, id);
         if (((DS && DS.isShooter(charOfId(id))) || (GS && GS.isWalker(charOfId(id))) || (LV && LV.isSerpent(charOfId(id))) || (YU && YU.isFiend(charOfId(id))) || (KG && KG.isMiko(charOfId(id))) || (FN && FN.isFate(charOfId(id))) || (MQ && MQ.isPhantom(charOfId(id))) || (EN && EN.isLead(charOfId(id))) || (EL && EL.isBanshee(charOfId(id)))) && (ent = entOf(id))) corpses[state.corpseN - 1].face = LV && LV.standOf(charOfId(id)) ? LV.row(ent, V(id)) : ((Math.round(ent.aim / (Math.PI / 4)) % 8) + 8) % 8;      // 魔彈射手（V0.16）：照倒下時的方向播倒下的動畫
         if (KG && KG.isMiko(charOfId(id)) && (ent = entOf(id))) corpses[state.corpseN - 1].set = PA.CHARACTERS.setOfBits(charOfId(id), ent.ps || 0) === 1 ? 1 : 0;      // V0.27：和魂、荒魂倒下的樣子不一樣
@@ -1649,11 +1655,12 @@
         if (MQ && MQ.isPhantom(charOfId(id)) && (ent = entOf(id))) corpses[state.corpseN - 1].scar = PA.CHARACTERS.lureOf(ent.lx || 0).scar;      // V0.43：面具碎了的倒下的樣子不一樣
         if (PA.Quartet && PA.Quartet.kindOf(charOfId(id))) PA.Quartet.fell(corpses[state.corpseN - 1], charOfId(id), entOf(id));      // V0.37
         if (LT && LT.erased(id, t)) state.corpseN = Math.max(0, state.corpseN - 1);      // V0.36：被 Shift+Delete 永久刪除的人不留屍體（消失的樣子畫在 liturgy.js）
+        if (plunge) state.corpseN = Math.max(0, state.corpseN - 1);
         v = vis[id]; if (v) { v.downBy = 0; v.grabTarget = 0; v.leap = null; v.airH = 0; v.chargeCode = 0; }
         dropSpear(id); if (AL) AL.onDeath(id, v);
         if (!quiet) {
           var king = !!charOfId(id).look.souls, doomed = !!killer && !!dW && dW.skill === 'charskill' && (cskillOf(killer, dW.slot, undefined, dW.set, dW.ofKind) || {}).kind === 'doom';
-          if (LT && LT.erased(id, t)) doomed = true;      // V0.36：永久刪除也不流血
+          if (LT && LT.erased(id, t) || plunge) doomed = true;      // V0.36：永久刪除也不流血
           if (king) PA.Requiem.kingFall(dx, dy);          // 食腐者之王：長袍塌落，體內的亡魂一次全部衝上天空，不流血
           else if (!doomed) FX.bloodPool(dx, dy, heavy);  // 被即死年帶走的人會化成灰，也不流血
           if (heavy && !king && !doomed) { FX.ring(dx, dy, 3, 20, 0.25, '#e5484d'); FX.dust(dx, dy, 6, 50); }
@@ -2178,6 +2185,7 @@
     if (!Net.joined) {                                    // 主畫面：鏡頭在地圖上慢慢巡航
       var tt = nowS() * 0.07;
       tx = MAP.PW / 2 + Math.cos(tt) * Math.max(0, MAP.PW / 2 - 300); ty = MAP.PH / 2 + Math.sin(tt * 1.7) * Math.max(0, MAP.PH / 2 - 180);
+      if (MAP.tokyo) { var tb = MAP.tokyo.floors[0]; tx = tb.w / 2 + Math.cos(tt) * (tb.w / 2 - 300); ty = tb.h / 2 + Math.sin(tt * 1.7) * (tb.h / 2 - 180); }      // V0.60
       if (MAP.casino) { var cb = MAP.casino.floors[0].box; tx = cb.x + cb.w / 2 + Math.cos(tt) * (cb.w / 2 - 300); ty = cb.y + cb.h / 2 + Math.sin(tt * 1.7) * (cb.h / 2 - 180); }      // V0.56：樓層之間是空的，只在地面層巡航
     } else {
       if (isOut()) {                                       // Boss 模式（V0.10）復活次數用完：鏡頭跟著還站著的隊友
@@ -2199,8 +2207,10 @@
       if (he) { tx = he.x; ty = he.y; }
       if (dc) { if (!dc.mine) { tx = dc.x; ty = dc.y; } if (dc.snap) camSnap = true; }
     }
+    if (MAP.tokyo && MAP.floorOf(camF.x, camF.y) !== MAP.floorOf(tx, ty) && MAP.floorOf(tx, ty) >= 0) camSnap = true;
     if (camSnap) { camF.x = tx; camF.y = ty; camSnap = false; }
     else { var k = 1 - Math.exp(-(dc ? dc.k : (Net.joined ? 12 : 2)) * dt); camF.x += (tx - camF.x) * k; camF.y += (ty - camF.y) * k; }
+    if (MAP.tokyo) { var tc = MAP.clampView(camF.x, camF.y, View.w / 2, View.h / 2); cam.x = Math.round(tc.x - View.w / 2) + FX.shakeX; cam.y = Math.round(tc.y - View.h / 2) + FX.shakeY; return; }      // V0.60：夾在自己這一層
     cam.x = Math.round(Math.max(0, Math.min(Math.max(0, MAP.PW - View.w), camF.x - View.w / 2))) + FX.shakeX;
     cam.y = Math.round(Math.max(0, Math.min(Math.max(0, MAP.PH - View.h), camF.y - View.h / 2))) + FX.shakeY;
   }
@@ -2272,6 +2282,7 @@
     if (YU) YU.update(dt, t, me);                         // 聖誕魔人的特效、驚魂夜、煙囪選單（V0.21）
     if (FN) FN.update(dt, t);                             // 福爾圖娜的特效（V0.33）
     if (CO) CO.update(FX.stopped ? 0 : dt, t);            // 歌利亞的特效（V0.45）
+    if (PA.Tokyo) PA.Tokyo.update(FX.stopped ? 0 : dt, t, me, state.ents);      // 東京（V0.60）
     if (PA.OperaHouse) PA.OperaHouse.update(FX.stopped ? 0 : dt, t);      // 歌劇院的水晶燈（V0.54）
     if (PA.Casino) PA.Casino.update(dt, t, me);           // 賭場的門、小地圖、大地圖（V0.56）
     if (EL) EL.update(FX.stopped ? 0 : dt, t, state.ents);            // 女妖的特效（V0.51）
@@ -2405,6 +2416,7 @@
     if (full) { for (k in vis) delete vis[k]; nameCache = {}; }
     else for (k in vis) { vis[k].has = false; vis[k].downBy = 0; vis[k].grabTarget = 0; }
     state.corpseN = 0; lastNum = {}; FX.reset(); if (GD) GD.reset(); if (WH) WH.reset(); if (AL) AL.reset(); if (DS) DS.reset(); if (GS) GS.reset(); if (LV) LV.reset(); if (YU) YU.reset(); if (KG) KG.reset(); if (FN) FN.reset(); if (HZ) HZ.reset(); if (PA.Clash) PA.Clash.reset(); if (CM) CM.reset(); if (OR) OR.reset(); fakes.length = 0; if (PA.BossView) PA.BossView.reset(); if (PA.Huh) PA.Huh.reset(); camSnap = true; acc = 0; hitMark = 0; zoomHold = 0;
+    if (PA.Tokyo) PA.Tokyo.reset();                      // V0.60
     if (PA.OperaHouse) PA.OperaHouse.reset();            // V0.54
     if (PA.Casino && full) PA.Casino.reset();            // V0.56
     if (EL) EL.reset();                                  // V0.51

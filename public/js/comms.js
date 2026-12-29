@@ -499,11 +499,13 @@
   function show(v) { if (v === shown) return; shown = v; if (!el) el = { box: $('hud-comms'), map: $('hud-map'), lines: $('hud-comms-lines'), row: [] }; if (el.box) el.box.classList.toggle('hidden', !v); }
   // 牆的底圖：8 個世界像素一格，換地圖才重算
   function mapBase() {
-    var M = PA.MAP; if (baseOf === M && base) return base; var w = Math.round(M.PW / 8), h = Math.round(M.PH / 8), c = doc.createElement('canvas'), g, x, y, v, o; c.width = w; c.height = h; g = c.getContext('2d');
+    var M = PA.MAP, O = area(), kk = M.id + O.x + ',' + O.y; if (baseOf === M && base && base.kk === kk) return base; var w = Math.round(O.w / 8), h = Math.round(O.h / 8), c = doc.createElement('canvas'), g, x, y, v, o; c.width = w; c.height = h; g = c.getContext('2d');
     g.fillStyle = '#1b1922'; g.fillRect(0, 0, w, h);
-    if (M.circleBlocked) for (y = 0; y < h; y++) { o = -1; for (x = 0; x <= w; x++) { v = x < w && M.circleBlocked(x * 8 + 4, y * 8 + 4, 3); if (v && o < 0) o = x; else if (!v && o >= 0) { g.fillStyle = '#625e72'; g.fillRect(o, y, x - o, 1); o = -1; } } }
-    baseOf = M; return (base = c);
+    if (M.circleBlocked) for (y = 0; y < h; y++) { o = -1; for (x = 0; x <= w; x++) { v = x < w && M.circleBlocked(O.x + x * 8 + 4, O.y + y * 8 + 4, 3); if (v && M.gapAt(O.x + x * 8 + 4, O.y + y * 8 + 4)) { v = false; g.fillStyle = '#0a1026'; g.fillRect(x, y, 1, 1); } if (v && o < 0) o = x; else if (!v && o >= 0) { g.fillStyle = '#625e72'; g.fillRect(o, y, x - o, 1); o = -1; } } }
+    baseOf = M; c.kk = kk; return (base = c);
   }
+  // 小地圖畫哪一塊（V0.60）：平常是整張；東京只畫自己現在這一層
+  function area() { var M = PA.MAP; return M.tokyo && PA.Tokyo ? PA.Tokyo.view() : { x: 0, y: 0, w: M.PW, h: M.PH, dx: 0 }; }
   // 放在哪裡：電腦在排行榜下面；手機放在武器面板的左邊，太擠就放在武器面板下面
   function layout(t) {
     if (t < spotAt) return; spotAt = t + 0.5; var touch = doc.body && doc.body.classList && doc.body.classList.contains('touch'), b = $('hud-board'), wp = $('hud-weapon'), s = el.box.style, W = root.innerWidth || 1280, mid, w, gap, key;
@@ -516,21 +518,23 @@
   // 小地圖多寬：問一次要重新排版，所以記起來（面板搬動的時候 layout 會清掉）
   function wide(cv, t) { if (!sig.w || t > sig.wAt || t < sig.wAt - 2) { sig.w = cv.clientWidth || 160; sig.wAt = t + 1; } return sig.w; }
   function drawMap(t, me, cam, ents) {
-    var EN = PA.Ensemble, B = mapBase(), M = PA.MAP, cv = el.map, dpr = Math.min(3, root.devicePixelRatio || 1), cw = Math.round(wide(cv, t) * dpr), ch = Math.round(cw * B.height / B.width), g, i, m, f, s, N = Net(), X = function (x) { return x / M.PW * cw; }, Y = function (y) { return y / M.PH * ch; }, V = PA.View || PA.CFG;
+    var EN = PA.Ensemble, B = mapBase(), M = PA.MAP, cv = el.map, dpr = Math.min(3, root.devicePixelRatio || 1), cw = Math.round(wide(cv, t) * dpr), ch = Math.round(cw * B.height / B.width), g, i, m, f, s, N = Net(), O = area(), X = function (x) { return (x + O.dx - O.x) / O.w * cw; }, Y = function (y) { return (y - O.y) / O.h * ch; }, V = PA.View || PA.CFG;
     if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
     if (EN && EN.mapOff()) { jam(cv.getContext('2d'), cw, ch, t); return; }      // V0.47：敵方正在演奏中板——小地圖失效
     g = cv.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(B, 0, 0, cw, ch); s = Math.max(1, Math.round(cw / 110)); var d = Math.max(2, Math.round(s * 1.2));
-    var dot = function (x, y, c, r) { g.fillStyle = INK; g.fillRect(Math.round(X(x)) - r - s, Math.round(Y(y)) - r - s, 2 * (r + s), 2 * (r + s)); g.fillStyle = c; g.fillRect(Math.round(X(x)) - r, Math.round(Y(y)) - r, 2 * r, 2 * r); };
+    var dot = function (x, y, c, r) { if (M.tokyo && (X(x) < 0 || Y(y) < 0 || X(x) > cw || Y(y) > ch)) return; g.fillStyle = INK; g.fillRect(Math.round(X(x)) - r - s, Math.round(Y(y)) - r - s, 2 * (r + s), 2 * (r + s)); g.fillStyle = c; g.fillRect(Math.round(X(x)) - r, Math.round(Y(y)) - r, 2 * r, 2 * r); };
     if (M.heist && N.mode.heist) M.heist.stacks.forEach(function (q, j) { dot(q.x, q.y, j ? '#7fd4ff' : '#ff6a5e', d + s); });      // 兩隊的煙囪
     // 現在的畫面看到哪裡：四個角
-    if (cam) { var vw = V.w || PA.CFG.VIEW_W, vh = V.h || PA.CFG.VIEW_H, a = [Math.max(0, cam.x), Math.max(0, cam.y), Math.min(M.PW, cam.x + vw), Math.min(M.PH, cam.y + vh)], z = 4 * s; g.fillStyle = '#8a879a'; for (i = 0; i < 4; i++) { var ax = Math.round(X(a[i & 1 ? 2 : 0])), ay = Math.round(Y(a[i & 2 ? 3 : 1])); g.fillRect(i & 1 ? ax - z : ax, i & 2 ? ay - s : ay, z, s); g.fillRect(i & 1 ? ax - s : ax, i & 2 ? ay - z : ay, s, z); } }
+    if (cam) { var vw = V.w || PA.CFG.VIEW_W, vh = V.h || PA.CFG.VIEW_H, a = [Math.max(O.x - O.dx, cam.x), Math.max(O.y, cam.y), Math.min(O.x - O.dx + O.w, cam.x + vw), Math.min(O.y + O.h, cam.y + vh)], z = 4 * s; g.fillStyle = '#8a879a'; for (i = 0; i < 4; i++) { var ax = Math.round(X(a[i & 1 ? 2 : 0])), ay = Math.round(Y(a[i & 2 ? 3 : 1])); g.fillRect(i & 1 ? ax - z : ax, i & 2 ? ay - s : ay, z, s); g.fillRect(i & 1 ? ax - s : ax, i & 2 ? ay - z : ay, s, z); } }
     var on = {}; if (ents) { var ms = mates(); for (i = 0; i < ents.length; i++) { on[ents[i].id] = ents[i]; if (ents[i].alive && ms.indexOf(ents[i].id) >= 0) dot(ents[i].x, ents[i].y, COLOR.mate[0], d); } }
     for (i = 0; i < marks.length; i++) {
       m = marks[i]; f = frameAt(m.mark, t - m.t, m.life); if (!f || (m.mark === 'mate' && on[m.from])) continue; var q = L().KINDS[m.k], e = q && FOLLOW[q.id] && m.who ? on[m.who] : null; if (e && !e.alive) continue;      // 他已經倒下了
       // 畫面裡看得到才跟著他；走出畫面就停在最後看到的地方，不會洩漏他後來去了哪裡
       if (e && cam && e.x > cam.x && e.y > cam.y && e.x < cam.x + (V.w || PA.CFG.VIEW_W) && e.y < cam.y + (V.h || PA.CFG.VIEW_H)) { m.x = e.x; m.y = e.y; }
+      if (M.tokyo && M.floorOf(m.x, m.y) !== O.f) continue;
       stamp(g, m.mark, f, X(m.x), Y(m.y), s);
     }
+    if (M.tokyo && PA.Tokyo) PA.Tokyo.drawMap(g, X, Y, s, t);              // V0.60：出入口、電車
     if (EN) EN.drawMap(g, X, Y, s, t);                                       // V0.47：指揮台、中板報的位置、急板的殘血
     if (me) dot(me.x, me.y, (Math.floor(t * 2) & 1) ? '#ffe9a0' : '#f2c037', d + (s > 1 ? 1 : 0));
   }

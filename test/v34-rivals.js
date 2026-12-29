@@ -126,7 +126,7 @@ const without = (f) => { const of = Rivals.of; Rivals.of = () => null; try { ret
     for (const c of ['vampire', 'lich', 'succubus']) { const v = world(63), n = v.bot('nightmare', 'A', c, 300, 320, 0), z = v.man('乙', 'blade', 470, 320, Math.PI); v.run(1); z.hp = 6; v.run(5 * SEC); assert(z.alive, c + ' 在 ' + Math.round(dist(n.p, z)) + ' px 收了頭'); }
     const v = world(64), n = v.bot('nightmare', 'A', 'marksman', 860, 560, 0), z = v.man('乙', 'blade', 200, 90, Math.PI); v.run(1); v.room.debug(n.p, { cmd: 'pact', free: 1 }); z.hp = 6; const t = v.run(20 * SEC, () => !z.alive); assert(!z.alive, '隔著整張地圖的射手沒有收掉他'); return `射手 ${(t * DT).toFixed(1)} 秒從 ${Math.round(dist(n.p, z))} px 外收掉`;
   });
-  await test('利刃隔著牆站在旁邊也要離開（坍縮牆擋不住）：六張地圖隨機挑 48 個「隔著牆、直線不到 120 px」的位置，4 秒後大多離他 200 px 以上', async () => {
+  await test('利刃隔著牆站在旁邊也要離開（坍縮牆擋不住）：每張地圖隨機挑 8 個「隔著牆、直線不到 120 px」的位置，4 秒後大多離他 200 px 以上', async () => {
     const near = []; let n = 0;
     for (const id of MAPS.order) for (let s = 0; s < 8; s++) {
       const w = world(900 + s * 13, { map: id }), M = w.room.map, R = w.R; let A, B, ok = false;
@@ -137,7 +137,7 @@ const without = (f) => { const of = Rivals.of; Rivals.of = () => null; try { ret
       const c = ['vampire', 'lich', 'skinwalker', 'miko', 'succubus', 'yulefiend'][s % 6], b = w.bot('nightmare', 'A', c, A[0], A[1], 0), q = w.man('乙', 'blade', B[0], B[1], 0); q.maxHp = q.hp = 1e6;
       w.run(120); n++; if (dist(b.p, q) < 200) near.push(id + ' ' + c + ' ' + dist(b.p, q).toFixed(0));
     }
-    assert(n === 48 && near.length <= 3, near.length + ' 次還在旁邊：' + near.join('、'));
+    assert(n === MAPS.order.length * 8 && near.length <= 3, near.length + ' 次還在旁邊：' + near.join('、'));
   });
   await test('坍縮、巨尾：看到預警就走出去，走不出去的時候馬上用位移（各 40 次，被瞄到正中心）', async () => {
     const run = (foe, act, team, cd) => { let dodge = 0; for (let s = 0; s < 40; s++) { const w = world(70 + s), b = w.bot('nightmare', 'A', team[s % team.length], 480, 320, 0), q = w.man('乙', foe, 480 + 230 * Math.cos(s), 320 + 200 * Math.sin(s), 0); q.maxHp = q.hp = 1e6; w.run(12 + s % 9); const hp = b.p.hp = b.p.maxHp; if (cd) { for (let i = 0; i < b.p.ccd.length; i++) b.p.ccd[i] = w.room.time + 20; b.p.vcd = w.room.time + 20; w.run(3); } act(w, q, b.p); w.run(Math.round(1.3 * SEC)); if (b.p.alive && b.p.hp > hp - 60) dodge++; } return dodge; };

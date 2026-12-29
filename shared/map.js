@@ -11,6 +11,7 @@
  * 地磚字元：
  *   '#' 建築牆（擋人、擋子彈）      'X' 實心廢墟／岩壁（擋人、擋子彈）
  *   '~' 坑洞積水（擋人、不擋子彈）
+ *   def.gap 指定的字元 = 半空（V0.60，東京塔外面的 'V'）：走路會在邊緣停住、不擋子彈；loose = true 的時候（伺服器在算擊退、拉扯、衝刺、瞬移）當作不存在，所以出得去、掉得下去
  *   可以走的地面（只影響外觀）：'.' 馬路  ':' 人行道  '_' 室內地板  ',' 泥土碎石  '+' 廣場地磚
  *                              'c' 水泥地  '=' 金屬板  'g' 草地  's' 沙地
  *                              （劇本的地圖自己畫，字元的意思寫在那張地圖的檔案裡：shared/pass.js）
@@ -44,7 +45,7 @@
    *   h.door(id,type,cx,cy,w,h,v)   可以開關的東西（門、雪堆；V0.54 水晶燈的殘骸）：關著擋人，開了就不擋。狀態用 setDoor／doorBits／setDoorBits 改，每張地圖各自一份
    */
   function createMap(def) {
-  var W = def.W, H = def.H;
+  var W = def.W, H = def.H, GAP = def.gap || null;      // gap（V0.60）：這張地圖用哪個字元當半空（沒寫 = 沒有；賭場的 'V' 是普通的地板）
   function build() {
     var g = [], x, y;
     for (y = 0; y < H; y++) { g.push([]); for (x = 0; x < W; x++) g[y].push(def.base || ':'); }
@@ -60,6 +61,7 @@
       fill: fill,
       hollow: function (x0, y0, x1, y1, floor) { fill(x0, y0, x1, y1, '#'); fill(x0 + 1, y0 + 1, x1 - 1, y1 - 1, floor || '_'); },
       set: function (xx, yy, c) { g[yy][xx] = c; },
+      get: function (xx, yy) { return g[yy][xx]; },
       obj: obj,
       carH: function (cx, cy, v) { obj('car', cx, cy, 30, 14, v); },
       carV: function (cx, cy, v) { obj('car', cx, cy, 14, 30, v); },
@@ -88,7 +90,7 @@
   }
 
   // ---------- 把地磚合併成矩形 ----------
-  function solidClass(c) { return (c === '#' || c === 'X') ? 2 : (c === '~' ? 1 : 0); }
+  function solidClass(c) { return (c === '#' || c === 'X') ? 2 : (c === '~' ? 1 : (GAP && c === GAP ? 3 : 0)); }
 
   function mergeTiles(g) {
     var rects = [], open = {}, y, x;
@@ -107,7 +109,8 @@
         var r = runs[i], key = r.x0 + '_' + r.x1 + '_' + r.cls;
         if (open[key]) { open[key].h += T; next[key] = open[key]; }
         else {
-          var rect = { x: r.x0 * T, y: y * T, w: (r.x1 - r.x0 + 1) * T, h: T, bullet: r.cls === 2, type: r.cls === 2 ? 'wall' : 'pit' };
+          var rect = { x: r.x0 * T, y: y * T, w: (r.x1 - r.x0 + 1) * T, h: T, bullet: r.cls === 2, type: r.cls === 2 ? 'wall' : (r.cls === 3 ? 'void' : 'pit') };
+          if (r.cls === 3) { rect.gap = true; hasGap = true; }
           rects.push(rect); next[key] = rect;
         }
       }
@@ -116,6 +119,7 @@
     return rects;
   }
 
+  var hasGap = false, loose = false;      // V0.60：這張地圖有沒有半空；loose = 現在半空擋不擋人
   var raw = build();
   var rects = mergeTiles(raw.g);
   var objStart = rects.length;
@@ -165,7 +169,7 @@
     for (var iter = 0; iter < 3; iter++) {
       var moved = false;
       forRects(x - r, y - r, x + r, y + r, function (rc) {
-        if (rc.off) return;
+        if (rc.off || (loose && rc.gap)) return;
         var cx = x < rc.x ? rc.x : (x > rc.x + rc.w ? rc.x + rc.w : x);
         var cy = y < rc.y ? rc.y : (y > rc.y + rc.h ? rc.y + rc.h : y);
         var dx = x - cx, dy = y - cy, d2 = dx * dx + dy * dy;
@@ -205,7 +209,7 @@
   function circleBlocked(x, y, r) {
     var hit = false;
     forRects(x - r, y - r, x + r, y + r, function (rc) {
-      if (hit || rc.off) return;
+      if (hit || rc.off || (loose && rc.gap)) return;
       var cx = x < rc.x ? rc.x : (x > rc.x + rc.w ? rc.x + rc.w : x);
       var cy = y < rc.y ? rc.y : (y > rc.y + rc.h ? rc.y + rc.h : y);
       var dx = x - cx, dy = y - cy;
@@ -273,9 +277,33 @@
   var phaseOut = { x: 0, y: 0 };
   function movePhase(x, y, dx, dy, r, out) {
     out = out || phaseOut;
+    var b = def.floorAt ? def.tokyo.floors[def.floorAt(x, y)] : null;      // V0.60：分樓層的地圖——夾在自己這一層的外牆裡面，不會穿到隔壁層
+    if (b) { out.x = Math.max(b.x + T + r, Math.min(b.x + b.w - T - r, x + dx)); out.y = Math.max(b.y + T + r, Math.min(b.y + b.h - T - r, y + dy)); return out; }
     out.x = Math.max(T + r, Math.min(W * T - T - r, x + dx));
     out.y = Math.max(T + r, Math.min(H * T - T - r, y + dy));
     return out;
+  }
+  /*
+   * V0.60：半空。sunk(x, y) = 身體中心離「踩得到的地方」還差多少（<= 0 = 還踩著，數字是離邊緣多遠，最遠看 HANG）
+   * 走路（stepPlayer）不會讓這個數字變大到超過 0，所以怎麼按都走不下去；已經被打到邊緣外面一點點的人，走路只會往裡面走
+   */
+  var HANG = 4;
+  function gapAt(x, y) { var row = raw.g[Math.floor(y / T)]; return !!row && row[Math.floor(x / T)] === GAP; }
+  function sunk(x, y) {
+    if (!hasGap) return -HANG;
+    var tx = Math.floor(x / T), ty = Math.floor(y / T), best = 1e9, i, j, inV = gapAt(x, y);
+    for (j = ty - 1; j <= ty + 1; j++) for (i = tx - 1; i <= tx + 1; i++) {
+      var row = raw.g[j]; if (!row || row[i] === undefined || (row[i] === GAP) === inV) continue;
+      var dx = x - Math.max(i * T, Math.min(i * T + T, x)), dy = y - Math.max(j * T, Math.min(j * T + T, y)), d = Math.sqrt(dx * dx + dy * dy); if (d < best) best = d;
+    }
+    return inV ? Math.min(best, T) : -Math.min(best, HANG);
+  }
+  function walkGap(p, o) {
+    var cap = Math.max(-HANG, sunk(p.x, p.y)) + 1e-6, X = o.x, Y = o.y;
+    if (sunk(X, Y) <= cap) return o;
+    if (sunk(X, p.y) <= cap) { o.y = p.y; return o; }
+    if (sunk(p.x, Y) <= cap) { o.x = p.x; return o; }
+    o.x = p.x; o.y = p.y; return o;
   }
   function stepPlayer(p, bits, speedMult, canSprint, eq) {
     var IN = CFG.IN, DT = CFG.DT;
@@ -293,7 +321,9 @@
     if (moving) {
       var k = (mx !== 0 && my !== 0) ? 0.7071067811865476 : 1;
       var sp = CFG.BASE_SPEED * speedMult * (sprint ? CFG.SPRINT_MULT : 1) * DT * k;
+      var was = loose; if (hasGap) loose = true;                      // 半空不當牆算（不然會把人推回去、抵消擊退），改由 walkGap 擋
       var pr = (eq && eq.r) || CFG.PLAYER_R, o = eq && eq.phase ? movePhase(p.x, p.y, mx * sp, my * sp, pr) : moveCircle(p.x, p.y, mx * sp, my * sp, pr);   // phase（V0.9.1）：穿牆
+      if (hasGap) { loose = was; o = walkGap(p, o); }
       p.x = o.x; p.y = o.y;
     }
     p.moving = moving; p.sprinting = sprint;
@@ -309,6 +339,14 @@
     setDoor: setDoor, doorBits: doorBits, setDoorBits: setDoorBits, door: function (id) { return doorById[id] || null; },
     resolveCircle: resolveCircle, moveCircle: moveCircle, movePhase: movePhase, circleBlocked: circleBlocked,
     veils: raw.veils, veiled: veiled,
+    // V0.60：鏡頭中心夾在哪裡（hw、hh = 畫面一半）：分樓層的地圖夾在自己這一層，比畫面小的那一邊就置中
+    clampView: function (x, y, hw, hh) {
+      var b = def.floorAt ? def.tokyo.floors[def.floorAt(x, y)] : null, x0 = b ? b.x : 0, y0 = b ? b.y : 0, w = b ? b.w : W * T, h = b ? b.h : H * T;
+      return { x: b && w < hw * 2 ? x0 + w / 2 : Math.max(x0 + hw, Math.min(Math.max(x0 + hw, x0 + w - hw), x)), y: b && h < hh * 2 ? y0 + h / 2 : Math.max(y0 + hh, Math.min(Math.max(y0 + hh, y0 + h - hh), y)) };
+    },
+    floorOf: function (x, y) { return def.floorAt ? def.floorAt(x, y) : 0; },
+    hasGap: hasGap, sunk: sunk, gapAt: gapAt,                                   // V0.60：半空
+    get loose() { return loose; }, set loose(v) { loose = !!v && hasGap; },
     raycast: raycast, lineOfSight: lineOfSight, stepPlayer: stepPlayer,
     ascii: function () { return raw.g.map(function (r) { return r.join(''); }).join('\n'); }
   };

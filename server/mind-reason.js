@@ -267,7 +267,7 @@ P.reasonWatch = function (now) {
     const blind = f.blind && f.still < 0.2 && now - this.hurtAt > 1.5 && !(this.lastHit[f.id] && now - this.lastHit[f.id].t < 2.5);
     if (!blind && E.blindT && now - E.blindT > 0.4 && f.d < E.d - 6) E.faced = true;      // 我靠近的時候他轉過來了
     E.blindT = blind ? E.blindT || now : 0; if (blind && !E.blindT) E.faced = false;
-    { const map = L.map, cx = clamp(f.x + Math.cos(t.aim) * 35, HW, Math.max(HW, map.PW - HW)), cy = clamp(f.y + Math.sin(t.aim) * 35, HH, Math.max(HH, map.PH - HH)); E.inT = Math.abs(m.x - cx) < HW - 6 && Math.abs(m.y - cy) < HH - 6 ? E.inT || now : 0; }      // 我在不在他的畫面裡（鏡頭會往準心的方向偏一點；準心多遠看不到，當作 125）
+    { const map = L.map, C = map.clampView(f.x + Math.cos(t.aim) * 35, f.y + Math.sin(t.aim) * 35, HW, HH), cx = C.x, cy = C.y; E.inT = Math.abs(m.x - cx) < HW - 6 && Math.abs(m.y - cy) < HH - 6 ? E.inT || now : 0; }      // 我在不在他的畫面裡（鏡頭會往準心的方向偏一點；準心多遠看不到，當作 125）
     // 他有好機會放關鍵招卻沒放：面對我、我在那一招的距離裡、中間沒有牆
     const K = Cases.keyOf(this, f, false); if (K && f.los && !f.blind && f.d < about(K).max - 6 && f.still < 0.1 && this.foeCd(f, K, now) < 0.3) E.openT += dt; else if (K && t.casts[K.cdUid] !== undefined && now - t.casts[K.cdUid] < 0.4) E.openT = 0;
     // 我的大招好了，他一直站在剛好打不到的地方

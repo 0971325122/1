@@ -101,7 +101,7 @@ function install(Room, T) {
     const dx = p.x - q.x, dy = p.y - q.y, dist = Math.hypot(dx, dy), keep = PR * 2 + 3;
     if (dist < keep) {
       const ang = dist > 0.5 ? Math.atan2(dy, dx) : d.ang + Math.PI;
-      const o = this.map.moveCircle(p.x, p.y, Math.cos(ang) * (keep - dist), Math.sin(ang) * (keep - dist), PR);
+      const o = this.firm(() => this.map.moveCircle(p.x, p.y, Math.cos(ang) * (keep - dist), Math.sin(ang) * (keep - dist), PR));      // firm：V0.60
       p.x = o.x; p.y = o.y;
     }
     this.events.push(['cs', p.id, 21, q.id, d.slot, uidOf(d.cfg, d.slot), r1(p.x), r1(p.y)]);

@@ -47,7 +47,7 @@ function gearOf(G, c, i) {
 }
 function play(G, Lv, la, lb, ca, cb, seed, g, swap) {
   const R = seeded(seed * 7919 + g * 104729 + (swap ? 1 : 0)), S = seeded(seed * 31 + g * 977); Math.random = R;
-  const maps = G.MAPS.order, room = new G.Room('duel', { maxPlayers: 8, mode: 'ffa', map: maps[Math.floor(S() * maps.length)], hooks: {}, testHooks: true });
+  const maps = G.MAPS.order.filter((id) => id !== 'tokyo'), room = new G.Room('duel', { maxPlayers: 8, mode: 'ffa', map: maps[Math.floor(S() * maps.length)], hooks: {}, testHooks: true });
   const sp = room.map.spawns, i = Math.floor(S() * sp.length); let j, t = 0;
   do { j = Math.floor(S() * sp.length); } while (++t < 200 && (j === i || Math.hypot(sp[i].x - sp[j].x, sp[i].y - sp[j].y) < 160));      // 兩個人不要一開始就貼在一起
   const kit = Math.floor(S() * 6), at = swap ? [sp[j], sp[i]] : [sp[i], sp[j]], order = swap ? [1, 0] : [0, 1], P = [], B = [];
@@ -66,6 +66,7 @@ function play(G, Lv, la, lb, ca, cb, seed, g, swap) {
   }
   return { r: 'out', t: LIMIT, errs: errs() };
 }
+// V0.60：單挑、對上測試角色固定用原本的六張地圖——勝率的門檻是在那六張上量的；東京很大又分三層，另外用 tools/bots-tokyo.js 看
 function duels(la, lb, pair, n, seed) {
   const G = load(HERE), Lv = require(path.join(HERE, 'server/botlevels.js')), [ca, cb] = pair.split('/'), o = { win: 0, lose: 0, draw: 0, out: 0, n: 0, t: 0, errs: 0 };
   for (let g = 0; g < n / 2; g++) for (const s of [0, 1]) { const x = play(G, Lv, la, lb, ca, cb || ca, seed, g, s); o[x.r]++; o.n++; o.t += x.t; o.errs += x.errs; }
@@ -110,7 +111,7 @@ function scripted(room, p, b) {
 // K 個同隊的人對一個測試角色，一條命。回傳 { win, t: [每個人活了幾秒] }
 function rivalPlay(G, Lv, level, team, foe, seed, g, swap) {
   const R = seeded(seed * 7919 + g * 104729 + (swap ? 1 : 0)), S = seeded(seed * 31 + g * 977); Math.random = R; G.Room.W = G.W.weaponConfig;
-  const maps = G.MAPS.order, room = new G.Room('rival', { maxPlayers: 8, mode: 'ffa', map: maps[Math.floor(S() * maps.length)], hooks: {}, testHooks: true });
+  const maps = G.MAPS.order.filter((id) => id !== 'tokyo'), room = new G.Room('rival', { maxPlayers: 8, mode: 'ffa', map: maps[Math.floor(S() * maps.length)], hooks: {}, testHooks: true });
   const sp = room.map.spawns, i = Math.floor(S() * sp.length); let j, t = 0; do { j = Math.floor(S() * sp.length); } while (++t < 200 && (j === i || Math.hypot(sp[i].x - sp[j].x, sp[i].y - sp[j].y) < 160));
   const kit = Math.floor(S() * 6), A = swap ? sp[j] : sp[i], B = swap ? sp[i] : sp[j], P = [], bots = [], side = (q) => (q.zb === 2 ? side(room.byId.get(q.mo) || q) : q.thrall ? 1 : q.side || 0);
   if (team.length > 1) {                                            // 同一隊：打不到彼此，記分板上也寫著同一隊

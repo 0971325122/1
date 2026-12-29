@@ -166,7 +166,11 @@
     // ---- V0.54 歌劇院（server/mind-opera.js）：水晶燈快掉了、我要把它打下來、他戴著半邊面具（看不到他的狀態）----
     { id: 'under', saw: '別站燈下', u: 5, life: 2.5, mark: 'warn' },
     { id: 'shoot', saw: '我打燈', u: 5, life: 2.5, mark: 'warn' },
-    { id: 'masked', saw: '他戴著面具', u: 3, life: 4, mark: 'eye' }
+    { id: 'masked', saw: '他戴著面具', u: 3, life: 4, mark: 'eye' },
+    // ---- V0.60 東京（server/mind-tokyo.js）：隊友站得太外面、有人在邊緣可以推下去、電車要進站了 ----
+    { id: 'offedge', saw: '別靠邊', u: 5, life: 2.5, mark: 'warn' },
+    { id: 'shoveoff', saw: '推他下去', u: 4, life: 3, mark: 'focus' },
+    { id: 'trainin', saw: '車要來了', u: 5, life: 2.5, mark: 'warn' }
   ];
   /*
    * 輪盤（V0.42）：每一頁有哪幾句，照順時針排，第一個在正上方。隊長的指令頁後面會再接上「現在用得出來的戰術」（最多 TACTS 個，代號由伺服器給）。

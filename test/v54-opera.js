@@ -48,10 +48,10 @@ const row = (viewer, q) => viewer.snap.p.find((r) => r[0] === q.id);
 
   group('地圖');
   await test('在清單最後、輪替會換到、能選圖的模式都能開；大小、名字；左右對稱、每個區域都有名字', () => {
-    assert(MAPS.order.join() === 'ruins,city,warehouse,base,underground,opera', MAPS.order.join());
+    assert(MAPS.order.join() === 'ruins,city,warehouse,base,underground,opera,tokyo', MAPS.order.join());
     assert(MAP.name === '歌劇院' && MAP.W === 68 && MAP.H === 46 && MAP.theme === 'opera', '大小');
     for (const id of ['ffa', 'timed', 'clash', 'melee', 'highdmg', 'zombie', 'boss']) { const r = new Room('m', { mode: id, map: 'opera', maxPlayers: 8 }); assert(r.map.id === 'opera' && r.lamp && r.lars, id); }
-    const r = mkRoom({ map: undefined }); r.map = MAPS.get('underground'); r.setupMap(); r.nextRound(1); assert(r.map.id === 'opera' && r.lamp, '輪替沒有換到'); r.nextRound(2); assert(r.map.id === 'ruins' && !r.lamp, '輪替沒有接回第一張');
+    const r = mkRoom({ map: undefined }); r.map = MAPS.get('underground'); r.setupMap(); r.nextRound(1); assert(r.map.id === 'opera' && r.lamp, '輪替沒有換到'); r.nextRound(2); assert(r.map.id === 'tokyo' && !r.lamp, '下一張是東京');
     for (const n of ['舞台', '樂池', '觀眾席大廳', '後台走道', '佈景區', '道具間', '化妝間', '入口大廳', '衣帽間', '售票處', '西側廊', '東側廊']) assert(O.areas.some((a) => a.name === n), n);
     assert(O.areas.filter((a) => a.name.indexOf('包廂') >= 0).length === 8, '八間包廂');
   });

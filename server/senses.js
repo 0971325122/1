@@ -106,7 +106,7 @@ function barMax(c, bits) {
 function open(id, o) {
   const rnd = o.rnd || Math.random;
   const look = {
-    id, tick: 0, now: 0, map: o.mapOf ? o.mapOf() : MAPS.get(o.map), lamp: null, mode: o.mode, lag: LAG,
+    id, tick: 0, now: 0, map: o.mapOf ? o.mapOf() : MAPS.get(o.map), lamp: null, train: null, mode: o.mode, lag: LAG,
     me: { id, c: null, x: 0, y: 0, aim: 0, hp: 0, max: 100, w: 0, fl: 0, act: 0, bits: 0, lx: 0, alive: false, team: -1 },
     hud: null, tracks: new Map(), roster: {}, hexed: {}, events: [], own: [], mail: [], heard: [], haz: [], nades: [], dots: null, flues: [], myTraps: [],
     items: new Map(), supply: [], points: [], boxes: new Map(), gifts: new Map(), traps: null, bags: new Map(),
@@ -148,8 +148,7 @@ function open(id, o) {
       if (m.act === ACT.HEXAIM || m.act === ACT.HEXCAST) { x += ax; y += ay; }
       else { x += Math.max(-HW, Math.min(HW, ax)) * 0.28; y += Math.max(-HH, Math.min(HH, ay)) * 0.28; }
     }
-    look.cx = Math.max(HW, Math.min(Math.max(HW, map.PW - HW), x));
-    look.cy = Math.max(HH, Math.min(Math.max(HH, map.PH - HH), y));
+    const C = map.clampView(x, y, HW, HH); look.cx = C.x; look.cy = C.y;
   }
 
   // 聽到一個聲音：左右聲道分得出左右、大小聲分得出遠近（都有誤差），**分不出在上面還是下面**——和真人一樣先猜一邊，
@@ -261,7 +260,7 @@ function open(id, o) {
     if (msg.yc) for (const s of msg.yc) put({ k: 'stack', id: s[0], x: s[1], y: s[2], o: s[3], hp: s[4], r: 8, until: now + 9 });
     if (msg.yx) for (const s of msg.yx) put({ k: 'maw', id: s[0], x: s[1], y: s[2], hp: s[4], r: 8, until: now + 9 });
     const nades = msg.g && msg.g.length ? msg.g.filter((g) => inView(g[2], g[3], 4)) : NONE;
-    queue.push({ t: msg.t, now, rows, evs, haz, nades, lm: msg.lm || null, boxes: msg.yb || null, bags: msg.hk || null, cx: look.cx, cy: look.cy, mx: m.x, my: m.y, cl: clear, sp: msg.sp, ft: msg.ft ? msg.ft.filter((t) => rows.some((r) => r[0] === t[0] || r[0] === t[1])).map((t) => ({ o: t[0], q: t[1], line: t[2], left: t[3], pact: t[4] === 1 })) : NONE });      // 線：有一頭在畫面裡就看得到
+    queue.push({ t: msg.t, now, rows, evs, haz, nades, lm: msg.lm || null, tk: msg.tk || null, boxes: msg.yb || null, bags: msg.hk || null, cx: look.cx, cy: look.cy, mx: m.x, my: m.y, cl: clear, sp: msg.sp, ft: msg.ft ? msg.ft.filter((t) => rows.some((r) => r[0] === t[0] || r[0] === t[1])).map((t) => ({ o: t[0], q: t[1], line: t[2], left: t[3], pact: t[4] === 1 })) : NONE });      // 線：有一頭在畫面裡就看得到
     if (look.events.length) { look.events = []; look.times = []; }
     look.stir = false; if (look.mail.length) look.mail = [];
     while (post.length) { look.mail.push(post.shift()); look.stir = true; }
@@ -355,6 +354,7 @@ function open(id, o) {
     }
     for (const t of tr.values()) if (t.got !== n) t.seen = false;
     look.lamp = f.lm ? { ph: f.lm[0], hp: f.lm[1], at: f.now + f.lm[2], wreck: f.lm[3] ? f.now + f.lm[3] : 0 } : null;
+    look.train = f.tk ? { ph: f.tk[0], at: f.now + f.tk[1], arrive: f.now + f.tk[2] } : null;      // V0.60：末班電車（站裡的告示牌和 HUD 都看得到）
     look.haz = f.haz; look.nades = f.nades; look.lines = f.ft;
     if (look.bags.size) look.bags.clear(); if (f.bags) for (const b of f.bags) { const t = tr.get(b[0]); if (t && t.got === n) look.bags.set(b[0], { n: b[1], big: b[2] }); }
     if (n % 3 === 1) ground(f);

@@ -95,7 +95,7 @@ function show(c, look) {
 // ------------------------------------------------------------------ 單挑
 function duel(ma, mb, ca, cb, seed, g, swap, sink, each) {
   const R = seeded(seed * 7919 + g * 104729 + (swap ? 1 : 0)), S = seeded(seed * 31 + g * 977); Math.random = R;
-  const maps = G.MAPS.order, room = new G.Room('duel', { maxPlayers: 8, mode: 'ffa', map: maps[Math.floor(S() * maps.length)], hooks: {}, testHooks: true });
+  const maps = G.MAPS.order.filter((id) => id !== 'tokyo'), room = new G.Room('duel', { maxPlayers: 8, mode: 'ffa', map: maps[Math.floor(S() * maps.length)], hooks: {}, testHooks: true });
   const sp = room.map.spawns, i = Math.floor(S() * sp.length); let j, t = 0; do { j = Math.floor(S() * sp.length); } while (++t < 200 && (j === i || Math.hypot(sp[i].x - sp[j].x, sp[i].y - sp[j].y) < 160));
   const kit = Math.floor(S() * 6), at = swap ? [sp[j], sp[i]] : [sp[i], sp[j]], order = swap ? [1, 0] : [0, 1], P = [], B = [], all = [];
   for (const k of order) { const p = room.addPlayer({ id: 'duel' + k, emit() {} }, k ? 'B' : 'A', { loadout: gearOf(k ? cb : ca, kit) }); p.x = at[k].x; p.y = at[k].y; P[k] = p; B[k] = setMode(G.Lv.make(room, p, 'nightmare', R), k ? mb : ma); all[k] = { p, b: B[k], side: k }; }
@@ -113,7 +113,7 @@ function duel(ma, mb, ca, cb, seed, g, swap, sink, each) {
 // ------------------------------------------------------------------ 混戰：一半開、一半關（第 i 個和第 i + 1 個同角色、一開一關）
 function ffa(n, secs, seed, g, swap, modes, sink, each) {
   const R = seeded(seed * 7919 + g * 104729 + (swap ? 1 : 0)), S = seeded(seed * 31 + g * 977); Math.random = R;
-  const maps = G.MAPS.order, room = new G.Room('ffa', { maxPlayers: 16, mode: 'ffa', map: maps[Math.floor(S() * maps.length)], hooks: {}, testHooks: true, fill: false });
+  const maps = G.MAPS.order.filter((id) => id !== 'tokyo'), room = new G.Room('ffa', { maxPlayers: 16, mode: 'ffa', map: maps[Math.floor(S() * maps.length)], hooks: {}, testHooks: true, fill: false });
   const pool = everyone(), sp = room.map.spawns.slice(), all = [], kit = Math.floor(S() * 6), kills = [0, 0], deaths = [0, 0];
   for (let i = 0; i < n; i++) {
     const c = i % 2 ? all[i - 1].c : pool.splice(Math.floor(S() * pool.length), 1)[0], side = (i % 2) ^ (swap ? 1 : 0), at = sp.splice(Math.floor(S() * sp.length), 1)[0] || room.map.spawns[i % room.map.spawns.length];

@@ -17,6 +17,7 @@
  *     沒有空檔就由 server/local.js 攤在沒有模擬的那一幀），手指等到那一刻才動。看到的還是上一個畫面，所以做的決定一模一樣。
  *   - 單機的裝置真的跟不上（畫面一直掉格）：每個夢魘改成一秒想 7.5 次，中間那一次只看出手的時機（ease）。工作少掉將近四成，對困難的勝率只少一點點。
  */
+const Edge = require('./edge.js');
 const Senses = require('./senses.js');
 const { Radio } = require('./radio.js');
 const { Mind } = require('./mind.js');
@@ -60,7 +61,7 @@ function makeNightmare(room, p, rnd) {
       let a = aim % TAU; if (a > Math.PI) a -= TAU; else if (a < -Math.PI) a += TAU;
       eye.look.aim = a; eye.look.aimD = d || 0;                    // 鏡頭會往準心的方向偏
       const msg = [++seq, bits & CFG.IN_MAX, Math.round(a * 1000) / 1000, Math.max(0, Math.min(2000, Math.round(d || 0)))];
-      todo.push(() => room.onInput(p, msg));
+      todo.push(() => { if (room.tk) msg[1] = Edge.wary(room, p, msg[1], msg[2], msg[3]); room.onInput(p, msg); });      // Edge（V0.60）：手指按下去之前看一眼，不自己衝下塔
     },
     weapon(i) { todo.push(() => room.onSwitch(p, i)); }, reload() { todo.push(() => room.onReload(p)); },
     use(i) { todo.push(() => room.onUse(p, i)); }, cut() { todo.push(() => room.onUse(p)); }, pick(i) { todo.push(() => { if (room.onPick) room.onPick(p, i); }); },

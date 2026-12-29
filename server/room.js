@@ -92,6 +92,7 @@ const Phantom = require('./phantom');    // 魅影這一類角色的機制（V0.
 const Moth = require('./banshee');       // 女妖這一類角色的機制（V0.51）
 const Awe = require('./awe');            // 遇到「歌利亞勇士」的反應（V0.50）
 const Opera = require('./opera.js');         // V0.54：歌劇院這張地圖的規則（水晶燈、半邊面具）
+const Tokyo = require('./tokyo.js');         // V0.60：東京這張地圖的規則（樓層連接、東京塔掉下去、末班電車）
 const Goliath = require('./goliath');    // 歌利亞這一類角色的機制（V0.45）
 const Miko = require('./miko');            // 巫女這一類角色的機制（V0.27）
 const Skin = require('./skinwalker.js');         // V0.17
@@ -320,6 +321,7 @@ class Room {
       this.spawnPoint(pt);
     });
     this.operaSetup();                           // V0.54：水晶燈、半邊面具（別的地圖什麼都不做）
+    this.tkSetup();                              // V0.60：電車、樓層連接（同上）
     this.itVer++;
   }
 
@@ -475,6 +477,7 @@ class Room {
       // bagAt 上一個不在牆裡的位置、bagHint 下一次可以提示背滿的時間、ht / hn 這一局送進幾分、幾個、hgSig 上次送給他的禮物清單
       // V0.32：huh 恍神（頭上冒「？」）到什麼時候——只有最弱的那一級電腦會（server/maggot.js）
       huh: 0,
+      lhit: null, tkr: null, tkh: null, tkb: 0, hopN: 0,      // V0.60（東京；邏輯在 server/tokyo.js）：最後打中我的人、坐在電車上、剛走過樓層連接、踏進車廂了、換過幾次樓層（電腦重新找路）
       lar: 0,                   // V0.54（歌劇院；邏輯在 server/opera.js）：半邊面具的特殊護甲還剩多少
       team, fill: !!o.fill, bag: [], bagT: 0, bagAt: null, bagHint: 0, ht: 0, hn: 0, hgSig: null,
       slots: null, armor: 0, thr: { id: null, n: 0 },
@@ -756,8 +759,9 @@ class Room {
     }
     if (best < 0 && p.cov) { this.cutCovenant(p, this.time); return; }      // V0.33：F 也是剪斷盟約——站在可以用的補給箱旁邊時先用補給箱，再按一次才剪
     if (best >= 0) {
-      this.supplyAt[best] = this.time + CFG.SUPPLY_RESPAWN;
-      this.heal(p, CFG.SUPPLY_HEAL);
+      const rich = this.tk ? this.tkRich(p, best) : null;      // V0.60：東京塔上那個比較好的
+      this.supplyAt[best] = this.time + (rich ? rich.every : CFG.SUPPLY_RESPAWN);
+      this.heal(p, rich ? rich.heal : CFG.SUPPLY_HEAL);
       for (let i = 0; i < WEAPONS.length; i++) if (p.ammo[i]) p.ammo[i].res = this.resCap(p, i);
       this.events.push(['pick', p.id, best]);
     }
@@ -947,6 +951,7 @@ class Room {
     this.goDrop(p, this.time); this.warClear(p);         // V0.45、V0.50
     this.maeSpawn(p);                                    // V0.47
     p.lar = 0;                                           // V0.54
+    this.tkClear(p);                                     // V0.60
     this.mothClear(p);                                   // V0.51
     p.bag = []; p.bagT = 0;                              // V0.22
     p.seq = null; p.nl = null; p.gd = 0; p.gdb = 0; p.gdx = 0; p.ob = 0; p.pv = 0;        // V0.9.5：層數從頭來（equip 之後由 brandSpawn 給出生的那幾層）
@@ -996,6 +1001,7 @@ class Room {
     if (this.corpses.length && now - this.corpses[0].t > CORPSE_KEEP) this.corpses.shift();      // 太舊的屍體（V0.9.1）
 
     if (!frozen) this.maeTick(now);                        // V0.47：指揮台、演奏到期，這一刻誰被哪一首樂章罩著
+    this.map.loose = !frozen && this.map.hasGap;           // V0.60：從這裡到 tkTick 為止，推人、拉人、衝刺都出得了東京塔的邊緣
     if (!frozen) this.fateTick(now);                       // V0.33：線到期、斷線，這一刻誰有什麼加護（整個 tick 都用同一份關係）
     for (const p of this.players.values()) {
       if (p.gone) { if (now >= p.goneUntil) (expired || (expired = [])).push(p.sid); continue; }
@@ -1051,6 +1057,7 @@ class Room {
       this.updateItems(now);
       this.operaTick(now);                                 // V0.54：水晶燈掉下來、換新的；半邊面具出現
     }
+    if (!frozen) this.tkTick(now);                         // V0.60：掉下去、電車、樓層連接——所有位移都算完了才看
     if (!frozen) this.aweTick(now);                        // V0.50
     if (this.sides) this.sides.after(now);                 // V0.22：禮物出現、撿起來、送進煙囪
     if (this.adm) this.adminAfter();                       // V0.36.2
@@ -1071,7 +1078,7 @@ class Room {
       stunned: now < p.stunUntil,
       frozen: !!p.fs || !!p.grabbedBy || !!p.dash || !!p.air || !!p.pn || !!p.pin || !!p.seq || !!p.nl || !!p.bh,      // V0.9.5：技能施放中、被釘子釘住；V0.11：連斬中
       flinch: now < p.flinchUntil ? CFG.FLINCH_MULT : 0,
-      eqMove: p.eq.moveMult * (p.buff ? p.buff.moveMult : 1) * (p.pm ? p.pm.moveMult : 1) * this.slowOf(p) * p.hg.moveMult * p.zsp * (p.gd ? this.brandMods(p).move : 1) * (p.ride ? p.ride.k.moveMult : 1) * this.lureMove(p) * (this.story ? this.story.moveMult(p) : 1),      // V0.9.5：「保存神域」的移動速度；V0.11：騎乘中；V0.12：craving 的階段、奪取的加成
+      eqMove: p.eq.moveMult * (p.buff ? p.buff.moveMult : 1) * (p.pm ? p.pm.moveMult : 1) * this.slowOf(p) * p.hg.moveMult * p.zsp * (p.gd ? this.brandMods(p).move : 1) * (p.ride ? p.ride.k.moveMult : 1) * this.lureMove(p) * (this.tk ? this.tkMove(p) : 1) * (this.story ? this.story.moveMult(p) : 1),      // V0.9.5：「保存神域」的移動速度；V0.11：騎乘中；V0.12：craving 的階段、奪取的加成
       holdMove: p.chold ? p.chold.k.holdMoveMult : (p.hw ? p.hw.k.chargeMoveMult : (p.bn ? p.bn.k.moveMult : (p.chan ? p.chan.k.moveMult : (p.don ? p.don.k.donMoveMult : (p.unw ? p.unw.k.openMoveMult : (p.lf ? p.lf.k.liftMoveMult : p.kn ? this.mothHold(p) : 1)))))),
       rush: p.od ? p.od.k.moveMult : 0                 // 超速進擊（V0.7.2）：舉盾、盾擊都不減速，改成基礎速度 × 這個倍率
     });
@@ -1105,7 +1112,7 @@ class Room {
   }
 
   skipInput(p, inp) {
-    const bits = this.story ? this.story.gate(p, inp[1]) : this.casino ? this.casino.gate(p, inp[1]) : inp[1];      // V0.13；V0.56：賭場裡武器收著
+    const bits = this.story ? this.story.gate(p, inp[1]) : this.casino ? this.casino.gate(p, inp[1]) : this.tk ? this.tkGate(p, inp[1]) : inp[1];      // V0.13；V0.56：賭場裡武器收著；V0.60：在電車上只能走路
     p.ack = inp[0];
     this.noteEdges(p, p.bits, bits);
     if (p.mz) this.hexInput(p, p.bits, bits, inp);        // V0.16
@@ -1114,7 +1121,7 @@ class Room {
 
   applyInput(p, inp) {
     if (p.aweTo > 0 && this.aweHeld(p)) inp = [inp[0], 0, p.aim, p.aimD];      // V0.50：看到那一位，愣住了
-    const now = this.time, prev = p.bits, bits = this.story ? this.story.gate(p, inp[1]) : this.casino ? this.casino.gate(p, inp[1]) : inp[1];      // V0.13：劇本決定這一刻哪些按鍵有用；V0.56：賭場裡武器收著、被抓住不能動
+    const now = this.time, prev = p.bits, bits = this.story ? this.story.gate(p, inp[1]) : this.casino ? this.casino.gate(p, inp[1]) : this.tk ? this.tkGate(p, inp[1]) : inp[1];      // V0.13：劇本決定這一刻哪些按鍵有用；V0.56：賭場裡武器收著、被抓住不能動
     p.ack = inp[0];
     p.bits = bits;
     this.noteEdges(p, prev, bits);
@@ -1487,7 +1494,7 @@ class Room {
     const map = this.map, R = this.walkR(p), ux = Math.cos(ang), uy = Math.sin(ang);
     for (let d = dist; d > 0; d -= 4) {
       const x = Math.max(R + 1, Math.min(map.PW - R - 1, p.x + ux * d)), y = Math.max(R + 1, Math.min(map.PH - R - 1, p.y + uy * d));
-      if (!map.circleBlocked(x, y, R)) return { x, y };
+      if (!map.circleBlocked(x, y, R) && (!this.tk || map.floorOf(x, y) === map.floorOf(p.x, p.y))) return { x, y };
     }
     return { x: p.x, y: p.y };
   }
@@ -1621,6 +1628,7 @@ class Room {
     let best = null, bestD = 1e9, blocked = null;
     for (const q of this.players.values()) {
       if (q === p || !q.alive || q.air || this.ally(p, q)) continue;
+      if (this.tk && this.tkSafe(q)) continue;            // V0.60：在電車上
       if (q.grabbedBy || now < q.invulnUntil || now < q.wuUntil || now < q.grabImmuneUntil) continue;   // 已經被別人抓住、無敵或剛被放開的人不能抓
       if (q.pin || this.aloft(q) || this.shellOf(q) || this.steadfast(q)) continue;                        // V0.9.4：被釘住、升空中、在血繭裡的人也抓不到
       const qp = rw ? this.posAt(q, this.tick - rw) : q;
@@ -1707,7 +1715,7 @@ class Room {
       p.x = b.x; p.y = b.y;
       return;
     }
-    const o = this.map.moveCircle(p.x, p.y, Math.cos(f.aim) * d, Math.sin(f.aim) * d, CFG.PLAYER_R);
+    const o = this.firm(() => this.map.moveCircle(p.x, p.y, Math.cos(f.aim) * d, Math.sin(f.aim) * d, CFG.PLAYER_R));      // firm（V0.60）：抓著的時候留在塔上，放開那一下的擊飛才會出去
     q.x = o.x; q.y = o.y;
   }
 
@@ -2720,7 +2728,7 @@ class Room {
     const x0 = p.x, y0 = p.y, dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy), ang = d > 0.5 ? Math.atan2(dy, dx) : p.aim;
     const go = Math.max(0, d - k.holdDist);
     if (this.heist) this.heist.spill(p, 1);              // V0.22
-    if (go > 0) { const o = this.map.moveCircle(p.x, p.y, Math.cos(ang) * go, Math.sin(ang) * go, CFG.PLAYER_R); p.x = o.x; p.y = o.y; p.hFrom = this.tick; }
+    if (go > 0) { const o = this.firm(() => this.map.moveCircle(p.x, p.y, Math.cos(ang) * go, Math.sin(ang) * go, CFG.PLAYER_R)); p.x = o.x; p.y = o.y; p.hFrom = this.tick; }
     p.aim = ang; p.kvx = 0; p.kvy = 0;
     // 壓制、連砍：和啃食同一套抓取。最後一擊再加上對方已經失去的生命的 finishMissing（cfg.exec），打完立刻放開、把人打飛
     const cfg = { hitTimes: [], damages: [], heals: null, duration: k.finishAt + 0.05, holdDist: k.holdDist, w: ULT_W, pure: false, nobonus: true,
@@ -3159,7 +3167,7 @@ class Room {
             if (this.distTo(q, z.x, z.y) > z.r + PR || (k.walls && !this.losTo(z.x, z.y, q))) continue;
             // 往中心吸：直接推位置（被壓制的人位置由壓制他的人決定；被動「不屈」的擊退倍率照樣打折，0 = 吸不動）
             const step = Math.min(Math.max(0, d - 2), k.pull * pw * DT * (q.chr.resist ? q.chr.resist.knockback : 1));
-            if (step > 0.01 && !q.grabbedBy && !q.fs) { const m = map.moveCircle(q.x, q.y, -dx / d * step, -dy / d * step, this.walkR(q)); q.x = m.x; q.y = m.y; }
+            if (step > 0.01 && !q.grabbedBy && !q.fs) { if (a) this.tkMark(q, a); const m = map.moveCircle(q.x, q.y, -dx / d * step, -dy / d * step, this.walkR(q)); q.x = m.x; q.y = m.y; }
             if (dmg > 0) this.lichHit(q, a, dmg, ctx, { dir: d > 0.5 ? Math.atan2(-dy, -dx) : 0, noflinch: true, nocombo: true, nobonus: true });
           }
           if (dmg > 0) this.aoeShades(a || this.byId.get(ctx.o), z.x, z.y, z.r, dmg, !!k.walls);
@@ -3199,7 +3207,8 @@ class Room {
    * 開始蓄力莊嚴儀式的 cs 事件（階段 5）後面多兩個數字：祭壇的位置 x、y。
    */
   // 站得下一個人、離 (x, y) 最近的地方（一圈一圈往外找；人在牆裡面時用）
-  freeSpot(x, y, r) {
+  freeSpot(x, y, r) { return this.firm(() => this.freeSpot0(x, y, r)); }      // V0.60：不會把人放在半空
+  freeSpot0(x, y, r) {
     const map = this.map, R = r || CFG.PLAYER_R;
     if (!map.circleBlocked(x, y, R)) return { x, y };
     for (let d = 4; d <= 200; d += 4) {
@@ -3444,9 +3453,9 @@ class Room {
     p.reloadEnd = 0; p.blocking = false; p.swing = null; p.dash = null;
     if (this.heist) this.heist.spill(p, 1);              // V0.22
     const map = this.map, R = CFG.PLAYER_R, x0 = p.x, y0 = p.y, back = q.aim + Math.PI;
-    let o = map.moveCircle(q.x, q.y, Math.cos(back) * k.behind, Math.sin(back) * k.behind, R), d = Math.hypot(o.x - q.x, o.y - q.y);
+    let o = this.firm(() => map.moveCircle(q.x, q.y, Math.cos(back) * k.behind, Math.sin(back) * k.behind, R)), d = Math.hypot(o.x - q.x, o.y - q.y);
     if (d < k.behind * 0.6) {                            // 身後站不下：改站在自己來的那一側
-      const side = Math.atan2(y0 - q.y, x0 - q.x), o2 = map.moveCircle(q.x, q.y, Math.cos(side) * k.behind, Math.sin(side) * k.behind, R), d2 = Math.hypot(o2.x - q.x, o2.y - q.y);
+      const side = Math.atan2(y0 - q.y, x0 - q.x), o2 = this.firm(() => map.moveCircle(q.x, q.y, Math.cos(side) * k.behind, Math.sin(side) * k.behind, R)), d2 = Math.hypot(o2.x - q.x, o2.y - q.y);
       if (d2 > d) { o = o2; d = d2; }
     }
     p.x = o.x; p.y = o.y; p.kvx = 0; p.kvy = 0; p.hFrom = this.tick; p.moving = false; p.sprinting = false;
@@ -3770,6 +3779,7 @@ class Room {
     this.lastDealt = 0;                                 // V0.9.4：這一次實際造成多少傷害（扣掉的生命 + 護甲和護盾吸收的），呼叫的人可以接著讀
     if (!v.alive || this.match.state === STATE.ENDED) return 3;
     if (this.story && !this.story.canHurt(v, a)) return 3;      // V0.13：劇本裡只有演出說可以的才打得到
+    if (this.tk && (this.tkSafe(v) || (a && a !== v && this.tkSafe(a)))) return 3;      // V0.60：在電車上不會受傷、也打不到人
     if (this.casino && this.casino.safe(v, a)) return 3;   // V0.56：被警衛抓住、已經離場的人打不到；V0.58：拳場鐵籠裡外互相打不到
     if (v.air && v.air.toss && !v.air.held) return 3;   // V0.45：被擲出去、還在飛的隊友不會受傷（流血、燃燒這種已經在身上的也是）
     if (this.ally(a, v)) return 3;                      // 合作模式（V0.9）：同一隊打不到（各種攻擊在找目標時就跳過隊友了，這裡再擋一次）
@@ -3851,7 +3861,7 @@ class Room {
     if (v.chr.plating && !o.slay && !this.magical(a, o)) mult *= 1 - v.chr.plating.taken;      // V0.47.1：重甲——不是法術的傷害打折（固定傷害也算，直接處決不算）
     if (o.raw) { mult = 1; kb = 0; }
     let dmg = Math.max(0, Math.round(amount * mult));
-    if (a && a !== v) a.hitT = now;
+    if (a && a !== v) { a.hitT = now; if (this.tk) v.lhit = { o: a.id, osid: a.sid, t: now }; }      // V0.60：掉下去、被電車撞的時候算誰的（被盾、護甲全部擋下也算打中）
     if (dmg > 0) v.hurtT = now;                                // V0.19：鱗片要多久沒受傷才長回來
     if (v.bo && this.boss) dmg = this.boss.capHit(v, dmg);     // V0.10：Boss 一次最多受到多少（擋掉「生命上限的幾 %」這一類的招式）
     // 護甲：先吸收一部分傷害，吸完為止。V0.8.1：硬血甲冑（特殊護甲條 v.hb）比一般護甲先吸收；
@@ -3966,7 +3976,8 @@ class Room {
     const now = this.time;
     if (this.casino && (this.casino.safe(v, a) || this.casino.knock(v))) return;      // V0.56：被警衛抓住、已經離場；V0.58：在拳場倒下只算敗場
     if (v.god && !(o && o.admin)) return;                // V0.36.2：管理員指令 god——處決、即死這些不經過 damage() 的也不會死
-    if (v.pod && !(o && o.admin) && this.podSave(v)) return;      // V0.47：處決、即死——指揮台碎掉，他沒事
+    if (this.tk && !(o && (o.sure || o.admin)) && this.tkSafe(v)) return;      // V0.60：在電車上
+    if (v.pod && !(o && (o.admin || o.sure)) && this.podSave(v)) return;      // V0.47：處決、即死——指揮台碎掉，他沒事
     if (this.story) { v.alive = false; v.hp = 0; v.respawnAt = Infinity; v.swing = null; v.moving = false; v.kvx = 0; v.kvy = 0; this.story.killed(v, a); return; }      // V0.13：倒下之後怎麼演交給劇本（不記擊殺、不重生）
     if (v.zb === 2) { if (this.brood) this.brood.crumble(v, 1); else { v.alive = false; v.hp = 0; v.respawnAt = Infinity; } return; }    // 召喚物（V0.9.1）：崩散，不算擊殺、不留屍體
     if (a && a.zb === 2) { const ow = this.byId.get(a.mo); a = ow && ow.sid === a.mos ? ow : null; }       // 召喚物打死的：算主人的
@@ -4018,7 +4029,7 @@ class Room {
     this.phDeath(v);                                     // V0.43：面具、傷痕沒了，加護失去一半
     this.priestDeath(v);                                 // V0.36：身上的釘、Close、固定清掉；自己施放到一半的受刑吧、Shift+Delete 中止
     this.corpses.push({ id: v.id, x: Math.round(v.x), y: Math.round(v.y), t: now });      // 屍體（V0.9.1 血肉回收吸得到）
-    if (o.erase) this.corpses.pop();                     // V0.36：Shift+Delete 永久刪除——不留屍體（不能被食用或吸收）
+    if (o.erase || o.fell) this.corpses.pop();           // V0.36：Shift+Delete 永久刪除——不留屍體（不能被食用或吸收）；fell（V0.60）：掉下塔的人，屍體落地才出現（tkLand）
     if (this.corpses.length > CORPSE_MAX) this.corpses.shift();
     if (v.bf) { v.bf.n = 0; v.bf.acc = 0; v.bf.stage = 0; v.bf.force = 0; v.bf.keep = 0; v.bf.last = now; this.syncFeast(v, false, true); }      // 死亡後層數歸零，增益、減益一起清掉（「杯中滿溢」也是）
     // 角色的死亡效果：在倒下的地方留下一片霧
@@ -4059,7 +4070,7 @@ class Room {
       if (a.chr.craving && o.act && !v.zb) this.lureKill(a);      // 擊殺者的被動 craving（V0.12）：用主動技能擊殺才算，喪屍、召喚物、小怪不算
     }
     // 掉落：一個彈藥包（V0.7 起武器跟著角色走，不會掉）
-    if (IT.dropOnDeath.ammo && !v.zb && this.pickups !== false && this.pickups !== 'melee' && this.mode.guns !== false) {
+    if (IT.dropOnDeath.ammo && !v.zb && this.pickups !== false && this.pickups !== 'melee' && this.mode.guns !== false && !o.fell) {
       this.dropItem(v.x, v.y, KIND.ammo, 0, 0, 0);
     }
     if (!v.zb || credit) this.rosterDirty = true;          // 喪屍自己的擊殺、死亡數不上記分板
@@ -4070,6 +4081,7 @@ class Room {
     }
   }
 
+  tkDrop(x, y) { if (IT.dropOnDeath.ammo && this.pickups !== false && this.pickups !== 'melee' && this.mode.guns !== false) this.dropItem(x, y, KIND.ammo, 0, 0, 0); }      // V0.60：掉下塔的人，彈藥包落在塔底
   statKey(wIdx) {
     const w = WEAPONS[wIdx];
     if (!w) return 'unknown';
@@ -4113,6 +4125,7 @@ class Room {
     if (this.boss) this.boss.start(now);
     if (this.sides) this.sides.start(now);               // V0.22
     this.operaStart(now);                                // V0.54：開場幾秒後出現第一個半邊面具
+    this.tkStart(now);                                   // V0.60：電車從這一刻開始算
   }
 
   // 排名：擊殺多的在前；同分比死亡少；再同分比誰先拿到最後一次擊殺
@@ -4268,6 +4281,7 @@ class Room {
   evVisible(p, e) { return this.evNear(p, e) || (!!p.mz && this.evNear(this.hexEye(p), e)); }
   evNear(p, e) {
     const R = CFG.EVENT_RANGE;
+    if (this.tk && e[0][0] === 't' && e[0][1] === 'k') return this.tkSees(p, e);             // V0.60：東京
     if (e[0][0] === 'l' && e[0][1] === 'm') return true;                                    // V0.54：水晶燈——全場都看得到、聽得到
     if (this.story) { const v = this.story.sees(p, e); if (v !== undefined) return v; }      // V0.13
     if (this.heist) { const v = this.heist.sees(p, e); if (v !== undefined) return v; }      // V0.22
@@ -4597,6 +4611,7 @@ class Room {
       if (this.anyMae || p.lag) this.maeSnap(p, msg, now);      // V0.47：pd / vi / lo / me.sog / se / lg / mp
       if (this.anyMoth || p.ebb || p.grf || p.hym || p.tinn) this.mothSnap(p, msg, now);      // V0.51：mo / me.bn / me.gv / me.eb / me.gr
       this.skinMe(p, msg.me, now);                                // V0.17：wr / fl
+      if (this.tk) this.tkSnap(p, msg, now);                      // V0.60：tk 電車、me.tr
       if (this.lamp) this.operaSnap(p, msg, now);                 // V0.54：lm 水晶燈
       if (anyMask) this.maskFor(p, msg);                          // V0.17：偽裝中的人換成化名——這一步和下一步一定要是送出前的最後兩步
       if (this.lamp) this.larVeil(p, msg);                        // V0.54：lar；戴著半邊面具的敵人，狀態全部拿掉
@@ -4639,6 +4654,7 @@ class Room {
       case 'phantom': this.debugPhantom(p, d); break;                               // V0.43（server/phantom.js）
       case 'fate': this.debugFate(p, d); break;                                     // V0.33（server/fortuna.js）
       case 'miko': { const r = this.debugMiko(p, d); if (r) return r; break; }      // V0.27
+      case 'tokyo': this.debugTokyo(p, d); break;                                   // V0.60（server/tokyo.js）
       case 'opera': this.debugOpera(p, d); break;                                   // V0.54（server/opera.js）
       case 'clash': return this.sides && !this.heist ? this.sides.debug(p, d) : null;      // V0.41 團隊擊倒賽（server/clash.js）
       case 'heist': return this.heist ? this.heist.debug(p, d) : null;      // V0.22 偷禮物模式（server/heist.js）
@@ -4936,7 +4952,7 @@ class Room {
       // V0.47（樂團指揮）：pod、play、nx、dc、sgF、sgE、lag、hes
       ...this.debugMaestroState(p),
       // V0.54（歌劇院）：lar、lamp、lars、masks
-      ...this.debugOperaState(p)
+      ...this.debugOperaState(p), ...this.debugTokyoState(p)
     };
   }
 }
@@ -4967,6 +4983,7 @@ Awe.install(Room);      // V0.50
 Goliath.install(Room, { EPS, r1, r2, uidOf, cdKey, charW, skillW, nextAttackAt, angDiff });      // V0.45：歌利亞（它包了 lureMove、slowOf、interrupt、applyCharm…，要排在那些檔案後面）
 Maestro.install(Room, { EPS, r1, r2, uidOf, cdKey });      // V0.47：樂團指揮（要排在魅影後面：它包了 steadfast、lureMove、slowOf、attackCd、hitROf…）
 Moth.install(Room, { EPS, r1, r2, uidOf, cdKey, skillW });      // V0.51：女妖（它包了 canHeal、silence，要排在血宴君王後面、神父前面）
+Tokyo.install(Room, { EPS, r1, r2 });              // V0.60：東京
 Opera.install(Room, { EPS, r1, r2 });              // V0.54：歌劇院
 Admin.install(Room);                               // V0.36.2：管理員指令
 Priest.install(Room, { EPS, r1, r2, uidOf, cdKey, charW, nextAttackAt, angDiff });      // V0.36：要排在最後面（它包了 steadfast、sealable、covHit、sightOf、lureMove、modsOf）

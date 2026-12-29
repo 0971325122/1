@@ -491,6 +491,7 @@ function install(Room, T) {
         // 緩緩拉向中心（「不屈」這一類照擊退的倍率；被抓住、被釘住、Boss 拉不動）
         const rs = q.chr.resist, pull = k.pull * (rs ? rs.knockback : 1) * DT;
         if (pull > 0 && d > 1.5 && !q.grabbedBy && !q.pin && !q.nl && !q.bo && !q.seq) {
+          if (o) this.tkMark(q, o);                          // V0.60
           const st = Math.min(pull, d - 1), s = q.eq.phase ? map.movePhase(q.x, q.y, dx / d * st, dy / d * st, this.walkR(q)) : map.moveCircle(q.x, q.y, dx / d * st, dy / d * st, this.walkR(q));
           q.x = s.x; q.y = s.y;
         }

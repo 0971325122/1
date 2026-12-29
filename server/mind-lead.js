@@ -120,7 +120,8 @@ P.leadStats = function () {
     duty: { roles: {}, vice: 0, back: 0, inherit: 0, advise: 0, sit: 0, intent: 0, intel: 0, man: 0 } });
 };
 P.leadLog = function (now, k, a) { const L = this.cmd.log; L.push({ t: r2(now), k, a }); if (L.length > LOG) L.shift(); };
-const areaOf = (map, x, y) => (y < map.PH / 3 ? 0 : y < map.PH * 2 / 3 ? 3 : 6) + (x < map.PW / 3 ? 0 : x < map.PW * 2 / 3 ? 1 : 2);      // 地圖切九格：0 西北 … 8 東南
+const areaOf = (map, x, y) => { const b = map.tokyo && map.tokyo.floors[map.floorOf(x, y)]; return b ? nine(x - b.x, y - b.y, b.w, b.h) : nine(x, y, map.PW, map.PH); };      // V0.60：分樓層的地圖照自己這一層切
+const nine = (x, y, W, H) => (y < H / 3 ? 0 : y < H * 2 / 3 ? 3 : 6) + (x < W / 3 ? 0 : x < W * 2 / 3 ? 1 : 2);      // 地圖切九格：0 西北 … 8 東南
 
 // ------------------------------------------------------------------ 一、局勢圖
 P.leadBoard = function (now) {

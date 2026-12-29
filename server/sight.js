@@ -38,7 +38,7 @@ function screenOf(room, p) {
   const hw = HW * z, hh = HH * z, map = room.map; let x = p.x, y = p.y;
   if (p.mz) { const e = room.hexEye(p); x = e.x; y = e.y; }
   else { x += clamp(Math.cos(p.aim) * p.aimD, -hw, hw) * look; y += clamp(Math.sin(p.aim) * p.aimD, -hh, hh) * look; }
-  return { x: clamp(x, hw, Math.max(hw, map.PW - hw)), y: clamp(y, hh, Math.max(hh, map.PH - hh)), hw, hh };
+  const c = map.clampView(x, y, hw, hh); return { x: c.x, y: c.y, hw, hh };
 }
 function onScreen(room, p, x, y, pad) { const s = screenOf(room, p), e = pad === undefined ? PAD : pad; return Math.abs(x - s.x) <= s.hw + e && Math.abs(y - s.y) <= s.hh + e; }
 

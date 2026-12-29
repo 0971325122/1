@@ -54,7 +54,7 @@ function install(Room, T) {
   const { EPS, r1, r2, uidOf, cdKey, skillW, normAngle, angDiff } = T;
   const P = Room.prototype;
   function ownerOf(room, id, sid) { const o = room.byId.get(id); return o && o.sid === sid ? o : null; }
-  function clampTo(map, x, y) { return { x: Math.max(1, Math.min(map.PW - 1, x)), y: Math.max(1, Math.min(map.PH - 1, y)) }; }
+  function clampTo(map, x, y, at) { if (map.tokyo && at) { const b = map.tokyo.floors[map.floorOf(at.x, at.y)]; if (b) return { x: Math.max(b.x + 1, Math.min(b.x + b.w - 1, x)), y: Math.max(b.y + 1, Math.min(b.y + b.h - 1, y)) }; } return { x: Math.max(1, Math.min(map.PW - 1, x)), y: Math.max(1, Math.min(map.PH - 1, y)) }; }
   // 線段 (x0, y0) → 方向 (ux, uy) 長 len，和圓心 (cx, cy) 半徑 r 的圓：回傳打到的位置（0 ~ 1），沒打到 = -1
   function segT(x0, y0, ux, uy, len, cx, cy, r) {
     const fx = x0 - cx, fy = y0 - cy, c = fx * fx + fy * fy - r * r;
@@ -72,7 +72,7 @@ function install(Room, T) {
   P.hexPoint = function (p, ang, d) {
     if (ang === undefined) { ang = p.aim; d = p.aimD; }
     d = Math.max(0, Math.min(AIM_MAX, d || 0));
-    return clampTo(this.map, p.x + Math.cos(ang) * d, p.y + Math.sin(ang) * d);
+    return clampTo(this.map, p.x + Math.cos(ang) * d, p.y + Math.sin(ang) * d, p);
   };
   // 瞄準中視線在準心那裡：看得到什麼事件、哪些人被煙擋住，都照那個位置算
   P.hexEye = function (p) { const o = this.hexPoint(p); return { id: p.id, x: o.x, y: o.y, chr: p.chr, zb: p.zb }; };
@@ -245,6 +245,7 @@ function install(Room, T) {
         if (now >= b.until - EPS || (b.free && now >= b.free - EPS)) done = true;
       } else {
         if (len >= b.left) { len = b.left; done = true; }
+        if (this.tk && this.map.floorOf(b.x, b.y) !== this.map.floorOf(b.x + Math.cos(b.ang) * len, b.y + Math.sin(b.ang) * len)) done = true;      // V0.60：不會飛到別的樓層
         if (b.kind === BOLT.SHOT && this.wards.length) {      // V0.27：普通的魔彈會被敵方的結界擋下（貫穿魔彈、第七發魔彈無視所有障礙物，照樣穿過去）
           const wb = this.wardBlock(b.o, b.osid, b.x, b.y, b.x + Math.cos(b.ang) * len, b.y + Math.sin(b.ang) * len);
           if (wb) { len = Math.max(0.01, len * wb.t); done = true; b.wall = true; this.hitWard(wb.w, b.dmg, wb.x, wb.y); }

@@ -621,7 +621,11 @@
     // ------------------------------------------------------------ 93：死蝶引爆（V0.51）——被動「四散之蝶」引爆與傳播造成的傷害與擊殺
     { id: 'moth_burst', name: '死蝶', type: 'skill', skill: 'mothburst' },
     // ------------------------------------------------------------ 94：歌劇院的大水晶燈（V0.54，server/opera.js）砸下來造成的傷害與擊殺
-    { id: 'chandelier', name: '大水晶燈', type: 'skill', skill: 'chandelier' }
+    { id: 'chandelier', name: '大水晶燈', type: 'skill', skill: 'chandelier' },
+    // ------------------------------------------------------------ 95 ~ 97：東京（V0.60，server/tokyo.js）：從東京塔掉下去、被掉下來的人砸到、末班電車
+    { id: 'towerfall', name: '從東京塔墜落', type: 'skill', skill: 'towerfall' },
+    { id: 'fallenbody', name: '從天而降的人', type: 'skill', skill: 'fallenbody' },
+    { id: 'lasttrain', name: '末班電車', type: 'skill', skill: 'lasttrain' }
   ];
   // 武器的 bleed 換算成流血那一套用的欄位（server/room.js 的 applyBleed）
   WEAPONS.forEach(function (w) { if (w.bleed) { w.bleed.bleedDps = w.bleed.damage / w.bleed.time; w.bleed.bleedTime = w.bleed.time; w.bleed.bleedTick = w.bleed.tick; } });

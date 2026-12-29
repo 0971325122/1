@@ -61,7 +61,7 @@ const row = (p, id) => (p.ro || []).find((r) => r[0] === id);
     assert(!M.coop && !M.rotateMap && M.map === 'yuletown');
   });
   await test('地圖：左右完全對稱、不在一般的地圖清單裡、原本五張沒有變多；環繞世界之蛇的走路半徑到得了每一個煙囪、復活點和禮物', () => {
-    assert(MAPS.order.join() === 'ruins,city,warehouse,base,underground,opera', MAPS.order.join());
+    assert(MAPS.order.join() === 'ruins,city,warehouse,base,underground,opera,tokyo', MAPS.order.join());
     for (let y = 2; y < MAP.PH; y += 4) for (let x = 2; x < MAP.PW / 2; x += 4) assert(MAP.circleBlocked(x, y, 5) === MAP.circleBlocked(MAP.PW - x, y, 5), `不對稱 ${x},${y}`);
     const G = 2, w = MAP.PW / G, h = MAP.PH / G, seen = new Uint8Array(w * h), q = [Math.round(MAP.heist.spawns[0][0].x / G) + Math.round(MAP.heist.spawns[0][0].y / G) * w]; seen[q[0]] = 1;
     for (let k = 0; k < q.length; k++) for (const d of [1, -1, w, -w]) { const c = q[k] + d; if (!seen[c] && !MAP.circleBlocked(c % w * G, Math.floor(c / w) * G, 7)) { seen[c] = 1; q.push(c); } }

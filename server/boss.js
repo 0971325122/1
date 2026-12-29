@@ -170,7 +170,7 @@ class BossFight {
   // 降臨的地方：走得到、離每一名玩家至少 minDist；合格的裡面挑離玩家最近的（不會在地圖另一頭）
   bossSpot() {
     const room = this.room, map = room.map, cols = Nav.of(map).cols, all = fieldOf(map).reachable(map).all, hs = this.heroes(true);
-    const cx = map.PW / 2, cy = map.PH / 2;
+    const cx = (map.tokyo ? map.tokyo.floors[0].w : map.PW) / 2, cy = (map.tokyo ? map.tokyo.floors[0].h : map.PH) / 2;
     let best = null, bs = Infinity;
     for (let i = 0; i < 160; i++) {
       const k = all[Math.floor(this.rnd() * all.length)], x = (k % cols) * CELL, y = Math.floor(k / cols) * CELL;

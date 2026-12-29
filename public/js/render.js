@@ -1385,6 +1385,7 @@
     var MAP = PA.MAP, R = CFG.PLAYER_R, ux = Math.cos(ang), uy = Math.sin(ang), d, x, y;
     for (d = dist; d > 0; d -= 4) {
       x = Math.max(R + 1, Math.min(MAP.PW - R - 1, px + ux * d)); y = Math.max(R + 1, Math.min(MAP.PH - R - 1, py + uy * d));
+      if (MAP.gapAt && MAP.gapAt(x, y)) return { x: x, y: y };      // V0.60：落點在半空——伺服器也是這樣算，會掉下去
       if (!MAP.circleBlocked || !MAP.circleBlocked(x, y, R)) return { x: x, y: y };
     }
     return { x: px, y: py };
@@ -1570,8 +1571,9 @@
       g.fillStyle = '#14121c'; g.fillRect(0, 0, View.w, View.h);
       g.translate(-cam.x, -cam.y);
       // 地圖（只畫鏡頭範圍）
-      var layer = MAP.casino && PA.Casino ? null : S.mapLayer ? S.mapLayer(MAP) : S.map;      // V0.56：賭場太大，分塊畫（casino.js）
+      var layer = MAP.tokyo && PA.Tokyo ? null : MAP.casino && PA.Casino ? null : S.mapLayer ? S.mapLayer(MAP) : S.map;      // V0.56：賭場太大，分塊畫（casino.js）
       if (MAP.casino && PA.Casino) PA.Casino.base(g, cam, View.w, View.h);
+      if (MAP.tokyo && PA.Tokyo) PA.Tokyo.base(g, cam, View.w, View.h, now);      // V0.60：東京一層一層分開算
       var sx = Math.max(0, cam.x), sy = Math.max(0, cam.y), sw = Math.min(MAP.PW - sx, View.w + cam.x - sx), sh = Math.min(MAP.PH - sy, View.h + cam.y - sy);
       if (layer && sw > 0 && sh > 0) g.drawImage(layer, sx, sy, sw, sh, sx, sy, sw, sh);
 
@@ -1579,6 +1581,7 @@
       if (MAP.theme === 'pass' && PA.Story) PA.Story.ground(g, cam, View.w, View.h, now);      // 關隘（V0.13）：腳印、門、火焰、地上的人
       if (MAP.theme === 'yule' && PA.Yuletown) PA.Yuletown.ground(g, cam, View.w, View.h, now);      // 聖誕街區（V0.22）：彩燈、樹頂的星星、煙囪的火
       if (MAP.casino && PA.Casino) PA.Casino.ground(g, cam, View.w, View.h, now, st.ents, function (q) { var vq = st.vis[q.id]; if (vq) drawPlayer(q, vq, now); });      // 賭場（V0.56）：會動的擺設、門、帶路的箭頭
+      if (MAP.tokyo && PA.Tokyo) PA.Tokyo.ground(g, cam, View.w, View.h, now);      // 東京（V0.60）：螢幕看板、倒影、行人、電車、墜落的影子
       if (MAP.opera && PA.OperaHouse) PA.OperaHouse.ground(g, cam, View.w, View.h, now);      // 歌劇院（V0.54）：燭火、水晶燈掉下來之後變暗、影子、殘骸
       if (PA.Gilded) PA.Gilded.drawGround(g, cam, now, st.ents);       // 金色預警、地裂（V0.9.5）
       if (PA.WildHunt) PA.WildHunt.drawGround(g, cam, now);            // 馬蹄印、荊棘形的斬痕（V0.11）
@@ -1683,6 +1686,7 @@
       if (PA.Heist) PA.Heist.drawTop(g, cam, now);                     // 禮物掉進煙囪、金色的光點（V0.22）
       if (MAP.theme === 'yule' && PA.Yuletown) PA.Yuletown.over(g, cam, View.w, View.h, now);      // 飄雪（V0.22）
       if (MAP.casino && PA.Casino) PA.Casino.over(g, cam, View.w, View.h, now, st.selfEnt, st.ents, function (q) { var vq = st.vis[q.id]; if (vq) drawPlayer(q, vq, now); });      // 賭場（V0.56）：大吊燈、霓虹字
+      if (MAP.tokyo && PA.Tokyo) PA.Tokyo.over(g, cam, View.w, View.h, now);      // 東京（V0.60）：雨、紅光、掉下去的人
       if (MAP.opera && PA.OperaHouse) PA.OperaHouse.over(g, cam, View.w, View.h, now, st.selfEnt);      // 歌劇院（V0.54）：布幕、水晶燈、碎玻璃、耐久條
       if (PA.Allure) PA.Allure.drawTop(g, cam, now, st.ents);          // 飛吻、鞭痕、愛心與黑羽、影手、光束（V0.12）
       if (MAP.theme === 'pass' && PA.Story) PA.Story.over(g, cam, View.w, View.h, now);        // 關隘（V0.13）：屋頂、煙、霧、光、飄雪
@@ -1746,6 +1750,7 @@
       }
 
       FX.drawOverlay(og, toScreen, k);
+      if (PA.MAP.tokyo && PA.Tokyo) PA.Tokyo.hud(og, k, o.w, o.h, cam, now);      // V0.60：出入口通往哪裡、電車還有幾秒
       if (PA.MAP.opera && PA.OperaHouse) PA.OperaHouse.hudBar(og, k, o.w, now);      // V0.54：畫面上方的水晶燈耐久
       if (PA.BossView && st.bo) PA.BossView.overlay(og, k, cam, st.ents, st.bo, now, PA.Net ? PA.Net.myId : 0);
       if (PA.Heist) PA.Heist.overlay(og, k, cam, o.w, o.h, st.selfEnt);      // V0.22：指向煙囪、禮物的箭頭

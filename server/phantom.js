@@ -360,7 +360,7 @@ function install(Room, T) {
     p.orb = null;
     const k = o.k, cx = o.x, cy = o.y, R = this.walkR(p);
     const c = this.map.circleBlocked(cx, cy, R) ? this.freeSpot(cx, cy, R) : { x: cx, y: cy };      // 目標站在牆裡（會穿牆的角色）
-    const at = this.map.moveCircle(c.x, c.y, Math.cos(p.aim) * k.radius, Math.sin(p.aim) * k.radius, R);
+    const at = this.firm(() => this.map.moveCircle(c.x, c.y, Math.cos(p.aim) * k.radius, Math.sin(p.aim) * k.radius, R));      // firm：V0.60，環繞完站的地方一定在塔上
     if (p.alive && Math.hypot(p.x - cx, p.y - cy) <= 24) { p.x = at.x; p.y = at.y; p.hFrom = this.tick; }
     p.moving = false; p.lockUntil = Math.max(p.lockUntil, now + k.recover);
     if (o.n > 0) this.addRing(p, cx, cy, k, now);
@@ -410,7 +410,7 @@ function install(Room, T) {
   // 站在目標的某個方向（隔著牆就貼在牆邊）
   P.furStand = function (p, q, f) {
     const R = this.walkR(p), c = this.map.circleBlocked(q.x, q.y, R) ? this.freeSpot(q.x, q.y, R) : q;
-    const o = this.map.moveCircle(c.x, c.y, f.off[0], f.off[1], R);
+    const o = this.firm(() => this.map.moveCircle(c.x, c.y, f.off[0], f.off[1], R));      // firm：V0.60
     p.x = o.x; p.y = o.y; p.moving = true;
     if (Math.hypot(q.x - p.x, q.y - p.y) > 0.5) p.aim = Math.atan2(q.y - p.y, q.x - p.x);
   };

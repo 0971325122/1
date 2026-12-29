@@ -22,6 +22,7 @@
  *   階段 1 = 這一波開始（數字 = 這一波一共幾隻）；階段 2 = 這一波清完（數字 = 幾秒後下一波）；階段 0 = 第 1 波之前的倒數（數字 = 幾秒）
  * 快照：msg.zw = [第幾波, 階段（0 = 休息中、1 = 這一波進行中）, 這一波還剩幾隻（含還沒出來的）, 休息還剩幾秒, 撐了幾秒]
  */
+const Edge = require('./edge.js');
 const CFG = require('../shared/config.js');
 const CHARS = require('../shared/characters.js');
 const { WEAPONS } = require('../shared/weapons.js');
@@ -95,6 +96,7 @@ class Field {
       if (done[k]) continue;
       done[k] = 1;
       const ki = k % cols, kj = (k / cols) | 0, dk = dist[k];
+      if (nav.back && nav.back.has(k)) for (const h of nav.back.get(k)) if (dk + h.cost < dist[h.from]) { dist[h.from] = dk + h.cost; src[h.from] = src[k]; push(h.from); }      // V0.60：樓層連接——踏板那一頭走得過來
       for (let dj = -1; dj <= 1; dj++) {
         for (let di = -1; di <= 1; di++) {
           if (!di && !dj) continue;
@@ -128,7 +130,8 @@ class Field {
     const edge = [], inner = [];
     for (const k of q) {
       const x = (k % nav.cols) * CELL, y = ((k / nav.cols) | 0) * CELL;
-      if (x < EDGE || y < EDGE || x > map.PW - EDGE || y > map.PH - EDGE) edge.push(k); else inner.push(k);
+      const B = map.tokyo ? map.tokyo.floors[0] : null;      // V0.60：從街道的邊緣出來（別層的玩家，走樓梯過去找）
+      if (x < EDGE || y < EDGE || x > (B ? B.w : map.PW) - EDGE || y > (B ? B.h : map.PH) - EDGE) edge.push(k); else inner.push(k);
     }
     this.reach = { edge, inner, all: q };
     return this.reach;
@@ -341,6 +344,7 @@ class Horde {
 // ------------------------------------------------------------------ 每一隻的操作（喪屍和 V0.9.1 的召喚物「食腐者」共用；召喚物在 server/brood.js）
 // 送一筆操作給房間（跟真人一樣走 onInput）
 function sendInput(room, z, bits, aim) {
+  if (room.tk) bits = Edge.wary(room, z, bits, aim, 0);      // V0.60：不會撲到東京塔外面
   const zai = z.zai;
   room.onInput(z, [++zai.seq, bits & CFG.IN_MAX, Math.round(aim * 1000) / 1000, 0]);
   zai.prev = bits;
@@ -392,6 +396,7 @@ function pursue(host, z, t, node, now, follow) {
       if (segClear(map, z.x, z.y, (k % cols) * CELL, ((k / cols) | 0) * CELL, PR)) far = k; else break;
     }
     const pick = far >= 0 ? far : first;
+    if (pick < 0 && nav.hops && nav.hops.has(node)) { const l = nav.hops.get(node).l; gx = l.cx; gy = l.cy; }      // V0.60：站在踏板旁邊，下一步就是走進去
     if (pick >= 0) { gx = (pick % cols) * CELL; gy = ((pick / cols) | 0) * CELL; }
   }
   let ang = Math.atan2(gy - z.y, gx - z.x);
