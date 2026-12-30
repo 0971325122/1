@@ -85,7 +85,7 @@
    * game.js 有放進 s 就用 s 的，沒有就直接讀 Net.me（兩邊是同一份伺服器資料）。
    * 對戰畫面只顯示被動 noble 的「狀態名」（noble.state），不顯示它的名稱（noble.name）——使用者指定的。
    */
-  var LURE_ROWS = ['cz', 'pn', 'tg', 'cl', 'eb', 'sd', 'ty', 'fl', 'ds', 'aj', 'bw', 'ed', 'hx', 'bd', 'hf', 'fc', 'fo', 'ft', 'fs', 'fp', 'vx', 'mo', 'nh', 'hh', 'gr', 'hy', 'nt', 'rg', 'sg', 'se', 'lg'], STAGE_NUM = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ'], stageUpTimer = null, lureSrcN = -1, lureSrcC = null;
+  var LURE_ROWS = ['cz', 'pn', 'tg', 'cl', 'eb', 'sd', 'ty', 'fl', 'ds', 'aj', 'bw', 'ed', 'hx', 'bd', 'hf', 'fc', 'fo', 'ft', 'fs', 'fp', 'vx', 'bq', 'br', 'bz', 'bp', 'mo', 'nh', 'hh', 'gr', 'hy', 'nt', 'rg', 'sg', 'se', 'lg'], STAGE_NUM = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ'], stageUpTimer = null, lureSrcN = -1, lureSrcC = null;
   function lureF(s, key) { if (s && s[key] !== undefined && s[key] !== null) return s[key]; var mm = PA.Net && PA.Net.me; return mm && mm[key] !== undefined ? mm[key] : null; }
   function secs(v) { return (Math.round(Math.max(0, v) * 10) / 10).toFixed(1) + ' 秒'; }
   function pctOf(v) { return Math.round(v * 100) + '%'; }
@@ -765,7 +765,7 @@
       var czv = s.alive ? lureF(s, 'cz') : null, charmed = !!(czv && czv[0] > 0);
       if (el['hud-lure']) {
         var ajv = s.alive ? (lureF(s, 'aj') || 0) : 0, bwv = s.alive ? (lureF(s, 'bw') || 0) : 0, edv = s.alive ? (lureF(s, 'ed') || 0) : 0, dsv = s.alive ? (lureF(s, 'ds') || 0) : 0;
-        var hxv = s.alive ? s.hf || 0 : 0, flv = s.alive ? s.fl || 0 : 0, anyL = charmed || flv > 0 || ajv > 0 || bwv > 0 || edv > 0 || dsv > 0 || hxv > 0 || !!(s.alive && s.yl) || !!(s.alive && s.mm && (s.mm[2] > 0 || s.mm[3] > 0)) || !!(s.alive && s.masq && s.masq.vx) || !!(s.alive && s.elegy && (s.elegy.verso || s.elegy.life || s.elegy.death || s.elegy.no > 0 || s.elegy.half > 0 || s.elegy.grief > 0)) || !!(s.alive && s.mae && ((s.mae.song && !(s.mae.on && s.mae.play)) || s.mae.foe || s.mae.lag > 0)), fat = s.alive && s.fate ? s.fate : null, fatOn = !!fat && !!(fat.cov || fat.tied || fat.mark || fat.fv); anyL = anyL || fatOn;
+        var hxv = s.alive ? s.hf || 0 : 0, flv = s.alive ? s.fl || 0 : 0, anyL = charmed || flv > 0 || ajv > 0 || bwv > 0 || edv > 0 || dsv > 0 || hxv > 0 || !!(s.alive && s.yl) || !!(s.alive && s.mm && (s.mm[2] > 0 || s.mm[3] > 0)) || !!(s.alive && s.masq && s.masq.vx) || !!(s.alive && s.bloom && (s.bloom.on || s.bloom.n || s.bloom.rapt > 0 || s.bloom.root > 0)) || !!(s.alive && s.elegy && (s.elegy.verso || s.elegy.life || s.elegy.death || s.elegy.no > 0 || s.elegy.half > 0 || s.elegy.grief > 0)) || !!(s.alive && s.mae && ((s.mae.song && !(s.mae.on && s.mae.play)) || s.mae.foe || s.mae.lag > 0)), fat = s.alive && s.fate ? s.fate : null, fatOn = !!fat && !!(fat.cov || fat.tied || fat.mark || fat.fv); anyL = anyL || fatOn;
         if (last.lureOn !== anyL) { last.lureOn = anyL; cls(el['hud-lure'], 'hidden', !anyL); }
         if (anyL || last.lureWas) {
           last.lureWas = anyL;
@@ -794,6 +794,11 @@
           lureRow('fp', ffv[1] > 0, '命運：傷害', '+' + pctOf(FTC.foresee.dealt), ffv[1] > 0 ? secs(ffv[1]) : '');
           var vxv = s.alive && s.masq ? s.masq.vx : null;
           lureRow('vx', !!vxv, '緩速', vxv ? '移速 −' + vxv[1] + '%' : '', vxv ? secs(vxv[0]) : '', '被鞭子抽中，或跨過地上凝固的血');      // V0.43
+          var blm = s.alive ? s.bloom : null, BLC = CHS.get('happyrose').thrill, blh = !!blm && blm.rapt > 0 && blm.rapt > blm.raptAll / 2;      // V0.62（快樂玫瑰）
+          lureRow('bq', !!blm && blm.n > 0, '身上的' + BLC.stackName, blm && blm.n ? blm.n + '／' + BLC.max + (blm.n >= BLC.need ? '　滿了：小心被引爆' : '') : '', blm && blm.n ? secs(blm.left) : '', BLC.name + '：' + BLC.desc);
+          lureRow('br', !!blm && blm.rapt > 0, blh ? '狂喜' : '戒斷', '混亂：不能放技能，受到的傷害 +' + Math.round((BLC.taken - 1) * 100) + '%', blm && blm.rapt > 0 ? secs(blm.rapt) : '', BLC.dazeName);
+          lureRow('bz', !!blm && blm.root > 0, '定身', '走不動', blm && blm.root > 0 ? secs(blm.root) : '');
+          lureRow('bp', !!blm && blm.on, blm && blm.swell > 0 ? '蓄力中' : BLC.stackName + '滿 ' + BLC.need + ' 層', blm && blm.on ? (blm.swell > 0 ? '被暈眩、抓住，或對方跑遠就中斷' : blm.ready ? blm.ready + ' 人' : '最多 ' + blm.most + ' 層') : '', blm && blm.swell > 0 ? secs(blm.swell) : '', BLC.name + '：' + BLC.desc);
           var ely = s.alive ? s.elegy : null, elw = !!ely && (ely.life > 0 || ely.death > 0), ELC = CHS.get('banshee');      // V0.51（女妖）
           lureRow('mo', elw, '身上的蝴蝶', elw ? (ely.life ? '生 ' + ely.life + '／' + ELC.moths.need : '') + (ely.life && ely.death ? '　' : '') + (ely.death ? '死 ' + ely.death + '／' + ELC.moths.need : '') : '', elw ? secs(Math.max(ely.lifeT, ely.deathT)) : '', ELC.moths.name + '：' + ELC.moths.desc);
           lureRow('nh', !!ely && ely.no > 0, '無法回復', '回復生命沒有作用', ely && ely.no > 0 ? secs(ely.no) : '');
@@ -897,6 +902,7 @@
                                         // 要消耗層數的技能（永恆血夜、體液循環）：層數不夠就不亮，圖示上寫還差幾層
         if (kk && kk.piece && s.mae && s.mae.on && (s.mae.ph !== 1 || !(s.mae.nx === kk.piece || (kk.piece === 1 && s.mae.nx === 5)))) lack = 0.1;      // V0.47：還沒登台、V0.48：還沒輪到這一首（只變灰，不寫數字）
         if (kk && kk.piece && s.mae && s.mae.on && s.mae.ph === 1 && s.mae.nx === kk.piece && s.mae.wait > 0.05) { cd = s.mae.wait; h = Math.round(Math.min(1, cd / s.char.aux.minPlay) * 100); if (last['cdh' + i] !== h) { last['cdh' + i] = h; el['hud-skill-cd-' + i].style.height = h + '%'; } }      // 上一首還沒演滿 15 秒
+        if (kk && kk.kind === 'pop' && s.bloom && s.bloom.on && !s.bloom.ready && !(s.bloom.swell > 0)) lack = 0.1;      // V0.62：還沒有人快感滿層（只變灰，不寫數字）
         if (kk && kk.kind === 'furioso' && s.masq && s.masq.on) lack = nineLeft(s.masq.got);      // V0.43：還有幾種武器沒命中過
         if (kk && kk.kind === 'gnaw' && kk.level > 0 && s.char && s.char.hunger) {             // 主動的食人巫術（V0.7.2）：飢餓的等級不夠就不亮，圖示上寫還要再吃幾人
           var gtier = s.char.hunger.tiers[kk.level - 1];
@@ -908,12 +914,13 @@
         else if (kk && kk.kind === 'champion' && s.go && s.go.on) timed = s.go.champ;      // V0.45：勇士歌利亞還剩幾秒（冷卻等結束才開始算）
         else if (kk && kk.piece && s.mae && s.mae.on && s.mae.play === kk.piece) timed = s.mae.playLeft;      // V0.47：這一首還剩幾秒
         else if (kk && kk.kind === 'keening' && s.elegy && s.elegy.left > 0) timed = s.elegy.left;      // V0.51：還要哭幾秒
+        else if (kk && kk.kind === 'pop' && s.bloom && s.bloom.swell > 0) timed = s.bloom.swell;      // V0.62：還要蓄力幾秒
         else if (kk && kk.kind === 'unbind' && s.masq && s.masq.on) timed = s.masq.unb;      // V0.43：斬斷思維還剩幾秒
         else if (kk && kk.kind === 'envy' && ebs && ebs[0] > 0 && !timed) timed = ebs[0];
         var mine = !!kk && ((cfOn && (cfu >= 0 ? kk.uid === cfu : cfs === i)) || timed > 0);    // 這一格的角色技能正在作用（蓄力、施放、強化）
         // 超速進擊的冷卻要等結束才開始算（伺服器先記「持續 + 冷卻」），作用中顯示的是還剩幾秒，不然會看到 20
         // V0.12：香霧蓄力中寫還要蓄幾秒、展開中寫還剩幾秒（冷卻從散出來開始算，散掉之後才顯示）
-        var cn = kk && (kk.kind === 'onslaught' || kk.kind === 'champion' || kk.kind === 'keening') && timed > 0 ? timed : (hazeWind ? (s.cf || 0) : (hazeOn ? hzv : cd));
+        var cn = kk && (kk.kind === 'onslaught' || kk.kind === 'champion' || kk.kind === 'keening' || kk.kind === 'pop') && timed > 0 ? timed : (hazeWind ? (s.cf || 0) : (hazeOn ? hzv : cd));
         // 衝刺之後還可以再衝（V0.9.2，狼之時刻的超速）：這一格現在按得下去，圖示上寫還能衝幾次，下面的條是剩下的時間
         var again = kk && s.dg && s.dg[0] === kk.uid && s.dg[1] > 0 && s.dg[2] > 0 && s.alive ? s.dg : null;
         if (again && bar < 0) bar = Math.min(1, again[1] / (kk.againWindow || 1));
@@ -961,6 +968,7 @@
         var ucd = Math.max(0, s.uc || 0), uch = udef.cooldown > 0 ? Math.round(Math.min(1, ucd / udef.cooldown) * 100) : 0;
         var uOpen = PA.CHARACTERS.ultUnlocked(s.char, s.ps || 0), uTier = udef.tier >= 0 && s.char.passive ? s.char.passive.buffs[udef.tier] : null;
         var uLack = uOpen || !uTier ? 0 : Math.max(1, uTier.at - (s.bl || 0)), uOn = (s.cfu === udef.uid && (s.cf || 0) > 0);
+        if (udef.kind === 'climax' && s.bloom && !s.bloom.ready) uLack = 0.1;      // V0.62：附近沒有快感滿層的人，放不出來
         if (udef.kind === 'dacapo' && s.mae) { uOn = s.mae.cast > 0; if (s.mae.ph !== 1 || s.mae.nx !== 4 || s.mae.wait > 0.05) uLack = 0.1; }      // V0.47：要在指揮台上；V0.48：急板開始 15 秒之後
         if (last.ucdh !== uch) { last.ucdh = uch; el['hud-ult-cd'].style.height = uch + '%'; }
         set('hud-ult-num', ucd > 0.05 ? (ucd >= 1 ? String(Math.ceil(ucd)) : ucd.toFixed(1)) : (uLack >= 1 ? '-' + uLack : ''));

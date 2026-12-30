@@ -91,6 +91,8 @@ class Track {
 }
 
 // 別人頭上的血條畫多長：和 render.js 的 drawBars 用同一套算法（只看得到角色和狀態算得出來的上限）
+// V0.62：這個人頭上有幾片花瓣（快感幾層）
+function blissOf(msg, id) { const l = msg.bl; if (!l) return 0; for (const q of l) if (q[0] === id) return q[1]; return 0; }
 function barMax(c, bits) {
   let m = c.stats.hp || CFG.MAX_HP;
   if (c.passive && bits) m = CHARS.passiveMaxHp(c.passive, bits, m);
@@ -182,7 +184,8 @@ function open(id, o) {
       m.x = r[1]; m.y = r[2]; m.aim = r[3]; m.hp = r[4]; m.w = r[5]; m.fl = r[6]; m.act = r[7] || 0; m.bits = r[8] || 0; m.lx = lureBits(msg.sx, id);
       m.alive = (r[6] & FL.ALIVE) !== 0;
       { const q = msg.lar && msg.lar.find((o) => o[0] === id); m.lar = q ? q[2] : 0; }      // V0.54：自己的半邊面具還剩多少
-      { const q = msg.mo && msg.mo.find((o) => o[0] === id); m.mo = q ? [q[1], q[2]] : null; }      // V0.51：停在自己身上的蝴蝶
+      { const q = msg.mo && msg.mo.find((o) => o[0] === id); m.mo = q ? [q[1], q[2]] : null; }
+      m.bl = blissOf(msg, id); look.sw = msg.sw || NONE;      // V0.62：自己身上的快感、誰的頭正在脹（頭上的花瓣和脹大的頭大家都看得到）      // V0.51：停在自己身上的蝴蝶
       m.max = msg.me.mh || (m.c ? barMax(m.c, m.bits) : 100);
       break;
     }
@@ -232,7 +235,7 @@ function open(id, o) {
       const vis = inView(r[1], r[2], EDGE), step = (r[6] & FL.ALIVE) !== 0 && footstep(r, vis, now);
       if (!vis) continue;
       const mq = msg.mo ? msg.mo.find((q) => q[0] === r[0]) : null, c = who[r[0]] || CHARS.at(0), mx = barMax(c, r[8] || 0), seg = Math.min(BARS, Math.max(r[4] > 0 ? 1 : 0, Math.round(BARS * r[4] / mx)));
-      rows.push([r[0], r[1], r[2], r[3], seg, r[5], r[6], r[7] || 0, r[8] || 0, r[9], r[10], lureBits(msg.sx, r[0]), mx, step ? 1 : 0, mq ? [mq[1], mq[2]] : null, msg.lar && msg.lar.some((q) => q[0] === r[0] && q[1] === 1) ? 1 : 0]);      // 最後一個：停在他身上的蝴蝶（V0.51）
+      rows.push([r[0], r[1], r[2], r[3], seg, r[5], r[6], r[7] || 0, r[8] || 0, r[9], r[10], lureBits(msg.sx, r[0]), mx, step ? 1 : 0, mq ? [mq[1], mq[2]] : null, msg.lar && msg.lar.some((q) => q[0] === r[0] && q[1] === 1) ? 1 : 0, blissOf(msg, r[0])]);      // 最後一個：停在他身上的蝴蝶（V0.51）
     }
     look.myTraps = NONE; if (msg.me.yt && msg.me.yt.length) { look.myTraps = []; for (const t of msg.me.yt) { const b = box.find((q) => q[0] === t[0]); if (b) { ours.add(b[0]); look.myTraps.push({ id: t[0], x: b[1], y: b[2], on: t[1] === 1 }); } } }
     // --- 場上看得到的東西 ---
@@ -342,7 +345,7 @@ function open(id, o) {
       if (r[7] !== t.act && r[7]) t.act0[r[7]] = f.now;
       if (r[7] === ACT.HEFT && t.act !== ACT.HEFT && f.now - t.swT > 1) t.swT = f.now;      // V0.45：走進畫面的時候大劍已經舉著：不知道舉多久了，先當作剛舉
       if (r[7] === ACT.BURY && t.act !== ACT.BURY && f.now - t.swT > 4) t.swT = f.now - 1;      // V0.50：走進畫面的時候已經在拔劍：先當作剛揮完
-      t.x = r[1]; t.y = r[2]; t.t = f.now; t.aim = r[3]; t.w = r[5]; t.fl = r[6]; t.act = r[7]; t.bits = r[8]; t.sx = r[9] === undefined ? null : r[9]; t.sy = r[10] === undefined ? null : r[10]; t.lx = r[11]; t.mo = r[14];
+      t.x = r[1]; t.y = r[2]; t.t = f.now; t.aim = r[3]; t.w = r[5]; t.fl = r[6]; t.act = r[7]; t.bits = r[8]; t.sx = r[9] === undefined ? null : r[9]; t.sy = r[10] === undefined ? null : r[10]; t.lx = r[11]; t.mo = r[14]; t.bl = r[16] || 0;
       // 戴著半邊面具（V0.54）：沒有血條可以看，留著自己估的（沒看過這個人 = 當作滿的）
       if (r[15]) { if (!t.lar) { t.lar = LAR; if (t.t0 === undefined || t.hp <= 0) t.hp = t.max = r[12]; } t.hp = Math.max(1, Math.min(t.hp, t.max || r[12])); t.seg = Math.max(1, Math.round(BARS * t.hp / (t.max || r[12]))); t.t0 = f.now; t.alive = alive; t.seen = true; t.at = f.now; continue; }
       t.lar = 0; t.t0 = f.now;

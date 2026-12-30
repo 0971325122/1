@@ -75,6 +75,7 @@ P.zonesNow = function (now) {
   // 魔彈射手的法陣：畫好之後一秒射出去，路徑大家都看得到（ph 2 還在畫、3 前搖、4 第七發魔彈：穿過他自己的一整條線）
   if (L.lamp) this.lampZone(now, (x, y, r, dps, left) => { if (hyp(x - m.x, y - m.y) < r + 130) { const z = area(out, x, y, r); z.dps = dps; z.to = left; } });      // V0.54：水晶燈快掉了，不待在下面
   this.mothGraves(now, (x, y, r, dps, left) => { if (hyp(x - m.x, y - m.y) < r + 130) { const z = area(out, x, y, r); z.dps = dps; z.to = left; } });      // V0.51：對手有女妖，剛死過人的地方不站
+  this.roseWary(now, (x, y, r) => area(out, x, y, r));      // V0.62：對手有快樂玫瑰——身上快滿了就離開她搆得到的地方；自己的頭在脹就跑出去
   if (this.look.ring === 2 || this.tm.on) this.mothVerso(now, (x, y, r) => area(out, x, y, r));      // V0.53：聲音不見了；她的迴響沒有前搖
   const bm = this.beams; bm.length = 0;
   for (const h of L.haz) if (h.k === 'hex' && h.ph < 5 && !this.ally(h.o)) {

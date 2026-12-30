@@ -45,6 +45,7 @@
   var ax = { id: -1, sx: 0, sy: 0, dx: 0, dy: 0, drag: false };               // 附屬技能鈕（V0.8）
   var defer = [false, false, false];                                          // 這一格的技能是「放開才施放」（巫妖的技能）：按住時先不送按鍵
   var LICHK = { condole: 1, lament: 1, orbit: 1, furioso: 1, guide: 1, utter: 1, firewave: 1, whisper: 1, gravearms: 1, vortex: 1, dread: 1, tether: 1, rite: 1, blight: 1, doom: 1, assault: 1, cocoon: 1, verdict: 1, impale: 1, crusade: 1, sever: 1, kiss: 1, abyss: 1, pride: 1, wrath: 1, envy: 1, mimic: 1, seeker: 1, downpour: 1, seventh: 1, kekkai: 1, homura: 1 };   // V0.27：尊神之名（落點）、森羅炎象（方向）。V0.9.2：暗黑強襲也是（拖曳決定準心指著誰；沒拖就自動挑搆得到的敵人）；V0.9.4：繭中謁見也是（拖曳決定血絲往哪裡甩）      // V0.9.5：品牌經理的四招也是（拖曳決定落點、目標、衝鋒的方向）
+  LICHK.thrust = LICHK.pop = 1;      // V0.62（快樂玫瑰）：鑽心之愉（方向）、小腦袋瓜要爆炸嘍（準心要指著滿層的人）也是放開才施放；沒拖就自動挑搆得到的敵人
   var PRIESTK = { judgment: 1, torment: 1, erase: 1 }; LICHK.judgment = LICHK.torment = LICHK.erase = 1;      // V0.36（神父）：審判（落點）、受刑吧／Shift+Delete（準心要指在敵人附近）也是放開才施放；沒拖就自動挑搆得到的敵人
   // V0.9.1：食腐者之王的三個技能也是放開才施放（拖曳決定落點）
   // V0.12（魅魔這一類）：飛吻（方向）、深淵（落點）、烙印／奪取（準心要指在敵人附近）、躍起砸地（準心的距離 = 跳多遠）也是放開才施放；
@@ -463,7 +464,7 @@
   // 這一格現在是不是「放開才施放」的技能（V0.8 巫妖的六個技能：要先決定方向或落點）
   function aimOnRelease(i) { var d = curSkills[i]; return !!d && !!d.k && !!LICHK[d.k.kind]; }
   // 正在按（或剛放開）的技能裡，要自己挑目標的那一種（V0.9.2 暗黑強襲）搆得到多遠：自動瞄準照這個距離找人，不是照手上武器的距離
-  function skillReach() { for (var i = 0; i < 3; i++) { var d = curSkills[i]; if ((sk[i] >= 0 || latch.k[i]) && d && d.k && (d.k.kind === 'assault' || d.k.kind === 'impale' || d.k.kind === 'verdict' || d.k.kind === 'condole' || d.k.kind === 'lament' || d.k.kind === 'orbit' || d.k.kind === 'furioso' || d.k.kind === 'guide' || d.k.kind === 'utter' || d.k.kind === 'kekkai' || d.k.kind === 'homura' || LUREK[d.k.kind] || PRIESTK[d.k.kind])) return reachOf(d.k); } return 0; }      // V0.12：魅魔的五招照被動 noble 放大之後的距離找人
+  function skillReach() { for (var i = 0; i < 3; i++) { var d = curSkills[i]; if ((sk[i] >= 0 || latch.k[i]) && d && d.k && (d.k.kind === 'assault' || d.k.kind === 'impale' || d.k.kind === 'verdict' || d.k.kind === 'condole' || d.k.kind === 'lament' || d.k.kind === 'orbit' || d.k.kind === 'furioso' || d.k.kind === 'guide' || d.k.kind === 'utter' || d.k.kind === 'kekkai' || d.k.kind === 'homura' || d.k.kind === 'thrust' || d.k.kind === 'pop' || LUREK[d.k.kind] || PRIESTK[d.k.kind])) return reachOf(d.k); } return 0; }      // V0.12：魅魔的五招照被動 noble 放大之後的距離找人
   // 附屬技能鈕拖曳的方向與距離（拖到底 = 最遠）
   function auxAim() {
     var K = view.aux, len = Math.sqrt(ax.dx * ax.dx + ax.dy * ax.dy), f = clamp((len - S.B * SKILL_DEAD) / (S.B * 2.2), 0, 1);
@@ -511,9 +512,13 @@
     if (dx * dx + dy * dy > r2) return false;
     return !PA.MAP.lineOfSight || PA.MAP.lineOfSight(me.x, me.y, e.x, e.y);
   }
+  // V0.62：正要放「小腦袋瓜要爆炸嘍」——只挑快感滿層的人
+  function popHeld() { for (var i = 0; i < 3; i++) { var d = curSkills[i]; if ((sk[i] >= 0 || latch.k[i]) && d && d.k && d.k.kind === 'pop') return true; } return false; }
+  function ripe(id) { var l = PA.Net.bl || [], n = view.char && view.char.thrill ? view.char.thrill.need : 3, i; for (i = 0; i < l.length; i++) if (l[i][0] === id) return l[i][1] >= n; return false; }
   function pickTarget(range) {
-    var me = view.me, ents = view.ents, cam = view.cam, i, e;
+    var me = view.me, ents = view.ents, cam = view.cam, i, e, pop = popHeld();
     if (!me || !me.alive || !ents || !cam) return null;
+    if (pop) { var pb = null, pd = range * range; for (i = 0; i < ents.length; i++) { e = ents[i]; if (e.me || !e.alive || !ripe(e.id)) continue; var px = e.x - me.x, py = e.y - me.y; if (px * px + py * py < pd) { pd = px * px + py * py; pb = e; } } return pb; }
     if (targetId) {                                        // 已經鎖定的人還有效就繼續追他（範圍放寬一點，不會一直跳來跳去）
       for (i = 0; i < ents.length; i++) if (ents[i].id === targetId) { if (valid(ents[i], me, range * range * 1.44, cam)) return ents[i]; break; }
     }
@@ -701,12 +706,13 @@
       if (kk && kk.kind === 'champion' && h.go && h.go.on) timed = h.go.champ;                      // V0.45：勇士歌利亞還剩幾秒
       if (kk && kk.kind === 'sortie' && h.go && h.go.on) { if (!h.go.mates) lack = -1; else if (h.go.ask) timed = h.go.left; if (last.soT !== !h.go.mates) { last.soT = !h.go.mates; b.title = last.soT ? '需要隊友' : def.name; if (last.soT) { b.need = b.need || mk('span', null, 'need', b); b.need.textContent = '需要隊友'; } if (b.need) cls(b.need, 'hidden', !last.soT); } } else if (b.need) { cls(b.need, 'hidden', true); last.soT = undefined; }      // 沒有隊友的模式：變灰、註明
       if (kk && kk.piece && h.mae && h.mae.on && h.mae.play === kk.piece) timed = h.mae.playLeft;      // V0.47
+      if (kk && kk.kind === 'pop' && h.bloom && h.bloom.swell > 0) timed = h.bloom.swell;          // V0.62：還要蓄力幾秒
       if (kk && kk.kind === 'keening' && h.elegy && h.elegy.left > 0) timed = h.elegy.left;         // V0.51：還要哭幾秒
       if (kk && kk.kind === 'unbind' && h.masq && h.masq.on) timed = h.masq.unb;                    // V0.43：斬斷思維還剩幾秒
       if (hazeOn) timed = hzv;                                                                    // V0.12：香霧展開中、奪取的加成生效中，那一顆也亮著
       else if (kk && kk.kind === 'envy' && ebs && ebs[0] > 0 && !timed) timed = ebs[0];
       var mine = !!kk && ((cfOn && (cfu >= 0 ? kk.uid === cfu : cfs === i)) || timed > 0);
-      var cn = kk && (kk.kind === 'onslaught' || kk.kind === 'champion' || kk.kind === 'sortie' || kk.kind === 'keening') && timed > 0 ? timed : (hazeWind ? (h.cf || 0) : (hazeOn ? hzv : cd));      // 香霧：蓄力中寫還要蓄幾秒、展開中寫還剩幾秒                            // 超速進擊作用中：顯示還剩幾秒（冷卻等結束才開始算）
+      var cn = kk && (kk.kind === 'onslaught' || kk.kind === 'champion' || kk.kind === 'sortie' || kk.kind === 'keening' || kk.kind === 'pop') && timed > 0 ? timed : (hazeWind ? (h.cf || 0) : (hazeOn ? hzv : cd));      // 香霧：蓄力中寫還要蓄幾秒、展開中寫還剩幾秒                            // 超速進擊作用中：顯示還剩幾秒（冷卻等結束才開始算）
       var again = kk && h.dg && h.dg[0] === kk.uid && h.dg[1] > 0 && h.dg[2] > 0 && h.alive ? h.dg : null;      // 衝刺之後還可以再衝（V0.9.2）：按鈕上寫還能衝幾次
       cls(b, 'again', !!again);
       var nt = again ? '×' + again[2] : (cn > 0.05 ? (cn >= 1 ? String(Math.ceil(cn)) : cn.toFixed(1)) : (lack >= 1 && !mine ? '-' + lack : ''));
@@ -777,6 +783,7 @@
       var ucd = Math.max(0, h.uc || 0), uch = udef.cooldown > 0 ? Math.round(Math.min(1, ucd / udef.cooldown) * 100) : 0;
       var uTier = udef.tier >= 0 && h.char.passive ? h.char.passive.buffs[udef.tier] : null;
       var uLack = PA.CHARACTERS.ultUnlocked(h.char, h.ps || 0) || !uTier ? 0 : Math.max(1, uTier.at - (h.bl || 0));
+      if (udef.kind === 'climax' && h.bloom && !h.bloom.ready) uLack = 0.1;      // V0.62：附近沒有快感滿層的人
       if (last.ultCd !== uch) { last.ultCd = uch; el.ult.cd.style.height = uch + '%'; }
       var unt = ucd > 0.05 ? (ucd >= 1 ? String(Math.ceil(ucd)) : ucd.toFixed(1)) : (uLack > 0 ? '-' + uLack : '');
       if (last.ultN !== unt) { last.ultN = unt; el.ult.num.textContent = unt; }

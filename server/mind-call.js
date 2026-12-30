@@ -122,7 +122,7 @@ P.callTick = function (now, mates) {
   }
   if (md.heist) { const w = this.load(), H = this.heist(); if (H && w.n >= 3) { const home = this.homeSpot(H); let foe = w.pts >= 5; for (const g of this.foes.values()) if (g.t.alive && now - g.t.t < 4 && hyp(g.t.x - m.x, g.t.y - m.y) < 360) foe = true; for (const id in T.intel) { const q = T.intel[id]; if (q.who && now - q.t < 4 && hyp(q.x - m.x, q.y - m.y) < 360) foe = true; } if (home.d > 200 && foe) this.say('full', { who: 0, x: m.x, y: m.y }, now, 12); } }
   if (mates.some((o) => o.seen && Mind.hefty(o.c))) this.pinTick(now);      // V0.45
-  this.scatterTick(now, mates); this.mothTick(now, mates);      // mothTick：V0.51
+  this.scatterTick(now, mates); this.mothTick(now, mates); this.roseTick(now);      // mothTick：V0.51
 };
 
 /*

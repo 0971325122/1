@@ -126,6 +126,7 @@ const SUITES = [
   ['對戰地圖「歌劇院」（V0.54）', 'test/v54-opera.js'],
   ['對戰地圖「東京」（V0.60）', 'test/v60-tokyo.js'],
   ['溫迪戈第 4 級加強（V0.61）', 'test/v61-wendigo.js'],
+  ['快樂玫瑰（V0.62）', 'test/v62-rose.js'],
   ['賭場的版面檢查', 'docs/casino/check.js'],
   ['賭場模式（V0.56）', 'test/v56-casino.js'],
   ['賭場的客人、賽馬、聲音（V0.56）', 'test/v56-crowd.js'],

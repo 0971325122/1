@@ -57,6 +57,8 @@
     miko: [{ main: 'control', name: '和魂', tags: ['封路', '淨化', '剋召喚物'] }, { main: 'raid', name: '荒魂', tags: ['術士', '範圍壓制'], on: (c, bits) => CH.setOfBits(c, bits) === 1 }],
     fortuna: [{ main: 'support', tags: ['調度者', '保護單位', '免死', '標記目標'] }],
     conductor: [{ main: 'chief', tags: ['調度者', '保護單位', '全圖情報', '干擾'] }],
+    // 技能疊快感，滿三層之後 C 殺一個或 R 亂一群（V0.62）
+    happyrose: [{ main: 'control', tags: ['禁用技能', '範圍壓制', '需要收頭'] }],
     // 普攻掛蝶、技能引爆；十層淚水看得出來（蝴蝶、裙襬、飄起來的面紗）
     banshee: [{ main: 'carry', tags: ['術士', '階段成長', '範圍壓制', '戰術斬首目標'] }, { main: 'carry', name: '十層淚水', tags: ['術士', '階段成長', '範圍壓制', '戰術斬首目標', '超級戰士'], on: (c, bits) => !!c.tears && CH.tearsOfBits(c, bits) >= c.tears.max }],
     yulefiend: [{ main: 'special', tags: ['陷阱', '伏擊', '煙囪轉移'] }],

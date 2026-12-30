@@ -124,4 +124,6 @@ const RIVALS = {
 // 沒有寫的測試用角色
 const OTHER = { tier: 'even', note: '沒有資料的角色：先拉開看看', big: [], gap: 4, sight: true, vs: {} };
 
+// V0.62：正式角色多了快樂玫瑰——每個測試用角色對她的那一句（還沒量過勝率）
+{ const rose = require('./playbook-rose.js').RIVALS.dflt; for (const id in RIVALS) if (RIVALS[id].vs && !RIVALS[id].vs.happyrose) RIVALS[id].vs.happyrose = rose.slice(); }
 module.exports = { RIVALS, OTHER, of: (c) => (c ? RIVALS[c.id] || (c.test && !c.npc ? OTHER : null) : null) };

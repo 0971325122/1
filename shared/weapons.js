@@ -68,6 +68,9 @@
  * （V0.50 的程式一律用欄位找：武器的 heft.bury）
  *   92    咒言：角色「女妖」的專屬武器（charOnly；V0.51）——命中輪流附上生蝶、死蝶（moth，判定在 server/banshee.js）
  *   93    死蝶引爆（V0.51；只當作傷害和擊殺的代號，weaponConfig.mothW）
+ *   98    花尾：角色「快樂玫瑰」的專屬武器（charOnly；V0.62）——近戰長鞭，命中有機率附上一層快感（thrill，判定在 server/rose.js）
+ *   99    快感引爆（V0.62；R 的引爆造成的傷害與擊殺，weaponConfig.blissW）
+ * （V0.62 的程式一律用欄位找：武器的 thrill）
  * 技能代號的 ofKind（V0.8.1）：這個代號固定是哪一種角色技能（擊殺訊息、特效照它找技能，不看格子）
  *
  * 時間單位：秒；距離單位：像素；角度單位：度（arc、spread）
@@ -625,7 +628,18 @@
     // ------------------------------------------------------------ 95 ~ 97：東京（V0.60，server/tokyo.js）：從東京塔掉下去、被掉下來的人砸到、末班電車
     { id: 'towerfall', name: '從東京塔墜落', type: 'skill', skill: 'towerfall' },
     { id: 'fallenbody', name: '從天而降的人', type: 'skill', skill: 'fallenbody' },
-    { id: 'lasttrain', name: '末班電車', type: 'skill', skill: 'lasttrain' }
+    { id: 'lasttrain', name: '末班電車', type: 'skill', skill: 'lasttrain' },
+    // ------------------------------------------------------------ 98：花尾（V0.62）——角色「快樂玫瑰」的專屬武器。
+    // 使用者指定：近戰長鞭、28 傷害、64 px、1.1 秒一下、30% 機率附上 1 層快感。角度、前搖、擊退、不暴擊以外的手感是製作端定的。
+    // 甩尾抽擊：動作畫在 48×48 的角色圖裡（body）。thrill = 真的打到人的時候幾成機率附上一層快感（角色要有被動 thrill）
+    {
+      id: 'bloomtail', name: '花尾', type: 'melee', key: 0, charOnly: 'happyrose', body: true, thrill: 0.3, trait: '快樂玫瑰專屬・長鞭甩尾・三成機率附上快感',
+      damage: 28, range: 64, arc: 50, cooldown: 1.1, windup: 0.22, active: 0.1,
+      knockback: 120, stun: 0, moveMult: 1.0, swingMoveMult: 0.8,
+      arcColor: '#6fbf5a', arcColor2: '#f4f7ea'
+    },
+    // ------------------------------------------------------------ 99：快感引爆（V0.62）——被動「難以忍受的快感」按 R 引爆造成的傷害與擊殺
+    { id: 'bliss_burst', name: '快感引爆', type: 'skill', skill: 'blissburst' }
   ];
   // 武器的 bleed 換算成流血那一套用的欄位（server/room.js 的 applyBleed）
   WEAPONS.forEach(function (w) { if (w.bleed) { w.bleed.bleedDps = w.bleed.damage / w.bleed.time; w.bleed.bleedTime = w.bleed.time; w.bleed.bleedTick = w.bleed.tick; } });
@@ -844,6 +858,7 @@
     // ---- V0.51（女妖）----：兩個都可以慢慢走，不能攻擊
     KEEN: 70,          // 吟唱「輓歌」
     WAIL: 71,          // 「無盡悲嘆」持續哭泣中
+    SWELL: 72,         // V0.62（快樂玫瑰）：蓄力「小腦袋瓜要爆炸嘍」（可以慢慢走，不能攻擊）
     BAT: 14,           // 角色的飛行（紅翼蝠王）：飛行途中位置由伺服器決定，打不到也抓不到
     AIR: 4,            // 全員——處刑！的滯空
     DRAGON: 5,         // 炎龍貫拳衝出去
@@ -986,7 +1001,8 @@
       { name: '面具之後', loadout: { c: 'phantom', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } },
       { name: '黑鐵巨人', loadout: { c: 'goliath', t: 'flash', e: { h: 'helmet', b: 'heavy_vest', x: 'mobility' } } },
       { name: '各就各位', loadout: { c: 'conductor', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } },
-      { name: '未編成的輓歌', loadout: { c: 'banshee', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } }
+      { name: '未編成的輓歌', loadout: { c: 'banshee', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } },
+      { name: '小腦袋瓜', loadout: { c: 'happyrose', t: 'flash', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } }
     ],
     /*
      * 舊配置（V0.6 以前：自己搭配主武器 p、副武器 s、拳頭技能 k，角色 c 可能是已經退役的「預設角色」）自動換成一個正式角色：
@@ -1091,6 +1107,7 @@
       if (s.act === ACT.TOSSED || s.act === ACT.SKID || s.act === ACT.SPENT) return { mult: 0, canSprint: false };           // V0.45：被擲出去、被推著滑、大劍揮完的後搖
       if (s.act === ACT.HEFT || s.act === ACT.CLEAVE) { m *= w.swingMoveMult; sprint = false; }                              // V0.45：舉劍、揮劍
       if (s.act === ACT.BURY) { m *= w.heft && w.heft.bury ? w.heft.bury.move : 1; sprint = false; }                         // V0.50：拔劍
+      if (s.act === ACT.SWELL) { m *= s.holdMove || 1; sprint = false; }                                                     // V0.62：蓄力的時候慢慢走
       if (s.act === ACT.KEEN || s.act === ACT.WAIL) { m *= s.holdMove || 1; sprint = false; }                                // V0.51：哭的時候慢慢走
       if (s.act === ACT.HOIST) { m *= s.holdMove || 1; sprint = false; }                                                     // V0.45：抓著隊友
       if (s.act === ACT.BEHEAD) return { mult: 0, canSprint: false };                                                       // V0.11：連斬中不能自己走
@@ -1120,6 +1137,7 @@
     pikesW: WIDX.char_skill_pikes, undyingW: WIDX.undying_drain, flightBurstW: WIDX.flight_burst, investitureW: WIDX.investiture,      // V0.9.4
     nailW: WIDX.nail_pursuit, severW: WIDX.char_skill_sever,      // V0.9.5：釘子追擊、C 的強化版
     mothW: WIDX.moth_burst,                                       // V0.51：死蝶引爆
+    blissW: WIDX.bliss_burst,                                     // V0.62：快感引爆
     crashW: WIDX.shield_crash,                                    // V0.45：被大劍推去撞牆
     mountW: WIDX.char_skill_mount,                                // V0.11：騎在馬上撞到人
     coalW: WIDX.gift_coal, prankW: WIDX.gift_prank,               // V0.21：禮物裡的煤炭、整人玩具

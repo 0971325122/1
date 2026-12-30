@@ -61,6 +61,7 @@
   function liftOf(e) { var c = charOf(e), sz = sizeOf(e); if (PA.Quartet && PA.Quartet.kindOf(c)) return PA.Quartet.lift(c, e);      /* 吸血鬼、溫迪戈、巫妖、利刃（V0.37） */ if (c.look.knight) return 12; if (c.look.head === 'marksman' && PA.DevilShot) return PA.DevilShot.lift(); if (c.look.head === 'serpent' && PA.Leviathan) return PA.Leviathan.lift(e);      /* 環繞世界之蛇（V0.19） */
     if (c.look.head === 'fortuna' && PA.Destiny) return PA.Destiny.lift();      /* 福爾圖娜（V0.33） */
     if (c.look.head === 'phantom' && PA.Masque) return PA.Masque.lift();      /* 魅影（V0.43） */
+    if (c.look.head === 'rose' && PA.Bloom) return PA.Bloom.lift();      /* 快樂玫瑰（V0.62） */
     if (c.look.head === 'banshee' && PA.Elegy) return PA.Elegy.lift();      /* 女妖（V0.51） */
     if (c.look.head === 'maestro' && PA.Ensemble) return PA.Ensemble.lift();      /* 樂團指揮（V0.47） */
     if (c.look.head === 'priest' && PA.Liturgy) return PA.Liturgy.lift();      /* 神父（V0.36） */
@@ -81,6 +82,7 @@
     if (charOf(e).look.head === 'marksman' && PA.DevilShot) { var mp0 = PA.DevilShot.pose(e, v, now, fl, charOf(e), S.char(((e.cid || e.id) - 1) % 16, e.ch)); if (mp0 >= 0) return mp0; }      // 魔彈射手（V0.16）：姿勢表在 public/js/marksman.js
     if (charOf(e).look.head === 'skinwalker' && PA.Guise) { var gq = PA.Story && PA.Story.crouched(e.id); if (gq) return PA.Skinwalker.POSE[gq[0]] + gq[1]; var gp0 = PA.Guise.pose(e, v, now, fl, charOf(e)); if (gp0 >= 0) return gp0; }      // 皮行者（V0.17）：姿勢表在 public/js/skinwalker.js
     if (charOf(e).look.head === 'phantom' && PA.Masque) { var hp1 = PA.Masque.pose(e, v, now, fl, charOf(e)); if (hp1 >= 0) return hp1; }      // 魅影（V0.43）：姿勢表在 public/js/phantom.js
+    if (charOf(e).look.head === 'rose' && PA.Bloom) { var ro1 = PA.Bloom.pose(e, v, now, fl, charOf(e)); if (ro1 >= 0) return ro1; }      // 快樂玫瑰（V0.62）：姿勢表在 public/js/rose.js
     if (charOf(e).look.head === 'banshee' && PA.Elegy) { var by1 = PA.Elegy.pose(e, v, now, fl, charOf(e)); if (by1 >= 0) return by1; }      // 女妖（V0.51）：姿勢表在 public/js/banshee.js
     if (charOf(e).look.head === 'maestro' && PA.Ensemble) { var ep1 = PA.Ensemble.pose(e, v, now, fl, charOf(e)); if (ep1 >= 0) return ep1; }      // 樂團指揮（V0.47）：姿勢表在 public/js/maestro.js
     if (charOf(e).look.head === 'priest' && PA.Liturgy) { var lp1 = PA.Liturgy.pose(e, v, now, fl, charOf(e)); if (lp1 >= 0) return lp1; }      // 神父（V0.36）：姿勢表在 public/js/priest.js
@@ -1014,6 +1016,7 @@
     if (low) ST.legs(g, e, x + ox, y + oy, (ch.quartet ? 13 : half) + 4);      // 劇本（V0.13）：坐在地上，兩條腿伸在前面
     if (ch.knight && PA.Gilded) PA.Gilded.under(g, e, v, now, x + ox, y + oy, ch, pose, dir, x, y);      // 重甲騎士（V0.9.5）：腳下的神域光圈、輪廓的金光、背後的釘子
     if (ch.rider && WH) WH.under(g, e, v, now, x + ox, y + oy, ch, pose, dir);      // 無頭騎士（V0.11）：騎馬時腳下的幽藍光暈
+    if (PA.Bloom && PA.Bloom.marked(e, ch)) PA.Bloom.under(g, e, v, now, x + ox, y + oy, ch, pose, dir);      // V0.62：定身的藤、蓄力的圈
     if (PA.Elegy && PA.Elegy.marked(e, ch)) PA.Elegy.under(g, e, v, now, x + ox, y + oy, ch, pose, dir);      // V0.51：吟唱收進來的字、淚水的漣漪
     if (PA.Ensemble && PA.Ensemble.marked(e, ch)) PA.Ensemble.under(g, e, v, now, x + ox, y + oy, ch, pose, dir);      // V0.47：自己腳下的拍子
     if (PA.Masque && PA.Masque.marked(e, ch)) PA.Masque.under(g, e, v, now, x + ox, y + oy, ch, pose, dir);      // V0.43：加護目標腳下的圈、斬斷思維的紅線、被緩速（任何角色）
@@ -1068,6 +1071,7 @@
     if (PA.Yule && PA.Yule.marked(e, ch)) PA.Yule.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.21：角上的燈泡；驚惶、彩燈、煤炭的火、玩具劍（任何角色）
     if (PA.Titan && e.act === ACT.BURY) PA.Titan.mark(g, e, now, x + ox, y + oy - 27 - lift);      // V0.50：劍拔不出來
     if (PA.Colossus && PA.Colossus.marked(e)) PA.Colossus.drawMark(g, e, now, x + ox, y + oy - 16 - lift);      // V0.45：頭上的請求（任何角色）
+    if (PA.Bloom && PA.Bloom.marked(e, ch)) PA.Bloom.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.62：頭上的小花瓣（任何角色）、狂喜與戒斷、越脹越大的頭
     if (PA.Elegy && PA.Elegy.marked(e, ch)) PA.Elegy.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.51：停在身上的蝴蝶（任何角色）、圍著她飛的蝴蝶
     if (PA.Ensemble && PA.Ensemble.marked(e, ch)) PA.Ensemble.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.47：急板的前搖（節拍器，任何角色）
     if (PA.Masque && PA.Masque.marked(e, ch)) PA.Masque.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.43：展開的武器、神明指定的人頭上的標記（只有自己看得到）
@@ -1639,6 +1643,7 @@
         g.globalAlpha = age > 6 ? Math.max(0, 1 - (age - 6) / 2) : 1;
         var cimg = S.corpse(c.color, c.ch);
         if (PA.Quartet && PA.Quartet.kindOf(PA.CHARACTERS.at(c.ch || 0)) && PA.Quartet.corpse(g, c, now, S.char(c.color, c.ch, c.qLv || 0))) continue;      // 吸血鬼、溫迪戈、巫妖、利刃（V0.37）：逐格倒下
+        if (PA.Bloom && PA.CHARACTERS.at(c.ch || 0).look.head === 'rose' && PA.Bloom.corpse(g, c, now, S.char(c.color, c.ch))) continue;      // 快樂玫瑰（V0.62）：逐格倒下
         if (PA.Elegy && PA.CHARACTERS.at(c.ch || 0).look.head === 'banshee' && PA.Elegy.corpse(g, c, now, S.char(c.color, c.ch))) continue;      // 女妖（V0.51）：逐格倒下，最後散成蝴蝶
         if (PA.Ensemble && PA.CHARACTERS.at(c.ch || 0).look.head === 'maestro' && PA.Ensemble.corpse(g, c, now, S.char(c.color, c.ch))) continue;      // 樂團指揮（V0.47）：逐格倒下，最後散成音符
         if (PA.Masque && PA.CHARACTERS.at(c.ch || 0).look.head === 'phantom' && PA.Masque.corpse(g, c, now, S.char(c.color, c.ch))) continue;      // 魅影（V0.43）：逐格倒下，最後散成碎布
@@ -1682,6 +1687,7 @@
       if (PA.Destiny) PA.Destiny.drawTop(g, cam, now, st.ents);        // 金幣、獎勵、道破的鎖、金線救命、斷掉的線（V0.33）
       if (PA.Colossus) PA.Colossus.drawTop(g, cam, now);               // 重斬、牆上的裂痕、碎石（V0.45）
       if (PA.Ruin) PA.Ruin.top(g, cam, now);                           // 尾跡、衝擊波、爪痕（V0.61）
+      if (PA.Bloom) PA.Bloom.drawTop(g, cam, now, st.ents);            // 飄的花瓣、刺出去的藤尾、笑聲（V0.62）
       if (PA.Elegy) PA.Elegy.drawTop(g, cam, now, st.ents);            // 飛著的蝴蝶、哭聲、灰燼（V0.51）
       if (PA.Ensemble) PA.Ensemble.drawTop(g, cam, now, st.ents);      // 台子的生命、音符、從頭再奏、情報的標記（V0.47）
       if (PA.Masque) PA.Masque.drawTop(g, cam, now, st.ents, st.aimPt, st.selfEnt);      // 刀光、鞭子、面具碎片、碎布、環繞的殘影、準心旁的下一把（V0.43）
@@ -1704,6 +1710,7 @@
       if (PA.Yule) PA.Yule.drawNight(g, cam, now, st.selfEnt);      // 聖誕驚魂夜（V0.21）：燈滅了、黑雪；敵人只看得到身邊
       g.setTransform(RES, 0, 0, RES, 0, 0);
       if (PA.DevilShot) PA.DevilShot.drawScreen(g, cam, View.w, View.h, now, st.ents);      // 愛人的畫面邊緣、瞄準時的方向提示（V0.16）
+      if (PA.Bloom) PA.Bloom.drawScreen(g, cam, View.w, View.h, now, st.ents);      // 狂喜與戒斷：前半鮮豔搖晃、後半褪色發抖（V0.62）
       if (PA.Elegy) PA.Elegy.drawScreen(g, cam, View.w, View.h, now, st.ents);      // 無盡悲嘆：天色變暗、畫面被蝴蝶淹沒（V0.51）
       if (PA.Ensemble) PA.Ensemble.drawScreen(g, cam, View.w, View.h, now);      // 畫面邊緣的淡光和五線譜（V0.47）
       if (PA.Masque) PA.Masque.drawScreen(g, cam, View.w, View.h, now);      // Furioso 的聚光燈外面暗下來（V0.43，只有當事人）

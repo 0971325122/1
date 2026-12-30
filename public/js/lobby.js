@@ -373,6 +373,7 @@
       if (w.slam) out.push(['砸地', '揮擊沒打中人就砸在地上：一道衝擊波沿著揮擊方向往前跑 ' + num(w.slam.range) + ' px（寬 ' + num(w.slam.width) + ' px），路徑上的敵人各受 ' + num(w.slam.damage) + ' 傷害；牆擋得住']);      // 巨錘（V0.9.5）
       if (w.bleed) out.push(['流血', num(w.bleed.time) + ' 秒共 ' + num(w.bleed.damage) + ' 傷害（再打中只重新計時，不疊加）']);      // 樺樹枝（V0.21）
       if (w.shide) out.push(['第三下', '往前散出 ' + num(w.shide.count) + ' 張紙垂（一共張開 ' + num(w.shide.spread) + '°），飛 ' + num(PA.WEAPONS[PA.weaponConfig.index.shide].range) + ' px，每張 ' + num(PA.WEAPONS[PA.weaponConfig.index.shide].damage) + ' 傷害；牆和盾擋得住']);      // 御幣（V0.27）
+      if (w.thrill) out.push(['快感', '真的打到人時 ' + num(w.thrill * 100) + '% 機率附上 1 層（不回血）']);      // 花尾（V0.62）
       if (w.leech) out.push(['吸血', '造成的傷害的 ' + num(w.leech * 100) + '%']);
       out.push(['彈匣容量', '不用彈藥']);
       out.push(['擊退', String(w.knockback)]);
@@ -587,6 +588,22 @@
       out.push(['不會重置的', '從頭再奏自己的冷卻、福爾圖娜的「修正」；倒下的人不會復活']);
       out.push(['敵我', '兩邊各有一名指揮可以同時演奏；同隊兩名指揮，後面開始的取代前面的，效果不疊加']);
       out.push(['沒有隊友的模式', '我方效果給自己，數值 ×' + num(k.solo, 2) + '（不受緩速、狂亂照樣有）；敵方效果不變']);
+    } else if (k.kind === 'thrust') {                             // ---- V0.62（快樂玫瑰）----
+      out.push(['範圍', '朝準心直刺 ' + num(k.range) + ' px，只打路徑上第一個人；牆和掩體擋得住']);
+      out.push(['命中', num(k.damage) + ' 傷害，定身 ' + num(k.root, 1) + ' 秒（走不動，照樣能轉身、攻擊），附上 ' + k.stacks + ' 層快感；對方身上已經有快感：改成 ' + k.stacksMore + ' 層']);
+    } else if (k.kind === 'giggle') {
+      out.push(['範圍', '以自己為中心、半徑 ' + num(k.radius) + ' px，穿牆']);
+      out.push(['命中', num(k.damage) + ' 傷害，緩速 ' + pct(k.slow) + ' ' + num(k.slowTime) + ' 秒，附上 ' + k.stacks + ' 層快感']);
+      out.push(['自己', '移速 +' + pct(k.speed) + '，' + num(k.speedTime) + ' 秒']);
+    } else if (k.kind === 'pop') {
+      out.push(['目標', '準心指著的敵人：' + num(k.range) + ' px 內、快感滿 ' + (c.thrill ? c.thrill.need : 3) + ' 層（不用看得到他）。沒有對象放不出來，不進冷卻']);
+      out.push(['蓄力', num(k.charge, 1) + ' 秒，可以用 ' + pct(k.chargeMoveMult) + ' 的速度走，不能攻擊、不能放別的技能；他的頭越脹越大，所有人都看得到']);
+      out.push(['結果', '直接擊殺；有保命被動的人照常生效（不墜王座、熱身完畢、金線、保存神域的宣告、震怒之日）。Boss 改成一次的傷害上限；站在指揮台上的人壞掉的是台子']);
+      out.push(['中斷', '自己被暈眩、抓住、擊殺；他的快感被清掉或掉到滿層以下；他離開 ' + num(k.leash) + ' px。中斷後冷卻改成 ' + num(k.failCooldown) + ' 秒。混亂、震懾不會中斷']);
+    } else if (k.kind === 'climax') {
+      out.push(['範圍', '以自己為中心、半徑 ' + num(k.radius) + ' px，穿牆：所有快感滿 ' + (c.thrill ? c.thrill.need : 3) + ' 層的敵人']);
+      out.push(['命中', num(k.damage) + ' 傷害（不看盾牌），清空他的快感，「' + (c.thrill ? c.thrill.dazeName : '') + '」；引爆不會再疊快感，也不回血']);
+      out.push(['放不出來', '範圍內沒有滿層的人：不進冷卻']);
     } else if (k.kind === 'condole') {                            // ---- V0.51（女妖）----
       out.push(['落點', '準心的位置，最遠 ' + num(k.range) + ' px；' + num(k.delay, 2) + ' 秒後炸開，半徑 ' + num(k.radius) + ' px（六層淚水起 +20%），圓心看得到的人才算']);
       out.push(['命中', num(k.damage) + ' 傷害，附上 ' + k.stacks + ' 層死蝶']);
@@ -1250,6 +1267,16 @@
       if (rs.desc) add(rb, h('div', 'lb-desc', rs.desc));
       add(rb, statLine([['擊退', mult(rs.knockback)], ['暈眩時間', rs.noStun ? '完全免疫（拔劍的時候例外）' : mult(rs.stun)], ['受擊硬直', mult(rs.flinch)]].concat(rs.noSlow ? [['緩速', '完全免疫（定身、束縛照樣有效）']] : [], rs.anchor ? [['衝撞', '不動的目標：杜拉罕撞到他會停下']] : [])));
       add(info, rb);
+    }
+    if (c.supple || c.thrill) {                                // 快樂玫瑰的兩個被動（V0.62）
+      var th0 = c.thrill;
+      [c.supple ? ['supple', c.supple, [['無效', '所有遠程普攻（子彈、咒言、血流這種射出去的普攻）：傷害和附加效果都沒有'], ['照常受傷', '技能（包括技能射出去的東西）、爆炸、範圍效果、近戰']]] : null,
+        th0 ? ['thrill', th0, [['附上', '技能真的打到人才算（被盾完全擋下、無敵的不算）；' + num(th0.time) + ' 秒，再疊重新計時，最多 ' + th0.max + ' 層'], ['回復', '每次施放命中回復最大生命的 ' + pct(th0.heal) + '，只回一次；普攻附上的、引爆都不回'], [th0.dazeName, '混亂 ' + num(th0.confuse) + ' 秒（不能放技能、受傷 ×' + num(th0.taken, 2) + '），超過 ' + th0.need + ' 層每多一層 +' + num(th0.extra) + ' 秒；前半畫面鮮豔搖晃，後半褪色發抖'], ['之後', '被引爆的人 ' + num(th0.lock) + ' 秒內不會再累積快感'], ['清得掉', '快感、狂喜與戒斷都算負面狀態，巫女的神樂、清淨事祓清得掉'], ['Boss', '狂喜與戒斷只有 ' + pct(th0.bossMult) + ' 的時間']]] : null
+      ].forEach(function (r) {
+        if (!r) return; var b = h('div', 'lb-char-skill');
+        add(b, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', r[0], 24), h('b', null, r[1].name), r[1].en ? h('span', 'dim', r[1].en) : null));
+        if (r[1].desc) add(b, h('div', 'lb-desc', r[1].desc)); add(b, statLine(r[2])); add(info, b);
+      });
     }
     if (c.moths) {                                             // 女妖的兩個被動（V0.51）
       var mt0 = c.moths, te0 = c.tears, IL = te0 && te0.ills;

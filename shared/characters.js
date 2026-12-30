@@ -492,6 +492,16 @@
  *           'resound' 立刻讓 radius 內的敵人混亂 confuse 秒、暈眩 stun 秒（穿牆，沒有傷害）；
  *           'rewrite' 三種現實隨機一種：冷卻歸零／absent 秒打不到也不受控制／radius 內的友方各得到 boonMin ~ boonMax 種正面效果 boonTime 秒（move、haste、dealt、taken、regen 每秒）；
  *           'stillsong' 吟唱 charge 秒後，radius 內的敵人受到最大生命 percent 的固定傷害（Boss 最多 bossMax），耳鳴 ring 秒
+ *   ---- V0.62（快樂玫瑰這一類；伺服器邏輯在 server/rose.js，機制、事件、快照格式寫在那個檔案開頭）----
+ *   supple  被動「柔體」：免疫遠程普攻（傷害種類 'bullet'：槍、咒言、卷軸這種射出去的普攻）的傷害和附加效果；技能、爆炸、範圍效果、近戰照常。name、en、desc、color
+ *   thrill  被動「難以忍受的快感」：技能命中附上「快感」——time 留幾秒（再疊就重新計時）、max 最多幾層、heal 每次施放命中回復生命上限的幾成（一次施放只回一次）、
+ *           need 滿幾層才能引爆、lock 引爆後同一人幾秒內不再累積；「狂喜與戒斷」：confuse 混亂幾秒、extra 超過 need 每多一層加幾秒、taken 混亂時受傷倍率、
+ *           bossMult Boss 身上的時間剩幾成。武器的 thrill = 普攻命中幾成機率附上一層
+ *   ult kind: 'climax' 引爆（按 R）：radius 內所有滿 need 層的敵人受到 damage 傷害和「狂喜與戒斷」，清空層數。引爆本身不疊層、不回血；沒有人可以引爆就不進冷卻
+ *   技能 kind: 'thrust' 直刺（range、width 多寬、damage、root 定身幾秒、stacks 附幾層、stacksMore 對方已經有快感時附幾層）：只打路徑上第一個人，牆擋得住；
+ *           'giggle' 笑聲（radius、damage、slow / slowTime、stacks；speed / speedTime 自己的移速）：穿牆；
+ *           'pop' 指定一名滿 need 層的敵人（range 最遠、pick 準心要多近），蓄力 charge 秒後直接擊殺（保命被動照常生效；Boss 改成一次的傷害上限）。
+ *             chargeMoveMult 蓄力時的移速、leash 目標跑出多遠中斷、failCooldown 中斷後的冷卻
  *   ---- V0.36（神父這一類；伺服器邏輯在 server/priest.js，機制、事件、快照格式寫在那個檔案開頭）----
  *   unshaken 固有能力「不受動搖」：免疫負面效果與強制效果（直接傷害照常）。name、en、desc、color；flash 同一個人最快幾秒顯示一次「無效」
  *   close   被動：自己的每一次命中附加釘——nailTime 一根釘持續幾秒（再命中重新計時）、need 滿幾根觸發 Close、time 關閉一項功能幾秒；nailName 釘的名字
@@ -531,7 +541,7 @@
   // 預設數值：和 shared/config.js 的 MAX_HP、BASE_SPEED、STAMINA_* 相同（V0.3 以前每個人都是這組）
   var BASE_STATS = { hp: 100, speed: 80, stamina: 100, staminaRegen: 24, staminaDrain: 36, hitR: 6 };      // hitR（V0.9.4）= shared/config.js 的 HIT_R
   var BASE_LOOK = { head: null, skin: null, hair: null, boots: null, pack: null, accent: null, build: 1, coat: null, longCoat: null, hoses: null, sheath: null, cape: null, lining: null, size: 1, plate: null, robe: null, float: null, rags: null, reach: null, souls: null, tall: null, shirt: null, vest: null, vestTrim: null, pants: null, cig: null, pockets: null, trim: null, knight: null, glow: null, flame: null };      // flame（V0.16）：槍身上火焰的顏色
-  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak', 'wolf', 'regal', 'headless', 'succubus', 'marksman', 'skinwalker', 'serpent', 'yulefiend', 'miko', 'fortuna', 'priest', 'phantom', 'goliath', 'maestro', 'paragon', 'banshee'];      // 'headless'（V0.11 杜拉罕）：沒有頭，頸部的斷口冒著火（48×48 的圖，public/js/rider.js）；'succubus'（V0.12 魅魔，public/js/lilim.js）；'marksman'（V0.16 魔彈射手，public/js/marksman.js）
+  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak', 'wolf', 'regal', 'headless', 'succubus', 'marksman', 'skinwalker', 'serpent', 'yulefiend', 'miko', 'fortuna', 'priest', 'phantom', 'goliath', 'maestro', 'paragon', 'banshee', 'rose'];      // 'headless'（V0.11 杜拉罕）：沒有頭，頸部的斷口冒著火（48×48 的圖，public/js/rider.js）；'succubus'（V0.12 魅魔，public/js/lilim.js）；'marksman'（V0.16 魔彈射手，public/js/marksman.js）
   // 每一種技能的欄位與預設值
   // V0.9.5：'crusade'（衝鋒連錘）和 'sever'（它的強化版）欄位一樣；pin* / leap* / slam* 填 0 就沒有那一段
   var CRUSADE_DEF = {
@@ -639,6 +649,10 @@
     condole: { range: 220, radius: 60, delay: 0.25, damage: 30, stacks: 2, graveTime: 10, graveDamage: 20, graveStacks: 1, recover: 0.15 },
     lament: { range: 130, arc: 90, damage: 20, stacks: 2, slow: 0.3, slowTime: 2, low: 0.4, lowStacks: 3, noHeal: 4, recover: 0.15 },
     keening: { charge: 1, chargeMoveMult: 0.5, cancelCooldown: 3, radius: 140, damage: 40, perDeath: 12, perLife: 0.4, recover: 0.2 },
+    // V0.62（快樂玫瑰；伺服器邏輯在 server/rose.js）
+    thrust: { range: 130, width: 6, damage: 30, root: 0.6, stacks: 1, stacksMore: 2, recover: 0.25 },
+    giggle: { radius: 110, damage: 15, slow: 0.4, slowTime: 2, stacks: 1, speed: 0.3, speedTime: 2, recover: 0.15 },
+    pop: { range: 200, pick: 40, charge: 1.5, chargeMoveMult: 0.5, leash: 260, failCooldown: 10, recover: 0.2 },
     // V0.53（女妖的第二組；範圍已經是十層淚水的數字，不再乘 wide）
     resound: { radius: 180, confuse: 2, stun: 0.8 },
     rewrite: { absent: 3, radius: 200, boonTime: 5, boonMin: 2, boonMax: 3, move: 0.2, haste: 0.2, dealt: 0.15, taken: 0.2, regen: 5 },
@@ -674,7 +688,8 @@
     sortie: '擲出隊友', champion: '勇士',
     adagio: '慢板', moderato: '中板', presto: '急板', podium: '指揮台', dacapo: '時光倒回',
     condole: '黑蝶', lament: '白蝶', keening: '哭聲',
-    resound: '迴響', rewrite: '改寫', stillsong: '噪音'
+    resound: '迴響', rewrite: '改寫', stillsong: '噪音',
+    thrust: '直刺', giggle: '笑聲', pop: '處決', climax: '引爆'
   };
   var KIND_COLORS = {
     dash: '#9fe8ff', heal: '#8fffb0', buff: '#f2c037', blast: '#ff8a3c', collapse: '#8c1220', bloodnight: '#c8102e', hurl: '#9fd8ff', empower: '#ff2a3c', transfuse: '#ff6b7a', frenzy: '#ff1f3d', gnaw: '#c8102e', onslaught: '#9fd8ff',
@@ -697,7 +712,8 @@
     sortie: '#d8a860', champion: '#d23a22',
     adagio: '#7fa6e8', moderato: '#c9d3e6', presto: '#f2f5fb', podium: '#c9d3e6', dacapo: '#9fb8f0',
     condole: '#8a2036', lament: '#bfe4ff', keening: '#cfd6ea',
-    resound: '#7fd4ea', rewrite: '#e6d9ff', stillsong: '#eef2f8'
+    resound: '#7fd4ea', rewrite: '#e6d9ff', stillsong: '#eef2f8',
+    thrust: '#6fbf5a', giggle: '#f2b632', pop: '#e5484d', climax: '#ff8fb0'
   };
   // 附屬技能（aux，按 V）的種類與預設值；被動「古老巫術」「陰影」的預設值
   // flue（V0.21）：鑽到自己放的煙囪（目的地由瀏覽器的選單送來，見 server/yulefiend.js 的 pickFlue）
@@ -709,7 +725,8 @@
       range: 150, pick: 70, holdDist: 14, slashes: 3, interval: 0.3, slashDamage: 10,
       finishAt: 1.3, finishDamage: 20, finishMissing: 0.35, knockback: 260, buffTime: 6, dealt: 1.2, taken: 0.7, moveMult: 1.15
     },
-    dacapo: { cast: 1.5, back: 8, revive: 0.3 }      // V0.47
+    dacapo: { cast: 1.5, back: 8, revive: 0.3 },     // V0.47
+    climax: { radius: 200, damage: 30 }               // V0.62
   };
   var CURSE_DEF = { max: 3, time: 8, damage: 12, cdCut: 0.06, cdCutMax: 0.45 };
   var SHADE_DEF = { delay: 0.5, power: 0.4, hp: 30, reform: 15, follow: 16 };
@@ -736,6 +753,7 @@
   // V0.53：「你們會活著」的六種正面效果（代號就是 me.bx、vhy 事件的位元順序）；三種現實的名字，伺服器、畫面、夢魘共用
   var BOONS = [{ id: 'move', name: '移速' }, { id: 'haste', name: '攻速' }, { id: 'dealt', name: '傷害' }, { id: 'taken', name: '減傷' }, { id: 'regen', name: '回復' }, { id: 'clear', name: '清除負面' }];
   var TRUTHS = ['從未唱過', '我不在此處', '你們會活著'];
+  var THRILL_DEF = { time: 8, max: 5, need: 3, heal: 0.05, lock: 8, confuse: 10, extra: 3, taken: 1.3, bossMult: 0.3 };      // V0.62：被動「難以忍受的快感」
   var MOTHS_DEF = { time: 6, need: 4, confuse: 2, taken: 1.3, stun: 0.6, lock: 5, grief: 0.1, griefTime: 2, damage: 45, spread: 70, spreadDamage: 15, spreadStacks: 2, chain: 0.12 };
   var TEARS_DEF = { max: 10, bursts: 2, lose: 0.5, horde: 10 }, ILLS_DEF = { slow: 0.25, sight: 100, bleed: 12, lag: 0.15, heal: 0.5 };
   var TEAR_FX = { range: 0, slow: 0, slowTime: 0, wide: 0, ill: 0, shotIll: 0, shotIlls: 0, splash: 0, splashDamage: 0, haste: 0, endless: 0 };
@@ -3040,11 +3058,11 @@
         pause: 0.6,
         foe: {
           goliath: '……是您', vampire: '這血……不該碰', wendigo: '他……是真的？', lich: '卷軸上寫過他', dullahan: '馬……不肯往前', succubus: '哎呀，這位不好騙呢', marksman: '這一發，先別浪費', skinwalker: '這張皮，剝不下來',
-          yulefiend: '名單上……沒有他', miko: '好重的……戰意', fortuna: '這條線，我剪不動', phantom: '終於……等到你了', conductor: '這不在我的樂譜上', banshee: '他的死，我寫不出來'
+          yulefiend: '名單上……沒有他', miko: '好重的……戰意', fortuna: '這條線，我剪不動', phantom: '終於……等到你了', conductor: '這不在我的樂譜上', banshee: '他的死，我寫不出來', happyrose: '不好玩，他不笑'
         },
         ally: {
           goliath: '請讓我跟著您', vampire: '今晚，會很豐盛', wendigo: '傳說……站在我旁邊', lich: '今天要寫進卷軸', dullahan: '能與您並肩，值了', succubus: '有你在，我就放心玩囉', marksman: '你開路，我收尾', skinwalker: '好險，你是這邊的',
-          yulefiend: '好孩子名單，加一', miko: '戰神……與我們同在', fortuna: '這一局，線很清楚', phantom: '能同台，是我的榮幸', conductor: '最強音，交給你', banshee: '今天有得哭了'
+          yulefiend: '好孩子名單，加一', miko: '戰神……與我們同在', fortuna: '這一局，線很清楚', phantom: '能同台，是我的榮幸', conductor: '最強音，交給你', banshee: '今天有得哭了', happyrose: '嘻嘻，大個子好棒'
         }
       },
       skills: [sortie]
@@ -3129,6 +3147,55 @@
     stats: { hp: 160, speed: 76 }, weapons: ['fists'],      // 移速比一般人慢一點點：一直衝刺甩得掉一個，甩不掉一群
     look: { head: 'hair', coat: '#2c3352', skin: '#dba67c', hair: '#2a1d18', boots: '#1c1a22', pack: '#252b47', accent: '#e0b84a', build: 1.1 }
   });
+  // ------------------------------------------------------------------
+  // 「快樂玫瑰」（正式角色，V0.62）：近戰控制型，用技能把「快感」疊到敵人身上，疊滿三層之後選一個：C 直接殺一個，或 R 讓一群人混亂。
+  //   使用者指定的：生命 120、移速 +5%、兩個被動、花尾、三個技能和 R 的數字、外觀（大紅花當頭、黃色花心、兩顆黑眼睛、長滿白色軟刺的綠色藤尾、沒有手腳、浮在空中）；
+  //   其餘（製作端定的）列在 CHANGELOG.md 的 V0.62。伺服器邏輯在 server/rose.js；角色圖 public/js/rose.js、特效 public/js/bloom.js。
+  //   清單的編號接在賭場的警衛後面（新角色只能加在最後）。
+  CHARACTERS.push({
+    id: 'happyrose', name: '快樂玫瑰', en: 'Happy Rose',
+    desc: '一朵比人頭還大的紅花，花瓣一層疊一層，黃色的花心兩邊各有一顆無辜的黑眼睛。花底下沒有手也沒有腳，只有一條彎彎的綠色藤尾，長滿白白軟軟的刺。它浮在半空中，一路輕輕搖著尾巴，看起來只是想跟你玩。被它碰過的人都笑得停不下來。',
+    stats: { hp: 120, speed: 84 },                       // 生命 120；移速 = 80 × 1.05
+    weapons: ['bloomtail'],
+    look: {
+      head: 'rose', tall: true, float: true,
+      skin: '#d8303a', hair: '#9c1f2a',                  // 花瓣、花瓣的暗面
+      coat: '#5fae4c', lining: '#3d7a36',                // 藤尾、藤尾的暗面
+      vest: '#f2b632', vestTrim: '#f4f7ea',              // 花心、白色的軟刺
+      pants: '#3d7a36', boots: '#2c5a28', accent: '#ff8fb0', glow: '#ffd0dc'
+    },
+    supple: {
+      name: '柔體', en: 'Soft Body', color: '#6fbf5a',
+      desc: '身體又軟又滑：免疫所有遠程普攻的傷害和附加效果（子彈、咒言這種射出去的普攻）。技能、爆炸、範圍效果、近戰照常受傷。'
+    },
+    thrill: {
+      name: '難以忍受的快感', en: 'Unbearable Bliss', color: '#ff8fb0', stackName: '快感', dazeName: '狂喜與戒斷',
+      desc: '技能命中敵人時附上 1 層「快感」，並回復自己 5% 最大生命（每次施放只回一次）。快感留 8 秒，再疊就重新計時，最多 5 層，頭上的小花瓣就是層數。按 R 引爆身邊滿 3 層的敵人：「狂喜與戒斷」——混亂 10 秒，超過 3 層每多一層 +3 秒。被引爆的人 8 秒內不會再累積快感。',
+      time: 8, max: 5, need: 3, heal: 0.05, lock: 8, confuse: 10, extra: 3, taken: 1.3, bossMult: 0.3
+    },
+    skills: [{
+      kind: 'thrust', name: '鑽心之愉', en: 'Heartfelt Delight', color: '#6fbf5a',
+      desc: '尾尖向前直刺 130 px，鑽進第一個碰到的人胸口：30 傷害、定身 0.6 秒、附上 1 層快感；對方身上已經有快感時改成附上 2 層。牆和掩體擋得住。',
+      cooldown: 9, range: 130, width: 6, damage: 30, root: 0.6, stacks: 1, stacksMore: 2,
+      icon: ['..........ww', '.........wnw', '........wnnw', '.......wnNw.', '..w...wnNw..', '.wnw.wnNw...', '.wnNwnNw....', '..wnNNw.rr..', '...wNw.rffr.', '..wnNw..rfr.', '.wnNw....r..', '.ww.........']
+    }, {
+      kind: 'giggle', name: '嬉皮笑臉', en: 'Giggle Fit', color: '#f2b632',
+      desc: '發出一串笑聲，110 px 內的敵人忍不住跟著笑（穿牆）：15 傷害、緩速 40% 共 2 秒、附上 1 層快感。自己移速 +30%，2 秒。',
+      cooldown: 14, radius: 110, damage: 15, slow: 0.4, slowTime: 2, stacks: 1, speed: 0.3, speedTime: 2,
+      icon: ['...rrrrrr...', '..rRrrrrRr..', '.rrrrrrrrrr.', 'rrkkrrrrkkrr', 'rrkwrryrkwrr', 'rrrrryyrrrrr', 'rrkrrrrrrkrr', '.rrkkkkkkrr.', '..rrkffkrr..', '...rrrrrr...', 'y....yy....y', '.y...yy...y.']
+    }, {
+      kind: 'pop', name: '小腦袋瓜要爆炸嘍', en: 'Little Head Goes Pop', color: '#e5484d',
+      desc: '準心指向 200 px 內一名快感滿 3 層的敵人才能放。蓄力 1.5 秒，他的頭越脹越大，所有人都看得到；時間到炸成滿天花瓣，直接擊殺（保命被動照常生效）。自己被暈眩、抓住或擊殺，他的快感被清掉或掉到 3 層以下，或他跑出 260 px：中斷，冷卻改成 10 秒。',
+      cooldown: 60, range: 200, pick: 40, charge: 1.5, chargeMoveMult: 0.5, leash: 260, failCooldown: 10,
+      icon: ['f..r....r..f', '..rfr..rfr..', '.r.ssssss.r.', '..ssssssss..', 'r.skksskks.r', '..skwsskws..', '..ssssssss..', 'r.ssrrrrss.r', '..sssrrsss..', '.r.ssssss.r.', '..rfr..rfr..', 'f..r....r..f']
+    }],
+    ult: {
+      kind: 'climax', name: '狂喜與戒斷', en: 'Rapture and Withdrawal', color: '#ff8fb0',
+      desc: '引爆 200 px 內所有快感滿 3 層的敵人（穿牆）：30 傷害和「狂喜與戒斷」，清空他們的快感。引爆本身不會再疊快感、也不回血。附近沒有滿 3 層的敵人就放不出來，不進冷卻。',
+      cooldown: 3, radius: 200, damage: 30,
+      icon: ['.f...rr...f.', '..f.rffr.f..', '...rffffr...', '.rrfffwffrr.', 'rfffwwwwfffr', 'rffwwyywwffr', 'rffwwyywwffr', 'rfffwwwwfffr', '.rrfffwffrr.', '...rffffr...', '..f.rffr.f..', '.f...rr...f.']
+    }
+  });
   // ==================================================================
 
   var list = [], byId = {};
@@ -3139,7 +3206,7 @@
   // 返始詠嘆調（V0.48；指揮台的 aria）：第四首，不在 Q／E／C 裡，從頭再奏之後短按 V 演奏
   var ARIA = { duration: 45 };
   function ariaOf(a) { var o = { kind: 'aria', piece: 4, name: (a && a.name) || '返始詠嘆調', en: (a && a.en) || '', desc: (a && a.desc) || '', color: color(a && a.color) || '#efe6c8' }, f; for (f in ARIA) o[f] = num(a && a[f], ARIA[f], 0, 1000); o.duration = Math.max(0.5, o.duration); return o; }
-  var ONE_PER_CHAR = { behead: true, hurl: true, bloodnight: true, onslaught: true, rite: true, doom: true, assault: true, vow: true, proclaim: true, haze: true, wrath: true, envy: true, seeker: true, downpour: true, seventh: true, mimic: true, shed: true, chimney: true, maw: true, yulenight: true, kagura: true, kekkai: true, harae: true, homura: true, muga: true, sanzen: true, guide: true, utter: true, amend: true, unbind: true, orbit: true, furioso: true, sortie: true, champion: true, adagio: true, moderato: true, presto: true, condole: true, lament: true, keening: true, resound: true, rewrite: true, stillsong: true, judgment: true, torment: true, erase: true };      // 這幾種技能一個角色最多一個（狀態只有一份）
+  var ONE_PER_CHAR = { behead: true, hurl: true, bloodnight: true, onslaught: true, rite: true, doom: true, assault: true, vow: true, proclaim: true, haze: true, wrath: true, envy: true, seeker: true, downpour: true, seventh: true, mimic: true, shed: true, chimney: true, maw: true, yulenight: true, kagura: true, kekkai: true, harae: true, homura: true, muga: true, sanzen: true, guide: true, utter: true, amend: true, unbind: true, orbit: true, furioso: true, sortie: true, champion: true, adagio: true, moderato: true, presto: true, pop: true, condole: true, lament: true, keening: true, resound: true, rewrite: true, stillsong: true, judgment: true, torment: true, erase: true };      // 這幾種技能一個角色最多一個（狀態只有一份）
   function num(v, d, lo, hi) { v = typeof v === 'number' && isFinite(v) ? v : d; return Math.max(lo, Math.min(hi, v)); }
   function str(v, d) { return typeof v === 'string' && v ? v : d; }
   function color(v) { return typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : null; }
@@ -3240,6 +3307,7 @@
       unshaken: null, close: null, silent: !!raw.silent,                          // V0.36
       fickle: null, mask: null, grace: null, slide: null,                          // V0.43
       moths: null, tears: null,                                                    // V0.51
+      supple: null, thrill: null,                                                  // V0.62
       duty: null, diesirae: null,                                                  // V0.36 第二批
       admin: null,                                                                 // V0.36.2：擁有者專屬被動（管理員參考書、控制台）
       weapons: weapons,
@@ -3659,6 +3727,14 @@
         nailTime: num(clo.nailTime, 8, 0.5, 600), need: Math.round(num(clo.need, 3, 1, 9)), time: num(clo.time, 4, 0.5, 600)
       };
     }
+    // V0.62（快樂玫瑰這一類）：被動 supple（柔體）、thrill（難以忍受的快感）
+    var su0 = raw.supple, th0 = raw.thrill, tf0;
+    if (su0 && typeof su0 === 'object') c.supple = { name: str(su0.name, '柔體'), en: str(su0.en, ''), desc: str(su0.desc, ''), color: color(su0.color) || '#6fbf5a' };
+    if (th0 && typeof th0 === 'object') {
+      c.thrill = { name: str(th0.name, '快感'), en: str(th0.en, ''), desc: str(th0.desc, ''), color: color(th0.color) || '#ff8fb0', stackName: str(th0.stackName, '快感'), dazeName: str(th0.dazeName, '狂喜與戒斷') };
+      for (tf0 in THRILL_DEF) c.thrill[tf0] = num(th0[tf0], THRILL_DEF[tf0], 0, 1000);
+      c.thrill.max = Math.max(1, Math.min(9, Math.round(c.thrill.max))); c.thrill.need = Math.max(1, Math.min(c.thrill.max, Math.round(c.thrill.need))); c.thrill.time = Math.max(0.2, c.thrill.time); c.thrill.heal = Math.min(1, c.thrill.heal); c.thrill.taken = Math.max(1, c.thrill.taken); c.thrill.bossMult = Math.min(1, c.thrill.bossMult);
+    }
     // V0.51（女妖這一類）：被動 moths（四散之蝶）、tears（女妖巫術）
     var mo0 = raw.moths, te0 = raw.tears, mf0;
     if (mo0 && typeof mo0 === 'object') {
@@ -3910,6 +3986,13 @@
           if (k.kind === 'presto') out.drag = Math.min(0.9, out.drag);
           out.cooldown = 0;                                 // V0.48：不看冷卻，照順序開放（server/maestro.js 的 p.opus）
         }
+        // V0.62（快樂玫瑰）
+        if (k.kind === 'thrust' || k.kind === 'giggle' || k.kind === 'pop') {
+          if (!c.thrill) throw new Error('角色「' + raw.id + "」的技能 '" + k.kind + "' 要搭配被動 thrill");
+          if (k.kind === 'thrust') { out.range = Math.max(8, out.range); out.width = Math.max(1, out.width); out.root = Math.min(10, out.root); out.stacks = Math.round(out.stacks); out.stacksMore = Math.max(out.stacks, Math.round(out.stacksMore)); }
+          if (k.kind === 'giggle') { out.radius = Math.max(8, out.radius); out.slow = Math.min(0.95, out.slow); out.stacks = Math.round(out.stacks); out.speed = Math.min(5, out.speed); }
+          if (k.kind === 'pop') { out.range = Math.max(8, out.range); out.pick = Math.max(4, out.pick); out.charge = Math.max(0.05, Math.min(20, out.charge)); out.chargeMoveMult = Math.min(1, out.chargeMoveMult); out.leash = Math.max(out.range, out.leash); out.failCooldown = Math.min(out.cooldown, out.failCooldown); }
+        }
         // V0.53（女妖的第二組）
         if (k.kind === 'resound' || k.kind === 'rewrite' || k.kind === 'stillsong') {
           if (!c.moths) throw new Error('角色「' + raw.id + "」的技能 '" + k.kind + "' 要搭配被動 moths");
@@ -4059,6 +4142,7 @@
         uo.finishAt = Math.max(uo.interval * uo.slashes, Math.min(10, uo.finishAt)); uo.finishMissing = Math.min(5, uo.finishMissing);
         uo.dealt = Math.max(0.1, uo.dealt); uo.taken = Math.max(0, uo.taken); uo.moveMult = Math.max(0.1, Math.min(5, uo.moveMult));
       }
+      if (ut.kind === 'climax') { if (!c.thrill) throw new Error('角色「' + raw.id + "」的 ult 'climax' 要搭配被動 thrill"); uo.radius = Math.max(8, uo.radius); }      // V0.62
       if (ut.kind === 'dacapo') { if (!c.aux || c.aux.kind !== 'podium') throw new Error('角色「' + raw.id + "」的 ult 'dacapo' 要搭配 aux 'podium'"); uo.cast = Math.max(0.1, uo.cast); uo.back = Math.max(0.5, Math.min(20, uo.back)); uo.revive = Math.max(0.01, Math.min(1, uo.revive)); }
       uo.uid = c.allSkills.length; c.allSkills.push(uo);
       c.ult = uo;

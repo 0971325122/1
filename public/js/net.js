@@ -53,6 +53,7 @@
   function holdMove(act) {
     if (act === ACT.UNWRAP) return Net.char && Net.char.gifts ? Net.char.gifts.openMoveMult : 1;      // V0.21（聖誕魔人）：正在拆禮物
     if (act === ACT.KAGURA || act === ACT.HARAE) return 1;      // V0.27（巫女）：倍率已經算在 cm 裡
+    if (act === ACT.SWELL) { var sw0 = Net.char && PA.CHARACTERS.skillOfKind(Net.char, 'pop'); return sw0 ? sw0.chargeMoveMult : 1; }      // V0.62（快樂玫瑰）：蓄力
     if (act === ACT.KEEN || act === ACT.WAIL) { var kw0 = Net.char && PA.CHARACTERS.skillOfKind(Net.char, act === ACT.KEEN && Net.setNow() ? 'stillsong' : 'keening'); return kw0 ? (act === ACT.WAIL && kw0.endless ? kw0.endless.moveMult : kw0.chargeMoveMult) : 1; }      // V0.51（女妖）：吟唱、無盡悲嘆
     if (act === ACT.DON) return Net.char && Net.char.guise ? Net.char.guise.donMoveMult : 1;      // V0.17（皮行者）：正在穿皮
     var C = PA.CHARACTERS, ch = Net.char, mm = Net.me, k = !ch || !mm ? null : (mm.cfu >= 0 ? C.skillByUid(ch, mm.cfu) : (mm.cfs >= 0 ? C.skillAt(ch, mm.cfs) : null));
@@ -177,6 +178,7 @@
     Net.ft = []; Net.fd = {}; Net.fb = {}; Net.as = {};      // V0.33：福爾圖娜的線、命運目標、獎勵、每個人的助攻
     Net.lm = null; Net.lar = null;                        // V0.54（歌劇院）
     Net.mo = [];                                          // V0.51（女妖）
+    Net.bl = []; Net.sw = [];                             // V0.62（快樂玫瑰）
     Net.pd = []; Net.vi = null; Net.lo = [];              // V0.47（樂團指揮；格式在 server/maestro.js 開頭）：指揮台、全場的生命、殘血的敵人
     Net.rg = []; Net.kw = []; Net.kf = []; Net.kz = []; Net.yc = []; Net.yb = []; Net.yx = []; Net.yn = []; Net.ytl = {};      // V0.21：煙囪、地上的盒子、咬著人的盒子、聖誕驚魂夜；ytl = 自己和隊友放過的陷阱
     Net.hc = null; Net.hb = null; Net.hp = null;          // V0.16：射擊法陣、會轉彎的魔彈、傾洩魔彈
@@ -711,6 +713,7 @@
     Net.ft = s.ft || EMPTY_FT; Net.fd = byId(s.fd); Net.fb = byId(s.fb); if (s.as) Net.as = byId(s.as);      // V0.33（福爾圖娜；格式在 server/fortuna.js 開頭）
     if (s.tk && PA.Tokyo) PA.Tokyo.sync(s.tk, s.me);      // V0.60（東京）：電車的階段——要在移動預測之前（車身擋不擋人）
     Net.lm = s.lm || null; Net.lar = s.lar || null; if (PA.OperaHouse && PA.MAP.opera) PA.OperaHouse.wreckage();      // V0.54（歌劇院；格式在 server/opera.js 開頭）：水晶燈、誰戴著半邊面具
+    Net.bl = s.bl || []; Net.sw = s.sw || [];             // V0.62（快樂玫瑰；格式在 server/rose.js 開頭）：每個人身上的快感、正在脹大的頭
     Net.mo = s.mo || [];                                  // V0.51（女妖；格式在 server/banshee.js 開頭）：停在每個人身上的蝴蝶
     Net.pd = s.pd || []; Net.vi = s.vi || null; Net.lo = s.lo || [];      // V0.47（樂團指揮；格式在 server/maestro.js 開頭）
     Net.rg = s.rg || [];                                  // V0.43（魅影；格式在 server/phantom.js 開頭）：凝固的血

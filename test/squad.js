@@ -22,9 +22,13 @@ MAPS.byId.t_open35 = require('../shared/map.js').create({ id: 't_open35', name: 
  * posts 記下每一句說出口的話 { t, p, m }；man = 照劇本走的真人，bot = 電腦。start() = 等開賽、把人放回原位
  */
 const OX = 444, OY = 240;
+const { Teams } = require('../server/teams.js'), DRAWS = 30;
 function squad(seed, o) {
   const R = seeded(seed), w = { bots: [], men: [], log: {}, posts: [], hits: [], at: new Map(), on: null }; Math.random = R;
-  const room = w.room = new Room('t', Object.assign({ testHooks: true, maxPlayers: 12, mode: 'heist', team: 0, critMode: 'off', hooks: {}, eventOpen: () => true }, o)); if (room.sides) room.sides.sync = () => {}; if (o && o.plain) { const md = Object.assign({}, room.mode); delete md.heist; room.mode = md; }      // plain：同一張地圖、同樣分兩隊，但是沒有禮物的事（不會跑去撿）
+  // 這裡的房間不補位（sync 關掉了），電腦用哪些角色的那一次洗牌用不到，但是它每多一組配置就多抽一個亂數：加一個電腦會選的角色，下面每一套照種子擺的場面就全部跟著變。
+  // 所以固定抽 DRAWS 個（V0.61 那時候的配置數），之後再加角色，這些測試擺出來的場面還是原本那一場
+  const recast = function () { for (let i = 0; i < DRAWS; i++) this.rnd(); this.cast = [0]; }, real = Teams.prototype.recast; Teams.prototype.recast = recast;
+  const room = w.room = new Room('t', Object.assign({ testHooks: true, maxPlayers: 12, mode: 'heist', team: 0, critMode: 'off', hooks: {}, eventOpen: () => true }, o)); Teams.prototype.recast = real; if (room.sides) { room.sides.sync = () => {}; room.sides.recast = recast; } if (o && o.plain) { const md = Object.assign({}, room.mode); delete md.heist; room.mode = md; }      // plain：同一張地圖、同樣分兩隊，但是沒有禮物的事（不會跑去撿）
   const onInput = room.onInput.bind(room); room.onInput = (p, d) => { (w.log[p.name] || (w.log[p.name] = [])).push(d.slice(1).join()); return onInput(p, d); };
   const add = (name, c, x, y, aim, team) => {
     const p = room.addPlayer({ id: 's-' + name, emit(n, m) { if (n === 's' && p.tape) p.tape.push(JSON.parse(J(m))); } }, name, { loadout: Loadout.normalize({ c, t: 'frag', e: {} }, { testChars: true }), team: team || 0, fill: !!room.sides });

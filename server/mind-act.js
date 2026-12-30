@@ -40,6 +40,7 @@ P.pick = function (now) {
     if (f.still > 0.3) s += 0.3;
     const v = B.vs[f.t.c.id]; if (v && v.edge) s += v.edge * 0.4;
     if (B.prefer) s += B.prefer(this, f);
+    if (this.roseSoft(f) && this.near.length > 1) s -= 0.35;      // V0.62：我的槍打不到她，有別人就先打別人
     s += this.goalBoost(f) + this.heed(f, now) + this.teamPick(f, now) + this.reasonAim(f, now); if (this.pb) s += this.pubPick(f, now);
     if (s > bs) { bs = s; best = f; }
   }
@@ -360,7 +361,7 @@ P.rateShape = function (k, s, f, now) {
     case 'lock': if (f.d > s.max - 5) return null; p = 0.96; tol = 0.35; break;
     default: return null;
   }
-  const v = this.worth(f, s.dmg, p, this.followUp(k, s, f), s.slow) + (this.tm.job ? this.roleWorth(k, s, f, p, a, d, now) : 0) + this.mothBreak(f, s, k) * p + (s.cc > 0.2 && !s.wind ? this.stops(f, now + s.delay + (s.speed ? f.d / s.speed : 0)) * p : 0) - w - (this.plan.id === 'last' ? 0 : this.risk(s, f, p) * 0.8);
+  const v = this.worth(f, s.dmg, p, this.followUp(k, s, f), s.slow) + (this.tm.job ? this.roleWorth(k, s, f, p, a, d, now) : 0) + this.mothBreak(f, s, k) * p + this.roseBreak(f, s) * p + (this.roseSoft(f) ? 0.12 : 0) + (s.cc > 0.2 && !s.wind ? this.stops(f, now + s.delay + (s.speed ? f.d / s.speed : 0)) * p : 0) - w - (this.plan.id === 'last' ? 0 : this.risk(s, f, p) * 0.8);
   return v > 0 ? { v, a, d, tol } : null;
 };
 P.crowd = function (f, r) { let n = 0; for (const g of this.foes.values()) if (g.on && g.seen && hyp(g.x - f.x, g.y - f.y) <= r) n++; return n; };
@@ -426,6 +427,7 @@ P.attack = function (now, f) {
   if (this.look.map.tokyo && this.shoveNow(f, now)) return;               // V0.60：推得下去就推
   if (this.look.lamp && this.lampShot(f, now)) return;                    // V0.54：把水晶燈打下來比較划算
   if (this.intent && !this.intent.sent && this.intent.v > 0.12) return;      // 準備放技能，不要剛好在這時候揮
+  if (this.roseSoft(f)) return;                                            // V0.62：遠程普攻對柔體沒用，不浪費在她身上（改用技能）
   { const s = this.tm.play ? this.playSwing(f, now) : 0; if (s === 1) return; if (s !== 2) { const B = Book.of(m.c); if (B.hold && B.hold(this, f, now)) return; } }      // playSwing：V0.49，照戰術等一下再揮、或現在就揮
   if (f.ring && this.hitRing(f, now)) return;
   if (this.heftDodge(f, now, a.gun ? 0 : a.wu + a.act)) return;             // V0.45：他的大劍舉起來了，這一下揮完就來不及出去了

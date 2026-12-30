@@ -135,6 +135,8 @@
   // V0.51（女妖）：蝴蝶、咒言、引爆、哭聲、小白花都在 public/js/elegy.js；事件格式在 server/banshee.js 開頭
   var EL = PA.Elegy, BCTX = { V: V, entOf: entOf, posOf: posOf, charOfId: charOfId, nameOf: nameOf, HUD: HUD, me: 0, quiet: false };
   function bctx(quiet) { BCTX.me = Net.myId; BCTX.quiet = !!quiet; return BCTX; }
+  // V0.62（快樂玫瑰）：快感、技能、越脹越大的頭都在 public/js/bloom.js；事件格式在 server/rose.js 開頭。用同一個 ctx
+  var BL = PA.Bloom;
   // V0.36（神父）：巨錘、釘與 Close、審判、受刑吧、Shift+Delete、系統視窗都在 public/js/liturgy.js；事件格式在 server/priest.js 開頭
   var LT = PA.Liturgy, TCTX = { V: V, entOf: entOf, posOf: posOf, charOfId: charOfId, nameOf: nameOf, HUD: HUD, me: 0, quiet: false };
   function tctx(quiet) { TCTX.me = Net.myId; TCTX.quiet = !!quiet; return TCTX; }
@@ -562,6 +564,8 @@
       DS.onHit(hxk, hx, hy, dir, dmg, mine, t, id === me);
     } else if (CO && Wd && (Wd.heft || hw === PA.weaponConfig.crashW)) {      // 歌利亞（V0.45）：大劍、被推去撞牆
       CO.onHit(hw, hx, hy, dir, dmg, res, mine, id === me);
+    } else if (BL && ((Wd && Wd.thrill) || hw === PA.weaponConfig.blissW || (ck0 && BL.isMine(ck0)))) {      // 快樂玫瑰（V0.62）：花尾、快感引爆、三種技能
+      BL.onHit(ck0 && BL.isMine(ck0) ? ckind : '', hw, hx, hy, dir, dmg, fin, mine, id === me);
     } else if (EL && ((Wd && Wd.moth) || hw === PA.weaponConfig.mothW || (ck0 && EL.isMine(ck0)))) {      // 女妖（V0.51）：咒言、死蝶引爆、三種技能
       EL.onHit(ck0 && EL.isMine(ck0) ? ckind : '', hw, hx, hy, dir, dmg, fin, mine, id === me);
     } else if (EN && Wd && Wd.wave) {                   // 音波（V0.47）
@@ -1048,6 +1052,7 @@
       case 'sw': {                                        // ['sw', id, 武器, 連段第幾下, 是不是收尾, 盾擊（V0.7.2：超速進擊中）]
         v = V(id); v.swingT = t; v.swingW = e[2]; v.swingStep = e[3] || 0; v.swingFin = !!e[4]; v.arcDone = false; v.swingBash = !!e[5];
         if (MQ && W[e[2]] && W[e[2]].form) { MQ.onSwing(id, e[2], t, pctx(quiet)); break; }      // 變幻莫測（V0.43）
+        if (BL && W[e[2]] && W[e[2]].thrill) BL.onSwing(id, entOf(id), W[e[2]], t, bctx(quiet));      // 花尾（V0.62）：抽出去的那一段藤
         v.swingSide = (v.swingStep & 1) ? -1 : 1;         // 左右交替（拳頭：左、右、左、右）
         if (W[e[2]] && W[e[2]].fists) v.swingSide = -v.swingSide;
         p = posOf(id);
@@ -1154,6 +1159,7 @@
         if (YU && YU.isMine(ck) && YU.onSkill(e, cph, ck, t, yctx(quiet))) break;       // 聖誕魔人的煙囪、聖誕驚魂夜（V0.21）
         if (FN && FN.isMine(ck) && FN.onSkill(e, cph, ck, t, fctx(quiet))) break;       // 福爾圖娜的三種技能（V0.33）
         if (EL && EL.isMine(ck) && EL.onSkill(e, cph, ck, t, bctx(quiet))) break;       // 女妖的三種技能（V0.51）
+        if (BL && BL.isMine(ck) && BL.onSkill(e, cph, ck, t, bctx(quiet))) break;       // 快樂玫瑰的三種技能和 R（V0.62）
         if (EN && EN.isMine(ck) && EN.onSkill(e, cph, ck, t, ectx(quiet))) break;       // 樂團指揮：還沒登台（V0.47）
         if (MQ && MQ.isMine(ck) && MQ.onSkill(e, cph, ck, t, pctx(quiet))) break;       // 魅影的三種技能（V0.43）
         if (CO && CO.isMine(ck) && CO.onSkill(e, cph, ck, t, octx(quiet))) break;       // 歌利亞的兩種技能（V0.45）
@@ -1349,6 +1355,10 @@
       case 'Lt': case 'Lm': case 'Lb': case 'Lw': case 'Lq': case 'Lp': case 'Lk': case 'Lh': case 'Lr': case 'Lg': case 'Ln':      // V0.59：休閒樓層（格式在 server/lounge.js）
       case 'Nt': case 'Np': case 'Nm': case 'Nb': case 'Ns': case 'Nq': case 'Nl': case 'Nw':      // V0.58：賭場的小東西（格式在 server/nook.js）
       case 'cg': case 'cf': case 'cl': case 'ck': if (PA.Casino) PA.Casino.onEvent(e, t); break;      // 賭場（V0.56；事件格式在 server/casino.js）：被擋在門外、到了另一層、電梯出發、上鎖
+      // 快樂玫瑰（V0.62；事件格式在 server/rose.js）
+      case 'jba': case 'jbh': case 'jbx': case 'jrf': case 'jpp':
+        if (BL) BL.onEvent(e, t, bctx(quiet));
+        break;
       // 女妖（V0.51；事件格式在 server/banshee.js）
       case 'vma': case 'vml': case 'vmd': case 'vmi': case 'vcd': case 'vsp': case 'vkw': case 'vtr': case 'vst': case 'vhy':
         if (EL) EL.onEvent(e, t, bctx(quiet));
@@ -1656,7 +1666,7 @@
         var heavy = !!dW && (dW.type === 'skill' || dW.type === 'throw' || dW.damage >= 45);
         var plunge = !!PA.Tokyo && PA.Tokyo.fell(dw);      // V0.60：掉下東京塔——半空不留屍體、不噴血，落地才有（tkl）
         addCorpse(dx, dy, ddir, t, (id - 1) % 16, heavy ? 14 : 7, Net.roster[id] ? Net.roster[id].ch : 0, id);
-        if (((DS && DS.isShooter(charOfId(id))) || (GS && GS.isWalker(charOfId(id))) || (LV && LV.isSerpent(charOfId(id))) || (YU && YU.isFiend(charOfId(id))) || (KG && KG.isMiko(charOfId(id))) || (FN && FN.isFate(charOfId(id))) || (MQ && MQ.isPhantom(charOfId(id))) || (EN && EN.isLead(charOfId(id))) || (EL && EL.isBanshee(charOfId(id)))) && (ent = entOf(id))) corpses[state.corpseN - 1].face = LV && LV.standOf(charOfId(id)) ? LV.row(ent, V(id)) : ((Math.round(ent.aim / (Math.PI / 4)) % 8) + 8) % 8;      // 魔彈射手（V0.16）：照倒下時的方向播倒下的動畫
+        if (((DS && DS.isShooter(charOfId(id))) || (GS && GS.isWalker(charOfId(id))) || (LV && LV.isSerpent(charOfId(id))) || (YU && YU.isFiend(charOfId(id))) || (KG && KG.isMiko(charOfId(id))) || (FN && FN.isFate(charOfId(id))) || (MQ && MQ.isPhantom(charOfId(id))) || (EN && EN.isLead(charOfId(id))) || (EL && EL.isBanshee(charOfId(id))) || (BL && BL.isRose(charOfId(id)))) && (ent = entOf(id))) corpses[state.corpseN - 1].face = LV && LV.standOf(charOfId(id)) ? LV.row(ent, V(id)) : ((Math.round(ent.aim / (Math.PI / 4)) % 8) + 8) % 8;      // 魔彈射手（V0.16）：照倒下時的方向播倒下的動畫
         if (KG && KG.isMiko(charOfId(id)) && (ent = entOf(id))) corpses[state.corpseN - 1].set = PA.CHARACTERS.setOfBits(charOfId(id), ent.ps || 0) === 1 ? 1 : 0;      // V0.27：和魂、荒魂倒下的樣子不一樣
         if (EL && EL.isBanshee(charOfId(id)) && (ent = entOf(id))) corpses[state.corpseN - 1].tear = EL.tierOf(PA.CHARACTERS.tearsOfBits(charOfId(id), ent.ps || 0));      // V0.51：倒下時裙襬有多長
         if (MQ && MQ.isPhantom(charOfId(id)) && (ent = entOf(id))) corpses[state.corpseN - 1].scar = PA.CHARACTERS.lureOf(ent.lx || 0).scar;      // V0.43：面具碎了的倒下的樣子不一樣
@@ -2107,6 +2117,7 @@
       if (DS && (e.lx || DS.isShooter(shownAs(e)))) DS.ambient(e, v, t, shownAs(e));      // V0.16：魔彈射手身邊的藍火星、身上燒著藍黑色火焰的人
       if (YU && (e.lx || YU.isFiend(shownAs(e)))) YU.ambient(e, v, t, shownAs(e));      // V0.21：麻袋漏的煤渣、化煙、拆禮物的紙屑；煤炭的火星、雪橇的雪、彩燈的火花（任何角色）
       if (CO) CO.ambient(e, v, t, shownAs(e));            // V0.45：拖地的大劍、被推著滑的火花、落地後的氣流
+      if (BL) BL.ambient(e, v, t, shownAs(e));            // V0.62：偶爾掉一片花瓣、被盯上的人頭上冒的點
       if (EL) EL.ambient(e, v, t, shownAs(e));            // V0.51：飄過的地方落下的碎光、哭的時候湧出來的蝴蝶
       if (EN) EN.ambient(e, v, t, shownAs(e));            // V0.47：演奏中，樂團身邊冒出來的音符
       if (MQ) MQ.ambient(e, v, t, shownAs(e));            // V0.43：滑步的殘影、破披風掉的碎布、加護標記的金粉
@@ -2296,6 +2307,7 @@
     if (PA.Tokyo) PA.Tokyo.update(FX.stopped ? 0 : dt, t, me, state.ents);      // 東京（V0.60）
     if (PA.OperaHouse) PA.OperaHouse.update(FX.stopped ? 0 : dt, t);      // 歌劇院的水晶燈（V0.54）
     if (PA.Casino) PA.Casino.update(dt, t, me);           // 賭場的門、小地圖、大地圖（V0.56）
+    if (BL) BL.update(FX.stopped ? 0 : dt, t, state.ents);            // 快樂玫瑰的特效（V0.62）
     if (EL) EL.update(FX.stopped ? 0 : dt, t, state.ents);            // 女妖的特效（V0.51）
     if (EN) EN.update(dt, t);                             // 樂團指揮的特效、樂曲（V0.47）
     if (MQ) MQ.update(FX.stopped ? 0 : dt, t);            // 魅影的特效（V0.43）
@@ -2403,6 +2415,7 @@
       h.yu = mm.yu || null; h.yl = mm.yl || null; h.stk = YU ? YU.myStacks().length : 0;
       // V0.27（巫女）：of 供奉幾層（undefined = 沒有這個被動）、mm [神樂, 無我, 被絲線束縛, 荒魂的火, 切換中 還剩幾秒]
       h.go = CO ? CO.hudOf(mm) : null;                    // V0.45（歌利亞）：請求、勇士歌利亞還剩幾秒、有沒有隊友（格式在 colossus.js 的 hudOf）
+      h.bloom = BL ? BL.hudOf(mm) : null;                 // V0.62（快樂玫瑰）：身上的快感、狂喜與戒斷、定身；自己是快樂玫瑰：幾個人滿層了（格式在 bloom.js 的 hudOf）
       h.elegy = EL ? EL.hudOf(mm) : null;                 // V0.51（女妖）：淚水、下一發、身上的蝴蝶、不能回復（格式在 elegy.js 的 hudOf）
       h.mae = EN ? EN.hudOf(mm) : null;                   // V0.47（樂團指揮）：指揮台、完整演出、建議；我方敵方的樂章（格式在 ensemble.js 的 hudOf）
       h.masq = MQ ? MQ.hudOf(mm) : null;                  // V0.43（魅影）：下一把、九格、面具、加護（格式在 masque.js 的 hudOf）
@@ -2431,6 +2444,7 @@
     if (PA.Tokyo) PA.Tokyo.reset();                      // V0.60
     if (PA.OperaHouse) PA.OperaHouse.reset();            // V0.54
     if (PA.Casino && full) PA.Casino.reset();            // V0.56
+    if (BL) BL.reset();                                  // V0.62
     if (EL) EL.reset();                                  // V0.51
     if (EN) EN.reset();                                  // V0.47
     if (MQ) MQ.reset();                                  // V0.43

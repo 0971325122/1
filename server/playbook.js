@@ -120,6 +120,11 @@ const KINDS = {
   sortie: () => ({ shape: 'util' }),                                             // 把隊友擲出去：什麼時候用在 mind-heft.js
   champion: (k) => ({ shape: 'buff', melee: true, time: k.duration, dmg: 0 }),
   // ---- 樂團指揮（V0.47）：三個樂章、從頭再奏都是全場的效果，不是拿來打人的；什麼時候放在 server/mind-band.js ----
+  // ---- 快樂玫瑰（V0.62）：什麼時候放在 server/playbook-rose.js ----
+  thrust: (k) => ({ shape: 'line', dmg: k.damage + 6, max: k.range, r: k.width + HR, cc: k.root * 0.5, lock: k.recover }),
+  giggle: (k) => ({ shape: 'self', dmg: k.damage + 4, max: k.radius, r: k.radius, delay: 0.02, slow: k.slow, lock: k.recover, wall: false }),
+  pop: (k) => ({ shape: 'lock', dmg: 150, max: k.range, delay: k.charge, lock: k.charge, wind: true, wall: false }),      // 時間到直接死：當成很痛的一招
+  climax: (k) => ({ shape: 'self', dmg: k.damage, max: k.radius, r: k.radius, delay: 0.02, cc: 0, lock: 0, wall: false }),
   condole: (k) => ({ shape: 'spot', dmg: k.damage, max: k.range, r: k.radius, delay: k.delay, lock: k.recover }),      // 女妖（V0.51）
   lament: (k) => ({ shape: 'cone', dmg: k.damage, max: k.range, arc: k.arc, slow: k.slow, lock: k.recover }),
   keening: (k) => ({ shape: 'self', dmg: k.damage + k.perDeath, max: k.radius, r: k.radius, delay: k.charge, lock: k.charge, wind: true, wall: false }),
@@ -504,6 +509,7 @@ BOOK.fortuna = {
 };
 
 require('./playbook-more.js')(BOOK, { about, USE });      // 另外八個角色
+require('./playbook-rose.js')(BOOK, { about, USE });      // V0.62：快樂玫瑰（也把「遇到她怎麼打」補進每個角色的 vs）
 
 // V0.47.1：他手上的武器是不是法術（重甲擋不擋得住）
 const magicArm = (t) => { const w = WEAPONS[t.w]; return !!w && STATUS.MAGIC.weapon[w.id] === 1; };

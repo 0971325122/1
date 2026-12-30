@@ -126,7 +126,10 @@ const ARCHETYPES = [
   { c: 'conductor', t: 'flash', e: { h: 'helmet', b: 'heavy_vest', x: 'mobility' }, boss: false, team: true },
   // V0.51：女妖
   { c: 'banshee', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' }, boss: false },
-  { c: 'banshee', t: 'flash', e: { h: 'helmet', b: 'light_vest', x: 'mobility' }, boss: false }
+  { c: 'banshee', t: 'flash', e: { h: 'helmet', b: 'light_vest', x: 'mobility' }, boss: false },
+  // V0.62：快樂玫瑰
+  { c: 'happyrose', t: 'flash', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' }, boss: false },
+  { c: 'happyrose', t: 'smoke', e: { h: 'helmet', b: 'light_vest', x: 'mobility' }, boss: false }
 ];
 const NAMES = ['鐵鴉', '灰狼', '赤狐', '黑熊', '夜梟', '石蜥', '鋼蠍', '野豬', '雪豹', '毒蛇', '獵鷹', '狂牛', '銀蛛', '鐵鯊', '刺蝟'];
 const NAME_PREFIX = '電腦·';
@@ -672,6 +675,14 @@ class Bot {
     }
     // --- V0.8.1：終結技（吸血鬼的開幕，R）——解鎖了、冷卻好了、目標在搆得到的地方而且準心對著他、中間沒牆、他沒被別人壓制也不是無敵 ---
     const ult = skills && !laden ? p.chr.ult : null;
+    // V0.62（快樂玫瑰）：R 引爆——範圍裡有兩個人滿層了就按；只有一個人滿了，C 還在冷卻才按
+    if (ult && ult.kind === 'climax') {
+      if (!p.fear && !p.swl && now >= p.ccd[ult.cdUid] && now >= p.lockUntil && now >= p.stunUntil && this.skillOk && !(this.prevBits & IN.ULT)) {
+        let n = 0; for (const o of room.players.values()) if (o !== p && o.alive && !o.air && o.bls && o.bls.n >= p.chr.thrill.need && !room.ally(p, o) && Math.hypot(o.x - p.x, o.y - p.y) < ult.radius - 8) n++;
+        const pk = W.CHARACTERS.skillOfKind(p.chr, 'pop');
+        if (n >= 2 || (n === 1 && (!pk || now < p.ccd[pk.cdUid] - 1))) { this.skillOk = false; this.stats.skills++; return { bits: bits | IN.ULT, move: null, sprint: false }; }
+      }
+    } else
     if (ult && !p.fear && !p.bn && !p.od && now >= p.ccd[ult.cdUid] && now >= p.lockUntil && now >= p.stunUntil && this.skillOk && !(this.prevBits & IN.ULT) &&
         W.CHARACTERS.ultUnlocked(p.chr, p.bf ? p.bf.mask : 0) && dist <= ult.range - 6 && aimErr < 0.2 && !q.grabbedBy && !q.air &&
         now >= q.grabImmuneUntil && now >= q.invulnUntil && room.map.lineOfSight(p.x, p.y, q.x, q.y)) {
@@ -929,6 +940,10 @@ class Bot {
       case 'furioso': return !!p.fan && p.fan.got === room.gotAll(p) && dist <= k.range * 0.65 && aimErr < 0.2 && !q.air && !q.pin && now >= q.invulnUntil && now >= (q.wuUntil || 0) && clear() ? { move: null } : null;
       // V0.45（歌利亞）：出擊——身邊有丟得動的隊友、對手在擲得到的地方；勇士歌利亞——快貼上去的時候開
       case 'sortie': return !p.ask && dist > 70 && dist <= k.throwRange && aimErr < 0.5 && room.hasMates() && [...room.players.values()].some((o) => o.hp > o.maxHp * 0.4 && room.tossable(p, o, k.range + PR)) ? { move: null } : null;
+      // V0.62（快樂玫瑰）：Q——對準了、搆得到、中間沒牆；E——圈裡有人；C——準心指著的人滿層了（蓄力的時候沒有人貼在身邊）
+      case 'thrust': return dist <= k.range - 10 && aimErr < 0.12 && !q.air && clear() ? { move: null } : null;
+      case 'giggle': return dist <= k.radius - 14 && !q.air ? { move: null } : null;
+      case 'pop': return !!q.bls && q.bls.n >= p.chr.thrill.need && dist <= k.range - 14 && dist > 40 && aimErr < 0.2 && !q.air && now >= q.invulnUntil && now >= (q.wuUntil || 0) ? { move: null } : null;
       // V0.51（女妖）：Q——打得到就放；E——在扇形裡；C——圈裡有兩個人身上停著蝴蝶、或打得死他、或十層淚水而且有人在圈裡
       case 'condole': return dist <= k.range + 20 && aimErr < 0.35 && !q.air ? { move: null } : null;
       case 'lament': return dist <= k.range * 0.85 && aimErr < 0.5 && room.map.lineOfSight(p.x, p.y, q.x, q.y) ? { move: null } : null;

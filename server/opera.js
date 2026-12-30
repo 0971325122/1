@@ -46,7 +46,7 @@ const LX_SHOWN = CHARS.lure.TOPPLE;      // 倒在地上看得到
 const HUSH = {
   bf: [1], kh: [1], ov: [1], hv: [1], ud: [1], gd: [1], ob: [1], pv: [1], vw: [1], ry: [1], crv: [1], qbl: [1], vtr: [1], gwr: [1], mcl: [1], ohs: [1], ygs: [1], yts: [1], eat: [1], rc: [1], got: [1],
   mk: [1], mkx: [1], nm: [1], nmx: [1], sl: [1], gk: [1], mu: [1], fr: [1], dm: [1], abj: [1], chm: [1], chx: [1], fle: [1], bow: [1], dsr: [1], dsx: [1], env: [1, 2], lch: [1], la: [1], np: [1], fl: [1],
-  xn: [1], xc: [1], xi: [1], vma: [1], vml: [1], vmi: [1], vhy: [1], fbn: [1], fsv: [1], fmk: [2], tie: [2], tix: [2], utr: [2], utk: [2], obt: [2], qmb: [1], ygf: [1]
+  jba: [1], jbx: [1], xn: [1], xc: [1], xi: [1], vma: [1], vml: [1], vmi: [1], vhy: [1], fbn: [1], fsv: [1], fmk: [2], tie: [2], tix: [2], utr: [2], utk: [2], obt: [2], qmb: [1], ygf: [1]
 };
 
 function install(Room, T) {
@@ -229,6 +229,7 @@ function install(Room, T) {
     });
     if (msg.sx) { msg.sx = msg.sx.map(r => (ids.has(r[0]) ? [r[0], r[1] & LX_SHOWN] : r)).filter(r => r[1]); if (!msg.sx.length) delete msg.sx; }
     if (msg.mo) msg.mo = no(msg.mo);
+    if (msg.bl) { msg.bl = no(msg.bl); if (!msg.bl) delete msg.bl; }      // V0.62：快感幾層
     if (msg.fd) msg.fd = no(msg.fd);
     if (msg.fb) msg.fb = no(msg.fb);
     if (msg.ft) { const o = msg.ft.filter(r => !ids.has(r[1]) && !ids.has(r[0]) || r[0] === p.id || r[1] === p.id); msg.ft = o.length ? o : undefined; }      // 自己和他之間的線照樣看得到（自己放的、自己身上的）

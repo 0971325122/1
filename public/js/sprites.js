@@ -1032,8 +1032,9 @@
     var pm = look.head === 'phantom' && !!PA.Phantom;     // 魅影（V0.43，public/js/phantom.js）：黑影的邊是暗紅的
     var mo = look.head === 'maestro' && !!PA.Maestro;     // 樂團指揮（V0.47，public/js/maestro.js）：黑影的邊是銀藍的
     var ba = look.head === 'banshee' && !!PA.Banshee;     // 女妖（V0.51，public/js/banshee.js）：黑影的邊是淡藍的
+    var ro = look.head === 'rose' && !!PA.Rose;           // 快樂玫瑰（V0.62，public/js/rose.js）：黑影的邊是粉紅的
     var sp = look.head === 'serpent' && !!PA.Serpent;     // 環繞世界之蛇（V0.19，public/js/serpent.js）：黑影的邊是青綠的
-    var T = (hl ? PA.Rider : (li ? PA.Lilim : (mm ? PA.Marksman : (sw ? PA.Skinwalker : (sp ? PA.Serpent : (yf ? PA.Yulefiend : (mi ? PA.Miko : (fo ? PA.Fortuna : (pr ? PA.Priest : (pm ? PA.Phantom : (mo ? PA.Maestro : (ba ? PA.Banshee : PA.Tall)))))))))))).build(look), n = T.cell, total = T.w * T.h, i, x, y, k;
+    var T = (hl ? PA.Rider : (li ? PA.Lilim : (mm ? PA.Marksman : (sw ? PA.Skinwalker : (sp ? PA.Serpent : (yf ? PA.Yulefiend : (mi ? PA.Miko : (fo ? PA.Fortuna : (pr ? PA.Priest : (pm ? PA.Phantom : (mo ? PA.Maestro : (ba ? PA.Banshee : (ro ? PA.Rose : PA.Tall))))))))))))).build(look), n = T.cell, total = T.w * T.h, i, x, y, k;
     var sheet = mk(T.w, T.h), g = ctxOf(sheet), img = g.createImageData(T.w, T.h), d = img.data;
     var white = mk(T.w, T.h), gw = ctxOf(white), wimg = gw.createImageData(T.w, T.h), wd = wimg.data;
     var dark = mk(T.w, T.h), gd = ctxOf(dark), dimg = gd.createImageData(T.w, T.h), dd = dimg.data;
@@ -1052,13 +1053,14 @@
       else if (pr) { dd[k] = edge ? 217 : 13; dd[k + 1] = edge ? 168 : 12; dd[k + 2] = edge ? 58 : 18; dd[k + 3] = 255; }      // V0.36
       else if (pm) { dd[k] = edge ? 200 : 26; dd[k + 1] = edge ? 38 : 8; dd[k + 2] = edge ? 64 : 14; dd[k + 3] = 255; }      // V0.43
       else if (mo) { dd[k] = edge ? 127 : 8; dd[k + 1] = edge ? 166 : 10; dd[k + 2] = edge ? 232 : 20; dd[k + 3] = 255; }      // V0.47
+      else if (ro) { dd[k] = edge ? 255 : 30; dd[k + 1] = edge ? 143 : 8; dd[k + 2] = edge ? 176 : 16; dd[k + 3] = 255; }      // V0.62
       else if (ba) { dd[k] = edge ? 143 : 11; dd[k + 1] = edge ? 196 : 9; dd[k + 2] = edge ? 236 : 16; dd[k + 3] = 255; }      // V0.51
       else if (sw) { dd[k] = edge ? 154 : 24; dd[k + 1] = edge ? 58 : 12; dd[k + 2] = edge ? 50 : 12; dd[k + 3] = 255; }
       else if (sp) { dd[k] = edge ? 87 : 8; dd[k + 1] = edge ? 216 : 16; dd[k + 2] = edge ? 192 : 36; dd[k + 3] = 255; }
       else { dd[k] = edge ? 138 : 14; dd[k + 1] = edge ? 92 : 10; dd[k + 2] = edge ? 200 : 24; dd[k + 3] = 255; }
     }
     g.putImageData(img, 0, 0); gw.putImageData(wimg, 0, 0); gd.putImageData(dimg, 0, 0); keep(sheet, d, T.w, T.h, 0, 0);
-    return { sheet: sheet, white: white, dark: dark, cell: n, tall: true, ax: T.ax, ay: T.ay, up: T.up || 0, ring: T.ring || 15, cig: T.cig, head: T.head, poses: T.poses, info: T.info || null, rider: hl, lilim: li, marksman: mm, skinwalker: sw, serpent: sp, yulefiend: yf, miko: mi, fortuna: fo, phantom: pm, banshee: ba, maestro: mo, float: T.float || 0 };      // lilim（V0.12）：info[方向][姿勢] = 頭、眼睛、手、尾巴尖、翼尖的位置；float = 第二型態離地漂浮抬高幾個像素
+    return { sheet: sheet, white: white, dark: dark, cell: n, tall: true, ax: T.ax, ay: T.ay, up: T.up || 0, ring: T.ring || 15, cig: T.cig, head: T.head, poses: T.poses, info: T.info || null, rider: hl, lilim: li, marksman: mm, skinwalker: sw, serpent: sp, yulefiend: yf, miko: mi, fortuna: fo, phantom: pm, banshee: ba, rose: ro, maestro: mo, float: T.float || 0 };      // lilim（V0.12）：info[方向][姿勢] = 頭、眼睛、手、尾巴尖、翼尖的位置；float = 第二型態離地漂浮抬高幾個像素
   }
 
   /*
@@ -1143,6 +1145,13 @@
     r(6, 4, 10, 8, K0); r(8, 5, 7, 1, K1); r(8, 10, 7, 1, K1); r(7, 7, 1, 1, L0); r(7, 9, 1, 1, L0); r(14, 5, 1, 6, L0);
     r(16, 5, 4, 6, H0); r(17, 6, 2, 1, '#e6e9ef'); r(17, 9, 2, 1, '#7d8494'); if (!dead) r(20, 7, 1, 2, look.skin || '#e8d2c2');
     r(16, 2, 2, 2, '#f4f5f8'); r(16, 12, 2, 2, '#f4f5f8'); r(18, 14, 5, 1, '#ffffff'); r(17, 14, 1, 1, '#b08c6c');
+  }
+  // 快樂玫瑰（V0.62）倒在地上的樣子：藤尾攤直，花歪在一邊，掉了兩片花瓣
+  function drawRoseDown(r, look, dead) {
+    var R0 = look.skin || '#d8303a', R1 = look.hair || '#9c1f2a', G0 = look.coat || '#5fae4c', G1 = look.lining || '#3d7a36', Y0 = look.vest || '#f2b632', T0 = look.vestTrim || '#f4f7ea';
+    r(0, 6, 11, 4, PAL.outline); r(1, 7, 9, 2, G0); r(1, 8, 9, 1, G1); r(2, 5, 1, 1, T0); r(5, 5, 1, 1, T0); r(8, 5, 1, 1, T0); r(3, 10, 1, 1, T0); r(6, 10, 1, 1, T0);
+    r(9, 2, 10, 12, PAL.outline); r(8, 4, 12, 8, PAL.outline); r(10, 3, 8, 10, R0); r(9, 5, 10, 6, R0); r(10, 3, 8, 1, R1); r(10, 12, 8, 1, R1); r(9, 5, 1, 6, R1); r(12, 6, 4, 4, R1); r(13, 7, 2, 2, Y0);
+    r(16, 5, 1, dead ? 1 : 2, '#100c14'); r(16, 9, 1, dead ? 1 : 2, '#100c14'); r(20, 2, 2, 2, R0); r(21, 12, 2, 1, R1);
   }
   // 女妖（V0.51）倒在地上的樣子：喪服攤成一片，蕾絲的邊，面紗下兩道淚痕
   function drawBansheeDown(r, look, dead) {
@@ -1372,6 +1381,7 @@
     if (look && look.tall && look.head === 'yulefiend') { drawYuleDown(r, look, true); return c; }      // 聖誕魔人（V0.21）
     if (look && look.tall && look.head === 'maestro') { drawMaestroDown(r, look, true); return c; }      // 樂團指揮（V0.47）
     if (look && look.tall && look.head === 'phantom') { drawPhantomDown(r, look, true); return c; }      
+    if (look && look.tall && look.head === 'rose') { drawRoseDown(r, look, true); return c; }      // 快樂玫瑰（V0.62）
     if (look && look.tall && look.head === 'banshee') { drawBansheeDown(r, look, true); return c; }      // 女妖（V0.51）      // 魅影（V0.43）
     if (look && look.tall && (look.head === 'goliath' || look.head === 'paragon')) { drawGoliathDown(r, look); return c; }      // 歌利亞（V0.45）
     if (look && look.tall && look.head === 'fortuna') { drawFortunaDown(r, look, true); return c; }      // 福爾圖娜（V0.33）
@@ -1442,6 +1452,7 @@
     if (look && look.tall && look.head === 'yulefiend') { drawYuleDown(r, look, false); return c; }      // 聖誕魔人（V0.21）
     if (look && look.tall && look.head === 'maestro') { drawMaestroDown(r, look, false); return c; }      // 樂團指揮（V0.47）
     if (look && look.tall && look.head === 'phantom') { drawPhantomDown(r, look, false); return c; }
+    if (look && look.tall && look.head === 'rose') { drawRoseDown(r, look, false); return c; }      // 快樂玫瑰（V0.62）
     if (look && look.tall && look.head === 'banshee') { drawBansheeDown(r, look, false); return c; }      // 女妖（V0.51）      // 魅影（V0.43）
     if (look && look.tall && look.head === 'fortuna') { drawFortunaDown(r, look, false); return c; }      // 福爾圖娜（V0.33）
     if (look && look.tall && look.head === 'miko') { drawMikoDown(r, look, false); return c; }      // 巫女（V0.27）
@@ -1631,6 +1642,7 @@
     if (WIX.gohei >= 0) list[WIX.gohei] = { img: pix(['......wW.wW.', '.ooooowwWww.', 'orbbbbbrwWwW', '.oooooWwwWw.', '......wW.wW.'], { o: '#14121c', r: '#c8202f', b: '#b98a52', w: '#f6efe2', W: '#d8d0cc' }), px: 2, py: 2, hold: 3, len: 11 };      // 御幣（V0.27）：畫在角色圖裡，這張是後備
     if (WIX.goldthread >= 0) list[WIX.goldthread] = list[WIX.covenant] = { img: pix(['.......yy...', 'oooo.yy..yy.', 'owGyy......y', 'oooo........'], { o: '#14121c', w: '#f6f4ef', G: '#b98a2a', y: '#f0c24a' }), px: 2, py: 2, hold: 3, len: 11 };      // 絲線、盟約（V0.33）：手上沒有拿東西，這張只有圖鑑在用
     if (WIX.cane >= 0) [WIX.cane].concat((PA.WEAPONS[WIX.cane].fickle || []).map(function (id) { return WIX[id]; })).forEach(function (wi) { list[wi] = { img: pix(['.........oo.', 'ooooooooowwo', 'oTTTTTTTTGwo', 'ooooooooommo', '.........oo.'], { o: '#14121c', T: '#6a4c46', G: '#aab4c4', w: '#eef0f7', m: '#7d8496' }), px: 2, py: 2, hold: 3, len: 11 }; });      // 變幻莫測（V0.43）：手上的武器由 masque.js 畫，這張是後備
+    if (WIX.bloomtail >= 0) list[WIX.bloomtail] = { img: pix(['.w..w..w..w.', 'oooooooooooo', 'onnNnnNnnNno', 'oooooooooooo', '..w..w..w...'], { o: '#14121c', n: '#5fae4c', N: '#3d7a36', w: '#f4f7ea' }), px: 2, py: 2, hold: 3, len: 11 };      // 花尾（V0.62）：動作畫在角色圖裡，這張是後備
     if (WIX.dirge >= 0) list[WIX.dirge] = { img: pix(['............', 'oooooooooooo', 'okwkwwkwkwko', 'oooooooooooo'], { o: '#14121c', k: '#1a1622', w: '#b3a9d2' }), px: 2, py: 2, hold: 3, len: 11 };      // 咒言（V0.51）：從面紗下飄出來，手上沒有東西，這張是後備
     if (WIX.baton >= 0) list[WIX.baton] = { img: pix(['............', 'oooooooooooo', 'occwwwwwwwwo', 'oooooooooooo'], { o: '#14121c', c: '#b08c6c', w: '#ffffff' }), px: 2, py: 2, hold: 3, len: 11 };      // 指揮棒（V0.47）：畫在角色圖裡，這張是後備
     if (WIX.lighthammer >= 0) list[WIX.lighthammer] = { img: pix(['........wwww', 'oooooooowyyw', 'oyyyyyyywyyw', 'oooooooowyyw', '........wwww'], { o: '#14121c', w: '#fff6d8', y: '#d9a83a' }), px: 2, py: 2, hold: 3, len: 11 };      // 光之巨錘（V0.36）：平常不顯現、揮的時候畫在 liturgy.js，這張只有圖鑑在用
@@ -1811,6 +1823,15 @@
     // ---- V0.45（歌利亞）：大劍、撞牆、被動、兩個技能
     'weapon:colossusblade': ['.........www', '........wGGw', '.......wGGGw', '......wGGGw.', '.....wGGGw..', '....wGGGw...', '...wGGGw....', '.g.wGGw.....', '..ggww......', '..kgg.......', '.kk..g......', 'k...........'],
     'weapon:titansword': ['........wwww', '.......wGrGw', '......wGrGGw', '.....wGrGGw.', '....wGrGGw..', '...wGrGGw...', '.g.GrGGw....', '.ggrGGw.....', '..gggw......', '..kggg......', '.kk..gg.....', 'kk..........'],      // V0.50
+    // ---- V0.62（快樂玫瑰）：花尾、快感引爆、兩個被動
+    'weapon:bloomtail': ['.........ww.', '......w.wnnw', '.....wnwnNw.', '..w...wnNw..', '.wnw.wnNw...', '..wnwnNw.w..', '...wnNwwnw..', '..wnNw..w...', '.wnNw.......', 'wnNw........', 'wNw.........', '.w..........'],
+    'weapon:bliss_burst': ['.f...rr...f.', '..f.rffr.f..', '...rffffr...', '.rrfffwffrr.', 'rfffwwwwfffr', 'rffwwyywwffr', 'rffwwyywwffr', 'rfffwwwwfffr', '.rrfffwffrr.', '...rffffr...', '..f.rffr.f..', '.f...rr...f.'],
+    'passive:supple': ['............', '...nnnn.....', '..nNNNNn....', '.nN....Nn...', '.nN.....Nn..', '..nN....Nn.w', '...nNN..Nnw.', '.....nNNnw..', '.GG...nnw...', 'GGGG..w.w...', '.GG..w...w..', '............'],
+    'passive:thrill': ['............', '..rr....rr..', '.rffr..rffr.', 'rfwffrrffffr', 'rfwffffffffr', 'rffffffffffr', '.rffffffffr.', '..rffffffr..', '...rffffr...', '....rffr....', '.....rr.....', '............'],
+    'ckind:thrust': ['..........ww', '.........wnw', '........wnnw', '.......wnNw.', '..w...wnNw..', '.wnw.wnNw...', '.wnNwnNw....', '..wnNNw.rr..', '...wNw.rffr.', '..wnNw..rfr.', '.wnNw....r..', '.ww.........'],
+    'ckind:giggle': ['...rrrrrr...', '..rRrrrrRr..', '.rrrrrrrrrr.', 'rrkkrrrrkkrr', 'rrkwrryrkwrr', 'rrrrryyrrrrr', 'rrkrrrrrrkrr', '.rrkkkkkkrr.', '..rrkffkrr..', '...rrrrrr...', 'y....yy....y', '.y...yy...y.'],
+    'ckind:pop': ['f..r....r..f', '..rfr..rfr..', '.r.ssssss.r.', '..ssssssss..', 'r.skksskks.r', '..skwsskws..', '..ssssssss..', 'r.ssrrrrss.r', '..sssrrsss..', '.r.ssssss.r.', '..rfr..rfr..', 'f..r....r..f'],
+    'ckind:climax': ['.f...rr...f.', '..f.rffr.f..', '...rffffr...', '.rrfffwffrr.', 'rfffwwwwfffr', 'rffwwyywwffr', 'rffwwyywwffr', 'rfffwwwwfffr', '.rrfffwffrr.', '...rffffr...', '..f.rffr.f..', '.f...rr...f.'],
     // ---- V0.51（女妖）：咒言、死蝶、兩個被動
     'weapon:dirge': ['............', '.GG.G..GG.G.', '.G.GG.GG.GG.', '..G.G..G..G.', '............', '...G.GG.G...', '...GG.G.GG..', '............', '......w...w.', '......wwUww.', '.......wUw..', '......w...w.'],
     'weapon:moth_burst': ['.R........R.', '.RR..rr..RR.', '..RRr..rRR..', '...RRrrRR...', '.r..RwwR..r.', 'r..rwwwwr..r', 'r..rwwwwr..r', '.r..RwwR..r.', '...RRrrRR...', '..RRr..rRR..', '.RR..rr..RR.', '.R........R.'],
