@@ -15,7 +15,7 @@
   else { root.PA = root.PA || {}; root.PA.PickAnim = factory(root); }
 })(typeof window !== 'undefined' ? window : this, function (win) {
   'use strict';
-  var IDS = ['banshee', 'wendigo', 'marksman', 'skinwalker', 'succubus', 'vampire', 'phantom', 'fortuna', 'conductor', 'dullahan', 'goliath', 'miko', 'yulefiend', 'lich', 'happyrose', 'lindworm'], W = 640, H = 360, N = W * H, B = 16, TX = W / B, TY = Math.ceil(H / B), LEAD = 6, KEEP = 2, SETTLE = 130;      // SETTLE：停在這個角色身上幾毫秒才開始載整段、放聲音；一路按過去的只閃過靜止圖
+  var IDS = ['banshee', 'wendigo', 'marksman', 'skinwalker', 'succubus', 'vampire', 'phantom', 'fortuna', 'conductor', 'dullahan', 'goliath', 'miko', 'yulefiend', 'lich', 'happyrose', 'lindworm', 'hound'], W = 640, H = 360, N = W * H, B = 16, TX = W / B, TY = Math.ceil(H / B), LEAD = 6, KEEP = 2, SETTLE = 130;      // SETTLE：停在這個角色身上幾毫秒才開始載整段、放聲音；一路按過去的只閃過靜止圖
   // 每一段的聲音：amb 一直在的環境音；其他是 [第幾格, 音效, 音量]。stay 每循環一次就再放一次，只給本來就一直在響的東西（時鐘）
   var SOUND = {
     wendigo: { amb: { wind: 0.55 }, 'in': [[23, 'stgstep', 0.35], [29, 'stgstep', 0.5], [35, 'stgstep', 0.65], [41, 'stgstep', 0.8], [47, 'stgstep', 0.95], [27, 'stgdrag', 0.3], [39, 'stgdrag', 0.5], [53, 'stgplant', 0.8]], out: [[5, 'swish', 0.9], [8, 'stgslam', 1]] },
@@ -33,7 +33,8 @@
     yulefiend: { amb: { wind: 0.32, fire: 0.06 }, 'in': [[9, 'stgtick', 0.22], [13, 'stgtick', 0.22], [16, 'stgtick', 0.22], [19, 'stgtick', 0.22], [22, 'stgtick', 0.22], [25, 'stgtick', 0.22], [28, 'stgtick', 0.22], [31, 'stgtick', 0.22], [34, 'stgtick', 0.22], [36, 'stgtick', 0.22], [38, 'stglamp', 0.6], [41, 'stglamp', 0.6], [44, 'bell', 0.5]], out: [[3, 'stglamp', 0.4], [5, 'stglamp', 0.5], [6, 'stglamp', 1], [7, 'yulelaugh', 0.5]] },
     lich: { amb: { room: 0.5, wind: 0.12 }, 'in': [[7, 'stgpages', 0.5], [14, 'stgpages', 0.7], [21, 'stgpages', 0.8], [28, 'stgdrape', 0.6], [41, 'stgrune', 0.5], [43, 'stgrune', 0.5]], out: [[5, 'stgrune', 0.6], [8, 'stgrune', 0.7], [11, 'stgrune', 0.8]] },
     happyrose: { amb: { wind: 0.2, room: 0.3 }, 'in': [[6, 'stgdrag', 0.3], [24, 'stgwing', 0.45], [38, 'stgdrape', 0.5]], out: [[5, 'swish', 1], [6, 'stgdrape', 0.7], [8, 'stgdrape', 0.5]] },
-    lindworm: { amb: { wind: 0.38, room: 0.25 }, 'in': [[1, 'stgdrag', 0.5], [9, 'stgdrag', 0.55], [17, 'stgdrag', 0.5], [25, 'stgdrag', 0.42], [33, 'stgdrag', 0.34], [41, 'stgdrag', 0.22], [46, 'stgstep', 0.4], [50, 'stgstep', 0.45]], out: [[1, 'stgwing', 0.6], [5, 'stgsnuff', 0.7], [7, 'stgdrape', 1], [9, 'stgdrape', 0.7]] }
+    lindworm: { amb: { wind: 0.38, room: 0.25 }, 'in': [[1, 'stgdrag', 0.5], [9, 'stgdrag', 0.55], [17, 'stgdrag', 0.5], [25, 'stgdrag', 0.42], [33, 'stgdrag', 0.34], [41, 'stgdrag', 0.22], [46, 'stgstep', 0.4], [50, 'stgstep', 0.45]], out: [[1, 'stgwing', 0.6], [5, 'stgsnuff', 0.7], [7, 'stgdrape', 1], [9, 'stgdrape', 0.7]] },
+    hound: { amb: { rain: 0.65, wind: 0.12 }, 'in': [[10, 'stgtick', 0.5], [13, 'stgtick', 0.5], [19, 'stglamp', 0.7], [22, 'carengine', 0.35], [24, 'carengine', 0.49], [26, 'carengine', 0.63], [28, 'carengine', 0.76], [30, 'carengine', 0.90], [32, 'carengine', 0.90], [34, 'carengine', 0.90], [36, 'carengine', 0.90], [38, 'carengine', 0.90], [40, 'carengine', 0.90], [42, 'carengine', 0.79], [44, 'carengine', 0.68], [46, 'carengine', 0.57], [48, 'carengine', 0.46], [50, 'carengine', 0.35]], stay: [[2, 'carengine', 0.3], [10, 'carengine', 0.3], [18, 'carengine', 0.3], [26, 'carengine', 0.3]], out: [[3, 'rampopen', 0.85], [8, 'rampdown', 1]] }
   };
   var BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(function (v) { return (v + 0.5) / 16; });
   // 亮度 × 網點的哪一點 → 第幾階（0～11）；代表色 → 12～16
@@ -67,7 +68,17 @@
     if (!DUST) { DUST = []; for (i = 0; i < 150; i++) DUST.push([r() * 640, r() * 380, 0.12 + r() * 0.3, r() * 6.28]); }
     for (i = 0; i < DUST.length * k; i++) { var f = DUST[i], y = Math.round((f[1] + n * f[2]) % 380 - 10), x = Math.round(f[0] + Math.sin(n * 0.05 + f[3]) * 9 + 640) % W, p = y * W + x; if (y >= 0 && y < H && px[p] >= 3 && px[p] < 9 && Math.sin(n * 0.21 + f[3] * 3) > -0.3) px[p] = Math.min(10, px[p] + 2); }
   }
-  var FX = { snow: snow, ember: ember, dust: dust };
+  // 雨絲：斜斜的短線，落得很快，每一格都在不同的地方。只有照得到光的地方看得見（暗處的雨本來就看不到），不蓋住代表色
+  var RAIN = null;
+  function rain(px, n, k) {
+    var i, j, s = 4242, r = function () { s = (s + 0x6D2B79F5) | 0; var t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    if (!RAIN) { RAIN = []; for (i = 0; i < 170; i++) RAIN.push([r() * 700, r() * 430, 6 + Math.floor(r() * 9), 47 + r() * 43]); }
+    for (i = 0; i < RAIN.length * k; i++) {
+      var f = RAIN[i], y = (f[1] + n * f[3]) % 430 - 30, x = ((f[0] - n * f[3] * 0.15) % 700 + 700) % 700 - 20;
+      for (j = 0; j < f[2]; j++) { var X = Math.round(x + j * 0.15), Y = Math.round(y - j), p = Y * W + X, c; if (X < 0 || X >= W || Y < 0 || Y >= H) continue; c = px[p]; if (c >= 1 && c < 10) px[p] = c + (c >= 4 ? 2 : 1); }
+    }
+  }
+  var FX = { snow: snow, ember: ember, dust: dust, rain: rain };
   // 這一段的第 f 格，雪要下多少（淡入、收黑的時候跟著少）
   function snowAt(seg, f, len) { return seg === 'in' ? Math.min(1, (f + 1) / 10) : seg === 'out' ? (f >= len - 3 ? 0 : 1) : 1; }
   var API = { IDS: IDS, SOUND: SOUND, index: index, FX: FX, snowAt: snowAt, W: W, H: H };

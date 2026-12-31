@@ -94,6 +94,8 @@ class Track {
 }
 
 // 別人頭上的血條畫多長：和 render.js 的 drawBars 用同一套算法（只看得到角色和狀態算得出來的上限）
+// V0.64：這個人是不是一輛車——[車頭方向, 前進的速度, 後門開幾成, 煙霧彈幾顆, 狀態位元, 乘客幾人]（畫面上都看得到；格式在 server/hound.js 的 hdc）
+function carOf(msg, id) { const l = msg.hdc; if (!l) return null; for (const q of l) if (q[0] === id) return q.slice(1); return null; }
 // V0.62：這個人頭上有幾片花瓣（快感幾層）
 // V0.63：這個人的龍鱗和身體（msg.wm 的那一列：[誰, 龍鱗, 上限, x1, y1, …]）
 function wyrmOf(msg, id) { const l = msg.wm; if (!l) return null; for (const q of l) if (q[0] === id) return q; return null; }
@@ -191,6 +193,7 @@ function open(id, o) {
       { const q = msg.lar && msg.lar.find((o) => o[0] === id); m.lar = q ? q[2] : 0; }      // V0.54：自己的半邊面具還剩多少
       { const q = msg.mo && msg.mo.find((o) => o[0] === id); m.mo = q ? [q[1], q[2]] : null; }
       { const q = wyrmOf(msg, id); m.sc = q ? q[1] : -1; m.scMax = q ? q[2] : 0; m.body = q && q.length > 3 ? q.slice(3) : null; }      // V0.63：自己的龍鱗和身體
+      look.cab = msg.me.cab || null; look.tags = msg.hdt || NONE;      // V0.64：自己坐在誰的車上、誰被標定了（自己這一隊看得到的）
       m.bl = blissOf(msg, id); look.sw = msg.sw || NONE;      // V0.62：自己身上的快感、誰的頭正在脹（頭上的花瓣和脹大的頭大家都看得到）      // V0.51：停在自己身上的蝴蝶
       m.max = msg.me.mh || (m.c ? barMax(m.c, m.bits) : 100);
       break;
@@ -239,9 +242,9 @@ function open(id, o) {
     for (const r of msg.p) {
       if (r[0] === id) continue;
       const vis = inView(r[1], r[2], EDGE), step = (r[6] & FL.ALIVE) !== 0 && footstep(r, vis, now);
-      if (!vis) continue;
+      if (!vis || r[7] === ACT.ABOARD) continue;      // V0.64：坐在車裡的人畫面上看不到
       const mq = msg.mo ? msg.mo.find((q) => q[0] === r[0]) : null, c = who[r[0]] || CHARS.at(0), mx = barMax(c, r[8] || 0), seg = Math.min(BARS, Math.max(r[4] > 0 ? 1 : 0, Math.round(BARS * r[4] / mx)));
-      rows.push([r[0], r[1], r[2], r[3], seg, r[5], r[6], r[7] || 0, r[8] || 0, r[9], r[10], lureBits(msg.sx, r[0]), mx, step ? 1 : 0, mq ? [mq[1], mq[2]] : null, msg.lar && msg.lar.some((q) => q[0] === r[0] && q[1] === 1) ? 1 : 0, blissOf(msg, r[0]), wyrmOf(msg, r[0])]);      // 最後一個：停在他身上的蝴蝶（V0.51）
+      rows.push([r[0], r[1], r[2], r[3], seg, r[5], r[6], r[7] || 0, r[8] || 0, r[9], r[10], lureBits(msg.sx, r[0]), mx, step ? 1 : 0, mq ? [mq[1], mq[2]] : null, msg.lar && msg.lar.some((q) => q[0] === r[0] && q[1] === 1) ? 1 : 0, blissOf(msg, r[0]), wyrmOf(msg, r[0]), carOf(msg, r[0])]);      // 最後一個：停在他身上的蝴蝶（V0.51）
     }
     look.myTraps = NONE; if (msg.me.yt && msg.me.yt.length) { look.myTraps = []; for (const t of msg.me.yt) { const b = box.find((q) => q[0] === t[0]); if (b) { ours.add(b[0]); look.myTraps.push({ id: t[0], x: b[1], y: b[2], on: t[1] === 1 }); } } }
     // --- 場上看得到的東西 ---
@@ -352,7 +355,7 @@ function open(id, o) {
       if (r[7] !== t.act && r[7]) t.act0[r[7]] = f.now;
       if (r[7] === ACT.HEFT && t.act !== ACT.HEFT && f.now - t.swT > 1) t.swT = f.now;      // V0.45：走進畫面的時候大劍已經舉著：不知道舉多久了，先當作剛舉
       if (r[7] === ACT.BURY && t.act !== ACT.BURY && f.now - t.swT > 4) t.swT = f.now - 1;      // V0.50：走進畫面的時候已經在拔劍：先當作剛揮完
-      t.x = r[1]; t.y = r[2]; t.t = f.now; t.aim = r[3]; t.w = r[5]; t.fl = r[6]; t.act = r[7]; t.bits = r[8]; t.sx = r[9] === undefined ? null : r[9]; t.sy = r[10] === undefined ? null : r[10]; t.lx = r[11]; t.mo = r[14]; t.bl = r[16] || 0;
+      t.x = r[1]; t.y = r[2]; t.t = f.now; t.aim = r[3]; t.w = r[5]; t.fl = r[6]; t.act = r[7]; t.bits = r[8]; t.sx = r[9] === undefined ? null : r[9]; t.sy = r[10] === undefined ? null : r[10]; t.lx = r[11]; t.mo = r[14]; t.bl = r[16] || 0; t.car = r[18] || null;
       { const q = r[17]; if (q) { if (t.sc >= 0 && q[1] < t.sc) t.scT = f.now; t.sc = q[1]; t.scMax = q[2]; t.body = q.length > 3 ? q.slice(3) : null; } else { t.sc = -1; t.body = null; } }      // V0.63
       // 戴著半邊面具（V0.54）：沒有血條可以看，留著自己估的（沒看過這個人 = 當作滿的）
       if (r[15]) { if (!t.lar) { t.lar = LAR; if (t.t0 === undefined || t.hp <= 0) t.hp = t.max = r[12]; } t.hp = Math.max(1, Math.min(t.hp, t.max || r[12])); t.seg = Math.max(1, Math.round(BARS * t.hp / (t.max || r[12]))); t.t0 = f.now; t.alive = alive; t.seen = true; t.at = f.now; continue; }

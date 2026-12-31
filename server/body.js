@@ -15,6 +15,7 @@
  *   sweep(q, 半徑, segT, at)               子彈這一類：segT(圓心 x, 圓心 y, 半徑) 沿著中線逐點問，回傳最早打到的位置（-1 = 沒打到）
  *   losTo(x, y, q, at)                    中間有沒有被牆擋住：看得到腳、腰、頭其中一處就算看得到
  * 皮行者穿著有 body 的人的皮：形狀和走路的半徑都照那張皮。
+ * car: true（V0.64，車輛）：中線改成沿著「車頭方向」（玩家的 ch）前後各 half，半徑 r——一個長條，車身轉了形狀跟著轉。
  */
 const CFG = require('../shared/config');
 const PR = CFG.PLAYER_R, STEPS = 10;
@@ -30,6 +31,7 @@ function install(Room, T) {
   // 中線的兩端和半徑
   function spine(room, q, b, at) {
     const o = at || q;
+    if (b.car) { const h = q.wr ? 0 : q.ch || 0, c = Math.cos(h) * b.half, s = Math.sin(h) * b.half; return { x0: o.x - c, y0: o.y - s, x1: o.x + c, y1: o.y + s, r: b.r }; }      // V0.64：車輛——沿著車頭方向的長條
     if (q.grabbedBy || room.time < q.topUntil) return { x0: o.x - b.half, y0: o.y - 2, x1: o.x + b.half, y1: o.y - 2, r: b.flatR };
     return { x0: o.x, y0: o.y - b.from, x1: o.x, y1: o.y - b.to, r: b.r };
   }

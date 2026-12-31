@@ -356,7 +356,19 @@
       if (w.pierce) out.push(['貫穿', '打中人不會消失，路上每個敵人各打一次；牆擋得住']);      // 凝血矛（V0.9.4）
       if (w.maw) out.push(['巨口', '射出去的是一張長滿利齒的巨口（' + num(w.bulletSpeed) + ' px/秒），咬到第一個敵人就消失；牆擋得住']);      // 暴食的渴望（V0.12）
       if (w.hitHeal > 0) out.push(['命中回復', num(w.hitHeal) + ' 生命（真的咬到人——扣到對方的生命或護甲——才算）']);
-      if (w.noAmmo) out.push(['彈藥', '不消耗彈藥或任何資源，不用裝填']);
+      if (w.spool) {                                               // 35mm 自動砲（V0.64）
+        out.push(['連射', '按著打滿 ' + num(w.spool.after, 1) + ' 秒之後升到 ' + num(1 / w.spool.cooldown) + ' 發/秒；停火 ' + num(w.spool.rest, 2) + ' 秒就從頭算']);
+        out.push(['過熱', '連續按著 ' + num(w.spool.heat) + ' 秒：停火 ' + num(w.spool.lock, 1) + ' 秒。放開的時候每秒退掉 ' + num(w.spool.cool) + ' 秒的熱']);
+        out.push(['彈速', num(w.bulletSpeed) + ' px/秒；從砲塔出手，砲塔跟著準心轉、和車身朝哪裡無關']);
+      }
+      if (w.missile) {                                             // 輕型飛彈（V0.64）
+        var ms0 = w.missile;
+        out.push(['鎖定', '準心指著一名敵人（離他 ' + num(ms0.pick) + ' px 以內）' + num(ms0.lock, 2) + ' 秒；準心離開 ' + num(ms0.lose, 1) + ' 秒就掉。' + num(ms0.minLock) + ' px 以內、畫面外、被煙擋住的人鎖不到；被鎖的人看得到警告']);
+        out.push(['追蹤', '鎖定後發射會追著他轉彎（每秒最多 ' + num(ms0.turn) + '°，最快 ' + num(ms0.top) + ' px/秒）；沒鎖定就直直飛。目標躲進煙裡就不再追']);
+        out.push(['爆炸', '碰到敵人、牆、掩體或飛滿射程就炸：半徑 ' + num(ms0.blast) + ' px 內、圓心看得到的敵人各受 ' + num(w.damage) + ' 傷害（不分直接命中和波及）']);
+        out.push(['彈匣容量', String(w.mag) + ' 發，兩發最少隔 ' + num(ms0.gap, 1) + ' 秒']);
+        out.push(['裝填', '打完自動裝填 ' + num(w.reload) + ' 秒，換成別的武器照樣裝填；沒有備彈的限制']);
+      } else if (w.noAmmo) out.push(['彈藥', '不消耗彈藥或任何資源，不用裝填']);
       else {
         out.push(['彈匣容量', String(w.mag)]);
         out.push(['備彈', String(w.reserve)]);
@@ -470,11 +482,15 @@
     function diff(v, base) { return base && v !== base ? '（' + (v > base ? '+' : '') + num(v - base) + '）' : ''; }
     out.push(['生命', s.hp + diff(s.hp, b.hp)]);
     out.push(['移動速度', num(s.speed) + ' px/秒' + diff(s.speed, b.speed)]);
-    out.push(['體力', num(s.stamina) + diff(s.stamina, b.stamina)]);
-    out.push(['體力回復', num(s.staminaRegen) + '/秒' + diff(s.staminaRegen, b.staminaRegen)]);
-    out.push(['衝刺消耗', num(s.staminaDrain) + '/秒' + diff(s.staminaDrain, b.staminaDrain)]);
+    if (c.vehicle) out.push(['衝刺', '沒有（不看體力）；空白鍵是「' + (c.vehicle.boost ? c.vehicle.boost.name : '') + '」']);      // V0.64：車輛
+    else {
+      out.push(['體力', num(s.stamina) + diff(s.stamina, b.stamina)]);
+      out.push(['體力回復', num(s.staminaRegen) + '/秒' + diff(s.staminaRegen, b.staminaRegen)]);
+      out.push(['衝刺消耗', num(s.staminaDrain) + '/秒' + diff(s.staminaDrain, b.staminaDrain)]);
+    }
     if (c.phase) out.push(['移動', '漂浮，可以穿過牆和掩體（牆照樣擋子彈和視線）']);      // V0.9.1 食腐者之王
-    if (s.body && s.body.from === s.body.to) out.push(['體型', '受擊半徑 ' + num(s.body.r) + ' px（一般 ' + num(b.hitR) + '）：子彈、近戰、爆炸和範圍都比較容易打到；走路的半徑 ' + num(s.body.walk) + ' px（一般 5）' + (s.body.walk > 5 ? '，窄的地方比較難鑽' : '，哪裡都鑽得過')]);      // 歌利亞（V0.48.1）
+    if (s.body && s.body.car) out.push(['體型', '車身長 ' + num((s.body.half + s.body.r) * 2) + '、寬 ' + num(s.body.r * 2) + ' px，跟著車頭轉；撞牆的半徑 ' + num(s.body.walk) + ' px（一般 5）']);      // 獵犬（V0.64）
+    else if (s.body && s.body.from === s.body.to) out.push(['體型', '受擊半徑 ' + num(s.body.r) + ' px（一般 ' + num(b.hitR) + '）：子彈、近戰、爆炸和範圍都比較容易打到；走路的半徑 ' + num(s.body.walk) + ' px（一般 5）' + (s.body.walk > 5 ? '，窄的地方比較難鑽' : '，哪裡都鑽得過')]);      // 歌利亞（V0.48.1）
     if (s.hitR && b.hitR && s.hitR !== b.hitR) out.push(['體型', '受擊半徑 ' + num(s.hitR) + ' px（一般 ' + num(b.hitR) + '）：子彈和近戰普攻比較容易打到；走路撞牆的大小不變']);      // V0.9.4 血宴君王
     var ws = charWeapons(c);
     out.push(['武器', ws.length ? ws.map(function (w) { return w.name; }).join('、') : '拳頭']);
@@ -593,6 +609,24 @@
       out.push(['不會重置的', '從頭再奏自己的冷卻、福爾圖娜的「修正」；倒下的人不會復活']);
       out.push(['敵我', '兩邊各有一名指揮可以同時演奏；同隊兩名指揮，後面開始的取代前面的，效果不疊加']);
       out.push(['沒有隊友的模式', '我方效果給自己，數值 ×' + num(k.solo, 2) + '（不受緩速、狂亂照樣有）；敵方效果不變']);
+    } else if (k.kind === 'smokeshot') {                          // ---- V0.64（獵犬）----
+      out.push(['落點', '準心的位置，' + num(k.minRange) + ' ~ ' + num(k.range) + ' px；飛到一半撞到牆就落在牆前面。手機：拖曳決定方向和遠近']);
+      out.push(['數量', '一共 ' + k.charges + ' 顆，兩顆最少隔 ' + num(k.gap, 1) + ' 秒；全部射完才開始冷卻，冷卻好一次補滿。技能格和車身兩側的發射管看得到還剩幾顆']);
+      out.push(['煙幕', '半徑 ' + num(k.radius) + ' px，' + num(k.duration) + ' 秒；一顆接一顆可以連成一道煙牆']);
+      out.push(['視線', '敵人看不到煙的另一邊和煙裡面（離 ' + num(k.reveal) + ' px 以內才看得到），飛彈也鎖不到；自己和隊友看得穿，畫面上是半透明的']);
+      out.push(['露餡', '在煙裡開火，槍口的火光和子彈別人照樣看得到']);
+    } else if (k.kind === 'ramp') {
+      out.push(['後門', '開、關各 ' + num(k.openTime, 1) + ' 秒，沒有冷卻；開著的時候最高速度 ' + num(k.openSpeed) + ' px/s']);
+      out.push(['上車', '門開著時，隊友從車尾往車裡走就上車，最多 ' + k.seats + ' 人。歌利亞、林德蠕龍、第 3 級以上的溫迪戈、另一輛車上不來']);
+      out.push(['乘客', '門關著：不會受傷，也不能攻擊、放技能。門開著：從車尾 100° 內打進來、真的打到車的攻擊，乘客也各受一次']);
+      out.push(['下車', '門開著時按方向鍵往外走；或隨時按 F（門關著會先開門，開好就下車）。車開走、開車的人離開：直接下車']);
+      out.push(['下車掩護', '護甲 +' + num(k.armor) + '（' + num(k.hasteTime) + ' 秒後還沒被打掉的收回）、移速 +' + pct(k.haste) + '，' + num(k.hasteTime) + ' 秒；同一個人 ' + num(k.hasteLock) + ' 秒內只有一次']);
+      out.push(['車毀', '乘客彈出來，各受 ' + num(k.eject) + ' 固定傷害，沒有下車掩護']);
+      out.push(['沒有隊友的模式', '改成「自動維修」：' + num(k.repairTime) + ' 秒內車動不了（砲塔照常），慢慢回復 ' + num(k.repairHeal) + ' 生命；受到傷害就中斷（已經回的留著）。冷卻 ' + num(k.repairCooldown) + ' 秒，滿血按了不進冷卻']);
+    } else if (k.kind === 'designate') {
+      out.push(['目標', '準心指著的敵人：' + num(k.range) + ' px 內、看得到他（沒被煙擋住）。沒指著人放不出來，不進冷卻']);
+      out.push(['效果', num(k.duration) + ' 秒內：自己和隊友隔著煙也看得到他，頭上有綠色的框；飛彈不用看得到他、他在畫面外也鎖得住（準心朝著他的方向就好），鎖定時間 ×' + num(k.lockMult, 2)]);
+      out.push(['對方', '被標定的人自己看得到警告；巫女的神樂、清淨事祓清得掉']);
     } else if (k.kind === 'thrust') {                             // ---- V0.62（快樂玫瑰）----
       out.push(['範圍', '朝準心直刺 ' + num(k.range) + ' px，只打路徑上第一個人；牆和掩體擋得住']);
       out.push(['命中', num(k.damage) + ' 傷害，定身 ' + num(k.root, 1) + ' 秒（走不動，照樣能轉身、攻擊），附上 ' + k.stacks + ' 層快感；對方身上已經有快感：改成 ' + k.stacksMore + ' 層']);
@@ -1284,6 +1318,23 @@
         if (r[1].desc) add(b, h('div', 'lb-desc', r[1].desc)); add(b, statLine(r[2])); add(info, b);
       });
     }
+    if (c.vehicle) {                                           // 獵犬的駕駛、全速、兩個被動（V0.64）
+      var vh0 = c.vehicle, fa0 = c.frontArmor;
+      [['vehicle', vh0, [['車身', '長 ' + num(vh0.len) + '、寬 ' + num(vh0.wid) + ' px；被打到的範圍就是車身（跟著車頭轉），撞牆照直徑 ' + num(vh0.wid) + ' px 的圓算——兩格寬的門過得去'],
+        ['速度', '最高 ' + num(c.stats.speed) + ' px/s，靜止到全速 ' + num(vh0.accelTime) + ' 秒；倒車最高 ' + num(vh0.reverse * c.stats.speed) + '。沒有衝刺、不看體力'],
+        ['轉向', '原地每秒 ' + num(vh0.turn) + '°，全速時 ' + num(vh0.turnFast) + '°；越快越容易側滑'],
+        ['撞牆', '撞得夠正，速度歸零；擦到牆只損失撞進去的那一部分。被門框擋住時會自己往門裡靠'],
+        ['撞到人', '不造成傷害，只把人擠開（歌利亞這種不動的目標反過來把車擋住）。車不會被擊退，歌利亞也擲不動'],
+        ['視野', '比其他角色遠 ' + pct(vh0.sight - 1)]]],
+        vh0.boost ? ['boost', vh0.boost, [['效果', num(vh0.boost.time) + ' 秒內最高 ' + num(vh0.boost.speed) + ' px/s，加速 ×' + num(vh0.boost.accel, 1)], ['冷卻', num(vh0.boost.cooldown) + ' 秒'], ['限制', '後門開著的時候照門的速度；維修中不能開']], '空白鍵', 'cfly'] : null,
+        fa0 ? ['frontArmor', fa0, [['正面', '攻擊飛過來的方向和車頭的夾角在 ' + num(fa0.arc / 2) + '° 以內：傷害 ×' + num(1 - fa0.taken, 2) + '。子彈、近戰、技能、爆炸都算'], ['不算', '側面、車尾；持續傷害的每一跳、固定傷害、直接處決'], ['看哪裡', '車身朝哪裡，不是砲塔']]] : null,
+        c.positronic ? ['positronic', c.positronic, [['免疫', '魅惑、恐懼（逃跑、驚惶）、混亂（包括狂喜與戒斷）、流血、中毒'], ['照樣有效', '緩速、暈眩、定身、震懾、被釘住、被抓住']]] : null
+      ].forEach(function (r) {
+        if (!r) return; var b = h('div', 'lb-char-skill');
+        add(b, add(h('div', 'lb-codex-head'), h('span', 'key', r[3] || '被動'), icon(r[4] || 'passive', r[0], 24), h('b', null, r[1].name), r[1].en ? h('span', 'dim', r[1].en) : null));
+        if (r[1].desc) add(b, h('div', 'lb-desc', r[1].desc)); add(b, statLine(r[2])); add(info, b);
+      });
+    }
     if (c.supple || c.thrill) {                                // 快樂玫瑰的兩個被動（V0.62）
       var th0 = c.thrill;
       [c.supple ? ['supple', c.supple, [['無效', '所有遠程普攻（子彈、咒言、血流這種射出去的普攻）：傷害和附加效果都沒有'], ['照常受傷', '技能（包括技能射出去的東西）、爆炸、範圍效果、近戰']]] : null,
@@ -1866,13 +1917,14 @@
       if (c.aux) wl.push((CH.auxKey || 'V') + '：' + c.aux.name);
       if (c.ult) wl.push((CH.ultKey || 'R') + '：' + c.ult.name);
       if (c.guise) wl.push((CH.mountKey || 'X') + '：' + c.guise.name);      // 穿上（V0.17）
+      if (c.vehicle && c.vehicle.boost) wl.push('空白鍵：' + c.vehicle.boost.name);      // 全速（V0.64）
       if (c.slide) wl.push('空白鍵：' + c.slide.name);                        // 滑步（V0.43）
       if (c.mount) wl.push((CH.mountKey || 'X') + '：' + c.mount.name);      // 騎乘（V0.11）
       wl.forEach(function (line) { add(b, h('span', 'lb-card-sub', line)); });
       // V0.12：有註解的被動（角色資料的 note）自己一行，註解直接放在名稱正下方（字比較大、粗體、有底色）；其他的照舊列在同一行
       var lp = lurePassives(c), noted = lp.filter(function (x) { return !!x.note; });
-      var pas = [c.passive, c.resist, c.war, c.plating, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim, c.pierce, c.rally, c.domain, c.oath, c.relic, c.laststand, c.rider, c.headless, c.pact, c.flay, c.scales, c.omen, c.terror, c.gifts, c.offering, c.sense, c.hell, c.luck, c.ties, c.foresee, c.fickle, c.mask, c.grace, c.moths, c.tears, c.wyrm, c.dragonkin, c.dragonscale].concat(lp.filter(function (x) { return !x.note; })).filter(Boolean).map(function (x) { return x.name; });
-      add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : (c.test ? '沒有主動技能' : '主動技能：無'))), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (pas.length && (lp.length || c.curse || c.shade || c.wither || c.reclaim || c.pierce || c.rally || c.domain || c.oath || c.relic || c.laststand || c.rider || c.headless || c.pact || c.terror || c.offering || c.ties || c.moths || c.fickle || c.wyrm || (c.resist && c.resist.anchor)) ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
+      var pas = [c.passive, c.resist, c.war, c.plating, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim, c.pierce, c.rally, c.domain, c.oath, c.relic, c.laststand, c.rider, c.headless, c.pact, c.flay, c.scales, c.omen, c.terror, c.gifts, c.offering, c.sense, c.hell, c.luck, c.ties, c.foresee, c.fickle, c.mask, c.grace, c.moths, c.tears, c.wyrm, c.dragonkin, c.dragonscale, c.frontArmor, c.positronic].concat(lp.filter(function (x) { return !x.note; })).filter(Boolean).map(function (x) { return x.name; });
+      add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : (c.test ? '沒有主動技能' : '主動技能：無'))), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (pas.length && (lp.length || c.curse || c.shade || c.wither || c.reclaim || c.pierce || c.rally || c.domain || c.oath || c.relic || c.laststand || c.rider || c.headless || c.pact || c.terror || c.offering || c.ties || c.moths || c.fickle || c.wyrm || c.frontArmor || (c.resist && c.resist.anchor)) ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
       noted.forEach(function (x) { add(b, h('span', 'lb-card-sub', '被動：' + x.name), nameNote(x, 'card')); });
       add(r0, b);
     });

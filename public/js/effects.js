@@ -216,7 +216,7 @@
     // ---------------------------------------------------------------- 血
     // dir: 攻擊行進方向；power: 0.3（擦傷）~ 3（重擊），由傷害換算，傷害越高噴得越多越遠
     blood: function (x, y, dir, power, melee) {
-      if (!S().blood) return;
+      if (!S().blood || FX.dry) return;                    // FX.dry（V0.64）：被打的是車，不會噴血（game.js 在處理那一下的時候設的）
       if (!seen(x, y)) { addDecal(x + Math.cos(dir) * 3, y + Math.sin(dir) * 3, power > 1.6 ? 3 : (power > 0.8 ? 2 : 1)); return; }
       var n = Math.round((melee ? 9 : 5) * power * S().bloodAmount * QMULT[q()]);
       n = Math.max(1, Math.min(90, n));
@@ -230,7 +230,7 @@
     },
     // 死亡：一灘血加上向四周噴濺。heavy（爆炸、重擊致死）時更多、更遠。
     bloodPool: function (x, y, heavy) {
-      if (!S().blood) return;
+      if (!S().blood || FX.dry) return;
       addDecal(x - 5, y - 3, 6); addDecal(x - 3 + rnd(-2, 2), y - 2 + rnd(-2, 2), 3);
       if (heavy) { addDecal(x + rnd(-9, 9), y + rnd(-7, 7), 3); addDecal(x + rnd(-11, 11), y + rnd(-9, 9), 2); }
       if (!seen(x, y)) return;
@@ -240,7 +240,7 @@
         spawn('blood', x, y, Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.2, 0.6), 5, bloodCol(), Math.random() < 0.35);
       }
     },
-    drip: function (x, y) { if (S().blood) addDecal(x + rnd(-2, 2), y + rnd(-2, 2), Math.random() < 0.5 ? 4 : 5); },
+    drip: function (x, y) { if (S().blood && !FX.dry) addDecal(x + rnd(-2, 2), y + rnd(-2, 2), Math.random() < 0.5 ? 4 : 5); },
 
     // ---------------------------------------------------------------- 火花、塵土、彈殼
     sparks: function (x, y, dir, n, col) {
@@ -2165,7 +2165,7 @@
         if (s.x + s.r * 1.4 < ox || s.y + s.r * 1.4 < oy || s.x - s.r * 1.4 > ox + smokeCv.width || s.y - s.r * 1.4 > oy + smokeCv.height) continue;
         var grow = Math.min(1, Math.max(0.25, (total - left) / 0.6)), fade = Math.min(1, left / 1.2);
         var rr = PA.Sprites.rng(((s.x * 31 + s.y * 17) | 0) + 7), R = s.r * grow;
-        smokeG.globalAlpha = fade;
+        smokeG.globalAlpha = fade * (s.ours ? 0.3 : 1);      // 自己人放的煙霧彈（V0.64）看得穿：畫成半透明
         for (var layer = 0; layer < 3; layer++) {         // 三層：暗、中、亮，疊出像素風的雲
           smokeG.fillStyle = layer === 0 ? '#5d6170' : (layer === 1 ? '#8a8d98' : '#b4b7c0');
           rr = PA.Sprites.rng(((s.x * 31 + s.y * 17) | 0) + 7);

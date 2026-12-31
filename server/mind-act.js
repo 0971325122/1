@@ -42,6 +42,7 @@ P.pick = function (now) {
     if (B.prefer) s += B.prefer(this, f);
     if (this.roseSoft(f) && this.near.length > 1) s -= 0.35;      // V0.62：我的槍打不到她，有別人就先打別人
     if (f.t.c.dragonkin) s += this.wyrmPick(f, now);              // V0.63：林德蠕龍很硬——有別人就先打別人；龍鱗碎了、快長回來的時候補一下
+    if (f.t.car) s += this.houndPick(f, now);                    // V0.64：車上有人的那一輛先打
     s += this.goalBoost(f) + this.heed(f, now) + this.teamPick(f, now) + this.reasonAim(f, now); if (this.pb) s += this.pubPick(f, now);
     if (s > bs) { bs = s; best = f; }
   }
@@ -118,6 +119,7 @@ P.makePlan = function (now) {
     this.situation(f, pl, now);
     if (this.look.pods.length) this.bandBold(pl, now);      // V0.48：快到從頭再奏
     if (B.plan) B.plan(this, f, pl, now);
+    if (f.t.car) this.carFlank(f, pl, now);                 // V0.64：對手是車——在它正面的近戰繞到車尾
     if (f.t.fl & FL.INVULN && f.t.c.moths) this.ch.said = { id: 'wait', why: 'notme' };      // V0.53：「我不在此處」
     if (f.t.fl & FL.INVULN) { const R = f.arm.gun ? 90 : f.arm.R; pl.id = 'wait'; pl.band = [R + 50, R + 150]; pl.wB = 0.35; pl.wG = 0.1; }      // 剛重生、施放中無敵：打了也沒用，先拉開
     else if (!AWAY.has(pl.id) && pl.id !== 'last') this.tactic(f, pl, vs, kill || this.ch.rush);
@@ -488,7 +490,7 @@ P.swapSet = function (now, f) {
 
 // 換武器：在這個距離哪一把比較划算（換過去要 0.3 秒才能出手，差很多才換）
 P.changeWeapon = function (now, f) {
-  const L = this.look, m = L.me; if (m.c.wyrm && this.wyrmArm(now, f)) return;      // V0.63：林德蠕龍兩把都是近戰那一類，照搆不搆得到換
+  const L = this.look, m = L.me; if (m.c.wyrm && this.wyrmArm(now, f)) return; if (m.c.vehicle) return; /* V0.64：車的兩把武器什麼時候換在 mind-hound.js 的 houndArm */      // V0.63：林德蠕龍兩把都是近戰那一類，照搆不搆得到換
   if (this.busy || now < this.swapAt + 0.7 || !L.hud.sl || L.hud.sl.length < 2 || (m.fl & FL.SWING)) return;
   const arms = this.weaponsOf(), d = f.d - clamp(f.chase ? 14 : 0, 0, 14); let b = this.arm, bv = this.rateAt(this.arm, d, f.turn, 1) * 1.35 + 3;
   for (const a of arms) if (a !== this.arm) { const v = this.rateAt(a, d, f.turn, 1); if (v > bv) { bv = v; b = a; } }

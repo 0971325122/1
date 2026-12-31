@@ -63,6 +63,7 @@
     if (c.look.head === 'phantom' && PA.Masque) return PA.Masque.lift();      /* 魅影（V0.43） */
     if (c.look.head === 'lindworm' && PA.WyrmFX) return PA.WyrmFX.lift();      /* 林德蠕龍（V0.63） */
     if (c.look.head === 'rose' && PA.Bloom) return PA.Bloom.lift();      /* 快樂玫瑰（V0.62） */
+    if (c.look.head === 'hound' && PA.Kennel) return PA.Kennel.lift();      /* 獵犬（V0.64） */
     if (c.look.head === 'banshee' && PA.Elegy) return PA.Elegy.lift();      /* 女妖（V0.51） */
     if (c.look.head === 'maestro' && PA.Ensemble) return PA.Ensemble.lift();      /* 樂團指揮（V0.47） */
     if (c.look.head === 'priest' && PA.Liturgy) return PA.Liturgy.lift();      /* 神父（V0.36） */
@@ -825,6 +826,7 @@
     if (e.act === ACT.BAT) { if (charOf(e).flight && charOf(e).flight.burstRadius > 0) drawWings(e, now); else drawBat(e, now); return; }      // V0.9.4：落地會炸開的飛行（夜翼君臨）是一片大紅翼
     if (PA.Yule && PA.Yule.hidden(e)) return;              // 被禮物盒吞進去了（V0.21，任何角色）：只看得到盒子
     if (PA.Masque && PA.Masque.hidden(e)) return;          // 環繞中（V0.43）：只看得到殘影
+    if (PA.Kennel && PA.Kennel.hidden(e)) return;          // 坐在車裡（V0.64，任何角色）：只看得到車
     var bossCk = null;
     if (e.act === ACT.COCOON && charOf(e).boss) { bossCk = charSkillOf(e, 'cocoon'); }      // Boss（V0.10）：牠站在繭的旁邊（打得到），只有被抓的人包在裡面
     else if (e.act === ACT.COCOON) {                       // 血繭（V0.9.4）：兩個人都包在裡面，只畫繭
@@ -832,8 +834,9 @@
       FX.drawCocoon(g, e.x + Math.cos(e.aim) * 6, e.y + Math.sin(e.aim) * 6, now - (v.grabT > 0 ? v.grabT : now), (ck0 && ck0.duration) || 4, now, true);
       return;
     }
-    if (fl & FL.DOWN) { if (inCocoon(v)) return; drawDowned(e, v, now); return; }
-    if (PA.Guise && PA.Guise.toppled(e)) { drawDowned(e, v, now); return; }      // 被四足奔行撲倒（V0.17，任何角色）：倒在地上
+    var carBody = !!charOf(e).vehicle && !!PA.Kennel;      // V0.64：車沒有倒在地上的樣子，被壓制、被撲倒照樣畫車
+    if ((fl & FL.DOWN) && !carBody) { if (inCocoon(v)) return; drawDowned(e, v, now); return; }
+    if (PA.Guise && PA.Guise.toppled(e) && !carBody) { drawDowned(e, v, now); return; }      // 被四足奔行撲倒（V0.17，任何角色）：倒在地上
     var hlv = hungerLv(e), ch = S.char(((e.cid || e.id) - 1) % 16, e.ch, hlv);      // 外套顏色看玩家編號，造型看角色；溫迪戈再看飢餓的等級（V0.7.2：越高越大、越猙獰）
     var cell = ch.cell || 16, half = cell >> 1, tall = !!ch.tall, big = cell > 16 && !tall, huge = cell > 24 && !tall, wide = ch.quartet ? 9 : (big ? 3 : 0), cdef = charOf(e), cbits = charBits(e), lift = liftOf(e);      // 體型大的角色（溫迪戈）：圖是 24×24，飢餓第 2 級起 32×32
     var up = tall ? (ch.up || 0) : 0;                      // 高個子角色的圖如果不是俯視（位置在腳底）：身上的東西（流血、寒氣、血晶）要往上移到胸口。V0.9.3 起是俯視，0      // 俯視的半人馬（V0.9.5）也是 0
@@ -1001,6 +1004,7 @@
     } else if (alH > 0) { g.fillStyle = 'rgba(10,8,16,0.4)'; g.fillRect(x - 7, y + 7, 15, 3); g.fillRect(x - 5, y + 10, 11, 1); }      // 升空（V0.9.4）：影子留在地上、小一點
     else if (ch.rider && PA.CHARACTERS.mountedOfBits(e.ps || 0)) { g.fillStyle = 'rgba(10,8,16,0.4)'; FX.pdisc(g, x + Math.round(Math.cos(e.aim) * 7) + 1, y + Math.round(Math.sin(e.aim) * 7) + 3, 8); FX.pdisc(g, x - Math.round(Math.cos(e.aim) * 8) + 1, y - Math.round(Math.sin(e.aim) * 8) + 3, 9); }      // 騎在馬上（V0.11）：影子在整匹馬底下
     else if (ch.wyrm) { g.fillStyle = 'rgba(10,8,16,0.36)'; FX.pdisc(g, x + 1, y + 3, 9); }      // 林德蠕龍（V0.63）：頭和前爪底下一圈；身體在地面那一層另外畫（wyrmfx.js）
+    else if (ch.hound) { /* 獵犬（V0.64）：影子跟著車身轉，和車身一起畫（kennel.js 的 body） */ }
     else if (ch.serpent) { /* 環繞世界之蛇（V0.19）：影子是一條盤起來的巨蛇，在地面層就畫好了（leviathan.js） */ }
     else if (ch.knight) { g.fillStyle = 'rgba(10,8,16,0.4)'; FX.pdisc(g, x - Math.round(Math.cos(e.aim) * 6) + 1, y - Math.round(Math.sin(e.aim) * 6) + 2, 10); }      // 俯視的半人馬（V0.9.5）：影子在整個身體底下
     else if (ch.lazy) { g.fillStyle = 'rgba(10,8,16,0.2)'; g.fillRect(x - 13, y + 8, 27, 11); g.fillRect(x - 16, y + 10, 33, 7); g.fillRect(x - 9, y + 19, 19, 2); }      // 食腐者之王（64×64、漂浮）：影子大而淡
@@ -1047,10 +1051,12 @@
     if (RQ && !cdef.summon) RQ.warmChar(ch);
     var kf = null;                                         // 食腐者之王：用到哪一格才算哪一格（sprites.js 的 lazySheet）
     if (ch.lazy) { kf = ch.frame(dir, pose); ch.ahead(dir, pose); }
+    if (ch.hound) hitB = 0;                                // V0.64：車沒有受擊的姿勢（火花和閃白就夠了）
     if (hitB && !white && !ch.stand && !(wlv && RQ)) hurtF = kf ? S.hurtOf(ch, kf.img, 0, 0, dir + ':' + pose, hitB - 1, ht < 0.12 ? 0 : 1, kf.data) : S.hurtOf(ch, ch.sheet, pose * cell, dir * cell, dir + ':' + pose, hitB - 1, ht < 0.12 ? 0 : 1);
     var sheet = kf ? (white ? ch.white(kf) : (wlv && RQ ? RQ.witheredFrame(kf, cell, wlv) : kf.img)) : white ? ch.white : (shadowForm && ch.dark ? ch.dark : (wlv && RQ ? RQ.withered(ch, wlv) : ch.sheet));      // 凋零的人：褪成灰色、爬滿枯萎的紋路
     var rise = cdef.summon && RQ ? RQ.riseK(now - v.spawnT) : 1;
-    if (hurtF) g.drawImage(hurtF, x - (ch.ax === undefined ? cell / 2 : ch.ax) + ox, y - (ch.ay === undefined ? cell / 2 : ch.ay) + oy);
+    if (ch.hound && PA.Kennel) PA.Kennel.body(g, e, v, now, x + ox, y + oy, ch, white);      // 獵犬（V0.64）：車身照車頭方向、砲塔照準心，分開畫、分開轉
+    else     if (hurtF) g.drawImage(hurtF, x - (ch.ax === undefined ? cell / 2 : ch.ax) + ox, y - (ch.ay === undefined ? cell / 2 : ch.ay) + oy);
     else if (kf && ch.stand) ch.blit(g, kf, x + ox, y + oy, sheet);
     else if (kf) g.drawImage(sheet, x - ch.ax + ox, y - ch.ay + oy);
     else if (tall) g.drawImage(sheet, pose * cell, dir * cell, cell, cell, x - ch.ax + ox, y - ch.ay + oy, cell, cell);      // 玩家的位置在格子裡的 (ax, ay)：俯視 = 正中間
@@ -1077,6 +1083,7 @@
     if (PA.Colossus && PA.Colossus.marked(e)) PA.Colossus.drawMark(g, e, now, x + ox, y + oy - 16 - lift);      // V0.45：頭上的請求（任何角色）
     if (PA.WyrmFX && PA.WyrmFX.marked(e, ch)) PA.WyrmFX.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.63：中毒的泡泡、往身體上擠的進度、皮行者多看的那一眼（任何角色）
     if (PA.Bloom && PA.Bloom.marked(e, ch)) PA.Bloom.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.62：頭上的小花瓣（任何角色）、狂喜與戒斷、越脹越大的頭
+    if (PA.Kennel && PA.Kennel.marked(e, ch)) PA.Kennel.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.64：被標定的框、下車的掩護（任何角色）
     if (PA.Elegy && PA.Elegy.marked(e, ch)) PA.Elegy.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.51：停在身上的蝴蝶（任何角色）、圍著她飛的蝴蝶
     if (PA.Ensemble && PA.Ensemble.marked(e, ch)) PA.Ensemble.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.47：急板的前搖（節拍器，任何角色）
     if (PA.Masque && PA.Masque.marked(e, ch)) PA.Masque.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.43：展開的武器、神明指定的人頭上的標記（只有自己看得到）
@@ -1316,6 +1323,7 @@
   }
 
   function drawBars(e, v, now, me) {
+    if (PA.Kennel && PA.Kennel.hidden(e)) return;         // 坐在車裡（V0.64）：血條和名字都不畫
     if (charOf(e).boss) return;                           // Boss（V0.10）的血條在畫面上方（hud.js）
     if (PA.Story && PA.Story.on && (!PA.Story.armed() || !charOf(e).look.foe || PA.Frontier.covered(e.x, e.y))) return;      // 劇本（V0.13）：拿著武器的時候才畫，只畫對面那一邊的；蓋在屋頂底下的不畫
     var lift = liftOf(e), x = Math.round(e.x), y = Math.round(e.y) - riseOf(e, v, now) - lift;      // 處刑的滯空、升空（V0.9.4）：血條跟著往上
@@ -1599,6 +1607,7 @@
       if (PA.WildHunt) PA.WildHunt.drawGround(g, cam, now);            // 馬蹄印、荊棘形的斬痕（V0.11）
       if (PA.DevilShot) PA.DevilShot.drawGround(g, cam, now, st.ents);      // 射擊法陣和路徑、傾洩魔彈的影子、燒焦的彈道（V0.16）
       if (PA.Guise) PA.Guise.drawGround(g, cam, now);                  // 四足奔行的抓痕、丟在地上的皮、學舌的腳印（V0.17）
+      if (PA.Kennel) PA.Kennel.drawGround(g, cam, now, st.ents);      // 煙霧彈的影子、開著的後門前面的箭頭（V0.64）
       if (PA.Leviathan) PA.Leviathan.drawGround(g, cam, now, st.ents, st.vis);      // 盤蛇影子、巨尾的影子和地裂（V0.19）
       if (PA.WyrmFX) PA.WyrmFX.drawGround(g, cam, now);                // 地上的毒液、掉在地上的龍鱗（V0.63）
       if (PA.Destiny) PA.Destiny.drawLines(g, cam, now, st.ents);      // 連結、盟約的線（V0.33）
@@ -1652,6 +1661,7 @@
         if (PA.Quartet && PA.Quartet.kindOf(PA.CHARACTERS.at(c.ch || 0)) && PA.Quartet.corpse(g, c, now, S.char(c.color, c.ch, c.qLv || 0))) continue;      // 吸血鬼、溫迪戈、巫妖、利刃（V0.37）：逐格倒下
         if (PA.WyrmFX && PA.CHARACTERS.at(c.ch || 0).look.head === 'lindworm' && PA.WyrmFX.corpse(g, c, now, S.char(c.color, c.ch))) continue;      // 林德蠕龍（V0.63）：身體從尾巴開始一節一節癱下來，頭最後才落地
         if (PA.Bloom && PA.CHARACTERS.at(c.ch || 0).look.head === 'rose' && PA.Bloom.corpse(g, c, now, S.char(c.color, c.ch))) continue;      // 快樂玫瑰（V0.62）：逐格倒下
+        if (PA.Kennel && PA.CHARACTERS.at(c.ch || 0).look.head === 'hound' && PA.Kennel.corpse(g, c, now)) continue;      // 獵犬（V0.64）：殘骸，綠燈一盞一盞滅掉
         if (PA.Elegy && PA.CHARACTERS.at(c.ch || 0).look.head === 'banshee' && PA.Elegy.corpse(g, c, now, S.char(c.color, c.ch))) continue;      // 女妖（V0.51）：逐格倒下，最後散成蝴蝶
         if (PA.Ensemble && PA.CHARACTERS.at(c.ch || 0).look.head === 'maestro' && PA.Ensemble.corpse(g, c, now, S.char(c.color, c.ch))) continue;      // 樂團指揮（V0.47）：逐格倒下，最後散成音符
         if (PA.Masque && PA.CHARACTERS.at(c.ch || 0).look.head === 'phantom' && PA.Masque.corpse(g, c, now, S.char(c.color, c.ch))) continue;      // 魅影（V0.43）：逐格倒下，最後散成碎布
@@ -1698,6 +1708,7 @@
       if (PA.Ruin) PA.Ruin.top(g, cam, now);                           // 尾跡、衝擊波、爪痕（V0.61）
       if (PA.WyrmFX) PA.WyrmFX.drawTop(g, cam, now, st.ents);          // 毒霧、飛散的鱗片、塵土（V0.63）
       if (PA.Bloom) PA.Bloom.drawTop(g, cam, now, st.ents);            // 飄的花瓣、刺出去的藤尾、笑聲（V0.62）
+      if (PA.Kennel) PA.Kennel.drawTop(g, cam, now, st.ents);          // 飛彈、煙霧彈、砲口火光、爆炸、鎖定的框（V0.64）
       if (PA.Elegy) PA.Elegy.drawTop(g, cam, now, st.ents);            // 飛著的蝴蝶、哭聲、灰燼（V0.51）
       if (PA.Ensemble) PA.Ensemble.drawTop(g, cam, now, st.ents);      // 台子的生命、音符、從頭再奏、情報的標記（V0.47）
       if (PA.Masque) PA.Masque.drawTop(g, cam, now, st.ents, st.aimPt, st.selfEnt);      // 刀光、鞭子、面具碎片、碎布、環繞的殘影、準心旁的下一把（V0.43）

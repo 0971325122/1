@@ -74,6 +74,7 @@ const LEVEL_IDS = ['easy', 'normal', 'hard'];
 
 // 各種槍想保持的交戰距離（px）
 const BAND = {
+  autocannon: [150, 330], lightmissile: [170, 400],      // 獵犬（V0.64）：射程是優勢，血很薄，離遠一點打
   shotgun: [45, 100], smg: [75, 165], pistol: [100, 210], revolver: [110, 220],
   rifle: [130, 250], lmg: [140, 270], sniper: [190, 380],
   phgun: [40, 165],               // 魅影抽到槍（V0.43）：射程 220，不用退開，下一把就是近戰了
@@ -132,19 +133,25 @@ const ARCHETYPES = [
   { c: 'happyrose', t: 'smoke', e: { h: 'helmet', b: 'light_vest', x: 'mobility' }, boss: false },
   // V0.63：林德蠕龍
   { c: 'lindworm', t: 'smoke', e: { h: 'helmet', b: 'heavy_vest', x: 'mobility' }, boss: false },
-  { c: 'lindworm', t: 'frag', e: { h: 'tac_helmet', b: 'heavy_vest', x: 'mobility' }, boss: false }
+  { c: 'lindworm', t: 'frag', e: { h: 'tac_helmet', b: 'heavy_vest', x: 'mobility' }, boss: false },
+  // V0.64：獵犬
+  { c: 'hound', t: 'frag', e: { h: 'tac_helmet', b: 'heavy_vest', x: 'mobility' }, boss: false },
+  { c: 'hound', t: 'flash', e: { h: 'helmet', b: 'light_vest', x: 'mobility' }, boss: false }
 ];
 const NAMES = ['鐵鴉', '灰狼', '赤狐', '黑熊', '夜梟', '石蜥', '鋼蠍', '野豬', '雪豹', '毒蛇', '獵鷹', '狂牛', '銀蛛', '鐵鯊', '刺蝟'];
 const NAME_PREFIX = '電腦·';
 
 // ------------------------------------------------------------------ 尋路（每張地圖算一次）
 const CELL = 8;                 // 尋路格子大小（px）：節點在 (i*8, j*8)，一格寬的走道中間一定有節點
-const NAV_R = PR + 0.6;         // 節點周圍要留多少空間才算走得過去
+const NAV_R0 = PR + 0.6;        // 節點周圍要留多少空間才算走得過去
+const ROOMY = 190;              // V0.64：一塊路線至少要這麼多個節點才算「出得去」（Nav.roomy）
+const wideCache = new Map();    // V0.64：給車輛用的（要留的空間比較大）：半徑 -> (地圖物件 -> Nav)
 const navCache = new Map();     // 地圖物件 -> Nav（V0.60 的東京每個房間各有一份地圖，但是路都一樣：用 map.tokyo 當鑰匙，大家共用一份）
 
 class Nav {
-  constructor(map) {
-    this.map = map;
+  // r（V0.64）：這份路線是給多大的身體走的（不給 = 一般人）。車輛（半徑 13）走不過一格寬的縫，要另外一份
+  constructor(map, r) {
+    this.map = map; const NAV_R = r ? r + 0.6 : NAV_R0;
     const K = this.tokyo = map.tokyo || null;          // V0.60：軌道不當成路（真的站在軌道上的人，最近的節點就是月台邊）
     const cols = this.cols = Math.floor(map.PW / CELL) + 1;
     const rows = this.rows = Math.floor(map.PH / CELL) + 1;
@@ -177,10 +184,46 @@ class Nav {
     this.heap = [];
   }
 
-  static of(map) {
-    const key = map.tokyo || map; let n = navCache.get(key);
-    if (!n) { n = new Nav(map); navCache.set(key, n); }
+  static of(map, r) {
+    const key = map.tokyo || map, cache = r > PR ? (wideCache.get(r) || (wideCache.set(r, new Map()), wideCache.get(r))) : navCache; let n = cache.get(key);
+    if (!n) { n = new Nav(map, r > PR ? r : 0); cache.set(key, n); }
     return n;
+  }
+
+  /*
+   * V0.64：節點連成幾塊、每一塊多大（第一次問才算）。車走的那一份路線會被窄的地方切成好幾塊——出生點、要去的地方落在一小塊裡面的話，車就出不來。
+   *   roomy(k)      這個節點所在的那一塊夠不夠大（至少 ROOMY 個節點，約 110 × 110 px）
+   *   spotFor(x, y) (x, y) 附近、在夠大的那一塊裡的位置；本來就是就回傳原地（找不到也回傳原地）
+   */
+  blocks() {
+    if (this.lab) return this.lab;
+    const N = this.cols * this.rows, cols = this.cols, rows = this.rows, walk = this.walk, lab = this.lab = new Int32Array(N).fill(-1), size = this.blockSize = [];
+    for (let s = 0; s < N; s++) {
+      if (!walk[s] || lab[s] >= 0) continue;
+      const c = size.length, st = [s]; let n = 0; lab[s] = c;
+      while (st.length) {
+        const k = st.pop(), i = k % cols, j = (k / cols) | 0; n++;
+        for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+          if (!di && !dj) continue; const ni = i + di, nj = j + dj; if (ni < 0 || nj < 0 || ni >= cols || nj >= rows) continue;
+          const nk = nj * cols + ni; if (!walk[nk] || lab[nk] >= 0 || (di && dj && (!walk[j * cols + ni] || !walk[nj * cols + i]))) continue;
+          lab[nk] = c; st.push(nk);
+        }
+      }
+      size.push(n);
+    }
+    return lab;
+  }
+  roomy(k) { const lab = this.blocks(); return k >= 0 && lab[k] >= 0 && this.blockSize[lab[k]] >= ROOMY; }
+  spotFor(x, y) {
+    const k = this.nearest(x, y), cols = this.cols;
+    if (k >= 0 && this.roomy(k) && Math.hypot((k % cols) * CELL - x, ((k / cols) | 0) * CELL - y) <= CELL * 1.5) return { x, y };
+    const ci = Math.round(x / CELL), cj = Math.round(y / CELL); let best = -1, bd = Infinity;
+    for (let r = 1; r <= 40 && best < 0; r++) for (let j = cj - r; j <= cj + r; j++) for (let i = ci - r; i <= ci + r; i++) {
+      if (Math.max(Math.abs(i - ci), Math.abs(j - cj)) !== r || i < 0 || j < 0 || i >= cols || j >= this.rows) continue;
+      const q = j * cols + i; if (!this.walk[q] || !this.roomy(q)) continue;
+      const d = (i * CELL - x) ** 2 + (j * CELL - y) ** 2; if (d < bd) { bd = d; best = q; }
+    }
+    return best < 0 ? { x, y } : { x: (best % cols) * CELL, y: ((best / cols) | 0) * CELL };
   }
 
   // 離 (x, y) 最近、走得到的節點（找不到回傳 -1）
@@ -363,9 +406,28 @@ class Bot {
   spare() { const w = WEAPONS[this.p.w]; return w.heft ? 20 + this.room.heftCost(this.p, w) : 20; }
   send(bits, aim) {
     this.aim = normAngle(aim);
+    if (this.p.car) bits = this.carBits(bits);            // V0.64：開車——要去的方向換成油門和轉向
     if (this.room.tk) bits = Edge.wary(this.room, this.p, bits, this.aim, this.aimD);      // V0.60
     this.room.onInput(this.p, [++this.seq, bits & CFG.IN_MAX, Math.round(this.aim * 1000) / 1000, clamp(Math.round(this.aimD || 0), 0, 2000)]);
     this.prevBits = bits;
+  }
+
+  /*
+   * V0.64：開車。電腦想的還是「往哪個方向走」（八個方向的按鍵，或 follow() 記下來的確切方向 carAng），這裡換成 W／S／A／D。
+   * 沒有要走的時候把車頭轉向目標：正面有裝甲、側面和車尾沒有。要退開的時候 carSteer 會直接倒車，車頭照樣對著敵人。
+   */
+  carBits(bits) {
+    const p = this.p, q = this.target && this.target.alive ? this.target : null;
+    return this.room.carDrive(p, bits, typeof this.carAng === 'number' ? this.carAng : undefined, q ? Math.atan2(q.y - p.y, q.x - p.x) : undefined);
+  }
+  // V0.64：坐在別人的車上——先坐著；門開著、坐夠久了或血回來了就下車；門一直關著就按 F
+  rideTick(now) {
+    const p = this.p, room = this.room, car = room.byId.get(p.air.cab), sat = now - p.air.t0;
+    if (!car || !car.car) { this.send(0, this.aim); return; }
+    const open = car.car.door === 2, slow = Math.hypot(car.cvx, car.cvy) < 25;
+    if (open && sat > 1.2 && slow && !(this.prevBits & MOVE_BITS)) { this.send(IN.LEFT, this.aim); return; }
+    if (!open && sat > 9 && now >= (this.useAt || 0)) { this.useAt = now + 2; room.onUse(p); }
+    this.send(0, this.aim);
   }
 
   // ---------------------------------------------------------------- 感知
@@ -386,7 +448,7 @@ class Bot {
       if (Math.abs(dx) > hw || Math.abs(dy) > hh) return false;
     }
     if (!(q.lw ? room.losTo(p.x, p.y, q) : room.map.lineOfSight(p.x, p.y, q.x, q.y))) return false;      // V0.63：拖著長身體的，看得到任何一節就算看得到
-    if (room.hazy && room.smoked(p.x, p.y, q.x, q.y)) return false;
+    if (room.hazy && room.smoked(p.x, p.y, q.x, q.y, p, q)) return false;
     return true;
   }
 
@@ -450,6 +512,8 @@ class Bot {
       return;
     }
     if (!this.wasAlive) { this.reset(); this.wasAlive = true; this.aim = p.aim; this.stuckX = p.x; this.stuckY = p.y; this.stuckAt = now; }
+    this.carAng = null;
+    if (p.air && p.air.cab) { this.rideTick(now); return; }      // V0.64：坐在車上
 
     this.order = OrderBot.of(this);                       // V0.42：隊長的指令（沒有就是 null，下面全部照舊）
     // 感知：每 3 個 tick 全面掃一次，其他 tick 只追蹤目前的目標
@@ -782,7 +846,7 @@ class Bot {
     const busySwap = now < p.swapUntil;
     if (w.type === 'gun') {
       const band = BAND[w.id] || [110, 220];
-      const lowHp = p.hp < 35 && L.cover >= 0.5;
+      const lowHp = (p.car ? p.hp < p.maxHp * 0.4 : p.hp < 35) && L.cover >= 0.5;
       // 位置
       if (now < this.retreatUntil || (lowHp && dist < band[1])) {
         move = { dir: this.awayDir(toQ) }; sprint = true;
@@ -794,8 +858,9 @@ class Bot {
         move = null;
         bits |= IN.ALT;                         // 狙擊槍：站穩瞄準
       } else {
-        move = this.strafe(toQ, now);
+        move = p.car ? null : this.strafe(toQ, now);      // V0.64：車不橫著走（側面沒有裝甲）——停下來把車頭對著他（send 的 carBits）
       }
+      if (p.car && now < this.retreatUntil && now >= p.car.boostAt && !(this.prevBits & IN.FLY)) bits |= IN.FLY;      // 要撤了就開全速
       // 開火
       const canShoot = ready && !invuln && !busySwap && dist <= w.range * 0.95 && (a || w.noAmmo);     // 不耗彈藥的槍（夜宴）沒有彈藥資料
       const tol = Math.max(3 * D2R, Math.atan2(7, dist)) + (w.pellets > 1 ? 4 * D2R : 0);
@@ -809,7 +874,7 @@ class Bot {
             on = this.burstOn;
           }
           if (on) { bits |= IN.FIRE; if (!(this.prevBits & IN.FIRE)) this.stats.shots++; }
-        } else if (!(this.prevBits & IN.FIRE) && now >= p.nextFire[p.w] && now >= this.semiAt) {
+        } else if (!(this.prevBits & IN.FIRE) && now >= p.nextFire[p.w] && now >= this.semiAt && (!w.missile || (p.car && p.car.lock && p.car.lock.got))) {      // V0.64：飛彈等鎖定了才射
           bits |= IN.FIRE; this.stats.shots++;
           this.semiAt = now + L.semiGap * (0.6 + this.rnd() * 0.8);
         }
@@ -852,6 +917,11 @@ class Bot {
   charSkillMove(k, q, dist, aimErr, clear, now) {
     const p = this.p, room = this.room;
     switch (k.kind) {
+      // V0.64（獵犬）：煙霧彈——挨打了、血不多：往自己和他中間打一顆（一次一顆，連著打就是一道牆）；
+      //   標定——看得到、在射程裡就標；後門——沒有隊友的模式是自動維修：血少、他離得遠才修。有隊友的模式一般電腦不開門（夢魘才會載人）
+      case 'smokeshot': { if (!p.car || p.car.smk <= 0 || now < p.car.smkAt || p.hp > p.maxHp * 0.7 || now - (p.hurtT || -9) > 1.5 || dist < 70) return null; this.aimD = Math.max(k.minRange, Math.min(k.range, dist * 0.45)); return { move: { dir: this.awayDir(Math.atan2(q.y - p.y, q.x - p.x)) } }; }
+      case 'designate': return dist <= k.range - 20 && dist > 90 && aimErr < 0.2 && !q.tgt ? { move: null } : null;
+      case 'ramp': return !room.hasMates() && p.car && !p.car.fix && p.hp <= p.maxHp - 15 && dist > 260 && now - (p.hurtT || -9) > 2 ? { move: null } : null;
       case 'bloodnight':                                  // 層數夠、目標在血河的範圍內
         return p.bf && p.bf.n >= k.cost && dist <= k.radius * 0.75 && room.map.lineOfSight(p.x, p.y, q.x, q.y) ? { move: { x: q.x, y: q.y } } : null;
       case 'hurl':                                        // 武器在手上、目標在擲得到的距離（飢餓的等級會讓它變遠）、中間沒有牆
@@ -1091,7 +1161,10 @@ class Bot {
       else if (w.type === 'melee' && (melee < 0 || w.range > WEAPONS[melee].range)) melee = i;
     }
     let want = p.w;
-    if (q) {
+    if (q && p.car && gun >= 0) {                         // V0.64：遠的用飛彈（還有彈、鎖得到），近了、打完了換回自動砲
+      const dist = Math.hypot(q.x - p.x, q.y - p.y), mi = p.slots.find((i) => WEAPONS[i].missile), ci = p.slots.find((i) => WEAPONS[i].spool), ma = mi >= 0 ? p.ammo[mi] : null;
+      if (mi >= 0 && ci >= 0) want = ma && ma.mag > 0 && dist > WEAPONS[mi].missile.minLock + (p.w === mi ? 15 : 50) && dist < WEAPONS[mi].range - 30 ? mi : ci;
+    } else if (q) {
       const dist = Math.hypot(q.x - p.x, q.y - p.y);
       const cur = WEAPONS[p.w];
       if (gun >= 0 && melee >= 0) {
@@ -1123,8 +1196,9 @@ class Bot {
     const ga = gunIdx >= 0 && gunIdx !== undefined ? p.ammo[gunIdx] : null;
     const noAmmo = ga ? ga.mag + ga.res === 0 : false;
     const lowAmmo = ga ? ga.res < WEAPONS[gunIdx].mag : false;
-    if (p.hp < 55 || noAmmo || lowAmmo || p.armor === 0) {
-      const g = this.findSupply(now, p.hp < 55, noAmmo || lowAmmo, p.armor === 0);
+    const hurt = p.car ? p.hp < p.maxHp * 0.6 : p.hp < 55;      // V0.64：車的生命上限只有 50，照比例算（不然它永遠覺得自己該去補血，停在補給箱旁邊不走）
+    if (hurt || noAmmo || lowAmmo || (p.armor === 0 && !p.car)) {
+      const g = this.findSupply(now, hurt, noAmmo || lowAmmo, p.armor === 0);
       if (g) return g;
     }
     // 剛被打：往攻擊方向找
@@ -1338,12 +1412,13 @@ class Bot {
 
   // ---------------------------------------------------------------- 移動
   steerDir(ang) {
-    const p = this.p, map = this.room.map;
+    const p = this.p, map = this.room.map, R = PR, look = 3.5;
+    if (p.car) { this.carAng = ang; return DIRS[((Math.round(ang / (Math.PI / 4)) % 8) + 8) % 8].bits; }      // V0.64：車照確切的方向開（carBits），不用挑八個方向裡哪一個沒被擋住——擋住了 stepCar 自己會順著滑
     let best = 0, bestS = -Infinity;
     for (const d of DIRS) {
       let s = Math.cos(angDiff(d.a, ang));
       if (s < -0.1) continue;
-      if (map.circleBlocked(p.x + d.cx * 3.5, p.y + d.cy * 3.5, PR)) s -= 1.6;
+      if (map.circleBlocked(p.x + d.cx * look, p.y + d.cy * look, R)) s -= 1.6;
       if (s > bestS) { bestS = s; best = d.bits; }
     }
     return bestS > -0.5 ? best : 0;
@@ -1353,16 +1428,16 @@ class Bot {
     const p = this.p, map = this.room.map;
     if (p.hopN !== this.hopN) { this.hopN = p.hopN; this.path = null; this.repathAt = 0; }      // V0.60：到了另一層，路重新找
     if (this.room.tk) { const q = this.room.tk; if (this.room.tkSafe(p)) return 0; if (q.K.onTrack(p.x, p.y)) return this.steerDir(p.y < (q.K.train.y0 + 2) * 16 ? -Math.PI / 2 : Math.PI / 2); }      // 坐車的時候不動；掉在軌道上先爬上來
-    const dGoal = Math.hypot(x - p.x, y - p.y);
-    if (dGoal < 4) return 0;
+    const dGoal = Math.hypot(x - p.x, y - p.y), R = p.car ? this.room.walkR(p) : PR, nav = Nav.of(map, R);      // V0.64：車走另一份路線（一格寬的縫過不去）
+    if (dGoal < (p.car ? 10 : 4)) return 0;
     // 直接走得到就不用尋路
-    if (dGoal < 140 && segClear(map, p.x, p.y, x, y, PR)) {
+    if (dGoal < 140 && segClear(map, p.x, p.y, x, y, R)) {
       this.path = null;
       return this.steerDir(Math.atan2(y - p.y, x - p.x));
     }
     const moved = !this.pathTo || Math.hypot(this.pathTo.x - x, this.pathTo.y - y) > 28;
     if (!this.path || now >= this.repathAt || moved || this.pathI >= this.path.length) {
-      this.path = Nav.of(map).find(p.x, p.y, x, y);
+      this.path = nav.find(p.x, p.y, x, y);
       this.pathI = 0; this.pathTo = { x, y };
       this.repathAt = now + 0.6 + this.rnd() * 0.5;
       this.stats.paths++;
@@ -1370,11 +1445,11 @@ class Bot {
     }
     const path = this.path;
     // 走到的路徑點就跳過
-    while (this.pathI < path.length - 2 && Math.hypot(path[this.pathI] - p.x, path[this.pathI + 1] - p.y) < 5) this.pathI += 2;
+    while (this.pathI < path.length - 2 && Math.hypot(path[this.pathI] - p.x, path[this.pathI + 1] - p.y) < (p.car ? 9 : 5)) this.pathI += 2;
     // 往前看：直線走得到的最遠路徑點
     let ti = this.pathI;
     for (let j = this.pathI + 2; j < Math.min(path.length, this.pathI + 14); j += 2) {
-      if (segClear(map, p.x, p.y, path[j], path[j + 1], PR)) ti = j; else break;
+      if (segClear(map, p.x, p.y, path[j], path[j + 1], R)) ti = j; else break;
     }
     const tx = path[ti], ty = path[ti + 1];
     if (ti === path.length - 2 && Math.hypot(tx - p.x, ty - p.y) < 4) return 0;

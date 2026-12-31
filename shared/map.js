@@ -305,7 +305,90 @@
     if (sunk(p.x, Y) <= cap) { o.x = p.x; return o; }
     o.x = p.x; o.y = p.y; return o;
   }
+  /*
+   * 車輛（V0.64，角色資料的 vehicle → eq.car；伺服器和瀏覽器的移動預測共用）：W／S 是油門和倒車，A／D 是車身往左、往右轉，有慣性。
+   *   p.ch 車頭方向（弧度）、p.cvx / p.cvy 速度（px/s）。這三個數字跟著玩家走，伺服器每一次快照都送給本人（me.car）。
+   *   speedMult = moveMods 算出來的倍率（角色的移速、緩速都在裡面）；0 = 動不了（暈眩、定身、被抓住）：速度直接歸零。
+   *   eq.cap = 這一刻的最高速度再乘多少（「全速」、開著後門；沒寫 = 1）；eq.acc = 加速再乘多少（「全速」）。
+   *   最高速度 = BASE_SPEED × speedMult × cap；倒車 = 它的 reverse 倍；靜止到全速 accelTime 秒。
+   *   轉向：原地最快（turn 度／秒），越快越慢（turnFast）。車身轉了，原本的速度不會馬上跟著轉——垂直車身的那一部分照 grip 慢慢消掉，
+   *   速度越快抓地越差（gripFast），所以高速轉彎會側滑。
+   *   撞牆：撞進牆的那一部分速度沒了；撞得夠正（損失超過 crash 成）而且夠快（撞掉的速度超過 crashSpeed）整個歸零——很慢的時候只會貼著牆滑，不然卡在門框上出不來。p.bump = 這一步撞掉了多少速度（px/s，沒撞 = 0；只給音效用）。
+   * 不看體力、不能衝刺。
+   */
+  var D2R = Math.PI / 180;
+  function stepCar(p, bits, speedMult, eq) {
+    var IN = CFG.IN, DT = CFG.DT, C = eq.car;
+    var th = ((bits & IN.UP) ? 1 : 0) - ((bits & IN.DOWN) ? 1 : 0), tn = ((bits & IN.RIGHT) ? 1 : 0) - ((bits & IN.LEFT) ? 1 : 0);
+    if (typeof p.ch !== 'number') { p.ch = 0; p.cvx = 0; p.cvy = 0; }
+    p.st = (eq && eq.stMax) || CFG.STAMINA_MAX; p.ex = 0; p.sprinting = false; p.bump = 0;
+    if (!(speedMult > 0)) { p.cvx = 0; p.cvy = 0; p.moving = false; return p; }
+    var top = CFG.BASE_SPEED * speedMult * (eq.cap || 1), rev = top * C.reverse, ref = CFG.BASE_SPEED * (eq.moveMult || 1);
+    var c = Math.cos(p.ch), s = Math.sin(p.ch), f = p.cvx * c + p.cvy * s, k = Math.min(1, Math.abs(f) / (ref || 1));
+    if (tn) {
+      p.ch += tn * (C.turn + (C.turnFast - C.turn) * k) * D2R * DT;
+      if (p.ch > Math.PI) p.ch -= Math.PI * 2; else if (p.ch <= -Math.PI) p.ch += Math.PI * 2;
+      c = Math.cos(p.ch); s = Math.sin(p.ch); f = p.cvx * c + p.cvy * s;
+    }
+    var l = -p.cvx * s + p.cvy * c, acc = ref / C.accelTime * (eq.acc || 1) * DT, brk = C.brake * DT;
+    if (th > 0) f = f < 0 ? Math.min(0, f + brk) : (f > top ? Math.max(top, f - brk) : Math.min(top, f + acc));
+    else if (th < 0) f = f > 0 ? Math.max(0, f - brk) : (f < -rev ? Math.min(-rev, f + brk) : Math.max(-rev, f - acc));
+    else f = f > 0 ? Math.max(0, f - C.coast * DT) : Math.min(0, f + C.coast * DT);
+    if (f > top) f = Math.max(top, f - brk);
+    l *= Math.exp(-(C.grip + (C.gripFast - C.grip) * k) * DT);
+    if (Math.abs(l) < 0.5) l = 0;
+    p.cvx = f * c - l * s; p.cvy = f * s + l * c;
+    var dx = p.cvx * DT, dy = p.cvy * DT, mv = Math.sqrt(dx * dx + dy * dy);
+    if (mv > 1e-6) {
+      var was = loose; if (hasGap) loose = true;
+      var pr = (eq && eq.r) || CFG.PLAYER_R, o = moveCircle(p.x, p.y, dx, dy, pr);
+      if (hasGap) { loose = was; o = walkGap(p, o); }
+      var ax = o.x - p.x, ay = o.y - p.y, lx = dx - ax, ly = dy - ay, lost = Math.sqrt(lx * lx + ly * ly);
+      if (lost > 0.02) {
+        p.bump = lost / DT;
+        if (lost > mv * C.crash && p.bump > C.crashSpeed) { p.cvx = 0; p.cvy = 0; } else { p.cvx = ax / DT; p.cvy = ay / DT; }
+        // 被門框擋住：踩著油門、幾乎動不了的時候，看左右 assist px 以內有沒有過得去的地方，有就用 slide 的速度往那邊靠——
+        // 門只比車寬一點點，沒有這一步的話差幾個像素就整輛卡在門框上。正對著一整面牆（左右都沒有路）不會滑
+        var am = Math.sqrt(ax * ax + ay * ay);
+        if (th && C.slide > 0 && am < C.slide * DT) {
+          var hx = th > 0 ? c : -c, hy = th > 0 ? s : -s, side = 0, kk, sd, tx, ty;
+          for (kk = 3; kk <= C.assist && !side; kk += 3) for (sd = 1; sd >= -1 && !side; sd -= 2) {
+            tx = o.x - hy * kk * sd; ty = o.y + hx * kk * sd;
+            if (!circleBlocked(tx, ty, pr) && !circleBlocked(tx + hx * 8, ty + hy * 8, pr)) side = sd;
+          }
+          if (side) {
+            var ox = o.x, oy = o.y, o2 = moveCircle(ox, oy, -hy * side * C.slide * DT, hx * side * C.slide * DT, pr);
+            if (hasGap) o2 = walkGap({ x: ox, y: oy }, o2);
+            o = o2; p.cvx = (o.x - p.x) / DT; p.cvy = (o.y - p.y) / DT;
+          }
+        }
+      }
+      p.x = o.x; p.y = o.y;
+    }
+    p.moving = p.cvx * p.cvx + p.cvy * p.cvy > 16;
+    return p;
+  }
+  /*
+   * 車輛的「往這個方向開」：手機的搖桿、電腦對手給的是方向，換成 W／S／A／D。回傳輸入位元（只有方向的那四個）。
+   *   ch 現在的車頭方向、want 想去的方向（弧度）、speed 現在往前的速度（px/s；倒車中給 0）；back = 可以用倒車（想去的方向在正後方的時候）。
+   * 差一點點就不轉（不然會左右抖）；差一些就放開油門邊滑邊轉；差很多而且還很快就先煞車，停下來原地轉——不然會甩出去。
+   */
+  function carSteer(ch, want, speed, back) {
+    var IN = CFG.IN, d = want - ch, bits = 0;
+    while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
+    var a = Math.abs(d);
+    if (back && a > 2.5) {                                  // 幾乎在正後方：直接倒車，車尾對著那邊
+      var r = d > 0 ? d - Math.PI : d + Math.PI;
+      if (Math.abs(r) > 0.07) bits |= r > 0 ? IN.RIGHT : IN.LEFT;
+      return bits | IN.DOWN;
+    }
+    if (a > 0.05) bits |= d > 0 ? IN.RIGHT : IN.LEFT;
+    if (a < 0.4 || (a < 1 && speed < 35)) bits |= IN.UP;   // 對得差不多才踩油門；差一些就慢慢邊走邊轉
+    else if (a > 1 && speed > 45) bits |= IN.DOWN;          // 差很多而且還很快：先煞車，停下來原地轉
+    return bits;
+  }
   function stepPlayer(p, bits, speedMult, canSprint, eq) {
+    if (eq && eq.car) return stepCar(p, bits, speedMult, eq);
     var IN = CFG.IN, DT = CFG.DT;
     var mx = ((bits & IN.RIGHT) ? 1 : 0) - ((bits & IN.LEFT) ? 1 : 0);
     var my = ((bits & IN.DOWN) ? 1 : 0) - ((bits & IN.UP) ? 1 : 0);
@@ -347,7 +430,7 @@
     floorOf: function (x, y) { return def.floorAt ? def.floorAt(x, y) : 0; },
     hasGap: hasGap, sunk: sunk, gapAt: gapAt,                                   // V0.60：半空
     get loose() { return loose; }, set loose(v) { loose = !!v && hasGap; },
-    raycast: raycast, lineOfSight: lineOfSight, stepPlayer: stepPlayer,
+    raycast: raycast, lineOfSight: lineOfSight, stepPlayer: stepPlayer, carSteer: carSteer,      // carSteer：V0.64
     ascii: function () { return raw.g.map(function (r) { return r.join(''); }).join('\n'); }
   };
   } // createMap

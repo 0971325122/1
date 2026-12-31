@@ -45,6 +45,7 @@
   var ax = { id: -1, sx: 0, sy: 0, dx: 0, dy: 0, drag: false };               // 附屬技能鈕（V0.8）
   var defer = [false, false, false];                                          // 這一格的技能是「放開才施放」（巫妖的技能）：按住時先不送按鍵
   var LICHK = { condole: 1, lament: 1, orbit: 1, furioso: 1, guide: 1, utter: 1, firewave: 1, whisper: 1, gravearms: 1, vortex: 1, dread: 1, tether: 1, rite: 1, blight: 1, doom: 1, assault: 1, cocoon: 1, verdict: 1, impale: 1, crusade: 1, sever: 1, kiss: 1, abyss: 1, pride: 1, wrath: 1, envy: 1, mimic: 1, seeker: 1, downpour: 1, seventh: 1, kekkai: 1, homura: 1 };   // V0.27：尊神之名（落點）、森羅炎象（方向）。V0.9.2：暗黑強襲也是（拖曳決定準心指著誰；沒拖就自動挑搆得到的敵人）；V0.9.4：繭中謁見也是（拖曳決定血絲往哪裡甩）      // V0.9.5：品牌經理的四招也是（拖曳決定落點、目標、衝鋒的方向）
+  LICHK.smokeshot = LICHK.designate = 1;      // V0.64（獵犬）：煙霧彈（拖曳決定方向和遠近）、標定（準心要指著敵人）也是放開才施放
   LICHK.thrust = LICHK.pop = 1;      // V0.62（快樂玫瑰）：鑽心之愉（方向）、小腦袋瓜要爆炸嘍（準心要指著滿層的人）也是放開才施放；沒拖就自動挑搆得到的敵人
   var PRIESTK = { judgment: 1, torment: 1, erase: 1 }; LICHK.judgment = LICHK.torment = LICHK.erase = 1;      // V0.36（神父）：審判（落點）、受刑吧／Shift+Delete（準心要指在敵人附近）也是放開才施放；沒拖就自動挑搆得到的敵人
   // V0.9.1：食腐者之王的三個技能也是放開才施放（拖曳決定落點）
@@ -515,7 +516,7 @@
   }
   // V0.62：正要放「小腦袋瓜要爆炸嘍」——只挑快感滿層的人
   function popHeld() { for (var i = 0; i < 3; i++) { var d = curSkills[i]; if ((sk[i] >= 0 || latch.k[i]) && d && d.k && d.k.kind === 'pop') return true; } return false; }
-  function ripe(id) { var l = PA.Net.bl || [], n = view.char && view.char.thrill ? view.char.thrill.need : 3, i; for (i = 0; i < l.length; i++) if (l[i][0] === id) return l[i][1] >= n; return false; }
+  function ripe(id) { var l = PA.Net.bl || [], n = view.ch && view.ch.thrill ? view.ch.thrill.need : 3, i; for (i = 0; i < l.length; i++) if (l[i][0] === id) return l[i][1] >= n; return false; }
   function pickTarget(range) {
     var me = view.me, ents = view.ents, cam = view.cam, i, e, pop = popHeld();
     if (!me || !me.alive || !ents || !cam) return null;
@@ -596,7 +597,9 @@
   // ------------------------------------------------------------------ 每個模擬步：把觸控狀態變成輸入位元（併進鍵盤滑鼠的位元）
   function bits(b) {
     if (!active) return b;
-    if (mv.id >= 0 && mv.mag > MOVE_DEAD) {
+    var cp = view.ch && view.ch.vehicle && PA.Net.carPred ? PA.Net.carPred() : null;      // V0.64：開車——搖桿推哪裡，車頭就自己轉向哪裡（推向正後方是倒車）
+    if (cp && mv.id >= 0 && mv.mag > MOVE_DEAD) b |= PA.MAP.carSteer(cp.ch, mv.ang, Math.max(0, cp.cvx * Math.cos(cp.ch) + cp.cvy * Math.sin(cp.ch)), true);
+    else if (mv.id >= 0 && mv.mag > MOVE_DEAD) {
       var o = Math.round(mv.ang / (Math.PI / 4));
       b |= OCT[((o % 8) + 8) % 8];
       if (mv.mag >= SPRINT_AT && fs.id < 0) b |= IN.SPRINT;
@@ -718,6 +721,8 @@
       var again = kk && h.dg && h.dg[0] === kk.uid && h.dg[1] > 0 && h.dg[2] > 0 && h.alive ? h.dg : null;      // 衝刺之後還可以再衝（V0.9.2）：按鈕上寫還能衝幾次
       cls(b, 'again', !!again);
       var nt = again ? '×' + again[2] : (cn > 0.05 ? (cn >= 1 ? String(Math.ceil(cn)) : cn.toFixed(1)) : (lack >= 1 && !mine ? '-' + lack : ''));
+      if (kk && kk.kind === 'smokeshot' && h.kennel && h.kennel.on && h.kennel.smk > 0 && h.alive) nt = '×' + h.kennel.smk;      // V0.64：煙霧彈還剩幾顆
+      if (kk && kk.kind === 'ramp' && h.kennel && h.kennel.on && h.kennel.fix > 0) nt = String(Math.ceil(h.kennel.fix));
       if (last['n' + i] !== nt) { last['n' + i] = nt; b.num.textContent = nt; }
       // V0.16：契約還沒解除——鎖鏈纏著（和 HUD 同一套影格，HUD.chainF：null 沒有、0 纏住、1 ~ 5 碎開）
       var chf = PA.HUD && PA.HUD.chainF !== undefined ? PA.HUD.chainF : null;
@@ -736,11 +741,11 @@
     }
 
     // 角色的飛行：有飛行的角色才顯示；沒有血宴時不亮
-    var fdef = (h.char && (h.char.flight || h.char.slide) && h.fc >= 0) ? h.char.flight || h.char.slide : null, fid = fdef ? h.char.id : '';
+    var fdef = (h.char && (h.char.flight || h.char.slide || (h.char.vehicle && h.char.vehicle.boost)) && h.fc >= 0) ? h.char.flight || h.char.slide || h.char.vehicle.boost : null, fid = fdef ? h.char.id : '';      // V0.64：車輛的「全速」
     if (last.fly !== fid) {
       last.fly = fid;
       cls(el.fly, 'hidden', !fdef);
-      if (fdef) drawIcon(el.fly.cv, 'cfly', h.char.slide ? 'slide' : 'bat'); else clearIcon(el.fly.cv);
+      if (fdef) drawIcon(el.fly.cv, 'cfly', h.char.vehicle ? 'boost' : h.char.slide ? 'slide' : 'bat'); else clearIcon(el.fly.cv);
       el.fly.title = fdef ? fdef.name : '';
     }
     if (fdef) {

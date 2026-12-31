@@ -61,7 +61,7 @@ function makeNightmare(room, p, rnd) {
       let a = aim % TAU; if (a > Math.PI) a -= TAU; else if (a < -Math.PI) a += TAU;
       eye.look.aim = a; eye.look.aimD = d || 0;                    // 鏡頭會往準心的方向偏
       const msg = [++seq, bits & CFG.IN_MAX, Math.round(a * 1000) / 1000, Math.max(0, Math.min(2000, Math.round(d || 0)))];
-      todo.push(() => { if (room.tk) msg[1] = Edge.wary(room, p, msg[1], msg[2], msg[3]); room.onInput(p, msg); });      // Edge（V0.60）：手指按下去之前看一眼，不自己衝下塔
+      todo.push(() => { if (room.tk) msg[1] = Edge.wary(room, p, msg[1], msg[2], msg[3]); if ((p.car || (p.air && p.air.cab)) && room.carDrive) msg[1] = room.carDrive(p, msg[1], undefined, msg[2]); room.onInput(p, msg); });      // carDrive（V0.64）：開車的時候，要走的方向換成油門和轉向；沒有要走就把車頭轉向準心      // Edge（V0.60）：手指按下去之前看一眼，不自己衝下塔
     },
     weapon(i) { todo.push(() => room.onSwitch(p, i)); }, reload() { todo.push(() => room.onReload(p)); },
     use(i) { todo.push(() => room.onUse(p, i)); }, cut() { todo.push(() => room.onUse(p)); }, pick(i) { todo.push(() => { if (room.onPick) room.onPick(p, i); }); },

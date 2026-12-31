@@ -175,7 +175,7 @@ const row = (viewer, q) => viewer.snap.p.find((r) => r[0] === q.id);
     const a = go(false), b = go(true); for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) { let k = 0; while (a[i][k] === b[i][k]) k++; throw new Error('第 ' + i + ' 刻洩漏：…' + a[i].slice(Math.max(0, k - 60), k + 60) + '…／…' + b[i].slice(Math.max(0, k - 60), k + 60) + '…'); }
   });
   await test('每一種事件都分過類：會洩漏狀態的在 HUSH 裡；HUSH 沒有寫錯的名字', () => {
-    const fs = require('fs'), path = require('path'), names = new Set(); for (const f of fs.readdirSync(path.join(__dirname, '../server')).filter((f) => f.endsWith('.js'))) { const s = fs.readFileSync(path.join(__dirname, '../server', f), 'utf8'); for (const m of s.matchAll(/(?:events\.push\(|ev = |he = |e = )\[+'([a-z0-9]+)'/g)) names.add(m[1]); for (const m of s.matchAll(/\['([a-z0-9]+)', [a-z]/g)) names.add(m[1]); }
+    const fs = require('fs'), path = require('path'), names = new Set(); for (const f of fs.readdirSync(path.join(__dirname, '../server')).filter((f) => f.endsWith('.js'))) { const s = fs.readFileSync(path.join(__dirname, '../server', f), 'utf8'); for (const m of s.matchAll(/(?:events\.push\(|ev = |he = |e = )\[+'([A-Za-z0-9]+)'/g)) names.add(m[1]); for (const m of s.matchAll(/\['([A-Za-z0-9]+)', [a-z]/g)) names.add(m[1]);      /* V0.64：獵犬的事件是大寫 A 開頭 */ }
     for (const k in Opera.HUSH) assert(names.has(k), 'HUSH 裡的「' + k + '」沒有人送');
     for (const k of ['bf', 'mk', 'mu', 'ov', 'gd', 'vma', 'xn', 'crv', 'eat']) assert(Opera.HUSH[k], k);
   });

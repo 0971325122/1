@@ -139,6 +139,8 @@
   var BL = PA.Bloom;
   // V0.63（林德蠕龍）：身體、龍鱗、毒液都在 public/js/wyrmfx.js；事件格式在 server/lindworm.js 開頭。用同一個 ctx
   var WY = PA.WyrmFX;
+  // V0.64（獵犬）：車身與砲塔、飛彈、煙霧彈、鎖定的框都在 public/js/kennel.js；事件格式在 server/hound.js 開頭。用同一個 ctx
+  var KN = PA.Kennel;
   // V0.36（神父）：巨錘、釘與 Close、審判、受刑吧、Shift+Delete、系統視窗都在 public/js/liturgy.js；事件格式在 server/priest.js 開頭
   var LT = PA.Liturgy, TCTX = { V: V, entOf: entOf, posOf: posOf, charOfId: charOfId, nameOf: nameOf, HUD: HUD, me: 0, quiet: false };
   function tctx(quiet) { TCTX.me = Net.myId; TCTX.quiet = !!quiet; return TCTX; }
@@ -226,12 +228,13 @@
   function atEdge(m) { return !(Touch && Touch.active) && (m.x <= EDGE || m.y <= EDGE || m.x >= View.w - EDGE || m.y >= View.h - EDGE); }
   function updateZoom(dt, t) {
     var act = Net.joined ? Net.myAct() : 0, want = 1;
+    if (KN && Net.joined && Net.char && Net.char.vehicle && (entOf(Net.myId) || {}).alive) want = KN.zoom(Net.char);      // V0.64：車輛的視野比較遠（伺服器的 server/sight.js 用同一個倍率）；下面的 else if 都輪不到車
     if (act === ACT.CHARGE_EXECUTE || act === ACT.AIR || act === ACT.LAND) { want = (SK.execute && SK.execute.viewZoom) || 1.5; zoomHold = t + 0.35; }
     else if (Net.joined && W[Net.weapon] && W[Net.weapon].tail && (entOf(Net.myId) || {}).alive) want = W[Net.weapon].tail.viewZoom || 1;      // 拿著巨尾（V0.19）：落點最遠 320 px，視野要夠大才指得到、也看得到尾巴揚起來
     else if (act === ACT.FOCUS) want = (SK.headshot && SK.headshot.viewZoom) || 1.35;
     else if (act === ACT.CHAR_HOLD) { var hk0 = Net.char ? PA.CHARACTERS.holdSkill(Net.char) : null; want = (hk0 && hk0.viewZoom) || 1.5; zoomHold = t + 0.5; }   // 按住角色技能瞄準：視野擴大，放開後等坍縮結算再拉回來
     else if (hurlZoomed(act)) { want = hurlMods().hurlZoom; zoomHold = t + 0.5; }      // V0.44：毀滅之戟蓄力（飢餓第 3 級起射程超出平常的畫面）
-    else if (t < zoomHold) want = viewZ;                 // 落地後停一下再拉回來
+    else if (t < zoomHold && want === 1) want = viewZ;   // 落地後停一下再拉回來
     viewZ += (want - viewZ) * (1 - Math.exp(-(want > viewZ ? 5 : 7) * dt));
     if (Math.abs(want - viewZ) < 0.004) viewZ = want;
     var w = Math.round(CFG.VIEW_W * viewZ / 2) * 2, h = Math.round(w * CFG.VIEW_H / CFG.VIEW_W);
@@ -349,8 +352,8 @@
   // 現在這一下是誰打的：殘留用那個角色的材質（穿著皮的皮行者照他看起來的樣子，不會露餡）
   function matOf(id) { var a = entOf(id); var c = a ? shownAs(a) : charOfId(id); return RS.of(c, a && c && c.sets ? PA.CHARACTERS.setOfBits(c, a.ps || 0) : 0); }
   function onHit(e, t, quiet) {
-    RS.cur = e[2] ? matOf(e[2]) : null;
-    try { hitBody(e, t, quiet); } finally { RS.cur = null; }
+    RS.cur = e[2] ? matOf(e[2]) : null; FX.dry = !!(KN && KN.isHound(charOfId(e[1])));      // V0.64：被打的是車——不噴血（火花由 Aar 事件另外放）
+    try { hitBody(e, t, quiet); } finally { RS.cur = null; FX.dry = false; }
   }
   function hitBody(e, t, quiet) {
     var id = e[1], att = e[2], dmg = e[3], hx = e[4], hy = e[5], dir = e[6], hw = e[7], res = e[8];
@@ -966,10 +969,11 @@
 
   // 角色技能的特效照施放的人的材質留殘留（V0.31）；其他事件的第二欄不一定是施放的人，各自指定
   function onEvent(e) {
-    if (e[0] !== 'cs') { eventBody(e); return; }
+    if (e[0] !== 'cs') { eventBody(e); FX.dry = false; return; }
     RS.cur = matOf(e[1]); try { eventBody(e); } finally { RS.cur = null; }
   }
   function eventBody(e) {
+    FX.dry = false;
     var t = nowS(), type = e[0], id = e[1], v, p, me = Net.myId, quiet = document.hidden, ent, tv, tp, sk, Wp;
     switch (type) {
       case 'sy': if (ST) ST.event(e); break;               // 劇本（V0.13）
@@ -985,8 +989,10 @@
         for (var i = 0; i < list.length; i += 2) { var vb = FX.addBullet(list[i], id, wi, x, y - (skp ? 14 : 0), list[i + 1], byShade); if (vb && skp) { vb.sp = skp.speed; vb.max = skp.range; }
           if (vb && e[6] !== 3 && e[7] > 0) vb.max = e[7];      // V0.12：這一發的射程比武器資料寫的遠（被動 craving 的攻擊範圍）——照伺服器說的飛
           if (vb && Wp.moth) vb.mt = e[6] === 5 ? 2 : 1;      // V0.51：這一發附的是生蝶還是死蝶
-          if (vb) { vb.hx = vb.hy = undefined; if (Wp.bolt && PA.Requiem) { var bh = PA.Requiem.spot(x, y, a0, v.kMv ? 'BOLT_MOVE' : 'BOLT', 0, 'tip'); vb.hx = bh.x - vb.x; vb.hy = bh.y - vb.y; } }      // 食腐者之王的法術：看起來從杖頂飛出來（requiem.js 的 bolt）
+          if (vb && Wp.turret && KN) KN.muzzle(vb, id, x, y, list[i + 1]);      // V0.64：架在砲塔上的武器，看起來從砲口出去
+          else if (vb) { vb.hx = vb.hy = undefined; if (Wp.bolt && PA.Requiem) { var bh = PA.Requiem.spot(x, y, a0, v.kMv ? 'BOLT_MOVE' : 'BOLT', 0, 'tip'); vb.hx = bh.x - vb.x; vb.hy = bh.y - vb.y; } }      // 食腐者之王的法術：看起來從杖頂飛出來（requiem.js 的 bolt）
         }
+        if (Wp.turret && KN && e[6] !== 3) { KN.onShot(id, wi, x, y, a0, t, bctx(quiet)); break; }      // V0.64：自動砲——砲口火光、拋殼、後座
         if (pap) {                                         // 御幣第三下散出去的五張（V0.27）
           var pev = (ent = entOf(id)) && PA.CHARACTERS.setOfBits(charOfId(id), ent.ps || 0) === 1;
           for (i = 0; i < list.length; i += 2) FX.markBullet(list[i], pev);
@@ -1167,6 +1173,7 @@
         if (FN && FN.isMine(ck) && FN.onSkill(e, cph, ck, t, fctx(quiet))) break;       // 福爾圖娜的三種技能（V0.33）
         if (EL && EL.isMine(ck) && EL.onSkill(e, cph, ck, t, bctx(quiet))) break;       // 女妖的三種技能（V0.51）
         if (BL && BL.isMine(ck) && BL.onSkill(e, cph, ck, t, bctx(quiet))) break;       // 快樂玫瑰的三種技能和 R（V0.62）
+        if (KN && KN.isMine(ck) && KN.onSkill(e, cph, ck, t, bctx(quiet))) break;       // 獵犬的三種技能（V0.64）
         if (EN && EN.isMine(ck) && EN.onSkill(e, cph, ck, t, ectx(quiet))) break;       // 樂團指揮：還沒登台（V0.47）
         if (MQ && MQ.isMine(ck) && MQ.onSkill(e, cph, ck, t, pctx(quiet))) break;       // 魅影的三種技能（V0.43）
         if (CO && CO.isMine(ck) && CO.onSkill(e, cph, ck, t, octx(quiet))) break;       // 歌利亞的兩種技能（V0.45）
@@ -1365,6 +1372,10 @@
       // 林德蠕龍（V0.63；事件格式在 server/lindworm.js）
       case 'lws': case 'lwb': case 'lwg': case 'lwi': case 'lwp': case 'lwv': case 'lwo': case 'lwk': case 'lwx':
         if (WY) WY.onEvent(e, t, bctx(quiet));
+        break;
+      // 獵犬（V0.64；事件格式在 server/hound.js）
+      case 'Abo': case 'Aoh': case 'Adr': case 'Ain': case 'Aot': case 'Alk': case 'Aml': case 'Amx': case 'Asm': case 'Atg': case 'Aar': case 'Abp': case 'Awk': case 'Asy':
+        if (KN) KN.onEvent(e, t, bctx(quiet));
         break;
       // 快樂玫瑰（V0.62；事件格式在 server/rose.js）
       case 'jba': case 'jbh': case 'jbx': case 'jrf': case 'jpp':
@@ -1673,6 +1684,7 @@
         break;
       }
       case 'die': {                                       // ['die', 倒下的人, 擊殺者(0 = 沒有), 武器, x, y, 方向, 擊殺者的連殺數]
+        FX.dry = !!(KN && KN.isHound(charOfId(id)));      // V0.64：倒下的是車，沒有血
         var killer = e[2], dw = e[3], dx = e[4], dy = e[5], ddir = e[6], streak = e[7] || 0, dW = W[dw];
         var heavy = !!dW && (dW.type === 'skill' || dW.type === 'throw' || dW.damage >= 45);
         var plunge = !!PA.Tokyo && PA.Tokyo.fell(dw);      // V0.60：掉下東京塔——半空不留屍體、不噴血，落地才有（tkl）
@@ -2132,6 +2144,7 @@
       if (CO) CO.ambient(e, v, t, shownAs(e));            // V0.45：拖地的大劍、被推著滑的火花、落地後的氣流
       if (WY) WY.ambient(e, v, t, shownAs(e));            // V0.63：爬行時前爪扒起來的塵土
       if (BL) BL.ambient(e, v, t, shownAs(e));            // V0.62：偶爾掉一片花瓣、被盯上的人頭上冒的點
+      if (KN) KN.ambient(e, v, t, shownAs(e));            // V0.64：排氣、履帶揚起的土、生命低時冒的黑煙
       if (EL) EL.ambient(e, v, t, shownAs(e));            // V0.51：飄過的地方落下的碎光、哭的時候湧出來的蝴蝶
       if (EN) EN.ambient(e, v, t, shownAs(e));            // V0.47：演奏中，樂團身邊冒出來的音符
       if (MQ) MQ.ambient(e, v, t, shownAs(e));            // V0.43：滑步的殘影、破披風掉的碎布、加護標記的金粉
@@ -2323,6 +2336,7 @@
     if (PA.Casino) PA.Casino.update(dt, t, me);           // 賭場的門、小地圖、大地圖（V0.56）
     if (WY) WY.update(FX.stopped ? 0 : dt, t, state.ents);            // 林德蠕龍的特效（V0.63）
     if (BL) BL.update(FX.stopped ? 0 : dt, t, state.ents);            // 快樂玫瑰的特效（V0.62）
+    if (KN) KN.update(FX.stopped ? 0 : dt, t, state.ents);            // 獵犬的特效、飛彈、鎖定的聲音（V0.64）
     if (EL) EL.update(FX.stopped ? 0 : dt, t, state.ents);            // 女妖的特效（V0.51）
     if (EN) EN.update(dt, t);                             // 樂團指揮的特效、樂曲（V0.47）
     if (MQ) MQ.update(FX.stopped ? 0 : dt, t);            // 魅影的特效（V0.43）
@@ -2393,7 +2407,7 @@
       h.w = Net.weapon; h.mag = mm.m; h.res = mm.r; h.rl = mm.rl;
       h.act = Net.myAct();                                                                  // 正在做的動作（V0.9.4：技能格要分辨蓄力中還是施放中）
       h.maxHp = mm.mh || Net.eq.maxHp || CFG.MAX_HP; h.stMax = Net.eq.stMax || CFG.STAMINA_MAX;      // 生命與體力上限看角色（有被動的角色：伺服器直接給現在的上限）
-      h.fc = mm.fc !== undefined ? mm.fc : (mm.vf ? mm.vf[5] : -1);                                              // 角色的飛行：冷卻秒數（-1 = 沒有）
+      h.fc = mm.fc !== undefined ? mm.fc : (mm.vf ? mm.vf[5] : (mm.car ? mm.car[6] : -1));                                              // 角色的飛行：冷卻秒數（-1 = 沒有）
       h.bl = mm.bl || 0; h.bh = mm.bh || 0; h.ps = Net.mine[8] || 0;                        // 角色被動：層數、幾秒沒造成傷害、目前的增益與減益
       h.dk = mm.dk || 0;                                                                    // 食人巫術：這一條命殺了幾個人
       h.char = Net.char; h.cf = mm.cf || (Net.myAct() === ACT.CHAR_HOLD ? 1 : 0); h.cfs = mm.cfs === undefined ? -1 : mm.cfs;   // 角色技能：效果剩餘秒數、是哪一格
@@ -2431,6 +2445,7 @@
       // V0.27（巫女）：of 供奉幾層（undefined = 沒有這個被動）、mm [神樂, 無我, 被絲線束縛, 荒魂的火, 切換中 還剩幾秒]
       h.go = CO ? CO.hudOf(mm) : null;                    // V0.45（歌利亞）：請求、勇士歌利亞還剩幾秒、有沒有隊友（格式在 colossus.js 的 hudOf）
       h.wyrm = WY ? WY.hudOf(mm, t) : null;               // V0.63（林德蠕龍）：龍鱗、中毒、踩在毒液上（格式在 wyrmfx.js 的 hudOf）
+      h.kennel = KN ? KN.hudOf(mm) : null;                // V0.64（獵犬）：全速、砲管的熱、煙霧彈、鎖定、飛彈裝填、後門、乘客；坐在車上、被鎖定、被標定（格式在 kennel.js 的 hudOf）
       h.bloom = BL ? BL.hudOf(mm) : null;                 // V0.62（快樂玫瑰）：身上的快感、狂喜與戒斷、定身；自己是快樂玫瑰：幾個人滿層了（格式在 bloom.js 的 hudOf）
       h.elegy = EL ? EL.hudOf(mm) : null;                 // V0.51（女妖）：淚水、下一發、身上的蝴蝶、不能回復（格式在 elegy.js 的 hudOf）
       h.mae = EN ? EN.hudOf(mm) : null;                   // V0.47（樂團指揮）：指揮台、完整演出、建議；我方敵方的樂章（格式在 ensemble.js 的 hudOf）
@@ -2462,6 +2477,7 @@
     if (PA.Casino && full) PA.Casino.reset();            // V0.56
     if (WY) WY.reset();                                  // V0.63
     if (BL) BL.reset();                                  // V0.62
+    if (KN) KN.reset();                                  // V0.64
     if (EL) EL.reset();                                  // V0.51
     if (EN) EN.reset();                                  // V0.47
     if (MQ) MQ.reset();                                  // V0.43
@@ -2636,6 +2652,7 @@
 
   PA.Game = {
     boot: boot, state: state,
+    vis: function (id) { return V(id); },                 // V0.64：某個人的畫面狀態（kennel.js 要車頭方向）
     debug: function () {
       return { fps: fps, cam: { x: cam.x, y: cam.y }, scale: scale, view: { w: View.w, h: View.h, z: viewZ }, ents: state.ents.length, corpses: state.corpseN, fx: FX.counts(),
         input: Input.enabled, slots: slotList().slice(), net: Net.debugState ? Net.debugState() : null, touch: Touch ? Touch.debug() : null };

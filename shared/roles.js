@@ -58,6 +58,8 @@
     miko: [{ main: 'control', name: '和魂', tags: ['封路', '淨化', '剋召喚物'] }, { main: 'raid', name: '荒魂', tags: ['術士', '範圍壓制'], on: (c, bits) => CH.setOfBits(c, bits) === 1 }],
     fortuna: [{ main: 'support', tags: ['調度者', '保護單位', '免死', '標記目標'] }],
     conductor: [{ main: 'chief', tags: ['調度者', '保護單位', '全圖情報', '干擾'] }],
+    // 射程和射速、煙牆、載隊友；血很薄，側面和車尾沒有裝甲（V0.64）
+    hound: [{ main: 'support', tags: ['主攻手', '高價值遠程火力', '狙擊', '保護單位', '戰略斬首目標'] }],
     // 技能疊快感，滿三層之後 C 殺一個或 R 亂一群（V0.62）
     happyrose: [{ main: 'control', tags: ['禁用技能', '範圍壓制', '需要收頭'] }],
     // 沒有技能，靠手長和硬；身體橫在路上就是一道牆（V0.63）

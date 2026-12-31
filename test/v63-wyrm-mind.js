@@ -29,7 +29,7 @@ const tally = (w, p) => { const o = { claw: [0, 0, 0], puff: 0, tail: {}, hit: 0
     for (const k in Rivals.RIVALS) assert(Array.isArray(Rivals.RIVALS[k].vs.lindworm), k + ' 少了對林德蠕龍');
     for (const k of ['rsn_gate', 'rsn_scale', 'rsn_far', 'rsn_worn']) assert(LINES.FOR[k], '理由沒有字：' + k);
     for (const k of ['gate', 'anxious', 'worn']) assert(typeof LINES.REASON.CLUE[k] === 'function' && LINES.REASON.CLUE[k]([1, 2], () => '某人'), '線索沒有字：' + k);
-    const K = LINES.KINDS, last = K[K.length - 1]; assert(last.id === 'bar' && LINES.CODE.bar === K.length - 1 && last.saw.length <= LINES.MAX, '短句'); return '短句第 ' + (K.length - 1) + ' 句「' + last.saw + '」';
+    const K = LINES.KINDS, last = K[LINES.CODE.bar]; assert(last && last.id === 'bar' && LINES.CODE.bar === 117 && last.saw.length <= LINES.MAX, '短句'); return '短句第 ' + LINES.CODE.bar + ' 句「' + last.saw + '」';      // V0.64：後面多了獵犬的四句，不再是最後一句（代號不能變）
   });
   await test('定位：坦克；隊上另外有坦克、又沒有控場就當控場（挑角色、分工都照這個算）', () => {
     const r = ROLES.of(LW, 0, 0); assert(r.main === 'tank' && r.flex === 'control' && r.is.awe, J(r));

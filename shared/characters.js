@@ -509,6 +509,19 @@
  *           （固定傷害也算，直接處決不算）。name、en、desc、color
  *   dragonscale 「龍鱗」：max 特殊護甲幾點（比面具以外的護甲都先扣）、taken 龍鱗還在時減傷一共幾成、slow 龍鱗還在時移速再慢「基礎移速」的幾成、
  *           regen 連續幾秒沒受傷就全部長回來、wave 長回來的時候一節一節立起來、每一節隔幾秒（只影響畫面）。name、en、desc、color
+ *   ---- V0.64（獵犬這一類；伺服器邏輯在 server/hound.js，機制、事件、快照格式寫在那個檔案開頭）----
+ *   stats.body 的 car: true  受擊的形狀是沿著「車身方向」的長條（中線前後各 half、半徑 r），不是直立的
+ *   vehicle 車輛的駕駛（移動的算法在 shared/map.js 的 stepCar，伺服器和瀏覽器共用）：len / wid 車身長寬（畫面、擠開人、車尾的門在哪裡）、
+ *           accelTime 靜止到全速幾秒、brake 煞車（px/s²）、coast 放開油門每秒慢多少、reverse 倒車的最高速度（px/s）、turn / turnFast 原地／全速時每秒轉幾度、
+ *           grip / gripFast 慢／快的時候側滑每秒消掉多少（越小越滑）、crash / crashSpeed 撞牆損失超過幾成速度、而且撞掉的速度超過多少（px/s）就整個歸零、slide / assist 被門框擋住時，左右 assist px 內有路就用 slide 的速度靠過去、sight 視野是別人的幾倍；
+ *           boost（空白鍵）= { speed 最高速度, time 幾秒, cooldown, accel 加速是平常的幾倍 }。不能衝刺、不會被擊退
+ *   frontArmor 被動「正面裝甲」：車頭方向 arc 度內打過來的傷害 ×(1 − taken)；看車身、不看砲塔
+ *   positronic 被動「正子腦」：免疫恐懼、魅惑、混亂、流血、中毒（清單在 server/hound.js 的 IMMUNE）
+ *   技能 kind: 'smokeshot' 往準心射一顆煙霧彈（charges 顆、gap 兩顆最少隔幾秒、range / minRange、flight 飛幾秒、radius / duration 煙幕、reveal 多近就看得穿）：
+ *             全部射完才開始冷卻，冷卻完一次補滿。自己人看得穿；
+ *           'ramp' 車尾的斜坡門（openTime 開關各幾秒、seats 幾個位子、openSpeed 門開著的最高速度、door 車尾多近算走進來；下車的人 armor 護甲、haste 移速、hasteTime 幾秒、
+ *             hasteLock 同一個人幾秒一次；eject 車毀時乘客各受多少傷害）；沒有隊友的模式改成自動維修（repairTime 停車幾秒、repairHeal 回多少、repairCooldown）；
+ *           'designate' 標定準心指著的敵人（range、pick 準心要多近、duration；lockMult 飛彈鎖定他的時間乘多少）
  *   ---- V0.36（神父這一類；伺服器邏輯在 server/priest.js，機制、事件、快照格式寫在那個檔案開頭）----
  *   unshaken 固有能力「不受動搖」：免疫負面效果與強制效果（直接傷害照常）。name、en、desc、color；flash 同一個人最快幾秒顯示一次「無效」
  *   close   被動：自己的每一次命中附加釘——nailTime 一根釘持續幾秒（再命中重新計時）、need 滿幾根觸發 Close、time 關閉一項功能幾秒；nailName 釘的名字
@@ -548,7 +561,7 @@
   // 預設數值：和 shared/config.js 的 MAX_HP、BASE_SPEED、STAMINA_* 相同（V0.3 以前每個人都是這組）
   var BASE_STATS = { hp: 100, speed: 80, stamina: 100, staminaRegen: 24, staminaDrain: 36, hitR: 6 };      // hitR（V0.9.4）= shared/config.js 的 HIT_R
   var BASE_LOOK = { head: null, skin: null, hair: null, boots: null, pack: null, accent: null, build: 1, coat: null, longCoat: null, hoses: null, sheath: null, cape: null, lining: null, size: 1, plate: null, robe: null, float: null, rags: null, reach: null, souls: null, tall: null, shirt: null, vest: null, vestTrim: null, pants: null, cig: null, pockets: null, trim: null, knight: null, glow: null, flame: null };      // flame（V0.16）：槍身上火焰的顏色
-  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak', 'wolf', 'regal', 'headless', 'succubus', 'marksman', 'skinwalker', 'serpent', 'yulefiend', 'miko', 'fortuna', 'priest', 'phantom', 'goliath', 'maestro', 'paragon', 'banshee', 'rose', 'lindworm'];      // 'headless'（V0.11 杜拉罕）：沒有頭，頸部的斷口冒著火（48×48 的圖，public/js/rider.js）；'succubus'（V0.12 魅魔，public/js/lilim.js）；'marksman'（V0.16 魔彈射手，public/js/marksman.js）
+  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak', 'wolf', 'regal', 'headless', 'succubus', 'marksman', 'skinwalker', 'serpent', 'yulefiend', 'miko', 'fortuna', 'priest', 'phantom', 'goliath', 'maestro', 'paragon', 'banshee', 'rose', 'lindworm', 'hound'];      // 'headless'（V0.11 杜拉罕）：沒有頭，頸部的斷口冒著火（48×48 的圖，public/js/rider.js）；'succubus'（V0.12 魅魔，public/js/lilim.js）；'marksman'（V0.16 魔彈射手，public/js/marksman.js）
   // 每一種技能的欄位與預設值
   // V0.9.5：'crusade'（衝鋒連錘）和 'sever'（它的強化版）欄位一樣；pin* / leap* / slam* 填 0 就沒有那一段
   var CRUSADE_DEF = {
@@ -660,6 +673,10 @@
     thrust: { range: 130, width: 6, damage: 30, root: 0.6, stacks: 1, stacksMore: 2, recover: 0.25 },
     giggle: { radius: 110, damage: 15, slow: 0.4, slowTime: 2, stacks: 1, speed: 0.3, speedTime: 2, recover: 0.15 },
     pop: { range: 200, pick: 40, charge: 1.5, chargeMoveMult: 0.5, leash: 260, failCooldown: 10, recover: 0.2 },
+    // V0.64（獵犬；伺服器邏輯在 server/hound.js）
+    smokeshot: { charges: 6, gap: 0.3, range: 250, minRange: 30, radius: 55, duration: 6, flight: 0.45, reveal: 20 },
+    ramp: { openTime: 0.5, seats: 2, openSpeed: 60, armor: 20, haste: 0.2, hasteTime: 3, hasteLock: 12, eject: 30, door: 12, repairTime: 3, repairHeal: 20, repairCooldown: 20 },
+    designate: { range: 520, pick: 60, duration: 8, lockMult: 0.5 },
     // V0.53（女妖的第二組；範圍已經是十層淚水的數字，不再乘 wide）
     resound: { radius: 180, confuse: 2, stun: 0.8 },
     rewrite: { absent: 3, radius: 200, boonTime: 5, boonMin: 2, boonMax: 3, move: 0.2, haste: 0.2, dealt: 0.15, taken: 0.2, regen: 5 },
@@ -696,7 +713,8 @@
     adagio: '慢板', moderato: '中板', presto: '急板', podium: '指揮台', dacapo: '時光倒回',
     condole: '黑蝶', lament: '白蝶', keening: '哭聲',
     resound: '迴響', rewrite: '改寫', stillsong: '噪音',
-    thrust: '直刺', giggle: '笑聲', pop: '處決', climax: '引爆'
+    thrust: '直刺', giggle: '笑聲', pop: '處決', climax: '引爆',
+    smokeshot: '煙霧', ramp: '後門', designate: '標定'
   };
   var KIND_COLORS = {
     dash: '#9fe8ff', heal: '#8fffb0', buff: '#f2c037', blast: '#ff8a3c', collapse: '#8c1220', bloodnight: '#c8102e', hurl: '#9fd8ff', empower: '#ff2a3c', transfuse: '#ff6b7a', frenzy: '#ff1f3d', gnaw: '#c8102e', onslaught: '#9fd8ff',
@@ -720,7 +738,8 @@
     adagio: '#7fa6e8', moderato: '#c9d3e6', presto: '#f2f5fb', podium: '#c9d3e6', dacapo: '#9fb8f0',
     condole: '#8a2036', lament: '#bfe4ff', keening: '#cfd6ea',
     resound: '#7fd4ea', rewrite: '#e6d9ff', stillsong: '#eef2f8',
-    thrust: '#6fbf5a', giggle: '#f2b632', pop: '#e5484d', climax: '#ff8fb0'
+    thrust: '#6fbf5a', giggle: '#f2b632', pop: '#e5484d', climax: '#ff8fb0',
+    smokeshot: '#c9d3e6', ramp: '#5cff7a', designate: '#5cff7a'
   };
   // 附屬技能（aux，按 V）的種類與預設值；被動「古老巫術」「陰影」的預設值
   // flue（V0.21）：鑽到自己放的煙囪（目的地由瀏覽器的選單送來，見 server/yulefiend.js 的 pickFlue）
@@ -760,6 +779,8 @@
   // V0.53：「你們會活著」的六種正面效果（代號就是 me.bx、vhy 事件的位元順序）；三種現實的名字，伺服器、畫面、夢魘共用
   var BOONS = [{ id: 'move', name: '移速' }, { id: 'haste', name: '攻速' }, { id: 'dealt', name: '傷害' }, { id: 'taken', name: '減傷' }, { id: 'regen', name: '回復' }, { id: 'clear', name: '清除負面' }];
   var TRUTHS = ['從未唱過', '我不在此處', '你們會活著'];
+  // V0.64：vehicle 的預設值（每一項的意思寫在最上面的說明和 shared/map.js 的 stepCar）
+  var VEHICLE_DEF = { len: 52, wid: 26, accelTime: 3, brake: 170, coast: 45, reverse: 50, turn: 150, turnFast: 80, grip: 8, gripFast: 1.6, crash: 0.4, crashSpeed: 30, slide: 40, assist: 15, sight: 1.3 };
   var THRILL_DEF = { time: 8, max: 5, need: 3, heal: 0.05, lock: 8, confuse: 10, extra: 3, taken: 1.3, bossMult: 0.3 };      // V0.62：被動「難以忍受的快感」
   var MOTHS_DEF = { time: 6, need: 4, confuse: 2, taken: 1.3, stun: 0.6, lock: 5, grief: 0.1, griefTime: 2, damage: 45, spread: 70, spreadDamage: 15, spreadStacks: 2, chain: 0.12 };
   var TEARS_DEF = { max: 10, bursts: 2, lose: 0.5, horde: 10 }, ILLS_DEF = { slow: 0.25, sight: 100, bleed: 12, lag: 0.15, heal: 0.5 };
@@ -3065,11 +3086,11 @@
         pause: 0.6,
         foe: {
           goliath: '……是您', vampire: '這血……不該碰', wendigo: '他……是真的？', lich: '卷軸上寫過他', dullahan: '馬……不肯往前', succubus: '哎呀，這位不好騙呢', marksman: '這一發，先別浪費', skinwalker: '這張皮，剝不下來',
-          yulefiend: '名單上……沒有他', miko: '好重的……戰意', fortuna: '這條線，我剪不動', phantom: '終於……等到你了', conductor: '這不在我的樂譜上', banshee: '他的死，我寫不出來', happyrose: '不好玩，他不笑', lindworm: '（鱗片全部豎了起來）'
+          yulefiend: '名單上……沒有他', miko: '好重的……戰意', fortuna: '這條線，我剪不動', phantom: '終於……等到你了', conductor: '這不在我的樂譜上', banshee: '他的死，我寫不出來', happyrose: '不好玩，他不笑', lindworm: '（鱗片全部豎了起來）', hound: '威脅等級：極高。'
         },
         ally: {
           goliath: '請讓我跟著您', vampire: '今晚，會很豐盛', wendigo: '傳說……站在我旁邊', lich: '今天要寫進卷軸', dullahan: '能與您並肩，值了', succubus: '有你在，我就放心玩囉', marksman: '你開路，我收尾', skinwalker: '好險，你是這邊的',
-          yulefiend: '好孩子名單，加一', miko: '戰神……與我們同在', fortuna: '這一局，線很清楚', phantom: '能同台，是我的榮幸', conductor: '最強音，交給你', banshee: '今天有得哭了', happyrose: '嘻嘻，大個子好棒', lindworm: '（把身體盤到他腳邊）'
+          yulefiend: '好孩子名單，加一', miko: '戰神……與我們同在', fortuna: '這一局，線很清楚', phantom: '能同台，是我的榮幸', conductor: '最強音，交給你', banshee: '今天有得哭了', happyrose: '嘻嘻，大個子好棒', lindworm: '（把身體盤到他腳邊）', hound: '很榮幸與您同行。'
         }
       },
       skills: [sortie]
@@ -3237,6 +3258,61 @@
       max: 30, taken: 0.6, slow: 0.15, regen: 10, wave: 0.12
     }
   });
+  // 「獵犬」（正式角色，V0.64）：正子腦步兵戰車 A-01。輔助／主攻手——射程和射速是優勢，生命很少；車頭方向有裝甲，側面和車尾沒有。
+  //   使用者指定的：生命 50、最高移速 120、駕駛的手感（W/S 前進後退、A/D 轉向、靜止到全速約 3 秒、倒車 50、側滑、撞牆歸零、擠開人）、空白鍵全速、
+  //   兩個被動、兩把武器的數字、Q 煙霧彈和 E 開啟後門的數字、外觀；其餘（製作端定的，包括整個 C「標定」）列在 CHANGELOG.md 的 V0.64。
+  //   伺服器邏輯在 server/hound.js；角色圖 public/js/hound.js、特效 public/js/kennel.js。
+  //   清單的編號接在快樂玫瑰後面（新角色只能加在最後）。
+  CHARACTERS.push({
+    id: 'hound', name: '獵犬', title: '正子腦步兵戰車 A-01', en: 'Hound',
+    desc: '東洲聯合防衛軍的獵犬級步兵戰車，編號 A-01。深灰色的裝甲，綠色的識別燈，車身側面漆著狼頭。開車的是一顆正子腦——車上沒有任何乘員，後艙的座位一直空著，燈一直亮著。它說話有禮貌、句子很短，把每一個隊友都當成要護送的步兵。問它車裡為什麼沒有人，它會改談任務。',
+    stats: { hp: 50, speed: 120, body: { car: true, r: 13, half: 13, from: 0, to: 0, flatR: 13, walk: 13 } },      // 受擊：沿著車身的長條（長 52、寬 26，四個角是圓的）；撞牆：直徑 26 的圓
+    weapons: ['autocannon', 'lightmissile'],
+    silent: true,                                          // 沒有腳步聲（聽到的是引擎聲）；夢魘不會因為它沒有腳步聲就懷疑它是穿著皮的皮行者
+    look: {
+      head: 'hound', tall: true,
+      coat: '#4b4e57', lining: '#33353d', plate: true,     // 裝甲、裝甲的暗面
+      vest: '#5e626d', vestTrim: '#2a2c33',                // 砲塔、接縫
+      skin: '#23252b', hair: '#1a1b20',                    // 履帶、砲管
+      boots: '#17181c', pack: '#3c3f47', accent: '#5cff7a', glow: '#b8ffc6'      // accent = 綠色識別燈
+    },
+    vehicle: {
+      name: '駕駛', en: 'Tracked Drive', color: '#9aa3b2',
+      desc: 'W／S 前進、倒車，A／D 讓車身往左、往右轉，砲塔跟著準心自己轉（手機：搖桿推哪裡，車頭就轉向哪裡）。從靜止到全速（120 px/s）約 3 秒，倒車最高 50。高速轉彎會側滑，撞到牆速度歸零。撞到人不造成傷害，只會把人擠開。沒有一般的衝刺。視野比其他角色遠 30%。',
+      len: 52, wid: 26, accelTime: 3, brake: 170, coast: 45, reverse: 50, turn: 150, turnFast: 80, grip: 8, gripFast: 1.6, crash: 0.4, crashSpeed: 30, sight: 1.3,
+      boost: {
+        name: '全速', en: 'Flank Speed', color: '#5cff7a',
+        desc: '空白鍵：2 秒內最高速度提高到 160 px/s，加速也變快。冷卻 10 秒。',
+        speed: 160, time: 2, cooldown: 10, accel: 2.5
+      }
+    },
+    frontArmor: {
+      name: '正面裝甲', en: 'Frontal Armor', color: '#9aa3b2',
+      desc: '車頭方向 120° 內打過來的傷害 −50%；側面和車尾沒有。看的是車身朝哪裡，不是砲塔。',
+      arc: 120, taken: 0.5
+    },
+    positronic: {
+      name: '正子腦', en: 'Positronic Brain', color: '#5cff7a',
+      desc: '開車的不是人：免疫恐懼、魅惑、混亂、流血、中毒。緩速、暈眩、定身照樣有效。'
+    },
+    skills: [{
+      kind: 'smokeshot', name: '煙霧彈', en: 'Smoke Launchers', color: '#c9d3e6',
+      desc: '按一下往準心的位置射出一顆（最遠 250 px），落地散開成半徑 55 px 的煙幕，持續 6 秒。一共 6 顆，每顆至少間隔 0.3 秒，可以連成一道煙牆；六顆全部射完才開始冷卻 20 秒，冷卻完一次補滿。敵人看不到煙裡面、對煙裡的人的鎖定會中斷；在煙裡開火會露出砲口的火光。',
+      cooldown: 20, charges: 6, gap: 0.3, range: 250, minRange: 30, radius: 55, duration: 6, flight: 0.45, reveal: 20,
+      icon: ['....GGww....', '..GGwwwwGG..', '.GwwwwwwwwG.', '.GwwGGwwwwG.', '..GGwwwwGG..', '....GwwG....', '.....gg.....', '....kggk....', '....kgek....', '....kggk....', '....kggk....', '....kkkk....']
+    }, {
+      kind: 'ramp', name: '開啟後門', en: 'Rear Ramp', color: '#5cff7a',
+      desc: '按一下放下車尾的斜坡門，再按一下關上（開、關各 0.5 秒，沒有冷卻）。門開著時最高速度降到 60 px/s，隊友從車尾走進來就上車，最多 2 人，往外走就下車。門關著時乘客不會受傷，也不能攻擊；乘客按 F 可以從裡面開門下車。門開著時從車尾打進來的攻擊會打到乘客。下車的隊友得到 20 點護甲、移速 +20%，持續 3 秒（同一個人 12 秒內只有一次）。車被打爆時乘客彈出來，各受 30 傷害。沒有隊友的模式改成「自動維修」：停車 3 秒回復 20 生命，受傷就中斷，冷卻 20 秒。',
+      cooldown: 0.5, openTime: 0.5, seats: 2, openSpeed: 60, armor: 20, haste: 0.2, hasteTime: 3, hasteLock: 12, eject: 30, door: 12,
+      repairTime: 3, repairHeal: 20, repairCooldown: 20,
+      icon: ['kkkkkkkkkkkk', 'kggggggggggk', 'kgkkkkkkkkgk', 'kgk......kgk', 'kgk..ee..kgk', 'kgk.eeee.kgk', 'kgk..ee..kgk', 'kgk..ee..kgk', 'kgkkkkkkkkgk', '.gGGGGGGGGg.', '..gGGGGGGg..', '...gggggg...']
+    }, {
+      kind: 'designate', name: '標定', en: 'Designate', color: '#5cff7a',
+      desc: '標定準心指著的一名敵人（520 px 內、要看得到他），持續 8 秒：隊友隔著煙也看得到他，頭上有綠色的框；飛彈就算他在畫面外、躲在煙裡也鎖得住，鎖定只要一半的時間。被標定的人自己看得到警告。冷卻 14 秒。',
+      cooldown: 14, range: 520, pick: 60, duration: 8, lockMult: 0.5,
+      icon: ['.....ee.....', '.....ee.....', '...eeeeee...', '..ee....ee..', '..e..rr..e..', 'eee.rwwr.eee', 'eee.rwwr.eee', '..e..rr..e..', '..ee....ee..', '...eeeeee...', '.....ee.....', '.....ee.....']
+    }]
+  });
   // ==================================================================
 
   var list = [], byId = {};
@@ -3247,7 +3323,7 @@
   // 返始詠嘆調（V0.48；指揮台的 aria）：第四首，不在 Q／E／C 裡，從頭再奏之後短按 V 演奏
   var ARIA = { duration: 45 };
   function ariaOf(a) { var o = { kind: 'aria', piece: 4, name: (a && a.name) || '返始詠嘆調', en: (a && a.en) || '', desc: (a && a.desc) || '', color: color(a && a.color) || '#efe6c8' }, f; for (f in ARIA) o[f] = num(a && a[f], ARIA[f], 0, 1000); o.duration = Math.max(0.5, o.duration); return o; }
-  var ONE_PER_CHAR = { behead: true, hurl: true, bloodnight: true, onslaught: true, rite: true, doom: true, assault: true, vow: true, proclaim: true, haze: true, wrath: true, envy: true, seeker: true, downpour: true, seventh: true, mimic: true, shed: true, chimney: true, maw: true, yulenight: true, kagura: true, kekkai: true, harae: true, homura: true, muga: true, sanzen: true, guide: true, utter: true, amend: true, unbind: true, orbit: true, furioso: true, sortie: true, champion: true, adagio: true, moderato: true, presto: true, pop: true, condole: true, lament: true, keening: true, resound: true, rewrite: true, stillsong: true, judgment: true, torment: true, erase: true };      // 這幾種技能一個角色最多一個（狀態只有一份）
+  var ONE_PER_CHAR = { behead: true, hurl: true, bloodnight: true, onslaught: true, rite: true, doom: true, assault: true, vow: true, proclaim: true, haze: true, wrath: true, envy: true, seeker: true, downpour: true, seventh: true, mimic: true, shed: true, chimney: true, maw: true, yulenight: true, kagura: true, kekkai: true, harae: true, homura: true, muga: true, sanzen: true, guide: true, utter: true, amend: true, unbind: true, orbit: true, furioso: true, sortie: true, champion: true, adagio: true, moderato: true, presto: true, pop: true, smokeshot: true, ramp: true, designate: true, condole: true, lament: true, keening: true, resound: true, rewrite: true, stillsong: true, judgment: true, torment: true, erase: true };      // 這幾種技能一個角色最多一個（狀態只有一份）
   function num(v, d, lo, hi) { v = typeof v === 'number' && isFinite(v) ? v : d; return Math.max(lo, Math.min(hi, v)); }
   function str(v, d) { return typeof v === 'string' && v ? v : d; }
   function color(v) { return typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : null; }
@@ -3350,6 +3426,7 @@
       moths: null, tears: null,                                                    // V0.51
       supple: null, thrill: null,                                                  // V0.62
       wyrm: null, dragonkin: null, dragonscale: null,                              // V0.63
+      vehicle: null, frontArmor: null, positronic: null,                           // V0.64
       duty: null, diesirae: null,                                                  // V0.36 第二批
       admin: null,                                                                 // V0.36.2：擁有者專屬被動（管理員參考書、控制台）
       weapons: weapons,
@@ -3795,6 +3872,23 @@
       for (tf0 in THRILL_DEF) c.thrill[tf0] = num(th0[tf0], THRILL_DEF[tf0], 0, 1000);
       c.thrill.max = Math.max(1, Math.min(9, Math.round(c.thrill.max))); c.thrill.need = Math.max(1, Math.min(c.thrill.max, Math.round(c.thrill.need))); c.thrill.time = Math.max(0.2, c.thrill.time); c.thrill.heal = Math.min(1, c.thrill.heal); c.thrill.taken = Math.max(1, c.thrill.taken); c.thrill.bossMult = Math.min(1, c.thrill.bossMult);
     }
+    // V0.64（獵犬這一類）：vehicle（車輛的駕駛）、frontArmor（正面裝甲）、positronic（正子腦）
+    var vh0 = raw.vehicle, fa0 = raw.frontArmor, po0 = raw.positronic, vf0, bs0;
+    if (vh0 && typeof vh0 === 'object') {
+      if (!c.stats.body || !c.stats.body.car) throw new Error('角色「' + raw.id + '」的 vehicle 要搭配 stats.body 的 car（受擊的形狀跟著車身轉）');
+      if (raw.flight || raw.slide) throw new Error('角色「' + raw.id + '」的 vehicle 不能和 flight、slide 一起用（空白鍵是「全速」）');
+      c.vehicle = { name: str(vh0.name, '駕駛'), en: str(vh0.en, ''), desc: str(vh0.desc, ''), color: color(vh0.color) || '#9aa3b2', boost: null };
+      for (vf0 in VEHICLE_DEF) c.vehicle[vf0] = num(vh0[vf0], VEHICLE_DEF[vf0], 0, 10000);
+      c.vehicle.accelTime = Math.max(0.05, c.vehicle.accelTime); c.vehicle.crash = Math.min(1, c.vehicle.crash); c.vehicle.sight = Math.max(1, Math.min(2, c.vehicle.sight));
+      c.vehicle.reverse = Math.min(1, c.vehicle.reverse / c.stats.speed);      // 資料寫的是倒車的最高速度（px/s），存成前進的幾成
+      bs0 = vh0.boost;
+      if (bs0 && typeof bs0 === 'object') {
+        c.vehicle.boost = { name: str(bs0.name, '全速'), en: str(bs0.en, ''), desc: str(bs0.desc, ''), color: color(bs0.color) || '#5cff7a', speed: num(bs0.speed, 160, 10, 1000), time: num(bs0.time, 2, 0.1, 60), cooldown: num(bs0.cooldown, 10, 0, 600), accel: num(bs0.accel, 2.5, 1, 20) };
+        c.vehicle.boost.cap = c.vehicle.boost.speed / c.stats.speed;          // 最高速度乘多少（shared/map.js 的 eq.cap）
+      }
+    }
+    if (fa0 && typeof fa0 === 'object') c.frontArmor = { name: str(fa0.name, '正面裝甲'), en: str(fa0.en, ''), desc: str(fa0.desc, ''), color: color(fa0.color) || '#9aa3b2', arc: num(fa0.arc, 120, 1, 360), taken: num(fa0.taken, 0.5, 0, 1) };
+    if (po0 && typeof po0 === 'object') c.positronic = { name: str(po0.name, '正子腦'), en: str(po0.en, ''), desc: str(po0.desc, ''), color: color(po0.color) || '#5cff7a' };
     // V0.51（女妖這一類）：被動 moths（四散之蝶）、tears（女妖巫術）
     var mo0 = raw.moths, te0 = raw.tears, mf0;
     if (mo0 && typeof mo0 === 'object') {
@@ -4053,6 +4147,14 @@
           if (k.kind === 'giggle') { out.radius = Math.max(8, out.radius); out.slow = Math.min(0.95, out.slow); out.stacks = Math.round(out.stacks); out.speed = Math.min(5, out.speed); }
           if (k.kind === 'pop') { out.range = Math.max(8, out.range); out.pick = Math.max(4, out.pick); out.charge = Math.max(0.05, Math.min(20, out.charge)); out.chargeMoveMult = Math.min(1, out.chargeMoveMult); out.leash = Math.max(out.range, out.leash); out.failCooldown = Math.min(out.cooldown, out.failCooldown); }
         }
+        // V0.64（獵犬）
+        if (k.kind === 'smokeshot') { out.charges = Math.max(1, Math.min(12, Math.round(out.charges))); out.gap = Math.max(0.05, out.gap); out.range = Math.max(8, out.range); out.minRange = Math.min(out.minRange, out.range); out.radius = Math.max(4, out.radius); out.duration = Math.max(0.2, out.duration); out.flight = Math.max(0.05, out.flight); }
+        if (k.kind === 'ramp') {
+          if (!c.vehicle) throw new Error('角色「' + raw.id + "」的技能 'ramp' 要搭配 vehicle（開的是車尾的門）");
+          out.cooldown = 0; out.openTime = Math.max(0.05, out.openTime); out.seats = Math.max(1, Math.min(4, Math.round(out.seats))); out.repairTime = Math.max(0.1, out.repairTime);
+          out.openCap = Math.min(1, out.openSpeed / c.stats.speed);           // 門開著時最高速度乘多少（shared/map.js 的 eq.cap）
+        }
+        if (k.kind === 'designate') { out.range = Math.max(8, out.range); out.pick = Math.max(4, out.pick); out.duration = Math.max(0.2, out.duration); out.lockMult = Math.max(0.05, Math.min(1, out.lockMult)); }
         // V0.53（女妖的第二組）
         if (k.kind === 'resound' || k.kind === 'rewrite' || k.kind === 'stillsong') {
           if (!c.moths) throw new Error('角色「' + raw.id + "」的技能 '" + k.kind + "' 要搭配被動 moths");
@@ -4392,6 +4494,7 @@
     var c = get(id), s = c.stats;
     return {
       maxHp: s.hp, stMax: s.stamina, phase: !!c.phase, r: s.body ? s.body.walk : 0,
+      car: c.vehicle || null,                              // V0.64：車輛（shared/map.js 的 stepCar）
       moveMult: s.speed / BASE_STATS.speed,
       drainMult: s.staminaDrain / BASE_STATS.staminaDrain,
       regenMult: s.staminaRegen / BASE_STATS.staminaRegen

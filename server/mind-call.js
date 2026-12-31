@@ -122,7 +122,7 @@ P.callTick = function (now, mates) {
   }
   if (md.heist) { const w = this.load(), H = this.heist(); if (H && w.n >= 3) { const home = this.homeSpot(H); let foe = w.pts >= 5; for (const g of this.foes.values()) if (g.t.alive && now - g.t.t < 4 && hyp(g.t.x - m.x, g.t.y - m.y) < 360) foe = true; for (const id in T.intel) { const q = T.intel[id]; if (q.who && now - q.t < 4 && hyp(q.x - m.x, q.y - m.y) < 360) foe = true; } if (home.d > 200 && foe) this.say('full', { who: 0, x: m.x, y: m.y }, now, 12); } }
   if (mates.some((o) => o.seen && Mind.hefty(o.c))) this.pinTick(now);      // V0.45
-  this.scatterTick(now, mates); this.mothTick(now, mates); this.roseTick(now);      // mothTick：V0.51
+  this.scatterTick(now, mates); this.mothTick(now, mates); this.roseTick(now); this.houndTick(now);      // mothTick：V0.51；houndTick：V0.64
 };
 
 /*
@@ -162,6 +162,10 @@ const warn = (kind, life) => (M, m, now) => { const T = M.tm; T.known[kind + ':'
 const CALL_HEAR = {
   grown: warn('grown', 40), eating: warn('eating', 1.6), brim: warn('brim', 10), horse: warn('horse', 4), changed: warn('changed', 60), ara: warn('ara', 8), world: warn('world', 6), seer: warn('seer', 20), quick: warn('quick', 4.5), champ: warn('champ', 5), wedged: warn('wedged', 1.6), rage: warn('rage', 8), hush: warn('hush', 2), ripe: warn('ripe', 4), jeer: () => null,      // jeer：女妖罵人，聽聽就好（V0.51）
   swarm(M, m, now) { M.tm.apart = { until: now + 1.6, x: m.x, y: m.y, r: 90 }; return { yes: true, news: false }; },
+  // V0.64（獵犬）：請上車——血少、離得近、上得去的人去車尾上車；已抵達、少一名只是讓大家知道；目標已標定 = 那個人現在隔著煙也看得到
+  aboard(M, m, now, at, alive) { if (!alive) return null; return M.boardHear(m, now) ? { yes: true, news: true } : { yes: true, news: false }; },
+  arrived: () => ({ yes: true, news: false }), onedown: () => ({ yes: true, news: false }),
+  tagged(M, m, now, at) { if (m.who) M.tm.intel[m.who] = { who: m.who, x: m.x, y: m.y, t: at, own: false, sure: true, from: m.from, bag: 0 }; return { yes: true, news: false }; },
   pinned(M, m, now, at, alive) { if (!alive) return null; M.tm.pin = { who: m.who, by: m.from, until: now + 1.6 }; return { yes: true, news: !!Mind.hefty(M.look.me.c) }; },      // V0.45：只有拿大劍的人要馬上重想
   toss: () => ({ yes: true, news: false }),      // 要不要答應在 mind-heft.js 的 tossReply
   flues(M, m, now) { M.tm.known['flues:' + m.who] = { t: now, n: 0, seen: 0 }; M.alertOf('flues', m.who, now, 7); return { yes: true, news: true }; },

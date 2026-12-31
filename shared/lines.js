@@ -172,7 +172,13 @@
     { id: 'shoveoff', saw: '推他下去', u: 4, life: 3, mark: 'focus' },
     { id: 'trainin', saw: '車要來了', u: 5, life: 2.5, mark: 'warn' },
     // ---- V0.63 林德蠕龍（server/mind-wyrm.js）：身體橫在路上擺好了。隊友不用回話——拿槍的人看得到牠的身體，自己會站到後面 ----
-    { id: 'bar', saw: '這條路我擋', u: 3, life: 5, mark: 'post' }
+    { id: 'bar', saw: '這條路我擋', u: 3, life: 5, mark: 'post' },
+    // ---- V0.64 獵犬（伺服器在事情發生的那一刻替它說，真人開車也一樣：server/hound.js；夢魘聽到之後怎麼做在 server/mind-hound.js）----
+    // 放下後門、乘客下車、標定了一名敵人、隊友倒下。句子是使用者寫的
+    { id: 'aboard', saw: '請上車。', guess: '好像該上車', u: 3, life: 4, mark: 'mate' },
+    { id: 'arrived', saw: '已抵達，注意腳下。', guess: '好像到了', u: 2, life: 3 },
+    { id: 'tagged', saw: '目標已標定。', guess: '好像標定了', u: 3, life: 5, mark: 'focus' },
+    { id: 'onedown', saw: '……少一名。', guess: '好像少一名', u: 2, life: 3 }
   ];
   /*
    * 輪盤（V0.42）：每一頁有哪幾句，照順時針排，第一個在正上方。隊長的指令頁後面會再接上「現在用得出來的戰術」（最多 TACTS 個，代號由伺服器給）。
@@ -226,6 +232,8 @@
    * 只換文字，種類、急不急、什麼時候說都不變；一樣最多 MAX 個字。
    */
   const VOICE = {
+    // 獵犬（V0.64）：有禮貌、句子短；隊友罵它，它回「收到。」
+    hound: { ok: { saw: '收到。' }, no: { saw: '無法執行。' }, help: { saw: '請求掩護。' }, back: { saw: '建議後撤。' }, focus: { saw: '請集中火力。', guess: '好像該打他。' }, spot: { saw: '發現目標。', guess: '好像有目標。' }, go: { saw: '請先走。' }, rear: { saw: '由我殿後。' } },
     // 樂團指揮（V0.47）：嚴格、簡短
     conductor: {
       places: { saw: '各就各位' }, forte: { saw: '現在，強奏' }, offbeat: { saw: '漏拍了' }, capo: { saw: '從頭來過' }, curtain: { saw: '演出結束' }, forsake: { saw: '演出結束，走' },

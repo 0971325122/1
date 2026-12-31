@@ -23,7 +23,7 @@ P.goTo = function (x, y, now) {
   const m = this.look.me;
   if (this.job) return;
   this.job = () => {
-    const map = this.look.map, r = Nav.of(map).find(m.x, m.y, x, y, 5000);
+    const map = this.look.map, r = Nav.of(map, m.c && m.c.vehicle ? m.c.stats.body.walk : 0).find(m.x, m.y, x, y, 5000);      // V0.64：車走另一份路線（一格寬的縫過不去）
     this.path = { gx: x, gy: y, pts: r || [x, y], i: 0, until: this.look.now + 1.6 + this.rnd() * 0.6 };
   };
 };
@@ -132,6 +132,7 @@ P.lay = function (di, run, from) {
 P.walk = function (now) {
   const L = this.look, m = L.me, map = L.map, pl = this.plan;
   if (this.rooted) { this.di = 0; this.run = 0; this.moveBits = 0; return 0; }
+  if (this.boardTo && this.boardStep(now)) return this.moveBits;      // V0.64：隊友的車開著後門，走到車尾上車
   const wp = this.waypoint = this.nextPoint();
   { const mv = this.wyrmPass(now, wp); if (mv >= 0) { this.moveBits = mv; return mv; } }      // V0.63：被敵方林德蠕龍的身體擋住——繞過尾巴，或一直擠到翻過去
   // 卡住了：換個方向走開
@@ -151,6 +152,7 @@ P.walk = function (now) {
   for (const q of L.points) if (q.up && Math.abs(q.x - m.x) < 130 && Math.abs(q.y - m.y) < 130) { const g = this.gainOf(q.kind); if (g > 5) c.loot.push(q.x, q.y, Math.min(0.5, g / c.hp)); }
   for (const q of L.items.values()) if (q.kind === 6 && Math.abs(q.x - m.x) < 130 && Math.abs(q.y - m.y) < 130) { const g = this.gainOf(6); if (g > 5) c.loot.push(q.x, q.y, Math.min(0.5, g / c.hp)); }      // V0.54：半邊面具
   this.sparV = c.T && c.melee && pl.wG > 0 && !pl.free && pl.id !== 'retreat' && pl.id !== 'kite' && pl.id !== 'bait' && pl.id !== 'feint' && pl.id !== 'evade' && !m.c.wyrm ? this.spar(now, c.T) : null;      // V0.63：林德蠕龍不進進出出地打（走得慢，退的時候身體還留在原地）
+  c.car = m.c.vehicle && L.hud.car ? L.hud.car[0] : null;
   c.cost = pl.sprint >= 1 ? 0.004 : 0.02 + (1 - this.st / 100) * 0.05; c.close = !!(c.melee && c.T && c.T.d < 150 && pl.wG > 0 && !pl.free);
   this.brief(c, now);
   // 先用一種速度把九個方向（含站著）看過一遍，再對最好的幾個細看：換另一種速度、打到之後往後退
@@ -167,12 +169,29 @@ P.walk = function (now) {
   if (c.bdi !== this.di) this.diAt = now;
   this.di = c.bdi; this.run = c.brun; this.moveV = c.best;
   this.moveBits = DB[c.bdi] | (c.brun ? IN.SPRINT : 0);
+  if (c.car !== null) this.carWalk(c, now);               // V0.64：開車的時候，正在打的那幾種計畫改用車的走法
   return this.moveBits;
+};
+/*
+ * V0.64：開車打人的走位。上面那一套是替「兩隻腳」算的——往旁邊閃一步、繞半圈——車做不到，硬照做只會把側面轉給對手。
+ * 正在跟看得到的對手打、身邊沒有要躲的東西的時候改成：太遠就往他開，太近就倒車，距離剛好就停下來（手會把車頭轉向準心，正面有裝甲）。
+ * 要撤、要繞路、要躲範圍招的時候照原本的（那些是沿著路線走，車開得了）。
+ */
+const CAR_FIGHT = new Set(['press', 'poke', 'wait', 'feint', 'bait', 'combo', 'finish', 'farm', 'jump', 'ambush']);
+P.carWalk = function (c, now) {
+  const pl = this.plan, f = c.T, m = this.look.me;
+  if (this.houndHalt(now)) { this.di = 0; this.run = 0; this.moveBits = 0; return; }
+  if (!f || !f.los || !f.seen || pl.free > 0 || c.zones.length || !CAR_FIGHT.has(pl.id)) return;      // 不看 kick：車閃不掉子彈，橫著躲只會把沒有裝甲的側面轉過去
+  const b = pl.band || [170, 330], lo = b[0], hi = Math.max(b[1], lo + 30);
+  const di = f.d > hi ? dirOf(f.x - m.x, f.y - m.y) : f.d < lo ? dirOf(m.x - f.x, m.y - f.y) : 0;
+  if (di !== this.di) this.diAt = now;
+  this.di = di; this.run = 0; this.moveBits = DB[di];
 };
 // 試一種走法，比目前最好的好就記下來。back = 近戰的時候順便看「打到這一下之後就往後退」（退到他打不到的地方，等下一次好了再進來）
 P.tryWay = function (c, di, run, now, back) {
   if (now < this.kick && di !== this.kickD) return -1e9;
   const moved = this.lay(di, run, 0); let base = (this.rnd() - 0.5) * 0.02 - (run ? c.cost : 0);
+  if (c.car !== null && di) { const q = Math.abs(adiff((di - 1) * Math.PI / 4, c.car)); base -= Math.min(q, Math.PI - q) * 0.09; }      // V0.64：開車——往前、往後最順，橫著走要先轉車身（側面沒有裝甲）
   if (di === this.di) base += (run === this.run ? 0.04 : 0.025) + (now - this.diAt < STEADY ? KEEP : 0);
   if (di && moved < this.spd * (run ? CFG.SPRINT_MULT : 1) * S * SH * 0.4) base -= 0.12;                                     // 撞在牆上
   c.di = di; c.run = run; let v = base + this.judge(c, now);

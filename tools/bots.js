@@ -51,7 +51,7 @@ function play(G, Lv, la, lb, ca, cb, seed, g, swap) {
   const sp = room.map.spawns, i = Math.floor(S() * sp.length); let j, t = 0;
   do { j = Math.floor(S() * sp.length); } while (++t < 200 && (j === i || Math.hypot(sp[i].x - sp[j].x, sp[i].y - sp[j].y) < 160));      // 兩個人不要一開始就貼在一起
   const kit = Math.floor(S() * 6), at = swap ? [sp[j], sp[i]] : [sp[i], sp[j]], order = swap ? [1, 0] : [0, 1], P = [], B = [];
-  for (const k of order) { const p = room.addPlayer({ id: 'duel' + k, emit() {} }, k ? 'B' : 'A', { loadout: gearOf(G, k ? cb : ca, kit) }); p.x = at[k].x; p.y = at[k].y; P[k] = p; B[k] = eased(Lv.make(room, p, k ? lb : la, R)); }
+  for (const k of order) { const p = room.addPlayer({ id: 'duel' + k, emit() {} }, k ? 'B' : 'A', { loadout: gearOf(G, k ? cb : ca, kit) }); p.x = at[k].x; p.y = at[k].y; if (room.carPlace) room.carPlace(p); P[k] = p; B[k] = eased(Lv.make(room, p, k ? lb : la, R)); }
   const errs = () => (B[0].stats.errors || 0) + (B[1].stats.errors || 0);
   for (let n = 0; n < LIMIT * G.CFG.TICK_RATE; n++) {
     for (const k of order) B[k].tick();
@@ -117,7 +117,7 @@ function rivalPlay(G, Lv, level, team, foe, seed, g, swap) {
   if (team.length > 1) {                                            // 同一隊：打不到彼此，記分板上也寫著同一隊
     room.mode = Object.assign({}, room.mode, { teams: true }); room.ally = (a, b) => !!a && !!b && a !== b && side(a) === side(b); const ro = room.roster.bind(room); room.roster = () => ro().map((r) => { while (r.length < 11) r.push(0); r.push(side(room.byId.get(r[0]))); return r; });
   }
-  const join = (k, c, at) => { const p = room.addPlayer({ id: 'r' + k, emit() {} }, 'P' + k, { loadout: gearOf(G, c, kit) }); p.side = k < 0 ? 1 : 0; const q = [[0, 0], [22, 0], [0, 22], [-22, 0]][Math.max(0, k)]; p.x = at.x; p.y = at.y; if (!room.map.circleBlocked(at.x + q[0], at.y + q[1], 8)) { p.x += q[0]; p.y += q[1]; } return p; };
+  const join = (k, c, at) => { const p = room.addPlayer({ id: 'r' + k, emit() {} }, 'P' + k, { loadout: gearOf(G, c, kit) }); p.side = k < 0 ? 1 : 0; const q = [[0, 0], [22, 0], [0, 22], [-22, 0]][Math.max(0, k)]; p.x = at.x; p.y = at.y; if (!room.map.circleBlocked(at.x + q[0], at.y + q[1], 8)) { p.x += q[0]; p.y += q[1]; } if (room.carPlace) room.carPlace(p); return p; };
   const them = () => { const p = join(-1, foe, B); return { p, b: scripted(room, p, Lv.make(room, p, 'hard', R)) }; }, us = () => team.forEach((c, k) => { P[k] = join(k, c, A); bots[k] = Lv.make(room, P[k], level.split('+')[0], R); if (level.endsWith('+mute') && bots[k].mute) bots[k].mute(true); });
   let E; if (swap) { E = them(); us(); } else { us(); E = them(); }
   const life = team.map(() => LIMIT), cause = [], dig = [0, 0, 0, 0]; let win = false, left = team.length, wasDig = false, hitDig = false;      // dig：他拔劍時挨的傷害、全部挨的傷害、拔劍幾次、其中幾次有被打到（V0.50）

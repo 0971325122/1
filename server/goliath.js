@@ -188,7 +188,7 @@ function install(Room, T) {
 
   // ------------------------------------------------------------------ 出擊：把隊友擲出去
   P.tossable = function (p, q, far) {
-    return q !== p && q.alive && !q.gone && !q.zb && !q.bo && this.ally(p, q) && !q.air && !q.grabbedBy && !q.fs && !q.pin && !q.nl && !q.xh && !q.bind && !q.gs && !q.bury && !q.lf && !q.pod && !q.chr.wyrm && Math.hypot(q.x - p.x, q.y - p.y) <= far;      // V0.63：拖著長身體的丟不出去
+    return q !== p && q.alive && !q.gone && !q.zb && !q.bo && !q.car && this.ally(p, q) && !q.air && !q.grabbedBy && !q.fs && !q.pin && !q.nl && !q.xh && !q.bind && !q.gs && !q.bury && !q.lf && !q.pod && !q.chr.wyrm && Math.hypot(q.x - p.x, q.y - p.y) <= far;      // V0.63：拖著長身體的丟不出去
   };
   P.startGoliath = function (p, slot, k, now, ev) {
     const u = uidOf(k, slot), key = cdKey(k, slot);

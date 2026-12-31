@@ -22,7 +22,7 @@ function rowSeen(room, p, q) {
   const now = room.time, dx = q.x - p.x, dy = q.y - p.y, d2 = dx * dx + dy * dy;
   if (now < p.flashUntil && d2 > THROWABLES.flash.hideDist ** 2) return false;
   const dim = room.sightOf(p); if (dim && d2 > dim * dim) return false;
-  if (room.hazy) { const eye = p.mz ? room.hexEye(p) : p; if (room.smoked(eye.x, eye.y, q.x, q.y)) return false; }
+  if (room.hazy) { const eye = p.mz ? room.hexEye(p) : p; if (room.smoked(eye.x, eye.y, q.x, q.y, p, q)) return false; }      // V0.64：自己人的煙看得穿、被標定的人看得到
   return true;
 }
 
@@ -35,6 +35,7 @@ function screenOf(room, p) {
   else if (w.tail) { z = w.tail.viewZoom || 1; look = w.tail.look || look; }
   else if (act === ACT.FOCUS) { z = SKILLS.headshot.viewZoom || 1.35; look = 0.55; }
   else if (w.sniper && (p.bits & CFG.IN.ALT)) look = 0.8;
+  if (p.chr.vehicle && p.alive) z *= p.chr.vehicle.sight;      // V0.64：車輛的視野比較遠
   const hw = HW * z, hh = HH * z, map = room.map; let x = p.x, y = p.y;
   if (p.mz) { const e = room.hexEye(p); x = e.x; y = e.y; }
   else { x += clamp(Math.cos(p.aim) * p.aimD, -hw, hw) * look; y += clamp(Math.sin(p.aim) * p.aimD, -hh, hh) * look; }

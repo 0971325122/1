@@ -79,6 +79,8 @@ const EV = {
   obt: [1, 2], opg: null,
   // V0.51（女妖）：vtr / vcd / vkw / vsp 都是第 1 格
   vma: [1, 2], vml: [1, 2], vmd: [1, 2], vmi: [1, 2],
+  // V0.64（獵犬）：Abo / Aoh / Adr / Aar / Abp / Awk / Asy / Asm / Amx 都是第 1 格
+  Alk: [1, 2], Atg: [1, 2], Ain: [1, 2], Aot: [1, 2], Aml: [1, 6],
   // V0.62（快樂玫瑰）：jbh / jrf 都是第 1 格；cs 的目標在 maskEvent 另外換
   jba: [1, 2], jbx: [1, 2], jpp: [1, 2],
   // V0.63（林德蠕龍）：lws / lwb / lwg / lwi / lwp / lwk 都是第 1 格
@@ -258,6 +260,10 @@ function install(Room, T) {
     if (msg.gf) msg.gf = cols(msg.gf, [0]);
     if (msg.ab) msg.ab = cols(msg.ab, [1]);
     if (msg.mo) msg.mo = cols(msg.mo, [0]);               // V0.51：停在身上的蝴蝶
+    if (msg.hdc) msg.hdc = cols(msg.hdc, [0]);            // V0.64：車、飛彈的目標和主人、被標定的人和標定他的人；自己鎖定的是誰
+    if (msg.hdm) msg.hdm = cols(msg.hdm, [4, 5]);
+    if (msg.hdt) msg.hdt = cols(msg.hdt, [0, 2]);
+    if (msg.me && msg.me.car && m.has(msg.me.car[10])) { msg.me.car = msg.me.car.slice(); msg.me.car[10] = id(msg.me.car[10]); }
     if (msg.bl) msg.bl = cols(msg.bl, [0]);               // V0.62：快感、正在脹大的頭
     if (msg.sw) msg.sw = cols(msg.sw, [0, 1]);
     if (msg.wm) msg.wm = cols(msg.wm, [0]);               // V0.63：龍鱗、身體

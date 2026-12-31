@@ -77,7 +77,7 @@
   function rushMove(f) { var k = (f & FL.ONSLAUGHT) && Net.char ? PA.CHARACTERS.skillOfKind(Net.char, 'onslaught') : null; return k ? k.moveMult : 0; }
   function charIdx(id) { var r = Net.roster[id]; return r ? r.ch : 0; }
   // V0.9.5（品牌經理）：技能施放中（伸手、舉錘衝鋒、躍起）位置和方向也由伺服器決定
-  function carried(row) { return !!row && (!!(row[6] & FROZEN) || !!((row[8] || 0) & PIN_BIT) || row[7] === ACT.AIR || row[7] === ACT.LAND || row[7] === ACT.BAT || row[7] === ACT.POUNCE || row[7] === ACT.DECREE || row[7] === ACT.CRUSADE || row[7] === ACT.VAULT || row[7] === ACT.BEHEAD || row[7] === ACT.WRATH || row[7] === ACT.LURE || row[7] === ACT.GULP || row[7] === ACT.FLUE || row[7] === ACT.SLIDE || row[7] === ACT.ORBIT || row[7] === ACT.FURIOSO || row[7] === ACT.TOSSED || row[7] === ACT.SKID || row[7] === ACT.RISE || row[7] === ACT.PODIUM || row[7] === ACT.DACAPO); }      // V0.11：連斬中也是；V0.12：躍起俯衝中、被魅惑（由伺服器帶著走）      // V0.9.4：撲向目標中也是
+  function carried(row) { return !!row && (!!(row[6] & FROZEN) || !!((row[8] || 0) & PIN_BIT) || row[7] === ACT.AIR || row[7] === ACT.LAND || row[7] === ACT.BAT || row[7] === ACT.POUNCE || row[7] === ACT.DECREE || row[7] === ACT.CRUSADE || row[7] === ACT.VAULT || row[7] === ACT.BEHEAD || row[7] === ACT.WRATH || row[7] === ACT.LURE || row[7] === ACT.GULP || row[7] === ACT.FLUE || row[7] === ACT.SLIDE || row[7] === ACT.ORBIT || row[7] === ACT.FURIOSO || row[7] === ACT.TOSSED || row[7] === ACT.SKID || row[7] === ACT.RISE || row[7] === ACT.PODIUM || row[7] === ACT.DACAPO || row[7] === ACT.ABOARD); }      // V0.11：連斬中也是；V0.12：躍起俯衝中、被魅惑（由伺服器帶著走）      // V0.9.4：撲向目標中也是
   // 方向由伺服器決定的期間（畫自己的時候用伺服器的角度）：上面那些，加上噴出血流中（V0.9.4：方向只能慢慢轉）
   function aimLocked(row) { return (carried(row) && row[7] !== ACT.SLIDE && row[7] !== ACT.ORBIT && !(row[7] >= ACT.RISE && row[7] <= ACT.DACAPO)) || (!!row && (row[7] === ACT.SPRAY || row[7] === ACT.HEXSKILL || row[7] === ACT.HEXDOOM || row[7] === ACT.CLEAVE || row[7] === ACT.SPENT || row[7] === ACT.BURY)); }      // V0.16：凝聚技能、第七發掉頭
   // 「保存神域」（V0.9.5）的層數在自己那一列的第 9 欄：移動速度倍率照同一個函式算；被釘子釘住的人走不動（方向照樣可以轉）
@@ -88,6 +88,8 @@
   function rideMove() { var ch = Net.char; return ch && ch.mount && Net.mine && PA.CHARACTERS.mountedOfBits(Net.mine[8] || 0) ? ch.mount.moveMult : 1; }
   // 走路撞牆的半徑（eq.r）：穿著皮的時候照皮的主人（server/body.js 的 stepEq）
   function stepEq() {
+    var car0 = Net.eq && Net.eq.car && Net.me && Net.me.car;      // V0.64：車輛這一刻的最高速度、加速的倍率（全速、開著後門；伺服器在 me.car 的第 4、5 個）
+    if (car0 && (car0[3] !== 1 || car0[4] !== 1)) { var qc = {}, fc; for (fc in Net.eq) qc[fc] = Net.eq[fc]; qc.cap = car0[3]; qc.acc = car0[4]; return qc; }
     var gr = Net.char && Net.char.grace, bl = gr && Net.me && Net.me.vf ? Net.me.vf[3] : 0;      // V0.43：加護-赫爾墨斯，每層體力消耗 ×0.95（伺服器 phDrain 的同一條公式）
     if (bl > 0) { var q = {}, f; for (f in Net.eq) q[f] = Net.eq[f]; q.drainMult *= Math.pow(1 - gr.stamina, bl); return q; }
     var w = Net.wr && Net.wr[Net.myId], eq = Net.eq, b = w && PA.CHARACTERS.at(w.ch).stats.body, r = w ? (b ? b.walk : 0) : eq.r;
@@ -109,7 +111,7 @@
   var base = null;                        // 「tick 0」對應的本機時間（毫秒），用來把本機時間換成伺服器 tick
   var pending = [];                       // 已送出、伺服器還沒確認的輸入
   var seq = 0;
-  var pred = { x: 0, y: 0, st: 100, ex: 0, moving: false, sprinting: false };
+  var pred = { x: 0, y: 0, st: 100, ex: 0, moving: false, sprinting: false, ch: 0, cvx: 0, cvy: 0 };      // ch / cvx / cvy：V0.64 車輛的車頭方向和速度（shared/map.js 的 stepCar）
   var errX = 0, errY = 0;                 // 校正時的誤差，慢慢消掉而不是瞬移
   var localW = 5, switchAt = -1e9, wInit = false;
   var NO_SLOTS = [null, null, null], slotSig = null, slotCache = NO_SLOTS;   // Q / E / C 三格（skillsNow 的快取）
@@ -180,6 +182,7 @@
     Net.mo = [];                                          // V0.51（女妖）
     Net.bl = []; Net.sw = [];                             // V0.62（快樂玫瑰）
     Net.lw = []; Net.vp = [];                             // V0.63（林德蠕龍）
+    Net.hdc = []; Net.hdm = []; Net.hdt = [];                // V0.64（獵犬）
     Net.pd = []; Net.vi = null; Net.lo = [];              // V0.47（樂團指揮；格式在 server/maestro.js 開頭）：指揮台、全場的生命、殘血的敵人
     Net.rg = []; Net.kw = []; Net.kf = []; Net.kz = []; Net.yc = []; Net.yb = []; Net.yx = []; Net.yn = []; Net.ytl = {};      // V0.21：煙囪、地上的盒子、咬著人的盒子、聖誕驚魂夜；ytl = 自己和隊友放過的陷阱
     Net.hc = null; Net.hb = null; Net.hp = null;          // V0.16：射擊法陣、會轉彎的魔彈、傾洩魔彈
@@ -556,6 +559,7 @@
 
     // 畫面用的自己位置（預測位置 + 尚未消化完的校正誤差）
     myPos: function () { return { x: pred.x + errX, y: pred.y + errY }; },
+    carPred: function () { return Net.eq && Net.eq.car ? pred : null; },      // V0.64：自己這輛車預測到哪裡了（車頭方向 ch、速度 cvx / cvy）
     myStamina: function () { return pred.st; },
     myExhausted: function () { return !!pred.ex; },
     decayError: function (dt) { var k = Math.exp(-14 * dt); errX *= k; errY *= k; if (Math.abs(errX) < 0.02) errX = 0; if (Math.abs(errY) < 0.02) errY = 0; },
@@ -716,6 +720,7 @@
     Net.lm = s.lm || null; Net.lar = s.lar || null; if (PA.OperaHouse && PA.MAP.opera) PA.OperaHouse.wreckage();      // V0.54（歌劇院；格式在 server/opera.js 開頭）：水晶燈、誰戴著半邊面具
     Net.bl = s.bl || []; Net.sw = s.sw || [];             // V0.62（快樂玫瑰；格式在 server/rose.js 開頭）：每個人身上的快感、正在脹大的頭
     Net.lw = s.wm || []; Net.vp = s.vp || [];      // V0.63（林德蠕龍；格式在 server/lindworm.js 開頭）：每一隻的龍鱗和身體（快照的 wm；lw 是賭場休閒樓層的）、地上的毒液
+    Net.hdc = s.hdc || []; Net.hdm = s.hdm || []; Net.hdt = s.hdt || [];      // V0.64（獵犬；格式在 server/hound.js 開頭）：每輛車的車頭方向和狀態、飛行中的飛彈、被標定的人
     Net.mo = s.mo || [];                                  // V0.51（女妖；格式在 server/banshee.js 開頭）：停在每個人身上的蝴蝶
     Net.pd = s.pd || []; Net.vi = s.vi || null; Net.lo = s.lo || [];      // V0.47（樂團指揮；格式在 server/maestro.js 開頭）
     Net.rg = s.rg || [];                                  // V0.43（魅影；格式在 server/phantom.js 開頭）：凝固的血
@@ -739,7 +744,7 @@
     }
     if (s.sm) {
       var sm = [], ts = t / 1000;
-      for (i = 0; i < s.sm.length; i++) sm.push({ x: s.sm[i][0], y: s.sm[i][1], r: s.sm[i][2], until: ts + s.sm[i][3] });
+      for (i = 0; i < s.sm.length; i++) sm.push({ x: s.sm[i][0], y: s.sm[i][1], r: s.sm[i][2], until: ts + s.sm[i][3], ours: !!s.sm[i][4] });      // ours（V0.64）：自己人放的煙霧彈，看得穿
       Net.smokes = sm;
     }
     if (s.fg) {
@@ -817,6 +822,7 @@
       while (pending.length && pending[0].seq <= s.me.a) pending.shift();
       var ox = pred.x, oy = pred.y;
       pred.x = mine[1]; pred.y = mine[2]; pred.st = s.me.st; pred.ex = s.me.ex;
+      if (s.me.car) { pred.ch = s.me.car[0]; pred.cvx = s.me.car[1]; pred.cvy = s.me.car[2]; }      // V0.64：車輛的方向和速度也對回伺服器的，再把還沒確認的輸入重跑一次
       if (alive) for (i = 0; i < pending.length; i++) { var q = pending[i]; if (q.alive) map0.stepPlayer(pred, q.bits, q.mult, q.cs, eq); }
       var ex = ox - pred.x, ey = oy - pred.y, d2 = ex * ex + ey * ey;
       if (!alive || !wasAlive || d2 > 48 * 48 || carried(mine) || nailed(mine)) { errX = 0; errY = 0; }   // 重生、差太多、或位置由伺服器帶著走：直接跟上

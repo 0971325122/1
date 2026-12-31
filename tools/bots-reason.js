@@ -98,7 +98,7 @@ function duel(ma, mb, ca, cb, seed, g, swap, sink, each) {
   const maps = G.MAPS.order.filter((id) => id !== 'tokyo'), room = new G.Room('duel', { maxPlayers: 8, mode: 'ffa', map: maps[Math.floor(S() * maps.length)], hooks: {}, testHooks: true });
   const sp = room.map.spawns, i = Math.floor(S() * sp.length); let j, t = 0; do { j = Math.floor(S() * sp.length); } while (++t < 200 && (j === i || Math.hypot(sp[i].x - sp[j].x, sp[i].y - sp[j].y) < 160));
   const kit = Math.floor(S() * 6), at = swap ? [sp[j], sp[i]] : [sp[i], sp[j]], order = swap ? [1, 0] : [0, 1], P = [], B = [], all = [];
-  for (const k of order) { const p = room.addPlayer({ id: 'duel' + k, emit() {} }, k ? 'B' : 'A', { loadout: gearOf(k ? cb : ca, kit) }); p.x = at[k].x; p.y = at[k].y; P[k] = p; B[k] = setMode(G.Lv.make(room, p, 'nightmare', R), k ? mb : ma); all[k] = { p, b: B[k], side: k }; }
+  for (const k of order) { const p = room.addPlayer({ id: 'duel' + k, emit() {} }, k ? 'B' : 'A', { loadout: gearOf(k ? cb : ca, kit) }); p.x = at[k].x; p.y = at[k].y; if (room.carPlace) room.carPlace(p); P[k] = p; B[k] = setMode(G.Lv.make(room, p, 'nightmare', R), k ? mb : ma); all[k] = { p, b: B[k], side: k }; }
   if (sink) for (const o of all) tap(room, o, all, (r) => { r.side = o.side; r.mode = 'duel'; sink(r, o); });
   const errs = () => (B[0].stats.errors || 0) + (B[1].stats.errors || 0);
   for (let n = 0; n < LIMIT * RATE; n++) {
@@ -117,7 +117,7 @@ function ffa(n, secs, seed, g, swap, modes, sink, each) {
   const pool = everyone(), sp = room.map.spawns.slice(), all = [], kit = Math.floor(S() * 6), kills = [0, 0], deaths = [0, 0];
   for (let i = 0; i < n; i++) {
     const c = i % 2 ? all[i - 1].c : pool.splice(Math.floor(S() * pool.length), 1)[0], side = (i % 2) ^ (swap ? 1 : 0), at = sp.splice(Math.floor(S() * sp.length), 1)[0] || room.map.spawns[i % room.map.spawns.length];
-    const p = room.addPlayer({ id: 'f' + i, emit() {} }, 'AB'[side] + (i >> 1), { loadout: gearOf(c, kit + (i >> 1)) }); p.x = at.x; p.y = at.y;
+    const p = room.addPlayer({ id: 'f' + i, emit() {} }, 'AB'[side] + (i >> 1), { loadout: gearOf(c, kit + (i >> 1)) }); p.x = at.x; p.y = at.y; if (room.carPlace) room.carPlace(p);
     all.push({ p, b: setMode(G.Lv.make(room, p, 'nightmare', R), modes[side]), side, c });
   }
   if (sink) for (const o of all) tap(room, o, all, (r) => { r.side = o.side; r.mode = 'ffa'; sink(r, o); });

@@ -104,7 +104,7 @@ function game(ctx, A, B, cast, seed, g, swap, rule) {
     if (!met && on) {
       met = true; if (scrap) till = k + 25 * G.CFG.TICK_RATE; const map = room.map, at = map.supplies.concat(map.spawns), c = at[Math.floor(S() * at.length)], a = S() * 6.283;
       for (const o of P) for (let q = 0; q < 200; q++) { const s = (o.side === 0) !== !!swap ? 1 : -1, r = 20 + q * 1.5, x = c.x + Math.cos(a) * 105 * s + Math.cos(a + 1.57) * (o.i - 1) * 40 + (S() - 0.5) * r, y = c.y + Math.sin(a) * 105 * s + Math.sin(a + 1.57) * (o.i - 1) * 40 + (S() - 0.5) * r; if (x > 24 && y > 24 && x < map.PW - 24 && y < map.PH - 24 && !map.circleBlocked(x, y, 9)) { o.p.x = x; o.p.y = y; break; } }
-      for (const o of P) o.p.invulnUntil = 0;
+      for (const o of P) { o.p.invulnUntil = 0; if (room.carPlace) room.carPlace(o.p); }      // V0.64：車要擺在開得出去的地方
     }
     if (!real) { H.gifts.clear(); H.treeAt = H.scatAt = Infinity; if (!dm) for (const o of P) if (!o.p.alive) o.p.respawnAt = Infinity; }
     let over = false;

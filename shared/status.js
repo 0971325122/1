@@ -60,7 +60,8 @@
     { key: 'bls', name: '快感（快樂玫瑰，V0.62）', off: 'null' },
     { key: 'rapt', name: '狂喜與戒斷（快樂玫瑰）：它帶來的混亂一起清掉', off: 'rapt' },
     { key: 'rroot', name: '被尾尖刺中的定身（快樂玫瑰）', off: 'zero', time: true },
-    { key: 'vnm', name: '中毒（林德蠕龍的毒液吐息，V0.63）', off: 'null' }
+    { key: 'vnm', name: '中毒（林德蠕龍的毒液吐息，V0.63）', off: 'null' },
+    { key: 'tgt', name: '被標定（獵犬，V0.64）', off: 'null' }
   ];
   // 不在上面的（清不掉）：被抓住、被吞進盒子、血之冊封的釘住（處決演出）、站在別人的聖誕驚魂夜裡的視野、魔彈射手的契約、玩家自己的減益（血之歡喜的血渴、飢餓）
 
@@ -89,7 +90,8 @@
     { key: 'gol', name: '勇士歌利亞', off: 'now' },
     { key: 'bst', name: '被歌利亞擲出去、落地後的移速', off: 'now' },
     { key: 'hym', name: '「你們會活著」的正面效果（女妖，V0.53）', off: 'null' },
-    { key: 'glee', name: '嬉皮笑臉的移速（快樂玫瑰，V0.62）', off: 'now' }
+    { key: 'glee', name: '嬉皮笑臉的移速（快樂玫瑰，V0.62）', off: 'now' },
+    { key: 'esc', name: '下車的護甲和移速（獵犬，V0.64）', off: 'now' }
   ];
   // ---------------------------------------------------------------- 層數類：減半（無條件進位；真的少了才算一項）
   var STACK = [
@@ -158,6 +160,7 @@
       dirge: 1, moth_burst: 1, magicbullet: 1, hexfire: 1, recoil_bullet: 1, shide: 1, hellfire: 1, goldthread: 1, covenant: 1, lighthammer: 1, baton: 1,
       bloomtail: 0, bliss_burst: 1,
       wyrmclaw: 0, venombreath: 0, venom: 0,
+      autocannon: 0, lightmissile: 0, hound_wreck: 0,
       chandelier: 0, towerfall: 0, fallenbody: 0, lasttrain: 0, bat: 0, katana: 0, dagger: 0, machete: 0, shield: 0, pistol: 0, rifle: 0, sniper: 0, shotgun: 0, skull_crusher: 0, fists: 0, fireaxe: 0, hammer: 0, polearm: 0, smg: 0, lmg: 0, revolver: 0,
       knuckle_barrage: 0, ground_pound: 0, overdrive_rush: 0, frag: 0, flash: 0, smoke: 0, execution_dive: 0, dragon_fist: 0, flay: 0, headshot: 0,
       blade: 0, starvation: 0, claws: 0, nightfeast: 0, halberd: 0, bleed: 0, lance: 0, zbite: 0, zclaw: 0, scavclaw: 0, brawl: 0, kingsblade: 0, maul: 0, thornblade: 0, tailwhip: 0, boneclaw: 0, stomp: 0, worldtail: 0,
@@ -167,7 +170,7 @@
     skill: {
       collapse: 1, bloodnight: 1, diffuse: 1, firewave: 1, whisper: 1, gravearms: 1, vortex: 1, dread: 1, tether: 1, rite: 1, blight: 1, doom: 1, cocoon: 1, torrent: 1, lash: 1, pikes: 1,
       verdict: 1, impale: 1, revelation: 1, proclaim: 1, kiss: 1, abyss: 1, haze: 1, pride: 1, envy: 1, seeker: 1, downpour: 1, seventh: 1, kekkai: 1, harae: 1, homura: 1, muga: 1, sanzen: 1,
-      judgment: 1, torment: 1, erase: 1, condole: 1, lament: 1, keening: 1, stillsong: 1, giggle: 1, pop: 1, climax: 1, thrust: 0,
+      judgment: 1, torment: 1, erase: 1, condole: 1, lament: 1, keening: 1, stillsong: 1, giggle: 1, pop: 1, climax: 1, thrust: 0, smokeshot: 0, ramp: 0, designate: 0,
       dash: 0, hurl: 0, gnaw: 0, onslaught: 0, opening: 0, assault: 0, feed: 0, crusade: 0, sever: 0, behead: 0, mount: 0, wrath: 0, maw: 0, yulenight: 0, orbit: 0, furioso: 0, sortie: 0
     }
   };

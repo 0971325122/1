@@ -67,6 +67,7 @@
     "test:rose": "node test/v62-rose.js",
     "test:lindworm": "node test/v63-lindworm.js",
     "test:lindworm2": "node test/v63-wyrm-mind.js",
+    "test:hound": "node test/v64-hound.js",
     "test:tokyo": "node test/v60-tokyo.js",
     "test:casino": "node docs/casino/check.js && node test/v56-casino.js && node test/v56-crowd.js && node test/v56-law.js && node test/v56-gamble.js && node test/v57-cheat.js && node test/v57-knack.js && node test/v58-nook.js && node test/v59-lounge.js",
     "test:lounge": "node test/v59-lounge.js",

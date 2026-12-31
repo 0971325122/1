@@ -75,6 +75,7 @@
  *   101   毒液吐息：林德蠕龍的第二把（V0.63）——往前噴的扇形（武器的 breath：中毒、地上的毒液），不耗彈藥，牆擋得住
  *   102   中毒（V0.63；毒液吐息的持續傷害與擊殺，weaponConfig.venomW）
  * （V0.63 的程式一律用欄位找：武器的 breath、連段的 back）
+ * 獵犬的 35mm 自動砲、輕型飛彈、車毀彈出（V0.64）接在最後面；程式一律用欄位找（武器的 spool、missile，weaponConfig.wreckW）
  * 技能代號的 ofKind（V0.8.1）：這個代號固定是哪一種角色技能（擊殺訊息、特效照它找技能，不看格子）
  *
  * 時間單位：秒；距離單位：像素；角度單位：度（arc、spread）
@@ -666,7 +667,29 @@
       breath: { poison: 15, poisonTime: 3, tick: 0.5, pool: 3, slow: 0.2 }
     },
     // 102 中毒（V0.63）：毒液吐息的持續傷害與擊殺
-    { id: 'venom', name: '中毒', type: 'skill', skill: 'venom' }
+    { id: 'venom', name: '中毒', type: 'skill', skill: 'venom' },
+    // ------------------------------------------------------------ 獵犬（V0.64；伺服器邏輯在 server/hound.js）。編號照陣列的位置排，程式一律用欄位找（spool、missile），不寫死數字。
+    // 35mm 自動砲：使用者指定 8 傷害、射程 400、彈速快、每秒 4 發、連射 1.5 秒後升到 8 發、連射 4 秒過熱停 1.5 秒。其餘是製作端定的。
+    // spool = 連射的規則：after 連射幾秒後換成 cooldown 這個間隔、heat 連射幾秒過熱、lock 過熱停幾秒、cool 停火時每秒退掉幾秒的熱、rest 停火多久連射就從頭算。
+    // turret = 架在砲塔上：畫面由 public/js/hound.js 畫（body），從砲口的位置出手（muzzle = 砲口離車身中心多遠）。不耗彈藥。近戰競技照樣帶（anyMode：不然它只剩拳頭）
+    {
+      id: 'autocannon', name: '35mm 自動砲', type: 'gun', key: 0, charOnly: 'hound', auto: true, noAmmo: true, anyMode: true, body: true, turret: true, muzzle: 24, trait: '獵犬專屬・越打越快・連射太久會過熱',
+      damage: 8, cooldown: 0.25, mag: 0, reserve: 0, reload: 0,
+      bulletSpeed: 760, range: 400, spread: 1.2, moveSpread: 1.5, pellets: 1, moveMult: 1.0,
+      bloom: 0.12, bloomMax: 2.4, kick: 1.2, knockback: 0,
+      spool: { after: 1.5, cooldown: 0.125, heat: 4, lock: 1.5, cool: 2, rest: 0.45 }
+    },
+    // 輕型飛彈：使用者指定 4 發、瞄準 0.35 秒鎖定後追蹤、35 傷害、爆炸半徑 40、射程 500、打完裝填 6 秒（換成自動砲照樣裝填）、80 px 內無法鎖定、牆和掩體擋得住。
+    // missile = 飛彈的規則：lock 鎖定要幾秒、pick 準心離他多近才算指著他、minLock 太近不能鎖、blast 爆炸半徑、speed / top / accel 起飛和最快的速度、每秒加多少、
+    //   turn 每秒最多轉幾度、lose 準心離開多久鎖定就掉、gap 兩發最少隔幾秒。沒鎖定也射得出去：直直往準心飛。爆炸不分直接命中和波及，都是 damage。
+    {
+      id: 'lightmissile', name: '輕型飛彈', type: 'gun', key: 0, charOnly: 'hound', body: true, turret: true, muzzle: 14, trait: '獵犬專屬・鎖定後追蹤・打完自動裝填',
+      damage: 35, cooldown: 0.5, mag: 4, reserve: 0, reload: 6,
+      bulletSpeed: 150, range: 500, spread: 0, moveSpread: 0, pellets: 1, moveMult: 1.0, kick: 2.2, knockback: 60,
+      missile: { lock: 0.35, pick: 46, minLock: 80, blast: 40, speed: 150, top: 340, accel: 520, turn: 300, lose: 0.5, gap: 0.5 }
+    },
+    // 車毀彈出（V0.64；只當作傷害和擊殺的代號，weaponConfig.wreckW）：車被打爆時乘客受到的傷害
+    { id: 'hound_wreck', name: '車毀彈出', type: 'skill', skill: 'houndwreck' }
   ];
   // 武器的 bleed 換算成流血那一套用的欄位（server/room.js 的 applyBleed）
   WEAPONS.forEach(function (w) { if (w.bleed) { w.bleed.bleedDps = w.bleed.damage / w.bleed.time; w.bleed.bleedTime = w.bleed.time; w.bleed.bleedTick = w.bleed.tick; } });
@@ -886,6 +909,9 @@
     KEEN: 70,          // 吟唱「輓歌」
     WAIL: 71,          // 「無盡悲嘆」持續哭泣中
     SWELL: 72,         // V0.62（快樂玫瑰）：蓄力「小腦袋瓜要爆炸嘍」（可以慢慢走，不能攻擊）
+    // ---- V0.64（獵犬）----
+    ABOARD: 80,        // 坐在別人的車裡（位置由伺服器帶著走；畫面上看不到這個人）
+    REPAIR: 81,        // 自動維修中（停車，砲塔照樣能轉、能開火）
     BAT: 14,           // 角色的飛行（紅翼蝠王）：飛行途中位置由伺服器決定，打不到也抓不到
     AIR: 4,            // 全員——處刑！的滯空
     DRAGON: 5,         // 炎龍貫拳衝出去
@@ -1030,7 +1056,8 @@
       { name: '各就各位', loadout: { c: 'conductor', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } },
       { name: '未編成的輓歌', loadout: { c: 'banshee', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } },
       { name: '小腦袋瓜', loadout: { c: 'happyrose', t: 'flash', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } },
-      { name: '此路不通', loadout: { c: 'lindworm', t: 'smoke', e: { h: 'helmet', b: 'heavy_vest', x: 'mobility' } } }
+      { name: '此路不通', loadout: { c: 'lindworm', t: 'smoke', e: { h: 'helmet', b: 'heavy_vest', x: 'mobility' } } },
+      { name: '護送任務', loadout: { c: 'hound', t: 'frag', e: { h: 'tac_helmet', b: 'heavy_vest', x: 'mobility' } } }
     ],
     /*
      * 舊配置（V0.6 以前：自己搭配主武器 p、副武器 s、拳頭技能 k，角色 c 可能是已經退役的「預設角色」）自動換成一個正式角色：
@@ -1093,7 +1120,7 @@
   function equipMods(lo) {
     var cm = CHARS.mods(lo && lo.c);
     // phase（V0.9.1）：角色可以穿過牆和掩體（map.stepPlayer 看它；伺服器與瀏覽器的移動預測共用）
-    var m = { armor: 0, absorb: 0, moveMult: cm.moveMult, critTaken: 1, flashMult: 1, reserveMult: 1, throwBonus: 0, drainMult: cm.drainMult, regenMult: cm.regenMult, maxHp: cm.maxHp, stMax: cm.stMax, phase: !!cm.phase, r: cm.r || 0 };      // r = 走路撞牆的半徑（0 = 一般的 PLAYER_R）
+    var m = { armor: 0, absorb: 0, moveMult: cm.moveMult, critTaken: 1, flashMult: 1, reserveMult: 1, throwBonus: 0, drainMult: cm.drainMult, regenMult: cm.regenMult, maxHp: cm.maxHp, stMax: cm.stMax, phase: !!cm.phase, r: cm.r || 0, car: cm.car || null };      // r = 走路撞牆的半徑（0 = 一般的 PLAYER_R）
     if (!lo || !lo.e) return m;
     ['h', 'b', 'x'].forEach(function (slot) {
       var q = EQUIPMENT[lo.e[slot]]; if (!q) return;
@@ -1135,6 +1162,7 @@
       if (s.act === ACT.TOSSED || s.act === ACT.SKID || s.act === ACT.SPENT) return { mult: 0, canSprint: false };           // V0.45：被擲出去、被推著滑、大劍揮完的後搖
       if (s.act === ACT.HEFT || s.act === ACT.CLEAVE) { m *= w.swingMoveMult; sprint = false; }                              // V0.45：舉劍、揮劍
       if (s.act === ACT.BURY) { m *= w.heft && w.heft.bury ? w.heft.bury.move : 1; sprint = false; }                         // V0.50：拔劍
+      if (s.act === ACT.ABOARD || s.act === ACT.REPAIR) return { mult: 0, canSprint: false };                                // V0.64：坐在車裡、自動維修
       if (s.act === ACT.SWELL) { m *= s.holdMove || 1; sprint = false; }                                                     // V0.62：蓄力的時候慢慢走
       if (s.act === ACT.KEEN || s.act === ACT.WAIL) { m *= s.holdMove || 1; sprint = false; }                                // V0.51：哭的時候慢慢走
       if (s.act === ACT.HOIST) { m *= s.holdMove || 1; sprint = false; }                                                     // V0.45：抓著隊友
@@ -1167,6 +1195,7 @@
     mothW: WIDX.moth_burst,                                       // V0.51：死蝶引爆
     blissW: WIDX.bliss_burst,                                     // V0.62：快感引爆
     venomW: WIDX.venom,                                           // V0.63：中毒
+    wreckW: WIDX.hound_wreck, missileW: WIDX.lightmissile,        // V0.64：車毀彈出、飛彈（爆炸的代號就是這把武器）
     crashW: WIDX.shield_crash,                                    // V0.45：被大劍推去撞牆
     mountW: WIDX.char_skill_mount,                                // V0.11：騎在馬上撞到人
     coalW: WIDX.gift_coal, prankW: WIDX.gift_prank,               // V0.21：禮物裡的煤炭、整人玩具
