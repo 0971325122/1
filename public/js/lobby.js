@@ -359,6 +359,7 @@
       if (w.spool) {                                               // 35mm 自動砲（V0.64）
         out.push(['連射', '按著打滿 ' + num(w.spool.after, 1) + ' 秒之後升到 ' + num(1 / w.spool.cooldown) + ' 發/秒；停火 ' + num(w.spool.rest, 2) + ' 秒就從頭算']);
         out.push(['過熱', '連續按著 ' + num(w.spool.heat) + ' 秒：停火 ' + num(w.spool.lock, 1) + ' 秒。放開的時候每秒退掉 ' + num(w.spool.cool) + ' 秒的熱']);
+        if (w.shell) out.push(['爆炸', '打中人或撞到牆就炸開：半徑 ' + num(w.shell.blast) + ' px 內、圓心看得到的敵人各受 ' + num(w.damage) + ' 傷害（直接打中的人只算一次）'], ['燃燒', num(w.shell.burn.time) + ' 秒一共 ' + num(w.shell.burn.damage) + ' 傷害，不看護甲；再中一次重新計時，不疊加']);      // V0.64.2
         out.push(['彈速', num(w.bulletSpeed) + ' px/秒；從砲塔出手，砲塔跟著準心轉、和車身朝哪裡無關']);
       }
       if (w.missile) {                                             // 輕型飛彈（V0.64）
@@ -366,6 +367,7 @@
         out.push(['鎖定', '準心指著一名敵人（離他 ' + num(ms0.pick) + ' px 以內）' + num(ms0.lock, 2) + ' 秒；準心離開 ' + num(ms0.lose, 1) + ' 秒就掉。' + num(ms0.minLock) + ' px 以內、畫面外、被煙擋住的人鎖不到；被鎖的人看得到警告']);
         out.push(['追蹤', '鎖定後發射會追著他轉彎（每秒最多 ' + num(ms0.turn) + '°，最快 ' + num(ms0.top) + ' px/秒）；沒鎖定就直直飛。目標躲進煙裡就不再追']);
         out.push(['爆炸', '碰到敵人、牆、掩體或飛滿射程就炸：半徑 ' + num(ms0.blast) + ' px 內、圓心看得到的敵人各受 ' + num(w.damage) + ' 傷害（不分直接命中和波及）']);
+        if (ms0.sight > 1) out.push(['視野', '拿著飛彈的時候再遠 ' + pct(ms0.sight - 1)]);      // V0.64.2
         out.push(['彈匣容量', String(w.mag) + ' 發，兩發最少隔 ' + num(ms0.gap, 1) + ' 秒']);
         out.push(['裝填', '打完自動裝填 ' + num(w.reload) + ' 秒，換成別的武器照樣裝填；沒有備彈的限制']);
       } else if (w.noAmmo) out.push(['彈藥', '不消耗彈藥或任何資源，不用裝填']);

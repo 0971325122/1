@@ -35,7 +35,7 @@ function screenOf(room, p) {
   else if (w.tail) { z = w.tail.viewZoom || 1; look = w.tail.look || look; }
   else if (act === ACT.FOCUS) { z = SKILLS.headshot.viewZoom || 1.35; look = 0.55; }
   else if (w.sniper && (p.bits & CFG.IN.ALT)) look = 0.8;
-  if (p.chr.vehicle && p.alive) z *= p.chr.vehicle.sight;      // V0.64：車輛的視野比較遠
+  if (p.chr.vehicle && p.alive) z *= p.chr.vehicle.sight * ((w.missile && w.missile.sight) || 1);      // V0.64：車輛的視野比較遠；V0.64.2：拿著飛彈再遠一點
   const hw = HW * z, hh = HH * z, map = room.map; let x = p.x, y = p.y;
   if (p.mz) { const e = room.hexEye(p); x = e.x; y = e.y; }
   else { x += clamp(Math.cos(p.aim) * p.aimD, -hw, hw) * look; y += clamp(Math.sin(p.aim) * p.aimD, -hh, hh) * look; }

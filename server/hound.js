@@ -23,6 +23,8 @@
  * ── 武器 ────────────────────────────────────────────────────
  *   自動砲（武器的 spool）：p.spl = { from 這一輪連射從什麼時候開始, last 上一發, heat 連射了幾秒, hot 過熱到什麼時候, fast 現在是不是快的那一檔 }。
  *     按著就算連射：heat 每秒 +1，放開每秒 −cool；到 heat 就過熱 lock 秒（這段時間打不出去，熱歸零）。連射滿 after 秒換成 spool.cooldown 的間隔。
+ *     砲彈會爆炸（武器的 shell，V0.64.2）：打中人、陰影、東西或撞到牆就炸，blast 內、圓心看得到的敵人各受 damage（直接打中的那一位不再算一次）；飛滿射程不炸。
+ *     造成傷害就點著他：q.sear = { until, next, dps, tick, acc, by, bysid }，固定傷害、不疊加只重新計時。遠程普攻完全無效的角色（柔體）連波及也不算。
  *   飛彈（武器的 missile）：拿在手上的時候每一刻找「準心指著的敵人」（離「自己到準心那一段」不超過 pick）：指著同一個人滿 lock 秒 = 鎖定。
  *     太近（minLock）、看不到（被煙擋住、畫面外）的人鎖不到；被標定的人不看這兩項，鎖定時間 × lockMult。準心離開 lose 秒鎖定就掉。
  *     發射：有鎖定就追著他轉（每秒最多 turn 度），沒有就直直飛。碰到敵人、牆、掩體、飛滿射程就炸：blast 內、圓心看得到的敵人各受 damage。
@@ -48,6 +50,7 @@
  *   ['Alk', 車, 目標, 1 開始鎖 / 2 鎖定 / 0 掉了]                    只給開車的人和目標
  *   ['Aml', 車, 飛彈編號, x, y, 方向, 目標（0 = 沒有）]
  *   ['Amx', 主人（0 = 不在了）, 飛彈編號, x, y, 0 飛滿射程 / 1 撞牆 / 2 打到人]
+ *   ['Asb', 車, x, y]                                               自動砲的砲彈炸開（V0.64.2）
  *   ['Asm', 主人, x, y, 半徑]                                        煙霧彈落地散開
  *   ['Atg', 目標, 標定他的人, 幾秒]                                   只給那一隊和目標
  *   ['Aar', 車, x, y, 攻擊的方向, 1 正面 / 0 側面和車尾, 傷害]        中彈的火花和金屬聲
@@ -69,6 +72,7 @@
  *   me.esc  [下車的護甲和移速還剩幾秒, 還要幾秒才能再拿一次]
  *   me.lkd  [1 有人正在鎖我 / 2 已經鎖定, 幾發飛彈正在追我]
  *   me.tg   自己被標定還剩幾秒
+ *   me.brn  自己被砲彈點著，還要燒幾秒（V0.64.2）
  *
  * 測試指令（PA_TEST_HOOKS）：hound { ch 車頭方向, v 沿著車頭的速度, door 0 / 2, smk 幾顆, heat 幾秒, hot 過熱幾秒, mag 飛彈幾發, board 上誰的車, out 1 下車,
  *   tag 被誰標定, t 幾秒, lock 鎖定誰, escl 幾秒內不能再拿, clear 1 }
@@ -97,7 +101,7 @@ function install(Room, T) {
 
   // ------------------------------------------------------------------ 身上的狀態
   const newCar = () => ({ boost: 0, boostAt: 0, door: 0, doorT: 0, riders: [], smk: 0, smkAt: 0, lock: null, mAt: 0, fix: null, front: 0, exit: null });
-  P.houndInit = function (p) { Object.assign(p, { ch: 0, cvx: 0, cvy: 0, bump: 0, car: null, spl: null, tgt: null, esc: null, escL: 0, cabOut: 0 }); };
+  P.houndInit = function (p) { Object.assign(p, { ch: 0, cvx: 0, cvy: 0, bump: 0, car: null, spl: null, tgt: null, esc: null, escL: 0, cabOut: 0, sear: null }); };
   // equip()：換了角色、換了配置
   P.houndSetup = function (p) {
     const V = p.chr.vehicle;
@@ -107,7 +111,7 @@ function install(Room, T) {
   };
   // spawn()：新的一條命
   P.houndSpawn = function (p) {
-    p.tgt = null; p.esc = null; p.escL = 0; p.cabOut = 0; p.spl = null; p.bump = 0;
+    p.tgt = null; p.esc = null; p.escL = 0; p.cabOut = 0; p.spl = null; p.bump = 0; p.sear = null;
     if (!p.chr.vehicle) return;
     const k = CHARS.skillOfKind(p.chr, 'smokeshot'), map = this.map;
     p.car = newCar(); p.car.smk = k ? k.charges : 0;
@@ -124,9 +128,9 @@ function install(Room, T) {
   P.houndClear = function (p, how) {
     if (p.car) { this.carEmpty(p, how === undefined ? 3 : how); p.car.lock = null; p.car.fix = null; p.car.door = 0; p.car.boost = 0; }
     if (p.air && p.air.cab) this.cabLeave(p, 3);
-    p.tgt = null; this.escEnd(p); p.spl = null;
+    p.tgt = null; this.escEnd(p); p.spl = null; p.sear = null;
   };
-  P.houndOn = function (p) { return !!(p.car || p.tgt || p.esc || p.spl || (p.air && p.air.cab)); };
+  P.houndOn = function (p) { return !!(p.car || p.tgt || p.esc || p.spl || p.sear || (p.air && p.air.cab)); };
   // kill() 裡：v 倒下了。a = 打倒他的人
   P.houndDeath = function (v, a) {
     if (v.car) {
@@ -135,7 +139,7 @@ function install(Room, T) {
       this.carEmpty(v, 2, a || null);
     }
     if (v.air && v.air.cab) this.cabLeave(v, -1);
-    v.tgt = null; this.escEnd(v); v.spl = null; v.cvx = v.cvy = 0;
+    v.tgt = null; v.sear = null; this.escEnd(v); v.spl = null; v.cvx = v.cvy = 0;
     if (v.car) { v.car.lock = null; v.car.fix = null; v.car.boost = 0; }
     // 隊友陣亡：同一隊的獵犬說一句
     if (this.anyCar && this.radio && this.radio.on && !v.zb) for (const q of this.players.values()) if (q.car && q.alive && !q.gone && q !== v && this.ally(q, v)) say(this, q, 'onedown', { who: v.id, x: v.x, y: v.y });
@@ -171,6 +175,7 @@ function install(Room, T) {
 
   // ------------------------------------------------------------------ 每一刻（updatePlayer 的開頭）
   P.tickHound = function (p, now) {
+    if (p.sear) { this.tickSear(p, now); if (!p.alive) return; }
     if (p.tgt && now >= p.tgt.until - EPS) p.tgt = null;
     if (p.esc && now >= p.esc.until - EPS) this.escEnd(p);
     if (p.spl && !p.car && !(WEAPONS[p.w] && WEAPONS[p.w].spool)) this.spoolIdle(p, now);
@@ -382,6 +387,33 @@ function install(Room, T) {
     this.fire(p, w, null, now);
   };
 
+  // 砲彈炸開（V0.64.2；room.js 的 updateBullets 呼叫）。direct = 直接打中的人（已經算過傷害）；shade = 打中的是陰影（已經扣過它的血）
+  P.shellPop = function (b, w, x, y, now, direct, shade) {
+    const a = who(this, b.o, b.osid), S = w.shell; if (!a) return;
+    x -= Math.cos(b.ang) * 3; y -= Math.sin(b.ang) * 3;    // 退回來一點：貼著牆的那一點看不到旁邊的人
+    this.events.push(['Asb', a.id, Math.round(x), Math.round(y)]);
+    for (const q of [...this.players.values()]) {
+      if (q === a || q === direct || !q.alive || q.gone || q.air || q.chr.supple || this.ally(a, q) || this.distTo(q, x, y) > S.blast || !this.losTo(x, y, q)) continue;
+      this.damage(q, a, w.damage, { kind: 'explosion', w: b.w, dir: Math.atan2(q.y - y, q.x - x) || b.ang, kb: 0, stun: 0, x: q.x, y: q.y, nocrit: true });
+      if (this.lastDealt > 0) this.applySear(q, a, S.burn, now);
+    }
+    if (!shade) this.aoeShades(a, x, y, S.blast, w.damage, true);
+  };
+  P.applySear = function (q, a, B, now) {
+    if (!B || !q.alive) return;
+    const f = q.sear;
+    q.sear = { until: now + B.time, next: f ? f.next : now + B.tick, dps: B.damage / B.time, tick: B.tick, acc: f ? f.acc : 0, by: a.id, bysid: a.sid };
+  };
+  P.tickSear = function (p, now) {
+    const f = p.sear;
+    if (now >= f.next - EPS) {
+      f.next += f.tick; f.acc += f.dps * f.tick;
+      const n = Math.floor(f.acc + EPS); f.acc -= n;
+      if (n > 0) this.damage(p, who(this, f.by, f.bysid), n, { kind: 'skill', w: weaponConfig.shellW, dir: p.aim, kb: 0, stun: 0, x: p.x, y: p.y, nocrit: true, noflinch: true, pierce: true, pure: true, nobonus: true, nocombo: true, noburn: true });
+    }
+    if (p.sear === f && now >= f.until - EPS) p.sear = null;
+  };
+
   // ------------------------------------------------------------------ 飛彈
   // 被 p 這一隊標定的人
   P.tagged = function (p, q) { const t = q.tgt; return !!t && this.time < t.until && (t.o === p.id && t.osid === p.sid || this.allyOwner(t.o, t.osid, p)); };
@@ -575,6 +607,7 @@ function install(Room, T) {
     if (this.missiles.length) { msg.hdm = this.missiles.map((m) => [m.id, r1(m.x), r1(m.y), r2(m.ang), m.q, m.o]); for (const m of this.missiles) if (m.q === p.id && m.qsid === p.sid) inc++; }
     if (lk || inc) msg.me.lkd = [lk, inc];
     if (p.tgt && now < p.tgt.until) msg.me.tg = left(p.tgt.until);
+    if (p.sear) msg.me.brn = left(p.sear.until);
     if (p.esc || now < p.escL) msg.me.esc = [p.esc ? left(p.esc.until) : 0, r1(Math.max(0, p.escL - now))];
     if (p.air && p.air.cab) { const d = this.byId.get(p.air.cab); msg.me.cab = [p.air.cab, d && d.car ? d.car.door : 0]; }
     const c = p.car;
@@ -594,7 +627,7 @@ function install(Room, T) {
       case 'Asy': { if (e[1] === p.id) return true; const o = this.byId.get(e[1]); return !!o && (this.ally(o, p) || this.near(p, o.x, o.y, R * 0.6)); }
       case 'Aml': return e[1] === p.id || e[6] === p.id || this.near(p, e[3], e[4], 900);
       case 'Amx': return this.near(p, e[3], e[4], 900);
-      case 'Asm': return this.near(p, e[2], e[3], 900);
+      case 'Asb': case 'Asm': return this.near(p, e[2], e[3], 900);
       case 'Aar': case 'Abp': case 'Awk': return e[1] === p.id || this.near(p, e[2], e[3], R);
       case 'Aot': return e[1] === p.id || e[2] === p.id || this.near(p, e[3], e[4], R);
       case 'Abo': case 'Aoh': case 'Adr': return near(e[1]);

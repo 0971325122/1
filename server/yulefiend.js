@@ -81,7 +81,7 @@ function install(Room, T) {
   P.toyUsed = function (a) { a.toy = 0; this.events.push(['yts', a.id]); };
   P.yuleBits = function (p) {
     const now = this.time;
-    return { panic: !!p.pan && now < p.pan.until, ember: !!p.ember, tangle: now < p.tangle, sled: !!p.sled, toy: p.toy > 0, empty: !!p.empt };
+    return { panic: !!p.pan && now < p.pan.until, ember: !!p.ember || !!p.sear /* V0.64.2：獵犬的砲彈點著的火，畫面一樣 */, tangle: now < p.tangle, sled: !!p.sled, toy: p.toy > 0, empty: !!p.empt };
   };
   // 這個人現在看得到多遠（0 = 沒有限制）：古老的窸窣（V0.8）和別人的聖誕驚魂夜取短的
   P.sightOf = function (p) {

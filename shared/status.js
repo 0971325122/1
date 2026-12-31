@@ -61,7 +61,8 @@
     { key: 'rapt', name: '狂喜與戒斷（快樂玫瑰）：它帶來的混亂一起清掉', off: 'rapt' },
     { key: 'rroot', name: '被尾尖刺中的定身（快樂玫瑰）', off: 'zero', time: true },
     { key: 'vnm', name: '中毒（林德蠕龍的毒液吐息，V0.63）', off: 'null' },
-    { key: 'tgt', name: '被標定（獵犬，V0.64）', off: 'null' }
+    { key: 'tgt', name: '被標定（獵犬，V0.64）', off: 'null' },
+    { key: 'sear', name: '砲彈的火（獵犬，V0.64.2）', off: 'null' }
   ];
   // 不在上面的（清不掉）：被抓住、被吞進盒子、血之冊封的釘住（處決演出）、站在別人的聖誕驚魂夜裡的視野、魔彈射手的契約、玩家自己的減益（血之歡喜的血渴、飢餓）
 
@@ -160,7 +161,7 @@
       dirge: 1, moth_burst: 1, magicbullet: 1, hexfire: 1, recoil_bullet: 1, shide: 1, hellfire: 1, goldthread: 1, covenant: 1, lighthammer: 1, baton: 1,
       bloomtail: 0, bliss_burst: 1,
       wyrmclaw: 0, venombreath: 0, venom: 0,
-      autocannon: 0, lightmissile: 0, hound_wreck: 0,
+      autocannon: 0, lightmissile: 0, hound_wreck: 0, shellfire: 0,
       chandelier: 0, towerfall: 0, fallenbody: 0, lasttrain: 0, bat: 0, katana: 0, dagger: 0, machete: 0, shield: 0, pistol: 0, rifle: 0, sniper: 0, shotgun: 0, skull_crusher: 0, fists: 0, fireaxe: 0, hammer: 0, polearm: 0, smg: 0, lmg: 0, revolver: 0,
       knuckle_barrage: 0, ground_pound: 0, overdrive_rush: 0, frag: 0, flash: 0, smoke: 0, execution_dive: 0, dragon_fist: 0, flay: 0, headshot: 0,
       blade: 0, starvation: 0, claws: 0, nightfeast: 0, halberd: 0, bleed: 0, lance: 0, zbite: 0, zclaw: 0, scavclaw: 0, brawl: 0, kingsblade: 0, maul: 0, thornblade: 0, tailwhip: 0, boneclaw: 0, stomp: 0, worldtail: 0,

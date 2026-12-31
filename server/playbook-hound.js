@@ -12,7 +12,7 @@ module.exports = function install(BOOK, T) {
   const car = (M) => M.look.hud.car || [];
   BOOK.hound = {
     style: '射程和射速是優勢，血只有 50：待在隊友後面打，車頭永遠對著敵人（正面裝甲減半），被貼上來就倒車。遠的用飛彈（鎖定了才射），近的用自動砲。挨打就在中間放一道煙；隊友血少就開過去接',
-    // 越遠越好：自動砲 400、飛彈 500。對近戰多留一點距離
+    // 越遠越好：自動砲 400、飛彈 650。對近戰多留一點距離
     band: (M, f) => (f.arm.gun ? [170, 330] : [Math.max(150, f.arm.R + 110), 340]),
     combos: [{ id: '標了再射', steps: ['designate', 'hit'] }, { id: '放煙再標', steps: ['smokeshot', 'designate'], need: (M, f) => f.d > 200 }],
     strong: (v) => 0,

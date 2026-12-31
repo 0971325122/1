@@ -670,26 +670,32 @@
     { id: 'venom', name: '中毒', type: 'skill', skill: 'venom' },
     // ------------------------------------------------------------ 獵犬（V0.64；伺服器邏輯在 server/hound.js）。編號照陣列的位置排，程式一律用欄位找（spool、missile），不寫死數字。
     // 35mm 自動砲：使用者指定 8 傷害、射程 400、彈速快、每秒 4 發、連射 1.5 秒後升到 8 發、連射 4 秒過熱停 1.5 秒。其餘是製作端定的。
+    // V0.64.2（使用者指定）：射速調低、傷害 12、爆炸範圍、燃燒。shell = 砲彈的規則：blast 打中人或撞到牆時爆炸的半徑（範圍內每個敵人各受 damage；直接打中的人只算一次）、
+    //   burn { damage 一共燒多少, time 幾秒, tick 每隔幾秒結算 }——直接命中和波及都會點著，再中一次只重新計時。
     // spool = 連射的規則：after 連射幾秒後換成 cooldown 這個間隔、heat 連射幾秒過熱、lock 過熱停幾秒、cool 停火時每秒退掉幾秒的熱、rest 停火多久連射就從頭算。
     // turret = 架在砲塔上：畫面由 public/js/hound.js 畫（body），從砲口的位置出手（muzzle = 砲口離車身中心多遠）。不耗彈藥。近戰競技照樣帶（anyMode：不然它只剩拳頭）
     {
-      id: 'autocannon', name: '35mm 自動砲', type: 'gun', key: 0, charOnly: 'hound', auto: true, noAmmo: true, anyMode: true, body: true, turret: true, muzzle: 24, trait: '獵犬專屬・越打越快・連射太久會過熱',
-      damage: 8, cooldown: 0.25, mag: 0, reserve: 0, reload: 0,
+      id: 'autocannon', name: '35mm 自動砲', type: 'gun', key: 0, charOnly: 'hound', auto: true, noAmmo: true, anyMode: true, body: true, turret: true, muzzle: 24, trait: '獵犬專屬・砲彈會爆炸、點火・越打越快・連射太久會過熱',
+      damage: 12, cooldown: 0.4, mag: 0, reserve: 0, reload: 0,
       bulletSpeed: 760, range: 400, spread: 1.2, moveSpread: 1.5, pellets: 1, moveMult: 1.0,
       bloom: 0.12, bloomMax: 2.4, kick: 1.2, knockback: 0,
-      spool: { after: 1.5, cooldown: 0.125, heat: 4, lock: 1.5, cool: 2, rest: 0.45 }
+      spool: { after: 1.5, cooldown: 0.2, heat: 4, lock: 1.5, cool: 2, rest: 0.65 },
+      shell: { blast: 24, burn: { damage: 9, time: 3, tick: 0.5 } }
     },
     // 輕型飛彈：使用者指定 4 發、瞄準 0.35 秒鎖定後追蹤、35 傷害、爆炸半徑 40、射程 500、打完裝填 6 秒（換成自動砲照樣裝填）、80 px 內無法鎖定、牆和掩體擋得住。
+    // V0.64.2（使用者要求「視野、射程、爆炸範圍和傷害提升」）：傷害 35 → 50、爆炸半徑 40 → 60、射程 500 → 650；sight = 拿在手上時視野再放大幾倍（乘在 vehicle.sight 上）。
     // missile = 飛彈的規則：lock 鎖定要幾秒、pick 準心離他多近才算指著他、minLock 太近不能鎖、blast 爆炸半徑、speed / top / accel 起飛和最快的速度、每秒加多少、
     //   turn 每秒最多轉幾度、lose 準心離開多久鎖定就掉、gap 兩發最少隔幾秒。沒鎖定也射得出去：直直往準心飛。爆炸不分直接命中和波及，都是 damage。
     {
       id: 'lightmissile', name: '輕型飛彈', type: 'gun', key: 0, charOnly: 'hound', body: true, turret: true, muzzle: 14, trait: '獵犬專屬・鎖定後追蹤・打完自動裝填',
-      damage: 35, cooldown: 0.5, mag: 4, reserve: 0, reload: 6,
-      bulletSpeed: 150, range: 500, spread: 0, moveSpread: 0, pellets: 1, moveMult: 1.0, kick: 2.2, knockback: 60,
-      missile: { lock: 0.35, pick: 46, minLock: 80, blast: 40, speed: 150, top: 340, accel: 520, turn: 300, lose: 0.5, gap: 0.5 }
+      damage: 50, cooldown: 0.5, mag: 4, reserve: 0, reload: 6,
+      bulletSpeed: 150, range: 650, spread: 0, moveSpread: 0, pellets: 1, moveMult: 1.0, kick: 2.2, knockback: 60,
+      missile: { lock: 0.35, pick: 46, minLock: 80, blast: 60, sight: 1.2, speed: 150, top: 340, accel: 520, turn: 300, lose: 0.5, gap: 0.5 }
     },
     // 車毀彈出（V0.64；只當作傷害和擊殺的代號，weaponConfig.wreckW）：車被打爆時乘客受到的傷害
-    { id: 'hound_wreck', name: '車毀彈出', type: 'skill', skill: 'houndwreck' }
+    { id: 'hound_wreck', name: '車毀彈出', type: 'skill', skill: 'houndwreck' },
+    // 砲彈的火（V0.64.2）：自動砲點著之後的持續傷害與擊殺
+    { id: 'shellfire', name: '砲彈的火', type: 'skill', skill: 'shellfire' }
   ];
   // 武器的 bleed 換算成流血那一套用的欄位（server/room.js 的 applyBleed）
   WEAPONS.forEach(function (w) { if (w.bleed) { w.bleed.bleedDps = w.bleed.damage / w.bleed.time; w.bleed.bleedTime = w.bleed.time; w.bleed.bleedTick = w.bleed.tick; } });
@@ -1195,7 +1201,7 @@
     mothW: WIDX.moth_burst,                                       // V0.51：死蝶引爆
     blissW: WIDX.bliss_burst,                                     // V0.62：快感引爆
     venomW: WIDX.venom,                                           // V0.63：中毒
-    wreckW: WIDX.hound_wreck, missileW: WIDX.lightmissile,        // V0.64：車毀彈出、飛彈（爆炸的代號就是這把武器）
+    wreckW: WIDX.hound_wreck, missileW: WIDX.lightmissile, shellW: WIDX.shellfire,        // V0.64：車毀彈出、飛彈（爆炸的代號就是這把武器）
     crashW: WIDX.shield_crash,                                    // V0.45：被大劍推去撞牆
     mountW: WIDX.char_skill_mount,                                // V0.11：騎在馬上撞到人
     coalW: WIDX.gift_coal, prankW: WIDX.gift_prank,               // V0.21：禮物裡的煤炭、整人玩具

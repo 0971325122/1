@@ -132,7 +132,7 @@ const OX = 232, OY = 352;                                // 軍事基地的空�
 
   group('隊友打不到');
   // 站在隊友和敵人中間，把這個角色的每一個按鍵、每一把武器、每一套技能都按過
-  const BAD = ['charm', 'vex', 'grabbedBy', 'pin', 'nl', 'mk', 'dim', 'fear', 'link', 'mute', 'wt', 'bleeds', 'abj', 'bow', 'envd', 'hxf', 'nmk', 'bsl', 'fsl', 'grip', 'stunUntil', 'gbUntil', 'pan', 'tangle', 'ember', 'empt', 'bind', 'scorch', 'kneel', 'dst', 'blm', 'topUntil', 'tgt' /* V0.64：被獵犬標定 */];
+  const BAD = ['charm', 'vex', 'grabbedBy', 'pin', 'nl', 'mk', 'dim', 'fear', 'link', 'mute', 'wt', 'bleeds', 'abj', 'bow', 'envd', 'hxf', 'nmk', 'bsl', 'fsl', 'grip', 'stunUntil', 'gbUntil', 'pan', 'tangle', 'ember', 'empt', 'bind', 'scorch', 'kneel', 'dst', 'blm', 'topUntil', 'tgt' /* V0.64：被獵犬標定 */, 'sear' /* V0.64.2：砲彈的火 */];
   const ids = CH.list ? CH.list.filter((c) => !c.npc && !c.retired && !/^t_/.test(c.id)).map((c) => c.id) : CH.filter((c) => !c.npc && !c.retired && !/^t_/.test(c.id)).map((c) => c.id);
   await test('每一個角色把所有按鍵按過一輪：隊友一滴血都沒少、沒有中任何負面狀態、沒有被推動；同樣距離的敵人都打得到（數字 = 有幾個鍵影響到敵人）', () => {
     const keys = [IN.FIRE, IN.FIRE, IN.SKILL, IN.SKILL2, IN.SKILL3, IN.THROW, IN.CSKILL, IN.FLY, IN.ULT, IN.ALT, IN.SWAP], out = []; assert(ids.length >= 16, ids.join());

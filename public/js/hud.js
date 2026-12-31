@@ -814,6 +814,7 @@
           lureRow('kc', !!kn && kn.cab > 0, '在車上', kn && kn.cab ? (kn.cabDoor === 2 ? '門開著：按方向鍵或 F 下車' : '門關著：不會受傷，按 F 開門下車') : '', '');
           lureRow('ke', !!kn && kn.esc > 0, '下車掩護', '護甲 +' + KNR.armor + '、移速 +' + pctOf(KNR.haste), kn && kn.esc > 0 ? secs(kn.esc) : '');
           lureRow('kl', !!kn && (kn.lkd > 0 || kn.inc > 0), kn && kn.inc > 0 ? '飛彈來襲' : (kn && kn.lkd === 2 ? '被飛彈鎖定' : '有人在鎖定你'), kn && kn.inc > 0 ? '×' + kn.inc + '　躲到牆後面' : '躲進煙裡、牆後面，或貼到 ' + knW.missile.minLock + ' px 以內', '');
+          lureRow('kb', !!kn && kn.brn > 0, '砲彈的火', '燃燒中', kn && kn.brn > 0 ? secs(kn.brn) : '');      // V0.64.2
           lureRow('kt', !!kn && kn.tg > 0, '被標定', '躲進煙裡也看得到你', kn && kn.tg > 0 ? secs(kn.tg) : '');
           var blm = s.alive ? s.bloom : null, BLC = CHS.get('happyrose').thrill, blh = !!blm && blm.rapt > 0 && blm.rapt > blm.raptAll / 2;      // V0.62（快樂玫瑰）
           lureRow('bq', !!blm && blm.n > 0, '身上的' + BLC.stackName, blm && blm.n ? blm.n + '／' + BLC.max + (blm.n >= BLC.need ? '　滿了：小心被引爆' : '') : '', blm && blm.n ? secs(blm.left) : '', BLC.name + '：' + BLC.desc);

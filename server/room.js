@@ -3749,6 +3749,7 @@ class Room {
           if (w.pierce) { (b.hit || (b.hit = new Set())).add((hitK === 1 ? 'c' : 'b') + hitO.id); continue; }
           this.events.push(['be', b.id, Math.round(b.x + ux * len * tHit), Math.round(b.y + uy * len * tHit), 0]);
           if (b.mt) this.mothPop(b, b.x + ux * len * tHit, b.y + uy * len * tHit, now, null, 0);      // V0.53：打在東西上也會炸
+          if (w.shell) this.shellPop(b, w, b.x + ux * len * tHit, b.y + uy * len * tHit, now);        // V0.64.2：自動砲的砲彈
           ended = true;
         } else if (hitS) {                                     // 打在陰影上：扣陰影的血，子彈消失（貫穿的繼續飛）
           const sx = b.x + ux * len * tHit, sy = b.y + uy * len * tHit, so = this.byId.get(b.o);
@@ -3756,6 +3757,7 @@ class Room {
           if (w.pierce) { (b.hit || (b.hit = new Set())).add('s' + hitS.id); continue; }
           this.events.push(['be', b.id, Math.round(sx), Math.round(sy), 4]);
           if (b.mt) this.mothPop(b, sx, sy, now, null, 0);
+          if (w.shell) this.shellPop(b, w, sx, sy, now, null, true);
           ended = true;
         } else if (hitP) {
           const hx = b.x + ux * len * tHit, hy = b.y + uy * len * tHit;
@@ -3777,11 +3779,13 @@ class Room {
           let res = 1;
           if (b.pw) dmg *= b.pw;                                 // 陰影射的（V0.8）：威力照陰影的比例
           if (owner) res = this.damage(hitP, owner, dmg, { kind: 'bullet', w: b.w, dir: b.ang, kb: (b.kb !== undefined ? b.kb : (w.knockback || 0)) * (b.pw || 1), stun: 0, x: hx, y: hy, sniper: !!w.sniper, shot: b.shot, forceCrit: !!b.crit, mark: !!w.rune, nocrit: !!b.nocrit });
+          if (w.shell && owner && this.lastDealt > 0) this.applySear(hitP, owner, w.shell.burn, now);      // V0.64.2：砲彈點著他
           if (w.wave && owner && (res === 1 || res === 2)) this.waveHit(hitP, w, now);      // V0.47：音波——打中的人攻擊變慢
           if (b.mt && owner) this.mothShot(owner, hitP, b, hx, hy, now);      // V0.51：咒言——命中附上蝴蝶、緩速；V0.53：在落點炸開
           if (b.sw && owner) this.mikoHit(owner, hitP, b.sw, now);      // V0.27：紙垂命中也算普攻
           if (w.pierce) { (b.hit || (b.hit = new Set())).add(hitP.id); continue; }      // 貫穿：不送 be，子彈照樣往前飛（打中的那一下看 hit 事件）
           this.events.push(['be', b.id, Math.round(hx), Math.round(hy), res]);   // res: 1 命中 2 被盾擋下 3 無敵 4 打在別人的陰影上（V0.8）
+          if (w.shell) this.shellPop(b, w, hx, hy, now, hitP);      // V0.64.2：炸開，波及旁邊的人
           if (owner && w.jump && res !== 3 && owner.alive) this.jumpBolt(owner, hitP, b, dmg, hx, hy);      // 法術（V0.9.1）：雷電跳到附近的敵人
           ended = true;
         } else break;
@@ -3791,11 +3795,13 @@ class Room {
         this.events.push(['be', b.id, Math.round(wb.x), Math.round(wb.y), 0]);
         this.hitWard(wb.w, (b.dmg !== undefined ? b.dmg : w.damage) * (b.pw || 1), wb.x, wb.y);
         if (b.mt) this.mothPop(b, wb.x, wb.y, now, null, 0);
+        if (w.shell) this.shellPop(b, w, wb.x, wb.y, now);
         continue;
       }
       if (wall && tWall <= 1) {
         this.events.push(['be', b.id, Math.round(wall.x), Math.round(wall.y), 0]);
         if (b.mt) this.mothPop(b, wall.x, wall.y, now, null, 0);      // V0.53：撞牆、飛到最遠都會炸
+        if (w.shell) this.shellPop(b, w, wall.x, wall.y, now);
         continue;
       }
       if (done && b.mt) this.mothPop(b, x1, y1, now, null, 0);
@@ -4680,7 +4686,7 @@ class Room {
       if (this.anyMoth || p.ebb || p.grf || p.hym || p.tinn) this.mothSnap(p, msg, now);      // V0.51：mo / me.bn / me.gv / me.eb / me.gr
       if (this.anyRose || p.bls || p.rapt || p.rroot) this.roseSnap(p, msg, now);      // V0.62：bl / sw / me.rz
       if (this.anyWyrm || this.pools.length || p.vnm || p.lwOver) this.wyrmSnap(p, msg, now);      // V0.63：lw / vp / me.vn
-      if (this.anyCar || p.tgt || p.esc || this.missiles.length || this.ownSmoke) this.houndSnap(p, msg, now);      // V0.64：hdc / hdm / hdt / me.car / cab / esc / lkd / tg；sm 的第 5 欄
+      if (this.anyCar || p.tgt || p.esc || p.sear || this.missiles.length || this.ownSmoke) this.houndSnap(p, msg, now);      // V0.64：hdc / hdm / hdt / me.car / cab / esc / lkd / tg；sm 的第 5 欄
       this.skinMe(p, msg.me, now);                                // V0.17：wr / fl
       if (this.tk) this.tkSnap(p, msg, now);                      // V0.60：tk 電車、me.tr
       if (this.lamp) this.operaSnap(p, msg, now);                 // V0.54：lm 水晶燈

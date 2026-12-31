@@ -593,6 +593,7 @@
     acheat: function (d) { noise(d, { dur: 0.9, f0: 5200, f1: 1800, type: 'bandpass', q: 1.2, vol: 0.4, attack: 0.02 }); tone(d, { dur: 0.25, f0: 320, f1: 110, wave: 'triangle', vol: 0.3 }); clickAt(d, 0.02, 1800, 6, 0.5); },
     mslfire: function (d) { noise(d, { dur: 0.5, f0: 900, f1: 3600, type: 'bandpass', q: 0.9, vol: 0.5, attack: 0.03 }); tone(d, { dur: 0.4, f0: 140, f1: 420, wave: 'sawtooth', vol: 0.2, attack: 0.02 }); clickAt(d, 0, 700, 4, 0.7); },
     mslboom: function (d) { noise(d, { dur: 0.4, f0: 2400, f1: 120, vol: 0.9, attack: 0.002 }); tone(d, { dur: 0.45, f0: 150, f1: 38, wave: 'sine', vol: 0.9 }); noise(d, { dur: 0.7, f0: 500, f1: 90, type: 'lowpass', q: 0.7, vol: 0.35, attack: 0.05 }, 0.08); },
+    acboom: function (d) { noise(d, { dur: 0.16, f0: 1900, f1: 160, vol: 0.6, attack: 0.002 }); tone(d, { dur: 0.18, f0: 170, f1: 48, wave: 'sine', vol: 0.55 }); },      // 自動砲的砲彈炸開（V0.64.2）
     msllock: function (d) { tone(d, { dur: 0.045, f0: 1560, f1: 1560, wave: 'square', vol: 0.16 }); },
     msllocked: function (d) { tone(d, { dur: 0.32, f0: 1960, f1: 1960, wave: 'square', vol: 0.18 }); tone(d, { dur: 0.32, f0: 2940, f1: 2940, wave: 'sine', vol: 0.08 }); },
     mslwarn: function (d) { tone(d, { dur: 0.07, f0: 880, f1: 880, wave: 'square', vol: 0.22 }); tone(d, { dur: 0.07, f0: 660, f1: 660, wave: 'square', vol: 0.22 }, 0.09); },

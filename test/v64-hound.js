@@ -81,8 +81,8 @@ const OX = 200, OY = 480;        // 牆的左邊、下面一大片空地
       assert(V.boost.speed === 160 && V.boost.time === 2 && V.boost.cooldown === 10, '全速');
       assert(HD.stats.body.car && HD.stats.body.walk === 13 && HD.stats.body.r === 13 && HD.stats.body.half === 13, '撞牆直徑 26 的圓、受擊的長條');
       assert(HD.frontArmor.arc === 120 && HD.frontArmor.taken === 0.5 && HD.positronic, '被動');
-      assert(GUN.damage === 8 && GUN.range === 400 && GUN.cooldown === 0.25 && GUN.spool.after === 1.5 && GUN.spool.cooldown === 0.125 && GUN.spool.heat === 4 && GUN.spool.lock === 1.5 && GUN.noAmmo && GUN.charOnly === 'hound', '自動砲');
-      assert(MSL.mag === 4 && MSL.damage === 35 && MSL.range === 500 && MSL.reload === 6 && MSL.missile.lock === 0.35 && MSL.missile.blast === 40 && MSL.missile.minLock === 80, '飛彈');
+      assert(GUN.damage === 12 && GUN.range === 400 && GUN.cooldown === 0.4 && GUN.shell.blast === 24 && GUN.shell.burn.damage === 9 && GUN.shell.burn.time === 3 && GUN.spool.after === 1.5 && GUN.spool.cooldown === 0.2 && GUN.spool.heat === 4 && GUN.spool.lock === 1.5 && GUN.noAmmo && GUN.charOnly === 'hound', '自動砲');
+      assert(MSL.mag === 4 && MSL.damage === 50 && MSL.range === 650 && MSL.reload === 6 && MSL.missile.lock === 0.35 && MSL.missile.blast === 60 && MSL.missile.sight === 1.2 && MSL.missile.minLock === 80, '飛彈');
       assert(SMK.kind === 'smokeshot' && SMK.charges === 6 && SMK.gap === 0.3 && SMK.range === 250 && SMK.radius === 55 && SMK.duration === 6 && SMK.cooldown === 20, 'Q');
       assert(RAMP.kind === 'ramp' && RAMP.openTime === 0.5 && RAMP.seats === 2 && RAMP.openSpeed === 60 && RAMP.armor === 20 && RAMP.haste === 0.2 && RAMP.hasteTime === 3 && RAMP.hasteLock === 12 && RAMP.eject === 30 && RAMP.cooldown === 0, 'E');
       assert(RAMP.repairTime === 3 && RAMP.repairHeal === 20 && RAMP.repairCooldown === 20, '自動維修');
@@ -91,7 +91,7 @@ const OX = 200, OY = 480;        // 牆的左邊、下面一大片空地
     });
     await test('分類表有補：定位、法術的分類、被標定清得掉；台詞不超過字數', () => {
       assert(ROLES.of(HD, 0).main === 'support' && ROLES.of(HD, 0).tags.indexOf('狙擊') >= 0 && ROLES.of(HD, 0).tags.indexOf('保護單位') >= 0, '定位');
-      for (const k of ['autocannon', 'lightmissile', 'hound_wreck']) assert(ST.MAGIC.weapon[k] === 0, k); for (const k of ['smokeshot', 'ramp', 'designate']) assert(ST.MAGIC.skill[k] === 0, k);
+      for (const k of ['autocannon', 'lightmissile', 'hound_wreck', 'shellfire']) assert(ST.MAGIC.weapon[k] === 0, k); for (const k of ['smokeshot', 'ramp', 'designate']) assert(ST.MAGIC.skill[k] === 0, k);
       assert(ST.BAD.some((d) => d.key === 'tgt') && ST.BUFF.some((d) => d.key === 'esc'), '狀態');
       for (const id of ['aboard', 'arrived', 'tagged', 'onedown']) { const s = LINES.text(LINES.CODE[id], 1, 0, 'hound'); assert(s && s.length <= LINES.MAX, id + '「' + s + '」'); }
       assert(LINES.text(LINES.CODE.aboard, 1) === '請上車。' && LINES.text(LINES.CODE.arrived, 1) === '已抵達，注意腳下。' && LINES.text(LINES.CODE.tagged, 1) === '目標已標定。' && LINES.text(LINES.CODE.onedown, 1) === '……少一名。' && LINES.text(LINES.CODE.ok, 1, 0, 'hound') === '收到。', '句子');
@@ -188,20 +188,26 @@ const OX = 200, OY = 480;        // 牆的左邊、下面一大片空地
     });
 
     group('35mm 自動砲');
-    await test('每秒 4 發、每發 8、射程 400；連射 1.5 秒後升到每秒 8 發', () => {
-      set([[OX + 150, OY]]); A.in.bits = IN.FIRE; A.evs.length = 0; run(room, sec(1)); const n1 = ev(A, 'shot').length; assert(n1 >= 4 && n1 <= 5, '第一秒 ' + n1 + ' 發');
-      run(room, sec(0.6)); A.evs.length = 0; run(room, sec(1)); const n2 = ev(A, 'shot').length; assert(n2 >= 7 && n2 <= 9, '加速後一秒 ' + n2 + ' 發'); A.in.bits = 0; run(room, sec(0.5));
-      assert((X.maxHp - X.hp) % 8 === 0 && X.hp < X.maxHp, '每發 8：' + (X.maxHp - X.hp));
+    await test('每秒 2.5 發、每發 12、射程 400；連射 1.5 秒後升到每秒 5 發', () => {
+      set([[OX + 150, OY]]); A.in.bits = IN.FIRE; A.evs.length = 0; run(room, sec(1)); const n1 = ev(A, 'shot').length; const shell = () => ev(A, 'hit').filter((e) => e[1] === X.id && e[7] === WI.autocannon); assert(n1 >= 2 && n1 <= 3, '第一秒 ' + n1 + ' 發');
+      run(room, sec(0.6)); A.evs.length = 0; run(room, sec(1)); const n2 = ev(A, 'shot').length; assert(n2 >= 4 && n2 <= 6, '加速後一秒 ' + n2 + ' 發'); A.in.bits = 0; run(room, sec(0.5));
+      assert(shell().length >= 4 && shell().every((e) => e[3] === 12), '每發 12：' + J(shell().map((e) => e[3])));
       const up = -Math.PI / 2;
-      set([[OX, OY - 395]]); A.in.aim = up; run(room, 2); A.in.bits = IN.FIRE; run(room, 3); A.in.bits = 0; run(room, sec(1)); assert(X.hp === X.maxHp - 8, '395 px 沒打到');
+      set([[OX, OY - 395]]); A.in.aim = up; run(room, 2); A.evs.length = 0; A.in.bits = IN.FIRE; run(room, 3); A.in.bits = 0; run(room, sec(1)); assert(shell().length === 1, '395 px 沒打到');
       set([[OX, OY - 425]]); A.in.aim = up; run(room, 2); A.in.bits = IN.FIRE; run(room, 3); A.in.bits = 0; run(room, sec(1)); assert(X.hp === X.maxHp, '425 px 打到了');
       return n1 + ' → ' + n2 + ' 發／秒';
+    });
+    await test('砲彈會爆炸（半徑 24 px）：旁邊的人也受 12 傷害；3 秒一共燒 9，不疊加', () => {
+      set([[OX + 150, OY], [OX + 150, OY + 18], [OX + 150, OY + 60]]); A.in.aim = 0; run(room, 2); A.evs.length = 0; A.in.bits = IN.FIRE; run(room, 2); A.in.bits = 0; run(room, sec(0.4));
+      const of = (p, w) => ev(A, 'hit').filter((e) => e[1] === p.id && e[7] === w).reduce((s, e) => s + e[3], 0);
+      assert(of(X, WI.autocannon) === 12 && of(Y, WI.autocannon) === 12 && of(Z, WI.autocannon) === 0, '爆炸：' + [X, Y, Z].map((p) => of(p, WI.autocannon))); assert(X.snap.me.brn > 0, '快照沒有燃燒的秒數');
+      run(room, sec(3.2)); assert(of(X, WI.shellfire) === 9 && of(Y, WI.shellfire) === 9, '燃燒：' + [X, Y].map((p) => of(p, WI.shellfire))); assert(!X.snap.me.brn, '火沒有熄');
     });
     await test('連射 4 秒過熱：停 1.5 秒才能再打；中途停火會散熱，連射也從頭算', () => {
       set(); A.in.bits = IN.FIRE; A.evs.length = 0; const t = run(room, sec(6), () => ev(A, 'Aoh').length > 0); near(t / CFG.TICK_RATE, 4, 0.15, '幾秒過熱');
       A.evs.length = 0; run(room, sec(1.3)); assert(ev(A, 'shot').length === 0, '過熱還打得出去'); assert(A.snap.me.car[8] > 0, '快照沒有過熱的秒數'); run(room, sec(0.5)); assert(ev(A, 'shot').length >= 1, '1.5 秒後沒有恢復'); A.in.bits = 0;
       set(); A.in.bits = IN.FIRE; run(room, sec(3)); A.in.bits = 0; run(room, sec(1)); const s = S(room, A).spool; near(s.heat, 1, 0.15, '放開一秒退掉 2 秒的熱'); assert(!s.fast, '停火之後還是快的');
-      A.in.bits = IN.FIRE; A.evs.length = 0; run(room, sec(1)); assert(ev(A, 'shot').length <= 5, '停火再打應該從慢的開始'); A.in.bits = 0;
+      A.in.bits = IN.FIRE; A.evs.length = 0; run(room, sec(1)); assert(ev(A, 'shot').length <= 3, '停火再打應該從慢的開始'); A.in.bits = 0;
     });
 
     group('輕型飛彈');
@@ -213,16 +219,16 @@ const OX = 200, OY = 480;        // 牆的左邊、下面一大片空地
       A.in.aim = Math.PI / 2; run(room, sec(0.8)); assert(!car(room, A).lock, '準心離開之後鎖定還在');
       set([[OX + 60, OY]]); arm(); A.in.d = 60; run(room, sec(0.8)); assert(!car(room, A).lock, '60 px 不該鎖得到');
     });
-    await test('鎖定後發射：追著走開的人轉彎，35 傷害；沒鎖定就直直飛', () => {
+    await test('鎖定後發射：追著走開的人轉彎，50 傷害；沒鎖定就直直飛', () => {
       set([[OX + 220, OY]]); arm(); A.in.d = 220; run(room, sec(0.5)); X.in.bits = IN.UP | IN.SPRINT;      // 目標往上跑
       tap(room, A, IN.FIRE, 2); assert(ev(A, 'Aml').length === 1 && ev(A, 'Aml')[0][6] === X.id, '沒有帶目標發射'); A.in.aim = Math.PI;      // 發射之後準心移開也照追
-      run(room, sec(3), () => ev(A, 'Amx').length > 0); X.in.bits = 0; assert(X.hp === X.maxHp - 35, '追蹤沒打到（' + (X.maxHp - X.hp) + '），他跑到 ' + X.x.toFixed(0) + ',' + X.y.toFixed(0));
+      run(room, sec(3), () => ev(A, 'Amx').length > 0); X.in.bits = 0; assert(X.hp === X.maxHp - 50, '追蹤沒打到（' + (X.maxHp - X.hp) + '），他跑到 ' + X.x.toFixed(0) + ',' + X.y.toFixed(0));
       set([[OX + 220, OY - 90]]); arm(); A.in.aim = 0; A.in.d = 220; run(room, 3); tap(room, A, IN.FIRE, 2); assert(ev(A, 'Aml')[0][6] === 0, '不該有目標'); run(room, sec(3)); assert(X.hp === X.maxHp, '沒鎖定的打到旁邊的人了');
       const m = ev(A, 'Amx'); assert(m.length === 1 && Math.abs(m[0][4] - OY) < 3 && m[0][3] > OX + 300, '應該直直往前飛 ' + J(m));
     });
-    await test('爆炸半徑 40 px：旁邊的人也受傷；牆擋得住飛彈', () => {
+    await test('爆炸半徑 60 px：旁邊的人也受傷；牆擋得住飛彈', () => {
       set([[OX + 220, OY], [OX + 220, OY + 30], [OX + 220, OY + 70]]); arm(); A.in.d = 220; run(room, sec(0.5)); tap(room, A, IN.FIRE, 2); run(room, sec(3), () => ev(A, 'Amx').length > 0);
-      assert(X.hp === X.maxHp - 35 && Y.hp === Y.maxHp - 35, '直接命中 ' + (X.maxHp - X.hp) + '、30 px 外 ' + (Y.maxHp - Y.hp)); assert(Z.hp === Z.maxHp, '70 px 外也受傷了');
+      assert(X.hp === X.maxHp - 50 && Y.hp === Y.maxHp - 50, '直接命中 ' + (X.maxHp - X.hp) + '、30 px 外 ' + (Y.maxHp - Y.hp)); assert(Z.hp === Z.maxHp, '70 px 外也受傷了');
       // 牆的另一邊：鎖得到，飛彈撞牆
       set(); place(room, A, WALL_X - 120, 10 * T, 0, 0); place(room, X, WALL_X + 150, 10 * T, Math.PI); arm(); A.in.d = 270; run(room, sec(0.6)); assert(car(room, A).lock && car(room, A).lock.got, '隔著牆應該鎖得到');
       tap(room, A, IN.FIRE, 2); run(room, sec(3), () => ev(A, 'Amx').length > 0); assert(X.hp === X.maxHp, '飛彈穿牆了'); assert(ev(A, 'Amx')[0][5] === 1, '應該是撞牆');

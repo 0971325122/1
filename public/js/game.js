@@ -228,7 +228,7 @@
   function atEdge(m) { return !(Touch && Touch.active) && (m.x <= EDGE || m.y <= EDGE || m.x >= View.w - EDGE || m.y >= View.h - EDGE); }
   function updateZoom(dt, t) {
     var act = Net.joined ? Net.myAct() : 0, want = 1;
-    if (KN && Net.joined && Net.char && Net.char.vehicle && (entOf(Net.myId) || {}).alive) want = KN.zoom(Net.char);      // V0.64：車輛的視野比較遠（伺服器的 server/sight.js 用同一個倍率）；下面的 else if 都輪不到車
+    if (KN && Net.joined && Net.char && Net.char.vehicle && (entOf(Net.myId) || {}).alive) want = KN.zoom(Net.char, W[Net.weapon]);      // V0.64：車輛的視野比較遠（伺服器的 server/sight.js 用同一個倍率）；下面的 else if 都輪不到車
     if (act === ACT.CHARGE_EXECUTE || act === ACT.AIR || act === ACT.LAND) { want = (SK.execute && SK.execute.viewZoom) || 1.5; zoomHold = t + 0.35; }
     else if (Net.joined && W[Net.weapon] && W[Net.weapon].tail && (entOf(Net.myId) || {}).alive) want = W[Net.weapon].tail.viewZoom || 1;      // 拿著巨尾（V0.19）：落點最遠 320 px，視野要夠大才指得到、也看得到尾巴揚起來
     else if (act === ACT.FOCUS) want = (SK.headshot && SK.headshot.viewZoom) || 1.35;
@@ -584,8 +584,8 @@
       var kgk = ck0 ? ckind : (Wd.id === 'hellfire' ? 'fire' : 'shide');
       if (kgk !== 'fire' && kgk !== 'harae' && !(kgk === 'homura' && dmg < 10)) FX.blood(hx, hy, dir, Math.min(2.2, pow * (kgk === 'sanzen' ? 1.3 : 0.9)), true);
       KG.onHit(kgk, hx, hy, dir, dmg, fin, mine, id === me);
-    } else if (YU && ((Wd && (Wd.id === 'gift_coal' || Wd.id === 'gift_prank')) || (ck0 && YU.isMine(ck0)))) {      // 聖誕魔人（V0.21）：煤炭、整人玩具、盒子咬人、長爪
-      var yk = ck0 ? (ckind === 'maw' ? 'bite' : 'claw') : (Wd.id === 'gift_coal' ? 'coal' : 'prank');
+    } else if (YU && ((Wd && (Wd.id === 'gift_coal' || Wd.id === 'gift_prank' || Wd.id === 'shellfire' /* V0.64.2：砲彈的火 */)) || (ck0 && YU.isMine(ck0)))) {      // 聖誕魔人（V0.21）：煤炭、整人玩具、盒子咬人、長爪
+      var yk = ck0 ? (ckind === 'maw' ? 'bite' : 'claw') : (Wd.id === 'gift_prank' ? 'prank' : 'coal');
       if (yk !== 'coal' || dmg > 10) FX.blood(hx, hy, dir, Math.min(2, pow * (yk === 'bite' ? 1.4 : 1)), true);
       if (yk === 'claw' || yk === 'prank') FX.impact(hx, hy, dir, 1.1);
       YU.onHit(yk, hx, hy, dir, dmg, fin, mine, id === me);
@@ -684,6 +684,7 @@
       else if (DS && ck0 && DS.isMine(ck0)) { if (ckind === 'seventh') FX.dmg(hx, hy - 4, dmg + '!', id === me ? '#ff5a5f' : '#cfdcff', 2.5); else dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : DS.colorOf(ckind), ckind === 'downpour' ? 1 : 1.5, false); }
       else if (Wd && Wd.tail) FX.dmg(hx, hy - 4, dmg + '!', id === me ? '#ff5a5f' : (fin ? '#d8fff0' : '#62dcbf'), fin ? 2.6 : 1.8);      // 巨尾（V0.19）
       else if (Wd && Wd.wallSlam && fin) dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#62dcbf', 1.5, false);
+      else if (skill === 'shellfire') dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#ff8a3c', 0.85, false);      // 砲彈的火（V0.64.2）
       else if (skill === 'hellfire') dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#ff8a3c', 0.85, false);      // 巫女（V0.27）
       else if (KG && ck0 && KG.isMine(ck0)) { if (ckind === 'sanzen') FX.dmg(hx, hy - 4, dmg + '!', id === me ? '#ff5a5f' : (dmg >= 50 ? '#ffffff' : '#ff6a4a'), dmg >= 50 ? 2.7 : 2); else dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : (ckind === 'homura' ? '#ff8a3c' : (ckind === 'muga' ? '#ffffff' : '#ffe9b0')), ckind === 'homura' && dmg < 10 || ckind === 'muga' ? 0.95 : 1.4, false); }
       else if (Wd && Wd.circle) FX.dmg(hx, hy - 4, dmg + '!', id === me ? '#ff5a5f' : '#a9c4ff', 1.9);
@@ -695,7 +696,7 @@
       else if (fin && skill) FX.dmg(hx, hy - 4, dmg + '!', crit ? CRIT_COL : (skill === 'charskill' ? (ckind === 'hurl' ? (ruinOf(att) ? '#ff5a6a' : '#9fd8ff') : (GK[ckind] ? '#ffd84a' : (ckind === 'doom' ? '#dfe9d8' : '#e5484d'))) : '#ff8a3c'), skill === 'charskill' ? (ckind === 'sever' ? 2.8 : 2.3) : 1.9);
       else dmgNumber(id, att, dmg, hx, hy, col, 1 + dmg / 60, crit);
     }
-    if (id === me) { if (skill !== 'deathfog' && skill !== 'bleed' && skill !== 'venom' && skill !== 'hexfire' && skill !== 'hellfire' && !(ckind === 'homura' && dmg < 10) && skill !== 'nailpursuit' && !river && !lichDot && !mistTick && skill !== 'undying' && ckind !== 'torrent' && ckind !== 'abyss') { FX.shake(Math.min(14, 2 + dmg / 10), 0.18); Audio.play('hurt'); } HUD.hurt(dmg); }
+    if (id === me) { if (skill !== 'deathfog' && skill !== 'bleed' && skill !== 'venom' && skill !== 'hexfire' && skill !== 'hellfire' && skill !== 'shellfire' && !(ckind === 'homura' && dmg < 10) && skill !== 'nailpursuit' && !river && !lichDot && !mistTick && skill !== 'undying' && ckind !== 'torrent' && ckind !== 'abyss') { FX.shake(Math.min(14, 2 + dmg / 10), 0.18); Audio.play('hurt'); } HUD.hurt(dmg); }
     if (att === me && id !== me) {
       hitMark = 0.22; killMark = false; critMark = crit;
       if (combo === 3 || combo === 5 || combo === 10 || (combo > 10 && combo % 5 === 0)) Audio.play('combo', undefined, undefined, combo);
@@ -1054,6 +1055,7 @@
         else if (W[bw] && W[bw].bolt) { if (PA.Requiem) PA.Requiem.boltHit(e[2], e[3]); if (e[4] === 0) Audio.play('wall', e[2], e[3], undefined, 0.3); }      // 食腐者之王的法術打到東西：炸開一張骷髏形的霧
         else if (W[bw] && W[bw].maw && AL) { if (e[4] === 0) AL.mawEnd(e[2], e[3], 0); }      // 巨口（V0.12）撞到牆：咬一口（咬到人的那一口在命中事件；畫面上先撞到牆的在 effects.js）
         else if (W[bw] && W[bw].spear) { FX.spearShatter(e[2], e[3], Math.random() * 6.28, !!W[bw].proj); if (e[4] === 0) Audio.play('wall', e[2], e[3], undefined, 0.4); }      // 血矛撞到牆（V0.9.4）：碎成血晶
+        else if (W[bw] && W[bw].shell) { /* 自動砲的砲彈（V0.64.2）：炸開的畫面在 Asb 事件 */ }
         else if (e[4] === 0) {
           if (W[bw] && W[bw].stream) { FX.splat(e[2], e[3], Math.random() * 6.28); Audio.play('splat', e[2], e[3], undefined, 0.5); }   // 血流打到牆：留一攤血
           else { FX.sparks(e[2], e[3], Math.random() * 6.28, 4); FX.dust(e[2], e[3], 2, 22); Audio.play('wall', e[2], e[3], undefined, 0.6); }
@@ -1374,7 +1376,7 @@
         if (WY) WY.onEvent(e, t, bctx(quiet));
         break;
       // 獵犬（V0.64；事件格式在 server/hound.js）
-      case 'Abo': case 'Aoh': case 'Adr': case 'Ain': case 'Aot': case 'Alk': case 'Aml': case 'Amx': case 'Asm': case 'Atg': case 'Aar': case 'Abp': case 'Awk': case 'Asy':
+      case 'Abo': case 'Aoh': case 'Adr': case 'Ain': case 'Aot': case 'Alk': case 'Aml': case 'Amx': case 'Asm': case 'Asb': case 'Atg': case 'Aar': case 'Abp': case 'Awk': case 'Asy':
         if (KN) KN.onEvent(e, t, bctx(quiet));
         break;
       // 快樂玫瑰（V0.62；事件格式在 server/rose.js）

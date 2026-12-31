@@ -90,7 +90,7 @@ function install(Room, T) {
 
   // 快照 sx 清單裡這個人的狀態位元（0 = 不用列）
   P.lureBits = function (p) {
-    if (!(p.cvS || p.charm || p.abj || p.bow || p.envd || p.des || p.envy || p.hz || p.hxf || p.topUntil || p.pan || p.ember || p.tangle || p.sled || p.toy || p.empt || p.huh || p.scar || p.unb || p.vex || p.gol || this.mikoOn(p))) return 0;
+    if (!(p.cvS || p.charm || p.abj || p.bow || p.envd || p.des || p.envy || p.hz || p.hxf || p.topUntil || p.pan || p.ember || p.sear || p.tangle || p.sled || p.toy || p.empt || p.huh || p.scar || p.unb || p.vex || p.gol || this.mikoOn(p))) return 0;
     return CHARS.lureBits({
       ...this.mikoBits(p),                                // V0.27（server/miko.js）
       ...this.yuleBits(p),                                // V0.21（server/yulefiend.js）

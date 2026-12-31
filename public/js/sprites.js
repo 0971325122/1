@@ -1871,6 +1871,7 @@
     'weapon:autocannon': ['............', '............', '.GGGGG......', 'GGgggGG.....', 'GgggggGkkkkk', 'GgggggGwwwwk', 'GgggggGkkkkk', 'GGgggGG.....', '.GGGGG......', '............', '.y.y.y......', '............'],
     'weapon:lightmissile': ['.........r..', '........rrw.', '.......wwwr.', '......wwww..', '.g...wwww...', '.gg.wwww....', '..gwwww.....', '..gggw......', '.y.gg.......', 'yOy.gg......', '.y....g.....', '............'],
     'weapon:hound_wreck': ['...y....O...', '.O...yy.....', '....yOOy..y.', '..yOOOOOOy..', '.kkkkkkkkkk.', 'kggggkkggggk', 'kgGGgkkgGGgk', 'kggggggggggk', '.kkkkkkkkkk.', '.k.k.kk.k.k.', '............', '............'],
+    'weapon:shellfire': ['.....O......', '....OO...O..', '.O..OyO.OO..', '.OO.OyyOyO..', '.OyOyyyyyO..', 'kOyyywyyyOk.', 'kOyywwwyyOk.', 'kOyywwwyyOk.', '.kOyywyyOk..', '..kkOOOkk...', '....kkk.....', '............'],      // V0.64.2
     'passive:vehicle': ['............', '.kkkkkkkkkk.', 'kgkgkgkgkgkk', '.GGGGGGGGGG.', '.GgggGGGggG.', '.GgggGwGggGe', '.GgggGGGggGe', '.GGGGGGGGGG.', 'kgkgkgkgkgkk', '.kkkkkkkkkk.', '............', '............'],
     'passive:frontArmor': ['............', '..wwwwwwww..', '.wGGGGGGGGw.', '.wGgggggGGw.', '.wGgGGGGgGw.', '.wGgGwwGgGw.', '.wGgGwwGgGw.', '..wGgGGgGw..', '..wGggggGw..', '...wGGGGw...', '....wwww....', '............'],
     'passive:positronic': ['............', '...eeeeee...', '..e.e..e.e..', '.ee.eeee.ee.', '.e.ee..ee.e.', '.eee.ww.eee.', '.eee.ww.eee.', '.e.ee..ee.e.', '.ee.eeee.ee.', '..e.e..e.e..', '...eeeeee...', '............'],

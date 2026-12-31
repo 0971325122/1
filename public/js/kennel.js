@@ -22,7 +22,7 @@
   var TAU = Math.PI * 2, NONE = [], KINDS = { smokeshot: 1, ramp: 1, designate: 1 };
   // 顏色：G 識別燈的綠（暗 → 亮）、S 煙（暗 → 亮）、F 火（暗 → 亮）、M 金屬
   var G = ['#1d5a2c', '#2fae4c', '#5cff7a', '#b8ffc6', '#f0fff2'], S = ['#3a3d46', '#5d6170', '#8a8d98', '#b4b7c0', '#e6e8ee'], F = ['#7a2a12', '#d8581c', '#ffa53a', '#ffe08a', '#fffbe6'], M = ['#1a1b20', '#4b4e57', '#8a8f9c', '#d5d9e2'], RED = ['#7a1420', '#e5484d', '#ff9aa0'];
-  var errSeen = {}, store = {}, made = 0, bits = [], shots = [], cans = [], rockets = {}, wrecks = {}, MAX = 260, lockSnd = 0, warnSnd = 0, engineAt = 0;
+  var errSeen = {}, store = {}, made = 0, bits = [], shots = [], cans = [], rockets = {}, wrecks = {}, MAX = 480, lockSnd = 0, warnSnd = 0, engineAt = 0;
 
   function rnd(a, b) { return a + Math.random() * (b - a); }
   function clamp01(v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
@@ -65,7 +65,7 @@
   function tagOf(id) { var l = Net().hdt || NONE, i; for (i = 0; i < l.length; i++) if (l[i][0] === id) return l[i]; return null; }
   function hidden(e) { return e.act === ACT.ABOARD; }
   function lift() { return MD ? MD.LIFT : 12; }
-  function zoom(c) { return c && c.vehicle ? c.vehicle.sight : 1; }
+  function zoom(c, w) { return c && c.vehicle ? c.vehicle.sight * ((w && w.missile && w.missile.sight) || 1) : 1; }      // w = 手上的武器：拿著飛彈再遠一點（V0.64.2；和 server/sight.js 同一個倍率）
   // 砲口在哪裡（世界座標）
   function muzzleAt(x, y, ch, aim, len) { var pv = MD.at(ch, MD.PIVOT[0], MD.PIVOT[1]); return { x: x + pv[0] + Math.cos(aim) * len, y: y + pv[1] + Math.sin(aim) * len }; }
   function vOf(ctx, id) { return ctx && ctx.V ? ctx.V(id) : null; }
@@ -144,8 +144,8 @@
   function flashImg(f) { return img('fl' + f, 7, 7, function (g) { rows(g, FLASH[f], { w: F[4], y: F[3], o: F[2], s: S[3] }); }); }
   // 爆炸：五格，一格一張（火球越來越大、中間變空、最後只剩煙圈）
   function boomImg(f, big) {
-    var R0 = big ? 22 : 14, n = R0 * 2 + 3;
-    return img('bm' + f + (big ? 'b' : ''), n, n, function (g) {
+    var R0 = big === 2 ? 11 : (big ? 22 : 14), n = R0 * 2 + 3;      // 2 = 自動砲的砲彈（V0.64.2）
+    return img('bm' + f + (big === 2 ? 's' : (big ? 'b' : '')), n, n, function (g) {
       var c = (n - 1) / 2, x, y, d, a, rr = R0 * [0.35, 0.7, 0.95, 1, 1][f], hole = R0 * [0, 0, 0.35, 0.7, 0.9][f], col;
       for (y = 0; y < n; y++) for (x = 0; x < n; x++) {
         a = Math.atan2(y - c, x - c); d = Math.hypot(x - c, y - c) + Math.sin(a * 5 + f * 1.7) * (1 + f * 0.6);
@@ -157,13 +157,43 @@
       }
     });
   }
-  // 飛彈（朝右，9×5）：白色的彈體、紅色的彈頭、尾翼
-  function rocketImg(a) {
-    return img('rk' + a, 13, 13, function (g) {
-      var ang = a * TAU / 16, c = Math.cos(ang), s = Math.sin(ang), i, px = function (f, r, col) { g.fillStyle = col; g.fillRect(Math.round(6 + f * c - r * s), Math.round(6 + f * s + r * c), 1, 1); };
-      for (i = -4; i <= 3; i++) { px(i, -1, M[0]); px(i, 1, M[0]); } px(-5, 0, M[0]); px(5, 0, M[0]); px(-4, -2, M[0]); px(-4, 2, M[0]);
-      for (i = -4; i <= 2; i++) px(i, 0, i < -2 ? M[2] : M[3]); px(3, 0, RED[1]); px(4, 0, RED[1]); px(-4, -1, M[2]); px(-4, 1, M[2]);
+  function hash(x, y, s) { var h = Math.sin(x * 127.1 + y * 311.7 + s * 74.7) * 43758.5453; return h - Math.floor(h); }
+  /*
+   * 飛彈的爆炸（V0.64.2 加大）：八格，一格一張，兩種樣子輪流。火球翻滾著往外長（0 ~ 2）→ 中間燒空、外緣變暗（3 ~ 4）→ 剩一圈黑煙、一塊一塊散掉（5 ~ 7）
+   */
+  var BLAST_N = 8, BLAST_R = 54, HEAT = [F[4], F[4], F[3], F[2], F[1], F[0], '#35353c', '#232328'];
+  function blastImg(f, v) {
+    var n = BLAST_R * 2 + 5;
+    return img('bl' + f + v, n, n, function (g) {
+      var c = (n - 1) / 2, rr = BLAST_R * [0.34, 0.66, 0.9, 1, 1, 0.98, 0.95, 0.9][f], hole = BLAST_R * [0, 0, 0, 0.14, 0.38, 0.56, 0.68, 0.76][f], cool = [-0.3, -0.12, 0.02, 0.2, 0.38, 0.58, 0.72, 0.8][f], x, y;
+      for (y = 0; y < n; y++) for (x = 0; x < n; x++) {
+        var dx = x - c, dy = y - c, d = Math.sqrt(dx * dx + dy * dy), a = Math.atan2(dy, dx), lob = Math.sin(a * 5 + v * 2.1 + f * 0.35) * 0.09 + Math.sin(a * 11 - v * 1.3 + f * 0.6) * 0.05, R1 = rr * (0.88 + lob), H1 = hole * (1 + lob * 2);
+        if (d > R1 || d < H1) continue;
+        var h = hash(x >> 1, y >> 1, f + v * 9); if (f >= 5 && h < (f - 4) * 0.24) continue;
+        var k = (d - H1) / Math.max(1, R1 - H1), t = k * 0.75 + cool + (h - 0.5) * 0.3;
+        g.fillStyle = HEAT[Math.max(0, Math.min(HEAT.length - 1, Math.floor(t * HEAT.length)))]; g.fillRect(x, y, 1, 1);
+      }
     });
+  }
+  // 飛彈（朝右，約 18×9；V0.64.2 加大）：白色的彈體、紅色的彈頭和一圈紅線、四片尾翼，外面一圈黑邊
+  function rocketAt(f, r) {
+    var a = Math.abs(r);
+    if (f > 5 && f <= 9 && a <= (9.6 - f) * 0.55) return r < 0 ? RED[2] : RED[1];
+    if (f >= -7 && f <= 5 && a <= 1.7) return f > 2 && f < 3.6 ? RED[1] : (r > 0.6 ? M[2] : M[3]);
+    if (f >= -8 && f < -3 && a <= 1.6 + (-3 - f) * 0.62) return r < 0 ? M[2] : M[1];
+    return null;
+  }
+  function rocketImg(a) {
+    return img('rk' + a, 25, 25, function (g) {
+      var ang = a * TAU / 32, c = Math.cos(ang), s = Math.sin(ang), x, y, at = function (px, py) { var dx = px - 12, dy = py - 12; return rocketAt(dx * c + dy * s, -dx * s + dy * c); };
+      for (y = 0; y < 25; y++) for (x = 0; x < 25; x++) { var k = at(x, y) || (at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1) ? M[0] : null); if (k) { g.fillStyle = k; g.fillRect(x, y, 1, 1); } }
+    });
+  }
+  // 尾焰：三格長短不一樣，從白到暗紅
+  var JET = [9, 13, 11];
+  function jet(g, r, now) {
+    var f = Math.floor(now * 24) % 3, L = JET[f], i, c = Math.cos(r.a), s = Math.sin(r.a), w;
+    for (i = 0; i < L; i += 2) { w = i < 4 ? 4 : (i < L - 3 ? 3 : 2); g.fillStyle = F[Math.max(1, 4 - Math.floor(i / L * 4))]; g.fillRect(Math.round(r.x - c * (9 + i) - w / 2 + ((i + f) % 3 - 1) * s * 0.8), Math.round(r.y - s * (9 + i) - w / 2 + ((i + f) % 3 - 1) * c * 0.8), w, w); }
   }
   // 煙霧彈的罐子：兩格（翻面）
   function canImg(f) { return img('cn' + f, 5, 5, function (g) { rows(g, f ? ['.ooo.', 'oGGgo', 'ogeGo', 'oGggo', '.ooo.'] : ['.ooo.', 'ogGGo', 'oGego', 'oggGo', '.ooo.'], { o: M[0], G: M[3], g: M[2], e: G[2] }); }); }
@@ -254,18 +284,27 @@
         if (quiet) break;
         H = chOf(id); q = ctx.entOf ? ctx.entOf(id) : null; o = MD.at(e[5], MD.POD[0], MD.POD[1]); i = MD.at(H, MD.PIVOT[0], MD.PIVOT[1]);
         rockets[e[2]] = { x: e[3] + i[0] + o[0], y: e[4] + i[1] + o[1], a: e[5], tx: e[3], ty: e[4], ta: e[5], q: e[6], seen: t, smoke: 0, born: t };
-        puff(e[3] + i[0] + o[0], e[4] + i[1] + o[1], 8, 50, 0.5, SMOKE, e[5] + Math.PI, 0.7);
+        // 發射的後噴（V0.64.2 加大）：一大團白煙、一把火星往後噴
+        puff(e[3] + i[0] + o[0], e[4] + i[1] + o[1], 18, 95, 0.75, { c: [S[4], S[3], S[2], S[1]], s: 3, drag: 3, grow: 4 }, e[5] + Math.PI, 0.7);
+        puff(e[3] + i[0] + o[0], e[4] + i[1] + o[1], 12, 150, 0.35, SPARK, e[5] + Math.PI, 0.5); shot('boom', e[3] + i[0] + o[0], e[4] + i[1] + o[1], 0.2, { big: 2 });
         play('mslfire', e[3], e[4], undefined, id === me ? 1 : 0.7);
-        if (id === me && FX()) FX().shake(1.6, 0.1);
+        if (id === me && FX()) FX().shake(2.6, 0.16);
         if (e[6] === me) play('mslwarn', undefined, undefined, undefined, 1);
         break;
       case 'Amx':
         delete rockets[e[2]];
         if (quiet) break;
-        shot('boom', e[3], e[4], 0.4, { big: false });
-        puff(e[3], e[4], 10, 70, 0.5, SPARK); puff(e[3], e[4], 8, 30, 0.9, DARK);
-        if (FX()) { var d = Audio() ? Audio().earDist(e[3], e[4]) : 999; if (d < 200) FX().shake(2.4 * (1 - d / 200) + 0.4, 0.16); }
+        // 爆炸（V0.64.2 加大）：大火球、推到爆炸半徑的衝擊波、四散的火星與碎片、往上冒的黑煙，地上留一塊焦黑
+        shot('blast', e[3], e[4], 0.64, { v: e[2] & 1 }); shot('wave', e[3], e[4], 0.3, { r: WP[PA.weaponConfig.missileW].missile.blast });
+        puff(e[3], e[4], 26, 190, 0.75, { c: [F[4], F[3], F[2], F[1]], s: 2, drag: 3.2, g: 70 }); puff(e[3], e[4], 14, 130, 0.9, { c: [M[2], M[1], M[0]], s: 2, drag: 2.4, g: 90 }); puff(e[3], e[4], 16, 55, 1.6, { c: ['#4a4a52', '#35353c', '#232328', '#17171b'], s: 4, drag: 1.6, grow: 5, g: -26 });
+        if (PA.Residue) { PA.Residue.add('pool', { x: e[3], y: e[4] + 2, r: 32, m: 'soot', at: 0.45, t: 2.2 }); PA.Residue.mark('scorch', { x: e[3], y: e[4] + 2, r: 22, m: 'ember', t: 7 }); }
+        if (FX()) { var d = Audio() ? Audio().earDist(e[3], e[4]) : 999; if (d < 340) FX().shake(5.5 * (1 - d / 340) + 0.6, 0.32); }
         play('mslboom', e[3], e[4], undefined, 1, 900);
+        break;
+      case 'Asb':                                          // 自動砲的砲彈炸開（V0.64.2）
+        if (quiet) break;
+        shot('boom', e[2], e[3], 0.26, { big: 2 }); puff(e[2], e[3], 6, 90, 0.35, SPARK); puff(e[2], e[3], 3, 26, 0.6, DARK);
+        play('acboom', e[2], e[3], undefined, id === me ? 0.5 : 0.4);
         break;
       case 'Asm':
         if (quiet) break;
@@ -326,9 +365,9 @@
     for (k in rockets) {
       r = rockets[k]; if (!live[k] && t - r.seen > 0.25) { delete rockets[k]; continue; }
       var f = Math.min(1, dt * 22); r.x += (r.tx - r.x) * f; r.y += (r.ty - r.y) * f; r.a += adiff(r.ta, r.a) * f;
-      // 白煙：照走過的距離放（每 4 px 一團），飛得再快也是連著的一條
+      // 白煙（V0.64.2 加粗）：照走過的距離放（每 4 px 一團），飛得再快也是連著的一條
       var lx = r.lx === undefined ? r.x : r.lx, ly = r.ly === undefined ? r.y : r.ly, gone = Math.hypot(r.x - lx, r.y - ly), stepN = low() ? 8 : 4, j;
-      for (j = stepN; j <= gone; j += stepN) bit(lx + (r.x - lx) * j / gone - Math.cos(r.a) * 5, ly + (r.y - ly) * j / gone - Math.sin(r.a) * 5, rnd(-4, 4), rnd(-4, 4), rnd(0.5, 0.9), { c: [S[4], S[4], S[3], S[2]], s: 2, drag: 2, grow: 2 });
+      for (j = stepN; j <= gone; j += stepN) { var bx0 = lx + (r.x - lx) * j / gone - Math.cos(r.a) * 14, by0 = ly + (r.y - ly) * j / gone - Math.sin(r.a) * 14; bit(bx0, by0, rnd(-9, 9), rnd(-9, 9), rnd(0.7, 1.2), { c: [S[4], S[4], S[3], S[2], S[1]], s: 3, drag: 2, grow: 4 }); if (!low() && j % 8 === 0) bit(bx0, by0, rnd(-30, 30), rnd(-30, 30), 0.3, SPARK); }
       if (gone >= stepN || r.lx === undefined) { r.lx = r.x; r.ly = r.y; }
     }
     for (k in wrecks) if (t - wrecks[k].t > 12) delete wrecks[k];
@@ -358,12 +397,14 @@
   function drawTop(g, cam, now, ents) {
     var i, s, k, c, x, y, f, r, N = Net();
     for (i = 0; i < cans.length; i++) { c = cans[i]; k = c.t / c.dur; x = c.x0 + (c.x1 - c.x0) * k; y = c.y0 + (c.y1 - c.y0) * k - Math.sin(k * Math.PI) * 26; var ci = canImg(Math.floor(now * 14) % 2); g.drawImage(ci, Math.round(x) - 2, Math.round(y) - 2); }
-    for (k in rockets) { r = rockets[k]; var ri = rocketImg(((Math.round(r.a / TAU * 16) % 16) + 16) % 16); g.drawImage(ri, Math.round(r.x) - 6, Math.round(r.y) - 6); g.fillStyle = Math.floor(now * 30) % 2 ? F[3] : F[2]; g.fillRect(Math.round(r.x - Math.cos(r.a) * 6), Math.round(r.y - Math.sin(r.a) * 6), 2, 2); }
+    for (k in rockets) { r = rockets[k]; var ri = rocketImg(((Math.round(r.a / TAU * 32) % 32) + 32) % 32); jet(g, r, now); g.drawImage(ri, Math.round(r.x) - 12, Math.round(r.y) - 12); }
     drawBits(g);
     for (i = 0; i < shots.length; i++) {
       s = shots[i]; f = s.t / s.dur;
       if (s.k === 'flash') { var fi = flashImg(Math.min(2, Math.floor(f * 3))); g.drawImage(fi, Math.round(s.x) - 3, Math.round(s.y) - 3); }
       else if (s.k === 'boom') { var bi = boomImg(Math.min(4, Math.floor(f * 5)), s.big); g.drawImage(bi, Math.round(s.x) - (bi.width >> 1), Math.round(s.y) - (bi.height >> 1)); }
+      else if (s.k === 'blast') { var li = blastImg(Math.min(BLAST_N - 1, Math.floor(f * BLAST_N)), s.v); g.drawImage(li, Math.round(s.x) - (li.width >> 1), Math.round(s.y) - (li.height >> 1)); }
+      else if (s.k === 'wave') { var wr = 14 + (s.r - 14) * Math.sqrt(f), wn = Math.ceil(wr * 2.2), wz = f < 0.4 ? 3 : (f < 0.75 ? 2 : 1); g.fillStyle = f < 0.4 ? F[4] : (f < 0.75 ? F[3] : S[3]); for (k = 0; k < wn; k++) if (f < 0.6 || k % 3) g.fillRect(Math.round(s.x + Math.cos(k / wn * TAU) * wr - wz / 2), Math.round(s.y + Math.sin(k / wn * TAU) * wr - wz / 2), wz, wz); }
       else if (s.k === 'clang') { g.fillStyle = F[4]; g.fillRect(Math.round(s.x) - 3, Math.round(s.y), 7, 1); g.fillRect(Math.round(s.x), Math.round(s.y) - 3, 1, 7); }
       else if (s.k === 'beam') { var n = Math.floor(Math.hypot(s.x1 - s.x, s.y1 - s.y) / 5), j; g.fillStyle = f < 0.5 ? G[3] : G[1]; for (j = 2; j < n; j++) if ((j + Math.floor(now * 30)) % 3) g.fillRect(Math.round(s.x + (s.x1 - s.x) * j / n), Math.round(s.y + (s.y1 - s.y) * j / n), 1, 1); }
       else if (s.k === 'tagring') { r = s.r * (1 - f) + 10; g.fillStyle = G[2]; for (k = 0; k < 16; k++) if ((k + Math.floor(now * 12)) % 2) g.fillRect(Math.round(s.x + Math.cos(k / 16 * TAU) * r), Math.round(s.y + Math.sin(k / 16 * TAU) * r), 2, 2); }
@@ -403,9 +444,9 @@
   // ---------------------------------------------------------------- 給 HUD 的資料（game.js 每一幀；mm = Net.me）
   function hudOf(mm) {
     if (!mm) return null;
-    var c = mm.car, o = { on: !!c, cab: mm.cab ? mm.cab[0] : 0, cabDoor: mm.cab ? mm.cab[1] : 0, esc: mm.esc ? mm.esc[0] : 0, escLock: mm.esc ? mm.esc[1] : 0, lkd: mm.lkd ? mm.lkd[0] : 0, inc: mm.lkd ? mm.lkd[1] : 0, tg: mm.tg || 0 };
+    var c = mm.car, o = { on: !!c, cab: mm.cab ? mm.cab[0] : 0, cabDoor: mm.cab ? mm.cab[1] : 0, esc: mm.esc ? mm.esc[0] : 0, escLock: mm.esc ? mm.esc[1] : 0, lkd: mm.lkd ? mm.lkd[0] : 0, inc: mm.lkd ? mm.lkd[1] : 0, tg: mm.tg || 0, brn: mm.brn || 0 };
     if (c) { o.boost = c[5]; o.boostCd = c[6]; o.heat = c[7]; o.hot = c[8]; o.smk = c[9]; o.lock = c[10]; o.lockP = c[11]; o.reload = c[12]; o.door = c[13]; o.fix = c[14]; o.solo = !!c[15]; o.riders = c[16] || NONE; o.speed = Math.round(Math.hypot(c[1], c[2])); }
-    return o.on || o.cab || o.esc || o.lkd || o.inc || o.tg ? o : null;
+    return o.on || o.cab || o.esc || o.lkd || o.inc || o.tg || o.brn ? o : null;
   }
   function reset() { bits.length = 0; shots.length = 0; cans.length = 0; rockets = {}; wrecks = {}; lockSnd = warnSnd = engineAt = 0; }
 
