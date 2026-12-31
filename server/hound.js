@@ -638,7 +638,7 @@ function install(Room, T) {
   };
   P.debugHound = function (p, d) {
     const now = this.time, c = p.car;
-    if (d.clear) { if (c) { this.carEmpty(p, 3); Object.assign(c, newCar(), { smk: (CHARS.skillOfKind(p.chr, 'smokeshot') || { charges: 0 }).charges }); } if (p.air && p.air.cab) this.cabLeave(p, 3); p.tgt = null; this.escEnd(p); p.escL = 0; p.spl = null; p.cabOut = 0; this.missiles.length = 0; this.cans.length = 0; }
+    if (d.clear) { if (c) { this.carEmpty(p, 3); Object.assign(c, newCar(), { smk: (CHARS.skillOfKind(p.chr, 'smokeshot') || { charges: 0 }).charges }); } if (p.air && p.air.cab) this.cabLeave(p, 3); p.tgt = null; p.sear = null; this.escEnd(p); p.escL = 0; p.spl = null; p.cabOut = 0; this.missiles.length = 0; this.cans.length = 0; }
     if (Number.isFinite(d.ch)) p.ch = d.ch;
     if (Number.isFinite(d.v)) { p.cvx = Math.cos(p.ch) * d.v; p.cvy = Math.sin(p.ch) * d.v; }
     if (c && Number.isInteger(d.door)) { c.door = d.door ? 2 : 0; c.doorT = 0; }

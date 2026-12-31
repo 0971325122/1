@@ -65,7 +65,7 @@
   function tagOf(id) { var l = Net().hdt || NONE, i; for (i = 0; i < l.length; i++) if (l[i][0] === id) return l[i]; return null; }
   function hidden(e) { return e.act === ACT.ABOARD; }
   function lift() { return MD ? MD.LIFT : 12; }
-  function zoom(c, w) { return c && c.vehicle ? c.vehicle.sight * ((w && w.missile && w.missile.sight) || 1) : 1; }      // w = 手上的武器：拿著飛彈再遠一點（V0.64.2；和 server/sight.js 同一個倍率）
+  function zoom(c, w) { return c && c.vehicle ? c.vehicle.sight * ((w && w.sight) || 1) : 1; }      // w = 手上的武器：拿著它的砲、飛彈再遠一點（V0.64.2；和 server/sight.js 同一個倍率）
   // 砲口在哪裡（世界座標）
   function muzzleAt(x, y, ch, aim, len) { var pv = MD.at(ch, MD.PIVOT[0], MD.PIVOT[1]); return { x: x + pv[0] + Math.cos(aim) * len, y: y + pv[1] + Math.sin(aim) * len }; }
   function vOf(ctx, id) { return ctx && ctx.V ? ctx.V(id) : null; }
@@ -144,7 +144,7 @@
   function flashImg(f) { return img('fl' + f, 7, 7, function (g) { rows(g, FLASH[f], { w: F[4], y: F[3], o: F[2], s: S[3] }); }); }
   // 爆炸：五格，一格一張（火球越來越大、中間變空、最後只剩煙圈）
   function boomImg(f, big) {
-    var R0 = big === 2 ? 11 : (big ? 22 : 14), n = R0 * 2 + 3;      // 2 = 自動砲的砲彈（V0.64.2）
+    var R0 = big === 2 ? 11 : (big ? 22 : 14), n = R0 * 2 + 3;      // 2 = 飛彈發射的後噴（V0.64.2）
     return img('bm' + f + (big === 2 ? 's' : (big ? 'b' : '')), n, n, function (g) {
       var c = (n - 1) / 2, x, y, d, a, rr = R0 * [0.35, 0.7, 0.95, 1, 1][f], hole = R0 * [0, 0, 0.35, 0.7, 0.9][f], col;
       for (y = 0; y < n; y++) for (x = 0; x < n; x++) {
@@ -161,13 +161,14 @@
   /*
    * 飛彈的爆炸（V0.64.2 加大）：八格，一格一張，兩種樣子輪流。火球翻滾著往外長（0 ~ 2）→ 中間燒空、外緣變暗（3 ~ 4）→ 剩一圈黑煙、一塊一塊散掉（5 ~ 7）
    */
-  var BLAST_N = 8, BLAST_R = 54, HEAT = [F[4], F[4], F[3], F[2], F[1], F[0], '#35353c', '#232328'];
-  function blastImg(f, v) {
-    var n = BLAST_R * 2 + 5;
-    return img('bl' + f + v, n, n, function (g) {
-      var c = (n - 1) / 2, rr = BLAST_R * [0.34, 0.66, 0.9, 1, 1, 0.98, 0.95, 0.9][f], hole = BLAST_R * [0, 0, 0, 0.14, 0.38, 0.56, 0.68, 0.76][f], cool = [-0.3, -0.12, 0.02, 0.2, 0.38, 0.58, 0.72, 0.8][f], x, y;
+  var BLAST_N = 8, BLAST_R = 54, SHELL_R = 32, HEAT = [F[4], F[4], F[3], F[2], F[1], F[0], '#35353c', '#232328'];
+  // R = 多大：飛彈 BLAST_R、自動砲的砲彈 SHELL_R（V0.64.4）
+  function blastImg(f, v, R) {
+    var n = R * 2 + 5;
+    return img('bl' + f + v + ':' + R, n, n, function (g) {
+      var c = (n - 1) / 2, rr = R * [0.34, 0.66, 0.9, 1, 1, 0.98, 0.95, 0.9][f], hole = R * [0, 0, 0, 0.14, 0.38, 0.56, 0.68, 0.76][f], cool = [-0.3, -0.12, 0.02, 0.2, 0.38, 0.58, 0.72, 0.8][f], x, y;
       for (y = 0; y < n; y++) for (x = 0; x < n; x++) {
-        var dx = x - c, dy = y - c, d = Math.sqrt(dx * dx + dy * dy), a = Math.atan2(dy, dx), lob = Math.sin(a * 5 + v * 2.1 + f * 0.35) * 0.09 + Math.sin(a * 11 - v * 1.3 + f * 0.6) * 0.05, R1 = rr * (0.88 + lob), H1 = hole * (1 + lob * 2);
+        var dx = x - c, dy = y - c, d = Math.sqrt(dx * dx + dy * dy), a = Math.atan2(dy, dx), lob = Math.sin(a * 3 + v * 2.1 + f * 0.35) * 0.045 + Math.sin(a * 7 + v * 1.7 - f * 0.4) * 0.05 + Math.sin(a * 13 - v * 1.3 + f * 0.6) * 0.04, R1 = rr * (0.88 + lob), H1 = hole * (1 + lob * 2);
         if (d > R1 || d < H1) continue;
         var h = hash(x >> 1, y >> 1, f + v * 9); if (f >= 5 && h < (f - 4) * 0.24) continue;
         var k = (d - H1) / Math.max(1, R1 - H1), t = k * 0.75 + cool + (h - 0.5) * 0.3;
@@ -295,7 +296,7 @@
         delete rockets[e[2]];
         if (quiet) break;
         // 爆炸（V0.64.2 加大）：大火球、推到爆炸半徑的衝擊波、四散的火星與碎片、往上冒的黑煙，地上留一塊焦黑
-        shot('blast', e[3], e[4], 0.64, { v: e[2] & 1 }); shot('wave', e[3], e[4], 0.3, { r: WP[PA.weaponConfig.missileW].missile.blast });
+        shot('blast', e[3], e[4], 0.64, { v: e[2] & 1, r: BLAST_R }); shot('wave', e[3], e[4], 0.3, { r: WP[PA.weaponConfig.missileW].missile.blast });
         puff(e[3], e[4], 26, 190, 0.75, { c: [F[4], F[3], F[2], F[1]], s: 2, drag: 3.2, g: 70 }); puff(e[3], e[4], 14, 130, 0.9, { c: [M[2], M[1], M[0]], s: 2, drag: 2.4, g: 90 }); puff(e[3], e[4], 16, 55, 1.6, { c: ['#4a4a52', '#35353c', '#232328', '#17171b'], s: 4, drag: 1.6, grow: 5, g: -26 });
         if (PA.Residue) { PA.Residue.add('pool', { x: e[3], y: e[4] + 2, r: 32, m: 'soot', at: 0.45, t: 2.2 }); PA.Residue.mark('scorch', { x: e[3], y: e[4] + 2, r: 22, m: 'ember', t: 7 }); }
         if (FX()) { var d = Audio() ? Audio().earDist(e[3], e[4]) : 999; if (d < 340) FX().shake(5.5 * (1 - d / 340) + 0.6, 0.32); }
@@ -303,7 +304,7 @@
         break;
       case 'Asb':                                          // 自動砲的砲彈炸開（V0.64.2）
         if (quiet) break;
-        shot('boom', e[2], e[3], 0.26, { big: 2 }); puff(e[2], e[3], 6, 90, 0.35, SPARK); puff(e[2], e[3], 3, 26, 0.6, DARK);
+        shot('blast', e[2], e[3], 0.36, { v: (e[2] + e[3]) & 1, r: SHELL_R }); shot('wave', e[2], e[3], 0.2, { r: WP[PA.weaponConfig.index.autocannon].shell.blast }); puff(e[2], e[3], 8, 110, 0.4, SPARK); puff(e[2], e[3], 3, 26, 0.6, DARK);
         play('acboom', e[2], e[3], undefined, id === me ? 0.5 : 0.4);
         break;
       case 'Asm':
@@ -393,9 +394,30 @@
       for (j = 0; j < 3; j++) { var q = MD.at(H, -MD.REAR - 20 + j * 4 + f, 0), w = MD.at(H, 0, 3 - j); g.fillStyle = j === 2 - f % 3 ? G[3] : G[1]; g.fillRect(Math.round(e.x + q[0] + w[0]), Math.round(e.y + q[1] + w[1]), 1, 1); g.fillRect(Math.round(e.x + q[0] - w[0]), Math.round(e.y + q[1] - w[1]), 1, 1); }
     }
   }
+  /*
+   * 直射輔助線（V0.64.4；武器的 guide，只有自己看得到）：從砲口沿著砲塔的方向一格一格往前跑的點，到射程盡頭；先碰到牆或敵人就停在那裡，
+   * 畫一圈爆炸範圍。平常綠色、指到敵人紅色、過熱打不出去時灰色。砲彈是從車身中心出手的，所以牆和敵人都從中心算
+   */
+  function drawGuide(g, now, ents) {
+    var e = null, i, w, mc = Net().me && Net().me.car; if (!mc || !ents) return;
+    for (i = 0; i < ents.length; i++) if (ents[i].me) { e = ents[i]; break; }
+    if (!e || !e.alive || hidden(e)) return; w = WP[Net().weapon]; if (!w || !w.guide) return;
+    var c = Math.cos(e.aim), s = Math.sin(e.aim), map = PA.MAP, hit = map && map.raycast ? map.raycast(e.x, e.y, e.x + c * w.range, e.y + s * w.range) : null, len = hit ? Math.hypot(hit.x - e.x, hit.y - e.y) : w.range, foe = false, stop = !!hit, k, col;
+    for (i = 0; i < ents.length; i++) {
+      var q = ents[i], qc; if (q === e || !q.alive || hidden(q) || PA.Touch && PA.Touch.mateOf(q)) continue;
+      qc = C.at(q.ch); var r = isHound(qc) ? 14 : ((qc.stats && qc.stats.hitR) || 6), dx = q.x - e.x, dy = q.y - e.y, u = dx * c + dy * s, off = Math.abs(dy * c - dx * s); if (u <= 0 || off > r) continue;
+      u -= Math.sqrt(r * r - off * off); if (u < len) { len = Math.max(0, u); foe = stop = true; }
+    }
+    col = mc[8] > 0 ? S[2] : (foe ? '#ff5a5f' : G[2]); g.fillStyle = col;
+    for (k = MD.MUZZLE + 5 + (now * 30) % 10; k < len - 2; k += 10) g.fillRect(Math.round(e.x + c * k) - 1, Math.round(e.y + s * k) - 1, 2, 2);
+    var x = e.x + c * len, y = e.y + s * len;
+    if (stop && w.shell) for (i = 0; i < 24; i++) g.fillRect(Math.round(x + Math.cos(i / 24 * TAU + now * 0.6) * w.shell.blast), Math.round(y + Math.sin(i / 24 * TAU + now * 0.6) * w.shell.blast), i % 2 ? 1 : 2, i % 2 ? 1 : 2);
+    x = Math.round(x); y = Math.round(y); g.fillStyle = mc[8] > 0 ? S[3] : (foe ? RED[2] : G[3]); g.fillRect(x - 3, y, 7, 1); g.fillRect(x, y - 3, 1, 7);
+  }
   // 蓋在所有人上面：飛彈、飛行中的煙霧彈、火光、爆炸、飄的東西；自己是獵犬：鎖定的框
   function drawTop(g, cam, now, ents) {
     var i, s, k, c, x, y, f, r, N = Net();
+    drawGuide(g, now, ents);
     for (i = 0; i < cans.length; i++) { c = cans[i]; k = c.t / c.dur; x = c.x0 + (c.x1 - c.x0) * k; y = c.y0 + (c.y1 - c.y0) * k - Math.sin(k * Math.PI) * 26; var ci = canImg(Math.floor(now * 14) % 2); g.drawImage(ci, Math.round(x) - 2, Math.round(y) - 2); }
     for (k in rockets) { r = rockets[k]; var ri = rocketImg(((Math.round(r.a / TAU * 32) % 32) + 32) % 32); jet(g, r, now); g.drawImage(ri, Math.round(r.x) - 12, Math.round(r.y) - 12); }
     drawBits(g);
@@ -403,7 +425,7 @@
       s = shots[i]; f = s.t / s.dur;
       if (s.k === 'flash') { var fi = flashImg(Math.min(2, Math.floor(f * 3))); g.drawImage(fi, Math.round(s.x) - 3, Math.round(s.y) - 3); }
       else if (s.k === 'boom') { var bi = boomImg(Math.min(4, Math.floor(f * 5)), s.big); g.drawImage(bi, Math.round(s.x) - (bi.width >> 1), Math.round(s.y) - (bi.height >> 1)); }
-      else if (s.k === 'blast') { var li = blastImg(Math.min(BLAST_N - 1, Math.floor(f * BLAST_N)), s.v); g.drawImage(li, Math.round(s.x) - (li.width >> 1), Math.round(s.y) - (li.height >> 1)); }
+      else if (s.k === 'blast') { var li = blastImg(Math.min(BLAST_N - 1, Math.floor(f * BLAST_N)), s.v, s.r); g.drawImage(li, Math.round(s.x) - (li.width >> 1), Math.round(s.y) - (li.height >> 1)); }
       else if (s.k === 'wave') { var wr = 14 + (s.r - 14) * Math.sqrt(f), wn = Math.ceil(wr * 2.2), wz = f < 0.4 ? 3 : (f < 0.75 ? 2 : 1); g.fillStyle = f < 0.4 ? F[4] : (f < 0.75 ? F[3] : S[3]); for (k = 0; k < wn; k++) if (f < 0.6 || k % 3) g.fillRect(Math.round(s.x + Math.cos(k / wn * TAU) * wr - wz / 2), Math.round(s.y + Math.sin(k / wn * TAU) * wr - wz / 2), wz, wz); }
       else if (s.k === 'clang') { g.fillStyle = F[4]; g.fillRect(Math.round(s.x) - 3, Math.round(s.y), 7, 1); g.fillRect(Math.round(s.x), Math.round(s.y) - 3, 1, 7); }
       else if (s.k === 'beam') { var n = Math.floor(Math.hypot(s.x1 - s.x, s.y1 - s.y) / 5), j; g.fillStyle = f < 0.5 ? G[3] : G[1]; for (j = 2; j < n; j++) if ((j + Math.floor(now * 30)) % 3) g.fillRect(Math.round(s.x + (s.x1 - s.x) * j / n), Math.round(s.y + (s.y1 - s.y) * j / n), 1, 1); }

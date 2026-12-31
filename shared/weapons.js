@@ -672,15 +672,16 @@
     // 35mm 自動砲：使用者指定 8 傷害、射程 400、彈速快、每秒 4 發、連射 1.5 秒後升到 8 發、連射 4 秒過熱停 1.5 秒。其餘是製作端定的。
     // V0.64.2（使用者指定）：射速調低、傷害 12、爆炸範圍、燃燒。shell = 砲彈的規則：blast 打中人或撞到牆時爆炸的半徑（範圍內每個敵人各受 damage；直接打中的人只算一次）、
     //   burn { damage 一共燒多少, time 幾秒, tick 每隔幾秒結算 }——直接命中和波及都會點著，再中一次只重新計時。
+    // V0.64.4（使用者要求）：射程 400 → 520、爆炸半徑 24 → 36；sight = 拿在手上時視野再放大幾倍（乘在 vehicle.sight 上）；guide = 自己看得到一條直射輔助線（畫面在 public/js/kennel.js 的 drawGuide）。
     // spool = 連射的規則：after 連射幾秒後換成 cooldown 這個間隔、heat 連射幾秒過熱、lock 過熱停幾秒、cool 停火時每秒退掉幾秒的熱、rest 停火多久連射就從頭算。
     // turret = 架在砲塔上：畫面由 public/js/hound.js 畫（body），從砲口的位置出手（muzzle = 砲口離車身中心多遠）。不耗彈藥。近戰競技照樣帶（anyMode：不然它只剩拳頭）
     {
       id: 'autocannon', name: '35mm 自動砲', type: 'gun', key: 0, charOnly: 'hound', auto: true, noAmmo: true, anyMode: true, body: true, turret: true, muzzle: 24, trait: '獵犬專屬・砲彈會爆炸、點火・越打越快・連射太久會過熱',
       damage: 12, cooldown: 0.4, mag: 0, reserve: 0, reload: 0,
-      bulletSpeed: 760, range: 400, spread: 1.2, moveSpread: 1.5, pellets: 1, moveMult: 1.0,
+      bulletSpeed: 760, range: 520, sight: 1.2, guide: true, spread: 1.2, moveSpread: 1.5, pellets: 1, moveMult: 1.0,
       bloom: 0.12, bloomMax: 2.4, kick: 1.2, knockback: 0,
       spool: { after: 1.5, cooldown: 0.2, heat: 4, lock: 1.5, cool: 2, rest: 0.65 },
-      shell: { blast: 24, burn: { damage: 9, time: 3, tick: 0.5 } }
+      shell: { blast: 36, burn: { damage: 9, time: 3, tick: 0.5 } }
     },
     // 輕型飛彈：使用者指定 4 發、瞄準 0.35 秒鎖定後追蹤、35 傷害、爆炸半徑 40、射程 500、打完裝填 6 秒（換成自動砲照樣裝填）、80 px 內無法鎖定、牆和掩體擋得住。
     // V0.64.2（使用者要求「視野、射程、爆炸範圍和傷害提升」）：傷害 35 → 50、爆炸半徑 40 → 60、射程 500 → 650；sight = 拿在手上時視野再放大幾倍（乘在 vehicle.sight 上）。
@@ -689,8 +690,8 @@
     {
       id: 'lightmissile', name: '輕型飛彈', type: 'gun', key: 0, charOnly: 'hound', body: true, turret: true, muzzle: 14, trait: '獵犬專屬・鎖定後追蹤・打完自動裝填',
       damage: 50, cooldown: 0.5, mag: 4, reserve: 0, reload: 6,
-      bulletSpeed: 150, range: 650, spread: 0, moveSpread: 0, pellets: 1, moveMult: 1.0, kick: 2.2, knockback: 60,
-      missile: { lock: 0.35, pick: 46, minLock: 80, blast: 60, sight: 1.2, speed: 150, top: 340, accel: 520, turn: 300, lose: 0.5, gap: 0.5 }
+      bulletSpeed: 150, range: 650, sight: 1.2, spread: 0, moveSpread: 0, pellets: 1, moveMult: 1.0, kick: 2.2, knockback: 60,
+      missile: { lock: 0.35, pick: 46, minLock: 80, blast: 60, speed: 150, top: 340, accel: 520, turn: 300, lose: 0.5, gap: 0.5 }
     },
     // 車毀彈出（V0.64；只當作傷害和擊殺的代號，weaponConfig.wreckW）：車被打爆時乘客受到的傷害
     { id: 'hound_wreck', name: '車毀彈出', type: 'skill', skill: 'houndwreck' },

@@ -174,7 +174,7 @@ const OX = 232, OY = 352;                                // 軍事基地的空�
     return out.join('、');
   });
   await test('夢魘的隊友：會說話給真人看、會講戰術；說的話只有自己那一隊收得到；對手也是夢魘時各說各的', () => {
-    const s = new LocalServer({ bots: 7, level: 'nightmare', mate: 'nightmare', defer: (f) => f(), rnd: seeded(9) }), k = s.socket(), rnd = Math.random; Math.random = seeded(9);
+    const s = new LocalServer({ bots: 7, level: 'nightmare', mate: 'nightmare', defer: (f) => f(), rnd: seeded(10) }), k = s.socket(), rnd = Math.random; Math.random = seeded(10);      // V0.64.4：原本的種子 9 在獵犬改了走法（V0.64.3）之後兩隊 100 秒都沒遇上
     try {
       k.on('connect', () => k.emit('join', { name: '我', mode: 'clash', map: 'city' }, () => {})); const said = new Set(), kinds = {}; k.on('s', (m) => { for (const q of m.rd || []) { said.add(q[0]); const n = LINES.KINDS[q[1]]; kinds[n ? n.id : q[1]] = (kinds[n ? n.id : q[1]] || 0) + 1; } }); k.connect();
       const R = s.room, me = s.human; for (let i = 0; i < sec(100); i++) { if (me.alive) me.invulnUntil = R.time + 1; s.step(); }

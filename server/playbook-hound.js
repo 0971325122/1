@@ -12,7 +12,7 @@ module.exports = function install(BOOK, T) {
   const car = (M) => M.look.hud.car || [];
   BOOK.hound = {
     style: '射程和射速是優勢，血只有 50：待在隊友後面打，車頭永遠對著敵人（正面裝甲減半），被貼上來就倒車。遠的用飛彈（鎖定了才射），近的用自動砲。挨打就在中間放一道煙；隊友血少就開過去接',
-    // 越遠越好：自動砲 400、飛彈 650。對近戰多留一點距離
+    // 越遠越好：自動砲 520、飛彈 650。對近戰多留一點距離
     band: (M, f) => (f.arm.gun ? [170, 330] : [Math.max(150, f.arm.R + 110), 340]),
     combos: [{ id: '標了再射', steps: ['designate', 'hit'] }, { id: '放煙再標', steps: ['smokeshot', 'designate'], need: (M, f) => f.d > 200 }],
     strong: (v) => 0,
@@ -77,7 +77,7 @@ module.exports = function install(BOOK, T) {
     lich: { edge: 0.4, note: '車又大又慢：火浪、安息之臂都躲不掉；它在煙裡看不到就用範圍蓋過去' },
     dullahan: { edge: 0.35, way: 'close', note: '騎馬繞到車尾撞；它還沒加速的時候最好打' },
     succubus: { edge: -0.05, note: '魅惑、恐懼對它沒用：只能靠傷害，繞到側面抽' },
-    marksman: { edge: 0.6, note: '魔彈無視它的裝甲：隔著牆慢慢射，別走進它 400 px 的射程' },
+    marksman: { edge: 0.6, note: '魔彈無視它的裝甲：隔著牆慢慢射，別走進它 520 px 的射程' },
     skinwalker: { edge: 0.15, way: 'close', note: '恐懼對它沒用：四足奔行直接撲到車尾' },
     yulefiend: { edge: 0.2, way: 'close', note: '驚惶對它沒用：鑽煙囪到它後面打；盒子放在它倒車的路上' },
     miko: { edge: 0.3, note: '結界擋得住砲彈和飛彈；神樂清得掉被標定' },
