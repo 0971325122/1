@@ -101,6 +101,8 @@ function armOf(c, wi, bits, fl, lx, act, o) {
     if (w.bleed) dmg += w.bleed.damage * 0.6;
   }
   if (c.tears && w.moth) { const T = CH.tearMods(c, CH.tearsOfBits(c, bits)); reach = Math.floor(reach * (1 + T.range)); dmg += 5; if (T.shotIll) dmg += 3; cd /= 1 + T.haste; }      // V0.51：蝴蝶疊滿的傷害攤到每一發
+  if (w.breath) dmg += w.breath.poison * Math.min(1, cd / w.breath.poisonTime);      // V0.63：毒液吐息——中毒的傷害一起算（再中一次只是重新計時，算得到下一口之前的那幾跳）
+  if (c.wyrm && w.chain) { let s = 0; for (const st of w.chain) s += st.dmg || 1; dmg *= s / w.chain.length; }      //        前爪、前爪、尾掃：三下平均
   if (c.luck) dmg *= CFG.CRIT_MULT;                              // 好運：普攻必定暴擊
   if (fl & FL.EMPOWER) { const k = CH.skillOfKind(c, 'empower'); if (k && k.weapon === w.id) { dmg += k.damageAdd + k.bleedDps * cd; reach += k.rangeAdd; arc += k.arcAdd; } }
   if ((fl & FL.FRENZY) && gun) { const k = CH.skillOfKind(c, 'frenzy'); if (k) cd /= k.fireRate; }
@@ -194,11 +196,12 @@ class Mind {
     this.pb = null;                                  // V0.42：混戰的公開短句（mind-pub.js）
     this.cmd = null;                                 // 指揮型角色的指揮邏輯（mind-lead.js）
     this.rs = null;                                  // 推理模式（mind-reason.js）
+    this.wy = null; this.swStep = -1; this.swW = -1; // V0.63：林德蠕龍（mind-wyrm.js）；自己上一下揮的是連段的第幾段、哪一把
     this.reset();
   }
 
   reset() {
-    this.startTeam(); this.startChain(); this.startPub(); this.startReason();
+    this.startTeam(); this.startChain(); this.startPub(); this.startReason(); this.wyrmStart();
     this.aim = this.look.me.aim || 0; this.aimD = 100; this.prev = 0; this.tap = 0; this.want = null; this.calm = false; this.dozed = false; this.bits = 0; this.moveBits = 0; this.di = 0; this.diAt = -1e9; this.run = 0;
     this.T = null; this.plan = { id: 'roam', band: null, wB: 0, wG: 1, wR: 1, cover: 0, sprint: 0, free: 0, ambush: 0 };
     this.intent = null; this.combo = null; this.whiff = null; this.path = null; this.job = null; this.dangers = []; this.bullets = new Map(); this.spears = new Map();
@@ -260,7 +263,7 @@ class Mind {
   // 自己的動作馬上知道（每一刻都看）
   ownNews(now) {
     const m = this.look.me; if (this.look.own.length) for (const e of this.look.own) {
-      if (e[0] === 'sw') { this.swAt = now; if (m.c.fickle) this.lastCd = this.paceOf(e[2]); }
+      if (e[0] === 'sw') { this.swAt = now; this.swStep = e[3]; this.swW = e[2]; if (m.c.fickle) this.lastCd = this.paceOf(e[2]); }
       else if (e[0] === 'gsw') this.swAt = now;                                // V0.45：大劍開始舉
       else if (e[0] === 'shot') { this.shotAt = now; if (m.c.fickle) this.lastCd = this.paceOf(e[2]); }
       else if (e[0] === 'qsl') { this.swAt = -1e9; this.shotAt = -1e9; }      // 滑步取消收尾：滑完就能再出手
@@ -270,6 +273,7 @@ class Mind {
         else if (e[2] === 2 || e[2] === 6 || e[2] === 4) { if (k.kind === 'dash' || k.kind === 'behead') this.lockTo = now + (k.recover || 0.15); this.memo['end' + k.uid] = now; }
       } else if (e[0] === 'fy') { if (e[2] === 1) this.lockTo = now + e[5]; }
       else if (e[0] === 'w') this.swapAt = now;
+      else if (e[0] === 'lwk') this.wyrmPeek(e, now);                          // V0.63：皮行者看到掉在地上的龍鱗
       else if (e[0] === 'cvx') { if (e[2] && e[3] === 1) this.metPact[e[2]] = now - 20; }      // 這個人現在不能結盟：先不要再試
       else if (e[0] === 'utk') { const k = CH.skillsFor(m.c, WEAPONS[m.w].id, CH.setOfBits(m.c, m.bits))[e[3]]; if (k) this.myCd[k.cdUid] = now + e[4]; }      // 被道破封住的那一招
       else if (this.sc) { if (e[0] === 'hxn') this.sc.heard = now; else if (e[0] === 'hxf') this.sc.fired = now; }
@@ -362,6 +366,7 @@ class Mind {
     this.busy = this.helpless || now < this.lockTo || !!this.wind || STUCK_ACTS.has(m.act) || m.act === ACT.HEFT || m.act === ACT.CLEAVE || m.act === ACT.HOIST || m.act === ACT.BURY;
     this.atkAt = vf ? Math.max(this.shotAt, this.swAt) + this.lastCd : (a.gun ? this.shotAt : this.swAt) + a.cd;             // 下一次出得了手是什麼時候
     { const n = this.heftNeed(m); this.keep = n; if (n > this.st) this.atkAt = Math.max(this.atkAt, now + (n - this.st) / (CFG.STAMINA_REGEN * (this.eq.regenMult || 1))); }      // V0.49.1：大劍要體力，不夠就要等回復
+    if (c.wyrm) this.atkAt = this.wyrmAtkAt(a);                             // V0.63：兩把武器的冷卻各算各的
     if (now < this.swapAt + 0.3) this.atkAt = Math.max(this.atkAt, this.swapAt + 0.3);
     this.unarmed = !!(c.hunger || CH.skillOfKind(c, 'hurl')) && this.spears.has(m.id) && !a.bash;
     // 現在按得下去的技能
@@ -447,6 +452,7 @@ class Mind {
       for (let i = 0; i < n; i++) { q = glide(map, G, x, y, Math.cos(a) * left / n, Math.sin(a) * left / n); if (hyp(q.x - x, q.y - y) < left / n * 0.4) break; x = q.x; y = q.y; if (k.pierce === false && hyp(x - m.x, y - m.y) < 14) break; }      // 不貫穿的：撞到我就停在我面前
       f.rush = { x, y, t: left / k.speed, to: left / k.speed + (k.recover || 0.1), d: hyp(x - m.x, y - m.y), a: Math.atan2(y - m.y, x - m.x) };
     }
+    f.part = 0; if (t.body && t.seen) this.wyrmPart(f, t, m, map, G);      // V0.63：拖著長身體的——打離我最近、看得到的那一節（f.x、f.y 換成那一節；頭在 f.wx、f.wy）
     const dx = f.x - m.x, dy = f.y - m.y; f.d = hyp(dx, dy); f.ang = Math.atan2(dy, dx);
     if (f.d < 130 || (this.thoughts + f.id) % 2 === 0 || now - f.losT > 0.15) { f.los = clearLine(map, G, m.x, m.y, f.x, f.y); f.clear = f.los && f.d < 330 && (G.at((m.x + f.x) / 2, (m.y + f.y) / 2) > f.d / 2 + PR || segClear(map, m.x, m.y, f.x, f.y, PR - 0.5)); f.losT = now; }      // clear：兩個人之間走得過去，不會卡到牆角
     f.cage = null; for (const h of L.haz) if (h.k === 'ward' && h.up && h.mine && h.until > now && hyp(f.x - h.x, f.y - h.y) < h.r) f.cage = h;      // 被關在我（或隊友）的結界裡
@@ -456,6 +462,7 @@ class Mind {
     if (this.arm && this.arm.w.heft && this.arm.w.heft.armor) f.hpe = f.hp;                          // V0.48.1：我的大劍無視護甲
     if (t.c.hunger) f.hpe /= CH.hungerMods(t.c.hunger, CH.hungerOfBits(t.c, t.bits)).takenMult;      // V0.44：第 3 級起的溫迪戈少受三成傷害
     if (t.c.plating && !Book.magicArm(m)) f.hpe /= 1 - t.c.plating.taken;      // V0.47.1：重甲——我手上的不是法術就少痛四成
+    if (t.c.dragonkin) f.hpe = this.wyrmHpe(f, t);                       // V0.63：類龍種少受三成、龍鱗還在少受六成，龍鱗先扣
     if (t.lar) f.hpe += t.lar;                                           // V0.54：半邊面具還擋得掉多少（自己估的）
     if (L.pods.length) f.hpe += this.podHp(f.id);                        // V0.47：站在指揮台上的人，要先打掉台子
     f.val = Math.min(f.hpe, 160);                     // 算「打掉他幾成的命」用的：Boss、喪屍王這種血很多的，打一下一樣值得
@@ -504,6 +511,7 @@ class Mind {
       if (a.gun) { if (!a.circle) { const n = threat(a.R, a.dps * 0.5); n.gun = true; n.speed = a.speed; n.r = HR; n.lead = 0.7; f.line.push(n); } }
       else if (!a.w.tail) { const n = threat(a.R, a.dmg); n.wu = a.wu; n.act = a.act; n.cd = a.cd; n.use = 0.95; n.guard = true; n.firm = !!a.w.heft; n.bury = a.bury > 0; f.near.push(n); }      // 巨尾是從地底砸下來的：看影子躲（learn 的 wt）
     }
+    if (c.wyrm && f.near.length) this.wyrmArms(f, a, now);                   // V0.63：下一下輪到尾掃的話，搆得到的距離和傷害不一樣
     if (t.act === ACT.BEHEAD) { const k = CH.skillOfKind(c, 'behead'); if (k) { const T = [], t0 = t.act0[ACT.BEHEAD] || now; for (let i = 0; i < k.hits; i++) T.push([t0 + k.first + i * k.interval + (i === k.hits - 1 ? k.finishDelay : 0), i === k.hits - 1 ? k.finishDamage : k.damage]); const n = threat(k.range + HR + 3, k.damage); n.cone = k.arc * D2R / 2 + 0.12; n.ang = t.aim; n.beats = T; f.near.push(n); } }
     if (riding && c.mount) { const n = threat(c.mount.ramRadius + HR, c.mount.ramDamage + 8); n.cd = c.mount.ramEvery; n.ram = true; f.near.push(n); }
     // 正在蓄力：時間到就會放出來，看得到、算得出什麼時候
@@ -584,4 +592,4 @@ class Mind {
 
 Mind.armOf = armOf; Mind.usable = usable; Mind.spacious = spacious; Mind.Foe = Foe;
 module.exports = { Mind, BEAT, STEP, danger, hyp, armOf, usable, spacious, gapsOf, clearLine, glide, drift, spareCc, follow, clamp, adiff, S, SH, PX, PY, FD, DX, DY, DB, SLOT };
-require('./mind-rose.js'); require('./mind-ruin.js'); require('./mind-tokyo.js'); require('./mind-band.js'); require('./mind-act.js'); require('./mind-link.js'); require('./mind-duel.js'); require('./mind-move.js'); require('./mind-wits.js'); require('./mind-kit.js'); require('./mind-toss.js'); require('./mind-maul.js'); require('./mind-moth.js'); require('./mind-mode.js'); require('./mind-scope.js'); require('./mind-fate.js'); require('./mind-rival.js'); require('./mind-chain.js'); require('./mind-talk.js'); require('./mind-call.js'); require('./mind-play.js'); require('./mind-order.js'); require('./mind-pub.js'); require('./mind-heft.js'); require('./mind-lead.js'); require('./mind-role.js'); require('./mind-man.js'); require('./mind-trait.js'); require('./mind-foil.js'); require('./mind-reason.js'); require('./mind-opera.js');      // 其他的方法（出手、走位）裝到 Mind.prototype 上
+require('./mind-wyrm.js'); require('./mind-rose.js'); require('./mind-ruin.js'); require('./mind-tokyo.js'); require('./mind-band.js'); require('./mind-act.js'); require('./mind-link.js'); require('./mind-duel.js'); require('./mind-move.js'); require('./mind-wits.js'); require('./mind-kit.js'); require('./mind-toss.js'); require('./mind-maul.js'); require('./mind-moth.js'); require('./mind-mode.js'); require('./mind-scope.js'); require('./mind-fate.js'); require('./mind-rival.js'); require('./mind-chain.js'); require('./mind-talk.js'); require('./mind-call.js'); require('./mind-play.js'); require('./mind-order.js'); require('./mind-pub.js'); require('./mind-heft.js'); require('./mind-lead.js'); require('./mind-role.js'); require('./mind-man.js'); require('./mind-trait.js'); require('./mind-foil.js'); require('./mind-reason.js'); require('./mind-opera.js');      // 其他的方法（出手、走位）裝到 Mind.prototype 上

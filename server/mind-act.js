@@ -41,6 +41,7 @@ P.pick = function (now) {
     const v = B.vs[f.t.c.id]; if (v && v.edge) s += v.edge * 0.4;
     if (B.prefer) s += B.prefer(this, f);
     if (this.roseSoft(f) && this.near.length > 1) s -= 0.35;      // V0.62：我的槍打不到她，有別人就先打別人
+    if (f.t.c.dragonkin) s += this.wyrmPick(f, now);              // V0.63：林德蠕龍很硬——有別人就先打別人；龍鱗碎了、快長回來的時候補一下
     s += this.goalBoost(f) + this.heed(f, now) + this.teamPick(f, now) + this.reasonAim(f, now); if (this.pb) s += this.pubPick(f, now);
     if (s > bs) { bs = s; best = f; }
   }
@@ -206,6 +207,7 @@ P.roam = function (now) {
   if (o) { this.goTo(o.x, o.y, now); pl.id = o.id; pl.sprint = o.run === false ? 0 : 1; return; }
   if (this.escort(now, pl) || this.shy(now, pl) || this.together(now, pl)) return;      // together：V0.35，跟隊友一起走（mind-talk.js）
   { const s = this.loot(this.hpf < 0.6 ? 700 : 420, 15); if (s) { this.goTo(s.x, s.y, now); pl.id = 'loot'; pl.sprint = 1; return; } }
+  if (this.wy.fled && this.wyrmHold(now, pl)) return;                                       // V0.63：林德蠕龍不追跑遠的人
   if (this.reasonHunt(now, pl)) return;                                                     // 推理出他在哪：去那裡找、或守著等他過來（mind-reason.js）
   let gf = null;
   for (const h of L.heard) { const age = now - h.t; if (age > 5 || this.wary(h.x, h.y, now) || this.mateNoise(h, now)) continue; const v = 1 - age / 5 + (h.kind === 'shot' || h.kind === 'fight' ? 0.4 : 0) - hyp(h.x - m.x, h.y - m.y) / 900; if (v > gs) { gs = v; g = h; } }
@@ -293,6 +295,7 @@ P.act = function (now) {
 // 沒有人可以打：看著要走的方向，聽到聲音就轉過去看
 P.glance = function (now) {
   const L = this.look, m = L.me; let g = null, gt = now - 1.6;
+  { const k = this.wy.peek; if (k && now < k.until) { this.look2(Math.atan2(k.y - m.y, k.x - m.x), Math.min(170, hyp(k.x - m.x, k.y - m.y)), 0.6); return; } }      // V0.63：皮行者多看一眼地上的龍鱗
   for (const h of L.heard) if (h.t > gt) { gt = h.t; g = h; }
   if (g) { this.look2(Math.atan2(g.y - m.y, g.x - m.x), 170, 0.5); return; }
   if (this.stance && this.want) return;                                  // 正在躲人：看著他會來的那一邊（shy 指好了）
@@ -305,8 +308,9 @@ P.glance = function (now) {
  */
 P.rate = function (k, f, now) {
   const m = this.look.me, B = Book.of(m.c), s = about(k, this.arm.hun), own = (B.use && B.use[k.kind]) || Book.USE[k.kind];
-  if (own) { const r = own(this, k, f, s, now); if (r !== undefined) return this.tm.job ? this.roleRate(k, s, f, now, r) : r; }      // roleRate：V0.49，對隊友的價值（mind-role.js）
-  const r = this.rateShape(k, s, f, now); return this.tm.job ? this.roleRate(k, s, f, now, r) : r;
+  const soft = (u) => (u && f.t.c.dragonkin ? this.wyrmRate(k, s, f, u) : u);      // V0.63：類龍種不吃控制——純控制的招不丟在他身上
+  if (own) { const r = own(this, k, f, s, now); if (r !== undefined) return soft(this.tm.job ? this.roleRate(k, s, f, now, r) : r); }      // roleRate：V0.49，對隊友的價值（mind-role.js）
+  const r = this.rateShape(k, s, f, now); return soft(this.tm.job ? this.roleRate(k, s, f, now, r) : r);
 };
 P.price = function (k) { const id = this.plan.id; return (0.08 + k.cooldown * 0.005) * (id === 'last' ? 0 : id === 'press' ? 0.8 : id === 'poke' ? 1 : 1.3); };
 P.worth = function (f, dmg, p, more, slow) {
@@ -484,7 +488,8 @@ P.swapSet = function (now, f) {
 
 // 換武器：在這個距離哪一把比較划算（換過去要 0.3 秒才能出手，差很多才換）
 P.changeWeapon = function (now, f) {
-  const L = this.look, m = L.me; if (this.busy || now < this.swapAt + 0.7 || !L.hud.sl || L.hud.sl.length < 2 || (m.fl & FL.SWING)) return;
+  const L = this.look, m = L.me; if (m.c.wyrm && this.wyrmArm(now, f)) return;      // V0.63：林德蠕龍兩把都是近戰那一類，照搆不搆得到換
+  if (this.busy || now < this.swapAt + 0.7 || !L.hud.sl || L.hud.sl.length < 2 || (m.fl & FL.SWING)) return;
   const arms = this.weaponsOf(), d = f.d - clamp(f.chase ? 14 : 0, 0, 14); let b = this.arm, bv = this.rateAt(this.arm, d, f.turn, 1) * 1.35 + 3;
   for (const a of arms) if (a !== this.arm) { const v = this.rateAt(a, d, f.turn, 1); if (v > bv) { bv = v; b = a; } }
   if (b !== this.arm && b.w) { this.hand.weapon(b.w.idx); this.swapAt = now; this.stats.swaps++; }

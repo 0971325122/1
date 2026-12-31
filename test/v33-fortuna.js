@@ -273,6 +273,7 @@ const aimAt = (a, q) => { a.in.aim = Math.atan2(q.y - a.y, q.x - a.x); a.in.d = 
   await test('道破封得到、銀線會加快、修正會歸零', async () => {
     const rows = [];
     for (const id of FORMAL) {
+      if (CH.get(id).dragonkin) { as(fa, X, id); setFa(150); assert(!fa.sealable(X, fa.time).length, id + ' 不該封得到'); rows.push(id + ':免疫'); continue; }      // V0.63：類龍種免疫（也沒有技能可以封）
       as(fa, X, id); setFa(150); fa.debug(X, { cmd: 'pact', free: 1 }); const s = fa.sealable(X, fa.time); assert(s.length >= 2, id + ' 沒有可以封的'); const r = fa.seal(X, 0, 20, fa.time); assert(r.t > 0 && fa.sealable(X, fa.time).find((e) => e.slot === r.slot).left > 0, id + ' 封不住'); rows.push(id + ':' + s.map((e) => e.slot).join(''));
     }
     as(fa, X, 't_tank33'); return rows.join(' ');

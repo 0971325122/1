@@ -374,6 +374,11 @@
       if (w.bleed) out.push(['流血', num(w.bleed.time) + ' 秒共 ' + num(w.bleed.damage) + ' 傷害（再打中只重新計時，不疊加）']);      // 樺樹枝（V0.21）
       if (w.shide) out.push(['第三下', '往前散出 ' + num(w.shide.count) + ' 張紙垂（一共張開 ' + num(w.shide.spread) + '°），飛 ' + num(PA.WEAPONS[PA.weaponConfig.index.shide].range) + ' px，每張 ' + num(PA.WEAPONS[PA.weaponConfig.index.shide].damage) + ' 傷害；牆和盾擋得住']);      // 御幣（V0.27）
       if (w.thrill) out.push(['快感', '真的打到人時 ' + num(w.thrill * 100) + '% 機率附上 1 層（不回血）']);      // 花尾（V0.62）
+      if (w.breath) {                                              // 毒液吐息（V0.63）
+        out.push(['中毒', '真的打到的人：' + num(w.breath.poisonTime) + ' 秒共 ' + num(w.breath.poison) + ' 傷害（固定傷害，每 ' + num(w.breath.tick, 1) + ' 秒一跳；再中一次重新計時）']);
+        out.push(['毒液', '噴過的那一片扇形留在地上 ' + num(w.breath.pool) + ' 秒：踩在裡面的敵人移速 −' + pct(w.breath.slow) + '；牆和掩體擋得住']);
+      }
+      if (w.chain && w.chain.some(function (st) { return st && st.tail; })) out.push(['第 1、2 下（前爪）', w.damage + ' 傷害、' + w.range + ' px（' + w.arc + '°）、擊退 ' + w.knockback + '；右爪、左爪輪流']);      // 前爪與尾掃（V0.63）
       if (w.leech) out.push(['吸血', '造成的傷害的 ' + num(w.leech * 100) + '%']);
       out.push(['彈匣容量', '不用彈藥']);
       out.push(['擊退', String(w.knockback)]);
@@ -381,8 +386,8 @@
       if (w.chain && !w.wallSlam) out.push(['連段', w.chain.length + ' 段']);
       if (w.chain && !w.wallSlam) w.chain.forEach(function (st, si) {             // 傷害、距離不一樣的那一段（V0.9.2 拳腳的踢擊）另外寫出來
         if (!st || !(st.dmg || st.range || st.kick)) return;
-        out.push(['第 ' + (si + 1) + ' 下' + (st.kick ? '（踢）' : ''), Math.round(w.damage * (st.dmg || 1)) + ' 傷害、' + (w.range + (st.range || 0)) + ' px（' + (w.arc + (st.arc || 0)) + '°）、擊退 ' + Math.round(w.knockback * (st.kb || 1)) +
-          (st.cd ? '；打完到下一次出手 ' + num(w.cooldown * st.cd, 2) + ' 秒' : '')]);
+        out.push(['第 ' + (si + 1) + ' 下' + (st.kick ? '（踢）' : (st.tail ? '（尾掃）' : '')), Math.round(w.damage * (st.dmg || 1)) + ' 傷害、' + (w.range + (st.range || 0)) + ' px（' + (w.arc + (st.arc || 0)) + '°）、擊退 ' + Math.round(w.knockback * (st.kb || 1)) +
+          (st.cd ? '；打完到下一次出手 ' + num(w.cooldown * st.cd, 2) + ' 秒' : '') + (st.back ? '；以自己為中心掃過兩側和背後，正前方 ' + (360 - w.arc - (st.arc || 0)) + '° 掃不到' : '')]);
       });
       if (w.shield && w.charOnly) {                               // 角色專屬的盾（戟與盾）：舉起來擋多寬、擋多少
         var immune = !w.braceBullet && !w.braceSniper && !w.braceMelee && !w.braceSkill;
@@ -448,7 +453,7 @@
       var tags = f.tags.join('・'), same = i > 0 && tags === last;
       if (!same) { row = h('div', 'lb-role-row'); add(box, row); }
       if (i) add(row, h('span', 'lb-role-to', '→'));
-      add(row, h('b', 'lb-role-main r-' + f.main, R.MAIN[f.main].name)); if (f.name) add(row, h('span', 'lb-role-form', f.name));
+      add(row, h('b', 'lb-role-main r-' + f.main, R.MAIN[f.main].name)); if (f.flex) add(row, h('b', 'lb-role-main r-' + f.flex, '／' + R.MAIN[f.flex].name));      /* V0.63：隊伍缺哪個就當哪個的，兩個都寫 */ if (f.name) add(row, h('span', 'lb-role-form', f.name));
       if (!same) add(box, h('div', 'lb-role-tags', tags)); last = tags;
     });
     if (note) {
@@ -1185,7 +1190,7 @@
       add(fyb, statLine([['剝得到', '玩家、電腦對手、喪屍、Boss 的小怪'], ['剝不到', '召喚物、Boss 本人'], ['存幾張', '一張；新的蓋掉舊的。已經穿著的時候擊殺不會換'], ['留多久', '到自己死亡為止']]));
       add(info, fyb);
     }
-    if (!anyK) add(info, h('div', 'lb-desc dim', '這個角色沒有主動技能（Q／E／C 沒有作用）。'));
+    if (!anyK) add(info, h('div', 'lb-desc dim', c.test ? '這個角色沒有主動技能（Q／E／C 沒有作用）。' : '主動技能：無（Q、E、C、R 都沒有作用；按 1、2 換武器）'));
     // ---- V0.12（魅魔這一類）：被動 craving（階段）、noble（升到某一階獲得的狀態）、abject（命中時有機率讓對方流血、減速）、共通狀態「魅惑」
     if (c.craving) {
       var cv2 = c.craving, cvb = h('div', 'lb-char-skill lb-lure');
@@ -1267,6 +1272,17 @@
       if (rs.desc) add(rb, h('div', 'lb-desc', rs.desc));
       add(rb, statLine([['擊退', mult(rs.knockback)], ['暈眩時間', rs.noStun ? '完全免疫（拔劍的時候例外）' : mult(rs.stun)], ['受擊硬直', mult(rs.flinch)]].concat(rs.noSlow ? [['緩速', '完全免疫（定身、束縛照樣有效）']] : [], rs.anchor ? [['衝撞', '不動的目標：杜拉罕撞到他會停下']] : [])));
       add(info, rb);
+    }
+    if (c.wyrm || c.dragonkin || c.dragonscale) {              // 林德蠕龍的三個被動（V0.63）
+      var wy0 = c.wyrm, dk0 = c.dragonkin, ds0 = c.dragonscale;
+      [wy0 ? ['wyrm', wy0, [['身體', wy0.segs + ' 節，一共 ' + num(wy0.segs * wy0.gap) + ' px；頭的受擊半徑 ' + num(c.stats.hitR || 0) + ' px、身體每一節 ' + num(wy0.r) + ' px'], ['擋路', '敵人走不過去、子彈打在上面算打中牠；隊友和隊友的子彈直接穿過。正在位移的人（衝刺、飛行、被抓著）、穿牆的角色、Boss 不擋'], ['翻過去', '按著方向往身體上擠 ' + num(wy0.squeeze, 1) + ' 秒（中間停下來就重算）；翻過去之後 ' + num(wy0.over, 1) + ' 秒內不會再被擋'], ['瞬移、被擊退', '身體照樣跟上；落在牆的另一邊就從頭的背後重新鋪開，不會穿牆']]] : null,
+        dk0 ? ['dragonkin', dk0, [['免疫', '緩速、暈眩、恐懼、混亂、魅惑、定身、流血、中毒、視野變暗、無法回復……標示為強制的也一樣'], ['照樣有效', '擊退、擊飛、拉扯、抓取（附帶的暈眩無效）'], ['層數', '蝴蝶、咒印這類層數照樣疊得上去，引爆照樣受傷；附帶的混亂、暈眩無效'], ['減傷', '受到的所有傷害 −' + pct(dk0.taken) + '（固定傷害也算；直接處決不算）']]] : null,
+        ds0 ? ['dragonscale', ds0, [['特殊護甲', num(ds0.max) + ' 點，比護甲和生命都先扣'], ['還在的時候', '減傷一共 ' + pct(ds0.taken) + '；移速再慢 ' + pct(ds0.slow) + '（' + num(c.stats.speed - ds0.slow * PA.CFG.BASE_SPEED) + ' px/s）'], ['碎掉', '整片剝落、露出較淺的皮；移速恢復，減傷剩 ' + (dk0 ? pct(dk0.taken) : '0%')], ['長回來', '連續 ' + num(ds0.regen) + ' 秒沒受傷：一次全部長回來，從頭到尾一節一節立起來'], ['看得到', '頭上的血條旁邊有一片鱗片，敵我都看得到還剩多少']]] : null
+      ].forEach(function (r) {
+        if (!r) return; var b = h('div', 'lb-char-skill');
+        add(b, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', r[0], 24), h('b', null, r[1].name), r[1].en ? h('span', 'dim', r[1].en) : null));
+        if (r[1].desc) add(b, h('div', 'lb-desc', r[1].desc)); add(b, statLine(r[2])); add(info, b);
+      });
     }
     if (c.supple || c.thrill) {                                // 快樂玫瑰的兩個被動（V0.62）
       var th0 = c.thrill;
@@ -1855,8 +1871,8 @@
       wl.forEach(function (line) { add(b, h('span', 'lb-card-sub', line)); });
       // V0.12：有註解的被動（角色資料的 note）自己一行，註解直接放在名稱正下方（字比較大、粗體、有底色）；其他的照舊列在同一行
       var lp = lurePassives(c), noted = lp.filter(function (x) { return !!x.note; });
-      var pas = [c.passive, c.resist, c.war, c.plating, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim, c.pierce, c.rally, c.domain, c.oath, c.relic, c.laststand, c.rider, c.headless, c.pact, c.flay, c.scales, c.omen, c.terror, c.gifts, c.offering, c.sense, c.hell, c.luck, c.ties, c.foresee, c.fickle, c.mask, c.grace, c.moths, c.tears].concat(lp.filter(function (x) { return !x.note; })).filter(Boolean).map(function (x) { return x.name; });
-      add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : '沒有主動技能')), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (pas.length && (lp.length || c.curse || c.shade || c.wither || c.reclaim || c.pierce || c.rally || c.domain || c.oath || c.relic || c.laststand || c.rider || c.headless || c.pact || c.terror || c.offering || c.ties || c.moths || c.fickle || (c.resist && c.resist.anchor)) ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
+      var pas = [c.passive, c.resist, c.war, c.plating, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim, c.pierce, c.rally, c.domain, c.oath, c.relic, c.laststand, c.rider, c.headless, c.pact, c.flay, c.scales, c.omen, c.terror, c.gifts, c.offering, c.sense, c.hell, c.luck, c.ties, c.foresee, c.fickle, c.mask, c.grace, c.moths, c.tears, c.wyrm, c.dragonkin, c.dragonscale].concat(lp.filter(function (x) { return !x.note; })).filter(Boolean).map(function (x) { return x.name; });
+      add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : (c.test ? '沒有主動技能' : '主動技能：無'))), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (pas.length && (lp.length || c.curse || c.shade || c.wither || c.reclaim || c.pierce || c.rally || c.domain || c.oath || c.relic || c.laststand || c.rider || c.headless || c.pact || c.terror || c.offering || c.ties || c.moths || c.fickle || c.wyrm || (c.resist && c.resist.anchor)) ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
       noted.forEach(function (x) { add(b, h('span', 'lb-card-sub', '被動：' + x.name), nameNote(x, 'card')); });
       add(r0, b);
     });

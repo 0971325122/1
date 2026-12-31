@@ -61,6 +61,7 @@
   function liftOf(e) { var c = charOf(e), sz = sizeOf(e); if (PA.Quartet && PA.Quartet.kindOf(c)) return PA.Quartet.lift(c, e);      /* 吸血鬼、溫迪戈、巫妖、利刃（V0.37） */ if (c.look.knight) return 12; if (c.look.head === 'marksman' && PA.DevilShot) return PA.DevilShot.lift(); if (c.look.head === 'serpent' && PA.Leviathan) return PA.Leviathan.lift(e);      /* 環繞世界之蛇（V0.19） */
     if (c.look.head === 'fortuna' && PA.Destiny) return PA.Destiny.lift();      /* 福爾圖娜（V0.33） */
     if (c.look.head === 'phantom' && PA.Masque) return PA.Masque.lift();      /* 魅影（V0.43） */
+    if (c.look.head === 'lindworm' && PA.WyrmFX) return PA.WyrmFX.lift();      /* 林德蠕龍（V0.63） */
     if (c.look.head === 'rose' && PA.Bloom) return PA.Bloom.lift();      /* 快樂玫瑰（V0.62） */
     if (c.look.head === 'banshee' && PA.Elegy) return PA.Elegy.lift();      /* 女妖（V0.51） */
     if (c.look.head === 'maestro' && PA.Ensemble) return PA.Ensemble.lift();      /* 樂團指揮（V0.47） */
@@ -82,6 +83,7 @@
     if (charOf(e).look.head === 'marksman' && PA.DevilShot) { var mp0 = PA.DevilShot.pose(e, v, now, fl, charOf(e), S.char(((e.cid || e.id) - 1) % 16, e.ch)); if (mp0 >= 0) return mp0; }      // 魔彈射手（V0.16）：姿勢表在 public/js/marksman.js
     if (charOf(e).look.head === 'skinwalker' && PA.Guise) { var gq = PA.Story && PA.Story.crouched(e.id); if (gq) return PA.Skinwalker.POSE[gq[0]] + gq[1]; var gp0 = PA.Guise.pose(e, v, now, fl, charOf(e)); if (gp0 >= 0) return gp0; }      // 皮行者（V0.17）：姿勢表在 public/js/skinwalker.js
     if (charOf(e).look.head === 'phantom' && PA.Masque) { var hp1 = PA.Masque.pose(e, v, now, fl, charOf(e)); if (hp1 >= 0) return hp1; }      // 魅影（V0.43）：姿勢表在 public/js/phantom.js
+    if (charOf(e).look.head === 'lindworm' && PA.WyrmFX) { var wy1 = PA.WyrmFX.pose(e, v, now, fl, charOf(e)); if (wy1 >= 0) return wy1; }      // 林德蠕龍（V0.63）：姿勢表在 public/js/wyrm.js（後一半是龍鱗掉光的樣子）
     if (charOf(e).look.head === 'rose' && PA.Bloom) { var ro1 = PA.Bloom.pose(e, v, now, fl, charOf(e)); if (ro1 >= 0) return ro1; }      // 快樂玫瑰（V0.62）：姿勢表在 public/js/rose.js
     if (charOf(e).look.head === 'banshee' && PA.Elegy) { var by1 = PA.Elegy.pose(e, v, now, fl, charOf(e)); if (by1 >= 0) return by1; }      // 女妖（V0.51）：姿勢表在 public/js/banshee.js
     if (charOf(e).look.head === 'maestro' && PA.Ensemble) { var ep1 = PA.Ensemble.pose(e, v, now, fl, charOf(e)); if (ep1 >= 0) return ep1; }      // 樂團指揮（V0.47）：姿勢表在 public/js/maestro.js
@@ -998,6 +1000,7 @@
       g.fillStyle = 'rgba(10,8,16,0.45)'; g.fillRect(x - shw, y + 5, shw * 2 + 1, 2);
     } else if (alH > 0) { g.fillStyle = 'rgba(10,8,16,0.4)'; g.fillRect(x - 7, y + 7, 15, 3); g.fillRect(x - 5, y + 10, 11, 1); }      // 升空（V0.9.4）：影子留在地上、小一點
     else if (ch.rider && PA.CHARACTERS.mountedOfBits(e.ps || 0)) { g.fillStyle = 'rgba(10,8,16,0.4)'; FX.pdisc(g, x + Math.round(Math.cos(e.aim) * 7) + 1, y + Math.round(Math.sin(e.aim) * 7) + 3, 8); FX.pdisc(g, x - Math.round(Math.cos(e.aim) * 8) + 1, y - Math.round(Math.sin(e.aim) * 8) + 3, 9); }      // 騎在馬上（V0.11）：影子在整匹馬底下
+    else if (ch.wyrm) { g.fillStyle = 'rgba(10,8,16,0.36)'; FX.pdisc(g, x + 1, y + 3, 9); }      // 林德蠕龍（V0.63）：頭和前爪底下一圈；身體在地面那一層另外畫（wyrmfx.js）
     else if (ch.serpent) { /* 環繞世界之蛇（V0.19）：影子是一條盤起來的巨蛇，在地面層就畫好了（leviathan.js） */ }
     else if (ch.knight) { g.fillStyle = 'rgba(10,8,16,0.4)'; FX.pdisc(g, x - Math.round(Math.cos(e.aim) * 6) + 1, y - Math.round(Math.sin(e.aim) * 6) + 2, 10); }      // 俯視的半人馬（V0.9.5）：影子在整個身體底下
     else if (ch.lazy) { g.fillStyle = 'rgba(10,8,16,0.2)'; g.fillRect(x - 13, y + 8, 27, 11); g.fillRect(x - 16, y + 10, 33, 7); g.fillRect(x - 9, y + 19, 19, 2); }      // 食腐者之王（64×64、漂浮）：影子大而淡
@@ -1016,6 +1019,7 @@
     if (low) ST.legs(g, e, x + ox, y + oy, (ch.quartet ? 13 : half) + 4);      // 劇本（V0.13）：坐在地上，兩條腿伸在前面
     if (ch.knight && PA.Gilded) PA.Gilded.under(g, e, v, now, x + ox, y + oy, ch, pose, dir, x, y);      // 重甲騎士（V0.9.5）：腳下的神域光圈、輪廓的金光、背後的釘子
     if (ch.rider && WH) WH.under(g, e, v, now, x + ox, y + oy, ch, pose, dir);      // 無頭騎士（V0.11）：騎馬時腳下的幽藍光暈
+    if (PA.WyrmFX && PA.WyrmFX.marked(e, ch)) PA.WyrmFX.under(g, e, v, now, x + ox, y + oy, ch, pose, dir);      // V0.63：踩在毒液上（只有自己看得到）
     if (PA.Bloom && PA.Bloom.marked(e, ch)) PA.Bloom.under(g, e, v, now, x + ox, y + oy, ch, pose, dir);      // V0.62：定身的藤、蓄力的圈
     if (PA.Elegy && PA.Elegy.marked(e, ch)) PA.Elegy.under(g, e, v, now, x + ox, y + oy, ch, pose, dir);      // V0.51：吟唱收進來的字、淚水的漣漪
     if (PA.Ensemble && PA.Ensemble.marked(e, ch)) PA.Ensemble.under(g, e, v, now, x + ox, y + oy, ch, pose, dir);      // V0.47：自己腳下的拍子
@@ -1071,6 +1075,7 @@
     if (PA.Yule && PA.Yule.marked(e, ch)) PA.Yule.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.21：角上的燈泡；驚惶、彩燈、煤炭的火、玩具劍（任何角色）
     if (PA.Titan && e.act === ACT.BURY) PA.Titan.mark(g, e, now, x + ox, y + oy - 27 - lift);      // V0.50：劍拔不出來
     if (PA.Colossus && PA.Colossus.marked(e)) PA.Colossus.drawMark(g, e, now, x + ox, y + oy - 16 - lift);      // V0.45：頭上的請求（任何角色）
+    if (PA.WyrmFX && PA.WyrmFX.marked(e, ch)) PA.WyrmFX.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.63：中毒的泡泡、往身體上擠的進度、皮行者多看的那一眼（任何角色）
     if (PA.Bloom && PA.Bloom.marked(e, ch)) PA.Bloom.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.62：頭上的小花瓣（任何角色）、狂喜與戒斷、越脹越大的頭
     if (PA.Elegy && PA.Elegy.marked(e, ch)) PA.Elegy.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.51：停在身上的蝴蝶（任何角色）、圍著她飛的蝴蝶
     if (PA.Ensemble && PA.Ensemble.marked(e, ch)) PA.Ensemble.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.47：急板的前搖（節拍器，任何角色）
@@ -1329,6 +1334,7 @@
     if (!(hpPct <= 30 && (Math.floor(now * 6) & 1))) { g.fillStyle = hpColor(hpPct); g.fillRect(x - 6, y - 13, wpx, 2); }
     var ht = now - v.hurtT;
     if (ht >= 0 && ht < 0.25) { g.fillStyle = '#ffffff'; g.fillRect(x - 6 + wpx, y - 13, Math.min(12 - wpx, 3), 2); }
+    if (PA.WyrmFX && (cdef.dragonscale || (PA.Net.lw && PA.Net.lw.length))) PA.WyrmFX.bars(g, e, x, y, now);      // 龍鱗（V0.63）：血條旁邊一片鱗片，裡面是還剩多少；敵我都看得到
     // 溢血護盾（V0.9.4）：血條上面多一條血紅的。自己的照實際的量畫；別人的只知道有沒有，畫一條虛線
     if (cdef.overflow && PA.CHARACTERS.overflowOfBits(cdef, e.ps || 0)) {
       g.fillStyle = '#14121c'; g.fillRect(x - 7, y - 17, 14, 3);
@@ -1594,6 +1600,7 @@
       if (PA.DevilShot) PA.DevilShot.drawGround(g, cam, now, st.ents);      // 射擊法陣和路徑、傾洩魔彈的影子、燒焦的彈道（V0.16）
       if (PA.Guise) PA.Guise.drawGround(g, cam, now);                  // 四足奔行的抓痕、丟在地上的皮、學舌的腳印（V0.17）
       if (PA.Leviathan) PA.Leviathan.drawGround(g, cam, now, st.ents, st.vis);      // 盤蛇影子、巨尾的影子和地裂（V0.19）
+      if (PA.WyrmFX) PA.WyrmFX.drawGround(g, cam, now);                // 地上的毒液、掉在地上的龍鱗（V0.63）
       if (PA.Destiny) PA.Destiny.drawLines(g, cam, now, st.ents);      // 連結、盟約的線（V0.33）
       if (PA.Colossus) PA.Colossus.drawGround(g, cam, now, st.ents, st.vis);      // 大劍的刮痕、舉劍的範圍、落地的衝擊（V0.45）
       if (PA.Ruin) PA.Ruin.ground(g, cam, now, st.ents);               // 第 4 級的毀滅之戟：地面的裂縫、蓄力時吸過去的光（V0.61）
@@ -1643,6 +1650,7 @@
         g.globalAlpha = age > 6 ? Math.max(0, 1 - (age - 6) / 2) : 1;
         var cimg = S.corpse(c.color, c.ch);
         if (PA.Quartet && PA.Quartet.kindOf(PA.CHARACTERS.at(c.ch || 0)) && PA.Quartet.corpse(g, c, now, S.char(c.color, c.ch, c.qLv || 0))) continue;      // 吸血鬼、溫迪戈、巫妖、利刃（V0.37）：逐格倒下
+        if (PA.WyrmFX && PA.CHARACTERS.at(c.ch || 0).look.head === 'lindworm' && PA.WyrmFX.corpse(g, c, now, S.char(c.color, c.ch))) continue;      // 林德蠕龍（V0.63）：身體從尾巴開始一節一節癱下來，頭最後才落地
         if (PA.Bloom && PA.CHARACTERS.at(c.ch || 0).look.head === 'rose' && PA.Bloom.corpse(g, c, now, S.char(c.color, c.ch))) continue;      // 快樂玫瑰（V0.62）：逐格倒下
         if (PA.Elegy && PA.CHARACTERS.at(c.ch || 0).look.head === 'banshee' && PA.Elegy.corpse(g, c, now, S.char(c.color, c.ch))) continue;      // 女妖（V0.51）：逐格倒下，最後散成蝴蝶
         if (PA.Ensemble && PA.CHARACTERS.at(c.ch || 0).look.head === 'maestro' && PA.Ensemble.corpse(g, c, now, S.char(c.color, c.ch))) continue;      // 樂團指揮（V0.47）：逐格倒下，最後散成音符
@@ -1669,6 +1677,7 @@
       }
       list.length = n;
       if (n > 1) list.sort(byY);
+      if (PA.WyrmFX) PA.WyrmFX.drawBodies(g, cam, now, st.ents, st.vis);      // 林德蠕龍一節一節的身體（V0.63）：在所有人的下面、屍體和地上的東西的上面
       drawShades(st);                                      // 巫妖的陰影分身（V0.8）
       for (i = 0; i < n; i++) { e = list[i]; v = st.vis[e.id]; if (v) drawPlayer(e, v, now); }
 
@@ -1687,6 +1696,7 @@
       if (PA.Destiny) PA.Destiny.drawTop(g, cam, now, st.ents);        // 金幣、獎勵、道破的鎖、金線救命、斷掉的線（V0.33）
       if (PA.Colossus) PA.Colossus.drawTop(g, cam, now);               // 重斬、牆上的裂痕、碎石（V0.45）
       if (PA.Ruin) PA.Ruin.top(g, cam, now);                           // 尾跡、衝擊波、爪痕（V0.61）
+      if (PA.WyrmFX) PA.WyrmFX.drawTop(g, cam, now, st.ents);          // 毒霧、飛散的鱗片、塵土（V0.63）
       if (PA.Bloom) PA.Bloom.drawTop(g, cam, now, st.ents);            // 飄的花瓣、刺出去的藤尾、笑聲（V0.62）
       if (PA.Elegy) PA.Elegy.drawTop(g, cam, now, st.ents);            // 飛著的蝴蝶、哭聲、灰燼（V0.51）
       if (PA.Ensemble) PA.Ensemble.drawTop(g, cam, now, st.ents);      // 台子的生命、音符、從頭再奏、情報的標記（V0.47）

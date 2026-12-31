@@ -502,6 +502,13 @@
  *           'giggle' 笑聲（radius、damage、slow / slowTime、stacks；speed / speedTime 自己的移速）：穿牆；
  *           'pop' 指定一名滿 need 層的敵人（range 最遠、pick 準心要多近），蓄力 charge 秒後直接擊殺（保命被動照常生效；Boss 改成一次的傷害上限）。
  *             chargeMoveMult 蓄力時的移速、leash 目標跑出多遠中斷、failCooldown 中斷後的冷卻
+ *   ---- V0.63（林德蠕龍這一類；伺服器邏輯在 server/lindworm.js，機制、事件、快照格式寫在那個檔案開頭）----
+ *   wyrm    長長的身體：segs 頭後面拖幾節、gap 一節多長（px）、r 身體的受擊半徑（頭是 stats.hitR）、squeeze 被擋住的敵人持續往外擠幾秒就能翻過去、
+ *           over 翻過去之後幾秒內不會再被擋、edge 有半空的地圖：離邊緣幾 px 以內就滑下去（別人要到邊緣外面才掉）。name、en、desc、color
+ *   dragonkin 被動「類龍種」：免疫所有負面狀態（shared/status.js 的 BAD，層數類的照樣疊得上去）；擊退、擊飛、拉扯、抓取照樣有效；taken 受到的所有傷害減少幾成
+ *           （固定傷害也算，直接處決不算）。name、en、desc、color
+ *   dragonscale 「龍鱗」：max 特殊護甲幾點（比面具以外的護甲都先扣）、taken 龍鱗還在時減傷一共幾成、slow 龍鱗還在時移速再慢「基礎移速」的幾成、
+ *           regen 連續幾秒沒受傷就全部長回來、wave 長回來的時候一節一節立起來、每一節隔幾秒（只影響畫面）。name、en、desc、color
  *   ---- V0.36（神父這一類；伺服器邏輯在 server/priest.js，機制、事件、快照格式寫在那個檔案開頭）----
  *   unshaken 固有能力「不受動搖」：免疫負面效果與強制效果（直接傷害照常）。name、en、desc、color；flash 同一個人最快幾秒顯示一次「無效」
  *   close   被動：自己的每一次命中附加釘——nailTime 一根釘持續幾秒（再命中重新計時）、need 滿幾根觸發 Close、time 關閉一項功能幾秒；nailName 釘的名字
@@ -541,7 +548,7 @@
   // 預設數值：和 shared/config.js 的 MAX_HP、BASE_SPEED、STAMINA_* 相同（V0.3 以前每個人都是這組）
   var BASE_STATS = { hp: 100, speed: 80, stamina: 100, staminaRegen: 24, staminaDrain: 36, hitR: 6 };      // hitR（V0.9.4）= shared/config.js 的 HIT_R
   var BASE_LOOK = { head: null, skin: null, hair: null, boots: null, pack: null, accent: null, build: 1, coat: null, longCoat: null, hoses: null, sheath: null, cape: null, lining: null, size: 1, plate: null, robe: null, float: null, rags: null, reach: null, souls: null, tall: null, shirt: null, vest: null, vestTrim: null, pants: null, cig: null, pockets: null, trim: null, knight: null, glow: null, flame: null };      // flame（V0.16）：槍身上火焰的顏色
-  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak', 'wolf', 'regal', 'headless', 'succubus', 'marksman', 'skinwalker', 'serpent', 'yulefiend', 'miko', 'fortuna', 'priest', 'phantom', 'goliath', 'maestro', 'paragon', 'banshee', 'rose'];      // 'headless'（V0.11 杜拉罕）：沒有頭，頸部的斷口冒著火（48×48 的圖，public/js/rider.js）；'succubus'（V0.12 魅魔，public/js/lilim.js）；'marksman'（V0.16 魔彈射手，public/js/marksman.js）
+  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak', 'wolf', 'regal', 'headless', 'succubus', 'marksman', 'skinwalker', 'serpent', 'yulefiend', 'miko', 'fortuna', 'priest', 'phantom', 'goliath', 'maestro', 'paragon', 'banshee', 'rose', 'lindworm'];      // 'headless'（V0.11 杜拉罕）：沒有頭，頸部的斷口冒著火（48×48 的圖，public/js/rider.js）；'succubus'（V0.12 魅魔，public/js/lilim.js）；'marksman'（V0.16 魔彈射手，public/js/marksman.js）
   // 每一種技能的欄位與預設值
   // V0.9.5：'crusade'（衝鋒連錘）和 'sever'（它的強化版）欄位一樣；pin* / leap* / slam* 填 0 就沒有那一段
   var CRUSADE_DEF = {
@@ -3058,11 +3065,11 @@
         pause: 0.6,
         foe: {
           goliath: '……是您', vampire: '這血……不該碰', wendigo: '他……是真的？', lich: '卷軸上寫過他', dullahan: '馬……不肯往前', succubus: '哎呀，這位不好騙呢', marksman: '這一發，先別浪費', skinwalker: '這張皮，剝不下來',
-          yulefiend: '名單上……沒有他', miko: '好重的……戰意', fortuna: '這條線，我剪不動', phantom: '終於……等到你了', conductor: '這不在我的樂譜上', banshee: '他的死，我寫不出來', happyrose: '不好玩，他不笑'
+          yulefiend: '名單上……沒有他', miko: '好重的……戰意', fortuna: '這條線，我剪不動', phantom: '終於……等到你了', conductor: '這不在我的樂譜上', banshee: '他的死，我寫不出來', happyrose: '不好玩，他不笑', lindworm: '（鱗片全部豎了起來）'
         },
         ally: {
           goliath: '請讓我跟著您', vampire: '今晚，會很豐盛', wendigo: '傳說……站在我旁邊', lich: '今天要寫進卷軸', dullahan: '能與您並肩，值了', succubus: '有你在，我就放心玩囉', marksman: '你開路，我收尾', skinwalker: '好險，你是這邊的',
-          yulefiend: '好孩子名單，加一', miko: '戰神……與我們同在', fortuna: '這一局，線很清楚', phantom: '能同台，是我的榮幸', conductor: '最強音，交給你', banshee: '今天有得哭了', happyrose: '嘻嘻，大個子好棒'
+          yulefiend: '好孩子名單，加一', miko: '戰神……與我們同在', fortuna: '這一局，線很清楚', phantom: '能同台，是我的榮幸', conductor: '最強音，交給你', banshee: '今天有得哭了', happyrose: '嘻嘻，大個子好棒', lindworm: '（把身體盤到他腳邊）'
         }
       },
       skills: [sortie]
@@ -3196,6 +3203,40 @@
       icon: ['.f...rr...f.', '..f.rffr.f..', '...rffffr...', '.rrfffwffrr.', 'rfffwwwwfffr', 'rffwwyywwffr', 'rffwwyywwffr', 'rfffwwwwfffr', '.rrfffwffrr.', '...rffffr...', '..f.rffr.f..', '.f...rr...f.']
     }
   });
+  // ------------------------------------------------------------------
+  // 「林德蠕龍」（正式角色，V0.63）：坦克／控場——沒有 Q、E、C、終結技，純粹靠手長和硬。頭後面拖著一節一節的身體：敵人走不過去、子彈打在上面算打中他。
+  //   使用者指定的：生命 250、移速 −20%（64 px/s）、身體約 7 節共 84 px（頭的受擊半徑 10、身體 8）、擋路與 1.5 秒翻過去、兩把武器的數字、
+  //   類龍種（免疫負面狀態、受到的傷害 −30%）、龍鱗（30 點、還在時減傷共 60%、移速再 −15% = 52 px/s、連續 10 秒沒受傷全部長回來）；
+  //   其餘（製作端定的）列在 CHANGELOG.md 的 V0.63。伺服器邏輯在 server/lindworm.js；角色圖和身體 public/js/wyrm.js、特效 public/js/wyrmfx.js。
+  //   外觀：北歐傳說裡的林德蠕龍——沒有翅膀、只有一對前爪的長蛇龍。造型是自己設計的。
+  CHARACTERS.push({
+    id: 'lindworm', name: '林德蠕龍', en: 'Lindworm',
+    desc: '沒有翅膀，也沒有後腳，只有一對前爪，和拖在後面、怎麼走都走不完的身體。牠趴在路中間的時候，那條路就不再是路。青苔色的鱗片一片壓著一片，敲起來像石頭；鱗片底下的皮很淺，沒幾個人看過。牠不追人——牠只是不讓開。',
+    stats: { hp: 250, speed: 64, hitR: 10 },             // 生命 250；移速 = 80 × 0.8；頭的受擊半徑 10（身體的在 wyrm.r）
+    weapons: ['wyrmclaw', 'venombreath'],                // 1 前爪＋尾掃、2 毒液吐息（數值在 shared/weapons.js）
+    look: {
+      head: 'lindworm', tall: true,
+      skin: '#3f5a3a', hair: '#243527',                  // 鱗片、背脊那一排深色的棘
+      coat: '#6b8f52', lining: '#a9b78c',                // 鱗片的亮面、鱗片底下比較淺的皮
+      vest: '#c9c49a', vestTrim: '#e6dfc4',              // 腹部、爪子和角
+      pants: '#2f4630', boots: '#1e2c20', accent: '#7fd04a', glow: '#f2b632'      // 暗面；毒液；眼睛
+    },
+    wyrm: {
+      name: '長身', en: 'Endless Body', color: '#6b8f52',
+      desc: '頭後面拖著 7 節身體，一共 84 px，一節一節照著頭走過的路跟上來。每一節都打得到（同一次攻擊只算一次）。敵人走不過牠的身體，子彈打在身體上算打中牠；隊友和隊友的子彈直接穿過。被擋住的人持續往身體上擠 1.5 秒就能翻過去。',
+      segs: 7, gap: 12, r: 8, squeeze: 1.5, over: 1, edge: 3
+    },
+    dragonkin: {
+      name: '類龍種', en: 'Dragonkin', color: '#6b8f52',
+      desc: '免疫所有負面狀態：緩速、眩暈、恐懼、混亂、魅惑、定身、流血、中毒、視野變暗、無法回復……標示為強制的也一樣。擊退、擊飛、拉扯、抓取照樣有效。蝴蝶、咒印這類層數照樣疊得上去，引爆照樣受傷，只是附帶的混亂與眩暈無效。受到的所有傷害 −30%（固定傷害也算，直接處決不算）。',
+      taken: 0.3
+    },
+    dragonscale: {
+      name: '龍鱗', en: 'Dragonscale', color: '#3f5a3a',
+      desc: '30 點特殊護甲，受傷時最先扣。龍鱗還在的時候：減傷提高到一共 60%，移速再慢 15%（52 px/s）。扣完整片剝落、露出較淺的皮，移速恢復。連續 10 秒沒受傷，龍鱗從頭到尾一節一節長回來。血條旁邊看得到龍鱗的量，敵我都看得到。',
+      max: 30, taken: 0.6, slow: 0.15, regen: 10, wave: 0.12
+    }
+  });
   // ==================================================================
 
   var list = [], byId = {};
@@ -3308,6 +3349,7 @@
       fickle: null, mask: null, grace: null, slide: null,                          // V0.43
       moths: null, tears: null,                                                    // V0.51
       supple: null, thrill: null,                                                  // V0.62
+      wyrm: null, dragonkin: null, dragonscale: null,                              // V0.63
       duty: null, diesirae: null,                                                  // V0.36 第二批
       admin: null,                                                                 // V0.36.2：擁有者專屬被動（管理員參考書、控制台）
       weapons: weapons,
@@ -3726,6 +3768,24 @@
         name: str(clo.name, 'Close'), en: str(clo.en, ''), desc: str(clo.desc, ''), color: color(clo.color) || '#e8c66a', nailName: str(clo.nailName, '釘'),
         nailTime: num(clo.nailTime, 8, 0.5, 600), need: Math.round(num(clo.need, 3, 1, 9)), time: num(clo.time, 4, 0.5, 600)
       };
+    }
+    // V0.63（林德蠕龍這一類）：wyrm（長長的身體）、dragonkin（類龍種）、dragonscale（龍鱗）
+    var wy0 = raw.wyrm, dk0 = raw.dragonkin, ds0 = raw.dragonscale;
+    if (wy0 && typeof wy0 === 'object') {
+      c.wyrm = {
+        name: str(wy0.name, '長身'), en: str(wy0.en, ''), desc: str(wy0.desc, ''), color: color(wy0.color) || '#6b8f52',
+        segs: Math.round(num(wy0.segs, 7, 1, 16)), gap: num(wy0.gap, 12, 4, 40), r: num(wy0.r, 8, 2, 30),
+        squeeze: num(wy0.squeeze, 1.5, 0.1, 60), over: num(wy0.over, 1, 0.1, 10), edge: num(wy0.edge, 0, 0, 16)
+      };
+      c.wyrm.len = c.wyrm.segs * c.wyrm.gap;
+    }
+    if (dk0 && typeof dk0 === 'object') c.dragonkin = { name: str(dk0.name, '類龍種'), en: str(dk0.en, ''), desc: str(dk0.desc, ''), color: color(dk0.color) || '#6b8f52', taken: num(dk0.taken, 0.3, 0, 0.95) };
+    if (ds0 && typeof ds0 === 'object') {
+      c.dragonscale = {
+        name: str(ds0.name, '龍鱗'), en: str(ds0.en, ''), desc: str(ds0.desc, ''), color: color(ds0.color) || '#3f5a3a',
+        max: Math.round(num(ds0.max, 30, 1, 999)), taken: num(ds0.taken, 0.6, 0, 0.95), slow: num(ds0.slow, 0.15, 0, 0.9), regen: num(ds0.regen, 10, 0.5, 600), wave: num(ds0.wave, 0.12, 0, 2)
+      };
+      c.dragonscale.taken = Math.max(c.dragonscale.taken, c.dragonkin ? c.dragonkin.taken : 0);
     }
     // V0.62（快樂玫瑰這一類）：被動 supple（柔體）、thrill（難以忍受的快感）
     var su0 = raw.supple, th0 = raw.thrill, tf0;

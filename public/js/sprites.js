@@ -1018,6 +1018,26 @@
   // 倒在地上的樣子（頭朝右，畫的時候再旋轉）：吸血鬼仰面、頭在後面，所以拿朝左的那一格
   function quartDown(look, dead) { var A = quartOf(look), C = PA.CHARACTERS, i; for (i = 0; i < C.list.length; i++) if (C.list[i].look === look) break; return quartFrame(i, 0, dead ? A.LIE : A.DOWN, look.head === 'slick' ? 4 : 0).img; }
   function standOn(look) { return !!look && look.head === 'serpent' && !!look.tall && !!PA.SerpentStand && PA.Settings.data.serpentView !== 'top'; }
+  // 林德蠕龍的身體（V0.63）：每一節、每個方向、每一種樣子一格（格式在 public/js/wyrm.js 的 body()），用到才算、算一次
+  var wyrmBodies = {};
+  function wyrmBody(chIdx) {
+    var k = chIdx || 0, o = wyrmBodies[k]; if (o) return o;
+    var T = PA.Wyrm.body(lookOf(k)), c = mk(T.w, T.h), g = ctxOf(c), im = g.createImageData(T.w, T.h); im.data.set(T.data); g.putImageData(im, 0, 0);
+    return (wyrmBodies[k] = { img: c, cell: T.cell, ax: T.ax, ay: T.ay, dirs: T.dirs, segs: T.segs, vars: T.vars });
+  }
+  // 靜止的林德蠕龍（角色預覽、選角）：身體拖在頭後面（coil = 盤成一圈），(cx, cy) = 頭的位置、k 放大倍率
+  function stillWyrm(g, sh, chIdx, cx, cy, k, pose, dir, coil) {
+    var B = wyrmBody(chIdx), W = PA.Wyrm, n = B.cell, a0 = dir * Math.PI / 4 + Math.PI, bare = pose >= sh.half, pts = [[0, 0]], x = 0, y = 0, a = a0, i, pass;
+    for (i = 0; i < B.segs; i++) { a += coil ? (i < 2 ? 0.5 : 0.92) : (i & 2 ? -0.22 : 0.22); x += Math.cos(a) * 12; y += Math.sin(a) * 12; pts.push([x, y]); }
+    for (pass = 0; pass < 2; pass++) for (i = B.segs; i >= 0; i--) {
+      var px, py, sg, an;
+      if (i === 0) { px = pts[1][0] / 2; py = pts[1][1] / 2; sg = 0; an = Math.atan2(-pts[1][1], -pts[1][0]); }
+      else { px = pts[i][0]; py = pts[i][1]; sg = i - 1; var q = pts[Math.min(B.segs, i + 1)], p = pts[i - 1]; an = Math.atan2(p[1] - q[1], p[0] - q[0]); }
+      var d = ((Math.round(an / (Math.PI * 2 / B.dirs)) % B.dirs) + B.dirs) % B.dirs, v = pass ? (bare ? W.VAR.BARE : W.VAR.SCALE) : W.VAR.EDGE;
+      g.drawImage(B.img, d * n, (sg * B.vars + v) * n, n, n, Math.round(cx + (Math.round(px) - B.ax) * k), Math.round(cy + (Math.round(py) - B.ay) * k), n * k, n * k);
+    }
+    g.drawImage(sh.sheet, pose * sh.cell, dir * sh.cell, sh.cell, sh.cell, Math.round(cx - sh.ax * k), Math.round(cy - sh.ay * k), sh.cell * k, sh.cell * k);
+  }
   function genTallSheet(look) {
     if (look.head === 'veil' && PA.Carrion) return lazySheet(look, PA.Carrion);
     if (standOn(look)) return lazySheet(look, PA.SerpentStand, '/js/serpentstand.js');
@@ -1034,7 +1054,8 @@
     var ba = look.head === 'banshee' && !!PA.Banshee;     // 女妖（V0.51，public/js/banshee.js）：黑影的邊是淡藍的
     var ro = look.head === 'rose' && !!PA.Rose;           // 快樂玫瑰（V0.62，public/js/rose.js）：黑影的邊是粉紅的
     var sp = look.head === 'serpent' && !!PA.Serpent;     // 環繞世界之蛇（V0.19，public/js/serpent.js）：黑影的邊是青綠的
-    var T = (hl ? PA.Rider : (li ? PA.Lilim : (mm ? PA.Marksman : (sw ? PA.Skinwalker : (sp ? PA.Serpent : (yf ? PA.Yulefiend : (mi ? PA.Miko : (fo ? PA.Fortuna : (pr ? PA.Priest : (pm ? PA.Phantom : (mo ? PA.Maestro : (ba ? PA.Banshee : (ro ? PA.Rose : PA.Tall))))))))))))).build(look), n = T.cell, total = T.w * T.h, i, x, y, k;
+    var lw = look.head === 'lindworm' && !!PA.Wyrm;       // 林德蠕龍（V0.63，public/js/wyrm.js）：只有頭和前爪，身體另外畫（wyrmBody）；圖集的後一半是龍鱗掉光的樣子；黑影的邊是毒液的綠
+    var T = (lw ? PA.Wyrm : hl ? PA.Rider : (li ? PA.Lilim : (mm ? PA.Marksman : (sw ? PA.Skinwalker : (sp ? PA.Serpent : (yf ? PA.Yulefiend : (mi ? PA.Miko : (fo ? PA.Fortuna : (pr ? PA.Priest : (pm ? PA.Phantom : (mo ? PA.Maestro : (ba ? PA.Banshee : (ro ? PA.Rose : PA.Tall))))))))))))).build(look), n = T.cell, total = T.w * T.h, i, x, y, k;
     var sheet = mk(T.w, T.h), g = ctxOf(sheet), img = g.createImageData(T.w, T.h), d = img.data;
     var white = mk(T.w, T.h), gw = ctxOf(white), wimg = gw.createImageData(T.w, T.h), wd = wimg.data;
     var dark = mk(T.w, T.h), gd = ctxOf(dark), dimg = gd.createImageData(T.w, T.h), dd = dimg.data;
@@ -1054,13 +1075,14 @@
       else if (pm) { dd[k] = edge ? 200 : 26; dd[k + 1] = edge ? 38 : 8; dd[k + 2] = edge ? 64 : 14; dd[k + 3] = 255; }      // V0.43
       else if (mo) { dd[k] = edge ? 127 : 8; dd[k + 1] = edge ? 166 : 10; dd[k + 2] = edge ? 232 : 20; dd[k + 3] = 255; }      // V0.47
       else if (ro) { dd[k] = edge ? 255 : 30; dd[k + 1] = edge ? 143 : 8; dd[k + 2] = edge ? 176 : 16; dd[k + 3] = 255; }      // V0.62
+      else if (lw) { dd[k] = edge ? 127 : 10; dd[k + 1] = edge ? 208 : 20; dd[k + 2] = edge ? 74 : 12; dd[k + 3] = 255; }      // V0.63
       else if (ba) { dd[k] = edge ? 143 : 11; dd[k + 1] = edge ? 196 : 9; dd[k + 2] = edge ? 236 : 16; dd[k + 3] = 255; }      // V0.51
       else if (sw) { dd[k] = edge ? 154 : 24; dd[k + 1] = edge ? 58 : 12; dd[k + 2] = edge ? 50 : 12; dd[k + 3] = 255; }
       else if (sp) { dd[k] = edge ? 87 : 8; dd[k + 1] = edge ? 216 : 16; dd[k + 2] = edge ? 192 : 36; dd[k + 3] = 255; }
       else { dd[k] = edge ? 138 : 14; dd[k + 1] = edge ? 92 : 10; dd[k + 2] = edge ? 200 : 24; dd[k + 3] = 255; }
     }
     g.putImageData(img, 0, 0); gw.putImageData(wimg, 0, 0); gd.putImageData(dimg, 0, 0); keep(sheet, d, T.w, T.h, 0, 0);
-    return { sheet: sheet, white: white, dark: dark, cell: n, tall: true, ax: T.ax, ay: T.ay, up: T.up || 0, ring: T.ring || 15, cig: T.cig, head: T.head, poses: T.poses, info: T.info || null, rider: hl, lilim: li, marksman: mm, skinwalker: sw, serpent: sp, yulefiend: yf, miko: mi, fortuna: fo, phantom: pm, banshee: ba, rose: ro, maestro: mo, float: T.float || 0 };      // lilim（V0.12）：info[方向][姿勢] = 頭、眼睛、手、尾巴尖、翼尖的位置；float = 第二型態離地漂浮抬高幾個像素
+    return { sheet: sheet, white: white, dark: dark, cell: n, tall: true, ax: T.ax, ay: T.ay, up: T.up || 0, ring: T.ring || 15, cig: T.cig, head: T.head, poses: T.poses, info: T.info || null, rider: hl, lilim: li, marksman: mm, skinwalker: sw, serpent: sp, yulefiend: yf, miko: mi, fortuna: fo, phantom: pm, banshee: ba, rose: ro, wyrm: lw, half: T.half || 0, maestro: mo, float: T.float || 0 };      // lilim（V0.12）：info[方向][姿勢] = 頭、眼睛、手、尾巴尖、翼尖的位置；float = 第二型態離地漂浮抬高幾個像素
   }
 
   /*
@@ -1145,6 +1167,14 @@
     r(6, 4, 10, 8, K0); r(8, 5, 7, 1, K1); r(8, 10, 7, 1, K1); r(7, 7, 1, 1, L0); r(7, 9, 1, 1, L0); r(14, 5, 1, 6, L0);
     r(16, 5, 4, 6, H0); r(17, 6, 2, 1, '#e6e9ef'); r(17, 9, 2, 1, '#7d8494'); if (!dead) r(20, 7, 1, 2, look.skin || '#e8d2c2');
     r(16, 2, 2, 2, '#f4f5f8'); r(16, 12, 2, 2, '#f4f5f8'); r(18, 14, 5, 1, '#ffffff'); r(17, 14, 1, 1, '#b08c6c');
+  }
+  // 林德蠕龍（V0.63）倒在地上的樣子（頭朝右）：身體捲在後面，角和一隻前爪攤著。屍體平常由 wyrmfx.js 逐格畫，這張是後備（被壓制的時候）
+  function drawWyrmDown(r, look, dead) {
+    var G0 = look.skin || '#3f5a3a', G1 = look.coat || '#6b8f52', D0 = look.pants || '#2f4630', B0 = look.vestTrim || '#e6dfc4', V0 = look.vest || '#c9c49a';
+    r(0, 3, 12, 9, PAL.outline); r(1, 4, 10, 7, G0); r(2, 5, 8, 2, G1); r(3, 8, 6, 2, D0); r(4, 6, 4, 3, PAL.outline); r(5, 7, 2, 1, V0);      // 盤起來的身體
+    r(10, 4, 8, 7, PAL.outline); r(11, 5, 6, 5, G0); r(12, 6, 4, 2, G1); r(17, 6, 3, 4, PAL.outline); r(17, 7, 2, 2, G1);                    // 頭和吻部
+    r(9, 4, 3, 1, B0); r(9, 10, 3, 1, B0); r(12, 2, 1, 2, B0); r(13, 11, 2, 1, B0); r(15, 12, 2, 1, B0);                                      // 角、前爪
+    r(15, 6, 1, 1, dead ? D0 : (look.glow || '#f2b632')); r(15, 9, 1, 1, dead ? D0 : (look.glow || '#f2b632')); r(4, 5, 1, 1, B0); r(7, 5, 1, 1, B0);
   }
   // 快樂玫瑰（V0.62）倒在地上的樣子：藤尾攤直，花歪在一邊，掉了兩片花瓣
   function drawRoseDown(r, look, dead) {
@@ -1381,6 +1411,7 @@
     if (look && look.tall && look.head === 'yulefiend') { drawYuleDown(r, look, true); return c; }      // 聖誕魔人（V0.21）
     if (look && look.tall && look.head === 'maestro') { drawMaestroDown(r, look, true); return c; }      // 樂團指揮（V0.47）
     if (look && look.tall && look.head === 'phantom') { drawPhantomDown(r, look, true); return c; }      
+    if (look && look.tall && look.head === 'lindworm') { drawWyrmDown(r, look, true); return c; }      // 林德蠕龍（V0.63）
     if (look && look.tall && look.head === 'rose') { drawRoseDown(r, look, true); return c; }      // 快樂玫瑰（V0.62）
     if (look && look.tall && look.head === 'banshee') { drawBansheeDown(r, look, true); return c; }      // 女妖（V0.51）      // 魅影（V0.43）
     if (look && look.tall && (look.head === 'goliath' || look.head === 'paragon')) { drawGoliathDown(r, look); return c; }      // 歌利亞（V0.45）
@@ -1452,6 +1483,7 @@
     if (look && look.tall && look.head === 'yulefiend') { drawYuleDown(r, look, false); return c; }      // 聖誕魔人（V0.21）
     if (look && look.tall && look.head === 'maestro') { drawMaestroDown(r, look, false); return c; }      // 樂團指揮（V0.47）
     if (look && look.tall && look.head === 'phantom') { drawPhantomDown(r, look, false); return c; }
+    if (look && look.tall && look.head === 'lindworm') { drawWyrmDown(r, look, false); return c; }      // 林德蠕龍（V0.63）
     if (look && look.tall && look.head === 'rose') { drawRoseDown(r, look, false); return c; }      // 快樂玫瑰（V0.62）
     if (look && look.tall && look.head === 'banshee') { drawBansheeDown(r, look, false); return c; }      // 女妖（V0.51）      // 魅影（V0.43）
     if (look && look.tall && look.head === 'fortuna') { drawFortunaDown(r, look, false); return c; }      // 福爾圖娜（V0.33）
@@ -1643,6 +1675,7 @@
     if (WIX.goldthread >= 0) list[WIX.goldthread] = list[WIX.covenant] = { img: pix(['.......yy...', 'oooo.yy..yy.', 'owGyy......y', 'oooo........'], { o: '#14121c', w: '#f6f4ef', G: '#b98a2a', y: '#f0c24a' }), px: 2, py: 2, hold: 3, len: 11 };      // 絲線、盟約（V0.33）：手上沒有拿東西，這張只有圖鑑在用
     if (WIX.cane >= 0) [WIX.cane].concat((PA.WEAPONS[WIX.cane].fickle || []).map(function (id) { return WIX[id]; })).forEach(function (wi) { list[wi] = { img: pix(['.........oo.', 'ooooooooowwo', 'oTTTTTTTTGwo', 'ooooooooommo', '.........oo.'], { o: '#14121c', T: '#6a4c46', G: '#aab4c4', w: '#eef0f7', m: '#7d8496' }), px: 2, py: 2, hold: 3, len: 11 }; });      // 變幻莫測（V0.43）：手上的武器由 masque.js 畫，這張是後備
     if (WIX.bloomtail >= 0) list[WIX.bloomtail] = { img: pix(['.w..w..w..w.', 'oooooooooooo', 'onnNnnNnnNno', 'oooooooooooo', '..w..w..w...'], { o: '#14121c', n: '#5fae4c', N: '#3d7a36', w: '#f4f7ea' }), px: 2, py: 2, hold: 3, len: 11 };      // 花尾（V0.62）：動作畫在角色圖裡，這張是後備
+    if (WIX.wyrmclaw >= 0) list[WIX.wyrmclaw] = list[WIX.venombreath] = { img: pix(['..........ww', 'oooooooooowo', 'onnNnnNnnwwo', 'oooooooooowo', '..........ww'], { o: '#14121c', n: '#6b8f52', N: '#3f5a3a', w: '#e6dfc4' }), px: 2, py: 2, hold: 3, len: 11 };      // 前爪與尾掃、毒液吐息（V0.63）：動作畫在角色圖裡，這張是後備
     if (WIX.dirge >= 0) list[WIX.dirge] = { img: pix(['............', 'oooooooooooo', 'okwkwwkwkwko', 'oooooooooooo'], { o: '#14121c', k: '#1a1622', w: '#b3a9d2' }), px: 2, py: 2, hold: 3, len: 11 };      // 咒言（V0.51）：從面紗下飄出來，手上沒有東西，這張是後備
     if (WIX.baton >= 0) list[WIX.baton] = { img: pix(['............', 'oooooooooooo', 'occwwwwwwwwo', 'oooooooooooo'], { o: '#14121c', c: '#b08c6c', w: '#ffffff' }), px: 2, py: 2, hold: 3, len: 11 };      // 指揮棒（V0.47）：畫在角色圖裡，這張是後備
     if (WIX.lighthammer >= 0) list[WIX.lighthammer] = { img: pix(['........wwww', 'oooooooowyyw', 'oyyyyyyywyyw', 'oooooooowyyw', '........wwww'], { o: '#14121c', w: '#fff6d8', y: '#d9a83a' }), px: 2, py: 2, hold: 3, len: 11 };      // 光之巨錘（V0.36）：平常不顯現、揮的時候畫在 liturgy.js，這張只有圖鑑在用
@@ -1832,6 +1865,13 @@
     'ckind:giggle': ['...rrrrrr...', '..rRrrrrRr..', '.rrrrrrrrrr.', 'rrkkrrrrkkrr', 'rrkwrryrkwrr', 'rrrrryyrrrrr', 'rrkrrrrrrkrr', '.rrkkkkkkrr.', '..rrkffkrr..', '...rrrrrr...', 'y....yy....y', '.y...yy...y.'],
     'ckind:pop': ['f..r....r..f', '..rfr..rfr..', '.r.ssssss.r.', '..ssssssss..', 'r.skksskks.r', '..skwsskws..', '..ssssssss..', 'r.ssrrrrss.r', '..sssrrsss..', '.r.ssssss.r.', '..rfr..rfr..', 'f..r....r..f'],
     'ckind:climax': ['.f...rr...f.', '..f.rffr.f..', '...rffffr...', '.rrfffwffrr.', 'rfffwwwwfffr', 'rffwwyywwffr', 'rffwwyywwffr', 'rfffwwwwfffr', '.rrfffwffrr.', '...rffffr...', '..f.rffr.f..', '.f...rr...f.'],
+    // ---- V0.63（林德蠕龍）：前爪與尾掃、毒液吐息、中毒、三個被動（長身、類龍種、龍鱗）
+    'weapon:wyrmclaw': ['.........b.b', '........bwbw', '..nn...bwbwb', '.nNNn.bwbwb.', 'nNNNNnbwbb..', 'nNNNNNbbbw..', '.nNNNNNbwb..', '..nNNNNnb...', '...nNNNn....', '....nNNn....', '.....nn.....', '............'],
+    'weapon:venombreath': ['............', '.nnn........', 'nNNNn..e....', 'nNyNNne.e.e.', 'nNNNNneeVe.e', '.nNNkkVeeeVe', '.nNNkkVeeeVe', 'nNNNNneeVe.e', 'nNyNNne.e.e.', 'nNNNn..e....', '.nnn........', '............'],
+    'weapon:venom': ['............', '.....e......', '....eVe.....', '....eVe.....', '...eVVVe....', '..eVVVVVe...', '.eVVkVkVVe..', '.eVVVVVVVe..', '.eVVkkkVVe..', '..eVVVVVe...', '...eeeee....', '............'],
+    'passive:wyrm': ['............', '.....nnnn...', '....nNNNNn..', '...nNn..nNn.', '...nNn...nNn', '....nNnn.nNn', '.bb..nNNnNn.', 'bnnb..nnNn..', 'nyNnnnnNn...', 'nNNNNNNn....', '.nnnnnn.....', '............'],
+    'passive:dragonkin': ['.b........b.', '.bb......bb.', '..bnnnnnnb..', '..nNNNNNNn..', '.nNyNNNNyNn.', '.nNNNNNNNNn.', '.nNNNnnNNNn.', '..nNNNNNNn..', '..nNkNNkNn..', '...nNNNNn...', '....nnnn....', '............'],
+    'passive:dragonscale': ['............', '..nnn.nnn...', '.nNNNnNNNn..', '.nNwNnNNNn..', '..nNnnnNn...', '.nnnNNNnnn..', 'nNNNnNnNNNn.', 'nNwNnnnNNNn.', '.nNn.n.nNn..', '..n.nNn.n...', '.....n......', '............'],
     // ---- V0.51（女妖）：咒言、死蝶、兩個被動
     'weapon:dirge': ['............', '.GG.G..GG.G.', '.G.GG.GG.GG.', '..G.G..G..G.', '............', '...G.GG.G...', '...GG.G.GG..', '............', '......w...w.', '......wwUww.', '.......wUw..', '......w...w.'],
     'weapon:moth_burst': ['.R........R.', '.RR..rr..RR.', '..RRr..rRR..', '...RRrrRR...', '.r..RwwR..r.', 'r..rwwwwr..r', 'r..rwwwwr..r', '.r..RwwR..r.', '...RRrrRR...', '..RRr..rRR..', '.RR..rr..RR.', '.R........R.'],
@@ -1989,7 +2029,7 @@
       var i = weaponIndex(id);
       if (THROW_BY_W[i]) return { img: uiIcon('throw:' + THROW_BY_W[i]), diag: false };
       if (i === 10) return { img: uiIcon('weapon:fists'), diag: false };
-      if (PA.WEAPONS && PA.WEAPONS[i] && (PA.WEAPONS[i].body || PA.WEAPONS[i].maw || /^(chandelier|towerfall|fallenbody|lasttrain)$/.test(PA.WEAPONS[i].id) || /^gift_/.test(PA.WEAPONS[i].id)) && uiIcon('weapon:' + PA.WEAPONS[i].id)) return { img: uiIcon('weapon:' + PA.WEAPONS[i].id), diag: false };      // 空手的武器（V0.9.2 拳腳）
+      if (PA.WEAPONS && PA.WEAPONS[i] && (PA.WEAPONS[i].body || PA.WEAPONS[i].maw || /^(chandelier|towerfall|fallenbody|lasttrain|venom)$/.test(PA.WEAPONS[i].id) || /^gift_/.test(PA.WEAPONS[i].id)) && uiIcon('weapon:' + PA.WEAPONS[i].id)) return { img: uiIcon('weapon:' + PA.WEAPONS[i].id), diag: false };      // 空手的武器（V0.9.2 拳腳）
       if (SKILL_BY_W[i]) return { img: uiIcon('skill:' + SKILL_BY_W[i]), diag: false };
       var w = PA.Sprites.weapons && PA.Sprites.weapons[i];
       return w ? { img: w.img, diag: true } : null;
@@ -2108,6 +2148,13 @@
     }
     if (sh.tall) {                                       // 高個子角色（48 格，俯視）：站著大約是 20×29（連鬃毛），照框的大小挑整數倍，身體正中間對著框的正中間
       var kt, fx, fy;
+      if (sh.wyrm) {                                     // 林德蠕龍（V0.63）：頭後面拖著身體。小框（角色卡）只放得下頭和前爪，身體往後伸出框外；大框把身體盤成一圈放進去
+        var wd = dir === undefined ? 2 : dir, small = Math.min(Wc, Hc) < 72, wa = wd * Math.PI / 4;
+        kt = scale || (small ? 2 : Math.max(1, Math.floor(Math.min(Wc, Hc) / 46)));
+        if (scale && Wc >= 320) stillWyrm(g, sh, ch.idx, Wc >> 1, Hc >> 1, kt, pose || 0, wd, false);      // 選角用的大圖：身體拉直一點，整條都看得到
+        else stillWyrm(g, sh, ch.idx, Math.round(Wc / 2 + (small ? Math.cos(wa) * 3 : Math.cos(wa) * 9 - Math.sin(wa) * 6) * kt), Math.round(Hc / 2 + (small ? Math.sin(wa) * 3 : Math.sin(wa) * 9 + Math.cos(wa) * 6) * kt), kt, pose || 0, wd, !small);
+        return;
+      }
       if (sh.knight) {                                   // 半人馬重甲騎士（V0.9.5，俯視，連巨錘一起畫）：sh.span / sh.mid = 整個人大約佔多大、身體中段在格子裡的高度
         if (!scale && Hc < 88) {                         // 框太小放不下整個人（角色卡的 48 px）：放大 2 倍只畫頭和上半身
           var dk = dir === undefined ? 2 : dir, hp2 = (sh.head && sh.head[dk] && sh.head[dk][pose || 0]) || [n >> 1, n >> 1], bw = Wc >> 1, bh = Hc >> 1;
@@ -2290,7 +2337,7 @@
     },
     corpse: function (colorIdx, chIdx) { var k = colorIdx + ':' + (chIdx || 0); return corpseCache[k] || (corpseCache[k] = genCorpse(colorIdx, lookOf(chIdx))); },
     downed: function (colorIdx, chIdx) { var k = colorIdx + ':' + (chIdx || 0); return downedCache[k] || (downedCache[k] = genDowned(colorIdx, lookOf(chIdx))); },
-    drawChar: drawChar, standOn: standOn, hurtOf: hurtOf, cellPixels: cellPixels,
+    drawChar: drawChar, standOn: standOn, hurtOf: hurtOf, cellPixels: cellPixels, wyrmBody: wyrmBody,
     // 每一幀畫面叫一次（render.js）：用到才算的角色圖（食腐者之王）排隊的那幾格，一次算一格
     tick: function () { for (var i = 0; i < lazies.length; i++) lazies[i].tick(); if (qQueue.length && ++qTick % 5 === 0) qStep(); },
     // V0.37：一開遊戲就請背景執行緒先算這幾個角色的圖集；沒有背景執行緒的時候回傳還要不要繼續叫（一次算一個姿勢）

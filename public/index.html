@@ -152,6 +152,10 @@
           <div class="row ro hidden" id="hud-lure-br"><span class="lbl" id="hud-lure-br-n">狂喜</span><span class="more" id="hud-lure-br-m"></span><b id="hud-lure-br-t"></b></div>
           <div class="row ro hidden" id="hud-lure-bz"><span class="lbl" id="hud-lure-bz-n">定身</span><span class="more" id="hud-lure-bz-m"></span><b id="hud-lure-bz-t"></b></div>
           <div class="row ro hidden" id="hud-lure-bp"><span class="lbl" id="hud-lure-bp-n">快感滿 3 層</span><span class="more" id="hud-lure-bp-m"></span><b id="hud-lure-bp-t"></b></div>
+          <!-- V0.63（林德蠕龍）：中毒、踩在毒液上；自己是林德蠕龍：龍鱗（剝落了、還要多久長回來） -->
+          <div class="row wy hidden" id="hud-lure-vn"><span class="lbl" id="hud-lure-vn-n">中毒</span><span class="more" id="hud-lure-vn-m"></span><b id="hud-lure-vn-t"></b></div>
+          <div class="row wy hidden" id="hud-lure-vs"><span class="lbl" id="hud-lure-vs-n">毒液</span><span class="more" id="hud-lure-vs-m"></span><b id="hud-lure-vs-t"></b></div>
+          <div class="row wy hidden" id="hud-lure-dr"><span class="lbl" id="hud-lure-dr-n">龍鱗</span><span class="more" id="hud-lure-dr-m"></span><b id="hud-lure-dr-t"></b></div>
           <!-- V0.51（女妖）：停在自己身上的蝴蝶、不能回復、治療減半、哀傷 -->
           <div class="row mo hidden" id="hud-lure-mo"><span class="lbl" id="hud-lure-mo-n">身上的蝴蝶</span><span class="more" id="hud-lure-mo-m"></span><b id="hud-lure-mo-t"></b></div>
           <div class="row mo hidden" id="hud-lure-nh"><span class="lbl" id="hud-lure-nh-n">無法回復</span><span class="more" id="hud-lure-nh-m"></span><b id="hud-lure-nh-t"></b></div>
@@ -238,17 +242,19 @@
           <div class="row"><canvas id="hud-wither-icon" width="12" height="12"></canvas><span class="lbl">凋零</span><b id="hud-wither-n">0</b><span id="hud-wither-note"></span></div>
           <div class="bar thin"><i id="hud-wither-bar"></i></div>
         </div>
-        <div class="row"><span class="lbl">HP</span><b id="hud-hp-num">100</b><span class="lbl ar" id="hud-ar-name">護甲</span><b id="hud-ar-num">0</b><span class="lbl hb">血甲</span><b id="hud-hb-num" class="hb">0</b><span class="lbl ov" id="hud-ov-name">護盾</span><b id="hud-ov-num" class="ov">0</b></div>
+        <div class="row"><span class="lbl">HP</span><b id="hud-hp-num">100</b><span class="lbl ar" id="hud-ar-name">護甲</span><b id="hud-ar-num">0</b><span class="lbl hb">血甲</span><b id="hud-hb-num" class="hb">0</b><span class="lbl dsc" id="hud-dsc-name">龍鱗</span><b id="hud-dsc-num" class="dsc">0</b><span class="lbl ov" id="hud-ov-name">護盾</span><b id="hud-ov-num" class="ov">0</b></div>
         <div class="bar"><i id="hud-hp-bar"></i></div>
         <div class="bar thin ar"><i id="hud-ar-bar"></i></div>
         <canvas id="hud-scales" class="hidden" width="132" height="20"></canvas>
         <div class="bar thin hb"><i id="hud-hb-bar"></i></div>
+        <div class="bar thin dsc"><i id="hud-dsc-bar"></i></div>
         <div class="bar thin ov"><i id="hud-ov-bar"></i></div>
         <div class="bar thin st"><i id="hud-st-bar"></i><b id="hud-st-need" class="hidden"></b></div>
       </div>
 
       <div id="hud-skills" class="panel">
         <div class="skill-row">
+          <div class="skill none hidden" id="hud-skill-none"><div class="skill-icon"><b>無</b></div><div class="skill-text">主動技能</div></div>
           <div class="skill" id="hud-skill-0"><div class="skill-icon"><canvas id="hud-skill-icon-0" width="28" height="28"></canvas><i id="hud-skill-cd-0"></i><b id="hud-skill-num-0"></b></div><div class="skill-text"><span class="key">Q</span> <span id="hud-skill-name-0"></span></div></div>
           <div class="skill" id="hud-skill-1"><div class="skill-icon"><canvas id="hud-skill-icon-1" width="28" height="28"></canvas><i id="hud-skill-cd-1"></i><b id="hud-skill-num-1"></b></div><div class="skill-text"><span class="key">E</span> <span id="hud-skill-name-1"></span></div></div>
           <div class="skill" id="hud-skill-2"><div class="skill-icon"><canvas id="hud-skill-icon-2" width="28" height="28"></canvas><i id="hud-skill-cd-2"></i><b id="hud-skill-num-2"></b></div><div class="skill-text"><span class="key">C</span> <span id="hud-skill-name-2"></span></div></div>
@@ -479,6 +485,7 @@
   <script src="js/maestro.js"></script>
   <script src="js/banshee.js"></script>
   <script src="js/rose.js"></script>
+  <script src="js/wyrm.js"></script>
   <script src="js/figure.js"></script>
   <script src="js/vampire.js"></script>
   <script src="js/wendigo.js"></script>
@@ -525,6 +532,7 @@
   <script src="js/verso.js"></script>
   <script src="js/elegy.js"></script>
   <script src="js/bloom.js"></script>
+  <script src="js/wyrmfx.js"></script>
   <script src="js/goliathart.js"></script>
   <script src="js/colossus.js"></script>
   <script src="js/titanart.js"></script>

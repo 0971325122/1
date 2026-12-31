@@ -54,6 +54,7 @@ body.touch.ingame #touch { display: block; }
 .tbtn.charged { outline-color: #fff; background: rgba(229, 72, 77, 0.45); }
 .tbtn.empty { opacity: 0.3; }
 .tbtn.gone { display: none !important; }      /* V0.19：沒有主動技能的角色 */
+.tpill.none { pointer-events: none !important; color: var(--dim); outline-style: dashed; opacity: 0.7; font-size: calc(var(--tb, 45px) * 0.26); padding: 0 0.4em; }      /* V0.63：沒有主動技能的正式角色，原本技能鈕的位置寫「技能：無」 */
 .tbtn.empty canvas { visibility: hidden; }
 #touch-throw > b { align-items: flex-end; justify-content: flex-end; padding: 0 0.2em 0.1em 0; font-size: calc(var(--tb, 45px) * 0.28); color: var(--gold); }
 #touch-throw.empty > b { color: var(--dim); }
@@ -81,6 +82,7 @@ body.touch #hud-board, body.touch #hud-skills { display: none; }
 body.touch #hud-info { left: 50%; top: auto; bottom: max(2px, env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); font-size: 9px; opacity: 0.6; padding: 1px 6px; white-space: nowrap; }
 body.touch #hud-hp { left: var(--touch-l, 52px); top: var(--touch-t, 6px); bottom: auto; width: calc(var(--u) * 12); padding: 0.3em 0.55em 0.4em; }
 body.touch #hud-hp-num { font-size: calc(var(--u) * 1.45); }
+body.touch #hud-hp.has-dsc { width: calc(var(--u) * 15.5); } body.touch #hud-hp.has-dsc .lbl { white-space: nowrap; }      /* V0.63：多一個「龍鱗」的數字，手機上那一行不要換行 */
 body.touch #hud-blood-max { display: none; }      /* 面板比較窄：血宴只寫層數，不寫上限 */
 body.touch #hud-blood-num { font-size: calc(var(--u) * 1.25); }
 body.touch #hud-feed { left: var(--touch-l, 52px); top: calc(var(--touch-t, 6px) + var(--u) * 5.4); font-size: calc(var(--u) * 0.8); }

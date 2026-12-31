@@ -212,6 +212,7 @@
     el.fireIcon = mk('canvas', null, null, el.fireKnob); el.fireIcon.width = 28; el.fireIcon.height = 28;
 
     el.k = [iconButton('touch-k0', L), iconButton('touch-k1', L), iconButton('touch-k2', L)];
+    el.none = mk('div', 'touch-none', 'tpill none hidden', L); el.none.textContent = '技能：無';      // V0.63：沒有主動技能的正式角色（林德蠕龍），原本技能鈕的位置只寫一行字，不留空白的按鈕
     el.fly = iconButton('touch-fly', L); cls(el.fly, 'hidden', true);        // 角色的飛行（有飛行的角色才顯示）
     el.aux = iconButton('touch-aux', L); cls(el.aux, 'hidden', true);        // 附屬技能（V0.8；有附屬技能的角色才顯示）
     el.set = iconButton('touch-set', L); cls(el.set, 'hidden', true);        // 換技能組（V0.8；有兩套技能的角色才顯示）
@@ -677,6 +678,7 @@
     view.ch = h.char || null; view.stage = stg; view.dk = h.alive ? h.dk || 0 : 0;
     view.cs = h.char ? PA.CHARACTERS.holdSkill(h.char) : null;               // 按住瞄準的角色技能（坍縮）：自動瞄準用
     view.hk = h.char ? PA.CHARACTERS.skillOfKind(h.char, 'hurl') : null;     // 毀滅之戟：蓄力中自動瞄準用
+    var noneT = !!h.char && !h.char.test && !!h.char.allSkills && !h.char.allSkills.some(Boolean) && !(h.char.aux || h.char.ult || h.char.mount || h.char.guise); if (last.noneT !== noneT) { last.noneT = noneT; cls(el.none, 'hidden', !noneT); }      // V0.63
     for (i = 0; i < 3; i++) {
       def = skills[i] || null; var wail = def && def.k && def.k.endless && h.elegy && h.elegy.endless ? def.k.endless : null; id = def ? def.sig + (wail ? '!' : '') : ''; curSkills[i] = def;      // wail：V0.51，十層淚水的 C
       var b = el.k[i];
@@ -686,7 +688,7 @@
         cls(b, 'empty', !def);
         b.title = def ? (wail || def).name : '';
       }
-      cls(b, 'gone', !def && !!h.char && !!h.char.test && !!h.char.allSkills && !h.char.allSkills.some(Boolean));      // V0.19：沒有主動技能的角色，這三顆整個收起來
+      cls(b, 'gone', !def && !!h.char && !!h.char.allSkills && !h.char.allSkills.some(Boolean) && (!!h.char.test || !(h.char.aux || h.char.ult || h.char.mount || h.char.guise)));      // V0.19：沒有主動技能的角色，這三顆整個收起來
       cd = def ? Math.max(0, cds[i] || 0) : 0;
       var kk = def ? def.k : null;
       var hazeOn = !!kk && kk.kind === 'haze' && hzv > 0, hazeWind = !!kk && kk.kind === 'haze' && cfOn && (cfu >= 0 ? kk.uid === cfu : cfs === i);      // V0.12：香霧展開中（冷卻的遮罩先不蓋）、蓄力中
@@ -891,6 +893,7 @@
     var ring1 = [el.k[0], el.k[1], el.k[2]], ang1 = [180, 225, 270];
     var ring2 = [el.thr, el.swap, el.reload, el.alt], ang2 = [188, 218, 248, 278];
     for (i = 0; i < ring1.length; i++) { a = ang1[i] * Math.PI / 180; place(ring1[i], cx + Math.cos(a) * d1, cy + Math.sin(a) * d1, B, B); }
+    place(el.none, cx + Math.cos(ang1[1] * Math.PI / 180) * d1, cy + Math.sin(ang1[1] * Math.PI / 180) * d1, B * 1.5, B * 0.5);      // V0.63
     for (i = 0; i < ring2.length; i++) { a = ang2[i] * Math.PI / 180; place(ring2[i], cx + Math.cos(a) * d2, cy + Math.sin(a) * d2, B, B); }
     // 第三圈：飛行鈕在左邊（196°）；蓄力時的「取消」在正上方
     var d3 = d2 + B + gap, cw = B * 1.7, chh = B * 0.8;

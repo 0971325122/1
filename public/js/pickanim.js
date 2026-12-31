@@ -15,7 +15,7 @@
   else { root.PA = root.PA || {}; root.PA.PickAnim = factory(root); }
 })(typeof window !== 'undefined' ? window : this, function (win) {
   'use strict';
-  var IDS = ['banshee', 'wendigo', 'marksman', 'skinwalker', 'succubus', 'vampire', 'phantom', 'fortuna', 'conductor', 'dullahan', 'goliath', 'miko', 'yulefiend', 'lich', 'happyrose'], W = 640, H = 360, N = W * H, B = 16, TX = W / B, TY = Math.ceil(H / B), LEAD = 6, KEEP = 2, SETTLE = 130;      // SETTLE：停在這個角色身上幾毫秒才開始載整段、放聲音；一路按過去的只閃過靜止圖
+  var IDS = ['banshee', 'wendigo', 'marksman', 'skinwalker', 'succubus', 'vampire', 'phantom', 'fortuna', 'conductor', 'dullahan', 'goliath', 'miko', 'yulefiend', 'lich', 'happyrose', 'lindworm'], W = 640, H = 360, N = W * H, B = 16, TX = W / B, TY = Math.ceil(H / B), LEAD = 6, KEEP = 2, SETTLE = 130;      // SETTLE：停在這個角色身上幾毫秒才開始載整段、放聲音；一路按過去的只閃過靜止圖
   // 每一段的聲音：amb 一直在的環境音；其他是 [第幾格, 音效, 音量]。stay 每循環一次就再放一次，只給本來就一直在響的東西（時鐘）
   var SOUND = {
     wendigo: { amb: { wind: 0.55 }, 'in': [[23, 'stgstep', 0.35], [29, 'stgstep', 0.5], [35, 'stgstep', 0.65], [41, 'stgstep', 0.8], [47, 'stgstep', 0.95], [27, 'stgdrag', 0.3], [39, 'stgdrag', 0.5], [53, 'stgplant', 0.8]], out: [[5, 'swish', 0.9], [8, 'stgslam', 1]] },
@@ -32,7 +32,8 @@
     miko: { amb: { wind: 0.22 }, 'in': [[3, 'stgbell', 0.5], [11, 'stgbell', 0.6], [19, 'stgbell', 0.7], [27, 'stgbell', 0.8], [15, 'stgwood', 0.2], [23, 'stgwood', 0.3], [31, 'stgwood', 0.4]], out: [[0, 'stgbell', 0.7], [3, 'stgsnuff', 0.4], [8, 'swish', 1]] },
     yulefiend: { amb: { wind: 0.32, fire: 0.06 }, 'in': [[9, 'stgtick', 0.22], [13, 'stgtick', 0.22], [16, 'stgtick', 0.22], [19, 'stgtick', 0.22], [22, 'stgtick', 0.22], [25, 'stgtick', 0.22], [28, 'stgtick', 0.22], [31, 'stgtick', 0.22], [34, 'stgtick', 0.22], [36, 'stgtick', 0.22], [38, 'stglamp', 0.6], [41, 'stglamp', 0.6], [44, 'bell', 0.5]], out: [[3, 'stglamp', 0.4], [5, 'stglamp', 0.5], [6, 'stglamp', 1], [7, 'yulelaugh', 0.5]] },
     lich: { amb: { room: 0.5, wind: 0.12 }, 'in': [[7, 'stgpages', 0.5], [14, 'stgpages', 0.7], [21, 'stgpages', 0.8], [28, 'stgdrape', 0.6], [41, 'stgrune', 0.5], [43, 'stgrune', 0.5]], out: [[5, 'stgrune', 0.6], [8, 'stgrune', 0.7], [11, 'stgrune', 0.8]] },
-    happyrose: { amb: { wind: 0.2, room: 0.3 }, 'in': [[6, 'stgdrag', 0.3], [24, 'stgwing', 0.45], [38, 'stgdrape', 0.5]], out: [[5, 'swish', 1], [6, 'stgdrape', 0.7], [8, 'stgdrape', 0.5]] }
+    happyrose: { amb: { wind: 0.2, room: 0.3 }, 'in': [[6, 'stgdrag', 0.3], [24, 'stgwing', 0.45], [38, 'stgdrape', 0.5]], out: [[5, 'swish', 1], [6, 'stgdrape', 0.7], [8, 'stgdrape', 0.5]] },
+    lindworm: { amb: { wind: 0.38, room: 0.25 }, 'in': [[1, 'stgdrag', 0.5], [9, 'stgdrag', 0.55], [17, 'stgdrag', 0.5], [25, 'stgdrag', 0.42], [33, 'stgdrag', 0.34], [41, 'stgdrag', 0.22], [46, 'stgstep', 0.4], [50, 'stgstep', 0.45]], out: [[1, 'stgwing', 0.6], [5, 'stgsnuff', 0.7], [7, 'stgdrape', 1], [9, 'stgdrape', 0.7]] }
   };
   var BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(function (v) { return (v + 0.5) / 16; });
   // 亮度 × 網點的哪一點 → 第幾階（0～11）；代表色 → 12～16

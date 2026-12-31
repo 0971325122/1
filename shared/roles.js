@@ -9,6 +9,7 @@
  *   DATA 加一筆：[{ main 主標籤, tags 副詞條 }]。會變型態、變了之後定位不一樣的，後面再加一筆，寫 name（這個型態叫什麼）和 on(c, bits, lx, x)（看不看得出來已經變了）；
  *   只有一小段時間的型態加 brief: true（隊友那段時間圍著他打、結束就掩護他；對手拉開等它過去）。x = { act 現在的動作, fan 看過他打中幾種武器 }，可能沒有。
  *   沒有寫的角色（測試用角色）用 guess 照數值猜一個，角色卡上不顯示。
+ *   flex（V0.63）：這個角色的定位看隊伍缺什麼——隊上另外有 main 那一種、又沒有 flex 那一種的時候，分工照 flex 算（角色卡上兩個都寫：坦克／控場）。
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./characters.js'), require('./weapons.js'));
@@ -59,6 +60,9 @@
     conductor: [{ main: 'chief', tags: ['調度者', '保護單位', '全圖情報', '干擾'] }],
     // 技能疊快感，滿三層之後 C 殺一個或 R 亂一群（V0.62）
     happyrose: [{ main: 'control', tags: ['禁用技能', '範圍壓制', '需要收頭'] }],
+    // 沒有技能，靠手長和硬；身體橫在路上就是一道牆（V0.63）
+    // flex：隊上另外有坦克、又沒有控場的時候改當控場（「隊伍缺哪個就當哪個」；怎麼算在 server/mind-role.js 的 squad；夢魘挑角色的時候還是照坦克算）
+    lindworm: [{ main: 'tank', flex: 'control', tags: ['重甲', '長距離', '擋路', '威懾者'] }],
     // 普攻掛蝶、技能引爆；十層淚水看得出來（蝴蝶、裙襬、飄起來的面紗）
     banshee: [{ main: 'carry', tags: ['術士', '階段成長', '範圍壓制', '戰術斬首目標'] }, { main: 'carry', name: '十層淚水', tags: ['術士', '階段成長', '範圍壓制', '戰術斬首目標', '超級戰士'], on: (c, bits) => !!c.tears && CH.tearsOfBits(c, bits) >= c.tears.max }],
     yulefiend: [{ main: 'special', tags: ['陷阱', '伏擊', '煙囪轉移'] }],

@@ -34,6 +34,8 @@
  *   lamp   歌劇院的大水晶燈 { ph 0 掛著 1 正在掉 2 沒有 3 正在降下來, hp 耐久, at 這個階段什麼時候結束, wreck 殘骸留到什麼時候 }（耐久條大家都看得到；沒有燈的地圖是 null）
  *   戴著半邊面具的敵人（V0.54）：伺服器沒有送他的生命和狀態。t.lar > 0，t.hp 從最後一次知道的數字開始，只照看到的傷害往下扣
  *   flues、myTraps  自己的煙囪（鑽煙囪的選單上看得到）、自己和隊友放的陷阱
+ *   林德蠕龍（V0.63）：血條旁邊的龍鱗和拖在後面的身體大家都看得到——t.sc 龍鱗還剩幾點（-1 = 這個角色沒有龍鱗）、t.scMax 上限、t.body [x1, y1, …] 每一節的位置（沒有身體 = null）、t.scT 最後一次看到他受傷；
+ *     自己的在 me.sc、me.scMax、me.body。地上的毒液在 haz（k: 'venom'，x、y 是噴出來的位置，r 多遠、ang 方向、arc 幾度）
  */
 const CFG = require('../shared/config.js');
 const CHARS = require('../shared/characters.js');
@@ -55,7 +57,7 @@ const MUTE = new Set([ACT.AIR, ACT.LAND, ACT.BAT, ACT.POUNCE, ACT.ALOFT, ACT.VAU
 // 鏡頭外聽得到的聲音：事件 → [最遠幾 px, 哪一種]
 const SOUND = { shot: [430, 'shot'], hxf: [430, 'shot'], sw: [240, 'swing'], cs: [380, 'skill'], sk: [380, 'skill'], fs: [300, 'skill'], hl: [430, 'skill'], fy: [300, 'skill'], ex: [480, 'boom'], cx: [400, 'boom'], hit: [280, 'fight'], gb: [320, 'skill'], tg: [320, 'skill'], bk: [320, 'skill'], qmb: [320, 'skill'], vkw: [480, 'skill'], vst: [480, 'boom'], vmd: [300, 'boom'], qfs: [300, 'fight'], gsw: [260, 'swing'], gsl: [320, 'swing'], gwl: [380, 'boom'], gtx: [320, 'skill'], gld: [420, 'boom'] };
 // 事件的位置寫在第幾欄；沒列出來的，位置就是 e[1] 那個人站的地方
-const AT = { shot: 3, be: 2, hit: 4, spawn: 2, ex: 2, cx: 2, hl: 3, die: 4, tg: 3, sq: 2, zh: 1, dr: 1, lk: 1, bk: 2, kis: 3, pit: 3, df: 3, dn: 3, al: 3, dy: 3, sv: 2, rc: 2, wt: 4, xj: 4, xr: 3, xh: 3, hxf: 2, hxr: 2, hxe: 2, ych: 3, ycx: 2, yp: 3, ymw: 3, yfl: 3, yfr: 1, ybl: 2, ygf: 3, mwd: 2, mhr: 2, mhm: 2, msz: 3, hsp: 2, hsl: 4, fbn: 4, amd: 2, fsv: 3, qsl: 3, qmb: 2, vkw: 2, vst: 2, vcd: 2, vsp: 2, vmd: 3, vml: 3, qfs: 5, gsl: 4, gsh: 4, gwl: 3, gtx: 6, gld: 3, obt: 3 };
+const AT = { lws: 4, lwb: 2, lwp: 2, lwk: 2, shot: 3, be: 2, hit: 4, spawn: 2, ex: 2, cx: 2, hl: 3, die: 4, tg: 3, sq: 2, zh: 1, dr: 1, lk: 1, bk: 2, kis: 3, pit: 3, df: 3, dn: 3, al: 3, dy: 3, sv: 2, rc: 2, wt: 4, xj: 4, xr: 3, xh: 3, hxf: 2, hxr: 2, hxe: 2, ych: 3, ycx: 2, yp: 3, ymw: 3, yfl: 3, yfr: 1, ybl: 2, ygf: 3, mwd: 2, mhr: 2, mhm: 2, msz: 3, hsp: 2, hsl: 4, fbn: 4, amd: 2, fsv: 3, qsl: 3, qmb: 2, vkw: 2, vst: 2, vcd: 2, vsp: 2, vmd: 3, vml: 3, qfs: 5, gsl: 4, gsh: 4, gwl: 3, gtx: 6, gld: 3, obt: 3 };
 // 這些事件的 e[1] 不是玩家的編號（是東西的編號、代碼、座標…）：剛好和我的編號一樣也不是我的事
 const THING = new Set(['be', 'ex', 'cx', 'zh', 'dr', 'lk', 'mwd', 'hxe', 'ycx', 'yfr', 'sv', 'ymw', 'yp', 'ycl']);
 // 每個人都會知道的事（擊殺訊息、比賽流程、全場都聽得到的槍響）
@@ -86,12 +88,15 @@ class Track {
     this.skin = false;                                                    // 殺過人（皮行者：手上有剝來的皮）
     this.stunAt = -1e9; this.got = 0;
     this.lar = 0;                                                         // V0.54：臉上戴著半邊面具（看不到他的狀態），估計還擋得掉多少（0 = 沒戴）
+    this.sc = -1; this.scMax = 0; this.body = null; this.scT = -1e9; this.chain = -1; this.chainW = -1;      // V0.63：龍鱗、身體、最後一次看到他受傷、上一下揮的是連段的第幾段（哪一把）
     this.lureTo = -1e9; this.lureFree = -1e9;                             // 被魅惑、嚇跑到什麼時候（頭上看得到）；什麼時候才會再被魅惑（結束後幾秒，遊戲說明寫的）
   }
 }
 
 // 別人頭上的血條畫多長：和 render.js 的 drawBars 用同一套算法（只看得到角色和狀態算得出來的上限）
 // V0.62：這個人頭上有幾片花瓣（快感幾層）
+// V0.63：這個人的龍鱗和身體（msg.wm 的那一列：[誰, 龍鱗, 上限, x1, y1, …]）
+function wyrmOf(msg, id) { const l = msg.wm; if (!l) return null; for (const q of l) if (q[0] === id) return q; return null; }
 function blissOf(msg, id) { const l = msg.bl; if (!l) return 0; for (const q of l) if (q[0] === id) return q[1]; return 0; }
 function barMax(c, bits) {
   let m = c.stats.hp || CFG.MAX_HP;
@@ -185,6 +190,7 @@ function open(id, o) {
       m.alive = (r[6] & FL.ALIVE) !== 0;
       { const q = msg.lar && msg.lar.find((o) => o[0] === id); m.lar = q ? q[2] : 0; }      // V0.54：自己的半邊面具還剩多少
       { const q = msg.mo && msg.mo.find((o) => o[0] === id); m.mo = q ? [q[1], q[2]] : null; }
+      { const q = wyrmOf(msg, id); m.sc = q ? q[1] : -1; m.scMax = q ? q[2] : 0; m.body = q && q.length > 3 ? q.slice(3) : null; }      // V0.63：自己的龍鱗和身體
       m.bl = blissOf(msg, id); look.sw = msg.sw || NONE;      // V0.62：自己身上的快感、誰的頭正在脹（頭上的花瓣和脹大的頭大家都看得到）      // V0.51：停在自己身上的蝴蝶
       m.max = msg.me.mh || (m.c ? barMax(m.c, m.bits) : 100);
       break;
@@ -235,7 +241,7 @@ function open(id, o) {
       const vis = inView(r[1], r[2], EDGE), step = (r[6] & FL.ALIVE) !== 0 && footstep(r, vis, now);
       if (!vis) continue;
       const mq = msg.mo ? msg.mo.find((q) => q[0] === r[0]) : null, c = who[r[0]] || CHARS.at(0), mx = barMax(c, r[8] || 0), seg = Math.min(BARS, Math.max(r[4] > 0 ? 1 : 0, Math.round(BARS * r[4] / mx)));
-      rows.push([r[0], r[1], r[2], r[3], seg, r[5], r[6], r[7] || 0, r[8] || 0, r[9], r[10], lureBits(msg.sx, r[0]), mx, step ? 1 : 0, mq ? [mq[1], mq[2]] : null, msg.lar && msg.lar.some((q) => q[0] === r[0] && q[1] === 1) ? 1 : 0, blissOf(msg, r[0])]);      // 最後一個：停在他身上的蝴蝶（V0.51）
+      rows.push([r[0], r[1], r[2], r[3], seg, r[5], r[6], r[7] || 0, r[8] || 0, r[9], r[10], lureBits(msg.sx, r[0]), mx, step ? 1 : 0, mq ? [mq[1], mq[2]] : null, msg.lar && msg.lar.some((q) => q[0] === r[0] && q[1] === 1) ? 1 : 0, blissOf(msg, r[0]), wyrmOf(msg, r[0])]);      // 最後一個：停在他身上的蝴蝶（V0.51）
     }
     look.myTraps = NONE; if (msg.me.yt && msg.me.yt.length) { look.myTraps = []; for (const t of msg.me.yt) { const b = box.find((q) => q[0] === t[0]); if (b) { ours.add(b[0]); look.myTraps.push({ id: t[0], x: b[1], y: b[2], on: t[1] === 1 }); } } }
     // --- 場上看得到的東西 ---
@@ -260,6 +266,7 @@ function open(id, o) {
     if (msg.kf) for (const s of msg.kf) put({ k: 'flame', id: s[0], x: s[1], y: s[2], ang: s[3], r: s[4], arc: s[5], until: now + s[6], mine: s[7] === 1 });
     if (msg.kz) for (const s of msg.kz) put({ k: 'world', id: s[0], x: s[1], y: s[2], r: s[3], born: now - s[4], until: now + 9, mine: s[6] === 1 });
     if (msg.rg) for (const s of msg.rg) put({ k: 'clot', id: s[0], x: s[1], y: s[2], r: s[3], until: now + s[4], mine: s[5] === 1 });      // V0.43：凝固的血（一圈線，跨過去會變慢）
+    if (msg.vp) for (const s of msg.vp) put({ k: 'venom', id: s[0], x: s[1], y: s[2], ang: s[3], r: s[4], arc: s[5] * 2, until: now + s[6], mine: s[8] === 1 });      // V0.63：地上的毒液（扇形，踩到變慢）
     if (msg.yc) for (const s of msg.yc) put({ k: 'stack', id: s[0], x: s[1], y: s[2], o: s[3], hp: s[4], r: 8, until: now + 9 });
     if (msg.yx) for (const s of msg.yx) put({ k: 'maw', id: s[0], x: s[1], y: s[2], hp: s[4], r: 8, until: now + 9 });
     const nades = msg.g && msg.g.length ? msg.g.filter((g) => inView(g[2], g[3], 4)) : NONE;
@@ -346,6 +353,7 @@ function open(id, o) {
       if (r[7] === ACT.HEFT && t.act !== ACT.HEFT && f.now - t.swT > 1) t.swT = f.now;      // V0.45：走進畫面的時候大劍已經舉著：不知道舉多久了，先當作剛舉
       if (r[7] === ACT.BURY && t.act !== ACT.BURY && f.now - t.swT > 4) t.swT = f.now - 1;      // V0.50：走進畫面的時候已經在拔劍：先當作剛揮完
       t.x = r[1]; t.y = r[2]; t.t = f.now; t.aim = r[3]; t.w = r[5]; t.fl = r[6]; t.act = r[7]; t.bits = r[8]; t.sx = r[9] === undefined ? null : r[9]; t.sy = r[10] === undefined ? null : r[10]; t.lx = r[11]; t.mo = r[14]; t.bl = r[16] || 0;
+      { const q = r[17]; if (q) { if (t.sc >= 0 && q[1] < t.sc) t.scT = f.now; t.sc = q[1]; t.scMax = q[2]; t.body = q.length > 3 ? q.slice(3) : null; } else { t.sc = -1; t.body = null; } }      // V0.63
       // 戴著半邊面具（V0.54）：沒有血條可以看，留著自己估的（沒看過這個人 = 當作滿的）
       if (r[15]) { if (!t.lar) { t.lar = LAR; if (t.t0 === undefined || t.hp <= 0) t.hp = t.max = r[12]; } t.hp = Math.max(1, Math.min(t.hp, t.max || r[12])); t.seg = Math.max(1, Math.round(BARS * t.hp / (t.max || r[12]))); t.t0 = f.now; t.alive = alive; t.seen = true; t.at = f.now; continue; }
       t.lar = 0; t.t0 = f.now;
@@ -392,7 +400,7 @@ function open(id, o) {
           if (k.kind === 'shed' && e[2] === 1) t.skin = false;
           if (e[2] === 1 && k.distance && k.speed) { t.rush = { k, t: now, x: t.x, y: t.y }; } }
         return;
-      case 'sw': case 'gsw': if (t) t.swT = now; return;                     // gsw：V0.45，大劍開始舉
+      case 'sw': case 'gsw': if (t) { t.swT = now; if (e[0] === 'sw') { t.chain = e[3]; t.chainW = e[2]; } } return;                     // gsw：V0.45，大劍開始舉
       case 'shot': if (t) t.shotT = now; return;
       case 'qsl': if (t && t.c && t.c.slide) { if (e[5]) { t.swT = -1e9; t.shotT = -1e9; } t.rush = { k: t.c.slide, t: now, x: e[3], y: e[4] }; } return;      // V0.43：滑步把收尾取消掉，馬上又能出手；滑多遠是固定的
       case 'hxf': look.hexed[e[1]] = now; if (t) t.shotT = now; return;      // 魔彈從法陣射出來：還沒看過本人也知道是誰射的
@@ -410,6 +418,7 @@ function open(id, o) {
       case 'la': if (t) { t.stunTo = Math.max(t.stunTo, now + e[2]); t.stunAt = now; } return;
       case 'hit':
         if (t && t.lar) { const n = Math.min(t.lar - 1, e[3]); t.lar -= n; t.hp = Math.max(1, t.hp - Math.max(0, e[3] - n)); return; }      // V0.54：先扣他的面具（還戴著就至少剩 1）
+        if (t && e[3] > 0) t.scT = now;
         if (t) { t.hp -= e[3]; if (e[2] === id && e[3] > 0) t.arm = e[12] > 0 ? Math.max(0, (t.arm || 30) - e[12]) : (e[8] === 2 ? t.arm : 0); }
         return;
       case 'die':
@@ -417,6 +426,9 @@ function open(id, o) {
         { const q = look.tracks.get(e[2]); if (q && q !== t) q.skin = true; }            // 殺了人的皮行者手上會有一張皮（擊殺訊息大家都看得到）
         return;
       case 'spawn': if (t) { t.alive = true; t.hp = t.max; t.arm = 0; t.lar = 0; } return;
+      case 'lws': if (t) { t.scT = now; if (t.sc >= 0) t.sc = Math.min(t.sc, e[3]); } return;      // V0.63：打在龍鱗上、碎了、長回來
+      case 'lwb': if (t) { t.scT = now; if (t.sc >= 0) t.sc = 0; } return;
+      case 'lwg': if (t && t.sc >= 0) t.sc = t.scMax; return;
       case 'hfg': if (t && t.lar) t.lar = LAR; return;                         // V0.54：又撿了一個，補滿
       case 'left': look.tracks.delete(e[1]); return;
     }

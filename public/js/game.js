@@ -137,6 +137,8 @@
   function bctx(quiet) { BCTX.me = Net.myId; BCTX.quiet = !!quiet; return BCTX; }
   // V0.62（快樂玫瑰）：快感、技能、越脹越大的頭都在 public/js/bloom.js；事件格式在 server/rose.js 開頭。用同一個 ctx
   var BL = PA.Bloom;
+  // V0.63（林德蠕龍）：身體、龍鱗、毒液都在 public/js/wyrmfx.js；事件格式在 server/lindworm.js 開頭。用同一個 ctx
+  var WY = PA.WyrmFX;
   // V0.36（神父）：巨錘、釘與 Close、審判、受刑吧、Shift+Delete、系統視窗都在 public/js/liturgy.js；事件格式在 server/priest.js 開頭
   var LT = PA.Liturgy, TCTX = { V: V, entOf: entOf, posOf: posOf, charOfId: charOfId, nameOf: nameOf, HUD: HUD, me: 0, quiet: false };
   function tctx(quiet) { TCTX.me = Net.myId; TCTX.quiet = !!quiet; return TCTX; }
@@ -387,6 +389,7 @@
       if (LV && vp0 && PA.CHARACTERS.at((entOf(id) || {}).ch || 0).scales) LV.scales(hx, hy, dir, absorbed - hbAbs);      // 巨獸鱗片（V0.19）：從身上剝落
       if (mine && seen) FX.dmg(hx + 6, hy + 5, '甲 ' + (absorbed - hbAbs), '#7fc8ff', 0.8);
     }
+    if (WY && (dmg > 0 || absorbed > 0) && WY.isWyrm(charOfId(id))) WY.onHurt(id, hx, hy, dir, dmg, t, bctx(quiet));      // V0.63：挨打的是林德蠕龍——沒打在龍鱗上的是打在肉上的聲音
     if (dmg <= 0) { if (res === 2 && seen) FX.number(hx, hy, '擋下', '#9fd0e8', 0.9); return; }
     if (Wd && Wd.leech && att && id !== att) {          // 會吸血的武器（利爪）：血被抽向攻擊者
       var lp = posOf(att); if (lp) FX.bloodDrain(hx, hy, lp.x, lp.y - 2);
@@ -564,6 +567,8 @@
       DS.onHit(hxk, hx, hy, dir, dmg, mine, t, id === me);
     } else if (CO && Wd && (Wd.heft || hw === PA.weaponConfig.crashW)) {      // 歌利亞（V0.45）：大劍、被推去撞牆
       CO.onHit(hw, hx, hy, dir, dmg, res, mine, id === me);
+    } else if (WY && Wd && (Wd.id === 'wyrmclaw' || Wd.breath || Wd.id === 'venom')) {      // 林德蠕龍（V0.63）：前爪、尾掃、毒液吐息、中毒的一跳
+      WY.onHit(Wd.id === 'venom' ? 'venom' : (Wd.breath ? 'breath' : (av && av.swingW === hw && W[hw].chain[av.swingStep] && W[hw].chain[av.swingStep].tail ? 'tail' : 'claw')), hx, hy, dir, dmg, fin, mine, id === me);
     } else if (BL && ((Wd && Wd.thrill) || hw === PA.weaponConfig.blissW || (ck0 && BL.isMine(ck0)))) {      // 快樂玫瑰（V0.62）：花尾、快感引爆、三種技能
       BL.onHit(ck0 && BL.isMine(ck0) ? ckind : '', hw, hx, hy, dir, dmg, fin, mine, id === me);
     } else if (EL && ((Wd && Wd.moth) || hw === PA.weaponConfig.mothW || (ck0 && EL.isMine(ck0)))) {      // 女妖（V0.51）：咒言、死蝶引爆、三種技能
@@ -661,6 +666,7 @@
       if (skill === 'execute') FX.dmg(hx, hy - 4, dmg + '!', crit ? CRIT_COL : '#ff5a5f', dmg >= 75 ? 2.5 : 2.1);
       else if (skill === 'dragon') FX.dmg(hx, hy - 4, dmg + '!', crit ? CRIT_COL : '#ff8a3c', 1.7 + dmg / 160);
       else if (skill === 'deathfog') dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#b668e8', 1, false);
+      else if (skill === 'venom') dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#7fd04a', 0.85, false);      // 中毒（V0.63）
       else if (skill === 'bleed') dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#c8102e', 0.85, false);
       else if (river) dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#ff6b7a', 1, false);
       else if (ckind === 'gnaw') dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#ff6b7a', 1.3, false);
@@ -686,7 +692,7 @@
       else if (fin && skill) FX.dmg(hx, hy - 4, dmg + '!', crit ? CRIT_COL : (skill === 'charskill' ? (ckind === 'hurl' ? (ruinOf(att) ? '#ff5a6a' : '#9fd8ff') : (GK[ckind] ? '#ffd84a' : (ckind === 'doom' ? '#dfe9d8' : '#e5484d'))) : '#ff8a3c'), skill === 'charskill' ? (ckind === 'sever' ? 2.8 : 2.3) : 1.9);
       else dmgNumber(id, att, dmg, hx, hy, col, 1 + dmg / 60, crit);
     }
-    if (id === me) { if (skill !== 'deathfog' && skill !== 'bleed' && skill !== 'hexfire' && skill !== 'hellfire' && !(ckind === 'homura' && dmg < 10) && skill !== 'nailpursuit' && !river && !lichDot && !mistTick && skill !== 'undying' && ckind !== 'torrent' && ckind !== 'abyss') { FX.shake(Math.min(14, 2 + dmg / 10), 0.18); Audio.play('hurt'); } HUD.hurt(dmg); }
+    if (id === me) { if (skill !== 'deathfog' && skill !== 'bleed' && skill !== 'venom' && skill !== 'hexfire' && skill !== 'hellfire' && !(ckind === 'homura' && dmg < 10) && skill !== 'nailpursuit' && !river && !lichDot && !mistTick && skill !== 'undying' && ckind !== 'torrent' && ckind !== 'abyss') { FX.shake(Math.min(14, 2 + dmg / 10), 0.18); Audio.play('hurt'); } HUD.hurt(dmg); }
     if (att === me && id !== me) {
       hitMark = 0.22; killMark = false; critMark = crit;
       if (combo === 3 || combo === 5 || combo === 10 || (combo > 10 && combo % 5 === 0)) Audio.play('combo', undefined, undefined, combo);
@@ -1052,6 +1058,7 @@
       case 'sw': {                                        // ['sw', id, 武器, 連段第幾下, 是不是收尾, 盾擊（V0.7.2：超速進擊中）]
         v = V(id); v.swingT = t; v.swingW = e[2]; v.swingStep = e[3] || 0; v.swingFin = !!e[4]; v.arcDone = false; v.swingBash = !!e[5];
         if (MQ && W[e[2]] && W[e[2]].form) { MQ.onSwing(id, e[2], t, pctx(quiet)); break; }      // 變幻莫測（V0.43）
+        if (WY && W[e[2]] && (W[e[2]].id === 'wyrmclaw' || W[e[2]].breath)) { WY.onSwing(id, entOf(id), W[e[2]], v.swingStep, t, bctx(quiet)); break; }      // 前爪、尾掃、毒液吐息（V0.63）：自己的聲音
         if (BL && W[e[2]] && W[e[2]].thrill) BL.onSwing(id, entOf(id), W[e[2]], t, bctx(quiet));      // 花尾（V0.62）：抽出去的那一段藤
         v.swingSide = (v.swingStep & 1) ? -1 : 1;         // 左右交替（拳頭：左、右、左、右）
         if (W[e[2]] && W[e[2]].fists) v.swingSide = -v.swingSide;
@@ -1355,6 +1362,10 @@
       case 'Lt': case 'Lm': case 'Lb': case 'Lw': case 'Lq': case 'Lp': case 'Lk': case 'Lh': case 'Lr': case 'Lg': case 'Ln':      // V0.59：休閒樓層（格式在 server/lounge.js）
       case 'Nt': case 'Np': case 'Nm': case 'Nb': case 'Ns': case 'Nq': case 'Nl': case 'Nw':      // V0.58：賭場的小東西（格式在 server/nook.js）
       case 'cg': case 'cf': case 'cl': case 'ck': if (PA.Casino) PA.Casino.onEvent(e, t); break;      // 賭場（V0.56；事件格式在 server/casino.js）：被擋在門外、到了另一層、電梯出發、上鎖
+      // 林德蠕龍（V0.63；事件格式在 server/lindworm.js）
+      case 'lws': case 'lwb': case 'lwg': case 'lwi': case 'lwp': case 'lwv': case 'lwo': case 'lwk': case 'lwx':
+        if (WY) WY.onEvent(e, t, bctx(quiet));
+        break;
       // 快樂玫瑰（V0.62；事件格式在 server/rose.js）
       case 'jba': case 'jbh': case 'jbx': case 'jrf': case 'jpp':
         if (BL) BL.onEvent(e, t, bctx(quiet));
@@ -1667,6 +1678,7 @@
         var plunge = !!PA.Tokyo && PA.Tokyo.fell(dw);      // V0.60：掉下東京塔——半空不留屍體、不噴血，落地才有（tkl）
         addCorpse(dx, dy, ddir, t, (id - 1) % 16, heavy ? 14 : 7, Net.roster[id] ? Net.roster[id].ch : 0, id);
         if (((DS && DS.isShooter(charOfId(id))) || (GS && GS.isWalker(charOfId(id))) || (LV && LV.isSerpent(charOfId(id))) || (YU && YU.isFiend(charOfId(id))) || (KG && KG.isMiko(charOfId(id))) || (FN && FN.isFate(charOfId(id))) || (MQ && MQ.isPhantom(charOfId(id))) || (EN && EN.isLead(charOfId(id))) || (EL && EL.isBanshee(charOfId(id))) || (BL && BL.isRose(charOfId(id)))) && (ent = entOf(id))) corpses[state.corpseN - 1].face = LV && LV.standOf(charOfId(id)) ? LV.row(ent, V(id)) : ((Math.round(ent.aim / (Math.PI / 4)) % 8) + 8) % 8;      // 魔彈射手（V0.16）：照倒下時的方向播倒下的動畫
+        if (WY && WY.isWyrm(charOfId(id))) { ent = entOf(id); if (ent) corpses[state.corpseN - 1].face = ((Math.round(ent.aim / (Math.PI / 4)) % 8) + 8) % 8; WY.onDeath(corpses[state.corpseN - 1], id, ent, t); }      // V0.63：倒下那一刻每一節身體在哪裡
         if (KG && KG.isMiko(charOfId(id)) && (ent = entOf(id))) corpses[state.corpseN - 1].set = PA.CHARACTERS.setOfBits(charOfId(id), ent.ps || 0) === 1 ? 1 : 0;      // V0.27：和魂、荒魂倒下的樣子不一樣
         if (EL && EL.isBanshee(charOfId(id)) && (ent = entOf(id))) corpses[state.corpseN - 1].tear = EL.tierOf(PA.CHARACTERS.tearsOfBits(charOfId(id), ent.ps || 0));      // V0.51：倒下時裙襬有多長
         if (MQ && MQ.isPhantom(charOfId(id)) && (ent = entOf(id))) corpses[state.corpseN - 1].scar = PA.CHARACTERS.lureOf(ent.lx || 0).scar;      // V0.43：面具碎了的倒下的樣子不一樣
@@ -1913,6 +1925,7 @@
     if (YU && sw.id === 'birch') { YU.swing(e, v, r); return; }           // 樺樹枝（V0.21）：五、六根細枝各拖一道弧
     if (KG && sw.id === 'gohei') { KG.swing(e, v, r, charOfId(pid)); return; }      // 御幣（V0.27）：甩開的紙垂；荒魂時是燒著的
     if (GS && sw.id === 'boneclaw') { GS.swing(e, v, r); return; }        // 骨爪（V0.17）：三道平行的爪痕，第三下往前撕開
+    if (WY && (sw.id === 'wyrmclaw' || sw.breath)) { WY.swing(e, v, r, sw, step); return; }      // 林德蠕龍（V0.63）：三道爪痕、尾掃的一圈塵土
     if (sw.body) {                                         // 拳腳（V0.9.2）：拳是一道短短的紫光，踢是一大片掃過去的弧、腳尖揚塵
       var kr = r + (step && step.range ? step.range : 0);
       if (step && step.kick) {
@@ -2117,6 +2130,7 @@
       if (DS && (e.lx || DS.isShooter(shownAs(e)))) DS.ambient(e, v, t, shownAs(e));      // V0.16：魔彈射手身邊的藍火星、身上燒著藍黑色火焰的人
       if (YU && (e.lx || YU.isFiend(shownAs(e)))) YU.ambient(e, v, t, shownAs(e));      // V0.21：麻袋漏的煤渣、化煙、拆禮物的紙屑；煤炭的火星、雪橇的雪、彩燈的火花（任何角色）
       if (CO) CO.ambient(e, v, t, shownAs(e));            // V0.45：拖地的大劍、被推著滑的火花、落地後的氣流
+      if (WY) WY.ambient(e, v, t, shownAs(e));            // V0.63：爬行時前爪扒起來的塵土
       if (BL) BL.ambient(e, v, t, shownAs(e));            // V0.62：偶爾掉一片花瓣、被盯上的人頭上冒的點
       if (EL) EL.ambient(e, v, t, shownAs(e));            // V0.51：飄過的地方落下的碎光、哭的時候湧出來的蝴蝶
       if (EN) EN.ambient(e, v, t, shownAs(e));            // V0.47：演奏中，樂團身邊冒出來的音符
@@ -2307,6 +2321,7 @@
     if (PA.Tokyo) PA.Tokyo.update(FX.stopped ? 0 : dt, t, me, state.ents);      // 東京（V0.60）
     if (PA.OperaHouse) PA.OperaHouse.update(FX.stopped ? 0 : dt, t);      // 歌劇院的水晶燈（V0.54）
     if (PA.Casino) PA.Casino.update(dt, t, me);           // 賭場的門、小地圖、大地圖（V0.56）
+    if (WY) WY.update(FX.stopped ? 0 : dt, t, state.ents);            // 林德蠕龍的特效（V0.63）
     if (BL) BL.update(FX.stopped ? 0 : dt, t, state.ents);            // 快樂玫瑰的特效（V0.62）
     if (EL) EL.update(FX.stopped ? 0 : dt, t, state.ents);            // 女妖的特效（V0.51）
     if (EN) EN.update(dt, t);                             // 樂團指揮的特效、樂曲（V0.47）
@@ -2415,6 +2430,7 @@
       h.yu = mm.yu || null; h.yl = mm.yl || null; h.stk = YU ? YU.myStacks().length : 0;
       // V0.27（巫女）：of 供奉幾層（undefined = 沒有這個被動）、mm [神樂, 無我, 被絲線束縛, 荒魂的火, 切換中 還剩幾秒]
       h.go = CO ? CO.hudOf(mm) : null;                    // V0.45（歌利亞）：請求、勇士歌利亞還剩幾秒、有沒有隊友（格式在 colossus.js 的 hudOf）
+      h.wyrm = WY ? WY.hudOf(mm, t) : null;               // V0.63（林德蠕龍）：龍鱗、中毒、踩在毒液上（格式在 wyrmfx.js 的 hudOf）
       h.bloom = BL ? BL.hudOf(mm) : null;                 // V0.62（快樂玫瑰）：身上的快感、狂喜與戒斷、定身；自己是快樂玫瑰：幾個人滿層了（格式在 bloom.js 的 hudOf）
       h.elegy = EL ? EL.hudOf(mm) : null;                 // V0.51（女妖）：淚水、下一發、身上的蝴蝶、不能回復（格式在 elegy.js 的 hudOf）
       h.mae = EN ? EN.hudOf(mm) : null;                   // V0.47（樂團指揮）：指揮台、完整演出、建議；我方敵方的樂章（格式在 ensemble.js 的 hudOf）
@@ -2444,6 +2460,7 @@
     if (PA.Tokyo) PA.Tokyo.reset();                      // V0.60
     if (PA.OperaHouse) PA.OperaHouse.reset();            // V0.54
     if (PA.Casino && full) PA.Casino.reset();            // V0.56
+    if (WY) WY.reset();                                  // V0.63
     if (BL) BL.reset();                                  // V0.62
     if (EL) EL.reset();                                  // V0.51
     if (EN) EN.reset();                                  // V0.47

@@ -188,7 +188,7 @@ function install(Room, T) {
 
   // ------------------------------------------------------------------ 出擊：把隊友擲出去
   P.tossable = function (p, q, far) {
-    return q !== p && q.alive && !q.gone && !q.zb && !q.bo && this.ally(p, q) && !q.air && !q.grabbedBy && !q.fs && !q.pin && !q.nl && !q.xh && !q.bind && !q.gs && !q.bury && !q.lf && !q.pod && Math.hypot(q.x - p.x, q.y - p.y) <= far;
+    return q !== p && q.alive && !q.gone && !q.zb && !q.bo && this.ally(p, q) && !q.air && !q.grabbedBy && !q.fs && !q.pin && !q.nl && !q.xh && !q.bind && !q.gs && !q.bury && !q.lf && !q.pod && !q.chr.wyrm && Math.hypot(q.x - p.x, q.y - p.y) <= far;      // V0.63：拖著長身體的丟不出去
   };
   P.startGoliath = function (p, slot, k, now, ev) {
     const u = uidOf(k, slot), key = cdKey(k, slot);
@@ -210,7 +210,10 @@ function install(Room, T) {
       const a = Math.atan2(q.y - p.y, q.x - p.x), d = Math.hypot(q.x - p.x, q.y - p.y) + Math.abs(T.angDiff(a, p.aim)) * 8;
       if (d < bd) { bd = d; best = q; }
     }
-    if (!best) { ev(6, 0); return true; }                // 身邊沒有隊友：不發動、不進冷卻
+    if (!best) {                                         // 身邊沒有隊友：不發動、不進冷卻
+      for (const q of this.players.values()) if (q !== p && q.alive && !q.gone && q.chr.wyrm && this.ally(p, q) && Math.hypot(q.x - p.x, q.y - p.y) <= k.range + PR + q.chr.wyrm.r) { this.events.push(['lwx', p.id, q.id]); break; }      // V0.63：身邊只有林德蠕龍——「太長了」
+      ev(6, 0); return true;
+    }
     p.ask = { q: best.id, qsid: best.sid, until: now + k.ask, k, slot, uid: u, key, ok: 0 };
     ev(3, best.id);
     return true;

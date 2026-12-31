@@ -66,7 +66,7 @@ function install(Room, T) {
       if (this.tkSafe(p)) { this.tkBoard(p, now); continue; }
       p.tkb = 0;
       if (p.air || p.grabbedBy || p.pin || p.orb || p.fur) continue;      // 在空中、位置由別人決定：等結束那一刻再看
-      if (this.map.sunk(p.x, p.y) > S.K.fall.lip) { this.tkFall(p, now); continue; }
+      if (this.map.sunk(p.x, p.y) > (p.lw ? this.wyrmLip(p, S.K.fall.lip) : S.K.fall.lip)) { this.tkFall(p, now); continue; }      // V0.63：拖著長身體的離邊緣很近就滑下去
       this.tkHop(p, now);
     }
     for (let i = S.bodies.length - 1; i >= 0; i--) if (now >= S.bodies[i].at - EPS) this.tkLand(S.bodies.splice(i, 1)[0], now);
@@ -139,7 +139,7 @@ function install(Room, T) {
   const side = (K, y) => (y < (K.train.y0 + K.train.y1 + 1) * TILE / 2 ? K.train.y0 * TILE - 11 : (K.train.y1 + 1) * TILE + 11);
   P.tkArrive = function (now) {
     const S = this.tk, K = S.K, hit = [];
-    for (const p of this.players.values()) if (p.alive && !p.gone && !p.air && !p.tkr && K.onTrack(p.x, p.y)) hit.push(p);
+    for (const p of this.players.values()) if (p.alive && !p.gone && !p.air && !p.tkr && (K.onTrack(p.x, p.y) || (p.lw && this.wyrmOnTrack(p, K)))) hit.push(p);      // V0.63：身體的任何一節還在軌道上也算
     for (const p of hit) {
       if (!p.alive || this.tkSaved(p, now, p.x, side(K, p.y))) continue;
       S.crushed++; this.kill(p, this.tkCredit(p, now), { w: TRAIN_W, dir: 0, sure: true });

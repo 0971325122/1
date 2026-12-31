@@ -179,6 +179,7 @@
     Net.lm = null; Net.lar = null;                        // V0.54（歌劇院）
     Net.mo = [];                                          // V0.51（女妖）
     Net.bl = []; Net.sw = [];                             // V0.62（快樂玫瑰）
+    Net.lw = []; Net.vp = [];                             // V0.63（林德蠕龍）
     Net.pd = []; Net.vi = null; Net.lo = [];              // V0.47（樂團指揮；格式在 server/maestro.js 開頭）：指揮台、全場的生命、殘血的敵人
     Net.rg = []; Net.kw = []; Net.kf = []; Net.kz = []; Net.yc = []; Net.yb = []; Net.yx = []; Net.yn = []; Net.ytl = {};      // V0.21：煙囪、地上的盒子、咬著人的盒子、聖誕驚魂夜；ytl = 自己和隊友放過的陷阱
     Net.hc = null; Net.hb = null; Net.hp = null;          // V0.16：射擊法陣、會轉彎的魔彈、傾洩魔彈
@@ -714,6 +715,7 @@
     if (s.tk && PA.Tokyo) PA.Tokyo.sync(s.tk, s.me);      // V0.60（東京）：電車的階段——要在移動預測之前（車身擋不擋人）
     Net.lm = s.lm || null; Net.lar = s.lar || null; if (PA.OperaHouse && PA.MAP.opera) PA.OperaHouse.wreckage();      // V0.54（歌劇院；格式在 server/opera.js 開頭）：水晶燈、誰戴著半邊面具
     Net.bl = s.bl || []; Net.sw = s.sw || [];             // V0.62（快樂玫瑰；格式在 server/rose.js 開頭）：每個人身上的快感、正在脹大的頭
+    Net.lw = s.wm || []; Net.vp = s.vp || [];      // V0.63（林德蠕龍；格式在 server/lindworm.js 開頭）：每一隻的龍鱗和身體（快照的 wm；lw 是賭場休閒樓層的）、地上的毒液
     Net.mo = s.mo || [];                                  // V0.51（女妖；格式在 server/banshee.js 開頭）：停在每個人身上的蝴蝶
     Net.pd = s.pd || []; Net.vi = s.vi || null; Net.lo = s.lo || [];      // V0.47（樂團指揮；格式在 server/maestro.js 開頭）
     Net.rg = s.rg || [];                                  // V0.43（魅影；格式在 server/phantom.js 開頭）：凝固的血

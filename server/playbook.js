@@ -510,6 +510,7 @@ BOOK.fortuna = {
 
 require('./playbook-more.js')(BOOK, { about, USE });      // 另外八個角色
 require('./playbook-rose.js')(BOOK, { about, USE });      // V0.62：快樂玫瑰（也把「遇到她怎麼打」補進每個角色的 vs）
+require('./playbook-wyrm.js')(BOOK, { about, USE });      // V0.63：林德蠕龍（一樣把「遇到牠怎麼打」補進每個角色的 vs）
 
 // V0.47.1：他手上的武器是不是法術（重甲擋不擋得住）
 const magicArm = (t) => { const w = WEAPONS[t.w]; return !!w && STATUS.MAGIC.weapon[w.id] === 1; };

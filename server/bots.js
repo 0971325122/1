@@ -129,7 +129,10 @@ const ARCHETYPES = [
   { c: 'banshee', t: 'flash', e: { h: 'helmet', b: 'light_vest', x: 'mobility' }, boss: false },
   // V0.62：快樂玫瑰
   { c: 'happyrose', t: 'flash', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' }, boss: false },
-  { c: 'happyrose', t: 'smoke', e: { h: 'helmet', b: 'light_vest', x: 'mobility' }, boss: false }
+  { c: 'happyrose', t: 'smoke', e: { h: 'helmet', b: 'light_vest', x: 'mobility' }, boss: false },
+  // V0.63：林德蠕龍
+  { c: 'lindworm', t: 'smoke', e: { h: 'helmet', b: 'heavy_vest', x: 'mobility' }, boss: false },
+  { c: 'lindworm', t: 'frag', e: { h: 'tac_helmet', b: 'heavy_vest', x: 'mobility' }, boss: false }
 ];
 const NAMES = ['鐵鴉', '灰狼', '赤狐', '黑熊', '夜梟', '石蜥', '鋼蠍', '野豬', '雪豹', '毒蛇', '獵鷹', '狂牛', '銀蛛', '鐵鯊', '刺蝟'];
 const NAME_PREFIX = '電腦·';
@@ -340,6 +343,7 @@ class Bot {
     this.order = null; this.odSpot = null;              // V0.42：隊長的指令（server/orderbot.js）
     this.swapAt = 0;                                    // 下一次換技能組的時間（V0.8，有兩套技能的角色）
     this.giftAt = 0; this.flueAt = 0; this.boxOk = new Map();      // V0.21（聖誕魔人）：下一次處理禮物、鑽煙囪；每個盒子上不上當
+    this.wyGo = null; this.wySq = null; this.wyTried = null;      // V0.63：繞過／擠過敵方林德蠕龍的身體
     this.wasAlive = false;
     this.visible = [];
   }
@@ -381,7 +385,7 @@ class Bot {
       const hw = CFG.VIEW_W / 2 * z + this.L.viewPad + (sniper ? 60 : 0), hh = CFG.VIEW_H / 2 * z + 30 + this.L.viewPad + (sniper ? 60 : 0);
       if (Math.abs(dx) > hw || Math.abs(dy) > hh) return false;
     }
-    if (!room.map.lineOfSight(p.x, p.y, q.x, q.y)) return false;
+    if (!(q.lw ? room.losTo(p.x, p.y, q) : room.map.lineOfSight(p.x, p.y, q.x, q.y))) return false;      // V0.63：拖著長身體的，看得到任何一節就算看得到
     if (room.hazy && room.smoked(p.x, p.y, q.x, q.y)) return false;
     return true;
   }
@@ -534,17 +538,19 @@ class Bot {
     }
 
     if (tgt) {
-      const dx = tgt.x - p.x, dy = tgt.y - p.y, dist = Math.hypot(dx, dy);
+      const tq = tgt.lw && tgt.chr.wyrm && !tgt.wr ? this.wyrmPart(tgt) : tgt;      // V0.63：林德蠕龍——打離我最近、看得到的那一節（每一節都算打中他）
+      const dx = tq.x - p.x, dy = tq.y - p.y, dist = Math.hypot(dx, dy);
       // 預判位置
-      let ax = tgt.x, ay = tgt.y;
+      let ax = tq.x, ay = tq.y;
       if (w.type === 'gun') {
         const tt = dist / (w.bulletSpeed || 500) * this.L.lead;
         ax += this.tvx * tt; ay += this.tvy * tt;
       }
       aimGoal = Math.atan2(ay - p.y, ax - p.x) + this.err;
       this.aimD = dist;                                   // 準心放在目標身上（全員——處刑！的落點）
-      const r = this.fight(tgt, dist, aimGoal, now);
+      const r = this.fight(tq, dist, aimGoal, now);
       bits |= r.bits; move = r.move; sprint = r.sprint;
+      if (r.aim !== undefined) aimGoal = r.aim;           // V0.63：尾掃要把頭轉開
       if (hzMove && !p.hw && !p.chan && !p.chold) { move = hzMove.stay ? null : hzMove; sprint = true; }      // V0.22
     } else {
       const need = hzMove && !p.bag.length && p.hp < p.maxHp * 0.45 ? this.findSupply(now, true, false, false) : null;      // V0.22：手上空著又快死了，先去補血
@@ -556,6 +562,7 @@ class Bot {
       // 沒有目標時：面向移動方向；剛被打就看向攻擊方向
       if (now < this.alertUntil) aimGoal = Math.atan2(this.alertY - p.y, this.alertX - p.x);
       else if (now - this.lastSeenAt < 2) aimGoal = Math.atan2(this.lastY - p.y, this.lastX - p.x);
+      if (p.lwPeek && now < p.lwPeek.until) aimGoal = Math.atan2(p.lwPeek.y - p.y, p.lwPeek.x - p.x);      // V0.63：皮行者多看一眼掉在地上的龍鱗（穿不起來）
       // 有空就裝填
       const a = p.ammo[p.w];
       if (w.type === 'gun' && a && a.mag < w.mag * 0.5 && a.res > 0 && !p.reloadEnd && now - this.lastSeenAt > 0.8) { this.room.onReload(p); this.stats.reloads++; }
@@ -572,6 +579,7 @@ class Bot {
     if (now < this.unstickUntil) mb = this.steerDir(this.unstickDir);
     else if (move) mb = move.dir !== undefined ? this.steerDir(move.dir) : this.follow(move.x, move.y, now);
     if (mb && room.wards.length && this.wardAhead(mb)) mb = 0;      // V0.27：前面是敵方的結界，停在邊界前面，不去撞
+    if (mb && room.anyWyrm) mb = this.wyrmWay(mb, now, tgt);      // V0.63：被敵方林德蠕龍的身體擋住——繞過尾巴，繞不過去就一直擠到翻過去
     bits |= mb;
     if (mb && sprint && !p.ex && p.st > this.spare()) bits |= IN.SPRINT;
     this.checkStuck(mb, now);
@@ -817,6 +825,10 @@ class Bot {
       if (ready && !invuln && !busySwap && dist <= reach + 1 && aimErr < k.bashArc * D2R * 0.4) {
         bits |= IN.FIRE; if (!(this.prevBits & IN.FIRE)) this.stats.shots++;
       }
+    } else if (w.breath || (w.chain && w.chain.some((st) => st.back))) {
+      // V0.63（林德蠕龍）：前爪、尾掃、毒液吐息
+      const o = this.wyrmFight(q, dist, toQ, aimErr, ready && !invuln && !busySwap, now);
+      return { bits: bits | o.bits, move: o.move, sprint: o.sprint, aim: o.aim };
     } else {
       // 近戰：衝上去打（「無止境的飢餓」會讓攻擊距離變長，V0.7.2）
       const reach = w.range * p.hg.rangeMult + PR + (p.muga ? p.muga.k.rangeAdd : 0);
@@ -964,6 +976,81 @@ class Bot {
     return null;
   }
 
+  /*
+   * V0.63（林德蠕龍）
+   * wyrmPart   對手拖著長身體：離我最近、看得到的那一節（頭也算）。回傳一個「位置換成那一節」的替身，其他欄位照舊讀到本人
+   * wyrmWeapon 自己是林德蠕龍：貼身用前爪，搆不到、看得到就換毒液吐息（冷卻快好了才換）
+   * wyrmFight  前爪對準了就揮；輪到第三下（尾掃，朝背後 270°）：120 px 內有人就出手，出手之後把頭轉開讓他落在掃得到的那一邊；吐息對準了就噴
+   * wyrmWay    走路被敵方的身體擋住：尾巴那一頭繞得過去就繞，繞不過去就朝身體一直走（擠滿 squeeze 秒會翻過去），不亂跳
+   */
+  wyrmPart(q) {
+    const p = this.p, map = this.room.map, s = q.lw.seg; let bx = q.x, by = q.y, bd = Math.hypot(q.x - p.x, q.y - p.y), hit = false;
+    if (!map.lineOfSight(p.x, p.y, q.x, q.y)) bd = 1e9;
+    for (let i = 0; i < s.length; i += 2) { const d = Math.hypot(s[i] - p.x, s[i + 1] - p.y); if (d < bd - 3 && map.lineOfSight(p.x, p.y, s[i], s[i + 1])) { bd = d; bx = s[i]; by = s[i + 1]; hit = true; } }
+    return hit ? Object.create(q, { x: { value: bx }, y: { value: by } }) : q;
+  }
+  wyrmWeapon(q, now) {
+    const p = this.p, room = this.room; let claw = -1, puff = -1;
+    for (const i of p.slots) { const w = WEAPONS[i]; if (!room.canCarry(p, i)) continue; if (w.breath) puff = i; else if (w.type === 'melee') claw = i; }
+    if (claw < 0 || puff < 0) return false;
+    let want = claw;
+    if (q) {
+      const t = q.lw && q.chr.wyrm && !q.wr ? this.wyrmPart(q) : q, d = Math.hypot(t.x - p.x, t.y - p.y), C = WEAPONS[claw], B = WEAPONS[puff], near = (C.range + (this.wyrmTail(C) ? 40 : 0)) * p.hg.rangeMult + PR;
+      if (d > near + (p.w === puff ? 0 : 10) && d < B.range * p.hg.rangeMult + 90 && now >= p.nextFire[puff] - 0.5) want = puff;
+    }
+    if (want !== p.w) { room.onSwitch(p, want); this.nextSwitch = now + 0.8 + this.rnd() * 0.3; this.stats.switches++; }
+    return true;
+  }
+  // 下一下前爪是不是輪到尾掃
+  wyrmTail(w) { const p = this.p, c = w.chain; return !!c && p.chainW === w.idx && p.chainStep >= 0 && this.room.time - p.chainAt <= (w.chainKeep || CFG.CHAIN_WINDOW) && !!c[(p.chainStep + 1) % c.length].back; }
+  wyrmFight(q, dist, toQ, aimErr, ok, now) {
+    const p = this.p, room = this.room, w = WEAPONS[p.w], los = room.map.lineOfSight(p.x, p.y, q.x, q.y), sw = p.swing && p.swing.w === p.w ? p.swing : null;
+    let bits = 0, move = null, sprint = false, aim;
+    const fire = () => { bits |= IN.FIRE; if (!(this.prevBits & IN.FIRE)) this.stats.shots++; };
+    if (w.breath) {
+      const reach = w.range * p.hg.rangeMult + PR;
+      if (dist > reach * 0.8 || !los) { move = { x: q.x, y: q.y }; sprint = dist > reach; } else move = this.strafe(toQ, now, 0.5);
+      if (ok && los && dist <= reach - 6 && aimErr < w.arc * D2R * 0.35) fire();
+      return { bits, move, sprint, aim };
+    }
+    const claw = w.range * p.hg.rangeMult + PR, tail = sw ? !!sw.st.back : this.wyrmTail(w);
+    if (dist > claw * 0.75 || !los) { move = { x: q.x, y: q.y }; sprint = dist > claw + 40; } else move = this.strafe(toQ, now, 0.5);
+    if (tail) {
+      const st = w.chain.find((c) => c.back), reach = (w.range + (st.range || 0)) * p.hg.rangeMult + PR;
+      if (sw) aim = normAngle(toQ + Math.PI);             // 揮出去了：頭轉開，正前方 90° 掃不到
+      else if (ok && los && dist <= reach - 4) { fire(); aim = normAngle(toQ + Math.PI); }
+    } else if (ok && los && dist <= claw + 1 && aimErr < (w.arc || 90) * D2R * 0.4) fire();
+    return { bits, move, sprint, aim };
+  }
+  wyrmWay(mb, now, tgt) {
+    const p = this.p, room = this.room, map = room.map;
+    if (this.wyGo) {                                        // 正在繞過尾巴
+      const g = this.wyGo; if (now >= g.until || Math.hypot(g.x - p.x, g.y - p.y) < 6) this.wyGo = null; else { this.stuckAt = now; return this.steerDir(Math.atan2(g.y - p.y, g.x - p.x)); }
+    }
+    const ux = ((mb & IN.RIGHT) ? 1 : 0) - ((mb & IN.LEFT) ? 1 : 0), uy = ((mb & IN.DOWN) ? 1 : 0) - ((mb & IN.UP) ? 1 : 0);
+    for (const w of room.players.values()) {
+      if (!w.lw || !w.chr.wyrm || w === p || w === tgt || !w.alive || w.gone || w.wr || w.air || room.ally(p, w) || room.wyrmOver(p, w)) continue;
+      const W = w.chr.wyrm, s = w.lw.seg, R = W.r + room.walkR(p) + 1.5; let hit = -1, bd = R;
+      for (let i = 0; i < s.length; i += 2) { const ex = s[i] - p.x, ey = s[i + 1] - p.y, d = Math.hypot(ex, ey); if (d < bd && ex * ux + ey * uy > 0) { bd = d; hit = i; } }
+      if (hit < 0) continue;
+      const sq = this.wySq && this.wySq.id === w.id && now < this.wySq.until ? this.wySq : null;
+      if (!sq) {
+        // 剛碰到：尾巴那一頭繞得過去就繞（同一隻三秒內繞過一次還是被擋，就用擠的）
+        const n = s.length, tx = s[n - 2], ty = s[n - 1]; let ex = tx - (n >= 4 ? s[n - 4] : w.x), ey = ty - (n >= 4 ? s[n - 3] : w.y), el = Math.hypot(ex, ey);
+        if (el < 0.5) { ex = tx - w.x; ey = ty - w.y; el = Math.hypot(ex, ey); }
+        const gx = el > 0.5 ? tx + ex / el * (R + 5) : tx, gy = el > 0.5 ? ty + ey / el * (R + 5) : ty, tried = this.wyTried && this.wyTried.id === w.id && now - this.wyTried.t < 3;
+        if (!tried && el > 0.5 && Math.hypot(gx - p.x, gy - p.y) < 64 && Math.hypot(tx - w.x, ty - w.y) > 30 && !map.circleBlocked(gx, gy, PR) && segClear(map, p.x, p.y, gx, gy, PR)) {
+          this.wyGo = { x: gx, y: gy, until: now + 1.2 }; this.wyTried = { id: w.id, t: now }; this.stuckAt = now;
+          return this.steerDir(Math.atan2(gy - p.y, gx - p.x));
+        }
+        this.wySq = { id: w.id, until: now + W.squeeze + 0.8 };
+      }
+      this.stuckAt = now; this.unstickUntil = 0;           // 擠的時候不算卡住：朝那一節一直走
+      return this.steerDir(Math.atan2(s[hit + 1] - p.y, s[hit] - p.x));
+    }
+    return mb;
+  }
+
   awayDir(toQ) {
     // 往後退；後面是牆就往側邊
     const p = this.p, map = this.room.map;
@@ -995,6 +1082,7 @@ class Bot {
   chooseWeapon(q, now) {
     const p = this.p, room = this.room;
     if (!p.slots || now < this.nextSwitch || room.busy(p) || p.swing) return;
+    if (p.chr.wyrm && this.wyrmWeapon(q, now)) return;      // V0.63：兩把都是近戰那一類，照距離換
     let gun = -1, melee = -1;
     for (const i of p.slots) {
       const w = WEAPONS[i];

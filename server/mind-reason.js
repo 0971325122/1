@@ -118,11 +118,17 @@ P.reasonOpen = function (w, now) {
 // 這一題說的是誰：敵人看 foes；「他是誰」問的可能是看起來像隊友的人，直接看畫面上的那個人
 P.reasonWho = function (q, who) { if (!who) return null; const f = this.foes.get(who); if (f) return f; const t = this.look.tracks.get(who); return t ? { t, id: who, lone: true } : null; };
 
+// 角色特色（第 2 批的接點，V0.63 先只有林德蠕龍；打法資料的 reason）：多看到的線索（clues）、盲點（blind：這幾種線索打幾折）
+P.reasonOwn = function (c, f, now) {
+  const own = Book.of(this.look.me.c).reason; if (!own) return;
+  if (own.clues) own.clues(this, c, f, now, Cases.clue);
+  const B = own.blind ? own.blind(this, c, f, now) : null; if (B) for (const q of c.clues) if (B[q.c] !== undefined && !q.own) q.w = Math.round(q.w * B[q.c]);
+};
 P.reasonStep = function (c, now) {
   const R = this.rs, D = Cases.CASES[c.q], f = this.reasonWho(c.q, c.who);
   if (!D.ok(this, c, f, now)) { this.reasonEnd(c, 'moot', now); R.cur = null; R.restAt = now + REST; return; }
   c.slices++; R.stats.slices++;
-  if (c.st === 0) { if (D.clues(this, c, f, now) !== false) { this.reasonHabit(c); c.st = 1; } }
+  if (c.st === 0) { if (D.clues(this, c, f, now) !== false) { this.reasonOwn(c, f, now); this.reasonHabit(c); c.st = 1; } }
   else if (c.st === 1) { if (D.hyps(this, c, f, now) !== false) { this.reasonBelief(c, true); c.st = 2; } }
   else if (c.st === 2) { this.reasonDeny(c, D, f, now); c.st = 3; }
   else if (c.st === 3) { this.reasonAhead(c, D, f, now); c.st = 4; }
@@ -132,7 +138,7 @@ P.reasonStep = function (c, now) {
 P.reasonRush = function (c, now) {
   const R = this.rs, D = Cases.CASES[c.q], f = this.reasonWho(c.q, c.who); c.late = true; R.stats.late++;
   if (!D.ok(this, c, f, now)) { this.reasonEnd(c, 'moot', now); R.cur = null; R.restAt = now + REST; return; }
-  if (c.st <= 1) { if (c.st === 0) { c.rush = true; D.clues(this, c, f, now); this.reasonHabit(c); } c.rush = true; D.hyps(this, c, f, now); this.reasonBelief(c, true); }
+  if (c.st <= 1) { if (c.st === 0) { c.rush = true; D.clues(this, c, f, now); this.reasonOwn(c, f, now); this.reasonHabit(c); } c.rush = true; D.hyps(this, c, f, now); this.reasonBelief(c, true); }
   if (c.st <= 3) this.reasonAhead(c, D, f, now);
   this.reasonPick(c, D, f, now);
 };
@@ -305,6 +311,7 @@ P.reasonWhen = function (now) {
   const H = this.reasonHidden(now, 0); let worst = null, wv = 0.6;
   for (const g of H.list) { const age = now - g.t.t; if (age < GONE || age > 14 || R.once['where:' + g.id] === g.t.t) continue; const v = Cases.weight(this, g); if (v > wv) { wv = v; worst = g; } }
   if (worst) { want('missing', 'where', worst.id); if (b && b.q === 'where' && b.who === worst.id) R.once['where:' + worst.id] = worst.t.t; }      // 同一次不見只問一次
+  { const own = Book.of(L.me.c).reason, w = own && own.when ? own.when(this, now) : null; if (w) want('own', w.q, w.who); }      // 角色自己的特別時機（V0.63：林德蠕龍擋住路的時候、發現自己被磨掉的時候）
   if (T.on && H.n >= 2 && H.n >= H.all - 1 && now - R.teamAt > 20 && now - (C.at.t || 0) < 30) { want('missing', 'team', 0); if (b && b.q === 'team') R.teamAt = now; }      // 幾乎整隊都不見了：他們在計畫什麼（15 秒內不重問）
   return b;
 };

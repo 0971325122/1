@@ -49,8 +49,9 @@ const cc = (k) => about(k).cc >= 0.45;
  *   swig 輪流退下去補血（rule 走多遠划算）         gear 開戰前先撿護甲片   up 他們少人就壓上去  care 每個角色多小心（TEAM）    ctrl 控場、輔助的招對隊友的價值（TEAM_USE）
  *   副詞條： tpick 挑目標  tfoe 對付對手的副詞條  tself 照自己的副詞條打  ward 保護單位身邊留人  nest 開過槍換地方  tworth 破陣者等人多  awe 關鍵招捏著
  *   led 跟著真人打他正在打的人    den 特種佈置好才開戰    stay 指揮不接戰    foil 識破與反制
+ *   bar 林德蠕龍把身體橫在要保護的隊友前面（V0.63，server/mind-wyrm.js 的 wyrmBar）
  */
-const KNOB = { pick: 2, leash: 1, peel: 1.5, guard: 1, chase: 1, cast: 1, follow: 2, multi: 1, lead: 1, post: 2, march: 1, reset: 1, snipe: 1, plan: 1, gate: 1, swap: 1, step: 1, run: 1, lone: 1, early: 1, swig: 2, gear: 1, care: 1, up: 1, rule: 1, ctrl: 1, tpick: 1, tfoe: 1, tself: 1, ward: 1, nest: 1, tworth: 1, awe: 1, led: 1, den: 1, stay: 1, foil: 1 };
+const KNOB = { pick: 2, leash: 1, peel: 1.5, guard: 1, chase: 1, cast: 1, follow: 2, multi: 1, lead: 1, post: 2, march: 1, reset: 1, snipe: 1, plan: 1, gate: 1, swap: 1, step: 1, run: 1, lone: 1, early: 1, swig: 2, gear: 1, care: 1, up: 1, rule: 1, ctrl: 1, tpick: 1, tfoe: 1, tself: 1, ward: 1, nest: 1, tworth: 1, awe: 1, led: 1, den: 1, stay: 1, foil: 1, bar: 1 };
 /*
  * 有隊友在旁邊的時候，跟單挑比要多小心（care）、多積極（push，兩個都是多幾成），以及大招都交出去了要不要先退出來（out）。
  * 單挑的打法資料（playbook）是一對一調的；團戰裡同時有好幾個人在打你，衝太前面的角色要收一點。沒寫的照單挑。
@@ -73,13 +74,15 @@ P.roleOf = function (t) { return this.kindOf(t).main; };
 // ------------------------------------------------------------------ 我們這一隊
 P.squad = function (now) {
   const T = this.tm, L = this.look, m = L.me, out = [], back = L.mode.respawn || CFG.RESPAWN_TIME, mates = this.knownMates(now), men = this.crewNow(now).men, r0 = this.kindOf(m);
-  out.push({ id: m.id, me: true, c: m.c, main: r0.main, card: r0.main, is: r0.is, brief: !!r0.brief, tags: r0.tags, name: r0.name || '', hpf: this.hpf, max: m.max, x: m.x, y: m.y, t: now, alive: true, bits: m.bits, lx: m.lx, man: false });
+  out.push({ id: m.id, me: true, c: m.c, main: r0.main, card: r0.main, flex: r0.flex || '', is: r0.is, brief: !!r0.brief, tags: r0.tags, name: r0.name || '', hpf: this.hpf, max: m.max, x: m.x, y: m.y, t: now, alive: true, bits: m.bits, lx: m.lx, man: false });
   for (const id in L.roster) {
     const r = L.roster[id]; if (r.id === m.id || r.npc || r.owner || !r.c || !(L.mode.coop || (r.team >= 0 && r.team === m.team))) continue;
     const o = mates.find((q) => q.id === r.id), k = o && o.k, h = T.heard[id]; if (k) T.form[id] = { bits: k.bits, lx: k.lx, max: k.max };
     const f = T.form[id] || { bits: 0, lx: 0, max: r.c.stats.hp }, w = this.formOf(r.id, r.c, f.bits, f.lx, k ? k.act : 0), man = men.indexOf(r.id) >= 0, his = man && T.men[id] ? T.men[id].main : '', fell = T.fell[id], alive = !!o || !(fell !== undefined && now - fell < back + 0.5 && !(h && h.t > fell));
-    out.push({ id: r.id, me: false, c: r.c, main: his || w.main, card: w.main, is: w.is, brief: !!w.brief, tags: w.tags, name: w.name || '', hpf: o ? o.hpf : 1, max: f.max || r.c.stats.hp, x: o ? o.x : 0, y: o ? o.y : 0, t: o ? o.t : -1, alive, bits: f.bits, lx: f.lx, man });
+    out.push({ id: r.id, me: false, c: r.c, main: his || w.main, card: w.main, flex: his ? '' : w.flex || '', is: w.is, brief: !!w.brief, tags: w.tags, name: w.name || '', hpf: o ? o.hpf : 1, max: f.max || r.c.stats.hp, x: o ? o.x : 0, y: o ? o.y : 0, t: o ? o.t : -1, alive, bits: f.bits, lx: f.lx, man });
   }
+  // V0.63：定位看隊伍缺什麼的角色（林德蠕龍：坦克／控場）——還在場上的隊友裡另外有坦克、又沒有控場，就當控場。兩隻都是的話編號小的當坦克；大家看到的一樣，算出來就一樣
+  for (const o of out) if (o.flex && o.alive && out.some((q) => q !== o && q.alive && q.main === o.card && !(q.flex && q.id > o.id)) && !out.some((q) => q !== o && q.alive && q.main === o.flex)) o.main = o.flex;
   return out;
 };
 const tough = (o) => o.max * o.hpf + (o.c.resist ? 40 : 0);

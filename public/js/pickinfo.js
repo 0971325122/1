@@ -32,7 +32,8 @@
     goliath: { play: '走最慢、一刀最痛，靠隊友把人按住', hard: 2, dmg: 5, ctl: 3, sup: 2, tone: '#8a5a34', key: '#ff8a3c' },
     conductor: { play: '登上指揮台演奏，讓全隊一起變強', hard: 3, dmg: 1, ctl: 3, sup: 5, tone: '#7c879a', key: '#e6ecf8' },
     banshee: { play: '普攻把蝴蝶掛到人身上，再用技能引爆', hard: 2, dmg: 4, ctl: 3, sup: 1, tone: '#5c7c94', key: '#bfe6ff' },
-    happyrose: { play: '快感疊三層，C 殺一個或 R 亂一群', hard: 2, dmg: 3, ctl: 5, sup: 1, tone: '#7a2a34', key: '#ff8fb0' }
+    happyrose: { play: '快感疊三層，C 殺一個或 R 亂一群', hard: 2, dmg: 3, ctl: 5, sup: 1, tone: '#7a2a34', key: '#ff8fb0' },
+    lindworm: { play: '把身體橫在路上擋人，靠手長和硬撐住', hard: 1, dmg: 2, ctl: 4, sup: 3, tone: '#3f5a3a', key: '#7fd04a' }
   };
   var GUESS = { play: '', hard: 0, dmg: 0, ctl: 0, sup: 0, tone: '#5c5a68', key: '#c9c6d2' };
   function clamp(v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }

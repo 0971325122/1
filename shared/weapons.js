@@ -71,6 +71,10 @@
  *   98    花尾：角色「快樂玫瑰」的專屬武器（charOnly；V0.62）——近戰長鞭，命中有機率附上一層快感（thrill，判定在 server/rose.js）
  *   99    快感引爆（V0.62；R 的引爆造成的傷害與擊殺，weaponConfig.blissW）
  * （V0.62 的程式一律用欄位找：武器的 thrill）
+ *   100   前爪＋尾掃：角色「林德蠕龍」的專屬武器（charOnly；V0.63）——三段循環，第三下是掃過兩側和背後的尾掃（連段的 back）
+ *   101   毒液吐息：林德蠕龍的第二把（V0.63）——往前噴的扇形（武器的 breath：中毒、地上的毒液），不耗彈藥，牆擋得住
+ *   102   中毒（V0.63；毒液吐息的持續傷害與擊殺，weaponConfig.venomW）
+ * （V0.63 的程式一律用欄位找：武器的 breath、連段的 back）
  * 技能代號的 ofKind（V0.8.1）：這個代號固定是哪一種角色技能（擊殺訊息、特效照它找技能，不看格子）
  *
  * 時間單位：秒；距離單位：像素；角度單位：度（arc、spread）
@@ -639,7 +643,30 @@
       arcColor: '#6fbf5a', arcColor2: '#f4f7ea'
     },
     // ------------------------------------------------------------ 99：快感引爆（V0.62）——被動「難以忍受的快感」按 R 引爆造成的傷害與擊殺
-    { id: 'bliss_burst', name: '快感引爆', type: 'skill', skill: 'blissburst' }
+    { id: 'bliss_burst', name: '快感引爆', type: 'skill', skill: 'blissburst' },
+    // ------------------------------------------------------------ 100 ~ 102：林德蠕龍（V0.63）。伺服器邏輯在 server/lindworm.js
+    // 100 前爪＋尾掃。使用者指定：1.1 秒一下、三段循環；第一、二下前爪 32 傷害、80 px、90°；第三下尾掃 44 傷害、半徑 120 px、掃過兩側和背後、把人打退。
+    //   前搖、判定多久、擊退多少、連段記多久是製作端定的。動作畫在角色圖和身體上（body）。
+    //   連段的 back = 這一下的扇形朝背後（尾掃：前爪的 90° 加上 arc 180 = 270°，正前方 90° 掃不到）；chainKeep = 停手幾秒內還接得上下一段（一般武器是 CHAIN_WINDOW）
+    {
+      id: 'wyrmclaw', name: '前爪與尾掃', type: 'melee', key: 0, charOnly: 'lindworm', body: true, trait: '林德蠕龍專屬・手很長・第三下尾掃掃過兩側和背後',
+      damage: 32, range: 80, arc: 90, cooldown: 1.1, windup: 0.32, active: 0.12,
+      knockback: 70, stun: 0, moveMult: 1.0, swingMoveMult: 0.6, chainKeep: 3,
+      arcColor: '#e6dfc4', arcColor2: '#6b8f52',
+      chain: [{}, { left: true }, { tail: true, back: true, dmg: 1.375, range: 40, arc: 180, kb: 5.5, fin: true }]      // 44 = 32 × 1.375；120 = 80 + 40；擊退 385（大約 48 px）
+    },
+    // 101 毒液吐息。使用者指定：1.8 秒一次、往前 160 px 的扇形 45°、24 傷害、中毒 3 秒共 15、地上留一灘毒液 3 秒、踩到緩速 20%、牆與掩體擋得住、不耗彈藥。
+    //   算近戰那一類的揮擊（判定用同一套扇形，牆擋得住）：不是「射出去的普攻」，所以近戰競技照樣帶著、盾牌照近戰擋。
+    //   breath：poison 中毒一共多少傷害、poisonTime 幾秒、tick 每幾秒一跳；pool 地上的毒液留幾秒、slow 踩到緩速幾成
+    {
+      id: 'venombreath', name: '毒液吐息', type: 'melee', key: 0, charOnly: 'lindworm', body: true, crit: 0, trait: '林德蠕龍專屬・扇形毒霧・中毒並留下毒液',
+      damage: 24, range: 160, arc: 45, cooldown: 1.8, windup: 0.4, active: 0.2,
+      knockback: 0, stun: 0, moveMult: 1.0, swingMoveMult: 0.5,
+      arcColor: '#2f7d32', arcColor2: '#7fd04a',
+      breath: { poison: 15, poisonTime: 3, tick: 0.5, pool: 3, slow: 0.2 }
+    },
+    // 102 中毒（V0.63）：毒液吐息的持續傷害與擊殺
+    { id: 'venom', name: '中毒', type: 'skill', skill: 'venom' }
   ];
   // 武器的 bleed 換算成流血那一套用的欄位（server/room.js 的 applyBleed）
   WEAPONS.forEach(function (w) { if (w.bleed) { w.bleed.bleedDps = w.bleed.damage / w.bleed.time; w.bleed.bleedTime = w.bleed.time; w.bleed.bleedTick = w.bleed.tick; } });
@@ -1002,7 +1029,8 @@
       { name: '黑鐵巨人', loadout: { c: 'goliath', t: 'flash', e: { h: 'helmet', b: 'heavy_vest', x: 'mobility' } } },
       { name: '各就各位', loadout: { c: 'conductor', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } },
       { name: '未編成的輓歌', loadout: { c: 'banshee', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } },
-      { name: '小腦袋瓜', loadout: { c: 'happyrose', t: 'flash', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } }
+      { name: '小腦袋瓜', loadout: { c: 'happyrose', t: 'flash', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } },
+      { name: '此路不通', loadout: { c: 'lindworm', t: 'smoke', e: { h: 'helmet', b: 'heavy_vest', x: 'mobility' } } }
     ],
     /*
      * 舊配置（V0.6 以前：自己搭配主武器 p、副武器 s、拳頭技能 k，角色 c 可能是已經退役的「預設角色」）自動換成一個正式角色：
@@ -1138,6 +1166,7 @@
     nailW: WIDX.nail_pursuit, severW: WIDX.char_skill_sever,      // V0.9.5：釘子追擊、C 的強化版
     mothW: WIDX.moth_burst,                                       // V0.51：死蝶引爆
     blissW: WIDX.bliss_burst,                                     // V0.62：快感引爆
+    venomW: WIDX.venom,                                           // V0.63：中毒
     crashW: WIDX.shield_crash,                                    // V0.45：被大劍推去撞牆
     mountW: WIDX.char_skill_mount,                                // V0.11：騎在馬上撞到人
     coalW: WIDX.gift_coal, prankW: WIDX.gift_prank,               // V0.21：禮物裡的煤炭、整人玩具

@@ -57,6 +57,7 @@ P.zonesNow = function (now) {
       case 'pit': dps = 26; from = h.from; break;
       case 'pour': dps = 110; from = h.from; break;
       case 'flame': dps = 12; break;
+      case 'venom': if (!m.c.dragonkin && !m.c.unshaken) dps = 6; break;      // V0.63：地上的毒液（扇形）——踩到慢兩成
       case 'clot': if (Math.abs(hyp(h.x - m.x, h.y - m.y) - h.r) < 26) dps = 5; break;      // V0.43：凝固的血是一圈線，跨過去才會變慢；已經在圈裡、圈外很遠的時候不用管
       case 'world': dps = now - h.born < 0.9 ? 120 : 20; break;
       case 'stain': { const s = this.shun(h); if (s) { const z = area(out, h.x, h.y, h.r + s[0]); z.dps = s[1]; z.to = h.until - now; } continue; }      // 血跡：血宴君王會走過來收
@@ -115,11 +116,13 @@ const dirOf = (x, y) => { let i = Math.round(Math.atan2(y, x) / (Math.PI / 4)); 
 P.lay = function (di, run, from) {
   const m = this.look.me, map = this.look.map, sp0 = this.spd * (run ? CFG.SPRINT_MULT : 1);
   if (!from) { PX[0] = m.x; PY[0] = m.y; from = 0; }
-  const G = gapsOf(map); let x = PX[from], y = PY[from], moved = 0;
+  const G = gapsOf(map), W = this.wy.walls; let x = PX[from], y = PY[from], moved = 0;
   for (let s = from + 1; s <= S; s++) {
     if (di) {
       const sp = (s * SH <= this.slowT + 0.05 ? this.spd * this.slowK : sp0) * SH, q = s < 3 ? glide(map, G, x, y, DX[di] * sp, DY[di] * sp) : drift(G, x, y, DX[di] * sp, DY[di] * sp);
-      moved += Math.abs(q.x - x) + Math.abs(q.y - y); x = q.x; y = q.y;
+      let qx = q.x, qy = q.y;
+      if (W) for (let i = 0; i < W.length; i += 3) { const ex = qx - W[i], ey = qy - W[i + 1], r = W[i + 2], d2 = ex * ex + ey * ey; if (d2 < r * r) { const d = Math.sqrt(d2) || 1; qx = W[i] + ex / d * r; qy = W[i + 1] + ey / d * r; } }      // V0.63：敵方林德蠕龍的身體走不過去
+      moved += Math.abs(qx - x) + Math.abs(qy - y); x = qx; y = qy;
     }
     PX[s] = x; PY[s] = y;
   }
@@ -130,6 +133,7 @@ P.walk = function (now) {
   const L = this.look, m = L.me, map = L.map, pl = this.plan;
   if (this.rooted) { this.di = 0; this.run = 0; this.moveBits = 0; return 0; }
   const wp = this.waypoint = this.nextPoint();
+  { const mv = this.wyrmPass(now, wp); if (mv >= 0) { this.moveBits = mv; return mv; } }      // V0.63：被敵方林德蠕龍的身體擋住——繞過尾巴，或一直擠到翻過去
   // 卡住了：換個方向走開
   if (now - this.stuckAt > 0.5) {
     if (this.di && hyp(m.x - this.stuckX, m.y - this.stuckY) < 5) { this.kick = now + 0.35; this.kickD = 1 + Math.floor(this.rnd() * 8); this.path = null; }
@@ -146,7 +150,7 @@ P.walk = function (now) {
   c.loot.length = 0;
   for (const q of L.points) if (q.up && Math.abs(q.x - m.x) < 130 && Math.abs(q.y - m.y) < 130) { const g = this.gainOf(q.kind); if (g > 5) c.loot.push(q.x, q.y, Math.min(0.5, g / c.hp)); }
   for (const q of L.items.values()) if (q.kind === 6 && Math.abs(q.x - m.x) < 130 && Math.abs(q.y - m.y) < 130) { const g = this.gainOf(6); if (g > 5) c.loot.push(q.x, q.y, Math.min(0.5, g / c.hp)); }      // V0.54：半邊面具
-  this.sparV = c.T && c.melee && pl.wG > 0 && !pl.free && pl.id !== 'retreat' && pl.id !== 'kite' && pl.id !== 'bait' && pl.id !== 'feint' && pl.id !== 'evade' ? this.spar(now, c.T) : null;
+  this.sparV = c.T && c.melee && pl.wG > 0 && !pl.free && pl.id !== 'retreat' && pl.id !== 'kite' && pl.id !== 'bait' && pl.id !== 'feint' && pl.id !== 'evade' && !m.c.wyrm ? this.spar(now, c.T) : null;      // V0.63：林德蠕龍不進進出出地打（走得慢，退的時候身體還留在原地）
   c.cost = pl.sprint >= 1 ? 0.004 : 0.02 + (1 - this.st / 100) * 0.05; c.close = !!(c.melee && c.T && c.T.d < 150 && pl.wG > 0 && !pl.free);
   this.brief(c, now);
   // 先用一種速度把九個方向（含站著）看過一遍，再對最好的幾個細看：換另一種速度、打到之後往後退
@@ -299,6 +303,7 @@ P.judge = function (c, now) {
   if (this.tm.apart && now < this.tm.apart.until) v += this.apartAt(PX[5], PY[5]); else if (L.night && this.boxShy()) v += this.huddleAt(PX[5], PY[5]);                       // V0.38：散開
   v += this.ruinFlee(now);                                                  // V0.61：黑紅色蓄力——橫著跑開，離開落點
   if (map.tokyo) { v += this.edgeAt(PX[5], PY[5], now) * (now < (this.tkInner || 0) ? 1.6 : 1) + (c.T ? this.shoveSpot(c.T, PX[4], PY[4]) : 0); }      // V0.60：不背對邊緣、往外逼人、不站在軌道上
+  if (this.wy.back) v += this.wyrmBehind(PX[5], PY[5]);                      // V0.63：遠程的人站在隊友林德蠕龍的身體後面
   if (this.tm.post) v += this.postAt(PX[5], PY[5]);                          // V0.49：照定位站（mind-role.js）
   if (this.tm.shy && this.tm.shy.length) v += this.shyAt(PX[5], PY[5]);      // V0.42：隊友說「小心」的地方
   // ---- 敵方的結界：換到另一邊的走法會被彈回來 ----

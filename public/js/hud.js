@@ -85,7 +85,7 @@
    * game.js 有放進 s 就用 s 的，沒有就直接讀 Net.me（兩邊是同一份伺服器資料）。
    * 對戰畫面只顯示被動 noble 的「狀態名」（noble.state），不顯示它的名稱（noble.name）——使用者指定的。
    */
-  var LURE_ROWS = ['cz', 'pn', 'tg', 'cl', 'eb', 'sd', 'ty', 'fl', 'ds', 'aj', 'bw', 'ed', 'hx', 'bd', 'hf', 'fc', 'fo', 'ft', 'fs', 'fp', 'vx', 'bq', 'br', 'bz', 'bp', 'mo', 'nh', 'hh', 'gr', 'hy', 'nt', 'rg', 'sg', 'se', 'lg'], STAGE_NUM = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ'], stageUpTimer = null, lureSrcN = -1, lureSrcC = null;
+  var LURE_ROWS = ['cz', 'pn', 'tg', 'cl', 'eb', 'sd', 'ty', 'fl', 'ds', 'aj', 'bw', 'ed', 'hx', 'bd', 'hf', 'fc', 'fo', 'ft', 'fs', 'fp', 'vx', 'bq', 'br', 'bz', 'bp', 'vn', 'vs', 'dr', 'mo', 'nh', 'hh', 'gr', 'hy', 'nt', 'rg', 'sg', 'se', 'lg'], STAGE_NUM = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ'], stageUpTimer = null, lureSrcN = -1, lureSrcC = null;
   function lureF(s, key) { if (s && s[key] !== undefined && s[key] !== null) return s[key]; var mm = PA.Net && PA.Net.me; return mm && mm[key] !== undefined ? mm[key] : null; }
   function secs(v) { return (Math.round(Math.max(0, v) * 10) / 10).toFixed(1) + ' 秒'; }
   function pctOf(v) { return Math.round(v * 100) + '%'; }
@@ -353,7 +353,7 @@
         'hud-boss', 'hud-boss-epi', 'hud-boss-name', 'hud-boss-phase', 'hud-boss-bar', 'hud-boss-lag', 'hud-boss-ticks', 'hud-boss-num',
         'hud-banner', 'hud-banner-who', 'hud-banner-name', 'hud-banner-en',
         'hud-aux', 'hud-aux-icon', 'hud-aux-cd', 'hud-aux-num', 'hud-aux-name', 'hud-set', 'hud-set-icon', 'hud-set-num', 'hud-set-name',
-        'hud-ult', 'hud-ult-icon', 'hud-ult-cd', 'hud-ult-num', 'hud-ult-name', 'hud-hb-num', 'hud-hb-bar',
+        'hud-ult', 'hud-ult-icon', 'hud-ult-cd', 'hud-ult-num', 'hud-ult-name', 'hud-hb-num', 'hud-hb-bar', 'hud-dsc-num', 'hud-dsc-bar', 'hud-skill-none',
         'hud-mount', 'hud-mount-icon', 'hud-mount-cd', 'hud-mount-num', 'hud-mount-name',
         // V0.12（魅魔這一類）：階段面板、升階的大提示、鎖著的武器的說明、任何角色都可能有的狀態那幾行
         'hud-crave', 'hud-crave-icon', 'hud-crave-name', 'hud-crave-stage', 'hud-crave-pips', 'hud-crave-next', 'hud-crave-bar', 'hud-crave-note', 'hud-crave-chips', 'hud-crave-noble', 'hud-crave-envy',
@@ -487,12 +487,18 @@
         if (el['hud-ar-name']) { el['hud-ar-name'].textContent = SCL ? SCL.armorName : '護甲'; el['hud-ar-name'].title = SCL ? SCL.name + '：' + SCL.desc : ''; }
       }
       if (SCL && PA.Leviathan) PA.Leviathan.bar(el['hud-scales'], s.alive ? ar : 0, s.arm[0], s.dt, s.alive);
-      var bareS = !!(s.char && s.char.test && s.char.allSkills && !s.char.allSkills.some(Boolean));
+      // V0.63：正式角色沒有主動技能（林德蠕龍）——三格換成一格「無」，不留空白的格子
+      var noSk = !!(s.char && s.char.allSkills && !s.char.allSkills.some(Boolean)), noneS = noSk && !s.char.test && !s.char.aux && !s.char.ult && !s.char.mount && !s.char.guise, bareS = noSk && (!!s.char.test || noneS);
       if (last.bareS !== bareS) { last.bareS = bareS; cls(el['hud-skills'], 'no-skills', bareS); }
+      if (last.noneS !== noneS) { last.noneS = noneS; cls(el['hud-skill-none'], 'hidden', !noneS); }
       // 硬血甲冑（V0.8.1，吸血鬼的杯中滿溢）：特殊護甲條，有的時候才顯示
       var hbm = s.hbm || 0, hb = s.hb || 0;
       cls(el['hud-hp'], 'has-hb', hbm > 0);
       if (hbm > 0) { set('hud-hb-num', String(Math.ceil(hb))); width('hud-hb-bar', hb / hbm); }
+      // 龍鱗（V0.63，林德蠕龍）：比護甲先扣的特殊護甲，血條旁邊多一個數字和一條
+      var wyh = s.wyrm && s.wyrm.on ? s.wyrm : null, wys = wyh && s.alive ? wyh.sc : 0;
+      if (last.dscOn !== !!wyh) { last.dscOn = !!wyh; cls(el['hud-hp'], 'has-dsc', !!wyh); }
+      if (wyh) { set('hud-dsc-num', String(Math.ceil(wys))); width('hud-dsc-bar', wys / wyh.max); if (last.dscGone !== !(wys > 0)) { last.dscGone = !(wys > 0); cls(el['hud-hp'], 'dsc-gone', last.dscGone); } }
       if (armorHitT > 0) { armorHitT -= s.dt; if (armorHitT <= 0) cls(el['hud-hp'], 'armor-hit', false); }
       // ---- V0.9.4（血宴君王這一類）：溢血護盾（有被動 overflow 的角色才顯示）；血稅的層數、暴君的脈搏、不墜王座；自己是不是誰的眷屬
       var OVF = (s.char && s.char.overflow && s.ov >= 0) ? s.char.overflow : null, ovid = OVF ? s.char.id : '';
@@ -766,6 +772,7 @@
       if (el['hud-lure']) {
         var ajv = s.alive ? (lureF(s, 'aj') || 0) : 0, bwv = s.alive ? (lureF(s, 'bw') || 0) : 0, edv = s.alive ? (lureF(s, 'ed') || 0) : 0, dsv = s.alive ? (lureF(s, 'ds') || 0) : 0;
         var hxv = s.alive ? s.hf || 0 : 0, flv = s.alive ? s.fl || 0 : 0, anyL = charmed || flv > 0 || ajv > 0 || bwv > 0 || edv > 0 || dsv > 0 || hxv > 0 || !!(s.alive && s.yl) || !!(s.alive && s.mm && (s.mm[2] > 0 || s.mm[3] > 0)) || !!(s.alive && s.masq && s.masq.vx) || !!(s.alive && s.bloom && (s.bloom.on || s.bloom.n || s.bloom.rapt > 0 || s.bloom.root > 0)) || !!(s.alive && s.elegy && (s.elegy.verso || s.elegy.life || s.elegy.death || s.elegy.no > 0 || s.elegy.half > 0 || s.elegy.grief > 0)) || !!(s.alive && s.mae && ((s.mae.song && !(s.mae.on && s.mae.play)) || s.mae.foe || s.mae.lag > 0)), fat = s.alive && s.fate ? s.fate : null, fatOn = !!fat && !!(fat.cov || fat.tied || fat.mark || fat.fv); anyL = anyL || fatOn;
+        var wyv = s.alive ? s.wyrm : null, wyL = !!wyv && (wyv.venom > 0 || wyv.slow > 0 || (wyv.on && wyv.sc < wyv.max)); anyL = anyL || wyL;      // V0.63
         if (last.lureOn !== anyL) { last.lureOn = anyL; cls(el['hud-lure'], 'hidden', !anyL); }
         if (anyL || last.lureWas) {
           last.lureWas = anyL;
@@ -794,6 +801,10 @@
           lureRow('fp', ffv[1] > 0, '命運：傷害', '+' + pctOf(FTC.foresee.dealt), ffv[1] > 0 ? secs(ffv[1]) : '');
           var vxv = s.alive && s.masq ? s.masq.vx : null;
           lureRow('vx', !!vxv, '緩速', vxv ? '移速 −' + vxv[1] + '%' : '', vxv ? secs(vxv[0]) : '', '被鞭子抽中，或跨過地上凝固的血');      // V0.43
+          var WYC = CHS.get('lindworm'), WYB = WYC ? PA.WEAPONS[PA.weaponConfig.index.venombreath] : null;      // V0.63（林德蠕龍）
+          lureRow('vn', !!wyv && wyv.venom > 0, '中毒', '持續扣血（不看護甲）', wyv && wyv.venom > 0 ? secs(wyv.venom) : '', WYB ? WYB.name + '：' + WYB.breath.poisonTime + ' 秒共 ' + WYB.breath.poison + ' 傷害，再中一次重新計時' : '');
+          lureRow('vs', !!wyv && wyv.slow > 0, '毒液', wyv && wyv.slow > 0 ? '移速 −' + wyv.slow + '%' : '', '', '踩在地上的毒液裡：走出去就恢復');
+          lureRow('dr', !!wyv && wyv.on && wyv.sc < wyv.max, WYC ? WYC.dragonscale.name : '龍鱗', wyv && wyv.on ? (wyv.sc > 0 ? Math.ceil(wyv.sc) + '／' + wyv.max : '剝落了：減傷剩 ' + Math.round(WYC.dragonkin.taken * 100) + '%') : '', wyv && wyv.on && wyv.regen > 0 ? secs(wyv.regen) + '後長回' : '', WYC ? WYC.dragonscale.name + '：' + WYC.dragonscale.desc : '');
           var blm = s.alive ? s.bloom : null, BLC = CHS.get('happyrose').thrill, blh = !!blm && blm.rapt > 0 && blm.rapt > blm.raptAll / 2;      // V0.62（快樂玫瑰）
           lureRow('bq', !!blm && blm.n > 0, '身上的' + BLC.stackName, blm && blm.n ? blm.n + '／' + BLC.max + (blm.n >= BLC.need ? '　滿了：小心被引爆' : '') : '', blm && blm.n ? secs(blm.left) : '', BLC.name + '：' + BLC.desc);
           lureRow('br', !!blm && blm.rapt > 0, blh ? '狂喜' : '戒斷', '混亂：不能放技能，受到的傷害 +' + Math.round((BLC.taken - 1) * 100) + '%', blm && blm.rapt > 0 ? secs(blm.rapt) : '', BLC.dazeName);

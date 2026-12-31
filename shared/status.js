@@ -59,7 +59,8 @@
     { key: 'tinn', name: '耳鳴（女妖，V0.53）', off: 'zero', time: true },
     { key: 'bls', name: '快感（快樂玫瑰，V0.62）', off: 'null' },
     { key: 'rapt', name: '狂喜與戒斷（快樂玫瑰）：它帶來的混亂一起清掉', off: 'rapt' },
-    { key: 'rroot', name: '被尾尖刺中的定身（快樂玫瑰）', off: 'zero', time: true }
+    { key: 'rroot', name: '被尾尖刺中的定身（快樂玫瑰）', off: 'zero', time: true },
+    { key: 'vnm', name: '中毒（林德蠕龍的毒液吐息，V0.63）', off: 'null' }
   ];
   // 不在上面的（清不掉）：被抓住、被吞進盒子、血之冊封的釘住（處決演出）、站在別人的聖誕驚魂夜裡的視野、魔彈射手的契約、玩家自己的減益（血之歡喜的血渴、飢餓）
 
@@ -137,7 +138,8 @@
     { list: 'flames', name: '森羅炎象的火' },
     { list: 'scars', name: '無我的白痕' },
     { list: 'rings', name: '魅影留下的凝固的血' },
-    { list: 'boxes', name: '聖誕魔人的陷阱盒、放在地上的壞孩子禮物', off: 'box' }
+    { list: 'boxes', name: '聖誕魔人的陷阱盒、放在地上的壞孩子禮物', off: 'box' },
+    { list: 'pools', name: '毒液吐息留在地上的毒液（林德蠕龍，V0.63）' }
   ];
   // 不清的：正在落下或飛行中的攻擊（釘雨、巨尾、傾洩魔彈、坍縮、手榴彈、飛行中的長戟和血團）、別的巫女的結界（打得碎）、補給、要運送的禮物、好孩子禮物
 
@@ -155,6 +157,7 @@
       scroll: 1, curse: 1, death_fog: 1, plague: 1, clotspear: 1, undying_drain: 1, flight_burst: 1, investiture: 1, nail_pursuit: 1, gluttony: 1,
       dirge: 1, moth_burst: 1, magicbullet: 1, hexfire: 1, recoil_bullet: 1, shide: 1, hellfire: 1, goldthread: 1, covenant: 1, lighthammer: 1, baton: 1,
       bloomtail: 0, bliss_burst: 1,
+      wyrmclaw: 0, venombreath: 0, venom: 0,
       chandelier: 0, towerfall: 0, fallenbody: 0, lasttrain: 0, bat: 0, katana: 0, dagger: 0, machete: 0, shield: 0, pistol: 0, rifle: 0, sniper: 0, shotgun: 0, skull_crusher: 0, fists: 0, fireaxe: 0, hammer: 0, polearm: 0, smg: 0, lmg: 0, revolver: 0,
       knuckle_barrage: 0, ground_pound: 0, overdrive_rush: 0, frag: 0, flash: 0, smoke: 0, execution_dive: 0, dragon_fist: 0, flay: 0, headshot: 0,
       blade: 0, starvation: 0, claws: 0, nightfeast: 0, halberd: 0, bleed: 0, lance: 0, zbite: 0, zclaw: 0, scavclaw: 0, brawl: 0, kingsblade: 0, maul: 0, thornblade: 0, tailwhip: 0, boneclaw: 0, stomp: 0, worldtail: 0,

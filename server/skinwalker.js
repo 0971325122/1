@@ -81,6 +81,8 @@ const EV = {
   vma: [1, 2], vml: [1, 2], vmd: [1, 2], vmi: [1, 2],
   // V0.62（快樂玫瑰）：jbh / jrf 都是第 1 格；cs 的目標在 maskEvent 另外換
   jba: [1, 2], jbx: [1, 2], jpp: [1, 2],
+  // V0.63（林德蠕龍）：lws / lwb / lwg / lwi / lwp / lwk 都是第 1 格
+  lwv: [1, 3], lwo: [1, 2], lwx: [1, 2],
   // V0.57（賭場）：GT 是 [收的人, 誰]；GC 送出的時候就已經是化名；GH 每一種不一樣，在 maskEvent 另外換；GX GN GQ GR GJ GK GB 只給本人或裡面沒有玩家
   GT: [2], GC: null, GH: null, GI: [2], GA: [2], GX: null, GN: null, GQ: null, GR: null, GJ: null, GK: null, GB: null, cu: null, cx: null, cd: null, cl: null,
   die: null, left: null, gone: null, back: null, start: null, map: null, end: null, bo: null, zw: null, be: null, ex: null, hxe: null, mi: null
@@ -99,6 +101,7 @@ function install(Room, T) {
   // v 倒下的那一刻的樣子（kill() 清狀態之前呼叫）；不給皮的人回 null
   P.peel = function (a, v) {
     if (!a || a === v || !a.chr.flay || v.bo || v.zb === 2 || this.story) return null;
+    if (v.chr.wyrm) { this.events.push(['lwk', a.id, Math.round(v.x), Math.round(v.y), 1]); return null; }      // V0.63：林德蠕龍的皮太長，穿不起來
     const c = v.chr;
     return {
       id: v.id, name: v.zb ? '' : v.name, ch: c.idx, w: v.w, bits: CHARS.skinBits(c, this.charBits(v)), lx: CHARS.skinLure(this.lureBits(v)),
@@ -257,6 +260,7 @@ function install(Room, T) {
     if (msg.mo) msg.mo = cols(msg.mo, [0]);               // V0.51：停在身上的蝴蝶
     if (msg.bl) msg.bl = cols(msg.bl, [0]);               // V0.62：快感、正在脹大的頭
     if (msg.sw) msg.sw = cols(msg.sw, [0, 1]);
+    if (msg.wm) msg.wm = cols(msg.wm, [0]);               // V0.63：龍鱗、身體
     if (msg.me && msg.me.rz && m.has(msg.me.rz[5])) { msg.me.rz = msg.me.rz.slice(); msg.me.rz[5] = id(msg.me.rz[5]); }
     if (msg.yc) msg.yc = cols(msg.yc, [3]);
     if (msg.yn) msg.yn = cols(msg.yn, [0]);
