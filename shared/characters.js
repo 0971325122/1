@@ -513,7 +513,7 @@
  *   stats.body 的 car: true  受擊的形狀是沿著「車身方向」的長條（中線前後各 half、半徑 r），不是直立的
  *   vehicle 車輛的駕駛（移動的算法在 shared/map.js 的 stepCar，伺服器和瀏覽器共用）：len / wid 車身長寬（畫面、擠開人、車尾的門在哪裡）、
  *           accelTime 靜止到全速幾秒、brake 煞車（px/s²）、coast 放開油門每秒慢多少、reverse 倒車的最高速度（px/s）、turn / turnFast 原地／全速時每秒轉幾度、
- *           grip / gripFast 慢／快的時候側滑每秒消掉多少（越小越滑）、crash / crashSpeed 撞牆損失超過幾成速度、而且撞掉的速度超過多少（px/s）就整個歸零、slide / assist 被門框擋住時，左右 assist px 內有路就用 slide 的速度靠過去、sight 視野是別人的幾倍；
+ *           grip / gripFast 慢／快的時候側滑每秒消掉多少（越小越滑）、crash / crashSpeed 撞牆損失超過幾成速度、而且撞掉的速度超過多少（px/s）就整個歸零（旁邊有路可以繞的不算）、scrape 踩著油門擦牆時速度上限降多少、keep / slideK 繞過小障礙物時往前的速度留幾成、往旁邊滑多快（車速的幾倍）、slide / assist 被小障礙物或門框擋住時，左右 assist px 內有路就用 slide 的速度靠過去、sight 視野是別人的幾倍；
  *           boost（空白鍵）= { speed 最高速度, time 幾秒, cooldown, accel 加速是平常的幾倍 }。不能衝刺、不會被擊退
  *   frontArmor 被動「正面裝甲」：車頭方向 arc 度內打過來的傷害 ×(1 − taken)；看車身、不看砲塔
  *   positronic 被動「正子腦」：免疫恐懼、魅惑、混亂、流血、中毒（清單在 server/hound.js 的 IMMUNE）
@@ -780,7 +780,7 @@
   var BOONS = [{ id: 'move', name: '移速' }, { id: 'haste', name: '攻速' }, { id: 'dealt', name: '傷害' }, { id: 'taken', name: '減傷' }, { id: 'regen', name: '回復' }, { id: 'clear', name: '清除負面' }];
   var TRUTHS = ['從未唱過', '我不在此處', '你們會活著'];
   // V0.64：vehicle 的預設值（每一項的意思寫在最上面的說明和 shared/map.js 的 stepCar）
-  var VEHICLE_DEF = { len: 52, wid: 26, accelTime: 3, brake: 170, coast: 45, reverse: 50, turn: 150, turnFast: 80, grip: 8, gripFast: 1.6, crash: 0.4, crashSpeed: 30, slide: 40, assist: 15, sight: 1.3 };
+  var VEHICLE_DEF = { len: 52, wid: 26, accelTime: 3, brake: 170, coast: 45, reverse: 50, turn: 150, turnFast: 80, grip: 8, gripFast: 1.6, crash: 0.8, crashSpeed: 30, slide: 90, assist: 24, slideK: 0.75, keep: 0.6, scrape: 0.6, sight: 1.3 };
   var THRILL_DEF = { time: 8, max: 5, need: 3, heal: 0.05, lock: 8, confuse: 10, extra: 3, taken: 1.3, bossMult: 0.3 };      // V0.62：被動「難以忍受的快感」
   var MOTHS_DEF = { time: 6, need: 4, confuse: 2, taken: 1.3, stun: 0.6, lock: 5, grief: 0.1, griefTime: 2, damage: 45, spread: 70, spreadDamage: 15, spreadStacks: 2, chain: 0.12 };
   var TEARS_DEF = { max: 10, bursts: 2, lose: 0.5, horde: 10 }, ILLS_DEF = { slow: 0.25, sight: 100, bleed: 12, lag: 0.15, heal: 0.5 };
@@ -3278,8 +3278,8 @@
     },
     vehicle: {
       name: '駕駛', en: 'Tracked Drive', color: '#9aa3b2',
-      desc: 'W／S 前進、倒車，A／D 讓車身往左、往右轉，砲塔跟著準心自己轉（手機：搖桿推哪裡，車頭就轉向哪裡）。從靜止到全速（120 px/s）約 3 秒，倒車最高 50。高速轉彎會側滑，撞到牆速度歸零。撞到人不造成傷害，只會把人擠開。沒有一般的衝刺。視野比其他角色遠 30%。',
-      len: 52, wid: 26, accelTime: 3, brake: 170, coast: 45, reverse: 50, turn: 150, turnFast: 80, grip: 8, gripFast: 1.6, crash: 0.4, crashSpeed: 30, sight: 1.3,
+      desc: 'W／S 前進、倒車，A／D 讓車身往左、往右轉，砲塔跟著準心自己轉（手機：搖桿推哪裡，車頭就轉向哪裡）。從靜止到全速（120 px/s）約 3 秒，倒車最高 50。高速轉彎會側滑，正面撞到牆速度歸零；碰到箱子、柱子這種小東西會自己滑過去。撞到人不造成傷害，只會把人擠開。沒有一般的衝刺。視野比其他角色遠 30%。',
+      len: 52, wid: 26, accelTime: 3, brake: 170, coast: 45, reverse: 50, turn: 150, turnFast: 80, grip: 8, gripFast: 1.6, crash: 0.8, crashSpeed: 30, assist: 24, sight: 1.3,
       boost: {
         name: '全速', en: 'Flank Speed', color: '#5cff7a',
         desc: '空白鍵：2 秒內最高速度提高到 160 px/s，加速也變快。冷卻 10 秒。',

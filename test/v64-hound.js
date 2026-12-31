@@ -21,7 +21,7 @@ CH.define({ id: 't_tank64', name: '測試厚血', stats: { hp: 900 }, weapons: [
 CH.define({ id: 't_gun64', name: '測試槍手', stats: { hp: 900 }, weapons: ['pistol'] });
 // 空地：中間一道直的牆（x = 36 ~ 37 格），留一個兩格寬（32 px）的門在 y = 18 ~ 19 格、一個一格寬的縫在 y = 26 格
 const T = 16, DOOR_Y = 19 * T, GAP_Y = 26.5 * T, WALL_X = 36 * T;
-const OPEN = require('../shared/map.js').create({ id: 't_open64', name: '空地', theme: 'ruins', W: 70, H: 40, base: '.', build(h) { h.hollow(0, 0, 69, 39, '.'); h.fill(36, 4, 37, 17, '#'); h.fill(36, 20, 37, 25, '#'); h.fill(36, 27, 37, 35, '#'); for (let i = 0; i < 4; i++) h.spawn(4 + i * 3, 4); } });
+const OPEN = require('../shared/map.js').create({ id: 't_open64', name: '空地', theme: 'ruins', W: 70, H: 40, base: '.', build(h) { h.hollow(0, 0, 69, 39, '.'); h.fill(36, 4, 37, 17, '#'); h.fill(36, 20, 37, 25, '#'); h.fill(36, 27, 37, 35, '#'); h.fill(55, 10, 55, 10, '#'); /* 一格大的柱子（V0.64.3：小障礙物） */ for (let i = 0; i < 4; i++) h.spawn(4 + i * 3, 4); } });
 require('../shared/maps.js').byId.t_open64 = OPEN;
 
 function mkRoom(opts) { const r = new Room('t', Object.assign({ testHooks: true, critMode: 'off', maxPlayers: 12, map: 'base', mode: 'ffa' }, opts || {})); if (r.sides) r.sides.sync = () => {}; r.map = OPEN; r.setupMap(); return r; }
@@ -123,6 +123,16 @@ const OX = 200, OY = 480;        // 牆的左邊、下面一大片空地
       set(); place(room, A, WALL_X - 60, 8 * T, 0, 0); hd(room, A, { v: 120 }); A.in.bits = UP; A.evs.length = 0; run(room, sec(0.5)); A.in.bits = 0;
       assert(car(room, A).speed < 1, '撞牆之後還有速度 ' + car(room, A).speed); near(A.x, WALL_X - 13, 0.6, '停在牆前面（半徑 13）'); assert(ev(A, 'Abp').length >= 1, '沒有撞牆的事件');
       const sl = Math.PI / 2 - 0.15; set(); place(room, A, WALL_X - 20, 6 * T, 0, sl); hd(room, A, { ch: sl, v: 120 }); A.in.bits = UP; run(room, sec(1)); const c = car(room, A); assert(c.speed > 60, '擦牆也整個停了 ' + c.speed); assert(A.y > 6 * T + 60 && Math.abs(A.x - (WALL_X - 13)) < 1, '應該貼著牆往下滑 ' + A.x.toFixed(1) + ',' + A.y.toFixed(1));
+    });
+    await test('正對著小障礙物（一格大的柱子）：踩著油門會自己滑過去接著開，不會整輛停住；撞擊聲不會連著響', () => {
+      const PX = 55.5 * T, PY = 10.5 * T;
+      for (const off of [0, 5, -5, 9]) { set(); place(room, A, PX - 80, PY + off, 0, 0); hd(room, A, { v: 110 }); A.in.bits = UP; A.evs.length = 0; let slow = 0; const n = run(room, sec(2.5), () => { if (car(room, A).speed < 20) slow++; return A.x > PX + 50; }); A.in.bits = 0;
+        assert(A.x > PX + 50 && n < sec(1.9), '沒有繞過去（偏 ' + off + '）：x = ' + (A.x - PX).toFixed(1) + '、' + (n / CFG.TICK_RATE).toFixed(2) + ' 秒'); assert(slow <= 3, '中間停住了 ' + slow + ' 刻（偏 ' + off + '）'); assert(ev(A, 'Abp').length <= 2, '撞擊聲太多 ' + ev(A, 'Abp').length); }
+      set(); place(room, A, PX - 80, PY, 0, 0); hd(room, A, { v: 110 }); run(room, sec(1.5)); assert(A.x < PX - 8 - 12, '沒踩油門不會自己繞：' + (A.x - PX).toFixed(1));
+    });
+    await test('斜 45° 擦著牆開：不會整個停住，順著牆走；正對著牆還是歸零（上面那一項）', () => {
+      const a = Math.PI / 4; set(); place(room, A, WALL_X - 40, 6 * T, 0, a); hd(room, A, { ch: a, v: 110 }); A.in.bits = UP; A.evs.length = 0; const y0 = A.y; let stop = 0; run(room, sec(2), (i) => { if (i > 15 && Math.hypot(A.cvx, A.cvy) < 5) stop++; }); A.in.bits = 0;
+      assert(A.y - y0 > 70 && stop === 0 && Math.abs(A.x - (WALL_X - 13)) < 1.5, '順著牆走了 ' + (A.y - y0).toFixed(0) + ' px、停了 ' + stop + ' 刻、x ' + A.x.toFixed(1)); assert(ev(A, 'Abp').length <= 6, '撞擊聲太多 ' + ev(A, 'Abp').length);
     });
     await test('兩格寬的門過得去、轉進去不卡牆；一格寬的縫過不去', () => {
       const AWAY = [[60, 60], [60, 110], [60, 160]];      // 其他人站遠一點，不要擋在門口

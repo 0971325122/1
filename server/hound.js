@@ -219,7 +219,8 @@ function install(Room, T) {
     const sk = CHARS.skillOfKind(p.chr, 'smokeshot');
     if (sk && c.smk <= 0 && now >= p.ccd[sk.cdUid] - EPS) c.smk = sk.charges;
     if (c.fix) this.fixTick(p, now);
-    if (p.bump > 55) { this.events.push(['Abp', p.id, Math.round(p.x), Math.round(p.y), Math.round(p.bump)]); p.bump = 0; }
+    if (p.bump > 55 && now >= (c.bumpAt || 0)) { this.events.push(['Abp', p.id, Math.round(p.x), Math.round(p.y), Math.round(p.bump)]); c.bumpAt = now + 0.35; }      // 繞過箱子、擦著牆走的那幾刻每一刻都在碰：0.35 秒內只響一次
+    p.bump = 0;
   };
   P.seatsOf = function (p) { const k = CHARS.skillOfKind(p.chr, 'ramp'); return k ? k.seats : 0; };
   // 正子腦：這一刻新中的同類狀態清掉

@@ -346,21 +346,35 @@
       var ax = o.x - p.x, ay = o.y - p.y, lx = dx - ax, ly = dy - ay, lost = Math.sqrt(lx * lx + ly * ly);
       if (lost > 0.02) {
         p.bump = lost / DT;
-        if (lost > mv * C.crash && p.bump > C.crashSpeed) { p.cvx = 0; p.cvy = 0; } else { p.cvx = ax / DT; p.cvy = ay / DT; }
-        // 被門框擋住：踩著油門、幾乎動不了的時候，看左右 assist px 以內有沒有過得去的地方，有就用 slide 的速度往那邊靠——
-        // 門只比車寬一點點，沒有這一步的話差幾個像素就整輛卡在門框上。正對著一整面牆（左右都沒有路）不會滑
-        var am = Math.sqrt(ax * ax + ay * ay);
-        if (th && C.slide > 0 && am < C.slide * DT) {
-          var hx = th > 0 ? c : -c, hy = th > 0 ? s : -s, side = 0, kk, sd, tx, ty;
-          for (kk = 3; kk <= C.assist && !side; kk += 3) for (sd = 1; sd >= -1 && !side; sd -= 2) {
+        /*
+         * 撞到東西（V0.64.3 改過：原本擦到一點點就整個歸零，正對著箱子、柱子會整輛停住）：
+         *   1. 踩著油門、幾乎被擋死（順著滑不動）：看左右 assist px 以內有沒有過得去的地方——箱子、桶子、柱子這種小東西，或只比車寬一點點的門框。
+         *      有就往那一邊滑過去（速度 = slide 和「現在車速 × slideK」取大的），往前的速度留下 keep 成，繞過去之後接著開；正在轉向就先看轉的那一邊。
+         *   2. 沒有路可以繞、而且撞得夠正（撞掉的超過 crash 成、超過 crashSpeed）：速度歸零——正面撞上一整面牆。
+         *   3. 其他（斜斜擦到牆）：順著牆滑。踩著油門的時候往前的速度留著，只是上限降低（× (1 − scrape × 撞掉的比例)）；沒踩油門就只剩順著牆的那一部分。
+         */
+        var am = Math.sqrt(ax * ax + ay * ay), side = 0, hard = lost > mv * C.crash && p.bump > C.crashSpeed;
+        if (th && C.slide > 0 && C.assist > 0 && (am < mv * 0.35 || hard)) {      // hard：本來會算成撞牆的（擦到箱子的角也是）——旁邊有路就不算，往前要多看一段，免得斜斜撞牆也當成有路
+          var hx = th > 0 ? c : -c, hy = th > 0 ? s : -s, kk, sd, tx, ty, first = tn ? (th > 0 ? tn : -tn) : 1, look = am < mv * 0.35 ? 8 : 16;
+          for (kk = 3; kk <= C.assist && !side; kk += 3) for (sd = first; !side; sd = -sd) {
             tx = o.x - hy * kk * sd; ty = o.y + hx * kk * sd;
-            if (!circleBlocked(tx, ty, pr) && !circleBlocked(tx + hx * 8, ty + hy * 8, pr)) side = sd;
+            if (!circleBlocked(tx, ty, pr) && !circleBlocked(tx + hx * look, ty + hy * look, pr)) side = sd;
+            if (sd !== first) break;
           }
           if (side) {
-            var ox = o.x, oy = o.y, o2 = moveCircle(ox, oy, -hy * side * C.slide * DT, hx * side * C.slide * DT, pr);
+            var sl = Math.max(C.slide, Math.abs(f) * C.slideK) * DT, ox = o.x, oy = o.y, o2 = moveCircle(ox, oy, -hy * side * sl, hx * side * sl, pr);
             if (hasGap) o2 = walkGap({ x: ox, y: oy }, o2);
-            o = o2; p.cvx = (o.x - p.x) / DT; p.cvy = (o.y - p.y) / DT;
+            o = o2; var fk = Math.max(-top * C.keep, Math.min(top * C.keep, f)); p.cvx = fk * c; p.cvy = fk * s;
           }
+        }
+        if (!side) {
+          if (hard) { p.cvx = 0; p.cvy = 0; }
+          else if (th && am > mv * 0.2) {                  // 踩著油門擦牆：引擎照樣往車頭的方向推，擦得越正上限越低；實際走的是順著牆的那一部分
+            var ratio = lost / mv, cap = top * (1 - C.scrape * ratio), f2;
+            if (ratio > C.crash) cap = Math.min(cap, 0.9 * C.crashSpeed / ratio);      // 很正的角度：壓在「會算成撞牆」的速度以下，慢慢蹭過去，不要一下衝一下停
+            f2 = Math.max(-cap, Math.min(cap, f)); p.cvx = f2 * c; p.cvy = f2 * s;
+          }
+          else { p.cvx = ax / DT; p.cvy = ay / DT; }
         }
       }
       p.x = o.x; p.y = o.y;
