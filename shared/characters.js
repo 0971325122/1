@@ -711,6 +711,9 @@
     // V0.67（禁軍；伺服器邏輯在 server/imperial.js）
     bastion: { duration: 5, arc: 240, moveMult: 1, range: 200, pick: 40, dashTime: 0.25, front: 22, bashDamage: 25, bashRange: 30, bashArc: 180, bashCooldown: 0.6, bashWindup: 0.1, bashActive: 0.1, bashKnockback: 340, bashStun: 0.2, bashLunge: 6, recover: 0.1 },
     onrush: { charge: 1.5, chargeMoveMult: 0.5, cancelCooldown: 1, breakCooldown: 5, range: 240, rushTime: 0.9, reach: 42, arc: 220, damage: 60, knockback: 620, stun: 1.2, wallDamage: 25, wallStun: 0.8, hang: 0.07, blastRadius: 50, blastDamage: 25, blastKnockback: 160, recover: 0.5 },
+    // V0.68（如意；伺服器邏輯在 server/ruyi.js）
+    pearl: { armor: 50, taken: 0.85, reflect: 0.2, reflectDamage: 0.5, recover: 0.25 },
+    rend: { need: 0.4, respawn: 20, duration: 20, recover: 0.1 },
     rage: { duration: 7, speed: 104, taken: 0.7, damageAdd: 6, attackSpeed: 1.3, force: 1.5, hitStun: 0.3, recover: 0.25 },
     // V0.53（女妖的第二組；範圍已經是十層淚水的數字，不再乘 wide）
     resound: { radius: 180, confuse: 2, stun: 0.8 },
@@ -751,7 +754,8 @@
     thrust: '直刺', giggle: '笑聲', pop: '處決', climax: '引爆',
     smokeshot: '煙霧', ramp: '後門', designate: '標定',
     decon: '強光', escalate: '連擊', transfix: '擲槍',
-    bastion: '死守', onrush: '重衝', rage: '暴怒'
+    bastion: '死守', onrush: '重衝', rage: '暴怒',
+    pearl: '寶珠', rend: '寸斷'
   };
   var KIND_COLORS = {
     dash: '#9fe8ff', heal: '#8fffb0', buff: '#f2c037', blast: '#ff8a3c', collapse: '#8c1220', bloodnight: '#c8102e', hurl: '#9fd8ff', empower: '#ff2a3c', transfuse: '#ff6b7a', frenzy: '#ff1f3d', gnaw: '#c8102e', onslaught: '#9fd8ff',
@@ -778,7 +782,8 @@
     thrust: '#6fbf5a', giggle: '#f2b632', pop: '#e5484d', climax: '#ff8fb0',
     smokeshot: '#c9d3e6', ramp: '#5cff7a', designate: '#5cff7a',
     decon: '#f4f8ff', escalate: '#9aa3b5', transfix: '#bcd8ff',
-    bastion: '#c9d0dc', onrush: '#8b93a6', rage: '#ff5a3c'
+    bastion: '#c9d0dc', onrush: '#8b93a6', rage: '#ff5a3c',
+    pearl: '#dcebff', rend: '#9cc4f4'
   };
   // 附屬技能（aux，按 V）的種類與預設值；被動「古老巫術」「陰影」的預設值
   // flue（V0.21）：鑽到自己放的煙囪（目的地由瀏覽器的選單送來，見 server/yulefiend.js 的 pickFlue）
@@ -3476,7 +3481,28 @@
       skin: '#ffffff', trim: '#dcebff', glow: '#8fb6e6', // 身體的白、邊緣柔光的內圈與外圈
       accent: '#9cc4f4'                                  // 裂開時縫裡的光
     },
-    skills: [null, null, null]
+    noArmor: true,                                       // 不能裝備護甲：防彈背心那一格鎖住，也撿不了護甲片
+    needMates: true,                                     // 需要隊友：沒有隊友的模式（自由混戰、限時死鬥、近戰競技、高傷害）選不了
+    serene: {
+      name: '高山流水', en: 'High Mountains, Flowing Water', color: '#dcebff',
+      desc: '免疫所有負面效果與特殊狀態：緩速、暈眩、恐懼、混亂、魅惑、沉默、定身、流血、中毒、視野變暗、無法回復……以及擊退、擊飛、抓取、拉扯和強制位移。快感、蝴蝶、咒印這類層數也疊不上去。直接受到的傷害照常承受。'
+    },
+    strings: {
+      name: '伯牙絕弦', en: 'The Broken String', color: '#9cc4f4',
+      desc: '隊友倒下時，隨機獲得一個正面狀態，持續 12 秒：移速 +20%、受到的傷害 −20%、每秒回復 4 生命、如意寶珠的冷卻速度加倍、下一次如意寶珠的護甲值 +25。不同的可以並存，抽到相同的重新計時。',
+      time: 12, move: 0.2, guard: 0.2, heal: 4, haste: 2, pearl: 25
+    },
+    skills: [{
+      kind: 'pearl', name: '如意寶珠', en: 'Wish Pearl', color: '#dcebff',
+      desc: '自己和全場所有隊友各獲得一顆如意寶珠，不限距離。寶珠有 50 點特殊護甲，和一般護甲分開算，受傷時先扣它；寶珠還在時，受到的所有傷害 −15%（真實傷害也算），每次受到攻擊有 20% 機率把這一下的 50% 還給攻擊者（持續傷害不觸發）。沒有時間限制，護甲歸零就碎。再次施放只補滿，不疊加。',
+      cooldown: 20, armor: 50, taken: 0.85, reflect: 0.2, reflectDamage: 0.5,
+      icon: ['............', '....wwww....', '..wwLLLLww..', '.wLLwwLLLLw.', '.wLwwLLLLLw.', 'wLLwLLLLLLLw', 'wLLLLLLLLLLw', '.wLLLLLLLLw.', '.wLLLLLLLLw.', '..wwLLLLww..', '....wwww....', '............']
+    }, {
+      kind: 'rend', name: '肝腸寸斷', en: 'Heartrend', color: '#9cc4f4',
+      desc: '生命 40% 以上、而且至少有一名隊友活著才能用。自己立刻死亡，20 秒後復活；不算任何人的擊殺，對方不得分，保命的效果也擋不下來。活著的其他隊友獲得「高山流水」20 秒，身上已有的負面狀態立刻清除。',
+      cooldown: 60, need: 0.4, respawn: 20, duration: 20,
+      icon: ['w..........w', '.w...ww...w.', '..w.wwww.w..', '...wwkwww...', '...wwkkww...', 'wwwwwwkwwwww', '...wwkkww...', '...wkwwww...', '..w.wkww.w..', '.w...ww...w.', 'w....ww....w', '............']
+    }, null]
   });
   // ==================================================================
 
@@ -3488,7 +3514,7 @@
   // 返始詠嘆調（V0.48；指揮台的 aria）：第四首，不在 Q／E／C 裡，從頭再奏之後短按 V 演奏
   var ARIA = { duration: 45 };
   function ariaOf(a) { var o = { kind: 'aria', piece: 4, name: (a && a.name) || '返始詠嘆調', en: (a && a.en) || '', desc: (a && a.desc) || '', color: color(a && a.color) || '#efe6c8' }, f; for (f in ARIA) o[f] = num(a && a[f], ARIA[f], 0, 1000); o.duration = Math.max(0.5, o.duration); return o; }
-  var ONE_PER_CHAR = { bastion: true, onrush: true, rage: true, decon: true, escalate: true, transfix: true, behead: true, hurl: true, bloodnight: true, onslaught: true, rite: true, doom: true, assault: true, vow: true, proclaim: true, haze: true, wrath: true, envy: true, seeker: true, downpour: true, seventh: true, mimic: true, shed: true, chimney: true, maw: true, yulenight: true, kagura: true, kekkai: true, harae: true, homura: true, muga: true, sanzen: true, guide: true, utter: true, amend: true, unbind: true, orbit: true, furioso: true, sortie: true, champion: true, adagio: true, moderato: true, presto: true, pop: true, smokeshot: true, ramp: true, designate: true, condole: true, lament: true, keening: true, resound: true, rewrite: true, stillsong: true, judgment: true, torment: true, erase: true };      // 這幾種技能一個角色最多一個（狀態只有一份）
+  var ONE_PER_CHAR = { pearl: true, rend: true, bastion: true, onrush: true, rage: true, decon: true, escalate: true, transfix: true, behead: true, hurl: true, bloodnight: true, onslaught: true, rite: true, doom: true, assault: true, vow: true, proclaim: true, haze: true, wrath: true, envy: true, seeker: true, downpour: true, seventh: true, mimic: true, shed: true, chimney: true, maw: true, yulenight: true, kagura: true, kekkai: true, harae: true, homura: true, muga: true, sanzen: true, guide: true, utter: true, amend: true, unbind: true, orbit: true, furioso: true, sortie: true, champion: true, adagio: true, moderato: true, presto: true, pop: true, smokeshot: true, ramp: true, designate: true, condole: true, lament: true, keening: true, resound: true, rewrite: true, stillsong: true, judgment: true, torment: true, erase: true };      // 這幾種技能一個角色最多一個（狀態只有一份）
   function num(v, d, lo, hi) { v = typeof v === 'number' && isFinite(v) ? v : d; return Math.max(lo, Math.min(hi, v)); }
   function str(v, d) { return typeof v === 'string' && v ? v : d; }
   function color(v) { return typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : null; }
@@ -3595,6 +3621,7 @@
       vehicle: null, frontArmor: null, positronic: null,                           // V0.64
       luster: null, moonstone: null, calmfield: null,                              // V0.66
       warplate: null,                                                              // V0.67
+      serene: null, strings: null, noArmor: !!raw.noArmor, needMates: !!raw.needMates,      // V0.68
       duty: null, diesirae: null,                                                  // V0.36 第二批
       admin: null,                                                                 // V0.36.2：擁有者專屬被動（管理員參考書、控制台）
       weapons: weapons,
@@ -4075,6 +4102,10 @@
     if (c.luster) c.luster.back = Math.min(c.luster.max, c.luster.back);
     if (ms0 && typeof ms0 === 'object') { if (!c.luster) throw new Error('角色「' + raw.id + '」的 moonstone 要搭配 luster（混濁時失效）'); c.moonstone = { name: str(ms0.name, '月長石'), en: str(ms0.en, ''), desc: str(ms0.desc, ''), color: color(ms0.color) || '#eef4ff' }; }
     if (cf0 && typeof cf0 === 'object') c.calmfield = { name: str(cf0.name, '精神穩定場'), en: str(cf0.en, ''), desc: str(cf0.desc, ''), color: color(cf0.color) || '#bcd8ff', radius: num(cf0.radius, 90, 8, 2000), cut: num(cf0.cut, 0.5, 0, 1), summon: num(cf0.summon, 15, 0, 10000), tick: num(cf0.tick, 0.5, 0.05, 10) };
+    // V0.68（如意這一類）：serene（高山流水）、strings（伯牙絕弦）
+    var sr0 = raw.serene, sg0 = raw.strings;
+    if (sr0 && typeof sr0 === 'object') c.serene = { name: str(sr0.name, '高山流水'), en: str(sr0.en, ''), desc: str(sr0.desc, ''), color: color(sr0.color) || '#dcebff' };
+    if (sg0 && typeof sg0 === 'object') c.strings = { name: str(sg0.name, '伯牙絕弦'), en: str(sg0.en, ''), desc: str(sg0.desc, ''), color: color(sg0.color) || '#9cc4f4', time: num(sg0.time, 12, 0.1, 600), move: num(sg0.move, 0.2, 0, 5), guard: num(sg0.guard, 0.2, 0, 0.95), heal: num(sg0.heal, 4, 0, 1000), haste: num(sg0.haste, 2, 1, 20), pearl: Math.round(num(sg0.pearl, 25, 0, 10000)) };
     // V0.67（禁軍這一類）：warplate（禁軍重甲）
     var wp0 = raw.warplate;
     if (wp0 && typeof wp0 === 'object') c.warplate = { name: str(wp0.name, '禁軍重甲'), en: str(wp0.en, ''), desc: str(wp0.desc, ''), color: color(wp0.color) || '#c9d0dc', cap: Math.round(num(wp0.cap, 15, 1, 100000)), pull: num(wp0.pull, 80, 0, 2000) };
@@ -4352,6 +4383,9 @@
           out.total = out.hits[out.hits.length - 1];
         }
         if (k.kind === 'transfix') { out.range = Math.max(16, out.range); out.width = Math.max(1, out.width); out.speed = Math.max(100, out.speed); out.draw = Math.min(5, out.draw); out.viewZoom = Math.max(1, Math.min(3, out.viewZoom)); out.holdMoveMult = Math.min(1, out.holdMoveMult); out.breakCooldown = Math.min(out.cooldown, out.breakCooldown); out.cancelCooldown = Math.min(out.cooldown, out.cancelCooldown); out.hum = Math.max(0.2, out.hum); }
+        // V0.68（如意）
+        if (k.kind === 'pearl') { out.armor = Math.max(1, Math.round(out.armor)); out.taken = Math.min(1, out.taken); out.reflect = Math.min(1, out.reflect); out.reflectDamage = Math.min(1, out.reflectDamage); }
+        if (k.kind === 'rend') { out.need = Math.min(1, out.need); out.respawn = Math.max(1, out.respawn); out.duration = Math.max(0.5, out.duration); }
         // V0.67（禁軍）
         if (k.kind === 'bastion') { out.duration = Math.max(0.2, out.duration); out.arc = Math.max(1, Math.min(360, out.arc)); out.dashTime = Math.max(0.05, Math.min(2, out.dashTime)); out.pick = Math.max(4, out.pick); out.bashCooldown = Math.max(0.1, out.bashCooldown); }
         if (k.kind === 'onrush') {
@@ -4945,6 +4979,8 @@
     plainBits: plainBits,      // V0.54
     lure: LURE, lureBits: lureBits, lureOf: lureOf, cravingStage: cravingStage, cravingNext: cravingNext, cravingMods: cravingMods,
     stageWeaponOpen: stageWeaponOpen, setOpen: setOpen, nobleOn: nobleOn, skillRangeMult: skillRangeMult,
+    // V0.68：這個角色在這個模式（shared/modes.js 的一筆）能不能選。能 = ''，不能 = 為什麼
+    unfit: function (c, M) { return c && c.needMates && M && !M.coop && !M.teams ? '需要隊友' : ''; },
     enableTest: enableTest, allowed: allowed, visible: visible, get testEnabled() { return testOn; },
     // 執行時再加一個角色（測試用；正式的角色請直接寫在上面的清單）
     define: add

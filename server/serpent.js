@@ -106,7 +106,7 @@ function install(Room, T) {
         const qn = this.closest(q, t.x, t.y), dx = qn.x - t.x, dy = qn.y - t.y, d2 = dx * dx + dy * dy;
         if (d2 > R2) continue;
         const inner = d2 <= in2, d = Math.sqrt(d2), dir = d > 1 ? Math.atan2(dy, dx) : t.ang + Math.PI;
-        const heavy = this.unmovable(q), free = !q.grabbedBy && !q.pin && !q.nl && !this.aloft(q);
+        const heavy = this.unmovable(q), free = !q.grabbedBy && !q.pin && !q.nl && !this.aloft(q) && !this.serene(q);
         const res = this.damage(q, own, inner ? k.damage : k.outer, {
           kind: 'skill', w: t.w, dir, x: q.x, y: q.y, nocrit: true, fin: inner,
           kb: heavy || inner ? 0 : k.knockback, stun: heavy && !this.openStun(q) ? 0 : (inner ? k.stun : k.launch)

@@ -184,6 +184,7 @@
     Net.mo = [];                                          // V0.51（女妖）
     Net.bl = []; Net.sw = [];                             // V0.62（快樂玫瑰）
     Net.ig = [];                                          // V0.67（禁軍）
+    Net.ryu = [];                                         // V0.68（如意）
     Net.mst = [];                                         // V0.66（月面騎士）
     Net.lw = []; Net.vp = [];                             // V0.63（林德蠕龍）
     Net.hdc = []; Net.hdm = []; Net.hdt = [];                // V0.64（獵犬）
@@ -727,6 +728,7 @@
     if (s.tk && PA.Tokyo) PA.Tokyo.sync(s.tk, s.me);      // V0.60（東京）：電車的階段——要在移動預測之前（車身擋不擋人）
     Net.lm = s.lm || null; Net.lar = s.lar || null; if (PA.OperaHouse && PA.MAP.opera) PA.OperaHouse.wreckage();      // V0.54（歌劇院；格式在 server/opera.js 開頭）：水晶燈、誰戴著半邊面具
     Net.bl = s.bl || []; Net.sw = s.sw || [];             // V0.62（快樂玫瑰；格式在 server/rose.js 開頭）：每個人身上的快感、正在脹大的頭
+    Net.ryu = s.ryu || [];                                // V0.68（如意；格式在 server/ruyi.js 開頭）：寶珠、高山流水
     Net.ig = s.ig || [];                                  // V0.67（禁軍；格式在 server/imperial.js 開頭）：牢不可破、暴怒還剩幾秒、蓄力了多久
     Net.mst = s.mst || [];                                // V0.66（月面騎士；格式在 server/lunar.js 開頭）：每個月面騎士的光澤、混濁還剩幾秒
     Net.lw = s.wm || []; Net.vp = s.vp || [];      // V0.63（林德蠕龍；格式在 server/lindworm.js 開頭）：每一隻的龍鱗和身體（快照的 wm；lw 是賭場休閒樓層的）、地上的毒液

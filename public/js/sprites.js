@@ -1927,6 +1927,10 @@
     'ckind:giggle': ['...rrrrrr...', '..rRrrrrRr..', '.rrrrrrrrrr.', 'rrkkrrrrkkrr', 'rrkwrryrkwrr', 'rrrrryyrrrrr', 'rrkrrrrrrkrr', '.rrkkkkkkrr.', '..rrkffkrr..', '...rrrrrr...', 'y....yy....y', '.y...yy...y.'],
     'ckind:pop': ['f..r....r..f', '..rfr..rfr..', '.r.ssssss.r.', '..ssssssss..', 'r.skksskks.r', '..skwsskws..', '..ssssssss..', 'r.ssrrrrss.r', '..sssrrsss..', '.r.ssssss.r.', '..rfr..rfr..', 'f..r....r..f'],
     'ckind:climax': ['.f...rr...f.', '..f.rffr.f..', '...rffffr...', '.rrfffwffrr.', 'rfffwwwwfffr', 'rffwwyywwffr', 'rffwwyywwffr', 'rfffwwwwfffr', '.rrfffwffrr.', '...rffffr...', '..f.rffr.f..', '.f...rr...f.'],
+    // ---- V0.68（如意）：空手、高山流水、伯牙絕弦
+    'weapon:openhand': ['.....ww.....', '...w.ww.w...', '...w.ww.w...', '...w.ww.w...', '.w.w.ww.w...', '.w.wwwwww...', '.wwwwwwww...', '..wwwwwww...', '...wwwwww...', '...wwwww....', '....wwww....', '............'],
+    'passive:serene': ['.....ww.....', '....wwww....', '.w..wwww..w.', '...wwwwww...', '..wwwwwwww..', '............', 'L..LLL..LLLL', '.LL...LL....', '............', 'LLL..LLL..LL', '...LL...LL..', '............'],
+    'passive:strings': ['w..w..w..w..', 'w..w..w..w..', 'w..w..w..w..', 'w..w..w...w.', 'w..w..w.....', 'w..w..w.w...', 'w..w..w..w..', 'w..w..w..w..', 'w..w..w..w..', 'w..w..w..w..', 'LLLLLLLLLLLL', 'LLLLLLLLLLLL'],
     // ---- V0.67（禁軍）：重盾與鐧、禁軍重甲
     'weapon:dragonmace': ['.ooooooo..w.', 'oKKKKKKKogGg', 'oKwKwKwKo.w.', 'oKKwwwKKogGg', 'oKwGwGwKo.w.', 'oKKwwwKKogGg', 'oKwKwKwKo.w.', 'oKKwKwKKogGg', '.oKKwKKo.kkk', '.oKKKKKo..k.', '..oKKKo...k.', '...ooo....G.'],
     'passive:warplate': ['..w......y..', '.y.w....w...', 'KKKKKKKKKKKK', 'KggggggggggK', 'KKKKKKKKKKKK', '.KggggggggK.', '.KKKKKKKKKK.', '..KggggggK..', '..KKKKKKKK..', '...KggggK...', '...KKKKKK...', '....rrrr....'],

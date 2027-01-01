@@ -100,7 +100,10 @@
     { key: 'glee', name: '嬉皮笑臉的移速（快樂玫瑰，V0.62）', off: 'now' },
     { key: 'esc', name: '下車的護甲和移速（獵犬，V0.64）', off: 'now' },
     { key: 'blw', name: '牢不可破（禁軍，V0.67）', off: 'now' },
-    { key: 'rag', name: '暴怒（禁軍，V0.67）', off: 'now' }
+    { key: 'rag', name: '暴怒（禁軍，V0.67）', off: 'now' },
+    { key: 'jd', name: '如意寶珠（如意，V0.68）', off: 'zero' },
+    { key: 'srn', name: '高山流水：別人給的（如意；他自己的是被動，清不掉）', off: 'now' },
+    { key: 'str', name: '伯牙絕弦的正面狀態（如意）', off: 'null' }
     // V0.66（月面騎士）：光澤是資源、精神穩定場是站在旁邊才有的，都不算可以清掉的增益
   ];
   // ---------------------------------------------------------------- 層數類：減半（無條件進位；真的少了才算一項）
@@ -175,7 +178,7 @@
       autocannon: 0, lightmissile: 0, hound_wreck: 0, shellfire: 0,
       moonblade: 0, moonfield: 1,
       dragonmace: 0,
-      openhand: 0,
+      openhand: 0, jadeback: 1, heartrend: 1,
       chandelier: 0, towerfall: 0, fallenbody: 0, lasttrain: 0, bat: 0, katana: 0, dagger: 0, machete: 0, shield: 0, pistol: 0, rifle: 0, sniper: 0, shotgun: 0, skull_crusher: 0, fists: 0, fireaxe: 0, hammer: 0, polearm: 0, smg: 0, lmg: 0, revolver: 0,
       knuckle_barrage: 0, ground_pound: 0, overdrive_rush: 0, frag: 0, flash: 0, smoke: 0, execution_dive: 0, dragon_fist: 0, flay: 0, headshot: 0,
       blade: 0, starvation: 0, claws: 0, nightfeast: 0, halberd: 0, bleed: 0, lance: 0, zbite: 0, zclaw: 0, scavclaw: 0, brawl: 0, kingsblade: 0, maul: 0, thornblade: 0, tailwhip: 0, boneclaw: 0, stomp: 0, worldtail: 0,
@@ -185,7 +188,7 @@
     skill: {
       collapse: 1, bloodnight: 1, diffuse: 1, firewave: 1, whisper: 1, gravearms: 1, vortex: 1, dread: 1, tether: 1, rite: 1, blight: 1, doom: 1, cocoon: 1, torrent: 1, lash: 1, pikes: 1,
       verdict: 1, impale: 1, revelation: 1, proclaim: 1, kiss: 1, abyss: 1, haze: 1, pride: 1, envy: 1, seeker: 1, downpour: 1, seventh: 1, kekkai: 1, harae: 1, homura: 1, muga: 1, sanzen: 1,
-      judgment: 1, torment: 1, erase: 1, condole: 1, lament: 1, keening: 1, stillsong: 1, giggle: 1, pop: 1, climax: 1, thrust: 0, smokeshot: 0, ramp: 0, designate: 0, decon: 0, escalate: 0, transfix: 0, bastion: 0, onrush: 0, rage: 0,
+      judgment: 1, torment: 1, erase: 1, condole: 1, lament: 1, keening: 1, stillsong: 1, giggle: 1, pop: 1, climax: 1, thrust: 0, smokeshot: 0, ramp: 0, designate: 0, decon: 0, escalate: 0, transfix: 0, bastion: 0, onrush: 0, rage: 0, pearl: 1, rend: 1,
       dash: 0, hurl: 0, gnaw: 0, onslaught: 0, opening: 0, assault: 0, feed: 0, crusade: 0, sever: 0, behead: 0, mount: 0, wrath: 0, maw: 0, yulenight: 0, orbit: 0, furioso: 0, sortie: 0
     }
   };

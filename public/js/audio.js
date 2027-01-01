@@ -74,6 +74,9 @@
     osc.start(t); osc.stop(t + o.dur + 0.02);
   }
 
+  // 古琴的一聲（V0.68）：基音和幾個泛音，越高的暗得越快；f 基音、at 幾秒後、dur 餘音多長
+  function qin(d, f, at, dur, vol) { [[1, 1], [2, 0.55], [3, 0.3], [4.02, 0.16], [5.03, 0.08]].forEach(function (h) { tone(d, { dur: dur / (0.6 + h[0] * 0.4), f0: f * h[0] * 1.006, f1: f * h[0], wave: 'sine', vol: vol * h[1], attack: 0.002 }, at); }); noise(d, { dur: 0.025, f0: 2600, f1: 900, type: 'bandpass', q: 1.2, vol: vol * 0.5, attack: 0.001 }, at); }
+
   // ---------------------------------------------------------------- 每把武器自己的聲音（索引 = 武器索引 0..16）
   // 槍聲：5 手槍、6 步槍、7 狙擊、8 霰彈（以上同 V0.1）、14 衝鋒槍、15 輕機槍、16 左輪
   var SHOT = {
@@ -612,6 +615,14 @@
     eqn: function (d, a) { var i; for (i = 0; i < 4; i++) clickAt(d, i * 0.032, 2400 + (a || 1) * 260 + i * 130, 7, 0.3); tone(d, { dur: 0.12, f0: 180 + (a || 1) * 40, f1: 170 + (a || 1) * 40, wave: 'triangle', vol: 0.14 }); },
     fold: function (d) { noise(d, { dur: 0.3, f0: 260, f1: 3600, type: 'bandpass', q: 1.1, vol: 0.5, attack: 0.2 }); tone(d, { dur: 0.5, f0: 120, f1: 30, wave: 'sine', vol: 1 }, 0.26); noise(d, { dur: 0.16, f0: 1400, f1: 80, vol: 0.7, attack: 0.002 }, 0.27); },
     gulp1: function (d) { tone(d, { dur: 0.09, f0: 420, f1: 90, wave: 'sine', vol: 0.3 }); },
+    // ---- V0.68（如意）---- 古琴：一聲撥弦 = 幾個泛音一起亮、各自慢慢暗下去，前面一點指甲碰弦的雜音。寶珠（五聲往上）、免疫的水滴、斷弦、反彈、寶珠碎、肝腸寸斷的底音、崩斷的第 a 根弦
+    rypearl: function (d) { [147, 196, 220, 294, 392].forEach(function (f, i) { qin(d, f, i * 0.085, 1.5, 0.34); }); qin(d, 588, 0.5, 1.8, 0.16); },
+    rywave: function (d) { tone(d, { dur: 0.22, f0: 620, f1: 980, wave: 'sine', vol: 0.2 }); tone(d, { dur: 0.4, f0: 440, f1: 430, wave: 'sine', vol: 0.12, attack: 0.03 }, 0.05); },
+    rysnap: function (d) { qin(d, 196, 0, 0.3, 0.5); noise(d, { dur: 0.05, f0: 5200, f1: 1400, type: 'bandpass', q: 1.5, vol: 0.7, attack: 0.001 }, 0.1); tone(d, { dur: 0.34, f0: 520, f1: 90, wave: 'triangle', vol: 0.4, attack: 0.001 }, 0.1); qin(d, 98, 0.12, 1.8, 0.3); },
+    ryback: function (d) { qin(d, 440, 0, 0.5, 0.36); tone(d, { dur: 0.12, f0: 1300, f1: 700, wave: 'triangle', vol: 0.16 }); },
+    rybreak: function (d) { [2093, 2794, 3520, 4186].forEach(function (f, i) { tone(d, { dur: 0.5 - i * 0.07, f0: f, f1: f * 0.995, wave: 'sine', vol: 0.2 - i * 0.03, attack: 0.001 }, i * 0.028); }); noise(d, { dur: 0.05, f0: 7600, f1: 3200, type: 'highpass', vol: 0.3, attack: 0.001 }); },
+    ryrend: function (d) { qin(d, 73.4, 0, 2.6, 0.7); qin(d, 110, 0.03, 2.4, 0.4); tone(d, { dur: 1, f0: 110, f1: 440, wave: 'sine', vol: 0.12, attack: 0.7 }); qin(d, 147, 0.92, 2.8, 0.4); },
+    rystring: function (d, a) { var f = [294, 262, 220, 196, 165, 147, 110][a || 0]; qin(d, f, 0, 0.9, 0.42); noise(d, { dur: 0.03, f0: 5600, f1: 2000, type: 'bandpass', q: 1.4, vol: 0.4, attack: 0.001 }); tone(d, { dur: 0.16, f0: f * 2.4, f1: f * 0.7, wave: 'triangle', vol: 0.18, attack: 0.001 }); },
     // ---- V0.67（禁軍）---- 揮鐧、鐧砸中在上面（SWING / MELEE）。這一排：盾擋下投射物、傷害壓到上限（沉悶的金屬聲）、牢不可破、衝到隊友面前、盾擊、蓄力（鐧在地上拖、越來越高的鳴聲）、
     //   蓄滿、放下、衝出去、掃中（a = 幾個人）、砸地、沉重的一步、暴怒
     igblock: function (d) { tone(d, { dur: 0.2, f0: 420, f1: 300, wave: 'square', vol: 0.22 }); tone(d, { dur: 0.42, f0: 1180, f1: 1150, wave: 'sine', vol: 0.16 }); tone(d, { dur: 0.16, f0: 170, f1: 90, wave: 'triangle', vol: 0.5 }); noise(d, { dur: 0.04, f0: 3400, f1: 1000, vol: 0.4, attack: 0.001 }); },

@@ -1032,6 +1032,7 @@
     if (ch.rider && WH) WH.under(g, e, v, now, x + ox, y + oy, ch, pose, dir);      // 無頭騎士（V0.11）：騎馬時腳下的幽藍光暈
     if (PA.WyrmFX && PA.WyrmFX.marked(e, ch)) PA.WyrmFX.under(g, e, v, now, x + ox, y + oy, ch, pose, dir);      // V0.63：踩在毒液上（只有自己看得到）
     if (PA.Bloom && PA.Bloom.marked(e, ch)) PA.Bloom.under(g, e, v, now, x + ox, y + oy, ch, pose, dir);      // V0.62：定身的藤、蓄力的圈
+    if (PA.Qin && PA.Qin.marked(e, ch)) PA.Qin.under(g, e, v, now, x + ox, y + oy, ch);      // V0.68：寶珠繞到身後的那一半、高山流水的水紋（任何角色）
     if (PA.Bulwark && PA.Bulwark.marked(e, ch)) PA.Bulwark.under(g, e, v, now, x, y);      // V0.67：衝鋒的路徑、牽引的範圍、暴怒的熱氣
     if (PA.Moonlit && PA.Moonlit.marked(e, ch)) PA.Moonlit.under(g, e, v, now, x, y, ch, pose, dir);      // V0.66：精神穩定場——腳下一圈很淡的月光（不跟著受擊的頓挫晃）
     if (PA.Elegy && PA.Elegy.marked(e, ch)) PA.Elegy.under(g, e, v, now, x + ox, y + oy, ch, pose, dir);      // V0.51：吟唱收進來的字、淚水的漣漪
@@ -1092,6 +1093,7 @@
     if (PA.Colossus && PA.Colossus.marked(e)) PA.Colossus.drawMark(g, e, now, x + ox, y + oy - 16 - lift);      // V0.45：頭上的請求（任何角色）
     if (PA.WyrmFX && PA.WyrmFX.marked(e, ch)) PA.WyrmFX.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.63：中毒的泡泡、往身體上擠的進度、皮行者多看的那一眼（任何角色）
     if (PA.Bloom && PA.Bloom.marked(e, ch)) PA.Bloom.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.62：頭上的小花瓣（任何角色）、狂喜與戒斷、越脹越大的頭
+    if (PA.Qin && PA.Qin.marked(e, ch)) PA.Qin.over(g, e, v, now, x + ox, y + oy, ch, pose, dir);      // V0.68：寶珠、斷弦、免疫時盪開的水紋
     if (PA.Bulwark && PA.Bulwark.marked(e, ch)) PA.Bulwark.over(g, e, v, now, x + ox, y + oy, ch, pose, dir);      // V0.67：龍紋、甲縫的紅光、舉盾的弧
     if (PA.Moonlit && PA.Moonlit.marked(e, ch)) PA.Moonlit.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.66：月長石的亮度、舉盾的弧、槍尖的月光
     if (PA.Kennel && PA.Kennel.marked(e, ch)) PA.Kennel.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.64：被標定的框、下車的掩護（任何角色）
@@ -1725,6 +1727,7 @@
       if (PA.Ruin) PA.Ruin.top(g, cam, now);                           // 尾跡、衝擊波、爪痕（V0.61）
       if (PA.WyrmFX) PA.WyrmFX.drawTop(g, cam, now, st.ents);          // 毒霧、飛散的鱗片、塵土（V0.63）
       if (PA.Bloom) PA.Bloom.drawTop(g, cam, now, st.ents);            // 飄的花瓣、刺出去的藤尾、笑聲（V0.62）
+      if (PA.Qin) PA.Qin.drawTop(g, cam, now, st.ents);                // 肝腸寸斷、流光、反彈、寶珠的碎片（V0.68）
       if (PA.Bulwark) PA.Bulwark.drawTop(g, cam, now, st.ents);        // 橫掃的弧、砸地、火花、碎石、白氣（V0.67）
       if (PA.Moonlit) PA.Moonlit.drawTop(g, cam, now, st.ents);        // 強光、連擊的刀光、飛行中的長槍和光痕、自己的瞄準線（V0.66）
       if (PA.Kennel) PA.Kennel.drawTop(g, cam, now, st.ents);          // 飛彈、煙霧彈、砲口火光、爆炸、鎖定的框（V0.64）

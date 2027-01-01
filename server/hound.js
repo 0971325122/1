@@ -242,7 +242,7 @@ function install(Room, T) {
       let ex = q.x - cx, ey = q.y - cy, d = Math.hypot(ex, ey); if (d >= need) continue;
       if (d < 0.01) { ex = -s; ey = c; d = 1; }
       const push = need - d, ux = ex / d, uy = ey / d;
-      if (this.unmovable(q) || q.pod || q.nl || q.car) {      // 不動的目標、另一輛車：換成自己退開（另一輛車也會退它的那一半）
+      if (this.unmovable(q) || q.pod || q.nl || q.car || (!this.ally(p, q) && this.serene(q))) {      // 不動的目標、另一輛車：換成自己退開（另一輛車也會退它的那一半）
         const k = q.car ? 0.5 : 1, o = map.moveCircle(p.x, p.y, -ux * push * k, -uy * push * k, this.walkR(p)); p.x = o.x; p.y = o.y;
         if (!q.car) { const vn = p.cvx * ux + p.cvy * uy; if (vn > 0) { p.cvx -= ux * vn; p.cvy -= uy * vn; } }
         continue;

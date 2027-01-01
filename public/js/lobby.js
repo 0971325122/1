@@ -378,6 +378,7 @@
       }
     } else {
       if (w.tail) return tailStats(w);                             // 巨尾（V0.19）
+      if (w.inert) return [['普通攻擊', '沒有：左鍵沒有作用。投擲物照常能用']];      // 空手（V0.68）
       if (w.hammer) return hammerStats(w);                         // 光之巨錘（V0.36）
       out.push(['傷害', String(w.damage)]);
       out.push(['攻擊速度', num(1 / w.cooldown) + ' 下/秒']);
@@ -640,6 +641,17 @@
       out.push(['目標', '準心指著的敵人：' + num(k.range) + ' px 內、看得到他（沒被煙擋住）。沒指著人放不出來，不進冷卻']);
       out.push(['效果', num(k.duration) + ' 秒內：自己和隊友隔著煙也看得到他，頭上有綠色的框；飛彈不用看得到他、他在畫面外也鎖得住（準心朝著他的方向就好），鎖定時間 ×' + num(k.lockMult, 2)]);
       out.push(['對方', '被標定的人自己看得到警告；巫女的神樂、清淨事祓清得掉']);
+    } else if (k.kind === 'pearl') {                              // ---- V0.68（如意）----
+      out.push(['對象', '自己和全場所有活著的隊友，不限距離；召喚物不算']);
+      out.push(['特殊護甲', num(k.armor) + '，受傷時最先扣它（排在面具、護甲、護盾前面），無視護甲的攻擊也擋得住；真實傷害不扣它，直接打在生命上（一樣打折）']);
+      out.push(['減傷', '寶珠還在：受到的所有傷害 −' + pct(1 - k.taken) + '，真實傷害也算；直接擊殺不算']);
+      out.push(['反彈', '每次受到攻擊有 ' + pct(k.reflect) + ' 機率把這一下的 ' + pct(k.reflectDamage) + ' 還給攻擊者（固定傷害）；流血、燃燒這類持續傷害不觸發，反彈的傷害不會再被反彈']);
+      out.push(['持續', '沒有時間限制，歸零就碎、倒下就沒了；再放一次只補滿，不疊加']);
+    } else if (k.kind === 'rend') {
+      out.push(['條件', '生命 ' + pct(k.need) + ' 以上、至少一名隊友活著；不符合就不發動，不進冷卻']);
+      out.push(['代價', '自己立刻倒下，' + num(k.respawn) + ' 秒後復活；不算任何人的擊殺，對方不得分']);
+      out.push(['隊友', '活著的其他隊友得到「' + (c && c.serene ? c.serene.name : '高山流水') + '」' + num(k.duration) + ' 秒，身上的負面狀態立刻清除，正被抓住、釘住的當場脫身']);
+      out.push(['計時', '冷卻從按下的那一刻開始算，倒下的時候照樣在跑']);
     } else if (k.kind === 'bastion') {                            // ---- V0.67（禁軍）----
       out.push(['清除', '自己身上所有負面狀態。混亂、沉默、恐懼、被釘住時也放得出來；暈眩、魅惑、被抓住、被絲線束縛時不行']);
       out.push(['舉盾', num(k.duration) + ' 秒內自動舉著、放不下來；正面 ' + num(k.arc) + '°，不減速；照樣牽引投射物']);
@@ -1386,6 +1398,13 @@
         if (r[1].desc) add(b, h('div', 'lb-desc', r[1].desc)); add(b, statLine(r[2])); add(info, b);
       });
     }
+    if (c.serene) {                                            // 高山流水、伯牙絕弦（V0.68）
+      [['serene', c.serene, [['免疫', '所有負面狀態、擊退、擊飛、暈眩、抓取、拉扯、釘住、強制位移；層數（快感、蝴蝶、咒印、釘）也疊不上去'], ['照樣有效', '直接受到的傷害、直接擊殺；牆、結界和別人的身體照樣擋路'], ['看得出來', '免疫的時候身上盪開一圈水紋']]],
+        c.strings ? ['strings', c.strings, [['觸發', '隊友倒下、自己還站著；召喚物不算'], ['五種隨機一種', '移速 +' + pct(c.strings.move) + '／受到的傷害 −' + pct(c.strings.guard) + '／每秒回復 ' + num(c.strings.heal) + '／寶珠冷卻速度 ×' + num(c.strings.haste) + '／下一顆寶珠 +' + num(c.strings.pearl)], ['持續', num(c.strings.time) + ' 秒；不同的並存，相同的重新計時']]] : null].filter(Boolean).forEach(function (r) {
+        var qb0 = h('div', 'lb-char-skill'); add(qb0, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', r[0], 24), h('b', null, r[1].name), r[1].en ? h('span', 'dim', r[1].en) : null)); if (r[1].desc) add(qb0, h('div', 'lb-desc', r[1].desc)); add(qb0, statLine(r[2])); add(info, qb0);
+      });
+      var qb1 = h('div', 'lb-char-skill'); add(qb1, add(h('div', 'lb-codex-head'), h('span', 'key', '限制'), h('b', null, '不帶武器的人'))); add(qb1, statLine([['護甲', c.noArmor ? '不能裝備防彈背心，也撿不了護甲片' : '可以'], ['模式', c.needMates ? '需要隊友：自由混戰、限時死鬥、近戰競技、高傷害模式選不了' : '都可以']])); add(info, qb1);
+    }
     if (c.warplate) {                                          // 禁軍重甲（V0.67）
       var wp0 = c.warplate, bw0 = h('div', 'lb-char-skill'); add(bw0, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', 'warplate', 24), h('b', null, wp0.name), wp0.en ? h('span', 'dim', wp0.en) : null));
       if (wp0.desc) add(bw0, h('div', 'lb-desc', wp0.desc));
@@ -2001,8 +2020,8 @@
       wl.forEach(function (line) { add(b, h('span', 'lb-card-sub', line)); });
       // V0.12：有註解的被動（角色資料的 note）自己一行，註解直接放在名稱正下方（字比較大、粗體、有底色）；其他的照舊列在同一行
       var lp = lurePassives(c), noted = lp.filter(function (x) { return !!x.note; });
-      var pas = [c.passive, c.resist, c.war, c.plating, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim, c.pierce, c.rally, c.domain, c.oath, c.relic, c.laststand, c.rider, c.headless, c.pact, c.flay, c.scales, c.omen, c.terror, c.gifts, c.offering, c.sense, c.hell, c.luck, c.ties, c.foresee, c.fickle, c.mask, c.grace, c.moths, c.tears, c.wyrm, c.dragonkin, c.dragonscale, c.frontArmor, c.positronic, c.warplate, c.moonstone, c.calmfield, c.death && c.death.name ? c.death : null, c.nonlinear, c.paradigm, c.converge].concat(lp.filter(function (x) { return !x.note; })).filter(Boolean).map(function (x) { return x.name; });
-      add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : (c.test ? '沒有主動技能' : '主動技能：無'))), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (pas.length && (lp.length || c.curse || c.shade || c.wither || c.reclaim || c.pierce || c.rally || c.domain || c.oath || c.relic || c.laststand || c.rider || c.headless || c.pact || c.terror || c.offering || c.ties || c.moths || c.fickle || c.wyrm || c.frontArmor || c.positronic || c.warplate || c.moonstone || c.paradigm || (c.resist && c.resist.anchor)) ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
+      var pas = [c.passive, c.resist, c.war, c.plating, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim, c.pierce, c.rally, c.domain, c.oath, c.relic, c.laststand, c.rider, c.headless, c.pact, c.flay, c.scales, c.omen, c.terror, c.gifts, c.offering, c.sense, c.hell, c.luck, c.ties, c.foresee, c.fickle, c.mask, c.grace, c.moths, c.tears, c.wyrm, c.dragonkin, c.dragonscale, c.frontArmor, c.positronic, c.warplate, c.serene, c.strings, c.moonstone, c.calmfield, c.death && c.death.name ? c.death : null, c.nonlinear, c.paradigm, c.converge].concat(lp.filter(function (x) { return !x.note; })).filter(Boolean).map(function (x) { return x.name; });
+      add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : (c.test ? '沒有主動技能' : '主動技能：無'))), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (pas.length && (lp.length || c.curse || c.shade || c.wither || c.reclaim || c.pierce || c.rally || c.domain || c.oath || c.relic || c.laststand || c.rider || c.headless || c.pact || c.terror || c.offering || c.ties || c.moths || c.fickle || c.wyrm || c.frontArmor || c.positronic || c.warplate || c.serene || c.moonstone || c.paradigm || (c.resist && c.resist.anchor)) ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
       noted.forEach(function (x) { add(b, h('span', 'lb-card-sub', '被動：' + x.name), nameNote(x, 'card')); });
       add(r0, b);
     });
@@ -2028,6 +2047,7 @@
     ['h', 'b', 'x'].forEach(function (slot) {
       var line = h('div', 'lb-skill-line'), cards = h('div', 'lb-cards');
       add(line, h('span', 'lb-slot-name', EQUIP_SLOTS[slot]));
+      if (slot === 'b' && curC && curC.noArmor) { add(line, h('span', 'dim', '鎖住：' + curC.name + '不能裝備護甲')); add(g5, line); return; }      // V0.68
       add(cards, card('e' + slot, '', 'equip', '不裝', null, !d.e[slot], function () { edit(function (x) { x.e[slot] = null; }); }));
       Object.keys(EQ).forEach(function (id) {
         if (EQ[id].slot !== slot) return;

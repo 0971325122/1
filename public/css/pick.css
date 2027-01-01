@@ -149,3 +149,6 @@ body.touch .pk-tip { display: none; }
 .join-row #choose:not(.hidden) + #join:disabled { color: var(--dim); }
 @media (max-height: 520px) { .join-row button { font-size: 1em; padding: .5em .8em; } }
 @media (prefers-reduced-motion: reduce) { #pick.going .pk-black { transition: none; } }
+/* V0.68：這個模式不能選的角色（需要隊友）——點得開、看得到資料，不能出戰 */
+#pick .pk-cell.shut .pk-face { filter: grayscale(1) brightness(.45); } #pick .pk-cell.shut .pk-name { color: #8a8698; }
+#pick .pk-shut { position: absolute; left: 0; right: 0; top: 34%; font-style: normal; text-align: center; font-size: max(9px, calc(var(--cw, 60px) * .17)); line-height: 1.6; color: #e9e6df; background: rgba(16, 14, 24, .82); }

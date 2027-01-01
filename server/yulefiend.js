@@ -428,7 +428,7 @@ function install(Room, T) {
         if (q === p || !q.alive || q.air || this.ally(p, q)) continue;
         const d = this.distTo(q, s.x, s.y);
         if (d > k.clawRadius || !this.losTo(s.x, s.y, q)) continue;
-        const pull = this.unmovable(q) ? 0 : Math.max(0, Math.min(k.clawPull, Math.hypot(q.x - s.x, q.y - s.y) - k.clawStop));
+        const pull = this.unmovable(q) || this.serene(q) ? 0 : Math.max(0, Math.min(k.clawPull, Math.hypot(q.x - s.x, q.y - s.y) - k.clawStop));
         got.push(r1(q.x), r1(q.y));
         this.damage(q, p, k.clawDamage, { kind: 'skill', w: n.w, dir: Math.atan2(s.y - q.y, s.x - q.x), kb: pull * CFG.KNOCKBACK_DECAY, stun: 0, x: q.x, y: q.y, nocrit: true, notoy: true });
       }

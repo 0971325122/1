@@ -169,6 +169,7 @@ function install(Room, T) {
         if (q.chr.dragonkin || q.chr.unshaken) continue;   // 完全免疫負面狀態的
         const br = this.bodyR(q), qn = this.nearArc(q, p.x, p.y, p.aim, half, k.range + br), dx = qn.x - p.x, dy = qn.y - p.y, d = Math.hypot(dx, dy);
         if (d > k.range + br || (d > br + PR && Math.abs(angDiff(Math.atan2(dy, dx), p.aim)) > half) || !this.losTo(p.x, p.y, q)) continue;
+        if (this.serene(q)) { this.sereneNote(q); continue; }      // V0.68：高山流水
         n++;
         if (k.blind > 0) { q.flashUntil = Math.max(q.flashUntil, now + k.blind); this.events.push(['fl', q.id, r2(k.blind)]); }
         const firm = !!q.vow || this.steadfast(q);          // 「誓約」、荒魂施放中：只會被致盲

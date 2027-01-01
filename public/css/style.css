@@ -826,3 +826,11 @@ body.touch #thoughts .th-opt { grid-template-columns: 7em 3.4em 3.4em 1fr; paddi
 #hud-vitals > div { position: relative; display: flex; justify-content: space-between; padding: 0 0.4em; background: rgba(11, 15, 28, 0.72); border-left: 2px solid #7fa6e8; overflow: hidden; }
 #hud-vitals > div > i { position: absolute; left: 0; top: 0; bottom: 0; background: #2a3f7c; } #hud-vitals > div > span, #hud-vitals > div > b { position: relative; color: #eef2fa; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #hud-vitals > .foe { border-left-color: #4c566e; } #hud-vitals > .foe > i { background: #3a4257; } #hud-vitals > .me { outline: 1px solid #c9d3e6; } #hud-vitals > .low > b { color: #fff; text-decoration: underline; }
+/* V0.68（如意）：全隊的寶珠、自己身上的寶珠和高山流水 */
+#hud-lure .row.ry .lbl { color: #dcebff; } #hud-lure .row.ry b, #hud-lure .row.ry .more { color: #9cc4f4; }
+#hud-jade { margin-bottom: calc(var(--u) * 0.25); max-width: calc(var(--u) * 17); } #hud-jade.hidden { display: none; }
+#hud-jade .ttl { font-size: calc(var(--u) * 0.7); line-height: 1.3; color: #9cc4f4; }
+#hud-jade-list { display: grid; grid-template-columns: 1fr 1fr; gap: 1px calc(var(--u) * 0.5); }
+#hud-jade .jd { position: relative; display: flex; justify-content: space-between; gap: 0.4em; padding-bottom: 3px; font-size: calc(var(--u) * 0.72); line-height: 1.35; white-space: nowrap; overflow: hidden; }
+#hud-jade .jd i { font-style: normal; overflow: hidden; text-overflow: ellipsis; color: #e9e6df; } #hud-jade .jd b { color: #ffffff; } #hud-jade .jd.me i { color: var(--gold); } #hud-jade .jd.none b { color: #77738a; }
+#hud-jade .jd u { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: #2a2832; text-decoration: none; } #hud-jade .jd s { display: block; height: 2px; background: #dcebff; text-decoration: none; }

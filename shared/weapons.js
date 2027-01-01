@@ -738,7 +738,10 @@
       id: 'openhand', name: '空手', type: 'melee', key: 0, charOnly: 'ruyi', body: true, inert: true, trait: '如意專屬・沒有普攻，左鍵沒有作用',
       damage: 0, range: 1, arc: 1, cooldown: 1, windup: 0.1, active: 0.05,
       knockback: 0, stun: 0, moveMult: 1.0, swingMoveMult: 1.0, arcColor: '#ffffff'
-    }
+    },
+    // 寶珠的反彈、肝腸寸斷（只當作傷害和擊殺的代號，weaponConfig.jadeW、rendW）
+    { id: 'jadeback', name: '如意寶珠', type: 'skill', skill: 'jadeback' },
+    { id: 'heartrend', name: '肝腸寸斷', type: 'skill', skill: 'heartrend' }
   ];
   // 武器的 bleed 換算成流血那一套用的欄位（server/room.js 的 applyBleed）
   WEAPONS.forEach(function (w) { if (w.bleed) { w.bleed.bleedDps = w.bleed.damage / w.bleed.time; w.bleed.bleedTime = w.bleed.time; w.bleed.bleedTick = w.bleed.tick; } });
@@ -1118,7 +1121,8 @@
       { name: '此路不通', loadout: { c: 'lindworm', t: 'smoke', e: { h: 'helmet', b: 'heavy_vest', x: 'mobility' } } },
       { name: '護送任務', loadout: { c: 'hound', t: 'frag', e: { h: 'tac_helmet', b: 'heavy_vest', x: 'mobility' } } },
       { name: '十三區', loadout: { c: 'lunarknight', t: 'flash', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } } },
-      { name: '御前', loadout: { c: 'imperial', t: 'frag', e: { h: 'helmet', b: 'heavy_vest', x: 'mobility' } } }
+      { name: '御前', loadout: { c: 'imperial', t: 'frag', e: { h: 'helmet', b: 'heavy_vest', x: 'mobility' } } },
+      { name: '知音', loadout: { c: 'ruyi', t: 'smoke', e: { h: 'helmet', b: null, x: 'mobility' } } }
     ],
     /*
      * 舊配置（V0.6 以前：自己搭配主武器 p、副武器 s、拳頭技能 k，角色 c 可能是已經退役的「預設角色」）自動換成一個正式角色：
@@ -1166,6 +1170,7 @@
         if (typeof id === 'string' && EQUIPMENT.hasOwnProperty(id) && EQUIPMENT[id].slot === slot) out.e[slot] = id;
       });
     } else if (raw.e === undefined) out.e = clone(d.e);
+    if (CHARS.get(out.c).noArmor) out.e.b = null;      // V0.68：不能裝備護甲的角色（如意），身體那一格鎖住
     return out;
   }
   // 嚴格檢查：完全合法（而且是 V0.7 的格式）才回傳 true（給測試與除錯用）
@@ -1262,6 +1267,7 @@
     venomW: WIDX.venom,                                           // V0.63：中毒
     moonfieldW: WIDX.moonfield,                                   // V0.66：精神穩定場對召喚物的傷害
     wreckW: WIDX.hound_wreck, missileW: WIDX.lightmissile, shellW: WIDX.shellfire,        // V0.64：車毀彈出、飛彈（爆炸的代號就是這把武器）
+    jadeW: WIDX.jadeback, rendW: WIDX.heartrend,                   // V0.68：寶珠的反彈、肝腸寸斷
     realmW: WIDX.realm, paradigmW: WIDX.paradigm, convergeW: WIDX.converge,        // V0.65：國度、坍縮範式、趨同性消耗
     crashW: WIDX.shield_crash,                                    // V0.45：被大劍推去撞牆
     mountW: WIDX.char_skill_mount,                                // V0.11：騎在馬上撞到人

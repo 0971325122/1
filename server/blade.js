@@ -77,7 +77,7 @@ function install(Room, T) {
   P.nextVoidId = function () { this.nextBlade = (this.nextBlade || 0) % 60000 + 1; return this.nextBlade; };
 
   // ------------------------------------------------------------------ 誰可以被碰到
-  const immune = (q) => !!q.chr.dragonkin || !!q.chr.unshaken;      // 免疫所有負面狀態
+  const immune = (q) => !!q.chr.dragonkin || !!q.chr.unshaken || !!q.chr.serene || !!q.srn;      // 免疫所有負面狀態
   P.bladeReach = function (q, a, now) {
     if (!q.alive || q.gone || q.air || now < q.invulnUntil || now < q.wuUntil || now < (q.absn || 0)) return false;
     if (this.tk && this.tkSafe(q)) return false;
@@ -125,7 +125,7 @@ function install(Room, T) {
   P.realmTouch = function (q, a, z, now) {
     const D = z.D, until = now + D.linger;
     if (q.dn) return;                                    // 神樂舞動中：負面狀態一碰就清掉，不用給
-    if (immune(q)) { if (q.chr.dragonkin) this.wyrmNote(q, now); else this.unshakenNote(q, now); return; }
+    if (immune(q)) { if (q.chr.dragonkin) this.wyrmNote(q, now); else if (q.chr.unshaken) this.unshakenNote(q, now); else this.sereneNote(q); return; }
     // 混亂：已經在混亂中就只延長，不重送事件
     if (q.fear) { q.fear.until = Math.max(q.fear.until, until); q.fear.taken = Math.max(q.fear.taken, D.taken); }
     else this.applyFear(q, a, { duration: D.linger, taken: D.taken }, 1, now);

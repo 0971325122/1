@@ -57,6 +57,7 @@
   var lanceQuiet = 0;
   function lanceAt(i) { var d = curSkills[i]; return !!d && !!d.k && (d.k.kind === 'transfix' || d.k.kind === 'onrush'); }
   function lancing() { var A = PA.ACT || {}; return nowS() < lanceQuiet || (sk[0] >= 0 && lanceAt(0)) || (sk[1] >= 0 && lanceAt(1)) || (sk[2] >= 0 && lanceAt(2)) || !!(view.me && view.me.alive && (view.me.act === A.LANCE || view.me.act === A.RWIND || view.me.act === A.RHOLD)); }
+  LICHK.rend = 1;      // V0.68（如意）：肝腸寸斷會讓自己倒下，放開才施放，手指滑開再放就不會誤觸
   LICHK.thrust = LICHK.pop = 1;      // V0.62（快樂玫瑰）：鑽心之愉（方向）、小腦袋瓜要爆炸嘍（準心要指著滿層的人）也是放開才施放；沒拖就自動挑搆得到的敵人
   var PRIESTK = { judgment: 1, torment: 1, erase: 1 }; LICHK.judgment = LICHK.torment = LICHK.erase = 1;      // V0.36（神父）：審判（落點）、受刑吧／Shift+Delete（準心要指在敵人附近）也是放開才施放；沒拖就自動挑搆得到的敵人
   // V0.9.1：食腐者之王的三個技能也是放開才施放（拖曳決定落點）

@@ -501,7 +501,7 @@ function install(Room, T) {
       if (along < -br || along > len + br || Math.abs(dx * uy - dy * ux) > half + br) continue;
       if (!this.losTo(p.x, p.y, q)) continue;
       const step = k.push * DT * (q.chr.resist ? q.chr.resist.knockback : 1);
-      if (step > 0.01 && !q.grabbedBy && !q.fs && !q.pin && !this.aloft(q)) { this.tkMark(q, p); const m = map.moveCircle(q.x, q.y, ux * step, uy * step, this.walkR(q)); q.x = m.x; q.y = m.y; }
+      if (step > 0.01 && !q.grabbedBy && !q.fs && !q.pin && !this.aloft(q) && !this.serene(q)) { this.tkMark(q, p); const m = map.moveCircle(q.x, q.y, ux * step, uy * step, this.walkR(q)); q.x = m.x; q.y = m.y; }
       if (dmg > 0) {
         s.n++;
         this.damage(q, p, dmg, { kind: 'skill', w: s.w, dir: s.ang, kb: 0, stun: 0, x: q.x, y: q.y, nocrit: true, noflinch: true, nocombo: true });

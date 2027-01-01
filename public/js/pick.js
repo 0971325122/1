@@ -63,7 +63,8 @@
       var face = h('canvas', 'pk-face'); face.width = face.height = 26;
       b.setAttribute('data-id', c.id); b.setAttribute('aria-label', c.name + (role ? '，' + R.MAIN[role].name : '') + (c.test ? '，測試用' : ''));
       b.style.setProperty('--n', String(Math.max(4, c.name.length)));
-      add(b, face, h('span', 'pk-name', c.name), h('i', 'pk-role' + (role ? ' lb-role-main r-' + role : '')), c.test ? h('em', 'pk-test', '測試') : null);
+      var shut = PA.CHARACTERS.unfit(c, PA.Lobby.mode()); cls(b, 'shut', !!shut); if (shut) b.setAttribute('aria-label', b.getAttribute('aria-label') + '，' + shut);      // V0.68：需要隊友的角色
+      add(b, face, shut ? h('em', 'pk-shut', shut) : null, h('span', 'pk-name', c.name), h('i', 'pk-role' + (role ? ' lb-role-main r-' + role : '')), c.test ? h('em', 'pk-test', '測試') : null);
       cells[c.id] = { b: b, face: face, done: false }; add(el.grid, b);
     });
     cls(el.grid, 'many', list.length > 14);
@@ -100,7 +101,7 @@
     var q = cells[id]; if (q) { cls(q.b, 'on', true); q.b.setAttribute('aria-pressed', 'true'); }
     closePop(); say('');
     if (!first) PA.Lobby.choose(PA.Lobby.gearOf(id));
-    reveal(); drawInfo(); drawGear(); paint();
+    reveal(); drawInfo(); drawGear(); paint(); status();
   }
   // 背景：連續快速切換時一幀只畫最後選的那一個
   function paint() {
@@ -177,9 +178,9 @@
   function drawGear() {
     var d = PA.Lobby.gearOf(id), m = PA.Lobby.mode(); clear(el.gear);
     ['t', 'h', 'b', 'x'].forEach(function (slot) {
-      var v = worn(d, slot), off = slot === 't' && m && !m.throwables, name = off ? '這個模式沒有' : v ? (slot === 't' ? PA.THROWABLES[v].name : PA.EQUIPMENT[v].name) : (slot === 't' ? '不帶' : '不裝');
+      var v = worn(d, slot), off = slot === 't' && m && !m.throwables, lock = slot === 'b' && char().noArmor, name = off ? '這個模式沒有' : lock ? '不能裝備護甲' : v ? (slot === 't' ? PA.THROWABLES[v].name : PA.EQUIPMENT[v].name) : (slot === 't' ? '不帶' : '不裝');
       var b = btn('pk-slot', null, function () { beep(); if (popFrom === b) closePop(); else showGear(slot, b); });
-      b.disabled = !!off; b.setAttribute('data-slot', slot); b.title = SLOT[slot] + '：' + name; b.setAttribute('aria-label', b.title);
+      b.disabled = !!off || !!lock; b.setAttribute('data-slot', slot); b.title = SLOT[slot] + '：' + name; b.setAttribute('aria-label', b.title);
       add(b, v && !off ? icon(slot === 't' ? 'throw' : 'equip', v) : h('span', 'pk-none', '—'), h('span', 'pk-slot-name', SLOT[slot])); add(el.gear, b);
     });
   }
@@ -196,6 +197,7 @@
   function say(t) { if (el.msg) el.msg.textContent = t || ''; }
   function go() {
     if (!on || going) return;
+    var bad = PA.CHARACTERS.unfit(char(), PA.Lobby.mode()); if (bad) { say(char().name + bad + '：「' + PA.Lobby.mode().name + '」沒有隊友，選不了'); return; }      // V0.68
     PA.Lobby.choose(PA.Lobby.gearOf(id));
     if (!PA.Net || PA.Net.status !== 'online') { say(PA.Net && PA.Net.statusText ? PA.Net.statusText : '還沒連上伺服器'); return; }
     if (PA.Touch && PA.Touch.enterGame) PA.Touch.enterGame();      // 手機切成全螢幕：要在按下去的當下呼叫
@@ -209,9 +211,9 @@
   }
   function status() {
     if (!on || !el.go) return;
-    var N = PA.Net, ok = N && N.status === 'online', t = going ? '進場中…' : ok ? '出戰' : '連線中…';
+    var N = PA.Net, ok = N && N.status === 'online', shut = PA.CHARACTERS.unfit(char(), PA.Lobby.mode()), t = going ? '進場中…' : shut ? shut : ok ? '出戰' : '連線中…';
     if (el.go.textContent !== t) el.go.textContent = t;
-    el.go.disabled = !ok || !!going;
+    el.go.disabled = !ok || !!going || !!shut;
   }
 
   // ------------------------------------------------------------------ 方向鍵：往那個方向最近的一格
