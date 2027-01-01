@@ -1874,6 +1874,14 @@
     'weapon:shellfire': ['.....O......', '....OO...O..', '.O..OyO.OO..', '.OO.OyyOyO..', '.OyOyyyyyO..', 'kOyyywyyyOk.', 'kOyywwwyyOk.', 'kOyywwwyyOk.', '.kOyywyyOk..', '..kkOOOkk...', '....kkk.....', '............'],      // V0.64.2
     'passive:vehicle': ['............', '.kkkkkkkkkk.', 'kgkgkgkgkgkk', '.GGGGGGGGGG.', '.GgggGGGggG.', '.GgggGwGggGe', '.GgggGGGggGe', '.GGGGGGGGGG.', 'kgkgkgkgkgkk', '.kkkkkkkkkk.', '............', '............'],
     'passive:frontArmor': ['............', '..wwwwwwww..', '.wGGGGGGGGw.', '.wGgggggGGw.', '.wGgGGGGgGw.', '.wGgGwwGgGw.', '.wGgGwwGgGw.', '..wGgGGgGw..', '..wGggggGw..', '...wGGGGw...', '....wwww....', '............'],
+    // ---- V0.65（利刃）：三種傷害的代號、四個被動、非線性移動
+    'weapon:realm': ['....r..r....', '..rkkkkkkr..', '.rkkkGkkkkr.', '.kkkkGkkkkk.', 'rkkkkGkkkkkr', 'kkkkkGkkkkkk', 'kkkkkGkkkkkk', 'rkkkkGkkkkkr', '.kkkGGGkkkk.', '.rkkkGkkkkr.', '..rkkkkkkr..', '....r..r....'],
+    'weapon:paradigm': ['RRR......RRR', 'R..........R', '............', '..rrrrrrrr..', '..r......r..', '..r.kkkk.r..', '..r.kkkk.r..', '..r......r..', '..rrrrrrrr..', '............', 'R..........R', 'RRR......RRR'],
+    'weapon:converge': ['............', '.kkk....kkk.', 'kGGGk..krrrk', 'kGGGk..krrrk', '.kkk....kkk.', '..k..r...k..', '...r..k.r...', '..k.r..k.k..', '............', 'GGGGGGrrrrrr', 'GGGGGGrrrrrr', '............'],
+    'passive:realm': ['....r..r....', '..rkkkkkkr..', '.rkkkGkkkkr.', '.kkkkGkkkkk.', 'rkkkkGkkkkkr', 'kkkkkGkkkkkk', 'kkkkkGkkkkkk', 'rkkkkGkkkkkr', '.kkkGGGkkkk.', '.rkkkGkkkkr.', '..rkkkkkkr..', '....r..r....'],
+    'passive:paradigm': ['RRR......RRR', 'R..........R', '............', '..rrrrrrrr..', '..r......r..', '..r.kkkk.r..', '..r.kkkk.r..', '..r......r..', '..rrrrrrrr..', '............', 'R..........R', 'RRR......RRR'],
+    'passive:converge': ['............', '.kkk....kkk.', 'kGGGk..krrrk', 'kGGGk..krrrk', '.kkk....kkk.', '..k..r...k..', '...r..k.r...', '..k.r..k.k..', '............', 'GGGGGGrrrrrr', 'GGGGGGrrrrrr', '............'],
+    'cfly:hop': ['............', '.kk.........', '.kk.........', 'kkkk....RR..', 'kkkk....RR..', '.kk....RRRR.', '.kk....RRRR.', '.kk.....RR..', 'k..k....RR..', 'k..k....RR..', '.......R..R.', '.......R..R.'],
     'passive:positronic': ['............', '...eeeeee...', '..e.e..e.e..', '.ee.eeee.ee.', '.e.ee..ee.e.', '.eee.ww.eee.', '.eee.ww.eee.', '.e.ee..ee.e.', '.ee.eeee.ee.', '..e.e..e.e..', '...eeeeee...', '............'],
     'cfly:boost': ['............', '.........ee.', '.......eeee.', '..y..eeeeee.', '.yOyeeeeeeee', 'yOOOeeeeeeee', '.yOyeeeeeeee', '..y..eeeeee.', '.......eeee.', '.........ee.', '............', '............'],
     'ckind:smokeshot': ['....GGww....', '..GGwwwwGG..', '.GwwwwwwwwG.', '.GwwGGwwwwG.', '..GGwwwwGG..', '....GwwG....', '.....gg.....', '....kggk....', '....kgek....', '....kggk....', '....kggk....', '....kkkk....'],

@@ -250,6 +250,7 @@ function install(Room, T) {
           const wb = this.wardBlock(b.o, b.osid, b.x, b.y, b.x + Math.cos(b.ang) * len, b.y + Math.sin(b.ang) * len);
           if (wb) { len = Math.max(0.01, len * wb.t); done = true; b.wall = true; this.hitWard(wb.w, b.dmg, wb.x, wb.y); }
         }
+        if (b.kind === BOLT.SHOT && this.voids.length) { const k = this.voidAt(b.x, b.y, Math.cos(b.ang), Math.sin(b.ang), len); if (k >= 0) { len = Math.max(0.01, len * k); done = true; b.wall = true; this.events.push(['Zv', 2, b.id, r1(b.x + Math.cos(b.ang) * len), r1(b.y + Math.sin(b.ang) * len)]); } }      // V0.65：空洞
         this.boltSweep(b, own, len, now);
         if (this.lamp) this.lampFly(b, b.x, b.y, b.x + Math.cos(b.ang) * len, b.y + Math.sin(b.ang) * len, b.dmg);      // V0.54：飛過水晶燈
         b.left -= len;

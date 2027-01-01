@@ -196,11 +196,11 @@ function install(Room, T) {
     const c = p.charm, o = c.flee ? { x: c.fx, y: c.fy, alive: true } : ownerOf(this, c.by, c.bysid);      // V0.17：恐懼（flee）——從撕皮的那個位置往外逃
     if (now >= c.until - EPS || !o || !o.alive) { this.endCharm(p, now); return; }
     let dx = o.x - p.x, dy = o.y - p.y, d = Math.hypot(dx, dy);
-    if (c.flee) { if (d > 0.5) { dx = -dx; dy = -dy; } else { dx = -Math.cos(p.aim); dy = -Math.sin(p.aim); d = 1; } }
+    if (c.flee && !c.inward) { if (d > 0.5) { dx = -dx; dy = -dy; } else { dx = -Math.cos(p.aim); dy = -Math.sin(p.aim); d = 1; } }
     if (d > 0.5) p.aim = Math.atan2(dy, dx);
     p.moving = false; p.sprinting = false;
-    if (p.grabbedBy || p.nl || now < p.stunUntil || (d <= c.stop && !c.flee)) return;
-    const sp = Math.min(c.flee ? 1e9 : d - c.stop, CFG.BASE_SPEED * p.eq.moveMult * c.speed * this.slowOf(p) * DT);
+    if (p.grabbedBy || p.nl || now < p.stunUntil || (d <= c.stop && (!c.flee || c.inward))) return;      // V0.65：inward——國度的恐懼，往中心跑
+    const sp = Math.min(c.flee && !c.inward ? 1e9 : d - c.stop, CFG.BASE_SPEED * p.eq.moveMult * c.speed * this.slowOf(p) * DT);
     if (sp <= 0) return;
     const mx = dx / d * sp, my = dy / d * sp;
     const s = p.eq.phase ? this.map.movePhase(p.x, p.y, mx, my, this.walkR(p)) : this.map.moveCircle(p.x, p.y, mx, my, this.walkR(p));

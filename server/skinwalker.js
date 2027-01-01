@@ -80,6 +80,7 @@ const EV = {
   // V0.51（女妖）：vtr / vcd / vkw / vsp 都是第 1 格
   vma: [1, 2], vml: [1, 2], vmd: [1, 2], vmi: [1, 2],
   // V0.64（獵犬）：Abo / Adr / Aar / Abp / Awk / Asy / Asm / Asb / Amx 都是第 1 格
+  Zq: [1, 2], Zv: null,                                  // V0.65（利刃）：Zr / Zf / Zc / Zh / Zp 都是第 1 格
   Alk: [1, 2], Atg: [1, 2], Ain: [1, 2], Aot: [1, 2], Aml: [1, 6],
   // V0.62（快樂玫瑰）：jbh / jrf 都是第 1 格；cs 的目標在 maskEvent 另外換
   jba: [1, 2], jbx: [1, 2], jpp: [1, 2],
@@ -268,6 +269,10 @@ function install(Room, T) {
     if (msg.sw) msg.sw = cols(msg.sw, [0, 1]);
     if (msg.wm) msg.wm = cols(msg.wm, [0]);               // V0.63：龍鱗、身體
     if (msg.me && msg.me.rz && m.has(msg.me.rz[5])) { msg.me.rz = msg.me.rz.slice(); msg.me.rz[5] = id(msg.me.rz[5]); }
+    if (msg.rq) msg.rq = cols(msg.rq, [8]);               // V0.65：國度、算式、原地的那一個、趨同性消耗
+    if (msg.eq) msg.eq = cols(msg.eq, [0]);
+    if (msg.ec) msg.ec = cols(msg.ec, [0]);
+    if (msg.cq) msg.cq = msg.cq.map(r => r.map(id));
     if (msg.yc) msg.yc = cols(msg.yc, [3]);
     if (msg.yn) msg.yn = cols(msg.yn, [0]);
     if (msg.hk) msg.hk = cols(msg.hk, [0]);

@@ -47,6 +47,7 @@ const HUSH = {
   bf: [1], kh: [1], ov: [1], hv: [1], ud: [1], gd: [1], ob: [1], pv: [1], vw: [1], ry: [1], crv: [1], qbl: [1], vtr: [1], gwr: [1], mcl: [1], ohs: [1], ygs: [1], yts: [1], eat: [1], rc: [1], got: [1],
   mk: [1], mkx: [1], nm: [1], nmx: [1], sl: [1], gk: [1], mu: [1], fr: [1], dm: [1], abj: [1], chm: [1], chx: [1], fle: [1], bow: [1], dsr: [1], dsx: [1], env: [1, 2], lch: [1], la: [1], np: [1], fl: [1],
   jba: [1], jbx: [1], lws: [1], lwb: [1], lwg: [1], lwi: [1], lwv: [1], xn: [1], xc: [1], xi: [1], vma: [1], vml: [1], vmi: [1], vhy: [1], fbn: [1], fsv: [1], fmk: [2], tie: [2], tix: [2], utr: [2], utk: [2], obt: [2], qmb: [1], ygf: [1],
+  Zq: [1],                                         // V0.65（利刃）：多了一行算式
   Atg: [1], Abo: [1]                             // V0.64（獵犬）：被標定、全速
 };
 
@@ -234,6 +235,8 @@ function install(Room, T) {
     if (msg.wm) msg.wm = msg.wm.map(r => (ids.has(r[0]) ? [r[0], r[2], r[2]].concat(r.slice(3)) : r));      // V0.63：龍鱗看起來是滿的（身體照樣看得到）
     if (msg.hdt) { msg.hdt = no(msg.hdt); if (!msg.hdt) delete msg.hdt; }      // V0.64：被標定（標定照樣有效，只是看不到那個框）
     if (msg.hdc) msg.hdc = msg.hdc.map(r => (ids.has(r[0]) ? [r[0], r[1], r[2], r[3], r[4], 0, r[6]] : r));      // V0.64：車的狀態位元（全速、維修、鎖定）不送；車頭方向、後門、發射管是外觀，照送
+    if (msg.eq) { msg.eq = no(msg.eq); if (!msg.eq) delete msg.eq; }      // V0.65：身上寫了幾行算式
+    if (msg.cq) { msg.cq = msg.cq.filter(r => !ids.has(r[0])).map(r => r.filter((v, i) => !i || !ids.has(v) || r[0] === p.id)).filter(r => r.length > 1); if (!msg.cq.length) delete msg.cq; }      //        趨同性消耗（自己造成的照樣看得到）
     if (msg.fd) msg.fd = no(msg.fd);
     if (msg.fb) msg.fb = no(msg.fb);
     if (msg.ft) { const o = msg.ft.filter(r => !ids.has(r[1]) && !ids.has(r[0]) || r[0] === p.id || r[1] === p.id); msg.ft = o.length ? o : undefined; }      // 自己和他之間的線照樣看得到（自己放的、自己身上的）

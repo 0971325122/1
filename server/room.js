@@ -93,6 +93,7 @@ const Moth = require('./banshee');       // 女妖這一類角色的機制（V0.
 const Rose = require('./rose');          // 快樂玫瑰這一類角色的機制（V0.62）
 const Wyrm = require('./lindworm');      // 林德蠕龍這一類角色的機制（V0.63）
 const Hound = require('./hound');        // 獵犬這一類角色的機制（V0.64：車輛、正面裝甲、自動砲、飛彈、煙霧彈、後門與乘客）
+const Blade = require('./blade');        // 利刃這一類角色的機制（V0.65：國度、非線性移動、坍縮範式、趨同性消耗）
 const Awe = require('./awe');            // 遇到「歌利亞勇士」的反應（V0.50）
 const Opera = require('./opera.js');         // V0.54：歌劇院這張地圖的規則（水晶燈、半邊面具）
 const Tokyo = require('./tokyo.js');         // V0.60：東京這張地圖的規則（樓層連接、東京塔掉下去、末班電車）
@@ -250,6 +251,7 @@ class Room {
     this.nextZone = 1;
     this.events = [];
     this.nextBulletId = 1;
+    this.realms = []; this.voids = [];  // V0.65（利刃）：國度、坍縮之後留下的空洞（格式見 server/blade.js）
     this.nextGid = 1;
     this.rosterDirty = true;
     this.createdAt = Date.now();
@@ -509,6 +511,7 @@ class Room {
     this.roseInit(p);                                    // V0.62
     this.wyrmInit(p);                                    // V0.63
     this.houndInit(p);                                   // V0.64
+    this.bladeInit(p);                                   // V0.65
     this.mikoInit(p);                                    // V0.27                                    // V0.21：pan 驚惶、gf 禮物、unw 拆禮物中、sled／empt／tangle／toy／ember 禮物的效果、fw 選好的煙囪、bellAt 下一聲鈴鐺
     this.resetAcc(p);
     this.players.set(socket.id, p);
@@ -555,6 +558,7 @@ class Room {
     this.phSweep(p);                                     // V0.43
     this.mothClear(p); this.mothSweep(p);                // V0.51
     this.wyrmSweep(p);                                   // V0.63：地上的毒液
+    this.bladeSweep(p); this.bladeClear(p);              // V0.65：國度、空洞；身上的狀態
     this.roseClear(p);                                   // V0.62
     this.wyrmClear(p);                                   // V0.63
     this.houndClear(p);                                  // V0.64：車上的人下車、自己從別人車上下來
@@ -600,6 +604,7 @@ class Room {
     this.roseClear(p);                                   // V0.62
     this.wyrmClear(p);                                   // V0.63
     this.houndClear(p);                                  // V0.64
+    this.bladeClear(p);                                  // V0.65
     if (this.orders) this.orders.left(p);                // V0.42：隊長斷線就空出來
     this.events.push(['gone', p.id]);
     this.rosterDirty = true;
@@ -989,6 +994,7 @@ class Room {
     if (p.chr !== chr0 && (thr || !p.zb)) { p.cd = zeroCd(); p.ccd = this.zeroCcd(p); p.fcd = 0; p.gi = 0; this.syncSkills(p); this.rosterDirty = true; }      // 角色換了（變成眷屬、解除）：冷卻照新的角色從頭算
     this.brandSpawn(p);                                          // V0.9.5：出生的那幾層「保存神域」「漆黑之神的加護」（生命上限跟著提高）
     this.houndSpawn(p);                                          // V0.64：車頭朝地圖中間、煙霧彈補滿、門關著
+    this.bladeSpawn(p);                                          // V0.65：非線性移動補滿、身上的狀態清掉
     if (p.zb === 1 && this.boss) this.boss.onSpawn(p);           // V0.10：Boss 的生命照人數、小怪的倍率歸零
     if (p.zb === 1 && this.horde) this.horde.scale(p);           // 喪屍：這一波的生命、傷害、移速成長
     p.hp = p.maxHp; p.st = p.eq.stMax;         // 生命與體力上限看角色（equip 之後才知道）
@@ -1064,6 +1070,7 @@ class Room {
       this.updateGrenades(now);
       this.updateCollapses(now);
       this.updateFogs(now);
+      this.updateRealms(now);                              // V0.65：國度——要排在 mikoAfter、priestAfter、wyrmAfter 前面
       this.updateSpears(now);
       this.updateGlobs(now);
       this.updateMists(now);
@@ -1084,6 +1091,7 @@ class Room {
       this.mothAfter(now);                                 // V0.51：黑蝶炸開、死蝶的連鎖、不能回復的人對帳
       this.priestAfter(now);                               // V0.36：不受動搖清掉這一刻新中的負面狀態、被固定在半空的人拉回原地、審判的釘落下
       this.wyrmAfter(now);                                 // V0.63：身體跟上頭、把踩進身體的敵人推出去、地上的毒液、類龍種清掉這一刻新中的負面狀態
+      this.bladeAfter(now);                                // V0.65：腐敗——這一刻的回復換成傷害；空洞到期
       this.updateItems(now);
       this.operaTick(now);                                 // V0.54：水晶燈掉下來、換新的；半邊面具出現
     }
@@ -1172,6 +1180,7 @@ class Room {
     if (this.roseOn(p)) { this.tickRose(p, now); if (!p.alive) return; }      // V0.62：快感到期、狂喜與戒斷、定身、蓄力
     if (this.wyrmOn(p)) { this.tickWyrm(p, now); if (!p.alive) return; }      // V0.63：類龍種清掉負面狀態、中毒、龍鱗長回來
     if (this.houndOn(p)) { this.tickHound(p, now); if (!p.alive) return; }      // V0.64：全速、後門、乘客、擠開人、飛彈的鎖定與裝填、維修；標定和下車的效果到期
+    if (this.bladeOn(p)) { this.tickBlade(p, now); if (!p.alive) return; }      // V0.65：國度的燃燒、破滅、緩速到期；非線性移動補次數；趨同性消耗
     if (p.fan || p.vex) this.tickPhantom(p, now);        // V0.43：斬斷思維到期、神明的加護的目標、身上的緩速
     if (this.mikoOn(p)) { this.tickMiko(p, now); if (!p.alive) return; }      // V0.27：神樂、詠唱、三千大世界、絲線、荒魂的火
     // --- V0.12：身上的魅惑、卑賤之物、俯首、奪取到期；香霧；被魅惑的人由伺服器帶著走向對方 ---
@@ -1277,11 +1286,12 @@ class Room {
           // V0.9.2：連段的每一段可以有自己的傷害倍率（dmg）和多打多遠（range）——拳腳的第三下踢擊
           // V0.9.5：「保存神域」的攻擊範圍也乘在近戰的距離上；chase = 這一次揮擊（被動 oath 的釘子追擊每一次出手只觸發一次）
           else this.meleeArc(p, s.st.back ? p.aim + Math.PI : p.aim, (sw.range + (s.st.range || 0)) * p.hg.rangeMult * (p.gd ? this.brandMods(p).range : 1) * this.lureReach(p) + (p.pm ? p.pm.meleeRange : 0) + (ek ? ek.rangeAdd : 0), sw.arc + (s.st.arc || 0) + (ek ? ek.arcAdd : 0), s.hit, s.rw, (q, dir) => {
-            const before = q.hp + q.armor;
+            const before = q.hp + q.armor, rows = p.chr.paradigm ? this.rowsOn(p, q, now) : 0;
             this.damage(q, p, sw.damage * (s.st.dmg || 1) + (ek ? ek.damageAdd : 0), {
               kind: 'melee', w: s.w, dir, kb: sw.knockback * (s.st.kb || 1), stun: sw.stun + (s.st.stun || 0),
-              x: q.x, y: q.y, fin: !!s.st.fin, chase: s
+              x: q.x, y: q.y, fin: !!s.st.fin, chase: s, forceCrit: !!s.sure
             });
+            if (p.chr.paradigm && this.lastDealt > 0) this.writeRow(p, q, rows, now);      // V0.65：坍縮範式——多寫一行算式
             if (sw.wallSlam && q.alive && this.lastDealt > 0) q.slam = { o: p.id, osid: p.sid, w: s.w, k: sw.wallSlam, until: now + 0.7 };      // V0.19：踹飛的途中撞到牆再加傷害（checkSlam）
             if (sw.thrill && q.alive && this.lastDealt > 0) this.roseWhip(p, q, sw, now);      // V0.62：花尾——幾成機率附上一層快感
             if (sw.breath && q.alive && this.lastDealt > 0) this.applyVenom(q, p, sw.breath, now);      // V0.63：毒液吐息——真的打到才中毒
@@ -1302,6 +1312,7 @@ class Room {
     p.blocking = !!w.shield && ((bits & IN.ALT) !== 0 || !!p.od) && !stunned && p.sk === 0 && (!p.swing || !!p.od) && !p.chold && !p.hw && now >= p.gbUntil;      // V0.11：被破防的期間舉不起來
 
     if (p.chr.slide && this.trySlide(p, now, stunned)) return;      // V0.43：滑步（不算技能：不能放技能的時候照樣滑得動）
+    if (p.hop && this.mode.skills !== false) this.tryHop(p, now, stunned);      // V0.65：非線性移動——瞬間完成，這個 tick 照樣可以揮刀
     // --- 技能（Q / E / C 是角色的主動技能，空白鍵是角色的飛行） ---
     if (this.mode.skills !== false) {
       this.updateSkills(p, now, stunned);
@@ -1377,6 +1388,7 @@ class Room {
           w: p.w, hitFrom: now + w.windup, hitTo: now + w.windup + w.active, end: now + w.windup + w.active + 0.03,
           hit: new Set(), evaluated: false, st, rw: this.rewindTicks(p),
           emp: p.emp && p.emp.k.weapon === w.id ? p.emp.k : null,      // 這一下是強化過的（猩紅之爪）
+          sure: p.sureT > 0 && this.sureStrike(p, now),                // V0.65：非線性移動之後的第一刀——必定暴擊
           hell: this.hellOn(p)                                         // V0.27：出手的那一刻是荒魂（地獄變相：打中就燃燒）
         };
         p.blocking = false;
@@ -3697,9 +3709,10 @@ class Room {
     for (let i = 0; i < bs.length; i++) {
       // V0.9.4：技能射出去的投射物（環列儀仗的長槍）把速度、傷害、擊退記在子彈上（b.sp / b.dmg / b.kb），沒有就照武器
       const b = bs[i], w = WEAPONS[b.w], sp = b.sp || w.bulletSpeed;
-      let len = sp * DT, done = false;
+      let len = sp * DT, done = false, gulp = false;
       if (b.dist + len >= b.max) { len = b.max - b.dist; done = true; }
       const ux = b.vx / sp, uy = b.vy / sp;
+      if (this.voids.length) { const k = this.voidAt(b.x, b.y, ux, uy, len); if (k >= 0) { len = Math.max(0.01, len * k); done = gulp = true; } }      // V0.65：飛進空洞就消失
       const x1 = b.x + ux * len, y1 = b.y + uy * len;
       const wall = map.raycast(b.x, b.y, x1, y1), tWall0 = wall ? wall.t : 2;
       const wb = this.wards.length ? this.wardBlock(b.o, b.osid, b.x, b.y, x1, y1) : null;      // V0.27：敵方的結界擋子彈（裡外都擋）
@@ -3804,6 +3817,7 @@ class Room {
         if (w.shell) this.shellPop(b, w, wall.x, wall.y, now);
         continue;
       }
+      if (gulp) { this.events.push(['Zv', 0, b.id, Math.round(x1), Math.round(y1)]); continue; }      // V0.65：什麼都不留下（會炸的也不炸）
       if (done && b.mt) this.mothPop(b, x1, y1, now, null, 0);
       if (done) continue;                        // 飛到最大射程，客戶端自己會讓它消失
       b.x = x1; b.y = y1; b.dist += len;
@@ -3847,6 +3861,7 @@ class Room {
     }
     if (v.chr.supple && this.softBody(v, a, o)) return 3;      // V0.62：柔體——遠程普攻完全無效（傷害和附加效果都沒有）
     if (v.ebb) this.ebbNote(v);                         // V0.51：回復被壓住的人——受傷之前先對帳
+    if (v.rot) this.rotNote(v);                         // V0.65：腐敗——受傷之前先對帳
     if (a && a !== v && a.pm && a.pm.damageAdd && !o.nobonus) amount += a.pm.damageAdd;      // 攻擊者的被動：每一次攻擊多幾點傷害
     if (a && a !== v && a.hg && a.hg.damageAdd && !o.nobonus) amount += a.hg.damageAdd;      // 「無止境的飢餓」（V0.7.2）：一樣是每一次攻擊多幾點
     if (a && a !== v && a.bless > 0 && a.chr.grace && !o.nobonus) amount += a.bless * a.chr.grace.damage;      // V0.43：加護-赫爾墨斯的攻擊力
@@ -4031,6 +4046,7 @@ class Room {
     if (v.hp <= 0) this.kill(v, o.by !== undefined ? o.by : a, o);      // by：V0.54，水晶燈砸死的算最後打中它的人
     if (lk) this.shareLink(lk, v, dealt);
     if (v.ebb) v.ebb.hp = v.hp;                         // V0.51：保命被動把生命拉回來不算回復
+    if (v.rot) v.rot.hp = v.hp;                         // V0.65：一樣，保命被動不算
     if (v.car) this.carHurt(v, a, dealt, amount, o);    // V0.64：中彈的火花、維修中斷、門開著時從車尾打進來的打到乘客
     this.lastDealt = dealt;                             // 最後才記：上面的 kill、shareLink 裡面可能又呼叫了 damage()
     return res;
@@ -4093,6 +4109,7 @@ class Room {
     this.roseDeath(v);                                   // V0.62：身上的快感散掉；蓄力到一半中斷
     this.wyrmClear(v);                                   // V0.63：身上的毒清掉
     this.houndDeath(v, a);                               // V0.64：車毀——乘客彈出來；坐在車上倒下的人從車上拿掉
+    this.bladeClear(v);                                  // V0.65
     this.phDeath(v);                                     // V0.43：面具、傷痕沒了，加護失去一半
     this.priestDeath(v);                                 // V0.36：身上的釘、Close、固定清掉；自己施放到一半的受刑吧、Shift+Delete 中止
     this.corpses.push({ id: v.id, x: Math.round(v.x), y: Math.round(v.y), t: now });      // 屍體（V0.9.1 血肉回收吸得到）
@@ -4104,7 +4121,7 @@ class Room {
     if (de && de.kind === 'fog') {
       this.fogs.push({ x: Math.round(v.x), y: Math.round(v.y), r: de.radius, until: now + de.duration, next: now + de.tick, tick: de.tick, dps: de.dps, acc: 0, o: v.id, osid: v.sid, ch: v.chr.idx });
       this.fxVer++;
-    }
+    } else if (de && de.kind === 'realm') this.openRealm(v, de, now);      // V0.65：國度
     // 抓取技能：任何一方死亡就立刻結束，之後不會再有傷害
     if (v.fs) this.endGrab(v, 2);
     if (v.grabbedBy) {
@@ -4216,7 +4233,7 @@ class Room {
     if (!winner && !this.coop && !hs) winner = rank.length && rank[0].kills > 0 ? rank[0] : null;   // 沒有人拿到任何擊殺就沒有贏家（喪屍模式沒有贏家）
     m.state = STATE.ENDED; m.nextAt = now + this.intermission;
     this.bullets.length = 0; this.grenades.length = 0;
-    this.hexSweep(); this.serpentSweep(); this.yuleSweep(); this.mikoSweep(); this.fateSweep(false); this.phSweep(); this.maeSweep(); this.mothSweep(); this.wyrmSweep();      // V0.16、V0.19、V0.21
+    this.hexSweep(); this.serpentSweep(); this.yuleSweep(); this.mikoSweep(); this.fateSweep(false); this.phSweep(); this.maeSweep(); this.mothSweep(); this.wyrmSweep(); this.bladeSweep();      // V0.16、V0.19、V0.21、V0.65
     this.priestSweep();                                  // V0.36：還沒落下的審判
     for (const p of this.players.values()) {
       this.releaseAll(p);
@@ -4271,6 +4288,7 @@ class Room {
     this.maeSweep();                          // 指揮台、演奏（V0.47）
     this.mothSweep();                         // 黑蝶、連鎖（V0.51）
     this.wyrmSweep();                         // 地上的毒液（V0.63）
+    this.bladeSweep();                        // 國度、空洞（V0.65）
     this.fateSweep(true);                     // 線、助攻、金線的冷卻（V0.33）
     this.hexSweep();                          // 魔彈、傾洩魔彈、彈道上的火（V0.16）
     if (this.horde) this.horde.reset();       // 場上的喪屍清掉（V0.9）
@@ -4364,6 +4382,7 @@ class Room {
     if (e[0][0] === 'j') { const v = this.roseSees(p, e); if (v !== undefined) return v; }   // V0.62
     if (e[0][0] === 'l' && e[0][1] === 'w') { const v = this.wyrmSees(p, e); if (v !== undefined) return v; }   // V0.63
     if (e[0][0] === 'A') { const v = this.houndSees(p, e); if (v !== undefined) return v; }  // V0.64
+    if (e[0][0] === 'Z') { const v = this.bladeSees(p, e); if (v !== undefined) return v; }  // V0.65
     switch (e[0]) {
       case 'die': {                                       // 喪屍倒下（V0.9）只送給擊殺者和附近的人；玩家倒下大家都看得到
         const dq = this.byId.get(e[1]);
@@ -4687,6 +4706,7 @@ class Room {
       if (this.anyRose || p.bls || p.rapt || p.rroot) this.roseSnap(p, msg, now);      // V0.62：bl / sw / me.rz
       if (this.anyWyrm || this.pools.length || p.vnm || p.lwOver) this.wyrmSnap(p, msg, now);      // V0.63：lw / vp / me.vn
       if (this.anyCar || p.tgt || p.esc || p.sear || this.missiles.length || this.ownSmoke) this.houndSnap(p, msg, now);      // V0.64：hdc / hdm / hdt / me.car / cab / esc / lkd / tg；sm 的第 5 欄
+      this.bladeSnap(p, msg, rows, now);                          // V0.65：rq / vq / eq / ec / cq / me.hop / rs
       this.skinMe(p, msg.me, now);                                // V0.17：wr / fl
       if (this.tk) this.tkSnap(p, msg, now);                      // V0.60：tk 電車、me.tr
       if (this.lamp) this.operaSnap(p, msg, now);                 // V0.54：lm 水晶燈
@@ -4731,6 +4751,7 @@ class Room {
       case 'rose': this.debugRose(p, d); break;                                     // V0.62（server/rose.js）
       case 'wyrm': this.debugWyrm(p, d); break;                                     // V0.63（server/lindworm.js）
       case 'hound': { const r = this.debugHound(p, d); if (r) return r; break; }    // V0.64（server/hound.js）
+      case 'blade': { const r = this.debugBlade(p, d); if (r) return r; break; }    // V0.65（server/blade.js）
       case 'phantom': this.debugPhantom(p, d); break;                               // V0.43（server/phantom.js）
       case 'fate': this.debugFate(p, d); break;                                     // V0.33（server/fortuna.js）
       case 'miko': { const r = this.debugMiko(p, d); if (r) return r; break; }      // V0.27
@@ -4813,7 +4834,7 @@ class Room {
       case 'pact': case 'hexfire': case 'hexload': this.debugHex(p, d); break;
       case 'armor': if (Number.isFinite(d.v)) p.armor = d.v; break;
       case 'noinvuln': p.invulnUntil = 0; break;
-      case 'cd0': p.cd = zeroCd(); p.ccd = this.zeroCcd(p); p.fcd = 0; p.thrNext = 0; p.grabImmuneUntil = 0; p.udAt = 0; break;
+      case 'cd0': p.cd = zeroCd(); p.ccd = this.zeroCcd(p); p.fcd = 0; p.thrNext = 0; p.grabImmuneUntil = 0; p.udAt = 0; if (p.hop) p.hop = { n: p.chr.nonlinear.charges, at: 0 }; break;
       case 'supplies': this.supplyAt = this.supplyAt.map(() => 0); break;
       case 'ammo': {
         const a = p.ammo[p.w];
@@ -4860,6 +4881,7 @@ class Room {
         this.debugRose(p, { clear: 1 });                  // V0.62
         this.debugWyrm(p, { clear: 1 });                  // V0.63
         this.debugHound(p, { clear: 1 });                 // V0.64
+        this.debugBlade(p, { clear: 1 }); this.bladeSweep(p);      // V0.65
         this.debugMaestro(p, { clear: 1 });               // V0.47
         if (this.brood) for (const z of this.brood.pool) if (z.alive && z.mo === p.id) this.brood.crumble(z, 0);
         if (p.gi) { p.gi = 0; this.syncSkills(p); }
@@ -4892,7 +4914,7 @@ class Room {
           if (!p.free) p.lo.c = d.id;
           const w0 = p.w; this.equip(p); if (!p.slots || p.slots.indexOf(w0) >= 0) p.w = w0;
           if (!this.canCarry(p, p.w)) p.w = p.slots ? p.slots[0] : FISTS;
-          this.syncSkills(p);
+          this.syncSkills(p); this.bladeSpawn(p);
           p.hp = Math.min(p.hp, p.maxHp); p.ccd = this.zeroCcd(p); p.buff = null; p.regen = null; p.chold = null; p.emp = null; p.frz = null; this.rosterDirty = true;
         }
         break;
@@ -5076,5 +5098,6 @@ Opera.install(Room, { EPS, r1, r2 });              // V0.54：歌劇院
 Admin.install(Room);                               // V0.36.2：管理員指令
 Priest.install(Room, { EPS, r1, r2, uidOf, cdKey, charW, nextAttackAt, angDiff });      // V0.36：要排在最後面（它包了 steadfast、sealable、covHit、sightOf、lureMove、modsOf）
 Wyrm.install(Room, { EPS, r1, r2, angDiff });      // V0.63：林德蠕龍（排在最後：它包了受擊形狀那幾個、lureMove、slowOf、sightOf 和會送事件的負面狀態）
+Blade.install(Room, { EPS, r1, r2, angDiff });      // V0.65：利刃（排在林德蠕龍後面：它也包了受擊形狀那幾個、slowOf、heal、meleeArc）
 
 module.exports = { Room, STATE, KIND };

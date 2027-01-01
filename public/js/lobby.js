@@ -1524,6 +1524,17 @@
         ['處決', '目標被釘住 ' + num(c.investiture.time, 2) + ' 秒，演出結束時死亡（無視護盾和護甲）'], ['倒戈', '復活時強制變成' + (ivc ? ivc.name : c.investiture.char) + '、和自己同一邊（互相打不到），直到再死一次'],
         ['喪屍模式', '沒有敵方玩家：改成處決最近的一隻喪屍，不會倒戈']]);
     }
+    // V0.65（利刃）：國度、非線性移動、坍縮範式、趨同性消耗
+    if (c.death && c.death.kind === 'realm') pcard(c.death, 'realm', [['範圍', num(c.death.grow) + ' 秒內擴散到半徑 ' + num(c.death.radius) + ' px，漫過牆壁'], ['持續', num(c.death.duration) + ' 秒，之後從邊緣往內消退'], ['離開後', '每一種效果再持續 ' + num(c.death.linger) + ' 秒'],
+      ['混亂', '受到的傷害 +' + num((c.death.taken - 1) * 100) + '%、不能放技能'], ['凋零', c.death.wither + ' 層：傷害 −' + num(c.death.wither * c.death.witherDealt * 100) + '%、移速 −' + num(c.death.wither * c.death.witherSlow * 100) + '%'], ['燃燒／流血', '每秒各 ' + num(c.death.burn) + '／' + num(c.death.bleed) + '（固定傷害）'],
+      ['恐懼', '不受控制地往中心跑'], ['破滅', '護甲和護盾每秒各崩解 ' + num(c.death.ruin)], ['腐敗', '受到的治療全部變成傷害'], ['強力緩速', '移速 −' + num(c.death.slow * 100) + '%'], ['對付它', '巫女的清淨事祓清得掉範圍內的部分；免疫負面效果的角色不受影響']]);
+    if (c.nonlinear) {
+      var nl0 = c.nonlinear, nb = h('div', 'lb-char-skill');
+      add(nb, add(h('div', 'lb-codex-head'), h('span', 'key', '空白鍵'), icon('cfly', 'hop', 24), h('b', null, nl0.name), nl0.en ? h('span', 'dim', nl0.en) : null)); add(nb, h('div', 'lb-desc', nl0.desc));
+      add(nb, statLine([['距離', '最遠 ' + num(nl0.range) + ' px，無視牆壁；準心在牆裡就退到最近站得下的地方'], ['次數', '最多存 ' + nl0.charges + ' 次，每 ' + num(nl0.regen) + ' 秒回復 1 次'], ['原地的那一個', num(nl0.echo) + ' 秒後才消失：打得到人、也會受傷（同一次範圍攻擊只算一次）'], ['必定暴擊', '出現後 ' + num(nl0.sure) + ' 秒內的第一刀'], ['不能用', '混亂、震懾、暈眩、被釘住或束縛的時候']])); add(info, nb);
+    }
+    if (c.paradigm) pcard(c.paradigm, 'paradigm', [['寫上一行', '長刀真的打到人；' + num(c.paradigm.time) + ' 秒內沒再命中就全部消失'], ['成立', '寫滿 ' + c.paradigm.need + ' 行'], ['坍縮', '半徑 ' + num(c.paradigm.radius) + ' px：拉向中心、自己生命上限 ' + num(c.paradigm.hpFrac * 100) + '% 的固定傷害'], ['空洞', '半徑 ' + num(c.paradigm.hole) + ' px，留 ' + num(c.paradigm.holeTime) + ' 秒，飛進去的子彈消失（不分敵我）']]);
+    if (c.converge) pcard(c.converge, 'converge', [['範圍', num(c.converge.radius) + ' px，不看牆'], ['流失', '生命比例比他高的敵人每秒 ' + num(c.converge.drain * 100) + '%，直到和他相同；不看護甲和護盾，不會致死'], ['回復', '流失的 ' + num(c.converge.heal * 100) + '%'], ['沒有作用', '他滿血的時候']]);
     if (c.death && c.death.kind === 'fog') {
       var db = h('div', 'lb-char-skill');
       add(db, add(h('div', 'lb-codex-head'), h('b', null, '死亡效果：黑霧')));
@@ -1926,8 +1937,8 @@
       wl.forEach(function (line) { add(b, h('span', 'lb-card-sub', line)); });
       // V0.12：有註解的被動（角色資料的 note）自己一行，註解直接放在名稱正下方（字比較大、粗體、有底色）；其他的照舊列在同一行
       var lp = lurePassives(c), noted = lp.filter(function (x) { return !!x.note; });
-      var pas = [c.passive, c.resist, c.war, c.plating, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim, c.pierce, c.rally, c.domain, c.oath, c.relic, c.laststand, c.rider, c.headless, c.pact, c.flay, c.scales, c.omen, c.terror, c.gifts, c.offering, c.sense, c.hell, c.luck, c.ties, c.foresee, c.fickle, c.mask, c.grace, c.moths, c.tears, c.wyrm, c.dragonkin, c.dragonscale, c.frontArmor, c.positronic].concat(lp.filter(function (x) { return !x.note; })).filter(Boolean).map(function (x) { return x.name; });
-      add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : (c.test ? '沒有主動技能' : '主動技能：無'))), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (pas.length && (lp.length || c.curse || c.shade || c.wither || c.reclaim || c.pierce || c.rally || c.domain || c.oath || c.relic || c.laststand || c.rider || c.headless || c.pact || c.terror || c.offering || c.ties || c.moths || c.fickle || c.wyrm || c.frontArmor || c.positronic || (c.resist && c.resist.anchor)) ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
+      var pas = [c.passive, c.resist, c.war, c.plating, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim, c.pierce, c.rally, c.domain, c.oath, c.relic, c.laststand, c.rider, c.headless, c.pact, c.flay, c.scales, c.omen, c.terror, c.gifts, c.offering, c.sense, c.hell, c.luck, c.ties, c.foresee, c.fickle, c.mask, c.grace, c.moths, c.tears, c.wyrm, c.dragonkin, c.dragonscale, c.frontArmor, c.positronic, c.death && c.death.name ? c.death : null, c.nonlinear, c.paradigm, c.converge].concat(lp.filter(function (x) { return !x.note; })).filter(Boolean).map(function (x) { return x.name; });
+      add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : (c.test ? '沒有主動技能' : '主動技能：無'))), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (pas.length && (lp.length || c.curse || c.shade || c.wither || c.reclaim || c.pierce || c.rally || c.domain || c.oath || c.relic || c.laststand || c.rider || c.headless || c.pact || c.terror || c.offering || c.ties || c.moths || c.fickle || c.wyrm || c.frontArmor || c.positronic || c.paradigm || (c.resist && c.resist.anchor)) ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
       noted.forEach(function (x) { add(b, h('span', 'lb-card-sub', '被動：' + x.name), nameNote(x, 'card')); });
       add(r0, b);
     });

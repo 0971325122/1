@@ -85,7 +85,7 @@
    * game.js 有放進 s 就用 s 的，沒有就直接讀 Net.me（兩邊是同一份伺服器資料）。
    * 對戰畫面只顯示被動 noble 的「狀態名」（noble.state），不顯示它的名稱（noble.name）——使用者指定的。
    */
-  var LURE_ROWS = ['cz', 'pn', 'tg', 'cl', 'eb', 'sd', 'ty', 'fl', 'ds', 'aj', 'bw', 'ed', 'hx', 'bd', 'hf', 'fc', 'fo', 'ft', 'fs', 'fp', 'vx', 'bq', 'br', 'bz', 'bp', 'vn', 'vs', 'dr', 'km', 'kd', 'kf', 'kc', 'ke', 'kl', 'kt', 'mo', 'nh', 'hh', 'gr', 'hy', 'nt', 'rg', 'sg', 'se', 'lg'], STAGE_NUM = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ'], stageUpTimer = null, lureSrcN = -1, lureSrcC = null;
+  var LURE_ROWS = ['cz', 'pn', 'tg', 'cl', 'eb', 'sd', 'ty', 'fl', 'ds', 'aj', 'bw', 'ed', 'hx', 'bd', 'hf', 'fc', 'fo', 'ft', 'fs', 'fp', 'vx', 'bq', 'br', 'bz', 'bp', 'vn', 'vs', 'dr', 'ra', 'rb', 'rc', 'rd', 're', 'rf', 'km', 'kd', 'kf', 'kc', 'ke', 'kl', 'kt', 'mo', 'nh', 'hh', 'gr', 'hy', 'nt', 'rg', 'sg', 'se', 'lg'], STAGE_NUM = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ'], stageUpTimer = null, lureSrcN = -1, lureSrcC = null;
   function lureF(s, key) { if (s && s[key] !== undefined && s[key] !== null) return s[key]; var mm = PA.Net && PA.Net.me; return mm && mm[key] !== undefined ? mm[key] : null; }
   function secs(v) { return (Math.round(Math.max(0, v) * 10) / 10).toFixed(1) + ' 秒'; }
   function pctOf(v) { return Math.round(v * 100) + '%'; }
@@ -771,7 +771,7 @@
       var czv = s.alive ? lureF(s, 'cz') : null, charmed = !!(czv && czv[0] > 0);
       if (el['hud-lure']) {
         var ajv = s.alive ? (lureF(s, 'aj') || 0) : 0, bwv = s.alive ? (lureF(s, 'bw') || 0) : 0, edv = s.alive ? (lureF(s, 'ed') || 0) : 0, dsv = s.alive ? (lureF(s, 'ds') || 0) : 0;
-        var hxv = s.alive ? s.hf || 0 : 0, flv = s.alive ? s.fl || 0 : 0, anyL = charmed || flv > 0 || ajv > 0 || bwv > 0 || edv > 0 || dsv > 0 || hxv > 0 || !!(s.alive && s.yl) || !!(s.alive && s.mm && (s.mm[2] > 0 || s.mm[3] > 0)) || !!(s.alive && s.masq && s.masq.vx) || !!(s.alive && s.kennel) || !!(s.alive && s.bloom && (s.bloom.on || s.bloom.n || s.bloom.rapt > 0 || s.bloom.root > 0)) || !!(s.alive && s.elegy && (s.elegy.verso || s.elegy.life || s.elegy.death || s.elegy.no > 0 || s.elegy.half > 0 || s.elegy.grief > 0)) || !!(s.alive && s.mae && ((s.mae.song && !(s.mae.on && s.mae.play)) || s.mae.foe || s.mae.lag > 0)), fat = s.alive && s.fate ? s.fate : null, fatOn = !!fat && !!(fat.cov || fat.tied || fat.mark || fat.fv); anyL = anyL || fatOn;
+        var hxv = s.alive ? s.hf || 0 : 0, flv = s.alive ? s.fl || 0 : 0, anyL = charmed || flv > 0 || ajv > 0 || bwv > 0 || edv > 0 || dsv > 0 || hxv > 0 || !!(s.alive && s.yl) || !!(s.alive && s.mm && (s.mm[2] > 0 || s.mm[3] > 0)) || !!(s.alive && s.masq && s.masq.vx) || !!(s.alive && s.kennel) || !!(s.alive && s.realm && (s.realm.rs || s.realm.rows || (s.realm.hop && s.realm.hop[3] > 0))) || !!(s.alive && s.bloom && (s.bloom.on || s.bloom.n || s.bloom.rapt > 0 || s.bloom.root > 0)) || !!(s.alive && s.elegy && (s.elegy.verso || s.elegy.life || s.elegy.death || s.elegy.no > 0 || s.elegy.half > 0 || s.elegy.grief > 0)) || !!(s.alive && s.mae && ((s.mae.song && !(s.mae.on && s.mae.play)) || s.mae.foe || s.mae.lag > 0)), fat = s.alive && s.fate ? s.fate : null, fatOn = !!fat && !!(fat.cov || fat.tied || fat.mark || fat.fv); anyL = anyL || fatOn;
         var wyv = s.alive ? s.wyrm : null, wyL = !!wyv && (wyv.venom > 0 || wyv.slow > 0 || (wyv.on && wyv.sc < wyv.max)); anyL = anyL || wyL;      // V0.63
         if (last.lureOn !== anyL) { last.lureOn = anyL; cls(el['hud-lure'], 'hidden', !anyL); }
         if (anyL || last.lureWas) {
@@ -805,6 +805,14 @@
           lureRow('vn', !!wyv && wyv.venom > 0, '中毒', '持續扣血（不看護甲）', wyv && wyv.venom > 0 ? secs(wyv.venom) : '', WYB ? WYB.name + '：' + WYB.breath.poisonTime + ' 秒共 ' + WYB.breath.poison + ' 傷害，再中一次重新計時' : '');
           lureRow('vs', !!wyv && wyv.slow > 0, '毒液', wyv && wyv.slow > 0 ? '移速 −' + wyv.slow + '%' : '', '', '踩在地上的毒液裡：走出去就恢復');
           lureRow('dr', !!wyv && wyv.on && wyv.sc < wyv.max, WYC ? WYC.dragonscale.name : '龍鱗', wyv && wyv.on ? (wyv.sc > 0 ? Math.ceil(wyv.sc) + '／' + wyv.max : '剝落了：減傷剩 ' + Math.round(WYC.dragonkin.taken * 100) + '%') : '', wyv && wyv.on && wyv.regen > 0 ? secs(wyv.regen) + '後長回' : '', WYC ? WYC.dragonscale.name + '：' + WYC.dragonscale.desc : '');
+          // V0.65（利刃）：國度的燃燒、破滅、腐敗、強力緩速（混亂、凋零、恐懼用原本的顯示），寫在身上的算式；自己是利刃：下一刀必定暴擊
+          var rmv = s.alive ? s.realm : null, rs0 = (rmv && rmv.rs) || NO_YL, RMC = CHS.get('blade'), RMD = RMC.death;
+          lureRow('ra', rs0[0] > 0, '國度：燃燒', '每秒 −' + RMD.burn + '，流血每秒 −' + RMD.bleed, rs0[0] > 0 ? secs(rs0[0]) : '', RMD.name + '：' + RMD.desc);
+          lureRow('rb', rs0[1] > 0, '破滅', '護甲、護盾每秒 −' + RMD.ruin, rs0[1] > 0 ? secs(rs0[1]) : '');
+          lureRow('rc', rs0[2] > 0, '腐敗', '治療變成傷害', rs0[2] > 0 ? secs(rs0[2]) : '');
+          lureRow('rd', rs0[3] > 0, '強力緩速', '移速 −' + pctOf(RMD.slow), rs0[3] > 0 ? secs(rs0[3]) : '');
+          lureRow('re', !!rmv && rmv.rows > 0, '坍縮範式', rmv && rmv.rows ? rmv.rows + '／' + RMC.paradigm.need + ' 行' : '', rmv && rmv.rows ? secs(rmv.rowsLeft) : '', RMC.paradigm.name + '：' + RMC.paradigm.desc);
+          lureRow('rf', !!rmv && !!rmv.hop && rmv.hop[3] > 0, '必定暴擊', '下一刀', rmv && rmv.hop && rmv.hop[3] > 0 ? secs(rmv.hop[3]) : '');
           // V0.64（獵犬）：飛彈、後門與乘客、維修；任何角色：坐在車上、下車的掩護、被鎖定、被標定
           var kn = s.alive ? s.kennel : null, KNC = CHS.get('hound'), KNR = KNC.skills[1], knW = W[PA.weaponConfig.missileW], knRid = kn && kn.riders ? kn.riders.length : 0;
           lureRow('km', !!kn && kn.on && (kn.lock > 0 || kn.reload > 0), kn && kn.lock ? (kn.lockP >= 1 ? '飛彈已鎖定' : '飛彈鎖定中') : '飛彈裝填中', kn && kn.lock ? (kn.lockP >= 1 ? '現在發射會追著他' : Math.round(kn.lockP * 100) + '%') : '換成自動砲照樣裝填', kn && kn.reload > 0 ? secs(kn.reload) : '');
@@ -834,7 +842,8 @@
           lureRow('sg', !!msg && !(mae.on && mae.play), msg ? '♪ ' + EQ.songOf(msg[0]).en : '', msg ? EQ.say[msg[0]][0] + (msg[2] < 100 ? '（減半）' : '') + (mae.mate && mae.mate[1] >= 0 && mae.mate[1] <= 15 ? '　快從頭再奏了' : '') : '', msg ? secs(msg[1]) : '', msg ? EQ.songOf(msg[0]).desc : '');
           lureRow('se', !!mfo, mfo ? '敵方　' + EQ.songOf(mfo[0]).en : '', mfo ? EQ.say[mfo[0]][1] : '', mfo ? secs(mfo[1]) : '', mfo ? EQ.songOf(mfo[0]).desc : '');
           lureRow('lg', !!(mae && mae.lag > 0), '音波', '攻速 −10%', mae && mae.lag > 0 ? secs(mae.lag) : '', '被指揮棒的音波打中');
-          lureRow('fl', flv > 0, '恐懼', '不能操作，往反方向逃', flv > 0 ? secs(flv) : '', '恐懼：不能操作，不由自主往反方向逃');      // V0.17
+          var flIn = !!(s.realm && s.realm.rs);      // V0.65：國度的恐懼是往中心跑
+          lureRow('fl', flv > 0, '恐懼', flIn ? '不能操作，往中心跑' : '不能操作，往反方向逃', flv > 0 ? secs(flv) : '', flIn ? '恐懼：不能操作，不由自主往國度的中心跑' : '恐懼：不能操作，不由自主往反方向逃');      // V0.17
           lureRow('ds', dsv > 0, '慾望', '滿了會被' + (lcm ? lcm.name : '魅惑'), dsv + '／' + (lhz ? lhz.stacks : 3), lhz ? lhz.name + '：' + lhz.desc : '慾望');
           lureRow('aj', ajv > 0, lab ? lab.state : '卑賤之物', '流血・移速 −' + pctOf(lab ? lab.slow : 0.25), ajv > 0 ? secs(ajv) : '', lab ? lab.state + '：' + lab.desc : '卑賤之物：流血、移動速度降低');
           lureRow('bw', bwv > 0, '俯首', '對方對你的傷害 +' + pctOf(lpr ? lpr.bonus : 0.2), bwv > 0 ? secs(bwv) : '', lpr ? lpr.name + '：' + lpr.desc : '俯首');
@@ -1065,20 +1074,21 @@
       }
 
       // ---- 角色的飛行（空白鍵）：有飛行的角色才顯示；沒有血宴時不亮
-      var fdef = (s.char && (s.char.flight || s.char.slide || (s.char.vehicle && s.char.vehicle.boost)) && s.fc >= 0) ? s.char.flight || s.char.slide || s.char.vehicle.boost : null, fid = fdef ? s.char.id : '';      // V0.64：車輛的「全速」也放在空白鍵這一格
+      var fdef = (s.char && (s.char.flight || s.char.slide || (s.char.vehicle && s.char.vehicle.boost)) && s.fc >= 0) ? s.char.flight || s.char.slide || s.char.vehicle.boost : s.char && s.char.nonlinear && s.fc >= 0 ? s.char.nonlinear : null, fid = fdef ? s.char.id : '';      // V0.64：車輛的「全速」也放在空白鍵這一格
       if (last.fly !== fid) {
         last.fly = fid;
         cls(el['hud-fly'], 'hidden', !fdef);
         el['hud-fly-name'].textContent = fdef ? fdef.name : '';
         el['hud-fly'].title = fdef ? (fdef.name + '（空白鍵）' + (fdef.desc ? '：' + fdef.desc : '')) : '';
-        if (fdef) drawIcon(el['hud-fly-icon'], 'cfly', s.char.vehicle ? 'boost' : s.char.slide ? 'slide' : (fdef.burstRadius > 0 ? 'wing' : 'bat'));      // 落地會炸開的飛行（V0.9.4 夜翼君臨）用另一個圖示
+        if (fdef) drawIcon(el['hud-fly-icon'], 'cfly', s.char.nonlinear ? 'hop' : s.char.vehicle ? 'boost' : s.char.slide ? 'slide' : (fdef.burstRadius > 0 ? 'wing' : 'bat'));      // 落地會炸開的飛行（V0.9.4 夜翼君臨）用另一個圖示
       }
       if (fdef) {
         var fcd = Math.max(0, s.fc || 0), fcool = fdef.cooldown || fdef.gap, fch = fcool > 0 ? Math.round(Math.min(1, fcd / fcool) * 100) : 0;
-        var flack = s.char.passive ? Math.max(0, Math.max(fdef.need, fdef.cost) - (s.bl || 0)) : 0;
+        var flack = s.char.passive ? Math.max(0, Math.max(fdef.need, fdef.cost) - (s.bl || 0)) : 0, hpN = fdef === s.char.nonlinear && s.realm && s.realm.hop;
+        if (hpN) fch = hpN[0] < hpN[1] ? Math.round(Math.min(1, hpN[2] / fdef.regen) * 100) : 0;      // V0.65：還有次數也看得到下一次補到哪裡
         if (last.fcdh !== fch) { last.fcdh = fch; el['hud-fly-cd'].style.height = fch + '%'; }
         if (s.char.slide) { flack = (s.ex || s.st < fdef.cost * slideCost(s)) && !(s.masq && s.masq.unb > 0) ? 0.1 : 0; }      // V0.43：體力不夠滑不出去（不寫數字，只變灰）
-        set('hud-fly-num', s.char.slide ? '' : fcd > 0.05 ? (fcd >= 1 ? String(Math.ceil(fcd)) : fcd.toFixed(1)) : (flack > 0 ? '-' + flack : ''));
+        set('hud-fly-num', hpN && hpN[0] > 0 ? '×' + hpN[0] : s.char.slide ? '' : fcd > 0.05 ? (fcd >= 1 ? String(Math.ceil(fcd)) : fcd.toFixed(1)) : (flack > 0 ? '-' + flack : ''));
         cls(el['hud-fly'], 'lack', flack > 0);
         cls(el['hud-fly'], 'ready', fcd <= 0.05 && s.sk === 0 && s.alive && flack <= 0);
       }

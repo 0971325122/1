@@ -183,6 +183,7 @@
     Net.bl = []; Net.sw = [];                             // V0.62（快樂玫瑰）
     Net.lw = []; Net.vp = [];                             // V0.63（林德蠕龍）
     Net.hdc = []; Net.hdm = []; Net.hdt = [];                // V0.64（獵犬）
+    Net.rq = []; Net.vq = []; Net.eq2 = []; Net.ec = []; Net.cq = [];      // V0.65（利刃）
     Net.pd = []; Net.vi = null; Net.lo = [];              // V0.47（樂團指揮；格式在 server/maestro.js 開頭）：指揮台、全場的生命、殘血的敵人
     Net.rg = []; Net.kw = []; Net.kf = []; Net.kz = []; Net.yc = []; Net.yb = []; Net.yx = []; Net.yn = []; Net.ytl = {};      // V0.21：煙囪、地上的盒子、咬著人的盒子、聖誕驚魂夜；ytl = 自己和隊友放過的陷阱
     Net.hc = null; Net.hb = null; Net.hp = null;          // V0.16：射擊法陣、會轉彎的魔彈、傾洩魔彈
@@ -562,6 +563,7 @@
     carPred: function () { return Net.eq && Net.eq.car ? pred : null; },      // V0.64：自己這輛車預測到哪裡了（車頭方向 ch、速度 cvx / cvy）
     myStamina: function () { return pred.st; },
     myExhausted: function () { return !!pred.ex; },
+    settle: function () { errX = errY = 0; },                // V0.65：位置直接跟上，不慢慢補
     decayError: function (dt) { var k = Math.exp(-14 * dt); errX *= k; errY *= k; if (Math.abs(errX) < 0.02) errX = 0; if (Math.abs(errY) < 0.02) errY = 0; },
 
     // 目前該畫的所有玩家（自己用預測，別人用內插）。最新快照裡沒有的人（被閃光或煙霧遮住）不會出現。
@@ -581,7 +583,8 @@
         var A = a.map[id], B = b ? b.map[id] : null, x, y, aim, S;
         if (A && B) {
           var dx = B[1] - A[1], dy = B[2] - A[2];
-          if (dx * dx + dy * dy > 3600 || !(A[6] & FL.ALIVE) || !(B[6] & FL.ALIVE)) { S = k < 0.5 ? A : B; x = S[1]; y = S[2]; aim = S[3]; }   // 重生瞬移：不要內插
+          if (b.cut && b.cut[id]) { S = A; x = S[1]; y = S[2]; aim = S[3]; }      // V0.65：到了那一刻才直接出現在新的位置，中間沒有過程
+          else if (dx * dx + dy * dy > 3600 || !(A[6] & FL.ALIVE) || !(B[6] & FL.ALIVE)) { S = k < 0.5 ? A : B; x = S[1]; y = S[2]; aim = S[3]; }   // 重生瞬移：不要內插
           else { x = A[1] + dx * k; y = A[2] + dy * k; aim = lerpAngle(A[3], B[3], k); S = k < 0.5 ? A : B; }
         } else { S = A || L; x = S[1]; y = S[2]; aim = S[3]; }
         var shx = null, shy = null;
@@ -674,7 +677,8 @@
     var map = {}, gm = null;
     for (i = 0; i < s.p.length; i++) map[s.p[i][0]] = s.p[i];
     if (s.g && s.g.length) { gm = {}; for (i = 0; i < s.g.length; i++) gm[s.g[i][0]] = s.g[i]; }
-    snaps.push({ t: s.t, p: s.p, map: map, g: gm });
+    var cut = null; if (s.e) for (i = 0; i < s.e.length; i++) if (s.e[i][0] === 'Zh') (cut || (cut = {}))[s.e[i][1]] = 1;      // V0.65：非線性移動——這一個快照的位置不和前一個內插
+    snaps.push({ t: s.t, p: s.p, map: map, g: gm, cut: cut });
     if (snaps.length > 40) snaps.shift();
     Net.latestTick = s.t; Net.supplies = s.sp; Net.me = s.me; Net.stats.snaps++;
     Net.grenades = s.g || [];
@@ -720,6 +724,7 @@
     Net.lm = s.lm || null; Net.lar = s.lar || null; if (PA.OperaHouse && PA.MAP.opera) PA.OperaHouse.wreckage();      // V0.54（歌劇院；格式在 server/opera.js 開頭）：水晶燈、誰戴著半邊面具
     Net.bl = s.bl || []; Net.sw = s.sw || [];             // V0.62（快樂玫瑰；格式在 server/rose.js 開頭）：每個人身上的快感、正在脹大的頭
     Net.lw = s.wm || []; Net.vp = s.vp || [];      // V0.63（林德蠕龍；格式在 server/lindworm.js 開頭）：每一隻的龍鱗和身體（快照的 wm；lw 是賭場休閒樓層的）、地上的毒液
+    Net.rq = s.rq || []; Net.vq = s.vq || []; Net.eq2 = s.eq || []; Net.ec = s.ec || []; Net.cq = s.cq || [];      // V0.65（利刃；格式在 server/blade.js 開頭）：國度、空洞、身上的算式、原地的那一個、趨同性消耗
     Net.hdc = s.hdc || []; Net.hdm = s.hdm || []; Net.hdt = s.hdt || [];      // V0.64（獵犬；格式在 server/hound.js 開頭）：每輛車的車頭方向和狀態、飛行中的飛彈、被標定的人
     Net.mo = s.mo || [];                                  // V0.51（女妖；格式在 server/banshee.js 開頭）：停在每個人身上的蝴蝶
     Net.pd = s.pd || []; Net.vi = s.vi || null; Net.lo = s.lo || [];      // V0.47（樂團指揮；格式在 server/maestro.js 開頭）

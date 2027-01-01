@@ -62,7 +62,12 @@
     { key: 'rroot', name: '被尾尖刺中的定身（快樂玫瑰）', off: 'zero', time: true },
     { key: 'vnm', name: '中毒（林德蠕龍的毒液吐息，V0.63）', off: 'null' },
     { key: 'tgt', name: '被標定（獵犬，V0.64）', off: 'null' },
-    { key: 'sear', name: '砲彈的火（獵犬，V0.64.2）', off: 'null' }
+    { key: 'sear', name: '砲彈的火（獵犬，V0.64.2）', off: 'null' },
+    { key: 'cin', name: '國度的燃燒（利刃，V0.65）', off: 'null' },
+    { key: 'ruin', name: '破滅：護甲和護盾崩解（利刃）', off: 'null' },
+    { key: 'rot', name: '腐敗：治療變成傷害（利刃）', off: 'null' },
+    { key: 'mire', name: '國度的強力緩速（利刃）', off: 'null' },
+    { key: 'eqn', name: '寫在身上的算式（利刃）', off: 'null' }
   ];
   // 不在上面的（清不掉）：被抓住、被吞進盒子、血之冊封的釘住（處決演出）、站在別人的聖誕驚魂夜裡的視野、魔彈射手的契約、玩家自己的減益（血之歡喜的血渴、飢餓）
 
@@ -131,7 +136,7 @@
   var GROUND = [
     { list: 'frosts', name: '毀滅之戟的寒氣', fx: true },
     { list: 'mists', name: '血液擴散的血霧', fx: true },
-    { list: 'fogs', name: '利刃死亡的黑霧', fx: true },
+    { list: 'fogs', name: '死亡留下的霧（V0.65 起沒有角色用）', fx: true },
     { list: 'smokes', name: '煙霧彈的煙', fx: true, any: true },
     { list: 'zones', name: '燎原烈火的火、扭曲之火、窸窣的黑影、安息之臂、祭壇、死亡風暴、即死年的刻印', fx: true, off: 'zone' },
     { list: 'stains', name: '血稅的血跡', off: 'stain' },
@@ -144,11 +149,12 @@
     { list: 'boxes', name: '聖誕魔人的陷阱盒、放在地上的壞孩子禮物', off: 'box' },
     { list: 'pools', name: '毒液吐息留在地上的毒液（林德蠕龍，V0.63）' }
   ];
+  // 國度（this.realms，V0.65）不在清單裡：只清掉範圍內的部分，由 server/blade.js 的 realmCut 處理；空洞（voids）只留兩秒，不清
   // 不清的：正在落下或飛行中的攻擊（釘雨、巨尾、傾洩魔彈、坍縮、手榴彈、飛行中的長戟和血團）、別的巫女的結界（打得碎）、補給、要運送的禮物、好孩子禮物
 
   // ---------------------------------------------------------------- 位移招式：被赤紅絲線束縛的人按了不會發動（一般的 kind；飛行、空間巫術、鑽煙囪、開幕也算）
   var MOVES = {
-    dash: 1, assault: 1, feed: 1, impale: 1, crusade: 1, sever: 1, wrath: 1, blink: 1, flue: 1, opening: 1, flight: 1, mount: 1, execute: 1, rush: 1, dragon: 1, slide: 1, orbit: 1, furioso: 1
+    dash: 1, assault: 1, feed: 1, impale: 1, crusade: 1, sever: 1, wrath: 1, blink: 1, flue: 1, opening: 1, flight: 1, mount: 1, execute: 1, rush: 1, dragon: 1, slide: 1, orbit: 1, furioso: 1, nonlinear: 1
   };
 
   // ---------------------------------------------------------------- 傷害是不是法術（V0.47.1）：被動「重甲」（角色的 plating）只減免不是法術的
@@ -161,6 +167,7 @@
       dirge: 1, moth_burst: 1, magicbullet: 1, hexfire: 1, recoil_bullet: 1, shide: 1, hellfire: 1, goldthread: 1, covenant: 1, lighthammer: 1, baton: 1,
       bloomtail: 0, bliss_burst: 1,
       wyrmclaw: 0, venombreath: 0, venom: 0,
+      realm: 1, paradigm: 1, converge: 1,
       autocannon: 0, lightmissile: 0, hound_wreck: 0, shellfire: 0,
       chandelier: 0, towerfall: 0, fallenbody: 0, lasttrain: 0, bat: 0, katana: 0, dagger: 0, machete: 0, shield: 0, pistol: 0, rifle: 0, sniper: 0, shotgun: 0, skull_crusher: 0, fists: 0, fireaxe: 0, hammer: 0, polearm: 0, smg: 0, lmg: 0, revolver: 0,
       knuckle_barrage: 0, ground_pound: 0, overdrive_rush: 0, frag: 0, flash: 0, smoke: 0, execution_dive: 0, dragon_fist: 0, flay: 0, headshot: 0,

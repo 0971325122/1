@@ -141,6 +141,8 @@
   var WY = PA.WyrmFX;
   // V0.64（獵犬）：車身與砲塔、飛彈、煙霧彈、鎖定的框都在 public/js/kennel.js；事件格式在 server/hound.js 開頭。用同一個 ctx
   var KN = PA.Kennel;
+  // V0.65（利刃）：國度、非線性移動、坍縮範式、趨同性消耗都在 public/js/realm.js；事件格式在 server/blade.js 開頭。用同一個 ctx
+  var RM = PA.Realm;
   // V0.36（神父）：巨錘、釘與 Close、審判、受刑吧、Shift+Delete、系統視窗都在 public/js/liturgy.js；事件格式在 server/priest.js 開頭
   var LT = PA.Liturgy, TCTX = { V: V, entOf: entOf, posOf: posOf, charOfId: charOfId, nameOf: nameOf, HUD: HUD, me: 0, quiet: false };
   function tctx(quiet) { TCTX.me = Net.myId; TCTX.quiet = !!quiet; return TCTX; }
@@ -302,7 +304,7 @@
     else { c = corpses[0]; for (var i = 1; i < CORPSE_MAX; i++) corpses[i - 1] = corpses[i]; corpses[CORPSE_MAX - 1] = c; }   // 滿了：最舊的那具換成新的
     c.qLv = 0; c.qPole = false;                           // V0.37：溫迪戈倒下時第幾級、手上有沒有長兵器（PA.Quartet.fell）
     c.face = undefined;                                   // 倒下時面向哪裡（V0.16；知道的才有）
-    c.x = x; c.y = y; c.ang = ang; c.t = t; c.color = color; c.push = push; c.ch = ch || 0; c.who = who || 0; c.ash = 0;
+    c.x = x; c.y = y; c.ang = ang; c.t = t; c.color = color; c.push = push; c.ch = ch || 0; c.who = who || 0; c.ash = 0; c.split = false;
   }
   // 血肉回收（V0.9.1）把那一具屍體吸走了：拿掉 (x, y) 附近、是那個人的那一具（找不到就拿最近的一具）
   function takeCorpse(x, y, who) {
@@ -367,7 +369,7 @@
       if (!quiet) { FX.sparks(hx, hy, dir + Math.PI, 4, '#9fe8ff'); Audio.play('shield', hx, hy, undefined, 0.35); }
       return;
     }
-    if (dmg > 0 && skill !== 'bleed' && skill !== 'undying' && !(Wd && Wd.ofKind === 'diffuse' && !fin)) { v.hurtT = t; v.hurtDir = dir; v.hurtPow = Math.min(2.5, 0.5 + dmg / 30) * (fin ? 1.4 : 1); if (t - (v.flashT === undefined ? -9 : v.flashT) > 0.2) v.flashT = t; }   // 流血、血霧的每一跳不做受擊動作
+    if (dmg > 0 && skill !== 'bleed' && skill !== 'undying' && skill !== 'realm' && skill !== 'converge' && !(Wd && Wd.ofKind === 'diffuse' && !fin)) { v.hurtT = t; v.hurtDir = dir; v.hurtPow = Math.min(2.5, 0.5 + dmg / 30) * (fin ? 1.4 : 1); if (t - (v.flashT === undefined ? -9 : v.flashT) > 0.2) v.flashT = t; }   // 流血、血霧的每一跳不做受擊動作
     if (skill === 'barrage' || skill === 'pound' || skill === 'flay') {   // 抓取技能的每一下：攻擊者做出拳（出刀）動作
       if (av) { av.punchT = t; av.punchSide = -av.punchSide || 1; av.punchFin = fin; }
     }
@@ -450,6 +452,9 @@
     } else if (skill === 'bleed') {                     // 流血（猩紅之爪）：每一跳滴幾滴血，不震動
       FX.blood(hx, hy, Math.random() * 6.28, 0.35, true);
       if (id === me) Audio.play('hit', hx, hy, dmg, 0.4);
+    } else if (RM && (skill === 'realm' || skill === 'converge' || skill === 'paradigm')) {      // 利刃（V0.65）：國度的每一跳、趨同性消耗、坍縮範式——不噴血，只掉幾顆黑點
+      RM.onHit(skill, hx, hy, nowS());
+      if (skill === 'paradigm') { strike(1, hx, hy, dir, mine, { onMe: id === me }); } else if (id === me && skill === 'realm') Audio.play('hit', hx, hy, dmg, 0.4);
     } else if (skill === 'deathfog') {                  // 死亡黑霧：每一跳只冒一點黑煙，不噴血、不震動
       FX.fogHurt(hx, hy);
       if (id === me) Audio.play('hit', hx, hy, dmg, 0.5);
@@ -670,6 +675,7 @@
       else if (skill === 'dragon') FX.dmg(hx, hy - 4, dmg + '!', crit ? CRIT_COL : '#ff8a3c', 1.7 + dmg / 160);
       else if (skill === 'deathfog') dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#b668e8', 1, false);
       else if (skill === 'venom') dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#7fd04a', 0.85, false);      // 中毒（V0.63）
+      else if (skill === 'realm' || skill === 'converge') dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#a8364a', 0.8, false);      // V0.65
       else if (skill === 'bleed') dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#c8102e', 0.85, false);
       else if (river) dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#ff6b7a', 1, false);
       else if (ckind === 'gnaw') dmgNumber(id, att, dmg, hx, hy, id === me ? '#ff5a5f' : '#ff6b7a', 1.3, false);
@@ -696,7 +702,7 @@
       else if (fin && skill) FX.dmg(hx, hy - 4, dmg + '!', crit ? CRIT_COL : (skill === 'charskill' ? (ckind === 'hurl' ? (ruinOf(att) ? '#ff5a6a' : '#9fd8ff') : (GK[ckind] ? '#ffd84a' : (ckind === 'doom' ? '#dfe9d8' : '#e5484d'))) : '#ff8a3c'), skill === 'charskill' ? (ckind === 'sever' ? 2.8 : 2.3) : 1.9);
       else dmgNumber(id, att, dmg, hx, hy, col, 1 + dmg / 60, crit);
     }
-    if (id === me) { if (skill !== 'deathfog' && skill !== 'bleed' && skill !== 'venom' && skill !== 'hexfire' && skill !== 'hellfire' && skill !== 'shellfire' && !(ckind === 'homura' && dmg < 10) && skill !== 'nailpursuit' && !river && !lichDot && !mistTick && skill !== 'undying' && ckind !== 'torrent' && ckind !== 'abyss') { FX.shake(Math.min(14, 2 + dmg / 10), 0.18); Audio.play('hurt'); } HUD.hurt(dmg); }
+    if (id === me) { if (skill !== 'deathfog' && skill !== 'realm' && skill !== 'converge' && skill !== 'bleed' && skill !== 'venom' && skill !== 'hexfire' && skill !== 'hellfire' && skill !== 'shellfire' && !(ckind === 'homura' && dmg < 10) && skill !== 'nailpursuit' && !river && !lichDot && !mistTick && skill !== 'undying' && ckind !== 'torrent' && ckind !== 'abyss') { FX.shake(Math.min(14, 2 + dmg / 10), 0.18); Audio.play('hurt'); } HUD.hurt(dmg); }
     if (att === me && id !== me) {
       hitMark = 0.22; killMark = false; critMark = crit;
       if (combo === 3 || combo === 5 || combo === 10 || (combo > 10 && combo % 5 === 0)) Audio.play('combo', undefined, undefined, combo);
@@ -1379,6 +1385,12 @@
       case 'Abo': case 'Adr': case 'Ain': case 'Aot': case 'Alk': case 'Aml': case 'Amx': case 'Asm': case 'Asb': case 'Atg': case 'Aar': case 'Abp': case 'Awk': case 'Asy':
         if (KN) KN.onEvent(e, t, bctx(quiet));
         break;
+      // 利刃（V0.65；事件格式在 server/blade.js）
+      case 'Zh': if (id === me) { camSnap = true; Net.settle(); } V(id).has = false;      // 直接出現：鏡頭、校正誤差、腳步都不要慢慢補
+      // falls through
+      case 'Zr': case 'Zf': case 'Zc': case 'Zq': case 'Zp': case 'Zv':
+        if (RM) RM.onEvent(e, t, bctx(quiet));
+        break;
       // 快樂玫瑰（V0.62；事件格式在 server/rose.js）
       case 'jba': case 'jbh': case 'jbx': case 'jrf': case 'jpp':
         if (BL) BL.onEvent(e, t, bctx(quiet));
@@ -1734,6 +1746,7 @@
         else if (dW && dkc && dW.skill === 'bleed' && dkc.abject) dlab = dkc.abject.state;      // V0.12：被動 abject 的流血——顯示狀態的名字「卑賤之物」
         // 倒下的人的角色有死亡效果（黑霧）：冒出來的那一下。之後的霧照伺服器送來的資料畫。
         var dfx = charOfId(id).death;
+        if (dfx && dfx.kind === 'realm' && state.corpseN) corpses[state.corpseN - 1].split = true;      // V0.65：身體裂開、化進國度裡，不留屍體（中心剩下那把刀）
         if (dfx && dfx.kind === 'fog' && !quiet) { FX.fogBurst(dx, dy, dfx.radius); Audio.play('smoke', dx, dy); }
         if (dW && dW.skill === 'recoilbullet') dlab = (charOfId(id).pact || {}).name || dW.name;
         HUD.killFeed(killer && !selfKill ? nameOf(killer) : '', dw, nameOf(id), killer === me && !selfKill ? 'mine' : (id === me ? 'dead' : ''), dlab, feedCols(killer && !selfKill ? killer : 0, id));
@@ -2409,7 +2422,7 @@
       h.w = Net.weapon; h.mag = mm.m; h.res = mm.r; h.rl = mm.rl;
       h.act = Net.myAct();                                                                  // 正在做的動作（V0.9.4：技能格要分辨蓄力中還是施放中）
       h.maxHp = mm.mh || Net.eq.maxHp || CFG.MAX_HP; h.stMax = Net.eq.stMax || CFG.STAMINA_MAX;      // 生命與體力上限看角色（有被動的角色：伺服器直接給現在的上限）
-      h.fc = mm.fc !== undefined ? mm.fc : (mm.vf ? mm.vf[5] : (mm.car ? mm.car[6] : -1));                                              // 角色的飛行：冷卻秒數（-1 = 沒有）
+      h.fc = mm.fc !== undefined ? mm.fc : (mm.vf ? mm.vf[5] : (mm.car ? mm.car[6] : (mm.hop ? (mm.hop[0] > 0 ? 0 : mm.hop[2]) : -1)));                                              // 角色的飛行：冷卻秒數（-1 = 沒有）
       h.bl = mm.bl || 0; h.bh = mm.bh || 0; h.ps = Net.mine[8] || 0;                        // 角色被動：層數、幾秒沒造成傷害、目前的增益與減益
       h.dk = mm.dk || 0;                                                                    // 食人巫術：這一條命殺了幾個人
       h.char = Net.char; h.cf = mm.cf || (Net.myAct() === ACT.CHAR_HOLD ? 1 : 0); h.cfs = mm.cfs === undefined ? -1 : mm.cfs;   // 角色技能：效果剩餘秒數、是哪一格
@@ -2447,6 +2460,7 @@
       // V0.27（巫女）：of 供奉幾層（undefined = 沒有這個被動）、mm [神樂, 無我, 被絲線束縛, 荒魂的火, 切換中 還剩幾秒]
       h.go = CO ? CO.hudOf(mm) : null;                    // V0.45（歌利亞）：請求、勇士歌利亞還剩幾秒、有沒有隊友（格式在 colossus.js 的 hudOf）
       h.wyrm = WY ? WY.hudOf(mm, t) : null;               // V0.63（林德蠕龍）：龍鱗、中毒、踩在毒液上（格式在 wyrmfx.js 的 hudOf）
+      h.realm = RM ? RM.hudOf(mm) : null;                 // V0.65（利刃）：非線性移動剩幾次；身上的國度效果、幾行算式（格式在 realm.js 的 hudOf）
       h.kennel = KN ? KN.hudOf(mm) : null;                // V0.64（獵犬）：全速、煙霧彈、鎖定、飛彈裝填、後門、乘客；坐在車上、被鎖定、被標定（格式在 kennel.js 的 hudOf）
       h.bloom = BL ? BL.hudOf(mm) : null;                 // V0.62（快樂玫瑰）：身上的快感、狂喜與戒斷、定身；自己是快樂玫瑰：幾個人滿層了（格式在 bloom.js 的 hudOf）
       h.elegy = EL ? EL.hudOf(mm) : null;                 // V0.51（女妖）：淚水、下一發、身上的蝴蝶、不能回復（格式在 elegy.js 的 hudOf）
@@ -2480,6 +2494,7 @@
     if (WY) WY.reset();                                  // V0.63
     if (BL) BL.reset();                                  // V0.62
     if (KN) KN.reset();                                  // V0.64
+    if (RM) RM.reset();                                  // V0.65
     if (EL) EL.reset();                                  // V0.51
     if (EN) EN.reset();                                  // V0.47
     if (MQ) MQ.reset();                                  // V0.43

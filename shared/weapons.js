@@ -696,7 +696,11 @@
     // 車毀彈出（V0.64；只當作傷害和擊殺的代號，weaponConfig.wreckW）：車被打爆時乘客受到的傷害
     { id: 'hound_wreck', name: '車毀彈出', type: 'skill', skill: 'houndwreck' },
     // 砲彈的火（V0.64.2）：自動砲點著之後的持續傷害與擊殺
-    { id: 'shellfire', name: '砲彈的火', type: 'skill', skill: 'shellfire' }
+    { id: 'shellfire', name: '砲彈的火', type: 'skill', skill: 'shellfire' },
+    // ------------------------------------------------------------ 利刃（V0.65；只當作傷害和擊殺的代號，伺服器邏輯在 server/blade.js）
+    { id: 'realm', name: '國度', type: 'skill', skill: 'realm' },
+    { id: 'paradigm', name: '坍縮範式', type: 'skill', skill: 'paradigm' },
+    { id: 'converge', name: '趨同性消耗', type: 'skill', skill: 'converge' }
   ];
   // 武器的 bleed 換算成流血那一套用的欄位（server/room.js 的 applyBleed）
   WEAPONS.forEach(function (w) { if (w.bleed) { w.bleed.bleedDps = w.bleed.damage / w.bleed.time; w.bleed.bleedTime = w.bleed.time; w.bleed.bleedTick = w.bleed.tick; } });
@@ -1203,6 +1207,7 @@
     blissW: WIDX.bliss_burst,                                     // V0.62：快感引爆
     venomW: WIDX.venom,                                           // V0.63：中毒
     wreckW: WIDX.hound_wreck, missileW: WIDX.lightmissile, shellW: WIDX.shellfire,        // V0.64：車毀彈出、飛彈（爆炸的代號就是這把武器）
+    realmW: WIDX.realm, paradigmW: WIDX.paradigm, convergeW: WIDX.converge,        // V0.65：國度、坍縮範式、趨同性消耗
     crashW: WIDX.shield_crash,                                    // V0.45：被大劍推去撞牆
     mountW: WIDX.char_skill_mount,                                // V0.11：騎在馬上撞到人
     coalW: WIDX.gift_coal, prankW: WIDX.gift_prank,               // V0.21：禮物裡的煤炭、整人玩具

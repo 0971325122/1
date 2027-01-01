@@ -572,6 +572,7 @@ button.ghost:hover:not(:disabled) { background: #2b2e3a; color: var(--text); }
 @keyframes el-flip { 0% { transform: rotateY(-88deg); filter: brightness(0.55); } 60% { transform: rotateY(-18deg); filter: brightness(1.1); } 100% { transform: rotateY(0); filter: none; } }
 #hud-lure .row.ro .lbl { color: #ff8fb0; } #hud-lure .row.ro b { color: #ffd0dc; }      /* V0.62（快樂玫瑰） */
 #hud-lure .row.wy .lbl { color: #7fd04a; } #hud-lure .row.wy b { color: #d6f7a8; }      /* V0.63（林德蠕龍） */
+#hud-lure .row.rm .lbl { color: #e0566a; } #hud-lure .row.rm b { color: #ffb3bb; }      /* V0.65（利刃） */
 #hud-lure .row.kn .lbl { color: #5cff7a; } #hud-lure .row.kn b { color: #b8ffc6; } #hud-lure .row.kw .lbl { color: #e5484d; } #hud-lure .row.kw b { color: #ff9aa0; }      /* V0.64（獵犬）：自己的狀態是綠的，被鎖定、被標定是紅的 */
 #hud-lure .row.mo .lbl { color: #bfe4ff; } #hud-lure .row.mo b { color: #f4fbff; }
 

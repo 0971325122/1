@@ -272,9 +272,20 @@
  *           need 至少要有幾層被動的層數才能飛（沒有被動的角色不看）、cost 每飛一次消耗幾層（0 = 不消耗）、
  *           range 最遠飛多遠、minRange 最短飛多遠、speed 飛行速度 px/秒、recover 落地後的硬直
  *
- *   death   死亡效果（null = 沒有）。目前只有一種：
+ *   death   死亡效果（null = 沒有）：
  *     kind: 'fog'  倒下的地方留下一片霧，進去的敵人持續受傷（自己重生後走進去不會受傷）
- *           radius 半徑、duration 持續秒數、dps 每秒傷害、tick 每隔幾秒結算一次、color 顏色
+ *           radius 半徑、duration 持續秒數、dps 每秒傷害、tick 每隔幾秒結算一次、color 顏色（V0.65 起沒有角色用，留著給之後的角色）
+ *     kind: 'realm'（V0.65，利刃的被動「國度」；伺服器邏輯在 server/blade.js）  倒下的地方湧出一片國度，漫過牆壁，裡面的敵人同時承受八種狀態
+ *           name、en、desc、radius 最大半徑、grow 幾秒擴散到最大、duration 從倒下算起持續幾秒、fade 之後花幾秒從邊緣往內退、linger 離開之後每種狀態再持續幾秒、
+ *           taken 混亂時受到的傷害倍率、wither 凋零疊幾層（witherDealt / witherSlow 每層讓對方的傷害、移速少幾成）、burn / bleed 燃燒、流血每秒幾點（tick 每隔幾秒結算）、
+ *           flee 恐懼時往中心跑的速度（基礎速度的幾倍，照樣吃緩速）、ruin 護甲和護盾每秒各崩解幾點、slow 移速少幾成。腐敗（治療變成傷害）沒有數字
+ *
+ *   ---- V0.65（利刃這一類；伺服器邏輯在 server/blade.js）----
+ *   nonlinear 被動「非線性移動」（空白鍵；不能和 flight、slide、vehicle 一起用）：直接出現在準心的位置，不看牆。range 最遠、charges 最多存幾次、regen 幾秒補一次、
+ *           echo 原地的那一個幾秒後才消失（兩個都打得到人、都會受傷）、sure 出現之後幾秒內的第一刀必定暴擊
+ *   paradigm  被動「坍縮範式」：近戰每命中一次在對方身上寫一行。need 寫滿幾行就坍縮、time 幾秒沒再命中就消失、radius 坍縮的半徑、hpFrac 生命上限幾成的固定傷害、
+ *           hole 留下的空洞的半徑、holeTime 空洞留幾秒（子彈飛進去就消失）
+ *   converge  被動「趨同性消耗」：radius 範圍內、生命比例比自己高的敵人，每秒流失生命上限的 drain（0.08 = 8%），直到和自己一樣；heal 流失的有幾成回復給自己、tick 每隔幾秒結算。自己滿血時沒有作用
  *
  *   ---- V0.9.1（測試用角色「食腐者之王」）新增的欄位 ----
  *   title   稱號（例如「戰爭之神」；大廳的說明寫在名字旁邊）
@@ -868,8 +879,17 @@
     return g.note.replace(/\{(\w+)(%?)\}/g, function (m, k, pct) { return pct ? Math.round(o[k] * 100) : o[k]; });
   }
   var KIND_HOLD = { collapse: true };      // 這幾種是「按住瞄準、放開施放」
-  var DEATHS = { fog: { radius: 52, duration: 5, dps: 40, tick: 0.25 } };
-  var DEATH_COLORS = { fog: '#0c0b12' };
+  var DEATHS = {
+    fog: { radius: 52, duration: 5, dps: 40, tick: 0.25 },
+    realm: { radius: 260, duration: 12, tick: 0.5, grow: 0.8, fade: 1.2, linger: 2, taken: 1.3, burn: 10, bleed: 10, flee: 0.9, ruin: 20, slow: 0.8, wither: 5, witherDealt: 0.08, witherSlow: 0.06 }      // V0.65
+  };
+  var DEATH_COLORS = { fog: '#0c0b12', realm: '#8c1220' };
+  // V0.65（利刃這一類）：被動 nonlinear、paradigm、converge 的數字與預設值
+  var BLADE_DEFS = {
+    nonlinear: { range: 260, charges: 2, regen: 3, echo: 0.3, sure: 0.5 },
+    paradigm: { need: 4, time: 5, radius: 40, hpFrac: 0.25, hole: 20, holeTime: 2 },
+    converge: { radius: 120, drain: 0.08, heal: 0.3, tick: 0.25 }
+  };
   // 被動：每一種的數字欄位與預設值；增益、減益每一項可以寫的效果與「沒有這個效果」時的值
   var PASSIVES = { bloodfeast: { per: 10, max: 100, starve: 7, stepDown: 0, decay: 2, killHeal: 0, lethal: true } };
   var PASSIVE_COLORS = { bloodfeast: '#c8102e' };
@@ -899,7 +919,7 @@
      */
     {
       id: 'blade', name: '利刃', en: 'Blade', test: true,
-      desc: '測試用角色。全身黑色長風衣、防毒面具，頭上和背後接著軟管。只用專屬長刀「利刃」。',
+      desc: '測試用角色。全身黑色長風衣、防毒面具，頭上和背後接著軟管。只用專屬長刀「利刃」。他站著的地方，周圍的人會慢慢變得和他一樣；他倒下的地方，會打開一個國度。',
       stats: { hp: 200, speed: 104 },                    // 生命 200；移速 = 預設 80 × 1.3
       weapons: ['blade'],                                // 專屬武器（數值在 shared/weapons.js）
       look: {
@@ -920,8 +940,29 @@
         walls: false,           // 穿牆
         icon: ['..R..oo..R..', '.R.oooooo.R.', '..ookkkkoo..', '.ookkRRkkoo.', '.okkRooRkko.', 'ookRooooRkoo', 'ookRooooRkoo', '.okkRooRkko.', '.ookkRRkkoo.', '..ookkkkoo..', '.R.oooooo.R.', '..R..oo..R..']
       }],
-      // 死亡時在原地留下一片黑霧
-      death: { kind: 'fog', radius: 52, duration: 5, dps: 40, tick: 0.25, color: '#0c0b12' }
+      // 被動「國度」（V0.65，取代原本死亡留下的黑霧）：使用者指定半徑 260、0.8 秒擴散、12 秒、離開後 2 秒、每一種效果的數字；
+      // 凋零直接疊滿、恐懼的速度、消退花 1.2 秒是製作端定的
+      death: {
+        kind: 'realm', name: '國度', en: 'The Realm', color: '#8c1220',
+        desc: '死亡時身體裂開，湧出大量黑色物質，0.8 秒內擴散到半徑 260 px，漫過牆壁，持續 12 秒。裡面的敵人同時混亂、凋零、燃燒、流血、恐懼（往中心跑）、破滅（護甲和護盾崩解）、腐敗（治療變成傷害）、移速 −80%，離開後再持續 2 秒。中心豎著他的長刀，刀倒下，國度才從邊緣往內消退。他復活之後國度照樣有效，自己走進去不受影響。',
+        radius: 260, grow: 0.8, duration: 12, fade: 1.2, linger: 2,
+        taken: 1.3, burn: 10, bleed: 10, tick: 0.5, flee: 0.9, ruin: 20, slow: 0.8, wither: 5, witherDealt: 0.08, witherSlow: 0.06
+      },
+      nonlinear: {
+        name: '非線性移動', en: 'Nonlinear Motion', color: '#8c1220',
+        desc: '空白鍵：直接出現在準心的位置，最遠 260 px，無視牆壁。沒有路徑、沒有殘影。最多存 2 次，每 3 秒回復 1 次。原地的那一個 0.3 秒後才消失，這段時間兩個都是真的：都能揮刀、都會受傷，共用同一條生命。出現後 0.5 秒內的第一刀必定暴擊。',
+        range: 260, charges: 2, regen: 3, echo: 0.3, sure: 0.5
+      },
+      paradigm: {
+        name: '坍縮範式', en: 'Collapse Paradigm', color: '#8c1220',
+        desc: '長刀每命中一次，就有一行算式寫在對方身上，5 秒內沒再命中就消失，所有人都看得到寫了幾行。寫滿 4 行即成立：以對方為中心坍縮，半徑 40 px 內的敵人被拉向中心，受到自己生命上限 25% 的固定傷害，原地留下 2 秒的空洞，飛進去的子彈會消失。',
+        need: 4, time: 5, radius: 40, hpFrac: 0.25, hole: 20, holeTime: 2
+      },
+      converge: {
+        name: '趨同性消耗', en: 'Convergent Drain', color: '#8c1220',
+        desc: '120 px 內的敵人，生命比例會逐漸向他靠攏：比他高的人每秒流失生命上限的 8%，直到和他相同。流失的生命有 30% 回復給他。不會直接殺死人；他滿血時沒有作用。',
+        radius: 120, drain: 0.08, heal: 0.3, tick: 0.25
+      }
     },
     /*
      * 吸血鬼（V0.5，正式角色）：靠造成傷害累積「血宴」，層數越高越強；太久沒打到人就會越來越虛弱。
@@ -3421,6 +3462,7 @@
       moths: null, tears: null,                                                    // V0.51
       supple: null, thrill: null,                                                  // V0.62
       wyrm: null, dragonkin: null, dragonscale: null,                              // V0.63
+      nonlinear: null, paradigm: null, converge: null,                             // V0.65
       vehicle: null, frontArmor: null, positronic: null,                           // V0.64
       duty: null, diesirae: null,                                                  // V0.36 第二批
       admin: null,                                                                 // V0.36.2：擁有者專屬被動（管理員參考書、控制台）
@@ -3644,8 +3686,20 @@
       if (!DEATHS.hasOwnProperty(dt.kind)) throw new Error('角色「' + raw.id + '」的死亡效果 kind 不認得：' + dt.kind + '（可用：' + Object.keys(DEATHS).join('、') + '）');
       var dd = DEATHS[dt.kind], dout = { kind: dt.kind, color: color(dt.color) || DEATH_COLORS[dt.kind] };
       for (var df in dd) if (dd.hasOwnProperty(df)) dout[df] = num(dt[df], dd[df], df === 'tick' ? 0.05 : 0, 100000);
+      if (dt.name) { dout.name = str(dt.name, ''); dout.en = str(dt.en, ''); dout.desc = str(dt.desc, ''); }
       c.death = dout;
     }
+    // V0.65（利刃這一類）：非線性移動、坍縮範式、趨同性消耗
+    for (var bk0 in BLADE_DEFS) if (BLADE_DEFS.hasOwnProperty(bk0) && raw[bk0] && typeof raw[bk0] === 'object') {
+      var br0 = raw[bk0], bo0 = { name: str(br0.name, bk0), en: str(br0.en, ''), desc: str(br0.desc, ''), color: color(br0.color) || '#8c1220' };
+      for (var bf0 in BLADE_DEFS[bk0]) bo0[bf0] = num(br0[bf0], BLADE_DEFS[bk0][bf0], bf0 === 'tick' ? 0.05 : 0, 10000);
+      c[bk0] = bo0;
+    }
+    if (c.nonlinear) {
+      if (raw.flight || raw.slide || raw.vehicle) throw new Error('角色「' + raw.id + '」的 nonlinear 不能和 flight、slide、vehicle 一起用（都是空白鍵）');
+      c.nonlinear.charges = Math.max(1, Math.min(9, Math.round(c.nonlinear.charges)));
+    }
+    if (c.paradigm) c.paradigm.need = Math.max(1, Math.min(9, Math.round(c.paradigm.need)));
     // 被動「保存的使命」這一類、「黑之誓約」這一類（V0.9.5）
     var dm = raw.domain;
     if (dm && typeof dm === 'object') {

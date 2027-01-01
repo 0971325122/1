@@ -17,7 +17,7 @@ const { LocalServer } = require('../server/local.js');
 const { WEAPONS, Loadout, ACT } = W;
 const WI = W.weaponConfig.index;
 const TICK = CFG.TICK_RATE, V = IN.SKILL;          // V0.7 起坍縮恐懼在 Q（變數名稱沿用 V）
-const CHAR_W = W.weaponConfig.charSkillW, FOG_W = W.weaponConfig.deathFogW;
+const CHAR_W = W.weaponConfig.charSkillW;
 const BL = CH.get('blade'), K = BL.skills[0], DE = BL.death, BW = WEAPONS[WI.blade];
 
 CH.define({ id: 't_tank', name: '測試厚血', stats: { hp: 300 }, weapons: ['pistol'] });
@@ -87,7 +87,7 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
     assert(BL.weapons.join() === 'blade' && BW && BW.type === 'melee' && BW.charOnly === 'blade', '專屬武器要是近戰的「利刃」，而且只有這一把');
     assert(K.key === 'Q' && BL.skills[1] === null && BL.skills[2] === null, '坍縮恐懼在 Q（V0.7 從 V 搬過來），E、C 沒有技能');
     assert(K && K.kind === 'collapse' && K.hold === true && K.hpFrac === 1 && K.radius > 0 && K.range > 0 && K.cooldown > 0, '坍縮恐懼：' + JSON.stringify(K));
-    assert(DE && DE.kind === 'fog' && DE.duration === 5 && DE.radius > 0 && DE.dps > 0, '死亡黑霧：' + JSON.stringify(DE));
+    assert(DE && DE.kind === 'realm', '死亡留下國度（V0.65，細節在 test/v65-blade.js）：' + JSON.stringify(DE));
     assert(Loadout.normalize({ s: 'blade' }).c === CH.defaultId, '舊配置的副武器寫利刃也換不成利刃');
     assert(CFG.ITEMS.weapon === undefined && CFG.ITEMS.weaponPool === undefined, 'V0.7 起地上沒有武器');
     return '生命 ' + BL.stats.hp + '、移速 ' + BL.stats.speed + '、普攻 ' + BW.damage + '、坍縮半徑 ' + K.radius + ' / 冷卻 ' + K.cooldown + ' 秒、黑霧 ' + DE.dps + '/秒';
@@ -240,49 +240,7 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
     return '暈眩中斷；無敵不受傷';
   });
 
-  // ================================================================== 死亡黑霧
-  group('死亡效果：黑霧');
-  await test('死亡時在原地留下黑霧 ' + DE.duration + ' 秒，快照會送給每個人', () => {
-    duel(200);
-    room.damage(A, B, 999, { kind: 'bullet', w: WI.pistol, dir: 0, x: A.x, y: A.y }); run(room, 1);
-    assert(!A.alive && room.fogs.length === 1, '利刃死後應該有一片霧');
-    const f = room.fogs[0];
-    assert(Math.abs(f.x - LX) <= 1 && Math.abs(f.y - LY) <= 1 && f.r === DE.radius, '霧的位置和半徑：' + JSON.stringify(f));
-    assert(B.fg && B.fg.length === 1 && B.fg[0][2] === DE.radius && B.fg[0][4] === BL.idx && Math.abs(B.fg[0][3] - DE.duration) < 0.2, '快照的霧：' + JSON.stringify(B.fg));
-    run(room, sec(DE.duration) - 4);
-    assert(room.fogs.length === 1, '還沒到時間不該消失');
-    run(room, 8);
-    assert(room.fogs.length === 0 && B.fg.length === 0, '時間到要消失，而且通知到客戶端');
-    return '半徑 ' + f.r + '，' + DE.duration + ' 秒後消失';
-  });
-  await test('站在霧裡的敵人每秒受 ' + DE.dps + ' 傷害；走出去就停；留下霧的人自己不受傷', () => {
-    run(room, sec(CFG.RESPAWN_TIME)); setChar(B, 't_tank'); duel(20);
-    room.damage(A, null, 999, { kind: 'bullet', w: WI.pistol, dir: 0, x: A.x, y: A.y }); run(room, 1);
-    clearAll(room);
-    const hp0 = B.hp; run(room, sec(1));
-    const took = hp0 - B.hp;
-    near(took, DE.dps, DE.dps * DE.tick + 0.01, '霧裡 1 秒的傷害');
-    assert(hitsOn(B, B.id, FOG_W).length >= 3 && room.time >= B.flinchUntil, '傷害要用黑霧的代號，而且不該造成硬直');
-    room.debug(B, { cmd: 'tp', x: LX + DE.radius + 40, y: LY }); const hp1 = B.hp; run(room, sec(1));
-    assert(B.hp === hp1, '走出霧就不該再受傷');
-    run(room, sec(CFG.RESPAWN_TIME - 2) + 4);                                       // 利刃重生
-    assert(A.alive && room.fogs.length === 1, '利刃重生時霧還在');
-    room.debug(A, { cmd: 'noinvuln' }); room.debug(A, { cmd: 'tp', x: room.fogs[0].x, y: room.fogs[0].y }); run(room, sec(0.6));
-    assert(A.hp === A.maxHp, '自己走進自己的霧不該受傷：' + A.hp);
-    run(room, sec(DE.duration)); setChar(B, 'default');
-    return '1 秒 ' + took + ' 傷害';
-  });
-  await test('被霧燻死算利刃的擊殺；下一回合開始時霧會清掉', () => {
-    duel(20); room.debug(B, { cmd: 'hp', hp: 15 });
-    const k0 = A.kills;
-    room.damage(A, null, 999, { kind: 'bullet', w: WI.pistol, dir: 0, x: A.x, y: A.y }); run(room, sec(1));
-    const die = ev(C, 'die', (e) => e[1] === B.id)[0];
-    assert(!B.alive && die && die[2] === A.id && die[3] === FOG_W && A.kills === k0 + 1, '應該算利刃的擊殺（武器代號是黑霧）：' + JSON.stringify(die));
-    assert(room.fogs.length === 1, '霧還在');
-    room.nextRound(room.time); run(room, 2);
-    assert(room.fogs.length === 0 && room.collapses.length === 0, '新回合要清掉霧和還沒結算的坍縮');
-    return '擊殺訊息的武器是「' + WEAPONS[FOG_W].name + '」';
-  });
+  // 死亡黑霧在 V0.65 拿掉，換成「國度」：測試在 test/v65-blade.js
 
   finish();
 })().catch((e) => { console.error(e); process.exit(1); });

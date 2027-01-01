@@ -205,6 +205,7 @@ function open(id, o) {
     if (msg.it) raw.it = msg.it;
     if (msg.sm) raw.sm = msg.sm.map((s) => ({ k: 'smoke', x: s[0], y: s[1], r: s[2], until: now + s[3], o: 0 }));
     if (msg.fg) raw.fg = msg.fg.map((s) => ({ k: 'fog', x: s[0], y: s[1], r: s[2], until: now + s[3], o: 0, ch: s[4] }));
+    raw.rq = msg.rq ? msg.rq.map((s) => ({ k: 'fog', x: s[1], y: s[2], r: s[3], until: now + s[6] + s[7] - s[4], o: s[8] })) : NONE;      // V0.65：國度——看得到就避開（每一次都送）
     if (msg.fz) raw.fz = msg.fz.map((s) => ({ k: 'frost', x: s[0], y: s[1], r: s[2], until: now + s[3], o: s[6], stuck: s[4] === 1 }));
     if (msg.zn) raw.zn = msg.zn.map((s) => ({ k: 'zone', kind: s[0], x: s[1], y: s[2], r: s[3], until: now + s[4], born: now - s[5], o: s[6], ang: s[8], arc: s[9], p1: s[10], id: s[11] }));
     if (msg.ms) raw.ms = msg.ms.map((s) => ({ k: 'mist', x: s[0], y: s[1], r: s[2], until: now + s[3], o: s[4] }));
@@ -249,7 +250,7 @@ function open(id, o) {
     look.myTraps = NONE; if (msg.me.yt && msg.me.yt.length) { look.myTraps = []; for (const t of msg.me.yt) { const b = box.find((q) => q[0] === t[0]); if (b) { ours.add(b[0]); look.myTraps.push({ id: t[0], x: b[1], y: b[2], on: t[1] === 1 }); } } }
     // --- 場上看得到的東西 ---
     const haz = [], put = (h) => { if (h.until > now && inView(h.x, h.y, h.r || 0)) haz.push(h); };
-    for (const h of raw.sm) put(h); for (const h of raw.fg) put(h); for (const h of raw.fz) put(h); for (const h of raw.zn) put(h); for (const h of raw.ms) put(h); for (const h of raw.bs) put(h);
+    for (const h of raw.sm) put(h); for (const h of raw.fg) put(h); for (const h of raw.rq || NONE) put(h); for (const h of raw.fz) put(h); for (const h of raw.zn) put(h); for (const h of raw.ms) put(h); for (const h of raw.bs) put(h);
     if (msg.gf) for (const s of msg.gf) put({ k: 'field', o: s[0], x: s[1], y: s[2], r: s[3], until: now + s[4] });
     if (msg.ab) for (const s of msg.ab) put({ k: 'pit', o: s[1], x: s[2], y: s[3], r: s[4], until: now + s[5], from: now + s[6] });
     if (msg.hp) for (const s of msg.hp) put({ k: 'pour', o: s[7], x: s[1], y: s[2], r: s[3], from: now - s[4] + s[5], until: now - s[4] + s[5] + s[6] });

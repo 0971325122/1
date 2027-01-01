@@ -1619,6 +1619,7 @@
       if (PA.Liturgy) PA.Liturgy.drawGround(g, cam, now, st.ents, st.vis);      // 錘影、審判的範圍（V0.36）
       if (PA.Kagura) PA.Kagura.drawGround(g, cam, now);                // 三千大世界的神龕、森羅炎象的火、塌陷（V0.27）
       if (PA.Allure) PA.Allure.drawGround(g, cam, now, st.ents);       // 深淵、香霧、地面的龜裂、落點的預警（V0.12）
+      if (PA.Realm) PA.Realm.ground(g, cam, now);                      // 國度、豎著的長刀、空洞（V0.65）：蓋過牆，在物品和人的下面
 
       // 補給箱
       var sups = MAP.supplies || [];
@@ -1656,6 +1657,7 @@
       for (i = 0; i < cn; i++) {
         var c = st.corpses[i], age = now - c.t, k = Math.min(1, age / 0.25), slide = (c.push || 7) * k * (2 - k);
         if (c.x < cam.x - 66 || c.y < cam.y - 30 || c.x > cam.x + View.w + 66 || c.y > cam.y + View.h + 66) continue;
+        if (c.split && age > 0.26) continue;                // V0.65（利刃）：裂開之後化進國度裡
         g.globalAlpha = age > 6 ? Math.max(0, 1 - (age - 6) / 2) : 1;
         var cimg = S.corpse(c.color, c.ch);
         if (PA.Quartet && PA.Quartet.kindOf(PA.CHARACTERS.at(c.ch || 0)) && PA.Quartet.corpse(g, c, now, S.char(c.color, c.ch, c.qLv || 0))) continue;      // 吸血鬼、溫迪戈、巫妖、利刃（V0.37）：逐格倒下
@@ -1689,6 +1691,7 @@
       if (n > 1) list.sort(byY);
       if (PA.WyrmFX) PA.WyrmFX.drawBodies(g, cam, now, st.ents, st.vis);      // 林德蠕龍一節一節的身體（V0.63）：在所有人的下面、屍體和地上的東西的上面
       drawShades(st);                                      // 巫妖的陰影分身（V0.8）
+      if (PA.Realm) PA.Realm.echoes(g, now, st.ents, function (q) { var vq = st.vis[q.id]; if (vq) drawPlayer(q, vq, now); });      // 非線性移動（V0.65）：還留在原地的那一個
       for (i = 0; i < n; i++) { e = list[i]; v = st.vis[e.id]; if (v) drawPlayer(e, v, now); }
 
       if (st.zones && st.zones.length) FX.drawZones(g, cam, st.zones, st.zoneNow, true);       // 法術蓋在人身上的那一層（黑影、漩渦的核心、火浪的前緣）
@@ -1709,6 +1712,7 @@
       if (PA.WyrmFX) PA.WyrmFX.drawTop(g, cam, now, st.ents);          // 毒霧、飛散的鱗片、塵土（V0.63）
       if (PA.Bloom) PA.Bloom.drawTop(g, cam, now, st.ents);            // 飄的花瓣、刺出去的藤尾、笑聲（V0.62）
       if (PA.Kennel) PA.Kennel.drawTop(g, cam, now, st.ents);          // 飛彈、煙霧彈、砲口火光、爆炸、鎖定的框（V0.64）
+      if (PA.Realm) PA.Realm.top(g, cam, now, st.ents);                // 身上的算式、趨同性消耗的雜訊、坍縮、裂開的身體（V0.65）
       if (PA.Elegy) PA.Elegy.drawTop(g, cam, now, st.ents);            // 飛著的蝴蝶、哭聲、灰燼（V0.51）
       if (PA.Ensemble) PA.Ensemble.drawTop(g, cam, now, st.ents);      // 台子的生命、音符、從頭再奏、情報的標記（V0.47）
       if (PA.Masque) PA.Masque.drawTop(g, cam, now, st.ents, st.aimPt, st.selfEnt);      // 刀光、鞭子、面具碎片、碎布、環繞的殘影、準心旁的下一把（V0.43）
@@ -1723,6 +1727,7 @@
       if (MAP.theme === 'pass' && PA.Story) PA.Story.over(g, cam, View.w, View.h, now);        // 關隘（V0.13）：屋頂、煙、霧、光、飄雪
       if (st.fogs && st.fogs.length) FX.drawFog(g, cam, st.fogs, st.fogNow);       // 死亡黑霧：蓋在人身上（半透明），血條和名字還看得到
 
+      if (PA.Realm) PA.Realm.doubles().forEach(function (q) { var vq = st.vis[q.id]; if (vq) drawBars(q, vq, now, st.me); });      // V0.65：還留在原地的那一個也有血條
       for (i = 0; i < n; i++) { e = list[i]; v = st.vis[e.id]; if (v && !(e.fl & FL.DOWN) && e.act !== ACT.BAT && e.act !== ACT.ORBIT) drawBars(e, v, now, st.me); if (v && PA.DevilShot) PA.DevilShot.mark(g, e, Math.round(e.x), Math.round(e.y) - riseOf(e, v, now), liftOf(e), now); if (v && PA.Huh) PA.Huh.draw(g, e, e.x, e.y - riseOf(e, v, now) - liftOf(e) - 23, now); }      // 契約的愛人標記（V0.16，只有射手自己看得到）；飛行中（打不到）不畫血條
 
       // 煙霧蓋在最上面，裡面的東西看不到
@@ -1730,6 +1735,7 @@
       if (st.dim) FX.drawDim(g, cam, st.dim.x, st.dim.y, st.dim.sight, st.dim.k, now);         // 自己被「古老的窸窣」罩住（V0.8）：身邊以外全部暗下來
       if (PA.Yule) PA.Yule.drawNight(g, cam, now, st.selfEnt);      // 聖誕驚魂夜（V0.21）：燈滅了、黑雪；敵人只看得到身邊
       g.setTransform(RES, 0, 0, RES, 0, 0);
+      if (PA.Realm) PA.Realm.screen(g, cam, View.w, View.h, now);      // 非線性移動：出現的瞬間周圍的畫面錯開一格（V0.65）
       if (PA.DevilShot) PA.DevilShot.drawScreen(g, cam, View.w, View.h, now, st.ents);      // 愛人的畫面邊緣、瞄準時的方向提示（V0.16）
       if (PA.Bloom) PA.Bloom.drawScreen(g, cam, View.w, View.h, now, st.ents);      // 狂喜與戒斷：前半鮮豔搖晃、後半褪色發抖（V0.62）
       if (PA.Elegy) PA.Elegy.drawScreen(g, cam, View.w, View.h, now, st.ents);      // 無盡悲嘆：天色變暗、畫面被蝴蝶淹沒（V0.51）

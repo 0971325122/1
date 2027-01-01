@@ -202,7 +202,7 @@ function install(Room, T) {
     }
   };
   P.clearGround = function (p, x, y, r, now) {
-    let n = 0;
+    let n = this.realms.length ? this.realmCut(p, x, y, r, now) : 0;      // V0.65：國度只清掉範圍裡的部分
     for (const g of STATUS.GROUND) {
       const list = this[g.list];
       if (!list || !list.length) continue;

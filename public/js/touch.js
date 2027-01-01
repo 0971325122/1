@@ -42,6 +42,7 @@
   var th = { id: -1, sx: 0, sy: 0, dx: 0, dy: 0, drag: false, lob: false };   // 投擲
   var sk = [-1, -1, -1];                                                      // 三個技能欄目前按著的手指
   var fy = -1;                                                                // 飛行鈕目前按著的手指
+  var fd = { sx: 0, sy: 0, dx: 0, dy: 0, drag: false };                         // 飛行鈕的拖曳（V0.65 非線性移動：拖曳決定落點，放開才瞬移）
   var ax = { id: -1, sx: 0, sy: 0, dx: 0, dy: 0, drag: false };               // 附屬技能鈕（V0.8）
   var defer = [false, false, false];                                          // 這一格的技能是「放開才施放」（巫妖的技能）：按住時先不送按鍵
   var LICHK = { condole: 1, lament: 1, orbit: 1, furioso: 1, guide: 1, utter: 1, firewave: 1, whisper: 1, gravearms: 1, vortex: 1, dread: 1, tether: 1, rite: 1, blight: 1, doom: 1, assault: 1, cocoon: 1, verdict: 1, impale: 1, crusade: 1, sever: 1, kiss: 1, abyss: 1, pride: 1, wrath: 1, envy: 1, mimic: 1, seeker: 1, downpour: 1, seventh: 1, kekkai: 1, homura: 1 };   // V0.27：尊神之名（落點）、森羅炎象（方向）。V0.9.2：暗黑強襲也是（拖曳決定準心指著誰；沒拖就自動挑搆得到的敵人）；V0.9.4：繭中謁見也是（拖曳決定血絲往哪裡甩）      // V0.9.5：品牌經理的四招也是（拖曳決定落點、目標、衝鋒的方向）
@@ -392,11 +393,18 @@
     // ---- 角色的飛行：按一下就飛（方向跟攻擊搖桿一樣）
     track(el.fly, function (e) {
       if (!enabled || fy >= 0 || el.fly.classList.contains('hidden')) return false;
-      fy = e.pointerId; latch.fly = true; cls(el.fly, 'down', true);
+      fy = e.pointerId; fd.sx = e.clientX; fd.sy = e.clientY; fd.dx = fd.dy = 0; fd.drag = false; if (!view.hop) latch.fly = true; cls(el.fly, 'down', true);
       return true;
-    }, null, function (e) {
+    }, function (e) {
+      if (e.pointerId !== fy || !view.hop) return;
+      fd.dx = e.clientX - fd.sx; fd.dy = e.clientY - fd.sy; if (!fd.drag && Math.hypot(fd.dx, fd.dy) > S.B * SKILL_DEAD) fd.drag = true;
+    }, function (e) {
       if (e.pointerId !== fy) return;
-      fy = -1; cls(el.fly, 'down', false);
+      if (view.hop && e.type === 'pointerup' && enabled) {      // V0.65：和空間巫術的鈕一樣——拖曳 = 方向和距離；直接點 = 往正在走的方向（沒在走就往瞄準的方向）瞬移到最遠
+        var fl = fd.drag ? hopAim() : { a: (mv.id >= 0 && mv.mag > MOVE_DEAD ? mv.ang : aimA), L: view.hop.range };
+        hold.until = nowS() + THROW_HOLD; hold.a = fl.a; hold.L = fl.L; hold.lob = false; hold.skill = true; aimA = fl.a; latch.fly = true;
+      }
+      fy = -1; fd.drag = false; cls(el.fly, 'down', false);
     });
 
     // ---- 附屬技能（V0.8，巫妖的空間巫術）：按住往外拖 = 決定方向和距離（拖到底 = 最遠），放開就瞬移；直接點 = 往正在走的方向（沒在走就往瞄準的方向）瞬移到最遠
@@ -472,6 +480,7 @@
     var K = view.aux, len = Math.sqrt(ax.dx * ax.dx + ax.dy * ax.dy), f = clamp((len - S.B * SKILL_DEAD) / (S.B * 2.2), 0, 1);
     return { a: Math.atan2(ax.dy, ax.dx), L: K ? (K.minRange || 0) + (K.range - (K.minRange || 0)) * f : 90 };
   }
+  function hopAim() { return { a: Math.atan2(fd.dy, fd.dx), L: view.hop.range * clamp((Math.hypot(fd.dx, fd.dy) - S.B * SKILL_DEAD) / (S.B * 2.2), 0.08, 1) }; }      // V0.65
   function showCancel(on) {
     on = !!on; cancelShown = on;
     if (!el.cancel) return;
@@ -554,7 +563,7 @@
     view.me = me; view.ents = ents; view.cam = cam; view.mp = mp; view.w = w;
     var t = nowS(), wp = W[w], steady = alt && wp && wp.sniper, a = aimA, L = steady ? 200 : 64, tg = null;
     var wants = fs.id >= 0 || latch.fire || th.id >= 0 || sk[0] >= 0 || sk[1] >= 0 || sk[2] >= 0 || latch.k[0] || latch.k[1] || latch.k[2];
-    var axd = ax.id >= 0 && ax.drag && view.aux && view.aux.kind !== 'podium' ? auxAim() : null;                // 正在拖附屬技能鈕：準星就是瞬移的落點
+    var axd = ax.id >= 0 && ax.drag && view.aux && view.aux.kind !== 'podium' ? auxAim() : fy >= 0 && fd.drag && view.hop ? hopAim() : null;                // 正在拖附屬技能鈕（V0.65：或非線性移動的鈕）：準星就是瞬移的落點
     var ds = draggedSkill(), ACT = PA.ACT || {}, exe = PA.SKILLS && PA.SKILLS.execute;
     var leaping = !!(me && exe && me.act === ACT.CHARGE_EXECUTE);
     var hx = t < hold.until ? null : (hexing() && enabled ? hexPoint(cam) : (ds < 0 && hexKey() >= 0 && me && enabled && Settings.data.autoAim ? pickThrough(me.x, me.y) : null));      // V0.16
@@ -741,18 +750,19 @@
     }
 
     // 角色的飛行：有飛行的角色才顯示；沒有血宴時不亮
-    var fdef = (h.char && (h.char.flight || h.char.slide || (h.char.vehicle && h.char.vehicle.boost)) && h.fc >= 0) ? h.char.flight || h.char.slide || h.char.vehicle.boost : null, fid = fdef ? h.char.id : '';      // V0.64：車輛的「全速」
+    var fdef = (h.char && (h.char.flight || h.char.slide || (h.char.vehicle && h.char.vehicle.boost)) && h.fc >= 0) ? h.char.flight || h.char.slide || h.char.vehicle.boost : h.char && h.char.nonlinear && h.fc >= 0 ? h.char.nonlinear : null, fid = fdef ? h.char.id : '';      // V0.64：車輛的「全速」
+    view.hop = fdef && h.char.nonlinear || null;          // V0.65
     if (last.fly !== fid) {
       last.fly = fid;
       cls(el.fly, 'hidden', !fdef);
-      if (fdef) drawIcon(el.fly.cv, 'cfly', h.char.vehicle ? 'boost' : h.char.slide ? 'slide' : 'bat'); else clearIcon(el.fly.cv);
+      if (fdef) drawIcon(el.fly.cv, 'cfly', h.char.nonlinear ? 'hop' : h.char.vehicle ? 'boost' : h.char.slide ? 'slide' : 'bat'); else clearIcon(el.fly.cv);
       el.fly.title = fdef ? fdef.name : '';
     }
     if (fdef) {
       var fcd = Math.max(0, h.fc || 0), fcool = fdef.cooldown || fdef.gap, fch = fcool > 0 ? Math.round(Math.min(1, fcd / fcool) * 100) : 0;
       var flack = h.char.passive ? Math.max(0, Math.max(fdef.need, fdef.cost) - (h.bl || 0)) : 0;
       if (last.flyCd !== fch) { last.flyCd = fch; el.fly.cd.style.height = fch + '%'; }
-      var fnt = h.char.slide ? '' : fcd > 0.05 ? (fcd >= 1 ? String(Math.ceil(fcd)) : fcd.toFixed(1)) : (flack > 0 ? '-' + flack : '');
+      var hpT = fdef === h.char.nonlinear && h.realm && h.realm.hop, fnt = hpT && hpT[0] > 0 ? '×' + hpT[0] : h.char.slide ? '' : fcd > 0.05 ? (fcd >= 1 ? String(Math.ceil(fcd)) : fcd.toFixed(1)) : (flack > 0 ? '-' + flack : '');
       if (last.flyN !== fnt) { last.flyN = fnt; el.fly.num.textContent = fnt; }
       cls(el.fly, 'ready', fcd <= 0.05 && h.sk === 0 && h.alive && flack <= 0);
     }

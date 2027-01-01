@@ -3229,6 +3229,28 @@ function runPickTest() {
 }
 
 // ------------------------------------------------------------------ V0.64：獵犬（開車、觸控轉向、自動砲、煙霧彈、全速、倒下）
+function runBlade(touch) {
+  console.log('\n── 利刃重做（V0.65，' + (touch ? '觸控' : '滑鼠鍵盤') + '）：空白鍵那一格、非線性移動、算式、坍縮、消耗、國度、每一幀畫多少東西 ──');
+  const before = errors.length, err = () => (errors[before] || '').split('\n')[0], P = makePage({ seed: SEED + 65 + (touch ? 1 : 0), touch, event: { force: 'off' } }), PA = P.PA, Net = PA.Net, M = PA.Realm;
+  P.run(5); P.$('join-form').dispatchEvent(makeEvent('submit', {})); P.run(60); check('利刃：加入單機的自由混戰', Net.joined && !!P.me() && !!M && errors.length === before, err()); if (!Net.joined || !M) return P; calm(P, true);
+  const room = P.srv().room, me = P.me(), all = [...room.players.values()].filter((q) => q !== me), a = all[0], cv = P.$('game'), st = () => cv.__stats.calls + cv.__stats.draws, snd = []; let cur = 0, peak = 0;
+  const pl = PA.Audio.play; PA.Audio.play = function (k) { snd.push(k); return pl.apply(PA.Audio, arguments); }; for (const k of ['ground', 'echoes', 'top', 'screen']) { const f0 = M[k]; M[k] = function () { const c0 = st(), r = f0.apply(this, arguments); cur += st() - c0; return r; }; }
+  const run = (k, each) => P.run(k, (i) => { for (const q of all) { q.bits = 0; q.queue = []; } if (each) each(i); peak = Math.max(peak, cur); cur = 0; }), ok = (more) => errors.length === before && M.counts().errors.length === 0 && !!more, why = (x) => err() || JSON.stringify([x, M.counts()]);
+  P.dbg({ cmd: 'char', id: 'blade' }); P.dbg({ cmd: 'kit', w: null }); P.dbg({ cmd: 'reset' }); P.dbg({ cmd: 'char', id: 'vampire' }, a); P.dbg({ cmd: 'kit', w: null }, a); const spot = openSpot(P);
+  const set = () => { P.dbg({ cmd: 'tp', x: spot.x, y: spot.y }); all.forEach((q, i) => { P.dbg({ cmd: 'tp', x: 40 + i * 16, y: 40 }, q); q.invulnUntil = room.time + 999; }); me.hp = me.maxHp; me.invulnUntil = 0; P.dbg({ cmd: 'cd0' }); run(20); };
+  set(); run(200); check('空白鍵那一格是非線性移動，寫剩 2 次；小圖事先分批做完', ok(/非線性移動/.test(P.text('hud-fly')) && /×2/.test(P.text('hud-fly')) && M.counts().todo === 0), why(P.text('hud-fly')));
+  const x0 = me.x, y0 = me.y; let twice = 0; const go = () => { if (touch) { const b = P.$('touch-fly'); P.pointer(b, 'pointerdown', 7, 1000, 400); run(3); P.pointer(b, 'pointermove', 7, 1400, 400); run(4); P.pointer(b, 'pointerup', 7, 1400, 400); } else { P.key('keydown', 'Space'); run(2); P.key('keyup', 'Space'); } };
+  go(); run(14, () => { if (M.doubles().length) twice++; }); const d = Math.hypot(me.x - x0, me.y - y0);
+  check('按一下就出現在別的地方、原地那一個還在；畫面上沒有滑過去；剩 1 次', ok(d > (touch ? 120 : 20) && twice > 4 && snd.includes('hop') && Math.hypot(Net.myPos().x - me.x, Net.myPos().y - me.y) < 3 && /×1/.test(P.text('hud-fly'))), why([d, twice, P.text('hud-fly')]));
+  set(); P.dbg({ cmd: 'tp', x: spot.x + 22, y: spot.y }, a); a.invulnUntil = 0; a.maxHp = a.hp = 900; me.hp = 90; P.dbg({ cmd: 'blade', rows: 3, by: me.id }, a); run(20); const cq = Net.cq.length, rows = Net.eq2.length && Net.eq2[0][1];
+  room.writeRow(me, a, 3, room.time); run(8); const pit = Net.vq.length; run(40); check('身上三行算式、消耗的雜訊；寫滿就坍縮、留下空洞', ok(cq === 1 && rows === 3 && pit === 1 && snd.includes('fold') && snd.includes('eqn')), why([cq, rows, pit]));
+  set(); P.dbg({ cmd: 'tp', x: spot.x + 40, y: spot.y }, a); a.invulnUntil = 0; a.hp = a.maxHp = 900; run(5); peak = 0; me.hp = 1; room.damage(me, a, 5, { kind: 'skill', w: 0, dir: 0, x: me.x, y: me.y, pure: true }); me.respawnAt = Infinity; run(70); const grow = peak; peak = 0; run(60); const hold = peak;
+  check('死亡打開國度：對手身上有效果、不留屍體、繪圖量有上限（擴散 ' + grow + '、撐著 ' + hold + ' 次）', ok(Net.rq.length === 1 && a.cin && a.rot && snd.includes('realmopen') && M.counts().worlds === 1 && grow < 900 && hold < 300), why([Net.rq, grow, hold]));
+  room.realmCut(a, me.x + 120, me.y, 60, room.time); run(20); room.realms[0].t0 = room.time - 12; run(100); check('清掉一塊、刀倒下、消退完收乾淨', ok(!Net.rq.length && snd.includes('realmcut') && snd.includes('realmfall')), why(Net.rq)); run(40);
+  P.dbg({ cmd: 'char', id: 'vampire' }); me.respawnAt = 0; run(20); P.dbg({ cmd: 'noinvuln' }); P.dbg({ cmd: 'char', id: 'blade' }, a); set(); room.debug(a, { cmd: 'blade', realm: { x: me.x, y: me.y, age: 1 } }); a.invulnUntil = 0; run(12);
+  check('自己站在別人的國度裡：左下角寫出燃燒、破滅、腐敗、強力緩速，恐懼寫「往中心跑」', ok(['ra', 'rb', 'rc', 'rd'].every((k) => !P.$('hud-lure-' + k).classList.contains('hidden')) && /往中心跑/.test(P.text('hud-lure-fl-m'))), why([me.cin, P.text('hud-lure-fl-m'), P.text('hud-lure')]));
+  Net.leave(); run(45); check('離開房間：國度收掉', ok(M.counts().worlds === 0), why(0)); return P;
+}
 function runHound(touch) {
   console.log('\n── 獵犬（V0.64，' + (touch ? '觸控' : '滑鼠鍵盤') + '）：技能列、開車、轉向、全速、自動砲、煙霧彈、被標定、倒下、每一幀畫多少東西 ──');
   const before = errors.length, err = () => (errors[before] || '').split('\n')[0], P = makePage({ seed: SEED + 64 + (touch ? 1 : 0), touch, event: { force: 'off' } }), PA = P.PA, Net = PA.Net, K = PA.Kennel;
@@ -3313,6 +3335,7 @@ if (want('goliath')) try { runGoliath(); } catch (e) { fail('測試流程中斷�
 if (want('priest')) try { runPriest(); } catch (e) { fail('測試流程中斷（神父）：' + (e.stack || e.message)); }
 if (want('admin')) try { runAdmin(); } catch (e) { fail('測試流程中斷（神父的控制台）：' + (e.stack || e.message)); }
 if (want('clash')) for (const t of [false, true]) try { runClash(t); } catch (e) { fail('測試流程中斷（團隊擊倒賽）：' + (e.stack || e.message)); }
+if (want('realm')) for (const t of [false, true]) try { runBlade(t); } catch (e) { fail('測試流程中斷（利刃重做）：' + (e.stack || e.message)); }
 if (want('hound') || want('houndkeys') || want('houndtouch')) for (const t of [false, true].filter((q) => want('hound') || want(q ? 'houndtouch' : 'houndkeys'))) try { runHound(t); } catch (e) { fail('測試流程中斷（獵犬）：' + (e.stack || e.message)); }
 if (want('heist')) for (const t of [false, true]) try { runHeist(t); } catch (e) { fail('測試流程中斷（偷禮物）：' + (e.stack || e.message)); }
 if (want('king')) try { runKing(); } catch (e) { fail('測試流程中斷（食腐者之王）：' + (e.stack || e.message)); }

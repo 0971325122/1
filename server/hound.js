@@ -467,15 +467,17 @@ function install(Room, T) {
       if (m.q && (!q || !q.alive || q.air || (this.hazy && owner && !this.tagged(owner, q) && this.smoked(m.x, m.y, q.x, q.y, owner)))) m.q = 0;
       if (m.q) { const want = Math.atan2(q.y - m.y, q.x - m.x), d = angDiff(want, m.ang), lim = M.turn * D2R * DT; m.ang += Math.max(-lim, Math.min(lim, d)); }
       m.sp = Math.min(M.top, m.sp + M.accel * DT);
-      let len = m.sp * DT, done = 0;
+      let len = m.sp * DT, done = 0, gulp = false;
       if (m.dist + len >= m.max) { len = m.max - m.dist; done = 1; }
-      const ux = Math.cos(m.ang), uy = Math.sin(m.ang), x1 = m.x + ux * len, y1 = m.y + uy * len;
+      const ux = Math.cos(m.ang), uy = Math.sin(m.ang); if (this.voids.length) { const k = this.voidAt(m.x, m.y, ux, uy, len); if (k >= 0) { len = Math.max(0.01, len * k); gulp = true; } }      // V0.65：空洞
+      const x1 = m.x + ux * len, y1 = m.y + uy * len;
       const wall = map.raycast(m.x, m.y, x1, y1); let tHit = wall ? wall.t : 2, hitP = null;
       const segT = (cx, cy, r) => { const fx = m.x - cx, fy = m.y - cy, cc = fx * fx + fy * fy - r * r; if (cc <= 0) return 0; const bb = fx * ux + fy * uy; if (bb >= 0) return -1; const disc = bb * bb - cc; if (disc < 0) return -1; const t = (-bb - Math.sqrt(disc)) / (len || 1e-6); return t > 1 ? -1 : t; };
       for (const v of this.players.values()) {
         if (!v.alive || v.gone || v.air || v.id === m.o || this.allyOwner(m.o, m.osid, v)) continue;
         const t = this.sweep(v, this.hitROf(v) + 2, segT); if (t >= 0 && t < tHit) { tHit = t; hitP = v; }
       }
+      if (gulp && !hitP && !(wall && tHit <= 1)) { this.events.push(['Zv', 1, m.id, Math.round(x1), Math.round(y1)]); continue; }
       if (hitP || (wall && tHit <= 1) || done) {
         const k = hitP || wall ? Math.min(1, tHit) : 1, x = m.x + ux * len * k, y = m.y + uy * len * k;
         this.missileBlast(m, w, owner, x - ux * 1.5, y - uy * 1.5, hitP, now);
