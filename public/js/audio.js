@@ -175,6 +175,14 @@
     }
   })();
 
+  // V0.67（禁軍）：重盾與鐧——一根沒有刃的鋼棍慢慢掄過去，低沉的風；命中是鐵砸在鐵上，骨頭一起碎的悶響。其他聲音是下面 ig 開頭的那一排
+  (function () {
+    var dm = PA.weaponConfig && PA.weaponConfig.index ? PA.weaponConfig.index.dragonmace : -1;
+    if (!(dm >= 0)) return;
+    SWING[dm] = function (d) { whoosh(d, 0.34, 180, 900, 0.7, 0.9, 0.12); tone(d, { dur: 0.3, f0: 70, f1: 110, wave: 'triangle', vol: 0.3, attack: 0.1 }, 0.1); };
+    MELEE[dm] = function (d) { tone(d, { dur: 0.3, f0: 120, f1: 32, wave: 'sine', vol: 1.1 }); noise(d, { dur: 0.12, f0: 1800, f1: 200, vol: 0.8, attack: 0.001 }); tone(d, { dur: 0.22, f0: 310, f1: 240, wave: 'square', vol: 0.2 }); tone(d, { dur: 0.35, f0: 742, f1: 700, wave: 'triangle', vol: 0.12 }); };
+  })();
+
   // V0.66（月面騎士）：月長石劍盾——單手直劍乾淨的一聲破風，尾巴帶一絲鋼的顫音；命中是刀刃切進去再加一記短的悶響。代號照武器 id 找（其他聲音是下面 lk 開頭的那一排）
   (function () {
     var mb = PA.weaponConfig && PA.weaponConfig.index ? PA.weaponConfig.index.moonblade : -1;
@@ -604,6 +612,21 @@
     eqn: function (d, a) { var i; for (i = 0; i < 4; i++) clickAt(d, i * 0.032, 2400 + (a || 1) * 260 + i * 130, 7, 0.3); tone(d, { dur: 0.12, f0: 180 + (a || 1) * 40, f1: 170 + (a || 1) * 40, wave: 'triangle', vol: 0.14 }); },
     fold: function (d) { noise(d, { dur: 0.3, f0: 260, f1: 3600, type: 'bandpass', q: 1.1, vol: 0.5, attack: 0.2 }); tone(d, { dur: 0.5, f0: 120, f1: 30, wave: 'sine', vol: 1 }, 0.26); noise(d, { dur: 0.16, f0: 1400, f1: 80, vol: 0.7, attack: 0.002 }, 0.27); },
     gulp1: function (d) { tone(d, { dur: 0.09, f0: 420, f1: 90, wave: 'sine', vol: 0.3 }); },
+    // ---- V0.67（禁軍）---- 揮鐧、鐧砸中在上面（SWING / MELEE）。這一排：盾擋下投射物、傷害壓到上限（沉悶的金屬聲）、牢不可破、衝到隊友面前、盾擊、蓄力（鐧在地上拖、越來越高的鳴聲）、
+    //   蓄滿、放下、衝出去、掃中（a = 幾個人）、砸地、沉重的一步、暴怒
+    igblock: function (d) { tone(d, { dur: 0.2, f0: 420, f1: 300, wave: 'square', vol: 0.22 }); tone(d, { dur: 0.42, f0: 1180, f1: 1150, wave: 'sine', vol: 0.16 }); tone(d, { dur: 0.16, f0: 170, f1: 90, wave: 'triangle', vol: 0.5 }); noise(d, { dur: 0.04, f0: 3400, f1: 1000, vol: 0.4, attack: 0.001 }); },
+    igcap: function (d) { tone(d, { dur: 0.24, f0: 150, f1: 74, wave: 'triangle', vol: 0.8 }); tone(d, { dur: 0.13, f0: 250, f1: 190, wave: 'square', vol: 0.18 }); noise(d, { dur: 0.07, f0: 900, f1: 250, vol: 0.5, attack: 0.001 }); clickAt(d, 0.03, 2100, 6, 0.22); },
+    igbastion: function (d) { [0, 0.06, 0.13].forEach(function (at, i) { clickAt(d, at, 900 - i * 180, 3, 0.9); tone(d, { dur: 0.14, f0: 200 - i * 30, f1: 90, wave: 'triangle', vol: 0.5 }, at); }); tone(d, { dur: 0.7, f0: 392, f1: 388, wave: 'sine', vol: 0.2, attack: 0.01 }, 0.13); tone(d, { dur: 0.7, f0: 196, f1: 194, wave: 'triangle', vol: 0.3, attack: 0.01 }, 0.13); },
+    igdash: function (d) { whoosh(d, 0.26, 200, 1500, 0.7, 0.9); [0, 0.09, 0.18].forEach(function (at) { tone(d, { dur: 0.1, f0: 110, f1: 45, wave: 'sine', vol: 0.8 }, at); }); },
+    igbash: function (d) { tone(d, { dur: 0.18, f0: 180, f1: 60, wave: 'sine', vol: 1 }); tone(d, { dur: 0.16, f0: 520, f1: 380, wave: 'square', vol: 0.18 }); noise(d, { dur: 0.08, f0: 1600, f1: 300, vol: 0.6, attack: 0.001 }); },
+    igwind: function (d) { noise(d, { dur: 1.5, f0: 700, f1: 2400, type: 'bandpass', q: 2.4, vol: 0.3, attack: 0.3 }); tone(d, { dur: 1.55, f0: 46, f1: 92, wave: 'sawtooth', vol: 0.18, attack: 0.5 }); [0.1, 0.42, 0.7, 0.95, 1.15, 1.32].forEach(function (at, i) { clickAt(d, at, 1500 + i * 220, 5, 0.3); }); },
+    igfull: function (d) { tone(d, { dur: 0.5, f0: 587, f1: 580, wave: 'triangle', vol: 0.3 }); tone(d, { dur: 0.3, f0: 98, f1: 70, wave: 'sine', vol: 0.9 }); clickAt(d, 0, 2600, 5, 0.6); },
+    igdrop: function (d) { tone(d, { dur: 0.18, f0: 130, f1: 60, wave: 'triangle', vol: 0.5 }); clickAt(d, 0.05, 700, 3, 0.5); },
+    igrush: function (d) { noise(d, { dur: 0.9, f0: 160, f1: 900, type: 'bandpass', q: 0.8, vol: 0.9, attack: 0.1 }); tone(d, { dur: 0.9, f0: 42, f1: 78, wave: 'sawtooth', vol: 0.3, attack: 0.08 }); tone(d, { dur: 0.3, f0: 110, f1: 34, wave: 'sine', vol: 1 }); whoosh(d, 0.5, 140, 1100, 0.7, 0.8, 0.2); },
+    igsweep: function (d, a) { tone(d, { dur: 0.42, f0: 105, f1: 26, wave: 'sine', vol: 1.25 }); noise(d, { dur: 0.2, f0: 2600, f1: 160, vol: 1, attack: 0.001 }); tone(d, { dur: 0.5, f0: 330, f1: 300, wave: 'square', vol: 0.16 }); tone(d, { dur: 0.6, f0: 880, f1: 860, wave: 'triangle', vol: 0.12 }); if (a > 1) tone(d, { dur: 0.3, f0: 80, f1: 24, wave: 'sine', vol: 1 }, 0.06); },
+    igslam: function (d) { tone(d, { dur: 0.7, f0: 90, f1: 20, wave: 'sine', vol: 1.4 }); noise(d, { dur: 0.5, f0: 1400, f1: 70, vol: 1, attack: 0.002 }); noise(d, { dur: 0.9, f0: 420, f1: 60, vol: 0.5, attack: 0.05 }, 0.1); tone(d, { dur: 0.5, f0: 260, f1: 220, wave: 'square', vol: 0.14 }); [0.18, 0.27, 0.4, 0.52].forEach(function (at) { clickAt(d, at, 500 + at * 300, 2, 0.5); }); },
+    igstep: function (d) { tone(d, { dur: 0.2, f0: 82, f1: 30, wave: 'sine', vol: 1 }); noise(d, { dur: 0.12, f0: 700, f1: 120, vol: 0.5 }); clickAt(d, 0.02, 1100, 4, 0.2); },
+    igrage: function (d) { tone(d, { dur: 0.9, f0: 58, f1: 96, wave: 'sawtooth', vol: 0.5, attack: 0.12 }); tone(d, { dur: 0.8, f0: 87, f1: 130, wave: 'sawtooth', vol: 0.3, attack: 0.14 }); noise(d, { dur: 0.9, f0: 500, f1: 2600, type: 'bandpass', q: 0.9, vol: 0.5, attack: 0.25 }); tone(d, { dur: 0.35, f0: 120, f1: 34, wave: 'sine', vol: 1.1 }, 0.05); [0.5, 0.78].forEach(function (at) { tone(d, { dur: 0.16, f0: 66, f1: 40, wave: 'sine', vol: 1 }, at); }); },
     // ---- V0.66（月面騎士）---- 揮劍、劍砍中在上面（SWING / MELEE）。這一排：盾擋下普攻、吸收法術（a = 吸收多少，越多越低）、進入混濁、混濁結束、月長石擋下控制、
     //   光澤不夠、強光、施法被打斷、躍起、落地（a = 1 有鎖定到人）、連擊沒打到的破風和六下（a = 第幾下：斬、斬、肘、膝、反手斬、迴旋踢——越後面越重）、
     //   抽槍展開、收槍、擲出、穿牆、貫穿、化成月光、被瞄準線掃到的低鳴

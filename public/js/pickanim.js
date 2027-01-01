@@ -15,7 +15,7 @@
   else { root.PA = root.PA || {}; root.PA.PickAnim = factory(root); }
 })(typeof window !== 'undefined' ? window : this, function (win) {
   'use strict';
-  var IDS = ['banshee', 'wendigo', 'marksman', 'skinwalker', 'succubus', 'vampire', 'phantom', 'fortuna', 'conductor', 'dullahan', 'goliath', 'miko', 'yulefiend', 'lich', 'happyrose', 'lindworm', 'hound', 'lunarknight'], W = 640, H = 360, N = W * H, B = 16, TX = W / B, TY = Math.ceil(H / B), LEAD = 6, KEEP = 2, SETTLE = 130;      // SETTLE：停在這個角色身上幾毫秒才開始載整段、放聲音；一路按過去的只閃過靜止圖
+  var IDS = ['banshee', 'wendigo', 'marksman', 'skinwalker', 'succubus', 'vampire', 'phantom', 'fortuna', 'conductor', 'dullahan', 'goliath', 'miko', 'yulefiend', 'lich', 'happyrose', 'lindworm', 'hound', 'lunarknight', 'imperial'], W = 640, H = 360, N = W * H, B = 16, TX = W / B, TY = Math.ceil(H / B), LEAD = 6, KEEP = 2, SETTLE = 130;      // SETTLE：停在這個角色身上幾毫秒才開始載整段、放聲音；一路按過去的只閃過靜止圖
   // 每一段的聲音：amb 一直在的環境音；其他是 [第幾格, 音效, 音量]。stay 每循環一次就再放一次，只給本來就一直在響的東西（時鐘）
   var SOUND = {
     wendigo: { amb: { wind: 0.55 }, 'in': [[23, 'stgstep', 0.35], [29, 'stgstep', 0.5], [35, 'stgstep', 0.65], [41, 'stgstep', 0.8], [47, 'stgstep', 0.95], [27, 'stgdrag', 0.3], [39, 'stgdrag', 0.5], [53, 'stgplant', 0.8]], out: [[5, 'swish', 0.9], [8, 'stgslam', 1]] },
@@ -35,7 +35,8 @@
     happyrose: { amb: { wind: 0.2, room: 0.3 }, 'in': [[6, 'stgdrag', 0.3], [24, 'stgwing', 0.45], [38, 'stgdrape', 0.5]], out: [[5, 'swish', 1], [6, 'stgdrape', 0.7], [8, 'stgdrape', 0.5]] },
     lindworm: { amb: { wind: 0.38, room: 0.25 }, 'in': [[1, 'stgdrag', 0.5], [9, 'stgdrag', 0.55], [17, 'stgdrag', 0.5], [25, 'stgdrag', 0.42], [33, 'stgdrag', 0.34], [41, 'stgdrag', 0.22], [46, 'stgstep', 0.4], [50, 'stgstep', 0.45]], out: [[1, 'stgwing', 0.6], [5, 'stgsnuff', 0.7], [7, 'stgdrape', 1], [9, 'stgdrape', 0.7]] },
     hound: { amb: { rain: 0.65, wind: 0.12 }, 'in': [[10, 'stgtick', 0.5], [13, 'stgtick', 0.5], [19, 'stglamp', 0.7], [22, 'carengine', 0.35], [24, 'carengine', 0.49], [26, 'carengine', 0.63], [28, 'carengine', 0.76], [30, 'carengine', 0.90], [32, 'carengine', 0.90], [34, 'carengine', 0.90], [36, 'carengine', 0.90], [38, 'carengine', 0.90], [40, 'carengine', 0.90], [42, 'carengine', 0.79], [44, 'carengine', 0.68], [46, 'carengine', 0.57], [48, 'carengine', 0.46], [50, 'carengine', 0.35]], stay: [[2, 'carengine', 0.3], [10, 'carengine', 0.3], [18, 'carengine', 0.3], [26, 'carengine', 0.3]], out: [[3, 'rampopen', 0.85], [8, 'rampdown', 1]] },
-    lunarknight: { amb: { wind: 0.3 }, 'in': [[5, 'stgrune', 0.3], [17, 'stgdrape', 0.45], [29, 'stgstep', 0.35], [38, 'stgrune', 0.55]], out: [[6, 'stglamp', 0.6], [8, 'swish', 1], [8, 'stgglass', 0.6]] }
+    lunarknight: { amb: { wind: 0.3 }, 'in': [[5, 'stgrune', 0.3], [17, 'stgdrape', 0.45], [29, 'stgstep', 0.35], [38, 'stgrune', 0.55]], out: [[6, 'stglamp', 0.6], [8, 'swish', 1], [8, 'stgglass', 0.6]] },
+    imperial: { amb: { wind: 0.34, fire: 0.16 }, 'in': [[7, 'stgstep', 0.45], [12, 'stgstep', 0.55], [17, 'stgstep', 0.65], [22, 'stgstep', 0.8], [28, 'stgstep', 0.95], [32, 'stgstep', 0.7], [36, 'stgslam', 0.85], [37, 'stgrune', 0.35], [41, 'stgslam', 0.4]], out: [[7, 'stgslam', 0.8], [7, 'swish', 1], [8, 'stgrune', 0.6]] }
   };
   var BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(function (v) { return (v + 0.5) / 16; });
   // 亮度 × 網點的哪一點 → 第幾階（0～11）；代表色 → 12～16

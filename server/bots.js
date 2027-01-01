@@ -139,7 +139,10 @@ const ARCHETYPES = [
   { c: 'hound', t: 'flash', e: { h: 'helmet', b: 'light_vest', x: 'mobility' }, boss: false },
   // V0.66：月面騎士（Boss 模式的電腦隊友不用：強光對 Boss 沒有用，難度也是照原本那幾個角色量的）
   { c: 'lunarknight', t: 'flash', e: { h: 'helmet', b: 'light_vest', x: 'mobility' }, boss: false },
-  { c: 'lunarknight', t: 'frag', e: { h: 'tac_helmet', b: 'heavy_vest', x: 'mobility' }, boss: false }
+  { c: 'lunarknight', t: 'frag', e: { h: 'tac_helmet', b: 'heavy_vest', x: 'mobility' }, boss: false },
+  // V0.67：禁軍（Boss 模式的電腦隊友不用：難度是照原本那幾個角色量的）
+  { c: 'imperial', t: 'frag', e: { h: 'helmet', b: 'heavy_vest', x: 'mobility' }, boss: false },
+  { c: 'imperial', t: 'flash', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' }, boss: false }
 ];
 const NAMES = ['鐵鴉', '灰狼', '赤狐', '黑熊', '夜梟', '石蜥', '鋼蠍', '野豬', '雪豹', '毒蛇', '獵鷹', '狂牛', '銀蛛', '鐵鯊', '刺蝟'];
 const NAME_PREFIX = '電腦·';
@@ -717,6 +720,11 @@ class Bot {
       if (now - p.chold.t0 < 0.3 || (aimErr > 0.2 && now - p.chold.t0 < k.maxHold - 0.3)) bits |= SLOT_BITS[p.chold.slot];
       return { bits, move: null, sprint: false };
     }
+    if (p.jug) {                                          // V0.67（禁軍）：蓄力中——按住，蓄滿、對準、搆得到才放開；瞄太久就收起來
+      const k = p.jug.k, t = now - p.jug.t0, bit = SLOT_BITS[p.jug.slot]; if (p.jug.ph >= 2) return { bits, move: null, sprint: false };
+      if (p.jug.ph === 1 && ((aimErr < 0.16 && dist < k.range - 10) || dist < 30)) return { bits, move: null, sprint: false };
+      bits |= bit; if (t > k.charge + 2.5 && !(this.prevBits & IN.ALT)) bits |= IN.ALT; return { bits, move: dist > k.range * 0.6 ? { x: q.x, y: q.y } : null, sprint: false };
+    }
     if (p.lan) return this.lanceHold(q, dist, now);      // V0.66（月面騎士）：舉槍瞄準中——按住，對準了才放開
     if (p.hw) {                                           // 蓄力中（毀滅之戟；V0.9.4 傾杯成河、苛政、環列儀仗）：準心對著目標，時間到伺服器自己放出去；太遠就邊蓄邊靠近
       const hk = p.hw.k, hr = hk.kind === 'hurl' ? CHARS.hurlStats(hk, p.hg).range : (hk.radius || hk.range || 120) * 0.6;
@@ -888,9 +896,9 @@ class Bot {
       // 騎乘中（V0.11，杜拉罕）：不能普攻——直直衝過去撞人（破防）；撞到了、或已經貼身，就再按一次 X 下馬開打（E 冷卻好了的話上面那一段會直接放，它自己會下馬）
       move = { x: q.x, y: q.y };
       if (!(this.prevBits & IN.SWAP) && now >= this.firstSeen && (p.ride.hit.has(q.id) || dist <= w.range * 0.6) && dist <= w.range + PR + 4) bits |= IN.SWAP;
-    } else if (p.od) {
-      // 超速進擊中（V0.7.2，溫迪戈）：盾自動舉著，衝上去盾擊（距離比長戟短）
-      const k = p.od.k, reach = k.bashRange * p.hg.rangeMult + PR;
+    } else if (p.od || p.blw) {
+      // 超速進擊中（V0.7.2，溫迪戈）、牢不可破中（V0.67，禁軍）：盾自動舉著，衝上去盾擊（距離比長戟短）
+      const k = (p.od || p.blw).k, reach = k.bashRange * p.hg.rangeMult + PR;
       move = dist > reach * 0.6 ? { x: q.x, y: q.y } : this.strafe(toQ, now, 0.3);
       if (ready && !invuln && !busySwap && dist <= reach + 1 && aimErr < k.bashArc * D2R * 0.4) {
         bits |= IN.FIRE; if (!(this.prevBits & IN.FIRE)) this.stats.shots++;
@@ -1040,6 +1048,10 @@ class Bot {
         const casting = q.sk === 1 || q.chold || q.hw || q.bn || q.chan || q.kn || q.swl || q.mc || q.lan || (q.mz && q.mz.ph > 1);
         return dist <= k.range - (casting ? 8 : 45) && aimErr < k.arc * D2R * 0.35 && room.map.lineOfSight(p.x, p.y, q.x, q.y) ? { move: null } : null;
       }
+      // V0.67（禁軍）：牢不可破——被貼身、血掉了一些；長驅直入——他在衝得到的距離、中間沒牆（接下來按住，蓄滿對準才放開）；熱血沸騰——快貼上去了
+      case 'bastion': return dist < 60 && p.hp < p.maxHp * 0.75 ? { move: { x: q.x, y: q.y } } : null;
+      case 'onrush': return !p.blw && dist > 40 && dist < k.range * 0.8 && aimErr < 0.3 && !q.air && now >= q.invulnUntil && clear() ? { move: null } : null;
+      case 'rage': return dist < 120 && p.hp > p.maxHp * 0.3 ? { move: { x: q.x, y: q.y } } : null;
       case 'escalate': return dist >= 26 && dist <= k.range + k.lock * 0.4 && aimErr < 0.35 && !q.air && now >= q.invulnUntil && now >= (q.wuUntil || 0) && room.map.lineOfSight(p.x, p.y, q.x, q.y) ? { move: null } : null;
       case 'transfix': { if (p.swing || dist < 130 || dist > k.range * 0.8) return null; for (const o of this.visible) if (Math.hypot(o.x - p.x, o.y - p.y) < 110) return null; return { move: null }; }
       // V0.51（女妖）：Q——打得到就放；E——在扇形裡；C——圈裡有兩個人身上停著蝴蝶、或打得死他、或十層淚水而且有人在圈裡

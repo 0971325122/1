@@ -63,6 +63,7 @@
     if (c.look.head === 'phantom' && PA.Masque) return PA.Masque.lift();      /* 魅影（V0.43） */
     if (c.look.head === 'lindworm' && PA.WyrmFX) return PA.WyrmFX.lift();      /* 林德蠕龍（V0.63） */
     if (c.look.head === 'rose' && PA.Bloom) return PA.Bloom.lift();      /* 快樂玫瑰（V0.62） */
+    if (c.look.head === 'imperial' && PA.Bulwark) return PA.Bulwark.lift();      /* 禁軍（V0.67） */
     if (c.look.head === 'lunar' && PA.Moonlit) return PA.Moonlit.lift();      /* 月面騎士（V0.66） */
     if (c.look.head === 'hound' && PA.Kennel) return PA.Kennel.lift();      /* 獵犬（V0.64） */
     if (c.look.head === 'banshee' && PA.Elegy) return PA.Elegy.lift();      /* 女妖（V0.51） */
@@ -87,6 +88,7 @@
     if (charOf(e).look.head === 'phantom' && PA.Masque) { var hp1 = PA.Masque.pose(e, v, now, fl, charOf(e)); if (hp1 >= 0) return hp1; }      // 魅影（V0.43）：姿勢表在 public/js/phantom.js
     if (charOf(e).look.head === 'lindworm' && PA.WyrmFX) { var wy1 = PA.WyrmFX.pose(e, v, now, fl, charOf(e)); if (wy1 >= 0) return wy1; }      // 林德蠕龍（V0.63）：姿勢表在 public/js/wyrm.js（後一半是龍鱗掉光的樣子）
     if (charOf(e).look.head === 'rose' && PA.Bloom) { var ro1 = PA.Bloom.pose(e, v, now, fl, charOf(e)); if (ro1 >= 0) return ro1; }      // 快樂玫瑰（V0.62）：姿勢表在 public/js/rose.js
+    if (charOf(e).look.head === 'imperial' && PA.Bulwark) { var ig1 = PA.Bulwark.pose(e, v, now, fl); if (ig1 >= 0) return ig1; }      // 禁軍（V0.67）：姿勢表在 public/js/imperial.js
     if (charOf(e).look.head === 'lunar' && PA.Moonlit) { var lk1 = PA.Moonlit.pose(e, v, now, fl, charOf(e)); if (lk1 >= 0) return lk1; }      // 月面騎士（V0.66）：姿勢表在 public/js/lunar.js
     if (charOf(e).look.head === 'banshee' && PA.Elegy) { var by1 = PA.Elegy.pose(e, v, now, fl, charOf(e)); if (by1 >= 0) return by1; }      // 女妖（V0.51）：姿勢表在 public/js/banshee.js
     if (charOf(e).look.head === 'maestro' && PA.Ensemble) { var ep1 = PA.Ensemble.pose(e, v, now, fl, charOf(e)); if (ep1 >= 0) return ep1; }      // 樂團指揮（V0.47）：姿勢表在 public/js/maestro.js
@@ -1027,6 +1029,7 @@
     if (ch.rider && WH) WH.under(g, e, v, now, x + ox, y + oy, ch, pose, dir);      // 無頭騎士（V0.11）：騎馬時腳下的幽藍光暈
     if (PA.WyrmFX && PA.WyrmFX.marked(e, ch)) PA.WyrmFX.under(g, e, v, now, x + ox, y + oy, ch, pose, dir);      // V0.63：踩在毒液上（只有自己看得到）
     if (PA.Bloom && PA.Bloom.marked(e, ch)) PA.Bloom.under(g, e, v, now, x + ox, y + oy, ch, pose, dir);      // V0.62：定身的藤、蓄力的圈
+    if (PA.Bulwark && PA.Bulwark.marked(e, ch)) PA.Bulwark.under(g, e, v, now, x, y);      // V0.67：衝鋒的路徑、牽引的範圍、暴怒的熱氣
     if (PA.Moonlit && PA.Moonlit.marked(e, ch)) PA.Moonlit.under(g, e, v, now, x, y, ch, pose, dir);      // V0.66：精神穩定場——腳下一圈很淡的月光（不跟著受擊的頓挫晃）
     if (PA.Elegy && PA.Elegy.marked(e, ch)) PA.Elegy.under(g, e, v, now, x + ox, y + oy, ch, pose, dir);      // V0.51：吟唱收進來的字、淚水的漣漪
     if (PA.Ensemble && PA.Ensemble.marked(e, ch)) PA.Ensemble.under(g, e, v, now, x + ox, y + oy, ch, pose, dir);      // V0.47：自己腳下的拍子
@@ -1086,6 +1089,7 @@
     if (PA.Colossus && PA.Colossus.marked(e)) PA.Colossus.drawMark(g, e, now, x + ox, y + oy - 16 - lift);      // V0.45：頭上的請求（任何角色）
     if (PA.WyrmFX && PA.WyrmFX.marked(e, ch)) PA.WyrmFX.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.63：中毒的泡泡、往身體上擠的進度、皮行者多看的那一眼（任何角色）
     if (PA.Bloom && PA.Bloom.marked(e, ch)) PA.Bloom.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.62：頭上的小花瓣（任何角色）、狂喜與戒斷、越脹越大的頭
+    if (PA.Bulwark && PA.Bulwark.marked(e, ch)) PA.Bulwark.over(g, e, v, now, x + ox, y + oy, ch, pose, dir);      // V0.67：龍紋、甲縫的紅光、舉盾的弧
     if (PA.Moonlit && PA.Moonlit.marked(e, ch)) PA.Moonlit.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.66：月長石的亮度、舉盾的弧、槍尖的月光
     if (PA.Kennel && PA.Kennel.marked(e, ch)) PA.Kennel.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.64：被標定的框、下車的掩護（任何角色）
     if (PA.Elegy && PA.Elegy.marked(e, ch)) PA.Elegy.over(g, e, v, now, x + ox, y + oy, ch, pose, dir, lift);      // V0.51：停在身上的蝴蝶（任何角色）、圍著她飛的蝴蝶
@@ -1667,6 +1671,7 @@
         if (PA.Quartet && PA.Quartet.kindOf(PA.CHARACTERS.at(c.ch || 0)) && PA.Quartet.corpse(g, c, now, S.char(c.color, c.ch, c.qLv || 0))) continue;      // 吸血鬼、溫迪戈、巫妖、利刃（V0.37）：逐格倒下
         if (PA.WyrmFX && PA.CHARACTERS.at(c.ch || 0).look.head === 'lindworm' && PA.WyrmFX.corpse(g, c, now, S.char(c.color, c.ch))) continue;      // 林德蠕龍（V0.63）：身體從尾巴開始一節一節癱下來，頭最後才落地
         if (PA.Bloom && PA.CHARACTERS.at(c.ch || 0).look.head === 'rose' && PA.Bloom.corpse(g, c, now, S.char(c.color, c.ch))) continue;      // 快樂玫瑰（V0.62）：逐格倒下
+        if (PA.Bulwark && PA.CHARACTERS.at(c.ch || 0).look.head === 'imperial' && PA.Bulwark.corpse(g, c, now, S.char(c.color, c.ch))) continue;      // 禁軍（V0.67）：逐格倒下
         if (PA.Moonlit && PA.CHARACTERS.at(c.ch || 0).look.head === 'lunar' && PA.Moonlit.corpse(g, c, now, S.char(c.color, c.ch))) continue;      // 月面騎士（V0.66）：逐格倒下
         if (PA.Kennel && PA.CHARACTERS.at(c.ch || 0).look.head === 'hound' && PA.Kennel.corpse(g, c, now)) continue;      // 獵犬（V0.64）：殘骸，綠燈一盞一盞滅掉
         if (PA.Elegy && PA.CHARACTERS.at(c.ch || 0).look.head === 'banshee' && PA.Elegy.corpse(g, c, now, S.char(c.color, c.ch))) continue;      // 女妖（V0.51）：逐格倒下，最後散成蝴蝶
@@ -1716,6 +1721,7 @@
       if (PA.Ruin) PA.Ruin.top(g, cam, now);                           // 尾跡、衝擊波、爪痕（V0.61）
       if (PA.WyrmFX) PA.WyrmFX.drawTop(g, cam, now, st.ents);          // 毒霧、飛散的鱗片、塵土（V0.63）
       if (PA.Bloom) PA.Bloom.drawTop(g, cam, now, st.ents);            // 飄的花瓣、刺出去的藤尾、笑聲（V0.62）
+      if (PA.Bulwark) PA.Bulwark.drawTop(g, cam, now, st.ents);        // 橫掃的弧、砸地、火花、碎石、白氣（V0.67）
       if (PA.Moonlit) PA.Moonlit.drawTop(g, cam, now, st.ents);        // 強光、連擊的刀光、飛行中的長槍和光痕、自己的瞄準線（V0.66）
       if (PA.Kennel) PA.Kennel.drawTop(g, cam, now, st.ents);          // 飛彈、煙霧彈、砲口火光、爆炸、鎖定的框（V0.64）
       if (PA.Realm) PA.Realm.top(g, cam, now, st.ents);                // 身上的算式、趨同性消耗的雜訊、坍縮、裂開的身體（V0.65）

@@ -83,6 +83,7 @@
     lich: { main: 'rune', soft: 'rune', mark: 'rune' }, succubus: { main: 'allure', soft: 'allure', mark: 'allure' }, marksman: { main: 'hex', soft: 'hex', mark: 'hex' },
     lindworm: { main: 'dust', soft: 'venom', mark: 'stone' },      // V0.63：爪子和尾巴帶起來的是塵土，毒液另外指定
     happyrose: { main: 'petal', soft: 'petal', mark: 'petal' },      // V0.62
+    imperial: { main: 'iron', soft: 'dust', mark: 'stone' },      // V0.67
     lunarknight: { main: 'moonlight', soft: 'moonlight', mark: 'iron' },      // V0.66
     hound: { main: 'iron', soft: 'dust', mark: 'iron' },      // V0.64：金屬的碎屑
     yulefiend: { main: 'soot', soft: 'soot', mark: 'soot' }, miko: { main: 'paper', soft: 'paper', mark: 'ember' }, fortuna: { main: 'silk', soft: 'silk', mark: 'silk' }, phantom: { main: 'cloth', soft: 'cloth', mark: 'stone' }, goliath: { main: 'iron', soft: 'dust', mark: 'iron' }, paragon: { main: 'iron', soft: 'dust', mark: 'iron' }, conductor: { main: 'note', soft: 'note', mark: 'stone' }, banshee: { main: 'elegy', soft: 'elegy', mark: 'elegy' }, sovereign: { main: 'blood', soft: 'mist', mark: 'blood' }, boss_sovereign: { main: 'blood', soft: 'mist', mark: 'blood' },

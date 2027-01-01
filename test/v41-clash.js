@@ -147,7 +147,7 @@ const OX = 232, OY = 352;                                // 軍事基地的空�
           let got = 0, low = E0; a.in.bits = key; run(r, 9); if (key === IN.FIRE && a.chr.id === 'marksman') { a.in.bits = 0; run(r, 6); a.in.bits = key; run(r, 4); } /* 魔彈射手：第一下進入瞄準，再按放才射 */ a.in.bits = key === IN.SWAP && !a.car /* 車（V0.64）：方向鍵是轉向，車身轉過去本來就會把貼著的人擠開，不算招式推人 */ ? IN.RIGHT : 0; run(r, sec(key === IN.ALT || key === IN.FLY ? 0.8 : key === IN.FIRE ? 1.7 : 3.4), (i) => { low = Math.min(low, e.hp); if (i === 14) a.in.bits = 0; if (BAD.some((f) => e[f] && (!/Until$/.test(f) || e[f] > r.time)) || e.sgE) got = 1; if (m.sgE) throw new Error(id + ' 的樂章影響到隊友'); r.debug(e, { cmd: 'tp', x: OX + D, y: OY + 9 }); e.invulnUntil = 0; m.invulnUntil = 0; });
           const bad = BAD.filter((f) => m[f] && (!/Until$/.test(f) || m[f] > r.time)); assert(m.hp === m.maxHp && !bad.length && m.alive && Math.hypot(m.x - x0, m.y - y0) < 1, `${id} 第 ${set + 1} 套、第 ${w + 1} 把、按鍵 ${key}：隊友 ${J([m.maxHp - m.hp, bad, Math.round(m.x - x0), Math.round(m.y - y0)])}`); hurt += E0 - low; if (E0 > low || got) hit.add(key);
         }
-        assert(hurt > 0 && hit.has(IN.FIRE) && hit.has(IN.THROW) && hit.size >= (a.chr.allSkills.some(Boolean) && id !== 'goliath' && id !== 'paragon' ? 3 : 2) /* 歌利亞、歌利亞勇士的出擊要隊友同意、勇士歌利亞是強化自己 */, `${id} 影響到敵人的按鍵只有 ${J([...hit])}`); out.push(id + ' ' + hit.size);
+        assert(hurt > 0 && hit.has(IN.FIRE) && hit.has(IN.THROW) && hit.size >= (a.chr.allSkills.some(Boolean) && id !== 'goliath' && id !== 'paragon' && id !== 'imperial' ? 3 : 2) /* 歌利亞、歌利亞勇士的出擊要隊友同意、勇士歌利亞是強化自己；禁軍（V0.67）的 Q、C 是強化自己，E 要按住 1.5 秒才衝得出去（v67-imperial.js 另外測） */, `${id} 影響到敵人的按鍵只有 ${J([...hit])}`); out.push(id + ' ' + hit.size);
       } finally { Math.random = rnd; }
     }
     return out.join('、');

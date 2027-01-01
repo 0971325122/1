@@ -145,6 +145,8 @@
   var RM = PA.Realm;
   // V0.66（月面騎士）：月長石的光、精神穩定場、強光、躍進連擊、長槍都在 public/js/moonlit.js；事件格式在 server/lunar.js 開頭。用同一個 ctx
   var ML = PA.Moonlit;
+  // V0.67（禁軍）：龍紋、甲片的火花、牢不可破、長驅直入、暴怒都在 public/js/bulwark.js；事件格式在 server/imperial.js 開頭。用同一個 ctx
+  var BW = PA.Bulwark;
   // V0.36（神父）：巨錘、釘與 Close、審判、受刑吧、Shift+Delete、系統視窗都在 public/js/liturgy.js；事件格式在 server/priest.js 開頭
   var LT = PA.Liturgy, TCTX = { V: V, entOf: entOf, posOf: posOf, charOfId: charOfId, nameOf: nameOf, HUD: HUD, me: 0, quiet: false };
   function tctx(quiet) { TCTX.me = Net.myId; TCTX.quiet = !!quiet; return TCTX; }
@@ -160,7 +162,7 @@
   function hungerLvOf(e) { return PA.CHARACTERS.hungerOfBits(shownAs(e), e.ps || 0); }
   // 這位玩家的「超速進擊」設定（盾擊的時間、距離）；角色沒有就用預設值
   var BASH_DEF = { bashWindup: 0.06, bashActive: 0.08, bashRange: 22, bashArc: 110 };
-  function bashOf(id) { return PA.CHARACTERS.skillOfKind(charOfId(id), 'onslaught') || BASH_DEF; }
+  function bashOf(id) { return PA.CHARACTERS.skillOfKind(charOfId(id), 'onslaught') || PA.CHARACTERS.skillOfKind(charOfId(id), 'bastion') || BASH_DEF; }
   // V0.13（劇本）：畫面在 public/js/story.js。沒在演的時候 drama() = null
   var ST = PA.Story;
   function drama() { return ST && ST.on ? ST : null; }
@@ -581,6 +583,8 @@
       CO.onHit(hw, hx, hy, dir, dmg, res, mine, id === me);
     } else if (WY && Wd && (Wd.id === 'wyrmclaw' || Wd.breath || Wd.id === 'venom')) {      // 林德蠕龍（V0.63）：前爪、尾掃、毒液吐息、中毒的一跳
       WY.onHit(Wd.id === 'venom' ? 'venom' : (Wd.breath ? 'breath' : (av && av.swingW === hw && W[hw].chain[av.swingStep] && W[hw].chain[av.swingStep].tail ? 'tail' : 'claw')), hx, hy, dir, dmg, fin, mine, id === me);
+    } else if (BW && ((Wd && Wd.sunder) || (ck0 && BW.isMine(ck0)))) {      // 禁軍（V0.67）：鐧、盾擊、橫掃與砸地
+      BW.onHit(ck0 && BW.isMine(ck0) ? ckind : '', hw, hx, hy, dir, dmg, fin, mine, id === me, att);
     } else if (ML && ((Wd && Wd.luster) || hw === PA.weaponConfig.moonfieldW || (ck0 && ML.isMine(ck0)))) {      // 月面騎士（V0.66）：劍、精神穩定場燒召喚物、連擊的每一下、長槍
       ML.onHit(ck0 && ML.isMine(ck0) ? ckind : '', hw, hx, hy, dir, dmg, fin, mine, id === me, att, t, bctx(quiet));
     } else if (BL && ((Wd && Wd.thrill) || hw === PA.weaponConfig.blissW || (ck0 && BL.isMine(ck0)))) {      // 快樂玫瑰（V0.62）：花尾、快感引爆、三種技能
@@ -1187,6 +1191,7 @@
         if (FN && FN.isMine(ck) && FN.onSkill(e, cph, ck, t, fctx(quiet))) break;       // 福爾圖娜的三種技能（V0.33）
         if (EL && EL.isMine(ck) && EL.onSkill(e, cph, ck, t, bctx(quiet))) break;       // 女妖的三種技能（V0.51）
         if (BL && BL.isMine(ck) && BL.onSkill(e, cph, ck, t, bctx(quiet))) break;       // 快樂玫瑰的三種技能和 R（V0.62）
+        if (BW && BW.isMine(ck) && BW.onSkill(e, cph, ck, t, bctx(quiet))) break;       // 禁軍的三種技能（V0.67）
         if (ML && ML.isMine(ck) && ML.onSkill(e, cph, ck, t, bctx(quiet))) break;       // 月面騎士的三種技能（V0.66）
         if (KN && KN.isMine(ck) && KN.onSkill(e, cph, ck, t, bctx(quiet))) break;       // 獵犬的三種技能（V0.64）
         if (EN && EN.isMine(ck) && EN.onSkill(e, cph, ck, t, ectx(quiet))) break;       // 樂團指揮：還沒登台（V0.47）
@@ -1399,6 +1404,9 @@
         if (RM) RM.onEvent(e, t, bctx(quiet));
         break;
       // 月面騎士（V0.66；事件格式在 server/lunar.js）
+      case 'Ibd': case 'Ibk': case 'Icp':                  // 禁軍（V0.67；事件格式在 server/imperial.js）
+        if (BW) BW.onEvent(e, t, bctx(quiet));
+        break;
       case 'Kab': case 'Kmk': case 'Kim': case 'Kdz': case 'Khm': case 'Klt': case 'Klh':
         if (ML) ML.onEvent(e, t, bctx(quiet));
         break;
@@ -1450,7 +1458,7 @@
       }
       // ---------------------------------------------------------------- 吸血鬼（V0.8.1）
       case 'gb': {                                        // 血團：['gb', 主人, 1 射出, 編號, 起點 x, y, 終點 x, y, 速度]、['gb', 主人, 2 炸開, 編號, x, y, 半徑, 炸到幾人]、['gb', 主人, 3 消失, 編號]
-        if (e[2] === 1) { if (!quiet) FX.addGlob(e[3], id, e[4], e[5], e[6], e[7], e[8]); }
+        if (e[2] === 1) { FX.endGlob(e[3]); if (!quiet) FX.addGlob(e[3], id, e[4], e[5], e[6], e[7], e[8]); }
         else if (e[2] === 2) {
           FX.endGlob(e[3]);
           if (quiet) break;
@@ -1568,7 +1576,7 @@
         } else { FX.batBurst(e[3], e[4], true); FX.dust(e[3], e[4] + 4, 4, 30); if (id === me) camSnap = false; }
         break;
       }
-      case 'hl': {                                        // 擲出去的長戟：['hl', 主人, 階段(1 擲出 2 落地 3 開始飛回 4 回到手上 5 消失), x, y, ...]
+      case 'hl': {                                        // 擲出去的長戟（階段 1 又來一次 = V0.67 飛到一半被禁軍的盾拉過去，從那裡重新飛一段）：['hl', 主人, 階段(1 擲出 2 落地 3 開始飛回 4 回到手上 5 消失), x, y, ...]
         var hph = e[2], hx2 = e[3], hy2 = e[4], hk = PA.CHARACTERS.skillOfKind(charOfId(id), 'hurl'), hs;
         if (hph === 1) {
           hs = addSpear(id, 1, hx2, hy2); hs.x1 = e[5]; hs.y1 = e[6]; hs.dur = Math.max(0.03, e[7] || 0.1); hs.t0 = t;
@@ -1714,7 +1722,7 @@
         var heavy = !!dW && (dW.type === 'skill' || dW.type === 'throw' || dW.damage >= 45);
         var plunge = !!PA.Tokyo && PA.Tokyo.fell(dw);      // V0.60：掉下東京塔——半空不留屍體、不噴血，落地才有（tkl）
         addCorpse(dx, dy, ddir, t, (id - 1) % 16, heavy ? 14 : 7, Net.roster[id] ? Net.roster[id].ch : 0, id);
-        if (((DS && DS.isShooter(charOfId(id))) || (GS && GS.isWalker(charOfId(id))) || (LV && LV.isSerpent(charOfId(id))) || (YU && YU.isFiend(charOfId(id))) || (KG && KG.isMiko(charOfId(id))) || (FN && FN.isFate(charOfId(id))) || (MQ && MQ.isPhantom(charOfId(id))) || (EN && EN.isLead(charOfId(id))) || (EL && EL.isBanshee(charOfId(id))) || (BL && BL.isRose(charOfId(id))) || (ML && ML.isKnight(charOfId(id)))) && (ent = entOf(id))) corpses[state.corpseN - 1].face = LV && LV.standOf(charOfId(id)) ? LV.row(ent, V(id)) : ((Math.round(ent.aim / (Math.PI / 4)) % 8) + 8) % 8;      // 魔彈射手（V0.16）：照倒下時的方向播倒下的動畫
+        if (((DS && DS.isShooter(charOfId(id))) || (GS && GS.isWalker(charOfId(id))) || (LV && LV.isSerpent(charOfId(id))) || (YU && YU.isFiend(charOfId(id))) || (KG && KG.isMiko(charOfId(id))) || (FN && FN.isFate(charOfId(id))) || (MQ && MQ.isPhantom(charOfId(id))) || (EN && EN.isLead(charOfId(id))) || (EL && EL.isBanshee(charOfId(id))) || (BL && BL.isRose(charOfId(id))) || (ML && ML.isKnight(charOfId(id))) || (BW && BW.isGuard(charOfId(id)))) && (ent = entOf(id))) corpses[state.corpseN - 1].face = LV && LV.standOf(charOfId(id)) ? LV.row(ent, V(id)) : ((Math.round(ent.aim / (Math.PI / 4)) % 8) + 8) % 8;      // 魔彈射手（V0.16）：照倒下時的方向播倒下的動畫
         if (WY && WY.isWyrm(charOfId(id))) { ent = entOf(id); if (ent) corpses[state.corpseN - 1].face = ((Math.round(ent.aim / (Math.PI / 4)) % 8) + 8) % 8; WY.onDeath(corpses[state.corpseN - 1], id, ent, t); }      // V0.63：倒下那一刻每一節身體在哪裡
         if (KG && KG.isMiko(charOfId(id)) && (ent = entOf(id))) corpses[state.corpseN - 1].set = PA.CHARACTERS.setOfBits(charOfId(id), ent.ps || 0) === 1 ? 1 : 0;      // V0.27：和魂、荒魂倒下的樣子不一樣
         if (EL && EL.isBanshee(charOfId(id)) && (ent = entOf(id))) corpses[state.corpseN - 1].tear = EL.tierOf(PA.CHARACTERS.tearsOfBits(charOfId(id), ent.ps || 0));      // V0.51：倒下時裙襬有多長
@@ -1948,6 +1956,7 @@
       GD.swing(e, v, sw.range * hm.rangeMult * PA.CHARACTERS.domainMods(gch.domain, PA.CHARACTERS.domainOfBits(gch, e.ps || 0)).range);
       return;
     }
+    if (v.swingBash && BW && sw.sunder) { BW.swing(e, v, sw.range, null); return; }      // 牢不可破的盾擊（V0.67）
     if (v.swingBash) {                                     // 盾擊（超速進擊中）：盾前一圈冰藍的衝擊
       var bk = bashOf(e.id), br = bk.bashRange * hm.rangeMult * 0.6;
       FX.bash(e.x + Math.cos(e.aim) * br, e.y + Math.sin(e.aim) * br, e.aim, false);
@@ -1964,6 +1973,7 @@
     if (KG && sw.id === 'gohei') { KG.swing(e, v, r, charOfId(pid)); return; }      // 御幣（V0.27）：甩開的紙垂；荒魂時是燒著的
     if (GS && sw.id === 'boneclaw') { GS.swing(e, v, r); return; }        // 骨爪（V0.17）：三道平行的爪痕，第三下往前撕開
     if (WY && (sw.id === 'wyrmclaw' || sw.breath)) { WY.swing(e, v, r, sw, step); return; }      // 林德蠕龍（V0.63）：三道爪痕、尾掃的一圈塵土
+    if (BW && sw.sunder) { BW.swing(e, v, r, follow); return; }      // 鐧（V0.67）：一道又寬又重的鋼弧
     if (ML && sw.luster) { ML.swing(e, v, r, follow); return; }      // 月長石劍盾（V0.66）：一道月白的弧
     if (sw.body) {                                         // 拳腳（V0.9.2）：拳是一道短短的紫光，踢是一大片掃過去的弧、腳尖揚塵
       var kr = r + (step && step.range ? step.range : 0);
@@ -2171,6 +2181,7 @@
       if (CO) CO.ambient(e, v, t, shownAs(e));            // V0.45：拖地的大劍、被推著滑的火花、落地後的氣流
       if (WY) WY.ambient(e, v, t, shownAs(e));            // V0.63：爬行時前爪扒起來的塵土
       if (BL) BL.ambient(e, v, t, shownAs(e));            // V0.62：偶爾掉一片花瓣、被盯上的人頭上冒的點
+      if (BW) BW.ambient(e, v, t, shownAs(e));            // V0.67：蓄力拖出的火花、衝鋒的土石、暴怒的白氣和碎石
       if (ML) ML.ambient(e, v, t, shownAs(e));            // V0.66：月長石偶爾閃一下、混濁時掉的碎光、躍起的殘影線
       if (KN) KN.ambient(e, v, t, shownAs(e));            // V0.64：排氣、履帶揚起的土、生命低時冒的黑煙
       if (EL) EL.ambient(e, v, t, shownAs(e));            // V0.51：飄過的地方落下的碎光、哭的時候湧出來的蝴蝶
@@ -2343,7 +2354,7 @@
       while (acc >= CFG.DT && n < 4) { Net.step(Input.sample(), aim, aimDist, DS ? DS.way : undefined); acc -= CFG.DT; n++; }
       if (acc > CFG.DT * 4) acc = 0;                      // 分頁被切到背景再回來：不補跑
       Net.decayError(dt);
-      state.ents = Net.entities(aim); if (ML) ML.place(state.ents, t, V); holdEnts(dt, t);    // 命中停頓：畫面上的人物定格一瞬間（輸入、預測、快照照常）
+      state.ents = Net.entities(aim); if (ML) ML.place(state.ents, t, V); if (BW) BW.place(state.ents, t, V); holdEnts(dt, t);    // 命中停頓：畫面上的人物定格一瞬間（輸入、預測、快照照常）
       me = entOf(Net.myId);
     } else { state.ents = EMPTY; lastMatchState = -1; }
 
@@ -2366,6 +2377,7 @@
     if (PA.Casino) PA.Casino.update(dt, t, me);           // 賭場的門、小地圖、大地圖（V0.56）
     if (WY) WY.update(FX.stopped ? 0 : dt, t, state.ents);            // 林德蠕龍的特效（V0.63）
     if (BL) BL.update(FX.stopped ? 0 : dt, t, state.ents);            // 快樂玫瑰的特效（V0.62）
+    if (BW) BW.update(FX.stopped ? 0 : dt, t, state.ents);            // 禁軍的特效（V0.67）
     if (ML) ML.update(FX.stopped ? 0 : dt, t, state.ents);            // 月面騎士的特效、飛行中的長槍（V0.66）
     if (KN) KN.update(FX.stopped ? 0 : dt, t, state.ents);            // 獵犬的特效、飛彈、鎖定的聲音（V0.64）
     if (EL) EL.update(FX.stopped ? 0 : dt, t, state.ents);            // 女妖的特效（V0.51）
@@ -2478,6 +2490,7 @@
       h.wyrm = WY ? WY.hudOf(mm, t) : null;               // V0.63（林德蠕龍）：龍鱗、中毒、踩在毒液上（格式在 wyrmfx.js 的 hudOf）
       h.realm = RM ? RM.hudOf(mm) : null;                 // V0.65（利刃）：非線性移動剩幾次；身上的國度效果、幾行算式（格式在 realm.js 的 hudOf）
       h.kennel = KN ? KN.hudOf(mm) : null;                // V0.64（獵犬）：全速、煙霧彈、鎖定、飛彈裝填、後門、乘客；坐在車上、被鎖定、被標定（格式在 kennel.js 的 hudOf）
+      h.imp = BW ? BW.hudOf(mm) : null;                   // V0.67（禁軍）：牢不可破、暴怒還剩幾秒、蓄力了多久（格式在 bulwark.js 的 hudOf）
       h.lunar = ML ? ML.hudOf(mm) : null;                 // V0.66（月面騎士）：光澤、混濁、舉盾中、瞄準了多久、連擊中（格式在 moonlit.js 的 hudOf）
       h.bloom = BL ? BL.hudOf(mm) : null;                 // V0.62（快樂玫瑰）：身上的快感、狂喜與戒斷、定身；自己是快樂玫瑰：幾個人滿層了（格式在 bloom.js 的 hudOf）
       h.elegy = EL ? EL.hudOf(mm) : null;                 // V0.51（女妖）：淚水、下一發、身上的蝴蝶、不能回復（格式在 elegy.js 的 hudOf）
@@ -2510,6 +2523,7 @@
     if (PA.Casino && full) PA.Casino.reset();            // V0.56
     if (WY) WY.reset();                                  // V0.63
     if (BL) BL.reset();                                  // V0.62
+    if (BW) BW.reset();                                  // V0.67
     if (ML) ML.reset();                                  // V0.66
     if (KN) KN.reset();                                  // V0.64
     if (RM) RM.reset();                                  // V0.65

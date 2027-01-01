@@ -85,6 +85,7 @@ const EV = {
   // V0.62（快樂玫瑰）：jbh / jrf 都是第 1 格；cs 的目標在 maskEvent 另外換
   jba: [1, 2], jbx: [1, 2], jpp: [1, 2],
   // V0.66（月面騎士）：Kab / Kmk / Kim 都是第 1 格；cs 的目標在 maskEvent 另外換
+  Ibd: [2],                                              // V0.67（禁軍）：第 1 格是子彈；Ibk / Icp 是第 1 格
   Kdz: [1, 2], Khm: [1, 2], Klt: [2], Klh: [2, 3],
   // V0.63（林德蠕龍）：lws / lwb / lwg / lwi / lwp / lwk 都是第 1 格
   lwv: [1, 3], lwo: [1, 2], lwx: [1, 2],
@@ -225,6 +226,7 @@ function install(Room, T) {
       if ((kind === 'seeker' && (e[2] === 1 || e[2] === 5)) || (e[2] === 2 && CS_TARGET[kind])) swap(6);
       if (kind === 'sortie' && (e[2] === 3 || e[2] === 4)) swap(3);      // V0.45：請求的對象
       if (kind === 'pop' && (e[2] === 4 || e[2] === 5)) swap(6);         // V0.62：蓄力、中斷的目標
+      if (kind === 'bastion' && e[2] === 1) swap(6);                     // V0.67：衝到哪個隊友面前
       if (kind === 'escalate' && e[2] === 7) swap(6);                    // V0.66：連擊每一下的目標
       if (e[2] === 13 && Array.isArray(e[9]) && e[9].some(i => m.has(i))) { if (out === e) out = e.slice(); out[9] = e[9].map(i => { const q = m.get(i); return q && q.wr ? q.wr.alias : i; }); }
     }
@@ -272,6 +274,7 @@ function install(Room, T) {
     if (msg.sw) msg.sw = cols(msg.sw, [0, 1]);
     if (msg.wm) msg.wm = cols(msg.wm, [0]);               // V0.63：龍鱗、身體
     if (msg.mst) msg.mst = cols(msg.mst, [0]);            // V0.66：月面騎士的光澤
+    if (msg.ig) msg.ig = cols(msg.ig, [0]);               // V0.67：禁軍的牢不可破、暴怒、蓄力
     if (msg.me && msg.me.lcb && m.has(msg.me.lcb[0])) { msg.me.lcb = msg.me.lcb.slice(); msg.me.lcb[0] = id(msg.me.lcb[0]); }
     if (msg.me && msg.me.rz && m.has(msg.me.rz[5])) { msg.me.rz = msg.me.rz.slice(); msg.me.rz[5] = id(msg.me.rz[5]); }
     if (msg.rq) msg.rq = cols(msg.rq, [8]);               // V0.65：國度、算式、原地的那一個、趨同性消耗

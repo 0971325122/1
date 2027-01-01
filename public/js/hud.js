@@ -974,9 +974,12 @@
         else if (kk && kk.piece && s.mae && s.mae.on && s.mae.play === kk.piece) timed = s.mae.playLeft;      // V0.47：這一首還剩幾秒
         else if (kk && kk.kind === 'keening' && s.elegy && s.elegy.left > 0) timed = s.elegy.left;      // V0.51：還要哭幾秒
         else if (kk && kk.kind === 'pop' && s.bloom && s.bloom.swell > 0) timed = s.bloom.swell;      // V0.62：還要蓄力幾秒
+        else if (kk && kk.kind === 'bastion' && s.imp && s.imp.on && s.alive) timed = s.imp.ward;      // V0.67：牢不可破、暴怒還剩幾秒
+        else if (kk && kk.kind === 'rage' && s.imp && s.imp.on && s.alive) timed = s.imp.rage;
         else if (kk && kk.kind === 'unbind' && s.masq && s.masq.on) timed = s.masq.unb;      // V0.43：斬斷思維還剩幾秒
         else if (kk && kk.kind === 'envy' && ebs && ebs[0] > 0 && !timed) timed = ebs[0];
         var mine = !!kk && ((cfOn && (cfu >= 0 ? kk.uid === cfu : cfs === i)) || timed > 0);    // 這一格的角色技能正在作用（蓄力、施放、強化）
+        if (kk && kk.kind === 'onrush' && s.imp && s.imp.wind >= 0) mine = true;      // V0.67：蓄力中那一格亮著
         if (kk && s.lunar && s.alive && ((kk.kind === 'transfix' && s.lunar.aim >= 0) || (kk.kind === 'escalate' && (s.lunar.combo || s.act === PA.ACT.MLEAP)))) mine = true;      // V0.66：舉槍瞄準中、躍起和連擊中，那一格亮著
         // 超速進擊的冷卻要等結束才開始算（伺服器先記「持續 + 冷卻」），作用中顯示的是還剩幾秒，不然會看到 20
         // V0.12：香霧蓄力中寫還要蓄幾秒、展開中寫還剩幾秒（冷卻從散出來開始算，散掉之後才顯示）
@@ -1008,6 +1011,7 @@
           else if (mine && windK && s.act !== (PA.ACT ? PA.ACT.CHAR_WIND : 15)) bar = Math.min(1, s.cf / (def.k.duration || 1));
           else if (mine && (def.k.kind === 'hurl' || def.k.kind === 'rite' || windK) && def.k.charge > 0) bar = 1 - Math.min(1, s.cf / def.k.charge);    // 毀滅之戟的蓄力
           else if (timed > 0 && bar < 0) bar = Math.min(1, timed / (def.k.duration || 1));                       // 猩紅之爪、飢餓狂暴：剩下的時間
+          else if (mine && def.k.kind === 'onrush' && s.imp && s.imp.wind >= 0 && bar < 0) { bar = Math.min(1, s.imp.wind / (def.k.charge || 1.5)); }      // V0.67：蓄了多少（滿了 = 放開就衝）
           else if (mine && def.k.kind === 'transfix' && s.lunar && s.lunar.aim >= 0 && bar < 0) bar = Math.min(1, s.lunar.aim / (def.k.draw || 0.4));      // V0.66：長槍展開到哪了（滿了 = 放開就擲出）
           cls(el['hud-skill-' + i], 'charged', false);
         } else {

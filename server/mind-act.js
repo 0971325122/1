@@ -43,6 +43,7 @@ P.pick = function (now) {
     if (this.roseSoft(f) && this.near.length > 1) s -= 0.35;      // V0.62：我的槍打不到她，有別人就先打別人
     if (f.t.c.dragonkin) s += this.wyrmPick(f, now);              // V0.63：林德蠕龍很硬——有別人就先打別人；龍鱗碎了、快長回來的時候補一下
     if (f.t.car) s += this.houndPick(f, now);                    // V0.64：車上有人的那一輛先打
+    if (f.t.c.warplate) s += this.impPick(f, now);               // V0.67：禁軍很硬——有別人就先打別人
     if (f.t.lu >= 0) s += this.lunarPick(f, now);                // V0.66：月長石混濁的月面騎士先打
     s += this.goalBoost(f) + this.heed(f, now) + this.teamPick(f, now) + this.reasonAim(f, now); if (this.pb) s += this.pubPick(f, now);
     if (s > bs) { bs = s; best = f; }
@@ -95,10 +96,10 @@ P.makePlan = function (now) {
     his.length = 0; if (all) for (const k of all) if (k && !k.evolved && !(k.weapon && k.weapon !== f.arm.w.id) && this.foeCd(f, k, now) < 1.5 && Mind.usable(f.t.c, k, f.t.bits, f.t.lx, f.t.skin)) his.push(about(k));
     for (const d of DIST) {
       let mine = 0, w = null, take = 0;
-      for (const a of arms) { const r = this.unarmed && !a.gun ? 0 : this.rateAt(a, d, f.turn, 1) * (wall ? 0.1 : 1); if (r > mine) { mine = r; w = a; } }
-      for (const k of this.ready) mine += this.skillAt(about(k), d, f) / WINDOW;
-      if (!(f.t.armless && !f.arm.bash)) take = this.rateAt(f.arm, d, 1.6, 0.8);
-      for (const k of his) take += this.skillAt(k, d, this.selfFoe) * 0.6 / WINDOW;
+      for (const a of arms) { const r = this.unarmed && !a.gun ? 0 : this.rateAt(a, d, f.turn, 1) * (wall ? 0.1 : 1) * this.impSoft(f.t.c, a); if (r > mine) { mine = r; w = a; } }
+      for (const k of this.ready) mine += this.skillAt(about(k), d, f) * this.impBite(f.t.c, k.kind, about(k)) / WINDOW;
+      if (!(f.t.armless && !f.arm.bash)) take = this.rateAt(f.arm, d, 1.6, 0.8) * this.impSoft(m.c, f.arm);
+      for (const k of his) take += this.skillAt(k, d, this.selfFoe) * 0.6 * (m.c.warplate && k.dmg > 0 ? Math.min(1, m.c.warplate.cap * 2 / k.dmg) : 1) / WINDOW;
       const a = mine / f.val, b = take / (m.hp + (L.hud.ar || 0) * 0.7), sc = Math.log((a + 0.02) / (b + 0.02)) + Math.min(1, a * 4) * 0.9 - Math.abs(d - f.d) / 500;
       if (sc > bs) { bs = sc; best = d; adv = (a + 0.02) / (b + 0.02); bw = w || bw; }
     }
@@ -121,6 +122,7 @@ P.makePlan = function (now) {
     if (this.look.pods.length) this.bandBold(pl, now);      // V0.48：快到從頭再奏
     if (B.plan) B.plan(this, f, pl, now);
     if (f.t.car) this.carFlank(f, pl, now);                 // V0.64：對手是有正面裝甲的車——在它正面的近戰繞到車尾
+    if (f.t.c.warplate) this.impFoe(f, pl, now); else this.impShelter(f, pl, now);      // V0.67：對手是禁軍——暴怒拉開、不站牆前、繞到盾後；隊友是禁軍——躲在他盾後打
     if (f.t.lu >= 0) this.lunarFoe(f, pl, now);             // V0.66：對手是月面騎士——混濁的時候全力進攻、近戰繞到盾的背後
     if (f.t.fl & FL.INVULN && f.t.c.moths) this.ch.said = { id: 'wait', why: 'notme' };      // V0.53：「我不在此處」
     if (f.t.fl & FL.INVULN) { const R = f.arm.gun ? 90 : f.arm.R; pl.id = 'wait'; pl.band = [R + 50, R + 150]; pl.wB = 0.35; pl.wG = 0.1; }      // 剛重生、施放中無敵：打了也沒用，先拉開
@@ -277,8 +279,10 @@ P.act = function (now) {
   const L = this.look, m = L.me, f = this.T, B = Book.of(m.c);
   if (L.hud.gq || this.tossBy) this.tossReply(now); if (!L.hud.gq) this.useSupply(now);      // V0.45：有隊友要丟我的時候 F 是同意，先想好再按
   if (f && f.on) this.look2(f.ang, f.d, 1); if (this.pb) this.pubLook(now);
+  if (m.c.warplate && this.impFree()) { this.intent = null; return; }      // V0.67：被混亂、沉默、恐懼——牢不可破放得出來
   if (this.breakFree()) { this.intent = null; return; }                 // V0.43：被控制時也按得出來的那一招
   if (this.helpless) { this.intent = null; return; }
+  if (m.c.warplate && this.impHold(now, f)) return;                      // V0.67（禁軍）：蓄力中要一直按著、對準了才放開；衝鋒中什麼都不按
   if (m.c.luster && this.lunarHold(now, f)) return;                      // V0.66（月面騎士）：舉槍瞄準中要一直按著、對準了才放開；騰空、連擊中什麼都不按
   if (this.wind) { this.guide(now); return; }
   if (this.heftAim(now) || this.tossAim(now)) { this.intent = null; return; }      // V0.45：舉著大劍、抓著隊友
@@ -313,7 +317,7 @@ P.glance = function (now) {
  */
 P.rate = function (k, f, now) {
   const m = this.look.me, B = Book.of(m.c), s = about(k, this.arm.hun), own = (B.use && B.use[k.kind]) || Book.USE[k.kind];
-  const soft = (u) => (u && f.t.c.dragonkin ? this.wyrmRate(k, s, f, u) : u && f.t.lu >= 0 ? this.lunarRate(k, s, f, u) : u);      // V0.63：類龍種不吃控制——純控制的招不丟在他身上；V0.66：月長石亮著的時候魅惑、恐懼、混亂沒有用
+  const soft = (u) => (u && f.t.c.dragonkin ? this.wyrmRate(k, s, f, u) : u && f.t.lu >= 0 ? this.lunarRate(k, s, f, u) : u && f.t.c.warplate ? this.impRate(k, s, f, u) : u);      // V0.63：類龍種不吃控制——純控制的招不丟在他身上；V0.66：月長石亮著的時候魅惑、恐懼、混亂沒有用
   if (own) { const r = own(this, k, f, s, now); if (r !== undefined) return soft(this.tm.job ? this.roleRate(k, s, f, now, r) : r); }      // roleRate：V0.49，對隊友的價值（mind-role.js）
   const r = this.rateShape(k, s, f, now); return soft(this.tm.job ? this.roleRate(k, s, f, now, r) : r);
 };
@@ -443,6 +447,7 @@ P.attack = function (now, f) {
   if (a.gun) {
     if (!f.los || !f.seen) return;
     this.leadTo(f, f.d / a.speed); this.look2(this.la, this.ld, 3);
+    if (this.impHush(f, now)) return;                                       // V0.67：禁軍舉著盾，子彈會被拉走——不射
     if (!this.hittable(f) || f.d > a.R * 0.98) return;
     const h = this.look.hud; if (h.m === 0) { if (h.r > 0) this.hand.reload(); return; }
     if (this.offBeat(f.d / a.speed, a.cd, f)) return;                       // V0.47：中板——等到拍子上再打
@@ -458,14 +463,14 @@ P.attack = function (now, f) {
   }
   if (f.d < a.R + 60) this.look2(an, f.d, 3);
   if (now < this.atkAt - STEP - DT * 0.5 || !this.hittable(f) || !f.los) return;      // 下一次想的時候才好的，現在就先按著：好了的那一刻馬上揮出去
-  if (f.t.fl & FL.BLOCK && f.t.brokenTo < now && Math.abs(adiff(f.t.aim, f.ang + Math.PI)) < 1.45 && !a.bash) return;      // 盾舉著、我在他正面：打不進去
+  if (f.t.fl & FL.BLOCK && f.t.brokenTo < now && Math.abs(adiff(f.t.aim, f.ang + Math.PI)) < 1.45 && !a.bash && !(a.w && a.w.sunder)) return;      // 盾舉著、我在他正面：打不進去
   if (this.offBeat(a.wu + Math.max(0, this.atkAt - now), a.cd, f)) return;      // V0.47
   if (d <= a.R - 2 && Math.abs(adiff(an, this.aim)) < a.arc * D2R * 0.5 + 0.35) this.bits |= IN.FIRE;
 };
 
 // 舉盾：有擋得掉的東西快打到我、而且我這一下還沒要出手
 P.guard = function (now) {
-  const a = this.arm, m = this.look.me; if (m.c.luster) { this.lunarGuard(now); return; }      // V0.66（月面騎士）：舉盾的時候不回光澤，什麼時候才舉照另一套（mind-lunar.js）
+  const a = this.arm, m = this.look.me; if (m.c.warplate) { this.impGuard(now); return; } if (m.c.luster) { this.lunarGuard(now); return; }      // V0.66（月面騎士）：舉盾的時候不回光澤，什麼時候才舉照另一套（mind-lunar.js）
   if (!a.shield || a.bash || this.busy || this.look.hud.gk > 0) return;
   if (this.bits & IN.FIRE) return;
   for (const f of this.near) if (this.mauls(f) && f.d < f.arm.R + 30 && this.maulUp(f, now)) return;      // V0.50：巨劍不要擋——擋得住也會被推去撞牆，舉著盾還走不快

@@ -388,6 +388,7 @@
       if (w.bleed) out.push(['流血', num(w.bleed.time) + ' 秒共 ' + num(w.bleed.damage) + ' 傷害（再打中只重新計時，不疊加）']);      // 樺樹枝（V0.21）
       if (w.shide) out.push(['第三下', '往前散出 ' + num(w.shide.count) + ' 張紙垂（一共張開 ' + num(w.shide.spread) + '°），飛 ' + num(PA.WEAPONS[PA.weaponConfig.index.shide].range) + ' px，每張 ' + num(PA.WEAPONS[PA.weaponConfig.index.shide].damage) + ' 傷害；牆和盾擋得住']);      // 御幣（V0.27）
       if (w.thrill) out.push(['快感', '真的打到人時 ' + num(w.thrill * 100) + '% 機率附上 1 層（不回血）']);      // 花尾（V0.62）
+      if (w.sunder) out.push(['無視格檔', '盾擋不住；打到正舉著盾的人讓他破防：' + num(w.sunder, 1) + ' 秒內舉不起來']);      // 重盾與鐧（V0.67）
       if (w.luster) out.push(['光澤', '劍真的砍到一個人回復 ' + num(w.luster) + '（混濁時不回復）']);      // 月長石劍盾（V0.66）
       if (w.breath) {                                              // 毒液吐息（V0.63）
         out.push(['中毒', '真的打到的人：' + num(w.breath.poisonTime) + ' 秒共 ' + num(w.breath.poison) + ' 傷害（固定傷害，每 ' + num(w.breath.tick, 1) + ' 秒一跳；再中一次重新計時）']);
@@ -409,6 +410,10 @@
         out.push(['吸收法術', '正面來的法術傷害（咒語、魔法火、血術、神力、絲線這種憑空變出來的技能傷害）完全吸收：每 1 點傷害消耗 1 點光澤，光澤不夠的部分照樣受傷；全部吸收就不擊退、不暈眩，對方「打到才算」的附加效果也附不上。混濁時吸收不了']);
         out.push(['擋不住', '背後和側面來的攻擊、抓取、不是法術的技能、爆炸，還有本來就無視盾牌的招式']);
         out.push(['舉盾時移動', '×' + num(w.braceMoveMult, 2) + '，不能衝刺；舉著的時候光澤不回復']);
+      } else if (w.shield && w.sunder) {                          // 重盾與鐧（V0.67）
+        out.push(['舉盾（右鍵）', '正面 ' + w.braceArc + '° 內的投射物和近戰普攻完全擋下；周圍的敵方投射物會被拉到盾上（見被動）']);
+        out.push(['擋不住', '法術範圍、爆炸、抓取、其他技能，以及本來就無視盾牌的招式——一樣受「禁軍重甲」的上限']);
+        out.push(['舉盾時移動', '×' + num(w.braceMoveMult, 2) + '，不能衝刺、不能揮鐧']);
       } else if (w.shield && w.charOnly) {                        // 角色專屬的盾（戟與盾）：舉起來擋多寬、擋多少
         var immune = !w.braceBullet && !w.braceSniper && !w.braceMelee && !w.braceSkill;
         var GN = { bullet: '子彈', melee: '近戰普攻', skill: '技能', explosion: '爆炸', grab: '抓取' };
@@ -635,6 +640,22 @@
       out.push(['目標', '準心指著的敵人：' + num(k.range) + ' px 內、看得到他（沒被煙擋住）。沒指著人放不出來，不進冷卻']);
       out.push(['效果', num(k.duration) + ' 秒內：自己和隊友隔著煙也看得到他，頭上有綠色的框；飛彈不用看得到他、他在畫面外也鎖得住（準心朝著他的方向就好），鎖定時間 ×' + num(k.lockMult, 2)]);
       out.push(['對方', '被標定的人自己看得到警告；巫女的神樂、清淨事祓清得掉']);
+    } else if (k.kind === 'bastion') {                            // ---- V0.67（禁軍）----
+      out.push(['清除', '自己身上所有負面狀態。混亂、沉默、恐懼、被釘住時也放得出來；暈眩、魅惑、被抓住、被絲線束縛時不行']);
+      out.push(['舉盾', num(k.duration) + ' 秒內自動舉著、放不下來；正面 ' + num(k.arc) + '°，不減速；照樣牽引投射物']);
+      out.push(['盾擊', '左鍵：' + num(k.bashDamage) + ' 傷害、' + num(k.bashRange) + ' px、' + num(k.bashArc) + '°，' + num(k.bashCooldown, 1) + ' 秒一下，撞退並暈眩 ' + num(k.bashStun, 1) + ' 秒']);
+      out.push(['衝到隊友面前', '準心指著 ' + num(k.range) + ' px 內的隊友：' + num(k.dashTime, 2) + ' 秒衝到他朝準心方向的前面；中間有牆、沒指到隊友就原地開啟。手機：拖曳指到隊友、放開']);
+    } else if (k.kind === 'onrush') {
+      out.push(['蓄力', '按住 ' + num(k.charge, 1) + ' 秒，移速 ×' + num(k.chargeMoveMult, 2) + '，地上的路徑所有人都看得到；蓄滿後可以一直瞄準，放開才衝']);
+      out.push(['取消', '沒蓄滿就放開、或按右鍵：冷卻 ' + num(k.cancelCooldown) + ' 秒。手機：拖到「✕ 取消」上放開']);
+      out.push(['打不斷', '蓄力的 ' + num(k.charge, 1) + ' 秒和整段衝刺；蓄滿之後還按著的時間被暈眩、抓住、沉默會中斷（冷卻 ' + num(k.breakCooldown) + ' 秒）']);
+      out.push(['橫掃', '往前 ' + num(k.range) + ' px，掃到的所有敵人各 ' + num(k.damage) + ' 傷害、擊飛、暈眩 ' + num(k.stun, 1) + ' 秒；無視格檔並破防']);
+      out.push(['撞到牆', '被擊飛的人再受 ' + num(k.wallDamage) + ' 傷害、暈眩再加 ' + num(k.wallStun, 1) + ' 秒']);
+      out.push(['砸地', '衝到底（或撞到牆）：半徑 ' + num(k.blastRadius) + ' px、' + num(k.blastDamage) + ' 傷害']);
+    } else if (k.kind === 'rage') {
+      out.push(['移速', num(k.speed) + ' px/秒（一般角色的 ' + pct(k.speed / 80) + '），不看自己和裝備的移速；被緩速、舉盾、揮鐧照算']);
+      out.push(['防禦', '受到的傷害 −' + pct(1 - k.taken) + '（先壓到上限再減）']);
+      out.push(['攻擊', '每次攻擊 +' + num(k.damageAdd) + ' 傷害、攻速 +' + pct(k.attackSpeed - 1) + '、擊退和暈眩時間 ×' + num(k.force, 1) + '；鐧命中附加 ' + num(k.hitStun, 1) + ' 秒暈眩']);
     } else if (k.kind === 'decon') {                              // ---- V0.66（月面騎士）----
       out.push(['消耗', num(k.cost) + ' ' + (c && c.luster ? c.luster.name : '光澤') + '；不夠或混濁時放不出來，不進冷卻']);
       out.push(['範圍', '準心方向的扇形：' + num(k.range) + ' px、' + num(k.arc) + '°，牆擋得住']);
@@ -1365,6 +1386,11 @@
         if (r[1].desc) add(b, h('div', 'lb-desc', r[1].desc)); add(b, statLine(r[2])); add(info, b);
       });
     }
+    if (c.warplate) {                                          // 禁軍重甲（V0.67）
+      var wp0 = c.warplate, bw0 = h('div', 'lb-char-skill'); add(bw0, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', 'warplate', 24), h('b', null, wp0.name), wp0.en ? h('span', 'dim', wp0.en) : null));
+      if (wp0.desc) add(bw0, h('div', 'lb-desc', wp0.desc));
+      add(bw0, statLine([['傷害上限', '每一下最多 ' + num(wp0.cap) + '，護甲再從裡面吸收；流血、燃燒每一跳分開算'], ['不受上限', '真實傷害、直接擊殺（處決、即死）、摔死、電車'], ['牽引', '舉盾時 ' + num(wp0.pull) + ' px 內（中間沒有牆）的敵方投射物轉彎打在盾上：子彈、咒言、血矛、飛出去的長戟。血團和飛彈也拉得動，但是會在盾上炸開，爆炸擋不住'], ['拉不動', '真實傷害、本來就無視盾牌的魔彈、手榴彈'], ['看得出來', '擋下時龍紋亮一下；壓到上限時甲片彈出火花']])); add(info, bw0);
+    }
     if (c.luster || c.moonstone || c.calmfield) {              // 月面騎士的資源和兩個被動（V0.66）
       var lu0 = c.luster, cf0 = c.calmfield;
       [lu0 ? ['moonstone', lu0, [['上限', lu0.max + '，進場、重生都是滿的'], ['回復', '沒舉盾時每秒 ' + num(lu0.regen) + '；劍每砍中一個人另外回復（看武器）'], ['消耗', '舉盾吸收法術（1 點傷害 1 點）、Q'], ['混濁', '歸零時 ' + num(lu0.murky) + ' 秒：不回復，盾吸收不了法術（普攻照樣擋），兩個被動失效；結束後回到 ' + lu0.back], ['看得出來', '胸口和盾面的月長石越亮光澤越多，混濁時是灰白色、不發光——對手也看得到']], '資源'] : null,
@@ -1975,8 +2001,8 @@
       wl.forEach(function (line) { add(b, h('span', 'lb-card-sub', line)); });
       // V0.12：有註解的被動（角色資料的 note）自己一行，註解直接放在名稱正下方（字比較大、粗體、有底色）；其他的照舊列在同一行
       var lp = lurePassives(c), noted = lp.filter(function (x) { return !!x.note; });
-      var pas = [c.passive, c.resist, c.war, c.plating, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim, c.pierce, c.rally, c.domain, c.oath, c.relic, c.laststand, c.rider, c.headless, c.pact, c.flay, c.scales, c.omen, c.terror, c.gifts, c.offering, c.sense, c.hell, c.luck, c.ties, c.foresee, c.fickle, c.mask, c.grace, c.moths, c.tears, c.wyrm, c.dragonkin, c.dragonscale, c.frontArmor, c.positronic, c.moonstone, c.calmfield, c.death && c.death.name ? c.death : null, c.nonlinear, c.paradigm, c.converge].concat(lp.filter(function (x) { return !x.note; })).filter(Boolean).map(function (x) { return x.name; });
-      add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : (c.test ? '沒有主動技能' : '主動技能：無'))), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (pas.length && (lp.length || c.curse || c.shade || c.wither || c.reclaim || c.pierce || c.rally || c.domain || c.oath || c.relic || c.laststand || c.rider || c.headless || c.pact || c.terror || c.offering || c.ties || c.moths || c.fickle || c.wyrm || c.frontArmor || c.positronic || c.moonstone || c.paradigm || (c.resist && c.resist.anchor)) ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
+      var pas = [c.passive, c.resist, c.war, c.plating, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim, c.pierce, c.rally, c.domain, c.oath, c.relic, c.laststand, c.rider, c.headless, c.pact, c.flay, c.scales, c.omen, c.terror, c.gifts, c.offering, c.sense, c.hell, c.luck, c.ties, c.foresee, c.fickle, c.mask, c.grace, c.moths, c.tears, c.wyrm, c.dragonkin, c.dragonscale, c.frontArmor, c.positronic, c.warplate, c.moonstone, c.calmfield, c.death && c.death.name ? c.death : null, c.nonlinear, c.paradigm, c.converge].concat(lp.filter(function (x) { return !x.note; })).filter(Boolean).map(function (x) { return x.name; });
+      add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : (c.test ? '沒有主動技能' : '主動技能：無'))), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (pas.length && (lp.length || c.curse || c.shade || c.wither || c.reclaim || c.pierce || c.rally || c.domain || c.oath || c.relic || c.laststand || c.rider || c.headless || c.pact || c.terror || c.offering || c.ties || c.moths || c.fickle || c.wyrm || c.frontArmor || c.positronic || c.warplate || c.moonstone || c.paradigm || (c.resist && c.resist.anchor)) ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
       noted.forEach(function (x) { add(b, h('span', 'lb-card-sub', '被動：' + x.name), nameNote(x, 'card')); });
       add(r0, b);
     });

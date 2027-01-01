@@ -717,7 +717,21 @@
       arcColor: '#cfe3ff', arcColor2: '#ffffff'
     },
     // 精神穩定場（V0.66；只當作傷害和擊殺的代號，weaponConfig.moonfieldW）：範圍內敵方小型召喚物受到的持續傷害
-    { id: 'moonfield', name: '精神穩定場', type: 'skill', skill: 'moonfield' }
+    { id: 'moonfield', name: '精神穩定場', type: 'skill', skill: 'moonfield' },
+    // ------------------------------------------------------------ 禁軍（V0.67；伺服器邏輯在 server/imperial.js）
+    // 重盾與鐧：使用者指定 42 傷害、38 px、90°、1 秒一下、無視格檔並破防；右鍵舉盾正面 180°、移速 ×0.6、不能揮鐧。
+    // sunder = 無視盾牌，打到正舉著盾的人讓他幾秒舉不起來；guards 的 'proj' = 技能射出去、飛在空中的東西（長戟）。前搖、擊退、破防幾秒是製作端定的
+    {
+      id: 'dragonmace', name: '重盾與鐧', type: 'melee', key: 0, charOnly: 'imperial', body: true, shield: true, sunder: 1.5, braceLock: true, trait: '禁軍專屬・四稜鋼鐧・無視格檔、破防・舉盾擋投射物和近戰普攻',
+      damage: 42, range: 38, arc: 90, cooldown: 1, windup: 0.3, active: 0.12,
+      knockback: 380, stun: 0, moveMult: 1.0, swingMoveMult: 0.7,
+      passiveArc: 0, passiveBullet: 1, passiveMelee: 1,
+      braceArc: 180, braceBullet: 0, braceSniper: 0, braceMelee: 0, braceSkill: 0,
+      guards: ['bullet', 'melee', 'proj'],
+      braceMoveMult: 0.6, braceKnockback: 0,
+      guardBreakStun: 0,
+      arcColor: '#aeb6c6', arcColor2: '#ffffff'
+    }
   ];
   // 武器的 bleed 換算成流血那一套用的欄位（server/room.js 的 applyBleed）
   WEAPONS.forEach(function (w) { if (w.bleed) { w.bleed.bleedDps = w.bleed.damage / w.bleed.time; w.bleed.bleedTime = w.bleed.time; w.bleed.bleedTick = w.bleed.tick; } });
@@ -944,6 +958,12 @@
     MLEAP: 82,         // 「武力升級程序」躍向準心（騰空中位置由伺服器決定，打不到也抓不到）
     ESCALATE: 83,      // 落地後的六連擊（不能自己走）
     LANCE: 84,         // 「貫穿」舉槍瞄準中（可以慢慢走，不能攻擊、不能舉盾）
+    // ---- V0.67（禁軍；server/imperial.js）----
+    WARD: 85,          // 「牢不可破」衝到隊友面前（位置由伺服器決定，方向照準心）
+    RWIND: 86,         // 「長驅直入」蓄力中（打不斷）
+    RHOLD: 87,         // 蓄滿了、還按著（打得斷）
+    ONRUSH: 88,        // 衝鋒中（位置、方向由伺服器決定，打不斷）
+    RSLAM: 89,         // 衝到底砸地，收勢
     BAT: 14,           // 角色的飛行（紅翼蝠王）：飛行途中位置由伺服器決定，打不到也抓不到
     AIR: 4,            // 全員——處刑！的滯空
     DRAGON: 5,         // 炎龍貫拳衝出去
@@ -1090,7 +1110,8 @@
       { name: '小腦袋瓜', loadout: { c: 'happyrose', t: 'flash', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } },
       { name: '此路不通', loadout: { c: 'lindworm', t: 'smoke', e: { h: 'helmet', b: 'heavy_vest', x: 'mobility' } } },
       { name: '護送任務', loadout: { c: 'hound', t: 'frag', e: { h: 'tac_helmet', b: 'heavy_vest', x: 'mobility' } } },
-      { name: '十三區', loadout: { c: 'lunarknight', t: 'flash', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } } }
+      { name: '十三區', loadout: { c: 'lunarknight', t: 'flash', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } } },
+      { name: '御前', loadout: { c: 'imperial', t: 'frag', e: { h: 'helmet', b: 'heavy_vest', x: 'mobility' } } }
     ],
     /*
      * 舊配置（V0.6 以前：自己搭配主武器 p、副武器 s、拳頭技能 k，角色 c 可能是已經退役的「預設角色」）自動換成一個正式角色：
@@ -1198,6 +1219,8 @@
       if (s.act === ACT.ABOARD || s.act === ACT.REPAIR) return { mult: 0, canSprint: false };                                // V0.64：坐在車裡、自動維修
       if (s.act === ACT.MLEAP || s.act === ACT.ESCALATE) return { mult: 0, canSprint: false };                               // V0.66：躍起、連擊中
       if (s.act === ACT.LANCE) { m = w.moveMult * (s.holdMove || 1); sprint = false; }                                       // V0.66：舉槍瞄準，慢慢走
+      if (s.act === ACT.WARD || s.act === ACT.ONRUSH || s.act === ACT.RSLAM) return { mult: 0, canSprint: false };          // V0.67：衝到隊友面前、衝鋒、砸地
+      if (s.act === ACT.RWIND || s.act === ACT.RHOLD) { m = w.moveMult * (s.holdMove || 1); sprint = false; }               // V0.67：拖著鐧蓄力
       if (s.act === ACT.SWELL) { m *= s.holdMove || 1; sprint = false; }                                                     // V0.62：蓄力的時候慢慢走
       if (s.act === ACT.KEEN || s.act === ACT.WAIL) { m *= s.holdMove || 1; sprint = false; }                                // V0.51：哭的時候慢慢走
       if (s.act === ACT.HOIST) { m *= s.holdMove || 1; sprint = false; }                                                     // V0.45：抓著隊友

@@ -161,6 +161,17 @@
     if (PA.MAP && PA.MAP.theme === 'pass') { var fl = onFloor(x, y, 6 + size); if (!fl) return; x = fl[0]; y = fl[1]; }      // 關隘（V0.13）：屋裡的牆是切開的，血要留在地板上
     decal(0, x, y, size, variant === undefined ? (Math.random() * 4 | 0) : variant, S().stainTime * rnd(0.8, 1.1));
   }
+  // 轉彎中的子彈（V0.67）走一步：二次曲線，終點是那個人現在的盾面
+  function bendStep(b, dt, players) {
+    var B = b.bend, i, p = null, k, j, d, sx, sy, cx, cy, nx, ny; B.t += dt;
+    for (i = 0; players && i < players.length; i++) if (players[i].id === B.q) p = players[i];
+    if (p) { B.sx = p.x + Math.cos(p.aim) * 11; B.sy = p.y + Math.sin(p.aim) * 11; } else if (B.sx === undefined) { B.sx = B.x0 + B.ux * 30; B.sy = B.y0 + B.uy * 30; }
+    sx = B.sx; sy = B.sy; d = Math.max(10, Math.sqrt((sx - B.x0) * (sx - B.x0) + (sy - B.y0) * (sy - B.y0)) * 0.55); cx = B.x0 + B.ux * d; cy = B.y0 + B.uy * d;
+    k = Math.min(1, B.t / B.dur); j = 1 - k; nx = j * j * B.x0 + 2 * j * k * cx + k * k * sx; ny = j * j * B.y0 + 2 * j * k * cy + k * k * sy;
+    if (Math.abs(nx - b.x) + Math.abs(ny - b.y) > 0.3) { b.ang = Math.atan2(ny - b.y, nx - b.x); b.ux = Math.cos(b.ang); b.uy = Math.sin(b.ang); }
+    b.x = nx; b.y = ny;
+    if (Math.random() < 0.7 && seen(nx, ny)) spawn('spark', nx, ny, rnd(-8, 8), rnd(-8, 8), rnd(0.08, 0.2), 4, Math.random() < 0.5 ? '#c9d0dc' : '#ffffff', false);
+  }
   function trail(x0, y0, x1, y1) {
     if (trails.length < 40) trails.push({ x0: x0, y0: y0, x1: x1, y1: y1, age: 0, dur: 0.12 });
     streak(x0, y0, x1, y1, RS.cur ? null : 'dust', 0.1);
@@ -1573,7 +1584,7 @@
       var W = PA.WEAPONS[w], b;
       if (bN >= BULLET_MAX) return;
       b = bullets[bN] || (bullets[bN] = {}); bN++;
-      b.id = id; b.o = owner; b.w = w; b.ux = Math.cos(ang); b.uy = Math.sin(ang);
+      b.id = id; b.o = owner; b.w = w; b.bend = null; b.ux = Math.cos(ang); b.uy = Math.sin(ang);
       b.x = b.sx = x + b.ux * 9; b.y = b.sy = y + b.uy * 9; b.sp = W.bulletSpeed; b.dist = 9; b.max = W.range;
       b.st = !!W.stream;                                   // 血流（夜宴，V0.7.1）：畫成一串血珠，沿路滴血
       b.rn = !!W.rune; b.dk = !!dark; b.gl = (Math.random() * 10) | 0;      // 咒言（卷軸，V0.8）：畫成一串發光的符文
@@ -1588,6 +1599,8 @@
       b.sr = !!W.spear; b.pc = !!W.pierce; b.pk = !!W.proj;      // 血矛（V0.9.4）：畫成一支矛；貫穿的不會碰到人就消失；pk = 技能射出去的長槍（細一點、亮一點）
       return b;
     },
+    // V0.67（禁軍）：這顆子彈被舉著的盾拉過去——dur 秒內沿著一條弧線（一開始照原本的方向）飛到 who 的盾面上
+    bendBullet: function (id, who, dur) { for (var i = 0; i < bN; i++) if (bullets[i].id === id) { var b = bullets[i]; b.bend = { q: who, t: 0, dur: Math.max(0.05, dur), x0: b.x, y0: b.y, ux: b.ux, uy: b.uy }; b.rm = null; return; } },
     markBullet: function (id, evil) { for (var i = 0; i < bN; i++) if (bullets[i].id === id) { bullets[i].evil = !!evil; return; } },      // V0.27：荒魂時散出去的紙垂是燒著的
     // 回傳那一發的武器編號（找不到 = -1）：打到牆的時候畫血跡還是火花看它
     endBullet: function (id, x, y) {
@@ -1703,6 +1716,7 @@
 
       for (i = bN - 1; i >= 0; i--) {
         var b = bullets[i], step = b.sp * dt, gone = false;
+        if (b.bend) { bendStep(b, dt, players); if (b.bend.t > b.bend.dur + 0.2) { bN--; bullets[i] = bullets[bN]; bullets[bN] = b; } continue; }      // V0.67：轉彎打在盾上；等伺服器的 be 事件收掉
         if (b.dist + step >= b.max) { step = b.max - b.dist; gone = true; }
         var nx = b.x + b.ux * step, ny = b.y + b.uy * step;
         var hit = MAP ? MAP.raycast(b.x, b.y, nx, ny) : null;

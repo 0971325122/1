@@ -59,6 +59,8 @@ function install(Room, T) {
     const a = this.byId.get(s.o), own = a && a.sid === s.osid ? a : null, dir = Math.atan2(vy, vx);
     this.events.push(['wk', q.id, r1(q.x), r1(q.y), r2(dir), s.o]);
     this.damage(q, own, s.k.damage, { kind: 'skill', w: s.w, dir, kb: 0, stun: s.k.stun, x: q.x, y: q.y, nocrit: true, nobonus: true, fin: true });
+    // V0.67（禁軍的長驅直入）：接在還沒結束的暈眩後面再加幾秒
+    if (s.k.more > 0 && q.alive && !this.steadfast(q) && !(q.chr.pierce && q.chr.pierce.noStun)) q.stunUntil = Math.max(q.stunUntil, now) + s.k.more * (q.chr.resist ? q.chr.resist.stun : 1);
   };
 
   // ------------------------------------------------------------------ 巨尾

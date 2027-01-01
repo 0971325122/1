@@ -465,6 +465,7 @@ function install(Room, T) {
       // 追蹤：目標還在、沒有躲進煙裡（被標定的照追）
       const q = m.q ? who(this, m.q, m.qsid) : null;
       if (m.q && (!q || !q.alive || q.air || (this.hazy && owner && !this.tagged(owner, q) && this.smoked(m.x, m.y, q.x, q.y, owner)))) m.q = 0;
+      const mg = this.pullAt(m.o, m.osid, m.x, m.y); if (mg) { m.q = 0; m.ang = mg.ang; }      // V0.67（禁軍）：被舉著的盾拉過去，在盾上炸開
       if (m.q) { const want = Math.atan2(q.y - m.y, q.x - m.x), d = angDiff(want, m.ang), lim = M.turn * D2R * DT; m.ang += Math.max(-lim, Math.min(lim, d)); }
       m.sp = Math.min(M.top, m.sp + M.accel * DT);
       let len = m.sp * DT, done = 0, gulp = false;
