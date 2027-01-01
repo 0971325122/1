@@ -28,6 +28,9 @@
  * V0.41 團隊擊倒賽多的欄位（隊伍的部分和偷禮物一樣用 teams）：
  *   clash       規則的數字（server/clash.js 照這裡跑）
  *
+ * V0.69 奪旗多的欄位：
+ *   ctf         規則的數字、每張地圖的旗台位置（server/ctf.js 照這裡跑）
+ *
  * V0.22 兩隊對抗的模式（偷禮物）多的欄位：
  *   teams       兩隊的名字與標記（第 0 個 = 紅隊、第 1 個 = 冰藍隊；名單裡送的是編號）
  *   maxPlayers  這個模式一間房最多幾個真人（沒寫 = 伺服器的上限）
@@ -202,6 +205,35 @@
     }
   };
   /*
+   * 奪旗（V0.69）：紅隊對冰藍隊。把對方旗台上的旗帶回自己的旗台得 1 分，自己的旗不在家就不能得分。先到 goal 分、或時間到分數高的贏，平手延長到下一次得分。
+   */
+  MODES.ctf = {
+    id: 'ctf', name: '奪旗', desc: '紅隊對冰藍隊：到對方的旗台拿旗，帶回自己的旗台得 1 分。自己的旗被拿走的時候不能得分，要先搶回來。先拿到 3 分、或 8 分鐘到了分數高的隊伍獲勝，平手就延長到下一次得分。',
+    timeLimit: 480, scoreLimit: 0, damageMult: 1,
+    guns: true, melee: true, skills: true, throwables: true, pickups: true,
+    intermission: 15, rotateMap: true,
+    respawn: 6, minPlayers: 1,
+    teams: [
+      { id: 'red', name: '紅隊', mark: '三角旗', color: '#e8483f', light: '#ff8d7a' },
+      { id: 'ice', name: '冰藍隊', mark: '燕尾旗', color: '#6cc6f0', light: '#c8f0ff' }
+    ],
+    ctf: {
+      goal: 3,               // 先拿到幾分就贏
+      teamMin: 3, teamMax: 8, soloMin: 1,      // 人數：和團隊擊倒賽一樣
+      reach: 14,             // 離旗子多近算碰到（px）
+      score: 18,             // 扛著旗離自己的旗台多近算帶到（px）
+      slow: 0.1,             // 扛旗的人慢多少
+      back: 10,              // 掉在地上幾秒沒有人碰就自己回去
+      dropLock: 1.2,         // 用了會飛、瞬移的招式掉下來的旗，幾秒內自己撿不回來（別人可以；和偷禮物一樣）
+      zone: 60, regen: 3,    // 自家區：離自己的旗台多近、每秒回多少生命
+      // 每張地圖的兩座旗台 [左, 右]（px）。走到地圖中央的距離兩邊一樣（差 1% 以內，test/v69-ctf.js 會量）；開場哪一隊在哪一邊隨機
+      stands: {
+        ruins: [[96, 560], [944, 352]], city: [[72, 512], [1024, 224]], warehouse: [[152, 416], [952, 264]], base: [[64, 392], [1032, 368]],
+        underground: [[104, 144], [936, 584]], opera: [[144, 144], [944, 144]], tokyo: [[104, 416], [1048, 400]]
+      }
+    }
+  };
+  /*
    * 賭場（V0.56，分五批製作中）：社交模式。沒有時間限制、沒有勝負，隨時進出；六層樓，一層一塊地圖（V0.59），門禁看會員等級。
    */
   MODES.casino = {
@@ -253,7 +285,7 @@
     }
   };
   var TRIALS = ['casino'];
-  var ORDER = ['ffa', 'timed', 'clash', 'melee', 'highdmg', 'zombie', 'boss', 'story', 'heist'];
+  var ORDER = ['ffa', 'timed', 'clash', 'ctf', 'melee', 'highdmg', 'zombie', 'boss', 'story', 'heist'];
   /*
    * 限時活動的模式現在開不開（V0.22）。now = 現在的時間（毫秒）；force：'on' 一律開、'off' 一律關，其他照日期。不是活動的模式永遠開著。
    * 由伺服器判斷（server/index.js 的 PA_EVENT、單機模式的 server/local.js），大廳照伺服器的回答顯示。

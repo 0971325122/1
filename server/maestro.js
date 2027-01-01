@@ -314,7 +314,7 @@ function install(Room, T) {
     }
     const g = q.gol; q.gol = null; this.releaseAll(q); q.gol = g; q.swing = null;      // 勇士歌利亞留著（releaseAll 會讓它提早結束、進冷卻）
     q.kvx = 0; q.kvy = 0;
-    if (this.heist) this.heist.spill(q, 1);                // 瞬間移動：禮物留在原地
+    if (this.sides) this.sides.spill(q, 1);                // 瞬間移動：禮物留在原地
     q.x = at.x; q.y = at.y; q.hFrom = this.tick;
     q.hp = Math.max(1, Math.min(q.maxHp, e.hp));
     q.past = null; this.notePast(q, now);

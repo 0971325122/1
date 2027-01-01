@@ -135,6 +135,7 @@ function install(Room, T) {
     if (v.car) {
       const n = v.car.riders.length;
       this.events.push(['Awk', v.id, Math.round(v.x), Math.round(v.y), r2(v.ch), n], ['Asy', v.id, 1]);
+      if (this.sides) for (const id of v.car.riders) { const q = this.byId.get(id); if (q) this.sides.spill(q, 3); }      // V0.69：車被打爆，乘客扛著的旗掉下來
       this.carEmpty(v, 2, a || null);
     }
     if (v.air && v.air.cab) this.cabLeave(v, -1);

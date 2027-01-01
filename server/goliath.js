@@ -284,7 +284,7 @@ function install(Room, T) {
     p.lf = null;
     const k = f.k, want = Math.max(k.throwMin, Math.min(k.throwRange, p.aimD > 0 ? p.aimD : k.throwRange * 0.6)), s = this.firm(() => this.tossSpot(p, p.aim, want, this.walkR(q)));      // firm（V0.60）：不能把隊友丟到塔外
     const dur = Math.max(0.12, Math.hypot(s.x - p.x, s.y - p.y) / k.speed);
-    if (this.heist) this.heist.spill(q, 1);              // 會飛起來的招式：背著的禮物留在原地
+    if (this.sides) this.sides.spill(q, 1);              // 會飛起來的招式：背著的禮物留在原地
     q.air = { toss: 1, x0: p.x, y0: p.y, x1: s.x, y1: s.y, t0: now, dur, o: p.id, osid: p.sid, k, slot: f.slot };
     this.events.push(['gtx', q.id, p.id, Math.round(s.x), Math.round(s.y), r2(dur), Math.round(p.x), Math.round(p.y), Math.round(k.radius)]);
     this.events.push(['cs', p.id, 2, 1, f.slot, f.uid]);

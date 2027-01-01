@@ -232,7 +232,7 @@ function install(Room, T) {
     const d = Math.min(N.range, p.aimD > 0 ? p.aimD : N.range), x0 = p.x, y0 = p.y, s = this.nearSpot(p, x0 + Math.cos(p.aim) * d, y0 + Math.sin(p.aim) * d, N.range);
     if (h.n === N.charges) h.at = now + N.regen;
     h.n--;
-    if (this.heist) this.heist.spill(p, 1);
+    if (this.sides) this.sides.spill(p, 1);
     p.echo = { x: x0, y: y0, until: now + N.echo };
     p.x = s.x; p.y = s.y; p.kvx = 0; p.kvy = 0; p.hFrom = this.tick;
     p.sureT = now + N.sure;

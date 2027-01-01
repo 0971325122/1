@@ -408,7 +408,7 @@ function install(Room, T) {
     p.acc.wu.charskill = (p.acc.wu.charskill || 0) + 1;
     p.swing = null; p.blocking = false; p.reloadEnd = 0; p.firePressT = -1; p.slam = null;
     const to = this.map.circleBlocked(s.x, s.y, this.walkR(p)) ? this.freeSpot(s.x, s.y, this.walkR(p)) : s;
-    if (this.heist) this.heist.spill(p, 1);              // V0.22：背著的禮物鑽不進煙囪，留在原地
+    if (this.sides) this.sides.spill(p, 1);              // V0.22：背著的禮物鑽不進煙囪，留在原地
     p.air = { flue: { at: now + k.travel, x: to.x, y: to.y, k } };
     p.kvx = 0; p.kvy = 0;
     this.events.push(['yfl', p.id, 1, r1(p.x), r1(p.y)], ['yfr', s.x, s.y]);

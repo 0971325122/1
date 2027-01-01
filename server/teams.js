@@ -33,7 +33,7 @@ class Teams {
     this.cast = []; this.recast();
   }
   // 單機選了 n 名電腦，每一隊幾個人（連自己平分成兩隊）；mode = shared/modes.js 的模式資料
-  static sizeFor(mode, n) { const T = mode.heist || mode.clash; return T ? Math.max(T.soloMin || T.teamMin, Math.min(T.teamMax, Math.round((n + 1) / 2))) : undefined; }
+  static sizeFor(mode, n) { const T = mode.heist || mode.clash || mode.ctf; return T ? Math.max(T.soloMin || T.teamMin, Math.min(T.teamMax, Math.round((n + 1) / 2))) : undefined; }
   resize(n) { this.min = Teams.sizeFor(this.room.mode, n); }
 
   // ------------------------------------------------------------------ 分隊與電腦
@@ -102,7 +102,7 @@ class Teams {
     let best = null, bs = Infinity;
     for (const b of this.bots) {
       if (b.p.team !== t) continue;
-      const s = (b.p.alive ? 10 : 0) + b.p.bag.length;
+      const s = (b.p.alive ? 10 : 0) + b.p.bag.length + (this.laden(b.p) ? 5 : 0);
       if (s < bs) { bs = s; best = b; }
     }
     if (!best) return false;
@@ -133,6 +133,12 @@ class Teams {
   // 結算寫的原因（hud.js 的 REASON）
   get reason() { return this.ot ? 'overtime' : 'time'; }
   scored() {}                                            // 有人打倒對方的人（room.kill）；擊倒算分的模式才用得到
+  // 身上帶著模式的東西（禮物、旗子）：掉在原地、變慢、哪些招式會讓它掉。沒有這種東西的模式什麼都不做（V0.69）
+  spill() {}
+  slow() { return 1; }
+  laden() { return false; }
+  spills() { return false; }
+  sees() { return undefined; }
 
   // ------------------------------------------------------------------ 每個 tick
   // 模擬之前（room.step 開頭）：電腦決定這一刻的操作

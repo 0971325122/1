@@ -17,7 +17,8 @@
  */
 const CFG = require('../shared/config.js');
 const W = require('../shared/weapons.js');
-const HeistBot = require('./heistbot.js');  // V0.22：偷禮物模式往哪裡走
+const HeistBot = require('./heistbot.js');
+const FlagBot = require('./flagbot.js');        // V0.69：奪旗  // V0.22：偷禮物模式往哪裡走
 const RuyiBot = require('./ruyibot.js');      // V0.68
 const FateBot = require('./fortunabot.js');  // V0.33：福爾圖娜
 const OrderBot = require('./orderbot.js');  // V0.42：照隊長的指令
@@ -498,6 +499,7 @@ class Bot {
       if (q.id === this.alertId && now < this.alertUntil) s -= 60;
       if (now < q.invulnUntil || (q.rt && now < q.wuUntil)) s += 160;      // 剛重生還有無敵的人、三千大世界施放中的巫女（V0.28.1）先不理
       if (q.grabbedBy) s += 120;
+      if (this.room.ctf) s -= FlagBot.boost(this, q);      // V0.69：扛著我們的旗的人
       if (this.room.heist) s -= HeistBot.boost(this, q);      // V0.22：背著禮物的人優先
       if (this.order) s -= OrderBot.boost(this, this.order, q);      // V0.42
       if (p.prey && p.prey.id === q.id && p.prey.sid === q.sid && !q.wr) s -= 80;      // V0.43：神明指定的人優先（披著別人的皮就認不出來）
@@ -562,12 +564,13 @@ class Bot {
 
     // 2) 武器選擇
     this.chooseWeapon(tgt, now);
+    const CB = room.ctf ? FlagBot : HeistBot;            // V0.69：奪旗和偷禮物同一種接法
 
     if (p.cov) FateBot.mind(this, now);                   // V0.33：被福爾圖娜結盟——要不要剪斷
     if (p.chr.ties || p.chr.strings || (p.chr.aux && p.chr.aux.kind === 'podium')) {      // V0.33：福爾圖娜（連結隊友、結盟、三個技能全部在 fortunabot.js）；V0.47：樂團指揮（batonbot.js）
       const o = p.chr.strings ? RuyiBot.think(this, tgt, now) : p.chr.ties ? FateBot.think(this, tgt, now) : BatonBot.think(this, tgt, now);
       if (o) {
-        const hz = this.order ? OrderBot.move(this, this.order, tgt) : room.heist ? (tgt ? HeistBot.adjust(this, tgt, Math.hypot(tgt.x - p.x, tgt.y - p.y), now) : HeistBot.goal(this, now)) : null;
+        const hz = this.order ? OrderBot.move(this, this.order, tgt) : room.heist || room.ctf ? (tgt ? CB.adjust(this, tgt, Math.hypot(tgt.x - p.x, tgt.y - p.y), now) : CB.goal(this, now)) : null;
         let go = hz ? (hz.stay ? null : hz) : o.move, run = hz ? !hz.slow : o.sprint, mb = 0;
         if (flee) { go = { dir: flee }; run = true; }
         if (now < this.unstickUntil) mb = this.steerDir(this.unstickDir);
@@ -585,8 +588,8 @@ class Bot {
 
     // V0.22：偷禮物模式——該回家、該去撿的時候，魔彈射手也先走路（不停下來瞄準）
     const od = this.order && !flee ? OrderBot.move(this, this.order, tgt) : null;      // V0.42：排在偷禮物的前面
-    const hzMove = this.order ? (p.mz ? null : od) : room.heist && !p.mz && !flee ? (tgt ? HeistBot.adjust(this, tgt, Math.hypot(tgt.x - p.x, tgt.y - p.y), now) : HeistBot.goal(this, now)) : null;
-    if (hzMove && w.circle && (od || p.bag.length || !tgt || this.phase !== 2)) {
+    const hzMove = this.order ? (p.mz ? null : od) : (room.heist || room.ctf) && !p.mz && !flee ? (tgt ? CB.adjust(this, tgt, Math.hypot(tgt.x - p.x, tgt.y - p.y), now) : CB.goal(this, now)) : null;
+    if (hzMove && w.circle && (od || p.bag.length || (room.ctf && room.ctf.laden(p)) || !tgt || this.phase !== 2)) {
       let mb = now < this.unstickUntil ? this.steerDir(this.unstickDir) : (hzMove.stay ? 0 : this.follow(hzMove.x, hzMove.y, now));
       this.checkStuck(mb, now);
       if (mb && !hzMove.slow && !p.ex && p.st > this.spare()) mb |= IN.SPRINT;
@@ -626,7 +629,7 @@ class Bot {
       if (r.aim !== undefined) aimGoal = r.aim;           // V0.63：尾掃要把頭轉開
       if (hzMove && !p.hw && !p.chan && !p.chold) { move = hzMove.stay ? null : hzMove; sprint = true; }      // V0.22
     } else {
-      const need = hzMove && !p.bag.length && p.hp < p.maxHp * 0.45 ? this.findSupply(now, true, false, false) : null;      // V0.22：手上空著又快死了，先去補血
+      const need = hzMove && !p.bag.length && !room.ctf && p.hp < p.maxHp * 0.45 ? this.findSupply(now, true, false, false) : null;      // V0.22：手上空著又快死了，先去補血
       const goal = need || hzMove || this.pickGoal(now);
       bits |= this.yuleIdle(now);                          // V0.21：趁沒人的時候放煙囪、處理禮物
       if (this.wantSkin(null, 0)) bits |= IN.SWAP;         // V0.17：沒人看到的時候把皮穿上
@@ -751,7 +754,7 @@ class Bot {
     if (p.chan) return { bits, move: p.chan.kind !== 'torrent' && dist > (p.chan.k.radius || 80) * 0.5 ? { x: q.x, y: q.y } : null, sprint: false };
     // 落地會炸開的飛行（flight.burst*，血宴君王的夜翼君臨）：目標在飛得到的地方、冷卻好了就飛到他身上（吸血鬼原本的飛行電腦不用，照舊）
     const fly = skills ? p.chr.flight : null;
-    const laden = !!room.heist && p.bag.length > 0;       // V0.22：背著禮物，不用會讓禮物掉出來的招式
+    const laden = !!room.sides && room.sides.laden(p);       // V0.22：背著禮物，不用會讓禮物掉出來的招式
     if (fly && !laden && fly.burstRadius > 0 && !p.fear && now >= p.fcd && now >= p.lockUntil && now >= p.stunUntil && this.skillOk && !(this.prevBits & IN.FLY) &&
         dist >= 50 && dist <= fly.range + fly.burstRadius * 0.5 && aimErr < 0.3) {
       this.aimD = dist; this.skillOk = false; this.stats.skills++;
@@ -829,7 +832,7 @@ class Bot {
         if (this.prevBits & SLOT_BITS[i]) continue;
         const ck = cs[i];
         if (ck) {
-          if (laden && room.heist.spills(ck)) continue;    // V0.22
+          if (laden && room.sides.spills(ck)) continue;    // V0.22
           const again = !!p.rd && p.rd.k === ck && now < p.rd.until;      // 衝刺之後還可以再衝一次（V0.9.2）：不用等冷卻
           if (now < p.ccd[ck.cdUid !== undefined ? ck.cdUid : (ck.uid !== undefined ? ck.uid : i)] && !again) continue;      // 冷卻跟著技能走（跟著武器的技能 uid 從 3 開始；兩套技能組共用冷卻的看同一格）
           const mv = this.charSkillMove(ck, q, dist, aimErr, clear, now);
@@ -1371,7 +1374,7 @@ class Bot {
     const p = this.p, by = this.room.askOf(p);
     if (!by) { this.askSeen = 0; return; }
     if (!this.askSeen) this.askSeen = now + this.L.react;
-    if (now >= this.askSeen && p.hp > p.maxHp * 0.4 && !(p.bag && p.bag.length)) this.room.acceptToss(p);
+    if (now >= this.askSeen && p.hp > p.maxHp * 0.4 && !(p.bag && p.bag.length) && !(this.room.ctf && this.room.ctf.laden(p))) this.room.acceptToss(p);
   }
   tryUse(now) {
     if (now < this.useAt) return;

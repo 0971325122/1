@@ -93,6 +93,11 @@ class Maggot extends Bot {
       for (const o of hz.gifts.values()) { const d = Math.hypot(o.x - p.x, o.y - p.y); if (d < gd) { gd = d; g = o; } }
       if (g) { this.walk = { x: g.x, y: g.y, path: true, until }; return; }
     }
+    const cf = room.ctf;
+    if (cf && this.rnd() < 0.7) {                          // 奪旗（V0.69）：會想到要拿旗、要帶回家，但常常走錯邊
+      const has = cf.laden(p), b = has ? cf.base(this.rnd() < 0.3 ? 1 - p.team : p.team) : this.rnd() < 0.35 ? cf.flags[p.team] : cf.flags[1 - p.team];
+      this.walk = { x: b.x, y: b.y, path: true, until: until + 2 + this.rnd() * 4 }; return;
+    }
     if (t && now >= this.reactAt) {
       const old = this.hist[0] || [now, t.x, t.y], a = Math.atan2(old[2] - p.y, old[1] - p.x);
       if (r < 0.62) this.walk = { ang: a + (this.rnd() - 0.5) * 0.9, until };              // 往他（剛才在）的方向直直走

@@ -189,7 +189,7 @@ function install(Room, T) {
     const ang = mx || my ? Math.atan2(my, mx) : p.aim;
     const cancel = !!s || now < p.nextFire[p.w];
     p.swing = null; p.nextFire[p.w] = Math.min(p.nextFire[p.w], now);      // 收尾取消：滑完馬上能再出手
-    const heavy = Math.min(1, this.slowOf(p) * (this.heist ? this.heist.slow(p) : 1));      // 被緩速的時候滑得比較短
+    const heavy = Math.min(1, this.slowOf(p) * (this.sides ? this.sides.slow(p) : 1));      // 被緩速的時候滑得比較短
     p.dash = { id: 'slide', cfg: S, slide: true, ang, left: S.distance * heavy };
     p.kvx = 0; p.kvy = 0; p.moving = true; p.sprinting = false;
     p.acc.wu.slide = (p.acc.wu.slide || 0) + 1;

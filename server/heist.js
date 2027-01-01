@@ -183,6 +183,7 @@ class Heist extends Teams {
   }
   // 這個技能會不會讓身上的禮物掉出來（電腦對手背著禮物的時候不用）
   spills(k) { return !!k && !!AIR_KINDS[k.kind]; }
+  laden(p) { return p.bag.length > 0; }
   slow(p) { return p.bag && p.bag.length ? 1 - this.H.slow * p.bag.length : 1; }
 
   // ------------------------------------------------------------------ 送給畫面的
@@ -227,4 +228,4 @@ class Heist extends Teams {
   }
 }
 
-module.exports = { Heist };
+module.exports = { Heist, AIR_KINDS };

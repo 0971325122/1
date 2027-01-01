@@ -76,6 +76,7 @@ const MAPS = require('../shared/maps.js');
 const MODES = require('../shared/modes.js');
 const { Horde } = require('./zombies.js');
 const { BossFight } = require('./boss.js');         // V0.10：Boss 模式
+const { Ctf } = require('./ctf.js');                // V0.69：奪旗（只有接點，找「V0.69」）
 const { Clash } = require('./clash.js');            // V0.41：團隊擊倒賽（只有接點，找「V0.41」）
 const { Radio } = require('./radio.js');            // V0.42：真人說話（只有接點，找「V0.42」）
 const { Orders } = require('./orders.js');
@@ -205,6 +206,7 @@ class Room {
     this.nb = 0; this.shut = '';       // V0.22：補位的電腦幾個（不佔真人的人數）；shut = 房間要關了（限時活動結束），給大家看的話
     this.heist = null;                 // 偷禮物模式（V0.22）才有的東西：禮物、煙囪
     this.casino = this.mode.casino && !this.legacy ? new Casino(this, this.mode.casino) : null;      // V0.56 賭場：門禁、只傳附近的人（server/casino.js）
+    this.ctf = null;                   // 奪旗（V0.69）才有：旗子、旗台（server/ctf.js）；是 sides 的那一個
     this.sides = null;                 // V0.41：兩隊對抗的模式（偷禮物、團隊擊倒賽）——分隊、比分、補位的電腦（server/teams.js）
     this.nz = 0;                       // 名單裡有幾個喪屍的名額（不佔真人的人數）
     this.npcSeq = this.maxPlayers + 1; // 喪屍和召喚物（V0.9.1）的編號：從 maxPlayers + 1 起跳，一直往上加
@@ -273,6 +275,7 @@ class Room {
     this.boss = this.coop && this.mode.boss ? new BossFight(this, this.mode.boss, opts.boss) : null;      // V0.10 Boss 模式（server/boss.js）
     if (this.mode.heist && !this.legacy) this.heist = new Heist(this, this.mode.heist, { level: opts.level, mate: opts.mate, team: opts.team, eventOpen: opts.eventOpen });      // V0.22 偷禮物
     if (this.mode.clash && !this.legacy) this.sides = new Clash(this, this.mode.clash, { level: opts.level, mate: opts.mate, team: opts.team, eventOpen: opts.eventOpen });      // V0.41 團隊擊倒賽
+    else if (this.mode.ctf && !this.legacy) this.sides = this.ctf = new Ctf(this, this.mode.ctf, { level: opts.level, mate: opts.mate, team: opts.team, eventOpen: opts.eventOpen });      // V0.69 奪旗
     else this.sides = this.heist;
     if (this.mode.story && !this.legacy) { this.story = new Story(this, opts.story); this.match.state = STATE.PLAYING; }      // V0.13 劇本模式（server/story.js）：沒有等待、結算
   }
@@ -595,7 +598,7 @@ class Room {
   detachPlayer(sid) {
     const p = this.players.get(sid);
     if (!p || p.gone) return;
-    if (this.heist) this.heist.spill(p, 2);              // V0.22
+    if (this.sides) this.sides.spill(p, 2);              // V0.22
     if (this.casino) this.casino.parted(p);              // V0.56：接回來的時候站在原本的地方
     this.releaseAll(p);
     this.flushStats(p, false, false);
@@ -1589,7 +1592,7 @@ class Room {
 
   // k：蓄力比例 0~1。跳多遠、圈多大、多痛、冷卻多久都照 execAt(k)（shared/weapons.js），蓄滿才是完整威力。
   startLeap(p, now, k) {
-    if (this.heist) this.heist.spill(p, 1);              // V0.22：會飛起來、瞬間移動的招式，禮物留在原地（以下每一個都一樣）
+    if (this.sides) this.sides.spill(p, 1);              // V0.22：會飛起來、瞬間移動的招式，禮物留在原地（以下每一個都一樣）
     const cfg = SKILLS.execute, X = execAt(k === undefined ? 1 : k);
     p.cd.execute = now + X.cooldown;
     const want = p.aimD > 0 ? p.aimD : X.range * 0.6;
@@ -1667,7 +1670,7 @@ class Room {
     const spot = this.landSpot(p, p.aim, Math.max(Math.min(f.minRange, f.range), Math.min(f.range, want)));
     const dur = Math.max(0.1, Math.hypot(spot.x - p.x, spot.y - p.y) / f.speed);
     if (p.focus) this.endFocus(p, 0);
-    if (this.heist) this.heist.spill(p, 1);              // V0.22
+    if (this.sides) this.sides.spill(p, 1);              // V0.22
     p.air = { x0: p.x, y0: p.y, x1: spot.x, y1: spot.y, t0: now, dur, fly: true, recover: f.recover, fl: f };
     p.kvx = 0; p.kvy = 0; p.swing = null; p.blocking = false; p.moving = true; p.sprinting = false;
     p.acc.wu.flight = (p.acc.wu.flight || 0) + 1;
@@ -2839,7 +2842,7 @@ class Room {
     // 閃到目標面前：沿著自己到目標的方向，停在目標前面 holdDist 的地方（中間有東西就停在擋住的地方）
     const x0 = p.x, y0 = p.y, dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy), ang = d > 0.5 ? Math.atan2(dy, dx) : p.aim;
     const go = Math.max(0, d - k.holdDist);
-    if (this.heist) this.heist.spill(p, 1);              // V0.22
+    if (this.sides) this.sides.spill(p, 1);              // V0.22
     if (go > 0) { const o = this.firm(() => this.map.moveCircle(p.x, p.y, Math.cos(ang) * go, Math.sin(ang) * go, CFG.PLAYER_R)); p.x = o.x; p.y = o.y; p.hFrom = this.tick; }
     p.aim = ang; p.kvx = 0; p.kvy = 0;
     // 壓制、連砍：和啃食同一套抓取。最後一擊再加上對方已經失去的生命的 finishMissing（cfg.exec），打完立刻放開、把人打飛
@@ -2904,7 +2907,7 @@ class Room {
       const want = p.aimD > 0 ? p.aimD : k.range, x0 = p.x, y0 = p.y;
       const spot = this.landSpot(p, p.aim, Math.max(k.minRange, Math.min(k.range, want)));
       if (p.focus) this.endFocus(p, 0);
-      if (this.heist) this.heist.spill(p, 1);            // V0.22
+      if (this.sides) this.sides.spill(p, 1);            // V0.22
       p.x = spot.x; p.y = spot.y; p.kvx = 0; p.kvy = 0; p.hFrom = this.tick;
       p.swing = null; p.blocking = false; p.reloadEnd = 0;
       p.lockUntil = Math.max(p.lockUntil, now + k.recover);
@@ -3564,7 +3567,7 @@ class Room {
     if (p.focus) this.endFocus(p, 0);
     p.acc.wu.charskill = (p.acc.wu.charskill || 0) + 1;
     p.reloadEnd = 0; p.blocking = false; p.swing = null; p.dash = null;
-    if (this.heist) this.heist.spill(p, 1);              // V0.22
+    if (this.sides) this.sides.spill(p, 1);              // V0.22
     const map = this.map, R = CFG.PLAYER_R, x0 = p.x, y0 = p.y, back = q.aim + Math.PI;
     let o = this.firm(() => map.moveCircle(q.x, q.y, Math.cos(back) * k.behind, Math.sin(back) * k.behind, R)), d = Math.hypot(o.x - q.x, o.y - q.y);
     if (d < k.behind * 0.6) {                            // 身後站不下：改站在自己來的那一側
@@ -4144,7 +4147,7 @@ class Room {
     v.respawnAt = v.zb ? Infinity : (this.boss ? this.boss.onDown(v, now) : now + this.respawnTime);      // V0.10：Boss 模式用掉全隊共用的復活次數
     if (v.bo && this.boss) this.boss.onSlain(v, a, now);
     if (this.casino) this.casino.downed(v, a);           // V0.56：掉三成籌碼，等一下在外場的長椅上醒來；警衛倒下、打倒人算犯規
-    if (this.heist) this.heist.spill(v, 0);              // V0.22：背著的禮物全部掉出來
+    if (this.sides) this.sides.spill(v, 0);              // V0.22：背著的禮物全部掉出來
     if (a && a !== v && a.fan) this.graceKill(a, v, now);      // V0.43：親手擊殺神明指定的人
     if (o.toss) this.tossAssist(a, v, o);                // V0.45：擲出去的隊友落地打死的——他算助攻
     if (a && a !== v) this.fateKill(a, v, now);          // V0.33：助攻、命運目標的獎勵（要在標記清掉之前）
@@ -4297,7 +4300,7 @@ class Room {
   ranking() {
     const list = Array.from(this.players.values()).filter(p => !p.zb);      // 喪屍不排名
     list.sort((x, y) => {
-      if (this.heist && y.ht !== x.ht) return y.ht - x.ht;                   // 偷禮物（V0.22）：送進煙囪的分數多的在前
+      if ((this.heist || this.ctf) && y.ht !== x.ht) return y.ht - x.ht;                   // 偷禮物（V0.22）：送進煙囪的分數多的在前
       if (this.boss && y.bd !== x.bd) return y.bd - x.bd;                    // Boss 模式（V0.10）：打 Boss 的傷害多的在前
       if (y.kills !== x.kills) return y.kills - x.kills;
       if (x.deaths !== y.deaths) return x.deaths - y.deaths;
@@ -4323,7 +4326,7 @@ class Room {
       this.breakCombo(p);
     }
     const bf = this.boss, won = !!bf && reason === 'slain';
-    const table = rank.map(p => (this.heist ? [p.id, p.name, p.kills, p.deaths, p.team, p.ht, p.hn] : hs ? [p.id, p.name, p.kills, p.deaths, p.team] : bf ? [p.id, p.name, p.kills, p.deaths, Math.round(p.bd)] : [p.id, p.name, p.kills, p.deaths]));
+    const table = rank.map(p => (this.heist || this.ctf ? [p.id, p.name, p.kills, p.deaths, p.team, p.ht, p.hn] : hs ? [p.id, p.name, p.kills, p.deaths, p.team] : bf ? [p.id, p.name, p.kills, p.deaths, Math.round(p.bd)] : [p.id, p.name, p.kills, p.deaths]));
     const hd = this.horde, bs = bf ? bf.summary() : null;
     if (hd) hd.stop(now);
     if (bf) bf.stop();
@@ -4453,7 +4456,7 @@ class Room {
     if (this.tk && e[0][0] === 't' && e[0][1] === 'k') return this.tkSees(p, e);             // V0.60：東京
     if (e[0][0] === 'l' && e[0][1] === 'm') return true;                                    // V0.54：水晶燈——全場都看得到、聽得到
     if (this.story) { const v = this.story.sees(p, e); if (v !== undefined) return v; }      // V0.13
-    if (this.heist) { const v = this.heist.sees(p, e); if (v !== undefined) return v; }      // V0.22
+    if (this.sides) { const v = this.sides.sees(p, e); if (v !== undefined) return v; }      // V0.22
     if (this.casino) { const v = this.casino.sees(p, e); if (v !== undefined) return v; }    // V0.56
     if (e[0][0] === 'y') { const v = this.yuleSees(p, e); if (v !== undefined) return v; }   // V0.21
     if (e[0][0] === 'm') { const v = this.mikoSees(p, e); if (v !== undefined) return v; }   // V0.27
@@ -4847,7 +4850,8 @@ class Room {
       case 'miko': { const r = this.debugMiko(p, d); if (r) return r; break; }      // V0.27
       case 'tokyo': this.debugTokyo(p, d); break;                                   // V0.60（server/tokyo.js）
       case 'opera': this.debugOpera(p, d); break;                                   // V0.54（server/opera.js）
-      case 'clash': return this.sides && !this.heist ? this.sides.debug(p, d) : null;      // V0.41 團隊擊倒賽（server/clash.js）
+      case 'ctf': return this.ctf ? this.ctf.debug(p, d) : null;      // V0.69 奪旗（server/ctf.js）
+      case 'clash': return this.sides && !this.heist && !this.ctf ? this.sides.debug(p, d) : null;      // V0.41 團隊擊倒賽（server/clash.js）
       case 'heist': return this.heist ? this.heist.debug(p, d) : null;      // V0.22 偷禮物模式（server/heist.js）
       case 'boss': return this.boss ? this.boss.debug(d) : null;      // V0.10 Boss 模式（server/boss.js）
       case 'story': return this.story ? this.story.debug(p, d) : null;      // V0.13 劇本模式（server/story.js）

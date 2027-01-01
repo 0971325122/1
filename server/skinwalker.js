@@ -65,6 +65,8 @@ const EV = {
   // V0.27（巫女）：mcl / mhr / mhm / mms / msz / mth 都是第 1 格
   mwd: null,
   hso: null,
+  // V0.69（奪旗）：扛旗的人一定不在偽裝；cfp / cfd / cfr / cfc / cfn 都是第 1 格
+  cfo: null,
   // V0.33（福爾圖娜）：fbn 的名單在 maskEvent 另外換
   tie: [1, 2], tix: [1, 2], cvn: [1, 2], cve: [1, 2], cvx: [1, 2], fmk: [1, 2], utr: [1, 2], utk: [1, 2], uts: [1, 2], fbn: [1, 2], fsv: [1, 2], ast: null,
   ymw: [2], ynt: [2], ycx: null, yp: null, yfr: null, ycl: null,
@@ -133,6 +135,7 @@ function install(Room, T) {
     if (now - p.xPressT > CFG.SKILL_BUFFER) { p.xPressT = -1; return; }
     if (p.wr) { p.xPressT = -1; this.skinOff(p, -1); return; }
     if (p.don) { p.xPressT = -1; return; }
+    if (this.ctf && this.ctf.laden(p)) { p.xPressT = -1; this.events.push(['wr', p.id, 0, r1(p.x), r1(p.y), 3]); return; }      // V0.69：扛著旗裝不了別人
     if (!p.skin) { p.xPressT = -1; this.events.push(['wr', p.id, 0, r1(p.x), r1(p.y), 1]); return; }
     if ((p.fear || p.mute || p.nl) && !p.vow) { p.xPressT = -1; this.events.push(['wr', p.id, 0, r1(p.x), r1(p.y), 2]); return; }
     if (stunned || p.swing || now < p.lockUntil || now < p.ccd[k.cdUid]) return;

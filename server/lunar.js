@@ -186,7 +186,7 @@ function install(Room, T) {
       p.acc.wu.charskill = (p.acc.wu.charskill || 0) + 1; p.reloadEnd = 0; p.blocking = false; p.swing = null;
       p.ccd[key] = now + k.cooldown;
       const spot = this.landSpot(p, p.aim, p.aimD > 0 ? Math.min(p.aimD, k.range) : k.range);
-      if (this.heist) this.heist.spill(p, 1);              // V0.22：背著的禮物掉一個（和其他躍起的招式一樣）
+      if (this.sides) this.sides.spill(p, 1);              // V0.22：背著的禮物掉一個（和其他躍起的招式一樣）
       p.air = { x0: p.x, y0: p.y, x1: spot.x, y1: spot.y, t0: now, dur: k.leapTime, lunar: { k, slot, uid: u, key } };
       p.kvx = 0; p.kvy = 0; p.dash = null; p.moving = true; p.sprinting = false;
       ev(30, 0).push(r1(p.x), r1(p.y), r1(spot.x), r1(spot.y), r2(k.leapTime));
