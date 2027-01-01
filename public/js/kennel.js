@@ -95,9 +95,7 @@
     var rc = now - (v.knShot || -9), back = rc >= 0 && rc < 0.09 ? (rc < 0.03 ? 2 : 1) : 0, pv = MD.at(H, MD.PIVOT[0], MD.PIVOT[1]);
     var tx = bx + pv[0] - Math.cos(e.aim) * back, ty = by + pv[1] - Math.sin(e.aim) * back, tc = turretCv(look, ti, false, white ? 1 : 0);
     g.drawImage(tc, Math.round(tx - tc.width / 2), Math.round(ty - tc.height / 2));
-    // 過熱：砲管發紅
-    if (fl & 2) { for (i = 14; i < MD.MUZZLE; i += 2) { g.fillStyle = (i + Math.floor(now * 20)) % 4 < 2 ? F[1] : F[2]; g.fillRect(Math.round(tx + Math.cos(e.aim) * i), Math.round(ty + Math.sin(e.aim) * i), 1, 1); } }
-    else if (fl & 8) { g.fillStyle = F[2]; o = MD.MUZZLE - 2; g.fillRect(Math.round(tx + Math.cos(e.aim) * o), Math.round(ty + Math.sin(e.aim) * o), 1, 1); }
+    if (fl & 8) { g.fillStyle = F[2]; o = MD.MUZZLE - 2; g.fillRect(Math.round(tx + Math.cos(e.aim) * o), Math.round(ty + Math.sin(e.aim) * o), 1, 1); }
     // 識別燈：全速時偏白；生命低（四成以下）一閃一閃
     if (!white) {
       var blink = hpK <= 0.4 && Math.floor(now * (hpK <= 0.2 ? 9 : 5)) % 2 === 0;
@@ -252,13 +250,6 @@
         if (quiet || !p) break;
         if (e[2]) { H = chOf(id); o = MD.at(H, -MD.REAR, 0); puff(p.x + o[0], p.y + o[1], 10, 60, 0.5, DARK, H + Math.PI, 0.5); play('carboost', p.x, p.y, undefined, id === me ? 0.9 : 0.6); }
         break;
-      case 'Aoh':
-        if (quiet || !p) break;
-        v = vOf(ctx, id); q = ctx.entOf ? ctx.entOf(id) : null; o = muzzleAt(p.x, p.y, chOf(id), q ? q.aim : 0, MD.MUZZLE);
-        puff(o.x, o.y, 12, 30, 0.9, { c: [S[4], S[3], S[2]], s: 2, drag: 2, g: -26, grow: 2 });
-        play('acheat', p.x, p.y, undefined, id === me ? 1 : 0.6);
-        if (id === me && ctx.HUD) ctx.HUD.toast('自動砲過熱', F[2]);
-        break;
       case 'Adr':
         if (quiet || !p) break;
         if (e[2] === 1 || e[2] === 3) play(e[2] === 1 ? 'rampopen' : 'rampclose', p.x, p.y, undefined, id === me ? 0.9 : 0.6);
@@ -396,7 +387,7 @@
   }
   /*
    * 直射輔助線（V0.64.4；武器的 guide，只有自己看得到）：從砲口沿著砲塔的方向一格一格往前跑的點，到射程盡頭；先碰到牆或敵人就停在那裡，
-   * 畫一圈爆炸範圍。平常綠色、指到敵人紅色、過熱打不出去時灰色。砲彈是從車身中心出手的，所以牆和敵人都從中心算
+   * 畫一圈爆炸範圍。平常綠色、指到敵人紅色。砲彈是從車身中心出手的，所以牆和敵人都從中心算
    */
   function drawGuide(g, now, ents) {
     var e = null, i, w, mc = Net().me && Net().me.car; if (!mc || !ents) return;
@@ -408,11 +399,11 @@
       qc = C.at(q.ch); var r = isHound(qc) ? 14 : ((qc.stats && qc.stats.hitR) || 6), dx = q.x - e.x, dy = q.y - e.y, u = dx * c + dy * s, off = Math.abs(dy * c - dx * s); if (u <= 0 || off > r) continue;
       u -= Math.sqrt(r * r - off * off); if (u < len) { len = Math.max(0, u); foe = stop = true; }
     }
-    col = mc[8] > 0 ? S[2] : (foe ? '#ff5a5f' : G[2]); g.fillStyle = col;
+    col = foe ? '#ff5a5f' : G[2]; g.fillStyle = col;
     for (k = MD.MUZZLE + 5 + (now * 30) % 10; k < len - 2; k += 10) g.fillRect(Math.round(e.x + c * k) - 1, Math.round(e.y + s * k) - 1, 2, 2);
     var x = e.x + c * len, y = e.y + s * len;
     if (stop && w.shell) for (i = 0; i < 24; i++) g.fillRect(Math.round(x + Math.cos(i / 24 * TAU + now * 0.6) * w.shell.blast), Math.round(y + Math.sin(i / 24 * TAU + now * 0.6) * w.shell.blast), i % 2 ? 1 : 2, i % 2 ? 1 : 2);
-    x = Math.round(x); y = Math.round(y); g.fillStyle = mc[8] > 0 ? S[3] : (foe ? RED[2] : G[3]); g.fillRect(x - 3, y, 7, 1); g.fillRect(x, y - 3, 1, 7);
+    x = Math.round(x); y = Math.round(y); g.fillStyle = foe ? RED[2] : G[3]; g.fillRect(x - 3, y, 7, 1); g.fillRect(x, y - 3, 1, 7);
   }
   // 蓋在所有人上面：飛彈、飛行中的煙霧彈、火光、爆炸、飄的東西；自己是獵犬：鎖定的框
   function drawTop(g, cam, now, ents) {
@@ -467,7 +458,7 @@
   function hudOf(mm) {
     if (!mm) return null;
     var c = mm.car, o = { on: !!c, cab: mm.cab ? mm.cab[0] : 0, cabDoor: mm.cab ? mm.cab[1] : 0, esc: mm.esc ? mm.esc[0] : 0, escLock: mm.esc ? mm.esc[1] : 0, lkd: mm.lkd ? mm.lkd[0] : 0, inc: mm.lkd ? mm.lkd[1] : 0, tg: mm.tg || 0, brn: mm.brn || 0 };
-    if (c) { o.boost = c[5]; o.boostCd = c[6]; o.heat = c[7]; o.hot = c[8]; o.smk = c[9]; o.lock = c[10]; o.lockP = c[11]; o.reload = c[12]; o.door = c[13]; o.fix = c[14]; o.solo = !!c[15]; o.riders = c[16] || NONE; o.speed = Math.round(Math.hypot(c[1], c[2])); }
+    if (c) { o.boost = c[5]; o.boostCd = c[6]; o.smk = c[9]; o.lock = c[10]; o.lockP = c[11]; o.reload = c[12]; o.door = c[13]; o.fix = c[14]; o.solo = !!c[15]; o.riders = c[16] || NONE; o.speed = Math.round(Math.hypot(c[1], c[2])); }
     return o.on || o.cab || o.esc || o.lkd || o.inc || o.tg || o.brn ? o : null;
   }
   function reset() { bits.length = 0; shots.length = 0; cans.length = 0; rockets = {}; wrecks = {}; lockSnd = warnSnd = engineAt = 0; }

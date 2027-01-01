@@ -360,7 +360,6 @@
       if (w.guide) out.push(['輔助線', '只有自己看得到：從砲口沿著砲塔的方向到射程盡頭，被牆或敵人擋住就停在那裡，並畫出爆炸範圍；指到敵人變紅色']);      // V0.64.4
       if (w.spool) {                                               // 35mm 自動砲（V0.64）
         out.push(['連射', '按著打滿 ' + num(w.spool.after, 1) + ' 秒之後升到 ' + num(1 / w.spool.cooldown) + ' 發/秒；停火 ' + num(w.spool.rest, 2) + ' 秒就從頭算']);
-        out.push(['過熱', '連續按著 ' + num(w.spool.heat) + ' 秒：停火 ' + num(w.spool.lock, 1) + ' 秒。放開的時候每秒退掉 ' + num(w.spool.cool) + ' 秒的熱']);
         if (w.shell) out.push(['爆炸', '打中人或撞到牆就炸開：半徑 ' + num(w.shell.blast) + ' px 內、圓心看得到的敵人各受 ' + num(w.damage) + ' 傷害（直接打中的人只算一次）'], ['燃燒', num(w.shell.burn.time) + ' 秒一共 ' + num(w.shell.burn.damage) + ' 傷害，不看護甲；再中一次重新計時，不疊加']);      // V0.64.2
         out.push(['彈速', num(w.bulletSpeed) + ' px/秒；從砲塔出手，砲塔跟著準心轉、和車身朝哪裡無關']);
       }

@@ -85,7 +85,7 @@
    * game.js 有放進 s 就用 s 的，沒有就直接讀 Net.me（兩邊是同一份伺服器資料）。
    * 對戰畫面只顯示被動 noble 的「狀態名」（noble.state），不顯示它的名稱（noble.name）——使用者指定的。
    */
-  var LURE_ROWS = ['cz', 'pn', 'tg', 'cl', 'eb', 'sd', 'ty', 'fl', 'ds', 'aj', 'bw', 'ed', 'hx', 'bd', 'hf', 'fc', 'fo', 'ft', 'fs', 'fp', 'vx', 'bq', 'br', 'bz', 'bp', 'vn', 'vs', 'dr', 'kh', 'km', 'kd', 'kf', 'kc', 'ke', 'kl', 'kt', 'mo', 'nh', 'hh', 'gr', 'hy', 'nt', 'rg', 'sg', 'se', 'lg'], STAGE_NUM = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ'], stageUpTimer = null, lureSrcN = -1, lureSrcC = null;
+  var LURE_ROWS = ['cz', 'pn', 'tg', 'cl', 'eb', 'sd', 'ty', 'fl', 'ds', 'aj', 'bw', 'ed', 'hx', 'bd', 'hf', 'fc', 'fo', 'ft', 'fs', 'fp', 'vx', 'bq', 'br', 'bz', 'bp', 'vn', 'vs', 'dr', 'km', 'kd', 'kf', 'kc', 'ke', 'kl', 'kt', 'mo', 'nh', 'hh', 'gr', 'hy', 'nt', 'rg', 'sg', 'se', 'lg'], STAGE_NUM = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ'], stageUpTimer = null, lureSrcN = -1, lureSrcC = null;
   function lureF(s, key) { if (s && s[key] !== undefined && s[key] !== null) return s[key]; var mm = PA.Net && PA.Net.me; return mm && mm[key] !== undefined ? mm[key] : null; }
   function secs(v) { return (Math.round(Math.max(0, v) * 10) / 10).toFixed(1) + ' 秒'; }
   function pctOf(v) { return Math.round(v * 100) + '%'; }
@@ -805,9 +805,8 @@
           lureRow('vn', !!wyv && wyv.venom > 0, '中毒', '持續扣血（不看護甲）', wyv && wyv.venom > 0 ? secs(wyv.venom) : '', WYB ? WYB.name + '：' + WYB.breath.poisonTime + ' 秒共 ' + WYB.breath.poison + ' 傷害，再中一次重新計時' : '');
           lureRow('vs', !!wyv && wyv.slow > 0, '毒液', wyv && wyv.slow > 0 ? '移速 −' + wyv.slow + '%' : '', '', '踩在地上的毒液裡：走出去就恢復');
           lureRow('dr', !!wyv && wyv.on && wyv.sc < wyv.max, WYC ? WYC.dragonscale.name : '龍鱗', wyv && wyv.on ? (wyv.sc > 0 ? Math.ceil(wyv.sc) + '／' + wyv.max : '剝落了：減傷剩 ' + Math.round(WYC.dragonkin.taken * 100) + '%') : '', wyv && wyv.on && wyv.regen > 0 ? secs(wyv.regen) + '後長回' : '', WYC ? WYC.dragonscale.name + '：' + WYC.dragonscale.desc : '');
-          // V0.64（獵犬）：砲管的熱、飛彈、後門與乘客、維修；任何角色：坐在車上、下車的掩護、被鎖定、被標定
+          // V0.64（獵犬）：飛彈、後門與乘客、維修；任何角色：坐在車上、下車的掩護、被鎖定、被標定
           var kn = s.alive ? s.kennel : null, KNC = CHS.get('hound'), KNR = KNC.skills[1], knW = W[PA.weaponConfig.missileW], knRid = kn && kn.riders ? kn.riders.length : 0;
-          lureRow('kh', !!kn && kn.on && (kn.hot > 0 || kn.heat > 0.05), kn && kn.hot > 0 ? '自動砲過熱' : '砲管溫度', kn && kn.on ? (kn.hot > 0 ? '冷卻之前打不出去' : Math.round(kn.heat * 100) + '%　滿了會過熱') : '', kn && kn.hot > 0 ? secs(kn.hot) : '');
           lureRow('km', !!kn && kn.on && (kn.lock > 0 || kn.reload > 0), kn && kn.lock ? (kn.lockP >= 1 ? '飛彈已鎖定' : '飛彈鎖定中') : '飛彈裝填中', kn && kn.lock ? (kn.lockP >= 1 ? '現在發射會追著他' : Math.round(kn.lockP * 100) + '%') : '換成自動砲照樣裝填', kn && kn.reload > 0 ? secs(kn.reload) : '');
           lureRow('kd', !!kn && kn.on && !kn.solo && (kn.door > 0 || knRid > 0), '後門', kn && kn.on ? (['關著', '正在開', '開著：最高速度 ' + KNR.openSpeed, '正在關'][kn.door] || '') + '　乘客 ' + knRid + '／' + KNR.seats : '', '', KNR.desc);
           lureRow('kf', !!kn && kn.on && kn.fix > 0, '自動維修', '車動不了；受到傷害就中斷', kn && kn.fix > 0 ? secs(kn.fix) : '');
@@ -875,7 +874,7 @@
         cls(el['hud-mag'], 'low', s.mag <= Math.ceil(Wp.mag * 0.25)); cls(el['hud-ammo'], 'inf', false);
         if (last.ammoHidden !== false) { last.ammoHidden = false; el['hud-ammo'].style.visibility = 'visible'; }
       } else if (last.ammoHidden !== true) { last.ammoHidden = true; el['hud-ammo'].style.visibility = 'hidden'; }
-      width('hud-reload-bar', Wp && Wp.circle ? (s.hr > 0.02 ? 1 - s.hr / Wp.cooldown : 1) : Wp && Wp.spool && s.kennel && s.kennel.on ? (s.kennel.hot > 0 ? s.kennel.hot / Wp.spool.lock : s.kennel.heat) : Wp && Wp.missile && s.kennel && s.kennel.reload > 0 ? 1 - s.kennel.reload / Wp.reload : (s.rl > 0 ? 1 - s.rl : 0));      // V0.64：自動砲那一條是砲管的熱，飛彈是裝填
+      width('hud-reload-bar', Wp && Wp.circle ? (s.hr > 0.02 ? 1 - s.hr / Wp.cooldown : 1) : Wp && Wp.missile && s.kennel && s.kennel.reload > 0 ? 1 - s.kennel.reload / Wp.reload : (s.rl > 0 ? 1 - s.rl : 0));      // V0.64：飛彈是裝填
       if (last.slot !== pos) {
         var kids = el['hud-slots'].children;
         for (i = 0; i < kids.length; i++) cls(kids[i], 'on', i === pos);

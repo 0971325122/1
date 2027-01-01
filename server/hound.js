@@ -21,8 +21,8 @@
  *   正子腦（positronic）：免疫魅惑、恐懼（逃跑、驚惶）、混亂、流血、中毒——擋在每一種效果進來的地方（applyCharm、applyFlee、panic、applyFear、applyBleed），
  *     另外每一刻把 IMMUNE 裡的欄位清一遍（之後加新的同類狀態，把欄位名加進 IMMUNE 就好）。緩速、暈眩、定身、震懾、釘住照樣有效。
  * ── 武器 ────────────────────────────────────────────────────
- *   自動砲（武器的 spool）：p.spl = { from 這一輪連射從什麼時候開始, last 上一發, heat 連射了幾秒, hot 過熱到什麼時候, fast 現在是不是快的那一檔 }。
- *     按著就算連射：heat 每秒 +1，放開每秒 −cool；到 heat 就過熱 lock 秒（這段時間打不出去，熱歸零）。連射滿 after 秒換成 spool.cooldown 的間隔。
+ *   自動砲（武器的 spool）：p.spl = { from 這一輪連射從什麼時候開始, last 上一發, fast 現在是不是快的那一檔 }。
+ *     按著就算連射，滿 after 秒換成 spool.cooldown 的間隔；停火超過 rest 秒從頭算。V0.64.5 起不會過熱，可以一直打。
  *     砲彈會爆炸（武器的 shell，V0.64.2）：打中人、陰影、東西或撞到牆就炸，blast 內、圓心看得到的敵人各受 damage（直接打中的那一位不再算一次）；飛滿射程不炸。
  *     造成傷害就點著他：q.sear = { until, next, dps, tick, acc, by, bysid }，固定傷害、不疊加只重新計時。遠程普攻完全無效的角色（柔體）連波及也不算。
  *   飛彈（武器的 missile）：拿在手上的時候每一刻找「準心指著的敵人」（離「自己到準心那一段」不超過 pick）：指著同一個人滿 lock 秒 = 鎖定。
@@ -43,7 +43,6 @@
  *
  * ── 事件（都只給畫面和聲音用）──────────────────────────────────
  *   ['Abo', 車, 1 開始 / 0 結束]                                   全速
- *   ['Aoh', 車]                                                    自動砲過熱
  *   ['Adr', 車, 1 正在開 / 2 開好了 / 3 正在關 / 0 關好了]
  *   ['Ain', 乘客, 車]                                               上車
  *   ['Aot', 乘客, 車, x, y, 怎麼下的（0 走出來 / 1 按 F / 2 車毀彈出 / 3 車不在了）, 1 = 拿到護甲和移速]
@@ -62,11 +61,11 @@
  *     ramp      1 開門、2 關門、3 門還在動；5 開始維修（數字 = 幾秒）、2 維修做完（數字 = 一共回了多少）、4 維修中斷、0 不能維修（滿血）
  *     designate 1 標定（數字 = 目標；第 7 個：幾秒）、0 準心沒有指著人
  * 快照：
- *   msg.hdc [[車, 車頭方向, 前進的速度（倒車是負的）, 後門開了幾成 0 ~ 1, 煙霧彈剩幾顆, 狀態位元（1 全速、2 過熱、4 維修中、8 連射加速了、16 有鎖定）, 乘客幾人], …]
+ *   msg.hdc [[車, 車頭方向, 前進的速度（倒車是負的）, 後門開了幾成 0 ~ 1, 煙霧彈剩幾顆, 狀態位元（1 全速、2 沒有用（V0.64.4 以前是過熱）、4 維修中、8 連射加速了、16 有鎖定）, 乘客幾人], …]
  *   msg.hdm  [[飛彈編號, x, y, 方向, 目標, 主人], …]
  *   msg.hdt  [[被標定的人, 還剩幾秒, 標定他的人], …]            只有那一隊和被標定的人自己
  *   msg.sm  第 5 欄：1 = 自己人的煙（看得穿，畫成半透明）
- *   me.car  [車頭方向, vx, vy, 最高速度倍率, 加速倍率, 全速還剩幾秒, 全速冷卻, 連射的熱 0 ~ 1, 過熱還剩幾秒, 煙霧彈幾顆, 鎖定誰, 鎖定進度 0 ~ 1, 飛彈裝填還剩幾秒,
+ *   me.car  [車頭方向, vx, vy, 最高速度倍率, 加速倍率, 全速還剩幾秒, 全速冷卻, 0, 0（這兩格 V0.64.4 以前是過熱，留著占位置）, 煙霧彈幾顆, 鎖定誰, 鎖定進度 0 ~ 1, 飛彈裝填還剩幾秒,
  *            後門（0 ~ 3）, 維修還剩幾秒, 1 = 這個模式是自動維修, 乘客的編號（清單）]
  *   me.cab  [坐在誰的車裡, 後門（0 ~ 3）]                       乘客
  *   me.esc  [下車的護甲和移速還剩幾秒, 還要幾秒才能再拿一次]
@@ -74,7 +73,7 @@
  *   me.tg   自己被標定還剩幾秒
  *   me.brn  自己被砲彈點著，還要燒幾秒（V0.64.2）
  *
- * 測試指令（PA_TEST_HOOKS）：hound { ch 車頭方向, v 沿著車頭的速度, door 0 / 2, smk 幾顆, heat 幾秒, hot 過熱幾秒, mag 飛彈幾發, board 上誰的車, out 1 下車,
+ * 測試指令（PA_TEST_HOOKS）：hound { ch 車頭方向, v 沿著車頭的速度, door 0 / 2, smk 幾顆, mag 飛彈幾發, board 上誰的車, out 1 下車,
  *   tag 被誰標定, t 幾秒, lock 鎖定誰, escl 幾秒內不能再拿, clear 1 }
  */
 const CFG = require('../shared/config.js');
@@ -206,7 +205,7 @@ function install(Room, T) {
     }
     if (c.door === 2 && c.riders.length < this.seatsOf(p)) this.carBoard(p, now);
     this.carShove(p, now);
-    // 自動砲沒拿在手上：照樣散熱
+    // 自動砲沒拿在手上：停火夠久，連射照樣從頭算
     if (p.spl && !(WEAPONS[p.w] && WEAPONS[p.w].spool)) this.spoolIdle(p, now);
     // 飛彈：裝填、鎖定
     const mi = weaponConfig.missileW, ma = p.ammo[mi];
@@ -362,26 +361,17 @@ function install(Room, T) {
   P.fixEnd = function (p, now, ph) { const f = p.car.fix; if (!f) return; p.car.fix = null; this.events.push(['cs', p.id, ph, f.got, f.slot, f.uid]); };
 
   // ------------------------------------------------------------------ 自動砲
-  const splOf = (p, now) => p.spl || (p.spl = { from: -1, last: -1e9, heat: 0, hot: 0, fast: false });
-  // 沒有在打：散熱；停火夠久，連射從頭算
+  const splOf = (p, now) => p.spl || (p.spl = { from: -1, last: -1e9, fast: false });
+  // 沒有在打：停火夠久，連射從頭算
   P.spoolIdle = function (p, now) {
     const s = p.spl, w = WEAPONS.find((x) => x.spool); if (!s || !w) return; const S = w.spool;
-    s.heat = Math.max(0, s.heat - S.cool * DT);
-    if (now - s.last > S.rest) { s.from = -1; s.fast = false; }
-    if (s.heat <= 0 && s.from < 0 && now >= s.hot && !p.car) p.spl = null;
+    if (now - s.last > S.rest) { s.from = -1; s.fast = false; if (!p.car) p.spl = null; }
   };
   // updatePlayer 的攻擊那一段：手上是有 spool 的槍。want = 按著攻擊鍵（或剛按過）
   P.spoolFire = function (p, w, now, want) {
     const S = w.spool, s = splOf(p, now);
-    if (now < s.hot - EPS) { p.firePressT = -1; if (want && now - p.lastDry > 0.3) { p.lastDry = now; this.events.push(['dry', p.id]); } return; }
     if (!want) { this.spoolIdle(p, now); return; }
     if (s.from < 0 || now - s.last > S.rest) { s.from = now; s.fast = false; }
-    s.heat += DT;
-    if (s.heat >= S.heat - EPS) {                          // 過熱：停火
-      s.heat = 0; s.hot = now + S.lock; s.from = -1; s.fast = false; p.firePressT = -1;
-      this.events.push(['Aoh', p.id]);
-      return;
-    }
     s.fast = now - s.from >= S.after - EPS;
     if (now < p.nextFire[p.w] || p.reloadEnd) return;
     s.last = now; p.firePressT = -1;
@@ -600,7 +590,7 @@ function install(Room, T) {
       if (q.tgt && now < q.tgt.until && (q === p || this.tagged(p, q))) (ht || (ht = [])).push([q.id, left(q.tgt.until), q.tgt.o]);
       const c = q.car; if (!c || q.gone || !q.alive) continue;
       const f = q.cvx * Math.cos(q.ch) + q.cvy * Math.sin(q.ch);
-      (hc || (hc = [])).push([q.id, r2(q.ch), Math.round(f), r2(this.doorOpen(q, now)), c.smk, (c.boost ? 1 : 0) | (q.spl && now < q.spl.hot ? 2 : 0) | (c.fix ? 4 : 0) | (q.spl && q.spl.fast ? 8 : 0) | (c.lock && c.lock.got ? 16 : 0), c.riders.length]);
+      (hc || (hc = [])).push([q.id, r2(q.ch), Math.round(f), r2(this.doorOpen(q, now)), c.smk, (c.boost ? 1 : 0) | (c.fix ? 4 : 0) | (q.spl && q.spl.fast ? 8 : 0) | (c.lock && c.lock.got ? 16 : 0), c.riders.length]);
       if (c.lock && c.lock.q === p.id && c.lock.qsid === p.sid) lk = Math.max(lk, c.lock.got ? 2 : 1);
     }
     if (hc) msg.hdc = hc;
@@ -613,8 +603,8 @@ function install(Room, T) {
     if (p.air && p.air.cab) { const d = this.byId.get(p.air.cab); msg.me.cab = [p.air.cab, d && d.car ? d.car.door : 0]; }
     const c = p.car;
     if (c) {
-      const e = this.stepEq(p), V = p.chr.vehicle, s = p.spl, w = WEAPONS.find((x) => x.spool), L = c.lock, lq = L ? this.byId.get(L.q) : null, mw = WEAPONS[weaponConfig.missileW];
-      msg.me.car = [r2(p.ch), r2(p.cvx), r2(p.cvy), r2(e.cap || 1), r2(e.acc || 1), c.boost ? left(c.boost) : 0, left(c.boostAt), s && w ? r2(Math.min(1, s.heat / w.spool.heat)) : 0, s ? left(s.hot) : 0, c.smk,
+      const e = this.stepEq(p), V = p.chr.vehicle, L = c.lock, lq = L ? this.byId.get(L.q) : null, mw = WEAPONS[weaponConfig.missileW];
+      msg.me.car = [r2(p.ch), r2(p.cvx), r2(p.cvy), r2(e.cap || 1), r2(e.acc || 1), c.boost ? left(c.boost) : 0, left(c.boostAt), 0, 0, c.smk,
         L ? L.q : 0, L ? (L.got ? 1 : r2(Math.min(0.99, (now - L.t0) / (mw.missile.lock * (lq ? this.lockMult(p, lq) : 1))))) : 0, c.mAt ? left(c.mAt) : 0, c.door, c.fix ? left(c.fix.until) : 0, this.hasMates() ? 0 : 1, c.riders.slice()];
     }
     // 自己人的煙看得穿：這一欄每個人不一樣，所以另外做一份（只在場上有這種煙的時候）
@@ -631,7 +621,7 @@ function install(Room, T) {
       case 'Asb': case 'Asm': return this.near(p, e[2], e[3], 900);
       case 'Aar': case 'Abp': case 'Awk': return e[1] === p.id || this.near(p, e[2], e[3], R);
       case 'Aot': return e[1] === p.id || e[2] === p.id || this.near(p, e[3], e[4], R);
-      case 'Abo': case 'Aoh': case 'Adr': return near(e[1]);
+      case 'Abo': case 'Adr': return near(e[1]);
       case 'Ain': return e[1] === p.id || near(e[2]);
       default: return undefined;
     }
@@ -643,8 +633,6 @@ function install(Room, T) {
     if (Number.isFinite(d.v)) { p.cvx = Math.cos(p.ch) * d.v; p.cvy = Math.sin(p.ch) * d.v; }
     if (c && Number.isInteger(d.door)) { c.door = d.door ? 2 : 0; c.doorT = 0; }
     if (c && Number.isInteger(d.smk)) c.smk = d.smk;
-    if (Number.isFinite(d.heat)) { const s = splOf(p, now); s.heat = d.heat; s.from = now - d.heat; s.last = now; }
-    if (Number.isFinite(d.hot)) splOf(p, now).hot = now + d.hot;
     if (Number.isInteger(d.mag) && p.ammo[weaponConfig.missileW]) { p.ammo[weaponConfig.missileW].mag = d.mag; if (c) c.mAt = 0; }
     if (Number.isInteger(d.board)) { const car = this.byId.get(d.board); if (car && car.car) return { ok: this.canBoard(car, p) && car.car.riders.length < this.seatsOf(car) && this.cabEnter(car, p, now) }; return { ok: false }; }
     if (d.out && p.air && p.air.cab) this.cabLeave(p, 0);
@@ -657,7 +645,7 @@ function install(Room, T) {
     return {
       car: c ? { ch: p.ch, vx: p.cvx, vy: p.cvy, speed: Math.hypot(p.cvx, p.cvy), fwd: p.cvx * Math.cos(p.ch) + p.cvy * Math.sin(p.ch), boost: c.boost ? c.boost - now : 0, boostCd: Math.max(0, c.boostAt - now), door: c.door, open: this.doorOpen(p, now), riders: c.riders.slice(), smk: c.smk,
         lock: c.lock ? { q: c.lock.q, got: c.lock.got } : null, reload: c.mAt ? c.mAt - now : 0, mag: p.ammo[weaponConfig.missileW] ? p.ammo[weaponConfig.missileW].mag : -1, fix: c.fix ? c.fix.until - now : 0, front: c.front } : null,
-      spool: s ? { heat: s.heat, hot: Math.max(0, s.hot - now), fast: s.fast } : null,
+      spool: s ? { fast: s.fast } : null,
       cab: p.air && p.air.cab ? p.air.cab : 0, tag: p.tgt ? { o: p.tgt.o, left: p.tgt.until - now } : null, esc: p.esc ? { left: p.esc.until - now, armor: p.esc.armor, add: p.esc.add } : null, escLock: Math.max(0, p.escL - now),
       missiles: this.missiles.length, cans: this.cans.length
     };

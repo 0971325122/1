@@ -1345,7 +1345,7 @@ class Room {
     else if (w.hammer) this.hammerSwing(p, w, now, (bits & IN.FIRE) !== 0 || (p.firePressT >= 0 && now - p.firePressT <= FIRE_BUFFER));      // V0.36：光之巨錘
     else if (w.tail) this.tailSwing(p, w, now, (bits & IN.FIRE) !== 0 || (p.firePressT >= 0 && now - p.firePressT <= FIRE_BUFFER));      // V0.19：巨尾
     else if (w.missile) this.missileFire(p, w, now, (bits & IN.FIRE) !== 0 || (p.firePressT >= 0 && now - p.firePressT <= FIRE_BUFFER));      // V0.64：飛彈（鎖定了就追）
-    else if (w.spool) this.spoolFire(p, w, now, (bits & IN.FIRE) !== 0 || (p.firePressT >= 0 && now - p.firePressT <= FIRE_BUFFER));      // V0.64：自動砲（越打越快、會過熱）
+    else if (w.spool) this.spoolFire(p, w, now, (bits & IN.FIRE) !== 0 || (p.firePressT >= 0 && now - p.firePressT <= FIRE_BUFFER));      // V0.64：自動砲（越打越快）
     else if (w.circle) this.hexEnter(p, now);           // V0.16：魔彈——左鍵是進入瞄準，在目標處畫法陣才會射出去（hexInput、tickHex）
     else if (w.type === 'gun') {
       const pressed = p.firePressT >= 0 && now - p.firePressT <= FIRE_BUFFER;       // 按下的瞬間有記下來：只點一下也一定算數

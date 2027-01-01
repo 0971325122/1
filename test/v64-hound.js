@@ -81,7 +81,7 @@ const OX = 200, OY = 480;        // 牆的左邊、下面一大片空地
       assert(V.boost.speed === 160 && V.boost.time === 2 && V.boost.cooldown === 10, '全速');
       assert(HD.stats.body.car && HD.stats.body.walk === 13 && HD.stats.body.r === 13 && HD.stats.body.half === 13, '撞牆直徑 26 的圓、受擊的長條');
       assert(HD.frontArmor.arc === 120 && HD.frontArmor.taken === 0.5 && HD.positronic, '被動');
-      assert(GUN.damage === 12 && GUN.range === 520 && GUN.sight === 1.2 && GUN.guide && GUN.cooldown === 0.4 && GUN.shell.blast === 36 && GUN.shell.burn.damage === 9 && GUN.shell.burn.time === 3 && GUN.spool.after === 1.5 && GUN.spool.cooldown === 0.2 && GUN.spool.heat === 4 && GUN.spool.lock === 1.5 && GUN.noAmmo && GUN.charOnly === 'hound', '自動砲');
+      assert(GUN.damage === 12 && GUN.range === 520 && GUN.sight === 1.2 && GUN.guide && GUN.cooldown === 0.4 && GUN.shell.blast === 36 && GUN.shell.burn.damage === 9 && GUN.shell.burn.time === 3 && GUN.spool.after === 1.5 && GUN.spool.cooldown === 0.2 && !GUN.spool.heat && GUN.noAmmo && GUN.charOnly === 'hound', '自動砲');
       assert(MSL.mag === 4 && MSL.damage === 50 && MSL.range === 650 && MSL.reload === 6 && MSL.missile.lock === 0.35 && MSL.missile.blast === 60 && MSL.sight === 1.2 && MSL.missile.minLock === 80, '飛彈');
       assert(SMK.kind === 'smokeshot' && SMK.charges === 6 && SMK.gap === 0.3 && SMK.range === 250 && SMK.radius === 55 && SMK.duration === 6 && SMK.cooldown === 20, 'Q');
       assert(RAMP.kind === 'ramp' && RAMP.openTime === 0.5 && RAMP.seats === 2 && RAMP.openSpeed === 60 && RAMP.armor === 20 && RAMP.haste === 0.2 && RAMP.hasteTime === 3 && RAMP.hasteLock === 12 && RAMP.eject === 30 && RAMP.cooldown === 0, 'E');
@@ -213,10 +213,9 @@ const OX = 200, OY = 480;        // 牆的左邊、下面一大片空地
       assert(of(X, WI.autocannon) === 12 && of(Y, WI.autocannon) === 12 && of(Z, WI.autocannon) === 0, '爆炸：' + [X, Y, Z].map((p) => of(p, WI.autocannon))); assert(X.snap.me.brn > 0, '快照沒有燃燒的秒數');
       run(room, sec(3.2)); assert(of(X, WI.shellfire) === 9 && of(Y, WI.shellfire) === 9, '燃燒：' + [X, Y].map((p) => of(p, WI.shellfire))); assert(!X.snap.me.brn, '火沒有熄');
     });
-    await test('連射 4 秒過熱：停 1.5 秒才能再打；中途停火會散熱，連射也從頭算', () => {
-      set(); A.in.bits = IN.FIRE; A.evs.length = 0; const t = run(room, sec(6), () => ev(A, 'Aoh').length > 0); near(t / CFG.TICK_RATE, 4, 0.15, '幾秒過熱');
-      A.evs.length = 0; run(room, sec(1.3)); assert(ev(A, 'shot').length === 0, '過熱還打得出去'); assert(A.snap.me.car[8] > 0, '快照沒有過熱的秒數'); run(room, sec(0.5)); assert(ev(A, 'shot').length >= 1, '1.5 秒後沒有恢復'); A.in.bits = 0;
-      set(); A.in.bits = IN.FIRE; run(room, sec(3)); A.in.bits = 0; run(room, sec(1)); const s = S(room, A).spool; near(s.heat, 1, 0.15, '放開一秒退掉 2 秒的熱'); assert(!s.fast, '停火之後還是快的');
+    await test('不會過熱（V0.64.5）：連射 10 秒不會停；停火之後連射從頭算', () => {
+      set(); A.in.bits = IN.FIRE; run(room, sec(8)); A.evs.length = 0; run(room, sec(2)); near(ev(A, 'shot').length, 10, 1, '第 8 ~ 10 秒打了幾發'); assert(S(room, A).spool.fast, '連射久了反而變慢');
+      A.in.bits = 0; run(room, sec(1)); assert(!S(room, A).spool.fast, '停火之後還是快的');
       A.in.bits = IN.FIRE; A.evs.length = 0; run(room, sec(1)); assert(ev(A, 'shot').length <= 3, '停火再打應該從慢的開始'); A.in.bits = 0;
     });
 
@@ -282,8 +281,8 @@ const OX = 200, OY = 480;        // 牆的左邊、下面一大片空地
     });
     await test('戴著半邊面具的敵人（歌劇院）：標定照樣有效，但標定他的人看不到那個框——清單和事件在送出前拿掉；被標定的人自己照樣看得到', () => {
       set([[OX + 300, OY]]); X.lar = 30; A.in.aim = 0; A.in.d = 300; tap(room, A, C, 2); const t = S(room, X).tag; assert(t && t.o === A.id, '沒有標定 ' + J(t));
-      const veil = (p) => { const m = JSON.parse(J(p.snap)); m.e = [['Atg', X.id, A.id, 8], ['Abo', X.id, 1], ['Aoh', A.id]]; room.lamp = {}; try { room.larVeil(p, m); } finally { room.lamp = null; } return m; };      // 這個測試場不是歌劇院：直接叫送出前的那一步
-      const a = veil(A), x = veil(X); assert(A.snap.hdt && !a.hdt && a.e.length === 1 && a.e[0][0] === 'Aoh', '標定他的人不該看得到 ' + J([a.hdt, a.e])); assert(x.me.tg > 7 && x.e.some((e) => e[0] === 'Atg'), '他自己應該看得到');
+      const veil = (p) => { const m = JSON.parse(J(p.snap)); m.e = [['Atg', X.id, A.id, 8], ['Abo', X.id, 1], ['Abo', A.id, 1]]; room.lamp = {}; try { room.larVeil(p, m); } finally { room.lamp = null; } return m; };      // 這個測試場不是歌劇院：直接叫送出前的那一步
+      const a = veil(A), x = veil(X); assert(A.snap.hdt && !a.hdt && a.e.length === 1 && a.e[0][1] === A.id, '標定他的人不該看得到 ' + J([a.hdt, a.e])); assert(x.me.tg > 7 && x.e.some((e) => e[0] === 'Atg'), '他自己應該看得到');
       X.lar = 0; X.tgt = null; run(room, 1);
     });
     await test('被標定的人：隔著煙也看得到、畫面外也鎖得到，鎖定只要一半的時間', () => {

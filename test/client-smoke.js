@@ -3260,7 +3260,7 @@ function runHound(touch) {
   if (touch) { const fire = P.$('touch-fire'); P.pointer(fire, 'pointerdown', 24, 1180, 560); run(120); P.pointer(fire, 'pointerup', 24, 1180, 560); }
   else { const aim = () => { const d = PA.Game.debug(), k = d.scale / d.view.z; P.mouseMove((a.x - d.cam.x) * k, (a.y - d.cam.y) * k); }; run(6, aim); P.mouseDown(0); run(120, aim); P.mouseUp(0); }
   run(10); const shots = P.evlog.filter((e) => e[0] === 'shot' && e[1] === me.id).length;
-  check('自動砲：按住連射，砲聲和砲口火光都有，兩秒打出五發以上（後面變快），打得到人；砲管溫度那一行出現', ok(shots >= 5 && a.hp < hp0 && snd.includes('acshot') && !P.$('hud-lure-kh').classList.contains('hidden') && K.counts().made > 0), err() || JSON.stringify([shots, hp0 - a.hp, snd.slice(0, 5), K.counts()]));
+  check('自動砲：按住連射，砲聲和砲口火光都有，兩秒打出五發以上（後面變快），打得到人', ok(shots >= 5 && a.hp < hp0 && snd.includes('acshot') && K.counts().made > 0), err() || JSON.stringify([shots, hp0 - a.hp, snd.slice(0, 5), K.counts()]));
   if (!touch) { set(0); me.aim = 0; me.aimD = 120; me.kPressT[0] = room.time; run(50); check('Q：射出一顆煙霧彈，落地散開；技能格寫還剩 5 顆；自己人的煙標成看得穿', ok(me.car.smk === 5 && Net.smokes.length === 1 && Net.smokes[0].ours && /5/.test(P.text('hud-skill-0')) && snd.includes('smklaunch') && snd.includes('smkpop')), err() || JSON.stringify([me.car.smk, Net.smokes, P.text('hud-skill-0'), snd.slice(0, 6)])); }
   set(0); hd({ tag: a.id, t: 6 }); run(12); check('被標定：狀態列出現警告和剩下的秒數', ok(!P.$('hud-lure-kt').classList.contains('hidden') && /秒/.test(P.text('hud-lure-kt'))), err() || P.text('hud-lure-kt'));
   me.invulnUntil = 0; room.damage(me, a, 999, { kind: 'blast', w: 0, dir: Math.PI, kb: 0, stun: 0, x: me.x, y: me.y }); run(50);

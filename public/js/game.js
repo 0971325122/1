@@ -1376,7 +1376,7 @@
         if (WY) WY.onEvent(e, t, bctx(quiet));
         break;
       // 獵犬（V0.64；事件格式在 server/hound.js）
-      case 'Abo': case 'Aoh': case 'Adr': case 'Ain': case 'Aot': case 'Alk': case 'Aml': case 'Amx': case 'Asm': case 'Asb': case 'Atg': case 'Aar': case 'Abp': case 'Awk': case 'Asy':
+      case 'Abo': case 'Adr': case 'Ain': case 'Aot': case 'Alk': case 'Aml': case 'Amx': case 'Asm': case 'Asb': case 'Atg': case 'Aar': case 'Abp': case 'Awk': case 'Asy':
         if (KN) KN.onEvent(e, t, bctx(quiet));
         break;
       // 快樂玫瑰（V0.62；事件格式在 server/rose.js）
@@ -2447,7 +2447,7 @@
       // V0.27（巫女）：of 供奉幾層（undefined = 沒有這個被動）、mm [神樂, 無我, 被絲線束縛, 荒魂的火, 切換中 還剩幾秒]
       h.go = CO ? CO.hudOf(mm) : null;                    // V0.45（歌利亞）：請求、勇士歌利亞還剩幾秒、有沒有隊友（格式在 colossus.js 的 hudOf）
       h.wyrm = WY ? WY.hudOf(mm, t) : null;               // V0.63（林德蠕龍）：龍鱗、中毒、踩在毒液上（格式在 wyrmfx.js 的 hudOf）
-      h.kennel = KN ? KN.hudOf(mm) : null;                // V0.64（獵犬）：全速、砲管的熱、煙霧彈、鎖定、飛彈裝填、後門、乘客；坐在車上、被鎖定、被標定（格式在 kennel.js 的 hudOf）
+      h.kennel = KN ? KN.hudOf(mm) : null;                // V0.64（獵犬）：全速、煙霧彈、鎖定、飛彈裝填、後門、乘客；坐在車上、被鎖定、被標定（格式在 kennel.js 的 hudOf）
       h.bloom = BL ? BL.hudOf(mm) : null;                 // V0.62（快樂玫瑰）：身上的快感、狂喜與戒斷、定身；自己是快樂玫瑰：幾個人滿層了（格式在 bloom.js 的 hudOf）
       h.elegy = EL ? EL.hudOf(mm) : null;                 // V0.51（女妖）：淚水、下一發、身上的蝴蝶、不能回復（格式在 elegy.js 的 hudOf）
       h.mae = EN ? EN.hudOf(mm) : null;                   // V0.47（樂團指揮）：指揮台、完整演出、建議；我方敵方的樂章（格式在 ensemble.js 的 hudOf）

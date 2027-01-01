@@ -79,7 +79,7 @@ const EV = {
   obt: [1, 2], opg: null,
   // V0.51（女妖）：vtr / vcd / vkw / vsp 都是第 1 格
   vma: [1, 2], vml: [1, 2], vmd: [1, 2], vmi: [1, 2],
-  // V0.64（獵犬）：Abo / Aoh / Adr / Aar / Abp / Awk / Asy / Asm / Asb / Amx 都是第 1 格
+  // V0.64（獵犬）：Abo / Adr / Aar / Abp / Awk / Asy / Asm / Asb / Amx 都是第 1 格
   Alk: [1, 2], Atg: [1, 2], Ain: [1, 2], Aot: [1, 2], Aml: [1, 6],
   // V0.62（快樂玫瑰）：jbh / jrf 都是第 1 格；cs 的目標在 maskEvent 另外換
   jba: [1, 2], jbx: [1, 2], jpp: [1, 2],
