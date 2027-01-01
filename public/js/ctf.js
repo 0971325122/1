@@ -12,7 +12,7 @@
   'use strict';
   var PA = window.PA, CFG = PA.CFG, View = PA.View || { w: CFG.VIEW_W, h: CFG.VIEW_H }, TAU = Math.PI * 2;
   var COL = ['#ff6a5e', '#7fd4ff'], RING = ['#e8483f', '#6cc6f0'], DARK = ['#6e141c', '#1f5877'], LIGHT = ['#ffb0a0', '#d8f4ff'], INK = '#14121c', FONT = '"Noto Sans TC", "Microsoft JhengHei", sans-serif';
-  var store = {}, errSeen = {}, calls = {}, el = null, last = {}, pops = [], told = -1;
+  var store = {}, errSeen = {}, calls = {}, el = null, last = {}, pops = [], told = -1, spot = null;      // spot：自己在哪裡
 
   function Net() { return PA.Net; }
   function on() { var n = Net(); return !!(n && n.joined && n.mode && n.mode.ctf); }
@@ -73,7 +73,7 @@
   }
   // 扛在頭上：畫在所有人上面。看得到那個人就跟著他，看不到（暗掉、坐在車裡）就照旗子的位置
   function drawTop(g, cam, now, ents, lift) {
-    var F = flags(), t, i, e, q, x, y, p; if (!F) return;
+    var F = flags(), t, i, e, q, x, y, p; if (!F) return; for (i = 0; i < ents.length; i++) if (ents[i].me) spot = ents[i];
     for (t = 0; t < 2; t++) {
       q = F[t]; if (q[0] !== 1) continue; x = q[1]; y = q[2] - 24; for (i = 0; i < ents.length; i++) { e = ents[i]; if (e.id === q[3]) { x = e.x; y = e.y - 23 - (lift ? lift(e) : 0); } }
       if (inCam(cam, x, y, 40)) put(g, flag(t, Math.floor(now * 11) % 6), x, y);
@@ -83,7 +83,7 @@
     }
   }
   // 地圖有好幾層的（東京）：不在同一層就不指路，只在上方寫他在哪一層
-  function floorName(x, y) { var M = PA.MAP, me = Net().me, k; if (!M || !M.floorOf || !M.tokyo) return ''; k = M.floorOf(x, y); return me && k !== M.floorOf(me.x, me.y) && M.tokyo.floors[k] ? M.tokyo.floors[k].name : ''; }
+  function floorName(x, y) { var M = PA.MAP, me = spot, k; if (!M || !M.floorOf || !M.tokyo) return ''; k = M.floorOf(x, y); return me && k !== M.floorOf(me.x, me.y) && M.tokyo.floors[k] ? M.tokyo.floors[k].name : ''; }
   function overlay(og, k, cam, w, h, self) {
     var F = flags(), my = myTeam(), t, q; if (!F || !self || !self.alive || Net().match.state !== 1) return; var fs = Math.max(11, Math.round(k * 4.4)), mine = F[1 - my][0] === 1 && F[1 - my][3] === Net().myId;
     function arrow(x, y, text, color, side) {
@@ -136,6 +136,6 @@
   }
   PA.Ctf = {
     get on() { return on(); }, drawGround: guard('drawGround', drawGround, true), drawTop: guard('drawTop', drawTop, true), overlay: guard('overlay', overlay, true), update: guard('update', update), drawMap: guard('drawMap', drawMap, true), onEvent: guard('onEvent', onEvent),
-    reset: function () { pops = []; }, debug: { errs: errSeen, calls: calls, flag: flag, stand: stand, mark: mark, pops: function () { return pops.length; } }
+    reset: function () { pops = []; spot = null; }, debug: { errs: errSeen, calls: calls, flag: flag, stand: stand, mark: mark, pops: function () { return pops.length; } }
   };
 })();
