@@ -81,8 +81,9 @@
     back = look.knight || (C.mountedOfBits(e.ps || 0) && ch.rider) ? 11 : big ? 5 : look.size > 1 ? 4 : 2;
     put(g, flag(teamOf(e.id), (dir + 4) % 8, big ? 1 : 0, f), x - Math.cos(a) * back, y - Math.sin(a) * back);
   }
+  function bare(e) { return C.at(e.ch || 0).look.head === 'ruyi'; }      // 如意（V0.68，使用者指定）：隊伍顏色只用腳下的圈，身上不插旗
   function under(g, e, v, now, x, y, ch, pose, dir) { if (!skip(e) && ch.stand && dir === 2) flagAt(g, e, ch, x, y, dir, v, now); }      // 站著的大圖正面朝我們：旗子在身體後面
-  function over(g, e, v, now, x, y, ch, pose, dir) { if (!skip(e) && !(ch.stand && dir === 2)) flagAt(g, e, ch, x, y, dir, v, now); }
+  function over(g, e, v, now, x, y, ch, pose, dir) { if (!skip(e) && !bare(e) && !(ch.stand && dir === 2)) flagAt(g, e, ch, x, y, dir, v, now); }
   function drawGround(g, cam, now, ents) {
     if (!on()) return;
     for (var i = 0; i < ents.length; i++) {

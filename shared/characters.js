@@ -588,7 +588,7 @@
   // 預設數值：和 shared/config.js 的 MAX_HP、BASE_SPEED、STAMINA_* 相同（V0.3 以前每個人都是這組）
   var BASE_STATS = { hp: 100, speed: 80, stamina: 100, staminaRegen: 24, staminaDrain: 36, hitR: 6 };      // hitR（V0.9.4）= shared/config.js 的 HIT_R
   var BASE_LOOK = { head: null, skin: null, hair: null, boots: null, pack: null, accent: null, build: 1, coat: null, longCoat: null, hoses: null, sheath: null, cape: null, lining: null, size: 1, plate: null, robe: null, float: null, rags: null, reach: null, souls: null, tall: null, shirt: null, vest: null, vestTrim: null, pants: null, cig: null, pockets: null, trim: null, knight: null, glow: null, flame: null };      // flame（V0.16）：槍身上火焰的顏色
-  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak', 'wolf', 'regal', 'headless', 'succubus', 'marksman', 'skinwalker', 'serpent', 'yulefiend', 'miko', 'fortuna', 'priest', 'phantom', 'goliath', 'maestro', 'paragon', 'banshee', 'rose', 'lindworm', 'hound', 'lunar', 'imperial'];      // 'headless'（V0.11 杜拉罕）：沒有頭，頸部的斷口冒著火（48×48 的圖，public/js/rider.js）；'succubus'（V0.12 魅魔，public/js/lilim.js）；'marksman'（V0.16 魔彈射手，public/js/marksman.js）
+  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak', 'wolf', 'regal', 'headless', 'succubus', 'marksman', 'skinwalker', 'serpent', 'yulefiend', 'miko', 'fortuna', 'priest', 'phantom', 'goliath', 'maestro', 'paragon', 'banshee', 'rose', 'lindworm', 'hound', 'lunar', 'imperial', 'ruyi'];      // 'headless'（V0.11 杜拉罕）：沒有頭，頸部的斷口冒著火（48×48 的圖，public/js/rider.js）；'succubus'（V0.12 魅魔，public/js/lilim.js）；'marksman'（V0.16 魔彈射手，public/js/marksman.js）
   // 每一種技能的欄位與預設值
   // V0.9.5：'crusade'（衝鋒連錘）和 'sever'（它的強化版）欄位一樣；pin* / leap* / slam* 填 0 就沒有那一段
   var CRUSADE_DEF = {
@@ -3464,6 +3464,19 @@
       cooldown: 45, duration: 7, speed: 104, taken: 0.7, damageAdd: 6, attackSpeed: 1.3, force: 1.5, hitStun: 0.3,
       icon: ['.....r......', '....rr..r...', '.r..rfr.rr..', '.rr.rffrrfr.', '.rfrfwffrfr.', 'rrffkkkkffrr', 'rffkrkkrkffr', 'rfkkkkkkkkfr', 'rfkkrrrrkkfr', '.rfkkkkkkfr.', '..rffkkffr..', '....rrrr....']
     }]
+  });
+  // ------------------------------------------------------------------ 如意（V0.68，正式角色，編號 53）：沒有攻擊能力的輔助。伺服器邏輯在 server/ruyi.js，角色圖在 public/js/ruyi.js
+  CHARACTERS.push({
+    id: 'ruyi', name: '如意', en: 'Ruyi', silent: true,      // silent = 走路沒有聲音
+    desc: '一團人形的光。沒有臉，走過的地方也沒有聲音；只有站在他身邊的人聽得見，有一張看不見的琴一直在彈。他從來不傷人——他只是把知音一個一個記在弦上，弦斷的那一天，就把自己也還給他們。',
+    stats: { hp: 90, speed: 96 },                        // 生命 90；移速 = 80 × 1.2
+    weapons: ['openhand'],                               // 沒有普攻
+    look: {
+      head: 'ruyi', tall: true, float: true,             // 飄著走：不揚塵、影子淡
+      skin: '#ffffff', trim: '#dcebff', glow: '#8fb6e6', // 身體的白、邊緣柔光的內圈與外圈
+      accent: '#9cc4f4'                                  // 裂開時縫裡的光
+    },
+    skills: [null, null, null]
   });
   // ==================================================================
 

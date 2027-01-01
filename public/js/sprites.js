@@ -1056,9 +1056,10 @@
     var ho = look.head === 'hound' && !!PA.Hound;         // 獵犬（V0.64，public/js/hound.js）：64×64，車身和砲塔朝同一邊的圖（大廳、頭像用；對戰裡由 kennel.js 分開畫）
     var sp = look.head === 'serpent' && !!PA.Serpent;     // 環繞世界之蛇（V0.19，public/js/serpent.js）：黑影的邊是青綠的
     var ig = look.head === 'imperial' && !!PA.Imperial;   // 禁軍（V0.67，public/js/imperial.js）：黑影的邊是暗紅的；tag 留著給暴怒的紅光用
+    var ry = look.head === 'ruyi' && !!PA.Ruyi;           // 如意（V0.68，public/js/ruyi.js）：一團人形的光。身體本來就是全白，所以「閃白」改成閃淡藍；黑影也只是一層半透明的光
     var lk = look.head === 'lunar' && !!PA.Lunar;         // 月面騎士（V0.66，public/js/lunar.js）：黑影的邊是月白的
     var lw = look.head === 'lindworm' && !!PA.Wyrm;       // 林德蠕龍（V0.63，public/js/wyrm.js）：只有頭和前爪，身體另外畫（wyrmBody）；圖集的後一半是龍鱗掉光的樣子；黑影的邊是毒液的綠
-    var T = (ig ? PA.Imperial : lk ? PA.Lunar : lw ? PA.Wyrm : hl ? PA.Rider : (li ? PA.Lilim : (mm ? PA.Marksman : (sw ? PA.Skinwalker : (sp ? PA.Serpent : (yf ? PA.Yulefiend : (mi ? PA.Miko : (fo ? PA.Fortuna : (pr ? PA.Priest : (pm ? PA.Phantom : (mo ? PA.Maestro : (ba ? PA.Banshee : (ro ? PA.Rose : (ho ? PA.Hound : PA.Tall)))))))))))))).build(look), n = T.cell, total = T.w * T.h, i, x, y, k;
+    var T = (ry ? PA.Ruyi : ig ? PA.Imperial : lk ? PA.Lunar : lw ? PA.Wyrm : hl ? PA.Rider : (li ? PA.Lilim : (mm ? PA.Marksman : (sw ? PA.Skinwalker : (sp ? PA.Serpent : (yf ? PA.Yulefiend : (mi ? PA.Miko : (fo ? PA.Fortuna : (pr ? PA.Priest : (pm ? PA.Phantom : (mo ? PA.Maestro : (ba ? PA.Banshee : (ro ? PA.Rose : (ho ? PA.Hound : PA.Tall)))))))))))))).build(look), n = T.cell, total = T.w * T.h, i, x, y, k;
     var sheet = mk(T.w, T.h), g = ctxOf(sheet), img = g.createImageData(T.w, T.h), d = img.data;
     var white = mk(T.w, T.h), gw = ctxOf(white), wimg = gw.createImageData(T.w, T.h), wd = wimg.data;
     var dark = mk(T.w, T.h), gd = ctxOf(dark), dimg = gd.createImageData(T.w, T.h), dd = dimg.data;
@@ -1066,9 +1067,10 @@
     for (i = 0; i < total; i++) {
       if (!T.solid[i]) continue;
       k = i * 4; x = i % T.w; y = (i / T.w) | 0;
-      wd[k] = wd[k + 1] = wd[k + 2] = wd[k + 3] = 255;
+      wd[k] = wd[k + 1] = wd[k + 2] = wd[k + 3] = 255; if (ry) { wd[k] = 128; wd[k + 1] = 178; wd[k + 2] = 240; }
       var edge = x % n === 0 || x % n === n - 1 || y % n === 0 || y % n === n - 1 || !T.solid[i - 1] || !T.solid[i + 1] || !T.solid[i - T.w] || !T.solid[i + T.w];
-      if (mm) { dd[k] = edge ? 63 : 8; dd[k + 1] = edge ? 107 : 12; dd[k + 2] = edge ? 255 : 30; dd[k + 3] = 255; }
+      if (ry) { dd[k] = edge ? 220 : 143; dd[k + 1] = edge ? 235 : 182; dd[k + 2] = edge ? 255 : 230; dd[k + 3] = edge ? 220 : 120; }      // V0.68
+      else if (mm) { dd[k] = edge ? 63 : 8; dd[k + 1] = edge ? 107 : 12; dd[k + 2] = edge ? 255 : 30; dd[k + 3] = 255; }
       else if (hl) { dd[k] = edge ? 95 : 10; dd[k + 1] = edge ? 180 : 16; dd[k + 2] = edge ? 255 : 36; dd[k + 3] = 255; }
       else if (li) { dd[k] = edge ? 255 : 26; dd[k + 1] = edge ? 111 : 10; dd[k + 2] = edge ? 181 : 30; dd[k + 3] = 255; }
       else if (yf) { dd[k] = edge ? 192 : 14; dd[k + 1] = edge ? 32 : 10; dd[k + 2] = edge ? 44 : 14; dd[k + 3] = 255; }
@@ -1087,7 +1089,7 @@
       else { dd[k] = edge ? 138 : 14; dd[k + 1] = edge ? 92 : 10; dd[k + 2] = edge ? 200 : 24; dd[k + 3] = 255; }
     }
     g.putImageData(img, 0, 0); gw.putImageData(wimg, 0, 0); gd.putImageData(dimg, 0, 0); keep(sheet, d, T.w, T.h, 0, 0);
-    return { sheet: sheet, white: white, dark: dark, cell: n, tall: true, ax: T.ax, ay: T.ay, up: T.up || 0, ring: T.ring || 15, cig: T.cig, head: T.head, poses: T.poses, info: T.info || null, rider: hl, lilim: li, marksman: mm, skinwalker: sw, serpent: sp, yulefiend: yf, miko: mi, fortuna: fo, phantom: pm, banshee: ba, rose: ro, hound: ho, wyrm: lw, lunar: lk, imperial: ig, tag: ig ? T.tag : null, half: T.half || 0, maestro: mo, float: T.float || 0 };      // lilim（V0.12）：info[方向][姿勢] = 頭、眼睛、手、尾巴尖、翼尖的位置；float = 第二型態離地漂浮抬高幾個像素
+    return { sheet: sheet, white: white, dark: dark, cell: n, tall: true, ax: T.ax, ay: T.ay, up: T.up || 0, ring: T.ring || 15, cig: T.cig, head: T.head, poses: T.poses, info: T.info || null, rider: hl, lilim: li, marksman: mm, skinwalker: sw, serpent: sp, yulefiend: yf, miko: mi, fortuna: fo, phantom: pm, banshee: ba, rose: ro, hound: ho, wyrm: lw, lunar: lk, imperial: ig, ruyi: ry, tag: ig ? T.tag : null, half: T.half || 0, maestro: mo, float: T.float || 0 };      // lilim（V0.12）：info[方向][姿勢] = 頭、眼睛、手、尾巴尖、翼尖的位置；float = 第二型態離地漂浮抬高幾個像素
   }
 
   /*
@@ -1189,6 +1191,8 @@
   }
   // 禁軍（V0.67）倒在地上的樣子：像素由 public/js/imperial.js 算好
   function drawImperialDown(c, look, dead) { var D = PA.Imperial.down(look, dead), g = ctxOf(c), im = g.createImageData(D.w, D.h); im.data.set(D.data); g.putImageData(im, 0, 0); }
+  // 如意（V0.68）倒在地上的樣子：像素由 public/js/ruyi.js 算好
+  function drawRuyiDown(c, look, dead) { var D = PA.Ruyi.down(look, dead), g = ctxOf(c), im = g.createImageData(D.w, D.h); im.data.set(D.data); g.putImageData(im, 0, 0); }
   // 月面騎士（V0.66）倒在地上的樣子：仰躺、頭在右邊，銀白的板甲（V0.66.2）、兩片亮邊的肩甲，胸口一點乳白（死了就混濁）；盾掉在上面、劍落在下面
   function drawLunarDown(r, look, dead) {      // 畫布是 20×14
     var K0 = '#8b93a4', K1 = look.lining || '#3a3f4c', T0 = look.trim || '#f0f4fa', P0 = look.coat || '#b9c1d0', G0 = dead ? '#9ea6b0' : (look.vest || '#dfe6ee'), S0 = look.vestTrim || '#8f9bb2', H0 = look.hair || '#cdd4e0', B0 = look.boots || '#98a1b2', N0 = look.pants || '#a6afbf';      // V0.66.2：銀白的板甲
@@ -1437,6 +1441,7 @@
     if (look && look.tall && look.head === 'phantom') { drawPhantomDown(r, look, true); return c; }      
     if (look && look.tall && look.head === 'lindworm') { drawWyrmDown(r, look, true); return c; }      // 林德蠕龍（V0.63）
     if (look && look.tall && look.head === 'rose') { drawRoseDown(r, look, true); return c; }      // 快樂玫瑰（V0.62）
+    if (look && look.tall && look.head === 'ruyi' && PA.Ruyi) { drawRuyiDown(c, look, true); return c; }      // 如意（V0.68）
     if (look && look.tall && look.head === 'imperial' && PA.Imperial) { drawImperialDown(c, look, true); return c; }      // 禁軍（V0.67）
     if (look && look.tall && look.head === 'lunar') { drawLunarDown(r, look, true); return c; }      // 月面騎士（V0.66）
     if (look && look.tall && look.head === 'hound') { drawHoundDown(r, look, true); return c; }      // 獵犬（V0.64）
@@ -1512,6 +1517,7 @@
     if (look && look.tall && look.head === 'phantom') { drawPhantomDown(r, look, false); return c; }
     if (look && look.tall && look.head === 'lindworm') { drawWyrmDown(r, look, false); return c; }      // 林德蠕龍（V0.63）
     if (look && look.tall && look.head === 'rose') { drawRoseDown(r, look, false); return c; }      // 快樂玫瑰（V0.62）
+    if (look && look.tall && look.head === 'ruyi' && PA.Ruyi) { drawRuyiDown(c, look, false); return c; }      // 如意（V0.68）
     if (look && look.tall && look.head === 'imperial' && PA.Imperial) { drawImperialDown(c, look, false); return c; }      // 禁軍（V0.67）
     if (look && look.tall && look.head === 'lunar') { drawLunarDown(r, look, false); return c; }      // 月面騎士（V0.66）
     if (look && look.tall && look.head === 'hound') { drawHoundDown(r, look, false); return c; }      // 獵犬（V0.64）

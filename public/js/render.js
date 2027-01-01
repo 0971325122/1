@@ -63,6 +63,7 @@
     if (c.look.head === 'phantom' && PA.Masque) return PA.Masque.lift();      /* 魅影（V0.43） */
     if (c.look.head === 'lindworm' && PA.WyrmFX) return PA.WyrmFX.lift();      /* 林德蠕龍（V0.63） */
     if (c.look.head === 'rose' && PA.Bloom) return PA.Bloom.lift();      /* 快樂玫瑰（V0.62） */
+    if (c.look.head === 'ruyi' && PA.Qin) return PA.Qin.lift();      /* 如意（V0.68） */
     if (c.look.head === 'imperial' && PA.Bulwark) return PA.Bulwark.lift();      /* 禁軍（V0.67） */
     if (c.look.head === 'lunar' && PA.Moonlit) return PA.Moonlit.lift();      /* 月面騎士（V0.66） */
     if (c.look.head === 'hound' && PA.Kennel) return PA.Kennel.lift();      /* 獵犬（V0.64） */
@@ -88,6 +89,7 @@
     if (charOf(e).look.head === 'phantom' && PA.Masque) { var hp1 = PA.Masque.pose(e, v, now, fl, charOf(e)); if (hp1 >= 0) return hp1; }      // 魅影（V0.43）：姿勢表在 public/js/phantom.js
     if (charOf(e).look.head === 'lindworm' && PA.WyrmFX) { var wy1 = PA.WyrmFX.pose(e, v, now, fl, charOf(e)); if (wy1 >= 0) return wy1; }      // 林德蠕龍（V0.63）：姿勢表在 public/js/wyrm.js（後一半是龍鱗掉光的樣子）
     if (charOf(e).look.head === 'rose' && PA.Bloom) { var ro1 = PA.Bloom.pose(e, v, now, fl, charOf(e)); if (ro1 >= 0) return ro1; }      // 快樂玫瑰（V0.62）：姿勢表在 public/js/rose.js
+    if (charOf(e).look.head === 'ruyi' && PA.Qin) { var ry1 = PA.Qin.pose(e, v, now, fl); if (ry1 >= 0) return ry1; }      // 如意（V0.68）：姿勢表在 public/js/ruyi.js
     if (charOf(e).look.head === 'imperial' && PA.Bulwark) { var ig1 = PA.Bulwark.pose(e, v, now, fl); if (ig1 >= 0) return ig1; }      // 禁軍（V0.67）：姿勢表在 public/js/imperial.js
     if (charOf(e).look.head === 'lunar' && PA.Moonlit) { var lk1 = PA.Moonlit.pose(e, v, now, fl, charOf(e)); if (lk1 >= 0) return lk1; }      // 月面騎士（V0.66）：姿勢表在 public/js/lunar.js
     if (charOf(e).look.head === 'banshee' && PA.Elegy) { var by1 = PA.Elegy.pose(e, v, now, fl, charOf(e)); if (by1 >= 0) return by1; }      // 女妖（V0.51）：姿勢表在 public/js/banshee.js
@@ -1008,6 +1010,7 @@
     } else if (alH > 0) { g.fillStyle = 'rgba(10,8,16,0.4)'; g.fillRect(x - 7, y + 7, 15, 3); g.fillRect(x - 5, y + 10, 11, 1); }      // 升空（V0.9.4）：影子留在地上、小一點
     else if (ch.rider && PA.CHARACTERS.mountedOfBits(e.ps || 0)) { g.fillStyle = 'rgba(10,8,16,0.4)'; FX.pdisc(g, x + Math.round(Math.cos(e.aim) * 7) + 1, y + Math.round(Math.sin(e.aim) * 7) + 3, 8); FX.pdisc(g, x - Math.round(Math.cos(e.aim) * 8) + 1, y - Math.round(Math.sin(e.aim) * 8) + 3, 9); }      // 騎在馬上（V0.11）：影子在整匹馬底下
     else if (ch.wyrm) { g.fillStyle = 'rgba(10,8,16,0.36)'; FX.pdisc(g, x + 1, y + 3, 9); }      // 林德蠕龍（V0.63）：頭和前爪底下一圈；身體在地面那一層另外畫（wyrmfx.js）
+    else if (ch.ruyi) { g.fillStyle = 'rgba(190,216,250,0.07)'; FX.pdisc(g, x, y + 3, 17); FX.pdisc(g, x, y + 3, 12); }      // 如意（V0.68）：沒有影子，腳下是一圈很淡的光
     else if (ch.hound) { /* 獵犬（V0.64）：影子跟著車身轉，和車身一起畫（kennel.js 的 body） */ }
     else if (ch.serpent) { /* 環繞世界之蛇（V0.19）：影子是一條盤起來的巨蛇，在地面層就畫好了（leviathan.js） */ }
     else if (ch.knight) { g.fillStyle = 'rgba(10,8,16,0.4)'; FX.pdisc(g, x - Math.round(Math.cos(e.aim) * 6) + 1, y - Math.round(Math.sin(e.aim) * 6) + 2, 10); }      // 俯視的半人馬（V0.9.5）：影子在整個身體底下
@@ -1671,6 +1674,7 @@
         if (PA.Quartet && PA.Quartet.kindOf(PA.CHARACTERS.at(c.ch || 0)) && PA.Quartet.corpse(g, c, now, S.char(c.color, c.ch, c.qLv || 0))) continue;      // 吸血鬼、溫迪戈、巫妖、利刃（V0.37）：逐格倒下
         if (PA.WyrmFX && PA.CHARACTERS.at(c.ch || 0).look.head === 'lindworm' && PA.WyrmFX.corpse(g, c, now, S.char(c.color, c.ch))) continue;      // 林德蠕龍（V0.63）：身體從尾巴開始一節一節癱下來，頭最後才落地
         if (PA.Bloom && PA.CHARACTERS.at(c.ch || 0).look.head === 'rose' && PA.Bloom.corpse(g, c, now, S.char(c.color, c.ch))) continue;      // 快樂玫瑰（V0.62）：逐格倒下
+        if (PA.Qin && PA.CHARACTERS.at(c.ch || 0).look.head === 'ruyi' && PA.Qin.corpse(g, c, now, S.char(c.color, c.ch))) continue;      // 如意（V0.68）：散成光
         if (PA.Bulwark && PA.CHARACTERS.at(c.ch || 0).look.head === 'imperial' && PA.Bulwark.corpse(g, c, now, S.char(c.color, c.ch))) continue;      // 禁軍（V0.67）：逐格倒下
         if (PA.Moonlit && PA.CHARACTERS.at(c.ch || 0).look.head === 'lunar' && PA.Moonlit.corpse(g, c, now, S.char(c.color, c.ch))) continue;      // 月面騎士（V0.66）：逐格倒下
         if (PA.Kennel && PA.CHARACTERS.at(c.ch || 0).look.head === 'hound' && PA.Kennel.corpse(g, c, now)) continue;      // 獵犬（V0.64）：殘骸，綠燈一盞一盞滅掉

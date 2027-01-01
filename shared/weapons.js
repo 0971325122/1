@@ -731,6 +731,13 @@
       braceMoveMult: 0.6, braceKnockback: 0,
       guardBreakStun: 0,
       arcColor: '#aeb6c6', arcColor2: '#ffffff'
+    },
+    // ------------------------------------------------------------ 如意（V0.68；伺服器邏輯在 server/ruyi.js）
+    // 空手：沒有普攻（inert = 按攻擊鍵沒有作用）。每個角色都要有一把武器，所以放一把不能揮的；數字只是讓讀武器資料的地方不會出錯
+    {
+      id: 'openhand', name: '空手', type: 'melee', key: 0, charOnly: 'ruyi', body: true, inert: true, trait: '如意專屬・沒有普攻，左鍵沒有作用',
+      damage: 0, range: 1, arc: 1, cooldown: 1, windup: 0.1, active: 0.05,
+      knockback: 0, stun: 0, moveMult: 1.0, swingMoveMult: 1.0, arcColor: '#ffffff'
     }
   ];
   // 武器的 bleed 換算成流血那一套用的欄位（server/room.js 的 applyBleed）

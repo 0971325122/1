@@ -1396,7 +1396,8 @@ class Room {
     } else {
       // 按住會連續揮；只點一下也一定算數（按下的瞬間有記下來，就算那筆輸入和下一筆擠在同一個 tick 也不會漏）
       const want = (bits & IN.FIRE) !== 0 || (p.firePressT >= 0 && now - p.firePressT <= FIRE_BUFFER);
-      if (want && p.blocking && w.braceLock) p.firePressT = -1;     // V0.67：舉著盾的時候不能揮（鐧）
+      if (want && w.inert) p.firePressT = -1;                       // V0.68：空手——沒有普攻（如意）
+      else if (want && p.blocking && w.braceLock) p.firePressT = -1;     // V0.67：舉著盾的時候不能揮（鐧）
       else if (want && p.thrown && w.charOnly) p.firePressT = -1;        // 專屬武器擲出去了還沒飛回來：不能攻擊（盾照樣可以舉）
       else if (want && !p.swing && now >= p.nextFire[p.w]) {
         p.firePressT = -1;
