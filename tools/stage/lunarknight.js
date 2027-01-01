@@ -5,6 +5,7 @@
  *              石頭先透出一點藍，他抬頭、起身，把盾提到身前，手按上劍首；胸口和盾面的月長石一階一階亮成藍白
  *   停留 32 格（頭尾接得起來）：持盾站定。呼吸、衣襬輕輕擺，兩顆月長石的光一明一暗
  *   出戰 16 格：手離開劍首、伸到肩後抽出對折的長槍，槍在頭上翻開、鎖直；側身引槍，擲出——一道筆直的月白光痕橫過畫面，收黑
+ * 盔甲是厚重的銀白板甲（V0.66.1，使用者指定），站起來之後閃著光：星芒、掃過的亮帶、身體外面一圈淡光（shine）。
  * 色階是冷的灰，代表色只給月長石和擲出去的那一道光。模型在 lunarknight-body.js。
  */
 const E = require('./engine.js'), B = require('./lunarknight-body.js'), { glow, finish, fadeIn, fadeOut, step } = require('./kit.js'), { W, H, N, clamp, mix, smooth, fbm, n3, rng, project, norm3, add3, Scene, T } = E;
@@ -72,7 +73,7 @@ function sky(cam) { return once('sky', [cam.p, cam.look], () => {
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const p = y * W + x; if (y > hz + 3) { L[p] = FOGL; continue; }
     const v = (hz - y) / 180, dx = x + 0.5 - m[0], dy = y + 0.5 - m[1], d = Math.hypot(dx, dy) / R; let l = 0.03 + 0.09 * Math.exp(-v * 5.5) + 0.12 * Math.exp(-Math.max(0, d - 1) * 3.2);
-    if (d < 1.01) { const u = dx / R, w = dy / R, mare = fbm(u * 2.1 + 5, w * 2.1 + 2, 1.7), lit = 0.64 + 0.16 * Math.sqrt(Math.max(0, 1 - d * d)) - smooth(0.5, 0.66, mare) * 0.1 + (fbm(u * 8, w * 8, 4) - 0.5) * 0.05; l = mix(l, lit, clamp((1.01 - d) * R * 0.7)); }
+    if (d < 1.01) { const u = dx / R, w = dy / R, mare = fbm(u * 2.1 + 5, w * 2.1 + 2, 1.7), lit = 0.43 + 0.13 * Math.sqrt(Math.max(0, 1 - d * d)) - smooth(0.5, 0.66, mare) * 0.1 + (fbm(u * 8, w * 8, 4) - 0.5) * 0.05; l = mix(l, lit, clamp((1.01 - d) * R * 0.7)); }
     // 地平線上一道低低的山脊，月亮的下緣沉在後面
     const ridge = hz - (5 + 13 * fbm(x / 95 + 3, 1, 2) + 5 * fbm(x / 21, 4, 1) + 9 * Math.exp(-Math.pow((x - 520) / 70, 2)) + 6 * Math.exp(-Math.pow((x - 110) / 50, 2)));
     if (y > ridge) l = mix(0.15, FOGL * 0.82, smooth(ridge, hz + 3, y)) + (n3(x / 6, y / 3, 2) - 0.5) * 0.03;
@@ -89,13 +90,52 @@ function streak(out, cam, a, b, k, wide, gap, seed) {
     for (let Y = Math.floor(cy - w * 3.4); Y <= Math.ceil(cy + w * 3.4); Y++) { if (Y < 0 || Y >= H) continue; const e = Math.abs(Y + 0.5 - cy) / w, p = Y * W + X, v = e < 1 ? k : e < 2 ? k * 0.56 : k * 0.3 * Math.max(0, 1 - (e - 2) / 1.4); if (v > out.A[p]) out.A[p] = v; out.L[p] = Math.max(out.L[p], 0.2 * k * Math.max(0, 1 - e / 3.4)); } }
 }
 
-const LOOK = { fill: { d: [0.5, 0.1, 0.9], i: 0.2 }, rim: { d: [0.15, 0.45, -0.88], i: 1.25 }, amb: 0.3, ground, gmat: 0.76, gkey: 0.82, gamb: 1.0, fog: { k: 0.045, l: FOGL, from: 7 }, far: 60 };
+/*
+ * 銀白盔甲的光芒（V0.66.1）：三樣都是每一格重新算的
+ *   一道亮帶從左上往右下掃過整個人（只有本來就亮的甲片會亮，縫隙照樣暗）：登場起身之後一次、停留一輪一次、擲槍前一次
+ *   星芒：盔甲上最亮的那幾點輪流閃，六格一個循環（點 → 小十字 → 大十字加斜的 → 大十字 → 小十字 → 點）
+ *   身體外面一圈很淡的光
+ * 停留的時間表用「第幾格 mod 32」，頭尾接得起來。
+ */
+const SWEEP = { in: [30, 44], stay: [6, 20], out: [0, 7] };
+const GLINT = {
+  in: [['rim', 24, 13], ['paulR', 29, 17], ['brow', 33, 15], ['chest', 36, 12], ['paulL', 38, 17], ['kneeL', 41, 12]],
+  stay: [['paulR', 1, 15], ['brow', 7, 13], ['rim', 11, 15], ['paulL', 15, 14], ['kneeL', 19, 11], ['chest', 23, 11], ['low', 26, 12]],
+  out: [['rim', 1, 14], ['brow', 4, 13], ['paulL', 7, 17], ['kneeL', 9, 12], ['low', 10, 11]]
+};
+function star(out, x, y, r, k) {
+  const add = (X, Y, v) => { if (X >= 0 && Y >= 0 && X < W && Y < H) { const p = Y * W + X; out.L[p] = Math.max(out.L[p], v); out.A[p] = 0; } };
+  for (let d = -r; d <= r; d++) { const v = k * (1 - Math.abs(d) / (r + 1) * 0.55); add(x + d, y, v); add(x, y + d, v); if (Math.abs(d) < r * 0.3) { add(x + d, y + 1, v * 0.9); add(x + 1, y + d, v * 0.9); } }
+  for (let d = 1; d <= r * 0.34; d++) for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) add(x + a * d, y + b * d, k * 0.8);
+  glow(out, x, y, r * 1.5, 0.3 * k, 0);
+}
+function shine(out, cam, I, seg, f, lit) {
+  const mid = project(cam, I.chest.p([0, -0.1, 0])), R = mid[3] * 1.05, x0 = Math.max(0, Math.floor(mid[0] - R)), x1 = Math.min(W, Math.ceil(mid[0] + R)), sw = SWEEP[seg], u = (f - sw[0]) / (sw[1] - sw[0]);
+  for (let y = 0; y < H; y++) for (let x = x0; x < x1; x++) { const p = y * W + x; if (out.M[p] > 60 && Math.abs(out.Z[p] - mid[2]) < 1.1) { const l = out.L[p], v = l < 0.16 ? l : Math.min(0.97, 0.16 + Math.pow((Math.min(1, l) - 0.16) / 0.84, 0.78) * 0.84); out.L[p] = mix(l, v, lit); } }      // 中間調往上推：甲片是銀白的，縫隙照樣暗
+  if (u >= 0 && u <= 1) { const c = mix(-1.25, 1.25, u); for (let y = 0; y < H; y++) for (let x = x0; x < x1; x++) { const p = y * W + x; if (out.M[p] < 128 || out.L[p] < 0.22 || Math.abs(out.Z[p] - mid[2]) > 0.75) continue; const q = ((x - mid[0]) + (y - mid[1]) * 0.55) / mid[3] - c, b = Math.max(0, 1 - Math.abs(q) / 0.15); out.L[p] = Math.min(1, out.L[p] + b * 0.45 * smooth(0.2, 0.55, out.L[p])); } }
+  for (const [n, t0, r] of GLINT[seg]) {
+    const k = f - t0; if (k < 0 || k > 5) continue; const c = project(cam, I.shine[n]), cx = Math.round(c[0]), cy = Math.round(c[1]); let bx = -1, by = 0, bv = 0.3;
+    for (let y = cy - 9; y <= cy + 9; y++) for (let x = cx - 9; x <= cx + 9; x++) { if (x < 0 || y < 0 || x >= W || y >= H) continue; const p = y * W + x, v = out.L[p] - Math.hypot(x - cx, y - cy) * 0.012; if (out.M[p] > 128 && v > bv) { bv = v; bx = x; by = y; } }
+    if (bx >= 0) star(out, bx, by, Math.max(1, Math.round(r * [0.2, 0.6, 1, 0.8, 0.45, 0.15][k])), [0.8, 1, 1, 1, 0.95, 0.75][k]);
+  }
+  // 身體外面的光：離人越近越亮（只加在背景上）
+  if (lit > 0.05) { const B0 = aura(out, x0, x1); for (let p = 0; p < N; p++) if (B0[p] > 0 && out.M[p] < 128) out.L[p] = Math.min(1, out.L[p] + B0[p] * 0.5 * lit); }
+}
+// 人的輪廓往外糊開（兩次方框模糊），地上的石頭不算
+function aura(out, x0, x1) {
+  const r = 11, a = new Float32Array(N), b = new Float32Array(N); for (let y = 0; y < H; y++) for (let x = x0; x < x1; x++) { const p = y * W + x; a[p] = out.M[p] > 128 && Math.abs(out.Z[p] - 5.3) < 1.6 && Math.abs(x - (x0 + x1) / 2) < (x1 - x0) * 0.42 ? 1 : 0; }
+  for (let n = 0; n < 2; n++) { for (let y = 0; y < H; y++) { let t = 0; for (let x = -r; x < W; x++) { if (x + r < W) t += a[y * W + x + r]; if (x - r - 1 >= 0) t -= a[y * W + x - r - 1]; if (x >= 0) b[y * W + x] = t / (2 * r + 1); } } for (let x = 0; x < W; x++) { let t = 0; for (let y = -r; y < H; y++) { if (y + r < H) t += b[(y + r) * W + x]; if (y - r - 1 >= 0) t -= b[(y - r - 1) * W + x]; if (y >= 0) a[y * W + x] = t / (2 * r + 1); } } }
+  return a;
+}
+
+const LOOK = { fill: { d: [0.35, 0.15, 0.95], i: 0.36 }, rim: { d: [0.15, 0.45, -0.88], i: 1.25 }, amb: 0.44, ground, gmat: 0.76, gkey: 0.82, gamb: 0.68, fog: { k: 0.045, l: FOGL, from: 7 }, far: 60 };
 function draw(seg, f, o) {
   o = o || {}; const cam = camAt(seg === 'in' ? f : SEG.in), P = seg === 'in' ? poseIn(f) : seg === 'stay' ? poseStay(f) : poseOut(f), out = E.frame(), S = B.body(P), I = S.info;
   if (seg === 'out' && (f === HIT || f === HIT + 1)) cam.shift = f === HIT ? [-4, 2] : [2, -1];
   out.L.set(sky(cam)); rocks(S);
   const lit = seg === 'in' ? smooth(6, 40, f) : 1;      // 一開始只有背後的月光，月長石亮起來，正面才有光
-  E.render(S, cam, Object.assign({}, LOOK, { ss: o.ss || 1, key: { d: [-0.5, 0.8, 0.55], i: mix(0.42, 0.95, lit), soft: 8 }, gkey: 0.82 * 0.95 / mix(0.42, 0.95, lit) }), out);
+  E.render(S, cam, Object.assign({}, LOOK, { ss: o.ss || 1, key: { d: [-0.5, 0.8, 0.55], i: mix(0.36, 0.66, lit), soft: 8 }, fill: { d: LOOK.fill.d, i: mix(0.1, LOOK.fill.i, lit) }, amb: mix(0.3, LOOK.amb, lit), gamb: 0.3 / mix(0.3, LOOK.amb, lit), gkey: 0.82 * 0.95 / mix(0.36, 0.66, lit) }), out);
+  shine(out, cam, I, seg, f, lit);
   // 月長石旁邊一圈淡淡的光（石頭被擋住的時候不畫）
   for (const [q, k, r] of [[I.stoneC, P.lu, 0.11], [I.stoneS, P.ls, 0.15]]) { const c = project(cam, q), X = Math.round(c[0]), Y = Math.round(c[1]); if (k > 0.05 && X > 0 && Y > 0 && X < W && Y < H && out.Z[Y * W + X] > c[2] - 0.05) glow(out, c[0], c[1], r * c[3] * (0.7 + 0.3 * k), 0.1 * k, 0.17 * k * k); }
   if (seg === 'out') {
