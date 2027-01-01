@@ -1,12 +1,12 @@
 'use strict';
 /*
  * 禁軍的立體身體（只在製作時用）：近黑的冷調重甲，一片一片疊起來的肩甲、腹甲、札甲裙；全罩的黑盔，正面是往前突出的尖面甲、兩側各一支往後上方挑的尖角，不露臉；
- * 盔頂一束很長的銀白盔纓；黑披風（內襯暗紅）滾一圈灰白的獸毛，肩上一圈毛領。左手一面幾乎跟人一樣高的黑鋼巨盾，浮雕一條銀色的龍；右手一支「鐧」：沒有刃、四道稜、一節一節像竹子的鋼棍。
+ * 盔頂一束很長的銀白盔纓；黑披風（內襯暗紅）滾一圈灰白的獸毛，肩上一圈毛領。左手一面幾乎跟人一樣高的黑鋼巨盾，浮雕一顆銀色的龍頭；右手一支「鐧」：沒有刃、四道稜、一節一節像竹子的鋼棍。
  * 單位公尺，面向 +z（鏡頭），他的左手（盾）在 +x（畫面右邊）。腳底 y = 0，盔頂約 2.0，角尖約 2.35。
  *
  *   P = { root 整個人在哪裡, turn 轉幾度（負的 = 轉向他的右邊）, hip 骨盆多高, hipz, lean 往前彎, twist 胸口再轉, sway, breath 0～1, head { pitch 正的 = 低頭, yaw, roll },
  *         foot [左, 右] 腳踝, toe [左, 右] 腳尖抬幾度, sh { p 盾的中心, ax, ay, az }, R { p 右手, d 鐧往哪裡指, pole 手肘往哪邊 },      // foot、sh、R 都相對 root（不跟著 turn 轉）
- *         wind 風的相位（弧度）, gust 風多強（盔纓；披風另外用 windC、gustC）, drag 披風和盔纓被拖在後面多少（走路、揮鐧）, heat 甲縫多紅 0～1（超過 0.4 裙甲的縫也透出來）, sheen 龍紋的銀光多亮 0～1, glow 龍紋多亮（0～1 是刻溝和鱗縫，超過 1 整條龍都燒起來）}
+ *         eye 面甲的眼縫多亮, deye 龍眼多亮, wind 風的相位（弧度）, gust 風多強（盔纓；披風另外用 windC、gustC）, drag 披風和盔纓被拖在後面多少（走路、揮鐧）, heat 甲縫多紅 0～1（超過 0.4 裙甲的縫也透出來）, sheen 龍紋的銀光多亮 0～1, glow 龍紋多亮（0～1 是刻溝和鱗縫，超過 1 整條龍都燒起來）}
  *   回傳 Scene，info = { head, chest, mouth, shield, tip 鐧尖, guard 鐧的護手, hand, tag 哪幾個形狀是什麼（檢查穿模用） }
  */
 const E = require('./engine.js'), { Scene, T, add3, lerp3, norm3, knee, n3, fbm, tex, smooth, mix, clamp, rng } = E;
@@ -32,25 +32,18 @@ for (let i = 0; i < SHP.length - 1; i++) { const a = SHP[i], b = SHP[i + 1], l =
 const outline = (x, y) => { const ax = Math.abs(x); let d = -9; for (const p of PL) { const v = ax * p[0] + y * p[1] - p[2]; if (v > d) d = v; } return d; };
 
 /*
- * 盾面的龍：先畫成一張圖（1 公分 = 4 點）。h = 浮雕多高 0～1、g = 龍的外緣那一圈刻溝（透出紅光的地方）、eye = 眼睛。
- * 正面的龍頭在上半（鹿角、眉、鬃、鬚、鼻、牙），身體在下面盤一個 S，三隻爪，尾巴收在盾尖。單位公分，中心 = 盾的中心。
+ * 盾面的龍頭：先畫成一張圖（1 公分 = 4 點）。h = 浮雕多高 0～1、g = 龍頭外緣那一圈刻溝（透出紅光的地方）、eye = 眼睛。
+ * 只有正面的龍頭（鹿角、眉、鬃、鬚、鼻、牙、鬍子），其他地方是乾淨的黑鋼（使用者指定）。單位公分，中心 = 盾的中心。
  */
 const DK = 4, DW = 84 * DK, DH = 176 * DK; let DR = null;
 function dragon() {
   if (DR) return DR; const h = new Float32Array(DW * DH), g = new Float32Array(DW * DH), eye = new Float32Array(DW * DH);
   const spline = (P, n) => { const o = []; for (let i = 0; i < P.length - 1; i++) { const a = P[Math.max(0, i - 1)], b = P[i], c = P[i + 1], d = P[Math.min(P.length - 1, i + 2)]; for (let k = 0; k < n; k++) { const t = k / n, q = (j) => 0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t * t * t); o.push([q(0), q(1)]); } } o.push(P[P.length - 1].slice()); return o; };
-  const at = (to, x, y, v) => { const X = Math.round((x + 42) * DK), Y = Math.round((88 - y) * DK); if (X >= 0 && Y >= 0 && X < DW && Y < DH) { const p = Y * DW + X; if (v > to[p]) to[p] = v; } };
-  // 一筆：沿著曲線，半寬 w(t)，中間鼓起來；top = 多高；scale = 身上的鱗
-  const stroke = (P, w, top, flip, scale) => { const S = spline(P, 24); let s = 0; for (let i = 0; i < S.length - 1; i++) { const a = S[i], b = S[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1e-6, nx = -(b[1] - a[1]) / l, ny = (b[0] - a[0]) / l; for (let q = 0; q < l; q += 0.12) { const t = (i + q / l) / (S.length - 1), W = w(t), cx = mix(a[0], b[0], q / l), cy = mix(a[1], b[1], q / l); for (let e = -W; e <= W; e += 0.12) { const u = e / W; let v = top * (0.35 + 0.65 * Math.sqrt(Math.max(0, 1 - u * u))); if (scale) { const r = (s + q + Math.abs(u) * 2.6) / 4.4, fr = r - Math.floor(r); v *= Math.abs(u) > 0.9 ? 1 : 0.5 + 0.5 * fr; } at(h, (cx + nx * e) * (flip ? -1 : 1), cy + ny * e, v); } } s += l; } };
+  // 臉放大一些、整個往下挪到盾面的中上段；鬃毛的尖端不超出框
+  const at = (to, x0, y0, v) => { const x = x0 * (1.2 - 0.0062 * Math.abs(x0)), y = (y0 - 34) * 1.14 + 27, X = Math.round((x + 42) * DK), Y = Math.round((88 - y) * DK); if (X >= 0 && Y >= 0 && X < DW && Y < DH) { const p = Y * DW + X; if (v > to[p]) to[p] = v; } };
+  // 一筆：沿著曲線，半寬 w(t)，中間鼓起來；top = 多高
+  const stroke = (P, w, top, flip) => { const S = spline(P, 24); let s = 0; for (let i = 0; i < S.length - 1; i++) { const a = S[i], b = S[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1e-6, nx = -(b[1] - a[1]) / l, ny = (b[0] - a[0]) / l; for (let q = 0; q < l; q += 0.12) { const t = (i + q / l) / (S.length - 1), W = w(t), cx = mix(a[0], b[0], q / l), cy = mix(a[1], b[1], q / l); for (let e = -W; e <= W; e += 0.12) { const u = e / W; let v = top * (0.35 + 0.65 * Math.sqrt(Math.max(0, 1 - u * u))); at(h, (cx + nx * e) * (flip ? -1 : 1), cy + ny * e, v); } } s += l; } };
   const both = (P, w, top) => { stroke(P, w, top, false); stroke(P, w, top, true); }, tp = (a, b, k) => (t) => mix(a, b, Math.pow(t, k || 1));
-  // 身體（先畫，頭壓在上面）：盤一個大 S，背上一排往後倒的火焰鰭
-  const BODY = [[3, 24], [18, 14], [25, 0], [17, -14], [0, -21], [-17, -28], [-23, -41], [-13, -53], [2, -57], [10, -64], [6, -72], [0, -79]], BS = spline(BODY, 12);
-  const fin = (k, side, L) => { const a = BS[k], b = BS[k + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), tx = (b[0] - a[0]) / l, ty = (b[1] - a[1]) / l, nx = -ty * side, ny = tx * side, w = 8.2 - 6.6 * Math.pow(k / BS.length, 2.2); stroke([[a[0] + nx * w * 0.5, a[1] + ny * w * 0.5], [a[0] + nx * (w + L * 0.35) + tx * L * 0.25, a[1] + ny * (w + L * 0.35) + ty * L * 0.25], [a[0] + nx * (w + L * 0.5) + tx * L, a[1] + ny * (w + L * 0.5) + ty * L]], tp(2.7, 0.25), 0.62, false); };
-  for (let k = 15; k < 52; k += 5) fin(k, 1, 8); for (let k = 58; k < 100; k += 7) fin(k, 1, 6.5); fin(112, 1, 6); fin(116, -1, 6.5); fin(104, -1, 5.5);
-  stroke(BODY, (t) => (t < 0.1 ? 6 : 8.4 - 7.2 * Math.pow(t, 2.2)), 0.8, false, true);
-  // 爪：三根往內勾的長爪，後面一根短的
-  const claw = (x, y, a) => { const at2 = (r, d) => [x + Math.cos(d * Math.PI / 180) * r, y + Math.sin(d * Math.PI / 180) * r]; stroke([at2(-2, a), at2(2.2, a)], () => 2.7, 1, false); for (const [e, L, c] of [[-74, 11, 34], [-4, 12.5, 14], [66, 11, -34], [176, 7, 24]]) stroke([at2(1.5, a + e), at2(L * 0.62, a + e + c * 0.2), at2(L, a + e + c)], tp(1.9, 0.2, 1.2), 1, false); };
-  stroke([[19, -9], [30, -17], [26, -27]], tp(4.6, 2.4), 0.79, false); claw(25, -31, -112); stroke([[-14, -25], [-28, -19], [-26, -7]], tp(4.6, 2.4), 0.79, false); claw(-25, -2, 74); stroke([[-20, -46], [-26, -56], [-17, -66]], tp(3.8, 2), 0.79, false); claw(-13, -68, -35);
   // 頭：鬃毛往外射開 → 角 → 臉
   for (const [x0, y0, x1, y1, x2, y2] of [[8, 43, 17, 51, 24, 64], [10, 41, 21, 46, 32, 55], [10, 37, 23, 37, 35, 42], [10, 32, 22, 29, 35, 29], [9, 27, 20, 20, 32, 16], [7, 22, 14, 11, 23, 5]]) both([[x0, y0], [x1, y1], [x2, y2]], tp(4.2, 0.3), 0.58);
   both([[5, 45], [10, 55], [8.5, 65], [14.5, 78]], tp(3.2, 0.6), 0.95); both([[9.5, 56], [17, 62], [19.5, 71]], tp(2.3, 0.5), 0.9);
@@ -127,7 +120,7 @@ function body(P) {
   const hd = P.head || {}, H = chest.at([0, 0.432 + br * 0.004, 0.03], hd.pitch || 0, hd.yaw || 0, hd.roll || 0);
   mark('head', () => {
     const slit = (x, y) => { const ax = Math.abs(x); return ax > 0.012 && ax < 0.088 && Math.abs(y - 0.028 - ax * 0.42) < 0.0095 * (1 - 0.5 * smooth(0.05, 0.088, ax)); };
-    const MASK = S.mat({ a: 0.15, s: 0.55, p: 16, b: 0.008, tex: (x, y, z) => { const ax = Math.abs(x), a = fbm(x * 22, y * 22, z * 22), cut = z > 0.02 && slit(x, y), vent = z > 0.05 && ax > 0.016 && ax < 0.075 && y < -0.04 && y > -0.12 && Math.abs(((y + ax * 0.5 + 0.3) / 0.021) % 1 - 0.5) < 0.17, br1 = z > 0.02 && !cut && Math.abs(y - 0.046 - ax * 0.42) < 0.008 && ax < 0.1, kl = ax < 0.007; tex(a * 0.2 - (cut || vent ? 1 : 0) + (br1 || kl ? 0.5 : 0), (0.8 + a * 0.4) * (cut ? 0.02 : vent ? 0.25 : 1) * (br1 || kl ? 3 : 1), cut ? 0.5 : 0); } });
+    const MASK = S.mat({ a: 0.15, s: 0.55, p: 16, b: 0.008, tex: (x, y, z) => { const ax = Math.abs(x), a = fbm(x * 22, y * 22, z * 22), cut = z > 0.02 && slit(x, y), vent = z > 0.05 && ax > 0.016 && ax < 0.075 && y < -0.04 && y > -0.12 && Math.abs(((y + ax * 0.5 + 0.3) / 0.021) % 1 - 0.5) < 0.17, br1 = z > 0.02 && !cut && Math.abs(y - 0.046 - ax * 0.42) < 0.008 && ax < 0.1, kl = ax < 0.007; tex(a * 0.2 - (cut || vent ? 1 : 0) + (br1 || kl ? 0.5 : 0), (0.8 + a * 0.4) * (cut ? 0.02 : vent ? 0.25 : 1) * (br1 || kl ? 3 : 1), cut ? (P.eye === undefined ? 0.5 : P.eye) : 0); } });
     const HELM = S.mat({ a: 0.17, s: 0.9, p: 16, b: 0.008, tex: (x, y, z) => { const a = fbm(x * 18, y * 18, z * 18), seam = Math.abs(Math.abs(x) - 0.045 - (z + 0.05) * 0.1) < 0.0035 && y > 0.06; tex(a * 0.2 - (seam ? 0.8 : 0), (0.8 + a * 0.35) * (seam ? 0.35 : 1)); } });
     S.group(0);      // 面甲：四片斜面夾出一個往前突的尖，像鳥喙
     S.sdf(H, (x, y, z) => { const q = hy3(x, y, z) - 0.27; if (q > 0.05) return q; const ax = Math.abs(x); return Math.max(ax * 0.86 + z * 0.51 - 0.12, y * 0.62 + z * 0.785 - 0.158, -y * 0.78 + z * 0.626 - 0.178, ax - 0.104, -0.01 - z, y - 0.15, -0.185 - y); }, 0.3, MASK, 0.95);
@@ -149,7 +142,7 @@ function body(P) {
   const CF = new T(rt.R, add3(chest.p([0, 0.2, -0.12]), [0, 0, 0])).at([0, 0, 0], 0, (P.twist || 0) * 0.5, 0), LENC = 1.36 + (P.hip ? (P.hip - 0.99) : 0), flap = (s, x) => Math.sin(phC - s * 2.4 + x * 2.2);
   const capeW = (s) => 0.3 + 0.2 * smooth(0, 0.35, s) + 0.11 * s, capeX = (s) => -0.02 - (0.1 + 0.05 * gustC) * s * s - 0.014 * s * gustC * Math.sin(phC - s * 2), fold = (s, x) => Math.sin(x * 21 + s * 1.5 + 0.7) * 0.03 * smooth(0.08, 0.7, s) + Math.sin(x * 9 - s * 2) * 0.03 * smooth(0.1, 1, s);
   const capeZ = (s, x) => { const e = x / capeW(s); return -(0.05 + 0.1 * s + (0.03 + drag * 0.55) * s * s) + e * e * (0.1 + 0.1 * s) * (x < 0 ? 1.15 : 0.5) + fold(s, x) + flap(s, x) * 0.022 * s * gustC * smooth(0.1, -0.7, e); }, capeP = (s, e) => { const x = e * capeW(s); return CF.p([x + capeX(s), -s, capeZ(s, x)]); };
-  const hemAt = (e) => LENC * (1 - 0.06 * e * e) + 0.012 * Math.sin(e * 14), CAPE = S.mat({ a: 0.1, s: 0.1, p: 6, b: 0.01, tex: (x, y, z) => { const s = -y, X = x - capeX(s), inner = z > capeZ(s, X), n = n3(x * 40, y * 40, z * 40), f = clamp(0.5 + fold(s, X) * 14); tex(n * 0.1, inner ? 0.6 + f * 0.5 : 0.9, inner ? (0.02 + 0.2 * f * f * smooth(0.1, 0.4, s)) * (sheen < 1 ? 0 : 1) : 0); } });
+  const hemAt = (e) => LENC * (1 - 0.06 * e * e) + 0.012 * Math.sin(e * 14), CAPE = S.mat({ a: 0.1, s: 0.1, p: 6, b: 0.01, tex: (x, y, z) => { const s = -y, X = x - capeX(s), inner = z > capeZ(s, X), n = n3(x * 40, y * 40, z * 40), f = clamp(0.5 + fold(s, X) * 14); tex(n * 0.1, inner ? 0.6 + f * 0.5 : 0.9, inner ? (0.02 + 0.2 * f * f * smooth(0.1, 0.4, s)) * smooth(0.4, 1, sheen) : 0); } });
   mark('cape', () => {
     S.group(0); S.sdf(CF, (x, y, z) => { const s = -y, c = clamp(s / 1.5) * 1.5, X = x - capeX(c), w = capeW(c); return Math.max((Math.abs(z - capeZ(c, clamp((X + w) / (2 * w)) * 2 * w - w)) - 0.011) * 0.8, (Math.abs(X) - w) * 0.9, -s, s - hemAt(X / w)); }, 1.62, CAPE, 0.6);
     // 毛邊：沿著左緣、下緣、右緣一圈，一撮一撮往外翹
@@ -165,7 +158,7 @@ function body(P) {
   const SHM = S.mat({ a: 1, s: 0.25 + 0.55 * sheen, p: 14, b: 0.02, tex: (x, y, z) => {
     if (z < -SH.bend * x * x - 0.004) { tex(0, 0.08); return; } const ed = -outline(x, y), rim = ed < 0.05 ? 1 : 0, groove = ed > 0.05 && ed < 0.06 || ed > 0.078 && ed < 0.083 ? 1 : 0, a = fbm(x * 7 + 3, y * 7, 2), g = n3(x * 90, y * 90, 3), u = x * 0.7 + y * 0.7, v = y * 0.7 - x * 0.7, sc = Math.pow(n3(u * 3, v * 40, 8), 14) * 1.5, h = rim ? 0 : pick(D.h, x, y), gr = rim ? 0 : pick(D.g, x, y), ey = pick(D.eye, x, y);
     const line = Math.abs(ed - 0.025) < 0.003 && rim ? 1 : 0, riv = rim && hy(ed - 0.025, (Math.abs((y * 9) % 1) - 0.5) / 9) < 0.011 ? 1 : 0, edge = rim && ed < 0.008 ? 1 : 0;
-    tex(h * 0.9 + a * 0.15 + g * 0.03 + riv * 0.5 - groove * 0.8 - line * (riv ? 0 : 0.4) - sc * 0.3, (h > 0.03 ? (0.3 + h * 0.52) * sheen : rim ? 0.17 + a * 0.12 + edge * 0.35 + riv * 0.3 : (0.07 + a * 0.07) * (groove ? 0.3 : 1)) * (1 - gr * (h > 0.03 ? 0 : 0.6)) + sc * 0.12, ey > 0.4 ? 0.3 + gl * 0.7 : h < 0.3 && gr > 0.3 ? Math.min(1, gl) * (0.5 + 0.4 * gr) : h > 0.05 ? Math.max(0, gl - 0.55) * (h < 0.8 ? 0.85 - h * 0.2 : 0) + Math.max(0, gl - 1) * (1 + h * 0.8) : 0); } });
+    tex(h * 0.9 + a * 0.15 + g * 0.03 + riv * 0.5 - groove * 0.8 - line * (riv ? 0 : 0.4) - sc * 0.3, (h > 0.03 ? (0.3 + h * 0.52) * sheen : rim ? 0.17 + a * 0.12 + edge * 0.35 + riv * 0.3 : (0.07 + a * 0.07) * (groove ? 0.3 : 1)) * (1 - gr * (h > 0.03 ? 0 : 0.6)) + sc * 0.12, ey > 0.4 ? (P.deye === undefined ? 0.3 + gl * 0.7 : P.deye) : h < 0.3 && gr > 0.3 ? Math.min(1, gl) * (0.5 + 0.4 * gr) : h > 0.05 ? Math.max(0, gl - 0.55) * (h < 0.8 ? 0.85 - h * 0.2 : 0) + Math.max(0, gl - 1) * (1 + h * 0.8) : 0); } });
   mark('shield', () => {
     S.group(0); S.sdf(shT, (x, y, z) => { const o = outline(x, y), zz = z + SH.bend * x * x; if (o > 0.1 || Math.abs(zz) > 0.14) return Math.max(o, Math.abs(zz) - 0.05) * 0.9; const ed = -o, t = 0.02 + (ed < 0.05 ? 0.02 : 0.01 * pick(D.h, x, y)) + (ed < 0.02 ? (ed - 0.02) * 0.6 : 0); return Math.max(o, zz - t, -zz - 0.02); }, Math.hypot(SH.w, SH.h) + 0.06, SHM, 0.72);
     for (const s of [1, -1]) { S.group(0); S.box(shT.at([s * 0.352, 0.57, 0.052 - SH.bend * 0.12], 0, s * 18, s * -24), [0.034, 0.085, 0.014], 0.008, STEEL); S.box(shT.at([s * 0.318, -0.56, 0.056 - SH.bend * 0.1], 0, s * 18, s * -28), [0.03, 0.08, 0.014], 0.008, STEEL); }      // 四角加厚的鐵片

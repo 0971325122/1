@@ -1,31 +1,36 @@
 'use strict';
 /*
  * 選角動畫：禁軍（暗紅）
- *   登場 44 格：夜裡的宮門。兩扇釘滿門釘的大門開著，霧光裡站著一個披甲的人影；他一步一步走下石階，每一步都沉，走到火盆之間停住，把跟人一樣高的巨盾頓在地上——塵土揚起、龍紋亮了一下——再把鐧拄下來
- *   停留 32 格（頭尾接得起來）：立盾拄鐧，如山不動。只有盔纓、毛邊、火光、面甲縫裡呼出的白氣在動
- *   出戰 14 格：盾立著不動、把鐧引到身後，龍紋一路亮起來；停一格，右腳重重踏前一步，鐧貼著鏡頭橫掃過去，地面裂開，收黑
- * 色階是冷的鐵灰，代表色只給龍紋、甲縫、火盆和披風的內襯。模型在 imperial-body.js。
+ *   登場 44 格：夜裡的宮門，門後一片霧光。霧裡浮出一個人影，越走越近、越走越黑，每一步都沉；走到石階頂端停住，把跟人一樣高的巨盾頓在石階上——塵土揚起、盾上的龍頭閃了一下，龍眼和面甲的眼縫亮起來
+ *   停留 32 格（頭尾接得起來）：就是這個畫面（使用者指定）：石階頂端一個全黑的剪影，只有眼縫和龍眼是紅的。人不動，只有盔纓、毛邊、火、很淡的白氣、紅眼微微明滅
+ *   出戰 14 格：龍頭燒紅，光把甲冑一階一階照出來，鐧引到身後；停一格，右腳重重踏下一階，鏡頭撞上去，鐧橫掃，石階裂開，收黑
+ * 色階是冷的鐵灰，代表色只給眼睛、龍頭、甲縫、火盆和披風的內襯。模型在 imperial-body.js。
  */
 const E = require('./engine.js'), B = require('./imperial-body.js'), { puff, glow, finish, fadeIn, fadeOut } = require('./kit.js'), { W, H, N, clamp, mix, smooth, fbm, n3, rng, project, norm3, add3, lerp3, Scene, T, tex } = E;
 const RAMP = ['#050507', '#0a0b0e', '#111318', '#1a1d23', '#252930', '#333841', '#444a55', '#5a616c', '#757c86', '#979da5', '#c0c4c9', '#eceded'], KEY = ['#380c10', '#74141a', '#b9251f', '#dd4630', '#ffd6b8'];
-const SEG = { in: 44, stay: 32, out: 14 }, TAU = Math.PI * 2, PLANT = 36, HIT = 7;      // PLANT：第幾格盾頓在地上；HIT：出戰第幾格踏下去、鐧掃過鏡頭
-// 鏡頭不是一直推：登場每一步踩實的那一格才往前頂一下（times = 踩實的格子），盾頓下去以後就不動了
-const pushed = (f, times) => { let t = 0; for (const a of times) if (f >= a) t = a; return f >= PLANT ? PLANT : t; };
-function camAt(f) { const k = smooth(-6, PLANT, pushed(f, LAND.slice(0, -1).map((v) => v[0]))); return { p: [0, mix(1.25, 0.82, k), mix(8.1, 6.25, k)], look: [mix(0, -0.02, k), mix(1.35, 1.14, k), 0], fov: 26 }; }
-// 風吹的東西（盔纓、披風、毛邊、火、白氣）兩格動一次：慢，也省檔案；雪是播放時另外點的，每一格都在飄
-const even = (f) => Math.floor(f / 2) * 2;
-function breeze(P, f) { const a = even(f) / 32 * TAU; P.wind = a; P.gust = 1 + 0.35 * Math.sin(a + 1); return P; }
+const SEG = { in: 44, stay: 32, out: 14 }, TAU = Math.PI * 2, PLANT = 34, HIT = 7;      // PLANT：第幾格盾頓在石階上；HIT：出戰第幾格踏下去、鐧掃過鏡頭
+const DIM = 0.05;      // 登場和停留有多少正面的光：只剩剪影
+// 鏡頭：登場每一步踩實的那一格才往前頂一下，停留完全不動；出戰跟著那一踏撞上去
+const CAM = { p: [0, 1.152, 7.678], look: [-0.005, 1.302, 0], fov: 26 }, FAR = { p: [0, 1.25, 8.7], look: [0, 1.36, 0], fov: 26 }, NEAR = { p: [0, 1.25, 3.72], look: [0, 1.52, -2.75], fov: 26 };
+function camAt(seg, f) {
+  if (seg === 'stay') return copy(CAM); if (seg === 'out') return mixv(CAM, NEAR, [0, 0, 0.02, 0.06, 0.12, 0.14, 0.52, 0.93, 1][Math.min(8, f)]);
+  let t = 0; for (const a of LAND) if (f >= a[0]) t = a[0]; return mixv(FAR, CAM, smooth(-4, LAND[LAND.length - 1][0], t));
+}
+// 風吹的東西（盔纓、披風、毛邊）：一輪 32 格剛好接回來
+function breeze(P, f) { const a = f / 32 * TAU; P.wind = a; P.gust = 1 + 0.35 * Math.sin(a + 1); return P; }
 
 // ================================================================ 動作
 const copy = (o) => JSON.parse(JSON.stringify(o));
 const mixv = (a, b, k) => (typeof a === 'number' ? mix(a, b, k) : Array.isArray(a) ? a.map((v, i) => mixv(v, b[i], k)) : Object.fromEntries(Object.keys(a).map((n) => [n, b[n] === undefined ? a[n] : mixv(a[n], b[n], k)])));
 const K = (f, ks) => { let i = 0; while (i < ks.length - 2 && f >= ks[i + 1][0]) i++; const a = ks[i], b = ks[i + 1], u = clamp((f - a[0]) / (b[0] - a[0])); return mixv(a[1], b[1], u * u * (3 - 2 * u)); };
-const REST = { root: [0, 0, 0], turn: -12, hip: 0.975, hipz: 0, lean: 3, twist: 2, sway: 0, breath: 0, head: { pitch: 5, yaw: -14, roll: 0 }, foot: [[0.21, 0.09, 0.12], [-0.2, 0.09, -0.12]], toe: [0, 0],
-  sh: { p: [0.58, B.SH.h - 0.005, 0.5], ax: -2, ay: 12, az: 0 }, R: { p: [-0.5, B.TIPAT - 0.012, 0.28], d: [0.02, -1, 0.09] }, wind: 0, gust: 1, drag: 0, heat: 0.34, glow: 0.3, floor: 0 };
-const poseStay = (f) => breeze(copy(REST), f);      // 如山不動：身體、盾、鐧完全不動，只有風
+const TOP = [0, 0.6, -2.75];      // 站在石階頂端的哪裡
+const REST = { root: TOP, turn: -2, hip: 0.965, hipz: 0, lean: 5, twist: 0, sway: 0, breath: 0, head: { pitch: 7, yaw: -4, roll: 0 }, foot: [[0.2, 0.09, 0.12], [-0.2, 0.09, -0.12]], toe: [0, 0],
+  sh: { p: [0.55, B.SH.h - 0.005, 0.5], ax: -2, ay: 13, az: 0 }, R: { p: [-0.495, 0.962, 0.17], d: norm3([-0.46, -0.83, 0.3]) }, wind: 0, gust: 1, drag: 0, heat: 0, glow: 0, sheen: 0.26, eye: 0.62, deye: 0.5, floor: TOP[1] };
+// 如山不動：身體、盾、鐧完全不動，只有風和眼睛
+function poseStay(f) { const P = breeze(copy(REST), f), a = f / 32 * TAU; P.eye = 0.62 + 0.1 * Math.sin(a); P.deye = 0.5 + 0.12 * Math.sin(a - 0.9); return P; }
 // 走路：每一步 [哪隻腳（0 左 1 右）, 落在哪裡 x, z, 幾格]。石階兩級、平台一層
 const RISE = 0.2, TREAD = 0.66, EDGE0 = -0.8, floorAt = (z) => (z > EDGE0 ? 0 : z > EDGE0 - TREAD ? RISE : z > EDGE0 - TREAD * 2 ? RISE * 2 : RISE * 3), ANK = 0.09;
-const START = [[0.2, -2.98], [-0.2, -3.12]], WALK = [[0, 0.19, -2.38, 5], [1, -0.19, -1.78, 5], [0, 0.19, -1.1, 5], [1, -0.2, -0.45, 5], [0, 0.21, 0.12, 6], [1, -0.2, -0.12, 4]], GO = 4;
+const START = [[0.2, -5.28], [-0.2, -5.42]], WALK = [[0, 0.19, -4.72, 6], [1, -0.19, -4.1, 6], [0, 0.19, -3.48, 6], [1, -0.2, TOP[2] - 0.12, 6], [0, 0.2, TOP[2] + 0.12, 5]], GO = 2;
 const LAND = []; { let t = GO; for (const s of WALK) { t += s[3]; LAND.push([t - 2, s[1], s[2]]); } }
 const CARRY = { p: [0.54, 1.05, 0.59], ax: -4, ay: 14, az: -3 }, TOTE = { p: [-0.51, 1.03, 0.15], d: norm3([-0.5, -0.62, 0.6]) };
 function gait(f) {      // 兩隻腳在哪裡、身體在哪裡
@@ -39,29 +44,32 @@ function gait(f) {      // 兩隻腳在哪裡、身體在哪裡
 }
 // 一步 = 抬腳、跨、踩實（整個人往下一沉），再停一格：重的東西不會一直滑著走
 function poseIn(f) {
-  const P = copy(REST), g = gait(f), go = smooth(GO - 1, GO + 2, f) * (1 - smooth(43, 46, f)), st = g.swing === 0 ? 1 : g.swing === 1 ? -1 : 0, sw = st * Math.sin(g.u * Math.PI);      // st：身體往撐著的那隻腳擺
+  const P = copy(REST), g = gait(f), go = smooth(GO - 1, GO + 2, f) * (1 - smooth(30, 32, f)), st = g.swing === 0 ? 1 : g.swing === 1 ? -1 : 0, sw = st * Math.sin(g.u * Math.PI);      // st：身體往撐著的那隻腳擺
   P.root = [-0.045 * sw, g.h, g.z]; P.foot = [0, 1].map((i) => [g.feet[i][0] - P.root[0], g.y[i] - g.h + ANK, g.feet[i][1] - g.z]); P.toe = [0, 0]; if (g.swing >= 0) P.toe[g.swing] = g.u < 0.35 ? -26 * Math.sin(g.u / 0.35 * Math.PI * 0.5) : mix(-26, 16, smooth(0.35, 0.8, g.u)) * (1 - smooth(0.9, 1, g.u));
   const sink = 0.055 * (g.swing < 0 ? 0 : g.u >= 1 ? 1 : g.last >= 0 && g.i0 === 0 ? 0.45 : 0), set = (a, b) => smooth(a, b, f);
-  P.hip = mix(0.95, REST.hip, set(30, 35)) - sink * go + 0.012 * sw * st * go; P.lean = mix(7, 3, set(29, 35)) + sink * go * 40; P.twist = mix(st * 5 * Math.cos(g.u * Math.PI), 2, set(27, 35)); P.sway = -sw * 1.6; P.turn = mix(-2, REST.turn, set(24, 34));
-  P.head = { pitch: mix(9, 5, set(26, 35)) + sink * go * 30, yaw: mix(0, REST.head.yaw, set(26, 35)), roll: 0 };
+  P.hip = mix(0.95, REST.hip, set(27, 33)) - sink * go + 0.012 * sw * st * go; P.lean = mix(7, REST.lean, set(27, 33)) + sink * go * 40; P.twist = st * 5 * Math.cos(g.u * Math.PI) * (1 - set(26, 30)); P.sway = -sw * 1.6;
+  P.head = { pitch: mix(mix(11, 14, set(24, 32)), REST.head.pitch, set(PLANT, PLANT + 4)) + sink * go * 30, yaw: mix(0, REST.head.yaw, set(26, 32)), roll: 0 };      // 盾頓下去以後才慢慢抬起頭
   // 盾：提著走 → 舉高一點 → 頓下去
-  const bob = -sink * go * 0.7, CY = copy(CARRY), UP = { p: [0.56, 1.12, 0.54], ax: -5, ay: 13, az: -3 }; CY.p[1] += bob + 0.012 * sw; CY.az += sw * 1.2;
-  P.sh = f < 32 ? CY : f >= PLANT ? copy(REST.sh) : mixv(CY, UP, set(31, 34)); if (f === PLANT - 1) P.sh = mixv(UP, REST.sh, 0.45);
-  const TT = copy(TOTE); TT.p[1] += bob; TT.p[2] += 0.05 * sw; P.R = K(f, [[PLANT + 1, TT], [PLANT + 3, { p: [-0.56, 1.25, 0.34], d: norm3([-0.16, -0.95, 0.25]) }], [PLANT + 5, REST.R], [99, REST.R]]); if (f === PLANT + 4) P.R.p[1] = mix(1.25, REST.R.p[1], 0.62); P.R.d = norm3(P.R.d);
-  breeze(P, f - SEG.in); P.drag = 0.3 * smooth(GO - 1, GO + 3, f) * (1 - smooth(30, 40, even(f))); const fl = f - PLANT;
-  P.sheen = fl >= 0 ? 1 : 0.2; P.glow = fl < 0 ? 0 : [1, 1, 1, 0.62, 0.62, 0.62, 0.62][fl] || REST.glow; P.heat = fl < 0 ? 0 : REST.heat; P.floor = f < 31 ? -9 : 0; return P;
+  const bob = -sink * go * 0.7, CY = copy(CARRY), UP = { p: [0.55, 1.13, 0.54], ax: -5, ay: 13, az: -3 }; CY.p[1] += bob + 0.012 * sw; CY.az += sw * 1.2;
+  P.sh = f < 30 ? CY : f >= PLANT ? copy(REST.sh) : mixv(CY, UP, set(29, 32)); if (f === PLANT - 1) P.sh = mixv(UP, REST.sh, 0.45);
+  const TT = copy(TOTE); TT.p[1] += bob; TT.p[2] += 0.05 * sw; P.R = K(f, [[PLANT + 1, TT], [PLANT + 4, REST.R], [99, REST.R]]); P.R.d = norm3(P.R.d);
+  breeze(P, f - SEG.in); P.drag = 0.3 * (1 - smooth(28, 38, f)); const fl = f - PLANT, q = poseStay(f - SEG.in);
+  P.glow = [0.85, 0.85, 0.5, 0.5, 0.24, 0.24][fl] || 0; P.eye = [0, 0.25, 0.5, 0.8, 0.95, 0.85, 0.75][fl]; if (P.eye === undefined) P.eye = fl < 0 ? 0 : q.eye; P.deye = [1, 1, 0.9, 0.8, 0.7, 0.6, 0.5][fl]; if (P.deye === undefined) P.deye = fl < 0 ? 0 : q.deye; P.floor = f < 30 ? -9 : TOP[1]; return P;
 }
+const LIT = [0, 0, 0.12, 0.34, 0.62, 0.66, 0.85, 1];      // 出戰第幾格照亮多少
 function poseOut(f) {
-  const P = breeze(copy(REST), f); f = Math.min(f, 9) === 5 ? 4.999 : Math.min(f, 9); const fi = Math.round(f); P.root = [0, 0, K(f, [[0, 0], [5, 0], [HIT, 0.64], [9, 0.76], [16, 0.76]])]; P.hipz = K(f, [[0, 0], [4, -0.05], [5, -0.05], [HIT, 0], [16, 0]]); const dz = P.root[2];
-  P.turn = K(f, [[0, -12], [4, -26], [5, -26], [HIT, -8], [9, 21], [16, 21]]); P.twist = K(f, [[0, 2], [4, -24], [5, -24], [HIT, 0], [9, 23], [16, 23]]); P.lean = K(f, [[0, 3], [4, -3], [5, -3], [HIT, 12], [9, 17], [16, 17]]); P.hip = K(f, [[0, 0.975], [4, 0.97], [5, 0.97], [HIT, 0.87], [9, 0.855], [16, 0.855]]);
-  // 停一格，右腳重重踏前一步（左腳和盾留在原地撐著）
-  P.foot = [K(f, [[0, [0.21, 0.09, 0.12]], [6, [0.21, 0.09, 0.12]], [9, [0.22, 0.17, 0.26]], [16, [0.22, 0.17, 0.26]]]), K(f, [[0, [-0.2, 0.09, -0.12]], [1, [-0.2, 0.09, -0.12]], [4, [-0.24, 0.24, 0.36]], [5, [-0.24, 0.24, 0.36]], [6, [-0.25, 0.25, 0.82]], [HIT, [-0.25, 0.09, 1.12]], [16, [-0.25, 0.09, 1.12]]])].map((v) => [v[0], v[1], v[2] - dz]); P.toe = [K(f, [[0, 0], [6, 0], [9, -30], [16, -30]]), K(f, [[0, 0], [1, 0], [4, 14], [5, 14], [HIT, 0], [16, 0]])];
-  P.head = { pitch: K(f, [[0, 5], [4, 3], [5, 3], [HIT, -4], [9, 0], [16, 0]]), yaw: K(f, [[0, -14], [4, 38], [5, 38], [HIT, 4], [9, -26], [16, -26]]), roll: 0 };
-  P.sh = K(f, [[0, REST.sh], [5, REST.sh], [6, { p: [0.57, 1.0, 0.54], ax: -5, ay: 10, az: -3 }], [HIT, { p: [0.6, 0.96, 0.46], ax: -3, ay: 20, az: -5 }], [9, { p: [0.66, 0.95, 0.32], ax: -2, ay: 34, az: -6 }], [16, { p: [0.66, 0.95, 0.32], ax: -2, ay: 34, az: -6 }]]);
-  const hand = [REST.R.p, [-0.6, 1.2, 0.24], [-0.7, 1.33, 0.06], [-0.72, 1.43, -0.1], [-0.7, 1.47, -0.18], [-0.7, 1.47, -0.18], [-0.68, 1.5, 0.2], [-0.46, 1.24, 0.5], [0.04, 1.1, 0.6], [0.2, 1.06, 0.55], [0.23, 1.03, 0.52]][fi];
-  const dir = [REST.R.d, [-0.35, -0.85, 0.4], [-0.9, -0.3, 0.3], [-0.9, 0.3, -0.3], [-0.7, 0.55, -0.55], [-0.7, 0.55, -0.55], [-0.84, 0.5, 0.2], [-0.74, -0.24, 0.62], [0.56, -0.36, 0.75], [0.92, -0.14, 0.36], [0.94, -0.2, 0.26]][fi];
+  const P = breeze(copy(REST), f), k0 = LIT[Math.min(7, f)]; f = Math.min(f, 9) === 5 ? 4.999 : Math.min(f, 9); const fi = Math.round(f);
+  P.root = [0, K(f, [[0, TOP[1]], [5, TOP[1]], [HIT, 0.47], [9, 0.46], [16, 0.46]]), K(f, [[0, TOP[2]], [5, TOP[2]], [HIT, TOP[2] + 0.56], [9, TOP[2] + 0.66], [16, TOP[2] + 0.66]])]; P.hipz = K(f, [[0, 0], [4, -0.05], [5, -0.05], [HIT, 0], [16, 0]]);
+  P.turn = K(f, [[0, -2], [4, -26], [5, -26], [HIT, -8], [9, 21], [16, 21]]); P.twist = K(f, [[0, 0], [4, -24], [5, -24], [HIT, 0], [9, 23], [16, 23]]); P.lean = K(f, [[0, 5], [4, -3], [5, -3], [HIT, 12], [9, 17], [16, 17]]); P.hip = K(f, [[0, 0.965], [4, 0.97], [5, 0.97], [HIT, 0.885], [9, 0.88], [16, 0.885]]);
+  // 停一格，右腳重重踏下一階（左腳和盾留在平台上撐著）；腳的位置是世界座標，再換成相對身體的
+  const ft = (a) => K(f, a).map((v, i) => v - P.root[i]), A = [0.2, 0.69, TOP[2] + 0.12], C = [-0.2, 0.69, TOP[2] - 0.12], U = [-0.24, 0.86, TOP[2] + 0.36], D = [-0.25, 0.49, -1.78];
+  P.foot = [ft([[0, A], [6, A], [9, [0.21, 0.76, TOP[2] + 0.2]], [16, [0.21, 0.76, TOP[2] + 0.2]]]), ft([[0, C], [1, C], [4, U], [5, U], [6, [-0.25, 0.84, -2.02]], [HIT, D], [16, D]])]; P.toe = [K(f, [[0, 0], [6, 0], [9, -30], [16, -30]]), K(f, [[0, 0], [1, 0], [4, 14], [5, 14], [HIT, 0], [16, 0]])];
+  P.head = { pitch: K(f, [[0, 7], [4, 3], [5, 3], [HIT, -4], [9, 0], [16, 0]]), yaw: K(f, [[0, -4], [4, 38], [5, 38], [HIT, 4], [9, -26], [16, -26]]), roll: 0 };
+  P.sh = K(f, [[0, REST.sh], [5, REST.sh], [6, { p: [0.57, 1.02, 0.54], ax: -5, ay: 10, az: -3 }], [HIT, { p: [0.6, 1.02, 0.46], ax: -3, ay: 20, az: -5 }], [9, { p: [0.66, 1.02, 0.34], ax: -2, ay: 34, az: -6 }], [16, { p: [0.66, 1.02, 0.34], ax: -2, ay: 34, az: -6 }]]);
+  const hand = [REST.R.p, [-0.6, 1.14, 0.16], [-0.68, 1.3, 0.06], [-0.7, 1.42, -0.1], [-0.7, 1.47, -0.18], [-0.7, 1.47, -0.18], [-0.66, 1.52, 0.2], [-0.46, 1.24, 0.5], [0.04, 1.1, 0.6], [0.2, 1.06, 0.55]][fi];
+  const dir = [REST.R.d, [-0.68, -0.66, 0.32], [-0.84, -0.3, 0.3], [-0.72, 0.4, -0.35], [-0.6, 0.62, -0.5], [-0.6, 0.62, -0.5], [-0.7, 0.66, 0.24], [-0.74, -0.24, 0.62], [0.56, -0.36, 0.75], [0.92, -0.14, 0.36]][fi];
   P.R = { p: hand, d: norm3(dir), pole: fi >= 2 && fi <= 6 ? [-0.8, -0.5, -0.4] : fi > 6 ? [-0.7, -0.6, 0.1] : undefined, side: fi >= 2 ? [0, 1, 0.2] : undefined };
-  P.glow = [0.3, 0.3, 0.3, 0.3, 0.8, 0.8, 0.95, 1.08, 1.2, 1.1][fi]; P.heat = [0.34, 0.34, 0.34, 0.34, 0.5, 0.5, 0.6, 0.6, 0.6, 0.6][fi]; P.drag = K(f, [[0, 0], [5, 0.05], [HIT, 0.5], [9, 0.2], [16, 0.2]]); P.floor = -9; return P;
+  P.glow = [0, 0.3, 0.55, 0.75, 0.9, 0.9, 1, 1.1, 1.2, 1.1][fi]; P.deye = [0.5, 0.75, 0.9, 1, 1, 1, 1, 1, 1, 1][fi]; P.eye = mix(0.62, 0.8, k0); P.sheen = mix(REST.sheen, 1, k0); P.heat = 0.6 * k0; P.drag = K(f, [[0, 0], [5, 0.05], [HIT, 0.5], [9, 0.2], [16, 0.2]]); P.floor = f < 6 ? TOP[1] : -9; return P;
 }
 
 // ================================================================ 景：宮門、兩扇門、石階、一對火盆；門後是霧和遠處的大殿
@@ -92,7 +100,7 @@ function sky(cam) { return once('sky', [cam.p, cam.look, cam.shift || 0], () => 
   const L = new Float32Array(N), q = (x, y) => project(cam, [x, y, -46]), hz = q(0, 0.6), c = q(0, 9), u = c[3];
   const roof = (X, Y, cx, y0, w, h) => { const x = Math.abs(X - cx) / u, y = (y0 - Y) / u; if (y > h || x > w) return false; const e = x / w; return y > 0.55 * e * e * e * e * 2.2 - 0.05 && y < h * Math.pow(1 - e, 0.6) + 0.55 * Math.pow(e, 5) * 2.2 + 0.28; };
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const X = (x - 320) / u, Y = (hz[1] - y) / u, d = Math.hypot(X / 9, (Y - 7) / 10); let l = 0.27 + 0.42 * Math.exp(-d * d * 0.55) + (fbm(x / 90 + 3, y / 34, 2) - 0.5) * 0.1; l = mix(l, FOGL, smooth(4, 0, Y)); let b = false;
-    if (roof(x, y, 320, hz[1] - 7.4 * u, 11, 3.4) || roof(x, y, 320, hz[1] - 12.2 * u, 8.4, 3.2)) b = true; else if (Math.abs(X) < 8.6 && Y > 1 && Y < 7.6) b = Math.abs(X / 1.9 - Math.round(X / 1.9)) < 0.17 || Y > 6.6; else if (Math.abs(X) < 6.6 && Y > 7 && Y < 12.4) b = true; if (b) l -= 0.07 * smooth(1.5, 7, Y); L[y * W + x] = l; }
+    if (roof(x, y, 320, hz[1] - 7.4 * u, 11, 3.4) || roof(x, y, 320, hz[1] - 12.2 * u, 8.4, 3.2)) b = true; else if (Math.abs(X) < 8.6 && Y > 1 && Y < 7.6) b = Math.abs(X / 1.9 - Math.round(X / 1.9)) < 0.17 || Y > 6.6; else if (Math.abs(X) < 6.6 && Y > 7 && Y < 12.4) b = true; if (b) l -= 0.045 * smooth(1.5, 7, Y); L[y * W + x] = l; }
   return L; }); }
 
 // 火盆的火：雜訊往上捲，形狀收成一尖一尖。n3 每 32 格重複一次，所以一輪剛好接得起來
@@ -119,7 +127,7 @@ function sweep(out, cam, list, k, red) {
 }
 // 地上的裂縫：從腳下往外爬，縫裡透一點紅光
 function cracks(out, cam, cx, cz, grow, red) {
-  const r = rng(404), put = (x, z, w, v) => { const q = project(cam, [x, 0.0, z]), X = Math.round(q[0]), Y = Math.round(q[1]); for (let i = 0; i < w; i++) if (X + i >= 0 && X + i < W && Y >= 0 && Y < H) { const p = Y * W + X + i; if (out.Z[p] > q[2] - 0.12 && out.M[p] < 128) { out.L[p] = 0.03; out.A[p] = Math.max(out.A[p], v); } } };
+  const r = rng(404), foc = (H / 2) / Math.tan(cam.fov * Math.PI / 360), sc = cam.shift || [0, 0], zk = (X, Y) => 1 / Math.hypot(1, (X + 0.5 - W / 2 - sc[0]) / foc, (Y + 0.5 - H / 2 - sc[1]) / foc), put = (x, z, w, v) => { const q = project(cam, [x, floorAt(z), z]), X = Math.round(q[0]), Y = Math.round(q[1]); for (let i = 0; i < w; i++) if (X + i >= 0 && X + i < W && Y >= 0 && Y < H) { const p = Y * W + X + i; if (Math.abs(out.Z[p] * zk(X + i, Y) - q[2]) < 0.1) { out.L[p] = 0.03; out.A[p] = Math.max(out.A[p], v); } } };
   for (let k = 0; k < 11; k++) { let a = k / 11 * TAU + r() * 0.4, x = cx, z = cz, L = (0.5 + r() * 0.75) * grow; for (let d = 0; d < L; d += 0.006) { if (r() < 0.05) a += (r() - 0.5) * 1.1; x += Math.cos(a) * 0.006; z += Math.sin(a) * 0.006; put(x, z, d < L * 0.5 ? 3 : 2, red * (1 - d / L) * 0.8); } }
 }
 
@@ -130,28 +138,29 @@ function cracks(out, cam, cx, cz, grow, red) {
 function steady(out, cam, near, open, light, P, seg, f, o) {
   const use = (ref, far) => { for (let p = 0; p < N; p++) { if (Math.abs(out.Z[p] - ref.Z[p]) > far && !(out.Z[p] > 1e8 && ref.Z[p] > 1e8)) continue; const d = out.L[p] - ref.L[p], a = Math.abs(d); if (a < 0.1) { out.Z[p] = ref.Z[p]; out.L[p] = ref.L[p] + Math.sign(d) * Math.max(0, a - 0.03) * 1.43; } if (Math.abs(out.A[p] - ref.A[p]) < 0.06) out.A[p] = ref.A[p]; } };
   const shot = (S) => { const r = E.frame(); r.L.set(sky(cam)); E.render(S, cam, light, r); return r; };
-  use(once('empty', [cam, near, open, o.ss], () => { const S = new Scene(); scenery(S, open); return shot(S); }), 0.25);
-  if (seg === 'stay' && f || seg === 'out' && f < 6 || seg === 'in' && f > PLANT) use(once('still', [cam, o.ss], () => { const S = B.body(poseStay(0)); scenery(S, 1); return shot(S); }), 0.05);
+  const bare = once('empty', [cam, near, open, o.ss], () => { const S = new Scene(); scenery(S, open); return shot(S); }); use(bare, 0.25);
+  if (seg === 'stay' && f || seg === 'out' && f < 2 || seg === 'in' && f > PLANT) use(once('still', [cam, o.ss], () => { const S = B.body(poseStay(0)); scenery(S, 1); return shot(S); }), 0.05);
+  return bare;
 }
 const LOOK = { rim: { d: [0.3, 0.42, -0.88], i: 1.9 }, ground, gmat: 0.56, fog: { k: 0.055, l: FOGL, from: 8.6 }, far: 60 };
 function draw(seg, f, o) {
-  o = o || {}; const P = seg === 'in' ? poseIn(f) : seg === 'stay' ? poseStay(f) : poseOut(f), cam = o.cam || camAt(seg === 'in' ? f : SEG.in), out = E.frame();
-  if (seg === 'in' && f >= PLANT && f < PLANT + 3) cam.shift = [0, [5, 0, 0][f - PLANT]]; if (seg === 'out' && f >= HIT) cam.shift = [0, 5];
-  const S = B.body(P), I = S.info; if (o.hide) { const cut = new Set(); for (const n of o.hide) for (const [a, b] of I.tag[n]) for (let i = a; i < b; i++) cut.add(i); S.q = S.q.filter((q, i) => !cut.has(i)); } const open = 1, zq = seg === 'in' ? gait(pushed(f, LAND.slice(0, -1).map((v) => v[0]))).z : 0, near = seg === 'in' && f < PLANT ? 0.48 * smooth(-3.9, 0, zq) : 1; scenery(S, open);
+  o = o || {}; const P = seg === 'in' ? poseIn(f) : seg === 'stay' ? poseStay(f) : poseOut(f), cam = o.cam || camAt(seg, f), out = E.frame();
+  if (seg === 'in' && f >= PLANT && f < PLANT + 3) cam.shift = [0, [4, 0, 0][f - PLANT]]; if (seg === 'out' && f >= HIT) cam.shift = [0, 5];
+  const S = B.body(P), I = S.info; if (o.hide) { const cut = new Set(); for (const n of o.hide) for (const [a, b] of I.tag[n]) for (let i = a; i < b; i++) cut.add(i); S.q = S.q.filter((q, i) => !cut.has(i)); } const open = 1, near = seg === 'out' ? mix(DIM, 1, LIT[Math.min(7, f)]) : DIM; scenery(S, open);
   const s0 = sky(cam); for (let p = 0; p < N; p++) out.L[p] = s0[p];
-  const light = Object.assign({}, LOOK, { ss: o.ss || 1, key: { d: [-0.55, 0.75, 0.6], i: mix(0.1, 1.05, near), soft: 7 }, fill: { d: [0.5, 0.05, 0.9], i: mix(0.05, 0.42, near) }, amb: mix(0.16, 0.42, near), gamb: mix(1.6, 0.9, near), gkey: mix(3, 0.5, near) }); E.render(S, cam, light, out);
-  steady(out, cam, near, open, light, P, seg, f, o);
-  firelight(out, cam, 0.4);
-  const ft = ((even(seg === 'in' ? f - SEG.in : f) / 32 % 1) + 1) % 1; BRZ.forEach(([x, z], i) => { const q = project(cam, [x, BRH - 0.02, z]); halo(out, q[0], q[1] - 14, 70, 0.1, 0, q[2]); halo(out, q[0], q[1] - 12, 34, 0.08, 0.27, q[2]); fire(out, q[0], q[1], 0.235 * q[3], ft, 3 + i * 4, q[2]); });
+  const light = Object.assign({}, LOOK, { ss: o.ss || 1, key: { d: [-0.55, 0.75, 0.6], i: mix(0.1, 1.05, near), soft: 7 }, fill: { d: [0.5, 0.05, 0.9], i: mix(0.05, 0.42, near) }, amb: mix(0.12, 0.42, near), gamb: mix(2.1, 0.9, near), gkey: mix(3, 0.5, near) }); E.render(S, cam, light, out);
+  const bare = steady(out, cam, near, open, light, P, seg, f, o), veil = seg === 'in' ? 0.9 * (1 - smooth(-5.7, -3.5, P.root[2])) : 0;
+  if (veil > 0) for (let p = 0; p < N; p++) if (bare.Z[p] - out.Z[p] > 0.3 && out.M[p]) { out.L[p] = mix(out.L[p], bare.L[p], veil); out.A[p] *= 1 - veil; }      // 還在門後的霧裡：只是一個淡淡的影子
+  firelight(out, cam, 0.4); const lum = clamp((near - DIM) / (1 - DIM)), top = mix(0.15, 1, smooth(0, 0.4, lum)); if (top < 1 && veil === 0) for (let p = 0; p < N; p++) if (out.M[p] === 255 && bare.Z[p] - out.Z[p] > 0.3 && out.L[p] > top) out.L[p] = top;      // 剪影上不留零星的亮點
+  const ft = (((seg === 'in' ? f - SEG.in : f) / 32 % 1) + 1) % 1; BRZ.forEach(([x, z], i) => { const q = project(cam, [x, BRH - 0.02, z]); halo(out, q[0], q[1] - 14, 70, 0.1, 0, q[2]); halo(out, q[0], q[1] - 12, 34, 0.08, 0.27, q[2]); fire(out, q[0], q[1], 0.235 * q[3], ft, 3 + i * 4, q[2]); });
   // 呼出的白氣：從面甲底下吐出來，沿著黑色的胸甲往下散
-  const m = project(cam, I.mouth), br = (k, s) => { if (k > 0 && k < 1) for (const [x, y, w, h, v] of [[2, 5, 9, 5, 1], [-9, 15, 15, 7, 0.8], [6, 22, 13, 6, 0.7]]) puff(out, m[0] + x * (0.4 + k), m[1] + 4 + y * (0.3 + k), w * (0.6 + k * 1.1), h * (0.6 + k * 0.9), Math.sin(Math.pow(k, 0.6) * Math.PI) * v, s + x + k * 1.6, 0.74); };
-  if (seg === 'stay') { const e = even(f); br((e - 13) / 15, 3); br((e - 15) / 15, 8); } if (seg === 'in' && f > PLANT + 1) br((f - PLANT - 1) / 6, 5); if (seg === 'out') br((f + 1) / 6, 6);
-  const dust = (x, z, r, k, t, s) => { const q = project(cam, [x, 0.04, z]); puff(out, q[0], q[1] - t * 6, r * (0.5 + t * 0.75) * q[3], r * (0.16 + t * 0.2) * q[3], Math.pow(1 - t, 0.7) * k, s + t * 1.2, 0.58); };
-  if (seg === 'in') LAND.forEach(([at, x, z], i) => { const t = (f - at) / 5; if (t >= 0 && t < 1 && z > -9) { const y = floorAt(z), q = project(cam, [x, y + 0.04, z + 0.12]); puff(out, q[0], q[1], (0.25 + t * 0.35) * q[3], (0.07 + t * 0.09) * q[3], (1 - t) * 0.55 * near, i * 3 + t, 0.42); } });
-  if (seg === 'in' && f >= PLANT) { const t = (f - PLANT + 0.4) / 8; if (t < 1) { dust(0.15, 0.62, 0.62, 1, t, 11); dust(1.0, 0.6, 0.62, 1, t, 23); dust(0.58, 0.75, 0.8, 0.9, t * 0.8, 31); } const u = (f - PLANT - 5) / 3; if (u >= 0 && u < 1) dust(-0.47, 0.44, 0.3, 0.7, u, 5); }
-  if (seg === 'in' && f >= PLANT || seg === 'stay') { const k = seg === 'stay' ? 0 : Math.max(0, P.glow - 0.34); if (k > 0) { const q = project(cam, I.shield.p([0, 0.1, 0.06])); glow(out, q[0], q[1], 80, 0.05 * k, 0); } }
+  const m = project(cam, I.mouth), br = (k, s) => { if (k > 0 && k < 1) for (const [x, y, w, h, v] of [[2, 5, 9, 5, 1], [-9, 15, 15, 7, 0.8], [6, 22, 13, 6, 0.7]]) puff(out, m[0] + x * (0.4 + k), m[1] + 4 + y * (0.3 + k), w * (0.6 + k * 1.1), h * (0.6 + k * 0.9), Math.sin(Math.pow(k, 0.6) * Math.PI) * v * mix(0.5, 1, lum), s + x + k * 1.6, mix(0.4, 0.74, lum)); };
+  if (seg === 'stay') { const e = f; br((e - 13) / 15, 3); br((e - 15) / 15, 8); } if (seg === 'in' && f > PLANT + 1) br((f - PLANT - 1) / 6, 5); if (seg === 'out') br((f + 1) / 6, 6);
+  const dust = (x, z, r, k, t, s) => { const q = project(cam, [x, floorAt(z) + 0.04, z]); puff(out, q[0], q[1] - t * 6, r * (0.5 + t * 0.75) * q[3], r * (0.16 + t * 0.2) * q[3], Math.pow(1 - t, 0.7) * k, s + t * 1.2, mix(0.42, 0.58, lum)); };
+  if (seg === 'in') LAND.forEach(([at, x, z], i) => { const t = (f - at) / 5; if (t >= 0 && t < 1 && z > -9) { const y = floorAt(z), q = project(cam, [x, y + 0.04, z + 0.12]); puff(out, q[0], q[1], (0.25 + t * 0.35) * q[3], (0.07 + t * 0.09) * q[3], (1 - t) * 0.4, i * 3 + t, 0.34); } });
+  if (seg === 'in' && f >= PLANT) { const t = (f - PLANT + 0.4) / 8; if (t < 1) { dust(TOP[0] + 0.15, TOP[2] + 0.56, 0.6, 1, t, 11); dust(0.95, TOP[2] + 0.54, 0.6, 1, t, 23); dust(0.55, TOP[2] + 0.6, 0.75, 0.9, t * 0.8, 31); } }
   if (seg === 'out') {
-    if (f >= HIT) { const t = (f - HIT + 0.5) / 9, g = [0.45, 0.8, 1, 1, 1, 1, 1, 1, 1][f - HIT]; cracks(out, cam, -0.25, 1.15, g, [1, 0.95, 0.8, 0.65, 0.5, 0.4, 0.3, 0.3, 0.3][f - HIT]); dust(-0.5, 1.1, 0.7, 0.9, t, 7); dust(0.05, 1.1, 0.7, 0.9, t, 17); }
+    if (f >= HIT) { const t = (f - HIT + 0.5) / 9, g = [0.45, 0.8, 1, 1, 1, 1, 1, 1, 1][f - HIT]; cracks(out, cam, -0.25, -1.72, g, [1, 0.95, 0.8, 0.65, 0.5, 0.4, 0.3, 0.3, 0.3][f - HIT]); dust(-0.5, -1.6, 0.6, 0.9, t, 7); dust(0.0, -1.6, 0.6, 0.9, t, 17); }
     if (f >= HIT - 1 && f <= HIT + 1) { const list = []; for (let i = 0; i <= 10; i++) { const Q = between(f - 1 + i / 10); list.push([Q.guard, Q.tip]); } sweep(out, cam, list, [0.45, 0.95, 1][f - HIT + 1]); }
   }
   calm(out); return finish(out, seg === 'in' ? fadeIn(f) : seg === 'out' ? fadeOut(f, SEG.out) : 1, 0.8);
