@@ -152,7 +152,7 @@
   function cells(cls, a) { var d = h('div', cls), i, c; for (i = 0; i < a.length; i++) { c = a[i]; d.appendChild(c && c.nodeType ? c : h('span', '', String(c))); } return d; }
   function room(box, C, b) {
     var N = PA.Net, X = L(), Z = X.LEAD, q = leadOf(C, b), who = b.p.name.replace(/^電腦·/, ''), d, i;
-    if (!N.mode.teams) { box.classList.remove('old'); box.appendChild(h('div', 'dim', '這個模式沒有兩隊對抗。指揮邏輯只在團隊擊倒賽和偷禮物啟動。')); return; }
+    if (!N.mode.teams) { box.classList.remove('old'); box.appendChild(h('div', 'dim', '這個模式沒有兩隊對抗。指揮邏輯只在團隊擊倒賽、奪旗和偷禮物啟動。')); return; }
     if (!q) {
       box.classList.remove('old'); d = b.mind.cmd && b.mind.cmd.asked;
       box.appendChild(h('div', 'th-v', d ? who + '是指揮，但現在不是由他下指令（隊上有真人隊長，或同隊另一位指揮先到）。' : '這一隊現在沒有指揮。指揮邏輯是給指揮型角色（樂團指揮）用的。'));

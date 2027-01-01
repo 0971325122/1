@@ -1654,6 +1654,7 @@
       if (st.links && st.links.length) FX.drawLinks(g, st.links, function (id) { for (var q = 0; q < st.ents.length; q++) if (st.ents[q].id === id) return st.ents[q].alive ? st.ents[q] : null; return null; }, st.zoneNow);
       drawItems(st);
       if (PA.Heist) { PA.Heist.drawGround(g, cam, now, st.ents); PA.Heist.drawItems(g, cam, now); }      // 偷禮物（V0.22）：腳下的隊伍圈、地上的禮物
+      if (PA.Ctf) PA.Ctf.drawGround(g, cam, now);                      // 奪旗（V0.69）：旗台、自家區、地上的旗
       if (PA.Clash) PA.Clash.drawGround(g, cam, now, st.ents);         // 團隊擊倒賽（V0.41）：腳下的隊伍圈
       if (PA.Yule) PA.Yule.drawItems(g, cam, now);         // 煙囪、地上的禮物盒、咬著人的盒子（V0.21）
       drawSkillGround(st);
@@ -1737,6 +1738,7 @@
       if (PA.Masque) PA.Masque.drawTop(g, cam, now, st.ents, st.aimPt, st.selfEnt);      // 刀光、鞭子、面具碎片、碎布、環繞的殘影、準心旁的下一把（V0.43）
       if (PA.Liturgy) PA.Liturgy.drawTop(g, cam, now, st.ents);        // 落下的釘、敲釘的巨錘、永久刪除、方塊和光粒（V0.36）
       if (PA.Kagura) PA.Kagura.drawTop(g, cam, now, st.ents);          // 結界、鳥居、絲線、斬擊、白痕、森羅的光點（V0.27）
+      if (PA.Ctf) PA.Ctf.drawTop(g, cam, now, st.ents, liftOf);        // 扛在頭上的旗（V0.69）
       if (PA.Heist) PA.Heist.drawTop(g, cam, now);                     // 禮物掉進煙囪、金色的光點（V0.22）
       if (MAP.theme === 'yule' && PA.Yuletown) PA.Yuletown.over(g, cam, View.w, View.h, now);      // 飄雪（V0.22）
       if (MAP.casino && PA.Casino) PA.Casino.over(g, cam, View.w, View.h, now, st.selfEnt, st.ents, function (q) { var vq = st.vis[q.id]; if (vq) drawPlayer(q, vq, now); });      // 賭場（V0.56）：大吊燈、霓虹字
@@ -1811,6 +1813,7 @@
       if (PA.MAP.tokyo && PA.Tokyo) PA.Tokyo.hud(og, k, o.w, o.h, cam, now);      // V0.60：出入口通往哪裡、電車還有幾秒
       if (PA.MAP.opera && PA.OperaHouse) PA.OperaHouse.hudBar(og, k, o.w, now);      // V0.54：畫面上方的水晶燈耐久
       if (PA.BossView && st.bo) PA.BossView.overlay(og, k, cam, st.ents, st.bo, now, PA.Net ? PA.Net.myId : 0);
+      if (PA.Ctf) PA.Ctf.overlay(og, k, cam, o.w, o.h, st.selfEnt);      // V0.69：指向旗子、旗台的箭頭，旗自己回去的倒數
       if (PA.Heist) PA.Heist.overlay(og, k, cam, o.w, o.h, st.selfEnt);      // V0.22：指向煙囪、禮物的箭頭
       if (PA.Elegy) PA.Elegy.overlay(og, k, cam, now);      // 女妖的三行歌詞（V0.53）
       if (PA.MAP.casino && PA.Casino) PA.Casino.overlay(og, k, cam, o.w, o.h);      // V0.56：賭場的人說的話

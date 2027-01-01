@@ -195,6 +195,7 @@
     Net.rg = []; Net.kw = []; Net.kf = []; Net.kz = []; Net.yc = []; Net.yb = []; Net.yx = []; Net.yn = []; Net.ytl = {};      // V0.21：煙囪、地上的盒子、咬著人的盒子、聖誕驚魂夜；ytl = 自己和隊友放過的陷阱
     Net.hc = null; Net.hb = null; Net.hp = null;          // V0.16：射擊法陣、會轉彎的魔彈、傾洩魔彈
     Net.sy = null;                                        // V0.13：劇本給自己的那一份
+    Net.flg = null;                                      // V0.69：奪旗的兩面旗
     Net.hs = null; Net.hg = []; Net.hk = {};              // V0.22：偷禮物模式
     Net.cm = null; Net.rd = false;                        // V0.42
     snaps = []; base = null; pending = []; seq = 0; errX = errY = 0; switchAt = -1e9; wInit = false;
@@ -693,6 +694,7 @@
     // 喪屍模式（V0.9）：[第幾波, 階段（0 休息、1 進行中）, 這一波還剩幾隻, 休息還剩幾秒, 撐了幾秒]；其他模式沒有
     Net.zw = Array.isArray(s.zw) ? s.zw : null;
     // 偷禮物模式（V0.22；格式在 server/heist.js 開頭）：比分每次都送、地上的禮物有變才送、背著禮物的人有才送
+    if (s.flg) Net.flg = s.flg;
     if (s.hs) { Net.hs = s.hs; Net.hk = {}; for (i = 0; s.hk && i < s.hk.length; i++) Net.hk[s.hk[i][0]] = [s.hk[i][1], s.hk[i][2]]; if (s.hg) Net.hg = s.hg; }
     Net.gf = Array.isArray(s.gf) ? s.gf : null;            // V0.10.1：場上的神域（保存神域的宣告）[[主人, x, y, 半徑, 還剩幾秒], …]；有才送
     Net.bo = Array.isArray(s.bo) ? s.bo : null;

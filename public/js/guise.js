@@ -299,7 +299,7 @@
       return;
     }
     switch (ph) {
-      case 0: if (me) { ctx.HUD.toast(e[5] === 1 ? '沒有皮：先擊殺一名玩家' : '現在穿不上去', '#aab4c4'); if (A) A.play('dry'); } return;
+      case 0: if (me) { ctx.HUD.toast(e[5] === 1 ? '沒有皮：先擊殺一名玩家' : e[5] === 3 ? '扛著旗裝不了別人' : '現在穿不上去', '#aab4c4'); if (A) A.play('dry'); } return;
       case 1: v.donT = t; if (!q) { burst('gather', x, y, 24, e[5] || 0.5, id); if (A) A.play('skinwear', x, y, undefined, me ? 0.9 : 0.6); } return;
       case 2:                                              // 穿好了（只有自己和隊友收得到）
         if (!q) burst('gather', x, y, 14, 0.18, id);

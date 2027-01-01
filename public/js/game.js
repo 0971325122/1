@@ -1436,6 +1436,7 @@
       case 'mcl': case 'mwd': case 'mhr': case 'mhm': case 'mms': case 'msz': case 'mth':
         if (KG) KG.onEvent(e, t, kctx(quiet));
         break;
+      case 'cfp': case 'cfd': case 'cfr': case 'cfc': case 'cfo': case 'cfn': if (PA.Ctf) { HCTX.quiet = quiet; PA.Ctf.onEvent(e, t, HCTX); } break;      // 奪旗（V0.69）
       case 'hsp': case 'hsl': case 'hsd': case 'hsf': case 'hso': if (HZ) { HCTX.quiet = quiet; HZ.onEvent(e, t, HCTX); } break;      // 偷禮物（V0.22）：撿到、掉出來、送進煙囪、背滿了、延長
       case 'wt': case 'wk': if (LV) LV.onEvent(e, t, lctx(quiet)); break;                    // 巨尾、踹到牆上（V0.19）
       case 'mi': if (GS) GS.onEvent(e, t, sctx(quiet)); if (!quiet) addFake(e, t); break;    // 學舌：假的腳步聲和槍聲
@@ -2373,6 +2374,7 @@
     FX.update(dt, state.ents);
     if (GD) GD.update(dt, t, state.ents);                 // 黑金的特效（V0.9.5）
     if (LV) LV.update(FX.stopped ? 0 : dt, t);            // 巨尾、踹（V0.19）
+    if (PA.Ctf) PA.Ctf.update(dt);                         // 奪旗（V0.69）：兩面旗的狀態
     if (PA.Clash) PA.Clash.update(dt);                     // 團隊擊倒賽（V0.41）：比分
     if (HZ) HZ.update(dt, t);                             // 偷禮物（V0.22）：光點、比分、背袋
     if (CM) CM.update(dt, t, me && me.alive ? me : null, cam, state.ents);      // 隊友的話、小地圖（V0.35）
@@ -2528,7 +2530,7 @@
     var k;
     if (full) { for (k in vis) delete vis[k]; nameCache = {}; }
     else for (k in vis) { vis[k].has = false; vis[k].downBy = 0; vis[k].grabTarget = 0; }
-    state.corpseN = 0; lastNum = {}; FX.reset(); if (GD) GD.reset(); if (WH) WH.reset(); if (AL) AL.reset(); if (DS) DS.reset(); if (GS) GS.reset(); if (LV) LV.reset(); if (YU) YU.reset(); if (KG) KG.reset(); if (FN) FN.reset(); if (HZ) HZ.reset(); if (PA.Clash) PA.Clash.reset(); if (CM) CM.reset(); if (OR) OR.reset(); fakes.length = 0; if (PA.BossView) PA.BossView.reset(); if (PA.Huh) PA.Huh.reset(); camSnap = true; acc = 0; hitMark = 0; zoomHold = 0;
+    state.corpseN = 0; lastNum = {}; FX.reset(); if (PA.Ctf) PA.Ctf.reset(); if (GD) GD.reset(); if (WH) WH.reset(); if (AL) AL.reset(); if (DS) DS.reset(); if (GS) GS.reset(); if (LV) LV.reset(); if (YU) YU.reset(); if (KG) KG.reset(); if (FN) FN.reset(); if (HZ) HZ.reset(); if (PA.Clash) PA.Clash.reset(); if (CM) CM.reset(); if (OR) OR.reset(); fakes.length = 0; if (PA.BossView) PA.BossView.reset(); if (PA.Huh) PA.Huh.reset(); camSnap = true; acc = 0; hitMark = 0; zoomHold = 0;
     if (PA.Ruin) PA.Ruin.reset();
     if (PA.Tokyo) PA.Tokyo.reset();                      // V0.60
     if (PA.OperaHouse) PA.OperaHouse.reset();            // V0.54

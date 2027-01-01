@@ -1684,6 +1684,16 @@
       f.push('背著禮物時飛行、瞬移、鑽煙囪，禮物會留在原地');
       return f;
     }
+    if (m.ctf) {                                        // 奪旗（V0.69）
+      var kf = m.ctf;
+      f.push('隨機分隊，最多 ' + kf.teamMax + ' 對 ' + kf.teamMax + '；人不夠由電腦補到至少 ' + kf.teamMin + ' 對 ' + kf.teamMin);
+      f.push('把對方的旗帶回自己的旗台得 1 分，先拿到 ' + kf.goal + ' 分獲勝；自己的旗不在家就不能得分');
+      f.push('時間 ' + clock(m.timeLimit) + '，平手就延長到下一次得分');
+      f.push('扛旗慢 ' + Math.round(kf.slow * 100) + '%，全場看得到；倒下、飛起來、瞬移、穿牆都會掉旗');
+      f.push('掉在地上的旗：自己人碰到就送回去，' + kf.back + ' 秒沒人碰自己回去');
+      f.push('自己的旗台周圍 ' + kf.zone + ' px 每秒回 ' + kf.regen + ' 生命，倒下 ' + m.respawn + ' 秒後在那裡復活');
+      return f;
+    }
     if (m.clash) {                                      // 團隊擊倒賽（V0.41）
       var kz = m.clash;
       f.push('隨機分隊，最多 ' + kz.teamMax + ' 對 ' + kz.teamMax);

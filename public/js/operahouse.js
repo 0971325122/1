@@ -140,7 +140,7 @@
   // 上方中間的面板（分數、波數、Boss 血條…）底下。量版面很花時間，半秒量一次
   var topB = 0, topT = 0;
   function place(k) { var n0 = performance.now(); if (n0 - topT > 500) { topT = n0; topB = measure(); } return topB + Math.max(6, k * 3); }
-  function measure() { var a = ['hud-score', 'hud-clash', 'hud-boss', 'hud-wave', 'hud-toast'], i, e, b = 0, r, base = document.getElementById('overlay') || null, t0 = base && base.getBoundingClientRect ? base.getBoundingClientRect().top : 0; for (i = 0; i < a.length; i++) { e = document.getElementById(a[i]); if (e && e.getBoundingClientRect && !(e.classList && e.classList.contains('hidden'))) { r = e.getBoundingClientRect(); if (r.height > 0 && r.top < 90 && r.left < window.innerWidth / 2 + 60 && r.right > window.innerWidth / 2 - 60) b = Math.max(b, (r.bottom - t0) * (window.devicePixelRatio || 1)); } } return b; }
+  function measure() { var a = ['hud-score', 'hud-clash', 'hud-ctf', 'hud-boss', 'hud-wave', 'hud-toast'], i, e, b = 0, r, base = document.getElementById('overlay') || null, t0 = base && base.getBoundingClientRect ? base.getBoundingClientRect().top : 0; for (i = 0; i < a.length; i++) { e = document.getElementById(a[i]); if (e && e.getBoundingClientRect && !(e.classList && e.classList.contains('hidden'))) { r = e.getBoundingClientRect(); if (r.height > 0 && r.top < 90 && r.left < window.innerWidth / 2 + 60 && r.right > window.innerWidth / 2 - 60) b = Math.max(b, (r.bottom - t0) * (window.devicePixelRatio || 1)); } } return b; }
 
   // ------------------------------------------------------------------ 半邊面具
   function larOf(id) { var l = Net().lar, i; if (l) for (i = 0; i < l.length; i++) if (l[i][0] === id) return l[i]; return null; }

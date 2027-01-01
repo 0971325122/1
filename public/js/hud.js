@@ -10,7 +10,7 @@
   var el = {}, last = {}, toastTimer = null, bannerTimer = null, toastQ = [], comboTimer = null, hurtAlpha = 0, armorHitT = 0, infoT = 0, handlers = {};
   var JOIN_TEXT = PA.SOLO ? '開始對戰' : '快速加入', JOINING_TEXT = '加入中…', joinText = JOIN_TEXT;
   var SKILL_KEYS = ['Q', 'E', 'C'];      // 角色的主動技能（V0.7 起；數量看角色）
-  var REASON = { time: '時間到', score: '達到目標擊殺數', sequence: '完成全部武器輪替', wiped: '全員倒下', slain: '打倒 Boss', overtime: '延長賽', admin: '管理員結束了這一局' };
+  var REASON = { time: '時間到', score: '達到目標分數', sequence: '完成全部武器輪替', wiped: '全員倒下', slain: '打倒 Boss', overtime: '延長賽', admin: '管理員結束了這一局' };
 
   function set(id, v) { if (last[id] !== v) { last[id] = v; el[id].textContent = v; } }
   function width(id, frac) { var v = Math.round(Math.max(0, Math.min(1, frac)) * 1000) / 10; if (last[id + 'w'] !== v) { last[id + 'w'] = v; el[id].style.width = v + '%'; } }
@@ -1339,7 +1339,7 @@
       cls(el['hud-end-title'], 'win', bo ? !!bo[1] : (!coop && !!d.winner && d.winner === d.myId));
       el['hud-end-sub'].textContent = (mode ? mode.name + ' · ' : '') + (REASON[d.reason] || '回合結束') + (coop && zw ? ' · 存活 ' + clock(zw[1]) : '')
         + (bo ? ' · 打了 ' + clock(bo[4]) + (bo[1] ? '' : ' · ' + bc.name + '第 ' + bo[2] + ' 階段，剩 ' + bo[3] + '%') : '');
-      var cz = d.hs && mode && mode.clash ? PA.Clash : null, hz = d.hs && !cz && PA.Heist ? PA.Heist : null, hr = null;               // 偷禮物模式（V0.22）：兩隊的分數、送最多的人
+      var cz = d.hs && mode && (mode.clash || mode.ctf) ? PA.Clash : null, hz = d.hs && !cz && PA.Heist ? PA.Heist : null, hr = null;               // 偷禮物模式（V0.22）：兩隊的分數、送最多的人
       if (hz) { var hn = {}; for (i = 0; i < table.length; i++) hn[table[i][0]] = String(table[i][1]); hr = hz.result(d.hs, hn); el['hud-end-title'].textContent = hr.title; cls(el['hud-end-title'], 'win', hr.win); el['hud-end-sub'].textContent = hr.score + ' · ' + (REASON[d.reason] || ''); el['hud-end-top'].textContent = hr.top ? '送最多：' + hr.top.name + '　' + hr.top.pts + ' 分（' + hr.top.n + ' 個）' : '這一局沒有人送進禮物'; }
       cls(el['hud-end-top'], 'hidden', !hz && !cz); cls(el['hud-end'], 'split', !!cz);
       var ast = {}; (d.as || []).forEach(function (x) { ast[x[0]] = x[1]; }); if (d.as) cls(el.hud, 'assist', true);      // 助攻（V0.33）

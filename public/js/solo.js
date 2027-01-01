@@ -263,8 +263,8 @@
 
   // 選幾名電腦會變成幾對幾（和 server/teams.js 的 sizeFor 同一套算法）
   function teamNote(id) {
-    var m = PA.MODES.get(id), T = m.heist || m.clash, n = Math.max(T.soloMin || T.teamMin, Math.min(T.teamMax, Math.round((opts.bots + 1) / 2)));
-    return '分成兩隊：' + n + ' 對 ' + n + '（連你在內）。' + (m.clash ? '先到 ' + n * m.clash.each + ' 分獲勝。' : '');
+    var m = PA.MODES.get(id), T = m.heist || m.clash || m.ctf, n = Math.max(T.soloMin || T.teamMin, Math.min(T.teamMax, Math.round((opts.bots + 1) / 2)));
+    return '分成兩隊：' + n + ' 對 ' + n + '（連你在內）。' + (m.clash ? '先到 ' + n * m.clash.each + ' 分獲勝。' : m.ctf ? '先到 ' + m.ctf.goal + ' 分獲勝。' : '');
   }
 
   // ------------------------------------------------------------------ 大廳：電腦的數量和難度

@@ -397,7 +397,7 @@
   function box(id, x, y, w, h) { if (talking || marks.length) boxes.push([x, y, w, h, 3]); }
   function hit(a, x, y, w, h) { var ox = Math.min(a[0] + a[2], x + w) - Math.max(a[0], x), oy = Math.min(a[1] + a[3], y + h) - Math.max(a[1], y); return ox > 0 && oy > 0 ? ox * oy * a[4] : 0; }
   // 面板和正在顯示的提示：放在畫面上面那一層，短句躲到後面就看不到了（半秒量一次）
-  var PANELS = ['hud-score', 'hud-heist', 'hud-bag', 'hud-clash', 'hud-clash-me', 'hud-boss', 'hud-board', 'hud-info', 'hud-feed', 'hud-hp', 'hud-skills', 'hud-weapon', 'hud-comms', 'hud-orders', 'hud-ask', 'hud-toast', 'hud-stageup', 'hud-banner', 'thoughts'];
+  var PANELS = ['hud-score', 'hud-heist', 'hud-bag', 'hud-clash', 'hud-clash-me', 'hud-ctf', 'hud-boss', 'hud-board', 'hud-info', 'hud-feed', 'hud-hp', 'hud-skills', 'hud-weapon', 'hud-comms', 'hud-orders', 'hud-ask', 'hud-toast', 'hud-stageup', 'hud-banner', 'thoughts'];
   function panels(now, dpr) {
     if (now < hudAt) return hudRects; hudAt = now + 0.4; hudRects.length = 0; var st = doc.getElementById('stage'), o = st && st.getBoundingClientRect ? st.getBoundingClientRect() : { left: 0, top: 0 };
     PANELS.forEach(function (id) {
@@ -534,6 +534,7 @@
       if (M.tokyo && M.floorOf(m.x, m.y) !== O.f) continue;
       stamp(g, m.mark, f, X(m.x), Y(m.y), s);
     }
+    if (PA.Ctf) PA.Ctf.drawMap(g, X, Y, s, t);                               // V0.69：旗台、兩面旗
     if (M.tokyo && PA.Tokyo) PA.Tokyo.drawMap(g, X, Y, s, t);              // V0.60：出入口、電車
     if (EN) EN.drawMap(g, X, Y, s, t);                                       // V0.47：指揮台、中板報的位置、急板的殘血
     if (me) dot(me.x, me.y, (Math.floor(t * 2) & 1) ? '#ffe9a0' : '#f2c037', d + (s > 1 ? 1 : 0));
@@ -556,7 +557,8 @@
   }
   function update(dt, t, me, cam, ents) {
     lastMe = me || lastMe;
-    var N = Net(), can = !!(N && N.joined && N.match.state === 1 && !(PA.Story && PA.Story.on) && !closed() && mode() !== 'off'), v = can && !!N.rd; api.on = can && (v || !!(N.mode && !N.mode.coop && !N.mode.teams)); show(v);
+    var N = Net(), can = !!(N && N.joined && N.match.state === 1 && !(PA.Story && PA.Story.on) && !closed() && mode() !== 'off'), v = can && (!!N.rd || !!N.mode.ctf);      // 奪旗（V0.69）：旗子在哪裡看小地圖，所以一定有
+     api.on = can && (v || !!(N.mode && !N.mode.coop && !N.mode.teams)); show(v);
     for (var i = marks.length - 1; i >= 0; i--) if (t - marks[i].t >= marks[i].life) marks.splice(i, 1);
     if (!v || !el || !el.box) { if (!api.on) boxes.length = 0; return; }
     layout(t); lines(t); if (t < mapAt) return; mapAt = t + 0.1; drawMap(t, me, cam, ents);

@@ -16,7 +16,8 @@
   var store = {}, errSeen = {}, calls = {}, el = null, last = {}, bump = [0, 0], was = null, told = null, warned = [0, 0], live = [], warm = 0;
 
   function Net() { return PA.Net; }
-  function on() { var n = Net(); return !!(n && n.joined && n.mode && n.mode.clash); }
+  function on() { var n = Net(); return !!(n && n.joined && n.mode && (n.mode.clash || n.mode.ctf)); }      // V0.69：奪旗也用這裡的比分、圈、名字和表
+  function ctf() { var n = Net(); return !!(n && n.mode && n.mode.ctf); }
   function teamDef(t) { return Net().mode.teams[t]; }
   function teamOf(id) { var r = Net().roster[id]; return r && r.team === 1 ? 1 : 0; }
   function known(id) { var r = Net().roster[id]; return !!r && r.team !== undefined; }
@@ -81,8 +82,8 @@
     back = look.knight || (C.mountedOfBits(e.ps || 0) && ch.rider) ? 11 : big ? 5 : look.size > 1 ? 4 : 2;
     put(g, flag(teamOf(e.id), (dir + 4) % 8, big ? 1 : 0, f), x - Math.cos(a) * back, y - Math.sin(a) * back);
   }
-  function bare(e) { return C.at(e.ch || 0).look.head === 'ruyi'; }      // 如意（V0.68，使用者指定）：隊伍顏色只用腳下的圈，身上不插旗
-  function under(g, e, v, now, x, y, ch, pose, dir) { if (!skip(e) && ch.stand && dir === 2) flagAt(g, e, ch, x, y, dir, v, now); }      // 站著的大圖正面朝我們：旗子在身體後面
+  function bare(e) { return ctf() || C.at(e.ch || 0).look.head === 'ruyi'; }      // 奪旗（V0.69）：背上插旗會跟真的旗子搞混，只有扛著旗的人有旗；如意（V0.68，使用者指定）：隊伍顏色只用腳下的圈，身上不插旗
+  function under(g, e, v, now, x, y, ch, pose, dir) { if (!skip(e) && !bare(e) && ch.stand && dir === 2) flagAt(g, e, ch, x, y, dir, v, now); }      // 站著的大圖正面朝我們：旗子在身體後面
   function over(g, e, v, now, x, y, ch, pose, dir) { if (!skip(e) && !bare(e) && !(ch.stand && dir === 2)) flagAt(g, e, ch, x, y, dir, v, now); }
   function drawGround(g, cam, now, ents) {
     if (!on()) return;
@@ -109,23 +110,23 @@
       el.box.classList.remove('hidden'); el.hud.classList.add('clash'); last = {};
       for (i = 0; i < 2; i++) { $('hud-clash-n' + i).textContent = teamDef(i).name; icon($('hud-clash-i' + i), i); }
     }
-    if (told !== my) { told = my; if (H) H.toast('你是' + teamDef(my).name + '　打倒' + teamDef(1 - my).name, COL[my], 'kill'); }
+    if (told !== my) { told = my; if (H) H.toast('你是' + teamDef(my).name + (ctf() ? '　把' + teamDef(1 - my).name + '的旗帶回來' : '　打倒' + teamDef(1 - my).name), COL[my], 'kill'); }
     for (i = 0; i < 2; i++) {
       if (was && st === 1) {
         if (s[i] > was[i]) bump[i] = 0.35; else if (s[i] < was[i]) warned = [0, 0];
         var need = goal - s[i], step = need <= 1 ? 2 : need <= 5 && goal > 10 ? 1 : 0;
-        if (s[i] > was[i] && need > 0 && step > warned[i]) { warned[i] = step; if (H) H.toastNext(teamDef(i).name + '再 ' + need + ' 個就贏了', COL[i]); }
+        if (!ctf() && s[i] > was[i] && need > 0 && step > warned[i]) { warned[i] = step; if (H) H.toastNext(teamDef(i).name + '再 ' + need + ' 個就贏了', COL[i]); }
       }
       set('s' + i, el.s[i], String(s[i])); if (live[i]) set('l' + i, live[i], String(s[i])); bump[i] = Math.max(0, bump[i] - dt);
       sig = 'team t' + i + (i === my ? ' mine' : '') + (bump[i] > 0 ? ' bump' : ''); if (last['c' + i] !== sig) { last['c' + i] = sig; el.n[i].className = sig; }
       sig = Math.min(100, Math.round(s[i] / goal * 100)) + '%'; if (last['b' + i] !== sig) { last['b' + i] = sig; el.b[i].style.width = sig; }
     }
-    if (ot && was && !was[2] && st === 1) { if (H) H.toast('平手！下一次擊倒決定勝負', '#ffd24a', 'kill'); if (PA.Audio) PA.Audio.play('start'); }
+    if (ot && was && !was[2] && st === 1 && !ctf()) { if (H) H.toast('平手！下一次擊倒決定勝負', '#ffd24a', 'kill'); if (PA.Audio) PA.Audio.play('start'); }
     was = [s[0], s[1], ot];
     set('t', el.time, st === 1 ? (ot ? '延長' : clock(left)) : st === 0 ? '等待中' : '結束');
-    set('o', el.note, ot && st === 1 ? '下一次擊倒獲勝' : '先到 ' + goal);
+    set('o', el.note, ot && st === 1 ? (ctf() ? '下一次得分獲勝' : '下一次擊倒獲勝') : '先到 ' + goal);
     sig = ot || (st === 1 && left <= 30); if (last.h !== sig) { last.h = sig; el.time.classList.toggle('hot', sig); }
-    sig = st !== 1; if (last.g !== sig) { last.g = sig; el.me.classList.toggle('hidden', sig); }
+    sig = st !== 1 || ctf(); if (last.g !== sig) { last.g = sig; el.me.classList.toggle('hidden', sig); }
     var r = N.roster[N.myId]; set('me', el.me, '你　擊倒 ' + r.kills + '　倒下 ' + r.deaths);
   }
 
@@ -141,19 +142,19 @@
       var col = h('div', 'ct t' + t + (o.win === t ? ' win' : '')), head = h('div', 'ct-head'), cv = h('canvas'), list = rows.filter(function (r) { return (r.team ? 1 : 0) === t; }), tb = h('table'), tr = h('tr');
       icon(cv, t); head.appendChild(cv); head.appendChild(h('span', 'nm', teamDef(t).name)); if (list.some(function (r) { return r.id === o.my; })) head.appendChild(h('span', 'you', '你'));
       if (o.win === t) head.appendChild(h('span', 'won', '獲勝')); var num = h('b', '', String(o.score[t])); head.appendChild(num); if (o.live) { live[t] = num; delete last['l' + t]; } col.appendChild(head);
-      ['玩家', '擊殺', '死亡'].concat(o.ast ? ['助攻'] : []).forEach(function (x) { tr.appendChild(h('th', '', x)); }); tb.appendChild(tr);
-      list.sort(function (a, b) { return b.kills - a.kills || a.deaths - b.deaths || a.id - b.id; }).forEach(function (r) {
-        var q = h('tr', (r.id === o.my ? 'me' : '') + (r.gone ? ' gone' : '')); q.appendChild(h('td', 'nm', r.name + (r.gone ? '（斷線）' : ''))); q.appendChild(h('td', '', String(r.kills))); q.appendChild(h('td', '', String(r.deaths))); if (o.ast) q.appendChild(h('td', '', String(r.ast || 0))); tb.appendChild(q);
+      ['玩家'].concat(ctf() ? ['得分'] : [], ['擊殺', '死亡'],o.ast ? ['助攻'] : []).forEach(function (x) { tr.appendChild(h('th', '', x)); }); tb.appendChild(tr);
+      list.sort(function (a, b) { return (ctf() ? (b.caps || 0) - (a.caps || 0) : 0) || b.kills - a.kills || a.deaths - b.deaths || a.id - b.id; }).forEach(function (r) {
+        var q = h('tr', (r.id === o.my ? 'me' : '') + (r.gone ? ' gone' : '')); q.appendChild(h('td', 'nm', r.name + (r.gone ? '（斷線）' : ''))); if (ctf()) q.appendChild(h('td', '', String(r.caps || 0))); q.appendChild(h('td', '', String(r.kills))); q.appendChild(h('td', '', String(r.deaths))); if (o.ast) q.appendChild(h('td', '', String(r.ast || 0))); tb.appendChild(q);
       });
       col.appendChild(tb); box.appendChild(col);
     })(t);
   }
-  function board(box, arr, my, asn, ast) { var s = Net().hs || [0, 0]; tables(box, arr.map(function (p) { return { id: p.id, name: p.name, kills: p.kills, deaths: p.deaths, team: p.team, gone: p.gone, ast: asn[p.id] }; }), { my: my, score: s, win: -1, ast: ast, live: true }); }
+  function board(box, arr, my, asn, ast) { var s = Net().hs || [0, 0]; tables(box, arr.map(function (p) { return { id: p.id, name: p.name, kills: p.kills, deaths: p.deaths, team: p.team, gone: p.gone, ast: asn[p.id], caps: p.ht }; }), { my: my, score: s, win: -1, ast: ast, live: true }); }
   // 結算（hud.js）：hs = [獲勝的隊伍, 紅, 冰藍, 擊倒最多的人, 擊倒幾個, 倒下幾次, 延長]；rows = 結算表 [[編號, 名字, 擊殺, 死亡, 隊伍], …]
   function result(hs, names, box, rows, my, asn, ast) {
     var mine = teamOf(my), T = Net().mode.teams;
-    if (box) tables(box, rows.map(function (r) { return { id: r[0], name: String(r[1]), kills: r[2], deaths: r[3], team: r[4], ast: asn[r[0]] }; }), { my: my, score: [hs[1], hs[2]], win: hs[0], ast: ast });
-    return { win: hs[0] === mine, title: hs[0] < 0 ? '平手' : hs[0] === mine ? '你們贏了！' : T[hs[0]].name + '獲勝', score: T[0].name + ' ' + hs[1] + ' ： ' + hs[2] + ' ' + T[1].name, note: hs[3] ? '擊倒最多：' + SIGN[teamIn(rows, hs[3])] + ' ' + (names[hs[3]] || '玩家' + hs[3]) + '　' + hs[4] + ' 次' : '這一局沒有人被擊倒' };
+    if (box) tables(box, rows.map(function (r) { return { id: r[0], name: String(r[1]), kills: r[2], deaths: r[3], team: r[4], ast: asn[r[0]], caps: r[5] }; }), { my: my, score: [hs[1], hs[2]], win: hs[0], ast: ast });
+    return { win: hs[0] === mine, title: hs[0] < 0 ? '平手' : hs[0] === mine ? '你們贏了！' : T[hs[0]].name + '獲勝', score: T[0].name + ' ' + hs[1] + ' ： ' + hs[2] + ' ' + T[1].name, note: ctf() ? (hs[3] ? '得分最多：' + SIGN[teamIn(rows, hs[3])] + ' ' + (names[hs[3]] || '玩家' + hs[3]) + '　' + hs[4] + ' 分' + (hs[5] ? '，送回旗子 ' + hs[5] + ' 次' : '') : '這一局沒有人得分') : hs[3] ? '擊倒最多：' + SIGN[teamIn(rows, hs[3])] + ' ' + (names[hs[3]] || '玩家' + hs[3]) + '　' + hs[4] + ' 次' : '這一局沒有人被擊倒' };
   }
   function teamIn(rows, id) { for (var i = 0; i < rows.length; i++) if (rows[i][0] === id) return rows[i][4] ? 1 : 0; return 0; }
 
