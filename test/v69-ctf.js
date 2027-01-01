@@ -57,7 +57,7 @@ function dist(nav, x, y) {
     run(r, sec(9.8)); assert(K.flags[1].st === 2 && K.flags[1].x === PX - 10, '太早回去'); run(r, sec(0.4)); assert(K.flags[1].st === 0 && ev(A, 'cfr').some((e) => e[1] === 0), '沒有自己回去');
   });
   await test('扛旗慢 10%；每個人都收得到兩面旗的位置和誰扛著（再遠也一樣）；離開、斷線也會掉旗', () => {
-    const { r, K, A, X, H1 } = duel(); const go = () => { put(r, A, 200, 352); A.in.bits = IN.RIGHT; run(r, 8); const x = A.x; run(r, 15); const v = A.x - x; A.in.bits = 0; return v; }; const a = go(); r.debug(A, { cmd: 'ctf', give: 1 }); const b = go(); near(b / a, 0.9, 0.01, '速度'); run(r, 2);
+    const { r, K, A, X, H1 } = duel(); put(r, X, H1.x - 40, H1.y + 40); const go = () => { put(r, A, 200, 352); A.in.bits = IN.RIGHT; run(r, 8); const x = A.x; run(r, 15); const v = A.x - x; A.in.bits = 0; return v; }; const a = go(); r.debug(A, { cmd: 'ctf', give: 1 }); const b = go(); near(b / a, 0.9, 0.01, '速度'); run(r, 2);
     const q = X.snap.flg[1]; assert(q[0] === 1 && q[3] === A.id && Math.hypot(q[1] - A.x, q[2] - A.y) < 3 && Math.hypot(X.x - A.x, X.y - A.y) > 200, J(X.snap.flg)); assert(X.snap.hs.join() === '0,0,0,3', J(X.snap.hs)); r.detachPlayer(A.sid); run(r, 1); assert(K.flags[1].st === 2, '斷線沒有掉旗');
   });
   await test('自家區 60 px：自己人每秒回 3，敵人不會；倒下 6 秒後在自己的旗台旁邊復活', () => {
