@@ -92,6 +92,7 @@ class Track {
     this.lar = 0;                                                         // V0.54：臉上戴著半邊面具（看不到他的狀態），估計還擋得掉多少（0 = 沒戴）
     this.sc = -1; this.scMax = 0; this.body = null; this.scT = -1e9; this.chain = -1; this.chainW = -1;      // V0.63：龍鱗、身體、最後一次看到他受傷、上一下揮的是連段的第幾段（哪一把）
     this.lureTo = -1e9; this.lureFree = -1e9;                             // 被魅惑、嚇跑到什麼時候（頭上看得到）；什麼時候才會再被魅惑（結束後幾秒，遊戲說明寫的）
+    this.jd = 0; this.srnTo = 0;                                         // V0.68（如意）：身邊的寶珠還剩多少、身上的水紋（高山流水）到什麼時候（現在有就是現在 + 0.4 秒；他自己的被動看角色資料）
     this.wardTo = 0; this.rageTo = 0;                                    // V0.67（禁軍）：牢不可破、暴怒到什麼時候（腳下的圈、甲縫的紅光大家都看得到）
     this.lu = -1; this.murk = 0; this.dzTo = -1e9;                        // V0.66：月長石的光澤（-1 = 沒有月長石）、混濁到什麼時候；被強光照到、瞎到什麼時候（看得到他被照到的那一下）
   }
@@ -106,6 +107,7 @@ function wyrmOf(msg, id) { const l = msg.wm; if (!l) return null; for (const q o
 function blissOf(msg, id) { const l = msg.bl; if (!l) return 0; for (const q of l) if (q[0] === id) return q[1]; return 0; }
 // V0.66：這個人胸口的月長石——[誰, 光澤, 混濁還剩幾秒]（msg.mst 的那一列；沒有 = 不是月面騎士這一類）
 // V0.67：這個人身上的牢不可破、暴怒——[誰, 還剩幾秒, 還剩幾秒, 蓄力了多久]（msg.ig 的那一列；沒有 = 都沒在作用）。還剩幾秒畫面上看不到，只記「現在有沒有」
+function yuOf(msg, id) { const l = msg.ryu; if (!l) return null; for (const q of l) if (q[0] === id) return q; return null; }      // V0.68：[誰, 寶珠, 上限, 高山流水還剩幾秒]；敵人的秒數畫面上看不到，只記「現在有沒有」
 function igOf(msg, id) { const l = msg.ig; if (!l) return null; for (const q of l) if (q[0] === id) return q; return null; }
 function moonOf(msg, id) { const l = msg.mst; if (!l) return null; for (const q of l) if (q[0] === id) return q; return null; }
 function barMax(c, bits) {
@@ -202,6 +204,7 @@ function open(id, o) {
       { const q = msg.mo && msg.mo.find((o) => o[0] === id); m.mo = q ? [q[1], q[2]] : null; }
       { const q = wyrmOf(msg, id); m.sc = q ? q[1] : -1; m.scMax = q ? q[2] : 0; m.body = q && q.length > 3 ? q.slice(3) : null; }      // V0.63：自己的龍鱗和身體
       look.cab = msg.me.cab || null; look.tags = msg.hdt || NONE;      // V0.64：自己坐在誰的車上、誰被標定了（自己這一隊看得到的）
+{ const q = yuOf(msg, id); m.jd = q ? q[1] : 0; m.srnTo = q && q[3] > 0 ? now + q[3] : 0; look.jades = null; if (msg.ryu) for (const r of msg.ryu) if (r[1] > 0) (look.jades || (look.jades = {}))[r[0]] = r[1]; }      // V0.68：自己的；HUD 的「全隊寶珠」
 { const q = msg.me.ig; m.wardTo = q && q[0] > 0 ? now + q[0] : 0; m.rageTo = q && q[2] > 0 ? now + q[2] : 0; }      // V0.67
 { const q = msg.me.lu; m.lu = q ? q[0] : -1; m.murk = q && q[2] > 0 ? now + q[2] : 0; }      // V0.66：自己的光澤、混濁到什麼時候
       m.bl = blissOf(msg, id); look.sw = msg.sw || NONE;      // V0.62：自己身上的快感、誰的頭正在脹（頭上的花瓣和脹大的頭大家都看得到）      // V0.51：停在自己身上的蝴蝶
@@ -255,7 +258,7 @@ function open(id, o) {
       const vis = inView(r[1], r[2], EDGE), step = (r[6] & FL.ALIVE) !== 0 && footstep(r, vis, now);
       if (!vis || r[7] === ACT.ABOARD) continue;      // V0.64：坐在車裡的人畫面上看不到
       const mq = msg.mo ? msg.mo.find((q) => q[0] === r[0]) : null, c = who[r[0]] || CHARS.at(0), mx = barMax(c, r[8] || 0), seg = Math.min(BARS, Math.max(r[4] > 0 ? 1 : 0, Math.round(BARS * r[4] / mx)));
-      rows.push([r[0], r[1], r[2], r[3], seg, r[5], r[6], r[7] || 0, r[8] || 0, r[9], r[10], lureBits(msg.sx, r[0]), mx, step ? 1 : 0, mq ? [mq[1], mq[2]] : null, msg.lar && msg.lar.some((q) => q[0] === r[0] && q[1] === 1) ? 1 : 0, blissOf(msg, r[0]), wyrmOf(msg, r[0]), carOf(msg, r[0]), moonOf(msg, r[0]), igOf(msg, r[0])]);      // 第 19 欄（V0.66）：月長石      // 最後一個：停在他身上的蝴蝶（V0.51）
+      rows.push([r[0], r[1], r[2], r[3], seg, r[5], r[6], r[7] || 0, r[8] || 0, r[9], r[10], lureBits(msg.sx, r[0]), mx, step ? 1 : 0, mq ? [mq[1], mq[2]] : null, msg.lar && msg.lar.some((q) => q[0] === r[0] && q[1] === 1) ? 1 : 0, blissOf(msg, r[0]), wyrmOf(msg, r[0]), carOf(msg, r[0]), moonOf(msg, r[0]), igOf(msg, r[0]), yuOf(msg, r[0])]);      // 第 19 欄（V0.66）：月長石      // 最後一個：停在他身上的蝴蝶（V0.51）
     }
     look.myTraps = NONE; if (msg.me.yt && msg.me.yt.length) { look.myTraps = []; for (const t of msg.me.yt) { const b = box.find((q) => q[0] === t[0]); if (b) { ours.add(b[0]); look.myTraps.push({ id: t[0], x: b[1], y: b[2], on: t[1] === 1 }); } } }
     // --- 場上看得到的東西 ---
@@ -366,7 +369,7 @@ function open(id, o) {
       if (r[7] !== t.act && r[7]) t.act0[r[7]] = f.now;
       if (r[7] === ACT.HEFT && t.act !== ACT.HEFT && f.now - t.swT > 1) t.swT = f.now;      // V0.45：走進畫面的時候大劍已經舉著：不知道舉多久了，先當作剛舉
       if (r[7] === ACT.BURY && t.act !== ACT.BURY && f.now - t.swT > 4) t.swT = f.now - 1;      // V0.50：走進畫面的時候已經在拔劍：先當作剛揮完
-      t.x = r[1]; t.y = r[2]; t.t = f.now; t.aim = r[3]; t.w = r[5]; t.fl = r[6]; t.act = r[7]; t.bits = r[8]; t.sx = r[9] === undefined ? null : r[9]; t.sy = r[10] === undefined ? null : r[10]; t.lx = r[11]; t.mo = r[14]; t.bl = r[16] || 0; t.car = r[18] || null; { const q = r[20]; t.wardTo = q && q[1] > 0 ? f.now + 0.4 : 0; t.rageTo = q && q[2] > 0 ? f.now + 0.4 : 0; } { const q = r[19]; t.lu = q ? q[1] : -1; t.murk = q && q[2] > 0 ? f.now + q[2] : 0; }
+      t.x = r[1]; t.y = r[2]; t.t = f.now; t.aim = r[3]; t.w = r[5]; t.fl = r[6]; t.act = r[7]; t.bits = r[8]; t.sx = r[9] === undefined ? null : r[9]; t.sy = r[10] === undefined ? null : r[10]; t.lx = r[11]; t.mo = r[14]; t.bl = r[16] || 0; t.car = r[18] || null; { const q = r[21]; t.jd = q ? q[1] : 0; t.srnTo = q && q[3] > 0 ? f.now + 0.4 : 0; } { const q = r[20]; t.wardTo = q && q[1] > 0 ? f.now + 0.4 : 0; t.rageTo = q && q[2] > 0 ? f.now + 0.4 : 0; } { const q = r[19]; t.lu = q ? q[1] : -1; t.murk = q && q[2] > 0 ? f.now + q[2] : 0; }
       { const q = r[17]; if (q) { if (t.sc >= 0 && q[1] < t.sc) t.scT = f.now; t.sc = q[1]; t.scMax = q[2]; t.body = q.length > 3 ? q.slice(3) : null; } else { t.sc = -1; t.body = null; } }      // V0.63
       // 戴著半邊面具（V0.54）：沒有血條可以看，留著自己估的（沒看過這個人 = 當作滿的）
       if (r[15]) { if (!t.lar) { t.lar = LAR; if (t.t0 === undefined || t.hp <= 0) t.hp = t.max = r[12]; } t.hp = Math.max(1, Math.min(t.hp, t.max || r[12])); t.seg = Math.max(1, Math.round(BARS * t.hp / (t.max || r[12]))); t.t0 = f.now; t.alive = alive; t.seen = true; t.at = f.now; continue; }

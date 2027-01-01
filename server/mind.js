@@ -197,13 +197,14 @@ class Mind {
     this.cmd = null;                                 // 指揮型角色的指揮邏輯（mind-lead.js）
     this.rs = null;                                  // 推理模式（mind-reason.js）
     this.wy = null; this.swStep = -1; this.swW = -1; // V0.63：林德蠕龍（mind-wyrm.js）；自己上一下揮的是連段的第幾段、哪一把
+    this.ry = null;                                  // V0.68：如意（mind-ruyi.js）
     this.im = null;                                  // V0.67：禁軍（mind-imperial.js）
     this.ln = null;                                  // V0.66：月面騎士（mind-lunar.js）
     this.reset();
   }
 
   reset() {
-    this.startTeam(); this.startChain(); this.startPub(); this.startReason(); this.wyrmStart(); this.lunarStart(); this.impStart();
+    this.startTeam(); this.startChain(); this.startPub(); this.startReason(); this.wyrmStart(); this.lunarStart(); this.impStart(); this.ruStart();
     this.aim = this.look.me.aim || 0; this.aimD = 100; this.prev = 0; this.tap = 0; this.want = null; this.calm = false; this.dozed = false; this.bits = 0; this.moveBits = 0; this.di = 0; this.diAt = -1e9; this.run = 0;
     this.T = null; this.plan = { id: 'roam', band: null, wB: 0, wG: 1, wR: 1, cover: 0, sprint: 0, free: 0, ambush: 0 };
     this.intent = null; this.combo = null; this.whiff = null; this.path = null; this.job = null; this.dangers = []; this.bullets = new Map(); this.spears = new Map();
@@ -374,7 +375,7 @@ class Mind {
     { const n = this.heftNeed(m); this.keep = n; if (n > this.st) this.atkAt = Math.max(this.atkAt, now + (n - this.st) / (CFG.STAMINA_REGEN * (this.eq.regenMult || 1))); }      // V0.49.1：大劍要體力，不夠就要等回復
     if (c.wyrm) this.atkAt = this.wyrmAtkAt(a);                             // V0.63：兩把武器的冷卻各算各的
     if (now < this.swapAt + 0.3) this.atkAt = Math.max(this.atkAt, this.swapAt + 0.3);
-    this.unarmed = !!(c.hunger || CH.skillOfKind(c, 'hurl')) && this.spears.has(m.id) && !a.bash;
+    this.unarmed = !!(c.hunger || CH.skillOfKind(c, 'hurl')) && this.spears.has(m.id) && !a.bash || !!a.w.inert;      // inert：V0.68，沒有普攻
     // 現在按得下去的技能
     const ks = CH.skillsFor(c, a.w.id, this.set); this.ready = [];
     for (let i = 0; i < 3; i++) {
@@ -471,6 +472,7 @@ class Mind {
     if (t.c.hunger) f.hpe /= CH.hungerMods(t.c.hunger, CH.hungerOfBits(t.c, t.bits)).takenMult;      // V0.44：第 3 級起的溫迪戈少受三成傷害
     if (t.c.plating && !Book.magicArm(m)) f.hpe /= 1 - t.c.plating.taken;      // V0.47.1：重甲——我手上的不是法術就少痛四成
     if (t.c.dragonkin) f.hpe = this.wyrmHpe(f, t);                       // V0.63：類龍種少受三成、龍鱗還在少受六成，龍鱗先扣
+    if (t.jd > 0) f.hpe = (f.hpe + t.jd) / 0.85;                         // V0.68：如意寶珠——先扣它，而且少受一成五
     if (t.lar) f.hpe += t.lar;                                           // V0.54：半邊面具還擋得掉多少（自己估的）
     if (L.pods.length) f.hpe += this.podHp(f.id);                        // V0.47：站在指揮台上的人，要先打掉台子
     f.val = Math.min(f.hpe, 160);                     // 算「打掉他幾成的命」用的：Boss、喪屍王這種血很多的，打一下一樣值得
@@ -600,4 +602,4 @@ class Mind {
 
 Mind.armOf = armOf; Mind.usable = usable; Mind.spacious = spacious; Mind.Foe = Foe;
 module.exports = { Mind, BEAT, STEP, danger, hyp, armOf, usable, spacious, gapsOf, clearLine, glide, drift, spareCc, follow, clamp, adiff, S, SH, PX, PY, FD, DX, DY, DB, SLOT };
-require('./mind-imperial.js'); require('./mind-lunar.js'); require('./mind-wyrm.js'); require('./mind-hound.js'); require('./mind-rose.js'); require('./mind-ruin.js'); require('./mind-tokyo.js'); require('./mind-band.js'); require('./mind-act.js'); require('./mind-link.js'); require('./mind-duel.js'); require('./mind-move.js'); require('./mind-wits.js'); require('./mind-kit.js'); require('./mind-toss.js'); require('./mind-maul.js'); require('./mind-moth.js'); require('./mind-mode.js'); require('./mind-scope.js'); require('./mind-fate.js'); require('./mind-rival.js'); require('./mind-chain.js'); require('./mind-talk.js'); require('./mind-call.js'); require('./mind-play.js'); require('./mind-order.js'); require('./mind-pub.js'); require('./mind-heft.js'); require('./mind-lead.js'); require('./mind-role.js'); require('./mind-man.js'); require('./mind-trait.js'); require('./mind-foil.js'); require('./mind-reason.js'); require('./mind-opera.js');      // 其他的方法（出手、走位）裝到 Mind.prototype 上
+require('./mind-ruyi.js'); require('./mind-imperial.js'); require('./mind-lunar.js'); require('./mind-wyrm.js'); require('./mind-hound.js'); require('./mind-rose.js'); require('./mind-ruin.js'); require('./mind-tokyo.js'); require('./mind-band.js'); require('./mind-act.js'); require('./mind-link.js'); require('./mind-duel.js'); require('./mind-move.js'); require('./mind-wits.js'); require('./mind-kit.js'); require('./mind-toss.js'); require('./mind-maul.js'); require('./mind-moth.js'); require('./mind-mode.js'); require('./mind-scope.js'); require('./mind-fate.js'); require('./mind-rival.js'); require('./mind-chain.js'); require('./mind-talk.js'); require('./mind-call.js'); require('./mind-play.js'); require('./mind-order.js'); require('./mind-pub.js'); require('./mind-heft.js'); require('./mind-lead.js'); require('./mind-role.js'); require('./mind-man.js'); require('./mind-trait.js'); require('./mind-foil.js'); require('./mind-reason.js'); require('./mind-opera.js');      // 其他的方法（出手、走位）裝到 Mind.prototype 上

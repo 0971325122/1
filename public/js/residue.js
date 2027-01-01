@@ -64,6 +64,7 @@
     moonlight: { ramp: ['#ffffff', '#cfe3ff', '#8fa6c8', '#5b6a86', '#3a4254', '#22262f'], drift: [0, -6], spread: 8, block: 2, chip: 'spark', dens: 0.5 },   // 月面騎士：月白的碎光，暗下來是鋼灰（V0.66）
     venom:  { ramp: ['#d6f7a8', '#7fd04a', '#2f7d32', '#1f4a22', '#143018', '#0c1c10'], drift: [2, -4], spread: 9, block: 4, chip: 'puff', dens: 0.5 },       // 林德蠕龍：毒霧（V0.63）
     wyrmscale: { ramp: ['#e6dfc4', '#a8c47c', '#6b8f52', '#3f5a3a', '#2f4630', '#1e2c20'], drift: [0, 3], spread: 9, block: 2, chip: 'shard', dens: 0.7 },   // 林德蠕龍：剝落的鱗片（V0.63）
+    chord:  { ramp: ['#ffffff', '#d6e6fb', '#9db9dc', '#657c9e', '#3f4d66', '#252c3b'], drift: [0, -10], spread: 9, block: 2, chip: 'spark', dens: 0.4 },     // 如意：斷弦散開的白光，往上飄（V0.68）
     silk:   { ramp: ['#fffdf2', '#f0cf72', '#b9913a', '#7d6230', '#4b3f2c', '#2a2520'], drift: [4, -7], spread: 8, block: 2, chip: 'flake', dens: 0.5 },      // 福爾圖娜：飄散的金絲（V0.33）
     ember:  { ramp: ['#ffe2a8', '#f0903a', '#b4522a', '#74342a', '#472826', '#2a1c1e'], drift: [0, -7], spread: 7, block: 2, chip: 'spark', dens: 0.7 },     // 火
     flesh:  { ramp: ['#ffd2b8', '#d08468', '#955044', '#673534', '#432427', '#28171b'], drift: [1, 4], spread: 7, block: 3, chip: 'flake', dens: 0.75 },    // 皮行者：撕碎的皮
@@ -84,6 +85,7 @@
     lindworm: { main: 'dust', soft: 'venom', mark: 'stone' },      // V0.63：爪子和尾巴帶起來的是塵土，毒液另外指定
     happyrose: { main: 'petal', soft: 'petal', mark: 'petal' },      // V0.62
     imperial: { main: 'iron', soft: 'dust', mark: 'stone' },      // V0.67
+    ruyi: { main: 'chord', soft: 'chord', mark: 'chord' },      // V0.68
     lunarknight: { main: 'moonlight', soft: 'moonlight', mark: 'iron' },      // V0.66
     hound: { main: 'iron', soft: 'dust', mark: 'iron' },      // V0.64：金屬的碎屑
     yulefiend: { main: 'soot', soft: 'soot', mark: 'soot' }, miko: { main: 'paper', soft: 'paper', mark: 'ember' }, fortuna: { main: 'silk', soft: 'silk', mark: 'silk' }, phantom: { main: 'cloth', soft: 'cloth', mark: 'stone' }, goliath: { main: 'iron', soft: 'dust', mark: 'iron' }, paragon: { main: 'iron', soft: 'dust', mark: 'iron' }, conductor: { main: 'note', soft: 'note', mark: 'stone' }, banshee: { main: 'elegy', soft: 'elegy', mark: 'elegy' }, sovereign: { main: 'blood', soft: 'mist', mark: 'blood' }, boss_sovereign: { main: 'blood', soft: 'mist', mark: 'blood' },

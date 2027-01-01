@@ -43,6 +43,7 @@ P.pick = function (now) {
     if (this.roseSoft(f) && this.near.length > 1) s -= 0.35;      // V0.62：我的槍打不到她，有別人就先打別人
     if (f.t.c.dragonkin) s += this.wyrmPick(f, now);              // V0.63：林德蠕龍很硬——有別人就先打別人；龍鱗碎了、快長回來的時候補一下
     if (f.t.car) s += this.houndPick(f, now);                    // V0.64：車上有人的那一輛先打
+    if (f.t.c.strings || f.t.jd > 0 || f.t.srnTo > now) s += this.ruPick(f, now);      // V0.68：如意先殺；寶珠快碎的先打
     if (f.t.c.warplate) s += this.impPick(f, now);               // V0.67：禁軍很硬——有別人就先打別人
     if (f.t.lu >= 0) s += this.lunarPick(f, now);                // V0.66：月長石混濁的月面騎士先打
     s += this.goalBoost(f) + this.heed(f, now) + this.teamPick(f, now) + this.reasonAim(f, now); if (this.pb) s += this.pubPick(f, now);
@@ -88,6 +89,10 @@ P.makePlan = function (now) {
   // 耐心：盯著同一個人太久、誰都沒打到誰，就慢慢不管風險，自己去找破口（每次遇到人重新抽，兩邊才不會同時動）
   if (f && f.on && f.seen) { if (this.metId !== f.id || now - this.metSeen > 3) { this.metId = f.id; this.metAt = now; this.patience = 3 + this.rnd() * 5; } this.metSeen = now; }
   this.itch = f && f.on ? clamp((now - Math.max(this.metAt, this.lastGive, this.hurtAt) - this.patience) / 4, 0, 1) : 0;
+  if (m.c.strings) {                                     // V0.68（如意）：沒有攻擊能力——跟在隊友後面；先照樣算一次利害（思維鏈要記）
+    const on = f && f.on && (f.seen || now - f.t.t <= 1.2); if (on) { this.vs = (B.vs && B.vs[f.t.c.id]) || NONE; this.adv = 0.1; this.weigh(f, now, 0.1, false, this.hpf < 0.3); }
+    if (this.ruPlan(f, now)) { if (pl.id !== was) this.stats.plans[pl.id] = (this.stats.plans[pl.id] || 0) + 1; this.settle(now, f); return; }
+  }
   if (!f || !f.on || (!f.seen && now - f.t.t > 1.2)) { this.roam(now); pl.free = 1; }
   else {
     const vs = this.vs = (B.vs && B.vs[f.t.c.id]) || NONE;
@@ -100,7 +105,7 @@ P.makePlan = function (now) {
       for (const k of this.ready) mine += this.skillAt(about(k), d, f) * this.impBite(f.t.c, k.kind, about(k)) / WINDOW;
       if (!(f.t.armless && !f.arm.bash)) take = this.rateAt(f.arm, d, 1.6, 0.8) * this.impSoft(m.c, f.arm);
       for (const k of his) take += this.skillAt(k, d, this.selfFoe) * 0.6 * (m.c.warplate && k.dmg > 0 ? Math.min(1, m.c.warplate.cap * 2 / k.dmg) : 1) / WINDOW;
-      const a = mine / f.val, b = take / (m.hp + (L.hud.ar || 0) * 0.7), sc = Math.log((a + 0.02) / (b + 0.02)) + Math.min(1, a * 4) * 0.9 - Math.abs(d - f.d) / 500;
+      const a = mine / f.val, b = take / (m.hp + (L.hud.ar || 0) * 0.7 + (m.jd || 0)), sc = Math.log((a + 0.02) / (b + 0.02)) + Math.min(1, a * 4) * 0.9 - Math.abs(d - f.d) / 500;
       if (sc > bs) { bs = sc; best = d; adv = (a + 0.02) / (b + 0.02); bw = w || bw; }
     }
     if (vs.edge) adv *= 1 + vs.edge * (this.roleOn() && this.human(f.id) ? 0.3 : 0.5);      // V0.49：真人不一定照角色的套路打，少猜一點、多看記下來的習慣（mind-man.js）
@@ -122,6 +127,7 @@ P.makePlan = function (now) {
     if (this.look.pods.length) this.bandBold(pl, now);      // V0.48：快到從頭再奏
     if (B.plan) B.plan(this, f, pl, now);
     if (f.t.car) this.carFlank(f, pl, now);                 // V0.64：對手是有正面裝甲的車——在它正面的近戰繞到車尾
+    this.ruFoe(f, pl, now); this.ruBold(f, pl, now);        // V0.68：他身上有高山流水——拉開拖時間；我身上有——壓上去
     if (f.t.c.warplate) this.impFoe(f, pl, now); else this.impShelter(f, pl, now);      // V0.67：對手是禁軍——暴怒拉開、不站牆前、繞到盾後；隊友是禁軍——躲在他盾後打
     if (f.t.lu >= 0) this.lunarFoe(f, pl, now);             // V0.66：對手是月面騎士——混濁的時候全力進攻、近戰繞到盾的背後
     if (f.t.fl & FL.INVULN && f.t.c.moths) this.ch.said = { id: 'wait', why: 'notme' };      // V0.53：「我不在此處」
@@ -282,6 +288,7 @@ P.act = function (now) {
   if (m.c.warplate && this.impFree()) { this.intent = null; return; }      // V0.67：被混亂、沉默、恐懼——牢不可破放得出來
   if (this.breakFree()) { this.intent = null; return; }                 // V0.43：被控制時也按得出來的那一招
   if (this.helpless) { this.intent = null; return; }
+  if (m.c.strings) { this.ruAct(now, f); return; }                       // V0.68（如意）：沒有普攻，只放技能、丟投擲物（mind-ruyi.js）
   if (m.c.warplate && this.impHold(now, f)) return;                      // V0.67（禁軍）：蓄力中要一直按著、對準了才放開；衝鋒中什麼都不按
   if (m.c.luster && this.lunarHold(now, f)) return;                      // V0.66（月面騎士）：舉槍瞄準中要一直按著、對準了才放開；騰空、連擊中什麼都不按
   if (this.wind) { this.guide(now); return; }
@@ -317,7 +324,7 @@ P.glance = function (now) {
  */
 P.rate = function (k, f, now) {
   const m = this.look.me, B = Book.of(m.c), s = about(k, this.arm.hun), own = (B.use && B.use[k.kind]) || Book.USE[k.kind];
-  const soft = (u) => (u && f.t.c.dragonkin ? this.wyrmRate(k, s, f, u) : u && f.t.lu >= 0 ? this.lunarRate(k, s, f, u) : u && f.t.c.warplate ? this.impRate(k, s, f, u) : u);      // V0.63：類龍種不吃控制——純控制的招不丟在他身上；V0.66：月長石亮著的時候魅惑、恐懼、混亂沒有用
+  const soft = (u) => (u && this.ruFree(f.t) ? this.ruRate(k, s, f, u) : u && f.t.c.dragonkin ? this.wyrmRate(k, s, f, u) : u && f.t.lu >= 0 ? this.lunarRate(k, s, f, u) : u && f.t.c.warplate ? this.impRate(k, s, f, u) : u);      // V0.63：類龍種不吃控制——純控制的招不丟在他身上；V0.66：月長石亮著的時候魅惑、恐懼、混亂沒有用
   if (own) { const r = own(this, k, f, s, now); if (r !== undefined) return soft(this.tm.job ? this.roleRate(k, s, f, now, r) : r); }      // roleRate：V0.49，對隊友的價值（mind-role.js）
   const r = this.rateShape(k, s, f, now); return soft(this.tm.job ? this.roleRate(k, s, f, now, r) : r);
 };

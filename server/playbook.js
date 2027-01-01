@@ -122,6 +122,8 @@ const KINDS = {
   // ---- 樂團指揮（V0.47）：三個樂章、從頭再奏都是全場的效果，不是拿來打人的；什麼時候放在 server/mind-band.js ----
   // ---- 獵犬（V0.64）：三招都不是直接打人的；什麼時候放在 server/playbook-hound.js，後門的開關在 server/mind-hound.js ----
   smokeshot: () => ({ shape: 'util' }), ramp: () => ({ shape: 'util' }), designate: () => ({ shape: 'util' }),
+  // ---- 如意（V0.68）：什麼時候放在 server/mind-ruyi.js ----
+  pearl: () => ({ shape: 'util' }), rend: () => ({ shape: 'util' }),
   // ---- 禁軍（V0.67）：什麼時候放在 server/playbook-imperial.js、server/mind-imperial.js ----
   bastion: (k) => ({ shape: 'buff', time: k.duration, dmg: 0 }), rage: (k) => ({ shape: 'buff', time: k.duration, dmg: 0 }),
   onrush: (k) => ({ shape: 'util', dmg: k.damage + k.blastDamage, max: k.range, r: k.reach + HR, speed: k.range / k.rushTime, delay: k.charge, cc: k.stun }),      // 要先蓄力：看到路徑才當成威脅（mind-imperial.js 的 impLanes）
@@ -522,6 +524,7 @@ require('./playbook-rose.js')(BOOK, { about, USE });      // V0.62：快樂玫�
 require('./playbook-wyrm.js')(BOOK, { about, USE });      // V0.63：林德蠕龍（一樣把「遇到牠怎麼打」補進每個角色的 vs）
 require('./playbook-hound.js')(BOOK, { about, USE });      // V0.64：獵犬（也把「遇到它怎麼打」補進每個角色的 vs）
 require('./playbook-lunar.js')(BOOK, { about, USE });      // V0.66：月面騎士（也把「遇到他怎麼打」補進每個角色的 vs）
+require('./playbook-ruyi.js')(BOOK);      // V0.68：如意（也把「遇到他怎麼打」補進每個角色的 vs）
 require('./playbook-imperial.js')(BOOK, { about, USE });      // V0.67：禁軍（也把「遇到他怎麼打」補進每個角色的 vs）
 
 // V0.47.1：他手上的武器是不是法術（重甲擋不擋得住）

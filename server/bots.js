@@ -18,6 +18,7 @@
 const CFG = require('../shared/config.js');
 const W = require('../shared/weapons.js');
 const HeistBot = require('./heistbot.js');  // V0.22：偷禮物模式往哪裡走
+const RuyiBot = require('./ruyibot.js');      // V0.68
 const FateBot = require('./fortunabot.js');  // V0.33：福爾圖娜
 const OrderBot = require('./orderbot.js');  // V0.42：照隊長的指令
 const MODES = require('../shared/modes.js');
@@ -140,6 +141,8 @@ const ARCHETYPES = [
   // V0.66：月面騎士（Boss 模式的電腦隊友不用：強光對 Boss 沒有用，難度也是照原本那幾個角色量的）
   { c: 'lunarknight', t: 'flash', e: { h: 'helmet', b: 'light_vest', x: 'mobility' }, boss: false },
   { c: 'lunarknight', t: 'frag', e: { h: 'tac_helmet', b: 'heavy_vest', x: 'mobility' }, boss: false },
+  // V0.68：如意——只有一筆，同一隊最多一個電腦選他；team: true = 沒有隊友的模式不選
+  { c: 'ruyi', t: 'smoke', e: { h: 'helmet', b: null, x: 'mobility' }, boss: false, team: true },
   // V0.67：禁軍（Boss 模式的電腦隊友不用：難度是照原本那幾個角色量的）
   { c: 'imperial', t: 'frag', e: { h: 'helmet', b: 'heavy_vest', x: 'mobility' }, boss: false },
   { c: 'imperial', t: 'flash', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' }, boss: false }
@@ -561,8 +564,8 @@ class Bot {
     this.chooseWeapon(tgt, now);
 
     if (p.cov) FateBot.mind(this, now);                   // V0.33：被福爾圖娜結盟——要不要剪斷
-    if (p.chr.ties || (p.chr.aux && p.chr.aux.kind === 'podium')) {      // V0.33：福爾圖娜（連結隊友、結盟、三個技能全部在 fortunabot.js）；V0.47：樂團指揮（batonbot.js）
-      const o = p.chr.ties ? FateBot.think(this, tgt, now) : BatonBot.think(this, tgt, now);
+    if (p.chr.ties || p.chr.strings || (p.chr.aux && p.chr.aux.kind === 'podium')) {      // V0.33：福爾圖娜（連結隊友、結盟、三個技能全部在 fortunabot.js）；V0.47：樂團指揮（batonbot.js）
+      const o = p.chr.strings ? RuyiBot.think(this, tgt, now) : p.chr.ties ? FateBot.think(this, tgt, now) : BatonBot.think(this, tgt, now);
       if (o) {
         const hz = this.order ? OrderBot.move(this, this.order, tgt) : room.heist ? (tgt ? HeistBot.adjust(this, tgt, Math.hypot(tgt.x - p.x, tgt.y - p.y), now) : HeistBot.goal(this, now)) : null;
         let go = hz ? (hz.stay ? null : hz) : o.move, run = hz ? !hz.slow : o.sprint, mb = 0;

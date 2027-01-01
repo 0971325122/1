@@ -38,6 +38,8 @@
     if (mv) return P.MOVE + Math.floor(t * 9) % 8;
     return P.IDLE + Math.floor(t * 2.4) % 4;
   }
+  // 殘留（residue.js）
+  function left(shape, x, y, r, at, t, o) { if (!PA.Residue || !seen(x, y, r + 20)) return; var q = { x: x, y: y, r: r, m: 'chord', at: at, t: t }, i; for (i in o) q[i] = o[i]; PA.Residue.add(shape, q); }
   function lift() { return MD ? MD.LIFT : 13; }
 
   // ---------------------------------------------------------------- 每個人身上
@@ -58,6 +60,7 @@
   function orbit(e, ch, now) { var a = now * 1.9 + e.id * 1.3, r = ch && ch.tall ? 20 : 14; return { x: Math.cos(a) * r, y: Math.sin(a) * r * 0.6, front: Math.sin(a) >= 0 }; }
   function under(g, e, v, now, x, y, ch) {
     var q = rowOf(e.id), o, s, k;
+    if (ch && ch.ruyi) { k = (now * 0.8 + e.id * 0.37) % 1; if (v.moving || k < 0.75) ripple(g, x, y + 5, 7 + k * (v.moving ? 15 : 9), 1 + Math.floor(k * 3), e.id); }      // 飄著走：腳下一圈很淡的水紋
     if (q && q[3] > 0) {                                   // 別人給的高山流水：腳下兩圈淡淡的水紋，快結束時斷斷續續
       if (q[3] > 3 || Math.floor(now * 4) & 1) { k = (now * 0.55) % 1; ripple(g, x, y + 4, 8 + k * 15, 1 + Math.floor(k * 3), e.id); k = (k + 0.5) % 1; ripple(g, x, y + 4, 8 + k * 15, 1 + Math.floor(k * 3), e.id + 3); }
     }
@@ -71,6 +74,8 @@
       a = dir * Math.PI / 4 + Math.PI + (i - (n - 1) / 2) * 0.5;
       for (j = 0; j < 20; j++) { w = Math.sin(now * 3.4 + i * 1.7 - j * 0.42) * (j * 0.17); g.fillStyle = j > 15 ? L[2] : j % 7 === 6 ? L[1] : L[0]; px(g, x + Math.cos(a) * (5 + j) - Math.sin(a) * w, y + Math.sin(a) * (5 + j) + Math.cos(a) * w); }
     }
+    // 高山流水：幾滴水光繞著身體往上升
+    if (q && q[3] > 0) for (i = 0; i < 5; i++) { a = (now * 0.7 + i * 0.2) % 1; w = i * 2.4 + now * 1.3; g.fillStyle = L[Math.min(3, Math.floor(a * 4))]; px(g, x + Math.cos(w) * 11, y + 8 - a * 26, a < 0.4 ? 2 : 1); }
     a = now - (v.ryWave === undefined ? -9 : v.ryWave); if (a >= 0 && a < 0.5) { ripple(g, x, y + 2, 9 + a * 44, Math.floor(a / 0.125), e.id); if (a > 0.1) ripple(g, x, y + 2, 5 + a * 36, 1 + Math.floor(a / 0.2), e.id + 1); }
     if (q && q[1] > 0) { o = orbit(e, ch, now); if (o.front) ball(g, x + o.x, y + o.y - 3, q[1] / Math.max(1, q[2]), now); }
   }
@@ -80,10 +85,16 @@
   function burst(x, y, n, sp, dur, o) { if (low()) n = Math.ceil(n / 2); for (var i = 0; i < n; i++) { var a = rnd(0, TAU), s = sp * rnd(0.3, 1); bit(x, y, Math.cos(a) * s, Math.sin(a) * s, dur * rnd(0.6, 1), o); } }
   function shot(k, x, y, dur, o) { if (shots.length > 40) shots.shift(); var s = { k: k, x: x, y: y, t: 0, dur: dur, seed: Math.random() * 999 | 0 }, i; for (i in o) s[i] = o[i]; shots.push(s); return s; }
   // 一道流光：從 (x, y) 弧線飛到某個人身上（他在走就跟著他）；to 沒有 = 往上散掉
-  function tail(x, y, id, wait, dur, bend, end) { if (tails.length < 60) tails.push({ x: x, y: y, id: id, t: -wait, dur: dur, bend: bend, end: end, tx: x, ty: y - 60, pts: [] }); }
+  function tail(x, y, id, wait, dur, bend, end, own) { if (tails.length < 60) tails.push({ x: x, y: y, id: id, own: own, t: -wait, dur: dur, bend: bend, end: end, tx: x, ty: y - 60, pts: [] }); }
   var DRAW = {
     // 寶珠發動：一圈光從掌心往外盪，中間七道短弦
     call: function (g, s, f) { var i, a; ripple(g, s.x, s.y, 10 + f * 11, f, s.seed); ripple(g, s.x, s.y, 5 + f * 8, f, s.seed + 2); g.fillStyle = L[Math.min(3, f)]; for (i = 0; i < 7; i++) { a = i / 7 * TAU + 0.3; for (var d = 8 + f * 7; d < 13 + f * 9; d += f > 1 ? 2 : 1) px(g, s.x + Math.cos(a) * d, s.y + Math.sin(a) * d * 0.8); } },
+    // 得到寶珠：光從四周往身上收，收成一顆
+    gather: function (g, s, f) { var i, a, d = 22 - f * 6; for (i = 0; i < 9; i++) { a = i / 9 * TAU + s.seed + f * 0.4; g.fillStyle = L[Math.max(0, 2 - f)]; px(g, s.x + Math.cos(a) * d, s.y + Math.sin(a) * d * 0.8, f < 2 ? 1 : 2); px(g, s.x + Math.cos(a) * (d + 3), s.y + Math.sin(a) * (d + 3) * 0.8); } if (f === 3) { g.fillStyle = L[0]; g.fillRect(s.x - 6, s.y, 13, 1); g.fillRect(s.x, s.y - 6, 1, 13); } },
+    // 高山流水落下來：三圈水紋往外，中間一道直直的光
+    bless: function (g, s, f) { var i, h = 40 - f * 9; ripple(g, s.x, s.y + 4, 8 + f * 12, f, s.seed); ripple(g, s.x, s.y + 4, 4 + f * 9, f, s.seed + 2); if (f < 3) { g.fillStyle = L[f]; for (i = 0; i < h; i++) if (f < 1 || (i + f) % (f + 1) === 0) px(g, s.x - (i % 9 === 4 ? 1 : 0), s.y + 4 - i, f === 0 ? 2 : 1); } },
+    // 肝腸寸斷的最後：一大片靜水往外盪開（八格，越外越稀）
+    sea: function (g, s, f0, k) { var f = Math.floor(k * 8), i; for (i = 0; i < 4; i++) { var r = 14 + f * 12 - i * 15; if (r > 4) ripple(g, s.x, s.y, r, Math.min(3, (f >> 1) + (i >> 1)), s.seed + i * 3); } },
     // 寶珠碎掉：六片往外飛的碎片（每一格重新擺）
     shatter: function (g, s, f) { for (var i = 0; i < 6; i++) { var a = i / 6 * TAU + s.seed, d = 3 + f * 5, x = Math.round(s.x + Math.cos(a) * d), y = Math.round(s.y + Math.sin(a) * d); g.fillStyle = L[Math.min(3, f)]; g.fillRect(x, y, f < 2 ? 2 : 1, i & 1 && f < 2 ? 1 : 2); } if (f === 0) { g.fillStyle = L[0]; g.fillRect(s.x - 5, s.y, 11, 1); g.fillRect(s.x, s.y - 5, 1, 11); } },
     // 反彈：一道繃直的弦彈回去打在攻擊者身上
@@ -94,7 +105,7 @@
   function drawTop(g, cam, now, ents) {
     var i, j, s, m, k, q, a, d, f; g.globalAlpha = 1;
     for (i = 0; i < rends.length; i++) drawRend(g, rends[i]);
-    for (i = 0; i < shots.length; i++) { s = shots[i]; if (s.t < 0 || !DRAW[s.k] || !seen(s.x, s.y, 80)) continue; DRAW[s.k](g, s, Math.min(3, Math.floor(s.t / s.dur * 4))); }
+    for (i = 0; i < shots.length; i++) { s = shots[i]; if (s.t < 0 || !DRAW[s.k] || !seen(s.x, s.y, 80)) continue; DRAW[s.k](g, s, Math.min(3, Math.floor(s.t / s.dur * 4)), Math.min(0.999, s.t / s.dur)); }
     for (i = 0; i < tails.length; i++) {
       s = tails[i]; if (s.t < 0) continue; for (j = 0; ents && j < ents.length; j++) if (ents[j].id === s.id) { s.tx = ents[j].x; s.ty = ents[j].y; }
       for (j = 0; j < 14; j++) { k = Math.min(1, s.t / s.dur) - j * 0.022; if (k < 0) break; k = k * k * (3 - 2 * k); a = Math.sin(k * Math.PI) * s.bend; d = Math.hypot(s.tx - s.x, s.ty - s.y) || 1; g.fillStyle = L[Math.min(3, j >> 2)]; px(g, s.x + (s.tx - s.x) * k - (s.ty - s.y) / d * a, s.y + (s.ty - s.y) * k + (s.tx - s.x) / d * a, j < 4 ? 2 : 1); }
@@ -120,18 +131,19 @@
     var i, j, m, r, e, q, seenIds, id, h; if (!(dt > 0)) return;
     for (i = bits.length - 1; i >= 0; i--) { m = bits[i]; m.t += dt; if (m.t >= m.dur) { bits.splice(i, 1); continue; } if (m.t < 0) continue; m.x += m.vx * dt; m.y += m.vy * dt; m.vx *= Math.exp(-m.drag * dt); m.vy = m.vy * Math.exp(-m.drag * dt) + m.g * dt; }
     for (i = shots.length - 1; i >= 0; i--) { shots[i].t += dt; if (shots[i].t >= shots[i].dur) shots.splice(i, 1); }
-    for (i = tails.length - 1; i >= 0; i--) { m = tails[i]; m.t += dt; if (m.t >= m.dur + 0.1) { tails.splice(i, 1); if (m.end) { burst(m.tx, m.ty, 8, 50, 0.5, {}); } } }
+    for (i = tails.length - 1; i >= 0; i--) { m = tails[i]; m.t += dt; if (m.t >= m.dur + 0.1) { tails.splice(i, 1); if (m.end) { burst(m.tx, m.ty, 8, 50, 0.5, {}); shot('bless', Math.round(m.tx), Math.round(m.ty), 0.5); if (!m.own || now - m.own.b > 0.1) { if (m.own) m.own.b = now; play('rybless', m.tx, m.ty, undefined, 0.7); } } } }
     for (i = rends.length - 1; i >= 0; i--) {
       r = rends[i]; r.t += dt;
-      while (r.cut < 7 && r.t >= R_AT[r.cut]) { var y = r.y + stringY(r.cut), to = r.to.length ? r.to[r.cut % r.to.length] : 0; burst(r.x, y, 4, 70, 0.4, {}); play('rystring', r.x, r.y, r.cut, r.me ? 1 : 0.85); tail(r.x, y, to, 0.02, 0.55 + r.cut * 0.03, (r.cut % 2 ? 1 : -1) * (14 + r.cut * 4), !!to); r.cut++; }
-      if (!r.gone && r.t >= 0.86) { r.gone = true; burst(r.x, r.y, 34, 90, 1.1, { g: -26 }); shot('call', r.x, r.y, 0.4); }
+      while (r.cut < 7 && r.t >= R_AT[r.cut]) { var y = r.y + stringY(r.cut), to = r.to.length ? r.to[r.cut % r.to.length] : 0; burst(r.x, y, 4, 70, 0.4, {}); play('rystring', r.x, r.y, r.cut, r.me ? 1 : 0.85); tail(r.x, y, to, 0.02, 0.55 + r.cut * 0.03, (r.cut % 2 ? 1 : -1) * (14 + r.cut * 4), !!to, r); left('strands', r.x, y, 20, 0.12, 0.9, { n: 4 }); if (r.me && FX().shake) FX().shake(1.2 + r.cut * 0.25, 0.12); r.cut++; }
+      if (!r.gone && r.t >= 0.86) { r.gone = true; burst(r.x, r.y, 34, 90, 1.1, { g: -26 }); shot('sea', r.x, r.y, 0.9); left('strands', r.x, r.y, 34, 0.3, 2.2, { n: 22 }); left('burst', r.x, r.y, 26, 0.25, 1.6); if (FX().shake) FX().shake(r.me ? 5 : 3, 0.3); }
       if (r.t > R_LEN + 0.4) rends.splice(i, 1);
     }
     // 寶珠碎了：上一刻還有、這一刻沒有了，而且人還站著（倒下、走出視野的不算）
     for (i = 0; ents && i < ents.length; i++) {
       e = ents[i]; q = rowOf(e.id); h = had[e.id];
-      if (h && !(q && q[1] > 0) && e.alive && now - h.t < 0.25) { shot('shatter', Math.round(e.x + h.ox), Math.round(e.y + h.oy), 0.28); burst(e.x + h.ox, e.y + h.oy, 10, 90, 0.5, { g: 90 }); play('rybreak', e.x, e.y, undefined, e.me ? 1 : 0.7); if (e.me && PA.HUD) PA.HUD.toast('如意寶珠碎了', L[2]); }
-      if (q && q[1] > 0 && e.alive) { var o = orbit(e, PA.Sprites.char(0, e.ch), now); had[e.id] = { t: now, ox: o.x, oy: o.y - 3 }; } else delete had[e.id];
+      if (h && !(q && q[1] > 0) && e.alive && now - h.t < 0.25) { shot('shatter', Math.round(e.x + h.ox), Math.round(e.y + h.oy), 0.28); burst(e.x + h.ox, e.y + h.oy, 10, 90, 0.5, { g: 90 }); left('burst', e.x + h.ox, e.y + h.oy, 10, 0.2, 0.9); play('rybreak', e.x, e.y, undefined, e.me ? 1 : 0.7); if (e.me && PA.HUD) PA.HUD.toast('如意寶珠碎了', L[2]); }
+      if (q && q[1] > 0 && e.alive && (!h || q[1] > h.n + 5)) shot('gather', Math.round(e.x), Math.round(e.y), 0.36);      // 剛拿到，或補滿
+      if (q && q[1] > 0 && e.alive) { var o = orbit(e, PA.Sprites.char(0, e.ch), now); had[e.id] = { t: now, ox: o.x, oy: o.y - 3, n: q[1] }; } else delete had[e.id];
     }
   }
 
@@ -156,14 +168,14 @@
     if (ph !== 1) return true; x = e[6]; y = e[7];
     if (ck.kind === 'pearl') {
       v.ryPearl = t; if (me) H.toast(ck.name + '：' + e[3] + ' 個人得到了寶珠', L[1]); if (q) return true;
-      shot('call', x, y, 0.5); play('rypearl', x, y, undefined, me ? 1 : 0.8);
+      shot('call', x, y, 0.5); left('strands', x, y, 24, 0.4, 1, { n: 7 }); play('rypearl', x, y, undefined, me ? 1 : 0.8);
       var l = Net().roster || {}, i, m = p ? teamOf(id) : -1; for (i in l) { i = +i; if (i !== id && teamOf(i) === m && m >= 0) tail(x, y, i, 0.12, 0.5, rnd(-24, 24), false); }
       return true;
     }
     if (q) return true;
     var ids = []; (Net().ryu || NONE).forEach(function (r) { if (r[3] > 0) ids.push(r[0]); });
     if (!ids.length) { var ro = Net().roster || {}, k, tm = teamOf(id); for (k in ro) if (+k !== id && tm >= 0 && teamOf(+k) === tm) ids.push(+k); }
-    rends.push({ x: x, y: y, dir: p ? ((Math.round(p.aim / (Math.PI / 4)) % 8) + 8) % 8 : 2, ch: PA.Sprites.char(0, C.get('ruyi').idx), t: 0, cut: 0, to: ids, me: me }); play('ryrend', x, y, undefined, 1);
+    rends.push({ x: x, y: y, dir: p ? ((Math.round(p.aim / (Math.PI / 4)) % 8) + 8) % 8 : 2, ch: PA.Sprites.char(0, C.get('ruyi').idx), t: 0, cut: 0, b: -9, to: ids, me: me }); play('ryrend', x, y, undefined, 1);
     if (!me) { var s = H && e[3] && teamOf(id) >= 0 && teamOf(id) === teamOf(ctx.me); if (s) H.toast(ctx.nameOf(id) + ' 把高山流水留給了你們：20 秒內不受任何控制', L[1], 'kill'); }
     return true;
   }
@@ -173,7 +185,7 @@
     if (e[0] === 'Yim') { v.ryWave = t; if (!ctx.quiet && p) play('rywave', p.x, p.y, undefined, me ? 0.8 : 0.5); return; }
     if (e[0] === 'Yst') {
       v.rySnap = t; v.ryStrT = t + 12; if (me) ctx.HUD.toastNext ? ctx.HUD.toastNext('斷弦：' + NAMES[e[2]] + '（12 秒）', L[2]) : ctx.HUD.toast('斷弦：' + NAMES[e[2]] + '（12 秒）', L[2]);
-      if (!ctx.quiet && p) { shot('snap', Math.round(p.x), Math.round(p.y), 0.34); burst(p.x, p.y, 8, 70, 0.5, {}); play('rysnap', p.x, p.y, undefined, me ? 1 : 0.7); } return;
+      if (!ctx.quiet && p) { shot('snap', Math.round(p.x), Math.round(p.y), 0.34); left('strands', p.x, p.y, 22, 0.28, 1, { n: 6 }); burst(p.x, p.y, 8, 70, 0.5, {}); play('rysnap', p.x, p.y, undefined, me ? 1 : 0.7); } return;
     }
     if (e[0] === 'Yrf' && !ctx.quiet) { a = ctx.entOf(e[2]); if (a) { shot('back', e[4], e[5], 0.24, { x1: Math.round(a.x), y1: Math.round(a.y) }); burst(a.x, a.y, 5, 70, 0.3, {}); } play('ryback', e[4], e[5], undefined, me || e[2] === ctx.me ? 0.9 : 0.5); }
   }

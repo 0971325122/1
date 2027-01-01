@@ -617,6 +617,9 @@
     gulp1: function (d) { tone(d, { dur: 0.09, f0: 420, f1: 90, wave: 'sine', vol: 0.3 }); },
     // ---- V0.68（如意）---- 古琴：一聲撥弦 = 幾個泛音一起亮、各自慢慢暗下去，前面一點指甲碰弦的雜音。寶珠（五聲往上）、免疫的水滴、斷弦、反彈、寶珠碎、肝腸寸斷的底音、崩斷的第 a 根弦
     rypearl: function (d) { [147, 196, 220, 294, 392].forEach(function (f, i) { qin(d, f, i * 0.085, 1.5, 0.34); }); qin(d, 588, 0.5, 1.8, 0.16); },
+    stgqin1: function (d) { qin(d, 147, 0, 2.2, 0.5); qin(d, 220, 0.03, 1.8, 0.16); },
+    stgqin2: function (d) { qin(d, 196, 0, 2, 0.46); qin(d, 294, 0.03, 1.6, 0.14); },      // 選角動畫裡一根根亮起來的弦
+    rybless: function (d) { qin(d, 294, 0, 1.6, 0.3); qin(d, 440, 0.09, 1.6, 0.24); tone(d, { dur: 1.1, f0: 587, f1: 590, wave: 'sine', vol: 0.1, attack: 0.2 }, 0.14); },      // 高山流水落到身上
     rywave: function (d) { tone(d, { dur: 0.22, f0: 620, f1: 980, wave: 'sine', vol: 0.2 }); tone(d, { dur: 0.4, f0: 440, f1: 430, wave: 'sine', vol: 0.12, attack: 0.03 }, 0.05); },
     rysnap: function (d) { qin(d, 196, 0, 0.3, 0.5); noise(d, { dur: 0.05, f0: 5200, f1: 1400, type: 'bandpass', q: 1.5, vol: 0.7, attack: 0.001 }, 0.1); tone(d, { dur: 0.34, f0: 520, f1: 90, wave: 'triangle', vol: 0.4, attack: 0.001 }, 0.1); qin(d, 98, 0.12, 1.8, 0.3); },
     ryback: function (d) { qin(d, 440, 0, 0.5, 0.36); tone(d, { dur: 0.12, f0: 1300, f1: 700, wave: 'triangle', vol: 0.16 }); },
