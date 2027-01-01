@@ -547,6 +547,10 @@
  *   技能 kind: 'bastion' 消除負面狀態、duration 秒內盾自動舉著（arc 度、不減速）、左鍵改成盾擊（bash*）；準心 pick px 內有隊友（range 內）就衝到他面前 front px（dashTime 秒）；
  *           'onrush' 按住蓄力 charge 秒、放開衝 range px（rushTime 秒）：reach 內前方 arc 度掃到的人 damage、knockback、stun，撞牆再 wallDamage、wallStun；掃中時停頓 hang 秒；到底砸地 blast*；
  *           'rage' duration 秒：移速固定 speed（px/秒）、受到的傷害 × taken（壓到 cap 之後）、每次攻擊 +damageAdd、攻速 × attackSpeed、擊退和暈眩 × force、武器有 sunder 的普攻再附加 hitStun 秒暈眩
+ *   ---- V0.68.1（禁軍的第二套）---- seethe 被動「熱血沸騰」、reversal 被動「逆鱗」
+ *           'javelin' 按住蓄力 charge 秒、放開把武器擲到準心（range 最遠；飛行和飛回沿用毀滅之戟的那一套）：穿透路上每個人，damage（剛出手）→ farDamage（飛滿 range）；落地 blast*；stay 秒後飛回，returnDamage；
+ *           'lean' 往準心撞 range px（speed 多快、windup 踏地幾秒）：reach 內前方 arc 度碰到的人 damage、knockback，撞牆再 wallDamage、暈 wallStun 秒；碰到人就停；
+ *           'dragonroar' 站定 windup 秒，朝前方 arc 度、range px 吼：掀到半空 lift 秒（不能動、不能出手），落地 damage
  *           'transfix' 按住瞄準（沒有時間限制）、放開擲出長槍：range、width 多寬、damage 真實傷害、speed 飛多快；穿過所有牆，貫穿路徑上所有敵人。
  *             draw 抽槍展開要幾秒（這之前放開會等展開完才擲出）、viewZoom、holdMoveMult、cancelCooldown 右鍵取消、breakCooldown 被暈眩、沉默、抓住打斷、hum 同一個人幾秒聽到一次低鳴
  *   ---- V0.36（神父這一類；伺服器邏輯在 server/priest.js，機制、事件、快照格式寫在那個檔案開頭）----
@@ -715,6 +719,10 @@
     pearl: { armor: 50, taken: 0.85, reflect: 0.1, reflectDamage: 0.5, recover: 0.25 },
     rend: { need: 0.4, respawn: 20, duration: 20, recover: 0.1 },
     rage: { duration: 7, speed: 104, taken: 0.7, damageAdd: 6, attackSpeed: 1.3, force: 1.5, hitStun: 0.3, recover: 0.25 },
+    // V0.68.1（禁軍的第二套）
+    javelin: { charge: 1, chargeMoveMult: 0.5, cancelCooldown: 2, range: 450, minRange: 60, speed: 640, hitRadius: 9, damage: 70, farDamage: 140, knockback: 140, blastRadius: 50, blastDamage: 40, blastStun: 0.8, blastKnockback: 180, frostTime: 0, frostRadius: 0, frostSlow: 0, stay: 3, returnSpeed: 560, returnDamage: 40, viewZoom: 1.7, recover: 0.3 },
+    lean: { range: 70, windup: 0.07, speed: 520, reach: 20, arc: 150, damage: 50, knockback: 600, wallDamage: 25, wallStun: 1, recover: 0.35 },
+    dragonroar: { windup: 0.5, range: 200, arc: 150, lift: 1.2, damage: 30, recover: 0.4 },
     // V0.53（女妖的第二組；範圍已經是十層淚水的數字，不再乘 wide）
     resound: { radius: 180, confuse: 2, stun: 0.8 },
     rewrite: { absent: 3, radius: 200, boonTime: 5, boonMin: 2, boonMax: 3, move: 0.2, haste: 0.2, dealt: 0.15, taken: 0.2, regen: 5 },
@@ -754,7 +762,7 @@
     thrust: '直刺', giggle: '笑聲', pop: '處決', climax: '引爆',
     smokeshot: '煙霧', ramp: '後門', designate: '標定',
     decon: '強光', escalate: '連擊', transfix: '擲槍',
-    bastion: '死守', onrush: '重衝', rage: '暴怒',
+    bastion: '死守', onrush: '重衝', rage: '暴怒', javelin: '擲鐧', lean: '靠打', dragonroar: '龍吼',
     pearl: '寶珠', rend: '寸斷'
   };
   var KIND_COLORS = {
@@ -782,7 +790,7 @@
     thrust: '#6fbf5a', giggle: '#f2b632', pop: '#e5484d', climax: '#ff8fb0',
     smokeshot: '#c9d3e6', ramp: '#5cff7a', designate: '#5cff7a',
     decon: '#f4f8ff', escalate: '#9aa3b5', transfix: '#bcd8ff',
-    bastion: '#c9d0dc', onrush: '#8b93a6', rage: '#ff5a3c',
+    bastion: '#c9d0dc', onrush: '#8b93a6', rage: '#ff5a3c', javelin: '#c9d0dc', lean: '#8b93a6', dragonroar: '#ff5a3c',
     pearl: '#dcebff', rend: '#9cc4f4'
   };
   // 附屬技能（aux，按 V）的種類與預設值；被動「古老巫術」「陰影」的預設值
@@ -3453,7 +3461,21 @@
       desc: '每一次受到的傷害最多 15（流血、燃燒這類持續傷害，每一跳分開算）。真實傷害不算；直接擊殺、摔死、電車照原本的規則。舉盾時，周圍 80 px 內的敵方投射物——包括從背後來的、射向隊友的——都會轉彎打在盾上，被完全擋下。',
       cap: 15, pull: 80
     },
-    skills: [{
+    // 被動「熱血沸騰」（V0.68.1）：每條命第一次的致命傷害——鎖血 lock 秒，結束時恢復 heal 生命、得到 rage 秒「一決雌雄」的暴怒
+    seethe: {
+      name: '熱血沸騰', en: 'Boiling Blood', color: '#ff5a3c',
+      desc: '每條命第一次受到致命傷害時不會死：鎖血 2 秒（生命不會低於 1），結束時恢復 30 生命，接著進入 3 秒「一決雌雄」的暴怒（不佔 C 的冷卻）。直接擊殺、摔死、電車照原本的規則。',
+      lock: 2, heal: 30, rage: 3
+    },
+    // 被動「逆鱗」（V0.68.1）：自己的技能在蓄力或施放中被打斷——time 秒內每次攻擊 +damageAdd
+    reversal: {
+      name: '逆鱗', en: 'Reversed Scale', color: '#ff3a2c',
+      desc: '自己的技能在蓄力或施放中被打斷（暈眩、抓取、沉默、擊飛打斷都算）時觸發：5 秒內每次攻擊傷害 +8，盾上的龍眼亮起紅光。冷卻 30 秒。',
+      time: 5, damageAdd: 8, cooldown: 30
+    },
+    sets: {
+      name: '戰法', shared: false, swap: 0.3,
+      list: [{ name: '鎮守', en: 'Hold the Gate', color: '#c9d0dc', skills: [{
       kind: 'bastion', name: '牢不可破', en: 'Unbreakable', color: '#c9d0dc',
       desc: '立刻消除自己身上所有負面狀態，接下來 5 秒盾自動舉著：格檔加寬到 240°，舉盾不減速。這段時間左鍵改成盾擊：25 傷害、30 px、180°、0.6 秒一下，把人撞退並短暫暈眩。準心指著 200 px 內的隊友施放：0.25 秒內衝到他面前，朝準心的方向擋住（中間有牆不能衝）。混亂、沉默、恐懼的時候也放得出來，暈眩、被抓住時不行。',
       cooldown: 16, duration: 5, arc: 240, moveMult: 1, range: 200, dashTime: 0.25, bashDamage: 25, bashRange: 30, bashArc: 180, bashCooldown: 0.6, bashStun: 0.2,
@@ -3464,11 +3486,27 @@
       cooldown: 18, charge: 1.5, cancelCooldown: 1, breakCooldown: 5, range: 240, damage: 60, stun: 1.2, wallDamage: 25, wallStun: 0.8, blastRadius: 50, blastDamage: 25,
       icon: ['........kGG.', '.......kGwGk', '......kGwGk.', '.....kGwGk..', 'r...kGwGk...', '.r.kGwGk....', 'r.rkkGk..k..', '.r.kkkk.kk..', 'rrkkgkkkk.w.', '..kggkk..w.w', '.kk..kk.w.w.', 'kk....kw.w.w']
     }, {
-      kind: 'rage', name: '熱血沸騰', en: 'Boiling Blood', color: '#ff5a3c',
+      kind: 'rage', name: '一決雌雄', en: 'To the Death', color: '#ff5a3c',
       desc: '進入「暴怒」7 秒：移速固定是一般角色的 130%（不吃自己的 −15%）；受到的傷害 −30%（先壓到 15 再減）；每次攻擊傷害 +6、攻速 +30%、擊退與暈眩時間 ×1.5；揮鐧命中附加 0.3 秒暈眩。',
       cooldown: 45, duration: 7, speed: 104, taken: 0.7, damageAdd: 6, attackSpeed: 1.3, force: 1.5, hitStun: 0.3,
       icon: ['.....r......', '....rr..r...', '.r..rfr.rr..', '.rr.rffrrfr.', '.rfrfwffrfr.', 'rrffkkkkffrr', 'rffkrkkrkffr', 'rfkkkkkkkkfr', 'rfkkrrrrkkfr', '.rfkkkkkkfr.', '..rffkkffr..', '....rrrr....']
-    }]
+    }] }, { name: '破陣', en: 'Break the Line', color: '#ff5a3c', skills: [{
+      kind: 'javelin', name: '百步穿楊', en: 'Hundred-Pace Shot', color: '#c9d0dc',
+      desc: '按住：把鐧舉過肩蓄力 1 秒，之後可以一直瞄準（視野放大），放開才擲；沒蓄滿就放開、或按右鍵 = 取消，冷卻 2 秒。鐧直線飛到準心的位置（最遠 450 px，準心推到畫面邊緣就是最遠），穿透路上所有敵人：剛出手 70 傷害，飛得越遠越痛，飛滿 450 px 是 140。落地震開一圈：半徑 50 px、40 傷害、暈眩 0.8 秒。3 秒後鐧自動飛回手上，飛回途中再打一次（40）。鐧不在手上時不能揮鐧、不能放長驅直入，只能舉盾。',
+      cooldown: 16, charge: 1, cancelCooldown: 2, range: 450, damage: 70, farDamage: 140, blastRadius: 50, blastDamage: 40, blastStun: 0.8, stay: 3, returnDamage: 40,
+      icon: ['..........ww', '.........wGw', '........kGw.', '.......wGk..', '......kGw...', '.....wGk....', 'G...kGw..G..', '.G.wGk..G...', '..kGw..G....', '.wGk..G.....', 'kGw..G......', 'kk..G.......']
+    }, {
+      kind: 'lean', name: '鐵山靠', en: 'Iron Mountain Lean', color: '#8b93a6',
+      desc: '右腳一踏，朝準心方向撞出去 70 px，肩和盾一起靠上去：50 傷害、無視格檔、強力擊退。衝撞途中盾朝前，正面擋得住投射物和近戰普攻。被撞的人撞到牆：再受 25 傷害、暈眩 1 秒。',
+      cooldown: 10, range: 70, damage: 50, wallDamage: 25, wallStun: 1,
+      icon: ['............', '....kk......', '...kggk..w..', '...kggk.w...', '..kkkkkkw.w.', '.kgggkkKw...', '.kgggkkKwww.', '..kkgkkKw...', '...kkkkKw.w.', '..kk.kk.w...', '.kk...kk.w..', 'ww.w..w.w...']
+    }, {
+      kind: 'dragonroar', name: '神龍抬首', en: 'The Dragon Raises Its Head', color: '#ff5a3c',
+      desc: '站定 0.5 秒，盾上的龍首化形抬起，朝前方 150°、200 px 一聲龍吼（牆擋得住；方向在按下去的時候就定了）。吼到的敵人被掀到半空 1.2 秒，不能移動、不能出手，落地受 30 傷害。施放中不會被擊退、暈眩，打不斷。',
+      cooldown: 50, windup: 0.5, range: 200, arc: 150, lift: 1.2, damage: 30,
+      icon: ['.r........r.', '.rr..rr..rr.', '..rrrrrrrr..', '.rrwwrrwwrr.', 'rrwrwrrwrwrr', '.rrwwrrwwrr.', '..rrrrrrrr..', '...rffffr...', '..rfwwwwfr..', '.y.fw..wf.y.', 'y..ffffff..y', '....r..r....']
+    }] }]
+    }
   });
   // ------------------------------------------------------------------ 如意（V0.68，正式角色，編號 53）：沒有攻擊能力的輔助。伺服器邏輯在 server/ruyi.js，角色圖在 public/js/ruyi.js
   CHARACTERS.push({
@@ -3514,7 +3552,7 @@
   // 返始詠嘆調（V0.48；指揮台的 aria）：第四首，不在 Q／E／C 裡，從頭再奏之後短按 V 演奏
   var ARIA = { duration: 45 };
   function ariaOf(a) { var o = { kind: 'aria', piece: 4, name: (a && a.name) || '返始詠嘆調', en: (a && a.en) || '', desc: (a && a.desc) || '', color: color(a && a.color) || '#efe6c8' }, f; for (f in ARIA) o[f] = num(a && a[f], ARIA[f], 0, 1000); o.duration = Math.max(0.5, o.duration); return o; }
-  var ONE_PER_CHAR = { pearl: true, rend: true, bastion: true, onrush: true, rage: true, decon: true, escalate: true, transfix: true, behead: true, hurl: true, bloodnight: true, onslaught: true, rite: true, doom: true, assault: true, vow: true, proclaim: true, haze: true, wrath: true, envy: true, seeker: true, downpour: true, seventh: true, mimic: true, shed: true, chimney: true, maw: true, yulenight: true, kagura: true, kekkai: true, harae: true, homura: true, muga: true, sanzen: true, guide: true, utter: true, amend: true, unbind: true, orbit: true, furioso: true, sortie: true, champion: true, adagio: true, moderato: true, presto: true, pop: true, smokeshot: true, ramp: true, designate: true, condole: true, lament: true, keening: true, resound: true, rewrite: true, stillsong: true, judgment: true, torment: true, erase: true };      // 這幾種技能一個角色最多一個（狀態只有一份）
+  var ONE_PER_CHAR = { pearl: true, rend: true, javelin: true, lean: true, dragonroar: true, bastion: true, onrush: true, rage: true, decon: true, escalate: true, transfix: true, behead: true, hurl: true, bloodnight: true, onslaught: true, rite: true, doom: true, assault: true, vow: true, proclaim: true, haze: true, wrath: true, envy: true, seeker: true, downpour: true, seventh: true, mimic: true, shed: true, chimney: true, maw: true, yulenight: true, kagura: true, kekkai: true, harae: true, homura: true, muga: true, sanzen: true, guide: true, utter: true, amend: true, unbind: true, orbit: true, furioso: true, sortie: true, champion: true, adagio: true, moderato: true, presto: true, pop: true, smokeshot: true, ramp: true, designate: true, condole: true, lament: true, keening: true, resound: true, rewrite: true, stillsong: true, judgment: true, torment: true, erase: true };      // 這幾種技能一個角色最多一個（狀態只有一份）
   function num(v, d, lo, hi) { v = typeof v === 'number' && isFinite(v) ? v : d; return Math.max(lo, Math.min(hi, v)); }
   function str(v, d) { return typeof v === 'string' && v ? v : d; }
   function color(v) { return typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : null; }
@@ -3620,7 +3658,7 @@
       nonlinear: null, paradigm: null, converge: null,                             // V0.65
       vehicle: null, frontArmor: null, positronic: null,                           // V0.64
       luster: null, moonstone: null, calmfield: null,                              // V0.66
-      warplate: null,                                                              // V0.67
+      warplate: null, seethe: null, reversal: null,                                // V0.67、V0.68.1
       serene: null, strings: null, noArmor: !!raw.noArmor, needMates: !!raw.needMates,      // V0.68
       duty: null, diesirae: null,                                                  // V0.36 第二批
       admin: null,                                                                 // V0.36.2：擁有者專屬被動（管理員參考書、控制台）
@@ -4109,6 +4147,10 @@
     // V0.67（禁軍這一類）：warplate（禁軍重甲）
     var wp0 = raw.warplate;
     if (wp0 && typeof wp0 === 'object') c.warplate = { name: str(wp0.name, '禁軍重甲'), en: str(wp0.en, ''), desc: str(wp0.desc, ''), color: color(wp0.color) || '#c9d0dc', cap: Math.round(num(wp0.cap, 15, 1, 100000)), pull: num(wp0.pull, 80, 0, 2000) };
+    // V0.68.1：seethe（熱血沸騰）、reversal（逆鱗）
+    var se0 = raw.seethe, rv0 = raw.reversal;
+    if (se0 && typeof se0 === 'object') c.seethe = { name: str(se0.name, '熱血沸騰'), en: str(se0.en, ''), desc: str(se0.desc, ''), color: color(se0.color) || '#ff5a3c', lock: num(se0.lock, 2, 0.1, 60), heal: num(se0.heal, 30, 0, 100000), rage: num(se0.rage, 3, 0, 600) };
+    if (rv0 && typeof rv0 === 'object') c.reversal = { name: str(rv0.name, '逆鱗'), en: str(rv0.en, ''), desc: str(rv0.desc, ''), color: color(rv0.color) || '#ff3a2c', time: num(rv0.time, 5, 0.1, 600), damageAdd: num(rv0.damageAdd, 8, 0, 10000), cooldown: num(rv0.cooldown, 30, 0, 3600) };
     // V0.51（女妖這一類）：被動 moths（四散之蝶）、tears（女妖巫術）
     var mo0 = raw.moths, te0 = raw.tears, mf0;
     if (mo0 && typeof mo0 === 'object') {
@@ -4392,6 +4434,10 @@
           out.charge = Math.max(0.1, Math.min(10, out.charge)); out.range = Math.max(16, out.range); out.rushTime = Math.max(0.1, Math.min(5, out.rushTime)); out.reach = Math.max(8, out.reach); out.chargeMoveMult = Math.min(1, out.chargeMoveMult);
           out.cancelCooldown = Math.min(out.cooldown, out.cancelCooldown); out.breakCooldown = Math.min(out.cooldown, out.breakCooldown); out.hang = Math.min(0.5, out.hang);
         }
+        // V0.68.1（禁軍的第二套）
+        if (k.kind === 'javelin') { out.charge = Math.max(0.1, Math.min(10, out.charge)); out.range = Math.max(16, out.range); out.minRange = Math.min(out.minRange, out.range); out.speed = Math.max(60, out.speed); out.returnSpeed = Math.max(60, out.returnSpeed); out.chargeMoveMult = Math.min(1, out.chargeMoveMult); out.viewZoom = Math.max(1, Math.min(3, out.viewZoom)); out.cancelCooldown = Math.min(out.cooldown, out.cancelCooldown); }
+        if (k.kind === 'lean') { out.range = Math.max(8, out.range); out.speed = Math.max(60, out.speed); out.reach = Math.max(8, out.reach); out.arc = Math.max(1, Math.min(360, out.arc)); }
+        if (k.kind === 'dragonroar') { out.windup = Math.max(0.05, Math.min(5, out.windup)); out.range = Math.max(16, out.range); out.arc = Math.max(1, Math.min(360, out.arc)); out.lift = Math.max(0.1, Math.min(10, out.lift)); }
         if (k.kind === 'rage') { out.duration = Math.max(0.2, out.duration); out.taken = Math.min(1, out.taken); out.attackSpeed = Math.max(0.1, out.attackSpeed); out.force = Math.max(0, out.force); }
         // V0.53（女妖的第二組）
         if (k.kind === 'resound' || k.kind === 'rewrite' || k.kind === 'stillsong') {

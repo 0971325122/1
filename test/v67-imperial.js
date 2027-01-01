@@ -12,8 +12,8 @@ const CH = require('../shared/characters.js'), ST = require('../shared/status.js
 const { Room } = require('../server/room.js');
 const test = (n, f) => (process.env.IG_ONLY && n.indexOf(process.env.IG_ONLY) < 0 ? null : H.test(n, f));
 const { WEAPONS, ACT } = W, WI = W.weaponConfig.index;
-const IG = CH.get('imperial'), MC = WEAPONS[WI.dragonmace], [BAS, RUS, RAG] = IG.skills, WP = IG.warplate;
-const Q = IN.SKILL, E = IN.SKILL2, C = IN.SKILL3, ALT = IN.ALT, FIRE = IN.FIRE;
+const IG = CH.get('imperial'), MC = WEAPONS[WI.dragonmace], [BAS, RUS, RAG] = IG.sets.list[0].skills, [JAV, LEN, DRG] = IG.sets.list[1].skills, WP = IG.warplate;
+const X2 = IN.SWAP, Q = IN.SKILL, E = IN.SKILL2, C = IN.SKILL3, ALT = IN.ALT, FIRE = IN.FIRE;
 
 CH.define({ id: 't_tank67', name: '測試厚血', stats: { hp: 900 }, weapons: ['dagger'] });
 const OPEN = require('../shared/map.js').create({ id: 't_open67', name: '空地', theme: 'ruins', W: 90, H: 40, base: '.', build(h) { h.hollow(0, 0, 89, 39, '.'); h.fill(36, 20, 37, 32, '#'); for (let i = 0; i < 4; i++) h.spawn(4 + i * 3, 4); } });      // 牆在 x 576 ~ 608、y 320 ~ 528
@@ -70,6 +70,9 @@ const lost = (p) => p.maxHp - p.hp;
     assert(BAS.cooldown === 16 && BAS.duration === 5 && BAS.arc === 240 && BAS.moveMult === 1 && BAS.bashDamage === 25 && BAS.bashRange === 30 && BAS.bashArc === 180 && BAS.bashCooldown === 0.6 && BAS.bashStun === 0.2 && BAS.range === 200 && BAS.dashTime === 0.25, 'Q');
     assert(RUS.cooldown === 18 && RUS.charge === 1.5 && RUS.cancelCooldown === 1 && RUS.breakCooldown === 5 && RUS.range === 240 && RUS.damage === 60 && RUS.stun === 1.2 && RUS.wallDamage === 25 && RUS.wallStun === 0.8 && RUS.blastRadius === 50 && RUS.blastDamage === 25 && RUS.maxHold === undefined, 'E');
     assert(RAG.cooldown === 45 && RAG.duration === 7 && RAG.speed === 104 && RAG.taken === 0.7 && RAG.damageAdd === 6 && RAG.attackSpeed === 1.3 && RAG.force === 1.5 && RAG.hitStun === 0.3, 'C');
+    assert(RAG.name === '一決雌雄' && IG.seethe.name === '熱血沸騰' && IG.seethe.lock === 2 && IG.seethe.heal === 30 && IG.seethe.rage === 3 && IG.reversal.time === 5 && IG.reversal.damageAdd === 8 && IG.reversal.cooldown === 30, '改名、被動');
+    assert(!IG.sets.shared && JAV.cooldown === 16 && JAV.charge === 1 && JAV.cancelCooldown === 2 && JAV.range === 450 && JAV.damage === 70 && JAV.farDamage === 140 && JAV.blastRadius === 50 && JAV.blastDamage === 40 && JAV.blastStun === 0.8 && JAV.stay === 3 && JAV.returnDamage === 40 && JAV.maxHold === undefined, '百步穿楊');
+    assert(LEN.cooldown === 10 && LEN.range === 70 && LEN.damage === 50 && LEN.wallDamage === 25 && LEN.wallStun === 1 && DRG.cooldown === 50 && DRG.windup === 0.5 && DRG.arc === 150 && DRG.range === 200 && DRG.lift === 1.2 && DRG.damage === 30, '鐵山靠、神龍抬首');
     const r = ROLES.of(IG, 0, 0); assert(r.main === 'tank' && ['重甲', '盾衛', '破陣者'].every((t) => r.tags.indexOf(t) >= 0), '定位');
     assert(ST.BUFF.some((d) => d.key === 'blw') && ST.BUFF.some((d) => d.key === 'rag') && ST.MOVES.onrush === 1 && ST.MAGIC.weapon.dragonmace === 0, '登記');
   });
@@ -158,6 +161,46 @@ const lost = (p) => p.maxHp - p.hp;
     set([[OX + 30, OY]]); tap(room, A, C); assert(S(room, A).rage > 6.5, '沒有發動'); run(room, sec(0.3)); near(room.modsOf(A, room.time).mult * CFG.BASE_SPEED, 104, 0.5, '移速');
     hurt(room, A, X, 200); assert(lost(A) === 11, '受傷：' + lost(A)); let st = 0; tap(room, A, FIRE, 1); run(room, sec(0.5), () => { st = Math.max(st, X.stunUntil - room.time); }); assert(lost(X) === 48 && st > 0.2 && st <= 0.31, '鐧：' + lost(X) + '、' + st);
     near(room.attackCd(A, MC), 1 / 1.3, 0.001, '攻速'); run(room, sec(7)); assert(S(room, A).rage === 0, '沒有結束'); near(room.modsOf(A, room.time).mult * CFG.BASE_SPEED, 68, 0.5, '結束後的移速');
+  });
+
+  const two = () => { tap(room, A, X2); run(room, sec(0.4)); assert(A.gi === 1, '沒有換到第二套'); for (const p of [A, X, Y, Z]) p.evs.length = 0; };
+  group('被動：熱血沸騰、逆鱗');
+  await test('第一次致命傷害：鎖血 2 秒、恢復 30、暴怒 3 秒（不佔 C 的冷卻）；第二次就死', () => {
+    set(); A.hp = 10; hurt(room, A, X, 60); assert(A.alive && A.hp === 1, '沒有鎖血'); run(room, sec(1)); hurt(room, A, X, 60); hurt(room, A, X, 200, { raw: true, pure: true }); assert(A.hp === 1, '鎖血中：' + A.hp);
+    run(room, sec(1.1)); assert(A.hp === 31 && S(room, A).rage > 2.5, '結束：' + A.hp + '／' + S(room, A).rage); assert(A.snap.me.cds[2] <= 0.05 && ev(A, 'Ihb').length === 2, 'C 的冷卻、事件'); run(room, sec(3.1)); assert(S(room, A).rage === 0, '暴怒太久');
+    A.hp = 5; hurt(room, A, X, 60); assert(!A.alive, '第二次應該會死');
+  });
+  await test('直接擊殺擋不住（沒用過、鎖血中都一樣）；重生後又能用', () => {
+    set(); hurt(room, A, X, 500, { slay: true, pure: true }); assert(!A.alive, '處決的傷害');
+    set(); A.hp = 5; hurt(room, A, X, 60); assert(A.alive, '重生後沒有補回來'); room.slay(A, X, { w: W.weaponConfig.charSkillW, dir: 0 }); assert(!A.alive, '鎖血中被處決');
+  });
+  await test('逆鱗：蓄力被打斷才觸發，5 秒內 +8，冷卻 30 秒；自己取消不算', () => {
+    set([[OX + 30, OY]]); A.in.bits = E; run(room, sec(1)); A.in.bits = 0; run(room, 2); assert(S(room, A).scale === 0, '自己取消也觸發了');
+    room.debug(A, { cmd: 'cd0' }); A.in.bits = E; run(room, sec(1.7)); hurt(room, A, X, 5, { stun: 0.3 }); run(room, 2); A.in.bits = 0; assert(S(room, A).scale > 4.5 && ev(A, 'Ins').length === 1, '沒有觸發'); run(room, sec(0.5)); X.hp = X.maxHp; tap(room, A, FIRE, 1); run(room, sec(0.5)); assert(lost(X) === 50, '鐧：' + lost(X));
+    room.debug(A, { cmd: 'cd0' }); A.in.bits = E; run(room, sec(1.7)); hurt(room, A, X, 5, { stun: 0.3 }); run(room, 2); A.in.bits = 0; assert(ev(A, 'Ins').length === 1 && S(room, A).scaleCd > 20, '冷卻中又觸發'); run(room, sec(5)); assert(S(room, A).scale === 0, '沒有結束');
+  });
+
+  group('第二套');
+  await test('X 切換、冷卻分開算；牢不可破換過去照樣有效', () => { set(); tap(room, A, Q); assert(S(room, A).ward > 4, 'Q'); two(); assert(A.snap.me.cds[0] <= 0.05 && S(room, A).ward > 3 && A.blocking, '冷卻或盾不見了'); tap(room, A, X2); run(room, 2); assert(A.gi === 0 || A.snap.me.cds[0] > 10, '換回來'); });
+  await test('百步穿楊：一直瞄準到放開才擲；穿透、越遠越痛；落地 40 暈 0.8 秒；3 秒後飛回再打 40；空手不能揮', () => {
+    set([[OX + 20, OY], [OX + 220, OY], [OX + 262, OY + 30]]); two(); A.in.d = 262; A.in.bits = Q; run(room, sec(6)); assert(S(room, A).cane > 5 && !A.thrown, '沒有一直瞄準'); A.in.bits = 0; let st = 0; run(room, sec(0.9), () => { st = Math.max(st, Z.stunUntil - room.time); });
+    assert(lost(X) >= 70 && lost(X) <= 78, '近的：' + lost(X)); assert(lost(Y) >= 100 + 0 && lost(Y) <= 150, '遠的（含落地）：' + lost(Y)); assert(lost(Z) === 40 && st > 0.6, '落地：' + lost(Z) + '、' + st); assert(A.thrown && A.snap.me.cds[0] > 14, '沒有離手');
+    const x = lost(X); X.x = OX + 120; X.y = OY; X.kvx = 0; tap(room, A, FIRE, 2); assert(!A.swing, '空手揮了'); A.in.bits = ALT; run(room, 3); assert(A.blocking, '空手不能舉盾'); A.in.bits = 0; run(room, sec(3.5)); assert(!A.thrown && lost(X) === x + 40, '飛回：' + (lost(X) - x));
+  });
+  await test('百步穿楊：沒蓄滿放開、右鍵 = 取消 2 秒；被沉默打斷觸發逆鱗', () => {
+    set(); two(); A.in.bits = Q; run(room, sec(0.5)); A.in.bits = 0; run(room, 2); assert(S(room, A).cane === 0 && A.snap.me.cds[0] > 1.8 && A.snap.me.cds[0] <= 2 && !A.thrown, '取消'); room.debug(A, { cmd: 'cd0' });
+    A.in.bits = Q; run(room, sec(1.2)); A.in.bits = Q | ALT; run(room, 2); A.in.bits = 0; assert(S(room, A).cane === 0 && S(room, A).scale === 0 && A.snap.me.cds[0] <= 2, '右鍵'); run(room, 2); room.debug(A, { cmd: 'cd0' });
+    A.in.bits = Q; run(room, sec(0.5)); room.applyMute(A, X, 1, room.time); run(room, 2); A.in.bits = 0; assert(S(room, A).cane === 0 && S(room, A).scale > 4, '打斷');
+  });
+  await test('蓄力中按 X 不會換組、不會取消', () => { set(); two(); A.in.bits = Q; run(room, sec(0.5)); A.in.bits = Q | X2; run(room, 3); assert(A.gi === 1 && S(room, A).cane > 0.4, '換掉了'); A.in.bits = Q; run(room, sec(1)); A.in.bits = 0; run(room, 2); assert(A.thrown, '沒有擲出去'); });
+  await test('鐵山靠：70 px、50 傷害、無視格檔；撞牆再 25、暈 1 秒；途中盾擋正面', () => {
+    as(room, X, 'wendigo'); set([[OX + 60, OY]]); X.in.bits = ALT; two(); tap(room, A, E); run(room, sec(0.3)); assert(lost(X) === 50 && !X.blocking, '舉盾的人：' + lost(X)); assert(A.x < OX + 62, '沒有停在他面前'); as(room, X, 't_tank67');
+    set([[OX + 200, OY]]); two(); tap(room, A, E); run(room, 1); assert(S(room, A).lean === 1, '沒有撞出去'); hurt(room, A, X, 60, { kind: 'melee', w: WI.katana, dir: Math.PI }); assert(lost(A) === 0, '正面沒擋住'); run(room, sec(0.5)); near(A.x, OX + 70, 2, '距離');
+    set([[545, 420]]); room.debug(A, { cmd: 'tp', x: 500, y: 420, aim: 0 }); two(); tap(room, A, E); let st = 0; run(room, sec(0.6), () => { st = Math.max(st, X.stunUntil - room.time); }); assert(lost(X) === 75 && st > 0.85 && st <= 1.01, '撞牆：' + lost(X) + '、' + st);
+  });
+  await test('神龍抬首：站 0.5 秒打不斷；150° 200 px 掀起 1.2 秒、打得到、落地 30；扇形外沒事', () => {
+    set([[OX + 150, OY + 20], [OX - 60, OY], [OX + 230, OY]]); two(); tap(room, A, C); run(room, sec(0.2)); hurt(room, A, X, 5, { stun: 1, kb: 400 }); room.applyMute(A, X, 1, room.time); run(room, sec(0.4)); assert(S(room, X).lifted > 0.8 && X.stunUntil > room.time, '沒有掀起來'); assert(S(room, Y).lifted === 0 && S(room, Z).lifted === 0, '扇形外'); assert(Math.abs(A.x - OX) < 1, '被推動了');
+    assert(lost(X) === 0 && A.snap.lf && A.snap.lf[0][0] === X.id, '快照'); hurt(room, X, A, 20); assert(lost(X) === 20, '打不到半空的人'); X.in.bits = FIRE | IN.RIGHT; const x0 = X.x; run(room, sec(0.8)); assert(Math.abs(X.x - x0) < 1 && !X.swing, '半空中動了'); run(room, sec(0.6)); assert(lost(X) === 50 && ev(A, 'Idp').length === 1, '落地：' + lost(X)); X.in.bits = 0;
   });
 
   group('隊友');

@@ -45,6 +45,7 @@ P.pick = function (now) {
     if (f.t.car) s += this.houndPick(f, now);                    // V0.64：車上有人的那一輛先打
     if (f.t.c.strings || f.t.jd > 0 || f.t.srnTo > now) s += this.ruPick(f, now);      // V0.68：如意先殺；寶珠快碎的先打
     if (f.t.c.warplate) s += this.impPick(f, now);               // V0.67：禁軍很硬——有別人就先打別人
+    if (this.im.up[f.id] > now) s += 0.7;                         // V0.68.1：被龍吼掀到半空——跟上去打
     if (f.t.lu >= 0) s += this.lunarPick(f, now);                // V0.66：月長石混濁的月面騎士先打
     s += this.goalBoost(f) + this.heed(f, now) + this.teamPick(f, now) + this.reasonAim(f, now); if (this.pb) s += this.pubPick(f, now);
     if (s > bs) { bs = s; best = f; }

@@ -231,8 +231,8 @@
   // 毀滅之戟蓄力中（自己）：無止境的飢餓現在的效果、視野要不要放大、準心是不是推到畫面邊緣（= 直接擲到最遠；觸控的落點是算好的，不看邊緣）
   var EDGE = 8;
   function hurlMods() { return PA.CHARACTERS.hungerMods(charOfId(Net.myId).hunger, hungerLvOf(entOf(Net.myId) || {})); }
-  function hurling(act) { var k = act === ACT.CHAR_WIND ? cskillByAct(Net.myId, act) : null; return !!k && k.kind === 'hurl'; }
-  function hurlZoomed(act) { return hurling(act) && hurlMods().hurlZoom > 1; }
+  function hurling(act) { if (act === ACT.CAIM) return true;      /* V0.68.1：百步穿楊——一樣推到畫面邊緣 = 最遠 */ var k = act === ACT.CHAR_WIND ? cskillByAct(Net.myId, act) : null; return !!k && k.kind === 'hurl'; }
+  function hurlZoomed(act) { return act === ACT.CAIM || (hurling(act) && hurlMods().hurlZoom > 1); }
   function atEdge(m) { return !(Touch && Touch.active) && (m.x <= EDGE || m.y <= EDGE || m.x >= View.w - EDGE || m.y >= View.h - EDGE); }
   function updateZoom(dt, t) {
     var act = Net.joined ? Net.myAct() : 0, want = 1;
@@ -242,7 +242,7 @@
     else if (act === ACT.FOCUS) want = (SK.headshot && SK.headshot.viewZoom) || 1.35;
     else if (act === ACT.CHAR_HOLD) { var hk0 = Net.char ? PA.CHARACTERS.holdSkill(Net.char) : null; want = (hk0 && hk0.viewZoom) || 1.5; zoomHold = t + 0.5; }   // 按住角色技能瞄準：視野擴大，放開後等坍縮結算再拉回來
     else if (act === ACT.LANCE) { var lk0 = Net.char ? PA.CHARACTERS.skillOfKind(Net.char, 'transfix') : null; want = (lk0 && lk0.viewZoom) || 2; zoomHold = t + 0.7; }      // V0.66：舉槍瞄準——射程 900 px，視野放大；擲出去之後等槍飛完再慢慢拉回來
-    else if (hurlZoomed(act)) { want = hurlMods().hurlZoom; zoomHold = t + 0.5; }      // V0.44：毀滅之戟蓄力（飢餓第 3 級起射程超出平常的畫面）
+    else if (hurlZoomed(act)) { var jz = act === ACT.CAIM && Net.char ? PA.CHARACTERS.skillOfKind(Net.char, 'javelin') : null; want = jz ? jz.viewZoom : hurlMods().hurlZoom; zoomHold = t + 0.5; }      // V0.44：毀滅之戟蓄力（飢餓第 3 級起射程超出平常的畫面）
     else if (t < zoomHold && want === 1) want = viewZ;   // 落地後停一下再拉回來
     viewZ += (want - viewZ) * (1 - Math.exp(-(want > viewZ ? 5 : 7) * dt));
     if (Math.abs(want - viewZ) < 0.004) viewZ = want;
@@ -1484,6 +1484,7 @@
           if (stc.look.head === 'regal') { FX.ring(p.x, p.y, 20, 5, 0.25, e[2] ? FX.GOLD[2] : '#ff2a3c'); FX.ring(p.x, p.y, 3, 16, 0.22, '#ffffff'); FX.royalSpray(p.x, p.y - 6, 10, 90, e[2] ? 0.7 : 0.1); }      // 血宴君王（V0.9.4）：饗宴是血紅、統治是金色
           else if (stc.craving && AL) AL.onSwap(id, p, !!e[2], t, actx(quiet));      // 魅魔（V0.12）：愛心碎裂成黑羽／黑羽聚成愛心
           else if (stc.offering && KG) { KG.onSwap(id, p, !!e[2], t, kctx(quiet)); if (id === me && stg) HUD.toast(stg.name + '：' + stg.own.filter(Boolean).map(function (k) { return k.key + ' ' + k.name; }).join('　'), stg.color); break; }      // 巫女（V0.27）：鈴聲變調
+          else if (stc.warplate && BW) BW.onSwap(id, p, !!e[2]);      // 禁軍（V0.68.1）：鐧在盾上敲一下
           else if (stc.tears && EL) EL.onSwap(id, p, !!e[2], t, bctx(quiet));      // 女妖（V0.53）：把手稿翻面
           else FX.setSwap(p.x, p.y - 2, !!e[2]);
           Audio.play('swap', p.x, p.y, undefined, id === me ? 1 : 0.5);
@@ -1584,6 +1585,7 @@
         break;
       }
       case 'hl': {                                        // 擲出去的長戟（階段 1 又來一次 = V0.67 飛到一半被禁軍的盾拉過去，從那裡重新飛一段）：['hl', 主人, 階段(1 擲出 2 落地 3 開始飛回 4 回到手上 5 消失), x, y, ...]
+        if (BW && charOfId(id).warplate) { BW.onCane(e, t, bctx(quiet)); break; }      // 禁軍的鐧（V0.68.1）
         var hph = e[2], hx2 = e[3], hy2 = e[4], hk = PA.CHARACTERS.skillOfKind(charOfId(id), 'hurl'), hs;
         if (hph === 1) {
           hs = addSpear(id, 1, hx2, hy2); hs.x1 = e[5]; hs.y1 = e[6]; hs.dur = Math.max(0.03, e[7] || 0.1); hs.t0 = t;

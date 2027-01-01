@@ -974,6 +974,9 @@
     RHOLD: 87,         // 蓄滿了、還按著（打得斷）
     ONRUSH: 88,        // 衝鋒中（位置、方向由伺服器決定，打不斷）
     RSLAM: 89,         // 衝到底砸地，收勢
+    CAIM: 90,          // V0.68.1：「百步穿楊」舉著鐧蓄力、瞄準
+    LEAN: 91,          // 「鐵山靠」撞出去（位置、方向由伺服器決定）
+    DRAGO: 92,         // 「神龍抬首」站定、龍吼（打不斷）
     BAT: 14,           // 角色的飛行（紅翼蝠王）：飛行途中位置由伺服器決定，打不到也抓不到
     AIR: 4,            // 全員——處刑！的滯空
     DRAGON: 5,         // 炎龍貫拳衝出去
@@ -1232,7 +1235,8 @@
       if (s.act === ACT.MLEAP || s.act === ACT.ESCALATE) return { mult: 0, canSprint: false };                               // V0.66：躍起、連擊中
       if (s.act === ACT.LANCE) { m = w.moveMult * (s.holdMove || 1); sprint = false; }                                       // V0.66：舉槍瞄準，慢慢走
       if (s.act === ACT.WARD || s.act === ACT.ONRUSH || s.act === ACT.RSLAM) return { mult: 0, canSprint: false };          // V0.67：衝到隊友面前、衝鋒、砸地
-      if (s.act === ACT.RWIND || s.act === ACT.RHOLD) { m = w.moveMult * (s.holdMove || 1); sprint = false; }               // V0.67：拖著鐧蓄力
+      if (s.act === ACT.LEAN || s.act === ACT.DRAGO) return { mult: 0, canSprint: false };                                   // V0.68.1
+      if (s.act === ACT.RWIND || s.act === ACT.RHOLD || s.act === ACT.CAIM) { m = w.moveMult * (s.holdMove || 1); sprint = false; }               // V0.67：拖著鐧蓄力
       if (s.act === ACT.SWELL) { m *= s.holdMove || 1; sprint = false; }                                                     // V0.62：蓄力的時候慢慢走
       if (s.act === ACT.KEEN || s.act === ACT.WAIL) { m *= s.holdMove || 1; sprint = false; }                                // V0.51：哭的時候慢慢走
       if (s.act === ACT.HOIST) { m *= s.holdMove || 1; sprint = false; }                                                     // V0.45：抓著隊友

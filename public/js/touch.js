@@ -52,11 +52,12 @@
    * V0.66「貫穿」（transfix）：按住那一顆就開始舉槍瞄準（沒有時間限制），拖曳決定方向，放開擲出；手指拖到「✕ 取消」上放開 = 不擲（送一步右鍵，跟鍵盤一樣）。
    * 瞄準中舉盾鈕暫時不算數（不然一直按著的舉盾會讓「取消」那一步沒有按下的瞬間），改成點一下 = 取消。
    */
+  LICHK.lean = LICHK.dragonroar = 1;      // V0.68.1：鐵山靠、神龍抬首——拖曳決定方向、放開才施放
   LICHK.bastion = 1;      // V0.67（禁軍）：牢不可破——拖曳指到隊友身上、放開才衝過去；沒拖就原地開
   // V0.67「長驅直入」（onrush）和貫穿一樣：按住蓄力、拖曳決定方向、放開就衝、拖到「取消」不衝
-  var lanceQuiet = 0;
-  function lanceAt(i) { var d = curSkills[i]; return !!d && !!d.k && (d.k.kind === 'transfix' || d.k.kind === 'onrush'); }
-  function lancing() { var A = PA.ACT || {}; return nowS() < lanceQuiet || (sk[0] >= 0 && lanceAt(0)) || (sk[1] >= 0 && lanceAt(1)) || (sk[2] >= 0 && lanceAt(2)) || !!(view.me && view.me.alive && (view.me.act === A.LANCE || view.me.act === A.RWIND || view.me.act === A.RHOLD)); }
+  var lanceQuiet = 0, caneL = 450;      // caneL：百步穿楊沒拖曳時自動瞄準的距離（放開那一刻要用）
+  function lanceAt(i) { var d = curSkills[i]; return !!d && !!d.k && (d.k.kind === 'transfix' || d.k.kind === 'onrush' || d.k.kind === 'javelin'); }
+  function lancing() { var A = PA.ACT || {}; return nowS() < lanceQuiet || (sk[0] >= 0 && lanceAt(0)) || (sk[1] >= 0 && lanceAt(1)) || (sk[2] >= 0 && lanceAt(2)) || !!(view.me && view.me.alive && (view.me.act === A.LANCE || view.me.act === A.RWIND || view.me.act === A.RHOLD || view.me.act === A.CAIM)); }
   LICHK.rend = 1;      // V0.68（如意）：肝腸寸斷會讓自己倒下，放開才施放，手指滑開再放就不會誤觸
   LICHK.thrust = LICHK.pop = 1;      // V0.62（快樂玫瑰）：鑽心之愉（方向）、小腦袋瓜要爆炸嘍（準心要指著滿層的人）也是放開才施放；沒拖就自動挑搆得到的敵人
   var PRIESTK = { judgment: 1, torment: 1, erase: 1 }; LICHK.judgment = LICHK.torment = LICHK.erase = 1;      // V0.36（神父）：審判（落點）、受刑吧／Shift+Delete（準心要指在敵人附近）也是放開才施放；沒拖就自動挑搆得到的敵人
@@ -369,8 +370,8 @@
         }   // 放開那一刻的方向和距離多留一下，伺服器才讀得到
         if (defer[i]) { defer[i] = false; if (e.type === 'pointerup' && enabled) latch.k[i] = true; }      // 放開才施放的技能：現在才送出按鍵（被系統打斷就不放）
         if (lanceAt(i)) {                                  // V0.66：放開 = 擲出。槍還沒展開完的話伺服器會等它展開完才擲——方向要留到那時候
-          var lw = curSkills[i].k.kind === 'onrush' ? 0 : view.lk && view.lk.aim >= 0 ? Math.max(0, view.lk.draw - view.lk.aim) : (curSkills[i].k.draw || 0.4);
-          if (!kd[i].drag) { hold.a = aimA; hold.L = 200; hold.lob = false; hold.skill = true; }
+          var lw = curSkills[i].k.kind === 'onrush' || curSkills[i].k.kind === 'javelin' ? 0 : view.lk && view.lk.aim >= 0 ? Math.max(0, view.lk.draw - view.lk.aim) : (curSkills[i].k.draw || 0.4);
+          if (!kd[i].drag) { hold.a = aimA; hold.L = curSkills[i].k.kind === 'javelin' ? caneL : 200; hold.lob = false; hold.skill = true; }
           hold.until = Math.max(hold.until, nowS() + lw + 0.15); lanceQuiet = nowS() + lw + 0.3;
         }
         sk[i] = -1; kd[i].drag = false; cls(b, 'down', false);
@@ -601,6 +602,11 @@
       if (enabled && Settings.data.autoAim && (tg = pickTarget(hkR + 10))) { a = Math.atan2(tg.y - me.y, tg.x - me.x); L = clamp(Math.hypot(tg.x - me.x, tg.y - me.y), hk.minRange, hkR); targetId = tg.id; }
       else L = hkR;
     }
+    else if (me && me.act === ACT.CAIM && view.jv) {           // V0.68.1：舉著鐧（沒拖曳）——落點自動對準最近的敵人，沒有就丟最遠
+      if (enabled && Settings.data.autoAim && (tg = pickTarget(view.jv.range + 10))) { a = Math.atan2(tg.y - me.y, tg.x - me.x); L = clamp(Math.hypot(tg.x - me.x, tg.y - me.y), view.jv.minRange, view.jv.range); targetId = tg.id; }
+      else L = view.jv.range;
+      caneL = L;
+    }
     else if (me && me.act === ACT.HOIST) {                     // V0.45：抓著隊友——沒拖曳就擲向 240 px 內最近的敵人，沒有就往前丟最遠
       var so = PA.CHARACTERS.skillOfKind(PA.CHARACTERS.get('goliath'), 'sortie');
       if (fs.id >= 0 && fs.drag) { a = fs.ang; L = so.throwRange; } else if (enabled && Settings.data.autoAim && (tg = pickTarget(so.throwRange + 20))) { a = Math.atan2(tg.y - me.y, tg.x - me.x); L = Math.min(so.throwRange, Math.hypot(tg.x - me.x, tg.y - me.y)); targetId = tg.id; } else { if (mv.id >= 0 && mv.mag > MOVE_DEAD) a = mv.ang; L = so.throwRange; }
@@ -707,6 +713,7 @@
     view.ch = h.char || null; view.stage = stg; view.dk = h.alive ? h.dk || 0 : 0;
     view.cs = h.char ? PA.CHARACTERS.holdSkill(h.char) : null;               // 按住瞄準的角色技能（坍縮）：自動瞄準用
     view.lk = h.lunar || null;                                                // V0.66：舉槍瞄準了多久（放開時槍展開完了沒）
+    view.jv = h.char ? PA.CHARACTERS.skillOfKind(h.char, 'javelin') : null;      // V0.68.1：百步穿楊
     view.hk = h.char ? PA.CHARACTERS.skillOfKind(h.char, 'hurl') : null;     // 毀滅之戟：蓄力中自動瞄準用
     var noneT = !!h.char && !h.char.test && !!h.char.allSkills && !h.char.allSkills.some(Boolean) && !(h.char.aux || h.char.ult || h.char.mount || h.char.guise); if (last.noneT !== noneT) { last.noneT = noneT; cls(el.none, 'hidden', !noneT); }      // V0.63
     for (i = 0; i < 3; i++) {
@@ -746,6 +753,7 @@
       if (hazeOn) timed = hzv;                                                                    // V0.12：香霧展開中、奪取的加成生效中，那一顆也亮著
       else if (kk && kk.kind === 'envy' && ebs && ebs[0] > 0 && !timed) timed = ebs[0];
       var mine = !!kk && ((cfOn && (cfu >= 0 ? kk.uid === cfu : cfs === i)) || timed > 0);
+      if (kk && kk.kind === 'javelin' && h.imp && h.imp.cane >= 0) mine = true;      // V0.68.1
       if (kk && kk.kind === 'onrush' && h.imp && h.imp.wind >= 0) mine = true;      // V0.67：蓄力中那一顆亮著
       if (kk && h.lunar && h.alive && ((kk.kind === 'transfix' && h.lunar.aim >= 0) || (kk.kind === 'escalate' && (h.lunar.combo || h.act === PA.ACT.MLEAP)))) mine = true;      // V0.66：舉槍瞄準中、躍起和連擊中，那一顆亮著
       var cn = kk && (kk.kind === 'onslaught' || kk.kind === 'champion' || kk.kind === 'sortie' || kk.kind === 'keening' || kk.kind === 'pop') && timed > 0 ? timed : (hazeWind ? (h.cf || 0) : (hazeOn ? hzv : cd));      // 香霧：蓄力中寫還要蓄幾秒、展開中寫還剩幾秒                            // 超速進擊作用中：顯示還剩幾秒（冷卻等結束才開始算）

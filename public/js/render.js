@@ -163,7 +163,7 @@
     return Math.round(16 * Math.min(1, Math.max(0, t) / 0.3) + Math.sin(now * 3) * 1.5);
   }
   // 血條、名字要多抬多高：處刑的滯空、升空
-  function riseOf(e, v, now) { if (e.act === ACT.TOSSED && PA.Colossus) return PA.Colossus.rise(e, v, now);      /* V0.45：被歌利亞抓著、擲出去 */ return e.act === ACT.AIR || e.act === ACT.VAULT || e.act === ACT.WRATH ? Math.round((v && v.airH) || 0) : aloftH(e, v, now); }      // VAULT（V0.9.5）：高舉巨錘躍起；WRATH（V0.12）：躍起俯衝
+  function riseOf(e, v, now) { var lf = PA.Bulwark && PA.Bulwark.liftH ? PA.Bulwark.liftH(e, v, now) : 0; if (lf) return lf;      /* V0.68.1：被龍吼掀到半空 */ if (e.act === ACT.TOSSED && PA.Colossus) return PA.Colossus.rise(e, v, now);      /* V0.45：被歌利亞抓著、擲出去 */ return e.act === ACT.AIR || e.act === ACT.VAULT || e.act === ACT.WRATH ? Math.round((v && v.airH) || 0) : aloftH(e, v, now); }      // VAULT（V0.9.5）：高舉巨錘躍起；WRATH（V0.12）：躍起俯衝
   // 被壓在地上的這個人，是不是被包在血繭裡（壓著他的人正在放繭中謁見）
   function inCocoon(v) { var gb = v && v.downBy ? entById(v.downBy) : null; return !!gb && gb.act === ACT.COCOON; }
   // 漂浮的高度（上下慢慢晃）：倒地、被抓住時落回地上
@@ -855,9 +855,9 @@
     if (ht >= 0 && ht < 0.2) { k = Math.pow(1 - ht / 0.2, 1.6) * (2 + (v.hurtPow || 1) * 1.1); ox = Math.round(Math.cos(v.hurtDir) * k); oy = Math.round(Math.sin(v.hurtDir) * k); }
     else if (fl & FL.FLINCH) { ox = Math.round(Math.cos(v.hurtDir)); oy = Math.round(Math.sin(v.hurtDir)); }
     if ((fl & FL.GRAB) && !tall) { ox += Math.round(Math.cos(e.aim) * 2); oy += Math.round(Math.sin(e.aim) * 2) + 1; pose = 0; }     // 壓制姿勢：整個人往前壓低
-    var act = e.act, airH = act === ACT.AIR || act === ACT.VAULT || act === ACT.WRATH ? Math.round(v.airH || 0) : (act === ACT.TOSSED ? riseOf(e, v, now) : 0);      // WRATH（V0.12）：躍起俯衝，一樣是一道拋物線      // VAULT（V0.9.5）：高舉巨錘躍起，姿勢由 tallPose 挑
+    var act = e.act, airH = act === ACT.AIR || act === ACT.VAULT || act === ACT.WRATH ? Math.round(v.airH || 0) : (act === ACT.TOSSED || (PA.Net && PA.Net.lf && PA.Net.lf.length && PA.Bulwark && PA.Bulwark.liftH(e, v, now) > 0) ? riseOf(e, v, now) : 0);      // WRATH（V0.12）：躍起俯衝，一樣是一道拋物線      // VAULT（V0.9.5）：高舉巨錘躍起，姿勢由 tallPose 挑
     if (act === ACT.AIR) { dir = (v.airK || 0) < 0.6 ? (Math.floor(now * 16) & 7) : dir; pose = 2 + (Math.floor(now * 20) & 3); oy -= airH; }   // 空中翻滾，下墜時面向落點
-    else if (act === ACT.VAULT || act === ACT.WRATH || act === ACT.TOSSED) oy -= airH;
+    else if (airH > 0) oy -= airH;
     else if (act === ACT.LAND) { oy += 2; pose = 0; }
     else if (act === ACT.CHARGE_EXECUTE) { oy += 1; pose = 0; ox += Math.round((Math.random() - 0.5) * 1.4 * chargeK(SK.execute, v, now, fl)); }
     else if (act === ACT.DRAGON) { ox += Math.round(Math.cos(e.aim) * 2); oy += Math.round(Math.sin(e.aim) * 2); }

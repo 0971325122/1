@@ -67,7 +67,8 @@
     { key: 'ruin', name: '破滅：護甲和護盾崩解（利刃）', off: 'null' },
     { key: 'rot', name: '腐敗：治療變成傷害（利刃）', off: 'null' },
     { key: 'mire', name: '國度的強力緩速（利刃）', off: 'null' },
-    { key: 'eqn', name: '寫在身上的算式（利刃）', off: 'null' }
+    { key: 'eqn', name: '寫在身上的算式（利刃）', off: 'null' },
+    { key: 'lft', name: '被龍吼掀到半空（禁軍，V0.68.1）：清掉就直接落地，不受落地的傷害', off: 'null' }
     // V0.66（月面騎士）的「混濁」是他自己的資源用完的懲罰（和血渴、飢餓一樣），清不掉；強光的致盲用 flashUntil、沉默用 mute，上面已經有了；連擊的硬直用 stunUntil
   ];
   // 不在上面的（清不掉）：被抓住、被吞進盒子、血之冊封的釘住（處決演出）、站在別人的聖誕驚魂夜裡的視野、魔彈射手的契約、玩家自己的減益（血之歡喜的血渴、飢餓）
@@ -101,6 +102,7 @@
     { key: 'esc', name: '下車的護甲和移速（獵犬，V0.64）', off: 'now' },
     { key: 'blw', name: '牢不可破（禁軍，V0.67）', off: 'now' },
     { key: 'rag', name: '暴怒（禁軍，V0.67）', off: 'now' },
+    { key: 'nsk', name: '逆鱗（禁軍，V0.68.1）', off: 'now' },
     { key: 'jd', name: '如意寶珠（如意，V0.68）', off: 'zero' },
     { key: 'srn', name: '高山流水：別人給的（如意；他自己的是被動，清不掉）', off: 'now' },
     { key: 'str', name: '伯牙絕弦的正面狀態（如意）', off: 'null' }
@@ -121,7 +123,7 @@
   var KEEP = [
     '溫迪戈吃人的等級（無止境的飢餓）', '吸血鬼的「杯中滿溢」與硬血甲冑', '魅魔的階段與「高貴的品格」', '魔彈射手解除契約', '眷屬（血之冊封）',
     '護甲、巨獸鱗片', '魅影的面具、苦痛的傷痕、加護-赫爾墨斯', '不墜王座、熱身完畢、保存神域的宣告（保命被動）', '重生無敵', '背著的禮物、收著的皮、聖誕魔人的禮物',
-    '正在施放的招式（永恆血夜、噴血流、升空、蓄力、瞄準、聖誕驚魂夜、三千大世界、神樂）', '樂團指揮的指揮台與正在演奏的樂章（全場的效果，不在個人身上）', '女妖的淚水', '女妖的「我不在此處」（這段時間本來就打不到她）', '快樂玫瑰正在蓄力的「小腦袋瓜要爆炸嘍」（清掉目標身上的快感就會中斷）', '月面騎士的光澤、混濁，正在瞄準的「貫穿」', '禁軍正在蓄力、衝鋒的「長驅直入」'
+    '正在施放的招式（永恆血夜、噴血流、升空、蓄力、瞄準、聖誕驚魂夜、三千大世界、神樂）', '樂團指揮的指揮台與正在演奏的樂章（全場的效果，不在個人身上）', '女妖的淚水', '女妖的「我不在此處」（這段時間本來就打不到她）', '快樂玫瑰正在蓄力的「小腦袋瓜要爆炸嘍」（清掉目標身上的快感就會中斷）', '月面騎士的光澤、混濁，正在瞄準的「貫穿」', '禁軍正在蓄力、衝鋒的「長驅直入」、蓄力的「百步穿楊」、「熱血沸騰」的鎖血（保命被動）'
   ];
 
   // ---------------------------------------------------------------- 召喚物：森羅的傷害 +30%；清淨事祓：small 直接消失、large 受 100 傷害
@@ -161,7 +163,7 @@
 
   // ---------------------------------------------------------------- 位移招式：被赤紅絲線束縛的人按了不會發動（一般的 kind；飛行、空間巫術、鑽煙囪、開幕也算）
   var MOVES = {
-    dash: 1, assault: 1, feed: 1, impale: 1, crusade: 1, sever: 1, wrath: 1, blink: 1, flue: 1, opening: 1, flight: 1, mount: 1, execute: 1, rush: 1, dragon: 1, slide: 1, orbit: 1, furioso: 1, nonlinear: 1, escalate: 1, onrush: 1
+    dash: 1, assault: 1, feed: 1, impale: 1, crusade: 1, sever: 1, wrath: 1, blink: 1, flue: 1, opening: 1, flight: 1, mount: 1, execute: 1, rush: 1, dragon: 1, slide: 1, orbit: 1, furioso: 1, nonlinear: 1, escalate: 1, onrush: 1, lean: 1
   };
 
   // ---------------------------------------------------------------- 傷害是不是法術（V0.47.1）：被動「重甲」（角色的 plating）只減免不是法術的
@@ -188,7 +190,7 @@
     skill: {
       collapse: 1, bloodnight: 1, diffuse: 1, firewave: 1, whisper: 1, gravearms: 1, vortex: 1, dread: 1, tether: 1, rite: 1, blight: 1, doom: 1, cocoon: 1, torrent: 1, lash: 1, pikes: 1,
       verdict: 1, impale: 1, revelation: 1, proclaim: 1, kiss: 1, abyss: 1, haze: 1, pride: 1, envy: 1, seeker: 1, downpour: 1, seventh: 1, kekkai: 1, harae: 1, homura: 1, muga: 1, sanzen: 1,
-      judgment: 1, torment: 1, erase: 1, condole: 1, lament: 1, keening: 1, stillsong: 1, giggle: 1, pop: 1, climax: 1, thrust: 0, smokeshot: 0, ramp: 0, designate: 0, decon: 0, escalate: 0, transfix: 0, bastion: 0, onrush: 0, rage: 0, pearl: 1, rend: 1,
+      judgment: 1, torment: 1, erase: 1, condole: 1, lament: 1, keening: 1, stillsong: 1, giggle: 1, pop: 1, climax: 1, thrust: 0, smokeshot: 0, ramp: 0, designate: 0, decon: 0, escalate: 0, transfix: 0, bastion: 0, onrush: 0, rage: 0, javelin: 0, lean: 0, dragonroar: 1, pearl: 1, rend: 1,
       dash: 0, hurl: 0, gnaw: 0, onslaught: 0, opening: 0, assault: 0, feed: 0, crusade: 0, sever: 0, behead: 0, mount: 0, wrath: 0, maw: 0, yulenight: 0, orbit: 0, furioso: 0, sortie: 0
     }
   };

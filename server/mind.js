@@ -300,6 +300,7 @@ class Mind {
         case 'be': this.bullets.delete(e[1]); break;
         case 'die': this.fallen(e, now); break;
         case 'amd': this.teamAmend(e); break;
+        case 'Ihb': case 'Ins': case 'Ilf': this.impNews(e, seen); break;      // V0.68.1：禁軍鎖血、逆鱗；有人被掀到半空
         case 'Kdz': this.lunarSaw(e, now); break;                              // V0.66：有人被強光照到
         case 'hit':
           this.tally(e); if (this.pb) this.pubHit(e, now); else if (this.tm.on) this.roleHit(e, now);
@@ -321,6 +322,7 @@ class Mind {
         case 'cs':
           if (f && e[2] === 2 && f.nine) { const k = CH.skillByUid(f.t.c, e[5]); if (k && k.kind === 'furioso') f.nine = 0; }      // V0.43：放完要重新集九種
           // 他朝準心的方向衝過來、射過來（衝撞、飛吻…）：從他出手的地方沿著那條線，算得出什麼時候到
+          if (e[2] === 5 && f && e[1] !== m.id) this.impFan(e, f, seen);          // V0.68.1：神龍抬首站定了——那個扇形半秒後吼
           if (e[1] === m.id || !f || e[2] !== 1) break;
           { const k = CH.skillByUid(f.t.c, e[5]), s = k && about(k); if (!s || s.shape !== 'line' || s.wind || !s.speed || !this.hostile(f.t)) break;
             const x = f.t.rush && f.t.rush.t === seen ? f.t.rush.x : f.t.x, y = f.t.rush && f.t.rush.t === seen ? f.t.rush.y : f.t.y;
@@ -375,7 +377,7 @@ class Mind {
     { const n = this.heftNeed(m); this.keep = n; if (n > this.st) this.atkAt = Math.max(this.atkAt, now + (n - this.st) / (CFG.STAMINA_REGEN * (this.eq.regenMult || 1))); }      // V0.49.1：大劍要體力，不夠就要等回復
     if (c.wyrm) this.atkAt = this.wyrmAtkAt(a);                             // V0.63：兩把武器的冷卻各算各的
     if (now < this.swapAt + 0.3) this.atkAt = Math.max(this.atkAt, this.swapAt + 0.3);
-    this.unarmed = !!(c.hunger || CH.skillOfKind(c, 'hurl')) && this.spears.has(m.id) && !a.bash || !!a.w.inert;      // inert：V0.68，沒有普攻
+    this.unarmed = !!(c.hunger || CH.skillOfKind(c, 'hurl') || CH.skillOfKind(c, 'javelin')) && this.spears.has(m.id) && !a.bash || !!a.w.inert;      // inert：V0.68，沒有普攻
     // 現在按得下去的技能
     const ks = CH.skillsFor(c, a.w.id, this.set); this.ready = [];
     for (let i = 0; i < 3; i++) {
@@ -532,12 +534,12 @@ class Mind {
     }
     f.aura = auraOf(c, t.act, t.lx);
     const all = c.allSkills || []; f.open = [];
-    for (const k of all) if (k && !k.evolved && usable(c, k, t.bits, t.lx, t.skin) && !(k.weapon && k.weapon !== a.w.id) && !(c.sets && k.set >= 0 && k.set !== CH.setOfBits(c, t.bits)) && !(t.armless && k.kind === 'hurl') && this.foeCd(f, k, now) < 0.7) f.open.push(k);
+    for (const k of all) if (k && !k.evolved && usable(c, k, t.bits, t.lx, t.skin) && !(k.weapon && k.weapon !== a.w.id) && !(c.sets && k.set >= 0 && k.set !== CH.setOfBits(c, t.bits)) && !(t.armless && (k.kind === 'hurl' || k.kind === 'javelin' || k.kind === 'onrush')) && this.foeCd(f, k, now) < 0.7) f.open.push(k);
     for (const k of all) {
       if (!k || k.evolved || !usable(c, k, t.bits, t.lx, t.skin)) continue;
       if (k.weapon && k.weapon !== a.w.id) continue;                                    // 另一把武器的技能：換武器要時間，先不算
       if (c.sets && k.set !== undefined && k.set >= 0 && k.set !== CH.setOfBits(c, t.bits)) continue;
-      if (t.armless && k.kind === 'hurl') continue;
+      if (t.armless && (k.kind === 'hurl' || k.kind === 'javelin' || k.kind === 'onrush')) continue;
       if (k.kind === 'furioso') { let n = 0; for (let b = f.nine; b; b &= b - 1) n++; if (n < 7) continue; }      // 看過他用七種以上打中人：差不多集齊了
       const s = about(k, a.hun);
       if (!(s.dmg > 0 || s.cc > 0)) continue;

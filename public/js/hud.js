@@ -356,6 +356,7 @@
         'hud-devour', 'hud-devour-icon', 'hud-devour-name', 'hud-devour-pips', 'hud-devour-note', 'hud-devour-bar',
         'hud-lich', 'hud-lich-icon', 'hud-lich-name', 'hud-lich-note', 'hud-lich-bar', 'hud-skills',
         'hud-wither', 'hud-wither-icon', 'hud-wither-n', 'hud-wither-note', 'hud-wither-bar',
+        'hud-seethe', 'hud-seethe-icon', 'hud-seethe-name', 'hud-seethe-note', 'hud-seethe-bar', 'hud-scale', 'hud-scale-icon', 'hud-scale-name', 'hud-scale-note', 'hud-scale-bar',
         'hud-rally', 'hud-rally-icon', 'hud-rally-name', 'hud-rally-note', 'hud-rally-bar',
         'hud-luster', 'hud-luster-icon', 'hud-luster-name', 'hud-luster-num', 'hud-luster-max', 'hud-luster-note', 'hud-luster-bar', 'hud-luster-cost',      // V0.66
         'hud-sov', 'hud-sov-icon', 'hud-sov-name', 'hud-sov-num', 'hud-sov-max', 'hud-sov-note', 'hud-sov-bar', 'hud-sov-fury', 'hud-sov-ud', 'hud-thrall', 'hud-ov-name', 'hud-ov-num', 'hud-ov-bar',
@@ -669,6 +670,25 @@
             cls(el['hud-rally'], 'on', wu > 0); cls(el['hud-rally'], 'used', wu <= 0 && rleft <= 0);
           }
           width('hud-rally-bar', wu > 0 ? wu / (RY.invuln || 1) : (rleft > 0 ? rleft / RY.uses : 0));
+        }
+      }
+      // ---- V0.68.1（禁軍，角色資料的 seethe、reversal）：熱血沸騰（待命／鎖血還剩幾秒／用掉了）、逆鱗（待命／還剩幾秒／冷卻）
+      if (el['hud-seethe']) {
+        var IG = s.imp && s.imp.on ? s.imp : null, SE = IG && s.char ? s.char.seethe : null, RV = IG && s.char ? s.char.reversal : null, vkey = SE ? s.char.id : '';
+        if (last.vwc !== vkey) {
+          last.vwc = vkey; last.vwk = last.vsk = ''; cls(el['hud-seethe'], 'hidden', !SE); cls(el['hud-scale'], 'hidden', !RV);
+          if (SE) { el['hud-seethe-name'].textContent = SE.name; el['hud-seethe'].title = SE.name + '：' + SE.desc; drawIcon(el['hud-seethe-icon'], 'passive', 'seethe'); }
+          if (RV) { el['hud-scale-name'].textContent = RV.name; el['hud-scale'].title = RV.name + '：' + RV.desc; drawIcon(el['hud-scale-icon'], 'passive', 'reversal'); }
+        }
+        if (SE) {
+          var sl = s.alive ? IG.life : 0, st0 = !s.alive ? '' : sl > 0 ? '鎖血 ' + sl.toFixed(1) + ' 秒' : sl < 0 ? '這條命用掉了' : '待命中';
+          if (last.vwk !== st0) { last.vwk = st0; el['hud-seethe-note'].textContent = st0; cls(el['hud-seethe'], 'on', sl > 0); cls(el['hud-seethe'], 'used', sl < 0); }
+          width('hud-seethe-bar', sl > 0 ? sl / SE.lock : sl < 0 ? 0 : 1);
+        }
+        if (RV) {
+          var rvl = s.alive ? IG.scale : 0, rvc = s.alive ? IG.scaleCd : 0, st1 = !s.alive ? '' : rvl > 0 ? '+' + RV.damageAdd + '　' + rvl.toFixed(1) + ' 秒' : rvc > 0 ? '冷卻 ' + Math.ceil(rvc) + ' 秒' : '待命中';
+          if (last.vsk !== st1) { last.vsk = st1; el['hud-scale-note'].textContent = st1; cls(el['hud-scale'], 'on', rvl > 0); cls(el['hud-scale'], 'used', rvl <= 0 && rvc > 0); }
+          width('hud-scale-bar', rvl > 0 ? rvl / RV.time : rvc > 0 ? 1 - rvc / RV.cooldown : 1);
         }
       }
       // ---- V0.66（月面騎士這一類，角色資料的 luster）：光澤條。數字／上限；沒舉盾寫每秒回多少，舉盾中寫不回復，混濁時整條變灰、寫還剩幾秒
@@ -995,6 +1015,8 @@
         else if (kk && kk.kind === 'unbind' && s.masq && s.masq.on) timed = s.masq.unb;      // V0.43：斬斷思維還剩幾秒
         else if (kk && kk.kind === 'envy' && ebs && ebs[0] > 0 && !timed) timed = ebs[0];
         var mine = !!kk && ((cfOn && (cfu >= 0 ? kk.uid === cfu : cfs === i)) || timed > 0);    // 這一格的角色技能正在作用（蓄力、施放、強化）
+        if (kk && kk.kind === 'javelin' && s.imp && s.imp.cane >= 0) mine = true;      // V0.68.1：舉著鐧瞄準
+        if (kk && (kk.kind === 'javelin' || kk.kind === 'onrush') && s.imp && s.imp.bare) bare = true;      // 鐧還沒飛回來：放不出來
         if (kk && kk.kind === 'onrush' && s.imp && s.imp.wind >= 0) mine = true;      // V0.67：蓄力中那一格亮著
         if (kk && s.lunar && s.alive && ((kk.kind === 'transfix' && s.lunar.aim >= 0) || (kk.kind === 'escalate' && (s.lunar.combo || s.act === PA.ACT.MLEAP)))) mine = true;      // V0.66：舉槍瞄準中、躍起和連擊中，那一格亮著
         // 超速進擊的冷卻要等結束才開始算（伺服器先記「持續 + 冷卻」），作用中顯示的是還剩幾秒，不然會看到 20
@@ -1028,6 +1050,7 @@
           else if (mine && (def.k.kind === 'hurl' || def.k.kind === 'rite' || windK) && def.k.charge > 0) bar = 1 - Math.min(1, s.cf / def.k.charge);    // 毀滅之戟的蓄力
           else if (timed > 0 && bar < 0) bar = Math.min(1, timed / (def.k.duration || 1));                       // 猩紅之爪、飢餓狂暴：剩下的時間
           else if (mine && def.k.kind === 'onrush' && s.imp && s.imp.wind >= 0 && bar < 0) { bar = Math.min(1, s.imp.wind / (def.k.charge || 1.5)); }      // V0.67：蓄了多少（滿了 = 放開就衝）
+          else if (mine && def.k.kind === 'javelin' && s.imp && s.imp.cane >= 0 && bar < 0) bar = Math.min(1, s.imp.cane / (def.k.charge || 1));
           else if (mine && def.k.kind === 'transfix' && s.lunar && s.lunar.aim >= 0 && bar < 0) bar = Math.min(1, s.lunar.aim / (def.k.draw || 0.4));      // V0.66：長槍展開到哪了（滿了 = 放開就擲出）
           cls(el['hud-skill-' + i], 'charged', false);
         } else {

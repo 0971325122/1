@@ -275,6 +275,19 @@ body.touch #hud-boss { top: calc(var(--touch-t, 6px) + var(--u) * 2.6); width: 4
 body.touch #hud-boss-epi { display: none; }
 body.touch #hud.bossmode #hud-banner { top: calc(var(--touch-t, 6px) + var(--u) * 6.4); }
 /* V0.9.2（狼之時刻）：被動「熱身完畢」——還在（金色）、用掉了（灰）、無敵中（亮白，條子倒數） */
+/* V0.68.1（禁軍）：熱血沸騰、逆鱗 */
+.hud-vow { margin-bottom: calc(var(--u) * 0.55); padding-bottom: calc(var(--u) * 0.5); border-bottom: 2px dashed var(--line); }
+.hud-vow .row { flex-wrap: nowrap; white-space: nowrap; align-items: center; }
+.hud-vow .lbl { margin-right: 0.4em; flex: none; color: #ff7a5c; }
+.hud-vow canvas { width: calc(var(--u) * 1.1); height: calc(var(--u) * 1.1); image-rendering: pixelated; margin-right: 0.3em; }
+.hud-vow .row > span:last-child { margin-left: auto; padding-left: 0.5em; font-size: calc(var(--u) * 0.72); color: #ffc4b0; }
+.hud-vow .bar { margin-top: calc(var(--u) * 0.3); }
+.hud-vow .bar i { background: #e0452c; width: 0; }
+.hud-vow.used .lbl, .hud-vow.used .row > span:last-child { color: var(--dim); }
+.hud-vow.used canvas { opacity: 0.35; filter: grayscale(1); }
+.hud-vow.used .bar i { background: #4a4d5b; }
+.hud-vow.on .row > span:last-child { color: #ffffff; font-weight: 700; }
+.hud-vow.on .bar i { background: #ffffff; }
 #hud-rally { margin-bottom: calc(var(--u) * 0.55); padding-bottom: calc(var(--u) * 0.5); border-bottom: 2px dashed var(--line); }
 #hud-rally .row { flex-wrap: nowrap; white-space: nowrap; align-items: center; }
 #hud-rally .lbl { margin-right: 0.4em; flex: none; color: #e0b040; }

@@ -127,6 +127,9 @@ const KINDS = {
   // ---- 禁軍（V0.67）：什麼時候放在 server/playbook-imperial.js、server/mind-imperial.js ----
   bastion: (k) => ({ shape: 'buff', time: k.duration, dmg: 0 }), rage: (k) => ({ shape: 'buff', time: k.duration, dmg: 0 }),
   onrush: (k) => ({ shape: 'util', dmg: k.damage + k.blastDamage, max: k.range, r: k.reach + HR, speed: k.range / k.rushTime, delay: k.charge, cc: k.stun }),      // 要先蓄力：看到路徑才當成威脅（mind-imperial.js 的 impLanes）
+  javelin: (k) => ({ shape: 'util', dmg: (k.damage + k.farDamage) / 2, max: k.range, r: k.hitRadius + HR, speed: k.speed, delay: k.charge, cc: k.blastStun, wall: false }),      // V0.68.1：看到他舉起來才當成威脅（impLanes）
+  lean: (k) => ({ shape: 'line', dmg: k.damage, max: k.range + k.reach - 4, r: k.reach, speed: k.speed, delay: k.windup, cc: 0.3, rush: true, lock: k.windup + k.range / k.speed + k.recover }),
+  dragonroar: (k) => ({ shape: 'cone', dmg: k.damage, max: k.range, arc: k.arc, delay: k.windup, cc: k.lift, lock: k.windup + k.recover, safe: true }),
   // ---- 月面騎士（V0.66）：什麼時候放在 server/playbook-lunar.js、server/mind-lunar.js ----
   decon: (k) => ({ shape: 'cone', dmg: 0, max: k.range, arc: k.arc, delay: 0.02, lock: k.recover, sure: true }),      // 致盲、震懾，沒有傷害；對手那邊不當成貼身的威脅
   escalate: (k) => ({ shape: 'spot', dmg: k.damage * (k.hits.length - 1) + k.lastDamage, max: k.range, r: k.lock - 10, delay: k.leapTime, cc: k.total, rush: true, lock: k.leapTime + k.total + k.recover }),      // 跳到準心、鎖定落點旁邊的人打一套（每一下都有硬直）

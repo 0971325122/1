@@ -678,7 +678,7 @@ class Room {
     return true;
   }
 
-  busy(p) { return p.sk !== 0 || !!p.jug || this.impMoving(p) || !!p.lcb || !!p.lan || !!p.fs || !!p.dash || !!p.grabbedBy || !!p.air || !!p.chold || !!p.hw || !!p.pn || !!p.chan || !!p.pin || !!p.seq || !!p.bh || !!p.mz || !!p.mc || !!p.md || !!p.don || !!p.unw || !!p.dn || !!p.rt || !!p.muga || !!p.orb || !!p.fur || !!p.kn || !!p.gs || !!p.bury || !!p.lf || !!p.skid || this.time < p.landUntil; }
+  busy(p) { return p.sk !== 0 || !!p.jug || !!p.cst || this.impMoving(p) || !!p.lcb || !!p.lan || !!p.fs || !!p.dash || !!p.grabbedBy || !!p.air || !!p.chold || !!p.hw || !!p.pn || !!p.chan || !!p.pin || !!p.seq || !!p.bh || !!p.mz || !!p.mc || !!p.md || !!p.don || !!p.unw || !!p.dn || !!p.rt || !!p.muga || !!p.orb || !!p.fur || !!p.kn || !!p.gs || !!p.bury || !!p.lf || !!p.skid || this.time < p.landUntil; }
 
   /*
    * Q / E / C 三格現在的技能（V0.7 起由角色決定；V0.7.1 起有些角色的技能跟著手上的武器變。syncSkills() 算好放在 p.ks / p.cs）：
@@ -702,7 +702,7 @@ class Room {
     if (p.pod) return this.maeAct(p);                                                  // V0.47：指揮台升起中、站在台上、舉棒
     if (p.kn) return this.mothAct(p);                                                  // V0.51：吟唱輓歌、無盡悲嘆
     if (p.swl) return ACT.SWELL;                                                       // V0.62：蓄力「小腦袋瓜要爆炸嘍」
-    if (p.jug || (p.blw && p.blw.run)) return this.impAct(p);                          // V0.67：蓄力、衝鋒、衝到隊友面前
+    if (p.jug || p.cst || p.lea || p.drg || (p.blw && p.blw.run)) return this.impAct(p);                          // V0.67：蓄力、衝鋒、衝到隊友面前
     if (p.lcb) return ACT.ESCALATE;                                                    // V0.66：落地後的連擊
     if (p.lan) return ACT.LANCE;                                                       // V0.66：舉槍瞄準
     { const pa = this.phAct(p); if (pa) return pa; }                                   // V0.43：環繞、Furioso、滑步
@@ -931,7 +931,7 @@ class Room {
     // Q / E / C：角色的主動技能（固定的 + 手上武器的；武器定了才知道）。測試指令的 testK 可以把武器技能塞進指定的格子（那一格原本的角色技能就讓出來）
     this.syncSkills(p);
     const cs = p.cs, own = (k) => !!k && p.chr.allSkills.indexOf(k) >= 0 && !(p.testK && p.testK[k.slot]);   // 這個角色現在還有這個技能
-    if (!p.chr.allSkills.some(k => own(k) && k.kind === 'hurl')) p.thrown = false;
+    if (!p.chr.allSkills.some(k => own(k) && (k.kind === 'hurl' || k.kind === 'javelin'))) p.thrown = false;
     if (p.hw && !own(p.hw.k)) p.hw = null;                       // 蓄力中的技能（毀滅之戟、V0.9.1 莊嚴儀式）不是這個角色的了
     // 不能穿牆的角色（V0.9.1：從食腐者之王換過來）人在牆裡面：推到最近站得下的地方
     if (!p.eq.phase && p.alive && this.map.circleBlocked(p.x, p.y, this.walkR(p))) { const sp = this.freeSpot(p.x, p.y, this.walkR(p)); p.x = sp.x; p.y = sp.y; p.hFrom = this.tick; }
@@ -1143,8 +1143,8 @@ class Room {
       frozen: !!p.fs || this.impMoving(p) || !!p.lcb || !!p.grabbedBy || !!p.dash || !!p.air || !!p.pn || !!p.pin || !!p.seq || !!p.nl || !!p.bh,      // V0.9.5：技能施放中、被釘子釘住；V0.11：連斬中
       flinch: now < p.flinchUntil ? CFG.FLINCH_MULT : 0,
       eqMove: p.eq.moveMult * (p.buff ? p.buff.moveMult : 1) * (p.pm ? p.pm.moveMult : 1) * this.slowOf(p) * (p.od ? p.hg.rushMult : p.hg.moveMult) * p.zsp * (p.gd ? this.brandMods(p).move : 1) * (p.ride ? p.ride.k.moveMult : 1) * this.lureMove(p) * (this.tk ? this.tkMove(p) : 1) * (this.story ? this.story.moveMult(p) : 1),      // V0.9.5：「保存神域」的移動速度；V0.11：騎乘中；V0.12：craving 的階段、奪取的加成
-      holdMove: p.jug ? p.jug.k.chargeMoveMult : p.lan ? p.lan.k.holdMoveMult : p.chold ? p.chold.k.holdMoveMult : (p.hw ? p.hw.k.chargeMoveMult : (p.bn ? p.bn.k.moveMult : (p.chan ? p.chan.k.moveMult : (p.don ? p.don.k.donMoveMult : (p.unw ? p.unw.k.openMoveMult : (p.lf ? p.lf.k.liftMoveMult : p.kn ? this.mothHold(p) : p.swl ? p.swl.k.chargeMoveMult : 1)))))),
-      rush: p.od ? p.od.k.moveMult : p.blw && !p.jug ? p.blw.k.moveMult : 0                 // 超速進擊（V0.7.2）：舉盾、盾擊都不減速，改成基礎速度 × 這個倍率
+      holdMove: p.jug ? p.jug.k.chargeMoveMult : p.cst ? p.cst.k.chargeMoveMult : p.lan ? p.lan.k.holdMoveMult : p.chold ? p.chold.k.holdMoveMult : (p.hw ? p.hw.k.chargeMoveMult : (p.bn ? p.bn.k.moveMult : (p.chan ? p.chan.k.moveMult : (p.don ? p.don.k.donMoveMult : (p.unw ? p.unw.k.openMoveMult : (p.lf ? p.lf.k.liftMoveMult : p.kn ? this.mothHold(p) : p.swl ? p.swl.k.chargeMoveMult : 1)))))),
+      rush: p.od ? p.od.k.moveMult : p.blw && !p.jug && !p.cst ? p.blw.k.moveMult : 0                 // 超速進擊（V0.7.2）：舉盾、盾擊都不減速，改成基礎速度 × 這個倍率
     });
   }
 
@@ -1342,14 +1342,14 @@ class Room {
     }
 
     // --- 舉盾（超速進擊中自動舉著、放不下來，盾擊時也舉著；被打暈時例外）---
-    p.blocking = !!w.shield && ((bits & IN.ALT) !== 0 || !!p.od || !!p.blw) && !stunned && p.sk === 0 && (!p.swing || !!p.od || !!p.blw) && (!p.jug || (!!p.blw && p.jug.ph < 2)) && !p.chold && !p.hw && !p.lan && !p.lcb && now >= p.gbUntil;      // V0.11：被破防的期間舉不起來
+    p.blocking = !!w.shield && ((bits & IN.ALT) !== 0 || !!p.od || !!p.blw) && !stunned && p.sk === 0 && (!p.swing || !!p.od || !!p.blw) && (!p.jug || (!!p.blw && p.jug.ph < 2)) && (!p.cst || !!p.blw) && !p.chold && !p.hw && !p.lan && !p.lcb && now >= p.gbUntil;      // V0.11：被破防的期間舉不起來
 
     if (p.chr.slide && this.trySlide(p, now, stunned)) return;      // V0.43：滑步（不算技能：不能放技能的時候照樣滑得動）
     if (p.hop && this.mode.skills !== false) this.tryHop(p, now, stunned);      // V0.65：非線性移動——瞬間完成，這個 tick 照樣可以揮刀
     // --- 技能（Q / E / C 是角色的主動技能，空白鍵是角色的飛行） ---
     if (this.mode.skills !== false) {
       this.updateSkills(p, now, stunned);
-      if (p.fs || p.dash || p.air || p.pn || p.orb || p.fur || p.lan || !p.alive) return;       // 這個 tick 剛發動
+      if (p.fs || p.dash || p.air || p.pn || p.orb || p.fur || p.lan || this.impMoving(p) || !p.alive) return;       // 這個 tick 剛發動
       this.updateFlight(p, now, stunned);
       if (p.air) return;                         // 這個 tick 剛起飛
     } else if (p.sk !== 0 || p.focus || p.chold || p.hw) { p.sk = 0; p.focus = null; p.chold = null; p.hw = null; }
@@ -1370,7 +1370,7 @@ class Room {
       }
     }
 
-    if (stunned || p.kn || p.swl || p.lan || p.lcb || p.jug || p.sk !== 0 || p.chold || p.bn || p.hw || p.chan || p.mz || p.mc || p.md || p.don || p.unw || p.dn || p.rt || p.gs || p.bury || p.lf || now < p.lockUntil) return;      // V0.50：正在拔劍；V0.45：揮大劍、抓著隊友中；V0.16：瞄準、凝聚中也是；按住角色技能瞄準、永恆血夜施放中、毀滅之戟蓄力中、噴血流和升空中（V0.9.4）都不能攻擊、不能丟東西
+    if (stunned || p.kn || p.swl || p.lan || p.lcb || p.jug || p.cst || p.sk !== 0 || p.chold || p.bn || p.hw || p.chan || p.mz || p.mc || p.md || p.don || p.unw || p.dn || p.rt || p.gs || p.bury || p.lf || now < p.lockUntil) return;      // V0.50：正在拔劍；V0.45：揮大劍、抓著隊友中；V0.16：瞄準、凝聚中也是；按住角色技能瞄準、永恆血夜施放中、毀滅之戟蓄力中、噴血流和升空中（V0.9.4）都不能攻擊、不能丟東西
 
     if (this.disarmed(p)) { this.boundTry(p, now); return; }      // V0.27.2：被赤紅絲線束縛，不能攻擊、不能丟東西
 
@@ -1488,7 +1488,7 @@ class Room {
   updateSkills(p, now, stunned) {
     const ks = this.kOf(p), cs = this.cOf(p);
     if (p.sgE || p.hes) this.hesitate(p, now);           // V0.47：敵方的急板——按下技能之後多一段前搖
-    if (p.kn || p.swl || p.lan || p.lcb || p.jug) { p.kPressT[0] = p.kPressT[1] = p.kPressT[2] = -1; p.xPressT = p.vPressT = p.rPressT = -1; return; }      // V0.51：哭的時候不能放別的技能；V0.62：蓄力的時候也是
+    if (p.kn || p.swl || p.lan || p.lcb || p.jug || p.cst) { p.kPressT[0] = p.kPressT[1] = p.kPressT[2] = -1; p.xPressT = p.vPressT = p.rPressT = -1; return; }      // V0.51：哭的時候不能放別的技能；V0.62：蓄力的時候也是
     if (p.dn || p.rt || p.muga) { p.kPressT[0] = p.kPressT[1] = p.kPressT[2] = -1; p.xPressT = -1; return; }      // V0.27：神樂、詠唱、無我、三千大世界途中不能放別的技能、不能切換
     if (p.fan && this.tryUnbind(p, now)) return;         // V0.43：被恐懼、混亂、魅惑時也放得出斬斷思維
     if (p.chr.offering && this.tryKagura(p, now)) return;      // V0.27：被恐懼、混亂、震懾、釘住時也放得出神樂
@@ -2216,6 +2216,9 @@ class Room {
     }
   }
 
+  // 去程打一下多痛：百步穿楊（V0.68.1）飛得越遠越痛，其他的固定
+  spearDmg(s) { const v = s.v; return v.far > 0 ? v.near + (v.far - v.near) * Math.min(1, (s.flown || 0) / v.range) : v.damage; }
+
   updateSpears(now) {
     const ss = this.spears;
     let keep = 0;
@@ -2232,15 +2235,15 @@ class Room {
         if (mg) {
           if (!s.pulled) { s.pulled = true; s.hit.add(mg.q.id); this.events.push(['hl', s.o, 1, r1(s.x), r1(s.y), r1(mg.x), r1(mg.y), r2(Math.max(0.03, mg.d / k.speed)), s.v.ruin ? 1 : 0, 1]); }
           s.ux = Math.cos(mg.ang); s.uy = Math.sin(mg.ang); s.ang = mg.ang; s.left = mg.d;
-          if (mg.d <= k.speed * DT) { s.x = mg.x; s.y = mg.y; this.damage(mg.q, own, s.v.damage, { kind: 'skill', w: s.w, dir: s.ang, kb: k.knockback, stun: 0, x: mg.x, y: mg.y, nocrit: true, fin: true, nobonus: !!s.v.final, proj: true, drawn: true }); this.landSpear(s, own, now); ss[keep++] = s; continue; }
+          if (mg.d <= k.speed * DT) { s.x = mg.x; s.y = mg.y; this.damage(mg.q, own, this.spearDmg(s), { kind: 'skill', w: s.w, dir: s.ang, kb: k.knockback, stun: 0, x: mg.x, y: mg.y, nocrit: true, fin: true, nobonus: !!s.v.final, proj: true, drawn: true }); this.landSpear(s, own, now); ss[keep++] = s; continue; }
         }
         let move = Math.min(k.speed * DT, s.left);
         while (move > 0.001) {
           const st = Math.min(DASH_STEP, move);
           const wb = this.wards.length ? this.wardBlock(s.o, s.osid, s.x, s.y, s.x + s.ux * st, s.y + s.uy * st) : null;      // V0.27：撞在敵方的結界上就落在那裡
           if (wb) { this.hitWard(wb.w, s.v.damage, wb.x, wb.y); s.left = 0; break; }
-          s.x += s.ux * st; s.y += s.uy * st; move -= st; s.left -= st;
-          this.spearHits(s, own, s.v.damage, k.knockback, s.v.final);
+          s.x += s.ux * st; s.y += s.uy * st; move -= st; s.left -= st; s.flown = (s.flown || 0) + st;
+          this.spearHits(s, own, this.spearDmg(s), k.knockback, s.v.final);
           if (this.lamp && !s.hit.has('lamp') && this.lampPass(s.x, s.y, s.x, s.y)) { s.hit.add('lamp'); this.lampHit(s.o, s.osid, s.v.damage); }      // V0.54
         }
         if (s.left <= 0.001) this.landSpear(s, own, now);
@@ -2875,6 +2878,7 @@ class Room {
     if (!S && p.chr.mount) { if (this.casino && !p.ride && this.casino.pit.cheat.knack.grounded(p)) { p.xPressT = -1; return; } this.tryMount(p, now, stunned); return; }      // V0.11：沒有兩套技能組、會騎乘的角色——X 是上馬／下馬
     if (!S || now - p.xPressT > CFG.SKILL_BUFFER) { p.xPressT = -1; return; }
     if (stunned || now < p.setAt - EPS) return;
+    if (p.jug || p.cst || p.lea || p.drg) return;          // V0.68.1（禁軍）：蓄力、衝撞、龍吼中不能換——換掉等於免費取消
     p.xPressT = -1;
     if (!p.gi && !CHARS.setOpen(p.chr, p.cvS, p.tr)) { this.events.push(['stl', p.id, S.lockStage, S.lockTears ? S.lockTears - p.tr : 0]); return; }      // V0.12：第二套還鎖著（被動 craving 的階段不夠）；V0.53：還要幾層淚水
     p.gi = p.gi ? 0 : 1; p.setAt = now + S.swap;
@@ -3924,6 +3928,7 @@ class Room {
     if (a && a !== v && a.pm && a.pm.damageAdd && !o.nobonus) amount += a.pm.damageAdd;      // 攻擊者的被動：每一次攻擊多幾點傷害
     if (a && a !== v && a.hg && a.hg.damageAdd && !o.nobonus) amount += a.hg.damageAdd;      // 「無止境的飢餓」（V0.7.2）：一樣是每一次攻擊多幾點
     if (a && a !== v && a.rag && !o.nobonus) amount += a.rag.k.damageAdd;      // V0.67：暴怒
+    if (a && a !== v && a.nsk && !o.nobonus) amount += a.nsk.add;      // V0.68.1：逆鱗
     if (a && a !== v && a.bless > 0 && a.chr.grace && !o.nobonus) amount += a.bless * a.chr.grace.damage;      // V0.43：加護-赫爾墨斯的攻擊力
     if (a && a !== v && a.chr.sense) amount *= this.summonMult(a, v);                        // V0.27：被動 sense 對召喚物的傷害
     if (a && a !== v && a.zb) amount *= a.zdm;                                              // 喪屍（V0.9）：這一波的傷害成長
@@ -4032,7 +4037,8 @@ class Room {
     v.hp = Math.max(0, v.hp - Math.max(0, dmg - absorbed - ovAbs - xphAbs));
     if (v.hp <= 0 && v.chr.diesirae && !v.xph) this.wrathRise(v, a, now);      // V0.36：被動「震怒之日」——第一次受到致命傷害：生命鎖在 1，進入第二階段（排在其他保命被動前面）
     if (v.ud || v.chr.undying) this.undyingGuard(v, now);      // V0.9.4：不墜王座——生命掉到門檻以下就進入「不會死」的狀態，狀態中生命最少剩 1
-    if (v.hp <= 0 && v.tied && now >= v.lsUntil) this.fateSave(v, now);      // V0.33：金線——排在自己的保命被動前面（熱身完畢、保存神域的宣告留著）；不墜王座是掉到三成就先觸發，生命已經鎖住的時候不會用掉金線
+    if (v.hp <= 0 && v.tied && now >= v.lsUntil && !(v.sth && !v.sth.done && !o.slay)) this.fateSave(v, now);      // V0.33：金線——排在自己的保命被動前面（熱身完畢、保存神域的宣告留著）；不墜王座是掉到三成就先觸發，生命已經鎖住的時候不會用掉金線
+    if (v.hp <= 0 && v.chr.seethe && !o.slay) this.seetheGuard(v, now);      // V0.68.1：熱血沸騰——致命傷害時鎖血（直接擊殺擋不住）
     if (v.hp <= 0 && (v.chr.laststand || now < v.lsUntil)) this.lastStandGuard(v, now);      // V0.10.1：被動「保存神域的宣告」——致命傷害時不會死、自動展開神域，神域結束以前生命最少剩 1
     const lost = hp0 - v.hp;
     if (jdAbs) { absorbed += jdAbs; dmg += jdAbs; }           // V0.68：寶珠擋下的也算
@@ -4787,7 +4793,7 @@ class Room {
       this.bladeSnap(p, msg, rows, now);                          // V0.65：rq / vq / eq / ec / cq / me.hop / rs
       if (this.anyLunar) this.lunarSnap(p, msg, now);             // V0.66：mst / me.lu / lnc / lcb
       if (this.anyRuyi) this.ruyiSnap(p, msg, now);               // V0.68：ryu / me.yst
-      if (this.anyImp) this.impSnap(p, msg, now);                 // V0.67：ig / me.ig
+      if (this.anyImp) this.impSnap(p, msg, now);                 // V0.67：ig / me.ig / lf
       this.skinMe(p, msg.me, now);                                // V0.17：wr / fl
       if (this.tk) this.tkSnap(p, msg, now);                      // V0.60：tk 電車、me.tr
       if (this.lamp) this.operaSnap(p, msg, now);                 // V0.54：lm 水晶燈

@@ -1934,6 +1934,11 @@
     // ---- V0.67（禁軍）：重盾與鐧、禁軍重甲
     'weapon:dragonmace': ['.ooooooo..w.', 'oKKKKKKKogGg', 'oKwKwKwKo.w.', 'oKKwwwKKogGg', 'oKwGwGwKo.w.', 'oKKwwwKKogGg', 'oKwKwKwKo.w.', 'oKKwKwKKogGg', '.oKKwKKo.kkk', '.oKKKKKo..k.', '..oKKKo...k.', '...ooo....G.'],
     'passive:warplate': ['..w......y..', '.y.w....w...', 'KKKKKKKKKKKK', 'KggggggggggK', 'KKKKKKKKKKKK', '.KggggggggK.', '.KKKKKKKKKK.', '..KggggggK..', '..KKKKKKKK..', '...KggggK...', '...KKKKKK...', '....rrrr....'],
+    // V0.68.1：兩個被動、兩套技能組（盾、破開的鐧）
+    'passive:seethe': ['.....r......', '....rr..r...', '...rrf.rr...', '..rrffrrr...', '.KrfwwffrrK.', '.KKrfwwfrKK.', 'KggKrffrKggK', 'KgggKrrKgggK', 'KggrKKKKrggK', '.KgrggggrgK.', '.KKgrggrgKK.', '...KKrrKK...'],
+    'passive:reversal': ['..KKKKKKKK..', '.KggggggggK.', 'KggKggggKggK', 'KgKKKggKKKgK', 'KgrrKggKrrgK', 'KrfwrggrwfrK', 'KgrrKggKrrgK', '.KgKggggKgK.', '.KggKggKggK.', '..KggKKggK..', '...KggggK...', '....KKKK....'],
+    'cset:imperial:0': ['............', '.KKKKKKKKKK.', '.KggggggggK.', '.KgKwggwKgK.', '.KggKKKKggK.', '.KgKwKKwKgK.', '.KggKKKKggK.', '.KgggKKgggK.', '..KgKwwKgK..', '..KggggggK..', '...KKggKK...', '.....KK.....'],
+    'cset:imperial:1': ['r.........ww', '.r.......wgw', '..r.....wgw.', 'r..r...wgw..', '.r....wgw.r.', '.....wgw.r..', 'r.r.wgw.....', '...wgw...r..', '.kwgw..r..r.', '.kkw....r...', 'Gkkk.....r..', 'GG.........r'],
     // ---- V0.66（月面騎士）：月長石劍盾、精神穩定場（傷害的代號）、兩個被動、三個技能
     'weapon:moonblade': ['.........w..', '.mmmmmm..wG.', 'mKKKKKKm.wG.', 'mKKKKKKm.wG.', 'mKKwLKKm.wG.', 'mKKLLKKm.wG.', 'mKKKKKKm.wG.', 'mKKKKKKm.wG.', '.mKKKKm.gggg', '..mKKm...kk.', '...mm....kk.', '.........GG.'],
     'weapon:moonfield': ['....MMMM....', '..MM....MM..', '.M........M.', '.M........M.', 'M....qq....M', 'M...qLLq...M', 'M...qLLq...M', 'M....qq....M', '.M........M.', '.M........M.', '..MM....MM..', '....MMMM....'],

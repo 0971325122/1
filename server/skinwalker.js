@@ -86,6 +86,7 @@ const EV = {
   jba: [1, 2], jbx: [1, 2], jpp: [1, 2],
   // V0.66（月面騎士）：Kab / Kmk / Kim 都是第 1 格；cs 的目標在 maskEvent 另外換
   Yrf: [1, 2],                                           // V0.68（如意）：有寶珠的人、攻擊者
+  Ilf: [1, 2],                                           // V0.68.1：Ihb / Ins / Idp 是第 1 格
   Ibd: [2],                                              // V0.67（禁軍）：第 1 格是子彈；Ibk / Icp 是第 1 格
   Kdz: [1, 2], Khm: [1, 2], Klt: [2], Klh: [2, 3],
   // V0.63（林德蠕龍）：lws / lwb / lwg / lwi / lwp / lwk 都是第 1 格
@@ -276,6 +277,7 @@ function install(Room, T) {
     if (msg.wm) msg.wm = cols(msg.wm, [0]);               // V0.63：龍鱗、身體
     if (msg.mst) msg.mst = cols(msg.mst, [0]);            // V0.66：月面騎士的光澤
     if (msg.ryu) msg.ryu = cols(msg.ryu, [0]);               // V0.68：寶珠、高山流水
+    if (msg.lf) msg.lf = cols(msg.lf, [0]);               // V0.68.1：被龍吼掀起來的人
     if (msg.ig) msg.ig = cols(msg.ig, [0]);               // V0.67：禁軍的牢不可破、暴怒、蓄力
     if (msg.me && msg.me.lcb && m.has(msg.me.lcb[0])) { msg.me.lcb = msg.me.lcb.slice(); msg.me.lcb[0] = id(msg.me.lcb[0]); }
     if (msg.me && msg.me.rz && m.has(msg.me.rz[5])) { msg.me.rz = msg.me.rz.slice(); msg.me.rz[5] = id(msg.me.rz[5]); }

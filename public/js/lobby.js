@@ -664,6 +664,22 @@
       out.push(['橫掃', '往前 ' + num(k.range) + ' px，掃到的所有敵人各 ' + num(k.damage) + ' 傷害、擊飛、暈眩 ' + num(k.stun, 1) + ' 秒；無視格檔並破防']);
       out.push(['撞到牆', '被擊飛的人再受 ' + num(k.wallDamage) + ' 傷害、暈眩再加 ' + num(k.wallStun, 1) + ' 秒']);
       out.push(['砸地', '衝到底（或撞到牆）：半徑 ' + num(k.blastRadius) + ' px、' + num(k.blastDamage) + ' 傷害']);
+    } else if (k.kind === 'javelin') {                            // ---- V0.68.1（禁軍的第二套）----
+      out.push(['蓄力', '按住 ' + num(k.charge, 1) + ' 秒，移速 ×' + num(k.chargeMoveMult, 2) + '；蓄滿後可以一直瞄準（視野放大 ' + num(k.viewZoom, 1) + ' 倍），放開才擲到準心的位置。手機：拖曳瞄準、放開']);
+      out.push(['取消', '沒蓄滿就放開、按右鍵、或被打斷：冷卻 ' + num(k.cancelCooldown) + ' 秒。手機：拖到「✕ 取消」上放開']);
+      out.push(['傷害', '剛出手 ' + num(k.damage) + '，飛得越遠越痛，飛滿 ' + num(k.range) + ' px 是 ' + num(k.farDamage) + '；穿透路上所有人，牆擋得住']);
+      out.push(['落地', '半徑 ' + num(k.blastRadius) + ' px、' + num(k.blastDamage) + ' 傷害、暈眩 ' + num(k.blastStun, 1) + ' 秒']);
+      out.push(['飛回', num(k.stay) + ' 秒後自動飛回手上，穿牆，途中打到的人各 ' + num(k.returnDamage) + ' 傷害。回來之前不能揮鐧、不能放長驅直入；舉盾、盾擊、其他技能照用']);
+    } else if (k.kind === 'lean') {
+      out.push(['衝撞', '踏地 ' + num(k.windup, 2) + ' 秒後往準心撞 ' + num(k.range) + ' px，撞到人就停在他面前；前方 ' + num(k.arc) + '° 的人一起撞到']);
+      out.push(['命中', num(k.damage) + ' 傷害、無視格檔並破防、強力擊退']);
+      out.push(['撞到牆', '再受 ' + num(k.wallDamage) + ' 傷害、暈眩 ' + num(k.wallStun, 1) + ' 秒']);
+      out.push(['盾朝前', '衝撞途中正面擋得住投射物和近戰普攻；自己被暈眩、抓住會停下來']);
+    } else if (k.kind === 'dragonroar') {
+      out.push(['龍吼', '站定 ' + num(k.windup, 1) + ' 秒後，前方 ' + num(k.arc) + '°、' + num(k.range) + ' px（牆擋得住）；扇形地上看得到，方向按下去就定了']);
+      out.push(['掀起', num(k.lift, 1) + ' 秒不能移動、不能出手，這段時間打得到他；落地受 ' + num(k.damage) + ' 傷害']);
+      out.push(['打不斷', '施放中不會被擊退、暈眩、抓住、沉默']);
+      out.push(['掀不起來的', '不會被暈眩、擊退的人（勇士歌利亞、類龍種、車輛…）直接受 ' + num(k.damage) + ' 傷害']);
     } else if (k.kind === 'rage') {
       out.push(['移速', num(k.speed) + ' px/秒（一般角色的 ' + pct(k.speed / 80) + '），不看自己和裝備的移速；被緩速、舉盾、揮鐧照算']);
       out.push(['防禦', '受到的傷害 −' + pct(1 - k.taken) + '（先壓到上限再減）']);
@@ -1405,6 +1421,11 @@
       });
       var qb1 = h('div', 'lb-char-skill'); add(qb1, add(h('div', 'lb-codex-head'), h('span', 'key', '限制'), h('b', null, '不帶武器的人'))); add(qb1, statLine([['護甲', c.noArmor ? '不能裝備防彈背心，也撿不了護甲片' : '可以'], ['模式', c.needMates ? '需要隊友：自由混戰、限時死鬥、近戰競技、高傷害模式選不了' : '都可以']])); add(info, qb1);
     }
+    [['seethe', c.seethe, c.seethe ? [['鎖血', num(c.seethe.lock) + ' 秒內生命不會低於 1，每條命一次'], ['結束', '恢復 ' + num(c.seethe.heal) + ' 生命（不能回復生命的時候也有），接著 ' + num(c.seethe.rage) + ' 秒暴怒，不佔 C 的冷卻'], ['擋不住', '直接擊殺（處決、即死）、摔死、電車'], ['看得出來', '盔甲縫透出暗紅光、一聲低吼']] : null],
+      ['reversal', c.reversal, c.reversal ? [['觸發', '長驅直入、百步穿楊的蓄力和瞄準、鐵山靠、牢不可破衝過去的途中被打斷；自己取消不算'], ['效果', num(c.reversal.time) + ' 秒內每次攻擊 +' + num(c.reversal.damageAdd) + ' 傷害，盾上的龍眼亮紅'], ['冷卻', num(c.reversal.cooldown) + ' 秒']] : null]].forEach(function (r) {      // 禁軍的兩個被動（V0.68.1）
+      if (!r[1]) return; var b = h('div', 'lb-char-skill'); add(b, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', r[0], 24), h('b', null, r[1].name), r[1].en ? h('span', 'dim', r[1].en) : null));
+      if (r[1].desc) add(b, h('div', 'lb-desc', r[1].desc)); add(b, statLine(r[2])); add(info, b);
+    });
     if (c.warplate) {                                          // 禁軍重甲（V0.67）
       var wp0 = c.warplate, bw0 = h('div', 'lb-char-skill'); add(bw0, add(h('div', 'lb-codex-head'), h('span', 'key', '被動'), icon('passive', 'warplate', 24), h('b', null, wp0.name), wp0.en ? h('span', 'dim', wp0.en) : null));
       if (wp0.desc) add(bw0, h('div', 'lb-desc', wp0.desc));
@@ -2020,7 +2041,7 @@
       wl.forEach(function (line) { add(b, h('span', 'lb-card-sub', line)); });
       // V0.12：有註解的被動（角色資料的 note）自己一行，註解直接放在名稱正下方（字比較大、粗體、有底色）；其他的照舊列在同一行
       var lp = lurePassives(c), noted = lp.filter(function (x) { return !!x.note; });
-      var pas = [c.passive, c.resist, c.war, c.plating, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim, c.pierce, c.rally, c.domain, c.oath, c.relic, c.laststand, c.rider, c.headless, c.pact, c.flay, c.scales, c.omen, c.terror, c.gifts, c.offering, c.sense, c.hell, c.luck, c.ties, c.foresee, c.fickle, c.mask, c.grace, c.moths, c.tears, c.wyrm, c.dragonkin, c.dragonscale, c.frontArmor, c.positronic, c.warplate, c.serene, c.strings, c.moonstone, c.calmfield, c.death && c.death.name ? c.death : null, c.nonlinear, c.paradigm, c.converge].concat(lp.filter(function (x) { return !x.note; })).filter(Boolean).map(function (x) { return x.name; });
+      var pas = [c.passive, c.resist, c.war, c.plating, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim, c.pierce, c.rally, c.domain, c.oath, c.relic, c.laststand, c.rider, c.headless, c.pact, c.flay, c.scales, c.omen, c.terror, c.gifts, c.offering, c.sense, c.hell, c.luck, c.ties, c.foresee, c.fickle, c.mask, c.grace, c.moths, c.tears, c.wyrm, c.dragonkin, c.dragonscale, c.frontArmor, c.positronic, c.warplate, c.seethe, c.reversal, c.serene, c.strings, c.moonstone, c.calmfield, c.death && c.death.name ? c.death : null, c.nonlinear, c.paradigm, c.converge].concat(lp.filter(function (x) { return !x.note; })).filter(Boolean).map(function (x) { return x.name; });
       add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : (c.test ? '沒有主動技能' : '主動技能：無'))), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (pas.length && (lp.length || c.curse || c.shade || c.wither || c.reclaim || c.pierce || c.rally || c.domain || c.oath || c.relic || c.laststand || c.rider || c.headless || c.pact || c.terror || c.offering || c.ties || c.moths || c.fickle || c.wyrm || c.frontArmor || c.positronic || c.warplate || c.serene || c.moonstone || c.paradigm || (c.resist && c.resist.anchor)) ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
       noted.forEach(function (x) { add(b, h('span', 'lb-card-sub', '被動：' + x.name), nameNote(x, 'card')); });
       add(r0, b);

@@ -452,7 +452,7 @@ class Bot {
     } else {
       const sniper = !!WEAPONS[p.w].sniper;
       // 視野擴大的技能（全員——處刑！蓄力、瞄準眉心）對電腦對手一樣有效
-      const z = p.sk === 1 && p.skId === 'execute' ? SKILLS.execute.viewZoom : (p.focus ? SKILLS.headshot.viewZoom : (p.hw && p.hw.k.kind === 'hurl' && p.hg.hurlZoom || 1));
+      const z = p.sk === 1 && p.skId === 'execute' ? SKILLS.execute.viewZoom : (p.focus ? SKILLS.headshot.viewZoom : (p.cst ? p.cst.k.viewZoom : p.hw && p.hw.k.kind === 'hurl' && p.hg.hurlZoom || 1));
       const hw = CFG.VIEW_W / 2 * z + this.L.viewPad + (sniper ? 60 : 0), hh = CFG.VIEW_H / 2 * z + 30 + this.L.viewPad + (sniper ? 60 : 0);
       if (Math.abs(dx) > hw || Math.abs(dy) > hh) return false;
     }
@@ -727,6 +727,11 @@ class Bot {
       const k = p.jug.k, t = now - p.jug.t0, bit = SLOT_BITS[p.jug.slot]; if (p.jug.ph >= 2) return { bits, move: null, sprint: false };
       if (p.jug.ph === 1 && ((aimErr < 0.16 && dist < k.range - 10) || dist < 30)) return { bits, move: null, sprint: false };
       bits |= bit; if (t > k.charge + 2.5 && !(this.prevBits & IN.ALT)) bits |= IN.ALT; return { bits, move: dist > k.range * 0.6 ? { x: q.x, y: q.y } : null, sprint: false };
+    }
+    if (p.lea || p.drg) return { bits, move: null, sprint: false };      // V0.68.1（禁軍的第二套）
+    if (p.cst) {                                          // 百步穿楊：蓄滿、對準、中間沒有牆才放開；瞄太久就收起來
+      const k = p.cst.k, t = now - p.cst.t0; if (p.cst.full && aimErr < 0.07 + this.rnd() * 0.05 && dist < k.range - 10 && room.map.lineOfSight(p.x, p.y, q.x, q.y)) return { bits, move: null, sprint: false };
+      bits |= SLOT_BITS[p.cst.slot]; if (t > k.charge + 3 && !(this.prevBits & IN.ALT)) bits |= IN.ALT; return { bits, move: null, sprint: false };
     }
     if (p.lan) return this.lanceHold(q, dist, now);      // V0.66（月面騎士）：舉槍瞄準中——按住，對準了才放開
     if (p.hw) {                                           // 蓄力中（毀滅之戟；V0.9.4 傾杯成河、苛政、環列儀仗）：準心對著目標，時間到伺服器自己放出去；太遠就邊蓄邊靠近
@@ -1053,7 +1058,11 @@ class Bot {
       }
       // V0.67（禁軍）：牢不可破——被貼身、血掉了一些；長驅直入——他在衝得到的距離、中間沒牆（接下來按住，蓄滿對準才放開）；熱血沸騰——快貼上去了
       case 'bastion': return dist < 60 && p.hp < p.maxHp * 0.75 ? { move: { x: q.x, y: q.y } } : null;
-      case 'onrush': return !p.blw && dist > 40 && dist < k.range * 0.8 && aimErr < 0.3 && !q.air && now >= q.invulnUntil && clear() ? { move: null } : null;
+      // V0.68.1：百步穿楊——他還遠、看得到就舉起來（接下來按住）；鐵山靠——快貼上了、對準了；神龍抬首——扇形裡有兩個人，或自己血少、他貼著
+      case 'javelin': return !p.thrown && !p.blw && dist > 120 && dist < k.range - 30 && aimErr < 0.3 && !q.air && clear() ? { move: null } : null;
+      case 'lean': return dist < k.range + 8 && aimErr < 0.25 && !q.air && now >= q.invulnUntil && clear() ? { move: null } : null;
+      case 'dragonroar': { let n = 0; for (const o of this.visible) if (!o.air && Math.hypot(o.x - p.x, o.y - p.y) < k.range - 15 && Math.abs(angDiff(Math.atan2(o.y - p.y, o.x - p.x), p.aim)) < k.arc * D2R * 0.45) n++; return n >= 2 || (n && dist < 110 && p.hp < p.maxHp * 0.6) ? { move: null } : null; }
+      case 'onrush': return !p.thrown && !p.blw && dist > 40 && dist < k.range * 0.8 && aimErr < 0.3 && !q.air && now >= q.invulnUntil && clear() ? { move: null } : null;
       case 'rage': return dist < 120 && p.hp > p.maxHp * 0.3 ? { move: { x: q.x, y: q.y } } : null;
       case 'escalate': return dist >= 26 && dist <= k.range + k.lock * 0.4 && aimErr < 0.35 && !q.air && now >= q.invulnUntil && now >= (q.wuUntil || 0) && room.map.lineOfSight(p.x, p.y, q.x, q.y) ? { move: null } : null;
       case 'transfix': { if (p.swing || dist < 130 || dist > k.range * 0.8) return null; for (const o of this.visible) if (Math.hypot(o.x - p.x, o.y - p.y) < 110) return null; return { move: null }; }

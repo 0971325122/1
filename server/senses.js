@@ -205,7 +205,7 @@ function open(id, o) {
       { const q = wyrmOf(msg, id); m.sc = q ? q[1] : -1; m.scMax = q ? q[2] : 0; m.body = q && q.length > 3 ? q.slice(3) : null; }      // V0.63：自己的龍鱗和身體
       look.cab = msg.me.cab || null; look.tags = msg.hdt || NONE;      // V0.64：自己坐在誰的車上、誰被標定了（自己這一隊看得到的）
 { const q = yuOf(msg, id); m.jd = q ? q[1] : 0; m.srnTo = q && q[3] > 0 ? now + q[3] : 0; look.jades = null; if (msg.ryu) for (const r of msg.ryu) if (r[1] > 0) (look.jades || (look.jades = {}))[r[0]] = r[1]; }      // V0.68：自己的；HUD 的「全隊寶珠」
-{ const q = msg.me.ig; m.wardTo = q && q[0] > 0 ? now + q[0] : 0; m.rageTo = q && q[2] > 0 ? now + q[2] : 0; }      // V0.67
+{ const q = msg.me.ig; m.wardTo = q && q[0] > 0 ? now + q[0] : 0; m.rageTo = q && q[2] > 0 ? now + q[2] : 0; m.vow = q ? q[6] : -1; m.scaleCd = q ? q[8] : 0; }      // V0.67
 { const q = msg.me.lu; m.lu = q ? q[0] : -1; m.murk = q && q[2] > 0 ? now + q[2] : 0; }      // V0.66：自己的光澤、混濁到什麼時候
       m.bl = blissOf(msg, id); look.sw = msg.sw || NONE;      // V0.62：自己身上的快感、誰的頭正在脹（頭上的花瓣和脹大的頭大家都看得到）      // V0.51：停在自己身上的蝴蝶
       m.max = msg.me.mh || (m.c ? barMax(m.c, m.bits) : 100);
@@ -411,6 +411,8 @@ function open(id, o) {
           // V0.66（月面騎士）：武力升級——躍起的那一刻（30）進冷卻，落點沒有人（6）冷卻比較短；貫穿——擲出去（1）才進冷卻，收起來（4：數字 1 = 自己收、0 = 被打斷）冷卻很短
           if (k.kind === 'escalate') { if (e[2] === 30) t.casts[k.cdUid] = now; else if (e[2] === 6) t.casts[k.cdUid] = now - k.leapTime - k.cooldown + k.emptyCooldown; return; }
           if (k.kind === 'onrush' && e[2] === 4) { t.casts[k.cdUid] = now - k.cooldown + (e[3] ? k.cancelCooldown : k.breakCooldown); return; }      // V0.67
+          if (k.kind === 'javelin' && e[2] === 4) { t.casts[k.cdUid] = now - k.cooldown + k.cancelCooldown; return; }      // V0.68.1
+          if (k.kind === 'rage' && e[2] === 1 && e[3] === 1) return;                 // 「熱血沸騰」給的暴怒：不佔 C 的冷卻
           if (k.kind === 'transfix' && e[2] === 4) { t.casts[k.cdUid] = now - k.cooldown + (e[3] ? k.cancelCooldown : k.breakCooldown); return; }
           if (e[2] === 5) { t.wind = { k, t: now }; return; }                    // 開始蓄力：什麼時候會放出來算得出來
           if (t.wind && t.wind.k === k) t.wind = null;
