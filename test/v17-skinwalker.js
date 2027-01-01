@@ -192,10 +192,12 @@ function hunt(o, v, at, out) {
       for (let i = 0; i < 5; i++) { const q = join(r, '電腦' + i, { loadout: Loadout.normalize({ c: ids[(g + i) % ids.length] }, { testChars: true }) }); q.in = null; brains.push(new Bots.Bot(r, q, 'hard', Math.random)); }
       for (const b of brains) b.p.log = (m) => {
         if (!w.wr || (b.p.seen && b.p.seen.has(w.id))) return;               // V0.27：巫女的「森羅」看穿了他，收到真的編號是需求要的（別人有沒有外漏照查）
+        if (r.ally(b.p, w)) return;      // 福爾圖娜和他結盟的那幾秒算隊友，隊友看得到真的是誰（V0.33）
         packs++;
         for (const at of hunt(m, 77777, '', [])) {
           if (/^\.ro\.\d+\.0$/.test(at)) continue;                         // 名單上他本人那一列（名單每個人都在）
           if (/^\.me\.pt\./.test(at)) continue;                             // 魔彈射手的契約記著愛人是誰（名單上的本人，沒有說他現在扮成誰）
+          if (/^\.wr\.\d+\.7$/.test(at)) continue;                         // 別人穿著從他身上剝來的皮（第 7 欄 = 顏色照誰），和他現在扮成誰無關
           const x = /^\.e\.(\d+)\.(\d+)$/.exec(at), e = x ? m.e[+x[1]] : null;
           if (e && (Skin.EV[e[0]] === null || (e[0] === 'hit' && x[2] === '2') || e[0] === 'rc' || (e[0] === 'pct' && x[2] === '4'))) continue;      // 他先前丟出去的東西打到人（擊殺訊息本來就寫真名）、他上一條命留下的屍體被吸收
           found[at.replace(/\.\d+\./, '.*.') + (e ? ' ' + e[0] : '')] = 1;

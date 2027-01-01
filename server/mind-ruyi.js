@@ -27,11 +27,10 @@ const { Mind, hyp, clamp, SLOT } = require('./mind.js');
 const FL = CFG.FL, PR = CFG.PLAYER_R, P = Mind.prototype, about = Book.about;
 const HURT = FL.STUN | FL.DOWN | FL.FEAR | FL.MUTE;
 /*
- * 調出來的數字（改了用 node tools/bots-clash.js 重量）：need 全隊缺幾成寶珠才放、see 敵人離隊友多近算快開戰、idle 沒遇到人等幾秒就先放、gap 站在隊友背後多遠、
+ * 調出來的數字（改了用 node tools/bots-clash.js 重量，環境變數 RY_KNOB=need=0.4/rend=0.7 可以暫時換）：need 全隊缺幾成寶珠才放、see 敵人離隊友多近算快開戰、idle 沒遇到人等幾秒就先放、gap 站在隊友背後多遠、
  * rend 肝腸寸斷要值多少才用、wait 對手有高山流水的時候要不要拖
  */
 const KNOB = { need: 0.5, see: 300, idle: 5, gap: 58, rend: 0.62, wait: 1 };
-if (process.env.RY_KNOB) for (const q of process.env.RY_KNOB.split('/')) { const [k, v] = q.split('='); if (KNOB[k] !== undefined) KNOB[k] = +v; }
 
 P.ruStart = function () { this.ry = { mate: 0, mateAt: -1e9, fullAt: 0, rendAt: -1e9, last: -1e9 }; };
 P.ruIs = function (c) { return !!c && !!c.strings; };
@@ -122,7 +121,8 @@ P.ruRate = function (k, s, f, r) {
   if (!r || s.shape === 'buff' || s.shape === 'heal' || s.shape === 'move' || s.shape === 'util' || s.shape === 'set') return r;
   const c = (s.cc || 0) * 50 + (s.slow || 0) * 25 + (k.stacks ? 12 : 0); let soft = c ? c / (c + Math.max(1, s.dmg || 0)) : (s.dmg || 0) < 1 ? 1 : 0;
   if (soft > 0 && (s.shape === 'self' || s.shape === 'spot')) { let n = 0; for (const g of this.near) if (g !== f && g.seen && !this.ruFree(g.t) && hyp(g.x - f.x, g.y - f.y) < Math.max(40, s.r || 0)) n++; if (n) soft *= 0.4; }
-  if (soft >= 0.9) { this.stats.ruNoCc = (this.stats.ruNoCc || 0) + 1; return null; }
+  // 一大半的用處是控制：留給控得住的人（打得死他就照放）
+  if (soft >= 0.62 && (s.dmg || 0) < f.hpe) { this.stats.ruNoCc = (this.stats.ruNoCc || 0) + 1; return null; }
   r.v *= 1 - soft * 0.8; return r.v < 0.02 ? null : r;
 };
 P.ruFoe = function (f, pl, now) {

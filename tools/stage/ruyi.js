@@ -107,6 +107,7 @@ function draw(seg, f) {
       const d = (i - 3) / 3, T = [d * 210 + Math.sign(d || 0.2) * 40, -70 - 60 * Math.cos(d * 1.4)], u1 = clamp((burst + 1.2) / 4.6), u0 = clamp(u1 - 0.34); for (let s = 0; s <= 240; s++) { const u = mix(u0, u1, s / 240), e = s / 240, x = CX + T[0] * u + Math.sin(u * 3.1) * d * 46, y = 142 + T[1] * u * u * 1.7 + 34 * Math.sin(u * 3.1), w = burst > 3 ? 0 : e > 0.6 ? 1 : 0; for (let a = -w; a <= w; a++) { const X = Math.round(x), Y = Math.round(y) + a; if (X < 0 || X >= W || Y < 0 || Y >= SEA || u1 >= 1) continue; const p = Y * W + X; out.L[p] = Math.max(out.L[p], e); out.A[p] = e > 0.85 ? 0 : 0.35 + 0.4 * e; } } }
   }
   water(out, rings, show * (burst > 2 ? 0 : 1), t32);
-  return finish(out, seg === 'in' ? fadeIn(f) : seg === 'out' ? fadeOut(f, SEG.out) : 1, 0.74);
+  const keep = []; for (let p = 0; p < N; p++) if (out.L[p] >= 0.985) keep.push(p);      // 全白的地方收尾之後還是全白（不留灰點）
+  const fade = seg === 'in' ? fadeIn(f) : seg === 'out' ? fadeOut(f, SEG.out) : 1; finish(out, fade, 0.74); for (const p of keep) out.L[p] = Math.max(out.L[p], fade); return out;
 }
 module.exports = { id: 'ruyi', RAMP, KEY, SEG, FX: 'dust', draw };

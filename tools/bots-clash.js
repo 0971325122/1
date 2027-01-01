@@ -26,7 +26,8 @@ function one(C, who, n, lv, seed, g, swap) {
   const me = P.find((o) => !o.side && o.p.chr.id === who); return { a: sc[swap ? 1 : 0], b: sc[swap ? 0 : 1], t: t / G.CFG.TICK_RATE, foil, errs, stat, d: me ? me.p.deaths : 0 };
 }
 function child(a) {
-  const C = require('./bots.js').context(), [who, n, from, cnt, seed, lv] = a, o = []; for (let g = +from; g < +from + +cnt; g++) for (const s of [0, 1]) o.push(one(C, who, +n, lv, +seed, g, s)); console.log('\n' + JSON.stringify(o));
+  const C = require('./bots.js').context(), K = require('../server/mind-ruyi.js').KNOB; if (process.env.RY_KNOB) for (const q of process.env.RY_KNOB.split('/')) { const [k, v] = q.split('='); if (K[k] !== undefined) K[k] = +v; }
+  const [who, n, from, cnt, seed, lv] = a, o = []; for (let g = +from; g < +from + +cnt; g++) for (const s of [0, 1]) o.push(one(C, who, +n, lv, +seed, g, s)); console.log('\n' + JSON.stringify(o));
 }
 async function main(a) {
   const plain = a[0] === '--plain'; if (plain) a.shift(); const who = a[0], n = +a[1] || 3, total = +a[2] || 200, seed = +a[3] || 1, lv = a[4] || 'nightmare', per = n > 4 ? 2 : 4, jobs = [], out = []; for (let g = 0; g < total / 2; g += per) jobs.push([who, n, g, Math.min(per, total / 2 - g), seed, lv]);

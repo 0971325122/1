@@ -524,8 +524,8 @@ require('./playbook-rose.js')(BOOK, { about, USE });      // V0.62：快樂玫�
 require('./playbook-wyrm.js')(BOOK, { about, USE });      // V0.63：林德蠕龍（一樣把「遇到牠怎麼打」補進每個角色的 vs）
 require('./playbook-hound.js')(BOOK, { about, USE });      // V0.64：獵犬（也把「遇到它怎麼打」補進每個角色的 vs）
 require('./playbook-lunar.js')(BOOK, { about, USE });      // V0.66：月面騎士（也把「遇到他怎麼打」補進每個角色的 vs）
-require('./playbook-ruyi.js')(BOOK);      // V0.68：如意（也把「遇到他怎麼打」補進每個角色的 vs）
 require('./playbook-imperial.js')(BOOK, { about, USE });      // V0.67：禁軍（也把「遇到他怎麼打」補進每個角色的 vs）
+require('./playbook-ruyi.js')(BOOK);      // V0.68：如意（也把「遇到他怎麼打」補進每個角色的 vs）
 
 // V0.47.1：他手上的武器是不是法術（重甲擋不擋得住）
 const magicArm = (t) => { const w = WEAPONS[t.w]; return !!w && STATUS.MAGIC.weapon[w.id] === 1; };

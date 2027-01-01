@@ -73,6 +73,7 @@
     "test:lunar2": "node test/v66-lunar-bots.js",
     "test:imperial": "node test/v67-imperial.js",
     "test:imperial2": "node test/v67-imperial-bots.js",
+    "test:ruyi2": "node test/v68-ruyi-bots.js",
     "test:ruyi": "node test/v68-ruyi.js",
     "test:tokyo": "node test/v60-tokyo.js",
     "test:casino": "node docs/casino/check.js && node test/v56-casino.js && node test/v56-crowd.js && node test/v56-law.js && node test/v56-gamble.js && node test/v57-cheat.js && node test/v57-knack.js && node test/v58-nook.js && node test/v59-lounge.js",
