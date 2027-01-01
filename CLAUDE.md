@@ -202,9 +202,8 @@
   - 隊友的寶珠不管多遠都送給畫面（HUD 用），敵人只看得到視野裡的；偽裝的人在 `maskFor` 換成化名。
 - 測試：`test/v68-ruyi.js`（`npm run test:ruyi`，11 項）、`test/v68-ruyi-bots.js`（`npm run test:ruyi2`，11 項）。
 - 電腦與夢魘：`server/ruyibot.js`（簡單、普通、困難）、`server/mind-ruyi.js`（數字在 `KNOB`）、`server/playbook-ruyi.js`。**`server/` 最外層不要用 `process`**：單機版在瀏覽器會整個載不起來（這次又遇到一次；`RY_KNOB` 由 `tools/bots-clash.js` 設）。之後新的正式角色：`playbook-ruyi.js` 的兩張表各補一筆，而且新角色的 playbook 要排在它前面載入，不然「新角色對如意」會漏掉。
-- 量勝率：`node tools/bots-clash.js <角色> 3 240 <種子>`（每隊 8 個人就把 3 換成 8）。真的團隊擊倒賽，一場大約打滿六分鐘，所以比 `tools/bots.js team` 慢很多；結果在 `CHANGELOG.md`。
+- 量勝率：`node tools/bots-clash.js <角色> 3 240 <種子>`（每隊 8 個人就把 3 換成 8）。真的團隊擊倒賽，一場大約打滿六分鐘，所以比 `tools/bots.js team` 慢很多；結果在 `CHANGELOG.md`。**8 對 8 有他的那一隊 120 場全勝**，原因是寶珠（全隊每人 50，人越多總量越大），要不要調等使用者決定。
 - 選角動畫 `tools/stage/ruyi.js`：不用立體模型，人形也是膠囊的輪廓。
-- 皮行者測試的「送給別人的封包裡找不到他的編號」偶爾不過（福爾圖娜的盟約那幾欄），加如意之前的版本跑 14 次也有 1 次，還沒查。
 - 角色圖：`public/js/ruyi.js`（`PA.Ruyi`，34 個姿勢）。沒有打光：身體是一節一節的膠囊，算每個像素離輪廓多遠——裡面全白、外面三階藍白的光。`solid` 只有身體，不含光。身體本來就全白，所以 `sprites.js` 裡它的「閃白」是淡藍的。
 - 畫面：`public/js/qin.js`（`PA.Qin`）。沒有影子（腳下一圈很淡的光）；團隊擊倒賽不插背旗（`clash.js` 的 `bare`），只有腳下的圈。
 
@@ -864,7 +863,7 @@
 
 ## 測試
 
-- V0.68 多的是 `test/v68-ruyi.js`（11 項）、`test/v68-ruyi-bots.js`（11 項）。@@TEST@@
+- V0.68 多的是 `test/v68-ruyi.js`（11 項）、`test/v68-ruyi-bots.js`（11 項）。整套除了前端煙霧測試都跑過（2027-01-01，Windows，分五份同時跑）：不過的只有已知的 3 項（SIGTERM 正常關閉、重啟後資料還在、stderr 是空的）；`v02-combat.js` 的「施放者中途死亡」不過一次，單獨重跑就過。`v17-skinwalker.js` 的「實戰…封包」排除了兩種本來就該看到的：和偽裝的人結盟的福爾圖娜（隊友看得到真身）、別人穿著從他身上剝來的皮，之後連跑 14 次都過；`v32-bots.js` 的「至少兩套連段」排除不能攻擊的角色。
 - V0.67 多的是 `test/v67-imperial.js`、`test/v67-imperial-bots.js`。整套 `npm test` 分組跑過（沒有一次跑完），只剩已知的 3 項不過。前端煙霧測試跑到一半使用者說「不做煙霧測試」就停了：沒有禁軍的段落；跑過的二十幾段裡「推理板」（`SMOKE_ONLY=comms`）那一項不過，還沒查是不是這一版造成的。跟著新角色改的：角色清單和數量（`v094`、`v095`、`v11`、`v12`、`v13-story`、`v16`、`v21`、`client-smoke`）、`v41-clash`（禁軍會影響敵人的按鍵只有兩個）、`v47-conductor`（補位的電腦抽到的角色變了，會打到皮行者讓他露餡：測試裡讓電腦停住）。
 - V0.66 多的是 `test/v66-lunar.js`（`npm run test:lunar`，19 項；`LK_ONLY=文字`）和 `test/v66-lunar-bots.js`（`npm run test:lunar2`）。使用者說「只做簡單測試」「不補前端煙霧測試」：**整套 `npm test` 沒有跑、煙霧測試沒有月面騎士的段落**（只改了「正式角色有幾個」那一行，沒有跑），跑過的列在 `CHANGELOG.md` 的 V0.66 最後。加新的正式角色照舊會讓「夢魘：打法資料寫齊」那幾項（`v45`、`v51`、`v62`…）要求每個角色的 `vs` 多一筆。
 
