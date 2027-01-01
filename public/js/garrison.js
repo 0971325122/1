@@ -593,7 +593,8 @@
     return { data: data, info: { head: F.px(info.head || [0, 0, 0]), hand: info.hand.map(function (q) { return F.px(q); }) } };
   }
 
-  var API = { CELL: CELL, cellOf: cellOf, LIFT: 3, COLS: COLS, FRAMES: FRAMES, ANIM: ANIM, CAST: CAST, frame: frame, pick: pick };
+  var API = { kit: { Frame: Frame, tones: tones, hex: hex, mix: mix, mul: mul, fixed: fixed, along: along, norm: norm, sub: sub, hash: hash },      // kit：其他劇本的人物也用同一套畫法（V0.70，public/js/shrinefolk.js）
+    CELL: CELL, cellOf: cellOf, LIFT: 3, COLS: COLS, FRAMES: FRAMES, ANIM: ANIM, CAST: CAST, frame: frame, pick: pick };
   if (!root) return API;
 
   // ================================================================ 以下只在瀏覽器：用到才畫的圖集

@@ -2388,6 +2388,7 @@
     },
     mapLayer: function (map) {
       map = map || PA.MAP;
+      if (map.theme === 'shrine' && PA.Shrine) return PA.Shrine.layer(map);      // V0.70（劇本）
       if (map.theme === 'pass' && PA.Frontier) return PA.Frontier.layer(map);      // V0.13：劇本的地圖自己畫（frontier.js）
       if (map.theme === 'yule' && PA.Yuletown) return PA.Yuletown.layer(map);      // V0.22：聖誕街區（yuletown.js）
       if (map.tokyo) return null;                         // V0.60：東京（tokyo.js 自己分層畫）

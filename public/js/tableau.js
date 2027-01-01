@@ -636,6 +636,7 @@
   var kit = {
     W: W, H: H, FPS: FPS, ID: ID, WHO: WHO, SOFT: SOFT, SKIN: SKIN, WOOL: WOOL, STEEL: STEEL, FUR: FUR, HIDE: HIDE, WOOD: WOOD, LUMP: LUMP, SLEEVE: SLEEVE,
     mat: mat, clip: clip, light: light, thing: thing, rect: rect, tube: tube, ball: ball, robe: robe, dab: dab, pit: pit, under: under, person: person, vn: vn, rng: rng, clamp: clamp, mix: mix, key: key, loop: loop, smooth: smooth,
+    ramp: function (name, hexes, own) { RAMP[name] = hexes.map(rgb); OWN[name] = own; delete LUTS[name]; }, keep: function (o) { o.m.set(M); o.l.set(L); }, load: function (o) { M.set(o.m); L.set(o.l); Z.fill(0); I.fill(0); F.fill(0); cur = 0; lay = 40; clip(); }, shade: shade, setp: setp,      // V0.70
     blend: function (v) { BLEND = v; }, near: function () { return lay; }, frame: function (f) { fr = f; },
     each: function (f) { for (var y = cy0; y < cy1; y++) for (var x = cx0; x < cx1; x++) { var p = y * W + x, v = f(x, y); if (v) setp(p, v[0], v[1]); } },
     open: function () { M.fill(ID.out); L.fill(0); Z.fill(0); I.fill(0); F.fill(0); cur = 0; lay = 40; bx0 = W; by0 = H; bx1 = 0; by1 = 0; clip(); },

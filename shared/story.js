@@ -63,6 +63,29 @@
         { id: 'deep', name: '當天，深夜' },
         { id: 'hush', name: '當天，半夜' }
       ]
+    },
+    // V0.70：solo = 只能一個人玩；plain = 沒有「結尾過場」的選項
+    kannazuki: {
+      id: 'kannazuki', name: '神無月', en: 'The Month Without Gods', map: 'shrine', solo: true, plain: true,
+      blurb: '十月，眾神都去了出雲。山上的神社裡，只剩一位留下來看家。',
+      rev: 1, finale: '',
+      note: '一個人玩。每天一段，從十月一日到十月最後一夜。',
+      scenes: [
+        { id: 'kz1', name: '十月一日' },
+        { id: 'kz1b', name: '十月一日，傍晚' },
+        { id: 'kz2', name: '十月三日' },
+        { id: 'kz2b', name: '十月三日，傍晚' },
+        { id: 'kz3', name: '十月八日' },
+        { id: 'kz3b', name: '十月八日，入夜' },
+        { id: 'kz4', name: '十月十三日' },
+        { id: 'kz4b', name: '十月十三日，夜裡' },
+        { id: 'kz5', name: '十月二十日' },
+        { id: 'kz5b', name: '十月二十日，傍晚' },
+        { id: 'kz6', name: '十月二十七日' },
+        { id: 'kz6b', name: '十月二十七日，入夜' },
+        { id: 'kz7', name: '十月三十一日' },
+        { id: 'kz7b', name: '十月三十一日，深夜' }
+      ]
     }
   };
   var POSE = {
@@ -72,7 +95,9 @@
     TOAST: 21, CHEER: 22, GULP: 23,
     PRONE: 24, LISTEN: 25, SEW: 26, PULL: 27,               // V0.23：趴著、貼著牆站、拿針、兩手舉過頭
     FEVER: 28, WOBBLE: 29,                                  // V0.24：躺著喘（手上的東西是 WRAP = 額頭上敷著布）、站不太穩
-    COVER: 30                                               // V0.25：躺著，被子拉到頭上
+    COVER: 30,                                              // V0.25：躺著，被子拉到頭上
+    // V0.70（圖在 public/js/shrinefolk.js）：掃地、跪坐、鞠躬、拍手、閉著眼、端著托盤、抱著鏡子、跳舞、舉著御幣、晾東西、繫繩子、擦、坐在地上哭、驚嚇、吃東西、撲過來
+    SWEEP: 31, SEIZA: 32, BOW: 33, CLAP: 34, SENSE: 35, TRAY: 36, MIRROR: 37, DANCE: 38, SCAN: 39, HANG: 40, ROPE: 41, WIPE: 42, WEEP: 43, STARTLE: 44, MUNCH: 45, LUNGE: 46
   };
   var ITEM = {
     NONE: 0, SWORD: 1, SPEAR: 2, AXE: 3, CLEAVER: 4, LADLE: 5, STOOL: 6, BAR: 7,
@@ -95,6 +120,11 @@
     name: '結尾過場', list: [['full', '完整'], ['mild', '溫和']], note: '溫和：適合不想被嚇到的人',
     tips: { mild: '在特殊橋段時請依據引導進行選擇' }
   };
-  var ORDER = ['winter', 'scrawl'];
-  return { SCRIPTS: SCRIPTS, ORDER: ORDER, POSE: POSE, ITEM: ITEM, MARK: MARK, ACT: ACT, SHOT: SHOT, VISTA: VISTA, SHOW: SHOW, CLOSING: CLOSING, get: function (id) { return SCRIPTS.hasOwnProperty(id) ? SCRIPTS[id] : null; } };
+  /*
+   * V0.70：蓋住整個畫面、一格一格畫的過場（快照 sy.kz.film = [哪一種, 參數, 第幾次]；畫法在 public/js/kannaart.js）。REEL = 每一種幾秒（伺服器等這麼久）；skip = 可以跳過
+   */
+  var FILM = { OPEN: 1, BURN: 2, PAGES: 3, RING: 4, FAR: 5, HOME: 6, SEAT: 7, WHITE: 8 };
+  var REEL = [0, 46, 1.5, 9.5, 8.5, 6, 31, 24, 15], SKIP = { 1: 1, 3: 1 };
+  var ORDER = ['winter', 'scrawl', 'kannazuki'];
+  return { SCRIPTS: SCRIPTS, FILM: FILM, REEL: REEL, SKIP: SKIP, ORDER: ORDER, POSE: POSE, ITEM: ITEM, MARK: MARK, ACT: ACT, SHOT: SHOT, VISTA: VISTA, SHOW: SHOW, CLOSING: CLOSING, get: function (id) { return SCRIPTS.hasOwnProperty(id) ? SCRIPTS[id] : null; } };
 });

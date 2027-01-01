@@ -1338,7 +1338,7 @@
   function drawBars(e, v, now, me) {
     if (PA.Kennel && PA.Kennel.hidden(e)) return;         // 坐在車裡（V0.64）：血條和名字都不畫
     if (charOf(e).boss) return;                           // Boss（V0.10）的血條在畫面上方（hud.js）
-    if (PA.Story && PA.Story.on && (!PA.Story.armed() || !charOf(e).look.foe || PA.Frontier.covered(e.x, e.y))) return;      // 劇本（V0.13）：拿著武器的時候才畫，只畫對面那一邊的；蓋在屋頂底下的不畫
+    if (PA.Story && PA.Story.on && (!PA.Story.armed() || !charOf(e).look.foe || PA.Story.covered(e.x, e.y))) return;      // 劇本（V0.13）：拿著武器的時候才畫，只畫對面那一邊的；蓋在屋頂底下的不畫
     var lift = liftOf(e), x = Math.round(e.x), y = Math.round(e.y) - riseOf(e, v, now) - lift;      // 處刑的滯空、升空（V0.9.4）：血條跟著往上
     if (PA.OperaHouse && PA.MAP.opera && PA.OperaHouse.bars(g, e, x, y)) return;      // V0.54：戴著半邊面具的敵人看不到生命，只畫一個面具記號
     // 生命條（低血量時閃爍）
@@ -1611,7 +1611,7 @@
       if (layer && sw > 0 && sh > 0) g.drawImage(layer, sx, sy, sw, sh, sx, sy, sw, sh);
 
       FX.drawGround(g, cam);
-      if (MAP.theme === 'pass' && PA.Story) PA.Story.ground(g, cam, View.w, View.h, now);      // 關隘（V0.13）：腳印、門、火焰、地上的人
+      if (PA.Story && PA.Story.themed(MAP)) PA.Story.ground(g, cam, View.w, View.h, now);      // 關隘（V0.13）：腳印、門、火焰、地上的人
       if (MAP.theme === 'yule' && PA.Yuletown) PA.Yuletown.ground(g, cam, View.w, View.h, now);      // 聖誕街區（V0.22）：彩燈、樹頂的星星、煙囪的火
       if (MAP.casino && PA.Casino) PA.Casino.ground(g, cam, View.w, View.h, now, st.ents, function (q) { var vq = st.vis[q.id]; if (vq) drawPlayer(q, vq, now); });      // 賭場（V0.56）：會動的擺設、門、帶路的箭頭
       if (MAP.tokyo && PA.Tokyo) PA.Tokyo.ground(g, cam, View.w, View.h, now);      // 東京（V0.60）：螢幕看板、倒影、行人、電車、墜落的影子
@@ -1745,7 +1745,7 @@
       if (MAP.tokyo && PA.Tokyo) PA.Tokyo.over(g, cam, View.w, View.h, now);      // 東京（V0.60）：雨、紅光、掉下去的人
       if (MAP.opera && PA.OperaHouse) PA.OperaHouse.over(g, cam, View.w, View.h, now, st.selfEnt);      // 歌劇院（V0.54）：布幕、水晶燈、碎玻璃、耐久條
       if (PA.Allure) PA.Allure.drawTop(g, cam, now, st.ents);          // 飛吻、鞭痕、愛心與黑羽、影手、光束（V0.12）
-      if (MAP.theme === 'pass' && PA.Story) PA.Story.over(g, cam, View.w, View.h, now);        // 關隘（V0.13）：屋頂、煙、霧、光、飄雪
+      if (PA.Story && PA.Story.themed(MAP)) PA.Story.over(g, cam, View.w, View.h, now);        // 關隘（V0.13）：屋頂、煙、霧、光、飄雪
       if (st.fogs && st.fogs.length) FX.drawFog(g, cam, st.fogs, st.fogNow);       // 死亡黑霧：蓋在人身上（半透明），血條和名字還看得到
 
       if (PA.Realm) PA.Realm.doubles().forEach(function (q) { var vq = st.vis[q.id]; if (vq) drawBars(q, vq, now, st.me); });      // V0.65：還留在原地的那一個也有血條

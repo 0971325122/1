@@ -3542,6 +3542,25 @@
       icon: ['w..........w', '.w...ww...w.', '..w.wwww.w..', '...wwkwww...', '...wwkkww...', 'wwwwwwkwwwww', '...wwkkww...', '...wkwwww...', '..w.wkww.w..', '.w...ww...w.', 'w....ww....w', '............']
     }, null]
   });
+  // ------------------------------------------------------------------ 劇本《神無月》的角色（V0.70，編號 54 ~ 64；圖在 public/js/shrinefolk.js，look.cast = 那個檔案裡的扮相）
+  [
+    ['st_kaze', '神氣', 'Breath', '坐在本殿裡的那一位。', 84, 'kaze', '#eef4fb', '#eef4fb', '#1a1620'],
+    ['st_miko', '巫女', 'Shrine Maiden', '山上神社的巫女。', 80, 'miko', '#f4f0e8', '#f1cdb2', '#17131c'],
+    ['st_saeki', '佐伯爺爺', 'Old Saeki', '山腳下的老人家，每個月上來一次。', 50, 'elder', '#5b5648', '#d9ac8a', '#dcd8cf'],
+    ['st_natsu', '小夏', 'Natsu', '鎮上的女孩。', 70, 'girl', '#d98a5a', '#efc4a4', '#2c1f1c'],
+    ['st_haruka', '遙', 'Haruka', '鎮上開麵包店的。', 66, 'woman', '#7c8fa0', '#ecc3a3', '#4a3026'],
+    ['st_mori', '郵差', 'Postman', '山腳下的郵差。', 66, 'man', '#3e5f86', '#dcae8c', '#241d1a'],
+    ['st_gonzo', '權藏', 'Gonzo', '住在山另一邊的獵人。', 64, 'hunter', '#6a5136', '#cf9b76', '#3a3330'],
+    ['st_deer', '神使', 'Messenger', '從出雲來的。', 60, 'deer', '#f2f0ea', '#f2f0ea', '#e2d7bd'],
+    ['st_imp', '小詭異', 'Imp', '', 74, 'imp', '#3b3a4c', '#5a5870', '#211f2c'],
+    ['st_andon', '提燈', 'Lantern', '', 60, 'andon', '#c9713a', '#f0b868', '#2a1a14'],
+    ['st_brute', '大詭異', 'Brute', '', 44, 'brute', '#4b3a44', '#6c5562', '#1d161c']
+  ].forEach(function (q) {
+    CHARACTERS.push({
+      id: q[0], name: q[1], en: q[2], npc: q[5] !== 'kaze', retired: q[5] === 'kaze', desc: q[3], stats: { hp: 100, speed: q[4] }, weapons: ['fists'], silent: q[5] === 'kaze' || q[5] === 'andon',
+      look: { cast: q[5], head: 'hair', coat: q[6], skin: q[7], hair: q[8], boots: '#2a2430', foe: q[5] === 'imp' || q[5] === 'andon' || q[5] === 'brute' }
+    });
+  });
   // ==================================================================
 
   var list = [], byId = {};

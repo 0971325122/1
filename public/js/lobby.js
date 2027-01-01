@@ -1756,11 +1756,11 @@
     return f;
   }
   function storyFields(root) {
-    var D = PA.STORY, U = PA.Story.setup, s = D.get(S.script), g = PA.Story.progress(s.id), two = storySeats() === 2, f;
-    f = storyRow('劇本', 'lobby-scripts', D.ORDER.map(function (id) { return [id, D.get(id).name]; }), S.script, function (id) { S.script = id; U.at = ''; });
+    var D = PA.STORY, U = PA.Story.setup, s = D.get(S.script), g = PA.Story.progress(s.id), two = storySeats() === 2 && !s.solo, f;
+    f = storyRow('劇本', 'lobby-scripts', D.ORDER.map(function (id) { return [id, D.get(id).name]; }), S.script, function (id) { S.script = id; U.at = ''; preview(); });
     add(f, add(h('div', 'lb-info'), h('div', null, s.blurb), h('div', 'lb-facts', s.note), g.whole ? h('div', 'lb-facts', '已完成') : null)); add(root, f);
 
-    if (!PA.SOLO) {
+    if (s.solo) { /* 只能一個人玩（V0.70）：沒有人數和暗號 */ } else if (!PA.SOLO) {
       f = storyRow('人數', 'lobby-seats', [[1, '一個人'], [2, '兩個人']], U.seats, function (n) { U.seats = n; });
       if (two) {
         var inp = h('input', 'lb-input'), row = h('div', 'lb-row'); inp.id = 'lobby-code'; inp.type = 'text'; inp.maxLength = 12; inp.placeholder = '暗號（可以不填）'; inp.value = U.code; inp.autocomplete = 'off'; inp.setAttribute('aria-label', '暗號');
@@ -1777,6 +1777,7 @@
       f = storyRow('從哪裡開始', 'lobby-scenes', [['', '從頭開始']].concat(seen), U.at, function (id) { U.at = id; });
       add(f, h('div', 'lb-info', '玩到過的地方都可以接著玩，找到的文件會帶著。從頭開始的話，文件要重新找。' + (two ? '兩個人玩的時候，從先進去的那一位選的地方開始。' : ''))); add(root, f);
     }
+    if (s.plain) return;      // 沒有「結尾過場」的選項（V0.70）
     var C = D.CLOSING; f = storyRow(C.name, 'lobby-closing', C.list, PA.Settings.data.ending, function (v) { PA.Settings.set('ending', v); });
     if (C.tips[PA.Settings.data.ending]) { var tip = h('span', 'lb-facts lb-tip', C.tips[PA.Settings.data.ending]); tip.id = 'lobby-closing-tip'; add(f.lastChild, tip); }      // 放在按鈕旁邊：手機上下面那行可能被固定在底部的「開始」蓋住
     add(f, h('div', 'lb-info', C.note)); add(root, f);

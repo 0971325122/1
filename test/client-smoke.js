@@ -1892,7 +1892,7 @@ function runHeist(touch) {
   return P;
 }
 
-// ====================================================================== V0.23：第二部劇本——大廳兩部都選得到、特寫、記事、蠟燭、數字鍵選第四個、收尾卡、繪圖量
+// ====================================================================== V0.23：第二部劇本——大廳每一部都選得到、特寫、記事、蠟燭、數字鍵選第四個、收尾卡、繪圖量
 function runScrawl(touch) {
   const errs0 = errors.length, P = makePage({ seed: SEED + 23, touch }), PA = P.PA, Net = PA.Net, S = PA.Story, { Nav } = require('../server/bots.js'), PLAY = require('../server/story-scrawl.js');
   const tag = touch ? '第二部劇本（觸控）' : '第二部劇本', hidden = (n) => P.$(n).classList.contains('hidden'), err = () => (errors[errs0] || '').split('\n')[0];
@@ -1902,7 +1902,7 @@ function runScrawl(touch) {
   const b = P.$('lobby-scripts').querySelectorAll('button').find((q) => q.textContent.indexOf(PA.STORY.SCRIPTS.scrawl.name) >= 0), both = P.$('lobby-scripts').querySelectorAll('button').length;
   if (touch) { S.progress('scrawl').sc.push(...scenes.slice(1, 3)); }
   P.click(b); P.run(2); if (touch) S.setup.at = first;
-  check(tag + '：大廳兩部都選得到，切換之後說明跟著換，沒有先列出還沒玩到的地方', both === 2 && P.doc.body.textContent.indexOf(PA.STORY.SCRIPTS.scrawl.blurb) >= 0 && P.$('lobby-scripts').querySelectorAll('button')[1].classList.contains('on') && P.doc.body.textContent.indexOf(PA.STORY.SCRIPTS.scrawl.scenes[5].name) < 0 && errors.length === errs0, err());
+  check(tag + '：大廳每一部都選得到，切換之後說明跟著換，沒有先列出還沒玩到的地方', both === PA.STORY.ORDER.length && P.doc.body.textContent.indexOf(PA.STORY.SCRIPTS.scrawl.blurb) >= 0 && P.$('lobby-scripts').querySelectorAll('button')[1].classList.contains('on') && P.doc.body.textContent.indexOf(PA.STORY.SCRIPTS.scrawl.scenes[5].name) < 0 && errors.length === errs0, err());
   P.$('join-form').dispatchEvent(makeEvent('submit', {})); P.run(40);
   check(tag + '：加入之後開演', Net.joined && S.on && S.sy && S.sy.sc === first && errors.length === errs0, err() || J(S.sy && S.sy.sc)); if (!S.sy) return;
   const cv = P.$('game'), ov = P.$('overlay'), st = () => cv.__stats.calls + cv.__stats.draws + (ov ? ov.__stats.calls + ov.__stats.draws : 0); let cur = 0, sum = 0, peak = 0, frames = 0, n = 0;
@@ -1953,6 +1953,33 @@ function runScrawl(touch) {
   }
   check(tag + '：這個模式自己一幀的繪圖呼叫平均不到 800、最多不到 4000', sum / frames < 800 && peak < 4000, '平均 ' + Math.round(sum / frames) + '、最多 ' + peak);
   console.log('    平均 ' + Math.round(sum / frames) + '、最多 ' + peak + ' 次，' + frames + ' 幀');
+}
+
+// ====================================================================== V0.70：第三部劇本——大廳、過場與跳過、四個鍵、介面、每一場都開得起來、繪圖量
+function runKanna(touch) {
+  const errs0 = errors.length, P = makePage({ seed: SEED + 70, touch }), PA = P.PA, Net = PA.Net, S = PA.Story, K = PA.Kanna, D = PA.STORY.SCRIPTS.kannazuki, FILM = PA.STORY.FILM;
+  const tag = touch ? '第三部劇本（觸控）' : '第三部劇本', err = () => (errors[errs0] || '').split('\n')[0], ok = () => errors.length === errs0, hid = (n) => P.$(n).classList.contains('hidden');
+  console.log('\n── ' + tag + '（V0.70）──');
+  P.run(5); P.click(P.doc.querySelector('[data-mode="story"]')); P.run(2); P.click(P.$('lobby-scripts').querySelectorAll('button').find((q) => q.textContent.indexOf(D.name) >= 0)); P.run(2);
+  const txt = P.doc.body.textContent; check(tag + '：大廳選得到，說明跟著換；沒有人數和結尾過場的選項，沒有先列出還沒玩到的地方', txt.indexOf(D.blurb) >= 0 && !P.$('lobby-seats') && !P.$('lobby-closing') && txt.indexOf(D.scenes[5].name) < 0 && ok(), err());
+  P.$('join-form').dispatchEvent(makeEvent('submit', {})); P.run(40); if (!S.sy) { fail(tag + '：沒有開演'); return; }
+  const cv = P.$('game'), ov = P.$('overlay'), st = () => cv.__stats.calls + cv.__stats.draws + (ov ? ov.__stats.calls + ov.__stats.draws : 0); let cur = 0, sum = 0, peak = 0, n = 0;
+  for (const [o, ks] of [[PA.Shrine, ['ground', 'over']], [S, ['ground', 'over', 'overlay', 'actor']]]) for (const k of ks) if (o[k]) { const f0 = o[k]; o[k] = function () { const a = st(), r = f0.apply(this, arguments); cur += st() - a; return r; }; }
+  const run = (c) => { for (let i = 0; i < c; i++) { cur = 0; P.run(1); n++; sum += cur; peak = Math.max(peak, cur); } }, dbg = (o) => P.dbg(Object.assign({ cmd: 'story' }, o)), kz = () => K.kz || {};
+  const tap = (q) => { if (!q) return; P.pointer(q, 'pointerdown', 9, 500, 300); run(4); P.pointer(q, 'pointerup', 9, 500, 300); run(2); }, hit = (code, i) => { if (touch) tap(P.$('kz-pow').querySelectorAll('button')[i]); else { P.key('keydown', code); run(4); P.key('keyup', code); run(2); } };
+  const next = () => { if (touch) tap(hid('st-tap') ? P.$('st-line') : P.$('st-tap')); else { P.key('keydown', 'Space'); run(1); P.key('keyup', 'Space'); } }, until = (f, max, go) => { for (let i = 0; i < max; i++) { if (f()) return true; if (i % 12 === 0) { if (go) go(); else if (S.sy.ln && S.sy.lk) next(); } run(1); } return !!f(); };
+  const film = until(() => K.film, 200), k0 = K.film && K.film.kind; run(120); const shown = !hid('kz-film'), cue = P.$('kz-film').textContent; next(); const away = until(() => !K.film && hid('kz-film') && S.sy.sc === 'kz1', 400);
+  check(tag + '：先放開場，按一下就跳過，接著開演', film && k0 === FILM.OPEN && shown && cue.indexOf('跳過') >= 0 && away && ok(), err() || J([film, k0, shown, cue, away, S.sy.sc]));
+  const free = until(() => kz().k && !S.sy.lk, 1500), card = P.text('kz-card'), mud = (kz().mu || []).length;
+  check(tag + '：左上角寫著日期和數字，四個鍵都在', free && card.indexOf(D.scenes[0].name) >= 0 && !hid('kz-pow') && P.$('kz-pow').querySelectorAll('button').length === 4 && ok(), err() || J([free, card]));
+  for (let i = 0; i < 8 && (kz().mu || []).length; i++) { const q = kz().mu[0]; dbg({ put: [q[0] / 16, q[1] / 16] }); run(3); hit('KeyC', 2); run(30); } const left = (kz().mu || []).length, lit = (kz().l || []).length; hit('KeyQ', 0); run(30); hit('KeyE', 1); run(30);
+  check(tag + '：按下去真的有作用：地上的收得掉', mud > 0 && left === 0 && ok(), err() || J([mud, left, lit]));
+  dbg({ jump: 'kz2b' }); run(60); const op = until(() => S.sy.op && S.sy.op[3] === 'talk', 9000, () => { if (S.sy.ln && S.sy.lk) next(); else if (K.film) K.skip(); }), bs = P.$('st-pick').querySelectorAll('button'), was = S.sy.op && S.sy.op[0];
+  if (op) { run(40); if (touch) tap(bs[1]); else { P.key('keydown', 'Digit2'); run(1); P.key('keyup', 'Digit2'); } } const gone = until(() => !S.sy.op || S.sy.op[0] !== was, 120);
+  check(tag + '：對話一行一個選項，選得到', op && bs.length >= 3 && P.$('st-pick').classList.contains('talk') && gone && ok(), err() || J([op, bs.length, gone]));
+  const open = []; for (const q of D.scenes) { dbg({ jump: q.id }); run(50); for (let i = 0; i < 3 && K.film; i++) { K.skip(); run(40); } for (let i = 0; i < 12; i++) { if (S.sy.ln && S.sy.lk) next(); run(20); } if (S.sy.sc === q.id && kz().d === +q.id[2] - 1) open.push(q.id); }
+  check(tag + '：十四場都開得起來，日期對，沒有出錯', open.length === D.scenes.length && ok(), err() || J(open));
+  check(tag + '：一幀的繪圖呼叫平均不到 800、最多不到 4000', sum / n < 800 && peak < 4000, '平均 ' + Math.round(sum / n) + '、最多 ' + peak);
 }
 
 // ================================================================== 巫女（V0.27）
@@ -3340,6 +3367,7 @@ if (want('hound') || want('houndkeys') || want('houndtouch')) for (const t of [f
 if (want('heist')) for (const t of [false, true]) try { runHeist(t); } catch (e) { fail('測試流程中斷（偷禮物）：' + (e.stack || e.message)); }
 if (want('king')) try { runKing(); } catch (e) { fail('測試流程中斷（食腐者之王）：' + (e.stack || e.message)); }
 if (want('boss')) for (const id of ['boss_sovereign', 'boss_brandmgr']) try { runBoss(id); } catch (e) { fail('測試流程中斷（Boss 模式）：' + (e.stack || e.message)); }
+if (want('kanna') || want('kannakeys') || want('kannatouch')) for (const t of [false, true].filter((q) => want('kanna') || want(q ? 'kannatouch' : 'kannakeys'))) try { runKanna(t); } catch (e) { fail('測試流程中斷（第三部劇本）：' + (e.stack || e.message)); }
 if (want('scrawl')) for (const t of [false, true]) try { runScrawl(t); } catch (e) { fail('測試流程中斷（第二部劇本）：' + (e.stack || e.message)); }
 if (want('story') || want('storykeys') || want('storytouch')) for (const t of [false, true].filter((q) => want('story') || want(q ? 'storytouch' : 'storykeys'))) try { runStory(t); } catch (e) { fail('測試流程中斷（劇本）：' + (e.stack || e.message)); }
 

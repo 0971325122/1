@@ -23,6 +23,7 @@
  *   kl 面板上「擊殺」那一行底下展開的名單 [名字, …]（一行一行加上去）, hz 面板上的生命當作 0,
  *   op 要他選一個 [第幾次問, 問的話（可以是空的）, [[文字, 1 = 灰的], …]]（灰的照樣點得到，點了怎樣由演出決定；多一欄 'list' = 排成一張名單）, nt 畫面上方一直留著的一行小字, vs 蓋住整個畫面的收尾動畫（第幾種；public/js/vista.js）,
  *   dc 打開的文件 [代號, 標題, 樣式, [頁…]], dl 找到的文件 [[代號, 標題, 樣式, [頁…]], …], bg 黑幕 [0～1, 幾秒, 標題, 小標, 樣子（1 = 白的、2 = 標題是一句話；沒有 = 平常的）],
+ *   kz 這一部自己要送的（劇本的 hud() 回傳的那一份；《神無月》的格式寫在 server/story-kannazuki.js 開頭，V0.70）,
  *   lk 鎖住移動, al 開放的按鍵（位元）, mv 移動速度倍率（不是 1 才有）, hd 姿勢 [[編號, 姿勢], …], bd 地上的人 [[x, y, 角色編號, 角度], …],
  *   it 手上的東西 [[編號, 代號（shared/story.js 的 ITEM）], …], mk 地上的東西 [[種類（MARK）, x, y, 角度], …], nf 不畫腳印的人 [編號, …], fc 哪幾扇門換一個樣子 [門的代號, …],
  *   sk 那一層的樣子 [裂了幾道, 縫好幾道, 練過了嗎], cu 特寫 [哪一種（SHOT）, …, 第幾次], cd 這一段還有多久 [一共幾秒, 剩幾秒, 第幾次], qt 走路沒有聲音的人 [編號, …], sf 動作有多僵 [編號, 0～3]（V0.23）,
@@ -45,7 +46,7 @@ const CODE_MAX = 12;
 const FEED_AT = [3, 5, 9, 14];             // 劇本裡吃到第幾個升一級（見 feed）
 const BACK = 0.6;                            // 往後退的時候走多快
 
-const SCRIPTS = { winter: require('./story-winter.js'), scrawl: require('./story-scrawl.js') };
+const SCRIPTS = { winter: require('./story-winter.js'), scrawl: require('./story-scrawl.js'), kannazuki: require('./story-kannazuki.js') };
 
 function turnTo(a, b, k) {
   let d = (b - a) % (Math.PI * 2);
@@ -64,7 +65,8 @@ function newState(role) {
     lock: true, allow: 0, face: null, carry: null, work: null, ask: null, pose: 0, bodies: [], chat: null,
     only: null, looks: null, view: null, item: 0, foe: false, onHurt: null, onDown: null, marks: [], faces: null,
     pick: null, stage: 0, kills: null, note: '', vista: 0, spent: false, skin: null, shot: null, timer: null,
-    breath: null, down: false, sent: null, moves: null, onFire: null, firing: false
+    breath: null, down: false, sent: null, moves: null, onFire: null, firing: false,
+    keys: null, held: 0, skip: -1                              // V0.70：keys = { 位元: 按下去的時候叫一次 }（不會真的放技能）、skip = 什麼時候按了跳過
   };
 }
 
@@ -78,7 +80,7 @@ function cleanOptions(o) {
   const def = SCRIPTS[script];
   const docs = Array.isArray(o.docs) ? o.docs.filter(d => typeof d === 'string' && (def.docIds.indexOf(d) >= 0 || (!!def.docOk && def.docOk(d)))).slice(0, 32) : [];
   return {
-    script, seats: o.seats === 2 ? 2 : 1,
+    script, seats: o.seats === 2 && !def.solo ? 2 : 1,
     code: typeof o.code === 'string' ? o.code.replace(/\s+/g, '').slice(0, CODE_MAX) : '',
     at: typeof o.at === 'string' && def.scenes.indexOf(o.at) >= 0 ? o.at : def.scenes[0],
     docs: docs.filter((d, i) => docs.indexOf(d) === i)
@@ -186,6 +188,7 @@ class Story {
     this.clock += DT;
     for (const a of this.actors.values()) this.moveActor(a);
     for (let i = 0; i < this.cos.length; i++) this.pump(this.cos[i]);
+    if (this.def.tick) this.def.tick(this);                    // V0.70：劇本自己每一格要算的
     if (this.cos.some(h => h.done)) this.cos = this.cos.filter(h => !h.done);
     if (this.main && this.main.failed) this.finish('error');
     for (const p of this.people()) this.tickPerson(p);
@@ -293,7 +296,7 @@ class Story {
     const p = this.body(key); if (!p || !p.sa) return null;
     const a = p.sa;
     a.path = this.route(p.x, p.y, x * T, y * T); a.pi = 0; a.speed = speed || 46;
-    if (a.pose !== DATA.POSE.CARRY && a.pose !== DATA.POSE.CUP) a.pose = 0;      // 搬著東西、端著碗可以走，其他姿勢要先站起來
+    if (a.pose !== DATA.POSE.CARRY && a.pose !== DATA.POSE.CUP && a.pose !== DATA.POSE.TRAY && a.pose !== DATA.POSE.MIRROR) a.pose = 0;      // 搬著東西、端著碗可以走，其他姿勢要先站起來
     return a;
   }
   *walk(key, x, y, speed) {
@@ -533,13 +536,13 @@ class Story {
 
   // ------------------------------------------------------------------ 互動
   /*
-   * 登記一個可以按 F 的地方。o: { x, y（格）或 at（跟著哪個演員）, r 多近（像素）, text 或 text(p), show(p) 這個人現在看不看得到, use(p),
+   * 登記一個可以按 F 的地方。o: { x, y（格）或 at（跟著哪個演員）或 pos()（會換位置的，回傳 [x, y] 或 null；V0.70）, r 多近（像素）, text 或 text(p), show(p) 這個人現在看不看得到, use(p),
    *   pri 優先（預設 1；說話是 0：旁邊同時有事可以做的時候先做事） }。同樣優先的選最近的；瀏覽器用一樣的規則挑出要顯示哪一個（public/js/story.js 的 nearest）
    */
   prop(id, o) { this.props.set(id, Object.assign({ id, r: 22, pri: 1 }, o)); }
   drop(id) { this.props.delete(id); }
   clearProps() { this.props.clear(); }
-  propAt(o) { if (o.at) { const q = this.body(o.at); return q && q.alive ? q : null; } return { x: o.x * T, y: o.y * T }; }
+  propAt(o) { if (o.pos) { const q = o.pos(); return q ? { x: q[0] * T, y: q[1] * T } : null; } if (o.at) { const q = this.body(o.at); return q && q.alive ? q : null; } return { x: o.x * T, y: o.y * T }; }
   propsFor(p) {
     const out = [], s = p.sy;
     if (s.lock || s.work || s.doc) return out;
@@ -577,6 +580,8 @@ class Story {
     const s = p.sy;
     if (d[0] === 'next') { if (s.line && s.line[0] === d[1]) s.next = d[1]; } else if (d[0] === 'close') { if (s.doc) this.closeDoc(p); } else if (d[0] === 'alone') this.alone();
     else if (d[0] === 'pick') { if (s.pick && !this.over && s.pick.n === d[1] && Number.isInteger(d[2]) && s.pick.opts[d[2]]) s.pick.on(d[2]); }
+    else if (d[0] === 'skip') p.sy.skip = this.clock;
+    else if (this.def.message && this.def.message(this, p, d)) return true;      // V0.70：這一部自己的訊息
     else if (d[0] === 'ending') p.ending = DATA.CLOSING.list.some(q => q[0] === d[1]) ? d[1] : undefined;
     else return false;
     return true;
@@ -607,6 +612,7 @@ class Story {
     if (this.frozen(p) || this.over) return 0;
     let b = bits & (MOVE_BITS | (s.carry || s.moves !== null ? 0 : IN.SPRINT) | s.allow);
     if (s.moves !== null) b &= ~MOVE_BITS | s.moves;
+    if (s.keys) { let down = 0; for (const k in s.keys) { const n = +k; if (b & n) { b &= ~n; down |= n; if (!(s.held & n)) { s.held |= n; s.keys[k](p); } } } s.held = down; }      // V0.70
     if (s.onFire) { const on = (b & IN.FIRE) !== 0; b &= ~IN.FIRE; if (on && !s.firing) { s.firing = true; s.onFire(p); } else if (!on) s.firing = false; }
     return b;
   }
@@ -704,6 +710,7 @@ class Story {
     if (s.faces) o.fc = s.faces;
     if (s.skin) o.sk = s.skin;
     if (s.shot) o.cu = s.shot;
+    if (this.def.hud) { const q = this.def.hud(this, p); if (q) o.kz = q; }
     if (s.timer) { if (!s.sent) s.timer.v = [s.timer.sec, r1(Math.max(0, s.timer.end - this.clock)), s.timer.v[2] + 0.5]; o.cd = s.timer.v; }      // 重新連上的人：從現在剩的開始算
     const ids = keys => keys.map(k => this.body(k)).filter(q => q && q.alive && this.visible(p, q)).map(q => q.id);
     if (w.quiet.length) { const l = ids(w.quiet); if (l.length) o.qt = l; }
@@ -726,6 +733,7 @@ class Story {
     if (d.jump) { this.jump(d.jump); }
     if (d.put) { const q = d.key ? this.body(d.key) : p; if (q) { q.x = d.put[0] * T; q.y = d.put[1] * T; q.hFrom = this.room.tick; } }
     if (d.warp) this.clock += d.warp;
+    if (this.def.debug && d.kz) this.def.debug(this, p, d.kz);
     const s = p.sy || {};
     return {
       started: this.started, over: this.over, why: this.why, clock: r2(this.clock), scene: this.world.scene, role: s.role, panel: s.panel, tasks: s.tasks, line: s.line, doc: s.doc, docs: (s.docs || []).map(x => x[0]),

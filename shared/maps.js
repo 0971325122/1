@@ -24,9 +24,9 @@
  * 座標單位是「格」（16 px），物件、重生點、物品點的座標是中心點，可以帶小數。
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./map.js'), require('./pass.js'), require('./yuletown.js'), require('./opera.js'), require('./casino.js'), require('./tokyo.js'));
-  else { root.PA = root.PA || {}; root.PA.MAPS = factory(root.PA.MAP_ENGINE, root.PA.MAP_PASS, root.PA.MAP_YULETOWN, root.PA.MAP_OPERA, root.PA.CASINO, root.PA.MAP_TOKYO); }
-})(typeof self !== 'undefined' ? self : this, function (ruins, PASS, YULETOWN, OPERA, CASINO, TOKYO) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./map.js'), require('./pass.js'), require('./yuletown.js'), require('./opera.js'), require('./casino.js'), require('./tokyo.js'), require('./shrine.js'));
+  else { root.PA = root.PA || {}; root.PA.MAPS = factory(root.PA.MAP_ENGINE, root.PA.MAP_PASS, root.PA.MAP_YULETOWN, root.PA.MAP_OPERA, root.PA.CASINO, root.PA.MAP_TOKYO, root.PA.MAP_SHRINE); }
+})(typeof self !== 'undefined' ? self : this, function (ruins, PASS, YULETOWN, OPERA, CASINO, TOKYO, SHRINE) {
   'use strict';
 
   // ---------- 各地圖共用的小工具 ----------
@@ -570,6 +570,7 @@
   // 劇本的地圖（V0.13）：用到才建
   var extra = {}, made = {};
   if (PASS) extra[PASS.id] = PASS;
+  if (SHRINE) extra[SHRINE.id] = SHRINE;            // V0.70（劇本）
   if (YULETOWN) extra[YULETOWN.id] = YULETOWN;      // V0.22「偷禮物」專用
   if (CASINO) extra[CASINO.DEF.id] = CASINO.DEF;    // V0.56「賭場」專用（四層並排放 289×188；門會開關，伺服器每個房間各一份）
   function fresh(id) {

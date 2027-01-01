@@ -65,7 +65,7 @@ const fails = g => g.st.cos.filter(h => h.failed).length;
 
   group('設定檔與保密');
   await test('劇本清單多了一部，排在後面；每一場都有名字、都對得到演出；選角色的地方照舊選不到劇本的角色', () => {
-    assert(DATA.ORDER.join() === 'winter,scrawl' && INFO.id === 'scrawl' && INFO.name && INFO.blurb && INFO.note && INFO.map === 'pass', J(INFO));
+    assert(DATA.ORDER.slice(0, 2).join() === 'winter,scrawl' && INFO.id === 'scrawl' && INFO.name && INFO.blurb && INFO.note && INFO.map === 'pass', J(INFO));
     assert(DEF.scenes.join() === INFO.scenes.map(x => x.id).join() && INFO.scenes.every(x => x.name) && new Set(DEF.scenes).size === DEF.scenes.length, DEF.scenes.join());
     assert(!DATA.get('winter').scenes.some(x => DEF.scenes.includes(x.id)), '場次代號和第一部重複');
     const c = cleanOptions({ script: 'scrawl', seats: 2, at: 'zzz' }); assert(c.script === 'scrawl' && c.at === DEF.scenes[0], J(c));
