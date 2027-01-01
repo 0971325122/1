@@ -712,7 +712,7 @@
     bastion: { duration: 5, arc: 240, moveMult: 1, range: 200, pick: 40, dashTime: 0.25, front: 22, bashDamage: 25, bashRange: 30, bashArc: 180, bashCooldown: 0.6, bashWindup: 0.1, bashActive: 0.1, bashKnockback: 340, bashStun: 0.2, bashLunge: 6, recover: 0.1 },
     onrush: { charge: 1.5, chargeMoveMult: 0.5, cancelCooldown: 1, breakCooldown: 5, range: 240, rushTime: 0.9, reach: 42, arc: 220, damage: 60, knockback: 620, stun: 1.2, wallDamage: 25, wallStun: 0.8, hang: 0.07, blastRadius: 50, blastDamage: 25, blastKnockback: 160, recover: 0.5 },
     // V0.68（如意；伺服器邏輯在 server/ruyi.js）
-    pearl: { armor: 50, taken: 0.85, reflect: 0.2, reflectDamage: 0.5, recover: 0.25 },
+    pearl: { armor: 50, taken: 0.85, reflect: 0.1, reflectDamage: 0.5, recover: 0.25 },
     rend: { need: 0.4, respawn: 20, duration: 20, recover: 0.1 },
     rage: { duration: 7, speed: 104, taken: 0.7, damageAdd: 6, attackSpeed: 1.3, force: 1.5, hitStun: 0.3, recover: 0.25 },
     // V0.53（女妖的第二組；範圍已經是十層淚水的數字，不再乘 wide）
@@ -3494,8 +3494,8 @@
     },
     skills: [{
       kind: 'pearl', name: '如意寶珠', en: 'Wish Pearl', color: '#dcebff',
-      desc: '自己和全場所有隊友各獲得一顆如意寶珠，不限距離。寶珠有 50 點特殊護甲，和一般護甲分開算，受傷時先扣它；寶珠還在時，受到的所有傷害 −15%（真實傷害也算），每次受到攻擊有 20% 機率把這一下的 50% 還給攻擊者（持續傷害不觸發）。沒有時間限制，護甲歸零就碎。再次施放只補滿，不疊加。',
-      cooldown: 20, armor: 50, taken: 0.85, reflect: 0.2, reflectDamage: 0.5,
+      desc: '自己和全場所有隊友各獲得一顆如意寶珠，不限距離。寶珠有 50 點特殊護甲，和一般護甲分開算，受傷時先扣它；寶珠還在時，受到的所有傷害 −15%（真實傷害也算），每次受到攻擊有 10% 機率把這一下的 50% 還給攻擊者（持續傷害不觸發）。沒有時間限制，護甲歸零就碎。再次施放只補滿，不疊加。',
+      cooldown: 20, armor: 50, taken: 0.85, reflect: 0.1, reflectDamage: 0.5,
       icon: ['............', '....wwww....', '..wwLLLLww..', '.wLLwwLLLLw.', '.wLwwLLLLLw.', 'wLLwLLLLLLLw', 'wLLLLLLLLLLw', '.wLLLLLLLLw.', '.wLLLLLLLLw.', '..wwLLLLww..', '....wwww....', '............']
     }, {
       kind: 'rend', name: '肝腸寸斷', en: 'Heartrend', color: '#9cc4f4',

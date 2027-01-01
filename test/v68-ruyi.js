@@ -54,7 +54,7 @@ const hurt = (room, v, a, n, o) => room.damage(v, a, n, Object.assign({ kind: 's
   await test('數值照需求；寶珠和高山流水登記成增益', () => {
     assert(!RY.test && CH.visible(false).some((c) => c.id === 'ruyi') && RY.idx === CH.get('imperial').idx + 1, '正式角色，接在禁軍後面');
     assert(RY.stats.hp === 90 && RY.stats.speed === 96 && RY.silent && RY.noArmor && RY.needMates && RY.serene, '數值、限制');
-    assert(PEARL.cooldown === 20 && PEARL.armor === 50 && PEARL.taken === 0.85 && PEARL.reflect === 0.2 && PEARL.reflectDamage === 0.5, 'Q');
+    assert(PEARL.cooldown === 20 && PEARL.armor === 50 && PEARL.taken === 0.85 && PEARL.reflect === 0.1 && PEARL.reflectDamage === 0.5, 'Q');
     assert(REND.cooldown === 60 && REND.need === 0.4 && REND.respawn === 20 && REND.duration === 20, 'E');
     const B = RY.strings; assert(B.time === 12 && B.move === 0.2 && B.guard === 0.2 && B.heal === 4 && B.haste === 2 && B.pearl === 25, '伯牙絕弦');
     for (const k of ['jd', 'srn', 'str']) assert(ST.BUFF.some((d) => d.key === k), k + ' 沒登記');
@@ -95,9 +95,9 @@ const hurt = (room, v, a, n, o) => room.damage(v, a, n, Object.assign({ kind: 's
     hurt(room, M, X, 20, { raw: true, pure: true }); assert(M.jd === 24 && lost(M) === 17, '真實傷害：' + M.jd + '、' + lost(M));
     M.armor = 0; hurt(room, M, X, 40); assert(M.jd === 0 && !M.jk && lost(M) === 27, '打碎：' + lost(M)); hurt(room, M, X, 20); assert(lost(M) === 47, '碎了之後還在減傷：' + lost(M));
   });
-  await test('兩成機率還一半；持續傷害不觸發；反彈不會再被反彈', () => {
+  await test('一成機率還一半；持續傷害不觸發；反彈不會再被反彈', () => {
     set(); tap(room, A, Q); M.yrl = 0; room.debug(X, { cmd: 'ruyi', jade: 50, luck: 0 }); hurt(room, M, X, 40); assert(M.jd === 16 && X.jd === 50 - 14 && lost(M) === 0, '反彈 17 × 0.85 = 14：' + X.jd + '、' + M.jd); X.jd = 0; X.jk = null;
-    hurt(room, M, X, 10, { nocombo: true }); assert(lost(X) === 0, '持續傷害也反彈'); M.jd = 50; M.jk = PEARL; M.yrl = -1; const rnd = Math.random; let n = 0; const T = 4000; X.hp = X.maxHp; try { for (let i = 0; i < T; i++) { M.jd = 50; M.jk = PEARL; const h = X.hp; hurt(room, M, X, 10); if (X.hp < h) { n++; X.hp = X.maxHp; } } } finally { Math.random = rnd; } assert(n / T > 0.17 && n / T < 0.23, '機率 ' + n / T);
+    hurt(room, M, X, 10, { nocombo: true }); assert(lost(X) === 0, '持續傷害也反彈'); M.jd = 50; M.jk = PEARL; M.yrl = -1; const rnd = Math.random; let n = 0; const T = 4000; X.hp = X.maxHp; try { for (let i = 0; i < T; i++) { M.jd = 50; M.jk = PEARL; const h = X.hp; hurt(room, M, X, 10); if (X.hp < h) { n++; X.hp = X.maxHp; } } } finally { Math.random = rnd; } assert(n / T > 0.08 && n / T < 0.12, '機率 ' + n / T);
   });
 
   group('伯牙絕弦');

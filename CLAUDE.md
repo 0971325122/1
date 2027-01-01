@@ -202,7 +202,7 @@
   - 隊友的寶珠不管多遠都送給畫面（HUD 用），敵人只看得到視野裡的；偽裝的人在 `maskFor` 換成化名。
 - 測試：`test/v68-ruyi.js`（`npm run test:ruyi`，11 項）、`test/v68-ruyi-bots.js`（`npm run test:ruyi2`，11 項）。
 - 電腦與夢魘：`server/ruyibot.js`（簡單、普通、困難）、`server/mind-ruyi.js`（數字在 `KNOB`）、`server/playbook-ruyi.js`。**`server/` 最外層不要用 `process`**：單機版在瀏覽器會整個載不起來（這次又遇到一次；`RY_KNOB` 由 `tools/bots-clash.js` 設）。之後新的正式角色：`playbook-ruyi.js` 的兩張表各補一筆，而且新角色的 playbook 要排在它前面載入，不然「新角色對如意」會漏掉。
-- 量勝率：`node tools/bots-clash.js <角色> 3 240 <種子>`（每隊 8 個人就把 3 換成 8）。真的團隊擊倒賽，一場大約打滿六分鐘，所以比 `tools/bots.js team` 慢很多；結果在 `CHANGELOG.md`。**8 對 8 有他的那一隊 120 場全勝**，原因是寶珠（全隊每人 50，人越多總量越大），要不要調等使用者決定。
+- 量勝率：`node tools/bots-clash.js <角色> 3 240 <種子>`（每隊 8 個人就把 3 換成 8）。真的團隊擊倒賽，一場大約打滿六分鐘，所以比 `tools/bots.js team` 慢很多；結果在 `CHANGELOG.md`。**8 對 8 有他的那一隊 120 場全勝**，原因是寶珠的護甲和受傷 −15%（全隊都有，人越多總量越大）；反彈機率照使用者的話從 20% 調到 10%（數字是製作端定的，還沒確認），量過對勝率幾乎沒有影響，連完全不反彈也一樣全勝。只把護甲減到 20 仍贏九成，要再調等使用者決定。
 - 選角動畫 `tools/stage/ruyi.js`：不用立體模型，人形也是膠囊的輪廓。
 - 角色圖：`public/js/ruyi.js`（`PA.Ruyi`，34 個姿勢）。沒有打光：身體是一節一節的膠囊，算每個像素離輪廓多遠——裡面全白、外面三階藍白的光。`solid` 只有身體，不含光。身體本來就全白，所以 `sprites.js` 裡它的「閃白」是淡藍的。
 - 畫面：`public/js/qin.js`（`PA.Qin`）。沒有影子（腳下一圈很淡的光）；團隊擊倒賽不插背旗（`clash.js` 的 `bare`），只有腳下的圈。
