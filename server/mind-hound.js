@@ -13,7 +13,7 @@
  *   隊友是獵犬
  *     boardHear  聽到車叫人上車：血少、離得近、上得去的人走到車尾上車（boardStep 接手走位）
  *   對手是獵犬
- *     carFlank   正面有裝甲：在它正面的近戰繞到車尾；它還沒加速的時候貼上去
+ *     carFlank   有正面裝甲的車（V0.64.6 起獵犬沒有了）：在它正面的近戰繞到車尾；它還沒加速的時候貼上去
  *     houndPick  看到車上有人（車尾亮著燈）：先打那一輛，喊隊友集火
  */
 const CFG = require('../shared/config.js');
@@ -144,7 +144,7 @@ P.boardStep = function (now) {
 // ---------------------------------------------------------------- 對手是獵犬
 // 我在它正面（車頭 120° 裡）、又是近戰：繞到車尾。它還沒加速（速度不到 40）就直接貼上去
 P.carFlank = function (f, pl, now) {
-  const t = f.t; if (!t.car || this.arm.gun || pl.id === 'retreat' || pl.id === 'last' || f.d > 300 || f.d < 34) return;
+  const t = f.t; if (!t.car || !(t.c && t.c.frontArmor) || this.arm.gun || pl.id === 'retreat' || pl.id === 'last' || f.d > 300 || f.d < 34) return;
   const h = t.car[0], front = Math.abs(adiff(f.ang + Math.PI, h)) < EDGE;
   if (!front) return;
   if (Math.abs(t.car[1]) < 40 && f.d < 120) { pl.sprint = 1; return; }      // 還沒動起來：衝上去

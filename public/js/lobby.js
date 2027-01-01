@@ -1320,7 +1320,7 @@
         if (r[1].desc) add(b, h('div', 'lb-desc', r[1].desc)); add(b, statLine(r[2])); add(info, b);
       });
     }
-    if (c.vehicle) {                                           // 獵犬的駕駛、全速、兩個被動（V0.64）
+    if (c.vehicle) {                                           // 獵犬的駕駛、全速、被動（V0.64）
       var vh0 = c.vehicle, fa0 = c.frontArmor;
       [['vehicle', vh0, [['車身', '長 ' + num(vh0.len) + '、寬 ' + num(vh0.wid) + ' px；被打到的範圍就是車身（跟著車頭轉），撞牆照直徑 ' + num(vh0.wid) + ' px 的圓算——兩格寬的門過得去'],
         ['速度', '最高 ' + num(c.stats.speed) + ' px/s，靜止到全速 ' + num(vh0.accelTime) + ' 秒；倒車最高 ' + num(vh0.reverse * c.stats.speed) + '。沒有衝刺、不看體力'],
@@ -1927,7 +1927,7 @@
       // V0.12：有註解的被動（角色資料的 note）自己一行，註解直接放在名稱正下方（字比較大、粗體、有底色）；其他的照舊列在同一行
       var lp = lurePassives(c), noted = lp.filter(function (x) { return !!x.note; });
       var pas = [c.passive, c.resist, c.war, c.plating, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim, c.pierce, c.rally, c.domain, c.oath, c.relic, c.laststand, c.rider, c.headless, c.pact, c.flay, c.scales, c.omen, c.terror, c.gifts, c.offering, c.sense, c.hell, c.luck, c.ties, c.foresee, c.fickle, c.mask, c.grace, c.moths, c.tears, c.wyrm, c.dragonkin, c.dragonscale, c.frontArmor, c.positronic].concat(lp.filter(function (x) { return !x.note; })).filter(Boolean).map(function (x) { return x.name; });
-      add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : (c.test ? '沒有主動技能' : '主動技能：無'))), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (pas.length && (lp.length || c.curse || c.shade || c.wither || c.reclaim || c.pierce || c.rally || c.domain || c.oath || c.relic || c.laststand || c.rider || c.headless || c.pact || c.terror || c.offering || c.ties || c.moths || c.fickle || c.wyrm || c.frontArmor || (c.resist && c.resist.anchor)) ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
+      add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : (c.test ? '沒有主動技能' : '主動技能：無'))), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (pas.length && (lp.length || c.curse || c.shade || c.wither || c.reclaim || c.pierce || c.rally || c.domain || c.oath || c.relic || c.laststand || c.rider || c.headless || c.pact || c.terror || c.offering || c.ties || c.moths || c.fickle || c.wyrm || c.frontArmor || c.positronic || (c.resist && c.resist.anchor)) ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
       noted.forEach(function (x) { add(b, h('span', 'lb-card-sub', '被動：' + x.name), nameNote(x, 'card')); });
       add(r0, b);
     });

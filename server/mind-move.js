@@ -174,14 +174,14 @@ P.walk = function (now) {
 };
 /*
  * V0.64：開車打人的走位。上面那一套是替「兩隻腳」算的——往旁邊閃一步、繞半圈——車做不到，硬照做只會把側面轉給對手。
- * 正在跟看得到的對手打、身邊沒有要躲的東西的時候改成：太遠就往他開，太近就倒車，距離剛好就停下來（手會把車頭轉向準心，正面有裝甲）。
+ * 正在跟看得到的對手打、身邊沒有要躲的東西的時候改成：太遠就往他開，太近就倒車，距離剛好就停下來（手會把車頭轉向準心）。
  * 要撤、要繞路、要躲範圍招的時候照原本的（那些是沿著路線走，車開得了）。
  */
 const CAR_FIGHT = new Set(['press', 'poke', 'wait', 'feint', 'bait', 'combo', 'finish', 'farm', 'jump', 'ambush']);
 P.carWalk = function (c, now) {
   const pl = this.plan, f = c.T, m = this.look.me;
   if (this.houndHalt(now)) { this.di = 0; this.run = 0; this.moveBits = 0; return; }
-  if (!f || !f.los || !f.seen || pl.free > 0 || c.zones.length || !CAR_FIGHT.has(pl.id)) return;      // 不看 kick：車閃不掉子彈，橫著躲只會把沒有裝甲的側面轉過去
+  if (!f || !f.los || !f.seen || pl.free > 0 || c.zones.length || !CAR_FIGHT.has(pl.id)) return;      // 不看 kick：車閃不掉子彈，橫著躲只會露出比較長的側面
   const b = pl.band || [170, 330], lo = b[0], hi = Math.max(b[1], lo + 30);
   const di = f.d > hi ? dirOf(f.x - m.x, f.y - m.y) : f.d < lo ? dirOf(m.x - f.x, m.y - f.y) : 0;
   if (di !== this.di) this.diAt = now;
@@ -191,7 +191,7 @@ P.carWalk = function (c, now) {
 P.tryWay = function (c, di, run, now, back) {
   if (now < this.kick && di !== this.kickD) return -1e9;
   const moved = this.lay(di, run, 0); let base = (this.rnd() - 0.5) * 0.02 - (run ? c.cost : 0);
-  if (c.car !== null && di) { const q = Math.abs(adiff((di - 1) * Math.PI / 4, c.car)); base -= Math.min(q, Math.PI - q) * 0.09; }      // V0.64：開車——往前、往後最順，橫著走要先轉車身（側面沒有裝甲）
+  if (c.car !== null && di) { const q = Math.abs(adiff((di - 1) * Math.PI / 4, c.car)); base -= Math.min(q, Math.PI - q) * 0.09; }      // V0.64：開車——往前、往後最順，橫著走要先轉車身
   if (di === this.di) base += (run === this.run ? 0.04 : 0.025) + (now - this.diAt < STEADY ? KEEP : 0);
   if (di && moved < this.spd * (run ? CFG.SPRINT_MULT : 1) * S * SH * 0.4) base -= 0.12;                                     // 撞在牆上
   c.di = di; c.run = run; let v = base + this.judge(c, now);

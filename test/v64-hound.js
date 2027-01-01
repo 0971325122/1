@@ -80,7 +80,7 @@ const OX = 200, OY = 480;        // 牆的左邊、下面一大片空地
       assert(V.len === 52 && V.wid === 26 && V.accelTime === 3 && Math.abs(V.reverse * 120 - 50) < 0.01 && V.sight === 1.3, '車輛 ' + J(V).slice(0, 200));
       assert(V.boost.speed === 160 && V.boost.time === 2 && V.boost.cooldown === 10, '全速');
       assert(HD.stats.body.car && HD.stats.body.walk === 13 && HD.stats.body.r === 13 && HD.stats.body.half === 13, '撞牆直徑 26 的圓、受擊的長條');
-      assert(HD.frontArmor.arc === 120 && HD.frontArmor.taken === 0.5 && HD.positronic, '被動');
+      assert(!HD.frontArmor && HD.positronic, '被動');
       assert(GUN.damage === 12 && GUN.range === 520 && GUN.sight === 1.2 && GUN.guide && GUN.cooldown === 0.4 && GUN.shell.blast === 36 && GUN.shell.burn.damage === 9 && GUN.shell.burn.time === 3 && GUN.spool.after === 1.5 && GUN.spool.cooldown === 0.2 && !GUN.spool.heat && GUN.noAmmo && GUN.charOnly === 'hound', '自動砲');
       assert(MSL.mag === 4 && MSL.damage === 50 && MSL.range === 650 && MSL.reload === 6 && MSL.missile.lock === 0.35 && MSL.missile.blast === 60 && MSL.sight === 1.2 && MSL.missile.minLock === 80, '飛彈');
       assert(SMK.kind === 'smokeshot' && SMK.charges === 6 && SMK.gap === 0.3 && SMK.range === 250 && SMK.radius === 55 && SMK.duration === 6 && SMK.cooldown === 20, 'Q');
@@ -161,20 +161,15 @@ const OX = 200, OY = 480;        // 牆的左邊、下面一大片空地
       assert(A.snap.me.car && A.snap.me.car.length >= 16 && Math.abs(A.snap.me.car[0] - A.ch) < 0.01, '快照的 me.car');
     });
 
-    group('正面裝甲與正子腦');
-    await test('車頭方向 120° 內 −50%：正面 20 → 10，側面、車尾 20；看車身不看砲塔', () => {
-      set(); A.maxHp = A.hp = 500;
-      assert(hit(room, A, X, 20, Math.PI) === 10, '正面'); assert(hit(room, A, X, 20, Math.PI + 55 * Math.PI / 180) === 10, '偏 55°'); assert(hit(room, A, X, 20, Math.PI + 65 * Math.PI / 180) === 20, '偏 65°');
-      assert(hit(room, A, X, 20, Math.PI / 2) === 20, '側面'); assert(hit(room, A, X, 20, 0) === 20, '車尾');
-      A.in.aim = Math.PI; run(room, 2); assert(hit(room, A, X, 20, Math.PI) === 10 && hit(room, A, X, 20, 0) === 20, '砲塔轉了之後變了');
-      hd(room, A, { ch: Math.PI / 2 }); assert(hit(room, A, X, 20, -Math.PI / 2) === 10 && hit(room, A, X, 20, Math.PI) === 20, '車身轉了之後沒跟著變');
-      run(room, 1); A.evs.length = 0; hd(room, A, { ch: 0 }); hit(room, A, X, 20, Math.PI); hit(room, A, X, 20, 0); run(room, 1); const es = ev(A, 'Aar'); assert(es.length === 2 && es[0][5] === 1 && es[1][5] === 0, '火花的事件 ' + J(es));
-      assert(hit(room, A, X, 20, Math.PI, { kind: 'explosion' }) === 10 && hit(room, A, X, 20, Math.PI, { kind: 'skill' }) === 10 && hit(room, A, X, 20, Math.PI, { kind: 'melee' }) === 10, '爆炸、技能、近戰也算');
-      assert(hit(room, A, X, 20, Math.PI, { pure: true, nocombo: true }) === 20, '持續傷害不算正面');
+    group('沒有正面裝甲；正子腦');
+    await test('沒有正面裝甲（V0.64.6）：正面、側面、車尾都是全額', () => {
+      set(); A.maxHp = A.hp = 500; for (const d of [Math.PI, Math.PI / 2, 0]) assert(hit(room, A, X, 20, d) === 20, '方向 ' + d);
+      for (const kind of ['explosion', 'skill', 'melee']) assert(hit(room, A, X, 20, Math.PI, { kind }) === 20, kind);
+      run(room, 1); A.evs.length = 0; hit(room, A, X, 20, Math.PI); run(room, 1); const es = ev(A, 'Aar'); assert(es.length === 1 && es[0][5] === 0, '火花的事件 ' + J(es));
     });
-    await test('真的開槍：站在正前方的人打它只有一半，繞到車尾才是全額；受擊的形狀跟著車身（車頭車尾長、兩側窄）', () => {
+    await test('真的開槍：從正前方打和從車尾打一樣痛；受擊的形狀跟著車身（車頭車尾長、兩側窄）', () => {
       const shots = (x, y, aim) => { set([[x, y]]); as(room, X, 't_gun64'); place(room, X, x, y, aim); A.maxHp = A.hp = 500; A.hp = 500; X.in.bits = IN.FIRE; run(room, 2); X.in.bits = 0; run(room, sec(0.6)); return 500 - A.hp; };
-      const front = shots(OX + 120, OY, Math.PI), rear = shots(OX - 120, OY, 0); assert(front > 0 && rear === front * 2, '正面 ' + front + '、車尾 ' + rear);
+      const front = shots(OX + 120, OY, Math.PI), rear = shots(OX - 120, OY, 0); assert(front > 0 && rear === front, '正面 ' + front + '、車尾 ' + rear);
       // 車頭前面 22 px 的地方打得到（長條），側面 22 px 打不到
       const graze = (dx, dy, aim) => { set([[OX + dx, OY + dy]]); as(room, X, 't_gun64'); place(room, X, OX + dx, OY + dy, aim); A.maxHp = A.hp = 500; X.in.bits = IN.FIRE; run(room, 2); X.in.bits = 0; run(room, sec(0.5)); return 500 - A.hp; };
       assert(graze(22, -100, Math.PI / 2) > 0, '車頭前段沒打到'); assert(graze(-22, -100, Math.PI / 2) > 0, '車尾後段沒打到'); assert(graze(0, -100, Math.PI / 2) > 0, '車身中間沒打到');

@@ -515,7 +515,7 @@
  *           accelTime 靜止到全速幾秒、brake 煞車（px/s²）、coast 放開油門每秒慢多少、reverse 倒車的最高速度（px/s）、turn / turnFast 原地／全速時每秒轉幾度、
  *           grip / gripFast 慢／快的時候側滑每秒消掉多少（越小越滑）、crash / crashSpeed 撞牆損失超過幾成速度、而且撞掉的速度超過多少（px/s）就整個歸零（旁邊有路可以繞的不算）、scrape 踩著油門擦牆時速度上限降多少、keep / slideK 繞過小障礙物時往前的速度留幾成、往旁邊滑多快（車速的幾倍）、slide / assist 被小障礙物或門框擋住時，左右 assist px 內有路就用 slide 的速度靠過去、sight 視野是別人的幾倍；
  *           boost（空白鍵）= { speed 最高速度, time 幾秒, cooldown, accel 加速是平常的幾倍 }。不能衝刺、不會被擊退
- *   frontArmor 被動「正面裝甲」：車頭方向 arc 度內打過來的傷害 ×(1 − taken)；看車身、不看砲塔
+ *   frontArmor 被動「正面裝甲」：車頭方向 arc 度內打過來的傷害 ×(1 − taken)；看車身、不看砲塔。V0.64.6 起沒有角色用（獵犬拿掉了），機制留著
  *   positronic 被動「正子腦」：免疫恐懼、魅惑、混亂、流血、中毒（清單在 server/hound.js 的 IMMUNE）
  *   技能 kind: 'smokeshot' 往準心射一顆煙霧彈（charges 顆、gap 兩顆最少隔幾秒、range / minRange、flight 飛幾秒、radius / duration 煙幕、reveal 多近就看得穿）：
  *             全部射完才開始冷卻，冷卻完一次補滿。自己人看得穿；
@@ -3258,7 +3258,7 @@
       max: 30, taken: 0.6, slow: 0.15, regen: 10, wave: 0.12
     }
   });
-  // 「獵犬」（正式角色，V0.64）：正子腦步兵戰車 A-01。輔助／主攻手——射程和射速是優勢，生命很少；車頭方向有裝甲，側面和車尾沒有。
+  // 「獵犬」（正式角色，V0.64）：正子腦步兵戰車 A-01。輔助／主攻手——射程和射速是優勢，生命很少（V0.64.6 起沒有正面裝甲，使用者要求）。
   //   使用者指定的：生命 50、最高移速 120、駕駛的手感（W/S 前進後退、A/D 轉向、靜止到全速約 3 秒、倒車 50、側滑、撞牆歸零、擠開人）、空白鍵全速、
   //   兩個被動、兩把武器的數字、Q 煙霧彈和 E 開啟後門的數字、外觀；其餘（製作端定的，包括整個 C「標定」）列在 CHANGELOG.md 的 V0.64。
   //   伺服器邏輯在 server/hound.js；角色圖 public/js/hound.js、特效 public/js/kennel.js。
@@ -3285,11 +3285,6 @@
         desc: '空白鍵：2 秒內最高速度提高到 160 px/s，加速也變快。冷卻 10 秒。',
         speed: 160, time: 2, cooldown: 10, accel: 2.5
       }
-    },
-    frontArmor: {
-      name: '正面裝甲', en: 'Frontal Armor', color: '#9aa3b2',
-      desc: '車頭方向 120° 內打過來的傷害 −50%；側面和車尾沒有。看的是車身朝哪裡，不是砲塔。',
-      arc: 120, taken: 0.5
     },
     positronic: {
       name: '正子腦', en: 'Positronic Brain', color: '#5cff7a',

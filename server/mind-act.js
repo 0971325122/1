@@ -119,7 +119,7 @@ P.makePlan = function (now) {
     this.situation(f, pl, now);
     if (this.look.pods.length) this.bandBold(pl, now);      // V0.48：快到從頭再奏
     if (B.plan) B.plan(this, f, pl, now);
-    if (f.t.car) this.carFlank(f, pl, now);                 // V0.64：對手是車——在它正面的近戰繞到車尾
+    if (f.t.car) this.carFlank(f, pl, now);                 // V0.64：對手是有正面裝甲的車——在它正面的近戰繞到車尾
     if (f.t.fl & FL.INVULN && f.t.c.moths) this.ch.said = { id: 'wait', why: 'notme' };      // V0.53：「我不在此處」
     if (f.t.fl & FL.INVULN) { const R = f.arm.gun ? 90 : f.arm.R; pl.id = 'wait'; pl.band = [R + 50, R + 150]; pl.wB = 0.35; pl.wG = 0.1; }      // 剛重生、施放中無敵：打了也沒用，先拉開
     else if (!AWAY.has(pl.id) && pl.id !== 'last') this.tactic(f, pl, vs, kill || this.ch.rush);

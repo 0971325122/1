@@ -414,7 +414,7 @@ class Bot {
 
   /*
    * V0.64：開車。電腦想的還是「往哪個方向走」（八個方向的按鍵，或 follow() 記下來的確切方向 carAng），這裡換成 W／S／A／D。
-   * 沒有要走的時候把車頭轉向目標：正面有裝甲、側面和車尾沒有。要退開的時候 carSteer 會直接倒車，車頭照樣對著敵人。
+   * 沒有要走的時候把車頭轉向目標：這樣要退開、要往前都不用再轉。要退開的時候 carSteer 會直接倒車，車頭照樣對著敵人。
    */
   carBits(bits) {
     const p = this.p, q = this.target && this.target.alive ? this.target : null;
@@ -858,7 +858,7 @@ class Bot {
         move = null;
         bits |= IN.ALT;                         // 狙擊槍：站穩瞄準
       } else {
-        move = p.car ? null : this.strafe(toQ, now);      // V0.64：車不橫著走（側面沒有裝甲）——停下來把車頭對著他（send 的 carBits）
+        move = p.car ? null : this.strafe(toQ, now);      // V0.64：車不橫著走——停下來把車頭對著他（send 的 carBits）
       }
       if (p.car && now < this.retreatUntil && now >= p.car.boostAt && !(this.prevBits & IN.FLY)) bits |= IN.FLY;      // 要撤了就開全速
       // 開火
