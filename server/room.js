@@ -1420,7 +1420,7 @@ class Room {
   // ------------------------------------------------------------------ 技能（V0.7 起 Q / E / C 由角色決定）
   // 兩次攻擊的間隔：武器的 cooldown 除以角色被動給的攻擊速度倍率（沒有被動就是原本的值）；飢餓狂暴中的槍再除以它的射速倍率
   attackCd(p, w) {
-    let s = (p.pm ? p.pm.attackSpeed : 1) * p.hg.attackSpeedMult;      // V0.44：無止境的飢餓第 2 級起變慢
+    let s = (p.pm ? p.pm.attackSpeed : 1) * p.hg.attackSpeedMult;      // V0.44：無止境的飢餓的攻擊速度（V0.64.7 起溫迪戈沒有這一項）
     if (p.frz && w.type === 'gun') s *= p.frz.k.fireRate;
     if (p.gd) s *= this.brandMods(p).attackSpeed;       // V0.9.5：「保存神域」的攻擊速度
     if (p.zas !== 1) s *= p.zas;                         // V0.10：Boss 這個階段的攻擊速度

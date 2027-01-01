@@ -155,7 +155,7 @@
   function shownAs(e) { return PA.CHARACTERS.at(e.ch || 0); }      // 這個人「看起來」是哪個角色（V0.17：穿著皮的自己、隊友和真的角色不一樣）——畫面上的小特效看這個
   function hungerLvOf(e) { return PA.CHARACTERS.hungerOfBits(shownAs(e), e.ps || 0); }
   // 這位玩家的「超速進擊」設定（盾擊的時間、距離）；角色沒有就用預設值
-  var BASH_DEF = { bashWindup: 0.06, bashActive: 0.08, bashRange: 22 };
+  var BASH_DEF = { bashWindup: 0.06, bashActive: 0.08, bashRange: 22, bashArc: 110 };
   function bashOf(id) { return PA.CHARACTERS.skillOfKind(charOfId(id), 'onslaught') || BASH_DEF; }
   // V0.13（劇本）：畫面在 public/js/story.js。沒在演的時候 drama() = null
   var ST = PA.Story;
@@ -1927,7 +1927,7 @@
     if (v.swingBash) {                                     // 盾擊（超速進擊中）：盾前一圈冰藍的衝擊
       var bk = bashOf(e.id), br = bk.bashRange * hm.rangeMult * 0.6;
       FX.bash(e.x + Math.cos(e.aim) * br, e.y + Math.sin(e.aim) * br, e.aim, false);
-      FX.arc(function () { return posOf(e.id); }, e.aim - 0.95, e.aim + 0.95, br + 8, 0.16, '#dff4ff', 3, { th: 6, t: 0.5 });      // V0.30：盾面推出去的一道冰弧
+      FX.arc(function () { return posOf(e.id); }, e.aim - bk.bashArc * Math.PI / 360, e.aim + bk.bashArc * Math.PI / 360, br + 8, 0.16, '#dff4ff', 3, { th: 6, t: 0.5 });      // V0.30：盾面推出去的一道冰弧
       return;
     }
     var style = Render.styleOf(sw), step = sw.chain && sw.chain[v.swingStep], extra = step && step.arc ? step.arc : 0;

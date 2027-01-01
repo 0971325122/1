@@ -90,7 +90,7 @@ const mods = (lv) => CH.hungerMods(HG, lv);
     assert(DV.heal === 0.5, '食人巫術：恢復 50%：' + DV.heal);
     assert(HG && HG.name === '無止境的飢餓' && T.map((t) => t.at).join() === '3,6,10,15', '無止境的飢餓：3／6／10／15 人：' + JSON.stringify(T.map((t) => t.at)));
     assert(T[0].hpAdd === 50 && T[0].heal === 0.7, '3 人：最大生命 +50、恢復 70%：' + JSON.stringify(T[0]));
-    assert(T[1].size === 0.25 && T[1].range === 0.2 && T[1].damageAdd === 10 && T[1].moveAdd === -0.1 && T[1].attackSpeed === -0.2 && HG.anchor === 2, '6 人：體型 +25%、範圍 +20%、傷害 +10、移速 −10%、攻速 −20%、不動的目標：' + JSON.stringify(T[1]));
+    assert(T[1].size === 0.25 && T[1].range === 0.2 && T[1].damageAdd === 10 && T[1].moveAdd === -0.1 && T[1].attackSpeed === 0 && HG.anchor === 2, '6 人：體型 +25%、範圍 +20%、傷害 +10、移速 −10%、攻速不變、不動的目標：' + JSON.stringify(T[1]));
     assert(T[2].size === 0.1 && T[2].moveAdd === 0.15 && T[2].regen === 2 && T[2].calmRegen === 4 && HG.calm === 5 && T[2].hurlDamage === 0 && T[2].hurlRange === 0.5 && T[2].hurlBlastDamage === 10 && T[2].hurlBlastRange === 0.2 && T[2].hurlZoom === 1.5, '10 人：體型 +10%、移速 +15%、恢復 2（脫戰 +4）、毀滅之戟：' + JSON.stringify(T[2]));
     assert(T[3].size === 0.1 && T[3].range === 0.15 && T[3].damageAdd === 15 && T[3].hpAdd === 50 && T[3].moveAdd === -0.05 && T[2].taken === 0.3 && T[3].taken === 0, '15 人：體型 +10%、範圍 +15%、傷害 +15、生命 +50、移速 −5%、減傷 30%：' + JSON.stringify(T[3]));
     assert(GN && GN.kind === 'gnaw' && GN.key === 'E' && GN.name === '食人巫術' && GN.level === 4 && GN.hpFrac === 0.8 && GN.damageAdd === 15 && GN.heal === 0.3, '主動食人巫術（E，第 4 級解鎖、80%、回 30%）：' + JSON.stringify(GN));
@@ -114,7 +114,7 @@ const mods = (lv) => CH.hungerMods(HG, lv);
     const want = [[150, 200, 200, 200, 250], [72, 72, 65, 76, 72], [38, 38, 48, 48, 63], [120, 120, 130, 130, 250], [60, 60, 70, 80, 95], [60, 60, 70, 70, 85]];
     want.forEach((w, i) => assert(rows.map((r) => r[i]).join() === w.join(), '第 ' + (i + 1) + ' 列：' + rows.map((r) => r[i])));
     const h3 = CH.hurlStats(HU, mods(3)); near(h3.range, 450, 1e-6, '射程'); near(h3.blastRadius, 72, 1e-6, '衝擊波'); near(h3.frostRadius, 72, 1e-6, '寒氣'); assert(HU.hitRadius === 14, '判定半徑');
-    near(HB.cooldown / mods(2).attackSpeedMult, 0.94, 0.005, '普攻間隔'); near(ON.bashCooldown / mods(2).attackSpeedMult, 0.69, 0.005, '盾擊間隔');
+    for (const lv of [1, 2, 3, 4]) assert(mods(lv).attackSpeedMult === 1, '第 ' + lv + ' 級的攻擊速度變了');      // V0.64.7：第 2 級不再變慢
     return rows.map((r) => r.join('/')).join('　');
   });
   await test('寫錯的設定會報錯：舊的 after／hpBonus、沒有食人巫術的飢餓、門檻重複、主動食人巫術的等級超過、超速進擊放兩個', () => {
@@ -424,6 +424,17 @@ const mods = (lv) => CH.hungerMods(HG, lv);
     const b1 = B.hp; A.in.bits = IN.FIRE; run(room, 2); A.in.bits = 0; run(room, sec(ON.bashWindup + ON.bashActive) + 3);
     assert(b1 - B.hp === ON.bashDamage + mods(4).damageAdd, d + ' px 也撞得到：' + (b1 - B.hp));
     return '盾擊 ' + (b0 - B.hp) + '，' + d + ' px 撞得到';
+  });
+  await test('盾擊的判定（V0.64.7）：30 px、180°；前方偏 70°、正前方 33 px 都撞得到，偏 110°、50 px 撞不到', () => {
+    assert(ON.bashRange === 30 && ON.bashArc === 180 && ON.bashActive === 0.14, '設定');
+    const at = (d, deg) => {
+      setChar(B, 't_tank2'); duel(20); room.debug(A, { cmd: 'cd0' }); tap(IN.SKILL3); run(room, 2);
+      room.debug(A, { cmd: 'tp', x: LX, y: LY }); room.debug(B, { cmd: 'tp', x: LX + Math.cos(deg * Math.PI / 180) * d, y: LY + Math.sin(deg * Math.PI / 180) * d }); run(room, 2);
+      const b0 = B.hp; A.in.bits = IN.FIRE; run(room, 2); A.in.bits = 0; run(room, sec(ON.bashWindup + ON.bashActive) + 3); return b0 - B.hp;
+    };
+    assert(at(18, 70) === ON.bashDamage && at(18, -70) === ON.bashDamage, '偏 70° 沒撞到'); assert(at(33, 0) === ON.bashDamage, '33 px 沒撞到');
+    assert(at(18, 110) === 0, '偏 110° 不該撞到'); assert(at(50, 0) === 0, '50 px 不該撞到');
+    return '18 px 處撞得到的最大角度：' + [50, 60, 70, 75, 80, 85, 90, 100].filter((g) => at(18, g) > 0).pop() + '°；正前方最遠 ' + [30, 34, 38, 42, 46].filter((d) => at(d, 0) > 0).pop() + ' px';
   });
   await test('期間不能放其他技能（Q 毀滅之戟、E 食人巫術）；投擲物照丟', () => {
     setChar(B, 't_tank2'); duel(16, { lv: 4 }); room.debug(A, { cmd: 'cd0' });

@@ -1120,8 +1120,8 @@
         anchor: 2,              // V0.11：第 2 級起是「不動的目標」——強制擊飛（杜拉罕的衝撞）撞不動、不會被它暈眩，衝撞在他面前停下
         tiers: [
           { at: 3, desc: '最大生命 +50；食人巫術的恢復量提高到 70%', hpAdd: 50, heal: 0.7 },
-          // V0.44：變大也變慢——移速 −10%、普攻和盾擊的間隔 ÷ 0.8（0.75 → 0.94 秒、0.55 → 0.69 秒）
-          { at: 6, desc: '體型 +25%，攻擊範圍 +20%，所有攻擊傷害 +10；移速 −10%，攻擊速度 −20%', size: 0.25, range: 0.2, damageAdd: 10, moveAdd: -0.1, attackSpeed: -0.2 },
+          // V0.44：變大也變慢——移速 −10%（原本攻擊速度也 −20%，V0.64.7 使用者要求拿掉）
+          { at: 6, desc: '體型 +25%，攻擊範圍 +20%，所有攻擊傷害 +10；移速 −10%', size: 0.25, range: 0.2, damageAdd: 10, moveAdd: -0.1 },
           // 毀滅之戟：最遠 300 → 450 px、衝擊 +10 傷害、衝擊和寒氣的半徑 60 → 72 px；射程超出平常的畫面，所以蓄力時視野放大
           { at: 10, desc: '體型再 +10%，移速 +15%，每秒恢復 2 生命，脫戰後再 +4；毀滅之戟射程 +50%、衝擊波傷害 +10、範圍 +20%；受到的傷害 −30%', size: 0.1, moveAdd: 0.15, regen: 2, calmRegen: 4, hurlRange: 0.5, hurlBlastDamage: 10, hurlBlastRange: 0.2, hurlZoom: 1.5, taken: 0.3 },
           { at: 15, desc: '體型再 +10%，攻擊範圍再 +15%，所有傷害再 +15，最大生命再 +50；移速 −5%；毀滅之戟直接命中 250 傷害、衝擊和寒氣的半徑 140 px；解鎖主動技能「食人巫術」（E）', size: 0.1, range: 0.15, damageAdd: 15, hpAdd: 50, moveAdd: -0.05, hurlFinal: 250, hurlRadius: 140, hurlRuin: 1 }
@@ -1181,10 +1181,10 @@
         bashDamage: 30,         // 盾擊的傷害
         bashKnockback: 320,     // 盾擊的擊退（大約把人撞開 35 px）
         bashStun: 0,            // 盾擊不暈眩
-        bashRange: 22,          // 盾擊打得到多遠（比長戟短很多）
-        bashArc: 110,           // 盾擊的角度
+        bashRange: 30,          // 盾擊打得到多遠（比長戟短很多；V0.64.7 22 → 30）
+        bashArc: 180,           // 盾擊的角度（V0.64.7 110 → 180，和舉盾一樣；往前衝的時候旁邊的人會落到後面，所以實際比這個窄）
         bashCooldown: 0.55,     // 兩次盾擊的間隔
-        bashWindup: 0.06, bashActive: 0.08,
+        bashWindup: 0.06, bashActive: 0.14,      // 判定時間 V0.64.7 0.08 → 0.14：往前衝的途中碰到的人也算
         bashLunge: 10,          // 盾擊時往前衝 10 px
         icon: ['......ooooo.', 'cc...oGGGGgo', '.....oGwGGgo', 'ccc..oGGGGgo', '.....oGGRGgo', 'cccc.oGRRRgo', '.....oGGRGgo', 'ccc..oGGGGgo', '.....oGGGGgo', 'cc....oGGgo.', '.......ogo..', '........o...']
       }]
