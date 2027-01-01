@@ -87,7 +87,7 @@
 - V0.67.1：禁軍的選角動畫改過（`VERSION` 0.67.1）。使用者 2027-01-01 附截圖說「盾牌上的紋路只要龍頭，待機畫面用這個即可」：盾面只留龍頭、待機停在石階頂端的剪影（只有眼縫和龍眼是紅的）。之後改他的動畫要維持這兩點。使用者同意後 commit `2c6381d`、快轉推到 main，Render 部署 0.67.1：`/healthz` 回報 0.67.1，主頁、`/?solo`、`/solo/sim.js`、`/api/leaderboard?sort=wave` 回 200，215 個檔案和 commit 裡的一樣（用 Node 比對）。
 - V0.68：正式角色「如意」（`VERSION` 0.68.0），分三批給使用者看。使用者 2027-01-01 直接在對話裡貼了需求（原話在下面的「V0.68 需求」），在分支 `claude/ruyi`（worktree `.claude/worktrees/ruyi`）製作。現在接在 `2c6381d`（V0.67.1）後面，可以直接快轉推到 main。第一批（外觀）使用者看過後回「可以」；第二批（被動與技能）回「可以，開始做第三批」；第三批（特效、選角、夢魘、勝率）做完，6 條細節在 `CHANGELOG.md` 的 V0.68，**還沒確認**。使用者說「上線」（2027-01-01，直接在這個對話裡說的）：快轉推到 GitHub 的 main（`2c6381d` → `5b5c48c`，六個 commit），Render 部署 0.68.0。`/healthz` 回報 0.68.0；主頁、`/?solo`、`/solo/sim.js`、`/api/leaderboard?sort=wave` 回 200，線上的 219 個檔案（public、shared）和 commit 裡的一樣，`server/`、`tools/`、`test/`、`docs/private/`、`CLAUDE.md` 都讀不到（404；用 Node 抓下來比對）。另外用內建瀏覽器開線上的 `/?solo`，用如意進團隊擊倒賽放了一次肝腸寸斷，沒有錯誤（沒有打完一場）。推的時候沒有動主資料夾的本機 main 和別的分支。這幾句是部署後才補的，只改文件所以沒有 push，等下一版一起推。
 - V0.68.1：禁軍的第二技能組和兩個新被動（`VERSION` 0.68.1）。使用者 2027-01-01 在同一個對話裡貼的需求（原話在下面的「V0.68.1 需求」），在分支 `claude/imperial-set2`（同一個 worktree，從 `2c6381d` 開始）製作。原本做成 0.67.2；要推的時候 main 已經多了「如意」V0.68（`5b5c48c`），rebase 接上去、改成 0.68.1。角色圖的新姿勢由子代理畫。製作端定的 11 條在 `CHANGELOG.md` 的 V0.68.1，列給使用者並問要不要部署，使用者回「是」（2027-01-01），**已確認**。
-- V0.69：新模式「奪旗」（`VERSION` 0.69.0）。使用者 2027-01-01 直接在如意的對話裡貼的需求（原話在下面的「V0.69 需求」），在分支 `claude/capture-flag`（worktree 用的是 `.claude/worktrees/ruyi`，從 V0.68.1 的 `262be0c` 開始）製作，可以直接快轉推到 main。製作端定的 14 條在 `CHANGELOG.md` 的 V0.69，**還沒確認**；還沒 push。
+- V0.69：新模式「奪旗」（`VERSION` 0.69.0）。使用者 2027-01-01 直接在如意的對話裡貼的需求（原話在下面的「V0.69 需求」），在分支 `claude/capture-flag`（worktree 用的是 `.claude/worktrees/ruyi`，從 V0.68.1 的 `262be0c` 開始）製作，可以直接快轉推到 main。製作端定的 14 條在 `CHANGELOG.md` 的 V0.69；列給使用者，問「這 14 條照這版定，並把 V0.69 推到 main 部署上線嗎？」，使用者回「是」（2027-01-01，直接在這個對話裡說的），**已確認**。快轉推到 GitHub 的 main（`262be0c` → `a3ac10a`，六個 commit），Render 部署 0.69.0。`/healthz` 回報 0.69.0、資料庫結構版本 12（Turso）；主頁、`/?solo`、`/solo/sim.js`、`/api/leaderboard?sort=wave` 回 200，線上的 220 個檔案（public、shared）和 commit 裡的一樣，`server/`、`tools/`、`test/`、`docs/private/`、`CLAUDE.md` 都讀不到（404；用 Node 抓下來比對）。另外用內建瀏覽器開線上的 `/?solo` 進了一場奪旗，沒有錯誤（沒有打完一場）。推的時候沒有動主資料夾的本機 main 和別的分支。這幾句部署紀錄是部署後才補的，只改文件所以沒有 push，等下一版一起推。
 
 ## 線上與部署
 
@@ -194,7 +194,7 @@
 
 ## 奪旗模式（V0.69）
 
-- 使用者的原話在下面的「V0.69 需求」。製作端定的在 `CHANGELOG.md` 的 V0.69，還沒確認。
+- 使用者的原話在下面的「V0.69 需求」。製作端定的在 `CHANGELOG.md` 的 V0.69，已確認。
 - 伺服器 `server/ctf.js`（規則、事件、快照寫在開頭；繼承 `teams.js`），`room.ctf` = 這個模式，`room.sides` 也是它。數字和每張地圖的旗台在 `shared/modes.js` 的 `ctf`；**加新的對戰地圖要在 `stands` 補兩座旗台**，`test/v69-ctf.js` 會量兩邊到中央的距離、旁邊夠不夠空、車開不開得到。
 - **「身上帶著東西」的接點改成兩隊模式共用**：`this.sides.spill(p, 原因)`、`slow(p)`、`laden(p)`、`spills(技能)`、`sees(p, 事件)`（預設什麼都不做，寫在 `teams.js`）。之後加會飛、瞬移的招式照樣寫 `if (this.sides) this.sides.spill(p, 1)`，偷禮物和奪旗都有效；給電腦看的 kind 加在 `heist.js` 的 `AIR_KINDS`（奪旗多的在 `ctf.js`）和 `mind-flag.js`、`mind-mode.js` 的 `SPILL`。測試會讓每個角色把每個鍵按一遍，旗子跟著人跳就不過。
 - 電腦：`server/flagbot.js`（簡單、普通、困難；和 `heistbot.js` 同一種接法）、`server/maggot.js` 的一段、夢魘 `server/mind-flag.js`（`mind-mode.js` 的 `objective`／`errand`／`goalBoost`／`spills`／`load` 轉過去；數字在 `KNOB`）。指揮邏輯（`mind-lead.js`）在這個模式不啟動。
