@@ -36,7 +36,7 @@
  *     thrust 1 刺出去（數字 = 刺中誰，0 = 沒中；第 7、8 個：方向、刺了多遠）
  *     giggle 1 笑出來（數字 = 打中幾人；第 7 ~ 9 個：x, y, 半徑）
  *     pop    5 開始蓄力（數字 = 幾秒；第 7 個：目標）、1 炸開（數字 = 目標）、4 中斷（數字 = 原因：1 自己被控制、2 目標不在了、3 快感不夠了、4 太遠、5 自己倒下；第 7 個：目標）、
- *            0 沒有可以放的對象
+ *            0 沒有可以放的對象（數字 2 = 準心指著的人有「月長石」，不能當目標；V0.66）
  *     climax 1 引爆（數字 = 引爆了幾人；第 7 ~ 9 個：x, y, 半徑）、0 = 附近沒有滿層的人
  * 快照：
  *   msg.bl  [[誰, 快感幾層, 還剩幾秒, 狂喜與戒斷：0 沒有 / 1 前半 / 2 後半], …]      看得到的人和自己
@@ -127,7 +127,7 @@ function install(Room, T) {
     const u = uidOf(k, slot), key = cdKey(k, slot), B = p.chr.thrill;
     if (k.kind === 'pop') {
       const q = this.popTarget(p, k, now);
-      if (!q) { ev(0, 0); return true; }                  // 沒有對象：不進冷卻
+      if (!q) { ev(0, this.popMoon ? 2 : 0); return true; }      // 沒有對象：不進冷卻（數字 2 = 準心指著的人有月長石，V0.66）
       if (p.invulnUntil > now) p.invulnUntil = now;
       p.acc.wu.charskill = (p.acc.wu.charskill || 0) + 1; p.reloadEnd = 0; p.blocking = false; p.swing = null;
       p.ccd[key] = now + k.cooldown;
@@ -175,8 +175,9 @@ function install(Room, T) {
   // 準心指著的、滿層的敵人：離「自己到準心那一段」不超過 pick，分數 = 離那一段多遠 + 離準心多遠 × 0.25（和開幕找目標一樣）。不看牆
   P.popTarget = function (p, k, now) {
     const B = p.chr.thrill, ad = p.aimD > 0 ? Math.min(p.aimD, k.range) : k.range, ux = Math.cos(p.aim), uy = Math.sin(p.aim), ax = p.x + ux * ad, ay = p.y + uy * ad;
-    let best = null, bs = 1e9;
+    let best = null, bs = 1e9; this.popMoon = false;
     for (const q of this.roseFoes(p, p.x, p.y, k.range)) {
+      if (this.moonProof && this.moonProof(q)) { const mn = this.nearLine(q, p.x, p.y, ux, uy, ad), ml = Math.max(0, Math.min(ad, (mn.x - p.x) * ux + (mn.y - p.y) * uy)); if (Math.hypot(mn.x - p.x - ux * ml, mn.y - p.y - uy * ml) <= k.pick + PR) { this.popMoon = true; this.moonNote(q, 6, now); } continue; }      // V0.66：月長石——不能當目標
       if (!q.bls || q.bls.n < B.need || now < q.invulnUntil || (this.tk && this.tkSafe(q)) || (this.casino && this.casino.safe(q, p))) continue;
       const qn = this.nearLine(q, p.x, p.y, ux, uy, ad), dx = qn.x - p.x, dy = qn.y - p.y, along = Math.max(0, Math.min(ad, dx * ux + dy * uy)), sd = Math.hypot(dx - ux * along, dy - uy * along);
       if (sd > k.pick + PR) continue;

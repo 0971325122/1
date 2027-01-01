@@ -533,6 +533,17 @@
  *           'ramp' 車尾的斜坡門（openTime 開關各幾秒、seats 幾個位子、openSpeed 門開著的最高速度、door 車尾多近算走進來；下車的人 armor 護甲、haste 移速、hasteTime 幾秒、
  *             hasteLock 同一個人幾秒一次；eject 車毀時乘客各受多少傷害）；沒有隊友的模式改成自動維修（repairTime 停車幾秒、repairHeal 回多少、repairCooldown）；
  *           'designate' 標定準心指著的敵人（range、pick 準心要多近、duration；lockMult 飛彈鎖定他的時間乘多少）
+ *   ---- V0.66（月面騎士這一類；伺服器邏輯在 server/lunar.js，機制、事件、快照格式寫在那個檔案開頭）----
+ *   luster  資源「光澤」：max 上限（進場、重生都是滿的）、regen 沒舉盾時每秒回多少、murky 歸零後「混濁」幾秒、back 混濁結束回到多少。
+ *           混濁期間盾不能吸收法術、moonstone 和 calmfield 兩個被動失效。武器的 luster = 真的砍到一個人回多少
+ *   moonstone 被動「月長石」：免疫恐懼（逃跑）、魅惑、混亂、驚惶，不消耗光澤；快感、蝴蝶這種層數照樣疊、引爆照樣受傷，附帶的混亂和特殊效果無效
+ *   calmfield 被動「精神穩定場」：radius 內的隊友受到的恐懼、魅惑、混亂、驚惶時間 × cut（多個不疊加）；敵方小型召喚物每秒受 summon 傷害（tick 每幾秒算一次）
+ *   技能 kind: 'decon' 前方 arc 度、range 內的敵人（牆擋得住）致盲 blind 秒、沉默 mute 秒（沿用震懾），沒有傷害；正在蓄力、吟唱、引導、持續施放的法術中斷。cost 耗多少光澤；
+ *           'escalate' 躍向準心（range 最遠、leapTime 騰空幾秒、騰空中打不到），落地後鎖定 lock 內最近的敵人打六下：h1 ~ h6 每一下在落地後第幾秒（build() 整理成 hits）、
+ *             damage 前五下、lastDamage 最後一下、stagger 每一下的硬直、knockback 最後一下踹多遠、holdDist 貼著對方多遠、reach 對方離開多遠就中斷；
+ *             落點沒有敵人只當位移，冷卻改成 emptyCooldown；
+ *           'transfix' 按住瞄準（沒有時間限制）、放開擲出長槍：range、width 多寬、damage 真實傷害、speed 飛多快；穿過所有牆，貫穿路徑上所有敵人。
+ *             draw 抽槍展開要幾秒（這之前放開會等展開完才擲出）、viewZoom、holdMoveMult、cancelCooldown 右鍵取消、breakCooldown 被暈眩、沉默、抓住打斷、hum 同一個人幾秒聽到一次低鳴
  *   ---- V0.36（神父這一類；伺服器邏輯在 server/priest.js，機制、事件、快照格式寫在那個檔案開頭）----
  *   unshaken 固有能力「不受動搖」：免疫負面效果與強制效果（直接傷害照常）。name、en、desc、color；flash 同一個人最快幾秒顯示一次「無效」
  *   close   被動：自己的每一次命中附加釘——nailTime 一根釘持續幾秒（再命中重新計時）、need 滿幾根觸發 Close、time 關閉一項功能幾秒；nailName 釘的名字
@@ -572,7 +583,7 @@
   // 預設數值：和 shared/config.js 的 MAX_HP、BASE_SPEED、STAMINA_* 相同（V0.3 以前每個人都是這組）
   var BASE_STATS = { hp: 100, speed: 80, stamina: 100, staminaRegen: 24, staminaDrain: 36, hitR: 6 };      // hitR（V0.9.4）= shared/config.js 的 HIT_R
   var BASE_LOOK = { head: null, skin: null, hair: null, boots: null, pack: null, accent: null, build: 1, coat: null, longCoat: null, hoses: null, sheath: null, cape: null, lining: null, size: 1, plate: null, robe: null, float: null, rags: null, reach: null, souls: null, tall: null, shirt: null, vest: null, vestTrim: null, pants: null, cig: null, pockets: null, trim: null, knight: null, glow: null, flame: null };      // flame（V0.16）：槍身上火焰的顏色
-  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak', 'wolf', 'regal', 'headless', 'succubus', 'marksman', 'skinwalker', 'serpent', 'yulefiend', 'miko', 'fortuna', 'priest', 'phantom', 'goliath', 'maestro', 'paragon', 'banshee', 'rose', 'lindworm', 'hound'];      // 'headless'（V0.11 杜拉罕）：沒有頭，頸部的斷口冒著火（48×48 的圖，public/js/rider.js）；'succubus'（V0.12 魅魔，public/js/lilim.js）；'marksman'（V0.16 魔彈射手，public/js/marksman.js）
+  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak', 'wolf', 'regal', 'headless', 'succubus', 'marksman', 'skinwalker', 'serpent', 'yulefiend', 'miko', 'fortuna', 'priest', 'phantom', 'goliath', 'maestro', 'paragon', 'banshee', 'rose', 'lindworm', 'hound', 'lunar'];      // 'headless'（V0.11 杜拉罕）：沒有頭，頸部的斷口冒著火（48×48 的圖，public/js/rider.js）；'succubus'（V0.12 魅魔，public/js/lilim.js）；'marksman'（V0.16 魔彈射手，public/js/marksman.js）
   // 每一種技能的欄位與預設值
   // V0.9.5：'crusade'（衝鋒連錘）和 'sever'（它的強化版）欄位一樣；pin* / leap* / slam* 填 0 就沒有那一段
   var CRUSADE_DEF = {
@@ -688,6 +699,10 @@
     smokeshot: { charges: 6, gap: 0.3, range: 250, minRange: 30, radius: 55, duration: 6, flight: 0.45, reveal: 20 },
     ramp: { openTime: 0.5, seats: 2, openSpeed: 60, armor: 20, haste: 0.2, hasteTime: 3, hasteLock: 12, eject: 30, door: 12, repairTime: 3, repairHeal: 20, repairCooldown: 20 },
     designate: { range: 520, pick: 60, duration: 8, lockMult: 0.5 },
+    // V0.66（月面騎士；伺服器邏輯在 server/lunar.js）
+    decon: { cost: 25, range: 150, arc: 90, blind: 3, mute: 3, recover: 0.3 },
+    escalate: { range: 170, leapTime: 0.4, lock: 60, h1: 0.1, h2: 0.32, h3: 0.52, h4: 0.7, h5: 0.85, h6: 1.1, damage: 10, lastDamage: 20, stagger: 0.24, knockback: 320, holdDist: 18, reach: 84, emptyCooldown: 7, recover: 0.15 },
+    transfix: { range: 900, width: 7, damage: 150, speed: 1500, draw: 0.4, viewZoom: 2, holdMoveMult: 0.4, cancelCooldown: 1, breakCooldown: 5, hum: 1.5, recover: 0.35 },
     // V0.53（女妖的第二組；範圍已經是十層淚水的數字，不再乘 wide）
     resound: { radius: 180, confuse: 2, stun: 0.8 },
     rewrite: { absent: 3, radius: 200, boonTime: 5, boonMin: 2, boonMax: 3, move: 0.2, haste: 0.2, dealt: 0.15, taken: 0.2, regen: 5 },
@@ -725,7 +740,8 @@
     condole: '黑蝶', lament: '白蝶', keening: '哭聲',
     resound: '迴響', rewrite: '改寫', stillsong: '噪音',
     thrust: '直刺', giggle: '笑聲', pop: '處決', climax: '引爆',
-    smokeshot: '煙霧', ramp: '後門', designate: '標定'
+    smokeshot: '煙霧', ramp: '後門', designate: '標定',
+    decon: '強光', escalate: '連擊', transfix: '擲槍'
   };
   var KIND_COLORS = {
     dash: '#9fe8ff', heal: '#8fffb0', buff: '#f2c037', blast: '#ff8a3c', collapse: '#8c1220', bloodnight: '#c8102e', hurl: '#9fd8ff', empower: '#ff2a3c', transfuse: '#ff6b7a', frenzy: '#ff1f3d', gnaw: '#c8102e', onslaught: '#9fd8ff',
@@ -750,7 +766,8 @@
     condole: '#8a2036', lament: '#bfe4ff', keening: '#cfd6ea',
     resound: '#7fd4ea', rewrite: '#e6d9ff', stillsong: '#eef2f8',
     thrust: '#6fbf5a', giggle: '#f2b632', pop: '#e5484d', climax: '#ff8fb0',
-    smokeshot: '#c9d3e6', ramp: '#5cff7a', designate: '#5cff7a'
+    smokeshot: '#c9d3e6', ramp: '#5cff7a', designate: '#5cff7a',
+    decon: '#f4f8ff', escalate: '#9aa3b5', transfix: '#bcd8ff'
   };
   // 附屬技能（aux，按 V）的種類與預設值；被動「古老巫術」「陰影」的預設值
   // flue（V0.21）：鑽到自己放的煙囪（目的地由瀏覽器的選單送來，見 server/yulefiend.js 的 pickFlue）
@@ -3349,6 +3366,54 @@
       icon: ['.....ee.....', '.....ee.....', '...eeeeee...', '..ee....ee..', '..e..rr..e..', 'eee.rwwr.eee', 'eee.rwwr.eee', '..e..rr..e..', '..ee....ee..', '...eeeeee...', '.....ee.....', '.....ee.....']
     }]
   });
+  // ------------------------------------------------------------------
+  // 「月面騎士」（正式角色，V0.66）：坦克／盾衛。舉盾擋普攻、用「光澤」吸收法術；強光打斷施法；躍進去打一套；長槍穿牆。
+  //   使用者指定的：生命 115、移速 +15%、光澤的數字、劍盾的數字、兩個被動、Q／E／C 的數字、外觀；其餘（製作端定的）列在 CHANGELOG.md 的 V0.66。
+  //   伺服器邏輯在 server/lunar.js；角色圖 public/js/lunar.js、特效 public/js/moonlit.js。
+  //   清單的編號接在獵犬後面（新角色只能加在最後）。
+  CHARACTERS.push({
+    id: 'lunarknight', name: '月面騎士', en: 'Lunar Knight',
+    desc: '十三區的騎士。深灰色的制服式輕甲剪裁俐落，沒有任何紋飾；胸口一顆乳白色的月長石，盾面上也鑲著一顆，背後收著一把摺疊長槍。月長石亮著的時候泛藍白光，任何想鑽進腦袋裡的東西都會被它照散；光用完了它就變得混濁，他也只剩一面普通的盾。他說話像在唸作業程序。',
+    stats: { hp: 115, speed: 92 },                       // 生命 115；移速 = 80 × 1.15
+    weapons: ['moonblade'],
+    look: {
+      head: 'lunar', tall: true,
+      coat: '#3b3f4a', lining: '#2a2d36', trim: '#6b7385',      // 輕甲、暗面、甲片邊緣的亮線
+      skin: '#7d879a', hair: '#2b2a30',                    // skin = 臉上的鋼面甲（不露臉）、頭髮
+      vest: '#dfe6ee', vestTrim: '#9aa3b5',                // 月長石、劍和槍的鋼
+      pants: '#30333d', boots: '#1e2028', accent: '#bcd8ff', glow: '#eef4ff'
+    },
+    luster: {
+      name: '光澤', en: 'Luster', color: '#bcd8ff',
+      desc: '月長石的亮度。上限 100，進場全滿。沒舉盾時每秒回復 4，劍每砍中一個人回復 5。歸零時進入「混濁」4 秒：盾不能吸收法術，「月長石」和「精神穩定場」失效；結束後回到 30。',
+      max: 100, regen: 4, murky: 4, back: 30
+    },
+    moonstone: {
+      name: '月長石', en: 'Moonstone', color: '#eef4ff',
+      desc: '免疫恐懼、魅惑、混亂、驚惶，不消耗光澤。暈眩、定身、緩速照樣有效。快感、蝴蝶這類層數照樣疊在身上、引爆照樣受傷，但附帶的混亂和特殊效果無效。混濁時失效。'
+    },
+    calmfield: {
+      name: '精神穩定場', en: 'Stabilizing Field', color: '#bcd8ff',
+      desc: '半徑 90 px 內的隊友受到的恐懼、魅惑、混亂、驚惶時間減半（多名月面騎士不疊加）；範圍內敵方的小型召喚物每秒受到 15 傷害。地上一圈很淡的月光，混濁時熄滅。',
+      radius: 90, cut: 0.5, summon: 15, tick: 0.5
+    },
+    skills: [{
+      kind: 'decon', name: '有害物清除程序', en: 'Decontamination Procedure', color: '#f4f8ff',
+      desc: '舉起月長石，瞬間爆出冷白強光：前方 90°、150 px，牆擋得住。範圍內的敵人致盲並沉默 3 秒，沒有傷害；正在蓄力、吟唱、引導或持續施放的法術立刻中斷（已經射出去的不受影響）。消耗 25 光澤，光澤不夠放不出來。Boss 不受影響。',
+      cooldown: 16, cost: 25, range: 150, arc: 90, blind: 3, mute: 3,
+      icon: ['w....ww....w', '.w...ww...w.', '..w.wUUw.w..', '...wUwwUw...', '..wUwwwwUw..', 'wwUwwwwwwUww', 'wwUwwwwwwUww', '..wUwwwwUw..', '...wUwwUw...', '..w.wUUw.w..', '.w...GG...w.', 'w....GG....w']
+    }, {
+      kind: 'escalate', name: '武力升級程序', en: 'Escalation of Force', color: '#9aa3b5',
+      desc: '躍向準心的位置（最遠 170 px，騰空 0.4 秒，騰空時打不到）。落地後鎖定 60 px 內最近的一名敵人，1.1 秒內打完一套：兩刀、肘擊、膝撞、反手一刀，最後迴旋踢把人踹飛——前五下各 10 傷害，最後一下 20，每一下都有短硬直。只有騰空時無敵；連擊中被暈眩或抓住會中斷。落點沒有敵人就只當位移，冷卻改成 7 秒。',
+      cooldown: 14, range: 170, leapTime: 0.4, lock: 60, damage: 10, lastDamage: 20, emptyCooldown: 7,
+      icon: ['.........ww.', '........wGw.', '..kk...wGw..', '.kssk.wGw...', '.kssk.Gw....', '..kkkkk.....', '.kgggkkk....', '.kggk..kk.w.', '..kgk...kw..', '.kk.kk..w...', 'kk...kk.....', '...w.w.w....']
+    }, {
+      kind: 'transfix', name: '貫穿', en: 'Transfix', color: '#bcd8ff',
+      desc: '按住：抽出背後的長槍展開、舉槍瞄準（沒有時間限制），只有自己看得到整條路徑，視野放大，移速 ×0.4。放開：擲出——射程 900 px，穿過所有牆和掩體，貫穿路徑上所有敵人，每人 150 真實傷害（無視護甲、盾牌和減傷）。右鍵取消，冷卻 1 秒；被暈眩、沉默、抓住會中斷，冷卻 5 秒。敵人看不到瞄準線，但看得到槍尖的月光和舉槍的姿勢；被瞄準線掃到的人會聽到一聲低鳴。分層的地圖只打得到同一層。',
+      cooldown: 60, range: 900, width: 7, damage: 150, speed: 1500, draw: 0.4, viewZoom: 2, holdMoveMult: 0.4, cancelCooldown: 1, breakCooldown: 5,
+      icon: ['..........ww', '.........wUw', '........wUw.', '..kk...wUw..', '..kk..wUw...', '..kk.wUw....', '..kkwUw.....', '..kwUwk.....', '..wUwkk.....', '.wUw.kk.....', 'wUw..kk.....', 'ww...kk.....']
+    }]
+  });
   // ==================================================================
 
   var list = [], byId = {};
@@ -3359,7 +3424,7 @@
   // 返始詠嘆調（V0.48；指揮台的 aria）：第四首，不在 Q／E／C 裡，從頭再奏之後短按 V 演奏
   var ARIA = { duration: 45 };
   function ariaOf(a) { var o = { kind: 'aria', piece: 4, name: (a && a.name) || '返始詠嘆調', en: (a && a.en) || '', desc: (a && a.desc) || '', color: color(a && a.color) || '#efe6c8' }, f; for (f in ARIA) o[f] = num(a && a[f], ARIA[f], 0, 1000); o.duration = Math.max(0.5, o.duration); return o; }
-  var ONE_PER_CHAR = { behead: true, hurl: true, bloodnight: true, onslaught: true, rite: true, doom: true, assault: true, vow: true, proclaim: true, haze: true, wrath: true, envy: true, seeker: true, downpour: true, seventh: true, mimic: true, shed: true, chimney: true, maw: true, yulenight: true, kagura: true, kekkai: true, harae: true, homura: true, muga: true, sanzen: true, guide: true, utter: true, amend: true, unbind: true, orbit: true, furioso: true, sortie: true, champion: true, adagio: true, moderato: true, presto: true, pop: true, smokeshot: true, ramp: true, designate: true, condole: true, lament: true, keening: true, resound: true, rewrite: true, stillsong: true, judgment: true, torment: true, erase: true };      // 這幾種技能一個角色最多一個（狀態只有一份）
+  var ONE_PER_CHAR = { decon: true, escalate: true, transfix: true, behead: true, hurl: true, bloodnight: true, onslaught: true, rite: true, doom: true, assault: true, vow: true, proclaim: true, haze: true, wrath: true, envy: true, seeker: true, downpour: true, seventh: true, mimic: true, shed: true, chimney: true, maw: true, yulenight: true, kagura: true, kekkai: true, harae: true, homura: true, muga: true, sanzen: true, guide: true, utter: true, amend: true, unbind: true, orbit: true, furioso: true, sortie: true, champion: true, adagio: true, moderato: true, presto: true, pop: true, smokeshot: true, ramp: true, designate: true, condole: true, lament: true, keening: true, resound: true, rewrite: true, stillsong: true, judgment: true, torment: true, erase: true };      // 這幾種技能一個角色最多一個（狀態只有一份）
   function num(v, d, lo, hi) { v = typeof v === 'number' && isFinite(v) ? v : d; return Math.max(lo, Math.min(hi, v)); }
   function str(v, d) { return typeof v === 'string' && v ? v : d; }
   function color(v) { return typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : null; }
@@ -3464,6 +3529,7 @@
       wyrm: null, dragonkin: null, dragonscale: null,                              // V0.63
       nonlinear: null, paradigm: null, converge: null,                             // V0.65
       vehicle: null, frontArmor: null, positronic: null,                           // V0.64
+      luster: null, moonstone: null, calmfield: null,                              // V0.66
       duty: null, diesirae: null,                                                  // V0.36 第二批
       admin: null,                                                                 // V0.36.2：擁有者專屬被動（管理員參考書、控制台）
       weapons: weapons,
@@ -3938,6 +4004,12 @@
     }
     if (fa0 && typeof fa0 === 'object') c.frontArmor = { name: str(fa0.name, '正面裝甲'), en: str(fa0.en, ''), desc: str(fa0.desc, ''), color: color(fa0.color) || '#9aa3b2', arc: num(fa0.arc, 120, 1, 360), taken: num(fa0.taken, 0.5, 0, 1) };
     if (po0 && typeof po0 === 'object') c.positronic = { name: str(po0.name, '正子腦'), en: str(po0.en, ''), desc: str(po0.desc, ''), color: color(po0.color) || '#5cff7a' };
+    // V0.66（月面騎士這一類）：luster（光澤）、moonstone（月長石）、calmfield（精神穩定場）
+    var lu0 = raw.luster, ms0 = raw.moonstone, cf0 = raw.calmfield;
+    if (lu0 && typeof lu0 === 'object') c.luster = { name: str(lu0.name, '光澤'), en: str(lu0.en, ''), desc: str(lu0.desc, ''), color: color(lu0.color) || '#bcd8ff', max: Math.round(num(lu0.max, 100, 1, 9999)), regen: num(lu0.regen, 4, 0, 1000), murky: num(lu0.murky, 4, 0.1, 600), back: Math.round(num(lu0.back, 30, 1, 9999)) };
+    if (c.luster) c.luster.back = Math.min(c.luster.max, c.luster.back);
+    if (ms0 && typeof ms0 === 'object') { if (!c.luster) throw new Error('角色「' + raw.id + '」的 moonstone 要搭配 luster（混濁時失效）'); c.moonstone = { name: str(ms0.name, '月長石'), en: str(ms0.en, ''), desc: str(ms0.desc, ''), color: color(ms0.color) || '#eef4ff' }; }
+    if (cf0 && typeof cf0 === 'object') c.calmfield = { name: str(cf0.name, '精神穩定場'), en: str(cf0.en, ''), desc: str(cf0.desc, ''), color: color(cf0.color) || '#bcd8ff', radius: num(cf0.radius, 90, 8, 2000), cut: num(cf0.cut, 0.5, 0, 1), summon: num(cf0.summon, 15, 0, 10000), tick: num(cf0.tick, 0.5, 0.05, 10) };
     // V0.51（女妖這一類）：被動 moths（四散之蝶）、tears（女妖巫術）
     var mo0 = raw.moths, te0 = raw.tears, mf0;
     if (mo0 && typeof mo0 === 'object') {
@@ -4204,6 +4276,14 @@
           out.openCap = Math.min(1, out.openSpeed / c.stats.speed);           // 門開著時最高速度乘多少（shared/map.js 的 eq.cap）
         }
         if (k.kind === 'designate') { out.range = Math.max(8, out.range); out.pick = Math.max(4, out.pick); out.duration = Math.max(0.2, out.duration); out.lockMult = Math.max(0.05, Math.min(1, out.lockMult)); }
+        // V0.66（月面騎士）
+        if (k.kind === 'decon') { if (!c.luster) throw new Error('角色「' + raw.id + "」的技能 'decon' 要搭配 luster（它消耗光澤）"); out.cost = Math.round(Math.min(out.cost, c.luster.max)); out.range = Math.max(8, out.range); out.arc = Math.max(1, Math.min(360, out.arc)); }
+        if (k.kind === 'escalate') {
+          out.range = Math.max(8, out.range); out.leapTime = Math.max(0.05, Math.min(5, out.leapTime)); out.lock = Math.max(8, out.lock); out.reach = Math.max(out.lock, out.reach); out.emptyCooldown = Math.min(out.cooldown, out.emptyCooldown);
+          out.hits = [out.h1, out.h2, out.h3, out.h4, out.h5, out.h6].sort(function (a, b) { return a - b; });      // 每一下在落地後第幾秒
+          out.total = out.hits[out.hits.length - 1];
+        }
+        if (k.kind === 'transfix') { out.range = Math.max(16, out.range); out.width = Math.max(1, out.width); out.speed = Math.max(100, out.speed); out.draw = Math.min(5, out.draw); out.viewZoom = Math.max(1, Math.min(3, out.viewZoom)); out.holdMoveMult = Math.min(1, out.holdMoveMult); out.breakCooldown = Math.min(out.cooldown, out.breakCooldown); out.cancelCooldown = Math.min(out.cooldown, out.cancelCooldown); out.hum = Math.max(0.2, out.hum); }
         // V0.53（女妖的第二組）
         if (k.kind === 'resound' || k.kind === 'rewrite' || k.kind === 'stillsong') {
           if (!c.moths) throw new Error('角色「' + raw.id + "」的技能 '" + k.kind + "' 要搭配被動 moths");

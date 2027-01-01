@@ -175,6 +175,14 @@
     }
   })();
 
+  // V0.66（月面騎士）：月長石劍盾——單手直劍乾淨的一聲破風，尾巴帶一絲鋼的顫音；命中是刀刃切進去再加一記短的悶響。代號照武器 id 找（其他聲音是下面 lk 開頭的那一排）
+  (function () {
+    var mb = PA.weaponConfig && PA.weaponConfig.index ? PA.weaponConfig.index.moonblade : -1;
+    if (!(mb >= 0)) return;
+    SWING[mb] = function (d) { whoosh(d, 0.13, 1300, 5200, 0.42, 1.8); tone(d, { dur: 0.2, f0: 2640, f1: 2560, wave: 'sine', vol: 0.06 }, 0.05); };
+    MELEE[mb] = function (d) { bladeHit(d, 1); tone(d, { dur: 0.12, f0: 160, f1: 56, wave: 'sine', vol: 0.6 }); tone(d, { dur: 0.18, f0: 2100, f1: 1980, wave: 'triangle', vol: 0.1 }); };
+  })();
+
   // 換彈：依換彈時間排三段聲音（同 V0.1），再依槍種加料
   function clickAt(d, at, f, q, vol) { noise(d, { dur: 0.04, f0: f, f1: f * 0.7, type: 'bandpass', q: q || 5, vol: vol || 0.5 }, at); }
   function reloadBase(d, dur) {
@@ -596,6 +604,36 @@
     eqn: function (d, a) { var i; for (i = 0; i < 4; i++) clickAt(d, i * 0.032, 2400 + (a || 1) * 260 + i * 130, 7, 0.3); tone(d, { dur: 0.12, f0: 180 + (a || 1) * 40, f1: 170 + (a || 1) * 40, wave: 'triangle', vol: 0.14 }); },
     fold: function (d) { noise(d, { dur: 0.3, f0: 260, f1: 3600, type: 'bandpass', q: 1.1, vol: 0.5, attack: 0.2 }); tone(d, { dur: 0.5, f0: 120, f1: 30, wave: 'sine', vol: 1 }, 0.26); noise(d, { dur: 0.16, f0: 1400, f1: 80, vol: 0.7, attack: 0.002 }, 0.27); },
     gulp1: function (d) { tone(d, { dur: 0.09, f0: 420, f1: 90, wave: 'sine', vol: 0.3 }); },
+    // ---- V0.66（月面騎士）---- 揮劍、劍砍中在上面（SWING / MELEE）。這一排：盾擋下普攻、吸收法術（a = 吸收多少，越多越低）、進入混濁、混濁結束、月長石擋下控制、
+    //   光澤不夠、強光、施法被打斷、躍起、落地（a = 1 有鎖定到人）、連擊沒打到的破風和六下（a = 第幾下：斬、斬、肘、膝、反手斬、迴旋踢——越後面越重）、
+    //   抽槍展開、收槍、擲出、穿牆、貫穿、化成月光、被瞄準線掃到的低鳴
+    lkblock: function (d) { tone(d, { dur: 0.12, f0: 620, f1: 380, wave: 'square', vol: 0.26 }); tone(d, { dur: 0.16, f0: 240, f1: 150, wave: 'triangle', vol: 0.4 }); noise(d, { dur: 0.04, f0: 3000, f1: 900, vol: 0.4 }); },
+    lkabsorb: function (d, a) { var f = 990 - Math.min(40, a || 0) * 4; noise(d, { dur: 0.18, f0: 2400, f1: 600, type: 'bandpass', q: 1.6, vol: 0.3, attack: 0.06 }); tone(d, { dur: 0.14, f0: f, f1: f * 1.5, wave: 'sine', vol: 0.22, attack: 0.01 }); tone(d, { dur: 0.3, f0: f * 2, f1: f * 1.5, wave: 'sine', vol: 0.1, attack: 0.02 }, 0.05); },
+    lkmurk: function (d) { tone(d, { dur: 0.5, f0: 1320, f1: 330, wave: 'sine', vol: 0.3 }); tone(d, { dur: 0.6, f0: 990, f1: 240, wave: 'triangle', vol: 0.18 }, 0.03); noise(d, { dur: 0.5, f0: 1800, f1: 200, vol: 0.3, attack: 0.03 }); [0.12, 0.2, 0.3].forEach(function (at, i) { clickAt(d, at, 2600 - i * 500, 7, 0.3); }); },
+    lkclear: function (d) { tone(d, { dur: 0.25, f0: 660, f1: 1320, wave: 'sine', vol: 0.22, attack: 0.02 }); tone(d, { dur: 0.4, f0: 1320, f1: 1980, wave: 'sine', vol: 0.14, attack: 0.03 }, 0.1); noise(d, { dur: 0.3, f0: 5000, f1: 7000, type: 'bandpass', q: 3, vol: 0.08, attack: 0.1 }, 0.05); },
+    lkward: function (d) { tone(d, { dur: 0.25, f0: 1568, f1: 1560, wave: 'sine', vol: 0.16 }); tone(d, { dur: 0.3, f0: 2093, f1: 2080, wave: 'sine', vol: 0.1 }, 0.04); },
+    lkdeny: function (d) { clickAt(d, 0, 500, 4, 0.4); clickAt(d, 0.08, 380, 4, 0.4); },
+    lkflash: function (d) { noise(d, { dur: 0.05, f0: 9000, f1: 5000, type: 'highpass', vol: 0.8, attack: 0.001 }); noise(d, { dur: 0.35, f0: 6000, f1: 1200, type: 'bandpass', q: 0.9, vol: 0.5, attack: 0.004 }); tone(d, { dur: 0.5, f0: 2400, f1: 2350, wave: 'sine', vol: 0.12 }); tone(d, { dur: 0.2, f0: 180, f1: 60, wave: 'sine', vol: 0.5 }); },
+    lkbreak: function (d) { clickAt(d, 0, 2400, 5, 0.7); tone(d, { dur: 0.1, f0: 900, f1: 200, wave: 'square', vol: 0.2 }); noise(d, { dur: 0.09, f0: 6000, f1: 2000, type: 'highpass', vol: 0.3 }, 0.02); },
+    lkleap: function (d) { clickAt(d, 0, 700, 3, 0.5); noise(d, { dur: 0.22, f0: 500, f1: 2600, type: 'bandpass', q: 1.2, vol: 0.45, attack: 0.08 }); tone(d, { dur: 0.16, f0: 160, f1: 320, wave: 'triangle', vol: 0.2 }); },
+    lkland: function (d, a) { tone(d, { dur: 0.2, f0: 130, f1: 40, wave: 'sine', vol: 0.8 }); noise(d, { dur: 0.12, f0: 1500, f1: 200, vol: 0.5 }); if (a) tone(d, { dur: 0.18, f0: 1700, f1: 1650, wave: 'triangle', vol: 0.08 }, 0.02); },
+    lkwhiff: function (d, a) { a = a || 0; whoosh(d, 0.09 + a * 0.012, 900, 4200 - a * 300, 0.3 + a * 0.03, 1.6); },
+    lkhit: function (d, a) {
+      a = a || 0;
+      if (a === 0) bladeHit(d, 1);
+      else if (a === 1) { bladeHit(d, 1); tone(d, { dur: 0.1, f0: 2300, f1: 2100, wave: 'triangle', vol: 0.1 }); }
+      else if (a === 2) { clickAt(d, 0, 1200, 3, 0.7); tone(d, { dur: 0.1, f0: 210, f1: 80, wave: 'sine', vol: 0.8 }); noise(d, { dur: 0.05, f0: 1800, f1: 500, vol: 0.4 }); }
+      else if (a === 3) { tone(d, { dur: 0.16, f0: 150, f1: 50, wave: 'sine', vol: 1 }); noise(d, { dur: 0.08, f0: 900, f1: 200, vol: 0.6 }); clickAt(d, 0.005, 800, 3, 0.6); }
+      else if (a === 4) { whoosh(d, 0.07, 1800, 6000, 0.3, 2); bladeHit(d, 3); tone(d, { dur: 0.22, f0: 2050, f1: 1900, wave: 'triangle', vol: 0.14 }, 0.01); noise(d, { dur: 0.06, f0: 6500, f1: 2600, type: 'highpass', vol: 0.3 }); }
+      else { clickAt(d, 0, 700, 3, 0.9); tone(d, { dur: 0.34, f0: 110, f1: 30, wave: 'sine', vol: 1.1 }); noise(d, { dur: 0.2, f0: 2400, f1: 200, vol: 0.8, attack: 0.002 }); tone(d, { dur: 0.4, f0: 70, f1: 40, wave: 'triangle', vol: 0.4 }, 0.05); whoosh(d, 0.25, 400, 1800, 0.4, 0.9, 0.06); }
+    },
+    lkdraw: function (d) { noise(d, { dur: 0.16, f0: 1800, f1: 4200, type: 'bandpass', q: 2.2, vol: 0.3, attack: 0.05 }); clickAt(d, 0.16, 2600, 8, 0.6); clickAt(d, 0.3, 3400, 9, 0.7); tone(d, { dur: 0.25, f0: 1900, f1: 1850, wave: 'triangle', vol: 0.08 }, 0.3); },
+    lkstow: function (d) { clickAt(d, 0, 2400, 8, 0.5); noise(d, { dur: 0.12, f0: 4200, f1: 1500, type: 'bandpass', q: 2.2, vol: 0.24, attack: 0.02 }, 0.02); clickAt(d, 0.14, 1700, 7, 0.5); },
+    lkthrow: function (d) { clickAt(d, 0, 3000, 6, 0.8); whoosh(d, 0.18, 700, 7000, 0.7, 2); tone(d, { dur: 0.22, f0: 200, f1: 55, wave: 'sine', vol: 0.9 }); tone(d, { dur: 0.5, f0: 2800, f1: 2600, wave: 'sine', vol: 0.1 }, 0.03); noise(d, { dur: 0.08, f0: 8000, f1: 5000, type: 'highpass', vol: 0.4, attack: 0.002 }); },
+    lkwall: function (d) { clickAt(d, 0, 2200, 4, 0.8); noise(d, { dur: 0.16, f0: 3800, f1: 1200, type: 'bandpass', q: 1.2, vol: 0.5 }); tone(d, { dur: 0.14, f0: 1400, f1: 700, wave: 'triangle', vol: 0.2 }); tone(d, { dur: 0.08, f0: 2600, f1: 2500, wave: 'sine', vol: 0.1 }, 0.05); tone(d, { dur: 0.08, f0: 3100, f1: 3000, wave: 'sine', vol: 0.08 }, 0.1); },
+    lkpierce: function (d) { noise(d, { dur: 0.05, f0: 7000, f1: 3000, type: 'highpass', vol: 0.8, attack: 0.001 }); tone(d, { dur: 0.26, f0: 170, f1: 45, wave: 'sine', vol: 1 }); tone(d, { dur: 0.4, f0: 2300, f1: 2200, wave: 'triangle', vol: 0.14 }); noise(d, { dur: 0.12, f0: 1400, f1: 300, vol: 0.5 }, 0.01); },
+    lkfade: function (d) { [1200, 1500, 1800, 2100, 2400].forEach(function (f, i) { tone(d, { dur: 0.22, f0: f, f1: f * 1.04, wave: 'sine', vol: 0.09 - i * 0.012, attack: 0.02 }, i * 0.06); }); noise(d, { dur: 0.45, f0: 4200, f1: 7600, type: 'bandpass', q: 3, vol: 0.07, attack: 0.12 }); },
+    lkhum: function (d) { tone(d, { dur: 0.9, f0: 82, f1: 78, wave: 'sine', vol: 0.5, attack: 0.12 }); tone(d, { dur: 0.8, f0: 123, f1: 117, wave: 'triangle', vol: 0.16, attack: 0.2 }); tone(d, { dur: 0.9, f0: 41, f1: 40, wave: 'sine', vol: 0.4, attack: 0.2 }); tone(d, { dur: 0.7, f0: 164, f1: 156, wave: 'sine', vol: 0.1, attack: 0.25 }); },
     // ---- V0.64（獵犬）---- 自動砲（a = 1 連射加速之後：短一點、高一點，聽起來更密）、飛彈、鎖定的嗶聲、煙霧彈、後門的油壓、中彈（正面厚、側面薄）、撞牆、全速、車毀、引擎
     acshot: function (d, a) { noise(d, { dur: a ? 0.045 : 0.07, f0: a ? 2600 : 2000, f1: 500, vol: 0.55 }); tone(d, { dur: a ? 0.06 : 0.09, f0: a ? 190 : 150, f1: 60, wave: 'square', vol: 0.34 }); tone(d, { dur: 0.05, f0: 900, f1: 300, wave: 'triangle', vol: 0.12 }, 0.01); },
     mslfire: function (d) { noise(d, { dur: 0.5, f0: 900, f1: 3600, type: 'bandpass', q: 0.9, vol: 0.5, attack: 0.03 }); tone(d, { dur: 0.4, f0: 140, f1: 420, wave: 'sawtooth', vol: 0.2, attack: 0.02 }); clickAt(d, 0, 700, 4, 0.7); },

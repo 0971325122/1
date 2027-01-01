@@ -347,6 +347,7 @@
         'hud-lich', 'hud-lich-icon', 'hud-lich-name', 'hud-lich-note', 'hud-lich-bar', 'hud-skills',
         'hud-wither', 'hud-wither-icon', 'hud-wither-n', 'hud-wither-note', 'hud-wither-bar',
         'hud-rally', 'hud-rally-icon', 'hud-rally-name', 'hud-rally-note', 'hud-rally-bar',
+        'hud-luster', 'hud-luster-icon', 'hud-luster-name', 'hud-luster-num', 'hud-luster-max', 'hud-luster-note', 'hud-luster-bar', 'hud-luster-cost',      // V0.66
         'hud-sov', 'hud-sov-icon', 'hud-sov-name', 'hud-sov-num', 'hud-sov-max', 'hud-sov-note', 'hud-sov-bar', 'hud-sov-fury', 'hud-sov-ud', 'hud-thrall', 'hud-ov-name', 'hud-ov-num', 'hud-ov-bar',
         'hud-brand', 'hud-brand-icon', 'hud-brand-name', 'hud-brand-pips', 'hud-brand-note', 'hud-oath-icon', 'hud-oath-name', 'hud-oath-num', 'hud-oath-note', 'hud-oath-bar',
         'hud-relic', 'hud-relic-icon', 'hud-relic-name', 'hud-relic-num', 'hud-relic-note', 'hud-relic-wrap', 'hud-relic-bar', 'hud-brand-st',      // V0.10.1
@@ -660,6 +661,29 @@
           width('hud-rally-bar', wu > 0 ? wu / (RY.invuln || 1) : (rleft > 0 ? rleft / RY.uses : 0));
         }
       }
+      // ---- V0.66（月面騎士這一類，角色資料的 luster）：光澤條。數字／上限；沒舉盾寫每秒回多少，舉盾中寫不回復，混濁時整條變灰、寫還剩幾秒
+      if (el['hud-luster']) {
+        var LU = s.char && s.char.luster && s.lunar && s.lunar.on ? s.char.luster : null, lukey = LU ? s.char.id : '';
+        if (last.luc !== lukey) {
+          last.luc = lukey; last.luk = '';
+          cls(el['hud-luster'], 'hidden', !LU);
+          if (LU) {
+            el['hud-luster-name'].textContent = LU.name; el['hud-luster'].title = LU.name + (LU.desc ? '：' + LU.desc : ''); drawIcon(el['hud-luster-icon'], 'passive', 'moonstone');
+            var luQ = PA.CHARACTERS.skillOfKind(s.char, 'decon'); last.luCost = luQ ? luQ.cost : 0;
+            el['hud-luster-cost'].style.left = (luQ ? Math.min(100, luQ.cost / LU.max * 100) : 0) + '%'; cls(el['hud-luster-cost'], 'hidden', !luQ);
+          }
+        }
+        if (LU) {
+          var lun = s.alive ? s.lunar.n : 0, lum = s.alive ? s.lunar.murk : 0, luMax = s.lunar.max || LU.max, luSt = lum > 0 ? 'm' + lum.toFixed(1) : (!s.alive ? 'd' : (s.lunar.block ? 'b' : (lun >= luMax ? 'f' : 'r'))), luk2 = lun + ':' + luSt;
+          if (last.luk !== luk2) {
+            last.luk = luk2;
+            set('hud-luster-num', String(lun)); set('hud-luster-max', '／' + luMax);
+            el['hud-luster-note'].textContent = lum > 0 ? '混濁 ' + lum.toFixed(1) + ' 秒' : (!s.alive ? '' : (s.lunar.block ? '舉盾中：不回復' : (lun >= luMax ? '滿' : '+' + (Math.round(LU.regen * 10) / 10) + '／秒')));
+            cls(el['hud-luster'], 'murky', lum > 0); cls(el['hud-luster'], 'hold', !(lum > 0) && !!s.lunar.block); cls(el['hud-luster'], 'low', !(lum > 0) && last.luCost > 0 && lun < last.luCost);
+          }
+          width('hud-luster-bar', lum > 0 ? lum / (s.lunar.murkAll || LU.murky || 1) : lun / luMax);
+        }
+      }
       // ---- V0.9.5（品牌經理這一類）：被動 domain（幾層，一層一顆菱形；到了門檻提示哪一格換成強化版）、被動 oath（幾層、現在追擊幾次）
       if (el['hud-brand']) {
         var DMN = s.char && s.char.domain && s.gd !== undefined && s.gd >= 0 ? s.char.domain : null, OTH = s.char && s.char.oath && s.ob !== undefined && s.ob >= 0 ? s.char.oath : null, bkey = DMN || OTH ? s.char.id : '';
@@ -937,6 +961,7 @@
         if (kk && kk.piece && s.mae && s.mae.on && (s.mae.ph !== 1 || !(s.mae.nx === kk.piece || (kk.piece === 1 && s.mae.nx === 5)))) lack = 0.1;      // V0.47：還沒登台、V0.48：還沒輪到這一首（只變灰，不寫數字）
         if (kk && kk.piece && s.mae && s.mae.on && s.mae.ph === 1 && s.mae.nx === kk.piece && s.mae.wait > 0.05) { cd = s.mae.wait; h = Math.round(Math.min(1, cd / s.char.aux.minPlay) * 100); if (last['cdh' + i] !== h) { last['cdh' + i] = h; el['hud-skill-cd-' + i].style.height = h + '%'; } }      // 上一首還沒演滿 15 秒
         if (kk && kk.kind === 'pop' && s.bloom && s.bloom.on && !s.bloom.ready && !(s.bloom.swell > 0)) lack = 0.1;      // V0.62：還沒有人快感滿層（只變灰，不寫數字）
+        if (kk && kk.kind === 'decon') lack = s.lunar && s.lunar.on && (s.lunar.murk > 0 || s.lunar.n < kk.cost) ? 0.1 : 0;      // V0.66：消耗的是光澤（不是血宴）——不夠或混濁時變灰，不寫數字
         if (kk && kk.kind === 'furioso' && s.masq && s.masq.on) lack = nineLeft(s.masq.got);      // V0.43：還有幾種武器沒命中過
         if (kk && kk.kind === 'gnaw' && kk.level > 0 && s.char && s.char.hunger) {             // 主動的食人巫術（V0.7.2）：飢餓的等級不夠就不亮，圖示上寫還要再吃幾人
           var gtier = s.char.hunger.tiers[kk.level - 1];
@@ -952,6 +977,7 @@
         else if (kk && kk.kind === 'unbind' && s.masq && s.masq.on) timed = s.masq.unb;      // V0.43：斬斷思維還剩幾秒
         else if (kk && kk.kind === 'envy' && ebs && ebs[0] > 0 && !timed) timed = ebs[0];
         var mine = !!kk && ((cfOn && (cfu >= 0 ? kk.uid === cfu : cfs === i)) || timed > 0);    // 這一格的角色技能正在作用（蓄力、施放、強化）
+        if (kk && s.lunar && s.alive && ((kk.kind === 'transfix' && s.lunar.aim >= 0) || (kk.kind === 'escalate' && (s.lunar.combo || s.act === PA.ACT.MLEAP)))) mine = true;      // V0.66：舉槍瞄準中、躍起和連擊中，那一格亮著
         // 超速進擊的冷卻要等結束才開始算（伺服器先記「持續 + 冷卻」），作用中顯示的是還剩幾秒，不然會看到 20
         // V0.12：香霧蓄力中寫還要蓄幾秒、展開中寫還剩幾秒（冷卻從散出來開始算，散掉之後才顯示）
         var cn = kk && (kk.kind === 'onslaught' || kk.kind === 'champion' || kk.kind === 'keening' || kk.kind === 'pop') && timed > 0 ? timed : (hazeWind ? (s.cf || 0) : (hazeOn ? hzv : cd));
@@ -982,6 +1008,7 @@
           else if (mine && windK && s.act !== (PA.ACT ? PA.ACT.CHAR_WIND : 15)) bar = Math.min(1, s.cf / (def.k.duration || 1));
           else if (mine && (def.k.kind === 'hurl' || def.k.kind === 'rite' || windK) && def.k.charge > 0) bar = 1 - Math.min(1, s.cf / def.k.charge);    // 毀滅之戟的蓄力
           else if (timed > 0 && bar < 0) bar = Math.min(1, timed / (def.k.duration || 1));                       // 猩紅之爪、飢餓狂暴：剩下的時間
+          else if (mine && def.k.kind === 'transfix' && s.lunar && s.lunar.aim >= 0 && bar < 0) bar = Math.min(1, s.lunar.aim / (def.k.draw || 0.4));      // V0.66：長槍展開到哪了（滿了 = 放開就擲出）
           cls(el['hud-skill-' + i], 'charged', false);
         } else {
           held = !!def && ((!!def.hold && charging && (ss < 0 || ss === i)) || (!!def.toggle && fo > 0));

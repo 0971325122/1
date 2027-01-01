@@ -75,7 +75,7 @@ const OX = 200, OY = 480;        // 牆的左邊、下面一大片空地
 
     group('設定檔');
     await test('數值照需求：生命 50、最高移速 120、車身 52×26、兩個被動、兩把武器、三個技能', () => {
-      assert(!HD.test && !HD.npc && CH.allowed('hound', false) && CH.visible(false).some((c) => c.id === 'hound'), '不是正式角色');
+      assert(!HD.test && !HD.npc && CH.allowed('hound', false) && CH.visible(false).some((c) => c.id === 'hound' || c.id === 'lunarknight'), '不是正式角色');
       assert(HD.stats.hp === 50 && HD.stats.speed === 120 && HD.look.head === 'hound', '生命、移速、外觀');
       assert(V.len === 52 && V.wid === 26 && V.accelTime === 3 && Math.abs(V.reverse * 120 - 50) < 0.01 && V.sight === 1.3, '車輛 ' + J(V).slice(0, 200));
       assert(V.boost.speed === 160 && V.boost.time === 2 && V.boost.cooldown === 10, '全速');
@@ -87,7 +87,7 @@ const OX = 200, OY = 480;        // 牆的左邊、下面一大片空地
       assert(RAMP.kind === 'ramp' && RAMP.openTime === 0.5 && RAMP.seats === 2 && RAMP.openSpeed === 60 && RAMP.armor === 20 && RAMP.haste === 0.2 && RAMP.hasteTime === 3 && RAMP.hasteLock === 12 && RAMP.eject === 30 && RAMP.cooldown === 0, 'E');
       assert(RAMP.repairTime === 3 && RAMP.repairHeal === 20 && RAMP.repairCooldown === 20, '自動維修');
       assert(TAG.kind === 'designate', 'C');
-      assert(CH.at(HD.idx) === HD && HD.idx > CH.get('happyrose').idx && !CH.list.slice(HD.idx + 1).some((c) => !/^t_/.test(c.id)), '新角色要接在清單最後 ' + HD.idx);
+      assert(CH.at(HD.idx) === HD && HD.idx > CH.get('happyrose').idx && CH.get('lunarknight').idx === HD.idx + 1, '編號不能動：接在快樂玫瑰、林德蠕龍後面，月面騎士（V0.66）排在它後面 ' + HD.idx);
     });
     await test('分類表有補：定位、法術的分類、被標定清得掉；台詞不超過字數', () => {
       assert(ROLES.of(HD, 0).main === 'support' && ROLES.of(HD, 0).tags.indexOf('狙擊') >= 0 && ROLES.of(HD, 0).tags.indexOf('保護單位') >= 0, '定位');

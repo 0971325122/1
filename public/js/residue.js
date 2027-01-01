@@ -61,6 +61,7 @@
     note:   { ramp: ['#ffffff', '#9fb8f0', '#4a68b8', '#2a3f7c', '#18244a', '#0b0f1c'], drift: [2, -8], spread: 10, block: 2, chip: 'spark', dens: 0.42 },     // 樂團指揮：散開的音符（V0.47）
     elegy:  { ramp: ['#dfeeff', '#8a2036', '#4a1c2c', '#2c1c28', '#1c1620', '#110e14'], drift: [3, -7], spread: 9, block: 2, chip: 'flake', dens: 0.55 },     // 女妖：燒成灰的蝴蝶（V0.51）
     petal:  { ramp: ['#ffe0e6', '#f0626a', '#b8283a', '#6e1a2a', '#3c141f', '#1f0e14'], drift: [3, 6], spread: 9, block: 2, chip: 'flake', dens: 0.6 },      // 快樂玫瑰：飄落的花瓣（V0.62）
+    moonlight: { ramp: ['#ffffff', '#cfe3ff', '#8fa6c8', '#5b6a86', '#3a4254', '#22262f'], drift: [0, -6], spread: 8, block: 2, chip: 'spark', dens: 0.5 },   // 月面騎士：月白的碎光，暗下來是鋼灰（V0.66）
     venom:  { ramp: ['#d6f7a8', '#7fd04a', '#2f7d32', '#1f4a22', '#143018', '#0c1c10'], drift: [2, -4], spread: 9, block: 4, chip: 'puff', dens: 0.5 },       // 林德蠕龍：毒霧（V0.63）
     wyrmscale: { ramp: ['#e6dfc4', '#a8c47c', '#6b8f52', '#3f5a3a', '#2f4630', '#1e2c20'], drift: [0, 3], spread: 9, block: 2, chip: 'shard', dens: 0.7 },   // 林德蠕龍：剝落的鱗片（V0.63）
     silk:   { ramp: ['#fffdf2', '#f0cf72', '#b9913a', '#7d6230', '#4b3f2c', '#2a2520'], drift: [4, -7], spread: 8, block: 2, chip: 'flake', dens: 0.5 },      // 福爾圖娜：飄散的金絲（V0.33）
@@ -82,6 +83,7 @@
     lich: { main: 'rune', soft: 'rune', mark: 'rune' }, succubus: { main: 'allure', soft: 'allure', mark: 'allure' }, marksman: { main: 'hex', soft: 'hex', mark: 'hex' },
     lindworm: { main: 'dust', soft: 'venom', mark: 'stone' },      // V0.63：爪子和尾巴帶起來的是塵土，毒液另外指定
     happyrose: { main: 'petal', soft: 'petal', mark: 'petal' },      // V0.62
+    lunarknight: { main: 'moonlight', soft: 'moonlight', mark: 'iron' },      // V0.66
     hound: { main: 'iron', soft: 'dust', mark: 'iron' },      // V0.64：金屬的碎屑
     yulefiend: { main: 'soot', soft: 'soot', mark: 'soot' }, miko: { main: 'paper', soft: 'paper', mark: 'ember' }, fortuna: { main: 'silk', soft: 'silk', mark: 'silk' }, phantom: { main: 'cloth', soft: 'cloth', mark: 'stone' }, goliath: { main: 'iron', soft: 'dust', mark: 'iron' }, paragon: { main: 'iron', soft: 'dust', mark: 'iron' }, conductor: { main: 'note', soft: 'note', mark: 'stone' }, banshee: { main: 'elegy', soft: 'elegy', mark: 'elegy' }, sovereign: { main: 'blood', soft: 'mist', mark: 'blood' }, boss_sovereign: { main: 'blood', soft: 'mist', mark: 'blood' },
     skinwalker: { main: 'flesh', soft: 'flesh', mark: 'stone' }, wolf: { main: 'shade', soft: 'shade', mark: 'shade' }, blade: { main: 'void', soft: 'void', mark: 'void' },

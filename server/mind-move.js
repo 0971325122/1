@@ -84,6 +84,7 @@ P.zonesNow = function (now) {
     { const dx = m.x - h.x, dy = m.y - h.y; if (Math.abs(dx * uy - dy * ux) < 60 && (both || dx * ux + dy * uy > -30)) this.aimed[h.o] = now; }      // 他正在打我
     bm.push({ x: h.x, y: h.y, ux, uy, both, r: both ? 16 : 10, v: both ? 4200 : 1100, len: w ? hyp(w.x - h.x, w.y - h.y) : 1300, at: h.ph === 2 ? now + 1.1 : h.at, dmg: both ? 150 : 90 });
   }
+  this.lunarBeams(now, bm);                                 // V0.66：月面騎士舉槍了——他面對的那條線（穿牆）
   // 手榴彈：照現在的位置和速度推它會停在哪裡、什麼時候炸
   if (L.nades.length) {
     const mem = this.nadeMem;

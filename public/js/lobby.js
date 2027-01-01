@@ -388,6 +388,7 @@
       if (w.bleed) out.push(['流血', num(w.bleed.time) + ' 秒共 ' + num(w.bleed.damage) + ' 傷害（再打中只重新計時，不疊加）']);      // 樺樹枝（V0.21）
       if (w.shide) out.push(['第三下', '往前散出 ' + num(w.shide.count) + ' 張紙垂（一共張開 ' + num(w.shide.spread) + '°），飛 ' + num(PA.WEAPONS[PA.weaponConfig.index.shide].range) + ' px，每張 ' + num(PA.WEAPONS[PA.weaponConfig.index.shide].damage) + ' 傷害；牆和盾擋得住']);      // 御幣（V0.27）
       if (w.thrill) out.push(['快感', '真的打到人時 ' + num(w.thrill * 100) + '% 機率附上 1 層（不回血）']);      // 花尾（V0.62）
+      if (w.luster) out.push(['光澤', '劍真的砍到一個人回復 ' + num(w.luster) + '（混濁時不回復）']);      // 月長石劍盾（V0.66）
       if (w.breath) {                                              // 毒液吐息（V0.63）
         out.push(['中毒', '真的打到的人：' + num(w.breath.poisonTime) + ' 秒共 ' + num(w.breath.poison) + ' 傷害（固定傷害，每 ' + num(w.breath.tick, 1) + ' 秒一跳；再中一次重新計時）']);
         out.push(['毒液', '噴過的那一片扇形留在地上 ' + num(w.breath.pool) + ' 秒：踩在裡面的敵人移速 −' + pct(w.breath.slow) + '；牆和掩體擋得住']);
@@ -403,7 +404,12 @@
         out.push(['第 ' + (si + 1) + ' 下' + (st.kick ? '（踢）' : (st.tail ? '（尾掃）' : '')), Math.round(w.damage * (st.dmg || 1)) + ' 傷害、' + (w.range + (st.range || 0)) + ' px（' + (w.arc + (st.arc || 0)) + '°）、擊退 ' + Math.round(w.knockback * (st.kb || 1)) +
           (st.cd ? '；打完到下一次出手 ' + num(w.cooldown * st.cd, 2) + ' 秒' : '') + (st.back ? '；以自己為中心掃過兩側和背後，正前方 ' + (360 - w.arc - (st.arc || 0)) + '° 掃不到' : '')]);
       });
-      if (w.shield && w.charOnly) {                               // 角色專屬的盾（戟與盾）：舉起來擋多寬、擋多少
+      if (w.shield && w.charOnly && w.luster) {                   // 月長石劍盾（V0.66）：普攻完全擋下，法術由光澤吸收
+        out.push(['舉盾（右鍵）', '正面 ' + w.braceArc + '° 內的投射物普攻、近戰普攻完全擋下，不消耗光澤；舉盾時不能揮劍，沒舉起來不減傷']);
+        out.push(['吸收法術', '正面來的法術傷害（咒語、魔法火、血術、神力、絲線這種憑空變出來的技能傷害）完全吸收：每 1 點傷害消耗 1 點光澤，光澤不夠的部分照樣受傷；全部吸收就不擊退、不暈眩，對方「打到才算」的附加效果也附不上。混濁時吸收不了']);
+        out.push(['擋不住', '背後和側面來的攻擊、抓取、不是法術的技能、爆炸，還有本來就無視盾牌的招式']);
+        out.push(['舉盾時移動', '×' + num(w.braceMoveMult, 2) + '，不能衝刺；舉著的時候光澤不回復']);
+      } else if (w.shield && w.charOnly) {                        // 角色專屬的盾（戟與盾）：舉起來擋多寬、擋多少
         var immune = !w.braceBullet && !w.braceSniper && !w.braceMelee && !w.braceSkill;
         var GN = { bullet: '子彈', melee: '近戰普攻', skill: '技能', explosion: '爆炸', grab: '抓取' };
         var gd = w.guards ? w.guards.map(function (g) { return GN[g] || g; }) : null;       // 盾只擋哪幾種（V0.8.1）
@@ -629,6 +635,26 @@
       out.push(['目標', '準心指著的敵人：' + num(k.range) + ' px 內、看得到他（沒被煙擋住）。沒指著人放不出來，不進冷卻']);
       out.push(['效果', num(k.duration) + ' 秒內：自己和隊友隔著煙也看得到他，頭上有綠色的框；飛彈不用看得到他、他在畫面外也鎖得住（準心朝著他的方向就好），鎖定時間 ×' + num(k.lockMult, 2)]);
       out.push(['對方', '被標定的人自己看得到警告；巫女的神樂、清淨事祓清得掉']);
+    } else if (k.kind === 'decon') {                              // ---- V0.66（月面騎士）----
+      out.push(['消耗', num(k.cost) + ' ' + (c && c.luster ? c.luster.name : '光澤') + '；不夠或混濁時放不出來，不進冷卻']);
+      out.push(['範圍', '準心方向的扇形：' + num(k.range) + ' px、' + num(k.arc) + '°，牆擋得住']);
+      out.push(['命中', '致盲 ' + num(k.blind) + ' 秒、沉默 ' + num(k.mute) + ' 秒（不能放技能，和震懾一樣），沒有傷害']);
+      out.push(['打斷', '正在蓄力、吟唱、引導或持續施放的法術立刻中斷；已經射出去、已經放在地上的不受影響']);
+      out.push(['沒有用', 'Boss、完全免疫負面狀態的角色；「誓約」和荒魂施放中只會被致盲']);
+    } else if (k.kind === 'escalate') {
+      out.push(['躍起', '躍向準心的位置，最遠 ' + num(k.range) + ' px（落點在牆裡就落在牆前面），騰空 ' + num(k.leapTime, 2) + ' 秒；騰空中打不到、抓不到。手機：拖曳決定落點，沒拖就跳到最近的敵人身上']);
+      out.push(['鎖定', '落地後鎖定 ' + num(k.lock) + ' px 內、看得到的最近一名敵人']);
+      out.push(['連擊', num(k.total, 2) + ' 秒內打 ' + k.hits.length + ' 下：兩刀、肘擊、膝撞、反手一刀、迴旋踢——前 ' + (k.hits.length - 1) + ' 下各 ' + num(k.damage) + '、最後一下 ' + num(k.lastDamage) + '（一共 ' + num(k.damage * (k.hits.length - 1) + k.lastDamage) + '）並踹飛；節奏越打越快，前 ' + (k.hits.length - 1) + ' 下各有 ' + num(k.stagger, 2) + ' 秒硬直']);
+      out.push(['連擊中', '貼著對方、方向鎖在他身上，不能自己走、不能舉盾；只有騰空時無敵']);
+      out.push(['中斷', '自己被暈眩、抓住；對方倒下或離開 ' + num(k.reach) + ' px']);
+      out.push(['落點沒有人', '只當位移，冷卻改成 ' + num(k.emptyCooldown) + ' 秒']);
+    } else if (k.kind === 'transfix') {
+      out.push(['瞄準', '按住：抽出長槍展開（' + num(k.draw, 2) + ' 秒，這之前放開會等展開完才擲出）、舉槍瞄準，沒有時間限制；移速 ×' + num(k.holdMoveMult, 2) + '，不能攻擊、不能舉盾；視野放大 ×' + num(k.viewZoom, 1) + '，但只看得到原本就看得到的人']);
+      out.push(['擲出', '放開：射程 ' + num(k.range) + ' px、寬 ' + num(k.width * 2) + ' px，穿過所有牆和掩體，貫穿路徑上所有敵人；飛行速度 ' + num(k.speed) + ' px/秒']);
+      out.push(['傷害', '每人 ' + num(k.damage) + ' 真實傷害：無視護甲、盾牌、護盾和減傷；Boss 照一次的傷害上限。分層的地圖只打得到同一層']);
+      out.push(['取消', '右鍵：不擲，冷卻 ' + num(k.cancelCooldown) + ' 秒。手機：把手指拖到「✕ 取消」上放開，或點「收槍」']);
+      out.push(['被打斷', '暈眩、沉默（震懾）、混亂、抓住：放下長槍，冷卻 ' + num(k.breakCooldown) + ' 秒']);
+      out.push(['對手', '看不到瞄準線，看得到舉槍的姿勢和槍尖的月光；被瞄準線掃到的人聽得到一聲低鳴（隔著牆也聽得到，同一個人 ' + num(k.hum, 1) + ' 秒一次）']);
     } else if (k.kind === 'thrust') {                             // ---- V0.62（快樂玫瑰）----
       out.push(['範圍', '朝準心直刺 ' + num(k.range) + ' px，只打路徑上第一個人；牆和掩體擋得住']);
       out.push(['命中', num(k.damage) + ' 傷害，定身 ' + num(k.root, 1) + ' 秒（走不動，照樣能轉身、攻擊），附上 ' + k.stacks + ' 層快感；對方身上已經有快感：改成 ' + k.stacksMore + ' 層']);
@@ -1338,6 +1364,17 @@
         if (r[1].desc) add(b, h('div', 'lb-desc', r[1].desc)); add(b, statLine(r[2])); add(info, b);
       });
     }
+    if (c.luster || c.moonstone || c.calmfield) {              // 月面騎士的資源和兩個被動（V0.66）
+      var lu0 = c.luster, cf0 = c.calmfield;
+      [lu0 ? ['moonstone', lu0, [['上限', lu0.max + '，進場、重生都是滿的'], ['回復', '沒舉盾時每秒 ' + num(lu0.regen) + '；劍每砍中一個人另外回復（看武器）'], ['消耗', '舉盾吸收法術（1 點傷害 1 點）、Q'], ['混濁', '歸零時 ' + num(lu0.murky) + ' 秒：不回復，盾吸收不了法術（普攻照樣擋），兩個被動失效；結束後回到 ' + lu0.back], ['看得出來', '胸口和盾面的月長石越亮光澤越多，混濁時是灰白色、不發光——對手也看得到']], '資源'] : null,
+        c.moonstone ? ['moonstone', c.moonstone, [['免疫', '恐懼（逃跑）、魅惑、混亂、驚惶；不消耗光澤'], ['照樣有效', '暈眩、定身、緩速、沉默（震懾）、致盲、流血、中毒'], ['層數', '快感、蝴蝶照樣疊在身上，引爆照樣受傷；附帶的混亂和特殊效果無效（包含生蝶滿層的暈眩）'], ['不能當目標', '快樂玫瑰的「小腦袋瓜要爆炸嘍」選不到他，準心指到時顯示「' + c.moonstone.name + '」'], ['失效', '混濁的時候']]] : null,
+        cf0 ? ['calmfield', cf0, [['範圍', '半徑 ' + num(cf0.radius) + ' px；地上一圈很淡的月光，所有人都看得到'], ['隊友', '範圍內的隊友（不含自己）受到的恐懼、魅惑、混亂、驚惶時間 ×' + num(cf0.cut, 2) + '；好幾名月面騎士只算一份'], ['召喚物', '範圍內敵方的小型召喚物每秒受 ' + num(cf0.summon) + ' 傷害（每 ' + num(cf0.tick, 1) + ' 秒一跳）'], ['失效', '混濁的時候，月光熄滅']]] : null
+      ].forEach(function (r) {
+        if (!r) return; var b = h('div', 'lb-char-skill');
+        add(b, add(h('div', 'lb-codex-head'), h('span', 'key', r[3] || '被動'), icon('passive', r[0], 24), h('b', null, r[1].name), r[1].en ? h('span', 'dim', r[1].en) : null));
+        if (r[1].desc) add(b, h('div', 'lb-desc', r[1].desc)); add(b, statLine(r[2])); add(info, b);
+      });
+    }
     if (c.supple || c.thrill) {                                // 快樂玫瑰的兩個被動（V0.62）
       var th0 = c.thrill;
       [c.supple ? ['supple', c.supple, [['無效', '所有遠程普攻（子彈、咒言、血流這種射出去的普攻）：傷害和附加效果都沒有'], ['照常受傷', '技能（包括技能射出去的東西）、爆炸、範圍效果、近戰']]] : null,
@@ -1937,8 +1974,8 @@
       wl.forEach(function (line) { add(b, h('span', 'lb-card-sub', line)); });
       // V0.12：有註解的被動（角色資料的 note）自己一行，註解直接放在名稱正下方（字比較大、粗體、有底色）；其他的照舊列在同一行
       var lp = lurePassives(c), noted = lp.filter(function (x) { return !!x.note; });
-      var pas = [c.passive, c.resist, c.war, c.plating, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim, c.pierce, c.rally, c.domain, c.oath, c.relic, c.laststand, c.rider, c.headless, c.pact, c.flay, c.scales, c.omen, c.terror, c.gifts, c.offering, c.sense, c.hell, c.luck, c.ties, c.foresee, c.fickle, c.mask, c.grace, c.moths, c.tears, c.wyrm, c.dragonkin, c.dragonscale, c.frontArmor, c.positronic, c.death && c.death.name ? c.death : null, c.nonlinear, c.paradigm, c.converge].concat(lp.filter(function (x) { return !x.note; })).filter(Boolean).map(function (x) { return x.name; });
-      add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : (c.test ? '沒有主動技能' : '主動技能：無'))), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (pas.length && (lp.length || c.curse || c.shade || c.wither || c.reclaim || c.pierce || c.rally || c.domain || c.oath || c.relic || c.laststand || c.rider || c.headless || c.pact || c.terror || c.offering || c.ties || c.moths || c.fickle || c.wyrm || c.frontArmor || c.positronic || c.paradigm || (c.resist && c.resist.anchor)) ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
+      var pas = [c.passive, c.resist, c.war, c.plating, c.devour && !c.hunger ? c.devour : null, c.hunger, c.curse, c.shade, c.wither, c.reclaim, c.pierce, c.rally, c.domain, c.oath, c.relic, c.laststand, c.rider, c.headless, c.pact, c.flay, c.scales, c.omen, c.terror, c.gifts, c.offering, c.sense, c.hell, c.luck, c.ties, c.foresee, c.fickle, c.mask, c.grace, c.moths, c.tears, c.wyrm, c.dragonkin, c.dragonscale, c.frontArmor, c.positronic, c.moonstone, c.calmfield, c.death && c.death.name ? c.death : null, c.nonlinear, c.paradigm, c.converge].concat(lp.filter(function (x) { return !x.note; })).filter(Boolean).map(function (x) { return x.name; });
+      add(b, h('span', 'lb-card-sub', ks.length ? ks.join('　') : (wl.length ? '' : (c.test ? '沒有主動技能' : '主動技能：無'))), c.passive ? h('span', 'lb-card-sub', '被動：' + c.passive.name) : (pas.length && (lp.length || c.curse || c.shade || c.wither || c.reclaim || c.pierce || c.rally || c.domain || c.oath || c.relic || c.laststand || c.rider || c.headless || c.pact || c.terror || c.offering || c.ties || c.moths || c.fickle || c.wyrm || c.frontArmor || c.positronic || c.moonstone || c.paradigm || (c.resist && c.resist.anchor)) ? h('span', 'lb-card-sub', '被動：' + pas.join('、')) : null));
       noted.forEach(function (x) { add(b, h('span', 'lb-card-sub', '被動：' + x.name), nameNote(x, 'card')); });
       add(r0, b);
     });

@@ -47,6 +47,14 @@
   var defer = [false, false, false];                                          // 這一格的技能是「放開才施放」（巫妖的技能）：按住時先不送按鍵
   var LICHK = { condole: 1, lament: 1, orbit: 1, furioso: 1, guide: 1, utter: 1, firewave: 1, whisper: 1, gravearms: 1, vortex: 1, dread: 1, tether: 1, rite: 1, blight: 1, doom: 1, assault: 1, cocoon: 1, verdict: 1, impale: 1, crusade: 1, sever: 1, kiss: 1, abyss: 1, pride: 1, wrath: 1, envy: 1, mimic: 1, seeker: 1, downpour: 1, seventh: 1, kekkai: 1, homura: 1 };   // V0.27：尊神之名（落點）、森羅炎象（方向）。V0.9.2：暗黑強襲也是（拖曳決定準心指著誰；沒拖就自動挑搆得到的敵人）；V0.9.4：繭中謁見也是（拖曳決定血絲往哪裡甩）      // V0.9.5：品牌經理的四招也是（拖曳決定落點、目標、衝鋒的方向）
   LICHK.smokeshot = LICHK.designate = 1;      // V0.64（獵犬）：煙霧彈（拖曳決定方向和遠近）、標定（準心要指著敵人）也是放開才施放
+  LICHK.decon = LICHK.escalate = 1;      // V0.66（月面騎士）：強光（方向）、躍進（拖曳決定落點）也是放開才施放；沒拖就自動朝最近的敵人（躍進的落點 = 他的位置）
+  /*
+   * V0.66「貫穿」（transfix）：按住那一顆就開始舉槍瞄準（沒有時間限制），拖曳決定方向，放開擲出；手指拖到「✕ 取消」上放開 = 不擲（送一步右鍵，跟鍵盤一樣）。
+   * 瞄準中舉盾鈕暫時不算數（不然一直按著的舉盾會讓「取消」那一步沒有按下的瞬間），改成點一下 = 取消。
+   */
+  var lanceQuiet = 0;
+  function lanceAt(i) { var d = curSkills[i]; return !!d && !!d.k && d.k.kind === 'transfix'; }
+  function lancing() { var A = PA.ACT || {}; return nowS() < lanceQuiet || (sk[0] >= 0 && lanceAt(0)) || (sk[1] >= 0 && lanceAt(1)) || (sk[2] >= 0 && lanceAt(2)) || !!(view.me && view.me.alive && view.me.act === A.LANCE); }
   LICHK.thrust = LICHK.pop = 1;      // V0.62（快樂玫瑰）：鑽心之愉（方向）、小腦袋瓜要爆炸嘍（準心要指著滿層的人）也是放開才施放；沒拖就自動挑搆得到的敵人
   var PRIESTK = { judgment: 1, torment: 1, erase: 1 }; LICHK.judgment = LICHK.torment = LICHK.erase = 1;      // V0.36（神父）：審判（落點）、受刑吧／Shift+Delete（準心要指在敵人附近）也是放開才施放；沒拖就自動挑搆得到的敵人
   // V0.9.1：食腐者之王的三個技能也是放開才施放（拖曳決定落點）
@@ -347,6 +355,7 @@
         if (cancelShown && (overCancel || e.type !== 'pointerup')) {
           // 手指在「取消」上放開（或被系統打斷）：送一步「取消」，伺服器會把蓄力收掉，不會出招
           latch.cancel = true; sk[i] = -1; kd[i].drag = false; cls(b, 'down', false); overCancel = false; showCancel(false);
+          if (lanceAt(i)) lanceQuiet = nowS() + 0.3;      // V0.66：收槍的那一步，舉盾鈕先不算數
           return;
         }
         showCancel(false);
@@ -356,6 +365,11 @@
           hold.until = nowS() + THROW_HOLD; hold.a = kl.a; hold.L = kl.L; hold.lob = false; hold.skill = true; aimA = kl.a;
         }   // 放開那一刻的方向和距離多留一下，伺服器才讀得到
         if (defer[i]) { defer[i] = false; if (e.type === 'pointerup' && enabled) latch.k[i] = true; }      // 放開才施放的技能：現在才送出按鍵（被系統打斷就不放）
+        if (lanceAt(i)) {                                  // V0.66：放開 = 擲出。槍還沒展開完的話伺服器會等它展開完才擲——方向要留到那時候
+          var lw = view.lk && view.lk.aim >= 0 ? Math.max(0, view.lk.draw - view.lk.aim) : (curSkills[i].k.draw || 0.4);
+          if (!kd[i].drag) { hold.a = aimA; hold.L = 200; hold.lob = false; hold.skill = true; }
+          hold.until = Math.max(hold.until, nowS() + lw + 0.15); lanceQuiet = nowS() + lw + 0.3;
+        }
         sk[i] = -1; kd[i].drag = false; cls(b, 'down', false);
       });
     });
@@ -452,7 +466,7 @@
     });
     tap(el.swap, function () { emit('cycle', 1); });
     tap(el.reload, function () { emit('reload'); });
-    tap(el.alt, function () { if (hexing()) latch.cancel = true; else if (altUsable()) alt = !alt; });      // V0.16：瞄準中這一顆是「離開」
+    tap(el.alt, function () { if (hexing() || lancing()) latch.cancel = true; else if (altUsable()) alt = !alt; });      // V0.66：舉槍瞄準中點這一顆 = 收槍      // V0.16：瞄準中這一顆是「離開」
     tap(el.use, function () { emit('use'); });
     tap(el.menu, function () { emit('menu'); });
 
@@ -470,11 +484,11 @@
     });
   }
   // 這一格現在是不是「按住蓄力」的技能
-  function holdSkill(i) { var d = curSkills[i]; return !!d && !!d.hold; }
+  function holdSkill(i) { var d = curSkills[i]; return !!d && (!!d.hold || lanceAt(i)); }      // V0.66：貫穿也是按住（瞄準）、放開（擲出）
   // 這一格現在是不是「放開才施放」的技能（V0.8 巫妖的六個技能：要先決定方向或落點）
   function aimOnRelease(i) { var d = curSkills[i]; return !!d && !!d.k && !!LICHK[d.k.kind]; }
   // 正在按（或剛放開）的技能裡，要自己挑目標的那一種（V0.9.2 暗黑強襲）搆得到多遠：自動瞄準照這個距離找人，不是照手上武器的距離
-  function skillReach() { for (var i = 0; i < 3; i++) { var d = curSkills[i]; if ((sk[i] >= 0 || latch.k[i]) && d && d.k && (d.k.kind === 'assault' || d.k.kind === 'impale' || d.k.kind === 'verdict' || d.k.kind === 'condole' || d.k.kind === 'lament' || d.k.kind === 'orbit' || d.k.kind === 'furioso' || d.k.kind === 'guide' || d.k.kind === 'utter' || d.k.kind === 'kekkai' || d.k.kind === 'homura' || d.k.kind === 'thrust' || d.k.kind === 'pop' || LUREK[d.k.kind] || PRIESTK[d.k.kind])) return reachOf(d.k); } return 0; }      // V0.12：魅魔的五招照被動 noble 放大之後的距離找人
+  function skillReach() { for (var i = 0; i < 3; i++) { var d = curSkills[i]; if ((sk[i] >= 0 || latch.k[i]) && d && d.k && (d.k.kind === 'assault' || d.k.kind === 'impale' || d.k.kind === 'verdict' || d.k.kind === 'condole' || d.k.kind === 'lament' || d.k.kind === 'orbit' || d.k.kind === 'furioso' || d.k.kind === 'guide' || d.k.kind === 'utter' || d.k.kind === 'kekkai' || d.k.kind === 'homura' || d.k.kind === 'thrust' || d.k.kind === 'pop' || d.k.kind === 'decon' || d.k.kind === 'escalate' || d.k.kind === 'transfix' || LUREK[d.k.kind] || PRIESTK[d.k.kind])) return reachOf(d.k) + (d.k.kind === 'escalate' ? d.k.lock * 0.5 : 0); } return 0; }      // V0.12：魅魔的五招照被動 noble 放大之後的距離找人
   // 附屬技能鈕拖曳的方向與距離（拖到底 = 最遠）
   function auxAim() {
     var K = view.aux, len = Math.sqrt(ax.dx * ax.dx + ax.dy * ax.dy), f = clamp((len - S.B * SKILL_DEAD) / (S.B * 2.2), 0, 1);
@@ -614,7 +628,7 @@
       if (mv.mag >= SPRINT_AT && fs.id < 0) b |= IN.SPRINT;
     }
     if ((fs.id >= 0 && !fs.tail) || latch.fire) b |= IN.FIRE;
-    if (alt && altUsable()) b |= IN.ALT;
+    if (alt && altUsable() && !lancing()) b |= IN.ALT;      // V0.66：舉槍瞄準中不舉盾（伺服器本來就舉不起來）
     var holding = sk[0] >= 0 || sk[1] >= 0 || sk[2] >= 0;
     for (var i = 0; i < 3; i++) if ((sk[i] >= 0 && !defer[i]) || latch.k[i]) b |= SLOT_BITS[i];
     if (latch.fly) b |= IN.FLY;
@@ -671,7 +685,7 @@
     var altOk = altUsable();
     if (last.altOk !== altOk) { last.altOk = altOk; cls(el.alt, 'hidden', !altOk); }
     if (altOk) {
-      var at = hexing() ? '離開' : (winding ? '取消' : (wp.shield ? '舉盾' : '瞄準'));
+      var at = hexing() ? '離開' : (winding ? '取消' : (wp.shield ? (h.lunar && h.lunar.aim >= 0 ? '收槍' : '舉盾') : '瞄準'));      // V0.66：舉槍瞄準中這一顆是「收槍」
       if (last.altText !== at) { last.altText = at; el.altText.textContent = at; }
     }
     cls(el.alt, 'on', alt && altOk);
@@ -689,6 +703,7 @@
     var stg = stageOf(h), hzv = h.alive ? (lureF(h, 'hz') || 0) : 0, ebs = h.alive ? lureF(h, 'eb') : null, czv = h.alive ? lureF(h, 'cz') : null;      // V0.12：階段、香霧還剩幾秒、奪取的加成、被魅惑
     view.ch = h.char || null; view.stage = stg; view.dk = h.alive ? h.dk || 0 : 0;
     view.cs = h.char ? PA.CHARACTERS.holdSkill(h.char) : null;               // 按住瞄準的角色技能（坍縮）：自動瞄準用
+    view.lk = h.lunar || null;                                                // V0.66：舉槍瞄準了多久（放開時槍展開完了沒）
     view.hk = h.char ? PA.CHARACTERS.skillOfKind(h.char, 'hurl') : null;     // 毀滅之戟：蓄力中自動瞄準用
     var noneT = !!h.char && !h.char.test && !!h.char.allSkills && !h.char.allSkills.some(Boolean) && !(h.char.aux || h.char.ult || h.char.mount || h.char.guise); if (last.noneT !== noneT) { last.noneT = noneT; cls(el.none, 'hidden', !noneT); }      // V0.63
     for (i = 0; i < 3; i++) {
@@ -708,6 +723,7 @@
       if (last['cd' + i] !== ch) { last['cd' + i] = ch; b.cd.style.height = ch + '%'; }
       var need = !kk ? 0 : (kk.kind === 'transfuse' ? kk.minCost : (kk.cost || 0));
       var lack = need ? Math.max(0, need - (kk.kind === 'vow' ? Math.max(0, h.ob || 0) : (h.bl || 0))) : 0;      // V0.10.1：誓約消耗的是被動 oath 的層數
+      if (kk && kk.kind === 'decon') lack = h.lunar && h.lunar.on && (h.lunar.murk > 0 || h.lunar.n < kk.cost) ? -1 : 0;      // V0.66：消耗的是光澤——不夠或混濁時不亮，不寫數字
       if (kk && kk.kind === 'shed' && h.wr && h.wr[0] === 0) lack = -1;                          // V0.17：撕皮要身上有皮（-1 = 不亮，不寫數字）
                                         // 要消耗層數的技能（永恆血夜、體液循環）：層數不夠就不亮，按鈕上寫還差幾層
       if (kk && kk.piece && h.mae && h.mae.on && (h.mae.ph !== 1 || !(h.mae.nx === kk.piece || (kk.piece === 1 && h.mae.nx === 5)) || (h.mae.nx === kk.piece && h.mae.wait > 0.05))) lack = -1;      // V0.47：還沒登台、V0.48：還沒輪到（-1 = 不亮，不寫數字）
@@ -726,6 +742,7 @@
       if (hazeOn) timed = hzv;                                                                    // V0.12：香霧展開中、奪取的加成生效中，那一顆也亮著
       else if (kk && kk.kind === 'envy' && ebs && ebs[0] > 0 && !timed) timed = ebs[0];
       var mine = !!kk && ((cfOn && (cfu >= 0 ? kk.uid === cfu : cfs === i)) || timed > 0);
+      if (kk && h.lunar && h.alive && ((kk.kind === 'transfix' && h.lunar.aim >= 0) || (kk.kind === 'escalate' && (h.lunar.combo || h.act === PA.ACT.MLEAP)))) mine = true;      // V0.66：舉槍瞄準中、躍起和連擊中，那一顆亮著
       var cn = kk && (kk.kind === 'onslaught' || kk.kind === 'champion' || kk.kind === 'sortie' || kk.kind === 'keening' || kk.kind === 'pop') && timed > 0 ? timed : (hazeWind ? (h.cf || 0) : (hazeOn ? hzv : cd));      // 香霧：蓄力中寫還要蓄幾秒、展開中寫還剩幾秒                            // 超速進擊作用中：顯示還剩幾秒（冷卻等結束才開始算）
       var again = kk && h.dg && h.dg[0] === kk.uid && h.dg[1] > 0 && h.dg[2] > 0 && h.alive ? h.dg : null;      // 衝刺之後還可以再衝（V0.9.2）：按鈕上寫還能衝幾次
       cls(b, 'again', !!again);

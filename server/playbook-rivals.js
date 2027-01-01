@@ -130,4 +130,6 @@ const OTHER = { tier: 'even', note: '沒有資料的角色：先拉開看看', b
 { const wyrm = require('./playbook-wyrm.js').RIVALS.dflt; for (const id in RIVALS) if (RIVALS[id].vs && !RIVALS[id].vs.lindworm) RIVALS[id].vs.lindworm = wyrm.slice(); }
 // V0.64：正式角色多了獵犬——每個測試用角色對它的那一句（還沒量過勝率）
 { const hd = require('./playbook-hound.js').RIVALS.dflt; for (const id in RIVALS) if (RIVALS[id].vs && !RIVALS[id].vs.hound) RIVALS[id].vs.hound = hd.slice(); }
+// V0.66：正式角色多了月面騎士——每個測試用角色對他的那一句（還沒量過勝率）
+{ const ln = require('./playbook-lunar.js').RIVALS.dflt; for (const id in RIVALS) if (RIVALS[id].vs && !RIVALS[id].vs.lunarknight) RIVALS[id].vs.lunarknight = ln.slice(); }
 module.exports = { RIVALS, OTHER, of: (c) => (c ? RIVALS[c.id] || (c.test && !c.npc ? OTHER : null) : null) };

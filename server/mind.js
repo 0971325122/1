@@ -197,11 +197,12 @@ class Mind {
     this.cmd = null;                                 // 指揮型角色的指揮邏輯（mind-lead.js）
     this.rs = null;                                  // 推理模式（mind-reason.js）
     this.wy = null; this.swStep = -1; this.swW = -1; // V0.63：林德蠕龍（mind-wyrm.js）；自己上一下揮的是連段的第幾段、哪一把
+    this.ln = null;                                  // V0.66：月面騎士（mind-lunar.js）
     this.reset();
   }
 
   reset() {
-    this.startTeam(); this.startChain(); this.startPub(); this.startReason(); this.wyrmStart();
+    this.startTeam(); this.startChain(); this.startPub(); this.startReason(); this.wyrmStart(); this.lunarStart();
     this.aim = this.look.me.aim || 0; this.aimD = 100; this.prev = 0; this.tap = 0; this.want = null; this.calm = false; this.dozed = false; this.bits = 0; this.moveBits = 0; this.di = 0; this.diAt = -1e9; this.run = 0;
     this.T = null; this.plan = { id: 'roam', band: null, wB: 0, wG: 1, wR: 1, cover: 0, sprint: 0, free: 0, ambush: 0 };
     this.intent = null; this.combo = null; this.whiff = null; this.path = null; this.job = null; this.dangers = []; this.bullets = new Map(); this.spears = new Map();
@@ -269,11 +270,13 @@ class Mind {
       else if (e[0] === 'qsl') { this.swAt = -1e9; this.shotAt = -1e9; }      // 滑步取消收尾：滑完就能再出手
       else if (e[0] === 'cs') {
         const k = CH.skillByUid(m.c, e[5]); if (!k) continue;
+        if (m.c.luster && this.lunarCs(k, e, now)) continue;                     // V0.66：月面騎士的三招階段不一樣（mind-lunar.js）
         if (e[2] === 1) { this.castAt[k.uid] = now; this.tm.offerAt = 0; this.myCd[k.cdUid] = now + k.cooldown; this.link(k, now); this.lockTo = Math.max(this.lockTo, now + (about(k).wind ? 0 : about(k).lock)); this.stats.casts++; }
         else if (e[2] === 2 || e[2] === 6 || e[2] === 4) { if (k.kind === 'dash' || k.kind === 'behead') this.lockTo = now + (k.recover || 0.15); this.memo['end' + k.uid] = now; }
       } else if (e[0] === 'fy') { if (e[2] === 1) this.lockTo = now + e[5]; }
       else if (e[0] === 'w') this.swapAt = now;
       else if (e[0] === 'lwk') this.wyrmPeek(e, now);                          // V0.63：皮行者看到掉在地上的龍鱗
+      else if (e[0] === 'Khm') this.lunarHum(e, now);                          // V0.66：被月面騎士的瞄準線掃到了（那一聲低鳴只有自己聽得到）
       else if (e[0] === 'cvx') { if (e[2] && e[3] === 1) this.metPact[e[2]] = now - 20; }      // 這個人現在不能結盟：先不要再試
       else if (e[0] === 'utk') { const k = CH.skillsFor(m.c, WEAPONS[m.w].id, CH.setOfBits(m.c, m.bits))[e[3]]; if (k) this.myCd[k.cdUid] = now + e[4]; }      // 被道破封住的那一招
       else if (this.sc) { if (e[0] === 'hxn') this.sc.heard = now; else if (e[0] === 'hxf') this.sc.fired = now; }
@@ -294,6 +297,7 @@ class Mind {
         case 'be': this.bullets.delete(e[1]); break;
         case 'die': this.fallen(e, now); break;
         case 'amd': this.teamAmend(e); break;
+        case 'Kdz': this.lunarSaw(e, now); break;                              // V0.66：有人被強光照到
         case 'hit':
           this.tally(e); if (this.pb) this.pubHit(e, now); else if (this.tm.on) this.roleHit(e, now);
           { const F = this.foes.get(e[2]), W = WEAPONS[e[7]]; if (F && W && W.form && e[3] > 0) F.nine |= 1 << W.form.no; }
@@ -386,6 +390,7 @@ class Mind {
     // 對手眼中的我：0.1 ~ 0.27 秒前的速度（他預判時用的就是這個）
     if (L.due) { this.hx.push(m.x); this.hy.push(m.y); if (this.hx.length > 4) { this.hx.shift(); this.hy.shift(); } }
     const n = this.hx.length; if (n >= 4) { this.ovx = (this.hx[2] - this.hx[0]) / (2 * STEP); this.ovy = (this.hy[2] - this.hy[0]) / (2 * STEP); } else { this.ovx = 0; this.ovy = 0; }
+    if (c.luster) this.lunarSelf();                                      // V0.66：舉槍瞄準中走得慢；騰空、連擊中不能動
   }
   // V0.43（魅影）：第 no 種武器的代號；出手之後要等多久；九種裡還有幾種沒命中過
   formAt(no) { const c = this.look.me.c, w = WEAPONS[weaponConfig.index[c.weapons[0]]]; return weaponConfig.index[w.fickle[no]]; }
@@ -592,4 +597,4 @@ class Mind {
 
 Mind.armOf = armOf; Mind.usable = usable; Mind.spacious = spacious; Mind.Foe = Foe;
 module.exports = { Mind, BEAT, STEP, danger, hyp, armOf, usable, spacious, gapsOf, clearLine, glide, drift, spareCc, follow, clamp, adiff, S, SH, PX, PY, FD, DX, DY, DB, SLOT };
-require('./mind-wyrm.js'); require('./mind-hound.js'); require('./mind-rose.js'); require('./mind-ruin.js'); require('./mind-tokyo.js'); require('./mind-band.js'); require('./mind-act.js'); require('./mind-link.js'); require('./mind-duel.js'); require('./mind-move.js'); require('./mind-wits.js'); require('./mind-kit.js'); require('./mind-toss.js'); require('./mind-maul.js'); require('./mind-moth.js'); require('./mind-mode.js'); require('./mind-scope.js'); require('./mind-fate.js'); require('./mind-rival.js'); require('./mind-chain.js'); require('./mind-talk.js'); require('./mind-call.js'); require('./mind-play.js'); require('./mind-order.js'); require('./mind-pub.js'); require('./mind-heft.js'); require('./mind-lead.js'); require('./mind-role.js'); require('./mind-man.js'); require('./mind-trait.js'); require('./mind-foil.js'); require('./mind-reason.js'); require('./mind-opera.js');      // 其他的方法（出手、走位）裝到 Mind.prototype 上
+require('./mind-lunar.js'); require('./mind-wyrm.js'); require('./mind-hound.js'); require('./mind-rose.js'); require('./mind-ruin.js'); require('./mind-tokyo.js'); require('./mind-band.js'); require('./mind-act.js'); require('./mind-link.js'); require('./mind-duel.js'); require('./mind-move.js'); require('./mind-wits.js'); require('./mind-kit.js'); require('./mind-toss.js'); require('./mind-maul.js'); require('./mind-moth.js'); require('./mind-mode.js'); require('./mind-scope.js'); require('./mind-fate.js'); require('./mind-rival.js'); require('./mind-chain.js'); require('./mind-talk.js'); require('./mind-call.js'); require('./mind-play.js'); require('./mind-order.js'); require('./mind-pub.js'); require('./mind-heft.js'); require('./mind-lead.js'); require('./mind-role.js'); require('./mind-man.js'); require('./mind-trait.js'); require('./mind-foil.js'); require('./mind-reason.js'); require('./mind-opera.js');      // 其他的方法（出手、走位）裝到 Mind.prototype 上

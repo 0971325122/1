@@ -10,6 +10,7 @@ const { ACT } = require('../shared/weapons.js');
 
 module.exports = function install(BOOK, T) {
   const bl = (f) => f.t.bl || 0;
+  const moon = (f, now) => f.t.lu >= 0 && !(f.t.murk > now);      // V0.66：月長石亮著的月面騎士——C 選不到他，狂喜也亂不了他
   const need = (M) => M.look.me.c.thrill.need;
   // 蓄力的 1.5 秒會不會被打斷：他貼在身邊又有會暈的招、或他的大招正要出來
   const stopped = (M, f, now) => (M.stunner(f) < 0.6 && f.d < 70) || (f.wind && f.wind.s.cc > 0 && f.wind.at - now < 1.6);
@@ -47,7 +48,7 @@ module.exports = function install(BOOK, T) {
       },
       // 處決：只有一個人滿了、他還很多血的時候最划算；會被打斷就不放；兩個人以上滿了留給 R
       pop(M, k, f, s, now) {
-        if (bl(f) < need(M) || f.d > k.range - 12 || !M.hittable(f) || stopped(M, f, now)) return null; const c = M.roseCount(180);
+        if (bl(f) < need(M) || f.d > k.range - 12 || !M.hittable(f) || moon(f, now) || stopped(M, f, now)) return null; const c = M.roseCount(180);
         if (c[0] >= 2 && M.look.hud.uc < 0.3 && f.hpe < 90) return null;
         return { v: 0.55 + Math.min(0.4, f.hpe / 300), a: f.ang, d: f.d, tol: 0.3 };
       },
@@ -55,7 +56,8 @@ module.exports = function install(BOOK, T) {
       climax(M, k, f, s, now) {
         const c = M.roseCount(k.radius - 10); if (!c[0]) return null;
         if (c[0] >= 2) return { v: 0.6 + c[0] * 0.15, tol: 9 };
-        return M.mineCd('pop') > 1.5 || M.hpf < 0.4 ? { v: 0.4, tol: 9 } : null;
+        let pop = 0; for (const g of M.near) if (g.d < k.radius - 10 && bl(g) >= need(M) && !moon(g, now)) pop++;      // V0.66：滿層的只有月面騎士——C 選不到他，不用替他留著，直接引爆
+        return !pop || M.mineCd('pop') > 1.5 || M.hpf < 0.4 ? { v: 0.4, tol: 9 } : null;
       }
     },
     vs: {

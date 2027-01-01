@@ -136,7 +136,10 @@ const ARCHETYPES = [
   { c: 'lindworm', t: 'frag', e: { h: 'tac_helmet', b: 'heavy_vest', x: 'mobility' }, boss: false },
   // V0.64：獵犬
   { c: 'hound', t: 'frag', e: { h: 'tac_helmet', b: 'heavy_vest', x: 'mobility' }, boss: false },
-  { c: 'hound', t: 'flash', e: { h: 'helmet', b: 'light_vest', x: 'mobility' }, boss: false }
+  { c: 'hound', t: 'flash', e: { h: 'helmet', b: 'light_vest', x: 'mobility' }, boss: false },
+  // V0.66：月面騎士（Boss 模式的電腦隊友不用：強光對 Boss 沒有用，難度也是照原本那幾個角色量的）
+  { c: 'lunarknight', t: 'flash', e: { h: 'helmet', b: 'light_vest', x: 'mobility' }, boss: false },
+  { c: 'lunarknight', t: 'frag', e: { h: 'tac_helmet', b: 'heavy_vest', x: 'mobility' }, boss: false }
 ];
 const NAMES = ['鐵鴉', '灰狼', '赤狐', '黑熊', '夜梟', '石蜥', '鋼蠍', '野豬', '雪豹', '毒蛇', '獵鷹', '狂牛', '銀蛛', '鐵鯊', '刺蝟'];
 const NAME_PREFIX = '電腦·';
@@ -631,6 +634,7 @@ class Bot {
       const a = p.ammo[p.w];
       if (w.type === 'gun' && a && a.mag < w.mag * 0.5 && a.res > 0 && !p.reloadEnd && now - this.lastSeenAt > 0.8) { this.room.onReload(p); this.stats.reloads++; }
       if (!goal || goal.use) this.tryUse(now);
+      if (p.lan) { const r = this.lanceBlind(now); bits |= r.bits; aimGoal = r.aim; move = null; sprint = false; }      // V0.66：舉著槍的時候目標不見了
     }
 
     if (flee) { move = { dir: flee }; sprint = true; }
@@ -706,13 +710,14 @@ class Bot {
       }
       return { bits, move, sprint: false };
     }
-    if (p.sk !== 0 || p.fs || p.dash || p.air || p.bh || (p.kn && !p.kn.ph) || p.orb || p.fur || p.lf || p.skid) return { bits, move: null, sprint: false };   // 出招中：交給伺服器（V0.11：連斬中也是）
+    if (p.sk !== 0 || p.fs || p.dash || p.air || p.lcb || p.bh || (p.kn && !p.kn.ph) || p.orb || p.fur || p.lf || p.skid) return { bits, move: null, sprint: false };   // 出招中：交給伺服器（V0.11：連斬中也是）
     // --- 角色技能進行中 ---
     if (p.chold) {                                        // 按住瞄準（坍縮）：準心已經跟著目標，按一下子就放開
       const k = p.chold.k;
       if (now - p.chold.t0 < 0.3 || (aimErr > 0.2 && now - p.chold.t0 < k.maxHold - 0.3)) bits |= SLOT_BITS[p.chold.slot];
       return { bits, move: null, sprint: false };
     }
+    if (p.lan) return this.lanceHold(q, dist, now);      // V0.66（月面騎士）：舉槍瞄準中——按住，對準了才放開
     if (p.hw) {                                           // 蓄力中（毀滅之戟；V0.9.4 傾杯成河、苛政、環列儀仗）：準心對著目標，時間到伺服器自己放出去；太遠就邊蓄邊靠近
       const hk = p.hw.k, hr = hk.kind === 'hurl' ? CHARS.hurlStats(hk, p.hg).range : (hk.radius || hk.range || 120) * 0.6;
       return { bits, move: dist > hr ? { x: q.x, y: q.y } : null, sprint: false };
@@ -750,9 +755,9 @@ class Bot {
     // V0.62（快樂玫瑰）：R 引爆——範圍裡有兩個人滿層了就按；只有一個人滿了，C 還在冷卻才按
     if (ult && ult.kind === 'climax') {
       if (!p.fear && !p.swl && now >= p.ccd[ult.cdUid] && now >= p.lockUntil && now >= p.stunUntil && this.skillOk && !(this.prevBits & IN.ULT)) {
-        let n = 0; for (const o of room.players.values()) if (o !== p && o.alive && !o.air && o.bls && o.bls.n >= p.chr.thrill.need && !room.ally(p, o) && Math.hypot(o.x - p.x, o.y - p.y) < ult.radius - 8) n++;
+        let n = 0, moon = 0; for (const o of room.players.values()) if (o !== p && o.alive && !o.air && o.bls && o.bls.n >= p.chr.thrill.need && !room.ally(p, o) && Math.hypot(o.x - p.x, o.y - p.y) < ult.radius - 8) { n++; if (room.moonProof(o)) moon++; }      // moon（V0.66）：有月長石的人 C 選不到，不用替他留 C
         const pk = W.CHARACTERS.skillOfKind(p.chr, 'pop');
-        if (n >= 2 || (n === 1 && (!pk || now < p.ccd[pk.cdUid] - 1))) { this.skillOk = false; this.stats.skills++; return { bits: bits | IN.ULT, move: null, sprint: false }; }
+        if (n >= 2 || (n === 1 && (!pk || moon === 1 || now < p.ccd[pk.cdUid] - 1))) { this.skillOk = false; this.stats.skills++; return { bits: bits | IN.ULT, move: null, sprint: false }; }
       }
     } else
     if (ult && !p.fear && !p.bn && !p.od && now >= p.ccd[ult.cdUid] && now >= p.lockUntil && now >= p.stunUntil && this.skillOk && !(this.prevBits & IN.ULT) &&
@@ -902,7 +907,9 @@ class Bot {
       else move = this.strafe(toQ, now, 0.5);
       if (this.wantSlide(dist, reach, now)) { bits |= IN.FLY; if (!move) move = { x: q.x, y: q.y }; }
       if (w.shield && gunFoe && dist > reach + 6) bits |= IN.ALT;     // 盾牌：走近的路上舉盾擋子彈
-      if (ready && !invuln && !busySwap && dist <= reach + 1 && aimErr < (w.arc || 90) * D2R * 0.4) {
+      const mg = w.shield && !!p.lus && this.moonGuard(q, dist, now);      // V0.66（月面騎士）：他的近戰正揮過來、法術正在蓄力——自己這一下還沒好的空檔舉盾，好了就放下來揮
+      if (mg) bits |= IN.ALT;
+      if (ready && !invuln && !busySwap && !mg && dist <= reach + 1 && aimErr < (w.arc || 90) * D2R * 0.4) {
         bits &= ~IN.ALT;
         bits |= IN.FIRE; if (!(this.prevBits & IN.FIRE)) this.stats.shots++;
       }
@@ -1025,7 +1032,16 @@ class Bot {
       // V0.62（快樂玫瑰）：Q——對準了、搆得到、中間沒牆；E——圈裡有人；C——準心指著的人滿層了（蓄力的時候沒有人貼在身邊）
       case 'thrust': return dist <= k.range - 10 && aimErr < 0.12 && !q.air && clear() ? { move: null } : null;
       case 'giggle': return dist <= k.radius - 14 && !q.air ? { move: null } : null;
-      case 'pop': return !!q.bls && q.bls.n >= p.chr.thrill.need && dist <= k.range - 14 && dist > 40 && aimErr < 0.2 && !q.air && now >= q.invulnUntil && now >= (q.wuUntil || 0) ? { move: null } : null;
+      case 'pop': return !!q.bls && !room.moonProof(q) && q.bls.n >= p.chr.thrill.need && dist <= k.range - 14 && dist > 40 && aimErr < 0.2 && !q.air && now >= q.invulnUntil && now >= (q.wuUntil || 0) ? { move: null } : null;
+      // V0.66（月面騎士）：強光——光澤夠、他在扇形裡、看得到，而且還沒被照瞎、震懾（正在蓄力、施放的人不用等他靠近）；
+      //   武力升級——準心在他身上（落點 = 他的位置）、跳得到、看得到；貫穿——他還遠、身邊沒有人貼著就舉槍（接下來在 lanceHold 按住，對準了才放開）
+      case 'decon': {
+        const s = p.lus; if (!s || s.murk || s.n < k.cost || q.air || q.bo || q.mute || q.flashUntil > now || now < q.invulnUntil) return null;
+        const casting = q.sk === 1 || q.chold || q.hw || q.bn || q.chan || q.kn || q.swl || q.mc || q.lan || (q.mz && q.mz.ph > 1);
+        return dist <= k.range - (casting ? 8 : 45) && aimErr < k.arc * D2R * 0.35 && room.map.lineOfSight(p.x, p.y, q.x, q.y) ? { move: null } : null;
+      }
+      case 'escalate': return dist >= 26 && dist <= k.range + k.lock * 0.4 && aimErr < 0.35 && !q.air && now >= q.invulnUntil && now >= (q.wuUntil || 0) && room.map.lineOfSight(p.x, p.y, q.x, q.y) ? { move: null } : null;
+      case 'transfix': { if (p.swing || dist < 130 || dist > k.range * 0.8) return null; for (const o of this.visible) if (Math.hypot(o.x - p.x, o.y - p.y) < 110) return null; return { move: null }; }
       // V0.51（女妖）：Q——打得到就放；E——在扇形裡；C——圈裡有兩個人身上停著蝴蝶、或打得死他、或十層淚水而且有人在圈裡
       case 'condole': return dist <= k.range + 20 && aimErr < 0.35 && !q.air ? { move: null } : null;
       case 'lament': return dist <= k.range * 0.85 && aimErr < 0.5 && room.map.lineOfSight(p.x, p.y, q.x, q.y) ? { move: null } : null;
@@ -1044,6 +1060,39 @@ class Bot {
       }
     }
     return null;
+  }
+
+  /*
+   * V0.66（月面騎士）
+   * lanceHold  「貫穿」舉槍瞄準中（p.lan）：C 要一直按著，放開就擲出去。準心跟著目標（槍飛得很快，只往他走的方向帶一點點），槍展開了、對準了就放開；
+   *            他貼到身邊也直接放開。瞄準的時候站著不走（移速只剩四成）；瞄了 4 秒還對不準就按右鍵收起來（冷卻 1 秒）
+   * lanceBlind 舉著槍的時候目標不見了：剛剛才看丟（1.5 秒內）——長槍穿牆，朝最後看到的位置擲；更久就收起來
+   * moonGuard  該不該舉盾（只在自己這一下還沒好的空檔）：他的近戰正揮過來；他的法術正在蓄力或持續施放，而且光澤還吸收得了（混濁、快用完就不舉）
+   */
+  lanceHold(q, dist, now) {
+    const p = this.p, s = p.lan, k = s.k, bit = SLOT_BITS[s.slot], t = now - s.t0, fly = (dist / k.speed + 0.05) * this.L.lead;
+    const aim = Math.atan2(q.y + this.tvy * fly - p.y, q.x + this.tvx * fly - p.x) + this.err, off = Math.abs(angDiff(aim, this.aim));
+    const ok = t >= k.draw && ((dist <= k.range - 20 && off <= Math.max(0.02, Math.atan2(k.width + 4, dist))) || dist < 60);
+    if (ok) { if (this.prevBits & bit) this.stats.shots++; return { bits: 0, move: null, sprint: false, aim }; }      // 放開 = 擲出
+    if (t > 4 && !(this.prevBits & IN.ALT)) return { bits: bit | IN.ALT, move: null, sprint: false, aim };
+    return { bits: bit, move: null, sprint: false, aim };
+  }
+  lanceBlind(now) {
+    const p = this.p, s = p.lan, k = s.k, bit = SLOT_BITS[s.slot];
+    if (now - this.lastSeenAt < 1.5) {
+      const aim = Math.atan2(this.lastY - p.y, this.lastX - p.x);
+      if (now - s.t0 >= k.draw && Math.hypot(this.lastX - p.x, this.lastY - p.y) <= k.range && Math.abs(angDiff(aim, this.aim)) < 0.03) { if (this.prevBits & bit) this.stats.shots++; return { bits: 0, aim }; }
+      return { bits: bit, aim };
+    }
+    return { bits: this.prevBits & IN.ALT ? bit : bit | IN.ALT, aim: this.aim };
+  }
+  moonGuard(q, dist, now) {
+    const p = this.p, qw = WEAPONS[q.w], s = p.lus;
+    if (p.swing || now >= p.nextFire[p.w] - 0.08) return false;      // 自己這一下好了：放下來揮
+    if (q.swing && qw && qw.type === 'melee' && dist <= qw.range + PR + 14) return true;
+    if (!s || s.murk || s.n < 8) return false;
+    const k = q.hw ? q.hw.k : q.chold ? q.chold.k : q.chan ? q.chan.k : q.bn ? q.bn.k : q.kn ? q.kn.k : null;
+    return !!k && STATUS.MAGIC.skill[k.kind] === 1 && dist <= (k.range || k.radius || 160) + 30;
   }
 
   /*
@@ -1208,7 +1257,7 @@ class Bot {
     // 找人：往最近的對手的大概位置走（大家知道哪裡在打）；簡單難度一半時間到處晃
     if (now >= this.roamUntil || !this.roam) {
       let best = null, bestD = Infinity;
-      if (this.rnd() < this.L.hunt) {
+      if (this.rnd() < this.L.hunt && !(p.flashUntil > now)) {      // V0.66：被閃到、被強光照瞎的時候不知道別人在哪裡——只能去最後看到人的地方（上面那一條），不然就隨便走
         for (const q of room.players.values()) {
           if (q === p || !q.alive || q.gone || room.ally(p, q) || (q.wr && p.sawSkin !== q.wr.alias)) continue;
           const d = Math.hypot(q.x - p.x, q.y - p.y);

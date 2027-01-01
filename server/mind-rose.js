@@ -32,7 +32,7 @@ P.roseWary = function (now, area) {
     const a = this.foes.get(mine[0]), c = a && a.t.c, k = c && CH.skillOfKind(c, 'pop'); if (a && k) { const z = area(a.t.x, a.t.y, k.leash + 12); z.at = Math.max(0.05, mine[2]); z.burst = 400; this.stats.popRun = (this.stats.popRun || 0) + 1; }
     return;
   }
-  const f = this.roseFoe(); if (!f || now - f.t.t > 5 || m.c.unshaken) return; const B = f.t.c.thrill, b = m.bl || 0;
+  const f = this.roseFoe(); if (!f || now - f.t.t > 5 || m.c.unshaken || (m.lu >= 0 && !(m.murk > now))) return; const B = f.t.c.thrill, b = m.bl || 0;      // V0.66：月長石亮著——她的 C 選不到我、狂喜也亂不了我，不用躲
   if (b < B.need - 1) return;                              // 差一層就滿：離開她技能搆得到的地方，等快感散掉
   const q = CH.skillOfKind(f.t.c, 'thrust'), r = Math.max(q ? q.range : 0, 120) + 14;
   if (hyp(f.t.x - m.x, f.t.y - m.y) < r + 120) { const z = area(f.t.x, f.t.y, r + 16); z.dps = b >= B.need ? 60 : 40; z.to = 2; this.stats.blissAway = (this.stats.blissAway || 0) + 1; if (f.d < r + 10 && this.hpf > 0.2) this.flee(f, now, 0.6); }

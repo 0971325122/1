@@ -19,11 +19,11 @@ const IN = CFG.IN, about = Book.about, P = Mind.prototype;
 
 P.viewMe = function () {
   const m = this.look.me, v = this.vMe || (this.vMe = { me: true, cd: (kind) => this.mineCd(kind) });
-  v.c = m.c; v.bits = m.bits; v.fl = m.fl; v.act = m.act; v.lx = m.lx; v.hpf = this.hpf; v.armless = this.unarmed; v.mounted = this.mounted; v.w = this.arm.w.id; return v;
+  v.c = m.c; v.bits = m.bits; v.fl = m.fl; v.act = m.act; v.lx = m.lx; v.hpf = this.hpf; v.armless = this.unarmed; v.mounted = this.mounted; v.w = this.arm.w.id; v.lu = m.lu; v.murk = m.murk > this.look.now; return v;      // lu、murk：V0.66，月長石的光澤、是不是混濁
 };
 P.viewOf = function (f) {
   const t = f.t, v = f.view || (f.view = { me: false, cd: (kind) => this.foeCdOf(f, kind) });
-  v.c = t.c; v.bits = t.bits; v.fl = t.fl; v.act = t.act; v.lx = t.lx; v.hpf = f.hp / t.max; v.armless = t.armless; v.mounted = CH.mountedOfBits(t.bits); v.w = f.arm.w.id; return v;
+  v.c = t.c; v.bits = t.bits; v.fl = t.fl; v.act = t.act; v.lx = t.lx; v.hpf = f.hp / t.max; v.armless = t.armless; v.mounted = CH.mountedOfBits(t.bits); v.w = f.arm.w.id; v.lu = t.lu; v.murk = t.murk > this.look.now; return v;
 };
 P.tempo = function (f, pl) {
   const a = this.viewMe(), up = Book.strong(a), low = Book.weak(a), open = Book.weak(this.viewOf(f));

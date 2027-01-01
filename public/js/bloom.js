@@ -219,7 +219,8 @@
       RS.add('ring', { x: e[6], y: e[7], r: 30, th: 6, m: 'petal', at: 0.2, t: 0.9 }); return true;
     }
     // pop
-    if (ph === 0) { if (me) H.toast('準心要指著快感滿 ' + her().thrill.need + ' 層的人（' + ck.range + ' px 內）', '#c9c6d2'); }
+    if (ph === 0 && e[3] === 2) { if (me) H.toast('月長石：不能選他當目標', '#cfe3ff'); }      // V0.66：準心指著的人有月長石
+    else if (ph === 0) { if (me) H.toast('準心要指著快感滿 ' + her().thrill.need + ' 層的人（' + ck.range + ' px 內）', '#c9c6d2'); }
     else if (ph === 5) {
       heads[e[6]] = t; if (me) H.toast(ck.name + '：蓄力 ' + ck.charge + ' 秒', ck.color); else if (e[6] === ctx.me) H.toast('你的頭越來越脹！跑出 ' + ck.leash + ' px 或打斷她', R[3], 'tier');
       if (!q && p && S0) S0.play('swell', p.x, p.y, ck.charge, me || e[6] === ctx.me ? 1 : 0.8);

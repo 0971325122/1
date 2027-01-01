@@ -700,7 +700,24 @@
     // ------------------------------------------------------------ 利刃（V0.65；只當作傷害和擊殺的代號，伺服器邏輯在 server/blade.js）
     { id: 'realm', name: '國度', type: 'skill', skill: 'realm' },
     { id: 'paradigm', name: '坍縮範式', type: 'skill', skill: 'paradigm' },
-    { id: 'converge', name: '趨同性消耗', type: 'skill', skill: 'converge' }
+    { id: 'converge', name: '趨同性消耗', type: 'skill', skill: 'converge' },
+    // ------------------------------------------------------------ 月面騎士（V0.66；伺服器邏輯在 server/lunar.js）。編號照陣列的位置排，程式一律用欄位找（luster），不寫死數字。
+    // 月長石劍盾：使用者指定 34 傷害、34 px、90°、0.65 秒一下；右鍵舉盾正面 150°、移速 ×0.6、不能揮劍。
+    // 盾只擋近戰普攻和子彈（guards；完全擋下，不耗光澤）；正面來的法術傷害另外由光澤吸收（server/lunar.js 的 lusterGuard）。
+    // luster = 真的砍到一個人回復多少光澤。前搖、擊退、揮劍時的移速是製作端定的。動作畫在 48×48 的角色圖裡（body）
+    {
+      id: 'moonblade', name: '月長石劍盾', type: 'melee', key: 0, charOnly: 'lunarknight', body: true, shield: true, luster: 5, trait: '月面騎士專屬・單手劍・舉盾擋普攻、吸收法術',
+      damage: 34, range: 34, arc: 90, cooldown: 0.65, windup: 0.16, active: 0.1,
+      knockback: 130, stun: 0, moveMult: 1.0, swingMoveMult: 0.8,
+      passiveArc: 0, passiveBullet: 1, passiveMelee: 1,
+      braceArc: 150, braceBullet: 0, braceSniper: 0, braceMelee: 0, braceSkill: 1,
+      guards: ['bullet', 'melee'],
+      braceMoveMult: 0.6, braceKnockback: 0,
+      guardBreakStun: 0,
+      arcColor: '#cfe3ff', arcColor2: '#ffffff'
+    },
+    // 精神穩定場（V0.66；只當作傷害和擊殺的代號，weaponConfig.moonfieldW）：範圍內敵方小型召喚物受到的持續傷害
+    { id: 'moonfield', name: '精神穩定場', type: 'skill', skill: 'moonfield' }
   ];
   // 武器的 bleed 換算成流血那一套用的欄位（server/room.js 的 applyBleed）
   WEAPONS.forEach(function (w) { if (w.bleed) { w.bleed.bleedDps = w.bleed.damage / w.bleed.time; w.bleed.bleedTime = w.bleed.time; w.bleed.bleedTick = w.bleed.tick; } });
@@ -923,6 +940,10 @@
     // ---- V0.64（獵犬）----
     ABOARD: 80,        // 坐在別人的車裡（位置由伺服器帶著走；畫面上看不到這個人）
     REPAIR: 81,        // 自動維修中（停車，砲塔照樣能轉、能開火）
+    // ---- V0.66（月面騎士；server/lunar.js）----
+    MLEAP: 82,         // 「武力升級程序」躍向準心（騰空中位置由伺服器決定，打不到也抓不到）
+    ESCALATE: 83,      // 落地後的六連擊（不能自己走）
+    LANCE: 84,         // 「貫穿」舉槍瞄準中（可以慢慢走，不能攻擊、不能舉盾）
     BAT: 14,           // 角色的飛行（紅翼蝠王）：飛行途中位置由伺服器決定，打不到也抓不到
     AIR: 4,            // 全員——處刑！的滯空
     DRAGON: 5,         // 炎龍貫拳衝出去
@@ -1068,7 +1089,8 @@
       { name: '未編成的輓歌', loadout: { c: 'banshee', t: 'smoke', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } },
       { name: '小腦袋瓜', loadout: { c: 'happyrose', t: 'flash', e: { h: 'tac_helmet', b: 'light_vest', x: 'mobility' } } },
       { name: '此路不通', loadout: { c: 'lindworm', t: 'smoke', e: { h: 'helmet', b: 'heavy_vest', x: 'mobility' } } },
-      { name: '護送任務', loadout: { c: 'hound', t: 'frag', e: { h: 'tac_helmet', b: 'heavy_vest', x: 'mobility' } } }
+      { name: '護送任務', loadout: { c: 'hound', t: 'frag', e: { h: 'tac_helmet', b: 'heavy_vest', x: 'mobility' } } },
+      { name: '十三區', loadout: { c: 'lunarknight', t: 'flash', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } } }
     ],
     /*
      * 舊配置（V0.6 以前：自己搭配主武器 p、副武器 s、拳頭技能 k，角色 c 可能是已經退役的「預設角色」）自動換成一個正式角色：
@@ -1174,6 +1196,8 @@
       if (s.act === ACT.HEFT || s.act === ACT.CLEAVE) { m *= w.swingMoveMult; sprint = false; }                              // V0.45：舉劍、揮劍
       if (s.act === ACT.BURY) { m *= w.heft && w.heft.bury ? w.heft.bury.move : 1; sprint = false; }                         // V0.50：拔劍
       if (s.act === ACT.ABOARD || s.act === ACT.REPAIR) return { mult: 0, canSprint: false };                                // V0.64：坐在車裡、自動維修
+      if (s.act === ACT.MLEAP || s.act === ACT.ESCALATE) return { mult: 0, canSprint: false };                               // V0.66：躍起、連擊中
+      if (s.act === ACT.LANCE) { m = w.moveMult * (s.holdMove || 1); sprint = false; }                                       // V0.66：舉槍瞄準，慢慢走
       if (s.act === ACT.SWELL) { m *= s.holdMove || 1; sprint = false; }                                                     // V0.62：蓄力的時候慢慢走
       if (s.act === ACT.KEEN || s.act === ACT.WAIL) { m *= s.holdMove || 1; sprint = false; }                                // V0.51：哭的時候慢慢走
       if (s.act === ACT.HOIST) { m *= s.holdMove || 1; sprint = false; }                                                     // V0.45：抓著隊友
@@ -1206,6 +1230,7 @@
     mothW: WIDX.moth_burst,                                       // V0.51：死蝶引爆
     blissW: WIDX.bliss_burst,                                     // V0.62：快感引爆
     venomW: WIDX.venom,                                           // V0.63：中毒
+    moonfieldW: WIDX.moonfield,                                   // V0.66：精神穩定場對召喚物的傷害
     wreckW: WIDX.hound_wreck, missileW: WIDX.lightmissile, shellW: WIDX.shellfire,        // V0.64：車毀彈出、飛彈（爆炸的代號就是這把武器）
     realmW: WIDX.realm, paradigmW: WIDX.paradigm, convergeW: WIDX.converge,        // V0.65：國度、坍縮範式、趨同性消耗
     crashW: WIDX.shield_crash,                                    // V0.45：被大劍推去撞牆

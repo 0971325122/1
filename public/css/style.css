@@ -287,6 +287,25 @@ body.touch #hud.bossmode #hud-banner { top: calc(var(--touch-t, 6px) + var(--u) 
 #hud-rally.used #hud-rally-bar { background: #4a4d5b; }
 #hud-rally.on #hud-rally-note { color: #ffffff; font-weight: 700; }
 #hud-rally.on #hud-rally-bar { background: #ffffff; }
+/* V0.66（月面騎士）：光澤條。月白色；舉盾中（不回復）暗一階；混濁時整條變灰、倒數；Q 放不出來的時候數字變暗。條上那一道細線 = 放一次 Q 要多少 */
+#hud-luster { margin-bottom: calc(var(--u) * 0.55); padding-bottom: calc(var(--u) * 0.5); border-bottom: 2px dashed var(--line); }
+#hud-luster .row { flex-wrap: nowrap; white-space: nowrap; align-items: baseline; }
+#hud-luster .lbl { margin-right: 0.3em; flex: none; color: #bcd8ff; }
+#hud-luster-icon { width: calc(var(--u) * 1.1); height: calc(var(--u) * 1.1); image-rendering: pixelated; align-self: center; margin-right: 0.3em; }
+#hud-luster-num { color: #eef4ff; font-size: calc(var(--u) * 1.2); }
+#hud-luster-max { color: var(--dim) !important; }
+#hud-luster-note { margin-left: auto; padding-left: 0.5em; font-size: calc(var(--u) * 0.72); color: #9cc0ff; }
+#hud-luster .bar { margin-top: calc(var(--u) * 0.3); }
+#hud-luster-bar { background: linear-gradient(90deg, #9cc0ff, #eef4ff); width: 0; }
+#hud-luster-cost { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--ink); opacity: 0.7; }
+#hud-luster.hold #hud-luster-bar { background: #7f95b8; }
+#hud-luster.hold #hud-luster-note { color: var(--dim); }
+#hud-luster.low #hud-luster-num { color: #8fa6c8; }
+#hud-luster.murky .lbl, #hud-luster.murky #hud-luster-num { color: #8d8f96; }
+#hud-luster.murky #hud-luster-icon { opacity: 0.45; filter: grayscale(1); }
+#hud-luster.murky #hud-luster-bar { background: #6a6c74; }
+#hud-luster.murky #hud-luster-note { color: #c9c6d2; font-weight: 700; }
+#hud-luster.murky #hud-luster-cost { display: none; }
 #hud-lich.gone #hud-lich-bar { background: #4a4d5b; }
 #hud-skills { left: 50%; bottom: var(--u); transform: translateX(-50%); }
 /* 技能組（X）那一格：圖示就是現在這一套的顏色，右下角寫第幾套；混亂中（.mute）整排技能變灰、打叉 */

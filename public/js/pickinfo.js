@@ -34,7 +34,8 @@
     banshee: { play: '普攻把蝴蝶掛到人身上，再用技能引爆', hard: 2, dmg: 4, ctl: 3, sup: 1, tone: '#5c7c94', key: '#bfe6ff' },
     happyrose: { play: '快感疊三層，C 殺一個或 R 亂一群', hard: 2, dmg: 3, ctl: 5, sup: 1, tone: '#7a2a34', key: '#ff8fb0' },
     lindworm: { play: '把身體橫在路上擋人，靠手長和硬撐住', hard: 1, dmg: 2, ctl: 4, sup: 3, tone: '#3f5a3a', key: '#7fd04a' },
-    hound: { play: '躲在隊友後面開火，放煙牆、把人載走', hard: 3, dmg: 4, ctl: 2, sup: 4, tone: '#4b4e57', key: '#5cff7a' }
+    hound: { play: '躲在隊友後面開火，放煙牆、把人載走', hard: 3, dmg: 4, ctl: 2, sup: 4, tone: '#4b4e57', key: '#5cff7a' },
+    lunarknight: { play: '舉盾吸收法術，強光打斷施法，長槍穿牆', hard: 3, dmg: 3, ctl: 4, sup: 3, tone: '#3b3f4a', key: '#cfe3ff' }
   };
   var GUESS = { play: '', hard: 0, dmg: 0, ctl: 0, sup: 0, tone: '#5c5a68', key: '#c9c6d2' };
   function clamp(v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }

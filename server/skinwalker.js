@@ -84,6 +84,8 @@ const EV = {
   Alk: [1, 2], Atg: [1, 2], Ain: [1, 2], Aot: [1, 2], Aml: [1, 6],
   // V0.62（快樂玫瑰）：jbh / jrf 都是第 1 格；cs 的目標在 maskEvent 另外換
   jba: [1, 2], jbx: [1, 2], jpp: [1, 2],
+  // V0.66（月面騎士）：Kab / Kmk / Kim 都是第 1 格；cs 的目標在 maskEvent 另外換
+  Kdz: [1, 2], Khm: [1, 2], Klt: [2], Klh: [2, 3],
   // V0.63（林德蠕龍）：lws / lwb / lwg / lwi / lwp / lwk 都是第 1 格
   lwv: [1, 3], lwo: [1, 2], lwx: [1, 2],
   // V0.57（賭場）：GT 是 [收的人, 誰]；GC 送出的時候就已經是化名；GH 每一種不一樣，在 maskEvent 另外換；GX GN GQ GR GJ GK GB 只給本人或裡面沒有玩家
@@ -93,7 +95,7 @@ const EV = {
 const DEF = [1];
 const GHWHO = { 1: [5], 2: [4, 5], 4: [4, 5], 5: [4], 6: [4], 20: [4, 5], 21: [4], 22: [4], 23: [4], 24: [4], 25: [4], 26: [4, 5], 27: [4], 30: [4], 32: [4, 5], 33: [4] };      // server/knack.js 開頭寫的那些事件，第幾格是玩家編號
 // 'cs' 的第 4 格是目標編號的那幾種技能（其他時候那一格是秒數、回復量…）
-const CS_TARGET = { gnaw: 1, opening: 1, assault: 1, feed: 1, cocoon: 1, impale: 1, pride: 1, envy: 1, wrath: 1, orbit: 1, furioso: 1, sortie: 1, thrust: 1, pop: 1 };
+const CS_TARGET = { gnaw: 1, opening: 1, assault: 1, feed: 1, cocoon: 1, impale: 1, pride: 1, envy: 1, wrath: 1, orbit: 1, furioso: 1, sortie: 1, thrust: 1, pop: 1, escalate: 1 };
 const CS_PHASE = { 1: 1, 6: 1, 8: 1, 10: 1, 21: 1, 30: 1 };
 
 function install(Room, T) {
@@ -223,6 +225,7 @@ function install(Room, T) {
       if ((kind === 'seeker' && (e[2] === 1 || e[2] === 5)) || (e[2] === 2 && CS_TARGET[kind])) swap(6);
       if (kind === 'sortie' && (e[2] === 3 || e[2] === 4)) swap(3);      // V0.45：請求的對象
       if (kind === 'pop' && (e[2] === 4 || e[2] === 5)) swap(6);         // V0.62：蓄力、中斷的目標
+      if (kind === 'escalate' && e[2] === 7) swap(6);                    // V0.66：連擊每一下的目標
       if (e[2] === 13 && Array.isArray(e[9]) && e[9].some(i => m.has(i))) { if (out === e) out = e.slice(); out[9] = e[9].map(i => { const q = m.get(i); return q && q.wr ? q.wr.alias : i; }); }
     }
     return out;
@@ -268,6 +271,8 @@ function install(Room, T) {
     if (msg.bl) msg.bl = cols(msg.bl, [0]);               // V0.62：快感、正在脹大的頭
     if (msg.sw) msg.sw = cols(msg.sw, [0, 1]);
     if (msg.wm) msg.wm = cols(msg.wm, [0]);               // V0.63：龍鱗、身體
+    if (msg.mst) msg.mst = cols(msg.mst, [0]);            // V0.66：月面騎士的光澤
+    if (msg.me && msg.me.lcb && m.has(msg.me.lcb[0])) { msg.me.lcb = msg.me.lcb.slice(); msg.me.lcb[0] = id(msg.me.lcb[0]); }
     if (msg.me && msg.me.rz && m.has(msg.me.rz[5])) { msg.me.rz = msg.me.rz.slice(); msg.me.rz[5] = id(msg.me.rz[5]); }
     if (msg.rq) msg.rq = cols(msg.rq, [8]);               // V0.65：國度、算式、原地的那一個、趨同性消耗
     if (msg.eq) msg.eq = cols(msg.eq, [0]);

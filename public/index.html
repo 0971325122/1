@@ -113,6 +113,11 @@
           <div class="row"><canvas id="hud-rally-icon" width="12" height="12"></canvas><span class="lbl" id="hud-rally-name">熱身完畢</span><span id="hud-rally-note"></span></div>
           <div class="bar thin"><i id="hud-rally-bar"></i></div>
         </div>
+        <!-- V0.66（月面騎士這一類，角色資料的 luster）：光澤條——數字、上限、狀態（每秒回多少／舉盾中不回復／混濁還剩幾秒）；混濁時整條變灰 -->
+        <div id="hud-luster" class="hidden">
+          <div class="row"><canvas id="hud-luster-icon" width="12" height="12"></canvas><span class="lbl" id="hud-luster-name">光澤</span><b id="hud-luster-num">100</b><span class="lbl" id="hud-luster-max">／100</span><span id="hud-luster-note"></span></div>
+          <div class="bar thin"><i id="hud-luster-bar"></i><span id="hud-luster-cost"></span></div>
+        </div>
         <div id="hud-sov" class="hidden">
           <div class="row"><canvas id="hud-sov-icon" width="12" height="12"></canvas><span class="lbl" id="hud-sov-name">血稅</span><b id="hud-sov-num">0</b><span class="lbl" id="hud-sov-max"></span><span id="hud-sov-note"></span></div>
           <div class="bar thin"><i id="hud-sov-bar"></i></div>
@@ -501,6 +506,7 @@
   <script src="js/maestro.js"></script>
   <script src="js/banshee.js"></script>
   <script src="js/rose.js"></script>
+  <script src="js/lunar.js"></script>
   <script src="js/wyrm.js"></script>
   <script src="js/hound.js"></script>
   <script src="js/figure.js"></script>
@@ -549,6 +555,7 @@
   <script src="js/verso.js"></script>
   <script src="js/elegy.js"></script>
   <script src="js/bloom.js"></script>
+  <script src="js/moonlit.js"></script>
   <script src="js/wyrmfx.js"></script>
   <script src="js/kennel.js"></script>
   <script src="js/realm.js"></script>
