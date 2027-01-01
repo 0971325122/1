@@ -111,6 +111,7 @@ const SUITES = [
   ['最早的四個角色重畫成 48×48（V0.37）', 'test/v37-redraw.js'],
   ['夢魘的特殊呼叫與戰術（V0.38）', 'test/v38-tactics.js'],
   ['團隊擊倒賽（V0.41）', 'test/v41-clash.js'],
+  ['奪旗（V0.69）', 'test/v69-ctf.js'],
   ['真人說話、隊長、指令（V0.42）', 'test/v42-orders.js'],
   ['正式角色「魅影」（V0.43）', 'test/v43-phantom.js'],
   ['正式角色「歌利亞」（V0.45）', 'test/v45-goliath.js'],

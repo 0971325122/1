@@ -44,6 +44,7 @@
     "test:rivals": "node test/v34-rivals.js",
     "test:comms": "node test/v35-comms.js",
     "test:tactics": "node test/v38-tactics.js",
+    "test:ctf": "node test/v69-ctf.js",
     "test:clash": "node test/v41-clash.js",
     "test:roles": "node test/v49-roles.js",
     "test:squad": "node test/v49-squad.js",

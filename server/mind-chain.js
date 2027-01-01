@@ -142,7 +142,7 @@ P.settle = function (now, f) {
   if (f.still > 0.3) saw.push(['still', Math.round(f.still * 10) / 10]);
   if (S.theirs > 1.3 || S.third > 0.3) saw.push(['foes', 1 + this.near.filter((o) => o !== f && o.d < 260).length]);
   if (S.near) saw.push(['mates', S.near]);
-  const w = this.load(); if (w.n) saw.push(['carry', w.n]);
+  const w = this.load(); if (w.n) saw.push(w.flag ? ['flagon'] : ['carry', w.n]);
   if (L.mode.boss && L.boss) saw.push(['revive', L.boss[7]]);
   // 他的招：看過他放的，推算什麼時候回來
   let seen = 0; const all = f.t.c.allSkills || []; for (const k of all) if (k && !k.evolved && big(k)) { const q = f.t.casts[k.cdUid], left = this.foeCd(f, k, now); if (q !== undefined && now - q < 12 && seen < 2) { saw.push(['cast', f.id, k.uid, Math.max(0, Math.round(now - q))]); seen++; } if (q !== undefined && left < 0.5 && g.length < 2) g.push(['ready', f.id, k.uid]); }
@@ -188,7 +188,7 @@ P.whyOf = function (id, f, S) {
   const C = this.ch, w = [], kill = f.hpe < 30 || f.hp / f.t.max < 0.22;
   if (id === 'press') {
     if (kill) w.push('kill'); if (f.still > 0.3) w.push('still'); if (S.ours > S.theirs + 0.3) w.push('more'); else if (S.theirs > S.ours + 0.3) w.push('less');
-    if (S.third > 0.3) w.push('third'); if (this.ready.some(big)) w.push('cd'); else w.push('nocd'); if (S.cost > 1.08) w.push(this.load().n ? 'gift' : this.look.mode.boss ? 'last' : 'ahead'); else if (S.cost < 0.95) w.push('behind'); if (Math.abs(C.fix[f.id] || 0) > 0.08) w.push('fix'); if (this.look.bags.has(f.id)) w.push('carrier');
+    if (S.third > 0.3) w.push('third'); if (this.ready.some(big)) w.push('cd'); else w.push('nocd'); if (S.cost > 1.08) w.push(this.load().n ? (this.load().flag ? 'flagon' : 'gift') : this.look.mode.boss ? 'last' : 'ahead'); else if (S.cost < 0.95) w.push('behind'); if (Math.abs(C.fix[f.id] || 0) > 0.08) w.push('fix'); if (this.look.bags.has(f.id)) w.push('carrier');
   } else if (id === 'poke') w.push('exit', 'slow');
   else if (id === 'retreat') { w.push('exit'); if (this.hpf < 0.45) w.push('hp'); if (S.theirs > S.ours + 0.3) w.push('less'); if (C.home) w.push('regroup'); if (this.tm.on && this.look.now < this.tm.leaveTo) w.push(this.tm.leaveMine ? 'called' : 'told'); }
   else if (id === 'gather') w.push('soon', S.ours < S.theirs ? 'alone' : 'sure');
@@ -199,7 +199,7 @@ const still = (or) => (M, f) => (f.still > 0.3 ? 'still' : or), because = (w, M,
 const SPECIAL = {      // [跟開打比，好處乘多少、風險乘多少, 原因（代號，或看情況挑一個）]
   bait: [0.9, 0.5, 'key'], feint: [0.9, 0.6, 'shy'], cut: [1.4, 0.8, 'kill'], last: [1.1, 0.9, 'noexit'], evade: [0.35, 0.25, 'strong'], farm: [0.6, 0.4, 'feast'], combo: [1.4, 0.8, still('chain')], finish: [1.4, 0.9, still('kill')],
   kite: [0.35, 0.25, (M, f) => (M.unarmed && !M.arm.bash ? 'unarmed' : Book.strong(M.viewOf(f)) > 0.5 || CH.anchored(f.t.c, CH.hungerOfBits(f.t.c, f.t.bits)) ? 'strong' : M.ready.some(big) ? 'plan' : 'nocd')],
-  wait: [0.1, 0.1, (M, f) => (f.ring && !(f.t.fl & FL.INVULN) ? 'ring' : 'wall')], break: [0.5, 0.4, 'ring'], deny: [0.2, 0.5, (M, f) => (M.load().n ? 'gift' : f.t.c.devour || f.t.c.guise || (f.t.c.passive && f.t.c.passive.killHeal) ? 'fed' : 'nocd')],
+  wait: [0.1, 0.1, (M, f) => (f.ring && !(f.t.fl & FL.INVULN) ? 'ring' : 'wall')], break: [0.5, 0.4, 'ring'], deny: [0.2, 0.5, (M, f) => (M.load().n ? (M.load().flag ? 'flagon' : 'gift') : f.t.c.devour || f.t.c.guise || (f.t.c.passive && f.t.c.passive.killHeal) ? 'fed' : 'nocd')],
   follow: [0.8, 0.5, 'order'], post: [0.7, 0.5, 'order'], push: [1.1, 0.8, 'asked'], guide: [0.7, 0.5, 'asked'], ward: [0.8, 0.6, 'asked'],
   stay: [0.3, 0.2, 'plan'], probe: [0.6, 0.35, 'plan'], jump: [1.3, 0.8, 'plan'],      // 推理模式的做法（mind-reason.js；原因由 note1 寫成推理的那一題）
   lure: [0.8, 0.5, 'trap'], ride: [0.9, 0.6, 'cd'], escort: [0.6, 0.4, 'mate'], flank: [0.9, 0.5, 'plan'], lurk: [0.9, 0.3, 'plan'], lead: [0.9, 0.6, 'plan'], fake: [0.9, 0.5, 'plan'], behind: [0.9, 0.5, 'plan'], shield: [0.9, 0.7, 'plan'], relief: [0.6, 0.4, 'plan'], strike: [1.3, 0.8, 'plan'], hold: [0.8, 0.4, 'plan'], spare: [0.7, 0.5, 'spare'], spread: [0.7, 0.5, 'call'], guard: [0.7, 0.6, 'job'], sneak: [0.9, 0.4, 'guise'], aid: [1, 0.7, 'mate'], cover: [0.7, 0.6, 'job'], carry: [0.9, 0.4, 'goal'], deliver: [1.2, 0.4, 'goal'], gift: [0.8, 0.5, 'goal'], loot: [0.6, 0.4, 'hp']
@@ -226,7 +226,7 @@ P.settleIdle = function (now) {
   if (c && !c.who && c.pick === id && !mail) { W.length = 0; return; }
   if (c && !c.who && now - c.t < 0.5 && !mail) { W.length = 0; return; }
   const q = c && c.who ? this.foes.get(c.who) : null, rec = this.open(now, 0, !c ? (C.born ? 'spawn' : 'clear') : c.who ? (q && q.t.alive && now - q.t.t < 8 ? 'lost' : 'clear') : mail ? 'mail' : c.pick !== id ? 'swap' : 'time', id), L = this.look; let lost = null;
-  rec.saw.push(['clear'], ['me', pct(this.hpf)]); const w = this.load(); if (w.n) rec.saw.push(['carry', w.n]);
+  rec.saw.push(['clear'], ['me', pct(this.hpf)]); const w = this.load(); if (w.n) rec.saw.push(w.flag ? ['flagon'] : ['carry', w.n]);
   if (L.score && L.me.team >= 0) rec.saw.push(['lead', L.score[L.me.team], L.score[1 - L.me.team]]);
   const mates = this.tm.on ? this.knownMates(now).filter((o) => o.seen).length : 0; if (mates) rec.saw.push(['mates', mates]);
   this.hears(rec);
@@ -239,7 +239,7 @@ P.settleIdle = function (now) {
   if (W.length < 3 && !W.some((o) => o.id === 'roam')) this.way('roam', 0.2, 0.2, 'scout');
   const i = W.findIndex((o) => o.id === id); if (i > 5) W.unshift(W.splice(i, 1)[0]);      // 只列六個，決定的那個一定要在
   for (const o of W) if (rec.opts.length < 6) rec.opts.push(o); C.ways = []; lift(rec.opts, id);
-  rec.pick = id; rec.flip.push(['see']); if (this.tm.on) rec.flip.push(['mail']); if (id === 'loot' || id === 'gift' || id === 'carry') rec.flip.push(['done']);
+  rec.pick = id; rec.flip.push(['see']); if (this.tm.on) rec.flip.push(['mail']); if (id === 'loot' || id === 'gift' || id === 'carry' || (id[0] === 'f' && this.look.mode.ctf)) rec.flip.push(['done']);
 };
 
 // ------------------------------------------------------------------ 事後檢查

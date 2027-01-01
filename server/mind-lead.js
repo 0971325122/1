@@ -517,7 +517,7 @@ const SIT = ['', 'adv', 'even', 'behind', 'lost'], INTENT = ['', 'dive', 'flank'
 const MANNEAR = 170;            // 真人離敵人多近算「他在打那個人」
 
 P.leadRole = function (now) {
-  const D = this.cmd, T = this.tm, m = this.look.me; if (!T.on || !T.deal || !this.hand.lead || !this.look.mode.teams) return '';
+  const D = this.cmd, T = this.tm, m = this.look.me; if (!T.on || !T.deal || !this.hand.lead || !this.look.mode.teams || this.look.mode.ctf) return '';      // 奪旗（V0.69）：分工照旗子在哪裡自己算，指揮邏輯不下令
   const want = !D.never && (D.force || !!(m.c && m.c.command));
   if (want !== D.asked) { D.asked = want; this.hand.lead(want); T.crewAt = -9; }
   const crew = this.crewNow(now); D.chief = crew.chief || 0; D.cap = crew.cap || 0;

@@ -129,7 +129,7 @@ function open(id, o) {
     me: { id, c: null, x: 0, y: 0, aim: 0, hp: 0, max: 100, w: 0, fl: 0, act: 0, bits: 0, lx: 0, alive: false, team: -1 },
     hud: null, tracks: new Map(), roster: {}, hexed: {}, events: [], own: [], mail: [], heard: [], haz: [], nades: [], dots: null, flues: [], myTraps: [],
     items: new Map(), supply: [], points: [], boxes: new Map(), gifts: new Map(), traps: null, bags: new Map(),
-    match: [0, -1, 1], wave: null, boss: null, score: null, pods: NONE, vitals: null, lows: NONE, deaf: false, lover: null, guide: null, night: null, pact: null, ties: [], lines: [], aim: 0, aimD: 0, cx: 0, cy: 0, round: 0, seenAt: 0,
+    match: [0, -1, 1], wave: null, boss: null, score: null, pods: NONE, vitals: null, lows: NONE, deaf: false, lover: null, guide: null, flags: null, night: null, pact: null, ties: [], lines: [], aim: 0, aimD: 0, cx: 0, cy: 0, round: 0, seenAt: 0,
     times: [], due: false, odd: false, stir: false, beat: BEAT
   };
   const queue = [], post = [], alias = {}, who = {}, met = {}, pace = new Map(), fakes = [], ours = new Set(), ears = [], beat0 = (o.beat || 0) % BEAT, half = Math.floor((o.beat || 0) / BEAT) % 2; let round = 0;
@@ -193,6 +193,7 @@ function open(id, o) {
     if (msg.zw) look.wave = msg.zw;
     if (msg.bo) look.boss = msg.bo;
     if (msg.hs) look.score = msg.hs;
+    if (msg.flg) look.flags = msg.flg;                      // 奪旗（V0.69）：兩面旗在哪裡，寫在畫面上方和小地圖上，大家都看得到
     look.pods = msg.pd || NONE; look.vitals = msg.vi || null; look.lows = msg.lo || NONE; look.deaf = !!(msg.me.se && msg.me.se[0] === 2 && CHARS.skillOfKind(CHARS.get('conductor'), 'moderato').jam);      // V0.47（樂團指揮）：指揮台、慢板和急板的情報；敵方的中板 jam = 腳步聲的方向不準
     { const b = msg.me.bx; look.ring = b ? (b[4] > 0 ? 2 : b[3] > 0 ? 1 : 0) : 0; }      // V0.53（女妖）
     if (msg.ro) setRoster(msg.ro);

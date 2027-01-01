@@ -12,7 +12,7 @@ const { Nav, CELL } = require('./bots.js');       // 只用地圖的尋路
 const IN = CFG.IN, FL = CFG.FL, DT = CFG.DT, PR = CFG.PLAYER_R, HR = CFG.HIT_R, D2R = Math.PI / 180;
 const about = Book.about, P = Mind.prototype, SPOT = { x: 0, y: 0 };
 const DIST = [12, 20, 30, 40, 55, 70, 90, 110, 130, 150, 180, 210, 250, 300];      // 比較「在多遠的地方打」時看的幾個距離
-const AWAY = new Set(['retreat', 'kite', 'cut', 'deny', 'sneak', 'evade', 'gather', 'aid', 'flank', 'lurk', 'fake', 'behind', 'relief', 'follow', 'post', 'guide', 'ward', 'stay', 'probe', 'lamplure']);                           // 這些計畫自己決定往哪裡走
+const AWAY = new Set(['retreat', 'kite', 'cut', 'deny', 'sneak', 'evade', 'gather', 'aid', 'flank', 'lurk', 'fake', 'behind', 'relief', 'follow', 'post', 'guide', 'ward', 'stay', 'probe', 'lamplure', 'frun', 'fmate', 'ftouch', 'fhunt', 'fescort', 'ftake', 'fheal']);                           // 這些計畫自己決定往哪裡走
 const NONE = {};
 const WINDOW = 3;                                                                   // 估一次交手大概幾秒
 

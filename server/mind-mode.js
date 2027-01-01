@@ -16,8 +16,8 @@ const P = Mind.prototype;
 const SPILL = { impale: 1, sever: 1, wrath: 1, assault: 1, lash: 1, pikes: 1, blink: 1, flue: 1, opening: 1 };      // 會飛起來、瞬移的招（規則說明寫在圖鑑裡）
 
 P.heist = function () { const L = this.look; return L.map.heist && L.mode.heist && L.match[0] === 1 ? L.map.heist : null; };
-P.load = function () { const q = this.look.hud.hq; let n = 0; if (q) for (const s of q) n += s; return { n: q ? q.length : 0, pts: n }; };
-P.spills = function (kind) { return !!(this.look.hud.hq && this.look.hud.hq.length && SPILL[kind]); };
+P.load = function () { if (this.look.mode.ctf) { const C = this.ctf(); return C && C.mine ? { n: 3, pts: 5, flag: true } : { n: 0, pts: 0 }; } const q = this.look.hud.hq; let n = 0; if (q) for (const s of q) n += s; return { n: q ? q.length : 0, pts: n }; };
+P.spills = function (kind) { if (this.look.mode.ctf) return this.flagSpills(kind); return !!(this.look.hud.hq && this.look.hud.hq.length && SPILL[kind]); };
 
 // 最划算的禮物：近的、大的優先；隊友比較近的讓給他
 P.bestGift = function () {
@@ -41,6 +41,7 @@ P.homeSpot = function (H) {
   return { x: h.x + (m.x - h.x) * k, y: h.y + (m.y - h.y) * k, d };
 };
 P.objective = function (now) {
+  if (this.look.mode.ctf) return this.flagGoal(now);      // V0.69：奪旗（mind-flag.js）
   const H = this.heist(); if (!H) return null; const L = this.look, m = L.me, C = L.mode.heist, w = this.load(), home = this.homeSpot(H), g = w.n < C.carry ? this.bestGift() : null;
   const T = H.tree, dt = hyp(T.x - m.x, T.y - m.y), left = L.match[1] < 0 ? 999 : L.match[1], late = left < home.d / 62 + 5;
   if (w.n && home.d < C.zone - 4) return { x: m.x, y: m.y, id: 'deliver' };
@@ -55,6 +56,7 @@ P.objective = function (now) {
   return { x: this.camp.x, y: this.camp.y, id: 'gift', run: dt > 160 };
 };
 P.errand = function (f, pl, now) {
+  if (this.look.mode.ctf) return this.flagErrand(f, pl, now);
   const H = this.heist(); if (!H) return false; const L = this.look, m = L.me, C = L.mode.heist, w = this.load(), kill = f.hpe < 30 && f.d < 90;
   if (w.n) {
     const home = this.homeSpot(H), inside = home.d < C.zone - 4; if (kill) return false;
@@ -68,4 +70,4 @@ P.errand = function (f, pl, now) {
   const o = this.objective(now); if (!o || (o.run === false && f.d < 170)) return false;
   pl.id = o.id; pl.band = null; pl.free = 1; pl.sprint = 1; pl.wG *= 0.6; pl.cover = 0; this.goTo(o.x, o.y, now); return true;
 };
-P.goalBoost = function (f) { const b = this.look.bags.get(f.id); return b && this.look.mode.heist ? 0.35 + b.n * 0.2 + (b.big || 0) * 0.25 : 0; };
+P.goalBoost = function (f) { if (this.look.mode.ctf) return this.flagBoost(f); const b = this.look.bags.get(f.id); return b && this.look.mode.heist ? 0.35 + b.n * 0.2 + (b.big || 0) * 0.25 : 0; };

@@ -33,7 +33,7 @@ const CFG = require('../shared/config.js');
 const { Teams } = require('./teams.js');
 
 const PR = CFG.PLAYER_R, TAU = Math.PI * 2;
-const AIR_KINDS = require('./heist.js').AIR_KINDS;       // 會飛起來或瞬間移動的技能（偷禮物同一份）
+const AIR_KINDS = Object.assign({ orbit: 1, escalate: 1 }, require('./heist.js').AIR_KINDS);      // 會飛起來或瞬間移動的技能：偷禮物那一份，加上魅影的環繞、月面騎士的躍進（偷禮物的清單沒列，電腦才會誤用）
 
 class Ctf extends Teams {
   constructor(room, C, opts) {

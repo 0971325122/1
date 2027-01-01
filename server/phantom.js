@@ -319,6 +319,7 @@ function install(Room, T) {
     p.kvx = 0; p.kvy = 0; p.swing = null; p.reloadEnd = 0; p.moving = true; p.sprinting = false;
     if (k.kind === 'orbit') {
       p.ccd[key] = now + k.cooldown;
+      if (this.ctf) this.ctf.spill(p, 1);                 // V0.69：一瞬間繞到目標身邊、打不到——旗子掉在原地
       p.orb = { me: p.id, q: q.id, qsid: q.sid, k, slot, uid: u, t0: now, n: 0, x: q.x, y: q.y };
       ev(1, q.id).push(Math.round(q.x), Math.round(q.y), k.radius);
       p.x = q.x; p.y = q.y; p.hFrom = this.tick;

@@ -115,6 +115,7 @@ P.stillSo = function (id, m) {
   if (id === 'world') return !!him && him.act === ACT.SANZEN;
   if (id === 'mine') return !!him && him.alive && !(T.spare && T.spare.who === m.who);
   if (id === 'full') return this.load().n >= 2;
+  if (id === 'gotflag' || id === 'shield' || id === 'flagged' || id === 'flagdown') { const C = this.ctf(); return !!C && (id === 'flagged' ? C.own.st === 1 : id === 'flagdown' ? C.own.st === 2 || C.foe.st === 2 : C.mine); }      // V0.69
   if (id === 'rescue') return !!this.look.boss && this.look.boss[8] === m.who && T.rescue === this.look.me.id;      // 別人先說要去了
   if (id === 'count' || id === 'halt' || id === 'yours' || id === 'jeer') return true;      // jeer：V0.51，罵的就是倒下的人
   if (id === 'where') return this.leadMissing(m.who);      // 已經有人看到了就不用問
@@ -129,7 +130,7 @@ P.sayOut = function (now) {
   T.sayAt = now + PAUSE;
   m.k = CODE[q.id]; if (m.sure === undefined) m.sure = 1; if (AT[q.id] && m.sure && m.who) { const f = this.foes.get(m.who); if (f) { m.x = f.seen ? f.x : f.t.x; m.y = f.seen ? f.y : f.t.y; } } if (q.id === 'spent' && m.sure) { const t = this.look.tracks.get(m.who), k = t && CH.skillByUid(t.c, m.uid), at = k ? t.casts[k.cdUid] : undefined; if (at === undefined) return; m.cd = now - at; } m.mx = me.x; m.my = me.y; m.hp = Math.round(this.hpf * 100);
   let n = 0; for (const f of this.near) if (f.seen && f.d < 260) n++; m.n = n;
-  const w = this.load(); if (w.n) m.pts = w.pts; if (m.who) { const b = this.bagOf(m.who); if (b) m.bag = b; }
+  const w = this.load(); if (w.n && !w.flag) m.pts = w.pts; if (w.flag && m.why === WHY.gift) m.why = WHY.flag; if (m.who) { const b = this.bagOf(m.who); if (b) m.bag = b; }
   if (q.id === 'play') T.play.sent = now;
   this.hand.say(m); this.note('out', m, now); const s = this.stats.say || (this.stats.say = {}); s[q.id] = (s[q.id] || 0) + 1;
 };
@@ -170,6 +171,7 @@ P.talk = function (now) {
     if (!g.seen || (g.t.npc && !(md.boss && g.t.max > 400))) continue; const all = g.t.c.allSkills; if (!all) continue;
     for (const k of all) { if (!k || k.evolved || k.cooldown < 6 || !big(k)) continue; const at = g.t.casts[k.cdUid], key = g.id + ':' + k.cdUid; if (at === undefined || at <= (T.sent[key] || -1e9) + 0.5 || now - at > 2.5 || at > now + 0.1 || now - at < 0.4 * this.before(g.x, g.y, now)) continue; T.sent[key] = at; this.say('spent', { who: g.id, uid: k.uid, x: g.x, y: g.y }, now, 0.5); }
   }
+  if (md.ctf) this.flagTalk(now);                                   // V0.69：旗被拿走、拿到旗、要人護送、旗掉了
   this.bandTalk(now, mates);                                         // V0.47：看到敵方的指揮台
   this.callTick(now, mates);                                         // V0.38：特殊呼叫
   // ---- 發現敵人：還沒有人說過、隊友看不到的 ----
@@ -350,6 +352,7 @@ const HEAR = {
     T.safeTo = now + 4; T.later.push({ at: now, m, eta: 0 }); return { yes: true, news: true };
   },
   front: () => ({ yes: true, news: false }), sneak(M, m, now, at, alive) { return M.hearSneak(m, now, alive); },      // V0.49
+  flagged(M, m, now, at, alive) { return M.flagHear('flagged', m, now, alive); }, gotflag(M, m, now, at, alive) { return M.flagHear('gotflag', m, now, alive); }, flagdown(M, m, now, at, alive) { return M.flagHear('flagdown', m, now, alive); }, shield(M, m, now, at, alive) { return M.flagHear('shield', m, now, alive); },      // V0.69
   play(M, m, now, at, alive) { return M.hearPlay(m, now, alive); }, can(M, m, now) { return M.hearCan(m, now); }, count(M, m, now, at) { return M.hearCount(m, now, at); }, halt(M, m, now) { return M.hearHalt(m, now); }, yours: () => null,
   ok(M, m, now) { const T = M.tm; if (T.doubt[m.from]) T.doubt[m.from] = -1; if (m.who === M.look.me.id && (m.re === CODE.help || m.re === CODE.focus)) { T.coming[m.from] = now + Math.min(8, (m.eta || 0) + 1.5); return { news: m.re === CODE.help }; } const c = T.calls[m.who]; if (c && m.re === CODE.help) c.took = (c.took || 0) + 1; return null; },
   no(M, m, now) { const T = M.tm; M.hearCant(m); if (m.who === M.look.me.id) { if (m.re !== CODE.play) delete T.coming[m.from]; return { news: m.re === CODE.help }; } return null; }
@@ -395,7 +398,7 @@ P.teamCast = function (k, f, now) {
  * 回傳 0 = 沒有這回事、1 = 正在趕過去（往哪裡走已經決定了）、2 = 眼前這個就是要幫忙打的人，照開打的計畫
  */
 P.keepWord = function (f, pl, now) {
-  const T = this.tm, D = T.duty; if (!T.on || !D || now > D.until || DOOM[pl.id] || pl.id === 'retreat') return 0; this.dutyAt(D, now);
+  const T = this.tm, D = T.duty; if (!T.on || !D || now > D.until || (this.look.mode.ctf && this.flagBusy(now)) || DOOM[pl.id] || pl.id === 'retreat') return 0; this.dutyAt(D, now);
   if (D.foe === f.id || hyp(f.x - D.x, f.y - D.y) < 140) { if (f.d < 110 || (f.los && f.clear && f.d < NEAR)) return 2; pl.id = 'aid'; pl.band = null; pl.free = 0.9; pl.sprint = 1; pl.cover = 0; this.goTo(f.x, f.y, now); return 1; }
   if (f.d < BUSY && (!f.t.npc || f.chase || pl.id === 'press')) return 0;
   pl.id = 'aid'; pl.band = null; pl.free = 1; pl.sprint = 1; pl.cover = 0; this.goTo(D.x, D.y, now); return 1;
@@ -418,7 +421,7 @@ P.teamPlan = function (f, pl, now) {
 };
 P.dutyAt = function (D, now) { const h = this.tm.heard[D.who], t = this.look.tracks.get(D.who); if (t && now - t.t < 1.5) { D.x = t.x; D.y = t.y; } else if (h && now - h.t < 4) { D.x = h.x; D.y = h.y; } };
 // 沒有對手的時候：去幫隊友、去隊友看到敵人的地方，和模式的目標（o）比哪一個值得
-const GOAL = { deliver: 1.2, carry: 0.95, loot: 0.4 };
+const GOAL = { deliver: 1.2, carry: 0.95, loot: 0.4, frun: 1.3, fmate: 1.3, fwait: 1.2, ftouch: 1.2, fhunt: 1.1, fescort: 0.8, ftake: 0.7, fguard: 0.7, fheal: 0.7 };
 /*
  * 走過去值多少，和模式的目標用同一把尺比。
  *   偷禮物：照「每秒多幾分」算（一個小禮物、走兩秒 ≈ 0.55；還沒看到禮物 = 0.2）。量過：倒下一個人只差大約 1 分，所以身上沒有禮物的隊友求救，

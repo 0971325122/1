@@ -5,6 +5,7 @@
  *   node tools/bots-ctf.js [A 隊難度 nightmare] [B 隊難度 nightmare] [每隊幾人 3] [場數 40] [種子 1] [地圖，省略 = 輪流]
  *       兩隊的角色、投擲物、裝備一模一樣，每一種開場打兩場（第二場兩隊換邊、換進房間的先後）。五成 = 一樣強。
  *       另外印：平均幾分、多久結束、拿旗幾次、得分幾次、送回幾次、延長幾場、左邊那一隊贏幾成（兩邊公不公平）。
+ *   環境變數 FK=duel=200/guard=0 … = 暫時換掉 server/mind-flag.js 的 KNOB（A、B 兩隊的夢魘都會換）。
  *   環境變數 PAR = 同時開幾個行程（預設 4）。誤差是 95% 信賴區間。
  */
 const { spawn } = require('child_process');
@@ -28,7 +29,7 @@ function one(C, lv, n, seed, g, swap, only) {
   for (const q of P) if (q.b.lastError && !err) err = q.p.chr.id + ' ' + String(q.b.lastError.stack || q.b.lastError).split('\n').slice(0, 3).join(' | ');
   const sc = end ? [end[1], end[2]] : K.score.slice(); return Object.assign(o, { a: sc[swap ? 1 : 0], b: sc[swap ? 0 : 1], left: sc[flip ? 1 : 0] - sc[flip ? 0 : 1], t: t / G.CFG.TICK_RATE, ot: end ? end[6] : 1, done: !!end, map: room.map.id, err });
 }
-function child(a) { const C = require('./bots.js').context(), o = []; for (let g = +a[4]; g < +a[4] + +a[5]; g++) for (const s of [0, 1]) o.push(one(C, [a[0], a[1]], +a[2], +a[3], g, s, a[6])); console.log('\n' + JSON.stringify(o)); }
+function child(a) { const C = require('./bots.js').context(), KN = require('../server/mind-flag.js').KNOB; for (const q of (process.env.FK || '').split('/')) { const [k, v] = q.split('='); if (KN[k] !== undefined) KN[k] = +v; } const o = []; for (let g = +a[4]; g < +a[4] + +a[5]; g++) for (const s of [0, 1]) o.push(one(C, [a[0], a[1]], +a[2], +a[3], g, s, a[6])); console.log('\n' + JSON.stringify(o)); }
 async function main(a) {
   const lv = [a[0] || 'nightmare', a[1] || 'nightmare'], n = +a[2] || 3, total = +a[3] || 40, seed = +a[4] || 1, map = a[5] || '', jobs = [], out = [], t0 = Date.now(), per = n > 4 ? 1 : 2; for (let g = 0; g < total / 2; g += per) jobs.push([...lv, n, seed, g, Math.min(per, total / 2 - g), map]);
   const work = async () => { while (jobs.length) { const j = jobs.shift(); out.push(...await new Promise((ok) => { let s = ''; const c = spawn(process.execPath, [__filename, '--child', ...j.map(String)], { stdio: ['ignore', 'pipe', 'inherit'] }); c.stdout.on('data', (d) => { s += d; }); c.on('close', () => { try { ok(JSON.parse(s.trim().split('\n').pop())); } catch (e) { console.error('子行程出錯', s.slice(-300)); ok([]); } }); })); } };

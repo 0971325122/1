@@ -191,7 +191,7 @@ P.hearSneak = function (m, now, alive) {
  */
 // 每一種定位該站多深（px；正 = 比其他隊友前面）、站錯了扣多少分
 const DEPTH = { front: [45, 0.16], tank: [20, 0.1], raid: [0, 0], scout: [0, 0], control: [-5, 0.1], carry: [-35, 0.16], support: [-60, 0.24], chief: [-72, 0.26], special: [0, 0] };
-const BAIL = new Set(['last', 'deny', 'cut', 'retreat', 'evade', 'wait', 'carry', 'deliver', 'gift', 'aid']);
+const BAIL = new Set(['last', 'deny', 'cut', 'retreat', 'evade', 'wait', 'carry', 'deliver', 'gift', 'aid', 'frun', 'fmate', 'fwait', 'ftouch', 'fhunt', 'ftake', 'fheal']);
 P.rolePlan = function (f, pl, now) {
   const T = this.tm; T.post = null; if (!this.roleOn() || f.t.npc && !f.t.c.boss) return false; const J = this.divide(now), me = T.crewL[0], K = T.rk, m = this.look.me, S = this.ch.s; if (!me || T.crewL.length < 2) return false;
   // 輪流退下去補血：一個補給是 40 點，等於別人打你六秒。隊友還在頂、補給就在附近、走過去不用經過敵人，就先去補再回來

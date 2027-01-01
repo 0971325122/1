@@ -178,7 +178,12 @@
     { id: 'aboard', saw: '請上車。', guess: '好像該上車', u: 3, life: 4, mark: 'mate' },
     { id: 'arrived', saw: '已抵達，注意腳下。', guess: '好像到了', u: 2, life: 3 },
     { id: 'tagged', saw: '目標已標定。', guess: '好像標定了', u: 3, life: 5, mark: 'focus' },
-    { id: 'onedown', saw: '……少一名。', guess: '好像少一名', u: 2, life: 3 }
+    { id: 'onedown', saw: '……少一名。', guess: '好像少一名', u: 2, life: 3 },
+    // ---- V0.69 奪旗（server/mind-flag.js）：我們的旗被拿走、我拿到對方的旗、要人護送、有一面旗掉在地上 ----
+    { id: 'flagged', saw: '旗被拿了', u: 5, life: 4, mark: 'warn' },
+    { id: 'gotflag', saw: '我拿到旗了', u: 5, life: 4, mark: 'flag' },
+    { id: 'shield', saw: '護送我', u: 5, life: 4, mark: 'help' },
+    { id: 'flagdown', saw: '旗掉了', u: 5, life: 3, mark: 'warn' }
   ];
   /*
    * 輪盤（V0.42）：每一頁有哪幾句，照順時針排，第一個在正上方。隊長的指令頁後面會再接上「現在用得出來的戰術」（最多 TACTS 個，代號由伺服器給）。
@@ -216,8 +221,8 @@
   const CODE = {}; KINDS.forEach((k, i) => { if (k) { k.code = i; CODE[k.id] = i; } });
 
   // 「做不到」的原因。代號只能往後加
-  const WHY = [null, '血太少', '太遠了', '被纏住', '招還沒好', '背著禮物', '有人去了', '打不贏', '還能打', '在救人', '先殺這個', '看不到他', '先顧禮物', '聽不懂', '敵人太多', '走不掉', '我們先走', '拿下目標', '等人回來'];
-  const WHY_ID = ['', 'hp', 'far', 'busy', 'cd', 'gift', 'taken', 'lose', 'fine', 'save', 'better', 'blind', 'goal', 'huh', 'many', 'stuck', 'gain_go', 'gain_goal', 'gain_wait'];      // gain_*：指揮指定斷後的時候說換到什麼
+  const WHY = [null, '血太少', '太遠了', '被纏住', '招還沒好', '背著禮物', '有人去了', '打不贏', '還能打', '在救人', '先殺這個', '看不到他', '先顧禮物', '聽不懂', '敵人太多', '走不掉', '我們先走', '拿下目標', '等人回來', '扛著旗'];
+  const WHY_ID = ['', 'hp', 'far', 'busy', 'cd', 'gift', 'taken', 'lose', 'fine', 'save', 'better', 'blind', 'goal', 'huh', 'many', 'stuck', 'gain_go', 'gain_goal', 'gain_wait', 'flag'];      // gain_*：指揮指定斷後的時候說換到什麼
   // 指揮的一句話檢討（review 帶的數字）：只說下次怎麼做，不說誰做錯。代號只能往後加
   const REVIEW = [null, '下次先靠攏再打', '下次不追那麼深', '下次等他們交招', '下次早一點撤', '下次先打落單的', '下次換個打法'];
   const REVIEW_ID = ['', 'close', 'deep', 'cd', 'early', 'lone', 'other'];
@@ -262,6 +267,7 @@
     roam: '到處找人', press: '開打', poke: '邊拉邊打', retreat: '先退開', wait: '先等一下', kite: '拉開距離', bait: '騙他先出招', farm: '先疊血宴', combo: '接著放完連段',
     last: '跑不掉了，能換多少換多少', evade: '躲開他', deny: '跑遠一點，不讓他得利', cut: '截住要跑的人', feint: '假裝要退', break: '打破結界', lure: '引他踩陷阱', ride: '騎馬去撞他', lamp: '把水晶燈打下來', lamplure: '引他走到水晶燈底下', lampset: '先把水晶燈打殘', finish: '收尾', escort: '跟著隊友', flank: '繞到他側面', lurk: '躲起來等他進來', lead: '引他過來', fake: '一起假裝撤退', behind: '躲在隊友後面打', shield: '舉盾走在前面', relief: '退到隊友後面換手', strike: '照戰術一起上', hold: '先等大家到位', spare: '留給隊友收', spread: '散開，不站在一起', guard: '守住入口', hunt: '去有動靜的地方',
     loot: '去拿補給', gift: '去拿禮物', carry: '把禮物背回家', deliver: '送禮物', aid: '去幫隊友', follow: '跟著隊長', post: '守在隊長說的地方', push: '跟著隊友一起上', guide: '陪隊友去他想去的地方', ward: '守在隊友旁邊', gather: '跟隊友會合', cover: '斷後，讓隊友先走', join: '去隊友說的地方', sneak: '偷偷靠近', scout: '到處找人', swap: '換打別人', camp: '一起到補給旁邊整隊',
+    frun: '把旗帶回家', fmate: '扛著旗，先去找隊友', fwait: '在旗台等我們的旗回來', ftouch: '去碰掉在地上的旗', fhunt: '追扛旗的人', fescort: '陪著扛旗的隊友', fguard: '守旗台', ftake: '去拿對方的旗', fheal: '回旗台旁邊回血',      // V0.69（奪旗）
     stay: '先不跟進去', probe: '先在外面試探', ambush: '守著等他過來', jump: '趁他沒發現偷襲'
   };
   const TRIG = {
@@ -270,7 +276,7 @@
   };
   const SEE = {
     foe: (a, n) => `${n(a[1])}，距離 ${a[2]}，血剩 ${a[3]}%`, foes: (a) => `附近有 ${a[1]} 個敵人`, mates: (a) => `旁邊有 ${a[1]} 個隊友`, me: (a) => `自己血剩 ${a[1]}%`, cast: (a, n, k) => `${a[3]} 秒前他放了「${k(a[1], a[2])}」`,
-    mine: (a, n, k) => `自己的「${k(a[1], a[2])}」好了`, carry: (a) => `身上背著 ${a[1]} 個禮物`, told: (a, n) => `${n(a[1])}說：${text(a[2], a[3], a[4], '', a[5])}`, still: (a) => `他有 ${a[1]} 秒動不了`, clear: () => '附近看不到敵人', lead: (a) => `現在比分 ${a[1]}：${a[2]}`, revive: (a) => `全隊還剩 ${a[1]} 次復活`
+    mine: (a, n, k) => `自己的「${k(a[1], a[2])}」好了`, carry: (a) => `身上背著 ${a[1]} 個禮物`, flagon: () => '我扛著對方的旗', told: (a, n) => `${n(a[1])}說：${text(a[2], a[3], a[4], '', a[5])}`, still: (a) => `他有 ${a[1]} 秒動不了`, clear: () => '附近看不到敵人', lead: (a) => `現在比分 ${a[1]}：${a[2]}`, revive: (a) => `全隊還剩 ${a[1]} 次復活`
   };
   const THINK = {
     adv: (a) => { const up = a[1] >= 1, v = up ? a[1] : a[2]; return '正面打，' + (up ? '我' : '他') + (v >= 10 ? '掉不到一成血，' + (up ? '他' : '我') + '就倒了' : '每掉一成血，' + (up ? '他' : '我') + '掉 ' + v + ' 成'); }, kill: (a) => `三秒內殺得掉的機會約 ${a[1]}%`, ready: (a, n, k) => `他的「${k(a[1], a[2])}」應該好了`, unseen: () => '還沒看過他出招，先當作都好了', come: () => '他正朝我來', run: () => '他想跑',
@@ -278,7 +284,7 @@
     mripe: (a, n) => n(a[1]) + '身上快滿了（生蝶 ' + a[2] + '、死蝶 ' + a[3] + '）', mnear: (a, n) => '有 ' + a[2] + ' 個人站得夠近，會被' + n(a[1]) + '傳染', mnext: (a, n) => '下一個倒下的大概是' + n(a[1]) + '，就在他現在站的地方', mdead: (a) => '我身上有 ' + a[1] + ' 隻死蝶，靠近隊友會傳過去'
   };
   const FOR = {
-    kill: '殺得掉', hp: '血太少', more: '我們人多', less: '他們人多', third: '旁邊有人等著撿便宜', nocd: '我的招還沒好', cd: '我的招好了', open: '他的招剛交掉', dead: '倒下要等很久', last: '復活次數快用完了', ahead: '快結束了，現在領先', behind: '快結束了，落後要拚', gift: '倒下禮物會掉光', goal: '這是現在的目標', off: '殺他不加分', exit: '留得住退路',
+    kill: '殺得掉', hp: '血太少', more: '我們人多', less: '他們人多', third: '旁邊有人等著撿便宜', nocd: '我的招還沒好', cd: '我的招好了', open: '他的招剛交掉', dead: '倒下要等很久', last: '復活次數快用完了', ahead: '快結束了，現在領先', behind: '快結束了，落後要拚', gift: '倒下禮物會掉光', flagon: '倒下旗子會掉', goal: '這是現在的目標', off: '殺他不加分', exit: '留得住退路',
     mate: '隊友需要我', told: '隊友說的', maybe: '隊友也只是猜的', called: '我叫大家一起退', fix: '照上次跟他打的結果', soon: '隊友快到了', alone: '一個人打不贏', sure: '人到齊再打比較穩', still: '他現在動不了', strong: '他現在正強', fed: '死給他會讓他變強', near: '離得近', close: '差不多，選有退路的', keep: '沒有新情況，照原本的', far: '太遠', safe: '打不到我', slow: '傷害不高', job: '講好由我來', carrier: '他背著禮物', gone: '看不到人', noexit: '跑不掉了', key: '他的關鍵招還沒交', wall: '現在打不動他', plan: '這個角色適合這樣打', trap: '陷阱就在旁邊', ring: '結界擋在中間', unarmed: '武器不在手上', chain: '連段還沒放完', shy: '他不肯過來', guise: '他以為我是別人', feast: '血宴還沒滿', clue: '有線索可以追', call: '隊友喊的', lone: '沒有隊友在旁邊，不單獨打他', free: '他現在騰不出手', ebb: '拖過去他的血宴就會掉', seal3: '身上三層咒印，等它過期', dance: '她的神龕快來了', ram: '等他從馬上下來', night: '煙囪會抓人', spare: '講好留給隊友收', walk: '護送背滿禮物的隊友', regroup: '隊友快復活了，先退回去等人到齊', pack: '一起走才不會落單', order: '隊長的指令', asked: '真人隊友說的', deal: '跟他說好先停火', lied: '他騙過我', full: '不缺東西', scout: '沒有別的線索', quick: '他剛變快，先拉開', champ: '他開了勇士歌利亞，先散開', stage: '隊友在指揮台上', smash: '拆掉敵方的指揮台', r_wait: '分工：還沒開戰，先等', r_swap: '分工：血不夠，換人站前面', r_step: '分工：前面沒有人頂，先退一步', r_far: '分工：拉開才架得起來', r_out: '分工：招交完了，先退出來', r_heal: '分工：換我退下去補血', r_up: '分工：他們少人，一起壓上去',
     r_tail: '我不會打人，跟在隊友後面', r_shield: '有人追我，躲到隊友身邊', r_serene: '他現在不吃控制，拖過這段時間', r_calm: '現在誰都控不住我，壓上去',      // V0.68（如意）
     r_storm: '他正強，拉開等時間過去', r_ebb: '他的強勢剛結束，反打', r_draw: '先騙他把招交出來', r_dry: '他的招交完了，趁現在', r_awe: '不正面硬闖，等他先出手', r_spent: '強勢過了，先退下來', r_nest: '開過槍，換個地方', r_vip: '守在要保護的人旁邊', r_chief: '我指揮，不接戰', r_den: '在佈置好的地方等他們來',

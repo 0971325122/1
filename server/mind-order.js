@@ -191,7 +191,7 @@ P.obey = function (f, pl, now) {
   }
   return 0;
 };
-const AWAYS = new Set(['retreat', 'kite', 'gather', 'evade', 'deny', 'gift', 'loot', 'carry']);
+const AWAYS = new Set(['retreat', 'kite', 'gather', 'evade', 'deny', 'gift', 'loot', 'carry', 'frun', 'fmate', 'ftouch', 'fhunt']);
 // 不要全部擠在同一點：照編號站在不同的方向
 P.spotBy = function (x, y, r) {
   const m = this.look.me, map = this.look.map; for (let i = 0; i < 6; i++) { const a = (m.id * 2.4 + i * 1.05) % 6.283, q = { x: clamp(x + Math.cos(a) * r, 14, map.PW - 14), y: clamp(y + Math.sin(a) * r, 14, map.PH - 14) }; if (!map.circleBlocked(q.x, q.y, 7)) return q; } return { x, y };
