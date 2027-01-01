@@ -36,7 +36,7 @@
  *   貫穿（transfix）：按住瞄準（沒有時間限制；draw 秒以前放開會等槍展開完才擲出）。右鍵取消（cancelCooldown）；被暈眩、抓住、釘住、魅惑、震懾、混亂打斷（breakCooldown）。
  *     擲出：長槍每秒飛 speed，一共 range，穿過所有牆；路徑上每個敵人（同一層樓）受 damage 真實傷害（pure + pierce + raw：不看盾、護甲、護盾、減傷；Boss 照一次的傷害上限）。
  *     瞄準線（只有自己看得到）掃到的敵人會收到一聲低鳴（Khm，只送給他本人，同一個人 hum 秒一次）。
- *     瞄準時伺服器不多送人：只送平常畫面範圍內的敵人（隊友照送），所以視野放大也不會多看到人。
+ *     瞄準時看得到誰照平常的規則：放大的畫面裡有誰就看得到誰（V0.66.4；之前只送平常畫面大小內的敵人，放大之後遠處的人都不見了）。標記用的視野在 server/sight.js 的 screenOf。
  *
  * ── 事件（都只給畫面用）──────────────────────────────────────
  *   ['Kab', 月面騎士, 吸收了多少, x, y, 方向]                     盾吸收了法術
@@ -68,7 +68,6 @@ const PR = CFG.PLAYER_R, DT = CFG.DT, D2R = Math.PI / 180, IN = CFG.IN;
 const SLOT_BITS = [IN.SKILL, IN.SKILL2, IN.SKILL3];
 const MOONFIELD_W = weaponConfig.moonfieldW;
 const LUNAR_KINDS = { decon: 1, escalate: 1, transfix: 1 };
-const VIEW_X = CFG.VIEW_W / 2 + 28, VIEW_Y = CFG.VIEW_H / 2 + 28;      // 平常畫面看得到多遠（瞄準時不多送人）
 const WALL_STEP = 3, WALL_MAX = 16;                                   // 長槍穿牆的地方：每幾個像素看一次、最多記幾處
 
 function install(Room, T) {
@@ -348,16 +347,6 @@ function install(Room, T) {
       if (L.left <= EPS || L.x < -8 || L.y < -8 || L.x > this.map.PW + 8 || L.y > this.map.PH + 8) list.splice(i, 1);
     }
   };
-  // 瞄準時不多送人：只留自己、隊友、平常畫面範圍內的人（room.js 的 broadcast）
-  P.lanceRows = function (p, rows) {
-    const out = [];
-    for (const r of rows) {
-      if (r[0] === p.id || (Math.abs(r[1] - p.x) <= VIEW_X && Math.abs(r[2] - p.y) <= VIEW_Y)) { out.push(r); continue; }
-      const q = this.byId.get(r[0]); if (q && this.ally(p, q)) out.push(r);
-    }
-    return out;
-  };
-
   // ------------------------------------------------------------------ 快照、事件過濾、測試指令
   P.lunarSnap = function (p, msg, now) {
     let l = null;

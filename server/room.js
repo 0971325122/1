@@ -4589,7 +4589,6 @@ class Room {
       }
       if (this.story) rows = this.story.rows(p, rows);      // V0.13：這個人看不到的人不送
       if (this.casino) rows = this.casino.rows(p, rows);    // V0.56：只送同一層、附近的人
-      if (p.lan) rows = this.lanceRows(p, rows);            // V0.66：舉槍瞄準時視野放大，但不多送人（只送平常看得到的範圍）
       const a = p.ammo[p.w], w = WEAPONS[p.w], ks = this.kOf(p), cs = this.cOf(p);
       const msg = {
         t: this.tick, p: rows, sp, m: mm, zw: zw || undefined, bo, bd: bdm,

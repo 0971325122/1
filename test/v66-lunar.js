@@ -232,6 +232,12 @@ const spell = (room, v, a, n, dir) => room.damage(v, a, n, { kind: 'skill', w: W
     assert(ev(A, 'Klt').length === 1 && ev(A, 'Klh').length === 2, '事件');
     assert(ev(X, 'Khm').length >= 1 && ev(Z, 'Khm').length === 0, '低鳴');
   });
+  await test('瞄準時遠處的敵人看得到（放大的畫面裡有誰就看得到誰，隔著牆也一樣）', () => {
+    set([[OX + 420, OY], [OX + 700, OY + 60], [OX + 330, OY - 120]]); const sees = (q) => A.snap.p.some((r) => r[0] === q.id);
+    A.in.bits = C; run(room, sec(0.6)); assert(S(room, A).lance, '沒有在瞄準'); assert(sees(X) && sees(Y) && sees(Z), '看不到：' + JSON.stringify([sees(X), sees(Y), sees(Z)]));
+    const V = require('../server/sight.js'); assert(V.seen(room, A, X) && V.seen(room, A, Y) && !V.seen(room, X, A), '標記用的視野沒有跟著放大');
+    A.in.bits = C | ALT; run(room, 2); A.in.bits = 0; run(room, 2); assert(!V.seen(room, A, Y), '收槍之後視野要回到平常');
+  });
   await test('右鍵取消：冷卻 1 秒；被暈眩打斷：冷卻 5 秒', () => {
     set(); A.in.bits = C; run(room, sec(0.6)); A.in.bits = C | ALT; run(room, 2); A.in.bits = 0; run(room, 1);
     assert(!S(room, A).lance && room.lances.length === 0, '沒有取消'); assert(A.snap.me.cds[2] > 0.5 && A.snap.me.cds[2] <= 1, '取消的冷卻：' + A.snap.me.cds[2]);

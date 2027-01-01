@@ -82,6 +82,7 @@
 - V0.66.1：月面騎士的選角動畫改成厚重的銀白板甲、會閃光（`VERSION` 0.66.1）。使用者 2027-01-01 直接在對話裡說「讓進場動畫中的月面騎士盔甲更厚重，且為閃耀著光芒的銀白色」，在同一個分支 `claude/lunar-knight` 製作。只改 `tools/stage/lunarknight.js`（`shine`：星芒、掃光、光暈）、`lunarknight-body.js` 和輸出的兩個 `.bin`；**遊戲裡的 48×48 角色圖還是深灰輕甲**。製作端定的 4 條在 `CHANGELOG.md` 的 V0.66.1，列給使用者了，使用者沒有對哪一條表示意見，**不要當成已確認**；問「要把這版（V0.66.1）commit、推到 main 部署嗎？」，使用者回「是，推上去並部署」（2027-01-01，直接在這個對話裡說的）。commit `069de58`，快轉推到 GitHub 的 main（`cfc38e1` → `069de58`，連同 V0.66 只改文件的 `b3556ca`），Render 部署 0.66.1。`/healthz` 回報 0.66.1；主頁、`/?solo`、`/solo/sim.js`、`/api/leaderboard?sort=wave` 回 200，線上的 211 個檔案和 commit 裡的一樣，`server/`、`tools/`、`test/`、`docs/private/`、`CLAUDE.md` 都讀不到（404）；另外用內建瀏覽器開線上的選角畫面看過新動畫。這幾句是部署後才補的，只改文件所以沒有 push，等下一版一起推。
 - V0.66.2：月面騎士的 48×48 角色圖、頭像、倒地圖也改成銀白重甲（`VERSION` 0.66.2）。使用者 2027-01-01 直接在對話裡說「都改成銀白重甲／重畫 48×48 角色圖並更新頭像，和動畫一致；規則數值不動」，在同一個分支製作。製作端定的 3 條在 `CHANGELOG.md` 的 V0.66.2，**還沒確認**。
 - V0.66.3：月面騎士的 Q 加強（`VERSION` 0.66.3）：120°、210 px、加上「恐慌」3 秒。使用者 2027-01-01 直接在對話裡說「Q的弧度與射程範圍增加，並增加"恐慌"效果」（沒有寫數字）。恐慌用的是聖誕魔人的驚惶（`q.pan`，多記一個 `moon: 1`；`server/lunar.js` 的 `moonPanic`；快照 `me.yl` 第 7 個 1 = HUD 寫「恐慌」）。製作端定的 4 條在 `CHANGELOG.md` 的 V0.66.3，主要的列給使用者了（包括恐慌用的是驚惶、不是失控逃跑），使用者沒有另外表示意見，**不要當成已確認**。問「要把 V0.66.2（銀白重甲）和 V0.66.3（Q 加強）一起 commit、推到 main 部署嗎？」，使用者回「是，一起推上去並部署」（2027-01-01，直接在這個對話裡說的）。commit `1f1134e`（V0.66.2 和 V0.66.3 一起），快轉推到 GitHub 的 main（`069de58` → `1f1134e`），Render 部署 0.66.3。`/healthz` 回報 0.66.3；主頁、`/?solo`、`/solo/sim.js`、`/api/leaderboard?sort=wave` 回 200，線上的 211 個檔案和 commit 裡的一樣，`server/`、`tools/`、`test/`、`docs/private/`、`CLAUDE.md` 都讀不到（404）；另外用內建瀏覽器開線上的 `/?solo`，用月面騎士進場放了一次 Q（沒有打完一場）。這幾句是部署後才補的，只改文件所以沒有 push，等下一版一起推。
+- V0.66.4：修正月面騎士按 C 瞄準時看不到遠處敵人（`VERSION` 0.66.4）。使用者 2027-01-01 直接在對話裡說「修正使用c時視角看不到敵人的問題」。拿掉 `lanceRows`（瞄準時只送平常畫面大小內的敵人），畫面上有誰就看得到誰；`server/sight.js` 的 `screenOf` 跟著放大的視野算。這樣和 V0.66 需求的「瞄準時不會額外顯示牆後的敵人」不一樣，以這一條為準（在 `CHANGELOG.md` 寫了原因，也告訴使用者了）。順手補上遇到歌利亞勇士的兩句台詞。問「要把 V0.66.4 commit、推到 main 部署嗎？」，使用者回「是」（2027-01-01，直接在這個對話裡說的）。
 
 ## 線上與部署
 
@@ -193,7 +194,7 @@
   - 盾擋普攻是原本的盾牌邏輯（武器資料）；**吸收法術**在 `damage()` 算出這一下的傷害之後問 `lusterGuard`——全部吸收就當作被盾擋下（`res = 2`、不擊退不暈眩）。哪些算法術看 `room.magical()`（`shared/status.js` 的 `MAGIC`）：**之後加新武器、新技能照舊要在 `MAGIC` 補一筆**，不然月面騎士的盾吸不吸會不對。
   - 月長石的免疫擋在 `applyFear`／`applyCharm`／`applyFlee`／`panic` 的入口，精神穩定場也在那裡把時間打折。**之後加新的「恐懼、魅惑、混亂、驚惶」類狀態，要走這四個函式或在 `server/lunar.js` 最後補一個包裝**；疊層引爆附帶的特殊效果比照 `mothDaze` 的做法。
   - E 用滯空的狀態（`p.air.lunar`，`updateAir` 落地時呼叫 `lunarLand`），騰空中 `damage()` 直接擋掉；連擊是 `p.lcb`，不是抓取——對方只是每一下被打出硬直。
-  - C 沒有用原本的「按住瞄準」（`p.chold`，那一套有 `maxHold`），自己的狀態 `p.lan`；長槍在 `this.lances`，每個 tick 由 `updateLances` 往前推。瞄準時 `lanceRows` 只送平常畫面範圍內的敵人。
+  - C 沒有用原本的「按住瞄準」（`p.chold`，那一套有 `maxHold`），自己的狀態 `p.lan`；長槍在 `this.lances`，每個 tick 由 `updateLances` 往前推。瞄準時看得到誰照平常的規則（V0.66.4）；改鏡頭或視野倍率時 `public/js/moonlit.js` 的 `camera` 和 `server/sight.js` 的 `screenOf` 要一起改。
   - 快樂玫瑰的 `popTarget`（`server/rose.js`）跳過月長石有作用的人；`cs` pop 階段 0 的數字 2 = 準心指著的人有月長石。
 - 電腦與夢魘：`server/bots.js`、`server/mind-lunar.js`、`server/playbook-lunar.js`、`server/senses.js`。
 - 畫面：`public/js/lunar.js`（`PA.Lunar`，48×48、8 個方向、48 個姿勢，只算像素、Node 可載入；`info` 有胸口和盾面月長石、劍尖、槍尖的位置）、`public/js/moonlit.js`（`PA.Moonlit`：月長石的亮度、地上的月光、強光、連擊、長槍、HUD 資料）；選角動畫 `tools/stage/lunarknight.js`、`lunarknight-body.js`。
@@ -973,7 +974,7 @@
 >
 > 月面騎士動畫不露臉
 
-- 「瞄準時不會額外顯示牆後的敵人」：這個遊戲平常沒有牆後遮蔽（伺服器把所有人都送給每個人，畫面上有誰就畫誰），所以製作端的做法是瞄準時不多送人——只送平常畫面範圍內的敵人（`server/lunar.js` 的 `lanceRows`）。
+- 「瞄準時不會額外顯示牆後的敵人」：這個遊戲平常沒有牆後遮蔽（伺服器把所有人都送給每個人，畫面上有誰就畫誰），V0.66 的做法是瞄準時只送平常畫面範圍內的敵人；使用者回報「使用c時視角看不到敵人」之後，V0.66.4 拿掉了。
 - 「真實傷害（沿用固定傷害…）」：用的是 `pure + pierce + raw`（利刃的趨同性消耗同一種），不看盾、護甲、護盾、面具和減傷倍率；Boss 的一次傷害上限照樣有。
 
 ## V0.65 需求（使用者原話）

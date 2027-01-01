@@ -36,8 +36,10 @@ function screenOf(room, p) {
   else if (act === ACT.FOCUS) { z = SKILLS.headshot.viewZoom || 1.35; look = 0.55; }
   else if (w.sniper && (p.bits & CFG.IN.ALT)) look = 0.8;
   if (p.chr.vehicle && p.alive) z *= p.chr.vehicle.sight * (w.sight || 1);      // V0.64：車輛的視野比較遠；V0.64.2：拿著它的砲、飛彈再遠一點
+  const lan = p.lan ? p.lan.k : null; if (lan) z = lan.viewZoom;      // V0.66.4：月面騎士舉槍瞄準——視野放大，鏡頭往瞄準的方向偏（和 public/js/moonlit.js 的 camera 一樣）
   const hw = HW * z, hh = HH * z, map = room.map; let x = p.x, y = p.y;
   if (p.mz) { const e = room.hexEye(p); x = e.x; y = e.y; }
+  else if (lan) { const ux = Math.cos(p.aim), uy = Math.sin(p.aim), d = Math.max(0, Math.min(lan.range / 2, Math.abs(ux) > 0.01 ? (hw - 56) / Math.abs(ux) : 1e9, Math.abs(uy) > 0.01 ? (hh - 56) / Math.abs(uy) : 1e9)); x += ux * d; y += uy * d; }
   else { x += clamp(Math.cos(p.aim) * p.aimD, -hw, hw) * look; y += clamp(Math.sin(p.aim) * p.aimD, -hh, hh) * look; }
   const c = map.clampView(x, y, hw, hh); return { x: c.x, y: c.y, hw, hh };
 }

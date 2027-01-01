@@ -650,7 +650,7 @@
       out.push(['中斷', '自己被暈眩、抓住；對方倒下或離開 ' + num(k.reach) + ' px']);
       out.push(['落點沒有人', '只當位移，冷卻改成 ' + num(k.emptyCooldown) + ' 秒']);
     } else if (k.kind === 'transfix') {
-      out.push(['瞄準', '按住：抽出長槍展開（' + num(k.draw, 2) + ' 秒，這之前放開會等展開完才擲出）、舉槍瞄準，沒有時間限制；移速 ×' + num(k.holdMoveMult, 2) + '，不能攻擊、不能舉盾；視野放大 ×' + num(k.viewZoom, 1) + '，但只看得到原本就看得到的人']);
+      out.push(['瞄準', '按住：抽出長槍展開（' + num(k.draw, 2) + ' 秒，這之前放開會等展開完才擲出）、舉槍瞄準，沒有時間限制；移速 ×' + num(k.holdMoveMult, 2) + '，不能攻擊、不能舉盾；視野放大 ×' + num(k.viewZoom, 1) + '，看得到整條路徑上的人']);
       out.push(['擲出', '放開：射程 ' + num(k.range) + ' px、寬 ' + num(k.width * 2) + ' px，穿過所有牆和掩體，貫穿路徑上所有敵人；飛行速度 ' + num(k.speed) + ' px/秒']);
       out.push(['傷害', '每人 ' + num(k.damage) + ' 真實傷害：無視護甲、盾牌、護盾和減傷；Boss 照一次的傷害上限。分層的地圖只打得到同一層']);
       out.push(['取消', '右鍵：不擲，冷卻 ' + num(k.cancelCooldown) + ' 秒。手機：把手指拖到「✕ 取消」上放開，或點「收槍」']);
