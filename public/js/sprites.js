@@ -1185,14 +1185,14 @@
     r(0, 2, 24, 12, PAL.outline); r(1, 3, 22, 2, K); r(1, 11, 22, 2, K); r(2, 5, 20, 6, A); r(2, 5, 20, 1, B); r(2, 10, 20, 1, B); r(19, 6, 3, 4, dead ? B : '#666a75');
     r(8, 5, 8, 6, PAL.outline); r(9, 6, 6, 4, T); r(15, 7, dead ? 4 : 8, 2, K); if (!dead) { r(21, 5, 1, 1, G); r(21, 10, 1, 1, G); r(3, 5, 1, 1, G); } else { r(10, 7, 3, 2, K); r(5, 6, 2, 2, K); }
   }
-  // 月面騎士（V0.66）倒在地上的樣子：仰躺、頭在右邊，深灰輕甲、兩片亮邊的肩甲，胸口一點乳白（死了就混濁）；盾掉在上面、劍落在下面
+  // 月面騎士（V0.66）倒在地上的樣子：仰躺、頭在右邊，銀白的板甲（V0.66.2）、兩片亮邊的肩甲，胸口一點乳白（死了就混濁）；盾掉在上面、劍落在下面
   function drawLunarDown(r, look, dead) {      // 畫布是 20×14
-    var K0 = look.coat || '#3b3f4a', K1 = look.lining || '#2a2d36', T0 = look.trim || '#6b7385', P0 = '#596071', G0 = dead ? '#9ea6b0' : (look.vest || '#dfe6ee'), S0 = look.vestTrim || '#9aa3b5', H0 = look.hair || '#2b2a30', B0 = look.boots || '#1e2028', N0 = look.pants || '#30333d';
+    var K0 = '#8b93a4', K1 = look.lining || '#3a3f4c', T0 = look.trim || '#f0f4fa', P0 = look.coat || '#b9c1d0', G0 = dead ? '#9ea6b0' : (look.vest || '#dfe6ee'), S0 = look.vestTrim || '#8f9bb2', H0 = look.hair || '#cdd4e0', B0 = look.boots || '#98a1b2', N0 = look.pants || '#a6afbf';      // V0.66.2：銀白的板甲
     r(0, 4, 6, 4, PAL.outline); r(0, 7, 6, 4, PAL.outline); r(4, 3, 11, 9, PAL.outline); r(14, 4, 6, 7, PAL.outline);
     r(0, 5, 2, 2, B0); r(2, 5, 3, 2, N0); r(0, 8, 2, 2, B0); r(2, 8, 3, 2, N0); r(3, 5, 1, 2, P0); r(3, 8, 1, 2, P0);
     r(5, 4, 9, 7, K0); r(5, 6, 3, 3, K1); r(9, 6, 4, 3, P0); r(10, 4, 4, 2, P0); r(10, 9, 4, 2, P0); r(10, 4, 4, 1, T0); r(10, 10, 4, 1, T0);
     r(11, 7, 2, 1, G0); if (!dead) r(11, 7, 1, 1, '#ffffff');
-    r(15, 5, 4, 5, H0); r(15, 6, 2, 3, look.skin || '#d9b79a'); r(17, 5, 1, 5, S0); r(17, 7, 1, 1, dead ? S0 : (look.accent || '#bcd8ff')); r(18, 6, 1, 1, '#4a4954');
+    r(15, 5, 4, 5, H0); r(15, 6, 2, 3, look.skin || '#c2cad9'); r(15, 6, 1, 1, '#08090e'); r(15, 8, 1, 1, '#08090e'); r(17, 5, 1, 5, T0); r(17, 7, 1, 1, dead ? S0 : (look.accent || '#bcd8ff')); r(18, 7, 1, 1, T0); r(14, 4, 1, 7, K1);      // 鋼盔、面甲的兩道眼縫、額頭的亮邊
     r(3, 0, 8, 6, PAL.outline); r(4, 1, 6, 4, T0); r(5, 2, 4, 2, P0); r(4, 1, 1, 1, PAL.outline); r(9, 1, 1, 1, PAL.outline); r(4, 4, 1, 1, PAL.outline); r(9, 4, 1, 1, PAL.outline); r(6, 2, 2, 2, G0); if (!dead) r(6, 2, 1, 1, '#ffffff');
     r(5, 12, 3, 1, K1); r(8, 11, 1, 3, T0); r(9, 12, 8, 1, S0); r(17, 12, 2, 1, '#eef2f8');
   }

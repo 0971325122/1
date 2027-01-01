@@ -2,8 +2,9 @@
  * PIXEL ARENA - 月面騎士的角色圖（V0.66，角色資料 look.head = 'lunar' ＋ look.tall；角色「月面騎士」）
  *
  * 俯視角（從正上方看）、48×48 的格子、8 個方向、程式產生、沒有外部圖片。造型是自己設計的：
- *   深色短髮，額頭一條鋼製的護額（正中間一點月光）；深灰色、剪裁俐落的制服式輕甲——兩片有亮邊的肩甲、往前收成一道稜線的胸甲，
- *   胸甲最前面鑲一顆乳白色的月長石（從正上方看在臉的前面露出來）；前臂各一片護臂。
+ *   一身厚重的銀白板甲（V0.66.2，使用者指定，和選角動畫一致；V0.66 是深灰的輕甲）：全罩的鋼盔，頭頂一道盔脊、額頭一條亮邊（正中間一點月光），前面是面甲的兩道眼縫，看不到臉；
+ *   一圈護喉、兩層疊起來的大肩甲、往前收成一道稜線的厚胸甲、上臂甲、護肘、護臂、鐵手套、大腿甲、護膝、鐵靴。甲片之間露出深灰的鎖子甲。
+ *   胸甲最前面鑲一顆乳白色的月長石（外面一圈深色的鑲座，從正上方看在面甲的前面露出來）。
  *   右手一把單手直劍；左手一面切角的制式盾（八邊形、亮邊），盾面正中間也鑲一顆月長石；背後斜收著一把摺成兩段的長槍（槍尖從右肩後面露出來）。
  * 月長石在圖上是中性的乳白色；亮不亮（藍白光、混濁）由特效模組照光澤疊上去，位置看 info 的 gem、shield。
  * 做法和 public/js/phantom.js、maestro.js 一樣（用 skinwalker.js 的 kit）：把身體拆成立體的形狀，擺好姿勢，八個方向一起從正上方投影，高的蓋住低的，再打光、描框。
@@ -16,7 +17,7 @@
  *                          擲出去之後的那兩格圖上已經沒有槍，給的是出手的那隻手）, head, hand 右手, off 左手 },
  *     tag：和 data 同樣大小，1 = 胸口的月長石、2 = 盾面的月長石、3 = 劍刃、4 = 長槍、5 = 甲片邊緣的亮線、6 = 盾面（測試用） }
  * 座標：f 往前、r 往右（他自己的右手邊）、u 往上（單位 = 像素；地面 u = 0）。方向 dir 的角度 = dir × 45°（0 = 朝右，順時針）。
- * 顏色照 look：coat 輕甲、lining 輕甲暗面（內襯、袖子）、trim 甲片邊緣的亮線、skin、hair、vest 月長石、vestTrim 劍和槍的鋼、accent 月光、boots、pants。
+ * 顏色照 look：coat 板甲、lining 鎖子甲和縫隙、trim 甲片邊緣的亮線、skin 面甲、hair 鋼盔、vest 月長石、vestTrim 劍和槍的鋼、accent 月光、boots 鐵靴、pants 腿甲。
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./skinwalker.js').kit);
@@ -41,56 +42,58 @@
   function dot3(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 
   function colorsOf(look) {
-    var W = [255, 255, 255], coat = hex(look.coat || '#3b3f4a'), lin = hex(look.lining || '#2a2d36'), trim = hex(look.trim || '#6b7385'), skin = hex(look.skin || '#7d879a'), hair = hex(look.hair || '#2b2a30'),
-      gem = hex(look.vest || '#dfe6ee'), steel = hex(look.vestTrim || '#9aa3b5'), moon = hex(look.accent || '#bcd8ff'), boot = hex(look.boots || '#1e2028'), pants = hex(look.pants || '#30333d');
+    var W = [255, 255, 255], coat = hex(look.coat || '#b9c1d0'), lin = hex(look.lining || '#3a3f4c'), trim = hex(look.trim || '#f0f4fa'), skin = hex(look.skin || '#c6cddb'), hair = hex(look.hair || '#b2bac9'),
+      gem = hex(look.vest || '#dfe6ee'), steel = hex(look.vestTrim || '#8f9bb2'), moon = hex(look.accent || '#bcd8ff'), boot = hex(look.boots || '#98a1b2'), pants = hex(look.pants || '#a6afbf');
+    // 打磨過的鋼：[暗, 中, 亮, 反光]——暗的那一階拉得很深、反光是全白，才看得出一片一片的弧面
+    function metal(c) { return [mix(mul(c, 0.42), lin, 0.3), mul(c, 0.72), mul(c, 1.04), W.slice()]; }
     var C = {
-      // [暗, 中, 亮, 反光]：朝上的面是「亮」那一階。一身深灰的人在暗的地面上會糊成一團，所以甲片（肩、胸、盾、護臂）比底下的制服亮一階，邊緣另外描亮線
-      coat: [mul(coat, 0.6), mul(coat, 0.84), mul(coat, 1.1), mix(coat, W, 0.26)],
-      plate: [mul(coat, 0.9), mix(coat, trim, 0.4), mix(coat, trim, 0.82), mix(trim, W, 0.36)],
-      under: [mul(lin, 0.62), mul(lin, 0.88), mul(lin, 1.16), mix(lin, W, 0.2)],
-      skin: [mul(skin, 0.62), mul(skin, 0.82), skin, mix(skin, W, 0.35)], hair: [mul(hair, 0.42), mul(hair, 0.64), mul(hair, 0.92), mix(hair, W, 0.2)],
-      pants: [mul(pants, 0.7), mul(pants, 1.0), mul(pants, 1.3), mix(pants, W, 0.26)], boot: [mul(boot, 0.8), mul(boot, 1.2), mul(boot, 1.7), mix(boot, W, 0.45)],
-      glove: [mul(lin, 0.8), mix(lin, trim, 0.3), mix(lin, trim, 0.55), mix(trim, W, 0.2)],
-      steel: [mul(steel, 0.5), mul(steel, 0.76), steel, mix(steel, W, 0.6)], shaft: [mul(steel, 0.42), mul(steel, 0.62), mul(steel, 0.84), steel], shaftD: [mul(steel, 0.3), mul(steel, 0.46), mul(steel, 0.62), mul(steel, 0.8)],
-      shield: [mul(coat, 0.8), mix(coat, trim, 0.16), mix(coat, trim, 0.4), mix(trim, W, 0.16)]
+      coat: [mul(lin, 0.7), mul(lin, 1.0), mul(lin, 1.35), mix(lin, W, 0.3)],                                         // 鎖子甲
+      plate: metal(mul(coat, 0.96)), plate2: metal(mul(coat, 0.78)),                                                            // 甲片；疊在下面的那一層暗一點
+      under: [mul(lin, 0.7), mul(lin, 1.0), mul(lin, 1.35), mix(lin, W, 0.3)],
+      skin: metal(skin), hair: metal(hair), pants: metal(pants), boot: metal(boot), glove: metal(mul(coat, 0.9)),
+      steel: [mul(steel, 0.5), mul(steel, 0.76), steel, mix(steel, W, 0.7)], shaft: [mul(lin, 0.6), mul(lin, 0.85), mul(lin, 1.15), mix(lin, W, 0.35)], shaftD: [mul(lin, 0.45), mul(lin, 0.65), mul(lin, 0.9), mix(lin, W, 0.2)],
+      shield: [mul(coat, 0.46), mul(coat, 0.64), mul(coat, 0.82), mix(coat, W, 0.35)]
     };
-    C.gem = fixed(gem.slice()); C.gemL = fixed(W.slice()); C.gemD = fixed(mix(gem, coat, 0.42)); C.set = fixed(mul(lin, 0.7));
-    C.trim = fixed(trim.slice()); C.trimL = fixed(mix(trim, W, 0.38)); C.trimD = fixed(mix(trim, coat, 0.45)); C.seam = fixed(mul(lin, 0.74));
-    C.moon = fixed(moon.slice()); C.edge = fixed(mix(steel, W, 0.72)); C.steelF = fixed(steel.slice()); C.steelD = fixed(mul(steel, 0.62)); C.eye = fixed([20, 22, 32]); C.brow = fixed(mul(hair, 0.7)); C.shine = fixed(mix(hair, [150, 156, 186], 0.5)); C.part = fixed(mul(hair, 0.5));
+    C.gem = fixed(gem.slice()); C.gemL = fixed(W.slice()); C.gemD = fixed(mix(gem, moon, 0.6)); C.set = fixed(mul(lin, 0.62));
+    C.trim = fixed(mix(trim, coat, 0.3)); C.trimL = fixed(trim.slice()); C.trimD = fixed(mix(trim, lin, 0.5)); C.seam = fixed(mul(lin, 0.95)); C.seamL = fixed(mix(lin, coat, 0.45));
+    C.moon = fixed(moon.slice()); C.edge = fixed(mix(steel, W, 0.8)); C.steelF = fixed(steel.slice()); C.steelD = fixed(mul(steel, 0.62)); C.eye = fixed([8, 9, 14]); C.brow = C.eye; C.shine = fixed(W.slice()); C.part = C.seam;
     C.outline = [10, 11, 17];
     return C;
   }
 
   // ---------------------------------------------------------------- 零件
-  // 一條腿：長褲、膝甲、靴子。q = [腳踝往前多少, 抬多高, 往外多少]，或直接給膝蓋、腳踝的位置 { kn, an, toe 腳尖的方向 }
+  // 一條腿：大腿甲、護膝、脛甲、鐵靴。q = [腳踝往前多少, 抬多高, 往外多少]，或直接給膝蓋、腳踝的位置 { kn, an, toe 腳尖的方向 }
   function leg(F, C, hip, q, s) {
     var kn, an, td;
     if (q.kn) { kn = q.kn; an = q.an; td = q.toe || [3.6, s * 0.5, -0.9]; }
     else { kn = [hip[0] + 1.6 + q[0] * 0.42, s * (2.2 + (q[2] || 0) * 0.5), 6.6 + q[1] * 0.4]; an = [q[0], s * (2.7 + (q[2] || 0)), 1.9 + q[1]]; td = [3.6, s * 0.5, -0.9]; }
-    F.tube([hip[0], s * 1.8, hip[2]], kn, 1.9, 1.6, C.pants, 3); F.tube(kn, an, 1.6, 1.3, C.pants, 3);
-    F.ball([kn[0] + (td[0] > 0 ? 0.5 : -0.3), kn[1], kn[2] + 0.5], [1.55, 1.55, 1.3], C.plate, 5);      // 膝甲
-    var toe = [an[0] + td[0], an[1] + td[1], Math.max(0.8, an[2] + td[2])]; F.tube([an[0] - td[0] * 0.28, an[1], Math.max(0.9, an[2] - 0.8)], toe, 1.4, 0.95, C.boot, 4);
+    F.tube([hip[0], s * 1.9, hip[2]], kn, 2.5, 2.0, C.pants, 3); F.tube(kn, an, 2.0, 1.8, C.plate2, 3);                        // 大腿甲、脛甲
+    F.ball([kn[0] + (td[0] > 0 ? 0.6 : -0.4), kn[1], kn[2] + 0.6], [2.0, 2.0, 1.5], C.plate, 5); F.dot([kn[0] + (td[0] > 0 ? 1.4 : -1.2), kn[1], kn[2] + 1.5], C.trimL, TRIM, 0.6);      // 護膝
+    var toe = [an[0] + td[0] * 1.08, an[1] + td[1], Math.max(0.9, an[2] + td[2])]; F.tube([an[0] - td[0] * 0.3, an[1], Math.max(1, an[2] - 0.7)], toe, 1.8, 1.3, C.boot, 4);
+    F.line([v3(an, toe, 0.45)[0], an[1] - 1.5, toe[2] + 1.2], [v3(an, toe, 0.45)[0], an[1] + 1.5, toe[2] + 1.2], C.seam, 4, 0.5);      // 鐵靴一節一節的縫
   }
-  // 手臂：制服的袖子、前臂一片護臂（靠手腕一道亮線）、手套
+  // 手臂：鎖子甲的袖子、上臂甲、往外尖的護肘、護臂（靠手腕翻出來一道亮邊）、鐵手套
   function arm(F, C, sh, el, ha, pid) {
-    F.tube(sh, el, 1.8, 1.5, C.under, pid); F.tube(el, ha, 1.45, 1.25, C.under, pid);
-    var a = v3(el, ha, 0.16), b = v3(el, ha, 0.78); F.tube(a, b, 1.75, 1.5, C.plate, pid + 1); F.dot([b[0], b[1], b[2] + 1.5], C.trim, TRIM, 0.5);
-    F.ball(ha, [1.5, 1.5, 1.2], C.glove, pid + 2);
+    F.tube(sh, el, 1.9, 1.7, C.under, pid); F.tube(el, ha, 1.6, 1.4, C.under, pid); F.tube(v3(sh, el, 0.35), v3(sh, el, 0.8), 2.2, 2.0, C.plate2, pid + 1);
+    var a = v3(el, ha, 0.2), b = v3(el, ha, 0.8), d = norm(sub(ha, el)), g = norm(Math.abs(d[2]) > 0.95 ? [0, 1, 0] : cross(d, [0, 0, 1])); F.tube(a, b, 2.05, 1.85, C.plate, pid + 1);
+    F.line([b[0] + g[0] * 1.5, b[1] + g[1] * 1.5, b[2] + 1.3], [b[0] - g[0] * 1.5, b[1] - g[1] * 1.5, b[2] + 1.3], C.trimL, TRIM, 0.8);
+    F.ball(el, [2.0, 2.0, 1.9], C.plate, pid + 2); F.dot([el[0] - 0.3, el[1], el[2] + 1.9], C.trimL, TRIM, 0.5);
+    F.ball(ha, [1.9, 1.9, 1.5], C.glove, pid + 2);
   }
   /*
    * 盾：切角的制式盾（八邊形），中間微微鼓起來，一圈亮邊，正中間鑲一顆月長石。S = 盾心、n = 盾面朝哪裡、hint = 盾的長邊大致朝哪裡。
    * 從正上方看得到盾面，所以盾面一律往上仰一點（n 的 u > 0）。
    */
   function shield(F, C, S, n, hint, info) {
-    n = norm(n); var e2 = norm(sub(hint, [n[0] * dot3(hint, n), n[1] * dot3(hint, n), n[2] * dot3(hint, n)])), e1 = cross(n, e2), Wd = 4.3, Hd = 5.0, a, b;
+    n = norm(n); var e2 = norm(sub(hint, [n[0] * dot3(hint, n), n[1] * dot3(hint, n), n[2] * dot3(hint, n)])), e1 = cross(n, e2), Wd = 4.7, Hd = 5.5, a, b;
     for (a = -Wd; a <= Wd + 0.01; a += 0.3) for (b = -Hd; b <= Hd + 0.01; b += 0.3) {
       var ua = Math.abs(a) / Wd, ub = Math.abs(b) / Hd, cut = 1.48 - ua - ub; if (cut < 0) continue;
       var dome = 1.0 * (1 - (ua * ua + ub * ub) * 0.5), P = [S[0] + e1[0] * a + e2[0] * b + n[0] * dome, S[1] + e1[1] * a + e2[1] * b + n[1] * dome, S[2] + e1[2] * a + e2[2] * b + n[2] * dome];
       var rim = Wd - Math.abs(a) < 0.95 || Hd - Math.abs(b) < 0.95 || cut < 0.2, rr = Math.sqrt(a * a + b * b);
       if (rim) F.put(P, (a + b < 0) ? C.trimL : C.trim, n, TRIM, 0.05);                                           // 亮邊（迎光的那半圈更亮）
       else if (rr < 1.3) F.put([P[0] + n[0] * 0.5, P[1] + n[1] * 0.5, P[2] + n[2] * 0.5], rr < 0.5 && a + b < 0 ? C.gemL : C.gem, n, SGEM, 0.3);      // 月長石
-      else if (rr < 2.05) F.put(P, C.set, n, SHIELD + 1, 0.1);                                                    // 鑲座
-      else F.put(P, (Math.abs(a) < 0.32 || Math.abs(b) < 0.32) ? C.plate : C.shield, n2(n, e1, e2, a / Wd, b / Hd), SHIELD, 0);      // 盾面：十字的稜線亮一階
+      else if (rr < 2.1) F.put(P, C.set, n, SHIELD + 1, 0.1);                                                    // 鑲座
+      else F.put(P, (Math.abs(a) < 0.3 && rr > 2.6) ? C.seam : C.shield, n2(n, e1, e2, a / Wd, b / Hd), SHIELD, 0);      // 盾面：上下一道直的刻線
     }
     info.shield = [S[0] + n[0] * 1.5, S[1] + n[1] * 1.5, S[2] + n[2] * 1.5];
   }
@@ -118,16 +121,16 @@
     F.tube(v3(a1, b1, 0.62), tip, 1.1, 0.25, C.steel, LANCE); F.line(v3(a1, b1, 0.7), tip, C.moon, LMOON, 1.2);
     info.lance = tip;
   }
-  // 頭：從正上方看是深色短髮（旁分，幾道反光），前面露出一片鋼面甲（skin，不露臉）；額頭一條鋼護額，正中間一點月光
+  // 頭：全罩的鋼盔。從正上方看是圓圓的盔頂，中間一道從前到後的盔脊、兩邊各一道縫；前面伸出面甲，兩道眼縫（shut 也一樣，看不到眼睛）；額頭一條亮邊，正中間一點月光
   function head(F, C, H, turn, k, shut, info) {
     var ct = Math.cos(turn), st = Math.sin(turn), i;
     function at(f, r, u) { return [H[0] + f * ct - r * st, H[1] + f * st + r * ct, H[2] + u]; }
-    F.ball(at(2, 0, -0.8), [3.1, 2.8, 2.5], C.skin, 34); F.tube(at(4.6, 0, -1.2), at(5.3, 0, -1.6), 0.7, 0.5, C.skin, 34);
-    for (i = -1; i <= 1; i += 2) { F.ball(at(0.2, i * 3.1, -1.2), [0.9, 0.7, 1.1], C.skin, 34); if (!shut) F.dot(at(4.4, i * 1.4, 0.5), C.eye, 38, 2.6); else F.dot(at(4.4, i * 1.4, 0.5), C.brow, 38, 2.6); }
-    F.ball(at(-1.2, 0, 0.3), [3.4, 3.2, 3.1], C.hair, 35);
-    F.tube(at(0.6, -1.5, 2.3), at(1.7, 0.8, 2.1), 1.0, 0.7, C.hair, 35);      // 瀏海往右撥
-    for (i = -16; i <= 16; i++) { var ph = i / 16 * 1.75, p = at(-0.2 + 3.3 * Math.cos(ph), 3.25 * Math.sin(ph), 1.2 - Math.abs(ph) * 0.4), c = i === 0 ? C.moon : (Math.abs(ph) > 1.2 ? C.steelD : C.steelF); F.dot(p, c, 36, 2.1); if (Math.abs(ph) < 0.5) F.dot(at(-0.9 + 3.3 * Math.cos(ph), 3.0 * Math.sin(ph), 1.8), C.steelF, 36, 1.9); }      // 護額：額頭那一段兩個像素厚，往後包到兩鬢
-    F.line(at(0.4, -0.8, 3.2), at(-2.6, -0.7, 3.4), C.shine, 35, 0.9); F.line(at(-0.4, 1.2, 3.1), at(-1.6, 1.3, 3.2), C.shine, 35, 0.7);      // 頭頂兩道反光
+    F.ball(at(2.3, 0, -1.0), [4.3, 3.4, 2.8], C.skin, 34); F.tube(at(4.8, 0, -0.9), at(6.8, 0, -1.9), 1.2, 0.5, C.skin, 34); F.dot(at(5.4, 0, 0), C.trimL, 34, 2.7);      // 面甲：往前收成一道稜
+    for (i = -1; i <= 1; i += 2) { F.line(at(5.0, i * 0.9, 0), at(4.3, i * 2.7, 0.3), C.eye, 38, 2.6); F.line(at(5.5, i * 1.1, 0), at(4.9, i * 2.5, 0.2), C.eye, 38, 2.5); F.line(at(0.8, i * 3.4, -0.4), at(3.4, i * 3.0, -0.2), C.seam, 34, 1.4); }      // 眼縫；面甲和鋼盔接起來的縫
+    F.ball(at(-0.9, 0, 0.2), [4.0, 3.75, 3.5], C.hair, 35);
+    for (i = -16; i <= 16; i++) { var ph = i / 16 * 1.5, p = at(-0.5 + 3.9 * Math.cos(ph), 3.7 * Math.sin(ph), 1.1 - Math.abs(ph) * 0.3); F.dot(p, i === 0 ? C.moon : C.trimL, 36, 2.0); }      // 額頭的亮邊
+    for (i = -1; i <= 1; i += 2) F.line(at(2.2, i * 1.25, 2.6), at(-3.7, i * 1.25, 2.4), C.seamL, 35, 1.1);
+    F.line(at(2.7, 0, 3.0), at(-4.6, 0, 2.6), C.trimL, 35, 1.7); F.dot(at(-5.1, 0, 1.4), C.trim, 35, 1.7);      // 盔脊
     info.head = at(0, 0, 3);
   }
 
@@ -221,7 +224,7 @@
   // 背上的長槍：摺成兩段、斜斜地收在背後，槍尖從右肩後面露出來。回傳握的地方（抽槍的第一格右手伸到這裡）
   function backLance(F, C, up, on, info) {
     if (!on) { F.dot(up(-3.9, 3.2, 1.2), C.trimD, TRIM, 0.6); F.dot(up(-4.9, -2.6, -0.8), C.trimD, TRIM, 0.6); return null; }      // 槍不在：只剩兩個扣具
-    var a1 = up(-3.5, 7.4, 1.8), b1 = up(-5.5, -5.2, -2.4), a2 = up(-5.0, 6.8, 1.3), b2 = up(-7.0, -4.6, -2.8), tip = up(-2.7, 11.4, 1.5);
+    var a1 = up(-4.1, 7.6, 4.0), b1 = up(-6.0, -5.2, -1.4), a2 = up(-5.6, 7.0, 3.6), b2 = up(-7.5, -4.6, -1.8), tip = up(-3.3, 12.0, 3.8);
     F.tube(a1, b1, 0.8, 0.8, C.shaft, SHAFT); F.tube(a2, b2, 0.8, 0.8, C.shaftD, SHAFTD);
     F.line(b1, b2, C.trim, TRIM, 1.2); F.dot(a2, C.trim, TRIM, 1.2);
     F.tube(v3(a1, b1, 0.1), tip, 1.1, 0.25, C.steel, LANCE); F.line(a1, tip, C.moon, LMOON, 1.2);
@@ -233,26 +236,31 @@
     function lift(v) { return [v[0] + P.lean * 0.5, v[1], Math.max(2, v[2] - low)]; }
     var hip = [P.lean * 0.3 - 0.2, 0, 8.8 - low * 0.4];
     leg(E, C, hip, P.feet[0], 1); leg(E, C, hip, P.feet[1], -1);
-    E.tube(hip, up(0, 0, -1.2), 2.7, 3.1, C.coat, 8); E.ball(up(-0.2, 0, 0), [3.5, 4.7, 2.5], C.coat, 8);
-    E.line([hip[0] + 2.4, -2.2, hip[2] + 1.6], [hip[0] + 2.4, 2.2, hip[2] + 1.6], C.seam, 7, 0.9);                                               // 腰帶
-    // 胸甲：往前收成一道稜線，最前面鑲著月長石
-    E.ball(up(3.2, 0, -1.4), [4.3, 3.5, 2.4], C.plate, 11);
-    for (i = -1; i <= 1; i += 2) { E.line(up(5, i * 1.9, 0.2), up(2.4, i * 3.4, 1), C.seam, 12, 0.9); E.line(up(-1.6, i * 1.4, 2.4), up(-2.9, i * 3, 1.6), C.seam, 12, 0.5); }      // 制服的斜襟線、後領
-    E.ball(up(6.3, 0, -0.5), [1.35, 1.35, 1.0], C.gem, GEM); E.dot(up(6.0, -0.4, 0.4), C.gemL, GEM, 0.4); E.dot(up(7, 0.5, 0.1), C.gemD, GEM, 0.3);
-    info.gem = up(6.3, 0, 0.5);
-    // 肩甲：兩片，外緣一圈亮線（迎光的那一邊更亮）
+    E.tube(hip, up(0, 0, -1.2), 3.2, 3.5, C.coat, 8); E.ball(up(-0.2, 0, 0), [4.0, 5.2, 2.7], C.coat, 8);
+    for (i = -1; i <= 1; i += 2) E.ball([hip[0] + 1.6, i * 2.6, hip[2] + 1.2], [2.9, 2.6, 1.6], C.plate2, 6);      // 裙甲：兩邊各一片
+    E.ball(up(-1.7, 0, 0.6), [3.6, 4.8, 2.3], C.plate2, 10); E.line(up(-5.0, 0, 1.6), up(-2.4, 0, 2.9), C.seamL, 10, 0.6);      // 背甲
+    // 胸甲：往前收成一道稜線，最前面鑲著月長石（外面一圈深色的鑲座）
+    E.ball(up(3.3, 0, -1.2), [5.1, 4.6, 2.9], C.plate, 11); E.line(up(3.4, 0, 1.8), up(5.4, 0, 1.3), C.trimL, 12, 0.5);
+    for (i = -1; i <= 1; i += 2) E.line(up(6.2, i * 2.4, 0.4), up(3.2, i * 4.0, 0.6), C.seam, 12, 0.8);
+    E.ball(up(7.9, 0, -0.3), [2.05, 2.05, 1.0], C.set, 13); E.ball(up(7.9, 0, 0.1), [1.35, 1.35, 1.0], C.gem, GEM); E.dot(up(7.6, -0.4, 1.0), C.gemL, GEM, 0.4); E.dot(up(8.6, 0.5, 0.7), C.gemD, GEM, 0.3);
+    info.gem = up(7.9, 0, 1.1);
+    for (j = -20; j <= 20; j++) { var gp = j / 20 * Math.PI; E.dot(up(0.3 + 3.5 * Math.cos(gp), 3.5 * Math.sin(gp), 2.7), j % 10 === 0 ? C.seamL : C.trim, 12, 0.5); E.dot(up(0.3 + 4.3 * Math.cos(gp), 4.3 * Math.sin(gp), 2.0), C.seamL, 12, 0.5); }      // 護喉：一圈
+    // 肩甲：兩層大甲片疊起來（外面那一層低一點、暗一點），每一層外緣一圈亮邊，底下壓一道深色的縫
     for (i = -1; i <= 1; i += 2) {
-      var pw = 5.5 + P.br * 0.5;
-      E.ball(up(-0.1, i * pw, 0), [3.2, 2.9, 2.3], C.plate, 9);
-      for (j = -14; j <= 14; j++) { var ph = j / 14 * 1.3; E.dot(up(-0.1 + 3.1 * Math.sin(ph), i * (pw + 2.8 * Math.cos(ph)), 0.2), i < 0 ? C.trimL : C.trim, TRIM, 0.9); }
+      var pw = 6.1 + P.br * 0.5;
+      E.ball(up(-0.1, i * (pw + 2.0), -1.5), [3.9, 2.9, 2.1], C.plate2, 9);
+      for (j = -14; j <= 14; j++) { var p2 = j / 14 * 1.25; E.dot(up(-0.1 + 3.8 * Math.sin(p2), i * (pw + 2.0 + 2.8 * Math.cos(p2)), -1.3), i < 0 ? C.trimL : C.trim, TRIM, 0.7); }
+      E.ball(up(-0.1, i * pw, 0.3), [4.3, 3.3, 2.7], C.plate, 9);
+      for (j = -16; j <= 16; j++) { var ph = j / 16 * 1.35; E.dot(up(-0.1 + 4.5 * Math.sin(ph), i * (pw + 3.5 * Math.cos(ph)), 0.0), C.seam, 13, 0.9); E.dot(up(-0.1 + 3.9 * Math.sin(ph), i * (pw + 2.8 * Math.cos(ph)), 0.5), i < 0 ? C.trimL : C.trim, TRIM, 1.3); }
+      info[i > 0 ? 'paulR' : 'paulL'] = up(1.6, i * (pw + 1.2), 3);
     }
     var bl = backLance(E, C, up, P.lance === 0, info);
     // 左手的盾
-    var n = norm(P.sn), S = lift(P.S), lh = P.L[1] ? lift(P.L[1]) : [S[0] - n[0] * 1.7, S[1] - n[1] * 1.7, S[2] - n[2] * 1.7];
-    arm(E, C, up(0.4, -4.4, -0.3), lift(P.L[0]), lh, 14); shield(E, C, S, n, P.shh, info);
+    var n = norm(P.sn), S = lift([P.S[0], P.S[1] - 2.4 * Math.max(0, Math.min(1, (-P.S[1] - 5) / 3)), P.S[2]]), lh = P.L[1] ? lift(P.L[1]) : [S[0] - n[0] * 1.7, S[1] - n[1] * 1.7, S[2] - n[2] * 1.7];
+    arm(E, C, up(0.4, -5.2, -0.6), lift(P.L[0]), lh, 14); shield(E, C, S, n, P.shh, info);
     // 右手：劍，或長槍
     var rh = P.grab && bl ? bl.grip : lift(P.R[1]);
-    arm(E, C, up(0.4, 4.4, -0.3), lift(P.R[0]), rh, 18);
+    arm(E, C, up(0.4, 5.2, -0.6), lift(P.R[0]), rh, 18);
     info.hand = rh; info.off = lh;
     if (P.hip) sword(E, C, [hip[0] - 0.4, -5.4, hip[2] + 0.8], [hip[0] - 10.4, -8.6, 4.4], info);
     else { var tp = [P.tip[0] + P.lean * 0.5, P.tip[1], Math.max(0.7, P.tip[2] - low)]; sword(E, C, rh, tp, info); }
@@ -268,8 +276,8 @@
   function drawFall(E, C, w, info) {
     var B = [1.6, 0.6][w], i;
     leg(E, C, [-3, 0, 3], { kn: [-6.4 - w * 0.4, 2.4, 2.6], an: [-10.6 - w, 3, 1.6 + w * 0.3], toe: [-3, 0.6, -0.4] }, 1); leg(E, C, [-3, 0, 3], { kn: [-5.8 - w * 0.4, -2.4, 2.8], an: [-9.4 - w, -3.6 - w * 0.6, 1.6], toe: [-2.8, -1, -0.4] }, -1);
-    E.tube([-2, 0, 2.8 + B], [3.4, 0, 3.2 + B], 3.1, 3.6, C.coat, 8);
-    for (i = -1; i <= 1; i += 2) { E.ball([3.4, i * 4.6, 3.6 + B], [2.8, 2.5, 2.2], C.plate, 9); E.line([1.6, i * 6.4, 4 + B], [5.2, i * 6.4, 4 + B], i < 0 ? C.trimL : C.trim, TRIM, 0.9); }
+    E.tube([-2, 0, 2.8 + B], [3.4, 0, 3.2 + B], 3.6, 4.2, C.plate2, 8); E.line([-3.6, 0, 6.3 + B], [4, 0, 7.2 + B], C.seamL, 8, 0.6);
+    for (i = -1; i <= 1; i += 2) { E.ball([3.4, i * 6.4, 2.8 + B], [3.3, 2.5, 2.0], C.plate2, 9); E.ball([3.4, i * 5.0, 3.9 + B], [3.7, 2.9, 2.5], C.plate, 9); E.line([1.2, i * 7.4, 4.4 + B], [5.6, i * 7.4, 4.4 + B], i < 0 ? C.trimL : C.trim, TRIM, 0.9); }
     var a1 = [5.4, 5.4, 7.2 + B], b1 = [-4.6, -3.6, 6.9 + B], a2 = [4.4, 6.6, 6.9 + B], b2 = [-5.6, -2.4, 6.6 + B], tp = [8.2, 7.8, 6.6 + B];
     E.tube(a1, b1, 0.8, 0.8, C.shaft, SHAFT); E.tube(a2, b2, 0.8, 0.8, C.shaftD, SHAFTD); E.line(b1, b2, C.trimL, TRIM, 1.2); E.tube(v3(a1, b1, 0.1), tp, 1.1, 0.25, C.steel, LANCE); E.line(a1, tp, C.moon, LMOON, 1.2);
     var lh = [8.8 + w, -7.6 - w * 0.6, 1.8], rh = [11 + w, 5.4 + w * 0.6, 1.8];
@@ -293,7 +301,7 @@
     var C = colorsOf(look), w = POSES * CELL, h = 8 * CELL, data = new Uint8ClampedArray(w * h * 4), solid = new Uint8Array(w * h), tag = new Uint8Array(w * h), headAll = [], infoAll = [];
     for (var d8 = 0; d8 < 8; d8++) { headAll.push([]); infoAll.push([]); }
     for (var pose = 0; pose < POSES; pose++) {
-      var E = new Eight(), info = { head: null, hand: null, off: null, gem: null, shield: null, tip: null, lance: null }, q;
+      var E = new Eight(), info = { head: null, hand: null, off: null, gem: null, shield: null, tip: null, lance: null, paulR: null, paulL: null }, q;
       for (q = 0; q < 8; q++) { E.all[q].t = new Uint8Array(N); E.all[q].put = putTag; }
       if (pose >= POSE.FALL + 2) drawFall(E, C, pose - POSE.FALL - 2, info); else drawStand(E, C, pose, info);
       for (var dir = 0; dir < 8; dir++) {
@@ -301,12 +309,13 @@
         for (y = 0; y < CELL; y++) for (x = 0; x < CELL; x++) {
           i = y * CELL + x; if (F.d[i] < -1e8 || F.p[i] >= 90) continue;
           var nb = [x > 0 ? i - 1 : -1, x < CELL - 1 ? i + 1 : -1, y > 0 ? i - CELL : -1, y < CELL - 1 ? i + CELL : -1];
-          for (k = 0; k < 4; k++) { j = nb[k]; if (j >= 0 && F.d[j] > -1e8 && F.p[j] !== F.p[i] && F.d[j] - F.d[i] > 2.4) shade[i] = 1; }
+          for (k = 0; k < 4; k++) { j = nb[k]; if (j >= 0 && F.d[j] > -1e8 && F.p[j] !== F.p[i]) { var dd = F.d[j] - F.d[i]; if (dd > 2.6) shade[i] = 2; else if (dd > 1.1 && !shade[i]) shade[i] = 1; } }
         }
         for (y = 0; y < CELL; y++) for (x = 0; x < CELL; x++) {
           i = y * CELL + x; var o1 = (dir * CELL + y) * w + pose * CELL + x, o4 = o1 * 4;
           if (F.d[i] > -1e8) {
-            var sk = shade[i] ? 0.66 : 1; data[o4] = F.c[i * 3] * sk; data[o4 + 1] = F.c[i * 3 + 1] * sk; data[o4 + 2] = F.c[i * 3 + 2] * sk; data[o4 + 3] = 255; solid[o1] = 1;
+            var sk = shade[i] === 2 ? 0.34 : (shade[i] ? 0.62 : 1);      // 被上面那一片壓著的地方：一道深色的縫（銀白的甲片全靠它分開）
+             data[o4] = F.c[i * 3] * sk; data[o4 + 1] = F.c[i * 3 + 1] * sk; data[o4 + 2] = F.c[i * 3 + 2] * sk; data[o4 + 3] = 255; solid[o1] = 1;
             var tg = TAG[F.p[i] === 99 ? F.t[i] : F.p[i]] || 0; tag[o1] = tg;
             if (tg === 1) { sum[0] += x; sum[1] += y; sum[2]++; } else if (tg === 2) { sum[3] += x; sum[4] += y; sum[5]++; }
           } else if ((x > 0 && F.d[i - 1] > -1e8) || (x < CELL - 1 && F.d[i + 1] > -1e8) || (y > 0 && F.d[i - CELL] > -1e8) || (y < CELL - 1 && F.d[i + CELL] > -1e8)) {
@@ -318,7 +327,7 @@
         // 月長石的位置：看得到就用畫出來的那幾個像素的中心（被盾或頭擋住的時候，胸口那一顆給的是算出來的位置，盾面那一顆是 null）
         infoAll[dir].push({
           gem: sum[2] ? [Math.round(sum[0] / sum[2]), Math.round(sum[1] / sum[2])] : pt(info.gem), shield: sum[5] ? [Math.round(sum[3] / sum[5]), Math.round(sum[4] / sum[5])] : null,
-          tip: pt(info.tip), lance: pt(info.lance), head: pt(info.head), hand: pt(info.hand), off: pt(info.off)
+          tip: pt(info.tip), lance: pt(info.lance), head: pt(info.head), hand: pt(info.hand), off: pt(info.off), paulR: pt(info.paulR), paulL: pt(info.paulL)      // 兩片肩甲最亮的地方（moonlit.js 在這裡閃星芒）
         });
       }
     }

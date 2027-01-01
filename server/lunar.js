@@ -27,6 +27,7 @@
  *   精神穩定場（calmfield）：radius 內的隊友（不含自己）受到的那四種效果時間 × cut；好幾個月面騎士只算一份。混濁時失效。
  *     敵方小型召喚物（shared/status.js 的 SUMMON、巫妖的陰影）每 tick 秒受 summon × tick 傷害。
  *   有害物清除程序（decon）：前方 arc 度、range 內、中間沒有牆的敵人——致盲 blind 秒（沿用閃光彈的 flashUntil）、震懾 mute 秒（沿用 applyMute，蓄力和瞄準中的技能跟著中斷）、
+ *     恐慌 panic 秒（沿用聖誕魔人的驚惶 q.pan，多記一個 moon；月長石、正子腦擋得住，精神穩定場減半；已經在更久的驚惶裡就留長的），
  *     持續施放的法術中斷（lunarPurge：永恆血夜、噴血流、升空、哭聲、蓄力的頭、法陣、無我、品牌經理施放中的法術）。已經放出去的東西不受影響。
  *     Boss、重生無敵中的人不受影響；完全免疫負面狀態的（dragonkin、unshaken）不受影響；「誓約」、荒魂施放中只會被致盲。
  *   武力升級程序（escalate）：躍向準心（landSpot：落點在牆裡就往回找），騰空 leapTime 秒。落地後鎖定 lock 內、看得到的最近的敵人，照 hits 的時間打六下：
@@ -173,7 +174,7 @@ function install(Room, T) {
         if (k.blind > 0) { q.flashUntil = Math.max(q.flashUntil, now + k.blind); this.events.push(['fl', q.id, r2(k.blind)]); }
         const firm = !!q.vow || this.steadfast(q);          // 「誓約」、荒魂施放中：只會被致盲
         let cut = 0;
-        if (!firm) { cut = this.lunarPurge(q, now); if (k.mute > 0) this.applyMute(q, p, k.mute, now); }
+        if (!firm) { cut = this.lunarPurge(q, now); if (k.mute > 0) this.applyMute(q, p, k.mute, now); if (k.panic > 0) this.moonPanic(q, p, k, now); }
         this.events.push(['Kdz', q.id, p.id, cut ? 1 : 0]);
       }
       e[3] = n;
@@ -195,6 +196,15 @@ function install(Room, T) {
     p.reloadEnd = 0; p.blocking = false; p.swing = null; p.altPressT = -1;
     p.lan = { t0: now, k, slot, uid: u, rel: false, on: new Set(), hum: new Map() };
     ev(3, 0);
+    return true;
+  };
+
+  // 恐慌（V0.66.3）：和聖誕魔人的驚惶是同一個狀態（玩家欄位 pan）
+  P.moonPanic = function (q, a, k, now) {
+    if (this.moonProof(q)) { this.moonNote(q, 4, now); return false; }
+    if (q.chr.positronic || q.absn || !q.alive) return false;
+    const until = now + k.panic * this.calmCut(q); if (q.pan && q.pan.until >= until) return false;
+    q.pan = { until, by: a.id, bysid: a.sid, slow: k.panicSlow, taken: k.panicTaken, dealt: k.panicDealt, moon: 1 };
     return true;
   };
 
@@ -411,8 +421,9 @@ function install(Room, T) {
   // 驚惶是站在他旁邊就一直續的：在精神穩定場裡，離開之後留下來的時間打折
   if (panic) P.panic = function (q, a, now) {
     if (this.moonProof(q)) { if (a && a.chr.terror) this.moonNote(q, 4, now); return false; }
-    const r = panic.call(this, q, a, now), c = this.calmCut(q);
+    const old = q.pan, r = panic.call(this, q, a, now), c = this.calmCut(q);
     if (c < 1 && q.pan && a && a.chr.terror) q.pan.until = now + a.chr.terror.linger * c;
+    if (old && old.moon && q.pan !== old && old.until > q.pan.until) q.pan = old;      // V0.66.3：強光的恐慌還比較久，不要被蓋短
     return r;
   };
   // 生蝶滿層：混亂、暈眩、哀傷都沒有（蝴蝶照樣停、照樣清空）

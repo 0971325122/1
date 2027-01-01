@@ -538,7 +538,7 @@
  *           混濁期間盾不能吸收法術、moonstone 和 calmfield 兩個被動失效。武器的 luster = 真的砍到一個人回多少
  *   moonstone 被動「月長石」：免疫恐懼（逃跑）、魅惑、混亂、驚惶，不消耗光澤；快感、蝴蝶這種層數照樣疊、引爆照樣受傷，附帶的混亂和特殊效果無效
  *   calmfield 被動「精神穩定場」：radius 內的隊友受到的恐懼、魅惑、混亂、驚惶時間 × cut（多個不疊加）；敵方小型召喚物每秒受 summon 傷害（tick 每幾秒算一次）
- *   技能 kind: 'decon' 前方 arc 度、range 內的敵人（牆擋得住）致盲 blind 秒、沉默 mute 秒（沿用震懾），沒有傷害；正在蓄力、吟唱、引導、持續施放的法術中斷。cost 耗多少光澤；
+ *   技能 kind: 'decon' 前方 arc 度、range 內的敵人（牆擋得住）致盲 blind 秒、沉默 mute 秒（沿用震懾）、恐慌 panic 秒（沿用聖誕魔人的驚惶：移速 −panicSlow、每次受傷 +panicTaken、每次造成 −panicDealt），沒有傷害；正在蓄力、吟唱、引導、持續施放的法術中斷。cost 耗多少光澤；
  *           'escalate' 躍向準心（range 最遠、leapTime 騰空幾秒、騰空中打不到），落地後鎖定 lock 內最近的敵人打六下：h1 ~ h6 每一下在落地後第幾秒（build() 整理成 hits）、
  *             damage 前五下、lastDamage 最後一下、stagger 每一下的硬直、knockback 最後一下踹多遠、holdDist 貼著對方多遠、reach 對方離開多遠就中斷；
  *             落點沒有敵人只當位移，冷卻改成 emptyCooldown；
@@ -700,7 +700,7 @@
     ramp: { openTime: 0.5, seats: 2, openSpeed: 60, armor: 20, haste: 0.2, hasteTime: 3, hasteLock: 12, eject: 30, door: 12, repairTime: 3, repairHeal: 20, repairCooldown: 20 },
     designate: { range: 520, pick: 60, duration: 8, lockMult: 0.5 },
     // V0.66（月面騎士；伺服器邏輯在 server/lunar.js）
-    decon: { cost: 25, range: 150, arc: 90, blind: 3, mute: 3, recover: 0.3 },
+    decon: { cost: 25, range: 210, arc: 120, blind: 3, mute: 3, panic: 3, panicSlow: 0.1, panicTaken: 5, panicDealt: 5, recover: 0.3 },
     escalate: { range: 170, leapTime: 0.4, lock: 60, h1: 0.1, h2: 0.32, h3: 0.52, h4: 0.7, h5: 0.85, h6: 1.1, damage: 10, lastDamage: 20, stagger: 0.24, knockback: 320, holdDist: 18, reach: 84, emptyCooldown: 7, recover: 0.15 },
     transfix: { range: 900, width: 7, damage: 150, speed: 1500, draw: 0.4, viewZoom: 2, holdMoveMult: 0.4, cancelCooldown: 1, breakCooldown: 5, hum: 1.5, recover: 0.35 },
     // V0.53（女妖的第二組；範圍已經是十層淚水的數字，不再乘 wide）
@@ -3373,15 +3373,15 @@
   //   清單的編號接在獵犬後面（新角色只能加在最後）。
   CHARACTERS.push({
     id: 'lunarknight', name: '月面騎士', en: 'Lunar Knight',
-    desc: '十三區的騎士。深灰色的制服式輕甲剪裁俐落，沒有任何紋飾；胸口一顆乳白色的月長石，盾面上也鑲著一顆，背後收著一把摺疊長槍。月長石亮著的時候泛藍白光，任何想鑽進腦袋裡的東西都會被它照散；光用完了它就變得混濁，他也只剩一面普通的盾。他說話像在唸作業程序。',
+    desc: '十三區的騎士。從頭盔到鐵靴一整套厚重的銀白板甲，打磨得發亮，沒有任何紋飾，也沒有人看過面甲底下的臉；胸口一顆乳白色的月長石，盾面上也鑲著一顆，背後收著一把摺疊長槍。月長石亮著的時候泛藍白光，任何想鑽進腦袋裡的東西都會被它照散；光用完了它就變得混濁，他也只剩一面普通的盾。他說話像在唸作業程序。',
     stats: { hp: 115, speed: 92 },                       // 生命 115；移速 = 80 × 1.15
     weapons: ['moonblade'],
     look: {
       head: 'lunar', tall: true,
-      coat: '#3b3f4a', lining: '#2a2d36', trim: '#6b7385',      // 輕甲、暗面、甲片邊緣的亮線
-      skin: '#7d879a', hair: '#2b2a30',                    // skin = 臉上的鋼面甲（不露臉）、頭髮
-      vest: '#dfe6ee', vestTrim: '#9aa3b5',                // 月長石、劍和槍的鋼
-      pants: '#30333d', boots: '#1e2028', accent: '#bcd8ff', glow: '#eef4ff'
+      coat: '#b9c1d0', lining: '#3a3f4c', trim: '#f0f4fa',      // 銀白的板甲（V0.66.2）、鎖子甲和縫隙、甲片邊緣的亮線
+      skin: '#c2cad9', hair: '#cdd4e0',                    // 面甲（不露臉）、鋼盔
+      vest: '#dfe6ee', vestTrim: '#8f9bb2',                // 月長石、劍和槍的鋼
+      pants: '#a6afbf', boots: '#98a1b2', accent: '#bcd8ff', glow: '#eef4ff'      // 腿甲、鐵靴、月光
     },
     luster: {
       name: '光澤', en: 'Luster', color: '#bcd8ff',
@@ -3399,8 +3399,8 @@
     },
     skills: [{
       kind: 'decon', name: '有害物清除程序', en: 'Decontamination Procedure', color: '#f4f8ff',
-      desc: '舉起月長石，瞬間爆出冷白強光：前方 90°、150 px，牆擋得住。範圍內的敵人致盲並沉默 3 秒，沒有傷害；正在蓄力、吟唱、引導或持續施放的法術立刻中斷（已經射出去的不受影響）。消耗 25 光澤，光澤不夠放不出來。Boss 不受影響。',
-      cooldown: 16, cost: 25, range: 150, arc: 90, blind: 3, mute: 3,
+      desc: '舉起月長石，瞬間爆出冷白強光：前方 120°、210 px，牆擋得住。範圍內的敵人致盲、沉默並陷入「恐慌」3 秒（移速 −10%、每次受到的傷害 +5、每次造成的傷害 −5），沒有傷害；正在蓄力、吟唱、引導或持續施放的法術立刻中斷（已經射出去的不受影響）。消耗 25 光澤，光澤不夠放不出來。Boss 不受影響。',
+      cooldown: 16, cost: 25, range: 210, arc: 120, blind: 3, mute: 3, panic: 3, panicSlow: 0.1, panicTaken: 5, panicDealt: 5,
       icon: ['w....ww....w', '.w...ww...w.', '..w.wUUw.w..', '...wUwwUw...', '..wUwwwwUw..', 'wwUwwwwwwUww', 'wwUwwwwwwUww', '..wUwwwwUw..', '...wUwwUw...', '..w.wUUw.w..', '.w...GG...w.', 'w....GG....w']
     }, {
       kind: 'escalate', name: '武力升級程序', en: 'Escalation of Force', color: '#9aa3b5',
@@ -4277,7 +4277,7 @@
         }
         if (k.kind === 'designate') { out.range = Math.max(8, out.range); out.pick = Math.max(4, out.pick); out.duration = Math.max(0.2, out.duration); out.lockMult = Math.max(0.05, Math.min(1, out.lockMult)); }
         // V0.66（月面騎士）
-        if (k.kind === 'decon') { if (!c.luster) throw new Error('角色「' + raw.id + "」的技能 'decon' 要搭配 luster（它消耗光澤）"); out.cost = Math.round(Math.min(out.cost, c.luster.max)); out.range = Math.max(8, out.range); out.arc = Math.max(1, Math.min(360, out.arc)); }
+        if (k.kind === 'decon') { if (!c.luster) throw new Error('角色「' + raw.id + "」的技能 'decon' 要搭配 luster（它消耗光澤）"); out.cost = Math.round(Math.min(out.cost, c.luster.max)); out.range = Math.max(8, out.range); out.arc = Math.max(1, Math.min(360, out.arc)); out.panicSlow = Math.min(0.9, out.panicSlow); }
         if (k.kind === 'escalate') {
           out.range = Math.max(8, out.range); out.leapTime = Math.max(0.05, Math.min(5, out.leapTime)); out.lock = Math.max(8, out.lock); out.reach = Math.max(out.lock, out.reach); out.emptyCooldown = Math.min(out.cooldown, out.emptyCooldown);
           out.hits = [out.h1, out.h2, out.h3, out.h4, out.h5, out.h6].sort(function (a, b) { return a - b; });      // 每一下在落地後第幾秒

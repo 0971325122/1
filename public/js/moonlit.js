@@ -177,6 +177,8 @@
       if (I.gem) { gx = x - ch.ax + I.gem[0]; gy = y - ch.ay + I.gem[1]; mid(g, gemImg(lv, f, false), gx, gy); rt = v.lkRaise !== undefined ? now - v.lkRaise : 9; if (rt >= 0 && rt < 0.27) mid(g, flareImg(Math.floor(rt / 0.09)), gx, gy); }
       if (I.lance && e.act === ACT.LANCE) mid(g, tipImg(Math.floor(now * 9)), x - ch.ax + I.lance[0], y - ch.ay + I.lance[1]);
     }
+    // 銀白的肩甲（V0.66.2）：兩邊輪流閃一下星芒（和選角動畫一樣），五格；混濁的時候不閃
+    if (I && on && I.paulR && !low()) { f = (now * 0.62 + e.id * 0.29) % 2; gx = f < 1 ? I.paulR : I.paulL; f = (f % 1) * 7; if (gx && f < 1.8) mid(g, sparkImg(Math.floor(f / 0.36)), x - ch.ax + gx[0], y - ch.ay + gx[1]); }
     if ((e.fl & FL.BLOCK) && w && w.luster && w.braceArc > 0) { f = Math.floor(now * 8); arcDots(g, x, y, 16, e.aim - w.braceArc * Math.PI / 360, e.aim + w.braceArc * Math.PI / 360, on ? M[2] : ST[2], 1, 2, f); if (on) arcDots(g, x, y, 17, e.aim - 0.5, e.aim + 0.5, M[3], 1, 3, f); }
     // 快樂玫瑰的準心指著他（40 px 內）：月長石還亮著就不能選
     if (!e.me && on && N.char && PA.Game && PA.Game.aimPoint && C.skillOfKind(N.char, 'pop') && cdef.moonstone && foe(e)) {
@@ -275,7 +277,7 @@
     for (i = 0; i < shots.length; i++) {
       s = shots[i]; if (s.t < 0 || !DRAW[s.k]) continue;
       if (s.who) { e = entIn(ents, s.who); if (e) { s.x = Math.round(e.x + (s.dx || 0)); s.y = Math.round(e.y + (s.dy || 0)); } }
-      if (!seen(s.x, s.y, s.k === 'flash' ? 170 : 60)) continue;
+      if (!seen(s.x, s.y, s.k === 'flash' ? 240 : 60)) continue;
       DRAW[s.k](g, s, Math.min(3, Math.floor(s.t / s.dur * 4)));
     }
     for (i = 0; i < bits.length; i++) {
@@ -435,7 +437,7 @@
         shot('ward', Math.round(x), Math.round(y - lift() - 10), 0.4, { who: id, dy: -lift() - 10 });
         say(x, y - lift() - 8, (c.moonstone ? c.moonstone.name : '月長石') + (WARD[e[4]] ? '：' + WARD[e[4]] + '無效' : ''), M[3], 0.8); if (S0) S0.play('lkward', x, y, undefined, me ? 0.8 : 0.5); return;
       case 'Kdz':                                          // 強光照到一個人
-        if (id === ctx.me) H.toast('被強光照到：致盲、沉默' + (e[3] ? '，施法中斷' : ''), M[3], 'tier'); else if (e[2] === ctx.me && e[3]) H.toast('打斷了 ' + ctx.nameOf(id) + ' 的施法', M[3]);
+        if (id === ctx.me) H.toast('被強光照到：致盲、沉默、恐慌' + (e[3] ? '，施法中斷' : ''), M[3], 'tier'); else if (e[2] === ctx.me && e[3]) H.toast('打斷了 ' + ctx.nameOf(id) + ' 的施法', M[3]);
         if (q) return; p = ctx.entOf(id); if (!p) return;
         shot('dazz', Math.round(p.x), Math.round(p.y - 12), 0.26, { who: id, dy: -12 }); sparks(p.x, p.y - 10, 5, 60, 0.4, { k: 0 });
         if (e[3]) { shot('cut', Math.round(p.x), Math.round(p.y - 14), 0.4, { who: id, dy: -14, t: -0.1 }); if (S0) S0.play('lkbreak', p.x, p.y, undefined, id === ctx.me || e[2] === ctx.me ? 0.9 : 0.5); }

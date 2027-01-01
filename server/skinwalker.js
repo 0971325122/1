@@ -95,7 +95,7 @@ const EV = {
 const DEF = [1];
 const GHWHO = { 1: [5], 2: [4, 5], 4: [4, 5], 5: [4], 6: [4], 20: [4, 5], 21: [4], 22: [4], 23: [4], 24: [4], 25: [4], 26: [4, 5], 27: [4], 30: [4], 32: [4, 5], 33: [4] };      // server/knack.js 開頭寫的那些事件，第幾格是玩家編號
 // 'cs' 的第 4 格是目標編號的那幾種技能（其他時候那一格是秒數、回復量…）
-const CS_TARGET = { gnaw: 1, opening: 1, assault: 1, feed: 1, cocoon: 1, impale: 1, pride: 1, envy: 1, wrath: 1, orbit: 1, furioso: 1, sortie: 1, thrust: 1, pop: 1, escalate: 1 };
+const CS_TARGET = { gnaw: 1, opening: 1, assault: 1, feed: 1, cocoon: 1, impale: 1, pride: 1, envy: 1, wrath: 1, orbit: 1, furioso: 1, sortie: 1, thrust: 1, pop: 1, escalate: 1, designate: 1 };
 const CS_PHASE = { 1: 1, 6: 1, 8: 1, 10: 1, 21: 1, 30: 1 };
 
 function install(Room, T) {

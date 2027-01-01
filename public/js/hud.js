@@ -805,7 +805,7 @@
           lureRow('cz', charmed, '被' + (lcm ? lcm.name : '魅惑'), '不能操作', charmed ? secs(czv[0]) : '', lcm ? lcm.name + '：' + lcm.desc : '被魅惑：不能操作，不由自主走向對方');
           // V0.21：驚惶、禮物的五種效果。s.yl = [驚惶, 新雪橇, 空盒子, 彩燈, 煤炭 還剩幾秒, 玩具劍的倍率]
           var yl = (s.alive && s.yl) || NO_YL, YC = CHS.get('yulefiend'), YT = YC.terror, YG = YC.gifts;
-          lureRow('pn', yl[0] > 0, '驚惶', '受傷 +' + YT.taken + '・傷害 −' + YT.dealt, yl[0] > 0 ? secs(yl[0]) : '', YT.name + '：' + YT.desc);
+          lureRow('pn', yl[0] > 0, yl[6] ? '恐慌' : '驚惶', '受傷 +' + YT.taken + '・傷害 −' + YT.dealt, yl[0] > 0 ? secs(yl[0]) : '', YT.name + '：' + YT.desc);
           lureRow('tg', yl[3] > 0, '被彩燈纏住', '走不動', yl[3] > 0 ? secs(yl[3]) : '');
           lureRow('cl', yl[4] > 0, '煤炭', '燃燒中', yl[4] > 0 ? secs(yl[4]) : '');
           lureRow('eb', yl[2] > 0, '空盒子', '移速 −' + pctOf(YG.bad.empty.slow), yl[2] > 0 ? secs(yl[2]) : '');

@@ -467,7 +467,7 @@ function install(Room, T) {
       if (t > 0) me.yd = [r2(t), sight];
     }
     if (p.pan || p.sled || p.empt || p.tangle || p.ember || p.toy) {
-      me.yl = [p.pan ? left(p.pan.until) : 0, p.sled ? left(p.sled.until) : 0, p.empt ? left(p.empt.until) : 0, p.tangle ? left(p.tangle) : 0, p.ember ? left(p.ember.until) : 0, p.toy];
+      me.yl = [p.pan ? left(p.pan.until) : 0, p.sled ? left(p.sled.until) : 0, p.empt ? left(p.empt.until) : 0, p.tangle ? left(p.tangle) : 0, p.ember ? left(p.ember.until) : 0, p.toy]; if (p.pan && p.pan.moon) me.yl.push(1);      // V0.66.3：第 7 個 1 = 這個驚惶是月面騎士的強光給的（HUD 寫「恐慌」）
     }
     if (p.chr.aux && p.chr.aux.kind === 'flue' && me.vc !== undefined && this.nightOf(p)) me.vc = 0;      // 驚魂夜期間鑽煙囪沒有冷卻
   };

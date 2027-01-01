@@ -638,7 +638,8 @@
     } else if (k.kind === 'decon') {                              // ---- V0.66（月面騎士）----
       out.push(['消耗', num(k.cost) + ' ' + (c && c.luster ? c.luster.name : '光澤') + '；不夠或混濁時放不出來，不進冷卻']);
       out.push(['範圍', '準心方向的扇形：' + num(k.range) + ' px、' + num(k.arc) + '°，牆擋得住']);
-      out.push(['命中', '致盲 ' + num(k.blind) + ' 秒、沉默 ' + num(k.mute) + ' 秒（不能放技能，和震懾一樣），沒有傷害']);
+      out.push(['命中', '致盲 ' + num(k.blind) + ' 秒、沉默 ' + num(k.mute) + ' 秒（不能放技能，和震懾一樣）、恐慌 ' + num(k.panic) + ' 秒，沒有傷害']);
+      if (k.panic > 0) out.push(['恐慌', '移速 −' + pct(k.panicSlow) + '、每次受到的傷害 +' + num(k.panicTaken) + '、每次造成的傷害 −' + num(k.panicDealt) + '（最低剩 1）；和聖誕魔人的「驚惶」是同一種，不會疊加，月長石、正子腦免疫，清得掉']);
       out.push(['打斷', '正在蓄力、吟唱、引導或持續施放的法術立刻中斷；已經射出去、已經放在地上的不受影響']);
       out.push(['沒有用', 'Boss、完全免疫負面狀態的角色；「誓約」和荒魂施放中只會被致盲']);
     } else if (k.kind === 'escalate') {

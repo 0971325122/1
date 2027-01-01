@@ -100,7 +100,7 @@ P.lunarFlashWorth = function (g, k, now, keep) {
   const c = this.lunarCasting(g), m = this.look.me;
   if (c === 2) return 0.72 + Math.min(0.28, (g.wind ? g.wind.s.dmg : 50) / Math.max(40, m.hp) * 0.4);
   if (c === 1) return 0.42;
-  if (keep || m.lu - k.cost < FLASH_KEEP || g.d > (this.lunarRival(g) ? 140 : 112) || g.hpe < 40 || (!this.lunarRival(g) && this.mineCd('escalate') > 0.5)) return 0;
+  if (keep || m.lu - k.cost < FLASH_KEEP || g.d > (this.lunarRival(g) ? 140 : 130) || g.hpe < 40 || (!this.lunarRival(g) && this.mineCd('escalate') > 0.5)) return 0;
   if (this.lunarRival(g)) return 0.6;                       // 對手也有強光：誰先照到誰贏，搆得到就照
   return 0.26;                                              // 沒有人需要留：照瞎、震懾三秒，接著跳進去打一套
 };

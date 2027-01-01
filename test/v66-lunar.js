@@ -70,7 +70,7 @@ const spell = (room, v, a, n, dir) => room.damage(v, a, n, { kind: 'skill', w: W
     assert(SW.type === 'melee' && SW.damage === 34 && SW.range === 34 && SW.arc === 90 && SW.cooldown === 0.65 && SW.luster === 5 && SW.charOnly === 'lunarknight', '劍');
     assert(SW.shield && SW.braceArc === 150 && SW.braceMoveMult === 0.6 && SW.braceBullet === 0 && SW.braceMelee === 0 && SW.guards.join() === 'bullet,melee', '盾');
     assert(LK.moonstone && CF.radius === 90 && CF.cut === 0.5 && CF.summon === 15, '被動');
-    assert(DEC.kind === 'decon' && DEC.cooldown === 16 && DEC.cost === 25 && DEC.arc === 90 && DEC.range === 150 && DEC.blind === 3 && DEC.mute === 3, 'Q');
+    assert(DEC.kind === 'decon' && DEC.cooldown === 16 && DEC.cost === 25 && DEC.arc === 120 && DEC.range === 210 && DEC.blind === 3 && DEC.mute === 3 && DEC.panic === 3, 'Q');
     assert(ESC.kind === 'escalate' && ESC.cooldown === 14 && ESC.range === 170 && ESC.leapTime === 0.4 && ESC.lock === 60 && ESC.damage === 10 && ESC.lastDamage === 20 && ESC.hits.length === 6 && Math.abs(ESC.total - 1.1) < 0.001 && ESC.emptyCooldown === 7, 'E');
     assert(TFX.kind === 'transfix' && TFX.cooldown === 60 && TFX.range === 900 && TFX.damage === 150 && TFX.holdMoveMult === 0.4 && TFX.cancelCooldown === 1 && TFX.breakCooldown === 5, 'C');
     assert(TFX.maxHold === undefined && TFX.charge === undefined, '瞄準不能有時間限制');
@@ -171,15 +171,24 @@ const spell = (room, v, a, n, dir) => room.damage(v, a, n, { kind: 'skill', w: W
     assert(r3.applyCharm(a, su, 3, now(), 0, 0) !== false || true, '');
   });
   group('Q 有害物清除程序');
-  await test('前方 90°、150 px：致盲、沉默 3 秒，沒有傷害；耗 25 光澤；牆擋得住；背後的不算', () => {
-    set([[OX + 100, OY], [OX - 60, OY], [OX + 40, OY + 75]]); const h = [X.hp, Y.hp, Z.hp];
+  await test('前方 120°、210 px：致盲、沉默、恐慌 3 秒，沒有傷害；耗 25 光澤；牆擋得住；背後的不算', () => {
+    set([[OX + 200, OY], [OX - 60, OY], [OX + 30, OY + 80]]); const h = [X.hp, Y.hp, Z.hp];
     tap(room, A, Q, 2);
-    assert(X.flashUntil > room.time + 2.5 && X.mute && X.mute.until > room.time + 2.5, '正面的人');
+    assert(X.flashUntil > room.time + 2.5 && X.mute && X.mute.until > room.time + 2.5 && X.pan && X.pan.until > room.time + 2.5, '正面的人');
+    assert(X.snap.me.yl && X.snap.me.yl[0] > 2.5 && X.snap.me.yl[6] === 1, '恐慌的快照：' + JSON.stringify(X.snap.me.yl));
+    { const hp = X.hp; room.damage(X, A, 20, { kind: 'melee', w: WI.dagger, dir: 0, kb: 0, stun: 0, x: X.x, y: X.y }); assert(hp - X.hp === 25, '恐慌中受傷 +5：' + (hp - X.hp)); X.hp = hp; }
     assert(!(Y.flashUntil > room.time) && !Y.mute, '背後的人');
     assert(!(Z.flashUntil > room.time), '扇形外的人');
     assert(X.hp === h[0] && Y.hp === h[1], '沒有傷害');
     near(S(room, A).luster, 75, 0.5, '光澤'); assert(A.snap.me.cds[0] > 15, '冷卻');
     assert(ev(A, 'cs', (e) => e[2] === 1 && e[3] === 1).length === 1, '事件');
+  });
+  await test('恐慌：對方有月長石（沒混濁）或正子腦就沒有；站在聖誕魔人旁邊不會被蓋短', () => {
+    const r4 = mkRoom(), a = join(r4, '騎士', 'lunarknight'), b = join(r4, '騎士二', 'lunarknight'), h = join(r4, '車', 'hound'), t = join(r4, '靶', 't_tank66'), y = join(r4, '聖', 'yulefiend'); run(r4, 2);
+    place(r4, a, OX, OY, 0); place(r4, b, OX + 110, OY - 50, 0); place(r4, h, OX + 110, OY + 50, 0); place(r4, t, OX + 180, OY, 0); place(r4, y, OX + 230, OY, 0); a.in.d = 60; run(r4, 1); tap(r4, a, Q, 2);
+    assert(b.mute && !b.pan && h.mute && !h.pan, '免疫恐慌（沉默照樣有）：' + JSON.stringify([!!b.mute, !!b.pan, !!h.mute, !!h.pan])); run(r4, 10);
+    assert(t.pan && t.pan.until - r4.time > 2.2, '被蓋短了：' + (t.pan && t.pan.until - r4.time));
+    lk(r4, b, { murk: 3 }); r4.debug(a, { cmd: 'cd0' }); lk(r4, a, { lus: 100 }); tap(r4, a, Q, 2); assert(!!b.pan, '混濁時照樣恐慌');
   });
   await test('光澤不夠放不出來、不進冷卻', () => {
     set([[OX + 100, OY]]); lk(room, A, { lus: 20 }); tap(room, A, Q, 2);
