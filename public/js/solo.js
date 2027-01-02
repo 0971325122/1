@@ -312,7 +312,7 @@
     if (form && join && !$('solo-opts')) {
       box = make('div');
       box.id = 'solo-opts';
-      form.insertBefore(box, join.parentNode === form ? join : join.parentNode);      // V0.55：「選擇角色」和「開始對戰」排在同一列
+      form.insertBefore(box, join.parentNode === form ? join : join.parentNode);      // V0.55：「開始」和「快速加入」排在同一列
       render();
     }
     var conn = $('conn');

@@ -19,6 +19,7 @@ const MAPS = require('../shared/maps.js');
 const { Loadout } = require('../shared/weapons.js');
 const CHARS = require('../shared/characters.js');
 const { Room } = require('./room.js');
+const Draft = require('./draft.js');
 const { cleanOptions: cleanStory } = require('./story.js');
 const { Store } = require('./store.js');
 const Turso = require('./turso.js');
@@ -276,6 +277,7 @@ io.on('connection', (socket) => {
   }
 
   let room = null, player = null;
+  let picker = null;                   // V0.72：還在選角（server/draft.js）；這時候 room 已經是要進的那一間、player 還是 null
   let ident = null;                    // { id, pid }：這條連線登入的資料庫玩家
   let helloing = null;                 // 正在登入（Turso 要等網路）：加入房間要等它，不然這一場的戰績會沒有主人
   let joinNo = 0, joining = false;     // 加入房間的途中離開或斷線：joinNo 變了，那一次加入就作廢
@@ -396,7 +398,7 @@ io.on('connection', (socket) => {
       joining = true; await helloing; joining = false;
       if (no !== joinNo) { cb({ ok: false, error: '已經離開了' }); return; }
     }
-    if (player) { cb({ ok: false, error: '已經在房間裡了' }); return; }
+    if (player || picker) { cb({ ok: false, error: '已經在房間裡了' }); return; }
     if (data !== undefined && data !== null && typeof data !== 'object') { badPacket(); cb({ ok: false, error: '格式不正確' }); return; }
     data = data || {};
     const name = cleanName(data.name);
@@ -442,23 +444,40 @@ io.on('connection', (socket) => {
       if (saved) src = saved;
       loadout = Loadout.normalize(src, { testChars: testAllowed(data.tk, ip) });      // 測試用角色：沒有權限的人會被換回預設角色
     }
+    // V0.72：從大廳按「開始」的先選角；「快速加入」、劇本、測試相容房直接進場。進了還在選角的房間 = 房間現在就開打
+    if (data.pick && !legacy && !M.story) {
+      const m = { sock: socket, name, loadout, tests: testAllowed(data.tk, ip), enter: (q) => { picker = null; const res = enter(r, name, q.loadout, data, q.slot, q.team); q.player = player; return res; } };
+      room = r; picker = m; log('選角', r.id, name); cb({ ok: true, pick: Draft.open(r, m, { level: 'normal', rnd: Math.random }) }); return;
+    }
+    Draft.live(r);
+    const res = enter(r, name, loadout, data, data.slot);
+    cb(res || { ok: false, error: '房間滿了，請再試一次' });
+  });
+
+  // 真的進場，回傳給瀏覽器的那一份（null = 進不去）。team（V0.72）：選角的時候已經分好的隊伍；slot：用的是玩家資料裡的第幾組配置
+  function enter(r, name, loadout, data, slot, team) {
     const rk = crypto.randomBytes(12).toString('hex');
-    const p = r.addPlayer(socket, name, { loadout, pid: ident ? ident.id : null, rk });
-    if (!p) { cb({ ok: false, error: '房間滿了，請再試一次' }); return; }
+    const p = r.addPlayer(socket, name, { loadout, pid: ident ? ident.id : null, rk, team });
+    if (!p) { room = null; return null; }
     room = r; player = p;
     if (r.casino && store.enabled && ident) quiet(Promise.resolve(store.casinoOf(ident.id)).then((d) => { if (r.casino && r.players.get(socket.id) === p) r.casino.member(p, d); }));      // V0.56：讀出會員等級
     if (r.casino) r.casino.enter(p, { test: testAllowed(data.tk, ip), nodb: !(store.enabled && ident) });      // V0.56：能用測試用角色的人可以自己調會員等級試走
     if (r.story) r.story.onMessage(p, ['ending', data.story && data.story.ending]);      // V0.13：結尾過場的設定，每個人各自一份（之後改了再送一次）
     if (store.enabled && ident) {
-      try { quiet(store.touchName(ident.id, name)); if (Number.isInteger(data.slot)) quiet(store.useLoadout(ident.id, data.slot)); } catch (e) { /* 不影響加入 */ }
+      try { quiet(store.touchName(ident.id, name)); if (Number.isInteger(slot) && slot >= 0) quiet(store.useLoadout(ident.id, slot)); } catch (e) { /* 不影響加入 */ }
     }
     log('加入', r.id, '#' + p.id, name, '(' + r.size + '/' + r.maxPlayers + ')');
-    cb(Object.assign({ ok: true, id: p.id, room: r.id, name, max: r.maxPlayers, tick: r.tick, tickRate: CFG.TICK_RATE,
-      version: CFG.VERSION, rk }, r.info(p)));
-  });
+    return Object.assign({ ok: true, id: p.id, room: r.id, name, max: r.maxPlayers, tick: r.tick, tickRate: CFG.TICK_RATE,
+      version: CFG.VERSION, rk }, r.info(p));
+  }
 
   function leaveRoom(keep) {
     joinNo++;
+    if (picker) {      // V0.72：選角中離開或斷線，位子讓出來（重新連上之後瀏覽器會自己再進來選）
+      const m = picker; picker = null; m.draft.drop(m);
+      if (room.size === 0) { const i = rooms.indexOf(room); if (i >= 0) rooms.splice(i, 1); }
+      room = null; return;
+    }
     if (!player) return;
     log(keep ? '連線中斷（保留 ' + RESUME_WINDOW + ' 秒）' : '離開', room.id, '#' + player.id, player.name);
     if (keep) room.detachPlayer(socket.id); else room.removePlayer(socket.id);
@@ -471,6 +490,7 @@ io.on('connection', (socket) => {
 
   socket.on('leave', (cb) => { if (!allow(false)) return; leaveRoom(false); fn(cb)({ ok: true }); });
 
+  socket.on('pk', (d) => { if (picker && allow(false) && picker.draft.take(picker, d) === false) badPacket(); });      // V0.72：選角（格式在 server/draft.js 開頭）
   socket.on('i', (data) => { if (player && allow(true) && room.onInput(player, data) === false) badPacket(); });
   socket.on('w', (idx) => { if (player && allow(false) && room.onSwitch(player, idx) === false) badPacket(); });
   socket.on('r', () => { if (player && allow(false)) room.onReload(player); });
@@ -532,7 +552,7 @@ const loop = setInterval(() => {
   while (acc >= STEP_MS) {
     acc -= STEP_MS;
     for (const r of rooms) {
-      try { r.step(); r.broadcast(); }
+      try { Draft.tick(r, 1 / CFG.TICK_RATE); if (r.draft) continue; r.step(); r.broadcast(); }      // V0.72：大家還在選角，房間先不推進
       catch (e) { console.error('[' + new Date().toISOString() + '] 房間 ' + r.id + ' 模擬出錯', e); }
     }
     for (const r of rooms.slice()) if (r.shut) {      // V0.22：限時活動結束、最後一場也打完了：請大家回大廳（斷線事件會把人移出房間）

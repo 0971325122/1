@@ -3,6 +3,7 @@
  * PIXEL ARENA - 一次跑完所有伺服器端的自動測試（npm test）
  *   1. tools/check-map.js   六張地圖的資料檢查
  *      test/pick.js            選角畫面的重點資訊（V0.55）：每個正式角色都寫了一句話、難度、長條、顏色（畫面和流程在前端煙霧測試的 pick 段）
+ *      test/v72-draft.js       選角階段（V0.72）：流程、隊伍欄、預設詞、夢魘的協調、評估、中途加入
  *   2. test/v03-skills.js   保留下來的武器技能（V0.3 做的，V0.7 起放進角色的 Q／E／C）：拳頭五個技能、抽筋剝皮、瞄準眉心、冷卻跟著玩家
  *      test/v04-characters.js V0.4／V0.7 角色系統：角色設定檔、配置（角色＋裝備＋投擲物）、舊配置轉換、生命／移速／體力、Q／E／C 的角色技能
  *      test/v041-blade.js     測試用角色「利刃」：開關、專屬武器、坍縮恐懼、死亡黑霧
@@ -78,6 +79,7 @@ const ROOT = path.join(__dirname, '..');
 const SUITES = [
   ['地圖資料檢查', 'tools/check-map.js'],
   ['選角畫面的重點資訊（V0.55）', 'test/pick.js'],
+  ['選角階段（V0.72）', 'test/v72-draft.js'],
   ['保留下來的武器技能（V0.3）', 'test/v03-skills.js'],
   ['V0.4 角色系統', 'test/v04-characters.js'],
   ['測試用角色「利刃」', 'test/v041-blade.js'],

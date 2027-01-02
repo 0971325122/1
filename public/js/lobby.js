@@ -1836,35 +1836,6 @@
   }
   function preview() { var N = net(); try { if (N && N.previewMap) N.previewMap(isStory() ? PA.STORY.get(S.script).map : (modeOf(curMode()) || {}).map || S.map || 'ruins'); } catch (e) { /* ignore */ } }
 
-  function chip(kind, id, name, key) {
-    var c = h('span', 'lb-chip');
-    if (key) add(c, h('span', 'key', key));
-    if (id) add(c, icon(kind, id, 20));
-    add(c, h('span', id ? null : 'dim', name));
-    return c;
-  }
-  function skillChip(cc, k, i) { return k.kind === 'weapon' ? chip('skill', k.ref, k.name, SKILL_KEYS[i]) : chip('cskill', cc.id + ':' + (k.uid !== undefined ? k.uid : i), k.name, SKILL_KEYS[i]); }
-  function summary(d) {
-    var box = h('div', 'lb-sum'), cc = CH.get(d.c);
-    if (cc) {
-      add(box, chip('char', cc.id, cc.name));
-      charWeapons(cc).forEach(function (w) {                  // 武器後面接著跟著它的技能（V0.7.1）
-        add(box, chip('weapon', w.id, w.name));
-        ((cc.weaponSkills && cc.weaponSkills[w.id]) || []).forEach(function (k, i) { if (k) add(box, skillChip(cc, k, i)); });
-      });
-      (cc.skills || []).forEach(function (k, i) { if (k) add(box, skillChip(cc, k, i)); });
-      if (cc.sets) cc.sets.list.forEach(function (gs) { gs.own.forEach(function (k, i) { if (k) add(box, skillChip(cc, k, i)); }); });      // 兩套技能組（V0.8）
-      if (cc.covenant) add(box, chip('weapon', 'covenant', cc.covenant.name, '右鍵'));      // 盟約（V0.33）
-      if (cc.aux) add(box, chip('cskill', cc.id + ':' + cc.aux.uid, cc.aux.name, CH.auxKey || 'V'));
-      if (cc.ult) add(box, chip('cskill', cc.id + ':' + cc.ult.uid, cc.ult.name, CH.ultKey || 'R'));
-      if (cc.guise) add(box, chip('cskill', cc.id + ':' + cc.guise.uid, cc.guise.name, CH.mountKey || 'X'));      // 穿上（V0.17）
-      if (cc.mount) add(box, chip('cskill', cc.id + ':' + cc.mount.uid, cc.mount.name, CH.mountKey || 'X'));      // 騎乘（V0.11）
-    }
-    add(box, chip('throw', d.t, d.t && TH[d.t] ? TH[d.t].name : '不帶投擲物'));
-    ['h', 'b', 'x'].forEach(function (slot) { var id = d.e && d.e[slot]; if (id && EQ[id]) add(box, chip('equip', id, EQ[id].name)); });
-    return box;
-  }
-
   function renderPlay() {
     var root = el.play; if (!root) return;
     clear(root);
@@ -1915,17 +1886,9 @@
     else mi.textContent = (PA.SOLO ? '隨機挑一張地圖。' : '加入這個模式裡還有空位的房間，地圖由房間決定。') + (m && m.rotateMap ? '每場結束後會換下一張地圖。' : '');
     add(f2, mi); if (!(m && m.map)) add(root, f2);
 
-    // 出戰的角色（V0.55：在選角畫面換；存好的配置也可以從這裡套用）
+    // V0.72：角色按了「開始」之後才選；這裡只說「快速加入」會用誰
     var now = current(), saved = same(now, activeData());
-    var f3 = h('div', 'lb-field'); add(f3, h('div', 'lb-label', '出戰的角色'), summary(now));
-    var row3 = h('div', 'lb-row lb-from');
-    var sel = h('select', 'lb-select'); sel.id = 'lobby-active'; sel.setAttribute('aria-label', '套用存好的配置');
-    if (!saved) { var none = h('option', null, '套用存好的配置…'); none.value = ''; add(sel, none); }
-    for (i = 0; i < S.presets.length; i++) { var o = h('option', null, (i + 1) + '. ' + S.presets[i].name); o.value = String(i); add(sel, o); }
-    sel.value = saved ? String(S.active) : '';
-    sel.addEventListener('change', function () { if (sel.value !== '') setActive(parseInt(sel.value, 10) || 0); });
-    add(row3, sel, btn('lb-btn ghost2', '編輯配置', function () { S.sel = S.active; showTab('loadout'); }));
-    add(f3, row3);
+    var f3 = h('div', 'lb-field lb-quick'); add(f3, h('div', 'lb-info', '按「開始」之後選角色（最多 60 秒）。「快速加入」跳過選角，直接用上次的角色：' + CH.get(now.c).name + '。'));
     if (S.presets[S.active]) {
       var notes = limits(CH.get(now.c), m).map(function (t) { return t + '。'; });
       if (saved && S.source === 'server' && syncedSlot() === null) notes.push('這組配置有還沒儲存的變更：這一場會照畫面上的內容出戰，但還沒存進玩家資料。');

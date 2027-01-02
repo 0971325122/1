@@ -14,6 +14,7 @@
     "dev": "node --watch server/index.js",
     "test": "node test/run-all.js",
     "test:pick": "node test/pick.js",
+    "test:draft": "node test/v72-draft.js",
     "pick-art": "node tools/pick-art.js",
     "stage": "node tools/stage.js",
     "test:skills": "node test/v03-skills.js",

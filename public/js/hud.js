@@ -8,7 +8,7 @@
   var PA = window.PA, CFG = PA.CFG, W = PA.WEAPONS;
   function $(id) { return document.getElementById(id); }
   var el = {}, last = {}, toastTimer = null, bannerTimer = null, toastQ = [], comboTimer = null, hurtAlpha = 0, armorHitT = 0, infoT = 0, handlers = {};
-  var JOIN_TEXT = PA.SOLO ? '開始對戰' : '快速加入', JOINING_TEXT = '加入中…', joinText = JOIN_TEXT;
+  var JOIN_TEXT = '快速加入', JOINING_TEXT = '加入中…', joinText = JOIN_TEXT;
   var SKILL_KEYS = ['Q', 'E', 'C'];      // 角色的主動技能（V0.7 起；數量看角色）
   var REASON = { time: '時間到', score: '達到目標分數', sequence: '完成全部武器輪替', wiped: '全員倒下', slain: '打倒 Boss', overtime: '延長賽', admin: '管理員結束了這一局' };
 
@@ -386,7 +386,7 @@
       el.join.textContent = joinText;
       if (el['menu-ver']) el['menu-ver'].textContent = PA.CFG.VERSION;      // 單機模式整行換掉了（solo.js），沒有這一格
       el['join-form'].addEventListener('submit', function (e) { e.preventDefault(); HUD.join(); });
-      el.choose.addEventListener('click', function () { PA.Audio.init(); if (el.choose.disabled || !PA.Pick) return; PA.Audio.play('ui'); PA.Settings.set('name', el.name.value.trim()); HUD.message(''); PA.Pick.open(); });      // V0.55
+      el.choose.addEventListener('click', function () { PA.Audio.init(); if (el.choose.disabled || !PA.Pick) return; PA.Audio.play('ui'); PA.Settings.set('name', el.name.value.trim()); HUD.message(''); PA.Pick.open(); if (handlers.pick) handlers.pick(el.name.value.trim()); });      // V0.55；V0.72：按「開始」就先進選角階段
       el['open-settings'].addEventListener('click', function () { HUD.toggleSettings(true); });
       el['close-settings'].addEventListener('click', function () { HUD.toggleSettings(false); });
       el.leave.addEventListener('click', function () { HUD.leave(); });

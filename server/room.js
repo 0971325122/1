@@ -205,6 +205,7 @@ class Room {
     this.minPlayers = this.mode.minPlayers || 2;
     this.radio = this.legacy || this.mode.story ? null : new Radio(this);      // V0.35：隊友之間傳話的線路（server/radio.js）；V0.42 起一開始就有，真人也會說話
     this.orders = this.radio ? new Orders(this, this.radio) : null;            // V0.42：真人的標記、輪盤、隊長（server/orders.js）
+    this.picking = 0; this.draft = null; this.lates = [];      // V0.72：選角階段（server/draft.js）
     this.nb = 0; this.shut = '';       // V0.22：補位的電腦幾個（不佔真人的人數）；shut = 房間要關了（限時活動結束），給大家看的話
     this.heist = null;                 // 偷禮物模式（V0.22）才有的東西：禮物、煙囪
     this.casino = this.mode.casino && !this.legacy ? new Casino(this, this.mode.casino) : null;      // V0.56 賭場：門禁、只傳附近的人（server/casino.js）
@@ -283,7 +284,8 @@ class Room {
   }
 
   // 人數都只算真人（和電腦對手），不算喪屍、不算偷禮物模式補位的電腦（V0.22）
-  get size() { return this.players.size - this.nz - this.nb; }
+  // V0.72：還在選角、等一下要進場的人（picking，server/draft.js）也佔一個位子
+  get size() { return this.players.size - this.nz - this.nb + this.picking; }
   get full() { return this.size >= this.maxPlayers; }
   get liveCount() { let n = 0; for (const p of this.players.values()) if (!p.gone && !p.zb && !p.fill) n++; return n; }
 
@@ -399,7 +401,7 @@ class Room {
   addPlayer(socket, name, o) {
     o = o || {};
     if (this.full && !o.npc && !o.fill) return null;
-    const team = this.sides ? (o.fill || o.npc ? o.team || 0 : this.sides.enter()) : 0;      // V0.22：先分隊（位子滿了就請一個電腦離開）
+    const team = this.sides ? (o.fill || o.npc ? o.team || 0 : this.sides.enter(o.team)) : 0;      // V0.22：先分隊（位子滿了就請一個電腦離開）
     // 喪屍（V0.9，o.npc = 角色 id）：編號由 Horde 給（maxPlayers + 1 起跳），配置直接是那個角色、沒有裝備和投擲物
     const id = o.npc ? o.zid : this.freeIds.pop();
     const free = this.legacy && !o.loadout && !o.npc;

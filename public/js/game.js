@@ -2692,16 +2692,24 @@
         var sel = (PA.Lobby && PA.Lobby.selection) ? PA.Lobby.selection() : {};
         Net.join({ name: name, mode: sel.mode, map: sel.map, boss: sel.boss, loadout: sel.loadout, slot: sel.slot, story: sel.story }, function (res) {
           if (!res.ok) { HUD.joinFailed(res.error || '加入失敗'); return; }
-          resetWorld(true); rebuildNames();
-          if (Net.story && ST) ST.enter();
-          HUD.showGame();
-          if (Touch) Touch.setInGame(true);
-          HUD.board(Net.roster, Net.myId);
-          lastMatchState = -1; syncInput();
-          if (!Net.story) HUD.toast('歡迎，' + (res.name || Net.myName || name), '#f4f4ec');
+          entered(res, name);
         });
       }); }, 30);      // 先讓「加入中…」畫出來
     });
+    // 進場成功（快速加入、選角都走這裡）
+    function entered(res, name) {
+      resetWorld(true); rebuildNames();
+      if (Net.story && ST) ST.enter();
+      HUD.showGame();
+      if (Touch) Touch.setInGame(true);
+      HUD.board(Net.roster, Net.myId);
+      lastMatchState = -1; syncInput();
+      if (!Net.story) HUD.toast('歡迎，' + (res.name || Net.myName || name), '#f4f4ec');
+    }
+    // V0.72：大廳按「開始」→ 選角 → 伺服器說進場
+    HUD.on('pick', function (name) { var sel = PA.Lobby.selection(); Net.pick({ name: name, mode: sel.mode, map: sel.map, boss: sel.boss, loadout: sel.loadout }); });
+    Net.on('pickgo', function (res) { finishSheets(); entered(res, res.name); });
+    Net.on('pickfail', function (msg) { Net.kickMsg = ''; if (PA.Pick) PA.Pick.close(); HUD.message(msg); });
     HUD.on('leave', function () { Net.leave(); goMenu(''); });
 
     Net.on('status', function () { HUD.connection(); });
@@ -2742,7 +2750,7 @@
   }
 
   PA.Game = {
-    boot: boot, state: state,
+    boot: boot, state: state, finishSheets: finishSheets,
     vis: function (id) { return V(id); },                 // V0.64：某個人的畫面狀態（kennel.js 要車頭方向）
     debug: function () {
       return { fps: fps, cam: { x: cam.x, y: cam.y }, scale: scale, view: { w: View.w, h: View.h, z: viewZ }, ents: state.ents.length, corpses: state.corpseN, fx: FX.counts(),

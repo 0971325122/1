@@ -150,7 +150,7 @@ async function holdKey(P, code, ms) {
   return { dx: m2.x - x0, dy: m2.y - y0, d: Math.hypot(m2.x - x0, m2.y - y0) };
 }
 
-// 加入對戰：選模式（和地圖），按「開始對戰」
+// 加入對戰：選模式（和地圖），按「快速加入」
 async function startMatch(P, mode, map) {
   const { doc, click, PA } = P;
   click(doc.querySelector('#lobby-modes [data-mode="' + mode + '"]')); await sleep(150);
@@ -188,7 +188,7 @@ async function startMatch(P, mode, map) {
     await sleep(200);
     A.shot('solo-01-menu');
     check('連線狀態顯示「單機模式 · 不需要網路」', /單機模式 · 不需要網路/.test(text('conn')), text('conn'));
-    check('按鈕寫「開始對戰」、可以按', /開始對戰/.test(text('join')) && !$('join').disabled, text('join'));
+    check('按鈕寫「快速加入」、可以按', /快速加入/.test(text('join')) && !$('join').disabled, text('join'));
     check('標題寫單機模式和版本 V0.2.2', /單機模式/.test(text('menu').slice(0, 200)) && /V0\.2\.2/.test($('menu').textContent) && /單機/.test(doc.title), doc.title);
     const tabStyle = (t) => A.win.getComputedStyle(doc.querySelector('#lobby-tabs [data-tab="' + t + '"]')).display;
     check('單機用不到的排行榜、玩家資料分頁收起來', tabStyle('board') === 'none' && tabStyle('profile') === 'none' && tabStyle('play') !== 'none' && tabStyle('loadout') !== 'none',
@@ -212,7 +212,7 @@ async function startMatch(P, mode, map) {
     await startMatch(A, 'ffa', 'warehouse');
     const srv = A.srv();
     const names = Object.values(PA.Net.roster).map((r) => r.name);
-    check('按「開始對戰」：進入遊戲，自己＋3 名電腦對手', PA.Net.joined && !visible('menu') && names.length === 4 && names.filter((n) => /^電腦·/.test(n)).length === 3, names.join('、'));
+    check('按「快速加入」：進入遊戲，自己＋3 名電腦對手', PA.Net.joined && !visible('menu') && names.length === 4 && names.filter((n) => /^電腦·/.test(n)).length === 3, names.join('、'));
     check('模式和地圖是選好的（自由混戰、工業倉庫），房間在瀏覽器裡', PA.Net.modeId === 'ffa' && PA.Net.mapId === 'warehouse' && srv && srv.room && /^solo\d+$/.test(srv.room.id), PA.Net.modeId + ' / ' + PA.Net.mapId + ' / ' + (srv && srv.room && srv.room.id));
     await sleep(600);
     check('右上角顯示「單機 · 電腦 3 名（困難）」', /單機 · 電腦 3 名（困難）/.test(text('hud-info')), text('hud-info'));
