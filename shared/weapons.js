@@ -465,7 +465,7 @@
       hitHeal: 4                                                         // 真的咬到人（扣到生命或護甲）就回復 4 生命
     },
     // ------------------------------------------------------------ 63：魔彈（V0.16）——角色「魔彈射手」的專屬武器：一把長獵槍。
-    // 使用者指定：左鍵進入瞄準（本體站定、視角離開身體）、在目標處按住畫法陣、拖曳決定方向、放開後前搖 1 秒射出；
+    // 使用者指定：左鍵進入瞄準（本體站定、視角離開身體）、在目標處按住畫法陣、拖曳決定方向、放開後前搖 1 秒（V0.74.1 起 0.7 秒）射出；
     // 傷害 70、射程全地圖、被牆擋下、射完 2 秒生成下一發。飛行速度、擊退、大小、腳步聲的距離是製作端定的。
     // 算是槍：近戰競技不會帶進場。貫穿目標、無視防禦是角色的被動（pierce）；不會暴擊。
     {
@@ -473,7 +473,7 @@
       damage: 70, cooldown: 2, mag: 0, reserve: 0, reload: 0,
       bulletSpeed: 1100, range: 2000, spread: 0, moveSpread: 0, pellets: 1, moveMult: 1.0,
       bloom: 0, bloomMax: 0, kick: 3, knockback: 120, crit: 0, pierce: true,
-      circle: { windup: 1, near: 130, far: 180, drag: 12, hitRadius: 4, cancel: 0.5, turn: 5, turnFast: 15, turnGap: 0.07 }
+      circle: { windup: 0.7, near: 130, far: 180, drag: 12, hitRadius: 4, cancel: 0.5, turn: 5, turnFast: 15, turnGap: 0.07 }
     },
     // 64：魔彈的藍黑色火焰（被動 pierce 的 burnDamage）燒的傷害與擊殺
     { id: 'hexfire', name: '魔彈之火', type: 'skill', skill: 'hexfire' },
@@ -638,7 +638,7 @@
     // 使用者指定：近戰長鞭、28 傷害、64 px、1.1 秒一下、30% 機率附上 1 層快感。角度、前搖、擊退、不暴擊以外的手感是製作端定的。
     // 甩尾抽擊：動作畫在 48×48 的角色圖裡（body）。thrill = 真的打到人的時候幾成機率附上一層快感（角色要有被動 thrill）
     {
-      id: 'bloomtail', name: '花尾', type: 'melee', key: 0, charOnly: 'happyrose', body: true, thrill: 0.3, trait: '快樂玫瑰專屬・長鞭甩尾・三成機率附上快感',
+      id: 'bloomtail', name: '花尾', type: 'melee', key: 0, charOnly: 'happyrose', body: true, thrill: 0.3, trait: '荊棘公交專屬・長鞭甩尾・三成機率附上快感',
       damage: 28, range: 64, arc: 50, cooldown: 1.1, windup: 0.22, active: 0.1,
       knockback: 120, stun: 0, moveMult: 1.0, swingMoveMult: 0.8,
       arcColor: '#6fbf5a', arcColor2: '#f4f7ea'
@@ -651,20 +651,20 @@
     //   連段的 back = 這一下的扇形朝背後（尾掃：前爪的 90° 加上 arc 180 = 270°，正前方 90° 掃不到）；chainKeep = 停手幾秒內還接得上下一段（一般武器是 CHAIN_WINDOW）
     {
       id: 'wyrmclaw', name: '前爪與尾掃', type: 'melee', key: 0, charOnly: 'lindworm', body: true, trait: '林德蠕龍專屬・手很長・第三下尾掃掃過兩側和背後',
-      damage: 32, range: 80, arc: 90, cooldown: 1.1, windup: 0.32, active: 0.12,
+      damage: 28, range: 80, arc: 90, cooldown: 1.1, windup: 0.32, active: 0.12,
       knockback: 70, stun: 0, moveMult: 1.0, swingMoveMult: 0.6, chainKeep: 3,
       arcColor: '#e6dfc4', arcColor2: '#6b8f52',
-      chain: [{}, { left: true }, { tail: true, back: true, dmg: 1.375, range: 40, arc: 180, kb: 5.5, fin: true }]      // 44 = 32 × 1.375；120 = 80 + 40；擊退 385（大約 48 px）
+      chain: [{}, { left: true }, { tail: true, back: true, dmg: 1.36, range: 40, arc: 180, kb: 5.5, fin: true }]      // 38 = 28 × 1.36（V0.74.1 調低，原本 32／44）；120 = 80 + 40；擊退 385（大約 48 px）
     },
-    // 101 毒液吐息。使用者指定：1.8 秒一次、往前 160 px 的扇形 45°、24 傷害、中毒 3 秒共 15、地上留一灘毒液 3 秒、踩到緩速 20%、牆與掩體擋得住、不耗彈藥。
+    // 101 毒液吐息。使用者指定：1.8 秒一次、往前 160 px 的扇形 45°、24 傷害（V0.74.1 起 22）、中毒 3 秒共 15（12）、地上留一灘毒液 3 秒、踩到緩速 20%、牆與掩體擋得住、不耗彈藥。
     //   算近戰那一類的揮擊（判定用同一套扇形，牆擋得住）：不是「射出去的普攻」，所以近戰競技照樣帶著、盾牌照近戰擋。
     //   breath：poison 中毒一共多少傷害、poisonTime 幾秒、tick 每幾秒一跳；pool 地上的毒液留幾秒、slow 踩到緩速幾成
     {
       id: 'venombreath', name: '毒液吐息', type: 'melee', key: 0, charOnly: 'lindworm', body: true, crit: 0, trait: '林德蠕龍專屬・扇形毒霧・中毒並留下毒液',
-      damage: 24, range: 160, arc: 45, cooldown: 1.8, windup: 0.4, active: 0.2,
+      damage: 22, range: 160, arc: 45, cooldown: 1.8, windup: 0.4, active: 0.2,
       knockback: 0, stun: 0, moveMult: 1.0, swingMoveMult: 0.5,
       arcColor: '#2f7d32', arcColor2: '#7fd04a',
-      breath: { poison: 15, poisonTime: 3, tick: 0.5, pool: 3, slow: 0.2 }
+      breath: { poison: 12, poisonTime: 3, tick: 0.5, pool: 3, slow: 0.2 }
     },
     // 102 中毒（V0.63）：毒液吐息的持續傷害與擊殺
     { id: 'venom', name: '中毒', type: 'skill', skill: 'venom' },
@@ -763,7 +763,7 @@
     { id: 'axefire', name: '消防斧的火', type: 'skill', skill: 'axefire' },
     // ------------------------------------------------------------ 119 ~ 121：戰壕（V0.73，server/trench.js）：架在第一道戰壕的重機槍、迫擊炮、鐵絲網
     // 重機槍不是誰的武器（type 'skill'）：站到槍架旁邊按 F 才用得到。mount = 架著的槍；傷害、射程、擊退、射速都是使用者指定的（shared/trench.js 的 gun 要一樣）
-    { id: 'heavymg', name: '重機槍', type: 'skill', skill: 'heavymg', proj: true, mount: true, bulletSpeed: 720, range: 360, damage: 2, knockback: 11, spread: 3, kick: 2 },
+    { id: 'heavymg', name: '重機槍', type: 'skill', skill: 'heavymg', proj: true, mount: true, bulletSpeed: 720, range: 360, damage: 4, knockback: 11, spread: 3, kick: 2 },
     { id: 'mortar', name: '迫擊炮', type: 'skill', skill: 'mortar' },
     { id: 'barbwire', name: '鐵絲網', type: 'skill', skill: 'barbwire' }
   ];

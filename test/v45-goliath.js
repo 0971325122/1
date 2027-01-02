@@ -72,7 +72,7 @@ const OX = 400, OY = 320;
   group('設定檔');
   await test('數值照需求：生命 300、移速 44、受擊半徑 16、走路半徑 7、大劍、被動、兩個技能；沒有 C、沒有終結技', () => {
     assert(!GO.test && !GO.npc && CH.allowed('goliath', false) && CH.visible(false).some((c) => c.id === 'goliath'), '不是正式角色');
-    assert(GO.stats.hp === 300 && GO.stats.speed === 44 && GO.stats.body.r === 16 && GO.stats.body.walk === 7 && GO.weapons.join() === 'colossusblade', '生命、移速、受擊半徑、武器');
+    assert(GO.stats.hp === 300 && GO.stats.speed === 40 && GO.stats.body.r === 16 && GO.stats.body.walk === 7 && GO.weapons.join() === 'colossusblade', '生命、移速、受擊半徑、武器');
     assert(BLADE.damage === 130 && BLADE.cooldown === 4 && BLADE.windup === 0.9 && BLADE.active === 0.15 && BLADE.range === 80 && BLADE.arc === 170 && BLADE.crit === 0 && BLADE.knockback > 0, '大劍');
     assert(BLADE.heft.shove === 140 && BLADE.heft.crash === 40 && BLADE.heft.armor === true && BLADE.heft.stagger === 0.3 && BLADE.heft.recover === 1 && BLADE.heft.stamina === 0.3, '格擋、後搖、體力'); assert(GO.plating && GO.plating.name === '重甲' && GO.plating.taken === 0.4, '重甲'); assert(GO.resist.knockback === 0 && GO.resist.flinch === 0 && GO.resist.stun === 1 && GO.resist.noSlow && CH.anchored(GO, 0), '被動');
     assert(GO.skills[2] === null && !GO.ult && !GO.flight && !GO.slide && !GO.sets && !GO.aux, '多了別的技能');

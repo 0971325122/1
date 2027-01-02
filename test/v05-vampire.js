@@ -85,7 +85,7 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
   });
   await test('使用者指定的數字都在設定檔（shared/characters.js 的 vampire）', () => {
     assert(VA.stats.hp === 100 && VA.stats.speed === CH.base.speed && VA.weapons.join() === 'claws,nightfeast,lance', '生命 100、移速正常、武器是利爪和夜宴（V0.7.1），第三把硬血長矛（V0.8.1）');
-    assert(P && P.kind === 'bloodfeast' && P.name === '血之歡喜' && P.stack === '血宴' && P.per === 10 && P.max === 100 && P.starve === 14 && P.decay === 2, '被動（V0.8.1 減益 11 → 14 秒）：' + JSON.stringify([P.per, P.max, P.starve, P.decay]));
+    assert(P && P.kind === 'bloodfeast' && P.name === '血之歡喜' && P.stack === '血宴' && P.per === 7 && P.max === 100 && P.starve === 14 && P.decay === 2, '被動（V0.8.1 減益 11 → 14 秒）：' + JSON.stringify([P.per, P.max, P.starve, P.decay]));
     assert(P.buffs.length === 4 && B1.at === 15 && B2.at === 35 && B3.at === 60 && P.buffs[3].at === 90, '增益門檻（V0.8.1 多第四階段 90 層）：' + P.buffs.map((b) => b.at));
     assert(P.buffs[3].name === '杯中滿溢' && P.buffs[3].keep === true && P.buffs[3].weapon === 'lance' && P.buffs[3].ult === true && P.buffs[3].guard > 0 && P.buffs[3].absorbMult === 1.5, '杯中滿溢：保留到死亡、硬血甲冑（護甲效果 +50%）、硬血長矛、開幕：' + JSON.stringify(P.buffs[3]));
     assert(B1.name === '硬血術' && B1.armorMult === 1.3, '硬血術：護甲 +30%');
@@ -135,7 +135,7 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
     A.in.bits = IN.FIRE; run(room, 2); A.in.bits = 0; run(room, 12);
     assert(B.hp === 100 - WEAPONS[WI.pistol].damage && A.bf.n === 2, '手槍一發後：' + JSON.stringify([B.hp, A.bf.n]));
     hit(5); assert(A.bf.n === 2, '只多 5 點不該多一層：' + A.bf.n);
-    hit(5); assert(A.bf.n === 3, '再 5 點湊滿 10 點應該多一層：' + A.bf.n);
+    hit(5); assert(A.bf.n === 3, '再 5 點湊滿 7 點應該多一層：' + A.bf.n);
     return '20 + 5 + 5 傷害 → ' + A.bf.n + ' 層';
   });
   await test('上限 ' + P.max + ' 層；沒打到人（對方無敵、沒扣到血）不會有層數', () => {
@@ -375,7 +375,7 @@ function clearAll(room) { for (const p of room.players.values()) if (p.evs) p.ev
     near(400 - B.hp, K.dps, K.dps * K.tick + 0.01, '第 1 秒失去的生命');
     run(room, sec(K.duration) + 6);
     assert(400 - B.hp === K.dps * K.duration && B.armor === 30, '乙失去的生命與護甲：' + JSON.stringify([400 - B.hp, B.armor]));
-    assert(A.bf.n === K.dps * K.duration / P.per, '轉換的層數：' + A.bf.n);
+    assert(A.bf.n === Math.floor(K.dps * K.duration / P.per), '轉換的層數：' + A.bf.n);
     const hits = ev(B, 'hit', (e) => e[1] === B.id && e[2] === A.id && e[7] === CHAR_W);
     assert(hits.length === Math.round(K.duration / K.tick) && hits.every((e) => e[3] === K.dps * K.tick), '每 ' + K.tick + ' 秒一次、每次 ' + K.dps * K.tick + '：' + hits.length);
     assert(A.combo === 0 && hits.every((e) => e[11] === 0), '血河的每一跳不算進連擊數：' + A.combo);

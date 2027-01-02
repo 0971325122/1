@@ -111,7 +111,7 @@ function shoot(room, p, x, y, x2, y2, wait) { p.nextFire[p.w] = 0; draw(room, p,
   });
   await test('數值照需求：生命 90、移速正常；魔彈 70、前搖 1 秒、2 秒一發；火焰 4 秒 20；六發；三個技能', () => {
     assert(MM.stats.hp === 90 && MM.stats.speed === CH.get(CH.baseId).stats.speed, '生命、移速');
-    assert(GUN.damage === 70 && C.windup === 1 && GUN.cooldown === 2 && GUN.charOnly === 'marksman' && GUN.noAmmo, '魔彈');
+    assert(GUN.damage === 70 && C.windup === 0.7 && GUN.cooldown === 2 && GUN.charOnly === 'marksman' && GUN.noAmmo, '魔彈');
     for (const m of ['ruins', 'warehouse', 'city', 'underground', 'base']) { const M = require('../shared/maps.js').get(m); assert(GUN.range >= Math.hypot(M.PW, M.PH), '射程要蓋過整張地圖：' + m); }
     assert(PC.armor && PC.shield && !PC.noStun && PC.burnDamage === 20 && PC.burnTime === 4, '被動「魔彈」');
     assert(PACT.shots === 6 && PACT.unlock && PACT.name === '契約漏洞' && PACT.lover === '愛人', '被動「契約漏洞」');

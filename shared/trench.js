@@ -47,7 +47,7 @@
     crater: { rim: 6, slow: 0.7, cover: 0.5 },
     craters: craters,
     mortar: { first: 60, every: 60, shells: 14, inTrench: 3, last: 6, warn: 2, r: 40, max: 60, min: 15, knock: 260, credit: 5, pit: [17, 23], near: 90 },
-    gun: { reach: 20, arc: 120, damage: 2, rate: 20, knock: 11, range: 360, speed: 720, spread: 3, heat: 15, cool: 5, rest: 5, shield: 70, push: 12 },
+    gun: { reach: 20, arc: 120, damage: 4, rate: 20, knock: 11, range: 360, speed: 720, spread: 3, heat: 15, cool: 5, rest: 5, shield: 70, push: 12 },
     guns: [
       { x: 28.5 * T, y: CY * T, sx: 27.45 * T, sy: CY * T, mx: 29.3 * T, face: 0 },
       { x: (W - 28.5) * T, y: CY * T, sx: (W - 27.45) * T, sy: CY * T, mx: (W - 29.3) * T, face: Math.PI }

@@ -72,13 +72,13 @@ const OX = 400, OY = 300;
   run(room, 2);
 
   group('設定檔');
-  await test('數值照需求：生命 250、移速 64、身體 7 節共 84 px、頭 10／身體 8、兩把武器、類龍種、龍鱗；沒有技能', () => {
+  await test('數值（V0.74.1）：生命 350、移速 64、身體 7 節共 84 px、頭 10／身體 8、兩把武器、類龍種、龍鱗；沒有技能', () => {
     assert(!LW.test && !LW.npc && CH.allowed('lindworm', false) && CH.visible(false).some((c) => c.id === 'lindworm'), '不是正式角色');
-    assert(LW.stats.hp === 250 && LW.stats.speed === 64 && LW.stats.hitR === 10 && LW.look.tall && LW.look.head === 'lindworm', '生命、移速、受擊半徑、外觀');
+    assert(LW.stats.hp === 350 && LW.stats.speed === 64 && LW.stats.hitR === 10 && LW.look.tall && LW.look.head === 'lindworm', '生命、移速、受擊半徑、外觀');
     assert(BODY.segs === 7 && BODY.gap === 12 && BODY.len === 84 && BODY.r === 8 && BODY.squeeze === 1.5, '身體');
     assert(LW.weapons.join() === 'wyrmclaw,venombreath' && LW.skills.every((k) => !k) && !LW.ult && !LW.aux && !LW.sets && !LW.flight, '武器與技能');
-    assert(CLAW.type === 'melee' && CLAW.damage === 32 && CLAW.range === 80 && CLAW.arc === 90 && CLAW.cooldown === 1.1 && CLAW.chain.length === 3 && CLAW.charOnly === 'lindworm', '前爪');
-    const T3 = CLAW.chain[2]; assert(T3.back && Math.round(CLAW.damage * T3.dmg) === 44 && CLAW.range + T3.range === 120 && CLAW.arc + T3.arc === 270 && T3.kb > 1, '尾掃');
+    assert(CLAW.type === 'melee' && CLAW.damage === 28 && CLAW.range === 80 && CLAW.arc === 90 && CLAW.cooldown === 1.1 && CLAW.chain.length === 3 && CLAW.charOnly === 'lindworm', '前爪');
+    const T3 = CLAW.chain[2]; assert(T3.back && Math.round(CLAW.damage * T3.dmg) === 38 && CLAW.range + T3.range === 120 && CLAW.arc + T3.arc === 270 && T3.kb > 1, '尾掃');
     assert(BREATH.type === 'melee' && BREATH.damage === 24 && BREATH.range === 160 && BREATH.arc === 45 && BREATH.cooldown === 1.8 && BREATH.breath.poison === 15 && BREATH.breath.poisonTime === 3 && BREATH.breath.pool === 3 && BREATH.breath.slow === 0.2, '吐息');
     assert(KIN.taken === 0.3 && SC.max === 30 && SC.taken === 0.6 && SC.slow === 0.15 && SC.regen === 10, '類龍種、龍鱗');
     assert(LW.idx === CH.get('happyrose').idx + 1 && CH.at(LW.idx) === LW, '新角色要接在清單最後 ' + LW.idx);
@@ -263,16 +263,16 @@ const OX = 400, OY = 300;
   });
 
   group('武器');
-  await test('前爪：32 傷害、80 px、90°，1.1 秒一下', () => {
+  await test('前爪：28 傷害、80 px、90°，1.1 秒一下', () => {
     set([[OX + 76, OY], [OX + 60, OY - 62]]); A.in.bits = IN.FIRE; run(room, 2); A.in.bits = 0; run(room, sec(0.8));
-    assert(X.hp === X.maxHp - 32, '正前方 76 px ' + (X.maxHp - X.hp)); assert(Y.hp === Y.maxHp, '46° 外也打到了');
+    assert(X.hp === X.maxHp - 28, '正前方 76 px ' + (X.maxHp - X.hp)); assert(Y.hp === Y.maxHp, '46° 外也打到了');
     set([[OX + 96, OY]]); A.in.bits = IN.FIRE; run(room, 2); A.in.bits = 0; run(room, sec(0.8)); assert(X.hp === X.maxHp, '96 px 打到了');
     set([[OX + 60, OY]]); A.in.bits = IN.FIRE; run(room, sec(2.3)); A.in.bits = 0; const sw = ev(A, 'sw'); assert(sw.length === 3, '2.3 秒揮了 ' + sw.length + ' 下');
   });
-  await test('三段循環：第三下尾掃 44 傷害、半徑 120 px，掃到兩側和背後、把人打退，正前方掃不到', () => {
+  await test('三段循環：第三下尾掃 38 傷害、半徑 120 px，掃到兩側和背後、把人打退，正前方掃不到', () => {
     set([[OX + 100, OY], [OX - 20, OY - 100], [OX - 110, OY + 10]]); A.in.bits = IN.FIRE; run(room, sec(3.2)); A.in.bits = 0; run(room, sec(0.4));
     const sw = ev(A, 'sw'); assert(sw.length === 3 && sw[2][3] === 2 && sw[2][4] === 1, '連段 ' + JSON.stringify(sw.map((e) => e[3])));
-    assert(X.hp === X.maxHp, '正前方 100 px 被尾掃打到'); assert(Y.hp === Y.maxHp - 44, '側面 ' + (Y.maxHp - Y.hp)); assert(Z.hp === Z.maxHp - 44, '背後 ' + (Z.maxHp - Z.hp));
+    assert(X.hp === X.maxHp, '正前方 100 px 被尾掃打到'); assert(Y.hp === Y.maxHp - 38, '側面 ' + (Y.maxHp - Y.hp)); assert(Z.hp === Z.maxHp - 38, '背後 ' + (Z.maxHp - Z.hp));
     assert(Math.hypot(Y.x - A.x, Y.y - A.y) > 130, '沒有打退 ' + Math.hypot(Y.x - A.x, Y.y - A.y).toFixed(0));
     set([[OX + 60, OY]]); A.in.bits = IN.FIRE; run(room, sec(3.5)); A.in.bits = 0;
     const s2 = ev(A, 'sw').map((e) => e[3]); assert(s2.join() === '0,1,2,0', '第四下沒有回到第一段 ' + s2.join());
