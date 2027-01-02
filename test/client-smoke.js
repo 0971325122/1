@@ -448,7 +448,7 @@ function runDesktop() {
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="play"]')); P.run(2);
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="loadout"]')); P.run(2);
   const chars1 = P.$('lo-chars').querySelectorAll('.lb-char');
-  check('加一筆角色資料：配置頁多一張角色卡（有外觀預覽）', chars1.length === 22 && chars1[21].getAttribute('data-id') === 't_smoke' && !!chars1[21].querySelector('canvas') && /煙霧測試員/.test(chars1[21].textContent), chars1.length + ' 張');
+  check('加一筆角色資料：配置頁多一張角色卡（有外觀預覽）', chars1.length === chars0.length + 1 && chars1[chars0.length].getAttribute('data-id') === 't_smoke' && !!chars1[chars0.length].querySelector('canvas') && /煙霧測試員/.test(chars1[chars0.length].textContent), chars1.length + ' 張');
   P.click(P.doc.querySelector('#lo-chars [data-id="t_smoke"]')); P.run(2);
   check('沒有寫定位的角色（測試用角色）：角色卡不顯示定位，也不會出錯', roleOf('t_smoke') === '' && !P.doc.querySelector('#lo-char-detail .lb-role'));
   const cdet = P.text('lo-char-detail');

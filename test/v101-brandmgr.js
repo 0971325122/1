@@ -95,13 +95,13 @@ const hurt2 = (room, v, a, n) => room.damage(v, a, n, { kind: 'melee', w: WI.bat
 
   // ================================================================== 設定檔
   group('設定檔');
-  await test('兩套技能組（X 換、冷卻各算各的）：第一套是原本的審判！／釘啊，伸長吧／衝鋒連錘（加強化版），第二套是啟示／誓約／保存神域的宣告', () => {
-    assert(BM.sets && BM.sets.shared === false && BM.sets.list.length === 2, 'sets：' + JSON.stringify(BM.sets && [BM.sets.shared, BM.sets.list.length]));
+  await test('兩套技能組（X 換、同一格共用冷卻）：第一套是原本的審判！／釘啊，伸長吧／衝鋒連錘（加強化版），第二套是啟示／誓約／保存神域的宣告', () => {
+    assert(BM.sets && BM.sets.shared && BM.sets.list.length === 2, 'sets：' + JSON.stringify(BM.sets && [BM.sets.shared, BM.sets.list.length]));
     assert(SK1.map((k) => k.kind).join() === 'verdict,impale,crusade' && XK && XK.kind === 'sever' && XK.cdUid === CK.uid, '第一套：' + SK1.map((k) => k.kind));
     assert(SK2.map((k) => k.kind).join() === 'revelation,vow,proclaim', '第二套：' + SK2.map((k) => k.kind));
     assert(RK.name === '啟示' && VK.name === '誓約' && PK.name === '保存神域的宣告', '名稱：' + [RK.name, VK.name, PK.name]);
     const uids = BM.allSkills.filter(Boolean).map((k) => k.cdUid);
-    assert(new Set([QK.cdUid, SK1[1].cdUid, CK.cdUid, RK.cdUid, VK.cdUid, PK.cdUid]).size === 6, '六招的冷卻各記各的：' + uids);
+    assert(RK.cdUid === QK.cdUid && VK.cdUid === SK1[1].cdUid && PK.cdUid === CK.cdUid && new Set([QK.cdUid, SK1[1].cdUid, CK.cdUid]).size === 3, '同一格的兩招共用冷卻（V0.73.1）：' + uids);
     near(RK.slow, 0.9, 1e-9, '啟示的減速'); near(RK.slowTime, 3, 1e-9, '啟示減速幾秒'); assert(RK.mark === true, '啟示會刻標記');
     assert(VK.cost === 10 && VK.duration === 8, '誓約：' + [VK.cost, VK.duration]); near(VK.taken, 0.6, 1e-9, '誓約的傷害倍率');
     assert(PK.duration === 8 && PK.stacks === 3 && PK.radius >= 100, '宣告：' + [PK.duration, PK.stacks, PK.radius]);
@@ -119,7 +119,7 @@ const hurt2 = (room, v, a, n) => room.damage(v, a, n, { kind: 'melee', w: WI.bat
     return '約定之錘 3 階；宣告 3 層觸發';
   });
   await test('Boss 版也有這兩個被動和第二套技能（使用者：「Boss 版也要加」）：原本那三招和 Boss 自己的數字都還在，傷害倍率、生命沒有動', () => {
-    assert(BOSS && BOSS.npc && BOSS.sets && BOSS.sets.shared === false && BOSS.relic && BOSS.laststand, 'Boss：' + JSON.stringify([!!BOSS.sets, !!BOSS.relic, !!BOSS.laststand]));
+    assert(BOSS && BOSS.npc && BOSS.sets && BOSS.sets.shared && BOSS.relic && BOSS.laststand, 'Boss：' + JSON.stringify([!!BOSS.sets, !!BOSS.relic, !!BOSS.laststand]));
     const b1 = CH.skillsFor(BOSS, null, 0), b2 = CH.skillsFor(BOSS, null, 1);
     assert(b1.map((k) => k.kind).join() === 'verdict,impale,crusade' && b1[2].evolve.kind === 'sever' && b2.map((k) => k.kind).join() === 'revelation,vow,proclaim', 'Boss 的技能：' + b1.map((k) => k.kind) + '／' + b2.map((k) => k.kind));
     assert(b1[0].cooldown === 7 && b1[0].warn === 0.95 && b1[1].track === false && b1[2].windup === 0.75 && b1[2].evolve.slamDamage === 200, 'Boss 原本那三招自己的數字');
@@ -260,25 +260,26 @@ const hurt2 = (room, v, a, n) => room.damage(v, a, n, { kind: 'melee', w: WI.bat
 
   // ================================================================== 換技能組
   group('換技能組（X）');
-  await test('X 換另一套，Q / E / C 跟著換；兩套的冷卻各算各的；層數共用；施放中不能換', () => {
+  await test('X 換另一套，Q / E / C 跟著換；同一格的兩招共用冷卻（V0.73.1）；層數共用；施放中不能換', () => {
     farAway(B, C, D); setA(OX, OY, 0, 1, 25);
     assert(A.gi === 0 && A.cs.map((k) => k.kind).join() === 'verdict,impale,crusade', '一開始是第一套');
     A.in.d = 100; tap(room, A, IN.SKILL, 1); run(room, sec(QK.cast + 0.3));
     assert(cs(A, 1, QK.uid).length === 1 && A.snap.me.cds[0] > QK.cooldown - 1.5, '第一套的 Q 進冷卻：' + A.snap.me.cds[0]);
     tap(room, A, IN.SWAP); run(room, 2);
     assert(A.gi === 1 && A.cs.map((k) => k.kind).join() === 'revelation,vow,proclaim' && ev(A, 'st').length === 1, '換成第二套：' + A.cs.map((k) => k.kind));
-    assert(CH.setOfBits(BM, bitsOf(B, A.id)) === 1 && A.snap.me.cds[0] === 0, '快照：第二套、Q 沒有冷卻（' + A.snap.me.cds[0] + '）');
+    assert(CH.setOfBits(BM, bitsOf(B, A.id)) === 1 && A.snap.me.cds[0] > QK.cooldown - 2, '快照：第二套、Q 一起在冷卻（' + A.snap.me.cds[0] + '）');
     assert(A.ob === 25 && A.gd === 1, '層數共用');
+    tap(room, A, IN.SKILL, 1); run(room, 2);
+    assert(!cs(A, 1, RK.uid).length, '冷卻中第二套的 Q 放不出來');
+    room.debug(A, { cmd: 'cd0' }); A.kPressT[0] = -1; run(room, 1);
     tap(room, A, IN.SKILL, 1);
-    assert(cs(A, 1, RK.uid).length === 1 && st(room, A).seq.kind === 'revelation', '第二套的 Q 放得出來');
+    assert(cs(A, 1, RK.uid).length === 1 && st(room, A).seq.kind === 'revelation', '冷卻好了第二套的 Q 放得出來');
     tap(room, A, IN.SWAP); run(room, 1);
     assert(A.gi === 1, '施放中不能換');
     run(room, sec(RK.cast + RK.recover + 0.4));
     tap(room, A, IN.SWAP); run(room, 2);
-    assert(A.gi === 0 && A.snap.me.cds[0] > QK.cooldown - 4 && A.snap.me.cds[0] < QK.cooldown, '換回第一套：Q 還在冷卻（' + A.snap.me.cds[0] + '）');
-    tap(room, A, IN.SWAP); run(room, sec(BM.sets.swap) + 3);
-    assert(A.gi === 1 && A.snap.me.cds[0] > RK.cooldown - 3, '第二套的 Q 也記著自己的冷卻：' + A.snap.me.cds[0]);
-    return '兩套各記各的冷卻';
+    assert(A.gi === 0 && A.snap.me.cds[0] > RK.cooldown - 4 && A.snap.me.cds[0] < RK.cooldown, '換回第一套：Q 照第二套那一招的秒數冷卻（' + A.snap.me.cds[0] + '）');
+    return '同一格共用冷卻';
   });
 
   // ================================================================== 啟示

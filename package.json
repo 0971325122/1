@@ -95,6 +95,7 @@
     "test:story3": "node test/v13-story-end.js",
     "test:scrawl": "node test/v23-scrawl.js",
     "test:kannazuki": "node test/v70-kannazuki.js",
+    "test:setcd": "node test/v701-set-cooldowns.js",
     "test:smoke": "node test/client-smoke.js",
     "test:v01": "node test/run-tests.js",
     "test:combat": "node test/v02-combat.js",

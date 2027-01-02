@@ -57,7 +57,7 @@ module.exports = function install(BOOK) {
     lindworm: { edge: 0.9, note: '爪子和吐息的傷害照算：手長，從隊友旁邊就搆得到他' },
     hound: { edge: 1, way: 'far', note: '自動砲、飛彈直接打：煙牆後面也不用怕他還手' },
     lunarknight: { edge: 0.95, note: '強光沒用；貫穿是真實傷害，不扣寶珠直接打在身上：瞄準他' },
-    imperial: { edge: 0.85, way: 'close', note: '撞不飛、暈不了：用鐧和盾擊直接打，長驅直入留給站在一起的人' }
+    imperial: { edge: 0, way: 'close', note: '撞不飛、暈不了：用鐧和盾擊直接打，長驅直入留給站在一起的人' }
   };
   for (const id in VS) if (BOOK[id]) BOOK[id].vs.ruyi = VS[id];
 };

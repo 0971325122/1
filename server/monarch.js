@@ -48,7 +48,7 @@ const STAIN_PER_HIT = 2;                         // 一下傷害最多留下幾�
 const INVEST_CHECK = 0.2;                        // 血稅滿了之後，每隔幾秒找一次目標
 
 function install(Room, T) {
-  const { EPS, DASH_STEP, angDiff, normAngle, r1, r2, uidOf, skillW } = T;
+  const { EPS, DASH_STEP, angDiff, normAngle, r1, r2, uidOf, cdKey, skillW } = T;
   const P = Room.prototype;
 
   // ------------------------------------------------------------------ 共用的小工具
@@ -338,7 +338,7 @@ function install(Room, T) {
     if (k.kind === 'feed') {
       const q = this.nearestFoe(p, k.range, now);
       if (!q) { ev(6, 0); return true; }                 // 範圍內沒有人：不發動、不進冷卻
-      p.ccd[u] = now + k.cooldown;
+      p.ccd[cdKey(k, slot)] = now + k.cooldown;
       this.castStart(p, now);
       p.pn = { target: q.id, until: now + k.leapTime, k, slot, uid: u };
       p.kvx = 0; p.kvy = 0; p.moving = true; p.sprinting = false;
@@ -349,13 +349,13 @@ function install(Room, T) {
     if (k.kind === 'cocoon') {
       const f = this.lineTarget(p, k, now), q = f.target;
       if (!q) {
-        p.ccd[u] = now + k.whiffCooldown;
+        p.ccd[cdKey(k, slot)] = now + k.whiffCooldown;
         p.lockUntil = now + CFG.ACT_LOCK;
         if (p.invulnUntil > now) p.invulnUntil = now;
         ev(6, f.blocked ? f.blocked.id : 0).push(r1(f.ex), r1(f.ey));
         return true;
       }
-      p.ccd[u] = now + k.cooldown;
+      p.ccd[cdKey(k, slot)] = now + k.cooldown;
       this.castStart(p, now);
       const x0 = q.x, y0 = q.y;
       const cfg = { hitTimes: [k.duration], damages: [k.damage], heals: null, duration: k.duration + 0.05, holdDist: k.holdDist, w: skillW(k, slot),
@@ -448,7 +448,7 @@ function install(Room, T) {
     const s = p.pn;
     if (!s) return;
     p.pn = null; p.moving = false;
-    p.ccd[s.uid] = now + s.k.whiffCooldown;
+    p.ccd[cdKey(s.k, s.slot)] = now + s.k.whiffCooldown;
     p.lockUntil = Math.max(p.lockUntil, now + CFG.ACT_LOCK);
     this.events.push(['cs', p.id, 6, why || 1, s.slot, s.uid]);
   };

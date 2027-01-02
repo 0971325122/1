@@ -71,7 +71,7 @@ const lost = (p) => p.maxHp - p.hp;
     assert(RUS.cooldown === 18 && RUS.charge === 1.5 && RUS.cancelCooldown === 1 && RUS.breakCooldown === 5 && RUS.range === 240 && RUS.damage === 60 && RUS.stun === 1.2 && RUS.wallDamage === 25 && RUS.wallStun === 0.8 && RUS.blastRadius === 50 && RUS.blastDamage === 25 && RUS.maxHold === undefined, 'E');
     assert(RAG.cooldown === 45 && RAG.duration === 7 && RAG.speed === 104 && RAG.taken === 0.7 && RAG.damageAdd === 6 && RAG.attackSpeed === 1.3 && RAG.force === 1.5 && RAG.hitStun === 0.3, 'C');
     assert(RAG.name === '一決雌雄' && IG.seethe.name === '熱血沸騰' && IG.seethe.lock === 2 && IG.seethe.heal === 30 && IG.seethe.rage === 3 && IG.reversal.time === 5 && IG.reversal.damageAdd === 8 && IG.reversal.cooldown === 30, '改名、被動');
-    assert(!IG.sets.shared && JAV.cooldown === 16 && JAV.charge === 1 && JAV.cancelCooldown === 2 && JAV.range === 450 && JAV.damage === 70 && JAV.farDamage === 140 && JAV.blastRadius === 50 && JAV.blastDamage === 40 && JAV.blastStun === 0.8 && JAV.stay === 3 && JAV.returnDamage === 40 && JAV.maxHold === undefined, '百步穿楊');
+    assert(IG.sets.shared && JAV.cooldown === 16 && JAV.charge === 1 && JAV.cancelCooldown === 2 && JAV.range === 450 && JAV.damage === 70 && JAV.farDamage === 140 && JAV.blastRadius === 50 && JAV.blastDamage === 40 && JAV.blastStun === 0.8 && JAV.stay === 3 && JAV.returnDamage === 40 && JAV.maxHold === undefined, '百步穿楊');
     assert(LEN.cooldown === 10 && LEN.range === 70 && LEN.damage === 50 && LEN.wallDamage === 25 && LEN.wallStun === 1 && DRG.cooldown === 50 && DRG.windup === 0.5 && DRG.arc === 150 && DRG.range === 200 && DRG.lift === 1.2 && DRG.damage === 30, '鐵山靠、神龍抬首');
     const r = ROLES.of(IG, 0, 0); assert(r.main === 'tank' && ['重甲', '盾衛', '破陣者'].every((t) => r.tags.indexOf(t) >= 0), '定位');
     assert(ST.BUFF.some((d) => d.key === 'blw') && ST.BUFF.some((d) => d.key === 'rag') && ST.MOVES.onrush === 1 && ST.MAGIC.weapon.dragonmace === 0, '登記');
@@ -181,7 +181,7 @@ const lost = (p) => p.maxHp - p.hp;
   });
 
   group('第二套');
-  await test('X 切換、冷卻分開算；牢不可破換過去照樣有效', () => { set(); tap(room, A, Q); assert(S(room, A).ward > 4, 'Q'); two(); assert(A.snap.me.cds[0] <= 0.05 && S(room, A).ward > 3 && A.blocking, '冷卻或盾不見了'); tap(room, A, X2); run(room, 2); assert(A.gi === 0 || A.snap.me.cds[0] > 10, '換回來'); });
+  await test('X 切換、同一格共用冷卻（V0.73.1）；牢不可破換過去照樣有效', () => { set(); tap(room, A, Q); assert(S(room, A).ward > 4, 'Q'); two(); assert(A.snap.me.cds[0] > 10 && S(room, A).ward > 3 && A.blocking, '冷卻或盾不見了：' + A.snap.me.cds[0]); tap(room, A, Q); run(room, 2); assert(!S(room, A).cane, '冷卻中第二套的 Q 放得出來'); tap(room, A, X2); run(room, 2); assert(A.gi === 0 || A.snap.me.cds[0] > 10, '換回來'); });
   await test('百步穿楊：一直瞄準到放開才擲；穿透、越遠越痛；落地 40 暈 0.8 秒；3 秒後飛回再打 40；空手不能揮', () => {
     set([[OX + 20, OY], [OX + 220, OY], [OX + 262, OY + 30]]); two(); A.in.d = 262; A.in.bits = Q; run(room, sec(6)); assert(S(room, A).cane > 5 && !A.thrown, '沒有一直瞄準'); A.in.bits = 0; let st = 0; run(room, sec(0.9), () => { st = Math.max(st, Z.stunUntil - room.time); });
     assert(lost(X) >= 70 && lost(X) <= 78, '近的：' + lost(X)); assert(lost(Y) >= 100 + 0 && lost(Y) <= 150, '遠的（含落地）：' + lost(Y)); assert(lost(Z) === 40 && st > 0.6, '落地：' + lost(Z) + '、' + st); assert(A.thrown && A.snap.me.cds[0] > 14, '沒有離手');
