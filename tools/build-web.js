@@ -17,6 +17,7 @@ function fileOf(url) {
   if (!ok.some((d) => f.startsWith(d))) throw new Error('不能打包這個檔案：' + url); return f;
 }
 function walk(dir, url, out) { for (const d of fs.readdirSync(dir, { withFileTypes: true })) { if (d.name[0] === '.') continue; const u = url + '/' + d.name; if (d.isDirectory()) walk(path.join(dir, d.name), u, out); else out.push(u); } return out; }
+const stamp = (f) => { const s = fs.statSync(f); return s.size + ':' + Math.round(s.mtimeMs); };
 const sources = () => walk(path.join(ROOT, 'public'), '', []).concat(walk(path.join(ROOT, 'shared'), '/shared', [])).sort();
 // 單機版的對戰程式用到的伺服器檔案，也算在「有沒有改過」裡
 const simSources = () => require('./solo-bundle.js').collect(ROOT).filter(([r]) => r.startsWith('/server/')).map(([, f]) => f);
@@ -71,16 +72,18 @@ function build(log) {
   let first = true, sheet = true, html = pl.html.replace(/[ \t]*<link rel="stylesheet" href="[^"]+">\r?\n/g, () => { if (!sheet) return ''; sheet = false; return '  <link rel="stylesheet" href="' + css + '">\n  <link rel="preload" as="script" href="' + url.core + '">\n  <link rel="preload" as="script" href="' + url.battle + '">\n'; });
   html = html.replace(/[ \t]*<script src="[^"]+"><\/script>\r?\n?/g, () => { if (!first) return ''; first = false; return '  ' + tag + '\n'; });
   put('/index.html', Buffer.from(html), true);
-  fs.writeFileSync(path.join(OUT, 'manifest.json'), JSON.stringify({ made: 1, src, files }));
+  const stat = {}; for (const u in src) stat[u] = stamp(u[0] === '@' ? path.join(ROOT, 'server', u.slice(1)) : fileOf(u));
+  fs.writeFileSync(path.join(OUT, 'manifest.json'), JSON.stringify({ made: 1, src, stat, files }));
   if (log) { const K = (u) => (files[u].br / 1024).toFixed(0) + ' KB'; log('前端打包好了（' + ((Date.now() - t0) / 1000).toFixed(1) + ' 秒）：' + ['core', 'battle', ...Object.keys(P.MODES)].map((k) => k + ' ' + K('/p/' + k + '.js')).join('、') + '、角色 ' + (Object.keys(P.CHARS).reduce((a, k) => a + pl.px['c-' + k].reduce((b, u) => b + files[u].br, 0) + (files['/p/c-' + k + '.js'] || { br: 0 }).br, 0) / 1024).toFixed(0) + ' KB、單機 ' + K('/p/sim.js')); }
   return { files, M };
 }
-// 打包好的還能不能用：每個原始檔都和打包時一樣
+// 打包好的還能不能用：每個原始檔都和打包時一樣。大小和修改時間都沒變就當作一樣；變了才真的讀內容來比（免費主機的 CPU 很少，開機時不要每個檔都讀一遍）
 function open() {
   let m; try { m = JSON.parse(fs.readFileSync(path.join(OUT, 'manifest.json'), 'utf8')); } catch (e) { return null; }
   try {
     const now = sources(), sims = simSources(); if (now.length + sims.length !== Object.keys(m.src).length) return { stale: '檔案數量不一樣' };
-    for (const u of now) if (m.src[u] !== sha(fs.readFileSync(fileOf(u)))) return { stale: u }; for (const f of sims) if (m.src['@' + path.basename(f)] !== sha(fs.readFileSync(f))) return { stale: path.basename(f) };
+    const same = (u, f) => m.src[u] && ((m.stat && m.stat[u] === stamp(f)) || m.src[u] === sha(fs.readFileSync(f)));
+    for (const u of now) if (!same(u, fileOf(u))) return { stale: u }; for (const f of sims) if (!same('@' + path.basename(f), f)) return { stale: path.basename(f) };
   } catch (e) { return { stale: e.message }; }
   return { dir: OUT, files: m.files };
 }

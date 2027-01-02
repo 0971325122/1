@@ -49,7 +49,7 @@ const get = (port, p, head) => new Promise((ok, bad) => http.get({ host: '127.0.
     const srv = new ctx.PA_SOLO_SIM.LocalServer({ bots: 5, level: 'hard', defer: (f) => f() }), k = srv.socket(); let n = 0; k.on('s', () => n++); k.connect(); k.emit('join', { mode: 'ffa', map: 'city' }, () => {}); for (let i = 0; i < 150; i++) srv.step(); assert(n >= 150 && srv.errors === 0, n + ' ' + srv.errors);
   }));
   await built('原始檔改過一個字就不用打包好的，改送原始檔', async () => {
-    const f = path.join(DIR, 'manifest.json'), keep = fs.readFileSync(f, 'utf8'), m = JSON.parse(keep); m.src['/js/hud.js'] = 'x'; fs.writeFileSync(f, JSON.stringify(m)); assert(B.open().stale === '/js/hud.js'); await run({}, async (port) => { const h = (await get(port, '/')).b.toString(); assert(/src="js\/hud\.js"/.test(h) && !/PA_PACKS=/.test(h), '還在送舊的'); }); fs.writeFileSync(f, keep); assert(!B.open().stale);
+    const f = path.join(DIR, 'manifest.json'), keep = fs.readFileSync(f, 'utf8'), m = JSON.parse(keep); m.src['/js/hud.js'] = 'x'; m.stat['/js/hud.js'] = '1:1'; fs.writeFileSync(f, JSON.stringify(m)); assert(B.open().stale === '/js/hud.js'); await run({}, async (port) => { const h = (await get(port, '/')).b.toString(); assert(/src="js\/hud\.js"/.test(h) && !/PA_PACKS=/.test(h), '還在送舊的'); }); fs.writeFileSync(f, keep); assert(!B.open().stale);
     await run({ PA_WEB: 'raw' }, async (port) => assert(/src="js\/hud\.js"/.test((await get(port, '/')).b.toString()), 'PA_WEB=raw'));
   });
   // 保密詞裡有很多是普通的詞，別的地方本來就會用到；要確定的是打包沒有把別的東西帶進去：每一包裡有的詞，都是它自己的原始檔裡就有的
