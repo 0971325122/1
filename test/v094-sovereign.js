@@ -110,7 +110,7 @@ function become(room, p, id) { room.debug(p, { cmd: 'char', id }); room.debug(p,
     assert(FLY.cooldown === 2 && FLY.range === 160 && FLY.need === 0 && FLY.burstRadius > 0 && FU.dealt === 1.3 && FU.speed === 0.05 && FU.max === 5 && FU.time === 3, '第二組的數字');
     assert(IV.char === 'vampire', '倒戈之後是吸血鬼');
     assert(S0.map((k) => k.kind).join() === 'feed,cocoon,torrent' && S1.map((k) => k.kind).join() === 'lash,pikes,lash', '技能：' + S0.map((k) => k.kind) + ' / ' + S1.map((k) => k.kind));
-    assert(SV.sets.shared === false && S0.concat(S1).every((k) => k.cdUid === k.uid), '兩套技能的冷卻各算各的');
+    assert(SV.sets.shared && S0.every((k, i) => k.cdUid === k.uid && S1[i].cdUid === k.uid), '兩套技能同一格的兩招共用冷卻（V0.73.1）');
     assert(FEED.duration === 1.5 && FEED.harvest === 5 && COCOON.duration === 4 && TORRENT.charge === 3 && TORRENT.duration === 5 && LASH.charge === 3 && PIKES.charge === 3 && TYRANNY.charge === 3, '技能的數字');
     assert(TYRANNY.grand && TYRANNY.whips > LASH.whips && TYRANNY.radius > LASH.radius && TYRANNY.damage > LASH.damage, '暴政是苛政的強化版');
     return '君主之刃 ' + BLADE.damage + '／' + BLADE.cooldown + ' 秒／' + BLADE.arc + '°；凝血矛 ' + SPEAR.damage + '／' + SPEAR.cooldown + ' 秒';
@@ -361,14 +361,14 @@ function become(room, p, id) { room.debug(p, { cmd: 'char', id }); room.debug(p,
 
   // ================================================================== 第一套技能
   group('第一套「' + SV.sets.list[0].name + '」：Q ' + FEED.name + '、E ' + COCOON.name + '、C ' + TORRENT.name);
-  await test('X 換技能組；兩套的冷卻各算各的', () => {
+  await test('X 換技能組；同一格的兩招共用冷卻（V0.73.1）', () => {
     place(room, A, OX, OY, 0); farAway(B, C, D, E); run(room, 1);
     assert(room.cOf(A).map((k) => k.name).join() === S0.map((k) => k.name).join(), '第一套');
     tap(room, A, IN.SWAP, 1); run(room, 1);
     assert(A.gi === 1 && room.cOf(A).map((k) => k.name).join() === S1.map((k) => k.name).join(), '第二套');
     assert(CH.setOfBits(SV, A.snap.p.find((r) => r[0] === A.id)[8]) === 1, '快照的角色狀態');
-    A.ccd[FEED.uid] = room.time + 50; run(room, 1);
-    assert(A.snap.me.cds[0] === 0, '第一套的 Q 在冷卻，第二套的 Q 不受影響：' + A.snap.me.cds);
+    A.ccd[FEED.cdUid] = room.time + 50; run(room, 1);
+    assert(A.snap.me.cds[0] > 40, '第一套的 Q 在冷卻，第二套的 Q 一起冷卻：' + A.snap.me.cds);
     run(room, sec(SV.sets.swap) + 1); tap(room, A, IN.SWAP, 1); run(room, 1);
     assert(A.gi === 0 && A.snap.me.cds[0] > 40, '換回來：' + A.snap.me.cds);
     return SV.sets.list[0].name + ' ⇄ ' + SV.sets.list[1].name;
@@ -388,18 +388,18 @@ function become(room, p, id) { room.debug(p, { cmd: 'char', id }); room.debug(p,
     assert(A.hp === A.maxHp && A.ov === total - 60, '回復 = 傷害：生命 ' + A.hp + '、護盾 ' + A.ov + '（傷害 ' + total + '）');
     // 咬的時候對方在腳邊流的血跡也會順便收割，所以層數可能比 5 多
     assert(ev(A, 'hv', (e) => e[1] === A.id && e[2] === 3 && e[6] === FEED.harvest).length === 1 && A.hv >= FEED.harvest && !B.grabbedBy && !A.fs, '咬完 +' + FEED.harvest + '：' + A.hv);
-    near(Math.max(0, A.ccd[FEED.uid] - room.time), FEED.cooldown - FEED.duration - 0.4, 0.5, '冷卻');
+    near(Math.max(0, A.ccd[FEED.cdUid] - room.time), FEED.cooldown - FEED.duration - 0.4, 0.5, '冷卻');
     return FEED.bites + ' 口共 ' + total + '，全部變成回復（生命 +60、護盾 +' + (total - 60) + '）';
   });
   await test('Q ' + FEED.name + '：範圍內沒有人就不發動、不進冷卻', () => {
     place(room, A, OX, OY, 0); farAway(B, C, D, E); run(room, 1); clearAll(room);
     tap(room, A, IN.SKILL, 2);
-    assert(ev(A, 'cs', (e) => e[2] === 6 && e[3] === 0).length === 1 && A.ccd[FEED.uid] <= room.time && !A.pn, '沒有發動');
+    assert(ev(A, 'cs', (e) => e[2] === 6 && e[3] === 0).length === 1 && A.ccd[FEED.cdUid] <= room.time && !A.pn, '沒有發動');
     return '沒有進冷卻';
   });
   await test('撲出去的途中血稅疊滿：等撲完才冊封，不會把正要咬的人釘住', () => {
     [A, B, C, D, E].forEach((q) => revive(room, q)); place(room, A, OX + 150, OY, 0); place(room, B, OX + 250, OY, 0); farAway(C, D, E); run(room, 1);
-    A.ccd[FEED.uid] = 0; A.ivAt = 0; clearAll(room);
+    A.ccd[FEED.cdUid] = 0; A.ivAt = 0; clearAll(room);
     tap(room, A, IN.SKILL, 1);
     assert(room.actOf(A, room.time) === ACT.POUNCE && !!A.pn, '撲出去了');
     room.debug(A, { cmd: 'monarch', hv: HV.max });
@@ -432,14 +432,14 @@ function become(room, p, id) { room.debug(p, { cmd: 'char', id }); room.debug(p,
     const die = ev(A, 'die', (e) => e[1] === B.id);
     assert(!B.alive && die.length === 1 && die[0][2] === A.id && die[0][3] === W.weaponConfig.charSkillWs[1], '結束時乙死亡：' + JSON.stringify(die));
     assert(!A.fs && C.hp === C.maxHp, '放開；後面的丙沒事');
-    near(Math.max(0, A.ccd[COCOON.uid] - room.time), COCOON.cooldown - COCOON.duration, 0.4, '冷卻');
+    near(Math.max(0, A.ccd[COCOON.cdUid] - room.time), COCOON.cooldown - COCOON.duration, 0.4, '冷卻');
     return '選中乙 → ' + COCOON.duration + ' 秒後死亡';
   });
   await test('E ' + COCOON.name + '：路上沒有人只進短冷卻（' + COCOON.whiffCooldown + ' 秒）；牆後的人選不到', () => {
     place(room, A, OX, OY, 0); farAway(B, C, D, E); run(room, 1); clearAll(room);
     tap(room, A, IN.SKILL2, 2);
     assert(ev(A, 'cs', (e) => e[2] === 6).length === 1 && !A.fs, '落空');
-    near(Math.max(0, A.ccd[COCOON.uid] - room.time), COCOON.whiffCooldown, 0.2, '短冷卻');
+    near(Math.max(0, A.ccd[COCOON.cdUid] - room.time), COCOON.whiffCooldown, 0.2, '短冷卻');
     const tw = Fd.thinWall(60);
     place(room, A, tw.r.x - 40, tw.cy, 0); place(room, B, tw.r.x + tw.r.w + 30, tw.cy, 0); run(room, 1); clearAll(room);
     tap(room, A, IN.SKILL2, 2);
@@ -468,7 +468,7 @@ function become(room, p, id) { room.debug(p, { cmd: 'char', id }); room.debug(p,
     assert(!A.swing && Math.abs(A.x - ax) < 1, '不能攻擊');
     run(room, sec(TORRENT.duration - 2) + 3);
     assert(!A.chan && ev(A, 'cs', (e) => e[1] === A.id && e[2] === 2 && e[5] === TORRENT.uid).length === 1, '結束');
-    near(Math.max(0, A.ccd[TORRENT.uid] - room.time), TORRENT.cooldown - TORRENT.duration, 0.4, '冷卻');
+    near(Math.max(0, A.ccd[TORRENT.cdUid] - room.time), TORRENT.cooldown - TORRENT.duration, 0.4, '冷卻');
     return '每跳 ' + per + '，一秒推開 ' + Math.round(B.x - x0) + ' px';
   });
   await test('C ' + TORRENT.name + '：噴射時只能慢慢轉向（每秒 ' + TORRENT.turn + '°）；牆擋得住；蓄力中按右鍵取消', () => {
@@ -488,7 +488,7 @@ function become(room, p, id) { room.debug(p, { cmd: 'char', id }); room.debug(p,
     room.debug(A, { cmd: 'cd0' }); place(room, A, OX, OY, 0); run(room, 1); clearAll(room);
     tap(room, A, IN.SKILL3, 1); run(room, sec(1)); tap(room, A, IN.ALT, 1); run(room, 1);
     assert(!A.hw && !A.chan && ev(A, 'cs', (e) => e[2] === 4 && e[3] === 1).length === 1, '取消');
-    near(Math.max(0, A.ccd[TORRENT.uid] - room.time), TORRENT.cancelCooldown, 0.2, '取消的冷卻');
+    near(Math.max(0, A.ccd[TORRENT.cdUid] - room.time), TORRENT.cancelCooldown, 0.2, '取消的冷卻');
     return '一秒轉 ' + TORRENT.turn + '°；牆擋住；右鍵取消';
   });
 
@@ -512,7 +512,7 @@ function become(room, p, id) { room.debug(p, { cmd: 'char', id }); room.debug(p,
     assert(hb.length === ws.length && hb.every((e) => e[3] === dealt(LASH.damage)), '乙每一輪挨一鞭 ' + dealt(LASH.damage) + '：' + hb.length + ' 下');
     assert(hc.length === 0, '範圍外的丙沒事');
     assert(!A.chan && ev(A, 'cs', (e) => e[2] === 2 && e[5] === LASH.uid).length === 1, '結束');
-    near(Math.max(0, A.ccd[LASH.uid] - room.time), LASH.cooldown - LASH.duration, 0.4, '冷卻');
+    near(Math.max(0, A.ccd[LASH.cdUid] - room.time), LASH.cooldown - LASH.duration, 0.4, '冷卻');
     return ws.length + ' 輪，乙挨了 ' + hb.length + ' 鞭共 ' + sum(hb);
   });
   await test('E ' + PIKES.name + '：升空後每 ' + PIKES.interval + ' 秒往外射一圈 ' + PIKES.count + ' 支長槍，貫穿敵人', () => {
@@ -597,7 +597,7 @@ function become(room, p, id) { room.debug(p, { cmd: 'char', id }); room.debug(p,
     assert(A.hw, '蓄力中');
     tap(room, B, IN.SKILL2, 1); run(room, 2);
     assert(!A.hw && A.mute && !A.chan, '蓄力被打斷');
-    near(Math.max(0, A.ccd[LASH.uid] - room.time), LASH.cancelCooldown, 0.3, '取消的冷卻');
+    near(Math.max(0, A.ccd[LASH.cdUid] - room.time), LASH.cancelCooldown, 0.3, '取消的冷卻');
     tap(room, A, IN.FLY, 2);
     assert(!A.air, '被震懾：飛不起來');
     A.mute = null; become(room, B, 't_tank92'); setOf(room, A, 0); room.debug(A, { cmd: 'cd0' });

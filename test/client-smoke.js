@@ -448,14 +448,14 @@ function runDesktop() {
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="play"]')); P.run(2);
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="loadout"]')); P.run(2);
   const chars1 = P.$('lo-chars').querySelectorAll('.lb-char');
-  check('加一筆角色資料：配置頁多一張角色卡（有外觀預覽）', chars1.length === 22 && chars1[21].getAttribute('data-id') === 't_smoke' && !!chars1[21].querySelector('canvas') && /煙霧測試員/.test(chars1[21].textContent), chars1.length + ' 張');
+  check('加一筆角色資料：配置頁多一張角色卡（有外觀預覽）', chars1.length === chars0.length + 1 && chars1[chars0.length].getAttribute('data-id') === 't_smoke' && !!chars1[chars0.length].querySelector('canvas') && /煙霧測試員/.test(chars1[chars0.length].textContent), chars1.length + ' 張');
   P.click(P.doc.querySelector('#lo-chars [data-id="t_smoke"]')); P.run(2);
   check('沒有寫定位的角色（測試用角色）：角色卡不顯示定位，也不會出錯', roleOf('t_smoke') === '' && !P.doc.querySelector('#lo-char-detail .lb-role'));
   const cdet = P.text('lo-char-detail');
   check('選了新角色：顯示它的數值、武器和兩個技能（Q 角色自己的、E 保留下來的武器技能）', P.doc.querySelector('#lo-chars [data-id="t_smoke"]').classList.contains('on') && /生命\s*130/.test(cdet) && /手槍/.test(cdet) && /拳頭/.test(cdet) && /測試強化/.test(cdet) && /冷卻\s*6 秒/.test(cdet) && /移動速度\s*×1\.3/.test(cdet) && /炎龍貫拳/.test(cdet), cdet);
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="play"]')); P.run(2);
   const play0 = P.$('pane-play').textContent;
-  check('對戰頁的配置摘要顯示角色、武器和技能', /煙霧測試員/.test(play0) && /測試強化/.test(play0) && /炎龍貫拳/.test(play0) && /手槍/.test(play0), play0.slice(0, 120));
+  check('對戰頁不再先選角色（V0.72），只寫「快速加入」會用上次的哪一個角色', /上次的角色：煙霧測試員/.test(play0) && !/測試強化/.test(play0) && !P.$('lobby-active'), play0.slice(0, 120));
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="loadout"]')); P.run(2);
   P.click(P.doc.querySelector('#lo-chars [data-id="vampire"]')); P.run(2);          // 換回吸血鬼再進場（後面先看吸血鬼的 HUD）
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="codex"]'));
@@ -466,7 +466,7 @@ function runDesktop() {
   check('圖鑑保留武器資料和 7 個武器技能，沒有碎顱猛擊', /武器資料/.test(codex) && /武器技能（7）/.test(codex) && /全員——處刑！/.test(codex) && /炎龍貫拳/.test(codex) && !/碎顱/.test(codex) && !!P.$('codex-skills'));
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="play"]'));
   P.run(2);
-  check('對戰頁的配置摘要顯示吸血鬼和它的技能', /吸血鬼/.test(P.$('pane-play').textContent) && /永恆血夜/.test(P.$('pane-play').textContent));
+  check('配置頁換成吸血鬼：「快速加入」的角色跟著換', /上次的角色：吸血鬼/.test(P.$('pane-play').textContent));
 
   // ---- 加入
   const nick = P.$('nick') || P.doc.querySelector('#join-form input');
@@ -3197,9 +3197,9 @@ function runPick(touch) {
   const before = errors.length, err = () => (errors[before] || '').split('\n')[0], store = new Map(), KEY = 'pixel-arena-pick-v1';
   const P = pickPage({ seed: SEED + 300, touch, store, event: { force: 'off' } }, true), PA = P.PA, Net = PA.Net, K = PA.Pick, L = PA.Lobby; P.run(5);
   const q = (s) => P.doc.querySelectorAll(s), cell = (id) => P.doc.querySelector('.pk-cell[data-id="' + id + '"]'), info = () => q('.pk-info')[0].textContent, mode = (id) => { P.click(P.doc.querySelector('[data-mode="' + id + '"]')); P.run(2); }, open = () => { P.click(P.$('choose')); P.run(3); }, slot = (s) => P.doc.querySelector('.pk-slot[data-slot="' + s + '"]'), shut = () => P.$('pick').classList.contains('hidden');
-  check('大廳有「選擇角色」和快速加入兩個按鈕，選角畫面一開始是關著的', !P.$('choose').disabled && !P.$('join').disabled && shut() && !K.isOpen, err());
+  check('大廳有「開始」和「快速加入」兩個按鈕、不再先選角色，選角畫面一開始是關著的', P.$('choose').textContent === '開始' && P.$('join').textContent === '快速加入' && !P.$('lobby-active') && !P.$('choose').disabled && !P.$('join').disabled && shut() && !K.isOpen, err());
   open();
-  check('按「選擇角色」：打開選角畫面，每個正式角色一格，都有頭像、名字、定位顏色；沒有測試用角色', K.isOpen && !shut() && q('.pk-cell').length === PA.CHARACTERS.visible(false).length && q('.pk-cell').every((b) => b.querySelector('canvas') && b.querySelector('.pk-name').textContent && b.querySelector('.lb-role-main')) && !q('.pk-test').length, q('.pk-cell').length + ' 格');
+  check('按「開始」：打開選角畫面，每個正式角色一格，都有頭像、名字、定位顏色；沒有測試用角色', K.isOpen && !shut() && q('.pk-cell').length === PA.CHARACTERS.visible(false).length && q('.pk-cell').every((b) => b.querySelector('canvas') && b.querySelector('.pk-name').textContent && b.querySelector('.lb-role-main')) && !q('.pk-test').length, q('.pk-cell').length + ' 格');
   check('同一種定位排在一起，坦克在最前面', (() => { const l = q('.pk-cell').map((b) => PA.ROLES.of(PA.CHARACTERS.get(b.getAttribute('data-id'))).main); return l[0] === 'tank' && l.every((r, i) => !i || r === l[i - 1] || l.indexOf(r) === i); })());
   check('還沒選過：預設就是使用中的配置那個角色', K.id === 'vampire' && cell('vampire').classList.contains('on') && /吸血鬼/.test(info()));
   P.click(cell('lich')); P.run(2);
@@ -3224,14 +3224,28 @@ function runPick(touch) {
   check('顯示這個模式的限制：近戰競技沒有投擲物；歌利亞在沒有隊友的模式寫「出擊」需要隊友，有隊友的模式不寫', /沒有投擲物/.test(lim1) && off && /出擊.*需要隊友/.test(lim2) && lim3 === 0, [lim1, lim2, lim3].join(' / '));
   // ---- 出戰
   open(); P.click(cell('dullahan')); P.run(1); if (touch) P.click(P.$('pick-go')); else P.key('keydown', 'Enter');
-  const dark = P.$('pick').classList.contains('going'); P.run(60);
-  check('出戰（' + (touch ? '點按鈕' : 'Enter') + '）：畫面收黑、用選的角色進場、選角畫面收起來', dark && Net.joined && Net.char.id === 'dullahan' && !K.isOpen && shut() && !!P.me(), Net.char && Net.char.id);
+  let dark = false; P.run(60, () => { dark = dark || P.$('pick').classList.contains('going'); });
+  check('確認（' + (touch ? '點按鈕' : 'Enter') + '）：自由混戰沒有隊伍欄；畫面收黑、用選的角色進場、選角畫面收起來', dark && P.$('pick').classList.contains('team') === false && Net.joined && Net.char.id === 'dullahan' && !K.isOpen && shut() && !!P.me(), Net.char && Net.char.id);
   PA.HUD.leave(); P.run(5); P.$('join-form').dispatchEvent(makeEvent('submit', {})); P.run(40);
   check('回大廳按「快速加入」：直接用上次的角色和裝備', Net.joined && Net.char.id === 'dullahan'); PA.HUD.leave(); P.run(5);
   // ---- 存好的配置
   P.click(P.doc.querySelector('#lobby-tabs [data-tab="loadout"]')); P.run(1); const lo0 = L.debug().presets[0].data.c; P.click(P.doc.querySelector('#lo-chars [data-id="fortuna"]')); P.run(1); P.click(P.doc.querySelector('#lobby-tabs [data-tab="play"]')); P.run(1);
   check('選角不會改掉存好的配置；在配置頁改了使用中的那一組，選角跟著換', lo0 === 'vampire' && L.current().c === 'fortuna' && L.selection().loadout.c === 'fortuna');
-  mode('story'); check('劇本模式跳過選角：沒有「選擇角色」，按鈕寫「開始」', P.$('choose').classList.contains('hidden') && P.$('join').textContent === '開始'); mode('ffa');
+  mode('story'); check('劇本模式跳過選角：只有一個「開始」', P.$('choose').classList.contains('hidden') && P.$('join').textContent === '開始'); mode('ffa');
+  // ---- V0.72：隊伍欄、預設詞、評估（規則在 test/v72-draft.js，這裡看畫面和操作）
+  PA.SOLO.set({ bots: 5, level: 'nightmare', mate: 'nightmare' }); mode('clash'); open(); P.click(cell('goliath')); P.secs(7);
+  const mates = () => q('.pk-mate'), txt = () => q('.pk-team')[0].textContent, says = () => q('.pk-say').map((e) => e.textContent), left = +q('.pk-clock')[0].textContent;
+  check('隊伍欄：自己在最上面、夢魘有標記、角色和定位；倒數在走；每個人都選好、沒有缺的定位', mates().length === 3 && mates()[0].classList.contains('me') && q('.pk-mate .mare').length === 2 && /歌利亞/.test(mates()[0].textContent) && /坦克 1/.test(txt()) && !/缺/.test(txt()) && left > 45 && left < 56 && says().filter(Boolean).length >= 2, txt() + left);
+  const pal = mates().slice(1).find((b) => PA.ROLES.of(PA.CHARACTERS.list.find((c) => c.name === b.querySelector('.ch').textContent)).main === 'carry'), ch = () => pal.querySelector('.ch').textContent, was = ch(), ask = (i, v) => { P.click(pal); P.run(1); P.click(q('.pk-ask')[i]); P.run(1); if (v) P.click(P.doc.querySelector('.pk-pop [data-v="' + v + '"]')); P.secs(1); };
+  ask(0, 'wendigo'); const no = says().join('|'), held = ch() === was; ask(0, 'wendigo');
+  check('點隊友、點詞、選角色：夢魘第一次拒絕並說理由，第二次照做；回話顯示在他旁邊', held && /隊上已經有一個坦克了，我再換就沒人打輸出/.test(no) && ch() === '溫迪戈' && /好，聽你的/.test(pal.parentNode.querySelector('.pk-say').textContent) && q('.pk-pop')[0].classList.contains('hidden'), no + ch());
+  check('少了主攻手：上面標出「缺主攻手」', /缺主攻手/.test(txt()) && q('.pk-chip.miss').length === 1, txt());
+  ask(3, 'phantom'); check('「我要玩…，你換一個」：自己也跟著換過去', K.id === 'phantom' && /魅影/.test(mates()[0].textContent) && ch() !== '溫迪戈', ch());
+  P.click(mates()[0]); P.click(q('.pk-ask')[0]); P.run(20); check('點自己：可以當隊長', !mates()[0].querySelector('.cap').classList.contains('hidden'));
+  P.click(P.$('pick-go')); P.run(3); const ev = q('.pk-eval')[0], shown = !ev.classList.contains('hidden') && ev.querySelectorAll('p').length === 3 && /打法/.test(ev.textContent), early = Net.joined; P.click(q('.pk-skip')[0]); P.run(60);
+  check('確認後：隊伍評估三句、還沒進場；按「跳過」就進場，隊友就是剛剛那兩個', shown && !early && Net.joined && Net.char.id === 'phantom' && !K.isOpen && ev.classList.contains('hidden') && Object.keys(Net.roster).length === 6 && errors.length === before, err() || ev.textContent);
+  PA.HUD.leave(); P.run(5); open(); P.secs(1); P.click(q('.pk-back')[0]); P.run(5); const gone = !Net.picking && !PA.SOLO.server.pick; open(); P.secs(70, () => {});
+  check('返回大廳位子就讓出來；放著不管，時間到自己進場', gone && Net.joined && Net.char.id === 'phantom' && errors.length === before, err()); PA.HUD.leave(); P.run(3); mode('ffa');
 }
 // 選角動畫：假的載入和解圖（內容不重要，看的是三段怎麼接、換角色、出戰、載不到、靜止圖）
 function runPickAnim() {
@@ -3251,8 +3265,8 @@ function runPickAnim() {
     check('換到沒有動畫的角色（測試用）就停；同一次選角再回來，直接從停留開始', off && segs.join() === 'wendigo stay', segs.join());
     segs = []; const n0 = got.length; for (const id of ['banshee', 'wendigo', 'banshee', 'wolf', 'wendigo', 'banshee', 'blade']) { cell(id); P.run(2); } await go(P, 0.5, note);
     check('一路快速按過去：不會去載經過的動畫，也不會疊在一起', got.length === n0 && segs.length === 0 && A.debug().id === '', (got.length - n0) + ' 個檔案');
-    cell('banshee'); await go(P, 3, note); P.click(P.$('pick-go')); const lv = P.$('pick').classList.contains('leaving') && !P.PA.Net.joined; segs = []; await go(P, 1, note); const mid = !P.PA.Net.joined; await go(P, 1.6, note);
-    check('出戰：介面收起來、播出戰的動作，播完才進場（播的時候人還沒有上場）', lv && mid && segs[0] === 'banshee out' && P.PA.Net.joined && P.PA.Net.char.id === 'banshee' && !P.PA.Pick.isOpen, segs.join() + ' ' + P.PA.Net.joined);
+    cell('banshee'); await go(P, 3, note); P.click(P.$('pick-go')); P.run(4); const lv = P.$('pick').classList.contains('leaving') && !P.PA.Net.joined; segs = []; await go(P, 1, note); const mid = !P.PA.Net.joined; await go(P, 1.6, note);
+    check('出戰：介面收起來、播出戰的動作，播完才進場（播的時候人還沒有上場）', lv && mid && segs[0] === 'banshee out' && P.PA.Net.joined && P.PA.Net.char.id === 'banshee' && !P.PA.Pick.isOpen && A.debug().id === '', segs.join() + ' ' + P.PA.Net.joined + ' ' + A.debug().id);
     P = enter({ touch: true }); A = P.PA.PickAnim; cell('wendigo'); await go(P, 2.4); P.click(P.$('pick-go')); await go(P, 0.4); P.$('pick').dispatchEvent(makeEvent('pointerdown', {})); await go(P, 0.5); check('出戰的動作可以再按一下跳過', P.PA.Net.joined || P.$('pick').classList.contains('going')); await go(P, 1);
     P = enter({ store: new Map([['pixel-arena-settings-v1', J({ pickAnim: 'still' })]]) }); A = P.PA.PickAnim; got.length = 0; cell('wendigo'); await go(P, 1); const st = A.debug(); P.click(P.$('pick-go')); await go(P, 1.2);
     check('設定選「只留靜止圖」：不載整段動畫，出戰直接進場', st.mode === 'still' && !st.seg && !got.some((u) => /wendigo\.bin/.test(u)) && P.PA.Net.joined, got.join());

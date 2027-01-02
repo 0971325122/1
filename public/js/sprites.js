@@ -2466,6 +2466,7 @@
     tick: function () { for (var i = 0; i < lazies.length; i++) lazies[i].tick(); if (crew === false && todo.length && ++qTick % 5 === 0) step1(); },
     // 一開遊戲就請背景執行緒先算這幾個角色的圖集（排在前面的先算）；沒有背景執行緒的時候回傳還要不要繼續叫（一次算一點）
     warm: function (list) { (list || []).forEach(function (c) { want(c.idx, 0); }); hire(); return crew === false ? step1() : true; },
+    has: function (idx) { var k = keyOf(idx, 0); return !k || !!charCache[k]; },
     want: want, ready: ready, soon: soon, atlasStat: function () { return { made: count.made, kept: count.kept, here: count.here, hereMs: count.hereMs, sent: count.sent, left: todo.length, crew: crew ? crew.length : 0 }; },
     quartOf: quartOf, artJob: artJob,
     bats: bats, wings: wings, wingsBig: wingsBig,

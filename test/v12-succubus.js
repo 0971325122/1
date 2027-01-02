@@ -112,9 +112,9 @@ const poke = (room, v, a, n, o) => room.damage(v, a, n, Object.assign({ kind: 's
     assert(SU.look.tall && SU.look.head === 'succubus', '外觀');
     return '尾鞭每秒 ' + (WHIP.damage / WHIP.cooldown) + '、巨口每秒 ' + (MAW.damage / MAW.cooldown).toFixed(1);
   });
-  await test('兩套技能組（冷卻分開、第二套第二階段解鎖）和六個技能的數字照需求', () => {
-    assert(SU.sets && SU.sets.shared === false && SU.sets.lockStage === 2 && SU.sets.list[0].name === '誘惑' && SU.sets.list[1].name === '七宗罪', '技能組：' + JSON.stringify([SU.sets.shared, SU.sets.lockStage]));
-    assert([KISS, ABYSS, HAZE, PRIDE, WRATH, ENVY].every((k) => k.cdUid === k.uid), '冷卻各算各的');
+  await test('兩套技能組（同一格共用冷卻、第二套第二階段解鎖）和六個技能的數字照需求', () => {
+    assert(SU.sets && SU.sets.shared && SU.sets.lockStage === 2 && SU.sets.list[0].name === '誘惑' && SU.sets.list[1].name === '七宗罪', '技能組：' + JSON.stringify([SU.sets.shared, SU.sets.lockStage]));
+    assert([KISS, ABYSS, HAZE].every((k, i) => k.cdUid === k.uid && [PRIDE, WRATH, ENVY][i].cdUid === k.uid), '同一格的兩招共用冷卻（V0.73.1）');
     assert(KISS.kind === 'kiss' && KISS.name === '誘惑' && KISS.damage === 25 && KISS.charm === 1.2 && KISS.leech === 0.2 && KISS.cooldown === 10 && KISS.key === 'Q', 'Q1');
     assert(ABYSS.kind === 'abyss' && ABYSS.name === '魅惑的深淵' && ABYSS.radius === 60 && ABYSS.duration === 4 && ABYSS.dps === 10 && ABYSS.slow === 0.4 && ABYSS.stay === 2 && ABYSS.charm === 1 && ABYSS.cooldown === 14 && ABYSS.key === 'E', 'E1');
     assert(HAZE.kind === 'haze' && HAZE.name === '粉紅慾望' && HAZE.charge === 1 && HAZE.radius === 100 && HAZE.duration === 6 && HAZE.every === 1 && HAZE.stacks === 3 && HAZE.charm === 2 && HAZE.drain === 40 && HAZE.heal === 0.5 && HAZE.cooldown === 26 && HAZE.key === 'C', 'C1');
@@ -530,19 +530,19 @@ const poke = (room, v, a, n, o) => room.damage(v, a, n, Object.assign({ kind: 's
     assert(ev(A, 'cs', (e) => e[2] === 6 && e[5] === ENVY.uid).length === 1 && st(room, A).ccd[ENVY.cdUid] === 0 && !A.envy, '沒有目標：不進冷卻');
     return '搶到 1 個：加成 ' + en[5] + '%';
   });
-  await test('兩套的冷卻分開：第一套放過的招在冷卻，換到第二套照樣能放；換回來冷卻還在', () => {
+  await test('同一格共用冷卻（V0.73.1）：第一套放過的招在冷卻，換到第二套那一格也在冷卻、放不出來；換回來冷卻還在', () => {
     farAway(C, D);
     setA(OX, OY, 0, 2); place(room, B, OX + 100, OY, Math.PI);
     A.in.d = 100; run(room, 2); clearAll(room);
     tap(room, A, IN.SKILL); run(room, 3);
     assert(st(room, A).ccd[KISS.cdUid] > 5, '誘惑在冷卻');
     tap(room, A, IN.SWAP); run(room, sec(0.4));
-    assert(A.gi === 1 && A.snap.me.cds[0] === 0, '第二套的 Q 沒在冷卻：' + JSON.stringify(A.snap.me.cds));
+    assert(A.gi === 1 && A.snap.me.cds[0] > 5, '第二套的 Q 也在冷卻：' + JSON.stringify(A.snap.me.cds));
     tap(room, A, IN.SKILL);
-    assert(ev(A, 'cs', (e) => e[2] === 1 && e[5] === PRIDE.uid).length === 1, '傲慢的指引放得出去');
+    assert(!ev(A, 'cs', (e) => e[2] === 1 && e[5] === PRIDE.uid).length, '冷卻中傲慢的指引放不出去');
     tap(room, A, IN.SWAP); run(room, sec(0.4));
     assert(A.gi === 0 && A.snap.me.cds[0] > 5, '換回來：誘惑還在冷卻');
-    return '各算各的';
+    return '共用';
   });
 
   // ================================================================== 武器

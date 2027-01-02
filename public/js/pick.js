@@ -1,7 +1,8 @@
 /*
  * PIXEL ARENA V0.55 - 全螢幕選角畫面
  *
- * 大廳選好模式和地圖 → 「選擇角色」→ 這裡 → 「出戰」進場。劇本模式跳過（角色是固定的）。
+ * V0.72：大廳選好模式和地圖 → 「開始」→ 這裡（選角階段，最多 60 秒，伺服器計時：server/draft.js）→ 「確認」→ 全隊都確認或時間到 → 隊伍評估 → 進場。劇本模式跳過（角色是固定的）。
+ *   隊伍欄、預設詞、評估在 pickteam.js。換角色、裝備、確認都送給伺服器；沒有分隊的模式一樣走這裡，只是沒有隊伍欄和評估。
  *   左：角色格（頭像、名字、定位顏色），一定一眼看完，不用捲動；右：重點資訊；下：投擲物、裝備、出戰。手機直拿時上面是畫面、中間重點、下面角色格左右滑。
  *   背景：做好平視動畫的角色由 pickanim.js 播（登場 → 停留 → 按出戰時的攻擊動作），其他的先用 pickstage.js 的放大角色圖；角色的一句話、難度、長條在 pickinfo.js；定位、技能、完整數值都直接用大廳圖鑑的那一份（lobby.js），這裡不另外寫。
  *   選了誰、帶什麼馬上記進 PA.Lobby.choose()（和「快速加入」同一份），每個角色各自記得自己上次的投擲物和裝備。
@@ -12,6 +13,7 @@
 (function () {
   'use strict';
   var PA = window.PA = window.PA || {};
+  var v = null, sendT = 0, tickT = 0, endAt = 0, acted = false, done = false;      // V0.72：伺服器的選角狀態（null = 還沒連上）；換角色隔一下才送；倒數；出戰動作播完了、已經告訴伺服器
   var broken = {};      // broken：動畫檔載不到的角色，這一次改用放大的角色圖
   var BLACK_MS = 360;                                   // 按下出戰：畫面收黑幾毫秒
   var el = {}, on = false, going = 0, leaving = false, touched = 0, id = '', list = [], cells = {}, pop = null, popFrom = null, more = false, want = 0, cols = 4, tall = false, warmT = 0, tick = 0;
@@ -36,16 +38,17 @@
     el.stage = h('canvas', 'pk-stage'); el.stage.width = PA.PickStage.W; el.stage.height = PA.PickStage.H; el.stage.setAttribute('aria-hidden', 'true');
     el.top = h('div', 'pk-top'); el.where = h('span', 'pk-where');
     el.back = btn('pk-back', '‹ 返回大廳', function () { beep(); PA.Pick.close(); });
-    add(el.top, el.back, el.where, h('span', 'pk-tip', '方向鍵 換角色　Enter 出戰　Esc 返回'));
+    add(el.top, el.back, el.where, el.clock = h('span', 'pk-clock'), h('span', 'pk-tip', '方向鍵 換角色　Enter 確認　Esc 返回')); el.clock.setAttribute('role', 'timer');
     el.grid = h('div', 'pk-grid'); el.grid.setAttribute('role', 'group'); el.grid.setAttribute('aria-label', '角色');
     el.info = h('div', 'pk-info');
     el.foot = h('div', 'pk-foot'); el.gear = h('div', 'pk-gear'); el.msg = h('div', 'pk-msg'); el.msg.setAttribute('role', 'status');
-    el.go = btn('pk-go', '出戰', go); el.go.id = 'pick-go';
+    el.go = btn('pk-go', '確認', go); el.go.id = 'pick-go';
     add(el.foot, el.gear, el.msg, el.go);
     el.pop = h('div', 'pk-pop hidden'); el.more = h('div', 'pk-more hidden'); el.black = h('div', 'pk-black');
-    add(root, el.stage, el.top, el.grid, el.info, el.foot, el.pop, el.more, el.black);
+    add(root, el.stage, el.top, el.grid, el.info); PA.PickTeam.build(root, { pop: el.pop, send: send, open: openPop, close: closePop, say: say, id: function () { return id; }, select: function (c) { if (c === id) return true; if (locked()) { say(LOCKED); return false; } select(c); flush(); return id === c; } });
+    add(root, el.foot, el.pop, el.more, el.black);
     // 點到小視窗以外的地方：收起來
-    root.addEventListener('pointerdown', function (e) { if (leaving && now() - going > 250) { PA.PickAnim.skip(); return; } if (pop && !inside(e.target, el.pop) && !inside(e.target, popFrom)) closePop(); });
+    root.addEventListener('pointerdown', function (e) { if (leaving && now() - going > 250) { skip(); return; } if (pop && !inside(e.target, el.pop) && !inside(e.target, popFrom)) closePop(); });
     window.addEventListener('resize', fit);
   }
   function inside(n, box) { while (n) { if (n === box) return true; n = n.parentNode; } return false; }
@@ -95,15 +98,16 @@
   // ------------------------------------------------------------------ 選一個
   function select(nid, first) {
     if (!cells[nid]) nid = list.length ? list[0].id : nid;
+    if (!first && nid !== id && locked()) { say(LOCKED); return; }
     touched = now();
     if (cells[id]) { cls(cells[id].b, 'on', false); cells[id].b.setAttribute('aria-pressed', 'false'); }
     id = nid;
     var q = cells[id]; if (q) { cls(q.b, 'on', true); q.b.setAttribute('aria-pressed', 'true'); }
     closePop(); say('');
-    if (!first) PA.Lobby.choose(PA.Lobby.gearOf(id));
+    if (!first) { PA.Lobby.choose(PA.Lobby.gearOf(id)); sendSoon(); }
     if (PA.Sprites.want && PA.CHARACTERS.has(id)) PA.Sprites.want(PA.CHARACTERS.get(id).idx, 0, true);      // V0.74：選到誰，誰的對戰圖集先算
     if (PA.Packs && !PA.Packs.hasChar(PA.CHARACTERS.get(id).idx)) PA.Packs.ready(PA.Packs.ofChar(PA.CHARACTERS.get(id).idx), function (w) { return function () { if (on && !going && id === w) paint(); }; }(id));      // V0.74：選到誰，誰的程式先載
-    reveal(); drawInfo(); drawGear(); paint(); status();
+    reveal(); drawInfo(); drawGear(); paint(); status(); PA.PickTeam.redraw();
   }
   // 背景：連續快速切換時一幀只畫最後選的那一個
   function paint() {
@@ -171,7 +175,8 @@
     options(slot).forEach(function (o) {
       var b = btn('pk-opt' + (o[0] === now ? ' on' : ''), null, function () {
         var d = JSON.parse(JSON.stringify(PA.Lobby.gearOf(id))); beep(); if (slot === 't') d.t = o[0] || null; else d.e[slot] = o[0] || null;
-        PA.Lobby.choose(d); closePop(); drawGear();
+        if (locked()) { closePop(); say(LOCKED); return; }
+        PA.Lobby.choose(d); sendSoon(); closePop(); drawGear();
       });
       b.setAttribute('data-v', o[0]); b.setAttribute('aria-pressed', o[0] === now ? 'true' : 'false');
       add(b, o[0] ? icon(slot === 't' ? 'throw' : 'equip', o[0]) : h('span', 'pk-none', '—'), add(h('span', 'tx'), h('b', null, o[1]), o[2] ? h('span', null, o[2]) : null)); add(el.pop, b);
@@ -195,27 +200,55 @@
   }
   function hideMore() { more = false; cls(el.more, 'hidden', true); clear(el.more); if (cells[id]) focus(cells[id].b); }
 
-  // ------------------------------------------------------------------ 出戰
+  // ------------------------------------------------------------------ 選角階段（V0.72）：和伺服器對狀態
+  var LOCKED = '你已經確認了，按「改選」才能換';
+  function locked() { return !!(v && v.lock); }
+  function send(d) { if (PA.Net && PA.Net.pickSend) PA.Net.pickSend(d); }
+  // 方向鍵一路按過去不要每一格都送
+  function sendSoon() { if (sendT) window.clearTimeout(sendT); sendT = window.setTimeout(flush, 150); }
+  function flush() { if (sendT) { window.clearTimeout(sendT); sendT = 0; } if (v && v.st === 'pick' && !v.lock) send(['c', PA.Lobby.gearOf(id)]); }
+  function sync(s) {
+    if (!on) return; var fresh = !v; v = s;
+    if (!s) { PA.PickTeam.sync(null); clock(); status(); return; }      // 斷線了：連回來會再收到一份
+    endAt = now() + s.left * 1000; PA.PickTeam.sync(s);
+    if (fresh && s.st === 'pick') flush();                 // 等連線的時候已經換過角色
+    clock(); status(); if (s.st === 'out' && !leaving && !going) leave();
+  }
+  function clock() {
+    if (!on || !el.clock) return; var n = v ? Math.max(0, Math.ceil((endAt - now()) / 1000)) : -1, t = n < 0 || v.st !== 'pick' ? '' : String(n);
+    if (el.clock.textContent !== t) { el.clock.textContent = t; el.clock.setAttribute('aria-label', t ? '剩 ' + t + ' 秒' : ''); cls(el.clock, 'hot', n >= 0 && n <= 10); if (t && n <= 5) beep('ui'); }
+    PA.PickTeam.tick();
+  }
+
+  // ------------------------------------------------------------------ 確認、進場
   function say(t) { if (el.msg) el.msg.textContent = t || ''; }
   function go() {
     if (!on || going) return;
     var bad = PA.CHARACTERS.unfit(char(), PA.Lobby.mode()); if (bad) { say(char().name + bad + '：「' + PA.Lobby.mode().name + '」沒有隊友，選不了'); return; }      // V0.68
     PA.Lobby.choose(PA.Lobby.gearOf(id));
-    if (!PA.Net || PA.Net.status !== 'online') { say(PA.Net && PA.Net.statusText ? PA.Net.statusText : '還沒連上伺服器'); return; }
+    if (!v || !PA.Net || PA.Net.status !== 'online') { say(PA.Net && PA.Net.status !== 'online' && PA.Net.statusText ? PA.Net.statusText : '還在連線，等一下'); return; }
+    if (v.st !== 'pick') return;
+    if (v.lock) { beep(); v.lock = 0; send(['l', 0]); say(''); status(); return; }
     if (PA.Touch && PA.Touch.enterGame) PA.Touch.enterGame();      // 手機切成全螢幕：要在按下去的當下呼叫
-    closePop(); going = now() || 1; say(''); status(); beep('swap');
-    // 有動畫的角色先做完出戰的動作（介面收起來，再按一下就跳過），畫面全黑了才真的進場——免得人已經在場上、自己還在看動畫
-    var A = PA.PickAnim; leaving = true; cls(el.root, 'leaving', true); if (A) A.exit(enter); else enter();
+    closePop(); say(''); beep('swap'); flush(); v.lock = 1; send(['l', 1, slotOf()]); status();
   }
-  function enter() {
-    if (!on || !leaving) return; leaving = false; going = now() || 1; cls(el.root, 'going', true);
-    if (!PA.HUD.join()) PA.Pick.failed(PA.Net && PA.Net.statusText ? PA.Net.statusText : '還沒連上伺服器');
+  function slotOf() { var s = PA.Lobby.selection().slot; return typeof s === 'number' ? s : -1; }
+  // 全隊都確認了（或時間到）：介面收起來，做出戰的動作；有隊伍評估就疊在上面。做完、看完才告訴伺服器可以進場
+  function leave() {
+    closePop(); if (more) hideMore(); say(''); going = now() || 1; leaving = true; acted = false; done = false; status(); cls(el.root, 'leaving', true);
+    if (v.ev) PA.PickTeam.review(v.ev, skip);
+    var A = PA.PickAnim; if (A) A.exit(played); else played();
   }
+  function played() { if (!on || !leaving || acted) return; acted = true; if (!v || !v.ev) ready(); }
+  function skip() { if (!leaving) return; if (!acted && PA.PickAnim) PA.PickAnim.skip(); if (!acted) played(); ready(); }
+  function ready() { if (done) return; done = true; black(); var l = [id]; if (v) v.mates.forEach(function (m) { if (m[3]) l.push(m[3]); }); PA.Game.prepare(l, function () { if (on) send(['s']); }); }      // V0.74：自己和隊友的圖先準備好再說可以進場（畫面是黑的，不會凍住；太久伺服器會自己開始，進場前會再等一次）
+  function black() { leaving = false; going = now() || 1; PA.PickTeam.hide(); cls(el.root, 'going', true); }
   function status() {
     if (!on || !el.go) return;
-    var N = PA.Net, ok = N && N.status === 'online', shut = PA.CHARACTERS.unfit(char(), PA.Lobby.mode()), t = going ? '進場中…' : shut ? shut : ok ? '出戰' : '連線中…';
-    if (el.go.textContent !== t) el.go.textContent = t;
-    el.go.disabled = !ok || !!going || !!shut;
+    var N = PA.Net, ok = N && N.status === 'online', shut = PA.CHARACTERS.unfit(char(), PA.Lobby.mode()), lock = locked(), t = going ? '進場中…' : !ok || !v ? '連線中…' : lock ? '改選' : shut ? shut : '確認', w = v && v.wait;
+    if (el.go.textContent !== t) el.go.textContent = t; cls(el.go, 'lock', lock); cls(el.root, 'locked', lock);
+    el.go.disabled = !ok || !v || !!going || (!!shut && !lock);
+    if (lock && !going) say(w[1] > 1 ? '已確認，等其他人（' + w[0] + '/' + w[1] + '）' : '已確認'); else if (v && v.late && !going && !el.msg.textContent) say('戰鬥已經開始，確認後直接進場');
   }
 
   // ------------------------------------------------------------------ 方向鍵：往那個方向最近的一格
@@ -240,19 +273,22 @@
       build(); if (!el.stage) return;
       window.setTimeout(function () { PA.PickStage.load(); }, 300);      // 在大廳就先抓好
       if (PA.Net && PA.Net.on) PA.Net.on('caps', function () { if (on && !going) { drawGrid(); select(PA.Lobby.current().c, true); PA.PickStage.load(later0); } });      // 測試用角色的開關變了
+      if (PA.Net && PA.Net.on) PA.Net.on('pick', sync);
       if (PA.Settings && PA.Settings.on) PA.Settings.on(function (k) { if (k === 'serpentView') PA.PickStage.drop(); });
     },
     open: function () {
       if (on || !el.stage) return;
-      on = true; going = 0; leaving = false; broken = {}; if (PA.PickAnim) { PA.PickAnim.forget(); PA.PickAnim.preload(); } cls(el.root, 'hidden', false); cls(el.root, 'going', false); cls(el.root, 'leaving', false); cls(document.body, 'picking', true);
+      on = true; going = 0; leaving = false; v = null; PA.PickTeam.sync(null); el.clock.textContent = ''; tickT = window.setInterval(clock, 200); broken = {}; if (PA.PickAnim) { PA.PickAnim.forget(); PA.PickAnim.preload(); } cls(el.root, 'hidden', false); cls(el.root, 'going', false); cls(el.root, 'leaving', false); cls(document.body, 'picking', true);
       el.where.textContent = PA.Lobby.where(); say('');
       touched = now(); drawGrid(); select(PA.Lobby.current().c, true); status();
-      PA.PickStage.load(function () { if (!on) return; later(); paint(); });      // 頭像和角色圖是一張事先畫好的小圖，載好了才畫
+      PA.PickStage.load(function () { if (!on) return; later(); paint(); PA.PickTeam.faces(); });      // 頭像和角色圖是一張事先畫好的小圖，載好了才畫
       if (cells[id]) focus(cells[id].b);
     },
     close: function () {
       if (!on) return;
-      closePop(); if (more) hideMore(); on = false; going = 0; leaving = false; if (PA.PickAnim) PA.PickAnim.stop(); if (warmT) { window.clearTimeout(warmT); warmT = 0; }
+      closePop(); if (more) hideMore(); on = false; going = 0; leaving = false; v = null; PA.PickTeam.sync(null); if (tickT) { window.clearInterval(tickT); tickT = 0; } if (sendT) { window.clearTimeout(sendT); sendT = 0; }
+      if (PA.Net && PA.Net.picking) PA.Net.leave();      // 返回大廳：位子讓出來
+      if (PA.PickAnim) PA.PickAnim.stop(); if (warmT) { window.clearTimeout(warmT); warmT = 0; }
       cls(el.root, 'hidden', true); cls(el.root, 'going', false); cls(el.root, 'leaving', false); cls(document.body, 'picking', false);
       if (PA.Lobby.refresh) PA.Lobby.refresh();
       var b = $('choose'); if (b && !(PA.Net && PA.Net.joined)) focus(b);
@@ -262,12 +298,12 @@
     failed: function (msg) { if (!on) return; el.black.textContent = ''; going = 0; leaving = false; cls(el.root, 'going', false); cls(el.root, 'leaving', false); status(); say(msg); paint(); },
     // 進場了：等畫面收黑收完再露出戰場
     entered: function () {
-      if (!on) return; var left = BLACK_MS - (now() - going), self = this;
-      if (!going || left <= 0) self.close(); else window.setTimeout(function () { self.close(); }, left);
+      if (!on) return; if (!going || leaving) black(); var left = BLACK_MS - (now() - going), self = this;
+      if (left <= 0) self.close(); else window.setTimeout(function () { self.close(); }, left);
     },
     key: function (e, typing) {
       if (!on || (PA.HUD && PA.HUD.settingsOpen)) return false;
-      if (leaving && !e.repeat && (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space' || e.code === 'Escape')) PA.PickAnim.skip();
+      if (leaving && !e.repeat && (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space' || e.code === 'Escape')) skip();
       if (going) return e.code !== 'F5' && e.code !== 'F12';
       if (e.code === 'Escape') { beep(); if (more) hideMore(); else if (pop) closePop(true); else this.close(); return true; }
       if (typing || more) return false;

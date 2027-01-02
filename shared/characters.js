@@ -186,10 +186,10 @@
  *   headless 被動「無頭騎士」這一類（V0.11；null = 沒有）：沒有頭，不會被暴擊（擲骰的暴擊、瞄準眉心的必定暴擊都不算）。name、en、desc、color
  *   hunger 多一個欄位 anchor（V0.11）：成長到第幾級起算「不動的目標」（0 = 不會；溫迪戈是 2）
  *
- *   sets    兩套技能組（V0.8；不寫 = 沒有）：{ name 這個機制叫什麼, shared 同一格的兩招是否共用冷卻, swap 換一套之後幾秒內不能再換,
+ *   sets    兩套技能組（V0.8；不寫 = 沒有）：{ name 這個機制叫什麼, swap 換一套之後幾秒內不能再換,
  *             list: [{ name 這一套的名字, en, color, skills: [Q, E, C] }, { ... }] }（一定要剛好兩套）
  *           按 X 換另一套，Q / E / C 跟著換；每一格的寫法和 skills 一樣（不能寫 weapons.js 的技能代號字串），不能和 skills 佔同一格，也不能和 weaponSkills 一起用。
- *           shared = true：同一格的兩招記同一個冷卻（放了哪一招就照那一招的 cooldown 算）。
+ *           同一格的兩招一律共用冷卻（V0.73.1 起所有角色都一樣，寫 shared: false 會報錯）：記在同一格，放了哪一招就照那一招的 cooldown 算。
  *   aux     附屬技能（V0.8；不寫 = 沒有）：按 V 施放，不佔 Q / E / C，不跟著技能組換。目前一種：
  *     kind: 'blink'  瞬移到準心的位置（準心指在牆裡就退到最近站得下人的地方），出發點和落點各留下一個法陣
  *           name、en、desc、color、icon、cooldown 冷卻秒數、range 最遠瞬移多遠、minRange 最近多遠、recover 落地後的硬直
@@ -1710,9 +1710,9 @@
         char: 'vampire',        // 倒戈之後變成吸血鬼
         walls: false
       },
-      // ---- 主動技能：兩套，按 X 切換（冷卻各算各的）----
+      // ---- 主動技能：兩套，按 X 切換（同一格的兩招共用冷卻）----
       sets: {
-        name: '權能', shared: false, swap: 0.4,
+        name: '權能', swap: 0.4,
         list: [
           {
             name: '饗宴', en: 'Banquet', color: '#ff6b7a',
@@ -1882,8 +1882,8 @@
         uses: 1,                // 每條命 1 次
         kind: 'proclaim'        // 自動施放哪一種技能
       },
-      // 主動技能：兩套，按 X 切換（冷卻各算各的，層數共用）。第一套是 V0.9.5 原本的三招，第二套是 V0.10.1 追加的
-      sets: { name: '錘式', shared: false, swap: 0.3, list: [{ name: '征伐', en: 'Crusade', color: '#ffd84a', skills: [{
+      // 主動技能：兩套，按 X 切換（同一格的兩招共用冷卻，層數共用）。第一套是 V0.9.5 原本的三招，第二套是 V0.10.1 追加的
+      sets: { name: '錘式', swap: 0.3, list: [{ name: '征伐', en: 'Crusade', color: '#ffd84a', skills: [{
         // Q：「審判！」——伸手，在準心位置的小圓形範圍內降下大量金釘
         kind: 'verdict', name: '審判！', en: 'Judgment!', color: '#ffd84a',
         desc: '伸手指向準心的位置（最遠 260 px，可以隔著牆），地上先浮現金色的預警圈，0.5 秒後大量金釘從天而降：半徑 42 px 的圈裡，10 波、每波 9 傷害（一共 90，約 0.8 秒下完）。',
@@ -2294,7 +2294,7 @@
    *   noble    craving 升到 at 階時獲得的狀態（state 是對戰畫面顯示的名字）：skillRange 技能的範圍與施放距離倍率，持續到死亡。
    *            note 是名稱的註解：角色卡和圖鑑直接顯示在名稱正下方（字比較大、加粗、加底色、不能摺疊）
    *   abject   被動「自我卑賤化」：命中時 chance 的機率施加 state——time 秒內流血共 damage、移動速度 −slow；同一個人 lock 秒內最多觸發一次
-   *   sets     兩套技能組（X 換，shared: false = 冷卻各算各的）；第二套要 craving 升到解鎖的那一階才換得過去
+   *   sets     兩套技能組（X 換，同一格的兩招共用冷卻）；第二套要 craving 升到解鎖的那一階才換得過去
    * 六種技能 kind：
    *   kiss   飛吻：speed 飛行速度、range 最遠、hitRadius 大小、damage、charm 魅惑幾秒、leech 魅惑期間他受到的傷害有多少轉成自己的生命、walls 牆擋不擋得住
    *   abyss  深淵：range 圓心最遠離自己多遠、radius 半徑、delay 打開要多久、duration 持續、dps／tick 持續傷害、slow 減速、pull 每秒往中心拉多少 px、
@@ -2361,8 +2361,8 @@
       slow: 0.25,               // 移速 −25%
       lock: 4                   // 同一個人 4 秒內最多觸發一次
     },
-    // 主動技能：兩套，按 X 切換，冷卻分開計算。第二套在第二階段前上鎖
-    sets: { name: '姿態', shared: false, swap: 0.3, list: [{ name: '誘惑', en: 'Temptation', color: '#ff6fb5', skills: [{
+    // 主動技能：兩套，按 X 切換，同一格的兩招共用冷卻。第二套在第二階段前上鎖
+    sets: { name: '姿態', swap: 0.3, list: [{ name: '誘惑', en: 'Temptation', color: '#ff6fb5', skills: [{
       // Q：「誘惑」——送出一記飛吻，第一個命中的敵人受到 25 傷害並被魅惑 1.2 秒；魅惑期間他受到的傷害有 20% 轉成魅魔的生命
       kind: 'kiss', name: '誘惑', en: 'Temptation', color: '#ff6fb5',
       desc: '朝準心送出一記飛吻（最遠 220 px，牆擋得住）：第一個命中的敵人受到 25 傷害並被魅惑 1.2 秒。魅惑期間他受到的傷害，有 20% 轉成魅魔的生命。',
@@ -3487,7 +3487,7 @@
       time: 5, damageAdd: 8, cooldown: 30
     },
     sets: {
-      name: '戰法', shared: false, swap: 0.3,
+      name: '戰法', swap: 0.3,
       list: [{ name: '鎮守', en: 'Hold the Gate', color: '#c9d0dc', skills: [{
       kind: 'bastion', name: '牢不可破', en: 'Unbreakable', color: '#c9d0dc',
       desc: '立刻消除自己身上所有負面狀態，接下來 5 秒盾自動舉著：格檔加寬到 240°，舉盾不減速。這段時間左鍵改成盾擊：25 傷害、30 px、180°、0.6 秒一下，把人撞退並短暫暈眩。準心指著 200 px 內的隊友施放：0.25 秒內衝到他面前，朝準心的方向擋住（中間有牆不能衝）。混亂、沉默、恐懼的時候也放得出來，暈眩、被抓住時不行。',
@@ -4620,7 +4620,8 @@
     if (rst !== undefined && rst !== null) {
       if (typeof rst !== 'object' || !Array.isArray(rst.list) || rst.list.length !== 2) throw new Error('角色「' + raw.id + '」的 sets 要寫成 { list: [第一套, 第二套] }（剛好兩套）');
       if (c.weaponSkills) throw new Error('角色「' + raw.id + '」：sets（兩套技能組）不能和 weaponSkills（技能跟著武器）一起用');
-      var so = { name: str(rst.name, '技能組'), shared: rst.shared !== false, swap: num(rst.swap, 0.3, 0, 60), list: [] };
+      if (rst.shared === false) throw new Error('角色「' + raw.id + '」的 sets 寫了 shared: false：兩套技能組同一格的兩招一律共用冷卻（V0.73.1），把 shared 拿掉');
+      var so = { name: str(rst.name, '技能組'), shared: true, swap: num(rst.swap, 0.3, 0, 60), list: [] };
       rst.list.forEach(function (g, gi) {
         var arr = g && g.skills;
         if (!Array.isArray(arr) || arr.length > SLOT_KEYS.length) throw new Error('角色「' + raw.id + '」的 sets 第 ' + (gi + 1) + ' 套要有 skills 清單（照順序放進 Q / E / C，最多 ' + SLOT_KEYS.length + ' 個）');
@@ -4637,7 +4638,10 @@
         });
         so.list.push({ name: str(g.name, '第 ' + (gi + 1) + ' 套'), en: str(g.en, ''), color: color(g.color) || '#5dffc4', skills: merged, own: own });
       });
-      if (so.shared) for (var ss = 0; ss < SLOT_KEYS.length; ss++) { var k0 = so.list[0].own[ss], k1 = so.list[1].own[ss]; if (k0 && k1) k1.cdUid = k0.uid; }
+      for (var ss = 0; ss < SLOT_KEYS.length; ss++) {      // 共用冷卻：第二套同一格的那一招（和它的強化版）都記在第一套那一招的格子上
+        var k0 = so.list[0].own[ss], k1 = so.list[1].own[ss];
+        if (k0 && k1) { k1.cdUid = k0.uid; if (k1.evolve) k1.evolve.cdUid = k0.uid; }
+      }
       so.lockTears = c.tears ? Math.round(num(rst.lockTears, 0, 0, c.tears.max)) : 0;      // V0.53：被動 tears 要幾層才能換到第二套
       so.lockStage = c.craving ? c.craving.setStage : 0;      // V0.12：被動 craving 升到第幾階才能換到第二套（0 = 一開始就能換）
       c.sets = so;

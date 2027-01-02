@@ -1001,6 +1001,7 @@
 
   // 角色技能的特效照施放的人的材質留殘留（V0.31）；其他事件的第二欄不一定是施放的人，各自指定
   function onEvent(e) {
+    if (preparing) return;                                // V0.74：還沒露出戰場，進場時反正會整個重來
     if (e[0] !== 'cs') { eventBody(e); FX.dry = false; return; }
     RS.cur = matOf(e[1]); try { eventBody(e); } finally { RS.cur = null; }
   }
@@ -2609,12 +2610,6 @@
     if (PA.SOLO || (PA.MODES.get(sel.mode) || {}).story) { go([own]); return; }
     Net.cast(sel, function (r) { go([own].concat(r && r.ok && !r.all ? r.cast : officials())); });
   }
-  function prepareSolo(next) {
-    var room = PA.SOLO && PA.SOLO.server && PA.SOLO.server.room, list = []; if (!room || Net.story) { next(); return; }
-    room.players.forEach(function (p) { list.push(p.chr.idx); }); preparing = PA.SOLO.hold = true;
-    withPacks('', list, function () { PA.Sprites.ready(list, function () { preparing = PA.SOLO.hold = false; next(); }, prepNote); });
-  }
-
   function goMenu(msg) {
     Input.setEnabled(false); inputWanted = false; lastMatchState = -1;
     if (Touch) Touch.leaveGame();
@@ -2721,20 +2716,42 @@
         sel = (PA.Lobby && PA.Lobby.selection) ? PA.Lobby.selection() : {};
         Net.join({ name: name, mode: sel.mode, map: sel.map, boss: sel.boss, loadout: sel.loadout, slot: sel.slot, story: sel.story }, function (res) {
           if (!res.ok) { HUD.joinFailed(res.error || '加入失敗'); return; }
-          prepareSolo(function () {
-          if (!Net.joined) return;
-          resetWorld(true); rebuildNames();
-          if (Net.story && ST) ST.enter();
-          HUD.showGame();
-          if (PA.Packs && !Net.story) setTimeout(function () { if (Net.joined) PA.Packs.fetch(packsFor('', officials())); }, 3000);      // 隨時可能有人用別的角色進來：先把檔案抓回來放著
-          if (Touch) Touch.setInGame(true);
-          HUD.board(Net.roster, Net.myId);
-          lastMatchState = -1; syncInput();
-          if (!Net.story) HUD.toast('歡迎，' + (res.name || Net.myName || name), '#f4f4ec');
-          });
+          if (PA.SOLO) arrive(res, name); else entered(res, name);
         });
       }); }); }, 30);      // 先讓「加入中…」畫出來
     });
+    // 伺服器說進場了，但這間房裡有的角色可能還沒準備好（V0.74）：準備好才露出戰場。單機把對戰停住；連線的畫面先黑著，通常早就好了、不用等
+    function arrive(res, name) {
+      if (Net.story) { entered(res, name); return; }
+      function go(list) {
+        preparing = true; if (PA.SOLO) PA.SOLO.hold = true;
+        withPacks(Net.mode ? Net.mode.id : '', list, function (ok) {
+          PA.Sprites.ready(list, function () {
+            preparing = false; if (PA.SOLO) PA.SOLO.hold = false; if (!Net.joined) return;
+            if (!ok) { Net.leave(); goMenu('有檔案下載不下來，請再試一次'); return; }
+            entered(res, name);
+          }, prepNote);
+        });
+      }
+      var all = officials(); if (all.every(function (i) { return PA.Sprites.has(i); }) && (!PA.Packs || PA.Packs.has(packsFor(Net.mode ? Net.mode.id : '', all)))) { entered(res, name); return; }
+      if (PA.SOLO) { var list = [], room = PA.SOLO.server && PA.SOLO.server.room; if (room) room.players.forEach(function (p) { list.push(p.chr.idx); }); go(list); return; }
+      preparing = true; Net.cast({ mode: Net.mode ? Net.mode.id : '' }, function (r) { go(r && r.ok && !r.all ? r.cast : all); });
+    }
+    // 進場成功（快速加入、選角都走這裡）
+    function entered(res, name) {
+      resetWorld(true); rebuildNames();
+      if (Net.story && ST) ST.enter();
+      HUD.showGame();
+      if (PA.Packs && !Net.story) setTimeout(function () { if (Net.joined) PA.Packs.fetch(packsFor('', officials())); }, 3000);      // 隨時可能有人用別的角色進來：先把檔案抓回來放著
+      if (Touch) Touch.setInGame(true);
+      HUD.board(Net.roster, Net.myId);
+      lastMatchState = -1; syncInput();
+      if (!Net.story) HUD.toast('歡迎，' + (res.name || Net.myName || name), '#f4f4ec');
+    }
+    // V0.72：大廳按「開始」→ 選角 → 伺服器說進場
+    HUD.on('pick', function (name) { var sel = PA.Lobby.selection(); Net.pick({ name: name, mode: sel.mode, map: sel.map, boss: sel.boss, loadout: sel.loadout }); });
+    Net.on('pickgo', function (res) { arrive(res, res.name); });
+    Net.on('pickfail', function (msg) { Net.kickMsg = ''; if (PA.Pick) PA.Pick.close(); HUD.message(msg); });
     HUD.on('leave', function () { Net.leave(); goMenu(''); });
 
     Net.on('status', function () { HUD.connection(); });
@@ -2777,6 +2794,8 @@
 
   PA.Game = {
     boot: boot, state: state,
+    // 選角畫面用（V0.74）：這幾個角色（代號）的程式和圖準備好了叫 next
+    prepare: function (ids, next) { var l = ids.map(function (q) { return PA.CHARACTERS.get(q).idx; }), m = PA.Lobby.mode ? PA.Lobby.mode() : null; withPacks(m ? m.id : '', l, function () { PA.Sprites.ready(l, next, prepNote); }); },
     vis: function (id) { return V(id); },                 // V0.64：某個人的畫面狀態（kennel.js 要車頭方向）
     debug: function () {
       return { fps: fps, cam: { x: cam.x, y: cam.y }, scale: scale, view: { w: View.w, h: View.h, z: viewZ }, ents: state.ents.length, corpses: state.corpseN, fx: FX.counts(),

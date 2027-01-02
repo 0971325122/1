@@ -30,6 +30,7 @@ class Teams {
     this.bots = []; this.botSeq = 0; this.syncAt = 0; this.frozen = false;
     this.old = new Map();                                // 離開的人（連線編號）→ 隊伍
     this.score = [0, 0]; this.ot = false;
+    this.plan = null;                                    // V0.72：選角階段排好的電腦 [紅隊 [{ name, loadout }…], 冰藍隊]，只用一次（server/draft.js）
     this.cast = []; this.recast();
   }
   // 單機選了 n 名電腦，每一隊幾個人（連自己平分成兩隊）；mode = shared/modes.js 的模式資料
@@ -45,8 +46,9 @@ class Teams {
   }
   humans(t) { let n = 0; for (const p of this.room.players.values()) if (!p.zb && !p.fill && (t === undefined || p.team === t)) n++; return n; }
   // 真人加入之前：決定進哪一隊，位子滿了就先請一個電腦離開
-  enter() {
-    const a = this.humans(0), b = this.humans(1), t = a === b ? (this.rnd() < 0.5 ? 0 : 1) : (a < b ? 0 : 1);
+  // want（V0.72）：選角的時候已經分好了
+  enter(want) {
+    const a = this.humans(0), b = this.humans(1), t = want === 0 || want === 1 ? want : a === b ? (this.rnd() < 0.5 ? 0 : 1) : (a < b ? 0 : 1);
     if (!this.room.freeIds.length) this.dropBot(t) || this.dropBot(1 - t);
     return t;
   }
@@ -72,9 +74,9 @@ class Teams {
     const room = this.room;
     if (!room.freeIds.length) return false;
     const used = new Set(this.bots.map((b) => b.p.name)), free = Bots.NAMES.filter((n) => !used.has(Bots.NAME_PREFIX + n));
-    const k = this.bots.filter((b) => b.p.team === t).length + this.humans(t);
-    const p = room.addPlayer({ id: 'hbot-' + room.id + '-' + (++this.botSeq), emit() {} }, Bots.NAME_PREFIX + free[Math.floor(this.rnd() * free.length)],
-      { loadout: Bots.pickLoadout(this.rnd, this.seatOf(t, k), room.mode.id), fill: true, team: t });
+    const k = this.bots.filter((b) => b.p.team === t).length + this.humans(t), as = this.plan && this.plan[t].shift();      // V0.72：選角的時候講好的那一個（名字、角色）
+    const p = room.addPlayer({ id: 'hbot-' + room.id + '-' + (++this.botSeq), emit() {} }, as ? as.name : Bots.NAME_PREFIX + free[Math.floor(this.rnd() * free.length)],
+      { loadout: as ? as.loadout : Bots.pickLoadout(this.rnd, this.seatOf(t, k), room.mode.id), fill: true, team: t });
     if (!p) return false;
     this.bots.push(Levels.make(room, p, this.levelOf(t), this.rnd));
     return true;

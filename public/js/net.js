@@ -122,6 +122,7 @@
   var NO_CDS = [-1, -1, -1], cdOut = [-1, -1, -1];                            // 三格的冷卻（cdsNow 用）
   var pingTimer = null, resumeTimer = null;
   var lastJoin = null;                    // 上次加入用的選項（重連接不回時用同樣的設定重新加入）
+  var picking = null, pickNo = 0;         // V0.72：還在選角（大廳按了「開始」、還沒進場）時的那一份選擇；斷線重連會自己再進去選
   var resumeKey = null;                   // {room, rk}
   var helloed = false;                    // 這次開啟頁面後是否 hello 過（重連時要再 hello 一次）
   var lastHelloName = '';
@@ -235,6 +236,7 @@
     if (o.loadout && typeof o.loadout === 'object') d.loadout = o.loadout;
     if (typeof o.slot === 'number' && o.slot === Math.floor(o.slot)) d.slot = o.slot;
     if (resume) d.resume = resume;
+    if (o.pick) d.pick = 1;                                                 // V0.72：先選角再進場
     if (TEST_KEY) d.tk = TEST_KEY;
     return d;
   }
@@ -247,6 +249,17 @@
     Net.joined = false; Net.reconnecting = false; resumeKey = null;
     if (was) { emit('resume', false); emit('leave', msg); }
   }
+  // ------------------------------------------------------------------ 選角階段（V0.72；格式在 server/draft.js 開頭）
+  function askPick(cb) {
+    var no = ++pickNo, o = picking;
+    Net.hello(o.name, function (h) {
+      if (no !== pickNo || !picking) return;
+      if (!h || !h.ok) { cb({ ok: false, error: (h && h.error) || '登入失敗' }); return; }
+      request('join', joinPayload(o, null), true, function (res) { if (no !== pickNo || !picking) return; if (res.ok && res.pick) emit('pick', res.pick); cb(res); });
+    });
+  }
+  function pickFailed(msg) { if (!picking) return; picking = null; pickNo++; emit('pickfail', msg); }
+
   function tryResume() {
     if (!Net.reconnecting || !lastJoin || !resumeKey) return;
     var key = resumeKey;
@@ -386,6 +399,7 @@
           if (Net.admin) { Net.admin = false; emit('admin', false, { ok: false }); }
           askCaps(autoAdmin);
           if (Net.reconnecting) { tryResume(); return; }
+          if (picking) { askPick(function (r) { if (!r.ok) pickFailed(r.error || '加入失敗'); }); return; }
           var id = loadIdent();
           if (id) Net.hello(PA.Settings.data.name || id.name || '');           // 回訪玩家：自動登入，大廳馬上有資料
           else request('profile', null, false, function () { emit('profile', Net.profile); });   // 新訪客：不建立資料，只問伺服器有沒有開資料庫
@@ -393,6 +407,7 @@
         socket.on('disconnect', function (reason) {
           Net.status = 'offline'; Net.ping = -1;
           var kicked = !!Net.kickMsg, byServer = reason === 'io server disconnect';
+          if (picking) { pickNo++; if (kicked || byServer) pickFailed(Net.kickMsg || '與伺服器的連線中斷了'); else emit('pick', null); }      // V0.72：選角中斷線，連回來再選
           if (Net.joined && !kicked && !byServer && resumeKey) {
             // 房間內非主動斷線：保留畫面，等重新連上後接回原本的角色
             Net.statusText = '連線中斷，正在重新連線…';
@@ -415,6 +430,11 @@
         socket.on('sp', function (ack) { Net.stats.heartbeats++; if (typeof ack === 'function') ack(); });     // 伺服器心跳：一定要回，延遲補償靠它量往返時間
         socket.on('unlock', function (ids) { emit('unlock', Array.isArray(ids) ? ids : []); Net.fetchProfile(); });
         socket.on('s', onSnapshot);
+        socket.on('pk', function (v) { if (picking && v && typeof v === 'object') emit('pick', v); });      // V0.72：選角的狀態
+        socket.on('pkgo', function (res) {                    // 進場了：內容和 join 的回應一樣
+          if (!picking) return; if (!res || !res.ok) { pickFailed((res && res.error) || '加入失敗'); return; }
+          lastJoin = Object.assign({}, picking, { pick: false, loadout: res.loadout || picking.loadout }); picking = null; pickNo++; applyJoin(res); emit('pickgo', res);
+        });
         if (pingTimer) clearInterval(pingTimer);
         pingTimer = setInterval(doPing, 2000);
       }
@@ -464,11 +484,18 @@
     },
 
     // 沒加入房間時切換大廳背景的地圖；加入中不做事
+    // V0.72：大廳按「開始」→ 選角。之後的狀態走 'pick' 事件（null = 斷線中）、進場是 'pickgo'、進不去是 'pickfail'
+    pick: function (opts) {
+      Net.kickMsg = ''; picking = { name: String(opts.name || ''), mode: opts.mode, boss: opts.boss, map: opts.map, loadout: opts.loadout, pick: true };
+      if (online()) askPick(function (r) { if (!r.ok) pickFailed(r.error || '加入失敗'); });      // 還沒連上：連上的時候會自己去問
+    },
+    get picking() { return !!picking; },
+    pickSend: function (d) { if (picking && online()) { if (d[0] === 'c') picking.loadout = d[1]; socket.emit('pk', d); } },
     casino: function (d) { if (Net.joined && online()) socket.emit('z', d); },      // V0.56：賭場的訊息（格式在 server/casino.js 開頭）
     previewMap: function (id) { if (!Net.joined) setMap(id || 'ruins', false); },
 
     leave: function () {
-      stopResumeTimer();
+      stopResumeTimer(); if (picking) { picking = null; pickNo++; if (online()) socket.emit('leave', function () {}); }
       var was = Net.joined;
       Net.joined = false; Net.reconnecting = false; resumeKey = null;
       if (was && online()) socket.emit('leave', function () {});      // 留著連線（身分還在），只離開房間

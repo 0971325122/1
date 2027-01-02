@@ -99,5 +99,8 @@
   const label = (main, man) => (man ? MAIN.man.name + '・' : '') + MAIN[main].name;
   // 這個型態的定位叫什麼、說明（V0.71：show、note = 畫面上用另外的名字，分工照 main）
   const nameOf = (f) => f.show || MAIN[f.main].name, noteOf = (f) => f.note || MAIN[f.main].note;
-  return { nameOf, noteOf, MAIN, LIST, TRAIT, DATA, NINE, of, has, forms, guess, label };
+  // V0.72：隊伍最少要有的定位，照人數算（兩個人先要坦克和主攻手，四個人以上四種都要）。need = 還缺哪幾種；mains = 隊上每個人的主標籤，n = 一隊幾個人
+  const CORE = ['tank', 'carry', 'control', 'support'];
+  const need = (mains, n) => (n < 2 ? [] : CORE.slice(0, n).filter((m) => mains.indexOf(m) < 0));
+  return { CORE, need, nameOf, noteOf, MAIN, LIST, TRAIT, DATA, NINE, of, has, forms, guess, label };
 });

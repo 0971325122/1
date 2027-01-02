@@ -82,6 +82,10 @@ P.impSelf = function () {
   if (B && (arm.bash || R)) { arm.dps = arm.dmg / arm.cd; this.atkAt = this.swAt + arm.cd; }
 };
 // 被混亂、沉默、恐懼：牢不可破放得出來（mind-act.js 的 breakFree 前面問）
+// V0.73.1：兩套技能組同一格共用冷卻——a、b 兩種技能（kind）記在同一格冷卻上嗎
+P.impSame = function (a, b) { const c = this.look.me.c, x = CH.skillOfKind(c, a), y = CH.skillOfKind(c, b); return !!(x && y && x.cdUid === y.cdUid); };
+// 龍吼現在放得出來、而且掃得到兩個人以上：和暴怒同一格的時候，C 留給龍吼
+P.impRoarWorth = function () { const c = this.look.me.c, D = CH.skillOfKind(c, 'dragonroar'); if (!D || !this.impSame('rage', 'dragonroar') || this.mineCd('dragonroar') >= 0.1) return false; const r = this.impRoar(D, this.T || {}, now0(this)); return !!(r && r.v >= 0.9); };
 P.impFree = function () {
   const m = this.look.me, k = CH.skillOfKind(m.c, 'bastion'); if (!k || this.mineCd('bastion') > 0.05 || (m.fl & (FL.STUN | FL.DOWN))) return false;
   const x = CH.lureOf(m.lx); if (!(m.fl & (FL.MUTE | FL.FEAR)) && !x.flee && !CH.nailedOfBits(m.bits)) return false;
@@ -129,7 +133,7 @@ P.impWard = function (k, f, now) {
   return null;
 };
 P.impRage = function (k, f, now) {
-  const m = this.look.me; if (m.rageTo > now || this.hpf < 0.25) return null; let n = 0; for (const g of this.near) if (g.seen && g.d < 190) n++;
+  const m = this.look.me; if (m.rageTo > now || this.hpf < 0.25 || this.impRoarWorth()) return null; let n = 0; for (const g of this.near) if (g.seen && g.d < 190) n++;
   if (n >= 2) return { v: 0.75, tol: 9 };                    // 人多：先開再衝
   return f.los && f.d < 110 && f.hpe > 45 && this.plan.id !== 'retreat' ? { v: 0.4, tol: 9 } : null;
 };
@@ -166,7 +170,7 @@ P.impHold = function (now, f) {
   }
   if (this.busy || this.muted || m.wardTo > now || this.ready.indexOf(k) < 0 || now < I.quit + 1.2 || now < (this.castNext || 0) || (m.fl & FL.SWING) || (this.prev & bit) || (this.intent && this.intent.sent) || now < I.laneAt || this.plan.id === 'retreat') return false;
   I.laneAt = now + 0.15; const s = this.impLane(k, now); if (!s || s.v < START) return false;
-  const c = CH.skillOfKind(m.c, 'rage'); if (c && this.ready.indexOf(c) >= 0 && s.n >= 2 && this.press(SLOT[c.slot])) { I.laneAt = now + 0.35; return true; }      // 掃得到兩個人以上：先暴怒
+  const c = CH.skillOfKind(m.c, 'rage'); if (c && this.ready.indexOf(c) >= 0 && s.n >= 2 && !this.impRoarWorth() && this.press(SLOT[c.slot])) { I.laneAt = now + 0.35; return true; }      // 掃得到兩個人以上：先暴怒（龍吼值得放、又和暴怒同一格的時候留給龍吼）
   this.intent = null; this.bits |= bit; I.at = now; this.look2(s.a, s.d, 9); this.stats.igWind = (this.stats.igWind || 0) + 1; return true;
 };
 
@@ -175,7 +179,8 @@ P.impFans = function (r, half, a) { let n = 0; for (const g of this.near) if (g.
 P.impBackWall = function (f, a, d) { return !!this.look.map.raycast(f.x, f.y, f.x + Math.cos(a) * d, f.y + Math.sin(a) * d); };
 P.impStance = function (f, now) {
   const c = this.look.me.c, up = (kind) => { const k = CH.skillOfKind(c, kind); return k && this.mineCd(kind) < 0.1 ? k : null; }, J = this.unarmed ? null : up('javelin'), N = up('lean'), D = up('dragonroar'); let a = 0, b = 0;
-  if (!this.unarmed && up('onrush')) a += f.d < 200 ? 0.35 : 0.1; if (up('rage') && f.d < 130) a += 0.35; if (up('bastion')) a += f.d < 90 ? 0.3 : this.tm.on ? 0.2 : 0.05;
+  const crowd = D && this.impFans(D.range - 15, 1.2, f.ang) >= 2, oneC = this.impSame('rage', 'dragonroar');      // V0.73.1：暴怒、龍吼同一格——被圍的時候 C 只算龍吼那一套
+  if (!this.unarmed && up('onrush')) a += f.d < 200 ? 0.35 : 0.1; if (up('rage') && f.d < 130 && !(oneC && crowd)) a += 0.35; if (up('bastion')) a += f.d < 90 ? 0.3 : this.tm.on ? 0.2 : 0.05;
   if (J && f.los && f.d > 130) b += f.d > 180 || f.arm.gun ? 0.9 : 0.5; if (N && f.d < 90) b += this.impBackWall(f, f.ang, 62) ? 0.75 : 0.3; if (D && f.d < 170) { const n = this.impFans(D.range - 15, 1.2, f.ang); b += n >= 2 ? 1 : this.hpf < 0.5 ? 0.5 : 0.35; }
   return b > a + 0.15 ? 1 : a > b + 0.15 ? 0 : this.set;
 };
@@ -183,7 +188,8 @@ P.impCaneUp = function (now) { return this.im.cane > now - 0.2; };      // 剛�
 P.impCaneGo = function (now, f) {
   const m = this.look.me, k = CH.skillOfKind(m.c, 'javelin'), I = this.im; if (!k || this.unarmed || k.set !== this.set || !f || !f.on || !f.seen || !f.los || !this.hittable(f)) return false;
   if (this.busy || this.muted || m.wardTo > now || this.ready.indexOf(k) < 0 || now < I.caneNo + 1 || now < (this.castNext || 0) || (m.fl & FL.SWING) || (this.prev & SLOT[k.slot]) || (this.intent && this.intent.sent)) return false;
-  const gap = f.arm.gun ? 90 : f.arm.R + 75; if (f.d < Math.max(gap, f.still > 1 ? 40 : 100) || f.d > k.range - 25) return false;
+  const gap = f.arm.gun ? 90 : f.arm.R + 75, keep = this.impSame('javelin', 'bastion') && this.mineCd('bastion') < 0.1 && !f.arm.gun ? 150 : 0;      // V0.73.1：和牢不可破同一格——對手還近就不擲，Q 留著解控制
+  if (f.d < Math.max(gap, keep, f.still > 1 ? 40 : 100) || f.d > k.range - 25) return false;
   for (const g of this.near) if (g !== f && !g.arm.gun && g.d < 80) return false;      // 有人貼著
   this.intent = null; this.bits |= SLOT[k.slot]; I.cane = now; this.look2(f.ang, f.d, 9); this.stats.igAim = (this.stats.igAim || 0) + 1; return true;
 };
@@ -216,7 +222,7 @@ P.impFan = function (e, f, t) {
 // ---------------------------------------------------------------- 站位
 P.impPlan = function (f, pl, now) {
   const m = this.look.me;
-  if (m.c.seethe && (m.vow > 0 || (m.vow === 0 && m.hp < m.max * 0.45)) && (pl.id === 'retreat' || pl.id === 'poke' || pl.id === 'kite' || pl.id === 'wait') && !(f.t.rageTo > now) && f.d < 200) { pl.id = 'press'; pl.band = [6, this.arm.R - 3]; pl.sprint = 1; this.stats.igDare = (this.stats.igDare || 0) + 1; }      // V0.68.1：倒下之前還有一條命，照打
+  if (m.c.seethe && (m.vow > 0 || (m.vow === 0 && m.hp < m.max * 0.45)) && (pl.id === 'retreat' || pl.id === 'poke' || pl.id === 'kite' || pl.id === 'wait') && !(f.t.rageTo > now) && f.d < 280) { pl.id = 'press'; pl.band = [6, this.arm.R - 3]; pl.sprint = 1; pl.wB = 0.3; pl.wG = Math.max(pl.wG, 1); pl.wR = Math.min(pl.wR, 0.6); pl.cover = 0; this.stats.igDare = (this.stats.igDare || 0) + 1; }      // V0.68.1：倒下之前還有一條命，照打（V0.73.1：撤退時設的往後躲、找掩護的權重也改回來，不然嘴上照打、腳還在退）
   if (pl.id === 'last' || pl.id === 'retreat') return;
   if (f.los && f.arm.gun && f.d > this.arm.R + 6 && f.d < f.arm.R + 20 && !f.arm.circle) this.brace = now + 0.35;      // 走過去的路上把盾舉著
   pl.wR *= 0.8;

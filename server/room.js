@@ -205,6 +205,7 @@ class Room {
     this.minPlayers = this.mode.minPlayers || 2;
     this.radio = this.legacy || this.mode.story ? null : new Radio(this);      // V0.35：隊友之間傳話的線路（server/radio.js）；V0.42 起一開始就有，真人也會說話
     this.orders = this.radio ? new Orders(this, this.radio) : null;            // V0.42：真人的標記、輪盤、隊長（server/orders.js）
+    this.picking = 0; this.draft = null; this.lates = [];      // V0.72：選角階段（server/draft.js）
     this.nb = 0; this.shut = '';       // V0.22：補位的電腦幾個（不佔真人的人數）；shut = 房間要關了（限時活動結束），給大家看的話
     this.heist = null;                 // 偷禮物模式（V0.22）才有的東西：禮物、煙囪
     this.casino = this.mode.casino && !this.legacy ? new Casino(this, this.mode.casino) : null;      // V0.56 賭場：門禁、只傳附近的人（server/casino.js）
@@ -283,7 +284,8 @@ class Room {
   }
 
   // 人數都只算真人（和電腦對手），不算喪屍、不算偷禮物模式補位的電腦（V0.22）
-  get size() { return this.players.size - this.nz - this.nb; }
+  // V0.72：還在選角、等一下要進場的人（picking，server/draft.js）也佔一個位子
+  get size() { return this.players.size - this.nz - this.nb + this.picking; }
   get full() { return this.size >= this.maxPlayers; }
   get liveCount() { let n = 0; for (const p of this.players.values()) if (!p.gone && !p.zb && !p.fill) n++; return n; }
 
@@ -399,7 +401,7 @@ class Room {
   addPlayer(socket, name, o) {
     o = o || {};
     if (this.full && !o.npc && !o.fill) return null;
-    const team = this.sides ? (o.fill || o.npc ? o.team || 0 : this.sides.enter()) : 0;      // V0.22：先分隊（位子滿了就請一個電腦離開）
+    const team = this.sides ? (o.fill || o.npc ? o.team || 0 : this.sides.enter(o.team)) : 0;      // V0.22：先分隊（位子滿了就請一個電腦離開）
     // 喪屍（V0.9，o.npc = 角色 id）：編號由 Horde 給（maxPlayers + 1 起跳），配置直接是那個角色、沒有裝備和投擲物
     const id = o.npc ? o.zid : this.freeIds.pop();
     const free = this.legacy && !o.loadout && !o.npc;
@@ -1805,12 +1807,12 @@ class Room {
     p.acc.wu.charskill = (p.acc.wu.charskill || 0) + 1;
     const f = this.findGrabTarget(p, k, this.rewindTicks(p)), q = f.target;
     if (!q) {
-      p.ccd[u] = now + k.whiffCooldown;
+      p.ccd[cdKey(k, slot)] = now + k.whiffCooldown;
       p.lockUntil = now + CFG.ACT_LOCK;
       this.events.push(['cs', p.id, 6, f.blocked ? f.blocked.id : 0, slot, u]);
       return;
     }
-    p.ccd[u] = now + k.cooldown;
+    p.ccd[cdKey(k, slot)] = now + k.cooldown;
     const n = k.bites, dmg = Math.round(q.maxHp * k.hpFrac) + k.damageAdd, heal = Math.round(p.maxHp * k.heal);
     const part = (total, i) => { const each = Math.floor(total / n); return i === n - 1 ? total - each * (n - 1) : each; };
     const cfg = { hitTimes: [], damages: [], heals: [], duration: k.duration, holdDist: k.holdDist, w: charW(slot), pure: !!k.pure, nobonus: true };
@@ -2062,7 +2064,7 @@ class Room {
     if (p.ride && !k.mounted) this.dismount(p, now, 2);  // V0.11：騎乘中放的不是「騎著放」的技能——先下馬
     if (k.kind === 'behead') return this.startBehead(p, slot, k, now, ev);      // 連斬（V0.11，server/dullahan.js）
     if (Lure.LURE_KINDS[k.kind]) return this.startLure(p, slot, k, now, ev);    // 魅魔的六種技能（V0.12，server/succubus.js）
-    p.ccd[u] = now + k.cooldown;
+    p.ccd[cdKey(k, slot)] = now + k.cooldown;
     if (p.invulnUntil > now) p.invulnUntil = now;        // 一出招就失去重生無敵
     p.acc.wu.charskill = (p.acc.wu.charskill || 0) + 1;
     if (k.kind === 'dash') {
@@ -2101,7 +2103,7 @@ class Room {
       ev(1, 0);
       this.launchGlob(p, k, now, slot);
     } else if (k.kind === 'onslaught') {                 // 超速進擊（V0.7.2）：自動舉盾、加速、攻擊鍵改成盾擊；時間到才開始冷卻（endOnslaught）
-      p.ccd[u] = now + k.duration + k.cooldown;
+      p.ccd[cdKey(k, slot)] = now + k.duration + k.cooldown;
       p.od = { until: now + k.duration, k, slot, uid: u };
       p.reloadEnd = 0; p.swing = null; p.bashAt = now;
       if (p.focus) this.endFocus(p, 0);
@@ -2150,7 +2152,7 @@ class Room {
     if (p.altPressT >= h.t0) { p.altPressT = -1; this.cancelCharHold(p, now, true); return; }
     if ((p.bits & SLOT_BITS[h.slot]) && now - h.t0 < k.maxHold) return;
     p.chold = null; p.kPressT[h.slot] = -1;
-    p.ccd[uidOf(k, h.slot)] = now + k.cooldown;
+    p.ccd[cdKey(k, h.slot)] = now + k.cooldown;
     p.lockUntil = Math.max(p.lockUntil, now + k.recover);
     if (p.invulnUntil > now) p.invulnUntil = now;
     p.acc.wu.charskill = (p.acc.wu.charskill || 0) + 1;
@@ -2162,9 +2164,9 @@ class Room {
     const h = p.chold;
     p.chold = null;
     if (!h) return;
-    const u = uidOf(h.k, h.slot);
+    const u = uidOf(h.k, h.slot), ck = cdKey(h.k, h.slot);
     p.kPressT[h.slot] = -1;
-    p.ccd[u] = Math.max(p.ccd[u], now + (h.k.cancelCooldown || 0));
+    p.ccd[ck] = Math.max(p.ccd[ck], now + (h.k.cancelCooldown || 0));
     this.events.push(['cs', p.id, 4, byKey ? 1 : 0, h.slot, u]);
   }
 
@@ -2176,7 +2178,7 @@ class Room {
     if (p.altPressT >= h.t0) { p.altPressT = -1; this.cancelHurl(p, now, true); return; }
     if (now - h.t0 < k.charge - EPS) return;
     p.hw = null; p.kPressT[h.slot] = -1;
-    p.ccd[uidOf(k, h.slot)] = now + k.cooldown;
+    p.ccd[cdKey(k, h.slot)] = now + k.cooldown;
     p.lockUntil = Math.max(p.lockUntil, now + k.recover);
     p.acc.wu.charskill = (p.acc.wu.charskill || 0) + 1;
     if (k.kind === 'rite') { this.raiseAltar(p, h, now); return; }      // 莊嚴儀式（V0.9.1）：祭壇立起來（事件在 raiseAltar 裡）
@@ -2190,9 +2192,9 @@ class Room {
     const h = p.hw;
     p.hw = null;
     if (!h) return;
-    const u = uidOf(h.k, h.slot);
+    const u = uidOf(h.k, h.slot), ck = cdKey(h.k, h.slot);
     p.kPressT[h.slot] = -1;
-    p.ccd[u] = Math.max(p.ccd[u], now + (h.k.cancelCooldown || 0));
+    p.ccd[ck] = Math.max(p.ccd[ck], now + (h.k.cancelCooldown || 0));
     this.events.push(['cs', p.id, 4, byKey ? 1 : 0, h.slot, u]);
   }
 
@@ -2519,7 +2521,7 @@ class Room {
     const o = p.od;
     if (!o) return;
     p.od = null;
-    p.ccd[o.uid] = now + o.k.cooldown;
+    p.ccd[cdKey(o.k, o.slot)] = now + o.k.cooldown;
     if (!(p.bits & IN.ALT)) p.blocking = false;
     this.events.push(['cs', p.id, 2, reason || 0, o.slot, o.uid]);
   }
@@ -5203,7 +5205,7 @@ class Room {
 }
 
 // V0.9.4：把 server/monarch.js 的函式加到 Room.prototype 上（血宴君王這一類角色的被動與技能）
-Monarch.install(Room, { EPS, DASH_STEP, angDiff, normAngle, r1, r2, uidOf, skillW });
+Monarch.install(Room, { EPS, DASH_STEP, angDiff, normAngle, r1, r2, uidOf, cdKey, skillW });
 // V0.9.5：把 server/brandmgr.js 的函式加到 Room.prototype 上（品牌經理這一類角色的被動與技能）
 Brand.install(Room, { EPS, DASH_STEP, angDiff, normAngle, r1, r2, uidOf, cdKey, skillW, charW });
 // V0.11：把 server/dullahan.js 的函式加到 Room.prototype 上（杜拉罕這一類角色的騎乘、衝撞、連斬）

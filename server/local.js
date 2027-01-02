@@ -27,6 +27,7 @@ const { cleanOptions: cleanStory } = require('./story.js');
 const Bots = require('./bots.js');
 const Levels = require('./botlevels.js');
 const Lineup = require('./lineup.js');
+const Draft = require('./draft.js');
 const { Teams } = require('./teams.js');
 
 const BOT_COUNTS = [1, 3, 5, 7, 11, 15];
@@ -139,6 +140,7 @@ class LocalServer {
     this.eventForce = opts.event || EV.force || 'auto';      // 'on' | 'off' | 'auto'
     this.now = opts.now || eventNow;
     this.room = null;
+    this.pick = null;                  // V0.72：還在選角的那一場（房間先開好、還不推進；server/draft.js）
     this.clients = new Map();          // socket.id -> { sock, player }
     this.brains = [];
     this.paused = false;
@@ -177,6 +179,7 @@ class LocalServer {
   }
 
   leaveRoom(c, keep) {
+    if (c.picker) { const m = c.picker; c.picker = null; this.pick = null; m.draft.drop(m); return; }      // V0.72：選角中離開
     if (!c.player || !this.room) { c.player = null; return; }
     if (keep) this.room.detachPlayer(c.sock.id);
     else this.room.removePlayer(c.sock.id);
@@ -221,6 +224,7 @@ class LocalServer {
         case 'caps': fn({ ok: true, testChars: !!(data && typeof data === 'object' && data.tk), solo: true, codeSet: true, events: this.events(), adminSet: true, admin: c.admin === true }); return;      // 單機：網址有 test 就開放測試用角色（只有自己和電腦對手）
         case 'join': this.join(c, data, fn); return;
         case 'leave': this.leaveRoom(c, false); fn({ ok: true }); return;
+        case 'pk': if (c.picker) c.picker.draft.take(c.picker, data); return;      // V0.72 選角
         case 'i': if (c.player && this.room) this.room.onInput(c.player, data); return;
         case 'w': if (c.player && this.room) this.room.onSwitch(c.player, data); return;
         case 'r': if (c.player && this.room) this.room.onReload(c.player); return;
@@ -248,7 +252,7 @@ class LocalServer {
   }
 
   join(c, data, fn) {
-    if (c.player) { fn({ ok: false, error: '已經在房間裡了' }); return; }
+    if (c.player || c.picker) { fn({ ok: false, error: '已經在房間裡了' }); return; }
     if (data !== undefined && data !== null && typeof data !== 'object') { fn({ ok: false, error: '格式不正確' }); return; }
     data = data || {};
     const name = cleanName(data.name);
@@ -276,23 +280,34 @@ class LocalServer {
     const room = new Room('solo' + (this.roomSeq++), { maxPlayers: story ? 1 : MAX_PLAYERS, mode, map: mapId, boss: data.boss, story, hooks: { onCasino: (pid, d) => { try { localStorage.setItem(CASINO_KEY, JSON.stringify(d)); } catch (e) { /* 無痕模式：不存 */ } } },
       level: this.level, mate: this.mateLevel, team: Teams.sizeFor(MODES.get(mode), this.botCount), eventOpen: () => this.modeOpen(mode) });   // 每一場一個新編號：舊的重連金鑰不會接到新的一場
     room.solo = { bots: this.botCount, level: this.level, mate: this.mateLevel };
-    this.room = room; this.brains = [];
     const loadout = Loadout.normalize(data.loadout && typeof data.loadout === 'object' ? data.loadout : null, { testChars: !!data.tk });
+    // V0.72：先選角（劇本的角色是固定的，跳過）。選好了 server/draft.js 才叫 enter()
+    if (data.pick && !story) {
+      this.room = null; this.brains = []; this.pick = room;
+      const m = { sock: c.sock.peer, name, loadout, tests: !!data.tk, enter: (q, mates) => { c.picker = null; this.pick = null; const res = this.enter(c, room, name, q.loadout, data, mates, q.team); q.player = c.player; return res.ok ? res : null; } };
+      c.picker = m; fn({ ok: true, pick: Draft.open(room, m, { level: this.level, mate: this.mateLevel, bots: this.botCount, rnd: this.rnd }) }); return;
+    }
+    fn(this.enter(c, room, name, loadout, data));
+  }
+
+  // 進場。mates、team（V0.72）：選角的時候講好的電腦隊友（沒有就照原本的抽）、哪一隊
+  enter(c, room, name, loadout, data, mates, team) {
+    const story = room.story; this.room = room; this.brains = [];
     const rk = randKey(this.rnd);
-    const p = room.addPlayer(c.sock.peer, name, { loadout, pid: null, rk });
-    if (!p) { this.closeRoom(); fn({ ok: false, error: '建立對戰失敗' }); return; }
+    const p = room.addPlayer(c.sock.peer, name, { loadout, pid: null, rk, team });
+    if (!p) { this.closeRoom(); return { ok: false, error: '建立對戰失敗' }; }
     c.player = p;
     if (story) room.story.onMessage(p, ['ending', data.story && data.story.ending]);      // 結尾過場的設定（同 server/index.js）
     if (room.sides) room.sides.sync();                   // V0.22 兩隊對抗：補位的電腦由房間自己管（server/teams.js），每一隊的人數照大廳選的電腦數量
     else if (room.casino) { room.casino.enter(p, { test: true }); try { room.casino.member(p, JSON.parse(localStorage.getItem(CASINO_KEY) || 'null')); } catch (e) { /* 沒有存過 */ } }      // V0.56 賭場：沒有電腦對手；單機要加 ?test 才進得來，所以一定可以調會員等級試走
-    else if (!story) this.addBots(this.botCount);
-    fn(Object.assign({ ok: true, id: p.id, room: room.id, name, max: room.maxPlayers, tick: room.tick, tickRate: CFG.TICK_RATE,
-      version: CFG.VERSION, rk, solo: { bots: this.bots, level: this.level, mate: this.mateLevel } }, room.info(p)));
+    else if (!story) this.addBots(this.botCount, room.coop ? mates : null);
+    return Object.assign({ ok: true, id: p.id, room: room.id, name, max: room.maxPlayers, tick: room.tick, tickRate: CFG.TICK_RATE,
+      version: CFG.VERSION, rk, solo: { bots: this.bots, level: this.level, mate: this.mateLevel } }, room.info(p));
   }
 
   get bots() { return this.room && this.room.sides ? this.room.sides.bots.length : this.brains.length; }
 
-  addBots(n) {
+  addBots(n, as0) {
     const room = this.room;
     const names = Bots.NAMES.slice();
     for (let i = names.length - 1; i > 0; i--) { const j = Math.floor(this.rnd() * (i + 1)); const t = names[i]; names[i] = names[j]; names[j] = t; }
@@ -300,9 +315,9 @@ class LocalServer {
     // V0.49：夢魘隊友看隊上缺什麼定位來挑角色（喪屍、Boss）
     const mates = room.coop && Levels.picks(this.mateLevel) ? Bots.ARCHETYPES.map((a, i) => i).filter((i) => room.mode.id !== 'boss' || Bots.ARCHETYPES[i].boss !== false).map((i) => [this.rnd(), i]).sort((a, b) => a[0] - b[0]).map((q) => q[1]) : null, have = [...room.players.values()].filter((p) => !p.zb).map((p) => ({ c: p.chr.id }));
     for (let i = 0; i < n && !room.full; i++) {
-      const seat = mates ? Lineup.pick(mates, have, n) : -1, as = seat >= 0 ? Bots.loadoutOf(seat) : null; if (as) have.push({ c: as.c });
+      const seat = mates ? Lineup.pick(mates, have, n) : -1, pal = as0 && as0[i], as = pal ? pal.loadout : seat >= 0 ? Bots.loadoutOf(seat) : null; if (as) have.push({ c: as.c });
       const sock = { id: 'bot-' + (i + 1), emit() {} };
-      const name = Bots.NAME_PREFIX + (names[i % names.length] || ('電腦' + (i + 1)));
+      const name = pal ? pal.name : Bots.NAME_PREFIX + (names[i % names.length] || ('電腦' + (i + 1)));
       const p = room.addPlayer(sock, name, { loadout: as || Bots.pickLoadout(this.rnd, start + i, room.mode.id), pid: null, rk: null });
       if (!p) break;
       this.brains.push(Levels.make(room, p, room.coop ? this.mateLevel : this.level, this.rnd));      // V0.32：合作的模式（喪屍、Boss）裡電腦是隊友
@@ -312,6 +327,7 @@ class LocalServer {
   // 推進一個 tick：電腦對手先決定這一刻的操作 → 房間模擬 → 把快照送給前端
   step() {
     const room = this.room;
+    if (this.pick) { try { Draft.tick(this.pick, 1 / CFG.TICK_RATE); } catch (e) { this.report(e); } return; }      // V0.72：還在選角，房間不推進
     if (!room) return;
     if (this.undecided) this.tight = 90; else if (this.tight > 0) this.tight--;      // 模擬的時候還有人沒想好 = 空檔不夠用：接下來 3 秒改回自己安排（early）
     if (this.light > 0) this.light--;
@@ -341,7 +357,7 @@ class LocalServer {
   // 依實際經過的時間推進（瀏覽器的計時器用）；卡太久就放棄追趕，不會一次衝很多 tick
   // spare = 瀏覽器會在空檔叫 think()：平常就不用在這裡先想
   advance(ms, spare) {
-    if (this.paused || !this.room) { this.acc = 0; return 0; }
+    if (this.paused || !(this.room || this.pick)) { this.acc = 0; return 0; }
     this.acc += ms;
     if (this.acc > STEP_MS * 8) this.acc = STEP_MS * 8;
     // 畫面跟不上（最近一秒左右，八幀裡有一幀以上晚到）：接下來 20 秒夢魘少想一點，之後再試試看。只看裝置快慢，每個夢魘都一樣，和場上發生什麼事無關
