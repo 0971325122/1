@@ -430,6 +430,7 @@
   function drawWeapon(e, v, now, x, y) {
     var fl = e.fl, a = e.aim, flip = Math.cos(a) < 0, side = flip ? -1 : 1, spr, hold, rot = a, st, k;
     var act = e.act, ck;
+    if (PA.Trench && PA.Trench.mans(e.id)) return;                  // V0.73：兩隻手都在重機槍上
     if (PA.Quartet && PA.Quartet.owns(charOf(e), e.w)) return;      // V0.37：武器畫在角色圖裡，長兵器和手上的光在 quartet.js 的 over()
     if (W[e.w] && (W[e.w].body || W[e.w].staff || W[e.w].maw) && (charOf(e).look.tall || charOf(e).look.knight)) return;      // V0.12：暴食的渴望（maw）的巨口是射出去的，手上不畫東西      // 拳腳（V0.9.2）、食腐者之王的黑杖、巨錘（V0.9.5）：動作和武器直接畫在 48×48 的角色圖裡
     handCol = charOf(e).look.skin || SKIN;
@@ -1619,6 +1620,7 @@
       if (MAP.theme === 'yule' && PA.Yuletown) PA.Yuletown.ground(g, cam, View.w, View.h, now);      // 聖誕街區（V0.22）：彩燈、樹頂的星星、煙囪的火
       if (MAP.casino && PA.Casino) PA.Casino.ground(g, cam, View.w, View.h, now, st.ents, function (q) { var vq = st.vis[q.id]; if (vq) drawPlayer(q, vq, now); });      // 賭場（V0.56）：會動的擺設、門、帶路的箭頭
       if (MAP.tokyo && PA.Tokyo) PA.Tokyo.ground(g, cam, View.w, View.h, now);      // 東京（V0.60）：螢幕看板、倒影、行人、電車、墜落的影子
+      if (MAP.trench && PA.Trench) PA.Trench.ground(g, cam, View.w, View.h, now);      // 戰壕（V0.73）：新的彈坑、落點的紅圈、槍架
       if (MAP.opera && PA.OperaHouse) PA.OperaHouse.ground(g, cam, View.w, View.h, now);      // 歌劇院（V0.54）：燭火、水晶燈掉下來之後變暗、影子、殘骸
       if (PA.Gilded) PA.Gilded.drawGround(g, cam, now, st.ents);       // 金色預警、地裂（V0.9.5）
       if (PA.WildHunt) PA.WildHunt.drawGround(g, cam, now);            // 馬蹄印、荊棘形的斬痕（V0.11）
@@ -1749,6 +1751,7 @@
       if (MAP.theme === 'yule' && PA.Yuletown) PA.Yuletown.over(g, cam, View.w, View.h, now);      // 飄雪（V0.22）
       if (MAP.casino && PA.Casino) PA.Casino.over(g, cam, View.w, View.h, now, st.selfEnt, st.ents, function (q) { var vq = st.vis[q.id]; if (vq) drawPlayer(q, vq, now); });      // 賭場（V0.56）：大吊燈、霓虹字
       if (MAP.tokyo && PA.Tokyo) PA.Tokyo.over(g, cam, View.w, View.h, now);      // 東京（V0.60）：雨、紅光、掉下去的人
+      if (MAP.trench && PA.Trench) PA.Trench.over(g, cam, View.w, View.h, now);      // 戰壕（V0.73）：重機槍、炮彈、爆炸、陰天和照明彈
       if (MAP.opera && PA.OperaHouse) PA.OperaHouse.over(g, cam, View.w, View.h, now, st.selfEnt);      // 歌劇院（V0.54）：布幕、水晶燈、碎玻璃、耐久條
       if (PA.Allure) PA.Allure.drawTop(g, cam, now, st.ents);          // 飛吻、鞭痕、愛心與黑羽、影手、光束（V0.12）
       if (PA.Story && PA.Story.themed(MAP)) PA.Story.over(g, cam, View.w, View.h, now);        // 關隘（V0.13）：屋頂、煙、霧、光、飄雪
@@ -1801,6 +1804,7 @@
           if (ask) doing = ask.name;
           else if (PA.CHARACTERS.pinOfBits(e.ps)) doing = '被釘住';          // V0.9.4：血之冊封的處決演出
           else if (e.fl & FL.DOWN) doing = '被壓制';
+          else if (PA.Trench && PA.Trench.mans(e.id)) doing = '重機槍';      // V0.73
           else doing = W[e.w] ? W[e.w].name : '';
           var wn = PA.OperaHouse && PA.MAP.opera && PA.OperaHouse.hides(e) || PA.MAP.casino && PA.CasinoLaw && PA.CasinoLaw.sheathed(e.id) ? '' : ' · ' + doing;      // V0.54：戴著半邊面具的敵人只看得到名字
           var w1 = og.measureText(name).width, w2 = og.measureText(wn).width, x0 = sxp - (w1 + w2) / 2;
@@ -1817,6 +1821,7 @@
 
       FX.drawOverlay(og, toScreen, k);
       if (PA.MAP.tokyo && PA.Tokyo) PA.Tokyo.hud(og, k, o.w, o.h, cam, now);      // V0.60：出入口通往哪裡、電車還有幾秒
+      if (PA.MAP.trench && PA.Trench) PA.Trench.hud(og, k, o.w, o.h, cam, now);      // V0.73：炮擊還有幾秒、槍的熱度
       if (PA.MAP.opera && PA.OperaHouse) PA.OperaHouse.hudBar(og, k, o.w, now);      // V0.54：畫面上方的水晶燈耐久
       if (PA.BossView && st.bo) PA.BossView.overlay(og, k, cam, st.ents, st.bo, now, PA.Net ? PA.Net.myId : 0);
       if (PA.Ctf) PA.Ctf.overlay(og, k, cam, o.w, o.h, st.selfEnt);      // V0.69：指向旗子、旗台的箭頭，旗自己回去的倒數

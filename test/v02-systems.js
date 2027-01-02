@@ -841,12 +841,12 @@ function trackItems(bot) {
     }
     for (const b of crowd) b.leave();
 
-    await test('地圖資料檢查工具 tools/check-map.js：7 張地圖和活動模式專用的一張都沒有問題', async () => {
-      assert(eq(MAPS.order, ['ruins', 'city', 'warehouse', 'base', 'underground', 'opera', 'tokyo']), '地圖清單不符規格：' + J(MAPS.order));
+    await test('地圖資料檢查工具 tools/check-map.js：8 張地圖和活動模式專用的一張都沒有問題', async () => {
+      assert(eq(MAPS.order, ['ruins', 'city', 'warehouse', 'base', 'underground', 'opera', 'tokyo', 'trench']), '地圖清單不符規格：' + J(MAPS.order));
       const r = spawnSync(process.execPath, ['tools/check-map.js'], { cwd: H.ROOT, encoding: 'utf8', timeout: 20000 });
       const lines = r.stdout.split('\n').filter((l) => /problems \d+/.test(l));
       assert(r.status === 0, '結束代碼應該是 0，實際 ' + r.status + '：' + r.stderr);
-      assert(lines.length === 8 && lines.every((l) => / problems 0$/.test(l.trim())), '應該有 8 行 problems 0（七張地圖加偷禮物專用的一張，V0.22）：\n' + r.stdout);
+      assert(lines.length === 9 && lines.every((l) => / problems 0$/.test(l.trim())), '應該有 9 行 problems 0（八張地圖加偷禮物專用的一張，V0.22）：\n' + r.stdout);
       assert(MAPS.order.every((id, i) => lines[i].indexOf(id + ' ') === 0), '輸出的地圖順序不對');
       assert(r.stderr === '', '不該有錯誤輸出：' + r.stderr);
       return '結束代碼 0；' + lines.map((l) => l.split(' ')[0] + ' problems 0').join('、');

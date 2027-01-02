@@ -39,7 +39,7 @@ class Clash extends Teams {
     return (t ^ this.flip) ? s.slice(s.length - n) : s.slice(0, n);
   }
   spot(p) {
-    const room = this.room, map = room.map, open = room.match.state !== 1 || room.time - room.match.startedAt < 1, list = open ? this.half(p.team) : map.spawns;
+    const room = this.room, map = room.map, open = room.match.state !== 1 || room.time - room.match.startedAt < 1, list = open || map.homes ? this.half(p.team) : map.spawns;
     let best = list[0], bs = -Infinity;
     for (const s of list) {
       let foe = 1e9, pal = 1e9, any = 1e9, seen = false;

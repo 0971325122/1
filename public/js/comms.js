@@ -501,6 +501,7 @@
   function mapBase() {
     var M = PA.MAP, O = area(), kk = M.id + O.x + ',' + O.y; if (baseOf === M && base && base.kk === kk) return base; var w = Math.round(O.w / 8), h = Math.round(O.h / 8), c = doc.createElement('canvas'), g, x, y, v, o; c.width = w; c.height = h; g = c.getContext('2d');
     g.fillStyle = '#1b1922'; g.fillRect(0, 0, w, h);
+    if (M.trench && PA.Trench) for (y = 0; y < h; y++) for (x = 0; x < w; x++) { g.fillStyle = PA.Trench.tint(x * 8 + 4, y * 8 + 4); g.fillRect(x, y, 1, 1); }      // V0.73
     if (M.circleBlocked) for (y = 0; y < h; y++) { o = -1; for (x = 0; x <= w; x++) { v = x < w && M.circleBlocked(O.x + x * 8 + 4, O.y + y * 8 + 4, 3); if (v && M.gapAt(O.x + x * 8 + 4, O.y + y * 8 + 4)) { v = false; g.fillStyle = '#0a1026'; g.fillRect(x, y, 1, 1); } if (v && o < 0) o = x; else if (!v && o >= 0) { g.fillStyle = '#625e72'; g.fillRect(o, y, x - o, 1); o = -1; } } }
     baseOf = M; c.kk = kk; return (base = c);
   }
@@ -535,6 +536,7 @@
       stamp(g, m.mark, f, X(m.x), Y(m.y), s);
     }
     if (PA.Ctf) PA.Ctf.drawMap(g, X, Y, s, t);                               // V0.69：旗台、兩面旗
+    if (M.trench && PA.Trench) PA.Trench.drawMap(g, X, Y, s, t);           // V0.73：坦克、兩挺機槍、正在落下的炮彈
     if (M.tokyo && PA.Tokyo) PA.Tokyo.drawMap(g, X, Y, s, t);              // V0.60：出入口、電車
     if (EN) EN.drawMap(g, X, Y, s, t);                                       // V0.47：指揮台、中板報的位置、急板的殘血
     if (me) dot(me.x, me.y, (Math.floor(t * 2) & 1) ? '#ffe9a0' : '#f2c037', d + (s > 1 ? 1 : 0));

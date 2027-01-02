@@ -11,7 +11,7 @@
 const path = require('path'), { spawn } = require('child_process');
 function one(C, who, n, lv, seed, g, swap) {
   const { G, Lv, seeded, gearOf, everyone } = C, R = seeded(seed * 7919 + g * 104729 + (swap ? 1 : 0)), S = seeded(seed * 31 + g * 977); Math.random = R;
-  const maps = G.MAPS.order.filter((m) => m !== 'tokyo' && m !== 'opera'), room = new G.Room('clash', { maxPlayers: 16, mode: 'clash', map: maps[g % maps.length], hooks: {}, team: 0, testHooks: true }), K = room.sides; K.sync = () => {};
+  const maps = G.MAPS.order.filter((m) => m !== 'tokyo' && m !== 'opera' && m !== 'trench'), room = new G.Room('clash', { maxPlayers: 16, mode: 'clash', map: maps[g % maps.length], hooks: {}, team: 0, testHooks: true }), K = room.sides; K.sync = () => {};
   const must = process.env.MUST ? process.env.MUST.split(',') : [], pool = everyone.filter((c) => c !== who && !must.includes(c)), take = () => pool.splice(Math.floor(S() * pool.length), 1)[0], rest = must.slice(0, n - 1); while (rest.length < n - 1) rest.push(take());
   const foil = take(), kit = Math.floor(S() * 6), P = [];
   for (let i = 0; i < n; i++) for (const s of i % 2 ? [1, 0] : [0, 1]) {

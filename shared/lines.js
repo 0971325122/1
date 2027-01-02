@@ -183,7 +183,12 @@
     { id: 'flagged', saw: '旗被拿了', u: 5, life: 4, mark: 'warn' },
     { id: 'gotflag', saw: '我拿到旗了', u: 5, life: 4, mark: 'flag' },
     { id: 'shield', saw: '護送我', u: 5, life: 4, mark: 'help' },
-    { id: 'flagdown', saw: '旗掉了', u: 5, life: 3, mark: 'warn' }
+    { id: 'flagdown', saw: '旗掉了', u: 5, life: 3, mark: 'warn' },
+    // ---- V0.73 戰壕（server/mind-trench.js）：炮擊要來了、敵人的機槍過熱、有人在用機槍掃、他們的機槍沒有人 ----。句子是使用者寫的
+    { id: 'barrage', saw: '炮擊來了', u: 5, life: 4, mark: 'warn' },
+    { id: 'gunhot', saw: '機槍過熱了', u: 5, life: 3, mark: 'play' },
+    { id: 'pingun', saw: '壓住機槍', u: 4, life: 4, mark: 'focus' },
+    { id: 'takegun', saw: '搶他們的機槍', u: 4, life: 4, mark: 'flag' }
   ];
   /*
    * 輪盤（V0.42）：每一頁有哪幾句，照順時針排，第一個在正上方。隊長的指令頁後面會再接上「現在用得出來的戰術」（最多 TACTS 個，代號由伺服器給）。
@@ -268,6 +273,7 @@
     last: '跑不掉了，能換多少換多少', evade: '躲開他', deny: '跑遠一點，不讓他得利', cut: '截住要跑的人', feint: '假裝要退', break: '打破結界', lure: '引他踩陷阱', ride: '騎馬去撞他', lamp: '把水晶燈打下來', lamplure: '引他走到水晶燈底下', lampset: '先把水晶燈打殘', finish: '收尾', escort: '跟著隊友', flank: '繞到他側面', lurk: '躲起來等他進來', lead: '引他過來', fake: '一起假裝撤退', behind: '躲在隊友後面打', shield: '舉盾走在前面', relief: '退到隊友後面換手', strike: '照戰術一起上', hold: '先等大家到位', spare: '留給隊友收', spread: '散開，不站在一起', guard: '守住入口', hunt: '去有動靜的地方',
     loot: '去拿補給', gift: '去拿禮物', carry: '把禮物背回家', deliver: '送禮物', aid: '去幫隊友', follow: '跟著隊長', post: '守在隊長說的地方', push: '跟著隊友一起上', guide: '陪隊友去他想去的地方', ward: '守在隊友旁邊', gather: '跟隊友會合', cover: '斷後，讓隊友先走', join: '去隊友說的地方', sneak: '偷偷靠近', scout: '到處找人', swap: '換打別人', camp: '一起到補給旁邊整隊',
     frun: '把旗帶回家', fmate: '扛著旗，先去找隊友', fwait: '在旗台等我們的旗回來', ftouch: '去碰掉在地上的旗', fhunt: '追扛旗的人', fescort: '陪著扛旗的隊友', fguard: '守旗台', ftake: '去拿對方的旗', fheal: '回旗台旁邊回血',      // V0.69（奪旗）
+    shelter: '躲炮擊', mangun: '去操作機槍', gunning: '操作機槍',      // V0.73（戰壕）
     stay: '先不跟進去', probe: '先在外面試探', ambush: '守著等他過來', jump: '趁他沒發現偷襲'
   };
   const TRIG = {
@@ -288,6 +294,7 @@
     mate: '隊友需要我', told: '隊友說的', maybe: '隊友也只是猜的', called: '我叫大家一起退', fix: '照上次跟他打的結果', soon: '隊友快到了', alone: '一個人打不贏', sure: '人到齊再打比較穩', still: '他現在動不了', strong: '他現在正強', fed: '死給他會讓他變強', near: '離得近', close: '差不多，選有退路的', keep: '沒有新情況，照原本的', far: '太遠', safe: '打不到我', slow: '傷害不高', job: '講好由我來', carrier: '他背著禮物', gone: '看不到人', noexit: '跑不掉了', key: '他的關鍵招還沒交', wall: '現在打不動他', plan: '這個角色適合這樣打', trap: '陷阱就在旁邊', ring: '結界擋在中間', unarmed: '武器不在手上', chain: '連段還沒放完', shy: '他不肯過來', guise: '他以為我是別人', feast: '血宴還沒滿', clue: '有線索可以追', call: '隊友喊的', lone: '沒有隊友在旁邊，不單獨打他', free: '他現在騰不出手', ebb: '拖過去他的血宴就會掉', seal3: '身上三層咒印，等它過期', dance: '她的神龕快來了', ram: '等他從馬上下來', night: '煙囪會抓人', spare: '講好留給隊友收', walk: '護送背滿禮物的隊友', regroup: '隊友快復活了，先退回去等人到齊', pack: '一起走才不會落單', order: '隊長的指令', asked: '真人隊友說的', deal: '跟他說好先停火', lied: '他騙過我', full: '不缺東西', scout: '沒有別的線索', quick: '他剛變快，先拉開', champ: '他開了勇士歌利亞，先散開', stage: '隊友在指揮台上', smash: '拆掉敵方的指揮台', r_wait: '分工：還沒開戰，先等', r_swap: '分工：血不夠，換人站前面', r_step: '分工：前面沒有人頂，先退一步', r_far: '分工：拉開才架得起來', r_out: '分工：招交完了，先退出來', r_heal: '分工：換我退下去補血', r_up: '分工：他們少人，一起壓上去',
     r_tail: '我不會打人，跟在隊友後面', r_shield: '有人追我，躲到隊友身邊', r_serene: '他現在不吃控制，拖過這段時間', r_calm: '現在誰都控不住我，壓上去', r_medic: '隊友血少，過去治療', r_care: '血少了，往會治療的隊友靠', r_zap: '她的電擊和處決好了，拉開',      // V0.68（如意）
     r_storm: '他正強，拉開等時間過去', r_ebb: '他的強勢剛結束，反打', r_draw: '先騙他把招交出來', r_dry: '他的招交完了，趁現在', r_awe: '不正面硬闖，等他先出手', r_spent: '強勢過了，先退下來', r_nest: '開過槍，換個地方', r_vip: '守在要保護的人旁邊', r_chief: '我指揮，不接戰', r_den: '在佈置好的地方等他們來',
+    storm: '炮擊要來了', gunner: '他們在穿越無人區', lane: '機槍正對著這裡', cooling: '機槍過熱，趁現在',      // V0.73（戰壕）
     r_fishy: '可能是釣魚，不追', r_tight: '可能要挖後排，靠在一起', r_strung: '被線串住，先離開', r_safe: '領先又快結束了，守住就好', lamp: '他站在水晶燈下面', wedged: '他在拔劍', rage: '他殺紅眼了，等他冷下來', empty: '騙他揮空', echo: '他們擠在一起，用迴響開戰', absent: '現在誰都打不到我，壓上去', boon: '大家都變強了，趁現在上', notme: '她現在打不到，先停手，招留著', moth: '蝴蝶快滿了', moths: '先把蝴蝶疊滿', spreadm: '身上有死蝶，離隊友遠點', grave: '剛死過人，別站那裡', wail: '她在哭，打斷她',
   };
   const FLIP = {

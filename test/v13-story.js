@@ -81,7 +81,7 @@ function flood(map, x0, y0) {
     return ids.length + ' 個';
   });
   await test('劇本的地圖約 70 × 46 格，不在對戰地圖的清單裡（不輪替、選不到），沒有重生點、補給、物品；每次拿到的都是各自一份', () => {
-    assert(MAPS.list.length === 7 && MAPS.order.indexOf('pass') < 0 && !MAPS.byId.pass, '不能混進對戰地圖');
+    assert(MAPS.list.length === 8 && MAPS.order.indexOf('pass') < 0 && !MAPS.byId.pass, '不能混進對戰地圖');
     const m = MAPS.get('pass'), a = MAPS.fresh('pass'), b = MAPS.fresh('pass');
     assert(m.id === 'pass' && m.W === 70 && m.H === 46 && !m.supplies.length && !m.items.length, [m.W, m.H].join('×'));
     a.setDoor('mess', true);

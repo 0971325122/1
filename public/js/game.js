@@ -389,6 +389,7 @@
       if (av) { av.punchT = t; av.punchSide = -av.punchSide || 1; av.punchFin = fin; }
     }
     if (quiet) return;
+    if (PA.Trench && PA.Trench.onHit(e, t, skill, mine && seen, id === me)) { if (att === me && id !== me && dmg > 0) { hitMark = 0.12; killMark = false; critMark = false; } return; }      // V0.73：重機槍、炮彈、鐵絲網
     if (EN && dmg > 2 && absorbed >= dmg && EN.isLead(charOfId(id))) { EN.podHit(hx, hy, dir, dmg, mine && seen, id === me, att === me); return; }      // 打在指揮台上（V0.47）：沒有人流血
     if (res === 2) { FX.sparks(hx, hy, dir + Math.PI, 8, '#cfe9ff'); Audio.play('shield', hx, hy); var rmat = matOf(id); if (FX.seen(hx, hy)) RS.add('cone', { x: hx, y: hy, r: 18, a: dir + Math.PI, half: 0.9, m: rmat ? rmat.main : 'dust', at: 0.06, t: 0.4 }); if (mine) FX.hitstop(FX.STOP.light); }      // 擋下：火花從盾面彈回去
     if (res === 2 && ML && ML.isKnight(charOfId(id))) ML.onBlock(hx, hy, dir, mine);      // V0.66：月長石盾擋下普攻——鋼的火花和悶的金屬聲
@@ -1023,6 +1024,7 @@
           if (vb && Wp.turret && KN) KN.muzzle(vb, id, x, y, list[i + 1]);      // V0.64：架在砲塔上的武器，看起來從砲口出去
           else if (vb) { vb.hx = vb.hy = undefined; if (Wp.bolt && PA.Requiem) { var bh = PA.Requiem.spot(x, y, a0, v.kMv ? 'BOLT_MOVE' : 'BOLT', 0, 'tip'); vb.hx = bh.x - vb.x; vb.hy = bh.y - vb.y; } }      // 食腐者之王的法術：看起來從杖頂飛出來（requiem.js 的 bolt）
         }
+        if (Wp.mount && PA.Trench) { PA.Trench.onShot(id, x, y, a0, t); break; }      // V0.73：架著的重機槍
         if (Wp.turret && KN && e[6] !== 3) { KN.onShot(id, wi, x, y, a0, t, bctx(quiet)); break; }      // V0.64：自動砲——砲口火光、拋殼、後座
         if (pap) {                                         // 御幣第三下散出去的五張（V0.27）
           var pev = (ent = entOf(id)) && PA.CHARACTERS.setOfBits(charOfId(id), ent.ps || 0) === 1;
@@ -1396,6 +1398,10 @@
       case 'tkd': case 'tkl': case 'tkb': case 'tkh':
         if (PA.Tokyo) PA.Tokyo.onEvent(e, t, bctx(quiet)); if (e[0] === 'tkh' && e[1] === me) camSnap = true;
         if (e[0] === 'tkl' && !isNpc(e[1])) addCorpse(e[2], e[3], 0, t, (e[1] - 1) % 16, 0, Net.roster[e[1]] ? Net.roster[e[1]].ch : 0, e[1]);
+        break;
+      // 戰壕（V0.73；事件格式在 server/trench.js）：炮擊、重機槍
+      case 'twb': case 'tww': case 'twx': case 'twg': case 'twh':
+        if (PA.Trench) PA.Trench.onEvent(e, t, bctx(quiet));
         break;
       // 歌劇院（V0.54；事件格式在 server/opera.js）：水晶燈、半邊面具
       case 'lmh': case 'lmf': case 'lmc': case 'lmw': case 'lmn': case 'hfg': case 'hfh': case 'hfb':
@@ -2340,10 +2346,12 @@
     state.nearItem = 0;
     if (PA.Casino && PA.Casino.on()) { var czp = PA.Casino.prompt(me, key); if (czp) return czp; }      // V0.56：通風口、跳下迴廊、包廂上鎖
     if (Net.me && Net.me.gq) { prompt.x = me.x; prompt.y = me.y + 34; prompt.text = key + '同意，讓 ' + nameOf(Net.me.gq[0]) + ' 把你擲出去（' + Math.ceil(Net.me.gq[1]) + '）'; prompt.color = '#f2c25a'; return prompt; }      // V0.45：伺服器也是先看這個
+    if (PA.Trench && PA.Trench.on) { var twp = PA.Trench.prompt(me, key); if (twp) return twp; }      // V0.73：重機槍（伺服器也是先看這個）
     for (i = 0; i < sups.length; i++) {
       var sp = sups[i], ddx = sp.x - me.x, ddy = sp.y - me.y; d2 = ddx * ddx + ddy * ddy;
       if ((Net.supplies & (1 << i)) && d2 <= CFG.SUPPLY_RADIUS * CFG.SUPPLY_RADIUS && d2 < best) {
         best = d2; found = true; prompt.x = sp.x; prompt.y = sp.y; prompt.text = key + '補給'; prompt.color = '#8fffb0';
+        if (MAP.trench && MAP.trench.rich.i === i) { prompt.text = key + '前線補給（生命 +' + MAP.trench.rich.heal + '、護甲 +' + MAP.trench.rich.armor + '）'; prompt.color = '#ffd65a'; }      // V0.73
       }
     }
     var cvp = !found && FN ? FN.covenant() : null;          // V0.33：被結盟的人可以剪斷盟約（旁邊有能用的補給箱時先用補給箱）
@@ -2376,6 +2384,7 @@
       var m = mouseView();
       aimPt.x = m.x + cam.x; aimPt.y = m.y + cam.y;
       aim = Math.atan2(aimPt.y - mp.y, aimPt.x - mp.x);
+      if (PA.Trench) { var twa = PA.Trench.aim(aim); PA.Trench.myAim = aim = twa; }      // V0.73：在重機槍上——準心夾在射界裡
       aimDist = Math.max(0, Math.min(2000, Math.round(Math.hypot(aimPt.x - mp.x, aimPt.y - mp.y))));   // 準心離自己多遠：全員——處刑！的落點用
       state.hurlFar = hurling(Net.myAct()) && atEdge(m); if (state.hurlFar) aimDist = 2000;      // V0.44：推到畫面邊緣 = 最遠距離（伺服器會夾回射程）
       if (DS) DS.aim(t, entOf(Net.myId), aimPt, (Input.mouse.left || !!(Touch && Touch.active && Touch.firing)) && !(OR && OR.open && !DS.drawing), Input.alt() || Input.mouse.right || !!(Touch && Touch.canceling), Input.enabled);      // V0.16：瞄準中準心在哪裡、法陣畫到哪了
@@ -2403,6 +2412,7 @@
     if (FN) FN.update(dt, t);                             // 福爾圖娜的特效（V0.33）
     if (CO) CO.update(FX.stopped ? 0 : dt, t);            // 歌利亞的特效（V0.45）
     if (PA.Ruin) PA.Ruin.update(FX.stopped ? 0 : dt, t);  // 第 4 級的毀滅之戟（V0.61）
+    if (PA.Trench) PA.Trench.update(FX.stopped ? 0 : dt, t);      // 戰壕（V0.73）
     if (PA.Tokyo) PA.Tokyo.update(FX.stopped ? 0 : dt, t, me, state.ents);      // 東京（V0.60）
     if (PA.OperaHouse) PA.OperaHouse.update(FX.stopped ? 0 : dt, t);      // 歌劇院的水晶燈（V0.54）
     if (PA.Casino) PA.Casino.update(dt, t, me);           // 賭場的門、小地圖、大地圖（V0.56）
@@ -2554,6 +2564,7 @@
     state.corpseN = 0; lastNum = {}; FX.reset(); if (PA.Ctf) PA.Ctf.reset(); if (GD) GD.reset(); if (WH) WH.reset(); if (AL) AL.reset(); if (DS) DS.reset(); if (GS) GS.reset(); if (LV) LV.reset(); if (YU) YU.reset(); if (KG) KG.reset(); if (FN) FN.reset(); if (HZ) HZ.reset(); if (PA.Clash) PA.Clash.reset(); if (CM) CM.reset(); if (OR) OR.reset(); fakes.length = 0; if (PA.BossView) PA.BossView.reset(); if (PA.Huh) PA.Huh.reset(); camSnap = true; acc = 0; hitMark = 0; zoomHold = 0;
     if (PA.Ruin) PA.Ruin.reset();
     if (PA.Tokyo) PA.Tokyo.reset();                      // V0.60
+    if (PA.Trench) PA.Trench.reset();                    // V0.73
     if (PA.OperaHouse) PA.OperaHouse.reset();            // V0.54
     if (PA.Casino && full) PA.Casino.reset();            // V0.56
     if (WY) WY.reset();                                  // V0.63

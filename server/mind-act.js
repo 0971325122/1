@@ -12,7 +12,7 @@ const { Nav, CELL } = require('./bots.js');       // 只用地圖的尋路
 const IN = CFG.IN, FL = CFG.FL, DT = CFG.DT, PR = CFG.PLAYER_R, HR = CFG.HIT_R, D2R = Math.PI / 180;
 const about = Book.about, P = Mind.prototype, SPOT = { x: 0, y: 0 };
 const DIST = [12, 20, 30, 40, 55, 70, 90, 110, 130, 150, 180, 210, 250, 300];      // 比較「在多遠的地方打」時看的幾個距離
-const AWAY = new Set(['retreat', 'kite', 'cut', 'deny', 'sneak', 'evade', 'gather', 'aid', 'flank', 'lurk', 'fake', 'behind', 'relief', 'follow', 'post', 'guide', 'ward', 'stay', 'probe', 'lamplure', 'frun', 'fmate', 'ftouch', 'fhunt', 'fescort', 'ftake', 'fheal']);                           // 這些計畫自己決定往哪裡走
+const AWAY = new Set(['retreat', 'kite', 'cut', 'deny', 'sneak', 'evade', 'gather', 'aid', 'flank', 'lurk', 'fake', 'behind', 'relief', 'follow', 'post', 'guide', 'ward', 'stay', 'probe', 'lamplure', 'frun', 'fmate', 'ftouch', 'fhunt', 'fescort', 'ftake', 'fheal', 'shelter', 'mangun']);                           // 這些計畫自己決定往哪裡走
 const NONE = {};
 const WINDOW = 3;                                                                   // 估一次交手大概幾秒
 
@@ -138,6 +138,10 @@ P.makePlan = function (now) {
     this.rival(f, pl, now, kill);                                        // V0.34.1：特別強的角色照另一套規矩（mind-rival.js）
     this.linkBand(f, pl);
     if (this.look.lamp && !AWAY.has(pl.id)) this.lampLure(f, pl, now);      // V0.54：引他走到水晶燈底下
+    if (this.look.war) {                                                    // V0.73：躲炮擊、去上機槍、不直衝有人的機槍
+      this.warPlan(f, pl, now, AWAY.has(pl.id));
+      if (pl.id === 'shelter') { if (pl.id !== was) this.stats.plans[pl.id] = (this.stats.plans[pl.id] || 0) + 1; this.settle(now, f); return; }      // 炮彈不等人：隊友說的、講好的戰術都先放一邊
+    }
     if (this.look.map.tokyo && !this.trainRide(pl, now) && !AWAY.has(pl.id)) this.towerShy(f, pl, now);      // V0.60：趕上車逃走；不追出鋼梁
     if (f.ring) this.breakRing(f, pl, now); else if (this.look.myTraps.length && !AWAY.has(pl.id)) this.lure(f, pl, now);
     // 前面的打法已經排了要走去哪裡的話，先放一邊：答應隊友的事、模式的目標、跟隊友講好的（V0.35，mind-talk.js）依序看要不要改，都不改才照原本的
@@ -216,6 +220,7 @@ P.flee = function (f, now, w) {
 P.roam = function (now) {
   const L = this.look, m = L.me, pl = this.plan; pl.id = 'roam'; pl.sprint = 0.3; this.stance = ''; if (this.tm.on && this.obeyIdle(now, pl)) return;      // V0.42
   if (this.bandWalk(null, pl, now) || this.bandIdle(now, pl)) return;                        // V0.47：指揮去登台、守台、拆台（mind-band.js）
+  if (this.look.war && this.warIdle(now, pl)) return;                                         // V0.73：炮擊快來了待在戰壕裡、去上機槍
   let g = null, gs = 0;
   const o = this.objective(now); if (this.teamGo(now, o)) return;
   if (o) { this.goTo(o.x, o.y, now); pl.id = o.id; pl.sprint = o.run === false ? 0 : 1; return; }
@@ -233,7 +238,7 @@ P.roam = function (now) {
   if (L.lamp) { const s = this.lampGoal(); if (s) { this.scout = null; this.goTo(s.x, s.y, now); pl.id = 'lampset'; return; } }      // V0.54：趁沒有人的時候先去把水晶燈打殘
   // 沒有線索：挑一個沒去過的補給點或出生點走過去
   if (!this.scout || hyp(this.scout.x - m.x, this.scout.y - m.y) < 50 || now > this.scout.until) {
-    const c = L.map.supplies.concat(L.map.spawns, L.lamp ? this.lampSpots() : []); let b = null, bv = -1e9;      // V0.54：歌劇院的大廳也常常去看看
+    const c = L.map.supplies.concat(L.map.spawns, L.lamp ? this.lampSpots() : [], L.war ? this.warSpots() : []); let b = null, bv = -1e9;      // V0.73：戰壕兩邊各守各的會遇不到人，多往中間和對面走；V0.54：歌劇院的大廳也常常去看看
     for (let i = 0; i < 6; i++) { const s = c[Math.floor(this.rnd() * c.length)], d = hyp(s.x - m.x, s.y - m.y), v = (d > 120 ? 1 : 0) - Math.abs(d - 300) / 300 + this.rnd() * 0.6 - (this.wary(s.x, s.y, now) ? 2 : 0); if (v > bv) { bv = v; b = s; } }
     this.scout = { x: b.x, y: b.y, until: now + 12 };
   }

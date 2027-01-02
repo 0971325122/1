@@ -202,6 +202,7 @@ const SPECIAL = {      // [跟開打比，好處乘多少、風險乘多少, 原
   wait: [0.1, 0.1, (M, f) => (f.ring && !(f.t.fl & FL.INVULN) ? 'ring' : 'wall')], break: [0.5, 0.4, 'ring'], deny: [0.2, 0.5, (M, f) => (M.load().n ? (M.load().flag ? 'flagon' : 'gift') : f.t.c.devour || f.t.c.guise || (f.t.c.passive && f.t.c.passive.killHeal) ? 'fed' : 'nocd')],
   follow: [0.8, 0.5, 'order'], post: [0.7, 0.5, 'order'], push: [1.1, 0.8, 'asked'], guide: [0.7, 0.5, 'asked'], ward: [0.8, 0.6, 'asked'],
   stay: [0.3, 0.2, 'plan'], probe: [0.6, 0.35, 'plan'], jump: [1.3, 0.8, 'plan'],      // 推理模式的做法（mind-reason.js；原因由 note1 寫成推理的那一題）
+  shelter: [0.3, 0.1, 'storm'], mangun: [1.1, 0.5, 'gunner'],      // V0.73
   lure: [0.8, 0.5, 'trap'], ride: [0.9, 0.6, 'cd'], escort: [0.6, 0.4, 'mate'], flank: [0.9, 0.5, 'plan'], lurk: [0.9, 0.3, 'plan'], lead: [0.9, 0.6, 'plan'], fake: [0.9, 0.5, 'plan'], behind: [0.9, 0.5, 'plan'], shield: [0.9, 0.7, 'plan'], relief: [0.6, 0.4, 'plan'], strike: [1.3, 0.8, 'plan'], hold: [0.8, 0.4, 'plan'], spare: [0.7, 0.5, 'spare'], spread: [0.7, 0.5, 'call'], guard: [0.7, 0.6, 'job'], sneak: [0.9, 0.4, 'guise'], aid: [1, 0.7, 'mate'], cover: [0.7, 0.6, 'job'], carry: [0.9, 0.4, 'goal'], deliver: [1.2, 0.4, 'goal'], gift: [0.8, 0.5, 'goal'], loot: [0.6, 0.4, 'hp']
 };
 P.special = function (id, f, C) { const s = SPECIAL[id] || [0.8, 0.6, 'plan'], g = C.r / (C.r + 1) * s[0], q = 1 / (C.r + 1) * s[1]; return { id, gain: pct(clamp(g, 0.02, 0.98)), risk: pct(clamp(q, 0.02, 0.98)), why: [because(s[2], this, f)] }; };

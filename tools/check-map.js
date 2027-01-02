@@ -26,7 +26,7 @@ const wantAscii = asciiAt >= 0;
 const asciiId = wantAscii && args[asciiAt + 1] && args[asciiAt + 1][0] !== '-' ? args[asciiAt + 1] : null;
 
 // ---------- ASCII：地磚 + 物件（大寫）+ 重生點 @ + 物品點 * ----------
-const OBJ_CHAR = { seats: '=', stand: 'j', piano: 'J', harp: 'J', urn: 'u', throne: 'H', trunk: 'T', flat: 'F', crates: 'K', rack: 'R', statue: 'S', vanity: 'V', dress: 'D', ropes: 'o', bench: 'n', chair: 'i', column: 'P', booth: 'V', car: 'C', barrier: 'B', crate: 'K', barrel: 'O', container: 'N', sandbag: 'A', machine: 'M', pillar: 'P', supply: '$' };
+const OBJ_CHAR = { seats: '=', stand: 'j', piano: 'J', harp: 'J', urn: 'u', throne: 'H', trunk: 'T', flat: 'F', crates: 'K', rack: 'R', statue: 'S', vanity: 'V', dress: 'D', ropes: 'o', bench: 'n', chair: 'i', column: 'P', booth: 'V', car: 'C', barrier: 'B', crate: 'K', barrel: 'O', container: 'N', sandbag: 'A', tank: 'Q', stump: 't', hedgehog: 'h', ammo: 'K', stove: 'V', bunk: 'n', howitzer: 'M', tent: 'F', machine: 'M', pillar: 'P', supply: '$' };
 function ascii(MAP) {
   const rows = MAP.tiles.map(r => r.slice());
   const put = (px, py, c) => { const tx = Math.floor(px / T), ty = Math.floor(py / T); if (rows[ty] && rows[ty][tx] !== undefined) rows[ty][tx] = c; };
@@ -129,7 +129,7 @@ function checkMap(MAP, own) {
   }
 
   // 4. 補給箱：旁邊要有走得到的地面
-  if (strict && (MAP.supplies.length < SUPPLY_MIN || MAP.supplies.length > SUPPLY_MAX)) bad('SUPPLY COUNT  ' + MAP.supplies.length + ' 個（應為 ' + SUPPLY_MIN + '~' + SUPPLY_MAX + '）');
+  if (strict && !MAP.trench && (MAP.supplies.length < SUPPLY_MIN || MAP.supplies.length > SUPPLY_MAX)) bad('SUPPLY COUNT  ' + MAP.supplies.length + ' 個（應為 ' + SUPPLY_MIN + '~' + SUPPLY_MAX + '）');
   MAP.supplies.forEach((s, i) => {
     // 互動距離內（CFG.SUPPLY_RADIUS）要有走得到的取樣點，玩家才按得到 E
     let ok = false;
@@ -223,6 +223,26 @@ function checkMap(MAP, own) {
     const W2 = F[2]; for (let y = W2.y0; y <= W2.y1; y++) for (let x = W2.x0; x <= W2.x1; x++) { if (MAP.tiles[y][x] === 'V') gap++; else if (MAP.tiles[y][x] === 'X' && x > W2.x0 && x < W2.x1 && y > W2.y0 && y < W2.y1) bad('TOWER WALL  塔外面不該有牆 (' + x + ', ' + y + ')'); }
     const off = K.floors.map((f, i) => MAP.supplies.concat(MAP.items).filter(q => K.floorAt(q.x, q.y) === i).length);
     console.log('  三層：' + F.slice(0, 3).map((f, i) => f.name + ' 補給 ' + off[i]).join('、') + '；街道左右可走 ' + half.join(' / ') + ' 格、重生點 ' + cnt.join(' / ') + '；半空 ' + gap + ' 格；樓層連接 ' + K.links.length / 2 + ' 組');
+  }
+
+  // 10. 戰壕（V0.73）：左右對稱、補給三處、重生點都在第三道、每一道戰壕都有好幾個出口、機槍的位置、彈坑不在牆裡、炸滿彈坑也走得到
+  if (MAP.trench) {
+    const K = MAP.trench, W = MAP.war, wide = flood(MAP, WIDE_R, MAP.spawns), out = [0, 0, 0];
+    for (let y = 0; y < MAP.H; y++) for (let x = 0; x < MAP.W / 2; x++) if (MAP.tiles[y][x] !== MAP.tiles[y][MAP.W - 1 - x]) bad('NOT MIRRORED  地磚 (' + x + ', ' + y + ')');
+    MAP.objects.forEach(o => { if (!MAP.objects.some(q => q.type === o.type && q.y === o.y && q.w === o.w && q.h === o.h && Math.abs(q.x + q.w - (MAP.PW - o.x)) <= 1)) bad('NOT MIRRORED  物件 ' + o.type + ' (' + (o.x / T).toFixed(1) + ', ' + (o.y / T).toFixed(1) + ')'); });
+    if (MAP.supplies.length !== 3) bad('SUPPLY COUNT  ' + MAP.supplies.length + ' 個（第二道各一、中央一）');
+    MAP.supplies.forEach((s, i) => { if (i === K.rich.i ? !W.nml(s.x, s.y) : W.band(s.x, s.y) !== 1) bad('SUPPLY PLACE  #' + i + ' ' + tile(s)); });
+    MAP.spawns.forEach((s, i) => { if (W.band(s.x, s.y) !== 2) bad('SPAWN PLACE  #' + i + ' ' + tile(s) + ' 不在第三道戰壕'); if (W.pitAt(s.x, s.y) >= 0) bad('SPAWN IN CRATER  #' + i); });
+    for (let y = 1; y < MAP.H - 1; y++) for (let x = 1; x < MAP.W / 2; x++) if (MAP.tiles[y][x] === 'l') { const b = W.band(x * T + 8, y * T + 8); if (b >= 0) out[b]++; if (MAP.circleBlocked(x * T + 8, y * T + 8, R)) bad('LADDER BLOCKED  (' + x + ', ' + y + ')'); }
+    out.forEach((n, i) => { if (n < 6) bad('FEW EXITS  ' + K.lines[i].name + ' 的木梯只有 ' + n / 2 + ' 道'); });
+    K.guns.forEach((g, i) => {
+      if (MAP.circleBlocked(g.sx, g.sy, R)) bad('GUN SEAT BLOCKED  #' + i); else if (!wide.at(g.sx - Math.cos(g.face) * 8, g.sy)) bad('GUN UNREACHABLE  #' + i);
+      if (W.band(g.sx, g.sy) !== 0) bad('GUN PLACE  #' + i + ' 不在第一道戰壕');
+      for (let a = -60; a <= 60; a += 10) { const t = g.face + a * Math.PI / 180, q = MAP.raycast(g.mx, g.y, g.mx + Math.cos(t) * 40, g.y + Math.sin(t) * 40); if (q) bad('GUN BLOCKED  #' + i + ' ' + a + ' 度'); }
+    });
+    K.craters.forEach((c, i) => { if (MAP.circleBlocked(c[0], c[1], 4)) bad('CRATER BLOCKED  #' + i + ' ' + tile({ x: c[0], y: c[1] })); });
+    let wire = 0, half = 0; for (let y = 1; y < MAP.H - 1; y++) for (let x = K.nml.x0; x <= K.nml.x1; x++) { if (MAP.tiles[y][x] === 'w') wire++; half++; }
+    console.log('  木梯 前線／支援／預備 各 ' + out.map(n => n / 2).join('／') + ' 道；彈坑 ' + K.craters.length + ' 個；鐵絲網 ' + wire + ' 格（無人區 ' + half + ' 格）');
   }
 
   return {

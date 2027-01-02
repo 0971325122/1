@@ -760,7 +760,12 @@
       bleed: { damage: 12, time: 3, tick: 0.5, stack: 3 }
     },
     // 斧頭點著的火（只當作傷害和擊殺的代號，weaponConfig.axefireW）
-    { id: 'axefire', name: '消防斧的火', type: 'skill', skill: 'axefire' }
+    { id: 'axefire', name: '消防斧的火', type: 'skill', skill: 'axefire' },
+    // ------------------------------------------------------------ 119 ~ 121：戰壕（V0.73，server/trench.js）：架在第一道戰壕的重機槍、迫擊炮、鐵絲網
+    // 重機槍不是誰的武器（type 'skill'）：站到槍架旁邊按 F 才用得到。mount = 架著的槍；傷害、射程、擊退、射速都是使用者指定的（shared/trench.js 的 gun 要一樣）
+    { id: 'heavymg', name: '重機槍', type: 'skill', skill: 'heavymg', proj: true, mount: true, bulletSpeed: 720, range: 360, damage: 2, knockback: 11, spread: 3, kick: 2 },
+    { id: 'mortar', name: '迫擊炮', type: 'skill', skill: 'mortar' },
+    { id: 'barbwire', name: '鐵絲網', type: 'skill', skill: 'barbwire' }
   ];
   // 武器的 bleed 換算成流血那一套用的欄位（server/room.js 的 applyBleed）
   WEAPONS.forEach(function (w) { if (w.bleed) { w.bleed.bleedDps = w.bleed.damage / w.bleed.time; w.bleed.bleedTime = w.bleed.time; w.bleed.bleedTick = w.bleed.tick; w.bleed.bleedStack = w.bleed.stack || 0; } });

@@ -2240,6 +2240,22 @@ function runTokyo(touch) {
   tp(me, 20, MY + 8); run(20); const ab = D.aboard(me.x, me.y); until(() => D.floor() === 3, 80); const rode = D.floor() === 3; run(30); check('上車：開走之後在電車裡，小地圖還是地鐵站', ok(ab && rode && D.view().f === 1), why([ab, rode, D.floor()])); until(() => D.floor() === 0, 60); check('到站：在街道的出口', ok(D.floor() === 0 && me.alive), why([D.floor(), me.x / T, me.y / T]));
   tp(me, 20, MY + 4); tk({ ph: 4, at: 0.1 }); run(60); check('電車開走：雨水和報紙被風捲起來', ok(D.bits.length > 5 && played('tkdepart')), why([D.bits.length, snd.slice(-4)])); return P;
 }
+// V0.73
+function runTrench(touch) {
+  console.log('\n── 戰壕（V0.73，' + (touch ? '觸控' : '滑鼠鍵盤') + '）：地圖、上槍、開火、過熱、紅圈、爆炸、新的彈坑、鐵絲網、小地圖 ──');
+  const before = errors.length, err = () => (errors[before] || '').split('\n')[0], P = makePage({ seed: SEED + 73 + (touch ? 1 : 0), touch, event: { force: 'off' } }), PA = P.PA, Net = PA.Net, D = PA.Trench;
+  P.run(5); P.click(P.doc.querySelector('[data-mode="clash"]')); P.click(P.doc.querySelector('[data-map="trench"]')); P.run(2); P.$('join-form').dispatchEvent(makeEvent('submit', {})); P.run(60); check('戰壕：選得到這張地圖、加入單機的團隊擊倒賽', Net.joined && PA.MAP.id === 'trench' && D.on && errors.length === before, err()); if (!Net.joined || !D.on) return P;
+  const room = P.srv().room, me = P.me(), all = [...room.players.values()].filter((q) => q !== me), b = all.find((q) => q.team !== me.team), snd = [], K = PA.MAP.trench, G = K.guns[0], W = PA.MAP.war, pl = PA.Audio.play; PA.Audio.play = function (k) { snd.push(k); return pl.apply(PA.Audio, arguments); };
+  const played = (...k) => k.every((s) => snd.includes(s)), ok = (m) => errors.length === before && !D.calls.errors.length && !!m, why = (x) => D.calls.errors.join() || err() || JSON.stringify(x), tw = (o) => P.dbg(Object.assign({ cmd: 'trench' }, o));
+  const run = (n) => P.run(n, () => { for (const q of all) { q.bits = 0; q.queue = []; q.hp = q.maxHp; } me.hp = Math.max(me.hp, 40); }), tp = (q, x, y) => { P.dbg({ cmd: 'tp', x, y, aim: 0 }, q); q.kvx = q.kvy = 0; q.invulnUntil = 0; q.hp = q.maxHp; }, until = (f, n) => { for (let i = 0; i < (n || 40) && !f(); i++) run(6); return f(); };
+  for (const q of room.sides.bots || []) q.tick = () => {}; all.forEach((q, i) => tp(q, 1300, 60 + i * 60)); P.dbg({ cmd: 'char', id: 'vampire' }, b); tp(b, G.mx + 110, G.y - 40); tp(me, G.sx - 10, G.sy); run(20);
+  if (touch) check('旁邊有「操作重機槍」的按鈕', ok(/操作重機槍/.test(P.$('touch-use').textContent)), why(P.$('touch-use').textContent)); Net.use(); run(12); check('上槍：自己在槍上、按移動不會走', ok(D.state().seat === 0 && me.mg === 1 && played('twmount')), why([D.state().seat, me.mg]));
+  if (!touch) { P.key('keydown', 'KeyA'); run(30); const x1 = Net.myPos().x; P.key('keyup', 'KeyA'); check('移動預測也不會走：按著左還是坐在槍的位置上', ok(Math.abs(x1 - G.sx) < 0.5), why([G.sx, x1])); }
+  const a0 = D.aim(3), lim = K.gun.arc * Math.PI / 360; check('準心夾在射界裡', ok(Math.abs(Math.abs(a0) - lim) < 0.01), why(a0)); { const oi = room.onInput.bind(room); room.onInput = (p, d) => { if (p === me && me.mg) { d = d.slice(); d[1] = 32; d[2] = Math.atan2(b.y - G.y, b.x - G.mx); } return oi(p, d); }; }
+  run(40); check('開火：槍聲、子彈、打中的人有合併的數字', ok(played('twgun') && room.tw.guns[0].shots > 8 && Object.keys(D.state().num).length > 0), why([room.tw.guns[0].shots, snd.slice(-5)])); tw({ heat: 0.99 }); until(() => D.state().guns[0].hot > 0); run(20); check('過熱：嘶的一聲、冒煙', ok(played('twhiss') && D.bits.length > 0), why([D.state().guns[0], D.bits.length])); room.onUse(me); run(10); check('下槍', ok(D.state().seat === -1), why(D.state().seat));
+  tp(me, 560, 330); const n0 = W.list.length; tw({ next: 5.5 }); until(() => played('twalarm')); tw({ shell: { x: 600, y: 300, at: 1.6 } }); until(() => D.rings.length > 0); run(20); const ring = D.rings.length; until(() => D.blasts.length > 0); run(8); check('炮擊：警報、紅圈、呼嘯、爆炸、多一個彈坑（伺服器和畫面一樣）', ok(ring > 0 && played('twalarm', 'twwhistle', 'twboom') && W.list.length > n0 && W.list.length === room.map.war.list.length), why([ring, W.list.length, room.map.war.list.length, snd.slice(-6)]));
+  let peak = 0; for (let i = 0; i < 90; i++) { run(6); peak = Math.max(peak, D.bits.length); } check('整輪炮擊：碎屑有上限（手機 90、電腦 220）', ok(peak <= (touch ? 90 : 220)), why(peak)); tp(me, 33 * 16, 30 * 16); me.hp = 60; snd.length = 0; run(60); check('鐵絲網：勾到的聲音', ok(played('twsnag')), why([snd.slice(-5), me.hp])); return P;
+}
 // V0.59：瀏覽器一次只載一層，要問別層的牆就看那一層自己的地圖
 const floorMaps = {}, wallOf = (PA) => (f, x, y, r) => (floorMaps[f] || (floorMaps[f] = PA.MAPS.casinoFloor(f))).circleBlocked(x, y, r);
 // V0.59
@@ -3346,6 +3362,7 @@ if (want('phantom')) try { runPhantom(); } catch (e) { fail('測試流程中斷�
 if (want('paragon')) try { runParagon(); } catch (e) { fail('測試流程中斷（歌利亞勇士）：' + (e.stack || e.message)); }
 if (want('opera')) for (const t of [false, true]) try { runOpera(t); } catch (e) { fail('測試流程中斷（歌劇院）：' + (e.stack || e.message)); }
 if (want('ruin') || want('ruinkeys') || want('ruintouch')) for (const t of [false, true].filter((q) => want('ruin') || want(q ? 'ruintouch' : 'ruinkeys'))) try { runRuin(t); } catch (e) { fail('測試流程中斷（溫迪戈第 4 級）：' + (e.stack || e.message)); }
+if (want('trench') || want('trenchkeys') || want('trenchtouch')) for (const t of [false, true].filter((q) => want('trench') || want(q ? 'trenchtouch' : 'trenchkeys'))) try { runTrench(t); } catch (e) { fail('測試流程中斷（戰壕）：' + (e.stack || e.message)); }
 if (want('tokyo') || want('tokyokeys') || want('tokyotouch')) for (const t of [false, true].filter((q) => want('tokyo') || want(q ? 'tokyotouch' : 'tokyokeys'))) try { runTokyo(t); } catch (e) { fail('測試流程中斷（東京）：' + (e.stack || e.message)); }
 if (want('casino') || want('casinokeys') || want('casinotouch')) for (const t of [false, true].filter((q) => want('casino') || want(q ? 'casinotouch' : 'casinokeys'))) try { runCasino(t); } catch (e) { fail('測試流程中斷（賭場）：' + (e.stack || e.message)); }
 if (want('casino') || want('casinofloors') || want('casinofloorstouch')) for (const t of [false, true].filter((q) => want('casino') || want(q ? 'casinofloorstouch' : 'casinofloors'))) try { runCasinoFloors(t); } catch (e) { fail('測試流程中斷（賭場的樓層）：' + (e.stack || e.message)); }

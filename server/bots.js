@@ -183,6 +183,8 @@ class Nav {
     }
     for (const d of off) map.setDoor(d.id, true);
     this.open = open;
+    // V0.73：走得過去但是不划算的格子（戰壕的鐵絲網）：這一格算幾格路。沒有的地圖是 null，和以前一樣
+    this.tax = null; if (map.war) { this.tax = new Uint8Array(N).fill(1); for (let k = 0; k < N; k++) if (map.war.wired((k % cols) * CELL, ((k / cols) | 0) * CELL)) this.tax[k] = 5; }
     // 樓層連接（V0.60）：hops[踏板的節點] = 走進去會到哪個節點；back = 反過來。cost 換算成幾格路
     this.hops = null;
     if (K) {
@@ -199,7 +201,7 @@ class Nav {
   }
 
   static of(map, r) {
-    const key = map.tokyo || map, cache = r > PR ? (wideCache.get(r) || (wideCache.set(r, new Map()), wideCache.get(r))) : navCache; let n = cache.get(key);
+    const key = map.tokyo || map.trench || map, cache = r > PR ? (wideCache.get(r) || (wideCache.set(r, new Map()), wideCache.get(r))) : navCache; let n = cache.get(key);
     if (!n) { n = new Nav(map, r > PR ? r : 0); cache.set(key, n); }
     return n;
   }
@@ -327,7 +329,7 @@ class Nav {
           const nk = nj * cols + ni;
           if (!walk[nk] || done[nk] === gen) continue;
           if (di && dj && (!walk[kj * cols + ni] || !walk[nj * cols + ki])) continue;
-          const ng = g[k] + (di && dj ? Math.SQRT2 : 1);
+          const ng = g[k] + (di && dj ? Math.SQRT2 : 1) * (this.tax ? this.tax[nk] : 1);
           if (stamp[nk] === gen && ng >= g[nk]) continue;
           stamp[nk] = gen; g[nk] = ng; f[nk] = ng + h(nk); from[nk] = k;
           push(nk);
@@ -352,6 +354,7 @@ function segClear(map, x0, y0, x1, y1, r) {
   const dx = x1 - x0, dy = y1 - y0, d = Math.hypot(dx, dy);
   const n = Math.max(1, Math.ceil(d / 3));
   for (let k = 1; k <= n; k++) if (map.circleBlocked(x0 + dx * k / n, y0 + dy * k / n, r)) return false;
+  if (map.war && d > 20 && !map.war.wired(x0, y0)) for (let k = 1; k <= n; k++) if (map.war.wired(x0 + dx * k / n, y0 + dy * k / n)) return false;      // V0.73：不為了抄近路穿過鐵絲網
   return true;
 }
 
