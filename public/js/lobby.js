@@ -1117,7 +1117,8 @@
   // scale：指定放大倍率（不給就照框的大小算）
   function charPreview(id, px, pose, dir, scale) {
     var c = document.createElement('canvas'); c.width = c.height = px; c.className = 'lb-char-cv';
-    try { if (PA.Sprites && PA.Sprites.drawChar) PA.Sprites.drawChar(c, id, 0, pose || 0, dir, 0, scale); } catch (e) { /* 畫不出來就留空 */ }
+    var cc = PA.CHARACTERS.get(id), part = { serpent: 'SerpentStand', lindworm: 'Wyrm' }[cc.look.head]; if (part && !PA[part]) { fetchChar(cc); return c; }      // 站立圖、蠕龍的身體在他們自己那一包裡：載好了這一頁重畫
+    (function draw() { try { if (PA.Sprites && PA.Sprites.drawChar && PA.Sprites.soon(PA.CHARACTERS.get(id).idx, 0, draw)) PA.Sprites.drawChar(c, id, 0, pose || 0, dir, 0, scale); } catch (e) { /* 畫不出來就留空 */ } })();      // 圖集還在背後算：好了再畫上去
     return c;
   }
   // 高清插畫（福爾圖娜，向量）：bust = 角色卡的半身像（V0.33.1）、full = 角色說明的全身像（V0.33.2）。沒有的角色回傳 null。
@@ -1129,6 +1130,7 @@
     A.wait.splice(0).forEach(function (cv) { cv.width = pw; cv.height = ph; cv.getContext('2d').drawImage(A.cv, 0, 0); });
   }
   function artOf(c, kind) {
+    if (c.look && c.look.head === 'fortuna' && !PA.FortunaBust) fetchChar(c);
     if (!c.look || c.look.head !== 'fortuna' || !PA.FortunaBust) return null;
     var A = ART[kind], cv = document.createElement('canvas'); cv.width = cv.height = 1; cv.className = 'lb-' + kind; A.wait.push(cv);
     if (!A.im) { A.im = document.createElement('img'); A.im.onload = function () { A.ok = true; paintArt(A); }; A.im.src = PA.FortunaBust.url(kind === 'full'); }
@@ -1145,9 +1147,12 @@
     } catch (e) { /* 沒有就不畫 */ }
     return null;
   }
+  // 這個角色的程式用到才載（V0.74，public/js/packs.js）：少了它有的圖畫不出來，載好了這一頁重畫一次
+  function fetchChar(c) { var K = PA.Packs; if (K && !K.hasChar(c.idx)) K.ready(K.ofChar(c.idx), function (ok) { if (ok) PA.Lobby.refresh(); }); }
   function formPreviews(c) {
     var C = c.craving, fi = -1, i;
     if (!C || !(c.look && c.look.tall)) return null;
+    if (!PA.Lilim) fetchChar(c);
     for (i = 0; i < C.tiers.length; i++) if (C.tiers[i].form) { fi = i; break; }
     var p1 = formPose(1), p2 = fi >= 0 ? formPose(2) : null;
     if (p2 === null || p2 === (p1 === null ? 0 : p1)) return null;
@@ -1869,6 +1874,7 @@
     var root = el.play; if (!root) return;
     clear(root);
     var m = modeOf(curMode()), i;
+    if (m && m.story && !PA.Story && PA.Packs && !PA.Packs.has(PA.Packs.ofMode(m.id))) PA.Packs.ready(PA.Packs.ofMode(m.id), function (ok) { if (ok) PA.Lobby.refresh(); });      // 劇本的程式選到這個模式才載
     if (PA.SOLO && PA.SOLO.setMode) PA.SOLO.setMode(curMode());      // V0.32：單機的「對手難度」「隊友難度」哪一個用得到
 
     // 模式
@@ -2438,7 +2444,7 @@
 
     // V0.55 給選角畫面（pick.js）用的
     current: current, gearOf: gearOf, choose: choose,
-    refresh: function () { if (S.tab === 'play') renderPlay(); else if (S.tab === 'loadout') renderLoadout(); },
+    refresh: function () { if (S.tab === 'play') renderPlay(); else if (S.tab === 'loadout') renderLoadout(); else if (S.tab === 'codex') renderCodex(); },
     chars: charList, weapons: charWeapons, limits: limits, detail: charDetail, roleTags: roleTags, mode: function () { return modeOf(curMode()); },
     where: function () { var m = modeOf(curMode()); return m ? m.name + '　' + (m.map ? mapName(m.map) : S.map ? mapName(S.map) : '不指定地圖') : ''; },
 

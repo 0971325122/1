@@ -97,6 +97,7 @@
     still: function (id) {
       var i = order.indexOf(id); if (i >= 0) order.splice(i, 1);
       order.push(id);
+      if (!cache[id] && !baked(id) && PA.Packs && !PA.Packs.hasChar(PA.CHARACTERS.get(id).idx)) { PA.Packs.ready(PA.Packs.ofChar(PA.CHARACTERS.get(id).idx), function () {}); return build(id); }      // 沒有事先畫好的圖、程式也還沒載（測試用角色）：先只有地板，不留著
       if (!cache[id]) { cache[id] = build(id); while (order.length > KEEP) delete cache[order.shift()]; }
       return cache[id];
     },

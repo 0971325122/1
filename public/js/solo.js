@@ -161,6 +161,7 @@
 
   function loadSim() {
     if (window.PA_SOLO_SIM) { start(window.PA_SOLO_SIM); return; }
+    if (window.PA_PACKS && !window.PA_EVENT) { var ev = document.createElement('script'); ev.src = '/solo/event.js'; ev.onload = ev.onerror = function () { window.PA_EVENT = window.PA_EVENT || {}; loadSim(); }; document.head.appendChild(ev); return; }      // 活動開不開先問伺服器
     var s = document.createElement('script');
     s.src = window.PA_SOLO_SIM_URL || '/solo/sim.js';
     s.onload = function () {

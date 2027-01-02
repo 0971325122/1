@@ -50,7 +50,7 @@
   function help() {
     if (worker || dead || typeof window.Worker !== 'function') return worker;
     try {
-      worker = new window.Worker('/js/tailart.js'); stat.worker = true;
+      worker = new window.Worker(PA.asset ? PA.asset('/js/tailart.js') : '/js/tailart.js'); stat.worker = true;
       worker.onmessage = function (m) { if (asked[m.data.key]) keep(m.data.key, m.data.T); };
       worker.onerror = function () { dead = true; worker = null; stat.worker = false; asked = {}; };
     } catch (e) { dead = true; worker = null; }

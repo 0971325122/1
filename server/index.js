@@ -22,6 +22,7 @@ const { Room } = require('./room.js');
 const { cleanOptions: cleanStory } = require('./story.js');
 const { Store } = require('./store.js');
 const Turso = require('./turso.js');
+const Atlas = require('../public/js/atlas.js');      // 只用檔案清單
 
 // ---------------------------------------------------------------- 環境變數
 function envInt(name, def, min, max) {
@@ -111,10 +112,43 @@ const MIME = {
   '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg'      // V0.36.2：〈震怒之日〉的錄音檔（public/audio/dies-irae.mp3）
 };
 
-function sendFile(res, file) {
+// 檔案內容的雜湊（V0.74）：同一個檔案沒改過就記著。拿來當 ETag（沒變就回 304，不用重傳），也給瀏覽器判斷存起來的角色圖集還能不能用
+const tags = new Map();
+function tagOf(file, st) {
+  const k = st.mtimeMs + ':' + st.size, o = tags.get(file); if (o && o.k === k) return o.tag;
+  const tag = crypto.createHash('sha1').update(fs.readFileSync(file)).digest('base64url').slice(0, 16);
+  tags.set(file, { k, tag }); return tag;
+}
+// 算角色圖集的每一個檔案現在是哪一版（清單在 public/js/atlas.js）：瀏覽器把算好的圖集存起來，版本不一樣才重算
+function artVersions() { const o = {}; for (const f of Atlas.FILES) { try { const p = path.join(ROOT, 'public', 'js', f); o[f] = tagOf(p, fs.statSync(p)); } catch (e) { /* 少了這一個：那幾個角色就不存 */ } } return o; }
+
+/*
+ * 打包好的前端（V0.74，tools/build-web.js）：開起來的時候比對過，和原始檔一致才用。
+ *   網址帶著對的版本號（?v=）→ 瀏覽器可以一直留著；沒帶 → 每次問一下，沒變回 304。照瀏覽器收得下的送 br 或 gz（事先壓好的，不用現場壓）
+ */
+const WEB = (() => {
+  if (process.env.PA_WEB === 'raw') return null;
+  let w = null; try { w = require('../tools/build-web.js').open(); } catch (e) { w = { stale: e.message }; }
+  if (w && w.stale) { log('前端改過，打包好的那一份不用（送原始檔）：' + w.stale); w = null; }
+  return w;
+})();
+function accepts(req, k) { return String(req.headers['accept-encoding'] || '').split(',').some((t) => { const p = t.trim().split(';'); return p[0].trim() === k && !/q=0(\.0*)?$/.test((p[1] || '').trim()); }); }
+function sendBuilt(req, res, url, query) {
+  const e = WEB && Object.prototype.hasOwnProperty.call(WEB.files, url) ? WEB.files[url] : null; if (!e) return false;
+  const enc = e.br && accepts(req, 'br') ? 'br' : e.gz && accepts(req, 'gzip') ? 'gzip' : '', tag = '"' + e.h + '"', head = { ETag: tag, 'Cache-Control': query === 'v=' + e.h ? 'public, max-age=31536000, immutable' : 'no-cache', Vary: 'Accept-Encoding', 'X-Content-Type-Options': 'nosniff' };
+  if (String(req.headers['if-none-match'] || '').split(',').some((t) => t.trim().replace(/^W\//, '') === tag)) { res.writeHead(304, head); res.end(); return true; }
+  head['Content-Type'] = MIME[path.extname(url).toLowerCase()] || 'application/octet-stream'; head['Content-Length'] = enc === 'br' ? e.br : enc ? e.gz : e.n; if (enc) head['Content-Encoding'] = enc;
+  res.writeHead(200, head); if (req.method === 'HEAD') { res.end(); return true; }
+  fs.createReadStream(e.own ? path.join(ROOT, 'public', url) : path.join(WEB.dir, e.f + (enc === 'br' ? '.br' : enc ? '.gz' : ''))).on('error', () => res.destroy()).pipe(res); return true;
+}
+
+function sendFile(req, res, file) {
   fs.stat(file, (err, st) => {
     if (err || !st.isFile()) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('404 Not Found'); return; }
+    let tag; try { tag = '"' + tagOf(file, st) + '"'; } catch (e) { tag = ''; }
+    if (tag && String(req.headers['if-none-match'] || '').split(',').some((t) => t.trim().replace(/^W\//, '') === tag)) { res.writeHead(304, { ETag: tag, 'Cache-Control': 'no-cache' }); res.end(); return; }      // 中間的代理壓縮過會把它改成 W/"…"
     res.writeHead(200, {
+      ETag: tag,
       'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
       'Content-Length': st.size,
       'Cache-Control': 'no-cache',
@@ -167,14 +201,18 @@ const server = http.createServer((req, res) => {
     })();
     return;
   }
+  if (url === '/api/art') { sendJson(res, { files: artVersions() }); return; }
   if (url === '/solo/sim.js') { sendSoloSim(res); return; }
+  // 單機模式的限時活動照伺服器的開關和時間（打包好的對戰程式是固定的檔案，這一行另外問）
+  if (url === '/solo/event.js') { res.writeHead(200, { 'Content-Type': MIME['.js'], 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); res.end('self.PA_EVENT = ' + JSON.stringify({ force: EVENT_FORCE, now: eventNow() }) + ';\n'); return; }
   if (url === '/') url = '/index.html';
+  if (sendBuilt(req, res, url, parts[1] || '')) return;
   let base, rel;
   if (url.startsWith('/shared/')) { base = path.join(ROOT, 'shared'); rel = url.slice('/shared/'.length); }
   else { base = path.join(ROOT, 'public'); rel = url.slice(1); }
   const file = path.normalize(path.join(base, rel));
   if (!file.startsWith(base + path.sep)) { res.writeHead(403); res.end(); return; }   // 擋掉 ../ 路徑
-  sendFile(res, file);
+  sendFile(req, res, file);
 });
 
 // ---------------------------------------------------------------- Socket.IO
@@ -236,7 +274,7 @@ const hooks = {
  * 都滿了就開新的；整台伺服器的房間數到上限就拒絕。
  */
 // V0.10：Boss 模式再照「打哪一隻 Boss」分房（隨機也算一種）
-function findRoom(mode, mapId, legacy, boss) {
+function findRoom(mode, mapId, legacy, boss, look) {
   const group = legacy ? 'legacy' : (MODES.get(mode).boss ? mode + ':' + (boss || 'random') : mode);
   const key = group + '|' + (mapId || '*');
   if (mapId) { for (const r of rooms) if (r.key === key && !r.full) return r; }
@@ -245,7 +283,7 @@ function findRoom(mode, mapId, legacy, boss) {
     for (const r of rooms) if (r.group === group && !r.full && (!best || r.size > best.size)) best = r;
     if (best) return best;
   }
-  if (rooms.length >= MAX_ROOMS) return null;
+  if (look || rooms.length >= MAX_ROOMS) return null;
   const r = new Room('R' + (roomSeq++), {
     maxPlayers: MAX_PLAYERS, testHooks: TEST_HOOKS, mode, map: mapId || null, boss, legacy, critMode: CRIT_MODE, hooks, resumeWindow: RESUME_WINDOW,
     eventOpen: () => modeOpen(mode)      // V0.22：限時活動結束了就不再開下一場
@@ -383,6 +421,18 @@ io.on('connection', (socket) => {
     // codeSet：這台伺服器有沒有設擁有者代碼（大廳用它決定要不要顯示「這台伺服器沒有開放」）；locked：猜錯太多次，暫時鎖定
     // adminSet（V0.36.2）：這台伺服器有沒有設管理員代碼——只告訴已經能用測試用角色的人（設定頁用它決定要不要顯示「管理員代碼」那一列）
     fn(cb)({ ok: true, testChars: on, all: TEST_CHARS_ALL, codeSet: !!TEST_CHARS_KEY, events: eventCaps(), locked: !on && ownerLocked(ip), adminSet: on && adminGate.enabled, admin: on && isAdmin });
+  });
+
+  // ---- 等一下會進哪一間房、裡面有哪些角色（V0.74）：瀏覽器在按「開始對戰」的時候先把這些角色的圖準備好，進場才不會頓
+  //   只看、不開房。cast：角色編號；all：還不知道（要開新房而且會有電腦補位）→ 全部都準備。皮行者一律算在裡面，才看不出房間裡有沒有他
+  socket.on('cast', (data, cb) => {
+    if (!allow(false)) return;
+    cb = fn(cb);
+    if (!data || typeof data !== 'object') { badPacket(); cb({ ok: false }); return; }
+    const M = MODES.get(data.mode) ? MODES.get(data.mode) : MODES.get('ffa'), mapId = !M.map && typeof data.map === 'string' && MAPS.byId[data.map] ? data.map : null;
+    const r = M.story ? null : findRoom(M.id, mapId, false, M.boss && typeof data.boss === 'string' && M.boss.list.indexOf(data.boss) >= 0 ? data.boss : null, true);
+    const set = new Set(); if (r) { for (const p of r.players.values()) if (!p.zb) set.add(p.chr.idx); set.add(CHARS.get('skinwalker').idx); }
+    cb({ ok: true, cast: [...set], all: !r && !!(M.heist || M.clash || M.ctf) });
   });
 
   // ---- 進出房間

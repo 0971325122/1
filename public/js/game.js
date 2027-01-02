@@ -156,6 +156,11 @@
   function tctx(quiet) { TCTX.me = Net.myId; TCTX.quiet = !!quiet; return TCTX; }
   // V0.22（偷禮物）：頭飾、袋子、禮物、比分都在 public/js/heist.js；事件格式在 server/heist.js 開頭
   var CM = PA.Comms, TH = PA.Thoughts, OR = PA.Orders;      // V0.35：隊友的話、思維顯示；V0.42：自己說話
+  // V0.74：上面這些有的是用到才載（tools/packs.js），載好了重新拿一次
+  if (PA.Packs) PA.Packs.on(function () {
+    GD = PA.Gilded; WH = PA.WildHunt; AL = PA.Allure; DS = PA.DevilShot; GS = PA.Guise; LV = PA.Leviathan; YU = PA.Yule; KG = PA.Kagura; FN = PA.Destiny; MQ = PA.Masque; CO = PA.Colossus; EN = PA.Ensemble; EL = PA.Elegy; BL = PA.Bloom; WY = PA.WyrmFX; KN = PA.Kennel; RM = PA.Realm; ML = PA.Moonlit; BW = PA.Bulwark; QN = PA.Qin; DC = PA.Minilove; LT = PA.Liturgy; HZ = PA.Heist; ST = PA.Story;
+    GK = GD ? GD.kinds : {};
+  });
   function sides() { return HZ && HZ.on ? HZ : PA.Clash && PA.Clash.on ? PA.Clash : null; }      // V0.41：兩隊對抗的模式（偷禮物、團隊擊倒賽）是哪一個在畫
   function feedCols(a, b) { var s = sides(); return s ? [a ? s.color(s.teamOf(a)) : '', s.color(s.teamOf(b))] : null; }      // 擊倒訊息裡兩個人的名字用隊伍的顏色
   var HZ = PA.Heist, HCTX = { HUD: HUD, quiet: false };
@@ -2356,6 +2361,7 @@
     var dt = Math.min(0.1, Math.max(0, (ms - lastT) / 1000)); lastT = ms;
     var t = nowS(), me = null;
     frames++; if (ms - fpsT >= 500) { fps = Math.round(frames * 1000 / (ms - fpsT)); frames = 0; fpsT = ms; }
+    if (preparing) return;                                // V0.74：單機還在準備角色圖，對戰停著
     if (PA.Pick && PA.Pick.covers && !Net.joined) return;      // V0.55：選角畫面整個蓋住了，後面的地圖不用畫
 
     updateZoom(dt, t);
@@ -2378,7 +2384,7 @@
       while (acc >= CFG.DT && n < 4) { Net.step(Input.sample(), aim, aimDist, DS ? DS.way : undefined); acc -= CFG.DT; n++; }
       if (acc > CFG.DT * 4) acc = 0;                      // 分頁被切到背景再回來：不補跑
       Net.decayError(dt);
-      state.ents = Net.entities(aim); if (ML) ML.place(state.ents, t, V); if (BW) BW.place(state.ents, t, V); holdEnts(dt, t);    // 命中停頓：畫面上的人物定格一瞬間（輸入、預測、快照照常）
+      state.ents = seen(Net.entities(aim)); if (ML) ML.place(state.ents, t, V); if (BW) BW.place(state.ents, t, V); holdEnts(dt, t);    // 命中停頓：畫面上的人物定格一瞬間（輸入、預測、快照照常）
       me = entOf(Net.myId);
     } else { state.ents = EMPTY; lastMatchState = -1; }
 
@@ -2568,15 +2574,35 @@
   }
 
   // 在大廳先算好的角色圖：算一個，沒有了回傳 false
-  var sheetQ = null;
-  function oneSheet() {
-    try {
-      if (!sheetQ) sheetQ = PA.CHARACTERS.visible(false).filter(function (c) { return c.look && c.look.tall && !PA.Sprites.quartOf(c.look); });
-      var c = sheetQ.shift(); if (c) PA.Sprites.char(0, c.idx);
-    } catch (e) { /* 算不出來就等要用的時候再算 */ }
-    return !!sheetQ && sheetQ.length > 0;
+  /*
+   * 進場前把會出現的角色圖準備好（V0.74）：自己的、那間房裡每個人的。都在背景執行緒算（sprites.js 的 ready），等的時候畫面不會停，按鈕上寫現在第幾張。
+   * 單機的電腦對手是進場那一刻才抽的：先進場、把對戰停住，準備好了才開始。preparing = 還在準備，戰場先不畫
+   */
+  var preparing = false;
+  // 這一場要用的程式（用到才載，public/js/packs.js）：模式的、角色的
+  function packsFor(mode, chars) { var K = PA.Packs, o = K ? K.ofMode(mode) : []; if (K) chars.forEach(function (i) { o = o.concat(K.ofChar(i)); }); return o; }
+  function withPacks(mode, chars, next) { if (!PA.Packs) { next(true); return; } PA.Packs.ready(packsFor(mode, chars), next, function (n, all) { HUD.preparing('下載中 ' + (n + 1 > all ? all : n + 1) + '／' + all); }); }
+  // 對戰中才出現的角色：程式還沒載好就先不畫這個人（人剛進場、還在無敵，通常不到半秒）
+  function seen(ents) {
+    var K = PA.Packs, i, out = null; if (!K || !K.split) return ents;
+    for (i = 0; i < ents.length; i++) if (!K.hasChar(ents[i].ch || 0)) { K.ready(K.ofChar(ents[i].ch), function () {}); if (!out) out = ents.slice(0, i); } else if (out) out.push(ents[i]);
+    return out || ents;
   }
-  function finishSheets() { while (oneSheet()); }
+  function officials() { return PA.CHARACTERS.visible(false).map(function (c) { return c.idx; }); }
+  function prepNote(n, all) { HUD.preparing('準備角色圖 ' + (n + 1 > all ? all : n + 1) + '／' + all); }
+  // 回傳 next(false) = 有東西一直載不下來
+  function prepare(sel, next) {
+    var own = PA.CHARACTERS.get((sel.loadout && sel.loadout.c) || PA.CHARACTERS.defaultId).idx, S = PA.Sprites;
+    function go(list) { S.want(own, 0, true); withPacks(sel.mode, list, function (ok) { if (!ok) { next(false); return; } S.ready(list, function () { next(true); }, prepNote); }); }
+    if (!PA.Atlas || S.warm() !== true) { go([own].concat(officials())); return; }      // 沒有背景執行緒：對戰中不能再慢慢算，先全部算好
+    if (PA.SOLO || (PA.MODES.get(sel.mode) || {}).story) { go([own]); return; }
+    Net.cast(sel, function (r) { go([own].concat(r && r.ok && !r.all ? r.cast : officials())); });
+  }
+  function prepareSolo(next) {
+    var room = PA.SOLO && PA.SOLO.server && PA.SOLO.server.room, list = []; if (!room || Net.story) { next(); return; }
+    room.players.forEach(function (p) { list.push(p.chr.idx); }); preparing = PA.SOLO.hold = true;
+    withPacks('', list, function () { PA.Sprites.ready(list, function () { preparing = PA.SOLO.hold = false; next(); }, prepNote); });
+  }
 
   function goMenu(msg) {
     Input.setEnabled(false); inputWanted = false; lastMatchState = -1;
@@ -2629,11 +2655,13 @@
     if (PA.Lobby && PA.Lobby.init) PA.Lobby.init();
     if (PA.Pick) PA.Pick.init();
     PA.Residue.warm();
-    // V0.11：48×48 的角色圖第一次要用的時候才算（一張兩三百毫秒）。正式角色（電腦對手也會選）先趁在大廳閒著的時候算好，對戰中第一次遇到才不會頓一下
-    // V0.55：一次算一個（全部連著算會讓大廳停好幾秒）；選角畫面正在換角色的時候先讓開；按了進場就把剩下的一次算完（finishSheets），不會拖到對戰中
-    setTimeout(function next() { if (PA.Pick && PA.Pick.busy) { setTimeout(next, 300); return; } if (oneSheet()) setTimeout(next, 60); }, 900);
-    // V0.37：吸血鬼、溫迪戈、巫妖的圖集一開始就交給背景執行緒算；沒有背景執行緒就趁在大廳閒著的時候一個姿勢一個姿勢算
-    setTimeout(function warm(first) { try { if (!PA.Sprites.warm(first === 1 ? PA.CHARACTERS.visible(false) : null)) setTimeout(warm, 30); } catch (e) { /* 等要用的時候再算 */ } }, 60, 1);
+    // 正式角色（電腦對手也會選）的圖集一開始就交給背景執行緒算（V0.74 起全部都是；以前 48×48 的那些是在大廳裡一張一張算，按了進場還要停下來把剩下的算完）。自己選的排第一個。
+    // 沒有背景執行緒就趁在大廳閒著的時候一點一點算；選角畫面正在換角色的時候先讓開
+    setTimeout(function warm(first) {
+      var list = null; if (first === 1) { var mine = PA.Lobby && PA.Lobby.current ? PA.Lobby.current().c : ''; list = PA.CHARACTERS.visible(false); list = list.filter(function (c) { return c.id === mine; }).concat(list.filter(function (c) { return c.id !== mine; })); }
+      if (first !== 1 && PA.Pick && PA.Pick.busy) { setTimeout(warm, 300); return; }
+      try { if (!PA.Sprites.warm(list)) setTimeout(warm, 30); } catch (e) { /* 等要用的時候再算 */ }
+    }, 60, 1);
     Input.attach(document.getElementById('stage'));
     resize();
     window.addEventListener('resize', resize);
@@ -2676,20 +2704,25 @@
     HUD.on('join', function (name) {
       if (Touch) Touch.enterGame();                   // 手機：全螢幕＋鎖橫向（要在按下按鈕的當下呼叫）
       // 先登入（帶著這個瀏覽器的身分；第一次會建立玩家資料），再帶著大廳選的模式、地圖、配置加入
-      setTimeout(function () { finishSheets(); Net.hello(name, function (hres) {
+      var sel = (PA.Lobby && PA.Lobby.selection) ? PA.Lobby.selection() : {};
+      setTimeout(function () { prepare(sel, function (ok) { if (!ok) { HUD.joinFailed('有檔案下載不下來，請再按一次'); return; } Net.hello(name, function (hres) {
         if (!hres || !hres.ok) { HUD.joinFailed((hres && hres.error) || '登入失敗'); return; }
-        var sel = (PA.Lobby && PA.Lobby.selection) ? PA.Lobby.selection() : {};
+        sel = (PA.Lobby && PA.Lobby.selection) ? PA.Lobby.selection() : {};
         Net.join({ name: name, mode: sel.mode, map: sel.map, boss: sel.boss, loadout: sel.loadout, slot: sel.slot, story: sel.story }, function (res) {
           if (!res.ok) { HUD.joinFailed(res.error || '加入失敗'); return; }
+          prepareSolo(function () {
+          if (!Net.joined) return;
           resetWorld(true); rebuildNames();
           if (Net.story && ST) ST.enter();
           HUD.showGame();
+          if (PA.Packs && !Net.story) setTimeout(function () { if (Net.joined) PA.Packs.fetch(packsFor('', officials())); }, 3000);      // 隨時可能有人用別的角色進來：先把檔案抓回來放著
           if (Touch) Touch.setInGame(true);
           HUD.board(Net.roster, Net.myId);
           lastMatchState = -1; syncInput();
           if (!Net.story) HUD.toast('歡迎，' + (res.name || Net.myName || name), '#f4f4ec');
+          });
         });
-      }); }, 30);      // 先讓「加入中…」畫出來
+      }); }); }, 30);      // 先讓「加入中…」畫出來
     });
     HUD.on('leave', function () { Net.leave(); goMenu(''); });
 
@@ -2697,6 +2730,7 @@
     Net.on('leave', function (msg) { var m = Net.kickMsg || msg; Net.kickMsg = ''; goMenu(m); });
     Net.on('kick', function (msg) { HUD.message(msg); });
     Net.on('roster', function (joined) {
+      for (var rk in Net.roster) { if (PA.Packs) PA.Packs.ready(PA.Packs.ofChar(Net.roster[rk].ch), function () {}); PA.Sprites.want(Net.roster[rk].ch, 0, true); }      // V0.74：名單上的人先排（通常早就好了）
       rebuildNames();
       drawBoard();
       for (var nk in Net.roster) npcWas[nk] = Net.roster[nk].npc; if (!Net.story) (joined || []).forEach(function (id) { if (id !== Net.myId && !isNpc(id)) HUD.feed([nameOf(id), Net.mode && Net.mode.casino ? '走進了賭場' : '加入了戰場']); });

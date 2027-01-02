@@ -36,7 +36,7 @@
   else { root.PA = root.PA || {}; root.PA.Residue = factory(root.PA); }
 })(typeof self !== 'undefined' ? self : this, function (PA) {
   'use strict';
-  var TAU = Math.PI * 2, SRC = typeof document !== 'undefined' && document.currentScript ? document.currentScript.src : '';
+  var TAU = Math.PI * 2, SRC = typeof window !== 'undefined' && window.PA_PACKS && window.PA.asset ? window.PA.asset('/js/residue.js') : typeof document !== 'undefined' && document.currentScript ? document.currentScript.src : '';
   /*
    * 材質：ramp 六階色（亮 → 暗；0 只有停留的頭一格的核心會用到）；drift 碎屑整體往哪裡飄 [x, y]（像素；y 負的 = 往上）；spread 往外散多遠；
    *   block 剝落的一塊有多大；chip 碎屑的樣子：bead 圓珠、shard 尖角、spark 單顆火星、puff 稀疏的霧、flake 橫的薄片、glyph 符文；

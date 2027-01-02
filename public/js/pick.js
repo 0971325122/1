@@ -101,6 +101,8 @@
     var q = cells[id]; if (q) { cls(q.b, 'on', true); q.b.setAttribute('aria-pressed', 'true'); }
     closePop(); say('');
     if (!first) PA.Lobby.choose(PA.Lobby.gearOf(id));
+    if (PA.Sprites.want && PA.CHARACTERS.has(id)) PA.Sprites.want(PA.CHARACTERS.get(id).idx, 0, true);      // V0.74：選到誰，誰的對戰圖集先算
+    if (PA.Packs && !PA.Packs.hasChar(PA.CHARACTERS.get(id).idx)) PA.Packs.ready(PA.Packs.ofChar(PA.CHARACTERS.get(id).idx), function (w) { return function () { if (on && !going && id === w) paint(); }; }(id));      // V0.74：選到誰，誰的程式先載
     reveal(); drawInfo(); drawGear(); paint(); status();
   }
   // 背景：連續快速切換時一幀只畫最後選的那一個
@@ -256,7 +258,8 @@
       var b = $('choose'); if (b && !(PA.Net && PA.Net.joined)) focus(b);
     },
     status: status,
-    failed: function (msg) { if (!on) return; going = 0; leaving = false; cls(el.root, 'going', false); cls(el.root, 'leaving', false); status(); say(msg); paint(); },
+    note: function (msg) { if (on && going) el.black.textContent = msg; },      // V0.74：畫面全黑的時候寫現在在準備什麼
+    failed: function (msg) { if (!on) return; el.black.textContent = ''; going = 0; leaving = false; cls(el.root, 'going', false); cls(el.root, 'leaving', false); status(); say(msg); paint(); },
     // 進場了：等畫面收黑收完再露出戰場
     entered: function () {
       if (!on) return; var left = BLACK_MS - (now() - going), self = this;

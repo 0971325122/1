@@ -56,7 +56,7 @@ function dbFile(name) {
 function startServer(port, env) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, ['server/index.js'], {
-      cwd: ROOT, env: Object.assign({}, process.env, { PORT: String(port), LOG_LEVEL: 'silent', PA_DB: 'off' }, env || {}), stdio: ['ignore', 'pipe', 'pipe']
+      cwd: ROOT, env: Object.assign({}, process.env, { PORT: String(port), LOG_LEVEL: 'silent', PA_DB: 'off', PA_WEB: 'raw' }, env || {}), stdio: ['ignore', 'pipe', 'pipe']
     });
     let err = '', done = false;
     child.stderr.on('data', (d) => { err += d; });

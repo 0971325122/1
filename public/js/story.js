@@ -425,7 +425,7 @@
   function got2(id, px) { delete asked2[id]; if (!frames[id]) { frames[id] = px; order2.push(id); if (order2.length > KEEP) delete frames[order2.shift()]; } }
   function want(cu, f, sk) {
     var id = JSON.stringify([cu.slice(0, -1), f, sk]); if (frames[id] || asked2[id]) return id;
-    if (thread === null) { try { thread = new window.Worker('js/closeup.js'); thread.onmessage = function (m) { got2(m.data.id, m.data.px); }; thread.onerror = function () { thread = false; asked2 = {}; }; } catch (e) { thread = false; } }
+    if (thread === null) { try { thread = new window.Worker(PA.asset ? PA.asset('js/closeup.js') : 'js/closeup.js'); thread.onmessage = function (m) { got2(m.data.id, m.data.px); }; thread.onerror = function () { thread = false; asked2 = {}; }; } catch (e) { thread = false; } }
     if (thread) { var n = 0; for (var q in asked2) n++; if (n < 2) { asked2[id] = nowT; thread.postMessage({ id: id, cu: cu, f: f, sk: sk }); } }
     else { var px = new Uint32Array(480 * 270); PA.Closeup.draw(cu, f, sk, px); got2(id, px); }
     return id;

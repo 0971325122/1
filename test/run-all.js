@@ -135,6 +135,8 @@ const SUITES = [
   ['利刃重做（V0.65）', 'test/v65-blade.js'],
   ['月面騎士（V0.66）', 'test/v66-lunar.js'],
   ['月面騎士的電腦與夢魘（V0.66）', 'test/v66-lunar-bots.js'],
+  ['角色圖集在背景算、存在瀏覽器（V0.74）', 'test/v74-atlas.js'],
+  ['前端打包、長期快取、用到才載（V0.74）', 'test/v74-web.js'],
   ['傷害控制（V0.71）', 'test/v71-damagecontrol.js'],
   ['傷害控制的電腦與夢魘（V0.71）', 'test/v71-damagecontrol-bots.js'],
   ['禁軍（V0.67）', 'test/v67-imperial.js'],

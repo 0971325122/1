@@ -88,7 +88,7 @@
     if (fileOK) return;
     if (typeof window.fetch !== 'function') { fileOK = -1; return; }
     fileOK = 1;
-    window.fetch(FILE).then(function (r) { if (!r.ok) throw new Error('沒有錄音'); return r.arrayBuffer(); }).then(function (b) { raw = b; }).catch(function () { fileOK = -1; });
+    window.fetch(PA.asset ? PA.asset(FILE) : FILE).then(function (r) { if (!r.ok) throw new Error('沒有錄音'); return r.arrayBuffer(); }).then(function (b) { raw = b; }).catch(function () { fileOK = -1; });
   }
   function decode(b) {
     var data = raw; raw = null;

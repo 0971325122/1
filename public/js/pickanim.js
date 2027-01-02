@@ -90,14 +90,15 @@
 
   // ================================================================ 載入與解圖
   var files = {}, stills = {}, reels = {}, order = [], seen = {}, cur = null, slow = false, raf = 0, work = null, wg = null;
+  function asset(u) { var A = win.PA && win.PA.asset; return A ? A(u) : u; }      // 帶版本號的網址（public/js/packs.js）
   function get(url) { return win.fetch(url).then(function (r) { if (!r.ok) throw new Error(url + ' ' + r.status); return r.arrayBuffer(); }); }
   function parse(buf) {
     var u = new Uint8Array(buf); if (u[0] !== 80 || u[1] !== 65 || u[2] !== 83 || u[3] !== 49) throw new Error('格式不對');
     var n = new DataView(buf).getUint32(4, true), h = JSON.parse(new win.TextDecoder().decode(u.subarray(8, 8 + n))), at = 8 + n; h.at = h.frames.map(function (f) { var q = at; at += f[0] + f[1] + f[2]; return q; }); h.u = u;
     h.pal = new Uint32Array(h.ramp.concat(h.key).map(function (c) { return (255 << 24 | parseInt(c.substr(5, 2), 16) << 16 | parseInt(c.substr(3, 2), 16) << 8 | parseInt(c.substr(1, 2), 16)) >>> 0; })); return h;
   }
-  function file(id) { return files[id] || (files[id] = get('art/stage/' + id + '.bin').then(parse).catch(function (e) { delete files[id]; throw e; })); }
-  function still(id) { return stills[id] || (stills[id] = get('art/stage/' + id + '-still.bin').then(parse).then(function (h) { var o = {}; return decode(h, 0, new Uint8Array(N), new Uint8Array(N)).then(function (a) { o.first = a; return decode(h, 1, new Uint8Array(N), new Uint8Array(N)); }).then(function (b) { o.rest = b; o.pal = h.pal; return o; }); }).catch(function (e) { delete stills[id]; throw e; })); }
+  function file(id) { return files[id] || (files[id] = get(asset('art/stage/' + id + '.bin')).then(parse).catch(function (e) { delete files[id]; throw e; })); }
+  function still(id) { return stills[id] || (stills[id] = get(asset('art/stage/' + id + '-still.bin')).then(parse).then(function (h) { var o = {}; return decode(h, 0, new Uint8Array(N), new Uint8Array(N)).then(function (a) { o.first = a; return decode(h, 1, new Uint8Array(N), new Uint8Array(N)); }).then(function (b) { o.rest = b; o.pal = h.pal; return o; }); }).catch(function (e) { delete stills[id]; throw e; })); }
   function picture(blob) {
     if (win.createImageBitmap) return win.createImageBitmap(blob);
     return new Promise(function (ok, no) { var im = new win.Image(), u = win.URL.createObjectURL(blob); im.onload = function () { win.URL.revokeObjectURL(u); ok(im); }; im.onerror = no; im.src = u; });

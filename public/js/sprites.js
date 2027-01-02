@@ -965,46 +965,127 @@
    * 真的升級了還沒算好，就先用低一級的圖頂著，不會讓畫面停下來；第 0 級一定要有，還沒好就當場算完。
    * 全白、黑影兩張剪影第一次用到才做。大廳、小頭像、倒在地上的樣子只要其中一格，用 quartFrame() 單獨算，不必等整張。
    */
-  var QART = { slick: PA.Vampire, antler: PA.Wendigo, crown: PA.Lich, mask: PA.Blademan, goliath: PA.Goliath, paragon: PA.Paragon }, qJobs = {}, qQueue = [], qSent = {}, qFrames = {}, qWorker = null, qTick = 0;
+  var QART = { slick: PA.Vampire, antler: PA.Wendigo, crown: PA.Lich, mask: PA.Blademan, goliath: PA.Goliath, paragon: PA.Paragon }, qJobs = {}, qFrames = {}, qTick = 0;
   function quartOf(look) { return look && look.tall && QART[look.head] ? QART[look.head] : null; }
   function qJob(idx, lv) { return qJobs[idx + ':' + lv] || (qJobs[idx + ':' + lv] = quartOf(lookOf(idx)).maker(lookOf(idx), lv)); }
   function tint(sheet, col) { var c = mk(sheet.width, sheet.height), g = ctxOf(c); g.drawImage(sheet, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = col; g.fillRect(0, 0, c.width, c.height); return c; }
   // T = 算好的圖集；K = 背景執行緒順便算好的「每個像素是第幾種顏色」（沒有就自己算）
   function genQuartet(idx, lv, T, K) {
-    var look = lookOf(idx), A = quartOf(look), sheet, g, im, white = null, dark = null; T = T || qJob(idx, lv).done(); delete qJobs[idx + ':' + lv];
-    sheet = mk(T.w, T.h); g = ctxOf(sheet); im = g.createImageData(T.w, T.h); im.data.set(T.data); g.putImageData(im, 0, 0);
-    if (K && K.ix) { sheet.ix = K.ix; sheet.pal = K.pal; } else keep(sheet, im.data, T.w, T.h, 0, 0);
+    var look = lookOf(idx), A = quartOf(look), sheet, white = null, dark = null; T = T || qJob(idx, lv).done(); delete qJobs[idx + ':' + lv];
+    sheet = paper(T.bmp || T.data, T.w, T.h); if (K) tag(sheet, K); else keep(sheet, T.data, T.w, T.h, 0, 0);
     return { sheet: sheet, get white() { return white || (white = tint(sheet, '#ffffff')); }, get dark() { return dark || (dark = tint(sheet, '#0e0a14')); }, cell: T.cell, tall: true, quartet: look.head, lv: lv, ax: T.ax, ay: T.ay, up: 0, ring: T.ring, cig: null, head: T.head, poses: T.poses, info: T.info, wp: T.wp,
       hurt: [A.POSE.HURT, A.POSE.HURT + 1], dash: A.DASH, float: 0 };
   }
+  // 一張圖集的畫布：px = ImageBitmap（背景執行緒做好的）或 RGBA 像素
+  function paper(px, w, h) {
+    if (!px) return null; var c = mk(w, h), g = ctxOf(c), im;
+    if (px.length === undefined) { g.drawImage(px, 0, 0); if (px.close) px.close(); } else { im = g.createImageData(w, h); im.data.set(px); g.putImageData(im, 0, 0); }
+    return c;
+  }
+  function tag(sheet, K) { if (K.ix) { sheet.ix = K.ix; sheet.pal = K.pal; } else sheet.bad = true; }
   // 對戰中要用的那一張；lv 還沒算好就先回傳比較低的一級
   function quartSheet(idx, lv) {
     var key = 'q:' + idx + ':', l; for (l = lv; l > 0; l--) if (charCache[key + l]) break;
-    if (!charCache[key + l]) charCache[key + l] = genQuartet(idx, l);
-    if (l < lv) qWant(idx, lv); else if (lv < 4 && quartOf(lookOf(idx)) === QART.antler) qWant(idx, lv + 1);      // 現在這一級有了：先準備下一級
+    if (!charCache[key + l]) charCache[key + l] = here(function () { return genQuartet(idx, l); });
+    if (l < lv) want(idx, lv, true); else if (lv < 4 && quartOf(lookOf(idx)) === QART.antler) want(idx, lv + 1);      // 現在這一級有了：先準備下一級
     return charCache[key + l];
   }
-  // 請同一個背景執行緒算一張特效影格（V0.50）：art 模組名、fn 函式名、args 參數；算好叫 back({ w, h, d })。沒有背景執行緒回傳 false，自己算
-  var artBack = {}, artN = 0;
-  function artJob(art, fn, args, back) { if (!qWorker) return false; var k = 'art:' + (++artN); artBack[k] = back; qWorker.postMessage({ key: k, art: art, fn: fn, args: args }); return true; }
-  // 排一張圖集：交給背景執行緒，沒有就自己排隊
-  function qWant(idx, lv) {
-    var k = 'q:' + idx + ':' + lv; if (charCache[k] || qSent[k]) return; qSent[k] = 1;
-    if (qWorker === null) {
-      try {
-        if (typeof window.Worker !== 'function') throw 0;
-        qWorker = new window.Worker('/js/quartworker.js');
-        qWorker.onmessage = function (m) { var d = m.data, q = d.key.split(':'); if (d.art) { if (artBack[d.key]) artBack[d.key](d); delete artBack[d.key]; return; } if (!charCache[d.key]) charCache[d.key] = genQuartet(+q[1], +q[2], d.T, d); };
-        qWorker.onerror = function () { qWorker = false; for (var j in qSent) if (!charCache[j]) { var q = j.split(':'); qQueue.push([+q[1], +q[2]]); } };      // 開不起來（單一檔案的單機版）：還沒好的自己算
-      } catch (e) { qWorker = false; }
-    }
-    if (qWorker) qWorker.postMessage({ key: k, head: lookOf(idx).head, look: lookOf(idx), lv: lv }); else qQueue.push([idx, lv]);
+  /*
+   * 大張圖集（look.tall、look.knight）一律先交給背景執行緒算（V0.74；public/js/quartworker.js，同時開好幾個），算好存在瀏覽器，下次開直接拿。
+   *   want(idx, lv, 急不急)  排一張；急的插到最前面（自己選的角色、名單上出現的人）
+   *   ready([idx 或 'idx:lv'…], 好了, 進度)  等這幾張都好了再往下走，等的時候畫面不會停
+   *   沒有背景執行緒（單一檔案的單機版、很舊的瀏覽器）：排隊，由 step1() 在畫面執行緒上一張一張慢慢算
+   * 真的還沒算好就要畫（很少見）：char() 照舊當場算完，圖不會錯，只是會頓一下。
+   */
+  var crew = null, todo = [], sent = {}, waits = [], versions = null, count = { made: 0, kept: 0, here: 0, hereMs: 0, sent: 0 };
+  function keyOf(idx, lv) {
+    var look = lookOf(idx), k = PA.Atlas && PA.Atlas.kind(look); if (!k || standOn(look)) return '';
+    return k.quart ? 'q:' + idx + ':' + (lv || 0) : k.knight ? 'k:' + idx : 't:' + idx;
   }
-  // 自己算的時候：算一個姿勢；全部算完回傳 true
-  function qStep() {
-    var q = qQueue[0]; if (!q) return true;
-    if (charCache['q:' + q[0] + ':' + q[1]] || qJob(q[0], q[1]).step()) { if (!charCache['q:' + q[0] + ':' + q[1]]) charCache['q:' + q[0] + ':' + q[1]] = genQuartet(q[0], q[1]); qQueue.shift(); }
-    return !qQueue.length;
+  function hash(t) { for (var h = 2166136261, i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return (h >>> 0).toString(36); }
+  // 這張圖的版本 = 算它的那幾個檔案＋外觀資料；少一個就不存
+  function verOf(look) {
+    var out = [hash(JSON.stringify(look))], ok = !!versions; if (ok) ['atlas.js'].concat(PA.Atlas.kind(look).f).forEach(function (f) { if (!versions[f]) ok = false; out.push(versions[f]); });
+    return ok ? out.join('.') : '';
+  }
+  function hire() {
+    if (crew !== null) return; crew = false;
+    if (typeof window.Worker !== 'function') return;
+    try {
+      var n = Math.max(1, Math.min(4, ((window.navigator && window.navigator.hardwareConcurrency) || 3) - 1)), i, w, list = [];
+      for (i = 0; i < n; i++) { w = new window.Worker((PA.Packs && PA.Packs.worker) || '/js/quartworker.js'); w.job = null; w.onmessage = got; w.onerror = fire; list.push(w); }
+      crew = list; crew.hold = true;
+      // 先問伺服器每個檔案的版本（存在瀏覽器的那一份還能不能用）；問不到就不存、每次都算
+      var go = function (v) { if (!crew || !crew.hold) return; versions = v; crew.hold = false; pump(); };
+      if (PA.Packs && PA.Packs.px) { crew.hold = false; versions = PA.Packs.px; setTimeout(pump, 0); return; }      // 打包好的版本：網址裡就有版本
+      setTimeout(function () { go(null); }, 1500);
+      window.fetch('/api/art').then(function (r) { return r.ok ? r.json() : null; }).then(function (o) { go(o && o.files ? o.files : null); }, function () { go(null); });
+    } catch (e) { fire(); }
+  }
+  // 開不起來、或有一張算不出來：全部改成自己算
+  function fire() {
+    var l = crew || [], k; crew = false; for (k = 0; k < l.length; k++) { if (l[k].job && !l[k].job.art) { delete sent[l[k].job.key]; todo.unshift(l[k].job); } try { l[k].terminate(); } catch (e) { /* 忽略 */ } }
+    todo = todo.filter(function (j) { return !j.art; }); settle();
+  }
+  function pump() {
+    if (!crew || crew.hold) return;
+    for (var i = 0; i < crew.length && todo.length; i++) {
+      if (crew[i].job) continue; var j = todo.shift(), look;
+      if (!j.art) { if (charCache[j.key]) { i--; continue; } look = lookOf(j.idx); sent[j.key] = 1; count.sent++; }
+      crew[i].job = j; crew[i].postMessage(j.art || { key: j.key, head: look.head, look: look, lv: j.lv, ver: verOf(look), urls: PA.Packs && PA.Packs.px });
+    }
+  }
+  function got(m) {
+    var d = m.data, j = this.job, k; this.job = null;
+    if (d.error) { this.job = j; fire(); return; }
+    if (d.art) { k = artBack[d.key]; delete artBack[d.key]; pump(); if (k) k(d); return; }
+    pump();
+    if (!charCache[d.key]) { charCache[d.key] = d.key[0] === 'q' ? genQuartet(j.idx, j.lv, d.T, d) : d.key[0] === 'k' ? genKnightSheet(lookOf(j.idx), d.T, d) : genTallSheet(lookOf(j.idx), d.T, d); count[d.from]++; }
+    settle();
+  }
+  function want(idx, lv, now) {
+    var k = keyOf(idx, lv), i; if (!k || charCache[k] || sent[k]) return;
+    for (i = 0; i < todo.length; i++) if (todo[i].key === k) { if (now) todo.unshift(todo.splice(i, 1)[0]); return; }
+    var j = { key: k, idx: idx, lv: lv || 0 }; if (now) todo.unshift(j); else todo.push(j);
+    hire(); pump();
+  }
+  // 有圖好了：看看誰在等它
+  function settle() {
+    waits.slice().forEach(function (w) {
+      var left = w.keys.filter(function (k) { return !charCache[k]; }); if (left.length < w.left) { w.left = left.length; w.at = Date.now(); }
+      if (!left.length) { waits.splice(waits.indexOf(w), 1); w.done(); } else if (w.step) w.step(w.keys.length - left.length, w.keys.length);
+    });
+  }
+  function ready(list, done, step) {
+    var w = { keys: [], left: 0, at: Date.now(), done: done, step: step };
+    list.slice().reverse().forEach(function (q) { q = String(q).split(':'); var k = keyOf(+q[0], +q[1] || 0); if (!k || charCache[k] || w.keys.indexOf(k) >= 0) return; w.keys.push(k); want(+q[0], +q[1] || 0, true); });
+    w.left = w.keys.length; if (!w.left) { done(); return; }
+    waits.push(w); if (step) step(0, w.left);
+    (function watch() {
+      if (waits.indexOf(w) < 0) return;
+      if (crew === false) { var k0 = todo[0] && todo[0].key; while (todo[0] && todo[0].key === k0 && !step1()); }      // 自己算：一次一張，中間讓畫面更新進度
+      else if (Date.now() - w.at > 30000) { fire(); }      // 半分鐘都沒有一張算好：背景執行緒卡住了，改成自己算
+      setTimeout(watch, crew === false ? 8 : 500);
+    })();
+  }
+  // 這個角色的圖好了沒有；還沒好就先排，好了叫 back（大廳的預覽、小頭像用）。沒有背景執行緒：一律回傳 true，照舊當場算
+  function soon(idx, lv, back) {
+    var k = keyOf(idx, lv); if (!k || charCache[k] || PA.Atlas.kind(lookOf(idx)).quart) return true;
+    hire(); if (!crew && !packed(idx, back)) return false; if (!crew) return true; ready([idx + ':' + (lv || 0)], back); return false;
+  }
+  // 請背景執行緒算一張特效影格（V0.50）：art 模組名、fn 函式名、args 參數；算好叫 back({ w, h, d })。沒有背景執行緒回傳 false，自己算
+  var artBack = {}, artN = 0;
+  function artJob(art, fn, args, back) { if (!crew) return false; var k = 'art:' + (++artN); artBack[k] = back; todo.unshift({ key: k, art: { key: k, art: art, fn: fn, args: args, urls: PA.Packs && PA.Packs.px } }); pump(); return true; }
+  // 自己算的時候要先有那個角色的程式（用到才載，public/js/packs.js）；還沒有就先去載，回傳 false
+  function packed(idx, back) { var K = PA.Packs; if (!K || K.hasChar(idx)) return true; K.ready(K.ofChar(idx), back || function () {}); return false; }
+  // 自己算的時候：往前一步（最早的那幾個角色一次一個姿勢，其他的一次一張）；全部算完回傳 true
+  function step1() {
+    var q = todo[0]; if (!q) return true;
+    if (charCache[q.key]) { todo.shift(); return !todo.length; }
+    if (!packed(q.idx)) { todo.push(todo.shift()); return false; }
+    if (q.key[0] !== 'q') PA.Sprites.char(0, q.idx); else if (qJob(q.idx, q.lv).step()) { charCache[q.key] = genQuartet(q.idx, q.lv); }
+    if (charCache[q.key]) { todo = todo.filter(function (j) { return j.key !== q.key; }); settle(); }
+    return !todo.length;
   }
   // 靜止的圖（大廳、小頭像）：記號色的縫直接塗成暗紅；遊戲裡會動的光在 colossus.js
   function seamGlow(d, M) { for (var i = 0; i < d.length; i += 4) if (d[i + 3] && d[i] === M[0] && d[i + 1] === M[1] && d[i + 2] === M[2]) { d[i] = 210; d[i + 1] = 58; d[i + 2] = 34; } }
@@ -1038,60 +1119,17 @@
     }
     g.drawImage(sh.sheet, pose * sh.cell, dir * sh.cell, sh.cell, sh.cell, Math.round(cx - sh.ax * k), Math.round(cy - sh.ay * k), sh.cell * k, sh.cell * k);
   }
-  function genTallSheet(look) {
+  // 在畫面執行緒上當場算（記下來幾次、多久：tools/perf 看有沒有漏掉沒先算的）
+  function here(fn) { var t = Date.now(), r = fn(); count.here++; count.hereMs += Date.now() - t; return r; }
+  // 像素怎麼算、剪影什麼顏色都在 atlas.js；T、P = 背景執行緒算好的（沒有就自己算）
+  function genTallSheet(look, T, P) {
     if (look.head === 'veil' && PA.Carrion) return lazySheet(look, PA.Carrion);
-    if (standOn(look)) return lazySheet(look, PA.SerpentStand, '/js/serpentstand.js');
-    var hl = look.head === 'headless' && !!PA.Rider;      // 無頭騎士（V0.11，public/js/rider.js）：同一張圖集裡有走路和騎馬兩組姿勢；黑影的邊是幽藍的
-    var li = look.head === 'succubus' && !!PA.Lilim;      // 魅魔（V0.12，public/js/lilim.js）：同一張圖集裡有兩個型態的姿勢；黑影的邊是粉紅的
-    var mm = look.head === 'marksman' && !!PA.Marksman;   // 魔彈射手（V0.16，public/js/marksman.js）：黑影的邊是藍的
-    var sw = look.head === 'skinwalker' && !!PA.Skinwalker;      // 皮行者（V0.17，public/js/skinwalker.js）：黑影的邊是乾掉的血
-    var yf = look.head === 'yulefiend' && !!PA.Yulefiend; // 聖誕魔人（V0.21，public/js/yulefiend.js）：黑影的邊是暗紅的
-    var mi = look.head === 'miko' && !!PA.Miko;           // 巫女（V0.27，public/js/miko.js）：同一張圖集裡有和魂、荒魂兩組姿勢；黑影的邊是緋紅的
-    var fo = look.head === 'fortuna' && !!PA.Fortuna;     // 福爾圖娜（V0.33，public/js/fortuna.js）：黑影的邊是金色的
-    var pr = look.head === 'priest' && !!PA.Priest;       // 神父（V0.36，public/js/priest.js）：64×64，黑影的邊是金色的
-    var pm = look.head === 'phantom' && !!PA.Phantom;     // 魅影（V0.43，public/js/phantom.js）：黑影的邊是暗紅的
-    var mo = look.head === 'maestro' && !!PA.Maestro;     // 樂團指揮（V0.47，public/js/maestro.js）：黑影的邊是銀藍的
-    var ba = look.head === 'banshee' && !!PA.Banshee;     // 女妖（V0.51，public/js/banshee.js）：黑影的邊是淡藍的
-    var ro = look.head === 'rose' && !!PA.Rose;           // 快樂玫瑰（V0.62，public/js/rose.js）：黑影的邊是粉紅的
-    var ho = look.head === 'hound' && !!PA.Hound;         // 獵犬（V0.64，public/js/hound.js）：64×64，車身和砲塔朝同一邊的圖（大廳、頭像用；對戰裡由 kennel.js 分開畫）
-    var sp = look.head === 'serpent' && !!PA.Serpent;     // 環繞世界之蛇（V0.19，public/js/serpent.js）：黑影的邊是青綠的
-    var ig = look.head === 'imperial' && !!PA.Imperial;   // 禁軍（V0.67，public/js/imperial.js）：黑影的邊是暗紅的；tag 留著給暴怒的紅光用
-    var dc = look.head === 'coif' && !!PA.Coif;           // 傷害控制（V0.71，public/js/coif.js）：黑影的邊是斧柄的紅（處決的殘影用這一張）
-    var ry = look.head === 'ruyi' && !!PA.Ruyi;           // 如意（V0.68，public/js/ruyi.js）：一團人形的光。身體本來就是全白，所以「閃白」改成閃淡藍；黑影也只是一層半透明的光
-    var lk = look.head === 'lunar' && !!PA.Lunar;         // 月面騎士（V0.66，public/js/lunar.js）：黑影的邊是月白的
-    var lw = look.head === 'lindworm' && !!PA.Wyrm;       // 林德蠕龍（V0.63，public/js/wyrm.js）：只有頭和前爪，身體另外畫（wyrmBody）；圖集的後一半是龍鱗掉光的樣子；黑影的邊是毒液的綠
-    var T = (dc ? PA.Coif : ry ? PA.Ruyi : ig ? PA.Imperial : lk ? PA.Lunar : lw ? PA.Wyrm : hl ? PA.Rider : (li ? PA.Lilim : (mm ? PA.Marksman : (sw ? PA.Skinwalker : (sp ? PA.Serpent : (yf ? PA.Yulefiend : (mi ? PA.Miko : (fo ? PA.Fortuna : (pr ? PA.Priest : (pm ? PA.Phantom : (mo ? PA.Maestro : (ba ? PA.Banshee : (ro ? PA.Rose : (ho ? PA.Hound : PA.Tall)))))))))))))).build(look), n = T.cell, total = T.w * T.h, i, x, y, k;
-    var sheet = mk(T.w, T.h), g = ctxOf(sheet), img = g.createImageData(T.w, T.h), d = img.data;
-    var white = mk(T.w, T.h), gw = ctxOf(white), wimg = gw.createImageData(T.w, T.h), wd = wimg.data;
-    var dark = mk(T.w, T.h), gd = ctxOf(dark), dimg = gd.createImageData(T.w, T.h), dd = dimg.data;
-    for (i = 0; i < total * 4; i++) d[i] = T.data[i];
-    for (i = 0; i < total; i++) {
-      if (!T.solid[i]) continue;
-      k = i * 4; x = i % T.w; y = (i / T.w) | 0;
-      wd[k] = wd[k + 1] = wd[k + 2] = wd[k + 3] = 255; if (ry) { wd[k] = 128; wd[k + 1] = 178; wd[k + 2] = 240; }
-      var edge = x % n === 0 || x % n === n - 1 || y % n === 0 || y % n === n - 1 || !T.solid[i - 1] || !T.solid[i + 1] || !T.solid[i - T.w] || !T.solid[i + T.w];
-      if (ry) { dd[k] = edge ? 220 : 143; dd[k + 1] = edge ? 235 : 182; dd[k + 2] = edge ? 255 : 230; dd[k + 3] = edge ? 220 : 120; }      // V0.68
-      else if (mm) { dd[k] = edge ? 63 : 8; dd[k + 1] = edge ? 107 : 12; dd[k + 2] = edge ? 255 : 30; dd[k + 3] = 255; }
-      else if (hl) { dd[k] = edge ? 95 : 10; dd[k + 1] = edge ? 180 : 16; dd[k + 2] = edge ? 255 : 36; dd[k + 3] = 255; }
-      else if (li) { dd[k] = edge ? 255 : 26; dd[k + 1] = edge ? 111 : 10; dd[k + 2] = edge ? 181 : 30; dd[k + 3] = 255; }
-      else if (yf) { dd[k] = edge ? 192 : 14; dd[k + 1] = edge ? 32 : 10; dd[k + 2] = edge ? 44 : 14; dd[k + 3] = 255; }
-      else if (mi) { dd[k] = edge ? 255 : 20; dd[k + 1] = edge ? 74 : 8; dd[k + 2] = edge ? 58 : 12; dd[k + 3] = 255; }
-      else if (fo) { dd[k] = edge ? 232 : 20; dd[k + 1] = edge ? 189 : 18; dd[k + 2] = edge ? 82 : 24; dd[k + 3] = 255; }
-      else if (pr) { dd[k] = edge ? 217 : 13; dd[k + 1] = edge ? 168 : 12; dd[k + 2] = edge ? 58 : 18; dd[k + 3] = 255; }      // V0.36
-      else if (pm) { dd[k] = edge ? 200 : 26; dd[k + 1] = edge ? 38 : 8; dd[k + 2] = edge ? 64 : 14; dd[k + 3] = 255; }      // V0.43
-      else if (mo) { dd[k] = edge ? 127 : 8; dd[k + 1] = edge ? 166 : 10; dd[k + 2] = edge ? 232 : 20; dd[k + 3] = 255; }      // V0.47
-      else if (ro) { dd[k] = edge ? 255 : 30; dd[k + 1] = edge ? 143 : 8; dd[k + 2] = edge ? 176 : 16; dd[k + 3] = 255; }      // V0.62
-      else if (lw) { dd[k] = edge ? 127 : 10; dd[k + 1] = edge ? 208 : 20; dd[k + 2] = edge ? 74 : 12; dd[k + 3] = 255; }      // V0.63
-      else if (dc) { dd[k] = edge ? 200 : 14; dd[k + 1] = edge ? 49 : 12; dd[k + 2] = edge ? 43 : 18; dd[k + 3] = 255; }      // V0.71
-      else if (ig) { dd[k] = edge ? 201 : 14; dd[k + 1] = edge ? 48 : 12; dd[k + 2] = edge ? 44 : 16; dd[k + 3] = 255; }      // V0.67
-      else if (lk) { dd[k] = edge ? 188 : 12; dd[k + 1] = edge ? 216 : 15; dd[k + 2] = edge ? 255 : 26; dd[k + 3] = 255; }      // V0.66
-      else if (ba) { dd[k] = edge ? 143 : 11; dd[k + 1] = edge ? 196 : 9; dd[k + 2] = edge ? 236 : 16; dd[k + 3] = 255; }      // V0.51
-      else if (sw) { dd[k] = edge ? 154 : 24; dd[k + 1] = edge ? 58 : 12; dd[k + 2] = edge ? 50 : 12; dd[k + 3] = 255; }
-      else if (sp) { dd[k] = edge ? 87 : 8; dd[k + 1] = edge ? 216 : 16; dd[k + 2] = edge ? 192 : 36; dd[k + 3] = 255; }
-      else { dd[k] = edge ? 138 : 14; dd[k + 1] = edge ? 92 : 10; dd[k + 2] = edge ? 200 : 24; dd[k + 3] = 255; }
-    }
-    g.putImageData(img, 0, 0); gw.putImageData(wimg, 0, 0); gd.putImageData(dimg, 0, 0); keep(sheet, d, T.w, T.h, 0, 0);
-    return { sheet: sheet, white: white, dark: dark, cell: n, tall: true, ax: T.ax, ay: T.ay, up: T.up || 0, ring: T.ring || 15, cig: T.cig, head: T.head, poses: T.poses, info: T.info || null, rider: hl, lilim: li, marksman: mm, skinwalker: sw, serpent: sp, yulefiend: yf, miko: mi, fortuna: fo, phantom: pm, banshee: ba, rose: ro, hound: ho, wyrm: lw, lunar: lk, imperial: ig, ruyi: ry, coif: dc, tag: ig ? T.tag : null, half: T.half || 0, maestro: mo, float: T.float || 0 };      // lilim（V0.12）：info[方向][姿勢] = 頭、眼睛、手、尾巴尖、翼尖的位置；float = 第二型態離地漂浮抬高幾個像素
+    if (standOn(look)) return lazySheet(look, PA.SerpentStand, PA.asset ? PA.asset('/js/serpentstand.js') : '/js/serpentstand.js');
+    if (!T) return here(function () { var t = PA.Atlas.build(look); return genTallSheet(look, t, PA.Atlas.paint(look, t)); });
+    var k = PA.Atlas.kind(look), o = { sheet: paper(T.bmp || T.data, T.w, T.h), white: paper(P.white, T.w, T.h), dark: paper(P.dark, T.w, T.h), cell: T.cell, tall: true, ax: T.ax, ay: T.ay, up: T.up || 0, ring: T.ring || 15, cig: T.cig, head: T.head, poses: T.poses, info: T.info || null };
+    PA.Atlas.FLAGS.forEach(function (f) { o[f] = k.flag === f; });      // lilim（V0.12）：info[方向][姿勢] = 頭、眼睛、手、尾巴尖、翼尖的位置；float = 第二型態離地漂浮抬高幾個像素
+    o.tag = o.imperial ? T.tag : null; o.half = T.half || 0; o.maestro = k.flag === 'maestro'; o.float = T.float || 0;
+    tag(o.sheet, P); return o;
   }
 
   /*
@@ -1100,28 +1138,10 @@
    * halo（外圈的金光：剪影往外擴 3 個像素，越外面越淡；render.js 畫在人的底下，層數越高畫越多層）、mid / span（預覽置中用）。
    */
   var knightJobs = {};                                    // 畫到一半的重甲騎士角色圖（V0.10，見 PA.Sprites.prep）
-  function genKnightSheet(look, mk0) {
-    var T = mk0 ? mk0.done() : PA.Knight.build(look), n = T.cell, total = T.w * T.h, i, x, y, k, dx, dy;
-    var sheet = mk(T.w, T.h), g = ctxOf(sheet), img = g.createImageData(T.w, T.h), d = img.data;
-    var white = mk(T.w, T.h), gw = ctxOf(white), wimg = gw.createImageData(T.w, T.h), wd = wimg.data;
-    var halo = mk(T.w, T.h), gh = ctxOf(halo), himg = gh.createImageData(T.w, T.h), hd = himg.data;
-    var gc = shade(look.glow || '#ffd84a', 1), lvl = new Uint8Array(total), pass, marks;
-    for (i = 0; i < total * 4; i++) d[i] = T.data[i];
-    for (i = 0; i < total; i++) if (T.solid[i]) { k = i * 4; wd[k] = wd[k + 1] = wd[k + 2] = wd[k + 3] = 255; }
-    // 外圈的金光：每一格各自往外擴（不會擴到隔壁那一格），離剪影 1 / 2 / 3 個像素各一階
-    for (i = 0; i < total; i++) if (T.solid[i]) lvl[i] = 9;
-    for (pass = 1; pass <= 3; pass++) {
-      var from = pass === 1 ? 9 : pass - 1;
-      marks = [];
-      for (y = 0; y < T.h; y++) for (x = 0; x < T.w; x++) {
-        i = y * T.w + x; if (lvl[i]) continue;
-        var cx = x % n, cy = y % n;
-        if ((cx > 0 && lvl[i - 1] === from) || (cx < n - 1 && lvl[i + 1] === from) || (cy > 0 && lvl[i - T.w] === from) || (cy < n - 1 && lvl[i + T.w] === from)) marks.push(i);
-      }
-      for (k = 0; k < marks.length; k++) { lvl[marks[k]] = pass; dx = marks[k] * 4; hd[dx] = gc[0]; hd[dx + 1] = gc[1]; hd[dx + 2] = gc[2]; hd[dx + 3] = pass === 1 ? 120 : (pass === 2 ? 56 : 22); }
-    }
-    g.putImageData(img, 0, 0); gw.putImageData(wimg, 0, 0); gh.putImageData(himg, 0, 0); keep(sheet, d, T.w, T.h, 0, 0);
-    return { sheet: sheet, white: white, halo: halo, dark: null, cell: n, tall: true, knight: true, ax: T.ax, ay: T.ay, mid: T.mid, span: T.span, head: T.head, info: T.info, poses: T.poses, cig: null };
+  function genKnightSheet(look, T, P) {
+    if (!T || T.done) return here(function () { var t = T ? T.done() : PA.Knight.build(look); return genKnightSheet(look, t, PA.Atlas.paint(look, t)); });
+    var sheet = paper(T.bmp || T.data, T.w, T.h); tag(sheet, P);
+    return { sheet: sheet, white: paper(P.white, T.w, T.h), halo: paper(P.halo, T.w, T.h), dark: null, cell: T.cell, tall: true, knight: true, ax: T.ax, ay: T.ay, mid: T.mid, span: T.span, head: T.head, info: T.info, poses: T.poses, cig: null };
   }
   // 半人馬重甲騎士倒在地上的樣子（屍體和被壓制共用，頭朝右）：後半身側躺、四條腿攤開，馬衣上的金線，前面是上半身和頭盔；倒下之後眼睛的光就熄了
   function drawKnightDown(r, look, dead) {
@@ -2277,6 +2297,7 @@
   }
   function drawIcon(canvas, kind, id) {
     if (!canvas || !canvas.getContext) return;
+    if (kind === 'char' && PA.CHARACTERS && PA.CHARACTERS.has(id) && !portraitCache[id] && !soon(PA.CHARACTERS.get(id).idx, 0, function () { drawIcon(canvas, kind, id); })) return;      // 圖集還在背後算：好了再畫上去
     var g = canvas.getContext('2d'), W = canvas.width, H = canvas.height;
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, W, H);
@@ -2417,15 +2438,16 @@
     // 先把等一下要用的角色圖分格畫好（V0.10；Boss 倒數的時候每一幀叫一次，降臨那一刻才不會卡一下）：全部好了回傳 true
     prep: function (chIdx) {
       var ch = PA.CHARACTERS.at(chIdx || 0), kk = 'k:' + (chIdx || 0);
-      if (!ch || !ch.look || !ch.look.knight || !PA.Knight) { this.char(0, chIdx); return true; }
+      if (!ch || !ch.look || !ch.look.knight) { this.char(0, chIdx); return true; }
       if (charCache[kk]) return true;
+      if (crew) { want(chIdx || 0, 0, true); return false; }      // V0.74：交給背景執行緒；沒有才一格一格在這裡畫
       var m = knightJobs[kk] || (knightJobs[kk] = PA.Knight.maker(ch.look));
       if (m.step()) this.char(0, chIdx);
       return !!charCache[kk];
     },
     char: function (colorIdx, chIdx, lv) {
       var C = PA.CHARACTERS, ch = C ? C.at(chIdx || 0) : null;
-      if (ch && ch.look && ch.look.knight && PA.Knight) { var kk = 'k:' + (chIdx || 0); return charCache[kk] || (charCache[kk] = genKnightSheet(ch.look, knightJobs[kk])); }      // 重甲騎士（V0.9.5）
+      if (ch && ch.look && ch.look.knight) { var kk = 'k:' + (chIdx || 0); return charCache[kk] || (charCache[kk] = genKnightSheet(ch.look, knightJobs[kk])); }      // 重甲騎士（V0.9.5）
       if (ch && quartOf(ch.look)) return quartSheet(ch.idx, ch.hunger ? Math.max(0, Math.min(ch.hunger.tiers.length, lv || 0)) : 0);      // 最早的四個角色（V0.37）
       if (ch && ch.look && ch.look.tall && PA.Tall) { var tk = 't:' + (chIdx || 0) + (standOn(ch.look) ? ':stand' : ''); return charCache[tk] || (charCache[tk] = genTallSheet(ch.look)); }      // 高個子角色（V0.9.2）：外套顏色固定，不分玩家顏色
       lv = ch && ch.hunger ? Math.max(0, Math.min(ch.hunger.tiers.length, lv || 0)) : 0;
@@ -2436,9 +2458,10 @@
     downed: function (colorIdx, chIdx) { var k = colorIdx + ':' + (chIdx || 0); return downedCache[k] || (downedCache[k] = genDowned(colorIdx, lookOf(chIdx))); },
     drawChar: drawChar, standOn: standOn, hurtOf: hurtOf, cellPixels: cellPixels, wyrmBody: wyrmBody,
     // 每一幀畫面叫一次（render.js）：用到才算的角色圖（食腐者之王）排隊的那幾格，一次算一格
-    tick: function () { for (var i = 0; i < lazies.length; i++) lazies[i].tick(); if (qQueue.length && ++qTick % 5 === 0) qStep(); },
-    // V0.37：一開遊戲就請背景執行緒先算這幾個角色的圖集；沒有背景執行緒的時候回傳還要不要繼續叫（一次算一個姿勢）
-    warm: function (list) { (list || []).forEach(function (c) { if (quartOf(c.look)) qWant(c.idx, 0); }); return qStep(); },
+    tick: function () { for (var i = 0; i < lazies.length; i++) lazies[i].tick(); if (crew === false && todo.length && ++qTick % 5 === 0) step1(); },
+    // 一開遊戲就請背景執行緒先算這幾個角色的圖集（排在前面的先算）；沒有背景執行緒的時候回傳還要不要繼續叫（一次算一點）
+    warm: function (list) { (list || []).forEach(function (c) { want(c.idx, 0); }); hire(); return crew === false ? step1() : true; },
+    want: want, ready: ready, soon: soon, atlasStat: function () { return { made: count.made, kept: count.kept, here: count.here, hereMs: count.hereMs, sent: count.sent, left: todo.length, crew: crew ? crew.length : 0 }; },
     quartOf: quartOf, artJob: artJob,
     bats: bats, wings: wings, wingsBig: wingsBig,
     hasIcon: function (kind, id) { return !!ICON_ROWS[kind + ':' + id]; },      // 有沒有這個圖示（V0.9.4：角色自己的技能組圖示，沒有就用通用的）

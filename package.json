@@ -72,6 +72,8 @@
     "test:blade2": "node test/v65-blade.js",
     "test:lunar": "node test/v66-lunar.js",
     "test:lunar2": "node test/v66-lunar-bots.js",
+    "test:atlas": "node test/v74-atlas.js",
+    "test:web": "node test/v74-web.js",
     "test:damagecontrol": "node test/v71-damagecontrol.js",
     "test:damagecontrol2": "node test/v71-damagecontrol-bots.js",
     "test:imperial": "node test/v67-imperial.js",
@@ -102,12 +104,15 @@
     "test:touch": "node test/touch-sim.js",
     "test:solo": "node test/solo-sim.js",
     "test:solo-client": "node test/solo-client.js",
+    "build:web": "node tools/build-web.js",
+    "postinstall": "node -e \"try{require('./tools/build-web.js').auto()}catch(e){console.error('前端沒有打包：'+e.message)}\"",
     "build:solo": "node tools/build-solo.js",
     "test:turso": "node test/turso.js",
     "check:turso": "node tools/check-turso.js",
     "check:map": "node tools/check-map.js"
   },
   "dependencies": {
+    "esbuild": "^0.28.2",
     "socket.io": "^4.8.1"
   },
   "devDependencies": {

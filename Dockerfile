@@ -9,6 +9,8 @@ RUN npm ci --omit=dev && npm cache clean --force
 COPY server ./server
 COPY shared ./shared
 COPY public ./public
+COPY tools ./tools
+RUN node tools/build-web.js
 RUN mkdir -p /app/data && chown node:node /app/data
 VOLUME ["/app/data"]
 USER node

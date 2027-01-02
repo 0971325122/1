@@ -8,7 +8,7 @@
   var PA = window.PA, CFG = PA.CFG, W = PA.WEAPONS;
   function $(id) { return document.getElementById(id); }
   var el = {}, last = {}, toastTimer = null, bannerTimer = null, toastQ = [], comboTimer = null, hurtAlpha = 0, armorHitT = 0, infoT = 0, handlers = {};
-  var JOIN_TEXT = PA.SOLO ? '開始對戰' : '快速加入', JOINING_TEXT = '加入中…', joinText = JOIN_TEXT;
+  var JOIN_TEXT = PA.SOLO ? '開始對戰' : '快速加入', JOINING_TEXT = '加入中…', joinText = JOIN_TEXT, joining = false;      // joining：按了進場、還在等
   var SKILL_KEYS = ['Q', 'E', 'C'];      // 角色的主動技能（V0.7 起；數量看角色）
   var REASON = { time: '時間到', score: '達到目標分數', sequence: '完成全部武器輪替', wiped: '全員倒下', slain: '打倒 Boss', overtime: '延長賽', admin: '管理員結束了這一局' };
 
@@ -383,7 +383,7 @@
 
       // 主畫面：加入
       el.name.value = PA.Settings.data.name || '';
-      el.join.textContent = joinText;
+      joining = false; el.join.textContent = joinText;
       if (el['menu-ver']) el['menu-ver'].textContent = PA.CFG.VERSION;      // 單機模式整行換掉了（solo.js），沒有這一格
       el['join-form'].addEventListener('submit', function (e) { e.preventDefault(); HUD.join(); });
       el.choose.addEventListener('click', function () { PA.Audio.init(); if (el.choose.disabled || !PA.Pick) return; PA.Audio.play('ui'); PA.Settings.set('name', el.name.value.trim()); HUD.message(''); PA.Pick.open(); });      // V0.55
@@ -417,7 +417,7 @@
     showMenu: function (msg) {
       cls(el.menu, 'hidden', false); cls(el.hud, 'hidden', true); cls(el['hud-death'], 'hidden', true); cls(el.leave, 'hidden', true);
       cls(el['hud-end'], 'hidden', true); cls(el['hud-net'], 'hidden', true); cls(el['hud-big-board'], 'hidden', true);
-      el.join.textContent = joinText;
+      joining = false; el.join.textContent = joinText;
       el.flash.style.opacity = '0'; el.hurt.style.opacity = '0'; hurtAlpha = 0; last.fb = 0;
       HUD.combo(0); toastQ.length = 0;               // 回大廳：排隊中的提示不要帶到下一場
       if (el['hud-stageup']) el['hud-stageup'].className = '';
@@ -430,7 +430,7 @@
       cls(el.menu, 'hidden', true); cls(el.hud, 'hidden', false); cls(el.leave, 'hidden', false); if (PA.Pick) PA.Pick.entered();
       cls(el['hud-end'], 'hidden', true); cls(el['hud-net'], 'hidden', true);
       el['hud-feed'].textContent = ''; last = {};
-      el.join.textContent = joinText;
+      joining = false; el.join.textContent = joinText;
       try { el.name.blur(); } catch (e) { /* ignore */ }
     },
     message: function (msg) { el['menu-msg'].textContent = msg; },
@@ -441,20 +441,21 @@
       var name = el.name.value.trim();
       PA.Settings.set('name', name);
       HUD.message('');
-      el.join.disabled = el.choose.disabled = true; el.join.textContent = JOINING_TEXT;
+      el.join.disabled = el.choose.disabled = true; joining = true; el.join.textContent = JOINING_TEXT;
       if (handlers.join) handlers.join(name);
       return true;
     },
-    joinFailed: function (msg) { el.join.textContent = joinText; HUD.message(msg); HUD.connection(); if (PA.Pick) PA.Pick.failed(msg); },
+    preparing: function (msg) { if (joining) el.join.textContent = msg; if (PA.Pick && PA.Pick.note) PA.Pick.note(msg); },      // V0.74：進場前在準備什麼
+    joinFailed: function (msg) { joining = false; el.join.textContent = joinText; HUD.message(msg); HUD.connection(); if (PA.Pick) PA.Pick.failed(msg); },
     // 加入鈕上面的字（V0.13：大廳選了劇本時不叫「快速加入」）；不給 = 平常的
-    joinLabel: function (t) { joinText = t || JOIN_TEXT; if (el.join && el.join.textContent !== JOINING_TEXT) el.join.textContent = joinText; },
+    joinLabel: function (t) { joinText = t || JOIN_TEXT; if (el.join && !joining) el.join.textContent = joinText; },
     leave: function () { HUD.toggleSettings(false); if (handlers.leave) handlers.leave(); },
     connection: function () {
       var N = PA.Net, txt = N.statusText;
       if (N.status === 'online' && N.ping >= 0) txt += ' · 延遲 ' + N.ping + ' ms';
       el.conn.className = N.status;
       el['conn-text'].textContent = txt;
-      if (!N.joined && el.join.textContent !== JOINING_TEXT) el.join.disabled = el.choose.disabled = N.status !== 'online';
+      if (!N.joined && !joining) el.join.disabled = el.choose.disabled = N.status !== 'online';
       if (PA.Pick) PA.Pick.status();
     },
     get settingsOpen() { return !el.settings.classList.contains('hidden'); },

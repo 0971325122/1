@@ -100,7 +100,7 @@ body.touch .pk-tip { display: none; }
 .pk-more .lb-char-detail { margin: 0; padding: 0; background: none; border: 0; }
 
 /* ---------- 出戰：一階一階收黑 ---------- */
-.pk-black { position: absolute; inset: 0; z-index: 6; background: #000; opacity: 0; pointer-events: none; }
+.pk-black { position: absolute; inset: 0; z-index: 6; background: #000; opacity: 0; pointer-events: none; display: flex; align-items: center; justify-content: center; color: #9a9cab; }
 /* 出戰的動作：介面一階一階收起來，畫面整個讓給角色 */
 #pick.leaving .pk-top, #pick.leaving .pk-grid, #pick.leaving .pk-info, #pick.leaving .pk-foot { opacity: 0; pointer-events: none; transition: opacity .3s steps(4, end); }
 #pick.tall.leaving .pk-info, #pick.tall.leaving .pk-grid, #pick.tall.leaving .pk-foot { opacity: .25; }

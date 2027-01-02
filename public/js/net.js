@@ -316,6 +316,8 @@
     testChars: false,                     // 這條連線能不能用測試用角色（伺服器說了算）
     events: {},                           // 限時活動的模式（V0.22）{ 模式: 開不開 }；伺服器回答之前當作沒開
     askCaps: askCaps,
+    // 等一下會進的那間房裡有哪些角色（V0.74；格式見 server/index.js 的 'cast'）；沒有回應就當作不知道
+    cast: function (sel, cb) { request('cast', { mode: sel.mode, map: sel.map, boss: sel.boss }, true, cb); },
     caps: null,                           // 伺服器上次的回答 { testChars, all, codeSet, locked, solo }
     get ownerCode() { return TEST_KEY; },
     // 設定（或清掉）擁有者代碼：記在這個瀏覽器，馬上問伺服器對不對。cb(伺服器的回答)

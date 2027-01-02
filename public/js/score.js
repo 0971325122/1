@@ -79,7 +79,7 @@
       if (want) return; want = true;
       for (var i = 1; i <= 4; i++) (function (q, F) {
         q.st = -1; if (!F.len || typeof window.fetch !== 'function') return; q.st = 1;
-        window.fetch(F.src).then(function (r) { if (!r.ok) throw new Error('沒有錄音'); return r.arrayBuffer(); }).then(function (b) { q.raw = b; }).catch(function () { q.st = -1; });
+        window.fetch(window.PA && window.PA.asset ? window.PA.asset(F.src) : F.src).then(function (r) { if (!r.ok) throw new Error('沒有錄音'); return r.arrayBuffer(); }).then(function (b) { q.raw = b; }).catch(function () { q.st = -1; });
       })(got[i], FILES[i]);
     }
     // 下載好了就解（要等瀏覽器讓聲音開始才能解）。一次解一首
