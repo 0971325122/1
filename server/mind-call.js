@@ -195,11 +195,11 @@ const CALL_HEAR = {
     if (M.stake('aid', m.pts || 3, d) < M.goalNow(now)) return { no: 'goal', news: false }; if (M.tm.later.some((q) => q.m.k === CODE.full)) return null; M.tm.later.push({ at: now + s * 0.25, m, eta: s }); return { yes: true, news: true };
   }
 };
-P.callHear = function (id, m, now, at, alive) { const h = CALL_HEAR[id] || require('./mind-foil.js').FOIL_HEAR[id] || require('./mind-opera.js').OPERA_HEAR[id] || require('./mind-tokyo.js').TOKYO_HEAR[id], b = h ? undefined : this.bandHear(id, m, now, at, alive); return h ? h(this, m, now, at, alive) : b === undefined ? null : b; };
+P.callHear = function (id, m, now, at, alive) { const h = CALL_HEAR[id] || require('./mind-foil.js').FOIL_HEAR[id] || require('./mind-opera.js').OPERA_HEAR[id] || require('./mind-tokyo.js').TOKYO_HEAR[id] || require('./mind-trench.js').WAR_HEAR[id], b = h ? undefined : this.bandHear(id, m, now, at, alive); return h ? h(this, m, now, at, alive) : b === undefined ? null : b; };
 
 // ------------------------------------------------------------------ 怎麼做
 P.callPick = function (f, now) {
-  const T = this.tm; let s = 0; const t = f.t; if (T.noCall) return 0; if (T.fake[f.id] && this.heeds('silent')) s += 0.15; if (this.warned('eating', f.id, now) || (t.c.devour && eating(t) && this.heeds('eating'))) s += f.d < 150 ? 0.35 : 0;
+  const T = this.tm; let s = 0; const t = f.t; if (T.noCall) return 0; if (this.look.war) s += this.warPick(f, now); if (T.fake[f.id] && this.heeds('silent')) s += 0.15; if (this.warned('eating', f.id, now) || (t.c.devour && eating(t) && this.heeds('eating'))) s += f.d < 150 ? 0.35 : 0;
   if (this.warned('trade', f.id, now) && f.d < 220) s += 0.4; if (this.warned('dry', f.id, now)) s += 0.45; if (this.warned('seer', f.id, now) || t.c.ties && this.heeds('seer')) s += f.d < 260 ? 0.2 : 0; if (this.warned('changed', f.id, now)) s += 0.15;
   if (T.pressed && this.heeds('marked') && now < T.pressed.until && T.pressed.who === f.id) s += 0.35; if (this.heeds('lover')) for (const id in T.lovers) { const q = T.lovers[id]; if (now - q.t < 30 && (q.by === f.id || (!q.by && t.c.pact))) { s += 0.25; break; } }
   if (T.breach && T.breach.mine && now < T.breach.until && hyp(f.x - T.breach.x, f.y - T.breach.y) < 75) s += 0.6; return s;

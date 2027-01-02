@@ -19,7 +19,7 @@ const gear = (c, i) => { const l = G.Bots.ARCHETYPES.filter((a) => a.c === c), a
 const H = { k: 0, d: 0, rank: 0, first: 0, n: 0 }, O = { k: 0, d: 0, rank: 0, first: 0, n: 0 }, by = {}; let errs = 0;
 for (let g = 0; g < N; g++) {
   const R = seeded(seed * 7919 + g * 104729), S = seeded(seed * 31 + g * 977); Math.random = R;
-  const maps = G.MAPS.order.filter((id) => id !== 'tokyo'), room = new G.Room('ffa', { maxPlayers: 8, mode: 'ffa', map: maps[Math.floor(S() * maps.length)], hooks: {}, testHooks: true });
+  const maps = G.MAPS.order.filter((id) => id !== 'tokyo' && id !== 'trench'), room = new G.Room('ffa', { maxPlayers: 8, mode: 'ffa', map: maps[Math.floor(S() * maps.length)], hooks: {}, testHooks: true });
   const cast = [hero], rest = pool.slice(); while (cast.length < K) cast.push(rest.splice(Math.floor(S() * rest.length), 1)[0]);
   const order = cast.map((c, i) => i); for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(S() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }      // 進房間的先後、出生點都洗過
   const P = [], B = [], kills = new Map(), deaths = new Map();

@@ -45,10 +45,10 @@ const duo = (o) => { const room = mkRoom(o), A = join(room, '甲', 't_light'), B
 (async () => {
   console.log('PIXEL ARENA 對戰地圖「東京」測試');
   group('版面與樓層');
-  await test('在清單最後、輪替換得到；能選圖的每一種模式都開得起來；三層大小照需求', () => {
-    assert(MAPS.order[MAPS.order.length - 1] === 'tokyo' && MAP.name === '東京', MAPS.order.join());
+  await test('在歌劇院後面、輪替換得到；能選圖的每一種模式都開得起來；三層大小照需求', () => {
+    assert(MAPS.order[6] === 'tokyo' && MAP.name === '東京', MAPS.order.join());
     for (const id of ['ffa', 'timed', 'clash', 'melee', 'highdmg', 'zombie', 'boss']) { const r = new Room('m', { mode: id, map: 'tokyo', maxPlayers: 8 }); assert(r.map.id === 'tokyo' && r.tk, id); }
-    const r = mkRoom({ map: undefined }); r.map = MAPS.get('opera'); r.setupMap(); r.nextRound(1); assert(r.map.id === 'tokyo' && r.tk, '輪替'); r.nextRound(2); assert(r.map.id === 'ruins' && !r.tk && !r.map.loose, '接回第一張');
+    const r = mkRoom({ map: undefined }); r.map = MAPS.get('opera'); r.setupMap(); r.nextRound(1); assert(r.map.id === 'tokyo' && r.tk, '輪替'); r.nextRound(2); assert(r.map.id === 'trench' && !r.tk && !r.map.loose, '下一張是戰壕');
     const [S, M, F] = K.floors, size = (b) => (b.x1 - b.x0 + 1) + 'x' + (b.y1 - b.y0 + 1); assert(size(S) === '72x48' && size(M) === '60x16' && size(F) === '48x48', [S, M, F].map(size).join());
     for (let i = 0; i < 28; i++) assert(MAP.tiles[TY][TX + i] === 'w' && MAP.tiles[TY + 1][TX + i] === 'w' && MAP.tiles[TY - 1][TX + i] === 'V', '北邊鋼梁兩格寬、外面是半空');
   });

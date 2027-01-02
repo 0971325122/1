@@ -1981,6 +1981,10 @@
     'passive:war': ['.....R......', '....RR..R...', '...RrR.RR...', '...RrrRrR...', '..RrwwrrR...', '..RrwwwrR.w.', '...RrwrR.wGw', '....RRR.wGw.', '..g....wGw..', '..gg..wGw...', '...ggwGw....', '..kkggg.....'],
     'weapon:towerfall': ['.....rr.....', '.....rr.....', '....rRRr....', '....r..r....', '...rRRRRr...', '...r....r...', '..rRRRRRRr..', '..r..ww..r..', '.r..wwww..r.', '.r...ww...r.', 'r....ww....r', 'r...w..w...r'],
     'weapon:fallenbody': ['.....ww.....', '.....ww.....', '...wwwwww...', '..w..ww..w..', '.....ww.....', '....w..w....', '............', '..r..rr..r..', '...r.rr.r...', '.rrrrrrrrrr.', '..r......r..', '.r........r.'],
+    // V0.73（戰壕）：重機槍、迫擊炮、鐵絲網
+    'weapon:heavymg': ['............', '............', '..k.........', '.ggkGGGGGGGg', 'gGGGgggggggg', 'gggggGGGGGGg', '..gykkk.....', '..yy.g.g....', '..yy.g..g...', '....g....g..', '...g......g.', '............'],
+    'weapon:mortar': ['.....O......', '...O.yO.O...', '..OyywyyO...', '...OywwyO...', '..OywwyyO...', '....OyyO....', '....k..k....', '...kGGGGk...', '..kGggggGk..', '..kgggggkk..', '..kkkkkkkk..', '.k........k.'],
+    'weapon:barbwire': ['............', '..G....G....', '.G.GG.G.GG..', 'G...GG...GG.', '.GG.GG.GG..G', '...G..G...G.', '..G....G....', '.G.GG.G.GG..', 'G...GG...GG.', '.GG.GG.GG..G', '...G..G...G.', '............'],
     'weapon:lasttrain': ['..cccccccc..', '.cwwwwwwwwc.', '.cwccwwccwc.', '.cwccwwccwc.', '.cwwwwwwwwc.', '.cccccccccc.', '.cyycccccyyc'.slice(0, 12), '.cyyccccyyc.', '.cccccccccc.', '..c.c..c.c..', '..cccccccc..', '.c........c.'],
     'weapon:chandelier': ['.....oo.....', '.....yy.....', '.w..w..w..w.', '.y..y..y..y.', 'yyyyyyyyyyyy', 'YYYYYYYYYYYY', '.c.c.cc.c.c.', '.w.c.ww.c.w.', '...YYYYYY...', '....c..c....', '....wccw....', '.....ww.....'],
     'weapon:shield_crash': ['..oooooooooo', '..oGGoGGGoGG', '..ooGooooooo', '..GoGGGoGGGo', 'r.oooGooGooo', 'rrGGooooGGGo', 'r.oooGooooGo', '..GGoGGoGGGo', '..ooooGooooo', '..oGGGoGGoGG', '..oooooooooo', '............'],
@@ -2125,7 +2129,7 @@
       var i = weaponIndex(id);
       if (THROW_BY_W[i]) return { img: uiIcon('throw:' + THROW_BY_W[i]), diag: false };
       if (i === 10) return { img: uiIcon('weapon:fists'), diag: false };
-      if (PA.WEAPONS && PA.WEAPONS[i] && (PA.WEAPONS[i].body || PA.WEAPONS[i].maw || /^(chandelier|towerfall|fallenbody|lasttrain|venom|moonfield)$/.test(PA.WEAPONS[i].id) || /^gift_/.test(PA.WEAPONS[i].id)) && uiIcon('weapon:' + PA.WEAPONS[i].id)) return { img: uiIcon('weapon:' + PA.WEAPONS[i].id), diag: false };      // 空手的武器（V0.9.2 拳腳）
+      if (PA.WEAPONS && PA.WEAPONS[i] && (PA.WEAPONS[i].body || PA.WEAPONS[i].maw || /^(chandelier|towerfall|fallenbody|lasttrain|venom|moonfield|heavymg|mortar|barbwire)$/.test(PA.WEAPONS[i].id) || /^gift_/.test(PA.WEAPONS[i].id)) && uiIcon('weapon:' + PA.WEAPONS[i].id)) return { img: uiIcon('weapon:' + PA.WEAPONS[i].id), diag: false };      // 空手的武器（V0.9.2 拳腳）
       if (SKILL_BY_W[i]) return { img: uiIcon('skill:' + SKILL_BY_W[i]), diag: false };
       var w = PA.Sprites.weapons && PA.Sprites.weapons[i];
       return w ? { img: w.img, diag: true } : null;
@@ -2406,6 +2410,7 @@
       if (map.theme === 'pass' && PA.Frontier) return PA.Frontier.layer(map);      // V0.13：劇本的地圖自己畫（frontier.js）
       if (map.theme === 'yule' && PA.Yuletown) return PA.Yuletown.layer(map);      // V0.22：聖誕街區（yuletown.js）
       if (map.tokyo) return null;                         // V0.60：東京（tokyo.js 自己分層畫）
+      if (map.trench && PA.Trench) return PA.Trench.layer(map);      // V0.73：戰壕（trenchwar.js）
       if (map.theme === 'opera' && PA.OperaHouse) return PA.OperaHouse.layer(map);      // V0.54：歌劇院（operahouse.js）
       var key = map.id || 'ruins';
       if (!layerCache[key] || layerCache[key].src !== map) layerCache[key] = { src: map, canvas: buildMapLayer(map) };

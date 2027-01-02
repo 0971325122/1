@@ -46,7 +46,7 @@ const adiff = (a, b) => { let d = (a - b) % TAU; if (d > Math.PI) d -= TAU; else
 // 這張地圖每一格附近有多空曠（0 ~ 1）：站在死巷裡很容易被逼死。只跟地圖有關，算一次就好
 const roomy = new WeakMap();
 function spacious(map) {
-  let o = roomy.get(map); if (o) return o;
+  const key = map.war ? map.trench : map; let o = roomy.get(key); if (o) return o;
   const nav = Nav.of(map), a = new Float32Array(nav.cols * nav.rows), R = 5;
   for (let j = 0; j < nav.rows; j++) for (let i = 0; i < nav.cols; i++) {
     let n = 0, t = 0;
@@ -54,13 +54,13 @@ function spacious(map) {
     a[j * nav.cols + i] = n / t;
   }
   o = (x, y) => a[clamp(Math.round(y / CELL), 0, nav.rows - 1) * nav.cols + clamp(Math.round(x / CELL), 0, nav.cols - 1)];
-  roomy.set(map, o); return o;
+  roomy.set(key, o); return o;
 }
 
 // 每一格（8 px）離最近的牆或東西至少多遠：旁邊什麼都沒有的地方，走一步、看一條線都不用真的去撞。只跟地圖有關，算一次就好
 const gaps = new WeakMap(), FAR = 60;
 function gapsOf(map) {
-  let o = gaps.get(map); if (o) return o;
+  const key = map.war ? map.trench : map; let o = gaps.get(key); if (o) return o;      // V0.73：戰壕每個房間一份，但是牆都一樣，大家共用
   const cols = Math.ceil(map.PW / 8) + 1, rows = Math.ceil(map.PH / 8) + 1, a = new Float32Array(cols * rows).fill(FAR);
   for (const r of map.rects) for (let j = Math.max(0, Math.floor((r.y - FAR) / 8)); j < rows && j * 8 < r.y + r.h + FAR; j++) for (let i = Math.max(0, Math.floor((r.x - FAR) / 8)); i < cols && i * 8 < r.x + r.w + FAR; i++) {
     const dx = Math.max(0, r.x - (i + 1) * 8, i * 8 - r.x - r.w), dy = Math.max(0, r.y - (j + 1) * 8, j * 8 - r.y - r.h), d = Math.sqrt(dx * dx + dy * dy), k = j * cols + i; if (d < a[k]) a[k] = d;
@@ -69,7 +69,7 @@ function gapsOf(map) {
   const w4 = Math.ceil(map.PW / 4) + 1, b = new Uint8Array(w4 * (Math.ceil(map.PH / 4) + 1));
   o = { at: (x, y) => { const k = (y >> 3) * cols + (x >> 3); return x >= 0 && y >= 0 && k < a.length ? a[k] : 0; },
     free: (x, y) => { if (!(x > 0 && y > 0 && x < map.PW && y < map.PH)) return false; const k = (y >> 2) * w4 + (x >> 2); if (!b[k]) b[k] = map.circleBlocked((x & ~3) + 2, (y & ~3) + 2, PR - 2) ? 2 : 1; return b[k] === 1; } };
-  gaps.set(map, o); return o;
+  gaps.set(key, o); return o;
 }
 // 兩點之間看不看得到（和 map.lineOfSight 一樣的答案，只是空曠的地方不用算）
 function clearLine(map, G, x0, y0, x1, y1) { return G.at((x0 + x1) / 2, (y0 + y1) / 2) > hyp(x1 - x0, y1 - y0) / 2 || map.lineOfSight(x0, y0, x1, y1); }
@@ -205,6 +205,7 @@ class Mind {
   }
 
   reset() {
+    this.war = null;                                       // V0.73（mind-trench.js）
     this.startTeam(); this.startChain(); this.startPub(); this.startReason(); this.wyrmStart(); this.lunarStart(); this.impStart(); this.ruStart();
     this.aim = this.look.me.aim || 0; this.aimD = 100; this.prev = 0; this.tap = 0; this.want = null; this.calm = false; this.dozed = false; this.bits = 0; this.moveBits = 0; this.di = 0; this.diAt = -1e9; this.run = 0;
     this.T = null; this.plan = { id: 'roam', band: null, wB: 0, wG: 1, wR: 1, cover: 0, sprint: 0, free: 0, ambush: 0 };
@@ -226,7 +227,7 @@ class Mind {
       if (this.slack ? L.odd : this.calm && !L.stir && !this.dozed) this.dozed = true;
       else { this.dozed = false; this.ponder(now); return; }
     }
-    if ((L.due || !this.slack) && this.T && this.T.on && this.T.d < CLOSE && !this.arm.circle) {      // 還沒輪到我，但有人貼著：看一下出手的時機
+    if (L.seat < 0 && (L.due || !this.slack) && this.T && this.T.on && this.T.d < CLOSE && !this.arm.circle) {      // 還沒輪到我，但有人貼著：看一下出手的時機
       this.bits = 0; this.tap = 0; this.want = null;
       this.self(now); this.scan(now, true); this.linkTick(now); this.act(now); this.turnTo(now); this.press2(this.moveBits); return;
     }
@@ -239,6 +240,7 @@ class Mind {
     this.bits = 0; this.tap = 0; this.want = null; this.thoughts++;
     this.self(now); this.scan(now); this.linkTick(now);
     if (this.look.lamp) this.lampTick(now, this.tm.on ? this.knownMates(now) : []);      // V0.54：歌劇院的水晶燈
+    if (this.look.war) { this.warTick(now, this.tm.on ? this.knownMates(now) : []); if (this.look.seat >= 0) { this.gunner(now); this.turnTo(now); this.press2(0); this.calm = false; return; } }      // V0.73：戰壕；在重機槍上
     if (this.look.map.tokyo) { this.tokyoTick(now, this.tm.on ? this.knownMates(now) : []); this.shoveKit(now); }      // V0.60：東京
     this.think(now);
     this.act(now);
@@ -316,6 +318,7 @@ class Mind {
           break;
         case 'gb': if (e[1] !== m.id && e[2] === 1) this.comes(e[4], e[5], e[6], e[7], seen, e[8], HR * 2, 26, 44); break;
         case 'tg': if (e[1] !== m.id) this.warn(e, seen); break;
+        case 'tww': if (L.map.trench) { this.falls(e[1], e[2], L.map.trench.mortar.r + 4, seen + e[3], 42); this.warState().until = Math.max(this.warState().until, now + 3); this.planAt = Math.min(this.planAt || 0, now); } break;      // V0.73：炮擊的紅圈
         case 'cx': if (e[1] === 1 && e[6] !== m.id && !this.ally(e[6])) this.falls(e[2], e[3], e[4], seen + e[5], 400); break;                          // 坍縮：圈裡的人直接倒下
         case 'xj': if (e[2] === 1 && e[1] !== m.id && !this.ally(e[1])) this.falls(e[4], e[5], e[6], seen + e[7], 45 * e[8]); break;      // 神父的審判：範圍畫在地上，一秒後三根釘
         case 'xr': if (e[2] === 1 && e[1] !== m.id && !this.ally(e[1])) this.falls(e[3], e[4], e[5], seen + e[6], 50); break;                // 他第二階段巨錘的光柱
@@ -605,4 +608,4 @@ class Mind {
 
 Mind.armOf = armOf; Mind.usable = usable; Mind.spacious = spacious; Mind.Foe = Foe;
 module.exports = { Mind, BEAT, STEP, danger, hyp, armOf, usable, spacious, gapsOf, clearLine, glide, drift, spareCc, follow, clamp, adiff, S, SH, PX, PY, FD, DX, DY, DB, SLOT };
-require('./mind-flag.js'); require('./mind-ruyi.js'); require('./mind-imperial.js'); require('./mind-minilove.js'); require('./mind-lunar.js'); require('./mind-wyrm.js'); require('./mind-hound.js'); require('./mind-rose.js'); require('./mind-ruin.js'); require('./mind-tokyo.js'); require('./mind-band.js'); require('./mind-act.js'); require('./mind-link.js'); require('./mind-duel.js'); require('./mind-move.js'); require('./mind-wits.js'); require('./mind-kit.js'); require('./mind-toss.js'); require('./mind-maul.js'); require('./mind-moth.js'); require('./mind-mode.js'); require('./mind-scope.js'); require('./mind-fate.js'); require('./mind-rival.js'); require('./mind-chain.js'); require('./mind-talk.js'); require('./mind-call.js'); require('./mind-play.js'); require('./mind-order.js'); require('./mind-pub.js'); require('./mind-heft.js'); require('./mind-lead.js'); require('./mind-role.js'); require('./mind-man.js'); require('./mind-trait.js'); require('./mind-foil.js'); require('./mind-reason.js'); require('./mind-opera.js');      // 其他的方法（出手、走位）裝到 Mind.prototype 上
+require('./mind-flag.js'); require('./mind-ruyi.js'); require('./mind-imperial.js'); require('./mind-minilove.js'); require('./mind-lunar.js'); require('./mind-wyrm.js'); require('./mind-hound.js'); require('./mind-rose.js'); require('./mind-ruin.js'); require('./mind-tokyo.js'); require('./mind-trench.js'); require('./mind-band.js'); require('./mind-act.js'); require('./mind-link.js'); require('./mind-duel.js'); require('./mind-move.js'); require('./mind-wits.js'); require('./mind-kit.js'); require('./mind-toss.js'); require('./mind-maul.js'); require('./mind-moth.js'); require('./mind-mode.js'); require('./mind-scope.js'); require('./mind-fate.js'); require('./mind-rival.js'); require('./mind-chain.js'); require('./mind-talk.js'); require('./mind-call.js'); require('./mind-play.js'); require('./mind-order.js'); require('./mind-pub.js'); require('./mind-heft.js'); require('./mind-lead.js'); require('./mind-role.js'); require('./mind-man.js'); require('./mind-trait.js'); require('./mind-foil.js'); require('./mind-reason.js'); require('./mind-opera.js');      // 其他的方法（出手、走位）裝到 Mind.prototype 上

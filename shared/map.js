@@ -403,6 +403,7 @@
   }
   function stepPlayer(p, bits, speedMult, canSprint, eq) {
     if (eq && eq.car) return stepCar(p, bits, speedMult, eq);
+    if (api.ground && !(eq && eq.phase)) speedMult *= api.ground(p.x, p.y);      // V0.73：地形（戰壕的鐵絲網、彈坑的坑緣）；離地漂浮的人、車輛不受影響
     var IN = CFG.IN, DT = CFG.DT;
     var mx = ((bits & IN.RIGHT) ? 1 : 0) - ((bits & IN.LEFT) ? 1 : 0);
     var my = ((bits & IN.DOWN) ? 1 : 0) - ((bits & IN.UP) ? 1 : 0);
@@ -427,8 +428,9 @@
     return p;
   }
 
-  return {
+  var api = {
     id: def.id, name: def.name, theme: def.theme || def.id,
+    ground: null,                                                               // V0.73：走在 (x, y) 的速度倍率；shared/maps.js 接上，沒有 = 哪裡都一樣
     W: W, H: H, T: T, PW: W * T, PH: H * T,
     tiles: raw.g, objects: raw.objects, spawns: raw.spawns, supplies: raw.supplies, items: raw.items, marks: raw.marks,
     rects: rects, objStart: objStart,
@@ -447,6 +449,7 @@
     raycast: raycast, lineOfSight: lineOfSight, stepPlayer: stepPlayer, carSteer: carSteer,      // carSteer：V0.64
     ascii: function () { return raw.g.map(function (r) { return r.join(''); }).join('\n'); }
   };
+  return api;
   } // createMap
 
   // ================================================================== V0.1 地圖：都市廢墟（內容與 V0.1 完全相同，只多了物品刷新點）
