@@ -3491,32 +3491,32 @@
       list: [{ name: '鎮守', en: 'Hold the Gate', color: '#c9d0dc', skills: [{
       kind: 'bastion', name: '牢不可破', en: 'Unbreakable', color: '#c9d0dc',
       desc: '立刻消除自己身上所有負面狀態，接下來 5 秒盾自動舉著：格檔加寬到 240°，舉盾不減速。這段時間左鍵改成盾擊：25 傷害、30 px、180°、0.6 秒一下，把人撞退並短暫暈眩。準心指著 200 px 內的隊友施放：0.25 秒內衝到他面前，朝準心的方向擋住（中間有牆不能衝）。混亂、沉默、恐懼的時候也放得出來，暈眩、被抓住時不行。',
-      cooldown: 16, duration: 5, arc: 240, moveMult: 1, range: 200, dashTime: 0.25, bashDamage: 25, bashRange: 30, bashArc: 180, bashCooldown: 0.6, bashStun: 0.2,
+      cooldown: 12, duration: 5, arc: 240, moveMult: 1, range: 200, dashTime: 0.25, bashDamage: 25, bashRange: 30, bashArc: 180, bashCooldown: 0.6, bashStun: 0.2,
       icon: ['.kkkkkkkkkk.', 'kwwwwwwwwwwk', 'kwggGwwGggwk', 'kwgGwggwGgwk', 'kwGwgGGgwGwk', 'kwGwwGGwwGwk', 'kwgGwGGwGgwk', 'kwggGwwGggwk', '.kwggGGggwk.', '..kwgGGgwk..', '...kwwwwk...', '....kkkk....']
     }, {
       kind: 'onrush', name: '長驅直入', en: 'Onrush', color: '#8b93a6',
       desc: '按住：蓄力 1.5 秒，地上顯示衝鋒的路徑；蓄滿之後可以一直瞄準，放開才衝（沒蓄滿就放開、或按右鍵 = 取消，冷卻 1 秒）。往前衝 240 px，途中沉重地橫掃一鐧，無視格檔：掃到的每個敵人 60 傷害、擊飛、暈眩 1.2 秒；被擊飛的人撞到牆再受 25 傷害、再暈眩 0.8 秒。衝到底重砸地面：半徑 50 px、25 傷害；撞到牆就提早砸下。蓄力的 1.5 秒和整段衝刺打不斷；蓄滿之後還按著的時間可以被打斷（冷卻 5 秒）。',
-      cooldown: 18, charge: 1.5, cancelCooldown: 1, breakCooldown: 5, range: 240, damage: 60, stun: 1.2, wallDamage: 25, wallStun: 0.8, blastRadius: 50, blastDamage: 25,
+      cooldown: 14, charge: 1.5, cancelCooldown: 1, breakCooldown: 5, range: 240, damage: 60, stun: 1.2, wallDamage: 25, wallStun: 0.8, blastRadius: 50, blastDamage: 25,
       icon: ['........kGG.', '.......kGwGk', '......kGwGk.', '.....kGwGk..', 'r...kGwGk...', '.r.kGwGk....', 'r.rkkGk..k..', '.r.kkkk.kk..', 'rrkkgkkkk.w.', '..kggkk..w.w', '.kk..kk.w.w.', 'kk....kw.w.w']
     }, {
       kind: 'rage', name: '一決雌雄', en: 'To the Death', color: '#ff5a3c',
       desc: '進入「暴怒」7 秒：移速固定是一般角色的 130%（不吃自己的 −15%）；受到的傷害 −30%（先壓到 15 再減）；每次攻擊傷害 +6、攻速 +30%、擊退與暈眩時間 ×1.5；揮鐧命中附加 0.3 秒暈眩。',
-      cooldown: 45, duration: 7, speed: 104, taken: 0.7, damageAdd: 6, attackSpeed: 1.3, force: 1.5, hitStun: 0.3,
+      cooldown: 35, duration: 7, speed: 104, taken: 0.7, damageAdd: 6, attackSpeed: 1.3, force: 1.5, hitStun: 0.3,
       icon: ['.....r......', '....rr..r...', '.r..rfr.rr..', '.rr.rffrrfr.', '.rfrfwffrfr.', 'rrffkkkkffrr', 'rffkrkkrkffr', 'rfkkkkkkkkfr', 'rfkkrrrrkkfr', '.rfkkkkkkfr.', '..rffkkffr..', '....rrrr....']
     }] }, { name: '破陣', en: 'Break the Line', color: '#ff5a3c', skills: [{
       kind: 'javelin', name: '百步穿楊', en: 'Hundred-Pace Shot', color: '#c9d0dc',
       desc: '按住：把鐧舉過肩蓄力 1 秒，之後可以一直瞄準（視野放大），放開才擲；沒蓄滿就放開、或按右鍵 = 取消，冷卻 2 秒。鐧直線飛到準心的位置（最遠 450 px，準心推到畫面邊緣就是最遠），穿透路上所有敵人：剛出手 70 傷害，飛得越遠越痛，飛滿 450 px 是 140。落地震開一圈：半徑 50 px、40 傷害、暈眩 0.8 秒。3 秒後鐧自動飛回手上，飛回途中再打一次（40）。鐧不在手上時不能揮鐧、不能放長驅直入，只能舉盾。',
-      cooldown: 16, charge: 1, cancelCooldown: 2, range: 450, damage: 70, farDamage: 140, blastRadius: 50, blastDamage: 40, blastStun: 0.8, stay: 3, returnDamage: 40,
+      cooldown: 12, charge: 1, cancelCooldown: 2, range: 450, damage: 70, farDamage: 140, blastRadius: 50, blastDamage: 40, blastStun: 0.8, stay: 3, returnDamage: 40,
       icon: ['..........ww', '.........wGw', '........kGw.', '.......wGk..', '......kGw...', '.....wGk....', 'G...kGw..G..', '.G.wGk..G...', '..kGw..G....', '.wGk..G.....', 'kGw..G......', 'kk..G.......']
     }, {
       kind: 'lean', name: '鐵山靠', en: 'Iron Mountain Lean', color: '#8b93a6',
       desc: '右腳一踏，朝準心方向撞出去 70 px，肩和盾一起靠上去：50 傷害、無視格檔、強力擊退。衝撞途中盾朝前，正面擋得住投射物和近戰普攻。被撞的人撞到牆：再受 25 傷害、暈眩 1 秒。',
-      cooldown: 10, range: 70, damage: 50, wallDamage: 25, wallStun: 1,
+      cooldown: 8, range: 70, damage: 50, wallDamage: 25, wallStun: 1,
       icon: ['............', '....kk......', '...kggk..w..', '...kggk.w...', '..kkkkkkw.w.', '.kgggkkKw...', '.kgggkkKwww.', '..kkgkkKw...', '...kkkkKw.w.', '..kk.kk.w...', '.kk...kk.w..', 'ww.w..w.w...']
     }, {
       kind: 'dragonroar', name: '神龍抬首', en: 'The Dragon Raises Its Head', color: '#ff5a3c',
       desc: '站定 0.5 秒，盾上的龍首化形抬起，朝前方 150°、200 px 一聲龍吼（牆擋得住；方向在按下去的時候就定了）。吼到的敵人被掀到半空 1.2 秒，不能移動、不能出手，落地受 30 傷害。施放中不會被擊退、暈眩，打不斷。',
-      cooldown: 50, windup: 0.5, range: 200, arc: 150, lift: 1.2, damage: 30,
+      cooldown: 38, windup: 0.5, range: 200, arc: 150, lift: 1.2, damage: 30,
       icon: ['.r........r.', '.rr..rr..rr.', '..rrrrrrrr..', '.rrwwrrwwrr.', 'rrwrwrrwrwrr', '.rrwwrrwwrr.', '..rrrrrrrr..', '...rffffr...', '..rfwwwwfr..', '.y.fw..wf.y.', 'y..ffffff..y', '....r..r....']
     }] }]
     }
