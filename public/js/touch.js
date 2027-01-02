@@ -58,6 +58,7 @@
   var lanceQuiet = 0, caneL = 450;      // caneL：百步穿楊沒拖曳時自動瞄準的距離（放開那一刻要用）
   function lanceAt(i) { var d = curSkills[i]; return !!d && !!d.k && (d.k.kind === 'transfix' || d.k.kind === 'onrush' || d.k.kind === 'javelin'); }
   function lancing() { var A = PA.ACT || {}; return nowS() < lanceQuiet || (sk[0] >= 0 && lanceAt(0)) || (sk[1] >= 0 && lanceAt(1)) || (sk[2] >= 0 && lanceAt(2)) || !!(view.me && view.me.alive && (view.me.act === A.LANCE || view.me.act === A.RWIND || view.me.act === A.RHOLD || view.me.act === A.CAIM)); }
+  LICHK.rectify = LICHK.purge = 1;      // V0.71（傷害控制）：糾正、處決——拖曳指到敵人、放開才施放；沒拖就對準搆得到的最近的敵人
   LICHK.rend = 1;      // V0.68（如意）：肝腸寸斷會讓自己倒下，放開才施放，手指滑開再放就不會誤觸
   LICHK.thrust = LICHK.pop = 1;      // V0.62（快樂玫瑰）：鑽心之愉（方向）、小腦袋瓜要爆炸嘍（準心要指著滿層的人）也是放開才施放；沒拖就自動挑搆得到的敵人
   var PRIESTK = { judgment: 1, torment: 1, erase: 1 }; LICHK.judgment = LICHK.torment = LICHK.erase = 1;      // V0.36（神父）：審判（落點）、受刑吧／Shift+Delete（準心要指在敵人附近）也是放開才施放；沒拖就自動挑搆得到的敵人
@@ -442,6 +443,7 @@
       else if (K && K.kind === 'podium') { /* 按下去的時候已經算了 */ }
       else if (K && e.type === 'pointerup' && enabled) {
         var al = ax.drag ? auxAim() : { a: (mv.id >= 0 && mv.mag > MOVE_DEAD ? mv.ang : aimA), L: K.range };
+        if (K.kind === 'medkit' && !ax.drag) { var mt = mendTarget(K.range); if (mt) al = mt; }      // V0.71：沒拖 = 搆得到的隊友裡血最少的那一個
         hold.until = nowS() + THROW_HOLD; hold.a = al.a; hold.L = al.L; hold.lob = false; hold.skill = true; aimA = al.a;
         // 盟約（V0.33）：右鍵。直接點 = 射向最近的敵人
         if (K.kind === 'covenant') { latch.cancel = true; var ctg = !ax.drag && view.me && Settings.data.autoAim ? pickTarget(K.range) : null; if (ctg) { hold.a = aimA = Math.atan2(ctg.y - view.me.y, ctg.x - view.me.x); hold.L = Math.hypot(ctg.x - view.me.x, ctg.y - view.me.y); } }
@@ -492,11 +494,20 @@
   // 這一格現在是不是「放開才施放」的技能（V0.8 巫妖的六個技能：要先決定方向或落點）
   function aimOnRelease(i) { var d = curSkills[i]; return !!d && !!d.k && !!LICHK[d.k.kind]; }
   // 正在按（或剛放開）的技能裡，要自己挑目標的那一種（V0.9.2 暗黑強襲）搆得到多遠：自動瞄準照這個距離找人，不是照手上武器的距離
-  function skillReach() { for (var i = 0; i < 3; i++) { var d = curSkills[i]; if ((sk[i] >= 0 || latch.k[i]) && d && d.k && (d.k.kind === 'assault' || d.k.kind === 'impale' || d.k.kind === 'verdict' || d.k.kind === 'condole' || d.k.kind === 'lament' || d.k.kind === 'orbit' || d.k.kind === 'furioso' || d.k.kind === 'guide' || d.k.kind === 'utter' || d.k.kind === 'kekkai' || d.k.kind === 'homura' || d.k.kind === 'thrust' || d.k.kind === 'pop' || d.k.kind === 'decon' || d.k.kind === 'escalate' || d.k.kind === 'transfix' || d.k.kind === 'onrush' || LUREK[d.k.kind] || PRIESTK[d.k.kind])) return reachOf(d.k) + (d.k.kind === 'escalate' ? d.k.lock * 0.5 : 0); } return 0; }      // V0.12：魅魔的五招照被動 noble 放大之後的距離找人
+  function skillReach() { for (var i = 0; i < 3; i++) { var d = curSkills[i]; if ((sk[i] >= 0 || latch.k[i]) && d && d.k && (d.k.kind === 'assault' || d.k.kind === 'impale' || d.k.kind === 'verdict' || d.k.kind === 'condole' || d.k.kind === 'lament' || d.k.kind === 'orbit' || d.k.kind === 'furioso' || d.k.kind === 'guide' || d.k.kind === 'utter' || d.k.kind === 'kekkai' || d.k.kind === 'homura' || d.k.kind === 'thrust' || d.k.kind === 'pop' || d.k.kind === 'decon' || d.k.kind === 'escalate' || d.k.kind === 'rectify' || d.k.kind === 'purge' || d.k.kind === 'transfix' || d.k.kind === 'onrush' || LUREK[d.k.kind] || PRIESTK[d.k.kind])) return reachOf(d.k) + (d.k.kind === 'escalate' ? d.k.lock * 0.5 : 0); } return 0; }      // V0.12：魅魔的五招照被動 noble 放大之後的距離找人
   // 附屬技能鈕拖曳的方向與距離（拖到底 = 最遠）
   function auxAim() {
     var K = view.aux, len = Math.sqrt(ax.dx * ax.dx + ax.dy * ax.dy), f = clamp((len - S.B * SKILL_DEAD) / (S.B * 2.2), 0, 1);
     return { a: Math.atan2(ax.dy, ax.dx), L: K ? (K.minRange || 0) + (K.range - (K.minRange || 0)) * f : 90 };
+  }
+  // 緊急醫療（V0.71）：range 內血剩最少的隊友在哪個方向、多遠
+  function mendTarget(range) {
+    var N = PA.Net, l = view.ents, m = view.me, R = N && N.roster, me = R && R[N.myId], b = null, bv = 1e9, i, e, q, d, mx; if (!l || !m || !R) return null;
+    for (i = 0; i < l.length; i++) {
+      e = l[i]; q = R[e.id]; if (e.me || !e.alive || !q || q.npc || !(N.mode && ((N.mode.teams && me && q.team === me.team) || N.mode.coop))) continue;
+      d = Math.hypot(e.x - m.x, e.y - m.y); if (d > range + 6) continue; mx = PA.CHARACTERS.at(e.ch || 0).stats.hp; d = e.hp / mx + d / 1000; if (d < bv) { bv = d; b = e; }
+    }
+    return b ? { a: Math.atan2(b.y - m.y, b.x - m.x), L: Math.hypot(b.x - m.x, b.y - m.y) } : null;
   }
   function hopAim() { return { a: Math.atan2(fd.dy, fd.dx), L: view.hop.range * clamp((Math.hypot(fd.dx, fd.dy) - S.B * SKILL_DEAD) / (S.B * 2.2), 0.08, 1) }; }      // V0.65
   function showCancel(on) {

@@ -373,7 +373,7 @@ function install(Room, T) {
   // 掀到半空：回傳 false = 這個人掀不起來（不動的目標、不受控制、不會被暈眩的）
   P.liftUp = function (q, a, k, w, now) {
     if (this.serene(q)) this.sereneNote(q);               // V0.68：如意的高山流水——掀不起來，身上盪開一圈水紋
-    if (this.unmovable(q) || this.steadfast(q) || q.vow || this.aloft(q) || q.grabbedBy || q.pin || q.xh || q.chr.dragonkin || q.car || (q.chr.pierce && q.chr.pierce.noStun)) return false;
+    if (this.unmovable(q) || this.steadfast(q) || q.vow || this.aloft(q) || q.grabbedBy || q.pin || q.xh || q.chr.dragonkin || q.chr.doctrine || q.car || (q.chr.pierce && q.chr.pierce.noStun)) return false;
     const t = k.lift * (q.chr.resist ? q.chr.resist.stun : 1); if (this.holdStun(q, t)) return false;
     q.stunUntil = Math.max(q.stunUntil, now + t); q.kvx = 0; q.kvy = 0; q.swing = null; q.blocking = false; this.breakCombo(q); this.interrupt(q, now);
     q.lft = { until: now + t, t0: now, all: t, by: a.id, bysid: a.sid, w, dmg: k.damage };

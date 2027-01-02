@@ -741,12 +741,32 @@
     },
     // 寶珠的反彈、肝腸寸斷（只當作傷害和擊殺的代號，weaponConfig.jadeW、rendW）
     { id: 'jadeback', name: '如意寶珠', type: 'skill', skill: 'jadeback' },
-    { id: 'heartrend', name: '肝腸寸斷', type: 'skill', skill: 'heartrend' }
+    { id: 'heartrend', name: '肝腸寸斷', type: 'skill', skill: 'heartrend' },
+    // ------------------------------------------------------------ 傷害控制（V0.71；伺服器邏輯在 server/minilove.js）
+    // 1 消防斧：使用者指定 48 傷害、28 px、90°、1.2 秒一下，命中附加燃燒 3 秒、每秒 6（再打中只重新計時）。前搖、擊退、揮斧時的移速是製作端定的
+    {
+      id: 'redaxe', name: '消防斧', type: 'melee', key: 0, charOnly: 'damagecontrol', body: true, trait: '傷害控制專屬・又重又慢・命中燃燒',
+      damage: 48, range: 28, arc: 90, cooldown: 1.2, windup: 0.3, active: 0.1,
+      knockback: 180, stun: 0, moveMult: 1.0, swingMoveMult: 0.75,
+      burn: { damage: 18, time: 3, tick: 0.5, as: 'axefire' },      // as = 這把火算哪一個武器代號
+      arcColor: '#d8dfe8', arcColor2: '#ff8a3c'
+    },
+    // 2 匕首：使用者指定 14 傷害、320 px、0.45 秒一把、不耗彈藥，命中附加流血 3 秒、每秒 4、最多疊 3 層（每次命中加一層、全部重新計時）
+    {
+      id: 'secknife', name: '匕首', type: 'gun', key: 0, charOnly: 'damagecontrol', body: true, auto: true, noAmmo: true, knife: true, trait: '傷害控制專屬・投擲・命中流血，最多 3 層・不耗彈藥',
+      damage: 14, cooldown: 0.45, mag: 0, reserve: 0, reload: 0,
+      bulletSpeed: 460, range: 320, spread: 1, moveSpread: 2, pellets: 1, moveMult: 1.0,
+      bloom: 0, bloomMax: 0, kick: 0.6, knockback: 30,
+      bleed: { damage: 12, time: 3, tick: 0.5, stack: 3 }
+    },
+    // 斧頭點著的火（只當作傷害和擊殺的代號，weaponConfig.axefireW）
+    { id: 'axefire', name: '消防斧的火', type: 'skill', skill: 'axefire' }
   ];
   // 武器的 bleed 換算成流血那一套用的欄位（server/room.js 的 applyBleed）
-  WEAPONS.forEach(function (w) { if (w.bleed) { w.bleed.bleedDps = w.bleed.damage / w.bleed.time; w.bleed.bleedTime = w.bleed.time; w.bleed.bleedTick = w.bleed.tick; } });
+  WEAPONS.forEach(function (w) { if (w.bleed) { w.bleed.bleedDps = w.bleed.damage / w.bleed.time; w.bleed.bleedTime = w.bleed.time; w.bleed.bleedTick = w.bleed.tick; w.bleed.bleedStack = w.bleed.stack || 0; } });
   var WIDX = {};
   WEAPONS.forEach(function (w, i) { w.idx = i; WIDX[w.id] = i; });
+  WEAPONS.forEach(function (w) { if (w.burn && w.burn.as) w.burn.w = WIDX[w.burn.as]; });      // V0.71
   var FISTS = WIDX.fists;
 
   /*
@@ -977,6 +997,10 @@
     CAIM: 90,          // V0.68.1：「百步穿楊」舉著鐧蓄力、瞄準
     LEAN: 91,          // 「鐵山靠」撞出去（位置、方向由伺服器決定）
     DRAGO: 92,         // 「神龍抬首」站定、龍吼（打不斷）
+    // ---- V0.71（傷害控制；server/minilove.js）----
+    ZAP: 93,           // 「糾正」：瞬移到對方身邊、電擊的那一下（不能走）
+    PURGE: 94,         // 「處決看不見老大哥恩澤的人」：抓著人劈砍中（不能走、無敵、打不斷）
+    MEDIC: 95,         // 「緊急醫療」：拿著醫療包施放中（可以慢慢走，不能攻擊）
     BAT: 14,           // 角色的飛行（紅翼蝠王）：飛行途中位置由伺服器決定，打不到也抓不到
     AIR: 4,            // 全員——處刑！的滯空
     DRAGON: 5,         // 炎龍貫拳衝出去
@@ -1124,6 +1148,7 @@
       { name: '此路不通', loadout: { c: 'lindworm', t: 'smoke', e: { h: 'helmet', b: 'heavy_vest', x: 'mobility' } } },
       { name: '護送任務', loadout: { c: 'hound', t: 'frag', e: { h: 'tac_helmet', b: 'heavy_vest', x: 'mobility' } } },
       { name: '十三區', loadout: { c: 'lunarknight', t: 'flash', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } } },
+      { name: '恩澤', loadout: { c: 'damagecontrol', t: 'flash', e: { h: 'helmet', b: 'light_vest', x: 'mobility' } } },
       { name: '御前', loadout: { c: 'imperial', t: 'frag', e: { h: 'helmet', b: 'heavy_vest', x: 'mobility' } } },
       { name: '知音', loadout: { c: 'ruyi', t: 'smoke', e: { h: 'helmet', b: null, x: 'mobility' } } }
     ],
@@ -1236,6 +1261,8 @@
       if (s.act === ACT.LANCE) { m = w.moveMult * (s.holdMove || 1); sprint = false; }                                       // V0.66：舉槍瞄準，慢慢走
       if (s.act === ACT.WARD || s.act === ACT.ONRUSH || s.act === ACT.RSLAM) return { mult: 0, canSprint: false };          // V0.67：衝到隊友面前、衝鋒、砸地
       if (s.act === ACT.LEAN || s.act === ACT.DRAGO) return { mult: 0, canSprint: false };                                   // V0.68.1
+      if (s.act === ACT.ZAP || s.act === ACT.PURGE) return { mult: 0, canSprint: false };                                    // V0.71
+      if (s.act === ACT.MEDIC) { m = w.moveMult * (s.holdMove || 1); sprint = false; }                                       // V0.71：施放醫療包，慢慢走
       if (s.act === ACT.RWIND || s.act === ACT.RHOLD || s.act === ACT.CAIM) { m = w.moveMult * (s.holdMove || 1); sprint = false; }               // V0.67：拖著鐧蓄力
       if (s.act === ACT.SWELL) { m *= s.holdMove || 1; sprint = false; }                                                     // V0.62：蓄力的時候慢慢走
       if (s.act === ACT.KEEN || s.act === ACT.WAIL) { m *= s.holdMove || 1; sprint = false; }                                // V0.51：哭的時候慢慢走
@@ -1271,6 +1298,7 @@
     venomW: WIDX.venom,                                           // V0.63：中毒
     moonfieldW: WIDX.moonfield,                                   // V0.66：精神穩定場對召喚物的傷害
     wreckW: WIDX.hound_wreck, missileW: WIDX.lightmissile, shellW: WIDX.shellfire,        // V0.64：車毀彈出、飛彈（爆炸的代號就是這把武器）
+    axefireW: WIDX.axefire,                                       // V0.71：消防斧點著的火
     jadeW: WIDX.jadeback, rendW: WIDX.heartrend,                   // V0.68：寶珠的反彈、肝腸寸斷
     realmW: WIDX.realm, paradigmW: WIDX.paradigm, convergeW: WIDX.converge,        // V0.65：國度、坍縮範式、趨同性消耗
     crashW: WIDX.shield_crash,                                    // V0.45：被大劍推去撞牆

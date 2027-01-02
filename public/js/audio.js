@@ -178,6 +178,15 @@
     }
   })();
 
+  // V0.71（傷害控制）：消防斧——掄起來又慢又沉，砍到是鋼刃劈進去加一口火；匕首——手腕一甩的短促風聲。其他聲音是下面 dc 開頭的那一排
+  (function () {
+    var ix = PA.weaponConfig && PA.weaponConfig.index ? PA.weaponConfig.index : {}, ax = ix.redaxe, kn = ix.secknife;
+    if (!(ax >= 0)) return;
+    SWING[ax] = function (d) { whoosh(d, 0.28, 240, 1600, 0.66, 1, 0.14); tone(d, { dur: 0.2, f0: 92, f1: 140, wave: 'triangle', vol: 0.22, attack: 0.08 }, 0.1); };
+    MELEE[ax] = function (d) { bladeHit(d, 2); tone(d, { dur: 0.22, f0: 130, f1: 42, wave: 'sine', vol: 1 }); noise(d, { dur: 0.34, f0: 900, f1: 2600, type: 'bandpass', q: 0.8, vol: 0.3, attack: 0.03 }, 0.05); };
+    SHOT[kn] = function (d) { whoosh(d, 0.1, 1600, 5200, 0.4, 2.2); noise(d, { dur: 0.03, f0: 6400, f1: 3000, type: 'highpass', vol: 0.25, attack: 0.001 }, 0.04); };
+  })();
+
   // V0.67（禁軍）：重盾與鐧——一根沒有刃的鋼棍慢慢掄過去，低沉的風；命中是鐵砸在鐵上，骨頭一起碎的悶響。其他聲音是下面 ig 開頭的那一排
   (function () {
     var dm = PA.weaponConfig && PA.weaponConfig.index ? PA.weaponConfig.index.dragonmace : -1;
@@ -626,6 +635,15 @@
     rybreak: function (d) { [2093, 2794, 3520, 4186].forEach(function (f, i) { tone(d, { dur: 0.5 - i * 0.07, f0: f, f1: f * 0.995, wave: 'sine', vol: 0.2 - i * 0.03, attack: 0.001 }, i * 0.028); }); noise(d, { dur: 0.05, f0: 7600, f1: 3200, type: 'highpass', vol: 0.3, attack: 0.001 }); },
     ryrend: function (d) { qin(d, 73.4, 0, 2.6, 0.7); qin(d, 110, 0.03, 2.4, 0.4); tone(d, { dur: 1, f0: 110, f1: 440, wave: 'sine', vol: 0.12, attack: 0.7 }); qin(d, 147, 0.92, 2.8, 0.4); },
     rystring: function (d, a) { var f = [294, 262, 220, 196, 165, 147, 110][a || 0]; qin(d, f, 0, 0.9, 0.42); noise(d, { dur: 0.03, f0: 5600, f1: 2000, type: 'bandpass', q: 1.4, vol: 0.4, attack: 0.001 }); tone(d, { dur: 0.16, f0: f * 2.4, f1: f * 0.7, wave: 'triangle', vol: 0.18, attack: 0.001 }); },
+    // ---- V0.71（傷害控制）---- 電擊（一串劈啪加高壓的嗡聲）、抓住、處決的每一下（a = 第幾下，越來越急）、匕首釘進去、免疫（短短一聲鈴）、打開醫療包、治療、倒下
+    dczap: function (d) { tone(d, { dur: 0.5, f0: 120, f1: 116, wave: 'sawtooth', vol: 0.42, attack: 0.004 }); tone(d, { dur: 0.46, f0: 240, f1: 236, wave: 'square', vol: 0.16, attack: 0.004 }); [0, 0.035, 0.08, 0.11, 0.17, 0.24, 0.29, 0.37, 0.43].forEach(function (at, i) { noise(d, { dur: 0.03, f0: 9000 - i * 500, f1: 2600, type: 'highpass', vol: 0.75 - i * 0.05, attack: 0.001 }, at); clickAt(d, at + 0.008, 2400 + (i % 3) * 900, 4, 0.5); }); tone(d, { dur: 0.1, f0: 1800, f1: 260, wave: 'square', vol: 0.3, attack: 0.001 }); },
+    dcgrab: function (d) { tone(d, { dur: 0.22, f0: 150, f1: 62, wave: 'triangle', vol: 0.8 }); noise(d, { dur: 0.1, f0: 1400, f1: 300, vol: 0.6, attack: 0.001 }); tone(d, { dur: 0.7, f0: 311, f1: 308, wave: 'sine', vol: 0.22, attack: 0.02 }, 0.04); tone(d, { dur: 0.7, f0: 330, f1: 327, wave: 'sine', vol: 0.16, attack: 0.02 }, 0.04); },
+    dcchop: function (d, a) { var q = (a || 0) % 4; whoosh(d, 0.07, 500 + q * 160, 3200 + q * 400, 0.5, 1.6); noise(d, { dur: 0.05, f0: 4200 - q * 400, f1: 700, vol: 0.55, attack: 0.001 }, 0.02); tone(d, { dur: 0.1, f0: 190 - q * 18, f1: 60, wave: 'sine', vol: 0.75 }, 0.02); },
+    dcstick: function (d) { noise(d, { dur: 0.03, f0: 7200, f1: 2200, type: 'highpass', vol: 0.5, attack: 0.001 }); tone(d, { dur: 0.07, f0: 300, f1: 110, wave: 'triangle', vol: 0.5 }); },
+    dcimm: function (d) { tone(d, { dur: 0.34, f0: 1244, f1: 1240, wave: 'sine', vol: 0.22, attack: 0.002 }); tone(d, { dur: 0.2, f0: 1865, f1: 1860, wave: 'sine', vol: 0.09, attack: 0.002 }); },
+    dcopen: function (d) { clickAt(d, 0, 1800, 5, 0.5); clickAt(d, 0.05, 2600, 5, 0.4); noise(d, { dur: 0.3, f0: 2400, f1: 5200, type: 'bandpass', q: 1.4, vol: 0.28, attack: 0.05 }, 0.1); },
+    dcheal: function (d) { [523, 659, 784].forEach(function (f, i) { tone(d, { dur: 0.4, f0: f, f1: f, wave: 'sine', vol: 0.3, attack: 0.008 }, i * 0.07); }); noise(d, { dur: 0.12, f0: 3000, f1: 1200, vol: 0.2 }); },
+    dcfall: function (d) { tone(d, { dur: 0.18, f0: 110, f1: 44, wave: 'sine', vol: 0.8 }); noise(d, { dur: 0.16, f0: 600, f1: 160, vol: 0.4 }); [0.06, 0.15, 0.21].forEach(function (at, i) { tone(d, { dur: 0.16, f0: 1480 - i * 160, f1: 1440 - i * 160, wave: 'triangle', vol: 0.18 - i * 0.04, attack: 0.001 }, at); }); },
     // ---- V0.67（禁軍）---- 揮鐧、鐧砸中在上面（SWING / MELEE）。這一排：盾擋下投射物、傷害壓到上限（沉悶的金屬聲）、牢不可破、衝到隊友面前、盾擊、蓄力（鐧在地上拖、越來越高的鳴聲）、
     //   蓄滿、放下、衝出去、掃中（a = 幾個人）、砸地、沉重的一步、暴怒
     igblock: function (d) { tone(d, { dur: 0.2, f0: 420, f1: 300, wave: 'square', vol: 0.22 }); tone(d, { dur: 0.42, f0: 1180, f1: 1150, wave: 'sine', vol: 0.16 }); tone(d, { dur: 0.16, f0: 170, f1: 90, wave: 'triangle', vol: 0.5 }); noise(d, { dur: 0.04, f0: 3400, f1: 1000, vol: 0.4, attack: 0.001 }); },

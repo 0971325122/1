@@ -553,6 +553,13 @@
  *           'dragonroar' 站定 windup 秒，朝前方 arc 度、range px 吼：掀到半空 lift 秒（不能動、不能出手），落地 damage
  *           'transfix' 按住瞄準（沒有時間限制）、放開擲出長槍：range、width 多寬、damage 真實傷害、speed 飛多快；穿過所有牆，貫穿路徑上所有敵人。
  *             draw 抽槍展開要幾秒（這之前放開會等展開完才擲出）、viewZoom、holdMoveMult、cancelCooldown 右鍵取消、breakCooldown 被暈眩、沉默、抓住打斷、hum 同一個人幾秒聽到一次低鳴
+ *   ---- V0.71（傷害控制這一類；伺服器邏輯在 server/minilove.js）----
+ *   doctrine 被動「老大哥的意志」：免疫燃燒、爆炸、硬直，以及暈眩、定身、緩速、魅惑、恐懼、混亂、沉默、束縛。擊退、抓取、拉扯照常
+ *   triage   被動「傷害控制」：ranged 受到的遠程攻擊（射出去的普攻、技能射出去的東西）傷害減少幾成、stamina 體力消耗減少幾成
+ *   技能 kind: 'rectify' 準心 pick px 內、離自己 range px 內（中間沒有牆）的一名敵人：瞬間移動到他身邊 gap px，暈眩 stun 秒，沒有傷害；
+ *           'purge' 抓住 range px 內（arc 度）的一名敵人 duration 秒、盾擋不住，分 hits 下一共 damage 真實傷害（不看任何減傷、增傷），期間自己無敵
+ *   aux kind: 'medkit' 準心 pick px 內、離自己 range px 內的一名隊友：施放 cast 秒（移速 × castMoveMult，超過 leash px、被擊退、被抓住就中斷，冷卻改成 breakCooldown），
+ *           立刻回復 heal、接下來 time 秒每秒回復 regen
  *   ---- V0.36（神父這一類；伺服器邏輯在 server/priest.js，機制、事件、快照格式寫在那個檔案開頭）----
  *   unshaken 固有能力「不受動搖」：免疫負面效果與強制效果（直接傷害照常）。name、en、desc、color；flash 同一個人最快幾秒顯示一次「無效」
  *   close   被動：自己的每一次命中附加釘——nailTime 一根釘持續幾秒（再命中重新計時）、need 滿幾根觸發 Close、time 關閉一項功能幾秒；nailName 釘的名字
@@ -592,7 +599,7 @@
   // 預設數值：和 shared/config.js 的 MAX_HP、BASE_SPEED、STAMINA_* 相同（V0.3 以前每個人都是這組）
   var BASE_STATS = { hp: 100, speed: 80, stamina: 100, staminaRegen: 24, staminaDrain: 36, hitR: 6 };      // hitR（V0.9.4）= shared/config.js 的 HIT_R
   var BASE_LOOK = { head: null, skin: null, hair: null, boots: null, pack: null, accent: null, build: 1, coat: null, longCoat: null, hoses: null, sheath: null, cape: null, lining: null, size: 1, plate: null, robe: null, float: null, rags: null, reach: null, souls: null, tall: null, shirt: null, vest: null, vestTrim: null, pants: null, cig: null, pockets: null, trim: null, knight: null, glow: null, flame: null };      // flame（V0.16）：槍身上火焰的顏色
-  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak', 'wolf', 'regal', 'headless', 'succubus', 'marksman', 'skinwalker', 'serpent', 'yulefiend', 'miko', 'fortuna', 'priest', 'phantom', 'goliath', 'maestro', 'paragon', 'banshee', 'rose', 'lindworm', 'hound', 'lunar', 'imperial', 'ruyi'];      // 'headless'（V0.11 杜拉罕）：沒有頭，頸部的斷口冒著火（48×48 的圖，public/js/rider.js）；'succubus'（V0.12 魅魔，public/js/lilim.js）；'marksman'（V0.16 魔彈射手，public/js/marksman.js）
+  var HEADS = ['hair', 'cap', 'helmet', 'hood', 'mask', 'slick', 'antler', 'crown', 'rot', 'veil', 'beak', 'wolf', 'regal', 'headless', 'succubus', 'marksman', 'skinwalker', 'serpent', 'yulefiend', 'miko', 'fortuna', 'priest', 'phantom', 'goliath', 'maestro', 'paragon', 'banshee', 'rose', 'lindworm', 'hound', 'lunar', 'imperial', 'ruyi', 'coif'];      // 'headless'（V0.11 杜拉罕）：沒有頭，頸部的斷口冒著火（48×48 的圖，public/js/rider.js）；'succubus'（V0.12 魅魔，public/js/lilim.js）；'marksman'（V0.16 魔彈射手，public/js/marksman.js）
   // 每一種技能的欄位與預設值
   // V0.9.5：'crusade'（衝鋒連錘）和 'sever'（它的強化版）欄位一樣；pin* / leap* / slam* 填 0 就沒有那一段
   var CRUSADE_DEF = {
@@ -718,6 +725,9 @@
     // V0.68（如意；伺服器邏輯在 server/ruyi.js）
     pearl: { armor: 50, taken: 0.85, reflect: 0.1, reflectDamage: 0.5, recover: 0.25 },
     rend: { need: 0.4, respawn: 20, duration: 20, recover: 0.1 },
+    // V0.71（傷害控制；伺服器邏輯在 server/minilove.js）
+    rectify: { range: 120, pick: 44, stun: 1.5, gap: 16, recover: 0.2 },
+    purge: { range: 30, arc: 360, duration: 1.5, hits: 12, damage: 120, holdDist: 15, whiffCooldown: 2, recover: 0.15 },
     rage: { duration: 7, speed: 104, taken: 0.7, damageAdd: 6, attackSpeed: 1.3, force: 1.5, hitStun: 0.3, recover: 0.25 },
     // V0.68.1（禁軍的第二套）
     javelin: { charge: 1, chargeMoveMult: 0.5, cancelCooldown: 2, range: 450, minRange: 60, speed: 640, hitRadius: 9, damage: 70, farDamage: 140, knockback: 140, blastRadius: 50, blastDamage: 40, blastStun: 0.8, blastKnockback: 180, frostTime: 0, frostRadius: 0, frostSlow: 0, stay: 3, returnSpeed: 560, returnDamage: 40, viewZoom: 1.7, recover: 0.3 },
@@ -763,7 +773,8 @@
     smokeshot: '煙霧', ramp: '後門', designate: '標定',
     decon: '強光', escalate: '連擊', transfix: '擲槍',
     bastion: '死守', onrush: '重衝', rage: '暴怒', javelin: '擲鐧', lean: '靠打', dragonroar: '龍吼',
-    pearl: '寶珠', rend: '寸斷'
+    pearl: '寶珠', rend: '寸斷',
+    rectify: '電擊', purge: '處決', medkit: '醫療'
   };
   var KIND_COLORS = {
     dash: '#9fe8ff', heal: '#8fffb0', buff: '#f2c037', blast: '#ff8a3c', collapse: '#8c1220', bloodnight: '#c8102e', hurl: '#9fd8ff', empower: '#ff2a3c', transfuse: '#ff6b7a', frenzy: '#ff1f3d', gnaw: '#c8102e', onslaught: '#9fd8ff',
@@ -791,12 +802,14 @@
     smokeshot: '#c9d3e6', ramp: '#5cff7a', designate: '#5cff7a',
     decon: '#f4f8ff', escalate: '#9aa3b5', transfix: '#bcd8ff',
     bastion: '#c9d0dc', onrush: '#8b93a6', rage: '#ff5a3c', javelin: '#c9d0dc', lean: '#8b93a6', dragonroar: '#ff5a3c',
-    pearl: '#dcebff', rend: '#9cc4f4'
+    pearl: '#dcebff', rend: '#9cc4f4',
+    rectify: '#6fd0ff', purge: '#c8312b', medkit: '#f2f1ec'
   };
   // 附屬技能（aux，按 V）的種類與預設值；被動「古老巫術」「陰影」的預設值
   // flue（V0.21）：鑽到自己放的煙囪（目的地由瀏覽器的選單送來，見 server/yulefiend.js 的 pickFlue）
   var AUX_KINDS = { blink: { range: 260, minRange: 0, recover: 0.2 }, flue: { travel: 0.4, radius: 60, recover: 0.15 },
-    podium: { rise: 5, hp: 500, baseHp: 100, hitR: 14, stun: 1.5, broken: 30, minPlay: 15, hold: 0.5, solo: 0.5 } };      // V0.47
+    podium: { rise: 5, hp: 500, baseHp: 100, hitR: 14, stun: 1.5, broken: 30, minPlay: 15, hold: 0.5, solo: 0.5 },      // V0.47
+    medkit: { range: 80, pick: 40, cast: 0.5, castMoveMult: 0.5, heal: 30, regen: 3, time: 10, leash: 110, breakCooldown: 3 } };      // V0.71
   // 終結技（ult，按 R；V0.8.1）的種類與預設值
   var ULT_KINDS = {
     opening: {
@@ -3168,11 +3181,11 @@
         pause: 0.6,
         foe: {
           goliath: '……是您', vampire: '這血……不該碰', wendigo: '他……是真的？', lich: '卷軸上寫過他', dullahan: '馬……不肯往前', succubus: '哎呀，這位不好騙呢', marksman: '這一發，先別浪費', skinwalker: '這張皮，剝不下來',
-          yulefiend: '名單上……沒有他', miko: '好重的……戰意', fortuna: '這條線，我剪不動', phantom: '終於……等到你了', conductor: '這不在我的樂譜上', banshee: '他的死，我寫不出來', happyrose: '不好玩，他不笑', lindworm: '（鱗片全部豎了起來）', hound: '威脅等級：極高。', lunarknight: '盾，擋不住這一刀', imperial: '鐵殼再厚……也會裂', ruyi: '……連影子都沒有'
+          yulefiend: '名單上……沒有他', miko: '好重的……戰意', fortuna: '這條線，我剪不動', phantom: '終於……等到你了', conductor: '這不在我的樂譜上', banshee: '他的死，我寫不出來', happyrose: '不好玩，他不笑', lindworm: '（鱗片全部豎了起來）', hound: '威脅等級：極高。', lunarknight: '盾，擋不住這一刀', imperial: '鐵殼再厚……也會裂', ruyi: '……連影子都沒有', damagecontrol: '糾正對象，體積過大'
         },
         ally: {
           goliath: '請讓我跟著您', vampire: '今晚，會很豐盛', wendigo: '傳說……站在我旁邊', lich: '今天要寫進卷軸', dullahan: '能與您並肩，值了', succubus: '有你在，我就放心玩囉', marksman: '你開路，我收尾', skinwalker: '好險，你是這邊的',
-          yulefiend: '好孩子名單，加一', miko: '戰神……與我們同在', fortuna: '這一局，線很清楚', phantom: '能同台，是我的榮幸', conductor: '最強音，交給你', banshee: '今天有得哭了', happyrose: '嘻嘻，大個子好棒', lindworm: '（把身體盤到他腳邊）', hound: '很榮幸與您同行。', lunarknight: '程序確認：由您先行', imperial: '末將……為您開道', ruyi: '請……別為我斷弦'
+          yulefiend: '好孩子名單，加一', miko: '戰神……與我們同在', fortuna: '這一局，線很清楚', phantom: '能同台，是我的榮幸', conductor: '最強音，交給你', banshee: '今天有得哭了', happyrose: '嘻嘻，大個子好棒', lindworm: '（把身體盤到他腳邊）', hound: '很榮幸與您同行。', lunarknight: '程序確認：由您先行', imperial: '末將……為您開道', ruyi: '請……別為我斷弦', damagecontrol: '您不需要糾正'
         }
       },
       skills: [sortie]
@@ -3561,6 +3574,59 @@
       look: { cast: q[5], head: 'hair', coat: q[6], skin: q[7], hair: q[8], boots: '#2a2430', foe: q[5] === 'imp' || q[5] === 'andon' || q[5] === 'brute' }
     });
   });
+  // ------------------------------------------------------------------
+  // 「傷害控制」（正式角色，V0.71，編號 65）：戰士｜處決、輔助。友愛部的特工，負責法警與行刑。
+  //   使用者指定的：生命 100、移速 +15%、兩個被動、斧頭和匕首、Q／E／V 的數字、外觀；其餘（製作端定的）列在 CHANGELOG.md 的 V0.71。
+  //   伺服器邏輯在 server/minilove.js；角色圖 public/js/coif.js、特效 public/js/minilove.js。
+  CHARACTERS.push({
+    id: 'damagecontrol', name: '傷害控制', en: 'Damage Control',
+    desc: '友愛部的特工，負責法警與行刑。黑色修女袍，白色頭巾，表情始終平靜。名字聽起來像在減少傷害，做的卻是把犯人一個一個送進西西弗百貨——電梯只往下，貨架永遠補不滿。',
+    stats: { hp: 100, speed: 92 },                       // 生命 100；移速 = 80 × 1.15
+    weapons: ['redaxe', 'secknife'],                     // 1 消防斧、2 匕首
+    look: {
+      head: 'coif', tall: true,
+      coat: '#2b2c38', lining: '#15151d', trim: '#8f97ad',      // 修女袍、皺褶的暗面與亮邊
+      skin: '#ecd0bd', hair: '#f2f1ec',                  // 臉、白色頭巾
+      vest: '#ffffff', vestTrim: '#b9c2d0',              // 領巾；斧頭和匕首的鋼
+      pants: '#23242e', boots: '#17171f', pack: '#c8312b', // pack = 消防斧的紅柄
+      accent: '#c8312b', glow: '#6fd0ff'                 // 電擊器的藍光
+    },
+    doctrine: {
+      name: '老大哥的意志', en: 'The Will of Big Brother', color: '#6fd0ff',
+      desc: '免疫燃燒、爆炸、硬直，也免疫暈眩、定身、緩速、魅惑、恐懼、混亂、沉默、束縛。抓取照常有效，擊退照算。'
+    },
+    triage: {
+      name: '傷害控制', en: 'Damage Control', color: '#f2f1ec',
+      desc: '受到的遠程攻擊傷害 −45%（射出去的普攻，和技能射出去的東西）；體力消耗 −40%。',
+      ranged: 0.45, stamina: 0.4
+    },
+    skills: [{
+      kind: 'rectify', name: '糾正', en: 'Rectification', color: '#6fd0ff',
+      desc: '指定準心附近、120 px 內的一名敵人，瞬間移動到他身邊，用電擊器擊暈 1.5 秒。中間有牆不能用；沒指到人不會發動，也不進冷卻。',
+      cooldown: 12, range: 120, stun: 1.5,
+      icon: ['......qq....', '.....qWq..a.', '....qWq..a..', '...qWq......', '..qWWWWq....', '....qWq..gg.', '...qWq..gkkg', '..qWq...gkkg', '.qWq..a.gkkg', '.qq..a..gkkg', '.....a..gkkg', '.........gg.']
+    }, {
+      kind: 'purge', name: '處決看不見老大哥恩澤的人', en: 'For Those Who Cannot See His Grace', color: '#c8312b',
+      desc: '強制抓住 30 px 內的一名敵人（盾擋不住），1.5 秒內用消防斧瘋狂劈砍 12 下，一共固定造成 120 傷害，不看護甲和減傷。被抓的人不能動、不能出手；這段時間自己無敵，打不斷。沒抓到人冷卻 2 秒。',
+      cooldown: 16, range: 30, duration: 1.5, damage: 120, hits: 12,
+      icon: ['..ww.....rr.', '.wGGw...rRr.', 'wGGGGw.rRr..', 'wGGGGGrRr...', '.wGGGrRr....', '..wGrRrGw...', '...rRrGGGw..', '..rRrwGGGGw.', '.rRr..wGGGGw', 'rRr....wGGGw', 'rr......wGw.', '.........w..']
+    }, null],
+    aux: {
+      kind: 'medkit', name: '緊急醫療', en: 'Emergency Care', color: '#f2f1ec',
+      desc: '對準心附近、80 px 內的一名隊友使用醫療包：施放 0.5 秒（可以慢慢走），他立刻回復 30 生命，接下來 10 秒每秒回復 3。施放中被擊退或抓住就中斷（冷卻 3 秒）。不能對自己用。',
+      cooldown: 20, range: 80, cast: 0.5, heal: 30, regen: 3, time: 10,
+      icon: ['............', '...kkkkkk...', '...k....k...', '.wwwwwwwwww.', '.wwwwrrwwww.', '.wwwwrrwwww.', '.wwrrrrrrww.', '.wwrrrrrrww.', '.wwwwrrwwww.', '.wwwwrrwwww.', '.wwwwwwwwww.', '.GGGGGGGGGG.']
+    },
+    awe: {                                               // 她（他們）遇到她說的話（邏輯在 server/awe.js；每一句最多 10 個字）
+      pause: 0,
+      foe: { priest: '妳信奉的，不是祂', paragon: '刑具……也配稱斧？' },
+      ally: { priest: '妳的平靜，是借來的', paragon: '別碰我的獵物' }
+    }
+  });
+  // 遇到神父的反應：只有她會說（神父是測試用角色）
+  CHARACTERS.forEach(function (c) {
+    if (c.id === 'priest') c.awe = { pause: 0, foe: { damagecontrol: '您的信仰，需要糾正' }, ally: { damagecontrol: '老大哥允許您存在' } };
+  });
   // ==================================================================
 
   var list = [], byId = {};
@@ -3571,7 +3637,7 @@
   // 返始詠嘆調（V0.48；指揮台的 aria）：第四首，不在 Q／E／C 裡，從頭再奏之後短按 V 演奏
   var ARIA = { duration: 45 };
   function ariaOf(a) { var o = { kind: 'aria', piece: 4, name: (a && a.name) || '返始詠嘆調', en: (a && a.en) || '', desc: (a && a.desc) || '', color: color(a && a.color) || '#efe6c8' }, f; for (f in ARIA) o[f] = num(a && a[f], ARIA[f], 0, 1000); o.duration = Math.max(0.5, o.duration); return o; }
-  var ONE_PER_CHAR = { pearl: true, rend: true, javelin: true, lean: true, dragonroar: true, bastion: true, onrush: true, rage: true, decon: true, escalate: true, transfix: true, behead: true, hurl: true, bloodnight: true, onslaught: true, rite: true, doom: true, assault: true, vow: true, proclaim: true, haze: true, wrath: true, envy: true, seeker: true, downpour: true, seventh: true, mimic: true, shed: true, chimney: true, maw: true, yulenight: true, kagura: true, kekkai: true, harae: true, homura: true, muga: true, sanzen: true, guide: true, utter: true, amend: true, unbind: true, orbit: true, furioso: true, sortie: true, champion: true, adagio: true, moderato: true, presto: true, pop: true, smokeshot: true, ramp: true, designate: true, condole: true, lament: true, keening: true, resound: true, rewrite: true, stillsong: true, judgment: true, torment: true, erase: true };      // 這幾種技能一個角色最多一個（狀態只有一份）
+  var ONE_PER_CHAR = { rectify: true, purge: true, pearl: true, rend: true, javelin: true, lean: true, dragonroar: true, bastion: true, onrush: true, rage: true, decon: true, escalate: true, transfix: true, behead: true, hurl: true, bloodnight: true, onslaught: true, rite: true, doom: true, assault: true, vow: true, proclaim: true, haze: true, wrath: true, envy: true, seeker: true, downpour: true, seventh: true, mimic: true, shed: true, chimney: true, maw: true, yulenight: true, kagura: true, kekkai: true, harae: true, homura: true, muga: true, sanzen: true, guide: true, utter: true, amend: true, unbind: true, orbit: true, furioso: true, sortie: true, champion: true, adagio: true, moderato: true, presto: true, pop: true, smokeshot: true, ramp: true, designate: true, condole: true, lament: true, keening: true, resound: true, rewrite: true, stillsong: true, judgment: true, torment: true, erase: true };      // 這幾種技能一個角色最多一個（狀態只有一份）
   function num(v, d, lo, hi) { v = typeof v === 'number' && isFinite(v) ? v : d; return Math.max(lo, Math.min(hi, v)); }
   function str(v, d) { return typeof v === 'string' && v ? v : d; }
   function color(v) { return typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : null; }
@@ -3679,6 +3745,7 @@
       luster: null, moonstone: null, calmfield: null,                              // V0.66
       warplate: null, seethe: null, reversal: null,                                // V0.67、V0.68.1
       serene: null, strings: null, noArmor: !!raw.noArmor, needMates: !!raw.needMates,      // V0.68
+      doctrine: null, triage: null,                                                // V0.71
       duty: null, diesirae: null,                                                  // V0.36 第二批
       admin: null,                                                                 // V0.36.2：擁有者專屬被動（管理員參考書、控制台）
       weapons: weapons,
@@ -4163,6 +4230,10 @@
     var sr0 = raw.serene, sg0 = raw.strings;
     if (sr0 && typeof sr0 === 'object') c.serene = { name: str(sr0.name, '高山流水'), en: str(sr0.en, ''), desc: str(sr0.desc, ''), color: color(sr0.color) || '#dcebff' };
     if (sg0 && typeof sg0 === 'object') c.strings = { name: str(sg0.name, '伯牙絕弦'), en: str(sg0.en, ''), desc: str(sg0.desc, ''), color: color(sg0.color) || '#9cc4f4', time: num(sg0.time, 12, 0.1, 600), move: num(sg0.move, 0.2, 0, 5), guard: num(sg0.guard, 0.2, 0, 0.95), heal: num(sg0.heal, 4, 0, 1000), haste: num(sg0.haste, 2, 1, 20), pearl: Math.round(num(sg0.pearl, 25, 0, 10000)) };
+    // V0.71（傷害控制這一類）：doctrine（老大哥的意志）、triage（傷害控制）
+    var dt0 = raw.doctrine, tg0 = raw.triage;
+    if (dt0 && typeof dt0 === 'object') c.doctrine = { name: str(dt0.name, '老大哥的意志'), en: str(dt0.en, ''), desc: str(dt0.desc, ''), color: color(dt0.color) || '#6fd0ff' };
+    if (tg0 && typeof tg0 === 'object') c.triage = { name: str(tg0.name, '傷害控制'), en: str(tg0.en, ''), desc: str(tg0.desc, ''), color: color(tg0.color) || '#f2f1ec', ranged: num(tg0.ranged, 0.45, 0, 1), stamina: num(tg0.stamina, 0.4, 0, 1) };
     // V0.67（禁軍這一類）：warplate（禁軍重甲）
     var wp0 = raw.warplate;
     if (wp0 && typeof wp0 === 'object') c.warplate = { name: str(wp0.name, '禁軍重甲'), en: str(wp0.en, ''), desc: str(wp0.desc, ''), color: color(wp0.color) || '#c9d0dc', cap: Math.round(num(wp0.cap, 15, 1, 100000)), pull: num(wp0.pull, 80, 0, 2000) };
@@ -4447,6 +4518,9 @@
         // V0.68（如意）
         if (k.kind === 'pearl') { out.armor = Math.max(1, Math.round(out.armor)); out.taken = Math.min(1, out.taken); out.reflect = Math.min(1, out.reflect); out.reflectDamage = Math.min(1, out.reflectDamage); }
         if (k.kind === 'rend') { out.need = Math.min(1, out.need); out.respawn = Math.max(1, out.respawn); out.duration = Math.max(0.5, out.duration); }
+        // V0.71（傷害控制）
+        if (k.kind === 'rectify') { out.range = Math.max(8, out.range); out.pick = Math.max(4, out.pick); out.stun = Math.min(10, out.stun); out.gap = Math.max(8, out.gap); }
+        if (k.kind === 'purge') { out.range = Math.max(4, out.range); out.arc = Math.max(1, Math.min(360, out.arc)); out.duration = Math.max(0.2, Math.min(10, out.duration)); out.hits = Math.max(1, Math.min(60, Math.round(out.hits))); out.damage = Math.round(out.damage); out.whiffCooldown = Math.min(out.cooldown, out.whiffCooldown); }
         // V0.67（禁軍）
         if (k.kind === 'bastion') { out.duration = Math.max(0.2, out.duration); out.arc = Math.max(1, Math.min(360, out.arc)); out.dashTime = Math.max(0.05, Math.min(2, out.dashTime)); out.pick = Math.max(4, out.pick); out.bashCooldown = Math.max(0.1, out.bashCooldown); }
         if (k.kind === 'onrush') {
@@ -4585,6 +4659,7 @@
         if (!c.allSkills.some(function (k) { return k && k.kind === 'chimney'; })) throw new Error('角色「' + raw.id + "」的 aux 'flue' 要搭配技能 'chimney'（鑽的是自己放的煙囪）");
         ao.travel = Math.max(0.05, Math.min(5, ao.travel));
       }
+      if (ax.kind === 'medkit') { ao.range = Math.max(8, ao.range); ao.pick = Math.max(4, ao.pick); ao.cast = Math.max(0.05, Math.min(10, ao.cast)); ao.castMoveMult = Math.min(1, ao.castMoveMult); ao.leash = Math.max(ao.range, ao.leash); ao.breakCooldown = Math.min(ao.cooldown, ao.breakCooldown); }      // V0.71
       if (ax.kind === 'podium') { ao.rise = Math.max(0.1, ao.rise); ao.hp = Math.max(1, Math.round(ao.hp)); ao.baseHp = Math.max(1, Math.min(ao.hp, Math.round(ao.baseHp))); ao.solo = Math.min(1, ao.solo); ao.minPlay = Math.min(600, ao.minPlay); ao.hold = Math.max(0.1, ao.hold); ao.aria = ariaOf(ax.aria); }
       ao.uid = c.allSkills.length; c.allSkills.push(ao);
       c.aux = ao;
@@ -4799,7 +4874,7 @@
       maxHp: s.hp, stMax: s.stamina, phase: !!c.phase, r: s.body ? s.body.walk : 0,
       car: c.vehicle || null,                              // V0.64：車輛（shared/map.js 的 stepCar）
       moveMult: s.speed / BASE_STATS.speed,
-      drainMult: s.staminaDrain / BASE_STATS.staminaDrain,
+      drainMult: s.staminaDrain / BASE_STATS.staminaDrain * (c.triage ? 1 - c.triage.stamina : 1),      // V0.71：傷害控制——體力消耗減少
       regenMult: s.staminaRegen / BASE_STATS.staminaRegen
     };
   }

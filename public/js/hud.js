@@ -85,7 +85,7 @@
    * game.js 有放進 s 就用 s 的，沒有就直接讀 Net.me（兩邊是同一份伺服器資料）。
    * 對戰畫面只顯示被動 noble 的「狀態名」（noble.state），不顯示它的名稱（noble.name）——使用者指定的。
    */
-  var LURE_ROWS = ['cz', 'pn', 'tg', 'cl', 'eb', 'sd', 'ty', 'fl', 'ds', 'aj', 'bw', 'ed', 'hx', 'bd', 'hf', 'fc', 'fo', 'ft', 'fs', 'fp', 'vx', 'bq', 'br', 'bz', 'bp', 'vn', 'vs', 'dr', 'ra', 'rb', 'rc', 'rd', 're', 'rf', 'km', 'kd', 'kf', 'kc', 'ke', 'kl', 'kt', 'mo', 'nh', 'hh', 'gr', 'hy', 'nt', 'rg', 'sg', 'se', 'lg', 'yj', 'ys', 'yb'], STAGE_NUM = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ'], stageUpTimer = null, lureSrcN = -1, lureSrcC = null;
+  var LURE_ROWS = ['dc', 'cz', 'pn', 'tg', 'cl', 'eb', 'sd', 'ty', 'fl', 'ds', 'aj', 'bw', 'ed', 'hx', 'bd', 'hf', 'fc', 'fo', 'ft', 'fs', 'fp', 'vx', 'bq', 'br', 'bz', 'bp', 'vn', 'vs', 'dr', 'ra', 'rb', 'rc', 'rd', 're', 'rf', 'km', 'kd', 'kf', 'kc', 'ke', 'kl', 'kt', 'mo', 'nh', 'hh', 'gr', 'hy', 'nt', 'rg', 'sg', 'se', 'lg', 'yj', 'ys', 'yb'], STAGE_NUM = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ'], stageUpTimer = null, lureSrcN = -1, lureSrcC = null;
   function lureF(s, key) { if (s && s[key] !== undefined && s[key] !== null) return s[key]; var mm = PA.Net && PA.Net.me; return mm && mm[key] !== undefined ? mm[key] : null; }
   // 全隊的寶珠（V0.68）：隊裡有人有寶珠、或自己是如意的時候才出現；一個人一格：名字、剩多少、高山流水的秒數
   function jadeHud(s) {
@@ -902,6 +902,7 @@
           lureRow('aj', ajv > 0, lab ? lab.state : '卑賤之物', '流血・移速 −' + pctOf(lab ? lab.slow : 0.25), ajv > 0 ? secs(ajv) : '', lab ? lab.state + '：' + lab.desc : '卑賤之物：流血、移動速度降低');
           lureRow('bw', bwv > 0, '俯首', '對方對你的傷害 +' + pctOf(lpr ? lpr.bonus : 0.2), bwv > 0 ? secs(bwv) : '', lpr ? lpr.name + '：' + lpr.desc : '俯首');
           lureRow('hx', hxv > 0, '魔彈之火', '持續燒傷', hxv > 0 ? secs(hxv) : '', '魔彈之火：藍黑色的火持續燒傷，再被打中只會重新計時');      // V0.16
+          lureRow('dc', s.alive && !!s.dc && s.dc.aid > 0, '緊急醫療', '每秒 +3 生命', s.dc && s.dc.aid > 0 ? secs(s.dc.aid) : '', '緊急醫療：傷害控制的醫療包，10 秒內每秒回復 3 生命');      // V0.71
           // V0.68（如意）：自己的寶珠、別人給的高山流水、伯牙絕弦抽到的正面狀態
           var qn = s.alive ? s.qin : null, qb = qn && qn.boons, qbs = qb ? ['移速', '減傷', '回復', '冷卻', '寶珠+25'].map(function (nm, qi) { return qb[qi] > 0 ? nm + ' ' + Math.ceil(qb[qi]) : ''; }).filter(Boolean) : [];
           lureRow('yj', !!qn && qn.jade > 0, '如意寶珠', qn && qn.jade > 0 ? qn.jade + '／' + qn.max : '', '傷害 −15%', '如意寶珠：受傷先扣它；還在的時候受到的傷害 −15%，兩成機率把一半還給攻擊者');
@@ -1099,7 +1100,7 @@
       if (adef) {
         var acd = Math.max(0, s.vc || 0), ach = adef.cooldown > 0 ? Math.round(Math.min(1, acd / adef.cooldown) * 100) : 0;
         if (last.acdh !== ach) { last.acdh = ach; el['hud-aux-cd'].style.height = ach + '%'; }
-        cls(el['hud-aux'], 'held', adef.kind === 'podium' && s.act >= PA.ACT.RISE && s.act <= PA.ACT.DACAPO);      // V0.47：在指揮台上，那一格亮著（再按一次下台）
+        cls(el['hud-aux'], 'held', (adef.kind === 'medkit' && !!s.dc && s.dc.cast >= 0) || adef.kind === 'podium' && s.act >= PA.ACT.RISE && s.act <= PA.ACT.DACAPO);      // V0.47：在指揮台上，那一格亮著（再按一次下台）
         set('hud-aux-num', acd > 0.05 ? (acd >= 1 ? String(Math.ceil(acd)) : acd.toFixed(1)) : '');
         cls(el['hud-aux'], 'lack', adef.kind === 'flue' && !s.stk);      // V0.21：還沒有煙囪可以鑽
         cls(el['hud-aux'], 'ready', !(adef.kind === 'flue' && !s.stk) && acd <= 0.05 && s.sk === 0 && s.alive && !(s.fe > 0));

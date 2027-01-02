@@ -36,7 +36,7 @@ const BEAT = 2, STEP = BEAT * DT;                            // 幾個 tick 想�
 const PX = new Float64Array(S + 1), PY = new Float64Array(S + 1), FD = new Float64Array(S + 1), OUT = { x: 0, y: 0 };
 const MEMORY = 6;                                            // 看不到之後還記得幾秒
 const CLOSE = 130;
-const STUCK_ACTS = new Set([ACT.BEHEAD, ACT.OPENING, ACT.GNAW, ACT.LURE, ACT.AIR, ACT.BAT, ACT.WRATH, ACT.ASSAULT, ACT.POUNCE, ACT.FEED, ACT.COCOON, ACT.DECREE, ACT.CRUSADE, ACT.VAULT, ACT.TOSSED, ACT.SKID, ACT.SPENT,
+const STUCK_ACTS = new Set([ACT.ZAP, ACT.PURGE, ACT.MEDIC, ACT.BEHEAD, ACT.OPENING, ACT.GNAW, ACT.LURE, ACT.AIR, ACT.BAT, ACT.WRATH, ACT.ASSAULT, ACT.POUNCE, ACT.FEED, ACT.COCOON, ACT.DECREE, ACT.CRUSADE, ACT.VAULT, ACT.TOSSED, ACT.SKID, ACT.SPENT,
   ACT.HEXAIM, ACT.HEXCAST, ACT.HEXSKILL, ACT.HEXDOOM, ACT.GULP, ACT.FLUE, ACT.HOMURA, ACT.SANZEN, ACT.RUSH, ACT.DRAGON, ACT.SLIDE, ACT.ORBIT, ACT.FURIOSO]);
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -198,6 +198,7 @@ class Mind {
     this.rs = null;                                  // 推理模式（mind-reason.js）
     this.wy = null; this.swStep = -1; this.swW = -1; // V0.63：林德蠕龍（mind-wyrm.js）；自己上一下揮的是連段的第幾段、哪一把
     this.ry = null;                                  // V0.68：如意（mind-ruyi.js）
+    this.nurse = null;                               // V0.71：最後在哪裡看到會治療的隊友（mind-minilove.js）
     this.im = null;                                  // V0.67：禁軍（mind-imperial.js）
     this.ln = null;                                  // V0.66：月面騎士（mind-lunar.js）
     this.reset();
@@ -604,4 +605,4 @@ class Mind {
 
 Mind.armOf = armOf; Mind.usable = usable; Mind.spacious = spacious; Mind.Foe = Foe;
 module.exports = { Mind, BEAT, STEP, danger, hyp, armOf, usable, spacious, gapsOf, clearLine, glide, drift, spareCc, follow, clamp, adiff, S, SH, PX, PY, FD, DX, DY, DB, SLOT };
-require('./mind-flag.js'); require('./mind-ruyi.js'); require('./mind-imperial.js'); require('./mind-lunar.js'); require('./mind-wyrm.js'); require('./mind-hound.js'); require('./mind-rose.js'); require('./mind-ruin.js'); require('./mind-tokyo.js'); require('./mind-band.js'); require('./mind-act.js'); require('./mind-link.js'); require('./mind-duel.js'); require('./mind-move.js'); require('./mind-wits.js'); require('./mind-kit.js'); require('./mind-toss.js'); require('./mind-maul.js'); require('./mind-moth.js'); require('./mind-mode.js'); require('./mind-scope.js'); require('./mind-fate.js'); require('./mind-rival.js'); require('./mind-chain.js'); require('./mind-talk.js'); require('./mind-call.js'); require('./mind-play.js'); require('./mind-order.js'); require('./mind-pub.js'); require('./mind-heft.js'); require('./mind-lead.js'); require('./mind-role.js'); require('./mind-man.js'); require('./mind-trait.js'); require('./mind-foil.js'); require('./mind-reason.js'); require('./mind-opera.js');      // 其他的方法（出手、走位）裝到 Mind.prototype 上
+require('./mind-flag.js'); require('./mind-ruyi.js'); require('./mind-imperial.js'); require('./mind-minilove.js'); require('./mind-lunar.js'); require('./mind-wyrm.js'); require('./mind-hound.js'); require('./mind-rose.js'); require('./mind-ruin.js'); require('./mind-tokyo.js'); require('./mind-band.js'); require('./mind-act.js'); require('./mind-link.js'); require('./mind-duel.js'); require('./mind-move.js'); require('./mind-wits.js'); require('./mind-kit.js'); require('./mind-toss.js'); require('./mind-maul.js'); require('./mind-moth.js'); require('./mind-mode.js'); require('./mind-scope.js'); require('./mind-fate.js'); require('./mind-rival.js'); require('./mind-chain.js'); require('./mind-talk.js'); require('./mind-call.js'); require('./mind-play.js'); require('./mind-order.js'); require('./mind-pub.js'); require('./mind-heft.js'); require('./mind-lead.js'); require('./mind-role.js'); require('./mind-man.js'); require('./mind-trait.js'); require('./mind-foil.js'); require('./mind-reason.js'); require('./mind-opera.js');      // 其他的方法（出手、走位）裝到 Mind.prototype 上

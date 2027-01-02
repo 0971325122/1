@@ -1596,7 +1596,7 @@
       b.sd = W.id === 'shide'; b.ang = ang; b.evil = false;                // 紙垂（V0.27）：畫在 public/js/kagura.js；evil = 荒魂時散出去的（燒著）
       // 彈道的殘留（V0.30）：自己有畫法的（食腐者之王、巨口）不留；狙擊步槍是整條線，不是一段一段
       b.ang0 = ang; b.rd = 40; b.rm = b.bo ? 'ash' : b.mw ? 'allure' : W.sniper ? null : (b.st || W.spear ? 'blood' : (b.rn ? (dark ? 'arcane' : 'rune') : (b.sd ? 'paper' : (b.ft ? 'silk' : (b.mo ? 'elegy' : 'dust')))));
-      b.sr = !!W.spear; b.pc = !!W.pierce; b.pk = !!W.proj;      // 血矛（V0.9.4）：畫成一支矛；貫穿的不會碰到人就消失；pk = 技能射出去的長槍（細一點、亮一點）
+      b.sr = !!W.spear; b.pc = !!W.pierce; b.kn = !!W.knife; b.pk = !!W.proj;      // 血矛（V0.9.4）：畫成一支矛；貫穿的不會碰到人就消失；pk = 技能射出去的長槍（細一點、亮一點）
       return b;
     },
     // V0.67（禁軍）：這顆子彈被舉著的盾拉過去——dur 秒內沿著一條弧線（一開始照原本的方向）飛到 who 的盾面上
@@ -1936,6 +1936,7 @@
         if (b.mw && PA.Allure) { PA.Allure.maw(g, b); continue; }           // 暴食的渴望（V0.12）：長滿利齒的巨口
         if (b.mo && PA.Elegy) { PA.Elegy.bullet(g, b); continue; }          // 咒言（V0.51）：一行黑色的字
         if (b.wv && PA.Ensemble) { PA.Ensemble.bullet(g, b); continue; }    // 音波（V0.47）
+        if (b.kn && PA.Minilove) { PA.Minilove.knife(g, b); continue; }     // 匕首（V0.71）：一邊飛一邊翻
         if (b.ft && PA.Destiny) { PA.Destiny.bullet(g, b); continue; }      // 絲線、盟約（V0.33）
         if (b.sd && PA.Kagura) { PA.Kagura.bullet(g, b); continue; }        // 紙垂（V0.27）
         if (b.sr) {                                        // 血矛（V0.9.4）：暗紅的矛身、一截發亮的矛尖、尖端一點白，後面拖一道淡淡的血光

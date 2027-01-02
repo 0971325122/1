@@ -22,6 +22,7 @@ P.toss = function (now, f) {
   const T = BY_CODE[h.th[0]], B = Book.of(this.look.me.c); if (!T || !f.seen || !this.hittable(f)) return;
   if (B.hold && !B.swingOnly && B.hold(this, f, now)) return;      // swingOnly（V0.63）：那個 hold 只管普攻什麼時候揮，丟東西照常
                           // 打法說先不要出手（例如穿著皮、還沒走到他背後）：丟東西也算出手
+  if (T.id === 'frag' && f.t.c.doctrine) return;                    // V0.71：炸不傷她
   const u = T.id === 'frag' ? this.tossFrag(T, f) : T.id === 'flash' ? this.tossFlash(T, f, now) : T.id === 'smoke' ? this.tossSmoke(T, f) : null; if (!u) return;
   if (T.id === 'frag' && this.look.me.body && !this.wyrmTossOk(T, u, reach(T, u.soft))) return;      // V0.63：身體很長，不要炸到自己的尾巴
   this.look2(u.a, u.d, 4); if (Math.abs(adiff(u.a, this.aim)) > 0.12) return;

@@ -61,7 +61,7 @@
     list.forEach(function (c) {
       var R = PA.ROLES, role = R.has(c) ? R.of(c).main : '', b = btn('pk-cell', null, function () { if (c.id !== id) { beep(); select(c.id); } });
       var face = h('canvas', 'pk-face'); face.width = face.height = 26;
-      b.setAttribute('data-id', c.id); b.setAttribute('aria-label', c.name + (role ? '，' + R.MAIN[role].name : '') + (c.test ? '，測試用' : ''));
+      b.setAttribute('data-id', c.id); b.setAttribute('aria-label', c.name + (role ? '，' + R.nameOf(R.of(c)) : '') + (c.test ? '，測試用' : ''));
       b.style.setProperty('--n', String(Math.max(4, c.name.length)));
       var shut = PA.CHARACTERS.unfit(c, PA.Lobby.mode()); cls(b, 'shut', !!shut); if (shut) b.setAttribute('aria-label', b.getAttribute('aria-label') + '，' + shut);      // V0.68：需要隊友的角色
       add(b, face, shut ? h('em', 'pk-shut', shut) : null, h('span', 'pk-name', c.name), h('i', 'pk-role' + (role ? ' lb-role-main r-' + role : '')), c.test ? h('em', 'pk-test', '測試') : null);

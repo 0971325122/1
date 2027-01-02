@@ -85,6 +85,7 @@
     lindworm: { main: 'dust', soft: 'venom', mark: 'stone' },      // V0.63：爪子和尾巴帶起來的是塵土，毒液另外指定
     happyrose: { main: 'petal', soft: 'petal', mark: 'petal' },      // V0.62
     imperial: { main: 'iron', soft: 'dust', mark: 'stone' },      // V0.67
+    damagecontrol: { main: 'iron', soft: 'dust', mark: 'stone' },      // V0.71
     ruyi: { main: 'chord', soft: 'chord', mark: 'chord' },      // V0.68
     lunarknight: { main: 'moonlight', soft: 'moonlight', mark: 'iron' },      // V0.66
     hound: { main: 'iron', soft: 'dust', mark: 'iron' },      // V0.64：金屬的碎屑

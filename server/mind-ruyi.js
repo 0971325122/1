@@ -35,7 +35,7 @@ const KNOB = { need: 0.5, see: 300, idle: 5, gap: 58, rend: 0.62, wait: 1 };
 P.ruStart = function () { this.ry = { mate: 0, mateAt: -1e9, fullAt: 0, rendAt: -1e9, last: -1e9 }; };
 P.ruIs = function (c) { return !!c && !!c.strings; };
 // 他（或我）現在不吃任何控制
-P.ruFree = function (t) { return !!t.c && (!!t.c.serene || t.srnTo > this.look.now); };
+P.ruFree = function (t) { return !!t.c && (!!t.c.serene || !!t.c.doctrine || t.srnTo > this.look.now); };      // doctrine：V0.71，傷害控制
 
 // ---------------------------------------------------------------- 自己：隊友、威脅
 // 還活著、知道在哪裡的隊友

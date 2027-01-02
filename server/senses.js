@@ -205,7 +205,7 @@ function open(id, o) {
       { const q = msg.mo && msg.mo.find((o) => o[0] === id); m.mo = q ? [q[1], q[2]] : null; }
       { const q = wyrmOf(msg, id); m.sc = q ? q[1] : -1; m.scMax = q ? q[2] : 0; m.body = q && q.length > 3 ? q.slice(3) : null; }      // V0.63：自己的龍鱗和身體
       look.cab = msg.me.cab || null; look.tags = msg.hdt || NONE;      // V0.64：自己坐在誰的車上、誰被標定了（自己這一隊看得到的）
-{ const q = yuOf(msg, id); m.jd = q ? q[1] : 0; m.srnTo = q && q[3] > 0 ? now + q[3] : 0; look.jades = null; if (msg.ryu) for (const r of msg.ryu) if (r[1] > 0) (look.jades || (look.jades = {}))[r[0]] = r[1]; }      // V0.68：自己的；HUD 的「全隊寶珠」
+{ const q = yuOf(msg, id); m.jd = q ? q[1] : 0; m.srnTo = q && q[3] > 0 ? now + q[3] : 0; look.aid = msg.aid || null; look.jades = null; if (msg.ryu) for (const r of msg.ryu) if (r[1] > 0) (look.jades || (look.jades = {}))[r[0]] = r[1]; }      // V0.68：自己的；HUD 的「全隊寶珠」
 { const q = msg.me.ig; m.wardTo = q && q[0] > 0 ? now + q[0] : 0; m.rageTo = q && q[2] > 0 ? now + q[2] : 0; m.vow = q ? q[6] : -1; m.scaleCd = q ? q[8] : 0; }      // V0.67
 { const q = msg.me.lu; m.lu = q ? q[0] : -1; m.murk = q && q[2] > 0 ? now + q[2] : 0; }      // V0.66：自己的光澤、混濁到什麼時候
       m.bl = blissOf(msg, id); look.sw = msg.sw || NONE;      // V0.62：自己身上的快感、誰的頭正在脹（頭上的花瓣和脹大的頭大家都看得到）      // V0.51：停在自己身上的蝴蝶

@@ -394,14 +394,14 @@ function install(Room, T) {
   P.applySear = function (q, a, B, now) {
     if (!B || !q.alive) return;
     const f = q.sear;
-    q.sear = { until: now + B.time, next: f ? f.next : now + B.tick, dps: B.damage / B.time, tick: B.tick, acc: f ? f.acc : 0, by: a.id, bysid: a.sid };
+    q.sear = { until: now + B.time, next: f ? f.next : now + B.tick, dps: B.damage / B.time, tick: B.tick, acc: f ? f.acc : 0, by: a.id, bysid: a.sid, w: B.w || weaponConfig.shellW };      // w（V0.71）：算哪一種火（消防斧點著的另外一個代號）
   };
   P.tickSear = function (p, now) {
     const f = p.sear;
     if (now >= f.next - EPS) {
       f.next += f.tick; f.acc += f.dps * f.tick;
       const n = Math.floor(f.acc + EPS); f.acc -= n;
-      if (n > 0) this.damage(p, who(this, f.by, f.bysid), n, { kind: 'skill', w: weaponConfig.shellW, dir: p.aim, kb: 0, stun: 0, x: p.x, y: p.y, nocrit: true, noflinch: true, pierce: true, pure: true, nobonus: true, nocombo: true, noburn: true });
+      if (n > 0) this.damage(p, who(this, f.by, f.bysid), n, { kind: 'skill', w: f.w || weaponConfig.shellW, dir: p.aim, kb: 0, stun: 0, x: p.x, y: p.y, nocrit: true, noflinch: true, pierce: true, pure: true, nobonus: true, nocombo: true, noburn: true });
     }
     if (p.sear === f && now >= f.until - EPS) p.sear = null;
   };

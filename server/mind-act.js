@@ -94,7 +94,7 @@ P.makePlan = function (now) {
     const on = f && f.on && (f.seen || now - f.t.t <= 1.2); if (on) { this.vs = (B.vs && B.vs[f.t.c.id]) || NONE; this.adv = 0.1; this.weigh(f, now, 0.1, false, this.hpf < 0.3); }
     if (this.ruPlan(f, now)) { if (pl.id !== was) this.stats.plans[pl.id] = (this.stats.plans[pl.id] || 0) + 1; this.settle(now, f); return; }
   }
-  if (!f || !f.on || (!f.seen && now - f.t.t > 1.2)) { this.roam(now); pl.free = 1; }
+  if (!f || !f.on || (!f.seen && now - f.t.t > 1.2)) { this.roam(now); pl.free = 1; this.dcLean(pl, now); }
   else {
     const vs = this.vs = (B.vs && B.vs[f.t.c.id]) || NONE;
     // 每個距離：我每秒打掉他幾成、他每秒打掉我幾成
@@ -129,6 +129,7 @@ P.makePlan = function (now) {
     if (B.plan) B.plan(this, f, pl, now);
     if (f.t.car) this.carFlank(f, pl, now);                 // V0.64：對手是有正面裝甲的車——在它正面的近戰繞到車尾
     this.ruFoe(f, pl, now); this.ruBold(f, pl, now);        // V0.68：他身上有高山流水——拉開拖時間；我身上有——壓上去
+    if (f.t.c.doctrine) this.dcFoe(f, pl, now);      // V0.71：對手是傷害控制——她的電擊和處決好了就拉開
     if (f.t.c.warplate) this.impFoe(f, pl, now); else this.impShelter(f, pl, now);      // V0.67：對手是禁軍——暴怒拉開、不站牆前、繞到盾後；隊友是禁軍——躲在他盾後打
     if (f.t.lu >= 0) this.lunarFoe(f, pl, now);             // V0.66：對手是月面騎士——混濁的時候全力進攻、近戰繞到盾的背後
     if (f.t.fl & FL.INVULN && f.t.c.moths) this.ch.said = { id: 'wait', why: 'notme' };      // V0.53：「我不在此處」
@@ -141,7 +142,7 @@ P.makePlan = function (now) {
     if (f.ring) this.breakRing(f, pl, now); else if (this.look.myTraps.length && !AWAY.has(pl.id)) this.lure(f, pl, now);
     // 前面的打法已經排了要走去哪裡的話，先放一邊：答應隊友的事、模式的目標、跟隊友講好的（V0.35，mind-talk.js）依序看要不要改，都不改才照原本的
     const path = this.job; this.job = null; const ob = this.tm.on && !this.playing(f) ? this.obey(f, pl, now) : 0;      // V0.42：隊長的指令最先（mind-order.js）；1 = 往哪裡走決定了、2 = 照打，但下面這些先不管
-    const word = ob || this.playing(f) ? 0 : this.keepWord(f, pl, now), done = ob === 1 || (!ob && (this.bandWalk(f, pl, now) || this.bandPlan(f, pl, now))) || word === 1 || (!ob && !word && this.askPlan(f, pl, now)) || (!ob && !word && !this.toHold() && this.errand(f, pl, now)) || (!ob && (this.tm.on && this.tm.deal && (this.playMove(f, pl, now) || (!this.playing(f) && this.callPlan(f, pl, now)))) || (!this.playing(f) && (this.teamPlan(f, pl, now) || (!ob && this.rolePlan(f, pl, now))))); if (!done && !this.job) this.job = path;
+    const word = ob || this.playing(f) ? 0 : this.dcLean(pl, now) ? 1 : this.keepWord(f, pl, now), done = ob === 1 || (!ob && (this.bandWalk(f, pl, now) || this.bandPlan(f, pl, now))) || word === 1 || (!ob && !word && this.askPlan(f, pl, now)) || (!ob && !word && !this.toHold() && this.errand(f, pl, now)) || (!ob && (this.tm.on && this.tm.deal && (this.playMove(f, pl, now) || (!this.playing(f) && this.callPlan(f, pl, now)))) || (!this.playing(f) && (this.teamPlan(f, pl, now) || (!ob && this.rolePlan(f, pl, now))))); if (!done && !this.job) this.job = path;
     if (!done && !ob && !word && !this.playing(f) && this.reasonPlan(f, pl, now, kill)) { /* 推理的結論決定了往哪裡走（mind-reason.js） */ }
     else if (!done && pl.cover <= 0 && !AWAY.has(pl.id)) {
       if (!f.los) { if (!f.seen && this.reasonOnce('trap:' + f.id, f.t.t)) this.reasonAsk('chase', 'trap', f.id, now); this.around(f, pl, now); }      // 要追進看不到的地方：先想一下是不是陷阱
@@ -292,6 +293,7 @@ P.act = function (now) {
   if (m.c.strings) { this.ruAct(now, f); return; }                       // V0.68（如意）：沒有普攻，只放技能、丟投擲物（mind-ruyi.js）
   if (m.c.warplate && this.impHold(now, f)) return;                      // V0.67（禁軍）：蓄力中要一直按著、對準了才放開；衝鋒中什麼都不按
   if (m.c.luster && this.lunarHold(now, f)) return;                      // V0.66（月面騎士）：舉槍瞄準中要一直按著、對準了才放開；騰空、連擊中什麼都不按
+  if (m.c.aux && m.c.aux.kind === 'medkit' && this.dcMedic(now)) return;      // V0.71（傷害控制）：隊友殘血先治療；施放中什麼都不按
   if (this.wind) { this.guide(now); return; }
   if (this.heftAim(now) || this.tossAim(now)) { this.intent = null; return; }      // V0.45：舉著大劍、抓著隊友
   if (this.look.nades.length && this.shield(now)) return;

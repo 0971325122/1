@@ -96,6 +96,7 @@ const Wyrm = require('./lindworm');      // 林德蠕龍這一類角色的機制
 const Hound = require('./hound');        // 獵犬這一類角色的機制（V0.64：車輛、正面裝甲、自動砲、飛彈、煙霧彈、後門與乘客）
 const Blade = require('./blade');
 const Lunar = require('./lunar');        // 月面騎士這一類角色的機制（V0.66：光澤、月長石盾、精神穩定場、強光、躍進連擊、長槍）        // 利刃這一類角色的機制（V0.65：國度、非線性移動、坍縮範式、趨同性消耗）
+const Dc = require('./minilove');       // 傷害控制這一類角色的機制（V0.71：免疫控制、燃燒、爆炸；遠程減傷；糾正、處決、緊急醫療）
 const Imp = require('./imperial');       // 禁軍這一類角色的機制（V0.67：每一下的傷害上限、盾牽引投射物、牢不可破、長驅直入、暴怒）
 const Ruyi = require('./ruyi.js');
 const Awe = require('./awe');            // 遇到「歌利亞勇士」的反應（V0.50）
@@ -524,6 +525,7 @@ class Room {
     this.lunarInit(p);                                   // V0.66
     this.impInit(p);                                     // V0.67
     this.ruyiInit(p);                                    // V0.68
+    this.dcInit(p);                                      // V0.71
     if (!o.npc && p.lo && CHARS.get(p.lo.c).needMates && !this.hasMates()) p.lo.c = CHARS.defaultId;      // V0.68：需要隊友的角色（如意）進了沒有隊友的模式，換成預設角色
     this.mikoInit(p);                                    // V0.27                                    // V0.21：pan 驚惶、gf 禮物、unw 拆禮物中、sled／empt／tangle／toy／ember 禮物的效果、fw 選好的煙囪、bellAt 下一聲鈴鐺
     this.resetAcc(p);
@@ -575,6 +577,7 @@ class Room {
     this.lunarSweep(p); this.lunarClear(p);              // V0.66：飛行中的長槍；做到一半的事
     this.impClear(p);                                    // V0.67
     this.ruyiClear(p);                                   // V0.68
+    this.dcClear(p);                                     // V0.71
     this.roseClear(p);                                   // V0.62
     this.wyrmClear(p);                                   // V0.63
     this.houndClear(p);                                  // V0.64：車上的人下車、自己從別人車上下來
@@ -624,6 +627,7 @@ class Room {
     this.lunarClear(p);                                  // V0.66
     this.impClear(p);                                    // V0.67
     this.ruyiClear(p);                                   // V0.68
+    this.dcClear(p);                                     // V0.71
     if (this.orders) this.orders.left(p);                // V0.42：隊長斷線就空出來
     this.events.push(['gone', p.id]);
     this.rosterDirty = true;
@@ -681,7 +685,7 @@ class Room {
     return true;
   }
 
-  busy(p) { return p.sk !== 0 || !!p.jug || !!p.cst || this.impMoving(p) || !!p.lcb || !!p.lan || !!p.fs || !!p.dash || !!p.grabbedBy || !!p.air || !!p.chold || !!p.hw || !!p.pn || !!p.chan || !!p.pin || !!p.seq || !!p.bh || !!p.mz || !!p.mc || !!p.md || !!p.don || !!p.unw || !!p.dn || !!p.rt || !!p.muga || !!p.orb || !!p.fur || !!p.kn || !!p.gs || !!p.bury || !!p.lf || !!p.skid || this.time < p.landUntil; }
+  busy(p) { return p.sk !== 0 || !!p.med || this.time < p.zapT || !!p.jug || !!p.cst || this.impMoving(p) || !!p.lcb || !!p.lan || !!p.fs || !!p.dash || !!p.grabbedBy || !!p.air || !!p.chold || !!p.hw || !!p.pn || !!p.chan || !!p.pin || !!p.seq || !!p.bh || !!p.mz || !!p.mc || !!p.md || !!p.don || !!p.unw || !!p.dn || !!p.rt || !!p.muga || !!p.orb || !!p.fur || !!p.kn || !!p.gs || !!p.bury || !!p.lf || !!p.skid || this.time < p.landUntil; }
 
   /*
    * Q / E / C 三格現在的技能（V0.7 起由角色決定；V0.7.1 起有些角色的技能跟著手上的武器變。syncSkills() 算好放在 p.ks / p.cs）：
@@ -705,6 +709,7 @@ class Room {
     if (p.pod) return this.maeAct(p);                                                  // V0.47：指揮台升起中、站在台上、舉棒
     if (p.kn) return this.mothAct(p);                                                  // V0.51：吟唱輓歌、無盡悲嘆
     if (p.swl) return ACT.SWELL;                                                       // V0.62：蓄力「小腦袋瓜要爆炸嘍」
+    { const da = this.dcAct(p, now); if (da) return da; }                              // V0.71：電擊、施放醫療包、處決
     if (p.jug || p.cst || p.lea || p.drg || (p.blw && p.blw.run)) return this.impAct(p);                          // V0.67：蓄力、衝鋒、衝到隊友面前
     if (p.lcb) return ACT.ESCALATE;                                                    // V0.66：落地後的連擊
     if (p.lan) return ACT.LANCE;                                                       // V0.66：舉槍瞄準
@@ -1021,6 +1026,7 @@ class Room {
     this.bladeSpawn(p);                                          // V0.65：非線性移動補滿、身上的狀態清掉
     this.lunarSpawn(p);                                          // V0.66：光澤補滿
     this.impSpawn(p);                                            // V0.67
+    this.dcClear(p);                                             // V0.71
     this.ruyiSpawn(p);                                           // V0.68：身上的寶珠、高山流水沒了
     if (p.zb === 1 && this.boss) this.boss.onSpawn(p);           // V0.10：Boss 的生命照人數、小怪的倍率歸零
     if (p.zb === 1 && this.horde) this.horde.scale(p);           // 喪屍：這一波的生命、傷害、移速成長
@@ -1118,6 +1124,7 @@ class Room {
       this.maeAfter(now);                                  // V0.47：站在指揮台上的人不會被移走
       this.mothAfter(now);                                 // V0.51：黑蝶炸開、死蝶的連鎖、不能回復的人對帳
       this.priestAfter(now);                               // V0.36：不受動搖清掉這一刻新中的負面狀態、被固定在半空的人拉回原地、審判的釘落下
+      this.dcAfter(now);                                   // V0.71：老大哥的意志清掉這一刻新中的控制
       this.ruyiAfter(now);                                 // V0.68：高山流水清掉這一刻新中的負面狀態
       this.wyrmAfter(now);                                 // V0.63：身體跟上頭、把踩進身體的敵人推出去、地上的毒液、類龍種清掉這一刻新中的負面狀態
       this.bladeAfter(now);                                // V0.65：腐敗——這一刻的回復換成傷害；空洞到期
@@ -1143,10 +1150,10 @@ class Room {
       swinging: !!p.swing,
       act: this.actOf(p, now),
       stunned: now < p.stunUntil,
-      frozen: !!p.fs || this.impMoving(p) || !!p.lcb || !!p.grabbedBy || !!p.dash || !!p.air || !!p.pn || !!p.pin || !!p.seq || !!p.nl || !!p.bh,      // V0.9.5：技能施放中、被釘子釘住；V0.11：連斬中
+      frozen: !!p.fs || now < p.zapT || this.impMoving(p) || !!p.lcb || !!p.grabbedBy || !!p.dash || !!p.air || !!p.pn || !!p.pin || !!p.seq || !!p.nl || !!p.bh,      // V0.9.5：技能施放中、被釘子釘住；V0.11：連斬中
       flinch: now < p.flinchUntil ? CFG.FLINCH_MULT : 0,
       eqMove: p.eq.moveMult * (p.buff ? p.buff.moveMult : 1) * (p.pm ? p.pm.moveMult : 1) * this.slowOf(p) * (p.od ? p.hg.rushMult : p.hg.moveMult) * p.zsp * (p.gd ? this.brandMods(p).move : 1) * (p.ride ? p.ride.k.moveMult : 1) * this.lureMove(p) * (this.tk ? this.tkMove(p) : 1) * (this.story ? this.story.moveMult(p) : 1),      // V0.9.5：「保存神域」的移動速度；V0.11：騎乘中；V0.12：craving 的階段、奪取的加成
-      holdMove: p.jug ? p.jug.k.chargeMoveMult : p.cst ? p.cst.k.chargeMoveMult : p.lan ? p.lan.k.holdMoveMult : p.chold ? p.chold.k.holdMoveMult : (p.hw ? p.hw.k.chargeMoveMult : (p.bn ? p.bn.k.moveMult : (p.chan ? p.chan.k.moveMult : (p.don ? p.don.k.donMoveMult : (p.unw ? p.unw.k.openMoveMult : (p.lf ? p.lf.k.liftMoveMult : p.kn ? this.mothHold(p) : p.swl ? p.swl.k.chargeMoveMult : 1)))))),
+      holdMove: p.med ? p.med.k.castMoveMult : p.jug ? p.jug.k.chargeMoveMult : p.cst ? p.cst.k.chargeMoveMult : p.lan ? p.lan.k.holdMoveMult : p.chold ? p.chold.k.holdMoveMult : (p.hw ? p.hw.k.chargeMoveMult : (p.bn ? p.bn.k.moveMult : (p.chan ? p.chan.k.moveMult : (p.don ? p.don.k.donMoveMult : (p.unw ? p.unw.k.openMoveMult : (p.lf ? p.lf.k.liftMoveMult : p.kn ? this.mothHold(p) : p.swl ? p.swl.k.chargeMoveMult : 1)))))),
       rush: p.od ? p.od.k.moveMult : p.blw && !p.jug && !p.cst ? p.blw.k.moveMult : 0                 // 超速進擊（V0.7.2）：舉盾、盾擊都不減速，改成基礎速度 × 這個倍率
     });
   }
@@ -1194,7 +1201,7 @@ class Room {
     this.noteEdges(p, prev, bits);
     if (!p.alive) return;
     if (p.mz) this.hexInput(p, prev, bits, inp);          // V0.16：瞄準中——按下左鍵是法陣的位置、拖曳是方向、放開就開始前搖、右鍵取消
-    const locked = !!p.fs || !!p.grabbedBy || !!p.air || !!p.pn || !!p.pin || !!p.seq || !!p.bh || !!p.charm || !!p.mc || !!p.md || !!p.fur || !!p.skid || now < p.spent || (!!p.dash && !p.dash.slide) || (!!p.rt && p.rt.kind !== 'harae') || now < p.landUntil || (!!this.story && this.story.steered(p));      // V0.9.5：技能施放中方向也鎖住；V0.11：連斬中；V0.12：被魅惑
+    const locked = !!p.fs || now < p.zapT || !!p.grabbedBy || !!p.air || !!p.pn || !!p.pin || !!p.seq || !!p.bh || !!p.charm || !!p.mc || !!p.md || !!p.fur || !!p.skid || now < p.spent || (!!p.dash && !p.dash.slide) || (!!p.rt && p.rt.kind !== 'harae') || now < p.landUntil || (!!this.story && this.story.steered(p));      // V0.9.5：技能施放中方向也鎖住；V0.11：連斬中；V0.12：被魅惑
     if (p.chan && p.chan.kind === 'torrent') { p.chan.want = inp[2]; p.aimD = inp[3] || 0; }      // 噴出血流中（V0.9.4）：準心只是「想轉去哪」，實際的方向由伺服器慢慢轉（tickTorrent）
     else if (p.gs ? p.gs.ang === null : !locked && !p.bury) { p.aim = inp[2]; p.aimD = inp[3] || 0; }     // V0.45：舉著大劍就算被抓住也還能轉，揮出去的瞬間鎖定。抓取、衝刺、滯空與落地硬直期間鎖定方向
     const m = this.modsOf(p, now);
@@ -1204,6 +1211,7 @@ class Room {
   updatePlayer(p, now) {
     const map = this.map;
     if (p.chr.unshaken || p.xn || p.xc || p.xh || p.hm || p.xt || p.xe) { this.tickPriest(p, now); if (!p.alive) return; }      // V0.36：不受動搖、釘與 Close 到期、巨錘打下去、受刑吧、Shift+Delete
+    if (this.dcOn(p)) this.tickDc(p, now);               // V0.71：老大哥的意志清掉控制、緊急醫療的施放與持續回復（排在所有會扣血的狀態前面）
     if (this.goOn(p)) { this.tickGoliath(p, now); if (!p.alive) return; }      // V0.45：大劍、請求、抓著隊友、勇士歌利亞、落地後的移速
     if (this.mothOn(p)) { this.tickMoth(p, now); if (!p.alive) return; }      // V0.51：身上的蝴蝶到期、哀傷、吟唱和哭聲
     if (this.roseOn(p)) { this.tickRose(p, now); if (!p.alive) return; }      // V0.62：快感到期、狂喜與戒斷、定身、蓄力
@@ -1331,6 +1339,7 @@ class Room {
             if (sw.wallSlam && q.alive && this.lastDealt > 0) q.slam = { o: p.id, osid: p.sid, w: s.w, k: sw.wallSlam, until: now + 0.7 };      // V0.19：踹飛的途中撞到牆再加傷害（checkSlam）
             if (sw.thrill && q.alive && this.lastDealt > 0) this.roseWhip(p, q, sw, now);      // V0.62：花尾——幾成機率附上一層快感
             if (sw.breath && q.alive && this.lastDealt > 0) this.applyVenom(q, p, sw.breath, now);      // V0.63：毒液吐息——真的打到才中毒
+            if (sw.burn && q.alive && this.lastDealt > 0) this.applySear(q, p, sw.burn, now);      // V0.71：打到人就點著他的武器（消防斧）
             if (sw.bleed && q.alive && this.lastDealt > 0) this.applyBleed(q, p, sw.bleed, now);      // V0.21：打到人就流血的武器（樺樹枝）
             if (p.chr.offering) this.mikoHit(p, q, s, now);      // V0.27：供奉、地獄變相的火
             if (ek && q.hp + q.armor < before) this.empowerHit(p, q, ek, now);    // 真的打到了（沒被無敵或盾完全擋掉）
@@ -1373,7 +1382,7 @@ class Room {
       }
     }
 
-    if (stunned || p.kn || p.swl || p.lan || p.lcb || p.jug || p.cst || p.sk !== 0 || p.chold || p.bn || p.hw || p.chan || p.mz || p.mc || p.md || p.don || p.unw || p.dn || p.rt || p.gs || p.bury || p.lf || now < p.lockUntil) return;      // V0.50：正在拔劍；V0.45：揮大劍、抓著隊友中；V0.16：瞄準、凝聚中也是；按住角色技能瞄準、永恆血夜施放中、毀滅之戟蓄力中、噴血流和升空中（V0.9.4）都不能攻擊、不能丟東西
+    if (stunned || p.med || now < p.zapT || p.kn || p.swl || p.lan || p.lcb || p.jug || p.cst || p.sk !== 0 || p.chold || p.bn || p.hw || p.chan || p.mz || p.mc || p.md || p.don || p.unw || p.dn || p.rt || p.gs || p.bury || p.lf || now < p.lockUntil) return;      // V0.50：正在拔劍；V0.45：揮大劍、抓著隊友中；V0.16：瞄準、凝聚中也是；按住角色技能瞄準、永恆血夜施放中、毀滅之戟蓄力中、噴血流和升空中（V0.9.4）都不能攻擊、不能丟東西
 
     if (this.disarmed(p)) { this.boundTry(p, now); return; }      // V0.27.2：被赤紅絲線束縛，不能攻擊、不能丟東西
 
@@ -1491,7 +1500,7 @@ class Room {
   updateSkills(p, now, stunned) {
     const ks = this.kOf(p), cs = this.cOf(p);
     if (p.sgE || p.hes) this.hesitate(p, now);           // V0.47：敵方的急板——按下技能之後多一段前搖
-    if (p.kn || p.swl || p.lan || p.lcb || p.jug || p.cst) { p.kPressT[0] = p.kPressT[1] = p.kPressT[2] = -1; p.xPressT = p.vPressT = p.rPressT = -1; return; }      // V0.51：哭的時候不能放別的技能；V0.62：蓄力的時候也是
+    if (p.med || p.kn || p.swl || p.lan || p.lcb || p.jug || p.cst) { p.kPressT[0] = p.kPressT[1] = p.kPressT[2] = -1; p.xPressT = p.vPressT = p.rPressT = -1; return; }      // V0.51：哭的時候不能放別的技能；V0.62：蓄力的時候也是
     if (p.dn || p.rt || p.muga) { p.kPressT[0] = p.kPressT[1] = p.kPressT[2] = -1; p.xPressT = -1; return; }      // V0.27：神樂、詠唱、無我、三千大世界途中不能放別的技能、不能切換
     if (p.fan && this.tryUnbind(p, now)) return;         // V0.43：被恐懼、混亂、魅惑時也放得出斬斷思維
     if (p.chr.offering && this.tryKagura(p, now)) return;      // V0.27：被恐懼、混亂、震懾、釘住時也放得出神樂
@@ -1717,7 +1726,7 @@ class Room {
   // 找正面扇形內最近的合法目標
   findGrabTarget(p, cfg, rw) {
     const half = cfg.arc * D2R / 2, now = this.time, map = this.map;
-    const through = !!(p.chr.pierce && p.chr.pierce.shield);     // 被動「狼之時刻」這一類（V0.9.2）：盾擋不住
+    const through = !!cfg.force || !!(p.chr.pierce && p.chr.pierce.shield);     // 被動「狼之時刻」這一類（V0.9.2）：盾擋不住
     let best = null, bestD = 1e9, blocked = null;
     const ax = p.x + Math.cos(p.aim) * p.aimD, ay = p.y + Math.sin(p.aim) * p.aimD, pick = !!cfg.nearAim && p.aimD > 0;      // V0.61：離準心最近的優先
     for (const q of this.players.values()) {
@@ -1835,7 +1844,7 @@ class Room {
       if (last && cfg.slay) this.slay(q, p, { w: cfg.w, dir: f.aim });            // 血繭處刑（V0.9.4）的最後：直接處決
       else this.damage(q, p, amt, {
         kind: 'grab', w: cfg.w, dir: f.aim, kb: 0, stun: 0, x: q.x, y: q.y, nocrit: true, pierce: true,
-        fin: last && !!cfg.finisher, n: f.n, pure: !!cfg.pure, nobonus: !!cfg.nobonus
+        fin: last && !!cfg.finisher, n: f.n, pure: !!cfg.pure, nobonus: !!cfg.nobonus, raw: !!cfg.raw, exact: !!cfg.raw      // V0.71：處決——固定就是這個數字
       });
       // 御膳（V0.9.4）：這一口造成多少傷害就回復多少（超過上限的變成溢血護盾）。事件第 7 個 = 多了多少護盾
       if (cfg.leech && !cfg.slay && p.alive && this.lastDealt > 0) {
@@ -2005,6 +2014,7 @@ class Room {
     if (Moth.MOTH_KINDS[k.kind]) return this.startMoth(p, slot, k, now, ev);      // 女妖的三種技能（V0.51，server/banshee.js）
     if (Rose.ROSE_KINDS[k.kind]) return this.startRose(p, slot, k, now, ev);      // 快樂玫瑰的三種技能（V0.62，server/rose.js）
     if (Hound.HOUND_KINDS[k.kind]) return this.startHound(p, slot, k, now, ev);      // 獵犬的三種技能（V0.64，server/hound.js）
+    if (Dc.DC_KINDS[k.kind]) return this.startDc(p, slot, k, now, ev);      // 傷害控制的兩種技能（V0.71，server/minilove.js）
     if (Ruyi.RUYI_KINDS[k.kind]) return this.startRuyi(p, slot, k, now, ev);      // 如意的兩種技能（V0.68，server/ruyi.js）
     if (Imp.IMP_KINDS[k.kind]) return this.startImp(p, slot, k, now, ev);      // 禁軍的三種技能（V0.67，server/imperial.js）
     if (Lunar.LUNAR_KINDS[k.kind]) return this.startLunar(p, slot, k, now, ev);      // 月面騎士的三種技能（V0.66，server/lunar.js）
@@ -2423,8 +2433,9 @@ class Room {
   applyBleed(v, a, k, now) {
     if (!v.bleeds) v.bleeds = [];
     const b = v.bleeds.find(x => x.a === a.id && x.sid === a.sid);
-    if (b) { b.until = now + k.bleedTime; b.dps = k.bleedDps; b.tick = k.bleedTick; }
-    else v.bleeds.push({ a: a.id, sid: a.sid, until: now + k.bleedTime, next: now + k.bleedTick, dps: k.bleedDps, tick: k.bleedTick, acc: 0 });
+    const n = k.bleedStack > 0 ? Math.min(k.bleedStack, (b ? b.n || 1 : 0) + 1) : 1;      // V0.71：會疊層的流血（匕首）——每次命中加一層、全部重新計時
+    if (b) { b.until = now + k.bleedTime; b.dps = k.bleedDps * n; b.tick = k.bleedTick; b.n = n; }
+    else v.bleeds.push({ a: a.id, sid: a.sid, until: now + k.bleedTime, next: now + k.bleedTick, dps: k.bleedDps * n, tick: k.bleedTick, acc: 0, n });
   }
 
   tickBleed(p, now) {
@@ -2896,6 +2907,7 @@ class Room {
     const k = p.chr.aux;
     if (k && k.kind === 'flue') { p.vPressT = -1; return false; }      // V0.21：V 只是在畫面上叫出選單，選好之後另外送訊息（onPick）
     if (!k || now - p.vPressT > CFG.SKILL_BUFFER) { p.vPressT = -1; return false; }
+    if (k.kind === 'medkit') return this.tryMedkit(p, k, now, stunned);      // V0.71：施放完才進冷卻
     if (k.kind === 'podium') return this.tryPodium(p, now, stunned);      // V0.47：升起、下台（冷卻從下台開始算）
     if (stunned || p.bn || p.od || now < p.lockUntil || now < p.ccd[k.cdUid]) return false;      // 冷卻由伺服器計時
     p.vPressT = -1;
@@ -3235,7 +3247,7 @@ class Room {
           z.acc -= dmg;
           if (dmg > 0) for (const q of this.players.values()) {
             if (!foe(q)) continue;
-            if (insideQ(q)) this.lichHit(q, a, dmg, ctx, { dir: dirOf(q), noflinch: true, nocombo: true, nobonus: true });
+            if (insideQ(q)) this.lichHit(q, a, dmg, ctx, { dir: dirOf(q), burn: true, noflinch: true, nocombo: true, nobonus: true });
             const s = q.sh;
             if (s && s.up && inside(s.x, s.y, CFG.HIT_R)) this.hitShade(q, a, dmg);
           }
@@ -3284,7 +3296,7 @@ class Room {
             // 往中心吸：直接推位置（被壓制的人位置由壓制他的人決定；被動「不屈」的擊退倍率照樣打折，0 = 吸不動）
             const step = Math.min(Math.max(0, d - 2), k.pull * pw * DT * (q.chr.resist ? q.chr.resist.knockback : 1));
             if (step > 0.01 && !q.grabbedBy && !q.fs && !this.serene(q)) { if (a) this.tkMark(q, a); const m = map.moveCircle(q.x, q.y, -dx / d * step, -dy / d * step, this.walkR(q)); q.x = m.x; q.y = m.y; }
-            if (dmg > 0) this.lichHit(q, a, dmg, ctx, { dir: d > 0.5 ? Math.atan2(-dy, -dx) : 0, noflinch: true, nocombo: true, nobonus: true });
+            if (dmg > 0) this.lichHit(q, a, dmg, ctx, { dir: d > 0.5 ? Math.atan2(-dy, -dx) : 0, burn: true, noflinch: true, nocombo: true, nobonus: true });
           }
           if (dmg > 0) this.aoeShades(a || this.byId.get(ctx.o), z.x, z.y, z.r, dmg, !!k.walls);
         }
@@ -3856,6 +3868,7 @@ class Room {
           let res = 1;
           if (b.pw) dmg *= b.pw;                                 // 陰影射的（V0.8）：威力照陰影的比例
           if (owner) res = this.damage(hitP, owner, dmg, { kind: 'bullet', w: b.w, dir: b.ang, kb: (b.kb !== undefined ? b.kb : (w.knockback || 0)) * (b.pw || 1), stun: 0, x: hx, y: hy, sniper: !!w.sniper, shot: b.shot, forceCrit: !!b.crit, mark: !!w.rune, nocrit: !!b.nocrit, drawn: !!b.drawn });
+          if (w.bleed && owner && hitP.alive && this.lastDealt > 0) this.applyBleed(hitP, owner, w.bleed, now);      // V0.71：匕首
           if (w.shell && owner && this.lastDealt > 0) this.applySear(hitP, owner, w.shell.burn, now);      // V0.64.2：砲彈點著他
           if (w.wave && owner && (res === 1 || res === 2)) this.waveHit(hitP, w, now);      // V0.47：音波——打中的人攻擊變慢
           if (b.mt && owner) this.mothShot(owner, hitP, b, hx, hy, now);      // V0.51：咒言——命中附上蝴蝶、緩速；V0.53：在落點炸開
@@ -3903,6 +3916,7 @@ class Room {
    *      sniper, shot(同一次射擊的編號), nocrit, forceCrit(必定暴擊：瞄準眉心), pierce(無視盾牌), stagger(硬直幾秒：不能動、不能出手，V0.48.1), fin(終結技), guardBreak(破防),
    *      pure(固定傷害：不受模式倍率、強化、護甲影響), noflinch(不造成受擊硬直),
    *      slay(直接處決：不吃受害者被動的減傷),
+   *      burn(火：免疫燃燒的人完全不受影響，V0.71), exact(和 raw 一起用：攻擊者、受害者身上任何加減都不算，V0.71),
    *      raw(真實傷害，V0.54 水晶燈：就是這個數字，所有減傷、護甲、面具、護盾、指揮台都不算), by(擊殺算誰的；給了就不看 a，null = 不算任何人的),
    *      nobonus(不吃攻擊者被動的「每次攻擊多幾點傷害」：持續傷害用), nocombo(不算進連擊數：持續傷害用) }
    * 事件：['hit', 受害者, 攻擊者, 傷害, x, y, 方向, 武器, 結果, 剩餘生命, 暴擊, 攻擊者連擊數, 護甲吸收量, 終結技(, 硬血甲冑吸收量：V0.8.1，有才送)]
@@ -3925,6 +3939,8 @@ class Room {
       this.events.push(['hit', v.id, aid, 0, Math.round(o.x), Math.round(o.y), r2(o.dir), o.w, 3, v.hp, 0, a ? a.combo : 0, 0, 0]);
       return 3;
     }
+    if (v.chr.doctrine && this.dcProof(v, o)) return 3;        // V0.71：老大哥的意志——火、爆炸完全沒有作用
+    const exact = amount;
     if (v.chr.supple && this.softBody(v, a, o)) return 3;      // V0.62：柔體——遠程普攻完全無效（傷害和附加效果都沒有）
     if (v.ebb) this.ebbNote(v);                         // V0.51：回復被壓住的人——受傷之前先對帳
     if (v.rot) this.rotNote(v);                         // V0.65：腐敗——受傷之前先對帳
@@ -4002,9 +4018,11 @@ class Room {
     if (v.str) mult *= this.boonTaken(v, o);              // V0.68：伯牙絕弦的減傷
     if (v.chr.dragonkin || v.dsc > 0) mult *= this.wyrmTaken(v, o);      // V0.63：類龍種、龍鱗——受到的所有傷害打折（固定傷害也算，直接處決不算）
     if (v.chr.dragonkin) { stun = 0; stiff = 0; }                            // V0.63：類龍種不會被暈眩、沒有硬直，強制的（o.force）也一樣；擊退照舊
+    if (v.chr.doctrine) { stun = 0; stiff = 0; }                             // V0.71：老大哥的意志——沒有暈眩、沒有硬直；擊退照舊
+    if (v.chr.triage) mult *= this.dcTaken(v, o);                            // V0.71：傷害控制——遠程攻擊的傷害打折
     if (v.chr.plating && !o.slay && !this.magical(a, o)) mult *= 1 - v.chr.plating.taken;      // V0.47.1：重甲——不是法術的傷害打折（固定傷害也算，直接處決不算）
     if (v.car) { mult *= this.carArmor(v, a, o); kb = 0; }      // V0.64：正面裝甲；車不會被擊退
-    if (o.raw) { mult = 1; kb = 0; }
+    if (o.raw) { mult = 1; kb = 0; if (o.exact) amount = exact; }      // exact（V0.71）：連「每次多幾點」這一類的增減都不算
     let dmg = Math.max(0, Math.round(amount * mult));
     if (a && a !== v) { a.hitT = now; if (this.tk) v.lhit = { o: a.id, osid: a.sid, t: now }; }      // V0.60：掉下去、被電車撞的時候算誰的（被盾、護甲全部擋下也算打中）
     if (dmg > 0) v.hurtT = now;                                // V0.19：鱗片要多久沒受傷才長回來
@@ -4066,7 +4084,7 @@ class Room {
       if (kb && !v.nl) { v.kvx += Math.cos(o.dir) * kb; v.kvy += Math.sin(o.dir) * kb; }      // 被釘子釘住的人（V0.9.5）不會被擊退
       if (stun > 0 && !this.holdStun(v, stun)) { v.stunUntil = Math.max(v.stunUntil, now + stun); this.breakCombo(v); }      // holdStun：V0.45，揮大劍中的暈眩等揮完才算
     }
-    if (dmg > 0 && o.kind !== 'bullet' && !o.noflinch && !v.vow && !firm && !v.chr.dragonkin) v.flinchUntil = now + CFG.FLINCH_TIME * (rs ? rs.flinch : 1);    // 受擊硬直：短暫減速，不鎖操作
+    if (dmg > 0 && o.kind !== 'bullet' && !o.noflinch && !v.vow && !firm && !v.chr.dragonkin && !v.chr.doctrine) v.flinchUntil = now + CFG.FLINCH_TIME * (rs ? rs.flinch : 1);    // 受擊硬直：短暫減速，不鎖操作
     // 這一下實際造成的傷害（扣掉的生命 + 被護甲吸收的）：先記下來，下面「熱身完畢」把生命拉回來之後就算不出來了
     const dealt = took;                                        // （V0.9.4：溢血護盾吸收的也算，和上面的 took 是同一個數字）
     // 被動「熱身完畢」這一類（V0.9.2）：受到致命傷害時不會死——生命回到上限的一部分，並無敵一小段時間（每一條命 uses 次）
@@ -4193,6 +4211,7 @@ class Room {
     this.lunarDeath(v);                                  // V0.66：瞄準、連擊中止
     this.impClear(v);                                    // V0.67
     this.ruyiClear(v);                                   // V0.68
+    this.dcClear(v);                                     // V0.71
     this.stringSnap(v, now);                             // V0.68：伯牙絕弦——隊友倒下
     this.phDeath(v);                                     // V0.43：面具、傷痕沒了，加護失去一半
     this.priestDeath(v);                                 // V0.36：身上的釘、Close、固定清掉；自己施放到一半的受刑吧、Shift+Delete 中止
@@ -4795,6 +4814,7 @@ class Room {
       if (this.anyCar || p.tgt || p.esc || p.sear || this.missiles.length || this.ownSmoke) this.houndSnap(p, msg, now);      // V0.64：hdc / hdm / hdt / me.car / cab / esc / lkd / tg；sm 的第 5 欄
       this.bladeSnap(p, msg, rows, now);                          // V0.65：rq / vq / eq / ec / cq / me.hop / rs
       if (this.anyLunar) this.lunarSnap(p, msg, now);             // V0.66：mst / me.lu / lnc / lcb
+      this.dcSnap(p, msg, now);                                   // V0.71：aid / me.med
       if (this.anyRuyi) this.ruyiSnap(p, msg, now);               // V0.68：ryu / me.yst
       if (this.anyImp) this.impSnap(p, msg, now);                 // V0.67：ig / me.ig / lf
       this.skinMe(p, msg.me, now);                                // V0.17：wr / fl
@@ -4842,6 +4862,7 @@ class Room {
       case 'wyrm': this.debugWyrm(p, d); break;                                     // V0.63（server/lindworm.js）
       case 'hound': { const r = this.debugHound(p, d); if (r) return r; break; }    // V0.64（server/hound.js）
       case 'blade': { const r = this.debugBlade(p, d); if (r) return r; break; }    // V0.65（server/blade.js）
+      case 'minilove': this.debugDc(p, d); break;                                   // V0.71（server/minilove.js）
       case 'ruyi': this.debugRuyi(p, d); break;                                     // V0.68（server/ruyi.js）
       case 'imperial': this.debugImp(p, d); break;                                  // V0.67（server/imperial.js）
       case 'lunar': this.debugLunar(p, d); break;                                   // V0.66（server/lunar.js）
@@ -5149,6 +5170,7 @@ class Room {
       // V0.51（女妖）：tears、bursts、moth、mothLock、grief、noheal、halfheal、keen
       ...this.debugBansheeState(p),
       ...this.debugRoseState(p),                         // V0.62：bliss、blissLeft、blissLock、rapt、root、glee、swell
+      ...this.debugDcState(p),                           // V0.71：aid、med、bleed（每個來源疊幾層）、sear
       ...this.debugRuyiState(p),                         // V0.68：jade、jadeMax、serene、boons
       ...this.debugImpState(p),                          // V0.67：ward、wardRun、rush、rage
       ...this.debugLunarState(p),                        // V0.66：luster、murky、combo、lance、leap、lances
@@ -5201,5 +5223,6 @@ Blade.install(Room, { EPS, r1, r2, angDiff });      // V0.65：利刃（排在�
 Lunar.install(Room, { EPS, r1, r2, uidOf, cdKey, skillW, angDiff });      // V0.66：月面騎士（排在最後：它包了 applyFear、applyCharm、applyFlee、panic、mothDaze、silence、interrupt）
 Imp.install(Room, { EPS, r1, r2, uidOf, cdKey, skillW, angDiff });      // V0.67：禁軍（排在月面騎士後面：它包了 steadfast、silence、interrupt）
 Ruyi.install(Room, { EPS, r1, r2, uidOf, cdKey });      // V0.68：如意（排在最後：高山流水包了所有負面狀態的入口）
+Dc.install(Room, { EPS, r1, r2, uidOf, cdKey, charW });      // V0.71：傷害控制（排在最後：它包了 slowOf、interrupt、endGrab 和會送事件的控制）
 
 module.exports = { Room, STATE, KIND };

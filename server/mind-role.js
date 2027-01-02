@@ -74,12 +74,12 @@ P.roleOf = function (t) { return this.kindOf(t).main; };
 // ------------------------------------------------------------------ 我們這一隊
 P.squad = function (now) {
   const T = this.tm, L = this.look, m = L.me, out = [], back = L.mode.respawn || CFG.RESPAWN_TIME, mates = this.knownMates(now), men = this.crewNow(now).men, r0 = this.kindOf(m);
-  out.push({ id: m.id, me: true, c: m.c, main: r0.main, card: r0.main, flex: r0.flex || '', is: r0.is, brief: !!r0.brief, tags: r0.tags, name: r0.name || '', hpf: this.hpf, max: m.max, x: m.x, y: m.y, t: now, alive: true, bits: m.bits, lx: m.lx, man: false });
+  out.push({ id: m.id, me: true, c: m.c, main: r0.main, card: r0.main, flex: r0.flex || '', is: r0.is, brief: !!r0.brief, tags: r0.tags, name: r0.name || '', show: r0.show || '', hpf: this.hpf, max: m.max, x: m.x, y: m.y, t: now, alive: true, bits: m.bits, lx: m.lx, man: false });
   for (const id in L.roster) {
     const r = L.roster[id]; if (r.id === m.id || r.npc || r.owner || !r.c || !(L.mode.coop || (r.team >= 0 && r.team === m.team))) continue;
     const o = mates.find((q) => q.id === r.id), k = o && o.k, h = T.heard[id]; if (k) T.form[id] = { bits: k.bits, lx: k.lx, max: k.max };
     const f = T.form[id] || { bits: 0, lx: 0, max: r.c.stats.hp }, w = this.formOf(r.id, r.c, f.bits, f.lx, k ? k.act : 0), man = men.indexOf(r.id) >= 0, his = man && T.men[id] ? T.men[id].main : '', fell = T.fell[id], alive = !!o || !(fell !== undefined && now - fell < back + 0.5 && !(h && h.t > fell));
-    out.push({ id: r.id, me: false, c: r.c, main: his || w.main, card: w.main, flex: his ? '' : w.flex || '', is: w.is, brief: !!w.brief, tags: w.tags, name: w.name || '', hpf: o ? o.hpf : 1, max: f.max || r.c.stats.hp, x: o ? o.x : 0, y: o ? o.y : 0, t: o ? o.t : -1, alive, bits: f.bits, lx: f.lx, man });
+    out.push({ id: r.id, me: false, c: r.c, main: his || w.main, card: w.main, flex: his ? '' : w.flex || '', is: w.is, brief: !!w.brief, tags: w.tags, name: w.name || '', show: w.show || '', hpf: o ? o.hpf : 1, max: f.max || r.c.stats.hp, x: o ? o.x : 0, y: o ? o.y : 0, t: o ? o.t : -1, alive, bits: f.bits, lx: f.lx, man });
   }
   // V0.63：定位看隊伍缺什麼的角色（林德蠕龍：坦克／控場）——還在場上的隊友裡另外有坦克、又沒有控場，就當控場。兩隻都是的話編號小的當坦克；大家看到的一樣，算出來就一樣
   for (const o of out) if (o.flex && o.alive && out.some((q) => q !== o && q.alive && q.main === o.card && !(q.flex && q.id > o.id)) && !out.some((q) => q !== o && q.alive && q.main === o.flex)) o.main = o.flex;

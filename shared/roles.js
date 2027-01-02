@@ -9,6 +9,7 @@
  *   DATA 加一筆：[{ main 主標籤, tags 副詞條 }]。會變型態、變了之後定位不一樣的，後面再加一筆，寫 name（這個型態叫什麼）和 on(c, bits, lx, x)（看不看得出來已經變了）；
  *   只有一小段時間的型態加 brief: true（隊友那段時間圍著他打、結束就掩護他；對手拉開等它過去）。x = { act 現在的動作, fan 看過他打中幾種武器 }，可能沒有。
  *   沒有寫的角色（測試用角色）用 guess 照數值猜一個，角色卡上不顯示。
+ *   show、note（V0.71）：畫面上寫的定位名稱和說明（不寫 = 用 MAIN 的）；站哪裡、先打誰照樣看 main。
  *   flex（V0.63）：這個角色的定位看隊伍缺什麼——隊上另外有 main 那一種、又沒有 flex 那一種的時候，分工照 flex 算（角色卡上兩個都寫：坦克／控場）。
  */
 (function (root, factory) {
@@ -64,6 +65,8 @@
     // 每一下最多 15、舉盾替大家擋投射物；蓄力衝鋒掃開一整排（V0.67，使用者指定）
     imperial: [{ main: 'tank', tags: ['重甲', '盾衛', '破陣者'] }],
     // 沒有攻擊能力；全隊的寶珠和免疫控制都靠他（V0.68，使用者指定）
+    // 貼身控一個、處決一個；輪到隊友殘血就用醫療包（V0.71，使用者指定「戰士｜處決、輔助」）。分工照突擊算，畫面上寫戰士
+    damagecontrol: [{ main: 'raid', show: '戰士', note: '自己貼上去控住一個、當場處決；隊友殘血就靠過去治療', tags: ['處決', '輔助'] }],
     ruyi: [{ main: 'support', tags: ['保護單位', '戰略斬首目標', '淨化'] }],
     hound: [{ main: 'support', tags: ['主攻手', '高價值遠程火力', '狙擊', '保護單位', '戰略斬首目標'] }],
     // 技能疊快感，滿三層之後 C 殺一個或 R 亂一群（V0.62）
@@ -94,5 +97,7 @@
   const forms = (c) => (c && DATA[c.id]) || [];
   // 顯示用的名稱；真人前面固定加「玩家」：玩家・坦克
   const label = (main, man) => (man ? MAIN.man.name + '・' : '') + MAIN[main].name;
-  return { MAIN, LIST, TRAIT, DATA, NINE, of, has, forms, guess, label };
+  // 這個型態的定位叫什麼、說明（V0.71：show、note = 畫面上用另外的名字，分工照 main）
+  const nameOf = (f) => f.show || MAIN[f.main].name, noteOf = (f) => f.note || MAIN[f.main].note;
+  return { nameOf, noteOf, MAIN, LIST, TRAIT, DATA, NINE, of, has, forms, guess, label };
 });

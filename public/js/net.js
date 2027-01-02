@@ -55,6 +55,7 @@
     if (act === ACT.KAGURA || act === ACT.HARAE) return 1;      // V0.27（巫女）：倍率已經算在 cm 裡
     if (act === ACT.SWELL) { var sw0 = Net.char && PA.CHARACTERS.skillOfKind(Net.char, 'pop'); return sw0 ? sw0.chargeMoveMult : 1; }      // V0.62（快樂玫瑰）：蓄力
     if (act === ACT.RWIND || act === ACT.RHOLD) { var ir0 = Net.char && PA.CHARACTERS.skillOfKind(Net.char, 'onrush'); return ir0 ? ir0.chargeMoveMult : 1; }      // V0.67（禁軍）：拖著鐧蓄力
+    if (act === ACT.MEDIC) return Net.char && Net.char.aux && Net.char.aux.castMoveMult ? Net.char.aux.castMoveMult : 1;      // V0.71（傷害控制）：施放醫療包
     if (act === ACT.CAIM) { var jv0 = Net.char && PA.CHARACTERS.skillOfKind(Net.char, 'javelin'); return jv0 ? jv0.chargeMoveMult : 1; }      // V0.68.1：舉著鐧瞄準
     if (act === ACT.LANCE) { var lk0 = Net.char && PA.CHARACTERS.skillOfKind(Net.char, 'transfix'); return lk0 ? lk0.holdMoveMult : 1; }      // V0.66（月面騎士）：舉槍瞄準，慢慢走（方向照準心，不鎖）
     if (act === ACT.KEEN || act === ACT.WAIL) { var kw0 = Net.char && PA.CHARACTERS.skillOfKind(Net.char, act === ACT.KEEN && Net.setNow() ? 'stillsong' : 'keening'); return kw0 ? (act === ACT.WAIL && kw0.endless ? kw0.endless.moveMult : kw0.chargeMoveMult) : 1; }      // V0.51（女妖）：吟唱、無盡悲嘆
@@ -80,7 +81,7 @@
   function rushMove(f) { var k = (f & FL.ONSLAUGHT) && Net.char ? PA.CHARACTERS.skillOfKind(Net.char, 'onslaught') : null; if (!k && Net.me && Net.me.ig && Net.me.ig[0] > 0 && !(Net.me.ig[4] > 0) && !(Net.me.ig[9] > 0)) k = PA.CHARACTERS.skillOfKind(Net.char, 'bastion'); return k ? k.moveMult : 0; }      // V0.67：牢不可破中舉盾不減速
   function charIdx(id) { var r = Net.roster[id]; return r ? r.ch : 0; }
   // V0.9.5（品牌經理）：技能施放中（伸手、舉錘衝鋒、躍起）位置和方向也由伺服器決定
-  function carried(row) { return !!row && (!!(row[6] & FROZEN) || !!((row[8] || 0) & PIN_BIT) || row[7] === ACT.AIR || row[7] === ACT.LAND || row[7] === ACT.BAT || row[7] === ACT.POUNCE || row[7] === ACT.DECREE || row[7] === ACT.CRUSADE || row[7] === ACT.VAULT || row[7] === ACT.BEHEAD || row[7] === ACT.WRATH || row[7] === ACT.LURE || row[7] === ACT.GULP || row[7] === ACT.FLUE || row[7] === ACT.SLIDE || row[7] === ACT.ORBIT || row[7] === ACT.FURIOSO || row[7] === ACT.TOSSED || row[7] === ACT.SKID || row[7] === ACT.RISE || row[7] === ACT.PODIUM || row[7] === ACT.DACAPO || row[7] === ACT.ABOARD || row[7] === ACT.MLEAP || row[7] === ACT.ESCALATE || row[7] === ACT.WARD || row[7] === ACT.ONRUSH || row[7] === ACT.RSLAM); }      // V0.66：躍進的騰空、落地後的連擊（貼著對方、方向鎖在他身上）      // V0.11：連斬中也是；V0.12：躍起俯衝中、被魅惑（由伺服器帶著走）      // V0.9.4：撲向目標中也是
+  function carried(row) { return !!row && (!!(row[6] & FROZEN) || !!((row[8] || 0) & PIN_BIT) || row[7] === ACT.AIR || row[7] === ACT.LAND || row[7] === ACT.BAT || row[7] === ACT.POUNCE || row[7] === ACT.DECREE || row[7] === ACT.CRUSADE || row[7] === ACT.VAULT || row[7] === ACT.BEHEAD || row[7] === ACT.WRATH || row[7] === ACT.LURE || row[7] === ACT.GULP || row[7] === ACT.FLUE || row[7] === ACT.SLIDE || row[7] === ACT.ORBIT || row[7] === ACT.FURIOSO || row[7] === ACT.TOSSED || row[7] === ACT.SKID || row[7] === ACT.RISE || row[7] === ACT.PODIUM || row[7] === ACT.DACAPO || row[7] === ACT.ABOARD || row[7] === ACT.MLEAP || row[7] === ACT.ESCALATE || row[7] === ACT.ZAP || row[7] === ACT.PURGE || row[7] === ACT.WARD || row[7] === ACT.ONRUSH || row[7] === ACT.RSLAM); }      // V0.66：躍進的騰空、落地後的連擊（貼著對方、方向鎖在他身上）      // V0.11：連斬中也是；V0.12：躍起俯衝中、被魅惑（由伺服器帶著走）      // V0.9.4：撲向目標中也是
   // 方向由伺服器決定的期間（畫自己的時候用伺服器的角度）：上面那些，加上噴出血流中（V0.9.4：方向只能慢慢轉）
   function aimLocked(row) { return (carried(row) && row[7] !== ACT.WARD && row[7] !== ACT.SLIDE && row[7] !== ACT.ORBIT && !(row[7] >= ACT.RISE && row[7] <= ACT.DACAPO)) || (!!row && (row[7] === ACT.SPRAY || row[7] === ACT.HEXSKILL || row[7] === ACT.HEXDOOM || row[7] === ACT.CLEAVE || row[7] === ACT.SPENT || row[7] === ACT.BURY)); }      // V0.16：凝聚技能、第七發掉頭
   // 「保存神域」（V0.9.5）的層數在自己那一列的第 9 欄：移動速度倍率照同一個函式算；被釘子釘住的人走不動（方向照樣可以轉）
@@ -186,6 +187,7 @@
     Net.bl = []; Net.sw = [];                             // V0.62（快樂玫瑰）
     Net.lf = [];                                          // V0.68.1：被龍吼掀起來的人
     Net.ig = [];                                          // V0.67（禁軍）
+    Net.aid = [];                                         // V0.71（傷害控制）
     Net.ryu = [];                                         // V0.68（如意）
     Net.mst = [];                                         // V0.66（月面騎士）
     Net.lw = []; Net.vp = [];                             // V0.63（林德蠕龍）
@@ -732,6 +734,7 @@
     if (s.tk && PA.Tokyo) PA.Tokyo.sync(s.tk, s.me);      // V0.60（東京）：電車的階段——要在移動預測之前（車身擋不擋人）
     Net.lm = s.lm || null; Net.lar = s.lar || null; if (PA.OperaHouse && PA.MAP.opera) PA.OperaHouse.wreckage();      // V0.54（歌劇院；格式在 server/opera.js 開頭）：水晶燈、誰戴著半邊面具
     Net.bl = s.bl || []; Net.sw = s.sw || [];             // V0.62（快樂玫瑰；格式在 server/rose.js 開頭）：每個人身上的快感、正在脹大的頭
+    Net.aid = s.aid || [];                                // V0.71（格式在 server/minilove.js 開頭）：緊急醫療的持續回復
     Net.ryu = s.ryu || [];                                // V0.68（如意；格式在 server/ruyi.js 開頭）：寶珠、高山流水
     Net.lf = s.lf || [];
     Net.ig = s.ig || [];                                  // V0.67（禁軍；格式在 server/imperial.js 開頭）：牢不可破、暴怒還剩幾秒、蓄力了多久

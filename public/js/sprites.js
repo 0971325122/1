@@ -1056,10 +1056,11 @@
     var ho = look.head === 'hound' && !!PA.Hound;         // 獵犬（V0.64，public/js/hound.js）：64×64，車身和砲塔朝同一邊的圖（大廳、頭像用；對戰裡由 kennel.js 分開畫）
     var sp = look.head === 'serpent' && !!PA.Serpent;     // 環繞世界之蛇（V0.19，public/js/serpent.js）：黑影的邊是青綠的
     var ig = look.head === 'imperial' && !!PA.Imperial;   // 禁軍（V0.67，public/js/imperial.js）：黑影的邊是暗紅的；tag 留著給暴怒的紅光用
+    var dc = look.head === 'coif' && !!PA.Coif;           // 傷害控制（V0.71，public/js/coif.js）：黑影的邊是斧柄的紅（處決的殘影用這一張）
     var ry = look.head === 'ruyi' && !!PA.Ruyi;           // 如意（V0.68，public/js/ruyi.js）：一團人形的光。身體本來就是全白，所以「閃白」改成閃淡藍；黑影也只是一層半透明的光
     var lk = look.head === 'lunar' && !!PA.Lunar;         // 月面騎士（V0.66，public/js/lunar.js）：黑影的邊是月白的
     var lw = look.head === 'lindworm' && !!PA.Wyrm;       // 林德蠕龍（V0.63，public/js/wyrm.js）：只有頭和前爪，身體另外畫（wyrmBody）；圖集的後一半是龍鱗掉光的樣子；黑影的邊是毒液的綠
-    var T = (ry ? PA.Ruyi : ig ? PA.Imperial : lk ? PA.Lunar : lw ? PA.Wyrm : hl ? PA.Rider : (li ? PA.Lilim : (mm ? PA.Marksman : (sw ? PA.Skinwalker : (sp ? PA.Serpent : (yf ? PA.Yulefiend : (mi ? PA.Miko : (fo ? PA.Fortuna : (pr ? PA.Priest : (pm ? PA.Phantom : (mo ? PA.Maestro : (ba ? PA.Banshee : (ro ? PA.Rose : (ho ? PA.Hound : PA.Tall)))))))))))))).build(look), n = T.cell, total = T.w * T.h, i, x, y, k;
+    var T = (dc ? PA.Coif : ry ? PA.Ruyi : ig ? PA.Imperial : lk ? PA.Lunar : lw ? PA.Wyrm : hl ? PA.Rider : (li ? PA.Lilim : (mm ? PA.Marksman : (sw ? PA.Skinwalker : (sp ? PA.Serpent : (yf ? PA.Yulefiend : (mi ? PA.Miko : (fo ? PA.Fortuna : (pr ? PA.Priest : (pm ? PA.Phantom : (mo ? PA.Maestro : (ba ? PA.Banshee : (ro ? PA.Rose : (ho ? PA.Hound : PA.Tall)))))))))))))).build(look), n = T.cell, total = T.w * T.h, i, x, y, k;
     var sheet = mk(T.w, T.h), g = ctxOf(sheet), img = g.createImageData(T.w, T.h), d = img.data;
     var white = mk(T.w, T.h), gw = ctxOf(white), wimg = gw.createImageData(T.w, T.h), wd = wimg.data;
     var dark = mk(T.w, T.h), gd = ctxOf(dark), dimg = gd.createImageData(T.w, T.h), dd = dimg.data;
@@ -1081,6 +1082,7 @@
       else if (mo) { dd[k] = edge ? 127 : 8; dd[k + 1] = edge ? 166 : 10; dd[k + 2] = edge ? 232 : 20; dd[k + 3] = 255; }      // V0.47
       else if (ro) { dd[k] = edge ? 255 : 30; dd[k + 1] = edge ? 143 : 8; dd[k + 2] = edge ? 176 : 16; dd[k + 3] = 255; }      // V0.62
       else if (lw) { dd[k] = edge ? 127 : 10; dd[k + 1] = edge ? 208 : 20; dd[k + 2] = edge ? 74 : 12; dd[k + 3] = 255; }      // V0.63
+      else if (dc) { dd[k] = edge ? 200 : 14; dd[k + 1] = edge ? 49 : 12; dd[k + 2] = edge ? 43 : 18; dd[k + 3] = 255; }      // V0.71
       else if (ig) { dd[k] = edge ? 201 : 14; dd[k + 1] = edge ? 48 : 12; dd[k + 2] = edge ? 44 : 16; dd[k + 3] = 255; }      // V0.67
       else if (lk) { dd[k] = edge ? 188 : 12; dd[k + 1] = edge ? 216 : 15; dd[k + 2] = edge ? 255 : 26; dd[k + 3] = 255; }      // V0.66
       else if (ba) { dd[k] = edge ? 143 : 11; dd[k + 1] = edge ? 196 : 9; dd[k + 2] = edge ? 236 : 16; dd[k + 3] = 255; }      // V0.51
@@ -1089,7 +1091,7 @@
       else { dd[k] = edge ? 138 : 14; dd[k + 1] = edge ? 92 : 10; dd[k + 2] = edge ? 200 : 24; dd[k + 3] = 255; }
     }
     g.putImageData(img, 0, 0); gw.putImageData(wimg, 0, 0); gd.putImageData(dimg, 0, 0); keep(sheet, d, T.w, T.h, 0, 0);
-    return { sheet: sheet, white: white, dark: dark, cell: n, tall: true, ax: T.ax, ay: T.ay, up: T.up || 0, ring: T.ring || 15, cig: T.cig, head: T.head, poses: T.poses, info: T.info || null, rider: hl, lilim: li, marksman: mm, skinwalker: sw, serpent: sp, yulefiend: yf, miko: mi, fortuna: fo, phantom: pm, banshee: ba, rose: ro, hound: ho, wyrm: lw, lunar: lk, imperial: ig, ruyi: ry, tag: ig ? T.tag : null, half: T.half || 0, maestro: mo, float: T.float || 0 };      // lilim（V0.12）：info[方向][姿勢] = 頭、眼睛、手、尾巴尖、翼尖的位置；float = 第二型態離地漂浮抬高幾個像素
+    return { sheet: sheet, white: white, dark: dark, cell: n, tall: true, ax: T.ax, ay: T.ay, up: T.up || 0, ring: T.ring || 15, cig: T.cig, head: T.head, poses: T.poses, info: T.info || null, rider: hl, lilim: li, marksman: mm, skinwalker: sw, serpent: sp, yulefiend: yf, miko: mi, fortuna: fo, phantom: pm, banshee: ba, rose: ro, hound: ho, wyrm: lw, lunar: lk, imperial: ig, ruyi: ry, coif: dc, tag: ig ? T.tag : null, half: T.half || 0, maestro: mo, float: T.float || 0 };      // lilim（V0.12）：info[方向][姿勢] = 頭、眼睛、手、尾巴尖、翼尖的位置；float = 第二型態離地漂浮抬高幾個像素
   }
 
   /*
@@ -1191,6 +1193,8 @@
   }
   // 禁軍（V0.67）倒在地上的樣子：像素由 public/js/imperial.js 算好
   function drawImperialDown(c, look, dead) { var D = PA.Imperial.down(look, dead), g = ctxOf(c), im = g.createImageData(D.w, D.h); im.data.set(D.data); g.putImageData(im, 0, 0); }
+  // 傷害控制（V0.71）倒在地上的樣子：像素由 public/js/coif.js 算好
+  function drawCoifDown(c, look, dead) { var D = PA.Coif.down(look, dead), g = ctxOf(c), im = g.createImageData(D.w, D.h); im.data.set(D.data); g.putImageData(im, 0, 0); }
   // 如意（V0.68）倒在地上的樣子：像素由 public/js/ruyi.js 算好
   function drawRuyiDown(c, look, dead) { var D = PA.Ruyi.down(look, dead), g = ctxOf(c), im = g.createImageData(D.w, D.h); im.data.set(D.data); g.putImageData(im, 0, 0); }
   // 月面騎士（V0.66）倒在地上的樣子：仰躺、頭在右邊，銀白的板甲（V0.66.2）、兩片亮邊的肩甲，胸口一點乳白（死了就混濁）；盾掉在上面、劍落在下面
@@ -1441,6 +1445,7 @@
     if (look && look.tall && look.head === 'phantom') { drawPhantomDown(r, look, true); return c; }      
     if (look && look.tall && look.head === 'lindworm') { drawWyrmDown(r, look, true); return c; }      // 林德蠕龍（V0.63）
     if (look && look.tall && look.head === 'rose') { drawRoseDown(r, look, true); return c; }      // 快樂玫瑰（V0.62）
+    if (look && look.tall && look.head === 'coif' && PA.Coif) { drawCoifDown(c, look, true); return c; }      // 傷害控制（V0.71）
     if (look && look.tall && look.head === 'ruyi' && PA.Ruyi) { drawRuyiDown(c, look, true); return c; }      // 如意（V0.68）
     if (look && look.tall && look.head === 'imperial' && PA.Imperial) { drawImperialDown(c, look, true); return c; }      // 禁軍（V0.67）
     if (look && look.tall && look.head === 'lunar') { drawLunarDown(r, look, true); return c; }      // 月面騎士（V0.66）
@@ -1517,6 +1522,7 @@
     if (look && look.tall && look.head === 'phantom') { drawPhantomDown(r, look, false); return c; }
     if (look && look.tall && look.head === 'lindworm') { drawWyrmDown(r, look, false); return c; }      // 林德蠕龍（V0.63）
     if (look && look.tall && look.head === 'rose') { drawRoseDown(r, look, false); return c; }      // 快樂玫瑰（V0.62）
+    if (look && look.tall && look.head === 'coif' && PA.Coif) { drawCoifDown(c, look, false); return c; }      // 傷害控制（V0.71）
     if (look && look.tall && look.head === 'ruyi' && PA.Ruyi) { drawRuyiDown(c, look, false); return c; }      // 如意（V0.68）
     if (look && look.tall && look.head === 'imperial' && PA.Imperial) { drawImperialDown(c, look, false); return c; }      // 禁軍（V0.67）
     if (look && look.tall && look.head === 'lunar') { drawLunarDown(r, look, false); return c; }      // 月面騎士（V0.66）
@@ -1713,6 +1719,9 @@
     if (WIX.autocannon >= 0) list[WIX.autocannon] = { img: pix(['............', '.GGGG.......', 'oGggGooooooo', 'oGggGkkkkkko', 'oGggGooooooo', '.GGGG.......'], { o: '#14121c', G: '#5e626d', g: '#4b4e57', k: '#1a1b20' }), px: 2, py: 3, hold: 3, len: 11 };      // 35mm 自動砲（V0.64）：架在砲塔上，由 kennel.js 畫，這張是後備
     if (WIX.lightmissile >= 0) list[WIX.lightmissile] = { img: pix(['............', 'oooooooooo..', 'oGwGwGwGwko.', 'oGGGGGGGGko.', 'oooooooooo..'], { o: '#14121c', G: '#4b4e57', w: '#e6e9ef', k: '#1a1b20' }), px: 2, py: 2, hold: 3, len: 10 };      // 輕型飛彈（V0.64）
     if (WIX.bloomtail >= 0) list[WIX.bloomtail] = { img: pix(['.w..w..w..w.', 'oooooooooooo', 'onnNnnNnnNno', 'oooooooooooo', '..w..w..w...'], { o: '#14121c', n: '#5fae4c', N: '#3d7a36', w: '#f4f7ea' }), px: 2, py: 2, hold: 3, len: 11 };      // 花尾（V0.62）：動作畫在角色圖裡，這張是後備
+    // 消防斧、匕首（V0.71）：動作畫在角色圖裡，這兩張是後備（頭像、擊殺訊息）
+    if (WIX.redaxe >= 0) list[WIX.redaxe] = { img: pix(['.........ss.', '........sSSw', 'orrrrrrrrSSw', '.ooooooosSSw', '........s.sw'], { o: '#14121c', r: '#c8312b', s: '#7b8496', S: '#b9c2d0', w: '#ffffff' }), px: 2, py: 2, hold: 3, len: 11 };
+    if (WIX.secknife >= 0) list[WIX.secknife] = { img: pix(['.kssss..', 'kkSSSSSw', '.kssss..'], { k: '#2a2c36', s: '#7b8496', S: '#b9c2d0', w: '#ffffff' }), px: 1, py: 1, hold: 4, len: 7 };
     if (WIX.dragonmace >= 0) list[WIX.dragonmace] = { img: pix(['..o.........', '.omooooooooo', 'okmGwGGwGGwo', '.omooooooooo', '..o.........'], { o: '#14121c', k: '#2a2d36', m: '#6b7385', G: '#7b8496', w: '#dfe3ea' }), px: 2, py: 2, hold: 3, len: 11 };      // 重盾與鐧（V0.67）：動作畫在角色圖裡，這張是後備
     if (WIX.moonblade >= 0) list[WIX.moonblade] = { img: pix(['..o.........', '.omoooooooo.', 'okmGGGGGGGwo', '.omoooooooo.', '..o.........'], { o: '#14121c', k: '#2a2d36', m: '#6b7385', G: '#9aa3b5', w: '#eef2f8' }), px: 2, py: 2, hold: 3, len: 11 };      // 月長石劍盾（V0.66）：動作畫在角色圖裡，這張是後備
     if (WIX.wyrmclaw >= 0) list[WIX.wyrmclaw] = list[WIX.venombreath] = { img: pix(['..........ww', 'oooooooooowo', 'onnNnnNnnwwo', 'oooooooooowo', '..........ww'], { o: '#14121c', n: '#6b8f52', N: '#3f5a3a', w: '#e6dfc4' }), px: 2, py: 2, hold: 3, len: 11 };      // 前爪與尾掃、毒液吐息（V0.63）：動作畫在角色圖裡，這張是後備
@@ -1928,6 +1937,11 @@
     'ckind:pop': ['f..r....r..f', '..rfr..rfr..', '.r.ssssss.r.', '..ssssssss..', 'r.skksskks.r', '..skwsskws..', '..ssssssss..', 'r.ssrrrrss.r', '..sssrrsss..', '.r.ssssss.r.', '..rfr..rfr..', 'f..r....r..f'],
     'ckind:climax': ['.f...rr...f.', '..f.rffr.f..', '...rffffr...', '.rrfffwffrr.', 'rfffwwwwfffr', 'rffwwyywwffr', 'rffwwyywwffr', 'rfffwwwwfffr', '.rrfffwffrr.', '...rffffr...', '..f.rffr.f..', '.f...rr...f.'],
     // ---- V0.68（如意）：空手、高山流水、伯牙絕弦
+    // ---- V0.71（傷害控制）：消防斧、匕首、老大哥的意志（一隻眼睛）、傷害控制（盾形裡一個紅十字）
+    'weapon:redaxe': ['...oooo.....', '..oGGGGo....', '.owGGGGGo...', 'owGGGGGrr...', 'owGGGGrrr...', 'owGGGrrro...', '.owGrrro....', '..orrro.....', '..rrro......', '.rrro.......', 'rrro........', 'rro.........'],
+    'weapon:secknife': ['..........ww', '.........wGw', '.ww.....wGw.', 'wGw....wGw..', '.wGw..kGw...', '..wGwkkw....', '...wkkk.....', '..kkkww.....', '.kk.kwGw....', 'kk...kwGw...', 'k.....kwGw..', '.......kkw..'],
+    'passive:doctrine': ['............', '....wwww....', '..wwooooww..', '.wooqqqqoow.', 'wooqaaaaqoow', 'woqaaooaaqow', 'woqaaooaaqow', 'wooqaaaaqoow', '.wooqqqqoow.', '..wwooooww..', '....wwww....', '............'],
+    'passive:triage': ['.oooooooooo.', 'owwwwwwwwwwo', 'owwwwrrwwwwo', 'owwwwrrwwwwo', 'owwrrrrrrwwo', 'owwrrrrrrwwo', 'owwwwrrwwwwo', '.owwwrrwwwo.', '.owwwwwwwwo.', '..owwwwwwo..', '...oowwoo...', '.....oo.....'],
     'weapon:openhand': ['.....ww.....', '...w.ww.w...', '...w.ww.w...', '...w.ww.w...', '.w.w.ww.w...', '.w.wwwwww...', '.wwwwwwww...', '..wwwwwww...', '...wwwwww...', '...wwwww....', '....wwww....', '............'],
     'passive:serene': ['.....ww.....', '....wwww....', '.w..wwww..w.', '...wwwwww...', '..wwwwwwww..', '............', 'L..LLL..LLLL', '.LL...LL....', '............', 'LLL..LLL..LL', '...LL...LL..', '............'],
     'passive:strings': ['w..w..w..w..', 'w..w..w..w..', 'w..w..w..w..', 'w..w..w...w.', 'w..w..w.....', 'w..w..w.w...', 'w..w..w..w..', 'w..w..w..w..', 'w..w..w..w..', 'w..w..w..w..', 'LLLLLLLLLLLL', 'LLLLLLLLLLLL'],

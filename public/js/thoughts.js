@@ -134,10 +134,10 @@
       if (r[0] === 'guard' && s) s += '留在' + W.n(J.vip) + '身邊';
       return s ? r[1] + '：' + s + (r[0] === 'front' && J.fill ? '（補位）' : r[0] === 'chief' && J.acting ? '（暫代）' : '') : '';
     }).filter(Boolean); if (J.staff) a.push('參謀：' + W.n(J.staff)); if (J.star) a.push('圍著' + W.n(J.star) + '打（超級戰士）');
-    if (me) box.appendChild(h('div', 'th-v', '我是' + R.MAIN[me.main].name + (me.name ? '（' + me.name + '）' : '') + (me.tags.length ? '：' + me.tags.join('・') : '')));
+    if (me) box.appendChild(h('div', 'th-v', '我是' + (me.show || R.MAIN[me.main].name) + (me.name ? '（' + me.name + '）' : '') + (me.tags.length ? '：' + me.tags.join('・') : '')));
     box.appendChild(h('div', 'th-v', a.join('；')));
     // 全隊的定位。真人寫成「玩家・坦克」；打法和角色的定位差很多的時候，寫他現在實際像哪一種
-    box.appendChild(h('div', 'th-sub', '隊伍：' + T.crewL.map(function (o) { return W.n(o.id) + ' ' + R.label(o.card, o.man) + (o.main !== o.card ? '（打法像' + R.MAIN[o.main].name + '）' : o.name ? '（' + o.name + '）' : '') + (o.alive ? '' : '，倒下了'); }).join('、')));
+    box.appendChild(h('div', 'th-sub', '隊伍：' + T.crewL.map(function (o) { return W.n(o.id) + ' ' + (o.show && !o.man ? o.show : R.label(o.card, o.man)) + (o.main !== o.card ? '（打法像' + R.MAIN[o.main].name + '）' : o.name ? '（' + o.name + '）' : '') + (o.alive ? '' : '，倒下了'); }).join('、')));
     a = rivals(M); if (a.length) box.appendChild(h('div', 'th-sub', '對手：' + a.map(function (q) { return W.n(q[0]) + ' ' + q[1]; }).join('、')));
     a = []; for (k in STYLE) if (J.style[k]) a.push(STYLE[k]); if (T.sneak) a.push('有人在後面：' + W.n(T.sneak.who)); if (a.length) box.appendChild(h('div', 'th-sub', a.join('；')));
     box.appendChild(h('div', 'th-v', '正在用的戰術：' + (p ? '「' + ((X.PLAYS[X.PLAY[p.id]] || {}).name || p.id) + '」' : '沒有，各自照定位打')));

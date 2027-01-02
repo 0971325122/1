@@ -72,6 +72,8 @@
     "test:blade2": "node test/v65-blade.js",
     "test:lunar": "node test/v66-lunar.js",
     "test:lunar2": "node test/v66-lunar-bots.js",
+    "test:damagecontrol": "node test/v71-damagecontrol.js",
+    "test:damagecontrol2": "node test/v71-damagecontrol-bots.js",
     "test:imperial": "node test/v67-imperial.js",
     "test:imperial2": "node test/v67-imperial-bots.js",
     "test:ruyi2": "node test/v68-ruyi-bots.js",

@@ -68,6 +68,7 @@
     { key: 'rot', name: '腐敗：治療變成傷害（利刃）', off: 'null' },
     { key: 'mire', name: '國度的強力緩速（利刃）', off: 'null' },
     { key: 'eqn', name: '寫在身上的算式（利刃）', off: 'null' },
+    // V0.71（傷害控制）：斧頭的燃燒用 sear、匕首的流血用 bleeds，上面已經有了
     { key: 'lft', name: '被龍吼掀到半空（禁軍，V0.68.1）：清掉就直接落地，不受落地的傷害', off: 'null' }
     // V0.66（月面騎士）的「混濁」是他自己的資源用完的懲罰（和血渴、飢餓一樣），清不掉；強光的致盲用 flashUntil、沉默用 mute，上面已經有了；連擊的硬直用 stunUntil
   ];
@@ -105,7 +106,8 @@
     { key: 'nsk', name: '逆鱗（禁軍，V0.68.1）', off: 'now' },
     { key: 'jd', name: '如意寶珠（如意，V0.68）', off: 'zero' },
     { key: 'srn', name: '高山流水：別人給的（如意；他自己的是被動，清不掉）', off: 'now' },
-    { key: 'str', name: '伯牙絕弦的正面狀態（如意）', off: 'null' }
+    { key: 'str', name: '伯牙絕弦的正面狀態（如意）', off: 'null' },
+    { key: 'aid', name: '緊急醫療的持續回復（傷害控制，V0.71）', off: 'null' }
     // V0.66（月面騎士）：光澤是資源、精神穩定場是站在旁邊才有的，都不算可以清掉的增益
   ];
   // ---------------------------------------------------------------- 層數類：減半（無條件進位；真的少了才算一項）
@@ -123,7 +125,7 @@
   var KEEP = [
     '溫迪戈吃人的等級（無止境的飢餓）', '吸血鬼的「杯中滿溢」與硬血甲冑', '魅魔的階段與「高貴的品格」', '魔彈射手解除契約', '眷屬（血之冊封）',
     '護甲、巨獸鱗片', '魅影的面具、苦痛的傷痕、加護-赫爾墨斯', '不墜王座、熱身完畢、保存神域的宣告（保命被動）', '重生無敵', '背著的禮物、收著的皮、聖誕魔人的禮物',
-    '正在施放的招式（永恆血夜、噴血流、升空、蓄力、瞄準、聖誕驚魂夜、三千大世界、神樂）', '樂團指揮的指揮台與正在演奏的樂章（全場的效果，不在個人身上）', '女妖的淚水', '女妖的「我不在此處」（這段時間本來就打不到她）', '快樂玫瑰正在蓄力的「小腦袋瓜要爆炸嘍」（清掉目標身上的快感就會中斷）', '月面騎士的光澤、混濁，正在瞄準的「貫穿」', '禁軍正在蓄力、衝鋒的「長驅直入」、蓄力的「百步穿楊」、「熱血沸騰」的鎖血（保命被動）'
+    '正在施放的招式（永恆血夜、噴血流、升空、蓄力、瞄準、聖誕驚魂夜、三千大世界、神樂）', '樂團指揮的指揮台與正在演奏的樂章（全場的效果，不在個人身上）', '女妖的淚水', '女妖的「我不在此處」（這段時間本來就打不到她）', '快樂玫瑰正在蓄力的「小腦袋瓜要爆炸嘍」（清掉目標身上的快感就會中斷）', '月面騎士的光澤、混濁，正在瞄準的「貫穿」', '禁軍正在蓄力、衝鋒的「長驅直入」、蓄力的「百步穿楊」、「熱血沸騰」的鎖血（保命被動）', '傷害控制正在施放的「緊急醫療」、處決中的無敵'
   ];
 
   // ---------------------------------------------------------------- 召喚物：森羅的傷害 +30%；清淨事祓：small 直接消失、large 受 100 傷害
@@ -163,7 +165,7 @@
 
   // ---------------------------------------------------------------- 位移招式：被赤紅絲線束縛的人按了不會發動（一般的 kind；飛行、空間巫術、鑽煙囪、開幕也算）
   var MOVES = {
-    dash: 1, assault: 1, feed: 1, impale: 1, crusade: 1, sever: 1, wrath: 1, blink: 1, flue: 1, opening: 1, flight: 1, mount: 1, execute: 1, rush: 1, dragon: 1, slide: 1, orbit: 1, furioso: 1, nonlinear: 1, escalate: 1, onrush: 1, lean: 1
+    dash: 1, assault: 1, feed: 1, impale: 1, crusade: 1, sever: 1, wrath: 1, blink: 1, flue: 1, opening: 1, flight: 1, mount: 1, execute: 1, rush: 1, dragon: 1, slide: 1, orbit: 1, furioso: 1, nonlinear: 1, escalate: 1, onrush: 1, lean: 1, rectify: 1
   };
 
   // ---------------------------------------------------------------- 傷害是不是法術（V0.47.1）：被動「重甲」（角色的 plating）只減免不是法術的
@@ -180,7 +182,7 @@
       autocannon: 0, lightmissile: 0, hound_wreck: 0, shellfire: 0,
       moonblade: 0, moonfield: 1,
       dragonmace: 0,
-      openhand: 0, jadeback: 1, heartrend: 1,
+      openhand: 0, jadeback: 1, heartrend: 1, redaxe: 0, secknife: 0, axefire: 0,
       chandelier: 0, towerfall: 0, fallenbody: 0, lasttrain: 0, bat: 0, katana: 0, dagger: 0, machete: 0, shield: 0, pistol: 0, rifle: 0, sniper: 0, shotgun: 0, skull_crusher: 0, fists: 0, fireaxe: 0, hammer: 0, polearm: 0, smg: 0, lmg: 0, revolver: 0,
       knuckle_barrage: 0, ground_pound: 0, overdrive_rush: 0, frag: 0, flash: 0, smoke: 0, execution_dive: 0, dragon_fist: 0, flay: 0, headshot: 0,
       blade: 0, starvation: 0, claws: 0, nightfeast: 0, halberd: 0, bleed: 0, lance: 0, zbite: 0, zclaw: 0, scavclaw: 0, brawl: 0, kingsblade: 0, maul: 0, thornblade: 0, tailwhip: 0, boneclaw: 0, stomp: 0, worldtail: 0,
@@ -190,7 +192,7 @@
     skill: {
       collapse: 1, bloodnight: 1, diffuse: 1, firewave: 1, whisper: 1, gravearms: 1, vortex: 1, dread: 1, tether: 1, rite: 1, blight: 1, doom: 1, cocoon: 1, torrent: 1, lash: 1, pikes: 1,
       verdict: 1, impale: 1, revelation: 1, proclaim: 1, kiss: 1, abyss: 1, haze: 1, pride: 1, envy: 1, seeker: 1, downpour: 1, seventh: 1, kekkai: 1, harae: 1, homura: 1, muga: 1, sanzen: 1,
-      judgment: 1, torment: 1, erase: 1, condole: 1, lament: 1, keening: 1, stillsong: 1, giggle: 1, pop: 1, climax: 1, thrust: 0, smokeshot: 0, ramp: 0, designate: 0, decon: 0, escalate: 0, transfix: 0, bastion: 0, onrush: 0, rage: 0, javelin: 0, lean: 0, dragonroar: 1, pearl: 1, rend: 1,
+      judgment: 1, torment: 1, erase: 1, condole: 1, lament: 1, keening: 1, stillsong: 1, giggle: 1, pop: 1, climax: 1, thrust: 0, smokeshot: 0, ramp: 0, designate: 0, decon: 0, escalate: 0, transfix: 0, bastion: 0, onrush: 0, rage: 0, javelin: 0, lean: 0, dragonroar: 1, pearl: 1, rend: 1, rectify: 0, purge: 0, medkit: 0,
       dash: 0, hurl: 0, gnaw: 0, onslaught: 0, opening: 0, assault: 0, feed: 0, crusade: 0, sever: 0, behead: 0, mount: 0, wrath: 0, maw: 0, yulenight: 0, orbit: 0, furioso: 0, sortie: 0
     }
   };

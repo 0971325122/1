@@ -442,7 +442,7 @@ function install(Room, T) {
         if (!q.alive || q.air || q.id === f.o || this.allyOwner(f.o, f.osid, q)) continue;
         const qn = this.nearArc(q, f.x, f.y, f.ang, hw, f.range + PR, q), dx = qn.x - f.x, dy = qn.y - f.y, d = Math.hypot(dx, dy);
         if (d > f.range + PR || (d > PR && Math.abs(angDiff(Math.atan2(dy, dx), f.ang)) > hw) || !this.losTo(f.x, f.y, q)) continue;
-        this.damage(q, a, f.k.burnDps * f.k.burnTick, { kind: 'skill', w: f.w, dir: d > 0.5 ? Math.atan2(dy, dx) : f.ang, kb: 0, stun: 0, x: q.x, y: q.y, nocrit: true, noflinch: true, nocombo: true, nobonus: true, noburn: true });
+        this.damage(q, a, f.k.burnDps * f.k.burnTick, { kind: 'skill', w: f.w, dir: d > 0.5 ? Math.atan2(dy, dx) : f.ang, kb: 0, stun: 0, x: q.x, y: q.y, nocrit: true, noflinch: true, nocombo: true, nobonus: true, noburn: true, burn: true });      // burn（V0.71）：燒著的地面
       }
     }
   };

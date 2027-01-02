@@ -76,6 +76,7 @@ const LEVEL_IDS = ['easy', 'normal', 'hard'];
 
 // 各種槍想保持的交戰距離（px）
 const BAND = {
+  secknife: [70, 200],                 // V0.71：匕首
   autocannon: [150, 330], lightmissile: [170, 400],      // 獵犬（V0.64）：射程是優勢，血很薄，離遠一點打
   shotgun: [45, 100], smg: [75, 165], pistol: [100, 210], revolver: [110, 220],
   rifle: [130, 250], lmg: [140, 270], sniper: [190, 380],
@@ -142,6 +143,9 @@ const ARCHETYPES = [
   // V0.66：月面騎士（Boss 模式的電腦隊友不用：強光對 Boss 沒有用，難度也是照原本那幾個角色量的）
   { c: 'lunarknight', t: 'flash', e: { h: 'helmet', b: 'light_vest', x: 'mobility' }, boss: false },
   { c: 'lunarknight', t: 'frag', e: { h: 'tac_helmet', b: 'heavy_vest', x: 'mobility' }, boss: false },
+  // V0.71：傷害控制（Boss 模式的電腦隊友不用：電擊對 Boss 沒有用，難度也是照原本那幾個角色量的）
+  { c: 'damagecontrol', t: 'flash', e: { h: 'helmet', b: 'light_vest', x: 'mobility' }, boss: false },
+  { c: 'damagecontrol', t: 'frag', e: { h: 'tac_helmet', b: 'heavy_vest', x: 'mobility' }, boss: false },
   // V0.68：如意——只有一筆，同一隊最多一個電腦選他；team: true = 沒有隊友的模式不選
   { c: 'ruyi', t: 'smoke', e: { h: 'helmet', b: null, x: 'mobility' }, boss: false, team: true },
   // V0.67：禁軍（Boss 模式的電腦隊友不用：難度是照原本那幾個角色量的）
@@ -583,6 +587,7 @@ class Bot {
         return;
       }
     }
+    if (p.chr.aux && p.chr.aux.kind === 'medkit' && !flee && this.medic(p.chr.aux, now)) return;      // V0.71：隊友殘血就拿醫療包
     let move = null;          // { x, y }：要走到哪；或 { dir }：往哪個方向走
     let sprint = false;
 
@@ -689,6 +694,15 @@ class Bot {
     return this.rnd() < this.L.skillP;
   }
 
+  // V0.71（傷害控制）：附近有隊友殘血——準心轉過去、按 V；施放中站著不動。回傳 true = 這一刻的操作已經送出去了
+  medic(k, now) {
+    const p = this.p, room = this.room; if (p.med) { this.send(0, this.aim); return true; }
+    if (!room.hasMates() || room.mode.skills === false || now < p.ccd[k.cdUid] || now < p.lockUntil || p.fs || p.swing || this.prevBits & IN.CSKILL) return false;
+    let b = null, v = 0.55; for (const q of room.players.values()) { const h = q.hp / q.maxHp; if (q !== p && h < v && room.medkitOk(p, q) && !q.aid && Math.hypot(q.x - p.x, q.y - p.y) < k.range - 4 && room.losTo(p.x, p.y, q)) { v = h; b = q; } }
+    if (!b) return false; const a = Math.atan2(b.y - p.y, b.x - p.x), d = angDiff(a, this.aim), mx = this.L.turn; this.aimD = Math.hypot(b.x - p.x, b.y - p.y);
+    this.send(Math.abs(d) < 0.3 ? IN.CSKILL : 0, this.aim + clamp(d, -mx, mx)); if (Math.abs(d) < 0.3) this.stats.skills++; return true;
+  }
+
   fight(q, dist, aimGoal, now) {
     const p = this.p, room = this.room, L = this.L, w = this.held();
     let bits = 0, move = null, sprint = false;
@@ -765,7 +779,7 @@ class Bot {
     //           有兩套技能組的角色每隔幾秒換一套（兩套共用冷卻，換了不會比較快，只是讓兩套都會用到）---
     const aux = skills && !laden ? p.chr.aux : null;
     if (aux && aux.kind === 'flue') this.yuleFlue(q, dist, now);      // V0.21：鑽煙囪（送訊息，不是按鍵）
-    else if (aux && aux.kind !== 'podium' && !p.fear && now >= p.ccd[aux.cdUid] && now >= p.lockUntil && now >= p.stunUntil && p.hp < p.maxHp * 0.5 && dist < 70 && this.skillOk && !(this.prevBits & IN.CSKILL)) {
+    else if (aux && aux.kind !== 'podium' && aux.kind !== 'medkit' && !p.fear && now >= p.ccd[aux.cdUid] && now >= p.lockUntil && now >= p.stunUntil && p.hp < p.maxHp * 0.5 && dist < 70 && this.skillOk && !(this.prevBits & IN.CSKILL)) {
       this.aimD = aux.range; this.skillOk = false; this.stats.skills++;
       return { bits: bits | IN.CSKILL, move: { dir: this.awayDir(toQ) }, sprint: true };
     }
@@ -943,6 +957,9 @@ class Bot {
   charSkillMove(k, q, dist, aimErr, clear, now) {
     const p = this.p, room = this.room;
     switch (k.kind) {
+      // V0.71（傷害控制）：糾正——搆得到、中間沒有牆，處決也好了（或他正貼著打我）；處決——抓得到就放
+      case 'rectify': return dist > 24 && dist < k.range - 6 && aimErr < 0.35 && !q.air && !q.grabbedBy && !q.car && now >= q.invulnUntil && clear() && (now >= p.ccd[room.cOf(p).findIndex((c) => c && c.kind === 'purge')] || p.hp > p.maxHp * 0.5) ? { move: { x: q.x, y: q.y } } : null;
+      case 'purge': return dist < k.range + PR - 3 && !q.air && !q.grabbedBy && now >= q.invulnUntil && now >= q.grabImmuneUntil ? { move: { x: q.x, y: q.y } } : null;
       // V0.64（獵犬）：煙霧彈——挨打了、血不多：往自己和他中間打一顆（一次一顆，連著打就是一道牆）；
       //   標定——看得到、在射程裡就標；後門——沒有隊友的模式是自動維修：血少、他離得遠才修。有隊友的模式一般電腦不開門（夢魘才會載人）
       case 'smokeshot': { if (!p.car || p.car.smk <= 0 || now < p.car.smkAt || p.hp > p.maxHp * 0.7 || now - (p.hurtT || -9) > 1.5 || dist < 70) return null; this.aimD = Math.max(k.minRange, Math.min(k.range, dist * 0.45)); return { move: { dir: this.awayDir(Math.atan2(q.y - p.y, q.x - p.x)) } }; }

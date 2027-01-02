@@ -124,6 +124,10 @@ const KINDS = {
   smokeshot: () => ({ shape: 'util' }), ramp: () => ({ shape: 'util' }), designate: () => ({ shape: 'util' }),
   // ---- 如意（V0.68）：什麼時候放在 server/mind-ruyi.js ----
   pearl: () => ({ shape: 'util' }), rend: () => ({ shape: 'util' }),
+  // ---- 傷害控制（V0.71）：什麼時候放在 server/mind-minilove.js ----
+  rectify: (k) => ({ shape: 'lock', dmg: 0, max: k.range, cc: k.stun, lock: k.recover }),
+  purge: (k) => ({ shape: 'lock', dmg: k.damage, max: k.range + HR, cc: k.duration, lock: k.duration, safe: true }),
+  medkit: () => ({ shape: 'util' }),
   // ---- 禁軍（V0.67）：什麼時候放在 server/playbook-imperial.js、server/mind-imperial.js ----
   bastion: (k) => ({ shape: 'buff', time: k.duration, dmg: 0 }), rage: (k) => ({ shape: 'buff', time: k.duration, dmg: 0 }),
   onrush: (k) => ({ shape: 'util', dmg: k.damage + k.blastDamage, max: k.range, r: k.reach + HR, speed: k.range / k.rushTime, delay: k.charge, cc: k.stun }),      // 要先蓄力：看到路徑才當成威脅（mind-imperial.js 的 impLanes）
@@ -529,6 +533,7 @@ require('./playbook-hound.js')(BOOK, { about, USE });      // V0.64：獵犬（�
 require('./playbook-lunar.js')(BOOK, { about, USE });      // V0.66：月面騎士（也把「遇到他怎麼打」補進每個角色的 vs）
 require('./playbook-imperial.js')(BOOK, { about, USE });      // V0.67：禁軍（也把「遇到他怎麼打」補進每個角色的 vs）
 require('./playbook-ruyi.js')(BOOK);      // V0.68：如意（也把「遇到他怎麼打」補進每個角色的 vs）
+require('./playbook-minilove.js')(BOOK);      // V0.71：傷害控制（同上）
 
 // V0.47.1：他手上的武器是不是法術（重甲擋不擋得住）
 const magicArm = (t) => { const w = WEAPONS[t.w]; return !!w && STATUS.MAGIC.weapon[w.id] === 1; };
