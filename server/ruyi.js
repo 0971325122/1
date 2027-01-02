@@ -109,7 +109,7 @@ function install(Room, T) {
   P.boonTaken = function (v, o) { return !o.raw && !o.slay && this.boonOn(v, 'guard') ? 1 - v.chr.strings.guard : 1; };
   // 寶珠擋下多少；剩下要繼續往下扣的在 this.jadeRest。真實傷害只打折、不扣寶珠
   P.pearlHit = function (v, dmg, o) {
-    const k = v.jk; this.jadeRest = dmg; if (!k || o.slay || o.exact) return 0;      // exact：V0.71，傷害控制的處決——固定就是這個數字
+    const k = v.jk; this.jadeRest = dmg; if (!k || o.slay) return 0;
     const n = Math.max(1, Math.round(dmg * k.taken)); this.jadeRest = n; if (o.raw) return 0;
     const abs = Math.min(v.jd, n); v.jd -= abs; this.jadeRest = n - abs;
     if (v.jd <= 0) { v.jd = 0; v.jdm = 0; v.jk = null; }

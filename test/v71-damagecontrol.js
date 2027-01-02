@@ -110,11 +110,12 @@ const lost = (p) => p.maxHp - p.hp;
     set(OX + 150); A.in.d = 140; tap(room, A, Q); assert(Math.abs(A.x - OX) < 1, '太遠'); set(OX + 30); room.debug(A, { cmd: 'tp', x: 560, y: 420, aim: 0 }); room.debug(X, { cmd: 'tp', x: 625, y: 420, aim: 0 }); A.in.d = 65; run(room, 1); tap(room, A, Q); assert(Math.abs(A.x - 560) < 1 && X.stunUntil <= room.time, '穿牆了');
     set(OX + 110); A.in.d = 105; tap(room, A, Q); run(room, sec(0.2)); tap(room, A, E); assert(X.grabbedBy === A.id, '接不上');
   });
-  await test('處決：固定 120（有護甲、減傷、舉盾都一樣），1.5 秒，期間無敵；對方不能動', () => {
-    set(OX + 30); X.armor = 50; X.vow = null; X.in.bits = IN.RIGHT | FIRE; tap(room, A, E); assert(X.grabbedBy === A.id && room.actOf(A, room.time) === ACT.PURGE, '沒抓到'); hurt(room, A, Y, 50); hurt(room, A, Y, 50, { kind: 'melee', w: WI.dagger, stun: 2, kb: 300 }); assert(lost(A) === 0 && A.fs, '打得到她');
-    const ax = A.x, n = run(room, sec(2), () => !A.fs); near(n / CFG.TICK_RATE, 1.43, 0.12, '多久'); assert(lost(X) === 120 && X.armor === 50, '傷害 ' + lost(X) + ' 護甲 ' + X.armor); assert(Math.abs(A.x - ax) < 1 && ev(X, 'sw').length === 0, '動了'); assert(ev(X, 'hit', (e) => e[3] > 0).length === PUR.hits, '幾下'); X.in.bits = 0;
+  await test('處決：一共 120、護甲和減傷照算，舉盾擋不住，1.5 秒，期間無敵；對方不能動', () => {
+    set(OX + 30); X.in.bits = IN.RIGHT | FIRE; tap(room, A, E); assert(X.grabbedBy === A.id && room.actOf(A, room.time) === ACT.PURGE, '沒抓到'); hurt(room, A, Y, 50); hurt(room, A, Y, 50, { kind: 'melee', w: WI.dagger, stun: 2, kb: 300 }); assert(lost(A) === 0 && A.fs, '打得到她');
+    const ax = A.x, n = run(room, sec(2), () => !A.fs); near(n / CFG.TICK_RATE, 1.43, 0.12, '多久'); assert(lost(X) === 120, '傷害 ' + lost(X)); assert(Math.abs(A.x - ax) < 1 && ev(X, 'sw').length === 0, '動了'); assert(ev(X, 'hit', (e) => e[3] > 0).length === PUR.hits, '幾下'); X.in.bits = 0;
     hurt(room, A, Y, 5); assert(lost(A) === 5, '結束了還是無敵'); near(A.ccd[PUR.cdUid] - room.time, 14.5, 0.3, '冷卻');
-    set(OX + 30); room.debug(X, { cmd: 'ruyi', jade: 50 }); tap(room, A, E); run(room, sec(1.6)); assert(lost(X) === 120 && X.jd === 50, '有寶珠的人 ' + lost(X)); room.debug(X, { cmd: 'ruyi', clear: 1 });
+    set(OX + 30); X.armor = 50; tap(room, A, E); run(room, sec(1.6)); assert(X.armor < 50 && lost(X) < 120 && lost(X) + 50 - X.armor === 120, '有護甲的人 ' + lost(X) + ' 護甲 ' + X.armor);
+    set(OX + 30); room.debug(X, { cmd: 'ruyi', jade: 50 }); tap(room, A, E); run(room, sec(1.6)); assert(X.jd === 0 && lost(X) < 75, '有寶珠的人 ' + lost(X)); room.debug(X, { cmd: 'ruyi', clear: 1 });
     as(room, X, 'imperial'); set(OX + 30); X.in.bits = IN.ALT; run(room, 5); assert(X.blocking, '沒舉盾'); tap(room, A, E); run(room, sec(1.6)); assert(!X.alive || lost(X) >= 109, '禁軍 ' + lost(X)); X.in.bits = 0; as(room, X, 't_tank71');
   });
   await test('處決：沒抓到冷卻 2 秒；打死就提早結束', () => {
@@ -126,7 +127,8 @@ const lost = (p) => p.maxHp - p.hp;
   await test('緊急醫療：0.5 秒後 +30，接下來 10 秒每秒 +3；被擊退就中斷；沒有隊友不發動', () => {
     set(); tap(room, A, V); assert(!A.med && A.ccd[MED.cdUid] <= room.time && ev(A, 'cs', (e) => e[2] === 0).length === 1, '沒隊友也發動');
     const r = mkRoom({ mode: 'clash' }), a = join(r, '紅一', 'damagecontrol'), b = join(r, '紅二', 't_tank71'), c = join(r, '藍一', 't_tank71'); r.debug(a, { cmd: 'clash', bots: 0 }); const fix = () => { a.team = b.team = 0; c.team = 1; }; fix(); run(r, 2);
-    const still = () => { for (const q of r.players.values()) if (q.bot) { q.stunUntil = r.time + 1; q.swing = null; q.fs = null; } return false; };      // 補位的電腦不要來打人
+    const still = () => { for (const q of r.players.values()) if (q.bot) { q.alive = false; q.hp = 0; q.respawnAt = Infinity; } return false; };      // 補位的電腦不要來打人：整段都躺著（暈住不夠：有的角色不會被暈）
+    { const step = r.step.bind(r); r.step = () => { still(); step(); }; }
     const put = () => { still(); place(r, c, OX + 250, OY, Math.PI); place(r, b, OX + 60, OY, 0); place(r, a, OX, OY, 0); a.in.d = 60; fix(); b.hp = 500; b.hurtT = -99; r.debug(a, { cmd: 'minilove', clear: 1 }); r.debug(b, { cmd: 'minilove', clear: 1 }); run(r, 1); a.evs.length = 0; };
     put(); tap(r, a, V); assert(a.med && a.snap.me.med && b.hp === 500, '沒開始'); run(r, sec(0.5)); assert(b.hp === 530 && !a.med, '立刻回復 ' + b.hp); assert(a.snap.aid && a.snap.aid[0][0] === b.id, '快照'); run(r, sec(10.2), still); assert(b.hp === 560 && !b.aid, '十秒後 ' + b.hp); near(a.ccd[MED.cdUid] - r.time, 9.6, 0.5, '冷卻');
     put(); tap(r, a, V); hurt(r, a, c, 5, { kb: 200 }); run(r, sec(0.6)); assert(b.hp === 500 && !a.med && ev(a, 'cs', (e) => e[2] === 4 && e[3] === 1).length === 1, '沒有中斷'); near(a.ccd[MED.cdUid] - r.time, 2.4, 0.3, '中斷的冷卻');

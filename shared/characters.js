@@ -557,7 +557,7 @@
  *   doctrine 被動「老大哥的意志」：免疫燃燒、爆炸、硬直，以及暈眩、定身、緩速、魅惑、恐懼、混亂、沉默、束縛。擊退、抓取、拉扯照常
  *   triage   被動「傷害控制」：ranged 受到的遠程攻擊（射出去的普攻、技能射出去的東西）傷害減少幾成、stamina 體力消耗減少幾成
  *   技能 kind: 'rectify' 準心 pick px 內、離自己 range px 內（中間沒有牆）的一名敵人：瞬間移動到他身邊 gap px，暈眩 stun 秒，沒有傷害；
- *           'purge' 抓住 range px 內（arc 度）的一名敵人 duration 秒、盾擋不住，分 hits 下一共 damage 真實傷害（不看任何減傷、增傷），期間自己無敵
+ *           'purge' 抓住 range px 內（arc 度）的一名敵人 duration 秒、盾擋不住，分 hits 下一共 damage（一般傷害），期間自己無敵
  *   aux kind: 'medkit' 準心 pick px 內、離自己 range px 內的一名隊友：施放 cast 秒（移速 × castMoveMult，超過 leash px、被擊退、被抓住就中斷，冷卻改成 breakCooldown），
  *           立刻回復 heal、接下來 time 秒每秒回復 regen
  *   ---- V0.36（神父這一類；伺服器邏輯在 server/priest.js，機制、事件、快照格式寫在那個檔案開頭）----
@@ -3607,7 +3607,7 @@
       icon: ['......qq....', '.....qWq..a.', '....qWq..a..', '...qWq......', '..qWWWWq....', '....qWq..gg.', '...qWq..gkkg', '..qWq...gkkg', '.qWq..a.gkkg', '.qq..a..gkkg', '.....a..gkkg', '.........gg.']
     }, {
       kind: 'purge', name: '處決看不見老大哥恩澤的人', en: 'For Those Who Cannot See His Grace', color: '#c8312b',
-      desc: '強制抓住 30 px 內的一名敵人（盾擋不住），1.5 秒內用消防斧瘋狂劈砍 12 下，一共固定造成 120 傷害，不看護甲和減傷。被抓的人不能動、不能出手；這段時間自己無敵，打不斷。沒抓到人冷卻 2 秒。',
+      desc: '強制抓住 30 px 內的一名敵人（盾擋不住），1.5 秒內用消防斧瘋狂劈砍 12 下，一共 120 傷害（一般傷害：護甲和減傷照算）。被抓的人不能動、不能出手；這段時間自己無敵，打不斷。沒抓到人冷卻 2 秒。',
       cooldown: 16, range: 30, duration: 1.5, damage: 120, hits: 12,
       icon: ['..ww.....rr.', '.wGGw...rRr.', 'wGGGGw.rRr..', 'wGGGGGrRr...', '.wGGGrRr....', '..wGrRrGw...', '...rRrGGGw..', '..rRrwGGGGw.', '.rRr..wGGGGw', 'rRr....wGGGw', 'rr......wGw.', '.........w..']
     }, null],

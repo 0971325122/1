@@ -27,7 +27,7 @@
  *   移動到他靠自己這一側 gap px 的地方（站不下就找旁邊的），面向他；暈眩照一般的規則（免疫暈眩的人只會被貼身）。沒有傷害。算位移招式（帶著的禮物、旗子會掉）。
  *
  * ── 處決（purge）──
- *   沿用抓取：findGrabTarget（k.force = 盾擋不住）、seize、updateGrab、endGrab。傷害是真實傷害而且不吃任何加成或減免（o.exact）。沒抓到人冷卻 whiffCooldown。
+ *   沿用抓取：findGrabTarget（k.force = 盾擋不住）、seize、updateGrab、endGrab。傷害是一般傷害（V0.71.1，使用者指定；V0.71 是固定的真實傷害）：護甲、減傷、模式倍率照算，不暴擊；被抓住的人舉不了盾。沒抓到人冷卻 whiffCooldown。
  *   抓住的那一刻起無敵（p.wuUntil），結束（時間到、對方倒下、對方不見了）就解除。
  *
  * ── 緊急醫療（aux 'medkit'）──
@@ -146,7 +146,7 @@ function install(Room, T) {
     const q = this.findGrabTarget(p, { range: k.range, arc: k.arc, nearAim: 1, force: true }, this.rewindTicks(p)).target;
     if (!q) { p.ccd[key] = now + k.whiffCooldown; p.lockUntil = now + CFG.ACT_LOCK; ev(6, 0); return true; }
     p.ccd[key] = now + k.cooldown;
-    const n = k.hits, each = Math.floor(k.damage / n), cfg = { hitTimes: [], damages: [], duration: k.duration, holdDist: k.holdDist, recover: k.recover, w: charW(slot), pure: true, raw: true, nobonus: true };
+    const n = k.hits, each = Math.floor(k.damage / n), cfg = { hitTimes: [], damages: [], duration: k.duration, holdDist: k.holdDist, recover: k.recover, w: charW(slot), pure: false, nobonus: false };
     for (let i = 0; i < n; i++) { cfg.hitTimes.push(0.14 + (k.duration - 0.22) * i / Math.max(1, n - 1)); cfg.damages.push(i === n - 1 ? k.damage - each * (n - 1) : each); }
     const at = this.closest(q, p.x, p.y), d = Math.hypot(at.x - p.x, at.y - p.y); if (d > 0.5) p.aim = Math.atan2(at.y - p.y, at.x - p.x);
     p.fs = { id: 'purge', cfg, code: 0, ck: k, slot, uid: uidOf(k, slot), target: q.id, t0: now, n: 0, aim: p.aim, from: { x: q.x - p.x, y: q.y - p.y, time: 0.1 } };

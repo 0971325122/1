@@ -88,7 +88,8 @@
 - V0.68：正式角色「如意」（`VERSION` 0.68.0），分三批給使用者看。使用者 2027-01-01 直接在對話裡貼了需求（原話在下面的「V0.68 需求」），在分支 `claude/ruyi`（worktree `.claude/worktrees/ruyi`）製作。現在接在 `2c6381d`（V0.67.1）後面，可以直接快轉推到 main。第一批（外觀）使用者看過後回「可以」；第二批（被動與技能）回「可以，開始做第三批」；第三批（特效、選角、夢魘、勝率）做完，6 條細節在 `CHANGELOG.md` 的 V0.68，**還沒確認**。使用者說「上線」（2027-01-01，直接在這個對話裡說的）：快轉推到 GitHub 的 main（`2c6381d` → `5b5c48c`，六個 commit），Render 部署 0.68.0。`/healthz` 回報 0.68.0；主頁、`/?solo`、`/solo/sim.js`、`/api/leaderboard?sort=wave` 回 200，線上的 219 個檔案（public、shared）和 commit 裡的一樣，`server/`、`tools/`、`test/`、`docs/private/`、`CLAUDE.md` 都讀不到（404；用 Node 抓下來比對）。另外用內建瀏覽器開線上的 `/?solo`，用如意進團隊擊倒賽放了一次肝腸寸斷，沒有錯誤（沒有打完一場）。推的時候沒有動主資料夾的本機 main 和別的分支。這幾句是部署後才補的，只改文件所以沒有 push，等下一版一起推。
 - V0.68.1：禁軍的第二技能組和兩個新被動（`VERSION` 0.68.1）。使用者 2027-01-01 在同一個對話裡貼的需求（原話在下面的「V0.68.1 需求」），在分支 `claude/imperial-set2`（同一個 worktree，從 `2c6381d` 開始）製作。原本做成 0.67.2；要推的時候 main 已經多了「如意」V0.68（`5b5c48c`），rebase 接上去、改成 0.68.1。角色圖的新姿勢由子代理畫。製作端定的 11 條在 `CHANGELOG.md` 的 V0.68.1，列給使用者並問要不要部署，使用者回「是」（2027-01-01），**已確認**。
 - V0.69：新模式「奪旗」（`VERSION` 0.69.0）。使用者 2027-01-01 直接在如意的對話裡貼的需求（原話在下面的「V0.69 需求」），在分支 `claude/capture-flag`（worktree 用的是 `.claude/worktrees/ruyi`，從 V0.68.1 的 `262be0c` 開始）製作，可以直接快轉推到 main。製作端定的 14 條在 `CHANGELOG.md` 的 V0.69；列給使用者，問「這 14 條照這版定，並把 V0.69 推到 main 部署上線嗎？」，使用者回「是」（2027-01-01，直接在這個對話裡說的），**已確認**。快轉推到 GitHub 的 main（`262be0c` → `a3ac10a`，六個 commit），Render 部署 0.69.0。`/healthz` 回報 0.69.0、資料庫結構版本 12（Turso）；主頁、`/?solo`、`/solo/sim.js`、`/api/leaderboard?sort=wave` 回 200，線上的 220 個檔案（public、shared）和 commit 裡的一樣，`server/`、`tools/`、`test/`、`docs/private/`、`CLAUDE.md` 都讀不到（404；用 Node 抓下來比對）。另外用內建瀏覽器開線上的 `/?solo` 進了一場奪旗，沒有錯誤（沒有打完一場）。推的時候沒有動主資料夾的本機 main 和別的分支。這幾句部署紀錄是部署後才補的，只改文件所以沒有 push，等下一版一起推。
-- V0.71：正式角色「傷害控制」（`VERSION` 0.71.0）：免疫控制、燃燒、爆炸，遠程傷害 −45%；消防斧與匕首；Q 閃到身邊電暈、E 抓住劈 120 真實傷害、V 治療隊友。使用者 2027-01-02 直接在對話裡貼了需求（原話在下面的「V0.71 需求」），在分支 `claude/damage-control`（worktree `.claude/worktrees/damage-control`，從 V0.70 的 `2deef85` 開始）製作。角色圖、選角動畫各由一個子代理做，其他是主對話寫的。製作端定的 13 條在 `CHANGELOG.md` 的 V0.71；連同勝率（團隊擊倒賽 3 對 3 贏 92%）列給使用者，問「這 13 條和她現在的強度都照這版定，commit 並推到 main 部署上線嗎？」，使用者回「是」（2027-01-02，直接在這個對話裡說的），**已確認**。
+- V0.71：正式角色「傷害控制」（`VERSION` 0.71.0）：免疫控制、燃燒、爆炸，遠程傷害 −45%；消防斧與匕首；Q 閃到身邊電暈、E 抓住劈 120（V0.71.1 起是一般傷害）、V 治療隊友。使用者 2027-01-02 直接在對話裡貼了需求（原話在下面的「V0.71 需求」），在分支 `claude/damage-control`（worktree `.claude/worktrees/damage-control`，從 V0.70 的 `2deef85` 開始）製作。角色圖、選角動畫各由一個子代理做，其他是主對話寫的。製作端定的 13 條在 `CHANGELOG.md` 的 V0.71；連同勝率（團隊擊倒賽 3 對 3 贏 92%）列給使用者，問「這 13 條和她現在的強度都照這版定，commit 並推到 main 部署上線嗎？」，使用者回「是」（2027-01-02，直接在這個對話裡說的），**已確認**。 commit `9892b48`，快轉推到 GitHub 的 main（`2deef85` → `9892b48`），Render 部署 0.71.0：`/healthz` 回報 0.71.0、資料庫結構版本 12（Turso）；主頁、`/?solo`、`/solo/sim.js`、`/api/leaderboard?sort=wave` 回 200，線上的 230 個檔案（public、shared）和 commit 裡的一樣，`server/`、`tools/`、`test/` 抓不到（用 Node 比對，沒有開瀏覽器）。
+- V0.71.1：傷害控制的 E 從固定的真實傷害改成一般傷害（`VERSION` 0.71.1）。V0.71 部署之後使用者說「E改為一般傷害」（2027-01-02，同一個對話）。同一個分支。改完列出勝率（3 對 3 仍贏 89%），問要不要推到 main 部署，使用者回「是」。
 
 ## 線上與部署
 
@@ -201,11 +202,11 @@
 - 伺服器 `server/minilove.js`（規則、事件、快照寫在開頭），`install` **排在最後面**。要記得的：
   - 免疫哪些狀態在 `CALM`（`shared/status.js` 的 `BAD` 的一部分）。**之後加新的暈眩、定身、緩速、恐懼…**：除了 `BAD`，也要加進 `CALM`；會送事件的入口加進檔案最後的包裝清單。
   - **之後加新的火**（站在上面會燒、或身上的火），傷害那一行要寫 `burn: true`；新的爆炸用 `kind: 'explosion'`；技能射出去的東西寫 `proj: true`（她的 −45% 和禁軍的盾都看它）。
-  - 處決沿用抓取（`p.fs.id = 'purge'`、`updateGrab`），無敵用 `p.wuUntil`，`endGrab` 的包裝會收掉。`raw` 加 `exact` = 就是這個數字，如意寶珠的減傷以外什麼都不算——寶珠那一段也在 `pearlHit` 跳過。
+  - 處決沿用抓取（`p.fs.id = 'purge'`、`updateGrab`），無敵用 `p.wuUntil`，`endGrab` 的包裝會收掉。V0.71.1 起是一般傷害（使用者指定，蓋過原本需求的「不看護甲和減傷」）。
 - 畫面：`public/js/coif.js`（`PA.Coif`，49 個姿勢、`tag` 1 斧刃、2 紅柄、3 電擊器、4 匕首）、`public/js/minilove.js`（`PA.Minilove`；處決的殘影用角色圖的 `dark` 那一張，畫在人的底下，畫在上面會把人整個蓋住）；選角動畫 `tools/stage/damagecontrol.js`、`damagecontrol-body.js`。
 - 定位 `shared/roles.js` 多兩個欄位 `show`、`note`：畫面上寫「戰士」，夢魘分工照 `main`（突擊）。之後要別的名稱照這樣寫，不要加新的主標籤。
 - 反應台詞：`awe` 寫在「被看到的那個人」的資料裡，所以她遇到神父說的話在神父的 `awe`（`characters.js` 裡她那一筆後面補上去的）。
-- 夢魘：`server/mind-minilove.js`（數字在 `KNOB`）、`server/playbook-minilove.js`（要排在如意後面載入，才補得到如意的 `vs`）。
+- 夢魘：`server/mind-minilove.js`（數字在 `KNOB`）、`server/playbook-minilove.js`（要排在如意後面載入，才補得到如意的 `vs`）。同角色對打（`dcDuel`，V0.71.1）：處決劈不死穿著護甲的人，先抓的會被抓回去，所以劈得死之前留在 190 px 外；拉開的距離 75／110／140 都量過，比較差。
 - 測試：`test/v71-damagecontrol.js`（`npm run test:damagecontrol`，12 項）、`test/v71-damagecontrol-bots.js`（`npm run test:damagecontrol2`，9 項）。
 
 ## 奪旗模式（V0.69）

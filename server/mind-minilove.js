@@ -24,9 +24,10 @@ const { Mind, hyp, adiff } = require('./mind.js');
 
 const IN = CFG.IN, HR = CFG.HIT_R, P = Mind.prototype, about = Book.about;
 /*
- * 調出來的數字（用 node tools/bots.js 重量）：heal 隊友剩幾成就治療、walk 剩幾成才特地走過去、lean 自己剩幾成就往她那邊靠、far 走過去最遠多遠
+ * 調出來的數字（用 node tools/bots.js 重量）：heal 隊友剩幾成就治療、walk 剩幾成才特地走過去、lean 自己剩幾成就往她那邊靠、far 走過去最遠多遠；
+ * 對手也有處決的時候（V0.71.1）：sure 他的血要在處決傷害的幾成以下才算劈得死、hold 劈不死就少想放多少、duel 要不要先拉開、near 拉開到多遠
  */
-const KNOB = { heal: 0.62, walk: 0.5, lean: 0.5, far: 260 };
+const KNOB = { heal: 0.62, walk: 0.5, lean: 0.5, far: 260, sure: 0.9, hold: 0.6, duel: 1, near: 190 };
 const medkit = (c) => (c && c.aux && c.aux.kind === 'medkit' ? c.aux : null);
 
 P.dcIs = function (c) { return !!c && !!c.doctrine; };
@@ -54,12 +55,14 @@ P.dcPlan = function (f, pl, now) {
   if (!pl.free && this.look.hud.vc !== undefined && this.look.hud.vc < 1 && !(f.d < 60) && !this.ch.kill) {
     const o = this.dcHurt(now, KNOB.walk, KNOB.far); if (o && hyp(o.x - m.x, o.y - m.y) > 60) { pl.free = 0.7; pl.sprint = 1; this.goTo(o.x, o.y, now); this.note1('r_medic', pl.id); this.stats.dcGo = (this.stats.dcGo || 0) + 1; return; } }
   if (pl.id === 'retreat') return;
+  if (this.dcDuel(f, pl)) return;
   // 處決好了、他就在旁邊：貼過去抓
   if (this.has('purge') && f.d < 74 && f.los) { pl.band = [8, about(this.has('purge')).max - 6]; pl.wB = 0.45; pl.wG *= 1.25; pl.sprint = 1; }
 };
 // ---------------------------------------------------------------- Q、E
 P.dcZap = function (k, f, s, now) {
   if (!f.los || !this.hittable(f) || f.d > k.range - 4 || f.d < 18 || f.t.car) return null;
+  if (this.dcBack(f) && f.hpe > 120 * KNOB.sure) return null;      // 閃到他身邊只會先被他抓
   const e = this.has('purge'), c = f.t.c, hard = this.ruFree(f.t) || (c.pierce && c.pierce.noStun) || (c.resist && (c.resist.noStun || c.resist.stun < 0.4));
   if (hard && !(e && f.d > 40)) return null;
   if (!e && (this.hpf < 0.35 || f.d > 70)) { if (!(f.wind && f.wind.at > now + 0.05)) return null; }      // 接不上處決：只拿來打斷，或已經在旁邊
@@ -68,7 +71,15 @@ P.dcZap = function (k, f, s, now) {
 };
 P.dcPurge = function (k, f, s, now) {
   if (!f.los || !this.hittable(f) || f.d > k.range + HR - 3) return null; let n = 0; for (const g of this.near) if (g !== f && g.seen && g.d < 170) n++;
-  const v = this.worth(f, k.damage, 0.97, 0, 0) + this.stops(f, now) + Math.min(0.3, n * 0.1) + (this.hpf < 0.35 ? 0.15 : 0) - this.price(k); return v > 0 ? { v, a: f.ang, d: f.d, tol: 3 } : null;
+  const back = this.dcBack(f) && f.hpe > k.damage * KNOB.sure ? KNOB.hold : 0;      // V0.71.1：劈不死他、他的處決也好了——放開的那一刻換他抓我
+  const v = this.worth(f, k.damage, 0.97, 0, 0) - back + this.stops(f, now) + Math.min(0.3, n * 0.1) + (this.hpf < 0.35 ? 0.15 : 0) - this.price(k); return v > 0 ? { v, a: f.ang, d: f.d, tol: 3 } : null;
+};
+// 他也抓得住我、而且好了
+P.dcBack = function (f) { const e = CH.skillOfKind(f.t.c, 'purge'); return !!e && this.foeCd(f, e) < 1.7; };
+// 同角色對打：劈得死之前留在匕首的距離，別走進他抓得到的地方
+P.dcDuel = function (f, pl) {
+  const k = CH.skillOfKind(this.look.me.c, 'purge'); if (!k || !KNOB.duel || !this.dcBack(f) || f.hpe <= k.damage * KNOB.sure || pl.id === 'last' || pl.id === 'retreat') return false;
+  pl.band = [KNOB.near, KNOB.near + 90]; pl.wB = 0.4; pl.wG *= 0.7; pl.sprint = 1; this.stats.dcDuel = (this.stats.dcDuel || 0) + 1; return true;
 };
 // ---------------------------------------------------------------- 對手是她
 const BOOM = { smokeshot: 1, maw: 1 };

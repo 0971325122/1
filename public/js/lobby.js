@@ -649,7 +649,7 @@
       out.push(['算位移招式', '被赤紅絲線束縛的人用不了（她自己不受束縛）；背著的禮物、扛著的旗會掉']);
     } else if (k.kind === 'purge') {
       out.push(['抓取', num(k.range) + ' px 內離準心最近的一名敵人，不分方向；盾擋不住。沒抓到人冷卻 ' + num(k.whiffCooldown) + ' 秒']);
-      out.push(['傷害', num(k.duration, 1) + ' 秒內 ' + num(k.hits) + ' 下，一共 ' + num(k.damage) + ' 真實傷害：不看護甲、減傷、護盾，也不吃加成']);
+      out.push(['傷害', num(k.duration, 1) + ' 秒內 ' + num(k.hits) + ' 下，一共 ' + num(k.damage) + '，護甲、減傷、護盾照算；不會暴擊']);
       out.push(['這段時間', '自己無敵、不能動，打不斷；對方不能動、不能出手。他倒下就提早結束']);
       out.push(['抓不到', '免疫抓取的人（高山流水、荒魂施法中…）、剛被放開的人、無敵中的人']);
     } else if (k.kind === 'medkit') {

@@ -1844,7 +1844,7 @@ class Room {
       if (last && cfg.slay) this.slay(q, p, { w: cfg.w, dir: f.aim });            // 血繭處刑（V0.9.4）的最後：直接處決
       else this.damage(q, p, amt, {
         kind: 'grab', w: cfg.w, dir: f.aim, kb: 0, stun: 0, x: q.x, y: q.y, nocrit: true, pierce: true,
-        fin: last && !!cfg.finisher, n: f.n, pure: !!cfg.pure, nobonus: !!cfg.nobonus, raw: !!cfg.raw, exact: !!cfg.raw      // V0.71：處決——固定就是這個數字
+        fin: last && !!cfg.finisher, n: f.n, pure: !!cfg.pure, nobonus: !!cfg.nobonus
       });
       // 御膳（V0.9.4）：這一口造成多少傷害就回復多少（超過上限的變成溢血護盾）。事件第 7 個 = 多了多少護盾
       if (cfg.leech && !cfg.slay && p.alive && this.lastDealt > 0) {
@@ -3916,7 +3916,7 @@ class Room {
    *      sniper, shot(同一次射擊的編號), nocrit, forceCrit(必定暴擊：瞄準眉心), pierce(無視盾牌), stagger(硬直幾秒：不能動、不能出手，V0.48.1), fin(終結技), guardBreak(破防),
    *      pure(固定傷害：不受模式倍率、強化、護甲影響), noflinch(不造成受擊硬直),
    *      slay(直接處決：不吃受害者被動的減傷),
-   *      burn(火：免疫燃燒的人完全不受影響，V0.71), exact(和 raw 一起用：攻擊者、受害者身上任何加減都不算，V0.71),
+   *      burn(火：免疫燃燒的人完全不受影響，V0.71),
    *      raw(真實傷害，V0.54 水晶燈：就是這個數字，所有減傷、護甲、面具、護盾、指揮台都不算), by(擊殺算誰的；給了就不看 a，null = 不算任何人的),
    *      nobonus(不吃攻擊者被動的「每次攻擊多幾點傷害」：持續傷害用), nocombo(不算進連擊數：持續傷害用) }
    * 事件：['hit', 受害者, 攻擊者, 傷害, x, y, 方向, 武器, 結果, 剩餘生命, 暴擊, 攻擊者連擊數, 護甲吸收量, 終結技(, 硬血甲冑吸收量：V0.8.1，有才送)]
@@ -3940,7 +3940,6 @@ class Room {
       return 3;
     }
     if (v.chr.doctrine && this.dcProof(v, o)) return 3;        // V0.71：老大哥的意志——火、爆炸完全沒有作用
-    const exact = amount;
     if (v.chr.supple && this.softBody(v, a, o)) return 3;      // V0.62：柔體——遠程普攻完全無效（傷害和附加效果都沒有）
     if (v.ebb) this.ebbNote(v);                         // V0.51：回復被壓住的人——受傷之前先對帳
     if (v.rot) this.rotNote(v);                         // V0.65：腐敗——受傷之前先對帳
@@ -4022,7 +4021,7 @@ class Room {
     if (v.chr.triage) mult *= this.dcTaken(v, o);                            // V0.71：傷害控制——遠程攻擊的傷害打折
     if (v.chr.plating && !o.slay && !this.magical(a, o)) mult *= 1 - v.chr.plating.taken;      // V0.47.1：重甲——不是法術的傷害打折（固定傷害也算，直接處決不算）
     if (v.car) { mult *= this.carArmor(v, a, o); kb = 0; }      // V0.64：正面裝甲；車不會被擊退
-    if (o.raw) { mult = 1; kb = 0; if (o.exact) amount = exact; }      // exact（V0.71）：連「每次多幾點」這一類的增減都不算
+    if (o.raw) { mult = 1; kb = 0; }
     let dmg = Math.max(0, Math.round(amount * mult));
     if (a && a !== v) { a.hitT = now; if (this.tk) v.lhit = { o: a.id, osid: a.sid, t: now }; }      // V0.60：掉下去、被電車撞的時候算誰的（被盾、護甲全部擋下也算打中）
     if (dmg > 0) v.hurtT = now;                                // V0.19：鱗片要多久沒受傷才長回來
