@@ -102,34 +102,66 @@
   function seen(x, y) { return x >= vx0 && x <= vx1 && y >= vy0 && y <= vy1; }
   function bloodCol() { return PA.PAL.blood[Math.random() * 4 | 0]; }
 
+  /*
+   * 圈、線、圓盤一個像素一個像素算，但是同一排（或同一直行）相連的併成一塊再畫（V0.75）：畫出來一模一樣，指令少一半以上。
+   * 整個在遊戲畫面外的直接不畫；g.world = 遊戲的那張畫布、而且現在的座標就是世界座標（sprites.js 的 smart 記的；移動、旋轉過或畫在別的畫布上的不能照鏡頭的範圍省）
+   */
+  function off(g, x0, y0, x1, y1) { return g.world && (x1 < cx0 || x0 > cx1 || y1 < cy0 || y0 > cy1); }
+  var cx0 = -1e9, cy0 = -1e9, cx1 = 1e9, cy1 = 1e9;      // 這一幀鏡頭看得到的範圍（drawGround 設）
   // 低解析度畫布上的整數像素線，避免抗鋸齒把像素糊掉
   function pline(g, x0, y0, x1, y1) {
     x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
-    var dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, err = dx - dy, n = 0;
+    var dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, err = dx - dy, n = 0, ax = x0, ay = y0, px, py, wide = dx >= dy;      // ax, ay = 這一段從哪裡開始
+    if (off(g, x0 < x1 ? x0 : x1, y0 < y1 ? y0 : y1, x0 < x1 ? x1 : x0, y0 < y1 ? y1 : y0)) return;
     while (n++ < 2000) {
-      g.fillRect(x0, y0, 1, 1);
-      if (x0 === x1 && y0 === y1) break;
-      var e2 = err * 2;
-      if (e2 > -dy) { err -= dy; x0 += sx; }
-      if (e2 < dx) { err += dx; y0 += sy; }
+      px = x0; py = y0;
+      if (x0 !== x1 || y0 !== y1) {
+        var e2 = err * 2;
+        if (e2 > -dy) { err -= dy; x0 += sx; }
+        if (e2 < dx) { err += dx; y0 += sy; }
+        if (n < 2000 && (wide ? y0 === ay : x0 === ax)) continue;
+      }
+      if (wide) g.fillRect(px < ax ? px : ax, ay, Math.abs(px - ax) + 1, 1); else g.fillRect(ax, py < ay ? py : ay, 1, Math.abs(py - ay) + 1);
+      if (px === x1 && py === y1) break;
+      ax = x0; ay = y0;
     }
   }
   function pring(g, cx, cy, r) {
     cx = Math.round(cx); cy = Math.round(cy); r = Math.round(r);
     if (r <= 0) { g.fillRect(cx, cy, 1, 1); return; }
-    var x = r, y = 0, e = 1 - r;
-    while (x >= y) {
-      g.fillRect(cx + x, cy + y, 1, 1); g.fillRect(cx - x, cy + y, 1, 1); g.fillRect(cx + x, cy - y, 1, 1); g.fillRect(cx - x, cy - y, 1, 1);
-      g.fillRect(cx + y, cy + x, 1, 1); g.fillRect(cx - y, cy + x, 1, 1); g.fillRect(cx + y, cy - x, 1, 1); g.fillRect(cx - y, cy - x, 1, 1);
-      y++;
-      if (e < 0) e += 2 * y + 1; else { x--; e += 2 * (y - x) + 1; }
+    if (off(g, cx - r, cy - r, cx + r, cy + r)) return;
+    var l = ringOf[r] || (ringOf[r] = ringRuns(r)), i, n = l.length;
+    for (i = 0; i < n; i += 4) g.fillRect(cx + l[i], cy + l[i + 1], l[i + 2], l[i + 3]);
+  }
+  // 半徑 r 的圈分成幾塊：[x, y, 寬, 高…]。有幾個點本來就會畫兩次（半透明的時候比較深），照樣多畫一次
+  var ringOf = {};
+  function ringRuns(r) {
+    var cnt = {}, out = [], x = r, y = 0, e = 1 - r, S = 4096, k, i, j, n, used = {};
+    function dot(a, b) { var q = (b + 2048) * S + a + 2048; cnt[q] = (cnt[q] || 0) + 1; }
+    while (x >= y) { dot(x, y); dot(-x, y); dot(x, -y); dot(-x, -y); dot(y, x); dot(-y, x); dot(y, -x); dot(-y, -x); y++; if (e < 0) e += 2 * y + 1; else { x--; e += 2 * (y - x) + 1; } }
+    var keys = Object.keys(cnt).map(Number).sort(function (a, b) { return a - b; });
+    function run(step) {
+      for (i = 0; i < keys.length; i++) {
+        k = keys[i]; if (used[k] || used[k - step] === undefined && cnt[k - step] && !used[k - step]) continue;
+        n = 1; while (cnt[k + n * step] && !used[k + n * step]) n++;
+        if (n < 2 && step === 1) continue;
+        for (j = 0; j < n; j++) used[k + j * step] = 1;
+        out.push(k % S - 2048, Math.floor(k / S) - 2048, step === 1 ? n : 1, step === 1 ? 1 : n);
+      }
     }
+    run(1); run(S);
+    keys.forEach(function (q) { for (j = 1; j < cnt[q]; j++) out.push(q % S - 2048, Math.floor(q / S) - 2048, 1, 1); });
+    return out;
   }
   // 實心像素圓（一列一列畫，邊緣不會糊）
   function pdisc(g, cx, cy, r) {
     cx = Math.round(cx); cy = Math.round(cy); r = Math.round(r);
     if (r <= 0) { g.fillRect(cx, cy, 1, 1); return; }
-    for (var dy = -r; dy <= r; dy++) { var w = Math.sqrt(r * r - dy * dy) | 0; g.fillRect(cx - w, cy + dy, w * 2 + 1, 1); }
+    if (off(g, cx - r, cy - r, cx + r, cy + r)) return;
+    for (var dy = -r, w = 0, y0 = -r, v; dy <= r + 1; dy++) {      // 一樣寬的幾列併成一塊
+      v = dy > r ? -1 : Math.sqrt(r * r - dy * dy) | 0;
+      if (v !== w) { if (dy > y0) g.fillRect(cx - w, cy + y0, w * 2 + 1, dy - y0); w = v; y0 = dy; }
+    }
   }
 
   // 從池子拿一顆粒子。滿了就輪流覆蓋舊的，不再配置新物件。
@@ -1819,15 +1851,14 @@
 
     // ---------------------------------------------------------------- 繪製（g 是低解析度畫布，已經平移到世界座標）
     drawGround: function (g, cam) {
-      var sp = PA.Sprites.splats, i, d;
+      var sp = PA.Sprites.splatSheet, i, d, al, was = -1, sy; cx0 = cam.x; cy0 = cam.y; cx1 = cam.x + View.w; cy1 = cam.y + View.h;
       for (i = 0; i < dN; i++) {
         d = decs[i];
         if (d.x < cam.x - 24 || d.y < cam.y - 24 || d.x > cam.x + View.w + 24 || d.y > cam.y + View.h + 24) continue;
-        g.globalAlpha = Math.max(0, Math.min(1, (d.life - (FX.time - d.born)) / d.fade)) * 0.9;      // 最後 1.5 秒才慢慢淡掉
-        {
-          var row = sp[d.v] || sp[0], img = row && (row[d.s] || row[0]);
-          if (img) g.drawImage(img, d.x - (img.width >> 1), d.y - (img.height >> 1));
-        }
+        al = Math.max(0, Math.min(1, (d.life - (FX.time - d.born)) / d.fade)) * 0.9;      // 最後 1.5 秒才慢慢淡掉
+        if (al !== was) g.globalAlpha = was = al;
+        sy = sp.at[d.v] || sp.at[0]; sy = sy[d.s] || sy[0];
+        g.drawImage(sp.img, sy[0], sy[1], sy[2], sy[3], d.x - (sy[2] >> 1), d.y - (sy[3] >> 1), sy[2], sy[3]);
       }
       g.globalAlpha = 1;
       RS.draw(g, cam, View.w, View.h);                    // 停留與殘留（V0.30）：血跡的上面、其他東西（會傷人的區域、預警、人物、子彈）的下面

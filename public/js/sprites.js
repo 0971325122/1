@@ -982,6 +982,16 @@
     if (px.length === undefined) { g.drawImage(px, 0, 0); if (px.close) px.close(); } else { im = g.createImageData(w, h); im.data.set(px); g.putImageData(im, 0, 0); }
     return c;
   }
+  // 遊戲畫布多記一件事（V0.75）：現在的座標是不是世界座標，effects.js 的 off() 才能判斷「整個在鏡頭外面就不畫」
+  function smart(g) {
+    if (g.smart) return g; g.smart = true;
+    // g.world：現在的座標是不是世界座標（render.js 移到鏡頭的位置之後設成 true）。有人再移動、旋轉就不是了，還原之後才又是
+    g.world = false; var old = [], push = g.save, pop = g.restore;
+    g.save = function () { old.push(g.world); push.call(g); };
+    g.restore = function () { if (old.length) g.world = old.pop(); pop.call(g); };
+    ['translate', 'rotate', 'scale', 'transform', 'setTransform', 'resetTransform'].forEach(function (k) { var f = g[k]; if (f) g[k] = function () { g.world = false; return f.apply(g, arguments); }; });
+    return g;
+  }
   function tag(sheet, K) { if (K.ix) { sheet.ix = K.ix; sheet.pal = K.pal; } else sheet.bad = true; }
   // 對戰中要用的那一張；lv 還沒算好就先回傳比較低的一級
   function quartSheet(idx, lv) {
@@ -2324,6 +2334,12 @@
   }
 
   // 血跡印章
+  // 血跡拼在同一張圖上（V0.75）：地上常常有好幾百塊，每塊是一張小圖的話顯示卡要一直換圖。at[顏色][形狀] = [x, y, 寬, 高]
+  function splatSheet(rows) {
+    var W = 0, H = 0, c, g, at = []; rows.forEach(function (row) { var w = 0, h = 0; row.forEach(function (i) { w += i.width + 2; h = Math.max(h, i.height); }); W = Math.max(W, w); H += h + 2; });
+    c = mk(W, H); g = ctxOf(c); H = 0; rows.forEach(function (row) { var x = 0, h = 0, l = []; row.forEach(function (i) { g.drawImage(i, x, H); l.push([x, H, i.width, i.height]); x += i.width + 2; h = Math.max(h, i.height); }); at.push(l); H += h + 2; });
+    return { img: c, at: at };
+  }
   function buildSplats() {
     var out = [], shapes = [
       ['.x.', 'xxx', '.x.'], ['xx.', 'xxx', '.xx'], ['.xx..', 'xxxx.', '.xxxx', '..xx.'],
@@ -2423,7 +2439,7 @@
       this.weapons = buildWeapons();
       this.weaponsAlt = buildWeaponsAlt();
       this.grenade = buildGrenades();
-      this.splats = buildSplats();
+      this.splats = buildSplats(); this.splatSheet = splatSheet(this.splats);
     },
     mapLayer: function (map) {
       map = map || PA.MAP;
@@ -2467,6 +2483,7 @@
     // 一開遊戲就請背景執行緒先算這幾個角色的圖集（排在前面的先算）；沒有背景執行緒的時候回傳還要不要繼續叫（一次算一點）
     warm: function (list) { (list || []).forEach(function (c) { want(c.idx, 0); }); hire(); return crew === false ? step1() : true; },
     has: function (idx) { var k = keyOf(idx, 0); return !k || !!charCache[k]; },
+    smart: smart,
     want: want, ready: ready, soon: soon, atlasStat: function () { return { made: count.made, kept: count.kept, here: count.here, hereMs: count.hereMs, sent: count.sent, left: todo.length, crew: crew ? crew.length : 0 }; },
     quartOf: quartOf, artJob: artJob,
     bats: bats, wings: wings, wingsBig: wingsBig,

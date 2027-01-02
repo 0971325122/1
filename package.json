@@ -75,6 +75,7 @@
     "test:lunar2": "node test/v66-lunar-bots.js",
     "test:atlas": "node test/v74-atlas.js",
     "test:web": "node test/v74-web.js",
+    "test:frame": "node test/v75-frame.js",
     "test:damagecontrol": "node test/v71-damagecontrol.js",
     "test:damagecontrol2": "node test/v71-damagecontrol-bots.js",
     "test:imperial": "node test/v67-imperial.js",

@@ -208,7 +208,7 @@
       for (i = 0; i < 6; i++) E.dot(along(v3(a, n, 0.1 + i * 0.16), sd, i & 1 ? 1.5 : -1.5), C.scarD, 6, 0.6);                                            // 結塊的血痂
       E.tube(along(n, sd, -2.7), along(n, sd, 2.7), 0.7, 0.7, C.red, 7); E.tube(along(n, sd, -2.7), along(along(n, sd, -4), d, 2.6), 0.7, 0.2, C.red, 7); E.tube(along(n, sd, 2.7), along(along(n, sd, 4), d, 2.6), 0.7, 0.2, C.red, 7);      // 兩側的倒刺
       E.tube(n, v3(n, b, 0.45), 1.5, 2.1, C.red, 8); E.tube(v3(n, b, 0.45), b, 2.1, 0.2, C.red, 8); E.line(v3(n, b, 0.05), v3(n, b, 0.92), C.scarL, 9, 2.4); E.dot(b, C.scarL, 9, 1);
-    });
+    }, look, 's' + p);
   }
 
   /*

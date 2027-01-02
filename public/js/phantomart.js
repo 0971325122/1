@@ -52,7 +52,7 @@
     var n = Math.ceil(Rr * 2 + 5), P = Pix(n, n), c = (n - 1) / 2, a0 = q / 16 * TAU, x, y, head = f < 3 ? [0.42, 0.8, 1][f] : 1, tail = f < 2 ? 0 : [0.06, 0.3, 0.54, 0.76][f - 2];
     for (y = 0; y < n; y++) for (x = 0; x < n; x++) {
       var dx = x - c, dy = y - c, d = Math.sqrt(dx * dx + dy * dy); if (d > Rr + 0.5 || d < Rr - th - 1) continue;
-      var da = Math.atan2(dy, dx) - a0; da = Math.atan2(Math.sin(da), Math.cos(da)); if (Math.abs(da) > half) continue;
+      var da = Math.atan2(dy, dx) - a0; while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2; if (Math.abs(da) > half) continue;
       var u = (half - da) / (half * 2); if (u > head || u < tail) continue;                  // u：0 = 右邊起點、1 = 左邊終點
       var k = (u - tail) / Math.max(0.05, head - tail), w = th * Math.pow(Math.sin(Math.min(1, k * 0.92 + 0.08) * Math.PI * 0.62), 0.8), g = Rr - d; if (g > w) continue;
       if (f > 2 && hash((x >> 1) + 31, (y >> 1) + f * 7) < (f - 2) * 0.24) continue;

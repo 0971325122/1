@@ -8,7 +8,7 @@
   'use strict';
   var Pix = M.Pix, hash = M.hash, TAU = Math.PI * 2, INK = '#0b0b0f';
   var S = ['#33353f', '#5e626f', '#8d93a4', '#c9ccd6', '#ffffff'], D = ['#232126', '#3f3b42', '#5f5a62', '#86808a', '#b3adb6'], E = ['#5a120c', '#a3241a', '#d23a22', '#ff7a3c', '#ffd9a0'], FOE = ['#6e1414', '#c8322c', '#ff7a6a', '#ffd6cc'], OWN = ['#4a5468', '#8b9ab4', '#c9d6ea', '#ffffff'];
-  function wrap(a) { return Math.atan2(Math.sin(a), Math.cos(a)); }
+  function wrap(a) { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TAU; return a; }      // 轉到 −π ~ π（V0.75：一張圖要算上萬次，不用三角函數）
 
   /*
    * 舉劍時地上的範圍：q 方向 0 ~ 63、k 舉到幾成（0 ~ STEP，由裡往外填滿）、R 半徑、half 半個角度、foe 1 = 敵人的（紅）、0 = 自己和隊友的（鐵灰）

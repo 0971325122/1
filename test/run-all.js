@@ -141,6 +141,7 @@ const SUITES = [
   ['月面騎士的電腦與夢魘（V0.66）', 'test/v66-lunar-bots.js'],
   ['角色圖集在背景算、存在瀏覽器（V0.74）', 'test/v74-atlas.js'],
   ['前端打包、長期快取、用到才載（V0.74）', 'test/v74-web.js'],
+  ['每幀繪製：FPS 上限、自動畫質（V0.75）', 'test/v75-frame.js'],
   ['傷害控制（V0.71）', 'test/v71-damagecontrol.js'],
   ['傷害控制的電腦與夢魘（V0.71）', 'test/v71-damagecontrol-bots.js'],
   ['對戰地圖「戰壕」（V0.73）', 'test/v73-trench.js'],

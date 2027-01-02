@@ -168,7 +168,7 @@
     var R = range / 2 + 4, n = Math.ceil(R * 2 + 6), P = Pix(n, n, 2), c = n / 2 - 0.5, a0 = q / 24 * TAU, half = arc * Math.PI / 360 + 0.05, x, y, lead = [-0.4, 0.3, 0.92, 1.1, 1.2, 1.3, 1.4][f], wid = [0.5, 0.95, 1.5, 1.5, 1.2, 0.9, 0.6][f], reach = [0.6, 0.86, 1, 1.02, 1.04, 1.05, 1.06][f];
     for (y = 0; y < n; y++) for (x = 0; x < n; x++) {
       var dx = x - c, dy = y - c, d = Math.hypot(dx, dy) / R; if (d < 0.12 || d > reach) continue;
-      var da = Math.atan2(dy, dx) - a0; da = Math.atan2(Math.sin(da), Math.cos(da)); if (Math.abs(da) > half) continue;
+      var da = Math.atan2(dy, dx) - a0; while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2; if (Math.abs(da) > half) continue;
       var u = da / half, b = (lead - u) / wid, t = hash((d * 22 + f) | 0, ((da + 4) * 16) | 0) * 0.34, e = b + t + (1 - d) * 0.3; if (b < 0 || e > 1.12) continue;
       if (f > 3 && hash(x + f * 7, y) < (f - 3) * 0.22) continue;
       P.set(x, y, e < 0.16 ? HELL[7] : (e < 0.34 ? HELL[6] : (e < 0.54 ? HELL[5] : (e < 0.76 ? HELL[4] : (e < 0.95 ? HELL[3] : HELL[1])))));

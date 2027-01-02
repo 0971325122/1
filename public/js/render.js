@@ -1597,7 +1597,7 @@
 
     init: function (canvas) {
       S = PA.Sprites;
-      g = canvas.getContext('2d');
+      g = PA.Sprites.smart(canvas.getContext('2d'));
       g.imageSmoothingEnabled = false;
     },
 
@@ -1607,7 +1607,7 @@
       g.imageSmoothingEnabled = false;
       g.globalAlpha = 1;
       g.fillStyle = '#14121c'; g.fillRect(0, 0, View.w, View.h);
-      g.translate(-cam.x, -cam.y);
+      g.translate(-cam.x, -cam.y); g.world = true;
       // 地圖（只畫鏡頭範圍）
       var layer = MAP.tokyo && PA.Tokyo ? null : MAP.casino && PA.Casino ? null : S.mapLayer ? S.mapLayer(MAP) : S.map;      // V0.56：賭場太大，分塊畫（casino.js）
       if (MAP.casino && PA.Casino) PA.Casino.base(g, cam, View.w, View.h);

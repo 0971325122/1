@@ -440,7 +440,7 @@
     p = MD.pick({ fall: a < HEAD_AT ? 0 : a - HEAD_AT + 0.16, bare: bare });
     if (gone <= n + 1) { g.drawImage(ch.sheet, p * cell, dir * cell, cell, cell, Math.round(c.x) - ch.ax, Math.round(c.y) - ch.ay, cell, cell); return true; }
     f = gone - n - 2; if (f > 7) return true;                // 頭最後散掉：一格一格剝落
-    g.drawImage(img('go' + dir + ',' + p + ',' + f, cell, cell, function (gg) { var X, Y, im, d; gg.drawImage(ch.sheet, p * cell, dir * cell, cell, cell, 0, 0, cell, cell); im = gg.getImageData(0, 0, cell, cell); d = im.data; for (Y = 0; Y < cell; Y++) for (X = 0; X < cell; X++) if (hash(X >> 1, Y >> 1) < (f + 1) / 8) d[(Y * cell + X) * 4 + 3] = 0; gg.clearRect(0, 0, cell, cell); gg.putImageData(im, 0, 0); }), Math.round(c.x) - ch.ax, Math.round(c.y) - ch.ay);
+    g.drawImage(img('go' + dir + ',' + p + ',' + f, cell, cell, function (gg) { var X, Y, im = gg.createImageData(cell, cell), d = im.data; d.set(PA.Sprites.cellPixels(ch.sheet, p * cell, dir * cell, cell)); for (Y = 0; Y < cell; Y++) for (X = 0; X < cell; X++) if (hash(X >> 1, Y >> 1) < (f + 1) / 8) d[(Y * cell + X) * 4 + 3] = 0; gg.clearRect(0, 0, cell, cell); gg.putImageData(im, 0, 0); }), Math.round(c.x) - ch.ax, Math.round(c.y) - ch.ay);
     return true;
   }
 

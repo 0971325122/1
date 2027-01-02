@@ -145,7 +145,7 @@
       E.line([O[0] + 2.2 * d[0], -2, O[2]], [O[0] + 2.2 * d[0], 2, O[2]], fixed(C.metal[2].slice()), 7, 2); E.line([O[0] + 2.8 * d[0], -1.4, O[2]], [O[0] + 2.8 * d[0], 1.4, O[2]], fixed(C.metal[1].slice()), 7, 2);
       for (i = 3; i <= LEN; i += n) { t = (i - 3) / (LEN - 3); b = along(O, d, i); w = -Math.sin(t * 1.5) * 1.5; var q = i > LEN - 2.4 ? (LEN - i) / 2.4 : 1;
         E.dot([b[0], w + 0.9 * q, b[2]], fixed([150, 160, 184]), 8, 1.4); E.dot([b[0], w, b[2]], fixed([212, 220, 236]), 8, 1.5); E.dot([b[0], w - 0.9 * q, b[2]], C.shine, 8, 1.6); }
-    });
+    }, look, 'k' + p);
   }
 
   /*

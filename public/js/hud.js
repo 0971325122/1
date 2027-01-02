@@ -349,7 +349,7 @@
         'hud-weapon-name', 'hud-mag', 'hud-res', 'hud-reload-bar', 'hud-slots', 'hud-death', 'hud-death-by', 'hud-death-count',
         'hud-big-board', 'hud-big-list', 'hud-big-teams', 'hud-end-teams', 'hud-end', 'hud-end-title', 'hud-end-sub', 'hud-end-top', 'hud-end-list', 'hud-end-next',
         'name', 'join', 'choose', 'menu-ver', 'join-form', 'conn', 'conn-text', 'menu-msg', 'open-settings', 'close-settings',
-        'leave', 'hurt', 'flash', 'stain-val', 'hud-ammo',
+        'leave', 'hurt', 'flash', 'stain-val', 'gfx-now', 'hud-ammo',
         'hud-fly', 'hud-fly-icon', 'hud-fly-cd', 'hud-fly-num', 'hud-fly-name',
         'hud-blood', 'hud-blood-icon', 'hud-blood-name', 'hud-blood-num', 'hud-blood-max', 'hud-blood-hunger', 'hud-blood-bar', 'hud-blood-ticks', 'hud-blood-starve', 'hud-blood-states',
         'hud-war', 'hud-war-icon', 'hud-war-name', 'hud-war-pips', 'hud-war-note', 'hud-war-bar',
@@ -409,6 +409,7 @@
       var closingTip = function (show) { var n = el['closing-tip'], t = PA.STORY.CLOSING.tips[PA.Settings.data.ending] || ''; n.textContent = t; cls(n, 'hidden', !t); if (t && show && n.scrollIntoView) n.scrollIntoView({ block: 'nearest' }); };
       PA.Settings.on(function (key) { if (key === 'ending') closingTip(true); }); closingTip();
       el['stain-val'].textContent = PA.Settings.data.stainTime + ' 秒';
+      PA.Settings.on(function (key) { if (key === 'gfx') HUD.gfxNow(); }); HUD.gfxNow();
       // 站立角色圖試做的切換：看得到測試用角色的人才看得到這一項
       var trial = function () { cls(document.getElementById('set-serpent'), 'hidden', !PA.Net.testChars); }; PA.Net.on('caps', trial); trial();
     },
@@ -461,6 +462,8 @@
     get settingsOpen() { return !el.settings.classList.contains('hidden'); },
     get menuOpen() { return !el.menu.classList.contains('hidden'); },
     get endOpen() { return !el['hud-end'].classList.contains('hidden'); },
+    // 「自動」畫質降下來的時候，設定頁寫現在是哪一級
+    gfxNow: function () { var S = PA.Settings.data; if (el['gfx-now']) el['gfx-now'].textContent = S.gfx === 'auto' && S.quality < 2 ? '現在：' + ['低', '中'][S.quality] : ''; },
     toggleSettings: function (on) {
       if (on === undefined) on = el.settings.classList.contains('hidden');
       cls(el.settings, 'hidden', !on);

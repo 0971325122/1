@@ -200,7 +200,7 @@
       E.tube(along(h, d, 5), b, 1.35, 0.15, C.steel, 9); E.line(along(h, d, 5.6), along(b, d, -1), C.rivet, 9, 1.4);      // 長刺
       E.cloth(function (u, v) { var w = 1 + v * 6, c = (u * 2 - 1); return along(along(along(h, d, 2.6 + c * (1.5 + v * 3.1)), sd, w - (1 - Math.abs(c)) * v * -0.9), [0, 0, 1], 0.8 - v * 0.5); }, 30, 22, function (u, v) { return v > 0.76 ? C.steel : (v > 0.62 ? C.dark : C.plate); }, 10);      // 斧刃
       E.tube(along(along(h, d, 2.4), sd, -1), along(along(h, d, 1.4), sd, -4.6), 1, 0.7, C.plate, 11); E.tube(along(along(h, d, 1.4), sd, -4.6), along(along(h, d, -1.6), sd, -5.4), 0.7, 0.2, C.steel, 11);      // 倒鉤
-    });
+    }, look, 'h' + p + ',' + (lv || 0) + ',' + (cut || 0));
   }
 
   /*

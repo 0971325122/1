@@ -2364,7 +2364,14 @@
   // 畫面迴圈。下一幀一定會排到（V0.9.6）：原本排在最後一行，這一幀中間只要丟出一次例外，迴圈就永遠停了、畫面整個卡死；
   // 現在出錯只壞掉這一幀（錯誤照樣丟出去，主控台看得到）
   function frame(ms) {
-    try { frameBody(ms); } finally { window.requestAnimationFrame(frame); }
+    var cap = Settings.data.fpsCap;
+    try { if (PA.Pace.due(ms, cap)) { var a = performance.now(), gap = ms - lastT; frameBody(ms); pace(gap, performance.now() - a, cap); } } finally { window.requestAnimationFrame(frame); }
+  }
+  // 畫質選「自動」的時候（V0.75）：對戰中一直不順就降一級，順了再升回來。只改特效的量，規則和操作都不變
+  var autoGfx = PA.Pace.Auto(!!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches)), paced = false;
+  function pace(gap, js, cap) {
+    if (Settings.data.gfx !== 'auto' || !Net.joined || preparing || document.hidden) { if (paced) { paced = false; autoGfx.reset(); if (Settings.data.gfx === 'auto') Settings.data.quality = 2; HUD.gfxNow(); } return; }
+    if (!paced) { paced = true; return; } var q = autoGfx.note(gap, js, cap); if (q !== Settings.data.quality) { Settings.data.quality = q; HUD.gfxNow(); }
   }
   function frameBody(ms) {
     var dt = Math.min(0.1, Math.max(0, (ms - lastT) / 1000)); lastT = ms;

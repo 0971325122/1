@@ -50,11 +50,11 @@
     }
   };
   // 第 i 個方向畫完了：分出不同節的內框、描外框，寫進一張大圖 out（寬 W 像素）的 (ox, oy)
-  Stage.prototype.ink = function (i, out, W, ox, oy, solid, line) {
-    var C = this.cell, D = this.d[i], c = this.c[i], p = this.p[i], x, y, j, o, sk, h;
+  Stage.prototype.ink = function (i, out, W, ox, oy, solid, line, B) {      // B = 只看這個範圍 [x0, y0, x1, y1]；沒給 = 整格
+    var C = this.cell, D = this.d[i], c = this.c[i], p = this.p[i], x, y, j, o, sk, h, X0 = B ? B[0] : 0, Y0 = B ? B[1] : 0, X1 = B ? B[2] + 1 : C, Y1 = B ? B[3] + 1 : C;
     function on(q) { return D[q] > -1e8; }
     function under(q) { return D[q] - h > 2.2 && p[q] !== p[j]; }
-    for (y = 0; y < C; y++) for (x = 0; x < C; x++) {
+    for (y = Y0; y < Y1; y++) for (x = X0; x < X1; x++) {
       j = y * C + x; o = (oy + y) * W + ox + x;
       if (on(j)) {
         h = D[j]; sk = p[j] < 90 && ((x > 0 && under(j - 1)) || (x < C - 1 && under(j + 1)) || (y > 0 && under(j - C)) || (y < C - 1 && under(j + C))) ? 0.6 : 1;
@@ -91,14 +91,39 @@
     o.draw(S, pose, info); wp = info.wp || null; delete info.wp; S.ink(0, d, C, 0, 0, null, o.line);
     return { cell: C, d: d, info: points(S, 0, info), wp: wp };
   }
-  // 只畫一個角度、裁到剛好大小：{ w, h, d（RGBA）, x, y（原點在圖裡的位置）}
-  function single(cell, scale, ang, line, draw) {
-    var E = new Stage(cell, scale, [ang]), d = new Uint8ClampedArray(cell * cell * 4), x, y, x0 = cell, y0 = cell, x1 = -1, y1 = -1;
-    draw(E); E.ink(0, d, cell, 0, 0, null, line);
-    for (y = 0; y < cell; y++) for (x = 0; x < cell; x++) if (d[(y * cell + x) * 4 + 3]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  /*
+   * 長兵器的點（V0.75）：同一把武器轉到別的角度，形狀一樣，只是位置和亮面跟著轉。第一次把每個點記下來（位置、法線、顏色、第幾節），之後每個角度直接轉這些點，
+   * 不用把整把武器重新算一遍（畫出來逐像素一樣）。look + key = 是哪一把、翹多少；REELS = 最多記幾把，滿了整批重記
+   */
+  var REELS = 24, reels = new Map(), reelN = 0;
+  function reelOf(look, key, scale, draw) {
+    var M = reels.get(look), R = M && M[key], v = [], pals = [], ids = [], E; if (R) return R;
+    if (reelN >= REELS) { reels.clear(); reelN = 0; M = null; } if (!M) reels.set(look, M = {});
+    E = Object.create(Stage.prototype); E.k = scale;      // 布的取樣密度看 k；其他都和角度無關
+    E.put = function (P, pal, n, pid, bias) { v.push(P[0] * scale, P[1] * scale, P[2] + (bias || 0), n ? n[0] : 0, n ? n[1] : 0, n ? n[2] : 0); pals.push(pal); ids.push(pal.fix ? 99 : pid); };
+    draw(E); reelN++; return (M[key] = { n: ids.length, v: new Float64Array(v), pal: pals, pid: new Uint8Array(ids) });
+  }
+  // 把記下來的點轉到第 0 個方向（和 put() 同一套算法）
+  Stage.prototype.spin = function (R) {
+    var C = this.cell, cs = this.cs[0], sn = this.sn[0], m = this.mid, D = this.d[0], K1 = this.c[0], I = this.p[0], V = R.v, i, o, a, b, x, y, j, c, l, x0 = C, y0 = C, x1 = -1, y1 = -1;
+    for (i = 0, o = 0; i < R.n; i++, o += 6) {
+      a = V[o]; b = V[o + 1]; x = Math.floor(m + a * cs - b * sn); y = Math.floor(m + a * sn + b * cs); if (x < 0 || y < 0 || x >= C || y >= C) continue;
+      j = y * C + x; if (V[o + 2] <= D[j]) continue; c = R.pal[i]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      if (!c.fix) { l = (V[o + 3] * cs - V[o + 4] * sn) * LX + (V[o + 3] * sn + V[o + 4] * cs) * LY + V[o + 5] * LZ; c = c[l > 0.9 ? 3 : (l > 0.5 ? 2 : (l < 0.05 ? 0 : 1))]; }
+      D[j] = V[o + 2]; K1[j * 3] = c[0]; K1[j * 3 + 1] = c[1]; K1[j * 3 + 2] = c[2]; I[j] = R.pid[i];
+    }
+    return [Math.max(0, x0 - 1), Math.max(0, y0 - 1), Math.min(C - 1, x1 + 1), Math.min(C - 1, y1 + 1)];      // 畫到的範圍，外面多一圈給外框
+  };
+  // 只畫一個角度、裁到剛好大小：{ w, h, d（RGBA）, x, y（原點在圖裡的位置）}。有 look 和 key 的話記住形狀
+  var desks = {};      // 工作檯重複用：用完只清畫到的那一塊
+  function single(cell, scale, ang, line, draw, look, key) {
+    var R = look ? reelOf(look, key, scale || 1, draw) : null, K0 = R && desks[cell], E = K0 ? K0.E : new Stage(cell, scale, [ang]), d = K0 ? K0.d : new Uint8ClampedArray(cell * cell * 4), x, y, x0 = cell, y0 = cell, x1 = -1, y1 = -1, B = [0, 0, cell - 1, cell - 1];
+    if (R) { E.cs[0] = Math.cos(ang); E.sn[0] = Math.sin(ang); B = E.spin(R); if (!K0) desks[cell] = { E: E, d: d }; } else draw(E); E.ink(0, d, cell, 0, 0, null, line, B);
+    for (y = B[1]; y <= B[3]; y++) for (x = B[0]; x <= B[2]; x++) if (d[(y * cell + x) * 4 + 3]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
     if (x1 < 0) return { w: 1, h: 1, d: new Uint8ClampedArray(4), x: 0, y: 0 };
     var w = x1 - x0 + 1, h = y1 - y0 + 1, r = new Uint8ClampedArray(w * h * 4);
     for (y = 0; y < h; y++) r.set(d.subarray(((y + y0) * cell + x0) * 4, ((y + y0) * cell + x0 + w) * 4), y * w * 4);
+    if (R) for (y = B[1]; y <= B[3]; y++) { d.fill(0, (y * cell + B[0]) * 4, (y * cell + B[2] + 1) * 4); E.d[0].fill(-1e9, y * cell + B[0], y * cell + B[2] + 1); }
     return { w: w, h: h, d: r, x: cell / 2 - x0, y: cell / 2 - y0 };
   }
   // 每個像素是第幾種顏色（和 sprites.js 的 keep() 同一個格式，在背景執行緒先算好）；超過 255 種回傳 ix: null

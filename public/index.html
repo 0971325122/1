@@ -414,8 +414,10 @@
         <label class="set"><span>血液粒子數量</span>
           <select data-key="bloodAmount" data-type="number"><option value="0.5">少</option><option value="1">普通</option><option value="1.8">多</option></select></label>
         <label class="set"><span>地面血跡持續時間 <em id="stain-val"></em></span><input type="range" min="2" max="30" step="1" data-key="stainTime" data-type="number"></label>
-        <label class="set"><span>特效品質</span>
-          <select data-key="quality" data-type="number"><option value="0">低</option><option value="1">中</option><option value="2">高</option></select></label>
+        <label class="set"><span>畫質 <em id="gfx-now"></em></span>
+          <select data-key="gfx"><option value="auto">自動</option><option value="2">高</option><option value="1">中</option><option value="0">低</option></select></label>
+        <label class="set"><span>FPS 上限</span>
+          <select data-key="fpsCap" data-type="number"><option value="0">不限</option><option value="60">60</option><option value="30">30</option></select></label>
         <label class="set"><span>特效殘留</span>
           <select data-key="residue"><option value="short">短</option><option value="std">標準</option><option value="long">長</option></select></label>
         <label class="set"><span>選角動畫</span>
@@ -511,6 +513,7 @@
   <script src="/shared/picklines.js"></script>
   <script src="/shared/admin.js"></script>
   <script src="js/settings.js"></script>
+  <script src="js/pace.js"></script>
   <script src="js/tall.js"></script>
   <script src="js/knight.js"></script>
   <script src="js/carrion.js"></script>

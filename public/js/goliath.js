@@ -159,7 +159,7 @@
         if (s > 0.74 || u > 0.95) return C.steel; if (s < 0.16 && u < 0.72) return [C.fuller, C.fuller, C.fuller, C.fuller].map(function (c) { return c.slice(0, 3); }); return hash(k, Math.round(v * 5), 4) < 0.06 ? C.steel : C.blade;
       }, 10);
       E.line(along(along(O, d, 4), sd, -HALF * 0.94), along(along(O, d, LEN - 5 - cut), sd, -HALF * 0.94), B.hot ? C.hotEdge : C.edge, 11, 0.5);
-    });
+    }, look, 'b' + [p, B.cell, B.scale, B.len, B.butt, B.half, cut, B.hot || 0].join());
   }
 
   /*

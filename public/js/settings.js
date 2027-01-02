@@ -13,7 +13,9 @@
     blood: true,          // 血液效果開關
     bloodAmount: 1,       // 血液粒子數量倍率：0.5 少 / 1 普通 / 1.8 多
     stainTime: 8,         // 地面血跡持續秒數
-    quality: 2,           // 特效品質：0 低 / 1 中 / 2 高
+    quality: 2,           // 現在用的特效品質：0 低 / 1 中 / 2 高（各個特效檔看這個）；玩家選的是下面的 gfx
+    gfx: 'auto',          // 畫質（V0.75）：auto 自動（撐不住才降、順了再升回來）/ 2 高 / 1 中 / 0 低
+    fpsCap: 0,            // FPS 上限（V0.75）：0 不限（跟著螢幕）/ 60 / 30
     shake: true,          // 畫面震動
     slowmo: true,         // 命中停頓，和重擊、大招命中時的短暫慢動作
     pickAnim: 'full',     // 選角動畫（V0.55）：full 播放 / still 只留靜止圖
@@ -37,14 +39,17 @@
     comms: 'lite',        // 隊友交流：lite 精簡（只顯示和自己有關的）/ full 完整 / off 關閉（V0.42）
     markKey: 'Mouse1', markKey2: 'KeyZ', replyKey: 'KeyT'      // 標記／輪盤（兩個鍵都可以）、回覆（V0.42）：'Mouse1' = 滑鼠中鍵，其他是鍵盤的 code
   };
-  var data = {}, k, listeners = [];
+  var data = {}, k, listeners = [], saved = null;
   for (k in DEFAULTS) data[k] = DEFAULTS[k];
   try {
-    var saved = JSON.parse(window.localStorage.getItem(KEY) || '{}');
+    saved = JSON.parse(window.localStorage.getItem(KEY) || '{}');
     for (k in DEFAULTS) if (typeof saved[k] === typeof DEFAULTS[k]) data[k] = saved[k];
     if (saved.residue === undefined && saved.stainTime === 12) data.stainTime = DEFAULTS.stainTime;      // V0.30：血跡的預設從 12 秒改成 8 秒；沒動過這一項的跟著改
   } catch (e) { /* 無痕模式之類讀不到就用預設 */ }
   if (['auto', 'touch', 'mouse'].indexOf(data.controls) < 0) data.controls = DEFAULTS.controls;
+  if (saved && saved.gfx === undefined && (saved.quality === 0 || saved.quality === 1)) data.gfx = String(saved.quality);      // V0.75 以前自己選過低或中的照舊；高是預設值，改成自動（平常一樣是高）
+  if (['auto', '0', '1', '2'].indexOf(data.gfx) < 0) data.gfx = DEFAULTS.gfx; data.quality = data.gfx === 'auto' ? 2 : +data.gfx;
+  if ([0, 30, 60].indexOf(data.fpsCap) < 0) data.fpsCap = DEFAULTS.fpsCap;
   if (['full', 'mild'].indexOf(data.ending) < 0) data.ending = DEFAULTS.ending;
   if (['full', 'still'].indexOf(data.pickAnim) < 0) data.pickAnim = DEFAULTS.pickAnim;
   if (['short', 'std', 'long'].indexOf(data.residue) < 0) data.residue = DEFAULTS.residue;
@@ -56,7 +61,7 @@
     data: data, defaults: DEFAULTS,
     set: function (key, v) {
       if (!(key in DEFAULTS)) return;
-      data[key] = v;
+      data[key] = v; if (key === 'gfx') data.quality = v === 'auto' ? 2 : +v;
       try { window.localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { /* ignore */ }
       listeners.forEach(function (f) { f(key, v); });
     },
